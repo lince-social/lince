@@ -1,27 +1,3 @@
-//! The edit panel's Customization page: the theme.
-//!
-//! - **Appearance:** the colour scheme (Lince Dark, Lince Light, Comfy Pink, Moss), "Reset"
-//!   (every value anyone changed goes back to the scheme's), "Export theme…" and "Copy theme".
-//! - **Overrides:** whose values the page edits — All Sands, a Sand type, the workspace (its
-//!   canvas colours), or one Sand of the workspace or of the selection. A type and a Sand can take
-//!   a whole scheme of their own ("Theme for this selection").
-//! - **The tokens** of that level, in four sections (Colors, Spacing, Dimensions and shapes, Text
-//!   and icons): each with its value, the level it comes from, and Reset. All Sands also has the
-//!   canvas pattern.
-//! - **The canvas colours** of the workspace: Background and Thin grid, each a swatch with a hex
-//!   field, four presets and Reset.
-//! - **The tiling window gap** (0–256 px).
-//!
-//! The theme itself is the World's one value (`lince_controls::theme::Themes`): the page reads it
-//! and changes it, what is on screen restyles in place, and the Program saves it. What is the
-//! Program's to carry out (a workspace's canvas colours, the tiling gap) leaves as [`Ask`]s
-//! ([`Customization::take_asks`]); the Program sets [`Customization::canvas`] and
-//! [`Customization::gap`] from what it holds.
-//!
-//! A value dragged (a colour in the picker, a slider) is applied once it has rested for
-//! [`APPLY_AFTER_NS`]: a theme change draws everything again, and every new border colour takes a
-//! slot of the Stage's style table for good.
-
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind};
@@ -39,23 +15,17 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// How long a dragged value rests before the theme takes it.
 pub const APPLY_AFTER_NS: u64 = 200_000_000;
-/// The largest tiling window gap, logical px.
 pub const MAX_GAP: u16 = 256;
-/// The canvas colours' presets.
 pub const PRESETS: [(&str, [u8; 3]); 4] = [
     ("Charcoal", [18, 18, 20]),
     ("Slate", [71, 85, 105]),
     ("Paper", [248, 250, 252]),
     ("Indigo", [99, 102, 241]),
 ];
-/// What the canvas colours editor says under its fields.
 pub const CANVAS_HINT: &str =
     "Use a color such as #121214 or #ABC. Incomplete colors keep their previous value.";
-/// What a tiling gap that does not read is answered with.
 pub const GAP_ERROR: &str = "Use a whole gap from 0 to 256 logical pixels.";
-/// The sections of the tokens.
 pub const SECTIONS: [&str; 4] = [
     "Colors",
     "Spacing",
@@ -63,42 +33,30 @@ pub const SECTIONS: [&str; 4] = [
     "Text and icons",
 ];
 
-/// Whose values the page edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
-    /// All Sands: the theme's own values.
     All,
-    /// A Sand type.
     Kind(SandStyleKind),
-    /// The workspace: its canvas colours.
     Workspace,
-    /// One Sand.
     Item(ItemId),
 }
 
-/// A workspace's own canvas colours (`None`: the theme's).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CanvasColours {
     pub background: Option<[u8; 3]>,
     pub grid: Option<[u8; 3]>,
 }
 
-/// What the page asks of the Program.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
-    /// Stage workspace `workspace`'s own canvas colours.
     Canvas {
         workspace: u8,
         colours: CanvasColours,
     },
-    /// Every workspace's own canvas colours go: the theme's again ("Reset").
     ResetCanvas,
-    /// The tiling window gap of every workspace, logical px (at most [`MAX_GAP`]).
     TilingGap(u16),
 }
 
-/// What a Stage workspace holds of its own canvas colours, asked of the Program when the editor
-/// is built ([`Customization::set_canvas_source`]).
 pub type CanvasSource = Rc<dyn Fn(&World, u8) -> CanvasColours>;
 
 struct Pending {
@@ -108,25 +66,15 @@ struct Pending {
     value: TokenValue,
 }
 
-/// The page's state, kept apart from its rows (a World extension, [`state`]).
 pub struct Customization {
-    /// Whose values the page edits.
     pub scope: Signal<Scope>,
-    /// What the export controls last said.
     pub status: Signal<Arc<str>>,
-    /// Each Stage workspace's own canvas colours. The Program sets it; the page sets it too when
-    /// it asks, so the editor shows the choice at once.
     pub canvas: Signal<FxHashMap<u8, CanvasColours>>,
-    /// The tiling window gap. The Program sets it.
     pub gap: Signal<u16>,
-    /// What the Program answered the last gap with (empty: nothing).
     pub gap_status: Signal<Arc<str>>,
-    /// Which sections are open.
     open: Signal<[bool; 4]>,
     asks: RefCell<Vec<Ask>>,
-    /// A dragged value on its way to the theme.
     pending: RefCell<Option<Pending>>,
-    /// The theme document a file was asked for, and the item that asked.
     exporting: RefCell<Option<(ItemId, String)>>,
     source: RefCell<Option<CanvasSource>>,
 }
@@ -140,12 +88,10 @@ impl std::fmt::Debug for Customization {
 }
 
 impl Customization {
-    /// What the page asked since the last call, for the Program to carry out.
     pub fn take_asks(&self) -> Vec<Ask> {
         std::mem::take(&mut *self.asks.borrow_mut())
     }
 
-    /// Where the canvas colours editor reads what a workspace holds (the Program's).
     pub fn set_canvas_source(&self, source: CanvasSource) {
         *self.source.borrow_mut() = Some(source);
     }
@@ -162,7 +108,6 @@ impl Customization {
     }
 }
 
-/// The page's state; made on first use.
 pub fn state(w: &mut World) -> Rc<Customization> {
     if let Some(s) = w.ext::<Customization>() {
         return s;
@@ -240,7 +185,6 @@ pub fn state(w: &mut World) -> Rc<Customization> {
     s
 }
 
-/// Token `token` at level `scope`: its value and the level that gives it.
 fn resolved(themes: &Themes, scope: Scope, token: Token) -> (TokenValue, &'static str) {
     match scope {
         Scope::All | Scope::Workspace => themes.resolve(None, token),
@@ -253,8 +197,6 @@ fn resolved(themes: &Themes, scope: Scope, token: Token) -> (TokenValue, &'stati
     }
 }
 
-/// Sets (`Some`) or resets (`None`) token `token` at level `scope`. `false` when the value is
-/// outside the token's range or the level holds no tokens.
 fn apply(w: &mut World, scope: Scope, token: Token, value: Option<TokenValue>) -> bool {
     let themes = theme::themes(w);
     match scope {
@@ -295,7 +237,6 @@ fn apply(w: &mut World, scope: Scope, token: Token, value: Option<TokenValue>) -
     }
 }
 
-/// Applies a value at once: a pending value of the same token is dropped, another's applied first.
 fn now(
     w: &mut World,
     st: &Rc<Customization>,
@@ -330,7 +271,6 @@ pub(crate) fn select_sand(w: &mut World, item: ItemId) {
     w.set(st.open, sections);
 }
 
-/// Applies a dragged value once it has rested ([`APPLY_AFTER_NS`]).
 fn later(w: &mut World, st: &Rc<Customization>, scope: Scope, token: Token, value: TokenValue) {
     let due = st.pending.borrow_mut().take();
     if let Some(p) = due {
@@ -354,7 +294,6 @@ fn later(w: &mut World, st: &Rc<Customization>, scope: Scope, token: Token, valu
     });
 }
 
-/// The section a token is shown in ([`SECTIONS`]).
 fn section_of(token: Token) -> usize {
     match token {
         Token::Spacing | Token::Padding | Token::ClockLabelGap | Token::GridSpacing => 1,
@@ -364,7 +303,6 @@ fn section_of(token: Token) -> usize {
     }
 }
 
-/// Whether level `scope` shows token `token`.
 fn shown(scope: Scope, token: Token) -> bool {
     match scope {
         Scope::All => token != Token::CanvasPattern,
@@ -373,7 +311,6 @@ fn shown(scope: Scope, token: Token) -> bool {
     }
 }
 
-/// The page, under `page` (a column of the edit panel `item`, on Stage workspace `workspace`).
 pub fn page(w: &mut World, page: NodeIdx, m: &Rc<Model>, item: ItemId, workspace: u8) {
     let st = state(w);
     let themes = theme::themes(w);
@@ -390,7 +327,6 @@ pub fn page(w: &mut World, page: NodeIdx, m: &Rc<Model>, item: ItemId, workspace
     });
 }
 
-/// "Appearance": the scheme, Reset, and the export controls.
 fn appearance(
     w: &mut World,
     page: NodeIdx,
@@ -495,7 +431,6 @@ fn appearance(
     look::status(w, page, "Theme export status", move |w| w.get(status));
 }
 
-/// The Sands the Overrides menu offers: the workspace's, then the selection's others.
 fn sands(w: &mut World, m: &Rc<Model>) -> Vec<(ItemId, Arc<str>)> {
     let mut out: Vec<(ItemId, Arc<str>)> = w.with(m.placed, |p| {
         p.iter().map(|p| (p.item, p.name.clone())).collect()
@@ -511,7 +446,6 @@ fn sands(w: &mut World, m: &Rc<Model>) -> Vec<(ItemId, Arc<str>)> {
     out
 }
 
-/// The levels the Overrides menu offers, in its order.
 fn levels(w: &mut World, m: &Rc<Model>) -> Vec<(Scope, Arc<str>)> {
     let mut out: Vec<(Scope, Arc<str>)> = vec![(Scope::All, Arc::from("All Sands"))];
     out.extend(
@@ -528,7 +462,6 @@ fn levels(w: &mut World, m: &Rc<Model>) -> Vec<(Scope, Arc<str>)> {
     out
 }
 
-/// "Overrides": whose values the page edits, and a whole scheme for a type or a Sand.
 fn overrides(
     w: &mut World,
     page: NodeIdx,
@@ -648,7 +581,6 @@ fn overrides(
     });
 }
 
-/// What level `scope` holds.
 fn level(
     w: &mut World,
     holder: NodeIdx,
@@ -706,7 +638,6 @@ fn level(
     }
 }
 
-/// One token of level `scope`: its name, its value and where it comes from, its control, Reset.
 fn token_row(
     w: &mut World,
     parent: NodeIdx,
@@ -853,7 +784,6 @@ fn token_row(
     });
 }
 
-/// The canvas pattern (All Sands): how much of the grid shows, 0–100 %.
 fn pattern(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<Themes>) {
     let token = Token::CanvasPattern;
     let head = look::row(w, parent, 8.0);
@@ -902,8 +832,6 @@ fn pattern(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<T
     });
 }
 
-/// The canvas colours of Stage workspace `workspace`: Background and Thin grid, each a swatch
-/// with a hex field, the presets and Reset. A colour the workspace has not chosen is the theme's.
 fn canvas(
     w: &mut World,
     parent: NodeIdx,
@@ -1028,7 +956,6 @@ fn canvas(
     look::paragraph(w, parent, SMALL, MUTED, CANVAS_HINT);
 }
 
-/// The workspace's own canvas colours: shown at once, and asked of the Program.
 fn set_canvas(w: &mut World, st: &Rc<Customization>, workspace: u8, colours: CanvasColours) {
     let mut all = w.peek(st.canvas).unwrap_or_default();
     if all.get(&workspace).copied().unwrap_or_default() == colours {
@@ -1043,9 +970,6 @@ fn set_canvas(w: &mut World, st: &Rc<Customization>, workspace: u8, colours: Can
     st.ask(Ask::Canvas { workspace, colours });
 }
 
-/// The tiling window gap, first in "Window layout and spacing" (the old
-/// `customization::layout::panel`, its parts 6 apart): a field and a slider, saved with its
-/// button.
 pub fn gap(w: &mut World, parent: NodeIdx) {
     let st = &state(w);
     let page = look::column(w, parent, 6.0);

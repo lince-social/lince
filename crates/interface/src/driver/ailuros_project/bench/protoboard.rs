@@ -1,26 +1,3 @@
-//! The protoboard (Workbench, "Start with a blank bench"): the board **Add → Protoboard** offers,
-//! a hole pattern, pitch and conductive groups of the builder's own, the holes joined to the one
-//! under the pointer and a label on every break.
-//!
-//! **Add seeds an empty board; this group offers the board.** The project commands seed "an
-//! empty, valid source for the selected editor" (Authoring), so `Add protoboard` stages a
-//! `bench/layout.json` with no holes. This group then offers a split-rail breadboard
-//! (`Use offered board`) beside the controls that define any other pattern (`Preview board`,
-//! `Accept board`, `Define hole`, `Remove hole`, `Set pitch`). Every change is the whole new
-//! layout as one guarded edit ([`Edit::Source`] through [`apply_edit`]), which Undo reverses. The
-//! contact table is never touched, and a board that would lose a hole a lead or a jumper end sits
-//! in is refused by name.
-//!
-//! **Colour is not connectivity.** `bench/layout.json` holds the board identity, the hole
-//! positions and the conductive groups (Package) and no printed colour. What is revealed under the
-//! pointer and every break come from the conductive groups alone, through
-//! [`lince_ecad::prototype::Layout::group_members`] and [`lince_ecad::prototype::Layout::breaks`].
-//! The offered board's top and bottom `+` rails, which a real board prints with one red stripe,
-//! stay two conductors, and so do the two halves of a split rail under one continuous stripe.
-//! The drawing shows the state of a hole by its shape as well as its tint: a hollow square is a
-//! separate conductor, a filled circle is joined to the hole under the pointer, and a ringed
-//! circle is that hole.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -38,34 +15,21 @@ use lince_ecad::prototype;
 use super::parts::{Mark, Overlay};
 use crate::driver::ailuros_project::{Castle, apply_edit, caption, group, value};
 
-/// The board's own source and the contact table it is checked against.
 const LAYOUT: &str = "bench/layout.json";
 const CONTACTS: &str = "bench/contacts.csv";
 
-/// The most numbered rows a defined board may have.
 const MAX_ROWS: u32 = 200;
-/// The most holes a defined board may have: what [`prototype::Layout::from_groups`] accepts, so
-/// every board this editor writes is one the bench can use.
 const MAX_HOLES: u64 = 4096;
 
-/// How many screen pixels one pitch takes in the drawing, before a large board is scaled down.
 const PX_PER_PITCH: f64 = 14.0;
-/// The largest drawing, in logical pixels.
 const MAX_W: f64 = 900.0;
 const MAX_H: f64 = 560.0;
-/// The space around the outermost holes of the drawing.
 const MARGIN: f32 = 10.0;
 
-/// The kinds of board a builder can define by its numbers. Any other pattern is defined hole by
-/// hole with `Define hole`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
-    /// Strips across each numbered row on either side of a centre gap, with supply rails along
-    /// the long edges.
     Breadboard,
-    /// One copper strip per lettered line, running the length of the board.
     Stripboard,
-    /// Isolated pads: every hole its own conductor.
     Perfboard,
 }
 
@@ -91,47 +55,29 @@ impl Kind {
     }
 }
 
-/// A board defined by its numbers.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pattern {
     pub(crate) kind: Kind,
-    /// The board identity the layout names.
     pub(crate) board: String,
-    /// Numbered rows along the board: the length of a stripboard's strips, the columns of a
-    /// perfboard.
     pub(crate) rows: u32,
-    /// Lettered holes of each strip on either side of a breadboard's centre gap; a stripboard's
-    /// strips; a perfboard's lines.
     pub(crate) strip: u32,
-    /// The hole-to-hole spacing, nm.
     pub(crate) pitch_nm: i64,
-    /// A breadboard's centre gap from the last strip hole of one side to the first of the other,
-    /// nm. At least one pitch.
     pub(crate) gap_nm: i64,
-    /// A breadboard's supply rails along each long edge: 0, 1 or 2.
     pub(crate) rails: u32,
-    /// The row after which every rail is split into two conductors; 0 keeps each rail whole.
     pub(crate) split_after: u32,
 }
 
-/// One lettered line of a board, top to bottom.
 #[derive(Clone, Copy)]
 enum Line {
-    /// A supply rail: on the top or bottom edge, `+` or `-`.
     Rail { top: bool, plus: bool },
-    /// The `letter`-th strip line (A is 0).
     Strip { letter: u32 },
 }
 
-/// The letter of the `index`-th line, A first.
 fn letter(index: u32) -> char {
     char::from(b'A' + u8::try_from(index).unwrap_or(25).min(25))
 }
 
 impl Pattern {
-    /// The board `Add → Protoboard` offers: 30 numbered rows, strips A–E and F–J either side of a
-    /// 7.62 mm (0.3 in) centre gap on a 2.54 mm pitch, and a `+` and a `-` supply rail along each
-    /// long edge, every rail split between rows 15 and 16.
     pub(crate) fn offered(board: &str) -> Pattern {
         Pattern {
             kind: Kind::Breadboard,
@@ -145,8 +91,6 @@ impl Pattern {
         }
     }
 
-    /// Every hole of the pattern: its name, its conductive group and where it is, nm. Refuses a
-    /// pattern the bench could not use, saying which number is wrong.
     pub(crate) fn holes(&self) -> Result<Vec<(String, String, [i64; 2])>, String> {
         let pitch = self.pitch_nm;
         if !(1..=lince_ecad::MAX_COORD).contains(&pitch) {
@@ -298,8 +242,6 @@ impl Pattern {
         Ok(out)
     }
 
-    /// The layout this pattern describes, keeping the jumper bends `current` declares: a new hole
-    /// pattern is a new board, not a new set of jumpers.
     pub(crate) fn layout(&self, current: &LayoutDoc) -> Result<LayoutDoc, String> {
         let surface = match self.kind {
             Kind::Breadboard => Surface::Breadboard,
@@ -320,7 +262,6 @@ impl Pattern {
     }
 }
 
-/// The pattern as a builder reads it: what the board is, before anything is written.
 pub(crate) fn describe(p: &Pattern) -> String {
     let rows = u64::from(p.rows);
     match p.kind {
@@ -385,12 +326,10 @@ pub(crate) fn describe(p: &Pattern) -> String {
     }
 }
 
-/// A length in millimetres as a builder reads it.
 pub(crate) fn mm(nm: i64) -> String {
     format!("{} mm", nm as f64 / 1e6)
 }
 
-/// The length units a typed position or pitch may carry, nm each.
 const LENGTH_UNITS: [(&str, f64); 7] = [
     ("mm", 1e6),
     ("cm", 1e7),
@@ -401,9 +340,6 @@ const LENGTH_UNITS: [(&str, f64); 7] = [
     ("mil", 25_400.0),
 ];
 
-/// A typed length with its explicit unit, in whole nanometres: `2.54 mm`, `0.1 in` and `100 mil`
-/// are all 2 540 000 nm. A bare number is refused: a length is never guessed in a unit the
-/// builder did not write.
 pub(crate) fn parse_length(text: &str) -> Result<i64, String> {
     let t = text.trim();
     let split = t
@@ -430,10 +366,6 @@ pub(crate) fn parse_length(text: &str) -> Result<i64, String> {
     Ok(nm.round() as i64)
 }
 
-/// The board as the session holds it now: `None` when the project has no protoboard yet.
-///
-/// The blank seed of earlier builds (`ailuros.layout/1`) carries no holes, so it reads as an
-/// empty board under the session's name.
 pub(crate) fn board_of(session: &Session) -> Result<Option<LayoutDoc>, String> {
     let Some(bytes) = session.bytes_of(LAYOUT) else {
         return Ok(None);
@@ -454,7 +386,6 @@ pub(crate) fn board_of(session: &Session) -> Result<Option<LayoutDoc>, String> {
     }
 }
 
-/// The contact table as the session holds it now. A table with only its header is empty.
 pub(crate) fn contacts_of(session: &Session) -> Result<Contacts, String> {
     let Some(bytes) = session.bytes_of(CONTACTS) else {
         return Ok(Contacts::new());
@@ -470,8 +401,6 @@ pub(crate) fn contacts_of(session: &Session) -> Result<Contacts, String> {
     })
 }
 
-/// A board read once: its document, the bench's own layout of it (or why the bench cannot use
-/// it, an empty board included) and its labelled breaks.
 pub(crate) struct Board {
     pub(crate) doc: LayoutDoc,
     pub(crate) layout: Result<prototype::Layout, String>,
@@ -496,7 +425,6 @@ impl Board {
     }
 }
 
-/// A hole name ordered as a builder counts: `TP2` before `TP10`.
 fn natural(name: &str) -> (String, u64, String) {
     let start = name
         .find(|c: char| c.is_ascii_digit())
@@ -513,19 +441,14 @@ fn natural(name: &str) -> (String, u64, String) {
     )
 }
 
-/// What the pointer reveals at one hole: its conductive group, every hole joined to it, and the
-/// breaks that separate it from each neighbouring conductor.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Reveal {
     pub(crate) hole: String,
     pub(crate) group: String,
-    /// Every hole of the group, the pointed one included, in counting order.
     pub(crate) joined: Vec<String>,
-    /// Each neighbouring conductor, with the breaks to it as `inside | outside` pairs.
     pub(crate) apart: BTreeMap<String, Vec<String>>,
 }
 
-/// The holes joined to `hole`, from the conductive groups alone.
 pub(crate) fn reveal(board: &Board, hole: &str) -> Result<Reveal, String> {
     let layout = board.layout.as_ref().map_err(|why| why.clone())?;
     let Some(at) = layout.holes().get(hole) else {
@@ -561,12 +484,10 @@ pub(crate) fn reveal(board: &Board, hole: &str) -> Result<Reveal, String> {
     })
 }
 
-/// `n thing` or `n things`.
 fn count(n: usize, thing: &str) -> String {
     format!("{n} {thing}{}", if n == 1 { "" } else { "s" })
 }
 
-/// The reveal as a builder reads it.
 pub(crate) fn reveal_text(r: &Reveal) -> String {
     let mut out = format!(
         "{} · {} · {}: {}",
@@ -589,7 +510,6 @@ pub(crate) fn reveal_text(r: &Reveal) -> String {
     out
 }
 
-/// Every break, labelled, grouped by the two conductors it separates.
 pub(crate) fn breaks_text(board: &Board) -> String {
     let layout = match &board.layout {
         Ok(layout) => layout,
@@ -616,7 +536,6 @@ pub(crate) fn breaks_text(board: &Board) -> String {
     out
 }
 
-/// The board in one line: what it is, how many holes, conductors and breaks.
 fn summary(board: &Board) -> String {
     let doc = &board.doc;
     if doc.holes.is_empty() {
@@ -640,35 +559,19 @@ fn summary(board: &Board) -> String {
     }
 }
 
-/// One change to the board a builder asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Change {
-    /// The board `Add → Protoboard` offers.
     Offered,
-    /// A board defined by its numbers.
     Pattern(Pattern),
-    /// A hole added, or an existing one moved or given another conductive group.
     Hole {
         name: String,
         group: String,
         at: [i64; 2],
     },
-    /// A hole taken off the board.
     Remove(String),
-    /// The hole-to-hole spacing the bench snaps to and counts breaks by, nm.
     Pitch(i64),
 }
 
-/// The whole new layout `change` makes of the session's board, and its bytes, or why nothing
-/// would be written.
-///
-/// A board that would lose a hole the contact table occupies is refused, naming each lead: a
-/// board is never changed out from under a lead or a jumper end. So is a board the bench could
-/// not use (two holes in one place, no hole at all) and a change that writes no byte.
-///
-/// A project that has a contact table and no `bench/layout.json` (an opened example, a table
-/// kept from another tool) takes a whole board, offered or defined, under that table; a single
-/// hole or a pitch needs a board to change first.
 pub(crate) fn propose(session: &Session, change: &Change) -> Result<(LayoutDoc, Vec<u8>), String> {
     let current = match (board_of(session)?, change) {
         (Some(doc), _) => doc,
@@ -738,7 +641,6 @@ pub(crate) fn propose(session: &Session, change: &Change) -> Result<(LayoutDoc, 
     Ok((next, bytes))
 }
 
-/// Proposes `change` and applies it as one guarded edit, or says why nothing was written.
 fn act(w: &mut World, view: &Rc<Castle>, what: &str, change: Change) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project first.");
@@ -759,7 +661,6 @@ fn act(w: &mut World, view: &Rc<Castle>, what: &str, change: Change) {
     }
 }
 
-/// The board read once per change of its bytes, shared by the labels and the drawing of a view.
 #[derive(Clone, Default)]
 struct Cache(Rc<RefCell<Option<(u64, Rc<Result<Option<Board>, String>>)>>>);
 
@@ -777,7 +678,6 @@ impl Cache {
     }
 }
 
-/// A digest of the layout's bytes: the drawing is rebuilt when, and only when, they change.
 fn digest(bytes: Option<&[u8]>) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -785,7 +685,6 @@ fn digest(bytes: Option<&[u8]>) -> u64 {
     hasher.finish()
 }
 
-/// The Protoboard group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay: &Overlay) {
     let section = group(w, body, "Protoboard");
     let pointer: Signal<Option<String>> = w.signal(None);
@@ -818,7 +717,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
     revealed(w, section, view, pointer, &cache);
 }
 
-/// `Use offered board`, and what it offers.
 fn offer(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let v = view.clone();
@@ -833,7 +731,6 @@ fn offer(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// A captioned one-line field.
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
     let column = look::column(w, row, 2.);
     caption(w, column, name);
@@ -847,15 +744,12 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// A whole number typed into `name`.
 fn whole(text: &str, name: &str) -> Result<u32, String> {
     text.trim()
         .parse::<u32>()
         .map_err(|_| format!("{name}: {text} is not a whole number"))
 }
 
-/// A board defined by its numbers: previewed with every parsed quantity, accepted only as
-/// previewed. Answers the `Pitch` field, which `Set pitch` also reads.
 fn define(w: &mut World, section: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let row = look::wrap_row(w, section);
     let board = field(w, row, "Board identity", "", 160.);
@@ -977,7 +871,6 @@ fn define(w: &mut World, section: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     pitch
 }
 
-/// Holes one at a time: any pattern, any conductive grouping, and the pitch itself.
 fn by_hand(w: &mut World, section: NodeIdx, view: &Rc<Castle>, pitch: NodeIdx) {
     let row = look::wrap_row(w, section);
     let name = field(w, row, "Hole", "", 70.);
@@ -1056,35 +949,20 @@ fn by_hand(w: &mut World, section: NodeIdx, view: &Rc<Castle>, pitch: NodeIdx) {
     value(w, section, "Hole entry", move |w| w.get(shown));
 }
 
-/// How a hole is drawn: its shape says its state, so the tint carries nothing alone.
 #[derive(Clone, Copy, PartialEq)]
 enum Shown {
-    /// A separate conductor: a hollow square.
     Apart,
-    /// Joined to the hole under the pointer: a filled circle.
     Joined,
-    /// The hole under the pointer: a filled circle with a heavy ring.
     Pointed,
-    /// A staged lead previewed here: a hollow circle with a heavy ring.
     Lead,
-    /// The staged part's first lead, pin 1, previewed here: a filled square with a heavy ring.
     LeadFirst,
-    /// A staged lead whose hole another lead holds: a filled danger square.
     Blocked,
-    /// A staged lead that cannot sit here: a hollow danger square with a heavy edge.
     Incompatible,
-    /// A lead of the selected terminal: a hollow square with a heavy accent edge.
     Boxed,
-    /// On the selected terminal's actual strip: a filled square in the connection tint.
     Strip,
-    /// A lead of its intended net: a hollow rounded square with a heavy warning edge.
     Net,
-    /// A lead in only one of the two sets: a filled warning circle with a heavy danger ring.
     Disagrees,
-    /// On the supply side of the traced round trip: a filled accent rounded square with a heavy
-    /// ink edge.
     Supply,
-    /// On the return side of the traced round trip: a filled ink rounded square with a thin edge.
     Return,
 }
 
@@ -1185,7 +1063,6 @@ impl Shown {
         }
     }
 
-    /// How a staged or selected lead's mark is drawn.
     fn of(mark: &Mark) -> Shown {
         match mark {
             Mark::Lead { first: true, .. } => Shown::LeadFirst,
@@ -1220,8 +1097,6 @@ impl Shown {
     }
 }
 
-/// The board drawn from its layout: one control per hole, which reveals its conductor under the
-/// pointer and selects its contact when pressed, and one labelled mark per break.
 fn drawing(
     w: &mut World,
     section: NodeIdx,
@@ -1286,8 +1161,6 @@ fn drawing(
     );
 }
 
-/// The holes and breaks of `board`, at a scale where one pitch is [`PX_PER_PITCH`] pixels unless
-/// the board would not fit.
 fn draw(
     w: &mut World,
     column: NodeIdx,
@@ -1467,7 +1340,6 @@ fn draw(
     });
 }
 
-/// What the pointer reveals, the keyboard's way to the same reveal, and every break listed.
 fn revealed(
     w: &mut World,
     section: NodeIdx,
@@ -1528,7 +1400,6 @@ fn revealed(
     }
 }
 
-/// The conductive group a hole belongs to on the session's board, as a builder reads it.
 pub(crate) fn conductor_of(session: &Session, hole: &str) -> String {
     match board_of(session) {
         Ok(Some(doc)) => match doc.conductors(None).get(hole) {
@@ -1555,7 +1426,6 @@ mod tests {
         )
     }
 
-    /// Previews and applies one edit as `apply_edit` does.
     fn apply(session: &mut Session, path: &str, bytes: Vec<u8>) {
         let preview = session
             .preview(&Edit::Source {
@@ -1566,11 +1436,6 @@ mod tests {
         session.apply(preview).expect("the edit applies");
     }
 
-    /// The offered board, counted by hand: 30 rows of A–J plus four rail lines is 30 × 14 = 420
-    /// holes; 60 strips plus four rails split in two is 68 conductors. A break is two holes one
-    /// pitch apart on different conductors: 10 strip lines × 29 row boundaries = 290, the four
-    /// rail splits, and 30 + 30 between the two rails of each edge, 354 in all. The centre gap is
-    /// a DIP's 0.3 in, 7.62 mm.
     #[test]
     fn the_offered_board_has_a_visible_centre_gap_and_split_rails() {
         let board = offered();
@@ -1618,9 +1483,6 @@ mod tests {
         assert!(reveal_text(&r).starts_with("C6 · row 6 A-E · 5 joined holes: A6, B6, C6, D6, E6"));
     }
 
-    /// Another pattern, pitch and grouping, counted by hand. A 20 × 8 stripboard on 0.1 in has
-    /// 160 holes in 8 strips and 7 × 20 = 140 breaks. A 4 × 3 perfboard on 2 mm has 12 holes,
-    /// each its own conductor, and 3 × 3 + 4 × 2 = 17 breaks; B2 sits one pitch in on each axis.
     #[test]
     fn a_builder_defines_another_pattern_pitch_and_conductive_groups() {
         let empty = LayoutDoc::new("Own", PITCH);
@@ -1699,9 +1561,6 @@ mod tests {
         assert!(parse_length("2.54 Ω").is_err());
     }
 
-    /// The builder's route over a real session: Add → Protoboard seeds an empty board, the offer
-    /// is one guarded edit, a hole of the builder's own joins the conductor its group names
-    /// wherever it sits, an occupied hole is never removed, and Undo walks every step back.
     #[test]
     fn the_offered_board_is_one_guarded_edit_and_an_occupied_hole_stays() {
         let (mut session, _) =

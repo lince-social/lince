@@ -1,4 +1,3 @@
-//! Saved results must remain sufficient without a model or a worker.
 use super::*;
 use lince_ailuros_package::{Limits, read::Archive};
 use lince_ailuros_project::session::{Expectation, SaveOutcome, Seed};

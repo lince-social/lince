@@ -1,5 +1,3 @@
-//! Invitation history and actions exposed to the viewer of a Transfer.
-
 use super::{
     projection::{RecordIndex, attach_action_access},
     viewer::TransferViewer,

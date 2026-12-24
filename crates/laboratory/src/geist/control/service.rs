@@ -1,15 +1,3 @@
-//! Opt-in local service for models that run outside Laboratory. Creating an
-//! endpoint performs no I/O. Only explicit calls transmit data, and they are
-//! blocking operations for a background thread. No executable, endpoint or
-//! callback is ever loaded from a policy, a scene or a service reply.
-//!
-//! Each frame is a big-endian u32 length followed by UTF-8 JSON:
-//! `{"version":1,"nonce":[32 bytes],"message":{"Decide":{...}}}`.
-//! Echo version and nonce. A decision also echoes the Router ticket. Fit and
-//! Predict each use a fresh connection. Sequential decisions can reuse one
-//! connection. A cancelled or failed exchange discards its connection.
-//! See `examples/geist_service.py` for a standalone implementation.
-
 use super::model::{MAX_PARAMETERS, MAX_WIDTH, Model};
 use super::train::{Config, Example, Split};
 use super::{
@@ -96,10 +84,6 @@ fn nonce() -> Result<Digest, String> {
     }
 }
 
-/// One attachment generation. Its state, deadlines, decoder, authority and
-/// pending tickets all remain on the host. Keep it between decision ticks.
-/// Send only a Request to the service thread and deliver its Reply back on
-/// the owning thread with the *current* clock, never the sampling time.
 pub struct Session {
     router: Router,
     generation: Digest,
@@ -135,8 +119,6 @@ impl Session {
         self.router.reply(feature, now_ns, reply)
     }
 
-    /// Discard a pending ticket after a cancelled or failed transport. Leave
-    /// already-issued leases to expire normally. Release ends all influence.
     pub fn cancel(
         &mut self,
         feature: &mut (impl Feature + ?Sized),
@@ -168,8 +150,6 @@ impl Session {
     }
 }
 
-/// Construct one endpoint per activation. Clones share a single outstanding
-/// decision slot. Dropping the last clone closes the connection.
 #[derive(Clone, Debug)]
 pub struct Endpoint {
     path: PathBuf,
@@ -197,8 +177,6 @@ impl Endpoint {
         &self.path
     }
 
-    /// Transmit only the selected numerical observation, shape, timing and
-    /// opaque identifiers in the ticket. Never retry a lost request implicitly.
     pub fn decide(&self, request: &Request, stop: impl Fn() -> bool) -> Result<Reply, String> {
         let deadline = Deadline::new(self.timeout, &stop)?;
         if !(1..=MAX_WIDTH).contains(&request.input.len())
@@ -231,8 +209,6 @@ impl Endpoint {
         Ok(reply)
     }
 
-    /// Ask an external teacher for raw vectors in the requested output order.
-    /// Send neither labels nor masks. Preserve local episode IDs and row order.
     pub fn predict(
         &self,
         rows: &[Example],
@@ -294,10 +270,6 @@ impl Endpoint {
         Ok(labeled)
     }
 
-    /// Send training rows and their aligned masks only. Validation, test and
-    /// stress observations, labels and episode IDs remain local. Returned
-    /// weights or rule source are inert candidates for the same review and
-    /// comparison as a local fit. There is no implied activation.
     pub fn fit(
         &self,
         rows: &[Example],

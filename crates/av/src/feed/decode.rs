@@ -1,33 +1,17 @@
-//! Decoding on the video path (DCV.1): encoded frames become pictures in shared surfaces, handed
-//! to consumers by lease, never copied and never sent through a pipe.
-//!
-//! The Linux interface supplies a VA-API JPEG decoder. Its [`DmaBuf`] exports
-//! occupy the same bounded pool as the synthetic [`SurfaceDouble`]. The latter
-//! only accepts the synthetic codec and always reports a modelled backend.
-
 use std::sync::{Arc, Mutex};
 
 use super::Encoding;
 
-/// The content type of the synthetic codec.
 pub const SYNTHETIC_MIME: &str = "video/x-lince-synthetic";
-/// The synthetic codec's first bytes.
 pub const SYNTHETIC_MAGIC: [u8; 4] = *b"LSYN";
-/// The side of the synthetic scene's moving square, in pixels.
 pub const SQUARE: u32 = 64;
-/// The row alignment of a surface, as VA drivers export it.
 pub const PITCH_ALIGN: u32 = 64;
-/// `DRM_FORMAT_MOD_LINEAR`.
 pub const MOD_LINEAR: u64 = 0;
 
-/// Where a decoder's pictures come from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecodePath {
-    /// The GPU's video decoder into shared surfaces; `modelled` while it is the CPU double.
     Hardware { modelled: bool },
-    /// A decoder in this process writing shared surfaces on the CPU.
     Cpu,
-    /// Raw pictures piped out of another process: refused for live feeds.
     Pipe,
 }
 
@@ -44,20 +28,14 @@ impl DecodePath {
     }
 }
 
-/// Why a frame was not decoded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DecodeError {
-    /// This decoder does not take the encoding.
     Unsupported,
     Malformed(String),
-    /// Every surface is held by a consumer: the frame is dropped.
     Full,
-    /// Larger than the pool's surfaces.
     TooLarge,
 }
 
-/// A decoded picture's layout: NV12, a luma plane then an interleaved chroma plane at half
-/// resolution, both rows `pitch` bytes apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
     pub size: [u32; 2],
@@ -66,7 +44,6 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// The NV12 layout of a picture of `size`, rows aligned to [`PITCH_ALIGN`].
     pub fn nv12(size: [u32; 2]) -> Option<Layout> {
         let pitch = size[0].checked_add(PITCH_ALIGN - 1)? / PITCH_ALIGN * PITCH_ALIGN;
         Some(Layout {
@@ -76,7 +53,6 @@ impl Layout {
         })
     }
 
-    /// The bytes of both planes.
     pub fn bytes(&self) -> Option<usize> {
         let rows = u64::from(self.size[1]).checked_add(u64::from(self.size[1].div_ceil(2)))?;
         usize::try_from(rows.checked_mul(u64::from(self.pitch))?).ok()
@@ -87,8 +63,6 @@ struct Picture {
     bytes: Vec<u8>,
 }
 
-/// A surface of the pool: the model of a dmabuf-backed VA surface, filled by the decoder and read
-/// in place by every consumer holding a lease on it.
 pub struct Surface {
     id: u32,
     picture: Mutex<Picture>,
@@ -102,8 +76,6 @@ impl std::fmt::Debug for Surface {
     }
 }
 
-/// One exported linear NV12 buffer. Its descriptor stays valid as long as
-/// the lease. Small CPU observations synchronize reads through the exporter.
 pub trait DmaBuf: Send + Sync + std::fmt::Debug {
     #[cfg(unix)]
     fn fd(&self) -> std::os::fd::BorrowedFd<'_>;
@@ -113,8 +85,6 @@ pub trait DmaBuf: Send + Sync + std::fmt::Debug {
     fn luma(&self, x: u32, y: u32) -> Option<u8>;
 }
 
-/// A consumer's hold on a decoded picture. While any lease on a surface lives, the decoder does
-/// not write it; the last lease dropped gives it back to the pool.
 #[derive(Clone, Debug)]
 pub struct Lease {
     surface: Arc<Surface>,
@@ -139,15 +109,10 @@ impl Lease {
         self.layout
     }
 
-    /// Whether two leases hold the same surface (one decode shared, nothing copied).
     pub fn same(&self, other: &Lease) -> bool {
         Arc::ptr_eq(&self.surface, &other.surface)
     }
 
-    /// Explicit grayscale conversion into a caller's already reserved RGBA8
-    /// slot. A linear CPU frame is read once under its existing lease. An
-    /// exported surface needs a synchronized luma readback, charged separately.
-    /// Returns the number of extra readback bytes, excluding the destination.
     pub fn write_luma_rgba(&self, out: &mut [u8]) -> Result<usize, DecodeError> {
         let [width, height] = self.layout.size.map(|n| n as usize);
         let samples = width.checked_mul(height).ok_or(DecodeError::TooLarge)?;
@@ -176,7 +141,6 @@ impl Lease {
         }
     }
 
-    /// The luma at `(x, y)`, read in place.
     pub fn luma(&self, x: u32, y: u32) -> Option<u8> {
         if x >= self.layout.size[0] || y >= self.layout.size[1] {
             return None;
@@ -190,8 +154,6 @@ impl Lease {
         p.bytes.get(at).copied()
     }
 
-    /// The luma plane scaled down to `size` by sampling (a consumer's small copy, made on its own
-    /// time; the surface itself is never copied whole).
     pub fn luma_sampled(&self, size: [u32; 2]) -> Option<Vec<u8>> {
         let [w, h] = self.layout.size;
         if size[0] == 0 || size[1] == 0 {
@@ -216,8 +178,6 @@ impl Lease {
     }
 }
 
-/// A fixed number of surfaces of a bounded size: the only memory decoded pictures take
-/// (CV.R04). Nothing here spills to disk.
 #[derive(Debug)]
 pub struct Pool {
     surfaces: Vec<Arc<Surface>>,
@@ -226,7 +186,6 @@ pub struct Pool {
 }
 
 impl Pool {
-    /// `count` surfaces, each large enough for an NV12 picture of `max`.
     pub fn new(count: usize, max: [u32; 2]) -> Option<Pool> {
         let layout = Layout::nv12(max)?;
         let surface_bytes = layout.bytes()?;
@@ -251,7 +210,6 @@ impl Pool {
         self.surfaces.len()
     }
 
-    /// Surfaces some consumer holds.
     pub fn held(&self) -> usize {
         self.surfaces
             .iter()
@@ -259,13 +217,10 @@ impl Pool {
             .count()
     }
 
-    /// The pool's whole memory, in bytes.
     pub fn bytes(&self) -> usize {
         self.surface_bytes.saturating_mul(self.surfaces.len())
     }
 
-    /// Admit an exported single-object NV12 picture. Drivers may align the
-    /// chroma start separately, so always retain the reported plane offsets.
     pub fn import(&self, layout: Layout, buffer: Arc<dyn DmaBuf>) -> Result<Lease, DecodeError> {
         let [w, h] = layout.size;
         if w == 0 || h == 0 || w > self.max[0] || h > self.max[1] {
@@ -293,7 +248,6 @@ impl Pool {
         })
     }
 
-    /// Fills a free surface with a picture of `size` through `fill(layout, bytes)`.
     pub fn fill(
         &self,
         size: [u32; 2],
@@ -324,12 +278,10 @@ impl Pool {
     }
 }
 
-/// A decoder of the video path.
 pub trait Decoder: Send + std::fmt::Debug {
     fn name(&self) -> &str;
     fn path(&self) -> DecodePath;
     fn supports(&self, encoding: Encoding) -> bool;
-    /// Decodes one frame into a free surface of `pool`.
     fn decode(
         &mut self,
         bytes: &[u8],
@@ -338,10 +290,8 @@ pub trait Decoder: Send + std::fmt::Debug {
     ) -> Result<Lease, DecodeError>;
 }
 
-/// The test double of the VA-API path (see the module's text): NV12 into shared surfaces.
 #[derive(Debug, Default)]
 pub struct SurfaceDouble {
-    /// Frames decoded.
     pub decoded: u64,
 }
 
@@ -374,15 +324,11 @@ impl Decoder for SurfaceDouble {
     }
 }
 
-/// The synthetic codec: a frame described by its size, a light level and where a square stands.
-/// What it shows is fully determined by these, so a test knows every pixel independently.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Synthetic {
     pub size: [u32; 2],
     pub sequence: u64,
-    /// The room's light level (0 dark to 255 bright).
     pub light: u8,
-    /// The moving square's top-left pixel.
     pub square: [u32; 2],
 }
 
@@ -428,8 +374,6 @@ impl Synthetic {
         Ok(frame)
     }
 
-    /// The luma at `(x, y)`: the light level with a gentle diagonal ramp, and the square in the
-    /// light's opposite.
     pub fn luma(&self, x: u32, y: u32) -> u8 {
         let in_square = x >= self.square[0]
             && y >= self.square[1]

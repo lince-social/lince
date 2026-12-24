@@ -1,43 +1,18 @@
-//! Input-to-frame latency, split by stage (design: `02f` Part 17 "causality"; the owner's
-//! priority of 24 November: every frame on time, the shortest way from input to light).
-//!
-//! Every input the Stage reacts to visibly is traced: when it happened at its device, when the
-//! Stage read it, when its reaction was applied (a pan, a zoom, a move: the Stage's alone) or
-//! routed to Content, and — for input Content answers (a press on a native control, a key into a
-//! field) — when the transaction that covers it was applied. The frame that first shows it is
-//! found afterwards from the output's frame records: the first frame latched after a Stage-only
-//! reaction, or the first frame whose transactions cover the input's sequence (C12.1, `Txn::
-//! covers_input`). The split:
-//!
-//! ```text
-//! device → Stage          t_stage − t_dev
-//! Stage → Content → back  t_answered − t_routed            (0 for a Stage-only reaction)
-//! wait for the latch      t_latch − (t_answered or t_routed)
-//! compose                 t_submitted − t_latch
-//! submit → flip           t_flip − t_submitted
-//! ```
-
 use crate::measure::{FrameRec, InputClass, InputSeq};
 use crate::time::Ns;
 
-/// One input on its way to the screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InputTrace {
     pub seq: InputSeq,
     pub class: InputClass,
-    /// The reaction is the Stage's alone: the next frame latched shows it.
     pub stage_only: bool,
-    /// The output whose frames show it.
     pub output: u8,
     pub t_dev: Ns,
     pub t_stage: Ns,
-    /// The reaction applied (Stage-only) or the event pushed to Content.
     pub t_routed: Ns,
-    /// The transaction covering it applied; 0 until then, and for a Stage-only reaction.
     pub t_answered: Ns,
 }
 
-/// Where an input's time went, ns.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LatencySplit {
     pub device_to_stage: Ns,
@@ -45,15 +20,11 @@ pub struct LatencySplit {
     pub wait_for_latch: Ns,
     pub compose: Ns,
     pub submit_to_flip: Ns,
-    /// `t_flip − t_dev`.
     pub total: Ns,
-    /// The frame that showed it.
     pub frame: u64,
 }
 
 impl InputTrace {
-    /// The split, against one output's frame records oldest first (`None` while no frame that
-    /// shows it has flipped, or Content has not answered).
     pub fn split(&self, recs: &[FrameRec]) -> Option<LatencySplit> {
         let k = if self.stage_only {
             recs.partition_point(|r| r.t_latch < self.t_routed)
@@ -85,10 +56,8 @@ impl InputTrace {
     }
 }
 
-/// Traces kept, newest last.
 pub const TRACES: usize = 8192;
 
-/// Every traced input with its split, once a frame that shows it has flipped.
 pub type Traced = Vec<(InputTrace, Option<LatencySplit>)>;
 
 #[cfg(test)]

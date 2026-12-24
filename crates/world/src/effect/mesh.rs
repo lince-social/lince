@@ -1,33 +1,3 @@
-//! The mesh mode's geometry (`04c` C8 "deform", first form; the Stage's DR-104): an effect's
-//! shape — sphere, plane or cuboid —, triangles a user's function generates, and the user's
-//! vertex deformation, all made on the CPU.
-//!
-//! A mesh effect of the product has up to three stages besides its colour:
-//!
-//! | Stage | The user's function | What the engine does with its result |
-//! | --- | --- | --- |
-//! | geometry | `generate_vertex(index, vertex_count, inputs) -> MeshVertex`, 3 to [`MAX_VERTICES`] vertices in threes | positions kept inside the unit cube (−0.5 to 0.5), a normal that is no direction replaced by +z, texture coordinates kept in 0–1 |
-//! | deformation | `deform_vertex(vertex, inputs) -> MeshVertex` | the vertex moved by at most the effect's displacement limit (0 to [`MAX_DISPLACEMENT`]); a result that is no number leaves the vertex as it was |
-//! | colour at a point | `shade_mesh(point, inputs) -> vec4<f32>`, or `shade(uv, inputs)` | one colour per vertex, 0–1 |
-//!
-//! [`build`] runs them in that order with [`super::eval`], one call per vertex, under two fuel
-//! bounds: [`CALL_FUEL`] for one call and [`BUILD_FUEL`] for the whole mesh. The Stage's own forms
-//! are taken too (`deform(p, t) -> vec3`, `shade(uv, t)`): an argument is given by its type, so a
-//! stage names the inputs it reads.
-//!
-//! **What this form is not:** the deformation and the colour at a point are evaluated when the
-//! mesh is built, at one time — a deformation that reads the time is still until it is built
-//! again ([`Prepared`] builds it again at another time cheaply: its stages parsed once, the
-//! triangles kept when they do not move, each stage evaluated once per distinct vertex). On the
-//! GPU, behind its own gate (`mesh-motion`, the Stage's DR-117), [`gpu`] makes the same stages one
-//! program whose only input that changes is the time: C8's deform job for a body (a compute pass
-//! writing a private vertex buffer each frame) and a picture's triangles drawn by a vertex stage.
-//!
-//! **Never compiled or run** (28 November, code only). No GPU code here; the Program calls
-//! [`build`] only behind the gate `mesh-effect` (`lince_wire::unvalidated`).
-
-/// The stages as one GPU program, for a mesh that moves with the time (the Stage's DR-117; gated:
-/// `mesh-motion`).
 pub mod gpu;
 
 use super::eval::{Machine, S, Stop, Value, zero};
@@ -35,26 +5,15 @@ use super::{Diagnostic, MAX_LINES, MAX_SOURCE_BYTES};
 use crate::math::Vec3;
 use naga::{Function, Handle, Module, ScalarKind, TypeInner};
 
-/// The most vertices a mesh effect has (the product's limit for generated triangles; the built-in
-/// shapes have fewer).
 pub const MAX_VERTICES: u32 = 4096;
-/// The most indices: every vertex in three triangles' corners at most.
 pub const MAX_INDICES: usize = 3 * MAX_VERTICES as usize;
-/// The largest displacement limit of a deformation, in units of the shape's cube.
 pub const MAX_DISPLACEMENT: f32 = 0.5;
-/// Steps of evaluation one call of a stage may take.
 pub const CALL_FUEL: u32 = 16_384;
-/// Steps of evaluation one mesh may take in all its stages.
 pub const BUILD_FUEL: u32 = 12_000_000;
-/// How often a moving mesh is drawn again, wherever it is drawn (the Program's CPU picture, the
-/// Stage's GPU picture and body, DR-117): [`MOVING_RATE`] times a second at 1 device px per
-/// logical px, in proportion to the scale it is shown at, within [`MOVING_RATE_LEAST`] and
-/// [`MOVING_RATE_MOST`] ([`moving_rate`]). The old preview moved about ten times a second.
 pub const MOVING_RATE: f32 = 10.0;
 pub const MOVING_RATE_LEAST: f32 = 2.0;
 pub const MOVING_RATE_MOST: f32 = 30.0;
 
-/// Times a second a moving mesh shown at `scale` device px per logical px is drawn again.
 pub fn moving_rate(scale: f32) -> f32 {
     if scale.is_finite() {
         (MOVING_RATE * scale).clamp(MOVING_RATE_LEAST, MOVING_RATE_MOST)
@@ -63,29 +22,21 @@ pub fn moving_rate(scale: f32) -> f32 {
     }
 }
 
-/// A component past this is no number for the stages (the product's rule).
 const HUGE: f32 = 1.0e6;
 
-/// The sphere's sectors and stacks, and the cells along a side of the plane and of a cuboid's
-/// face (finer than their outline needs: the colour is evaluated per vertex).
 const SECTORS: u32 = 32;
 const STACKS: u32 = 20;
 const PLANE_CELLS: u32 = 16;
 const FACE_CELLS: u32 = 8;
 
-/// The built-in shapes, each within the unit cube centred on the origin.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
-    /// Radius 0.5.
     #[default]
     Sphere,
-    /// 1 × 1 in the xz plane, facing +y.
     Plane,
-    /// 1 × 1 × 1.
     Cuboid,
 }
 
-/// One vertex as the stages see it (the product's `MeshVertex`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeshVertex {
     pub position: [f32; 3],
@@ -93,51 +44,33 @@ pub struct MeshVertex {
     pub uv: [f32; 2],
 }
 
-/// A mesh effect's geometry.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Geometry {
     pub vertices: Vec<MeshVertex>,
-    /// Triangles, wound by the World's rule (`(b − a) × (c − a)` points out).
     pub indices: Vec<u32>,
-    /// A colour per vertex (0–1) where a colour stage ran; empty: white.
     pub colours: Vec<[f32; 4]>,
-    /// Half the side of the cube the mesh stays in: 0.5 and the displacement limit.
     pub extent: f32,
-    /// A mesh that moves with the time, as an item's body: the recipe of its body program
-    /// ([`gpu::recipe`], [`gpu::Target::Body`]), with which the Stage draws its vertices again
-    /// each frame on the GPU (gated: `mesh-motion`). `None`: still, or drawn as it is.
     pub motion: Option<std::sync::Arc<str>>,
 }
 
-/// The product's inputs the stages read (`ShaderInputs`, by member name; the rest is zero).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Inputs {
     pub size: [f32; 2],
     pub time: f32,
     pub quantity: Option<f32>,
-    /// Eight authorized binding readings, in declaration order.
     pub numeric: [f32; 8],
-    /// A missing reading is distinct from a numeric zero.
     pub numeric_present: [u32; 8],
     pub task_state: u32,
     pub progress: Option<f32>,
-    /// Whether motion is allowed (`motion_allowed`).
     pub motion: bool,
 }
 
-/// What a mesh is built from.
 #[derive(Clone, Copy, Debug)]
 pub struct Recipe<'a> {
     pub shape: Shape,
-    /// Generated triangles in place of the shape: the stage's text and its vertex count.
     pub generate: Option<(&'a str, u32)>,
-    /// The deformation: the stage's text and its displacement limit.
     pub deform: Option<(&'a str, f32)>,
-    /// The colour stage's text (`shade_mesh`, or `shade` over the texture coordinates).
     pub shade: Option<&'a str>,
-    /// Declarations a stage's text is followed by (the product's `ShaderInputs`, `MeshVertex` and
-    /// `MeshPoint`), after its last line so its own lines keep their numbers: each a marker and
-    /// the declaration, left out of a text that contains the marker (it declares its own).
     pub prelude: &'a [(&'a str, &'a str)],
 }
 
@@ -165,13 +98,11 @@ fn finite<const N: usize>(v: [f32; N]) -> bool {
     v.iter().all(|x| x.abs() <= HUGE)
 }
 
-/// `n` as a unit direction; `None` when it is none.
 fn direction(n: [f32; 3]) -> Option<[f32; 3]> {
     let len = dot(n, n).sqrt();
     (finite(n) && len > 1.0e-6).then(|| [n[0] / len, n[1] / len, n[2] / len])
 }
 
-/// A square of `cells` × `cells` cells facing `n`, `offset` along it, its sides along `u` and `v`.
 fn grid(g: &mut Geometry, n: [f32; 3], u: [f32; 3], v: [f32; 3], offset: f32, cells: u32) {
     let base = g.vertices.len() as u32;
     for b in 0..=cells {
@@ -196,8 +127,6 @@ fn grid(g: &mut Geometry, n: [f32; 3], u: [f32; 3], v: [f32; 3], offset: f32, ce
     }
 }
 
-/// Winds every triangle by the World's rule: `(b − a) × (c − a)` on the side its vertices'
-/// normals point to.
 fn orient(g: &mut Geometry) {
     let Geometry {
         vertices, indices, ..
@@ -217,8 +146,6 @@ fn orient(g: &mut Geometry) {
     }
 }
 
-/// A built-in shape: the sphere as 32 sectors by 20 stacks (texture coordinates around and down
-/// it), the plane and each face of the cuboid as a grid with texture coordinates 0–1 across it.
 pub fn shape(shape: Shape) -> Geometry {
     let mut g = Geometry {
         extent: 0.5,
@@ -282,18 +209,13 @@ pub fn shape(shape: Shape) -> Geometry {
     g
 }
 
-/// One stage: its module, parsed and validated, and its function.
 pub struct Stage {
     module: Module,
     function: Handle<Function>,
     name: String,
-    /// Whether it may read the time: its text names it (`time`, `delta`) or the function takes a
-    /// float (the Stage's `t`).
     timed: bool,
 }
 
-/// The stage `name` of `text` followed by the declarations of `prelude` it does not make itself.
-/// Findings name the user's lines.
 pub fn stage(text: &str, prelude: &[(&str, &str)], name: &str) -> Result<Stage, Vec<Diagnostic>> {
     let lines = text.lines().count();
     if text.len() > MAX_SOURCE_BYTES || lines > MAX_LINES {
@@ -349,7 +271,6 @@ pub fn stage(text: &str, prelude: &[(&str, &str)], name: &str) -> Result<Stage, 
     })
 }
 
-/// What one call of a stage is given.
 struct Point<'a> {
     index: u32,
     count: u32,
@@ -357,8 +278,6 @@ struct Point<'a> {
     inputs: &'a Inputs,
 }
 
-/// The product's inputs as a value of the struct with `members`: the members this engine knows
-/// by their names, the rest zero.
 fn inputs_value(
     module: &Module,
     members: &[naga::StructMember],
@@ -415,9 +334,6 @@ fn inputs_value(
         .map(Value::Struct)
 }
 
-/// The arguments of `f` at `at`, each by its type: an unsigned number is the vertex's index, then
-/// the vertex count; a float the time; a `vec2` the texture coordinates; a `vec3` the position;
-/// `ShaderInputs`, `MeshVertex` and `MeshPoint` the product's structs.
 fn arguments(module: &Module, f: &Function, at: &Point<'_>) -> Result<Vec<Value>, String> {
     let mut whole = [at.index, at.count].into_iter();
     let v = at.vertex;
@@ -466,7 +382,6 @@ fn arguments(module: &Module, f: &Function, at: &Point<'_>) -> Result<Vec<Value>
         .collect()
 }
 
-/// One call of `stage` at `at`, out of the mesh's fuel `left`.
 fn call(
     machine: &mut Machine<'_>,
     stage: &Stage,
@@ -482,11 +397,8 @@ fn call(
     out.map_err(|stop| fail(stop.to_string()))
 }
 
-/// A vertex as a stage returns it: position, normal and texture coordinates.
 type StageVertex = ([f32; 3], Option<[f32; 3]>, Option<[f32; 2]>);
 
-/// A stage's result as a vertex: a struct of position, normal and texture coordinates (the
-/// product's `MeshVertex`), or a position alone.
 fn vertex_of(v: &Value) -> Option<StageVertex> {
     match v {
         Value::Struct(m) if m.len() >= 3 => Some((
@@ -505,9 +417,6 @@ fn wrong_result(stage: &Stage) -> Vec<Diagnostic> {
     ))]
 }
 
-/// The mesh of `recipe` with `inputs`: its shape or generated triangles, deformed, coloured.
-/// Findings are the stages' own: a text that does not parse, a function that is missing, takes
-/// too many steps or uses what the stages do not take.
 pub fn build(recipe: &Recipe<'_>, inputs: &Inputs) -> Result<Geometry, Vec<Diagnostic>> {
     let mut left = BUILD_FUEL;
     let mut g = match recipe.generate {
@@ -588,7 +497,6 @@ fn displacement(max: f32) -> f32 {
     }
 }
 
-/// The triangles `stage` generates, `count` vertices.
 fn generated(
     stage: &Stage,
     count: u32,
@@ -636,9 +544,6 @@ fn generated(
     Ok(g)
 }
 
-/// For each vertex, the first vertex equal to it, where `stage` gives equal vertices equal
-/// results — it reads no vertex index or count (an unsigned argument) — so each distinct vertex
-/// is evaluated once (a generated sphere repeats each corner up to six times). `None` otherwise.
 fn firsts(stage: &Stage, g: &Geometry) -> Option<Vec<u32>> {
     let f = &stage.module.functions[stage.function];
     if f.arguments.iter().any(|a| matches!(stage.module.types[a.ty].inner, TypeInner::Scalar(s) if s.kind == ScalarKind::Uint)) {
@@ -662,8 +567,6 @@ fn firsts(stage: &Stage, g: &Geometry) -> Option<Vec<u32>> {
     )
 }
 
-/// `g` deformed by `stage`, each vertex moved by `limit` at most; a shape's triangles wound by
-/// their normals again (`orient_shape`).
 fn deformed(
     g: &mut Geometry,
     stage: &Stage,
@@ -717,7 +620,6 @@ fn deformed(
     Ok(())
 }
 
-/// A colour per vertex of `g` from `stage`.
 fn shaded(
     g: &mut Geometry,
     stage: &Stage,
@@ -762,21 +664,15 @@ fn shaded(
     Ok(())
 }
 
-/// A mesh built again at other times (a picture that moves with the time): its stages parsed
-/// once, its shape or generated triangles kept when they do not read the time, each stage
-/// evaluated once per distinct vertex where it can be. The same geometry as [`build`] at each
-/// time.
 pub struct Prepared {
     shape: Shape,
     generate: Option<(Stage, u32)>,
-    /// The shape or the generated triangles, where they do not move.
     base: Option<Geometry>,
     deform: Option<(Stage, f32)>,
     shade: Option<Stage>,
 }
 
 impl Prepared {
-    /// `recipe` parsed, its triangles made with `inputs` where they do not read the time.
     pub fn new(recipe: &Recipe<'_>, inputs: &Inputs) -> Result<Prepared, Vec<Diagnostic>> {
         let generate = match recipe.generate {
             Some((text, count)) => Some((generate_stage(text, count, recipe.prelude)?, count)),
@@ -807,14 +703,12 @@ impl Prepared {
         })
     }
 
-    /// Whether a stage may read the time: built at another time, it may differ.
     pub fn moves(&self) -> bool {
         self.generate.as_ref().is_some_and(|g| g.0.timed)
             || self.deform.as_ref().is_some_and(|d| d.0.timed)
             || self.shade.as_ref().is_some_and(|s| s.timed)
     }
 
-    /// The mesh with `inputs` (their time).
     pub fn at(&self, inputs: &Inputs) -> Result<Geometry, Vec<Diagnostic>> {
         let mut left = BUILD_FUEL;
         let mut g = match (&self.base, &self.generate) {
@@ -842,8 +736,6 @@ impl Prepared {
     }
 }
 
-/// `g` as a mesh of the World's arena, one level; `None` for a geometry outside the limits
-/// (no vertex, more than [`MAX_VERTICES`], indices that are no triangles or name no vertex).
 pub fn mesh_data(g: &Geometry) -> Option<crate::mesh::MeshData> {
     let n = g.vertices.len();
     if n == 0
@@ -1009,7 +901,6 @@ mod tests {
         );
     }
 
-    /// A prepared mesh is the built one at every time, and knows whether it moves.
     #[test]
     fn a_prepared_mesh_is_the_built_one_at_each_time() {
         let generate = "fn generate_vertex(index: u32, vertex_count: u32, inputs: ShaderInputs) -> MeshVertex { let cell = index / 6u; let corner = index % 6u; let u = f32(cell % 8u + u32(corner == 1u || corner == 2u || corner == 4u)) / 8.0; let v = f32(cell / 8u + u32(corner == 2u || corner == 4u || corner == 5u)) / 4.0; let n = vec3<f32>(sin(v * 3.14) * cos(u * 6.28), cos(v * 3.14), sin(v * 3.14) * sin(u * 6.28)); return MeshVertex(n * 0.5, n, vec2<f32>(u, v)); }";

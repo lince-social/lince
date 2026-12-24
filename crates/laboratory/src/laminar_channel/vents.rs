@@ -1,6 +1,3 @@
-//! Connected parallel-plate passages at a common reference density. Each
-//! passage reuses the Laboratory no-slip profile. Fans follow the stated
-//! straight-line pressure/volume-flow curve up to their free delivery.
 use super::solve_channel;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,7 +25,6 @@ pub struct Duct {
     pub length_m: f64,
     pub width_m: f64,
     pub gap_m: f64,
-    /// A baffle leaves a uniform fraction of the original channel height.
     pub open: f64,
     pub fan: Option<Fan>,
 }

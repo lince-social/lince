@@ -1,5 +1,3 @@
-//! The area or Record selection of one map. The adapter returns only permitted
-//! locations. A live marker expires locally even while another lookup is pending.
 use super::{
     castle::{Castle, Task, VIEW},
     *,
@@ -153,8 +151,6 @@ impl Castle {
         w.set(self.settled, Camera::default());
         w.notify(self.feed.scope.id);
     }
-    /// The feed's buttons in the controls row; the signal says which picker is open (1: Protein
-    /// source, 2: shared location, 3: a Record).
     pub(super) fn feed_buttons(self: &Rc<Self>, w: &mut World, row: NodeIdx) -> Signal<u8> {
         let picker = w.signal(0u8);
         let p = self.clone();
@@ -186,7 +182,6 @@ impl Castle {
         }
         picker
     }
-    /// "Next locations", then the three layers, each a switch with its fixed name.
     pub(super) fn feed_layers(self: &Rc<Self>, w: &mut World, row: NodeIdx) {
         let p = self.clone();
         crate::parts::button(w, row, "Next locations", false, move |w| {
@@ -226,7 +221,6 @@ impl Castle {
             });
         }
     }
-    /// The open picker, in its own place under the controls.
     pub(super) fn feed_pickers(self: &Rc<Self>, w: &mut World, body: NodeIdx, picker: Signal<u8>) {
         let parent = w.node(
             body,
@@ -293,7 +287,6 @@ impl Castle {
             _ => (),
         });
     }
-    /// The Records of the map: up to 180 high, scrolling, twelve at a time.
     pub(super) fn feed_list(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         let mut l = LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(8.);
         l.max[1] = 180.;

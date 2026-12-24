@@ -1,5 +1,3 @@
-//! Column placements own their cards. The board's live Protein provides row
-//! order; a column's active Area filter supplies membership at its own pose.
 use super::*;
 use lince_components::card;
 use lince_content::{
@@ -28,16 +26,11 @@ pub(super) struct Members {
     source: bool,
     at_source: bool,
     targets: Option<Vec<String>>,
-    /// "After physics steps": the steps a new card settles for before it shows.
     physics: Option<u32>,
-    /// The spawn placement is the board's own (saved with its item, or chosen in its Protein
-    /// section): the source Area's saved configuration no longer sets it.
     spawn_own: bool,
     pub(super) placements: BTreeMap<usize, ItemId>,
     columns: BTreeMap<usize, Column>,
 }
-/// Each version has its own subscription ID. Late replies from a replaced
-/// source query or removed filter cannot become this column's membership.
 #[derive(Default)]
 struct ColumnFeed(Option<(Arc<str>, SubId)>);
 
@@ -82,14 +75,8 @@ impl ColumnFeed {
 pub(super) struct Live {
     pub(super) feed: Signal<Option<(ItemId, SubId)>>,
     pub(super) members: Signal<Members>,
-    /// What `members` is made from. Its writers (the regions' registrations, the source's switch,
-    /// each column's membership) run as effects of the same turn, whose writes are deferred: a
-    /// copy read from the signal and written back would drop the others' changes (a column then
-    /// never knew its Records, so a card stayed at the source). They change this, then write it.
     master: RefCell<Members>,
-    /// The board's Protein, as its item saves it (the source Area's Protein of the old board).
     query: RefCell<Option<Signal<Arc<str>>>>,
-    /// The board's item's persistent id.
     pid: Pid,
 }
 #[derive(Default)]
@@ -120,11 +107,9 @@ fn live(w: &mut World, owner: Pid) -> Rc<Live> {
     boards.0.borrow_mut().insert(owner, Rc::downgrade(&state));
     state
 }
-/// The shared state of board `owner` (its header Sands read it).
 pub(super) fn shared(w: &mut World, owner: Pid) -> Rc<Live> {
     live(w, owner)
 }
-/// Changes the board's membership with `f` and publishes it whole.
 fn edit_members(w: &mut World, live: &Live, f: impl FnOnce(&mut Members)) {
     let now = {
         let mut m = live.master.borrow_mut();
@@ -358,10 +343,6 @@ pub(crate) fn declare(w: &mut World, item: ItemId, n: &NewItem) -> bool {
     true
 }
 
-/// The old board laid its columns side by side, its headers centred over them and its source Area
-/// around them, whenever a column changed: once a column's size has changed (a resize from either
-/// edge, a size typed in the Layout panel) and stayed so for a moment, the scene worker lays board
-/// `board` out again as one undo step.
 fn follow_columns(w: &mut World, shared: &Rc<Live>, board: Pid) {
     const SETTLE_NS: u64 = 400_000_000;
     let members = shared.members;
@@ -402,8 +383,6 @@ fn follow_columns(w: &mut World, shared: &Rc<Live>, board: Pid) {
     });
 }
 
-/// The board's own spawn placement, saved with its item: "Source", "MatchingAreas" or
-/// "Physics" (the old Protein's names), the steps for "Physics", the destination Areas' ids.
 const SPAWN: &str = "kanban.spawn-placement";
 const SPAWN_TICKS: &str = "kanban.spawn-ticks";
 const SPAWN_TARGETS: &str = "kanban.spawn-targets";
@@ -418,8 +397,6 @@ fn placement_of(m: &Members) -> &'static str {
     }
 }
 
-/// As the old board showed its Areas: the source Area only in edit mode, and a column's name,
-/// effects and summary only in edit mode — out of it, the column is its outline and its tint.
 fn in_edit_mode(w: &mut World, item: ItemId, slot: usize, entry: &lince_workspace::areas::Entry) {
     let Some(full) = w.items.get(&item).and_then(|p| p.builder.clone()) else {
         return;
@@ -729,7 +706,6 @@ pub(crate) fn declare_region(w: &mut World, item: ItemId, n: &NewItem, ws: u8) -
     true
 }
 
-/// The board whose Live `pick` chooses.
 fn find_board(w: &World, pick: impl Fn(&World, &Live) -> bool) -> Option<Rc<Live>> {
     let boards = w.ext::<Boards>()?;
     let found = boards
@@ -741,12 +717,6 @@ fn find_board(w: &World, pick: impl Fn(&World, &Live) -> bool) -> Option<Rc<Live
     found
 }
 
-/// The old Area panel's "Protein" section of a Kanban's source Area (the board's Protein), in the
-/// old order: its 18 px heading, "Configure Protein" (the Protein Castle on the board's query,
-/// whose run the board saves), "Spawn placement" ("At the source", "In matching areas", "After
-/// physics steps", then "Initial physics steps"), the destination Areas (each column, "✓" or
-/// "○"; none chosen is all of them), its status, and "Data" with the data source. False when
-/// `area` is not a board's source Area.
 pub(crate) fn source_section(
     w: &mut World,
     parent: lince_content::rows::NodeIdx,
@@ -820,10 +790,6 @@ pub(crate) fn source_section(
     true
 }
 
-/// The old Area panel's "Data" (`protein_area/ui.rs` at `51684cbe`): the "Data source" choice,
-/// Local or Organ; with an Organ, its captioned UID, the Organ contacts (each a choice, its UID as
-/// its tip) and, once one is chosen, its login. A choice declares the board's Areas again for
-/// that source (`arrange::Op::Source`); what fails shows under it.
 fn data_source(
     w: &mut World,
     col: lince_content::rows::NodeIdx,
@@ -932,7 +898,6 @@ fn data_source(
     });
 }
 
-/// The spawn placement of `board` and its destination Areas, built again when they change.
 fn spawn_controls(w: &mut World, parent: lince_content::rows::NodeIdx, board: &Rc<Live>) {
     const PLACEMENTS: [&str; 3] = ["At the source", "In matching areas", "After physics steps"];
     const TICKS: [u32; 4] = [30, 120, 300, 600];
@@ -1054,8 +1019,6 @@ fn spawn_controls(w: &mut World, parent: lince_content::rows::NodeIdx, board: &R
     });
 }
 
-/// Board `board` takes `query`, run in its Protein Castle, as its Protein: saved with its item.
-/// False when `board` is not a board.
 pub(crate) fn set_query(w: &mut World, board: ItemId, query: &Arc<str>) -> bool {
     let Some(live) = find_board(w, |w, b| {
         w.peek(b.feed)
@@ -1076,7 +1039,6 @@ pub(crate) fn set_query(w: &mut World, board: ItemId, query: &Arc<str>) -> bool 
 pub(crate) struct ProjectedColumn {
     pub item: ItemId,
     pub active: bool,
-    /// Source row keys of this column's current members, in source order.
     pub records: Vec<u64>,
 }
 pub(crate) struct ProjectedBoard {

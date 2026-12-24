@@ -46,7 +46,6 @@ pub(super) fn read_quantity(row: &SqliteRow) -> Result<Option<DecimalValue>, Sto
         .transpose()
 }
 
-/// Distinguishes ordinary relations from unary Record identities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssertionRole {
     Ordinary,
@@ -54,7 +53,6 @@ pub enum AssertionRole {
 }
 
 impl AssertionRole {
-    /// Returns the role's stored spelling.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Ordinary => "ordinary",
@@ -63,7 +61,6 @@ impl AssertionRole {
     }
 }
 
-/// Stored Assertion with its exact quantity, provenance, and retraction state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssertionRow {
     pub uid: String,
@@ -118,7 +115,6 @@ pub(super) fn map(row: SqliteRow) -> Result<AssertionRow, StoreError> {
     })
 }
 
-/// Borrowed fields for authoring an Assertion.
 pub struct NewAssertion<'a> {
     pub subject_uid: &'a str,
     pub predicate_uid: &'a str,
@@ -129,7 +125,6 @@ pub struct NewAssertion<'a> {
     pub asserted_by: Option<&'a str>,
 }
 
-/// An optional exact quantity and its optional unit.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct AssertionQuantity<'a> {
     pub quantity: Option<DecimalValue>,

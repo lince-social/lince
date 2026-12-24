@@ -1,5 +1,3 @@
-//! Acquisition information belongs to the physical observation. It carries no
-//! predicted answer and grants no authority to operate an instrument.
 pub mod trial;
 
 use crate::dependencies::privacy::public_text;
@@ -16,8 +14,6 @@ pub struct Setup {
     pub unit: String,
 }
 impl Setup {
-    /// "now" means the operator is recording a contemporaneous observation.
-    /// A transcription must carry the original acquisition time.
     pub fn read(
         instrument: &str,
         configuration: &str,

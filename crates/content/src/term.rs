@@ -1,45 +1,3 @@
-//! The terminal grid (`05b` §8, `02c` §7.2 "Terminal").
-//!
-//! An emulator on its own thread parses a program's output into a [`Grid`] of its own — no lock
-//! is held while it parses — and publishes what changed into the terminal's shared screen
-//! ([`TermShared::publish`]): the lock is held for the copy of the changed rows only, never while
-//! parsing, so Content's take is bounded and never waits behind a flood. It publishes after a
-//! piece once Content has taken the last publication, and before it waits for more output, so a
-//! flood is copied at most once per frame; and it wakes Content once, until Content has taken it.
-//!
-//! Every row of the shared screen carries the number of the publication that last wrote it, so a
-//! view takes exactly what changed since its own last take and a view made later takes
-//! everything. Content takes once per presented frame of an output that shows the terminal at
-//! Live: a view with something new asks the Stage for its item's next frame
-//! (`ShellRequest::FrameRequest`), which the Stage answers with `UiEvent::Frame` at most once per
-//! vblank and holds while no output shows the item at Live; the take is made in the turn of the
-//! answer. A view keeps a copy of the screen in the same ring as the shared one, and
-//! one row node per ring row: a scroll of the whole screen turns the ring, so the rows Content
-//! has move (a transform each, whole pixels) and only the rows that came in are copied and
-//! encoded. A row's prims come straight from its cells: one rectangle per run of a background
-//! colour, one glyph per cell through a table from (character, style) to a glyph slot
-//! ([`crate::text::CellTable`]); no string, no shaping, no text layout. How much a program prints
-//! changes how much the emulator parses, never how often the terminal is drawn. A terminal no view
-//! shows at Live is still written — the program never blocks — and never taken or encoded.
-//!
-//! **History.** Rows that leave the top of the screen (a scroll of the whole primary screen, not
-//! of a scroll region and not on the alternate screen) go into the history, at most
-//! [`HISTORY_LINES`] lines, each cut after its last cell that draws something and shared, never
-//! copied again ([`Line`]). The view is a scroll container the Stage owns (`05k`: "the Stage owns
-//! scrolling back"): its content is the history above the screen, and the Stage keeps it at its
-//! end while the history grows. History rows exist only while the view is scrolled back, for the
-//! lines in and around the viewport; at the end there are none, so a terminal at its prompt or
-//! under a flood pays nothing for its history. New lines entering the history, a key and a paste
-//! bring the view back to the end.
-//!
-//! **Size.** The grid follows the view's box: after a layout that changed it, the cells that fit
-//! are reported once through [`World::terminal_on_size`], so the component resizes the emulator and
-//! tells the program.
-//!
-//! **Clusters.** A character with combining marks on it (or joined by a zero-width joiner) is a
-//! cluster: its cell names the cluster's text in the screen's table ([`Grid::cluster`]), and the
-//! view shapes each cluster once, cached by its text ([`crate::text::CellTable::cluster`]).
-
 use crate::reactive::{RtExt, ScopeId};
 use crate::rows::{NodeIdx, NodeKind, dirty};
 use crate::style::{Dir, LayoutStyle, LayoutStyleId, Sizing, TextStyle, TextStyleId, Visual};
@@ -54,36 +12,25 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 
-/// A cell's attributes.
 pub mod cell_flags {
     pub const BOLD: u8 = 1;
     pub const UNDERLINE: u8 = 2;
     pub const ITALIC: u8 = 4;
-    /// The first cell of a wide character (`text::is_wide`); the next is its spacer.
     pub const WIDE: u8 = 8;
-    /// The second cell of a wide character: it draws nothing of its own.
     pub const SPACER: u8 = 16;
-    /// The cell holds a cluster (a character with marks on it): its `ch` names the cluster in the
-    /// screen's table ([`super::Grid::cluster`]), not a character.
     pub const CLUSTER: u8 = 32;
 }
 
-/// The most rows and columns a terminal grid has.
 pub const MAX_SIDE: u16 = 1024;
 
-/// The lines of history a terminal keeps (the product's 10,000).
 pub const HISTORY_LINES: usize = 10_000;
 
-/// The most bytes of one cluster (the product's grapheme limit): marks past it are dropped.
 pub const MAX_CLUSTER_BYTES: usize = 1024;
 
-/// The most clusters a screen names: they are numbered in a private-use plane (U+100000 up), so
-/// a cell stays four bytes of character. Past it, marks are dropped (the character stays).
 pub const MAX_CLUSTERS: u32 = 0xFFFE;
 
 const CLUSTER_BASE: u32 = 0x10_0000;
 
-/// One cell of a terminal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub ch: char,
@@ -102,7 +49,6 @@ impl Cell {
         }
     }
 
-    /// Whether the cell draws anything over the default background `bg`.
     #[inline]
     fn draws(&self, bg: u32) -> bool {
         self.bg != bg
@@ -117,15 +63,8 @@ impl Default for Cell {
     }
 }
 
-/// A line of history: the cells of a row that left the top of the screen, up to its last cell
-/// that draws something. Shared by the emulator's screen, the shared screen and every view that
-/// shows it: never copied after it is cut.
 pub type Line = Arc<[Cell]>;
 
-/// What a row holds, measured when it is published (on the emulator's thread): its cells from
-/// `ext` on draw nothing, and whether any cell before has a background other than the default or
-/// an underline. A take copies `ext` cells of a row and the encoding looks at no more; a plain row
-/// skips the passes for backgrounds and underlines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RowMeta {
     pub ext: u16,
@@ -134,7 +73,6 @@ pub struct RowMeta {
 }
 
 impl RowMeta {
-    /// Measures `cells` over the default background `bg`.
     fn of(cells: &[Cell], bg: u32) -> RowMeta {
         let ext = cells.iter().rposition(|c| c.draws(bg)).map_or(0, |i| i + 1);
         let mut m = RowMeta {
@@ -150,8 +88,6 @@ impl RowMeta {
     }
 }
 
-/// The text of `cells` as a terminal shows it: spacers skipped, clusters spelled out, control
-/// characters as spaces, trailing spaces trimmed.
 fn cells_text(cells: &[Cell], clusters: &[Arc<str>]) -> String {
     let mut s = String::with_capacity(cells.len());
     for c in cells {
@@ -171,49 +107,30 @@ fn cells_text(cells: &[Cell], clusters: &[Arc<str>]) -> String {
     s
 }
 
-/// The index in a screen's cluster table that a cluster cell's `ch` names.
 #[inline]
 fn cluster_index(ch: char) -> Option<usize> {
     (ch as u32).checked_sub(CLUSTER_BASE).map(|i| i as usize)
 }
 
-/// A screen of `rows` rows of `cols` cells: the one an emulator writes, and the shared one it
-/// publishes into. Scrolling the whole screen up turns a ring (nothing is copied) and is counted,
-/// so whoever takes the changes moves rows rather than drawing them again; a scroll region's rows
-/// are copied and drawn again. What changed since the last publication is kept: the rows written
-/// (they move with the ring), the lines scrolled, a new size, the lines that went into history.
 #[derive(Clone, Debug)]
 pub struct Grid {
     cols: u16,
     rows: u16,
     cells: Vec<Cell>,
-    /// Ring index of screen row 0.
     top: u16,
-    /// Per ring row, what it holds: measured for the rows written when they are published
-    /// ([`Grid::measure_dirty`]), copied with them.
     meta: Vec<RowMeta>,
-    /// Screen rows written since the last publication.
     dirty: Vec<bool>,
-    /// Lines the whole screen scrolled since the last publication.
     scrolled: u32,
     resized: bool,
-    /// Something was written, scrolled or resized since the last publication.
     touched: bool,
-    /// The cursor as last published.
     sent_cursor: ((u16, u16), bool),
     pub cursor: (u16, u16),
     pub cursor_visible: bool,
-    /// The empty cell: the default colours.
     pub blank: Cell,
-    /// Rows that left the top since the last publication, oldest first (at most
-    /// [`HISTORY_LINES`]; older ones are counted in `history_lost`).
     history: VecDeque<Line>,
     history_lost: u64,
-    /// The history was erased (`CSI 3 J`) since the last publication.
     history_cleared: bool,
-    /// Whether rows that leave the top go into the history: off on the alternate screen.
     pub keep_history: bool,
-    /// The clusters this screen's cells name, by number; and the numbers by text (the writer's).
     clusters: Vec<Arc<str>>,
     cluster_ids: FxHashMap<Arc<str>, u32>,
 }
@@ -257,13 +174,11 @@ impl Grid {
         ((self.top as usize + row as usize) % self.rows as usize) * self.cols as usize
     }
 
-    /// Screen row `row`.
     pub fn row(&self, row: u16) -> &[Cell] {
         let s = self.start(row.min(self.rows - 1));
         &self.cells[s..s + self.cols as usize]
     }
 
-    /// Screen row `row`, to write; it is published again.
     pub fn row_mut(&mut self, row: u16) -> &mut [Cell] {
         let row = row.min(self.rows - 1);
         self.dirty[row as usize] = true;
@@ -283,7 +198,6 @@ impl Grid {
         }
     }
 
-    /// Blanks columns `cols` of screen row `row`.
     pub fn clear(&mut self, row: u16, cols: Range<u16>) {
         if row >= self.rows {
             return;
@@ -296,13 +210,10 @@ impl Grid {
         }
     }
 
-    /// The text of screen row `row` (spacers skipped, clusters spelled out, trailing spaces cut):
-    /// what copying the screen gives.
     pub fn row_text(&self, row: u16) -> String {
         cells_text(self.row(row), &self.clusters)
     }
 
-    /// `row` cut after its last cell that draws something, as a line of history.
     fn line_of(&self, row: u16) -> Line {
         let cells = self.row(row);
         let end = cells
@@ -312,7 +223,6 @@ impl Grid {
         Arc::from(&cells[..end])
     }
 
-    /// Screen rows `0..k` go into the history (when it is kept).
     fn push_history(&mut self, k: u16) {
         if !self.keep_history {
             return;
@@ -327,8 +237,6 @@ impl Grid {
         }
     }
 
-    /// The whole screen moves up `n` rows; `n` empty rows come in at the bottom, and the rows that
-    /// leave go into the history. The ring turns: no row is copied.
     pub fn scroll_up(&mut self, n: u16) {
         if n == 0 {
             return;
@@ -337,7 +245,6 @@ impl Grid {
         self.turn(n);
     }
 
-    /// The ring turns by `n` rows; the rows that leave come back, empty, at the bottom.
     fn turn(&mut self, n: u16) {
         let rows = self.rows as usize;
         let cols = self.cols as usize;
@@ -357,8 +264,6 @@ impl Grid {
         self.touched = true;
     }
 
-    /// Rows `region` move up `n` rows (a scroll region, or the screen when it is the whole
-    /// screen); empty rows come in at its bottom.
     pub fn scroll_region_up(&mut self, region: Range<u16>, n: u16) {
         let (a, b) = (region.start.min(self.rows), region.end.min(self.rows));
         if a == 0 && b == self.rows {
@@ -374,7 +279,6 @@ impl Grid {
         }
     }
 
-    /// Rows `region` move down `n` rows; empty rows come in at its top.
     pub fn scroll_region_down(&mut self, region: Range<u16>, n: u16) {
         let (a, b) = (region.start.min(self.rows), region.end.min(self.rows));
         let n = n.min(b.saturating_sub(a));
@@ -387,7 +291,6 @@ impl Grid {
         }
     }
 
-    /// Copies screen row `from` over screen row `to`.
     fn copy_row(&mut self, from: u16, to: u16) {
         let (s, d) = (self.start(from), self.start(to));
         let cols = self.cols as usize;
@@ -396,9 +299,6 @@ impl Grid {
         self.touched = true;
     }
 
-    /// A new size; everything is published again. The cursor's row stays on screen: when the
-    /// screen loses rows below it, rows leave at the top instead (into the history, as a scroll
-    /// would). Returns how many rows left at the top, so the emulator moves its cursor with them.
     pub fn resize(&mut self, cols: u16, rows: u16) -> u16 {
         let (cols, rows) = (cols.clamp(1, MAX_SIDE), rows.clamp(1, MAX_SIDE));
         if cols == self.cols && rows == self.rows {
@@ -427,15 +327,12 @@ impl Grid {
         shift
     }
 
-    /// The screen's cells, row by row from the top (to keep the primary screen while the
-    /// alternate one shows).
     pub fn snapshot(&self) -> Vec<Cell> {
         (0..self.rows)
             .flat_map(|r| self.row(r).iter().copied())
             .collect()
     }
 
-    /// Writes back cells a [`Grid::snapshot`] of `cols` columns took, as much as fits.
     pub fn restore(&mut self, cols: u16, cells: &[Cell]) {
         let cols = cols.max(1) as usize;
         for r in 0..self.rows {
@@ -453,15 +350,12 @@ impl Grid {
         }
     }
 
-    /// Erases the history (`CSI 3 J`).
     pub fn clear_history(&mut self) {
         self.history.clear();
         self.history_cleared = true;
         self.touched = true;
     }
 
-    /// The character a cell names for `text` (a character with marks on it), made the first time;
-    /// `None` when the text is too long or the table is full: the caller keeps the character.
     pub fn cluster(&mut self, text: &str) -> Option<char> {
         if let Some(&id) = self.cluster_ids.get(text) {
             return char::from_u32(CLUSTER_BASE + id);
@@ -476,21 +370,16 @@ impl Grid {
         char::from_u32(CLUSTER_BASE + id)
     }
 
-    /// The text a cluster cell's character names.
     pub fn cluster_text(&self, ch: char) -> Option<&str> {
         cluster_index(ch)
             .and_then(|i| self.clusters.get(i))
             .map(|t| &**t)
     }
 
-    /// Lines in the history that this screen has not published yet.
     pub fn history_pending(&self) -> usize {
         self.history.len()
     }
 
-    /// Measures the rows written since the last publication (their [`RowMeta`]): the emulator's
-    /// thread pays for it, before the publication's lock, so Content's take copies and encodes
-    /// only what draws.
     fn measure_dirty(&mut self) {
         let (cols, rows) = (self.cols as usize, self.rows as usize);
         let bg = self.blank.bg;
@@ -502,26 +391,19 @@ impl Grid {
         }
     }
 
-    /// What screen row `row` holds, as last measured.
     pub fn row_meta(&self, row: u16) -> RowMeta {
         self.meta[self.start(row.min(self.rows - 1)) / self.cols as usize]
     }
 
-    /// Everything is published again.
     pub fn mark_all(&mut self) {
         self.dirty.iter_mut().for_each(|d| *d = true);
         self.touched = true;
     }
 
-    /// Whether anything changed since the last publication (the cursor included).
     pub fn changed(&self) -> bool {
         self.touched || (self.cursor, self.cursor_visible) != self.sent_cursor
     }
 
-    /// Takes `src`'s changes since its last publication into this grid and clears them in `src`:
-    /// its scroll turns this ring the same way, its written rows are copied, a new size copies
-    /// everything, its new clusters are added. The cost is the rows that changed. (The history
-    /// goes to the shared side's own, not into this grid.)
     fn take_changes_from(&mut self, src: &mut Grid) {
         let cursor = (src.cursor, src.cursor_visible);
         if src.resized || src.cols != self.cols || src.rows != self.rows {
@@ -582,22 +464,17 @@ impl Grid {
     }
 }
 
-/// The shared screen and, per ring row, the publication that last wrote it; the history.
 #[derive(Debug)]
 struct Published {
     grid: Grid,
     seqs: Vec<u64>,
     seq: u64,
-    /// The publication that last changed the size.
     size_seq: u64,
-    /// The history, oldest first, and how many lines ever went into it (a line's number).
     history: VecDeque<Line>,
     hist_end: u64,
 }
 
 impl Published {
-    /// Stamps what the grid changed since the last stamp with a new publication; `None` when
-    /// nothing changed.
     fn stamp(&mut self) -> Option<u64> {
         let g = &mut self.grid;
         if !g.changed() {
@@ -624,9 +501,6 @@ impl Published {
     }
 }
 
-/// Moves the lines `g` sent into the history since its last publication into `history`, at most
-/// [`HISTORY_LINES`] kept; the lines that fall out are pushed on `dropped`, to be freed after the
-/// lock is let go.
 fn absorb_history(
     history: &mut VecDeque<Line>,
     hist_end: &mut u64,
@@ -650,22 +524,14 @@ fn absorb_history(
     }
 }
 
-/// A terminal's shared screen: an emulator thread publishes into it, Content takes from it.
 #[derive(Debug)]
 pub struct TermShared {
     screen: Mutex<Published>,
-    /// The newest publication's number, read without the lock.
     seq: AtomicU64,
-    /// A publication Content has not taken yet. Set under the lock by a publication, cleared under
-    /// it by a take: the emulator publishes after a piece only when it is clear, and wakes
-    /// Content only when it was.
     fresh: AtomicBool,
     wake: OnceLock<Arc<lince_wire::Wake>>,
 }
 
-/// What a view took: whether something new was published (`fresh`), whether the screen came
-/// whole (a new size or the first take), the ring's top, the cursor and the history before,
-/// and whether the history lines it wanted were copied.
 struct Took {
     fresh: bool,
     whole: bool,
@@ -675,11 +541,8 @@ struct Took {
     hist: bool,
 }
 
-/// Why a view took nothing.
 enum NoTake {
-    /// Nothing was published since its last take.
     Nothing,
-    /// The emulator is publishing right now: Content does not wait, it takes at the next frame.
     Busy,
 }
 
@@ -718,10 +581,6 @@ impl TermShared {
         })
     }
 
-    /// Publishes what `grid`, the emulator's own screen, changed since its last publication (the
-    /// emulator's side), and the lines it sent into the history. The lock is held for the copy of
-    /// the changed rows and the move of the new lines only; Content is woken once, until it has
-    /// taken what was published.
     pub fn publish(&self, grid: &mut Grid) {
         if !grid.changed() {
             return;
@@ -749,20 +608,14 @@ impl TermShared {
         }
     }
 
-    /// Whether Content has taken the newest publication: the emulator publishes again after its
-    /// next piece.
     pub fn taken(&self) -> bool {
         !self.fresh.load(Ordering::Acquire)
     }
 
-    /// The newest publication's number.
     pub fn generation(&self) -> u64 {
         self.seq.load(Ordering::Acquire)
     }
 
-    /// Writes the shared screen directly and publishes what `f` changed, for a producer with no
-    /// screen of its own (tests): the lock is held while `f` runs. The emulator parses into a grid
-    /// of its own and [`TermShared::publish`]es it.
     pub fn write<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
         let mut dropped = Vec::new();
         let (r, was_fresh) = {
@@ -792,18 +645,15 @@ impl TermShared {
         r
     }
 
-    /// Reads the shared screen (a copy of the screen, a test watching it).
     pub fn read<R>(&self, f: impl FnOnce(&Grid) -> R) -> R {
         f(&locked(&self.screen).grid)
     }
 
-    /// The lines in the history and how many ever went into it.
     pub fn history_len(&self) -> (usize, u64) {
         let p = locked(&self.screen);
         (p.history.len(), p.hist_end)
     }
 
-    /// The text of history line `back` lines above the screen (1 is the newest).
     pub fn history_text(&self, back: usize) -> Option<String> {
         let p = locked(&self.screen);
         let n = p.history.len();
@@ -811,11 +661,6 @@ impl TermShared {
         Some(cells_text(line, &p.grid.clusters))
     }
 
-    /// Copies what changed since `m`'s last take into `m` (Content's side), under the lock: the
-    /// rows written since (by ring row, into the same ring row of `m`; their ring rows are pushed
-    /// on `changed`), the ring's top, the cursor, the history's extent, new clusters; the whole
-    /// screen when the size changed; and the history lines of `want` (shared, not copied). Never
-    /// waits: while the emulator holds the lock for a publication, it takes nothing (`Busy`).
     fn take(
         &self,
         m: &mut Mirror,
@@ -896,188 +741,134 @@ impl TermShared {
     }
 }
 
-/// A view's copy of the screen, in the same ring as the shared one: ring row `s` of the copy is
-/// drawn by the view's row node `s`. And the history's extent, with the lines the view's history
-/// rows show.
 #[derive(Clone, Debug, Default)]
 struct Mirror {
     cols: u16,
     rows: u16,
     top: u16,
     cells: Vec<Cell>,
-    /// Per ring row, what it holds (the shared screen's measure, copied with the row).
     meta: Vec<RowMeta>,
     seq: u64,
     blank: Cell,
     cursor: Option<(u16, u16)>,
     clusters: Vec<Arc<str>>,
-    /// How many lines ever went into the history, and how many it keeps: its lines are numbered
-    /// `hist_end - hist_len .. hist_end`.
     hist_end: u64,
     hist_len: u32,
-    /// The history lines held, numbered from `hist_lo`.
     hist_lo: u64,
     hist: Vec<Line>,
 }
 
 impl Mirror {
-    /// The screen row ring row `s` shows.
     #[inline]
     fn screen_row(&self, s: u16) -> u16 {
         ((s as u32 + self.rows as u32 - self.top as u32) % self.rows.max(1) as u32) as u16
     }
 
-    /// The ring row of screen row `r`.
     #[inline]
     fn slot(&self, r: u16) -> u16 {
         ((self.top as u32 + r as u32) % self.rows.max(1) as u32) as u16
     }
 
-    /// The number of the oldest line the history keeps.
     #[inline]
     fn hist_base(&self) -> u64 {
         self.hist_end - self.hist_len as u64
     }
 
-    /// History line `n`, if held.
     fn hist_line(&self, n: u64) -> Option<&Line> {
         n.checked_sub(self.hist_lo)
             .and_then(|i| self.hist.get(i as usize))
     }
 }
 
-/// What a terminal's grid size goes to (`World::terminal_on_size`): the columns and rows that fit
-/// the view's box.
 pub type TermSizeFn = Rc<dyn Fn(u16, u16)>;
 
-/// A terminal's view (by its node, in `World::terms`): a scroll container the Stage owns, whose
-/// content is the history (rows only while scrolled back) above the screen.
 pub struct TermView {
     shared: Arc<TermShared>,
     item: ItemId,
     style: TextStyleId,
     line_h: f32,
     cw: f32,
-    /// The scope the screen's row nodes are made in, and the one of the history rows.
     scope: ScopeId,
     hist_scope: ScopeId,
-    /// The box the screen's rows stand in, below the history: moving it is one transform.
     screen: NodeIdx,
-    /// One row node per ring row of the copy.
     rows: Vec<NodeIdx>,
-    /// The node whose chunk lists the glyphs of the view's cell table (after the rows, so a glyph
-    /// a row met first is listed in the same transaction), and how many it listed last.
     holder: NodeIdx,
     listed: usize,
-    /// The layout of a row (its size), interned once per size.
     row_style: LayoutStyleId,
     mirror: Mirror,
-    /// A frame was asked of the Stage and not answered yet.
     asked: bool,
-    /// The Stage's frame came: take in this turn.
     frame: bool,
-    /// History rows and the line each shows; rows showing none wait in the pool.
     hist_rows: Vec<(u64, NodeIdx)>,
     hist_pool: Vec<NodeIdx>,
-    /// History lines the rows in and around the viewport need, not held yet: copied at the next
-    /// frame's take.
     hist_want: Option<Range<u64>>,
-    /// The lines the history rows were made for.
     hist_span: Range<u64>,
-    /// The Stage's scroll offset (`UiEvent::Scroll`) and whether it is at the end.
     offset: f32,
     at_end: bool,
-    /// The grid size the view's box fits, and what hears of a new one.
     fit: (u16, u16),
     on_size: Option<TermSizeFn>,
 }
 
 impl TermView {
-    /// Rows it shows.
     pub fn rows_len(&self) -> usize {
         self.rows.len()
     }
 
-    /// The screen it shows.
     pub fn shared(&self) -> &Arc<TermShared> {
         &self.shared
     }
 
-    /// Whether it shows the end (the screen), as the Stage last said.
     pub fn at_end(&self) -> bool {
         self.at_end
     }
 
-    /// History rows that show a line.
     pub fn history_rows(&self) -> usize {
         self.hist_rows.len()
     }
 
-    /// The grid size the view's box fits.
     pub fn fit(&self) -> (u16, u16) {
         self.fit
     }
 
-    /// The height of a line, logical px.
     pub fn line_h(&self) -> f32 {
         self.line_h
     }
 }
 
-/// What a terminal row node draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowSrc {
-    /// The ring row of the view's copy.
     Screen(u16),
-    /// The history line of this number.
     History(u64),
-    /// Nothing (a history row in the pool).
     Idle,
-    /// Nothing drawn: the chunk that lists every glyph of the view's cell table, for the Stage to
-    /// have them ready (C-95). The screen's rows list none of their own.
     Glyphs,
 }
 
-/// A terminal row node: the view it belongs to and what it draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TermRow {
     pub view: NodeIdx,
     pub src: RowSrc,
 }
 
-/// Counters of the terminals (the flood check counts rows encoded per take).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TermStats {
     pub reads: u64,
     pub rows_filled: u64,
     pub rows_moved: u64,
-    /// Takes skipped because the emulator was publishing at that moment (Content never waits).
     pub busy: u64,
-    /// History rows pointed at a line (made or taken from the pool).
     pub hist_rows_filled: u64,
-    /// Grid sizes reported to the component.
     pub resizes: u64,
 }
 
-/// The colour `c` at alpha `a` (premultiplied).
 fn fade(c: u32, a: u32) -> u32 {
     let m = |x: u32| ((x & 0xFF) * a + 127) / 255;
     m(c) | (m(c >> 8) << 8) | (m(c >> 16) << 16) | (m(c >> 24) << 24)
 }
 
-/// Whether view `t` has something to take (something new, or history lines it wants) and its
-/// item is shown at Live.
 fn wants_frame(items: &FxHashMap<ItemId, crate::world::Item>, t: &TermView) -> bool {
     (t.shared.generation() > t.mirror.seq || t.hist_want.is_some())
         && items.get(&t.item).is_some_and(|i| i.demand == Lod::Live)
 }
 
 impl World {
-    /// A terminal under `parent` that shows `shared`'s screen, in `style` (a monospace face; its
-    /// colour is the default foreground, `v.fill` the default background). `l` and `v` are its
-    /// frame's (padding, background); inside it, the returned node is the view: a scroll
-    /// container the Stage owns, its content the history above the screen. One row node per grid
-    /// row, made at the first take; the emulator's publications wake Content.
     pub fn terminal(
         &mut self,
         parent: NodeIdx,
@@ -1145,9 +936,6 @@ impl World {
         view
     }
 
-    /// Calls `f` with the columns and rows that fit the view's box, after every layout that
-    /// changed them (the component resizes the emulator and tells the program); and once at the next
-    /// layout for the size it has now.
     pub fn terminal_on_size(&mut self, view: NodeIdx, f: TermSizeFn) {
         if let Some(t) = self.terms.get_mut(&view) {
             t.on_size = Some(f);
@@ -1158,8 +946,6 @@ impl World {
         }
     }
 
-    /// Back to the end (the screen): a key typed or text pasted into the terminal, or new lines
-    /// in the history while it was scrolled back.
     pub fn term_follow(&mut self, view: NodeIdx) {
         let Some(t) = self.terms.get_mut(&view) else {
             return;
@@ -1173,8 +959,6 @@ impl World {
         self.term_pool_all(view);
     }
 
-    /// Scrolls the view `lines` lines (negative: back into the history), as the Stage's
-    /// scrolling would (an intent: the Stage moves the offset and says so).
     pub fn term_scroll_lines(&mut self, view: NodeIdx, lines: i32) {
         let Some(t) = self.terms.get(&view) else {
             return;
@@ -1195,9 +979,6 @@ impl World {
         self.moved_owners.insert(view);
     }
 
-    /// Makes the row nodes of a view again, one per ring row of its copy, each at its screen
-    /// row: the screen came whole (the first take, a new size). History rows are made again when
-    /// next needed.
     fn term_rows(&mut self, view: NodeIdx) {
         let Some(t) = self.terms.get(&view) else {
             return;
@@ -1257,16 +1038,12 @@ impl World {
         self.term_hist(view);
     }
 
-    /// Whether a turn has terminal work: a view with something to take whose frame has come, or
-    /// that has not asked for one yet. (A publication's wake can land while Content is busy and
-    /// is then not delivered: the loop's check before parking must see it.)
     pub(crate) fn terms_due(&self) -> bool {
         self.terms
             .values()
             .any(|t| (t.frame || !t.asked) && wants_frame(&self.items, t))
     }
 
-    /// The Stage presented a frame of an output that shows `item`: its views take in this turn.
     pub(crate) fn term_frame(&mut self, item: ItemId) {
         for t in self.terms.values_mut().filter(|t| t.item == item) {
             t.frame = true;
@@ -1274,17 +1051,12 @@ impl World {
         }
     }
 
-    /// `item` is shown at Live again: a frame asked for before is asked for again (the Stage
-    /// drops a request for an item it has no placement for).
     pub(crate) fn term_shown(&mut self, item: ItemId) {
         for t in self.terms.values_mut().filter(|t| t.item == item) {
             t.asked = false;
         }
     }
 
-    /// Takes what the emulators published for every view whose frame has come, and asks the
-    /// Stage for the next frame of every Live view with something to take: rows the ring turned
-    /// move, rows written are copied and drawn again. A terminal with nothing new costs nothing.
     pub(crate) fn terms_poll(&mut self) {
         if self.terms.is_empty() {
             return;
@@ -1403,8 +1175,6 @@ impl World {
         }
     }
 
-    /// The Stage scrolled the scroller of content slot `slot` to `y`: if it is a terminal's view,
-    /// its history rows follow. Returns whether it was one.
     pub(crate) fn term_scrolled(&mut self, slot: u32, y: f32) -> bool {
         let Some(view) = self
             .terms
@@ -1422,9 +1192,6 @@ impl World {
         true
     }
 
-    /// History rows for the lines in and around the viewport (one viewport of overscan on each
-    /// side) while scrolled back; none at the end. Lines not held yet are asked for at the next
-    /// frame's take.
     fn term_hist(&mut self, view: NodeIdx) {
         let Some(t) = self.terms.get(&view) else {
             return;
@@ -1513,7 +1280,6 @@ impl World {
         self.layout_dirty.insert(item);
     }
 
-    /// Every history row of a view goes to the pool (it draws nothing).
     fn term_pool_all(&mut self, view: NodeIdx) {
         let Some(t) = self.terms.get_mut(&view) else {
             return;
@@ -1534,8 +1300,6 @@ impl World {
         }
     }
 
-    /// After a layout of `item`: each of its terminal views whose box fits another grid size
-    /// reports it (once per size).
     pub(crate) fn terms_sized(&mut self, item: ItemId) {
         let World {
             terms,
@@ -1567,7 +1331,6 @@ impl World {
         }
     }
 
-    /// The text a terminal shows on screen row `row` (tests, copying).
     pub fn term_row_text(&self, view: NodeIdx, row: u16) -> Option<Arc<str>> {
         let m = &self.terms.get(&view)?.mirror;
         if row >= m.rows {
@@ -1580,7 +1343,6 @@ impl World {
         )))
     }
 
-    /// The text of the history line a history row shows, by its number (tests).
     pub fn term_history_row_text(&self, view: NodeIdx, n: u64) -> Option<Arc<str>> {
         let t = self.terms.get(&view)?;
         t.hist_rows.iter().find(|r| r.0 == n)?;
@@ -1590,7 +1352,6 @@ impl World {
         )))
     }
 
-    /// The numbers of the history lines that history rows show, in order (tests).
     pub fn term_history_rows(&self, view: NodeIdx) -> Vec<u64> {
         let mut v: Vec<u64> = self
             .terms
@@ -1601,7 +1362,6 @@ impl World {
         v
     }
 
-    /// The row node that shows screen row `row`.
     pub fn term_row_node(&self, view: NodeIdx, row: u16) -> Option<NodeIdx> {
         let t = self.terms.get(&view)?;
         if row >= t.mirror.rows {
@@ -1611,9 +1371,6 @@ impl World {
     }
 }
 
-/// Places the children of a terminal's view (the screen's box below the history, history rows at
-/// their lines) or of its screen's box (each ring row at the screen row it shows), with no layout
-/// styles per position. Returns whether `n` was one of those.
 pub(crate) fn place(w: &mut World, n: NodeIdx) -> bool {
     let (view, is_view) = if w.terms.contains_key(&n) {
         (n, true)
@@ -1661,8 +1418,6 @@ pub(crate) fn place(w: &mut World, n: NodeIdx) -> bool {
     true
 }
 
-/// What a terminal row's encoding gave: the bounds of its prims, whether it drew a glyph, and a
-/// holder to list the view's glyphs again (a row met a glyph not listed yet).
 pub(crate) struct RowOut {
     pub bounds: Rect,
     pub glyphs: bool,
@@ -1677,12 +1432,6 @@ impl RowOut {
     };
 }
 
-/// The prims of a terminal row, straight from its cells (`02c` §7.2): one rectangle per run of a
-/// background colour other than the default, one glyph per cell through the view's
-/// [`crate::text::CellTable`] (a cluster's glyphs, shaped once), underlines, the cursor's block.
-/// In the row's own space. A screen row looks at the cells its [`RowMeta`] says draw and skips
-/// the background and underline passes when it has none; its glyphs are listed by the view's
-/// holder (C-95), a history row lists its own on `uses`.
 pub(crate) fn emit_row(
     w: &mut World,
     row: TermRow,

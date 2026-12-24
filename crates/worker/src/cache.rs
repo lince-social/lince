@@ -1,20 +1,10 @@
-//! A worker's cache (M8.R4, D10.3): products kept under the hash of what made them, within a cap
-//! of bytes, the least recently used given up first.
-//!
-//! **Never a second document head** (R0441). An entry is a product of inputs, keyed by their
-//! hash; it is not a source, holds no revision of a document and is never written back to one.
-//! A consumer asks for a product by the key of the inputs it holds now; losing the cache costs
-//! only the time to make the product again.
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-/// The BLAKE3 hash of a product's inputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Key([u8; 32]);
 
 impl Key {
-    /// The key of `parts` in order (each length-prefixed, so no two lists share a key).
     pub fn of(parts: &[&[u8]]) -> Key {
         let mut hasher = blake3::Hasher::new();
         for part in parts {
@@ -29,13 +19,11 @@ impl Key {
     }
 }
 
-/// What the cache did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CacheStats {
     pub hits: u64,
     pub misses: u64,
     pub evictions: u64,
-    /// Products larger than the whole cap, not kept.
     pub refused: u64,
 }
 
@@ -45,14 +33,12 @@ struct Entry {
     used: u64,
 }
 
-/// Products under their inputs' key, within `cap` bytes.
 #[derive(Debug)]
 pub struct WorkerCache {
     cap: u64,
     held: u64,
     clock: u64,
     entries: HashMap<Key, Entry>,
-    /// Entries by last use, oldest first.
     order: BTreeMap<u64, Key>,
     stats: CacheStats,
 }
@@ -69,7 +55,6 @@ impl WorkerCache {
         }
     }
 
-    /// The product under `key`, if kept.
     pub fn get(&mut self, key: &Key) -> Option<Arc<[u8]>> {
         let Some(entry) = self.entries.get_mut(key) else {
             self.stats.misses += 1;
@@ -83,8 +68,6 @@ impl WorkerCache {
         Some(Arc::clone(&entry.value))
     }
 
-    /// Keeps `value` under `key`, giving up the least recently used products to stay within the
-    /// cap; false when `value` alone is larger than the cap.
     pub fn put(&mut self, key: Key, value: Arc<[u8]>) -> bool {
         let size = value.len() as u64;
         if size > self.cap {
@@ -117,7 +100,6 @@ impl WorkerCache {
         true
     }
 
-    /// Bytes held.
     pub fn held(&self) -> u64 {
         self.held
     }

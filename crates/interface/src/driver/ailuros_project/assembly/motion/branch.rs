@@ -1,5 +1,3 @@
-//! A simulation fork uses the same mounting frames and wheel contacts. The
-//! project design and the physical service ledger are never edited here.
 use super::*;
 use lince_scene::doc::mount::MateKind;
 

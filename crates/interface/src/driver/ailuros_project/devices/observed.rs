@@ -1,25 +1,3 @@
-//! What the bench shows beside an observation (Ailuros 03, the shortest usable path): its source,
-//! its units or frame dimensions, its sequence, its time, its freshness against the placement's
-//! limit and the state of the connection it came through, in one line ([`Observed::line`]).
-//!
-//! **Three origins are never confused** ([`Origin`]). A *live reading* is taken now from the bound
-//! unit through a running session; a *recorded sample* is read back from a kept sample or a
-//! replayed recording; a *generated value* is a model's or a simulation's. The line opens with
-//! the origin, and only a live reading may be kept as a new sample.
-//!
-//! One builder per source: a camera board's frame through the Cell's receiver ([`from_seen`]), a
-//! scalar head's signed reading ([`from_reading`]), a frame of a USB camera of the computer
-//! running the Workspace ([`from_frame`]), a replayed row ([`from_row`]) and a kept sample read
-//! back ([`from_kept`]).
-//!
-//! **Every live observation through the Cell's receiver names what it is** (Ailuros 16): a camera
-//! board's frame and a head's counts, temperature, airflow or inertial reading alike carry the
-//! sensor occurrence and unit, the installation, the calibration revision, the sequence, the
-//! capture on the receiver's clock with its bound, and the window it is valid in
-//! ([`observation_words`]). A head's decimal becomes a `Reading` of the placement's quantity
-//! through [`scalar`], on the same rule a camera frame's observation is built by
-//! ([`live::observation`]).
-
 use lince_ailuros::bench::{self as file, Binding, Interface, KeptSample, Measured, Quantity};
 use lince_av::feed::observation::{Observation, Reading, SensorRef, Usable, Validity, admit};
 use lince_av::feed::recording::{Rehearsal, Row};
@@ -27,9 +5,6 @@ use lince_life::karma::ailuros::rfc3339_utc;
 
 use crate::driver::camera_feeds::live::{self, Seen};
 
-/// Where a head's observations are taken, as a camera board's are: the placement as the sensor
-/// occurrence, the placement under its session as the installation, and the calibration revision
-/// the session observes the unit under.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Occurrence {
     pub(crate) occurrence: String,
@@ -37,11 +12,6 @@ pub(crate) struct Occurrence {
     pub(crate) calibration: String,
 }
 
-/// A head's decimal `value`, sequence `sequence`, as a live observation of `binding`'s unit at
-/// `at`: the decimal read as the quantity `interface` measures ([`file::measured`]), and its
-/// capture where the Cell's receiver placed it (`timing`), valid from the earliest it can have
-/// been captured for the whole bound on either side and the placement's limit after it. Refused,
-/// with the reason, when the decimal is not a reading of that quantity.
 pub(crate) fn scalar(
     at: &Occurrence,
     binding: &Binding,
@@ -69,7 +39,6 @@ pub(crate) fn scalar(
     Ok((measured, observation))
 }
 
-/// The reading a measured decimal is, in the unit `lince_av` keeps it in.
 pub(crate) fn reading(measured: &Measured) -> Result<Reading, String> {
     match (measured.quantity, measured.values.as_slice()) {
         (Quantity::Counts, [value]) => Ok(Reading::Counts(*value)),
@@ -86,7 +55,6 @@ pub(crate) fn reading(measured: &Measured) -> Result<Reading, String> {
     }
 }
 
-/// A reading's value in its unit, in a builder's words.
 pub(crate) fn reading_words(reading: &Reading) -> String {
     match reading {
         Reading::Frame(_) => "a frame".to_owned(),
@@ -99,9 +67,6 @@ pub(crate) fn reading_words(reading: &Reading) -> String {
     }
 }
 
-/// What an observation is, in a builder's words: its sensor occurrence and unit, installation,
-/// calibration revision, sequence, capture on the receiver's clock with the clock mapping's
-/// offset, drift and bound, and its validity window, seconds on that clock.
 pub(crate) fn observation_words<T>(o: &Observation<T>) -> String {
     let c = &o.captured;
     format!(
@@ -122,19 +87,14 @@ pub(crate) fn observation_words<T>(o: &Observation<T>) -> String {
     )
 }
 
-/// Where an observation came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Origin {
-    /// Taken now from the bound unit through a running session.
     Live,
-    /// Kept or recorded earlier and read back: `from` names the record or the recording.
     Recorded { from: String },
-    /// Made by a model or a simulation, not by the unit.
     Generated,
 }
 
 impl Origin {
-    /// The origin in a builder's words: the first words of every observation line.
     pub(crate) fn words(&self) -> String {
         match self {
             Origin::Live => "live reading".to_owned(),
@@ -144,14 +104,10 @@ impl Origin {
     }
 }
 
-/// What one observation measures.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Measure {
-    /// A frame, width and height in pixels.
     Frame([u32; 2]),
-    /// A decimal reading in its unit.
     Reading { value: String, unit: String },
-    /// Neither is stated, with why.
     Unstated(String),
 }
 
@@ -165,8 +121,6 @@ impl Measure {
     }
 }
 
-/// Retain the original local timestamp through delivery to the view.
-/// The human-readable age in milliseconds cannot be used for decisions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LocalFrame {
     pub(crate) placement: String,
@@ -201,7 +155,6 @@ impl LocalFrame {
     }
 }
 
-/// One observation as the bench shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Observed {
     pub(crate) origin: Origin,
@@ -209,23 +162,15 @@ pub(crate) struct Observed {
     pub(crate) source: String,
     pub(crate) measure: Measure,
     pub(crate) sequence: Option<u64>,
-    /// When it was captured, and on which clock.
     pub(crate) time: String,
-    /// Its age in milliseconds and the bound on that age, when a clock places it.
     pub(crate) age_ms: Option<(u64, Option<u64>)>,
     pub(crate) limit_ms: u64,
-    /// Whether a consumer of the placement would take it, in words.
     pub(crate) verdict: String,
     pub(crate) connection: String,
-    /// What a live observation through the Cell's receiver is (Ailuros 16): its sensor,
-    /// installation, calibration, sequence, capture ± bound, validity and value
-    /// ([`observation_words`]); `None` where no receiver timed it.
     pub(crate) observation: Option<String>,
 }
 
 impl Observed {
-    /// Republish a stale transition when the live camera falls silent.
-    /// Re-evaluate the original timestamp, never the last UI refresh.
     pub(crate) fn expire_local(&mut self, now: u64) -> bool {
         let Some(local) = &self.local_frame else { return false };
         if self.verdict != "fresh" {
@@ -243,7 +188,6 @@ impl Observed {
         true
     }
 
-    /// The line shown beside the observation.
     pub(crate) fn line(&self) -> String {
         let mut line = format!(
             "{} · source: {} · {} · sequence {} · {} · {} · connection: {}",
@@ -263,7 +207,6 @@ impl Observed {
         line
     }
 
-    /// Its age against the placement's limit.
     pub(crate) fn freshness(&self) -> String {
         match self.age_ms {
             Some((age, Some(error))) => format!(
@@ -281,13 +224,11 @@ impl Observed {
         }
     }
 
-    /// Whether it may be kept as a new sample: a live reading alone.
     pub(crate) fn keepable(&self) -> bool {
         self.origin == Origin::Live
     }
 }
 
-/// `ms` as a UTC instant to the millisecond.
 pub(crate) fn stamp(ms: i64) -> String {
     let at = rfc3339_utc(ms);
     at.replacen(
@@ -297,8 +238,6 @@ pub(crate) fn stamp(ms: i64) -> String {
     )
 }
 
-/// The width and height a baseline or progressive JPEG states in its frame header, or `None`
-/// when `bytes` holds no frame header.
 pub(crate) fn jpeg_size(bytes: &[u8]) -> Option<[u32; 2]> {
     if !bytes.starts_with(&[0xff, 0xd8]) {
         return None;
@@ -328,7 +267,6 @@ pub(crate) fn jpeg_size(bytes: &[u8]) -> Option<[u32; 2]> {
     }
 }
 
-/// A camera board's newest frame as the live view took it through the Cell's receiver.
 pub(crate) fn from_seen(
     seen: &Seen,
     binding: &Binding,
@@ -372,15 +310,6 @@ pub(crate) fn from_seen(
     }
 }
 
-/// A scalar head's newest reading the Cell accepted, shown at `now_ms` on the Cell's wall clock
-/// and `receiver_now_ns` on its receiver's monotonic clock (Ailuros 16).
-///
-/// **The whole estimated age interval decides** ([`whole_interval`]): a reading the receiver
-/// placed is as old as its capture on the receiver's clock, give or take the mapping's bound,
-/// and is fresh only when its oldest end lies within the placement's limit. A reading the
-/// receiver marked (its clock reset under it, its sequence reversed, or an earlier run of the
-/// receiver timed it) keeps that reason; one with no capture time is unusable for control,
-/// never assumed fresh, and its age is counted from the Cell's receipt, with no bound.
 pub(crate) fn from_reading(
     reading: &engine::ailuros::LatestReading,
     binding: &Binding,
@@ -442,10 +371,6 @@ pub(crate) fn from_reading(
     }
 }
 
-/// Whether a capture the receiver placed as `timing` may be used at `now_ns` on its clock by a
-/// consumer whose limit is `limit_ns`, in words: the stateless rule of `lince_av`
-/// ([`admit`]) over the whole age interval and the window the capture is valid for, the same
-/// window its observation carries ([`live::observation`]).
 pub(crate) fn whole_interval(
     timing: &engine::ailuros::receiver::Timing,
     now_ns: u64,
@@ -467,8 +392,6 @@ pub(crate) fn whole_interval(
 }
 
 impl Observed {
-    /// This line with the observation the head's decimal became ([`scalar`]): the decimal and
-    /// the unit it was sent in, then what it is and its value in the unit it is kept in.
     pub(crate) fn taken(
         mut self,
         measured: &Measured,
@@ -485,15 +408,12 @@ impl Observed {
         self
     }
 
-    /// This line, refused as an observation of the placement's quantity, with why.
     pub(crate) fn refused(mut self, why: &str) -> Observed {
         self.verdict = format!("refused: {why}");
         self
     }
 }
 
-/// The newest frame of a USB camera of the computer running the Workspace: `index` frames since
-/// it opened. Its age is evaluated in ns before rounding the displayed quantities.
 pub(crate) fn from_frame(
     binding: &Binding,
     interface: &Interface,
@@ -529,7 +449,6 @@ pub(crate) fn from_frame(
     }
 }
 
-/// A row of a replayed recording, decided on the recording's own clock.
 pub(crate) fn from_row(rehearsal: &Rehearsal, row: &Row) -> Observed {
     let verdict = rehearsal
         .decisions
@@ -556,8 +475,6 @@ pub(crate) fn from_row(rehearsal: &Rehearsal, row: &Row) -> Observed {
     }
 }
 
-/// A sample kept as evidence, read back from its timing record at `path` with its kept `body`,
-/// a reading in `unit`: a camera board's or a USB camera's frame, or a scalar head's reading.
 pub(crate) fn from_kept(
     kept: &KeptSample,
     path: &str,
@@ -625,7 +542,6 @@ pub(crate) fn from_kept(
     }
 }
 
-/// What is shown when nothing live or recorded stands for the placement.
 pub(crate) fn nothing(object: &str, limit_ms: u64) -> String {
     format!(
         "no observation · nothing live or recorded at {object} · {} · never shown as one · the consumer requires at most {limit_ms} ms",
@@ -685,17 +601,11 @@ mod tests {
         assert!(Newest::from_observed(&posted, &usb, 1_000_000_000).is_err());
     }
 
-    /// A 2×2 baseline JPEG header, written out by hand: SOI, an APP0 of 16 bytes, then SOF0 with
-    /// precision 8, height 480 and width 640.
     const JPEG: [u8; 31] = [
         0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
         0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0xe0, 0x02, 0x80, 0x03, 0x01,
     ];
 
-    /// Ailuros 03: the line beside an observation states its source, units or frame size,
-    /// sequence, time, freshness and connection, and opens with its origin, so a live reading, a
-    /// recorded sample and a generated value read differently. Ages are checked against a hand
-    /// subtraction; the frame size against the JPEG header written out by hand.
     #[test]
     fn bench_observation_line_keeps_live_recorded_and_generated_apart() {
         assert_eq!(jpeg_size(&JPEG), Some([640, 480]));

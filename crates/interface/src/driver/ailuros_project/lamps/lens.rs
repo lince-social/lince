@@ -1,6 +1,3 @@
-//! A lens is presentation state. Capture a part's plan view once, when it
-//! is chosen. Animation, inspection and checkpoint restore need no CAD
-//! evaluation, and a later mechanical edit cannot change other copies.
 use super::Lamps;
 use lince_ailuros_project::session::{Session, sha256_hex};
 use lince_world::{cad::exchange, interference::spatial::Geometry};

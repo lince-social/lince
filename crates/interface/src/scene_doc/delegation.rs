@@ -1,19 +1,3 @@
-//! The Showoff's delegated edit (stage 012; the workspace components' `scene::delegation`): the
-//! Program's part.
-//!
-//! "Open the delegation example" starts a new store of `lince_scene::doc::bracket_assembly` in
-//! the Program's data directory and delegates its first placement to Fiote, in the local
-//! operator's name, for three edits from that revision (`lince_journal::model::delegation`).
-//! Fiote's provider is a scripted Actor: each "Ask Fiote to …" hands it a request captured from
-//! the document as it is then, and "Deliver Fiote's answer" has it answer its oldest request from
-//! the offer it was given, and submits the answer through the desk. Until then the native
-//! controls keep working. The native controls submit through the same desk, as the local
-//! operator: a move by hand, and undo of the newest edit not undone, whoever made it.
-//!
-//! The delegations and the done edits are saved beside the store after every change, so "Save and
-//! reopen" finds the receipts, both identities and undo again. Requests still waiting are dropped
-//! with the process, as the desk drops them.
-
 use std::collections::VecDeque;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -28,31 +12,21 @@ use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
 use lince_workspace::scene::delegation::{self as view, Intent};
 
-/// How far a move by hand takes a placement along X, in millimetres.
 const STEP_MM: i128 = 100;
-/// How far along X Fiote places its copy, and moves it, in metres.
 const COPY_AT: f64 = 0.25;
 const MOVE_BY: f64 = 0.1;
-/// The delegations' file, in the store's folder.
 const DESK: &str = "delegations";
-/// The most requests the provider holds.
 const MAX_ASKS: usize = 8;
 
-/// What a session keeps of the delegated edit.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
     desk: Desk,
     delegation: Option<Text>,
-    /// Every placement named so far, in the order it was named.
     names: Vec<(SlotId, String)>,
-    /// The original placement the delegation does not cover.
     outside: Option<SlotId>,
-    /// Fiote's provider is absent.
     absent: bool,
-    /// Requests handed to the provider, answered oldest first.
     asks: VecDeque<(Ask, Intent)>,
-    /// The last native commit and the last provider answer, metered apart.
     commit_us: Option<u64>,
     provider: Option<Duration>,
 }
@@ -76,7 +50,6 @@ impl State {
             .unwrap_or_else(|| "a placement".into())
     }
 
-    /// The placements of the document, in the order they were named.
     fn present(&self) -> Vec<(SlotId, String)> {
         let Some(store) = &self.store else {
             return Vec::new();
@@ -88,8 +61,6 @@ impl State {
             .collect()
     }
 
-    /// Names every placement: the delegated one first, then the other original one, then the
-    /// copies in the order they were made. A copy removed keeps its name for its receipts.
     fn rename(&mut self) {
         let Some(store) = &self.store else { return };
         let mut order: Vec<SlotId> = Vec::new();
@@ -132,7 +103,6 @@ impl State {
             .map(|d| d.receipt.seq)
     }
 
-    /// An available operation, in words.
     fn operation(&self, a: &Available) -> String {
         match a {
             Available::PlaceCopy { source } => format!("place a copy of {}", self.name(*source)),
@@ -155,7 +125,6 @@ impl State {
         }
     }
 
-    /// What a done edit did, in words.
     fn what(&self, done: &Done) -> String {
         if let Some(undone) = &done.undoes {
             return match self.entry_of(undone) {
@@ -172,7 +141,6 @@ impl State {
         "an edit".into()
     }
 
-    /// Why an answer or a request was refused, in words.
     fn why(&self, refused: &Refused) -> String {
         match refused {
             Refused::OutOfScope(slot) => {
@@ -185,8 +153,6 @@ impl State {
         }
     }
 
-    /// The request to undo by hand: the newest edit not undone that is not itself an undo, when
-    /// its inverse still applies.
     fn last_undo(&self) -> Option<Text> {
         let store = self.store.as_ref()?;
         let request = self
@@ -308,7 +274,6 @@ pub(super) fn view(s: &State) -> view::View {
     }
 }
 
-/// The scripted Actor: it answers from the offer it was given alone.
 fn script(intent: Intent, outside: Option<SlotId>, ask: &Ask) -> Result<Operation, Text> {
     let along = |metres: [f64; 3], by: f64| {
         [
@@ -351,7 +316,6 @@ fn script(intent: Intent, outside: Option<SlotId>, ask: &Ask) -> Result<Operatio
     }
 }
 
-/// A move of the placement in `slot` one step further along X, from where `doc` has it.
 fn step(doc: &doc::Document, slot: SlotId) -> Result<Operation, String> {
     let pose = doc.placements.get(&slot).ok_or(view::NO_EXAMPLE)?.pose;
     let mut metres = pose.coordinates();
@@ -461,8 +425,6 @@ fn by_hand(s: &mut State, operation: &Operation, dir: &Path) -> Result<Done, Str
     }
 }
 
-/// The desk keeps a bounded suffix. Check each retained operation against the journal
-/// that owns the bracket document, including its request, actor and versioned detail.
 fn verify_receipts(store: &ModelStore, history: &[Done]) -> Result<(), String> {
     if history.is_empty() && store.seen() != 0 {
         return Err("The delegated edit history is missing.".into());
@@ -618,9 +580,6 @@ mod tests {
         assert!(verify_receipts(store, &history).is_err());
     }
 
-    /// A native move invalidates Fiote's pending copy. A fresh request creates it, and
-    /// the operator undoes it by hand. Exercise cancellation, scope, supersession, an
-    /// absent provider and revocation, then reopen with receipts and undo intact.
     #[test]
     fn fiote_edits_under_the_delegation_and_the_operator_continues_by_hand() {
         let dir = scratch("delegation");

@@ -1,6 +1,3 @@
-//! A dedicated xdg-shell toplevel for a calibrated surface. The compositor
-//! receives only the opaque image supplied by the installation. A separate,
-//! permanently black shm buffer remains available while both image buffers are busy.
 use lince_wire::Wake;
 use rustix::event::{PollFd, PollFlags, poll};
 use std::{
@@ -36,9 +33,7 @@ use wayland_protocols::{
 
 #[derive(Clone, Debug)]
 pub(crate) enum Display {
-    /// A sibling window of the nested Stage on its parent desktop.
     Nested,
-    /// The name or path of the Stage compositor's listening socket in a direct session.
     Direct(String),
 }
 
@@ -123,7 +118,6 @@ pub(crate) struct Window {
 }
 
 impl Window {
-    /// Returns after the compositor processed the first, black commit.
     pub(crate) fn open(display: &Display, title: &str, size: [u32; 2]) -> Result<Self, String> {
         let pixels = u64::from(size[0]) * u64::from(size[1]);
         if !size.iter().all(|n| (1..=8192).contains(n)) || pixels > 16_777_216 {
@@ -169,7 +163,6 @@ impl Window {
         Ok(window)
     }
 
-    /// Replaces any queued picture. The image is packed RGBA8, one opaque output pixel per texel.
     pub(crate) fn present(&self, pixels: Arc<[u8]>) -> Result<(), String> {
         if pixels.len() != self.bytes {
             return Err("The projection image does not match this window’s resolution.".into());
@@ -185,8 +178,6 @@ impl Window {
         Ok(())
     }
 
-    /// A blank is a barrier. Later pictures can be published only after the compositor
-    /// acknowledged that blank. Closing the connection removes an unresponsive window.
     pub(crate) fn blank(&self) -> Result<(), String> {
         let sequence = {
             let mut mail = self.shared.mail();

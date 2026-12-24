@@ -1,4 +1,3 @@
-//! Space components and their contracts with the Program.
 pub mod behavior;
 pub mod configuration;
 pub mod demeter;

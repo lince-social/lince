@@ -1,5 +1,3 @@
-//! A peer keeps its verified tree across disconnects. Each ask has its own
-//! bidirectional stream. Host pushes use ordered, server-initiated streams.
 use engine::wire::{ALPN_DOCUMENT, DIAL_TIMEOUT, MAX_FRAME_BYTES};
 use lince_journal::codec::decode;
 use tokio::time::timeout;

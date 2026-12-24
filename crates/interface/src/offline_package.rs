@@ -1,26 +1,3 @@
-//! The "Offline package" section of the edit panel's Workspaces tab: Workspace stage 020's exhibit
-//! in the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! "Export the scene package" exports the supplied scene's profile (`lince_world::package`): the
-//! bracket assembly scene, the parts library its washer comes from and the payloads its objects
-//! and ground use, to level 1, for the people the scene is shared with. The private workshop notes
-//! and the jig's private surface are left out whole. Both forms are written: the packed form (a
-//! header-first table of hash, offset and length sorted by hash, then the blobs) and the
-//! directory form. "Inspect the package" maps the pack, verifies every blob and compares the two
-//! forms. "Open it with the network off" reopens both through a gate that refuses every request,
-//! with the packed form standing behind it as the peer, and counts what reached it. "Remove a
-//! required payload" opens a copy without the ground's coarsest tile and shows what is missing and
-//! what to do, then opens it with the network on. "Locate one payload" reads the pack's index by
-//! ranges and one payload with one range read. "Interrupt and resume a transfer" fetches the pack
-//! over a connection that drops, then resumes.
-//!
-//! The documents are the one store's own chunks (`lince_journal::model::tree`), so the reopened
-//! scene hashes to the revision it was exported at. Each step runs in a thread of its own; when it
-//! ends its report replaces the status. The package is written in the Program's data directory
-//! (`showoff-offline-package`); each export replaces it.
-//!
-//! The section is hosted by the edit panel through `lince_component_hosts::OfflinePackagePage`.
-
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
@@ -48,10 +25,8 @@ const ABOUT: &str = "A scene carried offline: its profile's permitted dependency
 const READY: &str = "Export the scene package to write both forms.";
 const BUSY: &str = "Still running: wait for this step to finish.";
 const NO_THREAD: &str = "The step could not start.";
-/// The package's folder in the Program's data directory.
 const FOLDER: &str = "showoff-offline-package";
 
-/// The one store's content-addressed tree: how a package carries a model document.
 pub(crate) struct OneStore;
 
 impl DocumentForm for OneStore {
@@ -83,7 +58,6 @@ enum Step {
 }
 
 impl Step {
-    /// What the status says while the step runs.
     fn working(self) -> &'static str {
         match self {
             Step::Export => "Exporting the scene package…",
@@ -95,7 +69,6 @@ impl Step {
         }
     }
 
-    /// The first words of its report: the scenario's own, which the driver case waits for.
     #[cfg(test)]
     fn done(self) -> &'static str {
         use lince_world::package::scenario::{
@@ -112,7 +85,6 @@ impl Step {
     }
 }
 
-/// What the section keeps across its builds.
 struct Kept {
     status: Signal<Arc<str>>,
     shown: Signal<bool>,
@@ -120,8 +92,6 @@ struct Kept {
     busy: Arc<AtomicBool>,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab; `data` is the Program's
-/// data directory.
 pub fn install(w: &mut World, data: &Path) {
     let root = w.rt.root();
     let (status, shown) = w.within(root, |w| {
@@ -139,7 +109,6 @@ pub fn install(w: &mut World, data: &Path) {
     ))));
 }
 
-/// Collapsed, one button; open, the steps and the status.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -176,7 +145,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
-/// Starts a step in a thread of its own; its report comes back as the status.
 fn run(w: &mut World, kept: &Kept, step: Step) {
     if kept.busy.swap(true, Ordering::AcqRel) {
         w.set(kept.status, Arc::from(BUSY));
@@ -202,7 +170,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     }
 }
 
-/// Runs a step and says what it did.
 fn perform(showcase: &Mutex<Showcase>, step: Step) -> String {
     let mut s = showcase.lock().unwrap_or_else(PoisonError::into_inner);
     match step {

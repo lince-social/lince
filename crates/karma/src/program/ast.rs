@@ -1,5 +1,3 @@
-//! Program definitions and node bindings.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};

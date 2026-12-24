@@ -1,11 +1,3 @@
-//! The latch hold of a layout transaction (C2 g part 3; DS-92) on a Stage with no GPU: a tiled
-//! program that commits its new size while the layout still waits for another keeps its tree, its
-//! box and its old buffer on screen; when the last one answers — or after 150 ms — every window
-//! shows its new buffer in its slot, in the same frame. Two commits during one hold; a window
-//! mapped into a transaction; input that hits what is shown. The test's extension is a stand-in
-//! glue (it records the sizes asked, the surface events and the presses routed to programs); the
-//! test plays the programs (commits, trees, answers) and Content (commands).
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
 use lince_stage::shell::placements::Pose;
@@ -22,7 +14,6 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
-/// The windows' surfaces.
 const S1: u64 = 11;
 const S2: u64 = 12;
 const SLOT: [f32; 2] = [400.0, 480.0];
@@ -31,11 +22,8 @@ type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
 #[derive(Default)]
 struct Seen {
-    /// (window, serial, size) of each size asked.
     asked: Vec<(WindowId, u32, [f32; 2])>,
-    /// Buffers released to their programs.
     released: Vec<u64>,
-    /// Presses routed to programs: the window and the point in it.
     pressed: Vec<(WindowId, [f32; 2])>,
 }
 
@@ -95,8 +83,6 @@ struct Rig {
     windows: [WindowId; 2],
 }
 
-/// What the Stage shows of a window: the buffer its surface shows now and the one pending, and
-/// its box (centre, size).
 type Shown = (Option<u64>, Option<u64>, [f64; 2], [f32; 2]);
 
 fn eventfd() -> OwnedFd {
@@ -192,7 +178,6 @@ impl Rig {
         }
     }
 
-    /// The sizes asked since the last look, once there are `n`.
     fn asked(&mut self, n: usize) -> Vec<(WindowId, u32, [f32; 2])> {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -211,8 +196,6 @@ impl Rig {
         }
     }
 
-    /// The program of `window` commits `buffer` on `surface` at `size`; with `serial`, that commit
-    /// answers the Stage's ask.
     fn program_commits(
         &mut self,
         window: WindowId,
@@ -237,8 +220,6 @@ impl Rig {
         });
     }
 
-    /// As `program_commits`, the other way round: the window's new tree first, then its commit
-    /// (the order the glue has for a window whose frame is given by its geometry).
     fn program_resizes(
         &mut self,
         window: WindowId,
@@ -261,7 +242,6 @@ impl Rig {
         });
     }
 
-    /// Frames flip until the screen shows what is placed now (a press acts on what it shows).
     fn flipped(&mut self) {
         let from = self.stage.status.flips[0].load(std::sync::atomic::Ordering::Relaxed);
         let deadline = Instant::now() + PATIENCE;
@@ -288,10 +268,6 @@ impl Rig {
         }
     }
 
-    /// A left press at device `pos`: the window it reached and the point in it, if any. A second
-    /// press follows on W2, which lies under device (650, 240) before and after any layout here:
-    /// input reaches the glue in order, so once W2's press has arrived the first one has too, or
-    /// it went to no program.
     fn press(&mut self, pos: [f64; 2]) -> Option<(WindowId, [f32; 2])> {
         self.seen.lock().expect("seen").pressed.clear();
         for at in [pos, [650.0, 240.0]] {
@@ -333,10 +309,6 @@ impl Rig {
     }
 }
 
-/// The canvas (view 0, 800 × 480 at zoom 1 on the origin: device = world + (400, 240)) with two
-/// program windows of 300 × 200, W1 at (−150, 0) and W2 at (250, 0), each showing a buffer (1 and
-/// 2). In scrolling columns W1 takes the first half and W2 the second: (−200, 0) and (200, 0),
-/// 400 × 480 each.
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -534,13 +506,6 @@ fn a_window_mapped_while_a_layout_waits_appears_when_the_wait_ends() {
     r.stage.stop().expect("clean stop");
 }
 
-/// Measures what the latch hold costs (build with `--features measure`, the `fast` profile,
-/// `-- --ignored --nocapture`): on the null Stage at 60 Hz, 1920 × 1080, 30 program windows each
-/// committing a buffer for every frame, the Stage's time per frame from its latch to its
-/// submission — on a free canvas, where no transaction is ever open, and tiled with a layout
-/// transaction open the whole time: every 100 ms the layout changes and every program is asked
-/// another size, 29 commit it at once and one never does, so 29 windows' trees and commits wait
-/// each time. 300 frames each, three runs each.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement: build with --features measure"]

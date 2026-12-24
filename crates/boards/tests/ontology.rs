@@ -1,5 +1,3 @@
-//! The ontology (O1–O83, Knowledge sources excepted) through the stage double and the protocol.
-
 mod common;
 
 use common::{row, snapshot};
@@ -86,8 +84,6 @@ fn place(d: &mut StageDouble, b: &Boards) {
     d.pump();
 }
 
-/// Opens the chooser `caption` and chooses `entry` in its menu by the keyboard (Down to it, then
-/// Return).
 fn choose(d: &mut StageDouble, caption: &str, entry: &str) {
     use lince_content::text::keys::keysym;
     d.click(Role::ComboBox, caption).unwrap();
@@ -109,8 +105,6 @@ fn choose(d: &mut StageDouble, caption: &str, entry: &str) {
     panic!("no choice {entry:?} in {caption:?}");
 }
 
-/// Waits until a control or line exists in the tab (lists sit under its form, as the old: it may
-/// lie below the scrolled view).
 fn shown(d: &mut StageDouble, role: Role, name: &str) {
     for _ in 0..3 {
         if d.find(role, name).is_some() {
@@ -121,7 +115,6 @@ fn shown(d: &mut StageDouble, role: Role, name: &str) {
     panic!("no {name:?}");
 }
 
-/// [`choose`] for a chooser further down the tab: scrolled to before it opens.
 fn choose_far(d: &mut StageDouble, caption: &str, entry: &str) {
     use lince_content::text::keys::keysym;
     press(d, Role::ComboBox, caption);
@@ -379,7 +372,6 @@ fn assertions_terms_definitions_and_history() {
     );
 }
 
-/// The subscription the boards opened for `query`.
 fn sub_of(d: &StageDouble, query: &str) -> Option<u32> {
     d.c.w.store.out.iter().rev().find_map(|r| match r {
         Request::Subscribe { sub, query: q, .. } if &**q == query => Some(*sub),
@@ -395,7 +387,6 @@ fn last(b: &Boards) -> Action {
         .expect("an action")
 }
 
-/// Clicks a control, scrolling the ontology's body until it can be pressed.
 fn press(d: &mut StageDouble, role: Role, name: &str) {
     for dy in [0.0, 120.0, 120.0, 120.0, 120.0, 120.0, 120.0, -2000.0] {
         if dy != 0.0 {
@@ -801,10 +792,6 @@ fn the_knowledge_tab_is_the_old_form_with_its_choosers() {
     .unwrap();
 }
 
-/// "Open local knowledge file", as the old: a file chosen in the interface's picker (a grant, no
-/// path) is read; the package field shows "Loaded <name> (N bytes)" and the package buttons send
-/// the file's text while it does; a closed picker changes nothing, a file that is not text is
-/// said in the status, one pick at a time.
 #[test]
 fn open_local_knowledge_file_reads_the_picked_file_into_the_package() {
     use lince_content::bus::{Body, Envelope};

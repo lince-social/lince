@@ -1,16 +1,3 @@
-//! The Laboratory's generated scene (Workspace stage 092): a Fiote worker turns a prompt into an
-//! editable scene candidate that keeps a named landmark, and the operator edits it by hand.
-//!
-//! `lince_journal::model::generation`'s village square on a new store in a scratch directory: a
-//! square 24 metres a side and 8 high with a fountain in its middle, and a catalogue of a bench,
-//! a tree, a kiosk, a lantern and a tower (the tower supplied, not permitted). The worker, a
-//! scripted one that answers from its job alone, first gives a recipe with an asset not permitted,
-//! an unsupported operation and an unsupported relation: it is refused line by line and the
-//! worker is asked again with why. The repaired recipe is laid out around the fountain and
-//! settled, held as a native preview, and adopted through the square's furnishing delegation, one
-//! receipt an object; the operator moves one generated bench by hand. No model provider is
-//! contacted, and nothing is kept: the scratch directory goes with the run.
-
 pub(crate) mod live;
 
 use std::path::Path;
@@ -21,11 +8,8 @@ use lince_journal::model::generation::{self, Capabilities, Job, Request, Scripte
 use lince_scene::doc::{Coordinate, Decimal};
 use lince_scene::model::Text;
 
-/// The panel's button.
 pub const TITLE: &str = "Generate a scene";
-/// The status while the run is under way.
 pub const WORKING: &str = "Generate a scene: Fiote's worker is composing the village square…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Generate a scene: the run could not start.";
 
 const OPERATOR: &str = "Local operator";
@@ -33,13 +17,11 @@ const AGENT: &str = "Fiote";
 const SEED: u64 = 92;
 const PROMPT: &str =
     "A quiet village square: a kiosk, two benches, two trees and a lantern; keep the fountain.";
-/// The worker's first answer: an asset not permitted, an operation and a relation it may not use.
 const REFUSED: &str = "place kiosk as kiosk-1 size 3 3 2 against north
 place tower as tower-1 size 4 6 4 at 4 4
 explode fountain
 place bench as bench-1 size 2 0.9 0.6 hanging from kiosk-1
 ";
-/// The worker's repaired answer.
 const REPAIRED: &str = "# A quiet village square
 place kiosk as kiosk-1 size 3 3 2 against north
 place bench as bench-1 size 2 0.9 0.6 near fountain clearance 1
@@ -48,12 +30,9 @@ place tree as tree-1 size 2 6 2 at 4 4
 place tree as tree-2 size 2 6 2 at 20 4
 place lantern as lantern-1 size 0.4 0.8 0.4 on kiosk-1
 ";
-/// The generated object moved by hand, and where to, in millimetres of the square.
 const EDITED: &str = "bench-2";
 const BY_HAND: [i128; 3] = [19_000, 0, 14_000];
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     let mut lines = Vec::new();
     let dir = match tempfile::tempdir() {
@@ -224,7 +203,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// The showcase end to end, the card's check among it.
     #[test]
     fn a_scene_is_generated_around_the_fountain_and_edited_by_hand() {
         let (status, lines) = showcase();

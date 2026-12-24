@@ -1,4 +1,3 @@
-//! Step a six-volt winding and its rigid flywheel under an opposing torque.
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{
     reactive::{RtExt, Signal},

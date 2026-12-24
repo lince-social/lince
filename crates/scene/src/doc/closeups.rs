@@ -1,23 +1,3 @@
-//! Fixture B13 of contract 03, as stage 007 uses it: a sparse astronomical parent with two
-//! distant tiny inspection views, as a model document whose frames each declare a unit; and a
-//! chain of sixteen nested frames to measure through. Every number is here; none of it is an
-//! engine category.
-//!
-//! | Placement | Frame parent | Its frame's unit | Pose, in its parent's unit |
-//! | --- | --- | --- | --- |
-//! | Sparse parent | the root | 1 km | the origin |
-//! | Carrier | Sparse parent | 1 m | 149,597,870.7 km along x, turned 20° about z |
-//! | Inspection A | Carrier | 1 µm | (4,000,000,000.25, 1,000, −250) m |
-//! | Inspection B | Carrier | 1 nm | (−4,000,000,000.5, −750, 300) m, turned 45° about x |
-//! | Gauge start, Gauge end | Inspection A | — | (1,000, 2,000, 0) and (1,007, 2,000, 0) µm: 7 µm apart |
-//! | Gap start, Gap end | Inspection B | — | (500, 0, 0) and (500.25, 0, 0) nm: 0.25 nm apart |
-//!
-//! The two close-ups are 8,000 km apart, 1 AU from the parent's origin. The chain
-//! ([`nested_chain`]) adds sixteen nested frames under the root, the first of 100 m and each a
-//! tenth of its parent, every one about 3.4·10⁵ of its parent's units from its parent's origin
-//! and turned; the deepest (0.1 pm) holds two step marks 7 units apart, sixteen levels
-//! below the chain's first frame and seventeen below the root.
-
 use std::collections::BTreeMap;
 
 use super::{
@@ -27,29 +7,23 @@ use super::{
 use crate::ids::{ObjectId, RevisionId, SlotId};
 use crate::model::Text;
 
-/// The gauge's length in Inspection A's units (µm), as authored.
 pub const GAUGE: Decimal = Decimal {
     mantissa: 7,
     scale: 0,
 };
-/// The gap's width in Inspection B's units (nm), as authored.
 pub const GAP: Decimal = Decimal {
     mantissa: 25,
     scale: 2,
 };
-/// The step's length in the deepest nested frame's units (0.1 pm), as authored.
 pub const STEP: Decimal = Decimal {
     mantissa: 7,
     scale: 0,
 };
-/// Nested frames in the chain.
 pub const CHAIN_LEVELS: usize = 16;
 
-/// The placements of fixture B13 by role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DistantCloseups {
     pub parent: SlotId,
-    /// The moving parent of both close-ups.
     pub carrier: SlotId,
     pub a: SlotId,
     pub b: SlotId,
@@ -57,7 +31,6 @@ pub struct DistantCloseups {
     pub gap: [SlotId; 2],
 }
 
-/// The chain's placements: its nested frames, outermost first, and the step's two marks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NestedChain {
     pub frames: Vec<SlotId>,
@@ -84,7 +57,6 @@ fn whole(mantissa: i128) -> Coordinate {
     typed(mantissa, 0)
 }
 
-/// The first placement of a definition named `name`, in key order.
 fn named(doc: &Document, name: &str) -> Option<SlotId> {
     doc.placements
         .iter()
@@ -96,7 +68,6 @@ fn named(doc: &Document, name: &str) -> Option<SlotId> {
         .map(|(slot, _)| *slot)
 }
 
-/// Levels of frame parents above placement `slot`.
 fn depth(doc: &Document, slot: SlotId) -> usize {
     let mut n = 0;
     let mut at = doc.placements.get(&slot).and_then(|p| p.parent);
@@ -111,8 +82,6 @@ fn depth(doc: &Document, slot: SlotId) -> usize {
 }
 
 impl DistantCloseups {
-    /// The fixture's placements in `doc`, found by their definitions' names: what a reopened
-    /// store gives back.
     pub fn find(doc: &Document) -> Option<DistantCloseups> {
         Some(DistantCloseups {
             parent: named(doc, "Sparse parent")?,
@@ -126,7 +95,6 @@ impl DistantCloseups {
 }
 
 impl NestedChain {
-    /// The chain in `doc`, if it was added: its frames by depth and its marks.
     pub fn find(doc: &Document) -> Option<NestedChain> {
         let nested = doc
             .definitions
@@ -145,7 +113,6 @@ impl NestedChain {
     }
 }
 
-/// Fixture B13 as a document.
 pub fn distant_closeups() -> (Document, DistantCloseups) {
     let mut doc = Document::new();
     let mut define = |name: &str| {
@@ -247,9 +214,6 @@ pub fn distant_closeups() -> (Document, DistantCloseups) {
     (doc, ids)
 }
 
-/// The ops that add the chain to `doc` as one edit: the definitions "Nested frame", "Step
-/// start" and "Step end", sixteen nested frames under the root (frame `k`, from 1, declaring
-/// `10^(3−k)` m), and the step's marks [`STEP`] units apart in the deepest.
 pub fn nested_chain() -> (Vec<DocOp>, NestedChain) {
     let mut ops = Vec::new();
     let mut define = |name: &str| {

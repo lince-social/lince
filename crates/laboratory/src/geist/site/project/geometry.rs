@@ -38,15 +38,12 @@ pub enum Origin {
     },
 }
 
-/// Hypotheses can be compared or overridden without becoming measurements.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hypothesis {
     pub label: String,
     pub model: Digest,
     pub distinguishing_measurement: String,
-    /// Reference to evidence. An untrusted scenario cannot verify itself
-    /// by supplying a digest. Its owner resolves the referenced receipt.
     pub verified_by: Option<Digest>,
 }
 
@@ -61,26 +58,20 @@ pub struct SourceEvidence {
     pub fidelity: super::Fidelity,
     pub visible: bool,
     pub masked: bool,
-    /// A moved proxy does not reveal what was behind the original shell.
     pub background_unknown: bool,
 }
 
-/// Only the observed shell and counted mass are available to the worker.
-/// Possible mechanisms stay separate from those measurements.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Inspection {
     pub part: u64,
     pub revision: u64,
     pub source: Option<SourceEvidence>,
-    /// Use the same lot identity with InspectLot for both source and
-    /// destination history, including when the original shell is gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockRef>,
     pub inertia_kg_m2: Option<[f64; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mass_g: Option<u64>,
-    /// Proxy weight at standard gravity, independent of a scene's chosen field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standard_weight_n: Option<f64>,
     pub hypotheses: Vec<Hypothesis>,
@@ -88,8 +79,6 @@ pub struct Inspection {
 }
 
 impl Inspection {
-    /// A caller with access to independent measurements can resolve a
-    /// unique mechanism for the selected revision. A label is never proof.
     pub fn verified_model(
         &self,
         verify: impl Fn(&Self, Digest, Digest) -> bool,
@@ -116,8 +105,6 @@ pub struct StockRef {
     pub location: u64,
 }
 
-/// Centers and extents are in the world frame (east, north, elevation).
-/// The hierarchy is compositional. Reparenting does not move a child.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Part {
@@ -159,8 +146,6 @@ impl Part {
         (0..3).all(|i| own[0][i] < bounds[1][i] && own[1][i] > bounds[0][i])
     }
 
-    /// Principal moments of the axis-aligned box proxy, in kg m².
-    /// A shape or a hypothesis alone cannot supply measured mass.
     pub fn inertia(&self, world: &World) -> Result<Option<[f64; 3]>, String> {
         let Some(reference) = self.stock else {
             return Ok(None);
@@ -177,8 +162,6 @@ impl Part {
     }
 }
 
-/// One guarded replacement handles add, move, split, merge, deletion and
-/// manual repair. Existing parts to replace must occur in the read set.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Geometry {
@@ -210,14 +193,11 @@ impl Geometry {
         })
     }
 
-    /// Import the native scene generator's validated recipe without
-    /// promoting its guessed dimensions into measured inventory.
     pub fn generated(candidate: &Candidate, origin_m: [f64; 3]) -> Result<Self, String> {
         let recipe = candidate.recipe_revision.0;
         Self::generated_parts(&candidate.objects, recipe, recipe, |at| to_site(at, origin_m))
     }
 
-    /// A project may keep the same placement keys across recipe revisions.
     pub(super) fn generated_parts(
         objects: &[Generated],
         scope: Digest,
@@ -253,8 +233,6 @@ impl Geometry {
     }
 }
 
-/// Kept beside the projection at the owner. Never send occurrence identities
-/// or unauthorized neighbors to a provider to recover a pose.
 pub struct Selection {
     pub world: World,
     pub(super) occurrences: BTreeMap<u64, Occurrence>,
@@ -268,9 +246,6 @@ impl Selection {
 }
 
 impl SceneCapture {
-    /// A host can refine estimated extents before invoking the same project
-    /// as it would for manually authored parts. The captured read, grant and
-    /// document revision must still match at publication.
     pub fn project<S: Storage, C: Chunks>(
         &self,
         store: &ModelStore<S, C>,
@@ -497,13 +472,10 @@ impl World {
         Ok(touched.into_iter().collect())
     }
 
-    /// Picking, collision and visibility all use the same branch and part set.
     pub fn contacts(&self, bounds: [[f64; 3]; 2]) -> impl Iterator<Item = &Part> {
         self.parts.values().filter(move |p| p.intersects(bounds))
     }
 
-    /// Rebuild per-stream draw masks from the reconciled source memberships.
-    /// Hidden tracks remain hidden when a scenario consumes their material.
     pub fn mask(&self, camera: &str) -> Result<Scenario, String> {
         let layer = self.observations.get(camera).ok_or("camera unavailable")?;
         let mut masks = Scenario::new(&layer.pin);

@@ -1,21 +1,3 @@
-//! The "Scale route" section of the edit panel's Workspaces tab: Workspace stage 019a's exhibit
-//! in the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! The fixture (`lince_world::scale`, B48) is an ellipsoid drawn from a formula, a supplied house
-//! holding a 40 mm ball and a 7 mm die, and one invented sparse structure 4·10¹⁰ m away, joined
-//! by nested frames that each declare a unit. "Travel inward to the ball" orbits the ellipsoid and
-//! goes down through the house to the ball on its table; "Go to the far structure" rises and
-//! crosses to one of the structure's smallest cubes; "Return to the ball" and "Travel outward to
-//! the orbit" go back. Every frame is drawn in the render unit of the frame the camera is in:
-//! the readout under the steps shows it as it changes. "Open a second view at the far structure"
-//! adds a view with its own unit and near plane beside the first, and "Widen the empty extent a
-//! thousand times" replays the whole route with the outer extent as built and widened.
-//!
-//! Each step runs at 60 Hz in a thread of its own; when it ends its report replaces the status.
-//! Nothing is saved, and no map provider, terrain source or ephemeris is used.
-//!
-//! The section is hosted by the edit panel through `lince_component_hosts::ScaleRoutePage`.
-
 use lince_content::media::{ScaleDeadline, ScaleView};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -57,7 +39,6 @@ enum Step {
 }
 
 impl Step {
-    /// What the status says while the step runs.
     fn working(self) -> &'static str {
         match self {
             Step::Inward => "Travelling inward to the ball…",
@@ -71,7 +52,6 @@ impl Step {
         }
     }
 
-    /// The first words of its report.
     fn done(self) -> &'static str {
         match self {
             Step::Inward => "Travelled inward to the ball",
@@ -88,7 +68,6 @@ impl Step {
 
 type Picture = (Arc<ScaleView>, Option<Arc<ScaleDeadline>>);
 
-/// What the section keeps across its builds.
 struct Kept {
     status: Signal<Arc<str>>,
     readout: Signal<Arc<str>>,
@@ -98,7 +77,6 @@ struct Kept {
     busy: Arc<AtomicBool>,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab.
 pub fn install(w: &mut World) {
     let root = w.rt.root();
     let (status, readout, shown) = w.within(root, |w| {
@@ -122,7 +100,6 @@ pub fn install(w: &mut World) {
     ))));
 }
 
-/// Collapsed, one button; open, the steps, the readout and the status.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -192,8 +169,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
-/// Starts a step in a thread of its own; the readout follows the render unit while it runs and
-/// its report comes back as the status.
 fn run(w: &mut World, kept: &Kept, step: Step) {
     if kept.busy.swap(true, Ordering::AcqRel) {
         w.set(kept.status, Arc::from(BUSY));
@@ -265,7 +240,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     }
 }
 
-/// Runs a step in real time and says what it did.
 fn perform(
     route: &Mutex<Option<ScaleRoute>>,
     step: Step,

@@ -1,6 +1,3 @@
-//! Exercise management in one isolated Cell. The evidence map is keyed by
-//! the request actually submitted and populated only after one successful
-//! response, an independent state assertion and a refusal at that request.
 use super::*;
 use std::collections::BTreeMap;
 

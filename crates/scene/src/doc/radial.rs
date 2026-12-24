@@ -1,43 +1,17 @@
-//! Free meshes with a radial-edge structure (Workspace stage 028; D07.2, 07.T01).
-//!
-//! An edge keeps every face that uses it, in its radial cycle ([`Edge::uses`]), each with the
-//! direction its loop runs along the edge: where zero-thickness walls meet a slab one edge bounds
-//! three faces or more, which a plain half-edge mesh, two half-edges an edge, cannot hold.
-//!
-//! **Names** (D07.2): every vertex, edge and face is named by the operation that made it, the
-//! elements it came from and its role there ([`Name`]), and found again by that name's
-//! [`Key`], never by an index: an extrusion's cap is (the operation, the extruded face, cap),
-//! each side (the operation, the face and the edge it rose from, side), each new vertex (the
-//! operation, the face and the vertex it copies, copy). An edge a face makes is named by its two
-//! vertices' keys. Indices change with removals; keys do not.
-//!
-//! **Operations** (07.T01): vertices, edges and faces selected by key; a numeric move of a
-//! selection of vertices, optionally snapped to a grid; an extrusion of a face along an offset.
-//! Coordinates are metres.
-
 use std::collections::BTreeMap;
 
-/// The stable key of a [`Name`]: its FNV-1a digest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key(pub u64);
 
-/// What an element is to the operation that made it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
-    /// Made directly: a vertex placed, a face drawn.
     Given = 1,
-    /// An edge a face's loop made between two vertices.
     Edge = 2,
-    /// A vertex an extrusion copied.
     Copy = 3,
-    /// A face an extrusion raised from an edge.
     Side = 4,
-    /// The face an extrusion moved.
     Cap = 5,
 }
 
-/// The name of an element: the operation that made it, the keys of the elements it came from,
-/// and its role there.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Name {
     pub op: u64,
@@ -46,7 +20,6 @@ pub struct Name {
 }
 
 impl Name {
-    /// A name made directly by operation `op`, told apart by `index`.
     pub fn given(op: u64, index: u64) -> Name {
         Name {
             op,
@@ -55,7 +28,6 @@ impl Name {
         }
     }
 
-    /// Its key: the FNV-1a digest of the operation, the parents and the role.
     pub fn key(&self) -> Key {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |v: u64| {
@@ -80,7 +52,6 @@ pub struct Vertex {
     pub name: Name,
 }
 
-/// One face's use of an edge: the face, and whether its loop runs from `ends[0]` to `ends[1]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Use {
     pub face: usize,
@@ -91,22 +62,17 @@ pub struct Use {
 pub struct Edge {
     pub ends: [usize; 2],
     pub name: Name,
-    /// The radial cycle: every live face that uses the edge.
     pub uses: Vec<Use>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Face {
-    /// Its loop of vertices, counter-clockwise about its outward normal.
     pub corners: Vec<usize>,
-    /// The edge between each corner and the next.
     pub edges: Vec<usize>,
     pub name: Name,
-    /// Removed faces keep their index; they use no edge.
     pub alive: bool,
 }
 
-/// An element found by its key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Element {
     Vertex(usize),
@@ -114,16 +80,11 @@ pub enum Element {
     Face(usize),
 }
 
-/// Why a mesh operation was refused; the mesh is unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MeshError {
-    /// A face needs three distinct corners that exist.
     BadLoop,
-    /// No live face, vertex or edge has this index or key.
     Missing,
-    /// A coordinate or offset that is not finite, or an offset of zero.
     NotFinite,
-    /// An element with this name exists already.
     Exists,
 }
 
@@ -140,7 +101,6 @@ impl std::fmt::Display for MeshError {
 
 impl std::error::Error for MeshError {}
 
-/// What an extrusion made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Extruded {
     pub cap: usize,
@@ -148,7 +108,6 @@ pub struct Extruded {
     pub copies: Vec<usize>,
 }
 
-/// A free mesh: vertices, edges with their radial cycles, and faces, each found by its key.
 #[derive(Clone, Debug, Default)]
 pub struct RadialMesh {
     pub vertices: Vec<Vertex>,
@@ -158,12 +117,10 @@ pub struct RadialMesh {
 }
 
 impl RadialMesh {
-    /// The element named `key`.
     pub fn find(&self, key: Key) -> Option<Element> {
         self.keys.get(&key).copied()
     }
 
-    /// A new vertex at `at`.
     pub fn vertex(&mut self, at: [f64; 3], name: Name) -> Result<usize, MeshError> {
         if !at.iter().all(|v| v.is_finite()) {
             return Err(MeshError::NotFinite);
@@ -178,25 +135,20 @@ impl RadialMesh {
         Ok(i)
     }
 
-    /// The edge between vertices `a` and `b`, either way.
     pub fn edge_between(&self, a: usize, b: usize) -> Option<usize> {
         self.edges
             .iter()
             .position(|e| e.ends == [a, b] || e.ends == [b, a])
     }
 
-    /// The faces that use edge `edge`, with their directions.
     pub fn radial(&self, edge: usize) -> &[Use] {
         self.edges.get(edge).map_or(&[], |e| e.uses.as_slice())
     }
 
-    /// Whether edge `edge` bounds exactly two faces running opposite ways.
     pub fn manifold(&self, edge: usize) -> bool {
         matches!(self.radial(edge), [a, b] if a.forward != b.forward)
     }
 
-    /// A new face on the loop `corners` (counter-clockwise about its outward normal), its edges
-    /// found or made and the face added to each one's radial cycle.
     pub fn face(&mut self, corners: &[usize], name: Name) -> Result<usize, MeshError> {
         let n = corners.len();
         let distinct = corners
@@ -248,7 +200,6 @@ impl RadialMesh {
         Ok(face)
     }
 
-    /// Removes face `face`: it leaves every radial cycle and its key; its index stays.
     pub fn remove_face(&mut self, face: usize) -> Result<(), MeshError> {
         let f = self
             .faces
@@ -267,8 +218,6 @@ impl RadialMesh {
         Ok(())
     }
 
-    /// Moves the vertices `selection` by `delta`, each then snapped to the nearest multiple of
-    /// `snap` metres on every axis when `snap` is given. Names are kept.
     pub fn move_vertices(
         &mut self,
         selection: &[usize],
@@ -295,8 +244,6 @@ impl RadialMesh {
         Ok(())
     }
 
-    /// Extrudes live face `face` by `offset` as operation `op`: each corner copied, a side raised
-    /// from each edge, the cap the face's loop moved; the face itself leaves the mesh.
     pub fn extrude(
         &mut self,
         face: usize,
@@ -390,8 +337,6 @@ impl RadialMesh {
     }
 }
 
-/// A slab's top split along x = 0 into two faces, and a zero-thickness wall standing on that
-/// line: the shared edge bounds three faces. Operation 1 made it; metres.
 pub fn slab_and_wall() -> (RadialMesh, usize) {
     let mut m = RadialMesh::default();
     let points = [

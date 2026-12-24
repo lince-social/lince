@@ -84,11 +84,6 @@ fn endpoint(value: &str) -> Result<String, String> {
     Ok(url.to_string())
 }
 
-/// Connects stdio to the local MCP endpoint selected by the launcher.
-///
-/// # Errors
-/// Returns a diagnostic if the endpoint or token is invalid, or if either
-/// connection fails to open, serve requests, or close.
 pub async fn bridge_stdio() -> Result<(), String> {
     let token =
         Secret(var("LINCE_MCP_TOKEN").map_err(|_| "A scoped Lince connection token is required.")?);

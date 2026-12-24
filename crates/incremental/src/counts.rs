@@ -1,35 +1,3 @@
-//! Counts and mesh-measured quantities (stage 030a, CNT.T01, D11.7 step one): how many of each
-//! definition a selection contains, and the area and volume of closed meshes, as memoised queries
-//! of the incremental engine.
-//!
-//! - **Counts are multiplicity over the definition graph.** A definition's [`Tally`] is its
-//!   slots' definitions, one each, plus each slot's own tally: the engine asks a definition's
-//!   children before the definition itself, so the tallies are folded in a topological order of
-//!   the (acyclic) composition graph. A nested definition is counted once per placement path,
-//!   never twice, and a definition's tally is computed once however often it is placed.
-//! - **Unknowns stay unknown.** A definition whose contents the engine was not given counts as
-//!   "at least" ([`Count::AtLeast`]), and the quantities above it are [`Missing::Incomplete`].
-//! - **Measures come from meshes and say so.** A closed, consistently oriented shell has an area
-//!   and a volume; an open one has an area and no volume ([`Missing::OpenMesh`]). Both carry the
-//!   error class [`ERROR_CLASS`].
-//! - **Exact measures come from the kernel through the same rows** (stage 063, D11.7 step two,
-//!   D10.9). A definition whose placements carry an exact history (stage 062's
-//!   `Placement::shape`) is measured by the kernel [`Takeoff::sync_exact`] is given: its length,
-//!   area and volume, with [`Provenance::Exact`] naming the history. A row with an exact measure
-//!   reads no mesh. Placements of one definition that carry different histories make its measure
-//!   [`Missing::Ambiguous`], and a history that does not evaluate makes it
-//!   [`Missing::KernelFailed`]: the line stays listed with its exact count, and the table names
-//!   what to repair ([`Repair`]), as does a picked placement no longer in the document.
-//! - **Counts need no geometry.** The count queries never read a mesh, so unloading the scene's
-//!   meshes marks none of them and the counts read the same ([`Takeoff::unload_meshes`]).
-//! - **Bound to its inputs.** A [`Header`] names the recipe and the revision of what was
-//!   counted: the digest of the selection's tally, the recipe and the exact histories of the
-//!   lines it lists. Earlier takeoffs stay readable by revision ([`exact::Revisions`]).
-//!
-//! [`Takeoff`] feeds the engine from a model [`Document`] of the one store: each definition's
-//! slots and the selected placements, by definition. The document keeps composition acyclic
-//! (`DocError::Cycle`), which the tallies rely on.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -43,37 +11,24 @@ use crate::query::{Cx, Engine, Entry, Rules, Stats};
 
 pub mod exact;
 
-/// A definition as the engine sees it: a row [`Takeoff`] interns its revision key to.
 pub type Def = u32;
 
-/// A selection's id.
 pub type Sel = u32;
 
-/// The unit of a count: each.
 pub const COUNT_UNIT: &str = "ea";
-/// The unit of a length.
 pub const LENGTH_UNIT: &str = "m";
-/// The unit of an area.
 pub const AREA_UNIT: &str = "m²";
-/// The unit of a volume.
 pub const VOLUME_UNIT: &str = "m³";
-/// The error class of a measure taken from a mesh (exact measures come with stage 063).
 pub const ERROR_CLASS: &str = "mesh-measured";
-/// The error class of a measure the kernel took from an exact history (stage 063).
 pub const EXACT_CLASS: &str = "exact";
 
-/// The domain the revision of a header is hashed in.
 const REVISION_DOMAIN: &str = "lince-incremental 2026-12-05 takeoff revision";
-/// The domain an exact history is hashed in.
 const HISTORY_DOMAIN: &str = "lince-incremental 2026-12-05 exact history";
-/// The most kernel results a takeoff keeps for histories it may meet again.
 const KERNEL_CACHE: usize = 256;
 
-/// One placement of a definition: in another definition's slot, or a selected placement.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Child {
     pub definition: Def,
-    /// Its uniform scale, composed with the frames above it that scale it.
     pub scale: f64,
 }
 
@@ -83,16 +38,12 @@ impl Content for Child {
     }
 }
 
-/// Which definitions a takeoff lists.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Scope {
-    /// Definitions that hold no slots: the parts.
     Parts,
-    /// Every definition met, assemblies included.
     All,
 }
 
-/// How a selection is read: its name and which definitions it lists.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Recipe {
     pub name: String,
@@ -100,7 +51,6 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    /// The parts of a selection, each counted.
     pub fn parts() -> Recipe {
         Recipe {
             name: "Parts".into(),
@@ -108,7 +58,6 @@ impl Recipe {
         }
     }
 
-    /// Every definition of a selection, assemblies too.
     pub fn every_definition() -> Recipe {
         Recipe {
             name: "Every definition".into(),
@@ -126,20 +75,15 @@ impl Content for Recipe {
     }
 }
 
-/// How often one definition occurs below another, and the factors its measures take there.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Multiplicity {
     pub count: u64,
-    /// The sum over its occurrences of each one's scale: its length's factor.
     pub length_factor: f64,
-    /// The sum over its occurrences of the square of each one's scale: its area's factor.
     pub area_factor: f64,
-    /// The sum of the cube of each one's scale: its volume's factor.
     pub volume_factor: f64,
 }
 
 impl Multiplicity {
-    /// One occurrence at `scale`.
     pub fn one(scale: f64) -> Multiplicity {
         Multiplicity {
             count: 1,
@@ -149,7 +93,6 @@ impl Multiplicity {
         }
     }
 
-    /// These occurrences inside a placement at `scale`.
     fn scaled(&self, scale: f64) -> Multiplicity {
         Multiplicity {
             count: self.count,
@@ -159,7 +102,6 @@ impl Multiplicity {
         }
     }
 
-    /// Both together; `None` when the count passes `u64`.
     fn plus(&self, other: &Multiplicity) -> Option<Multiplicity> {
         Some(Multiplicity {
             count: self.count.checked_add(other.count)?,
@@ -180,14 +122,10 @@ impl Content for Multiplicity {
     }
 }
 
-/// The occurrences of every definition below a definition or in a selection.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Tally {
-    /// By definition, ascending.
     pub counts: BTreeMap<Def, Multiplicity>,
-    /// Definitions met whose contents are not known: whatever they hold is not counted.
     pub unknown: BTreeSet<Def>,
-    /// A count passed `u64`: the counts are lower bounds.
     pub overflow: bool,
 }
 
@@ -200,8 +138,6 @@ impl Tally {
         }
     }
 
-    /// Adds one occurrence of `child` and, inside it, what `inner` (its definition's tally)
-    /// holds.
     fn absorb(&mut self, child: &Child, inner: &Tally) {
         self.add(child.definition, Multiplicity::one(child.scale));
         for (definition, multiplicity) in &inner.counts {
@@ -211,7 +147,6 @@ impl Tally {
         self.overflow |= inner.overflow;
     }
 
-    /// Whether every count is exact.
     pub fn complete(&self) -> bool {
         self.unknown.is_empty() && !self.overflow
     }
@@ -232,15 +167,10 @@ impl Content for Tally {
     }
 }
 
-/// What a mesh measures.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Measured {
-    /// No mesh is loaded for the definition.
     Unloaded,
-    /// The mesh is not well formed: an index out of range, a degenerate triangle, a coordinate
-    /// that is not finite, or an edge shared by more than two triangles.
     Invalid,
-    /// Its area, and its volume when it is a closed, consistently oriented shell.
     Shell { area: f64, volume: Option<f64> },
 }
 
@@ -261,11 +191,6 @@ impl Content for Measured {
     }
 }
 
-/// The area and volume of `mesh`. A shell is closed and oriented when every directed edge of
-/// its triangles is met exactly once and its reverse exactly once; its volume is then the
-/// divergence sum, by magnitude (an inward-facing shell measures the same). Triangles that
-/// disagree on orientation, or a border, leave it with no volume; an edge shared by more than
-/// two triangles makes it invalid.
 pub fn measure(mesh: &Mesh) -> Measured {
     if mesh.positions.iter().flatten().any(|c| !c.is_finite()) {
         return Measured::Invalid;
@@ -324,7 +249,6 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-/// A count: exact, or a lower bound when something below was not known.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Count {
     Exact(u64),
@@ -332,7 +256,6 @@ pub enum Count {
 }
 
 impl Count {
-    /// The number counted, exact or not.
     pub fn number(self) -> u64 {
         match self {
             Count::Exact(n) | Count::AtLeast(n) => n,
@@ -340,27 +263,17 @@ impl Count {
     }
 }
 
-/// Why a quantity is not known.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Missing {
-    /// The definition's mesh is not loaded.
     MeshUnloaded,
-    /// The mesh is open: it bounds no volume.
     OpenMesh,
-    /// The mesh is not well formed.
     InvalidMesh,
-    /// The count is not exact, so neither is any total.
     Incomplete,
-    /// A mesh gives no exact length: only an exact history does (stage 063).
     NotExact,
-    /// The definition's placements carry different exact histories: which one its line measures
-    /// is ambiguous until they are repaired.
     Ambiguous,
-    /// The definition's exact history does not evaluate.
     KernelFailed,
 }
 
-/// A measured total, or why it is unknown.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Quantity {
     Known(f64),
@@ -388,19 +301,14 @@ impl Content for Quantity {
     }
 }
 
-/// Where a line's measures come from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Provenance {
-    /// Nothing measured them: they are unknown.
     Unmeasured,
-    /// A mesh ([`ERROR_CLASS`]).
     Mesh,
-    /// The kernel, from the exact history with this digest ([`EXACT_CLASS`]).
     Exact(Digest),
 }
 
 impl Provenance {
-    /// Its error class: the measure's kind, or none.
     pub fn class(self) -> Option<&'static str> {
         match self {
             Provenance::Unmeasured => None,
@@ -426,12 +334,10 @@ impl Content for Provenance {
     }
 }
 
-/// One definition's line of a takeoff: how many, and their total length, area and volume.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Row {
     pub definition: Def,
     pub count: Count,
-    /// The sum of each occurrence's overall length (along its x), from an exact history only.
     pub length: Quantity,
     pub area: Quantity,
     pub volume: Quantity,
@@ -452,15 +358,11 @@ impl Content for Row {
     }
 }
 
-/// What a takeoff lists and what it is bound to.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Header {
-    /// The digest of the selection's tally, the recipe and the exact histories of the lines.
     pub revision: Digest,
     pub recipe: Recipe,
-    /// The definitions listed, ascending.
     pub rows: Vec<Def>,
-    /// Definitions met whose contents are not known.
     pub unknown: Vec<Def>,
 }
 
@@ -473,9 +375,6 @@ impl Content for Header {
     }
 }
 
-/// What the kernel measures of one exact part (stage 063), in its frame units: its overall size
-/// (length along x, width along y, height along z) and the exact area of its faces and its
-/// volume.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ExactSolid {
     pub size: [f64; 3],
@@ -490,14 +389,10 @@ impl Content for ExactSolid {
     }
 }
 
-/// What the kernel made of a definition's exact history.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Exact {
-    /// The history (by its digest) evaluated to this solid.
     Solid { history: Digest, solid: ExactSolid },
-    /// The history did not evaluate: the kernel's reason.
     Failed { history: Digest, why: String },
-    /// The definition's placements carry these different histories.
     Ambiguous(Vec<Digest>),
 }
 
@@ -519,8 +414,6 @@ impl Content for Exact {
     }
 }
 
-/// The digest of an exact history's features: equal histories measure the same, so the kernel
-/// is asked once for each. Anchors do not change a measure and are left out.
 pub fn history_digest(shape: &Shape) -> Digest {
     let mut hasher = ContentHasher::new(HISTORY_DOMAIN);
     hasher.u64(shape.features.len() as u64);
@@ -552,43 +445,27 @@ pub fn history_digest(shape: &Shape) -> Digest {
     hasher.finish()
 }
 
-/// What a takeoff's selection needs repaired before every line it lists can be measured. The
-/// lines stay listed meanwhile, with their counts.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Repair {
-    /// A picked placement no longer in the document: nothing of it is counted.
     Gone(SlotId),
-    /// A definition whose placements carry different exact histories.
     Ambiguous {
         definition: RevisionId,
         placements: Vec<SlotId>,
     },
-    /// A definition whose exact history does not evaluate.
     Failed { definition: RevisionId, why: String },
 }
 
-/// The kernel a takeoff measures exact histories with: the solid, or why the history does not
-/// evaluate (stage 062's adapter is `lince_world::exact_finish::evaluate`).
 pub type Kernel<'a> = &'a dyn Fn(&Shape) -> Result<ExactSolid, String>;
 
-/// An input of the counts.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Field {
-    /// A definition's slots, each by the definition it places: [`Value::Children`]. Absent: its
-    /// contents are not known.
     Slots(Def),
-    /// The placements a selection holds: [`Value::Children`].
     Selection(Sel),
-    /// How a selection is read: [`Value::Recipe`].
     Recipe(Sel),
-    /// A definition's mesh: [`Value::Mesh`]. Absent: not loaded.
     Mesh(Def),
-    /// What the kernel made of a definition's exact history: [`Value::Exact`]. Absent: it has
-    /// none, or no kernel was given.
     Exact(Def),
 }
 
-/// A value of an input or a query.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Value {
     Children(Vec<Child>),
@@ -641,23 +518,16 @@ impl Content for Value {
     }
 }
 
-/// The count queries.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Query {
-    /// What a definition holds below it.
     Tally(Def),
-    /// What a selection holds.
     Selected(Sel),
-    /// What a definition's mesh measures.
     Measure(Def),
-    /// What a selection's takeoff lists and its revision.
     Header(Sel),
-    /// One definition's line of a selection's takeoff.
     Row(Sel, Def),
 }
 
 impl Query {
-    /// Whether the query is a count: one that reads no mesh.
     pub fn is_count(self) -> bool {
         matches!(
             self,
@@ -666,7 +536,6 @@ impl Query {
     }
 }
 
-/// How the count queries are computed.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CountRules;
 
@@ -685,7 +554,6 @@ impl CountRules {
         }
     }
 
-    /// The tally of `children`, each with its definition's own tally inside it.
     fn fold(cx: &mut Cx<'_, CountRules>, children: &[Child]) -> Tally {
         let mut out = Tally::default();
         for child in children {
@@ -849,48 +717,32 @@ impl Rules for CountRules {
     }
 }
 
-/// Which placements of a document a takeoff counts.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Pick {
-    /// Every placement.
     Everything,
-    /// These placements; one no longer in the document counts nothing and is named for repair
-    /// ([`Repair::Gone`]).
     Placements(BTreeSet<SlotId>),
 }
 
-/// A takeoff read: the header and each listed definition's line, by revision key.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Table {
     pub revision: Digest,
     pub recipe: Recipe,
     pub rows: Vec<(RevisionId, Row)>,
-    /// Definitions whose contents were not known.
     pub unknown: Vec<RevisionId>,
-    /// What the selection needs repaired: the lines stay listed meanwhile.
     pub repair: Vec<Repair>,
 }
 
-/// The selection a [`Takeoff`] reads.
 const SELECTION: Sel = 0;
 
-/// Counts and measures over a model document: the incremental engine fed with the document's
-/// definitions and one selection of its placements.
 pub struct Takeoff {
     engine: Engine<CountRules>,
     keys: Vec<RevisionId>,
     rows: HashMap<RevisionId, Def>,
-    /// The definitions whose slots were set at the last sync.
     fed: BTreeSet<Def>,
-    /// The definitions with a mesh loaded.
     meshes: BTreeSet<Def>,
-    /// The definitions whose exact measure was set at the last sync.
     exact: BTreeSet<Def>,
-    /// What the kernel made of each history met, by its digest.
     kernel_results: HashMap<Digest, Result<ExactSolid, String>>,
-    /// How many times the kernel was asked since the last [`Takeoff::take_kernel_calls`].
     kernel_calls: u64,
-    /// What the last sync found to repair.
     repair: Vec<Repair>,
 }
 
@@ -905,7 +757,6 @@ impl std::fmt::Debug for Takeoff {
 }
 
 impl Takeoff {
-    /// An empty takeoff read with `recipe`.
     pub fn new(recipe: Recipe) -> Takeoff {
         let mut engine = Engine::new();
         engine.set(Field::Recipe(SELECTION), Value::Recipe(recipe));
@@ -922,7 +773,6 @@ impl Takeoff {
         }
     }
 
-    /// The engine's row for a definition key, interned on first sight.
     fn row(&mut self, key: RevisionId) -> Def {
         if let Some(row) = self.rows.get(&key) {
             return *row;
@@ -933,22 +783,14 @@ impl Takeoff {
         row
     }
 
-    /// The definition key of an engine row.
     pub fn key(&self, definition: Def) -> Option<RevisionId> {
         self.keys.get(definition as usize).copied()
     }
 
-    /// Brings the inputs to `doc`: every definition's slots and the picked placements. A value
-    /// equal to the one set before marks nothing, so only what an edit touched recomputes.
-    /// Refuses a document that does not validate (a cycle would never finish counting). Exact
-    /// histories are not measured: see [`Takeoff::sync_exact`].
     pub fn sync(&mut self, doc: &Document, pick: &Pick) -> Result<(), DocError> {
         self.bring(doc, pick, None)
     }
 
-    /// [`Takeoff::sync`], and each definition whose placements carry an exact history measured
-    /// by `kernel`. The kernel is asked once for each history it has not met: adding a placement
-    /// of a history already measured asks it nothing.
     pub fn sync_exact(
         &mut self,
         doc: &Document,
@@ -958,7 +800,6 @@ impl Takeoff {
         self.bring(doc, pick, Some(kernel))
     }
 
-    /// What the kernel makes of `shape`, asked only for a history not met before.
     fn evaluate(
         &mut self,
         history: Digest,
@@ -977,8 +818,6 @@ impl Takeoff {
         result
     }
 
-    /// Sets each definition's exact measure from the histories its placements carry, and
-    /// notes what needs repair.
     fn bring_exact(&mut self, doc: &Document, kernel: Option<Kernel<'_>>) {
         let mut shaped: BTreeMap<RevisionId, Vec<(SlotId, &Shape)>> = BTreeMap::new();
         for (slot, placement) in &doc.placements {
@@ -1090,18 +929,15 @@ impl Takeoff {
         Ok(())
     }
 
-    /// How many times the kernel was asked since the last call.
     pub fn take_kernel_calls(&mut self) -> u64 {
         std::mem::take(&mut self.kernel_calls)
     }
 
-    /// Reads the selection with another recipe.
     pub fn set_recipe(&mut self, recipe: Recipe) {
         self.engine
             .set(Field::Recipe(SELECTION), Value::Recipe(recipe));
     }
 
-    /// Loads a definition's mesh.
     pub fn load_mesh(&mut self, key: RevisionId, mesh: Mesh) {
         let row = self.row(key);
         self.engine
@@ -1109,19 +945,16 @@ impl Takeoff {
         self.meshes.insert(row);
     }
 
-    /// Unloads every mesh: counts are untouched, measures become unknown.
     pub fn unload_meshes(&mut self) {
         for row in std::mem::take(&mut self.meshes) {
             self.engine.remove(Field::Mesh(row));
         }
     }
 
-    /// Whether any mesh is loaded.
     pub fn meshes_loaded(&self) -> bool {
         !self.meshes.is_empty()
     }
 
-    /// The takeoff: its header, then each listed definition's line.
     pub fn table(&mut self) -> Table {
         let header = match self.engine.get(&CountRules, Query::Header(SELECTION)) {
             Value::Header(header) => header,
@@ -1155,7 +988,6 @@ impl Takeoff {
         }
     }
 
-    /// The count of one definition in the selection.
     pub fn count(&mut self, key: RevisionId) -> Count {
         let row = self.row(key);
         match self.engine.get(&CountRules, Query::Row(SELECTION, row)) {
@@ -1164,12 +996,10 @@ impl Takeoff {
         }
     }
 
-    /// Whether `query` has a memo that is up to date.
     pub fn is_current(&self, query: Query) -> bool {
         self.engine.state(query) == Some(false)
     }
 
-    /// The queries that ran, were reused or recalled since the last call.
     pub fn take_log(&mut self) -> Vec<Entry<Query>> {
         self.engine.take_log()
     }
@@ -1178,30 +1008,23 @@ impl Takeoff {
         self.engine.take_stats()
     }
 
-    /// The engine's row for a key it has seen.
     pub fn definition(&self, key: RevisionId) -> Option<Def> {
         self.rows.get(&key).copied()
     }
 }
 
-/// Fixture B49: a room with a lamp housing placed once, a module of two housings placed twice
-/// and a shade placed once; the housing's mesh is a closed half-metre cube (1.5 m², 0.125 m³),
-/// the shade's the same cube without its top (1.25 m², no volume).
 #[derive(Clone, Debug)]
 pub struct LampRoom {
     pub doc: Document,
     pub housing: RevisionId,
     pub module: RevisionId,
     pub shade: RevisionId,
-    /// The housing placed directly in the room.
     pub lone_housing: SlotId,
-    /// The module's two placements.
     pub modules: [SlotId; 2],
     pub housing_mesh: Mesh,
     pub shade_mesh: Mesh,
 }
 
-/// The half-metre cube's corners: corner `i` has x, y, z from bits 0, 1, 2 of `i`.
 fn cube_positions() -> Vec<[f64; 3]> {
     (0u32..8)
         .map(|i| {
@@ -1211,7 +1034,6 @@ fn cube_positions() -> Vec<[f64; 3]> {
         .collect()
 }
 
-/// The cube's twelve triangles, facing out; the last two are its top.
 const CUBE: [[u32; 3]; 12] = [
     [0, 2, 1],
     [1, 2, 3],
@@ -1227,17 +1049,14 @@ const CUBE: [[u32; 3]; 12] = [
     [5, 7, 6],
 ];
 
-/// The closed half-metre cube.
 pub fn closed_cube() -> Mesh {
     Mesh::new(cube_positions(), CUBE.to_vec())
 }
 
-/// The half-metre cube without its top.
 pub fn open_box() -> Mesh {
     Mesh::new(cube_positions(), CUBE[..10].to_vec())
 }
 
-/// Builds fixture B49.
 pub fn lamp_room() -> LampRoom {
     use lince_scene::doc::{Definition, DefinitionKind, Placement, Pose, Slot};
     use lince_scene::ids::ObjectId;

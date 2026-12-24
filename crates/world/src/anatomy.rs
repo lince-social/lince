@@ -1,61 +1,18 @@
-//! An anatomical reference over a rig (stage 040; D11.5; task 11.T09): a versioned pack of named
-//! structures with declared coverage, sources and rights, loaded on demand, found in two views,
-//! and annotated with source- and pose-linked notes that outlast hiding the detail and a reopen.
-//!
-//! **The pack** is a text ([`PACK_HEAD`], one record a line). Its header names the pack and its
-//! version, its rights and its naming source, its limitations, the regions it covers or does not
-//! (each a capsule in a joint's frame), and its structures: an id, a kind, the rig controls each
-//! maps to (an explicit, partial, many-to-many relation: a structure may map to several joints,
-//! and a joint may move several structures or none) and a name. Its detail is one capsule a
-//! structure, in the frame of the joint it moves with. [`Reference::open`] reads the header and
-//! the revision of the detail; [`Reference::show`] reads the detail when it is asked for, and
-//! [`Reference::hide`] drops it again.
-//!
-//! **The fixture pack** ([`pack_text`]) is a small reference region generated in code for the
-//! fixture arm of stage 038: humerus, biceps and triceps on the upper arm, radius and ulna on the
-//! forearm, the hand declared as not covered. It is not a real anatomical dataset: no atlas was
-//! downloaded, and its shapes are coarse capsules, not measured anatomy. Its names are English
-//! anatomical terms; its identifiers are local to the pack. D11.5's candidates (BodyParts3D,
-//! Z-Anatomy) are not verified here.
-//!
-//! **Views** ([`View`]): two orthographic views of the posed rig, from the side (looking along
-//! −Z) and from above (looking along −Y). [`Reference::locate`] finds a structure's box in a view
-//! and whether it is in front there; [`Reference::pick`] gives the structure in front at a point
-//! of a view, and the ones behind it.
-//!
-//! **Correspondence** ([`Reference::correspond`]): a point of the posed rig belongs to one
-//! structure, to several equally near ones ([`Correspondence::Ambiguous`]), to a covered region
-//! with no structure there ([`Correspondence::Outside`]), or to a region the pack does not cover
-//! ([`Correspondence::Missing`]): unknown, not observed absent.
-//!
-//! **Annotations** ([`Annotation`]) keep the pack, its version and detail revision (the source),
-//! the structure if there is one, the joint frame and the point in it they are anchored at, the
-//! pose and rig revision they were made under, the coverage, and a private note. They follow the
-//! pose through their joint, without the detail; [`annotations_text`] and [`read_annotations`]
-//! keep them across a reopen, and [`Reference::recover`] tells whether each still corresponds.
-
 use std::fmt::{self, Write};
 
 use crate::math::{Quat, Vec3};
 use crate::skin::{Pose, Revision, Rig, Xform};
 
-/// The first line of a pack.
 pub const PACK_HEAD: &str = "lince-anatomy 1";
-/// The first line of an annotations text.
 pub const NOTES_HEAD: &str = "lince-annotations 1";
-/// The most structures, regions and annotations, and the longest text read, in bytes.
 pub const MAX_STRUCTURES: usize = 1024;
 pub const MAX_REGIONS: usize = 64;
 pub const MAX_ANNOTATIONS: usize = 4096;
 pub const MAX_TEXT: usize = 4 << 20;
-/// The longest note, in bytes.
 pub const MAX_NOTE: usize = 2048;
-/// How far outside a structure's surface a point still belongs to it, and how much nearer one
-/// structure must be than the next for the point not to be ambiguous, in metres.
 pub const NEAR: f32 = 0.005;
 pub const TIE: f32 = 0.001;
 
-/// What a structure is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Bone,
@@ -85,7 +42,6 @@ impl Kind {
     }
 }
 
-/// A capsule: the segment `a` to `b` in a joint's frame, and a radius.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capsule {
     pub joint: String,
@@ -94,7 +50,6 @@ pub struct Capsule {
     pub radius: f32,
 }
 
-/// A region of the body the pack covers, or declares it does not.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Region {
     pub name: String,
@@ -102,17 +57,14 @@ pub struct Region {
     pub shape: Capsule,
 }
 
-/// A named structure of the header.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Structure {
     pub id: String,
     pub kind: Kind,
-    /// The rig controls it maps to; empty: none.
     pub controls: Vec<String>,
     pub name: String,
 }
 
-/// The pack's header: always read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Header {
     pub id: String,
@@ -122,26 +74,17 @@ pub struct Header {
     pub limits: Vec<String>,
     pub regions: Vec<Region>,
     pub structures: Vec<Structure>,
-    /// The revision of the detail's lines.
     pub detail: Revision,
 }
 
-/// Why a pack, an annotation text or a request was refused.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Refused {
-    /// A text's line (from 1) and why.
     Text { line: usize, why: &'static str },
-    /// The detail is not loaded.
     Hidden,
-    /// The detail read does not match the header's revision.
     Detail,
-    /// No structure of that name or id.
     Unknown(String),
-    /// The point is as near several structures: choose one.
     Ambiguous(Vec<String>),
-    /// The structure's or region's joint is not in the rig.
     Joint(String),
-    /// The note is not plain text of at most [`MAX_NOTE`] bytes.
     Note,
 }
 
@@ -203,8 +146,6 @@ fn put_capsule(out: &mut String, c: &Capsule) {
     );
 }
 
-/// Splits a pack into its header (with the detail revision it declares) and the text of its
-/// detail lines.
 fn read_header(text: &str) -> Result<(Header, String), Refused> {
     if text.len() > MAX_TEXT {
         return Err(text_error(0, "the pack is too long"));
@@ -316,7 +257,6 @@ fn read_header(text: &str) -> Result<(Header, String), Refused> {
     Ok((header, detail))
 }
 
-/// One structure's detail: its capsule.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Detail {
     pub shapes: Vec<(String, Capsule)>,
@@ -341,12 +281,9 @@ fn read_detail(header: &Header, detail: &str) -> Result<Detail, Refused> {
     Ok(Detail { shapes })
 }
 
-/// A view of the posed rig.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
-    /// From +Z looking along −Z: the screen's X and Y are the rig's X and Y.
     Side,
-    /// From +Y looking along −Y: the screen's X and Y are the rig's X and Z.
     Top,
 }
 
@@ -358,7 +295,6 @@ impl View {
         }
     }
 
-    /// A point on the screen, and its depth towards the viewer.
     fn project(self, p: Vec3) -> ([f32; 2], f32) {
         match self {
             View::Side => ([p.x, p.y], p.z),
@@ -367,8 +303,6 @@ impl View {
     }
 }
 
-/// A structure found in a view: its box on the screen, its middle, and whether it is in front
-/// there or behind which structure.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Located {
     pub lo: [f32; 2],
@@ -377,33 +311,26 @@ pub struct Located {
     pub behind: Option<String>,
 }
 
-/// What is at a point of a view: the structure in front, and those behind it, front to back.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picked {
     pub front: String,
     pub behind: Vec<String>,
 }
 
-/// What a point of the posed rig corresponds to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Correspondence {
     Structure(String),
-    /// As near several structures, nearest first.
     Ambiguous(Vec<String>),
-    /// A covered region, with no structure at the point.
     Outside(String),
-    /// A region the pack does not cover (`None`: outside every declared region): unknown.
     Missing(Option<String>),
 }
 
-/// Whether an annotation's place is covered by the pack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Coverage {
     Covered,
     Missing,
 }
 
-/// A source- and pose-linked annotation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Annotation {
     pub id: u32,
@@ -411,10 +338,8 @@ pub struct Annotation {
     pub version: u32,
     pub detail: Revision,
     pub structure: Option<String>,
-    /// The joint whose frame it is anchored in, and the point in that frame.
     pub joint: String,
     pub anchor: Vec3,
-    /// The rig revision and the pose it was made under.
     pub rig: Revision,
     pub pose: Vec<Quat>,
     pub coverage: Coverage,
@@ -422,29 +347,20 @@ pub struct Annotation {
     pub note: String,
 }
 
-/// What a reopened annotation finds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Recovery {
-    /// Its pack, detail and structure are the same.
     Recovered,
-    /// The pack or its detail changed: the structure is still named, its shape may differ.
     PackChanged,
-    /// Its structure is no longer in the pack.
     StructureMissing,
-    /// The rig changed since it was made: it is anchored to a joint of another revision.
     RigChanged,
 }
 
-/// What is aimed at when annotating.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
-    /// A structure by id or name.
     Structure(String),
-    /// A point of the posed rig, in its space.
     Point(Vec3),
 }
 
-/// The closest point of segment `a`–`b` to `p`, and its parameter.
 fn closest(a: Vec3, b: Vec3, p: Vec3) -> (Vec3, f32) {
     let ab = b - a;
     let len = ab.length_squared();
@@ -456,7 +372,6 @@ fn closest(a: Vec3, b: Vec3, p: Vec3) -> (Vec3, f32) {
     (a + ab * t, t)
 }
 
-/// The same in two dimensions.
 fn closest_2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> (f32, f32) {
     let ab = [b[0] - a[0], b[1] - a[1]];
     let len = ab[0] * ab[0] + ab[1] * ab[1];
@@ -469,7 +384,6 @@ fn closest_2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> (f32, f32) {
     (((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2)).sqrt(), t)
 }
 
-/// A reference pack opened over a rig: its header, its source text, and its detail when shown.
 #[derive(Clone, Debug)]
 pub struct Reference {
     pub header: Header,
@@ -480,7 +394,6 @@ pub struct Reference {
 }
 
 impl Reference {
-    /// Reads the pack's header; the detail stays unread until [`Reference::show`].
     pub fn open(text: &str) -> Result<Reference, Refused> {
         let (header, source) = read_header(text)?;
         Ok(Reference {
@@ -492,7 +405,6 @@ impl Reference {
         })
     }
 
-    /// Reads the detail, checked against the header's revision.
     pub fn show(&mut self) -> Result<(), Refused> {
         if self.detail.is_none() {
             self.detail = Some(read_detail(&self.header, &self.source)?);
@@ -500,7 +412,6 @@ impl Reference {
         Ok(())
     }
 
-    /// Drops the detail; the header and the annotations stay.
     pub fn hide(&mut self) {
         self.detail = None;
     }
@@ -509,7 +420,6 @@ impl Reference {
         self.detail.is_some()
     }
 
-    /// The bytes of the detail's source lines: what showing it reads (stage 042).
     pub fn detail_bytes(&self) -> usize {
         self.source.len()
     }
@@ -518,7 +428,6 @@ impl Reference {
         &self.annotations
     }
 
-    /// Keeps `annotations` read back from a reopen, numbering new ones after them.
     pub fn restore(&mut self, annotations: Vec<Annotation>) {
         self.next = annotations
             .iter()
@@ -528,7 +437,6 @@ impl Reference {
         self.annotations = annotations;
     }
 
-    /// The structure of id or name `what`.
     pub fn find(&self, what: &str) -> Option<&Structure> {
         self.header
             .structures
@@ -536,7 +444,6 @@ impl Reference {
             .find(|s| s.id == what || s.name.eq_ignore_ascii_case(what))
     }
 
-    /// The structures the rig control `joint` moves.
     pub fn moved_by(&self, joint: &str) -> Vec<&Structure> {
         self.header
             .structures
@@ -551,7 +458,6 @@ impl Reference {
             .ok_or_else(|| Refused::Joint(joint.to_string()))
     }
 
-    /// The structures' capsules posed in the rig's space: id, ends and radius.
     pub fn posed(&self, rig: &Rig, pose: &Pose) -> Result<Vec<(String, Vec3, Vec3, f32)>, Refused> {
         let detail = self.detail.as_ref().ok_or(Refused::Hidden)?;
         let world = rig.world(pose);
@@ -565,7 +471,6 @@ impl Reference {
             .collect()
     }
 
-    /// Structure `what`'s box in `view` under `pose`, and what is in front of its middle.
     pub fn locate(
         &self,
         rig: &Rig,
@@ -599,7 +504,6 @@ impl Reference {
         })
     }
 
-    /// The structures at `point` of `view` under `pose`, front to back.
     pub fn pick(
         &self,
         rig: &Rig,
@@ -624,7 +528,6 @@ impl Reference {
         }))
     }
 
-    /// What the point `p` of the posed rig corresponds to.
     pub fn correspond(&self, rig: &Rig, pose: &Pose, p: Vec3) -> Result<Correspondence, Refused> {
         let world = rig.world(pose);
         let mut region: Option<(f32, &Region)> = None;
@@ -670,10 +573,6 @@ impl Reference {
         })
     }
 
-    /// Attaches an annotation to `target` under `pose`: to a structure (anchored at its middle,
-    /// in the frame of its joint) or to a point (anchored where it is, in the frame of the
-    /// structure or region it corresponds to). An ambiguous point needs `choice`, one of its
-    /// candidates; a point the pack does not cover is annotated with its coverage missing.
     pub fn annotate(
         &mut self,
         rig: &Rig,
@@ -764,14 +663,11 @@ impl Reference {
         self.annotations.last().ok_or(Refused::Note)
     }
 
-    /// Where annotation `a` stands in the rig's space under `pose`: through its joint, with or
-    /// without the detail.
     pub fn place(&self, rig: &Rig, pose: &Pose, a: &Annotation) -> Result<Vec3, Refused> {
         let world = rig.world(pose);
         Ok(Self::frame(rig, &world, &a.joint)?.apply(a.anchor))
     }
 
-    /// Whether annotation `a`, reopened, still corresponds to this pack and `rig`.
     pub fn recover(&self, rig: &Rig, a: &Annotation) -> Recovery {
         if let Some(id) = &a.structure
             && !self.header.structures.iter().any(|s| &s.id == id)
@@ -790,9 +686,6 @@ impl Reference {
         Recovery::Recovered
     }
 
-    /// The pack as Fiote's context gives it: every structure with its id, kind, controls and
-    /// name, coverage and annotations. Without disclosure a private annotation
-    /// reveals neither its note nor the structure or joint it is anchored to.
     pub fn context(&self, disclose: bool) -> Vec<String> {
         let mut out = vec![format!(
             "pack {} {} · units m · {}",
@@ -840,8 +733,6 @@ fn put_floats(out: &mut String, xs: &[f32]) {
     }
 }
 
-/// The annotations' text form: one record each, the note last, numbers in their shortest exact
-/// form so a reread gives the same bits.
 pub fn annotations_text(annotations: &[Annotation]) -> String {
     let mut out = String::from(NOTES_HEAD);
     out.push('\n');
@@ -876,7 +767,6 @@ pub fn annotations_text(annotations: &[Annotation]) -> String {
     out
 }
 
-/// Reads an annotations text back.
 pub fn read_annotations(text: &str) -> Result<Vec<Annotation>, Refused> {
     if text.len() > MAX_TEXT {
         return Err(text_error(0, "the text is too long"));
@@ -954,11 +844,9 @@ pub fn read_annotations(text: &str) -> Result<Vec<Annotation>, Refused> {
     Ok(out)
 }
 
-/// The fixture pack's id and version.
 pub const FIXTURE_PACK: &str = "lince-upper-limb-reference";
 pub const FIXTURE_VERSION: u32 = 1;
 
-/// The fixture pack: a small reference region for stage 038's fixture arm, generated in code.
 pub fn pack_text() -> String {
     let mut out = String::from(PACK_HEAD);
     out.push('\n');

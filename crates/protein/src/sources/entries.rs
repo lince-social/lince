@@ -1,5 +1,3 @@
-//! Classified ledger Entries within the reader's Record scope.
-
 use std::collections::HashSet;
 
 use serde_json::{Value, json};

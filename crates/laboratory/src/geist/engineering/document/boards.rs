@@ -1,5 +1,3 @@
-//! Reopen the actual ECAD artifacts and return private, reusable candidates.
-//! A revision or digest from one layer cannot stand in for another layer.
 use super::{Command, Document, Id, LocalEdit, Value, json};
 use lince_ecad::{catalogue::Fork, prototype::Prototype};
 

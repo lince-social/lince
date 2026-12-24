@@ -1,5 +1,3 @@
-//! Links open in the originating Castle's local workspace. Each completion
-//! configures the placement the Stage actually created.
 use crate::adding::{NewItem, Request, new_placement};
 use lince_content::{vocab::ItemId, world::World};
 use lince_records::{protein, view};

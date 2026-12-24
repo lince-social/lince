@@ -1,4 +1,3 @@
-//! Durable Cell-local allotment. Install only a grant verified by the authority's transport.
 use super::*;
 
 pub async fn install(
@@ -106,7 +105,6 @@ pub async fn pending(
         .collect()
 }
 
-/// Called after acceptance (including an exact replay) at the authority.
 pub async fn acknowledge(pool: &SqlitePool, op: &Operation) -> Result<(), StoreError> {
     let changed = sqlx::query(
         "UPDATE inventory_outbox SET acknowledged=1 WHERE owner=? AND request=? AND payload=?",

@@ -1,8 +1,3 @@
-//! The interface's file picker through the test protocol on the stage double (`05u` #40, stage
-//! DS-42, Content C-93). A component asks Content for a file (`World::pick_file`); the rig plays
-//! the Stage's session (the picker over the output, taking the keys) and notes what the picker
-//! hands over; the Program's folder listing is an in-memory tree.
-
 mod common;
 
 use common::Rig;
@@ -25,7 +20,6 @@ use std::sync::Arc;
 const EDITOR: ItemId = 77;
 const HOME: &str = "/home/someone";
 
-/// A folder tree in memory: the Program's listing.
 struct Tree(HashMap<PathBuf, Vec<Entry>>);
 
 impl Folders for Tree {
@@ -72,8 +66,6 @@ fn folder(name: &str) -> Entry {
     }
 }
 
-/// Home holds two folders, three files and a hidden file; Documents holds a report; Projects
-/// holds `big` entries named `item00000`…
 fn tree(big: usize) -> Tree {
     let mut t = HashMap::new();
     t.insert(
@@ -101,8 +93,6 @@ fn tree(big: usize) -> Tree {
     Tree(t)
 }
 
-/// A rig with the components installed over `folders`, a requester titled "Code editor" placed on the
-/// canvas, and what the requester hears about files.
 fn start(folders: Option<Tree>) -> (Rig, Workspace, Rc<RefCell<Vec<ShellEvent>>>) {
     let mut rig = Rig::new([1280.0, 800.0]);
     let env = Env {
@@ -137,7 +127,6 @@ fn start(folders: Option<Tree>) -> (Rig, Workspace, Rc<RefCell<Vec<ShellEvent>>>
     (rig, ws, heard)
 }
 
-/// The requester asks, as a component does; the picker element is returned.
 fn ask(rig: &mut Rig, mode: FileMode, scope: FileScope) -> ItemId {
     let p = rig
         .w()
@@ -189,8 +178,6 @@ impl FindRole for Rig {
     }
 }
 
-/// A typed location (EL-47): a folder is shown, a file is chosen in the folder that holds it, `~`
-/// is home, a relative path starts at the folder shown, and a path that does not list says why.
 #[test]
 fn a_typed_location_shows_its_folder_or_chooses_its_file() {
     let (mut rig, ws, _heard) = start(Some(tree(3)));
@@ -309,10 +296,6 @@ fn fp_browsing_and_choosing_a_file_hands_over_its_path_and_closes() {
     );
 }
 
-/// The folder a requester last chose in opens its next picker: in this session at once, and after
-/// a restart from what the Program kept (EL-49). A choice confirmed in another folder updates the
-/// model and asks the Program to keep it; the same folder again asks nothing; a kept folder that
-/// no longer lists falls back to the first place.
 #[test]
 fn fp_the_folder_last_chosen_opens_the_next_picker_across_a_restart() {
     let documents = format!("{HOME}/Documents");
@@ -537,10 +520,6 @@ fn fp_create_confirms_only_in_the_current_successfully_listed_folder() {
     assert!(!rig.shown(p));
 }
 
-/// A picker asked for a file to create (`FileMode::Create`, Content's C-121): it says so and
-/// takes a name for the new file in the folder shown; a name that is no name of its own, or one
-/// already taken there, is refused with the reason; a good one is handed over with the folder as
-/// one path, for which the Program mints a create-only grant.
 #[test]
 fn fp_a_new_file_is_named_in_the_folder_shown_and_handed_over_as_one_path() {
     let (mut rig, ws, _heard) = start(Some(tree(3)));

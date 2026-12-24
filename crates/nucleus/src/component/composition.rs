@@ -1,5 +1,3 @@
-//! Standalone composition documents, part settings, and event bindings.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
@@ -10,9 +8,7 @@ use crate::{json::encoded_len, valid_uid};
 
 use super::ComponentState;
 
-/// Serialization format identifier for a standalone component composition.
 pub const FORMAT: &str = "lince.custom_component";
-/// Maximum serialized size of a composition or its enclosing document.
 pub const MAX_BYTES: usize = 256 * 1024;
 
 const MAX_DEPTH: usize = 8;
@@ -71,11 +67,6 @@ pub struct Origin {
 }
 
 impl Composition {
-    /// Checks serialized size and the layout, settings, and events of every part.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid part, exceeded limit, or serialization failure.
     pub fn validate(&self) -> Result<(), String> {
         if encoded_len(self).map_err(|error| error.to_string())? > MAX_BYTES {
             return Err(SIZE_ERROR.into());
@@ -162,7 +153,6 @@ impl Composition {
     }
 }
 
-/// A versioned composition document.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Document {
@@ -171,11 +161,6 @@ pub struct Document {
 }
 
 impl Document {
-    /// Decodes a document and validates its format and composition.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for malformed JSON, an incompatible format, or an invalid composition.
     pub fn decode(body: &str) -> Result<Self, String> {
         if body.len() > MAX_BYTES {
             return Err(SIZE_ERROR.into());
@@ -188,11 +173,6 @@ impl Document {
         Ok(document)
     }
 
-    /// Validates a composition and encodes its document.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid composition or a document that cannot fit within the limit.
     pub fn encode(composition: Composition) -> Result<String, String> {
         composition.validate()?;
         let body = to_string(&Self {

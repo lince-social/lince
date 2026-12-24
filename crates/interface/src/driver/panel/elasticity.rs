@@ -1,5 +1,3 @@
-//! An admitted B12 study of named regions. Every plotted point is a returned
-//! source node. The viewer never starts a solver merely by opening a result.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},

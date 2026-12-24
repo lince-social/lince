@@ -74,7 +74,6 @@ impl Host {
         save(&self.run_path("context", thread, record), &value)
     }
 
-    /// What Lince supplied to Fiote `fiote` in `thread`, and the child conversations it opened.
     pub(super) async fn inspect_context(
         &self,
         thread: &str,

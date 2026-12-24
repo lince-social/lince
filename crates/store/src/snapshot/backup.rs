@@ -96,12 +96,6 @@ fn copy_pages(
 }
 
 impl Store {
-    /// Makes a disposable, independently writable copy for simulation. Returns `None` when
-    /// the database image exceeds `max_bytes`. No durability is promised for this copy.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if SQLite cannot read or copy the snapshot.
     pub async fn snapshot_in_memory(&self, max_bytes: u64) -> Result<Option<Store>, StoreError> {
         let mut source = self.pool.begin().await?;
         let (size, pages): (u32, u32) =

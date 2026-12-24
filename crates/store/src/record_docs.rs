@@ -1,5 +1,3 @@
-//! Bounded Record document storage, generation metadata, and CRDT journal queries.
-
 mod journal;
 mod metadata;
 mod snapshots;
@@ -19,7 +17,6 @@ pub use snapshots::{
     snapshot_on,
 };
 
-/// Maximum byte size of an accepted Record document snapshot.
 pub const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
 
 fn protocol(message: impl Into<String>) -> StoreError {

@@ -1,5 +1,3 @@
-//! The scene worker answers both the read and review with committed facts.
-//! Generating a mesh package and journal changes only happens after approval.
 use super::{Host, ItemId, Job, Pid, Service, World, copies, setting};
 use crate::canvas_host::item;
 use lince_component_hosts::PlacementEdit;

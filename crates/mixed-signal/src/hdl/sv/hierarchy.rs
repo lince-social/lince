@@ -1,5 +1,3 @@
-//! Resolve parameters in the caller's scope. A child has its own local
-//! namespace. Port drivers retain the instance line in the caller.
 use super::*;
 use syntax::Token;
 type Parameters = BTreeMap<String, u32>;

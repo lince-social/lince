@@ -1,7 +1,3 @@
-//! Media nodes through the stage double: a stream's consumer end goes to the Stage with an image
-//! slot, the node draws one prim that names the slot, the slot is dropped with the node, and a
-//! node built again asks its source for a stream again.
-
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::image::ImageFit;
 use lince_content::media::MediaSource;
@@ -25,8 +21,6 @@ fn double() -> StageDouble {
     StageDouble::new(c, block, [1280.0, 800.0])
 }
 
-/// A source as the Program makes it: each node that shows it gets a consumer end of its own; the
-/// producers' ends are kept here, newest last.
 fn source(size: [u32; 2]) -> (MediaSource, Arc<Mutex<Vec<StreamWriter>>>) {
     let writers = Arc::new(Mutex::new(Vec::new()));
     let kept = writers.clone();

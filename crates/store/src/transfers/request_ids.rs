@@ -17,11 +17,6 @@ pub(super) fn validate_request_key(value: &str) -> Result<&str, StoreError> {
     Ok(value)
 }
 
-/// Reads the operation kind, target UID, and fact UID for a phase-four request key.
-///
-/// # Errors
-///
-/// Returns a storage error if the request cannot be read.
 pub async fn phase4_request_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -75,11 +70,6 @@ pub(super) async fn ensure_phase4_request_unused(
     Ok(())
 }
 
-/// Reads the operation kind, target UID, and fact UID for a settlement request key.
-///
-/// # Errors
-///
-/// Returns a storage error if the request cannot be read.
 pub async fn phase5_request_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -93,11 +83,6 @@ pub async fn phase5_request_for_request(
     .await
 }
 
-/// Reads the operation kind, target UID, and fact UID for a correction request key.
-///
-/// # Errors
-///
-/// Returns a storage error if the request cannot be read.
 pub async fn phase5_correction_request_for_request(
     pool: &SqlitePool,
     request_id: &str,

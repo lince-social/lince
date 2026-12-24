@@ -1,30 +1,16 @@
-//! The DC driving-point equivalent of a conducting driver plus its return.
-//!
-//! [`Equivalent::identify`] is the B44 case: the two fixed [`PORTS`] over a 50-400 ohm window.
-//! [`identify_at`] takes any [`Terminals`] and any load window inside the fixture's measurable
-//! range, and every equivalent carries [`Covers`]: which terminals, operating conditions, loads
-//! and study types the substitution is good for. [`Equivalent::refuses`] answers why a request
-//! outside that boundary - a battery current, a transient, a frequency response - needs the
-//! detailed model instead.
 use crate::powered::{Lamp, Reading};
 const MIN: f64 = 50.;
 const MAX: f64 = 400.;
-/// The measurable load window of the B44 fixture.
 const MEASURABLE: (f64, f64) = (10., 1000.);
 
-/// The terminals a substitution exposes, in their declared order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Terminals(pub Vec<String>);
 impl Terminals {
-    /// The B44 lamp port pair.
     pub fn b44() -> Self {
         Terminals(PORTS.iter().map(|p| (*p).to_string()).collect())
     }
 }
 
-/// What a substitution covers: the terminals it exposes, the studies it can answer, the
-/// operating conditions it was identified under, the load window it was fitted over and the
-/// frequency range, when one applies.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Covers {
     pub terminals: Vec<String>,
@@ -69,7 +55,6 @@ pub struct Equivalent {
     pub max_v_error: f64,
     pub max_a_error: f64,
     pub calibration_points: u32,
-    /// The boundary of this substitution. A request outside it is refused, not extrapolated.
     pub covers: Covers,
 }
 fn measured(load: f64, t: u64) -> Result<Reading, String> {
@@ -85,9 +70,6 @@ fn measured(load: f64, t: u64) -> Result<Reading, String> {
     Ok(r)
 }
 impl Equivalent {
-    /// Identify the two-port slope from two independent terminated M6 solutions.
-    /// Additional loads and times are held out of the fit. The exact B44 switch
-    /// on resistance supplies a separate closed-form comparison.
     pub fn identify() -> Result<Self, String> {
         identify_at(&Terminals::b44(), (MIN, MAX))
     }
@@ -177,9 +159,6 @@ impl Equivalent {
         let reduced = self.sample(p)?;
         Ok((reduced, measured(p.load_ohm, p.time_ns)?))
     }
-    /// Why this substitution cannot answer `request`, or `None` when it can. An output-only
-    /// equivalent reproduces the port; it does not keep the current the source still delivers,
-    /// so a battery-current request must select a model that preserves it.
     pub fn refuses(&self, request: &str) -> Option<String> {
         let asked = request.to_lowercase();
         let names = |words: &[&str]| words.iter().any(|w| asked.contains(w));
@@ -206,8 +185,6 @@ impl Equivalent {
     }
 }
 
-/// The DC terminal equivalent at `terminals` over the load window `range`. The window must lie
-/// inside the fixture's measurable range and be wide enough to separate two solutions.
 pub fn identify_at(terminals: &Terminals, range: (f64, f64)) -> Result<Equivalent, String> {
     Equivalent::fit(terminals, range)
 }

@@ -1,9 +1,3 @@
-//! A Stage on a real device, on its own thread, for tests that play
-//! Content themselves: the GPU counterpart of [`crate::harness::spawn_null`].
-//!
-//! The caller makes the rings (`lince_wire::channels()`), keeps Content's end, and receives the
-//! grants Content writes its prims with. Images are read back with [`DeviceStage::snapshot`].
-
 use crate::gpu::{DeviceConfig, Gpu, GpuResult};
 use crate::host::Host;
 use crate::host::headless::{HeadlessHost, HeadlessOutput};
@@ -19,7 +13,6 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// A running Stage on a device.
 #[derive(Debug)]
 pub struct DeviceStage {
     ctl: Sender<StageCtl>,
@@ -34,7 +27,6 @@ impl DeviceStage {
         self.ctl.send(ctl);
     }
 
-    /// Polls `pred` every millisecond until it holds or `timeout` passes.
     pub fn wait_until(&self, timeout: Duration, pred: impl Fn(&StageStatus) -> bool) -> bool {
         let deadline = Instant::now() + timeout;
         loop {
@@ -51,7 +43,6 @@ impl DeviceStage {
         }
     }
 
-    /// Waits until every output is idle and stays idle for `quiet`.
     pub fn settle(&self, quiet: Duration, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let outputs = self.outputs;
@@ -82,7 +73,6 @@ impl DeviceStage {
         }
     }
 
-    /// Output `output`'s image as tightly packed BGRA8 rows. Blocks the Stage until the GPU is idle.
     pub fn snapshot(&mut self, output: u8) -> Option<Vec<u8>> {
         let before = self.status.snapshot_count.load(Ordering::Relaxed);
         self.ctl.send(StageCtl::Snapshot { output });
@@ -122,9 +112,6 @@ impl Drop for DeviceStage {
     }
 }
 
-/// Starts a Stage on a Vulkan device with headless `outputs`. `setup` runs on the Stage thread
-/// before the loop (workspaces, views, items). `Err` names what is missing when there is no
-/// suitable device: callers skip then.
 pub fn spawn_headless<R, F>(
     outputs: Vec<HeadlessOutput>,
     cfg: StageConfig,
@@ -138,8 +125,6 @@ where
     spawn_headless_with_grants(outputs, cfg, ends, move |s, _| setup(s))
 }
 
-/// A test which needs native chunks on the very first frame can publish a
-/// Content transaction in setup, before the Stage starts its render loop.
 pub fn spawn_headless_with_grants<R: Send + 'static>(
     outputs: Vec<HeadlessOutput>,
     cfg: StageConfig,
@@ -156,8 +141,6 @@ pub fn spawn_headless_with_grants<R: Send + 'static>(
     )
 }
 
-/// Construct the host on the Stage thread, where the nested event loop must live.
-/// The timeout applies only until setup publishes the grants and scene.
 #[cfg(feature = "measure")]
 pub(super) fn spawn_device<H: Host, R: Send + 'static>(
     device: DeviceConfig,

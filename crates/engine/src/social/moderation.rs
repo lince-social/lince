@@ -51,9 +51,6 @@ fn valid_mute_key(key: &str) -> bool {
 
 const MUTE_PAGE: usize = 32;
 
-/// One page of hidden targets in key order, and the key to continue after. The stored map's
-/// own order is not relied on: serde_json keeps insertion order whenever any crate in the
-/// build enables `preserve_order`.
 fn mute_page<'a>(
     fields: impl IntoIterator<Item = (&'a String, &'a Value)>,
     after: Option<&str>,

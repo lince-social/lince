@@ -1,9 +1,5 @@
-//! Pixel formats and modifiers: the fourcc codes the host uses, modifier names for reports, and
-//! the `IN_FORMATS` blob of a plane (which modifiers it accepts for which format).
-
 use serde::{Deserialize, Serialize};
 
-/// A DRM fourcc code from its four characters.
 pub const fn fourcc(a: u8, b: u8, c: u8, d: u8) -> u32 {
     a as u32 | (b as u32) << 8 | (c as u32) << 16 | (d as u32) << 24
 }
@@ -17,14 +13,11 @@ pub const XBGR2101010: u32 = fourcc(b'X', b'B', b'3', b'0');
 pub const ABGR16161616F: u32 = fourcc(b'A', b'B', b'4', b'H');
 pub const RGB565: u32 = fourcc(b'R', b'G', b'1', b'6');
 
-/// Whether a format carries alpha: `A` in its first or second character (`AR24`, `AB30`, `RA24`,
-/// `AYUV`); the `X` formats and YUV planes do not.
 pub fn has_alpha(fourcc: u32) -> bool {
     let [a, b, ..] = fourcc.to_le_bytes();
     a == b'A' || b == b'A'
 }
 
-/// The buffer has no explicit modifier (the driver's implicit layout).
 pub const MOD_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
 pub const MOD_LINEAR: u64 = 0;
 
@@ -44,7 +37,6 @@ pub const I915_Y_TILED_GEN12_MC_CCS: u64 = intel(7);
 pub const I915_Y_TILED_GEN12_RC_CCS_CC: u64 = intel(8);
 pub const I915_4_TILED: u64 = intel(9);
 
-/// The four characters of a fourcc, for reports ("XR24").
 pub fn fourcc_name(code: u32) -> String {
     let b = code.to_le_bytes();
     if b.iter().all(|c| c.is_ascii_graphic() || *c == b' ') {
@@ -58,7 +50,6 @@ pub fn fourcc_name(code: u32) -> String {
     }
 }
 
-/// A readable name of a modifier, for reports.
 pub fn modifier_name(m: u64) -> String {
     let intel_names = [
         (1, "X_TILED"),
@@ -99,14 +90,12 @@ pub fn modifier_name(m: u64) -> String {
     }
 }
 
-/// One format of a plane with the modifiers it accepts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormatModifiers {
     pub fourcc: u32,
     pub modifiers: Vec<u64>,
 }
 
-/// The `IN_FORMATS` blob was malformed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormatsError(pub &'static str);
 
@@ -126,11 +115,6 @@ fn u64_at(b: &[u8], at: usize) -> Option<u64> {
         .map(|s| u64::from_ne_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
 }
 
-/// Parses `struct drm_format_modifier_blob` (version 1): a header of six `u32` (version, flags,
-/// count_formats, formats_offset, count_modifiers, modifiers_offset), the formats, then entries
-/// of `{ u64 formats; u32 offset; u32 pad; u64 modifier; }` where bit `i` of `formats` says that
-/// format `offset + i` accepts `modifier`. Formats keep the blob's order; each format's modifiers
-/// keep the order of the entries.
 pub fn parse_in_formats(blob: &[u8]) -> Result<Vec<FormatModifiers>, FormatsError> {
     let version = u32_at(blob, 0).ok_or(FormatsError("shorter than its header"))?;
     if version != 1 {
@@ -171,7 +155,6 @@ pub fn parse_in_formats(blob: &[u8]) -> Result<Vec<FormatModifiers>, FormatsErro
     Ok(out)
 }
 
-/// Encodes a blob in the kernel's layout (for tests and the mock device).
 pub fn encode_in_formats(formats: &[FormatModifiers]) -> Vec<u8> {
     let mut mods: Vec<u64> = Vec::new();
     for f in formats {

@@ -1,5 +1,3 @@
-//! Exhaustive and ranked searches use the same private physical integrator.
-//! A learned transition must not serve as proof of its own forecast.
 use super::{Dataset, Digest, Plan, Preview, Ranking, Step, Verified};
 use crate::geist::{
     control::{

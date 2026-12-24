@@ -1,24 +1,3 @@
-//! One running Lince per data directory.
-//!
-//! A data directory is claimed by a lock file named after it, in a directory only this user can
-//! enter (`lince-ui-<uid>` in the user's runtime directory). Three kinds of claim:
-//!
-//! - [`claim`], for a Lince with a window inside another desktop: when another Lince owns the
-//!   directory it is asked to show its window (five bytes through a socket beside the lock), and
-//!   the caller ends;
-//! - [`claim_session`], for a Lince that must own its directory (the desktop session): refused
-//!   when another owns it;
-//! - [`claim_headless`], for a process without a window (the server, an administration command,
-//!   a check): the lock alone, refused when another owns it.
-//!
-//! The owner of a [`claim`] or [`claim_session`] listens for the request on a thread of its own
-//! that sleeps in `accept`; what a request does is given later with [`Instance::on_show`], and a
-//! request that came before waits for it.
-//!
-//! The product (`crates/lince`), the interface's development program (`crates/interface`) and the facade's
-//! checks all claim through here. The names and the request's bytes are those every earlier Lince
-//! used, so a Lince of either age finds the other.
-
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
@@ -27,12 +6,6 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 pub use listening::{Claim, Instance, claim, claim_session};
 
-/// Claims `data_dir` for a process without a window or a listener: the lock, held while the
-/// returned file lives.
-///
-/// # Errors
-///
-/// The lock could not be opened, or another Lince owns the directory.
 pub fn claim_headless(data_dir: &Path) -> io::Result<File> {
     let (file, _) = instance_lock(data_dir)?;
     file.try_lock().map_err(|error| match error {
@@ -52,8 +25,6 @@ fn ownership_error(data_dir: &Path) -> io::Error {
     )
 }
 
-/// The lock file and the socket's path for `data_dir`: named by a hash of the directory's real
-/// path, in the private control directory.
 fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
     fs::create_dir_all(data_dir)
         .map_err(|e| path_error(e, "create the data directory", data_dir))?;
@@ -84,11 +55,6 @@ fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
     Ok((lock, endpoint))
 }
 
-/// `lince-ui-<uid>` in the user's runtime directory (else the temporary directory): made
-/// private, and refused when it is not this user's alone.
-///
-/// # Errors
-/// Fails when the directory cannot be created or verified as private.
 #[cfg(unix)]
 pub fn control_directory() -> io::Result<PathBuf> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
@@ -113,7 +79,6 @@ pub fn control_directory() -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// Without a private runtime directory, the lock lives in the data directory itself.
 #[cfg(not(unix))]
 fn control_directory(data_dir: &Path) -> io::Result<PathBuf> {
     Ok(data_dir.to_path_buf())
@@ -138,25 +103,19 @@ mod listening {
 
     use super::{instance_lock, ownership_error, path_error};
 
-    /// The request a second launch sends, and the answer.
     const SHOW: &[u8; 5] = b"show\n";
     const SHOWN: &[u8; 2] = b"ok";
-    /// How long a second launch waits for the answer, and the listener for a request.
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
     const CLIENT_TIMEOUT: Duration = Duration::from_millis(500);
-    /// A second launch tries this often, this far apart: the owner may still be starting.
     const ACTIVATION_ATTEMPTS: usize = 40;
     const ACTIVATION_RETRY_DELAY: Duration = Duration::from_millis(25);
 
-    /// What a request to show does, once the owner said ([`Instance::on_show`]); a request that
-    /// came before waits.
     #[derive(Default)]
     struct Link {
         show: Option<Box<dyn Fn() + Send>>,
         pending: bool,
     }
 
-    /// The data directory's lock and the socket a second launch asks through, while it lives.
     pub struct Instance {
         _lock: File,
         endpoint: PathBuf,
@@ -173,18 +132,13 @@ mod listening {
         }
     }
 
-    /// What claiming a data directory found.
     #[derive(Debug)]
     pub enum Claim {
-        /// This run owns the directory.
         Owned(Instance),
-        /// Another Lince owns it, and was asked to show its window.
         Shown,
     }
 
     impl Instance {
-        /// Says what a second launch's request does (it runs on the listener's thread, so it
-        /// only sends a message on); a request that came before runs it now.
         pub fn on_show(&self, show: impl Fn() + Send + 'static) {
             let mut link = self.link.lock().unwrap_or_else(PoisonError::into_inner);
             if std::mem::take(&mut link.pending) {
@@ -205,21 +159,10 @@ mod listening {
         }
     }
 
-    /// Claims `data_dir` for this run, or asks the Lince that owns it to show its window.
-    ///
-    /// # Errors
-    ///
-    /// The lock or the socket could not be made, or the owner did not answer.
     pub fn claim(data_dir: &Path) -> io::Result<Claim> {
         claim_with(data_dir, true)
     }
 
-    /// Claims `data_dir` for a run that must own it (the desktop session): no other Lince is
-    /// asked for anything.
-    ///
-    /// # Errors
-    ///
-    /// Another Lince owns the directory, or the lock or the socket could not be made.
     pub fn claim_session(data_dir: &Path) -> io::Result<Instance> {
         match claim_with(data_dir, false)? {
             Claim::Owned(instance) => Ok(instance),
@@ -256,7 +199,6 @@ mod listening {
         }))
     }
 
-    /// The listener's thread: each connection that sends the request is answered and shows Lince.
     fn serve(listener: &UnixListener, link: &Mutex<Link>, stop: &AtomicBool) {
         for stream in listener.incoming() {
             if stop.load(Ordering::Relaxed) {
@@ -280,8 +222,6 @@ mod listening {
         }
     }
 
-    /// The socket at `path`. A socket left there by a run that ended without removing it goes
-    /// first: this run holds the directory's lock, so nobody listens on it.
     fn listen(path: &Path) -> io::Result<UnixListener> {
         use std::os::unix::fs::FileTypeExt;
         match fs::symlink_metadata(path) {

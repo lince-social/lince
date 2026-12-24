@@ -1,6 +1,3 @@
-//! The calendar (C1–C80) through the stage double and the test protocol. Its rows are fed as the
-//! backend's answer to its date-range query.
-
 mod common;
 
 use common::{patch, row, snapshot};
@@ -50,7 +47,6 @@ fn subscribed_to(d: &StageDouble, q: &str) -> bool {
         .any(|r| matches!(r, Request::Subscribe { sub: SUB, query, .. } if &**query == q))
 }
 
-/// The text a control shows (the month and year buttons keep their names).
 fn shows(d: &StageDouble, name: &str) -> String {
     d.find(Role::Button, name)
         .and_then(|n| d.c.w.text_of(n))

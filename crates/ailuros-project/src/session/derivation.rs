@@ -1,7 +1,3 @@
-//! A generated member belongs to one input graph, not just a list of names.
-//! Compute a bottom-up identity once when the field lands (or when opening an
-//! immutable snapshot), then compare that identity on edits. Never rebuild the
-//! *saved* identity from an edited draft.
 use super::{
     ContentHasher, Edit, Error, ObjectKey, ObjectRef, RevisionId, Role, Session, Staged, sha256_hex,
 };
@@ -44,9 +40,6 @@ fn tools(members: &Members) -> Result<Tools, String> {
     Ok(set)
 }
 
-/// A digest owner matters to the files that read its payload. A model pin
-/// matters to the selected file and the bindings that resolve it. Unrelated
-/// changes (a plate cut-out in an ideal circuit study) are deliberately absent.
 struct Context {
     dependencies: BTreeMap<String, Vec<String>>,
     tools: Result<Tools, String>,
@@ -231,8 +224,6 @@ fn dependents(m: &Members) -> BTreeMap<String, Vec<String>> {
     }
     reverse
 }
-/// Called only on a complete immutable snapshot. The manifest has already
-/// been checked for unique names, cycles and member digests.
 pub(super) fn restore(members: &mut Members) -> Result<(), Error> {
     let ctx = Context::of(members);
     let mut reverse = dependents(members);
@@ -269,8 +260,6 @@ pub(super) fn restore(members: &mut Members) -> Result<(), Error> {
     Ok(())
 }
 
-/// The value of every incoming edge includes its parent's producer and basis.
-/// Propagate a mismatch even when the stale parent still has its old bytes.
 pub(super) fn stale(members: &Members) -> BTreeMap<String, String> {
     let mut changed = BTreeMap::new();
     if !members.values().any(|m| m.role == Role::Derived) {
@@ -301,8 +290,6 @@ pub(super) fn stale(members: &Members) -> BTreeMap<String, String> {
 }
 
 impl Session {
-    /// Verify a compact field receipt without manufacturing a result or
-    /// requiring the optional large file in a recipient archive.
     pub(crate) fn field_basis(
         members: &Members,
         path: &str,
@@ -313,13 +300,10 @@ impl Session {
         Context::of(members).pin(members, path, digest, producer, inputs)
     }
 
-    /// Paths that cannot travel in a new revision, and the first reason for each.
     pub fn stale_derivations(&self) -> BTreeMap<String, String> {
         stale(&self.staged)
     }
 
-    /// Compare the exact bytes the model writer would stage, including
-    /// transitive consumers. The review issues no reusable edit token.
     pub fn model_impact(
         &self,
         selection: &crate::sources::ModelSelection,
@@ -343,7 +327,6 @@ impl Session {
         Ok((generated, affected))
     }
 
-    /// Missing and stale inputs are not interchangeable with a genuine empty result.
     pub fn require_current(&self, path: &str) -> Result<&Staged, String> {
         let file = self
             .staged
@@ -359,8 +342,6 @@ impl Session {
         Ok(file)
     }
 
-    /// The selection changes the producer expected for subsequent revisions.
-    /// Offering a different tool on a second installation is not such a change.
     pub fn choose_producer(&self, path: &str, producer: Option<&str>) -> Result<Edit, String> {
         let mut set = tools(&self.staged)?;
         if let Some(tool) = producer {
@@ -436,8 +417,6 @@ impl Session {
             .collect()
     }
 
-    /// Used across a computation boundary. The read set still carries the
-    /// actual SHA-256 bytes as required by the project format.
     pub fn derived_versions(&self) -> BTreeMap<String,String> {
         self.staged.iter().filter_map(|(p,f)|Some((p.clone(),f.basis.clone()?))).collect()
     }
@@ -458,8 +437,6 @@ impl Session {
             .map(|(id, _)| id.clone())
             .collect()
     }
-    /// Identify this build's own content label, distinct from other version-one
-    /// writers' named revisions. Original labels are preserved on a no-op save.
     pub(super) fn verify_revision(&self, revision: &RevisionId) -> Result<(), Error> {
         if revision.0.starts_with("rev1-")
             && &super::revision_of(self.project(), self.entry(), &self.staged) != revision

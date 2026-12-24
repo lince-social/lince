@@ -1,5 +1,3 @@
-//! An authored board owns eight persistent Area placements. Their world poses
-//! are composed on admission and their current relative poses are captured.
 use super::*;
 use lince_scene::{
     Content, NewPlacement, Placement, PlacementFlags, PlacementValue, WorldPos, ZAt,
@@ -27,12 +25,8 @@ const QUERY: &str = crate::component_settings::key::KANBAN_QUERY;
 const SOURCE: &str = "kanban.source";
 const REMOTE: &str = "kanban.remote-organ";
 const MATERIALIZED: &str = "kanban.placements";
-/// On a header item: the column it heads (2–7; the board's own item heads the first).
 const HEADER_SLOT: &str = "kanban.header";
-/// On the board's item: its headers are items of their own (the store's board), so it shows only
-/// the first column's.
 const HEADER_ITEMS: &str = "kanban.header-items";
-/// The kind of a header item.
 pub(crate) const HEADER_KIND: &str = "kanban.header";
 pub(crate) use live::{declare, declare_region, projected, set_query, source_section};
 
@@ -117,16 +111,9 @@ fn default_board(pid: Pid) -> Blueprint {
     };
     Blueprint { board, areas }
 }
-/// A column Area's size and the headers' height, as the old board had them (`kanban::spawn`).
 pub(crate) const COLUMN: [f32; 2] = [680., 640.];
 pub(crate) const HEADER: f32 = 80.;
 
-/// A Kanban added from the store, as the old board was: seven header Sands, one above each
-/// column (680 × 80, world-pinned, depth 8), the board's own item the first column's; under them
-/// seven column Areas side by side, each with its entry and leaving rules, its filter, its pull
-/// and its sorting, inside the source Area that spawns the task cards and is seen only in edit
-/// mode. One group, centred on the view; positions are offsets from its centre, the Areas' saved
-/// positions relative to the board's item.
 pub(crate) fn store_board() -> (Vec<NewItem>, lince_scene::Group) {
     let group = lince_scene::Group {
         pid: Pid::generate(),
@@ -371,7 +358,6 @@ fn children(s: &Scene, host: Pid) -> BTreeMap<usize, Pid> {
         })
         .collect()
 }
-/// The header items of board `host` (a store board's columns 2–7).
 fn header_items(s: &Scene, host: Pid) -> Vec<Pid> {
     s.placements
         .keys()
@@ -402,8 +388,6 @@ fn remap(cfg: &mut Json, ids: &BTreeMap<String, String>) {
     }
 }
 
-/// Extend the same compare-and-commit batch as the host. Reuse existing slots on
-/// reconfiguration. A copy always gets fresh Area identities and target links.
 pub(super) fn expand(
     scene: &Scene,
     index: &snapshot::Index,
@@ -764,8 +748,6 @@ pub(super) fn capture(s: &Scene, p: &Placement) -> Result<Option<(String, Vec<St
     Ok(Some((raw, ids.into_iter().collect())))
 }
 
-/// The Stage registers and arranges cards in a world-aligned XY frame. Check
-/// the resolved world pose, including a turn about Z and screen pinning.
 pub(crate) fn spatial_region(p: &Placement, settings: &[(Text, Value)]) -> bool {
     if !settings.iter().any(|(k, _)| k.as_ref() == OWNER) {
         return false;

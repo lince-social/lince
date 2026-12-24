@@ -1,21 +1,3 @@
-//! Coupon studies as reusable experiments (Ailuros 06, "Turn the coupon studies into reusable
-//! experiments. Record sample dimensions, conditioning, instrument calibration and raw
-//! observations. Fit a model on one set of samples and test it on others. Show residuals, sample
-//! variation and the effect of extrapolation. Keep a failed fit available for inspection.").
-//!
-//! [`fit_density`] takes the coupon table, its metadata and the samples held out. The model is
-//! one density for the material: the mean nominal density of the samples it is fitted on, with
-//! their sample standard deviation as its variation. Each held-out sample is then tested: its
-//! residual is its own nominal density minus the fitted one, and it holds when the residual is
-//! within half its own measurement band plus twice the fitted variation. A held-out sample whose
-//! volume lies outside the fitted samples' volumes is an extrapolation and is reported apart, so
-//! the effect of extrapolating shows; the fit passes only when at least one held-out sample is
-//! inside the fitted range and every held-out sample holds.
-//!
-//! The metadata must state the conditioning and the calibration: a fit without them is not
-//! reusable. A failed fit is still a [`Fit`], written whole ([`Fit::to_json`], schema
-//! [`SCHEMA`]) beside its table under `evidence/materials/`, so it stays available to inspect.
-
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -23,10 +5,8 @@ use serde::{Deserialize, Serialize};
 use super::material::{Coupon, Observations, density_band};
 use crate::Result;
 
-/// The versioned encoding of a coupon fit.
 pub const SCHEMA: &str = "lince.coupon-fit/1";
 
-/// One held-out sample tested against the fit.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Residual {
@@ -34,39 +14,30 @@ pub struct Residual {
     pub volume_cm3: f64,
     pub observed_kg_m3: f64,
     pub residual_kg_m3: f64,
-    /// Half the sample's own band plus twice the fitted variation.
     pub allowed_kg_m3: f64,
-    /// Outside the fitted samples' volumes.
     pub extrapolated: bool,
     pub holds: bool,
 }
 
-/// A density fitted on some coupons and tested on the rest, kept whether or not it passed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fit {
     pub schema: String,
-    /// The observations' source and revision, as their metadata states them.
     pub source: String,
     pub revision: u32,
     pub temperature_c: f64,
     pub conditioning: String,
     pub calibration: String,
-    /// Every sample as measured: id, length, width, thickness (mm) and mass (g).
     pub samples: Vec<(String, f64, f64, f64, f64)>,
     pub fitted_on: Vec<String>,
     pub density_kg_m3: f64,
-    /// The sample standard deviation of the fitted samples' densities.
     pub variation_kg_m3: f64,
-    /// The fitted samples' smallest and largest volume, cm³.
     pub volume_range_cm3: (f64, f64),
     pub residuals: Vec<Residual>,
     pub passed: bool,
-    /// Why it passed or failed, with the mean residual inside and outside the fitted range.
     pub reason: String,
 }
 
-/// Fits one density on every coupon not named in `held_out` and tests it on those that are.
 pub fn fit_density(coupons: &[Coupon], observations: &Observations, held_out: &[&str]) -> Result<Fit> {
     let conditioning = observations
         .conditioning
@@ -207,14 +178,12 @@ pub fn fit_density(coupons: &[Coupon], observations: &Observations, held_out: &[
 }
 
 impl Fit {
-    /// The fit's bytes: pretty JSON with a closing newline.
     pub fn to_json(&self) -> Vec<u8> {
         let mut out = serde_json::to_vec_pretty(self).unwrap_or_default();
         out.push(b'\n');
         out
     }
 
-    /// Reads a fit, refusing another schema or an unknown field.
     pub fn from_json(bytes: &[u8]) -> Result<Fit> {
         if bytes.len() > 1024 * 1024 {
             return Err("a coupon fit exceeds 1 MiB".into());
@@ -226,7 +195,6 @@ impl Fit {
         Ok(fit)
     }
 
-    /// The fit in a builder's words: verdict, model, variation and each residual.
     pub fn text(&self) -> String {
         let residuals = self
             .residuals

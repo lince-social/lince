@@ -1,5 +1,3 @@
-//! Delivery and receipt history in the original event order.
-
 use nucleus::transfer::OccurrenceClaimRole::{Delivery, Receipt};
 use serde_json::{Value, json};
 use store::transfers::OccurrenceClaimEventRow;

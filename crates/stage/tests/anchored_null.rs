@@ -1,8 +1,3 @@
-//! Cards anchored to points of their owner (C2 i; DS-93 — the Time Castle's floating cards) on a
-//! Stage with no GPU: each card beside its point, clear of the owner's disc and of the others; a
-//! card with no point hidden; a card that grows; the owner moved; a node that turns; strings; a
-//! card dropped on another side, never saved. The test plays Content.
-
 use lince_scene::{Batch, BatchSink, Pid};
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
@@ -99,7 +94,6 @@ impl Rig {
         self.txn(|t| t.shell.push(req));
     }
 
-    /// An item's box and whether it is hidden.
     fn state(&mut self, item: ItemId) -> (Box2, bool) {
         self.call(move |s| {
             let row = s.item_row(item).expect("row") as usize;
@@ -148,8 +142,6 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("the Stage answers");
     }
 
-    /// The strings drawn in the workspace: for each, where it starts (its point) and the card it
-    /// ends at.
     fn strings(&mut self) -> Vec<([f64; 2], Option<ItemId>)> {
         let ws = self.ws;
         self.call(move |s| {
@@ -171,7 +163,6 @@ impl Rig {
         })
     }
 
-    /// Spawns cards for `keys` and returns their items, in that order.
     fn spawn(&mut self, keys: &[u64]) -> Vec<ItemId> {
         let owner = self.owner;
         let rows: Vec<SpawnRow> = keys
@@ -212,8 +203,6 @@ impl Rig {
     }
 }
 
-/// The owner's layout: its face a disc of radius 80 about the middle of its 200 × 200 box, the
-/// product's distances.
 fn layout(node: u32) -> AnchoredLayout {
     AnchoredLayout {
         node,
@@ -236,8 +225,6 @@ fn points(at: &[(u64, [f32; 2])]) -> Vec<CardPoint> {
         .collect()
 }
 
-/// The canvas (view 0, 800 × 480 at zoom 1 on the origin) with the owner, 200 × 200 at the
-/// origin: its space starts at world (−100, −100).
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);

@@ -5,14 +5,6 @@ use sqlx::{Sqlite, Transaction, query, query_as, query_scalar};
 
 const CACHE_CAPACITY: i64 = 100_000;
 
-/// Stores a public announcement and refreshes any active search entry.
-///
-/// Returns false for a revision already covered by a newer retained revision.
-///
-/// # Errors
-///
-/// Returns an error for invalid authority or revision, a full cache, serialization
-/// failures, or a failed storage operation.
 pub async fn put_snippet_on(
     tx: &mut Transaction<'_, Sqlite>,
     doc: &Snippet,

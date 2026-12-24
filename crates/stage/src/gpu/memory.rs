@@ -1,6 +1,3 @@
-//! Buffers and images with their own memory. There are few of them (arena blocks, tables, the
-//! staging ring, the atlas, targets), so each gets its own allocation; no sub-allocator.
-
 use super::device::DeviceShared;
 use super::ledger::{Counted, Owner};
 use super::{Gpu, GpuError, GpuResult, VkCtx};
@@ -8,19 +5,11 @@ use ash::vk;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
-/// Where a buffer's memory lives and how the CPU reaches it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemoryKind {
-    /// Never mapped: mutable tables where nothing better exists, written only by copy commands
-    /// (invariant G3).
     DeviceOnly,
-    /// Device-local and host-visible (an integrated GPU's memory, a resizable BAR), persistently
-    /// mapped: mutable tables, written by copy commands, or by the CPU straight into the mapping
-    /// while no submitted frame can read them (render's DR-57).
     DeviceMapped,
-    /// Persistently mapped, written by the CPU, read by the GPU: arena, staging, append-only tables.
     HostWrite,
-    /// Persistently mapped, read by the CPU: read-back of test images.
     HostRead,
 }
 
@@ -52,18 +41,14 @@ fn find_memory_type(shared: &DeviceShared, type_bits: u32, kind: MemoryKind) -> 
     Err(GpuError::Missing(format!("memory type for {kind:?}")))
 }
 
-/// Where an object's memory is: an allocation of its own, or a range of a shared block (render's
-/// DR-69: allocations of at most `heap::SHARED_MAX` share blocks).
 #[derive(Debug)]
 pub(crate) enum Backing {
     Own(vk::DeviceMemory),
     Shared(super::heap::Slot),
-    /// Moved out (the object is being destroyed), or none (a view of another owner's image).
     None,
 }
 
 impl Backing {
-    /// The memory and the offset an object is bound at.
     fn bound(
         shared: &DeviceShared,
         ty: u32,
@@ -111,7 +96,6 @@ impl Backing {
     }
 }
 
-/// A buffer with its memory. Destroyed on drop.
 pub struct Buffer {
     shared: Arc<DeviceShared>,
     pub(crate) handle: vk::Buffer,
@@ -119,7 +103,6 @@ pub struct Buffer {
     backing: Backing,
     size: u64,
     mapped: Option<NonNull<u8>>,
-    /// The allocation in the ledger of GPU memory (render's DR-66).
     _counted: Counted,
 }
 
@@ -140,9 +123,6 @@ impl std::fmt::Debug for Buffer {
 }
 
 impl Buffer {
-    /// A buffer counted in the ledger by where it was asked for: the 3D world's code as
-    /// [`Owner::World`], anything else as [`Owner::Other`]. The Stage's own owners use
-    /// [`Buffer::with_owner`].
     #[track_caller]
     pub fn new(
         gpu: &Gpu,
@@ -159,7 +139,6 @@ impl Buffer {
         )
     }
 
-    /// A buffer counted in the ledger under `owner` (render's DR-66).
     pub fn with_owner(
         gpu: &Gpu,
         size: u64,
@@ -222,13 +201,11 @@ impl Buffer {
         self.size
     }
 
-    /// Base of the persistent mapping, if this buffer is host-visible.
     #[inline]
     pub(crate) fn mapped(&self) -> Option<NonNull<u8>> {
         self.mapped
     }
 
-    /// Copies bytes out of a `HostRead` buffer. Tests and image dumps only.
     pub fn read_into(&self, offset: u64, out: &mut [u8]) -> GpuResult<()> {
         let Some(base) = self.mapped else {
             return Err(GpuError::Missing("buffer is not mapped".into()));
@@ -259,7 +236,6 @@ impl Drop for Buffer {
     }
 }
 
-/// An image with its memory and one view covering all of it. Destroyed on drop.
 pub struct Image {
     shared: Arc<DeviceShared>,
     pub(crate) handle: vk::Image,
@@ -268,10 +244,8 @@ pub struct Image {
     pub width: u32,
     pub height: u32,
     pub layers: u32,
-    /// Mip levels; the view covers all of them.
     pub levels: u32,
     pub(crate) format: vk::Format,
-    /// The allocation in the ledger of GPU memory (render's DR-66).
     counted: Counted,
 }
 
@@ -288,8 +262,6 @@ impl std::fmt::Debug for Image {
 }
 
 impl Image {
-    /// Creates a 2D image (`array == false`) or a 2D array image with `layers` layers, counted in
-    /// the ledger under `owner`.
     #[allow(
         clippy::too_many_arguments,
         reason = "the fields of one image description and its owner"
@@ -307,7 +279,6 @@ impl Image {
         Self::create(gpu, width, height, layers, 1, array, format, usage, owner)
     }
 
-    /// Creates a 2D image with `levels` mip levels (a picture whose mips are uploaded).
     pub fn with_levels(
         gpu: &Gpu,
         width: u32,
@@ -443,9 +414,6 @@ impl Image {
 }
 
 impl Image {
-    /// Takes the image, its memory and its view out of the wrapper, with its place in the ledger;
-    /// the caller destroys them, gives the memory back (`DeviceShared::release`) and drops the
-    /// count with it.
     pub(crate) fn into_parts(self) -> (vk::Image, Backing, vk::ImageView, Counted) {
         let this = std::mem::ManuallyDrop::new(self);
         // SAFETY: `this` is never dropped or used again, so moving the `Arc`, the backing and the

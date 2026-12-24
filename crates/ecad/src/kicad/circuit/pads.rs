@@ -1,5 +1,3 @@
-//! Physical pads belong to a particular placed sheet and component. A single
-//! KiCad footprint can represent multiple units, each with its own symbol UUID.
 use super::{PinId, ProjectSheet, SheetPart};
 use crate::kicad::board::{BoardFile, PadRef};
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,8 +19,6 @@ impl BoardPins {
 }
 
 impl ProjectSheet {
-    /// All the KiCad spellings of one component's footprint path. Different
-    /// units of an IC can supply the final UUID.
     pub fn footprint_paths(&self, part: &SheetPart) -> BTreeSet<String> {
         let root = self.files[&self.root].uuid();
         let mut paths = BTreeSet::new();
@@ -36,9 +32,6 @@ impl ProjectSheet {
         paths
     }
 
-    /// Match complete paths in the current hierarchy, independent of annotation.
-    /// A part which is absent or has no footprint is left unbound. Two placements
-    /// claiming the same component are ambiguous even if they name different units.
     pub fn pins_on(&self, board: &BoardFile) -> Result<BoardPins, String> {
         let mut placements = BTreeMap::<&str, _>::new();
         for p in board.placements() {

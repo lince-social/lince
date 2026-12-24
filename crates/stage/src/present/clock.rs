@@ -1,19 +1,5 @@
-//! Per-output frame clock (design: `04c` C10, `02a` §1.1–1.2).
-//!
-//! Deadline-scheduled with a late latch: a frame is composed at `vblank − lead`, so input that
-//! arrives while the clock is armed still makes the frame. The lead is per frame class (a
-//! partial frame is cheap; the first full redraw after partial frames must not be late), and
-//! the latch also waits for the GPU queue to be free.
-//!
-//! An idle output has no timer (invariant I4): the clock is a pure state machine that tells the
-//! Stage which timer action to take, and `Idle` asks for none.
-//!
-//! Everything here is O(1) per event and takes `now` as an argument, so the scheduling
-//! decisions are unit-tested without real time.
-
 use crate::time::{NS_PER_MS, Ns};
 
-/// Frame class, known when the clock is armed: from the damage and the view kind.
 #[repr(usize)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameClass {
@@ -53,8 +39,6 @@ impl Window {
         self.n = (self.n + 1).min(WINDOW);
     }
 
-    /// 98th percentile of the window: with 60 samples the second largest, so one slow frame a
-    /// second does not count and two do (DR-51).
     fn p98(&self) -> Option<u32> {
         if self.n == 0 {
             return None;
@@ -66,8 +50,6 @@ impl Window {
         Some(*x)
     }
 
-    /// 95th percentile of the window: the smallest value that at least 95 % of samples do not
-    /// exceed.
     fn p95(&self) -> Option<u32> {
         if self.n == 0 {
             return None;
@@ -80,20 +62,15 @@ impl Window {
     }
 }
 
-/// Rolling p95 of compose CPU time and GPU time per frame class, plus the adaptive safety
-/// margin (1.0 … 3.0 ms).
 #[derive(Clone, Debug)]
 pub struct LeadEstimator {
     cpu: [Window; 3],
     gpu: [Window; 3],
     pub cpu_p95: [u32; 3],
     pub gpu_p95: [u32; 3],
-    /// The GPU's recent tail per class: the window's 98th percentile (DR-51).
     pub gpu_tail: [u32; 3],
     pub safety_ns: u32,
     on_time_run: u32,
-    /// Per class: the submit-to-fence time of the newest frame that missed its vblank on the GPU,
-    /// and how many frames of the class were measured since (DW-8).
     late_gpu: [u32; 3],
     late_age: [u32; 3],
 }
@@ -105,7 +82,6 @@ impl Default for LeadEstimator {
 }
 
 impl LeadEstimator {
-    /// Priors used until measurements exist: generous, so the first frames are not late.
     pub fn new() -> Self {
         LeadEstimator {
             cpu: [Window::new(), Window::new(), Window::new()],
@@ -140,19 +116,12 @@ impl LeadEstimator {
         self.late_age[c] = self.late_age[c].saturating_add(1);
     }
 
-    /// The frame of `class` just measured (`record_gpu`) missed its vblank on the GPU, its fence
-    /// `ns` after its submission (DW-8): the next frames of the class lead by at least that while
-    /// it is among their last [`WINDOW`]. The clock that made it slow — the GPU's lowest, which the
-    /// driver keeps at a light duty — is most likely still low for the frame after.
     pub fn record_late_gpu(&mut self, class: FrameClass, ns: u32) {
         let c = class as usize;
         self.late_gpu[c] = ns;
         self.late_age[c] = 0;
     }
 
-    /// The newest late frame's submit-to-fence time for `class` while it is among the class's last
-    /// [`WINDOW`] frames, else 0 (DW-8). `LINCE_STAGE_LATE_HOLD=off` leaves it out (before-and-after
-    /// runs).
     pub fn late_hold(&self, class: FrameClass) -> u32 {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let on =
@@ -165,8 +134,6 @@ impl LeadEstimator {
         }
     }
 
-    /// A flip arrived. Late: the margin grows by 0.5 ms (up to 3 ms). On time: after every 600
-    /// on-time frames it shrinks by 0.1 ms (down to 1 ms).
     pub fn record_flip(&mut self, late: bool) {
         if late {
             self.safety_ns = (self.safety_ns + 500_000).min(SAFETY_MAX_NS);
@@ -180,16 +147,10 @@ impl LeadEstimator {
         }
     }
 
-    /// Largest compose CPU p95 over the classes: what another output must allow for, because
-    /// the Stage composes one output at a time.
     pub fn compose_cpu_p95(&self) -> u32 {
         self.cpu_p95[0].max(self.cpu_p95[1]).max(self.cpu_p95[2])
     }
 
-    /// GPU time to expect for a frame of `class`: measured p95 or the governor's prediction,
-    /// whichever is larger. A spatial frame's time swings with the GPU's clock as much as with
-    /// its scene (H2: p50 2.3 ms, p95 4.8, p99 7.5 at 60 Hz pacing), so its p95 counts half
-    /// again (DR-23).
     pub fn gpu_estimate(&self, class: FrameClass, governor_predicted: u32) -> u32 {
         let p95 = self.gpu_p95[class as usize];
         let measured = if class == FrameClass::Spatial {
@@ -200,15 +161,11 @@ impl LeadEstimator {
         measured.max(governor_predicted)
     }
 
-    /// Reuse an existing latch window as soon as a full redraw has missed,
-    /// while that miss still contributes to the lead. Only sustained pressure
-    /// can extend this beyond the normal history or change the lead itself.
     pub(crate) fn reuse_redraw_slack(&self, class: FrameClass) -> bool {
         class == FrameClass::FullFlat
             && (self.late_hold(class) != 0 || self.full_redraw_pressure(class))
     }
 
-    /// The GPU recently missed a full redraw and the safety margin has saturated.
     fn full_redraw_pressure(&self, class: FrameClass) -> bool {
         let c = FrameClass::FullFlat as usize;
         class == FrameClass::FullFlat
@@ -217,16 +174,6 @@ impl LeadEstimator {
             && self.late_age[c] < SAFETY_DECAY_FRAMES
     }
 
-    /// `lead(o, class) = clamp(cpu_p95 + max(gpu_p95, governor.predicted) + safety
-    ///                         + max over other outputs of their compose CPU p95,
-    ///                         1.5 ms, period − 1.0 ms)`
-    ///
-    /// A flat frame's GPU time also counts its recent tail when that is longer (DR-51): at a
-    /// light duty the GPU idles at its lowest clock, and a frame that meets it slow takes a
-    /// multiple of its p95 (design issue 9). The tail counts up to half the period, so the lead
-    /// grows only while slow frames recur, and by no more than that. So does the newest frame of
-    /// the class that missed its vblank on the GPU, from the frame right after it (DW-8): the
-    /// clock is most likely still low then, and the tail would wait for a second slow frame.
     pub fn lead(
         &self,
         class: FrameClass,
@@ -257,111 +204,70 @@ impl LeadEstimator {
     }
 }
 
-/// Predicted time at which everything submitted so far has finished on the one queue;
-/// corrected whenever a frame fence signals.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GpuQueue {
     pub free_at: Ns,
-    /// Sum of the predictions of frames still in flight.
     in_flight_ns: u64,
 }
 
 impl GpuQueue {
-    /// `gpu.free_at = max(now, gpu.free_at) + predicted GPU time of what was submitted`.
     pub fn submitted(&mut self, now: Ns, predicted_ns: u32) {
         self.free_at = self.free_at.max(now) + predicted_ns as u64;
         self.in_flight_ns += predicted_ns as u64;
     }
 
-    /// A frame fence signalled: what remains is the frames submitted after it.
     pub fn completed(&mut self, now: Ns, predicted_ns: u32) {
         self.in_flight_ns = self.in_flight_ns.saturating_sub(predicted_ns as u64);
         self.free_at = now + self.in_flight_ns;
     }
 }
 
-/// State of a clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClockState {
-    /// No damage, no continuous source: no timer.
     Idle,
-    /// A frame will be composed at `latch` for the vblank at `target`.
     Armed {
         latch: Ns,
         target: Ns,
         class: FrameClass,
     },
-    /// A frame was submitted for the vblank at `target`; waiting for its flip.
     FlipPending { target: Ns, class: FrameClass },
 }
 
-/// What the Stage must do with the output's timer after a clock transition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimerAction {
-    /// Leave the timer as it is.
     Keep,
-    /// Arm the one-shot timer for this instant.
     Set(Ns),
-    /// Disarm the timer.
     Clear,
 }
 
-/// Inputs to an arming decision that come from outside the clock.
 #[derive(Clone, Copy, Debug)]
 pub struct ArmCtx {
     pub now: Ns,
     pub class: FrameClass,
-    /// Elapsed time in a precomputed camera slot with this output's period.
     pub orbit_phase: Option<Ns>,
-    /// Governor's predicted GPU time for the next frame of this output (0 = none).
     pub governor_predicted: u32,
-    /// Largest compose CPU p95 among the other outputs.
     pub other_outputs_cpu: u32,
-    /// When the GPU queue is predicted to be free.
     pub gpu_free_at: Ns,
-    /// The vblank whose latch last answered programs' frame callbacks: a program pacing on them
-    /// draws for the latch after it, so until that vblank an idle output is not composed at once
-    /// on a host that shows frames at once (render's DR-62). 0: none.
     pub paced_until: Ns,
 }
 
-/// Frame clock of one output.
 #[derive(Clone, Debug)]
 pub struct FrameClock {
-    /// Nominal refresh period.
     pub period_ns: u64,
-    /// Timestamp of the last completed flip (or the phase reference before the first).
     pub last_vblank: Ns,
     pub state: ClockState,
-    /// Damage arrived, or a continuous source wants the next frame.
     pub needs_frame: bool,
     pub lead: LeadEstimator,
-    /// Consecutive late flips.
     pub missed: u32,
-    /// A future instant at which a frame is wanted although nothing is damaged yet (settle
-    /// frames, C6.4). An idle output with a pending wake holds a one-shot timer for it.
     pub wake_at: Option<Ns>,
-    /// Whether the phase of `last_vblank` is known. False before the first flip of a host that
-    /// cannot be asked for its vblank time: the first frame is then composed at once.
     pub phase_known: bool,
-    /// Time from a frame's target vblank to the moment the host shows it (zero for a display
-    /// plane; one host period for a nested host whose compositor latches at its own vblank).
     pub present_latency_ns: u64,
     parent_advance: Window,
     parent_advance_p95: u32,
     parent_extra_ns: Ns,
     parent_recovery: u32,
-    /// The host shows a frame as soon as it is given one while the output is idle (a window in
-    /// another compositor, which repaints on a commit when it has nothing pending). The first
-    /// frame after idle is then composed at once instead of at `target − lead`: waiting would
-    /// only move it to a later host refresh. Same shape as the design's variable-refresh
-    /// branch of `on_damage`. Frames that follow a flip keep the late latch.
     pub at_once_when_idle: bool,
-    /// Target of a frame armed before the phase was known: it has no deadline to miss.
     unphased_target: Option<Ns>,
-    /// Measurement only (DR-29): compose the next frame as soon as the clock is armed, for the
-    /// vblank right after, instead of at the late latch — frames back to back, so their rate is
-    /// the Stage's headroom. Never set in the product.
     pub unpaced: bool,
 }
 
@@ -387,7 +293,6 @@ impl FrameClock {
         }
     }
 
-    /// The first vblank at or after `t`, on this clock's phase.
     #[inline]
     pub fn vblank_at_or_after(&self, t: Ns) -> Ns {
         if t <= self.last_vblank {
@@ -397,16 +302,12 @@ impl FrameClock {
         self.last_vblank + k * self.period_ns
     }
 
-    /// The first vblank strictly after `t`.
     #[inline]
     pub fn next_vblank_after(&self, t: Ns) -> Ns {
         let v = self.vblank_at_or_after(t);
         if v > t { v } else { v + self.period_ns }
     }
 
-    /// The parent samples ready buffers at its latch. GPU completion and the
-    /// interval from that latch to vblank are consecutive, even if the host
-    /// has already received the commit. Only GPU work occupies our queue.
     fn parent_handoff_ns(&self) -> Ns {
         if self.present_latency_ns == 0 {
             0
@@ -430,8 +331,6 @@ impl FrameClock {
             .min(self.period_ns.saturating_sub(NS_PER_MS).max(LEAD_MIN_NS))
     }
 
-    /// `arm(o)`: `T` = first vblank with `T − lead ≥ now` and `T − finish_margin − g ≥ gpu.free_at`;
-    /// `latch = T − lead`.
     fn pick(&self, ctx: &ArmCtx, not_before: Ns) -> (Ns, Ns) {
         if self.unpaced {
             let latch = ctx.now.max(not_before.saturating_sub(1));
@@ -454,10 +353,6 @@ impl FrameClock {
         (target - lead, target)
     }
 
-    /// A nested parent may take a frame one refresh after its target and
-    /// still present it within the allowed latency. That callback costs the
-    /// child its next slot. Reserve some of the existing slack on flat frames.
-    /// Ignore initial calibration and longer gaps such as hidden windows.
     fn parent_callback(&mut self, ts: Ns) {
         let ClockState::FlipPending { target, class } = self.state else {
             return;
@@ -530,8 +425,6 @@ impl FrameClock {
         TimerAction::Set(latch)
     }
 
-    /// Arms an idle output: at the late latch, or at once on a host that shows a frame as
-    /// soon as it gets one (the target is still the vblank the frame is expected at).
     fn arm_from_idle(&mut self, ctx: &ArmCtx, repeat: bool, button_until: Option<Ns>) -> TimerAction {
         if self.at_once_when_idle && self.phase_known && ctx.now >= ctx.paced_until {
             let (latest, target) = self.pick(ctx, 0);
@@ -560,13 +453,10 @@ impl FrameClock {
         self.arm(ctx, 0)
     }
 
-    /// `on_damage(o)`: damage was recorded for this output (or its class changed).
     pub fn on_damage(&mut self, ctx: &ArmCtx) -> TimerAction {
         self.on_turn_damage(ctx, false, None)
     }
 
-    /// `repeat` identifies a repaint of the local turn already on screen.
-    /// A button sent to Content has its own fixed deadline for joining it.
     pub(crate) fn on_turn_damage(
         &mut self,
         ctx: &ArmCtx,
@@ -604,10 +494,6 @@ impl FrameClock {
         }
     }
 
-    /// A button reply or its new image can arrive on either side of the
-    /// parent callback. The first upload can raise the GPU estimate without
-    /// changing the frame class, so evaluate the current lead again here.
-    /// Do not start a new frame, postpone an earlier latch or move the target.
     pub(crate) fn local_latch(
         &mut self,
         ctx: &ArmCtx,
@@ -620,11 +506,6 @@ impl FrameClock {
         self.advance_local(ctx, action, answered)
     }
 
-    /// A static Content turn is ready for a display plane. The ordinary
-    /// lead has already chosen a vblank. When the GPU tail takes a quarter
-    /// refresh or a miss has raised the margin, use the remaining time for
-    /// drawing this turn instead of waiting at the late latch. A second
-    /// output, a pending button reply or a paced client gets its slot first.
     pub(crate) fn ready_turn_latch(
         &mut self,
         ctx: &ArmCtx,
@@ -690,7 +571,6 @@ impl FrameClock {
         TimerAction::Set(early)
     }
 
-    /// A frame is wanted at or after `at` although nothing is damaged yet.
     pub fn request_wake(&mut self, now: Ns, at: Ns) -> TimerAction {
         let at = at.max(now);
         self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
@@ -700,8 +580,6 @@ impl FrameClock {
         }
     }
 
-    /// The timer fired. Returns `true` when the output must be composed now; `false` when the
-    /// timer was a pending wake, which the caller turns into damage (`on_damage`).
     pub fn on_timer(&mut self, now: Ns) -> bool {
         match self.state {
             ClockState::Armed { latch, .. } => now >= latch,
@@ -709,7 +587,6 @@ impl FrameClock {
         }
     }
 
-    /// Takes a pending wake that is due.
     pub fn take_due_wake(&mut self, now: Ns) -> bool {
         match self.wake_at {
             Some(w) if w <= now => {
@@ -720,8 +597,6 @@ impl FrameClock {
         }
     }
 
-    /// `compose` found no damage and nothing forced: the clock goes idle. A pending wake keeps
-    /// a one-shot timer.
     pub fn compose_idle(&mut self) -> TimerAction {
         self.state = ClockState::Idle;
         self.needs_frame = false;
@@ -731,8 +606,6 @@ impl FrameClock {
         }
     }
 
-    /// `compose` could not produce a frame now (no target image, no frame slot, GPU error):
-    /// try again one period later.
     pub fn compose_deferred(&mut self, ctx: &ArmCtx) -> TimerAction {
         let not_before = match self.state {
             ClockState::Armed { target, .. } => target + 1,
@@ -753,8 +626,6 @@ impl FrameClock {
         self.arm(ctx, not_before)
     }
 
-    /// `compose` submitted a frame for the armed vblank. `continuous` says whether a visible
-    /// continuous source wants the following frame too.
     pub fn frame_submitted(&mut self, continuous: bool) -> TimerAction {
         if let ClockState::Armed { target, class, .. } = self.state {
             self.state = ClockState::FlipPending { target, class };
@@ -763,7 +634,6 @@ impl FrameClock {
         TimerAction::Clear
     }
 
-    /// Target vblank of the frame being composed or awaited.
     pub fn target(&self) -> Option<Ns> {
         match self.state {
             ClockState::Armed { target, .. } | ClockState::FlipPending { target, .. } => {
@@ -773,18 +643,11 @@ impl FrameClock {
         }
     }
 
-    /// `LINCE_STAGE_LATE_FLIP=off` leaves DW-7 out (before-and-after runs): a flip handled after
-    /// the next vblank's latch waits for the first vblank whose latch is ahead, and the queue rule
-    /// counts the whole GPU estimate.
     fn late_flip_rule() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *ON.get_or_init(|| std::env::var("LINCE_STAGE_LATE_FLIP").map_or(true, |v| v != "off"))
     }
 
-    /// Whether a frame composed now is still ready for `target` by its measured cost (DW-7): its
-    /// compose CPU p95, its class's GPU p95 (without DR-23's half or the governor's prediction,
-    /// margins on top of it), the safety margin and the other outputs' compose; and the GPU queue
-    /// free in time.
     fn fits_now(&self, ctx: &ArmCtx, target: Ns) -> bool {
         let c = ctx.class as usize;
         let (cpu, gpu, margin) = (
@@ -796,9 +659,6 @@ impl FrameClock {
             && ctx.gpu_free_at + margin + gpu <= target
     }
 
-    /// `on_flip(o, ts)`: the host took the pending frame at its vblank `ts`. For a display
-    /// plane this is the page flip; for a nested host it is the host compositor's latch. Sets
-    /// the phase and re-arms if a frame is wanted, else goes idle.
     pub fn on_flip(&mut self, ts: Ns, ctx: &ArmCtx) -> TimerAction {
         if self.present_latency_ns > 0 {
             self.parent_callback(ts);
@@ -832,9 +692,6 @@ impl FrameClock {
         }
     }
 
-    /// A frame composed for the vblank `target` was shown at `ts`. Late means more than half a
-    /// period after `target + present_latency`. Feeds the safety margin. Returns whether it
-    /// was late.
     pub fn on_presented(&mut self, target: Ns, ts: Ns) -> bool {
         let late = if self.unphased_target == Some(target) {
             self.unphased_target = None;
@@ -848,16 +705,6 @@ impl FrameClock {
     }
 }
 
-/// One frame of look-ahead across outputs (C10 `arm`, second half): non-preemptive
-/// earliest-deadline-first.
-///
-/// Output `o` was just armed with a heavy frame (GPU estimate above 2 ms) that will occupy the
-/// queue during `[o.latch + c(o), o.latch + c(o) + g(o)]`. Every other armed output `p` whose
-/// next vblank falls after the start of that window, and whose own frame would not be done in
-/// time if it had to wait behind `o`, is latched earlier: `p.latch = min(p.latch, o.latch −
-/// c(p))`, so its small frame runs before the heavy one. Returns a bit per output whose latch
-/// moved; the caller re-sets those timers. `clock_of` projects an element to its clock, so the
-/// function works in place on the Stage's per-output state.
 pub fn look_ahead<T>(
     items: &mut [T],
     clock_of: impl Fn(&mut T) -> &mut FrameClock,
@@ -935,7 +782,6 @@ mod tests {
         }
     }
 
-    /// A clock whose lead is exactly `cpu + gpu + 1 ms` for every class.
     fn clock(cpu_us: u32, gpu_us: u32) -> FrameClock {
         let mut c = FrameClock::new(P, Some(1_000 * MS));
         c.lead.cpu_p95 = [cpu_us * 1000; 3];
@@ -957,9 +803,6 @@ mod tests {
         assert_eq!(w.p95(), Some(7), "old samples leave the window");
     }
 
-    /// DR-51: a flat frame's lead counts the GPU's recent tail (the second slowest of the last 60
-    /// frames) when it is longer than the p95, up to half the period; one slow frame does not
-    /// count; spatial frames keep DR-23's rule.
     #[test]
     fn a_recurring_gpu_tail_lengthens_a_flat_frames_lead_up_to_half_the_period() {
         let mut e = LeadEstimator::new();
@@ -1792,8 +1635,6 @@ mod tests {
         );
     }
 
-    /// DW-7: a flip handled after the next vblank's latch still gets that vblank, composed at once,
-    /// while the frame's measured cost fits before it; beyond that, the vblank after.
     #[test]
     fn a_flip_handled_after_the_next_latch_still_gets_the_next_vblank_while_the_frame_fits() {
         let t0 = 1_000 * MS;
@@ -1823,8 +1664,6 @@ mod tests {
         );
     }
 
-    /// DW-7: the queue rule takes the GPU estimate capped like the lead, so an estimate above the
-    /// period does not hold the frame from a free queue's next vblank.
     #[test]
     fn an_estimate_above_the_period_does_not_hold_a_frame_from_a_free_queue() {
         let mut c = clock(1_000, 6_000);
@@ -1855,9 +1694,6 @@ mod tests {
         assert_eq!(d.target(), Some(ts + 2 * P));
     }
 
-    /// DW-8: a frame that missed its vblank on the GPU leads the next frames of its class by its
-    /// time while it is among their last 60, at most half the period; spatial frames keep DR-23's
-    /// rule and other classes are unaffected.
     #[test]
     fn a_late_frames_time_leads_the_next_frames_of_its_class_for_a_window() {
         let mut e = LeadEstimator::new();

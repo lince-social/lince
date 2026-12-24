@@ -1,14 +1,3 @@
-//! A rule's editor: its conditions on a window's metadata (all of them, or any one), whether the
-//! rule is enabled, and what it asks for a new window ([`super::fields`]). It shows in the section
-//! under the list while a rule is edited, and edits a draft kept apart from its rows
-//! ([`super::draft`]), so the page built again starts from what was typed.
-//!
-//! "Save opening preferences" hands the rule to the Program, which stores it on its Record at the
-//! revision after the one the draft started from; a new rule's Record is made first and then
-//! joins the end of the saved order. The editor's status line says, in this order: that a save is
-//! on its way, that the saved Record changed under the draft, the rule the draft breaks, then what
-//! the last action or the Program's answer said, else whether the draft is saved or changed.
-
 use super::draft::{self, RuleEdit};
 use super::model::{Ask, MAX_CONDITIONS, MAX_NAME, Rule, RuleState, Rules};
 use super::{Target, fields, references};
@@ -34,8 +23,6 @@ fn note(w: &mut World, sh: &Shared, text: &str) {
     w.set(sh.opening.editor.note, Arc::from(text));
 }
 
-/// Whether another rule may take the editor: not while a save is on its way, and not over a
-/// draft that was changed.
 fn free(w: &mut World, sh: &Shared) -> bool {
     let ed = &sh.opening.editor;
     let open = w.peek(ed.target).is_some_and(|t| t != Target::Closed);
@@ -50,8 +37,6 @@ fn free(w: &mut World, sh: &Shared) -> bool {
     !busy
 }
 
-/// The editor on a new rule: enabled, one condition on the application ID, `app_id` its value
-/// when the rule is made from a window.
 pub fn open_new(w: &mut World, sh: &Rc<Shared>, app_id: Option<&str>) {
     if !free(w, sh) {
         return;
@@ -72,7 +57,6 @@ pub fn open_new(w: &mut World, sh: &Rc<Shared>, app_id: Option<&str>) {
     sh.send(w, Change::Opening(Ask::Choices));
 }
 
-/// The editor on the rule of Record `uid`.
 pub fn open(w: &mut World, sh: &Rc<Shared>, uid: &Arc<str>) {
     let ed = &sh.opening.editor;
     if w.peek(ed.target) == Some(Target::Rule(uid.clone())) || !free(w, sh) {
@@ -95,8 +79,6 @@ pub fn open(w: &mut World, sh: &Rc<Shared>, uid: &Arc<str>) {
     }
 }
 
-/// The Program read the rule Records again: an editor whose draft was not changed follows its
-/// rule's newest revision. A changed draft stays, and the status line says the Record changed.
 pub fn follow(w: &mut World, sh: &Shared, rules: &Rules) {
     let ed = &sh.opening.editor;
     let Some(Target::Rule(uid)) = w.peek(ed.target) else {
@@ -120,8 +102,6 @@ pub fn follow(w: &mut World, sh: &Shared, rules: &Rules) {
     }
 }
 
-/// The Program's answer to "Save opening preferences": the Record and the revision stored, or
-/// why nothing was.
 pub fn saved(w: &mut World, sh: &Shared, result: Result<(Arc<str>, u64), String>) {
     let ed = &sh.opening.editor;
     w.set(ed.pending, false);
@@ -149,8 +129,6 @@ pub fn saved(w: &mut World, sh: &Shared, result: Result<(Arc<str>, u64), String>
     }
 }
 
-/// Why the draft cannot be saved over its Record now, tracked: the Record changed since the
-/// draft started, or is gone.
 fn stale(w: &mut World, sh: &Shared) -> Option<&'static str> {
     let ed = &sh.opening.editor;
     let Target::Rule(uid) = w.get(ed.target) else {
@@ -166,7 +144,6 @@ fn stale(w: &mut World, sh: &Shared) -> Option<&'static str> {
     })
 }
 
-/// A new rule's name, or why it cannot be one.
 fn name_of(edit: &RuleEdit) -> Result<String, String> {
     let name = edit.name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
@@ -175,7 +152,6 @@ fn name_of(edit: &RuleEdit) -> Result<String, String> {
     Ok(name.to_string())
 }
 
-/// The editor's state in words, tracked.
 fn state(w: &mut World, sh: &Shared) -> Arc<str> {
     let ed = &sh.opening.editor;
     if w.get(ed.pending) {
@@ -202,7 +178,6 @@ fn state(w: &mut World, sh: &Shared) -> Arc<str> {
     }
 }
 
-/// "Save opening preferences".
 fn save(w: &mut World, sh: &Shared) {
     let ed = &sh.opening.editor;
     if w.peek(ed.pending) == Some(true) {
@@ -237,7 +212,6 @@ fn save(w: &mut World, sh: &Shared) {
     );
 }
 
-/// "Reload saved Record": the draft starts again from what the Record holds now.
 fn reload(w: &mut World, sh: &Shared) {
     let ed = &sh.opening.editor;
     if w.peek(ed.pending) == Some(true) {
@@ -280,7 +254,6 @@ fn reload(w: &mut World, sh: &Shared) {
     }
 }
 
-/// One condition slot: its property, the exact value it must have, and "Remove condition".
 fn condition(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, i: usize) -> NodeIdx {
     let col = look::column(w, parent, 2.0);
     let form = &sh.opening.editor.kept.form;
@@ -322,7 +295,6 @@ fn condition(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, i: usize) -> NodeI
     col
 }
 
-/// "Add condition": the next slot, on the application ID, with nothing to match yet.
 fn add_condition(w: &mut World, sh: &Shared) {
     let form = &sh.opening.editor.kept.form;
     let n = draft::count(&form.peek(w));
@@ -343,7 +315,6 @@ fn add_condition(w: &mut World, sh: &Shared) {
     note(w, sh, "");
 }
 
-/// The editor's rows for `target`.
 fn build(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, target: &Target) {
     let ed = &sh.opening.editor;
     let form = &ed.kept.form;
@@ -452,8 +423,6 @@ fn build(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, target: &Target) {
     });
 }
 
-/// Where the editor shows: its rows exist only while a rule is edited, and are built again only
-/// when another rule takes the editor.
 pub fn slot(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let slot = look::column(w, parent, 6.0);
     let (target, s) = (sh.opening.editor.target, sh.clone());

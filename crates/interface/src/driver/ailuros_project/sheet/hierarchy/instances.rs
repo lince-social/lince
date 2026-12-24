@@ -1,5 +1,3 @@
-//! Two copies reached from their native sheet paths, right through the
-//! prototype and a clean package reopen. Every change uses an editor command.
 use super::*;
 use crate::driver::ailuros_project::{
     bench::{
@@ -335,8 +333,6 @@ fn keep_right(s: &mut Session) -> SlotId {
     slot
 }
 
-/// Reconnect two actual jumper ends via a spare socket. Three guarded moves
-/// form one edit, so a half-swapped cable cannot be saved by this operation.
 fn swap(s: &mut Session) {
     let cables = Cables::read(s.bytes_of(cables::PATH)).unwrap();
     let legs = &cables.routes["H1"].conductors;

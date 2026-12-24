@@ -1,22 +1,7 @@
-//! Coordinates and precision by cells (`02e` §11.2, `05g` §14).
-//!
-//! World positions are `f64` units on the CPU (100 units = 1 m; the canvas plane is z = 0 and z is
-//! the elevation). The GPU never sees them: every node carries an integer cell of [`CELL`] units and
-//! a single-precision offset inside it, and shaders form
-//! `rel = vec3(cell_n − cell_v) · 64 + (off_n − off_v)`, whose integer part is exact. So an item at
-//! 900,000,000.25 units is placed to 0.00002 px while a single `f32` coordinate would resolve
-//! 64 units there.
-//!
-//! The scene's own positions (`lince_scene::WorldPos`) add sectors of 2²⁰ units above this; the
-//! world works in units from one sector-group origin, which the Stage chooses per view.
-
 use crate::math::{DVec3, Vec3};
 
-/// Size of one GPU cell, in units. The same constant as the Stage's (`lince_stage::geom::CELL`).
 pub const CELL: f64 = 64.0;
 
-/// `p` as (cell, offset in `[0, 64)`). The cell is exact; the offset is `p − 64 · cell` rounded
-/// once to single precision.
 #[inline]
 pub fn split(p: f64) -> (i32, f32) {
     let cell = (p / CELL).floor();
@@ -28,7 +13,6 @@ pub fn split(p: f64) -> (i32, f32) {
     }
 }
 
-/// [`split`] per axis.
 #[inline]
 pub fn split3(p: DVec3) -> ([i32; 3], [f32; 3]) {
     let (cx, ox) = split(p.x);
@@ -37,7 +21,6 @@ pub fn split3(p: DVec3) -> ([i32; 3], [f32; 3]) {
     ([cx, cy, cz], [ox, oy, oz])
 }
 
-/// The position a (cell, offset) pair stands for.
 #[inline]
 pub fn join3(cell: [i32; 3], off: [f32; 3]) -> DVec3 {
     DVec3::new(
@@ -47,8 +30,6 @@ pub fn join3(cell: [i32; 3], off: [f32; 3]) -> DVec3 {
     )
 }
 
-/// The shader's expression on the CPU: node relative to view, single precision, the integer
-/// cell difference first (exact) and the offsets' difference after.
 #[inline]
 pub fn rel(cell_n: [i32; 3], off_n: [f32; 3], cell_v: [i32; 3], off_v: [f32; 3]) -> Vec3 {
     let d = |a: i32, b: i32| (a.wrapping_sub(b)) as f32 * CELL as f32;
@@ -59,8 +40,6 @@ pub fn rel(cell_n: [i32; 3], off_n: [f32; 3], cell_v: [i32; 3], off_v: [f32; 3])
     )
 }
 
-/// `a − b` evaluated in double precision and rounded once: for camera-relative quantities the
-/// CPU writes into per-frame uniforms (lights, shadow origins, the ground plane).
 #[inline]
 pub fn rel_d(a: DVec3, b: DVec3) -> Vec3 {
     (a - b).as_vec3()
@@ -91,8 +70,6 @@ mod tests {
         }
     }
 
-    /// `05g` §14: far from the origin the relative position resolves 0.0000076 units, where a
-    /// single-precision world coordinate would resolve 64 units.
     #[test]
     fn far_from_the_origin_stays_exact() {
         let item = DVec3::new(900_000_000.25, -900_000_000.75, 0.0);

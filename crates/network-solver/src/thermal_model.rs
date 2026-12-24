@@ -1,5 +1,3 @@
-//! SI thermal across/through model. The single-section ladder is a capacity connected
-//! to two identical end-face film resistances in parallel, with constant source power.
 use crate::{
     Error,
     transition::{Boundary, Occurrence},
@@ -46,9 +44,6 @@ pub fn project(
     })
 }
 impl Projection {
-    /// Exact solution over one held heat input. The parallel film
-    /// conductance may vanish for an insulated body. Never infer a
-    /// temperature profile from this scalar state.
     pub fn held(self, start_ns: u64, end_ns: u64, film_w_k: f64, ambient: f64, power: f64)
         -> Result<Self, &'static str>
     {

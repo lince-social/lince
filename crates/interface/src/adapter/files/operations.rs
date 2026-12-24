@@ -1,5 +1,3 @@
-//! File Explorer and delegated changes open the same scoped capabilities.
-//! Keep entries alive between the last guard check and the actual operation.
 use super::*;
 use lince_editor::operations::{Entry as Selected, TrashTicket};
 
@@ -44,8 +42,6 @@ pub(crate) fn prepare_change(grants: &FileGrants, op: FileOp) -> Result<ChangePl
 }
 
 impl ChangePlan {
-    /// Ordinary interactive file changes own their review. A delegated
-    /// operation must additionally match an exact entry and vacant destination.
     pub(crate) fn reviewed(self) -> Result<(Self, Vec<String>), String> {
         let plan = match self.0 {
             Pending::Restore(scope, ticket, place) => {

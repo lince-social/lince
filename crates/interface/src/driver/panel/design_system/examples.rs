@@ -1,5 +1,3 @@
-//! The same controls as in the editors, backed by local signals. The state
-//! of each example belongs to the reset scope, including open popups.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

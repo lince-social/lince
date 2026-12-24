@@ -1,5 +1,3 @@
-//! Small controls write to the same editable forms as headless requests.
-//! A separate explicit preview or job submission always follows a form edit.
 use super::*;
 use lince_laboratory::geist::control::{Channel, Schema, store::Snapshot, train::Config, trial};
 mod forecasts;

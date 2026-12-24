@@ -1,13 +1,3 @@
-//! Explicit synchronisation of program buffers (`linux-drm-syncobj-v1`, DECISIONS.md DR-11), on a
-//! Stage with no GPU but with real DRM syncobjs from the machine's render node: a buffer is shown
-//! only once its acquire point has signalled; a commit's release point signals once nothing reads
-//! its buffer for it (replaced after it was shown, or replaced unshown, at once); points of
-//! commits that never applied signal at once.
-//!
-//! Each timeline is imported once, not per point, and let go once nothing holds it (DR-38).
-//!
-//! Needs a DRM render node; without one the test reports that and passes.
-
 use lince_stage::gpu::syncobj::DrmSync;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::Pose;

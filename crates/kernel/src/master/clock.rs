@@ -1,58 +1,3 @@
-//! The one clock authority of a coupled experiment (Ailuros 17, "Keep one clock authority,
-//! journal the input sequence and invalidate checkpoints on changed model or assembly hashes").
-//!
-//! An [`Authority`] owns the one [`Master`] of a run. Every domain of the run — a circuit bench,
-//! an activity, a Dynamics world, a mixed-signal bus, later an external worker — is added to it
-//! and advanced by it alone; no domain keeps a clock of its own.
-//!
-//! - **Inputs are scheduled, never poked.** A control, a recorded input or an ideal load gives
-//!   its value to [`Authority::schedule`] at an instant on the run's clock, from a named source
-//!   ([`Authority::source`]). The authority stamps it with the nanosecond, a microstep and the
-//!   source ([`Stamp`]) and delivers it at exactly that instant, even between two due times of
-//!   every domain: the short pulse whose two edges fall between mechanical updates is delivered
-//!   edge by edge. Two inputs to one port at one nanosecond take successive microsteps, so the
-//!   second never hides the first; inputs at one stamp settle together, as one batch of the
-//!   master's checked path.
-//! - **The input sequence is journalled.** Each delivered input is one [`Accepted`] entry: the
-//!   accepted time, microstep, source, occurrence (what the input belongs to, in words) and value,
-//!   in the order delivered. The journal is the run's input record: it replays.
-//! - **A checkpoint names what it was taken on.** [`Authority::checkpoint`] records the master's
-//!   synchronized fork point with the model digest of every domain and the assembly digest of the
-//!   run. [`Authority::restore`] refuses a checkpoint whose model or assembly digest differs from
-//!   the run's ([`ClockError::Stale`]): a changed model or a changed assembly invalidates it, and
-//!   a fresh run from the recipe is the way on. A restore that is admitted puts the inputs the
-//!   journal delivered after the checkpoint back in the schedule, with their stamps, so the run
-//!   from there replays the same input sequence.
-//! - **Refusals come before anything moves.** An instant already passed, an unknown domain or
-//!   port, a port that is not an input, an input a wire already writes, a value of the wrong
-//!   kind or not finite: each is refused
-//!   when scheduled. A settle that fails (a stalled domain, rounds that do not converge, a guard)
-//!   leaves the master at its last complete communication point and names the stamp it failed at.
-//!
-//! # What a run reports (Ailuros 17, "Order events by nanoseconds, microstep and source")
-//!
-//! - **Point by point.** The authority advances to the earliest of the next scheduled input and
-//!   the next deadline any domain declared ([`Master::next_due`]), one communication point at a
-//!   time. A domain's own deadline at a nanosecond runs before the inputs stamped at it; inputs
-//!   of one nanosecond go by microstep, then by source.
-//! - **Watched outputs.** [`Authority::watch`] names an output; after every point and every
-//!   batch of inputs each watched output that changed is recorded with the stamp that changed it
-//!   ([`Sample`]). A restore drops what was recorded after the checkpoint, so a replay records it
-//!   again. [`first_divergence`] compares two recordings and names the first signal, and the
-//!   stamp, where they disagree beyond a tolerance.
-//! - **Overruns.** A domain that spent its own budget at a point before the point was complete
-//!   is reported ([`Incident::Behind`]); one still behind when the rounds run out fails the point
-//!   ([`SettleError::Behind`]), named as an overrun and not as a failure to converge. A run held
-//!   to real time ([`Authority::real_time`]) reports where its clock fell behind the wall clock
-//!   ([`Incident::Late`]).
-//! - **Failed convergence.** Every failed settle is kept with its stamp and reason
-//!   ([`Incident::Unsettled`], [`settle_reason`]) beside the error that stopped the advance.
-//! - **Device cycles and time.** [`Authority::device_time`] maps a domain's cycles to the run's
-//!   clock through its declared timebase ([`Clock::time_of`], [`Clock::ticks_at`]).
-//! - **Timing evidence.** [`Authority::timing`] says where a comparison of two event times has
-//!   no evidence: a domain driven by events alone declares no timebase, and a timebase whose step
-//!   is no finer than the difference cannot tell the two instants apart.
-
 use std::collections::BTreeMap;
 
 use lince_wire::stepping::{
@@ -62,22 +7,17 @@ use lince_wire::stepping::{
 use super::{Checkpoint, DomainId, Input, Master, SettleError};
 use crate::refusal::Refusal;
 
-/// An input waiting for its instant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scheduled {
     pub domain: DomainId,
     pub port: PortId,
     pub value: Value,
-    /// What the input belongs to, in words: a control's occurrence, a recording, an ideal load.
     pub occurrence: String,
 }
 
-/// One delivered input, as the journal holds it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Accepted {
-    /// The accepted time, microstep and source.
     pub stamp: Stamp,
-    /// The source's name, as [`Authority::source`] registered it.
     pub source: String,
     pub domain: DomainId,
     pub port: PortId,
@@ -95,7 +35,6 @@ impl Accepted {
         }
     }
 
-    /// One line: `0.000000100 s · µ0 · source 1 · pulse → domain 1 port 0 = true`.
     pub fn line(&self) -> String {
         format!(
             "{} · {} · {} → domain {} port {} = {}",
@@ -104,40 +43,29 @@ impl Accepted {
     }
 }
 
-/// What one advance of the authority did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reached {
-    /// The run's clock now.
     pub now: Time,
-    /// The stamps of the inputs delivered on the way, in order.
     pub delivered: Vec<Stamp>,
-    /// The work every domain reported.
     pub work: u32,
 }
 
-/// One recorded change of a watched output.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sample {
-    /// The stamp of the communication point or input batch that changed it.
     pub stamp: Stamp,
-    /// The watched output's name, as [`Authority::watch`] was given it.
     pub signal: String,
     pub value: Value,
 }
 
-/// Where two recordings of watched outputs first disagree.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Divergence {
     pub stamp: Stamp,
     pub signal: String,
-    /// The signal's value there in the first and in the second recording; `None` where that
-    /// recording has no value of it yet.
     pub a: Option<Value>,
     pub b: Option<Value>,
 }
 
 impl Divergence {
-    /// One line: `load.value first differs at 0.000000150 s · µ0 · source 1: 2 against 1`.
     pub fn line(&self) -> String {
         let shown = |v: Option<Value>| v.map_or_else(|| "nothing".to_string(), |v| v.to_string());
         format!(
@@ -150,11 +78,6 @@ impl Divergence {
     }
 }
 
-/// The first signal at which recording `b` departs from recording `a`. Both are read as levels
-/// that hold from one recorded change to the next; at each stamp, in stamp order, every signal
-/// that changed there in either recording is compared. Reals agree within `tolerance` (absolute,
-/// in the signal's SI unit); truth values and whole numbers agree only when equal; a value
-/// against no value, or values of two kinds, disagree. `None`: the two agree throughout.
 pub fn first_divergence(a: &[Sample], b: &[Sample], tolerance: f64) -> Option<Divergence> {
     fn order(side: &[Sample]) -> Vec<usize> {
         let mut index: Vec<usize> = (0..side.len()).collect();
@@ -213,34 +136,23 @@ fn differs(a: Option<Value>, b: Option<Value>, tolerance: f64) -> bool {
     }
 }
 
-/// Something a run reports beside its values: an overrun or a failed settle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Incident {
-    /// The domain spent its own budget at the communication point `at` before the point was
-    /// complete, and needed another round there.
     Behind {
         domain: DomainId,
         name: String,
         at: Time,
     },
-    /// A run held to real time fell behind the wall clock: from `from` to `to` on the run's
-    /// clock the wall clock was ahead of it, by at most `lag_ns`.
     Late { from: Time, to: Time, lag_ns: u64 },
-    /// The domain stopped at `at` with an event of its own, before the point asked for; the peers
-    /// went back, the run agreed on `at` and processed the event there once.
     Early {
         domain: DomainId,
         name: String,
         at: Time,
     },
-    /// The settle at `at` failed: the exchange did not converge, a domain stalled or overran its
-    /// budget, a guard tripped. The run stands at its last complete communication point.
     Unsettled { at: Stamp, error: SettleError },
 }
 
 impl Incident {
-    /// Whether it is an overrun — of a domain's budget or of real time — rather than a model
-    /// that failed to settle.
     pub fn is_overrun(&self) -> bool {
         matches!(
             self,
@@ -253,7 +165,6 @@ impl Incident {
         )
     }
 
-    /// One line, for the run's report.
     pub fn line(&self) -> String {
         match self {
             Incident::Behind { domain, name, at } => format!(
@@ -275,32 +186,24 @@ impl Incident {
     }
 }
 
-/// How a domain's cycles map to the run's clock.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceTime {
     pub domain: DomainId,
     pub name: String,
-    /// The timebase the domain declares; a period of 0 is a domain driven by events alone.
     pub clock: Clock,
-    /// The run's time minus the domain's own time: where its cycle 0 stands on the run's clock.
     pub offset: Time,
-    /// The cycles the domain has completed by its own time now.
     pub cycles: u64,
 }
 
 impl DeviceTime {
-    /// The run's time of cycle `cycle`; `None` for a domain driven by events alone.
     pub fn time_of(&self, cycle: u64) -> Option<Time> {
         (self.clock.period > 0).then(|| self.offset.saturating_add(self.clock.time_of(cycle)))
     }
 
-    /// The cycles completed by the run's time `t`; `None` for a domain driven by events alone.
     pub fn cycle_at(&self, t: Time) -> Option<u64> {
         (self.clock.period > 0).then(|| self.clock.ticks_at(t.saturating_sub(self.offset)))
     }
 
-    /// One line: `sampler: one cycle every 25 ns; cycle n is at 0 ns + n × 25 ns on the run's
-    /// clock; 40 cycles so far`.
     pub fn line(&self) -> String {
         if self.clock.period == 0 {
             format!(
@@ -318,14 +221,9 @@ impl DeviceTime {
     }
 }
 
-/// Why a timing comparison has no evidence from one domain.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lacking {
-    /// The domain is driven by events alone: it declares no timebase, so its event times say
-    /// nothing of the device's own timing.
     NoTimebase { domain: DomainId, name: String },
-    /// The domain steps every `period` ns, no finer than the difference compared: both instants
-    /// can fall within one step.
     Coarse {
         domain: DomainId,
         name: String,
@@ -333,23 +231,18 @@ pub enum Lacking {
     },
 }
 
-/// Whether the domains of a timing comparison can support a difference of `difference` ns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Timing {
     pub difference: Time,
-    /// The coarsest step among the domains with a timebase; 0 when none has one.
     pub resolution: Time,
-    /// Each domain that gives the comparison no evidence, and why. Empty: it has evidence.
     pub lacking: Vec<Lacking>,
 }
 
 impl Timing {
-    /// The comparison has evidence from every domain it rests on.
     pub fn evidenced(&self) -> bool {
         self.lacking.is_empty()
     }
 
-    /// One line per domain lacking evidence, or one saying the difference is resolved.
     pub fn lines(&self) -> Vec<String> {
         if self.lacking.is_empty() {
             return vec![format!(
@@ -376,28 +269,17 @@ impl Timing {
     }
 }
 
-/// Why the authority refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClockError {
-    /// The instant has already passed on the run's clock.
     Past { now: Time, asked: Time },
-    /// No distinct input stamp or schedule index remains.
     Exhausted { at: Time },
-    /// No domain of that number.
     UnknownDomain(DomainId),
-    /// The port is not an input of the domain, does not exist, or does not take the value.
     Port { domain: DomainId, error: StepError },
-    /// Only an output can be watched.
     NotAnOutput { domain: DomainId, port: PortId },
-    /// A watched output of that name already exists: a name is one signal.
     Watched(String),
-    /// A wire already writes that input: one writer per input.
     Wired { domain: DomainId, port: PortId },
-    /// A connection the master refused.
     Connect(Refusal),
-    /// The settle at `at` failed; the master stands at its last complete communication point.
     Settle { at: Stamp, error: SettleError },
-    /// A checkpoint taken on another model or assembly.
     Stale {
         what: &'static str,
         expected: String,
@@ -443,7 +325,6 @@ impl std::fmt::Display for ClockError {
 
 impl std::error::Error for ClockError {}
 
-/// A failed settle, in words.
 pub fn settle_reason(error: &SettleError) -> String {
     match error {
         SettleError::Past => "the instant has already passed".to_string(),
@@ -493,8 +374,6 @@ pub fn settle_reason(error: &SettleError) -> String {
     }
 }
 
-/// Keep the actual journal and watched history with the fork point. An
-/// independently rebuilt authority has no local history to truncate.
 #[derive(Debug)]
 pub struct ClockCheckpoint {
     master: Checkpoint,
@@ -510,32 +389,26 @@ pub struct ClockCheckpoint {
 }
 
 impl ClockCheckpoint {
-    /// The instant it holds.
     pub fn now(&self) -> Time {
         self.master.now()
     }
 
-    /// The model digest it was taken on.
     pub fn model(&self) -> &str {
         &self.model
     }
 
-    /// The assembly digest it was taken on.
     pub fn assembly(&self) -> &str {
         &self.assembly
     }
 }
 
-/// A wall clock in nanoseconds from any fixed origin, for a run held to real time.
 pub type WallClock = Box<dyn FnMut() -> u64 + Send>;
 
-/// The machine's monotonic clock as a [`WallClock`].
 pub fn wall_clock() -> WallClock {
     let origin = std::time::Instant::now();
     Box::new(move || u64::try_from(origin.elapsed().as_nanos()).unwrap_or(u64::MAX))
 }
 
-/// A watched output.
 #[derive(Clone, Debug)]
 struct Watch {
     domain: DomainId,
@@ -544,30 +417,23 @@ struct Watch {
     last: Option<Value>,
 }
 
-/// The wall clock a run is held to, and where the two clocks were set side by side.
 struct Pace {
     read: WallClock,
     wall_origin: u64,
     run_origin: Time,
-    /// The [`Incident::Late`] still open: the run has not caught up since it fell behind.
     late: Option<usize>,
 }
 
-/// The one clock authority: the master of a run, its schedule of inputs and their journal.
 pub struct Authority {
     master: Master,
-    /// The model digest of each domain, by [`DomainId`].
     models: Vec<String>,
     assembly: String,
-    /// Source names by id; id `n` is `sources[n - 1]`. [`SOURCE_INPUT`] is never handed out.
     sources: Vec<String>,
-    /// Inputs waiting for their stamp; the second key is the order they were scheduled in.
     pending: BTreeMap<(Stamp, u64), Scheduled>,
     journal: Vec<(u64, Accepted)>,
     next: u64,
     watches: Vec<Watch>,
     samples: Vec<Sample>,
-    /// The stamp of the last settled point or batch: recording never goes back before it.
     settled: Stamp,
     incidents: Vec<Incident>,
     pace: Option<Pace>,
@@ -586,7 +452,6 @@ impl std::fmt::Debug for Authority {
 }
 
 impl Authority {
-    /// A run of the assembly whose digest is `assembly`, its clock at 0.
     pub fn new(assembly: &str) -> Authority {
         Authority {
             master: Master::new(),
@@ -604,16 +469,12 @@ impl Authority {
         }
     }
 
-    /// Adds a domain running the model whose digest is `model`. Its clock starts where the run
-    /// stands. Adding one changes the run's model digest.
     pub fn add(&mut self, domain: Box<dyn Stepping + Send>, model: &str) -> DomainId {
         let id = self.master.add(domain);
         self.models.push(model.to_string());
         id
     }
 
-    /// Wires an output to an input, through the master's own check (causality, types, loops with
-    /// no delay).
     pub fn connect(
         &mut self,
         from: (DomainId, PortId),
@@ -622,9 +483,6 @@ impl Authority {
         self.master.connect(from, to).map_err(ClockError::Connect)
     }
 
-    /// Start selected continuous levels at the receiving ports. Event
-    /// wires keep change-only semantics. Call once after connecting all
-    /// domains, before the first batch or checkpoint.
     pub fn initialize_levels(&mut self, outputs: &std::collections::BTreeSet<(DomainId, PortId)>) -> Result<(), ClockError> {
         if self.master.now() != 0 || !self.journal.is_empty() {
             return Err(ClockError::Past { now: self.master.now(), asked: 0 });
@@ -642,8 +500,6 @@ impl Authority {
         Ok(())
     }
 
-    /// The source called `name`: the same id every time it is asked for, in the order first
-    /// asked, so equal runs order their simultaneous inputs the same way.
     pub fn source(&mut self, name: &str) -> SourceId {
         let index = match self.sources.iter().position(|s| s == name) {
             Some(i) => i,
@@ -665,27 +521,22 @@ impl Authority {
             .unwrap_or_else(|| format!("source {id}"))
     }
 
-    /// The run's clock.
     pub fn now(&self) -> Time {
         self.master.now()
     }
 
-    /// The master, for reading outputs, states and wake counts.
     pub fn master(&self) -> &Master {
         &self.master
     }
 
-    /// The delivered inputs, in the order delivered.
     pub fn journal(&self) -> impl Iterator<Item = &Accepted> {
         self.journal.iter().map(|(_, a)| a)
     }
 
-    /// The inputs still waiting, in the order they will be delivered.
     pub fn pending(&self) -> impl Iterator<Item = (Stamp, &Scheduled)> {
         self.pending.iter().map(|((stamp, _), s)| (*stamp, s))
     }
 
-    /// The digest of every domain's model, in the order they were added.
     pub fn model(&self) -> String {
         let mut h = blake3::Hasher::new();
         for model in &self.models {
@@ -695,13 +546,10 @@ impl Authority {
         h.finalize().to_hex().to_string()
     }
 
-    /// The assembly digest of the run.
     pub fn assembly(&self) -> &str {
         &self.assembly
     }
 
-    /// The domain now runs the model whose digest is `model`: a checkpoint taken before is no
-    /// longer admitted.
     pub fn changed_model(&mut self, domain: DomainId, model: &str) -> Result<(), ClockError> {
         let slot = self
             .models
@@ -711,16 +559,10 @@ impl Authority {
         Ok(())
     }
 
-    /// The run is now of the assembly whose digest is `assembly`: a checkpoint taken before is no
-    /// longer admitted.
     pub fn changed_assembly(&mut self, assembly: &str) {
         self.assembly = assembly.to_string();
     }
 
-    /// Schedules `value` for input `port` of `domain` at `at` on the run's clock, from `source`.
-    /// Returns the stamp it will be delivered with. Refused before anything is queued: an instant
-    /// already passed, an unknown domain or port, an output or parameter, a value of the wrong
-    /// kind or a real that is not finite.
     pub fn schedule(
         &mut self,
         at: Time,
@@ -789,7 +631,6 @@ impl Authority {
         Ok(stamp)
     }
 
-    /// Schedules the input at the run's clock and delivers it: what a control accepted now does.
     pub fn apply(
         &mut self,
         source: SourceId,
@@ -813,13 +654,6 @@ impl Authority {
             })
     }
 
-    /// Runs every communication point and every scheduled input up to and including `t`, in the
-    /// order of their stamps, then stands at `t`. It goes point by point, to the earliest of the
-    /// next scheduled input and the next deadline a domain declared: a domain's own deadline at a
-    /// nanosecond runs before the inputs stamped at it. An input's instant is a communication
-    /// point of its own: the domains reach it, the inputs of that stamp settle together, and the
-    /// wires carry what they changed. After every point and batch the watched outputs that
-    /// changed are recorded with its stamp; overruns and a failed settle are kept as incidents.
     pub fn advance_to(&mut self, t: Time) -> Result<Reached, ClockError> {
         let now = self.master.now();
         if t < now {
@@ -906,7 +740,6 @@ impl Authority {
         Ok(reached)
     }
 
-    /// One communication point at `at` (or where the run stands, if later) on the checked path.
     fn reach(&mut self, at: Time) -> Result<u32, ClockError> {
         let at = at.max(self.master.now());
         let result = self.master.try_advance_to(at);
@@ -921,7 +754,6 @@ impl Authority {
         }
     }
 
-    /// Keeps a failed settle as an incident and returns it as the error that stops the advance.
     fn unsettled(&mut self, at: Stamp, error: SettleError) -> ClockError {
         self.incidents.push(Incident::Unsettled {
             at,
@@ -930,7 +762,6 @@ impl Authority {
         ClockError::Settle { at, error }
     }
 
-    /// The master's budget overruns since last asked, as incidents.
     fn note_behind(&mut self) {
         for (domain, at) in self.master.take_behind() {
             let name = self
@@ -948,7 +779,6 @@ impl Authority {
         }
     }
 
-    /// Records every watched output that changed, with `stamp` (never before the last one).
     fn record(&mut self, stamp: Stamp) {
         let stamp = stamp.max(self.settled);
         self.settled = stamp;
@@ -971,8 +801,6 @@ impl Authority {
         }
     }
 
-    /// For a run held to real time: after an advance that began at `from` on the run's clock,
-    /// whether the wall clock has gone ahead of the run's.
     fn keep_time(&mut self, from: Time) {
         let now = self.master.now();
         let Some(pace) = self.pace.as_mut() else {
@@ -1003,10 +831,6 @@ impl Authority {
         }
     }
 
-    /// Holds the run to real time on `wall`, from here: an advance that leaves the run's clock
-    /// behind the wall clock is reported as an overrun ([`Incident::Late`]), once per stretch
-    /// it stays behind, with the largest lag. The authority never sleeps; whatever drives it
-    /// paces it. [`wall_clock`] is the machine's clock.
     pub fn real_time(&mut self, wall: WallClock) {
         let mut read = wall;
         let wall_origin = read();
@@ -1018,9 +842,6 @@ impl Authority {
         });
     }
 
-    /// Watches output `port` of `domain` as the signal `name`: its value now is recorded, then
-    /// every change with the stamp that made it. Refused: an unknown domain or port, a port that
-    /// is not an output, a name already watched.
     pub fn watch(&mut self, domain: DomainId, port: PortId, name: &str) -> Result<(), ClockError> {
         let d = self
             .master
@@ -1056,18 +877,14 @@ impl Authority {
         Ok(())
     }
 
-    /// Every recorded change of a watched output, in the order recorded.
     pub fn samples(&self) -> &[Sample] {
         &self.samples
     }
 
-    /// The overruns and failed settles of the run, in the order they happened. A restore keeps
-    /// them: they are what happened, including on a branch that was rewound.
     pub fn incidents(&self) -> &[Incident] {
         &self.incidents
     }
 
-    /// How the cycles of `domain` map to the run's clock.
     pub fn device_time(&self, domain: DomainId) -> Result<DeviceTime, ClockError> {
         let entry = self
             .master
@@ -1084,16 +901,12 @@ impl Authority {
         })
     }
 
-    /// [`Authority::device_time`] of every domain, in the order they were added.
     pub fn device_times(&self) -> Vec<DeviceTime> {
         (0..self.master.entries.len())
             .filter_map(|d| self.device_time(d as DomainId).ok())
             .collect()
     }
 
-    /// Whether a comparison of two event times `difference` ns apart, resting on `domains`, has
-    /// evidence: each domain must declare a timebase, and its step must be finer than the
-    /// difference.
     pub fn timing(&self, domains: &[DomainId], difference: Time) -> Result<Timing, ClockError> {
         let mut seen: Vec<DomainId> = Vec::new();
         let mut lacking = Vec::new();
@@ -1126,7 +939,6 @@ impl Authority {
         })
     }
 
-    /// The run now: the master's fork point, the schedule and the digests it is taken on.
     pub fn checkpoint(&self) -> ClockCheckpoint {
         ClockCheckpoint {
             master: self.master.checkpoint(),
@@ -1142,9 +954,6 @@ impl Authority {
         }
     }
 
-    /// Back to `checkpoint`, refused when the run's model or assembly digest is not the one it
-    /// was taken on. The inputs the journal delivered after it, and those scheduled since, wait
-    /// again with their stamps: advancing replays the same input sequence.
     pub fn restore(&mut self, checkpoint: &ClockCheckpoint) -> Result<(), ClockError> {
         let model = self.model();
         if checkpoint.model != model {
@@ -1252,7 +1061,6 @@ mod tests {
     use crate::form::Quantity;
     use std::sync::Arc;
 
-    /// A Counter whose `count` input is exposed as port 0 and its `value` output as port 1.
     fn counter() -> Activity {
         let mut a = Activity::new("edges", 64);
         let node = a
@@ -1265,7 +1073,6 @@ mod tests {
         a
     }
 
-    /// A Timer that fires at 200 ns and every 200 ns after: the mechanical update.
     fn mechanics() -> Activity {
         let mut a = Activity::new("mechanics", 64);
         let every = Quantity::seconds(200e-9);
@@ -1403,9 +1210,6 @@ mod tests {
     use lince_wire::stepping::{Advanced, Port, Snapshot, StateHasher, Ty};
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    /// A device on a fixed timebase: at each cycle it samples its input `in` and shows it at its
-    /// output `out` until the next cycle. Its output follows its input one cycle late at most,
-    /// never at the same instant, so it declares no feedthrough.
     struct Sampler {
         name: String,
         period: Time,
@@ -1501,8 +1305,6 @@ mod tests {
         }
     }
 
-    /// A device that hides an instantaneous path: `out = kick && !back`, set the moment an input
-    /// arrives, while declaring no feedthrough. Wired from `out` to `back` it can never settle.
     struct Flip {
         ports: Vec<Port>,
         now: Time,
@@ -1593,7 +1395,6 @@ mod tests {
         }
     }
 
-    /// `n` Timers armed at 200 ns in one activity that may handle one event per advance.
     fn busy(n: u32) -> Activity {
         let mut a = Activity::new("busy", 256);
         let at = Arc::new(devices::timer(Quantity::seconds(200e-9), None).expect("timer"));

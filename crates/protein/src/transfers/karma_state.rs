@@ -1,5 +1,3 @@
-//! Attaches read-only Karma state within a Transfer row's disclosure scope.
-
 use std::collections::BTreeSet;
 
 use serde_json::{Value, to_value};

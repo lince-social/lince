@@ -1,5 +1,3 @@
-//! Fixture B50 (field of bricks) and the container's own proofs.
-
 use super::extract::Products;
 use super::query::{Figure, Route, capsule_contact, drop_figure, walk};
 use super::stencil::{Automaton, Diffusion, TypedField};
@@ -15,14 +13,12 @@ fn add_box(centre: Vec3, half: Vec3) -> Edit {
     }
 }
 
-/// B50's block: one metre wide at one-centimetre samples.
 fn block(width: f32) -> DistanceField {
     let mut f = DistanceField::new(Frame::default(), CM);
     f.apply(add_box(Vec3::splat(width * 0.5), Vec3::splat(width * 0.5)));
     f
 }
 
-/// The sphere carved from the block's top: a bowl 30 cm deep.
 fn bowl() -> Edit {
     Edit {
         op: Op::Subtract,
@@ -33,7 +29,6 @@ fn bowl() -> Edit {
     }
 }
 
-/// The second carve, elsewhere: a bottom corner.
 fn corner() -> Edit {
     Edit {
         op: Op::Subtract,
@@ -44,7 +39,6 @@ fn corner() -> Edit {
     }
 }
 
-/// B50's protected opening: a passage 10 cm square into the block's side.
 fn opening() -> Edit {
     Edit {
         op: Op::Protect,
@@ -219,7 +213,6 @@ fn a_capsule_rests_on_the_carved_floor() {
     at_rest(&f, &p, &w.path);
 }
 
-/// Every place a walk stood is at rest: the capsule there does not overlap the material.
 fn at_rest(f: &DistanceField, p: &Products, path: &[super::query::Rest]) {
     for r in path {
         let (a, b) = FIGURE.segment(r.feet);
@@ -499,8 +492,6 @@ fn an_automaton_grows_a_cross() {
     assert_eq!(t.get([1, 1, 0], 0), 0.0);
 }
 
-/// A planar rule over the eight neighbours of the x–y plane: the sum of the diagonals times ten
-/// plus the sum of the side neighbours.
 struct PlaneSum;
 
 impl super::stencil::Rule for PlaneSum {

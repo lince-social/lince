@@ -1,5 +1,3 @@
-//! One reversible candidate per native owner, shared by the content controls
-//! and desktop supervisor. Design and motion settle in the same private copy.
 use super::{Arc, AtomicBool, Bench, Ordering, Path, Pid, Value, control, json};
 use lince_journal::model::ModelStore;
 use lince_laboratory::geist::{
@@ -49,8 +47,6 @@ pub(super) struct Input {
     pub requirements: Vec<Requirement>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pin: Option<Pins>,
-    /// Recovered from the current owner after Check. Never supplied by a
-    /// serialized request or accepted from a remote controller.
     #[serde(skip)]
     pub authorized_installation: Option<Digest>,
 }
@@ -204,8 +200,6 @@ pub(super) fn browse(store: &ModelStore, args: &Value, guard: Value) -> Result<V
     Ok(json!({"guard":guard,"parts":rows,"part_count":catalog.len(),"next":(end<catalog.len()).then_some(end)}))
 }
 
-/// Resolve every requested port before returning the guard. Guarding a
-/// candidate must neither execute a model nor reserve a worker lease.
 pub(super) fn inspect<B: Bench>(store: &ModelStore, dir: &Path, input: &Input, guard:&mut Value)
     -> Result<Option<Digest>, String> {
     let mut scene = select::<B>(store, input)?;

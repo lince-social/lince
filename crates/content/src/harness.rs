@@ -1,17 +1,3 @@
-//! The headless harness: a stage double, the test protocol, and the "readable" definition
-//! (`02f` §16.2, `05h` §9, `05am` §4).
-//!
-//! **Interim** (DECISIONS.md C-30). The Stage's null host does not yet take pointer, wheel or
-//! input-method input from a test; until it does, this double plays the Stage's part with the
-//! design's semantics so that switching changes nothing in the protocol: transactions are
-//! applied whole; an item keeps its two newest hit maps and a press is tested against the one
-//! whose content has flipped (C12.3); a press carries the region's binding generation; scroll
-//! offsets are the Stage's, clamped, anchored by `ScrollAdjust`, kept at the end by
-//! `ScrollStickEnd`, moved by `ScrollTo`, and reported as `UiEvent::Scroll`; a size the content
-//! asks for becomes a new size serial and `Configure`; what a frame stopped drawing comes back
-//! through the free ring after the next flip (G5). One flat view at zoom 1: one logical px is one
-//! device px.
-
 use crate::access::Access;
 use crate::content::Content;
 use crate::rows::{NIL, NodeIdx, Role};
@@ -27,7 +13,6 @@ use rustc_hash::FxHashMap;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-/// A Stage-owned scroll node.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollNode {
     pub viewport: [f32; 4],
@@ -43,21 +28,16 @@ impl ScrollNode {
     }
 }
 
-/// An inner node as the Stage holds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inner {
     pub parent: u32,
     pub t: [f32; 2],
     pub flags: u32,
     pub scroll: Option<ScrollNode>,
-    /// The turn the Stage gives the node (`PropPatch::Spin`, stage DS-94) — its pivot, rate,
-    /// epoch, radius and whether it stays upright — until a `SetLocal` ends it, and how many
-    /// times one was told.
     pub spin: Option<([f32; 2], f64, lince_wire::Ns, f32, bool)>,
     pub spins_told: u32,
 }
 
-/// A placement with native content.
 #[derive(Clone, Debug, Default)]
 pub struct StageItem {
     pub pos: [f32; 2],
@@ -65,34 +45,26 @@ pub struct StageItem {
     pub serial: u32,
     pub chunks: Vec<ArenaRange>,
     pub summary: Option<ArenaRange>,
-    /// The two newest hit maps with the turn that produced them, newest last.
     pub hit: Vec<(Arc<HitMap>, u64)>,
     pub nodes: FxHashMap<u32, Inner>,
-    /// Inner node, rectangle in its space, the clip around it.
     pub clips: FxHashMap<u32, (u32, [f32; 4], u32)>,
     pub level: Lod,
-    /// The scale the last `Demand` named.
     pub demand_scale: f32,
 }
 
-/// Counters of the double.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DoubleStats {
     pub txns: u64,
     pub frames: u64,
     pub presses: u64,
     pub scroll_events: u64,
-    /// Frames on which a scroll viewport showed content outside its painted range.
     pub blank_frames: u64,
     pub configures: u64,
-    /// Frame requests answered (`UiEvent::Frame`).
     pub frames_answered: u64,
 }
 
-/// The placements of one owner: row key → (item, order, group).
 pub type OwnedRows = FxHashMap<u64, (ItemId, u32, [u32; 2])>;
 
-/// What a wait waits for (`02f` §16.1 `Wait`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Wait {
     Visible(Role, String),
@@ -101,7 +73,6 @@ pub enum Wait {
     Focused(Role, String),
 }
 
-/// The Stage's part, without a GPU.
 pub struct StageDouble {
     pub c: Content,
     pub blocks: Vec<Arc<PlainBlock>>,
@@ -115,52 +86,29 @@ pub struct StageDouble {
     to_free: Vec<FreeMsg>,
     pub ime: Option<ImeState>,
     pub shell: Vec<ShellRequest>,
-    /// The pictures Content sent, by slot: their size and pixels.
     pub images: FxHashMap<u32, ([u32; 2], Arc<[u8]>)>,
-    /// The streams media nodes handed over, by slot (`World::media`): a test plays the Stage
-    /// with them (`StreamSource::poll`, `latch`).
     pub streams: FxHashMap<u32, lince_wire::media::StreamSource>,
-    /// The newest transaction's input acknowledgement.
     pub covered: InputSeq,
     pub stats: DoubleStats,
-    /// Every transaction applied, kept when `keep_txns` is set (tests read them), with the
-    /// glyph lists of the Live chunks they replaced or inserted, by item.
     pub keep_txns: bool,
     pub txns: Vec<Box<Txn>>,
     pub glyph_lists: Vec<(ItemId, lince_wire::GlyphUses)>,
-    /// Time spent in Content (its event handlers, turns and deferred units), not in the double.
     #[cfg(feature = "measure")]
     pub content_ns: u64,
-    /// Content's steps, as the real loop runs them between two looks at input: a turn with the
-    /// events before it, or a deferred unit with the turn that publishes it (ns each; `05ai` §6,
-    /// `05n` §4: at most 0.5 ms). Cleared by whoever reads them.
     #[cfg(feature = "measure")]
     pub steps: Vec<u64>,
-    /// Whether `place` says its demand comes from motion (a card a layout or a pan brings in).
     pub moving: bool,
-    /// View scale of the double's one flat view (zoom): device px per logical px.
     pub zoom: f32,
     next_item: ItemId,
-    /// Placements owned by data-bound views: owner → (key → (item, order, group)).
     pub owned: FxHashMap<ItemId, OwnedRows>,
     pub arrangement: FxHashMap<ItemId, crate::place::Arrangement>,
-    /// Placement requests of applied transactions, for the double's arrangement step.
     placements: Vec<ShellRequest>,
-    /// Frames asked for (`ShellRequest::FrameRequest`), answered at the double's next frame while
-    /// the item is Live, held otherwise.
     pub frame_requests: Vec<ItemId>,
-    /// Last update submitted before the next simulated flip of a Live item.
     presentations: FxHashMap<ItemId, u64>,
-    /// The display's refresh period for frame answers: at most one answer per period (0: at
-    /// every frame of the double).
     pub vblank_ns: u64,
     last_vblank: u64,
-    /// The Areas each owner last declared inside itself (`ShellRequest::Areas`).
     pub areas_of: FxHashMap<ItemId, Vec<crate::place::AreaDef>>,
-    /// The `HOVER` region under the pointer, as the Stage keeps it.
     pub hovered: Option<(ItemId, NodeRef, u32)>,
-    /// What the clipboard offers, by type: a paste gets the first type it asks for that is here,
-    /// or an empty answer (C-127).
     pub clipboard: Vec<(Box<str>, Arc<[u8]>)>,
 }
 
@@ -210,7 +158,6 @@ impl StageDouble {
         &mut self.c.w
     }
 
-    /// Places a native item: the Stage configures it and the views ask for it Live.
     pub fn place(&mut self, item: ItemId, pos: [f32; 2], size: [f32; 2], level: Lod) {
         self.items.insert(
             item,
@@ -237,7 +184,6 @@ impl StageDouble {
         });
     }
 
-    /// A user resize: a new size serial (`05e` §6).
     pub fn resize(&mut self, item: ItemId, size: [f32; 2]) {
         if let Some(it) = self.items.get_mut(&item) {
             it.size = size;
@@ -252,7 +198,6 @@ impl StageDouble {
         }
     }
 
-    /// Changes what the views ask of an item.
     pub fn demand(&mut self, item: ItemId, level: Lod) {
         if let Some(it) = self.items.get_mut(&item) {
             it.level = level;
@@ -281,8 +226,6 @@ impl StageDouble {
         self.steps.push(step);
     }
 
-    /// Runs Content until it is quiet: its turns, its deferred units, and a frame after each
-    /// transaction. Returns the number of transactions applied.
     pub fn pump(&mut self) -> usize {
         let mut n = 0;
         #[cfg(feature = "measure")]
@@ -325,8 +268,6 @@ impl StageDouble {
         n
     }
 
-    /// The Stage's side of placements (C-29): items for spawned rows, targets from the
-    /// arrangement, demand by what the view can read (C3: Live from content scale 0.45).
     fn place_requests(&mut self) {
         use crate::place::Arrangement;
         let reqs: Vec<ShellRequest> = std::mem::take(&mut self.placements);
@@ -472,8 +413,6 @@ impl StageDouble {
         }
     }
 
-    /// The view changed (its zoom, its size): every item's level is worked out again and the
-    /// changes are sent as `Demand` (a zoom sweep, measured).
     pub fn relevel(&mut self) {
         let ids: Vec<ItemId> = self.items.keys().copied().collect();
         let zoom = self.zoom;
@@ -510,7 +449,6 @@ impl StageDouble {
         }
     }
 
-    /// The level of detail the double's view asks of an item (`04c` C3).
     fn level_of(&self, id: ItemId) -> Lod {
         let Some(it) = self.items.get(&id) else {
             return Lod::Hidden;
@@ -529,7 +467,6 @@ impl StageDouble {
         }
     }
 
-    /// A frame flips: what it stopped drawing comes back to Content (G5).
     fn frame(&mut self) {
         self.flipped_turn = self.applied_turn;
         self.stats.frames += 1;
@@ -583,7 +520,6 @@ impl StageDouble {
         }
     }
 
-    /// Applies one transaction whole.
     pub fn apply(&mut self, mut txn: Box<Txn>) {
         self.stats.txns += 1;
         self.applied_turn = txn.turn;
@@ -895,7 +831,6 @@ impl StageDouble {
         }
     }
 
-    /// Origin of inner node `slot` in item space, with the Stage's scroll offsets.
     pub fn node_origin(&self, item: ItemId, slot: u32) -> [f32; 2] {
         let Some(it) = self.items.get(&item) else {
             return [0.0, 0.0];
@@ -925,9 +860,6 @@ impl StageDouble {
         q[0] >= r[0] && q[0] < r[0] + r[2] && q[1] >= r[1] && q[1] < r[1] + r[3]
     }
 
-    /// Whether a prim under clip `clip` draws at item point `p_item`, as the Stage draws it: inside
-    /// the clip and every clip around it (`PropPatch::AddClip`'s `parent`). A clip the Stage was
-    /// never given draws against whatever its table holds there: nothing shows.
     pub fn clip_shows(&self, item: ItemId, clip: u32, p_item: [f32; 2]) -> bool {
         let Some(it) = self.items.get(&item) else {
             return false;
@@ -948,7 +880,6 @@ impl StageDouble {
         false
     }
 
-    /// The hit map a press on `item` is tested against: the newest whose content has flipped.
     fn shown_map(&self, item: ItemId) -> Option<Arc<HitMap>> {
         let it = self.items.get(&item)?;
         it.hit
@@ -959,9 +890,6 @@ impl StageDouble {
             .map(|(m, _)| m.clone())
     }
 
-    /// The pointer moved to `p` (`None`: it left the output): as the Stage does, Content hears
-    /// when the `HOVER` region under it changes, once for the region left and once for the one
-    /// entered, and nothing for motion inside one.
     pub fn hover(&mut self, p: Option<[f32; 2]>) {
         let now = p
             .and_then(|p| self.hit(p))
@@ -991,16 +919,11 @@ impl StageDouble {
         self.pump();
     }
 
-    /// Hit test at a device point for a press or hover: the topmost item, then its regions
-    /// (`02e` §10.2). An item is transparent where it has no region; scroll regions catch the
-    /// wheel only, so a press passes through them to the regions below.
     pub fn hit(&self, p: [f32; 2]) -> Option<(ItemId, NodeRef, u32, [f32; 2], u32)> {
         self.hit_for(p, false)
             .map(|(id, r, q)| (id, r.target, r.bind_gen, q, r.flags))
     }
 
-    /// The topmost item under `p` with a region there, for the wheel (scroll regions only) or
-    /// for presses and hover (every other region), as the Stage tests it.
     fn hit_for(&self, p: [f32; 2], wheel: bool) -> Option<(ItemId, HitRegion, [f32; 2])> {
         let mut ids: Vec<ItemId> = self.items.keys().copied().collect();
         ids.sort_unstable_by(|a, b| b.cmp(a));
@@ -1024,10 +947,6 @@ impl StageDouble {
         None
     }
 
-    /// The topmost region of `map` under the item-space point `p` (later regions lie above
-    /// earlier ones). A scroll region (C-41) names its scroller node and lives in the
-    /// scroller's unscrolled viewport space, its parent's; every other region lives in its
-    /// node's space and is hit only inside its clip.
     fn region_at(
         &self,
         item: ItemId,
@@ -1065,8 +984,6 @@ impl StageDouble {
         None
     }
 
-    /// A click at a device point: press and release through the hit test, with the binding
-    /// generation of the region the user saw.
     pub fn click_at(&mut self, p: [f32; 2]) -> bool {
         let Some((item, node, bind_gen, local, _)) = self.hit(p) else {
             return false;
@@ -1108,7 +1025,6 @@ impl StageDouble {
         true
     }
 
-    /// A key for the focused item, with the text the Stage's keymap gives it.
     pub fn key(&mut self, ks: u32, mods: Mods, text: Option<&str>) {
         let Some(item) = self.focus else {
             return;
@@ -1127,7 +1043,6 @@ impl StageDouble {
         });
     }
 
-    /// Types `s`, one key per character.
     pub fn type_keys(&mut self, s: &str) {
         for ch in s.chars() {
             let ks = if (ch as u32) < 0x100 {
@@ -1139,7 +1054,6 @@ impl StageDouble {
         }
     }
 
-    /// An input-method event for the focused item.
     pub fn ime(&mut self, ev: ImeEvent) {
         let Some(item) = self.focus else {
             return;
@@ -1153,11 +1067,6 @@ impl StageDouble {
         });
     }
 
-    /// Wheel over a device point, `dy` px (the Stage's 24 px per line): the topmost region under
-    /// it that takes the wheel decides. A region that asked for it (`WHEEL`) sends it to Content;
-    /// a scroll region names a scroller node, and from it the nearest scroller outward that can
-    /// still move takes the step and Content is told the new offset. At the limit the wheel
-    /// stops there; it never zooms. Returns whether a region caught it.
     pub fn wheel(&mut self, p: [f32; 2], dy: f32) -> bool {
         let Some((id, r, q)) = self.hit_for(p, true) else {
             return false;
@@ -1210,7 +1119,6 @@ impl StageDouble {
         true
     }
 
-    /// The Stage's offset of a scroll node.
     pub fn scroll_offset(&self, item: ItemId, slot: u32) -> Option<f32> {
         self.items
             .get(&item)?
@@ -1237,8 +1145,6 @@ impl StageDouble {
         out
     }
 
-    /// Every prim an item draws at its level, in draw order, with its node's origin in item
-    /// space.
     pub fn prims(&self, item: ItemId) -> Vec<(Prim, [f32; 2])> {
         let Some(it) = self.items.get(&item) else {
             return Vec::new();
@@ -1258,7 +1164,6 @@ impl StageDouble {
         out
     }
 
-    /// Glyph prims drawn by an item.
     pub fn glyph_count(&self, item: ItemId) -> usize {
         self.prims(item)
             .iter()
@@ -1267,7 +1172,6 @@ impl StageDouble {
     }
 }
 
-/// Why a text is not readable (`05am` §4: the five failures it rejects by name).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unreadable {
     Missing,
@@ -1277,7 +1181,6 @@ pub enum Unreadable {
     Covered,
 }
 
-/// The result of the readable check.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Readable {
     pub glyphs: u32,
@@ -1312,16 +1215,13 @@ fn contrast(a: u32, b: u32) -> f32 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-/// Canvas background behind items that draw no opaque box.
 pub const CANVAS: u32 = crate::style::rgba(30, 33, 40, 255);
 
 impl StageDouble {
-    /// Attaches a test session: the accessibility tree with its name index.
     pub fn attach(&mut self) {
         self.attach_as(Access::attach(true));
     }
 
-    /// Attaches the test protocol as a screen reader is: texts get their runs too (C-130).
     pub fn attach_reader(&mut self) {
         self.attach_as(Access::attach_reader());
     }
@@ -1340,12 +1240,10 @@ impl StageDouble {
         self.c.access.as_ref()
     }
 
-    /// `find(name, role)`: an index lookup (`02f` §16.2).
     pub fn find(&self, role: Role, name: &str) -> Option<NodeIdx> {
         self.access()?.find(role, name)
     }
 
-    /// The device rectangle of a row: its box through its owner's node, with scroll offsets.
     pub fn node_rect(&self, n: NodeIdx) -> Option<[f32; 4]> {
         let w = &self.c.w;
         if !w.rows.is_live(n) {
@@ -1378,8 +1276,6 @@ impl StageDouble {
         Some([it.pos[0] + o[0] + p[0], it.pos[1] + o[1] + p[1], b.w, b.h])
     }
 
-    /// `Click`: resolves the control by name, takes the centre of its region and synthesises
-    /// the press and release through the hit test, so the real routing is exercised.
     pub fn click(&mut self, role: Role, name: &str) -> Result<(), String> {
         let n = self
             .find(role, name)
@@ -1397,18 +1293,15 @@ impl StageDouble {
         Ok(())
     }
 
-    /// `Text`: enters through the input-method commit path (`02e` §10.2).
     pub fn text(&mut self, s: &str) {
         self.ime(ImeEvent::Commit { text: s.into() });
         self.pump();
     }
 
-    /// A key with no modifiers.
     pub fn press(&mut self, ks: u32) {
         self.press_key(ks, Mods(0));
     }
 
-    /// Number of arrows in the newest edge set `owner` published.
     pub fn edges_of(&self, owner: ItemId) -> Option<usize> {
         self.shell.iter().rev().find_map(|r| match r {
             ShellRequest::SetEdges { owner: o, edges } if *o == owner => Some(edges.len()),
@@ -1416,7 +1309,6 @@ impl StageDouble {
         })
     }
 
-    /// Rules Content sent to Dynamics, as the size of each Area's filter (`None`: no filter).
     pub fn rules_sent(&self) -> Vec<Option<usize>> {
         self.c
             .w
@@ -1433,7 +1325,6 @@ impl StageDouble {
             .collect()
     }
 
-    /// `Key`.
     pub fn press_key(&mut self, ks: u32, mods: Mods) {
         let text = match ks {
             keysym::RETURN
@@ -1470,8 +1361,6 @@ impl StageDouble {
         }
     }
 
-    /// A row is visible when its item is shown and its box has a non-empty part inside the item,
-    /// inside every scroll viewport above it, and on the output.
     pub fn visible(&self, n: NodeIdx) -> bool {
         let Some(r) = self.node_rect(n) else {
             return false;
@@ -1504,7 +1393,6 @@ impl StageDouble {
         x1 > x0 && y1 > y0
     }
 
-    /// `Wait`: re-evaluated at the end of turns, with a deadline in turns.
     pub fn wait(&mut self, wait: Wait, turns: u32) -> Result<(), String> {
         for _ in 0..turns.max(1) {
             if self.holds(&wait) {
@@ -1519,10 +1407,6 @@ impl StageDouble {
         }
     }
 
-    /// The "readable" definition (`05am` §4) evaluated on what Content published, with no GPU:
-    /// glyph prims inside the control's box, rasterised on the CPU at the size shown; ink against
-    /// the nearest opaque prim beneath; pixels inside the output, the clip and not under an
-    /// opaque prim drawn later.
     pub fn readable(&mut self, n: NodeIdx) -> Readable {
         let none = Readable {
             glyphs: 0,
@@ -1650,7 +1534,6 @@ impl StageDouble {
     }
 }
 
-/// A headless Content with one block of plain memory and plain tables, over `fonts`.
 pub fn headless_content(
     fonts: Arc<lince_wire::FontDb>,
 ) -> Result<(Content, Arc<PlainBlock>), String> {

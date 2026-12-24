@@ -1,24 +1,3 @@
-//! The ESP32-C3 chain as the Program runs it (Ailuros 14, the second checkbox: "Run Cargo and build
-//! scripts as explicit isolated jobs").
-//!
-//! [`super::steps`] describes three jobs; this runs them, each as **its own confined job** through
-//! the worker's reviewed adapters ([`lince_worker::tool::run`]) and the bounded-worker shim:
-//!
-//! 1. `cargo.vendor`, the only job granted a network, fetches the locked graph into `vendor/`. A
-//!    registry already there from an earlier fetch is kept and no network job runs.
-//! 2. `cargo.build` compiles offline and `--locked` against it. Build scripts run inside this job,
-//!    under its confinement, never in the Program.
-//! 3. `espflash.save-image` turns the ELF into the merged flash map.
-//!
-//! The image is then adopted and validated by [`super::adopt_build`]. Nothing here installs: a
-//! produced image is not evidence that anything was installed, and the only way to a device is the
-//! authorized device adapter ([`crate::project::install`]).
-//!
-//! **Refused before any job** ([`plan`]): a project whose board is not the C3 (the S3 keeps its
-//! ESP-IDF worker, and a C3 request never reaches it), a step whose capability has no selected
-//! program, a selected program that is absent, one of the S3's ESP Rust toolchain
-//! ([`super::own_toolchain`]), and one whose version is not reviewed.
-
 mod registry;
 pub use registry::{Cache, Fetch};
 
@@ -35,12 +14,8 @@ use crate::project::{Artifact, board, regular_bytes};
 
 use super::{Step, adopt_build, steps, tree};
 
-/// The largest linked program or merged image read back from a job.
 const MAX_IMAGE: u64 = 64 * 1024 * 1024;
 
-/// What a chain runs with: the builder's tool selections, the bounded-worker shim the jobs are
-/// confined by, a scratch folder for their staging, the admission budget, the cancellation and
-/// the content store their outputs are adopted into.
 pub struct Jobs<'a> {
     pub tools: &'a Profile,
     pub shim: &'a Path,
@@ -50,8 +25,6 @@ pub struct Jobs<'a> {
     pub store: &'a mut dyn Adopt,
 }
 
-/// One step of a chain as it ran: its capability, the provider version the worker reported, what
-/// the kernel held, the tool's own diagnostics, or why it did not need to run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ran {
     pub capability: String,
@@ -61,8 +34,6 @@ pub struct Ran {
     pub skipped: Option<String>,
 }
 
-/// The steps of `root`'s chain, once every one of them can run: the project is a C3 project whose
-/// build is described, and each step's capability has a selected, present and reviewed program.
 pub fn plan(root: &Path, tools: &Profile) -> Result<Vec<Step>> {
     let chip = board(root)?.chip()?;
     if chip != Chip::Esp32C3 {
@@ -96,16 +67,12 @@ pub fn plan(root: &Path, tools: &Profile) -> Result<Vec<Step>> {
     Ok(steps)
 }
 
-/// How large a firmware project the Cargo jobs are handed may be: the whole tree counts as one
-/// input, bounded by its own files ([`super::TREE_FILES`]), 1 MiB a member and the default bytes
-/// and path length, never by the launcher's handle count.
 const TREE_LIMITS: lince_worker::closure::Limitsx = lince_worker::closure::Limitsx {
     max_files: super::TREE_FILES,
     max_file_bytes: 1024 * 1024,
     ..lince_worker::closure::Limitsx::DEFAULT
 };
 
-/// The project tree the Cargo jobs are handed: exactly what [`tree`] names.
 fn closure_of(root: &Path, cache: Option<&Cache>) -> Result<(Closure, registry::Registry)> {
     let files = tree(root, Chip::Esp32C3)?;
     let lock = files.get("Cargo.lock").ok_or("Missing Cargo.lock.")?;
@@ -119,9 +86,6 @@ fn closure_of(root: &Path, cache: Option<&Cache>) -> Result<(Closure, registry::
     Ok((closure, registry))
 }
 
-/// Runs `root`'s chain, each step its own isolated job, and adopts the image it produced. Any
-/// step that does not complete ends the chain with the worker's own words, and nothing is
-/// adopted.
 pub fn build(
     root: &Path,
     jobs: Jobs,
@@ -258,8 +222,6 @@ pub fn build(
     Ok((artifact, ran))
 }
 
-/// Runs the host tests of the project folder `root` ([`super::host::run`]) from the files it
-/// keeps: its toolchain pin and its portable sources.
 pub fn host_tests(root: &Path, jobs: Jobs) -> Result<(Vec<(String, bool)>, Ran)> {
     let mut project = BTreeMap::new();
     for path in super::emulation::INPUTS {
@@ -272,9 +234,6 @@ pub fn host_tests(root: &Path, jobs: Jobs) -> Result<(Vec<(String, bool)>, Ran)>
 mod tests {
     use super::*;
 
-    /// 14, the second checkbox: before any job starts, a chain is refused for an S3 project, for a
-    /// capability with no selected program, for an absent program and for an unreviewed version.
-    /// Nothing here runs Cargo, a build script or espflash.
     #[test]
     fn a_chain_is_refused_before_any_job_without_reviewed_present_programs() {
         let scratch = tempfile::tempdir().unwrap();
@@ -303,11 +262,6 @@ mod tests {
         assert!(unreviewed.contains("0.0.1"), "{unreviewed}");
     }
 
-    /// 14, existing projects: "Verify that a C3 request cannot silently use it." The S3's known
-    /// regression runs on its own worker, the ESP Rust toolchain `espup` installs; its `cargo`
-    /// states a reviewed 1.93 too. Every C3 Cargo job (the chain, the host tests, the emulation
-    /// build) refuses it before any job, by its name or by its Xtensa targets, and takes the C3's
-    /// own toolchain. Nothing here runs a program.
     #[test]
     fn a_c3_job_never_runs_on_the_s3_esp_rust_toolchain() {
         let scratch = tempfile::tempdir().unwrap();

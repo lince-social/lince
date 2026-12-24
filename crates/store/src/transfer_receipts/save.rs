@@ -1,5 +1,3 @@
-//! Commit receipt versions, audit Facts, and request IDs in one transaction.
-
 use chrono::{DateTime, Utc};
 use nucleus::{
     Cause, NewFact, RecordKind,

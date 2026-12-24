@@ -1,27 +1,3 @@
-//! Navigating as a supplied character (Workspace stage 035: Character starter 05.T14, D05.6,
-//! DEX.2).
-//!
-//! ```text
-//! a participant claims a copy of the starter character ── Navigation: the movement owner
-//!     drive(intent) ── bounded speed, acceleration and turn ── a capsule walked against the
-//!     room's distance field (stage 032a's query-only support: step-up, slope limit, snap to
-//!     the floor; no solver island, no rigid body)
-//!     presence() ── a bounded update (Presence::BYTES) for the others
-//! each participant's own View ── first person, third person (pulled in front of whatever
-//!     stands between the head and the camera) or free fly; it reads a body, never moves one
-//! a remote participant's Remote ── the owner's presence, latest by sequence, nonphysical
-//! ```
-//!
-//! The camera, the movement owner and the remote presence are three separate things: switching a
-//! view or flying it moves no body; only the owner's intents move the body; applying a presence
-//! update moves neither the observer's camera nor anything that collides.
-//!
-//! **D05.6.** The selected design names Rapier's kinematic character controller against
-//! query-only colliders, *or a capsule against the distance field of stage 032a*. This module
-//! takes the second: [`crate::field::query::walk`] and `drop_figure` are the controller (capsule,
-//! step-up, slope limit, snap to ground), and nothing is added to a physics world, so the count
-//! of new solver starts is zero by construction.
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::Document;
@@ -33,21 +9,14 @@ use crate::field::query::{Figure, Route, drop_figure, walk};
 use crate::field::{DistanceField, Edit, Frame, Op, Shape};
 use crate::math::Vec3;
 
-/// The room's sample, metres.
 pub const SAMPLE: f32 = 0.125;
-/// The longest turn a drive takes, seconds.
 pub const MAX_DT: f32 = 0.1;
-/// How far a body may fall in one turn before it counts as unsupported, metres.
 pub const FALL: f32 = 0.5;
-/// What a third-person camera keeps between itself and what it was pulled in front of, metres.
 pub const CAMERA_MARGIN: f32 = 0.1;
 
-/// Someone in the place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Participant(pub u64);
 
-/// The character's source-defined anchors (05.T14), in its own frame: the horizontal forward,
-/// up, the eye's height and the feet's height above its origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Anchors {
     pub forward: [f32; 2],
@@ -57,9 +26,6 @@ pub struct Anchors {
 }
 
 impl Anchors {
-    /// The supplied starter character's anchors, read from its definition in `doc`: the eye at
-    /// its head anchor's height, forward away from its back anchor, the feet at its body's origin,
-    /// up along +Z (the document's up). `None` when the document does not hold the character.
     pub fn of_starter(doc: &Document) -> Option<Anchors> {
         let ids = Starter::ids();
         let character = doc.definitions.get(&ids.character)?;
@@ -80,23 +46,17 @@ impl Anchors {
     }
 }
 
-/// The bounded movement settings (05.T14).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {
-    /// Metres a second.
     pub speed: f32,
-    /// Metres a second, a second.
     pub accel: f32,
-    /// Degrees a second.
     pub turn: f32,
     pub step: f32,
-    /// The steepest floor, degrees.
     pub slope: f32,
     pub radius: f32,
     pub height: f32,
 }
 
-/// The starter character's settings: a walk, not a run.
 pub const STARTER_LIMITS: Limits = Limits {
     speed: 1.4,
     accel: 3.0,
@@ -118,36 +78,27 @@ impl Limits {
     }
 }
 
-/// Whether a body stands on something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Support {
     Standing,
-    /// It stopped: the reason the walk gave.
     Blocked(&'static str),
-    /// Nothing to stand on where it is: shown as such, never invented (05.T14's visible
-    /// reconciliation). It does not move until it is placed on support again.
     Missing,
 }
 
-/// A controlled character's body.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Body {
     pub occurrence: SlotId,
     pub feet: Vec3,
-    /// Radians from +X about +Z.
     pub heading: f32,
     pub velocity: [f32; 2],
     pub support: Support,
 }
 
 impl Body {
-    /// Its horizontal forward.
     pub fn forward(&self) -> [f32; 2] {
         [self.heading.cos(), self.heading.sin()]
     }
 
-    /// What it shows: walking or standing. The supplied character brings no clips, so either
-    /// is its supplied pose (05.T14: presentation only where clips support it).
     pub fn presentation(&self) -> &'static str {
         let v = self.velocity;
         if (v[0] * v[0] + v[1] * v[1]).sqrt() > 0.05 {
@@ -158,25 +109,18 @@ impl Body {
     }
 }
 
-/// A participant's wish for its body this turn, each axis from −1 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Intent {
     pub forward: f32,
     pub strafe: f32,
-    /// Positive turns left (counter-clockwise seen from above).
     pub turn: f32,
 }
 
-/// Why a navigation action was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// The occurrence is not a copy of the supplied character.
     NotACharacter,
-    /// Someone else moves it.
     NotOwner { owner: Participant },
-    /// Nobody controls it.
     Unclaimed,
-    /// An intent that is not finite.
     BadInput,
 }
 
@@ -191,11 +135,9 @@ impl std::fmt::Display for Refused {
     }
 }
 
-/// The room's support: a distance field and its collision products, query only.
 pub struct Room {
     field: DistanceField,
     products: Products,
-    /// The blocks it was built from: name, centre, half size, support or opening.
     pub blocks: Vec<(&'static str, Vec3, Vec3, bool)>,
 }
 
@@ -208,7 +150,6 @@ impl std::fmt::Debug for Room {
 }
 
 impl Room {
-    /// A room of `blocks` (centre, half size; `true` support, `false` an opening carved after).
     pub fn new(blocks: Vec<(&'static str, Vec3, Vec3, bool)>) -> Room {
         let mut field = DistanceField::new(Frame::default(), SAMPLE);
         for (_, centre, half, _) in blocks.iter().filter(|b| b.3) {
@@ -238,8 +179,6 @@ impl Room {
         }
     }
 
-    /// The starter's room (fixture B41's local subset): a floor from y = −3 to 7, a wall across
-    /// it at y = 2 with a doorway 1.2 m wide and 2.2 m high, and a step 0.2 m high from y = 4 to 5.
     pub fn starter() -> Room {
         Room::new(vec![
             (
@@ -273,7 +212,6 @@ impl Room {
         &self.field
     }
 
-    /// Where `figure` would rest at (`x`, `y`) from `z`, if anything holds it.
     fn rest(&self, figure: &Figure, at: Vec3) -> Option<Vec3> {
         drop_figure(
             &self.field,
@@ -286,15 +224,8 @@ impl Room {
     }
 }
 
-/// What [`walk`] says when a column along the way has no floor flat enough within a step.
 const NO_FLOOR: &str = "no walkable floor within a step";
 
-/// A vertical face lower than a step (a kerb, the step of the starter's room) leaves the column
-/// at its edge without a floor flat enough, so [`walk`] stops there: the span voxelisation finds
-/// only the face's slope. The figure steps over that one column when a column just past it, along
-/// the way to `toward`, has a floor within a step up or a fall of `from`; it is lowered onto it.
-/// The reach stays under the capsule's diameter, so no wall is stepped through: a resting capsule
-/// stands at least its radius before any face, and must stand at least its radius past it.
 fn step_over(room: &Room, figure: &Figure, from: Vec3, toward: [f32; 2]) -> Option<Vec3> {
     let (dx, dy) = (toward[0] - from.x, toward[1] - from.y);
     let len = (dx * dx + dy * dy).sqrt();
@@ -331,7 +262,6 @@ fn step_over(room: &Room, figure: &Figure, from: Vec3, toward: [f32; 2]) -> Opti
     None
 }
 
-/// The place's movement owners and their bodies: what the owner's process holds.
 #[derive(Debug)]
 pub struct Navigation {
     anchors: Anchors,
@@ -339,7 +269,6 @@ pub struct Navigation {
     owners: BTreeMap<SlotId, Participant>,
     bodies: BTreeMap<SlotId, Body>,
     seq: u64,
-    /// Bodies added to a physics world by navigation: none, ever (D05.6).
     pub solver_starts: u64,
 }
 
@@ -367,9 +296,6 @@ impl Navigation {
         self.bodies.get(&occurrence)
     }
 
-    /// `who` takes control of `occurrence`, a copy of the supplied character in `doc`. Its body
-    /// starts where the copy stands, facing its source forward turned by the copy's pose, and is
-    /// set on the floor; with nothing under it, it is `Missing`.
     pub fn claim(
         &mut self,
         doc: &Document,
@@ -409,7 +335,6 @@ impl Navigation {
         Ok(body)
     }
 
-    /// `who` lets go of `occurrence`.
     pub fn release(&mut self, who: Participant, occurrence: SlotId) -> Result<(), Refused> {
         match self.owner(occurrence) {
             None => Err(Refused::Unclaimed),
@@ -422,7 +347,6 @@ impl Navigation {
         }
     }
 
-    /// One turn of `who`'s intent for `occurrence`, over `dt` seconds (at most [`MAX_DT`]).
     pub fn drive(
         &mut self,
         room: &Room,
@@ -506,7 +430,6 @@ impl Navigation {
         Ok(*body)
     }
 
-    /// The owner's presence update for `occurrence`, numbered after the last one.
     pub fn presence(&mut self, occurrence: SlotId) -> Option<Presence> {
         let owner = self.owner(occurrence)?;
         let body = *self.bodies.get(&occurrence)?;
@@ -529,7 +452,6 @@ fn wrap(a: f32) -> f32 {
     if r > std::f32::consts::PI { r - tau } else { r }
 }
 
-/// A body's presence for the others: bounded, nonphysical (05.T14's presence transport).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Presence {
     pub occurrence: SlotId,
@@ -541,7 +463,6 @@ pub struct Presence {
 }
 
 impl Presence {
-    /// Every update is this long.
     pub const BYTES: usize = 16 + 8 + 8 + 12 + 4 + 1;
 
     pub fn encode(&self) -> [u8; Presence::BYTES] {
@@ -583,18 +504,14 @@ impl Presence {
     }
 }
 
-/// A remote participant's picture of the others' characters: the latest update of each, by
-/// sequence. It moves nothing that collides and no camera.
 #[derive(Debug, Default)]
 pub struct Remote {
     seen: BTreeMap<SlotId, Presence>,
     pub applied: u64,
-    /// Updates older than or equal to one already seen, or malformed.
     pub dropped: u64,
 }
 
 impl Remote {
-    /// Applies one update's bytes; `false` when it was dropped.
     pub fn apply(&mut self, bytes: &[u8]) -> bool {
         let Some(p) = Presence::decode(bytes) else {
             self.dropped = self.dropped.saturating_add(1);
@@ -614,25 +531,18 @@ impl Remote {
     }
 }
 
-/// How a participant's own camera follows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mode {
-    /// At the eye anchor, looking along the body's forward.
     FirstPerson,
-    /// Behind and above the head, looking at it, pulled in front of what stands between.
     ThirdPerson { distance: f32, height: f32 },
-    /// Free: moved by the participant alone; it follows no body.
     Fly,
 }
 
-/// A participant's own camera: local, never shared, never moving a body.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     pub mode: Mode,
     pub at: Vec3,
-    /// Unit.
     pub look: Vec3,
-    /// The last follow pulled the camera in front of the room's geometry.
     pub obstructed: bool,
 }
 
@@ -646,19 +556,16 @@ impl View {
         }
     }
 
-    /// Another way of following; the camera moves at the next follow, no body moves.
     pub fn switch(&mut self, mode: Mode) {
         self.mode = mode;
     }
 
-    /// Moves a free camera; a following one stays.
     pub fn fly(&mut self, by: Vec3) {
         if self.mode == Mode::Fly {
             self.at += by;
         }
     }
 
-    /// Follows `body` by its `anchors`, the camera kept on the near side of the room's geometry.
     pub fn follow(&mut self, room: &Room, body: &Body, anchors: &Anchors) {
         let [fx, fy] = body.forward();
         let forward = Vec3::new(fx, fy, 0.0);

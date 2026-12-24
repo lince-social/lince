@@ -1,5 +1,3 @@
-//! Fixed-scale decimals and bounded exact numbers.
-
 use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};

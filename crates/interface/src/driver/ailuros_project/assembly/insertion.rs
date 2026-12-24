@@ -1,5 +1,3 @@
-//! A saved board insertion starts at the offered position and finishes at
-//! the nominal installed pose. Sweep every body continuously between points.
 use super::{
     super::studies::{
         Field, Key,

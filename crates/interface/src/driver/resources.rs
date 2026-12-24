@@ -1,19 +1,3 @@
-//! What each element holds (the Laboratory's "Sand resources"): a table of the elements with what Content keeps for each and how
-//! the Stage holds its placement, sorted, eight to a page, each with its start-up issues.
-//!
-//! **What is counted.** Per element, on the Content thread ([`capture`]): its live rows, the
-//! bytes of the text they show, its fields, its rows that take input, its lists, the queries it
-//! owns with the Records they hold, and the cards it places. From the Stage thread
-//! ([`crate::adding::Adder::standing`], merged by [`stand`]): the Stage workspace of its
-//! placement, whether it is hidden, what moves it and whether it moved within the last second.
-//! Time and memory per element are not measured: the memory audit (`memory::audit`, the
-//! `resources` step) has the process's totals.
-//!
-//! **Start-up issues.** An element that did not come up says why: nothing builds it (a kind this
-//! program does not know), it is shown and not built yet, a query of its own ended with a reason
-//! (failed) or still loads its first result (waiting). A text that did not save is named with the
-//! store's count, not per element: a Record's save state belongs to the Record.
-
 use std::collections::HashMap;
 
 use lince_content::world::World;
@@ -21,22 +5,18 @@ use serde_json::json;
 
 use crate::adding::Standing;
 
-/// How many elements a page lists.
 pub const PAGE: usize = 8;
 
-/// Why an element did not come up, or what it waits for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Issue {
     pub failed: bool,
     pub reason: String,
 }
 
-/// One element's counts.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Element {
     pub item: u32,
     pub name: String,
-    /// Its rows exist (it is shown at full detail, or was within the last seconds).
     pub built: bool,
     pub rows: usize,
     pub text_bytes: usize,
@@ -46,23 +26,19 @@ pub struct Element {
     pub queries: usize,
     pub records: usize,
     pub cards: usize,
-    /// How the Stage holds its placement; `None` until the Stage answered, or when it has none.
     pub standing: Option<Standing>,
     pub issues: Vec<Issue>,
 }
 
-/// The table and the totals above it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
     pub elements: Vec<Element>,
     pub built: usize,
     pub rows: usize,
     pub queries: usize,
-    /// Texts whose last save was refused (the store's count).
     pub save_errors: usize,
 }
 
-/// What the table is sorted by, largest first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sort {
     #[default]
@@ -101,8 +77,6 @@ impl Sort {
     }
 }
 
-/// What Content holds for each element that is not a backdrop, read on the Content thread. The
-/// Stage's part of each row is empty until [`stand`].
 pub fn capture(w: &World) -> Snapshot {
     let mut elements: HashMap<u32, Element> = HashMap::new();
     for it in w.items.values().filter(|it| !it.presentational) {
@@ -190,7 +164,6 @@ pub fn capture(w: &World) -> Snapshot {
     }
 }
 
-/// The table with the Stage's answers: one per item of `items`, in order.
 pub fn stand(snapshot: &Snapshot, items: &[u32], answers: &[Option<Standing>]) -> Snapshot {
     let mut next = snapshot.clone();
     for (item, answer) in items.iter().zip(answers) {
@@ -201,8 +174,6 @@ pub fn stand(snapshot: &Snapshot, items: &[u32], answers: &[Option<Standing>]) -
     next
 }
 
-/// The elements in the table's order: a failed start first, then the sort's value, largest first,
-/// then the item.
 fn ordered(snapshot: &Snapshot, sort: Sort) -> Vec<&Element> {
     let mut rows: Vec<&Element> = snapshot.elements.iter().collect();
     let failed = |e: &Element| e.issues.iter().any(|i| i.failed);
@@ -215,12 +186,10 @@ fn ordered(snapshot: &Snapshot, sort: Sort) -> Vec<&Element> {
     rows
 }
 
-/// How many pages the table has.
 pub fn pages(snapshot: &Snapshot) -> usize {
     snapshot.elements.len().div_ceil(PAGE).max(1)
 }
 
-/// The page's lines: the totals, then each element's name, counts, standing and start-up issues.
 pub fn lines(snapshot: &Snapshot, sort: Sort, page: usize) -> Vec<String> {
     let pages = pages(snapshot);
     let page = page % pages;
@@ -266,7 +235,6 @@ pub fn lines(snapshot: &Snapshot, sort: Sort, page: usize) -> Vec<String> {
     lines
 }
 
-/// The table as the exported results carry it.
 pub fn exported(snapshot: &Snapshot) -> serde_json::Value {
     let elements: Vec<serde_json::Value> = snapshot
         .elements

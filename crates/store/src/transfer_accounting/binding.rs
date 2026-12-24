@@ -1,5 +1,3 @@
-//! Resolve a reviewed Record, unit, and formula against the current Transfer state.
-
 use nucleus::{
     fact::sha256_hex,
     transfer::{
@@ -16,48 +14,27 @@ use crate::{
     StoreError, concepts::conversion_ratio_on, transfer_delivery::RemoteApplicationHandoffRow,
 };
 
-/// The public Transfer context and the private Record being reviewed.
 #[derive(Debug)]
 pub struct Binding<'a> {
-    /// Transfer identifier.
     pub transfer: &'a str,
-    /// Exchange whose policy applies.
     pub exchange: &'a str,
-    /// Occurrence supplying legacy policy and prior applications, when known.
     pub occurrence: Option<&'a str>,
-    /// Person whose policy and applications apply.
     pub person: &'a str,
-    /// Reviewed destination when known.
     pub record: Option<&'a str>,
-    /// Unit of the canonical quantity, if present.
     pub unit: Option<&'a str>,
-    /// Use the outgoing default where no policy applies.
     pub outgoing: bool,
 }
 
-/// Resolved application formula and the evidence used to review it.
 #[derive(Clone, Debug, Serialize)]
 pub struct Effective {
-    /// Resolved private Record, if any.
     pub record: Option<String>,
-    /// Validated formula including any canonical-to-local conversion.
     pub formula: String,
-    /// Hash covering the formula and any policy or unit binding.
     pub formula_hash: String,
-    /// Policy revision, or zero for a default.
     pub version: u64,
-    /// Explicit private policy, when one exists.
     pub policy: Option<Policy>,
-    /// Unit of the resulting local quantity, if present.
     pub unit: Option<String>,
 }
 
-/// Resolve the effective formula and Record for a reviewed application.
-///
-/// # Errors
-///
-/// Returns an error if the Record or unit changed after review or partial
-/// application, the units cannot be converted, or the policy or read fails.
 pub async fn effective(pool: &SqlitePool, binding: &Binding<'_>) -> Result<Effective, StoreError> {
     effective_on(&mut *pool.acquire().await?, binding).await
 }
@@ -175,11 +152,6 @@ pub(crate) async fn effective_with_policy_on(
     })
 }
 
-/// Resolve the current exchange for an application handoff.
-///
-/// # Errors
-///
-/// Returns an error if the exchange is unavailable or the lookup fails.
 pub async fn handoff_exchange(
     pool: &SqlitePool,
     handoff: &RemoteApplicationHandoffRow,
@@ -193,11 +165,6 @@ pub async fn handoff_exchange(
     .await
 }
 
-/// Find the Promise's exchange from the local or active remote Transfer.
-///
-/// # Errors
-///
-/// Returns an error if neither source provides an exchange or a query fails.
 pub async fn exchange_for_promise(
     pool: &SqlitePool,
     transfer: &str,

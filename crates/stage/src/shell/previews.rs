@@ -1,29 +1,3 @@
-//! Live previews of workspaces in rectangles of an output (design: `05t` §8 "several views of one
-//! scene", `05ac` §3 Overview's cards; DECISIONS.md DS-76).
-//!
-//! An element (Overview) asks for a workspace to show in a rectangle of one of its nodes
-//! (`ShellRequest::Preview`). The Stage shows it with a view of that workspace — the slide's strip
-//! machinery (DS-55): an ordinary view of a rectangle of the output, put on and taken off, one
-//! visible list and one command list over the same chunks and tables:
-//!
-//! - **Where.** The node's rectangle as the element shows it on its output, cut by the clip the
-//!   element names (a scrolled list's viewport) and by the output; placed again once a turn while
-//!   any preview exists, so it follows the element as it moves and scrolls. Taken off while
-//!   nothing of it shows (scrolled away, the element hidden), put back when it shows; its view is
-//!   kept for the next preview, as the strip's is.
-//! - **What.** The workspace's whole content with a margin, fitted into the rectangle when the
-//!   preview is first shown and when the rectangle's size changes (not when its rows move: they
-//!   move inside the preview, live). The part of the rectangle that shows keeps the fitted camera's
-//!   mapping, so a card scrolled half out shows half its preview, not a smaller one.
-//! - **Nothing built.** The view asks Content for nothing (`View::preview`: no demand), so rows are
-//!   drawn as they already are: built content, summaries, the Stage's own labelled boxes.
-//! - **Above the screen layer.** Listed after the output's other views, drawn over the element
-//!   with no background of its own; never hit — presses reach the element under it (Overview's
-//!   buttons over the items). Overlay-kind, so no canvas lookup takes it for the output's canvas.
-//!
-//! Cost: O(previews) once a turn while any exists, nothing otherwise; fitting is O(rows of the
-//! workspace), once per preview shown or resized.
-
 use crate::geom::{DRect, IRect};
 use crate::host::Host;
 use crate::shell::placements::{Row, pl_flags};
@@ -32,56 +6,32 @@ use crate::stage::Stage;
 use lince_wire::ItemId;
 use lince_wire::screen::CoverRect;
 
-/// The share of the rectangle left free around the fitted content, each side.
 pub const PREVIEW_MARGIN: f64 = 0.05;
-/// Previews one output shows at once (Overview's cards in view); one more that would show waits
-/// off the output until one of them leaves. The output's frame draws this many views on top of
-/// its canvas, screen layer and the split's upper half (`stage::compose`'s views per output), so a
-/// preview never pushes the upper half — Overview itself — out of the frame.
 pub const MAX_SHOWN: usize = 8;
 
-/// A preview an element asked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PreviewRec {
     pub item: ItemId,
     pub key: u32,
-    /// The node and the rectangle in its space (logical px), as a hit region names them, and the
-    /// clip slot that cuts it (0: none).
     pub slot: u32,
     pub rect: [f32; 4],
     pub clip: u32,
     pub workspace: u8,
-    /// Its view while it is on an output, and that output.
     pub view: Option<(u32, usize)>,
-    /// The camera fitted for the whole rectangle (device px), and that rectangle's size.
     pub fitted: Option<(FlatCamera, [i32; 2])>,
-    /// The part of the workspace it shows (`ShellRequest::PreviewPart`: x, y, w, h in world
-    /// units), built; `None`: the whole content, as it is.
     pub part: Option<[f32; 4]>,
 }
 
-/// The previews and the views kept for them.
 #[derive(Debug, Default)]
 pub(crate) struct Previews {
     pub list: Vec<PreviewRec>,
-    /// Preview views off every output, kept for the next preview.
     pub free: Vec<u32>,
-    /// Per output, its screen layer's split while previews show there (DS-77).
     pub splits: Vec<Option<Split>>,
-    /// Upper views off every output, kept for the next split.
     pub free_uppers: Vec<u32>,
-    /// The workspace whose preview a program's drag rests over, the output, and since when
-    /// (DS-116).
     pub drag_hover: Option<(u8, usize, crate::time::Ns)>,
-    /// How long a drag rests over a preview before its workspace opens, ns, when the Program set
-    /// it (DS-116).
     pub hover_delay: Option<crate::time::Ns>,
 }
 
-/// An output's screen layer split around the element its previews draw above (DS-77): the lower
-/// view (the screen layer itself) shows the rows stacked at or below `owner`, the previews come
-/// next, and the upper view shows the rows above `owner` — so whatever is stacked above the
-/// element (its buttons, a tooltip, a menu, a dialog) is drawn above its previews.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Split {
     pub owner: Row,
@@ -89,7 +39,6 @@ pub(crate) struct Split {
     pub upper: u32,
 }
 
-/// The intersection of two rectangles (x, y, w, h), when they overlap.
 fn meet(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     let (x0, y0) = (a[0].max(b[0]), a[1].max(b[1]));
     let (x1, y1) = (
@@ -99,7 +48,6 @@ fn meet(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
 }
 
-/// The device rectangle of a logical one on an output of `scale`, its edges on whole px.
 fn device(r: [f32; 4], scale: f32) -> IRect {
     let s = scale.max(1e-3);
     IRect::new(
@@ -110,8 +58,6 @@ fn device(r: [f32; 4], scale: f32) -> IRect {
     )
 }
 
-/// The camera that fits world rectangle `content` (none: an empty workspace) into a rectangle of
-/// `size` device px on an output of `px_per_logical`, with [`PREVIEW_MARGIN`] free on each side.
 pub(crate) fn fit(content: Option<DRect>, size: [i32; 2], px_per_logical: f32) -> FlatCamera {
     let Some(c) = content else {
         return FlatCamera::default();
@@ -130,9 +76,6 @@ pub(crate) fn fit(content: Option<DRect>, size: [i32; 2], px_per_logical: f32) -
     }
 }
 
-/// The camera that fits world rectangle `part` (x, y, w, h) into a rectangle of `size` device px
-/// on an output of `px_per_logical` with no margin, never enlarged past zoom 1 (the old store's
-/// miniatures: a component scaled down into its box, centred).
 pub(crate) fn fit_part(part: [f32; 4], size: [i32; 2], px_per_logical: f32) -> FlatCamera {
     let ppl = f64::from(px_per_logical.max(1e-3));
     let (w, h) = (
@@ -151,8 +94,6 @@ pub(crate) fn fit_part(part: [f32; 4], size: [i32; 2], px_per_logical: f32) -> F
     }
 }
 
-/// The camera that shows, in `target` (part of the whole rectangle `full`, device px), what
-/// `camera` shows there in `full`: the same mapping, its centre moved to the target's.
 fn camera_for_part(
     camera: FlatCamera,
     full: IRect,
@@ -172,10 +113,6 @@ fn camera_for_part(
 }
 
 impl<H: Host> Stage<H> {
-    /// `ShellRequest::Preview`: workspace `workspace` shown live in the rectangle `rect` of inner
-    /// slot `slot` of element `item`, cut by clip `clip` (0: none); `None` takes preview `key` of
-    /// the element away. Refused for a workspace the Stage does not have, a screen workspace and
-    /// an element that has no placement or was removed. Placed at the next turn's input tick.
     pub fn set_preview(
         &mut self,
         item: ItemId,
@@ -238,10 +175,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `ShellRequest::PreviewPart`: preview `key` of element `item` shows only `part` of its
-    /// workspace (world units), fitted to it with no margin and never enlarged past zoom 1, and
-    /// its view asks Content for the rows it shows, Live (the store's miniatures). Ignored for a
-    /// preview not asked for, or a part that is not a finite rectangle.
     pub fn set_preview_part(&mut self, item: ItemId, key: u32, part: [f32; 4]) {
         let Some(k) = self
             .shell
@@ -265,15 +198,12 @@ impl<H: Host> Stage<H> {
         p.fitted = None;
     }
 
-    /// Every preview of element `item` goes (it was removed).
     pub(crate) fn drop_previews_of(&mut self, item: ItemId) {
         while let Some(k) = self.shell.previews.list.iter().position(|p| p.item == item) {
             self.drop_preview(k);
         }
     }
 
-    /// Preview `k` goes: its view comes off its output, and the output's screen layer is whole
-    /// again when it was the last there (DS-77).
     fn drop_preview(&mut self, k: usize) {
         let p = self.shell.previews.list.swap_remove(k);
         if let Some((v, o)) = p.view {
@@ -282,9 +212,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Once a turn while any preview exists: each is placed where its element shows its rectangle
-    /// now, put on its output, moved, fitted again (its size changed) or taken off (nothing of it
-    /// shows). Nothing runs while there is none.
     pub(crate) fn place_previews(&mut self) {
         let mut k = 0;
         while k < self.shell.previews.list.len() {
@@ -331,8 +258,6 @@ impl<H: Host> Stage<H> {
         self.update_splits();
     }
 
-    /// Each output's screen layer split around the topmost element with previews on it, or whole
-    /// again with none (DS-77). Nothing runs while no split exists and no preview shows.
     fn update_splits(&mut self) {
         for o in 0..self.outputs.len() {
             let pl = &self.shell.placements;
@@ -360,11 +285,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Splits output `o`'s screen layer around element row `owner` (DS-77): the screen layer that
-    /// shows it keeps the rows at or below it, an upper view of the same workspace — one kept from
-    /// an earlier split, else a new one — shows the rows above it, listed above the output's
-    /// previews. Nothing when no screen layer of `o` shows the element (an element on a canvas:
-    /// its previews stay above everything).
     fn split_screen(&mut self, o: usize, owner: Row) {
         let s = self.shell.placements.workspace[owner as usize];
         let Some(lower) = self.outputs[o].views.iter().copied().find(|&v| {
@@ -413,8 +333,6 @@ impl<H: Host> Stage<H> {
         self.damage_output(o);
     }
 
-    /// Output `o`'s screen layer whole again (DS-77): the upper view comes off the output, kept,
-    /// and what it asked Content for is asked for no more than the views still showing it ask.
     pub(crate) fn unsplit_screen(&mut self, o: usize) {
         let Some(split) = self.shell.previews.splits.get_mut(o).and_then(Option::take) else {
             return;
@@ -444,9 +362,6 @@ impl<H: Host> Stage<H> {
         self.damage_output(o);
     }
 
-    /// Where preview `p` shows now: its output, the whole rectangle and the part of it that shows
-    /// (device px) — its element's node through the view that shows the element, cut by the clip
-    /// and by the output. `None` while nothing of it shows.
     fn preview_rect(&self, p: &PreviewRec) -> Option<(usize, IRect, IRect)> {
         let row = self.item_row(p.item)?;
         if self.shell.placements.hidden(row) {
@@ -465,9 +380,6 @@ impl<H: Host> Stage<H> {
         (target.width() > 0 && target.height() > 0).then_some((o, full, target))
     }
 
-    /// Points preview `k`'s view `v` at the part `target` of its whole rectangle `full`: fitted
-    /// again when the whole rectangle's size changed, the camera keeping the fitted mapping for
-    /// the part that shows. The output is redrawn when anything changed.
     fn aim_preview(&mut self, k: usize, v: u32, full: IRect, target: IRect) {
         let p = self.shell.previews.list[k];
         let size = [full.width(), full.height()];
@@ -499,7 +411,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The world rectangle every shown row of workspace `ws` covers, if any. O(rows of `ws`).
     fn workspace_content(&self, ws: u8) -> Option<DRect> {
         let pl = &self.shell.placements;
         let w = self.shell.workspaces.get(ws as usize)?;
@@ -523,8 +434,6 @@ impl<H: Host> Stage<H> {
         out
     }
 
-    /// A preview view of workspace `ws` on output `o`, at the top of its views: one kept from an
-    /// earlier preview, else a new one.
     fn preview_view(&mut self, o: usize, ws: u8) -> u32 {
         let v = match self.shell.previews.free.pop() {
             Some(v) => {
@@ -561,8 +470,6 @@ impl<H: Host> Stage<H> {
         v
     }
 
-    /// Takes preview view `v` off output `o` and keeps it for the next preview: it forgets what
-    /// it saw, its pack and draw list go, its workspace may be shown by no view now (DS-66).
     fn retire_preview_view(&mut self, v: u32, o: usize) {
         if let Some(out) = self.outputs.get_mut(o) {
             out.views.retain(|&x| x != v);
@@ -585,8 +492,6 @@ impl<H: Host> Stage<H> {
         self.damage_output(o);
     }
 
-    /// An output changed size or usable rectangle: its previews are fitted and placed again now
-    /// (the resize gave every view of the output the whole output).
     pub(crate) fn previews_resized(&mut self, o: usize) {
         if self.shell.previews.list.is_empty() {
             return;

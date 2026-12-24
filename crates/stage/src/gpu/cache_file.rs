@@ -1,43 +1,15 @@
-//! The files of the Stage's caches across runs (render's DR-74): where they live, one per driver
-//! and device, and their validation before anything of them reaches the driver.
-//!
-//! **Where.** `LINCE_STAGE_CACHE_DIR` when set, else the directory the program gives the Stage
-//! ([`set_cache_dir`], before the Stage starts: lince-interface passes its development data's
-//! `cache/`). Otherwise nothing is kept: no default under the user's home, so tests and agents'
-//! runs write nothing there (the measurement scripts set the variable to a temporary directory),
-//! and never the owner's Lince cache directory (`~/.cache/lince`, where DR-24's file was).
-//! `LINCE_STAGE_PIPELINE_CACHE=off` disables the pipeline cache, `=<file>` names its file
-//! outright (measurements).
-//!
-//! **One file per driver and device**: `stage-pipelines-<vendor>-<device>-<driver>-<cache uuid>.bin`.
-//! Before, one file served every driver: a lavapipe run replaced the GPU's cache with its own, and
-//! the GPU's next start compiled everything again.
-//!
-//! **Validated on load.** Our header — a magic, a format version, the vendor, device, driver
-//! version and pipeline cache UUID it was written for, the blob's length and a 64-bit FNV-1a sum
-//! of it — and the blob's own Vulkan header (`VkPipelineCacheHeaderVersionOne`) must match the
-//! device, and the length and sum the bytes. A driver reads a blob it takes as its own without
-//! checking its contents: a truncated or damaged file must never reach it (a corrupted shader
-//! binary could hang the GPU). Anything else is ignored and the cache starts empty.
-
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The directory the program gave (`set_cache_dir`).
 static CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-/// Where the Stage keeps its caches across runs, for the whole process; called once, before the
-/// Stage starts. Later calls change nothing.
 pub fn set_cache_dir(dir: PathBuf) {
     let _ = CACHE_DIR.set(dir);
 }
 
-/// Magic of our pipeline cache files.
 const MAGIC: &[u8; 8] = b"LNCSTPC1";
-/// Bytes of our header.
 pub const HEADER_BYTES: usize = 56;
 
-/// What a pipeline cache is for: the device and its driver, as the Vulkan header names them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CacheKey {
     pub vendor_id: u32,
@@ -46,7 +18,6 @@ pub struct CacheKey {
     pub uuid: [u8; 16],
 }
 
-/// Why a cache file was not used (the start-up scenario reports it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rejected {
     Missing,
@@ -64,7 +35,6 @@ impl Rejected {
     }
 }
 
-/// 64-bit FNV-1a.
 pub fn fnv1a(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in bytes {
@@ -74,8 +44,6 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
     h
 }
 
-/// The cache directory (see the module's docs), or `None` without one. `configured` stands for
-/// the program's directory (tests).
 pub fn cache_dir(configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(v) = std::env::var_os("LINCE_STAGE_CACHE_DIR").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(v));
@@ -85,7 +53,6 @@ pub fn cache_dir(configured: Option<&Path>) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// The pipeline cache's file for `key` (see the module's docs), or `None` when disabled.
 pub fn pipeline_file(configured: Option<&Path>, key: &CacheKey) -> Option<PathBuf> {
     if let Some(v) = std::env::var_os("LINCE_STAGE_PIPELINE_CACHE") {
         if v.is_empty() || v == "off" {
@@ -100,7 +67,6 @@ pub fn pipeline_file(configured: Option<&Path>, key: &CacheKey) -> Option<PathBu
     )))
 }
 
-/// Our file: the header for `key` and `blob`, then the blob.
 pub fn encode(key: &CacheKey, blob: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(HEADER_BYTES + blob.len());
     out.extend_from_slice(MAGIC);
@@ -126,7 +92,6 @@ fn u64_at(b: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(a)
 }
 
-/// The driver's blob of a file written for `key`, once every check passed.
 pub fn decode<'a>(file: &'a [u8], key: &CacheKey) -> Result<&'a [u8], Rejected> {
     if file.len() < HEADER_BYTES {
         return Err(Rejected::TooShort);
@@ -163,7 +128,6 @@ pub fn decode<'a>(file: &'a [u8], key: &CacheKey) -> Result<&'a [u8], Rejected> 
     Ok(blob)
 }
 
-/// Writes `bytes` to `path` atomically: a temporary file beside it, renamed over it.
 pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

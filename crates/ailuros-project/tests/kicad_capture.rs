@@ -1,14 +1,3 @@
-//! 01-project.lingua: "Keep the KiCad project files together." An existing KiCad project on disk
-//! is captured whole into `electronics/`: the project, every referenced sheet, the board, custom
-//! rules, both library tables, the project symbols and footprints, and the model files a decision
-//! authorizes, each by relative path and content digest. Per-user state, recovery files, caches
-//! and local secrets stay out and are named. An older sheet is kept byte for byte and opens
-//! read-only with its reason.
-//!
-//! The project is the published card's own KiCad files, written to a scratch directory with a
-//! child sheet, models and local clutter added. The expected digests are computed here from the
-//! bytes written to disk, not asked of the code under test.
-
 use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::Path;
@@ -26,10 +15,8 @@ const CARD: &str = concat!(
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
-/// The model a recorded decision authorizes, by these exact bytes.
 const R_MODEL: &[u8] = b"ISO-10303-21; R_Test body\n";
 
-/// The card's KiCad files, by path relative to its `electronics/` directory.
 fn card_kicad() -> BTreeMap<String, Vec<u8>> {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
@@ -53,7 +40,6 @@ fn card_kicad() -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// `text` with `insert` placed just before its final closing parenthesis.
 fn before_last_paren(text: &[u8], insert: &str) -> Vec<u8> {
     let at = text
         .iter()
@@ -71,8 +57,6 @@ fn write(root: &Path, relative: &str, bytes: &[u8]) {
     std::fs::write(path, bytes).expect("written");
 }
 
-/// The card's KiCad project on disk, with a child sheet from an older KiCad, models, custom rules
-/// and the clutter a real project directory carries.
 fn kicad_project(root: &Path) {
     let mut files = card_kicad();
     let sheet = files
@@ -292,8 +276,6 @@ fn a_kicad_project_is_captured_whole_and_its_local_state_stays_out() {
     }
 }
 
-/// A KiCad project is captured whole or not at all: a sheet it names and does not carry refuses
-/// the capture, naming the file, and stages nothing.
 #[test]
 fn a_project_missing_a_referenced_sheet_is_refused_and_nothing_is_staged() {
     let scratch = tempfile::tempdir().expect("a scratch directory");

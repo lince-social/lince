@@ -1,11 +1,3 @@
-//! 01-project: a person attaches requirements with units, operating conditions, tolerances, a
-//! verification method and evidence; one requirement is followed both ways through its part,
-//! analysis, drawing and trial; and its unknowns and conflicts are shown before a build is
-//! accepted, in the handoff itself. Everything is one guarded edit, undone, saved and reopened.
-//!
-//! The expected findings are written out by hand from the values the test types, not read back
-//! from the review under test.
-
 use lince_ailuros_package::Limits;
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::read::Archive;

@@ -1,4 +1,3 @@
-//! Exercise the browser route with the same cookies and Record permissions as /live.
 use super::{Facade, State, fixture, record, user};
 use reqwest::{Client, RequestBuilder};
 use serde_json::{Value, json};

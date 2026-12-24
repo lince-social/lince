@@ -1,5 +1,3 @@
-//! Stage 095's completion check on the fixture's cameras, with scripted Fiote actors only.
-
 use super::*;
 use crate::feed::decode::SQUARE;
 use crate::feed::fixture::{DOORWAY, FULL_HD, feeds, send_doorway};
@@ -21,7 +19,6 @@ fn inspector() -> Inspector {
     )
 }
 
-/// Fiote's script: the operator that reads images and needs no calibration.
 fn pick(ask: &Ask) -> Result<Choice, String> {
     ask.operators
         .iter()
@@ -36,7 +33,6 @@ fn pick(ask: &Ask) -> Result<Choice, String> {
         .ok_or_else(|| "no operator reads images".to_string())
 }
 
-/// The fixture's own answer for the observed frame, independent of its pixels.
 fn matches_the_fixture(o: &Observation) -> bool {
     let truth = room_frame(o.size, o.sequence);
     let half = f64::from(SQUARE) / 2.0 - 0.5;

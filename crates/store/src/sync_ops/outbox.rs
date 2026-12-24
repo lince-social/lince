@@ -4,7 +4,6 @@ use sqlx::{Row, SqlitePool, query, query_as, sqlite::SqliteRow};
 use super::op_in_scope;
 use crate::StoreError;
 
-/// An outgoing operation awaiting delivery to a particular Organ.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct OutboxRow {
     pub contact_organ: String,
@@ -16,16 +15,12 @@ pub struct OutboxRow {
     pub attempts: i64,
 }
 
-/// Lists pending deliveries in contact and sequence order.
 pub async fn outbox_due(pool: &SqlitePool) -> Result<Vec<OutboxRow>, StoreError> {
     query_as("SELECT * FROM sync_outbox ORDER BY contact_organ, seq")
         .fetch_all(pool)
         .await
 }
 
-/// Reads the oldest pending entries for up to four recipients after the cursor.
-/// Seek to the next recipient using the index so a disconnected peer with a
-/// large backlog cannot monopolize the pass.
 pub async fn outbox_window(
     pool: &SqlitePool,
     after: Option<&str>,
@@ -57,7 +52,6 @@ pub async fn outbox_window(
     Ok(rows)
 }
 
-/// Acknowledges this exact queued sequence. A newer replacement survives.
 pub async fn outbox_delete(pool: &SqlitePool, row: &OutboxRow) -> Result<(), StoreError> {
     query(
         "DELETE FROM sync_outbox
@@ -75,7 +69,6 @@ pub async fn outbox_delete(pool: &SqlitePool, row: &OutboxRow) -> Result<(), Sto
     Ok(())
 }
 
-/// Increments attempts on all pending deliveries for this contact.
 pub async fn outbox_bump_attempts(
     pool: &SqlitePool,
     contact_organ: &str,
@@ -87,7 +80,6 @@ pub async fn outbox_bump_attempts(
     Ok(())
 }
 
-/// Removes queued deliveries for this contact.
 pub async fn outbox_clear_contact(
     pool: &SqlitePool,
     contact_organ: &str,
@@ -106,8 +98,6 @@ const RELATED: &str = "FROM (
 ) related CROSS JOIN sync_op op ON op.tbl=related.tbl AND op.uid=related.uid
 WHERE op.replica_root IS NULL";
 
-/// Queues each general-feed operation tip for this Record and its related rows.
-/// The return value counts matching history even when the contact is ineligible.
 pub async fn enqueue_record_for_contact(
     pool: &SqlitePool,
     contact_organ: &str,
@@ -124,8 +114,6 @@ pub async fn enqueue_record_for_contact(
     Ok(scanned as usize)
 }
 
-/// Enqueue and checkpoint a selection in the same transaction. Delivery reads
-/// these tips in sequence order, including the opening quantity before its deltas.
 pub async fn enqueue_record_for_contact_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     contact_organ: &str,
@@ -144,8 +132,6 @@ pub async fn enqueue_record_for_contact_tx(
     Ok(())
 }
 
-/// Queues general-feed operation tips newly admitted by the widened scope.
-/// The return value counts the rows inserted or updated.
 pub async fn enqueue_widened_for_contact(
     pool: &SqlitePool,
     contact_organ: &str,

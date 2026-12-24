@@ -1,7 +1,3 @@
-//! Convex cells of an extrusion. Cut at every change of section and every vertex
-//! abscissa. Between two cuts the sides are linear and their ordering is fixed.
-//! This keeps empty material (slots, bores and reentrant corners) out of the hull.
-
 use super::{Geometry, Point};
 use crate::cad::solid::{Loop, Program, Region, Segment, Step};
 
@@ -195,9 +191,6 @@ pub(super) fn decompose(program: &Program, centre: Point) -> Option<Geometry> {
 }
 
 impl Geometry {
-    /// A planar board with accepted contours, all in its own centred, y-up frame.
-    /// Cutouts and through-holes must be strictly inside, disjoint and closed.
-    /// Failure to establish this leaves the outer box available for separation.
     pub fn board(rings: &[Vec<XY>], half_z: f64, error_mm: f64) -> Self {
         if !(half_z > 0. && error_mm >= 0.)
             || rings.is_empty()

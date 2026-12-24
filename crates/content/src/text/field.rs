@@ -1,18 +1,3 @@
-//! Editable fields (`04` change 17, `02c` §7.2 "Caret, selection, IME", C12.2, `05b` §5).
-//!
-//! A field's text, its caret and its selection are an [`Area`]: paragraphs, each laid out with
-//! Parley on its own (C-131) — one paragraph for a single-line field. What stands around it here:
-//!
-//! - **One way in** (R9): typing, paste, input-method commit and dictation all enter through
-//!   [`Field::insert_text`], where the length limit and the filter apply, and nowhere else.
-//! - **Composition**: input-method preedit text is laid out inline (underlined when encoded)
-//!   and is not part of the committed text until commit. Dead keys and compose sequences
-//!   complete on the Stage, which sends the resulting text with the key (R8).
-//! - **Clipboard through events**: copy and cut hand the text to the caller, which publishes a
-//!   selection; paste is a request whose data comes back as an event.
-//! - A field whose draft is still loading holds its input, in order, and applies it once the
-//!   draft is in (R19); it never applies input to an older text.
-
 use super::area::Area;
 use super::keys::keysym;
 use super::{TextLayout, TextSys};
@@ -20,16 +5,13 @@ use crate::style::TextStyle;
 use lince_wire::{ImeEvent, Mods};
 use std::collections::VecDeque;
 
-/// Which characters a field accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Filter {
     #[default]
     Any,
-    /// Digits, sign and decimal point: quantities.
     Number,
 }
 
-/// Where inserted text came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Typing,
@@ -38,42 +20,29 @@ pub enum Source {
     Dictation,
 }
 
-/// A committed-text change: replace `delete` bytes at `at` with `insert`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Splice {
     pub at: usize,
     pub delete: usize,
     pub insert: String,
-    /// The `delete` bytes it removed (what an undo puts back, C-125).
     pub removed: String,
 }
 
-/// What an input did, for the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Edit {
-    /// Nothing visible changed.
     None,
-    /// Only the caret, the selection or the preedit moved: re-encode, no text change.
     View,
-    /// The committed text changed.
     Text(Splice),
-    /// Enter in a single-line field.
     Submit,
-    /// Tab (true: Shift+Tab).
     FocusNext(bool),
     Blur,
-    /// Copy: the caller publishes this text as the selection.
     Copy(String),
-    /// Cut: publish the text; the splice removed it.
     Cut(String, Splice),
-    /// Ctrl+V: the caller asks the Stage for the paste data.
     Paste,
     Undo,
-    /// Ctrl+Shift+Z or Ctrl+Y (C-125).
     Redo,
 }
 
-/// Input held while the draft loads (R19).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Held {
     Key {
@@ -85,18 +54,14 @@ pub enum Held {
     Paste(String),
 }
 
-/// The most bytes of a field's text an input method is given as what surrounds the caret.
 pub const SURROUNDING_BYTES: usize = 4000;
 
-/// An editable text field.
 pub struct Field {
-    /// Its text as paragraphs, its caret and its selection.
     area: Area,
     mask: Option<Box<Area>>,
     pub style: TextStyle,
     pub multiline: bool,
     pub secret: bool,
-    /// Longest committed text, in characters.
     pub max_chars: usize,
     pub filter: Filter,
     pub focused: bool,
@@ -115,8 +80,6 @@ impl std::fmt::Debug for Field {
 }
 
 impl Field {
-    /// A field over `text`: a single-line one never wraps; a multi-line one wraps at the width
-    /// it is given ([`Field::set_width`]).
     pub fn new(sys: &TextSys, text: &str, style: TextStyle, multiline: bool) -> Self {
         Field {
             area: Area::new(sys, text, style),
@@ -133,14 +96,11 @@ impl Field {
         }
     }
 
-    /// A new text style (a change of theme): the paragraphs are laid out again if its shape
-    /// changed.
     pub fn set_style(&mut self, sys: &TextSys, style: TextStyle) {
         self.style = style;
         self.area.set_style(sys, style);
     }
 
-    /// The committed text: without the input method's preedit.
     pub fn text(&self) -> &str {
         self.area.text()
     }
@@ -149,7 +109,6 @@ impl Field {
         self.area.is_composing()
     }
 
-    /// The field's paragraphs.
     pub fn area(&self) -> &Area {
         &self.area
     }
@@ -158,7 +117,6 @@ impl Field {
         &mut self.area
     }
 
-    /// Wrap width (multi-line fields) in logical px.
     pub fn set_width(&mut self, w: f32) {
         let w = if self.multiline {
             Some(w.max(1.0))
@@ -171,8 +129,6 @@ impl Field {
         }
     }
 
-    /// Single-line secrets use a separate layout for painting and hit testing.
-    /// The real text, including any unfinished preedit, stays out of the display.
     fn display_area(&mut self, sys: &TextSys) -> &mut Area {
         if !self.secret {
             return &mut self.area;
@@ -188,39 +144,29 @@ impl Field {
         mask
     }
 
-    /// The whole text's layout as positioned glyphs, every paragraph laid out for it (a
-    /// single-line field's drawing, and tests; a multi-line field is drawn paragraph by
-    /// paragraph, [`Area::glyphs`]).
     pub fn layout(&mut self, sys: &mut TextSys) -> TextLayout {
         let mut out = self.display_area(sys).whole_layout(sys);
         out.wrap = self.width.unwrap_or(f32::INFINITY);
         out
     }
 
-    /// Natural width: the text with no soft break taken.
     pub fn natural_width(&mut self, sys: &mut TextSys) -> f32 {
         self.display_area(sys).natural_width(sys)
     }
 
-    /// Height at the current width (a multi-line field's paragraphs not laid out yet at their
-    /// estimate).
     pub fn height(&mut self, _sys: &mut TextSys) -> f32 {
         self.area.height()
     }
 
-    /// Caret rectangle (x0, y0, x1, y1) in field coordinates, when it is shown.
     pub fn caret(&mut self, sys: &mut TextSys) -> Option<[f32; 4]> {
         self.display_area(sys).caret(sys)
     }
 
-    /// Selection rectangles in field coordinates, every selected paragraph laid out for them (a
-    /// view of a multi-line field asks [`Area::selection_drawn`] for the paragraphs it shows).
     pub fn selection(&mut self, sys: &mut TextSys) -> Vec<[f32; 4]> {
         let area = self.display_area(sys);
         area.selection(sys, 0, area.para_count() - 1)
     }
 
-    /// Rectangles of the preedit text, to underline.
     pub fn preedit(&mut self, sys: &mut TextSys) -> Vec<[f32; 4]> {
         let mut out = Vec::new();
         if self.secret {
@@ -238,14 +184,10 @@ impl Field {
         out
     }
 
-    /// The rectangle the input method's popup avoids.
     pub fn ime_area(&mut self, sys: &mut TextSys) -> [f32; 4] {
         self.display_area(sys).ime_area(sys)
     }
 
-    /// The text around the caret an input method may be given, with the caret and the anchor as
-    /// bytes of it: the whole text of a short field, at most [`SURROUNDING_BYTES`] of a long one,
-    /// cut around the caret at character boundaries.
     pub fn surrounding(&self) -> (std::sync::Arc<str>, u32, u32) {
         let text = self.text();
         let (head, anchor) = self.selection_bytes();
@@ -268,12 +210,6 @@ impl Field {
         )
     }
 
-    /// The field's text for assistive technology (C-110): Parley's spans of one style, each a
-    /// `TextRun` child of `node` with its characters' lengths, positions and widths and its
-    /// words, placed from `origin` (the text's top-left in the item's space); the caret and the
-    /// selection on `node` (`text_selection`) and the `SetTextSelection` action. A new span takes
-    /// its id from `next_id`; a span that stays keeps its id. The paragraphs `paras` (first,
-    /// last) are given — those a view of a multi-line field shows; `None`: all.
     pub fn access_runs(
         &mut self,
         sys: &mut TextSys,
@@ -290,8 +226,6 @@ impl Field {
         }
     }
 
-    /// Assistive technology set the caret or the selection (`SetTextSelection`, C-110), by the
-    /// text runs it was last given; not while the input method composes.
     pub fn select_from_access(
         &mut self,
         _sys: &mut TextSys,
@@ -303,8 +237,6 @@ impl Field {
         Edit::View
     }
 
-    /// The selected text and the byte offset it starts at, unless the field is secret or
-    /// composing: what a drag out of the selection offers (C-114).
     pub fn selected(&self) -> Option<(usize, String)> {
         if self.secret || self.is_composing() {
             return None;
@@ -317,9 +249,6 @@ impl Field {
             .map(|t| (lo, t.to_string()))
     }
 
-    /// Whether field point (x, y) lies on the selection's highlight: a press there may drag the
-    /// selection out instead of moving the caret (C-114). The paragraph under the point alone is
-    /// asked.
     pub fn on_selection(&mut self, sys: &mut TextSys, x: f32, y: f32) -> bool {
         if self.selected().is_none() {
             return false;
@@ -331,12 +260,10 @@ impl Field {
             .any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
     }
 
-    /// Caret and anchor as byte offsets of the committed text.
     pub fn selection_bytes(&self) -> (usize, usize) {
         self.area.selection_bytes()
     }
 
-    /// The one path text enters by (R9): the filter and the length limit apply here.
     pub fn insert_text(&mut self, _sys: &mut TextSys, text: &str, source: Source) -> Edit {
         if self.loading {
             if source == Source::Paste {
@@ -389,8 +316,6 @@ impl Field {
         }
     }
 
-    /// A key press for this field (focus is resolved by the caller, C12.2): each key is the one
-    /// move or edit of the field's paragraphs it stands for.
     pub fn key(&mut self, sys: &mut TextSys, keysym: u32, mods: Mods, text: Option<&str>) -> Edit {
         if self.loading {
             self.held.push_back(Held::Key {
@@ -485,7 +410,6 @@ impl Field {
         }
     }
 
-    /// An input-method event (`02e` §10.2 "Input methods").
     pub fn ime(&mut self, sys: &mut TextSys, ev: &ImeEvent) -> Edit {
         if self.loading {
             self.held.push_back(Held::Ime(ev.clone()));
@@ -517,13 +441,10 @@ impl Field {
         }
     }
 
-    /// Places the caret after the text (a field that takes keyboard focus).
     pub fn caret_to_end(&mut self, _sys: &mut TextSys) {
         self.area.caret_to_end();
     }
 
-    /// A pointer press at field coordinates: places the caret; a double click selects a word, a
-    /// triple one a line; with Shift the selection reaches the point.
     pub fn press(&mut self, sys: &mut TextSys, x: f32, y: f32, clicks: u8, shift: bool) -> Edit {
         if self.secret && clicks >= 2 && !shift {
             self.area.select_all();
@@ -538,14 +459,10 @@ impl Field {
         Edit::View
     }
 
-    /// Replaces the text from outside (a remote change, a receipt that reverted a value),
-    /// keeping the caret at the same place relative to the change.
     pub fn replace_text(&mut self, _sys: &mut TextSys, text: &str) {
         self.area.replace_text(text);
     }
 
-    /// Applies an edit from outside (an undo step of the session, a drop taken away) at byte
-    /// offsets of the committed text.
     pub fn apply_splice(
         &mut self,
         _sys: &mut TextSys,
@@ -556,7 +473,6 @@ impl Field {
         self.area.apply_splice(at, delete, insert)
     }
 
-    /// The draft has loaded: replace the text, then apply the held input in order (R19).
     pub fn draft_loaded(&mut self, sys: &mut TextSys, text: &str) -> Vec<Edit> {
         self.loading = false;
         self.area.set_text(text);

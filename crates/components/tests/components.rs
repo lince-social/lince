@@ -1,5 +1,3 @@
-//! The built-in components through the stage double and the test protocol.
-
 use lince_components::card::{CardDef, Fit, Property};
 use lince_components::kanban::KanbanDef;
 use lince_components::protein::{ProteinDef, View};
@@ -22,7 +20,6 @@ const LATO: &[u8] = include_bytes!(concat!(
     "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
 ));
 
-/// The Program's interim field numbering (`crates/interface/src/fields.rs`).
 pub fn catalogue() -> FieldCatalogue {
     FieldCatalogue::new(&[
         ("head", 1),
@@ -181,8 +178,6 @@ fn the_record_card_keeps_its_accordion_per_record() {
     assert!(d.find(Role::Label, "Planning").is_some(), "rebuilt open");
 }
 
-/// The Record card shows the assertion editor the Program installed (`lince_component_hosts`, P-74) in
-/// place of the assertions' text, editable, for its Record; with none installed, the text.
 #[test]
 fn the_record_card_hosts_the_assertion_editor_the_program_installed() {
     use lince_content::rows::{NodeKind, Semantics};
@@ -292,8 +287,6 @@ fn a_relation_view_arranges_by_the_graph_and_links_its_members() {
     assert_eq!(d.edges_of(1), Some(998));
 }
 
-/// Life's TC60–TC61: an Area that listens shows the Record a Time Castle's selection names, by
-/// its id, unless one of its Records has an edit not yet saved.
 #[test]
 fn a_listening_area_shows_the_selected_record_unless_edits_are_unsaved() {
     use lince_components::protein::{RECORD_SELECTED, UNSAVED_EDITS};
@@ -798,9 +791,6 @@ fn the_kanban_names_its_columns_sends_their_rules_and_counts() {
     .unwrap();
 }
 
-/// A card dropped from "Todo" into "Review": Dynamics decides with the columns' rules and sends
-/// one write through its ring; Content makes it one ordinary edit (quantity and concepts), both
-/// counts follow in that turn, and the receipt goes back to Dynamics (`05z` §6, D-20).
 #[test]
 fn a_drop_through_the_dynamics_ring_is_one_edit_with_its_receipt_back() {
     use lince_content::vocab::{Decimal, QuantityOp};
@@ -981,9 +971,6 @@ fn the_kanban_settings_choose_its_protein_and_are_saved() {
     );
 }
 
-/// An Area declared with `Components::declare` binds its data at once: shown only as a summary
-/// (zoomed out, or right after a workspace is restored), it still opens its query and places a
-/// card per member (C-50).
 #[test]
 fn a_declared_area_places_its_cards_while_shown_as_a_summary() {
     let (mut d, components) = setup();

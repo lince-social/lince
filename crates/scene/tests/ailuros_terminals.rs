@@ -1,9 +1,3 @@
-//! Ailuros 02 and 05 on the model document: typed terminals and streams beside directed
-//! signals, a required parameter with no default, the selection bound, mates with their frames,
-//! tolerances and travel, harnesses, and the physical units installed at a placement.
-//!
-//! Every refusal is asserted by its exact words: the strings are the contract a person reads.
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::mount::{
@@ -27,14 +21,12 @@ fn text(s: &str) -> Text {
     Text::from(s)
 }
 
-/// `n` fresh port ids, ascending: an interface holds its ports in id order.
 fn port_ids(n: usize) -> Vec<PortId> {
     let mut ids: Vec<PortId> = (0..n).map(|_| PortId::generate()).collect();
     ids.sort();
     ids
 }
 
-/// `n` fresh slot ids, ascending.
 fn slot_ids(n: usize) -> Vec<SlotId> {
     let mut ids: Vec<SlotId> = (0..n).map(|_| SlotId::generate()).collect();
     ids.sort();
@@ -57,8 +49,6 @@ fn define(doc: &mut Document, key: RevisionId, definition: Definition) -> Result
     DocOp::Define { key, definition }.apply(doc).map(|_| ())
 }
 
-/// The head of 02: a supply input, a presence output, an electrical terminal pair, a rotation
-/// terminal and a video stream.
 fn head_interface() -> Interface {
     let ids = port_ids(6);
     Interface {
@@ -100,8 +90,6 @@ fn head_interface() -> Interface {
     }
 }
 
-/// A terminal carries an across and a through quantity and has no direction; a signal keeps the
-/// direction it always had; a stream names the format it carries.
 #[test]
 fn a_terminal_has_no_direction_and_names_its_quantities() {
     let interface = head_interface();
@@ -140,9 +128,6 @@ fn a_terminal_has_no_direction_and_names_its_quantities() {
     );
 }
 
-/// An interface that mixes signals, terminals and streams is a valid device; a duplicate
-/// terminal name, an empty stream format, a terminal that claims a direction and more than
-/// [`MAX_PORTS`] ports are each refused, each with its own words.
 #[test]
 fn a_mixed_interface_validates_and_its_refusals_name_the_reason() {
     let mut doc = Document::new();
@@ -214,8 +199,6 @@ fn a_mixed_interface_validates_and_its_refusals_name_the_reason() {
     }
 }
 
-/// A device, a model of it and one placement; the model takes a defaulted parameter and a
-/// required one.
 struct Required {
     doc: Document,
     slot: SlotId,
@@ -280,8 +263,6 @@ fn required_fixture() -> Required {
     }
 }
 
-/// A parameter with no default is required: the model's defaults leave it out, a selection that
-/// omits it is refused, the absence stays unresolved, and a selection that gives it is accepted.
 #[test]
 fn a_parameter_with_no_default_is_required_and_stays_unresolved() {
     let fixture = required_fixture();
@@ -359,8 +340,6 @@ fn a_parameter_with_no_default_is_required_and_stays_unresolved() {
     assert_eq!(doc.validate(), Ok(()));
 }
 
-/// The 64th selection on one placement is accepted, the 65th is refused, and every choice
-/// already made is preserved. The bound belongs to codec version 1.
 #[test]
 fn the_sixty_fifth_selection_is_refused_and_every_choice_is_kept() {
     assert_eq!(SELECTIONS_CODEC_VERSION, 1);
@@ -431,7 +410,6 @@ fn the_sixty_fifth_selection_is_refused_and_every_choice_is_kept() {
     assert_eq!(doc.behavior(&last).map(|b| b.revision), Some(ids.presence));
 }
 
-/// An assembly of `n` identical pods, placed once: what a mate pairs.
 fn pods(n: usize) -> (Document, SlotId, Vec<SlotId>) {
     let mut doc = Document::new();
     let pod = RevisionId::generate();
@@ -508,8 +486,6 @@ fn revolute(a: Vec<SlotId>, b: Vec<SlotId>) -> Mate {
     }
 }
 
-/// A mate keeps its paired frames, type, tolerances, travel and ratings through its op and its
-/// inverse; a travel on a mate that is no joint, and a travel that runs backwards, are refused.
 #[test]
 fn a_mate_keeps_its_paired_frames_and_its_travel_is_checked() {
     let (mut doc, slot, slots) = pods(3);
@@ -585,8 +561,6 @@ fn a_mate_keeps_its_paired_frames_and_its_travel_is_checked() {
     }
 }
 
-/// A mate against a measured envelope is allowed, and leaves the fit claim open: a purchased
-/// module may expose its outside while its interior stays unknown.
 #[test]
 fn a_mate_against_a_measured_envelope_leaves_the_fit_claim_open() {
     let (mut doc, slot, slots) = pods(2);
@@ -658,8 +632,6 @@ fn a_mate_against_a_measured_envelope_leaves_the_fit_claim_open() {
     );
 }
 
-/// A placement holds [`MAX_MATES`] mates; the one over is refused and every mate already made is
-/// kept.
 #[test]
 fn the_mate_after_the_last_is_refused() {
     let (mut doc, slot, slots) = pods(12);
@@ -698,9 +670,6 @@ fn the_mate_after_the_last_is_refused() {
     assert_eq!(doc.validate(), Ok(()));
 }
 
-/// A harness carries its conductors from contact to contact, with its length, its shield and its
-/// rating; an empty one, one over the bound and a conductor that joins a contact to itself are
-/// refused.
 #[test]
 fn a_harness_joins_contacts_and_its_bounds_hold() {
     let (mut doc, slot, slots) = pods(2);
@@ -775,9 +744,6 @@ fn a_harness_joins_contacts_and_its_bounds_hold() {
     }
 }
 
-/// Two identical pods share a design and keep separate installations; a unit fitted in two
-/// places at once is refused; moving it ends the previous interval and keeps its history; and
-/// cloning the design creates no physical stock.
 #[test]
 fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() {
     let mut doc = Document::new();
@@ -902,11 +868,6 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
     }
 }
 
-/// Fidelity's `detail_scope` on the model document itself: 256 placements of one shared lamp
-/// with no descriptor of their own (each inherits its definition's default), one explicit
-/// exception, two lamps under one fixture chosen apart, and on one placement the 64th override
-/// accepted, the last one replaced, and the 65th refused with every existing choice preserved.
-/// Codec version 1 is the only one; a later codec that raises the bound tests both.
 #[test]
 fn detail_scope() {
     assert_eq!(SELECTIONS_CODEC_VERSION, 1);

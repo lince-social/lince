@@ -1,17 +1,3 @@
-//! The file explorer (the design's `05ae` §A): folders the user granted,
-//! shown as a tree or a grid, searched by path, with new files and folders, renames, moves and a
-//! deletion that can be undone.
-//!
-//! What exists is what shows: the entries are one virtual list (a grid is the same list with
-//! several cells per row), so a folder of 20,000 entries costs the rows in view. Listing,
-//! searching, watching and every change of files are runs (`crate::runs`): they work off the
-//! interaction threads, and the explorer shows what they answer. Nothing runs while the explorer
-//! is not shown: its watch and its listings under way end when its rows are released, and what it
-//! had read is read again when it shows next.
-//!
-//! No path is named here (`05u` #40): a root is a folder the user chose in the interface's
-//! picker, and every entry is a place inside it.
-
 use crate::runs::{Change, FileOp, FilesRun, Found, Listing, OpDone, Ticket, mailbox, place};
 use lince_content::bus::{MutationId, Reply};
 use lince_content::drag::DragOffer;
@@ -26,7 +12,6 @@ use lince_content::vocab::{FileMode, FileScope, ItemId, Mods};
 use lince_content::world::{Builder, ShellEvent, World};
 use lince_controls::look::{self, BODY, INK};
 
-/// The old explorer's small lines (its location, status, selection and caption): 12 px Ink.
 const SMALL: f32 = 12.0;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
@@ -34,84 +19,60 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A new explorer's size (FE1).
 pub const SIZE: [f32; 2] = [560.0, 700.0];
-/// The most folders one explorer shows as roots (FE3).
 pub const MAX_ROOTS: usize = 16;
-/// The most rows the tree shows (FE31).
 pub const MAX_ROWS: usize = 100_000;
-/// A tree row's height, and a grid cell's size (FE10, FE11).
 pub const ROW_H: f32 = 30.0;
 pub const CELL: [f32; 2] = [150.0, 76.0];
-/// The longest path search (FE40) and the longest name or destination (FE20).
 pub const MAX_QUERY_CHARS: usize = 256;
 pub const MAX_NAME_CHARS: usize = 4096;
-/// Folders listed at once (FE30).
 const LISTINGS: usize = 4;
-/// The places "Back" remembers (FE8).
 const HISTORY: usize = 64;
-/// Letters typed within this long of each other make one prefix (FE16).
 const TYPE_AHEAD_NS: u64 = 1_000_000_000;
 const F5: u32 = 0xffc2;
-/// The status before any root is chosen, and while the saved roots open (the old wording).
 const CHOOSE_ROOTS: &str = "Choose one or more directories";
 const OPENING: &str = "Opening directories…";
 const TOO_MANY: &str = "At most 16 roots can be open";
 const KP_ENTER: u32 = 0xff8d;
 
-/// The named event the explorer sends from the root when the user opens a file (FE13), carrying
-/// an [`OpenFile`]: the Program places what shows it (the code editor, the document viewer).
 pub const OPEN_FILE: &str = "open-file";
 
-/// What [`OPEN_FILE`] carries: the file's place inside its grant and its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenFile {
     pub place: Arc<str>,
     pub name: Arc<str>,
 }
 
-/// The named event sent from the root after an entry was moved or renamed (FE23), carrying a
-/// [`Moved`]: whoever shows a file under the old place follows it.
 pub const FILE_MOVED: &str = "file-moved";
 
-/// What [`FILE_MOVED`] carries: the entry's old and new place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Moved {
     pub from: Arc<str>,
     pub to: Arc<str>,
 }
 
-/// The named event an embedded explorer (the IDE's) sends from the root when "Extract" is
-/// pressed, carrying an [`ExplorerDef`] of what it shows: the Program places a File Explorer
-/// Castle with those folders at the centre of the view (the old `Control::Extract`).
 pub const EXTRACT: &str = "extract-explorer";
 
-/// A folder the user granted: the grant's source and the folder's own name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Root {
     pub source: Arc<str>,
     pub name: Arc<str>,
 }
 
-/// An explorer's settings, saved with the workspace (FE60).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExplorerDef {
     pub roots: Vec<Root>,
     pub grid: bool,
-    /// Whether what `.gitignore` names shows too.
     pub ignored: bool,
 }
 
-/// One row of the tree, one cell of the grid, or one path a search found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub place: Arc<str>,
-    /// What it shows: a root's name, an entry's name, or a found entry's path inside its root.
     pub name: Arc<str>,
     pub directory: bool,
     pub link: bool,
     pub depth: u16,
-    /// A root's own row: it can be taken out of the explorer, never renamed, moved or deleted.
     pub root: bool,
     pub size: u64,
     pub modified_ms: i64,
@@ -122,54 +83,37 @@ struct Kept {
     roots: Signal<Rc<Vec<Root>>>,
     grid: Signal<bool>,
     ignored: Signal<bool>,
-    /// The folders open in the tree, by place.
     expanded: Signal<Rc<BTreeSet<Arc<str>>>>,
-    /// The folder shown alone ("Open folder"); none: the roots.
     directory: Signal<Option<Arc<str>>>,
     history: RefCell<Vec<Option<Arc<str>>>>,
     selected: Signal<Option<Arc<str>>>,
-    /// The listings read so far, by folder (each a run's reply, shared), and those to read again
-    /// while they keep showing; `rev` counts their changes.
     cache: RefCell<FxHashMap<Arc<str>, Reply>>,
     stale: RefCell<FxHashSet<Arc<str>>>,
     rev: Signal<u32>,
-    /// The listings under way; `listing_rev` counts their starts and ends.
     listing: RefCell<FxHashMap<Arc<str>, MutationId>>,
     listing_rev: Signal<u32>,
-    /// What a search found, while it shows, and the search under way.
     found: Signal<Option<Rc<Vec<Row>>>>,
     searching: Cell<Option<MutationId>>,
     status: Signal<Arc<str>>,
-    /// The "Files…" panel shows.
     files_open: Signal<bool>,
-    /// The entry whose deletion waits for its second press (FE25).
     confirm: Signal<Option<Arc<str>>>,
-    /// The last deletion, for "Undo delete" (FE26).
     trash: RefCell<Option<Ticket>>,
-    /// The change of files under way (one at a time, FE27).
     busy: Cell<Option<MutationId>>,
     watch: Cell<Option<MutationId>>,
     watch_rev: Signal<u32>,
-    /// The fields' texts, kept while the explorer has no rows.
     name_text: RefCell<Arc<str>>,
     query_text: RefCell<Arc<str>>,
-    /// Type-ahead: the prefix, when its last letter came, and whether it already found nothing.
     typed: RefCell<(String, u64, bool)>,
-    /// The list while it is built, its cells per row, and the click count of the last press.
     list: Cell<NodeIdx>,
     cols: Cell<u32>,
     clicks: Cell<u8>,
     hooked: Cell<bool>,
-    /// Embedded in another Castle (the IDE's): where an opened file goes instead of the root's
-    /// [`OPEN_FILE`], and the explorer's own width (its grid's cells follow it).
     on_open: RefCell<Option<OpenHook>>,
     width: Cell<Option<f32>>,
 }
 
-/// Where an embedded explorer's opened file goes.
 pub type OpenHook = Rc<dyn Fn(&mut World, OpenFile)>;
 
-/// The explorers' kept state, by item.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
@@ -255,7 +199,6 @@ impl Store {
         k
     }
 
-    /// The settings to save (FE60).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<ExplorerDef> {
         let k = self.kept.get(w, item)?;
         Some(ExplorerDef {
@@ -265,7 +208,6 @@ impl Store {
         })
     }
 
-    /// Whether item `item` is an explorer with kept state.
     pub fn has(&self, w: &World, item: ItemId) -> bool {
         self.kept.get(w, item).is_some()
     }
@@ -275,12 +217,10 @@ impl Store {
     }
 }
 
-/// What the builder's parts share.
 #[derive(Clone)]
 struct Cx {
     k: Rc<Kept>,
     rows: Memo<Rc<Vec<Row>>>,
-    /// The selected entry's index among the rows, while it shows.
     sel: Memo<Option<u32>>,
 }
 
@@ -293,7 +233,6 @@ fn bump(w: &mut World, s: Signal<u32>) {
     w.set(s, v.wrapping_add(1));
 }
 
-/// `s` cut to `n` characters, ending in "…" when it was longer.
 pub fn cut(s: &str, n: usize) -> String {
     if s.chars().count() <= n {
         return s.to_string();
@@ -303,7 +242,6 @@ pub fn cut(s: &str, n: usize) -> String {
     out
 }
 
-/// A size as a row shows it: bytes below 1 KiB, then one decimal of the largest unit.
 pub fn size_text(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
     if bytes < 1024 {
@@ -318,7 +256,6 @@ pub fn size_text(bytes: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
-/// The day of an instant (ms since 1970, UTC) as `YYYY-MM-DD`; empty when unknown.
 pub fn date_text(ms: i64) -> String {
     if ms <= 0 {
         return String::new();
@@ -337,7 +274,6 @@ pub fn date_text(ms: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// A place as the user reads it: its root's name, then its path inside it.
 fn shown(roots: &[Root], p: &str) -> String {
     let root = place::root_of(p);
     let name = roots
@@ -352,8 +288,6 @@ fn shown(roots: &[Root], p: &str) -> String {
     }
 }
 
-/// The rows of folder `dir`'s entries under `depth`, with the open folders' own entries below
-/// each (FE10): at most 64 levels and [`MAX_ROWS`] rows.
 fn flatten(
     cache: &FxHashMap<Arc<str>, Reply>,
     expanded: &BTreeSet<Arc<str>>,
@@ -388,8 +322,6 @@ fn flatten(
     }
 }
 
-/// What the list shows (FE10–FE12): a search's results; else the folder shown alone — its entries
-/// as cells in the grid, itself and its open folders in the tree; else the roots.
 fn build_rows(w: &mut World, k: &Kept) -> Rc<Vec<Row>> {
     if let Some(found) = w.get(k.found) {
         return found;
@@ -452,7 +384,6 @@ fn build_rows(w: &mut World, k: &Kept) -> Rc<Vec<Row>> {
     Rc::new(out)
 }
 
-/// A folder the picker granted joins the roots, open (FE3).
 fn add_root(w: &mut World, k: &Kept, root: Root) {
     let mut roots = w.peek(k.roots).map(|r| r.to_vec()).unwrap_or_default();
     if roots.iter().any(|r| r.source == root.source) {
@@ -470,7 +401,6 @@ fn add_root(w: &mut World, k: &Kept, root: Root) {
     say(w, k, look::tr(look::Tr::Ready));
 }
 
-/// "×" on a root's row (FE4): the root leaves the explorer with everything read under it.
 fn remove_root(w: &mut World, k: &Kept, source: &str) {
     let roots: Vec<Root> = w
         .peek(k.roots)
@@ -534,7 +464,6 @@ fn stop_search(w: &mut World, k: &Kept) {
     }
 }
 
-/// Everything read is dropped and read again (FE6: "Refresh", the ignored toggle, a search).
 fn reset(w: &mut World, k: &Kept) {
     stop_search(w, k);
     w.set(k.found, None);
@@ -548,7 +477,6 @@ fn reset(w: &mut World, k: &Kept) {
     bump(w, k.listing_rev);
 }
 
-/// Shows folder `dir` alone, or the roots (FE7–FE9); `remember`: "Back" returns from it.
 fn enter(w: &mut World, k: &Kept, dir: Option<Arc<str>>, remember: bool) {
     let roots = w.peek(k.roots).unwrap_or_default();
     if dir
@@ -580,7 +508,6 @@ fn enter(w: &mut World, k: &Kept, dir: Option<Arc<str>>, remember: bool) {
     }
 }
 
-/// Opens or closes a folder of the tree (FE10); closing it closes what is open under it.
 fn toggle(w: &mut World, k: &Kept, dir: &Arc<str>) {
     let mut expanded = w.peek(k.expanded).map(|e| (*e).clone()).unwrap_or_default();
     if expanded.contains(dir) {
@@ -595,8 +522,6 @@ fn toggle(w: &mut World, k: &Kept, dir: &Arc<str>) {
     bump(w, k.rev);
 }
 
-/// The user opens a file (FE13): whoever places files hears it; an embedded explorer's host
-/// shows it.
 fn open(w: &mut World, k: &Kept, at: &Arc<str>) {
     let file = OpenFile {
         place: at.clone(),
@@ -610,16 +535,10 @@ fn open(w: &mut World, k: &Kept, at: &Arc<str>) {
     w.emit(root, name, Rc::new(file));
 }
 
-/// Whether a file opened in an explorer that an embedding Castle hooked goes to that hook. A
-/// `.ailuros` never does: it always reaches the Program's project opener through [`OPEN_FILE`], so
-/// opening a project from the IDE's embedded explorer is the same action as from the File
-/// Explorer, and never a text editor over the archive.
 fn goes_to_hook(name: &str) -> bool {
     !crate::drop::is_project(name)
 }
 
-/// Return, or a double click (FE13): a folder opens or closes in the tree and is entered in the
-/// grid and from a search's results; a file is opened.
 fn activate(w: &mut World, cx: &Cx, row: &Row) {
     let k = &cx.k;
     if !row.directory {
@@ -652,8 +571,6 @@ fn selected_row(w: &mut World, cx: &Cx) -> Option<Row> {
     w.untrack(|w| w.read(cx.rows)).get(i as usize).cloned()
 }
 
-/// The folder a new entry goes into (FE20): the selected folder, else the selected file's folder,
-/// else the folder shown, else the only root.
 fn base_folder(w: &mut World, cx: &Cx) -> Result<Arc<str>, &'static str> {
     if let Some(row) = selected_row(w, cx) {
         return if row.directory {
@@ -674,7 +591,6 @@ fn base_folder(w: &mut World, cx: &Cx) -> Result<Arc<str>, &'static str> {
     }
 }
 
-/// Starts a change of files, one at a time (FE27); `then` hears what it did.
 fn run_op(w: &mut World, cx: &Cx, op: FileOp) {
     let k = cx.k.clone();
     if k.busy.get().is_some() {
@@ -700,8 +616,6 @@ fn run_op(w: &mut World, cx: &Cx, op: FileOp) {
     });
 }
 
-/// A change of files was made: the folders it touched are read again, and what named the old
-/// place follows the new one.
 fn op_done(w: &mut World, k: &Kept, op: &FileOp, done: &OpDone) {
     let roots = w.peek(k.roots).unwrap_or_default();
     let mut touched: Vec<Arc<str>> = Vec::new();
@@ -771,8 +685,6 @@ fn op_done(w: &mut World, k: &Kept, op: &FileOp, done: &OpDone) {
     bump(w, k.rev);
 }
 
-/// "New file" and "New folder" (FE20–FE21): the name field's text, a name or a path of names,
-/// inside the base folder.
 fn new_entry(w: &mut World, cx: &Cx, folder: bool) {
     let k = &cx.k;
     let text = k.name_text.borrow().trim().to_string();
@@ -817,7 +729,6 @@ fn new_entry(w: &mut World, cx: &Cx, folder: bool) {
     );
 }
 
-/// The selected entry, when it can be changed (FE22): not a root.
 fn changeable(w: &mut World, cx: &Cx) -> Result<Row, &'static str> {
     let row = selected_row(w, cx).ok_or("Select a file or folder first")?;
     if row.root || place::rel_of(&row.place).is_empty() {
@@ -826,7 +737,6 @@ fn changeable(w: &mut World, cx: &Cx) -> Result<Row, &'static str> {
     Ok(row)
 }
 
-/// "Rename" (FE22): one name, in the entry's own folder.
 fn rename(w: &mut World, cx: &Cx) {
     let k = &cx.k;
     let row = match changeable(w, cx) {
@@ -851,8 +761,6 @@ fn rename(w: &mut World, cx: &Cx) {
     );
 }
 
-/// Where "Move" goes (FE23): `folder/name` inside the entry's own root, or `/Root name/folder/name`
-/// inside another of the explorer's roots.
 pub fn destination(roots: &[Root], entry: &str, text: &str) -> Option<Arc<str>> {
     let text = text.trim();
     match text.strip_prefix('/') {
@@ -893,7 +801,6 @@ fn move_to(w: &mut World, cx: &Cx) {
     }
 }
 
-/// "Delete…" (FE25): the first press asks, the second moves the entry into `.lince-trash`.
 fn delete(w: &mut World, cx: &Cx) {
     let k = &cx.k;
     let row = match changeable(w, cx) {
@@ -937,8 +844,6 @@ fn undo_delete(w: &mut World, cx: &Cx) {
     }
 }
 
-/// "Search" (FE40): the entries under the roots whose path contains the text; an empty text
-/// brings the tree back.
 fn search(w: &mut World, cx: &Cx) {
     let k = cx.k.clone();
     reset(w, &k);
@@ -1029,7 +934,6 @@ fn refresh(w: &mut World, k: &Kept) {
     );
 }
 
-/// "Up" (FE9): the folder above the one shown, or above the selection; above a root, the roots.
 fn up(w: &mut World, cx: &Cx) {
     let from = w
         .peek(cx.k.directory)
@@ -1047,8 +951,6 @@ fn back(w: &mut World, k: &Kept) {
     }
 }
 
-/// Listings (FE30): every open folder not read yet, or to read again, is read, four at a time;
-/// what a listing has so far shows at once, and its end replaces it.
 fn follow_listings(w: &mut World, cx: &Cx) {
     let k = cx.k.clone();
     w.effect(move |w| {
@@ -1167,8 +1069,6 @@ fn follow_listings(w: &mut World, cx: &Cx) {
     });
 }
 
-/// The watch (FE50): the roots and the open folders are watched while the explorer shows; a
-/// folder that changed on disk is read again in place.
 fn follow_watch(w: &mut World, cx: &Cx) {
     let k = cx.k.clone();
     w.effect(move |w| {
@@ -1245,7 +1145,6 @@ fn follow_watch(w: &mut World, cx: &Cx) {
     });
 }
 
-/// The builder of a file explorer item.
 pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let col = look::castle_frame(w, root, "File Explorer Castle");
@@ -1254,10 +1153,6 @@ pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
     })
 }
 
-/// A File Explorer inside another Castle, item `item` (the old IDE's embedded explorer): the
-/// explorer's controls, location, status and list without its title, in a column `width` wide
-/// and as high as `parent`; a file opened in it goes to `on_open`. Its folders are granted to
-/// `item` and kept with `store` under it.
 pub fn embedded(
     store: &Rc<Store>,
     w: &mut World,
@@ -1285,13 +1180,10 @@ pub fn embedded(
 }
 
 impl Store {
-    /// The folders of explorer `item`, once it was built: an embedding Castle follows them.
     pub fn roots(&self, w: &World, item: ItemId) -> Option<Signal<Rc<Vec<Root>>>> {
         self.kept.get(w, item).map(|k| k.roots)
     }
 
-    /// The embedded explorer of `item`, the column [`embedded`] returned, is `width` wide now
-    /// (the IDE's divider dragged).
     pub fn set_width(&self, w: &mut World, item: ItemId, col: NodeIdx, width: f32) {
         if let Some(k) = self.kept.get(w, item) {
             k.width.set(Some(width));
@@ -1391,7 +1283,6 @@ fn body(w: &mut World, store: &Rc<Store>, item: ItemId, col: NodeIdx, def: &Expl
     }
 }
 
-/// The first row of buttons (FE2–FE9).
 fn toolbar(w: &mut World, col: NodeIdx, cx: &Cx) {
     let row = look::wrap_row(w, col);
     let c = cx.clone();
@@ -1423,7 +1314,6 @@ fn toolbar(w: &mut World, col: NodeIdx, cx: &Cx) {
     });
 }
 
-/// The "Files…" panel (FE20–FE26): the selection, the name field and the changes of files.
 fn files_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
     let c = cx.clone();
     look::value_label(
@@ -1475,7 +1365,6 @@ fn files_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
     });
 }
 
-/// The search field on a line of its own, and below it the view's choices (FE40–FE43).
 fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
     let initial = cx.k.query_text.borrow().clone();
     let field = look::input(
@@ -1526,8 +1415,6 @@ fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
     }
 }
 
-/// The list (FE10–FE16): rebuilt when the view or its cells per row change, its length following
-/// the rows.
 fn list_host(w: &mut World, col: NodeIdx, cx: &Cx) {
     let host = w.node(
         col,
@@ -1617,8 +1504,6 @@ fn build_list(w: &mut World, host: NodeIdx, cx: &Cx, grid: bool, cols: u32) {
     });
 }
 
-/// An entry's look: each entry is one of the Castle's buttons (the control border in the accent
-/// colour, the control roundness), filled while it is selected.
 fn entry_visual(on: bool) -> Visual {
     Visual {
         fill: if on { CHOSEN } else { 0 },
@@ -1626,18 +1511,12 @@ fn entry_visual(on: bool) -> Visual {
     }
 }
 
-/// A selected entry's fill: the accent at the old highlight's 35 % opacity (the old explorer
-/// drew it as a literal translucent blue).
 const CHOSEN: u32 = look::faded(look::ACCENT, 89);
 
 fn paint(w: &mut World, n: NodeIdx, on: bool) {
     w.set_visual(n, entry_visual(on));
 }
 
-/// What a press and a click on an entry do (FE13): the press records how many clicks it is; a
-/// click selects the entry and acts at once — a file opens, a folder opens or closes in the tree
-/// and is entered in the grid and from a search's results. The second click of a double click
-/// does nothing more.
 fn entry_input(w: &mut World, n: NodeIdx, cx: &Cx, at: impl Fn(&mut World) -> usize + 'static) {
     let k = cx.k.clone();
     w.rows.handlers.entry(n).or_default().press = Some(Rc::new(
@@ -1677,12 +1556,9 @@ fn entry_input(w: &mut World, n: NodeIdx, cx: &Cx, at: impl Fn(&mut World) -> us
     );
 }
 
-/// The tree's indent per level, and the width of a root's "×".
 const INDENT: f32 = 14.0;
 const REMOVE_W: f32 = 24.0;
 
-/// One row of the tree (FE10): a button holding the indent, then the folder mark, the name and a
-/// link's mark; a root's row ends in its own "×" button.
 fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx) -> NodeIdx {
     let row = w.owner_node(
         list,
@@ -1826,8 +1702,6 @@ fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx) -> NodeId
     row
 }
 
-/// One row of the grid (FE11): `cols` cells sharing the row's width, each a button with the mark
-/// above the name.
 fn grid_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx, cols: usize) -> NodeIdx {
     let row = w.owner_node(
         list,
@@ -1917,9 +1791,6 @@ fn grid_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx, cols: usi
     row
 }
 
-/// The list's keys (FE14): the arrows, Home, End, Page Up and Page Down move the selection;
-/// Left and Right close and open a folder of the tree; Return activates; Alt+Left goes back,
-/// Alt+Up up; F5 refreshes.
 fn list_key(w: &mut World, cx: &Cx, ks: u32, mods: Mods, repeat: bool) -> bool {
     if mods.has(Mods::CTRL) {
         return false;
@@ -2000,8 +1871,6 @@ fn list_key(w: &mut World, cx: &Cx, ks: u32, mods: Mods, repeat: bool) -> bool {
     true
 }
 
-/// Typed letters select the first entry whose name starts with them, ignoring case (FE16); the
-/// letters typed within a second of each other make one prefix.
 fn type_ahead(w: &mut World, cx: &Cx, text: &str) -> bool {
     let now = w.now_ns;
     let prefix = {
@@ -2036,9 +1905,6 @@ mod tests {
 
     const ROOT: &str = "file:0123456789abcdef0123456789abcdef";
 
-    /// A `.ailuros` opened in an explorer an embedding Castle hooked still reaches the project
-    /// opener, whatever case its suffix is in; any other file, and a name that only contains the
-    /// suffix, goes to the hook as before.
     #[test]
     fn a_project_opened_in_an_embedded_explorer_reaches_the_project_opener() {
         for project in ["Head.ailuros", "HEAD.AILUROS", "a.b.Ailuros"] {

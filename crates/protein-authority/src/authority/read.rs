@@ -10,7 +10,6 @@ use super::{
 };
 use crate::query::Predicate;
 
-/// A validated snapshot and its initial budget charge, reusable across read policies.
 pub struct ReadGraph<'snapshot, 'limits> {
     graph: Graph<'snapshot>,
     baseline: Budget<'limits>,
@@ -23,11 +22,6 @@ impl fmt::Debug for ReadGraph<'_, '_> {
 }
 
 impl<'snapshot, 'limits> ReadGraph<'snapshot, 'limits> {
-    /// Validates and indexes a snapshot for repeated reads.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid, cyclic, incomplete, or oversized graph data.
     pub fn new(
         snapshot: &'snapshot GraphSnapshot,
         limits: &'limits Limits,
@@ -38,11 +32,6 @@ impl<'snapshot, 'limits> ReadGraph<'snapshot, 'limits> {
         Ok(Self { graph, baseline })
     }
 
-    /// Returns live Records that satisfy both the policy and the visibility ceiling.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if policy or ceiling validation or selector evaluation fails.
     pub fn readable_records(
         &self,
         policy: &RolePolicy,
@@ -78,12 +67,6 @@ fn collect(
     Ok(readable)
 }
 
-/// Returns all live Record UIDs permitted by the policy and visibility ceiling.
-///
-/// # Errors
-///
-/// Returns an error if the policy is absent or the snapshot, ceiling, policy,
-/// or selector evaluation cannot be validated within the limits.
 pub fn readable_records(
     policy: Option<&RolePolicy>,
     graph: &GraphSnapshot,
@@ -96,12 +79,6 @@ pub fn readable_records(
     collect(&evaluation.graph, &evaluation.read, ceiling, &mut budget)
 }
 
-/// Checks whether a live Record may be read under the supplied policy and ceiling.
-///
-/// # Errors
-///
-/// Returns an error for an unresolved UID, missing policy, or invalid input
-/// to the policy evaluator, including exceeded limits.
 pub fn may_read(
     policy: Option<&RolePolicy>,
     graph: &GraphSnapshot,
@@ -115,12 +92,6 @@ pub fn may_read(
     evaluation.reference_readable(record_uid, &mut budget)
 }
 
-/// Returns live Record UIDs whose membership changes for any supplied selector.
-///
-/// # Errors
-///
-/// Returns an error if either snapshot or any selector cannot be evaluated within
-/// the shared limits.
 pub fn selector_membership_changes(
     selectors: &[Predicate],
     current: &GraphSnapshot,

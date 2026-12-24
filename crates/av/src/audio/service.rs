@@ -1,20 +1,3 @@
-//! The audio service: the one thread that opens, holds and closes audio devices (MD-21,
-//! MD-24–MD-26).
-//!
-//! ```text
-//! Audio::start(backend, events)      the audio thread, asleep on its wake
-//!   output    opened when the first sound needs it; closed two seconds after the last one.
-//!             When it cannot open, or stops by itself, sound plays to the null device instead
-//!             (voices still run, clips still end) and `AudioEvent::OutputFailed` says why
-//!   input     one acquisition per microphone, opened for its first consumer and closed with
-//!             its last. Every consumer has a ring of its own:
-//!               Listener   read by its own thread (speech, a call)
-//!               Take       gathered here into one recording, at most 120 s
-//! ```
-//!
-//! At rest (nothing sounds, nobody listens) no device is open and this thread sleeps without a
-//! timer. Its one deadline is the output's two seconds of silence.
-
 use super::device::{Backend, CaptureFn, FailFn, Null, RenderFn, Stream};
 use super::mixer::{AudioError, Mixer, Monitor, Renderer, Signal, VoiceWriter};
 use super::{Clip, MAX_TAKE_SECONDS};
@@ -27,82 +10,56 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 
-/// With nothing sounding for this long, the output closes.
 pub const OUTPUT_IDLE_NS: Ns = 2_000_000_000;
-/// Consumers of one microphone at once.
 pub const MAX_TAPS: usize = 16;
-/// A take's ring, in seconds of sound: the audio thread empties it when it is half full.
 const TAKE_RING_SECONDS: f32 = 1.0;
 
-/// What the service tells the program. Called on the audio thread: it must not block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AudioEvent {
-    /// The output opened on the device of this name.
     OutputOpened { name: String },
-    /// Nothing has sounded for two seconds: the output closed.
     OutputClosed,
-    /// The output could not open, or stopped: the text for the user. Sound plays to nowhere
-    /// until an output works (the next time one is needed, or chosen).
     OutputFailed(String),
-    /// A microphone opened for its first consumer.
     InputOpened {
         device: Option<String>,
         name: String,
         rate: u32,
     },
-    /// Its last consumer went.
     InputClosed { device: Option<String> },
-    /// It could not open, or stopped: its consumers see the same text.
     InputFailed { device: Option<String>, why: String },
 }
 
 pub type AudioEvents = Box<dyn FnMut(AudioEvent) + Send>;
 
-/// The devices a chooser lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Devices {
     pub outputs: Result<Vec<String>, String>,
     pub inputs: Result<Vec<String>, String>,
 }
 
-/// What a recording tells its component. Called on the audio thread: it must not block.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TakeEvent {
-    /// The microphone is open and the take records, at this rate.
     Started { rate: u32 },
-    /// The take is over and this is what it recorded: by [`Take::finish`], or `full` because it
-    /// reached its longest, or because its microphone stopped ([`TakeEvent::Failed`] follows).
     Done { clip: Clip, full: bool },
-    /// The microphone could not open or stopped, or nothing was captured: the text for the user.
-    /// After a `Done`, the take ended early with what it had.
     Failed(String),
 }
 
 pub type TakeEvents = Box<dyn FnMut(TakeEvent) + Send>;
 
-/// How a consumer of the microphone is told that sound arrived.
 enum TapWake {
     None,
     Wake(Arc<Wake>),
     Signal(Arc<Signal>),
 }
 
-/// What a consumer of the microphone, the capture function and the audio thread share.
 struct TapCtl {
-    /// The rate of what it hears; 0 until the microphone is open.
     rate: AtomicU32,
     error: Mutex<Option<String>>,
-    /// The consumer's end, handed over when the microphone opens.
     ring: Mutex<Option<rtrb::Consumer<f32>>>,
     closed: AtomicBool,
-    /// Samples dropped because the consumer had not read.
     lost: AtomicU64,
-    /// The loudest sample of the newest buffer, f32 bits.
     peak: AtomicU32,
     wake: TapWake,
-    /// The wake fires when this many samples can be read.
     notify_at: AtomicUsize,
-    /// Seconds of sound the ring holds.
     seconds: f32,
 }
 
@@ -137,26 +94,18 @@ impl TapCtl {
     }
 }
 
-/// A consumer's ring in the capture function.
 struct Tap {
     tx: rtrb::Producer<f32>,
     ctl: Arc<TapCtl>,
 }
 
-/// Where a [`Listener`] stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ListenerState {
-    /// The microphone is being opened.
     Opening,
-    /// Sound arrives, one channel at `rate`.
     Live { rate: u32 },
-    /// The microphone could not open, or stopped: the text for the user.
     Failed(String),
 }
 
-/// A consumer of a microphone: one channel of sound in the order captured, from the moment the
-/// microphone opened for it. The acquisition is shared with every other consumer of the same
-/// microphone and ends when the last one is dropped.
 pub struct Listener {
     ctl: Arc<TapCtl>,
     ring: Option<rtrb::Consumer<f32>>,
@@ -192,12 +141,10 @@ impl Listener {
         self.ring.as_mut()
     }
 
-    /// Samples that can be read now.
     pub fn available(&mut self) -> usize {
         self.ring().map_or(0, |r| r.slots())
     }
 
-    /// Reads up to `out.len()` samples; returns how many.
     pub fn read(&mut self, out: &mut [f32]) -> usize {
         match self.ring() {
             Some(ring) => ring.pop_partial_slice(out).0.len(),
@@ -205,18 +152,14 @@ impl Listener {
         }
     }
 
-    /// The wake given at [`Audio::listen`] fires when at least this many samples can be read
-    /// (1 at first: with every buffer captured).
     pub fn notify_at(&self, samples: usize) {
         self.ctl.notify_at.store(samples.max(1), Ordering::Relaxed);
     }
 
-    /// Samples dropped because this consumer had not read them in time.
     pub fn lost(&self) -> u64 {
         self.ctl.lost.load(Ordering::Relaxed)
     }
 
-    /// The loudest sample of the newest buffer captured (0–1), for a meter.
     pub fn level(&self) -> f32 {
         f32::from_bits(self.ctl.peak.load(Ordering::Relaxed))
     }
@@ -234,7 +177,6 @@ struct TakeShared {
     rate: AtomicU32,
 }
 
-/// A recording under way: one channel from a microphone, gathered by the audio thread.
 pub struct Take {
     id: u64,
     ctl: Arc<TapCtl>,
@@ -252,7 +194,6 @@ impl std::fmt::Debug for Take {
 }
 
 impl Take {
-    /// Ends the take and keeps it: [`TakeEvent::Done`] follows with the recording.
     pub fn finish(mut self) {
         self.over = true;
         self.queue.send(Command::Finish {
@@ -261,7 +202,6 @@ impl Take {
         });
     }
 
-    /// Ends the take and drops what was recorded; no event follows.
     pub fn cancel(mut self) {
         self.over = true;
         self.queue.send(Command::Finish {
@@ -270,7 +210,6 @@ impl Take {
         });
     }
 
-    /// Seconds recorded so far.
     pub fn seconds(&self) -> f64 {
         match self.shared.rate.load(Ordering::Relaxed) {
             0 => 0.0,
@@ -278,7 +217,6 @@ impl Take {
         }
     }
 
-    /// The loudest sample of the newest buffer captured (0–1), for a meter.
     pub fn level(&self) -> f32 {
         f32::from_bits(self.ctl.peak.load(Ordering::Relaxed))
     }
@@ -315,13 +253,11 @@ enum Command {
         id: u64,
         keep: bool,
     },
-    /// Something the thread should look at (a consumer closed).
     Look,
     Settle(mpsc::Sender<()>),
     Close,
 }
 
-/// The audio thread's inbox: any thread may send.
 #[derive(Clone)]
 struct Queue {
     commands: Arc<Mutex<VecDeque<Command>>>,
@@ -337,7 +273,6 @@ impl Queue {
     }
 }
 
-/// The audio of a program: the mixer every sound goes through, and its microphones.
 pub struct Audio {
     mixer: Mixer,
     queue: Queue,
@@ -354,8 +289,6 @@ impl std::fmt::Debug for Audio {
 }
 
 impl Audio {
-    /// Starts the audio thread. No device is opened until a sound needs the output or a consumer
-    /// the microphone. `events` is called on the audio thread.
     pub fn start(backend: Box<dyn Backend>, events: AudioEvents) -> std::io::Result<Audio> {
         let wake = Wake::eventfd()?;
         let signal = Signal::new(wake);
@@ -399,15 +332,10 @@ impl Audio {
         })
     }
 
-    /// The mixer: voices for sources, clips for cues ([`Mixer::voice`], [`Mixer::play`]).
     pub fn mixer(&self) -> &Mixer {
         &self.mixer
     }
 
-    /// Reserve the selected output for one live monitoring grant. Wait for
-    /// [`VoiceWriter::output_ready`] before opening the microphone. Dropping
-    /// the writer releases the reservation. Loss or replacement of the stream
-    /// permanently silences the monitor, even if the new device has the same name.
     pub fn monitor_voice(
         &self,
         clock: Arc<MediaClock>,
@@ -419,21 +347,14 @@ impl Audio {
         Ok(writer)
     }
 
-    /// The output device by name (`None`: the system's default). An open output moves to it at
-    /// once.
     pub fn set_output(&self, name: Option<String>) {
         self.queue.send(Command::SetOutput(name));
     }
 
-    /// Lists the devices, on the audio thread; `reply` is called there.
     pub fn devices(&self, reply: impl FnOnce(Devices) + Send + 'static) {
         self.queue.send(Command::List(Box::new(reply)));
     }
 
-    /// A consumer of microphone `device` (`None`: the system's default). Returns at once; the
-    /// microphone opens on the audio thread, for its first consumer only. `seconds`: how much
-    /// sound the consumer's ring holds before the oldest is dropped unread. `wake` fires when
-    /// sound can be read ([`Listener::notify_at`]) and when the microphone fails.
     pub fn listen(
         &self,
         device: Option<String>,
@@ -452,8 +373,6 @@ impl Audio {
         }
     }
 
-    /// Records from microphone `device` (`None`: the system's default) for at most `max_seconds`
-    /// (held to [`MAX_TAKE_SECONDS`]). Returns at once; `events` hears how it goes.
     pub fn record(&self, device: Option<String>, max_seconds: u32, events: TakeEvents) -> Take {
         let id = self.next_take.fetch_add(1, Ordering::Relaxed);
         let ctl = TapCtl::new(
@@ -481,8 +400,6 @@ impl Audio {
         }
     }
 
-    /// Waits until the audio thread has done everything asked of it before this call and
-    /// sleeps; `false` after `timeout`. For tests and measurements.
     #[doc(hidden)]
     pub fn settle(&self, timeout: std::time::Duration) -> bool {
         let (tx, rx) = mpsc::channel();
@@ -500,10 +417,8 @@ impl Drop for Audio {
     }
 }
 
-/// One microphone being captured.
 struct Acquisition {
     device: Option<String>,
-    /// Kept for its life: dropped, the microphone closes.
     _stream: Box<dyn Stream>,
     rate: u32,
     add: rtrb::Producer<Tap>,
@@ -524,7 +439,6 @@ struct TakeState {
 }
 
 impl TakeState {
-    /// Moves what was captured into the take; `true` when it reached its longest.
     fn gather(&mut self) -> bool {
         let rate = self.ctl.rate.load(Ordering::Acquire);
         if rate == 0 {
@@ -554,9 +468,6 @@ impl TakeState {
         self.samples.len() >= limit
     }
 
-    /// Ends the take: its consumer closes. Kept, what it recorded goes out as
-    /// [`TakeEvent::Done`]; a microphone that failed, or a take with nothing in it, is told
-    /// after it as [`TakeEvent::Failed`].
     fn end(mut self, keep: bool, full: bool) {
         self.ctl.closed.store(true, Ordering::Release);
         if !keep {
@@ -587,7 +498,6 @@ impl TakeState {
 
 struct Service {
     backend: Box<dyn Backend>,
-    /// Where sound plays when no output works.
     fallback: Null,
     events: AudioEvents,
     mixer: Mixer,
@@ -599,7 +509,6 @@ struct Service {
     monitors: Vec<Monitor>,
     fallback_active: bool,
     out_failed: Arc<Mutex<Option<String>>>,
-    /// Since when nothing has needed the open output.
     idle_since: Option<Ns>,
     inputs: Vec<Acquisition>,
     takes: Vec<TakeState>,
@@ -643,7 +552,6 @@ impl Service {
         self.inputs.clear();
     }
 
-    /// The one deadline: the open output's two seconds of silence.
     fn deadline(&self) -> Option<Ns> {
         match (&self.out, self.idle_since) {
             (Some(_), Some(since)) => Some(since.saturating_add(OUTPUT_IDLE_NS)),
@@ -706,7 +614,6 @@ impl Service {
         }
     }
 
-    /// One turn: `false` when the service closes.
     fn turn(&mut self) -> bool {
         loop {
             let command = self
@@ -817,8 +724,6 @@ impl Service {
         self.mixer.collect();
     }
 
-    /// Gives `ctl` its ring on microphone `device`, opening the microphone for its first
-    /// consumer.
     fn attach(&mut self, device: Option<String>, ctl: Arc<TapCtl>) {
         let at = match self.inputs.iter().position(|a| a.device == device) {
             Some(at) => at,
@@ -922,8 +827,6 @@ impl Service {
     }
 }
 
-/// The function a microphone's stream calls with what it captured: every consumer's ring gets
-/// it. No lock, no allocation.
 fn capture_fn(
     mut added: rtrb::Consumer<Tap>,
     mut gone: rtrb::Producer<Tap>,

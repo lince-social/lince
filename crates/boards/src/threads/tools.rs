@@ -1,16 +1,3 @@
-//! The message tools (T45–T55, T63–T68): "+" opens a panel above the composer, built only while
-//! open, closed by "+", by Escape in the composer (the keyboard goes to "+") or when the keyboard
-//! leaves the composer and the panel. It attaches files through the interface's picker, adds
-//! references, a step list and a question to the draft, lists the attached items, offers the
-//! commands and the literal-text switch. A private conversation offers attaching only (T54).
-//!
-//! "Paste image" (T49) attaches the clipboard's picture, read by the Stage (`World::paste_as`), as
-//! "pasted-image.png". Dictation (T55) is the speech component's part, hosted here when the Program
-//! installed it (`lince_component_hosts::Dictation`).
-//!
-//! Not here (DECISIONS B-35): referencing a local file (the picker never names a path, `05u`
-//! #40) and an agent's own commands (the Fiote's catalogue is not a query yet).
-
 use super::composer::save;
 use super::parts::{self, Part};
 use super::{Pick, St};
@@ -24,8 +11,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The built-in commands (T63): (name, target, description, inserted). `/login` is still taken
-/// as `/connect`.
 const COMMANDS: [(&str, &str, &str, &str); 2] = [
     ("connect", "Lince", "Connect a provider", "/connect"),
     (
@@ -42,16 +27,13 @@ const FIELD_TYPES: [&str; 5] = [
     "One choice",
     "Several choices",
 ];
-/// Fields a question holds (T68).
 const MAX_QUESTION_FIELDS: usize = 32;
 
-/// The question being written (T68): its fields as (label, type, choices, required).
 #[derive(Clone, Default, PartialEq)]
 struct QuestionDraft {
     fields: Vec<(String, String, Vec<String>, bool)>,
 }
 
-/// The panel under `col`, shown while the composer's tools are open.
 pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let slot = w.node(
         col,
@@ -223,15 +205,11 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     files(w, st);
 }
 
-/// "Attach files" (T47): the interface's picker; the granted files are read, then attached. A
-/// picker that cannot open is refused in the next turn (`FileRefused`), shown in the status line.
 fn attach(w: &mut World, st: &Rc<St>) {
     *st.pick.borrow_mut() = Some(Pick::Attach);
     w.pick_file(st.item, FileMode::Read, FileScope::File, false);
 }
 
-/// What the picker granted the section: files to attach, read and attached at most 4 MiB in all
-/// (T47), or the new file an attachment is saved to (T72); a refusal shows where it was asked.
 fn files(w: &mut World, st: &Rc<St>) {
     let s = st.clone();
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
@@ -339,14 +317,10 @@ fn files(w: &mut World, st: &Rc<St>) {
     });
 }
 
-/// The clipboard type a pasted picture comes as (T49).
 const IMAGE_MIMES: [&str; 1] = ["image/png"];
-/// The most pixels a pasted picture may have (T49).
 const MAX_PASTED_PIXELS: u64 = 16_000_000;
-/// The name a pasted picture is attached under (T49).
 const PASTED_NAME: &str = "pasted-image.png";
 
-/// A PNG's width and height, from its header; `None` for anything else.
 fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
     const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     if bytes.len() < 24 || bytes[..8] != SIGNATURE || &bytes[12..16] != b"IHDR" {
@@ -357,7 +331,6 @@ fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
     Some((side(16), side(20)))
 }
 
-/// Why a pasted picture is not attached (T49); `None`: it may be.
 fn pasted_refusal(mime: &str, bytes: &[u8]) -> Option<&'static str> {
     if mime.is_empty() || bytes.is_empty() {
         return Some("Clipboard unavailable.");
@@ -372,8 +345,6 @@ fn pasted_refusal(mime: &str, bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// "Paste image" (T49): the clipboard's picture, attached as "pasted-image.png" within the
-/// message's limits; the composer's note says why not.
 fn paste_image(w: &mut World, st: &Rc<St>, button: NodeIdx) {
     let s = st.clone();
     w.paste_as(button, &IMAGE_MIMES, move |w, mime, bytes| {
@@ -393,7 +364,6 @@ fn paste_image(w: &mut World, st: &Rc<St>, button: NodeIdx) {
     });
 }
 
-/// Adds `part` to the draft's attached items.
 fn add(w: &mut World, st: &Rc<St>, part: Part) -> bool {
     let mut ps = w.peek(st.composer.parts).unwrap_or_default();
     ps.push(part);
@@ -430,7 +400,6 @@ fn input(w: &mut World, parent: NodeIdx, name: &str, max: usize, multiline: bool
     f
 }
 
-/// "Resource URL or Record UID" and "Add reference" (T51).
 fn reference(w: &mut World, p: NodeIdx, st: &Rc<St>) {
     let r = kit::row(w, p, 6.0);
     let f = input(w, r, "Resource URL or Record UID", 8192, false);
@@ -449,7 +418,6 @@ fn reference(w: &mut World, p: NodeIdx, st: &Rc<St>) {
     kit::button(w, r, "Add reference", move |w| go(w));
 }
 
-/// "Step list · one step per line" and "Add step list" (T66).
 fn step_list(w: &mut World, p: NodeIdx, st: &Rc<St>) {
     let f = input(
         w,
@@ -472,7 +440,6 @@ fn step_list(w: &mut World, p: NodeIdx, st: &Rc<St>) {
     });
 }
 
-/// "Question form" (T68): a question, who answers, its fields, "Add question to draft".
 fn question_form(
     w: &mut World,
     p: NodeIdx,
@@ -638,7 +605,6 @@ fn question_form(
     });
 }
 
-/// The attached items (T53), each with "Remove"; a text or JSON attachment can become text.
 fn attached(w: &mut World, p: NodeIdx, st: &Rc<St>) {
     let list = w.node(
         p,
@@ -713,7 +679,6 @@ fn attached(w: &mut World, p: NodeIdx, st: &Rc<St>) {
     });
 }
 
-/// "Convert this attachment to text" (T53): "File snapshot: {name}\n{text}".
 fn convert(w: &mut World, st: &Rc<St>, i: usize) {
     let mut ps = w.peek(st.composer.parts).unwrap_or_default();
     let refusal = match ps.get(i) {
@@ -745,8 +710,6 @@ fn convert(w: &mut World, st: &Rc<St>, i: usize) {
     }
 }
 
-/// "Commands" (T63, T64): a search and the commands; choosing one puts it in front of the text
-/// (replacing a leading "/word") and turns literal text off.
 fn command_list(w: &mut World, p: NodeIdx, st: &Rc<St>, open: Signal<bool>) {
     let b = kit::button(w, p, "Commands", move |w| {
         let o = w.peek(open).unwrap_or(false);

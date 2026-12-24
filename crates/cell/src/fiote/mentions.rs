@@ -33,7 +33,6 @@ fn linked_reference(text: &str) -> Option<(&str, usize)> {
     None
 }
 
-/// The names, slugs and Record identifiers `body` mentions with `@`, outside code.
 pub(super) fn references(body: &str) -> BTreeSet<String> {
     let mut references = BTreeSet::new();
     let mut code = 0;
@@ -86,8 +85,6 @@ pub(super) fn references(body: &str) -> BTreeSet<String> {
 }
 
 impl Host {
-    /// The Fiotes `body` mentions, each once. A mentioned Fiote that cannot answer is refused
-    /// with what to do.
     pub(super) async fn mentioned_fiotes(
         &self,
         body: &str,

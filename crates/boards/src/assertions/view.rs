@@ -1,14 +1,3 @@
-//! The assertion view, the product's "Assertion Castle" (A1–A45): the Records of a Protein,
-//! ordered by the quantity of one chosen assertion, rearranged by the user and renumbered 1, 2, 3….
-//!
-//! One continuous list where only the rows in view exist (A27 changed); a row is dragged to
-//! another place with the pointer (A30–A33, `drag.rs`, on Content's held press) and, with the
-//! keyboard on its title, moves with Alt+Up and Alt+Down (A34 changed, DECISIONS B-17).
-//! Renumbering writes every number at
-//! once, each shown before the backend answers; a refused Record shows its old value again with
-//! the reason in its row (A38, A39 changed). The chosen assertion, the manual order and the
-//! numbers being saved are view state kept apart from the rows ([`State`]).
-
 use super::{Assertion, cmp_decimal, parse_list};
 use crate::kit;
 use crate::outbox::{Action, Outbox, Outcome};
@@ -25,12 +14,8 @@ use rustc_hash::FxHashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Emitted by a row's title (A25): the shell opens that Record's full view. Payload: `RecordId`.
 pub const OPEN_RECORD: &str = "open-record";
-/// Emitted by "Protein" (A7): the shell opens the Protein editor for this view's query.
-/// Payload: the view's `ItemId`.
 pub const EDIT_QUERY: &str = "edit-query";
-/// A new view's query (A6): every Record, at most 100.
 pub const DEFAULT_QUERY: &str = "Assertion list";
 
 pub const IDENTITY: &str = "Identity assertions cannot be numbered";
@@ -45,29 +30,20 @@ pub const HINT: &str =
     "Drag Records to arrange them · Renumber saves 1, 2, 3… in the displayed order";
 pub const MOVED: &str = "Order changed · Renumber to save";
 
-/// The settings of an assertion view, saved with the workspace (A41).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ViewDef {
     pub sub: SubId,
-    /// Its Protein, as the Program's adapter takes it.
     pub query: Arc<str>,
-    /// The chosen assertion: (concept id, name as it was when chosen).
     pub chosen: Option<(Arc<str>, Arc<str>)>,
 }
 
-/// The view state kept apart from the rows (it survives the view being released and rebuilt).
 pub struct State {
     pub chosen: Signal<Option<(Arc<str>, Arc<str>)>>,
-    /// Records in the order the user arranged; the others follow in sorted order (A19).
     pub manual: Signal<Vec<RecordId>>,
     pub chooser: Signal<bool>,
     pub message: Signal<Arc<str>>,
-    /// Numbers written and not yet shown by the rows: (Record, action, number).
     numbering: Signal<Vec<(RecordId, u64, Arc<str>)>>,
-    /// Records whose number was refused, with the reason.
     refused: Signal<Vec<(RecordId, Arc<str>)>>,
-    /// The Protein the view lists now: its saved one, or one the Protein Castle's editor ran for
-    /// it since ("query-run", [`State::take_query`]).
     pub query: Signal<Arc<str>>,
     sub: SubId,
 }
@@ -88,9 +64,6 @@ impl State {
         })
     }
 
-    /// The view takes `query` as its Protein (A7: the Protein Castle's editor ran it for this
-    /// view): its subscription is issued again with it when it is open, with the demand it had,
-    /// and the Program saves it as the view's (A41). A view not shown now opens with it.
     pub fn take_query(&self, w: &mut World, query: Arc<str>) {
         if w.peek(self.query).as_deref() == Some(&*query) {
             return;
@@ -102,7 +75,6 @@ impl State {
     }
 }
 
-/// A listed Record: its title and the chosen assertion's value (or nothing).
 #[derive(Clone, Debug, PartialEq)]
 struct Line {
     record: RecordId,
@@ -110,26 +82,20 @@ struct Line {
     value: Option<Arc<str>>,
 }
 
-/// A listed Record: its row, its id, its title and its assertions (`None`: unreadable).
 type Listed = (RowKey, RecordId, Arc<str>, Option<Vec<Assertion>>);
 
 struct View {
     st: Rc<State>,
     outbox: Rc<Outbox>,
-    /// Every listed Record with its assertions (`None`: unreadable), in the Protein's order.
     listed: Memo<Vec<Listed>>,
-    /// The displayed order, or what blocks it.
     order: Memo<Result<Vec<Line>, &'static str>>,
     open_record: EventName,
     edit_query: EventName,
-    /// Records the last renumbering wrote.
     total: std::cell::Cell<usize>,
-    /// The row being dragged to another place (A30–A33).
     drag: Rc<super::drag::RowDrag>,
     drag_hooks: std::cell::OnceCell<Rc<super::drag::Hooks>>,
 }
 
-/// The distinct numberable assertions among the listed Records, by name then id (A12, A13).
 fn choices(listed: &[Listed]) -> Vec<(Arc<str>, Arc<str>)> {
     let mut seen: FxHashSet<(String, String)> = FxHashSet::default();
     for (_, _, _, a) in listed {
@@ -146,8 +112,6 @@ fn choices(listed: &[Listed]) -> Vec<(Arc<str>, Arc<str>)> {
         .collect()
 }
 
-/// The displayed order (A16–A21): the Protein's order, or ascending by the chosen assertion's
-/// exact quantity (without it last, ties in the Protein's order), with the manual order on top.
 fn ordered(
     listed: &[Listed],
     chosen: Option<&Arc<str>>,
@@ -210,7 +174,6 @@ fn ordered(
     Ok(lines)
 }
 
-/// The assertion view's rows under the item's root.
 pub fn view(
     w: &mut World,
     item: ItemId,
@@ -381,7 +344,6 @@ fn status(w: &mut World, col: NodeIdx, v: &Rc<View>, sub: SubId) {
     });
 }
 
-/// The chooser (A12–A15), open while asked for.
 fn chooser(w: &mut World, col: NodeIdx, v: &Rc<View>) {
     let slot = w.node(
         col,
@@ -417,7 +379,6 @@ fn chooser(w: &mut World, col: NodeIdx, v: &Rc<View>) {
     });
 }
 
-/// "Renumber N Records" (A35, A36): every number at once, each an edit shown at once.
 fn renumber_button(w: &mut World, bar: NodeIdx, v: &Rc<View>) {
     let slot = w.node(bar, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     let v = v.clone();
@@ -460,8 +421,6 @@ fn renumber_button(w: &mut World, bar: NodeIdx, v: &Rc<View>) {
     });
 }
 
-/// Numbers stay shown until the rows show them; a refused one goes back to the Record's value,
-/// its reason in its row, and the status counts the refusals.
 fn receipts(w: &mut World, v: &Rc<View>) {
     let v = v.clone();
     w.effect(move |w| {
@@ -506,7 +465,6 @@ fn receipts(w: &mut World, v: &Rc<View>) {
     });
 }
 
-/// The rows: one continuous list (A22–A26, A27 changed).
 fn list(w: &mut World, col: NodeIdx, v: &Rc<View>) {
     let slot = w.node(
         col,
@@ -568,7 +526,6 @@ fn line_at(w: &mut World, v: &View, index: Signal<u32>) -> Option<(usize, Line)>
         .map(|l| (i, l))
 }
 
-/// Moves the row at `i` by `by` places: the displayed order becomes the manual order (A31).
 fn move_row(w: &mut World, v: &View, i: usize, by: isize) {
     let Ok(lines) = w.untrack(|w| w.read(v.order)) else {
         return;
@@ -583,8 +540,6 @@ fn move_row(w: &mut World, v: &View, i: usize, by: isize) {
     w.set(v.st.message, Arc::from(MOVED));
 }
 
-/// Takes the row at `from` out and puts it at place `to` of the others (a drop, A31): the
-/// displayed order becomes the manual order.
 fn place_row(w: &mut World, v: &View, from: usize, to: usize) {
     let Ok(lines) = w.untrack(|w| w.read(v.order)) else {
         return;
@@ -599,11 +554,6 @@ fn place_row(w: &mut World, v: &View, from: usize, to: usize) {
     w.set(v.st.message, Arc::from(MOVED));
 }
 
-/// One row (A22–A25), as the product's: "↕", "N.", the title as a button (opens the Record),
-/// the chosen assertion's value (the number being saved, while it is) and a refusal's reason, 8 px
-/// apart, centred, 36 px tall, 6 px above the next row. A press held on the row or on its title
-/// drags it to another place (A30–A33, `drag.rs`); with the keyboard on its title, Alt+Up and
-/// Alt+Down move it (A34 changed).
 fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeIdx {
     let r = w.owner_node(
         list,

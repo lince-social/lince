@@ -1,21 +1,12 @@
-//! A distance field's source: its edits in order, a cursor for undo and redo, and the log as
-//! text (one edit per line, numbers in their shortest exact form, so a saved log reads back bit
-//! for bit).
-
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use crate::math::Vec3;
 
-/// What an edit does with its shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
-    /// Material where the shape is.
     Add,
-    /// No material where the shape is.
     Subtract,
-    /// A protected opening: no material where the shape is, re-applied after every later edit,
-    /// so no edit can close it.
     Protect,
 }
 
@@ -38,14 +29,12 @@ impl Op {
     }
 }
 
-/// An analytic shape, in the field's coordinates (metres).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
     Sphere {
         centre: Vec3,
         radius: f32,
     },
-    /// An axis-aligned box by its centre and half sizes.
     Box {
         centre: Vec3,
         half: Vec3,
@@ -55,14 +44,12 @@ pub enum Shape {
         b: Vec3,
         radius: f32,
     },
-    /// A round brush swept through a path: the capsules between its points (a sphere for one).
     Swept {
         path: Vec<Vec3>,
         radius: f32,
     },
 }
 
-/// Distance from `p` to the segment `a`–`b`.
 #[inline]
 pub fn segment_distance(p: Vec3, a: Vec3, b: Vec3) -> f32 {
     let ab = b - a;
@@ -85,7 +72,6 @@ fn overlaps(lo: Vec3, hi: Vec3, a_lo: Vec3, a_hi: Vec3) -> bool {
 }
 
 impl Shape {
-    /// Signed distance from `p`: negative inside.
     pub fn distance(&self, p: Vec3) -> f32 {
         match self {
             Shape::Sphere { centre, radius } => (p - *centre).length() - radius,
@@ -108,7 +94,6 @@ impl Shape {
         }
     }
 
-    /// Its bounds: lowest and highest corner.
     pub fn bounds(&self) -> (Vec3, Vec3) {
         match self {
             Shape::Sphere { centre, radius } => (
@@ -132,9 +117,6 @@ impl Shape {
         }
     }
 
-    /// The part of the shape that matters inside the box `lo`–`hi` (already grown by the band):
-    /// `None` when its bounds miss the box; a swept brush keeps only its segments near the box.
-    /// Exact: a part left out is farther than the band from every point of the box.
     pub fn near(&self, lo: Vec3, hi: Vec3) -> Option<Cow<'_, Shape>> {
         let (a, b) = self.bounds();
         if !overlaps(lo, hi, a, b) {
@@ -181,36 +163,30 @@ impl Shape {
     }
 }
 
-/// One edit of the log.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edit {
     pub op: Op,
     pub shape: Shape,
 }
 
-/// The edits in order and how many of them are applied: those after the cursor can be redone.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Log {
     edits: Vec<Edit>,
     applied: usize,
 }
 
-/// The first line of a saved log.
 pub const HEADER: &str = "lince-field-log 1";
 
 impl Log {
-    /// A log of `edits`, the first `applied` of them applied.
     pub fn new(edits: Vec<Edit>, applied: usize) -> Log {
         let applied = applied.min(edits.len());
         Log { edits, applied }
     }
 
-    /// The applied edits, in order.
     pub fn applied(&self) -> &[Edit] {
         &self.edits[..self.applied]
     }
 
-    /// Every edit, the undone ones too.
     pub fn edits(&self) -> &[Edit] {
         &self.edits
     }
@@ -223,14 +199,12 @@ impl Log {
         self.applied < self.edits.len()
     }
 
-    /// Appends `edit` as applied, dropping what could be redone.
     pub fn push(&mut self, edit: Edit) {
         self.edits.truncate(self.applied);
         self.edits.push(edit);
         self.applied = self.edits.len();
     }
 
-    /// Moves the cursor back over the last applied edit, which it gives.
     pub fn undo(&mut self) -> Option<&Edit> {
         if self.applied == 0 {
             return None;
@@ -239,14 +213,12 @@ impl Log {
         self.edits.get(self.applied)
     }
 
-    /// Moves the cursor forward over the next undone edit, which it gives.
     pub fn redo(&mut self) -> Option<&Edit> {
         let e = self.edits.get(self.applied)?;
         self.applied += 1;
         Some(e)
     }
 
-    /// The log as text: the header, `sample S`, `applied N`, then one edit per line.
     pub fn encode(&self, sample: f32) -> String {
         let mut out = format!("{HEADER}\nsample {sample}\napplied {}\n", self.applied);
         let v = |out: &mut String, p: Vec3| {
@@ -283,7 +255,6 @@ impl Log {
         out
     }
 
-    /// A log read back from [`Log::encode`]'s text, with its sample size.
     pub fn decode(text: &str) -> Result<(Log, f32), String> {
         let mut lines = text.lines().filter(|l| !l.trim().is_empty());
         if lines.next().map(str::trim) != Some(HEADER) {

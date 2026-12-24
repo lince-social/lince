@@ -1,10 +1,3 @@
-//! Cursor-only commits (P-6; `04c` C4 step 7, C7 point 2): when only the cursor moved, the Stage
-//! commits the cursor plane and renders nothing, at most once per refresh; a frame that is
-//! composed anyway carries the cursor's change; a host without a cursor plane refuses once and
-//! the cursor stops arming its clock.
-//!
-//! Runs the real Stage loop on the null host (no GPU), wrapped in a host that has a cursor plane.
-
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
@@ -24,11 +17,8 @@ use std::time::{Duration, Instant};
 
 const PERIOD: u64 = 4_166_667;
 
-/// What the host was given: (cursor-only commit, serial, target vblank, the cursor change).
 type Log = Arc<Mutex<Vec<(bool, u64, Ns, CursorUpdate)>>>;
 
-/// What a host that shows its parent's cursor was told (DR-47): a program's own image (width,
-/// hotspot) or none, and the shapes.
 #[derive(Clone, Debug, PartialEq)]
 enum Told {
     Image(Option<(u32, [i32; 2])>),
@@ -37,14 +27,9 @@ enum Told {
 
 type Calls = Arc<Mutex<Vec<Told>>>;
 
-/// A gate every turn of the Stage passes before it reads its control messages (a turn asks its
-/// host once whether it wants a poll, or polls it): while the test holds it, a turn waits there,
-/// so the control messages sent meanwhile are all read by that one turn. Free, it costs a turn
-/// one uncontended lock.
 #[derive(Default)]
 struct Gate {
     lock: Mutex<()>,
-    /// The Stage's thread waits at the gate.
     parked: std::sync::atomic::AtomicBool,
 }
 
@@ -59,7 +44,6 @@ impl Gate {
     }
 }
 
-/// The null host with a cursor plane: a cursor-only commit flips at its target vblank like a frame.
 struct CursorHost {
     inner: NullHost,
     plane: bool,
@@ -388,9 +372,6 @@ fn a_host_without_a_cursor_plane_is_never_asked_and_the_change_stays_for_the_pro
     assert_eq!(report.counters.cursor_commits, 0);
 }
 
-/// A program's cursor surface (`Commit::cursor_hotspot`): its shared-memory buffer becomes its
-/// cursor image at the commit, premultiplied ARGB with its hotspot; a commit without a buffer moves
-/// the hotspot with a new serial; a buffer past 256 px gives none (the default arrow stands in).
 #[test]
 fn a_program_cursor_surface_becomes_its_cursor_image() {
     use lince_stage::surfaces::{Attach, Commit, ShmDesc, drm_format};
@@ -485,7 +466,6 @@ fn a_program_cursor_surface_becomes_its_cursor_image() {
     stage.shutdown();
 }
 
-/// A shared-memory buffer of `w` × `h` px, every pixel `px` (premultiplied ARGB).
 fn cursor_shm(w: u32, h: u32, px: u32) -> lince_stage::surfaces::ShmDesc {
     use lince_stage::surfaces::{ShmDesc, drm_format};
     ShmDesc {
@@ -506,8 +486,6 @@ fn cursor_shm(w: u32, h: u32, px: u32) -> lince_stage::surfaces::ShmDesc {
     }
 }
 
-/// A program window over the whole output, its cursor surface 9 with a 2 × 2 image (hotspot
-/// [1, 0]) as its program's cursor, and the pointer on the window.
 fn program_with_its_cursor(r: &mut Running) -> lince_wire::WindowId {
     use lince_stage::shell::placements::Pose;
     use lince_stage::stage::ProgramCursor;
@@ -564,7 +542,6 @@ fn program_with_its_cursor(r: &mut Running) -> lince_wire::WindowId {
     window
 }
 
-/// A new image of surface 9: 3 × 3 with hotspot [2, 2].
 fn new_cursor_image(r: &mut Running, serial: u64, hotspot: [i32; 2]) {
     use lince_stage::stage::proto::SurfaceCtl;
     use lince_stage::surfaces::{Attach, Commit};
@@ -580,12 +557,8 @@ fn new_cursor_image(r: &mut Running, serial: u64, hotspot: [i32; 2]) {
     }));
 }
 
-/// The ceiling of a wait on a condition under load; a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// A program's own cursor image on a host without a cursor plane (DR-47): the host is given it
-/// while the program's window has the pointer, again at each new image and hotspot, and the shape
-/// after it when the program asks for one.
 #[test]
 fn a_programs_own_cursor_image_goes_to_a_host_without_a_cursor_plane() {
     use lince_stage::stage::ProgramCursor;
@@ -640,9 +613,6 @@ fn a_programs_own_cursor_image_goes_to_a_host_without_a_cursor_plane() {
     r.stop();
 }
 
-/// A program's own cursor image on a cursor plane (DR-47): committed as an image while the
-/// program's window has the pointer, again only when the image or its hotspot changes; a motion
-/// moves it.
 #[test]
 fn a_programs_own_cursor_image_goes_to_the_cursor_plane_once_per_image() {
     let (log, calls) = (Log::default(), Calls::default());

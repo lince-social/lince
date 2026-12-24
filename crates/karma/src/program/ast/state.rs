@@ -1,5 +1,3 @@
-//! Persistence and migration policies for stateful nodes.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

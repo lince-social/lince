@@ -1,18 +1,9 @@
-//! The Laboratory's face references bench (Workspace stage 060): solid-face references kept
-//! through a rebuild by the CAD history's per-operation face maps (`lince_world::cad_history`),
-//! on stage 059's bounded bracket (`lince_laboratory::bracket`).
-//!
-//! The bracket adapter emits the correspondence of its generated surfaces.
-//! This view follows those identities. The dimensioned solid editor offers
-//! the confined-worker rebuild separately after explicit approval.
-
 use lince_laboratory::bracket::history::{BRACKET, Build, Patch, features, source_key};
 use lince_world::cad_history::{Cache, Error, Match, trace};
 use std::sync::Arc;
 
 pub const BENCH: &str = "Face references";
 
-/// The largest distance of the bore's facet corners from the bore's radius, mm.
 fn bore_error(build: &Build) -> f64 {
     let solid = &build.solid;
     let radius = solid.sketch.bore / 2.;
@@ -42,7 +33,6 @@ fn said(build: &Build, m: &Match) -> String {
     }
 }
 
-/// "Face references": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let mut out = Vec::new();
     let mut ok = true;

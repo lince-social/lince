@@ -1,5 +1,3 @@
-//! Immutable vocabulary definitions and paginated record content versions.
-
 use std::collections::HashMap;
 
 use nucleus::{
@@ -24,10 +22,6 @@ fn definition_row(row: SqliteRow) -> Result<DefinitionVersion, StoreError> {
     })
 }
 
-/// Reads a concept's saved definitions in revision order.
-///
-/// # Errors
-/// Returns an error if the definitions cannot be queried or decoded.
 pub async fn definitions_on(
     connection: &mut SqliteConnection,
     concept: &str,
@@ -39,10 +33,6 @@ pub async fn definitions_on(
         .await
 }
 
-/// Groups saved definitions by concept, keeping each history in revision order.
-///
-/// # Errors
-/// Returns an error if the definitions cannot be queried or decoded.
 pub async fn definition_versions(
     pool: &SqlitePool,
 ) -> Result<HashMap<String, Vec<DefinitionVersion>>, StoreError> {
@@ -61,10 +51,6 @@ pub async fn definition_versions(
     Ok(versions)
 }
 
-/// Appends a changed definition only when its current revision matches the caller's expectation.
-///
-/// # Errors
-/// Returns an error for invalid text, a missing concept, a stale or exhausted revision, or failed storage.
 pub async fn revise_definition_on(
     connection: &mut SqliteConnection,
     concept: &str,
@@ -153,10 +139,6 @@ pub(super) async fn save_definitions_on(
     Ok(())
 }
 
-/// Reads one newest-first page of saved record content and its total count.
-///
-/// # Errors
-/// Returns an error if the count, page, or stored content cannot be read or decoded.
 pub async fn record_history_on(
     connection: &mut SqliteConnection,
     record: &str,

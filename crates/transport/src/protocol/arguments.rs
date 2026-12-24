@@ -1,5 +1,3 @@
-//! Typed Transport frames offered by the service owner. No values, session
-//! identifiers or credentials are inspected to publish these declarations.
 use super::*;
 use std::sync::OnceLock;
 
@@ -19,8 +17,6 @@ macro_rules! frames {
     }};
 }
 
-/// Static field signatures indexed by the serialized frame discriminator.
-/// Session availability and permissions are checked separately at dispatch.
 pub fn frame_arguments() -> &'static Value {
     static FRAMES: OnceLock<Value> = OnceLock::new();
     FRAMES.get_or_init(|| {

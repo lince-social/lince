@@ -1,12 +1,3 @@
-//! A Laboratory Castle over a bench on the one store (stages 034 onward): a model document kept
-//! by its own `ModelStore` in the Program's data directory, a few fields and buttons, and status
-//! lines. Each placed item keeps its store in a folder of its own, named by the item's
-//! persistent id, so it reopens where it was left.
-//!
-//! A stage gives a [`Bench`] (what opening the store, each button and the status lines do) and a
-//! [`Spec`] (the title, the fields, the buttons and the names of the lines). Every action runs as
-//! a job off the Content thread, one at a time; while one runs, another button says so.
-
 mod control;
 mod playback;
 pub(crate) mod owner;
@@ -28,21 +19,15 @@ use lince_content::world::World;
 use lince_controls::look;
 use lince_scene::Pid;
 
-/// Said when a button is pressed while an action runs.
 pub const BUSY: &str = "Still working on the last action.";
-/// Said when the Program gave no data directory.
 pub const NO_FOLDER: &str = "No data folder for this Castle's store.";
 
-/// The Program's data directory, where each bench keeps its store.
 pub struct Folder(pub PathBuf);
 
-/// Installs the data directory the benches keep their stores in.
 pub fn install(w: &mut World, data: &Path) {
     w.set_ext(Rc::new(Folder(data.to_path_buf())));
 }
 
-/// For benches with a private running instance. Dropping its view for culling
-/// keeps the instance. Closing the item retires its worker and completion.
 #[derive(Clone, Default)]
 pub struct Lifetime {
     closed: Arc<AtomicBool>,
@@ -71,66 +56,43 @@ impl Lifetime {
     }
 }
 
-/// What a stage's bench does.
 pub trait Bench: Send + Sized + 'static {
-    /// Opt in to an item-scoped job. Test the flag before publication and
-    /// between bounded work units. An already committed edit stays committed.
     const ITEM_SCOPED: bool = true;
-    /// Initial editable selection in this document, resolved on the worker.
     const SELECTION: &'static str;
-    /// Local, explicit controller tools for this type of bench.
     const MODEL_TOOLS: Option<ModelTools> = None;
     fn model(&mut self) -> Option<&mut lince_journal::model::ModelStore>;
-    /// Conditions on the settled document that are specific to this bench.
     fn validate_model(_doc: &lince_scene::doc::Document) -> Result<(), String> {
         Ok(())
     }
-    /// Retire cached solver state after a controller edit or its undo.
     fn model_changed(&mut self) {}
-    /// A private controller may opt into one priority cancellation action
-    /// even while a long operation occupies the ordinary worker slot.
     const RELEASE_ACTION: Option<&'static str> = None;
     fn track(&mut self, _lifetime: Lifetime) {}
 
-    /// Opens the store in `dir`, or makes it with the stage's fixture when there is none.
     fn open(dir: &Path) -> Result<Self, String>;
-    /// Runs the button `action` with the fields' texts; what it did, in words.
     fn act(&mut self, action: &str, fields: &[String]) -> String;
-    /// The status lines, in the order of [`Spec::lines`].
     fn lines(&self) -> Vec<String>;
 }
 
-/// Additional controls below a local bench's usual status line.
-/// These fields follow its ordinary ones in `Bench::act`.
 pub struct ModelTools {
     pub about: &'static str,
     pub fields: &'static [(&'static str, &'static str)],
     pub actions: &'static [&'static [&'static str]],
 }
 
-/// What a bench's Castle shows.
 pub struct Spec {
-    /// The folder of the stage's stores in the data directory.
     pub folder: &'static str,
-    /// The paragraph under the title.
     pub about: &'static str,
-    /// The fields: caption (and accessible name), initial text.
     pub fields: &'static [(&'static str, &'static str)],
-    /// The buttons, row by row.
     pub actions: &'static [&'static [&'static str]],
-    /// The names of the status lines [`Bench::lines`] fills.
     pub lines: &'static [&'static str],
-    /// The name of the line that says what the last action did.
     pub check: &'static str,
 }
 
-/// Private previews move with the same owner and store as its native tools.
 struct Session<B> {
     owner: B,
     controller: control::Host,
 }
 
-/// One placed bench.
 struct Castle<B> {
     dir: Option<PathBuf>,
     bench: RefCell<Option<Box<Session<B>>>>,
@@ -148,7 +110,6 @@ struct Castle<B> {
     priority: Cell<Option<&'static str>>,
 }
 
-/// What a job hands back.
 struct Done<B> {
     bench: Option<Box<Session<B>>>,
     check: String,
@@ -156,7 +117,6 @@ struct Done<B> {
     review: String,
 }
 
-/// Declares `item` as a bench Castle of `spec`, its store under the item's id `pid`.
 pub fn declare<B: Bench>(w: &mut World, item: ItemId, title: &str, pid: Pid, spec: &'static Spec) {
     let root = if B::ITEM_SCOPED {
         w.kept_scope(item)
@@ -275,7 +235,6 @@ fn tools<B: Bench>(
     }
 }
 
-/// Starts `action` (`None`: opening the store) as a job, unless one is running.
 fn run<B: Bench>(w: &mut World, castle: &Rc<Castle<B>>, action: Option<&'static str>) {
     if castle.inert || castle.lifetime.as_ref().is_some_and(Lifetime::closed) {
         return;
@@ -358,7 +317,6 @@ fn run<B: Bench>(w: &mut World, castle: &Rc<Castle<B>>, action: Option<&'static 
     }
 }
 
-/// A job's work: the store opened when it is not, then the action.
 fn work<B: Bench>(
     bench: Option<Box<Session<B>>>,
     dir: &Path,
@@ -402,7 +360,6 @@ fn work<B: Bench>(
     }
 }
 
-/// A job's result taken in, on the Content thread.
 fn settle<B: Bench>(w: &mut World, castle: &Rc<Castle<B>>, mut done: Done<B>) {
     if let Some(bench) = done.bench.as_mut() && bench.controller.retire() {
         done.review = bench.controller.review();

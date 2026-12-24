@@ -1,15 +1,3 @@
-//! Small-signal AC analysis, relative to the group's electrical reference.
-//!
-//! Resistors, switches, capacitors and inductors are taken as they are. A diode is its
-//! small-signal conductance, a controlled source its gain times its controller's small-signal
-//! current, and a regulator output the condition it holds — regulated, in dropout or at its
-//! limit — all at this revision's solved DC operating point ([`Group::dc_across`]); a group with
-//! a junction, a controlled source or a regulator and no operating point is refused rather than
-//! linearized about anything else. A heat element has no small-signal electrical equivalent and
-//! is refused.
-//!
-//! Every independent source but the excitation is zeroed: a voltage source is a short and a
-//! current source an open.
 use crate::{
     ElementId, Error, Group, Model, Node, RegulatorMode,
     linear::{Plan, System},
@@ -17,13 +5,9 @@ use crate::{
 use std::collections::BTreeSet;
 
 pub const METHOD: &str = "m6-ac/2";
-/// The lowest frequency one analysis accepts, hertz.
 pub const LOWEST_HZ: f64 = 0.001;
-/// The highest frequency one analysis accepts, hertz.
 pub const HIGHEST_HZ: f64 = 1e9;
-/// The most nodes and voltage sources together one analysis solves.
 pub const MAX_UNKNOWNS: usize = 32;
-/// The most probes one analysis reads.
 pub const MAX_PROBES: usize = 32;
 
 #[derive(Clone, Copy, Debug)]
@@ -32,18 +16,13 @@ pub struct Phasor {
     pub imag: f64,
 }
 
-/// What drives one analysis.
 #[derive(Clone, Copy)]
 enum Excitation {
-    /// 1 V AC on this voltage source.
     Voltage(ElementId),
-    /// 1 A AC into the first node and out of the second.
     Current(Node, Node),
 }
 
 impl Group {
-    /// Peak voltage phasors in the requested node order, for 1 V AC on the voltage source
-    /// `drive`.
     pub fn ac(&self, hz: f64, drive: ElementId, probes: &[Node]) -> Result<Vec<Phasor>, Error> {
         if !matches!(self.state.models[self.port(drive)?], Model::Voltage { .. }) {
             return Err(Error::InvalidModel);
@@ -51,8 +30,6 @@ impl Group {
         self.small_signal(hz, Excitation::Voltage(drive), probes)
     }
 
-    /// The impedance (Ω) between `a` and `b`: the voltage of `a` relative to `b` with 1 A AC
-    /// driven into `a` and drawn from `b`, every independent source zeroed.
     pub fn impedance(&self, hz: f64, a: Node, b: Node) -> Result<Phasor, Error> {
         if a == b {
             return Err(Error::InvalidModel);
@@ -206,8 +183,6 @@ impl Group {
     }
 }
 
-/// Add the complex coefficient `G + jB` at row `i`, column `j` of the real-and-imaginary system
-/// whose imaginary half starts at `n`.
 fn stamp(
     system: &mut System<'_>,
     n: usize,
@@ -222,7 +197,6 @@ fn stamp(
     system.add(ii, j, b);
 }
 
-/// Inclusive log spacing. Single-point sweeps require identical limits.
 pub fn frequencies(first: f64, last: f64, count: usize) -> Result<Vec<f64>, Error> {
     if count == 0 || count > 512 {
         return Err(Error::ResourceLimit);

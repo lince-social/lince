@@ -14,13 +14,9 @@ use sqlx::{SqliteConnection, SqlitePool, query_as};
 use super::protocol;
 use crate::StoreError;
 
-/// Maximum byte length of a Person read filter.
 pub const MAX_READ_FILTER_BYTES: usize = 1024 * 1024;
-/// Maximum number of rows in a retained Person access snapshot.
 pub const MAX_PERSON_ACCESS_ROWS: usize = 4096;
-/// Maximum total recorded bytes in a Person access snapshot.
 pub const MAX_PERSON_ACCESS_BYTES: usize = 4 * 1024 * 1024;
-/// An active Person's assigned Role, read filter, and current access revision.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PersonAccess {
     pub person_uid: String,
@@ -29,7 +25,6 @@ pub struct PersonAccess {
     pub revision: i64,
 }
 
-/// Reads the access row of an active Person.
 pub async fn person_access(
     pool: &SqlitePool,
     person_uid: &str,
@@ -38,10 +33,6 @@ pub async fn person_access(
     person_access_on(&mut connection, person_uid).await
 }
 
-/// Reads bounded access for an active Person on the supplied connection.
-///
-/// # Errors
-/// Rejects noncanonical Person IDs, corrupt stored rows, and oversized filters.
 pub async fn person_access_on(
     connection: &mut SqliteConnection,
     person_uid: &str,

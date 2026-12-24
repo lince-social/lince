@@ -1,14 +1,10 @@
-//! Transport journey events and participant progress.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, from_str, from_value};
 
 use crate::valid_uid;
 
-/// Domain written into signed Journey events.
 pub const JOURNEY_DOMAIN: &str = "lince.transfer-journey.v1";
-/// Time after the pickup window before an unstarted Journey releases capacity.
 pub const PICKUP_GRACE_MILLIS: i64 = 15 * 60 * 1000;
 
 #[derive(
@@ -25,12 +21,10 @@ pub enum Step {
 }
 
 impl Step {
-    /// Whether this step ends the participant's attendance.
     pub fn terminal(self) -> bool {
         matches!(self, Self::Finished | Self::Cancelled)
     }
 
-    /// The caption for recording this step.
     pub fn caption(self) -> &'static str {
         match self {
             Self::Arrived => "Arrived at pickup",
@@ -55,12 +49,6 @@ pub struct Event {
 }
 
 impl Event {
-    /// Validate the event's domain, revision, identities, and replay key.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an unrecognized domain, invalid identity or
-    /// revision, or a missing, oversized, or non-printable replay key.
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.domain != JOURNEY_DOMAIN
             || self.revision == 0
@@ -75,7 +63,6 @@ impl Event {
         Ok(())
     }
 
-    /// Read a valid Journey event from a bounded Fact payload.
     pub fn parse(payload: &str) -> Option<Self> {
         if payload.len() > 4096 {
             return None;

@@ -1,30 +1,3 @@
-//! Articulated models posed forward or by an end effector (Workspace 11.T06, D11.2, D11.4,
-//! D10.5, stage 037).
-//!
-//! An articulated model is an assembly of stage 034: parts (stable links) held each by one joint
-//! ([`super::relation`]) to its frame parent, with typed coordinates and limits. A [`Chain`] is
-//! the links from a part up to the first that holds no joint (the model's root), and a point on
-//! the last link (the end effector).
-//!
-//! - **Forward posing** sets one joint's coordinate: [`super::relation::pose`].
-//! - **Two bones** ([`two_bone`]): two revolute joints about parallel axes, the effector in their
-//!   plane, are posed in one closed-form step (the law of cosines), the elbow solution chosen
-//!   within the limits and nearest the current one.
-//! - **Longer chains** ([`reach`]): damped least squares on the shared least-squares core
-//!   ([`crate::lsq`]) with every coordinate clamped to its limits after each step, so the chain
-//!   respects its limits on the way, not only at the end.
-//! - **Unreachable**: a target past the chain's reach, out of its plane or behind its limits gives
-//!   [`Solve::reached`] false with the distance left; nothing is written, so the accepted pose
-//!   stays (11.T06: a recoverable accepted pose on a failed solve).
-//! - **Reference pose**: every coordinate at its reference value ([`reference`]: zero, the pose
-//!   the model was authored in).
-//! - **Swing and twist** (D11.4): [`swing_twist`] splits a turn into a twist about an axis and the
-//!   swing of that axis, for limits of the [`SwingTwist`] form on ball-like joints.
-//!
-//! A posed chain becomes ordinary ops ([`ops`]): per link whose coordinate changed, one `Relate`
-//! (the joint's new coordinate and its writer) and one `Move` (the pose the joint gives), so the
-//! one store saves, reopens and undoes it as any other edit.
-
 use std::fmt;
 
 use super::relation::{self, MAX_TRAVEL, MAX_TURN, Motion, Relation, Writer, joint_pose};
@@ -36,31 +9,21 @@ use crate::ids::{ObjectId, RevisionId, SlotId};
 use crate::lsq::{self, Options, Residuals};
 use crate::model::Text;
 
-/// The most links a chain holds.
 pub const MAX_LINKS: usize = 16;
-/// How near its target an end effector counts as there, frame units.
 pub const REACH_TOLERANCE: f64 = 1e-6;
 
-/// The links of a chain, root first, and its end effector.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chain {
     pub links: Vec<SlotId>,
-    /// Each link's joint, as the document held it.
     pub joints: Vec<Relation>,
-    /// The end effector: a point in the last link's frame.
     pub effector: [f64; 3],
-    /// The part the first link hangs from (`None`: the document's root).
     pub root: Option<SlotId>,
 }
 
-/// Why a chain cannot be read or posed this way.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RigError {
-    /// The part holds no single joint.
     NoJoint(SlotId),
-    /// More than [`MAX_LINKS`] links.
     TooLong,
-    /// Not two revolute joints about parallel axes with the effector in their plane.
     NotTwoBone,
 }
 
@@ -78,8 +41,6 @@ impl fmt::Display for RigError {
 
 impl std::error::Error for RigError {}
 
-/// The chain ending at the part in `end`: its frame parents up while each holds exactly one
-/// relation and it is a joint.
 pub fn chain(doc: &Document, end: SlotId, effector: [f64; 3]) -> Result<Chain, RigError> {
     let mut links = Vec::new();
     let mut joints = Vec::new();
@@ -113,7 +74,6 @@ pub fn chain(doc: &Document, end: SlotId, effector: [f64; 3]) -> Result<Chain, R
     })
 }
 
-/// The frame the chain hangs from, in the document's root frame.
 fn base(doc: &Document, chain: &Chain) -> Pose {
     chain
         .root
@@ -121,17 +81,14 @@ fn base(doc: &Document, chain: &Chain) -> Pose {
         .unwrap_or(Pose::IDENTITY)
 }
 
-/// The chain's coordinates as the document holds them.
 pub fn values(chain: &Chain) -> Vec<f64> {
     chain.joints.iter().map(|j| j.value).collect()
 }
 
-/// The reference pose: every coordinate at zero, as the model was authored.
 pub fn reference(chain: &Chain) -> Vec<f64> {
     vec![0.0; chain.joints.len()]
 }
 
-/// Each coordinate's bounds: its limits, else the widest supported range.
 pub fn bounds(chain: &Chain) -> Vec<(f64, f64)> {
     chain
         .joints
@@ -144,7 +101,6 @@ pub fn bounds(chain: &Chain) -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// Whether every coordinate of `values` lies within its bounds.
 pub fn within(chain: &Chain, values: &[f64]) -> bool {
     bounds(chain)
         .iter()
@@ -160,7 +116,6 @@ fn effector_from(base: &Pose, chain: &Chain, values: &[f64]) -> [f64; 3] {
     pose.apply(chain.effector)
 }
 
-/// Where the end effector stands, in the document's root frame, with the chain at `values`.
 pub fn effector(doc: &Document, chain: &Chain, values: &[f64]) -> [f64; 3] {
     effector_from(&base(doc, chain), chain, values)
 }
@@ -169,22 +124,16 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
-/// What a pose solve reached.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solve {
-    /// The coordinates reached (the current ones when nothing better was found).
     pub values: Vec<f64>,
-    /// How far the end effector stays from the target.
     pub residual: f64,
-    /// Steps taken: one for the closed form.
     pub iterations: usize,
     pub reached: bool,
     pub closed_form: bool,
-    /// Every iterate lay within the joint limits.
     pub within_limits: bool,
 }
 
-/// The end effector's error as residuals of the chain's coordinates.
 struct Reach<'a> {
     base: Pose,
     chain: &'a Chain,
@@ -208,8 +157,6 @@ impl Residuals for Reach<'_> {
     }
 }
 
-/// Damped least squares from the chain's current coordinates toward `target` (in the root
-/// frame), every step clamped to the joint limits.
 pub fn reach(doc: &Document, chain: &Chain, target: [f64; 3]) -> Solve {
     let problem = Reach {
         base: base(doc, chain),
@@ -250,9 +197,6 @@ fn planar(v: [f64; 3]) -> f64 {
     v[0].hypot(v[1])
 }
 
-/// The two-bone limb's pose for `target` in one closed-form step: the law of cosines in the
-/// plane of the first joint, both elbow solutions tried and the one within the limits nearest
-/// the current coordinates kept.
 pub fn two_bone(doc: &Document, chain: &Chain, target: [f64; 3]) -> Result<Solve, RigError> {
     let [first, second] = chain.joints.as_slice() else {
         return Err(RigError::NotTwoBone);
@@ -346,8 +290,6 @@ pub fn two_bone(doc: &Document, chain: &Chain, target: [f64; 3]) -> Result<Solve
     })
 }
 
-/// The ops that put the chain at `values`, each changed joint written by `writer`: per link one
-/// `Relate` and one `Move` to the pose its joint gives.
 pub fn ops(doc: &Document, chain: &Chain, values: &[f64], writer: Writer) -> Vec<DocOp> {
     let mut out = Vec::new();
     for ((slot, joint), value) in chain.links.iter().zip(&chain.joints).zip(values) {
@@ -379,8 +321,6 @@ pub fn ops(doc: &Document, chain: &Chain, values: &[f64], writer: Writer) -> Vec
     out
 }
 
-/// A ball-like joint's limits as a swing and a twist (D11.4): the axis may swing at most
-/// `swing` radians from where it rests, and turn about itself within `twist`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SwingTwist {
     pub axis: [f64; 3],
@@ -388,8 +328,6 @@ pub struct SwingTwist {
     pub twist: relation::Limits,
 }
 
-/// Splits the turn `q` into a twist about `axis` (a unit vector) and the swing that follows it:
-/// `q = swing · twist`. Gives the swing's angle (0 to π) and the twist's (−π to π).
 pub fn swing_twist(q: Rotation, axis: [f64; 3]) -> (f64, f64) {
     let q = normalized(q);
     let along = q[0] * axis[0] + q[1] * axis[1] + q[2] * axis[2];
@@ -411,18 +349,14 @@ pub fn swing_twist(q: Rotation, axis: [f64; 3]) -> (f64, f64) {
 }
 
 impl SwingTwist {
-    /// Whether the turn `q` lies within these limits.
     pub fn holds(&self, q: Rotation) -> bool {
         let (swing, twist) = swing_twist(q, self.axis);
         swing <= self.swing && self.twist.holds(twist)
     }
 }
 
-/// The identities of the two posable fixtures: B41's supplied character given an arm (stage
-/// 036's starter character, its first copy) and the differently structured mechanism, a crane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Posable {
-    /// The character's copies (stage 036).
     pub copies: [SlotId; 2],
     pub upper_arm: SlotId,
     pub forearm: SlotId,
@@ -433,11 +367,8 @@ pub struct Posable {
     pub extension: SlotId,
 }
 
-/// The hand: the end effector on the forearm.
 pub const HAND: [f64; 3] = [0.25, 0.0, 0.0];
-/// The crane's tip: the end effector on its extension (along the extension's z).
 pub const TIP: [f64; 3] = [0.0, 0.0, 0.1];
-/// Where the crane stands, metres along x.
 pub const CRANE_AT: f64 = 2.0;
 
 fn part(name: &str) -> Definition {
@@ -463,7 +394,6 @@ fn degrees(lower: f64, upper: f64) -> relation::Limits {
     }
 }
 
-/// Places a link `name` held to `parent` by the joint `joint` (its pose the joint's at zero).
 fn link(doc: &mut Document, name: &str, parent: SlotId, joint: Relation) -> SlotId {
     let key = RevisionId::generate();
     doc.definitions.insert(key, part(name));
@@ -493,12 +423,6 @@ fn joint(
     }
 }
 
-/// Stage 036's supplied character placed twice, its first copy given a two-bone arm ("Upper
-/// arm" on the revolute "Shoulder", "Forearm" on the revolute "Elbow", both turning about the
-/// character's y axis so the arm swings in its xz plane; the hand 25 cm along the forearm), and
-/// a crane two metres away: "Mast" on "Slew" (about the vertical), "Boom" on "Luff", "Jib" on
-/// "Knuckle" (both about the mast's y axis) and "Extension" on the prismatic "Telescope" along
-/// the jib, its tip 10 cm on. Every coordinate starts at zero, the reference pose.
 pub fn posable_models() -> (Document, Posable) {
     let (mut doc, copies) = super::character::starter_character();
     let about_y = from_degrees([-90.0, 0.0, 0.0]);
@@ -619,7 +543,6 @@ mod tests {
         );
     }
 
-    /// Completion check 2: the two-bone limb reaches its target in one closed-form step.
     #[test]
     fn a_two_bone_limb_reaches_in_one_closed_form_step() {
         let (doc, ids) = posable_models();
@@ -638,8 +561,6 @@ mod tests {
         assert_eq!(two_bone(&doc, &crane, target), Err(RigError::NotTwoBone));
     }
 
-    /// Completion check 2: a longer chain respects every joint limit on the way, reachable or
-    /// not.
     #[test]
     fn a_longer_chain_respects_every_limit_on_the_way() {
         let (doc, ids) = posable_models();
@@ -666,8 +587,6 @@ mod tests {
         assert!(s.residual > 3.0);
     }
 
-    /// Completion check 1 on each fixture: a supported pose, an unreachable one (nothing written),
-    /// then undo back to the previous configuration.
     #[test]
     fn a_supported_pose_an_unreachable_one_and_undo_on_each_fixture() {
         let (mut doc, ids) = posable_models();

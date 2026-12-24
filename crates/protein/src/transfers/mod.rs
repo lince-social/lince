@@ -1,5 +1,3 @@
-//! Transfer queries, previews, and delivery projections.
-
 mod application;
 mod bulk_completion_preview;
 mod delivery;

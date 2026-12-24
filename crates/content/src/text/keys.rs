@@ -1,11 +1,6 @@
-//! XKB keysyms of the keys native fields act on. Text comes from the Stage with the key
-//! (`UiEvent::Key::text`, composed there from the keymap and the compose state, R8); Content
-//! never maps keysyms to characters (`main`, 24 November).
-
 pub mod keysym {
     pub const BACKSPACE: u32 = 0xff08;
     pub const TAB: u32 = 0xff09;
-    /// Tab with Shift held, as XKB gives it: backwards, whatever the modifiers say.
     pub const ISO_LEFT_TAB: u32 = 0xfe20;
     pub const RETURN: u32 = 0xff0d;
     pub const ESCAPE: u32 = 0xff1b;
@@ -23,7 +18,6 @@ pub mod keysym {
     pub const LOWER_X: u32 = 0x78;
     pub const LOWER_Z: u32 = 0x7a;
     pub const LOWER_Y: u32 = 0x79;
-    /// With Shift held, letters come as their capitals.
     pub const UPPER_Z: u32 = 0x5a;
     pub const PAGE_UP: u32 = 0xff55;
     pub const PAGE_DOWN: u32 = 0xff56;

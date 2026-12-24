@@ -1,49 +1,3 @@
-//! The frame exchange between a media thread and the Stage, and the media clock (design: `05l`
-//! §2 and §11, `02d` §8.2 "Media and embedded content", `04c` C7 point 3, `05n` §2).
-//!
-//! ```text
-//!  media thread (one per source)                        consumer (the Stage)
-//!  configure(layout) ────────── layout word ──────────► poll(): a layout not seen yet → a texture,
-//!                                                               memory granted for it
-//!  take() ◄───────────────── free ring ◄─────────────── grant(mem), and every memory done with
-//!     │ fills it: the whole picture; `damage` says what changed
-//!  publish(mem, pts, damage) ──► frames ring ─────────► poll(): into `pending`, in order
-//!                                                       latch(t_present): the newest frame with
-//!                                                           pts ≤ clock.at(t_present); older ones
-//!                                                           go back at once, their damage kept
-//!                                                       next_due(): when the next one is due
-//!  shown(), shown_size() ◄───── shown word ◄─────────── set_shown(shown, size): whether anything
-//!     the decoder decodes for that size                     shows it, and how large it is drawn
-//!  resting(): the decoder goes ◄─── the same ◄───────── rest(): nothing has shown it for a
-//!     and the memory at home is surrendered                 while; what is queued is released
-//!  seek(): epoch + 1 ────────── epoch word ───────────► what was queued before is dropped
-//! ```
-//!
-//! Neither side ever waits for the other: two wait-free rings, a handful of atomic words and
-//! two wakes. The consumer's calls are bounded by the frames in circulation ([`MEMORIES`]).
-//!
-//! **The clock** is one atomic word per source ([`MediaClock`]): whoever plays the source's
-//! sound stores it (the audio output's callback), or the media thread itself when there is no
-//! sound; any thread reads it with one load. The frame shown is chosen by it at the latch, so a
-//! picture never runs ahead of its sound, and a paused or starved source holds its picture.
-//!
-//! **Memory** is the consumer's: mapped upload memory on a GPU host, plain memory on the null
-//! host and in tests ([`FrameMemory`]). A memory is filled by exactly one thread at a time,
-//! because it is owned: it moves through the rings. A frame's memory holds the whole picture
-//! (frames may be dropped, so the next one cannot rely on what the last one left); its damage
-//! names the part that differs from the frame published before it, which is all the consumer
-//! copies and redraws.
-//!
-//! **A new layout** (the producer decodes at another size, MD-30) empties nothing: frames
-//! queued before it are still latched at their times, each with the layout it is of
-//! ([`Latched::layout`]), until the first frame of the new layout is latched. The consumer keeps
-//! showing what it has until then, so a change of size never shows an empty picture.
-//!
-//! The producers are in `lince-av` (decoders, cameras, calls' pictures); the consumer is the
-//! Stage (`stage::media`), which is handed a [`StreamSource`] for an image slot with
-//! [`crate::ShellRequest::Stream`]. Written by the Media workstream (`crates/av/DECISIONS.md`
-//! MD-2–MD-7).
-
 use crate::sync::Wake;
 use crate::time::Ns;
 use std::any::Any;
@@ -55,49 +9,26 @@ use std::sync::{Arc, OnceLock};
 mod feedback;
 pub use feedback::{Picture, Presentation, indexed_stream};
 
-/// Time on a source's own timeline: nanoseconds from its start.
 pub type MediaNs = i64;
 
-/// Longest side of a frame: the image slots' limit. Producers hold frames to the product's
-/// limits, which are lower.
 pub const MAX_SIDE: u32 = crate::gpu::slots::MAX_IMAGE_SIDE;
 
-/// A frame due within this much after the presentation time counts as due: rounding in a
-/// producer's arithmetic on times must not cost it a refresh.
 pub const DUE_SLACK_NS: i64 = 1_000_000;
 
-/// Frame memories a consumer keeps in circulation for one stream: one being filled, one queued,
-/// one read by the frame in flight (`02f` §14.3: "the decoder and three frames").
 pub const MEMORIES: usize = 3;
 
-/// Nothing has shown a stream for this long: its consumer puts it to rest
-/// ([`StreamSource::rest`]; `05l` §1, `02f` §14.3: "2 s later the decoder and three frames are
-/// freed").
 pub const REST_NS: Ns = 2_000_000_000;
 
-/// A displayed size that has stayed the same for this long is told to the producer
-/// ([`StreamSource::set_shown`]): a zoom under way restarts no decoder.
 pub const SIZE_SETTLE_NS: Ns = 300_000_000;
 
-/// Messages each ring holds: every memory of a stream, of two layouts while one replaces the
-/// other, with room to spare.
 const RING: usize = 16;
 
-/// The shown word: nothing shows the stream; something does; nothing has for a while.
 const HIDDEN: u8 = 0;
 const SHOWN: u8 = 1;
 const RESTING: u8 = 2;
 
-/// Where a source is on its own timeline, as a function of `CLOCK_MONOTONIC`.
-///
-/// One word: playing, it holds `media − monotonic`; paused, the position. A store replaces it
-/// whole, so any thread may write (the audio callback for the voice it plays, the media thread
-/// for a source with no sound) and every reader is one load. The rate is 1: the product has no
-/// playback speed, and a device's drift is absorbed by storing the word again with every
-/// buffer played.
 #[derive(Debug)]
 pub struct MediaClock {
-    /// Playing: `(media − monotonic) << 1`. Paused: `(position << 1) | 1`.
     word: AtomicI64,
 }
 
@@ -108,14 +39,12 @@ impl Default for MediaClock {
 }
 
 impl MediaClock {
-    /// A clock paused at position 0.
     pub fn new() -> MediaClock {
         MediaClock {
             word: AtomicI64::new(1),
         }
     }
 
-    /// The source is at `media` at monotonic time `mono`, and runs on from there.
     pub fn play(&self, mono: Ns, media: MediaNs) {
         self.word.store(
             media.wrapping_sub(mono as i64).wrapping_shl(1),
@@ -123,7 +52,6 @@ impl MediaClock {
         );
     }
 
-    /// The source stands at `media`.
     pub fn pause(&self, media: MediaNs) {
         self.word
             .store(media.wrapping_shl(1) | 1, Ordering::Release);
@@ -133,7 +61,6 @@ impl MediaClock {
         self.word.load(Ordering::Acquire) & 1 == 1
     }
 
-    /// The source's position at monotonic time `mono`.
     pub fn at(&self, mono: Ns) -> MediaNs {
         let w = self.word.load(Ordering::Acquire);
         if w & 1 == 1 {
@@ -143,17 +70,10 @@ impl MediaClock {
         }
     }
 
-    /// The clock's word as it stands: what a guarded store compares ([`MediaClock::play_if`]).
     pub fn word(&self) -> i64 {
         self.word.load(Ordering::Acquire)
     }
 
-    /// As [`MediaClock::play`], unless the clock was set since `seen` was read
-    /// ([`MediaClock::word`]): then nothing is stored. `Ok`: the word now in the clock.
-    ///
-    /// For a writer that shares the clock with another: the audio callback stores it for the
-    /// voice it plays, with every buffer, while the source's own thread stores it at a pause, a
-    /// seek and the end. A guarded store computed before the other's never replaces it.
     pub fn play_if(&self, seen: i64, mono: Ns, media: MediaNs) -> Result<i64, i64> {
         let word = media.wrapping_sub(mono as i64).wrapping_shl(1);
         self.word
@@ -161,7 +81,6 @@ impl MediaClock {
             .map(|_| word)
     }
 
-    /// As [`MediaClock::pause`], guarded like [`MediaClock::play_if`].
     pub fn pause_if(&self, seen: i64, media: MediaNs) -> Result<i64, i64> {
         let word = media.wrapping_shl(1) | 1;
         self.word
@@ -169,15 +88,12 @@ impl MediaClock {
             .map(|_| word)
     }
 
-    /// Puts `word` back if the clock still holds `seen`: a guarded store taken back.
     pub fn restore_if(&self, seen: i64, word: i64) -> bool {
         self.word
             .compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire)
             .is_ok()
     }
 
-    /// The monotonic time at which the source reaches `media`; `None` while it is paused. A
-    /// position already passed gives a time in the past (0 at the earliest).
     pub fn when(&self, media: MediaNs) -> Option<Ns> {
         let w = self.word.load(Ordering::Acquire);
         if w & 1 == 1 {
@@ -187,8 +103,6 @@ impl MediaClock {
     }
 }
 
-/// The next of 64, 96, 128, 192, 256, 384, … (a power of two, or one and a half times one): the
-/// sizes a stream is decoded at, so a zoom crosses few of them.
 pub fn size_step(side: u32) -> u32 {
     let side = side.clamp(64, 0x8000);
     let power = side.next_power_of_two();
@@ -199,8 +113,6 @@ pub fn size_step(side: u32) -> u32 {
     }
 }
 
-/// The box as sent to a producer: its longer side raised to its step, the other side by the same
-/// factor. `drawn`: the box a stream's picture is drawn in, in device px.
 pub fn shown_box(drawn: [u32; 2]) -> [u32; 2] {
     let [w, h] = drawn.map(|v| v.clamp(1, 0x8000));
     let (long, step) = (u64::from(w.max(h)), u64::from(size_step(w.max(h))));
@@ -208,10 +120,6 @@ pub fn shown_box(drawn: [u32; 2]) -> [u32; 2] {
     [raise(w), raise(h)]
 }
 
-/// What to send a producer, given what was sent last. Clearly larger on a side: its step.
-/// Smaller: only when an eighth more would still be clearly smaller, so a size at a step's edge
-/// does not go back and forth. "Clearly": by more than a thirty-second. `None`: the drawn size
-/// is not known (a view in 3D), and the producer keeps its full size.
 pub fn next_shown_size(sent: Option<[u32; 2]>, drawn: Option<[u32; 2]>) -> Option<[u32; 2]> {
     let drawn = drawn?;
     let want = shown_box(drawn);
@@ -230,9 +138,6 @@ pub fn next_shown_size(sent: Option<[u32; 2]>, drawn: Option<[u32; 2]>) -> Optio
     if smaller { Some(want) } else { Some(sent) }
 }
 
-/// The producer's side: the longer side its frames need for a box of `shown` device px (a
-/// texel a device px along both sides), as a step, never more than its frames at their largest
-/// (`full`).
 pub fn needed_side(full: [u32; 2], shown: [u32; 2]) -> u32 {
     let [fw, fh] = full.map(|v| u64::from(v.max(1)));
     let long = fw.max(fh);
@@ -243,7 +148,6 @@ pub fn needed_side(full: [u32; 2], shown: [u32; 2]) -> u32 {
     u64::from(size_step(need)).min(long) as u32
 }
 
-/// The displayed box as one word: `width | height << 16`; 0: not known.
 fn size_word(size: Option<[u32; 2]>) -> u32 {
     size.map_or(0, |[w, h]| w.clamp(1, 0xFFFF) | h.clamp(1, 0xFFFF) << 16)
 }
@@ -252,16 +156,11 @@ fn word_size(word: u32) -> Option<[u32; 2]> {
     (word != 0).then_some([word & 0xFFFF, word >> 16])
 }
 
-/// How a frame's texels are stored. Four bytes each, rows top to bottom, tightly packed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PixelFormat {
-    /// Bytes R, G, B and one ignored byte: opaque.
     Rgbx8 = 0,
-    /// Bytes R, G, B, A, the colour premultiplied by alpha.
     Rgba8 = 1,
-    /// Bytes B, G, R and one ignored byte: opaque.
     Bgrx8 = 2,
-    /// Bytes B, G, R, A, the colour premultiplied by alpha.
     Bgra8 = 3,
 }
 
@@ -270,7 +169,6 @@ impl PixelFormat {
         4
     }
 
-    /// Whether the fourth byte is ignored.
     pub const fn opaque(self) -> bool {
         matches!(self, PixelFormat::Rgbx8 | PixelFormat::Bgrx8)
     }
@@ -287,16 +185,13 @@ impl PixelFormat {
     }
 }
 
-/// The size and format of a stream's frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Layout {
-    /// Width and height in texels, each within `1..=MAX_SIDE`.
     size: [u32; 2],
     format: PixelFormat,
 }
 
 impl Layout {
-    /// `None` for an empty frame or a side over [`MAX_SIDE`].
     pub fn new(width: u32, height: u32, format: PixelFormat) -> Option<Layout> {
         ((1..=MAX_SIDE).contains(&width) && (1..=MAX_SIDE).contains(&height)).then_some(Layout {
             size: [width, height],
@@ -312,22 +207,18 @@ impl Layout {
         self.format
     }
 
-    /// Bytes of one row.
     pub fn row_bytes(&self) -> usize {
         self.size[0] as usize * self.format.bytes_per_texel()
     }
 
-    /// Bytes of one frame: at most 2²⁸, the sides being bounded.
     pub fn bytes(&self) -> usize {
         self.row_bytes() * self.size[1] as usize
     }
 
-    /// The whole picture as a damage rectangle.
     pub fn full(&self) -> [u32; 4] {
         [0, 0, self.size[0], self.size[1]]
     }
 
-    /// `rect` (`[x, y, w, h]` in texels) cut to the picture; `None` when nothing is left.
     pub fn clip(&self, rect: [u32; 4]) -> Option<[u32; 4]> {
         let [x, y, w, h] = rect;
         let x1 = x.saturating_add(w).min(self.size[0]);
@@ -352,7 +243,6 @@ impl Layout {
     }
 }
 
-/// The smallest rectangle holding both (`[x, y, w, h]`); an empty one counts for nothing.
 pub fn union(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
     if a[2] == 0 || a[3] == 0 {
         return b;
@@ -366,14 +256,7 @@ pub fn union(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
     [x0, y0, x1 - x0, y1 - y0]
 }
 
-/// Memory for one frame, made by the consumer and filled by the producer: mapped upload memory
-/// on a GPU host, plain memory otherwise.
-///
-/// It is owned, so one thread at a time fills it. Its `Drop` may run on either thread (a memory
-/// still in a ring when the stream ends goes with the ring): an implementation whose release
-/// belongs to one thread hands itself over in `Drop`.
 pub trait FrameMemory: Send + 'static {
-    /// The whole memory, to fill in place (a pipe read straight into it).
     fn bytes_mut(&mut self) -> &mut [u8];
 
     fn len(&self) -> usize;
@@ -382,7 +265,6 @@ pub trait FrameMemory: Send + 'static {
         self.len() == 0
     }
 
-    /// The value behind the trait, for the consumer that made it.
     fn into_any(self: Box<Self>) -> Box<dyn Any + Send>;
 }
 
@@ -400,11 +282,8 @@ impl FrameMemory for Vec<u8> {
     }
 }
 
-/// One frame memory.
 pub type Memory = Box<dyn FrameMemory>;
 
-/// Whether a memory of `len` bytes serves frames of `need` bytes: large enough, and not so
-/// large that keeping it wastes more than a frame (after a stream turned much smaller).
 pub fn fits(len: usize, need: usize) -> bool {
     len >= need && len <= need.saturating_mul(2).saturating_add(4096)
 }
@@ -421,23 +300,14 @@ struct Frame {
 
 enum Msg {
     Frame(Frame),
-    /// A memory that no longer serves the stream's layout: the consumer's to release.
     Unused(Memory),
 }
 
-/// The frame a latch chose.
 pub struct Latched {
-    /// Optional correlation for the composition that actually uploads it.
     pub picture: Option<Picture>,
-    /// The whole picture; give it back with [`StreamSource::give_back`] once it has been read.
     pub mem: Memory,
     pub pts: MediaNs,
-    /// What differs from the frame latched before (`[x, y, w, h]` in texels): this frame's
-    /// damage and that of every frame dropped since. The first frame latched of a layout is
-    /// whole.
     pub damage: [u32; 4],
-    /// The layout the frame is of: the stream's newest, or the one before it while its queued
-    /// frames are still shown.
     pub layout: Layout,
 }
 
@@ -452,30 +322,20 @@ impl fmt::Debug for Latched {
     }
 }
 
-/// Counts of a stream since it was made.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stats {
-    /// Frames the producer published.
     pub published: u64,
-    /// Frames a latch chose.
     pub latched: u64,
-    /// Frames passed over because a newer one was due as well (the producer or the display
-    /// fell behind).
     pub late: u64,
-    /// Frames dropped unseen for another reason: a seek, a layout two changes back.
     pub stale: u64,
 }
 
 struct Shared {
     clock: Arc<MediaClock>,
-    /// The layout the producer asked for last, with its generation; 0 before the first.
     layout: AtomicU64,
     epoch: AtomicU32,
-    /// `HIDDEN`, `SHOWN` or `RESTING`.
     shown: AtomicU8,
-    /// The box the stream's picture is drawn in, device px: `width | height << 16`; 0: not known.
     size: AtomicU32,
-    /// The producer asks the consumer to look at the clock again (it resumed).
     kick: AtomicBool,
     producer_gone: AtomicBool,
     consumer_gone: AtomicBool,
@@ -506,9 +366,6 @@ impl Shared {
     }
 }
 
-/// A new stream: the producer's end and the consumer's. `clock` is the source's clock;
-/// `producer_wake` wakes the media thread when memory comes back or what shows the stream
-/// changes (an eventfd wake for a thread asleep in `poll`, a parked one otherwise).
 pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter, StreamSource) {
     let shared = Arc::new(Shared {
         clock,
@@ -563,7 +420,6 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
     (writer, source)
 }
 
-/// The media thread's end of a stream.
 pub struct StreamWriter {
     reports: Option<feedback::Reports>,
     tx: rtrb::Producer<Msg>,
@@ -572,11 +428,8 @@ pub struct StreamWriter {
     layout: Option<Layout>,
     generation: u32,
     epoch: u32,
-    /// The next frame is the first of its layout or epoch: it carries the whole picture.
     fresh: bool,
-    /// Messages the ring had no room for, oldest first.
     held: VecDeque<Msg>,
-    /// Memories taken and not used.
     spare: Vec<Memory>,
 }
 
@@ -599,9 +452,6 @@ impl StreamWriter {
         self.layout
     }
 
-    /// Frames are `layout` from now on. The consumer makes what it needs to show them and
-    /// grants memory; frames of the layout before that are still queued are shown at their
-    /// times, and the first frame after this carries the whole picture.
     pub fn configure(&mut self, layout: Layout) {
         if self.layout == Some(layout) {
             return;
@@ -615,8 +465,6 @@ impl StreamWriter {
         self.shared.wake_consumer();
     }
 
-    /// A memory to fill with the next frame: `None` while every memory is queued or with the
-    /// consumer, or it has granted none yet. The media thread then sleeps on its wake.
     pub fn take(&mut self) -> Option<Memory> {
         self.flush();
         let need = self.layout?.bytes();
@@ -635,19 +483,14 @@ impl StreamWriter {
         None
     }
 
-    /// Whether [`StreamWriter::take`] would give a memory now.
     pub fn has_memory(&self) -> bool {
         !self.spare.is_empty() || !self.free.is_empty()
     }
 
-    /// A memory taken and not filled, kept for the next frame.
     pub fn put_back(&mut self, mem: Memory) {
         self.spare.push(mem);
     }
 
-    /// Nothing shows the stream and the producer rests: every memory at home goes back to the
-    /// consumer, which releases it and grants anew when the stream is shown again. With the
-    /// consumer gone the memories are let go here (nobody would take them from the ring).
     pub fn surrender(&mut self) {
         let gone = self.consumer_gone();
         if gone {
@@ -666,21 +509,14 @@ impl StreamWriter {
         self.shared.wake_consumer();
     }
 
-    /// Publishes a frame: `mem` holds the whole picture, shown from `pts` on; `damage` is the
-    /// part that differs from the frame published before (`None`: all of it).
     pub fn publish(&mut self, mem: Memory, pts: MediaNs, damage: Option<[u32; 4]>) {
         self.publish_frame(mem, pts, damage, 0, Ns::MAX);
     }
 
-    /// Transfer one sealed, tightly packed picture into Stage-owned upload
-    /// memory. Its GPU fence governs reuse of that memory independently of
-    /// the producer's lease. An unavailable upload slot never blocks a worker.
     pub fn publish_indexed(&mut self, sequence: u64, pts: MediaNs, pixels: &[u8]) -> bool {
         self.publish_indexed_with(sequence, pts, pixels, |_| {})
     }
 
-    /// Decorate only the reserved Stage upload. This keeps a caption and a
-    /// picture indivisible without modifying the immutable source lease.
     pub fn publish_indexed_with(
         &mut self,
         sequence: u64,
@@ -691,9 +527,6 @@ impl StreamWriter {
         self.publish_indexed_before(sequence, pts, Ns::MAX, pixels, decorate)
     }
 
-    /// An absolute exclusive presentation deadline in the host monotonic
-    /// clock. The Stage drops an expired upload even if its own queue was
-    /// delayed after publication.
     pub fn publish_indexed_before(
         &mut self,
         sequence: u64,
@@ -717,8 +550,6 @@ impl StreamWriter {
         true
     }
 
-    /// Sequence actually selected by the consumer. A superseded pending
-    /// picture must never be credited with a display or a caption update.
     pub fn latched_sequence(&self) -> Option<u64> {
         let sequence = self.shared.latched_sequence.load(Ordering::Acquire);
         (sequence != 0 && self.shared.latched_epoch.load(Ordering::Acquire) == self.epoch)
@@ -753,8 +584,6 @@ impl StreamWriter {
         self.shared.wake_consumer();
     }
 
-    /// The source jumped (a seek, a restart): frames queued before this call are dropped
-    /// unseen, and the next frame carries the whole picture.
     pub fn seek(&mut self) {
         self.epoch = self.epoch.wrapping_add(1);
         self.fresh = true;
@@ -763,32 +592,23 @@ impl StreamWriter {
         self.shared.wake_consumer();
     }
 
-    /// Asks the consumer to look at the clock again: it was paused and now runs, so the frames
-    /// queued have a time to be shown at.
     pub fn kick(&self) {
         self.shared.kick.store(true, Ordering::Release);
         self.shared.wake_consumer();
     }
 
-    /// Whether anything shows the stream. While nothing does, a producer decodes nothing.
     pub fn shown(&self) -> bool {
         self.shared.shown.load(Ordering::Acquire) == SHOWN
     }
 
-    /// Nothing has shown the stream for a while and its consumer put it to rest: the producer
-    /// gives up its decoder and surrenders the memory at home, until the stream is shown again.
     pub fn resting(&self) -> bool {
         self.shared.shown.load(Ordering::Acquire) == RESTING
     }
 
-    /// The box the stream's picture is drawn in, in device px, in steps ([`next_shown_size`]):
-    /// frames need no more texels than [`needed_side`] says. `None`: not known (a view in 3D,
-    /// or nothing has shown it yet): the producer keeps its full size.
     pub fn shown_size(&self) -> Option<[u32; 2]> {
         word_size(self.shared.size.load(Ordering::Acquire))
     }
 
-    /// The consumer's end was dropped: nobody will show a frame again.
     pub fn consumer_gone(&self) -> bool {
         self.shared.consumer_gone.load(Ordering::Acquire)
     }
@@ -797,7 +617,6 @@ impl StreamWriter {
         self.shared.stats()
     }
 
-    /// Retries what the ring had no room for.
     fn flush(&mut self) {
         while let Some(msg) = self.held.pop_front() {
             if let Err(rtrb::PushError::Full(msg)) = self.tx.push(msg) {
@@ -824,35 +643,22 @@ impl Drop for StreamWriter {
     }
 }
 
-/// The consumer's end of a stream: what the Stage holds for an image slot that shows it.
 pub struct StreamSource {
     feedback: Option<feedback::Feedback>,
     rx: rtrb::Consumer<Msg>,
     free: rtrb::Producer<Memory>,
-    /// Memories the free ring had no room for.
     free_held: VecDeque<Memory>,
     shared: Arc<Shared>,
-    /// Frames published and not yet latched, oldest first: of the newest layout, and of the
-    /// one before it while none of the newest has been latched.
     pending: VecDeque<Frame>,
-    /// The layout word last looked at.
     seen: u64,
     layout: Option<Layout>,
     generation: u32,
-    /// The layout before the newest, with its generation: kept until a frame of the newest is
-    /// latched or the stream rests.
     before: Option<(Layout, u32)>,
-    /// The generation of the frame latched last: what the consumer's picture is of.
     latched_gen: Option<u32>,
-    /// Damage of frames of that generation dropped since the last latch: the next one of it
-    /// must copy it too.
     carry: [u32; 4],
-    /// The producer's epoch last looked at.
     epoch_seen: u32,
-    /// What the shown word says: `HIDDEN`, `SHOWN` or `RESTING`.
     shown: u8,
     size: Option<[u32; 2]>,
-    /// The producer's going was looked at.
     gone_seen: bool,
 }
 
@@ -867,9 +673,6 @@ impl fmt::Debug for StreamSource {
 }
 
 impl StreamSource {
-    /// The wake of the consumer's thread: fired when a frame is published, the layout changes,
-    /// the source seeks or resumes, memory is surrendered, or the producer goes. Bound once; the
-    /// consumer then calls [`StreamSource::poll`], since any of that may have happened already.
     pub fn bind(&mut self, wake: Arc<Wake>) {
         let _ = self.shared.consumer_wake.set(wake);
     }
@@ -878,18 +681,14 @@ impl StreamSource {
         &self.shared.clock
     }
 
-    /// The stream's newest layout: what memory is granted for. A frame latched says its own
-    /// ([`Latched::layout`]).
     pub fn layout(&self) -> Option<Layout> {
         self.layout
     }
 
-    /// The layout before the newest, while frames of it may still be latched.
     pub fn before(&self) -> Option<Layout> {
         self.before.map(|(layout, _)| layout)
     }
 
-    /// The layout of generation `generation`, if frames of it are still taken.
     fn layout_of(&self, generation: u32) -> Option<Layout> {
         if generation == self.generation {
             return self.layout;
@@ -899,8 +698,6 @@ impl StreamSource {
             .map(|(layout, _)| layout)
     }
 
-    /// Whether [`StreamSource::poll`] has anything to take. The consumer's loop checks this
-    /// after it arms its wake, as it checks every ring that wakes it.
     pub fn has_mail(&self) -> bool {
         !self.rx.is_empty()
             || self.shared.layout.load(Ordering::Acquire) != self.seen
@@ -909,10 +706,6 @@ impl StreamSource {
             || self.shared.producer_gone.load(Ordering::Acquire) != self.gone_seen
     }
 
-    /// Takes what the producer sent. Returns the stream's layout when it is one the consumer
-    /// has not seen: it then makes what shows such frames and grants memory for them
-    /// ([`MEMORIES`] of [`Layout::bytes`], unless the memories in circulation already fit).
-    /// Memories that no longer serve the stream go to `unused`: the consumer releases them.
     pub fn poll(&mut self, unused: &mut dyn FnMut(Memory)) -> Option<Layout> {
         self.shared.kick.store(false, Ordering::Release);
         self.gone_seen = self.shared.producer_gone.load(Ordering::Acquire);
@@ -962,15 +755,11 @@ impl StreamSource {
         Some(layout)
     }
 
-    /// Gives the producer a memory for the current layout.
     pub fn grant(&mut self, mem: Memory) {
         self.push_free(mem);
         self.shared.producer_wake.notify();
     }
 
-    /// Returns a memory the consumer is done with (the frame that read it has completed). It
-    /// goes back to the producer if it still serves the layout; otherwise it comes back in
-    /// `Err` for the consumer to release.
     pub fn give_back(&mut self, mem: Memory) -> Result<(), Memory> {
         let need = self.layout.map_or(usize::MAX, |l| l.bytes());
         if self.shown == RESTING || !fits(mem.len(), need) {
@@ -981,9 +770,6 @@ impl StreamSource {
         Ok(())
     }
 
-    /// The frame to show at monotonic time `t_present`: the newest one whose time has come on
-    /// the source's clock. Frames it passes over go back to the producer at once, their damage
-    /// kept for the one taken. `None`: the frame shown stays (nothing new is due).
     pub fn latch(&mut self, t_present: Ns, unused: &mut dyn FnMut(Memory)) -> Option<Latched> {
         self.drop_old_epochs(unused);
         let now = self.shared.clock.at(t_present).saturating_add(DUE_SLACK_NS);
@@ -1036,15 +822,10 @@ impl StreamSource {
         })
     }
 
-    /// A frame latched and never copied (its frame was given up) must not lose its damage: the
-    /// next latch copies `damage` as well.
     pub fn carry_damage(&mut self, damage: [u32; 4]) {
         self.carry = union(self.carry, damage);
     }
 
-    /// When the next queued frame is due, on `CLOCK_MONOTONIC`: the consumer arms a wake for it
-    /// (a time already passed: it is due now). `None`: nothing is queued, or the clock is paused
-    /// before the frame's time (the producer kicks when it runs).
     pub fn next_due(&mut self, unused: &mut dyn FnMut(Memory)) -> Option<Ns> {
         self.drop_old_epochs(unused);
         let pts = self.pending.front()?.pts;
@@ -1054,15 +835,10 @@ impl StreamSource {
         }
     }
 
-    /// Frames published and not yet latched.
     pub fn queued(&self) -> usize {
         self.pending.len()
     }
 
-    /// Whether anything shows the stream, and the box its picture is drawn in, in device px
-    /// (the largest over what shows it, in the steps of [`next_shown_size`]; `None`: not known).
-    /// The producer is woken when either changes, and decodes for that size. A stream at rest
-    /// stays at rest until it is shown; shown again, the consumer grants it memory anew.
     pub fn set_shown(&mut self, shown: bool, size: Option<[u32; 2]>) {
         let word = match (shown, self.shown) {
             (true, _) => SHOWN,
@@ -1078,16 +854,10 @@ impl StreamSource {
         self.shared.producer_wake.notify();
     }
 
-    /// The displayed box the producer was last told.
     pub fn shown_size(&self) -> Option<[u32; 2]> {
         self.size
     }
 
-    /// Nothing has shown the stream for a while ([`REST_NS`]): it is put to rest. Every frame
-    /// queued goes to `unused` with its memory, for the consumer to release with whatever else
-    /// it holds for the stream; the producer gives up its decoder and surrenders the memory at
-    /// home (it arrives through [`StreamSource::poll`]). The next frame after it is shown again
-    /// carries the whole picture.
     pub fn rest(&mut self, unused: &mut dyn FnMut(Memory)) {
         if self.shown == RESTING {
             return;
@@ -1102,12 +872,10 @@ impl StreamSource {
         self.shared.producer_wake.notify();
     }
 
-    /// Whether the stream is at rest.
     pub fn resting(&self) -> bool {
         self.shown == RESTING
     }
 
-    /// The producer's end was dropped: no frame will come again. What is queued stays.
     pub fn producer_gone(&self) -> bool {
         self.shared.producer_gone.load(Ordering::Acquire)
     }
@@ -1116,7 +884,6 @@ impl StreamSource {
         self.shared.stats()
     }
 
-    /// Frames queued before the producer's last seek are never shown.
     fn drop_old_epochs(&mut self, unused: &mut dyn FnMut(Memory)) {
         let epoch = self.shared.epoch.load(Ordering::Acquire);
         self.epoch_seen = epoch;
@@ -1128,7 +895,6 @@ impl StreamSource {
         }
     }
 
-    /// A memory nothing reads goes back to the producer, or to `unused` when it no longer serves.
     fn recycle(&mut self, mem: Memory, unused: &mut dyn FnMut(Memory)) {
         if let Err(mem) = self.give_back(mem) {
             unused(mem);
@@ -1173,7 +939,6 @@ mod tests {
         Box::new(vec![0u8; len])
     }
 
-    /// A stream whose consumer has seen the layout and granted `MEMORIES` plain memories.
     fn started(l: Layout) -> (StreamWriter, StreamSource) {
         let (mut w, mut s) = stream(Arc::new(MediaClock::new()), Wake::parked());
         w.configure(l);

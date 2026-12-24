@@ -1,4 +1,3 @@
-//! Qualify an independent divider model against declared voltage limits.
 use super::super::studies::records;
 use super::*;
 use lince_ailuros_project::dependencies::replacement::{

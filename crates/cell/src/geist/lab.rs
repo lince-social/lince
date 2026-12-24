@@ -1,6 +1,3 @@
-//! Training, site trials and imported policy verification cross the same
-//! Laboratory worker boundary as an interactive experiment. A verified
-//! numerical program can then reuse private scratch and immutable weights.
 use super::*;
 use lince_laboratory::geist::{
     control::{

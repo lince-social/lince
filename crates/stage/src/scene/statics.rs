@@ -1,18 +1,3 @@
-//! Static colliders of a spatial world for Dynamics (Dynamics' D-31 and D-35; render's queue):
-//! the World model's slabs and room proxies as oriented boxes, its model meshes as triangles under
-//! a pose, its terrain tiles as height grids. Cards collide with them; they never move.
-//!
-//! One [`StaticSet`] per pair of a Dynamics world (a workspace a spatial view shows) and a World.
-//! It sends everything once when the pair is made, then, when the World's owner replaces its
-//! colliders (a new `Colliders.version`), only what changed, never per frame: what appears or
-//! changes goes with its shape, what goes, hides or can no longer be built with `None`.
-//!
-//! - **Ids are stable:** a World object's slot; a terrain tile's key in a range of its own (the high
-//!   bit set), so a tile rebuilt under a new slot keeps its id.
-//! - **A mesh's triangles are built once** per World mesh and shared by every instance of it (the
-//!   same `Arc`s in each shape), and a shape that did not change is not sent again.
-//! - **World units, the cards' frame:** the World's own coordinates, as the faces of the cards.
-
 use lince_wire::dynamics::{DynCmd, Pose, StaticId, StaticShape, WorldId};
 use lince_world::mesh::{MeshId, Meshes};
 use lince_world::terrain::{GRID, STEP, tile_origin};
@@ -20,21 +5,16 @@ use lince_world::world::{Object, ObjectId, ObjectKind, World};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Ids of terrain tiles: the high bit set, the tile's key below it.
 pub const TILE_IDS: StaticId = 1 << 63;
 
-/// The id of terrain tile `key` (keys within ±2³⁰ tiles are distinct).
 pub fn tile_id(key: (i32, i32)) -> StaticId {
     TILE_IDS | (u64::from(key.0 as u32 & 0x7FFF_FFFF) << 32) | u64::from(key.1 as u32)
 }
 
-/// The id of World object `id`.
 pub fn object_id(id: ObjectId) -> StaticId {
     u64::from(id.0)
 }
 
-/// What a mesh's arcs were built from: its id and its ranges in the arena (an id the arena reuses
-/// for another mesh is told apart by them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct MeshKey {
     id: MeshId,
@@ -42,38 +22,27 @@ struct MeshKey {
     indices: (u32, u32),
 }
 
-/// Model-space vertices and triangles of one World mesh, shared by every instance.
 type MeshArcs = (Arc<[[f32; 3]]>, Arc<[[u32; 3]]>);
 
-/// Terrain tiles given for Dynamics (DW-16): each tile's key and its `GRID × GRID` heights.
 pub type GivenTiles = Vec<((i32, i32), Arc<[f32]>)>;
 
-/// What one sync did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SyncCounts {
-    /// Shapes sent (new or changed).
     pub set: u32,
-    /// `None` sent (gone, hidden, no longer buildable).
     pub removed: u32,
-    /// Meshes and grids built (the rest were reused).
     pub built: u32,
 }
 
-/// The statics one Dynamics world holds from one World, and the shared arcs behind them.
 #[derive(Debug, Default)]
 pub struct StaticSet {
     sent: HashMap<StaticId, Arc<StaticShape>>,
     meshes: HashMap<MeshKey, MeshArcs>,
     heights: HashMap<MeshKey, Arc<[f32]>>,
-    /// The colliders' version this set was last brought to; `None` before its first sync.
     pub version: Option<u64>,
-    /// Terrain tiles for Dynamics apart from the World's drawn tiles (the 3D workstream's DW-16):
-    /// `Some`, sent instead of the World's terrain objects.
     tiles: Option<GivenTiles>,
 }
 
 impl StaticSet {
-    /// How many statics Dynamics holds from this set.
     pub fn len(&self) -> usize {
         self.sent.len()
     }
@@ -82,14 +51,6 @@ impl StaticSet {
         self.sent.is_empty()
     }
 
-    /// Gives the arcs of World mesh `id` before a sync — model-space vertices and triangles, as
-    /// [`StaticSet::sync`] would build them from the finest level, or a coarser level within its
-    /// owner's error for physics (DW-16) — made on a worker by the mesh's owner (the 3D workstream's
-    /// DW-15), so the sync builds none on the Stage thread. Ignored for a mesh `meshes` does not
-    /// hold or a terrain tile; kept only while a shape uses it. A later seed with other arcs
-    /// replaces them (the owner's physics level follows its instances' scale), so the next sync
-    /// sends the shapes that use them again; the same arcs, or equal ones, keep what was sent
-    /// (render's round 12: the first arcs seeded were kept for good).
     pub fn seed_mesh(
         &mut self,
         meshes: &Meshes,
@@ -108,8 +69,6 @@ impl StaticSet {
         }
     }
 
-    /// As [`StaticSet::seed_mesh`], for terrain tile mesh `id`: its `GRID × GRID` heights (its
-    /// vertices' z, row by row).
     pub fn seed_heights(&mut self, meshes: &Meshes, id: MeshId, heights: Arc<[f32]>) {
         if let Some((key, m)) = mesh_key(meshes, id)
             && m.terrain
@@ -123,17 +82,10 @@ impl StaticSet {
         }
     }
 
-    /// Gives Dynamics these terrain tiles (each tile's key and its `GRID × GRID` heights, its
-    /// vertices' z row by row) from the next sync on, instead of the World's drawn tiles, which come
-    /// and go with the views (the 3D workstream's DW-16: physics keeps the ground under its cards
-    /// whatever the camera looks at). `None` sends the drawn tiles again.
     pub fn use_tiles(&mut self, tiles: Option<GivenTiles>) {
         self.tiles = tiles;
     }
 
-    /// Brings Dynamics world `world` to the statics of `w`: sends what appeared or changed and
-    /// `None` for what went. O(objects), plus the triangles of meshes not seen before. Call it once
-    /// when the pair is made and at each new colliders' version, never per frame.
     pub fn sync(
         &mut self,
         world: WorldId,
@@ -188,10 +140,6 @@ impl StaticSet {
         counts
     }
 
-    /// Sends `shape` under `sid` unless it is the one already sent; marks `sid` seen. Only a new or
-    /// changed shape is validated (an unchanged one is the very shape validated when it was sent:
-    /// `same_shape` compares every scalar, a NaN never equal, and the arcs by pointer); an invalid
-    /// one, or a second shape under one id, is skipped, and a skipped id the set held goes.
     fn offer(
         &mut self,
         world: WorldId,
@@ -221,7 +169,6 @@ impl StaticSet {
         counts.set += 1;
     }
 
-    /// The static of one World object, if it has one: its id and shape.
     fn shape_of(
         &mut self,
         id: ObjectId,
@@ -336,8 +283,6 @@ fn mesh_key(meshes: &Meshes, id: MeshId) -> Option<(MeshKey, &lince_world::mesh:
     ))
 }
 
-/// A mesh's finest level as model-space vertices and triangles indexing them (checked: an index
-/// outside the mesh's vertices drops its triangle).
 fn mesh_triangles(meshes: &Meshes, m: &lince_world::mesh::Mesh) -> Option<MeshArcs> {
     let verts = meshes
         .vertices
@@ -366,7 +311,6 @@ fn mesh_triangles(meshes: &Meshes, m: &lince_world::mesh::Mesh) -> Option<MeshAr
     Some((Arc::from(vertices), Arc::from(triangles)))
 }
 
-/// A terrain tile's heights, row by row along +y, from its mesh's `GRID × GRID` vertices.
 fn tile_heights(meshes: &Meshes, m: &lince_world::mesh::Mesh) -> Option<Arc<[f32]>> {
     let verts = meshes
         .vertices
@@ -375,13 +319,10 @@ fn tile_heights(meshes: &Meshes, m: &lince_world::mesh::Mesh) -> Option<Arc<[f32
         .then(|| verts.iter().map(|v| v.pos[2]).collect::<Vec<f32>>().into())
 }
 
-/// Whether two seeded arcs hold the same values: the same allocation, or equal element for element
-/// (a NaN never equal). O(their length), once per seed, never per frame.
 fn same_arcs<T: PartialEq>(a: &Arc<[T]>, b: &Arc<[T]>) -> bool {
     Arc::ptr_eq(a, b) || **a == **b
 }
 
-/// Whether two shapes are the same for Dynamics: equal values, the shared arcs the same ones.
 fn same_shape(a: &StaticShape, b: &StaticShape) -> bool {
     match (a, b) {
         (StaticShape::Box { .. }, StaticShape::Box { .. }) => a == b,
@@ -437,7 +378,6 @@ mod tests {
         }
     }
 
-    /// A slab, a room proxy, a model placed twice and a terrain tile.
     fn fixture() -> (World, Meshes, [ObjectId; 5]) {
         let mut meshes = Meshes::default();
         let mut world = World::new();
@@ -517,7 +457,6 @@ mod tests {
         (world, meshes, [slab, proxy, a, b, tile])
     }
 
-    /// What a sync sent: (id, shape or `None`) in order.
     type Sent = Vec<(StaticId, Option<Arc<StaticShape>>)>;
 
     fn sync(set: &mut StaticSet, w: &World, m: &Meshes) -> (SyncCounts, Sent) {
@@ -638,10 +577,6 @@ mod tests {
         assert_eq!(set.len(), 3);
     }
 
-    /// DW-15 (the 3D workstream's, agreed with render): arcs made on a worker and seeded before the
-    /// sync give the same shapes as the sync's own build, shape for shape — vertices, triangles with
-    /// their local indices (one naming a vertex past the mesh dropped by both), heights — and are
-    /// the ones sent: the sync builds nothing.
     #[test]
     fn seeded_arcs_give_the_same_shapes_and_are_the_ones_sent() {
         use lince_world::mesh::LevelData;
@@ -772,9 +707,6 @@ mod tests {
         assert!(cmds.contains(&(object_id(id), None)));
     }
 
-    /// A mesh seeded again with other arcs (its owner's physics level moved with its instances'
-    /// scale) sends its instances' shapes again with them; equal arcs in a new allocation send
-    /// nothing (render's round 12: the first arcs seeded were kept for good).
     #[test]
     fn a_mesh_seeded_again_with_other_arcs_sends_them_and_equal_arcs_send_nothing() {
         let (world, meshes, [_, _, a, b, _]) = fixture();
@@ -839,9 +771,6 @@ mod tests {
         );
     }
 
-    /// DW-16 (the 3D workstream's, agreed with render): tiles given to the set stand for the
-    /// World's drawn tiles — at the drawn tile's origin, sent again when their heights change, gone
-    /// when dropped from the list — and `None` brings the drawn tiles back.
     #[test]
     fn given_tiles_stand_for_the_drawn_ones() {
         let (world, meshes, [.., tile]) = fixture();

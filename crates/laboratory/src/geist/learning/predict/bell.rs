@@ -1,6 +1,3 @@
-//! Two seconds of the local pendulum at 50 Hz. A strike is the outward
-//! crossing of the positive clapper. The neighboring bell is on the
-//! negative side. Both are measured by the owner at physics resolution.
 use super::{Model, Readout, Report, Row, latent_readout};
 use crate::geist::runtime::{Motion, Pendulum};
 use ::geist::Config;
@@ -365,8 +362,6 @@ impl Observation {
 }
 
 impl Calibration {
-    /// Fit a smoothed probability in each predicted-success bin on validation
-    /// only. Score the frozen probabilities against independent owner outcomes.
     fn evaluate(&self, held: &Self) -> serde_json::Value {
         let probabilities: [f64; 2] = std::array::from_fn(|i| {
             f64::from(self.actual_success[i] + 1) / f64::from(self.counts[i] + 2)
@@ -447,10 +442,6 @@ impl Calibration {
     }
 }
 
-/// A diagnostic for the information lost at the observation boundary. Learn
-/// one transition by exact lookup on (observation, action), then ask for a
-/// continuation on the opposite side of the owner's contact threshold. This
-/// probe is separate from the fitted ranking and its held-out statistics.
 fn contact_probe(model: &Model) -> Result<(serde_json::Value, u64), String> {
     let plan = BellPlan {
         id: 0,
@@ -505,10 +496,6 @@ fn contact_probe(model: &Model) -> Result<(serde_json::Value, u64), String> {
     Ok((evidence, (REFINEMENTS + 2) * 20))
 }
 
-/// A separate continuation of the no-planner baseline. From rest with
-/// 20 ms left, even the strongest legal impulse cannot reach the clapper.
-/// Run the normal decision path to distinguish abstention from selecting
-/// a successful plan whose first command also happens to be zero.
 fn abstention_probe(
     shadow: &Shadow,
     plans: &[BellPlan],

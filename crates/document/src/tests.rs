@@ -518,7 +518,6 @@ fn online_books_render_from_ranges_and_reopen_seen_content_without_the_server() 
     }
 }
 
-/// A tile whose pixel at `(x, y)` is `[x, y, x ^ y, 255]`.
 fn grid(width: u8, height: u8) -> Tile {
     let mut rgba = Vec::new();
     for y in 0..height {
@@ -533,7 +532,6 @@ fn grid(width: u8, height: u8) -> Tile {
     }
 }
 
-/// Copies `rect` out of `tile` by direct indexing, independently of the code under test.
 fn pixels_in(tile: &Tile, rect: PixelRect) -> Vec<u8> {
     let stride = tile.width as usize * 4;
     (rect.top..rect.top + rect.height)

@@ -1,5 +1,3 @@
-//! Validation shared by delivery policies and application handoffs.
-
 use sqlx::SqliteConnection;
 
 use crate::StoreError;

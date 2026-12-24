@@ -1,11 +1,3 @@
-//! Access Control: the old panel (`native/access_control/ui.rs`). Its 22 px title, "Local Organ ·
-//! owner connection", the tabs "Users", "Roles" and "Refresh", the status ("Select an entry or
-//! create one."), the list of the tab (its 18 px heading with the count and "New user" or "New
-//! Role", eight entries a page, "No entries to show."), and under it the editor of the entry
-//! chosen or the new one: a user's Username, Name and Password, "Assigned Roles — select to add or
-//! remove", its Roles and "Choose Role…", "Create user" or "Save user" and "Save assigned Roles",
-//! its effective permissions and standing; a Role's name, "Rename Role", "Delete Role…" with its
-//! question, its permissions and its Record policy.
 use super::*;
 use lince_controls::dropdown::{self, DropdownDef};
 use serde_json::json;
@@ -21,9 +13,7 @@ enum Tab {
     Roles,
 }
 
-/// Entries a page, as the old list.
 const PAGE: usize = 8;
-/// The old sizes: the title, a section's heading, a line.
 const TITLE: f32 = 22.;
 const HEADING: f32 = 18.;
 const LINE: f32 = 14.;
@@ -71,8 +61,6 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut W, root: Node) {
     build(p, w, root, catalog, ready, generation);
 }
 
-/// The panel over `catalog`, the users, Roles and permission catalogue (`ready` once they came);
-/// "Refresh" counts `generation` up.
 fn build(
     p: &Rc<Panel>,
     w: &mut W,
@@ -163,7 +151,6 @@ fn build(
     });
 }
 
-/// The tab's list: its heading and "New …", eight entries a page, and the pages.
 #[allow(clippy::too_many_arguments)]
 fn entries(
     w: &mut W,
@@ -265,7 +252,6 @@ fn entries(
     }
 }
 
-/// A user's editor, or the new user's form.
 fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Value]) {
     let create = entry.is_none();
     let empty = json!({});
@@ -461,14 +447,10 @@ fn user(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Va
     standing(p, w, parent, row, uid);
 }
 
-/// The old 14 px captioned one-line editor of this panel (`access_control::ui::input`).
 fn caption_field(w: &mut W, parent: Node, caption: &str, initial: &str, max: usize) -> Node {
     look::field(w, parent, caption, initial, max)
 }
 
-/// A user's standing (the old `standing_editor`): "Active" and "Soft-delete user…", or
-/// "Soft-deleted · access disabled", when, the note and "Restore user"; the soft deletion asks
-/// first, with an optional note.
 fn standing(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, uid: String) {
     let part = look::column(w, parent, 6.);
     if row["active"] == false {
@@ -512,7 +494,6 @@ fn standing(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value, uid: String) {
     });
 }
 
-/// A Role's editor, or the new Role's form.
 fn role(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Value]) {
     let Some(row) = entry else {
         look::label(w, parent, HEADING, look::INK, "New Role");
@@ -669,12 +650,6 @@ fn role(p: &Rc<Panel>, w: &mut W, parent: Node, entry: Option<&Value>, all: &[Va
     );
 }
 
-/// The old structured grants of a Role's policy draft (`policy_controls`), rebuilt when the draft
-/// parses to another policy: "Edit read selector with Protein"; "Add creation grant", "Add update
-/// grant", "Add deletion grant", "Add restoration grant"; each grant's "Grant N · Operation" at
-/// 16 px, "Edit selector with Protein", its eight properties, the assertion Concept and target with "Allow adding / removing
-/// this assertion", its rules (quantity, unit, "Remove rule"), "Remove this grant". Each changes
-/// the draft only; "Save Record policy" applies it.
 fn grants(p: &Rc<Panel>, w: &mut W, parent: Node, policy: Node) {
     let part = look::column(w, parent, 6.);
     let parsed = w.memo(move |w| {
@@ -888,8 +863,6 @@ mod tests {
     use super::*;
     use crate::organ::testing::double;
 
-    /// A user's editor and a Role's, as the old: the standing with its question, the permissions
-    /// as "On" / "Off", the policy's grants with their controls changing the draft.
     #[test]
     fn the_editors_show_the_old_standing_permissions_and_grants() {
         let kept = Rc::new(Cell::new(None::<(Signal<Rc<Vec<Value>>>, Signal<bool>)>));
@@ -955,8 +928,6 @@ mod tests {
         );
     }
 
-    /// "Edit read selector with Protein" opens a Protein Castle on the read selector through the
-    /// Program; its "Use this selector in the policy" puts the castle's conditions in the draft.
     #[test]
     fn a_selector_is_edited_with_protein() {
         type Opened = Option<(

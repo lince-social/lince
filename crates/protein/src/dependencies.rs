@@ -1,18 +1,3 @@
-//! Which live queries a commit can affect.
-//!
-//! A query's [`Footprint`] says which Record properties decide whether a Record
-//! belongs to its result (`filter`), where it stands (`order`), what its row
-//! shows (`row`), and which properties of *other* Records or shared tables its
-//! result reads (`cross`). A batch of committed Facts becomes a [`Change`]: the
-//! properties changed on each Record, or "everything" when a Fact is not one
-//! of the well-understood kinds. [`Footprint::effect`] compares the two with the
-//! query's current membership and answers: nothing to do, re-read these rows,
-//! or run the query again.
-//!
-//! Both sides over-approximate: an unknown predicate, field, include or Fact
-//! counts as reading or changing everything. A wrong answer can only cost a
-//! needless run, never a missed change.
-
 use std::{
     cmp::Ordering,
     ops::{BitOr, BitOrAssign},
@@ -26,10 +11,8 @@ use crate::{
     record_schema::selected_include,
 };
 
-/// The most Records a re-read of rows covers before the whole query runs.
 pub const MAX_ROW_REREAD: usize = 16;
 
-/// A set of Record properties.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Props(u32);
 
@@ -40,21 +23,16 @@ impl Props {
     pub const KIND: Self = Self(1 << 2);
     pub const SLUG: Self = Self(1 << 3);
     pub const QUANTITY: Self = Self(1 << 4);
-    /// The Record's identity concept and the concepts it is in.
     pub const CONCEPT: Self = Self(1 << 5);
     pub const UNIT: Self = Self(1 << 6);
     pub const ORGAN: Self = Self(1 << 7);
-    /// The time of the last change.
     pub const UPDATED: Self = Self(1 << 8);
     pub const WORK_START: Self = Self(1 << 9);
     pub const WORK_DUE: Self = Self(1 << 10);
     pub const WORK_ESTIMATE: Self = Self(1 << 11);
-    /// Work logs, time spent, a running timer.
     pub const WORK_LOGS: Self = Self(1 << 12);
     pub const WORK_OCCURRENCE: Self = Self(1 << 13);
-    /// Assertions: relations, assignees, priorities, links.
     pub const ASSERTIONS: Self = Self(1 << 14);
-    /// Names kept in shared tables: concept and vocabulary names, Organs.
     pub const NAMES: Self = Self(1 << 15);
     pub const ALL: Self = Self(u32::MAX);
 
@@ -89,8 +67,6 @@ impl BitOrAssign for Props {
     }
 }
 
-/// Properties of the Record a row belongs to, and of anything else, that a
-/// part of a query reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Reads {
     own: Props,
@@ -127,7 +103,6 @@ impl BitOr for Reads {
     }
 }
 
-/// What a live query's result depends on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Footprint {
     opaque: bool,
@@ -136,23 +111,16 @@ pub struct Footprint {
     row: Props,
     cross: Props,
     limited: bool,
-    /// The result is in title order and its rows carry the title, so a row
-    /// whose title changed can be put in place without running the query.
     titles: Option<TitleOrder>,
 }
 
-/// An order of Record rows that depends on their titles alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleOrder {
-    /// The order every Record query starts from: by lowercase title, then id.
     Default,
-    /// One explicit order by title, case-sensitive, over the default one.
     Head { descending: bool },
 }
 
 impl TitleOrder {
-    /// Compares two rows as the query orders them: by their `head` and `uid`
-    /// fields, the same keys the Record source sorts on.
     pub fn compare(self, left: &Value, right: &Value) -> Ordering {
         let text = |row: &'_ Value, field: &str| -> String {
             row.get(field)
@@ -180,24 +148,15 @@ impl TitleOrder {
     }
 }
 
-/// What a change means for one live query.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// The result cannot have changed.
     None,
-    /// Only the rows of these Records can have changed; membership and order
-    /// cannot. Reading those rows again is enough.
     Rows(Vec<String>),
-    /// Only the rows of these Records can have changed, and their titles may
-    /// have: read them again and put them in their place in the
-    /// [`TitleOrder`]. Membership cannot have changed.
     Place(Vec<String>, TitleOrder),
-    /// The query must run again.
     Full,
 }
 
 impl Footprint {
-    /// A footprint that every change affects.
     pub fn opaque() -> Self {
         Self {
             opaque: true,
@@ -210,11 +169,6 @@ impl Footprint {
         }
     }
 
-    /// The footprint of a query read in the given scope.
-    ///
-    /// Only local Record queries are analysed. A read scoped to a subject is
-    /// opaque, because what the subject may read can depend on any property;
-    /// so are aggregates, includes, page cursors and every other source.
     pub fn of(protein: &Protein, subject: Option<&str>) -> Self {
         if subject.is_some()
             || protein.source != Source::Record
@@ -268,7 +222,6 @@ impl Footprint {
         }
     }
 
-    /// Adds fields the result is further ordered or grouped by.
     pub fn ordered_by<'a>(mut self, fields: impl IntoIterator<Item = &'a str>) -> Self {
         for field in fields {
             let reads = field_reads(field);
@@ -284,8 +237,6 @@ impl Footprint {
         self.opaque
     }
 
-    /// What the change means for the query. `contains` reports whether a
-    /// Record is in the query's current result.
     pub fn effect(&self, change: &Change, contains: impl Fn(&str) -> bool) -> Effect {
         if self.opaque || change.everything {
             return Effect::Full;
@@ -406,7 +357,6 @@ fn field_reads(field: &str) -> Reads {
     }
 }
 
-/// What a batch of committed Facts changed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Change {
     everything: bool,
@@ -415,8 +365,6 @@ pub struct Change {
 }
 
 impl Change {
-    /// A change that affects every query, as after missed events or an action
-    /// that committed no Fact.
     pub fn everything() -> Self {
         Self {
             everything: true,
@@ -428,12 +376,6 @@ impl Change {
         self.everything
     }
 
-    /// The change a batch of committed Facts made.
-    ///
-    /// Three kinds of Fact are understood: a collaborative text edit, changes
-    /// of named Record properties, and an Assertion added, renumbered or
-    /// removed. Any other Fact (a new or deleted Record among them) changes
-    /// everything.
     pub fn of_facts(facts: &[Fact]) -> Self {
         let mut change = Self::default();
         for fact in facts {
@@ -456,7 +398,6 @@ impl Change {
         change
     }
 
-    /// The Records the change touched and the properties changed on each.
     pub fn records(&self) -> impl Iterator<Item = (&str, Props)> {
         self.records
             .iter()

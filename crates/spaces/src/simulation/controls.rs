@@ -36,12 +36,9 @@ pub struct Castle {
     pub(super) version: Signal<u64>,
     pick: Cell<Option<Pick>>,
     pub(super) types: Types,
-    /// The old checks form (`checks_ui::Form`), and a number that moves when its choices do.
     pub(super) form: RefCell<super::sections::CheckForm>,
     pub(super) form_rev: Signal<u64>,
-    /// "Record changes" open (the old section started closed).
     pub(super) records_open: Signal<bool>,
-    /// The old Record changes form, and a number that moves when its choices do.
     pub(super) record_form: RefCell<super::records::RecordForm>,
     pub(super) record_rev: Signal<u64>,
 }
@@ -126,9 +123,6 @@ impl Castle {
     ) -> NodeIdx {
         crate::parts::field(w, parent, name, initial, max)
     }
-    /// The Castle as it was: its title, the presets, the setup's fields and actions, the
-    /// scenario, its checks, Record changes and limits, the run's controls, the transfer
-    /// assumptions, the status, the evidence and what can be shared, one scrolling page.
     pub fn builder(self: &Rc<Self>) -> Builder {
         let castle = self.clone();
         Rc::new(move |w, _, root| {
@@ -363,7 +357,6 @@ impl Castle {
             });
         })
     }
-    /// An editor's look: the accent border, no fill, square.
     pub(super) fn editor_visual() -> Visual {
         Visual {
             fill: 0,
@@ -373,7 +366,6 @@ impl Castle {
             shadow: None,
         }
     }
-    /// A wrapping row of the Castle: 6 between its buttons and its lines.
     pub(super) fn row(w: &mut World, parent: NodeIdx) -> NodeIdx {
         w.node(
             parent,
@@ -385,7 +377,6 @@ impl Castle {
             Visual::NONE,
         )
     }
-    /// A Castle button: the panels' button, 4 high padding.
     pub(super) fn button(
         w: &mut World,
         parent: NodeIdx,
@@ -394,8 +385,6 @@ impl Castle {
     ) -> NodeIdx {
         crate::parts::castle_button(w, parent, label, f)
     }
-    /// The scenario's editor: 280 high, scrolling, shown at its end at first as the old one (its
-    /// editor showed the end of what it was given).
     fn scenario(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         let text = self.draft.borrow().scenario.clone();
         let frame = w.node(
@@ -442,8 +431,6 @@ impl Castle {
             }
         });
     }
-    /// The setup's own fields, each a caption beside a 420 wide input ("Record UID or slug" is in
-    /// Record changes and the saved check set in the checks form, as the old ones).
     fn inputs(self: &Rc<Self>, w: &mut World, cell: NodeIdx, rest: NodeIdx) {
         let d = self.draft.borrow().clone();
         let fields = [
@@ -496,9 +483,6 @@ impl Castle {
             d.through = through;
         });
     }
-    /// A captioned one-line editor of the Castle kept in step with the draft or the checks form:
-    /// the caption (`caption` px) beside an editor `width` wide, 16 px text, both
-    /// in row `line` (the old editors flowed in their row, caption after editor after caption).
     pub(super) fn line_editor(
         self: &Rc<Self>,
         w: &mut World,
@@ -562,8 +546,6 @@ impl Castle {
         w.peek(self.job).flatten()
     }
 
-    /// Resolve an operation against this Castle's own settings and active run.
-    /// Callers can pin the result without storing its private draft.
     pub fn command(&self, w: &World, op: Op) -> Result<Command, String> {
         let draft = self.draft.borrow();
         match self.active(w) {
@@ -626,8 +608,6 @@ impl Castle {
         }
     }
 
-    /// Enqueue through the same adapter as the panel. A MutationId acknowledges
-    /// the request. Only the adapter's later answer can confirm an outcome.
     pub fn submit(self: &Rc<Self>, w: &mut World, command: &Command) -> Result<MutationId, String> {
         self.review(w, command)?;
         let body = serde_json::to_string(command).map_err(|e| e.to_string())?;
@@ -702,7 +682,6 @@ impl Castle {
         });
         Ok(id)
     }
-    /// The evidence's pages (with the page buttons in the same row) and the page shown.
     fn evidence(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         let section = w.signal(Evidence::Result);
         let offset = w.signal(0usize);
@@ -792,10 +771,6 @@ impl Castle {
     }
 }
 
-/// The Castle's editors' text: the one-line editor's 16 px under 13 px captions (the old drew
-/// them in the multi-line editor's 22 px, a known old bug: the owner's choice of 2 December 2026).
 pub(super) const EDITOR_TEXT: f32 = look::INPUT;
-/// The old one-line editor's room beside its text: across only, its box the text's line.
 pub(super) const LINE_PAD: f32 = 2.0;
-/// How long the scenario is held at its end after it is built, while its rows are laid out.
 const SETTLE_NS: u64 = 500_000_000;

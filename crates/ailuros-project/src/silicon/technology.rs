@@ -1,5 +1,3 @@
-//! Data-only options for one small single-domain core. A process can
-//! select layer, pin and cell identifiers, never a Tcl fragment or path.
 use super::{
     process::{Process, View},
     *,
@@ -25,7 +23,6 @@ pub struct Routing {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kit {
-    /// One micron in integer layout database units.
     pub dbu_per_um: u32,
     pub voltage: [f64; 2],
     pub temperature_c: [f64; 2],
@@ -38,7 +35,6 @@ pub struct Conditions {
     pub voltage: f64,
     pub temperature_c: f64,
     pub process_factor: f64,
-    /// Name of the resistance and capacitance model used by OpenRCX.
     pub extraction: String,
 }
 pub(super) fn token(word: &str) -> bool {
@@ -119,8 +115,6 @@ fn attribute<'a>(library: &'a str, key: &str) -> Result<&'a str, String> {
     }
     Ok(v)
 }
-/// SDC pin loads use the active Liberty unit. Require one explicit
-/// declaration so all corners can use the same physical load in fF.
 pub(super) fn load_unit_ff(library: &str) -> Result<f64, String> {
     let error = "Declare one Liberty capacitive_load_unit with a positive scale and ff or pf.";
     let mut rows = library

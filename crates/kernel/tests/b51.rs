@@ -1,9 +1,3 @@
-//! Fixture B51 — events and time (stage 044a, EVT.W01): two timers due at one instant, a loop
-//! with no delay, 1,000 timers armed far ahead, one Dynamics world with a snapshot, one
-//! expression with mismatched units reached from two editors. Proofs: one order on every run, the
-//! loop refused by name, no wake-ups, an equal state hash after restore, one checker. And the one
-//! master advancing a Dynamics world beside an activity.
-
 use std::sync::Arc;
 
 use lince_dynamics::stepping::{DynamicsDomain, WAKE};
@@ -14,7 +8,6 @@ use lince_kernel::{
     Value, control_map, drive, expression,
 };
 
-/// Two Timers set to one instant (1 s) and one Counter, both Timers wired to it.
 fn bench(order: &[(&str, u32)]) -> (Activity, NodeId) {
     let mut a = Activity::new("Events bench", 256);
     let timer = Arc::new(devices::timer(Quantity::seconds(1.0), None).expect("timer"));

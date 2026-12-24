@@ -1,13 +1,3 @@
-//! Authoring.lingua: a recoverable local draft is the session's home, never the saved file. After
-//! a crash between writing a snapshot and adopting it, the home comes back with its unsaved edit,
-//! refuses to save again until the destination's digest is reconciled with the pending receipt,
-//! and then saves. The exported revision is tracked apart from the journal head. An earlier
-//! snapshot is exported explicitly as its own archive, byte for byte, and a damaged blob names the
-//! revision it damages. A transferred file reopens with neither the journal nor its caches.
-//!
-//! The expected bytes are the archive members read straight from the published study and the
-//! bytes this test staged; the expected dropped caches follow from the inputs the study declares.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_package::Limits;
@@ -190,9 +180,6 @@ fn a_crashed_save_recovers_reconciles_and_exports_earlier_snapshots() {
     assert!(reopened.stale_results().is_empty(), "every cache is rebuilt from its sources");
 }
 
-/// A fork kept in a home of the caller's choosing stays there when the session drops, and comes
-/// back from it with its link to the project and revision it was forked from. A fork in a scratch
-/// home is the session's own and goes with it.
 #[test]
 fn a_fork_in_a_chosen_home_recovers_with_its_origin() {
     let scratch = tempdir().expect("a scratch directory");

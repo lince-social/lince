@@ -1,26 +1,3 @@
-//! Nodes the Stage eases to their places (`PropPatch::Ease`; DECISIONS.md DS-131; the Time
-//! Castle's bands falling in, falling out and blending to a new lane, TC37).
-//!
-//! Content describes a move once — the node's transform and opacity at the start, the ones it
-//! ends with, a spring's frequency and its start — and the Stage writes the node on the way, as
-//! it slides a placement (`shell/slides.rs`, DS-122) and turns a dial (`shell/spin.rs`, DS-94):
-//!
-//! - **Where it is comes from the clock each time**: a critically damped spring in closed form
-//!   ([`crate::input::camera::Spring`], from 1 to 0, started at rest at the epoch) weighs the
-//!   start against the end, entry by entry of the transform, and the two opacities. Nothing is
-//!   accumulated, so a late or skipped step costs nothing but that step.
-//! - **Stepped at the end of `on_mail`** ([`Stage::eases_due`]), at most once per refresh of the
-//!   fastest output that shows the item's workspace; the next step is one more deadline of the
-//!   input tick's (`Stage::input_deadline`). A step is the node's table entry, its opacity and
-//!   the damage of the item's box grown by the ease's reach: no content is encoded again.
-//! - **Nothing at rest.** An ease within [`SETTLED`] of its end writes the end itself and is
-//!   gone; with none the look is one branch.
-//! - **Nothing while unseen.** A node of an item that is hidden, or whose workspace no
-//!   presentable output shows, takes its end at once.
-//! - A later `SetLocal`, `Spin`, `Ease` or `Remove` of the slot replaces it.
-//!
-//! It is placement motion only: two table writes per step. Nothing here draws.
-
 use crate::geom::Rect;
 use crate::host::Host;
 use crate::input::camera::Spring;
@@ -28,30 +5,21 @@ use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
 use lince_wire::ItemId;
 
-/// What is left of the way (1 at the start, 0 at the end) under which an ease is done.
 pub const SETTLED: f64 = 0.002;
-/// The frequencies an ease may have, per second: slower would never end, faster is a jump.
 pub const OMEGA: [f32; 2] = [1.0, 120.0];
 
-/// One node on its way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct NodeEase {
     pub item: ItemId,
     pub slot: u32,
-    /// The node's local transform at the start and at the end.
     from: [f32; 6],
     to: [f32; 6],
-    /// Its opacity at the start and at the end.
     opacity: [f32; 2],
-    /// What is left of the way: 1 at the epoch, 0 in the end.
     left: Spring,
-    /// How far outside its item's box the node's content may reach on the way, px of the item.
     reach: f32,
-    /// When it was last written (0: not yet).
     written_at: Ns,
 }
 
-/// The transform and the opacity of an ease with `left` of its way to go.
 pub fn eased(from: &[f32; 6], to: &[f32; 6], opacity: [f32; 2], left: f64) -> ([f32; 6], f32) {
     let l = left.clamp(0.0, 1.0) as f32;
     (
@@ -60,18 +28,14 @@ pub fn eased(from: &[f32; 6], to: &[f32; 6], opacity: [f32; 2], left: f64) -> ([
     )
 }
 
-/// The nodes the Stage eases.
 #[derive(Debug, Default)]
 pub(crate) struct Eases {
     pub list: Vec<NodeEase>,
-    /// When the next step is due.
     pub next: Option<Ns>,
-    /// Nodes written by a step, and eases ended.
     pub counts: [u64; 2],
 }
 
 impl Eases {
-    /// Content set, turned or removed node `slot`: the Stage eases it no more.
     pub fn forget(&mut self, slot: u32) {
         if !self.list.is_empty() {
             self.list.retain(|e| e.slot != slot);
@@ -80,9 +44,6 @@ impl Eases {
 }
 
 impl<H: Host> Stage<H> {
-    /// `PropPatch::Ease`: node `slot` of `item` is written where its ease has it now and eased
-    /// from there on. Numbers that are none, or an item nobody can see, put it at its end at
-    /// once.
     #[allow(clippy::too_many_arguments, reason = "an ease is these numbers")]
     pub(crate) fn set_ease(
         &mut self,
@@ -146,8 +107,6 @@ impl<H: Host> Stage<H> {
         self.shell.eases.next = Some(now);
     }
 
-    /// Writes an ease's node with `left` of its way to go, and damages its item's box grown by
-    /// the ease's reach.
     fn write_ease(&mut self, ease: &NodeEase, left: f64) {
         let (local, opacity) = eased(&ease.from, &ease.to, ease.opacity, left);
         if local.iter().all(|v| v.is_finite()) {
@@ -166,10 +125,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Steps the eases: each node whose output has refreshed since its last write is written
-    /// where its spring has it now, one that arrived is written at its end and forgotten, and
-    /// the first step due after this becomes the tick's deadline. Returns whether a node was
-    /// written (damage to arm). Called at the end of `on_mail`; one branch while nothing eases.
     pub fn eases_due(&mut self) -> bool {
         if self.shell.eases.list.is_empty() {
             self.shell.eases.next = None;
@@ -212,7 +167,6 @@ impl<H: Host> Stage<H> {
         wrote
     }
 
-    /// How many nodes are easing now, and since the start: nodes written by a step, eases ended.
     pub fn node_eases(&self) -> (usize, [u64; 2]) {
         (self.shell.eases.list.len(), self.shell.eases.counts)
     }

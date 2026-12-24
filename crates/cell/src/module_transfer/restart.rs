@@ -1,6 +1,3 @@
-//! The old Cell authorizes no service. A cold restart rehearses the
-//! recovery, compares the actual machine, and produces a time-bounded review.
-//! A later approval must refer to this exact review and machine.
 use super::*;
 use engine::ailuros::modules::{Inventory, Link};
 
@@ -148,8 +145,6 @@ pub(super) async fn review(pair: &Exchange, now: Restart) -> io::Result<Review> 
     Ok(review)
 }
 
-/// A fresh bench check, bound to the physical label, this transfer and
-/// this boot's review. No control permissions are stored with the result.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Calibration {

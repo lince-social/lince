@@ -1,8 +1,3 @@
-//! A Cell's writer fence. The lock is never replaced. Only the small decision
-//! file is replaced, with file and directory barriers at each transition.
-//! A Store pool and all scene/model journals hold shared leases. A transfer
-//! needs exclusive leases on both mounted roots, including on a retry.
-
 use crate::transfer::{Generation, Transfer, TransferState, Verified};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -72,12 +67,9 @@ pub struct Ticket {
 #[serde(deny_unknown_fields)]
 pub struct Move {
     pub transfer: Transfer,
-    /// Digest of the intended devices and ports. No names of people or grants.
     pub proposal: String,
     pub retired_on: Option<String>,
     pub approval: Option<String>,
-    /// A failed physical replacement can be returned before it accepts.
-    /// This binds a new proposal without releasing the retired writer.
     pub return_plan: Option<String>,
 }
 
@@ -86,9 +78,7 @@ pub struct Move {
 pub struct Decision {
     root: String,
     pub ticket: Ticket,
-    /// Generation zero is a blank destination. Generation one is the founder.
     pub granted: Option<Move>,
-    /// Retained on the old host until a later grant back to that very host.
     pub outgoing: Option<Move>,
     pub incoming: Option<Move>,
 }
@@ -340,8 +330,6 @@ impl Stopped {
     }
 }
 
-/// Even an absent copy cannot have become active before positive
-/// retirement. This path cannot be used once retirement has started.
 pub fn cancel_disconnected(root: &Path, id: &str) -> io::Result<()> {
     let mut source = Stopped::open(root.canonicalize()?)?;
     let mut m = source
@@ -361,8 +349,6 @@ pub fn cancel_disconnected(root: &Path, id: &str) -> io::Result<()> {
     source.save(|d| d.outgoing = None)
 }
 
-/// The source and destination are simultaneously mounted for each decision.
-/// Neither endpoint can be promoted from a detached backup or an inbox.
 pub struct Exchange {
     source: Stopped,
     target: Stopped,

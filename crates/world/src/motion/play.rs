@@ -1,24 +1,3 @@
-//! Playing sampled clips on occurrences, as one domain of the time and event kernel
-//! ([`lince_wire::stepping::Stepping`], stage 044a).
-//!
-//! - **Instance-local state.** Each occurrence of a character keeps its own clip, the time it
-//!   started it, its transition (the clip it is entering, when, and over how long), its blend
-//!   weight, its distance from the viewer, its update rate and its pose. Two occurrences of the
-//!   same rig and clips play independently: nothing of one is in the other or in the clips.
-//! - **Blending.** During a transition the pose is the joint-by-joint normalised blend of the clip
-//!   being left (at its own time) and the clip being entered (from the transition's start), with
-//!   a smoothstep weight over the occurrence's transition length. Starting a transition while one
-//!   is under way completes the first at once. Root motion is not part of these clips: an
-//!   occurrence's placement is owned elsewhere, once.
-//! - **Update rates (D11.3).** An occurrence updates on the kernel's clock: at [`FULL`] (60 Hz)
-//!   while near, at [`REDUCED`] (15 Hz) beyond [`FAR`] metres from the viewer, and back at the full
-//!   rate, at once, when it comes within [`NEAR`] metres. Between updates its pose is held.
-//! - **Ports.** Per occurrence: `<name>.clip` (an input: the clip to enter, by index),
-//!   `<name>.distance` (an input: metres from the viewer), `<name>.blend` (an output: the weight of
-//!   the clip being entered, 0 when none is) and `<name>.rate` (an output: updates a second).
-//!
-//! Playback is a plain walk of the samples; it never enters a solver (D11.2).
-
 use std::fmt;
 
 use lince_wire::stepping::{
@@ -30,20 +9,13 @@ use super::clip::Sampled;
 use crate::math::Quat;
 use crate::skin::rig::{Pose, valid_name};
 
-/// The full update rate.
 pub const FULL: Clock = Clock::fixed(SECOND / 60);
-/// The update rate of a distant occurrence.
 pub const REDUCED: Clock = Clock::fixed(SECOND / 15);
-/// Beyond this many metres an occurrence goes to the reduced rate.
 pub const FAR: f32 = 20.0;
-/// Within this many metres it comes back to the full rate (the gap keeps it from flickering).
 pub const NEAR: f32 = 15.0;
-/// The most occurrences one domain plays.
 pub const MAX_OCCURRENCES: usize = 1_024;
-/// Ports per occurrence.
 pub const PORTS_EACH: usize = 4;
 
-/// A port of an occurrence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Which {
     Clip,
@@ -63,7 +35,6 @@ impl Which {
     }
 }
 
-/// How often an occurrence updates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rate {
     Full,
@@ -78,12 +49,10 @@ impl Rate {
         }
     }
 
-    /// Updates a second.
     pub fn hertz(self) -> u64 {
         SECOND.checked_div(self.clock().period).unwrap_or(0)
     }
 
-    /// The rate at `distance` metres, coming from this one.
     pub fn at(self, distance: f32) -> Rate {
         match self {
             Rate::Full if distance > FAR => Rate::Reduced,
@@ -93,7 +62,6 @@ impl Rate {
     }
 }
 
-/// A transition into clip `to`, from `start`, over `length`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Transition {
     pub to: usize,
@@ -101,52 +69,40 @@ pub struct Transition {
     pub length: Time,
 }
 
-/// One occurrence's state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Occurrence {
     pub name: String,
-    /// The clip playing (the one being left during a transition).
     pub clip: usize,
-    /// When it started.
     pub since: Time,
     pub transition: Option<Transition>,
-    /// The length of this occurrence's transitions.
     pub length: Time,
-    /// Metres from the viewer.
     pub distance: f32,
     pub rate: Rate,
-    /// The last update.
     pub last: Option<Time>,
-    /// The next update.
     pub next: Time,
     pub updates: u64,
-    /// The weight of the clip being entered; 0 when none is.
     pub blend: f32,
     pub pose: Pose,
 }
 
 impl Occurrence {
-    /// The clip it plays now or is entering.
     pub fn target(&self) -> usize {
         self.transition.map_or(self.clip, |t| t.to)
     }
 }
 
-/// The domain's state, as [`Stepping::get_state`] gives it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
     pub now: Time,
     pub occurrences: Vec<Occurrence>,
 }
 
-/// What the domain refuses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlayError {
     NoClip(usize),
     NoOccurrence(usize),
     TooMany,
     Name,
-    /// A clip drives a joint the character lacks.
     Joints {
         clip: usize,
     },
@@ -175,7 +131,6 @@ impl fmt::Display for PlayError {
 
 impl std::error::Error for PlayError {}
 
-/// The joint-by-joint normalised blend of two poses: `w` 0 is `a`, 1 is `b`.
 pub fn blend(a: &Pose, b: &Pose, w: f32) -> Pose {
     let w = if w.is_finite() {
         w.clamp(0.0, 1.0)
@@ -203,7 +158,6 @@ pub fn blend(a: &Pose, b: &Pose, w: f32) -> Pose {
     Pose { rotations }
 }
 
-/// Sampled clips played on occurrences of one character.
 pub struct Motion {
     name: String,
     joints: usize,
@@ -226,7 +180,6 @@ impl fmt::Debug for Motion {
 }
 
 impl Motion {
-    /// A domain for a character of `joints` joints playing `clips`.
     pub fn new(name: &str, joints: usize, clips: Vec<Sampled>) -> Result<Motion, PlayError> {
         if let Some(clip) = clips
             .iter()
@@ -256,8 +209,6 @@ impl Motion {
         &self.occurrences
     }
 
-    /// Adds an occurrence playing `clip` from now, with transitions of `length`, `distance`
-    /// metres from the viewer; it updates at once.
     pub fn add(
         &mut self,
         name: &str,
@@ -304,7 +255,6 @@ impl Motion {
         Ok(self.occurrences.len() - 1)
     }
 
-    /// Occurrence `k`'s port `which`.
     pub fn port(&self, k: usize, which: Which) -> Option<PortId> {
         if k >= self.occurrences.len() {
             return None;
@@ -314,7 +264,6 @@ impl Motion {
             .and_then(|p| PortId::try_from(p).ok())
     }
 
-    /// Occurrence `k` starts entering clip `to` now. False when it already plays it.
     pub fn transition(&mut self, k: usize, to: usize) -> Result<bool, PlayError> {
         if to >= self.clips.len() {
             return Err(PlayError::NoClip(to));
@@ -339,7 +288,6 @@ impl Motion {
         Ok(true)
     }
 
-    /// Occurrence `k`'s transitions last `length` from the next one on.
     pub fn set_length(&mut self, k: usize, length: Time) -> Result<(), PlayError> {
         let Some(o) = self.occurrences.get_mut(k) else {
             return Err(PlayError::NoOccurrence(k));
@@ -348,7 +296,6 @@ impl Motion {
         Ok(())
     }
 
-    /// Occurrence `k` is `distance` metres from the viewer: its rate after it.
     pub fn set_distance(&mut self, k: usize, distance: f32) -> Result<Rate, PlayError> {
         if !distance.is_finite() {
             return Err(PlayError::Distance);
@@ -372,7 +319,6 @@ impl Motion {
         Ok(rate)
     }
 
-    /// Occurrence `k`'s pose at `t`, from its own state.
     fn update(&mut self, k: usize, t: Time) {
         let joints = self.joints;
         let clips = &self.clips;

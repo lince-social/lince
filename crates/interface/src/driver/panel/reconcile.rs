@@ -1,21 +1,3 @@
-//! Stage 107: a design change reconciled with accepted work (13.T06, D13.6 pegging). A beam's
-//! piece count, pegged to two accepted occurrences of one Transfer (the preferred one first), is
-//! revised after the work was accepted: the review shows the exact signed delta, the whole
-//! occurrences a reduction can release (the least preferred first) and what stays unresolved.
-//! A reviewed occurrence's cancellation is proposed through the Transfer's own operation with
-//! the Transfer revision it was reviewed at and a retry identity that a repeat does not change;
-//! anything else is refused before it reaches the Transfer.
-//!
-//! The pegs start as an illustration (Transfer T-17). "Prepare accepted work in a throwaway Cell"
-//! makes the accepted work for real ([`PREPARE`], answered by `adapter::reconcile`) in a Cell of
-//! its own in a temporary directory, never in the running Cell: a supplier and a site lead, each
-//! with a signing key of its own, a Transfer between them that both agreed, its two occurrences
-//! activated and claimed; the pegs then name those occurrences.
-//! "Submit the proposed cancellation" ([`SUBMIT`]) sends the reviewed cancellation through the
-//! Transfer's own operation, submits it again with the same retry identity, has both parties
-//! agree and the site lead apply it, and shows the occurrences and the Transfer's signed
-//! revisions: the original commitment's audit trail. The throwaway Cell is then deleted, as it is
-//! when the Laboratory closes ([`CLOSE`]).
 use engine::{
     actions::Action,
     design_reconciliation::{Occurrence, Requirement},
@@ -31,33 +13,22 @@ use std::{cell::RefCell, rc::Rc};
 
 const FEATURE: &str = "Beam B2";
 const TRANSFER: &str = "Transfer T-17";
-/// The illustrated occurrences, the preferred first: id and remaining pieces.
 const SUPPLY: [(&str, u32); 2] = [("T-17/1", 2), ("T-17/2", 3)];
 const TRANSFER_REVISION: u64 = 4;
 const ACTOR: &str = "Site lead";
-/// The run that prepares the accepted work in this Cell; answered with a [`Prepared`].
 pub const PREPARE: &str = "laboratory reconcile prepare";
-/// The run that submits a reviewed cancellation, followed by the JSON of the [`Requirement`] and
-/// the occurrence (`{"requirement": …, "occurrence": …}`); answered with a [`Submitted`].
 pub const SUBMIT: &str = "laboratory reconcile submit ";
-/// The run that deletes the throwaway Cell, if one is left (the Laboratory closed).
 pub const CLOSE: &str = "laboratory reconcile close";
-/// The run that removes leftover throwaway Cells of programs that ended without closing their
-/// Laboratory (the Laboratory opened).
 pub const SWEEP: &str = "laboratory reconcile sweep";
 
-/// The accepted work made in this Cell.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Prepared {
     pub transfer: String,
     pub revision: u64,
-    /// The activated occurrences, the preferred first: uid and pieces.
     pub occurrences: Vec<(String, u32)>,
-    /// The Person that proposes (the supplier, who made the Transfer), by uid.
     pub supplier: String,
 }
 
-/// What submitting the cancellation did, line by line.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Submitted(pub Vec<String>);
 
@@ -367,13 +338,11 @@ pub(super) fn show(
     });
 }
 
-/// The Laboratory closed: the throwaway Cell, if one is left, is deleted.
 pub(super) fn close(w: &mut World) {
     let id = w.run(None, None, CLOSE);
     w.on_run_end(id, move |w, _| w.forget_run(id));
 }
 
-/// The Laboratory opened: leftover throwaway Cells are removed.
 pub(super) fn sweep(w: &mut World) {
     let id = w.run(None, None, SWEEP);
     w.on_run_end(id, move |w, _| w.forget_run(id));

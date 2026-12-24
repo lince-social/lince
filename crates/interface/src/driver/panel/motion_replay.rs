@@ -1,5 +1,3 @@
-//! Area membership and horizontal position from one selected row, stored in
-//! the same kernel command and checkpoint format as articulated recordings.
 mod crossing;
 use crossing::{Crossing, Sample};
 use lince_content::{

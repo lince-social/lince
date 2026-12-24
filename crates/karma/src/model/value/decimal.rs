@@ -1,5 +1,3 @@
-//! Exact decimal arithmetic, rounding, and canonical encoding.
-
 use std::{cmp::Ordering, fmt};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser::SerializeStruct};
@@ -148,7 +146,6 @@ impl DecimalValue {
         self.mantissa > 0
     }
 
-    /// Compares numeric values across scales, including fractional remainders.
     pub fn exact_numeric_cmp(self, rhs: Self) -> Ordering {
         match self.scale.cmp(&rhs.scale) {
             Ordering::Equal => self.mantissa.cmp(&rhs.mantissa),

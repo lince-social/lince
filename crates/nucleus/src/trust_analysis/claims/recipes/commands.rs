@@ -1,5 +1,3 @@
-//! Generated-claim recipe commands and their review commitments.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

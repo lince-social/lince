@@ -1,5 +1,3 @@
-//! Quotes the private Record effects of a reviewed transfer amount.
-
 use std::collections::HashMap;
 
 use nucleus::{
@@ -16,11 +14,6 @@ use crate::{
     transfer_loans::{self, Adjustment},
 };
 
-/// Quotes the effect group in a consistent read transaction.
-///
-/// # Errors
-///
-/// Returns an error if the policy, Record units, calculations, or storage fail.
 pub async fn quote(
     pool: &SqlitePool,
     binding: &accounting::Binding<'_>,
@@ -32,11 +25,6 @@ pub async fn quote(
     Ok(result)
 }
 
-/// Quotes the effect group on the caller's connection.
-///
-/// # Errors
-///
-/// Returns an error if the policy, Record units, calculations, or storage fail.
 pub async fn quote_on(
     connection: &mut SqliteConnection,
     binding: &accounting::Binding<'_>,
@@ -264,11 +252,6 @@ pub(crate) async fn quote_prepared_on<'a>(
     }))
 }
 
-/// Checks that the current group matches the caller's reviewed hash.
-///
-/// # Errors
-///
-/// Returns an error if the group was added, removed, or changed.
 pub fn require_review(group: Option<&Group>, reviewed: Option<&str>) -> Result<(), StoreError> {
     if group.map(|group| group.hash.as_str()) != reviewed {
         return Err(invalid("the private effect group changed after review"));

@@ -1,5 +1,3 @@
-//! Worker-side planning layers on a local east/north metre grid. Cell (0,0)
-//! is at the southwest corner. All elevations use the same vertical datum.
 mod sun;
 mod water;
 
@@ -15,7 +13,6 @@ pub struct HeightGrid {
 }
 
 impl HeightGrid {
-    /// Elevations in metres, row-major from south to north.
     pub fn new(
         width: usize,
         height: usize,

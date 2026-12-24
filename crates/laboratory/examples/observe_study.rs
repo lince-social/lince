@@ -1,4 +1,3 @@
-//! Print changed study snapshots until disconnected. Reconnecting needs only the grant.
 use std::{
     io::{BufRead, BufReader, Write},
     net::{SocketAddr, TcpStream},

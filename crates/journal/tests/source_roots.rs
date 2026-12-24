@@ -1,11 +1,3 @@
-//! Ailuros Authoring: one accepted edit names a scene revision and the exact bytes of every source
-//! file it left, as immutable, content-addressed blobs; a scene-only edit keeps the same files;
-//! a source edit changes and removes files; and the store reopened after a snapshot, with no
-//! log before it, gives back every revision's files exactly. A blob whose bytes were damaged on
-//! disk is refused, never returned.
-//!
-//! The expected files are the bytes this test wrote, compared as they were given.
-
 use std::collections::BTreeMap;
 
 use lince_journal::model::accept::Guard;
@@ -179,8 +171,6 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
     assert!(store.sources_at(second.seq).is_err());
 }
 
-/// Each publication checks the source root on disk exactly once. A failed
-/// directory sync must leave both the receipt and the old sources intact.
 #[test]
 fn edit_and_restore_check_the_root_once_and_wait_for_durable_sources() {
     use lince_journal::DirStorage;
@@ -276,9 +266,6 @@ fn edit_and_restore_check_the_root_once_and_wait_for_durable_sources() {
     assert_eq!(store.sources_at(restore.seq).unwrap(), Some(old));
 }
 
-/// Several copied boards share their bytes, even across a group boundary.
-/// Block one staging path in the first group. A retry after reopening must
-/// recover the old edit and publish the entire set exactly once.
 #[test]
 fn a_grouped_source_write_keeps_both_receipts_exact_after_a_staging_failure() {
     use lince_journal::model::tree::Revision;
@@ -350,9 +337,6 @@ fn a_grouped_source_write_keeps_both_receipts_exact_after_a_staging_failure() {
     }));
 }
 
-/// Compare the editor's borrowed sources against publishing explicit changes.
-/// Include a large shared board, a zero-length file, a deletion-only revision,
-/// restoration, a no-op and a retry. Reopen both journals before reading history.
 #[test]
 fn publishing_and_undoing_members_matches_the_explicit_source_changes_byte_for_byte() {
     let a = tempdir().unwrap();
@@ -414,8 +398,6 @@ fn publishing_and_undoing_members_matches_the_explicit_source_changes_byte_for_b
     assert_eq!(editor.sources_at(receipts[2].seq).unwrap(), Some(BTreeMap::new()));
 }
 
-/// Undo can refer to an old file and root that both still exist. A matching
-/// filename and length do not suffice to make those bytes a valid revision.
 #[test]
 fn restoring_sources_refuses_a_damaged_blob_or_root_before_issuing_a_receipt() {
     use lince_journal::model::tree::Revision;

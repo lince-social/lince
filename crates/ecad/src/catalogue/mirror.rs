@@ -1,29 +1,3 @@
-//! A local copy of a parts library a person grants (Ailuros 09, "Turn the parts catalogue into a
-//! working library"): which files of the granted folder the copy needs, asked for in rounds, so the
-//! catalogue opens the copy and never reads the person's folder by a path.
-//!
-//! **The folder.** It is laid out as [`Roots::under`] says (`symbols/`, `footprints/`,
-//! `3dmodels/`, `spice/`) and the library is named by one file in it:
-//!
-//! - a KiCad database library, `<name>.kicad_dbl` at the folder's root, over the SQLite file its
-//!   connection string names: a supplier's catalogue, or a team's;
-//! - a KiCad symbol library, `symbols/<Nickname>.kicad_sym`, with the footprints its symbols name
-//!   in `footprints/<Library>.pretty/`: a personal library, or the library of another project.
-//!   [`open`] indexes it into a database library of its own ([`INDEX`]): one row per symbol, its
-//!   `Footprint`, `Value`, `Description`, `Datasheet` and keywords as fields, its revision the
-//!   SHA-256 of the symbol library file. A symbol library states no rights, so the index states
-//!   local use allowed for each of its files (keeping a copy of a library one already holds is
-//!   local use) and leaves redistribution not stated, so nothing is ever passed on on its behalf.
-//!
-//! An optional [`PROFILE_FILE`] beside it gives the fields typed meaning ([`Profile`]); without it
-//! the default profile applies.
-//!
-//! **The rounds** ([`wanted`]): 1, the named file and the profile; 2, for a database library, the
-//! SQLite file it names; 3, every symbol library and footprint the rows name; 4, every 3D model
-//! those footprints name and every SPICE file those symbols declare. A file the folder does not
-//! hold is a missing artifact the inspection reports, never an error, except the named file and
-//! the database. Every path asked for is a plain relative path below the folder, and a library
-//! naming more than [`MAX_FILES`] files is refused.
 use super::{
     Catalogue, DBL_LIMIT, DblFile, Profile, Roots, SCAN_LIMIT, hex, inspect, plain_relative,
     read_bounded, sqlite_path,
@@ -36,24 +10,17 @@ use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The profile beside a library, read when the folder holds one.
 pub const PROFILE_FILE: &str = "lince-profile.json";
-/// The most files one copy asks for.
 pub const MAX_FILES: usize = 1024;
-/// The stem of the database library [`open`] writes for a symbol library, in the copy only.
 pub const INDEX: &str = "lince-index";
 
-/// What names a library in its folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Named {
-    /// A `.kicad_dbl` at the folder's root.
     Database(String),
-    /// `symbols/<nickname>.kicad_sym`.
     Symbols { file: String, nickname: String },
 }
 
 impl Named {
-    /// `parts.kicad_dbl`, or `Personal.kicad_sym` / `symbols/Personal.kicad_sym`.
     pub fn read(file: &str) -> Result<Self> {
         let file = file.trim();
         if let Some(stem) = file.strip_suffix(".kicad_dbl") {
@@ -86,7 +53,6 @@ impl Named {
         ))
     }
 
-    /// The file's path below the folder.
     pub fn file(&self) -> &str {
         match self {
             Self::Database(file) | Self::Symbols { file, .. } => file,
@@ -94,7 +60,6 @@ impl Named {
     }
 }
 
-/// The profile beside the library in `dir`, or the default one when there is none.
 pub fn profile(dir: &Path) -> Result<Profile> {
     match read_bounded(&dir.join(PROFILE_FILE), 64 << 10)? {
         None => Ok(Profile::default()),
@@ -106,8 +71,6 @@ pub fn profile(dir: &Path) -> Result<Profile> {
     }
 }
 
-/// The files the copy in `dir` still needs, after the ones in `tried` were asked for (present or
-/// not); empty once the copy is whole. `file` names the library ([`Named::read`]).
 pub async fn wanted(dir: &Path, file: &str, tried: &BTreeSet<String>) -> Result<Vec<String>> {
     let named = Named::read(file)?;
     let fresh = |paths: BTreeSet<String>| -> Result<Vec<String>> {
@@ -211,8 +174,6 @@ pub async fn wanted(dir: &Path, file: &str, tried: &BTreeSet<String>) -> Result<
     fresh(fourth)
 }
 
-/// Opens the copy in `dir` as a catalogue, read-only: the database library itself, or the index
-/// [`open`] writes for a symbol library.
 pub async fn open(dir: &Path, file: &str) -> Result<Catalogue> {
     let dbl = match Named::read(file)? {
         Named::Database(dbl) => dir.join(dbl),
@@ -221,8 +182,6 @@ pub async fn open(dir: &Path, file: &str) -> Result<Catalogue> {
     Catalogue::open(&dbl, profile(dir)?, Roots::under(dir)).await
 }
 
-/// Runs authored SQL against a library's SQLite file, creating the file when it is absent: how a
-/// library's rows are written from text a person can review. Lince's catalogue only ever reads.
 pub async fn write_rows(database: &Path, sql: &str) -> Result<()> {
     let opts = SqliteConnectOptions::new()
         .filename(database)
@@ -237,7 +196,6 @@ pub async fn write_rows(database: &Path, sql: &str) -> Result<()> {
     db.close().await.map_err(|e| e.to_string())
 }
 
-/// The SQLite file a database library names, below its own folder.
 fn database_of(file: &DblFile) -> Result<String> {
     let rel = sqlite_path(&file.source, Path::new(""))?;
     rel.to_str()
@@ -245,7 +203,6 @@ fn database_of(file: &DblFile) -> Result<String> {
         .ok_or_else(|| "the database's name is not UTF-8".to_owned())
 }
 
-/// `Library:Name`, both plain names.
 fn split(reference: &str) -> Option<(&str, &str)> {
     let (lib, name) = reference.split_once(':')?;
     let plain = |s: &str| !s.is_empty() && !s.contains('/') && plain_relative(s);
@@ -256,7 +213,6 @@ fn text_of<'a>(bytes: &'a [u8], rel: &str) -> Result<&'a str> {
     std::str::from_utf8(bytes).map_err(|_| format!("{rel} is not UTF-8 text"))
 }
 
-/// One symbol of a symbol library, as its index row holds it.
 struct SymbolRow {
     name: String,
     footprint: String,
@@ -266,7 +222,6 @@ struct SymbolRow {
     keywords: String,
 }
 
-/// The library's symbols, at most [`SCAN_LIMIT`].
 fn symbol_rows(text: &str, nickname: &str) -> Result<Vec<SymbolRow>> {
     let root = library::parse(text)?;
     if root.get(0)? != "kicad_symbol_lib" {
@@ -306,9 +261,6 @@ fn symbol_rows(text: &str, nickname: &str) -> Result<Vec<SymbolRow>> {
     Ok(rows)
 }
 
-/// Writes the database library that indexes the symbol library `file` into the copy in `dir`:
-/// [`INDEX`]`.kicad_dbl` over [`INDEX`]`.sqlite`, rebuilt from the library on every open. Returns
-/// the database library's path.
 async fn index(dir: &Path, file: &str, nickname: &str) -> Result<PathBuf> {
     let bytes = read_bounded(&dir.join(file), BYTE_LIMIT as u64)?
         .ok_or_else(|| format!("the folder holds no {file}"))?;

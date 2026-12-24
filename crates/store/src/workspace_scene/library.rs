@@ -1,11 +1,3 @@
-//! A local source directory grants access to its published catalogue. Import reads only the
-//! permitted dependency closure of the chosen pin. Placements, Records and jobs stay at source.
-//!
-//! The source is a scene's store, or a folder of the first format, read ([`super::open`]): its
-//! definitions are its catalogue, a definition kept local has no published name and its body is
-//! never disclosed. The source is checked again before an import adopts anything: a source
-//! whose revision moved (a definition made local, another published) asks to be browsed again.
-
 use super::*;
 use nucleus::canvas::scene::{DefinitionKind, DocumentId, MAX_PARTS, Part, Pin};
 use serde::{Deserialize, Serialize};
@@ -21,7 +13,6 @@ pub const MAX_IMPORT_BYTES: usize = 256 * 1024;
 #[serde(deny_unknown_fields)]
 pub struct Entry {
     pub pin: Pin,
-    /// Private bodies have no published name.
     pub name: Option<String>,
 }
 
@@ -41,7 +32,6 @@ fn verify_index(rows: &[Entry]) -> io::Result<()> {
     Ok(())
 }
 
-/// What reading a source cost: the scenes read and the bytes of their definitions.
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct ReadCost {
     pub files: usize,
@@ -71,7 +61,6 @@ pub struct Catalog {
     pub cost: ReadCost,
 }
 
-/// The encoded size of a source's definitions, for its read cost.
 fn size(parts: &[Part]) -> usize {
     serde_json::to_vec(parts).map_or(0, |b| b.len())
 }

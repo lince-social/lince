@@ -1,25 +1,3 @@
-//! The "Observe and Follow" section of the edit panel's Workspaces tab: Workspace stage 043's
-//! exhibit in the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! "Open the moving box and the lamp" starts a model document on the one store, in the Program's
-//! data directory, holding the accepted source of two ordinary objects in stage 023's first room:
-//! a box (no viewpoint declared) and a lamp-shaped object whose author declared a viewpoint at its
-//! head. The box goes round a circle (`navigate::observe::circuit`), a motion of its live pose,
-//! never an edit. One camera, stage 023's navigator, flies at the room's start.
-//!
-//! "Follow the moving box" and "Follow it world-relative" track it from behind and above, the
-//! camera turning with it or keeping its orientation; "Release and compare" returns to the view
-//! before and compares the store's revision and the box's accepted pose with what they were when
-//! the following began. "Look out from the lamp" uses its declared viewpoint; "Look out from the
-//! box" the top of its bounds, there being no viewpoint. "Hold still" keeps the subject at rest
-//! and counts the camera's moves (none). "Revoke access while following" withdraws the
-//! participant's access to the box; "Remove the box while following" removes its occurrence from
-//! the store (one accepted edit): either way the view holds and says why. "Release" returns.
-//!
-//! Each step runs in a thread of its own on simulated 60 Hz frames; its report replaces the
-//! status. The section is hosted by the edit panel through
-//! `lince_component_hosts::ObserveFollowPage`.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -64,11 +42,8 @@ const BUSY: &str = "Still running: wait for this step to finish.";
 const NO_THREAD: &str = "The step could not start.";
 const WORKING: &str = "Working…";
 const NO_STORE: &str = "Open the moving box and the lamp first.";
-/// The folder the store keeps in the Program's data directory.
 const FOLDER: &str = "showoff-observe";
-/// Frames a step runs.
 const FRAMES: u64 = 120;
-/// Frames the subject holds still.
 const STILL: u64 = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,7 +76,6 @@ fn part(name: &str) -> Definition {
     }
 }
 
-/// The accepted source: the box where its round starts and the lamp, in metres.
 fn source() -> (Document, SlotId, SlotId) {
     let (box_part, lamp_part) = (RevisionId::generate(), RevisionId::generate());
     let (box_slot, lamp_slot) = (SlotId::generate(), SlotId::generate());
@@ -124,7 +98,6 @@ fn source() -> (Document, SlotId, SlotId) {
     (doc, box_slot, lamp_slot)
 }
 
-/// The navigator at the room's start, looking at the item.
 fn start() -> Navigator {
     let at = room::item().at;
     let d = at - room::START;
@@ -141,7 +114,6 @@ fn start() -> Navigator {
     nav
 }
 
-/// The source and the box's accepted pose when a following began.
 #[derive(Clone)]
 struct Before {
     revision: String,
@@ -149,15 +121,12 @@ struct Before {
     frame: u64,
 }
 
-/// The store, the camera and the box's round.
 pub(crate) struct Exhibit {
     dir: PathBuf,
     store: Option<ModelStore>,
     box_slot: Option<SlotId>,
     nav: Navigator,
-    /// The frame of the box's round.
     frame: u64,
-    /// The participant's access to the box was withdrawn.
     denied: bool,
     before: Option<Before>,
 }
@@ -193,8 +162,6 @@ impl Exhibit {
         doc.placements.get(&self.box_slot?).map(|p| p.pose)
     }
 
-    /// What the host sees of the box this frame: from the source, the participant's access and
-    /// the round.
     fn sight(&self) -> Sighting {
         if self.denied {
             return Sighting::Denied;
@@ -205,7 +172,6 @@ impl Exhibit {
         }
     }
 
-    /// `n` frames of the round, the camera tracking the subject; returns the camera's moves.
     fn run(&mut self, n: u64, moving: bool) -> u64 {
         let mut moves = 0;
         for _ in 0..n {
@@ -244,7 +210,6 @@ impl Exhibit {
             .map_err(|r| r.reason().to_owned())
     }
 
-    /// What the readout says.
     pub(crate) fn readout(&self) -> String {
         let cam = metres(self.nav.camera().pos);
         match self.nav.looking() {
@@ -410,7 +375,6 @@ impl Exhibit {
     }
 }
 
-/// What the section keeps across its builds.
 struct Kept {
     status: Signal<Arc<str>>,
     readout: Signal<Arc<str>>,
@@ -419,7 +383,6 @@ struct Kept {
     busy: Arc<AtomicBool>,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab; its store goes in `data`.
 pub fn install(w: &mut World, data: &Path) {
     let root = w.rt.root();
     let (status, readout, shown) = w.within(root, |w| {
@@ -441,7 +404,6 @@ pub fn install(w: &mut World, data: &Path) {
     ))));
 }
 
-/// Collapsed, one button; open, the steps and the two lines.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -484,7 +446,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
-/// Starts a step in a thread of its own; its report and the readout come back.
 fn run(w: &mut World, kept: &Kept, step: Step) {
     if kept.busy.swap(true, Ordering::AcqRel) {
         w.set(kept.status, Arc::from(BUSY));
@@ -514,7 +475,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     }
 }
 
-/// Runs a step and says what it did (or why not), with the readout after it.
 fn perform(exhibit: &Mutex<Exhibit>, step: Step) -> (String, String) {
     let mut e = exhibit.lock().unwrap_or_else(PoisonError::into_inner);
     let done = match step {
@@ -537,7 +497,6 @@ fn perform(exhibit: &Mutex<Exhibit>, step: Step) -> (String, String) {
 mod tests {
     use super::*;
 
-    /// The section's sequence, as the case clicks it, on a store in a scratch folder.
     #[test]
     fn the_sequence_follows_releases_unchanged_observes_and_loses_the_subject() {
         let scratch = tempfile::tempdir().expect("scratch");

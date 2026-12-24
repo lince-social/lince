@@ -1,14 +1,3 @@
-//! The Operation palette (`05ac` §2, parity OP): a field of 520 × 40 px near the top of the output
-//! that sets a Record's quantity to zero by its `@slug` or runs a `/command`, with up to six
-//! suggestions from a catalogue of every Record's slug and title.
-//!
-//! It is an item of the screen layer covering the usable rectangle, shown by request: the Stage's
-//! binding (Ctrl+K inside Lince, Mod+P anywhere) shows it and gives it the keyboard, and keys typed
-//! from then on reach it in order, even before its rows exist (`05d` §7) — the handler that opens it
-//! builds it at once. The catalogue is one subscription of two fields, opened with the palette and
-//! paused with it; each key filters it locally, with no query per key. Escape or a command closes
-//! it, and the Stage gives the keyboard back to what had it.
-
 use crate::edit::{PanelState, Tab};
 use crate::model::{Model, Op};
 use lince_content::bus::{RecordId, SubDemand, SubId, Value};
@@ -23,19 +12,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The field's accessible name (OP6).
 pub const FIELD_NAME: &str = "Operation: enter @slug or /command";
-/// The catalogue's query: every Record's slug and head (the Program's adapter answers it).
 pub const CATALOGUE: &str = "catalogue: every Record's slug and head";
-/// The field's size (OP6).
 pub const FIELD: [f32; 2] = [520.0, 40.0];
-/// The field's text size (the old editor's 22 px).
 pub const FIELD_TEXT: f32 = 22.0;
-/// `@` suggestions shown (OP13).
 pub const MAX_RECORDS: usize = 6;
-/// The suggestions panel's greatest height (OP18).
 pub const PANEL_MAX_H: f32 = 280.0;
-/// The suggestions panel's padding while it shows something (the old feedback panel's).
 pub const PANEL_PAD: f32 = 8.0;
 
 pub const LOADING: &str = "Loading Records…";
@@ -43,11 +25,8 @@ pub const NO_MATCHES: &str = "No matches. Enter an exact @slug or /command.";
 pub const EXACT: &str = "Enter an exact @slug or /command. Tab completes a suggestion.";
 pub const SETTING: &str = "Setting quantity to zero…";
 
-/// The field's help (OP7): shown only through its info mark, while the tooltip setting is on.
 pub const HELP: &str = "Operation reference\n@slug: set a Record’s quantity to zero.\n/: find commands.\nUp / Down: choose a suggestion.\nTab or click: complete the input.\nEnter: send the operation.\nEscape: leave Operation.\n/help: open keyboard shortcuts and the interaction reference.";
 
-/// The Stage's own commands the palette offers, run as their keys would (`World::stage_command`):
-/// path, description, default binding, command.
 pub const STAGE_COMMANDS: [(&str, &str, &str, u32); 1] = [(
     "/selection/delete",
     "Delete selected Sands or Castles",
@@ -55,7 +34,6 @@ pub const STAGE_COMMANDS: [(&str, &str, &str, u32); 1] = [(
     command::DELETE_SELECTION,
 )];
 
-/// The palette's own commands (OP14, OP24): path, description, the edit panel's tab they open.
 pub const COMMANDS: [(&str, &str, Tab); 4] = [
     (
         "/help",
@@ -67,45 +45,30 @@ pub const COMMANDS: [(&str, &str, Tab); 4] = [
     ("/park", "Open Park status and controls", Tab::Park),
 ];
 
-/// The palette's practice rows: `/help/practice/<page>` starts that handbook page's lesson in
-/// Free (`TutorialOp::Start`; TU1), one row per page the Program lists (`Model::lesson_pages`).
 pub const PRACTICE: &str = "/help/practice/";
 
-/// A desktop command the palette lists after its own (OP14–OP16), from the shortcut table.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommandRow {
-    /// "/launch/terminal".
     pub path: Arc<str>,
     pub label: Arc<str>,
-    /// "Mod+N", or "Unbound".
     pub binding: Arc<str>,
-    /// "Interface", "3D canvas", "Canvas and desktop", "Park session".
     pub scope: Arc<str>,
-    /// Why it cannot run now, if it cannot.
     pub unavailable: Option<Arc<str>>,
 }
 
-/// One suggestion.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Suggestion {
-    /// What Tab puts in the field ("@apricot", "/help").
     pub text: Arc<str>,
-    /// What the row reads ("@apricot — Apricot jam").
     pub row: Arc<str>,
 }
 
-/// Every Record with a slug, by slug: (slug without a leading "@", title, Record).
 pub type Catalogue = Vec<(Arc<str>, Arc<str>, RecordId)>;
 
-/// What the palette keeps while it is closed: nothing the user typed (OP34), only its catalogue
-/// subscription id and its parts while it has rows.
 pub struct PaletteState {
     pub sub: SubId,
     pub item: Cell<ItemId>,
     field: Cell<NodeIdx>,
-    /// The status line's message, until the text changes (OP31).
     status: Signal<Arc<str>>,
-    /// The highlighted suggestion.
     highlight: Signal<usize>,
 }
 
@@ -120,15 +83,12 @@ impl PaletteState {
         }
     }
 
-    /// The field while the palette has rows.
     pub fn field(&self) -> Option<NodeIdx> {
         let f = self.field.get();
         (f != lince_content::rows::NIL).then_some(f)
     }
 }
 
-/// The catalogue from the subscription's rows: Records without a slug are left out, a leading "@"
-/// of a stored slug is ignored, a Record without a head is titled by its slug; by slug.
 pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
     let (Some(slug), head) = (w.schema.id("slug"), w.schema.id("head")) else {
         return Vec::new();
@@ -163,10 +123,6 @@ pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
     out
 }
 
-/// The suggestions for `text` (OP13–OP17): up to six Records whose slug starts with the prefix
-/// after `@` (case-sensitive, in slug order), or the palette's commands, the Stage's, the desktop
-/// commands, then the lessons' practice rows whose path starts with the text after `/`; nothing
-/// for other text.
 pub fn suggest(
     text: &str,
     cat: &Catalogue,
@@ -242,8 +198,6 @@ fn loaded(w: &World, sub: SubId) -> bool {
     w.store.subs.get(&sub).is_some_and(|s| s.rev > 0)
 }
 
-/// Opens the palette of `item`: shown by the Stage with the keyboard, built now, its field empty
-/// and focused (OP4: opening it again gives its field the keyboard back).
 pub fn open(w: &mut World, st: &PaletteState) {
     let item = st.item.get();
     w.set_visible(item, Visible::Shown(true));
@@ -253,7 +207,6 @@ pub fn open(w: &mut World, st: &PaletteState) {
     }
 }
 
-/// Closes the palette: the Stage hides it and gives the keyboard back to what had it (OP32–OP34).
 pub fn close(w: &mut World, st: &PaletteState) {
     if let Some(f) = st.field() {
         w.set_field_text(f, "");
@@ -263,7 +216,6 @@ pub fn close(w: &mut World, st: &PaletteState) {
     w.dismiss(st.item.get());
 }
 
-/// The palette's builder.
 pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -469,7 +421,6 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
     })
 }
 
-/// The suggestions panel's layout: padded only while it shows something.
 fn panel_layout(shown: bool) -> LayoutStyle {
     LayoutStyle {
         max: [f32::INFINITY, PANEL_MAX_H],
@@ -480,8 +431,6 @@ fn panel_layout(shown: bool) -> LayoutStyle {
     }
 }
 
-/// The suggestions in `list`: each one of the old buttons (padding 6, its 14 px caption across),
-/// the highlighted one marked "› " (the old palette had no other highlight).
 fn suggestion_rows(w: &mut World, st: &Rc<PaletteState>, list: NodeIdx, v: &[Suggestion]) {
     let n = v.len() as u32;
     for (i, s) in v.iter().enumerate() {
@@ -525,8 +474,6 @@ fn suggestion_rows(w: &mut World, st: &Rc<PaletteState>, list: NodeIdx, v: &[Sug
     }
 }
 
-/// Tab or a click: the text becomes the suggestion, the caret at its end, the keyboard in the
-/// field; nothing runs (OP21).
 fn complete(w: &mut World, st: &PaletteState, text: &str) {
     if let Some(f) = st.field() {
         w.set_field_text(f, text);
@@ -534,7 +481,6 @@ fn complete(w: &mut World, st: &PaletteState, text: &str) {
     }
 }
 
-/// Enter acts on the text as typed (OP22, OP24–OP30).
 fn enter(
     w: &mut World,
     st: &Rc<PaletteState>,

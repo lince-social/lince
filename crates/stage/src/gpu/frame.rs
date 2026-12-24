@@ -1,23 +1,3 @@
-//! Recording and submitting one frame (design: `04c` C4 steps 9–12, C2.3 "record").
-//!
-//! A frame's command buffer is, in order:
-//!
-//! 1. atlas maintenance, if the atlas image was just (re)created;
-//! 2. table copies: one `vkCmdCopyBuffer` per table with its regions (invariant G3), and atlas
-//!    uploads;
-//! 3. the output pass, under the damage scissor: background, then the multi-draw of the list;
-//! 4. the return of the target to its rest layout.
-//!
-//! Between steps 2 and 3, only in a frame that shows a blurred row and only behind the gate of
-//! unvalidated GPU paths: the backdrop pass (`begin_backdrop`, render's DR-111 and DR-112).
-//!
-//! Three timestamps bracket steps 1–2 and step 3. The submission signals the frames' timeline
-//! semaphore at the frame's serial, and the frame's completion reaches the Stage's `epoll` through
-//! the timeline's eventfd (`fence`, DR-60) or as a sync file exported from its slot's fence.
-//!
-//! Nothing here panics on a Vulkan error: every fallible call returns [`GpuError`]. Dropping a
-//! [`FrameEncoder`] without submitting abandons the frame and releases what it reserved.
-
 use super::bindings::{SceneBindings, TableId};
 use super::device::DeviceShared;
 use super::pipelines::{FormatPipelines, PipelineSet};
@@ -31,21 +11,14 @@ use bytemuck::{Pod, Zeroable};
 use std::os::fd::{BorrowedFd, FromRawFd, OwnedFd};
 use std::sync::Arc;
 
-/// Frames that may be in flight at once. A frame that finds no free slot is skipped.
 pub const FRAME_SLOTS: usize = 8;
 const QUERIES_PER_FRAME: u32 = 3;
 
-/// Recorded command buffers the fast path keeps (render's DR-58): enough for every pairing of a
-/// host's targets (a swapchain's 3 or 4 images) with one program's buffers (3 or 4).
 const WINDOW_ENTRIES: usize = 16;
-/// Four separate entries cover a swapchain's images without evicting window frames.
 const FAST_ENTRIES: usize = WINDOW_ENTRIES + 4;
-/// Bytes of each fixed staging region: its view block, then its commands.
 const WINDOW_BYTES: usize = 1024;
 const DENSE_BYTES: usize = 32 << 10;
-/// Where an entry's commands begin in its region.
 const FAST_CMDS_AT: usize = 256;
-/// Most commands, runs of one pipeline and program buffers a frame of the fast path has.
 const MAX_WINDOW_CMDS: usize = (WINDOW_BYTES - FAST_CMDS_AT) / size_of::<DrawCmd>();
 const MAX_DENSE_CMDS: usize = (DENSE_BYTES - FAST_CMDS_AT) / size_of::<DrawCmd>();
 const MAX_FAST_RUNS: usize = 8;
@@ -72,7 +45,6 @@ fn fast_entries(grid: bool, draws: usize) -> Option<std::ops::Range<usize>> {
     }
 }
 
-/// Parameters of the procedural background; mirrors `GridParams` in `shaders/grid.wgsl`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct GridParams {
@@ -83,13 +55,9 @@ pub struct GridParams {
     pub spacing_px: f32,
     pub thickness_px: f32,
     pub strength: f32,
-    /// Each arm's length from a crossing, in cells: 0.5 and over draws full lines, less the old
-    /// themes' crosses (the `CanvasPattern` token ÷ 200).
     pub reach: f32,
 }
 
-/// One region of a staged table update: `len` bytes from staging offset `src` to byte `dst` of
-/// the table's GPU buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CopyRegion {
     pub src: u32,
@@ -97,19 +65,14 @@ pub struct CopyRegion {
     pub len: u32,
 }
 
-/// What the 3D workstream's world passes (`gpu/world.rs`) record with, outside any pass
-/// ([`FrameEncoder::world_recorder`]).
 pub(crate) struct WorldRecorder<'e> {
     pub(crate) dev: &'e ash::Device,
     pub(crate) cb: vk::CommandBuffer,
-    /// The staging buffer: view blocks and indirect commands at this frame's offsets.
     pub(crate) staging: vk::Buffer,
-    /// Draws one multi-draw call may carry: the device's limit, at most `MULTI_DRAW_RUN`.
     pub(crate) max_draws: u32,
     pub(crate) pipelines: &'e super::world::WorldPipelines,
 }
 
-/// One glyph image to copy from staging into an atlas page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AtlasUpload {
     pub src: u32,
@@ -120,8 +83,6 @@ pub struct AtlasUpload {
     pub h: u32,
 }
 
-/// One rectangle to copy from an upload buffer into a texture: rows of `row_texels` texels
-/// starting at byte `src`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TexCopy {
     pub src: u64,
@@ -132,9 +93,6 @@ pub struct TexCopy {
     pub h: u32,
 }
 
-/// One band of rows of one mip level of a picture, copied from its upload buffer: rows
-/// `y .. y + rows` of level `level`, which is `width` texels wide and starts at byte `src`
-/// (tightly packed RGBA8 rows).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelCopy {
     pub src: u64,
@@ -144,88 +102,52 @@ pub struct LevelCopy {
     pub rows: u32,
 }
 
-/// What the output pass does with the target's previous contents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadKind {
-    /// Keep them: a partial redraw under a damage scissor.
     Load,
-    /// Ignore them: the frame redraws every pixel.
     Discard,
 }
 
-/// A binary semaphore the swapchain present must wait on.
 #[derive(Clone, Copy, Debug)]
 pub struct PresentWait(pub(crate) vk::Semaphore);
 
-/// A binary semaphore signalled when an acquired swapchain image is ready to be rendered to.
 #[derive(Clone, Copy, Debug)]
 pub struct AcquireWait(pub(crate) vk::Semaphore);
 
-/// Options of a submission.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SubmitInfo {
-    /// Signal a semaphore for the present that follows.
     pub signal_present: bool,
-    /// Wait for a swapchain acquisition before the colour output.
     pub wait_acquire: Option<AcquireWait>,
-    /// The frame's host takes its completion as a sync file (a KMS host's in-fence for a scan-out
-    /// buffer, `Host::render_done`): its fence is exported (DR-60).
     pub sync_file: bool,
 }
 
-/// How the Stage learns that a submitted frame has completed (render's DR-60).
 #[derive(Debug)]
 pub enum FrameFence {
-    /// It had completed already.
     Done,
-    /// A sync file that becomes readable when it completes: for a host that takes one
-    /// ([`SubmitInfo::sync_file`]), or where there is no timeline.
     SyncFile(OwnedFd),
-    /// Its point on the frames' timeline: the timeline's eventfd ([`FramePool::fence_fd`]) rings
-    /// when it signals, and the frame is done once [`FramePool::timeline_reached`] reaches its
-    /// serial.
     Timeline,
 }
 
-/// A submitted frame.
 #[derive(Debug)]
 pub struct Submitted {
     pub serial: u64,
     pub slot: usize,
-    /// How the Stage learns that the frame has completed on the GPU.
     pub fence: FrameFence,
     pub present_wait: Option<PresentWait>,
-    /// Bytes this frame wrote into the staging ring.
     pub staging_bytes: u64,
 }
 
-/// Most draw commands handed to the driver in one multi-draw call.
-///
-/// The design draws a view's list as one multi-draw. On the reference driver (Mesa ANV) a
-/// multi-draw of 100 commands or more takes a path that builds the draws in a ring buffer of
-/// 512 KiB belonging to the command buffer: that buffer is unmapped and mapped again on every
-/// frame, and every eighth frame its allocator creates a fresh 4 MiB block, which costs the
-/// recording thread about a millisecond. Runs below the driver's threshold avoid the path at
-/// no measurable cost (DECISIONS.md D-46). Other drivers see a few more calls.
 pub const MULTI_DRAW_RUN: u32 = 96;
 
-/// GPU time of a completed frame, from timestamp queries.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameTimes {
     pub serial: u64,
-    /// Table copies and uploads; the output pass.
     pub gpu_ns: [u32; 2],
     pub total_ns: u32,
-    /// False when the queries were not available (never expected once the fence has signalled).
     pub valid: bool,
-    /// Fragment-shader invocations of the frame's passes; 0 without pipeline statistics.
     pub fragments: u64,
-    /// The GPU's clock when it is recorded (measurements, DR-53; 0 otherwise): the clock its driver
-    /// requested just before the frame was submitted, MHz.
     pub req_mhz: u16,
-    /// The GPU's actual clock when the frame was found complete, MHz; 0 when it had gone idle.
     pub act_mhz: u16,
-    /// A power or thermal limit held the GPU's clock down when the frame was found complete.
     pub throttled: bool,
 }
 
@@ -235,19 +157,12 @@ struct Slot {
     semaphore: vk::Semaphore,
     serial: u64,
     busy: bool,
-    /// The clock requested when this slot's frame was submitted (DR-53; 0 when not recorded).
     req_mhz: u16,
-    /// The queries its frame wrote: its own block, or a fast entry's (DR-58).
     query_block: u32,
-    /// The fast entry whose command buffer its frame submitted.
     fast: Option<usize>,
-    /// Its fence was submitted and not reset by an export: `complete` resets it (DR-60).
     reset_due: bool,
 }
 
-/// What a recorded command buffer of the fast path was recorded for (render's DR-58): equal keys
-/// record equal commands. What each submission rewrites in the entry's fixed region (the view
-/// block, the commands' contents) is not in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct FastKey {
     target: vk::Image,
@@ -263,32 +178,22 @@ struct FastKey {
     viewport: IRect,
     set_generation: u64,
     targets_gone: u64,
-    /// The grid draw embeds these push constants. Compare every bit, including signed zero.
     grid: Option<(vk::Pipeline, [u32; 16])>,
-    /// The draws: runs of one pipeline and their lengths.
     runs: [(vk::Pipeline, u16); MAX_FAST_RUNS],
     run_count: u8,
 }
 
-/// One recorded command buffer of the fast path.
 struct FastEntry {
     cb: vk::CommandBuffer,
-    /// What it holds; `None` while it holds nothing whole.
     key: Option<FastKey>,
-    /// The serial of its last submission, until that frame is complete: its region and its
-    /// command buffer are left alone until then.
     pending: Option<u64>,
-    /// The serial of its last use, for the least recently used choice.
     used: u64,
 }
 
-/// A frame of the fast path (render's DR-58): one flat view under one scissor.
-/// A dense canvas draws the grid once under the whole list.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FastFrame<'f> {
     pub(crate) target: &'f TargetImage,
     pub(crate) load: LoadKind,
-    /// The program buffers it samples (dmabuf textures), taken and given back around the pass.
     pub(crate) textures: &'f [u32],
     pub(crate) scissor: IRect,
     pub(crate) viewport: IRect,
@@ -297,8 +202,6 @@ pub(crate) struct FastFrame<'f> {
     pub(crate) grid: Option<&'f GridParams>,
 }
 
-/// Commands themselves are rewritten in staging, but the pipeline order and
-/// number of draws in each indirect call are baked into the command buffer.
 fn fast_runs(
     cmds: &[DrawCmd],
     fmt: &FormatPipelines,
@@ -321,41 +224,29 @@ fn fast_grid(grid: &GridParams, pipeline: vk::Pipeline) -> (vk::Pipeline, [u32; 
     (pipeline, bytemuck::cast(*grid))
 }
 
-/// How a frame uses a fast entry.
 #[derive(Clone, Copy, Debug)]
 struct FastUse {
     entry: usize,
-    /// Its command buffer is submitted as it was recorded for an earlier frame.
     replay: bool,
 }
 
-/// Command buffers, fences, timestamp queries and the staging ring of the frames in flight.
 pub struct FramePool {
     gpu: Gpu,
     shared: Arc<DeviceShared>,
     cmd_pool: vk::CommandPool,
     slots: Vec<Slot>,
     queries: vk::QueryPool,
-    /// One pipeline-statistics query per slot (fragment invocations), when the device has them.
     stats: vk::QueryPool,
     staging: StagingRing,
     last_submitted: u64,
     ns_per_tick: f64,
     max_draw_count: u32,
-    /// The GPU's clock files, when a measurement records the clock per frame (DR-53).
     freq: Option<super::freq::GpuFreq>,
-    /// The fast path's recorded command buffers (DR-58).
     fast: Vec<FastEntry>,
-    /// Frames submitted through the fast path: replayed as recorded, and recorded for it.
     fast_replays: u64,
     fast_records: u64,
-    /// The frames' timeline and its eventfd (DR-60); `None`: every frame exports its fence as a
-    /// sync file.
     watch: Option<super::fence::FenceWatch>,
-    /// Whether a frame's sync file gets its vblank as a deadline (DR-25).
     deadlines: bool,
-    /// The newest slice waited for at its submission, on a CPU device without the timeline
-    /// (lavapipe: `begin_slice` refuses on a GPU without it).
     waited_through: u64,
 }
 
@@ -464,7 +355,6 @@ impl FramePool {
         Ok(this)
     }
 
-    /// Serial of the newest submitted frame; 0 before the first.
     pub fn last_submitted(&self) -> u64 {
         self.last_submitted
     }
@@ -481,14 +371,10 @@ impl FramePool {
         &self.staging
     }
 
-    /// Bytes of the staging ring not held by frames in flight.
     pub fn staging_free(&self) -> u64 {
         self.staging.free()
     }
 
-    /// Makes room in the staging ring for a frame that needs at most `need` bytes (render's
-    /// DR-70); the scene set names a new ring from the next frame. A frame whose need no ring can
-    /// hold is skipped before it changes any state.
     pub fn fit_staging(
         &mut self,
         need: u64,
@@ -501,8 +387,6 @@ impl FramePool {
         Ok(())
     }
 
-    /// Makes the staging ring at least `bytes` large and keeps it (`StagingRing::pin`): before the
-    /// 3D world's descriptor sets name it.
     pub fn pin_staging(&mut self, bytes: u64, bindings: &mut SceneBindings) -> GpuResult<()> {
         if self.staging.pin(bytes)? {
             bindings.set_staging(self.staging.buffer.handle);
@@ -510,9 +394,6 @@ impl FramePool {
         Ok(())
     }
 
-    /// [`FramePool::pin_staging`] with a ring buffer made ahead on a worker
-    /// ([`super::staging::ring_buffer`]: the 3D workstream's DW-26), so nothing is allocated or
-    /// pre-faulted on the Stage thread. A ring already pinned drops the buffer and changes nothing.
     pub fn pin_staging_with(
         &mut self,
         buffer: super::memory::Buffer,
@@ -523,7 +404,6 @@ impl FramePool {
         }
     }
 
-    /// Starts recording frame `serial`. Serials must increase.
     pub fn begin<'a>(
         &'a mut self,
         serial: u64,
@@ -563,43 +443,32 @@ impl FramePool {
         Ok(enc)
     }
 
-    /// Frames submitted through the fast path (DR-58): replayed as recorded, and recorded for it.
     pub fn fast_counts(&self) -> (u64, u64) {
         (self.fast_replays, self.fast_records)
     }
 
-    /// The frames' timeline's eventfd, for the Stage's `epoll` set, edge-triggered (DR-60); `None`
-    /// when every frame exports a sync file.
     pub fn fence_fd(&self) -> Option<BorrowedFd<'_>> {
         self.watch.as_ref().map(|w| w.fd())
     }
 
-    /// The highest serial whose frame is done, of those watched on the timeline (DR-60): read when
-    /// its eventfd rang. 0 with no timeline.
     pub fn timeline_reached(&mut self) -> u64 {
         self.watch.as_mut().map_or(0, |w| w.reached())
     }
 
-    /// Frame `serial`, watched on the timeline, is needed by `deadline_ns` (DR-25).
     pub fn fence_deadline(&self, serial: u64, deadline_ns: u64) {
         if let Some(w) = &self.watch {
             w.set_deadline(serial, deadline_ns);
         }
     }
 
-    /// Whether a frame's sync file gets its vblank as a deadline (DR-25): not where the driver
-    /// ignores deadlines.
     pub fn fence_deadlines(&self) -> bool {
         self.deadlines
     }
 
-    /// Eventfd arms that failed, whose frames were waited for (DR-60); `None`: no timeline.
     pub fn fence_failures(&self) -> Option<u64> {
         self.watch.as_ref().map(|w| w.failures)
     }
 
-    /// The fence of frame `serial` in `slot` has signalled: frees the slot, releases the
-    /// frame's staging data and reads its timestamps.
     pub fn complete(&mut self, serial: u64, slot: usize) -> FrameTimes {
         let mut times = FrameTimes {
             serial,
@@ -671,13 +540,6 @@ impl FramePool {
         times
     }
 
-    /// Starts an effect slice (the 3D workstream's F5, `04c` C8; render's DR-80): a submission of
-    /// its own in the frames' sequence, at `serial` (the Stage's next serial, `Stage::take_serial`),
-    /// in a free frame slot. Its command buffer is begun with its first timestamp; the caller
-    /// records its work and submits it ([`SliceEncoder::submit`]). It signals the frames' timeline
-    /// at its serial, so it needs the timeline (DR-60): `Missing` without one on a GPU,
-    /// `Exhausted` with no free slot. A CPU device (lavapipe) without the timeline may begin one,
-    /// waited for at its submission, so every slice path runs there under validation first.
     pub fn begin_slice(&mut self, serial: u64) -> GpuResult<SliceEncoder<'_>> {
         if self.watch.is_none() && self.shared.info.device_type != "CPU" {
             return Err(GpuError::Missing(
@@ -730,9 +592,6 @@ impl FramePool {
         })
     }
 
-    /// The GPU time of slice `t` once the frames' timeline has reached its serial (as last read
-    /// when the timeline's eventfd rang: no system call), freeing its slot and its staging; `None`
-    /// while it runs. A ticket already answered gives `None`.
     pub fn slice_done(&mut self, t: SliceTicket) -> Option<u32> {
         let reached = self
             .watch
@@ -767,17 +626,12 @@ impl FramePool {
     }
 }
 
-/// A submitted effect slice: its serial on the frames' timeline and its frame slot
-/// ([`FramePool::begin_slice`], [`FramePool::slice_done`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SliceTicket {
     pub serial: u64,
     pub slot: usize,
 }
 
-/// An effect slice being recorded ([`FramePool::begin_slice`]). Dropped without
-/// [`SliceEncoder::submit`], nothing was submitted: its command buffer is ended and its staging
-/// given back.
 pub struct SliceEncoder<'a> {
     pool: &'a mut FramePool,
     slot: usize,
@@ -805,7 +659,6 @@ impl SliceEncoder<'_> {
         &self.pool.gpu
     }
 
-    /// The command buffer to record the slice's work into (begun; ended by `submit`).
     pub fn cb(&self) -> vk::CommandBuffer {
         self.cb
     }
@@ -814,14 +667,10 @@ impl SliceEncoder<'_> {
         self.serial
     }
 
-    /// The slice's part of the staging ring, released when it completes.
     pub fn staging(&mut self) -> StagingSlice<'_> {
         self.pool.staging.slice()
     }
 
-    /// Writes the last timestamp, ends the command buffer and submits it on the one queue,
-    /// signalling the frames' timeline at the slice's serial with the timeline's eventfd armed for
-    /// that point (DR-60), so its completion wakes the Stage like a frame's.
     pub fn submit(mut self) -> GpuResult<SliceTicket> {
         let dev = &self.pool.shared.device;
         let block = self.slot as u32;
@@ -958,30 +807,22 @@ impl Drop for FramePool {
 struct PassState {
     image: vk::Image,
     rest_layout: vk::ImageLayout,
-    /// The frame's fragment-statistics query is open inside this pass (the output pass only).
     query: bool,
-    /// A scan-out buffer: released to the foreign queue family after the pass.
     foreign: bool,
 }
 
-/// Records one frame. Obtain with [`FramePool::begin`]; finish with [`FrameEncoder::submit`].
 pub struct FrameEncoder<'a> {
     pool: &'a mut FramePool,
     bindings: &'a mut SceneBindings,
     pipelines: &'a PipelineSet,
     slot: usize,
     serial: u64,
-    /// What this frame records into and submits: its slot's command buffer, or a fast entry's.
     cb: vk::CommandBuffer,
-    /// The block of queries its commands write.
     query_block: u32,
-    /// The command buffer has been begun, and ended.
     begun: bool,
     ended: bool,
-    /// The fast path took the frame: nothing more is recorded (DR-58).
     sealed: bool,
     fast: Option<FastUse>,
-    /// What a fast entry recorded in this frame holds, once submitted.
     fast_key: Option<FastKey>,
     set: vk::DescriptorSet,
     copies_pending: bool,
@@ -990,11 +831,9 @@ pub struct FrameEncoder<'a> {
     bound: vk::Pipeline,
     atlas_prepared: bool,
     submitted: bool,
-    /// Staged copies into world buffers were recorded and are not yet made visible.
     world_copies_pending: bool,
 }
 
-/// What a blit reads (`shaders/blit.wgsl` `BlitParams`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 struct BlitParams {
@@ -1014,7 +853,6 @@ impl std::fmt::Debug for FrameEncoder<'_> {
     }
 }
 
-/// Every level and layer of a colour image.
 const COLOR_RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     aspect_mask: vk::ImageAspectFlags::COLOR,
     base_mip_level: 0,
@@ -1033,9 +871,6 @@ impl<'a> FrameEncoder<'a> {
         self.serial
     }
 
-    /// Begins the command buffer before its first command: resets this frame's queries and
-    /// writes its first timestamp. A fast entry's command buffer is begun for any number of
-    /// submissions (DR-58), a slot's for one.
     fn ensure_begun(&mut self) -> GpuResult<()> {
         if self.sealed {
             return Err(GpuError::Exhausted(
@@ -1074,39 +909,30 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// The device, for images a pass needs that are made on first use (a capture's image).
     pub fn gpu(&self) -> &Gpu {
         &self.pool.gpu
     }
 
-    /// The frame's part of the staging ring.
     pub fn staging(&mut self) -> StagingSlice<'_> {
         self.pool.staging.slice()
     }
 
-    /// Pages the atlas image has.
     pub fn atlas_layers(&self) -> u32 {
         self.bindings.atlas_layers()
     }
 
-    /// The bytes of the GPU buffer behind table `id`.
     pub fn table_bytes(&self, id: TableId) -> u64 {
         self.bindings.table_bytes(id)
     }
 
-    /// Whether table `id`'s buffer has never been written since the bindings made it: its first
-    /// flush writes all of it, then [`FrameEncoder::table_filled`].
     pub fn table_unfilled(&self, id: TableId) -> bool {
         self.bindings.unfilled(id)
     }
 
-    /// Table `id`'s buffer has been written whole.
     pub fn table_filled(&mut self, id: TableId) {
         self.bindings.filled(id);
     }
 
-    /// Size of the GPU buffer behind a table, growing it first if `bytes` no longer fit.
-    /// Returns `true` when the buffer was replaced and needs a full copy.
     pub fn ensure_table_bytes(&mut self, id: TableId, bytes: u64) -> GpuResult<bool> {
         let grown = self.bindings.ensure_table_bytes(
             &self.pool.gpu,
@@ -1120,11 +946,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(grown)
     }
 
-    /// The bytes of table `id`'s buffer, to write its changes straight into (render's DR-57): when
-    /// the buffer is mapped and no submitted frame can read it — none is in flight, or `fresh`
-    /// (the buffer was made for this frame). `None`: stage and copy them instead. Host writes made
-    /// before the submission are visible to it (the memory is host-coherent), so the frame needs
-    /// neither the copy nor its barriers.
     pub fn table_mapping(&mut self, id: TableId, fresh: bool) -> Option<&mut [u8]> {
         if !fresh && self.pool.in_flight() > 0 {
             return None;
@@ -1134,7 +955,6 @@ impl<'a> FrameEncoder<'a> {
         unsafe { self.bindings.table_mapping(id) }
     }
 
-    /// Grows the atlas to `layers` pages; existing pages are copied at the head of this frame.
     pub fn grow_atlas(&mut self, layers: u32) -> GpuResult<()> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("atlas growth inside a pass"));
@@ -1173,8 +993,6 @@ impl<'a> FrameEncoder<'a> {
         };
     }
 
-    /// A fresh atlas image is cleared (and, after growth, receives the old pages) before
-    /// anything can sample it.
     fn prepare_atlas(&mut self) -> GpuResult<()> {
         if self.atlas_prepared || !self.bindings.atlas_fresh {
             self.atlas_prepared = true;
@@ -1250,8 +1068,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// The empty texture (index 0 of the texture array, and every unused element) is cleared and
-    /// made readable before the first frame binds it.
     fn prepare_textures(&mut self) -> GpuResult<()> {
         if !self.bindings.textures.empty_fresh {
             return Ok(());
@@ -1290,9 +1106,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Copies rectangles of `src` into the owned texture `tex` (a shared-memory window, an
-    /// image). `src` must stay alive and unwritten until this frame has completed. The first
-    /// copy into a texture must cover all of it. Before the pass only.
     pub fn upload_texture(
         &mut self,
         tex: u32,
@@ -1383,12 +1196,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Copies bands of one of Content's pictures from its upload buffer (C7 point 3: one-off
-    /// uploads paced under the frame's budget). `first`: the picture's first copies, which take it
-    /// out of UNDEFINED (every level). `last`: its final copies, after which every level is made
-    /// readable; until then nothing samples it, and the copies of later frames continue in
-    /// TRANSFER_DST. `src` must stay alive and unwritten until this frame has completed. Before
-    /// the pass only.
     pub fn upload_image(
         &mut self,
         tex: u32,
@@ -1485,8 +1292,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Takes the program buffers this frame samples from their producers: a queue family
-    /// ownership transfer from the foreign family, into a readable layout. Before the pass.
     pub fn acquire_foreign(&mut self, texs: &[u32]) -> GpuResult<()> {
         let family = self.pool.shared.queue_family;
         let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
@@ -1532,7 +1337,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Gives the program buffers back to their producers after the pass.
     pub fn release_foreign(&mut self, texs: &[u32]) -> GpuResult<()> {
         let family = self.pool.shared.queue_family;
         let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
@@ -1570,7 +1374,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Staged update of one mutable table (invariant G3). Before the pass only.
     pub fn copy_table(&mut self, id: TableId, regions: &[CopyRegion]) -> GpuResult<()> {
         if regions.is_empty() {
             return Ok(());
@@ -1622,7 +1425,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Copies glyph images from staging into atlas pages. Before the pass only.
     pub fn upload_atlas(&mut self, uploads: &[AtlasUpload]) -> GpuResult<()> {
         if uploads.is_empty() {
             return Ok(());
@@ -1691,7 +1493,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Begins the output pass on `target`.
     pub fn begin_pass(&mut self, target: &TargetImage, load: LoadKind) -> GpuResult<()> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("nested pass"));
@@ -1814,16 +1615,10 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Whether capture passes can be recorded now: their formats' pipelines exist (the late Prep
-    /// step makes those that are not the host's, DR-24).
     pub fn capture_pipelines_ready(&self) -> bool {
         self.pipelines.capture_ready()
     }
 
-    /// Begins a capture pass into `cap` (C7 point 5), cleared to `clear` (premultiplied). A
-    /// client's dmabuf is taken from the foreign queue family, its old contents discarded. After
-    /// the output pass and before `release_foreign`, so the program buffers it samples are still
-    /// this frame's.
     pub fn begin_capture(
         &mut self,
         cap: &super::capture::CaptureImage,
@@ -1915,8 +1710,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Ends a capture pass: a client's dmabuf goes back to the foreign queue family; a
-    /// shared-memory capture is copied into its mapped buffer, readable once the frame completes.
     pub fn end_capture(&mut self, cap: &super::capture::CaptureImage) {
         if self.in_pass.take().is_none() {
             return;
@@ -1999,16 +1792,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// Begins the backdrop pass of an output (render's DR-111, DR-112): the pass that draws the
-    /// output's canvas views small into `target`, before the output pass, with the frame's own
-    /// pipelines, set and commands under viewports and scissors scaled down by the caller. `keep`:
-    /// the image holds the backdrop a composed frame left (`target.age` above 0) and only the
-    /// scissored part is drawn again; else its contents are discarded and it is cleared to `clear`
-    /// (premultiplied). Before the output pass and after the frame's copies and uploads, so the
-    /// tables and the program buffers the views sample are this frame's.
-    ///
-    /// Gated (`lince_wire::unvalidated`, path `backdrop-blur`): refused with the gate closed, and
-    /// every refusal comes before the first command, so a refused pass leaves the frame as it was.
     pub(crate) fn begin_backdrop(
         &mut self,
         target: &super::backdrop::BackdropTarget,
@@ -2119,9 +1902,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// Ends the backdrop pass on `target`: the image is left readable by the blits of the output
-    /// pass (`SHADER_READ_ONLY_OPTIMAL`), and its owner is told a pass drew into it. Nothing when
-    /// the open pass is not that image's.
     pub(crate) fn end_backdrop(&mut self, target: &super::backdrop::BackdropTarget) {
         if !self
             .in_pass
@@ -2147,22 +1927,16 @@ impl<'a> FrameEncoder<'a> {
         self.bindings.backdrops.drawn(target);
     }
 
-    /// Nothing of the output changed since the backdrop in `target` was drawn: it stays as current
-    /// as it was, with no pass recorded.
     pub(crate) fn backdrop_kept(&mut self, target: &super::backdrop::BackdropTarget) {
         if target.age > 0 {
             self.bindings.backdrops.drawn(target);
         }
     }
 
-    /// The backdrop pass of `target`'s output could not be recorded: its rows are drawn without
-    /// their backdrop in this frame and count as new in the next.
     pub(crate) fn backdrop_failed(&mut self, target: &super::backdrop::BackdropTarget) {
         self.bindings.backdrops.forget_rows(target.output);
     }
 
-    /// Staged copies into one of the world's buffers (its tables, its mesh arenas): `regions`
-    /// address this frame's staging slice. Before any pass (G3).
     pub fn copy_into(&mut self, dst: &super::Buffer, regions: &[CopyRegion]) -> GpuResult<()> {
         if regions.is_empty() {
             return Ok(());
@@ -2250,10 +2024,6 @@ impl<'a> FrameEncoder<'a> {
         };
     }
 
-    /// The opaque pass of a spatial view's world layer (C9.2 OPAQUE): every opaque draw of the
-    /// world list (`count` indexed indirect commands at `cmds_off` in staging), then the ground,
-    /// into the layer's colour and depth over `extent` (its sub-rectangle at scale `s`). The view
-    /// block is at `view_off` in staging. Afterwards both images are readable by the output pass.
     #[allow(clippy::too_many_arguments, reason = "the parts of one world pass")]
     pub fn world_pass(
         &mut self,
@@ -2277,7 +2047,6 @@ impl<'a> FrameEncoder<'a> {
         )
     }
 
-    /// Draw the translucent suffix after the opaque geometry and ground.
     #[allow(clippy::too_many_arguments, reason = "the parts of one world pass")]
     pub(crate) fn world_pass_with_overlay(
         &mut self,
@@ -2514,10 +2283,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(())
     }
 
-    /// The recorder of the world passes `gpu/world.rs` records (the 3D workstream's: shadow maps,
-    /// the splats' `over` pass, flat splat tiles): outside any pass, with this frame's staged
-    /// copies already visible to the vertex, fragment and index stages. `Missing` until the late
-    /// Prep step has made the world pipelines (DR-24).
     pub(crate) fn world_recorder(&mut self) -> GpuResult<WorldRecorder<'_>> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("world pass inside a pass"));
@@ -2564,9 +2329,6 @@ impl<'a> FrameEncoder<'a> {
         })
     }
 
-    /// WorldBlit or OverBlit (C9.2): texture `tex` over the view's device rectangle `viewport`,
-    /// read from its sub-rectangle `[0, uv_max]`, premultiplied over. Inside the output pass, with
-    /// the view's scene set bound (`set_view`).
     pub fn blit(&mut self, tex: u32, viewport: IRect, uv_max: [f32; 2]) {
         let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
             return;
@@ -2600,7 +2362,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// As [`FrameEncoder::draw_prims`], through the spatial ubershader (faces in 3D, C9.2).
     pub fn draw_prims_spatial(&mut self, offset: u32, count: u32) {
         let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
             return;
@@ -2629,8 +2390,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// Selects the view whose uniform is at `view_offset` in staging and whose device
-    /// rectangle on the target is `viewport`.
     pub fn set_view(&mut self, view_offset: u32, viewport: IRect) {
         if self.in_pass.is_none() {
             return;
@@ -2658,12 +2417,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// As [`FrameEncoder::set_view`] for the backdrop pass (render's DR-112), where a view's
-    /// rectangle divided by the backdrop's step is not on whole texels: `viewport` is x, y, width
-    /// and height in texels. Whether the view was selected: not outside a pass, and not for a
-    /// rectangle that is empty, not a number, or past what every device takes as a viewport (4,096
-    /// texels a side, its corner within as many of the origin); the caller then draws nothing of
-    /// that view.
     pub(crate) fn set_view_scaled(&mut self, view_offset: u32, viewport: [f32; 4]) -> bool {
         let [x, y, w, h] = viewport;
         let fits = viewport.iter().all(|v| v.is_finite())
@@ -2701,7 +2454,6 @@ impl<'a> FrameEncoder<'a> {
         true
     }
 
-    /// Restricts drawing to `rect` (the damage).
     pub fn set_scissor(&mut self, rect: IRect) {
         if self.in_pass.is_none() {
             return;
@@ -2736,7 +2488,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// Draws the procedural background over the current scissor.
     pub fn draw_grid(&mut self, params: &GridParams) {
         let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
             return;
@@ -2756,10 +2507,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// Replays the draw commands `cmds` that this frame wrote at `offset` in staging, each run of
-    /// one class (`DrawCmd::class`) through its pipeline: the ubershader, or the one specialised to
-    /// the edge stream or the proxy stream once the late step made it (DR-30). Multi-draws of at
-    /// most [`MULTI_DRAW_RUN`] commands; the order of the commands is kept.
     pub fn draw_prims_classed(&mut self, offset: u32, cmds: &[DrawCmd]) {
         let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
             return;
@@ -2813,8 +2560,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// Replays `count` draw commands that this frame wrote at `offset` in staging, whatever
-    /// arena blocks the commands address: multi-draws of at most [`MULTI_DRAW_RUN`] commands.
     pub fn draw_prims(&mut self, offset: u32, count: u32) {
         let (Some(_), Some(fmt)) = (&self.in_pass, self.fmt) else {
             return;
@@ -2844,7 +2589,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// Ends the output pass and returns the target to its rest layout.
     pub fn end_pass(&mut self) {
         let Some(pass) = self.in_pass.take() else {
             return;
@@ -2894,13 +2638,6 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// The single-view fast path (render's DR-58): when this frame has recorded nothing yet and is
-    /// `f` alone — one flat view's commands under one scissor, the program buffers they sample
-    /// taken and given back around the pass — it is submitted through a command buffer recorded
-    /// for an equal frame before, with only this frame's view block and commands written into
-    /// that command buffer's fixed staging region; or, the first time, one is recorded for it.
-    /// Returns whether the fast path took the frame: then nothing more may be recorded, and
-    /// [`FrameEncoder::submit`] submits it. `Ok(false)`: record the frame as usual.
     pub(crate) fn fast(&mut self, f: &FastFrame<'_>) -> GpuResult<bool> {
         if self.begun || self.sealed || f.textures.len() > MAX_FAST_TEXTURES {
             return Ok(false);
@@ -2990,7 +2727,6 @@ impl<'a> FrameEncoder<'a> {
         Ok(true)
     }
 
-    /// Ends recording and submits. On success the frame is in flight.
     pub fn submit(mut self, info: SubmitInfo) -> GpuResult<Submitted> {
         let replay = self.fast.is_some_and(|f| f.replay);
         if !replay {
@@ -3165,7 +2901,6 @@ impl Drop for FrameEncoder<'_> {
     }
 }
 
-/// Whether the vertex-only profiling scissor is on (`LINCE_STAGE_PROBE_VERTEX=1`; read once).
 fn probe_vertex() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_PROBE_VERTEX").is_ok_and(|v| v == "1"))
@@ -3241,12 +2976,6 @@ mod tests {
         assert_ne!(fast_grid(&grid, prims), fast_grid(&grid, edges));
     }
 
-    /// Effect slices (render's DR-80) on a device: each is its own submission in the frames'
-    /// sequence, in a frame slot, with its timestamps; answered once; an abandoned one gives its slot
-    /// back; a serial not above the last is refused, and so is a slice with every slot taken.
-    /// Ignored: it needs a device (lavapipe with validation and GPU-assisted validation, where the
-    /// slices are waited for at their submission; then the GPU under the hang watcher, on the
-    /// frames' timeline: `--ignored a_slice_is_its_own_submission`).
     #[test]
     #[ignore = "needs a Vulkan device"]
     fn a_slice_is_its_own_submission_in_the_frames_sequence() {

@@ -1,5 +1,3 @@
-//! Origin-side delivery recipients and package receipts.
-
 use crate::ProteinError;
 use serde_json::{Value, json};
 use std::collections::HashSet;

@@ -1,5 +1,3 @@
-//! Definition identity survives movement between documents. A placement pins its source,
-//! logical ID and content revision. Import permission belongs to the publishing document.
 use super::*;
 use std::borrow::Cow;
 
@@ -66,8 +64,6 @@ impl Part {
         }
     }
 
-    /// Membership and disclosure policy travel in the catalogue. The same authored body keeps
-    /// its digest across documents, including the original two-field Stage 002 format.
     pub fn content(&self) -> Cow<'_, Self> {
         if self.source.is_none() && !self.local_only {
             return Cow::Borrowed(self);
@@ -145,8 +141,6 @@ impl Scene {
         self.insert_slot(&part)
     }
 
-    /// Create a local revision for the selected occurrence. Sibling occurrences retain their
-    /// original definition, local translation and Record binding.
     pub fn require_definition(&mut self, handle: &Handle, required: &Pin) -> Result<(), String> {
         let slot = self.slot(handle).ok_or("Select a placement.")?;
         if slot.source.is_some() {

@@ -1,5 +1,3 @@
-//! Optional handoff from a measured Logic study and exhaustive verification.
-//! A purchased implementation remains selected during a chip study.
 mod geometry;
 mod jobs;
 mod library;
@@ -278,7 +276,6 @@ fn read_finding(s: &Session, study: &str, id: &str) -> Result<Finding, String> {
     }
     Ok(a)
 }
-/// All views of a signal and both kinds of finding use the same gate.
 #[derive(Clone, Copy)]
 struct FindingFields {
     instance: NodeIdx,

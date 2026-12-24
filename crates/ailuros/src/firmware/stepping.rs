@@ -1,6 +1,3 @@
-//! Laboratory RV32I on the coupled clock. No board, serial port, compiler,
-//! credential or installer is reachable here. A cycle is one emulated
-//! instruction. Sleeping advances time without retiring instructions.
 use crate::project::counter;
 use lince_firmware_build::mcu::{Mcu, QUANTUM_NS, Stop};
 use lince_wire::stepping::{

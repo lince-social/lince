@@ -1,36 +1,3 @@
-//! Effects drawn for a projector and copied out for the CPU (render's DR-114; the old
-//! `physical_workspace/output.rs`: a projector window shows the picture of the effect assigned
-//! to a placement, `shader_effects::projection_image` with its `ProjectionDemand`).
-//!
-//! A projector window of the physical workspace is drawn on the CPU, warped through its
-//! calibration, in a window of its own: it needs an effect's picture as bytes, and it needs it
-//! whether or not the item shows on a canvas. A readback view is an effect view like an
-//! embedded preview's (`super::embedded`) with three differences:
-//!
-//! - **No frame shows it.** It has no view, row, slot or prim; its image is small — at most
-//!   [`SIDE_MAX`] px a side, the size its asker gives — and it is in demand while it is asked
-//!   for ([`LEASE_NS`] after the last [`Stage::effect_readback`]), not while a row is in view.
-//!   A program that reads its time draws one image for each time its pixels were taken, so the
-//!   asker's own pace bounds the work; a view not asked for in [`EXPIRE_NS`] goes.
-//! - **Its finished image is copied out,** in a slice of its own that draws no tile
-//!   (`gpu::world::effect::effect_read`): the image becomes a transfer source, is copied into a
-//!   host-readable buffer made for its size on the effects worker, and is shader-readable again
-//!   when the slice ends. One slice in flight for all effects as ever; a copy counts against
-//!   the effects' budget and the room before every output's next frame like a tile of its
-//!   pixels.
-//! - **Its pixels are owned bytes** ([`EffectPixels`]): read from the buffer once the copy's
-//!   slice has completed, premultiplied RGBA8 as the effect wrote them, with the report of the
-//!   program that drew them, so the asker shows only the picture of the program it means.
-//!
-//! Everything else is the effect path as it is: the check and the pipeline on the worker (a
-//! program an item already shows is the same program, by its text), the ring of two images, the
-//! tile slices, the volume march behind its own gate, the numeric readings behind theirs.
-//!
-//! **Gated** (`lince_wire::unvalidated`, path `effect-readback`): never run or validated.
-//! Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use.
-//! With the gate closed [`Stage::show_effect_readback`] shows nothing, no readback view exists
-//! and no line of the copy runs.
-
 use super::{Cadence, EffectStats, EffectView, InFlight, Job, device_cost, room_rule};
 use crate::geom::Rect;
 use crate::gpu::memory::{Buffer, MemoryKind};
@@ -47,48 +14,31 @@ use lince_world::effect::{EffectMode, SLICE_WORST_NS, TILE_MAX_PX};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// A readback image's side, px: at least and at most. The most is what a projector's tile needs
-/// (it shows the picture at a fraction of the surface) and bounds the copy: 256 KiB.
 pub const SIDE_MIN: u32 = 16;
 pub const SIDE_MAX: u32 = 256;
-/// The bytes of the largest readback image.
 pub const BYTES_MAX: u64 = SIDE_MAX as u64 * SIDE_MAX as u64 * 4;
-/// The most readback views at once; one asked for beyond them shows nothing.
 pub const MOST: usize = 16;
-/// A view is in demand this long after it was last asked for.
 pub const LEASE_NS: Ns = 3_000_000_000;
-/// A view not asked for in this long goes.
 pub const EXPIRE_NS: Ns = 10_000_000_000;
 
-/// Whether effects are read back in this process: the gate of unvalidated GPU paths is open.
 pub fn effect_readbacks() -> bool {
     lince_wire::unvalidated::allows(lince_wire::unvalidated::path::EFFECT_READBACK)
 }
 
-/// `size` as a readback image's: each side within [`SIDE_MIN`] to [`SIDE_MAX`].
 pub fn size_of_image(size: [u32; 2]) -> [u32; 2] {
     size.map(|s| s.clamp(SIDE_MIN, SIDE_MAX))
 }
 
-/// One image of an effect as owned bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EffectPixels {
-    /// The image's size, px.
     pub size: [u32; 2],
-    /// The report given with the program that drew it (the Program's effect and revision);
-    /// `None` when that program was no longer the view's when the image finished.
     pub report: Option<(u64, u64)>,
-    /// Which of the view's images it is, counted from 1: a later image has a larger number.
     pub serial: u64,
-    /// `size[0] × size[1] × 4` bytes: RGBA8, premultiplied, rows from the top, no padding.
     pub rgba: Arc<[u8]>,
 }
 
-/// What a copy slice copies, for when it completes.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CopyOut {
-    /// The view's id, its image's number and size, and the buffer (by its ticket) it was
-    /// copied into.
     view: u64,
     image: u64,
     size: [u32; 2],
@@ -96,23 +46,15 @@ pub(super) struct CopyOut {
     report: Option<(u64, u64)>,
 }
 
-/// A readback view's own state (`EffectView::readback`).
 pub(super) struct Readback {
-    /// When it was last asked for (shown or its pixels taken).
     asked: Ns,
-    /// Its buffer: the ticket it was asked with and the image size it holds.
     buffer: Option<(Buffer, u64, [u32; 2])>,
-    /// A buffer on its way: its ticket and size.
     buffer_wait: Option<(u64, [u32; 2])>,
-    /// The report given with the program being checked; with the program shown; with the
-    /// program that drew the front image.
     given: Option<(u64, u64)>,
     shown: Option<(u64, u64)>,
     front: Option<(u64, u64)>,
-    /// Images swapped in so far, and the number of the last one a copy was recorded for.
     images: u64,
     copied: u64,
-    /// The last image read.
     pixels: Option<Arc<EffectPixels>>,
 }
 
@@ -131,31 +73,24 @@ impl Readback {
         }
     }
 
-    /// Whether the view is still asked for.
     pub(super) fn in_demand(&self, now: Ns) -> bool {
         now.saturating_sub(self.asked) < LEASE_NS
     }
 
-    /// The program being checked became the view's: its report names the images from now on.
     pub(super) fn landed(&mut self) {
         self.shown = self.given.take().or(self.shown);
     }
 
-    /// An image swapped in, drawn by the view's present program (`current`) or by one it has
-    /// replaced since.
     pub(super) fn swapped(&mut self, current: bool) {
         self.images = self.images.saturating_add(1);
         self.front = if current { self.shown } else { None };
     }
 
-    /// The buffer, for whoever retires it.
     pub(super) fn into_buffer(self) -> Option<Buffer> {
         self.buffer.map(|b| b.0)
     }
 }
 
-/// The buffer a readback image of `size` is copied into, on the effects worker: host-readable,
-/// the image's bytes exactly. Refused for a size outside a readback image's.
 pub(super) fn buffer(gpu: &Gpu, size: [u32; 2]) -> GpuResult<Buffer> {
     let bytes = effect_read_bytes(size)
         .filter(|b| *b > 0 && *b <= BYTES_MAX && size == size_of_image(size))
@@ -169,14 +104,6 @@ pub(super) fn buffer(gpu: &Gpu, size: [u32; 2]) -> GpuResult<Buffer> {
 }
 
 impl<H: Host> Stage<H> {
-    /// Draws the effect `source` for `item` into an image of `size` px (each side brought within
-    /// 16 to 256) that no frame shows, and keeps a copy of its last finished image for
-    /// [`Stage::effect_readback`]: `steps` 16, 32 or 64 marches it as a volume, 0 is a flat
-    /// effect; `frozen` draws one image; `report` names the program for the pixels read from
-    /// its images. Asked again for an item that has one, it changes its program, size and
-    /// cadence and keeps it asked for. One readback per item. Whether the item has one after
-    /// the call: never with the gate closed, on a volume where volumes do not run, or past
-    /// [`MOST`] of them.
     pub fn show_effect_readback(
         &mut self,
         item: ItemId,
@@ -295,9 +222,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The last image read of `item`'s readback, and the view is asked for from now: it stays in
-    /// demand, and a program that reads its time draws its next image. `None` for an item with
-    /// no readback, and until the first image has been read.
     pub fn effect_readback(&mut self, item: ItemId) -> Option<Arc<EffectPixels>> {
         if self.spatial.effects.readback_views == 0 {
             return None;
@@ -315,8 +239,6 @@ impl<H: Host> Stage<H> {
         rb.pixels.clone()
     }
 
-    /// Ends `item`'s readback: its ring and buffer retire past the slice that may use them.
-    /// Whether there was one.
     pub fn hide_effect_readback(&mut self, item: ItemId) -> bool {
         if self.spatial.effects.readback_views == 0 {
             return false;
@@ -336,7 +258,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Ends every readback whose item is not in `keep`.
     pub fn keep_effect_readbacks(&mut self, keep: &[ItemId]) {
         if self.spatial.effects.readback_views == 0 {
             return;
@@ -352,7 +273,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The items with a readback now (tests, probes).
     pub fn effect_readbacks_shown(&self) -> Vec<ItemId> {
         self.spatial
             .effects
@@ -363,9 +283,6 @@ impl<H: Host> Stage<H> {
             .collect()
     }
 
-    /// Readback view `i`'s ring and buffer asked of the worker where its wanted size has none:
-    /// the ring once its program is ready (a first one is asked when the program lands), the
-    /// buffer at once. Nothing without a device.
     fn effect_readback_ask(&mut self, i: usize) {
         if !matches!(self.gfx, Gfx::Vulkan(_)) {
             return;
@@ -397,8 +314,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The worker made a buffer: it becomes its view's, the one it replaces retired past the
-    /// slice that may still copy into it. A buffer no view waits for is dropped (never used).
     pub(super) fn effect_readback_buffer(
         &mut self,
         ticket: u64,
@@ -429,9 +344,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Once a turn while readback views exist: those not asked for in [`EXPIRE_NS`] go; then,
-    /// with no slice in flight, the first view whose front image has no copy yet gets one, in a
-    /// slice of its own. Whether anything changed.
     pub(super) fn effect_readback_turn(&mut self, now: Ns) -> bool {
         let mut changed = false;
         while let Some(i) = self.spatial.effects.views.iter().position(|v| {
@@ -461,10 +373,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Records and submits the slice that copies readback view `i`'s front image into its
-    /// buffer: within one slice's worst case and the room before every output's next frame, its
-    /// estimate within the effects' budget (a full bucket lets it past, as a first tile).
-    /// Whether it was submitted.
     fn effect_readback_slice(&mut self, i: usize, now: Ns) -> bool {
         if !matches!(self.gfx, Gfx::Vulkan(_)) {
             return false;
@@ -577,8 +485,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// A copy slice completed: its buffer's bytes become the view's pixels — if the view is
-    /// still there and the buffer is still the one the slice copied into.
     pub(super) fn effect_readback_done(&mut self, copy: CopyOut) {
         let Some(rb) = self
             .spatial

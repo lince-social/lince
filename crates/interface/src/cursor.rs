@@ -1,23 +1,11 @@
-//! The pointer's arrow for hosts that draw the cursor on a display plane of their own (render's
-//! DR-47; P-42). The Stage reads no files (I1), and a cursor plane has no arrow of its own: without
-//! an image for `CursorShape::Default`, a program's cursor image would stay on the plane after the
-//! pointer leaves its window. So the Program loads the cursor theme's arrow once at start
-//! (`XCURSOR_THEME`, `XCURSOR_SIZE`, the theme's inheritance through `XCURSOR_PATH`) and gives it
-//! to the Stage before its first frame. Hosts without a cursor plane keep their own named cursors.
-
 use std::sync::Arc;
 
 use lince_stage::host::CursorImage;
 
-/// The size asked for when `XCURSOR_SIZE` says nothing (logical px).
 const DEFAULT_SIZE: u32 = 24;
-/// The largest image a cursor plane takes.
 const MAX_SIDE: u32 = 256;
-/// The most a cursor file may hold (every size and frame of one cursor).
 const MAX_FILE: u64 = 4 << 20;
 
-/// The theme's arrow (`left_ptr`, else `default`) at the nominal size nearest the asked size times
-/// `scale`; `None` when the theme has none that reads.
 pub fn default_arrow(scale: f32) -> Option<CursorImage> {
     let theme = std::env::var("XCURSOR_THEME")
         .ok()
@@ -37,9 +25,6 @@ pub fn default_arrow(scale: f32) -> Option<CursorImage> {
     image_of(&std::fs::read(path).ok()?, want)
 }
 
-/// The image of an XCursor file nearest nominal size `want`, its first frame (an animated arrow is
-/// shown still): each pixel the file's little-endian word, premultiplied ARGB, as the Stage takes
-/// it; the hotspot inside the image.
 pub fn image_of(bytes: &[u8], want: u32) -> Option<CursorImage> {
     let images = xcursor::parser::parse_xcursor(bytes)?;
     let best = images.iter().min_by_key(|i| i.size.abs_diff(want))?;
@@ -71,7 +56,6 @@ pub fn image_of(bytes: &[u8], want: u32) -> Option<CursorImage> {
 mod tests {
     use super::*;
 
-    /// An XCursor file of one cursor at two sizes: (size, width, height, xhot, yhot, pixel word).
     fn file(images: &[(u32, u32, u32, u32, u32, u32)]) -> Vec<u8> {
         let mut out = Vec::new();
         let n = images.len() as u32;
@@ -98,8 +82,6 @@ mod tests {
         out
     }
 
-    /// The size nearest the asked one is taken, its pixels as the file's words (premultiplied
-    /// ARGB), its hotspot; a file that does not read, or a hotspot outside its image, gives none.
     #[test]
     fn the_nearest_size_is_taken_with_its_hotspot_and_pixels() {
         let bytes = file(&[

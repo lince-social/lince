@@ -1,5 +1,3 @@
-//! Remote evidence questions and the public artifacts they can match.
-
 use std::collections::BTreeSet;
 
 use chrono::DateTime;
@@ -44,11 +42,6 @@ pub enum Question {
 }
 
 impl Question {
-    /// Check that the question contains bounded public criteria.
-    ///
-    /// # Errors
-    ///
-    /// An identity, time range, or measurement is invalid or the question exceeds its budget.
     pub fn validate(&self) -> Result<(), String> {
         match self {
             Self::Activity {

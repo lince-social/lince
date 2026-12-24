@@ -1,11 +1,3 @@
-//! Ailuros 05 "Solve placements from these inputs" and "Show remaining freedoms and trace a
-//! conflict to its mates. Derive solved poses … from this definition".
-//!
-//! A drive pod fixed to a base and a wheel turning on the pod, in an assembly placed at
-//! (1, 2, 0) m and turned 90° about z, so every solved pose passes through a turned frame. The
-//! slot poses of the pod and the wheel are authored wrong on purpose: only the ground's pose and
-//! the mates decide where the others stand. Every expected value is worked by hand below.
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::mount::{Attachment, Frame, Limits, Mate, MateKind, Tolerance};
@@ -20,7 +12,6 @@ fn metres(p: [f64; 3]) -> [Coordinate; 3] {
     p.map(Coordinate::binary)
 }
 
-/// A turn of `degrees` about `axis` (0 = x, 2 = z), as a unit quaternion `[x, y, z, w]`.
 fn turn(axis: usize, degrees: f64) -> [f64; 4] {
     let half = degrees.to_radians() / 2.0;
     let mut q = [0.0, 0.0, 0.0, half.cos()];

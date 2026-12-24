@@ -1,5 +1,3 @@
-//! Current and historical Cell authorization for hard stock limits.
-
 use chrono::DateTime;
 use nucleus::execution::now;
 use serde_json::{Value, from_str};
@@ -82,11 +80,6 @@ pub(super) async fn require_only_writer(
     Ok(())
 }
 
-/// Require the local Cell to hold current write access when an Organ roster exists.
-///
-/// # Errors
-///
-/// Returns an error if the roster is expired or denies write access, or if reading it fails.
 pub async fn require_current_writer_on(
     connection: &mut SqliteConnection,
 ) -> Result<(), StoreError> {

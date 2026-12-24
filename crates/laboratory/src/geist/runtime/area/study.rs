@@ -1,5 +1,3 @@
-//! A finite group experiment. All policy inputs are observations at issue
-//! time. Delivery, expiry, motion and actor changes are independent events.
 use super::*;
 use crate::geist::runtime::{Reply, Request};
 use serde_json::{Value as Json, json};
@@ -60,7 +58,6 @@ struct MemberInput {
 struct Issue {
     id: u64,
     target_m: f64,
-    /// Zero-based ordinal of the boundary where the result arrives.
     deliver: usize,
     valid_ms: u64,
     wall_budget_ms: u64,

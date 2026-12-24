@@ -29,7 +29,6 @@ impl Host {
         Ok(record.to_string())
     }
 
-    /// Where Fiote `fiote`'s instructions for `thread` are pinned.
     pub(super) fn instruction_path(&self, thread: &str, fiote: &str) -> Result<PathBuf, String> {
         if !nucleus::valid_uid(thread, "r") || !nucleus::valid_uid(fiote, "r") {
             return Err("Choose a valid thread Record.".into());
@@ -37,7 +36,6 @@ impl Host {
         Ok(self.run_path("instructions", thread, fiote))
     }
 
-    /// Fiote `fiote`'s pinned instructions for `thread`.
     pub(super) fn instruction_snapshot(
         &self,
         thread: &str,
@@ -52,15 +50,12 @@ impl Host {
         }
     }
 
-    /// The Fiote a thread shows and acts for. See [`Self::thread_fiote_of`].
     pub(super) async fn thread_fiote(&self, thread: &str) -> Result<String, String> {
         self.thread_fiote_of(thread)
             .await?
             .ok_or_else(|| "No Fiote answers in this thread. Choose one in To.".into())
     }
 
-    /// The Fiote a thread shows and acts for: its first standing recipient that is a Fiote, else
-    /// the Fiote it was made for ([`Self::named_fiote`]), else none.
     pub(super) async fn thread_fiote_of(&self, thread: &str) -> Result<Option<String>, String> {
         if !nucleus::valid_uid(thread, "r") {
             return Err("Choose a valid thread identifier.".into());
@@ -73,9 +68,6 @@ impl Host {
         self.named_fiote(thread).await
     }
 
-    /// The Fiote a thread was made for, as its assigned task, its Laboratory check or its
-    /// activation names it, when that Fiote is one of the thread's Records. A thread without
-    /// standing recipients answers only this Fiote, and the Fiotes a message mentions.
     pub(super) async fn named_fiote(&self, thread: &str) -> Result<Option<String>, String> {
         let pool = &self.engine.store.pool;
         let mut named = None;
@@ -729,8 +721,6 @@ impl Host {
         Ok(None)
     }
 
-    /// Whether Fiote `fiote` takes part in `thread`: the thread's Fiote, or one that pinned its
-    /// instructions there.
     pub(super) async fn thread_participant(
         &self,
         thread: &str,
@@ -748,8 +738,6 @@ impl Host {
     }
 }
 
-/// The Fiotes that pinned their instructions in a thread: the entries of its
-/// `lince.fiote-session` value, one per Fiote.
 pub(super) fn session_fiotes(value: &serde_json::Value) -> Vec<String> {
     value["fiotes"]
         .as_object()

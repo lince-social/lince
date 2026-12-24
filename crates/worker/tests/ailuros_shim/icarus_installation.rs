@@ -1,5 +1,3 @@
-//! Exercise a relocated Icarus beside the system installation through the real shim.
-
 use lince_worker::tool::{
     self, Adapter, Outcome2, icarus,
     profile::{Pins, Profile},

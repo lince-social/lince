@@ -1,10 +1,7 @@
-//! Canonical signed Transfer revisions and authored snapshot terms.
-
 use serde::{Deserialize, Serialize};
 
 use super::{TransferRevisionDependency, disclosure, public_history};
 
-/// Authored terms signed together as one Transfer revision.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferRevisionSnapshot {
     pub revision: u64,
@@ -21,7 +18,6 @@ pub struct TransferRevisionSnapshot {
 }
 
 impl TransferRevisionSnapshot {
-    /// Stably sort snapshot collections by UID before serialization and signing.
     pub fn canonicalize(&mut self) {
         self.parties.sort_by(|a, b| a.uid.cmp(&b.uid));
         self.invitations.sort_by(|a, b| a.uid.cmp(&b.uid));
@@ -32,14 +28,12 @@ impl TransferRevisionSnapshot {
     }
 }
 
-/// A child Transfer and whether completion depends on it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferChildTerms {
     pub uid: String,
     pub required: bool,
 }
 
-/// Canonical remainder and required participants for a cancellation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferCancellationTerms {
     pub uid: String,
@@ -49,7 +43,6 @@ pub struct TransferCancellationTerms {
     pub required_people: Vec<String>,
 }
 
-/// Transfer-level terms shared by the signed Promises.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferRevisionTerms {
     pub uid: String,
@@ -73,7 +66,6 @@ pub struct TransferRevisionTerms {
     pub public_history: Option<public_history::Terms>,
 }
 
-/// Person and role bound to the signed revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferRevisionParty {
     pub uid: String,
@@ -83,7 +75,6 @@ pub struct TransferRevisionParty {
     pub kind: String,
 }
 
-/// Invitation and attempt state included in a revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferRevisionInvitation {
     pub uid: String,
@@ -99,7 +90,6 @@ fn default_invitation_attempt() -> u64 {
     1
 }
 
-/// Reviewed Promise terms with defaults for earlier signed revisions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferRevisionPromise {
     pub uid: String,
@@ -131,7 +121,6 @@ fn default_revision_promise_state() -> String {
     "proposed".into()
 }
 
-/// Location values captured for review.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferLocationSnapshot {
     pub lat: Option<f64>,
@@ -165,7 +154,6 @@ impl OpenPromiseReusePolicy {
     }
 }
 
-/// Signed change and the resulting canonical snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferRevisionEvidence {
     pub action: String,
@@ -174,7 +162,6 @@ pub struct TransferRevisionEvidence {
     pub terms: TransferRevisionSnapshot,
 }
 
-/// Evidence of one invitation transition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferInvitationLifecycleEvidence {
     pub action: String,

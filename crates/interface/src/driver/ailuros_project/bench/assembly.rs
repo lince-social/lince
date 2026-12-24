@@ -1,31 +1,3 @@
-//! One assembly of the bench in two views (Workbench, the second "Start with a blank bench"
-//! checkbox): a flat overhead view and a 3D view, both at physical scale.
-//!
-//! **One assembly, two cameras.** [`assemble`] reads the project's own board
-//! (`bench/layout.json`), its contact table (`bench/contacts.csv`) and the packages of the sheet's
-//! projection ([`super::super::circuit::bound`]) into one model in millimetres. Both views draw
-//! that same model; each keeps a [`Camera`] of its own. Panning, zooming, orbiting, framing the
-//! selection, seeing through a body and switching between the views change a camera and nothing
-//! else: the selection lives in the session and the circuit in its sources, and neither is
-//! written here.
-//!
-//! **One identity in every view.** A press on a body selects its occurrence, the binding
-//! occurrence key a scene placement holds ([`part_ref`]); a press on a hole selects
-//! `ObjectKey::Contact`. The Assembly view's picks answer with the same functions
-//! ([`picked_ref`]), and every view marks the selection through [`selected_parts`] and
-//! [`assembly_marks`], so a selection made in one is shown in the others; the sheet keeps
-//! `SheetPin`.
-//!
-//! **Physical scale.** Both views are orthographic: one millimetre is the same number of pixels
-//! everywhere in the picture, said in `Bench view status` with the length of the scale bar drawn
-//! in the corner.
-//!
-//! **Inexpensive bodies.** No detailed solid is linked to a bench part in this project format, so
-//! each part is a box sized from its package: the extent of the footprint's pads as the sheet's
-//! projection places them. A part the sheet gives no package for is sized from its lead holes.
-//! Every dimension that is not read from a source is listed in `Assumed dimensions`, and `Fit`
-//! leaves a precise fit claim open.
-
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -48,25 +20,16 @@ use crate::driver::ailuros_project::assembly::model::{BENCH, Pick, WorldBox};
 use crate::driver::ailuros_project::circuit::kicad_files;
 use crate::driver::ailuros_project::{Castle, Shared, value};
 
-/// The size both views are drawn at, pixels.
 pub(crate) const VIEW_W: u32 = 480;
 pub(crate) const VIEW_H: u32 = 300;
 
-/// The thickness of a solderless breadboard or a socket strip, assumed: the layout states none.
 const BREADBOARD_MM: f64 = 8.5;
-/// The thickness of a perfboard or stripboard, assumed: the usual 1.6 mm laminate.
 const PERFBOARD_MM: f64 = 1.6;
-/// A body's height, assumed: a footprint states no body height.
 const BODY_HEIGHT_MM: f64 = 2.5;
-/// How far a body sits above the board on its leads, assumed.
 const STANDOFF_MM: f64 = 1.0;
-/// The narrowest body drawn, so a single row of pads still has a visible box.
 const MIN_WIDTH_MM: f64 = 1.0;
-/// How high a jumper runs above the board between its two ends, assumed.
 const JUMPER_RISE_MM: f64 = 1.5;
 
-/// A point in millimetres: x along the board's numbered rows, y toward the board's top edge
-/// (the layout's y turned upward), z out of the board's top face.
 pub(crate) type V3 = [f64; 3];
 
 fn add(a: V3, b: V3) -> V3 {
@@ -82,12 +45,10 @@ fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-/// A layout position, nm, as a point on the board's top face.
 fn on_board(at: [i64; 2]) -> V3 {
     [at[0] as f64 / 1e6, -(at[1] as f64) / 1e6, 0.0]
 }
 
-/// A box: its centre, its half extents along its own axes, and its turn about z.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Cuboid {
     pub(crate) center: V3,
@@ -101,7 +62,6 @@ impl Cuboid {
         [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]
     }
 
-    /// The eight corners, corner `i` taking the + side of axis `k` where bit `k` of `i` is set.
     fn corners(&self) -> [V3; 8] {
         let axes = self.axes();
         let mut out = [[0.0; 3]; 8];
@@ -116,14 +76,12 @@ impl Cuboid {
         out
     }
 
-    /// `p` in the box's own frame.
     fn local(&self, p: V3) -> V3 {
         let axes = self.axes();
         let r = sub(p, self.center);
         [dot(r, axes[0]), dot(r, axes[1]), dot(r, axes[2])]
     }
 
-    /// Where a ray from `from` along `dir` first enters the box, if it does ahead of `from`.
     fn entered_by(&self, from: V3, dir: V3) -> Option<f64> {
         let axes = self.axes();
         let o = self.local(from);
@@ -144,41 +102,29 @@ impl Cuboid {
     }
 }
 
-/// A part's stand-in body.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Body {
-    /// The part reference, as the contact table names it.
     pub(crate) part: String,
-    /// Length along its leads, width across them, height.
     pub(crate) cuboid: Cuboid,
-    /// What its length and width were read from.
     pub(crate) sized_from: String,
-    /// Every dimension of it that no source states.
     pub(crate) assumed: Vec<String>,
 }
 
-/// The board itself.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Slab {
     pub(crate) cuboid: Cuboid,
     pub(crate) assumed: String,
 }
 
-/// The bench assembly in millimetres.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Assembly {
     pub(crate) board: String,
     pub(crate) slab: Option<Slab>,
-    /// Every hole on the board's top face.
     pub(crate) holes: Vec<(String, V3)>,
     pub(crate) bodies: Vec<Body>,
-    /// Each lead: its part, from its hole to where it meets its body.
     pub(crate) leads: Vec<(String, V3, V3)>,
-    /// Each declared jumper: its part reference, its path and its insulation colour.
     pub(crate) jumpers: Vec<(String, Vec<V3>, [u8; 3])>,
-    /// Each drawn jumper's two end holes, in pin order, by its part reference.
     pub(crate) jumper_ends: Vec<(String, [String; 2])>,
-    /// Contact rows whose socket the board does not have.
     pub(crate) unplaced: Vec<String>,
 }
 
@@ -187,7 +133,6 @@ impl Assembly {
         self.holes.iter().find(|(n, _)| n == name).map(|(_, p)| *p)
     }
 
-    /// The jumper with an end in `hole`, and both of its ends.
     pub(crate) fn wire_of(&self, hole: &str) -> Option<(&str, &[String; 2])> {
         self.jumper_ends
             .iter()
@@ -195,15 +140,12 @@ impl Assembly {
             .map(|(part, ends)| (part.as_str(), ends))
     }
 
-    /// The body of the part with a lead in `hole`, if any.
     fn body_at(&self, hole: &str, contacts: &[(String, String)]) -> Option<&Body> {
         let part = contacts.iter().find(|(_, s)| s == hole).map(|(p, _)| p)?;
         self.bodies.iter().find(|b| &b.part == part)
     }
 }
 
-/// The extent of a part's package, mm, read from the pads of its footprint as the projection
-/// places them: `(footprint, along x, along y)`.
 fn package_extent(document: &lince_ecad::Document, part: &str) -> Option<(String, f64, f64)> {
     let design = document.design();
     let instance = design.instances.values().find(|i| i.label == part)?;
@@ -227,7 +169,6 @@ fn package_extent(document: &lince_ecad::Document, part: &str) -> Option<(String
     })
 }
 
-/// The assembly the board, the contact table and the sheet's packages describe.
 pub(crate) fn assemble(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -424,7 +365,6 @@ pub(crate) fn assemble(
     out
 }
 
-/// The assembly of a session as it stands at `turn`.
 pub(crate) fn assembly_of(project: &str, turn: u64, session: &Session) -> Result<Assembly, String> {
     let Some(layout) = super::protoboard::board_of(session)? else {
         return Err("This project has no protoboard yet.".to_owned());
@@ -438,22 +378,15 @@ pub(crate) fn assembly_of(project: &str, turn: u64, session: &Session) -> Result
     Ok(assemble(&layout, &contacts, document))
 }
 
-/// Which camera looks at the assembly and how.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Camera {
-    /// The flat overhead view: straight down, never orbited.
     pub(crate) overhead: bool,
-    /// Turn about z, degrees: 0 looks from the board's bottom edge.
     pub(crate) yaw_deg: f64,
-    /// Elevation above the board's plane, degrees: 90 looks straight down.
     pub(crate) pitch_deg: f64,
-    /// Pixels per millimetre, the same everywhere in the picture.
     pub(crate) px_per_mm: f64,
-    /// The point at the picture's centre.
     pub(crate) target: V3,
 }
 
-/// The zoom range, pixels per millimetre.
 const ZOOM: (f64, f64) = (0.25, 200.0);
 
 impl Camera {
@@ -477,7 +410,6 @@ impl Camera {
         }
     }
 
-    /// Screen right, screen up and the direction toward the eye.
     fn basis(&self) -> (V3, V3, V3) {
         let (sy, cy) = self.yaw_deg.to_radians().sin_cos();
         let (sp, cp) = self.pitch_deg.to_radians().sin_cos();
@@ -491,7 +423,6 @@ impl Camera {
         (r, u, d)
     }
 
-    /// Where `p` lands in the picture, pixels, and how near the eye it is (larger is nearer).
     pub(crate) fn project(&self, p: V3) -> (f64, f64, f64) {
         let (r, u, d) = self.basis();
         let rel = sub(p, self.target);
@@ -502,7 +433,6 @@ impl Camera {
         )
     }
 
-    /// Turns the 3D view. The overhead view stays flat and says so.
     pub(crate) fn orbit(&mut self, yaw: f64, pitch: f64) -> Result<(), String> {
         if self.overhead {
             return Err(
@@ -515,7 +445,6 @@ impl Camera {
         Ok(())
     }
 
-    /// Moves the view by screen pixels: right and up.
     pub(crate) fn pan(&mut self, right_px: f64, up_px: f64) {
         let (r, u, _) = self.basis();
         self.target = add(
@@ -527,9 +456,6 @@ impl Camera {
         );
     }
 
-    /// The board point under a pixel of the overhead view, as a layout position in nm: where a
-    /// pointer bend lands before it is snapped to the pitch. `None` in the 3D view, whose pixels
-    /// are not one plane.
     pub(crate) fn board_point(&self, x: f64, y: f64) -> Option<[i64; 2]> {
         if !self.overhead {
             return None;
@@ -549,7 +475,6 @@ impl Camera {
         self.px_per_mm = (self.px_per_mm * factor).clamp(ZOOM.0, ZOOM.1);
     }
 
-    /// Centres the box from `lo` to `hi` and fits it, with at least 5 mm around its centre.
     pub(crate) fn frame(&mut self, lo: V3, hi: V3) {
         self.target = scale(add(lo, hi), 0.5);
         let radius = (dot(sub(hi, lo), sub(hi, lo)).sqrt() / 2.0).max(5.0);
@@ -557,7 +482,6 @@ impl Camera {
     }
 }
 
-/// The corners of a box, for framing.
 fn bounds(points: impl IntoIterator<Item = V3>) -> Option<(V3, V3)> {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -572,7 +496,6 @@ fn bounds(points: impl IntoIterator<Item = V3>) -> Option<(V3, V3)> {
     any.then_some((lo, hi))
 }
 
-/// The body that hides `hole` from `camera`, if one does.
 pub(crate) fn hidden_by(a: &Assembly, camera: &Camera, hole: &str) -> Option<String> {
     let at = a.hole(hole)?;
     let (_, _, toward) = camera.basis();
@@ -583,8 +506,6 @@ pub(crate) fn hidden_by(a: &Assembly, camera: &Camera, hole: &str) -> Option<Str
         .map(|(_, part)| part.clone())
 }
 
-/// The hole nearest a point of the picture, within 8 pixels, that the camera can see (any hole,
-/// seeing through bodies).
 pub(crate) fn pick(a: &Assembly, camera: &Camera, at: [f64; 2], through: bool) -> Option<String> {
     a.holes
         .iter()
@@ -597,20 +518,14 @@ pub(crate) fn pick(a: &Assembly, camera: &Camera, at: [f64; 2], through: bool) -
         .map(|(_, name)| name.clone())
 }
 
-/// The part whose body a press of the picture lands on: the body that hides, from this camera, the
-/// hole nearest the press within 8 pixels. `None` when that hole is in sight or there is none.
 pub(crate) fn pick_body(a: &Assembly, camera: &Camera, at: [f64; 2]) -> Option<String> {
     let hole = pick(a, camera, at, true)?;
     hidden_by(a, camera, &hole)
 }
 
-/// How far from a hole's centre a press on the board's face still takes that hole, mm: half the
-/// 2.54 mm pitch, so two holes never both answer.
 const HOLE_REACH_MM: f64 = 1.27;
 
 
-/// The occurrence `occurrence` as every view selects it: `ObjectKey::Port` of its first port, in
-/// the bindings' (occurrence, port) order. `None` when no binding names it.
 pub(crate) fn occurrence_ref(
     project: &ProjectId,
     bound: &Bindings,
@@ -635,10 +550,6 @@ fn identity(
     ObjectRef::new(project.clone(), Vec::new(), discipline, key).map_err(|e| e.to_string())
 }
 
-/// The selection a press on `part`'s body makes, in the bench views and the Assembly view alike.
-/// A part the sheet draws is its occurrence ([`occurrence_ref`]): the one its symbol's pins are
-/// bound to, or, bound to none yet, the sheet pin of its first lead. A body the sheet does not
-/// draw is a jumper or cable, `ObjectKey::Conductor` by the reference its rows use.
 pub(crate) fn part_ref(
     session: &Session,
     project: &ProjectId,
@@ -692,9 +603,6 @@ pub(crate) fn part_ref(
     )
 }
 
-/// The selection a press on the board's face makes, at `local` (mm, in the board block's own
-/// frame from its centre, as the Assembly view's pick gives it): the contact of the hole there,
-/// within half a pitch. `None` between holes.
 pub(crate) fn board_hole(a: &Assembly, local: V3) -> Option<String> {
     let slab = a.slab.as_ref()?;
     let axes = slab.cuboid.axes();
@@ -712,8 +620,6 @@ pub(crate) fn board_hole(a: &Assembly, local: V3) -> Option<String> {
         .map(|(_, name)| name.clone())
 }
 
-/// Where `hole` stands in the board block's own frame from its centre, mm: the inverse of
-/// [`board_hole`], for a view that draws the board as a block to mark it.
 pub(crate) fn board_local(a: &Assembly, hole: &str) -> Option<V3> {
     let slab = a.slab.as_ref()?;
     let d = sub(a.hole(hole)?, slab.cuboid.center);
@@ -721,9 +627,6 @@ pub(crate) fn board_local(a: &Assembly, hole: &str) -> Option<V3> {
     Some([dot(d, axes[0]), dot(d, axes[1]), dot(d, axes[2])])
 }
 
-/// The bodies a selection names as an occurrence, by part reference: every part bound to the
-/// selected occurrence port's occurrence, the part a sheet pin is drawn in, a selected conductor.
-/// Empty for any other selection, and where the sources do not read.
 pub(crate) fn selected_parts(session: &Session, selected: &ObjectKey) -> BTreeSet<String> {
     let symbols: BTreeSet<(String, String)> = match selected {
         ObjectKey::Conductor { part } => return BTreeSet::from([part.clone()]),
@@ -757,11 +660,6 @@ pub(crate) fn selected_parts(session: &Session, selected: &ObjectKey) -> BTreeSe
         .collect()
 }
 
-/// The selection a pick in the Assembly view makes, the same one a press in the bench views
-/// makes: on the bench envelope a body is its part ([`part_ref`]) and the board's face the
-/// contact of the hole there ([`board_hole`]); any other occurrence is the occurrence its scene
-/// placement's key names in the bindings ([`occurrence_ref`]), else that placement. With it, how
-/// to say it; `Ok(None)` on the board between holes.
 pub(crate) fn picked_ref(
     session: &Session,
     project: &ProjectId,
@@ -800,10 +698,6 @@ pub(crate) fn picked_ref(
     Ok(Some((object, format!("occurrence {}", pick.number))))
 }
 
-/// What the Assembly view marks for the session's selection, among the blocks it draws: the
-/// blocks the selection names as an occurrence, by occurrence number and block, and where a
-/// selected contact stands on each bench envelope. The inverse of [`picked_ref`], so a selection
-/// made in any view is marked there.
 pub(crate) fn assembly_marks(
     session: &Session,
     project: &ProjectId,
@@ -850,16 +744,12 @@ pub(crate) fn assembly_marks(
     (blocks, Vec::new())
 }
 
-/// The block the Assembly view's bench envelope draws the board as (`assembly::model`, its bench
-/// design).
 const BOARD_BLOCK: &str = "board";
 
-/// Every part the project's sheet draws.
 fn sheet_parts(session: &Session) -> Result<Vec<SheetPart>, String> {
     ProjectSheet::read(&kicad_files(session))?.parts()
 }
 
-/// The length of the scale bar, mm: a round length between 40 and 160 pixels where one exists.
 pub(crate) fn scale_bar(px_per_mm: f64) -> f64 {
     const ROUND: [f64; 10] = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0];
     ROUND
@@ -879,7 +769,6 @@ pub(crate) fn scale_bar(px_per_mm: f64) -> f64 {
         })
 }
 
-/// The colours of the picture. Shapes carry the meaning; these only separate surfaces.
 const BACKGROUND: [u8; 3] = [24, 27, 31];
 const BOARD: [u8; 3] = [214, 214, 200];
 const HOLE: [u8; 3] = [35, 35, 35];
@@ -887,21 +776,16 @@ const BODY: [u8; 3] = [70, 110, 160];
 const LEAD: [u8; 3] = [170, 170, 170];
 const EDGE: [u8; 3] = [15, 15, 15];
 const SELECTED: [u8; 3] = [230, 70, 40];
-/// Both ends of the selected wire, drawn over every body so a hidden end is still marked.
 const WIRE_END: [u8; 3] = [250, 200, 40];
 const BAR: [u8; 3] = [240, 240, 240];
-/// How much of a body shows when the view sees through it.
 const SEE_THROUGH_ALPHA: f64 = 0.3;
 
-/// How a mark meets the depth buffer: whether something nearer hides it, and whether it hides
-/// what is drawn after it.
 #[derive(Clone, Copy)]
 struct Pen {
     test: bool,
     write: bool,
 }
 
-/// A picture with a depth buffer: larger depth is nearer the eye.
 struct Canvas {
     px: Vec<u8>,
     depth: Vec<f64>,
@@ -1039,7 +923,6 @@ impl Canvas {
         }
     }
 
-    /// A shaded box: faces turned toward the eye, lit by how directly they face it.
     fn cuboid(&mut self, camera: &Camera, b: &Cuboid, rgb: [u8; 3], alpha: f64, write: bool) {
         let (_, _, toward) = camera.basis();
         let corners = b.corners();
@@ -1082,9 +965,6 @@ impl Canvas {
     }
 }
 
-/// The assembly as `camera` sees it, as RGBA pixels. `selected` is the selected contact, `parts`
-/// the bodies the selection names as an occurrence ([`selected_parts`]), drawn in the selection's
-/// colour. `through` draws every body translucent, so a hole or lead behind one shows.
 pub(crate) fn render(
     a: &Assembly,
     camera: &Camera,
@@ -1166,13 +1046,10 @@ fn paint(
     );
 }
 
-/// What one view of one Castle keeps: both cameras, which is shown, and whether bodies are seen
-/// through. Never the selection and never the circuit.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Views {
     pub(crate) spatial: bool,
     pub(crate) cameras: [Camera; 2],
-    /// Whether each camera has been fitted to the board yet.
     pub(crate) framed: [bool; 2],
     pub(crate) through: bool,
 }
@@ -1203,7 +1080,6 @@ impl Views {
         &mut self.cameras[i]
     }
 
-    /// Fits each camera not yet fitted to the whole board.
     fn fit(&mut self, a: &Assembly) {
         let Some(slab) = &a.slab else {
             return;
@@ -1221,7 +1097,6 @@ impl Views {
     }
 }
 
-/// Frames the selected hole and, when a lead sits in it, the body of that part.
 pub(crate) fn frame_selection(
     a: &Assembly,
     contacts: &[(String, String)],
@@ -1242,7 +1117,6 @@ pub(crate) fn frame_selection(
     Ok(said)
 }
 
-/// The view's state in one line: which view, its camera, its scale and the selection.
 pub(crate) fn status_text(a: &Assembly, views: &Views, selected: Option<&str>) -> String {
     let camera = views.camera();
     let which = if views.spatial {
@@ -1279,7 +1153,6 @@ pub(crate) fn status_text(a: &Assembly, views: &Views, selected: Option<&str>) -
     )
 }
 
-/// Every dimension that no source states, by what it belongs to.
 pub(crate) fn assumed_text(a: &Assembly) -> String {
     let mut out: Vec<String> = Vec::new();
     match &a.slab {
@@ -1309,7 +1182,6 @@ pub(crate) fn assumed_text(a: &Assembly) -> String {
     out.join("\n")
 }
 
-/// What the views can and cannot claim about fit.
 pub(crate) fn fit_text(a: &Assembly) -> String {
     if a.bodies.is_empty() {
         return "Fit: not claimed. No part is placed yet, and the board's thickness is assumed."
@@ -1326,7 +1198,6 @@ pub(crate) fn fit_text(a: &Assembly) -> String {
     )
 }
 
-/// The contact table as `(part, socket)` pairs, for framing a part by one of its holes.
 fn sockets(session: &Session) -> Vec<(String, String)> {
     super::protoboard::contacts_of(session)
         .map(|c| {
@@ -1338,10 +1209,8 @@ fn sockets(session: &Session) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// An assembly under its project and session turn.
 type Turned = ((String, u64), Rc<Result<Assembly, String>>);
 
-/// The assembly at the session's turn, read once per turn for this view's picture and labels.
 #[derive(Clone, Default)]
 struct Built(Rc<RefCell<Option<Turned>>>);
 
@@ -1363,7 +1232,6 @@ impl Built {
     }
 }
 
-/// The two views, their controls and their labels.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let views: Rc<RefCell<Views>> = Rc::default();
     let tick: Signal<u64> = w.signal(0);
@@ -1682,7 +1550,6 @@ mod tests {
     use lince_ailuros_package::read::Archive;
     use lince_ailuros_project::session::Edit;
 
-    /// The divider the plan publishes, opened as a builder opens it.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
@@ -1692,8 +1559,6 @@ mod tests {
         (a - b).abs() < 1e-9
     }
 
-    /// The published divider with the offered board laid under its contact table, as `Use offered
-    /// board` lays it.
     fn divider() -> (Session, Assembly) {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
         let mut session = Session::open(&mut archive, Limits::DEFAULT)
@@ -1717,11 +1582,6 @@ mod tests {
         a.bodies.iter().find(|b| b.part == part).expect("a body")
     }
 
-    /// Bodies sized from the package, by hand from the example's own footprints: R_Test has two
-    /// 1.2 mm pads 2.54 mm apart, 1.2 × 3.74 mm; J1_Test three 1.8 mm pads 2.54 mm apart,
-    /// 1.8 × 6.88 mm. On the offered board B1 is at (0, 10.16) mm and B6 at (12.7, 10.16) mm, so
-    /// R1 lies along the row at x = 6.35 mm. W1, which the sheet does not carry, spans C2 to C6,
-    /// 10.16 mm, plus one pitch.
     #[test]
     fn bodies_are_sized_from_the_package_and_every_assumption_is_labelled() {
         let (_, a) = divider();
@@ -1755,21 +1615,6 @@ mod tests {
         assert!(fit_text(&a).starts_with("Fit: not claimed. No detailed solid is linked to"));
     }
 
-    /// Straight down, B3 (5.08, 10.16) mm lies under R1, which spans x 4.48–8.22 mm; B1 at x = 0
-    /// does not, and A2 lies under J1.
-    ///
-    /// From the 3D view's default yaw 20°, pitch 35° the eye is toward (0.280, −0.770, 0.574). The
-    /// ray from B3 rises to R1's 1 mm underside only after 1.34 mm across the row, past R1's 0.6
-    /// mm half width, so R1 no longer hides it; but at t = 1.98 it reaches (5.63, −11.68, 1.14) mm
-    /// and enters W1 (C2–C6, x 1.27–13.97 mm) and W2 (C3–C7, x 3.81–16.51 mm) at once: both span y
-    /// −13.72 to −11.68 mm and z 1 to 3.5 mm. Either jumper stands in front of it. F30, at row 30,
-    /// has nothing in front of it from either camera.
-    /// One identity in every view (Workbench line 40). J1 of the divider is the occurrence
-    /// `head-test` of its bindings, whose one port is `sense`. A press on J1's body in the bench's
-    /// overhead view (over A2, which J1 hides) and a pick of J1's block in the Assembly view give
-    /// the same `ObjectRef`, and contact A1 pressed in the bench view and picked on the board's
-    /// face in the Assembly view (from below, where no body stands between) gives the same
-    /// Contact key. Each view then marks what the other selected.
     #[test]
     fn a_body_press_and_an_assembly_pick_select_the_same_occurrence_and_contact() {
         use crate::driver::ailuros_project::assembly::model::{self, Member, PickMode};
@@ -1907,8 +1752,6 @@ mod tests {
         assert_eq!(hidden_by(&a, views.camera(), "F30"), None);
     }
 
-    /// Physical scale and the camera moves, by hand: with the centre at the origin and 2 px per
-    /// mm, the overhead view puts B3 (5.08, −10.16) mm at (240 + 10.16, 150 + 20.32) px.
     #[test]
     fn the_views_pan_zoom_orbit_and_frame_without_touching_the_selection() {
         let mut camera = Camera::overhead();

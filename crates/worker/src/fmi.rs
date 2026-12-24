@@ -1,37 +1,3 @@
-//! The FMI 3 Co-Simulation host: a Lince-built program that runs an FMU's compiled library inside
-//! a confined worker and answers one framed message per call (FMI, "Add … a distinct
-//! Co-Simulation job to `crates/worker`. Keep the FMU binary and its state handles inside the
-//! worker.").
-//!
-//! **Where it runs.** The launcher starts an ordinary worker
-//! ([`Launcher::open_fmi`](crate::launcher::Launcher::open_fmi)) under the same cgroup, Landlock,
-//! system-call filter and network namespace as every other one, and sends
-//! [`Job::Fmi`](crate::protocol::Job::Fmi) with an [`Open`]. The worker
-//! ([`child`](crate::child)) hands that job here instead of running it once. Any program that
-//! routes [`CHILD_COMMAND`](crate::CHILD_COMMAND) — the installed Lince, the interface, this
-//! crate's `lince-bounded-worker` — is therefore an FMU host, and no second program is shipped.
-//! No external `fmusim` is used: it cannot step with the master, return early or capture state.
-//!
-//! **What stays in here.** The archive is unpacked into the worker's own staging folder, under
-//! bounds ([`UnpackLimits`]); the library `binaries/<platform>/<modelIdentifier>.so` is opened
-//! with `dlopen` **after** the worker has confined itself, so the model's own initializers already
-//! run confined; every `fmi3FMUState` lives in a table in this process and leaves it only as a
-//! small number ([`Reply::State`]). A worker whose files or system calls are not held loads no
-//! library at all: foreign code has no degraded mode.
-//!
-//! **One message per call.** After [`Reply::Opened`] the launcher sends one [`Call`] at a time
-//! and this answers it with one [`Answer`]: instantiate is part of opening; then enter and exit
-//! initialization, set and get Float64, do a step — which may come back early, with the last time
-//! the model actually reached and whether it has an event ([`Stepped`]) — get, set, free,
-//! serialize and deserialize a state, and terminate. Capturing state is offered only when the
-//! description declares `canGetAndSetFMUState`, serializing only with `canSerializeFMUState`
-//! ([`StateOffer`]); the opener states both, and this refuses what was not offered. A model that
-//! answers `fmi3Error` or `fmi3Fatal` is never called again.
-//!
-//! **Losing the worker is an error.** If the model crashes the process, the channel closes and the
-//! launcher's session says so ([`crate::launcher::CallError::Lost`]); nothing here or there ever
-//! turns a lost step into a reached communication point.
-
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::fs;
@@ -46,39 +12,26 @@ use crate::frame;
 use crate::limits::MIB;
 use crate::protocol::ConfinementReport;
 
-/// FMI 3.0.2 header version returned by fmi3GetVersion.
 pub const FMI_VERSION: &str = "3.0";
-/// Host version is distinct from the protocol implemented by the FMU.
 pub const HOST_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// State handles one session may hold at once. Every checkpoint of a run asks for one, and a
-/// session that never frees them is refused before it exhausts the worker's memory.
 pub const MAX_STATES: usize = 4096;
 
-/// The most bytes one serialized state may take: it travels in one frame.
 pub const MAX_STATE_BYTES: usize = frame::MAX_FRAME - 4096;
 
-/// The most values one get or set may carry.
 pub const MAX_VALUES: usize = 16_384;
 
-/// Log lines kept between two answers, and the bytes of one.
 const MAX_LOG: usize = 64;
 const MAX_LOG_LINE: usize = 1024;
 
-/// The bounds the unpacker holds an archive to. Nothing an archive declares about itself is
-/// trusted: the entry count is the central directory's, and each size is counted as it is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnpackLimits {
-    /// Entries in the central directory.
     pub max_entries: u32,
-    /// Bytes of one unpacked entry.
     pub max_entry_bytes: u64,
-    /// Bytes unpacked in all.
     pub max_total_bytes: u64,
 }
 
 impl UnpackLimits {
-    /// 4096 entries, 256 MiB for one, 512 MiB in all: a reference FMU is a few hundred kilobytes.
     pub const DEFAULT: UnpackLimits = UnpackLimits {
         max_entries: 4096,
         max_entry_bytes: 256 * MIB,
@@ -92,122 +45,80 @@ impl Default for UnpackLimits {
     }
 }
 
-/// What the description declares about state capture, which is all this host will offer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StateOffer {
-    /// `canGetAndSetFMUState`: get, set and free a state inside this process.
     pub get_and_set: bool,
-    /// `canSerializeFMUState`: turn a state into bytes and back. Needs `get_and_set`.
     pub serialize: bool,
 }
 
-/// The job that opens a session: which input is the archive and what to instantiate from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Open {
-    /// The input holding the `.fmu` archive, read in place.
     pub archive: u32,
-    /// `modelIdentifier` of the Co-Simulation interface: the library's file name.
     pub model_identifier: String,
-    /// `instantiationToken`, which the model checks against its own build.
     pub instantiation_token: String,
-    /// The instance's name in the model's log.
     pub instance_name: String,
-    /// What the description declares about state capture.
     pub state: StateOffer,
-    /// Whether the importer handles an early return. Only then may `fmi3DoStep` come back early.
     pub early_return_allowed: bool,
-    /// The unpacker's bounds.
     pub limits: UnpackLimits,
 }
 
-/// One call after opening.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Call {
-    /// `fmi3EnterInitializationMode` at `start` seconds, with an optional stop time and tolerance.
     EnterInitialization {
         start: f64,
         stop: Option<f64>,
         tolerance: Option<f64>,
     },
-    /// `fmi3ExitInitializationMode`.
     ExitInitialization,
-    /// `fmi3SetFloat64`, one value per reference.
     SetFloat64 {
         references: Vec<u32>,
         values: Vec<f64>,
     },
-    /// `fmi3GetFloat64`, one value per reference.
     GetFloat64 { references: Vec<u32> },
-    /// `fmi3DoStep` from `at` seconds over `step` seconds.
     DoStep { at: f64, step: f64 },
-    /// `fmi3GetFMUState`: a new handle.
     GetState,
-    /// `fmi3SetFMUState` from a handle this session holds.
     SetState { handle: u32 },
-    /// `fmi3FreeFMUState`.
     FreeState { handle: u32 },
-    /// `fmi3SerializedFMUStateSize` and `fmi3SerializeFMUState`.
     SerializeState { handle: u32 },
-    /// `fmi3DeserializeFMUState`: a new handle.
     DeserializeState { bytes: Vec<u8> },
-    /// `fmi3Terminate`; the session ends after the answer.
     Terminate,
 }
 
-/// What opening found: the binary and platform actually used.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Opened {
-    /// The platform tuple whose binary was loaded, such as `x86_64-linux`.
     pub platform: String,
-    /// The library's path inside the archive.
     pub library: String,
-    /// Lowercase hexadecimal BLAKE3 of the library's bytes, as loaded.
     pub library_blake3: String,
-    /// What `fmi3GetVersion` answered.
     pub fmi_version: String,
-    /// The state capture this session serves: the offer, kept only where the library exports
-    /// every function it needs.
     pub state: StateOffer,
 }
 
-/// What one step did.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stepped {
-    /// The time the model reports it reached, in seconds (`lastSuccessfulTime` when it returned
-    /// early; otherwise the end of the step).
     pub last_successful: f64,
-    /// `earlyReturn`: it stopped before the end of the step.
     pub early: bool,
-    /// `eventHandlingNeeded`: it stopped at, or passed, an event of its own.
     pub event: bool,
-    /// `terminateSimulation`: it asks for the run to end.
     pub terminate: bool,
 }
 
-/// The answer to one call.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Reply {
     Opened(Opened),
-    /// The call succeeded and has nothing to return.
     Done,
     Values(Vec<f64>),
     Stepped(Stepped),
     State { handle: u32 },
     Bytes(Vec<u8>),
-    /// The call was refused, by this host or by the model, with why.
     Refused(String),
-    /// `fmi3Terminate` was called; the worker ends.
     Terminated,
 }
 
-/// One frame from the host: the reply and what the model logged while answering.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Answer {
     pub reply: Reply,
     pub log: Vec<String>,
 }
 
-/// The FMI 3 platform tuple of this build, or `None` where no binary could be loaded.
 pub fn platform() -> Option<&'static str> {
     if cfg!(all(target_arch = "x86_64", target_os = "linux")) {
         Some("x86_64-linux")
@@ -218,15 +129,10 @@ pub fn platform() -> Option<&'static str> {
     }
 }
 
-/// The library's path inside the archive for this platform.
 pub fn library_member(platform: &str, model_identifier: &str) -> String {
     format!("binaries/{platform}/{model_identifier}.so")
 }
 
-/// What a confined host must be able to read besides its inputs: the directories of the shared
-/// libraries this very program has mapped, and the loader's cache. A model's library links
-/// against the C library and its mathematics; the loader opens what is not already mapped, and a
-/// Landlock domain without these would refuse it. Nothing here is writable.
 pub fn library_paths() -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = Vec::new();
     if let Ok(maps) = fs::read_to_string("/proc/self/maps") {
@@ -256,9 +162,6 @@ pub fn library_paths() -> Vec<PathBuf> {
     paths
 }
 
-/// The host's whole session: unpack, load, instantiate, then answer one call at a time until
-/// [`Call::Terminate`] or the channel closes. `report` is what the worker could hold; without
-/// files and system calls held, nothing is loaded.
 pub fn serve(
     channel: &UnixStream,
     open: &Open,
@@ -317,12 +220,6 @@ fn response(reply: Reply, mut log: Vec<String>) -> Answer {
     Answer { reply, log }
 }
 
-/// Unpacks the entries a run needs — the library for `platform` and everything under
-/// `resources/` — into `into`, under `limits`. Returns the library's path on disk.
-///
-/// Refused: more entries than admitted, a duplicate name, a name that would leave `into`, a link,
-/// a compression other than stored or deflated, an entry or a total past its bound as actually
-/// read (a declared size is not trusted), and an archive with no library for this platform.
 pub fn unpack(
     archive: &[u8],
     platform: &str,
@@ -462,7 +359,6 @@ const WARNING: Status = 1;
 const DISCARD: Status = 2;
 const ERROR: Status = 3;
 
-/// The name of one `fmi3Status`.
 fn status_name(status: Status) -> String {
     match status {
         OK => "fmi3OK".to_string(),
@@ -474,15 +370,12 @@ fn status_name(status: Status) -> String {
     }
 }
 
-/// What the model logged since the last answer.
 static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn take_log() -> Vec<String> {
     std::mem::take(&mut *LOG.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// The `fmi3LogMessageCallback` this host gives the model: bounded, never trusted to terminate
-/// its strings within a line.
 extern "C" fn log_message(
     _environment: *mut c_void,
     status: Status,
@@ -510,7 +403,6 @@ extern "C" fn log_message(
     }
 }
 
-/// One resolved symbol, as the function type it is declared with.
 macro_rules! symbol {
     ($library:expr, $name:literal, $ty:ty) => {{
         let name = concat!($name, "\0");
@@ -527,7 +419,6 @@ macro_rules! symbol {
     }};
 }
 
-/// The functions of a loaded library this host calls.
 struct Functions {
     free_instance: FreeInstance,
     enter_initialization: EnterInitializationMode,
@@ -547,7 +438,6 @@ struct Functions {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase { Instantiated, Initializing, Stepping }
 
-/// One instantiated model and the states it holds. Never leaves this process.
 struct Model {
     library: *mut c_void,
     instance: Instance,
@@ -557,13 +447,11 @@ struct Model {
     states: BTreeMap<u32, FmuState>,
     next: u32,
     phase: Phase,
-    /// Set once the model answered `fmi3Error` or `fmi3Fatal`: it is never called again.
     broken: Option<String>,
     terminated: bool,
 }
 
 impl Model {
-    /// Unpacks, loads and instantiates; says what was used.
     fn open(open: &Open, archive: &[u8], staging: &Path) -> Result<(Model, Opened), String> {
         let platform = platform()
             .ok_or_else(|| "this build has no FMI platform tuple to load a binary for".to_string())?;
@@ -745,7 +633,6 @@ impl Model {
         Ok((model, opened))
     }
 
-    /// One call, answered.
     fn call(&mut self, call: Call) -> Reply {
         if let Some(why) = &self.broken {
             return Reply::Refused(format!("the model is no longer called: {why}"));
@@ -1027,8 +914,6 @@ impl Model {
         Reply::State { handle }
     }
 
-    /// `Ok` on `fmi3OK` and `fmi3Warning` (whose text is in the log); otherwise why, and an
-    /// `fmi3Error` or `fmi3Fatal` ends every further call.
     fn status(&mut self, status: Status, function: &str) -> Result<(), String> {
         match status {
             OK => Ok(()),
@@ -1080,7 +965,6 @@ impl Drop for Model {
     }
 }
 
-/// A function the host cannot run without, or why not.
 fn required<T>(found: Option<T>, name: &str) -> Result<T, String> {
     found.ok_or_else(|| format!("the library exports no {name}"))
 }
@@ -1089,7 +973,6 @@ fn c_string(bytes: &[u8]) -> Result<CString, String> {
     CString::new(bytes).map_err(|_| "a path or name holds a NUL byte".to_string())
 }
 
-/// The loader's last error, in words.
 fn dl_error() -> String {
     // SAFETY: `dlerror` returns null or a NUL-terminated string valid until the next call.
     unsafe {

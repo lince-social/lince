@@ -500,8 +500,6 @@ pub mod net {
         run_checked_watch_loop(watcher,commands,|_,command|Some(command)).await;
     }
 
-    /// Compare a queued decision with the service state immediately before
-    /// starting work. A scheduled check has no caller-supplied decision.
     pub async fn run_checked_watch_loop<W:UpdateWatcher,Q:Send>(
         mut watcher: W,
         mut commands: tokio::sync::mpsc::Receiver<Q>,

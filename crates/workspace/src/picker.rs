@@ -1,23 +1,3 @@
-//! The interface's file picker (`05u` #40; the Stage's side is stage DS-42, Content's C-93): no
-//! component names a path. A component asks Content for a file or a folder
-//! (`World::pick_file`); Content calls the opener the workspace components install
-//! ([`crate::Workspace::open_picker`]), which declares this element — trusted, built-in code and an
-//! ordinary element, built like any component — over the requester's output. It shows who asks and for
-//! what ("Code editor wants to read and write a file"), lists folders through the Program's
-//! [`Folders`] service on a worker, and lets the user browse and choose by mode and scope. Its
-//! confirm button ("Open" to read, "Save" to read and write) and its entries carry the Stage's
-//! confirm flag (`Handlers::pick`, published as `hit_flags::PICK` while the session is open); right
-//! after the user's confirm — a click on one of them, or Return in the picker — it hands the choice
-//! over (`World::file_picked`, honoured by the Stage only within a second of that gesture) and
-//! closes; Cancel or Escape closes it without a choice (`World::file_picker_closed`, which tells the
-//! requester it was cancelled). The Program mints the grant; the requester receives an opaque
-//! handle and never the path.
-//!
-//! A large folder costs what shows: the entries are a virtual list (only the rows in view exist),
-//! listed and sorted on a worker, never on the Content thread; moving the selection restyles two
-//! rows. At rest the picker runs nothing. While it is open the Stage keeps it above everything but
-//! the call UI, so popups and tooltips (lower layers) would hide under it: it opens none.
-
 use crate::edit::cut;
 use crate::model::{Model, Op};
 use lince_content::files::PickerAsk;
@@ -35,61 +15,40 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The element's stored title.
 pub const TITLE: &str = "File picker";
-/// The card's largest size; on a smaller output it takes 95 % of the width and 90 % of the height.
 pub const CARD: [f32; 2] = [720.0, 560.0];
-/// An entry's row.
 pub const ROW_H: f32 = 28.0;
-/// The size the element is declared with before the Stage fills the output with it.
 pub const NATURAL: [f32; 2] = [720.0, 560.0];
 pub const CANCEL: &str = "Cancel";
-/// The button that shows the folder above.
 pub const UP: &str = "Parent folder";
-/// The entries' list (its accessible name).
 pub const LIST: &str = "Folder contents";
-/// The line that names the folder shown.
 pub const FOLDER: &str = "Folder shown";
-/// The line that names what the confirm button would choose (where a name field goes when a new
-/// file can be granted).
 pub const CHOSEN: &str = "Chosen";
 pub const STATUS: &str = "File picker status";
 pub const LOADING: &str = "Loading…";
 pub const CHOOSE_FILE: &str = "Choose a file first.";
 pub const NO_FOLDERS: &str = "Files are not available here.";
-/// Type-ahead: letters typed within this long of each other make one prefix.
 pub const TYPE_AHEAD_NS: u64 = 1_000_000_000;
 
-/// The Program's folder listing for the picker (trusted, read-only: names and kinds, never
-/// contents). Called on a worker thread.
 pub trait Folders: Send + Sync {
-    /// Where the picker can start: home first, then the user's folders, the file system's root and
-    /// mounted volumes.
     fn places(&self) -> Vec<Place>;
-    /// The entries of folder `dir`, in any order; `Err` holds the message the picker shows.
     fn list(&self, dir: &Path) -> Result<Vec<Entry>, String>;
 }
 
-/// A place the picker offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub name: Arc<str>,
     pub path: PathBuf,
 }
 
-/// An entry of a folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub name: Arc<str>,
-    /// A folder (a link to one counts).
     pub folder: bool,
-    /// Bytes, for a file.
     pub size: u64,
-    /// When it last changed, in Unix seconds; 0 when unknown.
     pub modified: i64,
 }
 
-/// "Code editor wants to read and write a file" (`05u` #40: who asks and for what).
 pub fn heading(name: &str, mode: FileMode, scope: FileScope) -> String {
     let verb = match mode {
         FileMode::Read => "read",
@@ -103,7 +62,6 @@ pub fn heading(name: &str, mode: FileMode, scope: FileScope) -> String {
     format!("{name} wants to {verb} {what}")
 }
 
-/// What the grant gives, under the heading.
 pub fn explanation(name: &str, scope: FileScope) -> String {
     match scope {
         FileScope::File => format!("Only the file you choose here is shared with {name}."),
@@ -113,7 +71,6 @@ pub fn explanation(name: &str, scope: FileScope) -> String {
     }
 }
 
-/// The confirm button: "Open" to read, "Save" to read and write.
 pub fn confirm_caption(mode: FileMode) -> &'static str {
     match mode {
         FileMode::Read => look::tr(look::Tr::Open),
@@ -121,7 +78,6 @@ pub fn confirm_caption(mode: FileMode) -> &'static str {
     }
 }
 
-/// A file's size as the list shows it (decimal units: 1 KB is 1,000 bytes).
 pub fn size_text(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["KB", "MB", "GB", "TB", "PB"];
     if bytes < 1000 {
@@ -140,8 +96,6 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
-/// A modification time (seconds since 1970) as the list shows it: its local date, at `offset_s`
-/// seconds east of UTC (`World::local_offset_s`).
 pub fn date_text(secs: i64, offset_s: i32) -> String {
     if secs <= 0 {
         return String::new();
@@ -152,7 +106,6 @@ pub fn date_text(secs: i64, offset_s: i32) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// Natural order, ignoring case: "file2" before "file10".
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
     loop {
@@ -188,7 +141,6 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// Sorts a folder's entries as the list shows them: folders first, then natural order.
 pub fn sort(entries: &mut [Entry]) {
     entries.sort_by(|a, b| {
         b.folder
@@ -197,75 +149,50 @@ pub fn sort(entries: &mut [Entry]) {
     });
 }
 
-/// A folder's entries as listed, and which of them show.
 #[derive(Default)]
 struct Listing {
     entries: Vec<Entry>,
-    /// Indices into `entries` of the rows that show, in order.
     shown: Vec<u32>,
-    /// Why the folder could not be listed.
     error: Option<String>,
 }
 
-/// What a listing job brings back.
 struct Listed {
     dir: PathBuf,
     entries: Result<Vec<Entry>, String>,
-    /// The places, with the first listing.
     places: Option<Vec<Place>>,
-    /// The entry to choose when the job itself found which (a typed file's name).
     choose: Option<Arc<str>>,
 }
 
-/// The typed location's accessible name (a folder to show, or a file to choose).
 pub const LOCATION: &str = "Location";
-/// The new file's name, when the picker is asked for a file to create (`FileMode::Create`).
 pub const NAME: &str = "Name";
-/// The status when the name is not one a new file can take.
 pub const NAME_NEEDED: &str = "Type a name for the new file: one name, without / or . alone";
-/// The status when a file of that name is already in the folder.
 pub const NAME_TAKEN: &str = "A file with this name is already here";
 
-/// Whether `name` can be a new file's own name: not empty, not `.` or `..`, no `/` and no NUL,
-/// at most 255 bytes (what the Backend's create-only grant takes, Content's C-121).
 pub fn new_name(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\0']) && name.len() <= 255
 }
 
-/// The key Content gave the components' picker opener (`World::set_file_picker`, C-102): a picker hands
-/// over a choice only with it (`World::file_picked_with`).
 pub type Key = Rc<RefCell<Option<lince_content::files::PickerKey>>>;
 
-/// One open picker's state, kept apart from its rows.
 pub struct PickerState {
     pub item: Cell<ItemId>,
     pub ask: PickerAsk,
     pub folders: Option<Arc<dyn Folders>>,
-    /// The components' model: where each requester last chose ([`Model::last_folders`]).
     model: Rc<Model>,
     key: Key,
-    /// The folder shown.
     pub dir: Signal<Option<PathBuf>>,
-    /// The current folder has been listed successfully and can accept a confirmation.
     listing_ready: Signal<bool>,
     listing: RefCell<Listing>,
-    /// The new file's name field (`FileMode::Create`).
     pub name_field: Cell<Option<NodeIdx>>,
-    /// Bumped with each listing or filter: the rows that show read their entry again.
     pub generation: Signal<u64>,
-    /// How many entries show.
     pub count: Signal<u32>,
-    /// The entry chosen in the list (a position among those that show).
     pub selected: Signal<Option<u32>>,
     pub places: Signal<Vec<Place>>,
-    /// Entries whose names start with a dot show.
     pub hidden: Signal<bool>,
     pub status: Signal<Arc<str>>,
     job: Cell<Option<JobId>>,
     list: Cell<NodeIdx>,
-    /// The click count of the newest press on an entry (a double click opens it).
     clicks: Cell<u8>,
-    /// The type-ahead prefix, when its last letter came, and whether it matched nothing.
     typed: RefCell<(String, u64, bool)>,
     closed: Cell<bool>,
 }
@@ -302,14 +229,12 @@ impl PickerState {
         }
     }
 
-    /// The next typed letter starts a new prefix (a new listing does this too).
     pub fn restart_type_ahead(&self) {
         let mut t = self.typed.borrow_mut();
         t.0.clear();
         t.2 = false;
     }
 
-    /// The entry at position `i` among those that show.
     pub fn entry(&self, i: u32) -> Option<Entry> {
         let l = self.listing.borrow();
         l.shown
@@ -326,14 +251,11 @@ impl PickerState {
             .map(|p| p as u32)
     }
 
-    /// The path of the entry at position `i`.
     pub fn path_of(&self, w: &World, i: u32) -> Option<PathBuf> {
         let dir = w.peek(self.dir).flatten()?;
         self.entry(i).map(|e| dir.join(&*e.name))
     }
 
-    /// What the confirm button would choose now: the chosen file (File scope); the chosen folder,
-    /// else the folder shown (Folder scope).
     pub fn choice(&self, w: &World) -> Option<PathBuf> {
         let sel = w.peek(self.selected).flatten();
         match self.ask.scope {
@@ -350,12 +272,9 @@ impl PickerState {
 }
 
 thread_local! {
-    /// Closed pickers' ids, with the turn time they closed at (the Stage never recycles a
-    /// placement's row: the next picker takes a closed one's id, not in the turn that closed it).
     static FREE: RefCell<Vec<(ItemId, u64)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// An id for a new picker: a closed picker's, else a fresh one from the Stage's blocks.
 pub fn take_id(w: &mut World) -> ItemId {
     let now = w.now_ns;
     let reused = FREE.with(|f| {
@@ -368,8 +287,6 @@ pub fn take_id(w: &mut World) -> ItemId {
         .unwrap_or_else(lince_controls::screen::next_item)
 }
 
-/// Starts the first listing: the places, and the folder this requester last chose in, else the
-/// first place.
 pub fn start(w: &mut World, st: &Rc<PickerState>) {
     let Some(folders) = st.folders.clone() else {
         w.set(st.status, Arc::from(NO_FOLDERS));
@@ -410,8 +327,6 @@ pub fn start(w: &mut World, st: &Rc<PickerState>) {
     });
 }
 
-/// Lists `dir` on a worker and shows it; `select` names the entry to choose when it arrives (the
-/// folder just left, going up).
 pub fn go(w: &mut World, st: &Rc<PickerState>, dir: PathBuf, select: Option<Arc<str>>) {
     let Some(folders) = st.folders.clone() else {
         return;
@@ -428,11 +343,6 @@ pub fn go(w: &mut World, st: &Rc<PickerState>, dir: PathBuf, select: Option<Arc<
     });
 }
 
-/// A location the user typed (the Location field's Enter): a folder is shown; a file is chosen in
-/// the folder that holds it; `~` stands for the first place (home) and a relative path starts at
-/// the folder shown. Listed on a worker like any folder: when the path does not list, the folder
-/// above it is listed and its last part chosen, if it is there; otherwise the path's own error
-/// shows.
 pub fn go_typed(w: &mut World, st: &Rc<PickerState>, text: &str) {
     let t = text.trim();
     let Some(folders) = st.folders.clone().filter(|_| !t.is_empty()) else {
@@ -506,7 +416,6 @@ fn list_sorted(
     Ok(v)
 }
 
-/// Runs a listing job, replacing the one in flight.
 fn run(
     w: &mut World,
     st: &Rc<PickerState>,
@@ -530,7 +439,6 @@ fn run(
     st.job.set(Some(id));
 }
 
-/// A listing arrived: the folder, its entries and the status line.
 fn shown_listing(w: &mut World, st: &Rc<PickerState>, l: Listed, select: Option<Arc<str>>) {
     let ready = l.entries.is_ok();
     if let Some(p) = l.places {
@@ -555,8 +463,6 @@ fn shown_listing(w: &mut World, st: &Rc<PickerState>, l: Listed, select: Option<
     w.set(st.listing_ready, ready);
 }
 
-/// Recomputes which entries show (names starting with a dot only while hidden files show), keeps
-/// the chosen entry by name, and rebinds the rows in view.
 fn refilter(w: &mut World, st: &Rc<PickerState>, keep: Option<Arc<str>>) {
     let hidden = w.peek(st.hidden).unwrap_or(false);
     let n = {
@@ -594,7 +500,6 @@ fn refilter(w: &mut World, st: &Rc<PickerState>, keep: Option<Arc<str>>) {
     }
 }
 
-/// Chooses entry `i` and brings it into view.
 fn select(w: &mut World, st: &PickerState, i: Option<u32>) {
     w.set(st.selected, i);
     let list = st.list.get();
@@ -605,7 +510,6 @@ fn select(w: &mut World, st: &PickerState, i: Option<u32>) {
     }
 }
 
-/// Opens entry `i` (a double click, Return): a folder is shown; a file is chosen (File scope).
 fn activate(w: &mut World, st: &Rc<PickerState>, i: u32) {
     let Some(e) = st.entry(i) else { return };
     if e.folder {
@@ -618,7 +522,6 @@ fn activate(w: &mut World, st: &Rc<PickerState>, i: u32) {
     }
 }
 
-/// Shows the folder above the one shown, with the folder left chosen.
 fn up(w: &mut World, st: &Rc<PickerState>) {
     let Some(dir) = w.peek(st.dir).flatten() else {
         return;
@@ -631,8 +534,6 @@ fn up(w: &mut World, st: &Rc<PickerState>) {
     }
 }
 
-/// The confirm: hands the Stage what is chosen (right after the user's click or Return, which the
-/// Stage saw on the picker) and closes. Nothing chosen yet (File scope): the status says so.
 pub fn choose(w: &mut World, st: &Rc<PickerState>) {
     if st.closed.get() || w.peek(st.listing_ready) != Some(true) {
         return;
@@ -661,9 +562,6 @@ pub fn choose(w: &mut World, st: &Rc<PickerState>) {
     close(w, st);
 }
 
-/// The confirm of a picker asked for a file to create (`FileMode::Create`): the folder shown and
-/// the name typed — a name of its own, not taken in that folder — handed over as one path, for
-/// which the Program mints a create-only grant (the file is made by the requester's first save).
 fn choose_new(w: &mut World, st: &Rc<PickerState>) {
     let name = st
         .name_field
@@ -692,9 +590,6 @@ fn choose_new(w: &mut World, st: &Rc<PickerState>) {
     close(w, st);
 }
 
-/// Keeps `folder` as the one `requester` last chose in: at once in the model, so this session's
-/// next picker opens there, and for the Program to keep across restarts (`Op::FolderChosen`,
-/// EL-49). The same folder again changes nothing and asks nothing.
 fn remember(w: &mut World, m: &Model, requester: &Arc<str>, folder: PathBuf) {
     if w.untrack(|w| w.with(m.last_folders, |l| l.get(requester) == Some(&folder))) {
         return;
@@ -708,8 +603,6 @@ fn remember(w: &mut World, m: &Model, requester: &Arc<str>, folder: PathBuf) {
     });
 }
 
-/// Closes the picker (done, Cancel, Escape): its session ends — without a choice the requester
-/// hears it was cancelled — its rows go, and its id serves the next picker.
 pub fn close(w: &mut World, st: &PickerState) {
     if st.closed.replace(true) {
         return;
@@ -724,8 +617,6 @@ pub fn close(w: &mut World, st: &PickerState) {
     FREE.with(|f| f.borrow_mut().push((item, w.now_ns)));
 }
 
-/// The list's keys: Up, Down, Home, End, Page Up and Page Down move the choice; Return opens it;
-/// Backspace or Alt+Up shows the folder above; Escape cancels.
 fn list_key(w: &mut World, st: &Rc<PickerState>, ks: u32, mods: Mods, repeat: bool) -> bool {
     let n = w.peek(st.count).unwrap_or(0);
     let sel = w.peek(st.selected).flatten();
@@ -775,12 +666,8 @@ fn list_key(w: &mut World, st: &Rc<PickerState>, ks: u32, mods: Mods, repeat: bo
     true
 }
 
-/// The keypad's Enter.
 pub const KP_ENTER: u32 = 0xff8d;
 
-/// Typed letters on the list choose the first entry whose name starts with them, ignoring case (the
-/// letters typed within [`TYPE_AHEAD_NS`] of each other make one prefix). One pass over the names
-/// that show, allocating nothing; a prefix that matched nothing is not looked for again longer.
 fn type_ahead(w: &mut World, st: &PickerState, text: &str) -> bool {
     let now = w.now_ns;
     let prefix = {
@@ -809,7 +696,6 @@ fn type_ahead(w: &mut World, st: &PickerState, text: &str) -> bool {
     true
 }
 
-/// Whether `name` starts with `prefix` (already lower case), ignoring case.
 fn starts_with_folded(name: &str, prefix: &str) -> bool {
     if name.is_ascii() && prefix.is_ascii() {
         return name.len() >= prefix.len()
@@ -819,7 +705,6 @@ fn starts_with_folded(name: &str, prefix: &str) -> bool {
     prefix.chars().all(|c| n.next() == Some(c))
 }
 
-/// A button of the picker: a bordered control whose Escape cancels.
 fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -844,7 +729,6 @@ fn escape_cancels(w: &mut World, n: NodeIdx, st: &Rc<PickerState>) {
     });
 }
 
-/// Paints entry row `row` chosen or not.
 fn paint_row(w: &mut World, row: NodeIdx, on: bool) {
     w.set_visual(
         row,
@@ -864,8 +748,6 @@ fn paint_row(w: &mut World, row: NodeIdx, on: bool) {
     w.sem_dirty.insert(row);
 }
 
-/// The picker's builder: the screen behind dimmed, and a card with who asks and for what, the
-/// places, the folder shown, its entries, what is chosen, the status line, Cancel and the confirm.
 pub fn picker(st: Rc<PickerState>) -> lince_content::world::Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| build(w, item, root, &st))
 }
@@ -1184,8 +1066,6 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
     w.on_cleanup(move |_w| s.list.set(NIL));
 }
 
-/// One entry's row: its name (a folder's ends in "/"), then its size or "Folder", and its date. A
-/// press chooses it; a double click opens it.
 fn entry_row(w: &mut World, list: NodeIdx, index: Signal<u32>, st: &Rc<PickerState>) -> NodeIdx {
     let row = w.owner_node(
         list,
@@ -1288,7 +1168,6 @@ fn entry_row(w: &mut World, list: NodeIdx, index: Signal<u32>, st: &Rc<PickerSta
     row
 }
 
-/// The chosen row is restyled when the choice moves: the old and the new rows only, if they show.
 pub fn follow_selection(w: &mut World, st: &Rc<PickerState>) {
     let s = st.clone();
     let mut was: Option<u32> = None;
@@ -1311,7 +1190,6 @@ pub fn follow_selection(w: &mut World, st: &Rc<PickerState>) {
     });
 }
 
-/// `s` cut from the left to `n` characters, with "…" in front.
 fn cut_left(s: &str, n: usize) -> String {
     let k = s.chars().count();
     if k <= n {

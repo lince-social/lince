@@ -1,11 +1,3 @@
-//! Revisioned takeoffs with exact measures (stage 063, Workspace 11.T05, D11.7 step two, D10.9):
-//! earlier takeoffs kept by revision so an old and a new one can be read side by side
-//! ([`Revisions`], [`compare`]), and fixture B50, a door set of exact parts ([`door_set`]).
-//!
-//! The exact measures themselves reach the rows of [`super::Takeoff`] through
-//! [`super::Takeoff::sync_exact`]: the kernel measures each history once, and a line's
-//! [`super::Provenance`] names the history it was measured from.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_scene::doc::finish::{Feature, Shape};
@@ -15,18 +7,14 @@ use lince_scene::ids::{ObjectId, RevisionId, SlotId};
 use super::{Row, Table};
 use crate::digest::Digest;
 
-/// Takeoffs kept by revision, oldest first, at most [`Revisions::LIMIT`]: an earlier takeoff
-/// stays readable after the edit that replaced it.
 #[derive(Clone, Debug, Default)]
 pub struct Revisions {
     tables: Vec<Table>,
 }
 
 impl Revisions {
-    /// The most takeoffs kept; the oldest goes first.
     pub const LIMIT: usize = 32;
 
-    /// Keeps `table` unless it is the latest kept already; whether it was kept.
     pub fn keep(&mut self, table: Table) -> bool {
         if self.tables.last() == Some(&table) {
             return false;
@@ -38,7 +26,6 @@ impl Revisions {
         true
     }
 
-    /// The latest takeoff kept at `revision`.
     pub fn get(&self, revision: Digest) -> Option<&Table> {
         self.tables.iter().rev().find(|t| t.revision == revision)
     }
@@ -47,7 +34,6 @@ impl Revisions {
         self.tables.last()
     }
 
-    /// The takeoff kept before the latest.
     pub fn previous(&self) -> Option<&Table> {
         self.tables
             .len()
@@ -64,7 +50,6 @@ impl Revisions {
     }
 }
 
-/// One line that differs between two takeoffs: absent on one side when only the other lists it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Delta {
     pub definition: RevisionId,
@@ -72,7 +57,6 @@ pub struct Delta {
     pub after: Option<Row>,
 }
 
-/// The lines that differ between `old` and `new`, by definition key, ascending.
 pub fn compare(old: &Table, new: &Table) -> Vec<Delta> {
     let before: BTreeMap<RevisionId, Row> = old.rows.iter().copied().collect();
     let after: BTreeMap<RevisionId, Row> = new.rows.iter().copied().collect();
@@ -92,9 +76,6 @@ pub fn compare(old: &Table, new: &Table) -> Vec<Delta> {
         .collect()
 }
 
-/// Fixture B50 (contract 11's door, panel and mounting example): four door panels and eight
-/// mounting brackets as exact parts, two brackets on each panel, and two handle pairs, each a
-/// definition of two handles with no exact history.
 #[derive(Clone, Debug)]
 pub struct DoorSet {
     pub doc: Document,
@@ -102,12 +83,10 @@ pub struct DoorSet {
     pub bracket: RevisionId,
     pub handle: RevisionId,
     pub handle_pair: RevisionId,
-    /// The panels' placements, in the order they stand along x.
     pub panels: Vec<SlotId>,
     pub brackets: Vec<SlotId>,
 }
 
-/// A door panel: a plain block 900 mm wide, 40 mm thick and 2100 mm tall.
 pub fn panel_shape() -> Shape {
     Shape {
         features: vec![Feature::Block {
@@ -117,7 +96,6 @@ pub fn panel_shape() -> Shape {
     }
 }
 
-/// A panel of `thickness` metres: another history of the panel (stage 063's ambiguous case).
 pub fn panel_of(thickness: f64) -> Shape {
     Shape {
         features: vec![Feature::Block {
@@ -127,7 +105,6 @@ pub fn panel_of(thickness: f64) -> Shape {
     }
 }
 
-/// A mounting bracket: a 120 × 40 × 6 mm plate with two 8 mm holes at a 60 mm pitch.
 pub fn bracket_shape() -> Shape {
     Shape {
         features: vec![
@@ -144,7 +121,6 @@ pub fn bracket_shape() -> Shape {
     }
 }
 
-/// A part definition named `name` holding `slots`.
 fn part(name: &str, slots: BTreeMap<SlotId, Slot>) -> Definition {
     Definition {
         part: ObjectId::generate(),
@@ -157,7 +133,6 @@ fn part(name: &str, slots: BTreeMap<SlotId, Slot>) -> Definition {
     }
 }
 
-/// A placement of the door panel `x` metres along, carrying its exact history.
 pub fn panel_placement(panel: RevisionId, x: f64) -> Placement {
     Placement {
         shape: Some(panel_shape()),
@@ -172,7 +147,6 @@ pub fn panel_placement(panel: RevisionId, x: f64) -> Placement {
     }
 }
 
-/// Builds fixture B50.
 pub fn door_set() -> DoorSet {
     let mut doc = Document::new();
     let (panel, bracket, handle, handle_pair) = (

@@ -1,33 +1,14 @@
-//! Allocation of prim ranges inside arena blocks (design: `04c` C2.1 `PrimArena`).
-//!
-//! Each thread that encodes prims owns an allocator over its own blocks: Content for content
-//! chunks, the Stage for the streams it encodes itself.
-//!
-//! DECISIONS.md D-06: best fit over two ordered maps instead of TLSF. TLSF keeps its free-list
-//! links and boundary tags inside the managed memory; here that memory is write-only GPU-mapped
-//! memory that must not be read back, so the bookkeeping lives on the CPU. With a few hundred
-//! free ranges, an ordered lookup costs tens of nanoseconds and fragments less than a
-//! segregated first fit.
-
 use crate::scene::types::BLOCK_PRIMS;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A run of prims in one arena block (part of the contract with Content).
 pub use lince_wire::gpu::ArenaRange;
 
-/// Best-fit allocator of prim ranges.
-///
-/// Invariants: `by_addr` and `by_size` describe the same set of free ranges; free ranges of one
-/// block never touch (touching ranges are merged on free).
 #[derive(Debug, Default)]
 pub struct RangeAlloc {
-    /// (block, first) → count.
     by_addr: BTreeMap<(u16, u32), u32>,
-    /// (count, block, first).
     by_size: BTreeSet<(u32, u16, u32)>,
     free_prims: u64,
     blocks: u32,
-    /// Prims of every block added.
     capacity: u64,
 }
 
@@ -36,12 +17,10 @@ impl RangeAlloc {
         Self::default()
     }
 
-    /// Makes a whole block available.
     pub fn add_block(&mut self, block: u16) {
         self.add_block_of(block, BLOCK_PRIMS);
     }
 
-    /// Makes a block of `prims` prims available (render's DR-71: first blocks are smaller).
     pub fn add_block_of(&mut self, block: u16, prims: u32) {
         let prims = prims.min(BLOCK_PRIMS);
         if prims > 0 {
@@ -55,7 +34,6 @@ impl RangeAlloc {
         self.blocks
     }
 
-    /// Prims of every block added.
     pub fn capacity(&self) -> u64 {
         self.capacity
     }
@@ -64,7 +42,6 @@ impl RangeAlloc {
         self.free_prims
     }
 
-    /// A stream cannot straddle two free ranges, even in the same block.
     pub(crate) fn can_fit(&self, count: u32) -> bool {
         count == 0 || self.by_size.last().is_some_and(|&(len, ..)| len >= count)
     }
@@ -81,7 +58,6 @@ impl RangeAlloc {
         self.free_prims -= count as u64;
     }
 
-    /// Takes the smallest free range that holds `count` prims. `None` when no block has room.
     pub fn alloc(&mut self, count: u32) -> Option<ArenaRange> {
         if count == 0 {
             return Some(ArenaRange::EMPTY);
@@ -98,7 +74,6 @@ impl RangeAlloc {
         })
     }
 
-    /// Returns a range. The caller guarantees no frame in flight still draws it (invariant G5).
     pub fn free(&mut self, r: ArenaRange) {
         if r.count == 0 {
             return;

@@ -1,7 +1,3 @@
-//! The window run's measured workloads (`--features measure`): the script's pointer, wheel and
-//! key input, the phases it times, the layout's rest, the frames and overruns of each phase, the
-//! per-second timeline of the programs' surfaces, and the threads' CPU from `/proc`.
-
 use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,7 +16,6 @@ use crate::programs;
 mod press;
 pub(super) use press::PressTraces;
 
-/// One scripted interaction and when it ran.
 #[derive(Clone, Copy)]
 pub(super) struct Phase {
     pub(super) name: &'static str,
@@ -41,12 +36,8 @@ pub(super) fn quantiles(mut v: Vec<f64>) -> serde_json::Value {
     serde_json::json!({ "p50": at(0.5), "p95": at(0.95), "p99": at(0.99), "max": at(1.0) })
 }
 
-/// Latch to flip at least this long with nothing presented: the nested host's timeout for a frame
-/// the host compositor never acknowledged (its window was not being shown).
 pub(super) const HIDDEN_FLIP_NS: u64 = 900_000_000;
 
-/// The frames of `phase` the host compositor never showed (P-34): a phase with any measured
-/// nothing about its frames, and the measuring script runs it again.
 pub(super) fn hidden_frames(frames: &[FrameRec], phase: &Phase) -> usize {
     frames
         .iter()
@@ -59,8 +50,6 @@ pub(super) fn hidden_frames(frames: &[FrameRec], phase: &Phase) -> usize {
         .count()
 }
 
-/// Frames of one phase: how many, how many on time (over frames, and over the vblanks of the
-/// phase as the Stage counts it, stage D-34), Stage CPU and GPU time.
 pub(super) fn phase_record(
     frames: &[FrameRec],
     overruns: &[lince_stage::watchdog::Overrun],
@@ -114,13 +103,6 @@ pub(super) fn phase_record(
     })
 }
 
-/// The run second by second from `t0` (the process's start): the Stage's frames (latched in the
-/// second: how many, late ones by their cause, the Stage thread's compose CPU, latch to
-/// presentation at worst), the watchdog's overruns, and the glue's events of the programs' busiest
-/// surface (a video player's video: commits, new buffers, releases, frame callbacks answered; the
-/// buffers lince-interface held at the second's end and the longest it held one released in it; each
-/// new buffer's commit to the presentation of the first frame latched after it, median and worst).
-/// What tells whether a program lost frames because lince-interface was late or held its buffers.
 pub(super) fn timeline(
     frames: &[FrameRec],
     overruns: &[lince_stage::watchdog::Overrun],
@@ -194,12 +176,6 @@ pub(super) fn timeline(
     serde_json::Value::Array(rows)
 }
 
-/// The busiest program surface frame by frame (a video player's video): for each frame callback
-/// answered, its time (ms from `t0`) and the vblank of the latch that answered it (the frames'
-/// count of periods from `t0`), the next new buffer's arrival after it (ms), how long before the
-/// next latch after the callback that buffer arrived (ms; negative: it missed that latch), the
-/// vblank of the first latch after the buffer, and when the buffer before it was released,
-/// relative to the buffer's arrival (ms). Rows `[t, vblank, gap, lead, latched, prev_release]`.
 pub(super) fn video_trace(
     frames: &[FrameRec],
     glue: Option<&programs::GlueEvents>,
@@ -263,8 +239,6 @@ pub(super) fn video_trace(
     serde_json::json!({ "surface": sf, "fields": ["t_ms", "answered_vblank", "gap_ms", "lead_ms", "latched_vblank", "prev_release_ms"], "rows": rows })
 }
 
-/// A position along a back-and-forth sweep: from 0 out to +`amp`, back through 0 to −`amp`,
-/// and again, at `speed` per second.
 pub(super) fn triangle(t: f64, speed: f64, amp: f64) -> f64 {
     let p = (t * speed).rem_euclid(4.0 * amp);
     if p < amp {
@@ -276,10 +250,8 @@ pub(super) fn triangle(t: f64, speed: f64, amp: f64) -> f64 {
     }
 }
 
-/// A card's box: its centre and size, world units.
 pub(super) type CardBox = ([f64; 2], [f32; 2]);
 
-/// The window's output, for pointer positions: device px and the output's scale.
 pub(super) struct Screen {
     pub(super) size: [u32; 2],
     pub(super) scale: f32,
@@ -310,7 +282,6 @@ impl Screen {
         ]
     }
 
-    /// A point on screen over no card (the background: a press there pans), nearest the centre.
     pub(super) fn background(
         &self,
         cards: &[CardBox],
@@ -346,7 +317,6 @@ impl Screen {
         None
     }
 
-    /// The screen centre of the card whose centre is nearest `aim`.
     pub(super) fn card_near(
         &self,
         cards: &[CardBox],
@@ -364,8 +334,6 @@ impl Screen {
     }
 }
 
-/// Each wheel step: the first frame latched at or after it was sent — its latency to
-/// presentation and whether it was late — with quantiles over the steps.
 pub(super) fn zoom_steps(frames: &[FrameRec], sent: &[lince_wire::Ns]) -> serde_json::Value {
     let steps: Vec<(f64, bool)> = sent
         .iter()
@@ -385,9 +353,6 @@ pub(super) fn zoom_steps(frames: &[FrameRec], sent: &[lince_wire::Ns]) -> serde_
     })
 }
 
-/// The Stage's view of Dynamics: each change (awake, or at rest: a settled snapshot) and when it
-/// came, for the time the layout takes to come to rest. The thread parks; the Stage unparks it on
-/// each change (`StageStatus::dyn_watch`, P-34).
 pub(super) struct RestWatch {
     log: Arc<Mutex<Vec<(Ns, bool)>>>,
     stop: Arc<AtomicBool>,
@@ -427,7 +392,6 @@ impl RestWatch {
         self.log.lock().map(|l| l.clone()).unwrap_or_default()
     }
 
-    /// When the layout came to rest after `after` (see [`rested`]), waiting at most `cap`.
     pub(super) fn wait(&self, after: Ns, cap: Duration) -> Option<Ns> {
         let deadline = Instant::now() + cap;
         loop {
@@ -449,11 +413,8 @@ impl RestWatch {
     }
 }
 
-/// At rest means at rest this long: a world that sleeps and wakes again at once has not settled.
 pub(super) const REST_HOLD_NS: u64 = 500_000_000;
 
-/// The first stretch at rest after `after` that lasted `hold_ns` (or lasts until `now` for that
-/// long), from the log of changes; its start, or `after` when the stretch began before it.
 pub(super) fn rested(log: &[(Ns, bool)], after: Ns, now: Ns, hold_ns: u64) -> Option<Ns> {
     let mut awake = log
         .iter()
@@ -476,8 +437,6 @@ pub(super) fn rested(log: &[(Ns, bool)], after: Ns, now: Ns, hold_ns: u64) -> Op
     (!awake && now.saturating_sub(since) >= hold_ns).then_some(since)
 }
 
-/// Every card's item and box, from the Stage's items: ids from 0 up (the Stage numbers its items
-/// in order), in chunks, until a chunk has none; `skip` are the items that are not cards.
 pub(super) fn card_boxes(
     ctl: &mut lince_wire::Sender<StageCtl>,
     skip: &[u32],
@@ -511,7 +470,6 @@ pub(super) fn card_boxes(
     }
 }
 
-/// The box whose centre is nearest `aim`.
 pub(super) fn nearest(cards: &[CardBox], aim: [f64; 2]) -> Option<CardBox> {
     cards.iter().copied().min_by(|(a, _), (b, _)| {
         let d = |p: &[f64; 2]| (p[0] - aim[0]).powi(2) + (p[1] - aim[1]).powi(2);
@@ -519,7 +477,6 @@ pub(super) fn nearest(cards: &[CardBox], aim: [f64; 2]) -> Option<CardBox> {
     })
 }
 
-/// The centre of the cards' centres.
 pub(super) fn centroid(cards: &[CardBox]) -> Option<[f64; 2]> {
     if cards.is_empty() {
         return None;
@@ -531,8 +488,6 @@ pub(super) fn centroid(cards: &[CardBox]) -> Option<[f64; 2]> {
     ])
 }
 
-/// The camera's centre x under the Stage's sweep (`StageCtl::Sweep`) `t_s` seconds after it began
-/// from `start`: back and forth between `x0` and `x1` at `speed` units a second.
 pub(super) fn sweep_at(x0: f64, x1: f64, speed: f64, start: f64, t_s: f64) -> f64 {
     let span = (x1 - x0).abs().max(1e-9);
     let lo = x0.min(x1);
@@ -540,13 +495,10 @@ pub(super) fn sweep_at(x0: f64, x1: f64, speed: f64, start: f64, t_s: f64) -> f6
     lo + if m <= span { m } else { 2.0 * span - m }
 }
 
-/// The pictures of `--images`: a grid of 10 columns below the terminal and the editor, each
-/// 320 × 180 units, 20 apart, from this top-left corner.
 pub(super) const IMAGES_AT: [f64; 2] = [-1_700.0, 12_000.0];
 pub(super) const IMAGE_SIZE: [f32; 2] = [320.0, 180.0];
 pub(super) const IMAGE_COLUMNS: u32 = 10;
 
-/// The centre of picture `i` of the grid.
 pub(super) fn image_centre(i: u32) -> [f64; 2] {
     let (col, row) = (f64::from(i % IMAGE_COLUMNS), f64::from(i / IMAGE_COLUMNS));
     [
@@ -555,14 +507,8 @@ pub(super) fn image_centre(i: u32) -> [f64; 2] {
     ]
 }
 
-/// The least scale the pictures are shown at: above the Stage's Live threshold (its
-/// `thresholds::LIVE_SCALE`, 0.45), where Content builds each picture whole; below it a summary
-/// shows a thumbnail of at most 128 px (Content's C-107), which is not what this workload measures.
 pub(super) const IMAGES_MIN_ZOOM: f64 = 0.5;
 
-/// The camera on a grid of `n` pictures for a screen of `size` logical px: the whole grid when it
-/// fits at a scale Content draws pictures at, else its top-left part at [`IMAGES_MIN_ZOOM`]; with
-/// how many pictures the screen then shows whole.
 pub(super) fn images_camera(n: u32, size: [f64; 2]) -> ([f64; 2], f64, u32) {
     let rows = n.div_ceil(IMAGE_COLUMNS).max(1);
     let (w, h) = (
@@ -582,14 +528,10 @@ pub(super) fn images_camera(n: u32, size: [f64; 2]) -> ([f64; 2], f64, u32) {
     (centre, z, shown.max(1))
 }
 
-/// The code editor of `--editor`: right of the terminal, unsaved.
 pub(super) const EDITOR_AT: [f64; 2] = [1_500.0, 11_000.0];
 pub(super) const EDITOR_SIZE: [f32; 2] = [1_000.0, 700.0];
-/// Lines of the editor's generated document.
 pub(super) const EDITOR_LINES: usize = 100_000;
 
-/// A Rust-like document of `lines` lines (comments, functions, strings, numbers): the editor's
-/// text-heavy workload.
 pub(super) fn editor_text(lines: usize) -> String {
     let mut s = String::with_capacity(lines * 40);
     for i in 0..lines {
@@ -614,12 +556,9 @@ pub(super) fn editor_text(lines: usize) -> String {
     s
 }
 
-/// The terminal of `--terminal`: below the relation Area and the echo card, 100 × 30 cells of the
-/// monospace face at 14 px (8.4 × 18.3 px each), unsaved.
 pub(super) const TERM_AT: [f64; 2] = [0.0, 11_000.0];
 pub(super) const TERM_SIZE: [f32; 2] = [860.0, 560.0];
 
-/// The evdev code of a lowercase letter, a digit, a space or Return (`input-event-codes.h`).
 pub(super) fn key_code(c: char) -> Option<u32> {
     const LETTERS: [u32; 26] = [
         30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17,
@@ -635,8 +574,6 @@ pub(super) fn key_code(c: char) -> Option<u32> {
     }
 }
 
-/// A key without text (Delete, Tab, Return, Space) pressed and released through the Stage's key
-/// path: its keysym and evdev code.
 pub(super) fn press_key(ctl: &mut lince_wire::Sender<StageCtl>, keysym: u32, code: u32) {
     let text: Option<Box<str>> = (keysym == 0x20).then(|| " ".into());
     ctl.flush();
@@ -661,7 +598,6 @@ pub(super) fn press_key(ctl: &mut lince_wire::Sender<StageCtl>, keysym: u32, cod
     });
 }
 
-/// One key pressed and released through the Stage's key path: a character as typed, or Return.
 pub(super) fn type_key(ctl: &mut lince_wire::Sender<StageCtl>, ch: char) {
     let Some(code) = key_code(ch) else { return };
     let (keysym, text): (u32, Option<Box<str>>) = if ch == '\r' {
@@ -692,19 +628,13 @@ pub(super) fn type_key(ctl: &mut lince_wire::Sender<StageCtl>, ch: char) {
     });
 }
 
-/// Each keystroke: the first frame latched at or after it was sent — its latency to
-/// presentation and whether it was late (local echo, `05o`: p95 ≤ 33.4 ms).
 pub(super) fn echo_record(frames: &[FrameRec], sent: &[lince_wire::Ns]) -> serde_json::Value {
     zoom_steps(frames, sent)
 }
 
-/// How long the scripts wait for the layout to come to rest.
 pub(super) const REST_CAP: Duration = Duration::from_secs(40);
-/// `--switch`'s rest sample comes at least this long after the run's start: after the start-up
-/// trim (P-58), so it shows the program at rest, not the start-up's garbage.
 pub(super) const REST_AFTER_START_NS: u64 = 10_000_000_000;
 
-/// The inputs of `phase` with their latency split, as the Stage traced them (DS-24).
 pub(super) fn take_latency(
     ctl: &mut lince_wire::Sender<StageCtl>,
     phase: Option<&Phase>,
@@ -727,8 +657,6 @@ pub(super) fn take_latency(
     )
 }
 
-/// Per input class: how many inputs, how many reached a frame, each part of their latency, and
-/// how many lost a whole period between submit and flip.
 pub(super) fn latency_record(
     traced: &lince_stage::input::latency::Traced,
     period_ns: u64,
@@ -768,8 +696,6 @@ pub(super) fn latency_record(
         .into()
 }
 
-/// Each thread of this process: its name, CPU time and the times it went to sleep and woke
-/// (voluntary context switches), from `/proc`.
 pub(crate) struct ProcSample {
     timers: std::collections::BTreeMap<String, u64>,
     workers: std::collections::BTreeMap<&'static str, u64>,
@@ -815,9 +741,6 @@ impl ProcSample {
         }
     }
 
-    /// CPU milliseconds and wakeups per second since `before`, in all and by thread name (threads
-    /// that existed at both samples). The program's own rest watch (it wakes only when the
-    /// layout wakes or rests, P-34) is reported apart and left out of the totals.
     pub(crate) fn since(&self, before: &ProcSample) -> serde_json::Value {
         let secs = self.at.duration_since(before.at).as_secs_f64().max(1e-9);
         let mut by: std::collections::BTreeMap<String, (f64, f64)> =
@@ -858,7 +781,6 @@ impl ProcSample {
     }
 }
 
-/// The camera of the first view to `centre` at `zoom`.
 pub(super) fn step_camera(ctl: &mut lince_wire::Sender<StageCtl>, centre: [f64; 2], zoom: f64) {
     ctl.flush();
     ctl.send(StageCtl::Camera {
@@ -869,7 +791,6 @@ pub(super) fn step_camera(ctl: &mut lince_wire::Sender<StageCtl>, centre: [f64; 
     ctl.flush();
 }
 
-/// One item's box now.
 pub(super) fn item_box(ctl: &mut lince_wire::Sender<StageCtl>, item: u32) -> Option<CardBox> {
     let (reply, answer) = mpsc::channel();
     ctl.send(StageCtl::ItemBox { item, reply });
@@ -877,8 +798,6 @@ pub(super) fn item_box(ctl: &mut lince_wire::Sender<StageCtl>, item: u32) -> Opt
     answer.recv_timeout(Duration::from_secs(1)).ok().flatten()
 }
 
-/// The first output's picture as the Stage last composed it, written as a binary PPM (`P6`) at
-/// `path` (`--snapshot`): outside the measured phases (the Stage waits for its GPU to read it).
 pub(super) fn snapshot(
     ctl: &mut lince_wire::Sender<StageCtl>,
     status: &StageStatus,
@@ -905,9 +824,6 @@ pub(super) fn snapshot(
     std::fs::write(path, ppm)
 }
 
-/// The centre of the toolbar's Edit toggle (its first control, 4 px in from its bottom-left) for
-/// the toolbar's box (centre, size): where a press reaches the toolbar, which is transparent
-/// between its controls.
 pub(super) fn toggle_at(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
     use lince_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
     let (left, bottom) = (
@@ -920,9 +836,6 @@ pub(super) fn toggle_at(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
     ]
 }
 
-/// A point of the toolbar's body (box: centre, size) between its Edit toggle and its next control,
-/// at the row's middle height: in edit mode a press there selects and moves the toolbar (its box is
-/// its body in edit mode only, stage DS-38); outside edit mode it passes through.
 pub(super) fn body_gap(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
     use lince_workspace::toolbar::{EDIT_W, PAD, ROW_H};
     let (left, bottom) = (
@@ -935,7 +848,6 @@ pub(super) fn body_gap(centre: [f64; 2], size: [f32; 2]) -> [f64; 2] {
     ]
 }
 
-/// The item that has the keyboard, as the Stage has it.
 pub(super) fn keyboard_focus(ctl: &mut lince_wire::Sender<StageCtl>) -> Option<u32> {
     let (reply, answer) = mpsc::channel();
     ctl.send(StageCtl::HitProbe { item: 0, reply });
@@ -946,8 +858,6 @@ pub(super) fn keyboard_focus(ctl: &mut lince_wire::Sender<StageCtl>) -> Option<u
         .and_then(|p| p.focus_item)
 }
 
-/// The first output's size in logical px, as the Stage has it now (the host compositor may have
-/// resized the window since the start).
 pub(super) fn logical_output(ctl: &mut lince_wire::Sender<StageCtl>) -> Option<[f32; 2]> {
     let (reply, answer) = mpsc::channel();
     ctl.send(StageCtl::Outputs { reply });
@@ -958,9 +868,6 @@ pub(super) fn logical_output(ctl: &mut lince_wire::Sender<StageCtl>) -> Option<[
     Some([o.width as f32 / s, o.height as f32 / s])
 }
 
-/// The default elements as the Stage holds them: each one's kind and box (centre and size,
-/// logical px) and, for one pinned to the screen without filling it, where its saved pin puts it
-/// on the output as it is now and whether it is there (the restart check, P-31).
 pub(super) fn elements_record(
     ctl: &mut lince_wire::Sender<StageCtl>,
     placed: &[crate::elements::Placed],
@@ -984,7 +891,6 @@ pub(super) fn elements_record(
     serde_json::json!({ "output": size, "pinned_as_saved": all, "list": list })
 }
 
-/// The boxes without their items.
 pub(super) fn strip(boxes: &[(u32, CardBox)]) -> Vec<CardBox> {
     boxes.iter().map(|(_, b)| *b).collect()
 }
@@ -1109,8 +1015,6 @@ mod tests {
         assert!((sweep_at(0.0, 100.0, 10.0, 500.0, 0.0) - 100.0).abs() < 1e-9);
     }
 
-    /// The pictures' camera never goes below the scale Content draws pictures at: the whole grid
-    /// when it fits (a large screen), else its top-left part, counting the pictures shown whole.
     #[test]
     fn the_pictures_camera_keeps_them_drawn() {
         let (_, z, shown) = images_camera(100, [3_840.0, 2_160.0]);

@@ -1,10 +1,3 @@
-//! Stored visibility rules and their wire format.
-//!
-//! A [Policy] allows a principal when at least one inclusion matches and no
-//! exclusion matches. [Condition] intersects identities with a proximity range.
-//! [Decision] retains the matching condition indices and the most precise admitted
-//! radius. The [plan] module makes these rules available in timed audience stages.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -13,11 +6,8 @@ use crate::location::Choice;
 pub mod plan;
 mod rules;
 
-/// Maximum total inclusion and exclusion rules in one policy.
 pub const MAX_CONDITIONS: usize = 64;
-/// Maximum number of Organs or Persons in either list of a condition.
 pub const MAX_ORGANS_PER_CONDITION: usize = 64;
-/// Maximum encoded policy size.
 pub const MAX_POLICY_BYTES: usize = 12 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -29,7 +19,6 @@ pub enum Data {
 }
 
 impl Data {
-    /// Returns the stable wire name for this visibility domain.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Record => "record",

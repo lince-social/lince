@@ -1,6 +1,3 @@
-//! Resolve a boundary for each occurrence, then materialize only the
-//! selected branches. An inherited policy configures a child. It never
-//! adds a second producer or a second instance of that child's load.
 mod boundary;
 use super::{
     Consumer, Dependencies, Domain, Error, Need, Policy, Resolved, Selection, resolve,
@@ -14,9 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Branch {
     pub path: Vec<String>,
     pub circuit: Policy,
-    /// Common identity for branches whose terminals must be solved together.
     pub group: String,
-    /// The elements of this occurrence in its group's node and element space.
     pub elements: Vec<Element>,
 }
 
@@ -29,15 +24,12 @@ pub struct Owner {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Dispatch {
     pub demand: Resolved,
-    /// Open ancestors for navigation, without making them output producers.
     pub opened: BTreeSet<Vec<String>>,
     pub providers: BTreeMap<Need, Owner>,
     pub loads: BTreeMap<String, BTreeMap<ElementId, (String, Element)>>,
     terminals: BTreeMap<String, (String, Element)>,
 }
 impl Dispatch {
-    /// Collect the substituted loads once each. Never issue a second solve
-    /// just to inspect the current or supply power.
     pub fn terminal_readings(
         &self,
         solved: &BTreeMap<String, Group>,
@@ -72,8 +64,6 @@ impl Dispatch {
         }
         boundary::readings(&self.terminals, solved)
     }
-    /// Exactly one solve for every requested coupled group. A disconnected
-    /// network is a mapping error, not an invitation to drop some islands.
     pub fn solve(
         &self,
         authority: u64,
@@ -116,8 +106,6 @@ pub fn dispatch(
     )
 }
 
-/// Bind the approved reductions as part of preparation. No part of a new
-/// group is published until every dependency and terminal has been checked.
 pub fn dispatch_with(
     default: &Policy,
     choices: &[(Vec<String>, Policy)],

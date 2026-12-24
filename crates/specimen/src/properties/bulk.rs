@@ -1,5 +1,3 @@
-//! Density from a balance and a volume measurement at stated conditions.
-//! The two input gradients propagate their covariance through the quotient.
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Measurement {
@@ -69,7 +67,6 @@ impl Measurement {
             sigma_kg_m3: sigma,
         })
     }
-    /// The candidate readings must have independent measurement errors between runs.
     pub fn compare(&self, other: &Self) -> Result<String, String> {
         if self.material != other.material || self.conditions != other.conditions {
             return Err("different material or conditions".into());

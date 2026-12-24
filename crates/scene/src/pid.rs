@@ -1,30 +1,19 @@
-//! Persistent ids.
-
 use std::cell::Cell;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// A persistent id: saved, shared between devices, written in the journal (`02a` §2.1).
-///
-/// The layout is that of a version-7 UUID: 48 bits of Unix time in milliseconds, so ids sort by
-/// creation time; a 12-bit counter that keeps ids made by one process strictly increasing within
-/// a millisecond; 62 random bits that keep ids from different processes and devices apart.
-/// Runtime handles (rows, slots) are never saved; only `Pid`s are (R17).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Pid(pub u128);
 
 impl Pid {
-    /// The nil id: "no entity". Settings keyed by it are global.
     pub const NIL: Pid = Pid(0);
 
-    /// A fresh id, strictly greater than every id this process made before.
     pub fn generate() -> Pid {
         let (ms, counter) = next_stamp();
         Pid::from_parts(ms, counter, random_62())
     }
 
-    /// Assembles an id from its time, counter and random parts.
     pub fn from_parts(unix_ms: u64, counter: u16, random: u64) -> Pid {
         let ms = u128::from(unix_ms & 0xFFFF_FFFF_FFFF);
         let counter = u128::from(counter & 0x0FFF);
@@ -32,18 +21,14 @@ impl Pid {
         Pid(ms << 80 | 0x7 << 76 | counter << 64 | 0b10 << 62 | random)
     }
 
-    /// Whether this is [`Pid::NIL`].
     pub fn is_nil(self) -> bool {
         self.0 == 0
     }
 
-    /// The creation time in Unix milliseconds, for ids made by [`Pid::generate`].
     pub fn unix_ms(self) -> u64 {
         (self.0 >> 80) as u64
     }
 
-    /// The id a 26-digit Crockford ULID spells (the text ids of the first model format, after
-    /// their prefix); `None` for other text or a value above 128 bits.
     pub fn from_ulid(text: &str) -> Option<Pid> {
         if text.len() != 26 {
             return None;
@@ -59,7 +44,6 @@ impl Pid {
         Some(Pid(value))
     }
 
-    /// The id as a 26-digit Crockford ULID.
     pub fn ulid(self) -> String {
         (0..26)
             .rev()
@@ -68,7 +52,6 @@ impl Pid {
     }
 }
 
-/// The digits of a Crockford base-32 ULID.
 const ULID_DIGITS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 impl fmt::Debug for Pid {
@@ -92,7 +75,6 @@ impl fmt::Display for Pid {
     }
 }
 
-/// (Unix ms << 12 | counter) of the last id made by this process.
 static LAST_STAMP: AtomicU64 = AtomicU64::new(0);
 
 fn unix_ms() -> u64 {
@@ -102,8 +84,6 @@ fn unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// The next (millisecond, counter) pair: strictly increasing across all threads of the process,
-/// even when the wall clock steps back.
 fn next_stamp() -> (u64, u16) {
     let now = unix_ms();
     let mut last = LAST_STAMP.load(Ordering::Relaxed);
@@ -138,7 +118,6 @@ fn seed() -> u64 {
     })
 }
 
-/// 62 random bits from a per-thread SplitMix64 stream seeded by the OS.
 fn random_62() -> u64 {
     RNG.with(|state| {
         let mut z = state.get().wrapping_add(0x9E37_79B9_7F4A_7C15);

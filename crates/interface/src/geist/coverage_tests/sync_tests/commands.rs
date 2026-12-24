@@ -1,5 +1,3 @@
-//! The synthetic inputs and the inverse readback are deliberately independent
-//! of the desktop parser. Private variants must stay out of JSON entirely.
 use super::{ui,Page,Value,json};
 use ui::{Request as Native,blobs::Command as B,directory::Command as D,
     location::Command as L,offers::Command as O,organ::Command as G,

@@ -1,13 +1,3 @@
-//! 01-project: a design revision, a placement in a configuration and a serialized physical unit
-//! stay apart. Two identical drive pods share one design and keep separate wear and calibration
-//! histories; moving a unit keeps its history and ends its previous interval; its pose
-//! calibration belongs to that installation; a unit installed in two places at once is refused;
-//! cloning the design creates no physical stock; and all of it survives a save and a reopen.
-//!
-//! The expected intervals, readings and calibrations are written out by hand from the instants
-//! and values the test types. What the archive carries is read from its `assembly/scene.json`
-//! with the `zip` crate and `serde_json`, not through the session under test.
-
 use std::io::Read;
 
 use lince_ailuros_package::Limits;
@@ -27,7 +17,6 @@ fn dec(mantissa: i128, scale: u8) -> Decimal {
     Decimal { mantissa, scale }
 }
 
-/// A pose `x`, `y`, `z` metres from the placement's origin, typed exactly.
 fn at(x: Decimal, y: Decimal, z: Decimal) -> Pose {
     Pose::at([Coordinate::typed(x), Coordinate::typed(y), Coordinate::typed(z)])
 }
@@ -61,7 +50,6 @@ fn refused(session: &Session, ops: Vec<DocOp>) -> String {
     }
 }
 
-/// The interval `(placement, from, to, calibration)` a unit's history holds, oldest first.
 fn history(session: &Session, serial: &str) -> Vec<(SlotId, u64, Option<u64>, Option<Pose>)> {
     session
         .scene()
@@ -71,7 +59,6 @@ fn history(session: &Session, serial: &str) -> Vec<(SlotId, u64, Option<u64>, Op
         .collect()
 }
 
-/// The wear readings `(placement, at, quantity, value)` of a unit, by instant.
 fn wear(session: &Session, serial: &str) -> Vec<(SlotId, u64, String, Decimal)> {
     session
         .scene()
@@ -299,10 +286,6 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
     );
 }
 
-/// 09 reads what each physical unit measured: two units of one design keep their own ratings,
-/// each with its serial, instant, quantity, exact value, symbol and source; a rating may be
-/// negative; one is refused when nothing stands there, before the unit arrived, out of order or
-/// without a source; undo takes it back; and every rating survives a save and a reopen.
 #[test]
 fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
     let (mut session, _) = Session::new_project("Lamp", Seed::Sheet).expect("a project");

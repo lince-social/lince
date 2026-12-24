@@ -1,41 +1,24 @@
-//! What these components ask the backend to do, typed: a page sends [`InsightAction::to_json`] with
-//! `World::action`, the Program's adapter reads it with [`InsightAction::parse`] and answers with
-//! the action's receipt (a refusal carries the backend's reason).
-
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// An action of the Insight components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InsightAction {
-    /// Ask the update service to check now (IF13).
     CheckUpdates,
-    /// Switch automatic installing (IF14).
     AutomaticUpdates { on: bool },
-    /// Download, verify and install the update the last check found (IF15).
     DownloadUpdate,
-    /// The sync history keeps `days` days; its entry limit and whether it is stored stay (IF37).
     SyncKeep { days: u32 },
-    /// Store the sync history, or stop storing it (IF37).
     SyncHistory { on: bool },
-    /// Delete the stored sync history (IF37).
     SyncClear,
-    /// Apply a control the Record `record` (its uid) declares (SV71): the adapter reads the
-    /// Record's own list and applies the control at that place, nothing the component wrote.
     RecordControl { record: Arc<str>, control: Control },
 }
 
-/// A control a Record declares for its source card (SV71), by its place in the Record's list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
-    /// Set the Record's quantity to the declared value exactly.
     Quantity(u32),
-    /// Apply the declared change (an assertion, a retraction or an exact quantity).
     Action(u32),
 }
 
 impl InsightAction {
-    /// The action as the text `World::action` carries.
     pub fn to_json(&self) -> String {
         match self {
             InsightAction::CheckUpdates => json!({ "insight": "check-updates" }),
@@ -58,7 +41,6 @@ impl InsightAction {
         .to_string()
     }
 
-    /// The Insight action `text` names, if it is one.
     pub fn parse(text: &str) -> Option<InsightAction> {
         let v: J = serde_json::from_str(text).ok()?;
         let on = || v.get("on").and_then(J::as_bool);

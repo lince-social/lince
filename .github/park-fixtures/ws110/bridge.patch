@@ -69,10 +69,10 @@
 +}
 --- a/crates/interface/src/driver/suite.rs
 +++ b/crates/interface/src/driver/suite.rs
-@@ -437,7 +437,25 @@
-     }
-     let program = data_config(config, &case)?;
-     prepare(&program, &case)?;
+@@ -1829,7 +1829,25 @@
+     } else {
+         None
+     };
 -    let picture = o.host == DriveHost::Headless;
 +    let experiment = case.name.starts_with("ws110_");
 +    let requested = std::env::var_os("LINCE_WS110_PARK").is_some();
@@ -96,7 +96,7 @@
      let out_dir = o.pictures.as_deref().map_or_else(
          || config.data_dir.join("report"),
          |dir| pictures_dir(dir, &case.name),
-@@ -452,7 +470,15 @@
+@@ -1844,7 +1862,15 @@
      let options = WindowOptions {
          #[cfg(feature = "measure")]
          script: false,
@@ -113,7 +113,7 @@
          access: false,
          width: case.size[0],
          height: case.size[1],
-@@ -460,6 +486,24 @@
+@@ -1852,6 +1878,24 @@
          ..WindowOptions::default()
      };
      let ran = crate::window::run(&program, &options);
@@ -135,9 +135,9 @@
 +        }
 +        record
 +    });
-     let result = match ran {
+     drop(provider);
+     let mut result = match ran {
          Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
-         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
 --- a/crates/interface/src/window.rs
 +++ b/crates/interface/src/window.rs
 @@ -1110,6 +1110,7 @@
@@ -209,14 +209,13 @@
              focus: None,
 --- a/crates/stage/src/input/latency.rs
 +++ b/crates/stage/src/input/latency.rs
-@@ -86,7 +86,7 @@
+@@ -56,6 +56,6 @@
+     }
  }
  
- /// Traces kept, newest last.
 -pub const TRACES: usize = 8192;
 +pub const TRACES: usize = 262144;
  
- /// Every traced input with its split, once a frame that shows it has flipped.
  pub type Traced = Vec<(InputTrace, Option<LatencySplit>)>;
 --- a/crates/stage/src/host/nested.rs
 +++ b/crates/stage/src/host/nested.rs
@@ -253,17 +252,16 @@
  
 --- a/crates/stage/src/stage/proto.rs
 +++ b/crates/stage/src/stage/proto.rs
-@@ -382,6 +382,10 @@
+@@ -305,6 +305,9 @@
      ProbeScale {
          reply: mpsc::Sender<ScaleProbe>,
      },
-+    /// The test driver asks once after a rest check, outside the timed interval.
 +    WorkflowRest {
 +        reply: std::sync::mpsc::Sender<Vec<(u32, u32, u64, bool)>>,
 +    },
-     /// Answer with what a view draws.
      Probe {
          view: u32,
+         reply: std::sync::mpsc::Sender<ViewProbe>,
 --- a/crates/stage/src/stage/mod.rs
 +++ b/crates/stage/src/stage/mod.rs
 @@ -2280,6 +2280,12 @@
@@ -281,7 +279,7 @@
              }
 --- a/crates/interface/src/driver/run.rs
 +++ b/crates/interface/src/driver/run.rs
-@@ -839,7 +839,14 @@
+@@ -1158,7 +1158,14 @@
      fn settle(&mut self, seconds: f64) -> Told {
          Ok(Some(
              match self.rest_within(Duration::from_secs_f64(seconds)) {
@@ -297,17 +295,16 @@
                  Err(e) => json!({ "rest": false, "why": e }),
              },
          ))
-@@ -1724,9 +1731,13 @@
+@@ -2512,8 +2519,12 @@
          let frames = self.frames();
          self.awaited.clone_from(&line.text);
          self.case_deadline = deadline;
 +        let ws110_start = lince_wire::now_ns();
          let told = self.step(&line.step);
 +        let ws110_end = lince_wire::now_ns();
-         #[allow(unused_mut)]
          let mut record = json!({ "line": line.line, "step": line.text, "frames": self.frames().saturating_sub(frames) });
 +        record["t_start_ns"] = json!(ws110_start);
 +        record["t_end_ns"] = json!(ws110_end);
+         record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);
          #[cfg(feature = "measure")]
          {
-             record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);

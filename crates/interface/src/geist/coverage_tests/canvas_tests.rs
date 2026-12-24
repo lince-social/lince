@@ -1,5 +1,3 @@
-//! One real board and Topology editor in the placement test's running
-//! compositor. New objects are found by their journal IDs after each edit.
 use super::*;
 use lince_scene::{Scene,Value as Saved};
 use lince_workspace::areas::Tool;

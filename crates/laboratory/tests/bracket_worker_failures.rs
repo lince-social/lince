@@ -1,5 +1,3 @@
-//! The test executable doubles as a single-threaded bracket worker. Only the
-//! test launcher selects a fault. No production job or feature enables one.
 mod support;
 
 use lince_laboratory::bracket::history::{self, BRACKET, Rebuild};

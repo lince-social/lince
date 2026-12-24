@@ -1,6 +1,3 @@
-//! Reference cases for the Geist contracts. The integration runner uses
-//! the module numbers to match individual verdicts to the coverage matrix.
-
 mod g01 {
     use lince_journal::model::delegation::{Available, Offer, Operation};
     use lince_scene::{doc::Coordinate, ids::SlotId};

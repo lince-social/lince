@@ -1,24 +1,3 @@
-//! Content's cost under heavy, varied load (the owner's priority: interface speed). No GPU;
-//! Content's time only (the stage double's work is excluded); a counting allocator for memory.
-//!
-//! 1. A 20,000-row list scrolled by the wheel: Content time per scroll event, rows built and
-//!    rebound, computations per event.
-//! 2. A long document: 5,000 paragraphs of varied length in a measured list, read upward by the
-//!    wheel (rows measured as they come, anchoring corrections).
-//! 3. Typing in a field while 1,000 cards are live: Content time and computations per keystroke.
-//! 4. A relation view of 1,000 cards on a zoom sweep (0.2 → 1.2 → 0.2): Content time per step,
-//!    items built and released.
-//! 5. Memory per live card: bytes held per template card once built.
-//! 6. The code editor on a 400,000-line file: Content time per keystroke, per line break, per
-//!    one-line scroll and for a jump; lines read per keystroke; the syntax worker's share.
-//! 7. A terminal flooded by a program for a second: takes, Content time per take, rows copied;
-//!    the same terminal idle (publications, takes, work); one line printed at a time (a one-line
-//!    scroll).
-//! 8. A composition hearing "Date selected" and driving another: Content time per event; the
-//!    documents' check; memory per instance.
-//!
-//! `cargo run -p lince-components --profile fast --features measure --example load`
-
 use lince_components::card::{CardDef, Property};
 use lince_components::protein::{ProteinDef, View};
 use lince_components::{Components, Kind};
@@ -37,7 +16,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
-/// Bytes held by the process's heap, for memory per card.
 struct Counting;
 static HELD: AtomicIsize = AtomicIsize::new(0);
 // SAFETY: every call is forwarded to the system allocator unchanged; only a counter is kept.
@@ -95,14 +73,12 @@ fn ink(size: f32) -> TextStyle {
     }
 }
 
-/// Median, 95th percentile and maximum, in µs.
 fn spread(mut v: Vec<f64>) -> (f64, f64, f64) {
     v.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let at = |q: f64| v[((v.len() as f64 - 1.0) * q).round() as usize];
     (at(0.5), at(0.95), *v.last().unwrap())
 }
 
-/// Content time of one input, µs, and the computations it ran.
 fn timed(d: &mut StageDouble, f: impl FnOnce(&mut StageDouble)) -> (f64, u64) {
     let c0 = d.content_ns;
     let r0 = d.c.w.rt.stats.runs;
@@ -252,14 +228,10 @@ fn typing_alone() -> String {
     typing(0, false)
 }
 
-/// The same, with a turn-end hook set (`World::on_turn_end`) that looks at an empty outbox, as
-/// the Program's does: what a hook costs per key.
 fn typing_with_hook() -> String {
     typing(0, true)
 }
 
-/// Typing into a field while `cards` template cards are live: the Content time per key, and
-/// where a turn spends it (flush and the bus; releases and layout; publish).
 fn typing(cards: u64, hook: bool) -> String {
     let mut d = double([40_000.0, 40_000.0]);
     let calls = Rc::new(std::cell::Cell::new(0u64));
@@ -495,7 +467,6 @@ fn memory_per_card() -> String {
     )
 }
 
-/// Pumps until the jobs started have landed (they run on workers here), at most 2 s.
 fn settle(d: &mut StageDouble) {
     for _ in 0..2000 {
         d.pump();
@@ -576,7 +547,6 @@ fn editor_typing() -> String {
     )
 }
 
-/// A 213 × 60 terminal on the double, its session's emulator thread running (`05b` §8).
 fn terminal_double(
     name: &str,
 ) -> (
@@ -609,7 +579,6 @@ fn terminal_double(
     (d, components, io, shared)
 }
 
-/// Waits (at most 2 s) until the emulator has published past `seen`.
 fn published_past(shared: &lince_content::term::TermShared, seen: u64) -> bool {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     while shared.generation() <= seen {
@@ -621,9 +590,6 @@ fn published_past(shared: &lince_content::term::TermShared, seen: u64) -> bool {
     true
 }
 
-/// A program printing as fast as it can into a 213 × 60 terminal for a second (`05b` §8): Content
-/// takes once per frame the Stage answers (the double's display: 60 Hz), whatever the emulator
-/// parses.
 fn terminal_flood() -> String {
     let (mut d, _components, feeder, _shared) = terminal_double("flood");
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -686,8 +652,6 @@ fn terminal_flood() -> String {
     )
 }
 
-/// The same terminal with a program at its prompt for a second: no publication, no take, no
-/// timer (the real loop parks).
 fn terminal_idle() -> String {
     let (mut d, _components, io, shared) = terminal_double("idle");
     let g0 = shared.generation();
@@ -715,9 +679,6 @@ fn terminal_idle() -> String {
     )
 }
 
-/// A program printing one line at a time (a one-line scroll): the new row is copied and drawn,
-/// the others move. Content time per take, each line taken alone (the next line is printed after
-/// the take).
 fn terminal_line() -> String {
     let (mut d, _components, io, shared) = terminal_double("line");
     for i in 0..60 {
@@ -769,7 +730,6 @@ fn terminal_line() -> String {
     )
 }
 
-/// A Markdown body of `blocks` blocks: headings, paragraphs with inline styles, task items, code.
 fn md_body(blocks: usize, seed: u64) -> String {
     let mut s = String::new();
     for i in 0..blocks as u64 {
@@ -784,8 +744,6 @@ fn md_body(blocks: usize, seed: u64) -> String {
     s
 }
 
-/// A long Markdown body (2,000 blocks) as a measured list, read upward by the wheel: Content time
-/// per step; then one block edited: what is made again.
 fn markdown_document() -> String {
     use lince_content::markdown::{Block, parse};
     let mut d = double([1280.0, 800.0]);
@@ -854,11 +812,6 @@ fn markdown_document() -> String {
     )
 }
 
-/// A long body opened (`05ai` §6: the blocks near the top in steps of at most 0.5 ms; Records'
-/// RE-16 measured about 1.15 ms in one step): the blocks of a 2,000-block body, cut beforehand (a
-/// worker's part), land in a view whose list is 480 px tall; every Content step is timed (a turn
-/// with its events, or a deferred unit with its turn). Cold: the first view (its words shaped);
-/// warm: a second view of the same body.
 fn markdown_open() -> String {
     use lince_content::markdown::{Block, parse};
     type Blocks = lince_content::reactive::Signal<Arc<[Block]>>;
@@ -943,11 +896,6 @@ fn markdown_open() -> String {
     )
 }
 
-/// A streamed reply (`05aa`: 20–50 µs per update; Boards measured 131 µs): a message of three
-/// paragraphs whose last one grows by a word at each update, its blocks cut again with
-/// `markdown::recut`. Before: the growing block made again (its id changes with its text); after:
-/// its row updated in place (`World::md_block_update`), a row with its own chunk
-/// (`World::md_block_owned`), so neither the message's other rows nor its chunk are touched.
 fn stream_reply() -> String {
     use lince_content::markdown::{Block, parse, recut};
     let mut d = double([1280.0, 800.0]);
@@ -1079,11 +1027,6 @@ fn stream_reply() -> String {
     )
 }
 
-/// A long multi-line field on a text session, in a scroll container 280 px tall (a Record
-/// description's editor; Records' finding of 27 November: a key cost 0.3 µs per byte of the text;
-/// C-131): opening it, a key at its end and at its start, the arrows, Enter and the Backspace that
-/// joins, select all then a key, and a large paste — each with Content's time per event, where a
-/// turn spends it, and its longest step (`05ai` §6: at most 0.5 ms).
 fn field_long() -> String {
     use lince_content::text::keys::keysym;
     use lince_content::vocab::Mods;
@@ -1258,8 +1201,6 @@ fn field_long() -> String {
     )
 }
 
-/// 1,000 cards that show their Record's description as Markdown blocks: Content time per card
-/// built, memory per card.
 fn markdown_cards() -> String {
     let mut d = double([1920.0, 1080.0]);
     let body = d.w().schema.id("body").unwrap();
@@ -1332,8 +1273,6 @@ fn markdown_cards() -> String {
     )
 }
 
-/// "Date selected" heard by a composition that drives another (`05e` §9–§10): Content time per
-/// event, both compositions answering; the documents' check on a worker; memory per instance.
 fn composition_events() -> String {
     use lince_components::composition::{CompositionDef, decode};
     const TRACKER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Habit tracker","parts":[
@@ -1406,8 +1345,6 @@ fn composition_events() -> String {
     )
 }
 
-/// An item of 50 parts: a composition against a built-in template of 50 labels (`05e` §9: "a
-/// template, exactly like a built-in card's"). Content time to build one item of each.
 fn composition_against_builtin() -> String {
     use lince_components::composition::{composition, decode};
     let parts: Vec<String> = (0..50).map(|i| format!(r#"{{"id":"p{i}","position":[{},{}],"size":[120,20],"component":{{"kind":"text","text":"Part {i}"}}}}"#, (i % 5) * 130, (i / 5) * 24)).collect();
@@ -1475,9 +1412,6 @@ fn composition_against_builtin() -> String {
     )
 }
 
-/// The Day counter, the component measured both as a built-in and as a user composition: a
-/// title, a count that follows a value, a button running an ordinary Action, and the value
-/// counting the "Habit day" events it hears.
 const DAY_COUNTER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[
   {"id":"title","size":[180,20],"component":{"kind":"text","text":"Day counter"}},
   {"id":"count","position":[0,24],"size":[180,20],"component":{"kind":"text","text":""},
@@ -1485,7 +1419,6 @@ const DAY_COUNTER: &str = r#"{"format":"lince.custom_component","composition":{"
    "events":[{"event":"Habit day","action":{"action":"composition.set","value":"days","to":"=num(days) + 1"}}]},
   {"id":"plus","position":[0,48],"size":[60,28],"component":{"kind":"button","label":"+1","action":{"action":"increment","record":7}}}]}}"#;
 
-/// A part's box in a free layout, as a composition places it.
 fn at(x: f32, y: f32, w: f32, h: f32) -> LayoutStyle {
     let mut l = LayoutStyle::default()
         .w(Sizing::Fixed(w))
@@ -1503,8 +1436,6 @@ fn part_ink() -> TextStyle {
     }
 }
 
-/// The Day counter written as a built-in component is written with the World's calls: rows, a
-/// computation per bound text, a closure per click and per listener.
 fn day_counter_closures() -> lince_content::world::Builder {
     use lince_content::rows::Action;
     use lince_content::style::Dir;
@@ -1576,9 +1507,6 @@ fn day_counter_closures() -> lince_content::world::Builder {
     })
 }
 
-/// The Day counter as a built-in on the template path: the same rows, its count a computed
-/// text over a value kept for the item (it outlives the rows, as a component's view state does), its
-/// button and its listener the logic's.
 struct DayCounter {
     kept: Rc<lince_content::view_state::PerItem<Rc<[lince_content::reactive::SignalId]>>>,
 }
@@ -1654,11 +1582,6 @@ fn day_counter_template(w: &mut World) -> lince_content::world::Builder {
     })
 }
 
-/// The same component as a built-in and as a user composition, at 1, 100 and 1,000 instances
-/// (`05e` §9: "a template, exactly like a built-in card's"): Content time to build them all, an
-/// event every instance hears and shows, and the heap each instance holds once built. One
-/// instance is built and removed first, not counted (the template compiled, the words shaped,
-/// the item path's document checked on a worker): its time is the first instance's.
 fn composition_twin() -> String {
     use lince_components::composition::{CompositionDef, composition, decode};
     let compiled = Arc::new(decode(DAY_COUNTER).expect("valid"));
@@ -1746,10 +1669,6 @@ fn composition_twin() -> String {
     )
 }
 
-/// Read-only text for assistive technology (C-117): a Markdown document of 2,000 blocks and a
-/// code view of 100,000 lines on the screen; Content time to attach a client (the whole tree,
-/// every label's runs), then the document read upward and the code view scrolled, a wheel step
-/// at a time, with and without a client, and how many texts were given runs.
 fn access_text() -> String {
     use lince_content::code::{CodeDef, LineFn};
     use lince_content::markdown::{Block, parse};
@@ -1848,9 +1767,6 @@ fn access_text() -> String {
     )
 }
 
-/// 200 pictures by source (`World::image_source`) in one item, their bytes answered all at once
-/// as the adapter would: Content time per landed picture, from the answer to the decoded version
-/// sent to the Stage, with decoding on Content's two workers as in the real loop.
 fn pictures_landing() -> String {
     use lince_content::bus::{Body, Envelope, Request};
     use lince_content::image::ImageFit;
@@ -1933,12 +1849,6 @@ fn pictures_landing() -> String {
     )
 }
 
-/// A picture card's summary (C-107): 200 cards of 320 × 180, each a picture by source filling it
-/// (the Program's picture grid), zoomed out to 0.36 before any was built, so each is drawn as its
-/// summary. Content time per card: the summaries with titles only; the same once each names its
-/// picture (the band, the picture pending); each thumbnail landing (the bytes applied, its decode
-/// asked, the thumbnail sent, the summary encoded again); and a summary encoded again with its
-/// thumbnail resident. Also the workers' decode per thumbnail and the bytes resident.
 fn summary_pictures() -> String {
     use lince_content::bus::{Body, Envelope, Request};
     use lince_content::image::ImageFit;
@@ -2084,12 +1994,6 @@ fn summary_pictures() -> String {
     )
 }
 
-/// Thumbnails made with the Live version (C-111): 200 picture cards of 320 × 180 built at zoom 1
-/// (each picture's Live version and the thumbnail made from its pixels landed), then zoomed out
-/// and let go, as a zoom-out does: each summary's thumbnail is sent from what the Live decode made,
-/// with no decode of the bytes. Content time per card let go, and the decodes it saved; and what a
-/// worker spends per thumbnail either way — a decode of the bytes, or a resize of the Live
-/// version's pixels — for 320 × 240 PNGs and for 2048 × 1536 JPEG photos.
 fn thumbs_from_live() -> String {
     use lince_content::image::{ImageFit, ImageKey, decode, decode_thumb, thumb_from};
     let n = 200u32;
@@ -2226,7 +2130,6 @@ fn thumbs_from_live() -> String {
     )
 }
 
-/// A measurement: its name, and what it prints.
 type Scenario = (&'static str, fn() -> String);
 
 fn main() {

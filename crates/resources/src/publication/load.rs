@@ -37,9 +37,6 @@ pub fn files(directory: &Path) -> Result<Vec<std::path::PathBuf>> {
     Ok(output)
 }
 
-/// The most source documents one publication reads. The Ergon trail's Hephaestus composition
-/// passed 4096 documents on 2026-12-10 and keeps growing, so the count is only a runaway guard;
-/// the 256 MiB bound on the composition's Lingua text below is what limits memory.
 const MAX_SOURCE_DOCUMENTS: usize = 65_536;
 
 fn too_many_documents() -> String {

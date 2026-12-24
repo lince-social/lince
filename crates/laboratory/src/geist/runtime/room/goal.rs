@@ -1,6 +1,3 @@
-//! Score receiver measurements together with the exogenous cause of each
-//! response. A successful dispatch by itself says nothing about the result.
-
 use super::{Command, Event, MS, Room, Sample, Visit, Will, greeting};
 use std::collections::BTreeSet;
 

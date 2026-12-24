@@ -1,6 +1,3 @@
-//! A compact projection of one authorized, immutable site generation. The
-//! host authenticates the branch head on every page. No geometry, weights,
-//! raw captures or unpublished reservations leave as a side effect of paging.
 use super::{Component, Digest, Origin, Outcome, Reply, Terrain, digest, fingerprint};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -9,8 +6,6 @@ mod related;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Projection {
-    /// A field-limited region contains only fully enclosed proxies. It
-    /// exposes neither original identifiers nor relations across the edge.
     Region {
         bounds_m:[[f64;3];2],
         names:bool,
@@ -24,8 +19,6 @@ pub enum Projection {
     Family { lot: u64 },
     Installation,
     Observations { camera: String },
-    /// Reconstruct historical stock at a settled second. Holds are available
-    /// only for a current reading and never inferred from a past posting.
     Stock { component: Component, at_s: Option<u64> },
     Terrain { from: [usize; 2], until: [usize; 2] },
     Construction { step: u64, at_s: Option<u64> },

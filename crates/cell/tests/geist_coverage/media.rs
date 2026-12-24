@@ -1,5 +1,3 @@
-//! Native stream evidence. The payload is synthetic, the leases, quotas,
-//! revocation and correlation ledger are the ones used by live streams.
 use super::*;
 use management::Receipts;
 use nucleus::geist::{Domain,stream::{

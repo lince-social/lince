@@ -1,32 +1,3 @@
-//! Ailuros 08 "The moving computer" (`institute/trails/final/ailuros/08-dynamics.lingua`).
-//!
-//! [`base_motion`] holds the plan's named test: its "Synthetic checks" and "Evidence". The
-//! Record's own numbers, quoted:
-//!
-//! > On level ground, place a 20 N load midway between the two wheel tracks, 50 mm from the
-//! > drive axle towards the caster. Put the caster contact 200 mm from the axle on the
-//! > centreline. With this as the only weight, moment balance gives **5 N on the caster and
-//! > 7.5 N on each drive wheel**.
-//!
-//! > For ideal rolling use 50 mm wheel radius, 200 mm track width and a freely aligning caster.
-//! > One forward turn of both wheels advances the axle midpoint **100π mm**. From rest, turn the
-//! > right wheel half a revolution forward and the left half a revolution back. The midpoint
-//! > stays fixed and the heading changes left by **(50π − (−50π)) / 200 = π/2 radians**.
-//!
-//! > For these synthetic cases allow **0.01 N** per static reaction, **0.1 mm** position error
-//! > and **0.001 rad** heading error. Check force and moment balance about the axle
-//! > independently. Start the two rolling tests from separate resets with prescribed ideal
-//! > motion. Treat a slipping contact run as a separate prediction. Run at the original and
-//! > halved step. Require both ideal runs to meet the limits.
-//!
-//! The rest of the file proves the study's plumbing: occurrences and mates read from an edited
-//! assembly (`lince_scene`), mass properties moved into one frame once and explained per
-//! occurrence, the Rapier world's own reactions against the static solve, and the study saved
-//! under `experiments/` and reopened.
-//!
-//! The base frame used throughout: origin at the drive axle on the centreline at floor level,
-//! `+x` towards the caster, `+y` along the axle to the left wheel's side, `+z` up.
-
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -50,39 +21,26 @@ use lince_scene::ids::{ObjectId, RevisionId, SlotId};
 use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 
-/// Gravity on level ground, m/s².
 const G: f64 = 9.81;
-/// 0.01 N per static reaction.
 const FORCE_TOLERANCE: f64 = 0.01;
-/// 0.1 mm of position.
 const POSITION_TOLERANCE: f64 = 1e-4;
-/// 0.001 rad of heading.
 const HEADING_TOLERANCE: f64 = 1e-3;
-/// The Dynamics step, 1/120 s, and the halved step the Record asks for as well.
 const STEP_NS: u64 = 8_333_333;
 const HALF_STEP_NS: u64 = 4_166_666;
-/// One second of prescribed motion.
 const SECOND_NS: u64 = 1_000_000_000;
 
-/// A fixed occurrence, so that two runs of this file name the same placements and the assembly
-/// hash changes only when a mass property or a mate changes.
 fn occurrence(n: u128) -> Vec<SlotId> {
     vec![SlotId(Pid(n))]
 }
 
-/// The chassis datum the assembly is authored against: 60 mm behind the axle, 120 mm up.
 fn assembly_frame() -> Frame {
     Frame::at("assembly", [-0.06, 0.0, 0.12])
 }
 
-/// The base frame the study is run in.
 fn base_frame() -> Frame {
     Frame::common("base")
 }
 
-/// The synthetic base of 08, authored in the assembly frame and **not yet** moved into the base
-/// frame. `left_pod_n` is extra weight carried over the left wheel, in newtons: zero is the
-/// Record's case, where the 20 N load is the only weight.
 fn authored(left_pod_n: f64) -> (Vec<BodySpec>, Vec<ConstraintSpec>) {
     let frame = assembly_frame();
     let authored_at = |p: [f64; 3]| frame.from_common(p);
@@ -111,14 +69,12 @@ fn authored(left_pod_n: f64) -> (Vec<BodySpec>, Vec<ConstraintSpec>) {
     (bodies, constraints)
 }
 
-/// The same base with its mass properties moved into the base frame, once.
 fn in_base_frame(left_pod_n: f64) -> (Vec<BodySpec>, Vec<ConstraintSpec>) {
     let (mut bodies, constraints) = authored(left_pod_n);
     to_frame(&mut bodies, &base_frame()).expect("the mass properties move into the base frame");
     (bodies, constraints)
 }
 
-/// The left wheel, the right wheel and the caster, by constraint index.
 const LEFT: usize = 0;
 const RIGHT: usize = 1;
 const CASTER: usize = 2;
@@ -127,7 +83,6 @@ fn metres(p: [f64; 3]) -> [Coordinate; 3] {
     p.map(Coordinate::binary)
 }
 
-/// A turn of `degrees` about z, as a unit quaternion `[x, y, z, w]`.
 fn about_z(degrees: f64) -> [f64; 4] {
     let half = degrees.to_radians() / 2.0;
     [0.0, 0.0, half.sin(), half.cos()]
@@ -137,7 +92,6 @@ fn close(a: [f64; 3], b: [f64; 3], tolerance: f64) -> bool {
     a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tolerance)
 }
 
-/// One side of a mate: an occurrence and a named frame on it.
 fn side(path: Vec<SlotId>, name: &str, at: [f64; 3], turn: [f64; 4]) -> Attachment {
     Attachment {
         path,
@@ -149,7 +103,6 @@ fn side(path: Vec<SlotId>, name: &str, at: [f64; 3], turn: [f64; 4]) -> Attachme
     }
 }
 
-/// A placed assembly of one definition per slot, posed as given, at `pose` in the root frame.
 fn assembly(slots: &[(SlotId, Pose)], pose: Pose) -> (Document, SlotId) {
     let mut doc = Document::new();
     let part = |name: &str, slots: BTreeMap<SlotId, Slot>| Definition {
@@ -220,17 +173,12 @@ fn mate(
     .expect("mated");
 }
 
-/// The drive base of 08 as people edit it: a chassis and two replaceable drive pods, each pod
-/// mated to the chassis. The base is placed a quarter turn about z and a metre or two off the
-/// root origin, and the right pod is turned half a turn in it, so every transform between the
-/// document's frames and the study's is exercised.
 struct DriveBase {
     doc: Document,
     placement: SlotId,
     chassis: SlotId,
     left_pod: SlotId,
     right_pod: SlotId,
-    /// The base frame, read in the document's root frame.
     reference: Frame,
 }
 
@@ -291,8 +239,6 @@ fn drive_base() -> DriveBase {
 }
 
 impl DriveBase {
-    /// The Record's 20 N load on the chassis, `pod_n` derived for each pod, and the left pod
-    /// weighed at `measured_left_n`, if it was.
     fn masses(&self, pod_n: f64, measured_left_n: Option<f64>) -> MassTable {
         let derived = |n: f64, at: [f64; 3], solid: &str| MassProperties {
             mass_kg: n / G,
@@ -330,8 +276,6 @@ impl DriveBase {
         table
     }
 
-    /// The floor contacts the study chooses: each pod's wheel under its own origin, and the
-    /// caster 200 mm ahead of the axle on the chassis.
     fn contacts(&self) -> Vec<FloorContact> {
         vec![
             FloorContact {
@@ -359,8 +303,6 @@ impl DriveBase {
         )
     }
 
-    /// The left wheel's, the right wheel's and the caster's normal loads, newtons, solved from
-    /// the study.
     fn wheel_loads(&self, study: &Assembly) -> [f64; 3] {
         let reactions =
             statics(&study.bodies, &study.constraints, [0.0, 0.0, -G]).expect("three supports");
@@ -375,12 +317,9 @@ impl DriveBase {
     }
 }
 
-/// `base_motion`: the synthetic checks and the evidence of 08, under the plan's name, so
-/// `cargo test -p lince-dynamics --test ailuros_motion base_motion` runs every one of them.
 mod base_motion {
     use super::*;
 
-    /// A run of the rolling base, keyed like the study keys a checkpoint.
     fn run(
         assembly_hash: &str,
         left: &Input,
@@ -402,10 +341,8 @@ mod base_motion {
         }
     }
 
-    /// The solver a rolling run is keyed to.
     const SOLVER: &str = "lince.motion-study/rolling/1";
 
-    /// One forward turn of a wheel joint over one second.
     fn one_turn(joint: usize) -> Input {
         Input::Prescribed {
             joint,
@@ -413,8 +350,6 @@ mod base_motion {
         }
     }
 
-    /// 08: "the three static reactions". 5 N on the caster and 7.5 N on each drive wheel, within
-    /// 0.01 N, and the force and moment balances checked independently.
     #[test]
     fn the_three_static_reactions_balance_the_applied_load() {
         let (bodies, constraints) = in_base_frame(0.0);
@@ -471,8 +406,6 @@ mod base_motion {
         assert_eq!(reactions.losses_by_location().len(), 3, "one per contact");
     }
 
-    /// 08: "One forward turn of both wheels advances the axle midpoint 100π mm", at the original
-    /// step and at the halved step, each from its own reset.
     #[test]
     fn one_forward_turn_of_both_wheels_advances_the_midpoint_by_a_hundred_pi_millimetres() {
         let base = RollingBase::AILUROS;
@@ -514,9 +447,6 @@ mod base_motion {
         assert!(change.heading_rad <= HEADING_TOLERANCE, "{change:?}");
     }
 
-    /// 08: "turn the right wheel half a revolution forward and the left half a revolution back.
-    /// The midpoint stays fixed and the heading changes left by (50π − (−50π)) / 200 = π/2
-    /// radians."
     #[test]
     fn half_a_revolution_each_way_turns_left_by_pi_over_two_about_a_fixed_midpoint() {
         let back = Input::Prescribed {
@@ -565,9 +495,6 @@ mod base_motion {
         }
     }
 
-    /// 08: "Lower traction until the wheels slip and compare wheel travel with body travel." A
-    /// slipping run is a separate prediction and is never compared against an ideal one as if
-    /// it were the same.
     #[test]
     fn a_slipping_run_is_a_separate_prediction_and_travels_less_than_its_wheels_say() {
         let slipping = Prediction::Slipping { traction: 0.6 };
@@ -623,7 +550,6 @@ mod base_motion {
         );
     }
 
-    /// 08: "Restore midway on the same build and compare ordered samples."
     #[test]
     fn a_run_restored_midway_matches_the_uninterrupted_one_sample_for_sample() {
         let (bodies, constraints) = in_base_frame(0.0);
@@ -671,10 +597,6 @@ mod base_motion {
         ));
     }
 
-    /// 08: "Swap the left pod for a heavier one. Reject the old checkpoint, recompute the loads
-    /// and retain the first trace for comparison." The pod is swapped in the assembly people
-    /// edit: a measured pod replaces the derived one, the study is read again from the document,
-    /// and its loads are solved again from it.
     #[test]
     fn a_heavier_left_pod_rejects_the_old_checkpoint_and_changes_the_loads() {
         let base = drive_base();
@@ -750,10 +672,6 @@ mod base_motion {
         assert_eq!(runs.of_assembly(&new_hash), vec![second]);
     }
 
-    /// 08 "branch at rest for a powered-down pod swap. Rebuild affected bodies and joints before
-    /// restarting": the base rolls half a turn and stops; the left pod is swapped while it
-    /// stands; the branch starts where it stood, keyed to the new assembly, and only the left
-    /// pod's body, its mate and its wheel contact are rebuilt.
     #[test]
     fn a_pod_swapped_at_rest_branches_from_where_the_base_stood_and_rebuilds_only_its_body() {
         let base = drive_base();
@@ -848,8 +766,6 @@ mod base_motion {
     }
 }
 
-/// 08: "Transform mass and inertia into the chosen reference frame once." Applying it twice is
-/// refused, and the refusal changes nothing.
 #[test]
 fn transforming_the_mass_properties_into_the_reference_frame_twice_is_refused() {
     let (mut bodies, _) = authored(0.0);
@@ -878,9 +794,6 @@ fn transforming_the_mass_properties_into_the_reference_frame_twice_is_refused() 
     );
 }
 
-/// The occurrences and mates reach the Rapier integration already in this crate: one body per
-/// occurrence, one constraint per mate, for **every** one of the six mate kinds. What is still
-/// refused is named with its reason instead of being dropped silently.
 #[test]
 fn occurrences_become_bodies_and_mates_become_constraints_on_the_rigid_world() {
     let frame = base_frame();
@@ -949,7 +862,6 @@ fn occurrences_become_bodies_and_mates_become_constraints_on_the_rigid_world() {
     ));
 }
 
-/// The mate-to-reaction mapping, stated once: which reaction components cross each mate.
 #[test]
 fn each_mate_kind_names_the_reaction_components_it_carries() {
     assert_eq!(MateKind::Fixed.carries(), [true; 6]);
@@ -994,7 +906,6 @@ fn each_mate_kind_names_the_reaction_components_it_carries() {
     }
 }
 
-/// The study saved under `experiments/`: versioned, units written out, unknown fields refused.
 #[test]
 fn the_saved_study_keeps_its_schema_units_step_and_initial_state() {
     let settings = StudySettings {
@@ -1025,7 +936,6 @@ fn the_saved_study_keeps_its_schema_units_step_and_initial_state() {
     ));
 }
 
-/// 17 takes the power and 07 takes the losses by location, each location once.
 #[test]
 fn power_and_losses_reach_seventeen_and_seven_by_location() {
     use lince_dynamics::jointed::study::{Contact, Reactions};
@@ -1083,9 +993,6 @@ fn power_and_losses_reach_seventeen_and_seven_by_location() {
     );
 }
 
-/// 08 "Map each occurrence to a body and each mate to a constraint", read from the assembly
-/// people edit rather than built by hand: one body per occurrence with a mass, one constraint
-/// per mate with its paired frames, and the study's floor contacts, all in the base frame.
 #[test]
 fn occurrences_of_the_edited_assembly_become_bodies_and_its_mates_constraints() {
     let base = drive_base();
@@ -1178,9 +1085,6 @@ fn occurrences_of_the_edited_assembly_become_bodies_and_its_mates_constraints() 
     Rig::new(fixture).expect("the rigid world takes it");
 }
 
-/// A mate keeps its kind and its travel on the way to the study: a revolute mate's degrees
-/// become radians and a keyed mate is a fixed one. What cannot be a constraint is refused by
-/// name.
 #[test]
 fn a_mate_keeps_its_kind_and_travel_and_what_cannot_be_a_constraint_is_refused_by_name() {
     let chassis = SlotId(Pid(82_001));
@@ -1278,8 +1182,6 @@ fn a_mate_keeps_its_kind_and_travel_and_what_cannot_be_a_constraint_is_refused_b
     );
 }
 
-/// The nested pod of 08: a pod with its housing and a wheel inside it, and, when `axle`, the
-/// wheel mated to the housing on its axle.
 fn nested_pod(axle: bool) -> (Document, SlotId, [SlotId; 3]) {
     let mut doc = Document::new();
     let part = |name: &str, slots: BTreeMap<SlotId, Slot>| Definition {
@@ -1361,10 +1263,6 @@ fn nested_pod(axle: bool) -> (Document, SlotId, [SlotId; 3]) {
     (doc, placement, [pod, housing, wheel])
 }
 
-/// 08 "Support measured overrides with provenance and detect double-counted subassemblies."
-/// An occurrence's mass holds everything below it, so a subassembly and a part of it counted
-/// together are refused, and a subassembly weighed whole replaces the derived values of its
-/// parts and names what it replaced.
 #[test]
 fn a_subassembly_and_its_part_counted_together_are_refused_and_a_measured_whole_replaces_its_parts()
 {
@@ -1461,16 +1359,6 @@ fn a_subassembly_and_its_part_counted_together_are_refused_and_a_measured_whole_
     );
 }
 
-/// 08 "Derive each body's mass, centre of mass and inertia tensor in a common frame", by hand:
-/// a 2 kg body with principal moments 0.01, 0.02 and 0.03 kg·m², authored in a frame turned a
-/// quarter turn about z at (1, 2, 0) with its centre 0.1 m along that frame's x, and a 1 kg
-/// point mass at (1, 1.9, 0).
-///
-/// - The quarter turn carries local x onto common y, so the first centre is (1, 2.1, 0) and its
-///   inertia about x and y swap: 0.02, 0.01, 0.03.
-/// - The combined centre is (2 × 2.1 + 1.9) / 3 = 6.1 / 3 along y.
-/// - The two centres stand 0.2 / 3 and 0.4 / 3 from it along y, so the parallel-axis terms add
-///   2 × (0.2/3)² + 1 × (0.4/3)² = 0.08 / 3 about x and about z, and nothing about y.
 #[test]
 fn mass_properties_move_into_one_frame_with_their_inertia_turned_and_shifted() {
     let turned = Frame {
@@ -1524,9 +1412,6 @@ fn mass_properties_move_into_one_frame_with_their_inertia_turned_and_shifted() {
     }
 }
 
-/// 08 "Explain how each occurrence contributes": every body's share of the mass, its centre and
-/// its own and parallel-axis inertia, which add up to the assembly's, and where the numbers
-/// came from.
 #[test]
 fn each_occurrence_explains_its_share_of_the_mass_properties() {
     let base = drive_base();
@@ -1565,11 +1450,6 @@ fn each_occurrence_explains_its_share_of_the_mass_properties() {
     assert_eq!(c[1].replaced, vec![(vec![base.left_pod], 2.0 / G)]);
 }
 
-/// 08 "Expose power and reactions to 17 and 07" from the Rapier world itself: the reaction a
-/// mate applies, read from the held body's own balance over each step, against the static solve
-/// that never touches the integrator. A cantilever on a fixed mate carries the weight and its
-/// moment; a pendulum hanging at rest from a ball joint carries the weight alone. A body held by
-/// two joints cannot have its total split between them, so no reaction is guessed for either.
 #[test]
 fn the_rigid_world_holds_a_body_with_the_reaction_the_static_solve_predicts() {
     let frame = base_frame();
@@ -1652,8 +1532,6 @@ fn the_rigid_world_holds_a_body_with_the_reaction_the_static_solve_predicts() {
     assert!((total[2] - 2.0 * G).abs() <= FORCE_TOLERANCE, "{total:?}");
 }
 
-/// 08 "Keep the time step, contact parameters and initial state in `experiments/`": saved as
-/// a file under the project's `experiments/`, reopened from it, and refused when damaged.
 #[test]
 fn the_study_is_saved_under_experiments_and_reopened_from_the_file() {
     use lince_dynamics::jointed::study::{ContactParameters, InitialBody, InitialState};
@@ -1714,11 +1592,6 @@ fn the_study_is_saved_under_experiments_and_reopened_from_the_file() {
     std::fs::remove_dir_all(&root).expect("cleaned up");
 }
 
-/// 08 "Compare a level surface, a slope … Track wheel loads, traction … stopping distance …
-/// Report loss of contact and the onset of tipping", on the Record's base, quasi-statically.
-/// Every expected value is worked by hand from the Record's geometry: the 20 N load stands
-/// x = 50 mm ahead of the axle and h = 100 mm up, the caster L = 200 mm ahead, the wheels
-/// ±100 mm either side.
 #[test]
 fn the_floor_loads_shift_with_acceleration_and_slope_and_name_the_tipping_onset() {
     let (bodies, constraints) = in_base_frame(0.0);

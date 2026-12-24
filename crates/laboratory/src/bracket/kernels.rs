@@ -1,24 +1,3 @@
-//! Optional CAD kernel comparison protocol. Drivers are owner-installed M8
-//! programs beside the application. File content cannot select a program.
-//! A comparison never changes the kernel Lince runs: [`select`] applies the release rule to what
-//! ran and reports it, [`RELEASED_DRIVER`] is the one kernel the release packages, and the OCCT
-//! reference is never a candidate.
-//!
-//! The comparison is not tied to the bracket: [`compare_shapes`] runs the same protocol over any
-//! set of [`Shape`]s — a STEP payload and the plate it is meant to be — and [`compare_approved`] is
-//! the bracket case of it. Each trial is derived from its shape's own dimensions ([`trial_for`]),
-//! so every adapter builds that plate natively while it reads that STEP back. A kernel is evaluated
-//! against a closed form, not only against another kernel: [`Analytic`] states what the geometry
-//! *is* ([`analytic_of`] for any plain plate with one through bore, [`analytic_plate`] its formula),
-//! and [`Evidence::qualify`] returns four separate verdicts — [`Qualification::topology`],
-//! [`Qualification::precision`], [`Qualification::step_readback`] and
-//! [`Qualification::redistribution`] — all of which must pass before a kernel is selected for
-//! release. The STEP readback is the volume of the solid the adapter read back from the STEP,
-//! against the same closed form; the redistribution is [`History::redistributed`] from
-//! `lince-world`, the check every face history shares. The OCCT reference stays distinguishable
-//! from the brepkit adapter throughout: it is recorded under its own slug `occt`, it is the only
-//! driver whose volume becomes the cross-check for the others, and [`Comparison::candidates`] never
-//! offers it as a candidate.
 use super::{
     Sketch, TOL_MM,
     history::{BRACKET, History},
@@ -32,13 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
 pub const METHOD: &str = "cad.kernel-comparison/1";
-/// The shape name [`compare_approved`] compares, and the only one with a closed form here.
 pub const BRACKET_SHAPE: &str = "bracket";
-/// The driver whose answer is a reference, never a candidate.
 pub const REFERENCE_DRIVER: &str = "occt";
-/// 04's absolute limits for the analytic plate: 0.01 mm³ of volume and 0.001 mm of length.
 pub const ANALYTIC_VOLUME_MM3: f64 = 0.01;
-/// The absolute limit on a coordinate, a diameter or an axis component, millimetres.
 pub const ANALYTIC_LENGTH_MM: f64 = 0.001;
 pub const DRIVERS: [(&str, &str); 6] = [
     ("OCCT", "occt"),
@@ -129,10 +104,6 @@ const OPERATIONS: [Operation; 15] = {
     ]
 };
 
-/// Every driver receives the same sealed third-party STEP and this JSON
-/// metadata. Fillet, shell, loft and near-tolerance trials start from the
-/// plain bored plate `bracket`. SplitTop starts from the widened plate. Every
-/// field but `driver` and `source` follows from `bracket` ([`trial_for`]).
 #[derive(PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trial {
@@ -170,11 +141,8 @@ pub struct Evidence {
     pub source: [u8; 32],
     pub tolerance_mm: f64,
     pub results: BTreeMap<Operation, Measurement>,
-    /// Bored bracket mass properties, before the finish operations.
     pub volume_mm3: Option<f64>,
     pub volume_error_mm3: Option<f64>,
-    /// The volume of the solid the adapter read back from the STEP in [`Operation::HealStep`],
-    /// and its absolute error estimate. Absent when the adapter measured none.
     #[serde(default)]
     pub readback_mm3: Option<f64>,
     #[serde(default)]
@@ -283,9 +251,6 @@ impl Evidence {
         }
     }
 
-    /// The four release verdicts for this record. `reference` is the shape's closed form when one
-    /// is known, `occt` the optional OCCT volume (a cross-check, never a selection) and `axis` the
-    /// bore axis the host read back from the exchanged STEP itself.
     pub fn qualify(
         &self,
         reference: Option<&Analytic>,
@@ -319,8 +284,6 @@ impl Evidence {
         Verdict::Passed
     }
 
-    /// A resize must keep the bore one face, and a pocket must split the top into candidates the
-    /// proposed rim is among.
     fn topology_verdict(&self) -> Verdict {
         match self.references() {
             None => Verdict::Untested,
@@ -336,8 +299,6 @@ impl Evidence {
         }
     }
 
-    /// The reported volume against the closed form, within both 04's absolute limit and the
-    /// adapter's own error estimate. An OCCT volume is a cross-check at the same limit.
     fn precision_verdict(&self, reference: Option<&Analytic>, occt: Option<f64>) -> Verdict {
         let Some(analytic) = reference else {
             return Verdict::Untested;
@@ -371,9 +332,6 @@ impl Evidence {
         Verdict::Passed
     }
 
-    /// Reading the exchanged solid back: the heal, the section and the hidden lines, the volume of
-    /// the solid read back from the STEP against the closed form, and the bore axis when the host
-    /// measured one. A triangulation inside the volume limit proves none of it.
     fn readback_verdict(&self, reference: Option<&Analytic>, axis: Option<[f64; 3]>) -> Verdict {
         let supported = self.supported(&[
             Operation::HealStep,
@@ -408,8 +366,6 @@ impl Evidence {
         }
     }
 
-    /// Every face the resize and the split were given must be accounted for: modified into at
-    /// least one face, or deleted. A face that simply disappears from the map is a lost reference.
     fn redistribution_verdict(&self) -> Verdict {
         let mut seen = false;
         for op in [Operation::Resize, Operation::SplitTop] {
@@ -447,8 +403,6 @@ pub struct Repair {
     pub rim: Face,
 }
 
-/// A closed-form reference for one shape: what the geometry *is*, independent of every kernel.
-/// Measuring against this is how an adapter is evaluated without a second adapter.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Analytic {
     pub name: &'static str,
@@ -458,7 +412,6 @@ pub struct Analytic {
 }
 
 impl Analytic {
-    /// Whether `axis` is the bore axis this shape declares, within the absolute length limit.
     pub fn axis_matches(&self, axis: [f64; 3]) -> bool {
         self.bore_axis.is_some_and(|want| {
             axis.iter()
@@ -468,9 +421,6 @@ impl Analytic {
     }
 }
 
-/// The closed form of the plate a trial builds: the sketch's rectangle, its height and its one
-/// central through bore. Refused for a rounded, shelled or lofted sketch, which every adapter's
-/// bored plate leaves out, and for a sketch the bracket itself refuses.
 pub fn analytic_of(plate: Sketch) -> Result<Analytic, String> {
     plate.validate()?;
     if plate.fillet != 0. || plate.shell != 0. || plate.top_scale != 1. {
@@ -479,8 +429,6 @@ pub fn analytic_of(plate: Sketch) -> Result<Analytic, String> {
     Ok(analytic_plate(plate.width, plate.depth, plate.height, plate.bore))
 }
 
-/// The plate of 04: a rectangular prism with one central through bore. Unrounded closed forms,
-/// measured in mm and mm³.
 pub fn analytic_plate(width: f64, depth: f64, height: f64, bore: f64) -> Analytic {
     let radius = bore / 2.;
     let section = width * depth - std::f64::consts::PI * radius * radius;
@@ -494,7 +442,6 @@ pub fn analytic_plate(width: f64, depth: f64, height: f64, bore: f64) -> Analyti
     }
 }
 
-/// One qualification's outcome. `Untested` is not a pass: it says the trial never ran.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Verdict {
     Passed,
@@ -508,9 +455,6 @@ impl Verdict {
     }
 }
 
-/// The four separate verdicts a kernel must earn before it is selected for release. They are kept
-/// apart on purpose: a kernel can hold its topology and lose its precision, or read a STEP back
-/// faithfully and redistribute faces wrongly.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Qualification {
     pub topology: Verdict,
@@ -520,7 +464,6 @@ pub struct Qualification {
 }
 
 impl Qualification {
-    /// Whether all four verdicts passed. Nothing else may select a kernel.
     pub fn release_ready(&self) -> bool {
         [
             &self.topology,
@@ -537,12 +480,10 @@ impl Qualification {
 pub struct Comparison {
     pub lines: Vec<String>,
     pub records: BTreeMap<String, Evidence>,
-    /// The four verdicts per record, by the same key.
     pub qualifications: BTreeMap<String, Qualification>,
 }
 
 impl Comparison {
-    /// The records that may be selected: every driver except the reference.
     pub fn candidates(&self) -> BTreeMap<&str, &Evidence> {
         self.records
             .iter()
@@ -552,38 +493,8 @@ impl Comparison {
     }
 }
 
-/// The kernel Lince releases as its solid evaluator (Ailuros 04, "Use the kernel trials … to
-/// compare supported operations, precision, dependencies and losses … Package the selected
-/// evaluator with release builds"). It ships as `lince-cad-brepkit` beside the application and
-/// runs only confined, through [`dispatch`] with [`Limits::CAD_KERNEL`].
-///
-/// Chosen on the adapters' own evidence in `cad-workers/`, since no recorded trial results exist:
-///
-/// - **Rounding and shelling decide it.** brepkit is the only candidate whose adapter rounds edges
-///   natively (`blend_ops::fillet_v2`) *and* shells natively (`shell_op::shell`). The truck family
-///   (truck, monstertruck, SolidCraft) has no edge-rounding adapter and builds the shell by
-///   sewing the offset pocket. Truck and SolidCraft have a specialized centred through-cut
-///   with no cross-operation face history. Their split trial uses the general Boolean on
-///   the disjoint groove. Arris has no constraint solver, so the sketch and over-constraint
-///   trials are unavailable.
-/// - **Precision.** brepkit reports the bored plate's volume at two deflections, 0.001 and
-///   0.01 mm, with their difference as its error estimate, which [`Evidence::qualify`] holds to
-///   04's 0.01 mm³ against the closed form. The truck family's volume is a mesh volume at a chord
-///   tolerance.
-/// - **Losses.** brepkit's Booleans keep explicit face origins (`boolean_with_face_origins`), so
-///   no face reference is guessed; it also runs every readback trial (heal, section, hidden
-///   lines).
-/// - **Dependencies.** crates.io packages pinned to one version ([`DEPENDENCIES`]); OCCT needs
-///   the system's C++ libraries and is the reference, never a candidate.
-///
-/// [`select`] applies the same rule to a comparison that ran: every verdict release-ready on every
-/// shape, rounding and shelling supported, then the most supported operations and the fewest
-/// losses. The `cad-workers` CI job reruns it over all six workers and requires it to name this
-/// driver; nothing else selects a kernel.
 pub const RELEASED_DRIVER: &str = "brepkit";
 
-/// What each worker links, as its manifest under `cad-workers/` pins it: what a release carrying
-/// it would carry.
 pub const DEPENDENCIES: [(&str, &str); 6] = [
     (
         "occt",
@@ -610,16 +521,11 @@ pub const DEPENDENCIES: [(&str, &str); 6] = [
     ),
 ];
 
-/// The worker program of `driver`: `lince-cad-<slug>` in `root`, the application's own directory
-/// in an installed build.
 pub fn worker_path(root: &Path, driver: &str) -> std::path::PathBuf {
     root.join(format!("lince-cad-{driver}"))
 }
 
 impl Evidence {
-    /// What a trial lost: every operation that did not run as supported, a Boolean, resize or
-    /// split that kept no face history (its references would have to be guessed), and a missing
-    /// volume estimate or readback volume.
     pub fn losses(&self) -> Vec<String> {
         let mut out = Vec::new();
         for op in OPERATIONS {
@@ -648,7 +554,6 @@ impl Evidence {
         out
     }
 
-    /// How many of the trial's operations ran as supported.
     pub fn supported_count(&self) -> usize {
         OPERATIONS
             .iter()
@@ -657,7 +562,6 @@ impl Evidence {
     }
 }
 
-/// The outcome of [`select`]: the chosen driver, why, and why each other candidate was not.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Selection {
     pub selected: Option<String>,
@@ -678,11 +582,6 @@ impl std::fmt::Display for Selection {
     }
 }
 
-/// The release rule over a comparison that ran. A candidate (never the reference) must be
-/// release-ready ([`Qualification::release_ready`]) on every shape it was compared on, and its
-/// rounding and shelling trials must run as supported on every shape: 04's 0.01 mm³ limit is
-/// inside the precision verdict. Among those left, the most supported operations win, then the
-/// fewest [`Evidence::losses`], then the driver name, so the rule never depends on map order.
 pub fn select(comparison: &Comparison) -> Selection {
     let mut by_driver: BTreeMap<String, Vec<(&String, &Evidence)>> = BTreeMap::new();
     for (key, record) in &comparison.records {
@@ -760,9 +659,6 @@ pub fn select(comparison: &Comparison) -> Selection {
     }
 }
 
-/// One shape to compare: the STEP every adapter reads back, under the caller's name, and the plain
-/// plate it is meant to be, which every adapter also builds natively and whose closed form
-/// ([`analytic_of`]) decides the precision and readback verdicts.
 #[derive(Clone, Copy)]
 pub struct Shape<'a> {
     pub name: &'a str,
@@ -770,8 +666,6 @@ pub struct Shape<'a> {
     pub plate: Sketch,
 }
 
-/// Run only following an explicit owner action. This never persists a choice.
-/// Unsupported operations and absent drivers stay visible in the report.
 pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Comparison, String> {
     compare_shapes(
         &[Shape {
@@ -783,17 +677,12 @@ pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Comparison, Stri
     )
 }
 
-/// The same protocol over several shapes, each under the name the caller gave it. With one shape
-/// the records are keyed by the driver's slug, exactly as [`compare_approved`] has always keyed
-/// them; with several they are keyed `<shape>/<slug>`.
 pub fn compare_shapes(shapes: &[Shape<'_>], cancel: &Cancel) -> Result<Comparison, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let root = exe.parent().ok_or("application directory unavailable")?;
     compare_shapes_in(root, shapes, cancel)
 }
 
-/// [`compare_shapes`] with the `lince-cad-<slug>` workers looked for in `workers` rather than
-/// beside the running program: what a check of released workers runs.
 pub fn compare_shapes_in(
     workers: &Path,
     shapes: &[Shape<'_>],
@@ -897,10 +786,6 @@ pub fn compare_shapes_in(
     })
 }
 
-/// The one trial a driver accepts for `step` and `plate`. Every operation's size follows from the
-/// plate, so a plate of other dimensions is a trial of its own, never a tampered one. For the 04
-/// bracket these are a conflicting width of 81 mm, a 4 mm fillet, a 2 mm shell, a resize to
-/// 100 mm and a section at 4 mm.
 pub fn trial_for(driver: &str, step: &[u8], plate: Sketch) -> Trial {
     Trial {
         driver: driver.to_owned(),
@@ -943,9 +828,6 @@ fn evaluate(
     Ok(e)
 }
 
-/// An optional kernel's M8 program registers a method named METHOD which
-/// delegates here. A driver supplies its own native topology identifiers,
-/// operation results and IFC limitations. Timings use one clock across drivers.
 pub trait KernelAdapter {
     fn identity(&self) -> (&'static str, &str);
     fn tolerance_mm(&self) -> f64;
@@ -962,12 +844,8 @@ pub struct OperationResult {
     pub outcome: ResultKind,
     pub detail: String,
     pub history: Option<History>,
-    /// BoreBoolean reports the bored plate's (volume mm³, absolute error estimate mm³), and
-    /// HealStep the same for the solid it read back from the STEP.
     pub mass: Option<(f64, f64)>,
-    /// Only Resize reports the input (bore, top) references.
     pub selected: Option<(Face, Face)>,
-    /// Only SplitTop reports the designated repair candidate.
     pub rim: Option<Face>,
 }
 
@@ -1174,7 +1052,6 @@ mod tests {
         }
     }
 
-    /// The protocol fixture's evidence for one driver, as the comparison reads it back.
     fn probe_evidence(driver: &'static str) -> Evidence {
         let step = b"ISO-10303-21;synthetic protocol input";
         let mut probe = ProtocolProbe {
@@ -1187,8 +1064,6 @@ mod tests {
         serde_json::from_slice(&bytes).unwrap()
     }
 
-    /// Ailuros 04: "Expect `exact_mm3` = (3200 − 25π) × 8 ≈ 24,971.6815 mm³", the closed form a
-    /// kernel is measured against, and the plate's surface and bore axis beside it.
     #[test]
     fn the_analytic_plate_is_the_closed_form_of_the_carrier() {
         let plate = analytic_plate(80., 40., 8., 10.);
@@ -1202,10 +1077,6 @@ mod tests {
         assert!(!plate.axis_matches([0., 0.002, 1.]));
     }
 
-    /// Ailuros 04: "Qualify topology, precision, STEP readback and redistribution before
-    /// selecting a kernel for release." Each verdict is decided on its own evidence: one can fail
-    /// while the others pass, an untried trial is never a pass, and only all four together make a
-    /// kernel ready.
     #[test]
     fn a_kernel_earns_four_separate_verdicts_against_the_closed_form() {
         let plate = analytic_plate(80., 40., 8., 10.);
@@ -1300,9 +1171,6 @@ mod tests {
         assert!(q.precision.passed(), "the other verdicts stand on their own evidence");
     }
 
-    /// Ailuros 04: "Generalize the worker comparison". A trial follows from its plate, so a plate
-    /// of other dimensions is evaluated as a trial of its own against its own closed form, while a
-    /// plate whose operation sizes were left stale is refused before any operation runs.
     #[test]
     fn every_plain_plate_is_a_trial_with_its_own_closed_form() {
         let step = b"ISO-10303-21;synthetic protocol input";
@@ -1360,9 +1228,6 @@ mod tests {
         ));
     }
 
-    /// Ailuros 04: "compare supported operations, precision, dependencies and losses … Package
-    /// the selected evaluator". A candidate must be release-ready on every shape and round and
-    /// shell; the most supported operations then win; the reference is never selected.
     #[test]
     fn the_release_rule_selects_on_verdicts_rounding_shelling_and_losses() {
         let ready = || Qualification {
@@ -1432,7 +1297,6 @@ mod tests {
         );
     }
 
-    /// The OCCT reference is recorded under its own slug and is never offered as a candidate.
     #[test]
     fn the_reference_driver_is_never_a_candidate() {
         let mut records = BTreeMap::new();

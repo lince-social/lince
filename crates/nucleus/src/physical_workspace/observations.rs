@@ -8,11 +8,6 @@ const REQUEST_TIMEOUT_MS: u64 = 120_000;
 const MAX_POINTERS: usize = 16;
 
 impl Runtime {
-    /// Advances the adapter clock and expires stale state.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic when the clock would move backwards.
     pub fn advance(&mut self, now_ms: u64) -> Result<(), String> {
         if now_ms < self.clock_ms {
             return Err("The adapter clock moved backwards.".into());
@@ -66,11 +61,6 @@ impl Runtime {
         Ok(surface)
     }
 
-    /// Registers evidence from the current camera session and calibration.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first clock, evidence, identity, or capacity diagnostic.
     pub fn observe(
         &mut self,
         workspace: u64,
@@ -101,11 +91,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Applies one deliberate pointer action and returns any commit.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first clock, pointer, evidence, projection, or calibration diagnostic.
     pub fn interact(
         &mut self,
         workspace: u64,
@@ -193,7 +178,6 @@ impl Runtime {
         }
     }
 
-    /// Sets projection blanking and clears pointers when blanked.
     pub fn blank(&mut self, blanked: bool) {
         self.blanked = blanked;
         if blanked {

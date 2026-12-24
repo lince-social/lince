@@ -1,8 +1,3 @@
-//! Asking around for original evidence: the questions are reviewed first, then started as a run
-//! that follows the Cell's transient job (`runs::What::RemoteStart`), and what it collected is
-//! verified and analysed together with the local evidence. Nothing is sent before Start, and
-//! nothing is imported by itself.
-
 use crate::form::F;
 use crate::runs::What;
 use crate::snapshot::{JsonPart, PAGE_CHARACTERS, Snapshot};
@@ -78,7 +73,6 @@ pub fn build(w: &mut World, p: NodeIdx, st: &St) {
     );
 }
 
-/// The questions and recipients as they would be sent, in pages, with Start.
 fn review(w: &mut World, p: NodeIdx, st: &St) {
     let (s, s2) = (st.clone(), st.clone());
     part(
@@ -118,7 +112,6 @@ fn review(w: &mut World, p: NodeIdx, st: &St) {
     );
 }
 
-/// The controls of a job: its progress follows by itself while its run is under way.
 fn job(w: &mut World, p: NodeIdx, st: &St) {
     let (s, s2) = (st.clone(), st.clone());
     part(
@@ -189,7 +182,6 @@ fn inspect(w: &mut World, p: NodeIdx, st: &St, caption: &str, hash: &J) {
     }
 }
 
-/// A collected original named by one of an analysis row's sources, while a job holds it.
 pub fn artifact_controls(w: &mut World, p: NodeIdx, st: &St, row: &J) {
     for original in row["originals"].as_array().into_iter().flatten().take(32) {
         if original["provenance"] == "artifact" {
@@ -204,7 +196,6 @@ pub fn artifact_controls(w: &mut World, p: NodeIdx, st: &St, row: &J) {
     }
 }
 
-/// Local and collected originals checked together.
 fn verified(w: &mut World, p: NodeIdx, st: &St) {
     let (s, s2) = (st.clone(), st.clone());
     part(
@@ -330,7 +321,6 @@ fn verified(w: &mut World, p: NodeIdx, st: &St) {
     );
 }
 
-/// The job's progress: its state, each endpoint, and the originals collected so far.
 fn progress(w: &mut World, p: NodeIdx, st: &St) {
     let (s, s2) = (st.clone(), st.clone());
     part(
@@ -396,7 +386,6 @@ fn progress(w: &mut World, p: NodeIdx, st: &St) {
     );
 }
 
-/// One collected original, in pages, to copy or to retain as an owned copy.
 fn document(w: &mut World, p: NodeIdx, st: &St) {
     let (s, s2) = (st.clone(), st.clone());
     part(

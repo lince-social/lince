@@ -1,6 +1,3 @@
-//! Fitting dynamics temporarily replaces the policy's training coordinates
-//! with state and applied-action coordinates. Keep the two contexts separate
-//! so a save/restart, failed conversion or discard cannot lose the teacher.
 use super::{
     Binding, Config, Example, Method, Model, Observation, Problem, Project, Sense, Session,
     Snapshot, World,
@@ -68,8 +65,6 @@ fn ordinary(world: &World, observed: Option<&[f64]>) -> Result<Vec<f64>, String>
     }
 }
 
-/// The extra inputs in a predictor preview are the world's ordinary action
-/// levels. Actual rollout inputs come from the owner after limits and holds.
 fn mapping(
     problem: &Problem,
     start: &Snapshot,
@@ -170,8 +165,6 @@ fn verify_policy(problem: &Problem, teacher: &Model) -> Result<(), String> {
 }
 
 impl Project {
-    /// Swap only after a successful rehearsal. If already in a learned
-    /// world, keep the independent reference, never the previous model.
     pub(in crate::geist::control) fn enter_prediction(&mut self, next:World) {
         let old=std::mem::replace(&mut self.problem.world,next);
         if matches!(old,World::Hinge{..}|World::Hover{..}|World::Physical(_)) {
@@ -194,9 +187,6 @@ impl Project {
         Ok(Some(p))
     }
 
-    /// Discard a private approximation while retaining the chosen policy.
-    /// A reward checkpoint depends on the simulated transition and cannot
-    /// be continued as if it had been collected from the owner.
     pub fn restore_reference(&mut self)->Result<(),String>{
         let original=self.reference_problem()?.ok_or("No independent simulator was registered")?;
         self.problem=original;
@@ -205,8 +195,6 @@ impl Project {
         Ok(())
     }
 
-    /// Include dormant teacher weights too. Cancelling a prediction would
-    /// otherwise restore imports that never passed the caller's worker.
     pub(in crate::geist::control) fn imported_models(&self) -> Vec<&Model> {
         let mut models = Vec::with_capacity(4);
         let teacher = self.teacher.as_deref();
@@ -226,15 +214,10 @@ impl Project {
         models
     }
 
-    /// All checks precede the move. The original model, private demonstrations
-    /// and optimizer do not appear in the predictive model's public package.
     pub fn begin_prediction(&mut self, rows: Vec<Example>) -> Result<(), String> {
         self.begin(rows, None)
     }
 
-    /// A feature can teach its dynamics before any policy exists. The owner
-    /// supplies settled observations and the actual levels over each interval.
-    /// Desired actions and ordinary demonstrations cannot imply a transition.
     pub fn begin_measurements(
         &mut self,
         levels: Vec<f64>,
@@ -284,8 +267,6 @@ impl Project {
         Ok(())
     }
 
-    /// Build one label from a fresh, explicitly offered reading. For the first
-    /// step of each episode the starting point is the initial selection.
     pub fn measured_step(
         &self,
         episode: u64,
@@ -376,7 +357,6 @@ impl Project {
         Ok(())
     }
 
-    /// Restore the original policy without changing the world or its optimizer.
     pub fn cancel_prediction(&mut self) -> Result<(), String> {
         let source = self
             .teacher
@@ -386,9 +366,6 @@ impl Project {
         Ok(())
     }
 
-    /// Switch the private simulator only. No operation is issued on the live
-    /// feature. Rebind the original teacher to the new dynamics and discard the
-    /// stale reward checkpoint tied to the old environment.
     pub fn use_prediction(&mut self) -> Result<(), String> {
         let source = self
             .teacher

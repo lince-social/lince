@@ -1,6 +1,3 @@
-//! Ailuros 22. Hardware evidence enters through an explicit operator
-//! observation. Opening, regenerating or accepting a report grants neither
-//! permission nor access to a cable. A required choice can be withdrawn.
 use crate::{
     acceptance::campaign::{self, Pins},
     dependencies::{Review, Tri},
@@ -33,8 +30,6 @@ pub struct Rebuild {
     pub source: String,
     pub image: String,
     pub target: String,
-    /// SHA-256 of each provider after selection. Placement and routing may
-    /// use the same program. No provider path travels with a project.
     pub tools: Pins,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -115,9 +110,6 @@ impl Programming {
     }
 }
 
-/// Evaluate every dependency of an operation, including secondary tools.
-/// A substitution can be reviewed as a new actual route. Evidence about
-/// an alternative never makes a server-dependent route independent.
 pub fn independence(
     inv: &Inventory,
     review: &Review,
@@ -443,8 +435,6 @@ impl Choice {
         Ok(())
     }
 }
-/// Joules at the stated whole-module boundary. Integrate a sampled trace
-/// with linear interpolation, carrying absolute errors through both bounds.
 pub fn energy_interval(run: &campaign::Run, unit: &str) -> Result<[f64; 2], String> {
     run.validate()?;
     let samples = &run.trace;

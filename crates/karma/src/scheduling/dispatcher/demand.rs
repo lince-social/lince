@@ -8,7 +8,6 @@ use crate::{
 
 use super::deadline::timer_resolution;
 
-/// Maximum evaluator and persistence work for one semantic tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "ScheduleWorkloadUpperBoundsWire")]
 pub struct ScheduleWorkloadUpperBounds {
@@ -69,7 +68,6 @@ impl From<ScheduleWorkloadUpperBoundsWire> for ScheduleWorkloadUpperBounds {
     }
 }
 
-/// Host cost estimate for processing one timer wake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SchedulerCalibration {
     fire_cpu_ns_per_wake: NonZeroU32,
@@ -87,7 +85,6 @@ impl SchedulerCalibration {
     }
 }
 
-/// Semantic and timer rates with the workload used for admission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ScheduleDemand {
     semantic_ticks_per_second: RationalRate,
@@ -237,7 +234,6 @@ impl<'de> Deserialize<'de> for ScheduleDemand {
     }
 }
 
-/// Exact resource rates for a schedule or a set of admitted schedules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleDemandRates {
     pub semantic_ticks_per_second: RationalRate,
@@ -304,7 +300,6 @@ impl ScheduleDemandRates {
         })
     }
 
-    /// Lists exceeded resources in admission priority order.
     pub fn exceeded_resources(self, capacity: ScheduleDemandCapacity) -> Vec<DemandResource> {
         self.exceeded(capacity).collect()
     }
@@ -356,7 +351,6 @@ impl ScheduleDemandRates {
     }
 }
 
-/// Maximum aggregate rate on each resource checked during admission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleDemandCapacity {
     pub semantic_ticks_per_second: RationalRate,
@@ -368,7 +362,6 @@ pub struct ScheduleDemandCapacity {
     pub trace_bytes_per_second: RationalRate,
 }
 
-/// Resource whose estimated rate can exceed the granted capacity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DemandResource {

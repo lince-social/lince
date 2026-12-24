@@ -1,5 +1,3 @@
-//! The archive remains inert during inspection. An FMU's declared
-//! license and the operator's approved use are shown separately.
 use super::*;
 use lince_ailuros_project::fmi::{self, Feedthrough, Fmu, ReadLimits};
 use std::fmt::Write;

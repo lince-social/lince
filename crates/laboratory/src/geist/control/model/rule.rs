@@ -1,7 +1,3 @@
-//! A typed expression language with forward jumps only. No bytecode is
-//! accepted on disk. Compiling the editable source checks port widths, types,
-//! arity and bounds, including the arms that may never be taken.
-
 use super::{MAX_REGISTERS, Requirements, charge};
 use std::sync::Arc;
 
@@ -249,8 +245,6 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    /// Precedence climbing. Power binds tighter than unary minus and is
-    /// right-associative. Each recursive call consumes at least one token.
     fn expr(&mut self, min: u8, depth: usize) -> Result<Type, String> {
         if depth > MAX_DEPTH {
             return Err("expression nesting exceeds 64".into());

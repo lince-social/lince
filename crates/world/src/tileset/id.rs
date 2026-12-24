@@ -1,23 +1,10 @@
-//! Tile ids of an implicit tiling: a level and a Morton index in one 64-bit word.
-//!
-//! The Morton order is 3D Tiles 1.1's: within a level, `x` takes the lowest bit of each group,
-//! then `y`, then `z` (octrees only). Child `i` of a tile is the tile one level down whose Morton
-//! index is `parent << d | i`, `d` being 2 for a quadtree and 3 for an octree.
-//!
-//! Layout of the word: bit 63 says octree, bits 58–62 hold the level, bits 0–57 the Morton index.
-//! A quadtree reaches level 29 and an octree level 19 within those 58 bits.
-
-/// How a tile divides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Subdivision {
-    /// Four children, splitting x and y (surfaces: terrain, imagery).
     Quadtree,
-    /// Eight children, splitting x, y and z (volumes, meshes).
     Octree,
 }
 
 impl Subdivision {
-    /// Bits of Morton index a level adds.
     pub const fn dims(self) -> u32 {
         match self {
             Subdivision::Quadtree => 2,
@@ -25,12 +12,10 @@ impl Subdivision {
         }
     }
 
-    /// Children of a tile.
     pub const fn branching(self) -> u32 {
         1 << self.dims()
     }
 
-    /// The deepest level an id can name.
     pub const fn max_level(self) -> u8 {
         match self {
             Subdivision::Quadtree => 29,
@@ -38,7 +23,6 @@ impl Subdivision {
         }
     }
 
-    /// The word 3D Tiles 1.1 uses (`subdivisionScheme`).
     pub const fn scheme(self) -> &'static str {
         match self {
             Subdivision::Quadtree => "QUADTREE",
@@ -51,12 +35,10 @@ const OCTREE_BIT: u64 = 1 << 63;
 const LEVEL_SHIFT: u32 = 58;
 const MORTON_MASK: u64 = (1 << LEVEL_SHIFT) - 1;
 
-/// One tile of an implicit tiling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TileId(u64);
 
 impl TileId {
-    /// The root of a tiling.
     pub const fn root(sub: Subdivision) -> TileId {
         match sub {
             Subdivision::Quadtree => TileId(0),
@@ -64,7 +46,6 @@ impl TileId {
         }
     }
 
-    /// The tile at `level` with Morton index `morton`, if both are in range.
     pub fn new(sub: Subdivision, level: u8, morton: u64) -> Option<TileId> {
         if level > sub.max_level() || morton >> (sub.dims() * level as u32) != 0 {
             return None;
@@ -76,8 +57,6 @@ impl TileId {
         Some(TileId(flag | ((level as u64) << LEVEL_SHIFT) | morton))
     }
 
-    /// The tile at `level` holding coordinates `c` (tiles from the root's corner; `z` is ignored by a
-    /// quadtree).
     pub fn from_coords(sub: Subdivision, level: u8, c: [u32; 3]) -> Option<TileId> {
         if level > sub.max_level() {
             return None;
@@ -96,12 +75,10 @@ impl TileId {
         TileId::new(sub, level, morton)
     }
 
-    /// The word itself.
     pub const fn bits(self) -> u64 {
         self.0
     }
 
-    /// The tile a word names, if it is one.
     pub fn from_bits(bits: u64) -> Option<TileId> {
         let sub = if bits & OCTREE_BIT != 0 {
             Subdivision::Octree
@@ -127,7 +104,6 @@ impl TileId {
         self.0 & MORTON_MASK
     }
 
-    /// Coordinates within the level, in tiles from the root's corner (`z` is 0 in a quadtree).
     pub fn coords(self) -> [u32; 3] {
         let n = self.subdivision().dims();
         let m = self.morton();
@@ -140,7 +116,6 @@ impl TileId {
         c
     }
 
-    /// The tile one level up; `None` at the root.
     pub fn parent(self) -> Option<TileId> {
         let level = self.level();
         if level == 0 {
@@ -150,7 +125,6 @@ impl TileId {
         TileId::new(sub, level - 1, self.morton() >> sub.dims())
     }
 
-    /// Which child of its parent this tile is (0 at the root).
     pub fn child_index(self) -> u32 {
         if self.level() == 0 {
             return 0;
@@ -158,7 +132,6 @@ impl TileId {
         (self.morton() & (self.subdivision().branching() as u64 - 1)) as u32
     }
 
-    /// Child `i`; `None` past the deepest level or for `i` out of range.
     pub fn child(self, i: u32) -> Option<TileId> {
         let sub = self.subdivision();
         if i >= sub.branching() {
@@ -171,12 +144,10 @@ impl TileId {
         )
     }
 
-    /// Every child, in Morton order.
     pub fn children(self) -> impl Iterator<Item = TileId> {
         (0..self.subdivision().branching()).filter_map(move |i| self.child(i))
     }
 
-    /// This tile's ancestor at `level` (itself at its own level).
     pub fn ancestor_at(self, level: u8) -> Option<TileId> {
         let own = self.level();
         if level > own {
@@ -190,7 +161,6 @@ impl TileId {
         )
     }
 
-    /// Whether `self` is `other` or one of its ancestors.
     pub fn contains(self, other: TileId) -> bool {
         self.subdivision() == other.subdivision() && other.ancestor_at(self.level()) == Some(self)
     }

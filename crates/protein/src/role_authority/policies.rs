@@ -1,5 +1,3 @@
-//! Composes the policies contributed by a Person's Roles for each operation.
-
 use super::READ_PERMISSION;
 use crate::{
     Predicate, ProteinError,
@@ -108,12 +106,6 @@ impl Composition {
     }
 }
 
-/// Reads a Person's Roles once and composes the policy for each requested operation.
-///
-/// A missing policy in the result means that operation is unrestricted by Role policy.
-///
-/// # Errors
-/// Returns an error if membership, permissions, or a saved policy cannot be read.
 pub async fn policies_for_on<const N: usize>(
     connection: &mut SqliteConnection,
     person: &str,

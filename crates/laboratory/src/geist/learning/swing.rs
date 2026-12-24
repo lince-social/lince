@@ -1,5 +1,3 @@
-//! The policy only sees the pre-decision observation. The scorer, which
-//! sees each RK4 step, cannot change either the observation or the action.
 use crate::geist::runtime::{Decision, Motion, Pendulum, Policy, Torque};
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +53,6 @@ pub struct Observation {
 }
 
 impl Observation {
-    /// The first four entries are also the entire four-input schema.
     pub fn features(self) -> [f32; 6] {
         let (s, c) = self.motion.angle.sin_cos();
         [
@@ -157,9 +154,6 @@ pub struct Episode {
 }
 
 impl Episode {
-    /// Validate a complete fixed-cadence capture before either trainer
-    /// converts it to f32. Compare the original solver readings first so
-    /// rounding cannot hide a gap, reset or misaligned observation.
     pub(super) fn validate_capture(&self) -> Result<(), String> {
         let count = self.frames.len();
         if !TARGETS.contains(&self.start.target_degrees)
@@ -312,8 +306,6 @@ impl Scorer {
     }
 }
 
-/// Set capture only for demonstration, rollout or replay. Scoring retains
-/// O(reversals) data even for long training batches.
 pub fn trial(
     start: Start,
     conditions: Conditions,
@@ -324,8 +316,6 @@ pub fn trial(
     trial_at_period(start, conditions, step_ns, PERIOD_NS, capture, choose)
 }
 
-/// A foreign controller retains its own cadence. The fixed twenty-second
-/// horizon, solver resolutions and peak criteria are common to all policies.
 pub(super) fn trial_at_period(
     start: Start,
     conditions: Conditions,
@@ -464,8 +454,6 @@ pub(super) fn trial_at_period(
     })
 }
 
-/// Manual demonstrations use exactly the same decoder and 20 ms cadence.
-/// A truncated recording is never silently padded with Pass.
 pub fn record(start: Start, choices: &[Pulse]) -> Result<Episode, String> {
     let mut sequence = choices.iter();
     let episode = trial(start, Conditions::Nominal, 1_000_000, true, |_| {

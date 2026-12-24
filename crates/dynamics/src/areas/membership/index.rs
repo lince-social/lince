@@ -1,8 +1,3 @@
-//! A rolling broad phase for a moving physical Area. The initial index is
-//! paid once. Changes update two ordered keys per moving point. The query
-//! includes both boundary positions and every moved point, even one that
-//! crossed completely between observations.
-
 use super::{Candidate, Change, Revisions, Selection, Slot, Status, Subject, Tracker, Volume};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +22,6 @@ pub struct Index {
     by_id: BTreeMap<Subject, Candidate>,
     by_x: BTreeSet<(u64, Subject)>,
     listed: BTreeSet<Subject>,
-    /// First state before edits since the last committed geometry revision.
     changed: BTreeMap<Subject, Option<Candidate>>,
 }
 

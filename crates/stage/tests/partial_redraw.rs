@@ -1,13 +1,3 @@
-//! Image test: a partial redraw under a damage scissor equals a full redraw, bit for bit
-//! (`04d` §7 P2 criterion, `02h` §5 step 3; built here because P1's typing path depends on it).
-//!
-//! The test drives the real Stage, with the Content stand-in and the raster worker, on the
-//! headless host. For each kind of change it reads the output back twice: after the partial
-//! frame that the change caused, and after a forced full redraw of the same scene. The two
-//! images must be identical.
-//!
-//! Needs a Vulkan device; without one the test reports that and passes vacuously.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::{Rig, RigConfig};
 use lince_stage::proof::{bring_up, settle};
@@ -44,7 +34,6 @@ fn frames(rig: &Rig) -> u64 {
     rig.status.frames[0].load(Ordering::Relaxed)
 }
 
-/// Applies `change`, waits for the frame it causes and for rest, and returns the image.
 fn after(rig: &mut Rig, change: StageCtl) -> Vec<u8> {
     let before = frames(rig);
     rig.send(change);
@@ -69,8 +58,6 @@ fn write_ppm(name: &str, bgra: &[u8]) {
     );
 }
 
-/// Asserts that two images are identical. On a mismatch, writes both images and a mask of
-/// the differing pixels next to the test's build output and reports where they differ.
 fn assert_same(what: &str, partial: &[u8], full: &[u8]) {
     let (a, b) = (partial.as_chunks::<4>().0, full.as_chunks::<4>().0);
     let differing: Vec<usize> = a
@@ -189,8 +176,6 @@ fn partial_redraw_equals_full_redraw_bit_for_bit() {
     assert_eq!(report.stage.counters.frames_skipped, 0);
 }
 
-/// The frames' records (`measure` feature): at least `expected` partial frames, none of them the
-/// whole output, the small ones replaying few commands.
 #[cfg(feature = "measure")]
 fn partial_frames_are_small(frames: &[lince_stage::measure::FrameRec], expected: usize) {
     let partial_frames_expected = expected;
@@ -236,8 +221,6 @@ fn partial_frames_are_small(frames: &[lince_stage::measure::FrameRec], expected:
     );
 }
 
-/// The packed-summary fallback (`04d` §8 item 5) draws the same prims through one sub-draw
-/// instead of one per item: the image must not change.
 #[test]
 fn packed_summaries_draw_the_same_image() {
     let render = |pack: bool| -> Option<Vec<u8>> {

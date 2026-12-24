@@ -1,67 +1,3 @@
-//! The **Ailuros Project** Castle: one portable `.ailuros` engineering project created, edited,
-//! checked, run and saved inside the installed Lince interface (Ailuros Authoring, stage 01).
-//!
-//! A builder adds this Castle from the store, chooses **New project** or **Open**, seeds one empty
-//! valid source with **Add**, keeps **Project** and **Inspector** beside the current work, and
-//! saves a revision that another builder can open offline. No terminal, hand-edited manifest,
-//! external CAD window or manually assembled archive is needed for any of it.
-//!
-//! **Never populate a blank design with example parts.** `Add` seeds an empty, valid source for
-//! the selected editor and nothing else — a new circuit gets the KiCad project, its root sheet and
-//! the project-local library tables, with no components. Examples are offered as deliberate copies
-//! under **Open example**, which is a separate press with a separate outcome, so a blank design can
-//! never acquire parts a builder did not ask for.
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`project`] | The Project panel: revision, unpublished changes, sources, experiments, evidence, deliveries, the save family, `Project contents` |
-//! | [`inspector`] | The Inspector: one selection followed across views, each link visited, each missing link explained, and the three separate answers of Behavior |
-//! | [`detail`] | Simulation detail: the five independent controls, `Pin`, `Automatic`, `Inherit`, and a simpler behavior accepted as assumed or validated |
-//! | [`sheet`] | The sheet editor: place, connect, label, jumper and continuity over the session's sheet graph |
-//! | [`connectors`] | Connectors (02): `Define connector` and `Try replacement` at the selected occurrence, its mating frame, contacts and limits as one guarded edit of `assembly/connectors.json` |
-//! | [`circuit`] | The Circuit (10): the session's sheet graph and bench graph, bound from its staged sources and compared by terminal identity |
-//! | [`bench`] | The workbench: a flat overhead view and a 3D view at physical scale sharing one selection, with a typed equivalent for every drag |
-//! | [`board`] | The board editor (11): a board added from the sheet, both faces, a net routed across layers, the cross-section and a pad's sheet pin |
-//! | [`assembly`] | The Assembly editor (05): occurrences of the bench, parts and board in one assembly, mates picked in 3D, a joint within its limits, the first collision on a removal path |
-//! | [`library`] | The library editor: a new component, its behavior, a draft and a published revision |
-//! | [`part`] | The part editor (04): a new part's ordered features previewed with their failed constraints and dependent mounts, accepted as one guarded edit |
-//! | [`devices`] | The device binding and its observations (03): `Bind device`, `Replay observations` and the measurement answer of `What supports it?` |
-//! | [`structure`] | Project structure (01): the root sheets, sub-sheets and boards of the open revision, read from its staged sources |
-//! | [`inventory`] | The authoring-path inventory (01): every path from the Store, the Laboratory and Karma into the model, solver, firmware and export owners, at the level a bundled case proves |
-//! | [`requirements`] | Requirements (01): each with its unit, conditions, tolerance, verification method and evidence, traced both ways, its unknowns and conflicts read before a build is accepted |
-//! | [`karma`] | The Karma Castle's way in (01): New Ailuros project and Open .ailuros, offered beside Karma |
-//! | [`drafts`] | Drafts and recovery (Authoring): each session's journal in a home of its own under the data directory, and Recover draft after a crash |
-//! | [`unpack`] | Unpacked working folders (01): a revision unpacked into a granted folder against what it holds, and such a folder opened as the project |
-//! | [`superseded`] | Results that arrived after their inputs moved on: kept by every landing, shown by Inspect against their own inputs |
-//! | [`units`] | Physical units (01): the serialized unit installed at the selected placement, its calibration, wear and history, each a guarded scene edit |
-//! | [`placements`] | `Place in Workspace` as scene edits (01): each copy a placement of one shared design revision, published as one guarded edit and saved in `assembly/scene.json` |
-//! | [`members`] | `Edit in IDE`: the selected source opened as an IDE tab with no file grant, its saves staged in the session, the tab following the one selection |
-//! | [`firmware`] | Rust firmware (14): `Add Rust firmware` on the selected controller, its target and pin map, and its five results shown apart |
-//! | [`tools`] | The Tools view and the composed [`Jobs`](lince_ailuros_project::jobs::Jobs) runner; a clean installation reports every external job unavailable |
-//! | [`jobs`] | `Check`, `Run`, `Start run` and `Stop` rendered: a plan before anything starts, and a failure shown beside the last valid result |
-//!
-//! **What is shared and what is this view's own.** The session lives in a [`Sessions`] World
-//! extension keyed by [`ProjectId`], so several placed Castles observe one project: opening another
-//! view clones that `Rc` and adds one subscription, and adds no project import, solver, worker or
-//! device lease of its own. One selection is shared across the 2D, 3D, IDE and timeline views of a
-//! session ([`Shared::selection`]), never one per view. What a view keeps of its own — the grant
-//! source of the archive it opened, its selection, its pinned comparison and its panel — is saved
-//! under one versioned settings key ([`KEY`]); never a path, never a journal handle.
-//!
-//! **One bench per session.** The experiment, its one solve and the run in flight live in the
-//! session's [`bench::Work`] ([`crate::driver::experiment::view::Bench`]), made once when the
-//! session opens; each view mounts controls and labels over it. A second view — `Join` on a
-//! project open here, or `Open` on the snapshot already open — attaches to the same session
-//! without reading the archive into a second one, and `Session views`, `Project imports` and
-//! `Bench solves` say so.
-//!
-//! **Closing a view releases its subscriptions and deletes no project data** ([`forget`]). The
-//! session's continuing work — a job, the bench run, the room's lamps — has one explicit owner,
-//! the view that started it ([`Shared::owner`]). When that view closes, the next view of the
-//! session owns it and says so. When the last view closes, the session itself owns it: a notice
-//! names it with a `Stop orphaned work` button, and a view placed later can `Join` the project,
-//! see `Continuing work` and press `Stop` (or `Pause` for the room).
-
 mod acceptance;
 pub(super) mod sample_archive;
 mod endurance;
@@ -134,7 +70,6 @@ use lince_ailuros_project::{Error, ProjectId};
 
 use crate::store::{ComponentKinds, Entry};
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: "workspace.ailuros_project",
     name: "Ailuros Project",
@@ -143,7 +78,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Ailuros Project on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind: |k| k == ENTRY.kind,
     is_default: |_| false,
@@ -154,109 +88,63 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
     seed_ops: |_, _| vec![],
 };
 
-/// The one versioned settings key a view saves under.
 const KEY: &str = "ailuros.project.v1";
 
-/// The most bytes a `.ailuros` archive may expand to as this Castle reads it. The package reader
-/// counts the bytes it actually streams, so a container that claims less is still refused here.
 const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
 
-/// The divider example the plan publishes (`institute/trails/final/ailuros/examples/Divider.ailuros`),
-/// carried in the binary: **Open example** reads no file and needs no source tree.
 const EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 ));
 
-/// The embedded example archive's bytes: an asset the driver digests for a measurement's record.
 pub(crate) fn example_bytes() -> &'static [u8] {
     EXAMPLE
 }
 
-/// What the example is called where a refusal names it.
 const EXAMPLE_NAME: &str = "Divider.ailuros";
 pub(super) const STUDY_EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 ));
 
-/// The name a copy of the example takes when none was typed.
 const EXAMPLE_COPY: &str = "Divider example copy";
 
-/// What a view says when it has no project yet. `Project revision` is never blank, and never
-/// claims a revision a draft does not have.
 const NO_PROJECT: &str = "unsaved draft · no project opened";
 
-/// The project identity the mounted views are given before one is opened. Never empty: an empty
-/// identity is refused by `ObjectRef::new`, and a placeholder that reads as one is clearer than a
-/// refusal nobody asked for.
 const NO_PROJECT_ID: &str = "no project opened";
 
-/// The event a driven case emits to ask for a room of copies, with the count as its payload.
-///
-/// It is a read-only affordance that sits outside the edit path: it makes copies through
-/// [`duplicate`], the same function `Place in Workspace` calls, so a case can never reach a
-/// shortcut a builder cannot.
 const ROOM: &str = "ailuros-room";
 
-/// The title of the background Castle a mixed measurement places (`drive --temperature mixed`):
-/// its room is furnished only by [`BACKGROUND_ROOM`], and a case's own [`ROOM`] never reaches it.
 pub(crate) const BACKGROUND: &str = "Ailuros Background Room";
 
-/// The event that furnishes the background Castle's room, and only it.
 const BACKGROUND_ROOM: &str = "ailuros-background-room";
 
-/// Places the background Castle under its own title.
 pub(crate) fn place_background(w: &mut World) -> bool {
     crate::store::add_item_titled(w, ENTRY.kind, BACKGROUND)
 }
 
-/// Whether `item` is the background Castle.
 fn is_background(w: &World, item: ItemId) -> bool {
     w.items.get(&item).is_some_and(|it| &*it.title == BACKGROUND)
 }
 
-/// The events a driven case emits to hold every bench run at its start and to release the held
-/// runs, so a run is still in flight while the case closes views. Outside the edit path: a held
-/// run computes exactly what it would have, only later.
 const HOLD_RUNS: &str = "ailuros-hold-run";
 const RELEASE_RUNS: &str = "ailuros-release-run";
 
-/// The button that takes this Castle out of the workspace, named as every Castle names it.
 const REMOVE: &str = "Remove this Castle from the workspace";
 
-/// The notice's button that stops what a session keeps going with no view.
 const STOP_ORPHANED: &str = "Stop orphaned work";
 
-/// The most copies one room may hold, so a mistyped count cannot exhaust memory.
 const MAX_COPIES: u64 = 4096;
 
-/// The copies placed in the Workspace: one shared definition and one placement per copy.
-///
-/// There are never 256 descriptors inside one placement: the copies are 256 placements of one
-/// definition, and each keeps its own transition count and its own explicit override, so changing
-/// one copy's policy leaves every other copy alone.
 #[derive(Default)]
 pub(crate) struct Room {
-    /// The one definition every copy shares.
     pub(crate) definition: Option<ObjectRef>,
-    /// One placement per copy, each a distinct slot.
     pub(crate) placements: Vec<ObjectRef>,
-    /// The private state of each copy: its own transition count and whether it holds an explicit
-    /// override of its own.
     pub(crate) state: BTreeMap<String, (u32, bool)>,
-    /// Whether the room's behavior is pinned to the timed light (`Use simpler behavior`): a copy
-    /// placed from then on starts timed, and one entered in detail holds an override of its own.
     pub(crate) timed: bool,
-    /// The placements Undo took back, newest last, for Redo to place again
-    /// ([`lamps::follow`]). A new placement edit discards them, as it discards Redo.
     pub(crate) retired: Vec<ObjectRef>,
 }
 
-/// Places `count` more copies of the current definition, sharing it and keeping private state.
-///
-/// This is the whole of how a copy is made here. `Place in Workspace` calls it with one, and the
-/// [`ROOM`] event calls it with the count a case asked for; there is no second path.
 pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> String {
     let count = count.min(MAX_COPIES);
     if count == 0 {
@@ -312,9 +200,6 @@ pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> Strin
     )
 }
 
-/// The [`ROOM`] event arrived: the copies go into the project this Workspace has open. With
-/// `background`, [`BACKGROUND_ROOM`] arrived and they go into the background Castle's project;
-/// otherwise the background Castle is never chosen.
 fn furnish(w: &mut World, count: u64, background: bool) {
     let Some(sessions) = w.ext::<Sessions>() else {
         return;
@@ -350,13 +235,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: each one's view releases its subscriptions, and nothing of the project itself is
-/// deleted.
-///
-/// The session stays in [`Sessions`] under its [`ProjectId`], so reopening a view of the same
-/// project attaches to the same draft, journal head and pending jobs rather than importing it
-/// again. What the session keeps going changes owner as [`let_go`] says: to the next view of the
-/// session, or, with none left, to the session itself with a notice that can stop it.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(sessions) = w.ext::<Sessions>() else {
         return;
@@ -396,12 +274,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// `view` lets go of the project it observes: its session subscription is released and nothing of
-/// the project is deleted.
-///
-/// When `view` owned the session's continuing work ([`continuing`]), the next view of the same
-/// session owns it now and says what stops it. With no view left, the session owns it: a notice
-/// names it, says how many views are still attached (none) and offers a button that stops it.
 fn let_go(w: &mut World, view: &Rc<Castle>) {
     if let Some(subscription) = view.subscription.borrow_mut().take() {
         subscription.release();
@@ -458,8 +330,6 @@ fn let_go(w: &mut World, view: &Rc<Castle>) {
     }
 }
 
-/// What `shared` keeps going whether or not a view shows it: a session job, the bench run and the
-/// room's lamps while their clock has a wake-up due, each named.
 pub(crate) fn continuing(shared: &Shared) -> Vec<String> {
     let mut going = Vec::new();
     if let Some(running) = shared.running.borrow().as_ref() {
@@ -477,8 +347,6 @@ pub(crate) fn continuing(shared: &Shared) -> Vec<String> {
     going
 }
 
-/// The controls that end what [`continuing`] names: `Stop` for a job or the bench run, `Pause` for
-/// the room's clock.
 fn stops(shared: &Shared) -> String {
     let mut how: Vec<&str> = Vec::new();
     if shared.running.borrow().is_some() || shared.work.experiment.is_running() {
@@ -494,8 +362,6 @@ fn stops(shared: &Shared) -> String {
     }
 }
 
-/// Ends everything `shared` keeps going and says what it ended: the session job through its runner,
-/// the bench run by its serial, and the room by pausing its clock.
 fn stop_all(w: &mut World, shared: &Rc<Shared>) -> String {
     let mut ended: Vec<String> = Vec::new();
     let job = shared.running.borrow_mut().take();
@@ -533,8 +399,6 @@ fn stop_all(w: &mut World, shared: &Rc<Shared>) -> String {
     }
 }
 
-/// The last view of `shared` closed while `what` goes on: the session owns it, and a notice names
-/// it with the button that stops it and the way back to it through `Join`.
 fn orphaned(w: &mut World, shared: &Rc<Shared>, what: &str) {
     let (display, views) = {
         let session = shared.session.borrow();
@@ -558,9 +422,6 @@ fn orphaned(w: &mut World, shared: &Rc<Shared>, what: &str) {
     );
 }
 
-/// A case's `emit "ailuros-hold-run"` (`hold`) or `emit "ailuros-release-run"`: every open
-/// session's bench holds its runs at their start, or lets the held ones go. Nothing is computed or
-/// written here.
 fn hold_runs(w: &mut World, hold: bool) {
     tools::hold_checks(hold);
     let Some(sessions) = w.ext::<Sessions>() else {
@@ -576,40 +437,19 @@ fn hold_runs(w: &mut World, hold: bool) {
     }
 }
 
-/// Every opened project, shared by every view of it (`World::set_ext`).
-///
-/// `open` is the session itself, the one thing a second view must not duplicate. `shared` is what
-/// the views of a session share besides it — the one selection, the pinned comparison, the
-/// destination grant and the run that outlives a view — and `views` is the placed Castles, each
-/// holding its own panel and its own saved settings.
 pub(crate) struct Sessions {
     open: RefCell<BTreeMap<ProjectId, Rc<RefCell<Session>>>>,
     shared: RefCell<BTreeMap<ProjectId, Rc<Shared>>>,
     views: RefCell<Vec<Rc<Castle>>>,
-    /// Which view asked the picker for what, so an answer reaches the view that asked.
     asking: RefCell<Vec<(ItemId, Ask)>>,
-    /// Whether the picker answers are already heard for this World.
     listening: Cell<bool>,
-    /// The writer fault a driven case armed for the next `Save revision`, outside the edit path:
-    /// the save it stops writes nothing to the destination ([`arm`]).
     interrupt: Cell<Option<Interrupt>>,
-    /// What the next Castle placed from another entry does first ([`place_from`]): taken by the
-    /// first view that opens with nothing to reopen.
     arriving: Cell<Option<Arrival>>,
-    /// Moves each time a session opens here, so every view's `Join` buttons list it.
     listed: Signal<u64>,
-    /// For a `.ailuros` granted to a code editor or an IDE and offered here first: what opens it
-    /// as text in that editor, by the granted place, until the view's choice is made
-    /// ([`keep_as_text`]).
     as_text: RefCell<BTreeMap<String, lince_components::editor::AsText>>,
-    /// The focusable row of each object a view lists, by the object's text: where `Go to
-    /// selection` moves the focus ([`object_row`], [`go_to_selection`]).
     rows: RefCell<Vec<(ItemId, String, NodeIdx)>>,
 }
 
-/// A clean close: the program lets go of its sessions. A draft whose every edit is in an
-/// archive, with no save in progress, has nothing to recover, so its home goes
-/// ([`drafts::closed`]). A crash runs none of this, so its homes stay for `Recover draft`.
 impl Drop for Sessions {
     fn drop(&mut self) {
         for session in self.open.borrow().values() {
@@ -620,119 +460,60 @@ impl Drop for Sessions {
     }
 }
 
-/// What a view asked the file picker for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
-    /// A read grant over an existing `.ailuros`.
     OpenProject,
-    /// A read grant over a recording, replayed into a consumer that cannot act.
     Replay,
-    /// A write grant for the next saved revision.
     SaveRevision,
-    /// A write grant for a byte-for-byte copy of the saved snapshot.
     SaveCopy,
-    /// A fresh create grant for an independently rebuilt, filtered copy.
     ShareProject { attachment: u64, generation: u64, bundle: bool },
-    /// A write grant for an earlier revision exported as its own archive
-    /// ([`Shared::exporting`] names which).
     ExportRevision,
-    /// A read and write grant over the existing file a recovered draft's save was going to: it is
-    /// read to reconcile that save, then replaced by the next one.
     Reconcile,
-    /// A write grant over the folder the selected controller's firmware is exported into.
     ExportFolder,
-    /// A user-chosen destination for the frozen numeric study and its metadata.
     StudyFolder,
-    /// A read grant over a parts library folder (personal, project or supplier).
     PartsLibrary,
-    /// A read and write grant over the folder a revision is unpacked into
-    /// ([`Shared::unpacking`] names which).
     UnpackFolder,
     ModuleDestination,
-    /// A read grant over a folder a project was unpacked into, opened as that project.
     OpenFolder,
-    /// A read grant over a KiCad project's folder, captured into `electronics/`
-    /// ([`Shared::capturing`] names its `.kicad_pro`).
     KicadFolder,
-    /// A read grant over a schema 1 design (`.json`), previewed as a KiCad project
-    /// ([`convert`]).
     Schema1,
     BehaviorModel { attachment: u64, turn: u64 },
     ExternalModel { attachment: u64, request: u64 },
-    /// A read grant over the local installation of an external tool (the Tools view): the program
-    /// is named by that grant, never by a typed path.
     Installation(&'static str),
 }
 
-/// What every view of one project shares.
 pub(crate) struct Shared {
     pub(crate) project: ProjectId,
-    /// The session itself: the same `Rc` [`Sessions::open`] holds, cloned by every view.
     pub(crate) session: Rc<RefCell<Session>>,
-    /// One selection across the 2D, 3D, IDE and timeline views. Not one per view.
     pub(crate) selection: RefCell<Option<ObjectRef>>,
-    /// The second view pinned beside the selection, for comparing them.
     pub(crate) pinned: RefCell<Option<ObjectRef>>,
-    /// Bumped whenever anything every view reads changes, so each view's labels follow.
     pub(crate) turn: Signal<u64>,
-    /// The run going now, and the view that started it. `None` owner with a `Some` run is a run
-    /// the session owns after its last view closed.
     pub(crate) running: RefCell<Option<lince_ailuros_project::jobs::Running>>,
-    /// A saved comparison is not a repeat made in this installation.
     replay: RefCell<tools::replay::Here>,
-    /// The view that owns what the session keeps going ([`continuing`]). The session's bench
-    /// shares this cell, so `Start run` makes the pressing view the owner; [`let_go`] hands it on.
     pub(crate) owner: Rc<Cell<Option<ItemId>>>,
-    /// How many sessions were built for this project in this program: one, however many views
-    /// show it. A second view joins; it never reads the archive into a session of its own.
     pub(crate) imports: Cell<u64>,
-    /// Where the next revision is written: the grant's source, never a path.
     pub(crate) destination: RefCell<Option<Arc<str>>>,
-    /// The destination's last accepted stamp, so a concurrent external edit is refused rather than
-    /// overwritten.
     pub(crate) stamp: Cell<Option<u64>>,
-    /// Where a snapshot is staged before it is published through the write grant.
     pub(crate) staging: RefCell<Option<tempfile::TempDir>>,
-    /// The receipt of the last revision the destination accepted through its grant: what a
-    /// reconciliation after an interrupted save compares the destination against.
     pub(crate) accepted: RefCell<Option<Receipt>>,
-    /// One grant write can be in flight. Interrupted or refused snapshots can
-    /// remain pending after that write has finished.
     pub(crate) publishing: Cell<bool>,
-    /// The receipt of a save staged and not yet accepted by the destination.
     pub(crate) pending: RefCell<Option<Receipt>>,
-    /// Whether [`Shared::pending`] is a copy's: a copy's receipt is never adopted, because a copy
-    /// does not move the session's revision.
     pub(crate) pending_copy: Cell<bool>,
-    /// The bench, sheet, library and detail state of this project, shared by its views.
     pub(crate) work: bench::Work,
-    /// Simulated CPUs and checkpoints live only in this open project.
     firmware_runs: RefCell<firmware::on_circuit::Runs>,
     knob: Rc<firmware::knob::Knob>,
-    /// The session's one source of KiCad identities ([`identities`]), made at its first use.
     pub(crate) minting: RefCell<Option<lince_ecad::kicad::Identities>>,
-    /// The revision `Export revision` asked a write grant for, until the grant arrives.
     pub(crate) exporting: RefCell<Option<lince_ailuros_project::RevisionId>>,
-    /// The save a recovered draft had in progress, until `Reconcile` has compared the
-    /// destination with it: no save asks for a place meanwhile ([`drafts`]).
     pub(crate) unreconciled: RefCell<Option<String>>,
-    /// What the opened snapshot needs that this build cannot offer, each with its reason
-    /// (`Inventory::unavailable`), shown as `Unavailable on open`.
     pub(crate) unavailable: RefCell<Vec<String>>,
-    /// The revision `Unpack revision to folder…` asked a folder grant for, until it arrives.
     pub(crate) unpacking: RefCell<Option<lince_ailuros_project::RevisionId>>,
-    /// The `.kicad_pro` `Open KiCad project` asked a folder grant for, until it arrives.
     pub(crate) capturing: RefCell<Option<String>>,
-    /// What the last KiCad capture took, left out and can only read, as `KiCad capture` shows it.
     pub(crate) captured: RefCell<Option<String>>,
-    /// The files a refused unpack found changed outside Lince, until each is chosen.
     pub(crate) conflicts: RefCell<Option<unpack::Conflicts>>,
-    /// The schema 1 design `Convert schema 1 design…` is previewing, with its answers so far.
     pub(crate) converting: RefCell<Option<convert::Converting>>,
 }
 
 impl Shared {
-    /// Everything that reads this session is told to read it again.
     pub(crate) fn changed(&self, w: &mut World) {
         workload::event();
         devices::leases::reconcile(w, self);
@@ -742,12 +523,10 @@ impl Shared {
         w.set(self.turn, n.wrapping_add(1));
     }
 
-    /// The selection now, read without tracking anything.
     pub(crate) fn selected(&self) -> Option<ObjectRef> {
         self.selection.borrow().clone()
     }
 
-    /// Selects `object` for every view of this session.
     pub(crate) fn select(&self, w: &mut World, object: Option<ObjectRef>) {
         if let Some(selected) = &object {
             self.firmware_runs.borrow_mut().select(selected);
@@ -757,37 +536,18 @@ impl Shared {
     }
 }
 
-/// One placed Castle.
 pub(crate) struct Castle {
     pub(crate) item: ItemId,
-    /// The session this view observes, once a project is open. Attaching clones the `Rc` of a
-    /// project already open: a second view adds no import, solver, worker or device lease.
     shared: RefCell<Option<Rc<Shared>>>,
-    /// Moves each time this view attaches to a project or lets one go. Every label and effect reads
-    /// the shared state through [`Castle::shared`], which tracks this, so a label drawn before a
-    /// project opened answers for the project once one is.
     attached: Signal<u64>,
-    /// The panel this view shows, saved in its settings.
     pub(crate) tab: Signal<u8>,
-    /// Whether the editor groups are shown beside Project and the Inspector. On a narrow display a
-    /// second press of `Inspector` folds them away and `Show controls` brings them back; the
-    /// selection lives in the session, so neither loses it.
     pub(crate) expanded: Signal<bool>,
-    /// The inventory item under review in this view. Selecting a result
-    /// to cite as evidence should not erase the dependency it is for.
     reviewing: RefCell<Option<(ProjectId, String)>>,
-    /// What this view last said about a command of its own.
     pub(crate) notice: Signal<Arc<str>>,
-    /// What this view saves.
     pub(crate) kept: RefCell<Kept>,
-    /// This view's subscription to the session's edits, as the session itself counts them. Holding
-    /// it is the whole of what "another view" costs: no project import, no solver, no worker and no
-    /// device lease. Releasing it is the whole of what closing one costs.
     pub(crate) subscription: RefCell<Option<lince_ailuros_project::session::View>>,
-    /// The Karma device list this view opened, if it opened one.
     pub(crate) devices: Cell<Option<lince_content::bus::SubId>>,
     pub(crate) gone: Cell<bool>,
-    /// Where the focus was when `Go to selection` moved it: Escape on a row gives it back.
     pub(crate) back: Cell<Option<NodeIdx>>,
     study_export: RefCell<Option<studies::export::Transfer>>,
     external: power::experiment::external::State,
@@ -795,24 +555,19 @@ pub(crate) struct Castle {
 }
 
 impl Castle {
-    /// Says `message` in this view's own notice line.
     pub(crate) fn say(&self, w: &mut World, message: impl Into<Arc<str>>) {
         w.set(self.notice, message.into());
     }
 
-    /// The shared state, when a project is open in this view, read so that whoever asks runs
-    /// again when this view attaches to another project or to none.
     pub(crate) fn shared(&self, w: &mut World) -> Option<Rc<Shared>> {
         let _ = w.get(self.attached);
         self.shared.borrow().clone()
     }
 
-    /// Whether a project is open in this view, read without tracking anything.
     pub(crate) fn is_attached(&self) -> bool {
         self.shared.borrow().is_some()
     }
 
-    /// Attaches this view to `shared`, or to nothing, and tells every reader.
     fn attach(&self, w: &mut World, shared: Option<Rc<Shared>>) {
         if self.shared.borrow().as_ref().is_some_and(|old|
             shared.as_ref().is_none_or(|new| !Rc::ptr_eq(old, new))) {
@@ -825,17 +580,10 @@ impl Castle {
     }
 }
 
-/// What one view keeps of its own, under [`KEY`].
-///
-/// The grant source of the archive, the selection, the pinned comparison and the panel. Never a
-/// path, never a journal handle: a reopened view asks the same grant for the same bytes, and a
-/// grant that is gone is reported rather than guessed at.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Kept {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,
-    /// A granted place the explorer or a drop offered, not yet opened: the Castle asks whether to
-    /// open it as a project or as text rather than deciding for the builder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pending: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -844,9 +592,6 @@ pub(crate) struct Kept {
     selection: Option<Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pinned: Option<Saved>,
-    /// The selection and the pinned comparison in their one text form
-    /// ([`ObjectRef::to_text`]), which carries occurrence paths and scene ids. `selection` and
-    /// `pinned` are only read, from settings written before this form existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selected: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -855,8 +600,6 @@ pub(crate) struct Kept {
     tab: u8,
 }
 
-/// A selection as settings hold it: the project, the discipline and the object key's own kind with
-/// its identity components, exactly as [`ObjectKey::components`] gives them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Saved {
     project: String,
@@ -866,7 +609,6 @@ pub(crate) struct Saved {
 }
 
 impl Saved {
-    /// The reference this describes, or why it cannot be rebuilt.
     fn object(&self) -> Result<ObjectRef, String> {
         let discipline = objects::DISCIPLINES
             .into_iter()
@@ -943,16 +685,12 @@ impl Kept {
     }
 }
 
-/// What a Castle's settings offer and hold: the place offered and not yet opened, the name, and
-/// the place it opened.
 #[cfg(test)]
 pub(crate) fn kept_of(settings: &[(Text, Value)]) -> (Option<String>, Option<String>, Option<String>) {
     let kept = Kept::read(settings);
     (kept.pending, kept.name, kept.source)
 }
 
-/// The settings a Castle placed for a granted `.ailuros` starts with: the place, offered and not
-/// yet opened, so the choice between a project and text stays the builder's.
 pub fn offered(place: &str, name: &str) -> Vec<(Text, Value)> {
     let kept = Kept {
         pending: Some(place.to_owned()),
@@ -965,7 +703,6 @@ pub fn offered(place: &str, name: &str) -> Vec<(Text, Value)> {
         .unwrap_or_default()
 }
 
-/// The sessions extension, made on first use, with the picker's answers heard once.
 fn sessions(w: &mut World) -> Rc<Sessions> {
     if let Some(s) = w.ext::<Sessions>() {
         return s;
@@ -1037,7 +774,6 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
     sessions
 }
 
-/// The package writer's interruption point a case names (`driver::case::INTERRUPTIONS`).
 pub(crate) fn interruption(point: &str) -> Option<Interrupt> {
     Some(match point {
         "after-staging" => Interrupt::AfterStaging,
@@ -1048,7 +784,6 @@ pub(crate) fn interruption(point: &str) -> Option<Interrupt> {
     })
 }
 
-/// How a point reads in a sentence.
 pub(crate) fn interruption_words(at: Interrupt) -> &'static str {
     match at {
         Interrupt::AfterStaging => "after staging",
@@ -1058,9 +793,6 @@ pub(crate) fn interruption_words(at: Interrupt) -> &'static str {
     }
 }
 
-/// A case's `interrupt "point"` arrived: the next `Save revision` of any open project stops its
-/// package writer at that point. Nothing is written here, and every view with a project says
-/// what is armed, so the fault is never silent.
 fn arm(w: &mut World, point: &str) {
     let sessions = sessions(w);
     let Some(at) = interruption(point) else {
@@ -1089,13 +821,11 @@ fn arm(w: &mut World, point: &str) {
     }
 }
 
-/// The fault armed for this save, taken: one `interrupt` stops one save.
 pub(crate) fn take_interrupt(w: &World) -> Option<Interrupt> {
     w.ext::<Sessions>().and_then(|s| s.interrupt.take())
 }
 
 impl Sessions {
-    /// Whether `item` was waiting for the picker, and for what; it no longer is.
     fn answered(&self, item: ItemId) -> Option<Ask> {
         let mut asking = self.asking.borrow_mut();
         let at = asking.iter().position(|(i, _)| *i == item)?;
@@ -1103,17 +833,12 @@ impl Sessions {
     }
 }
 
-/// The shared state of `project`, for work that lands after the view that started it has gone:
-/// the lamps' next wake-up finds its room through it.
 pub(crate) fn shared_of(w: &World, project: &ProjectId) -> Option<Rc<Shared>> {
     let sessions = w.ext::<Sessions>()?;
     let found = sessions.shared.borrow().get(project).cloned();
     found
 }
 
-/// Every project open in this World, by project id, for a reader outside the Castle (the
-/// Laboratory's Typed ports page reads each one's occurrences). Read only: it hands out the
-/// shared state every view holds, and opens nothing.
 pub(crate) fn open_projects(w: &World) -> Vec<Rc<Shared>> {
     let Some(sessions) = w.ext::<Sessions>() else {
         return Vec::new();
@@ -1122,7 +847,6 @@ pub(crate) fn open_projects(w: &World) -> Vec<Rc<Shared>> {
     open
 }
 
-/// The placed view of `item`.
 pub(crate) fn view_of(w: &World, item: ItemId) -> Option<Rc<Castle>> {
     let sessions = w.ext::<Sessions>()?;
     let found = sessions
@@ -1134,7 +858,6 @@ pub(crate) fn view_of(w: &World, item: ItemId) -> Option<Rc<Castle>> {
     found
 }
 
-/// Asks the picker for `ask` on behalf of `item`, and says why not when no picker can open.
 pub(crate) fn pick(w: &mut World, item: ItemId, ask: Ask) {
     let (mode, scope) = asked(ask);
     let sessions = sessions(w);
@@ -1148,9 +871,6 @@ pub(crate) fn pick(w: &mut World, item: ItemId, ask: Ask) {
     }
 }
 
-/// The grant the picker asks for `ask`. Opening reads one file and never writes it; saving asks
-/// for its own grant to make a new file, so the read grant a project was opened through (from
-/// **Open**, the explorer or a drop, which is read-only) never becomes a place to write.
 fn asked(ask: Ask) -> (FileMode, FileScope) {
     match ask {
         Ask::OpenProject | Ask::Replay | Ask::Installation(_) | Ask::Schema1 | Ask::BehaviorModel { .. } | Ask::ExternalModel { .. } => {
@@ -1168,7 +888,6 @@ fn asked(ask: Ask) -> (FileMode, FileScope) {
     }
 }
 
-/// A grant arrived for `item`: the bytes are read through it, and nothing is opened by a path.
 fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
     let Some(view) = view_of(w, item) else { return };
     match ask {
@@ -1238,13 +957,6 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
     }
 }
 
-/// Opens the `.ailuros` at the granted place `source` in the view of `item`, placing a Castle for it
-/// when `item` has none yet.
-///
-/// The version, inventory, dependencies and integrity are inspected **first**, without opening the
-/// project and without executing anything: `Session::inspect` answers over the same bounded reader,
-/// and the package's own validator then streams every member and compares its digest. Only then is
-/// the session opened. A misleading extension fails validation here with a readable reason.
 pub(crate) fn open_granted(w: &mut World, item: ItemId, source: &str, name: &str) {
     let place = source.to_owned();
     let label = name.to_owned();
@@ -1260,9 +972,6 @@ pub(crate) fn open_granted(w: &mut World, item: ItemId, source: &str, name: &str
     });
 }
 
-/// Keeps what opens the `.ailuros` at `place` as text in the code editor or IDE it was granted
-/// to, for the Castle placed to offer it as a project first: that view's **Open as text** runs it
-/// rather than placing another editor ([`lince_components::editor::GrantedFile`]).
 pub(crate) fn keep_as_text(
     w: &mut World,
     place: &str,
@@ -1274,9 +983,6 @@ pub(crate) fn keep_as_text(
         .insert(place.to_owned(), as_text);
 }
 
-/// What a view says when the bytes of a granted place could not be read: a grant that was
-/// withdrawn (or not kept across a restart), a file gone or too large. Nothing is opened and the
-/// project already open here, if any, is untouched; the way back is a new grant through **Open**.
 fn unreadable(label: &str, why: &str) -> String {
     format!(
         "{label} could not be read: {why}. Nothing was opened. Press Open and choose the file \
@@ -1284,8 +990,6 @@ fn unreadable(label: &str, why: &str) -> String {
     )
 }
 
-/// Reads the granted place `source` through its grant, bounded by [`MAX_ARCHIVE`], and hands the
-/// bytes or the reason to `then` once, untracked, when they arrive.
 pub(crate) fn fetch_then(
     w: &mut World,
     source: &str,
@@ -1312,10 +1016,8 @@ fn fetch_bounded(
     });
 }
 
-/// What the bounded reader made of a granted archive before any view adopts it.
 struct Validated {
     version: String,
-    /// What inspection found this build cannot offer, each with its reason.
     unavailable: Vec<String>,
     contents: Vec<project::Content>,
     inventory: Vec<lince_ailuros_package::Item>,
@@ -1323,7 +1025,6 @@ struct Validated {
     opened: lince_ailuros_project::session::Opened,
 }
 
-/// Inspects, validates and opens `bytes` as a project in `view`.
 fn adopt(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1395,12 +1096,6 @@ fn adopt(
     ))
 }
 
-/// Why `inspected` cannot join the session already open for its project, if one is.
-///
-/// The same project and revision with the same members is a second view of it. The same project
-/// and revision with other content is a conflict ([`Session::conflict_with`]). Another revision
-/// of an open project would be silently replaced by the open one, because a project has one
-/// session here, so it is refused by name too.
 fn open_conflict(
     w: &mut World,
     inspected: &lince_ailuros_project::session::Inventory,
@@ -1411,7 +1106,6 @@ fn open_conflict(
     joins(&open, inspected)
 }
 
-/// [`open_conflict`] against the one session `open` already holds for the project.
 fn joins(open: &Session, inspected: &lince_ailuros_project::session::Inventory) -> Option<String> {
     if let Some(conflict) = open.conflict_with(inspected) {
         return Some(format!("conflict: {conflict}"));
@@ -1427,7 +1121,6 @@ fn joins(open: &Session, inspected: &lince_ailuros_project::session::Inventory) 
     }
 }
 
-/// What the bounded reader says of an archive before anything opens it.
 struct Read {
     version: String,
     contents: Vec<project::Content>,
@@ -1435,9 +1128,6 @@ struct Read {
     inspected: lince_ailuros_project::session::Inventory,
 }
 
-/// The version, inventory, dependencies and integrity of `bytes`, inspected and validated without
-/// opening the project and without executing anything: a misleading extension or a damaged archive
-/// is refused here with a readable reason.
 fn inspected_only(bytes: &[u8], name: &str) -> Result<Read, String> {
     let limits = Limits::DEFAULT;
     let version = {
@@ -1466,9 +1156,6 @@ fn inspected_only(bytes: &[u8], name: &str) -> Result<Read, String> {
     })
 }
 
-/// What stays inspectable of an archive whose declared version this reader does not open: the
-/// archive is kept exactly as it is, never converted, and its members are listed by name. Empty
-/// for a version this reader opens, whose refusal has another reason.
 fn kept_unread(bytes: &[u8], version: u64) -> String {
     use lince_ailuros_package::read::Source as _;
     if version == lince_ailuros_package::manifest::VERSION {
@@ -1484,11 +1171,6 @@ fn kept_unread(bytes: &[u8], version: u64) -> String {
     )
 }
 
-/// The project in `bytes` opened into a session, after [`inspected_only`] has read it: the one
-/// import of a project, which a view joining an open session never makes.
-///
-/// With a `home`, the session keeps its draft there ([`drafts`]); without one, in a scratch home
-/// deleted with the session (an example opened only to be copied, a test).
 fn opened_from(
     bytes: Vec<u8>,
     name: &str,
@@ -1511,21 +1193,11 @@ fn opened_from(
     })
 }
 
-/// [`inspected_only`] then [`opened_from`]: an archive read, validated and opened.
 fn validated(bytes: Vec<u8>, name: &str) -> Result<Validated, String> {
     let read = inspected_only(&bytes, name)?;
     opened_from(bytes, name, read, None)
 }
 
-/// **Open example**: a deliberate copy of the published divider example, opened as a new project
-/// named `typed` (or [`EXAMPLE_COPY`]).
-///
-/// The embedded archive is read by the same bounded reader as **Open** — version, inventory and
-/// integrity first — and its session is then forked ([`Session::fork`]): the copy has an identity
-/// of its own, linked to the example's revision, and carries the example's design and evidence but
-/// no physical unit. The example's own session is never installed, so the copy is never mistaken
-/// for the published example, and saving it writes a new project. It is a separate press from
-/// **New project**, which never receives example parts.
 fn open_example(w: &mut World, view: &Rc<Castle>, typed: &str, study: bool) -> Result<String, String> {
     let (data, file) = if study {
         (STUDY_EXAMPLE, "Divider-study.ailuros")
@@ -1563,7 +1235,6 @@ fn open_example(w: &mut World, view: &Rc<Castle>, typed: &str, study: bool) -> R
     ))
 }
 
-/// Starts an empty project for the first editor, including the circuit a protoboard needs.
 pub(crate) fn start(w: &mut World, view: &Rc<Castle>, name: &str, first: Seed) {
     let name = if name.trim().is_empty() {
         "Untitled project"
@@ -1598,7 +1269,6 @@ pub(crate) fn start(w: &mut World, view: &Rc<Castle>, name: &str, first: Seed) {
     }
 }
 
-/// The editor a seed names, as a builder reads it.
 pub(crate) fn seed_name(seed: Seed) -> &'static str {
     match seed {
         Seed::Component => "component",
@@ -1610,12 +1280,6 @@ pub(crate) fn seed_name(seed: Seed) -> &'static str {
     }
 }
 
-/// Attaches `view` to `project`, whose `session` was just built for it.
-///
-/// Every call follows a session built from an archive or a seed, so every call counts one import
-/// ([`Shared::imports`]). A view never asks for one to show a project already open: [`adopt`]
-/// joins the open snapshot before it would open the archive, and `Join` attaches without reading
-/// anything. A view moving from another project lets go of it first ([`let_go`]).
 fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectId) -> Rc<Shared> {
     let sessions = sessions(w);
     let already = sessions.open.borrow().contains_key(&project);
@@ -1683,12 +1347,6 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
     shared
 }
 
-/// Attaches `view` to a project already open here: the same session `Rc`, one more subscription,
-/// and no import, solver, worker or device lease of its own.
-///
-/// A view that showed another project lets go of it first. When nothing owns the session's
-/// continuing work — its last view closed during a run — this view owns it now and says what
-/// stops it.
 pub(crate) fn join(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>) {
     let current = view.shared.borrow().clone();
     if let Some(current) = current {
@@ -1726,8 +1384,6 @@ pub(crate) fn join(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>) {
     view.say(w, said);
 }
 
-/// Attaches `view` to a project it just forked: a new identity, its own session, and none of the
-/// forked project's view state.
 pub(crate) fn install_forked(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1749,8 +1405,6 @@ pub(crate) fn install_forked(
     shared.changed(w);
 }
 
-/// Puts back what this view had selected, when its object still resolves at the opened revision,
-/// and reports the ones that were lost.
 fn restore_selection(view: &Rc<Castle>, shared: &Rc<Shared>) -> String {
     let (selection, pinned) = {
         let kept = view.kept.borrow();
@@ -1784,8 +1438,6 @@ fn restore_selection(view: &Rc<Castle>, shared: &Rc<Shared>) -> String {
     }
 }
 
-/// The reference a view remembered: its text form when the settings carry one, otherwise the
-/// older form, or why it cannot be rebuilt. `None` when nothing was remembered.
 fn remembered(text: Option<&str>, saved: Option<&Saved>) -> Option<Result<ObjectRef, String>> {
     match (text, saved) {
         (Some(text), _) => Some(ObjectRef::from_text(text).map_err(|e| e.to_string())),
@@ -1872,18 +1524,12 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
     }
 }
 
-/// What a Castle placed from another entry does first: the entry's offer, as the Castle's own
-/// `New project` and `Open` would do it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Arrival {
-    /// A blank project: one empty, valid sheet, no example part.
     Blank,
-    /// The picker, asked for an existing `.ailuros` to open through a read grant.
     Open,
 }
 
-/// Places one Ailuros Project that then does `arrival` ([`arrive`]): how another entry, such as
-/// the Laboratory, offers a blank project and opening an existing one.
 pub(crate) fn place_from(w: &mut World, arrival: Arrival) {
     let sessions = sessions(w);
     sessions.arriving.set(Some(arrival));
@@ -1896,24 +1542,20 @@ pub(crate) fn place_from(w: &mut World, arrival: Arrival) {
 
 const NEW_PROJECT_OFFER: &str = "New Ailuros project";
 
-/// The Laboratory's `New Ailuros project`.
 pub(crate) fn place_blank(w: &mut World) {
     place_from(w, Arrival::Blank);
 }
 
-/// The Laboratory's `Open .ailuros`.
 pub(crate) fn place_to_open(w: &mut World) {
     place_from(w, Arrival::Open);
 }
 
-/// The two offers on one line of `parent`, for an entry that places Ailuros Project.
 pub(crate) fn offers(w: &mut World, parent: NodeIdx) {
     let line = look::wrap_row(w, parent);
     look::button(w, line, NEW_PROJECT_OFFER, place_blank);
     look::button(w, line, "Open .ailuros", place_to_open);
 }
 
-/// Does `arrival` in `view`, the Castle just placed for it.
 fn arrive(w: &mut World, view: &Rc<Castle>, arrival: Arrival) {
     match arrival {
         Arrival::Blank => start(w, view, "", Seed::Sheet),
@@ -2015,8 +1657,6 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
     panels(w, body, view);
 }
 
-/// What this view costs its session and what the session keeps going: `Session views`, `Project
-/// imports`, `Bench solves` and `Continuing work`. Read-only counters, outside the edit path.
 fn session_status(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Session");
     {
@@ -2087,14 +1727,6 @@ fn session_status(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The two driver views this Castle mounts rather than rebuilding.
-///
-/// `experiment::view` owns which implementation runs, the instruments, the plan and the run;
-/// `named_nets::view` owns the selected terminal, the terminal groups and the wiring comparison.
-/// They are given **one** `Signal<Which>`, which is what makes `As drawn`, `As wired` and
-/// `As routed` switch the solve and the partition together. They hold their own background work,
-/// so nothing here wraps them in a second waiter or a second progress guard, and they are mounted
-/// outside the collapsible editors so folding the editors away never disposes a running experiment.
 fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
     let host = look::column(w, body, look::CASTLE_GAP);
     let keys = view.clone();
@@ -2136,13 +1768,6 @@ fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// The choice a granted `.ailuros` is offered with, before anything reads it.
-///
-/// The suffix offers the opener and nothing more. `Open as project` hands the bytes to the bounded
-/// reader, which validates them and reports a misleading extension with a readable reason; `Open as
-/// text` places the code editor over the very same grant, so the fallback needs no second grant and
-/// loses nothing. A file granted to a code editor or an IDE opens as text there instead
-/// ([`keep_as_text`]).
 fn offer(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let Some(place) = view.kept.borrow().pending.clone() else {
         return;
@@ -2225,7 +1850,6 @@ fn offer(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The editor groups, folded away only by a deliberate second press of `Inspector`.
 fn editors(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let host = look::column(w, body, look::CASTLE_GAP);
     let keys = view.clone();
@@ -2269,7 +1893,6 @@ fn editors(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// The revision a view is on. Never blank, and a draft says so rather than borrowing a revision.
 fn revision_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);
@@ -2285,7 +1908,6 @@ fn revision_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     }
 }
 
-/// The sources whose bytes differ from the last exported snapshot.
 fn changes_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from("No project opened · 0 unsaved source(s)");
@@ -2305,7 +1927,6 @@ fn changes_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     ))
 }
 
-/// The first two steps of the builder's route: start or open a project, then seed one source.
 fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Ailuros Project toolbar");
     let row = look::wrap_row(w, section);
@@ -2427,8 +2048,6 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// One `Join` button for each project open here that this view does not show: another view of
-/// that session, attached without reading anything ([`join`]).
 fn joinable(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let keys = view.clone();
@@ -2464,9 +2083,6 @@ fn joinable(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// Add the first document of this kind. A library, board or measured
-/// contact under the same directory is not a sheet. The circuit and
-/// bench members must publish together and preserve existing libraries.
 fn add_editor(session: &mut Session, seed: Seed) -> Result<Vec<String>, String> {
     use lince_ailuros_project::session::Edit;
     let prefix = objects::directory(discipline_of_seed(seed));
@@ -2539,7 +2155,6 @@ fn add(w: &mut World, view: &Rc<Castle>, name: &str, seed: Seed) {
     );
 }
 
-/// The discipline whose first source a seed writes.
 fn discipline_of_seed(seed: Seed) -> Discipline {
     match seed {
         Seed::Component | Seed::Sheet => Discipline::Electronics,
@@ -2550,7 +2165,6 @@ fn discipline_of_seed(seed: Seed) -> Discipline {
     }
 }
 
-/// One valid, empty document per member a seed writes.
 fn seed_members(
     project: &str,
     seed: Seed,
@@ -2607,13 +2221,6 @@ fn seed_members(
     Ok(out)
 }
 
-/// Previews a typed edit, reports exactly what it would restage, and applies it as one guarded
-/// journal edit.
-///
-/// Every editor's explicit acceptance goes through here and nowhere else: the preview names the
-/// sources it restages, the results it makes stale, its findings and its conflicts, and a refusal
-/// from the codec or the session is surfaced verbatim rather than softened. Nothing here writes a
-/// source behind the session's back.
 pub(crate) fn apply_edit(
     w: &mut World,
     view: &Rc<Castle>,
@@ -2669,18 +2276,11 @@ pub(crate) fn apply_edit(
     }
 }
 
-/// A KiCad identity source for one authoring step of this project. Every call draws a new seed
-/// from the session's one generator, so two presses of Label net or two minting Accepts in a
-/// session never claim the same UUID. The generator is seeded from the project and the files the
-/// session holds when it first mints, so the same authoring from the same start still writes the
-/// same sheet, and a reopened project (which holds the UUIDs minted before) starts elsewhere.
 pub(crate) fn identities(shared: &Rc<Shared>) -> lince_ecad::kicad::Identities {
     let read = shared.session.borrow().read_set();
     minted(&mut shared.minting.borrow_mut(), &shared.project.0, &read)
 }
 
-/// [`identities`] over the session's generator: made from `project` and `read` (path -> digest)
-/// when there is none yet, then advanced once per call.
 fn minted(
     generator: &mut Option<lince_ecad::kicad::Identities>,
     project: &str,
@@ -2696,9 +2296,6 @@ fn minted(
     lince_ecad::kicad::Identities::seeded(&generator.next())
 }
 
-/// The panel row and the panel it switches to. Switching never touches the selection, which lives
-/// in the session, so a narrow display can show the editor and the Inspector in turn and lose
-/// nothing.
 fn panels(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, body);
     for (index, label) in [
@@ -2743,10 +2340,6 @@ fn panels(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// A named section: a group for the test protocol and a title for a reader.
-///
-/// The visible title carries no accessible name of its own, so the Label names of this Castle stay
-/// exactly its status lines and the cases can target them without ambiguity.
 pub(crate) fn group(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
     let section = w.owner_node(
         parent,
@@ -2771,7 +2364,6 @@ pub(crate) fn group(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
     section
 }
 
-/// A caption with no accessible name of its own.
 pub(crate) fn caption(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     w.label(
         parent,
@@ -2781,8 +2373,6 @@ pub(crate) fn caption(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     )
 }
 
-/// A readable line for one reference: its discipline, its kind and its identity, with the
-/// occurrence path when it has one.
 pub(crate) fn describe(object: &ObjectRef) -> String {
     let occurrence = object.occurrence_path();
     let where_ = if occurrence.is_empty() {
@@ -2793,8 +2383,6 @@ pub(crate) fn describe(object: &ObjectRef) -> String {
     format!("{} · {}{where_}", object.discipline, object.key)
 }
 
-/// A quantity as a builder reads it: the number with its unit, kept as selectable text so a
-/// measured value stays readable when its drawing is unloaded.
 pub(crate) fn quantity(q: Option<&objects::Quantity>) -> String {
     match q {
         Some(q) => q.text.clone(),
@@ -2802,11 +2390,6 @@ pub(crate) fn quantity(q: Option<&objects::Quantity>) -> String {
     }
 }
 
-/// A row of a list: one focusable control under a stable name, its label the row's text, so a case
-/// reaches the n-th row by name and a builder reaches it with keys alone.
-///
-/// Up and Down move between the rows of a list, Enter and Space choose one, and Escape gives focus
-/// back, so the selected item is reachable and returnable from without a pointer.
 pub(crate) fn row_button(
     w: &mut World,
     parent: NodeIdx,
@@ -2832,7 +2415,6 @@ pub(crate) fn row_button(
     n
 }
 
-/// Escape: the focus goes back to where `Go to selection` took it from, or nowhere.
 fn give_back(w: &mut World, node: NodeIdx) -> bool {
     let item = w.rows.item[node as usize];
     let back = view_of(w, item)
@@ -2842,8 +2424,6 @@ fn give_back(w: &mut World, node: NodeIdx) -> bool {
     true
 }
 
-/// Moves the focus `by` places along the focus order of `node`'s item: how a builder reaches the
-/// selected item and returns using keys alone.
 fn step_focus(w: &mut World, node: NodeIdx, by: isize) -> bool {
     let item = w.rows.item[node as usize];
     let order = w.focus_order(item);
@@ -2858,8 +2438,6 @@ fn step_focus(w: &mut World, node: NodeIdx, by: isize) -> bool {
     true
 }
 
-/// A [`row_button`] for one object: choosing it is `choose`, and `Go to selection` focuses it when
-/// `object` is the session's selection, so the selected item is reached with keys alone.
 pub(crate) fn object_row(
     w: &mut World,
     parent: NodeIdx,
@@ -2877,8 +2455,6 @@ pub(crate) fn object_row(
     n
 }
 
-/// `Go to selection`: the row of the selected object in this view takes the focus, and Escape on
-/// it gives the focus back. Nothing is selected or changed by going there.
 fn go_to(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, body);
     let v = view.clone();
@@ -2888,7 +2464,6 @@ fn go_to(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// Moves the focus to the row of the session's selection in `view`, remembering where it was.
 fn go_to_selection(w: &mut World, view: &Rc<Castle>) -> String {
     let Some(shared) = view.shared(w) else {
         return "Open or start a project first.".to_owned();
@@ -2924,9 +2499,6 @@ fn go_to_selection(w: &mut World, view: &Rc<Castle>) -> String {
     )
 }
 
-/// A measured or computed value as selectable text: a named label (`look::status`) that also takes
-/// the focus, so a builder reaches it with keys and copies its text with Ctrl+C. It is drawn from
-/// the data, never from a picture, so it stays readable when a drawing is unloaded.
 pub(crate) fn value(
     w: &mut World,
     parent: NodeIdx,
@@ -2961,7 +2533,6 @@ pub(crate) fn value(
     n
 }
 
-/// The session's typed refusal as a builder reads it, with the recoverable step named.
 pub(crate) fn refusal(what: &str, e: &Error) -> String {
     match e {
         Error::Unavailable { capability, reason } => format!(
@@ -3049,8 +2620,6 @@ mod tests {
         assert!(matches!(&changed[..], [ChunkPatch::Replace { slot: s, .. }] if *s == slot));
     }
 
-    /// The bytes a builder's own save writes: a new project with one sheet, through the package
-    /// writer.
     fn saved(name: &str) -> Vec<u8> {
         let (mut session, _) = Session::new_project(name, Seed::Sheet).expect("a new project");
         let dir = tempfile::tempdir().expect("a scratch directory");
@@ -3062,9 +2631,6 @@ mod tests {
         std::fs::read(&path).expect("the saved archive")
     }
 
-    /// An archive declaring a version this reader does not open is refused with its members
-    /// listed and kept unconverted (Package, "Unrecognized versions stay available for
-    /// inspection"); a version this reader opens adds nothing to its own refusal.
     #[test]
     fn an_unopened_version_keeps_its_members_listed() {
         let bytes = saved("Later");
@@ -3074,9 +2640,6 @@ mod tests {
         assert!(said.contains(lince_ailuros_package::MANIFEST_NAME), "{said}");
     }
 
-    /// **Open example** opens the embedded published divider as a copy with an identity of its own,
-    /// linked to the example's revision, holding the example's sheet with J1 and the SENSE net.
-    /// A blank sheet holds neither.
     #[test]
     fn the_example_opens_as_a_forked_copy_of_the_published_divider() {
         let example = validated(EXAMPLE.to_vec(), EXAMPLE_NAME).expect("the embedded example opens");
@@ -3169,10 +2732,6 @@ mod tests {
         }
     }
 
-    /// A seeded protoboard is one the bench's own writer reads back: its layout types as the
-    /// current `LayoutDoc` and its contact table has the plan's `part,pin,socket` header, so the
-    /// first bench edit restages them rather than failing to read them. Without a circuit it
-    /// seeds the blank sheet first; with one it adds none.
     #[test]
     fn a_seeded_protoboard_is_read_back_by_the_bench_writer() {
         let members = seed_members("Board", Seed::Protoboard, false).expect("the seed");
@@ -3196,9 +2755,6 @@ mod tests {
         assert!(!beside.iter().any(|(p, _)| p.starts_with("electronics/")));
     }
 
-    /// Opening an archive whose project is already open joins it only when it is the same
-    /// revision with the same members. The same labels over other bytes are a named conflict, and
-    /// another revision is refused by name rather than silently replaced by the open one.
     #[test]
     fn a_second_archive_of_an_open_project_joins_it_only_when_it_is_the_same_snapshot() {
         use lince_ailuros_package::read::Package;
@@ -3266,8 +2822,6 @@ mod tests {
         );
     }
 
-    /// Project contents is what [`Session::inspect`] answered: each member's path, role, origin
-    /// and digest as declared, and a member no source family claims kept and marked read-only.
     #[test]
     fn project_contents_are_the_inspected_members_and_an_unfamiliar_one_is_read_only() {
         use lince_ailuros_project::session::{Inventory, Listed};
@@ -3306,9 +2860,6 @@ mod tests {
         );
     }
 
-    /// What a granted `.ailuros` is decided by the bounded reader, never by its suffix: a real
-    /// archive opens with its inventory; text, a PDF and a damaged archive that carry the suffix
-    /// are each refused with a reason that names the file, and nothing opens.
     #[test]
     fn a_granted_archive_is_validated_before_it_opens_and_a_misleading_one_is_refused() {
         let bytes = saved("Head");
@@ -3346,11 +2897,6 @@ mod tests {
         assert!(refused.starts_with("Head.ailuros "), "{refused}");
     }
 
-    /// The drop route through the Program's own grants and the engine's bounded reader: a dropped
-    /// `.ailuros` is granted for reading only and offered the project first; the bytes read
-    /// through that grant open as the project, and a misleading file with the suffix is refused by
-    /// the reader. Writing through the drop grant is refused: saving takes the separate create
-    /// grant **Save revision** asks for. A withdrawn grant reads nothing, so nothing opens.
     #[tokio::test]
     async fn a_dropped_project_opens_through_its_read_grant_and_a_revoked_one_opens_nothing() {
         use engine::file_grants::{SaveOutcome as Written, content_hash};
@@ -3453,9 +2999,6 @@ mod tests {
         );
     }
 
-    /// 01-project: "report unavailable capabilities when opening". An archive whose sheet
-    /// predates the supported KiCad generation opens, says on opening which member is unavailable
-    /// and why, and Project contents marks that sheet read-only with the same reason.
     #[test]
     fn an_older_sheet_is_reported_unavailable_on_open_and_read_only_in_contents() {
         use lince_ailuros_package::read::Package;

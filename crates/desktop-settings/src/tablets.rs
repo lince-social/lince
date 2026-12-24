@@ -1,6 +1,3 @@
-//! "Touch and tablets": for each touch screen or tablet, the output it is mapped to, its
-//! calibration and its tool buttons, by the device's identity.
-
 use crate::model::{Change, Device, Section, Setting, Tablet};
 use crate::state::{Form, Shared};
 use crate::ui;
@@ -53,7 +50,6 @@ fn fields(w: &mut World, parent: NodeIdx, form: &Form, new: bool) {
     );
 }
 
-/// One device's saved preference with its editor.
 fn device(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, key: &Arc<str>) -> NodeIdx {
     let col = look::column(w, parent, 4.0);
     let Some(kept) = sh.tablets.get(key) else {
@@ -86,9 +82,6 @@ fn device(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, key: &Arc<str>) -> No
     col
 }
 
-/// A connected device: what it is and the mapping that applies to it now — its saved preference,
-/// or the host's own mapping when it has none — and a way to start a preference from its
-/// identity.
 fn connected_device(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, d: &Device) -> NodeIdx {
     let col = look::column(w, parent, 2.0);
     let (keys, s, shown) = (sh.tablets.keys, sh.clone(), d.clone());

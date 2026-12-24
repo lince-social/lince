@@ -1,24 +1,3 @@
-//! Stage 019's fixture and route: many occurrences of one definition shown in two views, one
-//! source edited, the views closed — with what was made, reused, invalidated and released, and
-//! the time each view's population work took a frame. Then the same with 100,000 occurrences.
-//!
-//! **The fixture** is made here from seeds: a definition (a rock of radius 3 whose shape the
-//! revision changes, [`rock`]) with four detail levels, and its occurrences on a jittered grid 12
-//! units apart, each turned, scaled and tinted — one instance table, no object record. The
-//! definition's draw product is kept in a [`Shared`] store keyed by source, revision and purpose;
-//! each view that shows the population demands it.
-//!
-//! **The route**: two views (one circling low over the field, one higher and slower) run 60 Hz
-//! frames: each culls the table over its hierarchy, writes its instance list and its draws (one
-//! per mesh and level, [`crate::instances`]), and demands the product it draws. A frame is
-//! known complete [`IN_FLIGHT`] frames later, as on the Stage, and only then are products no view
-//! demands released. An edit makes revision `r + 1`: both views demand it, it is made once, the
-//! table switches to it, and revision `r` goes once both views let go and their last frame
-//! completed. Moving one occurrence dirties one row.
-//!
-//! What runs here is the World side of the Stage's frame (the cull, the lists and the draws, the
-//! demand and the releases); the GPU's share is the Stage's, measured by its own runs.
-
 use crate::camera::Camera;
 use crate::gpu::{DrawIndexed, INSTANCE_LIST_CAPACITY, ObjectGpu};
 use crate::instances::{self, Instance, InstanceCulled, TableId};
@@ -29,41 +8,27 @@ use crate::world::{Light, Material, Pose, World};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// The frame period at 60 Hz.
 pub const FRAME: Duration = Duration::from_nanos(16_666_667);
-/// The population's share of a frame's CPU (the architecture's 1 ms of Stage CPU a frame).
 pub const BUDGET_NS: u64 = 1_000_000;
-/// Occurrences of the fixture.
 pub const OCCURRENCES: usize = 1_000;
-/// Occurrences of the large run.
 pub const LARGE: usize = 100_000;
-/// Frames a step runs.
 pub const STEP_FRAMES: u32 = 60;
-/// Frames submitted before the GPU completes one: a frame is known complete this many later.
 pub const IN_FLIGHT: u64 = 2;
-/// Object rows handed to the GPU a frame at most (as the Stage's flush).
 pub const ROW_FLUSH_BYTES: usize = 4 << 20;
 const SPACING: f64 = 12.0;
 const HEIGHT_PX: f32 = 1080.0;
-/// The definition's source id.
 const DEFINITION: u128 = 0x0019_0000_0000_0000_0000_0000_0000_0019;
-/// The product store: 8 slots of 1 MiB.
 const SLOTS: usize = 8;
 const SLOT_BYTES: usize = 1 << 20;
-/// The detail levels of the definition: segments around and rings.
 const LEVELS: [(usize, usize); 4] = [(48, 24), (24, 12), (12, 6), (6, 3)];
 const RADIUS: f32 = 3.0;
 
-/// How a step's frames are paced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pace {
-    /// One frame each 16.7 ms, as the desktop would.
     RealTime,
-    /// As fast as they run (tests).
     Unpaced,
 }
 
-/// A draw product: the definition's mesh in the arena.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrawProduct {
     pub mesh: MeshId,
@@ -71,14 +36,10 @@ pub struct DrawProduct {
     pub bytes: usize,
 }
 
-/// The displacement of the rock at revision `revision`.
 fn amplitude(revision: u64) -> f32 {
     0.12 + 0.06 * (revision % 3) as f32
 }
 
-/// The definition at `revision`: a sphere of radius 3 displaced by bands, at four detail levels
-/// (48 × 24, 24 × 12, 12 × 6 and 6 × 3 segments), each with its own vertices, faces outward.
-/// Level errors are estimated from the chord of a segment and the displacement it loses.
 pub fn rock(revision: u64) -> MeshData {
     let a = amplitude(revision);
     let phase = revision as f32 * 0.7;
@@ -126,7 +87,6 @@ pub fn rock(revision: u64) -> MeshData {
     data
 }
 
-/// The occurrences: a jittered grid 12 units apart, turned, scaled and tinted.
 pub fn occurrences(n: usize, seed: u64) -> Vec<Instance> {
     let side = (n as f64).sqrt().ceil().max(1.0) as usize;
     let mut rng = Rng::new(seed);
@@ -155,7 +115,6 @@ pub fn occurrences(n: usize, seed: u64) -> Vec<Instance> {
         .collect()
 }
 
-/// A camera at `pos` looking at `target`.
 fn looking(pos: DVec3, target: DVec3) -> Camera {
     let d = (target - pos).as_vec3().normalize_or_zero();
     let pitch = d.z.clamp(-1.0, 1.0).asin();
@@ -163,7 +122,6 @@ fn looking(pos: DVec3, target: DVec3) -> Camera {
     Camera::from_yaw_pitch(pos, yaw, pitch, 1.0, 0.5, 16.0 / 9.0)
 }
 
-/// One view of the population.
 #[derive(Clone, Debug)]
 struct View {
     consumer: Consumer,
@@ -173,9 +131,7 @@ struct View {
     list: Vec<u32>,
     cmds: Vec<DrawIndexed>,
     open: bool,
-    /// The product it draws and demands.
     drawn: Option<ProductKey>,
-    /// This step: ns of population work per frame, and the last frame's draws.
     times: Vec<u64>,
     last: instances::Commands,
 }
@@ -196,7 +152,6 @@ impl View {
         }
     }
 
-    /// Bytes of its own buffers.
     fn bytes(&self) -> usize {
         self.culled.bytes()
             + self.list.capacity() * 4
@@ -204,7 +159,6 @@ impl View {
     }
 }
 
-/// What one view did in a step.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ViewReport {
     pub visible: u32,
@@ -215,20 +169,16 @@ pub struct ViewReport {
     pub list: u32,
     pub median_ns: u64,
     pub p95_ns: u64,
-    /// Frames whose population work stayed within [`BUDGET_NS`].
     pub within: u32,
     pub frames: u32,
 }
 
-/// What a step did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
     pub what: String,
     pub occurrences: usize,
-    /// Object records the world holds (none per occurrence).
     pub records: usize,
     pub frames: u32,
-    /// Frames whose work ended within their 16.7 ms period.
     pub on_time: u32,
     pub views: Vec<ViewReport>,
     pub made: u64,
@@ -241,14 +191,10 @@ pub struct Report {
     pub capacity_bytes: usize,
     pub peak_slots: usize,
     pub peak_bytes: usize,
-    /// Object rows handed to the GPU this step, bytes.
     pub row_bytes: u64,
-    /// Mesh bytes handed to the GPU this step.
     pub mesh_bytes: u64,
     pub cpu_bytes_per_occurrence: f64,
-    /// Bytes of the views' own buffers freed this step (closing).
     pub view_bytes_freed: usize,
-    /// Extra lines (the edit's, the close's).
     pub notes: Vec<String>,
 }
 
@@ -261,7 +207,6 @@ fn kib(b: f64) -> String {
 }
 
 impl Report {
-    /// The report as the status shows it: the first line says which step it was.
     pub fn text(&self) -> String {
         let mut out = vec![format!(
             "{}: {} occurrences of one definition in one instance table, {} object records and no Stage row for them.",
@@ -322,22 +267,17 @@ impl Report {
     }
 }
 
-/// The fixture, its two views and the product store.
 pub struct Population {
     pub world: World,
     pub meshes: Meshes,
     pub products: Shared<DrawProduct>,
     pub table: TableId,
-    /// The definition's current revision.
     pub revision: u64,
     views: Vec<View>,
     frame: u64,
-    /// The product the table draws.
     drawn: ProductKey,
-    /// Bytes handed to the GPU since the last report.
     row_bytes: u64,
     mesh_bytes: u64,
-    /// Frames the table changed its product, and the revision it left.
     notes: Vec<String>,
 }
 
@@ -352,7 +292,6 @@ fn key(revision: u64) -> ProductKey {
 }
 
 impl Population {
-    /// The fixture with `n` occurrences; no view is open yet.
     pub fn open(n: usize) -> Population {
         let mut world = World::new();
         world.set_light(
@@ -384,7 +323,6 @@ impl Population {
         }
     }
 
-    /// Occurrences shown.
     pub fn occurrences(&self) -> usize {
         self.world.instances().occurrences()
     }
@@ -393,7 +331,6 @@ impl Population {
         (self.occurrences() as f64).sqrt().ceil() * SPACING
     }
 
-    /// The cameras at frame `f`: one circling low over the field, one higher and slower.
     fn place_cameras(&mut self) {
         let side = self.side();
         let c = DVec3::new(side * 0.5, side * 0.5, 0.0);
@@ -416,7 +353,6 @@ impl Population {
         self.views[1].camera = looking(high, target);
     }
 
-    /// One frame of every open view.
     fn step_frame(&mut self) {
         self.frame += 1;
         let f = self.frame;
@@ -504,7 +440,6 @@ impl Population {
         self.row_bytes += flushed;
     }
 
-    /// Runs `frames` frames and reports them as `what`.
     fn run(&mut self, what: &str, frames: u32, pace: Pace) -> Report {
         for v in &mut self.views {
             v.times.clear();
@@ -588,7 +523,6 @@ impl Population {
         r
     }
 
-    /// Opens both views (if closed) and runs `frames` frames.
     pub fn show(&mut self, what: &str, frames: u32, pace: Pace) -> Report {
         for v in &mut self.views {
             v.open = true;
@@ -596,8 +530,6 @@ impl Population {
         self.run(what, frames, pace)
     }
 
-    /// Edits the definition (a new revision of its source) and moves one occurrence into the low
-    /// view, then runs `frames` frames.
     pub fn edit(&mut self, what: &str, frames: u32, pace: Pace) -> Report {
         self.revision += 1;
         let side = self.side();
@@ -625,8 +557,6 @@ impl Population {
         r
     }
 
-    /// Closes both views: each lets go of what it demands at the current frame; frames run on
-    /// until that frame completed and the products went.
     pub fn close(&mut self, what: &str, pace: Pace) -> Report {
         let f = self.frame;
         let mut freed = 0;
@@ -656,8 +586,6 @@ impl Population {
     }
 }
 
-/// Makes the draw product of `revision` and hands its mesh to the GPU (here at once): the
-/// product and its bytes.
 fn make(meshes: &mut Meshes, revision: u64) -> (DrawProduct, usize) {
     let data = rock(revision);
     let bytes = data.vertices.len() * size_of::<crate::gpu::Vertex>() + data.indices.len() * 4;
@@ -705,8 +633,6 @@ mod tests {
         );
     }
 
-    /// The completion check's first part: many occurrences in two views, one source edited
-    /// (reuse and invalidation), the views closed (peak and released resources).
     #[test]
     fn two_views_share_one_product_an_edit_reuses_and_invalidates_and_closing_releases() {
         let mut p = Population::open(OCCURRENCES);
@@ -754,9 +680,6 @@ mod tests {
         assert!(p.meshes.is_empty(), "the meshes went with their products");
     }
 
-    /// The completion check's second part (its timing is the showcase's, not a unit test's): with
-    /// 100,000 occurrences no row exists per occurrence and each view still draws one indirect
-    /// draw per mesh and level.
     #[test]
     fn a_hundred_thousand_occurrences_have_no_row_and_one_draw_per_mesh_and_level() {
         let mut p = Population::open(LARGE);

@@ -1,4 +1,3 @@
-//! Direct review and behavior authoring share the same concrete Call.
 use super::*;
 
 fn attach(w:&mut World, p:NodeIdx, fields:Fields, read:&'static str) {

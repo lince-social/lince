@@ -1,14 +1,3 @@
-//! The backend adapter: the Cell's revisioned row changes for Content's store, and Content's
-//! requests for the Cell.
-//!
-//! The Backend boundary workstream's `watch` answers a live query with a snapshot, then deltas:
-//! list operations, rows entering the window, field patches, chained by revision, at most eight
-//! unacknowledged, nothing for an unchanged result or a paused subscription (transport
-//! DECISIONS-BUS D3, D5, D7). The adapter translates: rows by Record id and field id for Content's
-//! bus; Content's demand and acknowledgements for the session; Content's edits as journaled edits,
-//! whose answers come back as Content's receipts. It runs as a task on the Cell's runtime with one
-//! local session, so the translation happens on Cell threads, never on Content's (`02b` §5.6).
-
 mod actions;
 pub mod areas;
 pub mod boards;
@@ -57,26 +46,15 @@ use rows::Interner;
 use text::Waiter;
 use translate::Dropped;
 
-/// Record documents kept joined at once (the session allows 64); the least recently edited one
-/// with nothing on its way is left first.
 const MAX_DOCS: usize = 32;
-/// When the Cell is asked again for the other sessions' cursors after it last listed some: just
-/// past the 20 s after which it lets a cursor go (`engine::presence`). It forgets one only when
-/// asked, and tells nobody; every cursor of a list was published before the list was made, so
-/// one question this long after the newest list finds each of them gone or published again.
 const CURSOR_RECHECK: std::time::Duration = std::time::Duration::from_millis(20_250);
-/// Fetches running at once; the others wait their turn.
 const FETCHES: usize = 8;
 
-/// Where the adapter's messages go. Never blocks: a full queue keeps messages with the adapter,
-/// first in line, until [`BusOut::pump`].
 pub trait BusOut: Send {
     fn send(&mut self, env: Envelope);
-    /// Moves messages that waited for room.
     fn pump(&mut self);
 }
 
-/// Content's own bus ring (`lince_content::bus::bus_ring`): a wire mailbox on Content's wake.
 impl BusOut for lince_wire::Sender<Envelope> {
     fn send(&mut self, env: Envelope) {
         lince_wire::Sender::send(self, env);
@@ -86,7 +64,6 @@ impl BusOut for lince_wire::Sender<Envelope> {
     }
 }
 
-/// A plain ring and a way to wake its consumer, for consumers other than Content (checks).
 pub struct RingOut {
     tx: rtrb::Producer<Envelope>,
     spill: VecDeque<Envelope>,
@@ -134,10 +111,6 @@ impl BusOut for RingOut {
     }
 }
 
-/// The consumer's acknowledgements (`BusEnds::acked`: once per applied snapshot or delta). The
-/// adapter keeps the newest per subscription and sends it to the Cell, which holds a
-/// subscription back while eight messages are unacknowledged (D7). Callable from any thread;
-/// never blocks.
 #[derive(Debug)]
 pub struct Acks {
     tx: UnboundedSender<(SubId, u64)>,
@@ -149,18 +122,14 @@ impl Acks {
     }
 }
 
-/// What the adapter did, for the record of a run.
 #[derive(Debug, Default)]
 pub struct AdapterStats {
-    /// Snapshots sent to Content, fallbacks included.
     pub snapshots: AtomicU64,
-    /// Deltas sent as snapshots because rows entered the window without an insertion.
     pub fallback_snapshots: AtomicU64,
     pub deltas: AtomicU64,
     pub list_ops: AtomicU64,
     pub patches: AtomicU64,
     pub rows_sent: AtomicU64,
-    /// Deltas that did not follow the revision held: answered with a resynchronisation.
     pub gaps: AtomicU64,
     pub acks_sent: AtomicU64,
     #[cfg(feature = "measure")]
@@ -170,34 +139,25 @@ pub struct AdapterStats {
     pub unknown_fields: AtomicU64,
     pub closed: AtomicU64,
     pub mutations: AtomicU64,
-    /// Edits saved locally (the edit journal's flush returned), and the time to that answer
-    /// (`--features measure`).
     pub journaled: AtomicU64,
     #[cfg(feature = "measure")]
     pub journal_ns_total: AtomicU64,
     #[cfg(feature = "measure")]
     pub journal_ns_max: AtomicU64,
-    /// Edits applied, and the time from the request to the applied result (`--features measure`).
     pub applied: AtomicU64,
     #[cfg(feature = "measure")]
     pub apply_ns_total: AtomicU64,
     #[cfg(feature = "measure")]
     pub apply_ns_max: AtomicU64,
     pub edit_errors: AtomicU64,
-    /// Text updates sent (one per document per flush), and Content's operations taken into them.
     pub text_updates: AtomicU64,
     pub text_ops: AtomicU64,
-    /// Batches rebased over a change Content had not seen; remote operations sent to Content.
     pub text_rebases: AtomicU64,
     pub remote_text_ops: AtomicU64,
-    /// Documents joined; replicas dropped after the Cell refused one of their updates.
     pub docs_joined: AtomicU64,
     pub replicas_dropped: AtomicU64,
-    /// Lists of other sessions' marks sent to Content (one per text whose marks changed).
     pub cursor_lists: AtomicU64,
-    /// Actions that are not field writes (Boards' typed actions).
     pub actions: AtomicU64,
-    /// Fetches answered, the bytes they brought, and the ones refused.
     pub fetches: AtomicU64,
     pub fetched_bytes: AtomicU64,
     pub fetch_errors: AtomicU64,
@@ -217,8 +177,6 @@ fn lock(m: &Mutex<Interner>) -> MutexGuard<'_, Interner> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The saved Protein `reference` names by its slug or uid, as JSON, as the Cell's
-/// `SubscribeSaved` loads it; `None` for a query that is a Protein's JSON (or empty).
 async fn saved_protein(
     engine: &engine::Engine,
     reference: &str,
@@ -244,7 +202,6 @@ async fn saved_protein(
     )
 }
 
-/// The program's end of the adapter.
 #[derive(Debug, Clone)]
 pub struct AdapterLink {
     pub requests: UnboundedSender<Request>,
@@ -252,34 +209,27 @@ pub struct AdapterLink {
     pub stats: Arc<AdapterStats>,
 }
 
-/// An edit sent to the Cell, by its change id.
 struct Pending {
     #[cfg(feature = "measure")]
     sent: Instant,
     what: Waiting,
 }
 
-/// What an edit's answers become.
 enum Waiting {
-    /// A field write or a journaled action: Content's mutation receipts.
     Mutation {
         mutation: MutationId,
         warnings: Vec<Arc<str>>,
     },
-    /// A document's update: the receipts of every write and text operation it carried.
     Text {
         record: RecordId,
         waiters: Vec<Waiter>,
     },
 }
 
-/// A fetch's answer.
 type Fetched = (FetchId, Result<Arc<[u8]>, Arc<str>>);
 
-/// A save's answer.
 type Saved = (MutationId, crate::bus::SaveOutcome);
 
-/// A board query's computed rows, for the result set of that epoch.
 type Computed = (SubId, u64, Result<Vec<serde_json::Value>, String>);
 
 struct Adapter {
@@ -293,45 +243,27 @@ struct Adapter {
     runtime: cell::CellRuntime,
     out: Box<dyn BusOut>,
     stats: Arc<AdapterStats>,
-    /// Each subscription's replica of what was sent (the reference consumer): it checks the chain
-    /// and names the Record of each patched row.
     subs: HashMap<SubId, b::Mirror>,
-    /// Shared with the program, which binds cards to Records before their query answers.
     interner: Arc<Mutex<Interner>>,
-    /// The newest value seen of each field (titles of dormant items, the base of text edits).
     seen: HashMap<(RecordId, FieldId), (u64, Value)>,
-    /// The Record documents Content edits.
     docs: HashMap<RecordId, text::Doc>,
-    /// Bumped per text request: when each document was last edited.
     clock: u64,
-    /// When to ask the Cell again for the other sessions' cursors ([`CURSOR_RECHECK`]); `None`
-    /// while no joined document has any.
     cursor_check: Option<Instant>,
     pending: HashMap<String, Pending>,
     acked: HashMap<SubId, u64>,
-    /// Fetches on their way, to cancel; their answers arrive on the run loop's channel.
     fetches: HashMap<FetchId, tokio::task::AbortHandle>,
     fetched: UnboundedSender<Fetched>,
     fetching: Arc<tokio::sync::Semaphore>,
-    /// Saves of whole files on their way; their answers arrive on the run loop's channel.
     saved: UnboundedSender<Saved>,
-    /// Subscriptions whose results the adapter computes (`computed`: Boards' queries, Sand
-    /// packages, the Records with an effect).
     computed: HashMap<SubId, computed::Sub>,
     computed_tx: UnboundedSender<Computed>,
-    /// Content keeps field revisions when Fiote closes and reopens a thread.
-    /// A fresh subscription must continue past the last result it displayed.
     computed_epoch: u64,
-    /// Listening to the notice log while a board shows it; changes arrive on `notices_changed`.
     notices: Option<utils::diagnostics::Subscription>,
     notices_changed: UnboundedSender<()>,
-    /// Long work with progress, a Stop and data at its end (`runs`, C-122).
     runs: runs::Runs,
     stamp: u64,
 }
 
-/// The journaled form of an edit of `field`; `None` for a title or a body, which are writes to the
-/// Record's document (transport DECISIONS-BUS D6, text sessions).
 fn mutation(
     field: FieldId,
     value: &Value,
@@ -408,7 +340,6 @@ impl Adapter {
         }
     }
 
-    /// The time a translation that began at `t0` took, for the run record.
     #[cfg(feature = "measure")]
     fn timed(&self, t0: Instant) {
         add_max(
@@ -467,7 +398,6 @@ impl Adapter {
         }
     }
 
-    /// Applies a delta; returns the subscription when it does not follow what is held (a gap).
     fn row_delta(&mut self, id: &str, delta: &b::Delta) -> Option<SubId> {
         let sub = id.parse::<SubId>().ok()?;
         let mirror = self.subs.get_mut(&sub)?;
@@ -524,8 +454,6 @@ impl Adapter {
         None
     }
 
-    /// Messages from the session, in order. A gap asks for a fresh snapshot; its answer joins the
-    /// queue.
     async fn server(&mut self, session: &mut transport::Session, first: Vec<ServerMessage>) {
         let mut queue: VecDeque<ServerMessage> = first.into();
         while let Some(msg) = queue.pop_front() {
@@ -687,8 +615,6 @@ impl Adapter {
         }
     }
 
-    /// Content's acknowledgements: the newest per subscription goes to the Cell, whose answer may
-    /// be one catch-up delta (D7).
     async fn acknowledge(
         &mut self,
         session: &mut transport::Session,
@@ -1070,9 +996,6 @@ impl Adapter {
         }
     }
 
-    /// An edit of one field, journaled through the Cell's edit journal: the session answers
-    /// "saved locally" at once and the applied result later, both Content's receipts. A title or a
-    /// body is a write to the Record's document, sent with the document's next update.
     async fn edit(
         &mut self,
         session: &mut transport::Session,
@@ -1092,7 +1015,6 @@ impl Adapter {
         }
     }
 
-    /// Sends a record change through the edit journal; its answers become `id`'s receipts.
     async fn journal(
         &mut self,
         session: &mut transport::Session,
@@ -1125,7 +1047,6 @@ impl Adapter {
         self.server(session, replies).await;
     }
 
-    /// A new Record from field values (head, body, quantity; the rest is the backend's default).
     async fn create(&mut self, values: Vec<(u32, Value)>) -> Result<MutationOk, Arc<str>> {
         let text = |v: &Value| match v {
             Value::Text(t) => t.to_string(),
@@ -1190,7 +1111,6 @@ impl Adapter {
         .await
     }
 
-    /// The document of `record`, joined when it is not (or no longer) held.
     async fn ensure_doc(
         &mut self,
         session: &mut transport::Session,
@@ -1234,8 +1154,6 @@ impl Adapter {
         Err(Arc::from("the Record's text could not be opened"))
     }
 
-    /// Leaves the least recently edited documents with nothing on their way, so that fewer than
-    /// [`MAX_DOCS`] stay joined.
     async fn leave_idle(&mut self, session: &mut transport::Session) {
         while self.docs.len() >= MAX_DOCS {
             let idle = self
@@ -1258,8 +1176,6 @@ impl Adapter {
         }
     }
 
-    /// A whole-field write of a title or a body: the smallest splice of the document, sent with
-    /// its next update.
     async fn text_set(
         &mut self,
         session: &mut transport::Session,
@@ -1297,8 +1213,6 @@ impl Adapter {
         self.remark(record);
     }
 
-    /// Text operations of one field (Content's byte splices, C-12): applied to the Record's
-    /// document and sent with its next update, whose answers become their receipts.
     async fn text_ops(
         &mut self,
         session: &mut transport::Session,
@@ -1363,8 +1277,6 @@ impl Adapter {
         self.remark(record);
     }
 
-    /// Sends each document's changes as one journaled update: what Content wrote since the last
-    /// flush, in one `Mutation::Text`.
     async fn flush_texts(&mut self, session: &mut transport::Session) {
         let dirty: Vec<RecordId> = self
             .docs
@@ -1418,7 +1330,6 @@ impl Adapter {
         }
     }
 
-    /// Waiters whose writes changed nothing: saved as they are.
     fn settle(&mut self, waiters: Vec<Waiter>) {
         for w in waiters {
             match w {
@@ -1459,7 +1370,6 @@ impl Adapter {
         }));
     }
 
-    /// Report the failure to every field whose write was in the batch.
     fn text_failed(&mut self, waiters: Vec<Waiter>, message: &str) {
         for w in waiters {
             match w {
@@ -1473,9 +1383,6 @@ impl Adapter {
         }
     }
 
-    /// The Cell refused a document's update. The replica holds what was refused, so the document
-    /// is joined again and Content is shown the Cell's text. An update kept for when the Cell
-    /// starts again is not refused.
     async fn text_refused(
         &mut self,
         session: &mut transport::Session,
@@ -1500,7 +1407,6 @@ impl Adapter {
         self.rejoin(session, record).await;
     }
 
-    /// Joins a document again and shows Content the Cell's text of the fields it edits.
     async fn rejoin(&mut self, session: &mut transport::Session, record: RecordId) {
         let Some(doc) = self.docs.get_mut(&record) else {
             return;
@@ -1531,7 +1437,6 @@ impl Adapter {
         }
     }
 
-    /// A change of a joined document from the Cell: merged, and shown to Content where it edits.
     fn text_changed(&mut self, uid: &str, update: &str) {
         let Some(doc) = self.docs.values_mut().find(|d| &*d.uid == uid) else {
             return;
@@ -1550,8 +1455,6 @@ impl Adapter {
         self.remark(record);
     }
 
-    /// The Cell's list of the other sessions' cursors in a joined Record
-    /// (`ServerMessage::CollabCursors`: the whole list, whenever it changed).
     fn cursors_listed(&mut self, uid: &str, cursors: Vec<transport::protocol::CollabCursor>) {
         let Some(doc) = self.docs.values_mut().find(|d| &*d.uid == uid) else {
             return;
@@ -1564,8 +1467,6 @@ impl Adapter {
         self.remark(record);
     }
 
-    /// Gives Content the marks of the Record's texts that are no longer what it was given
-    /// (`text::Doc::remark`).
     fn remark(&mut self, record: RecordId) {
         let changed = self
             .docs
@@ -1582,7 +1483,6 @@ impl Adapter {
         }
     }
 
-    /// Stops holding a Record's document; the marks Content was given of its texts go with it.
     fn drop_doc(&mut self, record: RecordId) {
         let Some(doc) = self.docs.remove(&record) else {
             return;
@@ -1597,8 +1497,6 @@ impl Adapter {
         }
     }
 
-    /// [`CURSOR_RECHECK`] came: the Cell is asked for the cursors again, as on a presence event.
-    /// While some remain, it is asked again as long after.
     async fn recheck_cursors(&mut self, session: &mut transport::Session) {
         self.cursor_check = None;
         let msgs = session.on_sync_event(transport::SyncEvent::Presence).await;
@@ -1623,7 +1521,6 @@ impl Adapter {
         }
     }
 
-    /// A subscription to Sand packages (`packages`): computed and fed like a board's.
     fn packages_subscribe(
         &mut self,
         sub: SubId,
@@ -1649,7 +1546,6 @@ impl Adapter {
         self.computed_subscribe(sub, Arc::new(resolved), demand);
     }
 
-    /// Where a package row was listed and its identity, from the row's id.
     fn package_place(
         &self,
         package: RecordId,
@@ -1659,8 +1555,6 @@ impl Adapter {
             .and_then(|uid| packages::place(uid))
     }
 
-    /// Reads a resource's bytes on the Cell's runtime, at most [`FETCHES`] at once; the answer
-    /// comes back to the run loop.
     fn fetch(&mut self, id: FetchId, source: Arc<str>, max_bytes: u64) {
         let engine = Arc::clone(&self.runtime.engine);
         let answers = self.fetched.clone();
@@ -1676,8 +1570,6 @@ impl Adapter {
         self.fetches.insert(id, task.abort_handle());
     }
 
-    /// Replaces a file whole (`05u` #40) on the Cell's runtime, inside its grant and only over the
-    /// bytes it was opened with (`engine::file_grants`); answered with `Receipt::Saved`.
     fn save_file(
         &mut self,
         id: MutationId,
@@ -1700,8 +1592,6 @@ impl Adapter {
         });
     }
 
-    /// Starts the run a component's parser reads from `spec` (C-122) as its own task; refused when no
-    /// component reads it.
     fn run_start(&mut self, id: MutationId, record: Option<RecordId>, spec: &str) {
         let interner = Arc::clone(&self.interner);
         let uid = move |r: RecordId| lock(&interner).uid(r).map(|u| u.to_string());
@@ -1718,7 +1608,6 @@ impl Adapter {
         }
     }
 
-    /// A run's end: its newest progress, then its data or its error.
     fn run_ended(&mut self, id: MutationId, outcome: runs::Outcome) {
         let Some((last, result)) = self.runs.ended(id, outcome) else {
             return;
@@ -1729,7 +1618,6 @@ impl Adapter {
         self.emit(Body::Receipt(Receipt::Done { id, result }));
     }
 
-    /// A fetch's answer, unless it was cancelled meanwhile.
     fn answer_fetch(&mut self, (id, result): Fetched) {
         if self.fetches.remove(&id).is_none() {
             return;
@@ -1745,8 +1633,6 @@ impl Adapter {
     }
 }
 
-/// Starts the adapter on the Cell's runtime. Its messages go to `out`; the consumer acknowledges
-/// what it applied through the link's [`Acks`].
 pub fn start(
     handle: &tokio::runtime::Handle,
     runtime: cell::CellRuntime,
@@ -1756,7 +1642,6 @@ pub fn start(
     start_at(handle, runtime, out, interner, None)
 }
 
-/// With a private directory, Assistant request identities survive a restart of this Cell.
 pub fn start_at(
     handle: &tokio::runtime::Handle,
     runtime: cell::CellRuntime,
@@ -1827,7 +1712,6 @@ pub fn start_at(
     }
 }
 
-/// What the adapter's loop listens to beside the session.
 struct Channels {
     requests: UnboundedReceiver<Request>,
     acks: UnboundedReceiver<(SubId, u64)>,
@@ -1838,7 +1722,6 @@ struct Channels {
     runs: runs::Heard,
 }
 
-/// Sleeps until `at`; never returns for `None` (its branch is disabled then).
 async fn until(at: Option<Instant>) {
     match at {
         Some(at) => tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await,

@@ -1,6 +1,3 @@
-//! A policy can turn or offset a mounted item without detaching it. The
-//! chart coordinates are writable only where the native support can resolve
-//! their footprint. An analytic wall supplies that surface at every revision.
 use super::{Channel, Document, Property, doc};
 use doc::{DocOp, Mount, Side, mount::MAX_REACH};
 use std::collections::BTreeSet;
@@ -79,9 +76,6 @@ impl Field {
     }
 }
 
-/// Validate the settled assembly, including mounts whose wall changed.
-/// Only an explicitly commanded mount receives a new stored last pose.
-/// Return the inverses of those updates, to roll back with the command.
 pub(super) fn settle(doc: &mut Document, ops: &[DocOp]) -> Result<Vec<DocOp>, String> {
     let mut updates = Vec::new();
     let mut supports = BTreeSet::new();

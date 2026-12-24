@@ -1,7 +1,3 @@
-//! A restart stores the differential drive state. Rebuild hidden solver
-//! state (including the Rapier warm start) by replaying the prefix exactly.
-//! A key match alone is insufficient. Require the entire ordered result to
-//! match before replacing the current trace.
 use super::*;
 use lince_ailuros_project::session::sha256_hex;
 

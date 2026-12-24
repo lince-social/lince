@@ -1,5 +1,3 @@
-//! Context row describing a viewer’s Transfer creation options.
-
 use super::{projection::RecordIndex, transfer_query_error, viewer::TransferViewer};
 use crate::ProteinError;
 use serde_json::{Value, json, to_writer};

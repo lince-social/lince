@@ -1,39 +1,3 @@
-//! An FMU on the master: the Co-Simulation messages of an FMI host bridged to
-//! [`lince_kernel::Stepping`] (FMI, "Bridge messages to `lince_wire::stepping::Stepping` … Negotiate
-//! state capture before allowing rollback. Persist a replay recipe when a portable checkpoint is
-//! unavailable.").
-//!
-//! **General, not Ailuros's.** [`FmuDomain`] knows a description ([`Fmu`]), a binding
-//! ([`Binding`]) and a [`Host`] — the transport to a confined worker that holds the model. It
-//! knows no assembly, no housing and no board. The worker is `lince-worker`'s FMI host, reached
-//! through the app's glue; this crate never starts a process, so the transport is a trait, and a
-//! test can stand a deterministic model behind it.
-//!
-//! **What the master sees.** One port per bound variable, named as the variable, typed in the SI
-//! dimension of its declared unit; a unit that is not an SI base expression is refused, never
-//! scaled. Feedthrough comes from the declared dependencies, conservatively when they are absent.
-//! The domain is due at each point of its communication schedule.
-//!
-//! **Time is checked at the boundary.** Lince nanoseconds become FMI seconds through
-//! [`super::to_fmi_seconds`] and nowhere else; the time the model reports is checked with
-//! [`super::accept_step`] before anything is accepted. A step that comes back short **with** an early
-//! return is reported through [`Stepping::early_return`], so the master's checked path rolls the
-//! peers back and agrees on that boundary; a step that comes back short **without** one, past the
-//! point, or not at all is a failure ([`Stepping::advance_failure`]). A fixed-step model is
-//! never asked to end a step off its schedule. An unmet communication point is never reported as
-//! reached, and a lost worker is never a step that happened.
-//!
-//! **Rollback is negotiated, not assumed** ([`Capture`]). At opening the description's flags are
-//! read, the host says what it actually serves, and the round trip is tried: capture, restore and
-//! compare time and port values across a real step. Only then does a snapshot carry a handle.
-//! An independent worker also has to restore a serialized state for [`Capture::Durable`]. A handle
-//! stays in the worker and is never treated as portable bytes.
-//!
-//! **Without a portable checkpoint, a replay recipe is persisted** ([`FmuDomain::open`]'s
-//! `recipe`): one JSON line for the model, its digest, binary, platform, ports, parameters,
-//! origin and schedule, then one line per input set, step, early return, restore and failure,
-//! appended as they happen. A run that cannot go back can be run again from it.
-
 mod portable;
 mod verification;
 pub use verification::RuntimeProbe;
@@ -52,12 +16,9 @@ use lince_kernel::{
 use super::{Binding, Causality, Feedthrough, Fmu, FmuKind, clock};
 use crate::Error;
 
-/// Why a host call did not answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostError {
-    /// The host or the model refused the call; the worker is still there.
     Refused(String),
-    /// The worker is gone. Nothing was reached.
     Lost(String),
 }
 
@@ -70,32 +31,21 @@ impl std::fmt::Display for HostError {
     }
 }
 
-/// What one `fmi3DoStep` returned.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Returned {
-    /// The time the model reports it reached, in FMI seconds.
     pub last_successful_s: f64,
-    /// `earlyReturn`.
     pub early: bool,
-    /// `eventHandlingNeeded`.
     pub event: bool,
-    /// `terminateSimulation`.
     pub terminate: bool,
 }
 
-/// The state capture a host serves for this model.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Offered {
-    /// Get, set and free a state inside the worker.
     pub get_and_set: bool,
-    /// Turn a state into bytes and back.
     pub serialize: bool,
 }
 
-/// The transport to one instantiated model in a confined worker: one call, one answer. The
-/// model, its library and its states never cross it; a state is a number the host keeps.
 pub trait Host: Send {
-    /// The state capture the host serves (what the description declares and the library exports).
     fn offered(&self) -> Offered;
     fn enter_initialization(&mut self, start_s: f64, stop_s: Option<f64>)
     -> Result<(), HostError>;
@@ -111,44 +61,31 @@ pub trait Host: Send {
     fn terminate(&mut self) -> Result<(), HostError>;
 }
 
-/// What rollback this model takes part in, as negotiated at opening.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all="lowercase",deny_unknown_fields)]
 pub enum Capture {
-    /// Capture and restoration were declared, served and tried: the master may roll it back.
-    /// The handle is process local.
     Live,
-    /// Also serialized and read back identical: a checkpoint survives the worker.
     Durable,
-    /// It cannot go back; a peer's early return or a failed point that needs it to is refused.
-    /// The replay recipe stands in for a checkpoint.
     None {
-        /// Which flag, service or check is missing.
         reason: String,
     },
 }
 
 impl Capture {
-    /// Whether a snapshot of this model can be set back.
     pub fn rolls_back(&self) -> bool {
         matches!(self, Capture::Live | Capture::Durable)
     }
 }
 
-/// Where the replay recipe goes and what it starts with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
-    /// Parameter values set during initialization, by variable name.
     pub parameters: BTreeMap<String, f64>,
-    /// The binary and platform the worker actually loaded, and its digest.
     pub binary: String,
     pub platform: String,
     pub binary_digest: String,
-    /// Where the recipe is appended when no portable checkpoint exists.
     pub recipe: PathBuf,
 }
 
-/// One bound variable: its value reference and its port.
 #[derive(Clone, Debug)]
 struct Bound {
     name: String,
@@ -163,8 +100,6 @@ impl Bound {
     }
 }
 
-/// A snapshot's contents: the host's handle (when rollback was negotiated) and what this side
-/// keeps. Dropping it frees the handle at the next call.
 struct Saved {
     handle: Option<u32>,
     time: Time,
@@ -186,7 +121,6 @@ impl Drop for Saved {
     }
 }
 
-/// One FMU as a domain of the master.
 pub struct FmuDomain {
     model: Fmu,
     runtime_key: String,
@@ -224,7 +158,6 @@ impl std::fmt::Debug for FmuDomain {
     }
 }
 
-/// A variable's unit as a port's dimension: an SI base expression, never scaled.
 fn dimension(variable: &str, symbol: &str) -> Result<Dim, Error> {
     if symbol.is_empty() {
         return Ok(Dim::NONE);
@@ -242,12 +175,6 @@ fn dimension(variable: &str, symbol: &str) -> Result<Dim, Error> {
 }
 
 impl FmuDomain {
-    /// Initializes the model behind `host` for `binding` and negotiates rollback.
-    ///
-    /// Refused: an interface other than Co-Simulation, a model with features this adapter
-    /// declines, a schedule with no point, an origin before the clock's zero, a bound variable the
-    /// description lacks or whose unit is not SI, a parameter that is not one, and a recipe that
-    /// cannot be written when one is needed.
     pub fn open(
         fmu: &Fmu,
         binding: &Binding,
@@ -257,8 +184,6 @@ impl FmuDomain {
         Self::initialize(fmu,binding,host,run,verification::Mode::Local).map(|(domain,_)|domain)
     }
 
-    /// Close a first instance before passing its advanced state across
-    /// a runtime boundary. Handles are freed inside the original worker.
     pub fn probe_runtime(
         fmu:&Fmu, binding:&Binding, host:Box<dyn Host>, run:&Run,
     ) -> Result<Option<RuntimeProbe>,Error> {
@@ -267,8 +192,6 @@ impl FmuDomain {
         Ok(probe)
     }
 
-    /// The second instance must pass live rollback independently, then
-    /// restore and inspect the first one's serialized state.
     pub fn open_after_probe(
         fmu:&Fmu, binding:&Binding, host:Box<dyn Host>, run:&Run, probe:RuntimeProbe,
     ) -> Result<Self,Error> {
@@ -449,22 +372,18 @@ impl FmuDomain {
         },probe))
     }
 
-    /// Runtime evidence for this worker, separate from the inert declaration.
     pub fn verified_model(&self) -> &Fmu {
         &self.model
     }
 
-    /// What rollback was negotiated.
     pub fn capture(&self) -> &Capture {
         &self.capture
     }
 
-    /// Whether a replay recipe is being persisted (no portable checkpoint exists).
     pub fn records_recipe(&self) -> bool {
         self.recipe.is_some()
     }
 
-    /// The model's state as portable bytes: only for [`Capture::Durable`], never a handle.
     pub fn portable_state(&self) -> Result<Vec<u8>, String> {
         if self.capture != Capture::Durable {
             return Err(format!(
@@ -479,7 +398,6 @@ impl FmuDomain {
         verification::serialize(&mut **host).map_err(|e|e.to_string())
     }
 
-    /// Terminates the model: the run is over.
     pub fn finish(&mut self) -> Result<(), String> {
         if self.closed {
             return Err("This FMU session is already closed".into());
@@ -494,8 +412,6 @@ impl FmuDomain {
         self.advance_failure().map_or(Ok(()), Err)
     }
 
-    /// Appends one line to the recipe, when there is one. A recipe that cannot be written is a
-    /// failure of the run: without a checkpoint it is the only way to run it again.
     fn log(&mut self, line: serde_json::Value) {
         let Some(file) = &mut self.recipe else {
             return;
@@ -506,7 +422,6 @@ impl FmuDomain {
         }
     }
 
-    /// Records why the domain can no longer advance.
     fn fail(&mut self, why: String) {
         let mut failure = self.failure.lock().unwrap_or_else(PoisonError::into_inner);
         if failure.is_none() {
@@ -577,7 +492,6 @@ fn boundary_hash(now:Time, unsent:bool, inputs:&[f64], applied:&[f64], outputs:&
         h
 }
 
-/// The declared direct dependencies as port pairs, every bound input where none are declared.
 fn feedthrough(fmu: &Fmu, inputs: &[Bound], outputs: &[Bound]) -> Vec<(PortId, PortId)> {
     let mut pairs = Vec::new();
     for (o, output) in outputs.iter().enumerate() {
@@ -595,7 +509,6 @@ fn feedthrough(fmu: &Fmu, inputs: &[Bound], outputs: &[Bound]) -> Vec<(PortId, P
     pairs
 }
 
-/// Reads `references`, refusing a value that is not a finite number.
 fn read(host: &mut dyn Host, references: &[u32]) -> Result<Vec<f64>, String> {
     if references.is_empty() {
         return Ok(Vec::new());
@@ -614,13 +527,10 @@ fn read(host: &mut dyn Host, references: &[u32]) -> Result<Vec<f64>, String> {
     Ok(values)
 }
 
-/// Whether two value lists are the same bits.
 fn same(a: &[f64], b: &[f64]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
-/// One replay journal per execution. Check the whole next record before
-/// writing so the chosen bound never leaves a partial accepted event.
 struct Journal { file: File, remaining: usize }
 impl Journal {
     fn append(&mut self, event: &serde_json::Value) -> std::io::Result<()> {
@@ -633,7 +543,6 @@ impl Journal {
     }
 }
 
-/// Creates the recipe and writes its first line.
 fn start_recipe(fmu: &Fmu, binding: &Binding, run: &Run, capture: &Capture) -> Result<Journal, Error> {
     let path: &Path = &run.recipe;
     if let Some(parent) = path.parent() {

@@ -1,21 +1,3 @@
-//! The Showoff's two writers of one model document (stage 005d; the workspace components'
-//! `scene::second_writer`): the Program's part.
-//!
-//! "Open two writers" starts a new store of `lince_scene::doc::bracket_assembly` in the
-//! Program's data directory, and two drafts over its revision: this side's (the local operator)
-//! and the second writer's (another actor). A move is queued in a draft and seen by no one else
-//! (`lince_journal::model::Overlay`). "Publish both sides" publishes this side's draft, then the
-//! second writer's, each edit through the store's field-level acceptance: a move whose reads
-//! still hold lands though the other side's landed first; a move of a pose the other side wrote
-//! since is kept in its draft as a conflict, beside the entry that changed it.
-//!
-//! "Disconnect the second writer" stands for losing its authority: its draft is saved to its
-//! file after every move and is not published. "Reconnect" reads the draft back from the file,
-//! as a restarted writer would, and publishes it: it applies when nothing it read changed.
-//!
-//! A subscriber of the store keeps one row per placement (its pose) and updates the rows each
-//! change set names: the section counts both.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -28,26 +10,19 @@ use lince_scene::model::Text;
 use lince_scene::pid::Pid;
 use lince_workspace::scene::second_writer::{self as view, Writer};
 
-/// How far a move takes a Bracket along X, in millimetres.
 const STEP_MM: i128 = 100;
 
-/// The two drafts' files, in the store's folder.
 const THIS_DRAFT: &str = "this-side.draft";
 const SECOND_DRAFT: &str = "second-writer.draft";
 
-/// What a session keeps of the two writers.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
-    /// The Brackets' placements, in the order the section names them.
     brackets: Option<[SlotId; 2]>,
     this: Option<Overlay>,
     second: Option<Overlay>,
-    /// The second writer's actor.
     actor: Option<Pid>,
-    /// The second writer cannot reach the authority.
     offline: bool,
-    /// The subscriber: change sets as they come, and one row per placement.
     changes: Option<mpsc::Receiver<Shared>>,
     rows: HashMap<SlotId, Pose>,
     change_sets: usize,
@@ -65,7 +40,6 @@ fn number(v: f64) -> String {
 }
 
 impl State {
-    /// Takes the change sets that arrived and updates the rows they name.
     fn drain(&mut self) {
         let Some(changes) = &self.changes else { return };
         while let Ok(change) = changes.try_recv() {
@@ -86,7 +60,6 @@ impl State {
         }
     }
 
-    /// The name of the writer of the entry at `seq`.
     fn writer_of(&self, seq: u64) -> Writer {
         let actor = self
             .store
@@ -144,7 +117,6 @@ pub(super) fn view(s: &State) -> view::View {
     }
 }
 
-/// What a kept edit does, in words: "move of Bracket assembly 1 to 0.2 m".
 fn describe(brackets: &[SlotId; 2], edit: &Edit) -> String {
     let moved = edit.ops.iter().find_map(|op| match op {
         DocOp::Move { slot, to, .. } => Some((*slot, to.metres()[0])),
@@ -164,7 +136,6 @@ fn describe(brackets: &[SlotId; 2], edit: &Edit) -> String {
     }
 }
 
-/// A move of the placement in `slot` one step further along X, from where `doc` has it.
 fn step(doc: &doc::Document, slot: SlotId, actor: Option<Pid>) -> Result<Edit, String> {
     let from = doc.placements.get(&slot).ok_or(view::NO_WRITERS)?.pose;
     let mut metres = from.coordinates();
@@ -193,7 +164,6 @@ fn path(dir: &Path, writer: Writer) -> PathBuf {
     })
 }
 
-/// Saves the second writer's draft while it cannot reach the authority.
 fn keep_offline(s: &State, dir: &Path) -> Result<(), String> {
     match (&s.second, s.offline) {
         (Some(draft), true) => draft
@@ -226,7 +196,6 @@ fn open(s: &mut State, dir: &Path) -> Result<String, String> {
     Ok(view::READY.into())
 }
 
-/// Publishes one draft; its outcome.
 fn publish(s: &mut State, writer: Writer) -> Result<Published, String> {
     let mut draft = match writer {
         Writer::This => s.this.take(),
@@ -351,10 +320,6 @@ mod tests {
         view::Action::Move { writer, placement }
     }
 
-    /// The laboratory's showcase end to end: moves of different Brackets from each side both
-    /// land; moves of the same Bracket give one accepted move and one kept draft in the conflict
-    /// view; a draft made offline applies on reconnecting; the subscriber updates one row per
-    /// accepted move.
     #[test]
     fn two_writers_land_apart_conflict_together_and_reconnect() {
         let dir = scratch("second-writer");

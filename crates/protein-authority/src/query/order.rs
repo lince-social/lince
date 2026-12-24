@@ -1,5 +1,3 @@
-//! Record and relationship sort keys.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

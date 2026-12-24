@@ -1,48 +1,3 @@
-//! The [blinking lamp](../../../institute/trails/final/ailuros/Blink.lingua)'s trigger: a stateful
-//! mixed-signal capability declared beside a model's electrical primitives (Behavior, "Add the
-//! blinking lamp trigger as a separate mixed-signal capability alongside the electrical
-//! primitives").
-//!
-//! A list of passive elements cannot encode hysteresis on its own, so the trigger is never a
-//! primitive of [`crate::behavior::REGISTRY`]. An `ailuros.behavior/1` definition names it in its
-//! own `trigger` entry next to `elements`: [`Spec`] is what that entry declares and
-//! [`Spec::check`] refuses, [`crate::behavior::Definition::expand`] lowers its drive to two solver
-//! elements in the occurrence's own range ([`Bound`]), and [`Trigger`] advances its state against
-//! the solved network.
-//!
-//! Everything it does is declared, field by field:
-//!
-//! - **State.** One input level, `low` or `high`, and the output Q that follows from it through
-//!   the `polarity`. `initial` is Q's level when the trigger is attached. The input reads high once
-//!   the sense reaches `rising_volts` from below and low once it reaches `falling_volts` from
-//!   above; between the two it keeps its previous level. Unpowered there is no level at all
-//!   (`None`), never a guessed one.
-//! - **Threshold order.** `falling_volts < rising_volts`, both finite and measured from the
-//!   trigger's return. Equal or reversed thresholds are refused: there would be no hysteresis.
-//! - **Input.** `continuous`: the solver locates the crossing (`Group::advance_edges`); only the
-//!   threshold the present level can leave by is armed, with its direction, and it is rebuilt
-//!   after every accepted edge, so the wrong crossing direction is never reported. `sampled`: the
-//!   sense is read every `period_seconds` from the instant of attachment, and a level between the
-//!   thresholds is retained. Either way the drive changes on the next microstep at that instant,
-//!   as a new revision of the network, and the capacitor's charge carries across it.
-//! - **Drive.** `ideal-rails`: an ideal source from Q to the return holds Q at the supply's
-//!   voltage while high and at the return while low. A current mirror from the supply to the
-//!   return draws exactly the current Q delivers while high, so the supply's demand counts the
-//!   output current once and an isolated source at Q can never report zero battery demand. While
-//!   low the mirror draws nothing and Q sinks its current to the return.
-//! - **Supply.** Powered while the supply port stands at least `minimum_volts` above the return,
-//!   read when the trigger is attached, at the start of every run and at every edge. Below it the
-//!   trigger is unpowered: `output-low` holds Q at the return and the state reads no level. When
-//!   the supply returns, the state starts again from `initial`.
-//!
-//! **The LED is an indicator.** The synthetic LED of the lamp ([`led`]) is the exponential diode
-//! `Blink.lingua` states, and it is lit only above [`LIT_AMPS`] ([`lit`]). It says whether light is
-//! shown, not how much: luminous flux needs a separate light model.
-//!
-//! **A timed alternative is not here.** A trigger is always solved with its network; replacing the
-//! assembled lamp with timing alone goes through Simulation detail (`Fidelity.lingua`), never
-//! through this capability.
-
 use crate::behavior::{self, Analysis, Definition, Error, Provenance};
 use crate::dialect::EVALUATOR;
 use lince_network_solver::{
@@ -51,21 +6,14 @@ use lince_network_solver::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The only trigger revision this reader runs. Another is preserved for inspection and refused
-/// by [`Spec::check`].
 pub const KIND: &str = "schmitt/1";
 
-/// The LED of the lamp is lit above 5 mA and dark otherwise.
 pub const LIT_AMPS: f64 = 0.005;
 
-/// The synthetic LED's thermal voltage: `Blink.lingua`'s 0.10 V.
 pub const LED_THERMAL_VOLTS: f64 = 0.10;
 
-/// The blinking lamp's trigger ports, in the order its model declares them.
 pub const BLINK_PORTS: [&str; 4] = ["VCC", "RET", "SENSE", "Q"];
 
-/// The synthetic LED: `I = Is (exp(V / 0.10 V) − 1)` with `Is = 0.01 / (exp(20) − 1)` A, so it
-/// carries exactly 10 mA at 2 V.
 pub fn led() -> Model {
     Model::Diode {
         saturation_amps: 0.01 / (20_f64.exp() - 1.),
@@ -73,22 +21,17 @@ pub fn led() -> Model {
     }
 }
 
-/// Whether the LED carrying `amps` from anode to cathode shows light: above [`LIT_AMPS`] only.
 pub fn lit(amps: f64) -> bool {
     amps > LIT_AMPS
 }
 
-/// How Q follows the input level.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Polarity {
-    /// Q is high while the input is low: the lamp's trigger.
     Inverting,
-    /// Q is high while the input is high.
     NonInverting,
 }
 
-/// A logic level.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
@@ -106,8 +49,6 @@ impl Level {
 }
 
 impl Polarity {
-    /// The output for an input level, and, the map being its own inverse, the input for an
-    /// output level.
     pub fn map(self, level: Level) -> Level {
         match self {
             Polarity::Inverting => level.flip(),
@@ -116,34 +57,25 @@ impl Polarity {
     }
 }
 
-/// How the input is read.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase", deny_unknown_fields)]
 pub enum Input {
-    /// The solver locates each crossing to the nanosecond.
     Continuous,
-    /// The sense is read every `period_seconds`.
     Sampled { period_seconds: f64 },
 }
 
-/// How Q is driven.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Drive {
-    /// Q exactly at the supply while high and at the return while low; the supply delivers the
-    /// output current.
     IdealRails,
 }
 
-/// What an unpowered trigger does.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Unpowered {
-    /// Q held at the return; the state reads no level.
     OutputLow,
 }
 
-/// When the trigger is powered and what it does when it is not.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Power {
@@ -151,37 +83,28 @@ pub struct Power {
     pub unpowered: Unpowered,
 }
 
-/// One trigger exactly as a definition stores it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Spec {
     pub id: String,
-    /// Literally [`KIND`] for this reader.
     pub kind: String,
     pub polarity: Polarity,
-    /// The node the input reads.
     pub sense: String,
-    /// The node Q drives.
     pub output: String,
-    /// The node the high rail and the output current come from.
     pub supply: String,
-    /// The node every level is measured from and the low rail.
     #[serde(rename = "return")]
     pub ret: String,
     pub rising_volts: f64,
     pub falling_volts: f64,
     pub input: Input,
-    /// Q's level when the trigger is attached and when its supply returns.
     pub initial: Level,
     pub drive: Drive,
     pub power: Power,
 }
 
-/// The largest sampling period admitted, seconds: one hour.
 const MAX_PERIOD_SECONDS: f64 = 3600.;
 
 impl Spec {
-    /// The sampling period in whole nanoseconds, for a sampled input.
     pub fn period_ns(&self) -> Option<u64> {
         match self.input {
             Input::Continuous => None,
@@ -189,7 +112,6 @@ impl Spec {
         }
     }
 
-    /// Every declared field against the definition's own `nodes`, before anything is expanded.
     pub fn check(&self, nodes: &BTreeSet<String>) -> Result<(), Error> {
         if !behavior::name(&self.id) {
             return Err(Error::Schema(format!(
@@ -262,8 +184,6 @@ impl Spec {
         Ok(())
     }
 
-    /// The drive of one occurrence: an ideal source from Q to the return, `first`, and the
-    /// supply's mirror of its current, `first + 1`, both starting released (0 V, gain 0).
     pub(crate) fn lower(
         &self,
         occurrence: &str,
@@ -311,7 +231,6 @@ impl Spec {
         Ok((bound, elements))
     }
 
-    /// What the trigger declares, in words, for the editor to show before anything is kept.
     pub fn describe(&self) -> String {
         let polarity = match self.polarity {
             Polarity::Inverting => "inverting",
@@ -363,9 +282,6 @@ impl Spec {
     }
 }
 
-/// The blinking lamp's trigger as `Blink.lingua` states it: inverting, Q low on the rising
-/// crossing of 10/3 V and high on the falling crossing of 5/3 V, Q high at the start, driven
-/// between ideal rails, powered from 4.5 V (a stated test value below the 5 V battery).
 pub fn blink(input: Input) -> Spec {
     Spec {
         id: "trigger".to_owned(),
@@ -387,8 +303,6 @@ pub fn blink(input: Input) -> Spec {
     }
 }
 
-/// The blinking lamp's trigger as a whole `ailuros.behavior/1` definition on [`BLINK_PORTS`],
-/// with no primitive of its own: the lamp's R1, C1, R2 and LED are parts of the sheet.
 pub fn blink_definition(input: Input) -> Definition {
     let id = match input {
         Input::Continuous => "schmitt-blink-continuous".to_owned(),
@@ -426,8 +340,6 @@ pub fn blink_definition(input: Input) -> Definition {
     }
 }
 
-/// One expanded trigger: its declaration, the solver nodes of its four roles and its two drive
-/// elements.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bound {
     pub occurrence: String,
@@ -436,70 +348,48 @@ pub struct Bound {
     pub output: Node,
     pub supply: Node,
     pub ret: Node,
-    /// The ideal source from Q to the return.
     pub drive: ElementId,
-    /// The supply's mirror of the drive's current.
     pub mirror: ElementId,
 }
 
-/// Why the trigger's state changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Cause {
-    /// The solver located a threshold crossing.
     Crossing,
-    /// A sample read a level past a threshold.
     Sample,
-    /// The supply fell below its minimum.
     PowerLost,
-    /// The supply returned.
     PowerRestored,
 }
 
-/// One accepted change of state.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Edge {
     pub at_ns: u64,
     pub cause: Cause,
-    /// Q after the change; `None` while unpowered.
     pub output: Option<Level>,
-    /// The sense, from the return, when the change was accepted.
     pub sense_volts: f64,
 }
 
-/// What the trigger watches next.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Next {
-    /// The sense rising through this level, from the return.
     Rising(f64),
-    /// The sense falling through this level, from the return.
     Falling(f64),
-    /// The next sample instant.
     Sample(u64),
-    /// Nothing until the supply returns.
     Power,
 }
 
-/// The trigger's own state, kept with a checkpoint of its group.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Checkpoint {
-    /// The input level; `None` while unpowered.
     pub input: Option<Level>,
-    /// The threshold or sample instant it watches next.
     pub next: Next,
     pub next_sample_ns: u64,
-    /// The drive's applied volts and mirror gain.
     pub applied: (f64, f64),
 }
 
-/// What one run did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Run {
     pub edges: Vec<Edge>,
-    /// Integration steps the solver took.
     pub steps: u64,
 }
 
-/// One trigger advancing against its solved network.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trigger {
     bound: Bound,
@@ -509,13 +399,11 @@ pub struct Trigger {
 }
 
 impl Trigger {
-    /// Attach to the group its expansion was solved in, at Q's declared initial level.
     pub fn attach(bound: Bound, group: &mut Group) -> Result<Trigger, NumericError> {
         let initial = bound.spec.initial;
         Self::resume(bound, group, initial)
     }
 
-    /// Attach with Q at `output`, as a lamp rebuilt mid-cycle is.
     pub fn resume(
         bound: Bound,
         group: &mut Group,
@@ -541,17 +429,14 @@ impl Trigger {
         &self.bound
     }
 
-    /// The input level; `None` while unpowered.
     pub fn input(&self) -> Option<Level> {
         self.input
     }
 
-    /// Q's level; `None` while unpowered.
     pub fn output(&self) -> Option<Level> {
         self.input.map(|level| self.bound.spec.polarity.map(level))
     }
 
-    /// What the trigger watches next.
     pub fn next(&self) -> Next {
         let spec = &self.bound.spec;
         match (self.input, spec.input) {
@@ -571,15 +456,12 @@ impl Trigger {
         }
     }
 
-    /// Return to `checkpoint`; the owner restores the group's own state beside it.
     pub fn restore(&mut self, checkpoint: Checkpoint) {
         self.input = checkpoint.input;
         self.next_sample_ns = checkpoint.next_sample_ns;
         self.applied = checkpoint.applied;
     }
 
-    /// The current the trigger draws from its supply, amperes: Q's output current while high,
-    /// counted here once, and nothing while low.
     pub fn drawn_amps(&self, group: &Group) -> Result<f64, NumericError> {
         group.amps(self.bound.mirror)
     }
@@ -592,9 +474,6 @@ impl Trigger {
         Ok(group.volts(self.bound.sense)? - group.volts(self.bound.ret)?)
     }
 
-    /// Q to the rail its level selects, as a new revision at the present instant: the drive at
-    /// the supply's present voltage and the mirror drawing the output current while high, both
-    /// released while low or unpowered.
     fn apply(&mut self, group: &mut Group) -> Result<(), NumericError> {
         let wanted = match self.output() {
             Some(Level::High) => (self.supply_volts(group)?, -1.),
@@ -617,7 +496,6 @@ impl Trigger {
         Ok(())
     }
 
-    /// Read the supply: lose or regain power, then drive Q.
     fn refresh(&mut self, group: &mut Group, edges: &mut Vec<Edge>) -> Result<(), NumericError> {
         let powered = self.supply_volts(group)? >= self.bound.spec.power.minimum_volts;
         let cause = match (self.input.is_some(), powered) {
@@ -646,8 +524,6 @@ impl Trigger {
         Ok(())
     }
 
-    /// Advance the group to `target_ns`, changing the drive at every accepted edge on the way.
-    /// A numerical failure leaves the group at its last accepted edge.
     pub fn run_to(&mut self, group: &mut Group, target_ns: u64) -> Result<Run, NumericError> {
         let joint = run_together(std::slice::from_mut(self), group, target_ns, &[])?;
         Ok(Run {
@@ -656,7 +532,6 @@ impl Trigger {
         })
     }
 
-    /// The crossing a powered continuous trigger watches next, from the return as it stands.
     fn monitor(&self, group: &Group) -> Result<Option<Monitor>, NumericError> {
         let spec = &self.bound.spec;
         let (Some(input), None) = (self.input, spec.period_ns()) else {
@@ -669,8 +544,6 @@ impl Trigger {
         }))
     }
 
-    /// The located crossing of its armed threshold: the input flips, Q follows on the next
-    /// microstep at that instant, and the supply is read again.
     fn cross(&mut self, group: &mut Group, edges: &mut Vec<Edge>) -> Result<(), NumericError> {
         let Some(input) = self.input else {
             return Ok(());
@@ -686,7 +559,6 @@ impl Trigger {
         self.refresh(group, edges)
     }
 
-    /// The sample due now: a level past a threshold flips the input, one between them is kept.
     fn sample(&mut self, group: &mut Group, edges: &mut Vec<Edge>) -> Result<(), NumericError> {
         let (Some(input), Some(period)) = (self.input, self.bound.spec.period_ns()) else {
             return Ok(());
@@ -713,54 +585,33 @@ impl Trigger {
         self.refresh(group, edges)
     }
 
-    /// The next sample instant of a powered sampled trigger.
     fn due_ns(&self) -> Option<u64> {
         (self.input.is_some() && self.bound.spec.period_ns().is_some())
             .then_some(self.next_sample_ns)
     }
 }
 
-/// How far the supply may move before a high Q follows it with a new revision, volts.
 const FOLLOW_VOLTS: f64 = 1e-9;
 
-/// What one run of several triggers on one group did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Joint {
-    /// Every accepted edge in the order it was accepted, with the index of its trigger in the
-    /// slice the run was given.
     pub edges: Vec<(usize, Edge)>,
-    /// Every watched monitor that fired, `monitor` being its index in the watched slice. A
-    /// watched monitor fires once in a run and is not armed again.
     pub watched: Vec<Fired>,
-    /// Integration steps the solver took.
     pub steps: u64,
 }
 
-/// Whose monitor a located crossing is.
 #[derive(Clone, Copy)]
 enum Owner {
     Trigger(usize),
     Watched(usize),
 }
 
-/// Advance `group` to `target_ns` with every trigger of `triggers` attached to it.
-///
-/// The armed threshold of each powered continuous trigger and every monitor of `watch` are
-/// located together, so the earliest crossing of any of them is accepted first, wherever the
-/// triggers sit in the slice; crossings located at one instant are accepted together, in monitor
-/// order (the triggers' in slice order, then the watched). Each sampled trigger is read at its own
-/// instants, the earliest first. After every accepted edge each trigger reads its supply again.
-///
-/// The run never stops a solver step to suit `target_ns`: a run split at any instants reaches the
-/// same edges as one run, so the rate at which a display reads it moves nothing.
-/// A numerical failure leaves the group at its last accepted edge.
 pub fn run_together(
     triggers: &mut [Trigger],
     group: &mut Group,
     target_ns: u64,
     watch: &[Monitor],
 ) -> Result<Joint, NumericError> {
-    /// The edges trigger `index` just accepted, kept in order.
     fn accept(joint: &mut Joint, index: usize, edges: &mut Vec<Edge>) {
         joint.edges.extend(edges.drain(..).map(|edge| (index, edge)));
     }

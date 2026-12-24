@@ -1,41 +1,9 @@
-//! Solid exchange files under `mechanical/` (04): an imported STEP solid, the AP242 export of an
-//! accepted solid and the 3MF build of an additive job.
-//!
-//! **Three families, one directory.** Package.lingua puts imported base solids and the STEP and
-//! 3MF exports under `mechanical/`:
-//!
-//! | Family | Path | Role | Written by |
-//! | --- | --- | --- | --- |
-//! | [`IMPORT`] `mechanical-step-import` | `mechanical/imports/<name>.step` | source | `Edit::Source`, whole |
-//! | [`EXPORT`] `mechanical-step-export` | `mechanical/<part>.step` | derived | `Session::stage_derived` |
-//! | [`BUILD`] `mechanical-3mf-build` | `mechanical/<part>.3mf` | derived | `Session::stage_derived` |
-//! | [`RECORD`] `mechanical-solid-record` | `mechanical/<part>.solid.json` | derived | `Session::stage_derived` |
-//!
-//! **A solid record is derived, not a part.** `mechanical/<part>.solid.json` is the measured
-//! record of a part's accepted solid that 05 and 07 read ([`RECORD_SCHEMA`]). It ends in `.json`
-//! like a feature history, so its family claims the longer `.solid.json`, which wins: the registry
-//! gives it the derived role, an edit cannot type it and a recovered draft never brings it back
-//! as a source. Its `part` must be the part its path names.
-//!
-//! **An import is kept byte for byte and versioned by its SHA-256.** A foreign solid is never
-//! rewritten: the bytes that arrived are the bytes saved, and the revision a selection of it
-//! resolves at is the digest of those bytes, so replacing the file is a new revision and an
-//! unchanged copy keeps its own. A file that is not ISO 10303-21 text (the STEP exchange
-//! structure) is refused, naming the path.
-//!
-//! **An export is never typed.** Both derived families are regenerated from their inputs with
-//! `stage_derived`, which refuses one that names no mechanical source it was made from
-//! ([`check_inputs`]); an `Edit::Source` of either is refused by the session because the family
-//! is derived. A STEP export must declare an AP242 schema; a 3MF build must be an OPC package
-//! with its content types, its root relationships and at least one `.model` part.
-
 use lince_ailuros_package::manifest::Role;
 
 use crate::objects::{Discipline, ObjectKey, ObjectRef, Resolved};
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId, RevisionId};
 
-/// A foreign solid, kept byte for byte.
 pub static IMPORT: Family = Family {
     id: "mechanical-step-import",
     directory: "mechanical/",
@@ -44,7 +12,6 @@ pub static IMPORT: Family = Family {
     operations: &["read", "replace"],
 };
 
-/// The AP242 export of one accepted solid.
 pub static EXPORT: Family = Family {
     id: "mechanical-step-export",
     directory: "mechanical/",
@@ -53,7 +20,6 @@ pub static EXPORT: Family = Family {
     operations: &["read", "regenerate"],
 };
 
-/// The 3MF build of one additive job.
 pub static BUILD: Family = Family {
     id: "mechanical-3mf-build",
     directory: "mechanical/",
@@ -62,7 +28,6 @@ pub static BUILD: Family = Family {
     operations: &["read", "regenerate"],
 };
 
-/// The measured record of one part's accepted solid.
 pub static RECORD: Family = Family {
     id: "mechanical-solid-record",
     directory: "mechanical/",
@@ -71,21 +36,14 @@ pub static RECORD: Family = Family {
     operations: &["read", "regenerate"],
 };
 
-/// What every solid record's path ends with.
 pub const RECORD_SUFFIX: &str = ".solid.json";
-/// The schema a solid record declares (`lince_world::cad::exchange::RECORD_SCHEMA`).
 pub const RECORD_SCHEMA: &str = "ailuros.solid-record/1";
 
-/// The folder imported solids live in.
 pub const IMPORTS: &str = "mechanical/imports/";
 
-/// What the first record of every ISO 10303-21 exchange structure is.
 const MAGIC: &str = "ISO-10303-21;";
-/// What closes it.
 const END: &str = "END-ISO-10303-21;";
 
-/// The one file name below `under` that `path` names with `extension`: no deeper folder, no
-/// empty name.
 fn name_in<'a>(path: &'a str, under: &str, extension: &str) -> Result<&'a str, Error> {
     let refuse = |why: String| Error::Refused(format!("{path}: {why}"));
     let rest = path
@@ -102,11 +60,6 @@ fn name_in<'a>(path: &'a str, under: &str, extension: &str) -> Result<&'a str, E
     Ok(name)
 }
 
-/// The text of one ISO 10303-21 exchange structure, refused by `path` when it is not one.
-///
-/// It is read as text and never parsed further here: the header record, a `HEADER;` and a
-/// `DATA;` section and the closing record must be present, in that order, and nothing may
-/// follow the closing record but white space.
 fn step_text<'a>(path: &str, bytes: &'a [u8]) -> Result<&'a str, Error> {
     let refuse = |why: &str| Error::Refused(format!("{path}: not ISO 10303-21 text: {why}"));
     let text = std::str::from_utf8(bytes).map_err(|_| refuse("the bytes are not text"))?;
@@ -131,15 +84,12 @@ fn step_text<'a>(path: &str, bytes: &'a [u8]) -> Result<&'a str, Error> {
     Ok(body)
 }
 
-/// The `FILE_SCHEMA` record of a STEP header, as written.
 fn file_schema(text: &str) -> Option<&str> {
     let start = text.find("FILE_SCHEMA")?;
     let end = text[start..].find(';')?;
     Some(&text[start..start + end])
 }
 
-/// The names of every entry of a ZIP central directory, refused by `path` when the bytes are not
-/// one. ZIP64 is refused by name: a 3MF build is far smaller than four gigabytes.
 fn zip_names(path: &str, bytes: &[u8]) -> Result<Vec<String>, Error> {
     let refuse = |why: &str| Error::Refused(format!("{path}: not a 3MF package: {why}"));
     let u16_at = |at: usize| -> Option<usize> {
@@ -185,12 +135,6 @@ fn zip_names(path: &str, bytes: &[u8]) -> Result<Vec<String>, Error> {
     Ok(names)
 }
 
-/// Refuse a derived member of these families whose inputs do not say what it was made from.
-///
-/// Called by `Session::stage_derived` with each input's role. The rule, for both derived
-/// families: at least one input is a mechanical **source** (a feature history or an imported
-/// solid), and no input is the file itself. A 3MF build may also name the STEP export it was
-/// tessellated from, and an export any other member it read.
 pub fn check_inputs(path: &str, inputs: &[(&str, Role)]) -> Result<(), Error> {
     let family = if EXPORT.claims(path).is_some() && IMPORT.claims(path).is_none() {
         &EXPORT
@@ -221,7 +165,6 @@ pub fn check_inputs(path: &str, inputs: &[(&str, Role)]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The path a selection names, for a refusal; `fallback` when it names none.
 fn key_path<'a>(key: &'a ObjectKey, fallback: &'a str) -> &'a str {
     match key {
         ObjectKey::Source { path } => path.as_str(),
@@ -229,7 +172,6 @@ fn key_path<'a>(key: &'a ObjectKey, fallback: &'a str) -> &'a str {
     }
 }
 
-/// The file itself as a selection, at the revision its bytes name.
 fn resolve_file(
     family: &Family,
     project: &ProjectId,
@@ -256,7 +198,6 @@ fn resolve_file(
     })
 }
 
-/// `mechanical/imports/<name>.step`.
 pub struct ImportSource;
 
 impl SourceHandler for ImportSource {
@@ -269,7 +210,6 @@ impl SourceHandler for ImportSource {
         step_text(path, bytes).map(|_| ())
     }
 
-    /// The imported solid at the revision its own bytes name: their SHA-256.
     fn resolve(
         &self,
         project: &ProjectId,
@@ -289,12 +229,9 @@ impl SourceHandler for ImportSource {
     }
 }
 
-/// `mechanical/<part>.solid.json`, the measured record of a part's accepted solid.
 pub struct RecordSource;
 
 impl RecordSource {
-    /// A JSON object of [`RECORD_SCHEMA`] whose `part` is `named`, the part its path names,
-    /// when there is a path to name one.
     fn read(path: &str, named: Option<&str>, bytes: &[u8]) -> Result<(), Error> {
         let refuse = |why: String| Error::Refused(format!("{path}: {why}"));
         let value: serde_json::Value = serde_json::from_slice(bytes)
@@ -352,7 +289,6 @@ impl SourceHandler for RecordSource {
     }
 }
 
-/// `mechanical/<part>.step`, an AP242 export.
 pub struct ExportSource;
 
 impl ExportSource {
@@ -390,7 +326,6 @@ impl SourceHandler for ExportSource {
         resolve_file(&EXPORT, project, key, None)
     }
 
-    /// A valid export admits regeneration; one this build cannot read is kept as it is.
     fn support(&self, bytes: &[u8]) -> Support {
         match ExportSource::read("mechanical/*.step", bytes) {
             Ok(_) => Support::Writable,
@@ -399,7 +334,6 @@ impl SourceHandler for ExportSource {
     }
 }
 
-/// `mechanical/<part>.3mf`, a binary OPC package.
 pub struct BuildSource;
 
 impl BuildSource {
@@ -456,7 +390,6 @@ impl SourceHandler for BuildSource {
     }
 }
 
-/// The byte-for-byte copy of a verified mechanical export in a release.
 pub(crate) struct Released;
 static SHIPPED: Family = Family {
     id: "release-solid",

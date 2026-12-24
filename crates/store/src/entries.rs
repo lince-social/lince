@@ -1,5 +1,3 @@
-//! Store queries and atomic changes for captured entries and their revision history.
-
 #[cfg(test)]
 mod tests;
 
@@ -19,9 +17,7 @@ use crate::{
     write_tx,
 };
 
-/// State of an entry that still contributes its amount.
 pub const STATE_APPLIED: &str = "applied";
-/// State of an entry whose amount was voided.
 pub const STATE_VOID: &str = "void";
 
 const BY_UID: &str = "SELECT * FROM entry WHERE uid = ?";
@@ -29,81 +25,51 @@ const BY_REQUEST: &str = "SELECT e.* FROM entry_revision r
            JOIN entry e ON e.uid = r.entry_uid
           WHERE r.request_id = ?";
 
-/// Current state of a captured entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// Entry UID.
     pub uid: String,
-    /// UID of the Record that owns the entry.
     pub record_uid: String,
-    /// Exact amount from the current revision.
     pub amount: DecimalValue,
-    /// Optional note from the current revision.
     pub note: Option<String>,
-    /// Effective instant as a UTC RFC 3339 timestamp.
     pub occurred_at: String,
-    /// Current persisted state.
     pub state: String,
-    /// Current revision number, starting at one.
     pub revision: i64,
-    /// UID of the associated Fact, if recorded.
     pub fact_uid: Option<String>,
-    /// UID of the actor who captured the entry, if recorded.
     pub actor_uid: Option<String>,
-    /// Capture timestamp in UTC.
     pub created_at: String,
-    /// Latest change timestamp in UTC.
     pub updated_at: String,
 }
 
 impl Entry {
-    /// Returns whether the entry was voided.
     #[must_use]
     pub fn is_void(&self) -> bool {
         self.state == STATE_VOID
     }
 }
 
-/// Persisted history row from a capture, correction, or void.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryRevision {
-    /// Revision row UID.
     pub uid: String,
-    /// UID of the entry this revision changed.
     pub entry_uid: String,
-    /// Revision number within the entry.
     pub revision: i64,
-    /// Persisted change kind.
     pub kind: String,
-    /// Exact amount recorded in this revision.
     pub amount: DecimalValue,
-    /// Optional note recorded in this revision.
     pub note: Option<String>,
-    /// Effective instant in UTC.
     pub occurred_at: String,
-    /// UID of the Fact applied by this revision, if any.
     pub fact_uid: Option<String>,
-    /// UID of the compensation Fact, if any.
     pub compensated_fact_uid: Option<String>,
-    /// Idempotency key for the change.
     pub request_id: String,
-    /// UID of the actor who made the change, if recorded.
     pub actor_uid: Option<String>,
-    /// Change timestamp in UTC.
     pub at: String,
 }
 
-/// Result of a new or previously recorded change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntryCommit {
-    /// Entry state committed by this request.
     Committed(Entry),
-    /// Current state of the entry associated with a previous request.
     Replayed(Entry),
 }
 
 impl EntryCommit {
-    /// Borrows the entry returned by either outcome.
     #[must_use]
     pub fn entry(&self) -> &Entry {
         match self {
@@ -111,7 +77,6 @@ impl EntryCommit {
         }
     }
 
-    /// Returns whether this request was already recorded.
     #[must_use]
     pub fn was_replayed(&self) -> bool {
         matches!(self, Self::Replayed(_))
@@ -159,16 +124,10 @@ async fn lookup<'connection>(
         .transpose()
 }
 
-/// Loads the entry with the given UID.
-/// # Errors
-/// Returns an error if the query or row decoding fails.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<Entry>, StoreError> {
     lookup(pool, BY_UID, uid).await
 }
 
-/// Finds an entry currently associated with a Fact.
-/// # Errors
-/// Returns an error if the query or row decoding fails.
 pub async fn for_fact(pool: &SqlitePool, fact_uid: &str) -> Result<Option<Entry>, StoreError> {
     lookup(
         pool,
@@ -178,10 +137,6 @@ pub async fn for_fact(pool: &SqlitePool, fact_uid: &str) -> Result<Option<Entry>
     .await
 }
 
-/// Lists entries newest effective timestamp first, breaking ties by capture time.
-/// A negative limit leaves the result unbounded.
-/// # Errors
-/// Returns an error if the query or row decoding fails.
 pub async fn list_all(pool: &SqlitePool, limit: i64) -> Result<Vec<Entry>, StoreError> {
     let rows = query("SELECT * FROM entry ORDER BY occurred_at DESC, created_at DESC LIMIT ?")
         .bind(limit)
@@ -190,9 +145,6 @@ pub async fn list_all(pool: &SqlitePool, limit: i64) -> Result<Vec<Entry>, Store
     rows.iter().map(map_entry).collect()
 }
 
-/// Lists every saved change for an entry in revision order.
-/// # Errors
-/// Returns an error if the query or row decoding fails.
 pub async fn history(pool: &SqlitePool, entry_uid: &str) -> Result<Vec<EntryRevision>, StoreError> {
     let rows = query("SELECT * FROM entry_revision WHERE entry_uid = ? ORDER BY revision")
         .bind(entry_uid)
@@ -218,28 +170,17 @@ pub async fn history(pool: &SqlitePool, entry_uid: &str) -> Result<Vec<EntryRevi
         .collect()
 }
 
-/// Finds the current entry associated with an already recorded request.
-/// # Errors
-/// Returns an error if the query or row decoding fails.
 pub async fn replayed(pool: &SqlitePool, request_id: &str) -> Result<Option<Entry>, StoreError> {
     lookup(pool, BY_REQUEST, request_id).await
 }
 
-/// Inputs for capturing an entry on a Record.
 pub struct NewEntry<'a> {
-    /// UID of the owning Record.
     pub record_uid: &'a str,
-    /// Exact amount to capture.
     pub amount: DecimalValue,
-    /// Optional note to record.
     pub note: Option<&'a str>,
-    /// Effective time of the entry.
     pub occurred_at: DateTime<Utc>,
-    /// UID of the Fact applied for the capture.
     pub fact_uid: &'a str,
-    /// Idempotency key.
     pub request_id: &'a str,
-    /// UID of the actor making the capture, if recorded.
     pub actor_uid: Option<&'a str>,
 }
 
@@ -251,10 +192,6 @@ impl Debug for NewEntry<'_> {
     }
 }
 
-/// Captures an entry and its first revision in one transaction.
-/// # Errors
-/// Returns an error for a blank request key, a database failure, or a row
-/// that cannot be read back.
 pub async fn create(
     pool: &SqlitePool,
     input: NewEntry<'_>,
@@ -313,25 +250,15 @@ pub async fn create(
     commit_entry(tx, &uid, "entry vanished after insert").await
 }
 
-/// Inputs for correcting the current revision of an entry.
 pub struct ReviseEntry<'a> {
-    /// UID of the entry to correct.
     pub entry_uid: &'a str,
-    /// Revision observed by the caller.
     pub expected_revision: i64,
-    /// Exact replacement amount.
     pub amount: DecimalValue,
-    /// Optional replacement note.
     pub note: Option<&'a str>,
-    /// Effective time of the corrected entry.
     pub occurred_at: DateTime<Utc>,
-    /// UID of the compensation Fact, if any.
     pub compensated_fact_uid: Option<&'a str>,
-    /// UID of the new applied Fact, if replacing the existing one.
     pub replacement_fact_uid: Option<&'a str>,
-    /// Idempotency key.
     pub request_id: &'a str,
-    /// UID of the actor making the correction, if recorded.
     pub actor_uid: Option<&'a str>,
 }
 
@@ -344,10 +271,6 @@ impl Debug for ReviseEntry<'_> {
     }
 }
 
-/// Corrects an entry and appends the next revision in one transaction.
-/// # Errors
-/// Returns an error for a blank key, a missing, voided, or stale entry, a
-/// revision outside the stored range, or a database failure.
 pub async fn revise(
     pool: &SqlitePool,
     input: ReviseEntry<'_>,
@@ -410,17 +333,11 @@ pub async fn revise(
     commit_entry(tx, input.entry_uid, "entry vanished after revision").await
 }
 
-/// Inputs for voiding an entry.
 pub struct VoidEntry<'a> {
-    /// UID of the entry to void.
     pub entry_uid: &'a str,
-    /// Revision observed by the caller.
     pub expected_revision: i64,
-    /// UID of the compensation Fact, if any.
     pub compensated_fact_uid: Option<&'a str>,
-    /// Idempotency key.
     pub request_id: &'a str,
-    /// UID of the actor voiding the entry, if recorded.
     pub actor_uid: Option<&'a str>,
 }
 
@@ -433,10 +350,6 @@ impl Debug for VoidEntry<'_> {
     }
 }
 
-/// Marks an entry void and appends the next revision in one transaction.
-/// # Errors
-/// Returns an error for a blank key, a missing, voided, or stale entry, a
-/// revision outside the stored range, or a database failure.
 pub async fn void(
     pool: &SqlitePool,
     input: VoidEntry<'_>,

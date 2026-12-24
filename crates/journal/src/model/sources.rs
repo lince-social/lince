@@ -1,20 +1,3 @@
-//! The source blobs a revision is made of (Ailuros Authoring): every file a project's disciplines
-//! edit — KiCad sheets, layouts, recipes, requirements — kept beside the scene document as
-//! immutable, content-addressed chunks, so that one accepted edit names both the scene revision
-//! and the exact bytes of every source it left.
-//!
-//! **Two chunk kinds**, in the store's chunk directory with the scene's own chunks:
-//!
-//! | First byte | Chunk | Holds |
-//! | --- | --- | --- |
-//! | [`BLOB`] (9) | a source blob | the file's bytes, exactly |
-//! | [`SOURCES`] (7) | a source root | `count`, then per file, by path ascending: its path text and its blob's hash |
-//!
-//! A chunk is named by the BLAKE3 digest of its bytes, kind byte included, so equal files share
-//! one blob, a root names exactly one set of files, and nothing stored is ever rewritten.
-//! [`super::store::ModelStore::accept_sourced`] writes the blobs and the root before the log
-//! record that names the root, so a durable record never names a chunk that is not there.
-
 use std::collections::BTreeMap;
 
 use lince_scene::model::Text;
@@ -23,18 +6,13 @@ use super::codec::{Hash, get_hash, put_hash};
 use super::tree::{self, LoadError};
 use crate::codec::{DecodeError, Reader, Writer};
 
-/// The first byte of a source root chunk.
 pub const SOURCES: u8 = 7;
-/// The first byte of a source blob chunk.
 pub const BLOB: u8 = 9;
 
-/// The files of one revision: package path to blob hash.
 pub type SourceRoot = BTreeMap<Text, Hash>;
 
-/// One file's change in an accepted edit: its new bytes, or `None` when the edit removes it.
 pub type SourceChange = (Text, Option<Vec<u8>>);
 
-/// The chunk that holds `bytes` as a source blob, and its name.
 pub fn blob_chunk(bytes: &[u8]) -> (Hash, Vec<u8>) {
     let chunk = tagged_blob(bytes);
     (tree::digest(&chunk), chunk)
@@ -47,8 +25,6 @@ fn tagged_blob(bytes: &[u8]) -> Vec<u8> {
     chunk
 }
 
-/// The blob hash `bytes` are stored under, without building the chunk twice for a caller that
-/// only compares.
 pub fn blob_hash(bytes: &[u8]) -> Hash {
     let mut hasher = blake3::Hasher::new();
     hasher.update(&[BLOB]);
@@ -56,7 +32,6 @@ pub fn blob_hash(bytes: &[u8]) -> Hash {
     *hasher.finalize().as_bytes()
 }
 
-/// The chunk that holds `root`, and its name.
 pub fn root_chunk(root: &SourceRoot) -> (Hash, Vec<u8>) {
     encode_root(root.iter().map(|(path, hash)| (&**path, hash)))
 }
@@ -76,7 +51,6 @@ fn encode_root<'a>(
     (tree::digest(&chunk), chunk)
 }
 
-/// Reads the source root named `hash`, checking the chunk against its name.
 pub fn read_root(
     get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
     hash: &Hash,
@@ -90,8 +64,6 @@ pub fn read_root(
     Ok(root)
 }
 
-/// The editor only needs borrowed paths. Check the entire encoding, including
-/// untouched entries, with the same reader used for history and recovery.
 fn visit_root<'a>(
     bytes: &'a [u8],
     mut visit: impl FnMut(&'a str, Hash),
@@ -121,7 +93,6 @@ fn visit_root<'a>(
     r.finish()
 }
 
-/// Reads the blob named `hash`: the file's bytes, checked against the name.
 pub fn read_blob(
     get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
     hash: &Hash,
@@ -140,8 +111,6 @@ pub fn read_blob(
     Ok(bytes)
 }
 
-/// Compare the proposed members with a checked root. The caller supplies each
-/// path once. Leave equal bytes alone and keep an absent file absent.
 pub fn differences<'a>(
     root: &SourceRoot,
     members: impl IntoIterator<Item = (&'a str, Option<&'a [u8]>)>,
@@ -164,9 +133,6 @@ pub(super) struct Prepared {
     pub blobs: Vec<(Hash, Vec<u8>)>,
 }
 
-/// Merge two sorted sequences. A single edit in a large assembly need not
-/// allocate a string and a map entry for every unaffected board. The borrowed
-/// paths are valid only while making this revision, never across edits.
 pub(super) fn prepare_members(
     get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
     current: Option<&Hash>,
@@ -214,8 +180,6 @@ pub(super) fn prepare_members(
     }))
 }
 
-/// Apply the changes to the decoded root in memory. The stored root and all
-/// earlier receipts stay immutable.
 pub fn apply(mut next: SourceRoot, changes: &[SourceChange]) -> (SourceRoot, Vec<(Hash, Vec<u8>)>) {
     let mut blobs = Vec::new();
     for (path, bytes) in changes {

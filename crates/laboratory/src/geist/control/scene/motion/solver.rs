@@ -1,7 +1,3 @@
-//! SI integration over a private selection. Use exact communication points
-//! and at most 1 ms between field and membership evaluations. Between design changes there are no allocations,
-//! device calls or document access inside the independent solver. Coupled
-//! trials additionally use the native rigid world's contact workspace.
 pub(super) mod coupled;
 mod layers;
 use super::action::{self, Effect, Timeline};
@@ -27,8 +23,6 @@ pub struct MediumReading {
     pub energy_change_j: f64,
 }
 
-/// Geometry may have been crossed between samples. The actual owner can
-/// first admit or retire a continuous effect at observed_ns.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Membership {
     pub selection: usize,
@@ -337,8 +331,6 @@ impl Solver {
         self.schedule.release();
     }
 
-    /// Replace commands by time-averaged effective effort and the single
-    /// impulse actually delivered. Held actions survive only while included.
     pub fn advance(
         &mut self,
         x: &mut [f64],

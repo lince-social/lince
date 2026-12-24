@@ -1,35 +1,3 @@
-//! The Part group's exchange (Ailuros 04, "Exchange accepted solids as STEP AP242 files (`.step`)
-//! with precise boundary representation. Import a foreign solid as a versioned base feature and
-//! allow new operations on it. Report missing or unsupported geometry. Reserve display
-//! tessellations for visualization. Give 05 and 07 the geometry, frames, tolerances, volume and
-//! centroid for the selected revision. For additive jobs derive a 3MF build with explicit units,
-//! orientation, tessellation tolerance and the extensions the receiving slicer supports. Recheck
-//! the sliced dimensions. Editing the original bore must invalidate both exports.").
-//!
-//! **Export.** `Export STEP` sends the open part's program to the released kernel's worker
-//! ([`evaluator::export`]), off the Content thread, and stages what it answers, each as a derived
-//! member naming the part (and any imported file) as its input:
-//! `mechanical/<part>.step`, the AP242 file of the part's precise boundary representation, read
-//! back by the kernel before it is kept; and `mechanical/<part>.solid.json`, the record 05 and 07
-//! read for this revision of the part ([`Record`]: frames, axes, model precision, each body's
-//! volume, error bound and centroid). `Export 3MF` does the same for `mechanical/<part>.3mf`,
-//! built at `3MF tolerance`, standing on `Print orientation` and using only the `Slicer
-//! extensions` named; a build whose recheck fails is shown and not kept.
-//!
-//! **Invalidation.** Each export is stamped with the part's revision ([`History::revision`]):
-//! `Exchange` says, for the STEP and the build, whether it is current, stale (an accepted edit —
-//! the bore, say — came after it) or not the file that was exported. `Solid record` is refused to
-//! 05 and 07 once stale ([`solid_record`]).
-//!
-//! **Import.** `Import STEP` reads `STEP file` (a file on this computer, or a member of the
-//! project such as `mechanical/carrier.step`) with the kernel and reports, in `STEP import`, each
-//! unsupported surface or curve and each missing piece of geometry by name, display tessellations
-//! read past. A readable solid is previewed as the import feature `Import name` (a new version
-//! of a file the part already imports replaces it under the same feature), and `Accept change`
-//! publishes the file under `mechanical/imports/` and the feature as one guarded edit, so the
-//! project's Undo takes both back. `Imported faces` lists the faces and axes a later
-//! `Solid command` names, such as `drill foreign/face:f6 6 at 20,10`.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -55,14 +23,10 @@ use lince_world::cad::solid::{Axis, Frame, Program, Step};
 use super::super::{Castle, caption, value};
 use super::{Editor, Proposal, current, field, status};
 
-/// What made the exports: the producer every derived member names.
 const PRODUCER: &str = "lince-cad-brepkit cad.exchange/1";
 
-/// The exchange this group runs, besides the project's own bytes.
 struct Exchange {
-    /// The last import's report, or why there is none.
     report: Signal<Arc<str>>,
-    /// The last export's outcome.
     result: Signal<Arc<str>>,
     running: RefCell<Option<Arc<Cancel>>>,
 }
@@ -200,8 +164,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     });
 }
 
-/// The part's solid record at the revision the project holds now: what 05 and 07 read for the
-/// selected revision. Refused by name when the part was never exported, or was edited since.
 pub(crate) fn solid_record(session: &Session, part_path: &str) -> Result<Record, String> {
     let part = x::part_of(part_path)
         .ok_or_else(|| format!("{part_path} is not a part: a part is mechanical/<name>.json"))?;
@@ -217,7 +179,6 @@ pub(crate) fn solid_record(session: &Session, part_path: &str) -> Result<Record,
     record.at(&history.revision()).cloned()
 }
 
-/// Whether the STEP export and the 3MF build of the part at `path` stand for it now.
 fn freshness_text(session: &Session, path: &str, history: &History) -> String {
     let Some(part) = x::part_of(path) else {
         return format!("{path} is not a part this editor exports");
@@ -243,8 +204,6 @@ fn freshness_text(session: &Session, path: &str, history: &History) -> String {
     )
 }
 
-/// `Import STEP`: the named file read by the kernel off the Content thread, then previewed as
-/// the part's import feature.
 fn import(
     w: &mut World,
     view: &Rc<Castle>,
@@ -325,8 +284,6 @@ fn import(
     );
 }
 
-/// The bytes `typed` names: a member of the project, else a file on this computer. Either must
-/// be a STEP exchange file within the import bound.
 fn step_bytes(session: &Session, typed: &str) -> Result<Vec<u8>, String> {
     let typed = typed.trim();
     if typed.is_empty() {
@@ -357,21 +314,15 @@ fn step_bytes(session: &Session, typed: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// A file the kernel read for the open part: where it goes and what it holds.
 struct ReadFile {
-    /// The part it was read for, and the part as it stood then.
     path: String,
     history: History,
-    /// The import feature's name.
     name: String,
     imported: x::Imported,
-    /// Its member under `mechanical/imports/`, and its exact bytes.
     target: String,
     bytes: Vec<u8>,
 }
 
-/// Previews a read solid as the part's import feature: a new body, or a new version of a file
-/// the part already imports. Accepting publishes the file and the feature together.
 fn preview_import(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, read: ReadFile) {
     let ReadFile {
         path,
@@ -430,15 +381,10 @@ fn preview_import(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, read: R
     }
 }
 
-/// The text of every file the program imports, at the version the part recorded: what a kernel
-/// needs before it runs the program. Refused by name when a file is gone or changed.
 pub(super) fn attach(session: &Session, program: &mut Program) -> Result<(), String> {
     program.attach(&|file: &str| session.bytes_of(file).map(|b| (b.to_vec(), sha256_hex(b))))
 }
 
-/// Identity of the mounted session and every source a kernel will read.
-/// Compare the bytes even after an undo or a switch to a different project
-/// with the same part names. Unrelated edits leave the answer usable.
 pub(super) struct Snapshot {
     owner: std::rc::Weak<RefCell<Session>>,
     read: super::super::studies::Inputs,
@@ -460,7 +406,6 @@ impl Snapshot {
     }
 }
 
-/// The files a program reads besides its part: each imported solid.
 fn imported_files(program: &Program) -> Vec<String> {
     let mut files: Vec<String> = program
         .steps
@@ -475,8 +420,6 @@ fn imported_files(program: &Program) -> Vec<String> {
     files
 }
 
-/// `Export STEP` (no settings) or `Export 3MF`: the open part exported off the Content thread,
-/// then staged with its record.
 fn export(
     w: &mut World,
     view: &Rc<Castle>,
@@ -592,8 +535,6 @@ fn export(
     );
 }
 
-/// Stages what an export answered: the STEP or the build, each only once read back faithfully,
-/// and the record of this revision with a stamp for each.
 fn keep(
     session: &mut Session,
     request: &ExportRequest,

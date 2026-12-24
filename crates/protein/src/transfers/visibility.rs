@@ -1,5 +1,3 @@
-//! Read access and redaction for related Transfers and their history.
-
 use super::{projection::RecordIndex, viewer::TransferViewer};
 use crate::ProteinError;
 use nucleus::transfer::{TransferDependencyUpstreamKind, TransferRevisionDependency};

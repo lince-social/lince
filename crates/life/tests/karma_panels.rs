@@ -1,8 +1,3 @@
-//! The Karma Castle's panels on the stage double (parity K, round 4): the execution line, commands,
-//! scheduled changes, a rule's history and an editor's suggestions — live lists, questions and
-//! changes answered by their own receipts. Written in round 4 and not yet run (the owner's order
-//! of 28 November).
-
 mod common;
 
 use common::{receipt, row, setup, snapshot};
@@ -55,7 +50,6 @@ fn castle() -> (StageDouble, Life) {
     (d, life)
 }
 
-/// The subscription a live list was opened with.
 fn list_sub(d: &StageDouble, what: &str) -> u32 {
     let query = format!("life rows {what}: ");
     d.c.w
@@ -106,8 +100,6 @@ fn asks(d: &StageDouble, what: &str) -> Vec<(u64, Option<u64>, Ask)> {
         .collect()
 }
 
-/// Clicks a control in the panels' area, which scrolls (K4): the wheel over it brings the control
-/// into view first, down and then back up.
 fn click_scrolled(d: &mut StageDouble, role: Role, name: &str) {
     let below = [490.0, karma::SIZE[1] * 0.5];
     let mut last = String::new();

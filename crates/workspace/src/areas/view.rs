@@ -1,13 +1,3 @@
-//! An Area on the canvas (parity AR20–AR33): its outline, the label of its effects, and — while
-//! it is selected — the reach preview and the behaviour summary; while its target is being
-//! placed, the handle. The selected Area's force arrows on the items it moves are the Stage's
-//! (`lince_stage`'s `area_watch`), drawn from the physics.
-//!
-//! Everything is drawn with what a node already has: straight strokes over the Area's box
-//! (`World::set_strokes`), a filled box and text. The strokes are computed from the spec and the
-//! box's size ([`lines`]), so the Area follows a resize in the turn the Stage reports it. Only a
-//! band along the box takes the pointer: the inside of an Area is canvas.
-
 use super::{Areas, Entry, Outline, Reach, Spec};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
@@ -20,23 +10,14 @@ use lince_controls::look::{self, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The outline and the arrows of an Area that is on.
 pub const LINE: u32 = look::ACCENT;
-/// The same of an Area that is off.
 pub const LINE_OFF: u32 = MUTED;
-/// The reach preview.
 pub const REACH: u32 = look::faded(look::ACCENT, 150);
-/// The tint inside a Square Area.
 pub const TINT: u32 = look::faded(look::ACCENT, 16);
-/// The label's plate: the panel background, opaque (the old label's).
 pub const PLATE: u32 = look::PANEL;
-/// The label's greatest width.
 pub const LABEL_MAX_W: f32 = 240.0;
-/// The band along the box that takes the pointer.
 pub const BAND: f32 = 10.0;
-/// The target handle's side.
 pub const HANDLE: f32 = 18.0;
-/// At most this many dashes in a reach preview.
 pub const MAX_DASHES: usize = 240;
 
 fn seg(a: [f32; 2], b: [f32; 2], width: f32, colour: u32) -> Stroke {
@@ -48,14 +29,12 @@ fn seg(a: [f32; 2], b: [f32; 2], width: f32, colour: u32) -> Stroke {
     }
 }
 
-/// A closed line through `points`.
 fn closed(out: &mut Vec<Stroke>, points: &[[f32; 2]], width: f32, colour: u32) {
     for (i, p) in points.iter().enumerate() {
         out.push(seg(*p, points[(i + 1) % points.len()], width, colour));
     }
 }
 
-/// A closed dashed line through `points`: dashes as long as their gaps, at most [`MAX_DASHES`].
 fn dashed(out: &mut Vec<Stroke>, points: &[[f32; 2]], width: f32, colour: u32) {
     let n = points.len();
     let length: f32 = (0..n).map(|i| dist(points[i], points[(i + 1) % n])).sum();
@@ -91,9 +70,6 @@ fn dist(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
-/// The outline of a reach limited to the shape grown by `r`, in a box of `size`: each corner
-/// moved out along the mean of its two sides' outward normals (a preview: the physics rounds
-/// the corners).
 fn grown(outline: &Outline, size: [f32; 2], r: f32) -> Vec<[f32; 2]> {
     match outline {
         Outline::Square => vec![
@@ -137,11 +113,6 @@ fn grown(outline: &Outline, size: [f32; 2], r: f32) -> Vec<[f32; 2]> {
     }
 }
 
-/// The strokes of an Area in a box of `size`: the outline and, when `selected`, the reach
-/// preview — the square or the grown shape a limited reach ends at, dashed (an unlimited reach
-/// has no line: the label says it). As the old interface, nothing is drawn inside the Area for
-/// its force: the selected Area's force shows as an arrow on each item it moves, which the Stage
-/// draws from the physics' forces (`lince_stage`'s `area_watch`, `DynCmd::Watch`).
 pub fn lines(spec: &Spec, size: [f32; 2], selected: bool) -> Vec<Stroke> {
     let mut out = Vec::new();
     if !(size[0] > 0.0 && size[1] > 0.0) {
@@ -178,8 +149,6 @@ pub fn lines(spec: &Spec, size: [f32; 2], selected: bool) -> Vec<Stroke> {
     out
 }
 
-/// The behaviour summary of a selected Area (AR30): its reach, what it matches, sorting, the
-/// size multiplier, immunity and the depth, one per line.
 pub fn summary(spec: &Spec, status: &str, size: [f32; 2]) -> String {
     let mut lines = vec![spec.reach.label()];
     lines.push(if spec.filter.trim().is_empty() {
@@ -221,18 +190,10 @@ pub fn summary(spec: &Spec, status: &str, size: [f32; 2]) -> String {
     lines.join("\n")
 }
 
-/// The fill of an Area's box and its corner radius, in a box of `size`: what an Area shows on the
-/// canvas, as the old interface drew it ([`area_fill`]: the old volume over the Area's colour,
-/// the default colour at half opacity when it has none). The Kanban's columns take it too.
 pub fn background(spec: &Spec, size: [f32; 2]) -> (u32, f32) {
     area_fill(spec, size)
 }
 
-/// An Area's fill on the canvas as the old interface showed it, in a box of `size`: the Area's
-/// colour at its opacity (`topology::areas::fill_color`; the default colour,
-/// [`super::page::DEFAULT_BACKGROUND`], when it has none) on a Square's box or a Circle's box
-/// rounded by half its smaller side. The old purple "volume" was its edge outline, drawn in edit
-/// mode only (the outline here). A drawn outline has no fill.
 pub fn area_fill(spec: &Spec, size: [f32; 2]) -> (u32, f32) {
     let radius = if spec.outline == Outline::Circle {
         size[0].min(size[1]).max(0.0) * 0.5
@@ -246,12 +207,6 @@ pub fn area_fill(spec: &Spec, size: [f32; 2]) -> (u32, f32) {
     (rgba(c[0], c[1], c[2], c[3]), radius)
 }
 
-/// [`area_fill`] as the old interface showed it over the canvas: the old renderer mixed the
-/// Area's colour and the canvas in linear light, so a teal at 22 % over Lince Dark's canvas is
-/// (41, 87, 107), not the (32, 51, 62) of a mix of sRGB values. Content mixes sRGB values; the
-/// fill keeps the Area's opacity (the grid shows through it as much as it did) and takes the
-/// premultiplied colour that gives the old mix over the theme's canvas background. Read in a
-/// tracked scope: it follows the theme.
 pub fn fill_on_canvas(w: &mut World, spec: &Spec, size: [f32; 2]) -> (u32, f32) {
     let (fill, radius) = area_fill(spec, size);
     if fill == 0 {
@@ -277,8 +232,6 @@ pub fn fill_on_canvas(w: &mut World, spec: &Spec, size: [f32; 2]) -> (u32, f32) 
     (linear_over(c, canvas), radius)
 }
 
-/// Straight-alpha `c` mixed in linear light over the opaque `canvas`, as the premultiplied colour
-/// at `c`'s opacity that gives the same result when Content mixes it over that canvas.
 fn linear_over(c: [u8; 4], canvas: [u8; 3]) -> u32 {
     let lin = |v: u8| {
         let s = f32::from(v) / 255.0;
@@ -306,14 +259,8 @@ fn linear_over(c: [u8; 4], canvas: [u8; 3]) -> u32 {
     ch(0) | (ch(1) << 8) | (ch(2) << 16) | (u32::from(c[3]) << 24)
 }
 
-/// The old volume's colour: (128, 102, 217) at half opacity (`topology::areas`), the old Area's
-/// edge outline in edit mode; the behaviour rows take its tint.
 pub const VOLUME: [u8; 4] = [128, 102, 217, 128];
 
-/// A filter as the old summary read its matching rules: "Kind = task", "Slug = milk or Slug =
-/// eggs", "Text contains showoff-physics" — the conditions of a Protein filter in words, joined
-/// by "or" in an "any" group and "and" otherwise; a filter with none of those conditions is "a
-/// Protein filter"; one that is no Protein (the adapter's own matchers) as it is written.
 pub fn readable_filter(filter: &str) -> String {
     let f = filter.trim();
     if !f.starts_with('{') {
@@ -356,14 +303,10 @@ pub fn readable_filter(filter: &str) -> String {
         .join(join)
 }
 
-/// The old behaviour summary's rows inside an Area (`topology::area_summary`): one per behaviour
-/// — hole, force, Record changes, sorting, immunity, size — each cut to 35 characters, or "No
-/// behaviors".
 pub fn behaviours(spec: &Spec) -> Vec<String> {
     behaviour_rows(spec).into_iter().map(|r| r.1).collect()
 }
 
-/// What a behaviour row stands for: what its remove button takes away (the old `Remove`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Behaviour {
     Hole,
@@ -376,7 +319,6 @@ pub enum Behaviour {
 }
 
 impl Behaviour {
-    /// Takes the behaviour off `s`, as the old remove button did.
     pub fn remove(self, s: &mut Spec) {
         match self {
             Behaviour::Hole => s.hole = false,
@@ -390,7 +332,6 @@ impl Behaviour {
     }
 }
 
-/// [`behaviours`] with what each row stands for; "No behaviors" stands for none.
 pub fn behaviour_rows(spec: &Spec) -> Vec<(Option<Behaviour>, String)> {
     let mut rows = Vec::new();
     if spec.hole {
@@ -452,7 +393,6 @@ pub fn behaviour_rows(spec: &Spec) -> Vec<(Option<Behaviour>, String)> {
         .collect()
 }
 
-/// `text` cut to `limit` characters, the last an ellipsis.
 fn compact(text: &str, limit: usize) -> String {
     if text.chars().count() <= limit {
         return text.to_string();
@@ -462,18 +402,13 @@ fn compact(text: &str, limit: usize) -> String {
     s
 }
 
-/// The behaviour summary: its rows' text, their width, height and gap, and the room it takes of
-/// the Area at most (the old summary's 304 × 28 rows, 4 apart, within 90 % of the box).
 pub const NO_BEHAVIOURS: &str = "No behaviors";
 pub const ROW_CHARS: usize = 35;
 pub const ROW_W: f32 = 304.0;
 pub const ROW_H: f32 = 28.0;
 pub const ROW_GAP: f32 = 4.0;
-/// The old volume as it lay over the summary's rows.
 const ROW_TINT: u32 = rgba(VOLUME[0], VOLUME[1], VOLUME[2], 100);
 
-/// The summary's scale in a box of `size` for `rows` rows: as large as fits 90 % of the box, at
-/// most 1.
 pub fn summary_scale(size: [f32; 2], rows: usize) -> f32 {
     let desired = [ROW_W, rows as f32 * (ROW_H + ROW_GAP) - ROW_GAP];
     (size[0] * 0.9 / desired[0])
@@ -481,7 +416,6 @@ pub fn summary_scale(size: [f32; 2], rows: usize) -> f32 {
         .clamp(0.0, 1.0)
 }
 
-/// Where the target handle's corner is in a box of `size` for a target offset.
 fn handle_at(size: [f32; 2], target: Option<[f32; 2]>) -> [f32; 2] {
     let t = target.unwrap_or([0.0, 0.0]);
     [
@@ -490,8 +424,6 @@ fn handle_at(size: [f32; 2], target: Option<[f32; 2]>) -> [f32; 2] {
     ]
 }
 
-/// The target offset the handle stands for at `fraction` of its track (the handle travels the
-/// box less its own side).
 fn target_at(size: [f32; 2], fraction: [f32; 2]) -> [f32; 2] {
     [
         (fraction[0] - 0.5) * (size[0] - HANDLE).max(0.0),
@@ -499,9 +431,6 @@ fn target_at(size: [f32; 2], fraction: [f32; 2]) -> [f32; 2] {
     ]
 }
 
-/// A behaviour row's remove button (the old `area_summary` row's): the Delete glyph, 16 in a box of
-/// 24 at the summary's scale `k`, at the row's right end; shown, and reachable, only while the
-/// pointer is over the row or the button. A press takes behaviour `b` off Area `item`.
 fn remove_button(
     w: &mut World,
     row: NodeIdx,
@@ -549,10 +478,8 @@ fn remove_button(
     });
 }
 
-/// The remove button's name (the old one's).
 pub const REMOVE_BEHAVIOUR: &str = "Remove behavior";
 
-/// The builder of an Area's element.
 pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {

@@ -1,19 +1,3 @@
-//! Measures what a playing source costs the Stage (slice 2): the Stage thread's CPU and
-//! wake-ups per video frame, the compose time of the frames that show it, the frames late, the
-//! GPU's time, and that a hidden or paused source costs nothing.
-//!
-//! The real Stage runs on the headless host of the Vulkan device (the GPU, or lavapipe when the
-//! environment selects it): one output of 1920 × 1080 at 60 Hz, one item that shows the stream
-//! one texel a pixel. The source is real: a GIF, or a video through the dev shell's `ffmpeg`.
-//!
-//! ```text
-//! cargo run -p lince-av --profile fast --features measure --example measure_stage
-//! ```
-//!
-//! CPU times come from `/proc/self/task/<tid>/schedstat` (the threads named `stage`, `av-gif`,
-//! `av-video`), a decoder's from its process; the Stage's wake-ups are its voluntary context
-//! switches. Nothing is played through an audio device and no network is used.
-
 use lince_av::{Event, Media, Options, Player, State};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
@@ -33,7 +17,6 @@ use std::time::{Duration, Instant};
 const SLOT: u32 = slots::SURFACE;
 const OUTPUT: [u32; 2] = [1920, 1080];
 
-/// Tasks of this process whose name starts with `prefix`: their directories under `/proc`.
 fn tasks(prefix: &str) -> Vec<PathBuf> {
     std::fs::read_dir("/proc/self/task").map_or_else(
         |_| Vec::new(),
@@ -48,7 +31,6 @@ fn tasks(prefix: &str) -> Vec<PathBuf> {
     )
 }
 
-/// Nanoseconds the tasks named `prefix` have run.
 fn cpu_ns(prefix: &str) -> u64 {
     tasks(prefix)
         .iter()
@@ -63,7 +45,6 @@ fn cpu_ns(prefix: &str) -> u64 {
         .sum()
 }
 
-/// Voluntary context switches of the tasks named `prefix`: the times they slept and were woken.
 fn sleeps(prefix: &str) -> u64 {
     tasks(prefix)
         .iter()
@@ -81,7 +62,6 @@ fn sleeps(prefix: &str) -> u64 {
         .sum()
 }
 
-/// The CPU time of this process's children named `ffmpeg`, all their threads.
 fn decoder_ns() -> u64 {
     let me = std::process::id();
     let Ok(entries) = std::fs::read_dir("/proc") else {
@@ -169,7 +149,6 @@ fn make_video(path: &Path, size: [u32; 2], rate: u32, seconds: u32) {
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Playing,
-    /// The canvas is panned until the item is off the output.
     Hidden,
     Paused,
 }
@@ -191,7 +170,6 @@ fn quantile(v: &mut [u32], p: f64) -> f64 {
     f64::from(v[((v.len() - 1) as f64 * p).round() as usize])
 }
 
-/// Plays `media` in an item of `size` for `seconds` and prints what it cost. `None`: no device.
 fn run(
     name: &str,
     media: Media,

@@ -1,11 +1,8 @@
-//! Demeter's durable editor state belongs to the Castle's scene placement.
 use super::DemeterCastle;
 use crate::saving::Settings;
 use lince_scene::{Text, Value};
 
 pub(crate) const KEY: &str = "demeter.castle";
-/// The editor admits 1 MB of draft text (up to six JSON bytes per input byte)
-/// and a 500 KB encoded configuration. Leave room for the keys and metadata.
 const MAX_BYTES: usize = 8 << 20;
 
 pub(super) fn fresh_session() -> String {
@@ -44,9 +41,6 @@ pub(super) fn restore(settings: &[(Text, Value)]) -> Result<DemeterCastle, Strin
     Ok(state)
 }
 
-/// The previous interface saved a Demeter Castle's editor (`"castle"` in its saved workspace) in
-/// the shape this one saves: the plan, the page, the drafts. It is carried as the text of [`KEY`]
-/// when it reads and stays within the editor's limits.
 pub(crate) fn import(castle: &serde_json::Value) -> Result<String, String> {
     use serde::Deserialize;
     let state = DemeterCastle::deserialize(castle).map_err(|error| error.to_string())?;

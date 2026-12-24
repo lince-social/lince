@@ -1,4 +1,3 @@
-//! Calibrated one-sided peak spectrum of one uniformly sampled scope channel.
 use crate::{Capture, Phase, ProbeId};
 use std::f64::consts::TAU;
 

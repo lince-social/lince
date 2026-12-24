@@ -13,7 +13,6 @@ use super::{
     demand::{DemandResource, ScheduleDemand, ScheduleDemandCapacity, ScheduleDemandRates},
 };
 
-/// Supported timer resolutions and the host limit on armed entries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HostTimerCapabilities {
     supported_resolution_ms: BTreeSet<NonZeroU32>,
@@ -63,7 +62,6 @@ impl<'de> Deserialize<'de> for HostTimerCapabilities {
     }
 }
 
-/// Upper bounds on entries and lanes, including permitted timer degradation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DispatcherResourceGrant {
     finest_resolution_ms: NonZeroU32,
@@ -92,7 +90,6 @@ impl DispatcherResourceGrant {
     }
 }
 
-/// The first unmet admission constraint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DeadlineRejectionReason {
@@ -111,7 +108,6 @@ pub enum DeadlineRejectionReason {
     DemandArithmeticOverflow,
 }
 
-/// The disposition of an activation checked by the planner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
 pub enum DeadlineAdmission {
@@ -130,14 +126,12 @@ pub enum DeadlineAdmission {
     },
 }
 
-/// Ordered admission outcomes and the index of armed deadlines.
 #[derive(Debug, Clone)]
 pub struct DeadlinePlan {
     pub admissions: Vec<DeadlineAdmission>,
     pub index: DeadlineIndex,
 }
 
-/// A deadline and its projected work at the same required resolution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DemandedDeadline {
     pub entry: DeadlineEntry,
@@ -171,7 +165,6 @@ impl<'de> Deserialize<'de> for DemandedDeadline {
     }
 }
 
-/// Ordered admission outcomes, armed deadlines, and accepted work rates.
 #[derive(Debug, Clone)]
 pub struct DemandedDeadlinePlan {
     pub admissions: Vec<DeadlineAdmission>,
@@ -179,7 +172,6 @@ pub struct DemandedDeadlinePlan {
     pub admitted_demand: ScheduleDemandRates,
 }
 
-/// The activation and constraint that stopped planning.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeadlinePlanError {
     pub activation_hash: CanonicalHash,
@@ -199,11 +191,6 @@ impl Display for DeadlinePlanError {
 
 impl std::error::Error for DeadlinePlanError {}
 
-/// Selects deadlines that fit the host timer and granted lanes.
-///
-/// # Errors
-///
-/// Returns the first duplicate activation or rejection that must abort planning.
 pub fn plan_deadlines(
     entries: impl IntoIterator<Item = DeadlineEntry>,
     host: &HostTimerCapabilities,
@@ -217,11 +204,6 @@ pub fn plan_deadlines(
     )
 }
 
-/// Selects deadlines that also fit their exact work-rate capacity.
-///
-/// # Errors
-///
-/// Returns the first duplicate activation or rejection that must abort planning.
 pub fn plan_demanded_deadlines(
     entries: impl IntoIterator<Item = DemandedDeadline>,
     host: &HostTimerCapabilities,

@@ -1,5 +1,3 @@
-//! In-memory filtering and ordering of the heterogeneous Karma rows.
-
 use std::cmp::Ordering;
 
 use serde_json::Value;

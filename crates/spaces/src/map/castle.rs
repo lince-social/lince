@@ -1,5 +1,3 @@
-//! Map placement state is kept across visibility changes. Device fixes, selections
-//! and the camera of a location-linked map never enter a scene snapshot.
 use super::*;
 use crate::parts;
 use lince_content::{
@@ -132,7 +130,6 @@ pub struct Castle {
     pub(super) feed: super::feed::Feed,
     pub(super) item: ItemId,
     pub(super) camera: Signal<Camera>,
-    /// The camera where the map rests: the Records' lookup follows it, not each step of a drag.
     pub(super) settled: Signal<Camera>,
     dragging: Cell<bool>,
     pub(super) saved: RefCell<Saved>,
@@ -308,9 +305,6 @@ impl Castle {
         });
     }
 
-    /// The Castle as it was: one row of every control, the status, the map (the Castle's width,
-    /// 360 high), the selection, the download row, the attribution, the licences and the Records'
-    /// list. Map Settings covers the Castle while open.
     pub fn builder(self: &Rc<Self>) -> Builder {
         let p = self.clone();
         Rc::new(move |w, _, root| {
@@ -597,7 +591,6 @@ impl Castle {
             });
         })
     }
-    /// The map's size: the Castle's width inside its padding, 360 high.
     pub(super) fn view_size(&self, w: &mut World) -> [u32; 2] {
         let width = w.item_size(self.item)[0];
         let padding = lince_controls::theme::number(w, lince_controls::theme::Token::Padding);

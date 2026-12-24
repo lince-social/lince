@@ -1,72 +1,3 @@
-//! `assembly/scene.json`: the design's definitions and placements, and the physical units
-//! installed at them, as the versioned UTF-8 JSON source `ailuros.scene/1` (Package, 01).
-//!
-//! **Who writes it.** The session keeps the scene in its journal ([`crate::session::Edit::Scene`])
-//! and restages this file in the same guarded edit, from the document as the edit leaves it: the
-//! file is always the encoding of the design the session holds, never a second description of
-//! it. Opening a snapshot reads it back into the journal's document, which is validated whole
-//! before anything else is opened.
-//!
-//! **The format, version 1.** One object:
-//!
-//! | key | value |
-//! | --- | --- |
-//! | `schema` | `"ailuros.scene/1"` |
-//! | `document`, `root` | the document's and its root instance's scene ids |
-//! | `calibration` | `{ "canvas": decimal, "magnification": decimal }`: metres per canvas unit, and the presentation magnification |
-//! | `definitions` | design revisions, by key ascending: `key`, `part` (the object it is a revision of), `name`, `kind`, `source` (always `null`), `requires`, `local_only`, `slots` |
-//! | `placements` | placements in this configuration, by slot ascending: `slot`, `definition`, `pose`, `parent`, `record`, `unit_metres`, `overrides`, `hidden`, `installation`, `earlier`, `wear`, `ratings`, and `mates` and `harness` when it holds them |
-//!
-//! A `kind` is `{"part": {}}`, `{"material": {"grade": text}}`, `{"unit": {"symbol": text}}` or
-//! `{"device": {"revision": integer from 1, "ports": [port]}}` (02).
-//! A slot is `{ "slot", "definition", "pose", "parent" }`; an override `{ "path": [slot ids],
-//! "pose" }`; `hidden` a list of slot paths. A **pose** is `{ "cell": [3 integers], "offset":
-//! [3 binary], "typed": [3 decimals or null], "rotation": [4 binary], "scale": binary }`, in metres
-//! from the frame's origin. An **installation** (an interval of one serialized unit at that
-//! placement) is `{ "unit": serial, "from": instant, "to": instant or null, "calibration": pose
-//! or null }`; `earlier` lists the intervals that ended there before it, and `wear` the readings
-//! `{ "unit", "at", "quantity", "value": decimal, "symbol" }` taken there; `ratings` the measured
-//! ratings `{ "unit", "at", "quantity", "value": decimal, "symbol", "source" }` taken there. A
-//! placement written before `ratings` existed holds none, so an absent `ratings` reads as empty.
-//!
-//! **Mates and harnesses (05).** A placement's `mates` pair occurrences below it, in the order of
-//! the occurrences they pair, as the journal holds them: `{ "a": side, "b": side, "kind":
-//! "fixed" | "revolute" | "prismatic" | "cylindrical" | "planar" | "spherical" | "keyed",
-//! "tolerance": { "linear": decimal metres, "angular": decimal degrees }, "limits": { "lower":
-//! decimal, "upper": decimal }, "ratings": [bounded] }`. A side is `{ "path": [slot ids],
-//! "frame": { "name", "pose" }, "envelope": null | { "measured": { "min": [3 decimals], "max": [3
-//! decimals], "source" } } | { "modelled": definition key } }`: the paired local frame, posed in
-//! that occurrence's own frame. A limit is in the joint's own unit: metres for a slide, degrees
-//! for a turn. A `harness` is `{ "ends": [[end, end]], "length": decimal metres, "shield": bool,
-//! "rating": null | bounded }`, an end `{ "path": [slot ids], "port": port id, "cavity" }`, and a
-//! bounded value `{ "value": decimal, "unit", "source", "revision": integer from 1 }`. A
-//! placement that holds no mate writes no `mates` and one with no harness no `harness`, so a
-//! scene written before 05 reads and writes byte for byte as it did. Where the mated occurrences
-//! stand is solved from these inputs ([`lince_scene::doc::solve`]); the solved poses travel as
-//! the placement's `overrides`. No mesh travels here: a view derives what it draws from the
-//! parts' own sources.
-//!
-//! **Devices and placement keys (02).** A device's `ports` are its typed interface, by port id
-//! ascending: `{ "id", "name", "signal", "kind" }`, where `kind` is `{"signal": {"direction":
-//! "input" | "output"}}`, `{"terminal": {"domain": "electrical" | "thermal" | "rotation" |
-//! "translation" | "hydraulic"}}` or `{"stream": {"direction", "format"}}`. A port's stored
-//! direction is the one its kind carries, so it is not written twice. A placement's `key` is its
-//! local placement key (`"head-test"`), the name `assembly/bindings.json` binds its ports by; it
-//! is written only when the placement holds one, so a scene with no key and no device reads and
-//! writes byte for byte as it did before 02, and an absent `key` reads as none.
-//!
-//! **Precision is kept exactly.** A scene id is the 32 lowercase hex digits of
-//! `00000000-0000-0000-0000-000000000000`. A typed value is an exact decimal string (`"0.0250"`
-//! keeps its four digits); a binary value is the shortest decimal string that reads back to the
-//! same `f64`, so a pose survives the round trip bit for bit. Instants are integers.
-//!
-//! **What version 1 cannot carry is refused by name, never dropped**: a behavior-model
-//! definition, a definition published by another document, behavior selections, mounts,
-//! supports, walls, relations, exact part histories and the canvas link. A
-//! save that would leave one behind writes nothing; an edit that would add one is refused before
-//! it is applied. A reader refuses an unknown key, an unknown kind and a newer schema, so a later
-//! version is preserved untouched rather than half read.
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::mount::{
@@ -84,17 +15,13 @@ use serde_json::{Map, Value, json};
 
 use crate::Error;
 
-/// The schema version 1 declares.
 pub const SCHEMA: &str = "ailuros.scene/1";
-/// Where the scene travels in a package.
 pub const PATH: &str = "assembly/scene.json";
 
-/// Whether a design holds nothing: no definition, no placement.
 pub fn is_blank(doc: &Document) -> bool {
     doc.definitions.is_empty() && doc.placements.is_empty()
 }
 
-/// The bytes of `assembly/scene.json` for `doc`, or the construct version 1 cannot carry.
 pub fn write(doc: &Document) -> Result<Vec<u8>, Error> {
     if doc.canvas.is_some() {
         return Err(cannot(
@@ -127,7 +54,6 @@ pub fn write(doc: &Document) -> Result<Vec<u8>, Error> {
     Ok(text.into_bytes())
 }
 
-/// The document `assembly/scene.json` describes, validated whole. Every refusal names the key.
 pub fn read(bytes: &[u8]) -> Result<Document, Error> {
     let value: Value = serde_json::from_slice(bytes)
         .map_err(|why| bad("the file", format!("is not JSON: {why}")))?;
@@ -200,8 +126,6 @@ pub fn read(bytes: &[u8]) -> Result<Document, Error> {
     Ok(doc)
 }
 
-/// The same design with no physical unit: no installation, no earlier interval, no wear. What a
-/// fork starts from, because cloning a design creates no physical stock.
 pub fn without_units(doc: &Document) -> Document {
     let mut out = doc.clone();
     for placement in out.placements.values_mut() {
@@ -439,7 +363,6 @@ fn path_json(path: &[SlotId]) -> Value {
     Value::Array(path.iter().map(|s| Value::from(s.to_string())).collect())
 }
 
-/// A binary value as the shortest decimal text that reads back to the same `f64`.
 fn binary(x: f64) -> Value {
     Value::from(format!("{x:?}"))
 }
@@ -962,8 +885,6 @@ fn read_pose(value: &Value, at: &str) -> Result<Pose, Error> {
     })
 }
 
-/// A binary value from the decimal text [`binary`] wrote: `str::parse` rounds correctly, so the
-/// shortest round-trip text gives back the very same `f64`.
 fn read_binary(value: &Value, at: &str) -> Result<f64, Error> {
     let text = value
         .as_str()
@@ -977,8 +898,6 @@ fn read_binary(value: &Value, at: &str) -> Result<f64, Error> {
     Ok(x)
 }
 
-/// Interpret the original entry before converting it to any machine quantity.
-/// Preserve decimal places in the evidence, including exponent notation.
 pub fn parse_amount(s: &str) -> Option<Decimal> {
     let text = s.trim();
     let (number, exponent) = match text.split_once(['e', 'E']) {
@@ -1012,8 +931,6 @@ pub fn parse_amount(s: &str) -> Option<Decimal> {
     (value.scale <= lince_scene::doc::MAX_SCALE).then_some(value)
 }
 
-/// An exact decimal from its text: an optional `-`, digits, and optionally `.` and more digits.
-/// The digits after the point are its scale, so `"0.0250"` keeps four.
 pub fn parse_decimal(text: &str) -> Option<Decimal> {
     let (negative, unsigned) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -1103,7 +1020,6 @@ fn field<'a>(o: &'a Map<String, Value>, key: &str) -> Result<&'a Value, Error> {
     o.get(key).ok_or_else(|| bad(key, "is missing".to_owned()))
 }
 
-/// Refuses a key this version does not know: a later version's field is never silently dropped.
 fn only(o: &Map<String, Value>, at: &str, known: &[&str]) -> Result<(), Error> {
     match o.keys().find(|key| !known.contains(&key.as_str())) {
         Some(key) => Err(bad(

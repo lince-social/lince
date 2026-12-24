@@ -1,6 +1,3 @@
-//! A driven instance of the rigid solver. Its fixture indices remain the
-//! only body handles exposed to callers. Local anchors admit arbitrary hinge
-//! graphs, including cycles. An actuator applies equal and opposite couples.
 use super::rp::{
     dynamics::{GenericJoint, ImpulseJointHandle, JointAxis},
     geometry::{Group, InteractionGroups},
@@ -32,7 +29,6 @@ pub struct Reaction {
     pub rate: f64,
     pub closure_m: f64,
     pub axis_error_rad: f64,
-    /// Magnitudes inferred from the last internal solver increment.
     pub force_n: f64,
     pub moment_nm: f64,
     pub axis: [f64; 3],
@@ -79,16 +75,11 @@ fn invalid() -> Refused {
     Refused::Invalid("Invalid driven body, port, limit or activation".into())
 }
 
-/// The joint's local X is a direction. Rapier 0.36's local_axis helpers
-/// apply the full joint pose to X, adding the anchor offset to that direction.
-/// Compose only rotations, for both actuation and feedback.
 fn hinge_axis(body: Rotation, joint: Rotation) -> Vector {
     ((body * joint) * Vector::X).normalize()
 }
 
 impl Driven {
-    /// Here each hinge axis is in the initial root frame, and the rotation
-    /// at activation defines angle zero. Limits are relative to that zero.
     pub fn new(
         mut fixture: Fixture,
         initial: &[Initial],
@@ -162,8 +153,6 @@ impl Driven {
         })
     }
 
-    /// The accepted zero pose defines a common angular frame even when the
-    /// bodies have different principal axes. Anchors are already body-local.
     pub fn align_mates(&mut self, axes:&[[f64;3]]) -> Result<(),Refused>{
         if axes.len()!=self.rig.fixture.mates.len(){return Err(invalid())}
         let world=&mut self.rig.world;
@@ -181,7 +170,6 @@ impl Driven {
         Ok(())
     }
 
-    /// The force balance and the integrator must share the same gravity and dt.
     pub fn gravity(&mut self, acceleration:[f64;3])->Result<(),Refused>{
         if !finite(&acceleration) || !v(acceleration).is_finite(){return Err(invalid())}
         self.rig.fixture.gravity=acceleration;
@@ -201,10 +189,6 @@ impl Driven {
         self.rig.fixture.bodies.get(body)
     }
 
-    /// Prepare a replacement without mutating the current world. Positions
-    /// and joint zeroes survive. Contact manifolds and warm-start impulses
-    /// belong to the previous geometry and mass matrix and are rebuilt.
-    /// Velocities are in the root frame, including angular rates.
     pub fn revised(
         &self,
         index: usize,
@@ -248,7 +232,6 @@ impl Driven {
         Ok(next)
     }
 
-    /// Replace a body's previous continuous wrench and deliver pulses once.
     pub fn load(&mut self, body: usize, load: Load) -> Result<(), Refused> {
         let h = *self.rig.handles.get(body).ok_or_else(invalid)?;
         let [force, torque, pulse, turn] =
@@ -266,8 +249,6 @@ impl Driven {
         Ok(())
     }
 
-    /// Call after replacing all body loads. A fixed base takes its side of
-    /// the couple as a ground reaction and never gains a velocity.
     pub fn motor(&mut self, pin: usize, torque: f64, impulse: f64) -> Result<(), Refused> {
         let j = self
             .rig

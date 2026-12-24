@@ -1,27 +1,3 @@
-//! Ailuros 04 · "Build solids by extrusion, revolution, Boolean operations, drilling, rounding,
-//! shelling and patterns. Support several bodies, named datums and sections. Extend the sheet
-//! metal tools to relate a folded carrier and its flat drawing to the same bends and stock."
-//!
-//! Every part here is built from a blank part through the Part editor's own changes: drawings
-//! through [`Change::Draw`], every solid feature through [`edit::parse_solid`] (the `Solid
-//! command` field), each previewed and accepted only when acceptable. What is checked is the
-//! feature history (the design authority) and the kernel-neutral program it lowers into, against
-//! closed forms worked by hand below, never read back from the code under test:
-//!
-//! - an 80 × 40 mm rectangle encloses 3,200 mm²;
-//! - a 6 × 12 mm rectangle 0 to 6 mm from its axis encloses 72 mm² with its centroid 3 mm from the
-//!   axis, so by Pappus it turns into 2π × 3 × 72 = 432π mm³ (a Ø12 × 12 mm cylinder: π 6² 12);
-//! - a circle of radius 5 encloses 25π mm²;
-//! - a sheet of thickness t, flanges Lᵢ and bends (Rᵢ, θᵢ) folds to a section of
-//!   t (Σ Lᵢ + Σ |θᵢ| (Rᵢ + t/2)) and flattens to a blank Σ Lᵢ + Σ |θᵢ| (Rᵢ + K t) long, each bend
-//!   line half way through its allowance;
-//! - the 04 bracket (80 × 40 × 8 mm, Ø10 bore, four 4 mm rounds, 2 mm shell, top scale 1.1) has
-//!   an outline of 3200 − 64 (1 − π/4) mm² and a pocket section of 2736 − 16 (1 − π/4) mm² at its
-//!   base, both growing as f(z)² with f(z) = 1 + z/80.
-//!
-//! The kernel's own volumes for these parts are checked in
-//! `crates/laboratory/tests/ailuros_cad_workers.rs`, in the `cad-workers` job.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 
@@ -32,8 +8,6 @@ use lince_world::cad::history::{
 use lince_world::cad::sketch;
 use lince_world::cad::solid::{BooleanOp, Step};
 
-/// Previews `change` as the Part editor does, requires it to be acceptable and accepts it.
-/// Returns the identity a new feature gets from it.
 fn add(history: &mut History, change: Change) -> FeatureId {
     let id = history.next_id();
     let preview = edit::preview(history, &change).expect("a change the part can take");
@@ -42,13 +16,11 @@ fn add(history: &mut History, change: Change) -> FeatureId {
     id
 }
 
-/// One `Solid command`, accepted.
 fn solid(history: &mut History, command: &str) -> FeatureId {
     let change = edit::parse_solid(history, command).expect(command);
     add(history, change)
 }
 
-/// Why a `Solid command` the editor reads fails to evaluate: it may not be accepted.
 fn fails(history: &History, command: &str) -> String {
     let change = edit::parse_solid(history, command).expect(command);
     let preview = edit::preview(history, &change).expect(command);
@@ -56,7 +28,6 @@ fn fails(history: &History, command: &str) -> String {
     cad::describe(preview.failures())
 }
 
-/// A drawing on `plane`, drawn one command at a time.
 fn draw(history: &mut History, plane: FeatureId, ops: &[&str]) -> FeatureId {
     let drawing = add(history, Change::Drawing { plane });
     for op in ops {
@@ -363,9 +334,6 @@ fn a_folded_sheet_and_its_flat_drawing_follow_the_same_bends_and_stock() {
     assert!(edit::parse_solid(&part, "flange strip length 10 radius 2").is_err());
 }
 
-/// The plain plate's closed form and the program the kernel gets are the same part: the 04
-/// bracket's rounds and pocket shape the lowered outline and pocket exactly as the closed form
-/// counts them, and its bore widens with the taper.
 #[test]
 fn the_plain_plate_lowers_to_its_closed_form() {
     let mut part = edit::new_part("bracket").expect("a blank part");

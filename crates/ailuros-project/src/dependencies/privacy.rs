@@ -1,6 +1,3 @@
-//! Inventory text is untrusted, including fields read from a third party archive.
-//! Regenerate public decisions and notices from typed data. Never pass a private
-//! decision document, unknown field or payload binding straight through.
 use super::{Decision, Review};
 use crate::{
     Error,
@@ -206,9 +203,6 @@ fn placeholder(i: &Item) -> Item {
 }
 
 impl Review {
-    /// Return a portable inventory and a decision document with no free-form
-    /// restrictions or references to the original machine. A change of scope
-    /// or an omitted attachment cannot create a new permission.
     pub(crate) fn portable(
         &self,
         inv: &Inventory,

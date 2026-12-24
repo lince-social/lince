@@ -1,5 +1,3 @@
-//! Select a design signal or source line, an instance, a device or
-//! terminal, and its metal. Manual edits stay on the chosen cell source.
 use super::*;
 use crate::driver::ailuros_project::library::draw::{Canvas, Fit};
 use chip::{

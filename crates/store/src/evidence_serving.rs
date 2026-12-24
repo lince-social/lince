@@ -1,5 +1,3 @@
-//! Private approvals for serving minimal signed evidence.
-
 use std::fmt::{self, Debug, Formatter};
 
 use chrono::{DateTime, Utc};
@@ -47,19 +45,12 @@ fn invalid(error: impl ToString) -> StoreError {
     StoreError::Protocol(error.to_string())
 }
 
-/// A serving approval verified against its immutable review and original Fact.
 pub struct Saved {
-    /// Approval Record identity.
     pub record: String,
-    /// Person who authorized the approval.
     pub owner: String,
-    /// Exact reviewed artifact and serving scope.
     pub review: Review,
-    /// Original zero-quantity approval Fact.
     pub fact: Fact,
-    /// Whether the approval Record remains a live plain Record.
     pub active: bool,
-    /// Whether this is the latest approval for the owner and source.
     pub current: bool,
 }
 
@@ -74,9 +65,6 @@ impl Debug for Saved {
     }
 }
 
-/// Reads and checks the stored approval, including its active and current flags.
-/// # Errors
-/// Returns an error if the approval or its original Fact is missing or differs from the reviewed evidence.
 pub async fn get_on(connection: &mut SqliteConnection, record: &str) -> Result<Saved, StoreError> {
     let (owner, source, kind, version, artifact, expires, hash, payload, fact, active, current): ServingRow =
         query_as("SELECT a.owner_person_uid,a.source_record_uid,a.source_kind,a.source_version,a.artifact_hash,a.expires_at,a.review_hash,a.review_json,a.fact_uid,r.deleted_at IS NULL AND r.kind='plain',NOT EXISTS(SELECT 1 FROM record_evidence_serving n WHERE n.owner_person_uid=a.owner_person_uid AND n.source_record_uid=a.source_record_uid AND n.source_kind=a.source_kind AND n.sequence>a.sequence) FROM record_evidence_serving a JOIN record r ON r.uid=a.record_uid WHERE a.record_uid=?")
@@ -123,9 +111,6 @@ fn request_json(person: &str, request: &Value) -> Result<String, StoreError> {
     String::from_utf8(bytes).map_err(invalid)
 }
 
-/// Replays the original approval for an identical request by the same Person.
-/// # Errors
-/// Returns an error if the request ID denotes different contents or the original approval cannot be read.
 pub async fn replay_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -148,17 +133,11 @@ pub async fn replay_on(
     Ok(None)
 }
 
-/// A reviewed serving approval and the exact client request that produced it.
 pub struct Input {
-    /// Identity to assign the new approval Record.
     pub record: String,
-    /// Identity used to recognize an identical retry.
     pub request_id: String,
-    /// Original request data bound into replay validation.
     pub request: Value,
-    /// Reviewed source, scope, artifact, and expiry.
     pub review: Review,
-    /// Verified pending intent if a client authorized the approval.
     pub authorization_intent: Option<String>,
 }
 
@@ -171,9 +150,6 @@ impl Debug for Input {
     }
 }
 
-/// Writes an authorized private approval and returns the caller’s transaction for commit.
-/// # Errors
-/// Returns an error if the capacity, request, or authorization is invalid, or a required write fails.
 pub async fn save<F>(
     mut tx: Transaction<'static, Sqlite>,
     input: Input,

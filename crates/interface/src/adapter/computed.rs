@@ -1,19 +1,3 @@
-//! Results the adapter computes itself (P-73's refactor, `main`'s one-off): Boards' typed queries,
-//! Sand packages, the Records with a shader effect, and Records' and Life's queries as they land.
-//!
-//! Each component's adapter file plugs its queries in with [`Query`]: how a result's rows are computed
-//! (on the Cell's runtime, off the adapter's loop) and which changes may change it. The adapter
-//! does the rest for every one of them alike: a `nucleus::rows::Feed` per subscription makes the
-//! snapshots and deltas a watched query would, so Content's windows, acknowledgements and
-//! resynchronisation work as for any subscription; one computation at a time per subscription, a
-//! change arriving meanwhile computing it once more; an unchanged result sends nothing; a failed
-//! computation closes the subscription with why.
-//!
-//! **A component's queries, plugged in:** a type implementing [`Query`] in the component's adapter file
-//! (`boards.rs`, `packages.rs`, `effects.rs`, `records.rs`, `life.rs`), and in
-//! `Adapter::request`'s `Subscribe` arm one branch that parses the component's query text and calls
-//! `computed_subscribe(sub, Arc::new(its query), &demand)`.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -23,67 +7,49 @@ use serde_json::Value as J;
 
 use crate::bus::{Body, SubId};
 
-/// A computation's rows, or why there are none (the subscription closes with it).
 pub type Rows<'a> = Pin<Box<dyn Future<Output = Result<Vec<J>, String>> + Send + 'a>>;
 
-/// A change from the Cell, as computed results care.
 #[derive(Clone, Copy, Debug)]
 pub enum Event<'a> {
-    /// Facts committed, a refresh after missed facts, the forecast changed, or another sync event.
     Sync(&'a transport::SyncEvent),
-    /// The notice log changed.
     Notices,
 }
 
 impl Event<'_> {
-    /// Facts were committed, or everything may have changed (a refresh).
     pub fn data(&self) -> bool {
         use transport::SyncEvent as E;
         matches!(self, Event::Sync(E::Fact(_) | E::Facts(_) | E::Refresh))
     }
 
-    /// The forecast changed.
     pub fn projection(&self) -> bool {
         matches!(self, Event::Sync(transport::SyncEvent::Projection))
     }
 }
 
-/// One computed query of a component.
 pub trait Query: Send + Sync + 'static {
-    /// Whether `event` may change the result. `rows` is the newest result, when there is one: a
-    /// rule may look at its members (the dependency index's rule, D4).
     fn concerns(&self, event: &Event<'_>, rows: Option<&[J]>) -> bool;
 
-    /// The result's rows, each with its `uid` (its identity) and the catalogue's field names.
     fn rows<'a>(&'a self, engine: &'a engine::Engine) -> Rows<'a>;
 
-    /// Whether it shows the notice log: the adapter listens to the log while one does.
     fn reads_notices(&self) -> bool {
         false
     }
 
-    /// Whether its rows come from another Organ, so follow no change of this Cell: Content's
-    /// `Resync` of it reads them again (the remote cards ask so when that Organ's Record changed).
     fn remote(&self) -> bool {
         false
     }
 }
 
-/// A computed subscription.
 pub struct Sub {
     pub query: Arc<dyn Query>,
     pub feed: b::Feed,
-    /// The newest result.
     pub result: Option<b::ResultSet>,
-    /// Adapter revision assigned when the latest computation started.
     pub epoch: u64,
-    /// A computation is under way; `again` when a change arrived meanwhile.
     pub running: bool,
     pub again: bool,
 }
 
 impl super::Adapter {
-    /// Opens computed subscription `sub` for `query` and computes its first result.
     pub(super) fn computed_subscribe(
         &mut self,
         sub: SubId,
@@ -114,7 +80,6 @@ impl super::Adapter {
         self.computed_compute(sub);
     }
 
-    /// Computes a result on the Cell's runtime; one computation at a time per subscription.
     pub(super) fn computed_compute(&mut self, sub: SubId) {
         let Some(c) = self.computed.get_mut(&sub) else {
             return;
@@ -138,7 +103,6 @@ impl super::Adapter {
         });
     }
 
-    /// A computed result: offered to its feed, or the subscription closed with why.
     pub(super) fn computed_done(&mut self, (sub, epoch, rows): super::Computed) {
         let Some(c) = self.computed.get_mut(&sub) else {
             return;
@@ -171,8 +135,6 @@ impl super::Adapter {
         }
     }
 
-    /// Sends what a computed subscription's feed has for Content now: a snapshot, a delta, or
-    /// nothing.
     pub(super) fn computed_offer(&mut self, sub: SubId) {
         let Some(c) = self.computed.get_mut(&sub) else {
             return;
@@ -198,7 +160,6 @@ impl super::Adapter {
         }
     }
 
-    /// The computed subscriptions a change from the Cell may concern.
     pub(super) fn computed_due(&self, event: Event<'_>) -> Vec<SubId> {
         self.computed
             .iter()
@@ -210,14 +171,12 @@ impl super::Adapter {
             .collect()
     }
 
-    /// A change from the Cell: the computed results it may concern are computed again.
     pub(super) fn computed_event(&mut self, event: Event<'_>) {
         for sub in self.computed_due(event) {
             self.computed_compute(sub);
         }
     }
 
-    /// Content acknowledged revision `rev` of `sub`; false when `sub` is not computed here.
     pub(super) fn computed_ack(&mut self, sub: SubId, rev: u64) -> bool {
         let Some(c) = self.computed.get_mut(&sub) else {
             return false;
@@ -227,7 +186,6 @@ impl super::Adapter {
         true
     }
 
-    /// Content's new demand for `sub`; false when `sub` is not computed here.
     pub(super) fn computed_demand(&mut self, sub: SubId, demand: &crate::bus::SubDemand) -> bool {
         let Some(c) = self.computed.get_mut(&sub) else {
             return false;
@@ -237,7 +195,6 @@ impl super::Adapter {
         true
     }
 
-    /// Content asked for `sub` whole again; false when `sub` is not computed here.
     pub(super) fn computed_resync(&mut self, sub: SubId) -> bool {
         let Some(c) = self.computed.get_mut(&sub) else {
             return false;
@@ -251,8 +208,6 @@ impl super::Adapter {
         true
     }
 
-    /// Content let `sub` go; false when `sub` is not computed here. The notice log is no longer
-    /// listened to once no subscription shows it.
     pub(super) fn computed_unsubscribe(&mut self, sub: SubId) -> bool {
         if self.computed.remove(&sub).is_none() {
             return false;

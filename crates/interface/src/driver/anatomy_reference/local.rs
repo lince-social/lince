@@ -1,5 +1,3 @@
-//! The placement holds a content address. The reference, licence and private
-//! annotation text live in the local journal chunk store, outside the context projection.
 mod health;
 mod segments;
 
@@ -276,7 +274,6 @@ fn panel(w: &mut World, body: NodeIdx, head: Head, lesson: bool, origin: health:
     );
 }
 
-/// Keep local observations and notes in a directory only the owner can browse.
 fn private_chunks(directory: &Path) -> Result<DirChunks, String> {
     let chunks = DirChunks::open(directory).map_err(|e| e.to_string())?;
     #[cfg(unix)]
@@ -527,7 +524,6 @@ fn run(
     })
 }
 
-/// Tessellate the same joint-local capsule used for picking.
 fn capsule(scene: &mut Scene, a: Vec3, b: Vec3, r: f32, tint: u32) {
     let axis = b - a;
     let z = if axis.length_squared() > 0. {

@@ -1,5 +1,3 @@
-//! Dispatch eligibility, backoff, and terminal results for remote commands.
-
 use chrono::{DateTime, Utc};
 use serde_json::{Value, to_string};
 use sqlx::{Row, SqlitePool};
@@ -7,11 +5,6 @@ use sqlx::{Row, SqlitePool};
 use super::{RemoteCommandRow, map_remote_command};
 use crate::{StoreError, backoff::next_attempt_at, transfer_delivery::validation::protocol};
 
-/// Lists due outgoing commands for this Cell, excluding cancelled automation.
-///
-/// # Errors
-///
-/// Returns an error if the query or row decoding fails.
 pub async fn remote_commands_due(
     pool: &SqlitePool,
     now: DateTime<Utc>,
@@ -38,11 +31,6 @@ pub async fn remote_commands_due(
     .await
 }
 
-/// Records a failed send and returns the next attempt time.
-///
-/// # Errors
-///
-/// Returns an error if the command is missing, ineligible, or storage fails.
 pub async fn remote_command_mark_failed(
     pool: &SqlitePool,
     command_uid: &str,
@@ -75,11 +63,6 @@ pub async fn remote_command_mark_failed(
     Ok(next)
 }
 
-/// Marks an eligible outgoing command as sent and clears its last error.
-///
-/// # Errors
-///
-/// Returns an error if the update fails.
 pub async fn remote_command_mark_sent(
     pool: &SqlitePool,
     command_uid: &str,
@@ -97,12 +80,6 @@ pub async fn remote_command_mark_sent(
     Ok(())
 }
 
-/// Saves the terminal result or recognizes an exact replay.
-///
-/// # Errors
-///
-/// Returns an error if the command is missing, the saved result differs,
-/// or the result cannot be written.
 #[expect(
     clippy::too_many_arguments,
     reason = "Preserve the public Store API for a command result"

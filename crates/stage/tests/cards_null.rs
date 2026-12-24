@@ -1,6 +1,3 @@
-//! Cards the Stage places for an owner (`05y` §2–§4) on a Stage with no GPU: the test plays
-//! Content, spawning result rows and reporting a natural size.
-
 use lince_stage::harness::{NullStageConfig, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
@@ -199,11 +196,8 @@ use lince_scene::{Batch, BatchSink, Content, Pid, PlacementValue, SceneOp, World
 use lince_stage::stage::PointerCtl;
 use lince_wire::button;
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// A sink the test reads: batches cross back on a channel.
 struct ChanSink(mpsc::Sender<Batch>);
 
 impl BatchSink for ChanSink {
@@ -219,8 +213,6 @@ const WS: Pid = Pid(0x100);
 const OWNER: Pid = Pid(0x200);
 const NOTE: Pid = Pid(0x300);
 
-/// An owner of 800 × 600 with its top-left at the origin (saved), and a saved note of 200 × 100
-/// centred at (1,000, 300); the view shows device = world (camera at (400, 300) on 800 × 480).
 fn saved_stage() -> (
     lince_stage::harness::StageHandle,
     lince_wire::ContentEnds,
@@ -263,10 +255,6 @@ fn saved_stage() -> (
     (stage, content, owner, note, rx)
 }
 
-/// A drag with `btn` from device `from` by `d`.
-/// Waits until a frame composed after every control message sent before (the camera) has
-/// flipped: a press acts on what the screen shows (C12.3). Two flips after a probe's round trip,
-/// frames forced meanwhile; `settle` is no barrier for a message just sent (DS-64).
 fn camera_shown(stage: &mut lince_stage::harness::StageHandle) {
     stage.probe(0).expect("the Stage answers");
     let flips = |s: &lince_stage::harness::StageHandle| {
@@ -304,8 +292,6 @@ fn next_batch(rx: &mpsc::Receiver<Batch>) -> Batch {
     rx.recv_timeout(PATIENCE).expect("a batch")
 }
 
-/// Content gives `item` a body region over its whole box (items are transparent without one),
-/// and the test waits until a frame has shown it.
 fn body_region(
     stage: &mut lince_stage::harness::StageHandle,
     content: &mut lince_wire::ContentEnds,
@@ -618,8 +604,6 @@ fn spawned_comes_before_the_cards_configure_and_a_derived_cards_first_change_sav
     stage.stop().expect("clean stop");
 }
 
-/// The Area a Record's card takes among `n` (the Stage's stable choice, DS-57): SplitMix64 of its
-/// key, modulo the Areas in the owner's order.
 fn area_index(record: u64, n: u64) -> usize {
     let mut z = record.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

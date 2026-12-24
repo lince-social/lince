@@ -1,4 +1,3 @@
-//! Inline derivation replay for the two independent stage 133/134 fixtures.
 use lince_specimen::{
     crystal::{Number, read_cif},
     properties::{Evidence, density, elastic::Stiffness},

@@ -1,37 +1,11 @@
-//! The cost of a scale case, measured where it runs and credited only on the installation it is
-//! compared against (`Authoring.lingua`: "Measure CPU time, memory and transition peaks on a
-//! recorded reference installation. Report a missing measurement as open.").
-//!
-//! - A case's `cost "phase"` step ([`mark`]) runs in the program's own process. It reads the
-//!   process's CPU time so far, every thread ([`super::run::cpu_ms`]), its resident memory and its
-//!   resident high-water mark since the previous mark, then resets that mark through
-//!   `/proc/self/clear_refs`. So each phase's peak is the peak of that phase alone, a transition
-//!   included, and not the process's lifetime high-water mark. The case's own steps run in that
-//!   process too, so a phase's CPU time includes the driver's polling between its marks.
-//! - The run ([`phases`]) turns the marks of each case into phases: CPU time spent since the mark
-//!   before, memory at the mark and the phase's own peak. A figure that cannot be isolated stays
-//!   `null` and is named.
-//! - [`verdict`] compares this installation ([`installation`]) with the recorded reference that
-//!   `drive --reference FILE` names, field by field. The figures are `measured` only on that
-//!   installation, from a release build, with every phase isolated. Anything else is `open`, and
-//!   each reason is listed: a figure from another machine is never offered as the reference's.
-
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-/// The step's word in a record's `detail`, and the phase it names.
 const PHASE: &str = "cost";
 
-/// The monotonic origin of this process's marks: the first mark's moment.
 static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
-/// One `cost "phase"` mark in the program's process: CPU time so far, monotonic elapsed time,
-/// simulated time when the case runs a virtual clock (`sim_ns`), resident memory now and the
-/// resident peak since the previous mark (or since the process began, when no reset preceded it).
-/// The three times are kept apart: a phase's CPU time, its wall time and the simulated time it
-/// covered answer different questions. The peak is reset for the next phase; `peak_reset` says
-/// whether that worked.
 pub(super) fn mark(phase: &str, sim_ns: Option<u64>) -> Value {
     let heap = crate::heap_audit::interval();
     let elapsed = ORIGIN.get_or_init(std::time::Instant::now).elapsed();
@@ -53,7 +27,6 @@ pub(super) fn mark(phase: &str, sim_ns: Option<u64>) -> Value {
     })
 }
 
-/// A `/proc/self/status` field in KiB (`VmRSS:   1234 kB`).
 fn status_kib(status: &str, key: &str) -> Option<u64> {
     status
         .lines()
@@ -61,31 +34,16 @@ fn status_kib(status: &str, key: &str) -> Option<u64> {
         .and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
 }
 
-/// What the run itself froze for its measured cases (`Performance.lingua`): each marked case's
-/// input digest, its display size and scale, the providers it was given, and the workers the
-/// program ran with. The driver gathers it from the cases; [`installation`] adds the machine.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Frozen {
-    /// Each case that took a cost mark: its name, the SHA-256 of its source, its `output` size
-    /// and scale, and its `provider` lines.
     pub(super) cases: Vec<(String, String, [u32; 2], f32, Vec<String>)>,
-    /// The SHA-256 of each asset the program carries and the marked cases read (the embedded
-    /// example archive), by name.
     pub(super) assets: Vec<(String, String)>,
-    /// The program's backend worker threads.
     pub(super) backend_threads: usize,
-    /// Whether the run's HOME and XDG folders are the driver's own scratch profile.
     pub(super) scratch_profile: bool,
-    /// The application caches the marked cases started with, as observed before each started:
-    /// `empty`, `populated`, or each case's own when they differ.
     pub(super) cache_state: String,
-    /// `cold`, `warm` or `mixed` (`drive --temperature`).
     pub(super) temperature: &'static str,
 }
 
-/// cgroup v2 applies the smallest finite limit anywhere from the task's
-/// leaf to the mount. The host root normally has no memory.max file, while
-/// the root of a container's cgroup namespace can itself be limited.
 fn memory_allowance(root: &Path, own: &Path) -> Option<String> {
     let relative = own.strip_prefix(root).ok()?;
     if relative.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
@@ -108,8 +66,6 @@ fn memory_allowance(root: &Path, own: &Path) -> Option<String> {
     observed.then(|| limit.map_or_else(|| "max".into(), |v| v.to_string()))
 }
 
-/// Freeze the per-job ceilings used by the dispatcher. Backend thread
-/// count alone does not describe the admission budget of a tool.
 pub(super) fn worker_limits() -> Value {
     use lince_ailuros_project::jobs::{Budget, KINDS};
 
@@ -125,12 +81,6 @@ pub(super) fn worker_limits() -> Value {
     Value::Object(limits.collect())
 }
 
-/// What a measurement depends on, as far as this process can read it: the build and its feature
-/// set, the frozen inputs and assets, the random seed, the machine, OS, CPU and GPU, the memory
-/// installed and allowed, the power mode, the display size, scale and refresh, the worker limits,
-/// the providers and the cache state. A reference file is one of these, recorded from a run's
-/// report on the reference installation, so the baseline carries the same information. A field
-/// this process cannot read is `null`, and [`verdict`] names it.
 pub(super) fn installation(frozen: &Frozen) -> Value {
     let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     let cpuinfo = read("/proc/cpuinfo");
@@ -217,8 +167,6 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
     })
 }
 
-/// Build and test jobs running beside the measurement, by process name: a measurement taken while
-/// one runs competes with it, so it is reported open.
 pub(super) fn competing_jobs() -> Vec<String> {
     const JOBS: &[&str] = &[
         "cargo", "rustc", "cc1", "cc1plus", "ld", "ld.lld", "mold", "clippy-driver",
@@ -254,9 +202,6 @@ pub(super) fn competing_jobs() -> Vec<String> {
     found
 }
 
-/// Each case's `cost` marks as phases, in the order they ran: the CPU time since the mark before
-/// (none for a case's first mark, which is its baseline), memory at the mark and the phase's own
-/// peak (none when the mark before could not reset it).
 pub(super) fn phases(results: &[Value]) -> Vec<Value> {
     let mut out = Vec::new();
     for result in results {
@@ -294,9 +239,6 @@ pub(super) fn phases(results: &[Value]) -> Vec<Value> {
     out
 }
 
-/// Diagnose the raw intervals of one process. Each run in a paired
-/// comparison must supply its own clocks and peaks, including the baseline
-/// executable and runs other than the one whose UI steps the report keeps.
 pub(super) fn phase_gaps(phases: &[Value], audited: bool) -> Vec<String> {
     let mut open: Vec<String> = Vec::new();
     if phases.is_empty() {
@@ -340,10 +282,6 @@ pub(super) fn phase_gaps(phases: &[Value], audited: bool) -> Vec<String> {
     open
 }
 
-/// Whether the run measured its phases on the recorded reference installation, and every reason
-/// it did not. `reference` is the file `--reference` names, read here; `None` when none was given.
-///
-/// `competing` is the build and test jobs seen running beside the run ([`competing_jobs`]).
 pub(super) fn verdict(
     here: &Value,
     reference: Option<&Path>,
@@ -404,8 +342,6 @@ pub(super) fn verdict(
     })
 }
 
-/// The fields of `here` the recorded installation does not match, by name. An unknown field read
-/// here (one the record lacks or leaves `null`) counts as a difference: nothing is assumed equal.
 fn differences(here: &Value, recorded: &Value) -> Vec<String> {
     let Some(fields) = here.as_object() else {
         return vec!["record".to_owned()];

@@ -1,5 +1,3 @@
-//! Low-rate owner observations. The kernel's fixed-step loop remains the
-//! clock for live physical controls. No client is mounted by a subscription.
 use super::*;
 use nucleus::geist::Wake;
 use serde::{Deserialize, Serialize};
@@ -20,8 +18,6 @@ pub(super) struct Counters {
 }
 
 impl Counters {
-    /// Coalesce a burst into one earlier wake per affected subscription.
-    /// Work already running is requeued when the lease is returned.
     fn notify(&self, subject: &str, at: i64, index: &Fields<BTreeSet<String>>,
               running: &BTreeSet<String>, timers: &mut BTreeSet<(i64, String)>,
               work: &mut Fields<Scheduled>) {
@@ -47,8 +43,6 @@ impl Counters {
     }
 }
 
-/// Stay anchored to the scheduled boundary even if admission or I/O is late.
-/// Missed ticks coalesce into the latest observation, never a burst of work.
 fn following(at: i64, period_ms: u32, admitted: i64) -> i64 {
     let step = i64::from(period_ms.max(1));
     let missed = admitted.saturating_sub(at).max(0) / step;
@@ -86,7 +80,6 @@ struct Scheduled {
     subjects: Vec<String>,
     #[serde(default)]
     error: Option<String>,
-    /// Only in the supervisor. Disk state is the cursor for scheduled ticks.
     #[serde(skip)]
     dirty: bool,
 }
@@ -168,9 +161,6 @@ fn read(root: &std::path::Path) -> Result<Fields<Scheduled>, String> {
     Ok(items)
 }
 
-/// Shared only by work admitted during a single timer drain. The registry
-/// snapshot covers engine reads. Native owner state has its own clock and
-/// must always be resolved from the current attachment.
 #[derive(Default)]
 struct ReadBatch {
     admitted: Option<i64>,

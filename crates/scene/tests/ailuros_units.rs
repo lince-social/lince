@@ -1,11 +1,3 @@
-//! 01-project, in the design document itself: a design revision, a placement and a serialized
-//! physical unit stay apart. Each placement keeps the intervals of the units that stood there and
-//! the wear read from them; one unit stands in one place at a time; and an edit that breaks
-//! either rule is refused whole, whoever sends it.
-//!
-//! The intervals and readings are typed here; nothing expected is read back from the code under
-//! test before it is asserted.
-
 use lince_scene::doc::mount::{Installation, Service, Wear};
 use lince_scene::doc::{
     Coordinate, Decimal, Definition, DefinitionKind, DocError, DocOp, Document, Placement, Pose,
@@ -35,7 +27,6 @@ fn hours(unit: &str, at: u64, mantissa: i128) -> Wear {
     }
 }
 
-/// One drive-pod design placed twice, at `a` and `b`, with no unit anywhere.
 fn two_pods() -> (Document, RevisionId, SlotId, SlotId) {
     let mut doc = Document::new();
     let design = RevisionId::generate();

@@ -1,13 +1,7 @@
-//! What a spatial frame hands the GPU, checked on the CPU along the whole H2 fly path (the GPU
-//! hang of 24 November, about 11.7 s into the path): every world draw stays inside the mesh data
-//! the Stage uploads and inside the buffers it sizes for it, every object a draw names exists, and
-//! the camera's matrices are finite, at every tier, every 50 ms of the 60 s path.
-
 use lince_world::cull::{self, TIERS};
 use lince_world::fixture::{H2Options, h2};
 use lince_world::gpu::DrawIndexed;
 
-/// The world buffers' capacities as `spatial.rs` sizes them at first use.
 fn cap(n: usize) -> u64 {
     (n as u64 * 3 / 2).max(1024)
 }
@@ -114,9 +108,6 @@ fn every_world_draw_of_the_h2_path_stays_inside_its_buffers() {
     }
 }
 
-/// The H2 world's static colliders for Dynamics (DR-43): a box per slab and room proxy (as many
-/// as the camera's colliders hold), a mesh per model object, a height grid per terrain tile, every
-/// shape valid; a second sync sends nothing.
 #[test]
 fn the_h2_world_sends_its_static_colliders_once() {
     use lince_stage::scene::statics::{StaticSet, TILE_IDS};
@@ -178,10 +169,6 @@ fn the_h2_world_sends_its_static_colliders_once() {
     assert_eq!((again.set, again.removed), (0, 0));
 }
 
-/// The H2 proof's install gives its static set the models' colliders at the level their scale asks
-/// for (render's round 12; the product's import workers do the same, the 3D workstream's DW-15,
-/// DW-16): Dynamics gets each model mesh at its physics level, never the finest unless that is it,
-/// and the statics sync builds no arcs on the Stage thread.
 #[test]
 fn the_h2_proof_sends_its_models_at_their_physics_level() {
     use lince_stage::harness::{NullStageConfig, spawn_null};

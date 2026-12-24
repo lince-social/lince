@@ -1,5 +1,3 @@
-//! Read and write a bounded IFC4 part. The scene retains the authority to
-//! accept geometry and allocate placement identities.
 use super::{METHOD, Pid, Sketch, Solid, TOL_MM};
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
 use lince_controls::look;

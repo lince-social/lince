@@ -1,87 +1,46 @@
-//! Supports and the named selections kept on them (stage 013; D04.3, 04.T01, 04.T04, R0147 to
-//! R0149).
-//!
-//! A placement may carry a [`Support`]: a source whose faces have stable ids, kept as the edits
-//! made to it since its base ([`SourceEdit`]), and the named selections made on it. The source's
-//! revision is the count of its edits. A [`NamedSelection`] holds:
-//!
-//! - its faces by **stable id**, never by triangle index: a pick names a triangle of the
-//!   buffers as they stand, and the id of the face there is what is kept, so a reordering of the
-//!   buffers leaves the selection as it was;
-//! - the cardinality its selector declares ([`Cardinality`]): one face, or any number;
-//! - the source revision it last resolved at, which is where its correspondence starts;
-//! - its last pose: where its faces stood, in the support's frame, when it last resolved, so a
-//!   selection whose faces have no single successor keeps a place to be repaired from.
-//!
-//! The geometry and the resolution through the maps the source's operators return are
-//! `lince-journal`'s `model::selections`; this module holds and checks the data. Every change is
-//! one [`super::DocOp::Support`] of the whole support, guarded by what it replaces.
-
 use super::{DocError, Pose, valid_text};
 use crate::model::Text;
 
-/// The most edits a support's source keeps.
 pub const MAX_SOURCE_EDITS: usize = 32;
-/// The most named selections one support holds.
 pub const MAX_NAMED: usize = 16;
-/// The most faces one named selection holds.
 pub const MAX_NAMED_FACES: usize = 64;
 
-/// One edit of a support's source, replayed in order over its base.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SourceEdit {
-    /// The faces' order in the buffers turns by `by` places and reverses: every face keeps its
-    /// id, so the edit is harmless to a selection.
     Reorder { by: u32 },
-    /// The face with stable id `face` is cut into three around its centroid; the pieces get new
-    /// ids.
     Split { face: u32 },
 }
 
-/// How many faces a selector names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Cardinality {
-    /// Exactly one face: a split of it has no single successor, and the selection waits for
-    /// repair.
     One,
-    /// One face or more: a split member is followed into all its pieces.
     Many,
 }
 
-/// A named selection on a support.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NamedSelection {
     pub name: Text,
-    /// Its faces by stable id, ascending.
     pub faces: Vec<u32>,
     pub cardinality: Cardinality,
-    /// The source revision it last resolved at.
     pub revision: u32,
-    /// Where its faces stood when it last resolved, in the support's frame.
     pub last: Pose,
 }
 
-/// A placement's source with stable face ids, and the named selections on it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Support {
-    /// The source's edits since its base, in order.
     pub edits: Vec<SourceEdit>,
-    /// The named selections on it, by name, ascending.
     pub named: Vec<NamedSelection>,
 }
 
 impl Support {
-    /// The source's revision: how many edits it has had.
     pub fn revision(&self) -> u32 {
         u32::try_from(self.edits.len()).unwrap_or(u32::MAX)
     }
 
-    /// The named selection called `name`.
     pub fn named(&self, name: &str) -> Option<&NamedSelection> {
         self.named.iter().find(|n| &*n.name == name)
     }
 
-    /// The same support with `selection` in place of the one of its name, or added.
     pub fn with(&self, selection: NamedSelection) -> Support {
         let mut out = self.clone();
         match out.named.binary_search_by(|n| n.name.cmp(&selection.name)) {
@@ -91,14 +50,12 @@ impl Support {
         out
     }
 
-    /// The same support without the named selection called `name`.
     pub fn without(&self, name: &str) -> Support {
         let mut out = self.clone();
         out.named.retain(|n| &*n.name != name);
         out
     }
 
-    /// The same support after one more source edit.
     pub fn edited(&self, edit: SourceEdit) -> Support {
         let mut out = self.clone();
         out.edits.push(edit);
@@ -106,8 +63,6 @@ impl Support {
     }
 }
 
-/// Checks a support's bounds and order. Whether its faces exist in the source is the
-/// resolution's to say: a face the source lacks resolves as absent, visibly.
 pub(super) fn check_support(support: &Support) -> Result<(), DocError> {
     if support.edits.len() > MAX_SOURCE_EDITS {
         return Err(DocError::Invalid(

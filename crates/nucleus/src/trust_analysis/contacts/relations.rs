@@ -1,5 +1,3 @@
-//! Resolve current observed contact edges and their proof identifiers.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -38,11 +36,6 @@ struct Revision<'a> {
     conflicted: bool,
 }
 
-/// Resolve observed edges without using older revisions as a fallback.
-///
-/// # Errors
-///
-/// A disclosure or viewer is invalid, or the input exceeds its count or byte budget.
 pub fn permitted_edges(
     disclosures: &[CheckedDisclosure],
     identities: &BTreeMap<Identity, IdentityContext>,

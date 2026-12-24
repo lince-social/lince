@@ -1,6 +1,3 @@
-//! Native Content press to KMS flip. A scripted press is stamped on receipt, and a
-//! nested compositor's flip is its parent's latch. Neither belongs in these samples.
-
 use std::sync::{Arc, OnceLock};
 
 use lince_stage::host::Host;
@@ -11,8 +8,6 @@ use serde_json::{Value, json};
 
 use super::Phase;
 
-/// The Stage thread takes the snapshot after its loop returns. A control message sent
-/// after logout could race disconnection. A timed request could miss the final flip.
 #[derive(Clone, Default)]
 pub(in crate::window) struct PressTraces(Arc<OnceLock<Traced>>);
 

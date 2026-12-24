@@ -1,24 +1,3 @@
-//! [`DrmHost`]: the Stage's host on the real displays (package B5; design `04` §2, `04c` C4 step
-//! 11, C7, C10; `02a` §1.1–1.2).
-//!
-//! Each output is a connector driven by a CRTC with a primary plane and, when there is one, a
-//! cursor plane. A frame is committed the moment the Stage presents it: a non-blocking atomic
-//! commit carrying the framebuffer, the render-finished sync file as `IN_FENCE_FD` (the kernel
-//! waits for the GPU; the Stage never does), the damage as `FB_DAMAGE_CLIPS`, and the cursor
-//! plane when it moved. The page-flip event gives the vblank's sequence and time: that is the
-//! output's clock (`HostEvent::Flip`), so each output paces itself. One commit per CRTC is in the
-//! kernel at a time; a frame that finds the CRTC busy waits for the flip and goes out then.
-//!
-//! Mode sets and forced connector probes, which can take the kernel hundreds of milliseconds, run
-//! on the helper thread ([`crate::worker`]); the outputs involved are not presentable meanwhile.
-//! A switch to another virtual terminal pauses everything (frames in flight are discarded, held
-//! keys and buttons released, input closed) and a switch back probes, sets every mode again and
-//! redraws everything.
-//!
-//! The Stage's output list is fixed when it is built: a connector plugged in later takes the slot
-//! of one that was unplugged (DECISIONS.md H-05). While the Stage cannot hear that an output is
-//! not presentable, such an output refuses targets (`acquire` → `None`).
-
 pub mod arrange;
 pub mod magnify;
 mod mode_change;
@@ -66,14 +45,10 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Why the host could not start.
 #[derive(Debug)]
 pub enum DrmError {
-    /// libseat refused (no seat manager, or not on a free virtual terminal).
     Session(io::Error),
-    /// No KMS device was found, or it could not be opened.
     Device(String),
-    /// A scan-out ring could not be made or no configuration passed the kernel's test.
     Scanout(String),
     Input(io::Error),
     Io(io::Error),
@@ -99,11 +74,9 @@ impl From<io::Error> for DrmError {
     }
 }
 
-/// What the host is built from. Real parts come from [`crate::open_session`]; tests pass mocks.
 pub struct Parts {
     pub session: Box<dyn Session>,
     pub dev: Arc<dyn KmsDevice>,
-    /// The card node and its device number.
     pub path: PathBuf,
     pub node: (u32, u32),
     pub input: Option<Box<dyn InputSource>>,
@@ -120,16 +93,13 @@ impl std::fmt::Debug for Parts {
     }
 }
 
-/// A mode set on the helper thread and what it holds.
 struct ModesetJob {
     id: u64,
     slots: Vec<usize>,
     blobs: Vec<u32>,
-    /// The session generation it belongs to (results of an older one are ignored).
     generation: u64,
 }
 
-/// A ring replaced while frames may still render into it or the display still shows it.
 struct Retired {
     slot: usize,
     buf: ScanoutBuffer,
@@ -137,7 +107,6 @@ struct Retired {
     after_job: Option<u64>,
 }
 
-/// Host-wide counters.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 struct HostStats {
     pauses: u64,
@@ -148,7 +117,6 @@ struct HostStats {
     commit_errors: u64,
 }
 
-/// The Stage's host on the displays.
 pub struct DrmHost {
     cfg: DrmConfig,
     session: Box<dyn Session>,
@@ -164,34 +132,25 @@ pub struct DrmHost {
     descs: Vec<OutputDesc>,
     layout: Layout,
     seat: SeatInput,
-    /// What the user chose for touch screens and tablets, by identity (stage DS-117).
     absolute: lince_stage::host::AbsolutePreferences,
-    /// The Stage gave a cursor position: the cursor plane follows the Stage, not the host's own
-    /// pointer (H-08).
     stage_cursor: bool,
     active: bool,
     generation: u64,
     probe_job: Option<(u64, bool)>,
     modesets: Vec<ModesetJob>,
     retired: Vec<Retired>,
-    /// The render-finished sync file of the frame about to be presented, per output.
     render_done: Vec<Option<(u64, OwnedFd)>>,
     keymap: Option<String>,
-    /// Events produced outside `poll` (by `present`), reported at the next `poll`.
     queued: Vec<HostEvent>,
     epoll: OwnedFd,
     timer: OwnedFd,
     wake: OwnedFd,
     raw_input: Vec<RawInput>,
     flips: Vec<FlipEvent>,
-    /// Framebuffers of program buffers (the plane step), by the Stage's buffer id.
     client_fbs: HashMap<u64, planes::ClientFb>,
-    /// Property ids of overlay planes, resolved once.
     plane_props: HashMap<u32, PlaneProps>,
-    /// Plan shapes the kernel's test took or refused.
     plane_tests: HashMap<Vec<u64>, bool>,
     stats: HostStats,
-    /// The sysfs root the GPU's clock floor is read from (`/sys`; a test's own tree).
     sys: PathBuf,
 }
 
@@ -224,7 +183,6 @@ fn is_busy(e: &io::Error) -> bool {
     e.raw_os_error() == Some(16)
 }
 
-/// Frees cursor images that no commit shows any more.
 fn free_cursor_images(dev: &dyn KmsDevice, freed: Vec<(crate::kms::device::DumbBuffer, u32)>) {
     for (b, fb) in freed {
         dev.remove_fb(fb);
@@ -233,10 +191,6 @@ fn free_cursor_images(dev: &dyn KmsDevice, freed: Vec<(crate::kms::device::DumbB
 }
 
 impl DrmHost {
-    /// Builds the host on the calling thread (the Stage's): reads the device, chooses outputs,
-    /// modes, CRTCs and planes, makes every scan-out ring with a modifier the plane accepts and
-    /// the kernel's test passes, and sets the modes. The outputs are presentable when this
-    /// returns.
     pub fn new(
         parts: Parts,
         alloc: Box<dyn ScanoutAllocator>,
@@ -330,8 +284,6 @@ impl DrmHost {
         Ok(())
     }
 
-    /// Start-up: probe, choose, allocate, test, set every mode (blocking: the Stage is not
-    /// running yet).
     fn start(&mut self) -> Result<(), DrmError> {
         let snap = self
             .dev
@@ -401,7 +353,6 @@ impl DrmHost {
         Ok(())
     }
 
-    /// The connected connectors to drive, in order, at most `max_outputs`.
     fn wanted_connectors(&self) -> Vec<u32> {
         connector_order(&self.snapshot)
             .into_iter()
@@ -414,7 +365,6 @@ impl DrmHost {
             .collect()
     }
 
-    /// A slot for an assignment: mode, properties, cursor plane. No ring yet.
     fn make_slot(&self, a: Assignment) -> Result<Slot, String> {
         let snap = &self.snapshot;
         let conn = snap.connector(a.connector).ok_or("connector gone")?;
@@ -488,10 +438,6 @@ impl DrmHost {
         })
     }
 
-    /// Makes the rings the slots lack (or whose size changed) with the best modifier tier the
-    /// kernel's test accepts for all of them together, and returns the request that enables them
-    /// with the mode blobs it uses. `full`: also turn off what is not ours (planes left on our
-    /// CRTCs, connectors and CRTCs nobody drives).
     fn prepare_enable(
         &mut self,
         slots: &[usize],
@@ -551,9 +497,6 @@ impl DrmHost {
         Err(last_err)
     }
 
-    /// (Re)makes slot `s`'s ring with `modifiers`, unless it has one of the right size whose
-    /// modifier is among them. A replaced ring is released after the mode set `retire_after`
-    /// (which stops showing it) is done.
     fn make_ring(
         &mut self,
         s: usize,
@@ -595,8 +538,6 @@ impl DrmHost {
         Ok(())
     }
 
-    /// Moves slot `s`'s ring aside; it is released once no frame renders into it and the mode set
-    /// `after_job` (that stops showing it) is done.
     fn retire_ring(&mut self, s: usize, after_job: Option<u64>) {
         let slot = &mut self.slots[s];
         let ring = std::mem::take(&mut slot.ring);
@@ -613,7 +554,6 @@ impl DrmHost {
         slot.acquired = None;
     }
 
-    /// Releases retired buffers that nothing uses any more.
     fn release_retired(&mut self) {
         let mut keep = Vec::with_capacity(self.retired.len());
         for r in std::mem::take(&mut self.retired) {
@@ -630,7 +570,6 @@ impl DrmHost {
         self.retired = keep;
     }
 
-    /// The request that enables `slots` (their rings exist) and the mode blobs it uses.
     fn enable_request(
         &self,
         slots: &[usize],
@@ -668,8 +607,6 @@ impl DrmHost {
         Ok((req, blobs))
     }
 
-    /// Adds to `req` what turns off everything that is not one of our live outputs: planes on
-    /// our CRTCs that are not ours, other active CRTCs and the connectors routed to them.
     fn turn_off_the_rest(&self, req: &mut AtomicRequest) {
         let live: Vec<&Slot> = self
             .slots
@@ -711,8 +648,6 @@ impl DrmHost {
         }
     }
 
-    /// The outputs' descriptions from the slots; returns the outputs whose description changed
-    /// (phase aside: the Stage re-phases from flips and `vblank_time`).
     fn rebuild_descs(&mut self) -> Vec<OutputId> {
         let old = std::mem::take(&mut self.descs);
         self.descs = self
@@ -776,9 +711,6 @@ impl DrmHost {
         self.map_absolute();
     }
 
-    /// The touch and tablet preferences resolved against the outputs that are on now (stage
-    /// DS-117): a preference that names an output that is off, or none, leaves its device on the
-    /// output absolute devices map to.
     fn map_absolute(&mut self) {
         let maps = self
             .absolute
@@ -805,7 +737,6 @@ impl DrmHost {
         self.signal();
     }
 
-    /// The frame waiting on slot `s` goes out now, if the CRTC is free and the GPU allows.
     fn commit_waiting(&mut self, s: usize, now: Ns) {
         let slot = &mut self.slots[s];
         if !slot.crtc_free()
@@ -820,7 +751,6 @@ impl DrmHost {
         self.commit_frame(s, w, now);
     }
 
-    /// Commits a frame: framebuffer, fence, damage, and the cursor when it moved.
     fn commit_frame(&mut self, s: usize, w: Waiting, now: Ns) {
         let dev = self.dev.clone();
         let Some(fb) = self.slots[s].ring.get(w.buf).map(|b| b.buf.fb) else {
@@ -898,7 +828,6 @@ impl DrmHost {
         }
     }
 
-    /// A cursor-only commit, when the cursor moved and nothing else is in the kernel.
     fn commit_cursor(&mut self, s: usize, now: Ns) {
         let slot = &mut self.slots[s];
         slot.cursor_due = None;
@@ -927,8 +856,6 @@ impl DrmHost {
         }
     }
 
-    /// Points each output's cursor at the pointer (the host's own, until the Stage drives it) and
-    /// schedules cursor-only commits on outputs with nothing else going out.
     fn update_cursors(&mut self, now: Ns) {
         if !self.stage_cursor {
             let at = self.seat.located(&self.layout);
@@ -986,8 +913,6 @@ impl DrmHost {
         self.flips = flips;
     }
 
-    /// A commit took effect on a CRTC: the clock of its output, the buffer it freed, and whatever
-    /// waited for the CRTC.
     fn on_flip(&mut self, f: FlipEvent, now: Ns, events: &mut Vec<HostEvent>) {
         let Some(s) = self
             .slots
@@ -1070,9 +995,6 @@ impl DrmHost {
         }
     }
 
-    /// The session lost the displays and input devices (C10, R3): frames in flight will never be
-    /// shown, held keys and buttons are released to their holders, input is closed, and the
-    /// pause is acknowledged.
     fn pause(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
         if !self.active {
             return;
@@ -1125,7 +1047,6 @@ impl DrmHost {
         self.session.ack_pause();
     }
 
-    /// The session is back: input reopens and a forced probe starts the mode sets.
     fn resume(&mut self, events: &mut Vec<HostEvent>) {
         if self.active {
             return;
@@ -1175,8 +1096,6 @@ impl DrmHost {
         }
     }
 
-    /// The outputs after a probe: unplugged ones go off, new ones take free slots, and on resume
-    /// every live one is set again. One mode set carries it all.
     fn reconcile(&mut self, snap: KmsSnapshot, resume: bool, events: &mut Vec<HostEvent>) {
         self.snapshot = snap;
         let wanted = self.wanted_connectors();
@@ -1354,7 +1273,6 @@ impl DrmHost {
         self.rebuild_layout();
     }
 
-    /// A mode set came back: its outputs are presentable, with every buffer's contents void.
     fn modeset_done(
         &mut self,
         id: u64,
@@ -1480,8 +1398,6 @@ impl DrmHost {
         }
     }
 
-    /// The Stage's cursor for output `o` (P-6): a move, a hide or a new image with its position.
-    /// From the first one on, the Stage drives the cursor and the host's own stops (H-08).
     fn apply_cursor(&mut self, o: OutputId, cursor: &CursorUpdate) {
         if matches!(cursor, CursorUpdate::Unchanged) {
             return;
@@ -1517,22 +1433,18 @@ impl DrmHost {
         }
     }
 
-    /// Asks the seat for another virtual terminal.
     pub fn switch_vt(&mut self, vt: u32) -> io::Result<()> {
         self.session.switch_vt(vt)
     }
 
-    /// The pointer: the output under it and the point there in device px.
     pub fn pointer(&self) -> Option<(OutputId, [f64; 2])> {
         self.seat.located(&self.layout)
     }
 
-    /// The device as last probed.
     pub fn snapshot(&self) -> &KmsSnapshot {
         &self.snapshot
     }
 
-    /// Whether output `o` shows frames now.
     pub fn presentable(&self, o: OutputId) -> bool {
         self.active
             && self
@@ -1541,8 +1453,6 @@ impl DrmHost {
                 .is_some_and(|s| s.state == SlotState::Active)
     }
 
-    /// The pixels of output `o`'s acquired target, for an allocator with CPU access (the check
-    /// tool paints its frames): bytes, pitch, width, height.
     pub fn acquired_pixels(&mut self, o: OutputId) -> Option<(&mut [u8], u32, u32, u32)> {
         let slot = self.slots.get(o)?;
         let b = &slot.ring.get(slot.acquired?)?.buf;
@@ -1551,7 +1461,6 @@ impl DrmHost {
         Some((bytes, pitch, w, h))
     }
 
-    /// The vblank time of output `o`'s last flip.
     pub fn last_vblank(&self, o: OutputId) -> Option<Ns> {
         self.slots.get(o).map(|s| s.last_vblank)
     }
@@ -1803,8 +1712,6 @@ impl Host for DrmHost {
         }
     }
 
-    /// The pointer is the seat's own point in the outputs' plane: it goes where the Stage asks
-    /// (stage DS-113), when that output is on.
     fn warp_pointer(&mut self, o: OutputId, pos: [f64; 2]) -> bool {
         match self.layout.output(o) {
             Some(out) => {
@@ -1817,19 +1724,15 @@ impl Host for DrmHost {
         }
     }
 
-    /// Where the layout puts the output (stage DS-114).
     fn output_origin(&self, o: OutputId) -> Option<[f64; 2]> {
         self.layout.output(o).map(|out| out.origin)
     }
 
-    /// Touch screens' and tablets' preferences, applied from the next event (stage DS-117).
     fn set_absolute_preferences(&mut self, prefs: &lince_stage::host::AbsolutePreferences) {
         self.absolute = prefs.clone();
         self.map_absolute();
     }
 
-    /// The touch screens and tablets libinput has now, at start and after every hot-plug (the
-    /// seat keeps the list from libinput's device events).
     fn absolute_devices(&self) -> Option<Vec<lince_stage::host::AbsoluteDevice>> {
         Some(self.seat.absolute_devices())
     }
@@ -1981,7 +1884,6 @@ impl Drop for DrmHost {
     }
 }
 
-/// The output that shows frame events, and its next vblank (for the check tool's pacing).
 pub fn next_vblank_of(host: &DrmHost, o: OutputId, now: Ns) -> Option<Ns> {
     let s = host.slots.get(o)?;
     Some(next_vblank(s.last_vblank, s.period_ns, now))

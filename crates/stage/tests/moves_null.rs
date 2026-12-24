@@ -1,7 +1,3 @@
-//! "Move item to workspace N" (`command::move_to_workspace`, DS-78) on a Stage with no GPU. The
-//! test plays Content (the command) and the Program (an extension that takes the moves and either
-//! refuses them, as `Scene::can_move` would, or has the Stage carry them out).
-
 use lince_scene::Pid;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
@@ -18,13 +14,10 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
-/// The Program's calls, run on the Stage thread in its dispatch step.
 struct CallExt {
     fd: OwnedFd,
     calls: Arc<Mutex<VecDeque<Call>>>,
@@ -70,9 +63,6 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("the Stage ran the call")
     }
 
-    /// Keyboard focus to `item`, once the Stage holds it: a command in a transaction must not be
-    /// applied before it (a turn reads its transactions after its control messages, but a
-    /// transaction can land in the turn before the one that reads the focus).
     fn focus(&mut self, item: ItemId) {
         self.stage.send(StageCtl::Focus { item });
         let deadline = Instant::now() + PATIENCE;
@@ -87,7 +77,6 @@ impl Rig {
         }
     }
 
-    /// Runs `cmd` as a button would (`ShellRequest::Command`).
     fn command(&mut self, cmd: u32) {
         self.turn += 1;
         let txn = Box::new(Txn {
@@ -109,7 +98,6 @@ impl Rig {
         self.content.txn_tx.flush();
     }
 
-    /// The Program's poll, until it finds a move.
     fn take_move(&mut self) -> WorkspaceMove {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -121,7 +109,6 @@ impl Rig {
         }
     }
 
-    /// Waits for Content to hear a refusal of `cmd`, and returns its reason.
     fn refused(&mut self, cmd: u32) -> String {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -137,7 +124,6 @@ impl Rig {
         }
     }
 
-    /// The rows view `view` shows, after a frame composed for this call.
     fn shown(&mut self, view: u32) -> Vec<u32> {
         self.stage.send(StageCtl::Redraw { output: 0 });
         self.stage
@@ -162,9 +148,6 @@ impl Rig {
     }
 }
 
-/// Workspaces A, B and C in that order, the canvas (view 0) showing A, each with a saved id; in A,
-/// a saved element (row 0), one made on demand with no id (row 1) and one pinned to the screen (row
-/// 2, saved).
 fn start() -> (Rig, [ItemId; 3], [u8; 3], [Pid; 3]) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);

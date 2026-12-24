@@ -1,8 +1,3 @@
-//! A stand-in for Content's store: applies the adapter's messages exactly as Content's store
-//! does (`02b` §5.2 `drain_bus`), so headless runs and tests can check them.
-//!
-//! **Interim** (DECISIONS.md P-05): replaced by Content's thread when it is wired.
-
 use std::collections::{BTreeMap, HashMap};
 
 use crate::bus::{Body, Envelope, FieldId, ListOp, Patch, RecordId, Row, RowKey, SubId, Value};
@@ -15,12 +10,10 @@ struct MirrorSub {
     records: HashMap<RowKey, RecordId>,
 }
 
-/// Every subscription's keys and the Record store, as Content would hold them.
 #[derive(Debug, Default)]
 pub struct Mirror {
     subs: HashMap<SubId, MirrorSub>,
     records: HashMap<RecordId, (u64, BTreeMap<FieldId, Value>)>,
-    /// Deltas whose base was not the revision held: Content would ask for a resynchronisation.
     pub out_of_order: u64,
     pub applied: u64,
     pub closed: Vec<(SubId, String)>,
@@ -60,7 +53,6 @@ impl Mirror {
         };
     }
 
-    /// Applies one message. Returns the subscription and revision to acknowledge.
     pub fn apply(&mut self, env: &Envelope) -> Option<(SubId, u64)> {
         self.applied += 1;
         match &env.body {
@@ -129,17 +121,14 @@ impl Mirror {
         }
     }
 
-    /// The keys of a subscription.
     pub fn keys(&self, sub: SubId) -> &[RowKey] {
         self.subs.get(&sub).map_or(&[], |s| s.keys.as_slice())
     }
 
-    /// The value of a Record's field in the store.
     pub fn value(&self, record: RecordId, field: FieldId) -> Option<&Value> {
         self.records.get(&record)?.1.get(&field)
     }
 
-    /// Records in the store.
     #[cfg(test)]
     pub fn record_count(&self) -> usize {
         self.records.len()

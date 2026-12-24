@@ -1,5 +1,3 @@
-//! Outputs, the session lock and window activation.
-
 use std::time::{Duration, Instant};
 
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
@@ -18,10 +16,8 @@ use crate::event::Event;
 use crate::state::{LockState, OutputRec, State, client_id_of};
 use crate::types::*;
 
-/// An activation token is honoured for this long after it was made.
 const TOKEN_LIFETIME: Duration = Duration::from_secs(10);
 
-/// Marks a token as answering a real input event of a focused program, or made by the caller.
 struct TokenValid(bool);
 
 fn smithay_transform(t: Transform) -> smithay::utils::Transform {
@@ -134,7 +130,6 @@ impl State {
         }
     }
 
-    /// Tells a surface tree which outputs show it (`wl_surface.enter` / `leave`).
     pub(crate) fn set_surface_outputs(&mut self, id: SurfaceId, outputs: &[OutputId]) {
         let Some(wl) = self.wl(id) else { return };
         let old = self
@@ -179,8 +174,6 @@ impl State {
         }
     }
 
-    /// A surface's content appeared or went away: it enters or leaves its window's outputs
-    /// (X-08). Surfaces outside a window (cursors, drag icons) are on no output.
     pub(crate) fn content_outputs(&mut self, id: SurfaceId, shown: bool) {
         let Some(root) = self.window_root_of(id) else {
             return;
@@ -212,7 +205,6 @@ impl State {
         }
     }
 
-    /// The caller has shown a locked frame on every presentable output (`01b` R2).
     pub(crate) fn confirm_lock(&mut self) {
         if let LockState::Locking(locker) = std::mem::take(&mut self.lock) {
             locker.lock();
@@ -220,7 +212,6 @@ impl State {
         self.lock = LockState::Locked;
     }
 
-    /// A token for a program the caller launches (`XDG_ACTIVATION_TOKEN`); always valid.
     pub(crate) fn create_activation_token(&mut self, app_id: Option<String>) -> String {
         let data = XdgActivationTokenData {
             client_id: None,

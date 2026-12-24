@@ -1,21 +1,3 @@
-//! The Movement clip: the Laboratory's player of authored clips on the fixture arm (stage 039,
-//! contract 11's D11.3, [`lince_world::motion`]). Two occurrences of the arm of stage 038 play
-//! the clips "Idle" and "Walk" as one domain of the time and event kernel's master; placed from
-//! the Laboratory's shelf ("Movement clip") or the store.
-//!
-//! - **Its data**: the rig, the surface and the bind of the fixture arm; the authored clips and
-//!   their sampled products; a [`Master`] holding the [`Motion`] domain whose occurrences "A" and
-//!   "B" keep their own clip, transition, blend, distance and rate; the clip and channel whose
-//!   curve is shown; the updates each occurrence had when the last play began.
-//! - **Its rows**: the heading and "Remove"; "Occurrence A" and "Occurrence B" (each arm deformed
-//!   by its own pose, seen from the side, shoulder at the top); "Joint curve" (the authored curve
-//!   in grey, the samples in blue, the keys in gold); "Play 0.25 s", "Play 1 s", "Restart"; "A
-//!   walks", "B walks", "Send B away", "Bring B near"; "Clip", "Curve"; "Retarget to a longer
-//!   forearm", "Retarget to a turned wrist"; the status lines.
-//! - **Its handlers**: every action runs at once (the fixture is small). Play advances the master
-//!   on the kernel's clock by the span asked for, so a run is the same on every press; walking
-//!   and distances are inputs on the domain's ports. Nothing is saved.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -39,9 +21,7 @@ use lince_world::skin::{Bind, Rig};
 
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "laboratory.motion";
-/// The workspace setting of its seeding (it has no default elements).
 pub const SEEDED: &str = "laboratory.motion.seeded";
 pub const TITLE: &str = "Movement clip";
 pub const STATUS: &str = "Movement clip status";
@@ -55,13 +35,9 @@ pub const VIEWS: [&str; 2] = ["Occurrence A", "Occurrence B"];
 pub const CURVE_VIEW: &str = "Joint curve";
 const REMOVE: &str = "Remove this Castle from the workspace";
 
-/// The occurrences' names, as their ports know them.
 const NAMES: [&str; 2] = ["A", "B"];
-/// Metres from the viewer: near, and sent away (beyond the reduced rate's distance).
 const NEAR_M: f32 = 3.0;
 const AWAY_M: f32 = 30.0;
-/// Each occurrence's view: a square of this many px, the shoulder this far below its top, and
-/// this many px a metre.
 const ARM_PX: f32 = 200.0;
 const SHOULDER_PX: f32 = 16.0;
 const PX_PER_M: f32 = 210.0;
@@ -69,10 +45,8 @@ const CURVE_W: f32 = 420.0;
 const CURVE_H: f32 = 140.0;
 const DOT: f32 = 3.0;
 const KEY: f32 = 7.0;
-/// Authored points drawn on the curve.
 const POINTS: usize = 121;
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
@@ -81,7 +55,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Movement clip on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -108,7 +81,6 @@ pub fn starting_settings(_kind: &str) -> Vec<(Text, Value)> {
     Vec::new()
 }
 
-/// The Laboratory shelf's "Movement clip": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices
@@ -116,7 +88,6 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// What the views show, in px.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Views {
     arms: [Vec<[f32; 2]>; 2],
@@ -125,7 +96,6 @@ struct Views {
     keys: Vec<[f32; 2]>,
 }
 
-/// Every line and label, computed together.
 struct Lines {
     status: String,
     occurrences: [String; 2],
@@ -135,7 +105,6 @@ struct Lines {
     views: Views,
 }
 
-/// The player's state.
 struct Playing {
     rig: Rig,
     arm: Arm,
@@ -144,17 +113,13 @@ struct Playing {
     sampled: Vec<Sampled>,
     master: Master,
     id: DomainId,
-    /// The clip and channel whose curve is shown.
     clip: usize,
     channel: usize,
-    /// Each occurrence's updates when the last play began, and the span played.
     marks: [u64; 2],
     played: Time,
-    /// The sampled clips against the authored curves, measured once.
     error: String,
 }
 
-/// An occurrence's view px for a point of the rig's side (x right, y up), shoulder at the top.
 fn project_arm(p: Vec3) -> [f32; 2] {
     [
         (ARM_PX * 0.5 + p.x * PX_PER_M).clamp(0.0, ARM_PX - DOT),
@@ -223,7 +188,6 @@ impl Playing {
         })
     }
 
-    /// The domain's state now.
     fn state(&self) -> Option<State> {
         let snapshot = self.master.domain(self.id)?.get_state();
         snapshot.state.downcast::<State>().ok().map(|s| *s)
@@ -233,7 +197,6 @@ impl Playing {
         self.clips.get(c).map_or("?", |c| c.name.as_str())
     }
 
-    /// Occurrence `k`'s port `<name>.<suffix>`.
     fn port(&self, k: usize, suffix: &str) -> Option<PortId> {
         let name = format!("{}.{suffix}", NAMES.get(k)?);
         let domain = self.master.domain(self.id)?;
@@ -253,7 +216,6 @@ impl Playing {
             .map_err(|e| e.to_string())
     }
 
-    /// The master advanced by `span` on the kernel's clock.
     fn play(&mut self, span: Time) -> String {
         if let Some(s) = self.state() {
             for (mark, o) in self.marks.iter_mut().zip(&s.occurrences) {
@@ -271,7 +233,6 @@ impl Playing {
         )
     }
 
-    /// Occurrence `k` enters Walk now.
     fn walk(&mut self, k: usize) -> String {
         let name = NAMES.get(k).copied().unwrap_or("?");
         let already = self
@@ -292,7 +253,6 @@ impl Playing {
         }
     }
 
-    /// Occurrence `k` is `metres` from the viewer.
     fn distance(&mut self, k: usize, metres: f32) -> String {
         let name = NAMES.get(k).copied().unwrap_or("?");
         match self.input(k, "distance", Input::Real(f64::from(metres))) {
@@ -301,7 +261,6 @@ impl Playing {
         }
     }
 
-    /// Walk retargeted to `target`, matched by joint names.
     fn retarget_to(&self, target: &Rig, label: &str) -> String {
         let Some(walk) = self.clips.get(WALK) else {
             return "Refused: there is no Walk clip.".to_string();
@@ -430,7 +389,6 @@ impl Playing {
     }
 }
 
-/// One Movement clip, kept for its item.
 struct MotionLab {
     item: ItemId,
     inert: bool,
@@ -447,11 +405,9 @@ struct MotionLab {
     views: Signal<Arc<Views>>,
 }
 
-/// The players declared.
 #[derive(Default)]
 struct MotionLabs(RefCell<Vec<Rc<MotionLab>>>);
 
-/// Declares item `item` as a Movement clip; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -503,14 +459,12 @@ pub fn declare(
     true
 }
 
-/// Items removed: their players go.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(l) = w.ext::<MotionLabs>() {
         l.0.borrow_mut().retain(|lab| !items.contains(&lab.item));
     }
 }
 
-/// Every line computed again from the player's state.
 fn refresh(w: &mut World, lab: &MotionLab) {
     let lines = {
         let slot = lab.play.borrow();
@@ -529,8 +483,6 @@ fn refresh(w: &mut World, lab: &MotionLab) {
     w.set(lab.views, Arc::new(lines.views));
 }
 
-/// Runs `f` on the player's state (not while inert), then refreshes; `f`'s text, if any, goes to
-/// line `to`.
 fn edit(
     w: &mut World,
     lab: &MotionLab,
@@ -553,7 +505,6 @@ fn edit(
     refresh(w, lab);
 }
 
-/// A button of the player that says what it did on the event line.
 fn action(
     w: &mut World,
     line: NodeIdx,
@@ -568,7 +519,6 @@ fn action(
     });
 }
 
-/// A canvas of fixed size named `name`.
 fn canvas(w: &mut World, parent: NodeIdx, name: &str, width: f32, height: f32) -> NodeIdx {
     let c = w.node(
         parent,
@@ -596,7 +546,6 @@ fn canvas(w: &mut World, parent: NodeIdx, name: &str, width: f32, height: f32) -
     c
 }
 
-/// Dots of `size` px at `points` inside `canvas`.
 fn dots(w: &mut World, canvas: NodeIdx, points: &[[f32; 2]], size: f32, fill: u32) {
     for &at in points {
         w.node(
@@ -614,7 +563,6 @@ fn dots(w: &mut World, canvas: NodeIdx, points: &[[f32; 2]], size: f32, fill: u3
     }
 }
 
-/// The builder of a Movement clip.
 fn builder(lab: Rc<MotionLab>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(

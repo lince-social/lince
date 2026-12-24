@@ -1,5 +1,3 @@
-//! Inventory the production declarations at build time. This is deliberately
-//! independent of the installed runtime owners, their grants and their UI.
 use quote::ToTokens;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -199,9 +197,6 @@ impl<'ast> Visit<'ast> for Selectors<'_> {
     }
 }
 
-/// Walk the actual command and read guards. In particular desktop reads
-/// are not a second copy of the presentation verbs, and the bench is a
-/// separate mailbox owner intercepted before the ordinary read dispatch.
 #[derive(Default)]
 struct Members(serde_json::Map<String, Value>);
 
@@ -266,8 +261,6 @@ fn guards(sources: &mut Sources, routes: &[(&str, &str)]) -> Value {
     json!({"declaration":paths.join(" + "), "fields":members.0})
 }
 
-/// Keep each dispatcher arm separate. Grouped alternatives share the same
-/// handler, and a wildcard never proves that a new operation is implemented.
 #[derive(Default)]
 struct Patterns(BTreeMap<String, ()>);
 impl<'a> Visit<'a> for Patterns {

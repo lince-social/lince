@@ -1,9 +1,3 @@
-//! One Fiote's page (Fiote.md "Fiotes", the sketch): who it is, what it uses, what it may touch,
-//! what it is doing, and Advanced. Name and Instructions save as they are typed, into its Record.
-//! Everything else is staged in one draft per Fiote; the save bar shows only while something is
-//! unsaved, names what, and sends the whole staged settings at once. "Saved" is said only when
-//! the Cell said so and the settings it reads back are the ones sent; otherwise the reason, and
-//! the typed values stay.
 use super::fiotes::state;
 use super::parts::{
     Choice, Choices, Chosen, EDGE, FIELD_PAD, FIELD_PAD_Y, Row, SECONDARY, action, array, ask, back,
@@ -30,24 +24,16 @@ use std::{
     sync::Arc,
 };
 
-/// The staged settings of one Fiote.
 #[derive(Clone, Default)]
 pub(super) struct Draft {
-    /// What was stored when the draft began.
     base: Value,
     base_behavior: Value,
     base_budget: String,
-    /// What is staged.
     settings: Value,
     behavior: Value,
-    /// The account of the chosen model, when the model was chosen here.
     account: Option<String>,
-    /// Context limit as typed, in KiB; empty is the model's own.
     budget: String,
-    /// What changed by itself when a model was chosen.
     notes: Vec<String>,
-    /// A folder chosen here and not saved: "name [file:…]" as granted by the picker (the adapter
-    /// resolves it), or empty for the parent's.
     folder: Option<String>,
 }
 
@@ -73,7 +59,6 @@ impl Draft {
         }
     }
 
-    /// What is staged and not saved, named as the page names it.
     pub(super) fn changes(&self) -> Vec<&'static str> {
         let differs = |key: &str| self.settings[key] != self.base[key];
         let mut out = Vec::new();
@@ -110,7 +95,6 @@ impl Draft {
     }
 }
 
-/// The context limit in bytes, or the reason it is not one.
 fn budget(typed: &str) -> Result<Option<u64>, String> {
     let typed = typed.trim();
     if typed.is_empty() {
@@ -122,7 +106,6 @@ fn budget(typed: &str) -> Result<Option<u64>, String> {
     }
 }
 
-/// Whether the settings read back are the ones sent.
 fn same(read: &Value, sent: &Value) -> bool {
     let path = |v: &Value| text(v, "directory").trim_end_matches('/').to_owned();
     ["enabled", "model", "context_budget_bytes"]
@@ -132,7 +115,6 @@ fn same(read: &Value, sent: &Value) -> bool {
         && path(read) == path(sent)
 }
 
-/// Changes the draft of `record` and tells what reads it.
 fn stage(p: &Panel, w: &mut World, record: &str, f: impl FnOnce(&mut Draft)) {
     {
         let mut drafts = p.settings.drafts.borrow_mut();
@@ -149,7 +131,6 @@ fn bump(p: &Panel, w: &mut World) {
     w.set(p.settings.edited, n.wrapping_add(1));
 }
 
-/// Reads the draft of `record` (tracked: it re-runs when a draft changes).
 fn read<R>(p: &Panel, w: &mut World, record: &str, f: impl FnOnce(&Draft) -> R) -> Option<R> {
     w.get(p.settings.edited);
     p.settings.drafts.borrow().get(record).map(f)
@@ -249,7 +230,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     bar(p, w, page, record, reset);
 }
 
-/// Leaving the page asks first when something is unsaved.
 fn leave(p: &Rc<Panel>, w: &mut World, to: Leave) {
     if super::unsaved(p, w) {
         w.set(p.settings.leave, Some(to));
@@ -258,7 +238,6 @@ fn leave(p: &Rc<Panel>, w: &mut World, to: Leave) {
     go(p, w, to);
 }
 
-/// Back to the list of Fiotes (Escape), asking first when something is unsaved.
 pub(super) fn escape(p: &Rc<Panel>, w: &mut World) {
     leave(p, w, Leave::Back);
 }
@@ -275,7 +254,6 @@ fn go(p: &Rc<Panel>, w: &mut World, to: Leave) {
     }
 }
 
-/// The Fiote's dashboard entry, from the list of every Fiote.
 fn entry(p: &Panel, w: &mut World, record: &str) -> Value {
     w.get(p.settings.list)
         .and_then(|s| {
@@ -287,12 +265,9 @@ fn entry(p: &Panel, w: &mut World, record: &str) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// A picture larger than this is not shown.
 const PICTURE_BYTES: u64 = 4 << 20;
-/// The face at the top of the page.
 const FACE: f32 = 48.;
 
-/// Its picture when it has one (a media reference the Cell gives).
 fn picture_of(
     p: &Rc<Panel>,
     w: &mut World,
@@ -309,8 +284,6 @@ fn picture_of(
     })
 }
 
-/// The face, the name with its state and next step right under it, and On with when it
-/// applies under the switch.
 fn header(
     p: &Rc<Panel>,
     w: &mut World,
@@ -432,8 +405,6 @@ fn header(
     beside(p, w, on, &["On"]);
 }
 
-/// Ready · Working · Off · Needs a provider, the same words as its row in the list, and the
-/// step that makes it ready.
 fn status_line(
     p: &Rc<Panel>,
     w: &mut World,
@@ -518,8 +489,6 @@ fn status_line(
     });
 }
 
-/// Who it is: its picture, name and instructions, saved as typed into its Record; what it
-/// inherits.
 fn who(
     p: &Rc<Panel>,
     w: &mut World,
@@ -631,7 +600,6 @@ fn who(
     });
 }
 
-/// Name and Instructions edit the Fiote's Record itself.
 fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
     let (Some(head), Some(text_field)) = (w.schema.id("head"), w.schema.id("body")) else {
         return;
@@ -733,15 +701,9 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
     });
 }
 
-/// The most lines Instructions show before they scroll inside their edge: six, so Model stays in
-/// the first view of the page at the default text size.
 const INSTRUCTIONS_LINES: f32 = 6.;
-/// Room between the Instructions edge and their text box, so the keyboard's focus ring shows.
 const RING: f32 = 4.;
 
-/// The Instructions edge: as tall as their text up to six whole lines at the theme's text size
-/// and padding (with the text box's padding, the edge's own and its border, which takes room
-/// inside the box), so the cap never cuts one of those six lines at its bottom.
 fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     let theme = w.theme_of(w.rows.item[at as usize]);
     let (font, pad) = (theme.font(), theme.padding());
@@ -754,7 +716,6 @@ fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     }
 }
 
-/// Measure the editor's wrapped paragraphs. Character counts miss real word breaks.
 fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) {
     let item = w.rows.item[frame as usize];
     let edited = w.fields[&field].changed;
@@ -783,7 +744,6 @@ fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) 
     });
 }
 
-/// The model the staged settings name, as its account lists it.
 fn model_of(p: &Panel, w: &mut World, record: &str) -> (Value, Value) {
     let accounts = w.get(p.settings.accounts);
     let Some((settings, account)) = read(p, w, record, |d| (d.settings.clone(), d.account.clone()))
@@ -817,7 +777,6 @@ fn model_of(p: &Panel, w: &mut World, record: &str) -> (Value, Value) {
     (owner.clone(), m)
 }
 
-/// What it uses: one picker of every account's models, then thinking and speed when offered.
 fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: Rc<Cell<NodeIdx>>) {
     let s = section(w, body, "What it uses");
     let (panel, rec) = (p.clone(), record.to_owned());
@@ -1016,7 +975,6 @@ fn capital(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// What it may touch: its folder, its own or inherited, and what that allows.
 fn touches(
     p: &Rc<Panel>,
     w: &mut World,
@@ -1073,21 +1031,18 @@ fn touches(
     beside(p, w, value, &["Folder"]);
 }
 
-/// The name a granted file or folder was chosen by, without its grant.
 fn chosen_name(chosen: &str) -> &str {
     chosen
         .rsplit_once(" [file:")
         .map_or(chosen, |(name, _)| name)
 }
 
-/// What this page asked the file picker for.
 #[derive(Clone, Copy)]
 enum Picking {
     Folder,
     Picture,
 }
 
-/// Opens the file picker for a folder or for one picture.
 fn choose(p: &Rc<Panel>, w: &mut World, picking: &Cell<Option<Picking>>, what: Picking) {
     if p.directory_pick.borrow().is_some() || p.entry.pick.get().is_some() {
         w.set(
@@ -1104,8 +1059,6 @@ fn choose(p: &Rc<Panel>, w: &mut World, picking: &Cell<Option<Picking>>, what: P
     w.pick_file(p.item, FileMode::Read, scope, false);
 }
 
-/// What the picker granted this page: a folder is staged; a picture is saved at once. Both go
-/// to the Cell as "name [file:…]", which the adapter resolves to the granted path.
 fn granted(p: &Rc<Panel>, w: &mut World, record: &str, picking: Rc<Cell<Option<Picking>>>) {
     let (panel, rec) = (p.clone(), record.to_owned());
     w.on_shell(Rc::new(move |w, event| match event {
@@ -1136,7 +1089,6 @@ fn granted(p: &Rc<Panel>, w: &mut World, record: &str, picking: Rc<Cell<Option<P
     }));
 }
 
-/// Whether a file by this name is a picture a face can show.
 fn image(name: &str) -> bool {
     let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
     matches!(
@@ -1145,7 +1097,6 @@ fn image(name: &str) -> bool {
     )
 }
 
-/// Gives the Fiote picture `chosen`, or takes its picture away.
 fn picture(p: &Rc<Panel>, w: &mut World, record: &str, chosen: Option<String>) {
     let note = p.settings.note;
     let removed = chosen.is_none();
@@ -1169,8 +1120,6 @@ fn picture(p: &Rc<Panel>, w: &mut World, record: &str, chosen: Option<String>) {
     );
 }
 
-/// What it is doing: one list, newest first, of its runs, its assigned work and what it asked
-/// others; each with its state and the one step it takes.
 fn doing(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo<Value>) {
     let s = section(w, body, "What it is doing");
     let work = w.memo(move |w| {
@@ -1242,7 +1191,6 @@ fn doing(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo
     });
 }
 
-/// A run's or a task's state in words.
 fn said(state: &str) -> &'static str {
     match state {
         "queued" | "waiting" | "pending" => "Waiting",
@@ -1386,7 +1334,6 @@ fn items(
     }
 }
 
-/// Advanced: the context limit, the identifiers, and Delete with why it cannot happen.
 fn advanced(
     p: &Rc<Panel>,
     w: &mut World,
@@ -1472,8 +1419,6 @@ fn advanced(
     });
 }
 
-/// The save bar: only while something is unsaved, naming what; and the question asked before
-/// leaving unsaved changes.
 fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<u64>) {
     let foot = w.node(
         page,
@@ -1577,7 +1522,6 @@ fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<
     });
 }
 
-/// Drops what is staged: the page shows what is stored again.
 fn discard(p: &Rc<Panel>, w: &mut World, record: &str, reset: Signal<u64>) {
     if let Some(d) = p.settings.drafts.borrow_mut().get_mut(record) {
         *d = Draft::new(&d.base, &d.base_behavior);
@@ -1588,8 +1532,6 @@ fn discard(p: &Rc<Panel>, w: &mut World, record: &str, reset: Signal<u64>) {
     bump(p, w);
 }
 
-/// One save of a Fiote's staged settings: the account and model, then every setting at once,
-/// then what it inherits and whether assigned work starts by itself.
 struct Job {
     panel: Rc<Panel>,
     record: String,
@@ -1597,7 +1539,6 @@ struct Job {
     budget: Option<u64>,
     then: Option<Leave>,
     reset: Signal<u64>,
-    /// What the Cell said when it stored the settings, and the folder.
     configured: RefCell<String>,
     moved: RefCell<String>,
 }
@@ -1705,7 +1646,6 @@ fn configure_step(job: Rc<Job>, w: &mut World, after: Option<Value>) {
     );
 }
 
-/// The folder goes on its own: the adapter resolves the picker's grant to its path.
 fn folder_step(job: Rc<Job>, w: &mut World) {
     let Some(folder) = job.draft.folder.clone() else {
         return behavior_step(job, w);

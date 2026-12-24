@@ -1,5 +1,3 @@
-//! Edit the coupling separately from assembly mates. Inspect a proposed
-//! pair before connecting it. Saved references survive device renumbering.
 pub(in crate::driver::ailuros_project) mod external;
 pub(in crate::driver::ailuros_project) mod native;
 pub(crate) use native::coupled_detail;

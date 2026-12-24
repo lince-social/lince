@@ -1,5 +1,3 @@
-//! Discovery request deadlines and bounded pages of artifact hints.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -58,11 +56,6 @@ pub struct Page {
 }
 
 impl Page {
-    /// Verify that the page answers the original request within its freshness and size limits.
-    ///
-    /// # Errors
-    ///
-    /// The request is invalid, or the page is misbound or exceeds its limits.
     pub fn validate(&self, request: &Request, now: i64) -> Result<(), String> {
         request.validate(now)?;
         if self.id != request.id

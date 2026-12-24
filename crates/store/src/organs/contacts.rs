@@ -8,7 +8,6 @@ use super::{
 };
 use crate::{StoreError, records};
 
-/// The stored Organ contact, including sync settings and delivery cursors.
 #[derive(Debug, Clone)]
 pub struct Contact {
     pub record_uid: String,
@@ -38,7 +37,6 @@ pub struct Contact {
     pub mailed_at: Option<String>,
 }
 
-/// Ensures the contact and its backing Organ Record exist.
 pub async fn add_contact(
     pool: &SqlitePool,
     uid: &str,
@@ -75,7 +73,6 @@ pub async fn add_contact(
     Ok(uid.to_string())
 }
 
-/// Stores the contact trust classification.
 pub async fn set_trust(pool: &SqlitePool, organ_uid: &str, trust: &str) -> Result<(), StoreError> {
     query("UPDATE organ_contact SET trust = ? WHERE record_uid = ?")
         .bind(trust)
@@ -85,7 +82,6 @@ pub async fn set_trust(pool: &SqlitePool, organ_uid: &str, trust: &str) -> Resul
     Ok(())
 }
 
-/// Sets contact proximity and schedules its shared Protein for reconsideration.
 pub async fn set_proximity(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -99,7 +95,6 @@ pub async fn set_proximity(
     Ok(())
 }
 
-/// Sets independent outgoing and incoming sync permissions.
 pub async fn set_sync_policy(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -109,7 +104,6 @@ pub async fn set_sync_policy(
     set_sync_schedule(pool, organ_uid, sync_out, sync_in, None).await
 }
 
-/// Changes feed direction and, when supplied, the contact's catch-up interval atomically.
 pub async fn set_sync_schedule(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -127,7 +121,6 @@ pub async fn set_sync_schedule(
     Ok(())
 }
 
-/// Sets the outbound property scope and advances its version.
 pub async fn set_contact_scope(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -143,7 +136,6 @@ pub async fn set_contact_scope(
     .await
 }
 
-/// Sets the inbound property scope and advances its version.
 pub async fn set_contact_accept_scope(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -234,7 +226,6 @@ fn map_contact(row: SqliteRow) -> Result<Contact, StoreError> {
     })
 }
 
-/// Marks whether the contact still needs an introduction.
 pub async fn set_pending_introduction(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -248,7 +239,6 @@ pub async fn set_pending_introduction(
     Ok(())
 }
 
-/// Lists contacts awaiting an introduction with known transport nodes.
 pub async fn pending_introductions(pool: &SqlitePool) -> Result<Vec<Contact>, StoreError> {
     query(contact_select!(
         "WHERE c.pending_introduction = 1 AND c.node_id IS NOT NULL"
@@ -260,7 +250,6 @@ pub async fn pending_introductions(pool: &SqlitePool) -> Result<Vec<Contact>, St
     .collect()
 }
 
-/// Removes the contact and its dependent local storage.
 pub async fn forget_contact(pool: &SqlitePool, organ_uid: &str) -> Result<(), StoreError> {
     for child in [
         "DELETE FROM fact_concept WHERE fact_uid IN (SELECT uid FROM fact WHERE record_uid = ?)",
@@ -281,7 +270,6 @@ pub async fn forget_contact(pool: &SqlitePool, organ_uid: &str) -> Result<(), St
     Ok(())
 }
 
-/// Updates the contact's displayed Record title.
 pub async fn rename_contact(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -296,7 +284,6 @@ pub async fn rename_contact(
     Ok(())
 }
 
-/// Sets or clears the contact's transport node ID.
 pub async fn set_node_id(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -310,7 +297,6 @@ pub async fn set_node_id(
     Ok(())
 }
 
-/// Looks up a contact by transport node ID.
 pub async fn contact_by_node_id(
     pool: &SqlitePool,
     node_id: &str,
@@ -324,13 +310,11 @@ pub async fn contact_by_node_id(
 }
 
 impl Contact {
-    /// Decodes the saved delivery mode with an automatic fallback.
     pub fn delivery(&self) -> Delivery {
         Delivery::from_mode(&self.mode)
     }
 }
 
-/// Sets the contact's shared Protein and resets the observed cursor.
 pub async fn set_contact_share_protein(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -347,7 +331,6 @@ pub async fn set_contact_share_protein(
     Ok(())
 }
 
-/// Reads one Organ contact and its current settings.
 pub async fn contact(pool: &SqlitePool, organ_uid: &str) -> Result<Option<Contact>, StoreError> {
     query(contact_select!("WHERE c.record_uid = ?"))
         .bind(organ_uid)
@@ -357,7 +340,6 @@ pub async fn contact(pool: &SqlitePool, organ_uid: &str) -> Result<Option<Contac
         .transpose()
 }
 
-/// Lists Organ contacts in backing Record creation order.
 pub async fn contacts(pool: &SqlitePool) -> Result<Vec<Contact>, StoreError> {
     query(contact_select!("ORDER BY r.created_at"))
         .fetch_all(pool)

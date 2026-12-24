@@ -1,7 +1,3 @@
-//! One dispatch intent per private binding revision. A binding cannot
-//! start a second decision until its predecessor has a durable sequence,
-//! receipt and checkpointed head. Reusing this file therefore never
-//! overwrites the only evidence of an attempted effect.
 use super::*;
 use sha2::{Digest as _, Sha256};
 
@@ -41,8 +37,6 @@ impl Private {
             .map_err(error)
     }
 
-    /// The binding lock is held from admission through the owner response.
-    /// The effect may start only after sync_data and a new freshness check.
     pub(in crate::geist) fn dispatch_intent(&self, t: &Trace) -> Result<(), String> {
         if !is_attempt(t) {
             return Err("Expected a single private native attempt".into());

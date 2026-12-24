@@ -1,5 +1,3 @@
-//! A Record's ordered rules choose one of its programs. Draft actions update the same
-//! catalog held by the code editor. Applying an extension remains a separate user action.
 use super::{Castle, Draft, MAX_CATALOG, catalog::field};
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
 use lince_controls::look;

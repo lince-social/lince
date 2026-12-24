@@ -1,13 +1,3 @@
-//! Workspace stage 043: Observe and Follow on ordinary selections, as pure tests (no Stage, no
-//! GPU), in stage 023's room with stage 023's navigator. The subjects are
-//! `navigate::observe::moving_box` (no viewpoint: the bounds anchor) going round `circuit`, and
-//! `navigate::observe::lamp` (a declared viewpoint).
-//!
-//! The check: follow the moving box, release it and compare its source and pose with the initial
-//! state; lose the subject, and lose access to it. Also: Observe from a declared viewpoint and
-//! from the bounds anchor, object- and world-relative; an observed subject at rest moves nothing;
-//! the navigation input is held while looking.
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{Coordinate, Definition, DefinitionKind, Document, Placement, Pose};
@@ -23,16 +13,13 @@ use lince_wire::screen::command;
 use lince_world::camera::Camera;
 use lince_world::math::{DVec3, Vec3};
 
-/// One frame at 60 Hz, ns.
 const FRAME_NS: u64 = 16_666_667;
 
-/// The angle between the camera's view and the direction to `at`.
 fn off_axis(c: &Camera, at: DVec3) -> f64 {
     let to = (at - c.pos).as_vec3().normalize_or_zero();
     f64::from(c.forward().dot(to).clamp(-1.0, 1.0).acos())
 }
 
-/// A navigator flying at the room's start, looking at the item.
 fn flying() -> Navigator {
     let start = room::START;
     let at = room::item().at;
@@ -51,8 +38,6 @@ fn flying() -> Navigator {
     nav
 }
 
-/// A document holding the box's occurrence where it was accepted: the source the following
-/// must leave alone.
 fn box_source() -> (Document, SlotId) {
     let part = RevisionId::generate();
     let slot = SlotId::generate();

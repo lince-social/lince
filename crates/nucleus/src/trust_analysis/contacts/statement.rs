@@ -1,5 +1,3 @@
-//! Contact disclosure terms and their public identifiers.
-
 use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
@@ -89,11 +87,6 @@ impl Statement {
             .map_err(|error| error.to_string())
     }
 
-    /// Identify the unordered pair without collapsing Person and Organ identities.
-    ///
-    /// # Errors
-    ///
-    /// The disclosure is invalid or its endpoint identities cannot be encoded.
     pub fn relation(&self) -> Result<CanonicalHash, String> {
         self.validate()?;
         canonical_hash("lince.contact-disclosure.relation.v1", &self.endpoints())

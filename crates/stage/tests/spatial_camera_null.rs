@@ -1,10 +1,3 @@
-//! The 3D camera's controller (the 3D workstream's DW-18, on the shell's DS-68 input) on a Stage
-//! with no GPU: held fly keys move the camera and its sphere slides along a wall; edit mode flies
-//! through; a start inside geometry with nowhere free opens edit mode with the product's message,
-//! once; a look drag turns at 0.005 rad per px; a focus that follows docks the camera in front of
-//! the face, after which the output rests (before, a follow on a 3D view kept it composing every
-//! vblank), and a look drag lets the follow go.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
@@ -23,13 +16,11 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Evdev codes and keysyms of the keys the tests press.
 const KEY_W: u32 = 17;
 const KEY_A: u32 = 30;
 const XK_W: u32 = 0x77;
 const XK_A: u32 = 0x61;
 
-/// The colliders of the first tests: the ground, and a wall whose south face is at y = −190.
 fn wall() -> Colliders {
     let mut c = Colliders {
         ground: Some(Field::default()),
@@ -44,8 +35,6 @@ fn wall() -> Colliders {
     c
 }
 
-/// A solid block of boxes 40 units apart, ±420 units around (0, 0, 1000): a camera inside can
-/// neither be pushed out nor find one of C9.6's candidates.
 fn block() -> Colliders {
     let mut c = Colliders::default();
     for i in -10..=10 {
@@ -63,9 +52,6 @@ fn block() -> Colliders {
     c
 }
 
-/// One output of 800 × 480; canvas view 0 shows workspace C in 3D over a World of no objects
-/// whose camera colliders are `colliders`, through a camera at `pos` looking north; a card
-/// stands upright at (0, −600, 150) facing south. `W` and `A` fly forward and left.
 fn start(colliders: Colliders, pos: DVec3) -> (StageHandle, ContentEnds, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -134,7 +120,6 @@ fn pointer(stage: &mut StageHandle, pos: [f64; 2], kind: PointerCtl) {
     });
 }
 
-/// Holds `code` for `ms` milliseconds, the pointer over the canvas.
 fn hold(stage: &mut StageHandle, codes: &[u32], ms: u64) {
     pointer(stage, [400.0, 240.0], PointerCtl::Motion);
     for &c in codes {
@@ -146,7 +131,6 @@ fn hold(stage: &mut StageHandle, codes: &[u32], ms: u64) {
     }
 }
 
-/// Waits until `pred` holds for the camera.
 fn wait_camera(stage: &mut StageHandle, what: &str, pred: impl Fn(&Camera) -> bool) -> Camera {
     let deadline = Instant::now() + PATIENCE;
     loop {
@@ -198,10 +182,6 @@ fn fly_keys_move_the_camera_and_its_sphere_slides_along_a_wall_edit_mode_flies_t
     stage.stop().expect("clean stop");
 }
 
-/// C9.6's check before edit mode ends (`WorldCtl::MayLeaveEdit`, which shell's
-/// `set_edit_mode(false)` asks first): a camera inside a wall moves to the first free candidate and
-/// edit mode may end; a camera inside a solid block, with no candidate free, keeps edit mode and
-/// Content hears the product's message; a clear camera stays where it is.
 #[test]
 fn leaving_edit_mode_moves_a_camera_out_of_geometry_or_stays_with_the_products_message() {
     let ask = |stage: &mut StageHandle| -> bool {
@@ -245,9 +225,6 @@ fn leaving_edit_mode_moves_a_camera_out_of_geometry_or_stays_with_the_products_m
     stage.stop().expect("clean stop");
 }
 
-/// DW-25 through shell's `set_edit_mode` (DS-80): turning edit mode off with the camera inside a
-/// wall moves it clear and normal mode follows; inside a solid block edit mode stays on and Content
-/// hears the product's message instead of the mode's change.
 #[test]
 fn edit_mode_off_tests_the_camera_first() {
     fn events(content: &mut ContentEnds, mut done: impl FnMut(&UiEvent) -> bool) -> Vec<UiEvent> {

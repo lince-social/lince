@@ -1,60 +1,27 @@
-//! Where the GPU memory of this process goes (render's memory audit, DR-66): every
-//! `vkAllocateMemory` of the GPU layer is counted under the owner that asked for it, so a
-//! measurement can split what the kernel accounts to the device (DRM fdinfo `drm-total-*`) into
-//! the Stage's owners and the driver's own (its state pools, command batches, descriptor pools,
-//! shader binaries, a nested host's swapchain: everything the driver allocates for itself).
-//!
-//! Counted when memory is allocated and freed, never per frame: an allocation is rare and already
-//! costs a kernel call, so two relaxed atomic adds are nothing beside it. Process-wide: the proof's
-//! synthetic programs have devices of their own and count under [`Owner::ProofPrograms`]. The 3D
-//! world's layer images are allocated by its own code and are not counted (they appear in the
-//! driver's share).
-
 use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Who asked for a piece of GPU memory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Owner {
-    /// The staging ring of the frames in flight (`gpu::staging`).
     Staging,
-    /// Arena blocks of prims (`gpu::arena`): the Stage's own and Content's.
     Arena,
-    /// The append-only tables: styles, font instances, glyph info.
     AppendTables,
-    /// The mutable tables: roots, inners, clips, surfaces and the text tables.
     Tables,
-    /// The glyph atlas's pages.
     Atlas,
-    /// Content's pictures, their mips included.
     Pictures,
-    /// Upload buffers of pictures, freed once their copies have completed.
     PictureUploads,
-    /// The Stage's copies of shared-memory windows.
     WindowCopies,
-    /// Upload buffers of shared-memory windows.
     WindowUploads,
-    /// The headless host's output images.
     Targets,
-    /// Capture images and their read-back buffers.
     Capture,
-    /// Scan-out images the KMS host shows.
     Scanout,
-    /// Program buffers imported from dmabufs: the program's memory, which the kernel also counts
-    /// to the device that imported it.
     Imported,
-    /// The 3D world's buffers (meshes, objects, materials, splats).
     World,
-    /// The empty texture, read-back buffers of tests, anything else.
     Other,
-    /// The proof's synthetic programs (devices of their own).
     ProofPrograms,
-    /// The free space of the shared blocks small buffers take their ranges from (DR-69).
     BlockFree,
-    /// The same, of the blocks of small images.
     BlockFreeImages,
-    /// The same, of the blocks of upload buffers.
     BlockFreeUploads,
 }
 
@@ -81,7 +48,6 @@ impl Owner {
         Owner::BlockFreeUploads,
     ];
 
-    /// The name used in measurement records.
     pub fn name(self) -> &'static str {
         match self {
             Owner::Staging => "staging",
@@ -106,13 +72,10 @@ impl Owner {
         }
     }
 
-    /// Whether the memory belongs to the Stage's own device (the proof's programs have theirs).
     pub fn on_stage_device(self) -> bool {
         self != Owner::ProofPrograms
     }
 
-    /// The owner of an allocation made through [`super::Buffer::new`] without one: the 3D
-    /// world's code (`gpu/world*`) by where it was called from, anything else [`Owner::Other`].
     pub(crate) fn of_caller(at: &std::panic::Location<'_>) -> Owner {
         if at.file().contains("gpu/world") {
             Owner::World
@@ -124,13 +87,10 @@ impl Owner {
 
 const N: usize = Owner::ALL.len();
 
-/// The most the staging ring's frames in flight have held at once, bytes (`gpu::staging`).
 #[cfg(feature = "measure")]
 pub static STAGING_PEAK: AtomicU64 = AtomicU64::new(0);
-/// The most one frame took from the staging ring, bytes.
 #[cfg(feature = "measure")]
 pub static STAGING_FRAME_PEAK: AtomicU64 = AtomicU64::new(0);
-/// Times the staging ring was replaced by a larger or a smaller one (render's DR-70).
 #[cfg(feature = "measure")]
 pub static STAGING_RESIZES: AtomicU64 = AtomicU64::new(0);
 
@@ -148,7 +108,6 @@ static LEDGER: Ledger = Ledger {
     allocations: [const { AtomicU64::new(0) }; N],
 };
 
-/// One counted allocation, given back when dropped. Held beside the memory it counts.
 #[derive(Debug)]
 pub(crate) struct Counted {
     owner: Owner,
@@ -156,7 +115,6 @@ pub(crate) struct Counted {
 }
 
 impl Counted {
-    /// Counts `bytes` (the allocation's size, padding included) under `owner`.
     pub(crate) fn new(owner: Owner, bytes: u64) -> Counted {
         let i = owner as usize;
         let now = LEDGER.bytes[i]
@@ -177,21 +135,15 @@ impl Drop for Counted {
     }
 }
 
-/// What one owner holds now.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct OwnerUse {
     pub owner: Owner,
-    /// Bytes held now.
     pub bytes: u64,
-    /// Allocations held now.
     pub count: u64,
-    /// The most this owner has held at once.
     pub peak_bytes: u64,
-    /// Allocations made so far.
     pub allocations: u64,
 }
 
-/// Every owner that has ever allocated, with what it holds now.
 pub fn snapshot() -> Vec<OwnerUse> {
     Owner::ALL
         .iter()
@@ -209,8 +161,6 @@ pub fn snapshot() -> Vec<OwnerUse> {
         .collect()
 }
 
-/// The shared blocks' free space of kind `kind` (one of the `BlockFree` owners) changed by `delta`
-/// bytes (a block made or freed, a range taken or given back: `gpu::heap`).
 pub(crate) fn block_free(kind: Owner, delta: i64) {
     let i = kind as usize;
     if delta >= 0 {
@@ -223,7 +173,6 @@ pub(crate) fn block_free(kind: Owner, delta: i64) {
     }
 }
 
-/// Bytes held now by the owners on the Stage's device (all but the proof's programs).
 pub fn stage_device_bytes(uses: &[OwnerUse]) -> u64 {
     uses.iter()
         .filter(|u| u.owner.on_stage_device())
@@ -231,8 +180,6 @@ pub fn stage_device_bytes(uses: &[OwnerUse]) -> u64 {
         .sum()
 }
 
-/// The allocator's heap (glibc's `mallinfo2`, every arena), KiB: what live allocations hold, what
-/// it keeps free inside its arenas, and the large blocks it mapped on their own.
 #[cfg(feature = "measure")]
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct HeapStat {
@@ -261,8 +208,6 @@ unsafe extern "C" {
     fn mallinfo2() -> Mallinfo2;
 }
 
-/// Reads the allocator's heap (here because the GPU layer is the crate's one place with unsafe
-/// code: a plain FFI call).
 #[cfg(feature = "measure")]
 pub fn heap() -> HeapStat {
     // SAFETY: glibc's `mallinfo2` (2.33 and later) takes no arguments, returns a plain struct by
@@ -278,10 +223,6 @@ pub fn heap() -> HeapStat {
     }
 }
 
-/// With `LINCE_STAGE_MEMORY_REPORT=<file>` set, a thread of its own rewrites that file every two
-/// seconds with the ledger, the heap, resident memory by mapping and the process's DRM clients:
-/// how a session of any program embedding the Stage (lince-interface) is audited (DR-66). Without it,
-/// nothing runs. Started once per process, by the first device.
 #[cfg(feature = "measure")]
 pub(crate) fn report_from_env() {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -345,10 +286,6 @@ mod tests {
         assert!(!Owner::ProofPrograms.on_stage_device() && Owner::Atlas.on_stage_device());
     }
 
-    /// The driver's own memory by the Stage object that made it need it (DR-66): the kernel's
-    /// count of the process's GPU memory (DRM fdinfo) around each step of the Stage's start, less
-    /// what the ledger counted in that step. A measurement on the real GPU: run it alone
-    /// (`--ignored --nocapture the_driver_s_memory_by_step`).
     #[test]
     #[cfg(feature = "measure")]
     #[ignore = "a measurement on the real GPU; build with --features measure"]
@@ -487,11 +424,6 @@ mod tests {
         }
     }
 
-    /// How the driver lays out and backs a picture (render's round 11): a 256 px picture with its
-    /// mips as the Stage makes it, and the variants that may leave out its compression (CCS) — the
-    /// memory requirements (size, alignment) and the driver's own memory per picture (its private
-    /// buffer object per image), over 64 pictures each. A measurement on the real GPU, with the
-    /// hang watcher: `--ignored --nocapture pictures_by_creation`.
     #[test]
     #[cfg(feature = "measure")]
     #[ignore = "a measurement on the real GPU; build with --features measure"]

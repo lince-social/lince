@@ -1,13 +1,7 @@
-//! B12 small-strain isotropic static elasticity on an aligned prismatic part.
-//! Retain the source face/material identities, tensor units and mesh indices at
-//! every result. Linear work/energy and support reactions are independently observable.
 mod element;
 mod grid;
 mod multigrid;
-/// The mount study of Ailuros 07 over the part's own named regions, behind a bounded job. The
-/// pinned fixture below stays the control.
 pub mod study;
-/// Selected solid studies on the same incompatible-mode bricks as the controls.
 pub mod selected;
 use grid::{Grid, SIZE};
 use multigrid::Hierarchy;
@@ -92,8 +86,6 @@ pub struct Solved {
     pub cell_stress_pa: Vec<[f64; 6]>,
 }
 impl Solved {
-    /// Timoshenko estimate for the rectangular cantilever with an end force.
-    /// The original bending-only reference remains the acceptance check.
     pub fn shear_inclusive_tip_m(&self) -> Option<f64> {
         if self.setup.case != Case::Cantilever {
             return None;
@@ -110,7 +102,6 @@ impl Solved {
             && self.residual < 1e-6
             && (self.reaction_n + self.setup.load_n).abs() <= self.setup.load_n.abs() * 1e-6
     }
-    /// Nodes and cell centroids are in the source frame. x is the fastest index.
     pub fn coordinate_m(&self, id: usize, cell: bool) -> Option<[f64; 3]> {
         let n = self.mesh.map(|v| if cell { v } else { v + 1 });
         if id >= n.iter().product::<usize>() {

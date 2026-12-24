@@ -1,41 +1,3 @@
-//! The Record components' typed queries and actions (`lince_records::{queries, actions}`), answered
-//! by the adapter (`main`'s one-off for the Records workstream, 27 November).
-//!
-//! - **`record {id}`**: one Record, live, through the adapter's ordinary watched path: a Protein of
-//!   `uid_eq` asking for the subscription's fields, so the backend's revisioned rows, windows and
-//!   patches serve it like any Area's query (transport DECISIONS-BUS D3).
-//! - **`people matching: {text}`**: People — Records of kind person — whose title or slug contains
-//!   the text, ignoring case, by title, at most `queries::PEOPLE` (RV41 changed). Computed
-//!   (`super::computed`).
-//! - **`extensions of record {id}` / `extension schemas`**: the backend's extension inspection, one
-//!   row per pair of Record and schema with an identity of its own (`ext:{record}:{schema}`, or
-//!   `ext:{schema}` without a Record), so two Records' values never share a cell (RE-17). Computed.
-//! - **`find records: {json}`**: the Records a creation form's fields match (RC25, RC30): for each
-//!   condition the field's text (trimmed, lower-cased) appears in the Record's value; by title;
-//!   every match (the form's window takes the first `queries::FIND` in full, RC34). Computed.
-//! - **`pick records: {text}` / `pick concepts: {text}`**: what a picker lists (RX66–RX67 changed):
-//!   Records whose title or slug contains the text, by title, or concepts whose name contains it
-//!   (the exact name first, then names that start with it), at most `queries::PICKS`. Computed.
-//! - **`record reference: {text}`**: the Record a typed identity or slug names (RX20), one row or
-//!   none. Computed.
-//! - **Writes of `schema_values`**: `RecordExtensions::Apply` with the revisions the editor read
-//!   (RX46, RX49).
-//! - **`RecordAction::Assign`**: the assignment meaning's assertion added or retracted through the
-//!   edit journal (RV42); **`RecordAction::Create`**: one creation from the form's draft, its
-//!   identity fixed when the form opened (RC49–RC54).
-//! - **The `assignees` field** of every row: each person's Record id added, since Content keys
-//!   people by id (RE-15).
-//! - **The run `RecordsRun::Protein`** (a Protein Castle's "Run", PC39–PC49): the query checked and
-//!   its meanings resolved by the backend's vocabulary (`BindQuery`), then its rows, read again
-//!   when the Cell's data changes (at once after a quiet second, else once a second), each result
-//!   that differs reported as the run's partial result, until Stop.
-//! - **`RecordAction::SaveProtein`**: the backend's `SaveProtein` (PC67–PC70); its receipt carries
-//!   the stored query, the saved Protein's Record and the warnings.
-//!
-//! A Record query names its Records by Content's ids; a Record this run has not seen yet has no
-//! uid here, and its query answers with no rows (the view shows the Record unavailable). The
-//! Program interns a saved view's uid when it declares it (`crate::records`).
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -54,30 +16,18 @@ use crate::bus::{
 };
 use crate::fields;
 
-/// The `assignees` field (the Records' range, 63–79).
 pub static ASSIGNEES: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("assignees"));
-/// The `schema_values` field: a write of it applies or hides a schema's values (RE-17).
 static SCHEMA_VALUES: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("schema_values"));
 
-/// Refused when the assignment meaning is not bound (RV42).
 const NO_ASSIGNMENT: &str = "Assignment meaning unavailable; inspect feature meanings";
 
-/// A query of the Record components the adapter computes.
 pub enum Computed {
-    /// No rows: a Record this run has not seen.
     Empty,
-    /// People whose title or slug contains `text` (lower-cased, trimmed).
     People { text: String },
-    /// The schemas a Record (its uid) may use, or every schema without one; `uids` makes the
-    /// schemas' ids.
     Extensions {
         record: Option<String>,
         uids: Arc<Mutex<Interner>>,
     },
-    /// The schemas Record `uid` of Organ `organ` may use, read in that Organ through the session
-    /// this Cell holds with it (its card on a Kanban reading that Organ, "Extensions…"); the
-    /// schemas' ids are scoped to `source` (`organ/<organ>`), and each pair's uid names the Organ
-    /// (`ext:<organ>/<record>:<schema>`) so a write goes back to it.
     RemoteExtensions {
         sessions: super::sync::Sessions,
         organ: String,
@@ -85,26 +35,19 @@ pub enum Computed {
         source: Arc<str>,
         uids: Arc<Mutex<Interner>>,
     },
-    /// A creation form's conditions: field name and its text (lower-cased, trimmed, not blank);
-    /// and what else narrows its matches (RC26–RC29).
     Find {
         conditions: Vec<(String, String)>,
         narrow: queries::Narrow,
     },
-    /// A picker's Records or concepts whose name contains `text` (lower-cased, trimmed).
     Pick { what: Pick, text: String },
-    /// The Record a typed reference names (trimmed, without a leading "@").
     Reference { text: String },
 }
 
 impl Query for Computed {
-    /// Every computed result follows the data; nothing changes an empty one.
     fn concerns(&self, event: &Event<'_>, _rows: Option<&[J]>) -> bool {
         !matches!(self, Computed::Empty | Computed::RemoteExtensions { .. }) && event.data()
     }
 
-    /// Another Organ's schemas are read again on a `Resync`: the remote cards ask so when that
-    /// Organ's Record's extension values changed (`canvas_host::kanban::remote_cards`).
     fn remote(&self) -> bool {
         matches!(self, Computed::RemoteExtensions { .. })
     }
@@ -246,7 +189,6 @@ impl Query for Computed {
     }
 }
 
-/// The fields a creation form's conditions may name (RC25).
 const FIND_FIELDS: [&str; 7] = [
     "head",
     "body",
@@ -257,7 +199,6 @@ const FIND_FIELDS: [&str; 7] = [
     "estimate_min",
 ];
 
-/// Records matching `filter`, by title, with `head` and the `fields` asked.
 async fn records(engine: &engine::Engine, filter: &J, fields: &[&str]) -> Result<Vec<J>, String> {
     let mut asked = vec!["uid", "head"];
     for f in fields {
@@ -271,7 +212,6 @@ async fn records(engine: &engine::Engine, filter: &J, fields: &[&str]) -> Result
         .map_err(|e| format!("Records unavailable: {e}"))
 }
 
-/// A value as a condition reads it: text lower-cased, numbers as written (RC25).
 fn text_of(v: Option<&J>) -> Option<String> {
     match v? {
         J::String(s) => Some(s.to_lowercase()),
@@ -280,12 +220,10 @@ fn text_of(v: Option<&J>) -> Option<String> {
     }
 }
 
-/// A row as the Record components' lists show it: identity, title, slug.
 fn listed(r: &J) -> J {
     json!({ "uid": r.get("uid"), "head": r.get("head"), "slug": r.get("slug") })
 }
 
-/// The rows whose title or slug contains `text`, in the query's order, at most `max` (RV41, RX66).
 fn named(rows: &[J], text: &str, max: u32) -> Vec<J> {
     let hit = |r: &J, k: &str| text_of(r.get(k)).is_some_and(|v| v.contains(text));
     rows.iter()
@@ -295,8 +233,6 @@ fn named(rows: &[J], text: &str, max: u32) -> Vec<J> {
         .collect()
 }
 
-/// Concepts as a picker lists them (RX67): the one named exactly `text` first, then those whose
-/// name starts with it, then the rest, each by name; at most [`queries::PICKS`]; `uid`, `name`.
 fn concepts(rows: &[J], text: &str) -> Vec<J> {
     let mut found: Vec<(String, J)> = rows
         .iter()
@@ -318,9 +254,6 @@ fn concepts(rows: &[J], text: &str) -> Vec<J> {
         .collect()
 }
 
-/// The rows every condition matches, in the query's order (RC25, RC30): every one of them, so
-/// the form can say how many there are; its window takes the first hundred in full (RC34). A
-/// condition on a field the form does not offer matches nothing.
 #[cfg(test)]
 fn found(rows: &[J], conditions: &[(String, String)]) -> Vec<J> {
     narrowed(
@@ -331,9 +264,6 @@ fn found(rows: &[J], conditions: &[(String, String)]) -> Vec<J> {
     )
 }
 
-/// [`found`], narrowed also by the form's assertions and its assignee and work-log rows
-/// (RC27–RC29); `names` gives a Record's title and slug, or a concept's name, by identity, in
-/// lower case.
 fn narrowed(
     rows: &[J],
     conditions: &[(String, String)],
@@ -352,13 +282,10 @@ fn narrowed(
         .collect()
 }
 
-/// Whether `value` contains `query` (text ignoring case, numbers as written); a blank query asks
-/// nothing.
 fn holds(value: Option<&J>, query: &str) -> bool {
     query.is_empty() || text_of(value).is_some_and(|v| v.contains(query))
 }
 
-/// [`holds`], or the thing the identity in `value` names contains `query` ("@" ignored).
 fn names_it(value: Option<&J>, query: &str, names: &HashMap<String, String>) -> bool {
     holds(value, query)
         || value
@@ -367,9 +294,6 @@ fn names_it(value: Option<&J>, query: &str, names: &HashMap<String, String>) -> 
             .is_some_and(|name| name.contains(query.trim_start_matches('@')))
 }
 
-/// Whether Record row `r` has, for each assertion asked, one of its own matching every part
-/// given (RC27); for each assignee text, an assignee whose identity, title or slug contains it
-/// (RC28); for each work-log row, a work log whose start and end contain its texts (RC29).
 fn related(r: &J, narrow: &queries::Narrow, names: &HashMap<String, String>) -> bool {
     let list = |key: &str| {
         r.get(key)
@@ -402,8 +326,6 @@ fn related(r: &J, narrow: &queries::Narrow, names: &HashMap<String, String>) -> 
         })
 }
 
-/// The title and slug of every Record and the name of every concept, by identity, in lower case:
-/// what a target, a unit or an assignee typed by name is found by (RC27, RC28).
 async fn labels(engine: &engine::Engine) -> Result<HashMap<String, String>, String> {
     let mut names: HashMap<String, String> = records(engine, &json!([]), &["slug"])
         .await?
@@ -434,9 +356,6 @@ async fn labels(engine: &engine::Engine) -> Result<HashMap<String, String>, Stri
     Ok(names)
 }
 
-/// One row per schema of `inspection` (RE-17): `name`, the definition as JSON in `schema` (its
-/// `id` from `id_of`; each preset with the names of its concept, target and unit) and the
-/// Record's values as JSON in `schema_values` (null without a Record).
 fn extension_rows(
     inspection: &nucleus::record_extension::Inspection,
     mut id_of: impl FnMut(&str) -> RecordId,
@@ -480,17 +399,14 @@ fn extension_rows(
         .collect()
 }
 
-/// Whether `field` is one the Record components write themselves (`Adapter::records_write`).
 pub fn writes(field: FieldId) -> bool {
     Some(field) == *SCHEMA_VALUES
 }
 
-/// The Record and schema of a pair's row identity (`ext:{record}:{schema}`).
 fn pair_of(uid: &str) -> Option<(&str, &str)> {
     uid.strip_prefix("ext:")?.split_once(':')
 }
 
-/// The Protein of one Record (RV8), asking for `demand`'s fields (every field when it names none).
 fn record_protein(uid: &str, demand: &SubDemand) -> Arc<str> {
     let mut q = json!({ "source": "record", "where": [{ "uid_eq": uid }], "limit": 1 });
     if !demand.fields.is_empty() {
@@ -507,7 +423,6 @@ fn record_protein(uid: &str, demand: &SubDemand) -> Arc<str> {
     Arc::from(q.to_string())
 }
 
-/// The people of an `assignees` value, each with its Record id (`id`) beside its uid (RE-15).
 pub fn assignees(items: &[J], interner: &mut Interner) -> Value {
     let list: Vec<J> = items
         .iter()
@@ -524,8 +439,6 @@ pub fn assignees(items: &[J], interner: &mut Interner) -> Value {
     Value::Text(Arc::from(J::Array(list).to_string()))
 }
 
-/// What a write of a pair's `schema_values` asks (RX46, RX49): its values (none when hiding), whether
-/// to hide, the values' revision the editor read and the schema's, when it says.
 fn extension_write(text: &str) -> Result<(BTreeMap<String, J>, bool, u64, Option<u64>), Arc<str>> {
     let j: J = serde_json::from_str(text)
         .map_err(|_| Arc::<str>::from("These values could not be read"))?;
@@ -546,10 +459,6 @@ fn extension_write(text: &str) -> Result<(BTreeMap<String, J>, bool, u64, Option
     ))
 }
 
-/// The creation of a form's draft (RC49–RC54): title and description as typed, slug and quantity
-/// trimmed (no quantity: 0), start, due and estimate when given (an estimate that is not a number
-/// refuses; NaN and infinities are no estimate, RC56), the work logs; its assertions, then one
-/// assignment per assignee (RC52).
 #[expect(
     clippy::too_many_arguments,
     reason = "the fields of RecordAction::Create, destructured"
@@ -630,9 +539,6 @@ fn draft(
     })
 }
 
-/// The backend's request that saves a schema whole (RX63): a creation for a new one, else a save
-/// checked against the revision the form read. A preset's part a picker gave (`{"id": n}`, RX68)
-/// becomes the identity `uid_of` knows it by.
 fn schema_request(
     new: bool,
     revision: u64,
@@ -682,10 +588,8 @@ fn schema_request(
     })
 }
 
-/// A live Protein's rows are read again at most this often while the Cell's data keeps changing.
 const PROTEIN_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The Record components' run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(
     spec: &str,
     _record: Option<&str>,
@@ -703,8 +607,6 @@ pub fn run(
     })
 }
 
-/// A result's columns (PC54): every property name found in any row, by name, at most
-/// `query::COLUMNS`.
 fn columns(rows: &[J]) -> Vec<Arc<str>> {
     let mut names: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     for row in rows {
@@ -721,7 +623,6 @@ fn columns(rows: &[J]) -> Vec<Arc<str>> {
         .collect()
 }
 
-/// What a Protein run reports of `rows`.
 fn protein_rows(query: &Arc<str>, rows: &Arc<Vec<J>>) -> Progress {
     Progress {
         done: rows.len() as u64,
@@ -736,8 +637,6 @@ fn protein_rows(query: &Arc<str>, rows: &Arc<Vec<J>>) -> Progress {
     }
 }
 
-/// What a relation run reports of `rows` (RL11): the rows and each Record's id — the backend's
-/// fixed row key of its uid, which is the id the Area's cards are keyed by (`rows::Interner`).
 fn relation_rows(rows: &Arc<Vec<J>>) -> Progress {
     let ids = rows
         .iter()
@@ -755,16 +654,12 @@ fn relation_rows(rows: &Arc<Vec<J>>) -> Progress {
     }
 }
 
-/// A Protein Castle's live results, or (`relation`) the inputs of an Area's colour rules, ready
-/// to run.
 struct ProteinRun {
     query: Arc<str>,
     relation: bool,
 }
 
 impl Run for ProteinRun {
-    /// Not a preview: a live result waits for the Cell's data most of its life, and would hold
-    /// one of the four preview turns while it does (RE-41).
     fn start(self: Box<Self>, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
         Box::pin(async move {
             let unresolved = || Arc::<str>::from("Selected meanings could not be resolved");
@@ -831,8 +726,6 @@ impl Run for ProteinRun {
 }
 
 impl super::Adapter {
-    /// A subscription to one of the Record components' queries: the Protein to watch for one Record,
-    /// or `None` when it is computed here (or closed).
     pub(super) fn records_subscribe(
         &mut self,
         sub: SubId,
@@ -890,8 +783,6 @@ impl super::Adapter {
         None
     }
 
-    /// A write of a pair's `schema_values`: the backend's `RecordExtensions::Apply` with the
-    /// revisions the editor read (RX46, RX49); its answer is `id`'s receipt.
     pub(super) async fn records_write(&mut self, id: MutationId, pair: RecordId, value: Value) {
         let result = self.extension_apply(pair, &value).await;
         self.receipt(id, result);
@@ -967,8 +858,6 @@ impl super::Adapter {
         .await
     }
 
-    /// The Organ a Record of another Organ comes from, with its scope (`organ/<organ>`): a Record
-    /// published by that Organ on a board reading it (`canvas_host::kanban::remote_cards`).
     pub(super) fn organ_of(&self, record: RecordId) -> Option<(String, Arc<str>)> {
         let interner = lock(&self.interner);
         let source = interner.source(record)?;
@@ -978,7 +867,6 @@ impl super::Adapter {
         ))
     }
 
-    /// One of the Record components' typed actions; its answer is `id`'s receipt.
     pub(super) async fn records_action(
         &mut self,
         session: &mut transport::Session,
@@ -1090,7 +978,6 @@ impl super::Adapter {
         }
     }
 
-    /// Saves a Protein Castle's query as a named Protein (PC67–PC70): the backend's `SaveProtein`.
     async fn protein_save(
         &mut self,
         slug: &str,
@@ -1126,8 +1013,6 @@ impl super::Adapter {
         })))
     }
 
-    /// The change that makes `person` assigned to `record` (`on`) or not: the assignment meaning's
-    /// assertion added or retracted (RV42); `None` when it already is as asked.
     async fn assignment(
         &mut self,
         record: RecordId,

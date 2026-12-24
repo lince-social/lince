@@ -1,49 +1,3 @@
-//! Delegated edits (stage 012; D02.7, D02.8; tasks 02.T09, 02.T10): an Agent, such as a Fiote
-//! Actor, edits a model document under a named delegator's grant, through the same operations,
-//! validation and receipts as the native controls.
-//!
-//! A [`Delegation`] names who grants it (the delegator), the Actor that executes under it (with
-//! the actor id every edit it makes carries), the source revision and log position it was
-//! granted at, a budget of edits and a scope: the placements it may touch, and every placement
-//! posed in their frames. A placement the Actor creates joins the scope.
-//!
-//! **One command path.** The native controls and the Actor see the same [`Offer`] (readable
-//! targets, the [`Available`] operations on them and the receipts they may read), computed by
-//! one function, the Actor's limited to its scope and its own receipts. Both submit an
-//! [`Operation`] through one private command: it checks the operation is available to that
-//! client, plans its ops, and submits them as one [`Edit`] through the store's field-level
-//! acceptance ([`ModelStore::accept_guarded`]). Neither a model's answer nor a name grants
-//! anything: only the delegation does, checked again when the answer arrives.
-//!
-//! **Asking and answering.** [`Desk::ask`] captures a request: its id, the delegation and the
-//! offer it was made from (the revision and log position the Actor reads at). The provider
-//! answers later, or never; the native controls keep working meanwhile, since nothing waits on
-//! the provider. [`Desk::answer`] applies the answer only if the request is still the current
-//! one of a delegation that is not revoked and has edits left, the target is still in scope, and
-//! nothing the operation reads changed since the Actor read it; otherwise the document is
-//! unchanged and the answer is refused with why ([`Refused`]). A newer request supersedes an
-//! older one; a cancelled one stays cancelled. A retry of an answered request returns its
-//! receipt and writes nothing.
-//!
-//! **Undo** (D02.8) is an operation like the others: the guarded inverse of a recorded edit,
-//! applied as a new edit, refused when something it would undo was written since. Native and
-//! delegated edits share one history, so one undo order exists, and the operator can undo what
-//! the Actor did.
-//!
-//! The delegations and the history of done edits are saved beside the store ([`Desk::save`],
-//! [`Desk::open`]), so identities, revocations and undo outlast a restart; the receipts are the
-//! store's own. A request still waiting when the process ends is gone: its late answer is
-//! refused as expired.
-//!
-//! **Furnishing** (stage 041; 07.T08): a delegation may cover a room ([`Desk::furnish`]): its
-//! Actor then sees the supplied [`Asset`]s it may place and places them in the room's frame,
-//! inside its box, with [`Operation::Place`], the operation the native controls place with. A
-//! request may carry a brief of what is asked, and [`Desk::queue`] captures requests that wait
-//! side by side instead of superseding each other (D02.7: commands queue; none is refused
-//! because another is running), each with its own offer, context and receipt.
-//!
-//! Nothing here contacts a model provider. A provider is an [`Actor`]; tests use [`Scripted`].
-
 use std::collections::VecDeque;
 use std::fmt;
 use std::fs;
@@ -69,28 +23,18 @@ use crate::codec::{Codec, Decoded, Reader, Writer};
 use crate::frame;
 use crate::storage::Storage;
 
-/// The most edits one delegation grants.
 pub const MAX_BUDGET: u32 = 64;
-/// The most placements a delegation's scope names.
 pub const MAX_SCOPE: usize = 256;
-/// The most delegations a desk keeps.
 pub const MAX_DELEGATIONS: usize = 16;
-/// The done edits a desk keeps for undo, newest last.
 pub const KEEP_DONE: usize = 64;
-/// The longest name of a delegator or an Actor, in bytes.
 pub const MAX_NAME: usize = 128;
-/// The largest desk file read back.
 pub const MAX_DESK_BYTES: usize = 4 << 20;
-/// Retired requests remembered, so a late answer says why it no longer applies.
 const KEEP_RETIRED: usize = 64;
 
-/// The requests that wait side by side for one delegation ([`Desk::queue`]).
 pub const MAX_WAITING: usize = 8;
-/// The longest brief of a request, in bytes.
 pub const MAX_BRIEF: usize = 512;
 
 const MAGIC: [u8; 8] = *b"LINCEDLG";
-/// Format 2 adds the rooms of furnishing delegations; a format 1 file has none.
 const FORMAT: u8 = 2;
 const FORMAT_1: u8 = 1;
 
@@ -99,35 +43,25 @@ pub mod room;
 
 pub use room::{Furnishing, Room, RoomFixture, furnished_room};
 
-/// A grant to an Actor to edit part of a document.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Delegation {
     pub id: Text,
-    /// Who grants it.
     pub delegator: Text,
-    /// The Actor that executes under it ("Fiote").
     pub agent: Text,
-    /// The actor id every edit under it carries.
     pub actor: Pid,
-    /// The revision and log position it was granted at.
     pub source: Revision,
     pub seen: u64,
-    /// The placements it may touch, with every placement posed in their frames.
     pub scope: Vec<SlotId>,
-    /// Edits granted, and edits made.
     pub budget: u32,
     pub used: u32,
     pub revoked: bool,
 }
 
 impl Delegation {
-    /// Edits left.
     pub fn left(&self) -> u32 {
         self.budget.saturating_sub(self.used)
     }
 
-    /// Whether `slot` is a placement of `doc` in scope: named by the scope, or posed (through
-    /// its frame parents) in the frame of one that is.
     pub fn covers(&self, doc: &doc::Document, slot: SlotId) -> bool {
         if !doc.placements.contains_key(&slot) {
             return false;
@@ -173,17 +107,11 @@ impl Codec for Delegation {
     }
 }
 
-/// What a client asks of the document.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Operation {
-    /// A new placement of `source`'s definition, in `source`'s frame parent, standing at `at`.
     PlaceCopy { source: SlotId, at: [Coordinate; 3] },
-    /// The placement `target` moved to `to`, in its frame parent's frame.
     Move { target: SlotId, to: [Coordinate; 3] },
-    /// The recorded edit `request` undone, as a new edit.
     Undo { request: Text },
-    /// A new placement of the definition `asset`, in the frame of `parent` (the root's when
-    /// `None`), standing at `at` (stage 041).
     Place {
         asset: RevisionId,
         parent: Option<SlotId>,
@@ -246,7 +174,6 @@ impl Operation {
         }
     }
 
-    /// The placement it names, if it names one: for a new placement, the frame it goes in.
     pub fn target(&self) -> Option<SlotId> {
         match self {
             Operation::PlaceCopy { source, .. } => Some(*source),
@@ -257,7 +184,6 @@ impl Operation {
     }
 }
 
-/// An operation a client may submit now, without its inputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Available {
     PlaceCopy {
@@ -276,7 +202,6 @@ pub enum Available {
 }
 
 impl Available {
-    /// The kind and target of `operation`.
     pub fn of(operation: &Operation) -> Available {
         match operation {
             Operation::PlaceCopy { source, .. } => Available::PlaceCopy { source: *source },
@@ -292,47 +217,32 @@ impl Available {
     }
 }
 
-/// A placement a client may read, with what identifies it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
     pub slot: SlotId,
-    /// The object its definition is a revision of, and the definition's name.
     pub object: ObjectId,
     pub name: Text,
     pub parent: Option<SlotId>,
-    /// Where it stands in its parent's frame, in metres.
     pub metres: [f64; 3],
 }
 
-/// A definition a client may place: a supplied asset (stage 041).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Asset {
     pub key: RevisionId,
-    /// The object it is a revision of, its name, and the document that supplies it (`None`:
-    /// this document).
     pub object: ObjectId,
     pub name: Text,
     pub source: Option<DocumentId>,
 }
 
-/// An edit made through the command path, as both clients read its result.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Done {
-    /// The store's receipt: request, actor, log position, revision.
     pub receipt: Receipt,
-    /// The delegation it was made under; `None`: the local operator.
     pub delegation: Option<Text>,
-    /// Placements it created and changed.
     pub created: Vec<SlotId>,
     pub changed: Vec<SlotId>,
-    /// The ops it applied: their inverses undo it.
     pub ops: Vec<DocOp>,
-    /// The request that undid it, once one did.
     pub undone_by: Option<Text>,
-    /// The request it undoes, when it is an undo.
     pub undoes: Option<Text>,
-    /// Microseconds from submitting to the durable receipt: the native commit, metered apart
-    /// from any provider.
     pub commit_us: u64,
 }
 
@@ -361,25 +271,18 @@ impl Codec for Done {
     }
 }
 
-/// What a client sees of the document: the same for the native controls and an Actor, the
-/// Actor's limited to its delegation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
-    /// The revision and log position it was read at.
     pub revision: Revision,
     pub seen: u64,
     pub targets: Vec<Target>,
     pub available: Vec<Available>,
-    /// The done edits the client may read, oldest first.
     pub receipts: Vec<Done>,
-    /// The definitions the client may place, in the order granted (stage 041).
     pub assets: Vec<Asset>,
 }
 
-/// A request captured for an Actor: what it is asked from, under which delegation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ask {
-    /// The request id its answer is submitted under.
     pub request: Text,
     pub delegation: Text,
     pub delegator: Text,
@@ -387,15 +290,10 @@ pub struct Ask {
     pub actor: Pid,
     pub source: Revision,
     pub offer: Offer,
-    /// The context of the selection the Actor is asked about, read under the delegator's grant
-    /// (stage 017; [`Desk::ask_in_context`]); `None` when it is asked without one.
     pub context: Option<Served>,
-    /// What is asked, in words (stage 041; [`Desk::queue`]); `None`: the offer alone.
     pub brief: Option<Text>,
 }
 
-/// The context a request is asked with (stage 017): read through `session`, which serves the
-/// delegator, under the delegator's grant on `server`, of `selection`, in at most `cap` bytes.
 pub struct Reading<'a> {
     pub server: &'a Server,
     pub session: &'a mut Session,
@@ -403,13 +301,10 @@ pub struct Reading<'a> {
     pub cap: usize,
 }
 
-/// A model provider: given a captured request, an operation from its offer, or why it gives
-/// none.
 pub trait Actor {
     fn answer(&mut self, ask: &Ask) -> Result<Operation, Text>;
 }
 
-/// An Actor that answers by a script: tests and the laboratory use it, never a real provider.
 pub struct Scripted<F>(pub F);
 
 impl<F: FnMut(&Ask) -> Result<Operation, Text>> Actor for Scripted<F> {
@@ -418,14 +313,12 @@ impl<F: FnMut(&Ask) -> Result<Operation, Text>> Actor for Scripted<F> {
     }
 }
 
-/// A delegated edit and the time its provider took, metered apart from the native commit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Delegated {
     pub done: Done,
     pub provider: Duration,
 }
 
-/// Why a request was retired before its answer came.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Retired {
     Superseded,
@@ -433,38 +326,22 @@ enum Retired {
     Revoked,
 }
 
-/// Why an operation or an answer was not applied. The document is unchanged.
 #[derive(Debug)]
 pub enum Refused {
-    /// The request to delegate was malformed.
     Invalid(&'static str),
-    /// No such delegation.
     NoDelegation,
-    /// The delegation was revoked.
     Revoked,
-    /// The delegation's edits are used up.
     Spent,
-    /// A newer request of the same delegation superseded it.
     Superseded,
-    /// The request was cancelled.
     Cancelled,
-    /// The request is not open: answered and refused already, or lost with a restart.
     Expired,
-    /// The target is outside the delegation's scope.
     OutOfScope(SlotId),
-    /// The operation is not available on the document as it is.
     Unavailable,
-    /// No model provider is connected.
     NoProvider,
-    /// The provider gave no operation.
     Provider(Text),
-    /// The store refused the edit: a field it read changed, or the disk failed.
     Store(Refusal),
-    /// The selection's context could not be given.
     Context(ContextRefused),
-    /// The position is outside the room the delegation furnishes (stage 041).
     OutsideRoom,
-    /// The delegation has as many requests waiting as it may (stage 041).
     Busy,
 }
 
@@ -502,7 +379,6 @@ fn new_request() -> Text {
     Text::from(format!("request-{}", Pid::generate().ulid()))
 }
 
-/// Whether the inverse of `done` would still apply: nothing it wrote was written since.
 fn undoable<S: Storage, C: Chunks>(store: &ModelStore<S, C>, done: &Done) -> bool {
     let guard = Guard {
         reads: reads_of(&doc::inverses(&done.ops), done.receipt.seq),
@@ -511,14 +387,10 @@ fn undoable<S: Storage, C: Chunks>(store: &ModelStore<S, C>, done: &Done) -> boo
     store.check(&guard).is_ok()
 }
 
-/// Whether a definition of this kind is placed as furniture: a part or a device.
 fn placeable(kind: &DefinitionKind) -> bool {
     matches!(kind, DefinitionKind::Part | DefinitionKind::Device { .. })
 }
 
-/// The context of `reading`'s selection for the Actor of `d`, under its delegator's grant:
-/// selected occurrences outside the scope are counted as unavailable; a delta from the
-/// session's last revision when one applies.
 fn read_context(
     doc: &doc::Document,
     d: &Delegation,
@@ -556,51 +428,40 @@ fn read_context(
         .map_err(Refused::Context)
 }
 
-/// The delegations of one document, the requests waiting for their Actors and the history of
-/// edits made through the command path.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Desk {
     delegations: Vec<Delegation>,
     history: Vec<Done>,
     pending: Vec<Ask>,
     retired: VecDeque<(Text, Retired)>,
-    /// The rooms furnishing delegations cover (stage 041).
     rooms: Vec<Furnishing>,
 }
 
 impl Desk {
-    /// Every delegation, oldest first.
     pub fn delegations(&self) -> &[Delegation] {
         &self.delegations
     }
 
-    /// The delegation `id`.
     pub fn delegation(&self, id: &str) -> Option<&Delegation> {
         self.delegations.iter().find(|d| &*d.id == id)
     }
 
-    /// The delegation whose edits carry `actor`.
     pub fn by_actor(&self, actor: Pid) -> Option<&Delegation> {
         self.delegations.iter().find(|d| d.actor == actor)
     }
 
-    /// The edits made through the command path, oldest first.
     pub fn history(&self) -> &[Done] {
         &self.history
     }
 
-    /// The requests waiting for an answer: one a delegation from [`Desk::ask`], up to
-    /// [`MAX_WAITING`] from [`Desk::queue`].
     pub fn pending(&self) -> &[Ask] {
         &self.pending
     }
 
-    /// The rooms furnishing delegations cover, oldest first.
     pub fn rooms(&self) -> &[Furnishing] {
         &self.rooms
     }
 
-    /// The room delegation `id` furnishes, if it furnishes one.
     pub fn room_of(&self, id: &str) -> Option<&Room> {
         self.rooms
             .iter()
@@ -608,10 +469,6 @@ impl Desk {
             .map(|f| &f.room)
     }
 
-    /// Grants `agent` up to `budget` edits furnishing `room`, in `delegator`'s name (stage
-    /// 041): a delegation whose scope is the room's frame, whose Actor may place the room's
-    /// assets in it and copy and move what stands in it, inside its box, and never edit the
-    /// room's own placement.
     pub fn furnish<S: Storage, C: Chunks>(
         &mut self,
         store: &ModelStore<S, C>,
@@ -647,8 +504,6 @@ impl Desk {
         Ok(delegation)
     }
 
-    /// Grants `agent` up to `budget` edits of the placements `scope` (and those posed in their
-    /// frames), from the store's current revision, in `delegator`'s name.
     pub fn delegate<S: Storage, C: Chunks>(
         &mut self,
         store: &ModelStore<S, C>,
@@ -693,8 +548,6 @@ impl Desk {
         Ok(delegation)
     }
 
-    /// Revokes the delegation `id`: its waiting request is retired, and no answer under it
-    /// applies from now on.
     pub fn revoke(&mut self, id: &str) -> Result<(), Refused> {
         let delegation = self
             .delegations
@@ -722,8 +575,6 @@ impl Desk {
         }
     }
 
-    /// What a client sees: the native controls (`delegation` `None`) or the Actor of a
-    /// delegation that is not revoked.
     pub fn inspect<S: Storage, C: Chunks>(
         &self,
         store: &ModelStore<S, C>,
@@ -742,7 +593,6 @@ impl Desk {
         Ok(self.offer(store, scope))
     }
 
-    /// The one computation of what a client sees and may do.
     fn offer<S: Storage, C: Chunks>(
         &self,
         store: &ModelStore<S, C>,
@@ -838,9 +688,6 @@ impl Desk {
         }
     }
 
-    /// Correlate a newly captured request with the host's stable delivery key.
-    /// This only changes the pending request identity. A retry must use
-    /// `answer` with the existing key and exactly the original operation.
     pub fn bind_delivery<S: Storage, C: Chunks>(
         &mut self,
         store: &ModelStore<S, C>,
@@ -864,8 +711,6 @@ impl Desk {
         Ok(())
     }
 
-    /// The native controls submit `operation` as the local operator, reading the document as it
-    /// is now.
     pub fn native<S: Storage, C: Chunks>(
         &mut self,
         store: &mut ModelStore<S, C>,
@@ -875,8 +720,6 @@ impl Desk {
         self.command(store, None, new_request(), operation, seen)
     }
 
-    /// Captures a request for the Actor of delegation `id`, from the document as it is now. An
-    /// earlier request of the same delegation still waiting is superseded.
     pub fn ask<S: Storage, C: Chunks>(
         &mut self,
         store: &ModelStore<S, C>,
@@ -885,11 +728,6 @@ impl Desk {
         self.capture(store, id, None, None, true)
     }
 
-    /// Captures a request as [`Desk::ask`] does, carrying Fiote's context of `selection`
-    /// (stage 017): read through `session`, which serves the delegator, under the delegator's
-    /// grant on `server`, at most `cap` bytes. Selected occurrences outside the delegation's scope
-    /// are left out and counted as unavailable, never told apart from denied ones; when the
-    /// session served a context before, the request carries a delta from it if one applies.
     pub fn ask_in_context<S: Storage, C: Chunks>(
         &mut self,
         store: &ModelStore<S, C>,
@@ -908,11 +746,6 @@ impl Desk {
         self.capture(store, id, None, Some(reading), true)
     }
 
-    /// Captures a request for the Actor of delegation `id` asking for `brief`, from the
-    /// document as it is now, with the context of `reading` when one is given (stage 041). It
-    /// waits beside the delegation's other requests instead of superseding them, each with its
-    /// own offer, context and receipt, up to [`MAX_WAITING`]; each is answered or cancelled on
-    /// its own.
     pub fn queue<S: Storage, C: Chunks>(
         &mut self,
         store: &ModelStore<S, C>,
@@ -926,9 +759,6 @@ impl Desk {
         self.capture(store, id, Some(Text::from(brief)), reading, false)
     }
 
-    /// The one capture of a request: checks the delegation stands, reads the context if one is
-    /// asked for, and keeps the request waiting, superseding the delegation's others or beside
-    /// them.
     fn capture<S: Storage, C: Chunks>(
         &mut self,
         store: &ModelStore<S, C>,
@@ -979,7 +809,6 @@ impl Desk {
         Ok(ask)
     }
 
-    /// Cancels the waiting request `request`: its answer will not apply.
     pub fn cancel(&mut self, request: &str) -> Result<(), Refused> {
         let at = self
             .pending
@@ -991,10 +820,6 @@ impl Desk {
         Ok(())
     }
 
-    /// Applies the Actor's answer to the waiting request `request`, when the request is still
-    /// current, its delegation stands and has edits left, and the operation is available to it
-    /// on the document as it is, reading what the Actor read. A retry of an answered request
-    /// returns its receipt and writes nothing.
     pub fn answer<S: Storage, C: Chunks>(
         &mut self,
         store: &mut ModelStore<S, C>,
@@ -1040,8 +865,6 @@ impl Desk {
         )
     }
 
-    /// Asks the Actor of delegation `id` through `provider` and applies its answer at once;
-    /// with no provider nothing is asked and nothing waits.
     pub fn delegate_with<S: Storage, C: Chunks>(
         &mut self,
         store: &mut ModelStore<S, C>,
@@ -1070,9 +893,6 @@ impl Desk {
         }
     }
 
-    /// The one command path: checks `operation` is available to the client (the Actor of
-    /// delegation `grant`, or the local operator), plans its ops and submits them as one edit
-    /// through the store's field-level acceptance, reading at log position `seen`.
     fn command<S: Storage, C: Chunks>(
         &mut self,
         store: &mut ModelStore<S, C>,
@@ -1260,9 +1080,6 @@ impl Desk {
         Ok(done)
     }
 
-    /// Whether what `operation` places or moves stands inside every room delegation `id`
-    /// furnishes in the frame it goes in (stage 041); an operation outside its rooms' frames is
-    /// not bounded here.
     fn inside(&self, doc: &doc::Document, id: &Text, operation: &Operation) -> bool {
         let (parent, at) = match operation {
             Operation::Place { parent, at, .. } => (*parent, at),
@@ -1329,8 +1146,6 @@ impl Desk {
         read.map_err(|e| e.to_string())
     }
 
-    /// Writes the delegations and the history to `path` whole: a temporary file beside it,
-    /// synced, then renamed over it. Waiting requests are not written.
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let bytes = self.encode();
         let tmp = path.with_extension("delegations-tmp");
@@ -1348,7 +1163,6 @@ impl Desk {
         Ok(())
     }
 
-    /// Reads the desk saved at `path`; an empty desk when there is none.
     pub fn open(path: &Path) -> io::Result<Desk> {
         let bytes = match fs::read(path) {
             Ok(bytes) => bytes,

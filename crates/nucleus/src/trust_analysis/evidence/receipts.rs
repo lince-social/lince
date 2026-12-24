@@ -1,5 +1,3 @@
-//! Assemble original receipt proofs by source and publication scope.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
@@ -15,7 +13,6 @@ use crate::{
     },
 };
 
-/// A borrowed proof document and its observed provenance.
 #[derive(Debug)]
 pub struct Receipt<'a> {
     pub document: &'a Document,
@@ -60,12 +57,6 @@ impl ReceiptGroup {
     }
 }
 
-/// Assemble signed receipt evidence in source order, retaining missing and invalid proofs.
-///
-/// # Errors
-///
-/// An input is invalid, is not an original public proof, has conflicting bytes,
-/// or the assembly exceeds its document, event, or byte budget.
 pub fn receipts(inputs: &[Receipt<'_>], now: i64) -> Result<Vec<ReceiptGroup>, String> {
     if inputs.len() > MAX_DISCLOSURES {
         return Err("Receipt assembly exceeds its document budget".into());

@@ -1,27 +1,3 @@
-//! The same place visited from two devices (Workspace stage 088; Hosted world 05.T11 and
-//! 05.T12; D05.8, D03.6, D04.7), on the one store and stage 016's authorized query server.
-//!
-//! **Host.** The street, the house and the ball (fixture B33/B34's hosted starter) are a model
-//! document on the one store. A public closure publishes the street, the house and the ball; the
-//! editor's restricted source publishes the house interior. The query server holds one grant per
-//! principal: the identified editor sees both sources and every field but Records; the public
-//! visitor sees the public closure with poses and names only. Only the editor and the host may
-//! edit; a visitor's input is refused.
-//!
-//! **Devices.** Each [`Device`] has its principal, a detail (the page size of its queries) and a
-//! runtime cap on the bytes it holds. Before joining, its entry estimate is the exact bytes of
-//! every item its grant would deliver for its first view (D05.8: the cost card from the sizes of
-//! what is fetched, exact before joining). Walking, it subscribes to the cells around it (D04.7),
-//! fetches only items whose revision hash it does not hold, keeps only its current view and admits
-//! nothing beyond its cap; its peaks are recorded. An accepted edit tells only the principals whose
-//! subscription heard a change; those refetch the changed items alone. Revoked, a device's next
-//! request is refused and its cache is cleared. Reconnecting after missed edits, it fetches only
-//! what changed.
-//!
-//! **Presence** (D03.6): a sample is an integer handle scoped to the session, a frame and a
-//! fixed-point position in millimetres: 20 bytes, sent on change with a heartbeat each second and
-//! expired after three missed heartbeats.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -33,24 +9,17 @@ use lince_scene::doc::{
 use lince_scene::ids::{DocumentId, ObjectId, RevisionId, SlotId};
 use lince_scene::model::Text;
 
-/// The Laboratory's button that runs the replay.
 pub const BENCH: &str = "Two devices";
 pub const HOST: &str = "host";
 pub const EDITOR: &str = "editor";
 pub const VISITOR: &str = "visitor";
-/// The principals whose input may edit the place.
 const WRITERS: [&str; 2] = [HOST, EDITOR];
-/// The spatial index's cell edge, metres.
 const EDGE: f64 = 1.0;
-/// Half the length of street a device's view covers, metres.
 const REACH: f64 = 6.0;
-/// The bytes of one presence sample.
 pub const PRESENCE_BYTES: usize = 20;
-/// Seconds between heartbeats, and the heartbeats missed before a presence expires.
 const HEARTBEAT: f64 = 1.0;
 const MISSED: f64 = 3.0;
 
-/// The hosted place and the identities its grants name.
 #[derive(Clone, Debug)]
 pub struct Place {
     pub doc: Document,
@@ -79,8 +48,6 @@ fn at(x: f64, y: f64, z: f64) -> Pose {
     ])
 }
 
-/// The street of sixteen segments along X, the house beside it at 20 m, the ball in front of
-/// the house, and four rooms of the house's interior from the editor's restricted source.
 pub fn street() -> Place {
     let (public, interior) = (DocumentId::generate(), DocumentId::generate());
     let mut doc = Document::new();
@@ -114,7 +81,6 @@ pub fn street() -> Place {
     }
 }
 
-/// Each principal's grant.
 pub fn grant(p: &Place, principal: &str) -> Option<Grant> {
     let public = Source::Published(p.public);
     let interior = Source::Published(p.interior);
@@ -129,7 +95,6 @@ pub fn grant(p: &Place, principal: &str) -> Option<Grant> {
     }
 }
 
-/// The view around `x` along the street.
 fn view(x: f64) -> Bounds {
     Bounds {
         min: [x - REACH, -1.0, -2.0],
@@ -137,8 +102,6 @@ fn view(x: f64) -> Bounds {
     }
 }
 
-/// Every item `principal` may see in `region`, paged at `page`: each with its revision and
-/// encoded size.
 fn fetch(
     server: &Server,
     principal: &str,
@@ -173,7 +136,6 @@ fn fetch(
     Ok(out)
 }
 
-/// The exact bytes `principal` would fetch for the view around `x`, before joining.
 pub fn estimate(
     server: &Server,
     principal: &str,
@@ -184,14 +146,11 @@ pub fn estimate(
     Ok((items.len(), items.iter().map(|i| i.2).sum()))
 }
 
-/// One device of one participant.
 #[derive(Clone, Debug)]
 pub struct Device {
     pub name: &'static str,
     pub principal: &'static str,
-    /// Items per page: its detail.
     pub page: usize,
-    /// The most bytes it holds.
     pub cap: usize,
     pub handle: u16,
     pub connected: bool,
@@ -233,12 +192,10 @@ impl Device {
         }
     }
 
-    /// Bytes and items held now.
     pub fn held(&self) -> (usize, usize) {
         (self.cache.values().map(|c| c.1).sum(), self.cache.len())
     }
 
-    /// The names of what it holds.
     pub fn names(&self) -> Vec<String> {
         self.cache
             .values()
@@ -246,8 +203,6 @@ impl Device {
             .collect()
     }
 
-    /// Walks to `x`: subscribes to the view there and fetches what it lacks within its cap. A
-    /// refused request clears what it holds. Returns the items fetched now.
     pub fn walk_to(&mut self, server: &mut Server, x: f64) -> Result<usize, Refused> {
         self.at = x;
         if !self.connected {
@@ -288,7 +243,6 @@ impl Device {
         Ok(now)
     }
 
-    /// Its presence at time `now`, sent when its position changed or a heartbeat is due.
     pub fn presence(&mut self, now: f64, table: &mut Presences) {
         if !self.connected {
             return;
@@ -306,7 +260,6 @@ impl Device {
     }
 }
 
-/// The presences the host has heard: handle, last heard, position in millimetres.
 #[derive(Clone, Debug, Default)]
 pub struct Presences {
     heard: BTreeMap<u16, (f64, [i32; 3])>,
@@ -317,7 +270,6 @@ impl Presences {
         self.heard.insert(handle, (now, mm));
     }
 
-    /// Drops presences missing three heartbeats; the handles still present.
     pub fn expire(&mut self, now: f64) -> Vec<u16> {
         self.heard
             .retain(|_, (t, _)| now - *t <= MISSED * HEARTBEAT);
@@ -325,7 +277,6 @@ impl Presences {
     }
 }
 
-/// The hosted session: the store, the server and the devices.
 pub struct Session {
     pub store: ModelStore,
     pub server: Server,
@@ -351,8 +302,6 @@ impl Session {
         })
     }
 
-    /// Moves the ball `dx` metres along the street as `principal`; the principals whose
-    /// subscription heard it. Refused for a principal without an edit grant.
     pub fn move_ball(&mut self, principal: &str, dx: f64) -> Result<Vec<String>, String> {
         if !WRITERS.contains(&principal) {
             return Err(format!("the {principal}'s input does not edit the place"));
@@ -390,7 +339,6 @@ impl Session {
             .collect())
     }
 
-    /// The fields `principal`'s grant publishes to it.
     pub fn published(&self, principal: &str) -> String {
         self.server
             .mask(principal)
@@ -421,7 +369,6 @@ fn device_line(d: &Device) -> String {
     )
 }
 
-/// The two-device replay: the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     match replay() {
         Ok(done) => done,

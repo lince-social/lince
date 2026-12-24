@@ -105,9 +105,6 @@ async fn generation(connection: &mut sqlx::SqliteConnection, uid: &str) -> i64 {
         .unwrap()
 }
 
-/// Corrupts a row with raw SQL while Transfer replication capture is paused: since 4538a0268
-/// `organ_contact` is replicated, and its capture trigger's `json_object` cannot hold the BLOB
-/// values these corruptions write, so it would abort the write before the code under test runs.
 async fn corrupt(connection: &mut sqlx::SqliteConnection, sql: &'static str, uid: &str) {
     sqlx::query("UPDATE transfer_sync_control SET importing = 1 WHERE id = 1")
         .execute(&mut *connection)

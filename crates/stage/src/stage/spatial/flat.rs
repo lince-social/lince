@@ -1,18 +1,3 @@
-//! A splat cloud in a flat view (C9.5, R32; this crate's DW-3): a cached top-down image.
-//!
-//! ```text
-//! each compose of the flat view (flat_splats_frame):
-//!   the view's world rectangle and scale as this frame shows them
-//!   stale? (no image; the scale differs and has been steady 150 ms; the view left the region)
-//!     → a refresh job on the splat worker: the cut by projected size, the stored height order
-//!       filtered to it (no sort), tiles by footprint
-//!   the last tile drawn by a submitted frame? → the images swap; the view is damaged
-//! record (record_flat, inside record_world): the cloud's chunks, then as many tiles as fit
-//! output pass: the image as a Surface prim at the cloud placement's stacking rank (DW-11): a
-//! Stage surface slot names the image, a prim in the Stage's arena covers its region, and the
-//! placement's box is the cloud's footprint (its cull, hits and outlines)
-//! ```
-
 use super::{JobKind, NO_SLOT, Spatial, SplatJob, splat_log};
 use crate::geom::Rect;
 use crate::gpu::world::flat::{FlatDraw, FlatImageGpu};
@@ -27,87 +12,58 @@ use lince_world::splat::flat::{FlatTile, MAX_IMAGE_PX, region};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// A view's scale must stay this long before a zoomed image is refreshed (C9.5 "the view's
-/// scale is steady").
 const STEADY_NS: Ns = 150_000_000;
-/// Side of a refresh's tiles, pixels.
 pub const TILE_PX: u32 = 512;
-/// GPU time one frame spends on a refresh's tiles at most (the governor's target less the frame's
-/// own, C9.5; a fixed share of 2.5 ms here: DW-3), and at least one tile.
 const TILE_BUDGET_NS: f64 = 2.5e6;
-/// U11's splat rates for a tile's cost, and the pixels a splat covers in the image (an estimate:
-/// the cut refines to about a pixel of error, so most quads are a few pixels across).
 const NS_PER_KEY: f64 = 1.0e6 / 125_000.0;
 const NS_PER_PX: f64 = 1.0 / 2.5;
 const PX_PER_KEY: f64 = 64.0;
 
-/// What a flat layer tells whoever asked for it (the proof): refreshes, and the last refresh's
-/// time from the moment it was found stale to the frame that swapped its image in.
 #[derive(Debug, Default)]
 pub struct FlatSplatStats {
     pub refreshes: AtomicU64,
     pub last_refresh_ns: AtomicU64,
     pub max_refresh_ns: AtomicU64,
-    /// Frames that drew tiles of the last refresh, and its tiles.
     pub last_tile_frames: AtomicU64,
     pub last_tiles: AtomicU64,
 }
 
-/// A refresh under way: its region and scale, the worker's tiles, the next tile to draw and the
-/// image they go into.
 struct Refresh {
     region: [f64; 4],
-    /// The view's scale it was made for (the image's may be lower, to fit 4 Mpx).
     wanted: f64,
     size: [u32; 2],
-    /// When the layer was found stale.
     since: Ns,
     tiles: Option<Vec<FlatTile>>,
-    /// Each tile's first key in the order buffer.
     offsets: Vec<u32>,
     next: usize,
     image: Option<FlatImageGpu>,
     draw: Option<FlatDraw>,
     frames: u64,
-    /// The frame that drew the last tile, once known.
     done_at: Option<u64>,
-    /// Tiles a frame not yet known to be submitted drew: (frame serial, next tile before it).
     pending: Option<(u64, usize)>,
 }
 
-/// One cloud shown in one flat view, at the stacking rank of its placement `row` (DW-11).
 pub(crate) struct FlatLayer {
     pub(crate) view: u32,
     pub(crate) world: usize,
     pub(crate) cloud: usize,
-    /// Made for a records World's cloud by the view's workspace (DW-23), not by
-    /// `Stage::show_splats_flat`: it follows the records (and the view's workspace).
     from_records: bool,
     row: Row,
-    /// The image on screen, its region, its scale.
     front: Option<(FlatImageGpu, [f64; 4], f64)>,
-    /// The surface slot that names the front image, and the prim over its region (local to the
-    /// row's frame) with its bounds.
     slot: Option<u32>,
     prims: ArenaRange,
     prim_bounds: Rect,
-    /// The footprint's half extents last given to the row's box.
     foot_half: [f32; 2],
     refresh: Option<Refresh>,
-    /// The scale this view had last frame, and since when.
     scale: f64,
     scale_since: Ns,
     pub(crate) in_flight: Option<u64>,
     pub(crate) generation: u64,
-    /// The last cut asked for chunks: refresh again once they are on the GPU.
     refine: bool,
-    /// Images and order buffers frames may still read: (last frame that may, what).
     retired: Vec<(u64, Option<FlatImageGpu>, Option<FlatDraw>)>,
     pub(crate) stats: Arc<FlatSplatStats>,
 }
 
-/// What the worker made of a flat job: the cut's tiles (with their keys), and the chunks the cut
-/// would refine into.
 pub(crate) struct FlatResult {
     pub(crate) tiles: Vec<FlatTile>,
     pub(crate) cut: Vec<u32>,
@@ -115,7 +71,6 @@ pub(crate) struct FlatResult {
 }
 
 impl FlatLayer {
-    /// The row whose placement shows the cloud.
     pub(crate) fn row(&self) -> Row {
         self.row
     }
@@ -126,10 +81,6 @@ fn inside(inner: [f64; 4], outer: [f64; 4]) -> bool {
 }
 
 impl<H: Host> Stage<H> {
-    /// Shows splat cloud `cloud` of world `world` in flat view `view` as a cached top-down image
-    /// (C9.5), at the stacking rank of placement `item` (DW-11: a cloud among cards stacks like
-    /// them; the item's box becomes the cloud's footprint). Its statistics, for measurements;
-    /// `None` for an unknown cloud or item, or a spatial view.
     pub fn show_splats_flat(
         &mut self,
         view: u32,
@@ -160,8 +111,6 @@ impl<H: Host> Stage<H> {
         Some(stats)
     }
 
-    /// A new layer for `cloud` of `world` in flat view `view`, at row `row`; the view is damaged so
-    /// that its next compose starts the first image.
     fn add_flat_layer(
         &mut self,
         view: u32,
@@ -205,10 +154,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A records World's clouds in the flat views of its workspace (C9.5, DW-23): each cloud placed
-    /// in the view's workspace gets a layer at its placement's row (made again on another row if
-    /// the placement's row changed); a records layer whose world is no longer the view's
-    /// workspace's (a switch, a removed World) goes. O(worlds + the World's clouds) a flat frame.
     fn records_flat_sync(&mut self, vi: u32) {
         if self.spatial.view(vi).is_some() {
             return;
@@ -262,9 +207,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Compose step 3 for flat view `vi`, its camera final: each of its clouds' layers sees the
-    /// view's rectangle and scale, starts a refresh when stale, swaps in a finished one (damaging
-    /// the view), and knows its image's device rectangle for the output pass.
     pub(crate) fn flat_splats_frame(&mut self, vi: u32, now: Ns) {
         self.effects_frame(vi, now);
         self.records_flat_sync(vi);
@@ -472,9 +414,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Flat layer `li`'s row box becomes the cloud's footprint (half extents `half` about its
-    /// centre), and its front image is named by its surface slot and drawn by one Surface prim over
-    /// the image's region, in the row's frame (DW-11).
     fn place_flat_layer(&mut self, li: usize, half: [f32; 2]) {
         let Some(layer) = self.spatial.flat.get(li) else {
             return;
@@ -562,8 +501,6 @@ impl<H: Host> Stage<H> {
         self.shell.mark_placements_changed(ws);
     }
 
-    /// Removes flat layer `li` (its cloud went): its prim, slot and images retire past the frames
-    /// that may read them, and its row draws as itself again.
     pub(super) fn remove_flat_layer(&mut self, li: usize) {
         if li >= self.spatial.flat.len() {
             return;
@@ -604,9 +541,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The GPU objects flat view `vi`'s layers need: the world's buffers and the clouds' (asked of
-    /// the 3D worker as a spatial view asks them, DW-26), each refresh's image and order buffer once
-    /// its tiles are known.
     fn ensure_flat_gpu(&mut self, vi: u32) {
         if !super::memory::worker_on() {
             self.make_queued_now();
@@ -667,7 +601,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A flat job's result: the refresh's tiles, if the chunks are still where it cut them.
     pub(crate) fn flat_result(
         &mut self,
         view: u32,
@@ -723,8 +656,6 @@ impl<H: Host> Stage<H> {
     }
 }
 
-/// The view-sized part of `need` that must lie inside an image's region before it is reused: the
-/// cloud's part of the viewport itself (not the 25 % margin the refresh adds).
 fn need_view(need: [f64; 4], viewport: [f64; 4]) -> [f64; 4] {
     [
         need[0].max(viewport[0]),
@@ -734,12 +665,8 @@ fn need_view(need: [f64; 4], viewport: [f64; 4]) -> [f64; 4] {
     ]
 }
 
-/// What a frame with refresh tiles adds to the clock's lead (DW-6): half again the tiles' share,
-/// for the estimate's error.
 pub(super) const TILE_HINT_NS: u32 = (TILE_BUDGET_NS * 1.5) as u32;
 
-/// Whether these views' flat layers have refresh tiles left to draw (`LINCE_STAGE_FLAT_HINT=off`:
-/// never, for before-and-after runs).
 pub(super) fn tiles_pending(spatial: &Spatial, views: &[u32]) -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_FLAT_HINT").map_or(true, |v| v != "off"))
@@ -751,9 +678,6 @@ pub(super) fn tiles_pending(spatial: &Spatial, views: &[u32]) -> bool {
         })
 }
 
-/// Whether output `out`'s flat views need a frame: a refresh with tiles to draw or an image to swap
-/// in; a cut to make again now that its chunks may land; or an image at another scale than the
-/// view's, which a frame refreshes once the scale has been steady (only with GPU buffers).
 pub(super) fn flat_wants_frame(spatial: &Spatial, views: &[u32]) -> bool {
     spatial.flat.iter().any(|f| {
         let gpu = spatial
@@ -767,9 +691,6 @@ pub(super) fn flat_wants_frame(spatial: &Spatial, views: &[u32]) -> bool {
     })
 }
 
-/// The Stage-encoded prims view `v` draws for placement `row` (its cloud's cached image, DW-11, in a
-/// flat view; an effect's image, DW-28, in any view), for the draw list: a readable front image's
-/// prim and its bounds in the row's frame.
 pub(crate) fn flat_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(ArenaRange, Rect)> {
     if let Some(p) = super::effect::effect_prims(spatial, v, row) {
         return Some(p);
@@ -779,8 +700,6 @@ pub(crate) fn flat_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(ArenaRa
     (!f.prims.is_empty()).then_some((f.prims, f.prim_bounds))
 }
 
-/// Record step for flat view `v` (inside `record_world`): its clouds' chunks, then as many tiles
-/// of each refresh as fit this frame's share, the last one leaving the image readable.
 pub(super) fn record_flat(
     enc: &mut crate::gpu::FrameEncoder<'_>,
     spatial: &mut Spatial,
@@ -864,7 +783,6 @@ pub(super) fn record_flat(
     Ok(())
 }
 
-/// The view block of one tile: its orthographic camera over its pixels (C9.5).
 fn tile_view(t: &FlatTile) -> SplatViewGpu {
     let (cell, off) = t.camera.split();
     let [r, d, f] = t.camera.view_rows();

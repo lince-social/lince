@@ -1,5 +1,3 @@
-//! CPU policy. The exported parameter buffer is independent of Adam, the
-//! rollout critic and any per-binding memory. Matrices are row major.
 use super::Random;
 use super::swing::{Observation, Pulse, decode};
 use crate::geist::runtime::{Decision, Policy, Torque};
@@ -55,10 +53,6 @@ impl Network {
         Self { schema, weights }
     }
 
-    /// Initialize a bank of trainable phase projections. For small swings
-    /// the angle and rate / sqrt(g / length) have comparable amplitudes.
-    /// Orientations cover a full cycle, independent of the requested target
-    /// and the optimizer seed. Neither method starts with teacher labels.
     pub(super) fn swing(seed: u64) -> Self {
         let mut policy = Self::new(Schema::AngleRateTarget, seed);
         let target_scale = std::f32::consts::FRAC_PI_6;
@@ -93,8 +87,6 @@ impl Network {
         self.schema
     }
 
-    /// Frozen row-major weights followed by each layer's bias. Validate the
-    /// shape before slicing a network loaded from a saved package.
     pub(super) fn layers(&self) -> Result<[(&[f32], &[f32]); 3], &'static str> {
         self.validate()?;
         let n = self.schema.inputs();
@@ -143,8 +135,6 @@ impl Network {
         decode(self.scores(o.features())?, o.mask)
     }
 
-    /// Accumulate a cross-entropy or policy-gradient derivative into the
-    /// caller's reused batch buffer. The optimizer only runs between batches.
     pub(super) fn backward(&self, x: &[f32; 6], cache: &Forward, dz: [f32; 3], grad: &mut [f32]) {
         let n = self.schema.inputs();
         let offset = (n + 1) * H;
@@ -192,8 +182,6 @@ fn dot(w: &[f32], x: &[f32]) -> f32 {
     w.iter().zip(x).map(|(a, b)| a * b).sum()
 }
 
-/// Returns both probabilities and the stable log probabilities. A masked
-/// entry is excluded before taking the maximum.
 pub(super) fn distribution(
     logits: [f32; 3],
     mask: [bool; 3],

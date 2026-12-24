@@ -1,5 +1,3 @@
-//! Vocabulary identities and their concept memberships.
-
 use std::collections::HashMap;
 
 use nucleus::{execution::now, new_uid};
@@ -8,13 +6,8 @@ use sqlx::{Row, SqlitePool, query, query_as, query_scalar, sqlite::SqliteRow};
 
 use crate::{StoreError, vocabulary::term_text, write_tx};
 
-/// Stable identity of the private local vocabulary.
 pub const LOCAL_UID: &str = "g_local";
 
-/// Creates the local vocabulary if needed and returns its identity.
-///
-/// # Errors
-/// Returns an error if the write fails.
 pub async fn ensure_local(pool: &SqlitePool) -> Result<String, StoreError> {
     query(
         "INSERT INTO lingua (uid, name, visibility, created_at)
@@ -28,10 +21,6 @@ pub async fn ensure_local(pool: &SqlitePool) -> Result<String, StoreError> {
     Ok(LOCAL_UID.to_owned())
 }
 
-/// Looks up a vocabulary by identity or name.
-///
-/// # Errors
-/// Returns an error if the lookup fails.
 pub async fn resolve(pool: &SqlitePool, token: &str) -> Result<Option<String>, StoreError> {
     query_scalar("SELECT uid FROM lingua WHERE uid = ?1 OR name = ?1 LIMIT 1")
         .bind(token)
@@ -39,20 +28,13 @@ pub async fn resolve(pool: &SqlitePool, token: &str) -> Result<Option<String>, S
         .await
 }
 
-/// Stored vocabulary identity, ownership, and revision.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinguaRow {
-    /// Stable vocabulary identity.
     pub uid: String,
-    /// Vocabulary name.
     pub name: String,
-    /// Owning Organ identity, when assigned.
     pub owner_organ: Option<String>,
-    /// Stored visibility policy name.
     pub visibility: String,
-    /// Creation timestamp in RFC 3339 form.
     pub created_at: String,
-    /// Current vocabulary revision.
     pub revision: i64,
 }
 
@@ -67,10 +49,6 @@ fn read(row: &SqliteRow) -> Result<LinguaRow, StoreError> {
     })
 }
 
-/// Creates a vocabulary and adopts it for its owner when that owner is a stored Organ.
-///
-/// # Errors
-/// Returns an error for an invalid visibility or name, or a failed write.
 pub async fn create(
     pool: &SqlitePool,
     name: &str,
@@ -110,10 +88,6 @@ pub async fn create(
     Ok(uid)
 }
 
-/// Lists vocabularies ordered by name and then identity.
-///
-/// # Errors
-/// Returns an error if the query or vocabulary decoding fails.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<LinguaRow>, StoreError> {
     query(
         "SELECT uid, name, owner_organ, visibility, created_at, revision
@@ -124,10 +98,6 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<LinguaRow>, StoreError> {
     .await
 }
 
-/// Reads a vocabulary by its identity.
-///
-/// # Errors
-/// Returns an error if the query or vocabulary decoding fails.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<LinguaRow>, StoreError> {
     query(
         "SELECT uid, name, owner_organ, visibility, created_at, revision FROM lingua WHERE uid = ?",
@@ -138,10 +108,6 @@ pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<LinguaRow>, Stor
     .await
 }
 
-/// Updates the vocabulary name, returning whether its row existed.
-///
-/// # Errors
-/// Returns an error if the update fails.
 pub async fn rename(pool: &SqlitePool, uid: &str, name: &str) -> Result<bool, StoreError> {
     Ok(query("UPDATE lingua SET name = ? WHERE uid = ?")
         .bind(name)
@@ -152,10 +118,6 @@ pub async fn rename(pool: &SqlitePool, uid: &str, name: &str) -> Result<bool, St
         > 0)
 }
 
-/// Deletes the vocabulary and its concept memberships in one transaction.
-///
-/// # Errors
-/// Returns an error if the vocabulary is still referenced or the transaction fails.
 pub async fn delete(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
     let mut transaction = write_tx(pool).await?;
     query("DELETE FROM lingua_concept WHERE lingua_uid = ?")
@@ -172,10 +134,6 @@ pub async fn delete(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
     Ok(deleted)
 }
 
-/// Adds a concept to a vocabulary, retaining any existing membership and adoption time.
-///
-/// # Errors
-/// Returns an error if a reference is missing or the insert fails.
 pub async fn adopt(
     pool: &SqlitePool,
     lingua_uid: &str,
@@ -193,10 +151,6 @@ pub async fn adopt(
     Ok(())
 }
 
-/// Removes a concept membership, returning whether it existed.
-///
-/// # Errors
-/// Returns an error if the delete fails.
 pub async fn remove_concept(
     pool: &SqlitePool,
     lingua_uid: &str,
@@ -213,10 +167,6 @@ pub async fn remove_concept(
     )
 }
 
-/// Lists concepts in a vocabulary by adoption time, then by identity.
-///
-/// # Errors
-/// Returns an error if the membership read fails.
 pub async fn concept_uids(pool: &SqlitePool, lingua_uid: &str) -> Result<Vec<String>, StoreError> {
     query_scalar("SELECT concept_uid FROM lingua_concept WHERE lingua_uid = ? ORDER BY adopted_at, concept_uid")
         .bind(lingua_uid)
@@ -224,10 +174,6 @@ pub async fn concept_uids(pool: &SqlitePool, lingua_uid: &str) -> Result<Vec<Str
         .await
 }
 
-/// Lists ordered concept memberships for selected vocabularies with any concepts.
-///
-/// # Errors
-/// Returns an error if encoding the selection or reading memberships fails.
 pub async fn concepts_for_linguas(
     pool: &SqlitePool,
     linguas: &[&str],
@@ -241,10 +187,6 @@ pub async fn concepts_for_linguas(
     .await
 }
 
-/// Lists vocabularies for a concept by adoption time, then by identity.
-///
-/// # Errors
-/// Returns an error if the membership read fails.
 pub async fn lingua_uids_for_concept(
     pool: &SqlitePool,
     concept_uid: &str,
@@ -255,10 +197,6 @@ pub async fn lingua_uids_for_concept(
         .await
 }
 
-/// Lists ordered vocabulary memberships for selected concepts in any vocabulary.
-///
-/// # Errors
-/// Returns an error if encoding the selection or reading memberships fails.
 pub async fn linguas_for_concepts(
     pool: &SqlitePool,
     concepts: &[&str],
@@ -272,11 +210,6 @@ pub async fn linguas_for_concepts(
     .await
 }
 
-/// For every vocabulary, how many concepts it includes and how many Organs adopted it: two
-/// grouped counts, for the ontology's list of Linguas.
-///
-/// # Errors
-/// Returns an error if a count query fails.
 pub async fn counts(pool: &SqlitePool) -> Result<HashMap<String, (i64, i64)>, StoreError> {
     let mut counts = HashMap::<String, (i64, i64)>::new();
     for (uid, concepts) in query_as::<_, (String, i64)>(

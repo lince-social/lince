@@ -1,5 +1,3 @@
-//! A private parent compositor and a real libwayland client. No display,
-//! desktop selection, graphics device or clipboard helper from the test host.
 use super::{ClipboardEvent, SeatReader, TEXT_MIMES};
 use rustix::event::{PollFd, PollFlags, poll};
 use std::io::{Read, Write};
@@ -221,8 +219,6 @@ fn window_copy_reaches_another_app_and_its_next_copy_reaches_the_window() {
     assert_eq!(pasted, URL);
 }
 
-/// Exercise the same lazy request and response as a field's Ctrl+C and Copy link.
-/// A request for an older copy or an unadvertised format must get no data.
 fn answer_from_content(event: ClipboardEvent, text: &str) {
     use crate::host::{headless::HeadlessOutput, null::NullHost};
     use crate::stage::{Stage, StageConfig, StageLinks, StageStatus};

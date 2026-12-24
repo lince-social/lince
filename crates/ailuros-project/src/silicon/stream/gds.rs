@@ -1,5 +1,3 @@
-//! Deterministic GDSII stream subset. A single rectangular BOUNDARY
-//! per shape, and SREF with an orthogonal transform for each placement.
 use super::*;
 const STAMP: [u8; 24] = [
     7, 208, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 7, 208, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0,

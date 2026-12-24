@@ -1,34 +1,17 @@
-//! The separate adapter from the existing `spice-passive/1` import subset to `ailuros.behavior/1`
-//! (Behavior, "Use a separate adapter for the existing `spice-passive/1` import subset. Record the
-//! supported subset for each backend. Never interpret arbitrary SPICE commands as expressions.").
-//!
-//! The SPICE text is read only by [`crate::dialect::PassiveModel::parse`], the existing reader,
-//! against the ordered ports the selected variant's terminal map supplies. This adapter then
-//! writes what that reader took: one registry primitive per R, C or L line, every value a numeric
-//! literal with its SI unit, the ports in their order and every other node a private node. No
-//! word of the SPICE text becomes an expression, an input or a name the reader did not admit, so a
-//! `.param`, a brace expression or a control card is refused by the reader, never translated.
-//!
-//! [`SUBSETS`] records what each backend supports, so the editor can say it before an import.
-
 use serde_json::{Value, json};
 
 use super::{Error, SCHEMA};
 use crate::dialect::{EVALUATOR, PassiveModel, SPICE_DIALECT};
 use lince_network_solver::Model;
 
-/// What one backend reads and runs, and what it refuses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Subset {
-    /// The profile or dialect it reads.
     pub profile: &'static str,
-    /// The engine it runs on.
     pub backend: &'static str,
     pub supports: &'static [&'static str],
     pub refuses: &'static [&'static str],
 }
 
-/// The supported subset of each backend this installation has.
 pub const SUBSETS: [Subset; 2] = [
     Subset {
         profile: SCHEMA,
@@ -65,7 +48,6 @@ pub const SUBSETS: [Subset; 2] = [
     },
 ];
 
-/// The subsets in one line each, for the editor.
 pub fn subsets_lines() -> Vec<String> {
     SUBSETS
         .iter()
@@ -81,11 +63,6 @@ pub fn subsets_lines() -> Vec<String> {
         .collect()
 }
 
-/// The `ailuros.behavior/1` document of what the passive SPICE reader admitted, as `id`
-/// revision `1` on `evaluator`, and its pinned source `digest`. `ports` are the ordered ports
-/// the variant's terminal map gave the reader, spelled as the variant spells them (the reader
-/// matches them without regard to case). The document is written, then read back through
-/// [`super::parse`] and checked by the caller like any other.
 pub fn document(
     model: &PassiveModel,
     ports: &[&str],

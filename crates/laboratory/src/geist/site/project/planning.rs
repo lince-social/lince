@@ -1,6 +1,3 @@
-//! Data-defined layouts and stock assignments. The existing one-room solver
-//! supplies a specialized structural study. Here arbitrary assemblies, garden
-//! beds and repairs use the same live inventory and branch transactions.
 use super::{
     Change, Component, Digest, Geometry, Origin, Part, StockRef, Terrain, World, digest, identity,
     label,
@@ -23,8 +20,6 @@ pub struct Billet {
     pub grade: u16,
 }
 
-/// Permission to dismantle a specific, weighed occurrence for this drawing.
-/// The solver reads its dimensions and stock identity from the live design.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PartBillet {
@@ -39,7 +34,6 @@ pub struct PartBillet {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PartBrief {
-    /// The ordinary stock list may still offer loose, weighed alternatives.
     pub brief: Brief,
     pub donors: Vec<PartBillet>,
 }
@@ -49,7 +43,6 @@ pub struct PartBrief {
 pub struct Element {
     pub id: u64,
     pub name: String,
-    /// Local lower corner in the drawing's frame.
     pub offset_mm: [u32; 3],
     pub size_mm: [u32; 3],
     pub axis: usize,
@@ -109,8 +102,6 @@ pub struct Bed {
 #[serde(deny_unknown_fields)]
 pub struct Brief {
     pub name: String,
-    /// A nonempty drawing in grid cells. Empty candidate_sites requests a
-    /// bounded search over the current terrain, not a preselected fixture.
     pub footprint: [usize; 2],
     pub candidate_sites: Vec<[usize; 2]>,
     pub rotate: bool,
@@ -130,8 +121,6 @@ pub struct Brief {
     pub transaction: u64,
     pub access_from: Option<[usize; 2]>,
     pub carry_g: Option<u64>,
-    /// Pin an offered choice after reviewing the alternatives. A changed
-    /// assignment, measurement or stock balance requires another preview.
     pub select: Option<Digest>,
 }
 

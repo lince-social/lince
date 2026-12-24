@@ -1,11 +1,3 @@
-//! Render's DR-79 in lince-interface: the Stage's GPU driver settings are set in a process that has one
-//! thread, as `main` does first; a program launched through `launch::program` (the window's
-//! `--program`) does not inherit them, and `launch::driver_vars` names them for the launchers that
-//! build no `Command` (a terminal session drops those names: `adapter::terminal`'s unit test); a
-//! value the user had set before is kept and inherited as usual. A test binary of its own without
-//! libtest's threads (`harness = false`), since `set_for_process` refuses while another thread
-//! runs; it builds the Program's own `launch.rs`, which depends on nothing else of the crate.
-
 #[path = "../src/launch.rs"]
 #[allow(
     dead_code,

@@ -11,43 +11,27 @@ use crate::StoreError;
 const MAX_RECORD_UID_BYTES: i64 = 28;
 const MAX_TIMESTAMP_BYTES: i64 = 64;
 
-/// Whether a stored snapshot belongs to the retained document generation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Qualification {
-    /// No snapshot is stored for this record.
     Absent,
-    /// A legacy snapshot or one for another generation.
     Unqualified {
-        /// Its recorded generation, when present.
         generation: Option<i64>,
-        /// Its recorded base revision, when present.
         base_revision: Option<i64>,
     },
-    /// A snapshot for the retained generation and a known base revision.
     Qualified {
-        /// Retained document generation.
         generation: i64,
-        /// Record revision on which the snapshot was based.
         base_revision: i64,
     },
 }
 
-/// Validated document metadata without loading the snapshot bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordDocMetadata {
-    /// Canonical record identity.
     pub record_uid: String,
-    /// Current revision of the record.
     pub record_revision: i64,
-    /// Generation retained by the current record.
     pub retained_generation: i64,
-    /// Relationship between the snapshot and the retained generation.
     pub qualification: Qualification,
-    /// Size of a stored snapshot, when present.
     pub snapshot_bytes: Option<usize>,
-    /// Highest journal sequence included in that snapshot.
     pub through_seq: Option<i64>,
-    /// Snapshot update time in RFC 3339 form, when present.
     pub updated_at: Option<String>,
 }
 
@@ -139,10 +123,6 @@ pub(super) async fn record_state_on(
     Ok((revision, generation))
 }
 
-/// Reads validated record revision, retained generation, and bounded snapshot metadata.
-///
-/// # Errors
-/// Returns an error for a missing, deleted, or invalid record or snapshot, or a failed read.
 pub async fn metadata_on(
     tx: &mut Transaction<'_, Sqlite>,
     record_uid: &str,

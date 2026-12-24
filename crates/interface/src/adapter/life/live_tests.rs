@@ -1,8 +1,3 @@
-//! Life's castles against a Cell in a directory of the test's own (never the owner's data): the
-//! Karma rules saved, paused and deleted with the live query following; a Time Castle's schedule
-//! following a Record's dates; a Simulation run on a copy of the Cell's data, and its Stop ending
-//! the work; a reading that follows the data. Each test prints what it measured.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -17,7 +12,6 @@ use super::super::{AdapterLink, RingOut};
 use crate::bus::{Body, Envelope, ListOp, Receipt, Reply, Request, Row, Value};
 use crate::fields;
 
-/// The backend's fixture that lets a test Cell run Karma (an Organ, its roster and keys).
 #[allow(
     dead_code,
     unreachable_pub,
@@ -37,7 +31,6 @@ struct Cell {
     interner: Arc<Mutex<Interner>>,
     rx: rtrb::Consumer<Envelope>,
     arrived: Vec<Body>,
-    /// Each subscription's rows, from its snapshots and deltas.
     tables: HashMap<u32, Vec<Row>>,
     next: u64,
     _dir: tempfile::TempDir,
@@ -99,7 +92,6 @@ impl Cell {
         }
     }
 
-    /// A Record of the Cell, with Content's id for it.
     fn record(&self, head: &str, slug: &str, quantity: f64) -> u64 {
         let action = Action::CreateRecord {
             slug: Some(slug.into()),
@@ -126,7 +118,6 @@ impl Cell {
         self.next
     }
 
-    /// A subscription's rows follow its snapshots and deltas.
     fn apply(&mut self, body: &Body) {
         match body {
             Body::Snapshot(s) => {
@@ -167,7 +158,6 @@ impl Cell {
         }
     }
 
-    /// The first message that matches, waiting up to 60 s; the others stay for later waits.
     fn wait(&mut self, what: &str, want: impl Fn(&Body) -> bool) -> Body {
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
@@ -184,7 +174,6 @@ impl Cell {
         }
     }
 
-    /// Waits until subscription `sub`'s rows satisfy `want`, and gives them.
     fn rows(&mut self, sub: u32, what: &str, want: impl Fn(&[Row]) -> bool) -> Vec<Row> {
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
@@ -203,7 +192,6 @@ impl Cell {
         }
     }
 
-    /// Sends a Life action on `record` and waits for its acceptance.
     fn act(&mut self, record: Option<u64>, action: &LifeAction) -> Duration {
         let id = self.id();
         let t0 = Instant::now();
@@ -221,13 +209,10 @@ impl Cell {
         }
     }
 
-    /// The tasks alive on the Cell's runtime: a run's work adds to them and its end takes them away.
     fn tasks(&self) -> usize {
         self.runtime.metrics().num_alive_tasks()
     }
 
-    /// Waits until the runtime's alive tasks satisfy `want` (up to 60 s): the events of a run's
-    /// work beginning and ending, with no wait of a fixed time.
     fn tasks_until(&self, what: &str, want: impl Fn(usize) -> bool) -> usize {
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
@@ -240,8 +225,6 @@ impl Cell {
         }
     }
 
-    /// A request the adapter refuses at once and its answer: whatever was queued before it has
-    /// been through the adapter's loop.
     fn round_trip(&mut self) {
         let id = self.id();
         self.send(Request::Run {
@@ -252,7 +235,6 @@ impl Cell {
         self.wait("the round trip's refusal", |b| matches!(b, Body::Receipt(Receipt::Mutation { id: i, result: Err(_) } | Receipt::Done { id: i, result: Err(_) }) if *i == id));
     }
 
-    /// Writes a field as a Record view does.
     fn write(&mut self, record: u64, field: u32, value: Value) {
         let id = self.id();
         self.send(Request::Mutate {
@@ -417,7 +399,6 @@ fn a_time_castles_schedule_follows_a_records_dates() {
     );
 }
 
-/// The tutorial's rule (K138) and one input: the note set to −2 at once.
 fn practice(span_ms: u64, evaluations: u64, wall_ms: Option<u64>) -> SimRequest {
     SimRequest {
         proposals: vec![Proposal { rule: None, revision: None, name: "Meet a practice Need".into(), slug: "practice-rule".into(), condition: "@instinct-note".into(), threshold: "<0".into(), consequence: "@instinct-note = 0".into() }],

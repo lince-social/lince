@@ -1,17 +1,3 @@
-//! Fixtures for the development data directory (`05o` §3, the workloads as data).
-//!
-//! - **Records:** 1,000 for the relation view of H1 and H3, linked by 2,000 links in 25 clusters
-//!   (most links inside a cluster, so the force layout makes visible groups), plus 300 behind the
-//!   daily scene's Areas. Made through the engine, as the program's own edits are.
-//! - **Scene:** two daily workspaces with 30 native items of 13 kinds, 8 inactive Areas and two
-//!   program windows; a graph workspace with one relation Area over the 1,000 Records, physics on.
-//!   The Area's cards are derived from its result, not saved (only a user's change to one would
-//!   be, keyed by the Area and the row); a spatial room (P-47): four cards standing as slabs, one
-//!   in a material of the room's, a lamp casting a shadow, a model from the data directory's assets
-//!   and a hill. Written through the journal.
-//!
-//! Re-running keeps Records that are there and rebuilds nothing unless asked.
-
 use std::collections::HashSet;
 use std::io;
 use std::path::Path;
@@ -31,18 +17,12 @@ use transport::{ClientMessage, ServerMessage};
 use crate::backend::Backend;
 use crate::config::FixtureOptions;
 
-/// Marks the relation view's Records in their body; the queries select by it.
 pub const GRAPH_TAG: &str = "[h1]";
-/// Marks the daily scene's Records.
 pub const DAILY_TAG: &str = "[daily]";
-/// The link kind of the fixture links.
 pub const LINK_KIND: &str = "relates";
-/// Size of a card in the relation view, in units (`05o` §3).
 pub const CARD: [f32; 2] = [280.0, 112.0];
-/// Clusters of the link graph.
 pub const CLUSTERS: usize = 25;
 
-/// The relation view's query: the tagged Records, the fields a card shows, their links.
 pub fn graph_query() -> String {
     serde_json::json!({
         "source": "record",
@@ -53,12 +33,10 @@ pub fn graph_query() -> String {
     .to_string()
 }
 
-/// A daily Area's query: the daily Records.
 pub fn daily_query() -> String {
     serde_json::json!({ "source": "record", "where": [{ "text_contains": DAILY_TAG }], "fields": ["head", "quantity", "kind"] }).to_string()
 }
 
-/// SplitMix64, seeded: fixtures are the same on every machine.
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u64 {
@@ -119,7 +97,6 @@ fn title(rng: &mut Rng) -> String {
     )
 }
 
-/// What a fixture run made or found.
 #[derive(Debug, Default)]
 pub struct Report {
     pub graph_records: usize,
@@ -136,7 +113,6 @@ pub struct Report {
     pub scene_time: Duration,
 }
 
-/// The uids a query returns, in result order.
 pub async fn query_uids(
     runtime: &cell::CellRuntime,
     query: &str,
@@ -197,8 +173,6 @@ async fn create_records(
     Ok(uids)
 }
 
-/// Links in clusters: 80 % inside a cluster, the rest between clusters; no self links, no
-/// duplicates. Pairs of indices into the Record list.
 fn cluster_links(rng: &mut Rng, records: usize, links: usize) -> Vec<(usize, usize)> {
     let per = records.div_ceil(CLUSTERS).max(1);
     let mut seen = HashSet::new();
@@ -220,7 +194,6 @@ fn cluster_links(rng: &mut Rng, records: usize, links: usize) -> Vec<(usize, usi
     out
 }
 
-/// Makes or finds the fixture Records and links.
 async fn records(
     runtime: &cell::CellRuntime,
     opts: &FixtureOptions,
@@ -286,7 +259,6 @@ async fn records(
     ))
 }
 
-/// A placement with a title and a size.
 fn item(
     workspace: Pid,
     content: Content,
@@ -336,7 +308,6 @@ fn area(
     np
 }
 
-/// The 13 kinds of the daily scene and their natural sizes.
 const DAILY_KINDS: [(&str, [f32; 2]); 13] = [
     ("todo", [360.0, 480.0]),
     ("kanban", [900.0, 520.0]),
@@ -353,13 +324,11 @@ const DAILY_KINDS: [(&str, [f32; 2]); 13] = [
     ("code", [640.0, 480.0]),
 ];
 
-/// The fixture scene's batches, for tests of what reads it.
 #[cfg(test)]
 pub fn scene_batches(daily: &[(String, String)], seed: u64) -> Vec<Batch> {
     scene(daily, seed).0
 }
 
-/// The scene: two daily workspaces and the graph workspace.
 fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
     let mut rng = Rng(seed ^ 0x5CE_E5CE);
     let (daily_a, daily_b, graph_ws) = (Pid::generate(), Pid::generate(), Pid::generate());
@@ -558,15 +527,9 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
     (batches, placements + n)
 }
 
-/// The name of the spatial room's workspace.
 pub const ROOM: &str = "Room";
-/// The spatial room's model: an asset id of the data directory's asset folder.
 pub const ROOM_ASSET: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
-/// The spatial room (P-47), at `order` among the workspaces: shown in 3D from above, four
-/// compositions standing on its floor as slabs 40 units deep (the second in the room's own
-/// material, through `3d.material`), a lamp casting a shadow, the model of [`ROOM_ASSET`], a hill,
-/// its lighting. Its workspace id, its batch, and how many placements it has.
 pub fn room(order: i32) -> (Pid, Batch, usize) {
     let ws = Pid::generate();
     let mut w = Workspace::new(ws, ROOM, order);
@@ -692,7 +655,6 @@ pub fn room(order: i32) -> (Pid, Batch, usize) {
     (ws, Batch { group: 0, ops }, 7)
 }
 
-/// The room's model as a glTF: a tetrahedron, its buffer in a data URI.
 pub fn room_model() -> Vec<u8> {
     let v: [[f32; 3]; 4] = [
         [0.0, 0.0, 0.0],
@@ -729,14 +691,12 @@ pub fn room_model() -> Vec<u8> {
     .into_bytes()
 }
 
-/// Writes the room's model into the asset folder `assets` (`<id>/source.gltf`).
 pub fn write_room_model(assets: &Path) -> io::Result<()> {
     let dir = assets.join(ROOM_ASSET);
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("source.gltf"), room_model())
 }
 
-/// Fills the development data directory.
 pub fn generate(backend: &Backend, scene_dir: &Path, opts: &FixtureOptions) -> io::Result<Report> {
     let mut report = Report::default();
     #[cfg(feature = "measure")]

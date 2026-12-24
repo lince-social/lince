@@ -1,4 +1,3 @@
-//! A bounded radial pulse, evaluated by the existing Stage effect surface.
 use super::*;
 use lince_content::effect_preview::Preview;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

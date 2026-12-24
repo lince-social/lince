@@ -1,5 +1,3 @@
-//! Public receipt delivery envelopes and commands.
-
 mod command;
 mod envelope;
 

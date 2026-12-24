@@ -1,7 +1,3 @@
-//! An editable assembly experiment. Port numbers are local to a particular
-//! compilation. Persist the placement and port identities and resolve them
-//! afresh on every preview, edit, replay and restore.
-
 mod device;
 pub use device::place_device;
 
@@ -74,8 +70,6 @@ impl Endpoint {
             })
     }
 
-    /// Inspect an individual end even while the other end, sign or
-    /// interval of the proposed connection is invalid.
     pub fn lookup(s: &Session, label: &str) -> Result<Self, String> {
         let devices = endpoints::devices(s.scene()).map_err(|e| e.to_string())?;
         Self::named(&devices, label.trim())
@@ -199,8 +193,6 @@ impl Binding {
     }
 }
 
-/// Recorded inputs are numeric project observations only. No device URL,
-/// live handle, camera image or credential can be stored in the recipe.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stimulus {
@@ -450,8 +442,6 @@ impl Recipe {
         Ok(lines.join("\n"))
     }
 
-    /// Allow a partial circuit to be edited one lead at a time. Execution
-    /// still requires the return and all the compiler's other checks.
     pub fn propose(&self, s: &Session, binding: &Binding) -> Result<(Self, String), String> {
         if self.links.len() >= 1024 {
             return Err("Remove a binding before adding another.".into());

@@ -1,52 +1,23 @@
-//! Views: a camera on a workspace; visibility and level of detail (design: `04c` C3).
-//!
-//! A view owns no content. It caches the visible rows of its workspace, z-ordered, each with
-//! its level of detail, and a `list_dirty` flag that is set exactly when membership, order or a
-//! level changed. Nothing here runs per frame unless a placement moved, the camera left the fat
-//! bounds or the scale changed by more than 3 % (and once more when a zoom settles off the scale
-//! last classified) — but for the rows held at their summary outside the core, looked at again as
-//! the camera moves (`promote_core`, O(rows held)). The levels' hysteresis is the camera's
-//! (`hyst_zoom`), not each row's: a row coming into view is classified as those already in it.
-
 use super::placements::{Placements, Row, pl_flags};
 use crate::geom::{DRect, IRect, split_cell};
 use crate::scene::types::{ViewGpu, root_flags, view_flags};
 use crate::time::Ns;
 
-/// Level of detail of a placement in a view (crosses to Content in `Demand`).
 pub use lince_wire::Lod;
 
-/// Thresholds of C3. Product constants; all are single numbers (`04d` §8 item 15).
 pub mod thresholds {
-    /// Below this box size in logical px an item is a proxy.
     pub const LABEL_MIN_W: f32 = 40.0;
     pub const LABEL_MIN_H: f32 = 14.0;
-    /// Content scale from which an item is drawn Live.
     pub const LIVE_SCALE: f32 = 0.45;
-    /// Content scale from which Live content is requested: one zoom step before it is drawn.
     pub const DEMAND_SCALE: f32 = 0.36;
-    /// Downward thresholds are this fraction of the upward ones.
     pub const HYSTERESIS: f32 = 0.8;
-    /// A view is re-classified when its scale moved by more than this fraction.
     pub const RESCALE: f64 = 0.03;
-    /// The visible set is valid for the viewport inflated by this fraction.
     pub const FAT: f64 = 0.25;
-    /// An occluder must cover at least this fraction of the view.
     pub const OCCLUDER_MIN_COVER: f64 = 0.25;
     pub const MAX_OCCLUDERS: usize = 16;
-    /// How long after the last change a view or root counts as scaling, moving or gliding (C6.4).
     pub const SETTLE_NS: u64 = 150_000_000;
 }
 
-/// Level of a placement on a view (C3 `classify`), with hysteresis against its previous level.
-///
-/// `s_w`, `s_h`: size of the item's box on the viewing output in logical px. `e`: content
-/// scale. `live_bias`: the flat governor's factor on the Live threshold (1.0 normally).
-///
-/// Readability is a matter of scale, not of size (DS-24): an element whose content scale is at
-/// least the Live threshold is Live whatever its size — a 22 × 22 button at zoom 1, a corner
-/// mark pinned to the screen — and one that must be live always is. Only below that scale does
-/// the box need room for a label to be a summary; with less it is a proxy.
 #[inline]
 pub fn classify(
     prev: Lod,
@@ -79,8 +50,6 @@ pub fn classify(
     Lod::Summary
 }
 
-/// What is asked of Content for a placement (C3 `demand`): Live content is requested one zoom
-/// step before it is drawn.
 #[inline]
 pub fn demand(prev_demand: Lod, level: Lod, e: f32) -> Lod {
     use thresholds::*;
@@ -99,11 +68,9 @@ pub fn demand(prev_demand: Lod, level: Lod, e: f32) -> Lod {
     }
 }
 
-/// Flat camera: looks straight down at the canvas plane.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlatCamera {
     pub centre: [f64; 2],
-    /// Logical px per world unit, 0.0001 … 3.
     pub zoom: f64,
     pub rot: f32,
 }
@@ -118,36 +85,22 @@ impl Default for FlatCamera {
     }
 }
 
-/// One visible row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VisRow {
     pub row: Row,
     pub lod: Lod,
-    /// Wholly behind an opaque element that covers at least a quarter of the view: kept in the
-    /// list (it keeps its level and demand), left out of the draw list.
     pub occluded: bool,
 }
 
-/// A change of what a view asks of Content for one row.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DemandChange {
     pub row: Row,
     pub level: Lod,
     pub scale: f32,
-    /// The level is the same as last reported; the content scale moved by a quarter or more, or
-    /// across a power of two (DS-27): Content may want to build a sharper or a lighter picture.
     pub rescale: bool,
-    /// The change comes from motion (DS-31): the view's camera moved since the last
-    /// classification (a pan, a zoom, a glide), or the row's placement did (a layout or physics
-    /// moving it, `GLIDE`, or a position different from the one this view last saw). Not for a
-    /// reveal, a visibility change, a workspace switch, a pin, a new element, a resize of the
-    /// output, or a row shown again where it was.
     pub moving: bool,
 }
 
-/// Whether a content scale moved far enough from the one last reported to tell Content again at
-/// the same level: by a factor of 1.25 or more, or across a power of two by more than 3.5 %, so a
-/// scale hovering at a boundary does not flap.
 #[inline]
 pub fn rescaled(last: f32, now: f32) -> bool {
     if !(last > 0.0 && now > 0.0) {
@@ -157,102 +110,48 @@ pub fn rescaled(last: f32, now: f32) -> bool {
     d >= 1.25f32.log2() || (now.log2().floor() != last.log2().floor() && d >= 0.05)
 }
 
-/// What a view is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ViewKind {
-    /// A camera on a canvas workspace: it pans and zooms, and its background is the canvas.
     #[default]
     Canvas,
-    /// A screen layer over the views below it on the same output (the bell, panels, toasts): one
-    /// world unit is one logical px with the origin at the output's top-left, kept on resize. It
-    /// draws no background, and the pointer falls through it wherever it shows no item.
     Overlay,
-    /// A workspace hole (`shell::holes`, render's DR-110): the workspace behind a canvas, seen
-    /// through an Area of it. Listed just below that canvas's view; its target is the Area's
-    /// rectangle on the output and its camera the canvas view's, moved so both workspaces line
-    /// up; it draws its workspace's background, which the canvas above leaves out there. Never
-    /// "the canvas view of an output": [`View::is_overlay`] answers true for it, and
-    /// [`View::preview`] is set, so no lookup takes it for the view that shows its workspace —
-    /// but, unlike a preview, it asks Content for its rows and its items can be hit.
     Hole,
 }
 
-/// A view: a camera on one workspace, shown in a device rectangle of one output.
 #[derive(Debug)]
 pub struct View {
     pub kind: ViewKind,
     pub workspace: u8,
     pub output: u8,
     pub camera: FlatCamera,
-    /// Device rectangle on the output's target.
     pub target: IRect,
-    /// Output scale × magnification.
     pub px_per_logical: f32,
-    /// Exact raster context of the content scale; `NONE` until text needs one.
     pub exact_ctx: u32,
-    /// Exact raster context for scale = `px_per_logical` (labels).
     pub label_ctx: u32,
-    /// Cached visible set, z-ordered bottom → top.
     pub visible: Vec<VisRow>,
     scratch: Vec<VisRow>,
-    /// Level per row at the last classification (hysteresis). Indexed by row.
     level: Vec<u8>,
-    /// Demand per row last reported by this view. Indexed by row.
     demand: Vec<u8>,
-    /// The content scale last reported with each row's demand.
     demand_scale: Vec<f32>,
-    /// Where this view last saw each row (NaN: never), to tell a row a layout moved (DS-31).
     seen_pos: Vec<[f64; 2]>,
-    /// Rows the last classification held at their summary only for lying outside the core: Live
-    /// once the core around the camera meets them ([`View::promote_core`]).
     held: Vec<Row>,
-    /// The camera `held` was last looked at for: not again until it moves.
     held_seen: Option<FlatCamera>,
-    /// The workspace, target and camera at the last classification: a camera that changed with
-    /// neither of the others is motion.
     classified: Option<(u8, IRect, FlatCamera)>,
-    /// Visibility bits per row.
     vis: Vec<u64>,
-    /// Region for which `visible` is valid.
     pub fat_bounds: DRect,
-    /// Zoom at the last classification.
     classified_zoom: f64,
-    /// The zoom the levels' hysteresis is reckoned from (0: none yet): it follows the zoom with a
-    /// play of the hysteresis, `zoom ≤ hyst_zoom ≤ zoom / HYSTERESIS` — up with a zoom in, down
-    /// only once a zoom out passes the play. Every row is classified at its size and scale
-    /// times `hyst_zoom / zoom`: a row coming into view gets the level the rows already in view
-    /// at its scale have, as if it had been there all along — not the higher upward threshold
-    /// a per-row memory gave it (columns a zoom out brought in drawn as summaries beside Live
-    /// ones, the camera bug's second cause).
     hyst_zoom: f64,
-    /// The draw list must be rebuilt.
     pub list_dirty: bool,
-    /// A placement of the workspace moved, resized or was reordered since the last update.
     pub placements_changed: bool,
-    /// How many times the view has classified its rows (`update`): what was read from `visible`
-    /// holds until it changes (DS-94).
     pub updates: u32,
-    /// When the scale last changed / the camera last moved (C6.4).
     pub last_scale_change_ns: Ns,
     pub last_move_ns: Ns,
-    /// Flags written into the last `ViewGpu`.
     pub gpu_flags: u32,
-    /// Camera of the last composed frame; `None` before the first.
     pub drawn_camera: Option<FlatCamera>,
-    /// Live-threshold factor from the flat governor (tier 4: 1.25).
     pub live_bias: f32,
-    /// Half-octave of the device scale at which the ladder sets were last ensured.
     pub ladder_key: Option<i32>,
-    /// A live preview of its workspace in a rectangle of the output (`ShellRequest::Preview`,
-    /// DS-76): an overlay-kind view with a camera of its own that asks Content for nothing (no
-    /// demand: rows are drawn as they are) and is never hit.
     pub preview: bool,
-    /// A preview of one part of its workspace (`ShellRequest::PreviewPart`): unlike other
-    /// previews it asks Content for the rows it shows, Live whatever their scale, as a canvas
-    /// would at zoom 1 (the store's miniatures of a gallery workspace's items).
     pub builds: bool,
-    /// A screen layer split around the element that previews draw above (DS-77): this view shows
-    /// only the rows stacked at or below that row (`false`) or only those above it (`true`).
     pub(crate) split: Option<(Row, bool)>,
 }
 
@@ -295,18 +194,14 @@ impl View {
         }
     }
 
-    /// Not a canvas view: a screen layer, a preview, or a workspace hole (which no canvas lookup
-    /// may take for the output's canvas, DR-110).
     pub fn is_overlay(&self) -> bool {
         self.kind != ViewKind::Canvas
     }
 
-    /// A workspace hole (DR-110).
     pub fn is_hole(&self) -> bool {
         self.kind == ViewKind::Hole
     }
 
-    /// An overlay's camera: one world unit per logical px, the origin at the target's top-left.
     pub fn fit_overlay(&mut self) {
         let s = f64::from(self.px_per_logical.max(1e-6));
         self.camera = FlatCamera {
@@ -321,13 +216,11 @@ impl View {
         self.list_dirty = true;
     }
 
-    /// Device px per world unit.
     #[inline]
     pub fn px_per_unit(&self) -> f64 {
         self.camera.zoom * self.px_per_logical as f64
     }
 
-    /// World rectangle the view shows (axis-aligned bound when the camera is rotated).
     pub fn world_rect(&self) -> DRect {
         let ppu = self.px_per_unit();
         let (w, h) = (
@@ -347,8 +240,6 @@ impl View {
         }
     }
 
-    /// Device rectangle (on the output's target) of a world rectangle, inflated by `pad` px.
-    /// Conservative bounding box when the camera is rotated.
     pub fn device_rect(&self, r: &DRect, pad: i32) -> IRect {
         if self.camera.rot == 0.0 {
             self.axis_rect::<false>(r, pad)
@@ -376,9 +267,6 @@ impl View {
         }
     }
 
-    /// Reject offscreen damage before rounding four coordinates for every
-    /// moving row and incident edge. The bounds and pad are integral, so
-    /// rejecting at an exact boundary preserves the half-open clip.
     #[inline]
     fn axis_rect<const REJECT: bool>(&self, r: &DRect, pad: i32) -> IRect {
         let ppu = self.px_per_unit();
@@ -419,9 +307,6 @@ impl View {
         (!rect.is_empty()).then_some(rect)
     }
 
-    /// Moves the camera. At steady scale the centre is quantised so that
-    /// `centre · px_per_unit` is integral: a pan then moves everything by whole device pixels
-    /// and text stays on the exact atlas (C4 step 5, C6.4).
     pub fn set_centre(&mut self, centre: [f64; 2], now: Ns, steady_scale: bool) {
         let ppu = self.px_per_unit();
         let c = if steady_scale && self.camera.rot == 0.0 {
@@ -446,8 +331,6 @@ impl View {
         }
     }
 
-    /// Whether `update` must run: the camera left the fat bounds, a placement changed, or the
-    /// scale moved by more than 3 % since the last classification.
     pub fn needs_update(&self) -> bool {
         if self.placements_changed || self.classified_zoom == 0.0 {
             return true;
@@ -458,16 +341,10 @@ impl View {
         !self.fat_bounds.contains_rect(&self.world_rect())
     }
 
-    /// The zoom has settled (its last `view_gpu` cleared SCALING) other than where the view was
-    /// last classified: a zoom that stopped within 3 % of its last classification — just past a
-    /// threshold — is classified once more at rest, so levels and demand are those of the zoom
-    /// shown. One comparison a frame; one classification at the end of such a zoom.
     pub fn settled_off_scale(&self) -> bool {
         self.camera.zoom != self.classified_zoom && self.gpu_flags & view_flags::SCALING == 0
     }
 
-    /// The factor on a row's size and scale that carries the levels' hysteresis at `zoom`
-    /// (1 to 1/HYSTERESIS; [`View::hyst_zoom`]), and the reference zoom it comes from.
     pub(crate) fn hysteresis_at(&self, zoom: f64) -> (f32, f64) {
         let h = if self.hyst_zoom > 0.0 {
             self.hyst_zoom
@@ -478,14 +355,6 @@ impl View {
         ((h / zoom) as f32, h)
     }
 
-    /// C3 `update_view`. Scans the bounds columns, walks the stacking order, classifies, marks
-    /// occlusion, and diffs against the previous result.
-    ///
-    /// `members` is the workspace's row bitmap (hidden rows excluded by the caller's flags),
-    /// `z_list` its stacking order bottom → top. `opaque` returns the world rectangle a row
-    /// covers opaquely, if any. Demand changes are appended to `demand_out`.
-    ///
-    /// Sets `list_dirty` if membership, order or any level changed. Returns whether it did.
     pub fn update(
         &mut self,
         pl: &Placements,
@@ -657,13 +526,6 @@ impl View {
         changed
     }
 
-    /// Between classifications (the camera still inside the fat bounds): the rows the last one
-    /// held at their summary for lying outside the core that the core around the camera now
-    /// meets are asked for at Live — a pan that brought them into view and stopped short of the
-    /// fat bounds' edge would otherwise leave them drawn as their summaries until the next
-    /// classification. Changes are appended to `demand_out`, nearest the centre first; returns
-    /// whether there were any. O(rows held) when the camera moved since it last looked, nothing
-    /// otherwise or while none is held.
     pub fn promote_core(&mut self, pl: &Placements, demand_out: &mut Vec<DemandChange>) -> bool {
         if self.held.is_empty() || self.held_seen == Some(self.camera) {
             return false;
@@ -716,28 +578,22 @@ impl View {
         demand_out.len() > first
     }
 
-    /// The level row `row` had at this view's last classification: what the view draws it as
-    /// (`Hidden` if it never classified it).
     pub fn level_of(&self, row: Row) -> Lod {
         self.level
             .get(row as usize)
             .map_or(Lod::Hidden, |&l| Lod::from_u8(l))
     }
 
-    /// Demand this view last reported for a row.
     pub fn demand_of(&self, row: Row) -> Lod {
         self.demand
             .get(row as usize)
             .map_or(Lod::Hidden, |&d| Lod::from_u8(d))
     }
 
-    /// The content scale this view reported with a row's demand (0 when it asks for nothing).
     pub fn demand_scale_of(&self, row: Row) -> f32 {
         self.demand_scale.get(row as usize).copied().unwrap_or(0.0)
     }
 
-    /// Row `row` was given back for another element (DS-60): what this view saw of it goes, so the
-    /// next element there is classified from scratch. Its demand is the caller's to clear.
     pub fn forget_row(&mut self, row: Row) {
         let i = row as usize;
         if i < self.level.len() {
@@ -753,10 +609,6 @@ impl View {
         self.placements_changed = true;
     }
 
-    /// Forgets everything the view saw (a view taken off its output, DS-55): its visible set,
-    /// levels, demand and where it saw each row; the next update classifies from scratch. Returns
-    /// the rows it asked Content for something, for the caller to withdraw (the coalesced demand
-    /// is the Stage's, over every view of a workspace). O(rows).
     pub fn reset(&mut self) -> Vec<Row> {
         let asked: Vec<Row> = self
             .demand
@@ -786,7 +638,6 @@ impl View {
         asked
     }
 
-    /// The view uniform for a frame presented at `t_present`.
     pub fn view_gpu(&mut self, t_present: Ns, extra_flags: u32) -> ViewGpu {
         let ppu = self.px_per_unit();
         let (vw, vh) = (self.target.width() as f64, self.target.height() as f64);
@@ -850,8 +701,6 @@ impl View {
         }
     }
 
-    /// Whether the SCALING or MOVING flag is due to clear at some future time: the time of the
-    /// settle frame, if one is needed.
     pub fn settle_at(&self) -> Option<Ns> {
         let latest = self.last_scale_change_ns.max(self.last_move_ns);
         if latest != 0 && self.gpu_flags & (view_flags::SCALING | view_flags::MOVING) != 0 {
@@ -862,10 +711,6 @@ impl View {
     }
 }
 
-/// The visibility scan: `vis[r] = bx1[r] ≥ fat.x0 && bx0[r] ≤ fat.x1 && by1[r] ≥ fat.y0 &&
-/// by0[r] ≤ fat.y1`, masked by workspace membership. O(n), branch-free per row so the compiler
-/// can compare several lanes of `f64` at a time. No index is maintained: a moving placement
-/// costs nothing beyond its four bounds.
 pub fn scan_visible(
     bx0: &[f64],
     by0: &[f64],
@@ -903,9 +748,6 @@ pub fn scan_visible(
     }
 }
 
-/// Occlusion bits (02a §2.2): a row is occluded when it lies wholly inside the opaque
-/// rectangle of a higher element that covers at least a quarter of the view. At most 16
-/// occluders are tracked; only true opaque rectangles count.
 fn mark_occluded(
     visible: &mut [VisRow],
     pl: &Placements,

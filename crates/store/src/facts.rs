@@ -1,5 +1,3 @@
-//! Exact facts, ledger views, and fact retention.
-
 mod ledger;
 mod quantities;
 mod retention;
@@ -25,7 +23,6 @@ pub use rows::{
 pub(crate) use quantities::checkpoint_base;
 pub(crate) use rows::map_fact_with_origin;
 
-/// Formats a fact timestamp at nanosecond precision for SQLite ordering.
 pub fn instant(at: DateTime<Utc>) -> String {
     at.to_rfc3339_opts(SecondsFormat::Nanos, true)
 }

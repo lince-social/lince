@@ -1,34 +1,12 @@
-//! Backdrop images (render's DR-111, DR-112).
-//!
-//! The backdrop of an output is its canvas views drawn small — a quarter, an eighth or a sixteenth
-//! of the output on each axis — into an image of the Stage's own, by a pass of its own before the
-//! output pass ([`super::FrameEncoder::begin_backdrop`]). Read back through the linear sampler by
-//! `blit.wgsl` under a blurred row's box, it is that row's blurred backdrop. This file is the
-//! image: one per output, in the output's format, placed in the scene's texture array, kept across
-//! frames, made again when the output's size, its format or the step changes, and retired past the
-//! frames that sample it.
-//!
-//! **Gated** (`lince_wire::unvalidated`, path `backdrop-blur`): nothing here has run under the
-//! validation layers. With the gate closed no image is ever made: [`Backdrops::ensure`] refuses,
-//! and the Stage never asks. Validate on lavapipe (validation and GPU-assisted validation) before
-//! first real-GPU use.
-//!
-//! Every size is made with checked arithmetic and bounded by the output's own.
-
 use super::ledger::Owner;
 use super::memory::Image;
 use super::textures::TextureSet;
 use super::{Gpu, GpuError, GpuResult};
 use ash::vk;
 
-/// The most outputs that hold a backdrop.
 pub const MAX_BACKDROPS: usize = 16;
-/// The most blurred rows of one output a frame's set is remembered for (`Backdrops::rows`).
 pub const MAX_ROWS: usize = 32;
 
-/// How many device px of the output one texel of a backdrop covers on each axis, for a blur of
-/// `radius_px` device px: 4 up to 6 px, 8 up to 12 px, 16 above. 0: no blur (a radius that is not
-/// above zero, or not a number).
 pub fn step_for(radius_px: f32) -> u32 {
     if !(radius_px.is_finite() && radius_px > 0.0) {
         0
@@ -41,9 +19,6 @@ pub fn step_for(radius_px: f32) -> u32 {
     }
 }
 
-/// The size of the backdrop of an `output` of this many device px at `step` px a texel: each axis
-/// divided by the step, rounded up, at least 1 and never above the output's. `None` for an empty
-/// output or no step.
 pub fn small_size(output: [u32; 2], step: u32) -> Option<[u32; 2]> {
     if step == 0 || output[0] == 0 || output[1] == 0 {
         return None;
@@ -54,27 +29,16 @@ pub fn small_size(output: [u32; 2], step: u32) -> Option<[u32; 2]> {
     Some([axis(output[0])?, axis(output[1])?])
 }
 
-/// The handles of one output's backdrop for the frame being recorded: what the backdrop pass draws
-/// into and what the blits name. Plain values; the image behind them lives past every frame that
-/// may use them ([`Backdrops`]).
 #[derive(Clone, Copy, Debug)]
 pub struct BackdropTarget {
     pub(crate) image: vk::Image,
     pub(crate) view: vk::ImageView,
     pub(crate) format: vk::Format,
-    /// Texels.
     pub size: [u32; 2],
-    /// Device px of the output one texel covers on each axis.
     pub step: u32,
-    /// Its element of the scene's texture array.
     pub tex: u32,
-    /// How many frames of its output were composed since a pass last drew into it; 0: nothing was
-    /// drawn into it by a frame that was composed, so its contents are undefined and a pass must
-    /// draw all of it (as `TargetImage::age`).
     pub age: u8,
-    /// The output it belongs to.
     pub(crate) output: usize,
-    /// The count of the output's composed frames when these handles were taken.
     pub(crate) composed: u64,
 }
 
@@ -82,33 +46,23 @@ struct Backdrop {
     image: Image,
     tex: u32,
     step: u32,
-    /// The output's size it was made for, device px.
     output: [u32; 2],
-    /// The count of the output's composed frames when a pass last drew into it. A frame that was
-    /// abandoned leaves the count where it was, so the image then reads as never drawn.
     drawn_at: Option<u64>,
 }
 
 #[derive(Default)]
 struct Slot {
     backdrop: Option<Backdrop>,
-    /// A format no backdrop can be made in: asked of the device once, not every frame.
     refused: Option<vk::Format>,
-    /// A blurred row is shown and the pipelines of its blit are still being made.
     waiting: bool,
-    /// The last frame recorded showed the backdrop without drawing it (the governor's reuse tier).
     reused: bool,
-    /// The blurred rows of the last frame recorded: (placement row, the device px it paints).
     rows: Vec<(u32, [i32; 4])>,
 }
 
-/// The backdrops of the outputs, by output index.
 #[derive(Default)]
 pub struct Backdrops {
     slots: Vec<Slot>,
-    /// Images a frame in flight may still sample: (the newest such frame, the image).
     retired: Vec<(u64, Image)>,
-    /// Images made so far (tests: none at rest).
     made: u64,
 }
 
@@ -122,7 +76,6 @@ impl std::fmt::Debug for Backdrops {
     }
 }
 
-/// Whether `format` can be drawn into, blended into and read back through a linear sampler.
 fn format_fits(gpu: &Gpu, format: vk::Format) -> bool {
     let need = vk::FormatFeatureFlags::COLOR_ATTACHMENT
         | vk::FormatFeatureFlags::COLOR_ATTACHMENT_BLEND
@@ -138,12 +91,6 @@ fn format_fits(gpu: &Gpu, format: vk::Format) -> bool {
 }
 
 impl Backdrops {
-    /// The backdrop of output `o` for a frame that shows a blurred row: the one it has when that
-    /// fits (`output` device px, `format`, `step` px a texel), else a new one, the old one retired
-    /// past frame `last_submitted`. `composed`: the output's count of composed frames, which gives
-    /// the image its age. Refused with the gate of unvalidated GPU paths closed, for an output past
-    /// [`MAX_BACKDROPS`], a format the device cannot draw into and sample, a size that cannot be
-    /// made, and when the texture array is full; an output refused keeps no image.
     #[allow(clippy::too_many_arguments, reason = "what one backdrop is made for")]
     pub fn ensure(
         &mut self,
@@ -229,8 +176,6 @@ impl Backdrops {
         })
     }
 
-    /// Takes the image of output `o` out of the texture array and keeps it until frame
-    /// `last_submitted`, the newest that may sample it, has completed.
     fn retire(&mut self, textures: &mut TextureSet, o: usize, last_submitted: u64) {
         if let Some(b) = self.slots.get_mut(o).and_then(|s| s.backdrop.take()) {
             textures.drop_texture(b.tex, last_submitted);
@@ -238,8 +183,6 @@ impl Backdrops {
         }
     }
 
-    /// Output `o` shows no blurred row: its image goes, once frame `last_submitted` has completed,
-    /// and nothing of it waits.
     pub fn release(&mut self, textures: &mut TextureSet, o: usize, last_submitted: u64) {
         self.retire(textures, o, last_submitted);
         if let Some(s) = self.slots.get_mut(o) {
@@ -248,17 +191,12 @@ impl Backdrops {
         }
     }
 
-    /// Whether anything is kept for output `o`: an image, or the rows of its last frame. False for
-    /// every output while no blurred row was ever shown.
     pub fn holds(&self, o: usize) -> bool {
         self.slots
             .get(o)
             .is_some_and(|s| s.backdrop.is_some() || !s.rows.is_empty() || s.waiting || s.reused)
     }
 
-    /// The pass that draws into `t` was recorded (or nothing changed since the last one): a frame
-    /// composed after this one finds the image one frame old. When the frame is abandoned the
-    /// output's count stays where it is, and the image reads as never drawn.
     pub(crate) fn drawn(&mut self, t: &BackdropTarget) {
         if let Some(b) = self
             .slots
@@ -270,8 +208,6 @@ impl Backdrops {
         }
     }
 
-    /// What the frame recorded for output `o` leaves to follow up: `waiting`, the pipelines of the
-    /// blit are still being made; `reused`, it showed the last backdrop without drawing it.
     pub fn set_follow_up(&mut self, o: usize, waiting: bool, reused: bool) {
         if o >= MAX_BACKDROPS || (self.slots.len() <= o && !(waiting || reused)) {
             return;
@@ -283,21 +219,16 @@ impl Backdrops {
         self.slots[o].reused = reused;
     }
 
-    /// (waiting, reused) of output `o` ([`Backdrops::set_follow_up`]).
     pub fn follow_up(&self, o: usize) -> (bool, bool) {
         self.slots
             .get(o)
             .map_or((false, false), |s| (s.waiting, s.reused))
     }
 
-    /// The blurred rows of the last frame recorded for output `o`: (placement row, the device px
-    /// it paints: x0, y0, x1, y1).
     pub fn rows(&self, o: usize) -> &[(u32, [i32; 4])] {
         self.slots.get(o).map_or(&[][..], |s| s.rows.as_slice())
     }
 
-    /// Remembers the blurred rows of the frame being recorded for output `o`, at most
-    /// [`MAX_ROWS`]. The list keeps its room, so a steady frame allocates nothing.
     pub fn set_rows(&mut self, o: usize, rows: impl Iterator<Item = (u32, [i32; 4])>) {
         if o >= MAX_BACKDROPS {
             return;
@@ -310,27 +241,22 @@ impl Backdrops {
         list.extend(rows.take(MAX_ROWS));
     }
 
-    /// The rows of output `o` were not drawn blurred after all (the pass could not be recorded):
-    /// they count as new in the next frame, which draws their boxes again.
     pub(crate) fn forget_rows(&mut self, o: usize) {
         if let Some(s) = self.slots.get_mut(o) {
             s.rows.clear();
         }
     }
 
-    /// Every frame up to `completed` has finished: retired images go.
     pub fn reclaim(&mut self, completed: u64) {
         if !self.retired.is_empty() {
             self.retired.retain(|(serial, _)| *serial > completed);
         }
     }
 
-    /// Outputs that hold an image now.
     pub fn live(&self) -> usize {
         self.slots.iter().filter(|s| s.backdrop.is_some()).count()
     }
 
-    /// Images made so far.
     pub fn made(&self) -> u64 {
         self.made
     }
@@ -340,7 +266,6 @@ impl Backdrops {
 mod tests {
     use super::*;
 
-    /// The step follows the radius in device px; no radius, no step.
     #[test]
     fn the_step_follows_the_radius() {
         assert_eq!(step_for(0.0), 0);
@@ -355,8 +280,6 @@ mod tests {
         assert_eq!(step_for(48.0), 16);
     }
 
-    /// A backdrop is the output divided by the step, rounded up, at least one texel and never
-    /// larger than the output; an empty output or no step has none, and no size overflows.
     #[test]
     fn a_backdrop_is_never_larger_than_its_output() {
         assert_eq!(small_size([1920, 1080], 4), Some([480, 270]));
@@ -380,7 +303,6 @@ mod tests {
         }
     }
 
-    /// With nothing asked, nothing is held: no slot, no image, nothing to follow up.
     #[test]
     fn nothing_is_held_at_rest() {
         let mut b = Backdrops::default();

@@ -8,9 +8,6 @@ use super::{decode_values, encode, table_rows};
 use crate::{Store, StoreError};
 
 impl Store {
-    /// Hashes the logical Store state in its canonical snapshot format.
-    /// # Errors
-    /// Returns an error if the snapshot cannot be read or encoded.
     pub async fn state_hash(&self) -> Result<CanonicalHash, StoreError> {
         let mut tx = self.pool.begin().await?;
         let metadata: Vec<(String, String)> = query_as("SELECT t.name, c.name FROM sqlite_schema AS t JOIN pragma_table_info(t.name) AS c WHERE t.type = 'table' AND (substr(t.name, 1, 7) <> 'sqlite_' OR t.name = 'sqlite_sequence') AND substr(t.name, 1, 5) <> '_sqlx' AND substr(t.name, 1, 11) <> 'projection_' ORDER BY t.name, c.cid")

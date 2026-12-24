@@ -1,5 +1,3 @@
-//! Canonical amounts and evidence bound to an origin handoff.
-
 use std::cmp::Ordering::Greater;
 
 use chrono::{DateTime, Utc};
@@ -13,7 +11,6 @@ use crate::{
     transfer_delivery::validation::protocol,
 };
 
-/// The immutable allocation and its origin evidence.
 #[derive(Debug, Clone)]
 pub struct ApplicationHandoffDetailRow {
     pub handoff_uid: String,
@@ -45,11 +42,6 @@ fn map_handoff_detail(row: SqliteRow) -> Result<ApplicationHandoffDetailRow, Sto
     })
 }
 
-/// Finds the stored allocation for an origin handoff.
-///
-/// # Errors
-///
-/// Returns an error if storage or row decoding fails.
 pub async fn application_handoff_detail(
     pool: &SqlitePool,
     handoff_uid: &str,
@@ -61,12 +53,6 @@ pub async fn application_handoff_detail(
         .await
 }
 
-/// Records a reviewed allocation or returns the original matching detail.
-///
-/// # Errors
-///
-/// Returns an error if the allocation changed, the detail conflicts with the
-/// saved row, or storage fails.
 #[expect(
     clippy::too_many_arguments,
     reason = "Preserve the public Store API for canonical allocation details"

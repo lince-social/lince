@@ -1,5 +1,3 @@
-//! Calendar queries combine live Record dates with cached observations.
-
 use std::{collections::HashSet, fmt::Display};
 
 use nucleus::{
@@ -13,7 +11,6 @@ use crate::{Predicate, Protein, ProteinError, Source, execute_records, projectio
 
 mod forecast;
 
-/// Reports whether a predicate supplies the Calendar or Schedule window.
 pub fn is_window(predicate: &Predicate) -> bool {
     matches!(
         predicate,
@@ -21,10 +18,6 @@ pub fn is_window(predicate: &Predicate) -> bool {
     )
 }
 
-/// Resolves the query's window and copies the read scope into its context.
-///
-/// # Errors
-/// Returns an error if the query lacks exactly one valid projection window.
 pub fn context(query: &Protein, actor: Option<&str>) -> Result<Context, ProteinError> {
     context_with_dates(query, actor).map(|(context, _)| context)
 }
@@ -123,7 +116,6 @@ fn invalid(message: impl Display) -> ProteinError {
     StoreError::Protocol(format!("protein_calendar_invalid:{message}"))
 }
 
-/// Builds a Calendar query for the supplied window and Record predicates.
 pub fn query(window: Window, mut filter: Vec<Predicate>) -> Protein {
     filter.push(Predicate::ProjectionWindow(window));
     Protein {

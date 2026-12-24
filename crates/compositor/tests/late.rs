@@ -1,10 +1,3 @@
-//! Objects a program makes after it already has the pointer or the keyboard hear the seat's state
-//! at once, as wlroots tells them (DECISIONS V-01 item 5): a late `wl_pointer` its `enter`, a late
-//! `wl_keyboard` its `enter` with the Stage's modifier masks, late selection devices the current
-//! selections, a late text input its `enter`. Before, a program that made its pointer late heard
-//! nothing until the pointer left its surface and came back, and a late keyboard was told
-//! modifiers the Stage never gave (Num Lock, Caps Lock and the layout off).
-
 mod common;
 
 use std::os::fd::AsFd;
@@ -80,7 +73,6 @@ fn a_pointer_made_late_hears_enter_at_once() {
     assert_eq!(c.state.ptr_enter.len(), 2);
 }
 
-/// The Stage's keymap with two layouts, and its Caps Lock and Num Lock masks.
 fn keymap_and_locks() -> (String, u32) {
     let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
     let keymap = xkb::Keymap::new_from_names(

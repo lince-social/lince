@@ -1,5 +1,3 @@
-//! A viewer accepts observations only. A single host applies a bounded set of
-//! participant commands at the next physical step and fences reconnects by epoch.
 use crate::{AreaId, AreaSpec, BodySpec, DynamicsDomain, Pose, TICK_NS, WorldCmd, WorldSettings};
 use lince_wire::stepping::Stepping;
 use std::collections::BTreeMap;
@@ -62,7 +60,6 @@ impl Host {
             participants: BTreeMap::new(),
         }
     }
-    /// Called by the owning session after identity and grants have been resolved.
     pub fn admit(&mut self, id: u64, grant: Grant) -> Result<(), Refusal> {
         if let Some(p) = self.participants.get_mut(&id) {
             p.grant = grant;

@@ -1,23 +1,3 @@
-//! A Sand's own settings and its text page (the old `sand_settings.rs` and
-//! `sand_text_editor.rs`; parity EM74–EM76, S24–S28), as rows another component hosts: the workspace
-//! components' Item controls build them for the selected element through
-//! `lince_component_hosts::SandSettings`, which the Program installs with [`panel`].
-//!
-//! Everything set here is the Sand's kept settings ([`crate::sand::Store::change`]: cleaned,
-//! kept, the Sand's rows built again, saved by the Program's reader):
-//!
-//! - **a Square's name and events**: its name, the event a click sends, the name of the Squares
-//!   a click shows or hides, and whether hovering sends its events;
-//! - **"Text inside this Sand"**: "Add static text" and "Add editable text" (at most
-//!   [`MAX_AREAS`]), and for each area "Wrap text", "Overflow" (scroll inside the area or grow
-//!   downward), its distance from the left and the top, its width and height, a static area's
-//!   text, and "Remove text area";
-//! - **"Reset"**: the settings the Sand was declared with, its text as it is.
-//!
-//! A name, a text or a number applies as it is typed, without rebuilding these rows (the field
-//! keeps the keyboard); a number that does not read keeps the previous value and the status says
-//! why. What changes the list of areas builds the rows again.
-
 use crate::sand::{
     self, MAX_AREAS, MAX_CHARS, MAX_NAME_BYTES, SandDef, Store, TextArea, TextOverflow,
 };
@@ -46,12 +26,9 @@ pub const REMOVE: &str = "Remove text area";
 pub const RESET: &str = "Reset";
 pub const NUMBERS: &str = "Use numbers for position and size.";
 pub const RANGE: &str = "Position must be 0–100000. Width and height must be 1–100000.";
-/// The names of an area's four number fields, in the order of `TextArea::rect`.
 pub const RECT_FIELDS: [&str; 4] = ["Distance from left", "Distance from top", "Width", "Height"];
-/// How far below the last placed area a new one starts (EM74).
 pub const STEP: f32 = 32.0;
 
-/// "Static text {n}: …" or "Editable text {n}: …" with the area's first 32 characters (EM74).
 pub fn area_line(k: usize, area: &TextArea) -> String {
     let first: String = area.text.chars().take(32).collect();
     format!(
@@ -61,7 +38,6 @@ pub fn area_line(k: usize, area: &TextArea) -> String {
     )
 }
 
-/// A position and size as typed, or why it cannot be kept (EM76).
 pub fn rect_of(texts: &[Arc<str>]) -> Result<[f32; 4], &'static str> {
     let mut r = [0.0f32; 4];
     if texts.len() != 4 {
@@ -85,7 +61,6 @@ fn mark(w: &mut World, rev: Signal<u32>) {
     w.set(rev, n);
 }
 
-/// Builds the settings of Sand `item` under `parent`; nothing for an item that is no Sand.
 pub fn panel(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId) {
     if store.settings(w, item).is_none() {
         return;
@@ -107,9 +82,6 @@ pub fn panel(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId) {
     look::status(w, parent, "Sand settings status", move |w| w.get(status));
 }
 
-/// The old text page alone ("Text inside this Sand", `sand_text_editor::render`), under
-/// `parent`, for Sand `item`: what the edit panel shows for "Edit text in …". Nothing for an
-/// item that is no Sand.
 pub fn text_page(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId) {
     if store.settings(w, item).is_none() {
         return;
@@ -132,15 +104,11 @@ pub fn text_page(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId
     look::status(w, parent, "Sand text status", move |w| w.get(status));
 }
 
-/// The text page's heading in the edit panel (the old 22 px) and the gap between its rows (the
-/// old panel's 10 px).
 pub const PAGE_TITLE: f32 = 22.0;
 pub const PAGE_GAP: f32 = 10.0;
 
-/// "Selected · " before the chosen area's line, as the old list said it.
 pub const SELECTED: &str = "Selected · ";
 
-/// A text field whose content is applied to the Sand as it is typed.
 #[allow(
     clippy::too_many_arguments,
     reason = "one field: where it goes, what it edits, how it starts"
@@ -335,7 +303,6 @@ fn target_picker(
     });
 }
 
-/// A button that changes the Sand's settings and builds these rows again.
 fn changing(
     w: &mut World,
     parent: NodeIdx,
@@ -409,10 +376,6 @@ fn build(
     });
 }
 
-/// "Text inside this Sand", the old text page: the two adding buttons, then each area as a
-/// button that chooses it ("Selected · Static text 1: …" for the chosen one), then the chosen
-/// area's settings — its text, wrapping and overflow, its place and size — and "Remove text
-/// area". The first area is chosen at first; a new one is chosen as it is added.
 #[allow(
     clippy::too_many_arguments,
     reason = "the text page's rows: where they go, what they edit, the panel's signals"

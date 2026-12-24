@@ -1,17 +1,3 @@
-//! Media streams on the Stage with no GPU (`stage::media`; the contract is `lince_wire::media`;
-//! `crates/av/DECISIONS.md` MD-15–MD-19). The test plays Content (a chunk whose `Image` prim
-//! names the stream's slot) and the producer (a `StreamWriter` it fills and publishes).
-//!
-//! - the frame shown is the newest one due on the source's clock when the Stage's frame is
-//!   presented, one composed frame per frame latched;
-//! - nothing shows the slot: the producer is told, nothing is latched or composed, and after
-//!   two seconds the stream is at rest with no texture and no memory;
-//! - a frame not yet due arms one wake, and nothing is composed before its time;
-//! - at rest the Stage's loop does not wake;
-//! - the Stage stopping, a lost device and `DropImage` end streams and release their memory;
-//! - a new layout keeps the picture before it in the slot until its first frame (MD-30);
-//! - the producer is told the displayed size with "shown", and again once it has settled.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::scene::types::{Kind, Prim, premul_rgba8};
@@ -34,7 +20,6 @@ use std::time::{Duration, Instant};
 const PERIOD: u64 = 16_666_667;
 const MS: u64 = 1_000_000;
 const SLOT: u32 = slots::SURFACE + 3;
-/// The item's box, logical px (zoom 1: Live).
 const BOX: [f32; 2] = [200.0, 120.0];
 
 struct Rig {
@@ -44,7 +29,6 @@ struct Rig {
     block_index: u16,
     turn: u64,
     item: ItemId,
-    /// The Stage's clock, when the test moves it.
     clock: Option<Arc<VirtualClock>>,
     writer: StreamWriter,
     media: Arc<MediaClock>,
@@ -59,14 +43,12 @@ impl Rig {
         self.ends.txn_tx.flush();
     }
 
-    /// The Stage's time.
     fn now(&self) -> u64 {
         self.clock
             .as_ref()
             .map_or_else(lince_wire::time::real_ns, |c| c.now())
     }
 
-    /// Moves the Stage's clock on by `ns`.
     fn pass(&mut self, ns: u64) {
         assert!(self.stage.step_clock(ns), "the Stage answers");
     }
@@ -85,7 +67,6 @@ impl Rig {
         self.probe().expect("the stream is attached")
     }
 
-    /// Waits, in real time, for something the Stage does by itself (mail it takes at once).
     fn until(&mut self, what: &str, mut done: impl FnMut(&mut Rig) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(30);
         while !done(self) {
@@ -94,7 +75,6 @@ impl Rig {
         }
     }
 
-    /// Steps the Stage's clock a millisecond at a time until `done`, for at most `ms`.
     fn pass_until(&mut self, ms: u64, mut done: impl FnMut(&mut Rig) -> bool) -> bool {
         for _ in 0..ms {
             if done(self) {
@@ -105,7 +85,6 @@ impl Rig {
         done(self)
     }
 
-    /// Publishes a frame filled with `fill`, shown from `pts_ms` on the source's clock.
     fn publish(&mut self, pts_ms: i64, fill: u8) {
         self.until("a memory to fill", |r| r.writer.has_memory());
         let mut mem = self.writer.take().expect("a memory");
@@ -130,9 +109,6 @@ impl Rig {
     }
 }
 
-/// A Stage with one Live item at the centre of an 800 × 480 output at 60 Hz, a stream of 8 × 4
-/// frames attached to the slot its chunk names, shown, with memory granted. `virtual_clock`:
-/// the Stage's time moves only when the test moves it.
 fn start(virtual_clock: bool) -> Rig {
     let clock = virtual_clock.then(VirtualClock::new);
     let (stage_ends, ends, _dynamics_ends) = lince_wire::channels().unwrap();

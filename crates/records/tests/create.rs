@@ -1,7 +1,3 @@
-//! The Record Castle (RC): "Find or create a Record" through the stage double and the test
-//! protocol. Popups are placed as the Stage places them; the matches never take the keyboard.
-//! Each test names the parity lines it checks.
-
 mod common;
 
 use common::*;
@@ -22,13 +18,11 @@ const FIND: u32 = 41;
 const MILK: u64 = 7;
 const BREAD: u64 = 8;
 
-/// Runs Content to rest, placing popups as the Stage does; the keyboard stays in the castle.
 fn pump(d: &mut StageDouble) {
     pump_popups(d, CASTLE);
     d.focus = Some(CASTLE);
 }
 
-/// A new castle, its form open.
 fn opened() -> (StageDouble, Records) {
     let (mut d, r) = setup();
     d.w().add_item(
@@ -48,7 +42,6 @@ fn opened() -> (StageDouble, Records) {
     (d, r)
 }
 
-/// The castle with two matches answered.
 fn matched() -> (StageDouble, Records) {
     let (mut d, r) = opened();
     snapshot(
@@ -64,7 +57,6 @@ fn matched() -> (StageDouble, Records) {
     (d, r)
 }
 
-/// Every Find query sent, as its conditions.
 fn finds(d: &StageDouble) -> Vec<Vec<(String, String)>> {
     subscriptions(d)
         .into_iter()
@@ -104,7 +96,6 @@ fn focused(d: &StageDouble) -> Option<u32> {
     d.c.w.focus.map(|f| f.1)
 }
 
-/// The receipt of a creation that made `record`.
 fn created(d: &mut StageDouble, stamp: u64, id: u64, record: u64) {
     d.c.bus.push_back(Envelope {
         stamp,

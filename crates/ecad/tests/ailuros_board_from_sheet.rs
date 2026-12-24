@@ -1,15 +1,3 @@
-//! Ailuros 11, the board editor's codec side of **Add board from sheet**: the divider's sheet
-//! becomes a new two-layer board (written as the project's writer writes it, `support/board.rs`),
-//! SENSE is routed across both layers through a via, R2 is flipped and picked from the underside,
-//! and a picked pad answers to its sheet pin. The writer's own refusals (a row that does not fit,
-//! a footprint that does not take the symbol, a second board) are tested where it lives, in
-//! `lince-ailuros-project`.
-//!
-//! The sheet is the reference package's `electronics/divider.kicad_sch` (J1, R1 and R2 on VIN,
-//! SENSE and RET), with the package's own board left out so the project starts without one. Every
-//! anchor and pad position below is worked out by hand from the Record's footprints: J1_Test's
-//! 1.8 mm lands at y 0, 2.54 and 5.08 mm, and R_Test's 1.2 mm lands at y 0 and -2.54 mm, laid in a
-//! row 5 mm apart across the middle of a 40 × 20 mm outline.
 #[path = "support/board.rs"]
 mod support;
 
@@ -26,7 +14,6 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
 
-/// Every `electronics/` member of the reference package but its board.
 fn sheet_only() -> BTreeMap<String, Vec<u8>> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");
@@ -58,7 +45,6 @@ fn mm(text: &str) -> i64 {
     lince_ecad::kicad::mm_to_nm(text, "test").unwrap_or_else(|why| panic!("{why}"))
 }
 
-/// The board after `edits`, through the same codec a session publishes with.
 fn applied(board: &BoardFile, edits: &[Edit]) -> BoardFile {
     let mut files = BTreeMap::from([(
         "divider.kicad_pcb".to_owned(),
@@ -69,7 +55,6 @@ fn applied(board: &BoardFile, edits: &[Edit]) -> BoardFile {
         .unwrap_or_else(|why| panic!("{why}"))
 }
 
-/// Whether the net named `name` joins all of its pads in copper.
 fn connected(board: &BoardFile, name: &str) -> bool {
     let layout = layout::design(board).unwrap_or_else(|why| panic!("{why}"));
     let (&net, _) = layout
@@ -83,7 +68,6 @@ fn connected(board: &BoardFile, name: &str) -> bool {
         .connected()
 }
 
-/// The part and pad picked at `at` on `side`, as `REF.PAD`.
 fn picked(board: &BoardFile, at: [i64; 2], side: Side) -> Option<String> {
     let layout = layout::design(board).unwrap_or_else(|why| panic!("{why}"));
     let pin: Pin = routing::pick(&layout.design, &View::Board { at, side }, 0)?;
@@ -91,8 +75,6 @@ fn picked(board: &BoardFile, at: [i64; 2], side: Side) -> Option<String> {
     Some(format!("{}.{}", seen.package, seen.footprint_pad))
 }
 
-/// The starting row on a 40 × 20 mm outline: each part 5 mm after the lands of the one before,
-/// centred across the middle by its own lands.
 const ROW: [(&str, [i64; 2]); 3] = [
     ("J1", [5_900_000, 7_460_000]),
     ("R1", [12_400_000, 11_270_000]),

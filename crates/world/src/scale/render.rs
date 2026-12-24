@@ -1,7 +1,3 @@
-//! Prepare a live World layer without ever flattening the frame tree to world metres.
-//! Uniform meshes are shared across views. Ellipsoid vertices are residuals from
-//! their own patch centre, computed in double precision before the final cast.
-
 use super::frame::{ElementKey, Frames, Shape};
 use super::view::{GRID, Lens, Picture, patch_parts, surface};
 use crate::math::{DVec3, Quat, Vec3};
@@ -93,7 +89,6 @@ fn patch(radii: DVec3, code: u64) -> Arc<ScaleMesh> {
     })
 }
 
-/// Retain only patches visible on the previous frame of this camera.
 #[derive(Default)]
 pub struct Layer {
     patches: HashMap<(u64, [u64; 3]), Arc<ScaleMesh>>,

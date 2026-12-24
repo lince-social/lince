@@ -1,34 +1,13 @@
-//! Typed values and the file dialect, kept apart (Workbench, "Support typed values with explicit
-//! units").
-//!
-//! - **A typed value states its unit, and its parsed quantity is shown before it is committed.**
-//!   [`reading`] turns one bench field into the number it would commit and the line that shows it,
-//!   or the reason it commits nothing. The bench commits only a reading the builder has seen.
-//! - **The display convention is not the file dialect.** In a Lince value field `1 MΩ` is one
-//!   megohm ([`lince_ailuros_project::bench::parse_quantity`], SI prefixes, case-sensitive). The
-//!   existing passive SPICE reader reads `1M` as one milliohm and `1Meg` as one megohm
-//!   ([`lince_ailuros_project::bench::spice_passive_quantity`], case-insensitive suffixes, the
-//!   unit from the element letter). Neither is ever read as the other.
-//! - **Both interpretations are shown where they differ** ([`interpretations`]): in the import
-//!   preview of a passive subcircuit ([`spice_preview`]), and when a value typed into a Lince
-//!   field without its unit is one the SPICE reader would take.
-
 use lince_ailuros_project::bench::{parse_quantity, spice_passive_quantity};
 use lince_ecad::catalogue::{ArtifactKind, Fork};
 use lince_mixed_signal::dialect::{PassiveModel, Profile, Provenance};
 use lince_network_solver::Model;
 
-/// Both readings of `text` as the value of a quantity in `unit`, when they differ: as a Lince
-/// value field reads it (the text as written when it states `unit`, else with `unit` after it)
-/// and as the passive SPICE reader reads it. `None` when the SPICE reader does not read it, or
-/// when the two readings agree.
 pub(crate) fn interpretations(text: &str, unit: &str) -> Option<String> {
     let spice = spice_passive_quantity(text).ok()?;
     differ(text, unit, spice.value)
 }
 
-/// `text` as a Lince value field reads it beside `spice`, what the SPICE reader took it for;
-/// `None` when the two are the same number.
 fn differ(text: &str, unit: &str, spice: f64) -> Option<String> {
     let text = text.trim();
     let lince = parse_quantity(text)
@@ -49,12 +28,10 @@ fn differ(text: &str, unit: &str, spice: f64) -> Option<String> {
     }
 }
 
-/// Whether two readings are the same number, to the last bits a decimal parse can differ by.
 fn same(a: f64, b: f64) -> bool {
     (a - b).abs() <= 4.0 * f64::EPSILON * a.abs().max(b.abs())
 }
 
-/// The unit of a passive SPICE element, by its letter: R, C or L.
 fn element_unit(label: &str) -> Option<&'static str> {
     match label.bytes().next()?.to_ascii_uppercase() {
         b'R' => Some("Ω"),
@@ -64,7 +41,6 @@ fn element_unit(label: &str) -> Option<&'static str> {
     }
 }
 
-/// The value a solver element carries, in its own unit.
 fn model_value(model: &Model) -> Option<f64> {
     match model {
         Model::Resistor { ohms } => Some(*ohms),
@@ -74,15 +50,6 @@ fn model_value(model: &Model) -> Option<f64> {
     }
 }
 
-/// The import preview of a passive SPICE subcircuit: whether the existing reader admits it, then
-/// every resistor, capacitor and inductor with the value the reader takes, and both readings where
-/// a Lince value field would read the same text otherwise. Nothing is read as anything else, and
-/// nothing is imported.
-///
-/// When the reader admits the subcircuit, each value is the one its own model carries (lowered
-/// with [`PassiveModel::instantiate`], in [`PassiveModel::device_names`] order), never a second
-/// reading of the text. When it refuses, each line is still read with the same suffix table so the
-/// builder sees what the values would have been.
 pub(crate) fn spice_preview(source: &str) -> Vec<String> {
     let mut ports: Vec<&str> = Vec::new();
     let mut written: Vec<(&str, &str, &str)> = Vec::new();
@@ -157,9 +124,6 @@ pub(crate) fn spice_preview(source: &str) -> Vec<String> {
     out
 }
 
-/// The import preview of one project member: a SPICE file as it is, or a kept part's
-/// `fork.json` by the SPICE model its pinned closure packs ([`lince_ailuros_project::parts`]).
-/// The first line names the member, and the packed file where there is one.
 pub(crate) fn member_preview(path: &str, bytes: &[u8]) -> String {
     let kept = path.starts_with(lince_ailuros_project::parts::DIRECTORY)
         && path.ends_with(&format!("/{}", lince_ailuros_project::parts::FORK));
@@ -189,8 +153,6 @@ pub(crate) fn member_preview(path: &str, bytes: &[u8]) -> String {
     }
 }
 
-/// One typed bench field read as it would be committed: the key it commits, the number, and the
-/// line that shows the parsed quantity; or the line that says why nothing is committed.
 pub(crate) fn reading(field: &str, text: &str) -> Result<(&'static str, f64, String), String> {
     let text = text.trim();
     match field {
@@ -253,9 +215,6 @@ pub(crate) fn reading(field: &str, text: &str) -> Result<(&'static str, f64, Str
 mod tests {
     use super::*;
 
-    /// `1M` is one megohm in a Lince field and one milliohm to the SPICE reader; `1Meg` is a
-    /// megohm to the reader and no Lince value; `1F` is a farad typed and a femtofarad to the
-    /// reader. Where the two agree (`10k`, `4.7u`), nothing is shown twice.
     #[test]
     fn both_readings_are_shown_only_where_they_differ() {
         assert_eq!(
@@ -284,9 +243,6 @@ mod tests {
         assert_eq!(interpretations("1 MΩ", "Ω"), None);
     }
 
-    /// A two-resistor subcircuit with an ambiguous `1M`: the reader admits it, takes 0.001 Ω and
-    /// 1000 Ω, and only the ambiguous value is shown both ways. A control card is refused by the
-    /// reader, and the preview says so.
     #[test]
     fn the_import_preview_names_both_readings_of_an_ambiguous_value() {
         let source = "* legs\n.SUBCKT legs top mid bot\nR1 top mid 1M\nR2 mid bot 1k\n.ENDS legs\n";
@@ -309,8 +265,6 @@ mod tests {
         assert_eq!(preview[1], "R1 1k: the passive SPICE reader takes 1000 Ω");
     }
 
-    /// A project member is previewed as it is; a member that is no kept fork is never read as
-    /// one, and bytes that are not text are named as such.
     #[test]
     fn a_member_is_previewed_by_its_path() {
         assert_eq!(
@@ -334,9 +288,6 @@ mod tests {
         );
     }
 
-    /// Each typed field states its unit and shows the number it would commit; a value without
-    /// its unit is refused, and a resistance typed as SPICE writes it says how both dialects read
-    /// it.
     #[test]
     fn a_typed_value_needs_its_unit_and_shows_its_quantity() {
         assert_eq!(

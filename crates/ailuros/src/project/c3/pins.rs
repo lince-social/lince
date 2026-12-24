@@ -1,6 +1,3 @@
-//! Bind the Rust peripheral values that the generated C3 programs actually
-//! consume. The Inspector edits only these named declarations and the ADC
-//! pad type. The compiler sees the exact same bytes as the IDE and archive.
 use super::{Chip, Pin, PinBindings, PinRole, Result, starter_bindings};
 use crate::firmware::{isolated_bindings, motion_bindings, role_word};
 use std::{collections::BTreeMap, sync::LazyLock};
@@ -46,9 +43,6 @@ fn unique(source: &str, expected: &str) -> Result<()> {
     Ok(())
 }
 
-/// A comment or example can contain the expected line verbatim. Inspect
-/// Rust tokens as well as the editable lines, without expanding macros or
-/// running a compiler. The supplied adapter takes each GPIO once in main.
 fn active_bindings(source: &str, pins: &PinBindings) -> Result<bool> {
     use proc_macro2::{Delimiter, TokenStream, TokenTree};
     use std::collections::BTreeSet;
@@ -143,9 +137,6 @@ fn active_bindings(source: &str, pins: &PinBindings) -> Result<bool> {
     Ok(adc)
 }
 
-/// Check the bytes entering Cargo, including edits made outside the Inspector.
-/// This is a check of the supplied board adapter's binding convention, not
-/// proof of the behavior of arbitrary Rust code.
 pub fn check(main: &[u8], pins: &PinBindings) -> Result<()> {
     pins.validate(Chip::Esp32C3)?;
     let source = std::str::from_utf8(main).map_err(|_| "src/main.rs must be UTF-8")?;
@@ -165,8 +156,6 @@ pub fn check(main: &[u8], pins: &PinBindings) -> Result<()> {
     Ok(())
 }
 
-/// Generate the same edit for a project folder and for the Inspector. Never
-/// overwrite a hand edit of a declaration or unrelated text mentioning a pin.
 pub fn remap(main: &[u8], old: &PinBindings, new: &PinBindings) -> Result<Vec<u8>> {
     check(main, old)?;
     new.validate(Chip::Esp32C3)?;

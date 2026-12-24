@@ -1,5 +1,3 @@
-//! Public discovery questions, requests, and response pages.
-
 mod page;
 mod question;
 

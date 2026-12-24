@@ -1,5 +1,3 @@
-//! One native vertical domain per occurrence. A reply is addressed by the
-//! occurrence and activation, never by its position in the latest selection.
 use super::*;
 use crate::geist::runtime::{Reply, Request};
 use lince_kernel::{DomainId, Master};
@@ -63,8 +61,6 @@ impl LiftGroup {
         self.advance_recorded(at, |_| {})
     }
 
-    /// Expiry can precede the next visible frame. Emit each disposition
-    /// at its actual decision deadline even when multiple frames elapse.
     pub fn advance_recorded(
         &mut self, at: Time, mut emit: impl FnMut(Receipt),
     ) -> Result<u64, &'static str> {
@@ -97,8 +93,6 @@ impl LiftGroup {
         Ok(work)
     }
 
-    /// Elapsed time uses the common wall clock of the experiment. The host
-    /// calls this at a wall deadline even if the simulation is paused.
     pub fn expire(&mut self, elapsed_ns: u64) -> Result<Vec<Receipt>, &'static str> {
         let now = self.now();
         let mut expired = Vec::new();
@@ -123,8 +117,6 @@ impl LiftGroup {
             .is_some_and(|claim| claim.until_ns > self.now() && self.cohort.owns_claim(who, claim))
     }
 
-    /// Owner-side measurement. The offer below exposes only authorized
-    /// observations. A released board still follows the natural trajectory.
     pub fn measure(&self, who: Subject) -> Result<(Board, f64), &'static str> {
         let &(id, mass_kg) = self.boards.get(&who).ok_or("unknown board")?;
         Ok((
@@ -159,8 +151,6 @@ impl LiftGroup {
         self.clear(who, binding)
     }
 
-    /// The scene controls lateral position. Always sample the live vertical
-    /// coordinate and remove an exiting hold before accepting another reply.
     pub fn update(
         &mut self,
         revisions: Revisions,

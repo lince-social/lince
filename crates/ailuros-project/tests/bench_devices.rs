@@ -1,11 +1,3 @@
-//! Ailuros 03 **Bind device** through Authoring: `bench/devices.json` is the `bench-devices`
-//! source family. The first binding is written whole through `Edit::Source`, lands on the undo
-//! stack and in the journal, and undo and redo take it out and put it back. The reader refuses,
-//! by file name, every record the binder's own rules refuse.
-//!
-//! The valid records, one of each schema, are written out by hand in the form
-//! `lince_ailuros::bench::Bindings::bytes` gives; each broken one changes one rule.
-
 use lince_ailuros_project::bench_devices::{self, Kind, PATH, Profile};
 use lince_ailuros_project::session::{Edit, Seed, Session};
 use lince_ailuros_project::sources::Registry;
@@ -94,8 +86,6 @@ fn the_reader_keeps_the_binders_rules() {
     }
 }
 
-/// A schema 2 record as the binder writes it: a USB camera of the Workspace computer at `cam`, an
-/// ESP32-C3 scalar head at `head`, each with the interface `Interface::expected` states.
 fn record_2() -> Value {
     json!({
         "schema": "lince.bench-devices/2",
@@ -305,8 +295,6 @@ fn the_first_binding_goes_through_a_source_edit_and_undoes() {
     assert_eq!(session.bytes_of(PATH), Some(first.as_slice()));
 }
 
-/// 09 line 45: replacing the physical unit in a placement owes new installation evidence; the
-/// same unit, or a first binding, owes none.
 #[test]
 fn a_replaced_unit_is_named_with_its_placement() {
     use lince_ailuros_project::parts::replaced_units;

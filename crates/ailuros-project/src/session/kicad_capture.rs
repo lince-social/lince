@@ -1,36 +1,3 @@
-//! Capturing an existing KiCad project into the package, whole.
-//!
-//! A KiCad project is a set of files that only work together: the `.kicad_pro`, the root sheet
-//! and every sheet it reaches, the board, its custom rules, both library tables, the project
-//! libraries they name and the model files the sheets and footprints use.
-//! [`Session::capture_kicad`] follows those references outwards from the project file, so what
-//! is captured is what the project uses. Each file keeps its project-relative path and content
-//! digest under `electronics/`, with the same relative layout, so every `${KIPRJMOD}` reference
-//! still resolves.
-//!
-//! **Never captured.** Per-user and per-machine state stays on the machine: `.kicad_prl`,
-//! recovery and backup files, locks and caches, and anything that looks like a local secret by
-//! its name or by carrying a private key. A link is never followed, and nothing outside the
-//! chosen directory is read. Each file found and left out is listed with the reason, so a builder
-//! can see it was considered rather than forgotten.
-//!
-//! **Models need a decision.** A 3D or simulation model the project names is captured only when
-//! the Openness review authorizes those exact bytes ([`Review::authorizes_payload`]): declared at
-//! their SHA-256, with an accepted decision to incorporate them. Any other model is left out and
-//! named, with what would let it in. A model outside the project directory stays an external
-//! dependency.
-//!
-//! **Older and newer files are kept, not converted.** Every referenced file is captured byte for
-//! byte whatever its version. One this build only reads is reported with the reason its family
-//! gives, and opens read-only. References are found with the generic s-expression reader, so an
-//! unsupported version still brings the sheets and libraries it names.
-//!
-//! **Whole or not at all.** A missing or unreadable project file, root sheet or referenced sheet
-//! refuses the capture, and so does a capture past the package limits. Nothing is staged until
-//! every member is read; then all of them are journaled as one change.
-//!
-//! [`Review::authorizes_payload`]: crate::dependencies::Review::authorizes_payload
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -42,80 +9,52 @@ use super::{Session, Staged};
 use crate::Error;
 use crate::sources::Support;
 
-/// Where a captured KiCad project lives inside the package.
 pub const KICAD_DIRECTORY: &str = "electronics/";
 
-/// How many directory entries the listing of left-out files reads before it stops.
 pub const MAX_LISTED: usize = 4096;
 
-/// How deep the listing of left-out files descends.
 const MAX_DEPTH: usize = 16;
 
-/// What one captured file is to the project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CapturedKind {
-    /// The `.kicad_pro`.
     Project,
-    /// A `.kicad_sch`: the root sheet or one the hierarchy reaches.
     Sheet,
-    /// The `.kicad_pcb`.
     Board,
-    /// The `.kicad_dru` custom rules.
     CustomRules,
-    /// `sym-lib-table` or `fp-lib-table`.
     LibraryTable,
-    /// A `.kicad_sym` library a symbol table names inside the project.
     SymbolLibrary,
-    /// A `.kicad_mod` inside a footprint library a footprint table names.
     Footprint,
-    /// A 3D or simulation model a sheet, symbol, footprint or board names, authorized by digest.
     Model,
 }
 
-/// One file taken into the package.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Captured {
-    /// Its path relative to the KiCad project directory.
     pub from: String,
-    /// Its package path: `electronics/` followed by `from`.
     pub path: String,
-    /// Lowercase hexadecimal SHA-256 of the captured bytes.
     pub sha256: String,
-    /// What it is to the project.
     pub kind: CapturedKind,
-    /// For a model, the dependency item whose decision authorized its bytes.
     pub authorized_by: Option<String>,
 }
 
-/// One file or reference considered and not captured, with the reason.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeftOut {
-    /// The project-relative path, or the reference as the project wrote it.
     pub from: String,
-    /// Why it stays out, in a builder's words.
     pub reason: String,
 }
 
-/// What [`Session::capture_kicad`] took, left out and can only read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Capture {
-    /// The captured project file's package path.
     pub project: String,
-    /// Every captured member, by project-relative path.
     pub captured: Vec<Captured>,
-    /// Every file or reference considered and left out.
     pub left_out: Vec<LeftOut>,
-    /// Captured members this build only reads, with the reason their family gives.
     pub read_only: Vec<(String, String)>,
 }
 
 impl Capture {
-    /// The member captured from `from`, if it was captured.
     pub fn member(&self, from: &str) -> Option<&Captured> {
         self.captured.iter().find(|one| one.from == from)
     }
 
-    /// Why `from` was left out, if it was.
     pub fn left(&self, from: &str) -> Option<&str> {
         self.left_out
             .iter()
@@ -124,21 +63,9 @@ impl Capture {
     }
 }
 
-/// A captured file before it is staged: what it is, its bytes, and the item authorizing a model.
 type Taken = (CapturedKind, Vec<u8>, Option<String>);
 
 impl Session {
-    /// Capture the KiCad project `project_file` in `dir` into `electronics/`, whole.
-    ///
-    /// Follows the project's own references and nothing else; the module documentation says what
-    /// is captured, what is left out and why. Refuses:
-    /// - a project file name that is not a bare `.kicad_pro`;
-    /// - a directory that is a link;
-    /// - a project this one already holds under another name;
-    /// - a missing project file, root sheet or referenced sheet, or a secret among them;
-    /// - a capture past the package limits.
-    ///
-    /// On a refusal nothing is staged.
     pub fn capture_kicad(&mut self, dir: &Path, project_file: &str) -> Result<Capture, Error> {
         let stem = project_file
             .strip_suffix(".kicad_pro")
@@ -306,13 +233,10 @@ impl Session {
     }
 }
 
-/// One file the capture means to read.
 struct Wanted {
     from: String,
     kind: CapturedKind,
-    /// The capture is refused without it.
     required: bool,
-    /// Its absence is ordinary and not worth listing: an optional companion.
     absent_is_fine: bool,
 }
 
@@ -335,7 +259,6 @@ impl Wanted {
         }
     }
 
-    /// A file another file names: a named sheet is required, anything else is listed if absent.
     fn named(from: String, kind: CapturedKind) -> Wanted {
         Wanted {
             from,
@@ -346,8 +269,6 @@ impl Wanted {
     }
 }
 
-/// The files `wanted` names, found with the generic reader so any version is followed. A
-/// reference outside the project, or one this capture cannot follow, is left out with the reason.
 fn references(
     wanted: &Wanted,
     bytes: &[u8],
@@ -457,7 +378,6 @@ fn references(
     out
 }
 
-/// Every simulation model file a sheet or symbol library names.
 fn simulation_models(root: &Node) -> Vec<String> {
     let mut out = Vec::new();
     every_list(root, |node| {
@@ -471,7 +391,6 @@ fn simulation_models(root: &Node) -> Vec<String> {
     out
 }
 
-/// Every 3D model file a footprint or board names.
 fn shape_models(root: &Node) -> Vec<String> {
     let mut out = Vec::new();
     every_list(root, |node| {
@@ -484,7 +403,6 @@ fn shape_models(root: &Node) -> Vec<String> {
     out
 }
 
-/// Visit every list in the tree, without recursion.
 fn every_list(root: &Node, mut visit: impl FnMut(&Node)) {
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
@@ -497,7 +415,6 @@ fn every_list(root: &Node, mut visit: impl FnMut(&Node)) {
     }
 }
 
-/// A reference as a normalized project-relative path, or why it is not one.
 fn project_relative(reference: &str) -> Result<String, &'static str> {
     let text = reference.trim();
     let relative = match text
@@ -531,13 +448,11 @@ fn project_relative(reference: &str) -> Result<String, &'static str> {
     Ok(parts.join("/"))
 }
 
-/// Per-user and per-machine KiCad state: never part of a revision.
 fn local_state(relative: &str) -> bool {
     lince_ecad::kicad::project::excluded(relative)
         || lince_ailuros_package::read::tool_local(relative)
 }
 
-/// A name that usually holds a credential or a key.
 fn secret_name(relative: &str) -> bool {
     let leaf = relative
         .rsplit('/')
@@ -557,25 +472,17 @@ fn secret_name(relative: &str) -> bool {
             .any(|extension| leaf.ends_with(extension))
 }
 
-/// Whether bytes carry a PEM private key.
 fn holds_private_key(bytes: &[u8]) -> bool {
     const MARK: &[u8] = b"PRIVATE KEY";
     bytes.windows(MARK.len()).any(|window| window == MARK)
 }
 
-/// Why a file could not be read into the capture.
 enum Unread {
-    /// Nothing is there.
     Absent,
-    /// It is a link, which is never followed.
     Link,
-    /// It resolves outside the chosen directory.
     Outside,
-    /// It is not the kind of entry the project names: a directory for a file, or the reverse.
     WrongKind,
-    /// It is larger than one package member may be, in bytes.
     TooLarge(u64),
-    /// Reading it failed.
     Failed(String),
 }
 
@@ -596,7 +503,6 @@ impl Unread {
     }
 }
 
-/// Reads inside one granted directory: no link is followed and nothing outside it is reached.
 struct Reader {
     root: PathBuf,
     canonical: PathBuf,
@@ -619,8 +525,6 @@ impl Reader {
         })
     }
 
-    /// The on-disk path of a project-relative path, checked to stay inside the directory, with
-    /// whether it is a directory.
     fn locate(&self, relative: &str) -> Result<(PathBuf, bool), Unread> {
         let path = relative
             .split('/')
@@ -662,7 +566,6 @@ impl Reader {
         Ok(bytes)
     }
 
-    /// The `.kicad_mod` files of one footprint library directory, by project-relative path.
     fn footprints(&self, relative: &str) -> Result<Vec<String>, Unread> {
         let (path, is_dir) = self.locate(relative)?;
         if !is_dir {
@@ -684,9 +587,6 @@ impl Reader {
         Ok(out)
     }
 
-    /// Every file in the directory not in `considered`, with why it stays out. Hidden
-    /// directories, links and local-state directories are listed once and not entered. The
-    /// listing stops after [`MAX_LISTED`] entries and says so.
     fn listing(&self, considered: &BTreeSet<String>) -> Vec<(String, String)> {
         let mut out = Vec::new();
         let mut seen = 0usize;
@@ -736,7 +636,6 @@ impl Reader {
     }
 }
 
-/// Why a file the project does not name stays out.
 fn why_left(relative: &str) -> String {
     if local_state(relative) {
         format!(

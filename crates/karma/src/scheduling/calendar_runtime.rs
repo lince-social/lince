@@ -1,5 +1,3 @@
-//! Calendar cursor verification, catch-up, and durable occurrence records.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -40,11 +38,6 @@ impl CalendarCursor {
         &self.skipped_before_next
     }
 
-    /// Checks that the stored cursor matches the pinned provider's next boundary.
-    ///
-    /// # Errors
-    ///
-    /// Rejects a changed resolution or a boundary on a paused or retired schedule.
     pub fn validate_for(
         &self,
         schedule: &CalendarSchedule,

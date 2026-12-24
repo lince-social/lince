@@ -1,23 +1,3 @@
-//! A separately placed housing subscribes to a stable source in its own workspace.
-//! Only authored bindings are saved. A removed or unloaded driver has no reading.
-//!
-//! # What may drive the lens (Fidelity order 2, `detail_binding`)
-//!
-//! The lens is not wired to one lamp circuit. An [`OutputBinding`] names **which source** (by its
-//! stable placement id), **which of that source's outputs** and **what the lens looks like**, so
-//! the same visible light can come from:
-//!
-//! - a constant flux, with nothing running behind it;
-//! - the **Lamp housing**'s own driven lens, which follows the sensor's functional lamp;
-//! - its **powered** option, which computes a fresh B44 sample on demand (kept as a regression);
-//! - an **authored timer** — a checked activity on `lince-kernel`'s agenda — whose next deadline
-//!   drives the visible change **with the electrical solver unloaded**.
-//!
-//! A timed lens starts no solver, takes no integration step and does no work between its edges:
-//! **Active solvers** reads zero groups and zero steps for as long as the timer owns the output.
-//! It still accepts a new input while the detailed solver is absent, and **Run in detail**
-//! resolves the original circuit on demand — showing the conflict with the pinned timer first and
-//! offering the temporary override, which **Return** gives back.
 use super::*;
 use lince_content::{
     rows::NodeKind,
@@ -36,22 +16,15 @@ pub(crate) const ENTRY: Entry = Entry {
 };
 const KEY: &str = "lamp.lens-binding.v1";
 
-/// What a bound output paints: the authored shape of the lens, which a person may still change.
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Shape {
     Round,
     Square,
 }
 
-/// A named output of a checked activity bound to this lens, keyed by the **stable source id** of
-/// the placement that owns the activity. No lamp circuit is hardwired here: the binding says
-/// which source, which of its outputs and what the lens looks like, so an authored timer and a
-/// detailed circuit can drive the same visible light.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct OutputBinding {
-    /// The source placement's stable id, as `Pid::ulid` writes it.
     pub source: String,
-    /// The activity output's name, as its checked form declares it.
     pub output: String,
     pub shape: Shape,
 }
@@ -61,7 +34,6 @@ enum Binding {
     Constant(f64),
     Driven(String),
     Powered(String),
-    /// An authored timer drives the bound output; no electrical solver is loaded for it.
     Timed(OutputBinding),
 }
 
@@ -129,7 +101,6 @@ pub(super) fn forget(w: &mut World, items: &[ItemId]) {
         }
     }
 }
-/// Add ordinary editable placements in one undo group on the sensor's workspace.
 pub(super) fn place(
     w: &mut World,
     owner: ItemId,
@@ -186,40 +157,26 @@ pub(super) fn place(
     Ok(())
 }
 
-/// The `experiments/room.json` policy: 500 ms on, 500 ms off, on from the moment it is powered.
 const ON_NS: Time = SECOND / 2;
 const OFF_NS: Time = SECOND / 2;
-/// What the authored timer shows while the light is on.
 const TIMED_FLUX: f64 = 800.;
 
-/// The authored timer behind a bound output: one checked activity on the kernel's agenda, with a
-/// logical power input, the current output, the next edge and the phase to recover it.
-///
-/// **No electrical solver is loaded for it.** Nothing integrates between its edges or on an edge,
-/// and nothing but an input or its own deadline moves it.
 struct TimedLamp {
     activity: Activity,
     power: PortId,
     light: End,
-    /// Inputs delivered to it, so that `edges` counts only what its own timer emitted.
     inputs: u64,
-    /// The logical power it was last given; the same value twice is not a new interval.
     powered: Option<bool>,
 }
 
-/// What the authored timer reports after one wake.
 struct Emitted {
     flux: f64,
-    /// Its next edge on its own clock, and how long that is from where it now stands.
     next: Option<Time>,
     delay: Time,
-    /// Lamp transitions emitted, counted apart from the initial display.
     edges: u64,
 }
 
 impl TimedLamp {
-    /// A timed light whose output is called `output`: the name the binding asked for, so a
-    /// mis-named output is reported rather than guessed at.
     fn new(output: &str) -> Result<Self, String> {
         let mut f = Form::new("Timed light");
         let enabled = f.port(Port::input("enabled", Ty::Bool));
@@ -300,7 +257,6 @@ impl TimedLamp {
         })
     }
 
-    /// Lamp transitions its timer emitted: every event it handled but the inputs it was given.
     fn edges(&self) -> u64 {
         self.activity.processed().saturating_sub(self.inputs)
     }
@@ -324,8 +280,6 @@ impl TimedLamp {
         })
     }
 
-    /// The logical power input arrives and the light takes its new state at once. The same value
-    /// twice changes nothing: only a real change starts or ends an interval.
     fn set_power(&mut self, on: bool) -> Result<Emitted, String> {
         if self.powered != Some(on) {
             self.powered = Some(on);
@@ -338,18 +292,14 @@ impl TimedLamp {
         self.emitted()
     }
 
-    /// Its own next edge is due: advance exactly to it, and never past an undelivered one.
     fn advance(&mut self, to: Time) -> Result<Emitted, String> {
         self.activity.run_to(to);
         self.emitted()
     }
 }
 
-/// One lens's authored timer, built on first use and kept for the life of the placement. One cell
-/// per lens, so a copy's phase and state stay its own.
 type Timed = Rc<RefCell<Option<TimedLamp>>>;
 
-/// Builds the timer on first use, then powers it.
 fn drive(lamp: &Timed, output: &str, powered: bool) -> Result<Emitted, String> {
     let mut held = lamp.borrow_mut();
     if held.is_none() {
@@ -435,31 +385,22 @@ pub(super) fn declare(
         }),
     );
 }
-/// The signals one lens writes: what it paints and what the Inspector reports about it.
 #[derive(Clone, Copy)]
 struct Reported {
     brightness: Signal<f64>,
     reading: Signal<Arc<str>>,
-    /// Lamp transitions emitted, apart from the initial display.
     edges: Signal<u64>,
-    /// Electrical groups solving for this lamp right now.
     solvers: Signal<u32>,
-    /// Integration steps taken for this lamp since it was placed.
     steps: Signal<u64>,
 }
 
-/// What **Simulation detail** reports for this lens.
 #[derive(Clone, Copy, PartialEq)]
 enum Detail {
-    /// The authored timer owns the output and the electrical solver is unloaded.
     Timed,
-    /// A request for the detailed circuit met the pin: the override is offered, not taken.
     Conflict,
-    /// The detailed circuit runs for this use only; **Return** gives the pin back.
     Override,
 }
 
-/// Show what the authored timer emitted.
 fn show(w: &mut World, reported: Reported, emitted: &Emitted) {
     w.set(reported.brightness, emitted.flux);
     w.set(reported.edges, emitted.edges);
@@ -475,8 +416,6 @@ fn show(w: &mut World, reported: Reported, emitted: &Emitted) {
     );
 }
 
-/// Wake when the activity's own next deadline is due — never before it, and never on a frame.
-/// A camera, a view or a redraw cannot schedule this.
 fn wake(
     w: &mut World,
     lamp: Timed,
@@ -514,8 +453,6 @@ fn wake(
     });
 }
 
-/// Resolve the original circuit on demand: one solve, started only when it is asked for, and
-/// counted — so a lens that has never asked reads zero groups and zero steps.
 fn resolve(w: &mut World, reported: Reported, active: bool, connected: bool) {
     let solving = w.peek(reported.solvers).unwrap_or(0).saturating_add(1);
     w.set(reported.solvers, solving);
@@ -879,8 +816,6 @@ fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Hous
     look::status(w, panel, "Binding status", move |w| w.get(message));
 }
 
-/// Integration steps one on-demand solve takes: 1 ms each, to the 20 ms observation boundary.
-/// A lens whose authored timer owns the output takes none of them.
 const SOLVER_STEPS: u64 = 20;
 
 pub(in crate::driver) fn power(
@@ -949,10 +884,6 @@ mod tests {
         w.rows.text[&named(w, item, name)].text.clone()
     }
 
-    /// Fidelity order 2 · `detail_binding`: an authored timer drives the same visible output with
-    /// the electrical solver unloaded, accepts a new input, and resolves the original circuit on
-    /// demand. While the timer owns the output there are **zero** active electrical groups and
-    /// **zero** integration steps for this lamp.
     #[test]
     fn an_authored_timer_drives_the_lens_with_the_electrical_solver_unloaded() {
         let (content, block) =

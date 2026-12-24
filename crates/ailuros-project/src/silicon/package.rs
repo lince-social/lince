@@ -1,6 +1,3 @@
-//! Die contacts, package pins and the loaded board. The purchased computer
-//! stays installed. Its observed peak demand is retained as a conservative
-//! baseline, so this study never creates an observation of a fabricated chip.
 use super::{
     geometry::Shape,
     jobs::timing::Path,
@@ -27,14 +24,11 @@ use lince_network_solver::domains::Domain;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Bond {
-    /// One-based index into this terminal's DEF contact rectangles.
     pub contact: usize,
     pub ball: String,
     pub terminal: String,
     pub board_net: String,
-    /// Board and package time of flight beyond the SDC interface budget.
     pub delay_ns: [f64; 2],
-    /// Lumped package and receiver capacitance, inclusive of the board.
     pub load_ff: f64,
     pub bond_ohm: f64,
 }
@@ -49,7 +43,6 @@ pub struct Bonds {
     pub additional_skew_ns: f64,
     pub installed_k_per_w: f64,
     pub board_loop_ohm: f64,
-    /// Measured intervals on the purchased configuration.
     pub pad_voltage_run: String,
     pub computer_current_run: String,
     pub ambient_run: String,

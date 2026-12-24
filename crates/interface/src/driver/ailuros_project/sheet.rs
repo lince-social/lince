@@ -1,46 +1,3 @@
-//! The sheet tools: place, connect, label, jumper and continuity over the session's own sheet and
-//! bench, open side by side on one design (10, "After 09, open **Sheet** and **Protoboard** on the
-//! same design").
-//!
-//! **Sheet edits go through the KiCad writer; physical edits through `bench/`.** `Place symbol`
-//! places a symbol of the project's own library (`Ailuros:<name>`, where 09 keeps a part) on the
-//! root sheet; the codec copies its definition into the sheet and writes its footprint.
-//! `Rename reference` renames the selected symbol (a terminal of it selected) to the `New
-//! reference`; its rows of `bench/contacts.csv` are renamed in the same edit, by symbol identity.
-//! `Rotate symbol` turns the selected symbol a quarter turn about its anchor, `Copy symbol` places
-//! the same library symbol beside it with a fresh identity and the lowest free reference, and
-//! `Delete symbol` removes it, its wires and contact rows kept so what it joined shows open.
-//! `Sheet elements` counts what the root sheet draws by kind: wires, buses, junctions, crossings
-//! with no junction (which join nothing), labels by kind, pins marked open and dangling ends.
-//! `Sheet wire` shows the numbered wire's two endpoints and its net, as the exact terminals each
-//! side keeps if it is removed; `Join preview` names the terminals `Connect` would put on one net
-//! before anything is drawn; `Reroute wire` replaces a wire with two through a `Via point`, refused
-//! unless every terminal keeps exactly its net.
-//! `Connect` draws a wire between two terminals' pin anchors and `Label net` puts a global label
-//! on one terminal's anchor, so the label joins that terminal. `Place jumper` defines a jumper and
-//! occupies both of its contacts. Each is one guarded journal edit, undone as one.
-//!
-//! **The `Sheet` group itself is the mounted `crate::driver::named_nets::view`**, which owns
-//! `Contact`, `Compare wiring`, `Selected object`, `Terminal groups` and `Check findings`. The
-//! contact a jumper starts at is that view's one shared selection.
-//!
-//! **Two answers for one terminal.** `Select sheet terminal` (or a terminal or contact selected
-//! anywhere in the session) shows its *intended net*, the sheet's group, in `Intended net`, and
-//! its *actual strip*, the bench's conductive group, in `Actual strip`, each with the holes the
-//! Protoboard marks for it ([`super::circuit::highlight`]). They are never merged.
-//!
-//! **An observation is not an edit.** `Check continuity` compares the two graphs by terminal
-//! identity ([`super::circuit::Circuit::comparison_text`]) and records what it saw in `Sheet
-//! observation`. It writes nothing: a lead on the wrong strip stays where the builder put it.
-//!
-//! **A sheet proposed from the bench** (10, "Propose a sheet from a partly wired board with one
-//! isolated pin"). `Proposed sheet` previews, as the session moves, the wires that would join on
-//! the sheet every group the board joins, and names each terminal the board leaves alone as the
-//! open connection. `Accept proposed sheet` writes those wires as one edit ([`accept`]); the open
-//! terminal is never wired or marked, so it stays unresolved and the project still saves. Undo
-//! takes the acceptance back whole; the placements, the jumpers and the isolated lead live in the
-//! sheet's symbols and in `bench/`, which the acceptance never touches.
-
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -69,8 +26,6 @@ mod hierarchy;
 #[cfg(test)]
 const ELECTRONICS: &str = "electronics/";
 
-/// A jumper's identity, derived from the two holes it joins, so moving a jumper keeps its identity
-/// and placing the same jumper twice is the same jumper. Never zero: a nil id identifies nothing.
 fn jumper_id(from: &str, to: &str) -> u64 {
     let mut id: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in from.bytes().chain(b"-".iter().copied()).chain(to.bytes()) {
@@ -80,8 +35,6 @@ fn jumper_id(from: &str, to: &str) -> u64 {
     id | 1
 }
 
-/// What the sheet tools keep for one session: the last continuity observation alone. Everything
-/// else is read from the session each time.
 pub(crate) struct Sheet {
     observed: RefCell<Option<String>>,
 }
@@ -94,7 +47,6 @@ impl Sheet {
     }
 }
 
-/// The root sheet's file name and its parsed file.
 fn root(session: &Session) -> Result<(String, &SheetFile), String> {
     let sheet = session.project_sheet()?;
     let name = sheet.root().to_owned();
@@ -102,7 +54,6 @@ fn root(session: &Session) -> Result<(String, &SheetFile), String> {
     Ok((name, file))
 }
 
-/// `REF.PIN`, split.
 fn terminal_name(text: &str) -> Result<(&str, &str), String> {
     text.trim()
         .split_once('.')
@@ -110,7 +61,6 @@ fn terminal_name(text: &str) -> Result<(&str, &str), String> {
         .ok_or_else(|| format!("{text:?} is not a terminal: write it as REF.PIN, such as R1.2"))
 }
 
-/// The edit that places `lib_id` as `reference` at `at` on the root sheet.
 pub(crate) fn place(
     session: &Session,
     lib_id: &str,
@@ -146,11 +96,6 @@ pub(crate) fn place(
     })
 }
 
-/// The edit that renames the symbol `selected` names (a terminal of it, as `Select sheet
-/// terminal` or any view selects one) to `reference`, in whichever sheet file draws it, and the
-/// reference it had. The codec renames its `Reference` field and every instance's reference
-/// together ([`Change::RenameReference`]); the session renames its rows of `bench/contacts.csv`
-/// in the same edit.
 pub(crate) fn rename(
     session: &Session,
     selected: Option<&ObjectKey>,
@@ -172,7 +117,6 @@ pub(crate) fn rename(
     Ok((edit, symbol.reference))
 }
 
-/// The selected symbol (a terminal of it selected) in whichever sheet file draws it.
 fn selected_symbol(
     session: &Session,
     selected: Option<&ObjectKey>,
@@ -198,9 +142,6 @@ fn selected_symbol(
     Ok((name.to_owned(), sheet.clone(), placed))
 }
 
-/// The edit that turns the selected symbol a quarter turn counter-clockwise about its anchor, the
-/// only turns the sheet format allows. Its wires stay where they are, as KiCad leaves them: a pin
-/// that moves off its wire is shown dangling by the sheet's own checks.
 pub(crate) fn rotate(
     session: &Session,
     selected: Option<&ObjectKey>,
@@ -220,9 +161,6 @@ pub(crate) fn rotate(
     ))
 }
 
-/// The edit that removes the selected symbol from its sheet. Its wires and labels stay, so what
-/// it joined is shown open; its rows of `bench/contacts.csv` keep their labels
-/// (`bench::follow_renames`), so a lead still on the protoboard is reported, never dropped.
 pub(crate) fn delete(
     session: &Session,
     selected: Option<&ObjectKey>,
@@ -238,8 +176,6 @@ pub(crate) fn delete(
     ))
 }
 
-/// The first unused designator across the project. R1 copies to
-/// the lowest free R<n>.
 fn free_reference(project: &ProjectSheet, reference: &str) -> String {
     let prefix: String = reference.chars().take_while(|c| !c.is_ascii_digit()).collect();
     let taken = project.references();
@@ -249,9 +185,6 @@ fn free_reference(project: &ProjectSheet, reference: &str) -> String {
         .unwrap_or_else(|| format!("{prefix}?"))
 }
 
-/// The edit that copies the selected symbol: the same library symbol, value, unit and turn,
-/// 5.08 mm to its right, with a fresh identity and the lowest free reference of its letters. The
-/// copy is a new part with no wires; nothing it is copied from changes.
 pub(crate) fn copy(
     session: &Session,
     selected: Option<&ObjectKey>,
@@ -281,28 +214,23 @@ pub(crate) fn copy(
     ))
 }
 
-/// Sheet nanometres as millimetres for a reader.
 fn mm(nm: i64) -> String {
     let text = format!("{:.3}", nm as f64 / 1e6);
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
-/// The groups of `file`, each as the set of its terminals; a terminal on nothing, dangling or
-/// marked open, is a group of its own, so joining or splitting it shows.
 fn partition(file: &SheetFile) -> Result<BTreeSet<BTreeSet<PinId>>, String> {
     let graph = file.graph()?;
     let alone = graph.dangling.iter().chain(&graph.open).map(|pin| BTreeSet::from([pin.clone()]));
     Ok(graph.groups.into_iter().chain(alone).collect())
 }
 
-/// A group as a person reads it: `R1.2, R2.1`.
 fn named(file: &SheetFile, group: &BTreeSet<PinId>) -> String {
     let mut names: Vec<String> = group.iter().map(|pin| file.display(pin)).collect();
     names.sort();
     names.join(", ")
 }
 
-/// Wire `number` (from 1, in file order) of the root sheet.
 fn wire_numbered(file: &SheetFile, number: &str) -> Result<lince_ecad::kicad::sheet::WireSeg, String> {
     let n: usize = number
         .trim()
@@ -314,8 +242,6 @@ fn wire_numbered(file: &SheetFile, number: &str) -> Result<lince_ecad::kicad::sh
         .ok_or_else(|| format!("the root sheet has no wire {n}; it has {}", file.wires().len()))
 }
 
-/// Where two segments cross inside both, not at an end of either: a crossing, which joins
-/// nothing unless a junction marks it.
 fn crossing(a: [Point; 2], b: [Point; 2]) -> Option<Point> {
     let [p, q] = a.map(|v| [v[0] as i128, v[1] as i128]);
     let [r, t] = b.map(|v| [v[0] as i128, v[1] as i128]);
@@ -343,9 +269,6 @@ fn crossing(a: [Point; 2], b: [Point; 2]) -> Option<Point> {
     ])
 }
 
-/// `Sheet elements`: what the root sheet draws, each kind apart. Wires and buses; junctions;
-/// crossings, where two wires pass through each other with no junction and so join nothing;
-/// labels by kind; pins marked intentionally open; and dangling terminals, which touch nothing.
 pub(crate) fn elements_text(session: &Session) -> String {
     let read = (|| -> Result<String, String> {
         let (name, file) = root(session)?;
@@ -383,8 +306,6 @@ pub(crate) fn elements_text(session: &Session) -> String {
     read.unwrap_or_else(|why| format!("not read: {why}"))
 }
 
-/// `Sheet wire`: wire `number` of the root sheet — its two visible endpoints, whether it is a
-/// bus, and its electrical net, as what removing it would split: the exact terminals on each side.
 pub(crate) fn wire_text(session: &Session, number: &str) -> String {
     let read = (|| -> Result<String, String> {
         let (_, file) = root(session)?;
@@ -434,7 +355,6 @@ pub(crate) fn wire_text(session: &Session, number: &str) -> String {
     read.unwrap_or_else(|why| format!("not read: {why}"))
 }
 
-/// `Join preview`: the exact terminals `Connect` would put on one net, before anything is drawn.
 pub(crate) fn join_text(session: &Session, from: &str, to: &str) -> String {
     let read = (|| -> Result<String, String> {
         let (_, file) = root(session)?;
@@ -463,9 +383,6 @@ pub(crate) fn join_text(session: &Session, from: &str, to: &str) -> String {
     read.unwrap_or_else(|why| format!("not previewed: {why}"))
 }
 
-/// The edit that reroutes wire `number` through `via` (millimetres `x, y`): two wires from its
-/// ends through that point. Refused unless every terminal keeps exactly the net it had, so a new
-/// path never joins or splits anything on the way.
 pub(crate) fn reroute(
     session: &Session,
     number: &str,
@@ -511,8 +428,6 @@ pub(crate) fn reroute(
     ))
 }
 
-/// The edit that wires terminal `from` to terminal `to` (`REF.PIN` each) on the root sheet: one
-/// wire between their pin anchors. Refused when the sheet already joins them.
 pub(crate) fn connect(
     session: &Session,
     from: &str,
@@ -543,7 +458,6 @@ pub(crate) fn connect(
     })
 }
 
-/// The edit that names terminal `terminal`'s net `net`: a global label on its pin anchor.
 pub(crate) fn label(
     session: &Session,
     terminal: &str,
@@ -569,8 +483,6 @@ pub(crate) fn label(
     })
 }
 
-/// The sheet terminal a selection names: a sheet pin, a port of an occurrence (`REF`, `PIN`), or
-/// the contact a lead sits in.
 pub(crate) fn terminal_of(session: &Session, object: &ObjectRef) -> Result<PinId, String> {
     let sheet = circuit::sheet(session)?;
     match &object.key {
@@ -615,7 +527,6 @@ pub(crate) fn terminal_of(session: &Session, object: &ObjectRef) -> Result<PinId
     }
 }
 
-/// The intended net and the actual strip of one terminal, each as a builder reads it.
 pub(crate) fn reading(circuit: &Circuit, pin: &PinId) -> (String, String) {
     let graph = circuit.sheet.graph();
     let named = circuit
@@ -644,21 +555,13 @@ pub(crate) fn reading(circuit: &Circuit, pin: &PinId) -> (String, String) {
     (intended, actual)
 }
 
-/// What accepting the bench's proposed sheet writes, and what it leaves open (10, "Propose a
-/// sheet from a partly wired board with one isolated pin").
 pub(crate) struct Acceptance {
-    /// Every wire the acceptance draws, as one batch: applied, and undone, as one edit.
     pub(crate) edit: Edit,
-    /// How many wires the batch draws; none when the sheet already joins every group.
     pub(crate) wires: usize,
-    /// The terminals the board leaves alone on a strip or seats in no hole, `REF.PIN`: shown,
-    /// never wired and never marked unconnected, so they stay unresolved and the project stays
-    /// savable.
     pub(crate) open: Vec<String>,
 }
 
 impl Acceptance {
-    /// How a builder reads the proposal before accepting it.
     pub(crate) fn text(&self) -> String {
         let open = if self.open.is_empty() {
             "no terminal left open".to_owned()
@@ -676,8 +579,6 @@ impl Acceptance {
     }
 }
 
-/// The first two terminals of different `parts` that one group of `sheet` joins: a connection
-/// the sheet draws and the board does not make.
 fn merged(sheet: &ProjectSheet, parts: &[BTreeSet<String>]) -> Option<(String, String)> {
     for group in sheet.intended() {
         let mut first: Option<(usize, String)> = None;
@@ -695,17 +596,6 @@ fn merged(sheet: &ProjectSheet, parts: &[BTreeSet<String>]) -> Option<(String, S
     None
 }
 
-/// Accept the sheet the bench proposes: on the root sheet, wire every group of terminals the
-/// board joins and the sheet does not join yet, and leave every isolated terminal open.
-///
-/// Read from the session alone: the board and the contact table through
-/// [`propose_sheet`], the sheet through [`circuit::sheet`]. Only wires are added, one run per
-/// group between pin anchors, so the builder's symbol layout and labels stay as they are. Every
-/// part must already be on the sheet (Parts places a symbol with its leads, Place symbol draws
-/// one): a part the sheet does not carry is refused by name, never placed from a guessed library
-/// symbol. The wires are staged on a scratch copy and the sheet read back before anything is
-/// answered: the acceptance is refused when the sheet would join what the board keeps apart, or
-/// would leave apart what the board joins.
 pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptance, String> {
     let (layout, contacts) = circuit::bench(session)?
         .ok_or("the project has no bench yet, so there is no board to propose a sheet from")?;
@@ -814,7 +704,6 @@ pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptan
     })
 }
 
-/// The Sheet tools group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Sheet tools");
     hierarchy::controls(w, section, view);
@@ -1225,7 +1114,6 @@ mod tests {
     use super::*;
     use lince_ailuros_project::session::Seed;
 
-    /// A two-pin symbol of the project's own library.
     const R: &str = r#"(symbol "R_Tool" (property "Reference" "R" (at 0 0 0)) (property "Value" "R" (at 0 0 0))
   (symbol "R_Tool_1_1"
     (pin passive line (at 0 3.81 270) (length 1.27) (name "~") (number "1"))
@@ -1236,15 +1124,12 @@ mod tests {
         session.apply(preview).unwrap();
     }
 
-    /// A three-pin header of the project's own library.
     const HEADER: &str = r#"(symbol "Conn_3" (property "Reference" "J" (at 0 0 0)) (property "Value" "Conn_3" (at 0 0 0))
   (symbol "Conn_3_1_1"
     (pin passive line (at -5.08 2.54 0) (length 2.54) (name "1") (number "1"))
     (pin passive line (at -5.08 0 0) (length 2.54) (name "2") (number "2"))
     (pin passive line (at -5.08 -2.54 0) (length 2.54) (name "3") (number "3"))))"#;
 
-    /// Copy the header and the resistor into the project's library, then draw J1, R1 and R2 on
-    /// the root sheet with Place symbol, unwired and unlabelled.
     fn draw_divider_parts(session: &mut Session, ids: &mut Identities) {
         let library = lince_ecad::kicad::component::LibraryFiles::resolve(
             session.bytes_of("electronics/sym-lib-table"),
@@ -1276,8 +1161,6 @@ mod tests {
         }
     }
 
-    /// One edit that lays a seven-row strip board (A through E of a row are one strip, rows are
-    /// isolated), defines `jumpers` and seats every `(part, pin, hole)` of `table`.
     fn strip_board(jumpers: &[(u64, &str)], table: &[(&str, &str, &str)]) -> Edit {
         use lince_ailuros_project::bench::Surface;
         let mut board = Vec::new();
@@ -1311,9 +1194,6 @@ mod tests {
         Edit::Batch(board)
     }
 
-    /// A blank project draws two resistors from its own library, wires R1.2 to R2.1, labels
-    /// R1.1 VIN, and reads each terminal's intended net while no bench exists; every tool is one
-    /// guarded edit, and Undo takes the last one back.
     #[test]
     fn the_tools_draw_a_divider_on_a_blank_sheet() {
         let (mut session, _) = Session::new_project("Tools", Seed::Sheet).unwrap();
@@ -1392,12 +1272,6 @@ mod tests {
         assert!(elements_text(&session).contains("1 wire(s)"), "undo takes the reroute back whole");
     }
 
-    /// 10, `wire_from_blank`: in a blank project the sheet tools draw all seven terminals of the
-    /// divider (J1, R1, R2) and name their three nets with global labels; the contact table is
-    /// entered on a seven-row strip board with two jumpers. Moving W1 from C6 to E3, as one
-    /// guarded edit, shorts SENSE to RET and leaves R1.2 alone on its strip, while the sheet keeps
-    /// its three nets. Undo takes the move back; the project is saved and reopened, and both
-    /// graphs are compared with the netlist written out here by hand.
     #[test]
     fn wire_from_blank() {
         use lince_ailuros_package::Limits;
@@ -1405,13 +1279,11 @@ mod tests {
         use lince_ailuros_package::write::Expectation;
         use lince_ailuros_project::objects::Discipline;
 
-        /// The independent netlist of 10's "The first three nets".
         const NETS: [(&str, &[&str]); 3] = [
             ("VIN", &["J1.1", "R1.1"]),
             ("SENSE", &["J1.2", "R1.2", "R2.1"]),
             ("RET", &["J1.3", "R2.2"]),
         ];
-        /// 10's contact table: A through E of each row are one strip, rows are isolated.
         const TABLE: [(&str, &str, &str); 11] = [
             ("J1", "1", "A1"),
             ("J1", "2", "A2"),
@@ -1526,12 +1398,6 @@ mod tests {
         assert_eq!(names, BTreeSet::from(["RET", "SENSE", "VIN"].map(str::to_owned)));
     }
 
-    /// 10, "Propose a sheet from a partly wired board with one isolated pin": J1, R1 and R2 are
-    /// drawn on a blank sheet with no wire, and the board is wired except W1, so R1.2 sits alone
-    /// on row 6. The proposal shows R1.2 as the open connection and leaves it unresolved; the
-    /// acceptance writes one wire per group as one edit, and the project saves with R1.2 still
-    /// open. One Undo takes the whole acceptance back, and the placements, W2's two endpoints and
-    /// the isolated R1.2 are all still there; the saved revision reopens as accepted.
     #[test]
     fn a_partly_wired_board_proposes_a_sheet_and_leaves_its_open_pin() {
         use lince_ailuros_package::Limits;
@@ -1540,7 +1406,6 @@ mod tests {
         use lince_ailuros_project::bench::{Contacts, groups};
         use lince_ailuros_project::objects::Discipline;
 
-        /// 10's contact table without W1: the board is wired but for one jumper.
         const PARTLY: [(&str, &str, &str); 9] = [
             ("J1", "1", "A1"),
             ("J1", "2", "A2"),
@@ -1650,11 +1515,6 @@ mod tests {
         assert_eq!(read(&reopened), (accepted, true));
     }
 
-    /// `Rename reference` on the saved divider card, whose contact table seats J1.2 in A2 (02,
-    /// "Rename J1, save and reopen. Resolve the same contact"). With J1.2 selected and the bench's
-    /// writer installed as the Castle installs it, renaming to J5 is one edit that restages the
-    /// sheet and `bench/contacts.csv` together: J5.2 sits in A2 and no row is left under J1.
-    /// Without a selection, or to a blank name, nothing is renamed.
     #[test]
     fn a_rename_through_the_sheet_tools_renames_the_contact_rows_too() {
         use lince_ailuros_package::Limits;
@@ -1700,8 +1560,6 @@ mod tests {
         assert_eq!(sheet.terminal("J5.2").unwrap().symbol, j1, "the same symbol, renamed");
     }
 
-    /// 10 line 40: the selected symbol is turned a quarter turn, copied with a fresh identity and
-    /// the lowest free reference, and deleted, each one guarded edit that Undo takes back whole.
     #[test]
     fn a_symbol_is_rotated_copied_and_deleted_and_undo_restores_each() {
         use lince_ailuros_package::Limits;

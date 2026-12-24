@@ -1,8 +1,3 @@
-//! Stage 038's completion checks on the fixture arm: a weight edited, the joint posed and the
-//! deformed region inspected; the bind read back; a changed topology (an edge loop; a bridge
-//! with an ambiguous vertex) detected and offered for repair, never remapped on its own; bytes
-//! per skinned vertex; and bounds that hold every pose of the fixture clip.
-
 use super::bind::{Influence, one, same_influences, weight_of};
 use super::bounds::{Aabb, JointSpheres, Sphere};
 use super::fixture::{self, BEND_AXIS, ELBOW, FINGER, SHOULDER, Shape, THUMB, Tube};
@@ -18,7 +13,6 @@ fn setup() -> (Rig, fixture::Arm, Bind) {
     (rig, arm, bind)
 }
 
-/// The vertices of the arm's ring at `x`.
 fn ring(arm: &fixture::Arm, tube: Tube, x: f32) -> Vec<u32> {
     arm.rings
         .iter()

@@ -1,28 +1,3 @@
-//! The theme: the product's tokens (`lince_presentation_models::tokens`, used as they are) turned
-//! into the tables Content resolves styles against (`lince_content::theme`), and the one value a
-//! World has of them.
-//!
-//! **What a component uses.**
-//! - A colour: [`token`] (or [`mixed`], [`faded`]) in place of a literal, anywhere a colour goes
-//!   into a style: `Visual { fill: theme::token(Token::SandBackground), .. }`. It is a constant.
-//!   The shared look's colours ([`crate::look::INK`] and the others) are such references already.
-//!   A change of theme restyles what is on screen in place; nothing is rebuilt.
-//! - A radius or a border thickness: [`length`] in a `Visual`.
-//! - A number a component computes with (a width, a size it places something by): [`number`] inside a
-//!   computation, which runs again when the theme changes. [`literal`] likewise gives the literal
-//!   colour of a reference, for what is not a style (a colour handed to the Stage).
-//! - Gaps, padding and text sizes need nothing: Content multiplies every authored one by the
-//!   theme's ratio (`Spacing` / 8, `Padding` / 8, `Text size` / 16).
-//!
-//! **The inheritance** is the tokens' own (`ThemeSettings::resolve`): this item, its type, all
-//! items, the theme. [`Themes::set`] gives Content the table of every item, and
-//! [`Themes::set_item`] the table of an item that has a type or values of its own (only when it
-//! differs from the shared one).
-//!
-//! **Who owns the value.** [`Themes`] is a World extension ([`themes`]): the Program sets it at
-//! start from what it saved, the Customization page changes it, and the Program saves what
-//! [`Themes::take_unsaved`] reports at the end of a turn.
-
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::style::rgba;
 use lince_content::theme::Theme;
@@ -82,57 +57,38 @@ const _: () = {
     assert!(Token::GridThickness as usize + 1 < lince_content::theme::SLOTS);
 };
 
-/// A reference to colour token `t`, usable wherever a colour literal is.
 pub const fn token(t: Token) -> u32 {
     lince_content::theme::colour(t as u8)
 }
 
-/// Token `a`'s colour moved `fifteenths`/15 of the way to token `b`'s.
 pub const fn mixed(a: Token, b: Token, fifteenths: u8) -> u32 {
     lince_content::theme::mixed(a as u8, b as u8, fifteenths)
 }
 
-/// Reference `reference` at opacity `alpha` (of 255).
 pub const fn faded(reference: u32, alpha: u8) -> u32 {
     lince_content::theme::faded(reference, alpha)
 }
 
-/// A reference to number token `t`, usable as a `Visual`'s radius or border thickness.
 pub const fn length(t: Token) -> f32 {
     lince_content::theme::length(t as u8)
 }
 
-/// A reference to number token `t`, usable as a fixed size (`Sizing::Fixed(size(..))`) or a
-/// padding in a `LayoutStyle`: the token's value as it is, not scaled by the theme's padding
-/// ratio (an icon's "Icon size", "Icon padding").
 pub const fn size(t: Token) -> f32 {
     lince_content::theme::size(t as u8)
 }
 
-/// The sum of number tokens `a` and `b`, as [`size`] (an icon button's padding: "Icon padding"
-/// and "Control border thickness").
 pub const fn size_plus(a: Token, b: Token) -> f32 {
     lince_content::theme::size_plus(a as u8, b as u8)
 }
 
-/// Number token `t` in the shared theme. A tracked read: the computation it is read in runs again
-/// when the theme changes.
 pub fn number(w: &mut World, t: Token) -> f32 {
     w.theme_number(t as u8)
 }
 
-/// The literal colour reference `c` stands for in the shared theme (tracked, as [`number`]).
 pub fn literal(w: &mut World, c: u32) -> u32 {
     w.theme_colour(c)
 }
 
-/// Content's tables for an item of type `kind` with its own values `own`: every token resolved
-/// through the inheritance.
-///
-/// In a Sand or a Castle (`kind` given) the "Interface text and icons" slot holds the item's
-/// "Sand text": the old interface drew every text inside a canvas item that had a Sand type in its
-/// Sand text (`token_style::presentation::text_token`), so text written in [`crate::look::INK`]
-/// takes it there and the interface's own text elsewhere.
 pub fn table(settings: &ThemeSettings, kind: Option<SandStyleKind>, own: &TokenOverrides) -> Theme {
     let mut t = Theme {
         colours: [0; lince_content::theme::SLOTS],
@@ -151,10 +107,6 @@ pub fn table(settings: &ThemeSettings, kind: Option<SandStyleKind>, own: &TokenO
     t
 }
 
-/// The code editor's syntax colours: one colour per kind of word. The old IDE had no tokens for
-/// them (`ide/highlight.rs` at `51684cbe`: data colours, the same in every theme); it took
-/// [`SYNTAX_DARK`] or [`SYNTAX_LIGHT`] by the text's colour ([`syntax`]). Kept with the theme's
-/// data so a theme can carry its own sets later.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SyntaxColours {
     pub keyword: u32,
@@ -163,16 +115,12 @@ pub struct SyntaxColours {
     pub comment: u32,
 }
 
-/// The old IDE's set for a dark background (sRGB 0.55/0.72/1.0, 0.62/0.82/0.55, 0.93/0.70/0.49,
-/// 0.57/0.64/0.57).
 pub const SYNTAX_DARK: SyntaxColours = SyntaxColours {
     keyword: rgba(140, 184, 255, 255),
     string: rgba(158, 209, 140, 255),
     number: rgba(237, 179, 125, 255),
     comment: rgba(145, 163, 145, 255),
 };
-/// The old IDE's set for a light background (0.18/0.25/0.67, 0.20/0.42/0.20, 0.57/0.25/0.10,
-/// 0.40/0.45/0.40).
 pub const SYNTAX_LIGHT: SyntaxColours = SyntaxColours {
     keyword: rgba(46, 64, 171, 255),
     string: rgba(51, 107, 51, 255),
@@ -180,8 +128,6 @@ pub const SYNTAX_LIGHT: SyntaxColours = SyntaxColours {
     comment: rgba(102, 115, 102, 255),
 };
 
-/// Whether text in `ink` (a literal colour, sRGB in its low three bytes, as [`literal`] gives the
-/// Ink) sits on a light background, as the old IDE decided: its linear r + g + b is below 1.
 pub fn light_background(ink: u32) -> bool {
     let linear = |c: u32| {
         let s = f32::from((c & 0xff) as u8) / 255.0;
@@ -194,7 +140,6 @@ pub fn light_background(ink: u32) -> bool {
     linear(ink) + linear(ink >> 8) + linear(ink >> 16) < 1.0
 }
 
-/// The syntax colours for text in `ink` (a literal colour): the light set on a light background.
 pub fn syntax(ink: u32) -> &'static SyntaxColours {
     if light_background(ink) {
         &SYNTAX_LIGHT
@@ -203,22 +148,16 @@ pub fn syntax(ink: u32) -> &'static SyntaxColours {
     }
 }
 
-/// An item's part in the inheritance: its type and its own values.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemStyle {
     pub kind: Option<SandStyleKind>,
     pub own: TokenOverrides,
 }
 
-/// The theme of a World: the settings (colour scheme, all items' values, each type's) and each
-/// styled item's part.
 pub struct Themes {
     settings: RefCell<ThemeSettings>,
     items: RefCell<FxHashMap<ItemId, ItemStyle>>,
-    /// Marked at every change of the settings or of an item's part (the Customization page reads
-    /// through it).
     changed: Signal<u32>,
-    /// The item styles met so far; class `i + 1` is style `i` ([`Themes::class_of`]).
     classes: RefCell<Vec<ItemStyle>>,
     unsaved_theme: Cell<bool>,
     unsaved_items: RefCell<Vec<ItemId>>,
@@ -233,14 +172,12 @@ impl std::fmt::Debug for Themes {
     }
 }
 
-/// What changed since it was last taken, for the Program to save.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Unsaved {
     pub theme: bool,
     pub items: Vec<ItemId>,
 }
 
-/// The World's theme; made on first use with the default settings (Lince Dark, nothing changed).
 pub fn themes(w: &mut World) -> Rc<Themes> {
     if let Some(t) = w.ext::<Themes>() {
         return t;
@@ -260,29 +197,23 @@ pub fn themes(w: &mut World) -> Rc<Themes> {
 }
 
 impl Themes {
-    /// The settings (tracked: the computation runs again when they or an item's part change).
     pub fn settings(&self, w: &mut World) -> ThemeSettings {
         let _ = w.get(self.changed);
         self.settings.borrow().clone()
     }
 
-    /// The settings as they are (not tracked).
     pub fn settings_now(&self) -> ThemeSettings {
         self.settings.borrow().clone()
     }
 
-    /// Follows every change of the theme and of the items' parts.
     pub fn track(&self, w: &mut World) {
         let _ = w.get(self.changed);
     }
 
-    /// New settings: what is on screen takes them in this turn. `false` when a value is outside
-    /// its token's range (nothing changes then).
     pub fn set(&self, w: &mut World, settings: ThemeSettings) -> bool {
         self.put(w, settings, true)
     }
 
-    /// The settings read from what was saved: applied, not reported as unsaved.
     pub fn restore(&self, w: &mut World, settings: ThemeSettings) -> bool {
         self.put(w, settings, false)
     }
@@ -301,20 +232,16 @@ impl Themes {
         true
     }
 
-    /// Changes the settings in place; see [`Themes::set`].
     pub fn update(&self, w: &mut World, f: impl FnOnce(&mut ThemeSettings)) -> bool {
         let mut s = self.settings_now();
         f(&mut s);
         self.set(w, s)
     }
 
-    /// Item `item`'s part: its type and its own values. Its rows take them in this turn. `false`
-    /// when a value is outside its token's range.
     pub fn set_item(&self, w: &mut World, item: ItemId, style: ItemStyle) -> bool {
         self.put_item(w, item, style, true)
     }
 
-    /// An item's part read from what was saved: applied, not reported as unsaved.
     pub fn restore_item(&self, w: &mut World, item: ItemId, style: ItemStyle) -> bool {
         self.put_item(w, item, style, false)
     }
@@ -342,12 +269,10 @@ impl Themes {
         true
     }
 
-    /// Item `item`'s part (the default for an item nobody styled).
     pub fn item(&self, item: ItemId) -> ItemStyle {
         self.items.borrow().get(&item).cloned().unwrap_or_default()
     }
 
-    /// The styled items: those with a type or values of their own.
     pub fn styled(&self) -> Vec<(ItemId, ItemStyle)> {
         let mut v: Vec<(ItemId, ItemStyle)> = self
             .items
@@ -359,7 +284,6 @@ impl Themes {
         v
     }
 
-    /// Items removed: their parts go.
     pub fn forget(&self, items: &[ItemId]) {
         self.items.borrow_mut().retain(|i, _| !items.contains(i));
         self.unsaved_items
@@ -367,14 +291,11 @@ impl Themes {
             .retain(|i| !items.contains(i));
     }
 
-    /// Token `t` as item `item` takes it, and the level that gave it ("This Sand", "Sand type",
-    /// "All Sands", "Theme", "Default").
     pub fn resolve(&self, item: Option<ItemId>, t: Token) -> (TokenValue, &'static str) {
         let style = item.map(|i| self.item(i)).unwrap_or_default();
         self.settings.borrow().resolve(t, style.kind, &style.own)
     }
 
-    /// What changed since the last call, for the Program to save.
     pub fn take_unsaved(&self) -> Unsaved {
         Unsaved {
             theme: self.unsaved_theme.replace(false),
@@ -387,8 +308,6 @@ impl Themes {
         w.set(self.changed, generation.wrapping_add(1));
     }
 
-    /// The class of item style `style`: items that share a type and own values share one scope in
-    /// Content, so their styles are interned and resolved once however many there are.
     fn class_of(&self, w: &World, style: &ItemStyle) -> u64 {
         let mut classes = self.classes.borrow_mut();
         if let Some(i) = classes.iter().position(|c| c == style) {
@@ -403,7 +322,6 @@ impl Themes {
         classes.len() as u64
     }
 
-    /// The shared table and every class's, in one restyle.
     fn apply(&self, w: &mut World) {
         let (shared, classes) = {
             let s = self.settings.borrow();

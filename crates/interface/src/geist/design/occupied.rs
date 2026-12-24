@@ -1,5 +1,3 @@
-//! Local review of one household solver result and the site it actually
-//! occupies. A room is never written separately from its stock and scene.
 use super::*;
 use lince_laboratory::geist::{
     adoption::Manifest,

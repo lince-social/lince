@@ -18,8 +18,6 @@ pub(super) struct Output<'a> {
 }
 
 impl Output<'_> {
-    /// Use only this turn's completed, verified desktop receipts. A stopped
-    /// reply cannot undo an edit the desktop has already applied.
     pub(super) fn saved_sketch(&self) -> Option<String> {
         let journal = history::load(self.journal_path.as_ref()?).ok()??;
         journal.frames.iter().rev().find_map(|frame| {
@@ -67,8 +65,6 @@ impl Output<'_> {
     }
 }
 
-/// Keep the provider's tool names in the journal. The thread shows what
-/// the Fiote did, without copying private Record text into a step title.
 fn step_title<'a>(name: &'a str, arguments: &Value) -> &'a str {
     match name {
         "lince_workspace" => workspace_tool::title(arguments),

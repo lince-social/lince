@@ -1,4 +1,3 @@
-//! Openness · the four acts, privacy boundary and affected generated files.
 use lince_ailuros_package::{Inventory, Item, Role};
 use lince_ailuros_project::{
     dependencies::{

@@ -1,5 +1,3 @@
-//! Stored visibility grants, authority lookups, and Organ export restrictions.
-
 use std::{
     collections::{HashMap, HashSet},
     iter::once,
@@ -15,26 +13,16 @@ use crate::{
     write_tx,
 };
 
-/// A stored visibility rule for a Record or one of its fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibilityRuleRow {
-    /// Rule identity.
     pub uid: String,
-    /// Kind of subject to which the rule applies.
     pub subject_kind: String,
-    /// Subject identity, when the kind names a subject.
     pub subject_uid: Option<String>,
-    /// Record governed by the rule.
     pub target_uid: String,
-    /// Field governed by a field-specific rule.
     pub field: Option<String>,
-    /// Stored visibility level.
     pub grant_level: String,
 }
 
-/// Grants the subject visibility of a Record and returns the rule identity.
-/// # Errors
-/// Returns an error if storing the rule fails.
 pub async fn grant(
     pool: &SqlitePool,
     subject_kind: &str,
@@ -55,9 +43,6 @@ pub async fn grant(
     Ok(uid)
 }
 
-/// Returns targets visible through a grant, authorship, or call admission, excluding saved denials.
-/// # Errors
-/// Returns an error if reading the targets or evaluating saved policies fails.
 pub async fn visible_targets(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -90,9 +75,6 @@ pub async fn visible_targets(
     .collect())
 }
 
-/// Lists recorded visibility rules in subject and field order.
-/// # Errors
-/// Returns an error if the rules cannot be read or decoded.
 pub async fn rules_for_target(
     pool: &SqlitePool,
     target_uid: &str,
@@ -117,9 +99,6 @@ pub async fn rules_for_target(
     .await
 }
 
-/// Returns the Records visible to the Person while acting through the specified role.
-/// # Errors
-/// Returns an error if reading Records or evaluating saved policies fails.
 pub async fn role_targets(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -128,9 +107,6 @@ pub async fn role_targets(
     role_targets_on(&mut *pool.acquire().await?, subject_uid, role_id).await
 }
 
-/// Returns the role-scoped Record visibility on the caller’s SQLite connection.
-/// # Errors
-/// Returns an error if reading Records or evaluating saved policies fails.
 pub async fn role_targets_on(
     connection: &mut SqliteConnection,
     subject_uid: &str,
@@ -176,9 +152,6 @@ pub async fn role_targets_on(
     .collect())
 }
 
-/// Returns the union of explicit hides and saved Record denials for the Organ.
-/// # Errors
-/// Returns an error if reading either source of visibility restrictions fails.
 pub async fn hidden_from_organ(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -196,9 +169,6 @@ pub async fn hidden_from_organ(
     Ok(hidden)
 }
 
-/// Toggles the explicit hidden rule for a Record and Organ.
-/// # Errors
-/// Returns an error if updating the explicit rule or committing the transaction fails.
 pub async fn set_hidden_from_organ(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -229,14 +199,10 @@ pub async fn set_hidden_from_organ(
     tx.commit().await
 }
 
-/// Diagnostic listing for an explicit hidden rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HiddenRecordRow {
-    /// Hidden Record identity.
     pub uid: String,
-    /// Record title or empty text when the Record is absent.
     pub head: String,
-    /// Record name, when known.
     pub slug: Option<String>,
 }
 
@@ -248,9 +214,6 @@ fn hidden_record(row: &SqliteRow) -> Result<HiddenRecordRow, StoreError> {
     })
 }
 
-/// Lists explicit hides for one Organ in title and Record identity order.
-/// # Errors
-/// Returns an error if the diagnostic rows cannot be read or decoded.
 pub async fn hidden_records_from_organ(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -271,9 +234,6 @@ pub async fn hidden_records_from_organ(
     .await
 }
 
-/// Groups explicit hidden Records by requested Organ, omitting Organs with no rows.
-/// # Errors
-/// Returns an error if the Organ list cannot be encoded or the rows cannot be read.
 pub async fn hidden_records_from_organs(
     pool: &SqlitePool,
     organs: &[&str],
@@ -304,9 +264,6 @@ pub async fn hidden_records_from_organs(
     Ok(output)
 }
 
-/// Returns the Records associated with a supported synchronization operation.
-/// # Errors
-/// Returns an error if a Record association cannot be read or decoded.
 pub async fn records_of_op(
     pool: &SqlitePool,
     tbl: &str,
@@ -340,9 +297,6 @@ pub async fn records_of_op(
     })
 }
 
-/// Checks whether the operation touches any hidden Record.
-/// # Errors
-/// Returns an error if looking up the operation’s associated Records fails.
 pub async fn op_hidden_from(
     pool: &SqlitePool,
     hidden: &HashSet<String>,

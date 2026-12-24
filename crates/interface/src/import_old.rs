@@ -1,44 +1,3 @@
-//! The import of the previous interface's saved workspaces, once, on the product's first start.
-//!
-//! The previous interface (its `src/native/workspace*`, removed in commit `d3edac64`) kept
-//! everything it restored in one JSON document. Its writer saved a stream of snapshots, `interface.snapshots/<20 digits>.json`
-//! beside `interface.json` (the digits a time in µs; the newest that reads is the state), and its
-//! loader read `interface.json` itself only when there was no snapshot. The document has no
-//! version field. Its shape, as far as this import reads it:
-//!
-//! ```text
-//! {
-//!   "active": 1,                                  // the workspace shown (not carried)
-//!   "workspaces": [{ "id": 1, "name": "Home", "center": [x, y], "zoom": 0.0001–3,
-//!                    "desktop": { "mode": "free"|"tiled"|"row"|"column"|"grid"|"scrolling-columns",
-//!                                 "items": [{ "id": [16 bytes], "free": { "origin": [x, y], "size": [w, h] }, "floating": bool }],
-//!                                 "minimized": [[16 bytes]], "maximized": [[16 bytes]], … },
-//!                    "topology": {…}, "colors": {…} }],
-//!   "deleted_workspaces": { "<id>": <Unix seconds> },   // the trash
-//!   "sands":   [{ "kind": "Square"|"Text"|…, "texts": [{ "area": { "editable", "offset", "size", "overflow" }, "text" }],
-//!                 "todo": { "protein", "show_ids", "draft" }, …frame }],
-//!   "records": [{ "uid", …frame }],              // free Record cards (unreachable since September)
-//!   "areas":   [{ "workspace", "placement", "area": { "id", "name", "center", "size", "shape", "reach", … } }],
-//!   "proteins" | "karma_castles" | "simulations" | "frequency_castles" | "transfer_castles" | "recorders"
-//!   | "documents" | "source_views" | "demeters" | "media" | "drawings" | "extension_sands" | "editors"
-//!   | "explorers" | "calendars" | "maps" | "kanbans" | "instincts" | "imports": [{ …state, …frame }],
-//!   "assertions" | "shaders": [{ "frame": { …frame }, … }],
-//!   "theme", "controls", "layouts", "workspace_focus", "physical_workspaces", "shader_editors",
-//!   "shader_settings", "terrain_effects", "canvas_id", "canvas_state", "hidden_records", …
-//! }
-//! frame: "workspace": id, "position": [x, y] (the box's centre, y down), "size": [w, h],
-//!        "placement": { "order": i32, "pinned": { "anchor": [fx, fy], "scale" } | null,
-//!                       "group": [16 bytes] | null, "layout": { "id": [16 bytes], … } | null,
-//!                       "spatial": { "world_pinned", … }, "follow_slope", … }
-//! ```
-//!
-//! [`first_start`] runs when the product starts on a data directory whose new scene has no
-//! workspace and that holds such a document: it reads the document (never writes, moves or
-//! deletes it), makes the equivalent operations ([`plan`]), applies them to the scene, records
-//! under [`DONE`] that it ran, writes the list of what was not carried to [`LIST_FILE`] beside the
-//! scene, and gives the operations and one notice back. What has no counterpart is left out and
-//! counted by kind and reason, never guessed; a document that does not read imports nothing.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -56,35 +15,26 @@ use lince_workspace::areas as ui;
 use nucleus::property_rule::{Property, PropertyRule};
 use serde_json::{Value as Json, json};
 
-/// The global setting that says the import ran: what it did, in a sentence.
 pub const DONE: &str = "import.previous-interface";
-/// The list of what was not carried over, in the data directory beside the scene.
 pub const LIST_FILE: &str = "previous-interface-import.txt";
 
 const OLD_FILE: &str = "interface.json";
 const OLD_SNAPSHOTS: &str = "interface.snapshots";
-/// The largest document read, the newest snapshots tried, and the directory entries looked at.
 const MAX_FILE_BYTES: u64 = 64 << 20;
 const MAX_SNAPSHOTS_TRIED: usize = 8;
 const MAX_ENTRIES: usize = 100_000;
 const MAX_WORKSPACES: usize = 256;
 const MAX_NAME_CHARS: usize = 80;
-/// The most items imported, the longest text carried into one setting, and all of them together
-/// (the import is one journal batch).
 const MAX_ITEMS: usize = 8_192;
 const MAX_TEXT_BYTES: usize = 256 << 10;
 const TEXT_BUDGET: usize = 16 << 20;
-/// The farthest a position may be from the origin, in units.
 const MAX_COORD: f64 = 1.0e12;
 
-/// What the import counted.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
     pub workspaces: usize,
     pub items: usize,
-    /// (kind, reason) → how many were not carried over.
     skipped: BTreeMap<(String, String), usize>,
-    /// (kind, what) → how many were carried over without it.
     left_out: BTreeMap<(String, String), usize>,
 }
 
@@ -103,12 +53,10 @@ impl Report {
             .or_default() += 1;
     }
 
-    /// How many items (and workspaces) were not carried over.
     pub fn skipped(&self) -> usize {
         self.skipped.values().sum()
     }
 
-    /// How many of `kind` were not carried over, whatever the reason.
     #[cfg(test)]
     pub fn skipped_of(&self, kind: &str) -> usize {
         self.skipped
@@ -118,7 +66,6 @@ impl Report {
             .sum()
     }
 
-    /// The one line the user is shown.
     pub fn notice(&self) -> String {
         let plural =
             |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
@@ -141,7 +88,6 @@ impl Report {
         line
     }
 
-    /// The full list, as the text of [`LIST_FILE`].
     pub fn list(&self, source: &Path) -> String {
         let mut out = format!(
             "Import of the previous interface's workspaces\nRead from: {}\n(that file was only read; it is still where it was)\n\n{}\n",
@@ -165,21 +111,14 @@ impl Report {
     }
 }
 
-/// What no import carries, said once at the end of the list.
 const NEVER: &str = "\nNever carried over: which workspace was shown (the first one opens), a tiled workspace's scroll and focus, its 3D view, its background colours, the theme, the controls' settings, the shortcuts, per-item appearance, an item's elevation and rotation in 3D, and physical workspaces.\n";
 
-/// What [`first_start`] gives the window: the operations it applied, to be saved as the journal's
-/// first batch, and the line to show.
 #[derive(Debug)]
 pub struct Imported {
     pub ops: Vec<SceneOp>,
     pub notice: Arc<str>,
 }
 
-/// The import, when `scene` has no workspace, never saw an import, and `data_dir` holds the
-/// previous interface's document: `None` otherwise. The document is only read. On a document
-/// that does not read the scene stays without a workspace (the caller makes "Workspace 1") and
-/// the notice says so.
 pub fn first_start(data_dir: &Path, scene: &mut Scene) -> Option<Imported> {
     if !scene.workspaces.is_empty() || scene.settings.contains_key(&(Pid::NIL, Text::from(DONE))) {
         return None;
@@ -245,8 +184,6 @@ pub fn first_start(data_dir: &Path, scene: &mut Scene) -> Option<Imported> {
     })
 }
 
-/// The previous interface's saved states in `data_dir`, the one its loader would open first: its
-/// snapshots, newest first, else `interface.json`; `None` when there is neither.
 fn sources(data_dir: &Path) -> Option<Vec<PathBuf>> {
     let dir = data_dir.join(OLD_SNAPSHOTS);
     let mut snapshots: Vec<PathBuf> = Vec::new();
@@ -286,28 +223,21 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// One workspace to make, with what goes into it.
 #[derive(Debug)]
 struct PlannedWorkspace {
     workspace: Workspace,
-    /// When it went to the trash, Unix ms.
     trashed: Option<i64>,
     groups: Vec<Pid>,
-    /// Bottom to top.
     items: Vec<(&'static str, NewPlacement)>,
-    /// Its tiling, set once its items are there (its columns name them).
     arrangement: Option<Arrangement>,
 }
 
-/// The operations a document asks for, not yet applied.
 #[derive(Debug)]
 pub struct Plan {
     workspaces: Vec<PlannedWorkspace>,
     report: Report,
 }
 
-/// Applies `planned` to `scene`, keeping in `ops` each operation the scene took; one it refuses
-/// is counted as not carried over. Workspaces first: an item never outlives its workspace.
 fn apply(scene: &mut Scene, planned: Plan, ops: &mut Vec<SceneOp>) -> Report {
     let mut report = planned.report;
     for w in planned.workspaces {
@@ -390,7 +320,6 @@ fn apply(scene: &mut Scene, planned: Plan, ops: &mut Vec<SceneOp>) -> Report {
     report
 }
 
-/// `N` finite numbers.
 fn numbers<const N: usize>(v: Option<&Json>) -> Option<[f64; N]> {
     let list = v?.as_array().filter(|l| l.len() == N)?;
     let mut out = [0.0; N];
@@ -400,7 +329,6 @@ fn numbers<const N: usize>(v: Option<&Json>) -> Option<[f64; N]> {
     Some(out)
 }
 
-/// A 16-byte identity, saved as a list of numbers.
 fn id16(v: Option<&Json>) -> Option<[u8; 16]> {
     let list = v?.as_array().filter(|l| l.len() == 16)?;
     let mut out = [0u8; 16];
@@ -414,15 +342,12 @@ fn flag(v: Option<&Json>) -> bool {
     v.and_then(Json::as_bool).unwrap_or(false)
 }
 
-/// Where an item was, as every saved item says it.
 #[derive(Clone, Copy, Debug)]
 struct Frame {
     workspace: u64,
     centre: [f64; 2],
     size: [f32; 2],
     order: i32,
-    /// The fraction of the screen its centre sat at, and its scale; `Some(None)`: a pin that
-    /// does not read.
     pin: Option<Option<([f64; 2], f64)>>,
     group: Option<[u8; 16]>,
     layout: Option<[u8; 16]>,
@@ -478,7 +403,6 @@ fn frame_at(
     })
 }
 
-/// The frame of an item that keeps it beside its state.
 fn frame(v: &Json) -> Result<Frame, &'static str> {
     frame_at(
         v.get("workspace"),
@@ -488,9 +412,6 @@ fn frame(v: &Json) -> Result<Frame, &'static str> {
     )
 }
 
-/// The new pin of an item whose centre sat at fraction `anchor` of the screen at `scale`: the
-/// same fraction as the new anchor (kept inside the screen), with the offset that puts the box's
-/// centre, not its anchor point, there.
 fn pin_of(anchor: [f64; 2], scale: f64, size: [f32; 2]) -> Option<Pin> {
     let a = [
         anchor[0].clamp(0.0, 1.0) as f32,
@@ -508,7 +429,6 @@ fn pin_of(anchor: [f64; 2], scale: f64, size: [f32; 2]) -> Option<Pin> {
     pin.is_valid().then_some(pin)
 }
 
-/// The new kind that stands for a Sand of the previous store, or why there is none.
 fn sand_kind(old: &str) -> Result<&'static str, &'static str> {
     Ok(match old {
         "Square" | "Kamalie" => crate::sands::SQUARE,
@@ -533,8 +453,6 @@ fn sand_kind(old: &str) -> Result<&'static str, &'static str> {
     })
 }
 
-/// A saved list of the previous document: its key, what its items were called, where each keeps
-/// its frame (`Some`: under that key), and the new kind that stands for them or why none does.
 struct List {
     key: &'static str,
     name: &'static str,
@@ -555,7 +473,6 @@ const fn list(
     }
 }
 
-/// The Castles' lists (the Sands, the media Sands and the Areas are read apart).
 const LISTS: &[List] = &[
     list("proteins", "Protein Castle", Ok(crate::records::PROTEIN)),
     list("karma_castles", "Karma Castle", Ok(crate::life::KARMA)),
@@ -648,7 +565,6 @@ const LISTS: &[List] = &[
     ),
 ];
 
-/// The name the store gives `kind`: the item's title.
 fn title_of(kind: &str) -> &'static str {
     crate::store::KINDS
         .iter()
@@ -656,22 +572,15 @@ fn title_of(kind: &str) -> &'static str {
         .map_or("Item", |e| e.name)
 }
 
-/// A workspace of the document while its items are gathered.
 struct Gathered {
     pid: Pid,
-    /// Whether its layout was a tiled one.
     tiled: bool,
-    /// By layout identity: the free box (top-left corner, size) and whether it floated.
     free: HashMap<[u8; 16], ([f64; 2], [f64; 2], bool)>,
     minimised: BTreeSet<[u8; 16]>,
     maximised: BTreeSet<[u8; 16]>,
     groups: BTreeMap<[u8; 16], Pid>,
-    /// (saved order, new placement, what it was called).
     items: Vec<(i32, &'static str, NewPlacement)>,
-    /// The new placement of each layout identity.
     by_layout: HashMap<[u8; 16], Pid>,
-    /// Its tiled layout: the mode, the gap, and the columns of scrolling columns (each a width and
-    /// its items' layout identities, top to bottom).
     tiling: Option<(TileMode, f32, Vec<(WidthSpec, Vec<[u8; 16]>)>)>,
 }
 
@@ -684,7 +593,6 @@ struct Builder {
 }
 
 impl Builder {
-    /// Whether `text` is carried: it and the import stay within their sizes.
     fn fits(&mut self, text: &str) -> bool {
         if text.len() > MAX_TEXT_BYTES || text.len() > self.budget || text.contains('\0') {
             return false;
@@ -693,12 +601,10 @@ impl Builder {
         true
     }
 
-    /// `text` as a setting's value, while it and the import stay within their sizes.
     fn text(&mut self, text: &str) -> Option<Value> {
         self.fits(text).then(|| Value::Text(Text::from(text)))
     }
 
-    /// Plans one item: `content` in the box of `f`, with `settings` over its kind's starting ones.
     fn place(
         &mut self,
         name: &'static str,
@@ -783,7 +689,6 @@ impl Builder {
         ));
     }
 
-    /// An item of native `kind`: its kind's starting settings, `carried` over them.
     fn native(
         &mut self,
         name: &'static str,
@@ -794,7 +699,6 @@ impl Builder {
         self.native_titled(name, kind, f, title_of(kind), carried);
     }
 
-    /// [`Builder::native`] for an item with a title of its own.
     fn native_titled(
         &mut self,
         name: &'static str,
@@ -822,7 +726,6 @@ impl Builder {
         );
     }
 
-    /// A Sand's text areas as the new Sands save them.
     fn text_areas(&mut self, name: &'static str, v: &Json) -> Option<(Text, Value)> {
         let texts = v.get("texts")?.as_array().filter(|t| !t.is_empty())?;
         let areas: Vec<TextArea> = texts
@@ -872,7 +775,6 @@ impl Builder {
         Some((Text::from(crate::sands::key::AREAS), value?))
     }
 
-    /// The Sands of the previous store.
     fn sands(&mut self, root: &serde_json::Map<String, Json>) {
         let Some(Json::Array(sands)) = root.get("sands") else {
             return;
@@ -945,7 +847,6 @@ impl Builder {
         }
     }
 
-    /// The Castles' lists.
     fn castles(&mut self, root: &serde_json::Map<String, Json>) {
         for l in LISTS {
             let Some(Json::Array(items)) = root.get(l.key) else {
@@ -1005,8 +906,6 @@ impl Builder {
         }
     }
 
-    /// `text` as a setting's value up to `max` bytes (more than one setting usually carries),
-    /// while the import stays within its size.
     fn big_text(&mut self, text: &str, max: usize) -> Option<Value> {
         if text.len() > max || text.len() > self.budget || text.contains('\0') {
             return None;
@@ -1015,8 +914,6 @@ impl Builder {
         Some(Value::Text(Text::from(text)))
     }
 
-    /// What a Castle of list `l` saved, as the settings its new component saves the same thing under;
-    /// what has no such setting is listed.
     fn castle_state(
         &mut self,
         root: &serde_json::Map<String, Json>,
@@ -1308,8 +1205,6 @@ impl Builder {
         carried
     }
 
-    /// The media Sands: a link keeps its address; an image comes back without its source, which
-    /// the new Sand reads through a grant.
     fn media(&mut self, root: &serde_json::Map<String, Json>) {
         let Some(Json::Array(items)) = root.get("media") else {
             return;
@@ -1352,9 +1247,6 @@ impl Builder {
         }
     }
 
-    /// A castle of one Record — an Area whose Protein asked for that one Record, shown as its
-    /// Record card: the full Record view, the Fiote Castle, the Command Castle and a window's
-    /// Record view are components of their own in the interface, bound to the Record's identity.
     fn castle(&mut self, name: &'static str, a: &Json, c: &Json, uid: &str, f: Frame) {
         if !nucleus::valid_uid(uid, "r") {
             self.report.skip(name, "its Record was not made yet");
@@ -1433,7 +1325,6 @@ impl Builder {
         );
     }
 
-    /// The filter, the Record changes and the creation defaults of an Area, into `spec`.
     fn behaviour(&mut self, name: &'static str, a: &Json, spec: &mut ui::Spec) {
         let (filter, left) = filter_of(a, spec);
         for what in left {
@@ -1505,9 +1396,6 @@ impl Builder {
         }
     }
 
-    /// The Protein of an Area as the new Protein Area saves it: its query, its own settings (the
-    /// view, the cards, the order by date, whether it runs), its relation colour rules and its
-    /// extension columns. `None`: more text than the import carries.
     fn protein(
         &mut self,
         name: &'static str,
@@ -1766,11 +1654,6 @@ impl Builder {
         Some(settings)
     }
 
-    /// The Areas of influence the user drew, with their filter, their Record changes and their
-    /// creation defaults. A Kanban's columns were Areas of its own: they come with the Kanban. An
-    /// Area with a Protein (a query's Records in it) comes as a drawn Area made a Protein Area in
-    /// place — the Relation Castle is one —, or, when it showed one Record as its card, as that
-    /// Record's view ([`Builder::castle`]).
     fn areas(&mut self, root: &serde_json::Map<String, Json>) {
         let Some(Json::Array(areas)) = root.get("areas") else {
             return;
@@ -1883,10 +1766,7 @@ impl Builder {
     }
 }
 
-/// Every Record, as the Areas' panel sets it: what the adapter's matcher of property rules reads.
 const EVERY_RECORD: &str = r#"{"source":"record","limit":null}"#;
-/// The previous interface's colour tokens, in the order of the new rules' theme colours
-/// (`lince_records::relation::TOKENS`).
 const COLOUR_TOKENS: [&str; 19] = [
     "Surface",
     "Ink",
@@ -1909,14 +1789,11 @@ const COLOUR_TOKENS: [&str; 19] = [
     "ControlsCornerColor",
 ];
 
-/// Whether a Protein's settings name another Organ as the source of its Records.
 fn remote(c: &Json) -> bool {
     c.get("source")
         .is_some_and(|s| !s.is_null() && s.as_str() != Some("Local"))
 }
 
-/// The query a Protein's settings hold, as the backend takes it: the draft as typed, read and
-/// checked as the previous interface did before it ran it.
 fn old_query(c: &Json) -> Result<protein::Protein, &'static str> {
     let draft = c
         .get("draft")
@@ -1942,7 +1819,6 @@ fn old_query(c: &Json) -> Result<protein::Protein, &'static str> {
     .map_err(|_| "its query is incomplete or is not one the backend takes")
 }
 
-/// The Protein of an Area's settings: a local query of Records, one by one.
 fn old_protein(c: &Json) -> Result<protein::Protein, &'static str> {
     if !c.is_object() {
         return Err("it does not read");
@@ -1959,8 +1835,6 @@ fn old_protein(c: &Json) -> Result<protein::Protein, &'static str> {
     Ok(query)
 }
 
-/// A date the previous calendar saved ("2026-09-20") as days since 1970-01-01, the new
-/// calendar's count; years 1–9999 only.
 fn days_since_1970(date: &str) -> Option<i64> {
     let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
     let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
@@ -1968,7 +1842,6 @@ fn days_since_1970(date: &str) -> Option<i64> {
     (-719_162..=2_932_896).contains(&days).then_some(days)
 }
 
-/// A query as the text an Area saves: the backend's JSON without what is at its default.
 fn query_text(query: &protein::Protein) -> Option<String> {
     let mut value = serde_json::to_value(query).ok()?;
     let empty = |v: &Json| {
@@ -1985,7 +1858,6 @@ fn query_text(query: &protein::Protein) -> Option<String> {
     Some(value.to_string())
 }
 
-/// The Record a query asks for, when it asks for exactly one by its identity.
 fn one_record(query: &protein::Protein) -> Option<&str> {
     fn only(predicates: &[protein::Predicate]) -> Option<&str> {
         match predicates {
@@ -2000,7 +1872,6 @@ fn one_record(query: &protein::Protein) -> Option<&str> {
     only(&query.filter)
 }
 
-/// What an Area with the Protein settings `c` was called; `one`: it showed one Record as its card.
 fn protein_name(c: &Json, one: bool) -> &'static str {
     let on = |key: &str| {
         c.get(key)
@@ -2016,8 +1887,6 @@ fn protein_name(c: &Json, one: bool) -> &'static str {
     }
 }
 
-/// Whether an Area did something to the items in it: a force, a sorting, a size, an immunity, a
-/// filter or Record changes.
 fn acts(a: &Json) -> bool {
     let set = |key: &str| a.get(key).is_some_and(|v| !v.is_null());
     let filled = |key: &str| {
@@ -2052,7 +1921,6 @@ fn crossing_of_ref(v: &Json) -> Option<ui::changes::Crossing> {
     crossing_of(Some(v))
 }
 
-/// What a crossing changed, as the new Area holds it; `None` when it does not read.
 fn crossing_of(v: Option<&Json>) -> Option<ui::changes::Crossing> {
     let Some(v) = v.filter(|v| !v.is_null()) else {
         return Some(ui::changes::Crossing::default());
@@ -2085,9 +1953,6 @@ fn crossing_of(v: Option<&Json>) -> Option<ui::changes::Crossing> {
     })
 }
 
-/// An Assertion of an Area's creation defaults as the entry the draft assertion editor gives
-/// (`{"concept","pinned","target","address","amount","unit"}`): the predicate is the concept;
-/// the object is another Record when it reads as a slug or an identity, else an address.
 fn assertion_entry(v: &Json) -> Option<Text> {
     let text = |key: &str| -> Option<Option<&str>> {
         match v.get(key) {
@@ -2109,8 +1974,6 @@ fn assertion_entry(v: &Json) -> Option<Text> {
     Some(Text::from(json!({ "concept": predicate, "pinned": null, "target": target, "address": address, "amount": text("quantity")?, "unit": text("unit")? }).to_string().as_str()))
 }
 
-/// A Protein filter's query: its Records' identities, every one of them, as the previous
-/// interface asked for a filter.
 fn filter_query(c: &Json) -> Result<String, &'static str> {
     if remote(c) {
         return Err("it reads another Organ");
@@ -2126,9 +1989,6 @@ fn filter_query(c: &Json) -> Result<String, &'static str> {
     query_text(&query).ok_or("it does not read")
 }
 
-/// An Area's matching rules as its filter: a Protein when each rule is one of its conditions,
-/// else the adapter's own matcher of these rules over every Record (a rule on the title has no
-/// condition of a Protein). `None`: they do not read.
 fn rules_query(rules: &[Json], all: bool) -> Option<String> {
     if rules.len() > 16 {
         return None;
@@ -2164,10 +2024,6 @@ fn rules_query(rules: &[Json], all: bool) -> Option<String> {
     Some(crate::adapter::kanban::spec(EVERY_RECORD, all, &rules))
 }
 
-/// The filter of the Records an Area acts on — its Protein filter, else its matching rules —
-/// as the text the new Area saves, and what of its matching is not carried. The new Area has one
-/// filter, for what it moves and what it changes: a filter of the Record changes alone is taken
-/// only when it is the same, or when the Area does nothing else.
 fn filter_of(a: &Json, spec: &ui::Spec) -> (Option<String>, Vec<String>) {
     let mut left = Vec::new();
     let config = |key: &str| a.get(key).filter(|c| !c.is_null());
@@ -2215,9 +2071,6 @@ fn filter_of(a: &Json, spec: &ui::Spec) -> (Option<String>, Vec<String>) {
     (filter, left)
 }
 
-/// A relation view's colour rules in the form the new rules are saved in
-/// (`lince_records::relation::to_json`); `None` when they do not read or the new rules
-/// refuse them.
 fn colour_rules(old: &Json) -> Option<String> {
     let rules = old.get("rules")?.as_array()?;
     let text = Json::Array(rules.iter().map(colour_rule).collect::<Option<Vec<_>>>()?).to_string();
@@ -2302,7 +2155,6 @@ fn colour_condition(c: &Json) -> Option<Json> {
     })
 }
 
-/// What a Sand of the previous store was called.
 fn sand_name(old: &str) -> &'static str {
     match old {
         "Square" | "Kamalie" => "Square",
@@ -2327,9 +2179,6 @@ fn sand_name(old: &str) -> &'static str {
     }
 }
 
-/// A workspace's tiled layout as the Stage arranges it: the mode (`row`, `column`, `grid` and
-/// `scrolling-columns`; `free` and the old `tiled` have none), its gap, and for scrolling columns
-/// each column's width and items. `None`: not tiled, or a layout with no counterpart.
 fn tiling_of(desktop: &Json) -> Option<(TileMode, f32, Vec<(WidthSpec, Vec<[u8; 16]>)>)> {
     let mode = match desktop.get("mode")?.as_str()? {
         "row" => TileMode::Row,
@@ -2390,8 +2239,6 @@ fn tiling_of(desktop: &Json) -> Option<(TileMode, f32, Vec<(WidthSpec, Vec<[u8; 
     Some((mode, gap, columns))
 }
 
-/// An Area as the components hold it, from the previous interface's; true when a value was out of
-/// the new ranges and the Area keeps only its name and shape. `Err`: its shape cannot be kept.
 fn area_spec(a: &Json) -> Result<(ui::Spec, bool), &'static str> {
     let outline = match a.get("shape") {
         Some(Json::String(s)) if s == "Square" => ui::Outline::Square,
@@ -2503,10 +2350,6 @@ fn area_spec(a: &Json) -> Result<(ui::Spec, bool), &'static str> {
     }
 }
 
-/// The operations that make the scene's equivalent of the previous interface's document
-/// `bytes`, with what they leave out. `Err`: the document is not one this import reads (not
-/// JSON, not the document's shape, a version marked that it does not know, no workspace that
-/// reads); nothing of it is imported.
 pub fn plan(bytes: &[u8]) -> Result<Plan, String> {
     let root: Json =
         serde_json::from_slice(bytes).map_err(|e| format!("it is not readable JSON ({e})"))?;
@@ -2699,9 +2542,6 @@ mod tests {
         serde_json::json!({ "order": order, "pinned": null })
     }
 
-    /// A small document: two workspaces (the second in the trash), a Square with a text, a pinned
-    /// Todo, a Protein Castle, a drawn Area, a free Record card, an Overview and a Sand of a kind
-    /// nobody knows.
     fn document() -> Json {
         serde_json::json!({
             "active": 1,
@@ -3111,7 +2951,6 @@ mod tests {
 
     const UID: &str = "r_01JABCDEFGHJKMNPQRSTVWXYZ0";
 
-    /// The document with its one Area given the Protein `protein` over the old defaults.
     fn with_protein(protein: Json) -> Json {
         let mut config = serde_json::json!({
             "record_cards": false, "placement": "Source", "spawn_targets": [], "settling_ticks": 120, "closest_end_date": false,

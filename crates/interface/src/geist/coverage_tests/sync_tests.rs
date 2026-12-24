@@ -1,5 +1,3 @@
-//! Exercise the real panel and opaque Cell-scoped queue. A pure transfer
-//! draft also runs through the adapter. All other requests stop before IO.
 use super::*;
 use lince_content::{
     bus::{Body,Envelope,Progress,Receipt,Reply,Request as Bus},rows::Role,vocab::Lod,

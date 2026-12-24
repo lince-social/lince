@@ -1,14 +1,3 @@
-//! Titles and bodies as collaborative text (transport DECISIONS-BUS D6, text sessions).
-//!
-//! Content edits a field by byte splices on the text it holds (Content C-12). The adapter keeps
-//! a replica of each Record document Content edits ([`TextReplica`], joined through the local
-//! session), applies the splices to it, and sends its changes as one journaled
-//! `Mutation::Text` per flush, which the Cell applies in place (D6). Content's text and the
-//! replica's stay equal: when the replica moved on without Content (a change Content had not
-//! seen when it started typing, an edit the Cell refused), Content's operations are rebased
-//! over the difference and Content gets the difference, rebased over its operations, as remote
-//! operations; changes the Cell makes later reach Content the same way.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -20,7 +9,6 @@ use transport::text_replica::{TextField, TextReplica};
 use crate::bus::{FieldId, MutationId, RecordId, RemoteOp};
 use crate::fields;
 
-/// The document field of a Record field, for the fields that are collaborative text.
 pub fn text_field(field: FieldId) -> Option<TextField> {
     match field {
         fields::HEAD => Some(TextField::Head),
@@ -29,7 +17,6 @@ pub fn text_field(field: FieldId) -> Option<TextField> {
     }
 }
 
-/// A primitive edit of a text, in bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Prim {
     Insert(usize, Arc<str>),
@@ -52,7 +39,6 @@ impl Prim {
         }
     }
 
-    /// Applies the edit to `text`; false when it does not fit (the text is left as it was).
     pub fn apply(&self, text: &mut String) -> bool {
         match self {
             Prim::Insert(at, s) if text.is_char_boundary(*at) => text.insert_str(*at, s),
@@ -69,7 +55,6 @@ impl Prim {
     }
 }
 
-/// A splice as primitive edits: the deletion, then the insertion.
 pub fn prims(at: usize, delete: usize, insert: &str) -> Vec<Prim> {
     let mut out = Vec::with_capacity(2);
     if delete > 0 {
@@ -81,9 +66,6 @@ pub fn prims(at: usize, delete: usize, insert: &str) -> Vec<Prim> {
     out
 }
 
-/// `a` and `b`, both made on the same text, each rebased to follow the other: applying `a` then
-/// the second result gives the text that applying `b` then the first result gives. At one
-/// place, `a`'s insertion goes first when `a_first`.
 fn transform(a: &Prim, b: &Prim, a_first: bool) -> (Vec<Prim>, Vec<Prim>) {
     use Prim::{Delete, Insert};
     match (a, b) {
@@ -115,7 +97,6 @@ fn transform(a: &Prim, b: &Prim, a_first: bool) -> (Vec<Prim>, Vec<Prim>) {
     }
 }
 
-/// What remains of deleting `n1` bytes at `p1` once `n2` bytes at `p2` are gone.
 fn rest(p1: usize, n1: usize, p2: usize, n2: usize) -> Vec<Prim> {
     if p1 + n1 <= p2 {
         return vec![Prim::Delete(p1, n1)];
@@ -131,7 +112,6 @@ fn rest(p1: usize, n1: usize, p2: usize, n2: usize) -> Vec<Prim> {
     }
 }
 
-/// Two sequences of edits made on the same text, each rebased to follow the other.
 pub fn transform_lists(a: &[Prim], b: &[Prim], a_first: bool) -> (Vec<Prim>, Vec<Prim>) {
     match (a, b) {
         ([], _) | (_, []) => (a.to_vec(), b.to_vec()),
@@ -149,10 +129,6 @@ pub fn transform_lists(a: &[Prim], b: &[Prim], a_first: bool) -> (Vec<Prim>, Vec
     }
 }
 
-/// Applies Content's operations of `field`, made on Content's text `base`, to the replica.
-/// Returns the remote operations that bring Content's text to the replica's: none when Content's
-/// text was the replica's. Operations that do not fit Content's text are left out (Content
-/// never makes one; a damaged request does not damage the document).
 pub fn apply_ops(
     replica: &mut TextReplica,
     field: TextField,
@@ -184,7 +160,6 @@ pub fn apply_ops(
     Ok(remote.iter().map(Prim::remote).collect())
 }
 
-/// Sets `field` of the replica to `value` (a whole-field write): the smallest splice.
 pub fn set_text(replica: &mut TextReplica, field: TextField, value: &str) -> Result<(), String> {
     let held = replica.text(field);
     let (at, delete, insert) = diff(&held, value);
@@ -194,13 +169,6 @@ pub fn set_text(replica: &mut TextReplica, field: TextField, value: &str) -> Res
     replica.splice(field, at, delete, insert)
 }
 
-/// The marks other editing sessions hold in `field`, from the cursors the Cell listed for the
-/// Record (`ServerMessage::CollabCursors`), as bytes of the replica's text of now (the old
-/// interface's `record_binding/cursors.rs`). A cursor of another field, one that cannot be
-/// read, or one whose place the replica does not hold yet is left out; a selection whose other
-/// end cannot be read is its caret alone. The Cell keeps the limits (`engine::presence`: 256
-/// cursors a Record, each let go 20 s after its session last published it); Content cuts a
-/// longer list (`remote_cursors::MAX_CURSORS`).
 pub fn marks(
     replica: &TextReplica,
     field: TextField,
@@ -232,43 +200,30 @@ pub fn marks(
         .collect()
 }
 
-/// Who waits for a document's next update to be journaled and applied.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Waiter {
-    /// A text session's operations through `through` (`Receipt::Journaled`, `Receipt::Synced`).
     Session {
         record: RecordId,
         field: FieldId,
         through: u64,
     },
-    /// A field write (`Receipt::MutationJournaled`, then `Receipt::Mutation`).
     Mutation {
         id: MutationId,
         warnings: Vec<Arc<str>>,
     },
 }
 
-/// A Record document Content edits.
 #[derive(Debug)]
 pub struct Doc {
     pub record: RecordId,
     pub uid: Arc<str>,
-    /// `None` after the Cell refused one of its updates: joined again before the next edit.
     pub replica: Option<TextReplica>,
-    /// Content's text of each field it edits. Equal to the replica's except while a rebase is
-    /// under way or the replica is gone.
     pub held: HashMap<FieldId, String>,
-    /// The newest operation of Content's taken per field.
     pub applied: HashMap<FieldId, u64>,
-    /// Waiting for the next update.
     pub waiting: Vec<Waiter>,
-    /// Updates sent and not answered yet.
     pub in_flight: usize,
-    /// When it was last edited (the adapter's clock), for leaving documents nobody edits.
     pub used: u64,
-    /// The other sessions' cursors in this Record, as the Cell last listed them.
     pub cursors: Vec<CollabCursor>,
-    /// What Content was last given of them, per field that has marks.
     pub marked: HashMap<FieldId, Arc<[RemoteCursor]>>,
 }
 
@@ -288,10 +243,6 @@ impl Doc {
         }
     }
 
-    /// The marks of each text field that differ from what Content was last given: the listed
-    /// cursors measured in the replica's text of now, so a list follows every change of the text
-    /// (a Loro cursor stays on its character; its byte does not). Without a replica there are
-    /// none. To be sent after the remote operations that made this text.
     pub fn remark(&mut self) -> Vec<(FieldId, Arc<[RemoteCursor]>)> {
         let mut out = Vec::new();
         if self.cursors.is_empty() && self.marked.is_empty() {
@@ -319,7 +270,6 @@ impl Doc {
         out
     }
 
-    /// Adds a waiter; a session's newer operations replace its older ones.
     pub fn wait(&mut self, waiter: Waiter) {
         if let Waiter::Session { record, field, through } = &waiter
             && let Some(Waiter::Session { through: t, .. }) = self.waiting.iter_mut().find(|w| matches!(w, Waiter::Session { record: r, field: f, .. } if r == record && f == field))
@@ -330,8 +280,6 @@ impl Doc {
         self.waiting.push(waiter);
     }
 
-    /// Content's text of `field` before its next operations: what it was last told, else the
-    /// value it was shown (`seen`), else the replica's.
     pub fn base(&self, field: FieldId, seen: Option<&str>) -> String {
         if let Some(text) = self.held.get(&field) {
             return text.clone();
@@ -343,8 +291,6 @@ impl Doc {
         }
     }
 
-    /// Merges a change from the Cell; returns the remote operations of each field Content edits
-    /// whose text changed.
     pub fn merge(&mut self, update_base64: &str) -> Result<Vec<(FieldId, Vec<RemoteOp>)>, String> {
         let Some(replica) = self.replica.as_mut() else {
             return Ok(Vec::new());
@@ -353,7 +299,6 @@ impl Doc {
         Ok(self.follow())
     }
 
-    /// The remote operations that bring each field Content edits to the replica's text.
     pub fn follow(&mut self) -> Vec<(FieldId, Vec<RemoteOp>)> {
         let Some(replica) = self.replica.as_ref() else {
             return Vec::new();
@@ -408,7 +353,6 @@ mod tests {
         }
     }
 
-    /// Random edits of `text` made in sequence, on character boundaries.
     fn edits(rng: &mut Rng, text: &str, count: usize) -> Vec<Prim> {
         let words = ["a", "é", "☕", "xy", " ", "zz"];
         let mut t = text.to_string();

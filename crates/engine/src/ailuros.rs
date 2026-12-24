@@ -70,19 +70,15 @@ impl StreamIdentity {
         &self.signal
     }
 
-    /// The enrolled device whose key signed the stream.
     pub(crate) fn device(&self) -> &str {
         &self.device
     }
 
-    /// The key epoch the stream was signed under.
     pub(crate) fn key_epoch(&self) -> i64 {
         self.key_epoch
     }
 }
 
-/// An enrolled device as this Cell knows it now, for resolving a project's binding locally
-/// (Ailuros 03 "Resolve a live binding locally"). No key, token or grant is part of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Enrolled {
     pub device: String,
@@ -92,24 +88,16 @@ pub struct Enrolled {
     pub expired: bool,
 }
 
-/// The newest reading a scalar head sent, as [`Engine::ailuros_latest_reading`] reads it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LatestReading {
     pub device: String,
     pub signal: String,
     pub key_epoch: i64,
     pub sequence: i64,
-    /// The decimal the device signed.
     pub value: String,
-    /// The device's own stamp, Unix seconds.
     pub issued_at: Option<i64>,
-    /// When this Cell accepted it, Unix milliseconds on this Cell's clock.
     pub received_at_ms: i64,
-    /// Its capture on the receiver's monotonic clock, with the clock mapping's offset, drift and
-    /// bound, when this run of the receiver placed it (Ailuros 16); `None` for a reading it did
-    /// not time, or that an earlier run timed on a clock this one does not continue.
     pub timing: Option<receiver::Timing>,
-    /// Why the receiver holds it unusable for control, if it does.
     pub unusable: Option<String>,
 }
 
@@ -139,8 +127,6 @@ impl StreamProof {
 }
 
 impl Engine {
-    /// The enrolled device `device` as this Cell holds it now, or `None` when this Cell never
-    /// enrolled it: a binding saved elsewhere resolves here only against a local enrolment.
     pub async fn ailuros_enrolled(&self, device: &str) -> Result<Option<Enrolled>, EngineError> {
         let mut connection = self.store.pool.acquire().await?;
         let now = nucleus::execution::now().timestamp();
@@ -155,10 +141,6 @@ impl Engine {
             }))
     }
 
-    /// The newest reading this Cell accepted from enrolled device `device` on
-    /// `/ailuros/readings`, as its fact keeps it, or `None` when it has sent none (Ailuros 03, a
-    /// scalar head's live observation). The value, sequence and device stamp are the signed
-    /// request's; the receipt time and the receiver's timing are this Cell's.
     pub async fn ailuros_latest_reading(
         &self,
         device: &str,

@@ -1,7 +1,3 @@
-//! Stage 022's completion checks on the document: a Sand placed against the plane chart of a
-//! wall's face, the wall turned, removed and repaired from the retained pose, and triangulated
-//! again with the mount kept at its place on the face.
-
 use super::super::surface::{BACK, FRONT, Fate, same_faces, split_face};
 use super::super::{DocOp, apply_all, inverses, to_degrees};
 use super::*;
@@ -14,7 +10,6 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
 
-/// The fixture with the Sand mounted on the wall's front face from where it stands.
 fn mounted() -> (Document, WallAndSand, Mount) {
     let (mut doc, ids) = wall_and_sand();
     let surface = wall_surface(1);
@@ -30,8 +25,6 @@ fn mounted() -> (Document, WallAndSand, Mount) {
     (doc, ids, mount)
 }
 
-/// The Sand placed against the wall's front face keeps where it stood, as two coordinates on
-/// the face's plane, an offset along its normal and a side.
 #[test]
 fn a_sand_is_placed_against_the_local_frame_of_a_face() {
     let (doc, ids, mount) = mounted();
@@ -76,8 +69,6 @@ fn a_sand_is_placed_against_the_local_frame_of_a_face() {
     );
 }
 
-/// Turning the support carries the mount: the Sand's pose follows through the support's frame
-/// while the mount itself, the local attachment, is unchanged.
 #[test]
 fn turning_the_support_carries_the_mount() {
     let (mut doc, ids, mount) = mounted();
@@ -117,10 +108,6 @@ fn turning_the_support_carries_the_mount() {
     ));
 }
 
-/// Completion check 1, on the document: the support cannot be removed under an attached mount.
-/// Detached first, keeping its last pose, it is removed; the Sand stays where it was with its
-/// content, and a repair onto a new wall's face from that retained pose puts it back on the face
-/// where it stood. Each edit undoes.
 #[test]
 fn removing_the_support_leaves_a_mount_to_repair_from_its_retained_pose() {
     let (mut doc, ids, mount) = mounted();
@@ -196,9 +183,6 @@ fn removing_the_support_leaves_a_mount_to_repair_from_its_retained_pose() {
     assert_eq!(doc.placements[&ids.wall], wall);
 }
 
-/// Completion check 2: the wall triangulated again keeps the mount at its place on the face,
-/// through the face's identity, not a triangle's index; a split face gives it to the half that
-/// holds its point; a removed face leaves it unresolved.
 #[test]
 fn a_retriangulated_wall_keeps_the_mount_where_it_was_on_the_face() {
     let (doc, ids, mount) = mounted();

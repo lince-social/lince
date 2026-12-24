@@ -1,7 +1,3 @@
-//! Overlay views on a Stage with no GPU: a screen layer over the canvas view of the same output
-//! (one world unit per logical px from the output's top-left), through which the pointer falls
-//! wherever it shows no item.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
@@ -13,13 +9,8 @@ use lince_wire::{
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The canvas (view 0, workspace 0, camera at the origin) with a card of 200 × 100 at the origin
-/// (device (300, 190)–(500, 290)); the screen layer (view 1, workspace 1) with a bell of 80 × 40
-/// whose top-left is at logical (20, 10).
 fn start() -> (StageHandle, ContentEnds, ItemId, ItemId) {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);

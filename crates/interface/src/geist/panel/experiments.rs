@@ -1,5 +1,3 @@
-//! Numeric experiments and the independent native solvers share the same
-//! bounded study worker and reviewed Rule action.
 use super::*;
 mod actuator;
 use lince_laboratory::geist::{

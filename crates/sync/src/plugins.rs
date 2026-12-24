@@ -1,4 +1,3 @@
-//! Plugin commands carry the package digest or binding revision being reviewed.
 use super::*;
 use serde_json::json;
 
@@ -7,10 +6,6 @@ pub enum Command {
     Operation(Value),
 }
 
-/// The old Sync Castle's "Plugin syncs" (`sync_castle/plugins.rs`): its 13 px lines, "Install /
-/// update package" (a folder chosen with the picker: no path is typed), "Reload packages", "Clear
-/// completed delivery details", the status, then the diagnostics, each Sync, each package and
-/// each delivery, and the editor under them.
 pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     let snap = w.signal(Value::Null);
     panel.watch(w, Page::Plugins, move |w, v| {
@@ -20,7 +15,6 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     });
     build(panel, w, root, snap);
 }
-/// The section over `snap`, the Program's plugin catalog.
 fn build(panel: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>) {
     line(w, root, "Plugin syncs");
     line(
@@ -197,8 +191,6 @@ mod tests {
     use super::*;
     use crate::organ::testing::double;
 
-    /// A package's own "Licenses and credits", as the old: its credits, each license's name and
-    /// text, and "Close licenses".
     #[test]
     fn a_package_shows_its_licenses_and_credits() {
         let kept = Rc::new(Cell::new(None::<Signal<Value>>));

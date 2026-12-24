@@ -157,11 +157,6 @@ fn release(arguments: &[OsString]) -> Result<()> {
     released_kernel(target)
 }
 
-/// The solid evaluator Lince releases (Ailuros 04, `kernels::RELEASED_DRIVER` in
-/// `lince-laboratory`): a separate workspace, built for the same target and placed beside
-/// `target/<target>/release/lince`, where the application looks for its `lince-cad-<slug>`
-/// workers (`kernels::worker_path` beside `current_exe`). Cargo writes only to stderr here, so the
-/// build information on stdout stays the application's alone.
 const RELEASED_KERNEL: &str = "brepkit";
 
 fn released_kernel(target: &OsString) -> Result<()> {

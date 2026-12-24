@@ -1,11 +1,6 @@
-//! A momentary input also promises a future release. Validate that
-//! transition against changes to any other control of the same model.
-
 use super::{Control, Live, Run, Time, Value};
 
 impl Run {
-    /// A queued release belongs to a specific placement and rest value.
-    /// Never let a new control with the same display name consume it.
     pub(super) fn check_releases(&self, live: &Live) -> Result<(), String> {
         if self.authority.pending().next().is_none() {
             return Ok(());

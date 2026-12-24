@@ -1,30 +1,3 @@
-//! The **authoring-path inventory** of Ailuros 01: every path from the Store, the Laboratory and
-//! Karma into the model, solver, firmware and export owners, each at the level its evidence
-//! proves.
-//!
-//! **Levels are measured, never asserted.** Which paths exist is read off the repository (the
-//! Store entries, the Laboratory benches and Karma's firmware form, named by their own constants
-//! where they have one). How far each path goes is read off the bundled interface cases
-//! ([`crate::driver::suite::BUNDLED`]), which drive the installed controls:
-//!
-//! | Level | What a bundled case must do |
-//! | --- | --- |
-//! | [`Level::FixedExample`] | Reach the entry: place the Store item, or open the Laboratory bench. |
-//! | [`Level::EditableParameters`] | Then type into a field of it, or choose in one of its lists. |
-//! | [`Level::FullWorkflow`] | Then relaunch Lince over the same data and reach the entry again: what was created and edited was saved and reopened. |
-//!
-//! A path no bundled case reaches is reported as **not exercised**, not promoted to a fixed
-//! example: claiming even that would be an assertion with no evidence behind it. A level only
-//! rises when a case proves it, and falls when the case that proved it is removed.
-//!
-//! **Regression examples.** B42 (`lince_kernel::ports::b42`, behind Typed ports), B43
-//! (`crates/ecad/tests/fixtures/b43.json`, which Named nets reopens) and the bracket
-//! (`lince_laboratory::bracket`, behind Dimensioned solid) are kept as named rows.
-//!
-//! **Blank and existing projects.** Each row also says whether its entry offers a blank Ailuros
-//! project and opening an existing one. The Store's Ailuros Project offers both directly,
-//! and Laboratory and Karma place it through New Ailuros project and Open .ailuros.
-
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
@@ -35,14 +8,10 @@ use lince_controls::look;
 use super::Castle;
 use crate::driver::case::{Case, GrantMode, Line, Step, Target};
 
-/// Where a builder starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Origin {
-    /// An item placed from the Store.
     Store,
-    /// A bench opened in the Laboratory item.
     Laboratory,
-    /// A form of the Karma Castle.
     Karma,
 }
 
@@ -56,7 +25,6 @@ impl Origin {
     }
 }
 
-/// The owner a path reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Owner {
     Model,
@@ -76,19 +44,14 @@ impl Owner {
     }
 }
 
-/// How far a path goes, as a bundled case proves it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Level {
-    /// A case reaches the entry and runs what it holds; nothing typed reaches it.
     FixedExample,
-    /// A case types or chooses values in it.
     EditableParameters,
-    /// A case creates and edits it, and Lince relaunched over the same data reaches it again.
     FullWorkflow,
 }
 
 impl Level {
-    /// The level in the words stage 01 uses.
     pub(crate) fn words(self) -> &'static str {
         match self {
             Level::FixedExample => "fixed example",
@@ -98,27 +61,19 @@ impl Level {
     }
 }
 
-/// One path: where it starts, the control title a case reaches it by, and the owner it feeds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Path {
     pub origin: Origin,
-    /// The Store item's title, the Laboratory bench's button or Karma's Castle title.
     pub entry: &'static str,
-    /// The code the path reaches.
     pub reaches: &'static str,
     pub owner: Owner,
-    /// The named regression example this path keeps, and where it lives.
     pub regression: Option<(&'static str, &'static str)>,
 }
 
-/// The title of the Laboratory item a bench is opened in.
 const LABORATORY: &str = "Laboratory";
-/// The Karma Castle's Store title (`crate::life::KARMA`'s entry).
 const KARMA: &str = "Karma Castle";
-/// The Laboratory bench of B42 (`panel::ports::TITLE`, private to the panel).
 const TYPED_PORTS: &str = "Typed ports";
 
-/// Every path from the Store, the Laboratory and Karma into the four owners.
 pub(crate) const PATHS: &[Path] = &[
     Path {
         origin: Origin::Store,
@@ -228,21 +183,16 @@ pub(crate) const PATHS: &[Path] = &[
     },
 ];
 
-/// Entries that offer both a blank Ailuros project and opening an existing one.
 pub(crate) const OFFERS: &[&str] = &[super::ENTRY.name, super::NEW_PROJECT_OFFER, KARMA];
 
-/// One path at the level its evidence proves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Row {
     pub path: Path,
-    /// `None`: no bundled case reaches it.
     pub level: Option<Level>,
-    /// The case that proves the level, by file name.
     pub proof: Option<String>,
 }
 
 impl Row {
-    /// The row as the panel reads it.
     pub(crate) fn line(&self) -> String {
         let p = &self.path;
         let level = match (&self.level, &self.proof) {
@@ -268,7 +218,6 @@ impl Row {
     }
 }
 
-/// Whether `target` is a control named `name` (a `*` in the case's name matches any run).
 fn names(target: &Target, name: &str) -> bool {
     let mut rest = name;
     let parts: Vec<&str> = target.name.split('*').collect();
@@ -290,15 +239,12 @@ fn names(target: &Target, name: &str) -> bool {
     rest.is_empty()
 }
 
-/// What one step does to a path: reach it, act inside it, or neither.
 enum Touch {
     Reach,
     Inside,
     Elsewhere,
 }
 
-/// Follows one case's steps for `path`; `open` carries whether the path's bench is the one
-/// shown across the step, and `relaunched` whether a relaunch came after an edit.
 #[derive(Clone, Copy)]
 struct Trail {
     reached: bool,
@@ -407,9 +353,6 @@ impl Trail {
     }
 }
 
-/// Recovery follows a shared journal. A fresh installation instead follows
-/// only the grant and producer that supply its verified input. Two recipients
-/// choosing the same folder name never share a journal.
 pub(crate) fn measure(path: &Path, cases: &[Case]) -> (Option<Level>, Option<String>) {
     use std::collections::BTreeMap;
     let mut best: (Option<Level>, Option<String>) = (None, None);
@@ -454,7 +397,6 @@ pub(crate) fn measure(path: &Path, cases: &[Case]) -> (Option<Level>, Option<Str
     best
 }
 
-/// The bundled cases, parsed once. A case that does not parse proves nothing.
 fn bundled() -> &'static [Case] {
     static CASES: OnceLock<Vec<Case>> = OnceLock::new();
     CASES.get_or_init(|| {
@@ -465,7 +407,6 @@ fn bundled() -> &'static [Case] {
     })
 }
 
-/// Every path at the level the bundled cases prove.
 pub(crate) fn inventory() -> Vec<Row> {
     PATHS
         .iter()
@@ -480,7 +421,6 @@ pub(crate) fn inventory() -> Vec<Row> {
         .collect()
 }
 
-/// The counts the panel's summary reads: paths, then each level, then those not exercised.
 pub(crate) fn summary(rows: &[Row]) -> String {
     let count = |level: Option<Level>| rows.iter().filter(|r| r.level == level).count();
     format!(
@@ -494,8 +434,6 @@ pub(crate) fn summary(rows: &[Row]) -> String {
     )
 }
 
-/// The `Authoring paths` summary and one `Authoring path · <entry>` line per path, under
-/// `parent`. The inventory is a property of this build, not of the open project.
 pub(crate) fn status(w: &mut World, parent: NodeIdx, _view: &Rc<Castle>) {
     let rows = Rc::new(inventory());
     let all = rows.clone();

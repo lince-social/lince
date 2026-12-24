@@ -1,10 +1,3 @@
-//! The bracket assembly of stage 005c: an assembly that is a definition, placed twice.
-//!
-//! "Bracket" and "Screw" are parts. "Bracket assembly" holds the bracket in a slot at its
-//! origin, and the screw in a slot parented to the bracket's: four centimetres above it,
-//! turned a quarter about X. The assembly is placed twice in the document, half a metre
-//! apart, so the screw has two occurrences that one slot path tells apart from the placement.
-
 use std::collections::BTreeMap;
 
 use super::{
@@ -13,20 +6,15 @@ use super::{
 use crate::ids::{ObjectId, RevisionId, SlotId};
 use crate::model::Text;
 
-/// The turn of the screw in the assembly, in degrees about X, Y and Z.
 pub const SCREW_TURN: [f64; 3] = [90.0, 0.0, 0.0];
 
-/// The identities of the bracket assembly's document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BracketAssembly {
     pub bracket: RevisionId,
     pub screw: RevisionId,
     pub assembly: RevisionId,
-    /// The assembly's slot of the bracket.
     pub plate: SlotId,
-    /// The assembly's slot of the screw, parented to the plate's.
     pub bolt: SlotId,
-    /// The two placements of the assembly.
     pub first: SlotId,
     pub second: SlotId,
 }
@@ -47,7 +35,6 @@ fn typed(mantissa: i128, scale: u8) -> Coordinate {
     Coordinate::typed(Decimal { mantissa, scale })
 }
 
-/// A new document holding the bracket assembly placed twice, and its identities.
 pub fn bracket_assembly() -> (Document, BracketAssembly) {
     let ids = BracketAssembly {
         bracket: RevisionId::generate(),

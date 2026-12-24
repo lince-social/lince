@@ -1,6 +1,3 @@
-//! Cross-view identities and the units used at each boundary. Coordinates
-//! are integral nm inside the editor. DEF is in the selected LEF database
-//! units. Stream layer and datatype travel together.
 pub mod template;
 use super::{
     gates::Library,
@@ -33,7 +30,6 @@ pub enum Material {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Layer {
-    /// Default route width or square cut side length.
     pub nominal_nm: u32,
     pub number: u16,
     pub datatype: u16,
@@ -43,7 +39,6 @@ pub struct Layer {
 #[serde(deny_unknown_fields)]
 pub struct Stack {
     pub layers: BTreeMap<String, Layer>,
-    /// Each routable named via is mapped to a cut and the metal it joins.
     pub vias: BTreeMap<String, String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -252,8 +247,6 @@ impl Technology {
         )
     }
 
-    /// Verify the subset of LEF the map and geometric inspector depend on.
-    /// The external reader is still authoritative for the full syntax.
     pub fn match_lef(&self, tech: &str, macros: &str) -> Result<(), String> {
         let tokens = |s: &str| {
             s.lines()

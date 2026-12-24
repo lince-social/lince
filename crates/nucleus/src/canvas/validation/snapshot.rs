@@ -67,11 +67,6 @@ impl Metadata {
 }
 
 impl Snapshot {
-    /// Checks the bounds and relationships of a snapshot page.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid workspaces, placements, relationships, or exceeded limits.
     pub fn validate(&self) -> Result<(), String> {
         self.validate_with_limits(MAX_PLACEMENTS, MAX_BYTES, false)
     }

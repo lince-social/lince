@@ -1,5 +1,3 @@
-//! New owners supplied after the provider is registered. Only the operator
-//! supplies a mapping between their contracts. No model knows an owner name.
 use super::*;
 use engine::geist::{Intent, Owner};
 use nucleus::geist::Call;

@@ -1,9 +1,3 @@
-//! Live previews of workspaces in an element's rectangles (`ShellRequest::Preview`, DS-76) on a
-//! Stage with no GPU, as Overview's cards will use them: a view of the workspace fitted into the
-//! rectangle, drawn over the element where it shows the rectangle, following it, cut by its clip,
-//! asking Content for nothing, never hit, taken off while the element hides and put back, its view
-//! kept for the next preview. The test plays Content.
-
 use lince_stage::geom::IRect;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -18,16 +12,10 @@ use lince_wire::{
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The preview's view: the canvas is view 0, the screen layer the pin makes view 1.
 const PREVIEW_VIEW: u32 = 2;
 
-/// An 800 × 480 output whose canvas shows workspace A, with an "overview" element of 600 × 400;
-/// workspace B, shown by no view, holds three cards of 200 × 100 whose boxes span 1,200 × 500
-/// units around the origin.
 fn start() -> (StageHandle, ContentEnds, ItemId, [ItemId; 3], u8) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -83,7 +71,6 @@ fn ws_probe(stage: &mut StageHandle) -> WorkspacesProbe {
     rx.recv_timeout(PATIENCE).expect("the Stage answers")
 }
 
-/// Waits until `pred` holds of the views, naming them if it never does.
 fn until(
     stage: &mut StageHandle,
     what: &str,
@@ -105,7 +92,6 @@ fn until(
     }
 }
 
-/// The preview's view is on the output with rectangle `target`.
 fn shows_at(p: &WorkspacesProbe, b: u8, target: IRect) -> bool {
     p.outputs[0].contains(&PREVIEW_VIEW)
         && p.views
@@ -360,11 +346,6 @@ fn a_preview_goes_with_its_element_and_its_view_serves_the_next() {
     assert!(report.counters.requests_ignored >= 1);
 }
 
-/// What is stacked above the element that owns the previews is drawn above them (DS-77): the
-/// screen layer splits at the element — the rows at or below it under the previews, the rows above
-/// it over them — and is whole again when the previews go. Overview's item buttons (an element
-/// stacked above its list, holding the keyboard: its focus ring is its own drawing), a tooltip and
-/// a dialog over the previews all land in the upper half.
 #[test]
 fn what_is_stacked_above_the_previews_element_is_drawn_above_its_previews() {
     use lince_wire::screen::layer;
@@ -596,8 +577,6 @@ fn what_is_stacked_above_the_previews_element_is_drawn_above_its_previews() {
     stage.stop().expect("clean stop");
 }
 
-/// What Content heard of `card`'s demand until `level` came, failing after [`PATIENCE`]; the
-/// other demands heard meanwhile are returned.
 fn demand_until(
     stage: &mut StageHandle,
     content: &mut ContentEnds,

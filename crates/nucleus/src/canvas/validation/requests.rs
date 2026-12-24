@@ -8,7 +8,6 @@ use super::{
 };
 
 impl Request {
-    /// Reports whether processing the request can change the Canvas.
     pub fn is_mutation(&self) -> bool {
         matches!(
             self,
@@ -20,11 +19,6 @@ impl Request {
         )
     }
 
-    /// Checks request identifiers, bounds, and the mutation's local invariants.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid input or a request larger than the protocol limit.
     pub fn validate(&self) -> Result<(), String> {
         match self {
             Self::Scene { workspace, query } => {

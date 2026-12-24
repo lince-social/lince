@@ -1,5 +1,3 @@
-//! The symbol owns nominal values, the selected study owns overrides and
-//! the bench clock owns accepted control changes. Never copy one into another.
 use super::selected::Sheet;
 use lince_ailuros_project::{bench::parse_quantity, session::Session};
 use lince_ecad::catalogue::{Unit, parse_value};
@@ -24,8 +22,6 @@ pub(crate) fn symbol(unit: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-/// A KiCad field also admits an engineering value such as 4k7 in its
-/// declared type. A different explicit suffix must never be stripped.
 pub(super) fn quantity(text: &str, unit: &str) -> Result<f64, String> {
     let wrong = || format!("Expected a finite {unit} value, found {text:?}");
     let suffix = symbol(unit).ok_or_else(wrong)?;
@@ -53,8 +49,6 @@ pub(super) fn quantity(text: &str, unit: &str) -> Result<f64, String> {
 
 pub(super) type Address = (String, String);
 
-/// Pinned to a symbol occurrence, including the sheet instance for a
-/// repeated sheet, and to the model bytes that give this parameter meaning.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Override {
@@ -156,8 +150,6 @@ impl Profile {
     }
 }
 
-/// The exact starting point for all controls of one occurrence. Keep its
-/// original private node assignment, even if one internal node is unused.
 pub(super) struct Binding {
     pub file: String,
     pub digest: String,
@@ -189,8 +181,6 @@ impl Binding {
             refused: None,
         }
     }
-    /// Bind once to the actual symbol instance. An explicit instance
-    /// property wins over the library value for this same field.
     pub fn bind(
         &mut self,
         sheet: &Sheet,

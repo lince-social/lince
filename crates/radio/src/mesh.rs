@@ -1,6 +1,3 @@
-//! Meshtastic serial client API. The fields below follow meshtastic/mesh.proto
-//! and portnums.proto. Unknown configuration and telemetry fields are ignored.
-//! https://meshtastic.org/docs/development/device/client-api/
 use super::{
     Result, invalid,
     mail::{Mail, Packet},

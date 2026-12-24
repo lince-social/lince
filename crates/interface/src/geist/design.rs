@@ -1,7 +1,3 @@
-//! Local operator's native scene and site journal. Branches and candidates
-//! use the same canonical identities as the Cell. The model is a full
-//! editable Scene document, so nested placements and exact shape histories
-//! survive reopening. A Workspace import is a fork of its saved scene.
 mod edits;
 mod experiment;
 mod native;

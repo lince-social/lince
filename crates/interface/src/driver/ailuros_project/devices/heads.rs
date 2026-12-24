@@ -1,37 +1,3 @@
-//! `Watch live` for the two units to begin with (Ailuros 03, the shortest usable path), reusing
-//! what Ailuros already has rather than a path of their own:
-//!
-//! - **The separate RISC-V scalar head** ([`readings`]): its binding resolves against this Cell's
-//!   own enrolment every turn, the way a camera board's does, and its newest reading is the one
-//!   the Cell's receiver accepted on `/ailuros/readings` for that enrolled device and Signal
-//!   ([`engine::Engine::ailuros_latest_reading`]). A reading signed under another key epoch, or
-//!   by another device, is refused as an observation of the unit.
-//! - **A purchased USB camera** ([`usb`]): the camera is found by the name it was bound under,
-//!   through the media adapter's own camera list and camera, which refuse where physical
-//!   cameras are not allowed, and its frames are painted into the same live viewer a camera
-//!   board's are.
-//!
-//! - **An inertial head** ([`inertial`]): six axes are no single Signal quantity, so they arrive
-//!   on the device's authenticated stream as `text/inertial` samples, each timed by the Cell's
-//!   receiver as a camera frame is, and are read through the same binding, resolution and source
-//!   checks.
-//!
-//! Each session posts its newest observation ([`Observed`]) and its connection state beside the
-//! viewer, and ends on `Stop live view` (its `stop` channel), on a refusal or when the unit stops
-//! answering, with the reason in the viewer's status.
-//!
-//! **A head's decimal is an observation of the placement's quantity** (Ailuros 16): it is read
-//! as the counts, temperature, airflow or inertial reading the placement measures, through the
-//! unit's correction curve when it has one, and taken as an observation naming the placement,
-//! the installation, the calibration revision, the sequence, its capture on the Cell receiver's
-//! clock with its bound and its validity window ([`observed::scalar`]). A decimal that is no
-//! reading of that quantity is refused by name and never held for `Keep sample`.
-//!
-//! Each also holds its newest observation in its [`Slot`], whole, for `Keep sample`: the scalar
-//! head's signed reading, or the USB camera's newest frame at the size the camera is asked to
-//! open at ([`WANT_SIZE`]) rather than the preview's. Nothing held is kept unless the operator
-//! keeps it.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -53,71 +19,55 @@ use super::observed::{self, Observed, Occurrence};
 use crate::driver::camera_feeds::live::{PREVIEW, Panel};
 use crate::driver::furnish_room::live::Setup;
 
-/// How often a scalar head's newest reading is read again: half Karma's shortest cooldown.
 const READING_TURN: Duration = Duration::from_millis(500);
-/// How often a USB camera's newest frame is taken.
 const FRAME_TURN: Duration = Duration::from_millis(40);
 
-/// The newest observation a scalar head's or a USB camera's session holds for `Keep sample`.
 #[derive(Clone, Debug)]
 pub(crate) enum Held {
-    /// A signed reading the Cell accepted from the bound head.
     Reading {
         device: String,
         key_epoch: i64,
         sequence: u64,
         value: String,
-        /// When the Cell accepted it, Unix milliseconds: the instant its age is counted from.
         received_at_ms: i64,
         age_ns: u64,
         verdict: String,
-        /// `text/decimal` for a reading, [`file::INERTIAL`] for an inertial head's sample.
         content_type: &'static str,
-        /// Where the Cell's receiver placed its capture, when it did (Ailuros 16).
         timing: Option<file::Timing>,
-        /// The decimal read as the placement's quantity: what a kept reading's raw block keeps.
         measured: Measured,
     },
-    /// A frame of the bound USB camera, numbered on from the session's kept samples.
     Frame {
         frame: Frame,
         sequence: u64,
-        /// When it was captured, Unix milliseconds on this computer's clock.
         captured_ms: i64,
         age_ns: u64,
         verdict: String,
     },
 }
 
-/// Where a session holds its newest observation, read by `Keep sample` on the view's thread.
 pub(crate) type Slot = Arc<Mutex<Option<Held>>>;
 
-/// Where a USB camera's session holds its newest frame, and the number its first frame takes.
 pub(crate) struct Numbered {
     pub(crate) slot: Slot,
     pub(crate) first: u64,
 }
 
-/// Holds `held` in `slot`, handing back what it replaces.
 fn hold(slot: &Slot, held: Held) -> Option<Held> {
     slot.lock().ok().and_then(|mut s| s.replace(held))
 }
 
-/// Unix milliseconds on this computer's clock.
 fn wall_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// Whether the view asked the session to stop, or left it.
 fn stopped(rx: &mut mpsc::Receiver<()>) -> bool {
     !matches!(rx.try_recv(), Err(TryRecvError::Empty))
 }
 
 use super::leases::{Hands, Worker};
 
-/// The receiver's timing in the form a kept sample's record keeps it.
 fn kept_timing(t: &engine::ailuros::receiver::Timing) -> file::Timing {
     file::Timing {
         device_ns: t.device_ns,
@@ -128,17 +78,6 @@ fn kept_timing(t: &engine::ailuros::receiver::Timing) -> file::Timing {
     }
 }
 
-/// One decimal the Cell accepted from the bound head, shown as `seen`: read as the placement's
-/// quantity and taken as an observation at `at` when the receiver timed it, then held for `Keep
-/// sample`. A decimal that is no reading of the placement's quantity is shown refused and is not
-/// held.
-///
-/// The session is the observation's consumer (Ailuros 16): its `admission` remembers what it
-/// was offered, so a repeat is judged on the capture recorded the first time it came, a lower
-/// sequence after a higher one is a reversal and a capture behind one already seen, or ahead of
-/// the receiver's clock `now_ns`, is a clock reset, each unusable for control with its reason.
-/// Its age is counted on the receiver's clock when the receiver placed it, and from the Cell's
-/// receipt (`received_ns` ago) when it did not.
 #[allow(clippy::too_many_arguments)]
 fn take(
     seen: Observed,
@@ -201,7 +140,6 @@ fn take(
     seen
 }
 
-/// Runs the scalar head bound by `binding` and answers its stop.
 pub(super) fn readings(
     w: &mut World,
     post: Worker,
@@ -315,10 +253,6 @@ pub(super) fn readings(
     Ok(tx)
 }
 
-/// Runs the inertial head bound by `binding` and answers its stop: its samples arrive on the
-/// Signal it is enrolled for, as the Cell's authenticated stream ingress admits them
-/// (`text/inertial`, six decimals each within the endpoint's range), each with the device that
-/// signed the stream and its capture placed on the receiver's clock.
 pub(super) fn inertial(
     w: &mut World,
     post: Worker,
@@ -485,10 +419,6 @@ pub(super) fn inertial(
     Ok(tx)
 }
 
-/// Runs the USB camera bound by `binding` for the view `item` and answers its stop. The camera
-/// is found by name through the media adapter; the session starts once it answers. Its frames
-/// are held in `held.slot` and numbered from `held.first`, past every sample of the session
-/// already kept, so a frame kept after the camera reopens never takes an earlier one's number.
 pub(super) fn usb(
     w: &mut World,
     post: Worker,
@@ -574,17 +504,13 @@ pub(super) fn usb(
     Ok(tx)
 }
 
-/// Where a USB camera's session puts what it takes: the viewer, the observation beside it and
-/// the slot `Keep sample` reads, with the number its first frame takes.
 struct Sink {
     post: Worker,
     held: Slot,
     first: u64,
-    /// Where hands seen in the camera's frames go, through the view's input gate (Ailuros 16).
     hands: Hands,
 }
 
-/// Where the hand model is kept, as the Hand Camera loads it.
 fn hand_model() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache-lince-hand")
 }
@@ -600,14 +526,11 @@ fn control_capture(last: &mut Option<u64>, frame: &Frame) -> Capture {
     }
 }
 
-/// Hands read from a camera's frames for the view's input gate, only while a registration is in
-/// place: the tap and the model are opened on the first registered turn and let go after.
 #[derive(Default)]
 struct HandReader {
     tap: Option<lince_av::camera::Frames>,
     tracker: Option<HandTracker>,
     unavailable: Option<String>,
-    /// Last frame admitted to this input stream. A repeat cannot complete a pinch.
     previous: Option<u64>,
     grant: Option<(ItemId, lince_hand_input::registration::LeaseToken)>,
     last: Option<u64>,
@@ -615,7 +538,6 @@ struct HandReader {
 }
 
 impl HandReader {
-    /// One turn: offers the hands in the newest small frame to `input`'s gate.
     fn turn(&mut self, camera: &Camera, input: &super::hand::Input, first: u64) {
         if !input.registered() {
             *self = Self::default();
@@ -670,8 +592,6 @@ impl HandReader {
     }
 }
 
-/// Takes the camera's newest frame each turn, paints it in the viewer, posts it beside it and
-/// holds it whole for `Keep sample`.
 fn frames(
     camera: &Camera,
     mut rx: mpsc::Receiver<()>,
@@ -826,26 +746,10 @@ mod tests {
         assert_eq!(control_capture(&mut previous, &frame).earliest_ns(), 915 * MS);
     }
 
-    /// The test's clock: a whole second plus 250 ms, so a head's whole-second stamp is placed
-    /// 250 ms before its arrival, with a 500 ms bound.
     const T0_MS: i64 = 1_900_000_000_250;
     const T0_S: i64 = 1_900_000_000;
     const T0: u64 = T0_MS as u64 * MS;
 
-    /// Ailuros 16, "Map device capture times into the receiver's monotonic clock. Bound offset,
-    /// drift and timestamp error. Require the full estimated age interval to lie within the
-    /// consumer's validity window. On clock reset, missing bounds or sequence reversal mark the
-    /// observation unusable for control and explain why. Receiving an old frame again leaves its
-    /// capture time unchanged."
-    ///
-    /// One scalar head's session, turn by turn, as `Watch live` runs it: the Cell's receiver
-    /// times each reading on a deterministic clock, and the session, the readings' consumer at
-    /// the placement's 2000 ms limit, judges each. Every age is a hand subtraction on that clock:
-    /// a reading captured at T0 and judged at T0 + 1500 ms is 1500 ± 500 ms old, up to 2000 ms,
-    /// inside the limit; judged again at T0 + 1600 ms, after the head sent it again, it is still
-    /// captured at T0 (not at the repeat's arrival) and up to 2100 ms old, past it. A reversal
-    /// and a clock reset are named, whether the receiver saw them or only this consumer did,
-    /// and a reading the receiver did not time is never assumed fresh.
     #[test]
     fn a_head_session_judges_the_whole_age_interval_and_names_each_unusable_reading() {
         let clock = nucleus::execution::Execution::new([13; 32], T0_MS).expect("a clock");

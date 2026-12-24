@@ -1,6 +1,3 @@
-//! Illustrative library inputs for the shared clock selection in the installed
-//! editor. Supply no gate map, drawing, saved finding or licensed fabrication
-//! process. The reference tool jobs provide their own separate platform.
 use super::{Edit, Session, apply};
 use lince_ailuros_package::dependencies::Item;
 use lince_ailuros_project::{

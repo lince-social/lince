@@ -1,14 +1,6 @@
-//! The chosen transfer's detail, as the old `transfer_castle/detail.rs`: "Back" and its 21 px
-//! title with the actions on its terms; the audience and automation; the locations; the facts
-//! (13 px "Label: value"); the sections on the canvas colour, each opened or closed with "+" / "−"
-//! (Changes to my Records, Agreement, Invitations, Promises, Occurrences, Social delivery,
-//! Negotiation, the transfer tree, then the evidence); the blockers. The old receipt reviews lead
-//! the detail while a Person acts.
 use super::*;
 use model::FieldKind;
 
-/// A section on the canvas colour, padding 10, opened by its "+ label" (the old `section`):
-/// the block while it is open.
 fn section(c: &Ctx, w: &mut W, parent: Node, key: &str, label: &str, open: bool) -> Option<Node> {
     let expanded = w.untrack(|w| w.get(c.expanded)).iter().any(|k| k == key) != open;
     let block = w.node(
@@ -39,7 +31,6 @@ fn section(c: &Ctx, w: &mut W, parent: Node, key: &str, label: &str, open: bool)
     );
     expanded.then_some(block)
 }
-/// A closed section of evidence, its value summarised (the old `evidence`).
 pub(super) fn evidence(c: &Ctx, w: &mut W, parent: Node, key: &str, label: &str, v: &Value) {
     if !v.is_null()
         && let Some(block) = section(c, w, parent, key, label, false)
@@ -65,8 +56,6 @@ fn blockers(c: &Ctx, w: &mut W, p: Node, key: &str, subject: &Value) {
         &subject["blocking_reasons"],
     );
 }
-/// A value as the old summary: a key with a nested value at 14 px, then its parts; a key and its
-/// value at 12 px; the first 150 entries of a list.
 pub(super) fn review(w: &mut W, p: Node, v: &Value, depth: usize) {
     fn entry(w: &mut W, p: Node, key: &str, v: &Value, depth: usize) {
         if v.is_null() || v.as_array().is_some_and(Vec::is_empty) {
@@ -116,7 +105,6 @@ pub(super) fn review(w: &mut W, p: Node, v: &Value, depth: usize) {
         _ => line(w, p, SMALL, &model::display(v)),
     }
 }
-/// The same summary of some keys of an object (the old `Summary::object`).
 pub(super) fn review_object<'a>(
     w: &mut W,
     p: Node,
@@ -126,7 +114,6 @@ pub(super) fn review_object<'a>(
         review(w, p, &json!({k:v}), 0);
     }
 }
-/// Opens a Record in the Program (Insight's "open-record-uid"), as the old "Open record".
 fn open_record(p: &Rc<Panel>, w: &mut W, uid: &str) {
     let scope = w
         .items
@@ -140,7 +127,6 @@ fn base(c: &Ctx, w: &mut W, t: &Value, action: &str) -> Value {
     let who = c.person(w);
     model::actions::action_base(t, action, &who)
 }
-/// A button opening `form` where `subject` grants `cap` (the old `offer`).
 fn offer(c: &Ctx, w: &mut W, p: Node, subject: &Value, cap: &str, form: Form) {
     if model::capability(subject, cap) {
         let (c, title) = (c.clone(), form.title.clone());
@@ -164,7 +150,6 @@ fn select(c: &Ctx, w: &mut W, p: Node, label: &str, uid: String) {
     let s = c.selected;
     button(w, p, label, move |w| w.set(s, uid.clone()));
 }
-/// A Program form for this transfer, opened as it came (an outcome, a receipt's sharing).
 fn offered_button(c: &Ctx, w: &mut W, p: Node, f: &Value) {
     let (c, f, title) = (c.clone(), f.clone(), string(f, "title").to_owned());
     button(w, p, &title, move |w| {
@@ -185,9 +170,6 @@ fn party_form(title: &str, action: Value, t: &Value) -> Form {
     form
 }
 
-/// The old receipt reviews (`receipts::render`) while a Person acts: "Receipt publication
-/// reviews", "Open receipt Message…", then the identity, inbox, participation, Records, device and
-/// import controls; the Program prepares their forms.
 pub(super) fn receipts(c: &Ctx, w: &mut W, parent: Node) {
     let who = c.person(w);
     if who.is_empty() {
@@ -493,8 +475,6 @@ pub(super) fn render(c: &Ctx, w: &mut W, parent: Node, t: &Value, data: &Value) 
     blockers(c, w, parent, "transfer", t);
 }
 
-/// "Field preview for people allowed to open this Transfer": "View as public", "View as …" and
-/// the chosen view's fields (the old `Disclosure`).
 pub(super) fn disclosure(c: &Ctx, w: &mut W, parent: Node, data: &Value, draft: bool) {
     let mut people: std::collections::BTreeSet<String> = if draft {
         std::iter::once(model::text(data, "creator"))
@@ -1287,8 +1267,6 @@ fn occurrences(c: &Ctx, w: &mut W, parent: Node, t: &Value) {
     });
 }
 
-/// An occurrence's place in the bulk selection, chosen or left by its button (the old
-/// `SelectOccurrence`).
 fn choose(c: &Ctx, w: &mut W, p: Node, label: &str, uid: String) {
     let bulk = c.bulk;
     button(w, p, label, move |w| {

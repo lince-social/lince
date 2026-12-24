@@ -1,11 +1,3 @@
-//! The potentiometer Record: 500 static comparisons against an independent reference, the three
-//! published table rows, and the charged-capacitor step a table of DC readings cannot pass.
-//!
-//! Nodes are VIN = 1, SENSE = 2 and RET = 0. Element 0 is the ideal 5 V source, 1 the track
-//! above the wiper, 2 the track below it, 3 the meter and 4 the capacitor. Positive supply
-//! current is the current the source delivers, so a solver report defined into the source's
-//! positive terminal is reversed.
-
 use lince_network_solver::{Element, Group, Model, Monitor, groups, transition::StateMap};
 
 const VIN: u64 = 1;
@@ -30,8 +22,6 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-/// VIN–SENSE–RET with `above` ohms above the wiper and `below` ohms under it, driven by an
-/// ideal 5 V source, optionally loaded by one meter between SENSE and RET.
 fn track(above: f64, below: f64, meter: Option<f64>) -> Group {
     let mut parts = vec![
         element(SUPPLY, VIN, RET, Model::Voltage { volts: 5. }),
@@ -44,8 +34,6 @@ fn track(above: f64, below: f64, meter: Option<f64>) -> Group {
     groups(91, 1, &parts, &[RET]).unwrap().remove(0)
 }
 
-/// The independent reference: `D = B` for an ideal probe or `D = B·L/(B+L)` for a meter of `L`
-/// ohms, then `I = 5/(A+D)` and `V = I·D`. Returns the wiper volts and the supply amps.
 fn reference(above: f64, below: f64, meter: Option<f64>) -> (f64, f64) {
     let d = match meter {
         Some(load) => below * load / (below + load),

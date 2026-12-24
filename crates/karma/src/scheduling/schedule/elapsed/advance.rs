@@ -1,18 +1,9 @@
-//! Due-window emission, gap reactivation, and phase changes.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ElapsedSchedule, InactiveGapPolicy, MissedPolicy, RephasePolicy, ScheduleCursor};
 use crate::{DurationMs, KarmaBoundaryError, OccurrenceRange, TimestampMs};
 
 impl ElapsedSchedule {
-    /// Advances through the boundary at or immediately before the observation.
-    ///
-    /// A lag pause keeps the input cursor so the due window can be retried.
-    ///
-    /// # Errors
-    ///
-    /// Rejects a cursor off the schedule lattice or an unrepresentable next boundary.
     pub fn advance(
         &self,
         cursor: &ScheduleCursor,

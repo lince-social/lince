@@ -1,13 +1,3 @@
-//! Confirmations (`05ac` §6, parity CF): the dialog that asks before canvas items are deleted.
-//!
-//! The Stage gathers the selection when Delete is pressed (`ShellEvent::DeleteRequest`); with
-//! "Canvas items: ask" on, the dialog element shows — an item covering the output, on request and
-//! modal, so it takes the keyboard and the Stage remembers where the keyboard was — with the screen
-//! behind dimmed, two lines and two buttons, the keyboard starting on Cancel. Delete hands the items
-//! to the Program, which removes them as one undo step if the same workspace is still the active
-//! one; the Records are never touched. Program windows in the selection (stage DS-48) are listed by
-//! title and closed with `World::close_windows`: a program may ask to save first.
-
 use crate::model::{Model, Op};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -19,18 +9,14 @@ use lince_controls::look::{self, BODY, INK};
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// The dialog's width, or 95 % of the output (CF6).
 pub const WIDTH: f32 = 400.0;
-/// The screen behind: black at 35 % (CF6).
 pub const DIM: u32 = rgba(0, 0, 0, 89);
 pub const EXPLAIN: &str = "The selected items and their local contents will be removed. Records in the database are kept.";
 
-/// "Delete N canvas item(s)?" (CF7).
 pub fn title(n: usize) -> String {
     format!("Delete {n} canvas item(s)?")
 }
 
-/// The question for `n` items and `windows` program windows: CF7's when there are no windows.
 pub fn question(n: usize, windows: usize) -> String {
     match (n, windows) {
         (_, 0) => title(n),
@@ -39,8 +25,6 @@ pub fn question(n: usize, windows: usize) -> String {
     }
 }
 
-/// The line that names the windows to close (a program may ask to save first).
-/// Said after the windows when one of their programs is not responding (EL-46).
 pub const ENDED: &str = "A program that is not responding is ended.";
 
 pub fn windows_line(titles: &[std::sync::Arc<str>]) -> String {
@@ -50,10 +34,8 @@ pub fn windows_line(titles: &[std::sync::Arc<str>]) -> String {
     )
 }
 
-/// The dialog's state, kept apart from its rows.
 pub struct ConfirmState {
     pub item: Cell<ItemId>,
-    /// The items and program windows gathered when it opened (CF10), while it is open.
     pub pending: Signal<Option<(Vec<ItemId>, Vec<WindowId>)>>,
     cancel: Cell<NodeIdx>,
 }
@@ -68,14 +50,10 @@ impl ConfirmState {
     }
 }
 
-/// Asks to delete `items` (the Stage's selection): nothing for none; at once with "Canvas items: do
-/// not ask"; otherwise the dialog, unless one is open already (CF3–CF5).
 pub fn request(w: &mut World, st: &ConfirmState, m: &Model, items: Vec<ItemId>) {
     request_all(w, st, m, items, Vec::new());
 }
 
-/// As [`request`], with program windows to close (stage DS-48): listed by title in the dialog,
-/// closed with `World::close_windows` on Delete (at once with "Canvas items: do not ask").
 pub fn request_all(
     w: &mut World,
     st: &ConfirmState,
@@ -101,7 +79,6 @@ pub fn request_all(
     }
 }
 
-/// The items to the Program, the windows to their programs.
 fn delete(w: &mut World, m: &Model, items: Vec<ItemId>, windows: Vec<WindowId>) {
     if !items.is_empty() {
         m.push(Op::DeleteItems(items));
@@ -116,7 +93,6 @@ fn close(w: &mut World, st: &ConfirmState) {
     w.dismiss(item);
 }
 
-/// The dialog's builder.
 pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         st.item.set(item);

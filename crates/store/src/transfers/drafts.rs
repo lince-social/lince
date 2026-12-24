@@ -19,7 +19,6 @@ use super::{
 };
 use crate::{StoreError, records};
 
-/// The proposed terms and owner of a promise in a new Transfer.
 #[derive(Debug, Clone)]
 pub struct DraftPromise {
     pub uid: Option<String>,
@@ -38,7 +37,6 @@ pub struct DraftPromise {
     pub open_reuse_policy: OpenPromiseReusePolicy,
 }
 
-/// Initial Transfer terms and the people, promises, and dependencies they introduce.
 #[derive(Debug, Clone)]
 pub struct NewTransferDraft {
     pub public_history: Option<nucleus::transfer::public_history::Terms>,
@@ -65,7 +63,6 @@ pub struct NewTransferDraft {
     pub authorization_intent_uid: Option<String>,
 }
 
-/// The stored draft and evidence for its first revision and invitations.
 #[derive(Debug, Clone)]
 pub struct CreatedTransferDraft {
     pub transfer_uid: String,
@@ -79,12 +76,6 @@ pub struct CreatedTransferDraft {
     pub parent_facts: Vec<Fact>,
 }
 
-/// Creates the Transfer, first revision, and invitations in one transaction.
-///
-/// # Errors
-///
-/// Returns an error for invalid terms, unavailable dependencies, a conflicting
-/// request, missing authorization, or a storage failure.
 pub async fn create_draft<F>(
     pool: &SqlitePool,
     draft: NewTransferDraft,

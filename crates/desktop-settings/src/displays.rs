@@ -1,24 +1,3 @@
-//! "Displays": each display's place in the arrangement, its scale, adaptive sync and
-//! magnification, its mode tried and kept, the whole arrangement tested, previewed, kept or put
-//! back, "Identify displays", and the display's colour mode, stated.
-//!
-//! **What is saved and what is only tried.** A display's scale, position, adaptive sync and
-//! magnification are its saved choice ([`crate::model::DisplayChoice`]): "Save" writes them and
-//! the desktop takes them at once. A display's mode, a display turned off and a picture turned
-//! (a quarter turn either way, or upside down) are never saved ([`crate::model::Trial`]): the
-//! editor only asks, the Stage shows them with a deadline that puts everything back unless the
-//! user keeps it (stage DS-126, DS-133), and a kept one lasts until the session ends.
-//!
-//! **The colour mode is stated, not chosen** ([`COLOUR_MODE`]): every display host composes and
-//! shows SDR sRGB, so each display's editor says that this is the only colour mode the display
-//! and the host offer. The old page's HDR10 needs the picture composed in another colour space
-//! (ten bits, BT.2020, PQ), which no host does; nothing is offered that cannot be shown.
-//!
-//! **The arrangement.** "Preview arrangement" takes every connected display's draft — its
-//! choice and what is tried for it — and asks for all of it at once, under one deadline;
-//! "Test arrangement" asks only whether it could be shown; "Keep arrangement" keeps what is
-//! previewed and saves each display's choice; "Revert arrangement" puts every display back now.
-
 use crate::model::{Change, DisplayAction, Head, ModeAsk, Section, Turn};
 use crate::state::Shared;
 use crate::ui;
@@ -30,11 +9,8 @@ use lince_controls::look::{self, INK, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// What every display's editor says of its colour mode: the modes the display and the host
-/// offer, which is the one it shows.
 pub const COLOUR_MODE: &str = "Colour mode: SDR sRGB. It is the only colour mode this display and this display host offer; HDR10 is not offered.";
 
-/// One display: what it shows now, and the editor of what is chosen for it.
 fn display(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, name: &Arc<str>) -> NodeIdx {
     let col = look::column(w, parent, 4.0);
     let Some(kept) = sh.displays.get(name) else {
@@ -166,8 +142,6 @@ fn display(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, name: &Arc<str>) -> 
     col
 }
 
-/// The arrangement the drafts stand for now: every connected display with the draft of its
-/// choice and what is tried for it. A draft that breaks a rule is named with its display.
 pub fn heads(w: &World, sh: &Shared) -> Result<Vec<Head>, String> {
     let rows = w.peek(sh.display_rows).unwrap_or_default();
     let mut heads = Vec::with_capacity(rows.len());
@@ -194,8 +168,6 @@ pub fn heads(w: &World, sh: &Shared) -> Result<Vec<Head>, String> {
     Ok(heads)
 }
 
-/// The row that asks about the displays together: Identify, and the arrangement tested,
-/// previewed, kept or put back.
 fn together(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let row = look::wrap_row(w, parent);
     for caption in [
@@ -235,7 +207,6 @@ fn together(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     row
 }
 
-/// "Displays": the arrangement editor over what the hosts take.
 pub fn displays(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let (rows, notes) = (sh.display_rows, sh.notes);
     let s = sh.clone();

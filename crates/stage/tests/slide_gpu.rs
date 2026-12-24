@@ -1,15 +1,3 @@
-//! A workspace slide from a canvas in 3D on the GPU (DS-63): the canvas keeps its size and its 3D
-//! camera and its whole rectangle moves with the fingers, past the output's edge, so its world
-//! layer is shown again where it moved; the neighbour comes in flat in the part it uncovered. A
-//! cancelled slide springs back; a committed one shows the neighbour flat, and the slide back
-//! shows the workspace in 3D again.
-//!
-//! One output of 480 × 270 at 60 Hz; three workspaces in the order A, C, B: A and B flat and
-//! empty, C spatial over a World with one unlit slab straight ahead of its camera, shown by the
-//! canvas in 3D. Needs a Vulkan device; without one the test reports that and passes. Run it on
-//! lavapipe with GPU-assisted validation first, then on the
-//! real GPU.
-
 use lince_stage::geom::IRect;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
@@ -26,7 +14,6 @@ use std::time::{Duration, Instant};
 const W: u32 = 480;
 const H: u32 = 270;
 const SLAB: [u8; 3] = [230, 40, 200];
-/// The slab's size: 120 × 80 units, 8 deep, 150 units ahead of the camera.
 const SLAB_SIZE: [f32; 3] = [120.0, 80.0, 8.0];
 const DISTANCE: f64 = 150.0;
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -40,7 +27,6 @@ fn near(a: [u8; 3], b: [u8; 3], tol: u8) -> bool {
     a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= tol)
 }
 
-/// Writes an output's image as a PPM beside the test's other outputs, for a look when it fails.
 fn dump(name: &str, img: &[u8]) {
     let mut ppm = format!("P6\n{W} {H}\n255\n").into_bytes();
     for px in img.as_chunks::<4>().0 {
@@ -52,7 +38,6 @@ fn dump(name: &str, img: &[u8]) {
     );
 }
 
-/// The camera `DISTANCE` units north of the slab's centre (0, 0, 100), looking south at it.
 fn camera() -> Camera {
     Camera::from_yaw_pitch(
         DVec3::new(0.0, -DISTANCE, 100.0),
@@ -78,7 +63,6 @@ fn gesture(stage: &mut DeviceStage, g: PadGesture) {
     });
 }
 
-/// Three fingers moved `dy` logical px (in steps of 30), held there.
 fn slide(stage: &mut DeviceStage, dy: f32) {
     gesture(stage, PadGesture::SwipeBegin { fingers: 3 });
     let steps = (dy.abs() / 30.0).round() as usize;
@@ -92,7 +76,6 @@ fn slide(stage: &mut DeviceStage, dy: f32) {
     }
 }
 
-/// Waits until `pred` holds of what the views show, then for rest.
 fn until(
     stage: &mut DeviceStage,
     what: &str,
@@ -272,8 +255,6 @@ fn a_canvas_in_3d_slides_whole_and_springs_back_or_switches() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// The frames of one phase: how many, how many late (and the longest run of late frames), and the
-/// Stage's compose CPU and the GPU per frame (p50 / p95 / max, ms).
 #[cfg(feature = "measure")]
 fn summary(name: &str, frames: &[&lince_stage::measure::FrameRec]) -> String {
     let pct = |v: &mut Vec<f64>, q: f64| {
@@ -319,12 +300,6 @@ fn summary(name: &str, frames: &[&lince_stage::measure::FrameRec]) -> String {
     )
 }
 
-/// Workspace switches and three-finger slides between two heavy workspaces, on the GPU: the frame
-/// that shows a switch (its streams kept, switched back within 2 s; or released, after 3 s, and
-/// encoded again: DS-66), the frames on time around it, and every frame of a slide down and up
-/// (the fingers at 125 Hz, then the spring). One output of 1920 × 1080 at 60 Hz; each workspace 1,000
-/// cards drawn as their proxies (no Content) in a grid of 40 columns and 2,000 links, the canvas at
-/// zoom 0.2 so most of them show. Prints one JSON line per phase.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement on the GPU: build with --features measure"]

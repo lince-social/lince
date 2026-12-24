@@ -1,12 +1,3 @@
-//! The 3D workstream's passes on the GPU (DECISIONS.md DW-1, `04c` C9.2): splats drawn into
-//! `over` and blended over the world by OverBlit, each fragment tested against the world's depth.
-//!
-//! One world with two opaque splats 400 units in front of the camera: the red one in the open,
-//! the green one behind a blue box. The red one shows at its colour; the box hides the green one
-//! (the over pass discards fragments behind the world layer's depth).
-//!
-//! Needs a Vulkan device; without one the test reports that and passes.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::spawn_headless;
 use lince_stage::stage::StageConfig;
@@ -172,9 +163,6 @@ fn splats_show_over_the_world_and_hide_behind_it_per_pixel() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// A cloud in a flat view (DW-3, C9.5): its cached image shows the splat where the cloud lies, at
-/// its placement's stacking rank (DW-11: over the card below it, under the card above it), and a
-/// pan moves the image without a refresh.
 #[test]
 fn a_flat_view_shows_a_cloud_as_a_cached_image_and_pans_it_without_a_refresh() {
     use lince_stage::stage::proto::StageCtl;
@@ -295,8 +283,6 @@ fn a_flat_view_shows_a_cloud_as_a_cached_image_and_pans_it_without_a_refresh() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// A glTF grid of `n` × `n` quads, 2 m across, 5 cm above the ground, unlit in `colour`, both
-/// sides: (n + 1)² × 2 vertices, every one of them past a fresh world's 1,024.
 fn grid_gltf(n: u32, colour: [f32; 3]) -> Vec<u8> {
     let mut bin = Vec::new();
     for j in 0..=n {
@@ -348,9 +334,6 @@ fn grid_gltf(n: u32, colour: [f32; 3]) -> Vec<u8> {
     .into_bytes()
 }
 
-/// A records World outgrows the buffers its first frame made (DW-12): each imported model lands
-/// past them, the buffers grow with the old contents copied on the GPU, no frame fails, and the
-/// first model still shows after the second growth.
 #[test]
 fn a_records_world_grows_its_buffers_as_its_models_land() {
     use lince_scene::{Content, InstanceSpec, Lighting, Pid, Spatial};
@@ -529,8 +512,6 @@ fn a_records_world_grows_its_buffers_as_its_models_land() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A binary Gaussian PLY of `n` opaque red splats in a 10 m × 10 m block 1 m deep (Y up, as the
-/// product's files), degree-0 colour.
 fn red_block_ply(path: &std::path::Path, n: usize) {
     let mut out =
         format!("ply\nformat binary_little_endian 1.0\nelement vertex {n}\n").into_bytes();
@@ -573,8 +554,6 @@ fn red_block_ply(path: &std::path::Path, n: usize) {
     std::fs::write(path, out).unwrap();
 }
 
-/// This process's GPU memory as the kernel's DRM driver counts it (`drm-total-*` of its render
-/// nodes, KiB); `None` without one (lavapipe).
 fn drm_total_kib() -> Option<u64> {
     let mut total = None;
     for fd in std::fs::read_dir("/proc/self/fd").ok()?.flatten() {
@@ -601,9 +580,6 @@ fn drm_total_kib() -> Option<u64> {
     total
 }
 
-/// A cloud whose record goes gives its GPU memory back at once, not with its World (DW-13): its
-/// arena, colour stream and chunk table and the view's order buffer retire past their frames and
-/// are dropped, the splats leave the picture, and no frame fails.
 #[test]
 fn a_removed_cloud_gives_its_gpu_memory_back() {
     use lince_scene::{Content, InstanceSpec, Lighting, Pid, Spatial};
@@ -761,8 +737,6 @@ fn a_removed_cloud_gives_its_gpu_memory_back() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A records World's cloud shows in the flat views of its workspace (DW-23): installed and never
-/// shown in 3D, its cached image lies where its placement is, at the placement's stacking rank.
 #[test]
 fn a_records_world_s_cloud_shows_in_a_flat_view_of_its_workspace() {
     use lince_scene::{Content, InstanceSpec, Lighting, Pid, Spatial};
@@ -858,9 +832,6 @@ fn a_records_world_s_cloud_shows_in_a_flat_view_of_its_workspace() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The ground-hole window (W-31, binding 6): where terrain tiles are drawn the ground plane gives
-/// way, so a card resting in a valley below the canvas plane shows. Before it was written, the
-/// plane at z = 0 covered the valley and everything in it.
 #[test]
 fn terrain_below_the_canvas_plane_shows_through_the_ground() {
     use lince_scene::{Content, Lighting, Pid, Spatial, TerrainEffectSpec, TerrainPreset};
@@ -977,10 +948,6 @@ fn terrain_below_the_canvas_plane_shows_through_the_ground() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// Two spatial views of one World far apart (DW-24): each has its own window of ground holes, so
-/// the card in the valley under the first view shows through the plane while the second view
-/// draws too; and each has shadow maps of its own for two sun lights (the maps grow to four layers
-/// once), so that two cameras moving a little no longer redraw each other's maps every frame.
 #[test]
 fn two_views_of_one_world_keep_their_own_hole_windows_and_shadow_maps() {
     use lince_scene::{
@@ -1146,8 +1113,6 @@ fn two_views_of_one_world_keep_their_own_hole_windows_and_shadow_maps() {
 }
 
 #[cfg(feature = "measure")]
-/// The heavy room's assets under `dir`: a 97,682-triangle model (asset `model`) and a
-/// 300,000-splat cloud (asset `cloud`).
 fn heavy_room_assets(dir: &std::path::Path, model: &str, cloud: &str) {
     for id in [model, cloud] {
         std::fs::create_dir_all(dir.join(id)).unwrap();
@@ -1161,9 +1126,6 @@ fn heavy_room_assets(dir: &std::path::Path, model: &str, cloud: &str) {
 }
 
 #[cfg(feature = "measure")]
-/// The room bench's heavier contents in workspace `ws`: 300 cards with slabs, 8 lights (2 with
-/// shadows), 16 materials, 3 terrain effects, the model of [`heavy_room_assets`] placed twice and
-/// its cloud. Their rows are added with their pids; the records are returned for `world_install`.
 fn heavy_room(
     s: &mut lince_stage::stage::Stage<lince_stage::host::headless::HeadlessHost>,
     ws: u8,
@@ -1310,7 +1272,6 @@ fn heavy_room(
 }
 
 #[cfg(feature = "measure")]
-/// A circle of 7,000 units around the heavy room, 3,000 up, looking at its middle, once in 40 s.
 fn heavy_room_orbit() -> lince_world::fixture::FlyPath {
     use lince_world::fixture::{FlyPath, Key};
     FlyPath {
@@ -1327,13 +1288,6 @@ fn heavy_room_orbit() -> lince_world::fixture::FlyPath {
     }
 }
 
-/// The room bench's heavier contents on the GPU (the 3D workstream's queue): 300 cards with slabs,
-/// 8 lights (2 with shadows), 16 materials, 3 terrain effects, a 97,682-triangle model placed
-/// twice and a 300,000-splat cloud, installed while the camera circles the room at 1920 × 1080 and
-/// 60 Hz, so that every landing (the imports, the terrain tiles) falls among frames that are due:
-/// the frames from the install until 3 s after the last import landed, the late ones with their
-/// compose CPU and GPU time, the longest landing on the Stage thread. A measurement (`--ignored`):
-/// lavapipe first, then the GPU.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement: build with --features measure"]
@@ -1477,14 +1431,6 @@ fn measure_a_heavy_room_landing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A switch into a 3D workspace on the GPU (DW-26): the view shows a flat workspace of 300 cards
-/// while the heavy room's World, installed in another workspace, takes its imports (no view shows
-/// it, so it holds no GPU memory); then the view switches to it and its camera circles the room,
-/// moved one step a period from this thread as the 3D camera's input moves it. The frames from the
-/// switch to 4 s after it: how long after the switch the first 3D frame latched and was presented,
-/// its compose CPU (build, record, submit) and GPU time; the late frames, the longest run of them;
-/// the 3D worker's figures. A measurement (`--ignored`): lavapipe first, then the GPU with the hang
-/// watcher.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement: build with --features measure"]
@@ -1671,7 +1617,6 @@ fn measure_a_switch_into_a_3d_workspace() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// What the effects have done (F5, DW-28).
 fn effects_probe(
     stage: &mut lince_stage::proof::device::DeviceStage,
 ) -> lince_stage::stage::spatial::EffectsProbe {
@@ -1683,11 +1628,6 @@ fn effects_probe(
         .expect("the Stage answers")
 }
 
-/// F5 (DW-28, `04c` C8): an effect on a card in a flat view. A program that never reads its time
-/// draws one image over the card's box — `shade` at each pixel's centre — and the output rests; an
-/// edit that reads its time keeps drawing images, each in a slice of its own after a frame or
-/// alone, none past its 2 ms worst case. Lavapipe with validation and GPU-assisted validation
-/// first, then the GPU under the hang watcher.
 #[test]
 fn an_effect_on_a_card_draws_its_image_and_rests_unless_it_moves() {
     use lince_stage::shell::placements::{Authority, Pose};
@@ -1803,10 +1743,6 @@ fn an_effect_on_a_card_draws_its_image_and_rests_unless_it_moves() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// F5's albedo mode (DW-31, `04c` C8): an effect shown as a world material is drawn into a ring a
-/// world texture slot names, and the world pass samples it as the material's base colour — a box
-/// whose unlit material is `shade(uv) = (uv.x, 0.25, 0.75)` shows that colour at its face's centre;
-/// hidden again, the box shows its own colour. Lavapipe with validation first, then the GPU.
 #[test]
 fn an_albedo_effect_colours_a_world_material() {
     use lince_stage::stage::spatial::Cadence;

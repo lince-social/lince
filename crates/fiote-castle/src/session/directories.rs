@@ -1,5 +1,3 @@
-//! Editable context roots. The trusted Program resolves a chosen folder only when
-//! sending the configuration to the owning agent. Its capability stays out of labels.
 use super::*;
 use lince_content::{
     vocab::{FileMode, FileScope},

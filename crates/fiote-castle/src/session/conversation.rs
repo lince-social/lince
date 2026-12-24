@@ -1,17 +1,11 @@
-//! The conversation page (Fiote.md, Conversation): the thread's title, editable in place, its
-//! Record under it and the "…" menu; then the thread itself (Boards' single-thread view), with
-//! recipients beside the title, the strip that asks above its composer and who is writing
-//! under its last message.
 use super::*;
 use lince_content::{reactive::Memo, style::Align, world::FieldBinding};
 
-/// The shown thread's row in the sidebar's list, when it is there.
 fn row(p: &Panel, w: &World) -> Option<Row> {
     let thread = p.thread.borrow().clone();
     w.peek(p.rows)?.iter().find(|r| r.thread == thread).cloned()
 }
 
-/// The conversation of the shown thread under `body`.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
     let back_to_menu = p.refocus.get() == Refocus::Menu;
     if back_to_menu {
@@ -258,8 +252,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     }
 }
 
-/// Show the inspected native speaker's effective access, including an
-/// inherited folder. Never claim an external program's capabilities.
 fn project_access(s: &Value) -> Option<(&'static str, String)> {
     let record = text(s, "record");
     if record.is_empty() || !s["agent"].is_null() {
@@ -317,9 +309,6 @@ fn access_label_respects_chat_only_and_thread_overrides() {
     assert!(project_access(&s).is_none());
 }
 
-/// A thread can belong to one Fiote and ask another to answer. Use the
-/// actual failed participant for a repair, even if Automatic has since
-/// changed. With several failures the general button has no unique target.
 fn provider_recipient(s: &Value) -> Option<String> {
     let (people, chosen) = addressable(s);
     let mut failed = people
@@ -342,10 +331,6 @@ fn provider_recipient(s: &Value) -> Option<String> {
         .then(|| id.clone())
 }
 
-/// No account yet (Fiote.md, Conversation, Moments): the portrait, "Connect a provider to talk
-/// with Fiote" and **Connect a provider**, then "You can write to people without one". The
-/// composer under it works. Nothing once an account exists; an Off Fiote says so on the next
-/// step, in New thread's mark and Thread details.
 fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     p.ask_accounts(w);
     let slot = w.node(
@@ -408,7 +393,6 @@ fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     });
 }
 
-/// Places the shown thread on the canvas: as the compact Sand of one thread, or in a Castle.
 fn place(p: &Rc<Panel>, w: &mut World, compact: bool) {
     let Some(placing) = w.ext::<Placing>() else {
         w.set(p.status, "Placing is not available here".into());
@@ -428,14 +412,9 @@ fn place(p: &Rc<Panel>, w: &mut World, compact: bool) {
     );
 }
 
-/// The thread menu's width, and the call popover's.
 const MENU_W: f32 = 200.;
 const CALL_W: f32 = 320.;
-/// A line of a menu: a button at least 30 high.
 
-/// The "…" menu: Rename, Pin, Open task (with a task), Call, Place on canvas, Thread details,
-/// Delete thread. It opens under "…" with its right edge at "…"'s (`under`), inside the Castle,
-/// exactly as tall as its lines.
 fn menu(
     p: &Rc<Panel>,
     w: &mut World,
@@ -538,9 +517,6 @@ fn menu(
     set(w, popup.is_some());
 }
 
-/// How tall a menu of `lines` lines is in item `item`'s theme: each line a button's (its text and
-/// padding, at least 30), with the menu's 4 px padding, as the theme's text size and padding
-/// scale them, so the last line is never cut.
 fn menu_height(w: &World, item: ItemId, lines: usize) -> f32 {
     let theme = w.theme_of(item);
     let (font, pad) = (theme.font(), theme.padding());
@@ -549,14 +525,12 @@ fn menu_height(w: &World, item: ItemId, lines: usize) -> f32 {
     line * lines as f32 + 2. * 4. * pad + 2.
 }
 
-/// A line of a menu: a button with no edge as wide as the menu, so its whole line is the target.
 fn menu_line(w: &mut World, col: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let n = plain(w, col, s, f);
     w.set_layout(n, look::button_layout().w(Sizing::Fill(1.)));
     n
 }
 
-/// The thread's call controls in a popover, under "…" (`under`: its right edge at "…"'s).
 fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, under: NodeIdx) {
     let Some(handle) = p.handle.borrow().clone() else {
         return;
@@ -579,17 +553,14 @@ fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, under: NodeIdx) {
     popover_at(w, anchor, under, "Call", [CALL_W, 220.], build, None);
 }
 
-/// The recipient that lets the hierarchy choose who answers.
 const AUTOMATIC: &str = "automatic";
 
-/// Who a recipient is: its name, whether a Fiote, and its face.
 #[derive(Clone, PartialEq)]
 struct Addressed {
     person: Person,
     always: bool,
 }
 
-/// Every Fiote and person the thread can address, with how each is addressed now.
 fn addressable(s: &Value) -> (Vec<Person>, Vec<(String, bool)>) {
     let mut people = vec![Person {
         id: AUTOMATIC.into(),
@@ -621,7 +592,6 @@ fn addressable(s: &Value) -> (Vec<Person>, Vec<(String, bool)>) {
     (people, chosen)
 }
 
-/// The To line: who the next message addresses, with their faces; it opens the picker.
 pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let panel = p.clone();
     let addressed = w.memo(move |w| {
@@ -730,8 +700,6 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     });
 }
 
-/// The picker of who answers the person's messages in this thread: Always or When mentioned,
-/// for each Fiote and person here. It changes only the person's own recipients.
 fn picker(
     p: &Rc<Panel>,
     w: &mut World,
@@ -857,14 +825,10 @@ fn picker(
     popover(w, anchor, "To", [360., 320.], build, Some(closed))
 }
 
-/// What moves in the shown thread now: who works, writes or waits; Fiotes answering each other;
-/// replies that failed.
 #[derive(Clone, Default, PartialEq)]
 struct Moving {
     said: String,
-    /// The Fiotes replying now: (record, name).
     replying: Vec<(String, String)>,
-    /// The Fiotes whose reply failed: (record, name) and why, with what mends it.
     failed: Vec<((String, String), Failure)>,
 }
 
@@ -942,8 +906,6 @@ fn moving(s: &Value, talk: Option<String>, asking: &[String]) -> Moving {
     }
 }
 
-/// What moves in the shown thread, under its last message: who is writing or working, Fiotes
-/// answering each other; a reply that failed, with Ask again. Stop sits beside Send ([`stop`]).
 pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let panel = p.clone();
     let grants = w.ext::<lince_component_hosts::FioteGrants>();
@@ -1063,8 +1025,6 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     });
 }
 
-/// Stop beside Send while Fiotes reply in the shown thread: one reply stops at once; several
-/// open their names and Stop all (Fiote.md, Composer).
 pub(super) fn stop(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let panel = p.clone();
     let replying = w.memo(move |w| {
@@ -1101,7 +1061,6 @@ pub(super) fn stop(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     });
 }
 
-/// Ends one Fiote's reply in the shown thread; the others go on.
 fn stop_fiote(p: &Rc<Panel>, w: &mut World, fiote: &str) {
     let thread = p.thread.borrow().clone();
     p.interrupt_workspace(w, Some((fiote, &thread)));
@@ -1117,7 +1076,6 @@ fn stop_fiote(p: &Rc<Panel>, w: &mut World, fiote: &str) {
     );
 }
 
-/// Several replies run: who to stop, or all of them.
 fn stop_list(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, replying: Vec<(String, String)>) {
     let height = 16. + 34. * (replying.len() + 1) as f32;
     let panel = p.clone();
@@ -1151,8 +1109,6 @@ fn stop_list(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, replying: Vec<(Strin
     popover(w, anchor, "Stop", [240., height.min(320.)], build, None);
 }
 
-/// The workspace access the shown thread holds, under its title: a mark that opens its controls
-/// (share the sketch view, stop sharing, revoke). Nothing while it holds none.
 fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
     let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
         return;
@@ -1216,7 +1172,6 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
     });
 }
 
-/// The workspace access controls in a popover: what the strip shows, or each grant to revoke.
 fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
     let (panel, thread) = (p.clone(), thread.to_owned());
     let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {

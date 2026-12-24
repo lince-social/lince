@@ -1,8 +1,3 @@
-//! Stage 016's completion checks that a unit test can make, on fixture B34/B36: queries across
-//! overlapping allowed and restricted sources, a grant narrowed during paging, a late reply,
-//! captured selections, sparse subscriptions, and 10,000 objects the principal may not see
-//! leaving its reply byte-identical and its work unchanged.
-
 use std::collections::BTreeSet;
 
 use lince_scene::doc::{DocOp, Document, Occurrence, Placement, Pose, apply_all};
@@ -14,7 +9,6 @@ use super::*;
 use crate::model::{Edit, ModelStore};
 use crate::testkit::Rng;
 
-/// A page of `limit` over the fixture's region.
 fn region(limit: usize) -> Query {
     Query {
         region: Some(fixture::REGION),
@@ -23,7 +17,6 @@ fn region(limit: usize) -> Query {
     }
 }
 
-/// Every page of `query` for `principal`, following the cursors.
 fn all_pages(server: &Server, principal: &str, query: &Query) -> Vec<Reply> {
     let mut out = Vec::new();
     let mut q = query.clone();
@@ -38,14 +31,11 @@ fn all_pages(server: &Server, principal: &str, query: &Query) -> Vec<Reply> {
     }
 }
 
-/// Applies `ops` to `doc` and tells the server.
 fn accept(server: &mut Server, doc: &mut Document, ops: &[DocOp]) -> Vec<Principal> {
     apply_all(doc, ops).expect("the ops apply");
     server.note(doc, ops)
 }
 
-/// The queries the byte-identity check repeats for a principal: the region's first and second
-/// pages, and the semantic queries its grant allows.
 fn queries(f: &fixture::Fixture, server: &Server, principal: &str) -> Vec<Query> {
     let mut out = vec![region(8)];
     let first = server.query(principal, &region(8)).expect("page 1").reply;
@@ -593,7 +583,6 @@ fn a_captured_selection_tells_current_changed_and_unavailable_members() {
     assert_eq!(captured.revision(), revision, "a capture is immutable");
 }
 
-/// How a captured member stands after `moved` moved and `removed` was removed.
 fn expected(key: &Occurrence, moved: SlotId, removed: SlotId) -> Standing {
     if key.placement == moved {
         Standing::Changed
@@ -806,10 +795,6 @@ fn fields_read_by_name() {
     assert_eq!(Fields::NONE.names(), Vec::<&str>::new());
 }
 
-/// Completion check 2 of stage 016, timed: the editor's and the visitor's region queries before
-/// and after 10,000 hidden objects, in interleaved rounds. The recorded noise is the spread of
-/// the medians of the rounds before; the medians after must stay within it. Build with
-/// `--features measure` and run explicitly.
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "measurement; build with --features measure and run explicitly"]

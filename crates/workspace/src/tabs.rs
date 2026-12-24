@@ -1,20 +1,3 @@
-//! The tabs of a compact group (stage DS-87; parity CG): several members share one tile of a
-//! tiled workspace, one shown, and this element names them — one tab per member, the shown one
-//! marked — in the band the Stage keeps for it at the top of the group's tile.
-//!
-//! It is an ordinary element made on demand, as the notices are (`05u` #38): the Stage tells each
-//! group (`ShellEvent::TileGroup`), the components declare one element per group in the group's
-//! workspace and ask for the band (`World::tab_strip`); the Stage places it, gives it the tile's
-//! width, scrolls it with the strip and hides it when the group ends
-//! (`ShellEvent::PopupDismissed`). A tab asks the Stage to show its member (`World::activate`);
-//! nothing here knows where the tile is. The group works without a strip — by commands and by
-//! focus — so the user can remove one like any element, and it stays gone while its group lasts.
-//!
-//! What does not fit the tile's width opens from "More tabs"; the shown member's tab always shows.
-//!
-//! Cost: nothing at rest. Another member shown re-runs three computations and restyles two tabs;
-//! a change of members builds the group's tabs again.
-
 use crate::model::Model;
 use lince_content::reactive::{Memo, RtExt, ScopeId, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
@@ -27,34 +10,23 @@ use lince_controls::popup::{self, PopupDef};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// The element's stored title, and its tab list's accessible name.
 pub const TITLE: &str = "Compact group tabs";
-/// The band's height (the product's header, CG2).
 pub const HEIGHT: f32 = 36.0;
-/// The box a strip is declared with; the Stage then gives it its tile's width.
 pub const WIDTH: f32 = 400.0;
-/// A tab is at most this wide (CG3), and at least this wide before tabs go behind "More tabs".
 pub const TAB_MAX: f32 = 164.0;
 pub const TAB_MIN: f32 = 72.0;
-/// Between two tabs, and around them.
 pub const GAP: f32 = 4.0;
 pub const PAD: f32 = 2.0;
-/// The button that opens the tabs that do not fit.
 pub const MORE: &str = "More tabs";
 pub const MORE_W: f32 = 32.0;
-/// A caption names its member up to this many characters (CG3).
 pub const TITLE_CHARS: usize = 16;
-/// A row of "More tabs", and the popup's width.
 pub const MORE_ROW_H: f32 = 32.0;
 pub const MORE_POPUP_W: f32 = 240.0;
 
-/// A tab's caption: its place among the members and its member's name, cut (CG3).
 pub fn caption(i: usize, name: &str) -> String {
     format!("{} · {}", i + 1, crate::edit::cut(name, TITLE_CHARS))
 }
 
-/// How many of `n` tabs show in a strip `width` wide: all of them while each keeps
-/// [`TAB_MIN`], else as many as leave room for "More tabs", one at least.
 pub fn fitting(width: f32, n: usize) -> usize {
     let room = width - 2.0 * PAD;
     if n as f32 * TAB_MIN + n.saturating_sub(1) as f32 * GAP <= room {
@@ -64,8 +36,6 @@ pub fn fitting(width: f32, n: usize) -> usize {
     (if k >= 1.0 { k as usize } else { 1 }).min(n)
 }
 
-/// The first of `k` tabs in view among `n`, with the one at `active` in view: `first` as it was
-/// while that still holds (CG5: the list keeps its place), else moved by as little as shows it.
 pub fn window(first: usize, k: usize, n: usize, active: usize) -> usize {
     let first = first.min(n.saturating_sub(k));
     if active < first {
@@ -77,19 +47,14 @@ pub fn window(first: usize, k: usize, n: usize, active: usize) -> usize {
     }
 }
 
-/// One group's members and what its strip keeps while it has rows.
 pub struct StripState {
-    /// The members in the tile's order, and the index of the one shown.
     pub members: Signal<Vec<Placed>>,
     pub active: Signal<u32>,
-    /// The first tab in view.
     first: Cell<usize>,
-    /// The tabs in view while the strip has rows: member and row.
     tabs: RefCell<Vec<(Placed, NodeIdx)>>,
 }
 
 impl StripState {
-    /// The row of `member`'s tab, while it is in view.
     pub fn tab_of(&self, member: Placed) -> Option<NodeIdx> {
         self.tabs
             .borrow()
@@ -98,7 +63,6 @@ impl StripState {
             .map(|t| t.1)
     }
 
-    /// The members whose tabs are in view, in order.
     pub fn in_view(&self) -> Vec<Placed> {
         self.tabs.borrow().iter().map(|t| t.0).collect()
     }
@@ -108,23 +72,17 @@ struct Strip {
     group: u32,
     workspace: u8,
     item: ItemId,
-    /// The scope of the group's signals: they outlive the strip's rows and go with the group.
     scope: ScopeId,
     st: Rc<StripState>,
 }
 
-/// What the tab strips keep apart from their rows.
 pub struct TabsState {
-    /// The scope the groups' scopes are made in (the components' own).
     scope: ScopeId,
     strips: RefCell<Vec<Strip>>,
-    /// Ended strips' ids and the turn each ended in: the next strip takes one, never in the turn
-    /// that ended it (the Stage never recycles a placement's row).
     free: RefCell<Vec<(ItemId, u64)>>,
 }
 
 impl TabsState {
-    /// The strips' state; the groups' signals live under `scope`.
     pub fn new(scope: ScopeId) -> TabsState {
         TabsState {
             scope,
@@ -133,7 +91,6 @@ impl TabsState {
         }
     }
 
-    /// The strip of compact group `group` and the workspace it was made in, while the group lasts.
     pub fn strip_of(&self, group: u32) -> Option<(ItemId, u8)> {
         self.strips
             .borrow()
@@ -142,7 +99,6 @@ impl TabsState {
             .map(|s| (s.item, s.workspace))
     }
 
-    /// What group `group`'s strip keeps (tests, measuring).
     pub fn state_of(&self, group: u32) -> Option<Rc<StripState>> {
         self.strips
             .borrow()
@@ -151,12 +107,10 @@ impl TabsState {
             .map(|s| s.st.clone())
     }
 
-    /// How many groups have a strip.
     pub fn count(&self) -> usize {
         self.strips.borrow().len()
     }
 
-    /// Every strip: its group, its element and the workspace it was made in.
     pub fn strips(&self) -> Vec<(u32, ItemId, u8)> {
         self.strips
             .borrow()
@@ -166,9 +120,6 @@ impl TabsState {
     }
 }
 
-/// The Stage told a compact group (`ShellEvent::TileGroup`): a group that formed gets its strip,
-/// one that changed has its members and its shown one set (its tabs follow), one with no members
-/// ended and its strip goes.
 pub fn group(
     w: &mut World,
     st: &TabsState,
@@ -194,8 +145,6 @@ pub fn group(
     }
 }
 
-/// The Stage hid element `popup` for good (`ShellEvent::PopupDismissed`): a strip whose group
-/// ended goes. Anything else is not a strip and is left alone.
 pub fn dismissed(w: &mut World, st: &TabsState, popup: ItemId) {
     let group = st
         .strips
@@ -258,8 +207,6 @@ fn open(
     w.tab_strip(item, group, HEIGHT);
 }
 
-/// Group `group` ended: its strip's rows and its signals go, and the strip's id serves the next
-/// one. The Stage has hidden the element already.
 fn end(w: &mut World, st: &TabsState, group: u32) {
     let found = {
         let mut strips = st.strips.borrow_mut();
@@ -275,7 +222,6 @@ fn end(w: &mut World, st: &TabsState, group: u32) {
     st.free.borrow_mut().push((s.item, w.now_ns));
 }
 
-/// The member shown now (untracked).
 fn shown_now(w: &World, st: &StripState) -> Option<Placed> {
     let a = w.peek(st.active)? as usize;
     w.peek(st.members)?.get(a).copied()
@@ -291,7 +237,6 @@ fn tab_visual(on: bool) -> Visual {
     }
 }
 
-/// Marks tab `t` as the shown member's, or not.
 fn paint(w: &mut World, t: NodeIdx, on: bool) {
     if !w.rows.is_live(t) {
         return;
@@ -303,8 +248,6 @@ fn paint(w: &mut World, t: NodeIdx, on: bool) {
     w.sem_dirty.insert(t);
 }
 
-/// A strip's builder: the bar over the band, a tab per member in view, and "More tabs" for the
-/// others.
 fn strip(m: Rc<Model>, st: Rc<StripState>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -418,8 +361,6 @@ fn strip(m: Rc<Model>, st: Rc<StripState>) -> Builder {
     })
 }
 
-/// One member's tab: its caption, its member's name as its accessible name and its tooltip (the
-/// caption is cut, CG3–CG4), whether it is the shown one; a press shows its member (CG6).
 #[allow(
     clippy::too_many_arguments,
     reason = "one tab's place, member and state"
@@ -501,8 +442,6 @@ fn tab(
     t
 }
 
-/// "More tabs": the members whose tabs are not in view, one per row in a popup under the button;
-/// a press shows the member and closes the popup.
 fn open_more(w: &mut World, more: NodeIdx, st: &Rc<StripState>, m: &Rc<Model>) {
     let members = w.peek(st.members).unwrap_or_default();
     let shown = st.in_view();

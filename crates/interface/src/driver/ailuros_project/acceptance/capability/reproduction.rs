@@ -1,5 +1,3 @@
-//! Exercise the project-side checks with synthetic records only. The two
-//! operators below are labels in a fixture, never a physical trial result.
 use super::*;
 use lince_ailuros_package::{
     Limits,

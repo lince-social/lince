@@ -1,5 +1,3 @@
-//! Prepare a telescoping link or fairing away from the integrator. The design,
-//! observer, expected tick and grant must still agree when it is installed.
 use super::{Design, Digest, MS, Motion, digest};
 use crate::geist::encode;
 use serde::{Deserialize, Serialize};
@@ -12,7 +10,6 @@ pub struct Change {
     pub before: Motion,
     pub after: Motion,
     pub momentum_nm_s: f64,
-    /// Signed actuator work, including the change of height relative to the fixed pivot.
     pub work_j: f64,
 }
 

@@ -1,11 +1,3 @@
-//! Program surfaces on the GPU (`04c` C7, `02d` §9.2, `05c` §1–2): a synthetic program renders
-//! into its own dmabufs on its own Vulkan device and commits them with a sync file; a
-//! shared-memory program's rows are copied by the upload worker. The output image must show
-//! exactly their pixels in the window's box, the newest buffer only once its fence signalled.
-//!
-//! Needs a Vulkan device with dmabuf import; without one the test reports that and passes
-//! vacuously.
-
 use lince_stage::gpu::producer::{BLOCK, SyntheticProducer};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::{Rig, RigConfig};
@@ -21,10 +13,8 @@ use std::time::{Duration, Instant};
 
 const W: u32 = 640;
 const H: u32 = 360;
-/// The window's size in px at zoom 1, centred on the output.
 const WIN_W: u32 = 200;
 const WIN_H: u32 = 120;
-/// Damage of a whole buffer (an empty list means no pixels changed).
 const FULL: [i32; 4] = [0, 0, WIN_W as i32, WIN_H as i32];
 
 fn snapshot(rig: &mut Rig) -> Vec<u8> {
@@ -46,7 +36,6 @@ fn snapshot(rig: &mut Rig) -> Vec<u8> {
         .bgra
 }
 
-/// BGRA of output pixel (x, y).
 fn px(img: &[u8], x: u32, y: u32) -> [u8; 4] {
     let i = ((y * W + x) * 4) as usize;
     [img[i], img[i + 1], img[i + 2], img[i + 3]]
@@ -107,7 +96,6 @@ fn start() -> Option<Rig> {
     }
 }
 
-/// Maps a window of one surface at the camera centre; returns the output rectangle it covers.
 fn map(rig: &mut Rig, surface: u64, dx: f64) -> (u32, u32) {
     let (tx, rx) = mpsc::channel();
     let c = rig.info.centre;

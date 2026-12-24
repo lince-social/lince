@@ -1,7 +1,3 @@
-//! Fixed, verified file copies. Incoming offers require a destination gesture. The old Sync
-//! Castle's "Blob Sync" (`sync_castle/blobs.rs`): its 14 px lines, the file choices with "Licenses
-//! and credits", the selection, the recipient and its choices, "Send copy", the status, then each
-//! copy (heading, peer, its first twelve entries, progress, destination, error, its controls).
 use super::*;
 pub enum Command {
     Send {
@@ -14,7 +10,6 @@ pub enum Command {
     },
     Stop(String),
 }
-/// The old Blob Sync's credits.
 const CREDITS: &[lince_components::parts::Credit] = &[
     (
         "iroh",
@@ -37,12 +32,10 @@ const CREDITS: &[lince_components::parts::Credit] = &[
         include_str!("../licenses/organ/rfd-MIT.txt"),
     ),
 ];
-/// Entries of a copy shown before "Show / hide N more entries".
 const SHOWN: usize = 12;
 fn line(w: &mut W, p: Node, s: &str) -> Node {
     look::paragraph(w, p, look::BODY, look::INK, s)
 }
-/// A byte count in binary units (the old `blob_sync::size`).
 fn size(bytes: u64) -> String {
     for (unit, divisor) in [
         ("TiB", 1u64 << 40),
@@ -56,7 +49,6 @@ fn size(bytes: u64) -> String {
     }
     format!("{bytes} B")
 }
-/// A copy's state from its side (the old `blob_sync::state`).
 fn state(state: &str, incoming: bool) -> &'static str {
     match (state, incoming) {
         ("offered", true) => "Waiting for your acceptance",

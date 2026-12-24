@@ -1,5 +1,3 @@
-//! Purchased input module and two synthetic, synchronous recordings.
-//! Supply no waveform, reference output, timing profile or saved study.
 mod process;
 
 use super::*;

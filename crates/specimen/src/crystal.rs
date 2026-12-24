@@ -1,4 +1,3 @@
-//! Asymmetric-unit CIF plus explicit symmetry. Lengths in Å, angles in degrees.
 pub mod reference;
 pub use crate::cif::Number;
 use crate::{MAX_SITES, Result, Source, Span, cif::Cif, element};
@@ -291,7 +290,6 @@ impl Crystal<'_> {
         }
         Ok(())
     }
-    /// Distinct special positions coincide modulo lattice translations within 1e-6 fractional units.
     pub fn supercell(&self, repeats: [u16; 3], cap: usize) -> Result<Vec<Image>> {
         let replicas = repeats
             .iter()
@@ -335,7 +333,6 @@ impl Crystal<'_> {
         }
         Ok(result)
     }
-    /// Explicit validation only. Counts occupancy-weighted species in one full cell.
     pub fn cell_content(&self) -> Result<BTreeMap<u8, f64>> {
         self.cell_population().map(|(counts, _)| counts)
     }
@@ -376,7 +373,6 @@ impl Crystal<'_> {
         }
         Ok((counts, multiplicities))
     }
-    /// A caller supplies isotope-appropriate molar masses in g/mol.
     pub fn density_g_cm3(&self, mass: impl Fn(u8) -> Option<f64>) -> Result<f64> {
         let mut total = 0.;
         for (z, n) in self.cell_content()? {
@@ -387,7 +383,6 @@ impl Crystal<'_> {
         }
         Ok(total / (0.602214076 * self.volume_angstrom3()))
     }
-    /// Source-preserving CIF export validates periodic overlap before publishing edits.
     pub fn write_to(&self, out: impl std::io::Write) -> Result<()> {
         self.cell_content()?;
         self.source.write_to(out).map_err(|e| e.to_string())

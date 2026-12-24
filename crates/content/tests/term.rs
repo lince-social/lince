@@ -1,8 +1,3 @@
-//! The terminal grid through the stage double (`05b` §8): an emulator publishes a screen; Content
-//! takes the rows that changed, once per frame and only while a view shows it at Live; a scroll
-//! moves rows instead of drawing them again; a flood is taken once however much was written;
-//! colours, backgrounds and the cursor are drawn by cell, straight from the cells.
-
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
@@ -31,7 +26,6 @@ fn double() -> StageDouble {
     StageDouble::new(c, block, [1280.0, 800.0])
 }
 
-/// A terminal of `cols` × `rows` as item 1.
 fn terminal(d: &mut StageDouble, cols: u16, rows: u16) -> (Arc<TermShared>, Rc<StdCell<NodeIdx>>) {
     let shared = TermShared::new(Grid::new(cols, rows, Cell::blank(FG, BG)));
     let view = Rc::new(StdCell::new(0));
@@ -255,8 +249,6 @@ fn a_terminal_no_view_shows_is_written_and_drawn_whole_when_it_shows_again() {
     );
 }
 
-/// The emulator parses into a screen of its own and publishes what changed: a scroll turns the
-/// shared ring and only the rows that came in are copied; Content moves the rows it has.
 #[test]
 fn an_emulator_publishes_its_own_screen_and_content_moves_rows() {
     let mut d = double();
@@ -301,8 +293,6 @@ fn an_emulator_publishes_its_own_screen_and_content_moves_rows() {
     );
 }
 
-/// A terminal shown below Live (a summary, hidden) is still written and never taken; shown at
-/// Live again, it takes everything at once.
 #[test]
 fn a_terminal_below_live_is_written_and_never_taken() {
     let mut d = double();
@@ -326,7 +316,6 @@ fn a_terminal_below_live_is_written_and_never_taken() {
     assert_eq!(d.c.w.term_row_text(view, 1).as_deref(), Some("write 49"));
 }
 
-/// An idle terminal costs nothing: no take is due and no time is asked for.
 #[test]
 fn an_idle_terminal_does_no_work() {
     let mut d = double();
@@ -349,8 +338,6 @@ fn an_idle_terminal_does_no_work() {
     let _ = shared;
 }
 
-/// A view asks the Stage for its next frame and takes at the answer: publications between two
-/// frames are folded into one take, and a request is held while the item is not shown at Live.
 #[test]
 fn a_terminal_takes_at_the_stages_frame() {
     let mut d = double();
@@ -388,7 +375,6 @@ fn a_terminal_takes_at_the_stages_frame() {
     assert!(d.frame_requests.is_empty(), "no request left waiting");
 }
 
-/// Two views of one screen each take what changed since their own last take.
 #[test]
 fn two_views_of_one_screen_each_take_what_changed() {
     let mut d = double();
@@ -441,7 +427,6 @@ fn two_views_of_one_screen_each_take_what_changed() {
     assert_eq!(d.c.w.term_row_text(b, 0).as_deref(), Some("later"));
 }
 
-/// The cursor's block follows its screen row when the screen scrolls under it.
 #[test]
 fn the_cursor_follows_its_row_across_a_scroll() {
     let mut d = double();
@@ -479,8 +464,6 @@ fn the_cursor_follows_its_row_across_a_scroll() {
     assert!(on_bottom, "the block is drawn by the bottom row's node");
 }
 
-/// A screen that came in whole (a flood scrolled past it) moves no row: each row stays where it
-/// is and draws what is now there.
 #[test]
 fn a_screen_that_came_in_whole_moves_no_row() {
     let mut d = double();
@@ -523,8 +506,6 @@ fn a_screen_that_came_in_whole_moves_no_row() {
     }
 }
 
-/// The grid follows the view's box: after a layout that changed the cells that fit, the size is
-/// reported once (the component resizes the emulator and tells the program).
 #[test]
 fn the_grid_follows_the_views_box() {
     let mut d = double();
@@ -586,7 +567,6 @@ fn the_grid_follows_the_views_box() {
     );
 }
 
-/// Prints `n` lines at the bottom of a screen of `rows` rows, each scrolling the screen up.
 fn flood(g: &mut Grid, rows: u16, from: u32, n: u32) {
     for i in from..from + n {
         g.scroll_up(1);
@@ -594,9 +574,6 @@ fn flood(g: &mut Grid, rows: u16, from: u32, n: u32) {
     }
 }
 
-/// Rows that leave the top of the screen go into the history; at the end no history row exists;
-/// scrolling back (the Stage's) makes rows for the lines in and around the viewport; new lines
-/// and a key bring the view back to the end.
 #[test]
 fn the_history_keeps_what_scrolled_off_and_scrolling_back_shows_it() {
     let mut d = double();
@@ -667,7 +644,6 @@ fn the_history_keeps_what_scrolled_off_and_scrolling_back_shows_it() {
     assert_eq!(d.scroll_offset(1, slot), Some(91.0 * lh));
 }
 
-/// The history keeps at most `HISTORY_LINES` lines; a flood at the end pays nothing for it.
 #[test]
 fn the_history_is_bounded_and_costs_nothing_at_the_end() {
     use lince_content::term::HISTORY_LINES;
@@ -695,7 +671,6 @@ fn the_history_is_bounded_and_costs_nothing_at_the_end() {
     assert_eq!(d.c.w.term_row_text(view, 23).as_deref(), Some("line 22999"));
 }
 
-/// Rows of the alternate screen (`keep_history` off) do not go into the history.
 #[test]
 fn rows_scrolled_while_the_history_is_off_are_not_kept() {
     let mut d = double();
@@ -713,8 +688,6 @@ fn rows_scrolled_while_the_history_is_off_are_not_kept() {
     assert_eq!(shared.history_len().0, 0);
 }
 
-/// A character with a mark on it is one cell naming a cluster, spelled out in the row's text and
-/// drawn from glyphs shaped once for every cell that shows it.
 #[test]
 fn a_cluster_is_shaped_once_and_drawn_in_its_cell() {
     let mut d = double();
@@ -789,9 +762,6 @@ fn a_cluster_is_shaped_once_and_drawn_in_its_cell() {
     assert!(blue >= 50, "{blue}");
 }
 
-/// The glyphs a terminal draws are listed once, by one chunk after its rows, not by every row
-/// (C-95): a character met for the first time is listed in the transaction that draws it, and
-/// nothing is listed again while nothing new comes.
 #[test]
 fn a_terminal_lists_its_glyphs_once() {
     let mut d = double();
@@ -833,8 +803,6 @@ fn a_terminal_lists_its_glyphs_once() {
     assert_eq!(d.c.w.term_row_text(_view.get(), 3).as_deref(), Some("dcba"));
 }
 
-/// A take copies only the cells that draw (the row's measure), and a row that became shorter
-/// leaves no stale cells drawn.
 #[test]
 fn a_shorter_row_leaves_nothing_behind() {
     let mut d = double();

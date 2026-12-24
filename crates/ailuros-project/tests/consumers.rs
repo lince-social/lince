@@ -1,12 +1,3 @@
-//! Authoring.lingua: dependencies run from object fields and sources to results, and from
-//! results to deliveries. A changed value makes its consumers stale transitively and leaves the
-//! rest alone; work is reused only when its inputs match exactly, after the grant is checked;
-//! prior evidence keeps the revision it ran at; and a late result is shown against its own
-//! inputs and never replaces a newer one.
-//!
-//! The expected stale sets follow from which file or object each target read, written down
-//! here; the expected input bytes are the ones the session staged before the edit.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_package::Limits;
@@ -35,7 +26,6 @@ const STUDY_ARCHIVE: &str = concat!(
 const BOARD_PATH: &str = "electronics/divider.kicad_pcb";
 const SHEET_PATH: &str = "electronics/divider.kicad_sch";
 
-/// A runner that serves exactly the kinds it is given.
 struct Only {
     kinds: Vec<JobKind>,
     next: std::cell::Cell<u64>,
@@ -118,7 +108,6 @@ fn experiment(session: &Session, id: &str) -> ObjectRef {
     .expect("complete")
 }
 
-/// R2's value on the sheet, as one KiCad edit.
 fn set_r2(session: &Session, value: &str) -> Edit {
     let sheet = SheetFile::parse(
         "divider.kicad_sch",
@@ -138,7 +127,6 @@ fn set_r2(session: &Session, value: &str) -> Edit {
     })
 }
 
-/// The derived members of the study made from `path`: they read it too.
 fn derived_from(session: &Session, path: &str) -> BTreeSet<ObjectRef> {
     session
         .sources()
@@ -449,10 +437,6 @@ fn a_late_result_is_inspectable_against_its_inputs_and_replaces_no_newer_one() {
     assert_eq!(session.reusable(&spec(&session)), None);
 }
 
-/// Circuits solve natively in this process. Such a result lands through the same ledger as a
-/// worker's: it needs the grant, carries evidence, is reused on identical inputs, made stale by
-/// an edit of what it read, and a solve that started before that edit lands superseded and is
-/// inspected against the bytes it read.
 #[test]
 fn a_local_solve_lands_like_a_worker_result() {
     let mut session = study();
@@ -567,9 +551,6 @@ fn a_local_solve_lands_like_a_worker_result() {
     ));
 }
 
-/// 01-project.lingua line 18: "Display pending, stale, failed and current results at the
-/// selection. Cancel or resume costly jobs and reuse unaffected results." The work a selection
-/// affects is what read it; each state below follows from the one step before it.
 #[test]
 fn the_work_at_a_selection_moves_through_pending_stopped_failed_current_and_stale() {
     let mut session = study();
@@ -653,8 +634,6 @@ fn the_work_at_a_selection_moves_through_pending_stopped_failed_current_and_stal
     assert_eq!(state(&session, &board), None, "a selection it never read is unaffected");
 }
 
-/// Behavior line 21: before a shared family's update is adopted, every verdict that read what
-/// it would rewrite is named, with its consumers, and a verdict that read nothing of it is not.
 #[test]
 fn an_update_names_the_verdicts_it_would_reach_before_adoption() {
     let mut session = study();

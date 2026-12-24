@@ -1,16 +1,3 @@
-//! **Placement keys** (02, "A binding names a terminal by its occurrence's local placement key and
-//! its port's name"): the key the endpoints hang on, set on the selected placement, and every
-//! bound terminal as the project resolves it now.
-//!
-//! - `Placement key` and `Name placement` give the selected placement (`Select placement` in
-//!   Physical units, `Select copy`, or a placement chosen in any view) the typed key through
-//!   `lince_ailuros_project::endpoints::name`, as one guarded `Edit::Scene`. An empty field takes
-//!   the key away. A refusal (another placement holds the key, the key is unchanged, no placement
-//!   is selected) is said in the session's own words, verbatim.
-//! - `Endpoints` lists `Session::endpoints`: per binding its `key.port`, the kernel `End` and
-//!   `Port`, and the sheet pin, bench socket and board pads, each found, lost (with why) or
-//!   unbound. A lost side is never re-pointed: rebinding is explicit.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -28,7 +15,6 @@ use lince_scene::ids::SlotId;
 
 use super::{Castle, NO_PROJECT, apply_edit, caption, group};
 
-/// The field, the button and the list.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Placement keys");
     let row = look::wrap_row(w, section);
@@ -75,14 +61,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// The ops that key `slot` as `typed`, or take its key away when `typed` is blank; or the
-/// session's refusal, verbatim.
 pub(crate) fn named(doc: &Document, slot: SlotId, typed: &str) -> Result<Vec<DocOp>, String> {
     let key = Some(typed.trim()).filter(|k| !k.is_empty());
     endpoints::name(doc, slot, key).map_err(words)
 }
 
-/// Every bound terminal, one line each, or why none resolves.
 pub(crate) fn listed(session: &Session) -> String {
     match session.endpoints() {
         Err(e) => format!("The endpoints do not resolve: {}", words(e)),
@@ -99,7 +82,6 @@ pub(crate) fn listed(session: &Session) -> String {
     }
 }
 
-/// One terminal: `key.port`, the kernel end and port, then each other editor's side.
 fn line(one: &Endpoint) -> String {
     let sheet = match &one.sheet {
         Link::Found(pin) => format!("sheet {} pin {} found", pin.reference, pin.pin),
@@ -123,7 +105,6 @@ fn line(one: &Endpoint) -> String {
     )
 }
 
-/// A refusal in the session's words, without the error's own prefix.
 fn words(e: Error) -> String {
     match e {
         Error::Refused(why) => why,
@@ -139,9 +120,6 @@ mod tests {
 
     use super::*;
 
-    /// On the Divider card a device is placed without a key; `Name placement` keys it
-    /// `head-test`, and the card's own binding then resolves to J1 pin 2, socket A2 and pad 2.
-    /// A second placement may not take the same key, and a blank key takes it away.
     #[test]
     fn naming_a_placement_resolves_the_cards_binding_to_its_pin_socket_and_pad() {
         let mut session = super::super::validated(super::super::EXAMPLE.to_vec(), "Divider.ailuros")

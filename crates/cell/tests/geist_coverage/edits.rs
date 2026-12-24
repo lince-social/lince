@@ -1,5 +1,3 @@
-//! Exercise approved edits on disposable records. A positive receipt needs
-//! native readback, a refused variant and proof that review cannot replay.
 use super::*;
 use engine::record_change::{Mutation, Request as Edit};
 use management::Receipts;
@@ -120,8 +118,6 @@ pub(super) async fn work(out:&mut Receipts) {
     }
 }
 
-/// The two Board gestures share an Engine request. Exercise each payload
-/// in a private, non-replicated thread and verify the ordered stored parts.
 pub(super) async fn messages(out: &mut Receipts) {
     use nucleus::message::MessagePart;
     let (engine, _home) = host().await;

@@ -1,6 +1,3 @@
-//! Linear elasticity in the orthonormal Kelvin basis (xx, yy, zz, yz, xz, xy).
-//! The shear coordinates of *both* stress and strain carry √2. Rotation
-//! matrices map Cartesian vectors from crystal coordinates into specimen axes.
 mod aggregate;
 mod jet;
 pub use aggregate::{Aggregate, Moduli};
@@ -105,22 +102,18 @@ impl Components {
     }
 }
 
-/// Covariance factors, when present, travel through rotations and inversions.
-/// Each direction is one standard deviation of one independent latent variable.
 #[derive(Clone, Debug)]
 pub struct Stiffness {
     value: Components,
     modes: Option<Vec<Components>>,
 }
 impl Stiffness {
-    /// Engineering-Voigt stiffness in stress=(C × engineering strain) notation.
     pub fn engineering(entries: Tensor, unit: &str) -> Result<Self> {
         let value = Components::engineering(entries, unit_pa(unit)?)?;
         compliance(value.kelvin)?;
         Ok(Self { value, modes: None })
     }
 
-    /// Independent covariance factors of a general symmetric engineering tensor.
     pub fn measured_engineering(entries: Tensor, unit: &str, modes: &[Tensor]) -> Result<Self> {
         if modes.len() > 21 {
             return Err("at most 21 elastic covariance factors supported".into());
@@ -147,8 +140,6 @@ impl Stiffness {
         Ok(Self { value, modes: None })
     }
 
-    /// Correlated one-sigma modes for (C11,C12,C44), in the declared units.
-    /// An empty set explicitly declares exact elastic parameters.
     pub fn measured_cubic(constants: [f64; 3], unit: &str, modes: &[[f64; 3]]) -> Result<Self> {
         if modes.len() > 21 {
             return Err("elastic covariance rank exceeds the number of tensor entries".into());
@@ -193,8 +184,6 @@ impl Stiffness {
         })
     }
 
-    /// Report one selected orientation beside the estimates for uniformly random
-    /// grain orientations. The orientation changes the tensor components.
     pub fn report(&self, axes: Rotation, evidence: Evidence) -> Result<Report> {
         evidence.validate()?;
         let oriented = self.rotate(axes)?;
@@ -208,8 +197,6 @@ impl Stiffness {
         })
     }
 
-    /// Discrete orientation distribution with nonnegative volume weights.
-    /// Average stiffness and compliance separately, then invert the mean compliance.
     pub fn average_texture(&self, grains: &[(Rotation, f64)]) -> Result<Texture> {
         if grains.is_empty() || grains.len() > 4096 {
             return Err("expected 1..4096 grain orientations".into());

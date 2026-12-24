@@ -44,7 +44,6 @@ pub struct Answer {
 }
 pub struct Inputs(pub Vec<String>);
 
-/// Moves a credential to the program by a short-lived, one-use reference.
 pub struct Credential(pub Rc<dyn Fn(String) -> Option<String>>);
 
 struct Form {

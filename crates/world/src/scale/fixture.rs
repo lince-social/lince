@@ -1,45 +1,17 @@
-//! Fixture B48, the thin scale route: an ellipsoid drawn from a formula, a supplied house holding
-//! a 40 mm ball and a 7 mm feature, and one invented sparse structure, joined by nested frames
-//! that each declare a unit. No map provider, terrain source or ephemeris: every number is here.
-//!
-//! | Frame | Unit | Reach | Holds |
-//! | --- | --- | --- | --- |
-//! | space (root) | 1 km | 10⁸ units (widened: 10¹¹) | nothing of its own |
-//! | ellipsoid | 1 m | 1.2 a | the ellipsoid, a = 6,378 km, b = 6,357 km |
-//! | site | 1 m | 100 | a local tangent frame at parametric latitude 0.6, longitude 0.3 |
-//! | house | 1 cm | 1,500 | floor, four walls, a table |
-//! | table | 0.1 mm | 1,500 | the tabletop's frame |
-//! | ball | 10 µm | 2,500 | the 40 mm ball |
-//! | feature | 1 µm | 7,000 | the 7 mm die, turned 0.4 rad |
-//! | node, levels 0–7 | 1 km / 20^level | 2,000 | a cube of 500 units; three children at 800 units |
-//!
-//! The ellipsoid sits at −2·10⁷ km in space and the structure's root at (2·10⁷, 0, 10⁶) km, so
-//! the two are about 4·10¹⁰ m apart with nothing between them; the structure's cubes run from
-//! 500 km down to 0.39 mm. Each node's children lie along its x, y and z axes, each turned 0.7 rad
-//! about its axis: 3,280 frames in eight levels, the deepest 13 levels from the ball through
-//! space.
-
 use super::frame::{
     DQuat, Decimal, ElementKey, FrameId, FrameKey, FramePose, Frames, Point, Shape, Unit,
 };
 use crate::math::DVec3;
 
-/// The ellipsoid's semi-axes, metres (invented, not a datum).
 pub const A: f64 = 6_378_000.0;
 pub const B: f64 = 6_357_000.0;
-/// The ball's radius in its frame's units (10 µm): 20 mm.
 pub const BALL_RADIUS: f64 = 2_000.0;
-/// The die's half edge in its frame's units (1 µm): 3.5 mm.
 pub const DIE_HALF: f64 = 3_500.0;
-/// A structure node's half edge and its children's distance, own units.
 pub const NODE_HALF: f64 = 250.0;
 pub const CHILD_AT: f64 = 800.0;
 pub const NODE_REACH: f64 = 2_000.0;
-/// Levels of the structure below its root.
 pub const NODE_LEVELS: u32 = 7;
-/// The space frame's reach, km.
 pub const SPACE_REACH: f64 = 1.0e8;
-/// The leaf the far route goes to: the child taken at each level.
 pub const LEAF_PATH: [usize; NODE_LEVELS as usize] = [0, 1, 2, 0, 1, 2, 0];
 
 const KEY_SPACE: u64 = 0x019a_0000_0000_0001;
@@ -51,7 +23,6 @@ const KEY_BALL: u64 = 0x019a_0000_0000_0006;
 const KEY_FEATURE: u64 = 0x019a_0000_0000_0007;
 const KEY_NODE: u64 = 0x019a_0001_0000_0000;
 
-/// The fixture's frames and elements by name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fixture {
     pub space: FrameId,
@@ -67,16 +38,13 @@ pub struct Fixture {
     pub ball_element: ElementKey,
     pub die: ElementKey,
     pub leaf_element: ElementKey,
-    /// From the ellipsoid's centre toward the site, its frame's axes.
     pub site_dir: DVec3,
 }
 
-/// The unit of a structure node at `level`: 1,000 m / 20^level = 5^level · 10^(3 − 2 level).
 pub fn node_unit(level: u32) -> Unit {
     Unit::new(Decimal::new(5i64.pow(level), 3 - 2 * level as i32))
 }
 
-/// Builds the fixture; `widen` multiplies the space frame's reach (the empty outer extent).
 pub fn build(widen: f64) -> (Frames, Fixture) {
     let mut f = Frames::new();
     let km = Unit::new(Decimal::new(1, 3));
@@ -263,7 +231,6 @@ pub fn build(widen: f64) -> (Frames, Fixture) {
     (f, fixture)
 }
 
-/// Two opposite points of the ball's surface, its own frame.
 pub fn ball_diameter(fx: &Fixture) -> (Point, Point) {
     (
         Point {
@@ -277,7 +244,6 @@ pub fn ball_diameter(fx: &Fixture) -> (Point, Point) {
     )
 }
 
-/// The two ends of one of the die's edges, its own frame.
 pub fn die_edge(fx: &Fixture) -> (Point, Point) {
     (
         Point {
@@ -291,7 +257,6 @@ pub fn die_edge(fx: &Fixture) -> (Point, Point) {
     )
 }
 
-/// The two ends of one of the leaf cube's edges, its own frame.
 pub fn leaf_edge(fx: &Fixture) -> (Point, Point) {
     (
         Point {

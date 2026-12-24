@@ -1,22 +1,3 @@
-//! The "Representation tree" section of the edit panel's Workspaces tab: Workspace stage 018's
-//! exhibit in the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! "Open the coarse scene" publishes the stage's supplied ground and sculpture as two revisioned
-//! layers (`lince_world::tileset::scenario`), each with its representation tree, and runs a view
-//! from far away until their covering products are resident. "Zoom in" moves the view close to a
-//! point of the ground over a second, "Reverse direction" moves it back out, and "Edit the ground
-//! under the view" raises the ground there. Each step runs at 60 Hz in a thread of its own; the
-//! products are built, decoded and staged on the process's one admitted pool
-//! (`lince_world::tileset::pool::shared`). When the step ends its report replaces the status: what
-//! became resident or obsolete, the deepest levels drawn, the time the view's thread spent, the
-//! payload sizes against the uncompressed source, and what the pool admitted.
-//!
-//! Nothing is drawn in the 3D world yet (the drawing of tile products is stage 019's); the
-//! exhibit is the refinement itself and its measures. Nothing is saved: the fixture is made again
-//! by each "Open the coarse scene".
-//!
-//! The section is hosted by the edit panel through `lince_component_hosts::RepresentationPage`.
-
 use lince_content::media::{ScaleDeadline, ScaleView};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -53,7 +34,6 @@ enum Step {
 }
 
 impl Step {
-    /// What the status says while the step runs.
     fn working(self) -> &'static str {
         match self {
             Step::Open => "Opening the coarse scene…",
@@ -64,7 +44,6 @@ impl Step {
     }
 }
 
-/// What the section keeps across its builds.
 type Picture = (Arc<ScaleView>, Arc<ScaleDeadline>);
 
 struct Kept {
@@ -76,7 +55,6 @@ struct Kept {
     busy: Arc<AtomicBool>,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab.
 pub fn install(w: &mut World) {
     let root = w.rt.root();
     let (status, shown) = w.within(root, |w| {
@@ -95,7 +73,6 @@ pub fn install(w: &mut World) {
     ))));
 }
 
-/// Collapsed, one button; open, the steps and the status.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -151,7 +128,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
-/// Starts a step in a thread of its own; its report comes back as the status.
 fn run(w: &mut World, kept: &Kept, step: Step) {
     if kept.busy.swap(true, Ordering::AcqRel) && step != Step::Reverse {
         w.set(kept.status, Arc::from(BUSY));
@@ -219,7 +195,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     }
 }
 
-/// Runs a step on the shared pool, in real time, and says what it did.
 fn perform(
     scene: &Mutex<Option<Scene>>,
     step: Step,

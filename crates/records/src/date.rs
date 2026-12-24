@@ -1,7 +1,3 @@
-//! Civil dates as day counts since 1970-01-01, as the Record store keeps `start_date` and
-//! `due_date` (`Value::Date`), and their `YYYY-MM-DD` text (H. Hinnant's algorithms).
-
-/// The `YYYY-MM-DD` text of a day count.
 pub fn iso(days: i32) -> String {
     let z = i64::from(days) + 719_468;
     let era = z.div_euclid(146_097);
@@ -15,7 +11,6 @@ pub fn iso(days: i32) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// The day count of a `YYYY-MM-DD` text (also the date part of a timestamp), if it is one.
 pub fn parse_iso(text: &str) -> Option<i32> {
     let date = text.get(..10)?;
     let b = date.as_bytes();

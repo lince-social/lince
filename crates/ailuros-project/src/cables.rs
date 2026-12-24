@@ -1,22 +1,3 @@
-//! `bench/cables.json`: authored cables and what was measured on each physical cable (10,
-//! "Author a cable by mating face, numbered cavities, conductors, shields, splices, lengths and
-//! return paths. Produce a continuity checklist. Hand the harness to 05 for routing and service
-//! access. Retain observations per physical cable.").
-//!
-//! **The design is [`lince_ecad::prototype::Cable`].** Each cable is kept under its id with the
-//! two placements its ends plug into; [`Cable::validate`] is the one rule set, so a cavity that
-//! returns an absent conductor is refused here exactly as there.
-//!
-//! **A continuity checklist per cable** ([`Cable::continuity_checklist`]): one leg per conductor,
-//! split at a splice, and the shield's own run.
-//!
-//! **Observations belong to the physical cable**, keyed by its serial, never to the design: a
-//! cable revised after a measurement keeps that measurement under the serial it was taken on, and
-//! a leg the current design no longer asks for is said as such rather than dropped.
-//!
-//! **The harness for 05** ([`harnesses`]): each cable's two end placements, its length in metres,
-//! its conductor count and whether it is shielded — what routing and service access need.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_package::manifest::Role;
@@ -27,36 +8,25 @@ use crate::objects::{Discipline, ObjectKey, ObjectRef, Resolved};
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId};
 
-/// The file.
 pub const PATH: &str = "bench/cables.json";
-/// Its schema.
 pub const SCHEMA: &str = "ailuros.cables/1";
 
-/// One authored cable and the placements its ends plug into.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Authored {
-    /// The placement (or connector) each end mates with: `[from, to]`.
     pub ends: [String; 2],
     pub cable: Cable,
 }
 
-/// One reading on one physical cable.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Observation {
-    /// The cable design it was taken against.
     pub cable: String,
-    /// The physical cable's serial.
     pub serial: String,
-    /// The leg measured, `[from, to]`.
     pub leg: [String; 2],
-    /// The measured resistance, ohms; `None` when the leg was open.
     pub ohms: Option<f64>,
 }
 
-/// One routed, unspliced conductor. Store both ends by sheet path, symbol
-/// UUID and pin number. Labels are for showing the route, never for rebinding it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Through {
@@ -66,7 +36,6 @@ pub struct Through {
     pub jumper: u64,
 }
 
-/// A cable routed through a specific instance of an adapter design.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
@@ -75,7 +44,6 @@ pub struct Route {
     pub conductors: BTreeMap<String, Through>,
 }
 
-/// The whole file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cables {
@@ -88,7 +56,6 @@ pub struct Cables {
     pub routes: BTreeMap<String, Route>,
 }
 
-/// What 05 routes: one harness per authored cable.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Harness {
     pub id: String,
@@ -103,7 +70,6 @@ fn refuse(why: impl Into<String>) -> Error {
 }
 
 impl Cables {
-    /// An empty record.
     pub fn new() -> Cables {
         Cables {
             schema: SCHEMA.to_owned(),
@@ -111,7 +77,6 @@ impl Cables {
         }
     }
 
-    /// Read and check `bytes`; absent bytes are an empty record.
     pub fn read(bytes: Option<&[u8]>) -> Result<Cables, Error> {
         let Some(bytes) = bytes else {
             return Ok(Cables::new());
@@ -171,7 +136,6 @@ impl Cables {
         Ok(())
     }
 
-    /// The bytes, with a trailing newline.
     pub fn write(&self) -> Result<Vec<u8>, Error> {
         self.check()?;
         let mut bytes = serde_json::to_vec_pretty(self).map_err(|e| refuse(e.to_string()))?;
@@ -179,7 +143,6 @@ impl Cables {
         Ok(bytes)
     }
 
-    /// Author or replace cable `id`. Observations already taken stay with their serials.
     pub fn author(&mut self, id: &str, authored: Authored) -> Result<(), Error> {
         let mut next = self.clone();
         if next.routes.contains_key(id.trim()) && next.cables.get(id.trim()) != Some(&authored) {
@@ -191,7 +154,6 @@ impl Cables {
         Ok(())
     }
 
-    /// Record one reading on the physical cable `serial` of design `cable`.
     pub fn observe(&mut self, observation: Observation) -> Result<(), Error> {
         let id = &observation.cable;
         let authored = self.cables.get(id).ok_or_else(|| refuse(format!("no cable {id} is authored")))?;
@@ -207,8 +169,6 @@ impl Cables {
     }
 }
 
-/// Cavities written as `1:J1.1>P1.1; 2:J1.2>P1.2 return 1; 3:J1.3>P1.3 via S1`: a cavity, its two
-/// ends, then optionally `via <splice>` and `return <cavity>`.
 pub fn parse_cavities(text: &str) -> Result<BTreeMap<String, Conductor>, Error> {
     let mut out = BTreeMap::new();
     for item in text.split(';').map(str::trim).filter(|s| !s.is_empty()) {
@@ -250,7 +210,6 @@ pub fn parse_cavities(text: &str) -> Result<BTreeMap<String, Conductor>, Error> 
     Ok(out)
 }
 
-/// The harnesses 05 routes.
 pub fn harnesses(cables: &Cables) -> Vec<Harness> {
     cables
         .cables
@@ -265,7 +224,6 @@ pub fn harnesses(cables: &Cables) -> Vec<Harness> {
         .collect()
 }
 
-/// Cable `id`'s checklist, each leg with what each physical cable read on it.
 pub fn checklist_text(cables: &Cables, id: &str) -> Result<String, Error> {
     let authored = cables
         .cables
@@ -323,7 +281,6 @@ pub fn checklist_text(cables: &Cables, id: &str) -> Result<String, Error> {
     ))
 }
 
-/// The family `bench/cables.json` belongs to, written whole through `Edit::Source`.
 pub static BENCH_CABLES: Family = Family {
     id: "bench-cables",
     directory: "bench/",
@@ -332,7 +289,6 @@ pub static BENCH_CABLES: Family = Family {
     operations: &["read", "author-cable", "observe-cable"],
 };
 
-/// The source handler of [`BENCH_CABLES`].
 pub struct BenchCables;
 
 impl SourceHandler for BenchCables {

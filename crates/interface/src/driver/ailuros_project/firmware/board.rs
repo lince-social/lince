@@ -1,36 +1,3 @@
-//! **Board binding**: the selected controller occurrence bound to the verified board revision, and
-//! each source assignment followed to its connector (`institute/trails/final/ailuros/14-firmware.lingua`,
-//! "Bind the selected occurrence to the verified board revision, pin map, bus, clock, memory and
-//! voltage domains. Follow a source assignment through the package pin, pad and net to its
-//! connector. Explain conflicts before compiling").
-//!
-//! **Bind board.** The builder records what the board in hand and its documents say: its printed
-//! revision, module, the symbol standing for it on the project's sheet, the connector its pads
-//! reach, flash and PSRAM, crystal and CPU clocks, the supply domains, the buses the board itself
-//! wires, each pad (GPIO, package pin, pad name, domain, connector pin, what the board does with
-//! it), the buses the firmware drives with their pin-map signals, and the source all of it was
-//! read from with its revision. Nothing is filled in for them: "No purchase or pin assignment is
-//! assumed". The record is staged as `firmware/<folder>/revision.json`
-//! ([`lince_ailuros::project::revision`]) for this occurrence, with the board and chip
-//! `target.json` builds for: the same record a build is bound to, refused by before compiling and
-//! named in the artifact.
-//!
-//! **Follow a source assignment.** A pin-map signal is followed from its GPIO to the package pin
-//! the record gives its pad, through the project library part of the bound symbol to its pad(s),
-//! to the net that symbol pin is on in the project's own sheet, and through the pad's number to
-//! the contact of the controller design's connector (Ailuros 02). Choosing **Follow** selects that
-//! symbol pin for every view.
-//!
-//! **Conflicts before compiling.** `Conflicts before compiling` lists every disagreement in one
-//! sentence each: those [`revision::conflicts`] finds against the target, the board profile and
-//! the pin map, and those the project adds: a package pin the symbol lacks, a net other than the
-//! mapped one, a pad no connector contact carries, a connector pin the record names differently, a
-//! contact that is not a GPIO contact, a domain above a contact's voltage limit. Karma's compile
-//! refuses the same record before any job starts (`c3::build_request`).
-//!
-//! **Open Cargo project in IDE** opens the project's `Cargo.toml` and every Rust source of it as
-//! IDE tabs read from the project, with no file grant.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -55,7 +22,6 @@ use lince_scene::ids::SlotId;
 use super::super::{Castle, Shared, caption, group};
 use super::{current, member, stage_in, target_and_pins};
 
-/// What the builder typed in the binding form, field by field.
 #[derive(Clone, Debug, Default)]
 struct Typed {
     revision: String,
@@ -85,9 +51,6 @@ fn optional(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// `Bind board`: the verified revision read from `typed` and staged beside the controller's
-/// `target.json`, whose board and chip it takes. Refused, with nothing staged, when a field does
-/// not read or the record is not verified.
 fn bind_in(
     session: &mut Session,
     controller: &Controller,
@@ -122,7 +85,6 @@ fn bind_in(
     Ok(record)
 }
 
-/// The controller's verified revision, `None` before `Bind board`.
 fn revision_of(session: &Session, controller: &Controller) -> Result<Option<Revision>, String> {
     match session.bytes_of(&controller.path(REVISION)) {
         Some(bytes) => Revision::parse(bytes).map(Some),
@@ -130,8 +92,6 @@ fn revision_of(session: &Session, controller: &Controller) -> Result<Option<Revi
     }
 }
 
-/// Follow the library names on this sheet occurrence. An equally named
-/// symbol in a different library cannot stand in for the one fitted.
 fn fitted_part(session: &Session, symbol: &str) -> Result<(String, String), String> {
     let parts = super::super::circuit::sheet(session)?.parts()?;
     let mut found = parts.into_iter().filter(|part| part.reference == symbol);
@@ -144,27 +104,18 @@ fn fitted_part(session: &Session, symbol: &str) -> Result<(String, String), Stri
     Ok((part.symbol, part.footprint))
 }
 
-/// One source assignment followed to its connector.
 #[derive(Clone, Debug, PartialEq)]
 struct Hop {
     signal: String,
     gpio: u8,
     package_pin: String,
-    /// The bound symbol's pin, for the shared selection.
     pin: ObjectRef,
-    /// The pad(s) of that pin in the project library part, empty when the part is not local.
     pads: Vec<String>,
-    /// The net the symbol pin is on in the project's sheet.
     net: Option<String>,
-    /// The connector and its contact the first pad's number reaches.
     contact: Option<(String, Contact)>,
-    /// What disagrees along the way, one sentence each.
     conflicts: Vec<String>,
 }
 
-/// Follows `signal` of `pins` through `bound` on the project in `session`, for the occurrence at
-/// `slot`. `Err` when it cannot be followed at all: no such signal, a GPIO the record lists no pad
-/// for, no sheet symbol recorded, or no such symbol pin on the sheet.
 fn follow(
     session: &Session,
     project: &ProjectId,
@@ -356,7 +307,6 @@ fn follow(
     })
 }
 
-/// One followed assignment in a line.
 fn hop_line(hop: &Hop, symbol: &str) -> String {
     format!(
         "{} → GPIO{} → {symbol} package pin {} → pad {} → net {} → {}",
@@ -381,9 +331,6 @@ fn hop_line(hop: &Hop, symbol: &str) -> String {
     )
 }
 
-/// Every conflict of the controller at `slot`, explained before compiling: the record against
-/// the project ([`revision::conflicts`], what a build refuses) and each assignment followed on
-/// the project's sheet and connectors.
 fn explain(
     session: &Session,
     project: &ProjectId,
@@ -411,9 +358,6 @@ fn explain(
     Ok(found)
 }
 
-/// The Cargo worker can read the frozen firmware tree. It cannot see
-/// the project's net list, library pads or connector assignments. Check
-/// those while the project is open, before dispatch and before adoption.
 pub(super) fn ready_for_target(session: &Session, controller: &Controller) -> Result<(), String> {
     let (target, _, pins) = target_and_pins(session, controller)?;
     let main = super::member(session, controller, "src/main.rs")?;
@@ -436,8 +380,6 @@ pub(super) fn ready_for_target(session: &Session, controller: &Controller) -> Re
     Ok(())
 }
 
-/// These local inputs support a board assignment, but are not compiler
-/// inputs. Only their identities and digests enter the build history.
 pub(super) fn wiring_inputs<'a>(session: &'a Session, controller: &Controller) -> Vec<&'a str> {
     if session.bytes_of(&controller.path(REVISION)).is_none() {
         return Vec::new();
@@ -472,11 +414,9 @@ pub(super) fn wiring_inputs<'a>(session: &'a Session, controller: &Controller) -
         .collect()
 }
 
-/// What the answers say before `Bind board`.
 const NOT_BOUND: &str = "no verified board revision yet · record the board in hand and press Bind \
                          board";
 
-/// The selected controller: its slot and firmware project.
 fn selected(shared: &Shared) -> Result<(SlotId, Controller), String> {
     let (_, controller) = current(shared)?;
     let (_, object) = super::super::devices::placement(shared)?;
@@ -486,7 +426,6 @@ fn selected(shared: &Shared) -> Result<(SlotId, Controller), String> {
     Ok((slot, controller))
 }
 
-/// The board binding controls and answers, mounted with the firmware controls.
 pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Board binding (verified revision)");
     let seen: Signal<u64> = w.signal(0);
@@ -670,7 +609,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The Cargo project's manifest and Rust sources in the session, as (path, tab name).
 fn cargo_files(session: &Session, controller: &Controller) -> Vec<(String, String)> {
     let root = controller.path("");
     let mut files: Vec<(String, String)> = session
@@ -699,7 +637,6 @@ mod tests {
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
-    /// `Define connector` J1 on `design` with `contacts`, as Ailuros 02 records it.
     fn define(session: &mut Session, design: lince_scene::ids::RevisionId, contacts: &str) {
         use lince_ailuros_project::connectors::{Change, Connector, Exact, Frame, Gender};
         let zero = Exact(lince_scene::doc::Decimal {
@@ -947,15 +884,6 @@ mod tests {
         }
     }
 
-    /// Ailuros 14 on the published divider: its J1 stands for the controller board on the sheet.
-    /// A placement becomes a controller once its design's J1 has a GPIO contact (02); `Add Rust
-    /// firmware` gives it a project; the pin map puts `sensor` on GPIO3 and net SENSE; `Bind board`
-    /// records GPIO3's pad on package pin 2, brought out to J1.2. Followed by hand: J1 pin 2 → pad
-    /// 2 of J1_Test (the library lists pin 2 → pad 2) → SENSE (the sheet names J1.2 SENSE) →
-    /// contact 2 of J1, a GPIO contact. No conflict. Then every disagreement is explained before
-    /// compiling: GPIO3 on the pin carrying VIN lands on another net and a supply contact; a record
-    /// naming J1.3 for a pad that reaches J1.2; a 1.8 V contact rating below the 3.3 V domain; a
-    /// GPIO the record lists no pad for; a record without evidence is not staged.
     #[test]
     fn firmware_board_binding_follows_a_source_assignment_to_its_connector() {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("it opens");

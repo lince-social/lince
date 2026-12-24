@@ -1,18 +1,3 @@
-//! The stage's supplied scene: what the person exporting holds, and the profile they carry.
-//!
-//! - **The scene**: stage 005c's bracket assembly placed twice, a washer imported from the
-//!   example parts library, a jig imported from the owner's private workshop notes, and a spare
-//!   bolt defined but placed nowhere.
-//! - **Its sources**: the parts library (public, credited, CC0) and the workshop notes (private).
-//! - **Payloads** (stage 018's tile products, D05.2): the ground under the scene as a height
-//!   layer of 129 × 129 samples (21 tiles in three levels; level 0 required), a box mesh each for
-//!   the bracket, the screw and the washer (required), the jig's (private), the spare bolt's
-//!   (unused), and a 100 KiB scan of the bracket at level 1 (shared, seven chunks).
-//! - **The profile**: "Carry the bracket scene", for the people the scene is shared with, to
-//!   level 1, for drawing.
-//!
-//! Everything is made from formulas and fixed seeds: the same fixture every time.
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{
@@ -32,14 +17,10 @@ use crate::tileset::id::TileId;
 use crate::tileset::payload::encode;
 use crate::tileset::source::{Data, HeightGrid, MeshSource, Sources};
 
-/// Samples along each side of the ground.
 pub const GROUND_SAMPLES: usize = 129;
-/// Bytes of the bracket's scan.
 pub const SCAN_BYTES: usize = 100 * 1024;
-/// The profile's name.
 pub const PROFILE: &str = "Carry the bracket scene";
 
-/// The fixture and the names a check needs.
 #[derive(Clone, Debug)]
 pub struct Supplied {
     pub catalogue: Catalogue,
@@ -51,7 +32,6 @@ pub struct Supplied {
     pub washer: RevisionId,
     pub jig: RevisionId,
     pub spare: RevisionId,
-    /// The name of the required ground payload at level 0.
     pub ground_root: String,
 }
 
@@ -75,7 +55,6 @@ fn at(x: f64, z: f64) -> Pose {
     ])
 }
 
-/// A box of half-extents `h`, four vertices a face with the face's normal.
 fn cuboid(h: Vec3) -> Option<MeshSource> {
     let mut positions = Vec::with_capacity(24);
     let mut normals = Vec::with_capacity(24);
@@ -103,7 +82,6 @@ fn cuboid(h: Vec3) -> Option<MeshSource> {
     MeshSource::new(positions, normals, uvs, indices)
 }
 
-/// The ground's heights: gentle relief from a formula.
 fn ground() -> Option<HeightGrid> {
     let n = GROUND_SAMPLES;
     let heights = (0..n * n)
@@ -115,7 +93,6 @@ fn ground() -> Option<HeightGrid> {
     HeightGrid::new(2.0, [n, n], heights)
 }
 
-/// The tile payloads of a layer to `max_level`, each with its tile's level.
 fn tiles(sources: &mut Sources, name: &str, data: Data, max_level: u8) -> Vec<(TileId, Vec<u8>)> {
     let Ok(id) = sources.publish(name, DVec3::ZERO, data) else {
         return Vec::new();
@@ -164,7 +141,6 @@ fn payload(
     }
 }
 
-/// The supplied scene, its sources, its payloads and the profile.
 pub fn supplied() -> Supplied {
     let (mut scene, ids) = bracket_assembly();
     let library = DocumentId::generate();

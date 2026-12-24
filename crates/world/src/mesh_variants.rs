@@ -1,4 +1,3 @@
-//! Captured edits of supplied meshes. Source geometry and instance transforms are independent.
 use crate::mesh::MeshData;
 use lince_scene::ids::{RevisionId, SlotId};
 use std::{
@@ -6,7 +5,6 @@ use std::{
     sync::Arc,
 };
 
-/// Operations are exact values suitable for sharing a variant across placements.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Edit {
     Colour(u32),
@@ -25,7 +23,6 @@ pub enum Scope {
     SharedDefinition,
 }
 
-/// Before and after assignments of one undoable selection edit.
 #[derive(Debug, Clone)]
 pub struct Batch(Vec<(SlotId, Recipe, Recipe)>);
 
@@ -67,7 +64,6 @@ impl Variants {
             self.products.get(recipe)
         }
     }
-    /// Capture the whole target set, including each expected input revision, before preview.
     pub fn capture(&self, selected: &BTreeSet<SlotId>, scope: Scope, edit: Edit) -> Option<Batch> {
         if selected.is_empty() || matches!(edit, Edit::UniformScalePermille(0)) {
             return None;
@@ -88,7 +84,6 @@ impl Variants {
         }
         Some(Batch(changes))
     }
-    /// Check every captured assignment before replacing any; return one guarded inverse.
     pub fn apply(&mut self, batch: Batch) -> Option<Batch> {
         let mut pending = BTreeMap::new();
         for (slot, from, to) in &batch.0 {
@@ -174,7 +169,6 @@ mod tests {
     }
 }
 
-/// A stable desktop asset id for immutable source content and exact shape scale.
 pub fn scaled_asset_id(source: &[u8], permille: u32) -> String {
     let mut h = blake3::Hasher::new_derive_key("Lince model uniform shape variant v1");
     h.update(&permille.to_le_bytes());

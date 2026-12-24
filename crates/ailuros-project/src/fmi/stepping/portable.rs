@@ -1,6 +1,3 @@
-//! Checkpoints for a compatible, independently opened worker. The only
-//! worker datum on disk is the result of fmi3SerializeFMUState. The
-//! envelope binds it to the approved model, schedule and exposed values.
 use super::{
     Arc, FmuDomain, PoisonError, Saved, Snapshot, Stepping, Time, boundary_hash, clock,
     verification::MAX_STATE,
@@ -26,8 +23,6 @@ fn number(src: &mut &[u8]) -> Result<u64, String> {
 }
 
 impl FmuDomain {
-    /// Save the externally visible boundary and serialized solver state.
-    /// Pending inputs and provisional early returns are never committed.
     pub fn portable_checkpoint(&self) -> Result<Vec<u8>, String> {
         let state = self.portable_state()?;
         let mut out = Vec::new();
@@ -50,8 +45,6 @@ impl FmuDomain {
         Ok(out)
     }
 
-    /// Import into a fresh authorized worker. A checksum detects damage
-    /// only. The model must still be explicitly selected and authorized.
     pub fn restore_checkpoint(&mut self, bytes: &[u8]) -> Result<(), String> {
         if self.capture != super::Capture::Durable
             || self.failed()

@@ -1,10 +1,3 @@
-//! Finding controls: what Content exposes to assistive technology, read on the Content thread.
-//!
-//! The program's Content keeps no name index (it is attached as a client, not as a test), so a
-//! lookup posts a closure to the Content thread that walks the rows with semantics, as the
-//! accessibility tree is built from them: a control's name is its static name, else the first
-//! text it shows (a field: its static name only); an item is a group named by its title.
-
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -16,30 +9,21 @@ use lince_content::world::World;
 
 use super::case::Target;
 
-/// How long the Content thread is given to answer a question.
 const ANSWER: Duration = Duration::from_secs(5);
 
-/// A control as Content has it.
 #[derive(Clone, Debug)]
 pub struct Found {
     pub role: Role,
     pub name: Arc<str>,
-    /// A field's text, a value control's value, else the first text the control shows.
     pub value: Option<Arc<str>>,
     pub item: u32,
     pub item_title: Arc<str>,
-    /// Its row; an item's own group has its root row.
     pub node: NodeIdx,
-    /// A simple button owns its hit. Compound controls may delegate to a child.
     pub button_binding: Option<u32>,
-    /// Where its hit region is: the inner slot and the box in that slot's space.
     pub slot: u32,
     pub rect: [f32; 4],
-    /// Ancestor viewports live in their own spaces. Stage owns the scroll offsets.
     pub viewports: Vec<(u32, [f32; 4])>,
     pub focused: bool,
-    /// It has the keyboard and its focus ring is drawn: the focus came by keyboard, or the
-    /// control shows its ring whenever focused (the encoder's own rule).
     pub ringed: bool,
     pub checked: Option<bool>,
     pub expanded: Option<bool>,
@@ -47,7 +31,6 @@ pub struct Found {
     pub disabled: bool,
 }
 
-/// Runs `f` on the Content thread in its next turn and waits for what it returns.
 pub fn ask<T: Send + 'static>(
     poster: &Poster,
     f: impl FnOnce(&mut World) -> T + Send + 'static,
@@ -80,7 +63,6 @@ fn value_of(w: &World, n: NodeIdx) -> Option<Arc<str>> {
     s.value.clone().or_else(|| w.text_of(n))
 }
 
-/// A diagnostic walk needs the box but not the ancestor scroll chain.
 fn control(w: &World, n: NodeIdx, target: Option<&Target>) -> Option<Found> {
     let s = w.rows.semantics.get(&n)?;
     if target.and_then(|t| t.role).is_some_and(|role| role != s.role) {
@@ -130,7 +112,6 @@ fn control(w: &World, n: NodeIdx, target: Option<&Target>) -> Option<Found> {
     })
 }
 
-/// An item as the group its title names.
 fn group(w: &World, item: u32) -> Option<Found> {
     let it = w.items.get(&item)?;
     if it.presentational {
@@ -159,10 +140,6 @@ fn group(w: &World, item: u32) -> Option<Found> {
     })
 }
 
-/// Whether `name` is the one a target names: equal, or for a name with a `*`, each `*` standing
-/// for any run of characters, none too (`"Placement *"`: beginning with "Placement ";
-/// `"Store: revision * · 0 entries"`: an id in the middle) — for names that carry an id or a
-/// count the case cannot know.
 pub fn names(target: &str, name: &str) -> bool {
     let mut parts = target.split('*');
     let first = parts.next().unwrap_or_default();
@@ -181,7 +158,6 @@ pub fn names(target: &str, name: &str) -> bool {
     rest.ends_with(last)
 }
 
-/// Every control the target names, in tree order (by item, then by row); `#N` applied.
 pub fn look(w: &World, t: &Target) -> Vec<Found> {
     let mut out: Vec<Found> = Vec::new();
     if matches!(t.role, None | Some(Role::Group)) {
@@ -216,7 +192,6 @@ pub fn look(w: &World, t: &Target) -> Vec<Found> {
     }
 }
 
-/// The item with this title, the highest id of several (the newest placed).
 pub fn item_named(w: &World, title: &str) -> Option<u32> {
     w.items
         .values()
@@ -244,9 +219,6 @@ fn tree_order(w: &World) -> (Vec<u32>, Vec<NodeIdx>) {
     (items, rows)
 }
 
-/// Check the same visible information as the diagnostic tree without formatting
-/// every control and coordinate into a string on the Content thread. Use the
-/// same whole-pixel positions and redacted field values as the printed tree.
 pub fn hash_tree(w: &World, into: &mut impl std::hash::Hasher) {
     use std::hash::Hash;
     let (items, rows) = tree_order(w);
@@ -264,8 +236,6 @@ pub fn hash_tree(w: &World, into: &mut impl std::hash::Hasher) {
     }
 }
 
-/// The accessible tree as text, an item a block: each control's role, name, value and its box in
-/// its item (`tree`).
 pub fn tree(w: &World) -> String {
     let (items, rows) = tree_order(w);
     let mut out = String::new();

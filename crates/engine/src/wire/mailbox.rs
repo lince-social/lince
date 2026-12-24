@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Outbound mail, carrier discovery, and collection.
-
 use iroh::{EndpointAddr, EndpointId};
 
 use super::{

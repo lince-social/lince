@@ -1,5 +1,3 @@
-//! A native registered Laboratory method can participate without a new
-//! Subject variant. The worker retains its own codec and input validation.
 use super::worker::admission::{Block, LAB};
 use lince_worker::{
     Cancel, ContentDir, Input, Job, JobResult, Launcher, Outcome, Request, Requirement, SealedBlob,
@@ -131,8 +129,6 @@ impl Study {
     }
 }
 
-/// Return bytes exactly as emitted by the owning study. The digest, never a
-/// caller-supplied path, selects the file inside the principal's content store.
 pub fn page(directory: &Path, output: &str, offset: u64, limit: usize) -> Result<Value, String> {
     let id = blake3::Hash::from_hex(output).map_err(|e| e.to_string())?;
     let root = ContentDir::new(directory).map_err(|e| e.to_string())?;

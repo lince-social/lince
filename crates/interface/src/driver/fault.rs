@@ -1,17 +1,3 @@
-//! The Laboratory's fault bench (Workspace stage 118): circuit faults diagnosed on the native
-//! network solver (`lince-network-instruments`, its `diagnosis` and `watch` modules), on the
-//! event kernel's one clock.
-//!
-//! Two small diagnoses first: two ideal supplies on one net (a wiring finding, then the solver's
-//! singular matrix linked to the same terminals) and a transistor the native solver has no model
-//! for. Then a fused load: a 5 V supply, a 1 Ω fuse rated 10 mA for 1 ms whose defined damage
-//! state is "blown" (an imposed failure rule), a 1 kΩ load as the return and a 200 Ω bypass switch
-//! across it. The return is removed and restored; the bypass overloads the fuse for 600 µs (no
-//! fault) and then for longer than the dwell (the fault at exactly 4 ms, the run paused on the
-//! damage); a checkpoint from before the fault is restored and the fault comes again; then a power
-//! cycle, a restart and a reset each show their declared effect. The panel's lines are the
-//! findings with their terminals, limits and damage state.
-
 use lince_kernel::Stepping;
 use lince_network_instruments::diagnosis::{duration, si};
 use lince_network_instruments::solver::Model;
@@ -19,7 +5,6 @@ use lince_network_instruments::{
     Circuit, Class, Damage, Finding, Kind, Part, PartModel, Policy, Rated, Rating, Watch, diagnose,
 };
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Fault bench";
 
 const SUPPLY: u64 = 0;
@@ -86,7 +71,6 @@ fn parallel(a: f64, b: f64) -> f64 {
     a * b / (a + b)
 }
 
-/// The fuse current with the bypass open, closed, and closed with the fuse blown.
 fn normal() -> f64 {
     5. / (1. + parallel(1000., OFF_OHMS))
 }
@@ -97,7 +81,6 @@ fn blown() -> f64 {
     5. / (OFF_OHMS + parallel(1000., 200.))
 }
 
-/// "Wiring · open loop · Supply has no return… · terminals …".
 fn said(f: &Finding, c: &Circuit) -> String {
     let links = f.links(c);
     if links.is_empty() {
@@ -136,7 +119,6 @@ fn rating_times(f: &Finding) -> Option<(u64, Option<u64>, Option<u64>)> {
     }
 }
 
-/// "Fault bench": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let mut out = Vec::new();
     let mut outside: Vec<&str> = Vec::new();

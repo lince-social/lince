@@ -1,6 +1,3 @@
-//! Template names are inert. The local installer explicitly chooses an
-//! active Program generation, a checked Act route, target and binding.
-
 use std::collections::BTreeSet;
 
 use nucleus::karma::{

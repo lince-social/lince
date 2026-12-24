@@ -1,5 +1,3 @@
-//! Native scene reviews use the same design owner, check and durable receipt
-//! as a binding. A direct user change needs no installed controller.
 use super::*;
 use nucleus::geist::Revision;
 mod simulation;
@@ -23,8 +21,6 @@ struct Fields {
     pending: Signal<Option<Arc<Pending>>>,
 }
 
-/// Use the same generation, ticket and stale-input checks as a direct
-/// native edit. Keeping a trial never installs an automatic behavior.
 pub(super) fn review_room(w: &mut World, p: NodeIdx, editor: Editor,
                          branch: NodeIdx, args: NodeIdx, part: NodeIdx) {
     let fields = Fields { branch, args, part, editor, pending: w.signal(None::<Arc<Pending>>) };
@@ -437,9 +433,6 @@ fn experiments(w: &mut World, p: NodeIdx, e: Editor) {
     );
 }
 
-/// Only selected numerical readings reach the inference process. The owner
-/// retains a local read of the exact branch head throughout inference and
-/// review. A draft can be edited to provide a different expression per slot.
 fn connect(draft: &mut Value, mut call: Call, source: &str, external: bool) -> Result<(), String> {
     use lince_laboratory::geist::site::project::{Field, Quantity};
     if source.trim().is_empty() {

@@ -4,7 +4,6 @@ use sqlx::{SqlitePool, query, query_scalar};
 
 use crate::StoreError;
 
-/// Records when an Organ first began waiting for its roster.
 pub async fn mark_awaiting_roster(pool: &SqlitePool, organ_uid: &str) -> Result<(), StoreError> {
     query(
         "UPDATE organ_contact SET awaiting_roster_since = ?
@@ -17,7 +16,6 @@ pub async fn mark_awaiting_roster(pool: &SqlitePool, organ_uid: &str) -> Result<
     Ok(())
 }
 
-/// Checks whether a valid roster wait timestamp is older than the grace period.
 pub async fn awaiting_roster_longer_than(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -38,7 +36,6 @@ pub async fn awaiting_roster_longer_than(
     Ok(now().signed_duration_since(since.with_timezone(&Utc)) > grace)
 }
 
-/// Clears the saved roster wait timestamp.
 pub async fn clear_awaiting_roster(pool: &SqlitePool, organ_uid: &str) -> Result<(), StoreError> {
     query(
         "UPDATE organ_contact SET awaiting_roster_since = NULL
@@ -50,7 +47,6 @@ pub async fn clear_awaiting_roster(pool: &SqlitePool, organ_uid: &str) -> Result
     Ok(())
 }
 
-/// Records when a contact first became unreachable.
 pub async fn mark_unreachable(pool: &SqlitePool, organ_uid: &str) -> Result<(), StoreError> {
     query(
         "UPDATE organ_contact SET unreachable_since = ?
@@ -63,7 +59,6 @@ pub async fn mark_unreachable(pool: &SqlitePool, organ_uid: &str) -> Result<(), 
     Ok(())
 }
 
-/// Clears the unreachable and mailed timestamps when direct delivery resumes.
 pub async fn mark_reachable(pool: &SqlitePool, organ_uid: &str) -> Result<(), StoreError> {
     query(
         "UPDATE organ_contact SET unreachable_since = NULL, mailed_at = NULL
@@ -75,7 +70,6 @@ pub async fn mark_reachable(pool: &SqlitePool, organ_uid: &str) -> Result<(), St
     Ok(())
 }
 
-/// Records the latest mailbox delivery time.
 pub async fn mark_mailed(pool: &SqlitePool, organ_uid: &str) -> Result<(), StoreError> {
     query("UPDATE organ_contact SET mailed_at = ? WHERE record_uid = ?")
         .bind(now().to_rfc3339())
@@ -85,7 +79,6 @@ pub async fn mark_mailed(pool: &SqlitePool, organ_uid: &str) -> Result<(), Store
     Ok(())
 }
 
-/// Clears the mailbox delivery timestamp.
 pub async fn mark_mailed_clear(pool: &SqlitePool, organ_uid: &str) -> Result<(), StoreError> {
     query("UPDATE organ_contact SET mailed_at = NULL WHERE record_uid = ?")
         .bind(organ_uid)
@@ -94,7 +87,6 @@ pub async fn mark_mailed_clear(pool: &SqlitePool, organ_uid: &str) -> Result<(),
     Ok(())
 }
 
-/// Sets the saved start of the unreachable period.
 pub async fn backdate_unreachable(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -108,7 +100,6 @@ pub async fn backdate_unreachable(
     Ok(())
 }
 
-/// Stores the last synchronized sequence for a contact.
 pub async fn set_last_synced_seq(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -122,7 +113,6 @@ pub async fn set_last_synced_seq(
     Ok(())
 }
 
-/// Advances a contact's acknowledgment without lowering its current value.
 pub async fn advance_peer_acked_seq(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -136,7 +126,6 @@ pub async fn advance_peer_acked_seq(
     Ok(())
 }
 
-/// The stored preference for direct or mailbox delivery.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
     Direct,
@@ -153,7 +142,6 @@ impl Delivery {
         }
     }
 
-    /// Returns the saved spelling of the delivery preference.
     pub fn as_str(self) -> &'static str {
         match self {
             Delivery::Direct => "direct",
@@ -163,7 +151,6 @@ impl Delivery {
     }
 }
 
-/// Stores the contact's delivery mode.
 pub async fn set_mode(pool: &SqlitePool, organ_uid: &str, mode: &str) -> Result<(), StoreError> {
     query("UPDATE organ_contact SET mode = ? WHERE record_uid = ?")
         .bind(mode)
@@ -173,7 +160,6 @@ pub async fn set_mode(pool: &SqlitePool, organ_uid: &str, mode: &str) -> Result<
     Ok(())
 }
 
-/// Stores the contact's catch-up interval in seconds.
 pub async fn set_catchup_interval(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -187,7 +173,6 @@ pub async fn set_catchup_interval(
     Ok(())
 }
 
-/// Returns the shortest interval of an enabled peer feed.
 pub async fn minimum_catchup_interval(pool: &SqlitePool) -> Result<Option<i64>, StoreError> {
     query_scalar(
         "SELECT MIN(c.catchup_interval_secs) FROM organ_contact c

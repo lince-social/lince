@@ -1,7 +1,3 @@
-//! One fastener in its own millimetre frame. The bolt follows +z, with
-//! z = 0 at the narrow end of the countersink. Grip and pocket depths
-//! start there. Washers sit behind the grip. The moving round lug and
-//! the bolt head share a plane, so the complete swept arc is analytic.
 use super::Bolt;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
@@ -19,7 +15,6 @@ pub struct Washer {
 #[serde(deny_unknown_fields)]
 pub struct Fold {
     pub pivot_mm: [f64; 2],
-    /// Vector from the pivot to the rounded end of the moving lug at zero.
     pub arm_mm: [f64; 2],
     pub lug_radius_mm: f64,
     pub from_rad: f64,

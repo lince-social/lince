@@ -1,29 +1,14 @@
-//! The delay preview (13.T02, 13.M02): a scenario's consequences beside the accepted plan.
-//!
-//! The evaluator gets the scenario, which reads the base through its snapshot, and a
-//! [`Proposals`] sink; it writes nothing else. It sweeps the plan without the scenario's changes
-//! and with them, nominally and at the two corners of the declared ranges (D13.9: the earliest
-//! and the latest outcomes, about twice the work, no probabilities). The nominal scenario resumes
-//! from the base's timelines, so only the events after the change, on the stocks it reaches, are
-//! swept again (D13.5). Orders are scheduled through their pick and transport with the plan's
-//! calendar (D13.8); the pegging graph names the reason chain and the first limiting input
-//! (D13.6); the cost of the delay is the line's idle cost and the orders' late penalties, beside
-//! the dates (D13.10). A missing or withheld input makes its result incomplete and says so,
-//! without showing what is withheld.
-
 use std::collections::{BTreeMap, VecDeque};
 
 use super::plan::{Corner, Days, EventId, KeyId, Meaning, Node, Plan, Proposals, Scenario, What};
 use super::quantity::{Q, money};
 use super::sweep::{self, Pick, Resume, Timeline};
 
-/// One sweep of every stock of a plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Run {
     pub timelines: Vec<Timeline>,
 }
 
-/// What a stock draws per working day at `corner`: its own consumption and its line's input.
 fn draw_of(plan: &Plan, key: KeyId, corner: Corner) -> Option<Q> {
     let mut draw = corner.draw(plan.stocks.get(key)?.draw);
     for l in plan.lines.iter().filter(|l| l.input == key) {
@@ -32,13 +17,11 @@ fn draw_of(plan: &Plan, key: KeyId, corner: Corner) -> Option<Q> {
     Some(draw)
 }
 
-/// When receipt `event` arrives, in working time, `late` calendar days after its day.
 fn arrives(plan: &Plan, event: EventId, late: u32) -> Option<Q> {
     let day = plan.events.get(event)?.day;
     plan.calendar.starts(day.checked_add(late)?)
 }
 
-/// A stock's receipts with `delays` at `corner`, by working time then event.
 fn receipts_of(
     plan: &Plan,
     key: KeyId,
@@ -56,7 +39,6 @@ fn receipts_of(
     Some(out)
 }
 
-/// A line output's orders, by the time they may leave then event.
 fn picks_of(plan: &Plan, key: KeyId) -> Option<Vec<Pick>> {
     let mut out = Vec::new();
     for (event, e) in plan.events.iter().enumerate() {
@@ -72,7 +54,6 @@ fn picks_of(plan: &Plan, key: KeyId) -> Option<Vec<Pick>> {
     Some(out)
 }
 
-/// A timeline kept from an earlier sweep: none of its events swept again.
 fn kept(t: &Timeline) -> Timeline {
     Timeline {
         points: t.points.clone(),
@@ -80,9 +61,6 @@ fn kept(t: &Timeline) -> Timeline {
     }
 }
 
-/// Sweeps every stock of `plan` with `delays` at `corner`. Given `base`, a sweep of the same plan
-/// at the same corner without these delays, each stock resumes where it first differs from
-/// `base`, and a stock nothing changed keeps its timeline.
 pub fn run(
     plan: &Plan,
     delays: &BTreeMap<EventId, Days>,
@@ -150,8 +128,6 @@ pub fn run(
     })
 }
 
-/// The earliest old or new time of a receipt of stock `key` that `delays` move: where its
-/// sweep resumes. `Some(None)`: nothing of this stock moves.
 fn base_earlier(
     plan: &Plan,
     key: KeyId,
@@ -169,8 +145,6 @@ fn base_earlier(
     Some(earliest)
 }
 
-/// An activity of an order's chain (D13.8): it starts once released and once the activities it
-/// follows finish; `days` working days long, `None` when not declared.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Activity {
     pub name: String,
@@ -179,7 +153,6 @@ pub struct Activity {
     pub release: Q,
 }
 
-/// An activity's earliest start and finish and its slack against the due date, in working time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Slot {
     pub start: Q,
@@ -187,9 +160,6 @@ pub struct Slot {
     pub slack: Q,
 }
 
-/// The critical-path passes over `acts` (each follows only earlier ones): forward for the
-/// earliest starts, backward from `due` for the latest; slack is their difference. Refused,
-/// naming it, when an activity has no declared duration.
 pub fn schedule(acts: &[Activity], due: Q) -> Result<Vec<Slot>, String> {
     let overflow = || "the schedule overflows".to_string();
     let mut days = Vec::with_capacity(acts.len());
@@ -234,7 +204,6 @@ pub fn schedule(acts: &[Activity], due: Q) -> Result<Vec<Slot>, String> {
         .collect()
 }
 
-/// An order as a run leaves it: when it was picked, and its transport's slot or why it has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub picked: Option<Q>,
@@ -242,7 +211,6 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    /// Working days late at the customer.
     pub fn late(&self) -> Result<Q, String> {
         let slot = self.arrival.as_ref().map_err(String::clone)?;
         if slot.slack < Q::ZERO {
@@ -255,7 +223,6 @@ impl Outcome {
     }
 }
 
-/// Order `event` in `run`.
 pub fn outcome(plan: &Plan, run: &Run, event: EventId) -> Option<Outcome> {
     let e = plan.events.get(event)?;
     let What::Order {
@@ -294,7 +261,6 @@ pub fn outcome(plan: &Plan, run: &Run, event: EventId) -> Option<Outcome> {
     Some(Outcome { picked, arrival })
 }
 
-/// The working days a line stands idle before the horizon.
 fn idle_within(idle: &[(Q, Option<Q>)], horizon: Q) -> Option<Q> {
     let mut total = Q::ZERO;
     for &(a, b) in idle {
@@ -306,9 +272,6 @@ fn idle_within(idle: &[(Q, Option<Q>)], horizon: Q) -> Option<Q> {
     Some(total)
 }
 
-/// What the scenario costs against the base: the lines' idle days before the horizon at their
-/// idle cost, and each order's extra lateness at its penalty, in minor currency units; and the
-/// parts that cannot be priced, and why.
 pub fn cost(plan: &Plan, base: &Run, scenario: &Run) -> Option<(Q, Vec<String>)> {
     let horizon = Q::int(i128::from(plan.horizon));
     let mut cents = Q::ZERO;
@@ -352,8 +315,6 @@ pub fn cost(plan: &Plan, base: &Run, scenario: &Run) -> Option<(Q, Vec<String>)>
     Some((cents, incomplete))
 }
 
-/// Every node the change at `from` reaches along relations that supply or consume, with the
-/// node it was reached from (D13.6). A relation that merely relates propagates nothing.
 pub fn reached(plan: &Plan, from: Node) -> BTreeMap<Node, Option<Node>> {
     let mut seen = BTreeMap::from([(from, None)]);
     let mut queue = VecDeque::from([from]);
@@ -372,7 +333,6 @@ pub fn reached(plan: &Plan, from: Node) -> BTreeMap<Node, Option<Node>> {
     seen
 }
 
-/// The chain from `to` back to the change it was reached from.
 fn chain(seen: &BTreeMap<Node, Option<Node>>, to: Node) -> Vec<Node> {
     let mut out = vec![to];
     let mut at = to;
@@ -386,7 +346,6 @@ fn chain(seen: &BTreeMap<Node, Option<Node>>, to: Node) -> Vec<Node> {
     out
 }
 
-/// "ships Tue 15 Dec, arrives Thu 17 Dec[, 2.00 working days late]".
 fn said(plan: &Plan, o: &Outcome) -> String {
     let when = |t: Q| plan.calendar.when(t);
     match (&o.arrival, o.picked) {
@@ -406,7 +365,6 @@ fn said(plan: &Plan, o: &Outcome) -> String {
     }
 }
 
-/// "on time", "5.15 working days late" or "unknown".
 fn lateness(o: &Outcome) -> String {
     match o.late() {
         Ok(l) if l.is_positive() => format!("{} working days late", l.fixed(2)),
@@ -415,8 +373,6 @@ fn lateness(o: &Outcome) -> String {
     }
 }
 
-/// A stock before the horizon: "never short, 10 t on Tue 29 Dec" or "out Mon 14 Dec, 2.00
-/// working days at zero, 30 t on Tue 29 Dec".
 fn state(plan: &Plan, key: KeyId, t: &Timeline) -> Option<String> {
     let horizon = Q::int(i128::from(plan.horizon));
     let unit = plan.stocks.get(key)?.unit;
@@ -435,8 +391,6 @@ fn state(plan: &Plan, key: KeyId, t: &Timeline) -> Option<String> {
     })
 }
 
-/// The status line and the lines of the preview of `scenario`. What it proposes goes to
-/// `proposals`; nothing else is written.
 pub fn evaluate(scenario: &Scenario, proposals: &mut Proposals) -> Option<(String, Vec<String>)> {
     let plan = scenario.base().plan();
     let delays = scenario.delays();

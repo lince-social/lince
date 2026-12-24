@@ -1,4 +1,3 @@
-//! The Record, saved-place and live-location visibility editor.
 pub mod model;
 
 use lince_content::bus::MutationId;
@@ -345,7 +344,6 @@ impl Editor {
         });
     }
 
-    /// Mount at most one page of choices. The backend may return hundreds of contacts.
     fn choice_range(
         self: &Rc<Self>,
         w: &mut World,
@@ -690,7 +688,6 @@ impl Editor {
     }
 }
 
-/// Contextual entry points from the Record, location and transfer components.
 pub fn record_controls(w: &mut World, parent: NodeIdx, uid: String, open: fn(&mut World, Target)) {
     let row = crate::parts::row(w, parent);
     for (data, label) in [
@@ -711,10 +708,8 @@ pub fn record_controls(w: &mut World, parent: NodeIdx, uid: String, open: fn(&mu
     }
 }
 
-/// The panel's text size.
 const TEXT: f32 = 15.0;
 
-/// A button of the panel: the accent border, 6 padding, at least 36 high, its 15 px label.
 fn button(
     w: &mut World,
     parent: NodeIdx,

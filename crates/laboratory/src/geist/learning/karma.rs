@@ -1,6 +1,3 @@
-//! Compile the bounded hinge law to a proven Karma program. The prepared
-//! synchronous form uses Karma's exact decimal operations directly. It has no
-//! dependency on demonstrations, an inference runtime or a live Record.
 use super::{Report, package};
 use crate::geist::runtime::{Decision, Motion, Policy, Torque};
 use lince_karma::{
@@ -306,8 +303,6 @@ impl Controller {
         &self.rule
     }
 
-    /// Only describe dependencies after preparing the exact executable.
-    /// A teacher, its weights and demonstrations stay in study history.
     pub fn dependencies(&self) -> serde_json::Value {
         let mut inputs = serde_json::json!({"theta":"rad","omega":"rad/s","active":"boolean"});
         if self.rule.reads_wind_nm {
@@ -330,7 +325,6 @@ impl Controller {
         })
     }
 
-    /// Offline proof evaluator. Candidates remain local recommendations.
     pub fn evaluate(
         &self,
         theta: f64,
@@ -384,8 +378,6 @@ impl Controller {
         }
     }
 
-    /// Checked arithmetic and rounding are shared with the decimal evaluator.
-    /// The prepared binding owns the clock and may decline this proposal.
     pub fn torque(&self, theta: f64, omega: f64, wind: Option<f64>) -> Option<f64> {
         let proportional = self
             .k
@@ -404,8 +396,6 @@ impl Controller {
     }
 }
 
-/// Signed disturbances share one state machine. Quiet time must be
-/// continuous. A reset creates a new instance with an independent clock.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Brace {
     last: Option<u64>,
@@ -445,13 +435,9 @@ pub struct Example {
     pub theta: f64,
     pub omega: f64,
     pub wind_nm: Option<f64>,
-    /// A teacher's Pass is a missing intervention, not a command to zero.
     pub teacher_nm: Option<f64>,
 }
 
-/// Fit the unsaturated portion of a teacher's law by a two-column least
-/// squares solve, then score *all* demonstrations after saturation. Return
-/// no rule when the task cannot be represented by this grammar.
 pub fn distill(
     examples: &[Example],
     use_wind: bool,
@@ -556,9 +542,6 @@ pub(super) fn replay(rule: &Rule, stop: &impl Fn() -> bool) -> Result<Report, St
     assess(&rule.prepare()?, stop)
 }
 
-/// Compile one user edit and measure it without fitting or consulting a teacher.
-/// Keep the requested parameters beside the exact decimal values in the rule.
-/// A physically unsuccessful edit still returns its measurements for comparison.
 pub fn edit(stiffness: f64, damping: f64, sense_wind: bool) -> Result<Report, String> {
     let controller = Controller::new(stiffness, damping, sense_wind)?;
     let mut report = assess(&controller, &|| false)?;

@@ -1,5 +1,3 @@
-//! Read-only catalogue of lumped models. The port vocabulary exists even before
-//! a domain provider registers a model. Each registration owns its evidence.
 pub mod fixtures;
 use std::collections::BTreeMap;
 
@@ -32,8 +30,6 @@ impl Domain {
         Self::Signal,
     ];
 
-    /// At a physical node the across value is shared and incoming through
-    /// values sum to zero. Branch through values are positive from A to B.
     pub fn ports(self) -> Ports {
         let (name, across, through, law) = match self {
             Self::Electrical => (
@@ -294,7 +290,6 @@ fn register_lumped(registry: &mut Registry) {
     }
 }
 
-/// Stage 162: the circuit's heat on its own thermal ladder, in the circuit's group.
 fn register_electrothermal(registry: &mut Registry) {
     const HEATED: Exhibit = Exhibit {
         title: "Heated lamp",
@@ -315,8 +310,6 @@ fn register_electrothermal(registry: &mut Registry) {
     });
 }
 
-/// These are directed signal models. Their runtime providers live above
-/// the network solver, so the Laboratory attaches the executable exhibit.
 fn register_signals(registry: &mut Registry) {
     for (id, name, validity, analyses, evidence) in [
         (

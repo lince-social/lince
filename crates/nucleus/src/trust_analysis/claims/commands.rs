@@ -1,5 +1,3 @@
-//! Profile-claim commands and review commitments.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

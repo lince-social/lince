@@ -1,5 +1,3 @@
-//! Selected terrain is a cell-averaged surface. Cells have equal areas
-//! within one grid. Drainage is recomputed over the complete catchment.
 use super::{Component, Digest, Geometry, World, digest, identity};
 use crate::geist::site::{
     earth::{Densities, Volumes},
@@ -64,8 +62,6 @@ impl Terrain {
         y * self.size[0] + x
     }
 
-    /// Refinement copies each cell's average. Coarsening uses equal area
-    /// weights. Protected boundaries must coincide with the coarser grid.
     pub fn resample(&self, refine: bool) -> Result<Self, String> {
         self.validate()?;
         if (refine && self.heights_m.len() > 1_048_576)
@@ -130,13 +126,11 @@ impl Terrain {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grade {
-    /// New elevations by row-major cell index, in the survey frame.
     pub to_m: BTreeMap<usize, f64>,
     pub expected_terrain: Digest,
     pub material: Component,
     pub density: Densities,
     pub bank: u64,
-    /// A separately reserved source for fills exceeding the excavation.
     pub supplemental: Option<u64>,
     pub fill_location: u64,
     pub pile_location: u64,

@@ -1,19 +1,3 @@
-//! The Record of a program's window (RV73–RV77): a view that makes the window's Record, then
-//! shows it in full under a read-only header of what the program says of its window.
-//!
-//! - **The header** ([`header`]): "Application metadata · read only", "Title: …", "App ID: …"
-//!   (each cut to 1,024 bytes) and "Window: <state>", or "Window: closed or unavailable" once the
-//!   window is gone. It follows the live window through [`Windows`], a store outside every item
-//!   that the Program fills from what the Stage shows; only labels change, so drafts and the
-//!   keyboard are never disturbed (RV73). A view restored in a later run has no live window: it
-//!   shows the title and app id it saved.
-//! - **The Record's creation** (RV77): the view asks for a plain Record titled as the window,
-//!   under an identity fixed when the view was made and saved with it, so a retry — or the view
-//!   restored before the Record came — makes one Record (RC54). Until it exists the view says
-//!   "Creating window Record…", or the failure with "Retry Record creation", and has no query and
-//!   no editors.
-//! - Then the Record's full view in place, as a Record Castle shows the Record it made.
-
 use crate::actions::RecordAction;
 use crate::create;
 use crate::kit;
@@ -31,34 +15,23 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The event that asks for a window's Record view, emitted from the root scope: its payload is
-/// the Stage's window ([`WindowId`]). The Program places the view.
 pub const WINDOW_RECORD: &str = "window-record";
 
 pub const HEADING: &str = "Application metadata · read only";
-/// What "Window:" says of a window the Stage shows, and of one it does not.
 pub const AVAILABLE: &str = "available";
 pub const CLOSED: &str = "closed or unavailable";
 pub const CREATING: &str = "Creating window Record…";
 pub const RETRY: &str = "Retry Record creation";
-/// The Record's title when the program gave its window none.
 pub const UNTITLED: &str = "Window";
-/// A fact of the header shows at most this many bytes (RV73).
 pub const FACT_BYTES: usize = 1_024;
-/// A saved title or app id holds at most this many bytes.
 pub const SAVED_BYTES: usize = 4_096;
 
-/// What a program says of its window, while the Stage shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WindowInfo {
     pub title: Arc<str>,
-    /// Its app id, when the Program knows it.
     pub app_id: Option<Arc<str>>,
 }
 
-/// The windows the Stage shows, by their ids: a store outside every item, one signal per window
-/// a header reads. The Program sets the list whenever it changes ([`Windows::set`]) and a
-/// window's app id when it learns it ([`Windows::set_app`]).
 #[derive(Default)]
 pub struct Windows {
     shown: RefCell<FxHashMap<WindowId, WindowInfo>>,
@@ -75,7 +48,6 @@ impl Windows {
         s
     }
 
-    /// What window `window` is now, none once it is gone: read it with `w.get` to follow it.
     pub fn of(w: &mut World, window: WindowId) -> Signal<Option<WindowInfo>> {
         let store = Windows::store(w);
         if let Some(s) = store.read.borrow().get(&window) {
@@ -88,7 +60,6 @@ impl Windows {
         s
     }
 
-    /// The windows the Stage shows now, each with its title; every other window is gone.
     pub fn set(w: &mut World, list: &[(WindowId, Arc<str>)]) {
         let store = Windows::store(w);
         let next: FxHashMap<WindowId, WindowInfo> = {
@@ -120,7 +91,6 @@ impl Windows {
         *store.shown.borrow_mut() = next;
     }
 
-    /// The app id of a window the Stage shows.
     pub fn set_app(w: &mut World, window: WindowId, app_id: Arc<str>) {
         let store = Windows::store(w);
         let now = {
@@ -138,23 +108,16 @@ impl Windows {
     }
 }
 
-/// A window Record view's settings: plain data the Program saves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowDef {
-    /// The window's Record, once it exists.
     pub record: Option<RecordId>,
-    /// The subscription of its Record view's row.
     pub sub: SubId,
-    /// The Stage's window, in the run the view was opened in; none for a view restored later.
     pub window: Option<WindowId>,
-    /// The title and the app id last seen (saved).
     pub title: Arc<str>,
     pub app_id: Arc<str>,
-    /// The identity its Record is created with (saved until the Record exists).
     pub identity: Arc<str>,
 }
 
-/// How the Record's creation stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Creation {
     Pending,
@@ -164,14 +127,11 @@ enum Creation {
 struct WindowState {
     record: Signal<Option<RecordId>>,
     creation: Signal<Creation>,
-    /// A creation request is on its way.
     sent: Cell<bool>,
-    /// The title and the app id last seen, live or saved.
     seen: RefCell<(Arc<str>, Arc<str>)>,
     identity: Arc<str>,
 }
 
-/// The window views' state and settings, kept apart from their rows.
 #[derive(Default)]
 pub struct WindowStore {
     items: PerItem<WindowState>,
@@ -195,8 +155,6 @@ impl WindowStore {
         })
     }
 
-    /// What a window view saves: its settings with the Record it shows now and the title and app
-    /// id last seen.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<WindowDef> {
         let def = self.defs.borrow().get(&item).cloned()?;
         match self.items.get(w, item) {
@@ -213,7 +171,6 @@ impl WindowStore {
         }
     }
 
-    /// The window a view was opened for in this run.
     pub fn window(&self, item: ItemId) -> Option<WindowId> {
         self.defs.borrow().get(&item).and_then(|d| d.window)
     }
@@ -224,7 +181,6 @@ impl WindowStore {
     }
 }
 
-/// `s` cut to at most `max` bytes, at a character's boundary.
 fn cut(s: &str, max: usize) -> &str {
     if s.len() <= max {
         return s;
@@ -236,7 +192,6 @@ fn cut(s: &str, max: usize) -> &str {
     &s[..end]
 }
 
-/// The header's three facts: the live window's, else what the view saved with the window gone.
 fn facts(live: Option<&WindowInfo>, saved: &(Arc<str>, Arc<str>)) -> [String; 3] {
     let title = live.map_or(&*saved.0, |i| &*i.title);
     let app = live.and_then(|i| i.app_id.as_deref()).unwrap_or(&saved.1);
@@ -250,7 +205,6 @@ fn facts(live: Option<&WindowInfo>, saved: &(Arc<str>, Arc<str>)) -> [String; 3]
     ]
 }
 
-/// The read-only header of a window's Record (RV73) under `parent`.
 fn header(w: &mut World, parent: NodeIdx, st: &Rc<WindowState>, window: Option<WindowId>) {
     let box_ = w.node(
         parent,
@@ -298,7 +252,6 @@ fn header(w: &mut World, parent: NodeIdx, st: &Rc<WindowState>, window: Option<W
     }
 }
 
-/// Asks for the window's Record: one request at a time, always under the view's identity.
 fn create(w: &mut World, st: &Rc<WindowState>) {
     if st.sent.replace(true) {
         return;
@@ -343,7 +296,6 @@ fn create(w: &mut World, st: &Rc<WindowState>) {
     });
 }
 
-/// The view while its Record does not exist (RV77): how the creation stands, and its retry.
 fn waiting(w: &mut World, root: NodeIdx, st: &Rc<WindowState>) {
     let col = w.node(
         root,
@@ -386,7 +338,6 @@ fn waiting(w: &mut World, root: NodeIdx, st: &Rc<WindowState>) {
     });
 }
 
-/// The builder of a window's Record view.
 pub fn view(def: WindowDef, store: Rc<WindowStore>, views: Rc<ViewStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let st = store.state(w, item, &def);

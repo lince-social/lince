@@ -7,11 +7,6 @@ const MAX_MEDIA_TYPE_BYTES: usize = 128;
 const MAX_REFERENCE_NAME_BYTES: usize = 512;
 const MAX_REFERENCE_URI_BYTES: usize = 4096;
 
-/// Validates the ordered message content and its encoded attachments.
-///
-/// # Errors
-///
-/// Returns the first content, attachment encoding, or aggregate size diagnostic.
 pub fn validate(parts: &[MessagePart]) -> Result<(), String> {
     validate_with_attachments(parts, decode_attachment, |_| {})
 }

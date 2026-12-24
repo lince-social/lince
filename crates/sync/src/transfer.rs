@@ -1,13 +1,3 @@
-//! The Program prepares renderer-independent transfer forms and validates each
-//! transition. Editing a field never changes a Transfer before explicit submit.
-//!
-//! The old Transfer Castle (`native/transfer_castle.rs` at `51684cbe`): its own frame (padding 14,
-//! 10 between parts, clipped, no outer scroll); "COMMITMENTS" over "Transfers" with "+ New
-//! transfer", "Use preset…", "Search transfers" and "Refresh"; the controls (Transport, "Trust and
-//! contact paths", All and Mine with their counts, each status with its count, "Sort: …", "List"
-//! or "● Tree", "Acting Person: …" for a local viewer); the four counts on the canvas colour; the
-//! 12 px status; then the commitments board: the list of cards (36 %, scrolling) beside the chosen
-//! transfer's detail (64 %, scrolling). An open form takes the board's place, as the old one did.
 use super::*;
 use lince_controls::dropdown::{self, DropdownDef};
 use lince_presentation_models::transfers as model;
@@ -75,46 +65,33 @@ pub enum Command {
         version: Option<u64>,
         review: Value,
     },
-    /// The Cell's review of settling `occurrence` by `quantity`, kept current while the form is
-    /// open (the old "transfer_settlement_preview" subscription): its newest row, as data.
     SettlementPreview {
         occurrence: String,
         quantity: f64,
     },
-    /// The Cell's review of completing the claims of `occurrences` in `transfer` at once (the old
-    /// "transfer_bulk_completion_preview" subscription).
     BulkCompletionPreview {
         transfer: String,
         occurrences: Vec<String>,
     },
 }
-/// The old Castle's sizes: the caption over the title, the title, the summary's numbers, the
-/// small lines, the empty detail's sentence.
 const CAPTION: f32 = 10.;
 const TITLE: f32 = 22.;
 const NUMBER: f32 = 24.;
 const SMALL: f32 = 12.;
 const DETAIL: f32 = 15.;
-/// Transfers a page of the list, as the old.
 const PAGE: usize = 30;
-/// The old list's and detail's padding, a card's padding, between a card's lines, a tree level's
-/// indent, the search field's width.
 const WELL_PAD: f32 = 6.;
 const CARD_PAD: f32 = 12.;
 const CARD_GAP: f32 = 5.;
 const INDENT: f32 = 12.;
 const SEARCH_W: f32 = 200.;
-/// What "Trust and contact paths" does: the Program places a Trust Sand (the old `OpenHere`).
 pub struct OpenTrust(pub Rc<dyn Fn(&mut W)>);
-/// Asks for a Trust Castle opened for `opening` (the old Trust controls given a subject: a claim,
-/// an Organ's permitted Transfer experience, its owner identity); the Program adds it focused.
 pub fn open_trust_for(w: &mut W, opening: &lince_trust::Opening) {
     let text: Arc<str> = opening.to_text().into();
     let (name, root) = (w.rt.event_name(lince_trust::OPEN), w.rt.root());
     w.emit(root, name, Rc::new(text));
 }
 
-/// The Castle's state, shared by the board, the detail and the form.
 #[derive(Clone)]
 pub(crate) struct Ctx {
     panel: Rc<Panel>,
@@ -123,21 +100,13 @@ pub(crate) struct Ctx {
     form: Signal<Value>,
     editors: Signal<Vec<(usize, Node)>>,
     person: Signal<String>,
-    /// The detail's sections opened or closed against their default (the old `expanded`).
     expanded: Signal<Vec<String>>,
-    /// Whose view the field preview shows (None: no preview; Some(None): the public's).
     viewer: Signal<Option<Option<String>>>,
     result: Signal<Arc<str>>,
     outcome: Signal<Value>,
-    /// The Program's forms for the chosen transfer (outcomes, receipt sharing, activation).
     offered: Signal<Vec<Value>>,
-    /// Records found for a reference field, by the field's place.
     picks: Signal<(usize, Vec<Value>)>,
-    /// The occurrences chosen for one review of their completion claims (the old
-    /// `selected_occurrences`).
     bulk: Signal<Vec<String>>,
-    /// The review asked of the Cell for the open settlement or bulk completion (Null: none), and
-    /// its newest answer (the old `preview_request` and `preview`).
     review: Signal<Value>,
     preview: Signal<Value>,
     query: Signal<String>,
@@ -149,8 +118,6 @@ pub(crate) struct Ctx {
     page: Signal<usize>,
 }
 impl Ctx {
-    /// The Person acting here: the chosen one for a local viewer, else the viewer (the old
-    /// `person_ref`).
     fn person(&self, w: &mut W) -> String {
         let data = w.untrack(|w| w.get(self.snap));
         let viewer = &data["context"]["viewer"];
@@ -163,7 +130,6 @@ impl Ctx {
     fn say(&self, w: &mut W, s: &str) {
         w.set(self.panel.status, s.into());
     }
-    /// Opens `f` unless a form is open (the old `ui::open`).
     fn open(&self, w: &mut W, f: Form) {
         if w.peek(self.form).is_some_and(|v| !v.is_null()) {
             return self.say(w, "Save or cancel the open form first");
@@ -171,7 +137,6 @@ impl Ctx {
         w.set(self.viewer, None);
         w.set(self.form, encode(f));
     }
-    /// "+ New transfer" or a preset (the old `Command::New`).
     fn compose(&self, w: &mut W, preset: &str) {
         let ctx = w.untrack(|w| w.get(self.snap))["context"].clone();
         if !model::capability(&ctx, "create") {
@@ -183,8 +148,6 @@ impl Ctx {
         let who = self.person(w);
         self.open(w, model::composer(&who, preset));
     }
-    /// Asks the Cell for the exact review of `f`, a settlement or a bulk completion, and keeps
-    /// `f` as the open form (the old `request_preview`): the earlier review goes.
     fn ask_review(&self, w: &mut W, f: Form) {
         let mut ask = if f.data["action"] == "complete-transfer-occurrence-claims-bulk" {
             json!({"transfer":w.untrack(|w|w.get(self.selected)),"occurrences":w.untrack(|w|w.get(self.bulk))})
@@ -207,8 +170,6 @@ impl Ctx {
         w.set(self.form, encode(f));
         w.set(self.review, ask);
     }
-    /// "Review selected completion claims" (the old `bulk`): a form for the chosen occurrences,
-    /// its review asked at once.
     fn bulk_review(&self, w: &mut W) {
         if w.untrack(|w| w.get(self.bulk)).is_empty() {
             return self.say(w, "Select occurrences in this branch first");
@@ -221,7 +182,6 @@ impl Ctx {
         self.ask_review(w,Form::action("Review selected completion claims",json!({"action":"complete-transfer-occurrence-claims-bulk","person":who,"items":[],"review_token":""})));
     }
 }
-/// Whether `form` waits for the Cell's review before it is confirmed (the old `Footer::Preview`).
 pub(crate) fn reviewable(form: &Value) -> bool {
     form["mode"] != "reviewed"
         && matches!(
@@ -229,7 +189,6 @@ pub(crate) fn reviewable(form: &Value) -> bool {
             Some("settle-transfer-occurrence" | "complete-transfer-occurrence-claims-bulk")
         )
 }
-/// A form as the editor keeps it: a wizard's fields made for its step, the review's summary.
 pub(crate) fn encode(mut f: Form) -> Value {
     if f.step.is_some() {
         model::fields::composer_fields(&mut f);
@@ -257,7 +216,6 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut W, root: Node) {
     });
     build(p, w, root, snap, generation);
 }
-/// The Castle over `snap`, the Program's transfers; "Refresh" counts `generation` up.
 fn build(
     p: &Rc<Panel>,
     w: &mut W,
@@ -576,7 +534,6 @@ fn build(
     ctx
 }
 
-/// The old counts: All and Mine over every transfer, each status within Mine when it is chosen.
 fn counts(all: &[Value], mine: bool) -> (usize, usize, [usize; 7]) {
     let mut counts = [0; 7];
     let mut own = 0;
@@ -592,8 +549,6 @@ fn counts(all: &[Value], mine: bool) -> (usize, usize, [usize; 7]) {
     (all.len(), own, counts)
 }
 
-/// The controls: Transport, "Trust and contact paths", All and Mine, each status, "Sort: …",
-/// "List" or "● Tree", and for a local viewer "Acting Person: …".
 fn controls(ctx: &Ctx, w: &mut W, root: Node) {
     let row = look::wrap_row(w, root);
     let c = ctx.clone();
@@ -754,8 +709,6 @@ fn controls(ctx: &Ctx, w: &mut W, root: Node) {
     });
 }
 
-/// The four counts, each on the canvas colour, 23 % of the row, padding 10: a 12 px caption over
-/// a 24 px number.
 fn summary(ctx: &Ctx, w: &mut W, root: Node) {
     let row = look::row(w, root, look::COLUMN_GAP);
     let c = ctx.clone();
@@ -788,8 +741,6 @@ fn summary(ctx: &Ctx, w: &mut W, root: Node) {
     });
 }
 
-/// The commitments board: the list of cards (36 %) beside the detail (64 %), each scrolling with
-/// padding 6 and 8 between its parts.
 fn board(ctx: &Ctx, w: &mut W, place: Node) {
     let body = w.node(
         place,
@@ -856,9 +807,6 @@ fn board(ctx: &Ctx, w: &mut W, place: Node) {
     });
 }
 
-/// The list: a card per transfer (its title at 14 px; its status and revision, parties, promises
-/// and occurrences at 12 px; "Awaiting your response"), indented by its depth in the tree, thirty a
-/// page with "Previous", "page / pages" and "Next".
 #[allow(clippy::too_many_arguments)]
 fn cards(
     ctx: &Ctx,
@@ -1110,8 +1058,6 @@ mod tests {
         assert!(d.find(Role::Button, "Previous journeys").is_none());
     }
 
-    /// The board shows the old card, the detail its heading, facts and sections, and an action
-    /// opens its form in the board's place with the old footer; "Cancel" brings the board back.
     #[test]
     fn the_board_shows_cards_detail_and_an_open_form_in_its_place() {
         let kept = Rc::new(RefCell::new(None::<(Signal<Value>, Ctx)>));
@@ -1169,9 +1115,6 @@ mod tests {
         );
     }
 
-    /// An occurrence's bulk selection and "Review selected completion claims", and "Review
-    /// settlement" with the Cell's review asked by "Refresh review" and used by "Use this review",
-    /// as the old.
     #[test]
     fn settlement_and_bulk_completion_wait_for_the_cells_review() {
         let kept = Rc::new(RefCell::new(None::<(Signal<Value>, Ctx)>));

@@ -1,16 +1,3 @@
-//! 01-project, the native authoring route: every view attached to one session shows the selected
-//! source, the revision and the save state, and all of them read one answer.
-//!
-//! The expected answers are not asked of the code under test. The revision, the entry and the
-//! member count come from the written archive's `manifest.json`, read with the `zip` crate and
-//! untyped JSON; the digest is a SHA-256 computed here over the exact bytes written. The entry a
-//! new circuit opens on is the KiCad project file named after the project, as `Package.lingua`
-//! sets `entry` for a new circuit.
-//!
-//! The interface renders exactly these answers (`driver/ailuros_project/status.rs`), and the
-//! bundled case `ailuros_project_views` drives two placed views of one session through the
-//! installed controls.
-
 use std::io::Read;
 
 use lince_ailuros_package::Limits;
@@ -24,7 +11,6 @@ use lince_ailuros_project::{ProjectId, RevisionId};
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 
-/// The root manifest of written archive bytes, read without the package reader.
 fn manifest(bytes: &[u8]) -> serde_json::Value {
     let mut archive =
         zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).expect("a ZIP container");
@@ -37,7 +23,6 @@ fn manifest(bytes: &[u8]) -> serde_json::Value {
     serde_json::from_str(&text).expect("a JSON manifest")
 }
 
-/// Lowercase hexadecimal SHA-256 of `bytes`.
 fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()

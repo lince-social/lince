@@ -1,15 +1,3 @@
-//! The live heap by the thread that allocated it (`--features heap-audit`, the memory audit,
-//! P-57): every Rust allocation carries a small header naming its thread's slot, so the bytes it
-//! holds are counted against that thread until they are freed, whichever thread frees them. A
-//! scope ([`scope`]) counts what one piece of the Program's own code allocates (the fonts) apart
-//! from its thread. Allocations made from C (the GPU driver, SQLite, libxkbcommon) do not pass
-//! through here: they are the allocator's in-use total less what this counts.
-//!
-//! An audit build only: the header costs 16 bytes an allocation (more for larger alignments), and
-//! [`report`] says how much. Without the feature, [`report`] is empty and [`scope`] runs its body.
-
-/// The live heap by thread name (and by scope), largest first, with the headers' cost; `null`
-/// without the feature (the memory audit reads it, `--features measure`).
 #[cfg(feature = "measure")]
 pub fn report() -> serde_json::Value {
     #[cfg(feature = "heap-audit")]
@@ -22,8 +10,6 @@ pub fn report() -> serde_json::Value {
     }
 }
 
-/// Rust payload bytes live at the mark and the high water since the preceding
-/// mark. The process RSS and C/GPU allocations are accounted for separately.
 pub(crate) fn interval() -> Option<(usize, usize)> {
     #[cfg(feature = "heap-audit")]
     {
@@ -35,8 +21,6 @@ pub(crate) fn interval() -> Option<(usize, usize)> {
     }
 }
 
-/// Live payload and high-water bytes since the previous mark for just this
-/// owner. Looking at one scope never resets the enclosing process peak.
 pub(crate) fn scope_interval(name: &'static str) -> Option<(usize, usize)> {
     #[cfg(feature = "heap-audit")]
     {
@@ -49,7 +33,6 @@ pub(crate) fn scope_interval(name: &'static str) -> Option<(usize, usize)> {
     }
 }
 
-/// Runs `f` with what it allocates counted under `name` instead of the calling thread's name.
 pub fn scope<R>(name: &'static str, f: impl FnOnce() -> R) -> R {
     #[cfg(feature = "heap-audit")]
     {
@@ -72,18 +55,13 @@ mod counting {
     use std::cell::Cell;
     use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 
-    /// Slots for thread names and scopes; the last one takes what does not fit.
     const SLOTS: usize = 128;
     const OTHER: u8 = (SLOTS - 1) as u8;
-    /// A thread whose slot is not known yet.
     const UNSET: u8 = u8::MAX;
-    /// The header before each block: at least this, and the block's alignment when larger.
     const HEADER: usize = 16;
 
-    /// The 16 bytes of each slot's name (a thread's name is at most 15 bytes), 0 for a free slot.
     static NAMES: [[AtomicU64; 2]; SLOTS] =
         [const { [AtomicU64::new(0), AtomicU64::new(0)] }; SLOTS];
-    /// Slots taken so far.
     static TAKEN: AtomicUsize = AtomicUsize::new(0);
     static LIVE: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
     static HIGH: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
@@ -127,17 +105,9 @@ mod counting {
         (current, peak.max(current))
     }
 
-    /// The size of a glibc thread arena's heap: each starts at an address aligned to it.
     const ARENA_HEAP: usize = 64 << 20;
-    /// [`heap_of`] for a block of the main arena (`[heap]`) and for a block mapped on its own
-    /// (at or above the allocator's mmap threshold, in no arena).
     const MAIN: usize = 0;
     const MAPPED: usize = 1;
-    /// Every (glibc heap, slot) pair a Rust block was made in, in the order first seen, with the
-    /// live bytes of that pair's blocks (P-57's split of the C heap by thread): a thread's C
-    /// allocations come from the same arena as its Rust ones, and an arena a thread left at its
-    /// exit is taken by the next new thread, so a heap's pairs name every thread that used it and
-    /// the Rust bytes it holds of each. A key is `(heap << 8 | slot) + 1`, 0 while unwritten.
     const PAIRS: usize = 1024;
     const NO_PAIR: u16 = u16::MAX;
     static PAIR_KEY: [AtomicU64; PAIRS] = [const { AtomicU64::new(0) }; PAIRS];
@@ -145,16 +115,10 @@ mod counting {
     static PAIRS_TAKEN: AtomicUsize = AtomicUsize::new(0);
 
     thread_local! {
-        /// This thread's slot (or its scope's while one runs).
         static SLOT: Cell<u8> = const { Cell::new(UNSET) };
-        /// The last pair this thread looked up, with its key.
         static LAST_PAIR: Cell<(u64, u16)> = const { Cell::new((0, NO_PAIR)) };
     }
 
-    /// The glibc heap a block the system allocator just returned lies in: [`MAPPED`], [`MAIN`], or
-    /// the start of the thread arena's heap that holds it. glibc keeps each chunk's size word, with
-    /// its flag bits (0x2 mapped on its own, 0x4 a thread arena's), in the 8 bytes before the
-    /// pointer it hands out.
     fn heap_of(raw: *mut u8) -> usize {
         // SAFETY: `raw` is a block glibc's allocator returned (the System allocator is glibc's
         // here: the jemalloc feature cannot be built with this one), so the chunk's size word is
@@ -169,8 +133,6 @@ mod counting {
         }
     }
 
-    /// The pair of `slot` and `heap`: found, or added (pairs are never given back); [`NO_PAIR`]
-    /// once the table is full.
     fn pair_of(slot: u8, heap: usize) -> u16 {
         let key = (((heap as u64) << 8) | u64::from(slot)) + 1;
         if let Ok(Some(p)) = LAST_PAIR.try_with(|c| {
@@ -209,7 +171,6 @@ mod counting {
         }
     }
 
-    /// The slot of a name: found, or taken (slots are never given back).
     fn slot_of(name: [u8; 16]) -> u8 {
         let words = [
             u64::from_ne_bytes(name[..8].try_into().unwrap_or_default()),
@@ -249,8 +210,6 @@ mod counting {
         out
     }
 
-    /// The calling thread's slot, found by its name on its first allocation. Reading the name
-    /// allocates: meanwhile the thread counts as OTHER, so the allocator is not entered again.
     fn current() -> u8 {
         SLOT.try_with(|s| {
             let v = s.get();
@@ -277,7 +236,6 @@ mod counting {
         r
     }
 
-    /// The header's size for a block of this alignment.
     fn header(align: usize) -> usize {
         align.max(HEADER)
     }
@@ -391,7 +349,6 @@ mod counting {
     #[global_allocator]
     static ALLOC: Counting = Counting;
 
-    /// The name of slot `i`.
     fn slot_name(i: usize) -> String {
         if i == OTHER as usize {
             return "(other)".to_string();
@@ -407,8 +364,6 @@ mod counting {
             .into_owned()
     }
 
-    /// A heap as the report names it: `main`, `mapped`, or its start in hex (as the audit's
-    /// `arenas_kib` names a thread arena's heap).
     fn heap_name(heap: usize) -> String {
         match heap {
             MAIN => "main".to_string(),
@@ -527,9 +482,6 @@ mod counting {
             assert!(in_pairs("audit-test") < 4 << 20, "and out of its pairs");
         }
 
-        /// A small block lies in its thread's arena (neither the main heap nor a block of its
-        /// own); grown to 40 MiB (above the most glibc's mmap threshold ever grows to, 32 MiB) it
-        /// is mapped on its own and its bytes move to that pair; freed, they leave it.
         #[test]
         fn pairs_follow_a_block_across_heaps() {
             let t = std::thread::Builder::new()

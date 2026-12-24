@@ -1,5 +1,3 @@
-//! A project draft is inert. An archive save takes it along like other
-//! editable sources. No picker grant, external path or share consent travels.
 use super::*;
 use crate::driver::ailuros_project::{Ask, apply_edit, pick, studies};
 use lince_ailuros_project::session::Edit as ProjectEdit;

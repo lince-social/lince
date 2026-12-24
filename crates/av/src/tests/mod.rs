@@ -1,8 +1,3 @@
-//! Players driven by a test: time is a virtual clock that moves only when the test moves it
-//! (the media thread reads the same clock), and the Stage's side is played by
-//! `exchange::double::Screen`. What is shown at each presented frame is therefore exact,
-//! whatever the machine's load; only "has the thread finished?" is waited for.
-
 mod gif_player;
 mod video_player;
 
@@ -17,7 +12,6 @@ use std::time::{Duration, Instant};
 
 pub(crate) const MS: MediaNs = 1_000_000;
 
-/// A directory for a test's files, removed with it.
 pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
@@ -63,7 +57,6 @@ fn overlapping_video_fixtures_never_share_or_remove_each_others_files() {
     assert_eq!(std::fs::read(path).unwrap(), b"one");
 }
 
-/// A source being played, the screen that shows it, and the clock both read.
 pub(crate) struct Rig {
     pub player: Player,
     pub screen: Screen,
@@ -103,7 +96,6 @@ impl Rig {
         self.screen.source.stats()
     }
 
-    /// Lets the media thread finish what it has to do.
     pub fn settle(&mut self) {
         assert!(
             self.player.settle(Duration::from_secs(60)),
@@ -111,26 +103,21 @@ impl Rig {
         );
     }
 
-    /// A frame is presented now; then the media thread does what follows from it.
     pub fn frame(&mut self) -> Option<MediaNs> {
         let pts = self.screen.frame(self.clock.now());
         self.settle();
         pts
     }
 
-    /// Frames are presented, time standing still, until one is latched (a frame that waits for
-    /// memory to come back comes with the second or third).
     pub fn next(&mut self) -> Option<MediaNs> {
         (0..4).find_map(|_| self.frame())
     }
 
-    /// Time moves on by `ms`, and a frame is presented.
     pub fn step(&mut self, ms: i64) -> Option<MediaNs> {
         self.clock.advance((ms * MS) as u64);
         self.frame()
     }
 
-    /// Waits, in real time, for something another thread or process does.
     pub fn until(&mut self, what: &str, mut done: impl FnMut(&mut Rig) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(60);
         while !done(self) {
@@ -139,7 +126,6 @@ impl Rig {
         }
     }
 
-    /// The source was opened: what it is.
     pub fn ready(&mut self) -> Info {
         let mut info = None;
         self.until("the source to open", |rig| {
@@ -154,7 +140,6 @@ impl Rig {
         info.expect("the source's description")
     }
 
-    /// The source failed: why.
     pub fn failed(&mut self) -> crate::Error {
         let mut error = None;
         self.until("the source to fail", |rig| {

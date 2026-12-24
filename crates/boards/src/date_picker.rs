@@ -1,22 +1,3 @@
-//! The date picker of a Record's date fields (C58–C69): a "▦" button beside a start or due date
-//! field opens a 360 × 400 month popup above everything it overlaps (a popup of the shared
-//! controls, pinned by the Stage below the field or above it without room), with the calendar's
-//! header and year and month choosers, the two fields' buttons, the Record's period highlighted,
-//! and day buttons that write the edited field.
-//!
-//! **Changed from the earlier date picker** (PARITY C): a day click writes the field with `World::mutate`, so
-//! the date shows at once in the field and in every calendar, saves may overlap and the two
-//! "Wait…" refusals go; a refusal brings the old date back, its reason in the popup (C65, C66).
-//! The popup and its field form one boundary: no event leaves it (C67 changed). It is not a canvas
-//! item (C69). Hosts reach it through the Program (`set_ext`, as the assertion editor, B-45).
-//!
-//! The backend places a date on the field: a date written to a field that holds a timestamp keeps
-//! its local time on the new day (the adapter's rule, DECISIONS B-52).
-//!
-//! **A day for its host** ([`date_choice`], B-61): the same popup for a field whose Record does not
-//! exist yet (Records' creation form): it opens on the day the host gives, gives the day clicked
-//! back to the host and closes; nothing is written.
-
 use crate::calendar;
 use crate::date::{
     civil_from_days, days_from_civil, days_in_month, iso, month_index, month_of_index, weekday,
@@ -53,7 +34,6 @@ const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 pub const END_BEFORE_START: &str = "End is before start";
 pub const START_AFTER_END: &str = "Start is after end";
 
-/// Which date field a picker edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DateEnd {
     Start,
@@ -69,7 +49,6 @@ impl DateEnd {
     }
 }
 
-/// What a field holds: a day, nothing, or text that is not a date.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Held {
     Empty,
@@ -89,12 +68,9 @@ fn held(w: &mut World, record: RecordId, f: Option<FieldId>) -> Held {
     }
 }
 
-/// The day a host keeps, read when the popup opens and while it shows.
 pub type Current = Rc<dyn Fn(&mut World) -> Option<i32>>;
-/// What a host does with the day clicked (days since 1970-01-01).
 pub type Chosen = Rc<dyn Fn(&mut World, i32)>;
 
-/// What a picker edits: a Record's date fields, or a day its host keeps.
 #[derive(Clone)]
 enum Target {
     Record {
@@ -108,23 +84,18 @@ enum Target {
     },
 }
 
-/// One picker's state, made when it opens.
 struct Picker {
     target: Target,
     which: Signal<DateEnd>,
-    /// The shown month, as a month index.
     month: Signal<i32>,
-    /// "month", "year" or neither (C62's choosers).
     chooser: Signal<Option<bool>>,
     note: Signal<Arc<str>>,
     saving: Signal<bool>,
     today: i32,
-    /// A host's day choice closes this popup.
     item: lince_content::vocab::ItemId,
 }
 
 impl Picker {
-    /// What field `end` holds (a host keeps one day, shown as the start).
     fn held(&self, w: &mut World, end: DateEnd) -> Held {
         match &self.target {
             Target::Record { record, start, due } => held(
@@ -140,7 +111,6 @@ impl Picker {
     }
 }
 
-/// A "▦" button opening the picker of `record`'s dates on the `which` field (C58).
 pub fn date_button(w: &mut World, parent: NodeIdx, record: RecordId, which: DateEnd) -> NodeIdx {
     let name = match which {
         DateEnd::Start => "Choose start date",
@@ -157,16 +127,11 @@ pub fn date_button(w: &mut World, parent: NodeIdx, record: RecordId, which: Date
     b
 }
 
-/// Opens the picker for control `anchor` (C59, C60): one per Record row; opening it from either
-/// field shows that field's month, or the current month.
 pub fn open(w: &mut World, anchor: NodeIdx, record: RecordId, which: DateEnd) {
     let (start, due) = (w.schema.id("start_date"), w.schema.id("due_date"));
     show(w, anchor, Target::Record { record, start, due }, which);
 }
 
-/// A "▦" button named `name` that opens the month popup on the day `current` gives (else this
-/// month) and gives the day clicked to `chosen`, then closes (B-61): the picker of a field whose
-/// Record does not exist yet, reached by its host through the Program as [`date_button`] is.
 pub fn date_choice(
     w: &mut World,
     parent: NodeIdx,
@@ -193,7 +158,6 @@ pub fn date_choice(
     b
 }
 
-/// Opens the popup of `target` for control `anchor`, on the edited field's month or this one.
 fn show(w: &mut World, anchor: NodeIdx, target: Target, which: DateEnd) {
     let today = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -363,7 +327,6 @@ fn named(
     calendar::named_button(w, parent, move |_| label.into(), name, f);
 }
 
-/// The month chooser (C39).
 fn months(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     let row = calendar::button_row(w, body);
     for (i, name) in MONTHS.iter().enumerate() {
@@ -376,7 +339,6 @@ fn months(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     }
 }
 
-/// The year chooser (C40): 12 years from the shown one, within 1–9999.
 fn years(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     let row = calendar::button_row(w, body);
     let (y0, m) = month_of_index(w.untrack(|w| w.peek(p.month)).unwrap_or(0));
@@ -397,7 +359,6 @@ fn years(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     }
 }
 
-/// The month (C62, C64): weekdays, then 6 weeks of day buttons; the Record's period highlighted.
 fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     let days = kit::row(w, body, 0.0);
     for d in WEEKDAYS {
@@ -488,8 +449,6 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     }
 }
 
-/// A day click (C65, C66 changed): the edited field takes the day at once; a start after the end
-/// or an end before the start is refused, in the popup.
 fn choose(w: &mut World, p: &Rc<Picker>, d: i32) {
     let (record, start, due) = match &p.target {
         Target::Record { record, start, due } => (*record, *start, *due),

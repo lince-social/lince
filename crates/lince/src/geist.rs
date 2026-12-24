@@ -1,5 +1,3 @@
-//! Local operator command. Requests have the same wire shape as the
-//! authenticated Facade and the Laboratory composer.
 use nucleus::geist::Request;
 use serde_json::json;
 use std::io::{self, BufRead, Write};

@@ -1,22 +1,3 @@
-//! The most-recently-used switcher, and showing an element or window on request (design: `01`
-//! "Layouts"; DECISIONS.md DS-89).
-//!
-//! The Stage keeps the order in which elements and program windows last had the keyboard. The
-//! switcher's commands step through the elements and windows of every canvas workspace in that
-//! order — the ones never used after them, in stacking order — and showing the chosen one
-//! ([`Stage::activate`]) brings it back from wherever it is: minimised, a parked scratch item, a
-//! compact group's waiting member, another workspace, a column scrolled out of view.
-//!
-//! - **A session** opens when a switcher command is run by a chord with `Ctrl`, `Alt` or the logo
-//!   key held: the list is fixed, each further command (or arrow key) moves the choice, and the
-//!   release of a held modifier — or `Return` or `space` — shows the chosen one; `Escape` ends it
-//!   with nothing changed. While it is open the Stage takes every key. Run with no such modifier
-//!   held (a button, the palette), the command switches at once.
-//! - **The list is an ordinary element's to show** (`05u` #38): Content hears the session
-//!   (`UiEvent::Switcher`) and the Stage runs it whether or not anything shows it.
-//! - **Cost**: one small list reordered at a focus change; a pass over the canvas workspaces'
-//!   rows when a session opens; nothing otherwise.
-
 use crate::host::Host;
 use crate::shell::placements::{Authority, ContentRef, Row, pl_flags};
 use crate::stage::Stage;
@@ -24,10 +5,8 @@ use lince_scene::PlacementFlags;
 use lince_wire::{Keysym, Mods, Placed, SwitchEntry, SwitcherEvent, UiEvent};
 use std::collections::HashSet;
 
-/// How many rows the order of use remembers.
 const REMEMBERED: usize = 256;
 
-/// The modifiers that hold a session open.
 const HOLD: u32 = Mods::CTRL | Mods::ALT | Mods::SUPER;
 
 mod keys {
@@ -41,29 +20,22 @@ mod keys {
     pub const DOWN: u32 = 0xff54;
 }
 
-/// An open session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Session {
     pub entries: Vec<Row>,
     pub selected: usize,
-    /// The modifiers whose release ends it.
     pub hold: u32,
 }
 
-/// The order of use and the session.
 #[derive(Debug, Default)]
 pub(crate) struct Recent {
-    /// Rows that had the keyboard, the latest first.
     pub order: Vec<Row>,
     pub session: Option<Session>,
-    /// The modifiers of the chord that is running a command now (none for a request).
     pub chord: u32,
-    /// An entry left the open session since Content last heard its list.
     pub changed: bool,
 }
 
 impl Recent {
-    /// `row` has the keyboard now: it is the latest.
     pub fn used(&mut self, row: Row) {
         if self.order.first() == Some(&row) {
             return;
@@ -73,7 +45,6 @@ impl Recent {
         self.order.truncate(REMEMBERED);
     }
 
-    /// Row `row` went back to the table.
     pub fn forget(&mut self, row: Row) {
         self.order.retain(|&r| r != row);
         if let Some(s) = &mut self.session
@@ -88,7 +59,6 @@ impl Recent {
     }
 }
 
-/// The entry `step` places after `at` among `n`, round the list.
 fn stepped(at: usize, n: usize, back: bool) -> usize {
     if n == 0 {
         return 0;
@@ -97,11 +67,6 @@ fn stepped(at: usize, n: usize, back: bool) -> usize {
 }
 
 impl<H: Host> Stage<H> {
-    /// Whether the switcher lists `row`: an element or a program window of a canvas workspace —
-    /// not a card (its owner's), a graph body, a tab strip, anything pinned to the screen (always
-    /// at hand) or that ignores input — that shows, or that showing it would bring back
-    /// (minimised, a parked scratch item, a compact group's waiting member). An element a drawn
-    /// Area made a body is still the user's element (DS-130).
     pub(crate) fn switch_target(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
@@ -132,8 +97,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The switcher's entries now: by last use, then the rest of each canvas workspace from the
-    /// top of its stacking order.
     fn switch_entries(&self) -> Vec<Row> {
         let mut seen: HashSet<Row> = HashSet::new();
         let mut out: Vec<Row> = Vec::new();
@@ -164,7 +127,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// Keyboard focus came to `to`: it is the latest used.
     pub(crate) fn recent_used(&mut self, to: crate::input::route::Target) {
         let row = match to {
             crate::input::route::Target::Native(item) => self.item_row(item),
@@ -176,9 +138,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `SWITCH_RECENT` (`back`: `SWITCH_RECENT_BACK`): steps the open session; else, run by a
-    /// chord with a holding modifier, opens one with the entry after (before) the one with the
-    /// keyboard chosen — the latest used when nothing has it; else switches to that entry at once.
     pub(crate) fn switch_recent(&mut self, back: bool) {
         if self.shell.recent.session.is_some() {
             self.switcher_step(back);
@@ -208,8 +167,6 @@ impl<H: Host> Stage<H> {
         self.switcher_told();
     }
 
-    /// Content hears the open session's list and choice (`Opened`: at its start, and again as a
-    /// refresh when its entries changed).
     fn switcher_told(&mut self) {
         let Some(s) = &self.shell.recent.session else {
             return;
@@ -227,9 +184,6 @@ impl<H: Host> Stage<H> {
         }));
     }
 
-    /// Once a turn while a session is open (one test while none is): an entry that went, or that
-    /// can no longer be shown, leaves the session — the choice stays on its entry when that one
-    /// remains — and Content hears the list again; a session left with no entry ends.
     pub(crate) fn switcher_tick(&mut self) {
         let Some(s) = &self.shell.recent.session else {
             return;
@@ -257,7 +211,6 @@ impl<H: Host> Stage<H> {
         self.switcher_told();
     }
 
-    /// The open session's choice moves one entry on (back).
     fn switcher_step(&mut self, back: bool) {
         let Some(s) = &mut self.shell.recent.session else {
             return;
@@ -270,7 +223,6 @@ impl<H: Host> Stage<H> {
         self.send_ui(UiEvent::Switcher(SwitcherEvent::Moved { selected }));
     }
 
-    /// Ends the open session: with `commit` the chosen entry is shown and takes the keyboard.
     pub(crate) fn switcher_end(&mut self, commit: bool) {
         let Some(s) = self.shell.recent.session.take() else {
             return;
@@ -287,10 +239,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A key while a session is open (`None`: no session). The release of a held modifier,
-    /// `Return` or `space` end it with its choice, `Escape` without; the arrows step it; a chord
-    /// bound to a switcher command goes on to the table (`Some(false)`); every other key is
-    /// swallowed (`Some(true)`).
     pub(crate) fn switcher_key(
         &mut self,
         keysym: Keysym,
@@ -334,8 +282,6 @@ impl<H: Host> Stage<H> {
         ))
     }
 
-    /// Shows element or window `target` and gives it the keyboard (`ShellRequest::Activate`; the
-    /// Program, for a window list): an open switcher session ends first, with nothing chosen.
     pub fn activate(&mut self, target: Placed) {
         self.switcher_end(false);
         match self.placed_row(target) {
@@ -344,10 +290,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Row `row` is shown and takes the keyboard: no longer minimised (saved when its flags are
-    /// the scene's), a parked scratch item called, its workspace shown on the output with the
-    /// pointer when no output shows it, a compact group's waiting member made the shown one, its
-    /// column scrolled into view, the camera following.
     pub(crate) fn activate_row(&mut self, row: Row) {
         let Some(to) = self.target_of(row) else {
             return;

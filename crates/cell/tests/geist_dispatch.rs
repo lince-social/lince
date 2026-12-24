@@ -1,5 +1,3 @@
-//! Register the same worker as the application before creating any runtime.
-//! The acceptance runner invokes this program once, dedicated to one case.
 #![recursion_limit="256"]
 #[cfg(target_os="linux")]
 #[path="../../engine/tests/support/karma.rs"]

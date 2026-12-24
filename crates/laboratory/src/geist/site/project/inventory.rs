@@ -1,6 +1,3 @@
-//! Bind independently weighed stock to existing editable models without
-//! manufacturing a camera observation. Follow a lot through every cut,
-//! transformation, reservation and installation in the private branch.
 use super::{Component, Digest, Inventory, Origin, StockRef, Weighing, World, digest};
 use crate::geist::site::stock::{Boundary, Location, Lot, Portion};
 use serde::{Deserialize, Serialize};
@@ -11,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct ModelReading {
     pub part: u64,
     pub revision: u64,
-    /// Select a lot supplied once in Inventory.loose.
     pub lot: u64,
     pub evidence: Digest,
 }
@@ -59,8 +55,6 @@ pub struct LotEvent {
     pub until_s: u64,
     pub boundary: Boundary,
     pub inputs: Vec<Portion>,
-    /// Only edges belonging to this material family. A joint operation
-    /// can also have independent inputs and outputs outside the selection.
     pub products: BTreeMap<u64, Vec<Portion>>,
     pub destinations: BTreeMap<u64, u64>,
 }
@@ -72,7 +66,6 @@ pub struct LotHistory {
     pub ledger_revision: u64,
     pub origins: Vec<u64>,
     pub destinations: Vec<u64>,
-    /// Includes intermediate and fully consumed lots and sibling offcuts.
     pub records: BTreeMap<u64, LotRecord>,
     pub locations: BTreeMap<u64, Location>,
     pub events: Vec<LotEvent>,

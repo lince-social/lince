@@ -1,25 +1,3 @@
-//! The Showoff's parts board in two presentations on the one store (stage 009; the workspace
-//! components' `scene::presentations`): the Program's part.
-//!
-//! "Open the parts board" starts a new store in the Program's data directory holding
-//! `lince_scene::doc::grid(4, 4)`: four parts half a metre apart. It is presented on a surface
-//! anchored to Part 1 in the model (sized in metres); "Pin the HUD" adds a second presentation of
-//! the same content, pinned to the view's top right (sized in logical pixels at the output's
-//! scale). Each presentation has its own anchor, layout and focus; one owns typed input
-//! (`lince_world::presentation`). A typed x is one edit of the part the input owner selected,
-//! accepted by the store through the same path as every other edit.
-//!
-//! Every presentation reads the store's accepted revision: the readout of that revision is one
-//! draw product leased by each open presentation, made by the first and reused by the others. A
-//! frame runs after each action, then frames until nothing waits for its fence, so what no
-//! presentation leases any more is released once its last frame completed. Closing a
-//! presentation releases its leases only; the store is never written by a presentation. What the
-//! presentations chose (which are open, their focus, the input owner) is kept in a small file
-//! beside the store, never in the model, and found again when the board is reopened (03.T07).
-//!
-//! "Open a second view of 10,000 occurrences" runs `SharedScene`: the GPU instance memory of a
-//! population, counted as the Stage allocates it, with one view and then two.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -37,29 +15,22 @@ use lince_world::scale::unit::trim;
 
 use super::behavior::decimal;
 
-/// Parts on the board, each its own definition.
 const PARTS: usize = 4;
-/// Occurrences of the population.
 const POPULATION: usize = 10_000;
 
-/// What a session keeps of the parts board.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
-    /// Keep the last submitted move for comparison with the reopened board's own log.
     last_move: Option<(Edit, Receipt)>,
     presentations: Option<Presentations>,
     surface: Option<PresentationId>,
     hud: Option<PresentationId>,
-    /// The population's lines, once run.
     population: Vec<String>,
     pictures: Vec<Arc<lince_content::media::ScaleView>>,
     camera_count: usize,
-    /// Why the board could not be opened.
     note: Option<String>,
 }
 
-/// The first placement of a definition named `name`, in key order.
 fn named(doc: &Document, name: &str) -> Option<SlotId> {
     doc.placements
         .iter()
@@ -71,7 +42,6 @@ fn named(doc: &Document, name: &str) -> Option<SlotId> {
         .map(|(slot, _)| *slot)
 }
 
-/// A placement's name: its definition's.
 fn name(doc: &Document, slot: SlotId) -> String {
     doc.placements
         .get(&slot)
@@ -80,7 +50,6 @@ fn name(doc: &Document, slot: SlotId) -> String {
         .unwrap_or_else(|| slot.to_string())
 }
 
-/// The surface: on Part 1 of the model, 0.75 × 0.5 m, 48 characters a line.
 fn surface_place(doc: &Document) -> Option<(Anchor, Layout)> {
     let frame = named(doc, "Part 1")?;
     Some((
@@ -97,7 +66,6 @@ fn surface_place(doc: &Document) -> Option<(Anchor, Layout)> {
     ))
 }
 
-/// The HUD: 24 px in from the view's top right, 320 × 160 logical px at scale 2.
 fn hud_place() -> (Anchor, Layout) {
     (
         Anchor::Screen {
@@ -133,7 +101,6 @@ fn which_of(s: &State, presentation: PresentationId) -> Option<Which> {
         .find(|w| id(s, *w) == Some(presentation))
 }
 
-/// One frame at the store's revision, then frames until nothing waits for its fence.
 fn tick(s: &mut State) {
     let (Some(store), Some(p)) = (s.store.as_ref(), s.presentations.as_mut()) else {
         return;
@@ -145,7 +112,6 @@ fn tick(s: &mut State) {
     p.settle(revision, &read);
 }
 
-/// Opens presentation `which` where it belongs.
 fn present_which(s: &mut State, which: Which) -> Result<(), String> {
     if id(s, which).is_some() {
         return Err(view::ALREADY_OPEN.into());
@@ -161,7 +127,6 @@ fn present_which(s: &mut State, which: Which) -> Result<(), String> {
     Ok(())
 }
 
-/// What the presentations chose, kept beside the store: `<store>.presentations`.
 fn presentations_file(dir: &Path) -> PathBuf {
     dir.with_extension("presentations")
 }
@@ -173,8 +138,6 @@ fn key(which: Which) -> &'static str {
     }
 }
 
-/// Writes which presentations are open, their focus and the input owner beside the store (view
-/// state, not the content).
 fn save(s: &State, dir: &Path) -> Result<(), String> {
     let Some(p) = &s.presentations else {
         return Ok(());
@@ -193,8 +156,6 @@ fn save(s: &State, dir: &Path) -> Result<(), String> {
     std::fs::write(presentations_file(dir), text).map_err(|e| e.to_string())
 }
 
-/// What the presentations chose, read back and resolved in `doc`: the open ones with their
-/// focus, and the input owner. Without the file, the surface alone.
 fn load(dir: &Path, doc: &Document) -> (Vec<(Which, Option<SlotId>)>, Option<Which>) {
     let Ok(text) = std::fs::read_to_string(presentations_file(dir)) else {
         return (vec![(Which::Surface, None)], None);
@@ -237,7 +198,6 @@ fn verify_move(store: &ModelStore, edit: &Edit, receipt: &Receipt) -> Result<(),
     Ok(())
 }
 
-/// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(view::NO_BOARD)?;
     let edit = Edit {
@@ -254,8 +214,6 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// A population of 10,000 occurrences in one view, then two: what each draws and the GPU
-/// instance memory, counted as the Stage allocates it.
 fn population() -> (Vec<String>, Vec<Arc<lince_content::media::ScaleView>>) {
     let mut scene = SharedScene::of(&doc::grid(POPULATION, 1));
     let n = present::grouped(scene.occurrences() as u64);
@@ -305,7 +263,6 @@ fn population() -> (Vec<String>, Vec<Arc<lince_content::media::ScaleView>>) {
     (lines, scene.stage_views())
 }
 
-/// A new store of the board in `dir`, in place of the one there, presented on the surface.
 fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     let population = std::mem::take(&mut s.population);
     *s = State {
@@ -340,7 +297,6 @@ fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     }
 }
 
-/// The presentation `which`, open.
 fn open_id(s: &State, which: Which) -> Result<PresentationId, String> {
     id(s, which).ok_or_else(|| view::NOT_OPEN.to_string())
 }
@@ -477,8 +433,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
     }
 }
 
-/// A presentation's lines: its anchor and layout, its focus, the revision it reads and what it
-/// reads in its own layout.
 fn lines_of(doc: &Document, p: &Presentations, q: &Presentation) -> Vec<Arc<str>> {
     let l = q.layout;
     let place = match q.anchor {
@@ -523,7 +477,6 @@ fn lines_of(doc: &Document, p: &Presentations, q: &Presentation) -> Vec<Arc<str>
     lines.into_iter().map(Arc::from).collect()
 }
 
-/// The leases and the draw products.
 fn lease_lines(p: &Presentations, seen: u64) -> Vec<Arc<str>> {
     let first = match p.leases(seen) {
         0 => "No presentation leases the content's draw product.".to_string(),
@@ -690,11 +643,6 @@ mod tests {
         assert!(verify_move(store, &edit, &receipt).is_err());
     }
 
-    /// Stage 009's showcase through the Program's part: the board on the surface, the HUD pinned
-    /// as a second presentation; an x typed on the surface is read on the HUD at the same
-    /// revision, one draw product leased by both; each keeps its own focus through a reopen;
-    /// closing the HUD keeps the surface's lease, closing the surface leaves none and nothing
-    /// resident, and the board stays at its revision.
     #[test]
     fn the_board_reads_alike_on_the_surface_and_the_hud_and_closing_releases_its_leases() {
         let dir = scratch("board");

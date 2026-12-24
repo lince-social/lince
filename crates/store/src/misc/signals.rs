@@ -7,17 +7,11 @@ use nucleus::RecordKind;
 use sqlx::{Row, SqlitePool, query};
 use std::fmt;
 
-/// Source and schedule supplied for a new signal.
 pub struct NewSignal<'a> {
-    /// Record slug.
     pub slug: &'a str,
-    /// Record title.
     pub head: &'a str,
-    /// Category used to select a sampler.
     pub source_kind: &'a str,
-    /// Sampler configuration.
     pub source: &'a str,
-    /// Sampling schedule.
     pub schedule: &'a str,
 }
 
@@ -30,17 +24,10 @@ impl fmt::Debug for NewSignal<'_> {
     }
 }
 
-/// Creates a signal Record and saves its source configuration.
-///
-/// # Errors
-///
-/// Returns an error if the Record or signal configuration cannot be stored.
 pub async fn create_signal(pool: &SqlitePool, new: NewSignal<'_>) -> Result<String, StoreError> {
     create_signal_for(pool, new, None, None).await
 }
 
-/// Install the Signal, actor and unit as a single change. A sampler must
-/// never see an authenticated source temporarily owned by the local session.
 pub async fn create_signal_for(
     pool: &SqlitePool,
     new: NewSignal<'_>,
@@ -83,30 +70,17 @@ pub async fn create_signal_for(
     Ok(rec.uid)
 }
 
-/// Stored signal configuration and current sample.
 #[derive(Debug, Clone)]
 pub struct SignalRow {
-    /// Signal Record UID.
     pub record_uid: String,
-    /// Actor associated with the signal.
     pub actor_uid: Option<String>,
-    /// Category used to select a sampler.
     pub source_kind: String,
-    /// Sampler configuration.
     pub source: String,
-    /// Sampling schedule.
     pub schedule: String,
-    /// Timestamp of the last sample, if present.
     pub last_sampled_at: Option<String>,
-    /// Current Record quantity as a floating-point value.
     pub current_value: f64,
 }
 
-/// Reads live signals outside the stream-backed signal path.
-///
-/// # Errors
-///
-/// Returns an error if the query or quantity decoding fails.
 pub async fn list_signals(pool: &SqlitePool) -> Result<Vec<SignalRow>, StoreError> {
     query(
         "SELECT s.record_uid, s.actor_uid, s.source_kind, s.source, s.schedule, s.last_sampled_at, r.quantity_mantissa, r.quantity_scale

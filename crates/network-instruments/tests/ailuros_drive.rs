@@ -1,12 +1,3 @@
-//! A control on the common simulation clock (Workbench "Schedule controls on the common
-//! simulation clock", Ailuros 17 "Keep one clock authority").
-//!
-//! The divider — 5 V across two 1 kΩ arms, SENSE on node 2 — stands on one clock authority as a
-//! bench. The R2 knob and the supply setpoint are driven inputs of the bench. Each value lands at
-//! its exact stamp: SENSE reads 5 × 1000 / 2000 = 2.5 V a nanosecond before the knob turns, then
-//! 5 × 2000 / 3000 = 10/3 V at the knob's instant, then 3 × 2000 / 3000 = 2 V once the setpoint
-//! drops to 3 V. Divider arithmetic by hand, not the solver's own numbers.
-
 use lince_kernel::master::{Authority, ClockError};
 use lince_kernel::{Stamp, StepError, Value};
 use lince_network_instruments::solver::{Element, Group, Model, groups};

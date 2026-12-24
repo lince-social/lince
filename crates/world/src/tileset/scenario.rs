@@ -1,19 +1,3 @@
-//! Stage 018's fixture and route: a supplied height grid and a supplied mesh, opened coarse,
-//! zoomed into, left again, and edited — with what became resident or obsolete at each step, the
-//! payload sizes and the time the view's own thread spent.
-//!
-//! **The fixture** is made here from seeds, so anyone with the binary has it: the ground is a
-//! 257 × 257 grid at 2 units (512 × 512 units of rolling relief, about 85 tiles in four levels),
-//! the sculpture a displaced sphere of about 16,000 triangles standing on it (an octree of a few
-//! levels). [`Scene::open_with`] takes any other grid and mesh (an imported model's, through
-//! [`MeshSource::from_mesh_data`]).
-//!
-//! **The route**: the camera looks at a point of the ground obliquely from 20,000 units (where
-//! only the covering roots are needed), moves to 15 units over a second, and back. Each step runs
-//! 60 Hz frames: in real time (sleeping to each frame's deadline, the showcase) or settled (each
-//! frame waits for the pool, for repeatable tests), then keeps the camera still until nothing is
-//! in flight and the grace of obsolete products has passed.
-
 use super::payload::Sizes;
 use super::pool::{Class, Workers};
 use super::refine::{Encoded, FrameReport, GRACE_FRAMES, Refinement};
@@ -25,32 +9,21 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// The frame period at 60 Hz.
 pub const FRAME: Duration = Duration::from_nanos(16_666_667);
-/// The view thread's budget for refinement a frame (the architecture's 1 ms a frame).
 pub const WORK_BUDGET_NS: u64 = 1_000_000;
-/// Distance of the opened view from its point.
 pub const FAR: f64 = 20_000.0;
-/// Distance of the zoomed-in view.
 pub const NEAR: f64 = 15.0;
-/// Frames of a camera move.
 pub const MOVE_FRAMES: u32 = 60;
-/// The most frames a step waits for its requests after the camera stops.
 const SETTLE_LIMIT: u32 = 900;
 const HEIGHT_PX: f32 = 1080.0;
 
-/// How a step's frames are paced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pace {
-    /// One frame each 16.7 ms, as the desktop would.
     RealTime,
-    /// Keep the same cadence from a scheduled start, including any work already done.
     RealTimeFrom(Instant),
-    /// Each frame waits for the pool to finish what it asked: repeatable.
     Settled,
 }
 
-/// The ground of the fixture: rolling relief with ridges, seeded by nothing but its formula.
 pub fn ground() -> HeightGrid {
     let n = 257;
     let s = 2.0;
@@ -71,8 +44,6 @@ pub fn ground() -> HeightGrid {
     })
 }
 
-/// The sculpture of the fixture: a sphere of radius 30 displaced by two bands, 64 rings of 128
-/// segments, faces outward.
 pub fn sculpture() -> MeshSource {
     let (rings, segments) = (64usize, 128usize);
     let mut positions = Vec::with_capacity((rings + 1) * (segments + 1));
@@ -117,37 +88,27 @@ pub fn sculpture() -> MeshSource {
     })
 }
 
-/// What one step did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Step {
     pub name: String,
     pub frames: u32,
-    /// Kept products per level, ground then sculpture.
     pub resident: [Vec<usize>; 2],
     pub became_resident: usize,
     pub became_obsolete: usize,
-    /// Released products per level.
     pub obsolete_by_level: Vec<usize>,
     pub submitted: usize,
     pub cancelled: usize,
     pub stale: usize,
-    /// The deepest level drawn at the end, ground then sculpture.
     pub deepest: [u8; 2],
-    /// The view thread's refinement time per frame, nanoseconds: median, 95th percentile, most.
     pub work_ns: [u64; 3],
-    /// Both layers' refinement times summed per frame, in playback order.
     #[cfg(feature = "measure")]
     pub refinement_ns: Vec<u64>,
-    /// Frames whose refinement passed [`WORK_BUDGET_NS`].
     pub over_budget: u32,
-    /// Real-time frames whose work ended after their deadline.
     pub late: u32,
-    /// Whether every request was answered before the step ended.
     pub settled: bool,
 }
 
 impl Step {
-    /// The step in words, for the showcase's status.
     pub fn line(&self) -> String {
         let levels = |v: &[usize]| {
             let n: usize = v.iter().sum();
@@ -184,7 +145,6 @@ impl Step {
     }
 }
 
-/// The fixture opened: its layers and one view's refinement of each.
 #[derive(Debug)]
 pub struct Scene {
     pub sources: Sources,
@@ -192,20 +152,15 @@ pub struct Scene {
     pub sculpture: LayerId,
     pub views: [Refinement; 2],
     pub encoded: Encoded,
-    /// The point looked at, in the world.
     pub target: DVec3,
-    /// The camera's distance from it now.
     pub distance: f64,
 }
 
 impl Scene {
-    /// The stage's fixture, opened from far away.
     pub fn open() -> Option<Scene> {
         Scene::open_with(ground(), sculpture())
     }
 
-    /// A grid and a mesh published as two layers (the mesh standing on the grid near its middle),
-    /// viewed from far away.
     pub fn open_with(grid: HeightGrid, mesh: MeshSource) -> Option<Scene> {
         let mut sources = Sources::new();
         let ground = sources
@@ -247,7 +202,6 @@ impl Scene {
         })
     }
 
-    /// The camera at `distance` from the point, looking at it obliquely.
     pub fn camera(&self, distance: f64) -> Camera {
         let (yaw, pitch) = (0.6f32, -0.5f32);
         let mut cam = Camera::from_yaw_pitch(self.target, yaw, pitch, 1.0, 0.5, 16.0 / 9.0);
@@ -255,8 +209,6 @@ impl Scene {
         cam
     }
 
-    /// Submit exactly the selected coverage. A child hides only its own
-    /// parent region, and an edited product stays visible until its replacement lands.
     pub fn stage_view(&self) -> Arc<lince_wire::scale::ScaleView> {
         use lince_wire::scale::{ScaleView, TileDraw};
         let cam = self.camera(self.distance);
@@ -309,7 +261,6 @@ impl Scene {
         ]
     }
 
-    /// One frame of both views at `distance`.
     fn frame(&mut self, distance: f64, pool: &Workers) -> [FrameReport; 2] {
         pool.begin_frame();
         let cam = self.camera(distance);
@@ -325,8 +276,6 @@ impl Scene {
         self.views.iter().all(Refinement::settled)
     }
 
-    /// Moves the camera to `distance` over `frames` frames (geometrically), then holds it until
-    /// every request is answered and obsolete products are released.
     pub fn move_to(
         &mut self,
         name: &str,
@@ -338,8 +287,6 @@ impl Scene {
         self.fly(name, distance, frames, pace, pool, &mut |_, _| true)
     }
 
-    /// A live route may be interrupted by another camera command. Its current
-    /// distance and queued work carry directly into the reversal.
     pub fn fly(
         &mut self,
         name: &str,
@@ -389,8 +336,6 @@ impl Scene {
         acc.finish(name, n, self)
     }
 
-    /// Raises the ground under the point looked at, then holds the camera until the edited tiles
-    /// are replaced.
     pub fn edit(&mut self, name: &str, pace: Pace, pool: &Workers) -> Step {
         self.raise_ground();
         let d = self.distance;
@@ -431,7 +376,6 @@ impl Scene {
         }
     }
 
-    /// Sizes of every product built so far.
     pub fn sizes(&self) -> Sizes {
         let mut s = Sizes::default();
         for v in &self.views {
@@ -440,7 +384,6 @@ impl Scene {
         s
     }
 
-    /// The payload sizes in words.
     pub fn payload_line(&self) -> String {
         let s = self.sizes();
         let mib = |b: usize| b as f64 / (1024.0 * 1024.0);
@@ -463,7 +406,6 @@ impl Scene {
         )
     }
 
-    /// The pool in words.
     pub fn pool_line(pool: &Workers) -> String {
         let st = pool.stats();
         format!(
@@ -614,8 +556,6 @@ mod tests {
         assert!(tiles.next().is_none());
     }
 
-    /// The completion check: open coarse, zoom in, reverse, and see what becomes resident and
-    /// obsolete; then the payload sizes.
     #[test]
     fn open_coarse_zoom_in_reverse_and_edit_on_the_admitted_pool() {
         let pool = Workers::start(Limits::default());

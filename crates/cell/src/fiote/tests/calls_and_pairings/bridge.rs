@@ -1,4 +1,3 @@
-//! Real stdio bridge, isolated credentials. No raw protocol frames in diagnostics.
 use super::*;
 use serde_json::Value;
 use std::{path::Path, process::Stdio, time::Duration};

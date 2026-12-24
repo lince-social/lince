@@ -8,11 +8,6 @@ const MAX_TERM_CHARACTERS: usize = 256;
 const MAX_TERMS_PER_SCOPE: i64 = 512;
 const ACTIVE_TERMS: &str = "SELECT * FROM concept_term WHERE retired=0 AND (owner_uid IS NULL OR owner_uid=?) ORDER BY concept_uid,language,name,uid";
 
-/// Trims a term and normalizes it to Unicode NFC.
-///
-/// # Errors
-///
-/// Returns an error if the text is empty, exceeds 256 characters, or has control characters.
 pub fn term_text(text: &str) -> Result<String, StoreError> {
     let text: String = text.trim().nfc().collect();
     if text.is_empty()
@@ -28,11 +23,6 @@ pub fn term_text(text: &str) -> Result<String, StoreError> {
     Ok(text)
 }
 
-/// Normalizes tag casing. An empty tag applies to all languages.
-///
-/// # Errors
-///
-/// Returns an error if a nonempty tag exceeds the allowed length or has invalid subtags.
 pub fn language_tag(language: &str) -> Result<String, StoreError> {
     let language = language.trim().to_ascii_lowercase();
     if !language.is_empty()
@@ -65,11 +55,6 @@ pub(super) fn decode_term(row: &SqliteRow) -> Result<Term, StoreError> {
     })
 }
 
-/// Reads active shared terms and the supplied Person’s active terms.
-///
-/// # Errors
-///
-/// Returns an error if the lookup or term decoding fails.
 pub async fn terms(pool: &SqlitePool, person: Option<&str>) -> Result<Vec<Term>, StoreError> {
     query(ACTIVE_TERMS)
         .bind(person)
@@ -80,11 +65,6 @@ pub async fn terms(pool: &SqlitePool, person: Option<&str>) -> Result<Vec<Term>,
         .collect()
 }
 
-/// Reads active terms within the caller’s connection scope.
-///
-/// # Errors
-///
-/// Returns an error if the lookup or term decoding fails.
 pub async fn terms_on(
     connection: &mut SqliteConnection,
     person: Option<&str>,
@@ -98,11 +78,6 @@ pub async fn terms_on(
         .collect()
 }
 
-/// Reads a term by UID, including retired terms.
-///
-/// # Errors
-///
-/// Returns an error if the lookup or term decoding fails.
 pub async fn get_term(pool: &SqlitePool, uid: &str) -> Result<Option<Term>, StoreError> {
     query("SELECT * FROM concept_term WHERE uid=?")
         .bind(uid)
@@ -113,11 +88,6 @@ pub async fn get_term(pool: &SqlitePool, uid: &str) -> Result<Option<Term>, Stor
         .transpose()
 }
 
-/// Adds a unique term and clears the earlier preference when the term is preferred.
-///
-/// # Errors
-///
-/// Returns an error for invalid text, a duplicate, an exceeded term limit, or a failed write.
 pub async fn add_term_on(
     connection: &mut SqliteConnection,
     concept: &str,
@@ -156,11 +126,6 @@ pub async fn add_term_on(
     Ok(uid)
 }
 
-/// Edits an active term at the expected revision.
-///
-/// # Errors
-///
-/// Returns an error for invalid text, a duplicate, a stale revision, or a failed write.
 pub async fn edit_term_on(
     connection: &mut SqliteConnection,
     uid: &str,
@@ -196,11 +161,6 @@ pub async fn edit_term_on(
     Ok(())
 }
 
-/// Retires the active term at the expected revision and clears its preference.
-///
-/// # Errors
-///
-/// Returns an error if the revision no longer matches or the update fails.
 pub async fn retire_term_on(
     connection: &mut SqliteConnection,
     uid: &str,

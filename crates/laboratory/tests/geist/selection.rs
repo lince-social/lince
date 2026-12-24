@@ -1,4 +1,3 @@
-//! Same authored occurrence and same checked experiment on both entry paths.
 use super::*;
 use lince_laboratory::geist::{
     goals::Edit,

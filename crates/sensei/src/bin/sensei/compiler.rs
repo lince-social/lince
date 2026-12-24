@@ -314,11 +314,6 @@ fn clippy(root: &Path, manifest: &Path) -> Command {
     cmd
 }
 
-/// A cargo run of the passes. The passes read the compiler's warnings and set their own
-/// `build.rustflags`, so an inherited `RUSTFLAGS` (which replaces `build.rustflags`) is dropped:
-/// CI's `-D warnings` would turn the warnings the passes fix into a failed baseline, and the
-/// `--force-warn` list would be silently ignored. The runs have their own target directory, so
-/// this never invalidates the caller's builds.
 fn cargo(root: &Path, manifest: &Path, subcommand: &str) -> Command {
     let mut cmd = Command::new("cargo");
     cmd.env_remove("RUSTFLAGS")

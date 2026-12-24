@@ -1,9 +1,3 @@
-//! A board from a project's sheet, written through the KiCad codec the way the project's own writer
-//! writes one (`Session::add_board_from_sheet_with` in `lince-ailuros-project`): a blank board of
-//! the copper stack and the outline, then every part of the sheet placed once with
-//! `PlaceLibraryFootprint`, its library footprint copied whole and each pad on the sheet net of
-//! its pin. `lince-ecad` sits below that writer and cannot call it, so its tests start from the
-//! same kind of bytes this way, with the anchors each test works out by hand.
 use lince_ecad::Point;
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::circuit::ProjectSheet;
@@ -13,9 +7,6 @@ use lince_ecad::kicad::sexpr::Source;
 use lince_ecad::kicad::{BOARD_VERSION, Identities, Side, nm_to_mm};
 use std::collections::BTreeMap;
 
-/// The board `files`' sheet becomes on `copper` (front first) inside a `outline` rectangle from
-/// the origin, each part on the front, unturned, at its anchor in `at`; with the file name KiCad
-/// opens it under, the root sheet's stem.
 pub fn placed(
     files: &BTreeMap<String, Vec<u8>>,
     copper: &[&str],

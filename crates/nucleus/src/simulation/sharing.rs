@@ -1,6 +1,3 @@
-//! Transfer simulation shares carry assumptions or selected results for one revision.
-//! Their selected check labels encode order without exposing the original check names.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -62,7 +59,6 @@ pub struct Shared {
 }
 
 impl Shared {
-    /// Decodes a bounded share and verifies its structure and redacted labels.
     pub fn parse(body: &str) -> Option<Self> {
         if body.len() > MAX_SHARE_BYTES {
             return None;
@@ -71,7 +67,6 @@ impl Shared {
         shared.valid().then_some(shared)
     }
 
-    /// Checks that the share covers one transfer revision and contains only admitted fields.
     pub fn valid(&self) -> bool {
         let reference = |value: &str| !value.is_empty() && value.len() <= MAX_REFERENCE_BYTES;
         reference(&self.id)
@@ -104,7 +99,6 @@ impl Shared {
             && (!self.assumptions.is_empty() || self.result.is_some())
     }
 
-    /// Checks the requested transfer revision and both disclosure grants for each assumption.
     pub fn disclosed(
         &self,
         transfer: &str,

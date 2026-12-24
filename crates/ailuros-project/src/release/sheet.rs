@@ -1,6 +1,3 @@
-//! Place the canonical shop dimensions on a readable sheet. Preserve
-//! each dimension as its original, independently readable exchange line.
-//! The drawing reader regenerates the visible layer from the same data.
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
@@ -240,8 +237,6 @@ pub fn compose(original: &str, views: &[View]) -> Result<String, String> {
     }
     Ok(xml)
 }
-/// Only accept an exact reconstruction. The embedded dimensions are
-/// independently parsed by the release source handler as usual.
 pub(crate) fn source(xml: &str) -> Result<&str, String> {
     if !xml.starts_with(HEADER) {
         return Ok(xml);

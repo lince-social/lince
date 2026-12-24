@@ -1,50 +1,29 @@
-//! The GPU's clock floor, read only (`05u` #41, H-26). In park mode a unit bound to the session
-//! (the park module's `programs.lince-park.gpu.efficientFloor`, or the owner's own) raises the
-//! GPU's lowest clock to its efficient one while the session runs and puts it back after. The host
-//! never writes it; it reports, for the run record, whether the floor is in effect on the card
-//! it drives: the lowest clock against the GPU's efficient one.
-//!
-//! - i915: `gt_min_freq_mhz` against `gt_RP1_freq_mhz` (and `gt_max_freq_mhz`), on the card;
-//! - xe: `device/tile0/gt0/freq0/min_freq` against `rpe_freq` (and `max_freq`): the first GT,
-//!   which renders.
-
 use std::path::{Path, PathBuf};
 
-/// The floor of one card, as read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Floor {
-    /// The card's name in sysfs (`card1`).
     pub card: String,
-    /// The kernel driver of its device (`i915`, `xe`, …).
     pub driver: String,
-    /// The lowest clock the driver may pick, MHz.
     pub min_mhz: Option<u32>,
-    /// The GPU's efficient clock (RP1 on i915, RPe on xe), MHz.
     pub efficient_mhz: Option<u32>,
     pub max_mhz: Option<u32>,
-    /// This user may write the lowest clock (the session's permission, from the udev rule).
     pub writable: bool,
 }
 
 impl Floor {
-    /// The lowest clock is at least the efficient one.
     pub fn active(&self) -> bool {
         matches!((self.min_mhz, self.efficient_mhz), (Some(min), Some(eff)) if eff > 0 && min >= eff)
     }
 
-    /// The run record's view.
     pub fn record(&self) -> serde_json::Value {
         serde_json::json!({ "card": self.card, "driver": self.driver, "min_mhz": self.min_mhz, "efficient_mhz": self.efficient_mhz, "max_mhz": self.max_mhz, "writable": self.writable, "active": self.active() })
     }
 }
 
-/// The card directory of device node `(major, minor)` under the sysfs root `sys` (`/sys`).
 pub fn card_dir(sys: &Path, node: (u32, u32)) -> Option<PathBuf> {
     std::fs::canonicalize(sys.join(format!("dev/char/{}:{}", node.0, node.1))).ok()
 }
 
-/// The floor of the card at `card` (a `/sys/class/drm/cardN` directory); `None` when it is no
-/// card with a device.
 pub fn read_card(card: &Path) -> Option<Floor> {
     let driver = std::fs::read_link(card.join("device/driver"))
         .ok()?
@@ -90,13 +69,10 @@ pub fn read_card(card: &Path) -> Option<Floor> {
     })
 }
 
-/// The floor of the card behind device node `node`, under the sysfs root `sys`.
 pub fn read(sys: &Path, node: (u32, u32)) -> Option<Floor> {
     read_card(&card_dir(sys, node)?)
 }
 
-/// A sysfs tree as the kernel lays it out: `dev/char/226:1` → the card under its PCI device,
-/// the card's `device` → the PCI device, whose `driver` → the driver.
 #[cfg(test)]
 pub(crate) fn fake_sysfs(driver: &str, files: &[(&str, &str)]) -> (PathBuf, PathBuf) {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

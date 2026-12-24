@@ -1,20 +1,3 @@
-//! What a program asks about its own window, carried here by the glue (DS-96).
-//!
-//! - **A parent** (`xdg_toplevel.set_parent`, X11's `WM_TRANSIENT_FOR`): a dialog belongs to the
-//!   window it was opened from. It is placed over its parent when the relation is first told,
-//!   then it stays above it, moves as far as it moves, goes to the workspace and the screen layer
-//!   its parent goes to (a fullscreen or maximised parent is pinned to the screen: its dialog is
-//!   pinned over it, in its layer), and is hidden while its parent is. The user may still drag
-//!   the dialog: it keeps where it was dropped against its parent.
-//! - **A move or a resize by the pointer** (`xdg_toplevel.move` and `.resize`, X11's
-//!   `_NET_WM_MOVERESIZE`): the press the program holds becomes the Stage's own move or resize
-//!   grab, as the user's gesture in edit mode would be, saved and tiled by the same code.
-//! - **Maximise and minimise** (`set_maximized`, `unset_maximized`, `set_minimized`, X11's
-//!   `_NET_WM_STATE` and `WM_CHANGE_STATE`): the flags the user's commands toggle.
-//!
-//! Cost: one emptiness test per turn and per window move while no window has a parent; with
-//! dialogs open, a few comparisons each per turn. Nothing here draws.
-
 use crate::host::Host;
 use crate::input::gesture::edges;
 use crate::shell::placements::Row;
@@ -24,28 +7,18 @@ use lince_scene::PlacementFlags;
 use lince_wire::WindowId;
 use lince_wire::screen::ScreenPin;
 
-/// A window that belongs to another.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ParentRec {
     window: WindowId,
     parent: WindowId,
-    /// The parent's centre the window was last placed against, in the parent's workspace.
     last: [f64; 2],
-    /// The parent's workspace then.
     ws: u8,
-    /// Hidden because its parent is: shown again with it.
     hid: bool,
 }
 
-/// How deep a chain of parents is followed (a dialog's dialog's dialog…), as the old desktop did.
 const DEPTH: usize = 32;
 
 impl<H: Host> Stage<H> {
-    /// Program window `window` belongs to `parent` (a dialog and the window it was opened from),
-    /// or to none. Told once both are mapped; a window's unmapping ends the relations it is in. A
-    /// parent that is the window itself, or one of its own descendants, is refused. The first time
-    /// it is told, the window is put over its parent's centre, inside the usable rectangle when
-    /// its parent is pinned to the screen.
     pub fn set_window_parent(&mut self, window: WindowId, parent: Option<WindowId>) {
         let had = self.screen.parents.iter().position(|p| p.window == window);
         let Some(parent) = parent else {
@@ -106,7 +79,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The parent of program window `window`, as last told.
     pub fn window_parent(&self, window: WindowId) -> Option<WindowId> {
         self.screen
             .parents
@@ -115,8 +87,6 @@ impl<H: Host> Stage<H> {
             .map(|p| p.parent)
     }
 
-    /// A relation ended while its window stays: what it was given because of its parent goes — it
-    /// is shown again if it was hidden with it.
     fn parent_let_go(&mut self, rec: ParentRec) {
         if rec.hid
             && let Some(row) = self.window_row(rec.window)
@@ -125,8 +95,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Window `window` unmapped (`input_window_unmapped`): it has no parent any more, and the
-    /// windows that belonged to it belong to none.
     pub(crate) fn window_parents_unmapped(&mut self, window: WindowId) {
         if self.screen.parents.is_empty() {
             return;
@@ -145,9 +113,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Window row `row` is about to move to centre (`x`, `y`) (`move_row`): the windows that
-    /// belong to it in its workspace move as far, at once, so a dialog never trails its parent
-    /// during a drag. One emptiness test while no window has a parent.
     pub(crate) fn window_children_follow(&mut self, row: Row, x: f64, y: f64) {
         if self.screen.parents.is_empty() {
             return;
@@ -177,10 +142,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Once per turn (`input_tick`): every window that has a parent is where the relation puts it
-    /// — its parent's workspace, screen or canvas, layer, above it, hidden with it, and as far
-    /// from it as before whatever moved the parent (a tile's new slot, an undo, a workspace
-    /// move). Nothing while no window has a parent.
     pub(crate) fn window_children_tick(&mut self) {
         if self.screen.parents.is_empty() {
             return;
@@ -206,8 +167,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Places the window of relation `k` against its parent. `None`: the relation is to be dropped
-    /// (one of the two is gone); else whether anything changed.
     fn place_window_child(&mut self, k: usize) -> Option<bool> {
         let rec = self.screen.parents[k];
         let row = self.window_row(rec.window)?;
@@ -292,7 +251,6 @@ impl<H: Host> Stage<H> {
         Some(changed)
     }
 
-    /// Moves a window that has a parent so its centre is at `c`, when it is not there.
     fn move_child(&mut self, row: Row, c: [f64; 2]) {
         let p = self.shell.placements.resolved[row as usize].pos;
         if p[0] != c[0] || p[1] != c[1] {
@@ -300,16 +258,11 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A window pinned to the screen with its parent is put at centre `c` (logical px of its
-    /// screen), and its pin takes that place, so a resize of the output keeps it.
     fn pin_child_at(&mut self, row: Row, c: [f64; 2]) {
         self.move_child(row, c);
         let _ = self.pinned_moved(row);
     }
 
-    /// Centre `c` for row `row`, moved so its box lies inside the usable rectangle of the output
-    /// that shows its workspace when that is a screen; unchanged on a canvas (a free canvas has no
-    /// edge to keep a dialog inside).
     fn inside_usable(&self, row: Row, c: [f64; 2]) -> [f64; 2] {
         let pl = &self.shell.placements;
         let ws = pl.workspace[row as usize];
@@ -330,8 +283,6 @@ impl<H: Host> Stage<H> {
         [fit(c[0], a[0], a[2], h[0]), fit(c[1], a[1], a[3], h[1])]
     }
 
-    /// Whether the pointer moves or resizes row `row` now, as the grabbed row or a companion: its
-    /// own drag is not fought.
     fn child_grabbed(&self, row: Row) -> bool {
         let seat = &self.seat;
         matches!(seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row)
@@ -339,7 +290,6 @@ impl<H: Host> Stage<H> {
             || seat.resizing.iter().any(|m| m.0 == row)
     }
 
-    /// The topmost view of the pointer's output that shows `row`'s workspace (not a preview).
     fn asked_view(&self, row: Row) -> Option<u32> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
         self.outputs
@@ -354,10 +304,6 @@ impl<H: Host> Stage<H> {
             })
     }
 
-    /// The press program window `window` holds becomes the Stage's own gesture: the program no
-    /// longer has the pointer (`ProgramEv::Leave`; the glue ends its implicit grab). `None` when
-    /// the window does not hold a press, fills the screen or work rectangle (fullscreen,
-    /// maximised: nothing to move), or shows in no view of the pointer's output.
     fn take_program_press(&mut self, window: WindowId) -> Option<(Row, u32, [f64; 2])> {
         let Grab::Program { window: held, .. } = self.seat.grab else {
             return None;
@@ -382,10 +328,6 @@ impl<H: Host> Stage<H> {
         Some((row, view, world))
     }
 
-    /// A program asked for its window to be moved by the pointer, while it holds the press that
-    /// started it (a client-side title bar dragged): the window follows the pointer until the
-    /// release, as under the user's own move gesture — saved once, a tile dropped among the
-    /// columns, its dialogs with it. Returns whether the move began.
     pub fn program_move(&mut self, window: WindowId) -> bool {
         let Some((row, view, world)) = self.take_program_press(window) else {
             self.counters.requests_ignored += 1;
@@ -401,10 +343,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// A program asked for its window to be resized by the pointer from the named edges
-    /// (`left`, `right`, `top`, `bottom`), while it holds the press (a client-side border
-    /// dragged): the Stage's resize grab, which asks the program for each size (DS-91). Returns
-    /// whether the resize began.
     pub fn program_resize(
         &mut self,
         window: WindowId,
@@ -439,25 +377,14 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// A program asked for its window to be maximised or not: the flag `TOGGLE_MAXIMISED` toggles,
-    /// saved as the user's own. Returns whether its flags changed (its program then hears its new
-    /// states and size; when not, the glue answers the request with what the window has).
     pub fn program_maximise(&mut self, window: WindowId, on: bool) -> bool {
         self.program_flag(window, PlacementFlags::MAXIMISED, on)
     }
 
-    /// A program asked for its window to be minimised: hidden, the keyboard back to what had it
-    /// before, as `MINIMISE` does.
     pub fn program_minimise(&mut self, window: WindowId) -> bool {
         self.program_flag(window, PlacementFlags::MINIMISED, true)
     }
 
-    /// A command asked by something other than a key or the palette — desktop automation, through
-    /// the glue. The Stage runs its own as a binding would; any other is Content's, delivered as a
-    /// bound chord's is (DS-56: the Program's commands, Overview, the palette). The held camera
-    /// commands mean nothing run once: refused (the caller refuses the pointer chords, which it
-    /// knows by name). Returns whether the Stage ran it itself (`Some(true)`), handed it to
-    /// Content (`Some(false)`), or refused it.
     pub fn asked_command(&mut self, command: u32) -> Option<bool> {
         if lince_wire::screen::command::camera_bit(command).is_some() {
             self.counters.requests_ignored += 1;
@@ -475,16 +402,12 @@ impl<H: Host> Stage<H> {
         Some(false)
     }
 
-    /// Whether the user's hands are on the desktop in a way a command from outside would cut
-    /// across: a press held (a drag, a move, a resize, a program's own drag), or edit mode.
     pub fn asked_command_busy(&self) -> bool {
         self.seat.grab != Grab::None
             || self.seat.program_drag
             || self.seat.mode == crate::input::gesture::Mode::Edit
     }
 
-    /// The canvas workspaces in the user's order (`set_workspace_order`), as the workspace
-    /// commands count them.
     pub fn canvas_workspaces(&self) -> &[u8] {
         &self.shell.switching.order
     }

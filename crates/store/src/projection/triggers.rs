@@ -3,11 +3,6 @@ use sqlx::{AssertSqlSafe, SqlitePool, query, query_scalar};
 
 const OPERATIONS: [&str; 3] = ["INSERT", "UPDATE", "DELETE"];
 
-/// Installs or refreshes triggers that invalidate forecasts when source data changes.
-///
-/// # Errors
-///
-/// Returns an error if SQLite cannot read the schema or update the triggers.
 pub async fn install(pool: &SqlitePool) -> Result<(), StoreError> {
     let tables: Vec<String> = query_scalar("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND substr(name, 1, 7) <> 'sqlite_' AND substr(name, 1, 5) <> '_sqlx' AND substr(name, 1, 11) <> 'projection_' ORDER BY name").fetch_all(pool).await?;
     let mut tx = write_tx(pool).await?;

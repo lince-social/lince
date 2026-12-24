@@ -1,5 +1,3 @@
-//! Exact condition evaluation and consequence admission.
-
 use std::{fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
@@ -25,7 +23,6 @@ mod tests;
 const ZERO: DecimalValue = DecimalValue::from_integer(0);
 const ONE: DecimalValue = DecimalValue::from_integer(1);
 
-/// Failure to parse or evaluate a condition or apply its gate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConditionError {
     Parse(String),
@@ -51,13 +48,7 @@ impl fmt::Display for ConditionError {
 
 impl std::error::Error for ConditionError {}
 
-/// Supplies exact values for condition readings.
 pub trait ExactResolver {
-    /// Reads a reference with an optional window in seconds.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the reading is unavailable or cannot be represented.
     fn lookup(
         &mut self,
         func: &str,
@@ -70,7 +61,6 @@ fn truth(value: bool) -> DecimalValue {
     if value { ONE } else { ZERO }
 }
 
-/// Determines whether a computed value admits a consequence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Gate {
@@ -84,11 +74,6 @@ pub enum Gate {
 }
 
 impl Gate {
-    /// Parses a named gate or threshold comparison.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the gate or threshold is invalid.
     pub fn parse(text: &str) -> Result<Gate, ConditionError> {
         let text = text.trim();
         if text == "always" {
@@ -118,11 +103,6 @@ impl Gate {
         Ok(build(value))
     }
 
-    /// Checks the computed value against this gate.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if aligning the decimal scales overflows.
     pub fn passes(&self, computed: DecimalValue) -> Result<bool, ConditionError> {
         use std::cmp::Ordering::*;
         Ok(match self {
@@ -136,7 +116,6 @@ impl Gate {
         })
     }
 
-    /// Formats the rule in editor syntax.
     pub fn as_text(&self) -> String {
         match self {
             Gate::NonZero => "!=0".into(),
@@ -150,7 +129,6 @@ impl Gate {
     }
 }
 
-/// Selects the exact value carried to an admitted consequence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Carry {
@@ -160,11 +138,6 @@ pub enum Carry {
 }
 
 impl Carry {
-    /// Parses a carry rule from the editor syntax.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an unknown rule or invalid constant.
     pub fn parse(text: &str) -> Result<Carry, ConditionError> {
         let text = text.trim();
         match text {
@@ -178,7 +151,6 @@ impl Carry {
         }
     }
 
-    /// Selects the exact value that will be carried.
     pub fn apply(&self, computed: DecimalValue) -> DecimalValue {
         match self {
             Carry::Value => computed,
@@ -187,7 +159,6 @@ impl Carry {
         }
     }
 
-    /// Formats the rule in editor syntax.
     pub fn as_text(&self) -> String {
         match self {
             Carry::Value => "value".into(),
@@ -197,7 +168,6 @@ impl Carry {
     }
 }
 
-/// Validated condition expression and its prepared reading keys.
 #[derive(Clone)]
 pub struct Condition(Arc<Parsed>);
 
@@ -224,11 +194,6 @@ impl PartialEq for Condition {
 }
 
 impl Condition {
-    /// Parses a condition and collects its reading keys in expression order.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid readings, no readings, or multiple frequencies.
     pub fn parse(source: &str) -> Result<Condition, ConditionError> {
         let _parse = Span::new("karma-condition-parse");
         performance::add("karma-condition-parse-attempts", 1);
@@ -306,26 +271,18 @@ impl Condition {
         })))
     }
 
-    /// Returns the written expression, including after reference binding.
     pub fn source(&self) -> &str {
         &self.0.source
     }
 
-    /// Copies the prepared reading keys for callers that need to own them.
     pub fn reads(&self) -> Vec<TokenKey> {
         self.0.readings.clone()
     }
 
-    /// Borrows the keys prepared from the current expression.
     pub fn reads_ref(&self) -> &[TokenKey] {
         &self.0.readings
     }
 
-    /// Binds references in a new expression while keeping the written source.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error from a failed binding.
     pub fn map_references(
         &self,
         mut resolve: impl FnMut(&str, &str) -> Result<String, ConditionError>,
@@ -387,11 +344,6 @@ impl Condition {
         })))
     }
 
-    /// Evaluates with exact decimals and short-circuit boolean operators.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an unavailable reading, invalid argument, or unrepresentable result.
     pub fn evaluate(
         &self,
         resolver: &mut dyn ExactResolver,
@@ -493,11 +445,6 @@ fn call(
     resolver.lookup(name, slug, window)
 }
 
-/// Evaluates a condition, checks its gate, and carries an admitted value.
-///
-/// # Errors
-///
-/// Returns any evaluation or gate comparison error.
 pub fn decide(
     condition: &Condition,
     gate: &Gate,

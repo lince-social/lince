@@ -1,5 +1,3 @@
-//! Timeline windows and their actual and expected quantity changes.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};

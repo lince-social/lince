@@ -1,11 +1,6 @@
-//! Keep a binding-owned job tied to its exact activation. A job launched
-//! directly by an operator has no parent binding and keeps its own lifetime.
 use super::*;
 use serde::Deserialize;
 
-/// Fiote authorization, worker redaction and action slots address named
-/// fields. Serde also accepts positional sequences for structs. Keep these
-/// inputs in the same form from the initial offer through worker dispatch.
 pub(super) fn check_arguments(request: &Request) -> Result<(), String> {
     match request {
         Request::Train { operation, .. } => {

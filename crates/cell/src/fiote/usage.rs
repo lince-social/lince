@@ -4,7 +4,6 @@ use super::*;
 use nucleus::operation::Usage;
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// Fiote `fiote`'s usage in `thread`.
 pub(super) fn path(directory: &Path, thread: &str, fiote: &str) -> PathBuf {
     directory.join(format!("usage-{thread}-{fiote}.json"))
 }

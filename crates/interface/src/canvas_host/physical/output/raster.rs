@@ -1,5 +1,3 @@
-//! Compose placement text and board cards in measured surface space, then sample
-//! that image through the inverse calibration at the projector's own resolution.
 use super::*;
 use resvg::{tiny_skia, usvg};
 use std::{

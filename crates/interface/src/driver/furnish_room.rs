@@ -1,18 +1,3 @@
-//! The Laboratory's furnished room (Workspace stage 041): Fiote furnishes a bounded room through
-//! the native command path, and the operator continues by hand.
-//!
-//! `lince_journal::model::delegation::room`'s fixture on a new store in a scratch directory: a
-//! living room four metres wide, 2.7 high and five deep with a rug in it, a hall beside it, and a
-//! furniture catalogue that supplies a sofa, a table, a lamp and a piano. The local operator
-//! grants Fiote the living room with the sofa, the table and the lamp. Three requests wait side by
-//! side, each with Fiote's context of the selection (the room, the rug and the hall, which is
-//! outside the room and counted as unavailable). Fiote, a scripted Actor that answers from the
-//! offer and the brief alone, places the sofa and the table; the lamp's request is cancelled and
-//! its late answer changes nothing; a lamp outside the room and a piano are refused. The operator
-//! moves the table by hand through the same command path; the store and its delegations are
-//! saved and reopened, the receipts kept, and Fiote places the lamp in the reopened room. No
-//! model provider is contacted, and nothing is kept: the scratch directory goes with the run.
-
 pub(crate) mod live;
 
 use std::path::Path;
@@ -28,26 +13,19 @@ use lince_journal::model::query::{Fields, Grant, Server, Source};
 use lince_scene::doc::{Coordinate, Occurrence};
 use lince_scene::model::Text;
 
-/// The panel's button.
 pub const TITLE: &str = "Furnish a room";
-/// The status while the run is under way.
 pub const WORKING: &str = "Furnish a room: Fiote is furnishing the living room…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Furnish a room: the run could not start.";
 
 const OPERATOR: &str = "Local operator";
 const AGENT: &str = "Fiote";
 const BUDGET: u32 = 8;
-/// What the operator asks Fiote for, and where Fiote puts it, in tenths of a metre of the room.
 const SOFA: (&str, [i128; 3]) = ("a sofa against the back wall", [10, 0, 42]);
 const TABLE: (&str, [i128; 3]) = ("a table on the rug", [20, 0, 15]);
 const LAMP: (&str, [i128; 3]) = ("a lamp in the corner", [35, 0, 5]);
 const OUTSIDE: (&str, [i128; 3]) = ("a lamp by the window", [50, 0, 5]);
-/// Where the operator moves the table by hand.
 const BY_HAND: [i128; 3] = [24, 0, 15];
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     let mut lines = Vec::new();
     let dir = match tempfile::tempdir() {
@@ -83,8 +61,6 @@ fn metres(at: &[Coordinate; 3]) -> String {
     )
 }
 
-/// Fiote's scripted answer: the permitted asset its brief names, from the offer alone, placed in
-/// the frame the offer lets it place in, at `at`.
 fn furnisher(at: [Coordinate; 3]) -> impl FnMut(&Ask) -> Result<Operation, Text> {
     move |ask: &Ask| -> Result<Operation, Text> {
         let brief = ask.brief.as_deref().ok_or("no brief")?.to_lowercase();
@@ -111,14 +87,12 @@ fn furnisher(at: [Coordinate; 3]) -> impl FnMut(&Ask) -> Result<Operation, Text>
     }
 }
 
-/// The run's meters: the native commits and the provider's answers, apart.
 #[derive(Default)]
 struct Meter {
     commit_us: u64,
     provider: Duration,
 }
 
-/// Fiote answers `ask` with a piece at `at`; the desk applies the answer.
 fn deliver(
     desk: &mut Desk,
     store: &mut ModelStore,
@@ -135,7 +109,6 @@ fn deliver(
     Ok(done)
 }
 
-/// "Entry {n} · Fiote for Local operator · placed {piece} at {x}, {y}, {z} m in the living room".
 fn placed(store: &ModelStore, done: &Done) -> String {
     let doc = store.document();
     let Some(placement) = done.created.first().and_then(|s| doc.placements.get(s)) else {
@@ -341,9 +314,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// The showcase end to end, the card's check among it: Fiote places furniture, an
-    /// outstanding request is cancelled, the operator moves a created piece by hand, and the
-    /// result reopens.
     #[test]
     fn fiote_furnishes_and_the_operator_continues_by_hand() {
         let (status, lines) = showcase();

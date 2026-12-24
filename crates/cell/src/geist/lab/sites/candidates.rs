@@ -1,6 +1,3 @@
-//! A repeated preview still runs the worker and rechecks the branch and grants.
-//! Only skip replacing a private file this Cell already made durable. Never
-//! retain the input, reply, file handle or any authority to keep the trial.
 use super::{Digest, Mutex, Pages, Trial, archive, error};
 use std::{
     fs::{self, File, Metadata},

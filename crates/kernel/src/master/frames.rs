@@ -1,6 +1,3 @@
-//! Capture and delivery are different instants. Only signed nanosecond
-//! timestamps cross the media boundary. No payload, URI or device lease
-//! is reachable from this adapter or its snapshots.
 use lince_wire::stepping::{
     Advanced, Clock, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time, Ty, Value,
 };

@@ -1,23 +1,3 @@
-//! Stage 019a's route over fixture B48: from an orbit of the ellipsoid down to the ball on its
-//! table, out to the far structure and down to one of its smallest cubes, back to the ball and out
-//! to the orbit again — one continuous camera, each frame drawn in the render unit of the frame
-//! the camera is in. A second view opened at the far structure keeps its own unit and near plane
-//! beside the first. Widening the empty outer extent a thousand times changes no active row, byte
-//! or draw.
-//!
-//! **No break.** A leg moves the camera from wherever it is toward a target point in the target's
-//! frame: the start is the camera's current pose carried into that frame through the nearest
-//! common ancestor, the direction turns along a great circle and the distance changes
-//! geometrically. Whenever the root changes, the same frame is drawn with the old root too and the
-//! entries both draw are compared on the target, pixel for pixel.
-//!
-//! **What is checked each frame**: the selection (the ball and the die, by their durable keys)
-//! still names the same elements, drawn at their own size; the ball, the die and the far cube,
-//! whenever drawn, have every probe point within a thousandth of their size of its exact position
-//! (M3.R5); the rows, bytes and draw list are kept for the comparison of extents. The timing is
-//! the World side of the frame (choosing the root and drawing), at 60 Hz in real time for the
-//! showcase.
-
 use super::fixture::{self, Fixture};
 use super::frame::{ElementKey, FrameId, Frames, Point};
 use super::unit::{self, RenderUnit};
@@ -26,18 +6,12 @@ use crate::math::DVec3;
 use crate::population::{FRAME, Pace};
 use std::time::Instant;
 
-/// The architecture's share of a frame for this work: 1 ms of Stage CPU.
 pub const BUDGET_NS: u64 = 1_000_000;
-/// The factor that widens the empty outer extent.
 pub const WIDEN: f64 = 1_000.0;
-/// Frames of the second view's step.
 pub const SECOND_FRAMES: u32 = 120;
-/// The camera's final distance from the ball's centre (ball units: 21 mm) and from the far cube's
-/// (its units: about 0.94 mm).
 pub const AT_BALL: f64 = 2_100.0;
 pub const AT_LEAF: f64 = 1_200.0;
 
-/// One leg: toward `target`, ending at `dist_end` along `dir_end` (both in the target frame).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Leg {
     pub target: Point,
@@ -46,7 +20,6 @@ pub struct Leg {
     pub frames: u32,
 }
 
-/// Where a leg starts, in its target's frame.
 #[derive(Clone, Copy, Debug)]
 struct LegStart {
     pos: DVec3,
@@ -60,7 +33,6 @@ fn smooth(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Turns unit vector `a` toward `b` along their great circle, `s` of the way.
 pub fn slerp(a: DVec3, b: DVec3, s: f64) -> DVec3 {
     let d = a.dot(b).clamp(-1.0, 1.0);
     if d > 0.9995 {
@@ -78,13 +50,11 @@ pub fn slerp(a: DVec3, b: DVec3, s: f64) -> DVec3 {
     a * (th * s).cos() + perp * (th * s).sin()
 }
 
-/// `v` turned by `angle` about the z axis.
 fn turn_z(v: DVec3, angle: f64) -> DVec3 {
     let (s, c) = angle.sin_cos();
     DVec3::new(c * v.x - s * v.y, s * v.x + c * v.y, v.z)
 }
 
-/// The pose `i` frames into a leg.
 fn leg_pose(st: &LegStart, leg: &Leg, i: u32) -> CameraPose {
     let t = i as f64 / leg.frames.max(1) as f64;
     let s = smooth(t);
@@ -99,7 +69,6 @@ fn leg_pose(st: &LegStart, leg: &Leg, i: u32) -> CameraPose {
     }
 }
 
-/// One view of the route.
 #[derive(Clone, Debug)]
 struct View {
     cam: CameraPose,
@@ -123,14 +92,10 @@ impl View {
     }
 }
 
-/// What one view did in a step.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewReport {
     pub frames: u32,
-    /// The roots it took, in order, with their render units (the first is where it began).
     pub units: Vec<(String, RenderUnit)>,
-    /// Root changes, each drawn both ways, the largest move of a common entry, and how many
-    /// entries were compared.
     pub switches: u32,
     pub shift_px: f32,
     pub compared: u32,
@@ -140,34 +105,25 @@ pub struct ViewReport {
     pub max_rows: u32,
     pub max_bytes: u64,
     pub max_far: u32,
-    /// Frames × selected elements drawn, and those drawn at another size than their own.
     pub selected: u32,
     pub selection_wrong: u32,
-    /// The worst probe error over a feature's size (M3.R5 asks below 1/1,000), and probes taken.
     pub worst_ratio: f64,
     pub probed: u32,
-    /// Per frame: the stats and the draw list's digest.
     pub per_frame: Vec<(FrameStats, u64)>,
 }
 
-/// What a step did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
     pub what: String,
     pub frames: u32,
-    /// Frames whose work ended within their 16.7 ms period.
     pub on_time: u32,
-    /// The largest camera step of a frame over its distance to the nearer of its leg's target and
-    /// the previous leg's (a break would be one or more).
     pub max_step: f64,
     pub views: Vec<ViewReport>,
-    /// Relative poses past the 16-level budget or between unrelated frames.
     pub limits: u32,
     pub notes: Vec<String>,
 }
 
 impl Report {
-    /// The report as the status shows it: the first line says which step it was.
     pub fn text(&self) -> String {
         let mut out = vec![format!(
             "{}: {} frames, {} of them within their 16.7 ms period.",
@@ -231,32 +187,26 @@ impl Report {
     }
 }
 
-/// Measurements of the fixture, metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Measures {
     pub ball_own: f64,
     pub ball_house: f64,
-    /// The ball measured from one absolute origin (the space frame, km), for contrast.
     pub ball_absolute: f64,
     pub die_own: f64,
     pub die_table: f64,
     pub leaf_own: f64,
 }
 
-/// The fixture, its views and its selection.
 pub struct ScaleRoute {
     pub frames: Frames,
     pub fixture: Fixture,
     pub lens: Lens,
-    /// The ball and the die, by durable key.
     pub selection: Vec<ElementKey>,
     views: Vec<View>,
     widened: bool,
 }
 
 impl ScaleRoute {
-    /// The fixture with view 1 in orbit, three ellipsoid radii from the centre; `widen`
-    /// multiplies the empty outer extent.
     pub fn open_with(widen: f64) -> ScaleRoute {
         let (frames, fixture) = fixture::build(widen);
         let dir = turn_z(fixture.site_dir, -1.0);
@@ -284,28 +234,23 @@ impl ScaleRoute {
         ScaleRoute::open_with(1.0)
     }
 
-    /// View `k`'s camera.
     pub fn camera(&self, k: usize) -> CameraPose {
         self.views[k].cam
     }
 
-    /// View `k`'s root and render unit now.
     pub fn unit(&self, k: usize) -> (FrameId, RenderUnit) {
         let r = self.views[k].root;
         (r, RenderUnit::of(self.frames.get(r)))
     }
 
-    /// View `k`'s last picture.
     pub fn picture(&self, k: usize) -> &Picture {
         &self.views[k].pic
     }
 
-    /// Whether the empty outer extent is widened.
     pub fn widened(&self) -> bool {
         self.widened
     }
 
-    /// Route A inward: an orbit to above the site, then down to the ball.
     pub fn inward_legs(&self) -> Vec<Leg> {
         let fx = &self.fixture;
         vec![
@@ -330,9 +275,6 @@ impl ScaleRoute {
         ]
     }
 
-    /// The direction from `from`'s origin toward `to`'s, in `from`'s axes (up when unrelated).
-    /// A rise toward the next target keeps the crossing from passing back by the place it left:
-    /// the distance to the previous target only grows.
     pub fn toward(&self, from: FrameId, to: FrameId) -> DVec3 {
         let d = self
             .frames
@@ -342,8 +284,6 @@ impl ScaleRoute {
         if d == DVec3::ZERO { DVec3::Z } else { d }
     }
 
-    /// Route B outward: up from the ball toward the structure to 10⁹ m, then across and down to
-    /// the far cube.
     pub fn far_legs(&self) -> Vec<Leg> {
         let fx = &self.fixture;
         let ball_unit = self.frames.get(fx.ball).unit.metres;
@@ -369,8 +309,6 @@ impl ScaleRoute {
         ]
     }
 
-    /// Route B inward: up from the far cube toward the ball to 10⁹ m, then across and down to the
-    /// ball.
     pub fn return_legs(&self) -> Vec<Leg> {
         let fx = &self.fixture;
         let leaf_unit = self.frames.get(fx.leaf).unit.metres;
@@ -396,7 +334,6 @@ impl ScaleRoute {
         ]
     }
 
-    /// Route A outward: up from the ball to 2·10⁷ m, then round to the orbit.
     pub fn outward_legs(&self) -> Vec<Leg> {
         let fx = &self.fixture;
         let ball_unit = self.frames.get(fx.ball).unit.metres;
@@ -422,7 +359,6 @@ impl ScaleRoute {
         ]
     }
 
-    /// The whole route: A inward, B outward, B inward, A outward.
     pub fn whole_route(&self) -> Vec<Leg> {
         let mut legs = self.inward_legs();
         legs.extend(self.far_legs());
@@ -431,8 +367,6 @@ impl ScaleRoute {
         legs
     }
 
-    /// Travels `legs` with view 1 and reports the step as `what`. `on_unit` hears the readout's
-    /// new text each time view 1's render unit changes.
     pub fn travel(
         &mut self,
         what: &str,
@@ -443,7 +377,6 @@ impl ScaleRoute {
         self.travel_with(what, legs, pace, on_unit, &mut |_, _| {})
     }
 
-    /// Publish each actual frame before sleeping to its 60 Hz deadline.
     pub fn travel_with(
         &mut self,
         what: &str,
@@ -512,7 +445,6 @@ impl ScaleRoute {
         report
     }
 
-    /// One frame of every open view.
     fn frame(&mut self, acc: &mut Acc, on_unit: &mut dyn FnMut(&str)) {
         let fx = &self.fixture;
         let tracked = [fx.ball_element, fx.die, fx.leaf_element];
@@ -588,9 +520,6 @@ impl ScaleRoute {
         }
     }
 
-    /// Opens view 2 near the far cube while view 1 stays where it is: first view 1 alone, then
-    /// both, for `frames` frames each. Each keeps its own render unit and near plane, and view 1
-    /// draws the same list bit for bit with view 2 open.
     pub fn second_view(&mut self, what: &str, frames: u32, pace: Pace) -> Report {
         let fx = &self.fixture;
         let dir = DVec3::new(-0.4, 0.6, 0.7).normalize_or_zero();
@@ -640,7 +569,6 @@ impl ScaleRoute {
         r
     }
 
-    /// Change the distant view only. Its local centre and distance are fixed.
     pub fn orbit_second(&mut self, what: &str) -> Report {
         if !self.views[1].open {
             self.second_view(what, 1, Pace::Unpaced);
@@ -653,7 +581,6 @@ impl ScaleRoute {
         report
     }
 
-    /// Runs `frames` frames of the open views with their cameras held.
     fn hold(&mut self, frames: u32, pace: Pace, on_unit: &mut dyn FnMut(&str)) -> Report {
         let mut acc = Acc::new(self.views.len());
         acc.begin(self);
@@ -678,8 +605,6 @@ impl ScaleRoute {
         }
     }
 
-    /// Replays the whole route from the start with the empty outer extent as built and widened
-    /// a thousand times, unpaced, and compares every frame's active rows, bytes and draw list.
     pub fn compare_extents() -> Extents {
         let mut sink = |_: &str| {};
         let mut narrow = ScaleRoute::open_with(1.0);
@@ -707,8 +632,6 @@ impl ScaleRoute {
         }
     }
 
-    /// Widens the empty outer extent a thousand times: the comparison of
-    /// [`ScaleRoute::compare_extents`], and this route's own fixture widened for what follows.
     pub fn widen(&mut self, what: &str) -> Report {
         let c = ScaleRoute::compare_extents();
         if !self.widened {
@@ -738,7 +661,6 @@ impl ScaleRoute {
         r
     }
 
-    /// The fixture's measurements, each in the frame named.
     pub fn measures(&self) -> Measures {
         let fx = &self.fixture;
         let m = |(a, b): (Point, Point), frame: FrameId| {
@@ -754,7 +676,6 @@ impl ScaleRoute {
         }
     }
 
-    /// The measurements as the status shows them.
     pub fn measures_text(&self) -> String {
         let m = self.measures();
         let leaf_true = 2.0 * fixture::NODE_HALF * fixture::node_unit(fixture::NODE_LEVELS).metres;
@@ -775,7 +696,6 @@ impl ScaleRoute {
         )
     }
 
-    /// Today's fixed unit against this route, for the reports: its cells' reach and near plane.
     pub fn fixed_unit_text(&self) -> String {
         let f = RenderUnit::FIXED;
         format!(
@@ -791,7 +711,6 @@ impl ScaleRoute {
     }
 }
 
-/// The whole route replayed with the empty outer extent as built and widened.
 #[derive(Clone, Debug)]
 pub struct Extents {
     pub frames: usize,
@@ -802,7 +721,6 @@ pub struct Extents {
     pub wide: Report,
 }
 
-/// A step's running record.
 struct Acc {
     views: Vec<ViewAcc>,
 }
@@ -820,7 +738,6 @@ impl Acc {
         }
     }
 
-    /// Records where each open view begins.
     fn begin(&mut self, route: &ScaleRoute) {
         for (a, v) in self.views.iter_mut().zip(route.views.iter()) {
             if v.open {

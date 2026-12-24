@@ -1,35 +1,3 @@
-//! One session per opened project and working branch.
-//!
-//! A session holds the journal store of the typed design, the live working draft over it, the
-//! immutable staged source bytes of every discipline, the source-family registry, the Openness
-//! review and the job ledger. Multiple views observe one session ([`Session::attach`]); closing a
-//! view releases its subscriptions and never deletes project data.
-//!
-//! **A view costs nothing.** [`View`] holds a subscription receiver and a reference count, and
-//! nothing else: opening another view adds no project import, no solver, no worker and no device
-//! lease of its own. [`Session::views`] is that count, so a test can assert it rather than trust
-//! it. Dropping a view releases the subscription; dropping the last one leaves the project exactly
-//! as it was.
-//!
-//! **Three identities, never one.** [`Session::base`] is the saved revision the draft sits on,
-//! [`Session::exported`] is the last revision durably written to a destination, and
-//! [`Session::generation`] counts accepted edits of the draft. They move independently: a save
-//! whose adoption is blocked advances `exported` and not `base`, which is what lets a builder keep
-//! editing a design that cannot yet be adopted.
-//!
-//! **Opening executes nothing.** [`Session::inspect`] answers version, inventory, dependencies and
-//! integrity without opening; [`Session::open`] rebuilds every cache from the snapshot's sources
-//! alone, so a transferred file needs neither the originating journal nor its caches. No command,
-//! plugin, build script or model runs on open, and no grant over real hardware comes with a
-//! snapshot.
-//!
-//! **Where the journal lives.** The store needs a directory and this crate never names the
-//! *project's* path — the caller resolves that grant. So a session keeps its journal and chunks in
-//! a process-local home: [`Session::new_project`] and [`Session::open`] create one under the
-//! system temporary directory and remove it when the session drops, and
-//! [`Session::new_project_in`] and [`Session::open_in`] take an explicit home from a caller that
-//! has one. Neither is the project file.
-
 mod board;
 mod consumers;
 mod derivation;
@@ -92,13 +60,9 @@ pub use save::{
 pub use status::{Published, SaveState, SelectedSource};
 pub use work::{Work, WorkState};
 
-/// The domain of the incremental facts this session memoises.
 const FACT_DOMAIN: &str = "lince-ailuros-project 2026-12-16 source fact";
-/// The domain of a revision identity derived from content.
 const REVISION_DOMAIN: &str = "lince-ailuros-project 2026-12-16 revision";
 
-/// Findings this module's checks emit. The status is the last component of each id; see
-/// [`crate::check`] for why it is encoded there and not decided later.
 const SOURCE_VALID_PASSED: &str = "sources.valid.passed";
 const SOURCE_VALID_FAILED: &str = "sources.valid.failed";
 const SOURCE_FAMILIAR_PASSED: &str = "sources.familiar.passed";
@@ -112,23 +76,14 @@ const DEPENDENCIES_ADOPTION_BLOCKED: &str = "dependencies.adoption.blocked";
 const CAPABILITY_PRESENT_PASSED: &str = "capability.present.passed";
 const CAPABILITY_PRESENT_UNRUN: &str = "capability.present.unrun";
 
-/// A capability the session can offer, and why it is unavailable.
-///
-/// An unavailable capability is a missing provider, isolation or device, never a wrong answer. A
-/// reason is required whenever `available` is false, because "unavailable" with no reason is the
-/// same as no answer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capability {
-    /// The capability id, such as `job.ngspice` or `editor.kicad-sheet`.
     pub id: &'static str,
-    /// Whether it can be used here and now.
     pub available: bool,
-    /// Why it cannot, when it cannot.
     pub reason: Option<String>,
 }
 
 impl Capability {
-    /// An available capability.
     pub fn available(id: &'static str) -> Capability {
         Capability {
             id,
@@ -137,7 +92,6 @@ impl Capability {
         }
     }
 
-    /// An unavailable capability with its reason.
     pub fn unavailable(id: &'static str, reason: impl Into<String>) -> Capability {
         Capability {
             id,
@@ -147,43 +101,26 @@ impl Capability {
     }
 }
 
-/// What a view is told when it attaches.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opened {
-    /// The project identity.
     pub project: ProjectId,
-    /// The saved revision this draft is based on; `None` for a new project.
     pub base: Option<RevisionId>,
-    /// The draft generation.
     pub generation: Generation,
-    /// A display name and an opaque handle; never a path.
     pub display: String,
-    /// What this session can and cannot do.
     pub capabilities: Vec<Capability>,
 }
 
-/// What a new project starts with. Exactly one source, valid and empty.
-///
-/// A blank design is never populated with example parts; examples are offered as deliberate
-/// copies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Seed {
-    /// A component definition in the local library.
     Component,
-    /// A KiCad project with one valid root sheet, project-local library tables and no board.
     Sheet,
-    /// A protoboard layout and its empty contact table.
     Protoboard,
-    /// A mechanical part: one empty feature list.
     Part,
-    /// An assembly: one empty occurrence list.
     Assembly,
-    /// An experiment recipe with no stimuli and no probes.
     Experiment,
 }
 
 impl Seed {
-    /// The capability id of the editor this seed opens.
     pub fn editor(self) -> &'static str {
         match self {
             Seed::Component => "editor.kicad-symbol-library",
@@ -196,46 +133,29 @@ impl Seed {
     }
 }
 
-/// A recipient copy rebuilt from permitted assets ([`Session::recipient_copy`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecipientCopy {
-    /// The permitted payloads and the inventory describing this recipient copy.
     pub members: BTreeMap<String, Staged>,
-    /// What is withheld, with the item whose terms keep it back.
     pub withheld: Vec<(String, String)>,
-    /// References that no longer hold in the copy, each named.
     pub broken: Vec<String>,
-    /// Output -> direct input that kept it out of the copy, including indirect effects.
     pub derived_review: BTreeMap<String, String>,
-    /// Completed study fields the author deliberately omitted, with their compact records.
     pub omitted_results: std::collections::BTreeSet<String>,
-    /// Conditions preventing the filtered package from being written.
     pub refusals: Vec<String>,
-    /// The operations that depended on a withheld item and need review.
     pub needs_review: Vec<String>,
-    /// The notices that travel with what ships.
     pub notices: Vec<crate::dependencies::Obligation>,
 }
 
-/// One staged source: the exact bytes, how they arose and what they were made from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Staged {
-    /// The exact bytes, carried through an unrelated edit unchanged.
     pub bytes: Vec<u8>,
-    /// How these bytes arose.
     pub role: Role,
-    /// The actual input paths, for a derived member.
     pub inputs: Vec<String>,
-    /// The producing tool and version, for a derived member.
     pub producer: Option<String>,
-    /// Lowercase hexadecimal SHA-256 over `bytes`.
     pub digest: String,
-    /// Frozen identity of a generated member and its upstream graph.
     pub(super) basis: Option<String>,
 }
 
 impl Staged {
-    /// Stage bytes with a role, computing their digest.
     pub fn new(bytes: Vec<u8>, role: Role) -> Staged {
         let digest = sha256_hex(&bytes);
         Staged {
@@ -248,7 +168,6 @@ impl Staged {
         }
     }
 
-    /// Stage generated bytes with their actual inputs and producing tool.
     pub fn derived(bytes: Vec<u8>, inputs: Vec<String>, producer: String) -> Staged {
         let digest = sha256_hex(&bytes);
         Staged {
@@ -262,70 +181,42 @@ impl Staged {
     }
 }
 
-/// Lowercase hexadecimal SHA-256, the only spelling a version 1 manifest digest uses.
-///
-/// The archive digest is verified independently with SHA-256 over the exact transferred bytes;
-/// the content identifiers used locally are BLAKE3 ([`lince_incremental::Digest`]). Neither digest
-/// grants access.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     lince_ailuros_package::read::sha256_hex(bytes)
 }
 
-/// What one inspection of a snapshot answers, without opening it and without executing anything.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Inventory {
-    /// The stable project identifier.
     pub project: ProjectId,
-    /// The immutable revision identifier.
     pub revision: RevisionId,
-    /// The container contract version.
     pub format_version: u64,
-    /// The primary design.
     pub entry: String,
-    /// Every declared member, ordered by path.
     pub files: Vec<Listed>,
-    /// The dependency item ids this revision declares.
     pub dependencies: Vec<String>,
-    /// Whether every member's bytes matched its declared digest.
     pub verified: bool,
-    /// Capabilities this snapshot needs that this build cannot offer.
     pub unavailable: Vec<String>,
 }
 
-/// One member as Project contents previews it: path, role, origin, digest and missing capability.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Listed {
-    /// The package-relative path.
     pub path: String,
-    /// How the bytes arose.
     pub role: Role,
-    /// Lowercase hexadecimal SHA-256 as declared.
     pub digest: String,
-    /// The actual input paths, for a derived member.
     pub inputs: Vec<String>,
-    /// The producing tool and version, for a derived member.
     pub producer: Option<String>,
-    /// The source family that claims this path; `None` keeps it intact and read-only.
     pub family: Option<&'static str>,
 }
 
-/// One attached view of a session.
-///
-/// It holds a subscription receiver and a reference count, and nothing else. Dropping it releases
-/// the subscription; it never deletes project data. [`View::release`] is the explicit form of the
-/// same thing, for a caller that would rather say so than rely on scope.
 pub struct View {
     changes: Receiver<Shared>,
     views: Arc<AtomicUsize>,
 }
 
 impl View {
-    /// The change set of every edit acknowledged from now on, in log order.
     pub fn changes(&self) -> &Receiver<Shared> {
         &self.changes
     }
 
-    /// Release this view's subscription. The project is untouched.
     pub fn release(self) {
         drop(self);
     }
@@ -345,7 +236,6 @@ impl fmt::Debug for View {
     }
 }
 
-/// One memoised fact about the staged sources: a content digest in a named domain.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fact(pub String);
 
@@ -355,15 +245,8 @@ impl Content for Fact {
     }
 }
 
-/// The cheap dependent values the session memoises: for each tracked result, the digest of exactly
-/// the sources it read.
-///
-/// This is what makes an unrelated edit cost nothing. A result's query reads only its own inputs,
-/// so changing a source no result reads re-runs nothing, and changing one source re-runs only the
-/// results that read it. [`Session::take_stats`] reports what actually ran.
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
-    /// query id -> the input slots it reads, in order.
     deps: BTreeMap<u32, Vec<u32>>,
 }
 
@@ -386,32 +269,18 @@ impl Rules for Facts {
     }
 }
 
-/// What the session remembers about one tracked result.
 #[derive(Clone, Debug)]
 struct Tracked {
-    /// The incremental query that reproduces its read-set digest.
     query: u32,
-    /// The frozen read set it ran against: source path -> digest.
     read: BTreeMap<String, String>,
-    /// Producer and complete input graph for generated reads.
     derived: BTreeMap<String,String>,
-    /// The fact digest of that frozen read set, which is what a later refresh compares against.
     frozen: String,
-    /// The experiment it belongs to.
     experiment: String,
-    /// The object fields it read: object -> digest of its resolved value when frozen.
     fields: BTreeMap<ObjectRef, String>,
-    /// The tracked targets whose results it consumes: when one goes stale, so does this.
     consumes: BTreeSet<ObjectRef>,
-    /// A delivery (a handoff, an export, a release) rather than a result.
     delivery: bool,
 }
 
-/// The fact digest of one frozen read set.
-///
-/// Computed exactly as [`Facts::compute`] does — the same domain, the same count, the same sorted
-/// order — so a freshly tracked result is never reported stale, and one whose inputs moved always
-/// is.
 fn fact_of(read: &BTreeMap<String, String>) -> String {
     let mut hasher = ContentHasher::new(FACT_DOMAIN);
     hasher.u64(read.len() as u64);
@@ -421,7 +290,6 @@ fn fact_of(read: &BTreeMap<String, String>) -> String {
     hasher.finish().to_hex()
 }
 
-/// One opened project and working branch.
 pub struct Session {
     project: ProjectId,
     display: String,
@@ -452,52 +320,31 @@ pub struct Session {
     slots: BTreeMap<String, u32>,
     next_slot: u32,
     tracked: BTreeMap<ObjectRef, Tracked>,
-    /// What each dispatched run read, by run id, until its reply lands.
     runs: BTreeMap<u64, Evidence>,
-    /// The spec each dispatched run was started with, by run id, so a stopped run can resume.
     specs: BTreeMap<u64, jobs::JobSpec>,
-    /// Why a target's newest finished run failed, until a result lands for it.
     failed: BTreeMap<ObjectRef, String>,
-    /// The spec of a target's newest run that was stopped, until it is resumed or a result lands.
     stopped: BTreeMap<ObjectRef, jobs::JobSpec>,
-    /// What each landed result read and the revision it ran at, kept for as long as the
-    /// session lives, current or superseded.
     evidence: BTreeMap<ObjectRef, Evidence>,
     undo: Vec<edit::Undoable>,
     redo: Vec<edit::Undoable>,
     pending_receipt: Option<Receipt>,
-    /// The snapshot [`Session::prepare_revision`] last wrote and nothing has adopted yet: its
-    /// receipt, its revision and the members it holds.
     prepared: Option<(Receipt, RevisionId, BTreeMap<String, Staged>,
         Result<(), Vec<crate::dependencies::Blocked>>)>,
     history: Vec<RevisionId>,
     origin: Option<(ProjectId, RevisionId)>,
     writers: BTreeMap<Discipline, Writer>,
-    /// Every revision this home saved or opened: its members, kept as journal blobs, so an
-    /// earlier snapshot can be exported explicitly ([`Session::export_revision`]).
     saved: BTreeMap<String, drafts::SavedRevision>,
-    /// The journal position the last exported revision was taken at.
     exported_at: Option<u64>,
-    /// The journal position the last prepared snapshot was taken at.
     prepared_at: Option<u64>,
-    /// A save begun and not yet adopted, as the draft state records it.
     pending_save: Option<PendingSave>,
-    /// A recovered draft whose save was in progress: no save until [`Session::reconcile`].
     unreconciled: bool,
 }
 
 impl Session {
-    /// Start an empty project.
-    ///
-    /// Seeds one valid, empty source for the chosen first editor and nothing else. A blank sheet
-    /// is a complete, valid KiCad project — project file, one root sheet, project-local library
-    /// tables, no board — *before any component exists*, which is what makes the first save a real
-    /// revision rather than a placeholder.
     pub fn new_project(name: &str, first: Seed) -> Result<(Session, Opened), Error> {
         Self::start_in(None, name, first, false)
     }
 
-    /// [`Session::new_project`] with an explicit journal home the caller owns.
     pub fn new_project_in(
         home: &Path,
         name: &str,
@@ -506,11 +353,6 @@ impl Session {
         Self::start_in(Some(home), name, first, false)
     }
 
-    /// Start in the requested editor. A new protoboard needs its own
-    /// circuit for seat and wire edits. Keep the layout as the entry point
-    /// and put all the empty members in the first journal root together.
-    /// Importers use the single-source constructor above, since their
-    /// incoming KiCad project already supplies the sheet and libraries.
     pub fn new_for_editor(
         home: Option<&Path>,
         name: &str,
@@ -519,9 +361,6 @@ impl Session {
         Self::start_in(home, name, first, first == Seed::Protoboard)
     }
 
-    /// An empty editor seed is disposable only on a pristine protoboard.
-    /// Recreate it with its actual UUID. Even a comment in one library,
-    /// a changed project setting or one extra member protects the project.
     pub(crate) fn blank_bench_circuit(&self) -> Option<[String; 2]> {
         if self.entry() != "bench/layout.json" {
             return None;
@@ -580,19 +419,10 @@ impl Session {
         Ok((session, opened))
     }
 
-    /// Open an accepted snapshot through an already-granted reader.
-    ///
-    /// The caller resolves the grant; this crate never names a path. Every cache is rebuilt from
-    /// the snapshot's own sources, so neither the originating journal nor its caches are required,
-    /// and nothing in the snapshot is executed.
-    ///
-    /// The reader is `&mut` because streaming a member advances it
-    /// ([`lince_ailuros_package::read::Source::open`]).
     pub fn open(source: &mut dyn read::Source, limits: Limits) -> Result<(Session, Opened), Error> {
         Self::open_snapshot(None, source, limits)
     }
 
-    /// [`Session::open`] with an explicit journal home the caller owns.
     pub fn open_in(
         home: &Path,
         source: &mut dyn read::Source,
@@ -678,8 +508,6 @@ impl Session {
         Ok((session, opened))
     }
 
-    /// Inspect the inventory, version, dependencies and integrity of a snapshot WITHOUT opening it
-    /// and without executing anything.
     pub fn inspect(source: &mut dyn read::Source, limits: Limits) -> Result<Inventory, Error> {
         let registry = Registry::standard();
         let mut verified = true;
@@ -749,21 +577,10 @@ impl Session {
         })
     }
 
-    /// The dependency review as adoption and release may count it: a decision's evidence counts
-    /// only while it holds now — a source this draft carries, a result that is the current one
-    /// for its target and still holds everything it read, another declared item, or an object
-    /// that resolves. A reference to a missing file or to a stale or superseded result is not a
-    /// verified alternative, so the operation it would unblock stays blocked and is named.
     pub fn verified_review(&self) -> crate::dependencies::Review {
         self.review.verified_for(self, |evidence| self.evidence_holds(evidence))
     }
 
-    /// The recipient copy rebuilt from permitted assets, with its references validated again
-    /// (Openness, "Rebuild a recipient copy from permitted assets and validate its references
-    /// again"). A changed payload or one the review excludes is withheld, naming
-    /// its item; every remaining member is validated by its own family again, and a derived
-    /// member whose input was withheld is named as broken rather than shipped as if whole. The
-    /// author's own staged sources are untouched.
     pub fn recipient_copy(&self) -> RecipientCopy {
         self.recipient_with_tools(false)
     }
@@ -876,8 +693,6 @@ impl Session {
         }
     }
 
-    /// Every staged member a registered family claims but whose bytes this build only reads,
-    /// with the reason: an older or newer version, kept byte for byte and not edited here.
     pub fn read_only_members(&self) -> Vec<(String, String)> {
         self.staged
             .iter()
@@ -889,13 +704,6 @@ impl Session {
             .collect()
     }
 
-    /// Whether an inspected snapshot claims a revision this session holds but carries other
-    /// content.
-    ///
-    /// Two archives with the same project and revision and different bytes are a conflict, never
-    /// a newer version of each other. The session judges every revision whose members it holds:
-    /// the one it opened or last exported, and every earlier one this home saved or opened. It
-    /// answers `None` for any other.
     pub fn conflict_with(&self, other: &Inventory) -> Option<Conflict> {
         if other.project != self.project {
             return None;
@@ -908,42 +716,31 @@ impl Session {
         })
     }
 
-    /// The project identity.
     pub fn project(&self) -> &ProjectId {
         &self.project
     }
 
-    /// The saved revision this draft is based on; `None` for a new project.
     pub fn base(&self) -> Option<&RevisionId> {
         self.base.as_ref()
     }
 
-    /// The last revision durably written to a destination.
-    ///
-    /// Kept separate from the working journal head on purpose: a save whose adoption was blocked
-    /// advances this and not [`Session::base`], and after a crash
-    /// [`Session::reconcile`] compares this against what actually survives before retrying.
     pub fn exported(&self) -> Option<&RevisionId> {
         self.exported.as_ref()
     }
 
-    /// The draft generation: bumped on every accepted edit.
     pub fn generation(&self) -> Generation {
         self.generation
     }
 
-    /// What this session can and cannot do.
     pub fn capabilities(&self) -> &[Capability] {
         &self.capabilities
     }
 
-    /// Replace the capability report, which the interface composes from its granted providers.
     pub fn set_capabilities(&mut self, capabilities: Vec<Capability>) {
         self.capabilities = capabilities;
         self.job_providers.clear();
     }
 
-    /// Merge a runner's capability report into this session's.
     pub fn offer(&mut self, jobs: &dyn Jobs) {
         for capability in jobs.capabilities() {
             if let Some(kind) = jobs::KINDS.into_iter().find(|kind| kind.id() == capability.id) {
@@ -969,10 +766,6 @@ impl Session {
             != self.job_providers.get(&spec.kind).map(String::as_str)
     }
 
-    /// Reconcile the jobs that froze a grant with the runner's new offer.
-    /// Withdrawn work loses its place in the ledger immediately. Even if
-    /// the old installation is selected again before a late reply, that
-    /// reply cannot publish. Unaffected jobs keep their leases.
     pub fn refresh_access(&mut self, runner: &dyn Jobs) -> Vec<(Running, Result<(), Error>)> {
         self.offer(runner);
         let withdrawn: Vec<_> = self.specs.iter()
@@ -989,19 +782,16 @@ impl Session {
         }).collect()
     }
 
-    /// Whether one capability is available here.
     pub fn has(&self, id: &str) -> bool {
         self.capabilities
             .iter()
             .any(|capability| capability.id == id && capability.available)
     }
 
-    /// The display name and opaque handle a view is given. Never a path.
     pub fn display(&self) -> &str {
         &self.display
     }
 
-    /// What a view is told when it attaches.
     pub fn opened(&self) -> Opened {
         Opened {
             project: self.project.clone(),
@@ -1012,10 +802,6 @@ impl Session {
         }
     }
 
-    /// Attach another view.
-    ///
-    /// It adds a subscription and nothing else: no project import, no solver, no worker and no
-    /// device lease. [`Session::views`] counts the attached views.
     pub fn attach(&mut self) -> View {
         self.views.fetch_add(1, Ordering::SeqCst);
         View {
@@ -1024,49 +810,34 @@ impl Session {
         }
     }
 
-    /// How many views are attached right now.
     pub fn views(&self) -> usize {
         self.views.load(Ordering::SeqCst)
     }
 
-    /// Every traced supply/return path kept as a staged source, by package path; each segment
-    /// keeps its own revision.
     pub fn traced_paths(&self) -> Vec<(String, crate::power::PathGraph)> {
         crate::power::saved::traced(self)
     }
 
-    /// Local invalidation token for views of this session's staged members.
-    /// Includes direct staging and removals outside the edit journal. Never
-    /// compare across sessions or use in a saved revision or evidence record.
     pub fn member_version(&self) -> u64 {
         self.member_version
     }
 
-    /// The staged sources, by package-relative path.
     pub fn sources(&self) -> &BTreeMap<String, Staged> {
         &self.staged
     }
 
-    /// One staged source's exact bytes.
     pub fn bytes_of(&self, path: &str) -> Option<&[u8]> {
         self.staged.get(path).map(|staged| staged.bytes.as_slice())
     }
 
-    /// The scene design this working branch holds: definitions, placements in this configuration
-    /// and the physical units installed at them, as the journal's document. It is what
-    /// `assembly/scene.json` encodes ([`crate::scene`]).
     pub fn scene(&self) -> &Document {
         self.store.document()
     }
 
-    /// The requirements this working branch holds (`requirements/requirements.json`), none
-    /// before the first is attached.
     pub fn requirements(&self) -> Result<crate::requirements::Requirements, Error> {
         crate::requirements::Requirements::read_or_empty(self.bytes_of(crate::requirements::PATH))
     }
 
-    /// The requirements' unknowns and conflicts against this working branch: a trace holds when
-    /// its object resolves here, and evidence when its member is staged here.
     pub fn requirement_review(&self) -> Result<crate::requirements::Review, Error> {
         use crate::requirements::{Finding as Open, TraceKind};
         let set = self.requirements()?;
@@ -1091,32 +862,26 @@ impl Session {
         Ok(result)
     }
 
-    /// The primary design of this working branch.
     pub fn entry(&self) -> &str {
         &self.entry
     }
 
-    /// The source-family registry this session resolves selections through.
     pub fn registry(&self) -> &Registry {
         &self.registry
     }
 
-    /// The Openness review of this working branch.
     pub fn review(&self) -> &Review {
         &self.review
     }
 
-    /// The Openness review, for recording a decision.
     pub fn review_mut(&mut self) -> &mut Review {
         &mut self.review
     }
 
-    /// Where results land and what keeps a late one from replacing a newer one.
     pub fn ledger(&self) -> &Ledger {
         &self.ledger
     }
 
-    /// The frozen read set of every staged source: path -> digest.
     pub fn read_set(&self) -> BTreeMap<String, String> {
         self.staged
             .iter()
@@ -1124,7 +889,6 @@ impl Session {
             .collect()
     }
 
-    /// The frozen read set restricted to one discipline's directory.
     pub fn read_set_of(&self, discipline: Discipline) -> BTreeMap<String, String> {
         let prefix = directory(discipline);
         self.staged
@@ -1134,7 +898,6 @@ impl Session {
             .collect()
     }
 
-    /// Resolve a reference at the viewed revision.
     pub fn resolve(&self, object: &ObjectRef) -> Result<Resolved, Error> {
         if object.project != self.project {
             return Err(Error::Unresolved(object.clone()));
@@ -1277,20 +1040,10 @@ impl Session {
         }
     }
 
-    /// Restore a selection after a reopen, when its object still resolves.
-    ///
-    /// Returns `(resolved, lost)`. A lost reference is reported, never silently replaced: a label
-    /// that happens to match is not the same part.
     pub fn restore_selection(&self, previous: &[ObjectRef]) -> (Vec<ObjectRef>, Vec<ObjectRef>) {
         restore_from(self, previous)
     }
 
-    /// Run the checks that apply to the selection over a frozen read set.
-    ///
-    /// Distinguishes a failed check, a missing capability and a job that has never run: a stale
-    /// result is reported [`crate::check::Status::Unrun`] for the current revision, an absent
-    /// provider is
-    /// reported as the capability it needs, and only a measured difference is a failure.
     pub fn check(&self, scope: Option<&ObjectRef>) -> Result<Report, Error> {
         let read = match scope {
             Some(object) => self.read_set_of(object.discipline),
@@ -1444,16 +1197,10 @@ impl Session {
         Ok(Report::new(read, findings))
     }
 
-    /// The counts for one operation across the whole session.
     pub fn counts_for(&self, operation: &str) -> Result<Counts, Error> {
         Ok(self.check(None)?.counts_for(operation))
     }
 
-    /// Describe a job before starting it: model, inputs, tool, expected outputs and limits.
-    ///
-    /// Starting is a separate, explicit step. A non-empty [`Plan::unavailable`] means the job
-    /// cannot run here, and each string names one missing capability — an over-expanded input set
-    /// among them, with the excess paths listed.
     pub fn plan(&self, spec: &jobs::JobSpec) -> Result<Plan, Error> {
         let mut unavailable = Vec::new();
         if let Err(error) = jobs::check_inputs(spec) {
@@ -1525,18 +1272,12 @@ impl Session {
         Ok(spec)
     }
 
-    /// The exact question still awaiting this runner's reply. A resumed
-    /// study must be handled by its original comparison, on the same read set.
     pub fn pending_spec(&self, running: &Running) -> Option<&jobs::JobSpec> {
         self.specs.get(&running.id).filter(|spec| {
             spec.kind == running.kind && spec.read_digest() == running.read_digest
         })
     }
 
-    /// Start a job against immutable staged inputs.
-    ///
-    /// Refuses an over-expanded input set and an unavailable capability *before* dispatch, so no
-    /// process is ever asked to do something this session already knows it cannot do.
     pub fn run(&mut self, spec: jobs::JobSpec, runner: &dyn Jobs) -> Result<Running, Error> {
         let spec = self.with_provider(spec, runner)?;
         jobs::check_inputs(&spec)?;
@@ -1576,19 +1317,12 @@ impl Session {
         Ok(running)
     }
 
-    /// Release this session's claim on a run.
-    ///
-    /// The session never spawned the process, so it cannot kill it: cancellation reaches the child
-    /// through the [`Jobs`] that dispatched it ([`Session::stop_with`]). This drops the ledger's
-    /// pending entry, so a reply that arrives afterwards adopts nothing and the last good result
-    /// stays current.
     pub fn stop(&mut self, running: &Running) -> Result<(), Error> {
         self.ledger.forget(running);
         self.stopped_run(running);
         Ok(())
     }
 
-    /// Drop a stopped run's claim and keep its spec, so [`Session::resume`] can start it again.
     fn stopped_run(&mut self, running: &Running) {
         let evidence = self.runs.remove(&running.id);
         if let (Some(evidence), Some(spec)) = (evidence, self.specs.remove(&running.id)) {
@@ -1596,10 +1330,6 @@ impl Session {
         }
     }
 
-    /// [`Session::stop`] and cancel the run through the runner that dispatched it.
-    ///
-    /// The lease is returned whether or not the child had already finished, and nothing partial is
-    /// published either way.
     pub fn stop_with(&mut self, running: &Running, runner: &dyn Jobs) -> Result<(), Error> {
         let cancelled = runner.cancel(running);
         self.ledger.forget(running);
@@ -1607,11 +1337,6 @@ impl Session {
         cancelled
     }
 
-    /// Attach a reply to its own inputs.
-    ///
-    /// A late result can never replace a newer one: the reply is offered against the generation
-    /// its inputs had when it started, and a superseded generation lands
-    /// [`jobs::Landed::Superseded`] — inspectable, and changing no newer verdict.
     pub fn deliver(&mut self, reply: Reply) -> Result<jobs::Landed, Error> {
         let pending = self.specs.get(&reply.running.id);
         if pending.is_some() && self.pending_spec(&reply.running).is_none() {
@@ -1654,11 +1379,6 @@ impl Session {
         Ok(landed)
     }
 
-    /// Whether a frozen read set digest still matches what this revision stages.
-    ///
-    /// A reply is current only when some tracked target froze exactly this read set *and* every
-    /// path in it still carries the digest it was frozen at. One changed byte is enough to make
-    /// the answer no, which is what sends a late reply to the older lane.
     fn inputs_are_current(&self, read_digest: &str) -> bool {
         self.tracked.values().any(|tracked| {
             jobs::read_digest(&tracked.read) == read_digest
@@ -1668,7 +1388,6 @@ impl Session {
         })
     }
 
-    /// Track one result target and the sources it reads, so an edit can say what it makes stale.
     fn track(&mut self, target: &ObjectRef, experiment: &str, read: BTreeMap<String, String>) {
         let query = self.query_of(target);
         let slots: Vec<u32> = read.keys().map(|path| self.slot_of(path)).collect();
@@ -1706,10 +1425,6 @@ impl Session {
         );
     }
 
-    /// Recompute the tracked read-set digests and report which results went stale.
-    ///
-    /// Only the queries whose inputs moved run; [`Session::take_stats`] is what proves it. Compare
-    /// one against [`Session::reconstruct`], which computes the same digest with no cache at all.
     pub fn refresh(&mut self) -> Vec<ObjectRef> {
         for (path, staged) in &self.staged {
             if let Some(slot) = self.slots.get(path) {
@@ -1739,21 +1454,15 @@ impl Session {
         self.consumers_of(direct)
     }
 
-    /// What ran since the last call: ran, unchanged, reused, recalled, hits and marked.
     pub fn take_stats(&mut self) -> Stats {
         self.engine.take_stats()
     }
 
-    /// The read-set digest of one tracked result, computed with no cache at all.
-    ///
-    /// The cache-free reconstruction at the same revision that [`Session::refresh`] must agree
-    /// with.
     pub fn reconstruct(&self, target: &ObjectRef) -> Option<String> {
         let tracked = self.tracked.get(target)?;
         Some(self.reconstruct_query(tracked.query))
     }
 
-    /// [`Session::reconstruct`] by query id.
     fn reconstruct_query(&self, query: u32) -> String {
         let mut hasher = ContentHasher::new(FACT_DOMAIN);
         let slots = self.facts.deps.get(&query).cloned().unwrap_or_default();
@@ -1771,16 +1480,10 @@ impl Session {
         hasher.finish().to_hex()
     }
 
-    /// Save the working draft so it outlasts the process, separately from any saved snapshot.
-    ///
-    /// A recoverable local draft is distinct from an accepted revision: this writes the draft
-    /// whole, and [`Session::recover_draft`] holds the store's current document again with the
-    /// draft over it.
     pub fn save_draft(&self, path: &Path) -> Result<(), Error> {
         self.draft.save(path).map_err(Error::from)
     }
 
-    /// Recover a draft saved by [`Session::save_draft`], over this session's current document.
     pub fn recover_draft(&mut self, path: &Path) -> Result<(), Error> {
         let draft = Overlay::load(path, &self.store)?;
         if draft.queue().iter().flat_map(|q| &q.edit.ops).any(edit::changes_installation) {
@@ -1795,19 +1498,10 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the working draft holds unpublished edits.
     pub fn draft_is_empty(&self) -> bool {
         self.draft.is_empty()
     }
 
-    /// Stage one source directly, for a caller building a project's first revision or restoring
-    /// one.
-    ///
-    /// An edit of an existing revision goes through [`Session::preview`] and [`Session::apply`],
-    /// which publish one guarded journal edit. This is the other case: adding the first
-    /// `bench/contacts.csv` to a project that had only a sheet, or putting a snapshot's members
-    /// back after a reopen. The path must lie under one of the eleven version 1 directories, and
-    /// the bytes are kept exactly as given.
     pub fn stage_source(&mut self, path: &str, bytes: Vec<u8>, role: Role) -> Result<(), Error> {
         if role == Role::Derived {
             return Err(Error::Refused("A generated file must name its producer and actual inputs.".into()));
@@ -1844,10 +1538,6 @@ impl Session {
         Ok(())
     }
 
-    /// Stage one generated source with its actual input paths and producing tool.
-    ///
-    /// A `derived` member must name what it was made from and what made it, which is also how a
-    /// reopened snapshot rebuilds its dependency graph without any of the original caches.
     pub fn stage_derived(
         &mut self,
         path: &str,
@@ -1917,16 +1607,11 @@ impl Session {
         Ok(())
     }
 
-    /// Rebuild the Openness review from the staged dependency inventory.
-    ///
-    /// Call it after the inventory member changes outside the edit path, such as when a project's
-    /// first `requirements/dependencies.json` is staged.
     pub fn reload_review(&mut self) -> Result<(), Error> {
         self.review = self.rebuild_review();
         Ok(())
     }
 
-    /// Remove one staged source, for a caller restoring a revision that no longer carries it.
     pub fn unstage_source(&mut self, path: &str) -> Option<Staged> {
         if self.protects_observation(path) || crate::acceptance::campaign::reserved(path)
             || self.staged.get(path).is_some_and(|m| m.role == Role::Evidence) {
@@ -1943,12 +1628,6 @@ impl Session {
         Some(removed)
     }
 
-    /// Track one result target and the exact sources it read.
-    ///
-    /// This is what makes a later edit able to say which results it makes stale and which it
-    /// leaves alone. [`Session::run`] calls it for the job it is about to dispatch, and
-    /// [`Session::open`] calls it for every `derived` member of the snapshot, which is how a
-    /// reopened project knows its dependency graph without the originating caches.
     pub fn track_result(
         &mut self,
         experiment: &str,
@@ -1966,24 +1645,14 @@ impl Session {
         Ok(target)
     }
 
-    /// The result targets this session tracks, in reference order.
     pub fn tracked_results(&self) -> Vec<&ObjectRef> {
         self.tracked.keys().collect()
     }
 
-    /// Install the writer a discipline's own module uses to turn its typed edit into source bytes.
-    ///
-    /// The session stages bytes and publishes them as one guarded edit; it does not know how to
-    /// rewrite a layout or a recipe, and it must not pretend to. A discipline registers its writer
-    /// here. Each family is registered against the one writer that writes it
-    /// ([`crate::sources::family_writer`]); without this discipline's writer an edit of it is
-    /// refused, naming the families that stay read-only, and an installed writer may only return
-    /// files of its own discipline's families.
     pub fn install_writer(&mut self, discipline: Discipline, writer: Writer) {
         self.writers.insert(discipline, writer);
     }
 
-    /// An empty session over a fresh journal home.
     fn empty(
         project: ProjectId,
         display: &str,
@@ -1996,7 +1665,6 @@ impl Session {
         Ok(Session::with_store(project, display, home, limits, store))
     }
 
-    /// A session over `store`, kept in `home`, with nothing staged and nothing saved.
     fn with_store(
         project: ProjectId,
         display: &str,
@@ -2056,20 +1724,15 @@ impl Session {
         }
     }
 
-    /// The full revision shared by previews and their publication. A direct
-    /// import can change a member outside the edit's write set without a new
-    /// generation. Discard the digest even on a change of role alone.
     fn preview_revision(&self) -> &RevisionId {
         self.preview_revision
             .get_or_init(|| revision_of(&self.project, &self.entry, &self.staged))
     }
 
-    /// Stage one source, assigning it an incremental input slot.
     fn put_staged(&mut self, path: &str, staged: Staged) {
         self.replace_staged(path, staged);
     }
 
-    /// The caller can put the displaced member straight into its undo record.
     fn replace_staged(&mut self, path: &str, staged: Staged) -> Option<Staged> {
         let slot = self.slot_of(path);
         self.engine.set(slot, Fact(staged.digest.clone()));
@@ -2081,10 +1744,6 @@ impl Session {
         previous
     }
 
-    /// The journal changes that make its source root hold each `(path, member)` as given: new or
-    /// changed bytes for a source or reference member, a removal for a member that is gone or
-    /// derived. A derived member is a cache rebuilt from its inputs ([`Session::open_in`]), so it
-    /// is never a source blob. Paths whose blob is already the root's are left out.
     pub(super) fn source_changes<'a>(
         &self,
         members: impl Iterator<Item = (&'a str, Option<&'a Staged>)>,
@@ -2093,8 +1752,6 @@ impl Session {
         Ok(blobs::differences(&root, self.journal_members(members)?))
     }
 
-    /// Validate evidence before giving the journal the proposed source bytes.
-    /// Generated outputs stay outside the journal, including on undo.
     fn journal_members<'a>(
         &self,
         members: impl Iterator<Item = (&'a str, Option<&'a Staged>)>,
@@ -2110,10 +1767,6 @@ impl Session {
         }).collect()
     }
 
-    /// Records in the journal every source member staged outside an edit — a project's first
-    /// sources, a reopened snapshot's members, a scene re-encoded at save — so that the journal's
-    /// newest receipt names the scene revision together with exactly the sources staged now.
-    /// Nothing is written when they already match.
     pub(super) fn journal_staged(&mut self, why: &str) -> Result<(), Error> {
         let root = self.store.source_files()?;
         let gone: Vec<String> = root
@@ -2130,7 +1783,6 @@ impl Session {
         self.journal_changes(why, &blobs::differences(&root, members))
     }
 
-    /// One journal record of `changes` alone, with no scene op; nothing when there are none.
     fn journal_changes(&mut self, why: &str, changes: &[SourceChange]) -> Result<(), Error> {
         if changes.is_empty() {
             return Ok(());
@@ -2153,8 +1805,6 @@ impl Session {
         Ok(())
     }
 
-    /// Every source and reference member, with its bytes, as the journal's newest receipt names
-    /// them beside the scene revision: the one set of project sources the journal holds.
     pub fn journal_sources(&self) -> Result<BTreeMap<String, Vec<u8>>, Error> {
         let mut out = BTreeMap::new();
         for (path, blob) in self.store.source_files()? {
@@ -2163,8 +1813,6 @@ impl Session {
         Ok(out)
     }
 
-    /// Remove one staged member, and say so to every result that read it: its input becomes
-    /// absent, so a result made from the removed bytes is stale rather than current.
     fn drop_staged(&mut self, path: &str) -> Option<Staged> {
         if let Some(slot) = self.slots.get(path).copied() {
             self.engine.set(slot, Fact(String::new()));
@@ -2176,7 +1824,6 @@ impl Session {
         Some(previous)
     }
 
-    /// The incremental input slot of one source path, assigning one on first sight.
     fn slot_of(&mut self, path: &str) -> u32 {
         if let Some(slot) = self.slots.get(path) {
             return *slot;
@@ -2187,7 +1834,6 @@ impl Session {
         slot
     }
 
-    /// The incremental query of one result target, assigning one on first sight.
     fn query_of(&mut self, target: &ObjectRef) -> u32 {
         if let Some(tracked) = self.tracked.get(target) {
             return tracked.query;
@@ -2197,7 +1843,6 @@ impl Session {
         query
     }
 
-    /// The staged path that owns one key.
     fn path_of(&self, key: &ObjectKey) -> Option<String> {
         match key {
             ObjectKey::Source { path } => Some(path.clone()),
@@ -2219,13 +1864,10 @@ impl Session {
         }
     }
 
-    /// Select only a pin drawn by this exact instance of a sheet. A
-    /// deleted instance does not resolve through a surviving sibling.
     pub fn sheet_member(&self, key: &ObjectKey) -> Option<String> {
         sheet_member(&self.staged, key)
     }
 
-    /// The first staged member matching a registered name or extension under `prefix`.
     fn first_under(&self, prefix: &str, suffix: &str) -> Option<String> {
         self.staged
             .keys()
@@ -2233,7 +1875,6 @@ impl Session {
             .cloned()
     }
 
-    /// A resolved scene object: the typed design, not a source file.
     fn scene_resolved(&self, object: &ObjectRef) -> Resolved {
         Resolved {
             object: object.clone(),
@@ -2244,7 +1885,6 @@ impl Session {
         }
     }
 
-    /// Rebuild the Openness review from the staged inventory alone.
     fn rebuild_review(&self) -> Review {
         let Some(path) = self.first_under("requirements/", "dependencies.json") else {
             return Review::new();
@@ -2292,7 +1932,6 @@ impl fmt::Debug for Session {
     }
 }
 
-/// The experiment a job spec belongs to: its `experiment` setting, or the kind itself.
 fn experiment_of(spec: &jobs::JobSpec) -> String {
     spec.settings
         .get("experiment")
@@ -2306,11 +1945,6 @@ fn review_document(path: &str) -> bool {
         || crate::sources::REQUIREMENT_DECISIONS.claims(path).is_some()
 }
 
-/// A process-local journal home for one session, under the system temporary directory.
-///
-/// This is not the project file: the project's path is the caller's grant and this crate never
-/// names it. The directory holds only the journal, its chunks and the draft, and
-/// [`Session::new_project`] and [`Session::open`] remove it when the session drops.
 fn scratch_home(name: &str) -> Result<PathBuf, Error> {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let safe: String = name
@@ -2327,12 +1961,6 @@ fn scratch_home(name: &str) -> Result<PathBuf, Error> {
     Ok(home)
 }
 
-/// The capabilities a session offers with no job runner configured.
-///
-/// Every editor whose family is registered is available; every job kind is unavailable until a
-/// runner reports otherwise ([`Session::offer`]). That ordering is deliberate: editing a project
-/// never depends on a provider, and claiming a job is available before a runner says so is the
-/// mistake this default exists to prevent.
 fn default_capabilities(registry: &Registry) -> Vec<Capability> {
     let mut capabilities: Vec<Capability> = registry
         .families()
@@ -2349,7 +1977,6 @@ fn default_capabilities(registry: &Registry) -> Vec<Capability> {
     capabilities
 }
 
-/// The capability id of one source family's editor.
 fn editor_capability(family: &'static str) -> &'static str {
     match family {
         "kicad-project" => "editor.kicad-project",
@@ -2395,11 +2022,6 @@ fn editor_capability(family: &'static str) -> &'static str {
     }
 }
 
-/// The one valid, empty source a new project starts with, and the entry that names it.
-///
-/// [`Seed::Sheet`] delegates to `lince_ecad::kicad::sheet::blank_files`, which authors a complete
-/// KiCad project: the project file, one root sheet with fresh identities, the project-local
-/// symbol library and both library tables. No board, and no example parts.
 fn seed_sources(name: &str, first: Seed) -> Result<(String, BTreeMap<String, Vec<u8>>), Error> {
     let mut members = BTreeMap::new();
     let entry = match first {
@@ -2459,19 +2081,12 @@ fn seed_sources(name: &str, first: Seed) -> Result<(String, BTreeMap<String, Vec
     Ok((entry, members))
 }
 
-/// One valid, empty versioned JSON document: a schema, a name and an empty list.
-/// The hole spacing of a blank protoboard: 0.1 in, the common solderless board's.
 const PROTOBOARD_PITCH_NM: i64 = 2_540_000;
 
 fn blank_json(schema: &str, list: &str, name: &str) -> String {
     format!("{{\n  \"schema\": \"{schema}\",\n  \"name\": \"{name}\",\n  \"{list}\": []\n}}\n")
 }
 
-/// An immutable revision identity derived from the exact content of a snapshot.
-///
-/// The same bytes always produce the same revision, so an unchanged byte copy keeps its revision
-/// and changed contents always get a fresh one. The identity is content-derived, which is why it
-/// can be issued offline and why two installations agree on it without talking.
 pub fn revision_of(
     project: &ProjectId,
     entry: &str,
@@ -2480,8 +2095,6 @@ pub fn revision_of(
     revision_except(project, entry, members, None)
 }
 
-/// Reconstruct the snapshot inspected immediately before a single result
-/// was added. It uses the same ordering, domain, roles and bytes as a save.
 pub fn revision_except(
     project: &ProjectId, entry: &str, members: &BTreeMap<String, Staged>, result: Option<&str>,
 ) -> RevisionId {

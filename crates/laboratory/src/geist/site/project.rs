@@ -1,6 +1,3 @@
-//! Editable scenarios for arbitrary selected scenes. Operations have one
-//! implementation shared by direct callers, model jobs and replay. All changes
-//! are private until the host publishes a fully validated generation.
 mod capture;
 mod catchment;
 mod controls;
@@ -50,7 +47,6 @@ use crate::geist::{control::store::Snapshot, fingerprint, scenarios::portable};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Named and positional arguments checked against their native variants.
 pub fn operation_arguments() -> serde_json::Value {
     let named = crate::geist_owner_arguments!(Operation {
         "InspectPart" => InspectPart {part:u64},
@@ -98,8 +94,6 @@ const MAX_PARTS: usize = 8192;
 #[serde(deny_unknown_fields)]
 pub struct Material {
     pub name: String,
-    /// The ledger stores grams. The density interval permits volume
-    /// conversion and propagates uncertainty outside the exact integer fold.
     pub density_kg_m3: [f64; 2],
     pub evidence: Digest,
     pub tolerance_g: u64,
@@ -125,8 +119,6 @@ impl Material {
     }
 }
 
-/// Captured, private state. The grant epoch is a dependency, never authority
-/// supplied by a worker. The host rechecks the actual grant when publishing.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct World {
@@ -137,17 +129,13 @@ pub struct World {
     pub parts: BTreeMap<u64, Part>,
     pub observations: BTreeMap<String, Layer>,
     pub materials: BTreeMap<u64, Material>,
-    /// Original mass observations survive cutting, moving and consumption.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub measured: BTreeMap<u64, Weighing>,
-    /// Independent scale readings for authored or imported occurrences.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub weighed_models: BTreeMap<u64, ModelWeighing>,
     pub ledger: Option<Ledger>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub corrections: BTreeMap<u64, Adjustment>,
-    /// Opening observations, plan and posted dependencies survive subsequent
-    /// edits whose receipt list contains only the most recent operation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub construction: Option<Box<Installed>>,
     pub terrain: Option<Terrain>,
@@ -257,8 +245,6 @@ impl World {
         Ok(())
     }
 
-    /// Dependencies of an outstanding stock reservation. Authority is
-    /// checked again by the owner separately from this geometry comparison.
     fn pin(&self, change: &Change) -> Result<Digest, String> {
         let stock = self.ledger.as_ref().ok_or("missing inventory")?;
         let inputs: BTreeSet<_> = change.inputs.iter().map(|p| p.lot).collect();
@@ -346,8 +332,6 @@ impl World {
         digest(&(base, model_measurements))
     }
 
-    /// A changed source or support invalidates the private holds that read
-    /// it. Traverse installed geometry once, independently of lease count.
     fn release_affected(&mut self, affected: impl Fn(&Part) -> bool) -> Result<(), String> {
         if self.reservations.is_empty() {
             return Ok(());
@@ -477,8 +461,6 @@ pub enum Operation {
     Expire {
         at_s: u64,
     },
-    /// Commit a previous reservation, or reserve and commit at one boundary
-    /// when expected contains the starting ledger revision.
     Post {
         expected: Option<u64>,
         at_s: u64,
@@ -504,7 +486,6 @@ pub enum Operation {
         select: Option<Digest>,
     },
     Rank(Box<Rank>),
-    /// Obtain an exact training and control schema without changing the world.
     Offer(Vec<Field>),
     Drive(Box<Drive>),
     Drawings,
@@ -514,7 +495,6 @@ pub enum Operation {
     Audit,
 }
 
-/// Public operation names match the externally tagged wire representation.
 pub fn operations() -> &'static [&'static str] {
     &[
         "IdentifySource",
@@ -570,8 +550,6 @@ pub struct Request {
 }
 
 impl Request {
-    /// A preview with a source frame must be replayed from the caller's
-    /// original input. The editable branch only keeps derived observations.
     pub fn contains_frames(&self) -> bool {
         self.steps.iter().any(|step| match &step.operation {
             Operation::IdentifySource(source) => source.contains_frames(),
@@ -604,8 +582,6 @@ impl Request {
         }
     }
 
-    /// Ready to edit in Laboratory. Every part, constraint, identity and
-    /// action is in the request. The dispatcher never sees a study name.
     pub fn example() -> Self {
         let part = Part::proxy(1, "Canopy", [3., 2., 1.8], [4., 2., 0.2]);
         Self::new(
@@ -618,7 +594,6 @@ impl Request {
         )
     }
 
-    /// Return all invalidated steps, preserving independent work and IDs.
     pub fn affected(&self, changed: &BTreeSet<u64>) -> Result<BTreeSet<u64>, String> {
         let mut stale = changed.clone();
         for i in self.order()? {
@@ -705,8 +680,6 @@ pub struct Reply {
     pub receipts: Vec<Receipt>,
 }
 
-/// Shared Cell and native owner candidate envelope. Hash the complete
-/// envelope when saving it. It carries no authority to publish.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Candidate {
@@ -722,7 +695,6 @@ impl Reply {
     }
 }
 
-/// Deterministic private evaluation. No side effects escape a failed step.
 pub fn execute(request: Request, stop: impl Fn() -> bool) -> Result<Reply, String> {
     let source = fingerprint(&request, INPUT_LIMIT)?.0;
     let order = request.order()?;

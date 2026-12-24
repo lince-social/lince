@@ -1,5 +1,3 @@
-//! Review the actual page and private head before pinning the region. A
-//! behavior receives only its limited reading, never the source document.
 use super::*;
 
 fn triple(w:&World,f:NodeIdx)->Result<[f64;3],String>{

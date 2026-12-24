@@ -1,7 +1,3 @@
-//! A splat cloud's cached image in a flat view on the GPU (C9.5; this crate's DW-3): one image per
-//! (cloud, flat view), rendered tile by tile with the flat splat pipeline into a second image while
-//! the first stays on screen, then drawn as one quad over its region.
-
 use super::{LayerImage, OVER_FORMAT, SplatBuffers, WorldBuffers, WorldPipelines, layer_image};
 use crate::gpu::frame::WorldRecorder;
 use crate::gpu::memory::{Buffer, MemoryKind};
@@ -9,15 +5,11 @@ use crate::gpu::{Gpu, GpuError, GpuResult, VkCtx};
 use ash::vk;
 use lince_world::gpu::SplatViewGpu;
 
-/// One cached image (premultiplied, display-referred, World W-44) and where the scene's texture
-/// array names it.
 pub struct FlatImageGpu {
     image: LayerImage,
     pub size: [u32; 2],
     pub tex: u32,
-    /// Cleared to transparent by the refresh's first tile.
     pub(crate) started: bool,
-    /// Left readable (`SHADER_READ_ONLY_OPTIMAL`) by the refresh's last tile.
     pub(crate) readable: bool,
 }
 
@@ -31,7 +23,6 @@ impl std::fmt::Debug for FlatImageGpu {
 }
 
 impl FlatImageGpu {
-    /// A `w × h` image placed in the scene's texture array.
     pub fn new(
         gpu: &Gpu,
         textures: &mut crate::gpu::TextureSet,
@@ -61,14 +52,12 @@ impl FlatImageGpu {
     }
 }
 
-/// The order buffer of a refresh (its tiles' keys one after another) and the set of its passes.
 pub struct FlatDraw {
     shared: std::sync::Arc<crate::gpu::device::DeviceShared>,
     pub(crate) order: Buffer,
     pub(crate) capacity: u32,
     pool: vk::DescriptorPool,
     pub(crate) set: vk::DescriptorSet,
-    /// The world's growable buffers its set names ([`WorldBuffers::arrays`]).
     pub(crate) arrays: u64,
 }
 
@@ -81,8 +70,6 @@ impl std::fmt::Debug for FlatDraw {
 }
 
 impl FlatDraw {
-    /// An order buffer of `capacity` keys and the set naming the tiles' view blocks in `staging`,
-    /// the world's objects and the cloud's buffers.
     pub fn new(
         gpu: &Gpu,
         pipes: &WorldPipelines,
@@ -177,10 +164,6 @@ impl Drop for FlatDraw {
     }
 }
 
-/// One tile of a refresh: the keys `first .. first + count` of `draw`'s order into the pixel
-/// rectangle `px = [x, y, w, h]` of `img`, its view block at `view_off`. The refresh's first tile
-/// clears the image to transparent. A tile outside the image or a range past the order buffer
-/// draws nothing (DR-22).
 #[allow(clippy::too_many_arguments, reason = "the parts of one tile")]
 pub(crate) fn flat_tile(
     rec: &WorldRecorder<'_>,
@@ -310,7 +293,6 @@ pub(crate) fn flat_tile(
     }
 }
 
-/// The refresh's last tile is drawn: the image becomes readable by the output pass's blit.
 pub(crate) fn flat_finish(rec: &WorldRecorder<'_>, img: &mut FlatImageGpu) {
     use vk::AccessFlags2 as A;
     use vk::ImageLayout as L;

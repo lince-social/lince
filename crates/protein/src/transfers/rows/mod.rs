@@ -1,5 +1,3 @@
-//! Transfer query execution and output ordering.
-
 mod actions;
 mod audience;
 mod evidence;

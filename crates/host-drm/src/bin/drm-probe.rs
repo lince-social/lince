@@ -1,11 +1,3 @@
-//! Reads this machine's KMS resources without DRM master and prints them: connectors, modes,
-//! CRTCs, planes with their `IN_FORMATS`, properties and caps (`crates/host-drm`, B5).
-//!
-//! Safe inside a running desktop session: it never takes master, sets a mode, commits or forces
-//! a connector probe, and it opens no input device.
-//!
-//! `drm-probe [--json FILE] [/dev/dri/cardN …]`. Without a node it reads every card node.
-
 use lince_host_drm::kms::probe::{card_nodes, probe, summary, without_identity};
 use std::path::PathBuf;
 use std::process::ExitCode;

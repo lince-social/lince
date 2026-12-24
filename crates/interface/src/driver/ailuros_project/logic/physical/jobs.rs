@@ -1,4 +1,3 @@
-//! Optional local implementation. Inspecting any saved result is passive.
 use super::*;
 use crate::driver::ailuros_project::tools::External;
 use chip::jobs::{Record, Request, Step};

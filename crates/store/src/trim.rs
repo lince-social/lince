@@ -1,27 +1,3 @@
-//! The file-backed Store's own trimmer of idle connections (the owner's decision of 27 November:
-//! no memory or idle threads the desktop does not need at rest).
-//!
-//! A file-backed Store has a pool of up to four connections. Each has its own page cache, schema,
-//! cached statements and worker thread, and a burst of work opens them. With sqlx's defaults they
-//! stayed for ten idle minutes, and then sqlx's reaper closed all of them, the warm one too.
-//!
-//! Here sqlx's reaper is off (no idle timeout, no maximum lifetime) and the Store trims by itself:
-//!
-//! - Every release of a connection is stamped by the pool's `after_release` ([`Releases`]).
-//! - One task per pool ([`run`]) rests on a `Notify`. A release wakes it; it waits until [`IDLE`]
-//!   has passed since the last release, then closes idle connections while more than one is open
-//!   and asks the one that stays to give back its page cache (`PRAGMA shrink_memory`, which frees
-//!   only pages SQLite can read again). Then it rests: no timer runs while the Store is not used.
-//!
-//! What it never does:
-//!
-//! - It never closes a connection in use: `Pool::try_acquire` hands out only an idle one.
-//! - It never closes the last connection, so the warm one stays. The pool's idle queue is first
-//!   in, first out, so the connections unused longest close first.
-//! - It never touches `synchronous`, the journal mode or a transaction.
-//! - It never keeps the pool open. The task holds the pool only through [`Trim`], weakly; the
-//!   Store's handles hold `Trim`. When they are gone, or the pool is closed, the task ends.
-
 use std::{
     sync::{
         Arc, Weak,
@@ -33,22 +9,13 @@ use std::{
 use sqlx::{SqlitePool, pool::CloseEvent, sqlite::SqlitePoolOptions};
 use tokio::{sync::Notify, time::Instant};
 
-/// How long after the last release the idle connections are closed.
 const IDLE: Duration = Duration::from_secs(30);
 
-/// What the pool's `after_release` and the trimmer share: when the pool was last used.
 struct Releases {
-    /// The times below count from here. Tokio's clock, the one the trimmer sleeps by.
     epoch: Instant,
-    /// When a connection was last released by anyone but the trimmer, in milliseconds since
-    /// `epoch`.
     last_ms: AtomicU64,
-    /// How many such releases there were.
     count: AtomicU64,
-    /// Releases of the trimmer's own that are still to come. They are not use of the Store:
-    /// [`Releases::released`] passes over that many.
     own: AtomicU32,
-    /// Wakes the trimmer from its rest.
     wake: Notify,
 }
 
@@ -57,7 +24,6 @@ impl Releases {
         u64::try_from(self.epoch.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
-    /// A connection went back to the pool.
     fn released(&self) {
         let mut own = self.own.load(Ordering::SeqCst);
         while own > 0 {
@@ -74,7 +40,6 @@ impl Releases {
         self.wake.notify_one();
     }
 
-    /// How long ago the last release was.
     fn idle_for(&self) -> Duration {
         Duration::from_millis(
             self.now_ms()
@@ -83,14 +48,8 @@ impl Releases {
     }
 }
 
-/// A trimmer prepared for a pool that is not connected yet.
 pub(crate) struct Prepared(Arc<Releases>);
 
-/// The pool options with sqlx's reaper turned off and every release reported to the trimmer.
-///
-/// sqlx's reaper runs every `min(idle_timeout, max_lifetime)`, closes every idle connection past
-/// the timeout and reopens up to `min_connections`: it cannot keep one warm connection. With both
-/// unset and `min_connections` at its default of 0 it is never started.
 pub(crate) fn prepare(options: SqlitePoolOptions) -> (SqlitePoolOptions, Prepared) {
     let releases = Arc::new(Releases {
         epoch: Instant::now(),
@@ -112,9 +71,6 @@ pub(crate) fn prepare(options: SqlitePoolOptions) -> (SqlitePoolOptions, Prepare
 }
 
 impl Prepared {
-    /// Starts the trimmer of `pool` (the pool connected with the prepared options) on the current
-    /// runtime, and gives what keeps it working. `None` outside a runtime, which sqlx does not
-    /// allow either; the pool then keeps its connections.
     pub(crate) fn start(self, pool: &SqlitePool) -> Option<Arc<Trim>> {
         self.start_after(pool, IDLE)
     }
@@ -127,14 +83,11 @@ impl Prepared {
     }
 }
 
-/// Keeps a pool's trimmer working. The Store's handles hold it; the trimmer's task holds it
-/// weakly, so the task never keeps a pool open that nobody else uses.
 #[derive(Debug)]
 pub(crate) struct Trim {
     pool: SqlitePool,
 }
 
-/// The trimmer's task: see the module.
 async fn run(trim: Weak<Trim>, releases: Arc<Releases>, mut closed: CloseEvent, idle: Duration) {
     let mut handled = 0;
     loop {
@@ -161,7 +114,6 @@ async fn run(trim: Weak<Trim>, releases: Arc<Releases>, mut closed: CloseEvent, 
     }
 }
 
-/// Closes the idle connections beyond one, then has the one that stays give back its page cache.
 async fn trim_pool(pool: &SqlitePool, releases: &Releases) {
     while pool.size() > 1 {
         let Some(connection) = pool.try_acquire() else {
@@ -186,7 +138,6 @@ mod tests {
     use super::*;
     use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 
-    /// Waits up to 20 s for `done`: every wait here is for an event, never for a fixed time.
     async fn until(what: &str, done: impl Fn() -> bool) {
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         while !done() {

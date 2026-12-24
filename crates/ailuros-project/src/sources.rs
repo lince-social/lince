@@ -1,28 +1,3 @@
-//! One reader, writer, validator and selection resolver per supported source family.
-//!
-//! A version 1 package carries whatever bytes its revision carried. This registry says, for each
-//! family of those bytes, where they live, how to tell a valid one from a broken one, how to
-//! resolve a selection inside one, and which edits *this particular file* supports.
-//!
-//! **An unfamiliar source is not an error.** [`Registry::handler`] returns `None` for a path no
-//! family claims, and that is a complete answer: the session keeps those bytes staged exactly as
-//! they arrived, lists them in Project contents with their path, role and digest, and carries them
-//! through an unrelated edit byte for byte. Never partially import an archive because one member
-//! is unrecognised.
-//!
-//! **Read-only is per file, not per family.** [`SourceHandler::support`] reads the actual bytes: a
-//! `.kicad_sch` written by a newer format version, or a JSON document declaring a schema this
-//! build does not know, comes back [`Support::ReadOnly`] with the reason, while its sibling in the
-//! same family stays writable. If an unknown construct could change the meaning of a requested
-//! edit, preserving the file and explaining the boundary is the correct outcome.
-//!
-//! **Patterns, not bare extensions.** [`Family::extensions`] holds path patterns, so a family can
-//! claim one exact file name (`contacts.csv`), every file of a kind (`.kicad_sch`) or everything
-//! below a subdirectory (`bindings/`, which is where several binding records live, one per
-//! occurrence and port). The longest matching pattern under the family's directory wins, which is
-//! how `assembly/bindings.json` reaches the bindings handler while `bench/notes.csv` reaches
-//! nothing and survives untouched.
-
 mod logic;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -33,25 +8,15 @@ use lince_ecad::kicad;
 use crate::objects::{Discipline, Link, ObjectKey, ObjectRef, Quantity, Resolved, directory};
 use crate::{Error, ProjectId};
 
-/// One family of source bytes: where it lives, what it is called and what it supports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Family {
-    /// The family id, which is also the registry key and the capability suffix.
     pub id: &'static str,
-    /// The package directory its members live under, with the trailing `/`.
     pub directory: &'static str,
-    /// Path patterns this family claims: an exact name, a `.extension` suffix, or a
-    /// `subdirectory/` prefix. See the module header.
     pub extensions: &'static [&'static str],
-    /// The manifest role its members carry when the editor writes them.
     pub role: Role,
-    /// The edits this family can express at all. [`SourceHandler::support`] decides whether a
-    /// given file admits them.
     pub operations: &'static [&'static str],
 }
 
-/// Extensions and slash-delimited suffixes may match part of a path.
-/// A bare document name must match the complete final component.
 pub(crate) fn matches_name(path: &str, pattern: &str) -> bool {
     if pattern.starts_with(['.', '/']) {
         path.ends_with(pattern)
@@ -61,10 +26,6 @@ pub(crate) fn matches_name(path: &str, pattern: &str) -> bool {
 }
 
 impl Family {
-    /// Whether `path` belongs to this family, and the length of the pattern that matched.
-    ///
-    /// The length is what makes the longest pattern win, so `bindings.json` beats `.json` and an
-    /// exact name beats a subdirectory.
     pub fn claims(&self, path: &str) -> Option<usize> {
         let rest = path.strip_prefix(self.directory)?;
         self.extensions
@@ -80,14 +41,11 @@ impl Family {
             .max()
     }
 
-    /// The discipline that owns this family's directory.
     pub fn discipline(&self) -> Option<Discipline> {
         crate::objects::discipline_of(self.directory)
     }
 }
 
-/// A controller's existing Rust and Cargo files can be changed in the IDE.
-/// Creating a firmware project remains the Devices editor's responsibility.
 pub fn firmware_text(path: &str, bytes: &[u8]) -> bool {
     let Some((folder, file)) = path.strip_prefix("firmware/").and_then(|s| s.split_once('/')) else {
         return false;
@@ -99,9 +57,6 @@ pub fn firmware_text(path: &str, bytes: &[u8]) -> bool {
         && std::str::from_utf8(bytes).is_ok()
 }
 
-/// The Inspector can replace an existing v1 C3 pin map together with
-/// src/main.rs in one journal edit. Other JSON and future schemas stay
-/// read-only. The target adapter also checks actual Rust assignments.
 pub(crate) fn firmware_pins(path: &str, bytes: &[u8]) -> bool {
     let Some((folder, "pins.json")) = path.strip_prefix("firmware/").and_then(|s| s.split_once('/')) else {
         return false;
@@ -137,25 +92,19 @@ pub(crate) fn firmware_pins(path: &str, bytes: &[u8]) -> bool {
         })
 }
 
-/// Whether one file admits the edits its family can express.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Support {
-    /// Every operation the family lists may be written to this file.
     Writable,
-    /// The bytes are valid and preserved, and no edit may be written to them.
     ReadOnly {
-        /// The read-only boundary in a builder's words: which construct or version caused it.
         reason: String,
     },
 }
 
 impl Support {
-    /// Whether an edit may be written.
     pub fn writable(&self) -> bool {
         matches!(self, Support::Writable)
     }
 
-    /// A read-only verdict with a reason.
     pub fn read_only(reason: impl Into<String>) -> Support {
         Support::ReadOnly {
             reason: reason.into(),
@@ -163,39 +112,24 @@ impl Support {
     }
 }
 
-/// What a source family's adapter must answer.
 pub trait SourceHandler {
-    /// The family this handler serves.
     fn family(&self) -> &'static Family;
-    /// Whether these bytes are a valid member of the family, naming what is wrong if not.
     fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error>;
-    /// May a successful validation and support verdict be reused for exactly
-    /// the same bytes at another path in this family during one check?
-    /// Path-sensitive formats must validate every occurrence.
     fn same_content_is_equivalent(&self) -> bool {
         false
     }
-    /// Resolve one selection inside these bytes at the viewed revision.
-    ///
-    /// `project` is passed in because a durable reference names its project and a handler cannot
-    /// know it: a handler sees bytes, not the session that staged them.
     fn resolve(
         &self,
         project: &ProjectId,
         bytes: &[u8],
         key: &ObjectKey,
     ) -> Result<Resolved, Error>;
-    /// Supported edits for THIS file; an unknown construct makes it read-only.
     fn support(&self, bytes: &[u8]) -> Support;
-    /// Families that carry several formats can select the reader by the actual member path.
     fn support_at(&self, _path: &str, bytes: &[u8]) -> Support {
         self.support(bytes)
     }
 }
 
-/// One check can visit hundreds of isolated occurrences of a shared
-/// part. Retain at most one successful inspection by reference. Failures
-/// always name the path that was actually checked.
 #[derive(Default)]
 pub(crate) struct Inspection<'a> {
     previous: Option<(&'static str, &'a [u8], Support)>,
@@ -225,17 +159,9 @@ impl<'a> Inspection<'a> {
     }
 }
 
-/// Who writes one source family.
-///
-/// Writers stay per discipline — a discipline's editor owns the transformation of its own files —
-/// but every family is registered against exactly one writer, so the question "who writes this
-/// file" has one answer and a family nobody writes is read-only by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FamilyWriter {
-    /// This crate's own codec, reached through the named [`crate::session::Edit`] variant.
     Native(&'static str),
-    /// The writer a session installs for this discipline with
-    /// [`crate::session::Session::install_writer`].
     Installed(Discipline),
 }
 
@@ -248,13 +174,6 @@ impl fmt::Display for FamilyWriter {
     }
 }
 
-/// The writer registered for a family, or `None` for a family nothing in this build writes.
-///
-/// KiCad sheets, boards, project symbol libraries, footprints and library tables are written by
-/// the ECAD edit codec, which authors a new symbol, a new footprint file and the `Ailuros`
-/// nickname in one checked change set (`New component`); the model selections, the dependency
-/// inventory and its decisions by this crate's own readers and writers. A hierarchy change also
-/// registers each new sheet placement in the native project file.
 pub fn family_writer(family: &str) -> Option<FamilyWriter> {
     match family {
         "kicad-project"
@@ -311,20 +230,17 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
     }
 }
 
-/// Every registered family, by id.
 pub struct Registry {
     handlers: BTreeMap<&'static str, Box<dyn SourceHandler>>,
 }
 
 impl Registry {
-    /// A registry with no families: every path is unfamiliar and stays read-only.
     pub fn empty() -> Registry {
         Registry {
             handlers: BTreeMap::new(),
         }
     }
 
-    /// The families this build supports.
     pub fn standard() -> Registry {
         let mut registry = Registry::empty();
         registry.register(Box::new(Kicad(&KICAD_PROJECT)));
@@ -408,14 +324,10 @@ impl Registry {
         registry
     }
 
-    /// Add a handler, replacing any family with the same id.
     pub fn register(&mut self, handler: Box<dyn SourceHandler>) {
         self.handlers.insert(handler.family().id, handler);
     }
 
-    /// The handler for `path`, or `None` when no family claims it.
-    ///
-    /// `None` means *keep these bytes intact and read-only*, not *reject this package*.
     pub fn handler(&self, path: &str) -> Option<&dyn SourceHandler> {
         self.handlers
             .values()
@@ -424,12 +336,10 @@ impl Registry {
             .map(|(_, handler)| handler.as_ref())
     }
 
-    /// The family id that claims `path`, for Project contents.
     pub fn family_of(&self, path: &str) -> Option<&'static str> {
         self.handler(path).map(|handler| handler.family().id)
     }
 
-    /// Validate `bytes` at `path`; an unfamiliar path validates trivially and stays intact.
     pub fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
         match self.handler(path) {
             Some(handler) => handler.validate(path, bytes),
@@ -437,7 +347,6 @@ impl Registry {
         }
     }
 
-    /// What may be written to `path`. An unfamiliar path is read-only with its reason.
     pub fn support(&self, path: &str, bytes: &[u8]) -> Support {
         match self.handler(path) {
             Some(handler) => handler.support_at(path, bytes),
@@ -448,7 +357,6 @@ impl Registry {
         }
     }
 
-    /// Every registered family, by id.
     pub fn families(&self) -> Vec<&'static Family> {
         self.handlers
             .values()
@@ -456,8 +364,6 @@ impl Registry {
             .collect()
     }
 
-    /// The default role for a path this registry claims; `Role::Source` for an unfamiliar one,
-    /// because an unrecognised editable input is still an input.
     pub fn role_of(&self, path: &str) -> Role {
         self.handler(path)
             .map(|handler| handler.family().role)
@@ -479,7 +385,6 @@ impl std::fmt::Debug for Registry {
     }
 }
 
-/// The KiCad project file: JSON, not s-expressions.
 pub static KICAD_PROJECT: Family = Family {
     id: "kicad-project",
     directory: "electronics/",
@@ -494,7 +399,6 @@ pub static KICAD_PROJECT: Family = Family {
     ],
 };
 
-/// A schematic sheet.
 pub static KICAD_SHEET: Family = Family {
     id: "kicad-sheet",
     directory: "electronics/",
@@ -513,7 +417,6 @@ pub static KICAD_SHEET: Family = Family {
     ],
 };
 
-/// A board.
 pub static KICAD_BOARD: Family = Family {
     id: "kicad-board",
     directory: "electronics/",
@@ -529,7 +432,6 @@ pub static KICAD_BOARD: Family = Family {
     ],
 };
 
-/// A local symbol library.
 pub static KICAD_SYMBOL_LIBRARY: Family = Family {
     id: "kicad-symbol-library",
     directory: "electronics/",
@@ -538,7 +440,6 @@ pub static KICAD_SYMBOL_LIBRARY: Family = Family {
     operations: &["read", "add-symbol", "author-symbol", "set-pin", "set-property"],
 };
 
-/// A local footprint.
 pub static KICAD_FOOTPRINT: Family = Family {
     id: "kicad-footprint",
     directory: "electronics/",
@@ -547,7 +448,6 @@ pub static KICAD_FOOTPRINT: Family = Family {
     operations: &["read", "author-footprint", "set-pad", "set-property"],
 };
 
-/// The project-local symbol and footprint library tables.
 pub static KICAD_LIBRARY_TABLE: Family = Family {
     id: "kicad-library-table",
     directory: "electronics/",
@@ -561,7 +461,6 @@ pub static KICAD_LIBRARY_TABLE: Family = Family {
     ],
 };
 
-/// The protoboard layout: board identity, hole positions, conductive groups and jumper bends.
 pub static BENCH_LAYOUT: Family = Family {
     id: "bench-layout",
     directory: "bench/",
@@ -570,7 +469,6 @@ pub static BENCH_LAYOUT: Family = Family {
     operations: &["read", "add-hole", "set-group", "bend-jumper"],
 };
 
-/// The contact table: which socket is occupied and where each jumper ends.
 pub static BENCH_CONTACTS: Family = Family {
     id: "bench-contacts",
     directory: "bench/",
@@ -579,8 +477,6 @@ pub static BENCH_CONTACTS: Family = Family {
     operations: &["read", "occupy", "vacate", "move-lead"],
 };
 
-/// What was installed on a device from one firmware folder ([`crate::firmware_records`]),
-/// written whole through `Edit::Source`. A record of an authorized installation, never one.
 pub static FIRMWARE_INSTALLATION: Family = Family {
     id: "firmware-installation",
     directory: "firmware/",
@@ -589,8 +485,6 @@ pub static FIRMWARE_INSTALLATION: Family = Family {
     operations: &["read", "record-installation"],
 };
 
-/// Which device was enrolled with one firmware folder ([`crate::firmware_records`]), written
-/// whole through `Edit::Source`. It names a public key, never a private key, grant or token.
 pub static FIRMWARE_ENROLLMENT: Family = Family {
     id: "firmware-enrollment",
     directory: "firmware/",
@@ -599,8 +493,6 @@ pub static FIRMWARE_ENROLLMENT: Family = Family {
     operations: &["read", "record-enrollment"],
 };
 
-/// Which enrolled device stands in which bench placement ([`crate::bench_devices`]), written
-/// whole: the first binding goes through `Edit::Source` and is undone like any edit.
 pub static BENCH_DEVICES: Family = Family {
     id: "bench-devices",
     directory: "bench/",
@@ -609,7 +501,6 @@ pub static BENCH_DEVICES: Family = Family {
     operations: &["read", "bind-device"],
 };
 
-/// Stable occurrence and terminal bindings.
 pub static ASSEMBLY_BINDINGS: Family = Family {
     id: "assembly-bindings",
     directory: "assembly/",
@@ -618,7 +509,6 @@ pub static ASSEMBLY_BINDINGS: Family = Family {
     operations: &["read", "bind", "unbind"],
 };
 
-/// The model chosen for each occurrence, with its port associations and typed overrides.
 pub static ASSEMBLY_MODEL_SELECTIONS: Family = Family {
     id: "assembly-model-selections",
     directory: "assembly/",
@@ -627,8 +517,6 @@ pub static ASSEMBLY_MODEL_SELECTIONS: Family = Family {
     operations: &["read", "select-model", "set-override", "set-port"],
 };
 
-/// The scene design: definitions, placements in this configuration and the physical units
-/// installed at them, as `ailuros.scene/1` ([`crate::scene`]).
 pub static ASSEMBLY_SCENE: Family = Family {
     id: "assembly-scene",
     directory: "assembly/",
@@ -647,8 +535,6 @@ pub static ASSEMBLY_SCENE: Family = Family {
     ],
 };
 
-/// The connectors of the designs, the matings of the placements and the kept replacement trials,
-/// as `ailuros.connectors/1` ([`crate::connectors`]).
 pub static ASSEMBLY_CONNECTORS: Family = Family {
     id: "assembly-connectors",
     directory: "assembly/",
@@ -664,7 +550,6 @@ pub static ASSEMBLY_CONNECTORS: Family = Family {
     ],
 };
 
-/// A kept supplier part's state: its pinned closure and its fork ([`crate::parts`]).
 pub static KEPT_PART: Family = Family {
     id: "kept-part",
     directory: crate::parts::DIRECTORY,
@@ -673,7 +558,6 @@ pub static KEPT_PART: Family = Family {
     operations: &["read", "keep-part", "fork-part"],
 };
 
-/// A kept supplier part's attached 3D and SPICE models ([`crate::parts`]).
 pub static KEPT_PART_FILE: Family = Family {
     id: "kept-part-file",
     directory: crate::parts::DIRECTORY,
@@ -682,7 +566,6 @@ pub static KEPT_PART_FILE: Family = Family {
     operations: &["read", "attach-model"],
 };
 
-/// An experiment recipe: topology, stimuli, probes, solver settings and tolerances.
 pub static EXPERIMENT_RECIPE: Family = Family {
     id: "experiment-recipe",
     directory: "experiments/",
@@ -697,10 +580,6 @@ pub static EXPERIMENT_RECIPE: Family = Family {
     ],
 };
 
-/// The rating checks kept with a project (`Blink.lingua`): each synthetic power limit a run of
-/// the compiled circuit watched and what it found, derived from the sheets the design was read
-/// from. Its longer `.rating-checks.json` wins over the recipe's `.json`, so it stays derived
-/// after a reopen or a draft recovery.
 pub static RATING_CHECKS: Family = Family {
     id: "experiment-rating-checks",
     directory: "experiments/",
@@ -709,17 +588,12 @@ pub static RATING_CHECKS: Family = Family {
     operations: &["read", "regenerate"],
 };
 
-/// What every rating-check record's path ends with.
 pub const RATING_CHECKS_SUFFIX: &str = ".rating-checks.json";
-/// The schema a rating-check record declares.
 pub const RATING_CHECKS_SCHEMA: &str = "ailuros.rating-checks/1";
 
-/// `experiments/<name>.rating-checks.json`: a JSON object of [`RATING_CHECKS_SCHEMA`] carrying a
-/// list of checks.
 struct RatingChecks;
 
 impl RatingChecks {
-    /// The JSON family reader under this family's own schema.
     fn json() -> Json {
         Json(&RATING_CHECKS, &[RATING_CHECKS_SCHEMA])
     }
@@ -778,7 +652,6 @@ static ACCEPTANCE_RUNS:Family=Family{
     id:"acceptance-interval",directory:"evidence/",extensions:&["acceptance/","rechecks/","reproduction/"],role:Role::Evidence,operations:&["read","record"],
 };
 
-/// The dependency inventory and the decisions recorded against it.
 pub static DEPENDENCY_INVENTORY: Family = Family {
     id: "dependency-inventory",
     directory: "requirements/",
@@ -787,7 +660,6 @@ pub static DEPENDENCY_INVENTORY: Family = Family {
     operations: &["read", "add-item", "remove-item", "record-decision"],
 };
 
-/// The requirements a person attaches, their traces and their evidence ([`crate::requirements`]).
 pub static REQUIREMENT_SET: Family = Family {
     id: "requirement-set",
     directory: "requirements/",
@@ -796,10 +668,6 @@ pub static REQUIREMENT_SET: Family = Family {
     operations: &["read", "add-requirement", "trace", "untrace", "attach-evidence"],
 };
 
-/// The builder's recorded decisions on the inventory's obligations.
-///
-/// Kept beside the inventory and never inside it: an inventory states the terms, and a decision
-/// states who accepted them and on what evidence. Neither may carry a local path.
 pub static REQUIREMENT_DECISIONS: Family = Family {
     id: "requirement-decisions",
     directory: "requirements/",
@@ -922,7 +790,6 @@ static LAYUPS: Family = Family {
     operations: &["read", "assign", "compare-processes"],
 };
 
-/// Property sets, units, ranges and material assignments.
 pub static MATERIAL_SET: Family = Family {
     id: "material-set",
     directory: "materials/",
@@ -931,7 +798,6 @@ pub static MATERIAL_SET: Family = Family {
     operations: &["read", "set-property", "assign", "set-revision"],
 };
 
-/// Sketches, dimensions and ordered operations.
 pub static MECHANICAL_FEATURES: Family = Family {
     id: "mechanical-features",
     directory: "mechanical/",
@@ -940,8 +806,6 @@ pub static MECHANICAL_FEATURES: Family = Family {
     operations: &["read", "set-dimension", "reorder-operations", "set-anchor"],
 };
 
-/// The IPC-2581 revision C file of an accepted manufacturing delivery (19): derived from the
-/// board it was exported from, and readable by the bounded independent reader or not a delivery.
 pub static RELEASE_IPC2581: Family = Family {
     id: "release-ipc2581",
     directory: "release/",
@@ -950,8 +814,6 @@ pub static RELEASE_IPC2581: Family = Family {
     operations: &["read", "regenerate"],
 };
 
-/// The record of the accepted delivery beside its files (19): what was accepted, at which
-/// revision, from which sources, and every delivery accepted before it.
 pub static RELEASE_RECORD: Family = Family {
     id: "release-record",
     directory: "release/",
@@ -960,7 +822,6 @@ pub static RELEASE_RECORD: Family = Family {
     operations: &["read", "regenerate"],
 };
 
-/// `release/<board>.xml`, validated by the bounded IPC-2581 revision C reader of `lince-ecad`.
 struct ReleaseIpc2581;
 
 impl ReleaseIpc2581 {
@@ -989,7 +850,6 @@ impl SourceHandler for ReleaseIpc2581 {
         ReleaseIpc2581::read(path, bytes)
     }
 
-    /// The delivery file as a whole; its contents are read back, never selected into.
     fn resolve(
         &self,
         project: &ProjectId,
@@ -1012,7 +872,6 @@ impl SourceHandler for ReleaseIpc2581 {
         })
     }
 
-    /// A delivery that reads back may be regenerated; one this build cannot read is kept as is.
     fn support(&self, bytes: &[u8]) -> Support {
         match ReleaseIpc2581::read("release/*.xml", bytes) {
             Ok(()) => Support::Writable,
@@ -1021,9 +880,6 @@ impl SourceHandler for ReleaseIpc2581 {
     }
 }
 
-/// A drawing of the accepted delivery (19): one part's sheet, or the assembly's, as
-/// `release/<sheet>.svg`. Derived from the part it draws, and readable by [`ReleaseDrawing`] or not
-/// a drawing.
 pub static RELEASE_DRAWING: Family = Family {
     id: "release-drawing",
     directory: "release/",
@@ -1032,22 +888,12 @@ pub static RELEASE_DRAWING: Family = Family {
     operations: &["read", "regenerate"],
 };
 
-/// The schema every delivery drawing declares on its root.
 pub const RELEASE_DRAWING_SCHEMA: &str = "ailuros.drawing/1";
-/// The largest delivery drawing read, in bytes.
 const MAX_DRAWING_BYTES: usize = 4 << 20;
 
-/// `release/<sheet>.svg`, one element per line: the root naming its schema and sheet; views
-/// (`<g data-view="…">` … `</g>`), each holding dimensions; numbered notes
-/// (`<text data-note="n">…</text>`, from 1); `</svg>`. A dimension is exactly the canonical
-/// dimensioned line of Manufacturing drawing: its source `feature@revision x1 y1 x2 y2 minus plus`
-/// in `<metadata>`, the edge between those endpoints and the length they span with its
-/// deviations. Each dimension is drawn again from its own source here, so a drawn edge, length or
-/// deviation edited by hand no longer matches and the file is refused.
 struct ReleaseDrawing;
 
 impl ReleaseDrawing {
-    /// The canonical dimensioned line of `source`, or why `source` states no dimension.
     fn dimension(source: &str) -> Result<String, String> {
         let mut words = source.split_whitespace();
         let feature = words.next().ok_or("it names no source feature")?;
@@ -1186,7 +1032,6 @@ impl SourceHandler for ReleaseDrawing {
         ReleaseDrawing::read(path, bytes)
     }
 
-    /// The drawing as a whole; a dimension in it is read back, never selected into.
     fn resolve(
         &self,
         project: &ProjectId,
@@ -1209,7 +1054,6 @@ impl SourceHandler for ReleaseDrawing {
         })
     }
 
-    /// A drawing that reads may be regenerated; one this build cannot read is kept as is.
     fn support(&self, bytes: &[u8]) -> Support {
         match ReleaseDrawing::read("release/*.svg", bytes) {
             Ok(()) => Support::Writable,
@@ -1218,11 +1062,9 @@ impl SourceHandler for ReleaseDrawing {
     }
 }
 
-/// The KiCad families, validated through `lince_ecad::kicad`.
 struct Kicad(&'static Family);
 
 impl Kicad {
-    /// The root head symbol a member of this family must carry, for the s-expression families.
     fn root(&self) -> Option<&'static [&'static str]> {
         match self.0.id {
             "kicad-sheet" => Some(&["kicad_sch"]),
@@ -1234,7 +1076,6 @@ impl Kicad {
         }
     }
 
-    /// The newest format version this codec writes for the family.
     fn newest(&self) -> u32 {
         match self.0.id {
             "kicad-sheet" => kicad::SHEET_VERSION,
@@ -1245,7 +1086,6 @@ impl Kicad {
         }
     }
 
-    /// Parse the bytes as the codec does, so validation and support read the same tree.
     fn parse(&self, path: &str, bytes: &[u8]) -> Result<kicad::sexpr::Source, Error> {
         kicad::sexpr::Source::parse(path, bytes).map_err(Error::Package)
     }
@@ -1417,22 +1257,13 @@ impl SourceHandler for Kicad {
     }
 }
 
-/// A JSON family with the `schema` literals this build writes.
-///
-/// An empty list means the family accepts any version 1 `schema`, as `experiments/*.json` must:
-/// a recipe, a behavior model and a fidelity policy all live there under their own schemas.
 struct Json(&'static Family, &'static [&'static str]);
 
-/// The schema the blank protoboard seed of earlier builds wrote for `bench/layout.json`. It
-/// carries no holes, so the bench writer replaces it under [`crate::bench::LAYOUT_SCHEMA`].
 pub const EARLIER_LAYOUT_SCHEMA: &str = "ailuros.layout/1";
 
-/// The schema the blank assembly seed writes for `assembly/bindings.json` before any contact is
-/// bound. The binding editor writes [`crate::bindings::SCHEMA`], the plan's.
 pub const EARLIER_BINDINGS_SCHEMA: &str = "ailuros.bindings/1";
 
 impl Json {
-    /// The `schema` field, when the document declares one.
     fn schema(bytes: &[u8]) -> Option<String> {
         let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
         value
@@ -1549,8 +1380,6 @@ impl SourceHandler for Json {
     }
 }
 
-/// Whether a JSON document mentions `wanted` as a string anywhere, which is what a selection
-/// resolver needs before it claims a key resolves.
 fn mentions(value: &serde_json::Value, wanted: &str) -> bool {
     match value {
         serde_json::Value::String(text) => text == wanted,
@@ -1562,16 +1391,11 @@ fn mentions(value: &serde_json::Value, wanted: &str) -> bool {
     }
 }
 
-/// `bench/contacts.csv`: the table that owns which socket is occupied.
 struct Contacts;
 
-/// The header `bench/contacts.csv` must carry, in order: the table 10-schematics.lingua gives and
-/// [`crate::bench::Contacts`] reads and writes. Jumper ends are rows like any lead (`W1,1,C2`).
 pub const CONTACTS_HEADER: &[&str] = &["part", "pin", "socket"];
 
 impl Contacts {
-    /// The table's rows, through the one reader the bench uses. A table with its header and no
-    /// rows is a protoboard with nothing seated yet: valid, and empty.
     fn rows(path: &str, bytes: &[u8]) -> Result<crate::bench::Contacts, Error> {
         crate::bench::Contacts::read(bytes).map_err(|error| Error::Unsupported {
             what: path.to_owned(),
@@ -1627,49 +1451,27 @@ impl SourceHandler for Contacts {
     }
 }
 
-/// Only this assembly member selects models. A copy under a different name is inert.
 pub const MODEL_SELECTIONS_PATH: &str = "assembly/model-selections.json";
 
-/// The schema `assembly/model-selections.json` declares in version 1.
 pub const MODEL_SELECTIONS_SCHEMA: &str = "ailuros.model-selections/1";
 
-/// For one occurrence: its variant, interface revision, model and revision, file, port
-/// associations and typed overrides.
-///
-/// This is the record that survives a reopen. Two instances of the same model carry two of these
-/// and stay independent; an interface revision that disagrees with the one the model was written
-/// for requires a review rather than a silent rebind. Terminal references resolve through
-/// `assembly/bindings.json`, never through a display label.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelSelection {
-    /// The occurrence this selection belongs to, by its stable binding id.
     pub occurrence: String,
-    /// The variant of the part family that is fitted.
     pub variant: String,
-    /// The interface revision the selected model was written for.
     pub interface_revision: String,
-    /// The model object id.
     pub model: String,
-    /// The exact model revision chosen. A newer revision does not replace it.
     pub model_revision: String,
-    /// The project-relative file the model is defined in.
     pub file: String,
-    /// The lowercase hexadecimal SHA-256 of `file`'s bytes when the model was selected, the
-    /// digest the package manifest records for that member. It pins the file: an edit that keeps
-    /// the revision no longer matches, and the selection is refused rather than silently used.
     #[serde(default)]
     pub digest: String,
-    /// Model port -> occurrence port, resolved through the bindings.
     #[serde(default, deserialize_with = "selection_map")]
     pub ports: BTreeMap<String, String>,
-    /// Typed parameter overrides, by parameter name, in the model's declared unit.
     #[serde(default, deserialize_with = "selection_map")]
     pub overrides: BTreeMap<String, f64>,
 }
 
-/// Retain the original key stream until conflicting assignments have been
-/// refused. Deserializing straight into a map would keep only the last value.
 fn selection_map<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(
     reader: D,
 ) -> Result<BTreeMap<String, T>, D::Error> {
@@ -1694,7 +1496,6 @@ fn selection_map<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(
     reader.deserialize_map(Entries::<T>(std::marker::PhantomData))
 }
 
-/// The document `assembly/model-selections.json` holds.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ModelSelectionsDocument {
@@ -1702,11 +1503,6 @@ struct ModelSelectionsDocument {
     selections: Vec<ModelSelection>,
 }
 
-/// Read `assembly/model-selections.json`, refusing an unknown schema version, an empty identity,
-/// a digest that is not 64 lowercase hexadecimal characters and a repeated occurrence.
-///
-/// A repeated occurrence is a conflicting association, not a later override: version 1 resolves by
-/// the occurrence and port pair and rejects duplicates.
 pub fn read_model_selections(bytes: &[u8]) -> Result<Vec<ModelSelection>, Error> {
     let document: ModelSelectionsDocument =
         serde_json::from_slice(bytes).map_err(|error| Error::Unsupported {
@@ -1766,7 +1562,6 @@ fn validate_model_selections(selections: &[ModelSelection]) -> Result<(), Error>
     Ok(())
 }
 
-/// Write `assembly/model-selections.json` with its schema, occurrences in sorted order.
 pub fn write_model_selections(selections: &[ModelSelection]) -> Result<Vec<u8>, Error> {
     validate_model_selections(selections)?;
     let mut selections = selections.to_vec();
@@ -1781,7 +1576,6 @@ pub fn write_model_selections(selections: &[ModelSelection]) -> Result<Vec<u8>, 
     Ok(text.into_bytes())
 }
 
-/// `assembly/model-selections.json`, read through its versioned reader.
 struct ModelSelections;
 
 impl SourceHandler for ModelSelections {
@@ -1860,8 +1654,6 @@ impl SourceHandler for ModelSelections {
     }
 }
 
-/// `assembly/scene.json`, read through [`crate::scene`]: writable only when it reads whole as
-/// version 1, so a newer or broken scene is preserved exactly and never half rewritten.
 struct SceneSource;
 
 impl SourceHandler for SceneSource {
@@ -1919,8 +1711,6 @@ impl SourceHandler for SceneSource {
     }
 }
 
-/// `assembly/connectors.json`: read and validated by [`crate::connectors`], resolved as the file
-/// itself or as a design that carries a connector.
 struct ConnectorSource;
 
 impl SourceHandler for ConnectorSource {
@@ -1980,7 +1770,6 @@ impl SourceHandler for ConnectorSource {
     }
 }
 
-/// The bench device bindings, read by [`crate::bench_devices::read`].
 struct BenchDevices;
 
 impl SourceHandler for BenchDevices {
@@ -2023,7 +1812,6 @@ impl SourceHandler for BenchDevices {
     }
 }
 
-/// A firmware installation record, read by [`crate::firmware_records::read_installation`].
 struct FirmwareInstallation;
 
 impl SourceHandler for FirmwareInstallation {
@@ -2061,7 +1849,6 @@ impl SourceHandler for FirmwareInstallation {
     }
 }
 
-/// A firmware enrollment record, read by [`crate::firmware_records::read_enrollment`].
 struct FirmwareEnrollment;
 
 impl SourceHandler for FirmwareEnrollment {
@@ -2094,7 +1881,6 @@ impl SourceHandler for FirmwareEnrollment {
     }
 }
 
-/// A firmware record resolves only itself, once its bytes read.
 fn firmware_record(
     project: &ProjectId,
     key: &ObjectKey,
@@ -2122,7 +1908,6 @@ fn firmware_record(
     })
 }
 
-/// The requirement set, read by [`crate::requirements::Requirements::read`].
 struct RequirementSet;
 
 impl SourceHandler for RequirementSet {
@@ -2177,7 +1962,6 @@ impl SourceHandler for RequirementSet {
     }
 }
 
-/// A kept part's state, read back by the catalogue's own codec ([`crate::parts::pinned`]).
 struct KeptPart;
 
 impl SourceHandler for KeptPart {
@@ -2220,7 +2004,6 @@ impl SourceHandler for KeptPart {
     }
 }
 
-/// A kept part's attached 3D or SPICE model, read as its format ([`crate::parts::readable`]).
 struct KeptPartFile;
 
 impl SourceHandler for KeptPartFile {
@@ -2259,7 +2042,6 @@ impl SourceHandler for KeptPartFile {
     }
 }
 
-/// A kept part's member resolves only itself, and only while `reads` accepts its bytes.
 fn kept_resolve(
     project: &ProjectId,
     bytes: &[u8],
@@ -2291,8 +2073,6 @@ fn kept_resolve(
     })
 }
 
-/// The directory a discipline's sources live under, re-exported so a caller does not need both
-/// modules to build a path.
 pub fn discipline_directory(discipline: Discipline) -> &'static str {
     directory(discipline)
 }

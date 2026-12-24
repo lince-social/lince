@@ -1,5 +1,3 @@
-//! Project only rows the assigned Kanban actually placed. The preview and the
-//! camera gesture share the same bounded layout, in calibrated surface space.
 use super::*;
 use engine::{
     actions::Action,
@@ -21,8 +19,6 @@ struct Assigned {
     boards: BTreeMap<String, Board>,
     owners: BTreeMap<String, ItemId>,
     sources: BTreeMap<ItemId, mesh::Source>,
-    /// The flat and volume effects of the assigned items and cards, for the pictures the Stage
-    /// reads back (`pixels`; gated: none with the gate closed).
     effects: BTreeMap<ItemId, pixels::Want>,
 }
 

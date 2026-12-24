@@ -1,7 +1,3 @@
-//! The Quantities page (stage 030a): fixture B49's room of lamp housings counted by definition on
-//! the incremental engine. Each listed definition shows its count, unit, mesh-measured area and
-//! volume; the summary names the recipe, the revision counted and what recomputed. "Delete a
-//! module" removes one module placement through an ordinary document op and one row changes.
 use std::collections::BTreeSet;
 use std::{cell::RefCell, rc::Rc};
 
@@ -24,11 +20,8 @@ pub const TITLE: &str = "Quantities";
 pub struct Bench {
     room: LampRoom,
     takeoff: Takeoff,
-    /// The inverses of the deletions made, newest last.
     undo: Vec<DocOp>,
-    /// The rows last shown.
     shown: Vec<(RevisionId, Row)>,
-    /// The rows whose value changed at the last read.
     changed: BTreeSet<RevisionId>,
     revision: String,
     recipe: Recipe,
@@ -72,7 +65,6 @@ impl Bench {
             .map_or_else(|| "Unknown definition".into(), |d| d.name.to_string())
     }
 
-    /// Reads the takeoff again and notes which rows changed and what recomputed.
     fn read(&mut self) {
         let table = self.takeoff.table();
         let log = self.takeoff.take_log();
@@ -211,7 +203,6 @@ pub(super) fn quantity_text(quantity: Quantity, unit: &str) -> String {
     }
 }
 
-/// The line a row shows: it begins with the definition's name, count and unit.
 fn row_text(name: &str, row: &Row, changed: bool) -> String {
     let mut text = format!(
         "{name} · {} · area {} · volume {} · {ERROR_CLASS}",

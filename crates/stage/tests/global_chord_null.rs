@@ -1,7 +1,3 @@
-//! A chord the Program marks global runs while an element holds the keyboard (the old interface's
-//! configured shortcuts): with a text field focused, `Ctrl+K` opens the Operation palette — its
-//! command goes to Content — while an unmarked `Ctrl+…` chord and a plain key go to the field.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
@@ -22,8 +18,6 @@ fn drain(content: &mut ContentEnds) -> Vec<UiEvent> {
     out
 }
 
-/// Everything Content has heard once the Stage answers a probe sent now: the events of all the
-/// input sent before it, which the Stage handles in order.
 fn barrier(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });

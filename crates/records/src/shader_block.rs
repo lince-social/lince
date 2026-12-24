@@ -1,18 +1,3 @@
-//! The shader block of a rendered body: a fenced code block whose language is `wgsl` becomes a
-//! live shader preview in the description's flow (the old `description/shader*`; stage DR-94).
-//!
-//! The block is a frame titled "Shader preview" with the effect's picture across its width, 280
-//! px high, and one line under it that says what the Stage's check found: "Compiling WGSL…" until
-//! it answers, nothing when the program passed, else each finding with its line in the fence.
-//! The picture is a node of Content's that the Stage draws an effect into
-//! (`World::effect_preview`): its size on the GPU, its rate under pressure and a program that
-//! never reads its time drawn once are the Stage's effect rules, and nothing here runs per frame.
-//!
-//! **Where previews are not available** — the Stage draws them only behind its gate of
-//! unvalidated GPU paths — [`build`] builds nothing and the fence shows as its source, as before.
-//! A text the Stage cannot draw as a preview (a mesh program, or a volume where volumes do not
-//! run) shows its source inside the frame with a line that says so.
-
 use lince_content::effect_preview::{self, Preview};
 use lince_content::markdown::MdLook;
 use lince_content::reactive::{Host as _, RtExt, Signal};
@@ -23,29 +8,19 @@ use lince_content::world::{ShellEvent, World};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The frame's title, and its name for assistive technology.
 pub const TITLE: &str = "Shader preview";
-/// The status line until the Stage's check answers.
 pub const COMPILING: &str = "Compiling WGSL…";
-/// The line under a source the Stage cannot draw as a preview.
 pub const NO_PREVIEW: &str = "This shader cannot be previewed here.";
-/// The picture's height, logical px (the product's).
 pub const HEIGHT: f32 = 280.0;
-/// The picture's width when the item's is not known, and the widest box asked of the Stage.
 pub const WIDTH: f32 = 640.0;
 pub const WIDTH_MAX: f32 = 1024.0;
-/// The most lines of a source shown in place of a picture.
 pub const SOURCE_LINES_MOST: usize = 2048;
-/// The most findings listed under a preview.
 pub const FINDINGS_MOST: usize = 8;
 
-/// The id a block's check comes back with: the block's own, in a range no Record's id reaches
-/// (an effect editor's reports carry Record ids).
 pub fn effect_id(block: u64) -> u64 {
     (1 << 63) | (block >> 1)
 }
 
-/// One finding as its line under the preview: "Line 3, column 9: …", "Line 3: …", or the message.
 pub fn finding(d: &EffectDiagnostic) -> String {
     match (d.line, d.column) {
         (Some(line), Some(column)) => format!("Line {line}, column {column}: {}", d.message),
@@ -72,9 +47,6 @@ fn line(w: &mut World, parent: NodeIdx, style: TextStyle, text: &str) -> NodeIdx
     n
 }
 
-/// The block hook's part for a `wgsl` fence: `true` when the block was built here, `false` to
-/// leave the fence to Content (its source), which is what happens wherever previews are not
-/// available. `block` is the block's id, `source` the fence's text.
 pub fn build(w: &mut World, row: NodeIdx, block: u64, source: &Arc<str>, look: &MdLook) -> bool {
     if !effect_preview::available() {
         return false;

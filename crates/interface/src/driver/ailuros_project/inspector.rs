@@ -1,24 +1,3 @@
-//! The **Inspector**: one selection followed across every view, each link visited, each missing
-//! link explained with the editor that would create it, and the three separate answers of
-//! `Behavior.lingua`.
-//!
-//! **`Selected object`, `Terminal groups` and `Check findings` are not here.** They belong to
-//! `crate::driver::named_nets::view`, which this Castle mounts; what the Inspector adds is the
-//! links of that selection, the pinned comparison and the three answers below, and no name is
-//! exposed twice.
-//!
-//! **Three answers, never one verdict.** `Can it run?` names the supported method, its version, its
-//! inputs, the capabilities that are missing and the valid range. `What did it predict?` gives the
-//! result, its unit, the operating point, the assumptions, the numerical status and the
-//! uncertainty. `What supports it?` keeps an analytic check, a comparison with another evaluator
-//! and a measurement on an identified unit apart. Each can pass, fail or remain untested
-//! independently, and a passed DC test clears no thermal, timing or life requirement.
-//!
-//! **The device binding and its observations are the Devices module's** (stage 03,
-//! [`super::devices`]): `Bind device`, `Replay observations` and the observation answers are
-//! mounted here from there, and the measurement part of `What supports it?` is its answer for the
-//! selected placement.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -32,7 +11,6 @@ use lince_controls::look;
 
 use super::{Castle, describe, group, row_button};
 
-/// The Inspector group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Inspector");
     pins(w, section, view);
@@ -42,8 +20,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     super::power::controls(w, section, view);
 }
 
-/// `Attach operating point` and `Attached result` (Package, J1.2): the last reading kept on the
-/// selected terminal with what it read, and what later edits did to it.
 fn attach(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     {
@@ -78,7 +54,6 @@ fn attach(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// `Pin view` and `Unpin view`: two views compared without either losing the other.
 fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     {
@@ -252,7 +227,6 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The three separate answers. Each reads its own evidence and reports its own state.
 fn trust(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
@@ -401,7 +375,6 @@ fn trust(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The Inspector detail panel: every link of the selection, and every link that is missing.
 pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let section = group(w, parent, "Inspector links");
     let host = look::column(w, section, 2.);

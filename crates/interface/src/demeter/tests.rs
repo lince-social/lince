@@ -1,5 +1,3 @@
-//! The previous Demeter Castle's tests, on the controller, the editor, the pages and the saved
-//! state (none of them needs a World: the placement only carries fields and Cell replies to them).
 use super::*;
 use controller::{Effect, act, failed, reply};
 use nucleus::demeter::{Bounds, FoodChoice, NutrientBound, Unit};
@@ -38,7 +36,6 @@ fn fixture() -> DemeterCastle {
     state
 }
 
-/// The fields the current page shows, by key, with the text each starts with.
 fn fields(state: &DemeterCastle) -> BTreeMap<String, String> {
     let mut fields = BTreeMap::new();
     for control in pages::page(state).controls {
@@ -51,7 +48,6 @@ fn fields(state: &DemeterCastle) -> BTreeMap<String, String> {
     fields
 }
 
-/// Every control of the current page, the controls of its rows included.
 fn controls(state: &DemeterCastle) -> Vec<Control<Operation>> {
     let mut all = Vec::new();
     for control in pages::page(state).controls {
@@ -60,7 +56,6 @@ fn controls(state: &DemeterCastle) -> Vec<Control<Operation>> {
     all
 }
 
-/// Types `value` into the field `name` of the current page, as the placement captures it.
 fn edit(state: &mut DemeterCastle, name: &str, value: &str) -> Result<(), String> {
     let key = editor::key(state, name);
     let page = pages::page(state);
@@ -120,7 +115,6 @@ const TABS: [Tab; 11] = [
     Tab::Shopping,
     Tab::Production,
 ];
-/// The Castle's four pages.
 const PAGES: [Tab; 4] = [Tab::Requirements, Tab::Foods, Tab::Results, Tab::Production];
 
 #[test]

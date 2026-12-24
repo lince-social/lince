@@ -1,5 +1,3 @@
-//! Optional, blind comparisons of synchronized clips. The caller supplies
-//! digests of authorized clips, never a judge's live access to the scene.
 use super::Random;
 use crate::geist::Digest;
 use crate::geist::goals::Score;
@@ -73,8 +71,6 @@ struct Pair {
     evaluation_only: bool,
 }
 
-/// An explicit budget of zero disables the queue. Side reversal consumes
-/// another comparison. A declined or failed request never grants a retry.
 pub struct Comparisons {
     task: Digest,
     rubric: Digest,
@@ -231,8 +227,6 @@ impl Comparisons {
         &self.records
     }
 
-    /// Pairwise probability error on fresh human comparisons only. Return
-    /// no score when all votes abstained or either candidate is unavailable.
     pub fn held_out_error(&self, candidates: &[Candidate]) -> Option<(usize, f64)> {
         let ranks: BTreeMap<_, _> = self.rank(candidates).into_iter().collect();
         let mut n = 0;
@@ -257,8 +251,6 @@ impl Comparisons {
         (n > 0).then(|| (n, loss / n as f64))
     }
 
-    /// Bradley–Terry updates over a finite candidate set. Hard constraints
-    /// are checked again on the current evaluator before returning a policy.
     pub fn rank(&self, candidates: &[Candidate]) -> Vec<(Digest, f64)> {
         let mut scores: BTreeMap<_, _> = candidates
             .iter()
@@ -291,10 +283,6 @@ impl Comparisons {
     }
 }
 
-/// Replay a private comparison history on the same versioned evidence. The
-/// UI and headless clients both ask for the next blind presentation before
-/// recording a vote. Caller-supplied policy IDs cannot silently change which
-/// side was visible when the judge answered.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Study {

@@ -1,36 +1,8 @@
-//! The reviewed OpenROAD and OpenSTA invocations (Ailuros 23 Silicon).
-//!
-//! | Capability | Arguments |
-//! | --- | --- |
-//! | `openroad.flow` | `-no_init -exit <script>` |
-//! | `opensta.timing` | `-no_init -exit <script>` |
-//!
-//! `-no_init` is not decoration: without it both tools read an initialisation file from the home
-//! directory on start, which is exactly the "never execute a command, plugin, build script or
-//! model on open" the Authoring Record refuses. `-exit` stops either tool from waiting at a
-//! prompt inside a confined worker with no terminal.
-//!
-//! **The script is a declared input, the reports are declared outputs.** Everything the flow
-//! reads — the netlist, the technology and cell LEF, the Liberty timing libraries, the SDC
-//! constraints, the corner definitions — is a named input handle, so a run with a library
-//! missing is refused by name before dispatch rather than producing a report that quietly
-//! covered fewer corners.
-//!
-//! **The process kit, the libraries, the rules and the corners are separate rights items.** A
-//! readable LEF, DEF, Liberty, SPEF or GDSII file can carry restricted data, and an open kit can
-//! still have qualification limits. [`restricted_inputs`] names which members of a prepared
-//! invocation are restricted, so a restricted input can never silently enter a shared package or
-//! support an independent release: the caller asks before it packages anything, and the answer
-//! comes from the declared roles, not from a guess about a file's contents.
-
 use std::path::{Path, PathBuf};
 
 use crate::limits::{Limits, Requirement};
 use crate::tool::{Adapter, Arg, Invocation, Redistribute, Rights, STDERR, STDOUT, supported, text};
 
-/// What either tool opens besides its inputs: its own Tcl distribution and the data its
-/// installation ships. `-no_init` already stops both from reading an initialisation file from the
-/// home directory, and no home directory is readable here either.
 const RUNTIME: &[&str] = &[
     "/usr/share/openroad",
     "/usr/share/sta",
@@ -39,9 +11,6 @@ const RUNTIME: &[&str] = &[
     "/usr/lib/tcl8.6",
 ];
 
-/// Tcl loads its core library of scripts at startup. A Nix build puts it beside
-/// the selected ELF dependency, outside the distribution's usual runtime paths.
-/// Permit only the matching library directory of that immutable store entry.
 pub(super) fn tcl_runtime(loaded: &[PathBuf]) -> Option<PathBuf> {
     loaded.iter().find_map(|file| {
         let name = file.file_name()?.to_str()?;
@@ -62,12 +31,9 @@ pub(super) fn tcl_runtime(loaded: &[PathBuf]) -> Option<PathBuf> {
     })
 }
 
-/// The notes both adapters carry: one line per rights item a reviewer must open separately.
 const NOTES: &str = "a process kit, standard cell library, memory block, timing data, rule deck \
                      and foundry agreement each need review";
 
-/// The input roles whose bytes are restricted until a rights review says otherwise. A member in
-/// this list never travels in a shared package on the strength of the design's own licence.
 pub const RESTRICTED: [&str; 6] = [
     "liberty",
     "tech_lef",
@@ -77,7 +43,6 @@ pub const RESTRICTED: [&str; 6] = [
     "spef",
 ];
 
-/// `openroad -no_init -exit <script>`.
 pub const FLOW: Adapter = Adapter {
     id: "openroad.flow",
     program: "openroad",
@@ -122,7 +87,6 @@ pub const FLOW: Adapter = Adapter {
            licence: see restricted_inputs",
 };
 
-/// `sta -no_init -exit <script>`.
 pub const TIMING: Adapter = Adapter {
     id: "opensta.timing",
     program: "sta",
@@ -161,9 +125,6 @@ pub const TIMING: Adapter = Adapter {
     note: "an unconstrained required path is a malformed report, never a quiet timing pass",
 };
 
-/// The declared input roles of `inv` whose bytes are restricted. An empty answer means the whole
-/// prepared set may be considered for sharing; anything named here must be withheld, or carried
-/// only under a recorded decision on its own terms.
 pub fn restricted_inputs(inv: &Invocation) -> Vec<String> {
     inv.names()
         .iter()
@@ -173,7 +134,6 @@ pub fn restricted_inputs(inv: &Invocation) -> Vec<String> {
         .collect()
 }
 
-/// A routed DEF names its design and closes its component and net sections; a flow report is text.
 fn validate_flow(name: &str, bytes: &[u8]) -> Result<(), String> {
     if matches!(name, "parasitics.spef" | "layout.v") {
         text(name, bytes)?;
@@ -202,9 +162,6 @@ fn validate_flow(name: &str, bytes: &[u8]) -> Result<(), String> {
     text(name, bytes)
 }
 
-/// A timing report must say which corner it covers and must not leave a required path
-/// unconstrained: the Record rejects a timing pass with unconstrained required paths, so an
-/// unconstrained path is a malformed report rather than a quiet success.
 fn validate_timing(name: &str, bytes: &[u8]) -> Result<(), String> {
     text(name, bytes)?;
     let body = std::str::from_utf8(bytes).map_err(|e| format!("{name} is not UTF-8: {e}"))?;

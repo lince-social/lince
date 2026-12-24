@@ -1,12 +1,3 @@
-//! The interface settings the Stage and the physical-session host keep (stage DS-111, DS-113,
-//! DS-116, DS-117, DS-121): the focus policy, the size step, Overview's hover delay, the keyboard,
-//! the touch and tablet preferences and the touchpad's desktop gestures.
-//! They are fields of the interface document (`interface.lingua`, beside the bindings): `focus`
-//! and `resize_step` under the product's names, `keyboard` and `absolute` as the product's
-//! session settings named them. The rules are the wire's (`lince_wire::input`, the product's
-//! own); a field that breaks one is left at its default and said in the log — the rest of the
-//! file still applies.
-
 use std::path::Path;
 
 use lince_stage::host::Host;
@@ -17,24 +8,14 @@ use lince_wire::input::{
 };
 use serde_json::{Map, Value};
 
-/// What the document says, checked.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InputSettings {
     pub focus: FocusPolicy,
-    /// The step of the size commands, px (1 to 10,000); none: the Stage's 64.
     pub resize_step: Option<f32>,
-    /// None: the keymap the host gives (a parent compositor's, or the session's configuration).
     pub keyboard: Option<KeyboardSettings>,
-    /// By device identity.
     pub absolute: AbsolutePreferences,
-    /// How long a drag rests over a workspace's preview in Overview before the workspace opens,
-    /// ms (100 to 2,000); none: the Stage's 400 (stage DS-116).
     pub hover_delay_ms: Option<u32>,
-    /// The touchpad's desktop gestures (`gestures`: enabled, the sensitivity in percent, the
-    /// commit threshold in logical px); none: the Stage's — on, 100 %, a quarter of the output
-    /// (stage DS-121).
     pub gestures: Option<GestureSettings>,
-    /// The fields left at their defaults, each with the rule it broke.
     pub refused: Vec<String>,
 }
 
@@ -51,7 +32,6 @@ fn number(m: &Map<String, Value>, key: &str, default: u32) -> u32 {
         .map_or(default, |n| u32::try_from(n).unwrap_or(u32::MAX))
 }
 
-/// The settings of a document's fields.
 pub fn decode(doc: &Map<String, Value>) -> InputSettings {
     let mut s = InputSettings::default();
     if let Some(f) = doc.get("focus").and_then(Value::as_object) {
@@ -216,8 +196,6 @@ pub fn decode(doc: &Map<String, Value>) -> InputSettings {
     s
 }
 
-/// The settings in a data directory's interface document: the defaults with no file, or with
-/// one that does not read (the bindings' reader says why).
 pub fn read(path: &Path) -> InputSettings {
     let s = std::fs::read(path)
         .ok()
@@ -230,9 +208,6 @@ pub fn read(path: &Path) -> InputSettings {
     s
 }
 
-/// Gives the Stage what it keeps of them: the focus policy, the size step, the hover delay and —
-/// when the document names one — the keyboard; and, through it, the host its touch and tablet
-/// preferences.
 pub fn apply<H: Host>(stage: &mut Stage<H>, s: &InputSettings) {
     stage.set_focus_policy(s.focus);
     if let Some(step) = s.resize_step {

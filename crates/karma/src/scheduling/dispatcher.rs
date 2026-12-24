@@ -1,5 +1,3 @@
-//! Deadline admission, dispatch, and elapsed occurrence identity.
-
 use serde::{Deserialize, Serialize};
 
 mod admission;
@@ -24,7 +22,6 @@ pub use occurrence::{
     SEMANTIC_SCHEDULE_TICK_HASH_DOMAIN, SemanticScheduleTick, SemanticScheduleTickSchema,
 };
 
-/// Durable phases of an elapsed or calendar schedule cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ScheduleCursorLifecycle {

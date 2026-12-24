@@ -1,5 +1,3 @@
-//! Schedule queries combine live work, admitted occurrences, and saved projections.
-
 use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet},
@@ -23,7 +21,6 @@ mod forecast;
 mod manual;
 mod occurrences;
 
-/// Queries live and projected work in a single Schedule window.
 pub fn query(window: Window, filter: Vec<Predicate>) -> Protein {
     let mut query = calendar::query(window, filter);
     query.source = Source::Schedule;

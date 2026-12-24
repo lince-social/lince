@@ -1,5 +1,3 @@
-//! Remote Transfer references and their read-only projection.
-
 mod history;
 
 use super::{application, hierarchy::TransferOutput, viewer::TransferViewer};

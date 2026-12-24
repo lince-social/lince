@@ -1,5 +1,3 @@
-//! Revision-fenced material adoption on a free planar body. Mass is specified explicitly;
-//! geometry and contact parameters are independent of the bulk material measurement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Policy {
     PreserveMomentum,

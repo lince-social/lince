@@ -883,9 +883,6 @@ fn controlled_execution_cannot_recursively_start_a_preview() {
     });
 }
 
-/// Hides a local Record from one Person. Since 989f5585b a local Record without a
-/// narrowing visibility rule is readable by every Role holding `record:read`, so
-/// withholding or deleting a grant alone does not hide it.
 async fn hide(engine: &Engine, person: &str, target: &str) {
     store::sqlx::query(
         "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)

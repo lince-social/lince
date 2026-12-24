@@ -1,10 +1,3 @@
-//! Bench instruments and the terminal equivalents: `divider_equivalent`, `lamp_equivalent`,
-//! `bench_source`, `sampled_gate`, `bench_limits` and `diode_curve`.
-//!
-//! Nodes are VIN = 1, SENSE = 2 and RET = 0 throughout, with ANODE = 3 and THERM = 4 where the
-//! lamp and the thermal ladder need them. Positive supply current is the current the source
-//! delivers, so the solver report into its positive terminal is reversed.
-
 use lince_network_solver::{
     Element, Error, Group, Model, Monitor,
     equivalent::{self, Measured, Output, Work},
@@ -16,7 +9,6 @@ use std::collections::BTreeSet;
 const VIN: u64 = 1;
 const SENSE: u64 = 2;
 const RET: u64 = 0;
-/// The lamp's LED anode, and the one node of the thermal ladder the heat check puts up.
 const ANODE: u64 = 3;
 const THERM: u64 = 4;
 const SUPPLY: u64 = 0;
@@ -24,14 +16,11 @@ const UPPER: u64 = 1;
 const LOWER: u64 = 2;
 const METER: u64 = 10;
 const LOAD: u64 = 11;
-/// The lamp's own elements: the driver at VIN, the feedback leg VIN–SENSE–RET that makes the
-/// oscillation, and the LED branch VIN–ANODE–RET.
 const DRIVER: u64 = 0;
 const FEEDBACK: u64 = 1;
 const TIMING: u64 = 2;
 const SERIES: u64 = 3;
 const LED: u64 = 4;
-/// The heat element of the thermal check, and the thermal resistance it drives.
 const HEAT: u64 = 5;
 const LADDER: u64 = 6;
 
@@ -48,7 +37,6 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-/// The selected divider with its ideal 5 V source inside it, exposing SENSE and RET.
 fn divider() -> Group {
     groups(
         13,
@@ -64,8 +52,6 @@ fn divider() -> Group {
     .remove(0)
 }
 
-/// Read SENSE with an ideal probe, with a 1 kΩ meter and with a held-out 2 kΩ load, connecting
-/// and removing each one. Returns the three voltages and the current through the 2 kΩ load.
 fn readings(g: &mut Group) -> (f64, f64, f64, f64) {
     let ideal = g.volts(SENSE).unwrap();
     g.insert(g.revision(), element(METER, SENSE, RET, r(1000.)))
@@ -186,7 +172,6 @@ fn divider_equivalent() {
     close(again.ohms, 1000. * 2000. / 3000., 1e-6);
 }
 
-/// A ladder of `sections` series-and-shunt 1 kΩ pairs behind the 5 V source, ending at SENSE.
 fn ladder(sections: u64) -> Group {
     let mut parts = vec![element(SUPPLY, 100, RET, Model::Voltage { volts: 5. })];
     for k in 0..sections {
@@ -261,12 +246,6 @@ fn divider_equivalent_measures_work_before_claiming_a_saving() {
     }
 }
 
-/// The lamp of `Blink.lingua` with its driver high: a 5 V driver at VIN, the feedback leg
-/// VIN–SENSE–RET that makes the oscillation, and the LED branch VIN–ANODE–RET.
-///
-/// The LED's numbers put the branch at a round operating point: Is·(e²⁰ − 1) = 10 mA at
-/// V = 2.000 V, and (5 − 2) V / 300 Ω is that same 10 mA, so the branch solves at exactly
-/// 2.000 V and every analytic value below is exact rather than fitted.
 fn lamp() -> Group {
     groups(
         13,
@@ -300,8 +279,6 @@ fn lamp() -> Group {
     .remove(0)
 }
 
-/// The terminal current a group delivers into an `ohms` load across ANODE and RET, with the
-/// load connected and removed again so the group is left as it was found.
 fn terminal_amps(group: &mut Group, ohms: f64) -> f64 {
     group
         .insert(group.revision(), element(LOAD, ANODE, RET, r(ohms)))

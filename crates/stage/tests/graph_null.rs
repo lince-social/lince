@@ -1,7 +1,3 @@
-//! The graph arrangement through Dynamics on a Stage with no GPU (`05g` §5–6, C13; `05y` §3):
-//! the test plays Content and Dynamics, reading the commands the Stage sends and answering with
-//! the events and snapshots Dynamics would publish.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
@@ -14,11 +10,8 @@ use lince_wire::{
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// An owner of 2,000 × 2,000 centred at the origin; the view at the origin, zoom 1.
 fn start() -> (StageHandle, ContentEnds, DynamicsEnds, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     let (stage, _grants, owner) = spawn_null(NullStageConfig::default(), ends, |s| {
@@ -60,7 +53,6 @@ fn row(key: u64) -> SpawnRow {
     }
 }
 
-/// Commands the Stage sent to Dynamics until `stop` says enough.
 fn commands(dynamics: &mut DynamicsEnds, mut stop: impl FnMut(&DynCmd) -> bool) -> Vec<DynCmd> {
     let deadline = Instant::now() + PATIENCE;
     let mut out = Vec::new();
@@ -77,10 +69,8 @@ fn commands(dynamics: &mut DynamicsEnds, mut stop: impl FnMut(&DynCmd) -> bool) 
     panic!("timed out; got {out:?}");
 }
 
-/// An Area Content learnt: `(item, key, world, area)` of `UiEvent::AreaOf`.
 type AreaOfRec = (ItemId, u32, u32, u32);
 
-/// The cards of the next `Spawned`, and the owner Areas Content learnt before it.
 fn spawned_with_areas(content: &mut ContentEnds) -> (Vec<(u64, ItemId)>, Vec<AreaOfRec>) {
     let deadline = Instant::now() + PATIENCE;
     let mut areas = Vec::new();
@@ -714,9 +704,6 @@ fn a_dragged_selection_holds_every_graph_card_in_it_and_releases_them_together()
     stage.stop().expect("clean stop");
 }
 
-/// A despawned graph card's row (a Dynamics body) is given back once Dynamics says no snapshot names
-/// it any more (`DynEvent::Removed`, DS-67), and not before: a snapshot published before Dynamics
-/// dropped the body could still name it, and its pose would land on the next element.
 #[test]
 fn a_bodys_row_goes_back_once_dynamics_says_no_snapshot_names_it() {
     let (ends, mut content, mut dynamics) = lince_wire::channels().expect("channels");
@@ -896,9 +883,6 @@ fn a_bodys_row_goes_back_once_dynamics_says_no_snapshot_names_it() {
     stage.stop().expect("clean stop");
 }
 
-/// A selected figure of graph cards resized at one card's edge: every graph card in it is held in
-/// Dynamics while it is resized (the layout does not move them under the pointer), its collider
-/// follows the new size, and all join the layout again at the release (DS-69).
 #[test]
 fn a_resized_selection_holds_its_graph_cards_and_their_colliders_follow() {
     use lince_wire::Mods;

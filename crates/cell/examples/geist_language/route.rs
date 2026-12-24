@@ -1,5 +1,3 @@
-//! The decision engine only sees offered names and descriptions. The host
-//! owns grants, bindings, tickets and the sealed, typed skill arguments.
 use super::experiment::{Offer, read};
 use fiote::{
     communication::decision::{Engine, Input, qwen},

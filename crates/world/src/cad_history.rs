@@ -1,20 +1,3 @@
-//! Correspondence products and a bounded rebuild cache for linear feature histories.
-//! The shape and element map come from the selected geometry adapter.
-//!
-//! [`Correspondence`] is the record one operation leaves: what it generated, what it modified and
-//! into what, what it deleted, and the complete map [`trace`] follows. Every adapter reports it;
-//! nothing here infers it from facet labels or proximity. [`Correspondence::accounts_for`] checks
-//! that a reply really maps the faces it was given onto the faces it returned, and
-//! [`Correspondence::redistributed`] that every given face was modified or deleted and none is both
-//! inherited and generated: the same two checks a rebuild applies to a worker's reply and a kernel
-//! qualification applies to an adapter's evidence.
-//!
-//! [`Rebuild`] is the transactional feature chain any adapter runs: an accepted generation, a
-//! bounded [`Cache`] of checkpoints, and a rebuild that publishes its product and its checkpoints
-//! only when every operation completed and passed the caller's checks. A cancelled solve, a failed
-//! dispatch, a corrupt reply or a crashed worker leaves the accepted product and every checkpoint
-//! exactly as they were. The ordered features themselves — their parameters, units and persistent
-//! references, saved under `mechanical/` — live in [`crate::cad::history`].
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -30,7 +13,6 @@ pub enum Match {
     Unknown,
 }
 impl Match {
-    /// Explicitly repair a split. A candidate outside the operation map cannot be accepted.
     pub fn repair(&self, pick: Face) -> Option<Face> {
         match self {
             Self::Split(candidates) if candidates.contains(&pick) => Some(pick),
@@ -39,7 +21,6 @@ impl Match {
         }
     }
 }
-/// Each adapter reports surviving, split or removed faces explicitly. Missing entries are unknown.
 pub fn trace(face: Face, operations: &[BTreeMap<Face, BTreeSet<Face>>]) -> Match {
     let mut faces = BTreeSet::from([face]);
     for op in operations {
@@ -58,9 +39,6 @@ pub fn trace(face: Face, operations: &[BTreeMap<Face, BTreeSet<Face>>]) -> Match
         _ => Match::Split(faces),
     }
 }
-/// What one operation did to the faces it was given. An adapter fills `map` and `generated` as it
-/// produces each face; [`Correspondence::classify`] then sorts the map into deletions and
-/// modifications.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Correspondence {
     pub generated: BTreeSet<Face>,
@@ -70,8 +48,6 @@ pub struct Correspondence {
 }
 
 impl Correspondence {
-    /// Sorts `map` into what the operation deleted and what it modified: an empty target set is a
-    /// deletion, anything else a modification.
     pub fn classify(&mut self) {
         for (&source, targets) in &self.map {
             if targets.is_empty() {
@@ -82,10 +58,6 @@ impl Correspondence {
         }
     }
 
-    /// Whether this record is the operation from the faces `before` to the faces `after`: it maps
-    /// exactly the faces it was given, and the faces it inherited together with the ones it
-    /// generated are exactly the faces it returned. A reply that fails this belongs to another
-    /// operation and must never be accepted.
     pub fn accounts_for(
         &self,
         before: &BTreeSet<Face>,
@@ -112,9 +84,6 @@ impl Correspondence {
         Ok(())
     }
 
-    /// Whether every face the operation was given is accounted for — modified into the faces the
-    /// map names, or deleted — and no face is both inherited and generated. A face that simply
-    /// disappears from the record is a lost reference.
     pub fn redistributed(&self) -> Result<(), String> {
         for (source, targets) in &self.map {
             let accounted = if targets.is_empty() {
@@ -147,7 +116,6 @@ impl Correspondence {
     }
 }
 
-/// Adapter-defined shape data with its accounted retained size.
 pub struct Product<S> {
     pub shape: S,
     pub bytes: usize,
@@ -208,9 +176,6 @@ impl<S> Cache<S> {
         self.order.push_back(key);
         self.entries.insert(key, product);
     }
-    /// Key each feature by its predecessor, versioned adapter/settings/source key, and its bytes.
-    /// Work always starts at the latest cached matching checkpoint. For an edit to the last
-    /// feature, the penultimate product is also retained when it fits the memory budget.
     pub fn rebuild<E>(
         &mut self,
         source: Key,
@@ -273,12 +238,6 @@ impl<S> Cache<S> {
         Ok((current, ops.len() - start))
     }
 }
-/// One feature chain's accepted generation over a bounded [`Cache`].
-///
-/// [`Rebuild::rebuild`] evaluates the chain from the latest matching checkpoint. Its product and
-/// its new checkpoints are published together, and only once every operation has completed and
-/// passed `evaluate`'s own checks. Until then the accepted product, the checkpoints and the cache's
-/// accounting stay exactly as they were, whatever interrupted the work.
 pub struct Rebuild<S> {
     cache: Cache<S>,
     source: Key,
@@ -298,8 +257,6 @@ impl<S> Clone for Rebuild<S> {
 }
 
 impl<S> Rebuild<S> {
-    /// A chain over `base`, keyed by `source` (the adapter, its settings and the base's own
-    /// identity), keeping checkpoints every `stride` features within `limit` bytes.
     pub fn new(source: Key, base: Product<S>, limit: usize, stride: usize) -> Self {
         let base = Arc::new(base);
         Self {
@@ -310,17 +267,14 @@ impl<S> Rebuild<S> {
         }
     }
 
-    /// The product of the last complete rebuild, or the base before any.
     pub fn accepted(&self) -> &S {
         &self.accepted.shape
     }
 
-    /// The product the chain starts from.
     pub fn base(&self) -> &S {
         &self.base.shape
     }
 
-    /// The checkpoint stride, the checkpoints held and the bytes they retain.
     pub fn stats(&self) -> (usize, usize, usize) {
         (
             self.cache.stride(),
@@ -329,8 +283,6 @@ impl<S> Rebuild<S> {
         )
     }
 
-    /// Evaluates `ops` and, only if all of them complete, accepts the product. Returns how many
-    /// operations had to be evaluated: the rest came from a checkpoint.
     pub fn rebuild<E>(
         &mut self,
         ops: &[Vec<u8>],
@@ -379,9 +331,6 @@ mod tests {
         assert_eq!(trace(2, &maps), Match::Unknown);
     }
 
-    /// A chain that is cancelled, whose worker crashes or whose reply is corrupt publishes
-    /// nothing: the accepted product, the checkpoints and their bytes are those of the last
-    /// complete rebuild, and the next complete rebuild reuses them.
     #[test]
     fn an_interrupted_rebuild_keeps_the_accepted_generation() {
         let sum = |s: &u64, b: &[u8]| {

@@ -1,5 +1,3 @@
-//! Calculate private commitments and the stock left after reservations.
-
 use nucleus::DecimalValue;
 use sqlx::SqliteConnection;
 

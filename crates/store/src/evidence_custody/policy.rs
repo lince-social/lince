@@ -8,18 +8,12 @@ use crate::StoreError;
 
 const MAX_POLICY_BYTES: usize = 64_000;
 
-/// The operator’s saved custody policy and optimistic revision.
 #[derive(Debug, Clone, Serialize)]
 pub struct PolicyState {
-    /// Stored revision, or zero before saving the policy.
     pub version: u64,
-    /// Current settings or defaults when no settings have been saved.
     pub policy: Policy,
 }
 
-/// Reads the operator’s custody policy, falling back to defaults when absent.
-/// # Errors
-/// Returns an error if the stored policy or revision cannot be read or decoded.
 pub async fn policy_on(
     tx: &mut Transaction<'_, Sqlite>,
     person: &str,
@@ -42,9 +36,6 @@ pub async fn policy_on(
     }
 }
 
-/// Saves validated custody settings and records the authorized change.
-/// # Errors
-/// Returns an error if settings are invalid or stale, authorization is missing, or the transaction cannot write the policy.
 pub async fn set_policy_on(
     tx: &mut Transaction<'_, Sqlite>,
     person: &str,

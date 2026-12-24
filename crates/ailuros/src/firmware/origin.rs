@@ -1,21 +1,3 @@
-//! Where an exported firmware folder came from, and the device records Karma may give back to that
-//! project (Ailuros 14, "authorized installation and enrollment").
-//!
-//! **Export.** [`export`] gives the files of one controller's firmware project, as the project
-//! holds them (never its `build/` outputs, never a credential), and last of all
-//! [`FILE`]: the [`Origin`] naming the project, the placement, the folder and the revision it was
-//! exported at. The project writes them through a write grant over a folder the builder chose.
-//!
-//! **Back to the project.** When Karma installs an image or enrolls a unit from such a folder, the
-//! record of that action ([`Installation`], [`Enrollment`]) names the same origin. It is staged
-//! into the open project only when the project's id and the placement match ([`Origin::matches`]);
-//! a folder exported at an older revision still stages, and the record names that revision. A
-//! folder with no origin, or another project's, keeps its records in Karma only.
-//!
-//! **A record enables nothing.** Neither record carries an access state, a grant, a token or a
-//! private key, and [`ProjectRecord::read`] refuses one that does: enabling stays Karma's own
-//! action on the live device.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -26,26 +8,18 @@ use super::record::{BUILD, credentials};
 use crate::Result;
 use crate::project::revision::{self, Bound};
 
-/// The origin record, inside the exported folder.
 pub const FILE: &str = ".lince/origin.json";
 pub const SCHEMA: &str = "ailuros.firmware-origin/1";
-/// The installation record, in the controller's project folder.
 pub const INSTALLATION_FILE: &str = "installation.json";
 pub const INSTALLATION_SCHEMA: &str = "ailuros.firmware-installation/1";
-/// The enrollment record, in the controller's project folder.
 pub const ENROLLMENT_FILE: &str = "enrollment.json";
 pub const ENROLLMENT_SCHEMA: &str = "ailuros.firmware-enrollment/1";
-/// The most bytes an origin or a device record may hold.
 pub const MAX_RECORD: u64 = 64 * 1024;
 
-/// Whether `inside`, a path inside a controller's folder, is one of the device records: kept with
-/// the project, but no firmware source, so it never stales a result, enters a build or travels
-/// in an export.
 pub fn is_device_record(inside: &str) -> bool {
     inside == INSTALLATION_FILE || inside == ENROLLMENT_FILE
 }
 
-/// Which project, placement, folder and revision an exported folder belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Origin {
@@ -53,7 +27,6 @@ pub struct Origin {
     pub project: String,
     pub placement: String,
     pub folder: String,
-    /// The revision the project was exported at; `None` for a project never saved.
     pub revision: Option<String>,
 }
 
@@ -77,8 +50,6 @@ impl Origin {
         Ok(bytes)
     }
 
-    /// The controller of `controllers` this folder was exported from, when `project` is the
-    /// project it names and the placement still has that folder; else why not.
     pub fn matches<'a>(
         &self,
         project: &str,
@@ -101,7 +72,6 @@ impl Origin {
             })
     }
 
-    /// One line a builder reads.
     pub fn line(&self) -> String {
         format!(
             "project {} · placement {} · firmware/{} · {}",
@@ -115,10 +85,6 @@ impl Origin {
     }
 }
 
-/// The files one export of `controller` writes, by their path inside the chosen folder: every
-/// member of `sources` (project paths) under the controller's folder except `build/`, and
-/// [`FILE`] last, so a folder holding an origin is a whole export. Refused, with nothing to
-/// write, when a member carries a credential or the folder holds no project.
 pub fn export(
     controller: &Controller,
     sources: &BTreeMap<String, Vec<u8>>,
@@ -168,8 +134,6 @@ pub fn export(
     Ok(files)
 }
 
-/// The origin of the folder at `root`, when it holds one: `Ok(None)` for a folder that was not
-/// exported from a project. A link, an oversized or an unreadable record is an error.
 pub fn read_folder(root: &Path) -> Result<Option<Origin>> {
     let path = root.join(FILE);
     if let Err(e) = std::fs::symlink_metadata(&path) {
@@ -189,9 +153,6 @@ pub fn read_folder(root: &Path) -> Result<Option<Origin>> {
     Origin::read(&bytes).map(Some)
 }
 
-/// One installation Karma confirmed, as the project keeps it. It is made only from a verified
-/// [`crate::project::Installation`]: the images read back unchanged and the application seen
-/// starting, so a write that was not verified is never recorded as one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Installation {
@@ -199,28 +160,18 @@ pub struct Installation {
     pub project: String,
     pub placement: String,
     pub folder: String,
-    /// The revision the folder was exported at.
     pub revision: Option<String>,
-    /// The physical board revision the image was built for and installed on: evidence for that
-    /// revision only ([`standing`]).
     pub board_revision: Option<Bound>,
-    /// The installed artifact's fingerprint ([`crate::project::Artifact::fingerprint`]).
     pub artifact_fingerprint: String,
     pub chip: String,
     pub device_mac: String,
-    /// Each image's offset and the digest the device held there after the write.
     pub images: Vec<(u32, String)>,
-    /// The boot line that showed the application starting (the C3).
     pub started: Option<String>,
-    /// What authorized the write, in Karma's words.
     pub authorized: String,
-    /// What confirmed it, in Karma's words.
     pub evidence: String,
     pub at: String,
 }
 
-/// One enrollment Karma confirmed, as the project keeps it: the unit's public key and its device
-/// record, never its access state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Enrollment {
@@ -229,7 +180,6 @@ pub struct Enrollment {
     pub placement: String,
     pub folder: String,
     pub revision: Option<String>,
-    /// The physical board revision the enrolled unit sits on: evidence for that revision only.
     pub board_revision: Option<Bound>,
     pub device_uid: String,
     pub device_revision: i64,
@@ -239,19 +189,15 @@ pub struct Enrollment {
     pub at: String,
 }
 
-/// A device record on its way into a project.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProjectRecord {
     Installation(Installation),
     Enrollment(Enrollment),
 }
 
-/// Fields no device record may carry: an access state, a grant, a credential.
 const FORBIDDEN: [&str; 5] = ["enabled", "grant", "token", "password", "private_key"];
 
 impl ProjectRecord {
-    /// Reads `bytes` as the record its schema names. Refused when it carries an access state, a
-    /// grant or a credential, or is larger than [`MAX_RECORD`].
     pub fn read(bytes: &[u8]) -> Result<ProjectRecord> {
         if bytes.len() as u64 > MAX_RECORD {
             return Err("A device record is larger than a record may be".into());
@@ -280,7 +226,6 @@ impl ProjectRecord {
         }
     }
 
-    /// The origin fields it names: project, placement, folder.
     fn named(&self) -> (&str, &str, &str) {
         match self {
             ProjectRecord::Installation(r) => (&r.project, &r.placement, &r.folder),
@@ -288,7 +233,6 @@ impl ProjectRecord {
         }
     }
 
-    /// Its file in `controller`'s project folder.
     pub fn path(&self, controller: &Controller) -> String {
         controller.path(match self {
             ProjectRecord::Installation(_) => INSTALLATION_FILE,
@@ -296,7 +240,6 @@ impl ProjectRecord {
         })
     }
 
-    /// Whether it belongs to `origin`'s project, placement and folder.
     pub fn of(&self, origin: &Origin) -> Result<()> {
         let origin_named = (
             origin.project.as_str(),
@@ -319,7 +262,6 @@ impl ProjectRecord {
         Ok(bytes)
     }
 
-    /// The board revision it is physical evidence for.
     pub fn board_revision(&self) -> Option<&Bound> {
         match self {
             ProjectRecord::Installation(r) => r.board_revision.as_ref(),
@@ -327,7 +269,6 @@ impl ProjectRecord {
         }
     }
 
-    /// One line a builder reads.
     pub fn line(&self) -> String {
         match self {
             ProjectRecord::Installation(r) => format!(
@@ -356,7 +297,6 @@ impl ProjectRecord {
         }
     }
 
-    /// What it is, in a word.
     pub fn what(&self) -> &'static str {
         match self {
             ProjectRecord::Installation(_) => "installation",
@@ -365,12 +305,10 @@ impl ProjectRecord {
     }
 }
 
-/// The board revision the folder at `root` is bound to (its [`revision::REVISION`]), if any.
 pub fn board_revision(root: &Path) -> Result<Option<Bound>> {
     revision::read(root)?.map(|record| record.bound()).transpose()
 }
 
-/// What Karma said of one action: what authorized it, the evidence it left, and when.
 #[derive(Clone, Copy, Debug)]
 pub struct Said<'a> {
     pub authorized: &'a str,
@@ -378,8 +316,6 @@ pub struct Said<'a> {
     pub at: &'a str,
 }
 
-/// The installation record of `origin`'s folder for an image Karma wrote and verified: made from
-/// the verified `installed` alone, on the board revision `board_revision`.
 pub fn installation(
     origin: &Origin,
     installed: &crate::project::Installation,
@@ -404,7 +340,6 @@ pub fn installation(
     })
 }
 
-/// The enrollment record of `origin`'s folder for a unit Karma saved, on `board_revision`.
 pub fn enrollment(
     origin: &Origin,
     board_revision: Option<Bound>,
@@ -433,10 +368,6 @@ fn label(bound: Option<&Bound>) -> String {
     bound.map_or_else(|| "no board revision".to_owned(), |b| b.label.clone())
 }
 
-/// What a kept device record proves for the board as the project describes it now (`current`,
-/// the bound of its [`revision::REVISION`]): `Ok` with its line when it was made on that very
-/// revision, `Err` with why new physical evidence is needed when the board revision changed —
-/// moving to Custom included, even when the same source builds.
 pub fn standing(
     record: &ProjectRecord,
     current: Option<&Bound>,
@@ -464,9 +395,6 @@ mod tests {
         }
     }
 
-    /// An export writes the controller's sources, never `build/` or another folder, and the origin
-    /// last; a folder written from it reads back that origin, which matches only its own project
-    /// and placement. A credential exports nothing.
     #[test]
     fn an_export_carries_its_origin_and_matches_only_its_own_project_and_placement() {
         let sources = BTreeMap::from([
@@ -506,8 +434,6 @@ mod tests {
         assert!(export(&controller(), &secret, "project-1", None).is_err());
     }
 
-    /// Both device records read back as themselves, belong only to their origin, and a record
-    /// carrying an access state or a key is refused.
     #[test]
     fn a_device_record_belongs_to_its_origin_and_enables_nothing() {
         let origin = Origin {

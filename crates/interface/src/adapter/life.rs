@@ -1,35 +1,18 @@
-//! Life's typed queries and actions (`lince_life::{queries, actions}`), answered by the adapter.
-//!
-//! A Time Castle's schedule is the backend's Schedule (`protein::schedule::query`) over the clock's
-//! window, run on the engine like Boards' calendar, with the forecast asked for first; its rows are
-//! given the field names Life reads (`lince_life::FIELDS`, the catalogue's range 80–99). A
-//! stopwatch's Record is a one-row Record query. Both are computed results (`super::computed`,
-//! P-73): re-run on each change that may concern them, an unchanged result sends nothing. The
-//! stopwatch's Start, Pause and log edits are typed actions journaled as the backend's
-//! `Mutation::Timer` and `Mutation::WorkLog`.
-
 use lince_life::actions::LifeAction;
 use lince_life::queries::LifeQuery;
 use serde_json::{Value as J, json};
 
-/// Life's questions answered with data (`runs::Ask`).
 mod asks;
-/// The Karma Castle's firmware setup.
 mod firmware;
-/// The Frequency Castle: its live list and changes.
 mod frequency;
-/// The Karma Castle's panels: live lists, questions, changes.
 mod karma;
-/// Life's runs: Karma's Simulation and its readings.
 pub mod karma_runs;
 #[cfg(test)]
 mod live_tests;
 
-/// A Life query the adapter computes.
 pub struct Computed(pub LifeQuery);
 
 impl super::computed::Query for Computed {
-    /// A schedule follows the data and the forecast; a stopwatch's Record follows the data.
     fn concerns(&self, event: &super::computed::Event<'_>, _rows: Option<&[J]>) -> bool {
         match &self.0 {
             LifeQuery::Schedule { .. } => event.data() || event.projection(),
@@ -45,7 +28,6 @@ impl super::computed::Query for Computed {
     }
 }
 
-/// The query's rows, each with its `uid` and Life's field names.
 pub async fn rows(engine: &engine::Engine, query: &LifeQuery) -> Result<Vec<J>, String> {
     match query {
         LifeQuery::Schedule {
@@ -69,7 +51,6 @@ pub async fn rows(engine: &engine::Engine, query: &LifeQuery) -> Result<Vec<J>, 
     }
 }
 
-/// The journaled change of a stopwatch action (`None` for a Karma action, which is an engine action).
 pub fn mutation(action: &LifeAction) -> Option<engine::record_change::Mutation> {
     use engine::record_change::Mutation;
     Some(match action {
@@ -86,8 +67,6 @@ pub fn mutation(action: &LifeAction) -> Option<engine::record_change::Mutation> 
     })
 }
 
-/// The engine action of a Karma action, on the rule whose uid is `rule` (`None`: a stopwatch action,
-/// journaled through [`mutation`]); a refusal when the rule is needed and unknown.
 pub fn engine_action(
     action: &LifeAction,
     rule: Option<String>,
@@ -152,8 +131,6 @@ pub fn engine_action(
     })
 }
 
-/// Every readable Karma rule, newest first (K6–K7), with Life's field names: the three fields' text
-/// by their kind.
 async fn karma_rules(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let protein: protein::Protein =
         serde_json::from_value(json!({ "source": "karma_rule" })).map_err(failed)?;
@@ -197,8 +174,6 @@ fn failed(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// The work order: "#task desc" (or "#name asc"), several separated by commas; empty: "#task"
-/// descending (TC19).
 fn order(text: &str) -> Vec<protein::Order> {
     use protein::Order;
     let mut out = Vec::new();
@@ -217,7 +192,6 @@ fn order(text: &str) -> Vec<protein::Order> {
     out
 }
 
-/// The first value at `key` anywhere under `v` (a cause's `rule_uid`, whatever its enum's form).
 fn find<'a>(v: &'a J, key: &str) -> Option<&'a J> {
     match v {
         J::Object(m) => m.get(key).or_else(|| m.values().find_map(|x| find(x, key))),
@@ -226,7 +200,6 @@ fn find<'a>(v: &'a J, key: &str) -> Option<&'a J> {
     }
 }
 
-/// A Time Castle's schedule (TC17–TC27): entries and the forecast's status, with Life's fields.
 async fn schedule(
     engine: &engine::Engine,
     from_ms: i64,
@@ -256,7 +229,6 @@ async fn schedule(
     Ok(rows.iter().filter_map(entry).collect())
 }
 
-/// One Schedule row as Life reads it.
 fn entry(r: &J) -> Option<J> {
     let text = |k: &str| r.get(k).and_then(J::as_str);
     if text("kind") == Some("projection-status") {
@@ -310,7 +282,6 @@ fn entry(r: &J) -> Option<J> {
     }))
 }
 
-/// A stopwatch's Record (WT10): by uid ("r_…") or by slug, at most one, with its work log.
 async fn work_log(engine: &engine::Engine, reference: &str) -> Result<Vec<J>, String> {
     let r = lince_life::queries::reference(reference);
     if r.is_empty() {

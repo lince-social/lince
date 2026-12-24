@@ -6,37 +6,23 @@ use sqlx::{Row, SqlitePool, query, sqlite::SqliteRow};
 use super::{RuleCondition, STATE_PAUSED, protocol};
 use crate::StoreError;
 
-/// A stored recurring rule and its latest revision.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recurrence {
-    /// Stable rule identity.
     pub uid: String,
-    /// Record on which the rule acts.
     pub record_uid: String,
-    /// Work performed by each applicable occurrence.
     pub consequences: Consequences,
-    /// Optional guards and reference bindings.
     pub condition: Option<RuleCondition>,
-    /// Optional note supplied by the author.
     pub note: Option<String>,
-    /// Date derivation policy for the rule.
     pub cadence: Cadence,
-    /// Millisecond-aligned start timestamp in stored UTC form.
     pub anchor_at: String,
-    /// Stored active or paused state.
     pub state: String,
-    /// Revision used to reject edits based on stale data.
     pub revision: i64,
-    /// Current attributed actor, when known.
     pub actor_uid: Option<String>,
-    /// Creation timestamp in stored UTC form.
     pub created_at: String,
-    /// Latest update timestamp in stored UTC form.
     pub updated_at: String,
 }
 
 impl Recurrence {
-    /// Returns whether future occurrences are suppressed by a pause.
     pub fn is_paused(&self) -> bool {
         self.state == STATE_PAUSED
     }
@@ -85,10 +71,6 @@ fn map_recurrence(row: SqliteRow) -> Result<Recurrence, StoreError> {
     })
 }
 
-/// Reads a recurring rule by identity if it exists.
-///
-/// # Errors
-/// Returns an error if the query or rule decoding fails.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<Recurrence>, StoreError> {
     query("SELECT * FROM recurrence WHERE uid = ?")
         .bind(uid)
@@ -97,10 +79,6 @@ pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<Recurrence>, Sto
         .await
 }
 
-/// Lists rules on live records, newest first.
-///
-/// # Errors
-/// Returns an error if the query or any rule decoding fails.
 pub async fn all(pool: &SqlitePool) -> Result<Vec<Recurrence>, StoreError> {
     query("SELECT recurrence.* FROM recurrence JOIN record ON record.uid=recurrence.record_uid WHERE record.deleted_at IS NULL ORDER BY recurrence.created_at DESC")
         .try_map(map_recurrence)
@@ -108,10 +86,6 @@ pub async fn all(pool: &SqlitePool) -> Result<Vec<Recurrence>, StoreError> {
         .await
 }
 
-/// Lists rules on the given record, newest first.
-///
-/// # Errors
-/// Returns an error if the query or any rule decoding fails.
 pub async fn for_record(
     pool: &SqlitePool,
     record_uid: &str,
@@ -123,10 +97,6 @@ pub async fn for_record(
         .await
 }
 
-/// Reads the union of rules attached to the selected Records and explicitly named rules.
-///
-/// # Errors
-/// Returns an error if the selection or a stored rule cannot be decoded.
 pub async fn for_sync_selection(
     pool: &SqlitePool,
     records: &[&str],
@@ -144,10 +114,6 @@ pub async fn for_sync_selection(
     .await
 }
 
-/// Reads the current rule associated with a previously recorded mutation request.
-///
-/// # Errors
-/// Returns an error if the query or rule decoding fails.
 pub async fn replayed(
     pool: &SqlitePool,
     request_id: &str,

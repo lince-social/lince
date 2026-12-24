@@ -1,18 +1,7 @@
-//! Curves as strokes (`World::set_strokes`): a polyline whose joints stay closed at any zoom.
-//!
-//! A stroke is a straight segment with square ends, so two segments meeting at an angle leave a
-//! wedge open on the outside of the turn, as wide as half the stroke times the angle. Each segment
-//! is therefore lengthened at a joint by half its width times the tangent of half the turn (the
-//! miter), which closes the wedge exactly; the overlap on the inside is hidden under opaque
-//! colours. Curves are sampled finely enough that a turn between two segments stays small (at most
-//! [`MAX_TURN`] radians), so the miter never reaches far past the curve.
-
 use lince_content::world::Stroke;
 
-/// The largest turn between two segments of a sampled curve, in radians (3°).
 pub const MAX_TURN: f32 = 0.052;
 
-/// Strokes along `points`, `width` wide, joined without gaps.
 pub fn polyline(points: &[[f32; 2]], width: f32, colour: u32, out: &mut Vec<Stroke>) {
     if points.len() < 2 {
         return;

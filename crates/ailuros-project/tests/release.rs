@@ -1,20 +1,3 @@
-//! `workshop_delivery`: one coherent manufacturing handoff, or none.
-//!
-//! The fixture is the `card-2` divider of stage 19. Its exported delivery must read back **three
-//! placements, three plated component holes, one via and three connected groups** — four plated
-//! holes in two groups, three plated at 1.0 mm and one via at 0.4 mm — with the placements at
-//! `J1 (10, -5) F.Cu`, `R1 (21, -5) B.Cu` and `R2 (30, -7.54) B.Cu` in the export frame, and the
-//! groups `VIN {J1.1, R1.1}`, `SENSE {J1.2, R1.2, R2.1}` and `RET {J1.3, R2.2}`.
-//!
-//! The export reverses y relative to the board frame of stage 11, so every comparison happens in
-//! one frame and no raw angle is ever compared. Two deliberate faults must fail **even when those
-//! summaries still match**: R1 reflected across the horizontal axis through its unchanged origin,
-//! and a copper path broken without changing its net attributes.
-//!
-//! **There is no `lince_store` import anywhere in this file, and none in `release.rs`.** That is
-//! the assertion that planning stays out of stock postings: the module holds no inventory handle by
-//! construction, so a preview, a plan and a simulation cannot move stock even by mistake.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_package::manifest::Role;
@@ -33,7 +16,6 @@ use lince_ailuros_project::release::{
 };
 use lince_ailuros_project::{Error, ProjectId, RevisionId};
 
-/// The units, origin and process every synthetic output here is produced under.
 fn basis() -> Basis {
     Basis::new(
         "mm",
@@ -58,7 +40,6 @@ fn source(text: &str) -> ObjectRef {
     ObjectRef::source(&project(), text).expect("a source reference under a version 1 directory")
 }
 
-/// One footprint placement and one of its pads: the board-side identity of an occurrence.
 fn occurrence(footprint: &str) -> ObjectRef {
     ObjectRef::new(
         project(),
@@ -77,7 +58,6 @@ fn centre(x_mm: f64, y_mm: f64, side: Side) -> PadCentre {
     PadCentre { x_mm, y_mm, side }
 }
 
-/// A plated hole crossing the whole stack.
 fn drill(diameter_mm: f64) -> Drill {
     Drill {
         from_layer: Side::Top.layer().to_owned(),
@@ -87,10 +67,6 @@ fn drill(diameter_mm: f64) -> Drill {
     }
 }
 
-/// The accepted layout, in the board frame of stage 11.
-///
-/// The three connector pins sit on a 2.54 mm pitch from the J1 origin; each resistor's two lands
-/// sit 0.8 mm either side of its own origin along x.
 fn accepted_geometry() -> Geometry {
     Geometry {
         frame: Frame::Board,
@@ -112,7 +88,6 @@ fn accepted_geometry() -> Geometry {
     }
 }
 
-/// The same layout as the manufacturing export writes it: y runs the other way.
 fn exported_geometry() -> Geometry {
     let accepted = accepted_geometry();
     Geometry {
@@ -127,7 +102,6 @@ fn exported_geometry() -> Geometry {
     }
 }
 
-/// What the accepted layout must read back.
 fn accepted_readback() -> ReadbackResult {
     ReadbackResult {
         placements: 3,
@@ -139,7 +113,6 @@ fn accepted_readback() -> ReadbackResult {
     }
 }
 
-/// What the independent reader actually reconstructed from the delivery.
 fn observed_readback() -> ReadbackResult {
     ReadbackResult {
         geometry: exported_geometry(),
@@ -147,7 +120,6 @@ fn observed_readback() -> ReadbackResult {
     }
 }
 
-/// The parts list, resolved from the four board positions. `R3` is an unpopulated position.
 fn parts() -> Vec<LineItem> {
     let catalogue: BTreeMap<&str, &str> = BTreeMap::from([
         ("J1", "CONN-3POS-2.54"),
@@ -165,7 +137,6 @@ fn parts() -> Vec<LineItem> {
     resolve_quantities(&positions(), &of)
 }
 
-/// The four board positions, in the order the layout lists them.
 fn positions() -> Vec<ObjectRef> {
     ["J1", "R1", "R2", "R3"]
         .into_iter()
@@ -173,7 +144,6 @@ fn positions() -> Vec<ObjectRef> {
         .collect()
 }
 
-/// The accepted delivery of the `card-2` board.
 fn delivery() -> Delivery {
     let at = revision();
     let mut delivery = Delivery::new(&at, DeliveryKind::Board);
@@ -223,7 +193,6 @@ fn delivery() -> Delivery {
     delivery
 }
 
-/// Two accepted deliveries, the later of which `restore` must return.
 fn history() -> Vec<Accepted> {
     vec![
         Accepted {
@@ -239,7 +208,6 @@ fn history() -> Vec<Accepted> {
     ]
 }
 
-/// Every count the readback declares, for the assertions that must stay matched.
 fn summaries(result: &ReadbackResult) -> (usize, usize, usize, usize) {
     (
         result.placements,
@@ -249,9 +217,6 @@ fn summaries(result: &ReadbackResult) -> (usize, usize, usize, usize) {
     )
 }
 
-/// The accepted `card-2` delivery as it is actually produced: the IPC-2581 revision C bytes
-/// `lince-ecad` exports for the accepted card, read back by the independent reader from those
-/// exact bytes and nothing else.
 fn exported_delivery() -> (Delivery, Vec<u8>) {
     let board = lince_ecad::prototype::divider_board().expect("the accepted card");
     let xml = lince_ecad::fabrication::export_ipc2581(
@@ -631,7 +596,6 @@ fn every_staged_entry_is_derived_with_its_inputs_and_producer() {
     }
 }
 
-/// One library collection in the dependency inventory.
 fn library(id: &str, license: &str, redistribution: &str) -> Item {
     Item {
         affects: vec!["open the board footprints".to_owned()],
@@ -987,11 +951,6 @@ fn a_drawing_carries_dimensions_and_notes_with_no_view() {
     );
 }
 
-/// 19, "keep planning separate from `crates/store/src/inventory.rs` postings", by construction:
-/// no crate this library is built from depends on `store`, the crate that owns the inventory
-/// postings, so no plan, preview or simulation here can reach one. Walks every normal and build
-/// dependency given by path, directly or through `[workspace.dependencies]`, from this crate's
-/// manifest down, and reads each manifest as written.
 #[test]
 fn no_crate_the_planning_is_built_from_depends_on_the_store() {
     use std::collections::BTreeSet;
@@ -1087,9 +1046,6 @@ fn no_crate_the_planning_is_built_from_depends_on_the_store() {
     assert!(!names.contains("store"), "{names:?}");
 }
 
-/// 19, "Bind every output to the input revisions, units, origins, process assumptions and tool
-/// versions. Include approved exceptions": an output that states no basis blocks publication by
-/// name, and an exception travels only when it says what departs, who approved it and why.
 #[test]
 fn an_unbound_output_blocks_and_an_exception_needs_its_approver() {
     let at = revision();

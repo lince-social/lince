@@ -1,5 +1,3 @@
-//! Operations with ordinary arguments. In particular, no typed field accepts
-//! a file grant, password, invitation, private lease, or device authorization.
 use super::*;
 use ui::{blobs::Command as Blob, directory::Command as Directory, location::Command as Location,
     offers::Command as Offer, organ::Command as Organ, plugins::Command as Plugin,

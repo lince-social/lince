@@ -1,5 +1,3 @@
-//! A selected order can change while the symbol, value and footprint
-//! remain the same. Identify the order and each of its linked assets.
 use super::{Candidate, Catalog, Session, sha256_hex};
 use lince_ecad::{
     catalogue::{ArtifactKind, component},

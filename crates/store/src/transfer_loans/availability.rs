@@ -1,5 +1,3 @@
-//! Project temporary borrowing and returns onto each Record's availability.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use nucleus::{DecimalValue, execution::current};
@@ -20,33 +18,18 @@ struct Receipt {
 }
 type Receipts = BTreeMap<String, BTreeMap<String, Receipt>>;
 
-/// Temporary availability adjustment projected from loans and returns.
 #[derive(Clone, Debug, Serialize)]
 pub struct Adjustment {
-    /// Record whose availability is adjusted.
     pub record: String,
-    /// Signed adjustment without changing the physical ledger.
     pub delta: DecimalValue,
-    /// Next loan window boundary after projection time.
     pub next_ms: Option<i64>,
-    /// Whether the ledger evidence disagrees with the current unit.
     pub unit_changed: bool,
 }
 
-/// Project loans and returns at a specific instant.
-///
-/// # Errors
-///
-/// Returns an error if terms or effect evidence cannot be read, or quantity math fails.
 pub async fn adjustments(pool: &SqlitePool, at_ms: i64) -> Result<Vec<Adjustment>, StoreError> {
     adjustments_on(&mut *pool.acquire().await?, at_ms).await
 }
 
-/// Project loans and returns on the caller's connection.
-///
-/// # Errors
-///
-/// Returns an error if terms or effect evidence cannot be read, or quantity math fails.
 pub async fn adjustments_on(
     connection: &mut SqliteConnection,
     at_ms: i64,

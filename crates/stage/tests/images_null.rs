@@ -1,15 +1,3 @@
-//! Content's pictures on the Stage with no GPU (DECISIONS.md D-60, DR-1–DR-4): the rules of
-//! `ShellRequest::Image` and `DropImage` that do not need pixels.
-//!
-//! - a picture lands only after all of its bands were copied, at most `IMAGE_UPLOAD_BYTES` per
-//!   frame, and the frame that lands it redraws the chunks that name its slot (and nothing
-//!   before);
-//! - a newer picture for a slot replaces the older one only when it lands; the newest request
-//!   wins;
-//! - `DropImage` answers with `FreeMsg::Surface` and redraws the chunks;
-//! - a refused picture is counted and answered with `UiEvent::ImageFailed`;
-//! - `image_bytes` counts textures with their mips from placement until they are dropped.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::scene::types::{Kind, Prim, premul_rgba8};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -26,10 +14,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 const SLOT: u32 = slots::SURFACE;
-/// The item's box, logical px (zoom 1: Live).
 const BOX: [f32; 2] = [200.0, 120.0];
 
-/// The test plays Content: it writes prims into its arena block and pushes transactions.
 struct FakeContent {
     ends: ContentEnds,
     block: BlockGrant,
@@ -48,7 +34,6 @@ impl FakeContent {
         self.ends.txn_tx.flush();
     }
 
-    /// A chunk of a placeholder and one Image prim filling the box, flagged `HAS_IMAGE`.
     fn image_chunk(&mut self, node: u32, slot: u32) -> ArenaRange {
         let prims = [
             Prim::rect(
@@ -108,7 +93,6 @@ fn pixels(w: u32, h: u32, rgba: [u8; 4]) -> Arc<[u8]> {
     rgba.repeat((w * h) as usize).into()
 }
 
-/// A Stage with one Live item at the centre of an 800 × 480 output.
 fn start() -> (StageHandle, FakeContent, ItemId) {
     let (stage_ends, content_ends, _dynamics_ends) = lince_wire::channels().unwrap();
     let (stage, grants, item) = spawn_null(NullStageConfig::default(), stage_ends, |stage| {
@@ -138,7 +122,6 @@ fn start() -> (StageHandle, FakeContent, ItemId) {
     (stage, content, item)
 }
 
-/// Shows the item's first chunk: an inner node and the image chunk naming `slot`.
 fn show(
     content: &mut FakeContent,
     item: ItemId,
@@ -216,8 +199,6 @@ fn a_picture_lands_after_its_bands_and_redraws_the_chunks_that_name_it() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// The frames that copied picture bands (frame records, `measure` feature): every byte of
-/// every level once, at most the budget per frame, only copies until the landing frame.
 #[cfg(feature = "measure")]
 fn image_bands_spread_over_frames(frames: &[lince_stage::measure::FrameRec], total: u64, w: u32) {
     let bands: Vec<_> = frames.iter().filter(|r| r.n.image_bytes > 0).collect();

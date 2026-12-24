@@ -1,18 +1,3 @@
-//! Dragging a row of the assertion view to another place (A30–A33).
-//!
-//! A press held on a row, or on its title, hears the pointer through Content's held press
-//! (`World::on_held`). Past 5 px of travel the row under the pointer shows a 3 px line at its
-//! top (the dragged row drops before it) or at its bottom (after it, from its middle down).
-//! Releasing moves the row there: the displayed order becomes the manual order and the status
-//! says "Order changed · Renumber to save"; nothing is saved (A31). A drop in place changes
-//! nothing. A press the Stage takes away ends the drag with no change (A32), and no drag starts
-//! while numbers are being saved (A33).
-//!
-//! The rows are the list's: every row is [`ROW_H`] high and row `i` starts at `i * ROW_H` of the
-//! list's content, so the row under the pointer comes from the pressed row's index, the height
-//! of the press in it and the travel — no hit test and nothing per frame. The line is two
-//! strokes at most, repainted only for the row that gains it and the row that loses it.
-
 use lince_content::held::Held;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -20,24 +5,14 @@ use lince_content::world::{Stroke, World};
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// A row's height in the list, logical px (the list's `row_h`): the product's 36 px row and the 6 px
-/// under it.
 pub(super) const ROW_H: f32 = 42.0;
-/// The space under each row, inside its height.
 pub(super) const ROW_GAP: f32 = 6.0;
-/// The travel after which a held press drags its row (A30), in the item's units.
 const TRAVEL: f32 = 5.0;
-/// The drop line's width (A30).
 const LINE: f32 = 3.0;
 
-/// The drag of one view.
 pub(super) struct RowDrag {
-    /// The row a press is held on and the height of the press in it.
     press: Cell<Option<(usize, f32)>>,
-    /// Where the dragged row would drop: the row under the pointer, and after it (`true`) or
-    /// before it. None until the press has travelled.
     pub target: Signal<Option<(u32, bool)>>,
-    /// A drag ended at the release whose click comes next: that click does nothing.
     swallow: Cell<bool>,
 }
 
@@ -50,15 +25,11 @@ impl RowDrag {
         }
     }
 
-    /// Whether the click that follows a release belongs to a drag that just ended (and so opens
-    /// nothing). Asked once per click.
     pub fn swallowed(&self) -> bool {
         self.swallow.replace(false)
     }
 }
 
-/// Where a pointer `y` px down the list's content points among `count` rows: the row under it
-/// and whether it is in the row's lower half.
 pub(super) fn target_at(y: f32, count: usize) -> Option<(u32, bool)> {
     if count == 0 || !y.is_finite() {
         return None;
@@ -69,8 +40,6 @@ pub(super) fn target_at(y: f32, count: usize) -> Option<(u32, bool)> {
     Some((over as u32, after))
 }
 
-/// The place row `from` takes among the others when dropped at `target`, or `None` for a drop
-/// in place: the index it has once it was taken out and put back.
 pub(super) fn dropped_at(from: usize, target: (u32, bool), count: usize) -> Option<usize> {
     if from >= count {
         return None;
@@ -82,12 +51,9 @@ pub(super) fn dropped_at(from: usize, target: (u32, bool), count: usize) -> Opti
     Some(if before > from { before - 1 } else { before })
 }
 
-/// What a view gives the drag: how many rows it shows, whether a drag may start, and the move.
 pub(super) struct Hooks {
     pub count: Rc<dyn Fn(&mut World) -> usize>,
-    /// False while numbers are being saved (A33).
     pub allowed: Rc<dyn Fn(&mut World) -> bool>,
-    /// Row `from` goes to place `to` (A31).
     #[expect(
         clippy::type_complexity,
         reason = "a host's callback, spelled where it is installed"
@@ -95,8 +61,6 @@ pub(super) struct Hooks {
     pub moved: Rc<dyn Fn(&mut World, usize, usize)>,
 }
 
-/// Row `row` of the list, showing the Record at `index`, is dragged by a press held on any of
-/// `handles` (the row itself, its title), and shows the drop line while it is the target.
 pub(super) fn install(
     w: &mut World,
     row: NodeIdx,

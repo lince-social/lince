@@ -1,14 +1,3 @@
-//! The Laboratory's joint loads bench (Workspace stage 179): net elbow and shoulder moments of a
-//! measured arm motion by planar inverse dynamics (`lince_dynamics::inverse_dynamics`), checked
-//! against the closed-form Lagrangian of the same two-link model.
-//!
-//! The segment lengths come from stage 038's fixture rig (Shoulder to Elbow, Elbow to Wrist). The
-//! structures each joint moves come from stage 040's anatomical reference pack. The segment masses
-//! and inertias come from an anthropometric table, held as a stage-142 chain. The measured markers
-//! and hand force are synthetic, generated in code with stated noise. The bench also shows the
-//! noise replicas' spread, the parameter sensitivity, the underdetermined quantities, the refusal
-//! of a moving shoulder, a cancelled replica run and a replay.
-
 use lince_dynamics::inverse_dynamics::{
     self, JointMap, METHOD, Quota, SEGMENT_SOURCE, Settings, Stop,
 };
@@ -16,14 +5,12 @@ use lince_world::anatomy::{self, Reference};
 use lince_world::skin::fixture;
 use std::cell::Cell;
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Joint loads";
 
 const SAMPLES: usize = 401;
 const SEED: u64 = 179;
 const REPLICAS: usize = 16;
 
-/// The fixture rig's two segment lengths (m) and the joint map from the anatomical reference.
 fn subject() -> Result<(f64, f64, JointMap), String> {
     let rig = fixture::rig();
     let rest = rig.rest_world();
@@ -210,7 +197,6 @@ fn lines() -> Result<(String, Vec<String>), String> {
     Ok((status, out))
 }
 
-/// "Joint loads": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     match lines() {
         Ok(shown) => shown,

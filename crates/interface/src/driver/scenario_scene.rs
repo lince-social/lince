@@ -1,15 +1,3 @@
-//! The Laboratory's "Show in scene" (Workspace stage 105a, SCV.T01 and SCV.T02): fixture B56's
-//! scenario, a shed planned on the plot, drawn beside the accepted scene
-//! (`crate::operations::scene`).
-//!
-//! "Show in scene", beside the delay preview, makes the accepted scene on a new store in a
-//! temporary folder and the scenario over it. "Scenario time", a slider, and "Earlier" and
-//! "Later" move through the scenario's delivery dates: the lines are the occurrences at that
-//! date, each with its style (ghost, moved, removed or accepted). "As visitor" shows what a
-//! principal without the scenario's grant sees; "As planner" goes back. "Keep Shed foundation"
-//! publishes that part's edit alone as one proposal with one receipt; "Discard the rest" drops
-//! the scenario and compares the accepted revision before and after.
-
 use super::spatial_sample::{Scene, cube};
 use crate::operations::scene::{Shown, Style};
 use lince_wire::scale::ScaleView;
@@ -25,22 +13,16 @@ use lince_controls::slider::{self, SliderDef};
 
 use crate::operations::scene::{KEPT_PART, PLANNER, ScenarioScene, TITLE, VISITOR};
 
-/// The button beside the delay preview.
 pub const SHOW: &str = "Show in scene";
-/// The slider through the scenario's dates.
 pub const TIME: &str = "Scenario time";
-/// The last position of the slider: B56 delivers on three dates.
 const LAST: f64 = 3.0;
 
-/// How the panel shows a status line and the lines under it.
 pub type Show = Rc<dyn Fn(&mut World, &str, Vec<String>)>;
 
-/// The scenario on show, and who is looking.
 struct Session {
     scene: ScenarioScene,
     picture: Signal<Option<Arc<ScaleView>>>,
     principal: &'static str,
-    /// The temporary folder of the store; removed after the store is closed.
     _dir: tempfile::TempDir,
 }
 
@@ -59,7 +41,6 @@ fn position(v: f64) -> usize {
     v.round().clamp(0.0, LAST) as usize
 }
 
-/// Shows the scene at `at`, with `said` as the status line when given.
 fn refresh(
     w: &mut World,
     session: &Rc<RefCell<Option<Session>>>,
@@ -81,7 +62,6 @@ fn refresh(
     }
 }
 
-/// "Show in scene" in `row`; the slider and the other controls in rows of their own in `frame`.
 pub(super) fn controls(w: &mut World, row: NodeIdx, frame: NodeIdx, show: Show) {
     let session: Rc<RefCell<Option<Session>>> = Rc::new(RefCell::new(None));
     let time: Signal<f64> = w.signal(0.0);
@@ -166,7 +146,6 @@ pub(super) fn controls(w: &mut World, row: NodeIdx, frame: NodeIdx, show: Show) 
 
 const SIZE: [u32; 2] = [640, 360];
 
-/// B56 positions use Y for height. Only the authorized rows supply geometry.
 fn render(rows: &[Shown]) -> Arc<ScaleView> {
     let mut scene = Scene::default();
     for row in rows {

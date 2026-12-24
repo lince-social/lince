@@ -3,7 +3,6 @@ use lince_journal::model::{Edit, ModelStore};
 use lince_scene::doc::{Coordinate, Decimal, DocOp, grid};
 use lince_scene::model::Text;
 
-/// The surface presentation: on Part 1 of the model, 0.75 × 0.5 m, 48 characters a line.
 fn surface_at(frame: SlotId) -> (Anchor, Layout) {
     (
         Anchor::Model {
@@ -19,7 +18,6 @@ fn surface_at(frame: SlotId) -> (Anchor, Layout) {
     )
 }
 
-/// The HUD: pinned 24 px in from the view's top right, 320 × 160 logical px at scale 2.
 fn hud_place() -> (Anchor, Layout) {
     (
         Anchor::Screen {
@@ -51,11 +49,6 @@ fn has(lines: &[String], line: &str) -> bool {
     lines.iter().any(|l| l == line)
 }
 
-/// Completion check of stage 009, first part: the content is edited through the surface (which
-/// owns input, at its own focus) and read on the HUD at the same accepted revision, each in its
-/// own layout; one draw product serves both. Closing the HUD keeps the surface's lease; closing
-/// the surface leaves no lease, and once its last frame completed nothing is resident. The
-/// source is one store whose document and revision no presentation wrote.
 #[test]
 fn an_edit_on_the_surface_reads_on_the_hud_and_closing_releases_only_what_no_view_leases() {
     let dir = tempfile::tempdir().expect("scratch");
@@ -198,10 +191,6 @@ fn each_layout_wraps_the_same_readout_its_own_way() {
     assert_eq!(grouped(1_244_288), "1,244,288");
 }
 
-/// Completion check of stage 009, second part: a scene of 10,000 occurrences is one instance
-/// table, its object rows and the instance list allocated once. A second view, then eight, each
-/// cull into their own list and allocate nothing; the rows are uploaded once. Render copies per
-/// view would have grown by a row per occurrence for each.
 #[test]
 fn a_second_view_of_ten_thousand_occurrences_allocates_no_instance_memory() {
     let mut scene = SharedScene::of(&grid(10_000, 1));

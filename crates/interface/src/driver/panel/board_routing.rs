@@ -1,11 +1,3 @@
-//! The Board routing page (stage 067, Workspace 11a.T04, D11a.1, D11a.2, D11a.4): fixture B43
-//! with its output net DRIVE unrouted, routed again from the schematic one segment an edit (a
-//! top track, a through via, a bottom track) on the stage 066 document, each edit checked
-//! against its revision. The summary says how many connections are left; the inspector gives the
-//! routed net's resistance and current capacity as closed forms; "Cross-select D1 pin 1" picks
-//! the indicator's anode in the schematic, on the board and in its package and shows the one
-//! terminal all three resolve to. "Undo segment" restores the design before the last segment
-//! and the disconnection shows.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -21,7 +13,6 @@ use std::{cell::RefCell, rc::Rc};
 
 pub const TITLE: &str = "Board routing";
 
-/// The indicator's anode: the terminal cross-selected.
 const D1_ANODE: Pin = Pin {
     instance: 5,
     terminal: 1,
@@ -29,9 +20,7 @@ const D1_ANODE: Pin = Pin {
 
 pub struct Bench {
     doc: Option<Document>,
-    /// The design before each routed segment, newest last.
     undo: Vec<Design>,
-    /// The segments of DRIVE routed so far.
     routed: usize,
     cross: bool,
     status: String,
@@ -70,8 +59,6 @@ fn at(p: Point) -> String {
     format!("({}, {}) mm", mm(p[0]), mm(p[1]))
 }
 
-/// Probe the same source bytes and revision as the layout. The B43 contact controls the
-/// ordinary B44 lamp input. This checks the functional binding, not a solved PCB netlist.
 fn lamp_probe(doc: &Document, package: &Package) -> Result<String, String> {
     let design = doc.design();
     let input = package.probe(doc, "movement")?;
@@ -199,7 +186,6 @@ impl Bench {
         format!("{package} pin {symbol}")
     }
 
-    /// The summary: what is left to route and the revision.
     fn summary(design: &Design, revision: u64, c: &Connectivity) -> String {
         let pins: usize = c.pins_by_island().iter().map(Vec::len).sum();
         if c.connected() {
@@ -232,7 +218,6 @@ impl Bench {
     }
 }
 
-/// The inspector's line: the routed net's closed forms.
 fn forms_text(forms: &NetForms, stackup: &Stackup) -> String {
     let Some(capacity) = forms.capacity else {
         return "Inspector · DRIVE · no copper".into();

@@ -1,8 +1,3 @@
-//! A rule's history (K68–K69, K68 changed): the applications of a rule, newest first, below the
-//! rules, opened by a lesson's "pause a rule" step (as the old) or a double press on the rule's
-//! line. It is a question that follows the Cell's data ([`HISTORY`]): a
-//! new application shows by itself while the panel is open, and nothing is asked once it closes.
-
 use super::{Kept as Castle, Panels, plain};
 use crate::form::{self, Asked, Latest};
 use crate::runs::Ask;
@@ -15,18 +10,10 @@ use lince_controls::look::{self, INK};
 use serde_json::{Value as J, json};
 use std::rc::Rc;
 
-/// The question, asked on the rule and following the Cell's data: the form is `{"limit": n}` (1 to
-/// 100 applications); the answer is `{"applications": [[line, …], …]}`, newest first, each
-/// application as the lines the Cell's record of it gives: "{at} · revision {r} · {status}",
-/// "Condition: {source}", one "{function}(@{reference}) = {value or error}" per reading, "Computed
-/// {x} · Threshold passed (or blocked) · carried {y}", the reason, and per consequence "Consequence
-/// {position} · attempt {n} · {status}" with its reason. No data: `null`.
 pub const HISTORY: &str = "karma.history";
-/// How many applications are asked for.
 pub const LIMIT: u32 = 20;
 
 pub(super) struct Kept {
-    /// The rule whose history shows; none: the panel is closed.
     pub(super) rule: Signal<Option<RecordId>>,
     ask: Latest,
 }
@@ -40,7 +27,6 @@ impl Kept {
     }
 }
 
-/// What the panel says for an answer (K68–K69): the applications' lines, a blank line between two.
 pub fn lines(asked: Asked<'_>) -> Vec<String> {
     match asked {
         Asked::No | Asked::Stopped => Vec::new(),
@@ -70,8 +56,6 @@ pub fn lines(asked: Asked<'_>) -> Vec<String> {
     }
 }
 
-/// Opens the panel on `rule`; asked again for the rule it shows, it closes. A double press on the
-/// rule's line does this: the old castle's lines drew no "History" and still draw none.
 pub(super) fn open(w: &mut World, k: &Rc<Castle>, rule: RecordId) {
     let shown = w.peek(k.history.rule).flatten();
     k.history.ask.clear(w);
@@ -85,9 +69,6 @@ pub(super) fn open(w: &mut World, k: &Rc<Castle>, rule: RecordId) {
     );
 }
 
-/// Opens the panel on `rule`, and leaves it open if it shows that rule already: a lesson's "pause
-/// a rule" step opens the paused rule's history (the old lesson's, the only way the old castle
-/// opened it).
 pub(super) fn show(w: &mut World, k: &Rc<Castle>, rule: RecordId) {
     if w.peek(k.history.rule).flatten() != Some(rule) {
         k.history.ask.clear(w);
@@ -95,7 +76,6 @@ pub(super) fn show(w: &mut World, k: &Rc<Castle>, rule: RecordId) {
     }
 }
 
-/// The panel, built while a rule's history is open.
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>, rule: RecordId) {
     let k = cx.k.clone();
     let frame = w.node(

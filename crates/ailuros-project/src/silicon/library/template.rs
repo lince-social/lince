@@ -1,5 +1,3 @@
-//! Small, editable example models. Their numerical values are illustrative.
-//! The user supplies LEF, Liberty, extraction rules and manufacturing terms.
 use super::*;
 use crate::silicon::{
     gates::{Cell, Function},

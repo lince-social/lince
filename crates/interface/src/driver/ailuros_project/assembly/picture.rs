@@ -1,13 +1,7 @@
-//! The assembly's picture: an orthographic camera at physical scale, the ray under a point of
-//! the picture for picking a face, and a depth-buffered drawing of every occurrence's blocks with
-//! the picked faces, the moving occurrence at its first collision and the two witness points.
-
 use super::model::{Face, V3, WorldBox};
 
-/// The picture's size, pixels.
 pub(crate) const W: u32 = 480;
 pub(crate) const H: u32 = 320;
-/// The zoom range, pixels per millimetre.
 const ZOOM: (f64, f64) = (0.05, 200.0);
 
 fn add(a: V3, b: V3) -> V3 {
@@ -23,18 +17,12 @@ fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-/// How the view looks at the assembly. Orthographic: one millimetre is the same number of
-/// pixels everywhere in the picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Camera {
-    /// Straight down and never orbited.
     pub(crate) overhead: bool,
-    /// Turn about z, degrees: 0 looks from −y.
     pub(crate) yaw_deg: f64,
-    /// Elevation, degrees: 90 looks straight down, a negative one looks up from below.
     pub(crate) pitch_deg: f64,
     pub(crate) px_per_mm: f64,
-    /// The point at the picture's centre.
     pub(crate) target: V3,
 }
 
@@ -59,7 +47,6 @@ impl Camera {
         }
     }
 
-    /// Screen right, screen up and the direction toward the eye.
     fn basis(&self) -> (V3, V3, V3) {
         let (sy, cy) = self.yaw_deg.to_radians().sin_cos();
         let (sp, cp) = self.pitch_deg.to_radians().sin_cos();
@@ -73,7 +60,6 @@ impl Camera {
         (r, u, d)
     }
 
-    /// Where `p` lands in the picture, pixels, and how near the eye it is (larger is nearer).
     pub(crate) fn project(&self, p: V3) -> (f64, f64, f64) {
         let (r, u, d) = self.basis();
         let rel = sub(p, self.target);
@@ -84,8 +70,6 @@ impl Camera {
         )
     }
 
-    /// The ray under the picture's point `at` (pixels): from in front of everything, away from
-    /// the eye.
     pub(crate) fn ray(&self, at: [f64; 2]) -> (V3, V3) {
         let (r, u, d) = self.basis();
         let across = scale(r, (at[0] - f64::from(W) / 2.0) / self.px_per_mm);
@@ -120,7 +104,6 @@ impl Camera {
         self.px_per_mm = (self.px_per_mm * factor).clamp(ZOOM.0, ZOOM.1);
     }
 
-    /// Centres the box from `lo` to `hi` and fits it.
     pub(crate) fn frame(&mut self, lo: V3, hi: V3) {
         self.target = scale(add(lo, hi), 0.5);
         let radius = (dot(sub(hi, lo), sub(hi, lo)).sqrt() / 2.0).max(5.0);
@@ -128,7 +111,6 @@ impl Camera {
     }
 }
 
-/// The corners spanning every box, for framing.
 pub(crate) fn bounds(boxes: &[WorldBox]) -> Option<(V3, V3)> {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -148,10 +130,8 @@ const BOARD_EDGE: [u8; 3] = [25, 74, 65];
 const PICKED: [[u8; 3]; 2] = [[230, 160, 40], [60, 200, 120]];
 const MOVING: [u8; 3] = [230, 70, 40];
 const WITNESS: [u8; 3] = [250, 250, 250];
-/// The session's selection: an occurrence's blocks, a contact's spot.
 const SELECTED: [u8; 3] = [200, 90, 240];
 const BAR: [u8; 3] = [240, 240, 240];
-/// One colour per occurrence, by number; shapes carry the meaning, colours only separate them.
 const PALETTE: [[u8; 3]; 6] = [
     [200, 200, 186],
     [70, 110, 160],
@@ -161,7 +141,6 @@ const PALETTE: [[u8; 3]; 6] = [
     [90, 140, 150],
 ];
 
-/// The faces of a box: the corners of each, and the face it is.
 const FACES: [([usize; 4], Face); 6] = [
     ([0, 2, 6, 4], Face { axis: 0, positive: false }),
     ([1, 3, 7, 5], Face { axis: 0, positive: true }),
@@ -171,7 +150,6 @@ const FACES: [([usize; 4], Face); 6] = [
     ([4, 5, 7, 6], Face { axis: 2, positive: true }),
 ];
 
-/// A picture with a depth buffer: larger depth is nearer the eye.
 struct Canvas {
     px: Vec<u8>,
     depth: Vec<f64>,
@@ -278,8 +256,6 @@ impl Canvas {
         }
     }
 
-    /// A shaded box: its faces turned toward the eye, lit by how directly they face it; each
-    /// face in `marked` filled with its colour instead.
     fn block(
         &mut self,
         camera: &Camera,
@@ -339,25 +315,16 @@ impl Canvas {
     }
 }
 
-/// What the picture marks beside the blocks.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Marks {
     pub(crate) routes: Vec<(Vec<V3>, bool)>,
-    /// The picked faces, first then second: occurrence number, block and face.
     pub(crate) picked: Vec<(usize, usize, Face)>,
-    /// The moving occurrence's blocks where they stand at the first collision.
     pub(crate) ghost: Vec<WorldBox>,
-    /// The two witness points of the first collision.
     pub(crate) witness: Vec<V3>,
-    /// The blocks the session's selection names as an occurrence, by occurrence number and block,
-    /// drawn in the selection's colour: the same occurrence the bench and the sheet show
-    /// (`bench::assembly::assembly_marks`).
     pub(crate) selected: Vec<(usize, usize)>,
-    /// Where the selected contact stands on each bench envelope.
     pub(crate) spots: Vec<V3>,
 }
 
-/// The assembly as `camera` sees it, as RGBA pixels.
 pub(crate) fn render(boxes: &[WorldBox], camera: &Camera, marks: &Marks) -> Vec<u8> {
     let mut c = Canvas::new();
     for b in boxes {
@@ -406,7 +373,6 @@ pub(crate) fn render(boxes: &[WorldBox], camera: &Camera, marks: &Marks) -> Vec<
     c.px
 }
 
-/// The length of the scale bar, mm: a round length between 40 and 160 pixels where one exists.
 pub(crate) fn scale_bar(px_per_mm: f64) -> f64 {
     const ROUND: [f64; 12] = [
         0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0,

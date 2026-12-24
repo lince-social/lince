@@ -1,5 +1,3 @@
-//! Account and role edits touch generated records in an in-memory Cell.
-//! No usable credential or account data is written into a reviewed draft.
 use super::*;
 use management::Receipts;
 

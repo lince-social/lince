@@ -1,5 +1,3 @@
-//! Applies the stored acceptance to the local or remote handoff.
-
 use nucleus::new_uid;
 use sqlx::{Row, Sqlite, Transaction, sqlite::SqliteRow};
 

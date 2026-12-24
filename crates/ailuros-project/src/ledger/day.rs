@@ -1,6 +1,3 @@
-//! Event-based energy accounting at the terminals of one installed pack.
-//! Loads are gross at this boundary. Conversion heat inside a recorded
-//! drive, branch or workspace interval is already part of its demand.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -121,9 +118,7 @@ pub struct Day {
     pub unavailable: Vec<Span>,
     pub offers: Vec<Offer>,
     pub loads: Vec<Draw>,
-    /// Positive magnitudes of signed drive returns, one per braking step.
     pub recovered: Vec<Draw>,
-    /// Stop, shutdown and data preservation in useful Wh at the load.
     pub protected_wh: [f64; 3],
 }
 impl Day {
@@ -302,9 +297,7 @@ pub struct Forecast {
     pub below_reserve_s: f64,
     pub delivered_from_pack_wh: f64,
     pub returned_wh: f64,
-    /// Start of the first interval in which propulsion could not be supplied.
     pub first_missed_travel_s: Option<f64>,
-    /// Least margin above still-unspent stop, shutdown and save budgets at the load.
     pub guard_margin_wh: f64,
     pub by_unit: BTreeMap<String, Demand>,
     pub tasks: BTreeMap<Task, Demand>,

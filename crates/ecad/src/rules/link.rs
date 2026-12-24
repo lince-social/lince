@@ -1,6 +1,3 @@
-//! Inspect a routed digital link. Return coverage is clipped against actual
-//! filled polygons. A geometric coupling fraction and a lower bound on a
-//! detour are screening measurements. Neither is a field solution.
 use crate::{
     Point, Result,
     kicad::{board::Segment, finished::Finished},
@@ -9,16 +6,12 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// One interval along a signal where its reference fill is absent.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Gap {
     pub from: Point,
     pub to: Point,
-    /// Closest copper in the chosen plane on the perpendicular bisector.
-    /// Even a straight two-leg path through this point costs this much more.
     pub detour: Option<(Point, f64)>,
 }
-/// One segment, with results in the original PCB frame.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Span {
     pub id: String,
@@ -29,7 +22,6 @@ pub struct Span {
     pub from: Point,
     pub to: Point,
 }
-/// One physical net. Flight time includes the span of each via.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Route {
     pub net: String,
@@ -38,7 +30,6 @@ pub struct Route {
     pub spans: Vec<Span>,
     pub issues: Vec<String>,
 }
-/// Distance matching and coupled length of both halves, at the specified edge gap.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Pair {
     pub second: Route,
@@ -102,8 +93,6 @@ fn merged(mut spans: Vec<(f64, f64)>, len: f64) -> Vec<(f64, f64)> {
     }
     out
 }
-/// Scan in local track coordinates. Half-open vertex crossings count once.
-/// Collinear boundary intervals count as copper.
 fn cross(ring: &[Vec2], ordinate: usize, line: f64) -> Vec<(f64, f64)> {
     let mut cuts = vec![];
     let mut spans = vec![];
@@ -163,8 +152,6 @@ fn tracks<'a>(f: &'a Finished<'_>, net: &'a str) -> impl Iterator<Item = &'a Seg
         .iter()
         .filter(move |s| s.net.as_deref() == Some(net))
 }
-/// Parallel, same-layer overlap measured as the union on each segment. Adjacent
-/// pieces of the other trace never count an overlap twice.
 fn coupling(f: &Finished<'_>, net: &str, other: &str, max_gap_mm: f64) -> Result<f64> {
     let mut total = 0.;
     let mut coupled = 0.;
@@ -193,8 +180,6 @@ fn coupling(f: &Finished<'_>, net: &str, other: &str, max_gap_mm: f64) -> Result
     }
     Ok(100. * coupled / total)
 }
-/// Examine the complete signal route, against a named reference net. Branches,
-/// stubs and unsupported transitions withhold a point-to-point delay.
 pub fn inspect(
     f: &Finished<'_>,
     signal: &str,

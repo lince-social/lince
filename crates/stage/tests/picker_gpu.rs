@@ -1,9 +1,3 @@
-//! The colour pickers (`05k`: single primitives computed on the GPU; DECISIONS.md DR-17):
-//! PickerHsv shows saturation across and value down at the hue its colour word carries,
-//! PickerHue the hues along its longer side.
-//!
-//! The test plays Content. Needs a Vulkan device; without one it reports that and passes.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::spawn_headless;
 use lince_stage::scene::types::{Kind, Prim, premul_rgba8};

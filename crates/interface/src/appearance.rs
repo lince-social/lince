@@ -1,14 +1,3 @@
-//! The edit panel's window and canvas appearance on the Stage (EM46; stage DR-91): the shadow
-//! radius, the background blur radius and the appearance fade, with reduced motion and the
-//! effects switch, carried to the Stage thread when they are read and whenever one changes.
-//!
-//! The values are the workspace model's settings (`lince_workspace::model::Settings`, saved
-//! as scene settings by `workspace`); one Content effect reads them and hands the Stage what
-//! changed through the settings' way into the Stage thread (`Adder::desktop`). The Stage keeps
-//! them (`Stage::set_appearance`): it draws the appearance fade from the third — behind its gate
-//! of unvalidated GPU paths until that is validated — and its shadow and blur passes read the
-//! radii (`Stage::appearance`) once they exist.
-
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::world::World;
 use lince_stage::stage::appearance::{
@@ -19,9 +8,6 @@ use lince_workspace::model::Settings;
 use crate::adding::Adder;
 use crate::desktop_settings::{StageJob, StageSide};
 
-/// What the Stage keeps of the settings, each value inside the Stage's range: a saved value
-/// outside it (a hand-edited scene) is brought to the nearest end, one that is no number to the
-/// default. No fade with reduced motion or with effects switched off.
 pub fn of(s: &Settings) -> AppearanceSettings {
     let default = AppearanceSettings::default();
     let within = |v: f32, most: f32, or: f32| {
@@ -39,8 +25,6 @@ pub fn of(s: &Settings) -> AppearanceSettings {
     }
 }
 
-/// Keeps the Stage's appearance the model's: given once now, then at each change of one of its
-/// values (no other setting sends anything).
 pub fn install(w: &mut World, settings: Signal<Settings>, adder: Adder) {
     let root = w.rt.root();
     let mut sent: Option<AppearanceSettings> = None;

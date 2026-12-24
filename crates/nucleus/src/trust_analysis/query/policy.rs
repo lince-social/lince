@@ -1,5 +1,3 @@
-//! Wire query policy, defaults, and validation.
-
 use std::collections::BTreeSet;
 
 use chrono::DateTime;
@@ -130,11 +128,6 @@ impl Query {
         }
     }
 
-    /// Check filter, measurement, cap, and encoding limits before evaluation.
-    ///
-    /// # Errors
-    ///
-    /// A policy input violates its limits or cannot be encoded.
     pub fn validate(&self) -> Result<(), String> {
         self.subject.validate()?;
         self.endpoints.validate()?;
@@ -183,11 +176,6 @@ impl Query {
         Ok(())
     }
 
-    /// Hash the validated query policy.
-    ///
-    /// # Errors
-    ///
-    /// The policy is invalid or cannot be encoded.
     pub fn id(&self) -> Result<CanonicalHash, String> {
         self.validate()?;
         canonical_hash("lince.trust-query.policy.v1", self).map_err(|error| error.to_string())

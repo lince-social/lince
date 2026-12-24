@@ -1,7 +1,3 @@
-//! A bound sensor has one producer and one retention slot. Each live panel
-//! has its own view lease. The producer only knows the source generation, so
-//! a late post cannot paint a panel that has already moved to another unit.
-
 use super::{Bench, Live, hand, live, observed::Observed};
 use lince_ailuros::bench::{Binding, Interface};
 use lince_ailuros_project::objects::ObjectRef;
@@ -172,8 +168,6 @@ impl Viewer {
     }
 }
 
-/// A passive availability check issues no lease. Starting the timer
-/// acquires recording permission without keeping a closed viewer alive.
 pub(in crate::driver::ailuros_project) struct Instrument {
     view: std::rc::Weak<()>,
     sensor: SensorRef,
@@ -201,9 +195,6 @@ impl Measurement {
     }
 }
 
-/// A saved edit, undo or new project policy may remove access while the
-/// panel is still open. Recheck the original placement even if the operator
-/// has since selected a different one.
 pub(in crate::driver::ailuros_project) fn reconcile(w: &mut World, shared: &super::Shared) {
     let Some(bench) = w.ext::<Bench>() else {
         return;
@@ -255,8 +246,6 @@ pub(in crate::driver::ailuros_project) fn reconcile(w: &mut World, shared: &supe
     );
 }
 
-/// The worker holds no strong authority. Releasing the last subscriber
-/// withdraws capture even if an asynchronous open has not yet answered.
 pub(in crate::driver) struct Worker {
     id: u64,
     capture: Weak<Lease>,
@@ -425,7 +414,6 @@ pub(super) fn stop_source(w: &mut World, item: ItemId) -> usize {
     )
 }
 
-/// Only one gate may drive the pointer for a shared source.
 pub(super) fn controller(w: &mut World, item: ItemId) -> Result<(), String> {
     let bench = super::bench(w);
     let hands = bench

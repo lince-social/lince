@@ -1,16 +1,3 @@
-//! Moving elements to another workspace: "Move item to workspace N" (design: `05m` §2, `05al`;
-//! the Program's J-25: `SceneOp::Stack` and `Scene::can_move`; DECISIONS.md DS-78).
-//!
-//! The command (`command::move_to_workspace(k)`, a binding or `ShellRequest::Command`) takes the
-//! selection — or, with nothing selected, the element or window with the keyboard — towards the
-//! workspace at position `k` of the user's order. The Stage refuses at once what it alone can
-//! tell (nothing to move, no workspace there, everything there already, a graph card) and queues
-//! the rest as a [`WorkspaceMove`] for the Program, which takes the queue each turn
-//! ([`Stage::take_workspace_moves`]), asks `Scene::can_move` for every saved placement on a
-//! worker, and then either refuses the command ([`Stage::refuse_command`]: Content hears the rule
-//! that failed) or journals one `SceneOp::Stack` batch and has the Stage carry the move out
-//! ([`Stage::carry_out_workspace_move`]). The Stage saves nothing for it.
-
 use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
@@ -19,35 +6,24 @@ use lince_scene::{Pid, WorldPos};
 use lince_wire::screen::command;
 use lince_wire::{ItemId, UiEvent, WindowId};
 
-/// What moves: an element or a program window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Moved {
     Item(ItemId),
     Window(WindowId),
 }
 
-/// One placement of a move, with its persistent id when it is saved (none: it moves for this run
-/// only, as an element made on demand does).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MovedPlacement {
     pub what: Moved,
     pub pid: Option<Pid>,
 }
 
-/// A move the user asked for (`command::move_to_workspace`), waiting for the Program's check and
-/// op.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceMove {
-    /// The command that asked, for a refusal ([`Stage::refuse_command`]).
     pub command: u32,
-    /// The destination: the Stage's workspace, and its persistent id when it has one (none: the
-    /// move is the Stage's alone, nothing to save).
     pub to: u8,
     pub to_pid: Option<Pid>,
-    /// What moves, bottom to top in its stacking order: applied in this order at the top of the
-    /// destination, the placements keep their order there.
     pub placements: Vec<MovedPlacement>,
-    /// A portal can also supply the position at the destination.
     pub landing: Option<PortalLanding>,
 }
 
@@ -58,10 +34,6 @@ pub struct PortalLanding {
 }
 
 impl<H: Host> Stage<H> {
-    /// `command::move_to_workspace(k)`: the selection (or the keyboard's element or window)
-    /// towards the workspace at position `k` of the user's order. Returns whether `cmd` is that
-    /// command. What the Stage alone can tell is refused at once (`UiEvent::CommandRefused`); the
-    /// rest waits for the Program ([`Stage::take_workspace_moves`]).
     pub(crate) fn move_command(&mut self, cmd: u32) -> bool {
         let k = cmd.wrapping_sub(command::MOVE_TO_WORKSPACE);
         if k >= 256 {
@@ -92,10 +64,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Asks for program window `window` to go to canvas workspace `to`, as the move command
-    /// would for it (an opening rule applied again, the Program's P-90): refused at once or
-    /// queued for the Program like any move; `cmd` names who asked, for a refusal. Whether it
-    /// was queued.
     pub fn ask_window_move(&mut self, cmd: u32, window: WindowId, to: u8) -> bool {
         if to as usize >= self.shell.workspaces.len() || self.is_screen_workspace(to) {
             self.counters.requests_ignored += 1;
@@ -105,9 +73,6 @@ impl<H: Host> Stage<H> {
         self.ask_workspace_move(cmd, to, rows, "The window is in that workspace already.")
     }
 
-    /// `rows` are to go to workspace `to` for command `cmd`: refused at once for what the Stage
-    /// alone can tell (nothing to move, a graph card, everything there already: `there`), else
-    /// queued for the Program. Whether it was queued.
     pub(crate) fn ask_workspace_move(
         &mut self,
         cmd: u32,
@@ -180,8 +145,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The workspace check runs off-thread. Ignore a portal move whose item or destination
-    /// changed identity while it was waiting.
     pub fn portal_move_current(&self, m: &WorkspaceMove) -> bool {
         let Some(landing) = m.landing else {
             return true;
@@ -199,15 +162,10 @@ impl<H: Host> Stage<H> {
             })
     }
 
-    /// The moves the user asked for since the last call, for the Program to check
-    /// (`Scene::can_move`) and save, then [`Stage::refuse_command`] or
-    /// [`Stage::carry_out_workspace_move`]. Empty almost always: call it once a turn.
     pub fn take_workspace_moves(&mut self) -> Vec<WorkspaceMove> {
         std::mem::take(&mut self.shell.moves)
     }
 
-    /// A command the Program refused, for the user to read: Content hears
-    /// `UiEvent::CommandRefused { command, reason }` (a move `Scene::can_move` refused).
     pub fn refuse_command(&mut self, command: u32, reason: &str) {
         self.send_ui(UiEvent::CommandRefused {
             command,
@@ -215,12 +173,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// Carries move `m` out, as the Program saved it (or undid it, with `to` the old workspace):
-    /// each placement still there goes to `m.to` — at the same world position, on top of the
-    /// destination's stacking order in `m`'s order; an element pinned to the screen goes into the
-    /// destination's screen layer with its pin. A placement gone meanwhile (the check took a few
-    /// ms) is skipped. Keyboard focus, the selection and popups on what no view shows any more let
-    /// go, as after a switch. Nothing is saved: the Program journaled the move.
     pub fn carry_out_workspace_move(&mut self, m: &WorkspaceMove) {
         if (m.to as usize) >= self.shell.workspaces.len() || self.is_screen_workspace(m.to) {
             self.counters.requests_ignored += 1;

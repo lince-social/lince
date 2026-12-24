@@ -1,24 +1,3 @@
-//! Knowledge sources (O66–O71, round 3): a search of local Records by head, the sources listed and
-//! chosen (at most 8; the example collection at start), a search of the chosen sources with each
-//! source's completeness, an item read, and "Keep a reference Record". Each is a query whose rows
-//! arrive as row changes (O69 changed: no polling); keeping is an action.
-//!
-//! Archives, imports, storage, previews and saving (O66, O68, O71, B-64): the package field with
-//! "Add offline source", the dump imports and "Import portable knowledge"; an offline source's
-//! removal and replacement; the temporary storage with its cached items and "Clear my temporary
-//! content"; "Preview saving content", "Save reviewed content", "Read saved content offline",
-//! "Export knowledge with dependencies", "Review latest source changes" and accepting them.
-//! Changes are one action ([`KnowledgeChange`]); what answers with data is one inspection
-//! ([`KnowledgeRead`]), its rows shown under the saved-knowledge form.
-//!
-//! The tab's form is the old editor's, in its order, with the old choosers (the local Concept of
-//! a meaning mapping, the Organ that keeps references and saved knowledge, the saved Record).
-//!
-//! "Open local knowledge file", as the old (`ontology.rs` at `51684cbe`, `KnowledgeLoadFile`): a
-//! file chosen in the interface's picker (a grant; no path is named here) is read whole, the
-//! package field shows "Loaded <name> (N bytes)" and the file's text is what the package buttons
-//! send while the field still shows that line.
-
 use super::more::{ask, rows};
 use super::{O, say};
 use crate::kit;
@@ -34,18 +13,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Sources a search may use at once (O69).
 pub const MAX_SOURCES: usize = 8;
-/// Bytes of search text (O69).
 pub const MAX_TEXT: usize = 256;
-/// The source chosen at start (O68).
 pub const EXAMPLE: &str = "Example knowledge collection";
-/// The temporary storage holds at most this many bytes (O68).
 pub const STORAGE_LIMIT: u64 = 33_554_432;
-/// An archive, a dump or a portable package is at most this long (O71: 4 MiB).
 pub const PACKAGE_MAX: usize = 4 * 1024 * 1024;
-/// The parts of a source's update that can be accepted (O71): the toggle's label and the
-/// backend's name.
 pub const UPDATE_FIELDS: [(&str, &str); 5] = [
     ("Title", "title"),
     ("Content", "content"),
@@ -53,7 +25,6 @@ pub const UPDATE_FIELDS: [(&str, &str); 5] = [
     ("Attribution", "attribution"),
     ("Assets", "assets"),
 ];
-/// The fields the sources' rows carry: a source's, the storage's and a cached item's.
 const SOURCE_FIELDS: [&str; 7] = [
     "name",
     "kind",
@@ -63,7 +34,6 @@ const SOURCE_FIELDS: [&str; 7] = [
     "concept_id",
     "revision",
 ];
-/// The fields a knowledge answer's rows carry.
 const ANSWER_FIELDS: [&str; 11] = [
     "kind",
     "name",
@@ -83,49 +53,32 @@ pub const PACKAGE_TOO_LONG: &str = "Archives, dumps and packages hold at most 4 
 pub const NO_SAVED: &str = "Name a saved knowledge or reference Record by its identity";
 pub const OPEN_FILE: &str = "Open local knowledge file";
 pub const FILE_READY: &str = "Knowledge file ready to inspect or import";
-/// The old reading's refusal of a file that is not text (`read_to_string`).
 pub const NOT_TEXT: &str = "stream did not contain valid UTF-8";
 
-/// The file "Open local knowledge file" loaded (the old `knowledge_file`): the line shown in the
-/// package field and the file's text.
 type Loaded = Rc<RefCell<Option<(Arc<str>, Arc<str>)>>>;
 
-/// A change of the knowledge sources or of saved knowledge (O66, O71): the text of
-/// `outbox::Action::Knowledge`, typed at both ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KnowledgeChange {
-    /// "Add offline source": an archive installed as a new offline source.
     InstallArchive { package: Arc<str> },
-    /// The archive of offline source `source` (its id) replaced.
     ReplaceArchive { source: Arc<str>, package: Arc<str> },
-    /// "Remove offline source (saved Records stay available)".
     RemoveSource { source: Arc<str> },
-    /// A dump imported: `format` is "wikidata_json" or "wikipedia_xml", `language` its tag.
     ImportDump {
         format: Arc<str>,
         text: Arc<str>,
         language: Arc<str>,
     },
-    /// "Import portable knowledge", into the Organ chosen for kept references and saved
-    /// knowledge (its Record), else this Cell's.
     Import {
         package: Arc<str>,
         organ: Option<RecordId>,
     },
-    /// "Map as a predicate" / "Map as a unit": the source item's `external` meaning identifier
-    /// mapped to local Concept `concept` (`kind` "predicate" or "unit").
     MapMeaning {
         source: Arc<str>,
         external: Arc<str>,
         kind: Arc<str>,
         concept: RecordId,
     },
-    /// "Clear my temporary content".
     ClearCache,
-    /// "Save reviewed content": the preview's id, from [`KnowledgeRead::PreviewSave`].
     Save { preview: Arc<str> },
-    /// "Accept selected source changes", or with `fork` "Create a separate local copy": the
-    /// review's id from [`KnowledgeRead::Review`] and the parts chosen ([`UPDATE_FIELDS`]).
     ApplyUpdate {
         review: Arc<str>,
         fields: Vec<Arc<str>>,
@@ -134,7 +87,6 @@ pub enum KnowledgeChange {
 }
 
 impl KnowledgeChange {
-    /// The text an action carries.
     pub fn json(&self) -> String {
         use serde_json::json;
         let v = match self {
@@ -178,7 +130,6 @@ impl KnowledgeChange {
         v.to_string()
     }
 
-    /// The change a text names, if it is one.
     pub fn parse(text: &str) -> Option<KnowledgeChange> {
         let v: serde_json::Value = serde_json::from_str(text).ok()?;
         let (verb, a) = v.as_object()?.iter().next()?;
@@ -228,37 +179,21 @@ impl KnowledgeChange {
     }
 }
 
-/// A question about temporary or saved knowledge, answered with rows (O68, O71): the text of
-/// `queries::Inspect::Knowledge`, typed at both ends. A Record is named by its id (the adapter
-/// names it by its uid, [`KnowledgeRead::record`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KnowledgeRead {
-    /// An item of the temporary storage, read offline: an `item` row and its `claim` rows, as a
-    /// source's item read.
     Cached { source: Arc<str>, item: Arc<str> },
-    /// What saving an item would hold: a `preview` row (`body` the preview's id, `amount` its
-    /// bytes, `concept_count` the required pieces still missing, `permanent` true when it can be
-    /// saved). `optional` are related item ids to save with it; `organ` the Organ chosen to keep
-    /// it (its Record), else this Cell's.
     PreviewSave {
         source: Arc<str>,
         item: Arc<str>,
         optional: Vec<Arc<str>>,
         organ: Option<RecordId>,
     },
-    /// A Record's saved content, read offline: an `item` row and its `claim` rows.
     Saved { record: RecordId },
-    /// A Record's knowledge with what it depends on, as a portable package: a `package` row
-    /// (`body`).
     Export { record: RecordId },
-    /// The latest changes of a saved item's source: a `review` row (`body` the review's id,
-    /// `head` the saved and the incoming revision, `message` what changed at the source and
-    /// locally).
     Review { record: RecordId },
 }
 
 impl KnowledgeRead {
-    /// The text an inspection carries.
     pub fn json(&self) -> String {
         use serde_json::json;
         let v = match self {
@@ -280,7 +215,6 @@ impl KnowledgeRead {
         v.to_string()
     }
 
-    /// The question a text names, if it is one.
     pub fn parse(text: &str) -> Option<KnowledgeRead> {
         let v: serde_json::Value = serde_json::from_str(text).ok()?;
         let (verb, a) = v.as_object()?.iter().next()?;
@@ -314,8 +248,6 @@ impl KnowledgeRead {
         })
     }
 
-    /// The Record the question names, which the adapter names by its uid: the saved knowledge or
-    /// reference Record, or the Organ a preview is made for.
     pub fn record(&self) -> Option<RecordId> {
         match self {
             KnowledgeRead::Saved { record }
@@ -327,7 +259,6 @@ impl KnowledgeRead {
     }
 }
 
-/// Sends a knowledge change; a refusal replaces the status when it comes (O73, O74).
 fn change(w: &mut World, o: &Rc<O>, c: KnowledgeChange) {
     o.outbox.send(
         w,
@@ -338,7 +269,6 @@ fn change(w: &mut World, o: &Rc<O>, c: KnowledgeChange) {
     say(w, o, "Saved");
 }
 
-/// Asks for the sources again: they answer once per question (O68).
 fn list_sources(w: &mut World, sources: SubId) {
     ask(
         w,
@@ -348,7 +278,6 @@ fn list_sources(w: &mut World, sources: SubId) {
     );
 }
 
-/// Asks a knowledge question on `answer`; its rows show under the saved-knowledge form.
 fn question(w: &mut World, answer: SubId, read: KnowledgeRead) {
     ask(
         w,
@@ -360,8 +289,6 @@ fn question(w: &mut World, answer: SubId, read: KnowledgeRead) {
     );
 }
 
-/// The package field's text, when it holds one of an allowed length; else the status says why not.
-/// While it shows the line of a loaded file, the file's text (the old `knowledge_package`).
 fn package_text(w: &mut World, o: &Rc<O>, package: NodeIdx, loaded: &Loaded) -> Option<Arc<str>> {
     let mut text: Arc<str> = w
         .field_text(package)
@@ -381,10 +308,6 @@ fn package_text(w: &mut World, o: &Rc<O>, package: NodeIdx, loaded: &Loaded) -> 
     Some(text)
 }
 
-/// "Open local knowledge file" (the old `KnowledgeLoadFile`): one file chosen in the interface's
-/// picker at a time, read whole (at most the package's 4 MiB); the package field then shows
-/// "Loaded <name> (N bytes)" and the status "Knowledge file ready to inspect or import". A closed
-/// picker changes nothing; a refusal or a file that does not read is said in the status.
 fn open_file(w: &mut World, body: NodeIdx, o: &Rc<O>, package: NodeIdx, loaded: &Loaded) {
     let busy = Rc::new(Cell::new(false));
     let reading: Signal<Option<(u64, Arc<str>)>> = w.signal(None);
@@ -444,7 +367,6 @@ fn open_file(w: &mut World, body: NodeIdx, o: &Rc<O>, package: NodeIdx, loaded: 
     });
 }
 
-/// The value of `field` in the first row of kind `kind` that `sub` holds, if it is not blank.
 fn held(w: &mut World, sub: SubId, kind: &str, field: &str) -> Option<Arc<str>> {
     w.untrack(|w| {
         for r in rows(w, sub) {
@@ -470,7 +392,6 @@ fn flag(w: &mut World, r: RecordId, name: &str) -> bool {
         .is_some_and(|f| w.cell(r, f) == Value::Bool(true))
 }
 
-/// A row of the old Sand panel's buttons, each sending `f` with its own argument.
 fn buttons<A: Copy + 'static>(
     w: &mut World,
     body: NodeIdx,
@@ -484,13 +405,6 @@ fn buttons<A: Copy + 'static>(
     }
 }
 
-/// The Knowledge sources tab, as the old editor (`ontology/ui.rs` at `51684cbe`, its tab 5): the
-/// form's rows in the old order — the search and its controls; the package (the old one-line
-/// editor), "Add offline source", the dump language and the imports; the related ids; the meaning
-/// mapping (a local Concept, the external identifier, "Map as a predicate" / "Map as a unit"); the
-/// Organ and the Record (the old dropdowns, shared with the other tabs' choosers as the old slots
-/// were); what is done with saved knowledge; the parts of a source's update to accept — then what
-/// the questions answer, as the old list under the editor.
 pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let (local, sources, search, item, answer) = (
         w.own_sub(),
@@ -1084,8 +998,6 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     answers(w, body, answer, package);
 }
 
-/// The rows of a knowledge item read on `sub` (an `item` row and its `claim` rows), shown while
-/// `reading` names one (when given).
 #[expect(
     clippy::type_complexity,
     reason = "a signal of the shown values, spelled where it is read"
@@ -1121,7 +1033,6 @@ fn item_view(
     });
 }
 
-/// One row of a knowledge answer about an item: its title, source, content and license, or a claim.
 fn item_rows(w: &mut World, view: NodeIdx, r: RecordId) {
     match &*t(w, r, "kind") {
         "item" => {
@@ -1147,8 +1058,6 @@ fn item_rows(w: &mut World, view: NodeIdx, r: RecordId) {
     }
 }
 
-/// What the last saved-knowledge question answered on `answer`: an item, a save preview, a
-/// portable package (put in the package field, to be copied from) or a source's update.
 fn answers(w: &mut World, body: NodeIdx, answer: SubId, package: NodeIdx) {
     let view = w.node(
         body,

@@ -1,16 +1,3 @@
-//! An FMU as a domain of the master (FMI, "Bridge messages to `lince_wire::stepping::Stepping` …
-//! validated early returns. Negotiate state capture before allowing rollback. Persist a replay
-//! recipe when a portable checkpoint is unavailable.").
-//!
-//! The model behind the [`Host`] here is a deterministic insulated body written for this test —
-//! the same one `crates/worker/tests/fmu/insulated_body.c` compiles for the confined worker — so
-//! that the bridge, the master's checked path and the rollback negotiation are tested without a
-//! process. Every expected number is a hand calculation of dT/dt = P / C with C = 10 J/K:
-//!
-//! - 0.8 W for 1 s: 300 + 0.8 × 1 / 10 = 300.08 K;
-//! - the loss switched off by the model's own event at 350 ms: 300 + 0.8 × 0.35 / 10 = 300.028 K;
-//! - a worker lost on the step to 500 ms leaves the run at 400 ms: 300 + 0.8 × 0.4 / 10 = 300.032 K.
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -31,7 +18,6 @@ const MS: Time = 1_000_000;
 mod body_fixture;
 use body_fixture::{description, pack};
 
-/// The body's state: what the model holds and nothing else.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Body {
     time: f64,
@@ -85,14 +71,12 @@ impl Body {
     }
 }
 
-/// What the test can still see of a model after the domain took its host.
 #[derive(Debug)]
 struct Model {
     body: Body,
     initializing: bool,
     states: BTreeMap<u32, Body>,
     next: u32,
-    /// A step ending after this time loses the worker.
     lose_after: Option<f64>,
     forced_step: Option<Returned>,
     ignore_restore: bool,
@@ -101,7 +85,6 @@ struct Model {
     offered: Offered,
 }
 
-/// A host that runs [`Body`] in this process.
 struct TestHost(Arc<Mutex<Model>>);
 
 fn model_host(offered: Offered, lose_after: Option<f64>) -> (Box<dyn Host>, Arc<Mutex<Model>>) {
@@ -288,7 +271,6 @@ const BOTH: Offered = Offered {
     serialize: true,
 };
 
-/// The body bound to the housing's ports on a 100 ms schedule to 1 s, opened over `host`.
 fn domain(
     declared: (bool, bool),
     host: Box<dyn Host>,
@@ -384,7 +366,6 @@ fn an_fmu_on_the_checked_path_takes_the_body_to_300_08_k() {
     assert!(!scratch.path().join("replay.jsonl").exists());
 }
 
-/// A peer that switches the loss off when the body trips: the event's consumer.
 struct Breaker {
     ports: Vec<lince_kernel::Port>,
     now: Time,
@@ -500,7 +481,6 @@ fn the_models_early_return_at_350_ms_is_agreed_and_its_event_processed_once() {
     assert!((temperature - 300.028).abs() < 1e-9, "{temperature}");
 }
 
-/// A native peer whose own event stops it at 350 ms, so the master must take the body back.
 struct Stopper {
     now: Time,
     stopped: bool,
@@ -680,7 +660,6 @@ fn rollback_is_agreed_only_when_declared_and_served() {
     }
 }
 
-/// Packs `entries` as a `.fmu` archive.
 #[test]
 fn the_metadata_reader_reads_the_archive_bounded_and_runs_nothing() {
     let xml = description(true, true);

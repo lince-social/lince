@@ -1,5 +1,3 @@
-//! The source is the real Square worker with generated stereo pulses.
-//! Only a final scalar and its timing cross into the private Rule.
 use super::*;
 use crate::geist::media::{PulseUtterance, Spec};
 use lince_laboratory::geist::control::{

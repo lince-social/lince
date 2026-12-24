@@ -1,19 +1,9 @@
-//! Input settings the Program gives the Stage and its hosts (stage DS-113, DS-117): the focus
-//! policy, the keyboard's settings and the preferences of touch screens and tablets. The rules —
-//! defaults, limits, the words of each refusal — are the product's (`crates/host/src/input.rs`
-//! and `input/absolute.rs`), kept as they were; the Program reads and saves them, the Stage and
-//! the physical-session host apply them.
-
 use std::collections::BTreeMap;
 
-/// How keyboard focus follows the pointer (`01` "Focus").
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FocusPolicy {
-    /// A press on an element or a window gives it the keyboard.
     pub click: bool,
-    /// The element or window the pointer crosses onto takes the keyboard.
     pub pointer_follow: bool,
-    /// The pointer goes to the element a key command focused.
     pub warp: bool,
 }
 
@@ -27,8 +17,6 @@ impl Default for FocusPolicy {
     }
 }
 
-/// The keyboard's layout and repeat (`01` "Keyboard settings"): XKB names and the repeat rate
-/// (keys a second, 0 for none) and delay.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyboardSettings {
     pub layout: String,
@@ -51,9 +39,6 @@ impl Default for KeyboardSettings {
 }
 
 impl KeyboardSettings {
-    /// A rate of 0–100 and a delay of 0–5000 ms; up to four comma-separated layouts with matching
-    /// variants, of letters, digits, underscores or hyphens; options of at most 512 characters,
-    /// which may also hold `:` and `+`. Never a path or a control character.
     pub fn validate(&self) -> Result<(), String> {
         if self.repeat_rate > 100 || self.repeat_delay_ms > 5000 {
             return Err("Keyboard repeat needs a rate of 0–100 and a delay of 0–5000 ms.".into());
@@ -82,11 +67,6 @@ impl KeyboardSettings {
     }
 }
 
-/// What the user chose for one touch screen or tablet (`01` "Touch and tablets"): the output it
-/// is mapped to (by connector name; none: the output it belongs to, else the whole layout), its
-/// calibration — the six values `a b c d e f` of libinput's matrix, `x' = a·x + b·y + c`,
-/// `y' = d·x + e·y + f` on the device's normalised 0–1 coordinates — and its tool buttons, each
-/// Linux button code sent as another.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AbsolutePreference {
     pub output: Option<String>,
@@ -124,7 +104,6 @@ impl AbsolutePreference {
         Ok(())
     }
 
-    /// The calibrated point of a device's normalised point: the matrix applied, kept inside 0–1.
     pub fn calibrated(&self, norm: [f64; 2]) -> [f64; 2] {
         match self.calibration {
             Some([a, b, c, d, e, f]) => {
@@ -136,17 +115,13 @@ impl AbsolutePreference {
         }
     }
 
-    /// The button a tool's `button` is sent as.
     pub fn button(&self, button: u32) -> u32 {
         self.buttons.get(&button).copied().unwrap_or(button)
     }
 }
 
-/// Preferences by a device's stable identity (its name with its vendor and product ids).
 pub type AbsolutePreferences = BTreeMap<String, AbsolutePreference>;
 
-/// At most 128 identities, each a name of at most 1,024 characters with no control character, and
-/// every preference valid.
 pub fn validate_absolute(settings: &AbsolutePreferences) -> Result<(), String> {
     if settings.len() > 128
         || settings

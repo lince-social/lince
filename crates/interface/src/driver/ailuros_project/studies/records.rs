@@ -1,4 +1,3 @@
-//! Project-bound operator forms. Reading saved results never opens a device.
 use super::{Session, forms};
 use crate::driver::ailuros_project::{Castle, group, project};
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};

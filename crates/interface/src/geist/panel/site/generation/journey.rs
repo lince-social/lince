@@ -1,5 +1,3 @@
-//! The native panel, its private Cell, and the installed worker share this
-//! trial. No network provider, camera, microphone or live document is used.
 use super::*;
 use lince_content::{harness::{StageDouble, headless_content}, rows::Role, vocab::Lod};
 use std::{path::Path, time::{Duration, Instant}};

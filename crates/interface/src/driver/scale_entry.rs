@@ -1,17 +1,7 @@
-//! The Laboratory's scale entry bench (Workspace stage 044): Enter, Surroundings and Back over
-//! the declared, permitted views of the Showoff room (`crate::tour::showoff`: the room, the
-//! bracket assembly and its screw, a lamp, a private safe and an archive shelf not available
-//! offline) through `lince_world::scale::navigation`. One view enters the assembly and its screw
-//! and returns to each prior subject with its framing; the screw has no declared interior; the
-//! private safe and the offline shelf are refused; an entry during an edit is refused; with
-//! reduced motion the change is immediate; the screw's source is revoked while it is shown and
-//! the view recovers at the assembly, the revoked view gone from its history.
-
 use lince_world::scale::navigation::{Change, Failure, Navigation, ViewId};
 
 use crate::tour::{Atlas, showoff, view};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Enter and return";
 
 const ROOM: u64 = 0;
@@ -21,7 +11,6 @@ const LAMP: u64 = 3;
 const SAFE: u64 = 4;
 const SHELF: u64 = 5;
 
-/// "Bracket screw (view 2)": where a view is, by name and framing.
 fn at(atlas: &Atlas, v: Option<ViewId>) -> String {
     v.map_or_else(
         || "nowhere".to_owned(),
@@ -40,7 +29,6 @@ fn why(f: Failure) -> &'static str {
     }
 }
 
-/// One line for a command's outcome and where the view is after it.
 fn said(atlas: &Atlas, what: &str, r: Result<Change, Failure>, nav: &Navigation) -> String {
     let outcome = match r {
         Ok(c) if c.immediate => "moved at once".to_owned(),
@@ -128,7 +116,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     Ok((status, lines))
 }
 
-/// "Enter and return": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     run().unwrap_or_else(|e| (format!("Enter and return: {e}"), Vec::new()))
 }

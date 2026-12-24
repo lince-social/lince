@@ -1,5 +1,3 @@
-//! Pointer receipts for authored Kanban columns. Only the Stage owns the
-//! initiating grab. A text drop, layout change or saved placement cannot enter here.
 mod flat;
 mod spatial;
 use super::*;
@@ -29,7 +27,6 @@ pub struct CardPoint {
     pub record: u64,
     pub centre: [f64; 3],
     pub areas: Vec<ColumnArea>,
-    /// The first input-taking spatial face under the pickup or release.
     pub picked: Option<(ItemId, [f64; 3])>,
 }
 
@@ -75,7 +72,6 @@ impl std::fmt::Debug for Watch {
 }
 
 impl<H: Host> Stage<H> {
-    /// Registers a trusted local column until its Content scope is released.
     pub fn watch_kanban_column(&mut self, owner: ItemId, board: Pid, observer: Option<Observer>) {
         if self
             .cards

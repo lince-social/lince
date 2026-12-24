@@ -8,8 +8,6 @@ use lince_ailuros_project::{
 };
 use std::cell::Cell;
 
-/// No process or device is used. Post the two quantities worked by hand
-/// from the 5 V source, two equal 1 kΩ arms and the source current convention.
 #[derive(Default)]
 struct ToolHere(Cell<u64>);
 impl Jobs for ToolHere {

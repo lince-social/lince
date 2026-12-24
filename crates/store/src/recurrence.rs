@@ -1,5 +1,3 @@
-//! Recurring rules, revision history, and their derived occurrences.
-
 mod commands;
 mod condition;
 mod occurrences;
@@ -18,9 +16,7 @@ pub use occurrences::{
 };
 pub use rules::{Recurrence, all, for_record, for_sync_selection, get, replayed};
 
-/// Stored state of an active recurring rule.
 pub const STATE_ACTIVE: &str = "active";
-/// Stored state of a paused recurring rule.
 pub const STATE_PAUSED: &str = "paused";
 
 fn protocol(message: impl Into<String>) -> StoreError {

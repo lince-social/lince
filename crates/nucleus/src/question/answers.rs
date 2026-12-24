@@ -6,11 +6,6 @@ use super::{
     MAX_CHOICES, MAX_FORM_BYTES, MAX_PATTERN_BYTES, MAX_TEXT, choices::choice_refs, validate_schema,
 };
 
-/// Validates named answers against a supported form in field order.
-///
-/// # Errors
-///
-/// Returns the first form, size, required-field or answer validation diagnostic.
 #[expect(
     clippy::map_err_ignore,
     reason = "preserves the public invalid-pattern diagnostic"

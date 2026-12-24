@@ -18,10 +18,6 @@ fn instant_str(value: &str) -> String {
         .map_or_else(|_| value.to_owned(), |at| instant(at.with_timezone(&Utc)))
 }
 
-/// Lists local facts in database order, optionally starting at the supplied timestamp.
-///
-/// # Errors
-/// Returns an error if the query or fact decoding fails.
 pub async fn list_since(
     pool: &SqlitePool,
     since_rfc3339: Option<&str>,
@@ -35,21 +31,13 @@ pub async fn list_since(
     query.bind(limit).try_map(map_fact).fetch_all(pool).await
 }
 
-/// A local fact projected for ledger display or aggregation.
 pub struct LedgerRow {
-    /// Fact identity.
     pub uid: String,
-    /// Record affected by the fact.
     pub record_uid: String,
-    /// Exact signed quantity change.
     pub delta: DecimalValue,
-    /// Fact timestamp.
     pub at: DateTime<Utc>,
-    /// Actor identity, omitted in the aggregate projection.
     pub actor_uid: Option<String>,
-    /// Event type, with identity included only in the detailed projection.
     pub cause: Cause,
-    /// Stored payload, omitted in the aggregate projection.
     pub payload: Option<String>,
 }
 
@@ -64,10 +52,6 @@ impl fmt::Debug for LedgerRow {
     }
 }
 
-/// Reads ledger rows, selecting actor, cause identity, and payload only when requested.
-///
-/// # Errors
-/// Returns an error if the query or ledger decoding fails.
 pub async fn ledger_since(
     pool: &SqlitePool,
     since_rfc3339: Option<&str>,
@@ -116,10 +100,6 @@ pub async fn ledger_since(
         .collect()
 }
 
-/// Reports hours since a record's last fact, using whole elapsed seconds.
-///
-/// # Errors
-/// Returns an error if the timestamp query fails.
 pub async fn hours_since_last(
     pool: &SqlitePool,
     record_uid: &str,

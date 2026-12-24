@@ -1,17 +1,3 @@
-//! Tab between elements (design: `05d` §14, `02e` §10.2 "Focus", `05ac` §10: "focus order inside
-//! an item is Content's; between items, the Stage's"; DECISIONS.md DS-58).
-//!
-//! Content moves the keyboard through an item's controls in tree order. When `Tab` passes the
-//! item's last control (or `Shift+Tab` its first), Content reports it (`Txn::tab_out`) instead of
-//! wrapping, and the Stage moves the keyboard to the next (previous) element in reading order:
-//! the elements the output's views show — the canvas's rows and the screen layer's — that take
-//! the keyboard (a `FOCUSABLE` region in their hit map) and are drawn Live, top to bottom, then
-//! left to right on screen; while the tutorial's gate holds, only the elements it lists (DS-52).
-//! The order wraps; an element alone takes the keyboard back at its other end, and so does a
-//! modal element or one that takes every key (a dialog keeps `Tab` inside it). Content hears
-//! the focus move (`UiEvent::Focus`, by keyboard) and where to land
-//! (`UiEvent::FocusEnter { from_end }`: the last control for `Shift+Tab`).
-
 use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, pl_flags};
@@ -20,8 +6,6 @@ use crate::stage::Stage;
 use lince_wire::{ItemId, UiEvent, hit_flags};
 
 impl<H: Host> Stage<H> {
-    /// `Txn::tab_out`: `Tab` (`Shift+Tab` with `back`) passed the last (first) control of `item`.
-    /// Ignored when the keyboard is no longer on `item` (a click moved it meanwhile).
     pub(crate) fn tab_out(&mut self, item: ItemId, back: bool) {
         if self.seat.router.focus() != Target::Native(item) {
             self.counters.requests_ignored += 1;
@@ -61,10 +45,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// The elements `Tab` visits on output `o`, in reading order (DS-58): every native element its
-    /// views show at Live, not hidden or removed, whose hit map has a control that takes the
-    /// keyboard, only those the tutorial's gate lists while it holds; by the top of their box on
-    /// screen, then its left. O(visible rows · regions).
     pub(crate) fn tab_order(&self, o: usize) -> Vec<ItemId> {
         let Some(out) = self.outputs.get(o) else {
             return Vec::new();

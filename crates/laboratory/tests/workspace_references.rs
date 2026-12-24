@@ -1,5 +1,3 @@
-//! Numerical agreement and refusal paths for the Workspace verification pass.
-//! These run the same methods as the worker. Confinement is checked separately.
 use lince_laboratory::{
     self as lab,
     scalar_study::{self, Specimen, Study},

@@ -1,22 +1,3 @@
-//! The "Supplied character" section of the edit panel's Workspaces tab: Workspace stage 036's
-//! exhibit in the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! "Open the supplied character" starts a new model store in the Program's data directory
-//! holding `lince_scene::doc::character::starter_character`: the supplied starter character, a
-//! body with a jacket, hair and a shoulder bag on anchors, placed twice. A copy and one of its
-//! worn items are selected; the item's declared parameters are offered and nothing else: the
-//! materials it may take, its size within its range, the anchors it may attach to. A change is
-//! one edit accepted by the store: the copy takes a variant of the shared definition, addressed
-//! by its source and operation list (D07.4), and the shared definition is never edited; a change
-//! the other copy already has reuses its variant, and a variant left unused is removed in the
-//! same edit. Undo applies the edit's inverse as a new edit. "Reopen" opens the store again.
-//!
-//! Under the controls, each copy's look, what differs between them, and whether the shared
-//! definitions are as supplied, read from the store's document.
-//!
-//! Every command runs as a job with the store (files are written off the Content thread). The
-//! section is hosted by the edit panel through `lince_component_hosts::CharacterAppearancePage`.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -59,19 +40,14 @@ const NO_COPY: &str = "That copy is unavailable.";
 const NO_ITEM: &str = "That item has no declared parameters.";
 const NOT_A_SIZE: &str = "Type the size as a number, such as 1.1.";
 const BUSY: &str = "Still working on the last request.";
-/// The store's folder in the Program's data directory.
 const FOLDER: &str = "showoff-character";
-/// The undo steps the section keeps.
 const UNDO_STEPS: usize = 16;
-/// The longest text the size field takes.
 const MAX_FIELD: usize = 32;
 
-/// "Reopened the supplied character: {copies} copies, {variants} variant definitions."
 pub fn reopened(copies: usize, variants: usize) -> String {
     format!("Reopened the supplied character: {copies} copies, {variants} variant definitions.")
 }
 
-/// What a change of copy `n` did.
 fn changed(n: usize, how: How) -> String {
     match how {
         How::NewVariant => {
@@ -84,7 +60,6 @@ fn changed(n: usize, how: How) -> String {
     }
 }
 
-/// How a change placed its copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum How {
     NewVariant,
@@ -92,7 +67,6 @@ enum How {
     Shared,
 }
 
-/// "Character copy 1" or "Selected character copy 1".
 pub fn copy_caption(n: usize, selected: bool) -> String {
     if selected {
         format!("Selected character copy {n}")
@@ -101,7 +75,6 @@ pub fn copy_caption(n: usize, selected: bool) -> String {
     }
 }
 
-/// "Worn item Jacket" or "Selected worn item Jacket".
 pub fn item_caption(name: &str, selected: bool) -> String {
     if selected {
         format!("Selected worn item {name}")
@@ -110,7 +83,6 @@ pub fn item_caption(name: &str, selected: bool) -> String {
     }
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq)]
 enum Action {
     Open,
@@ -118,73 +90,57 @@ enum Action {
     Copy(SlotId),
     Item(SlotId),
     Material(RevisionId),
-    /// The size as typed.
     Size(String),
     Attach(SlotId),
     Undo,
     Redo,
 }
 
-/// What the section keeps of the store.
 #[derive(Default)]
 struct State {
     store: Option<ModelStore>,
     copy: Option<SlotId>,
     item: Option<SlotId>,
-    /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
 }
 
-/// A button the section shows and what it sends.
 #[derive(Clone, Debug, PartialEq)]
 struct Choice {
     caption: String,
     action: Action,
 }
 
-/// The selected item's declared parameters.
 #[derive(Clone, Debug, PartialEq)]
 struct Parameters {
-    /// "Bag of copy 1: Bag in Leather · size 1 · on Back".
     now: String,
     materials: Vec<Choice>,
-    /// "Size from 0.8 to 1.25".
     range: String,
     size: String,
     anchors: Vec<Choice>,
 }
 
-/// What the section shows, read from the store's document after each command.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct View {
-    /// "Supplied character store: 2 copies · 11 definitions · revision …".
     store: Option<String>,
     can_undo: bool,
     can_redo: bool,
     copies: Vec<Choice>,
-    /// "Character copy 1 look: …".
     looks: Vec<String>,
-    /// What differs between the copies.
     compare: String,
-    /// Whether the shared definitions are as supplied, and how many variants the store holds.
     shared: String,
     items: Vec<Choice>,
     parameters: Option<Parameters>,
 }
 
-/// What the section keeps across its builds.
 struct Kept {
     shown: Signal<bool>,
     status: Signal<Arc<str>>,
     view: Signal<Arc<View>>,
-    /// `None` while a command runs on a worker with it.
     state: RefCell<Option<Box<State>>>,
     dir: PathBuf,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab; the store is kept in the
-/// Program's data directory `data`.
 pub fn install(w: &mut World, data: &Path) {
     let root = w.rt.root();
     let (shown, status, view) = w.within(root, |w| {
@@ -206,7 +162,6 @@ pub fn install(w: &mut World, data: &Path) {
     )));
 }
 
-/// Collapsed, one button; open, the controls, the looks and the status.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -282,7 +237,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>, v: &View) {
     }
 }
 
-/// Runs `action` as a job with the store; when it ends the status and the view follow.
 fn send(w: &mut World, kept: &Rc<Kept>, action: Action) {
     let taken = kept.state.borrow_mut().take();
     let Some(mut state) = taken else {
@@ -313,7 +267,6 @@ fn document(s: &State) -> Result<&Document, String> {
         .ok_or_else(|| NOT_OPEN.to_string())
 }
 
-/// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(NOT_OPEN)?;
     store
@@ -329,7 +282,6 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// Accepts `ops` as one user edit: its inverse becomes the newest undo step.
 fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let inverse = doc::inverses(&ops);
     accept(s, ops)?;
@@ -341,12 +293,10 @@ fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// The first declared item: what is selected after opening.
 fn first_item() -> Option<SlotId> {
     character::declared().first().map(|d| d.slot)
 }
 
-/// Changes the selected item of the selected copy as `make` says.
 fn change(s: &mut State, make: impl FnOnce(SlotId) -> Change) -> Result<String, String> {
     let copy = s.copy.ok_or(SELECT_COPY)?;
     let item = s.item.ok_or(SELECT_ITEM)?;
@@ -454,7 +404,6 @@ fn run(s: &mut State, action: &Action, dir: &Path) -> Result<String, String> {
     }
 }
 
-/// The name of a definition of the document.
 fn name(doc: &Document, key: RevisionId) -> String {
     doc.definitions
         .get(&key)
@@ -603,8 +552,6 @@ mod tests {
             .unwrap_or_else(|| panic!("no {caption} among {choices:?}"))
     }
 
-    /// The completion check of stage 036 through the section: a garment changed on one of two
-    /// copies, saved and reopened; the looks compare and the shared definition is unchanged.
     #[test]
     fn a_garment_of_one_copy_changes_saves_reopens_and_compares() {
         let dir = scratch("garment");

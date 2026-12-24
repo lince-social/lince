@@ -1,5 +1,3 @@
-//! Stage 094's completion checks on the fixture's two cameras (no network, no device).
-
 use super::decode::{
     DecodeError, DecodePath, Decoder, Lease, MOD_LINEAR, Pool, SYNTHETIC_MAGIC, Synthetic,
 };

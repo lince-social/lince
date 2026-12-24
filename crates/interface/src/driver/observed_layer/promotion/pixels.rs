@@ -1,5 +1,3 @@
-//! An independent visibility check for the exact triangles submitted to Stage.
-//! Rasterize IDs and tints at pixel centres, using the camera's reversed depth.
 use super::*;
 
 const OBSERVED: u32 = 0xffffd15e;

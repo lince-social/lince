@@ -1,6 +1,3 @@
-//! The inspector and a desktop proposal translate to the same guarded Canvas
-//! requests. Never block Content on its own broker, and never treat enqueue
-//! as an edit receipt. Only owned data crosses the worker boundary.
 use super::{api, native_parts, uid};
 use api::authoring::{AddedPart, Change, Element, Measure, PartEdit, TokenValue};
 use engine::actions::Action;

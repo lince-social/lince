@@ -1,71 +1,3 @@
-//! **Define connector** and **Try replacement** at the selected occurrence (02).
-//!
-//! `Define connector` writes the selected placement's design connector: its mating frame, its
-//! numbered contacts with their roles, every contact's limits and the evidence that states them,
-//! and, when a host is named, the host connector it plugs into: all of it one guarded edit of
-//! `assembly/connectors.json` through [`apply_edit`](super::apply_edit). Contacts are typed as
-//! `1 V5 supply order=2 current=2.00 A range=0..2.00; 2 GND return order=1`: `order` is when the
-//! contact makes on mating, and every limit states its unit and the range its source gives.
-//!
-//! The same edit describes the connector's boundary in its mating frame, metres and degrees:
-//! `Fastening points` (`M2 screw at 0.004 0 0 along 0 0 1`), `Occupied volume` and
-//! `Removal volume` (`-0.005 -0.002 0 to 0.005 0.002 0.008`), `Load directions`
-//! (`0 0 -1 force=20 N range=0..20`) and `Permitted motion` (`slide 0 0 1 0..0.006`). Every
-//! limit, of a contact or a load, is stated by the evidence source and revision typed beside it.
-//!
-//! A contact may state the protocol it speaks, `protocol=i2c/3..6`. `Connector limits` states the
-//! whole connector's conditions (`temperature=40 °C range=0..40`: on a host the temperature at the
-//! slot, on a candidate the temperature it allows), and `Offers` and `Requires` the capabilities a
-//! host provides and a candidate needs, separated by `,`.
-//!
-//! `Set budget` shares a budget of the selected placement's design among every occupant plugged
-//! into it: `Budget port` names the host port (`V5`) and `Budget limit` what it can share
-//! (`current=2.00 A range=0..2.00`), stated by the evidence beside it. `Remove budget` removes the
-//! budget of that port and quantity. `Shared budgets` adds up, at the selected host, what every
-//! occupant draws on each budget: met, violated by how much, or unknown when one draw is not rated.
-//!
-//! `Describe envelope` gives the selected placement's design the box it fits in, as measured
-//! (`Envelope (m)`, the evidence beside it) and whether its `Interior` is `unknown` or
-//! `modelled`; a purchased module keeps its inside unknown. `Clear envelope` removes it.
-//!
-//! `Define adapter` makes the selected placement's design an adapter: a part of its own between a
-//! host and a candidate. `Adapter host side` and `Adapter candidate side` name its two connectors,
-//! `Adapter mass` its mass (`mass=12 g range=11..13`), `Adapter losses` the drop on every supply it
-//! carries, the current it draws itself and the power it dissipates (`drop=0.05 V range=0..0.05
-//! current=0.02 A range=0..0.02`), `Adapter delay` the delay it adds to every timing
-//! (`delay=1 µs range=0..1`) and `Failure modes` how it can fail, separated by `,`. Its space is
-//! its design's envelope, which must be described first. `Remove adapter` undoes it, and
-//! `Adapter` shows what the selected design states as one.
-//!
-//! `Mates with`, `Candidate` and `Through adapter` name a placement by its number, or by the name
-//! of a design placed once.
-//!
-//! `Try replacement` compares the design of the `Candidate` placement with the host connector the
-//! selected occurrence is plugged into, and lists every condition met, violated and unverified
-//! with both endpoints, counted apart for physical connections and for the messages they carry,
-//! and adds up again every budget the host shares with the candidate in place. Every occupant
-//! plugged into the selected occurrence is compared with the candidate as its new host, and the
-//! functions the unmet conditions take away are listed: a contact that carries messages, or all
-//! of a connector. With `Through adapter`, the candidate is tried through that adapter placement:
-//! its drop, own current and delay carried to the host, its mating with the candidate, its draw
-//! on every shared budget and its failure modes, unverified.
-//! `Select failed endpoints` selects the host's end of the first failed
-//! condition and pins the candidate's beside it, so every view of the session shows both.
-//! `Save proposal` keeps the trial in the project without fitting it: no placement, unit or
-//! mating changes.
-//!
-//! `Preview replacement`, `Adopt replacement` and `Restore previous configuration` replace the
-//! selected occurrence by the `Candidate` for real, as a design change ([`replacement`]): every
-//! change to the assembly, wiring, software, calibration and service steps shown together first,
-//! a split or reassigned contact mapped explicitly in `Contact mapping`, and the previous
-//! configuration kept to restore.
-//!
-//! `Place new design` adds a design alternative of its own, placed once and selected, so a host
-//! and the parts tried on it can be told apart.
-//!
-//! Placements are numbered from 1 in the order of their identities, as `Select placement` counts
-//! them.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -89,7 +21,6 @@ use super::{Castle, NO_PROJECT, Shared, apply_edit, caption, group, placements};
 
 mod replacement;
 
-/// One labelled input in a column of its own.
 fn field(w: &mut World, row: NodeIdx, name: &str, width: f32, max: usize) -> NodeIdx {
     let column = look::column(w, row, 2.);
     caption(w, column, name);
@@ -103,7 +34,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, width: f32, max: usize) -> Nod
     )
 }
 
-/// What `Define connector` reads.
 #[derive(Clone, Copy)]
 struct Form {
     name: NodeIdx,
@@ -126,7 +56,6 @@ struct Form {
     host_connector: NodeIdx,
 }
 
-/// The editor.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Connectors");
     {
@@ -453,7 +382,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     replacement::controls(w, section, view, candidate, through);
 }
 
-/// The form's text, field by field.
 struct Typed {
     name: String,
     gender: String,
@@ -499,7 +427,6 @@ fn read_form(w: &World, form: &Form) -> Typed {
     }
 }
 
-/// The selected placement, if the selection names one.
 fn selected(shared: &Shared) -> Option<SlotId> {
     match shared.selected()?.key {
         ObjectKey::Placement(slot) => Some(slot),
@@ -507,8 +434,6 @@ fn selected(shared: &Shared) -> Option<SlotId> {
     }
 }
 
-/// The edit `Define connector` sends: the connector of the selected placement's design and,
-/// when a host is named, its mating, together.
 fn define(session: &Session, at: Option<SlotId>, typed: &Typed) -> Result<Edit, String> {
     let doc = session.scene();
     let slot = at.ok_or("select the placement whose design carries the connector")?;
@@ -592,8 +517,6 @@ fn define(session: &Session, at: Option<SlotId>, typed: &Typed) -> Result<Edit, 
     })
 }
 
-/// The edit `Describe envelope` sends for the selected placement's design, from the typed box,
-/// interior, evidence source and revision.
 fn describe_envelope(
     session: &Session,
     at: Option<SlotId>,
@@ -633,8 +556,6 @@ fn describe_envelope(
     })))
 }
 
-/// The edit `Set budget` sends for the selected placement's design, from the typed port, limit,
-/// evidence source and revision.
 fn set_budget(
     session: &Session,
     at: Option<SlotId>,
@@ -673,7 +594,6 @@ fn set_budget(
     })))
 }
 
-/// Every budget the selected placement shares, added up over its occupants.
 fn budgets_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);
@@ -704,8 +624,6 @@ fn budgets_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     })
 }
 
-/// The trial of `candidate` in place of the selected placement, against the session as it is.
-/// A tried candidate placement, and the adapter placement it was tried through.
 type Tried = (SlotId, Option<SlotId>);
 
 fn run_trial(
@@ -724,7 +642,6 @@ fn run_trial(
     .map_err(words)
 }
 
-/// An endpoint as an object every view can select: its contact's port, or its placement.
 fn endpoint(shared: &Shared, end: &connectors::End) -> Result<ObjectRef, Error> {
     let key = match &end.port {
         Some(port) => ObjectKey::Port {
@@ -736,7 +653,6 @@ fn endpoint(shared: &Shared, end: &connectors::End) -> Result<ObjectRef, Error> 
     ObjectRef::new(shared.project.clone(), Vec::new(), Discipline::Assembly, key)
 }
 
-/// The selected placement's connectors and what they are plugged into.
 fn connectors_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);
@@ -775,7 +691,6 @@ fn connectors_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     })
 }
 
-/// Every condition of the trial in view, or only the failed ones with both endpoints.
 fn trial_text(
     w: &mut World,
     view: &Rc<Castle>,
@@ -866,7 +781,6 @@ fn trial_text(
     ))
 }
 
-/// `Define adapter`, `Remove adapter` and what the selected design states as an adapter.
 fn adapter_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, form: Form) {
     let row = look::wrap_row(w, section);
     let host_side = field(w, row, "Adapter host side", 80., 128);
@@ -928,7 +842,6 @@ fn adapter_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, form: Fo
     }
 }
 
-/// The adapter fields as typed, with the evidence beside the connector form.
 struct AdapterTyped {
     host_side: String,
     candidate_side: String,
@@ -940,7 +853,6 @@ struct AdapterTyped {
     revision: String,
 }
 
-/// The edit that makes the selected placement's design the adapter typed.
 fn define_adapter(
     session: &Session,
     at: Option<SlotId>,
@@ -985,7 +897,6 @@ fn define_adapter(
     })))
 }
 
-/// What the selected placement's design states as an adapter, with its space.
 fn adapter_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);
@@ -1013,7 +924,6 @@ fn adapter_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     })
 }
 
-/// A refusal in the builder's words, without the error's own prefix.
 fn words(e: Error) -> String {
     match e {
         Error::Refused(why) => why,

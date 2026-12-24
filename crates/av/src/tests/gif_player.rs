@@ -1,5 +1,3 @@
-//! A GIF played through its media thread.
-
 use super::*;
 use crate::Error;
 use crate::exchange::MEMORIES;
@@ -7,8 +5,6 @@ use crate::gif::Gif;
 use crate::gif::testing::{TestFrame, gif_bytes};
 use std::io::Cursor;
 
-/// Ten frames of 100 ms on an 8 × 6 picture: a whole first frame, then 2 × 2 squares. Returns
-/// the file and the picture after each frame.
 fn clip(scratch: &Scratch) -> (PathBuf, Vec<Vec<u8>>) {
     let mut frames = vec![TestFrame::solid([0, 0, 8, 6], 1, 10)];
     for k in 1..10u16 {
@@ -28,8 +24,6 @@ fn clip(scratch: &Scratch) -> (PathBuf, Vec<Vec<u8>>) {
     (scratch.write("clip.gif", &bytes), pictures)
 }
 
-/// The clip opened and shown, its memory granted and filled: the next presented frame shows
-/// frame 0.
 fn playing(scratch: &Scratch, options: Options) -> (Rig, Vec<Vec<u8>>) {
     let (path, pictures) = clip(scratch);
     let mut rig = Rig::open(Media::Gif(path), options);

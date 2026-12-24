@@ -1,5 +1,3 @@
-//! Check declarations before a Rule is admitted and at dispatch. Resolve all
-//! units in one read, without running a Command, provider or owner callback.
 use super::{Engine, EngineError, Producer, invalid};
 use nucleus::karma::{Carry, Consequence, Consequences};
 use store::recurrence::RuleCondition;

@@ -1,5 +1,3 @@
-//! Ordered Transport routes, booking terms, and projected capacity.
-
 use std::{collections::BTreeSet, iter::once, ops::Range};
 
 use schemars::JsonSchema;
@@ -7,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::valid_uid;
 
-/// The largest reviewed Transport capacity.
 pub const MAX_CAPACITY: u32 = 10_000;
 const MAX_STOPS: usize = 64;
 
@@ -45,17 +42,10 @@ impl Terms {
             .chain(once(self.destination.as_str()))
     }
 
-    /// Return the origin, intermediate stops, and destination in travel order.
     pub fn stops(&self) -> Vec<&str> {
         self.ordered_stops().collect()
     }
 
-    /// Locate a booking's half-open range of segments on this route.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the endpoints are missing or reversed, or if
-    /// supplied intermediate stops differ from the route.
     pub fn segment(&self, part: &Self) -> Result<Range<usize>, &'static str> {
         let stops = self.ordered_stops();
         let start = stops
@@ -77,12 +67,6 @@ impl Terms {
         Ok(start..end)
     }
 
-    /// Validate the stop identifiers and the reviewed counts.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid, repeated, or excess stops, or a count
-    /// outside the permitted capacity.
     pub fn validate(&self) -> Result<(), &'static str> {
         if !valid_uid(&self.origin, "r") || !valid_uid(&self.destination, "r") {
             return Err("Choose origin and destination Records with saved locations");

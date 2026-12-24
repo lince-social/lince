@@ -1,5 +1,3 @@
-//! Resolve once, then reserve exactly the reference and withheld integrations.
-//! Hand-authored, tuned and searched pairs go through the same trial and observer.
 use super::{
     Alternative, Comparison, Design, Digest, Gust, MS, Metrics, Mode, digest, grade, revision,
     trial,
@@ -20,7 +18,6 @@ pub struct Proposal {
     pub mode: Mode,
     pub design: Design,
     pub gains: [f64; 2],
-    /// Only an Open proposal may request a live change, in integer nanoseconds.
     pub change_ns: Option<u64>,
 }
 
@@ -153,7 +150,6 @@ fn grid(mode: Mode, method: Method) -> Vec<Proposal> {
     result
 }
 
-/// Opaque so admission and execution cannot silently use different grids.
 pub struct Campaign {
     grant: Digest,
     observer: Digest,
@@ -253,8 +249,6 @@ impl Campaign {
         })
     }
 
-    /// Validate a retained winner against the exact grid without repeating a
-    /// search under the adoption lock. Verified reports are pinned by the host.
     pub(crate) fn permits(&self, index: usize, a: &Alternative) -> Result<bool, String> {
         let Some(branch) = self.branches.get(index) else {
             return Ok(false);

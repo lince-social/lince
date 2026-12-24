@@ -1,7 +1,3 @@
-//! Pictures through the stage double: decoded at the size the view shows them, sent to an image
-//! slot, sent again sharper when shown larger, given back when nothing shows them, and sent
-//! smaller when the Stage refuses one.
-
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::image::ImageFit;
 use lince_content::rows::Role;
@@ -90,9 +86,6 @@ fn a_picture_is_sent_at_the_size_it_is_shown_and_given_back_when_gone() {
     assert_eq!(d.c.w.images.resident, 0);
 }
 
-/// A picture shown smaller than its version gets a smaller one in the same slot after 5 s at that
-/// size, its memory given back, and not before (a pan or a zoom passing by decodes nothing again);
-/// shown larger again, a sharper one comes at once (render's round 12 under main's one-off).
 #[test]
 fn a_picture_shown_smaller_gets_a_smaller_version_after_five_seconds_and_not_before() {
     let clock = lince_wire::time::test_clock::VirtualClock::new();
@@ -182,8 +175,6 @@ fn a_refused_version_is_sent_again_at_half_its_size() {
     );
 }
 
-/// A picture with transparent parts (a mesh's picture over its Sand) shows what is behind it
-/// there: no box of its average colour under it.
 #[test]
 fn a_picture_with_transparent_parts_has_no_placeholder_under_it() {
     let mut d = double();
@@ -276,8 +267,6 @@ fn a_live_canvas_keeps_its_first_drawing_through_layout_zoom_and_release() {
     assert_eq!(d.c.w.images.resident, 0);
 }
 
-/// A picture that changes by itself: new pixels go to the slot it has, with no decode; a picture
-/// not shown takes none.
 #[test]
 fn new_pixels_of_a_shown_picture_go_to_its_slot() {
     let mut d = double();
@@ -345,11 +334,6 @@ fn a_picture_that_is_not_one_draws_its_placeholder_only() {
     );
 }
 
-/// A picture card's summary shows its picture (C-107). One the component names, drawn as a summary
-/// before the item was ever built, gets a thumbnail at the summary's largest drawn size (the box
-/// at the Live threshold, 0.45). A card whose root shows a picture filling it is one by itself:
-/// while it is built its summary shows its Live version, once let go the thumbnail made
-/// meanwhile, and when it is removed the thumbnail is given back.
 #[test]
 fn a_picture_cards_summary_shows_its_picture() {
     use lince_content::style::Sizing;
@@ -450,8 +434,6 @@ fn a_picture_cards_summary_shows_its_picture() {
     assert!(d.images.contains_key(&slot2), "the other card's stays");
 }
 
-/// A summary's picture by source is fetched only when a summary shows it; once its thumbnail
-/// came, its bytes go (the thumbnail is all a summary needs) and the thumbnail stays.
 #[test]
 fn a_summary_picture_by_source_is_fetched_only_when_a_summary_needs_it() {
     use lince_content::bus::{Body, Envelope, Request};
@@ -499,9 +481,6 @@ fn a_summary_picture_by_source_is_fetched_only_when_a_summary_needs_it() {
     );
 }
 
-/// A picture by source: one fetch per source however many nodes show it, nothing to send before
-/// its bytes land, then decoded at the size shown; when nothing shows it, its slot and bytes go,
-/// and a fetch still on its way is cancelled.
 #[test]
 fn a_picture_by_source_is_fetched_once_and_let_go_when_nothing_shows_it() {
     use lince_content::bus::{Body, Envelope, Request};
@@ -596,16 +575,6 @@ fn a_picture_by_source_is_fetched_once_and_let_go_when_nothing_shows_it() {
     assert_eq!(d.c.w.images.stats.cancelled, 1);
 }
 
-/// The measurement of pictures' levels of detail (render's round 12 under main's one-off; build
-/// with `--features measure`: `--release --features measure -- --ignored --nocapture
-/// measure_picture_levels`): sixteen
-/// large sources — twelve camera-sized JPEGs (4,000 × 3,000) and four PNGs (2,000 × 1,500) — shown
-/// as 200 × 150 cards: the time to their first versions and the bytes the Stage holds for them
-/// (the textures with their mips: its GPU memory for pictures); a JPEG's decode by DCT scaling
-/// against a full decode resampled; one card zoomed in eight times and out again (its sharper
-/// version at once, the smaller one back 5 s later); and the versions made while all cards pan
-/// and zoom between 1 and 1.5 for a while (no churn: one sharper version each, nothing back
-/// while they keep coming back within 5 s).
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "a measurement: build with --features measure"]
@@ -765,9 +734,6 @@ fn measure_picture_levels() {
     lince_wire::time::test_clock::install(None);
 }
 
-/// Pictures inside a box that clips take its clip as it shrinks: a row of glyphs hidden by a
-/// collapsed wrapping row draws nothing past the box (the edit panel's tab row, whose second
-/// line's glyphs drew over the heading under it after it collapsed).
 #[test]
 fn pictures_in_a_box_that_shrinks_take_its_new_clip() {
     use lince_content::reactive::RtExt;

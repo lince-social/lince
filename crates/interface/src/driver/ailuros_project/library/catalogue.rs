@@ -1,49 +1,3 @@
-//! **Parts library** (09, "Turn the parts catalogue into a working library"): a personal, project
-//! or supplier library opened in the Workspace, searched, inspected, kept in the project and
-//! reviewed when the library is published again.
-//!
-//! **Opening.** `Open parts library` asks the file picker for a folder and reads it only through
-//! that grant. `Library file` names the library in the folder: a KiCad database library
-//! (`parts.kicad_dbl`, a supplier's or a team's catalogue) or a KiCad symbol library
-//! (`Personal.kicad_sym` in its `symbols/`, a personal library or another project's). A local copy
-//! is made in the rounds [`mirror::wanted`] asks for, each file fetched through the grant, and the
-//! catalogue opens the copy read-only ([`mirror::open`]). Every copy opened is also kept for the
-//! Laboratory's catalogue showcases ([`crate::driver::parts::opened`]).
-//!
-//! **Search and inspection** are the catalogue's own ([`lince_ecad::catalogue`]): text, a typed
-//! parameter range, and a package; each hit says its revision and whether it imports.
-//! `Inspect library part` (`Library/Key`) lists its pins, pads, roles, model pins, the rights of
-//! each file and what is missing.
-//!
-//! **A range end is typed with its unit, and shown before it is searched with.** `Parameter from`
-//! and `Parameter to` are Lince value fields: `4.7 kΩ`, SI prefixes, case-sensitive, the unit
-//! required ([`parse_quantity`]). Enter in either, or the first `Search library` after either
-//! changed, shows the parsed range under `Parameter range` and searches nothing; a search applies
-//! only the range shown for the text the fields hold now. The end must be in the unit the
-//! library's profile gives the parameter, and is refused, not converted, otherwise. The
-//! catalogue's own dialect (`4k7`, `10K`, `4R7`, no unit) reads only the library's values
-//! ([`catalogue::Quantity::parse`]); it never reads typed text, and where a refused end is one that
-//! dialect would read, both readings are named.
-//!
-//! **Keeping is the offline copy.** `Keep part` writes the inspected part's fork
-//! (`electronics/parts/<library>/<key>/fork.json`, [`lince_ailuros_project::parts`]): its pinned
-//! closure, every file local use allows packed with its hash, and a local layer. In the same
-//! guarded journal edit its symbol lands in the project's own library as `Ailuros:<key>`, naming
-//! its footprint, which lands beside it ([`Package::library_edits`]), so a sheet or the bench
-//! places it like any part of the project. It is saved and reopened with the project and read back
-//! with no library open: an unfamiliar part enters a blank project with no change to Lince.
-//! `Map kept model pin` and `Set kept field` edit the local layer. `Restore pinned field`
-//! drops just that correction, even when it added a field to the kept part.
-//!
-//! **Update review.** With a newer release of the same catalogue opened, `Review update` fetches
-//! the kept part again and compares the pinned revision, the newer one and the local layer field by
-//! field ([`Fork::review`]). A conflict is settled by `Take upstream` or `Keep local` on the
-//! `Review field`; `Accept update` is refused while one is open or while the merged mapping maps a
-//! model pin twice. It writes the new fork and, in the same edit the project's Undo reverts, the
-//! newer symbol and footprint over the kept copies in the project's own library, each guarded by
-//! the copy as it was kept ([`Package::library_update`]). Sheets keep their embedded copies, as
-//! KiCad does; `Sheets to update from library` lists each one that now differs.
-
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -66,36 +20,21 @@ use super::super::{Ask, Castle, Shared, apply_edit, fetch_then, pick, view_of};
 use super::field;
 use crate::driver::parts::{self as showcases, LibraryCopy};
 
-/// The part id and instance the kept part is held under while it is edited or reviewed.
 const PART: u64 = 1;
 
-/// The parts library state of one project session.
 #[derive(Default)]
 pub(crate) struct Parts {
-    /// The library file the next folder grant names, as typed when `Open parts library` was
-    /// pressed.
     asked: RefCell<Option<String>>,
     requests: Requests,
-    /// The copy being made.
     making: RefCell<Option<Rc<Making>>>,
-    /// Counts the copies started, so a round of an abandoned copy lands nowhere.
     generation: Cell<u64>,
-    /// The library opened here.
     copy: RefCell<Option<LibraryCopy>>,
-    /// The last search's lines, or why it was refused.
     found: RefCell<Option<Result<Vec<String>, String>>>,
-    /// The `Parameter from` and `Parameter to` texts last shown, trimmed, and the line they were
-    /// shown as: a search applies a range only when the fields still hold these texts.
     range: RefCell<Option<((String, String), String)>>,
-    /// The part last inspected: its lines and its closure.
     inspected: RefCell<Option<(Vec<String>, Package)>>,
-    /// The update under review.
     review: RefCell<Option<Pending>>,
 }
 
-/// A result belongs to the session that submitted it, the current library
-/// copy and the most recent request of its kind. Search and inspection
-/// may finish in either order.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Reading {
     Open,
@@ -133,30 +72,23 @@ impl Requests {
     }
 }
 
-/// A copy being made of a granted folder.
 struct Making {
     generation: u64,
-    /// The folder's grant.
     source: String,
-    /// The folder's name, as the picker gave it.
     folder: String,
     file: String,
     dir: Arc<tempfile::TempDir>,
-    /// Every path asked for so far, present or not.
     tried: RefCell<BTreeSet<String>>,
 }
 
-/// An update under review: the kept fork as the review read it, and the review over it.
 struct Pending {
     path: String,
-    /// The fork's bytes the review started from: an accept is refused once they changed.
     bytes: Vec<u8>,
     fork: Fork,
     review: Review,
     doc: Document,
 }
 
-/// A scratch circuit holding `fork`'s part, which a local edit, a review and an accept read.
 fn held(fork: &Fork) -> Result<Document, String> {
     let design = Design {
         parts: BTreeMap::new(),
@@ -196,7 +128,6 @@ fn held(fork: &Fork) -> Result<Document, String> {
     Ok(doc)
 }
 
-/// `Library/Key`, as `Library part` names it.
 fn named_part(text: &str) -> Result<(String, String), String> {
     let (library, key) = text
         .trim()
@@ -214,8 +145,6 @@ fn matches_part(named: &str, package: &Package) -> bool {
     })
 }
 
-/// One catalogue annotation on a kept copy. This local layer cannot change a
-/// supplier limit, the licensed closure, or a pin's identity or connection.
 fn correct_field(
     fork: &mut Fork,
     name: &str,
@@ -279,8 +208,6 @@ fn corrections(w: &mut World, section: NodeIdx, view: &Rc<Castle>, named: NodeId
     }
 }
 
-/// The fork a part's folder keeps in the project, and where it is written: `fork.json`, else a
-/// fork made from a kept `closure.json`.
 fn kept_fork(shared: &Shared, library: &str, key: &str) -> Result<(String, Vec<u8>, Fork), String> {
     let folder = format!("{}{library}/{key}/", kept::DIRECTORY);
     let fork_path = format!("{folder}{}", kept::FORK);
@@ -298,8 +225,6 @@ fn kept_fork(shared: &Shared, library: &str, key: &str) -> Result<(String, Vec<u
     Ok((fork_path, Vec::new(), fork))
 }
 
-/// Runs `work` on a thread of its own, with a runtime for the catalogue, and hands its answer to
-/// `then` on the Content thread, for the view of `view`'s item while it is open on a project.
 fn background<T: Send + 'static>(
     w: &mut World,
     view: &Rc<Castle>,
@@ -332,7 +257,6 @@ fn background<T: Send + 'static>(
     }
 }
 
-/// A folder was granted for `Open parts library`: its copy starts.
 pub(crate) fn folder_granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project before opening a parts library.");
@@ -366,7 +290,6 @@ pub(crate) fn folder_granted(w: &mut World, view: &Rc<Castle>, source: &str, nam
     round(w, view, making);
 }
 
-/// Whether `making` is still the copy this session is making.
 fn current(shared: &Shared, generation: u64) -> Option<Rc<Making>> {
     shared
         .work
@@ -378,7 +301,6 @@ fn current(shared: &Shared, generation: u64) -> Option<Rc<Making>> {
         .filter(|m| m.generation == generation)
 }
 
-/// Stops the copy with `why`; the library opened before, if any, stays open.
 fn abandon(w: &mut World, view: &Rc<Castle>, shared: &Shared, why: &str) {
     shared.work.library.parts.making.borrow_mut().take();
     view.say(
@@ -387,7 +309,6 @@ fn abandon(w: &mut World, view: &Rc<Castle>, shared: &Shared, why: &str) {
     );
 }
 
-/// One round of the copy: what it still needs, asked of the folder through its grant.
 fn round(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
     let (dir, file, tried, generation) = (
         making.dir.clone(),
@@ -441,7 +362,6 @@ fn round(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
     );
 }
 
-/// The copy is whole: it is opened, and becomes the library open here.
 fn finish(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
     let (dir, file, generation) = (making.dir.clone(), making.file.clone(), making.generation);
     background(
@@ -509,8 +429,6 @@ fn finish(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
     );
 }
 
-/// One end of the parameter range as a Lince value field reads it: its value and unit symbol, or
-/// `None` when it is left empty.
 fn typed_end(label: &str, text: &str) -> Result<Option<(f64, String)>, String> {
     let text = text.trim();
     if text.is_empty() {
@@ -521,9 +439,6 @@ fn typed_end(label: &str, text: &str) -> Result<Option<(f64, String)>, String> {
     Ok(Some((q.value, q.unit)))
 }
 
-/// One typed end of the range on parameter `name`, whose profile gives it `unit`. Typed text is
-/// read as a Lince value field and must already be in `unit`: it is refused, not converted,
-/// otherwise. The catalogue's dialect is consulted only to name what it would have read.
 fn range_end(
     label: &str,
     text: &str,
@@ -551,7 +466,6 @@ fn range_end(
     }
 }
 
-/// The line the typed range is shown as before a search applies it.
 fn range_line(from: &str, to: &str) -> String {
     let end = |label: &str, text: &str| match typed_end(label, text) {
         Ok(None) => format!("{label}: open"),
@@ -561,13 +475,11 @@ fn range_line(from: &str, to: &str) -> String {
     format!("{} · {}", end("Parameter from", from), end("Parameter to", to))
 }
 
-/// Shows the range `from` and `to` give under `Parameter range`, and remembers the texts shown.
 fn show_range(parts: &Parts, from: &str, to: &str) {
     let texts = (from.trim().to_owned(), to.trim().to_owned());
     *parts.range.borrow_mut() = Some((texts, range_line(from, to)));
 }
 
-/// The search the fields describe, read against `cat`'s profile.
 fn query(cat: &catalogue::Catalogue, texts: &[String; 5]) -> Result<Query, String> {
     let [text, parameter, from, to, package] = texts;
     let given = |t: &String| Some(t.trim().to_owned()).filter(|t| !t.is_empty());
@@ -599,7 +511,6 @@ fn query(cat: &catalogue::Catalogue, texts: &[String; 5]) -> Result<Query, Strin
     })
 }
 
-/// The Parts library controls and what they show.
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let file = field(w, row, "Library file", "parts.kicad_dbl", 160.);
@@ -1238,11 +1149,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// What adopting an update of the kept part at `path` would reach, named before adoption
-/// (Behavior, "An update to a shared family must list every affected placement and verdict
-/// before adoption"): every sheet placement of its `Ailuros:<key>` symbol, and every result or
-/// delivery that read the fork, the project's symbol library or the part's footprint, with
-/// their consumers.
 fn affected_text(shared: &Shared, path: &str, pinned: &Package) -> String {
     let session = shared.session.borrow();
     let symbol = format!("Ailuros:{}", pinned.entry.key);
@@ -1295,9 +1201,6 @@ fn affected_text(shared: &Shared, path: &str, pinned: &Package) -> String {
     )
 }
 
-/// The KiCad edits that carry kept part `old` to `newer` in the project's own library
-/// ([`Package::library_update`]). A changed footprint that another kept part also names is
-/// refused by name: replacing it would change that part too.
 fn library_update(
     shared: &Shared,
     old: &Package,
@@ -1349,7 +1252,6 @@ fn library_update(
     Ok(edits)
 }
 
-/// The pinned closure of every part the project keeps.
 fn kept_packages(shared: &Shared) -> Vec<Package> {
     let session = shared.session.borrow();
     let mut folders: BTreeMap<String, String> = BTreeMap::new();
@@ -1371,8 +1273,6 @@ fn kept_packages(shared: &Shared) -> Vec<Package> {
         .collect()
 }
 
-/// Every sheet whose embedded copy of a kept part differs from the project library's: each an
-/// "update from library" pending. The sheet keeps its copy until then, as KiCad does.
 fn sheets_to_update(shared: &Shared) -> String {
     let lib_ids: Vec<String> = kept_packages(shared)
         .iter()
@@ -1391,8 +1291,6 @@ fn sheets_to_update(shared: &Shared) -> String {
     }
 }
 
-/// Every part the project keeps, read from its own members alone: its catalogue row, revision,
-/// terminals, the files its closure packs and its local changes.
 fn kept_parts(shared: &Shared) -> String {
     let session = shared.session.borrow();
     let mut folders: BTreeMap<String, (Option<String>, Option<String>)> = BTreeMap::new();
@@ -1523,10 +1421,6 @@ mod tests {
         assert!(!first.complete(Reading::Inspect, &previous));
     }
 
-    /// A range end is read as a Lince value field, shown before any search, and checked against
-    /// the profile's unit at the search: `4 kΩ` is 4000 Ω; `1 V` is refused for a resistance and
-    /// not converted; `4k`, which the library's own dialect reads as 4 kΩ, is refused and both
-    /// readings are named.
     #[test]
     fn a_range_end_states_its_unit_and_is_shown_before_it_is_searched_with() {
         assert_eq!(
@@ -1622,10 +1516,6 @@ mod tests {
         assert_eq!(Fork::reopen(&accepted.save().unwrap()).unwrap().pin().revision, "2");
     }
 
-    /// The offline copy follows the accepted fork: kept at revision 1 in a blank project and
-    /// placed on its sheet, the LED's library symbol becomes revision 2's in the same edit that
-    /// accepts the update, the sheet keeps its embedded copy and is listed as pending an update
-    /// from the library, and Undo brings revision 1 back in both.
     #[test]
     fn an_accepted_update_lands_in_the_project_library_and_undo_restores_it() {
         use lince_ailuros_project::session::{Seed, Session};

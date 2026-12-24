@@ -1,12 +1,7 @@
-//! Selection at an electrical boundary is exclusive. A terminal model
-//! contributes its own branch to the common solve. A signal model can
-//! withdraw a branch only with the agreement of the affected studies.
 use super::{Branch, Consumer, Element, Error, Node, Policy, Resolved};
 use lince_network_solver::Model;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A reduction is bound to one occurrence and to the complete set of
-/// elements it replaces. IDs and nodes are local to the coupled group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Replacement {
     pub group: String,
@@ -17,8 +12,6 @@ pub struct Replacement {
     pub outputs: BTreeMap<String, Retained>,
 }
 
-/// A terminal law gives no information about a hidden element, charge
-/// state or heat distribution. Its signal output is a separate channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retained {
     Signal,
@@ -29,16 +22,10 @@ pub enum Retained {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Implementation {
-    /// One branch between the retained pins, in the original orientation.
-    /// No second supply is added to a shared rail.
     Terminal(Element),
-    /// The only remaining outputs are signals. The caller obtains these
-    /// approvals from the studies bound to this revision at run preparation.
     Signals { released_by: BTreeSet<String> },
 }
 
-/// Check explicit study releases separately from resolving their outputs.
-/// A release can never waive an output the study still requests.
 pub fn releases(
     resolved: &Resolved,
     object: &str,
@@ -202,8 +189,6 @@ impl Replacement {
     }
 }
 
-/// Actual measured quantities come from the solved group only. Emitted
-/// signals stay separately addressable even if two views subscribe.
 #[derive(Default, Clone, Debug, PartialEq)]
 pub struct Reading {
     pub current_a: f64,

@@ -1,17 +1,3 @@
-//! `evidence/materials/`: the raw observations and supplier packs a material revision is imported
-//! from (06), kept as they arrived beside the revisions under `materials/` that cite them.
-//!
-//! | Path | Holds | Read by |
-//! | --- | --- | --- |
-//! | `evidence/materials/<name>.csv` | a coupon table: UTF-8 CSV, units in the numeric headers | [`lince_specimen::properties::material::read_csv`] |
-//! | `evidence/materials/<name>.json` | the table's metadata (source, revision, temperature, absolute bounds, conditioning, calibration), or an offline supplier pack | [`lince_specimen::properties::material::read_metadata`], [`lince_specimen::properties::pack::Pack::import`] |
-//! | `evidence/materials/<name>.elastic.json` | a grain run or an independent tensile measurement | [`lince_specimen::properties::predict::record::ElasticRecord::read`] |
-//! | `evidence/materials/<name>.fit.json` | a density fitted on some coupons and tested on the rest, kept passed or failed | [`lince_specimen::properties::coupons::Fit::from_json`] |
-//!
-//! A member is written whole through `Edit::Source` and versioned by its SHA-256, so the revision
-//! a material's source cites is the exact bytes it was imported from. Bytes neither reader takes
-//! are refused, naming the path. Other `evidence/` files stay unclaimed and are kept as they are.
-
 use lince_ailuros_package::manifest::Role;
 use lince_specimen::properties::coupons::Fit;
 use lince_specimen::properties::material::{read_csv, read_metadata};
@@ -21,16 +7,13 @@ use crate::objects::{Discipline, ObjectKey, ObjectRef, Resolved};
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId, RevisionId};
 
-/// The folder material evidence lives in.
 pub const FOLDER: &str = "evidence/materials/";
 
-/// Physical measurements and their original specimen inputs stay at their recorded paths.
 pub fn elastic_record(path: &str) -> bool {
     path.strip_prefix(FOLDER)
         .is_some_and(|name| !name.contains('/') && name.ends_with(".elastic.json"))
 }
 
-/// Coupon tables, their metadata and offline supplier packs.
 pub static MATERIAL_EVIDENCE: Family = Family {
     id: "material-evidence",
     directory: "evidence/",
@@ -39,7 +22,6 @@ pub static MATERIAL_EVIDENCE: Family = Family {
     operations: &["read", "import"],
 };
 
-/// What `bytes` hold, or why no material evidence reader takes them.
 fn read(path: &str, bytes: &[u8]) -> Result<&'static str, Error> {
     let refuse = |why: String| Error::Refused(format!("{path}: {why}"));
     let name = path
@@ -86,7 +68,6 @@ fn read(path: &str, bytes: &[u8]) -> Result<&'static str, Error> {
     }
 }
 
-/// `evidence/materials/<name>.csv` and `.json`.
 pub struct MaterialEvidence;
 
 impl SourceHandler for MaterialEvidence {
@@ -98,7 +79,6 @@ impl SourceHandler for MaterialEvidence {
         read(path, bytes).map(|_| ())
     }
 
-    /// The file itself, at the revision its own bytes name: their SHA-256.
     fn resolve(
         &self,
         project: &ProjectId,
@@ -126,7 +106,6 @@ impl SourceHandler for MaterialEvidence {
         })
     }
 
-    /// Bytes one of the readers takes may be replaced whole; anything else is kept as it is.
     fn support(&self, bytes: &[u8]) -> Support {
         for name in ["any.csv", "any.fit.json", "any.elastic.json"] {
             if read(&format!("{FOLDER}{name}"), bytes).is_ok() {

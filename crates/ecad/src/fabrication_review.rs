@@ -1,65 +1,3 @@
-//! Independent readers for the delivered fabrication set. Net attributes never join copper.
-//!
-//! [`compare`] reconstructs terminal partitions from the Gerber, Excellon and CSV profile for
-//! every [`crate::Land`] variant, not only circular ones. [`readback_ipc2581`] is a second,
-//! independent reader over **bounded** XML, driven by `quick-xml`: it refuses a doctype
-//! declaration and an external DTD outright, resolves character references and the five XML
-//! predefines so an escaped `&amp;` in a part name reads as the `&` it stands for, refuses every
-//! other named entity by name, and it reconstructs copper islands from the layer features
-//! themselves — net assignments alone cannot prove physical continuity. [`blocks_release`]
-//! returns the reasons a delivery may not be published; it never aborts the document, so editing
-//! stays available while a deliberately missing check blocks the release.
-//!
-//! The Gerber side reads every construct the writer emits and shares no code with it: the
-//! standard `C`, `R` and `O` apertures, an `%AM` aperture macro built from circle (1), outline
-//! (4) and centre-line (21) primitives with `$n` substitution and `+ - / x` arithmetic, and a
-//! `G36` … `G37` filled region carrying its own `%TO.N` net. Every macro is reduced to one
-//! polygon outline before the comparison, so the rest of the review is the one it always was.
-//!
-//! **This reviewer never states more copper than the delivery carries: it is exact, or it
-//! refuses by name.** A macro of one primitive is that primitive. A macro of several is the
-//! convex hull of their vertices only where the union is *proved* to be that hull, which this
-//! reader admits for the rounded-rectangle construction and for nothing else; every
-//! multi-primitive macro the writer emits is that construction, its rotated oval included. Any
-//! other union is refused with the macro's name and the reason, because hulling it would state
-//! copper the delivery does not carry, and an overstatement in a reviewer hides the very short
-//! it invents. A circle is approximated by inscribed chords, so it never overstates one either,
-//! and the chord count is adaptive: [`circle_chords`] takes the least multiple of four whose
-//! shortfall is within [`MAX_SAGITTA_NM`] — half a micrometre in **absolute** terms, at any
-//! radius — up to the [`MAX_CIRCLE_CHORDS`] ceiling, which it reports when it binds.
-//!
-//! Every angle the IPC-2581 delivery states about a land is checked, not merely parsed: the
-//! `rotation` of a pad primitive is read back beside the pad and compared, in [`blocks_release`],
-//! against the orientation this reader re-derives from the document with its own `land_rotation`.
-//! An exporter that states a land's angle inside its own footprint instead of its angle on the
-//! board passes every internal check and still ships wrong data to the shop, so the independent
-//! reader is the thing that has to catch it.
-//!
-//! The IPC-2581 delivery reverses y for its positions, so it reverses every angle with them: a
-//! land's board orientation is stated negated, an unmirrored placement's turn too, and a mirrored
-//! placement's turn plus half a turn, because IPC-2581C turns a shape and then mirrors its x
-//! (section 3.3 and Figure 3) where the crate reflects y and then turns. This reader re-derives
-//! each of those with its own `ipc2581_turn` and `ipc2581_placement`, and it turns every pad
-//! primitive by the angle it states, since position and angle now share the document's frame.
-//!
-//! A slot is read as one: a routed stroke in the drill file and a `SlotCavity` in the IPC-2581
-//! delivery, each compared against the slot the document places. IPC-D-356A has no way to state
-//! one, so [`blocks_release`] refuses a board with a slot and names the pad.
-//!
-//! Every package contact of a terminal is expected, not only its first: a repeated ground and an
-//! exposed pad each need their own land, hole, mask opening and pad, on the terminal's net, under
-//! the terminal's symbol pin for the first contact and under its own package pad for each other.
-//! Those contacts are joined inside the package, so both readers take a terminal's contacts as
-//! one node: a net reaching any of them reaches the terminal, and a short is a short between two
-//! terminals, never between two contacts of one.
-//!
-//! Both solder mask artworks are read by the same reader, into the same polygon terms. Every
-//! land a shop has to reach needs an opening on its own face, every opening has to sit over a
-//! land, and an opening has to **cover** the land it exposes rather than merely equal it, since
-//! the usual expansion makes it larger. A land with a hole through the board needs an opening
-//! on both faces, a surface land only on its own. A land whose layer set names no mask face is
-//! one the revision covers on purpose: no opening is expected over it, and an opening delivered
-//! over it is reported.
 use crate::routing::physical::{Form, Piece};
 use crate::routing::{AssemblyFrame, to_assembly};
 use crate::rules::Object;
@@ -81,73 +19,31 @@ pub struct Review {
     pub holes: usize,
     pub terminals: usize,
     pub nets: usize,
-    /// Openings read back from the two solder mask artworks, each one proved to cover a land.
     pub mask_openings: usize,
 }
 
-/// How many aperture macros one artwork may define before this reader refuses it.
 pub const MAX_MACROS: usize = 64;
-/// How many bytes one aperture macro body may carry.
 pub const MAX_MACRO_BYTES: usize = 16 * 1024;
-/// How many primitives one aperture macro body may carry.
 pub const MAX_MACRO_PRIMITIVES: usize = 64;
-/// How many vertices one outline primitive or one region contour may carry.
 pub const MAX_OUTLINE_VERTICES: usize = 256;
-/// How many filled regions one copper artwork may carry.
 pub const MAX_REGIONS: usize = 256;
-/// How many records one artwork may carry: flashes, tracks and regions together. The mask
-/// artworks are bounded by it exactly as the copper ones are.
 const MAX_RECORDS: usize = 4096;
 
-/// The widest an inscribed chord may fall short of the arc it replaces, in nanometres: half a
-/// micrometre, **whatever the radius**. A fixed chord count bounds that shortfall in proportion
-/// to the radius instead, so a large round pad and a pour's rounded corner are approximated more
-/// loosely in absolute terms than a small one; this bound is absolute.
 pub const MAX_SAGITTA_NM: i64 = 500;
-/// The fewest chords a circle is inscribed with. A multiple of four, so the four axis extremes
-/// stay vertices and an unrotated round land keeps the extent it was authored with exactly.
 pub const MIN_CIRCLE_CHORDS: usize = 8;
-/// The most chords a circle is inscribed with, a multiple of four. This ceiling keeps a
-/// pathological radius from exploding the vertex count; it holds [`MAX_SAGITTA_NM`] out to
-/// [`MAX_SAGITTA_RADIUS_NM`] and no further, and past that radius [`circle_chords`] says so.
-///
-/// It is not [`MAX_OUTLINE_VERTICES`] and is deliberately larger: that limit bounds a vertex
-/// list the *file* states for an outline primitive or a region contour, which stays enforced
-/// where it is read, while this one bounds a circle this reader discretises for itself.
 pub const MAX_CIRCLE_CHORDS: usize = 512;
-/// A radius [`MAX_CIRCLE_CHORDS`] still holds [`MAX_SAGITTA_NM`] at: 26.5 mm, which is wider
-/// than any land or corner radius a board carries. The true crossing is a few hundred nanometres
-/// above this, so the ceiling binds only well past it.
 pub const MAX_SAGITTA_RADIUS_NM: i64 = 26_500_000;
 
-/// Which bound settled a circle's chord count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChordBound {
-    /// The sagitta bound: the count is the least multiple of four whose chords fall short of the
-    /// true arc by no more than [`MAX_SAGITTA_NM`], or [`MIN_CIRCLE_CHORDS`] where even that
-    /// floor already clears it.
     Sagitta,
-    /// The vertex ceiling [`MAX_CIRCLE_CHORDS`]: the radius is wider than
-    /// [`MAX_SAGITTA_RADIUS_NM`], so the count stops at the ceiling and the shortfall is wider
-    /// than [`MAX_SAGITTA_NM`]. The polygon is still inscribed, so the copper is still
-    /// understated rather than overstated — only less tightly.
     Ceiling,
 }
 
-/// The shortfall of an `n`-chord inscribed polygon on a radius of `radius_nm`, in nanometres:
-/// `r (1 - cos(pi / n))`, the sagitta of one chord.
 fn sagitta(radius_nm: i64, chords: usize) -> f64 {
     radius_nm.max(0) as f64 * (1. - (std::f64::consts::PI / chords as f64).cos())
 }
 
-/// How many chords a circle of `radius_nm` is inscribed with, and the bound that settled the
-/// count. The count is always a multiple of four, between [`MIN_CIRCLE_CHORDS`] and
-/// [`MAX_CIRCLE_CHORDS`], and it is the **least** such count that holds [`MAX_SAGITTA_NM`]
-/// wherever the ceiling does not bind.
-///
-/// It is a function of the radius alone, in whole nanometres, so the document side and the file
-/// side of a comparison discretise one circle identically and two readings of one land are the
-/// same ring rather than two approximations of it.
 pub fn circle_chords(radius_nm: i64) -> (usize, ChordBound) {
     let bound = MAX_SAGITTA_NM as f64;
     let estimate = if radius_nm > MAX_SAGITTA_NM {
@@ -188,7 +84,6 @@ fn point([x, y]: Point) -> Result<Point> {
 fn integer(s: &str) -> Result<i64> {
     s.parse().map_err(|_| format!("invalid integer {s:?}"))
 }
-/// Exactly six decimals of millimetres, as nanometres.
 fn mm_nm(s: &str) -> Result<i64> {
     let (a, b) = s.split_once('.').ok_or("expected decimal mm")?;
     if b.len() != 6 || !b.bytes().all(|c| c.is_ascii_digit()) {
@@ -199,7 +94,6 @@ fn mm_nm(s: &str) -> Result<i64> {
 fn mm(s: &str) -> Result<i64> {
     um(mm_nm(s)?)
 }
-/// Degrees from the placement list, in thousandths, exactly.
 fn mdeg(s: &str) -> Result<i32> {
     let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
     if frac.len() > 3 {
@@ -224,12 +118,8 @@ fn body<'a>(s: &'a str, start: &str, end: &str) -> Result<&'a str> {
         .ok_or_else(|| format!("unsupported record, expected {start:?} … {end:?}"))
 }
 
-/// One routed slot of the drill file: the two ends of its centre line in nanometres, least
-/// first, and the diameter of the tool that routes it, in micrometres.
 type Slot = ([Point; 2], i64);
 
-/// A rout coordinate, `X…Y…`, in exact nanometres: a slot's ends are wherever its offset and
-/// its turn put them, not on the micrometre grid a drilled land keeps to.
 fn rout_point(s: &str) -> Result<Point> {
     let (x, y) = s
         .strip_prefix('X')
@@ -238,11 +128,6 @@ fn rout_point(s: &str) -> Result<Point> {
     Ok([mm_nm(x)?, -mm_nm(y)?])
 }
 
-/// The plated drill file: every drilled hole, and every slot routed as XNC states one (Ucamco,
-/// "XNC", rev. 2019.02.16, sections 3.7 and 3.10 to 3.12): `G00` moves to one end in rout mode,
-/// `M15` sets the tool down, one `G01` routes to the other end and `M16` lifts the tool. A slot is
-/// one straight stroke, so a path of any other shape is refused rather than read as a slot, and
-/// so is a drill hit while rout mode lasts.
 fn plated(s: &str) -> Result<(Holes, BTreeSet<Slot>)> {
     let data = body(
         s,
@@ -332,29 +217,19 @@ fn plated(s: &str) -> Result<(Holes, BTreeSet<Slot>)> {
 
 struct Stroke {
     land: Land,
-    /// The real polygon of this copper where it has one: a macro flash or a filled region.
-    /// Empty where the round-ended segment in `land` already is the copper, so a delivery with
-    /// no macro and no region joins exactly the pieces it always did.
     outline: Vec<Point>,
-    /// The delivered figure of a flash, in micrometres: it is compared against the real pad.
     shape: Option<Figure>,
     label: String,
     pin: Option<Terminal>,
-    /// A filled region declares a net without proving it: it founds a group only where no
-    /// terminal does, and it never counts as a net's connection.
     region: bool,
 }
 
-/// What one aperture puts on the copper, in micrometres.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Figure {
-    /// A standard `C`, `R` or `O` aperture, exactly as the file states it.
     Standard(crate::Land),
-    /// The polygon an aperture macro reduces to, about the flash point.
     Outline(Vec<Point>),
 }
 impl Figure {
-    /// The bounding size, width then height.
     fn extent(&self) -> Point {
         match self {
             Figure::Standard(land) => land.extent(),
@@ -368,14 +243,10 @@ impl Figure {
             }
         }
     }
-    /// The inscribed width a clearance and an annulus are measured against.
     fn min_extent(&self) -> i64 {
         let [w, h] = self.extent();
         w.min(h)
     }
-    /// The real polygon this figure covers flashed at `at`. A standard aperture keeps the
-    /// round-ended segment the reader already measured, so an artwork of standard apertures
-    /// measures byte for byte as it did before macros existed.
     fn outline_at(&self, at: Point) -> Vec<Point> {
         match self {
             Figure::Standard(_) => Vec::new(),
@@ -387,7 +258,6 @@ impl Figure {
     }
 }
 
-/// One Gerber aperture: a circle, a rectangle or an oval, in micrometres.
 fn aperture(definition: &str) -> Result<crate::Land> {
     let (kind, rest) = definition
         .split_once(',')
@@ -408,9 +278,6 @@ fn aperture(definition: &str) -> Result<crate::Land> {
     })
 }
 
-/// A macro coordinate in millimetres as the micrometre the rest of this reader works in. The
-/// writer's own vertices sit on the micrometre grid, so a centre line and an outline survive
-/// this exactly; only a circle's chords ever land between two micrometres.
 fn micrometre(millimetres: f64) -> Result<i64> {
     let scaled = (millimetres * 1000.).round();
     if !scaled.is_finite() || scaled.abs() > 999_999. {
@@ -419,9 +286,6 @@ fn micrometre(millimetres: f64) -> Result<i64> {
     Ok(scaled as i64)
 }
 
-/// A macro value in millimetres as the nanometre it was written as. Every length the writer can
-/// state lies on the nanometre grid, so this is exact for all of them; it is the grid the
-/// convexity proof in [`reduce`] compares its parameters on.
 fn nanometre(millimetres: f64) -> Result<i64> {
     let scaled = (millimetres * 1e6).round();
     if !scaled.is_finite() || scaled.abs() > 999_999_000. {
@@ -430,7 +294,6 @@ fn nanometre(millimetres: f64) -> Result<i64> {
     Ok(scaled as i64)
 }
 
-/// A macro rotation in degrees as the millidegree it was written as.
 fn millidegree(degrees: f64) -> Result<i64> {
     let scaled = (degrees * 1000.).round();
     if !scaled.is_finite() || scaled.abs() > 360_000_000. {
@@ -439,7 +302,6 @@ fn millidegree(degrees: f64) -> Result<i64> {
     Ok(scaled as i64)
 }
 
-/// A point of the macro frame turned counter-clockwise about the macro origin, in degrees.
 fn turn([x, y]: [f64; 2], degrees: f64) -> [f64; 2] {
     if degrees == 0. {
         return [x, y];
@@ -448,15 +310,6 @@ fn turn([x, y]: [f64; 2], degrees: f64) -> [f64; 2] {
     [x * cos - y * sin, x * sin + y * cos]
 }
 
-/// A circle primitive as an inscribed polygon of [`circle_chords`] chords, its first vertex on
-/// the positive x axis. A circle is its own rotation, so a primitive's rotation turns its centre
-/// and never its chord phase. The approximation never overstates copper — every vertex is on the
-/// true circle and every chord inside it — and it falls short of the arc by at most
-/// [`MAX_SAGITTA_NM`], in absolute terms, at every radius up to [`MAX_SAGITTA_RADIUS_NM`].
-///
-/// The chord count is taken from the radius in whole nanometres, which is the grid every length
-/// the writer can state already lies on, so one circle discretises to one ring however it was
-/// spelled.
 fn circle(centre: [f64; 2], radius: f64) -> Result<Vec<Point>> {
     let (chords, _) = circle_chords(nanometre(radius)?);
     (0..chords)
@@ -470,8 +323,6 @@ fn circle(centre: [f64; 2], radius: f64) -> Result<Vec<Point>> {
         .collect()
 }
 
-/// A centre-line primitive: the rectangle `width` by `height` centred on `at`, turned about the
-/// macro origin. Exact — no approximation takes part.
 fn rectangle(width: f64, height: f64, [x, y]: [f64; 2], rotation: f64) -> Result<Vec<Point>> {
     [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
         .into_iter()
@@ -482,9 +333,6 @@ fn rectangle(width: f64, height: f64, [x, y]: [f64; 2], rotation: f64) -> Result
         .collect()
 }
 
-/// Only an exposed primitive is copper. Exposure 0 clears what the primitives before it drew,
-/// which one polygon outline cannot state: keeping it would overstate the copper and dropping it
-/// would understate it, so it is refused by name instead of guessed at.
 fn exposed(site: &str, value: f64) -> Result<()> {
     if value == 1. {
         return Ok(());
@@ -494,13 +342,11 @@ fn exposed(site: &str, value: f64) -> Result<()> {
     ))
 }
 
-/// `(b - a) x (p - a)`, exactly: positive where `a`, `b`, `p` turn counter-clockwise.
 fn cross(a: Point, b: Point, p: Point) -> i128 {
     i128::from(b[0] - a[0]) * i128::from(p[1] - a[1])
         - i128::from(b[1] - a[1]) * i128::from(p[0] - a[0])
 }
 
-/// Twice the signed area of a closed ring, exactly, in square micrometres.
 fn doubled_area(ring: &[Point]) -> i128 {
     (0..ring.len())
         .map(|i| {
@@ -510,7 +356,6 @@ fn doubled_area(ring: &[Point]) -> i128 {
         .sum()
 }
 
-/// The convex hull of a point set, counter-clockwise, without its collinear points.
 fn hull(mut points: Vec<Point>) -> Vec<Point> {
     points.sort();
     points.dedup();
@@ -532,9 +377,6 @@ fn hull(mut points: Vec<Point>) -> Vec<Point> {
     out
 }
 
-/// A ring turned counter-clockwise where it is convex, and nothing where it is not. Convexity is
-/// the sign of its consecutive turns: a ring that turns both ways is not convex, and neither is
-/// one whose vertices all lie on one line.
 fn convex_ccw(ring: &[Point]) -> Option<Vec<Point>> {
     let n = ring.len();
     if n < 3 {
@@ -557,14 +399,10 @@ fn convex_ccw(ring: &[Point]) -> Option<Vec<Point>> {
     }
 }
 
-/// Whether `ring`, counter-clockwise and convex, holds `p` on or inside its boundary.
 fn holds(ring: &[Point], p: Point) -> bool {
     (0..ring.len()).all(|i| cross(ring[i], ring[(i + 1) % ring.len()], p) >= 0)
 }
 
-/// A ring's canonical form: the least of its rotations and of its reversal's, so the same
-/// polygon written from another first vertex, or wound the other way, is the same ring. Two
-/// lands are compared as the shapes they are, never as the text that states them.
 fn ring_key(ring: &[Point]) -> Vec<Point> {
     let n = ring.len();
     let mut best: Option<Vec<Point>> = None;
@@ -584,8 +422,6 @@ fn ring_key(ring: &[Point]) -> Vec<Point> {
     best.unwrap_or_default()
 }
 
-/// Whether two closed rings are the same polygon. The sorted vertices settle it in every case
-/// but a true match, which the canonical form then confirms.
 fn same_ring(a: &[Point], b: &[Point]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -596,15 +432,6 @@ fn same_ring(a: &[Point], b: &[Point]) -> bool {
     x == y && ring_key(a) == ring_key(b)
 }
 
-/// Whether the mask opening `a` covers the land `b`, both closed rings of absolute micrometres.
-///
-/// An opening that is the land's own ring covers it by identity, whatever shape that ring has.
-/// Any other opening has to be convex and hold every vertex of the land: a convex set holds the
-/// hull of the points it holds, so it then holds the whole land. A non-convex opening that is
-/// not the land itself is reported rather than assumed covering, which is the direction that
-/// never passes an uncovered pad. The inscribed chords of a circle shorten a round opening by at
-/// most [`MAX_SAGITTA_NM`], so an expansion thinner than that reads as uncovered: a report that
-/// is too careful, never one that is too kind.
 fn covers(a: &[Point], b: &[Point]) -> bool {
     if same_ring(a, b) {
         return true;
@@ -615,11 +442,6 @@ fn covers(a: &[Point], b: &[Point]) -> bool {
     }
 }
 
-/// Whether the land `ring`, in absolute micrometres, holds a slot whole: both of its round ends,
-/// of diameter `width_nm` about `ends` in nanometres. A convex ring holds the hull of the discs it
-/// holds, and that hull is the slot; a disc is held where its centre lies inside every edge by at
-/// least its radius, decided exactly in integers. A ring that is not convex is not trusted to
-/// hold anything, which is the direction that never passes a slot breaking out of its land.
 fn surrounds(ring: &[Point], ends: &[Point; 2], width_nm: i64) -> bool {
     let Some(ccw) = convex_ccw(ring) else {
         return false;
@@ -640,50 +462,26 @@ fn surrounds(ring: &[Point], ends: &[Point; 2], width_nm: i64) -> bool {
     })
 }
 
-/// One primitive of an aperture macro: the polygon it covers, in micrometres about the macro
-/// origin, and the parameters it was stated with, in nanometres and millidegrees about that same
-/// origin before its own rotation turns it. The parameters are what [`convex_union`] proves a
-/// union convex from — a bag of vertices cannot say which rectangle a circle rounds.
 struct Drawn {
     outline: Vec<Point>,
     stated: Stated,
 }
 
-/// What a primitive states about itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stated {
-    /// Primitive 1: the centre it is drawn about and its radius.
     Disc {
         centre: [i64; 2],
         radius: i64,
         turn_mdeg: i64,
     },
-    /// Primitive 21: the centre it is drawn about and its full width and height.
     Bar {
         centre: [i64; 2],
         size: [i64; 2],
         turn_mdeg: i64,
     },
-    /// Primitive 4: a vertex list, which states no construction a proof can read.
     Ring,
 }
 
-/// Prove that the union of these primitives is exactly its own convex hull, or say why it is not.
-///
-/// The one construction admitted is the rounded rectangle: `w` by `h` about the macro origin on
-/// a corner radius `r`, under one shared rotation. That shape is the Minkowski sum of the
-/// rectangle `w-2r` by `h-2r` with the disc of radius `r`, so it is convex, and it is exactly
-/// the union of the two crossed centre rectangles `w-2r` by `h` and `w` by `h-2r` with the four
-/// discs of radius `r` centred on that inner rectangle's corners. Every multi-primitive macro the
-/// writer emits is this construction: the rounded land states all six pieces, and a turned oval
-/// is the same at `r` half the narrow side, where one centre rectangle has no area and the four
-/// corner discs fall together in pairs — a turned rectangle is a single primitive and never
-/// arrives here at all.
-///
-/// Nothing is guessed. `r` is the discs' own radius and `w` and `h` follow from the discs' own
-/// centres, after which every centre rectangle and every disc is *checked* against the
-/// construction and every piece of it that has area has to be present. A union that is not this
-/// one — two squares side by side, say — is refused, never hulled.
 fn convex_union(shapes: &[&Drawn]) -> Result<()> {
     let mut rotation: Option<i64> = None;
     let mut radius: Option<i64> = None;
@@ -758,14 +556,6 @@ fn convex_union(shapes: &[&Drawn]) -> Result<()> {
     Ok(())
 }
 
-/// The copper of one aperture macro as a single polygon outline, exactly — never more.
-///
-/// A primitive of no area puts no copper down, so it is dropped first: that is exact, and it
-/// keeps a degenerate member of a construction from standing in the way of the proof. A macro of
-/// one remaining primitive is that primitive, a non-convex outline included. A macro of several
-/// is the convex hull of their vertices only where [`convex_union`] proves the union is that
-/// hull; any other union is refused with this macro's name and the reason, because hulling it
-/// would state copper the delivery does not carry.
 fn reduce(name: &str, shapes: &[Drawn]) -> Result<Vec<Point>> {
     if shapes.is_empty() {
         return Err(format!("aperture macro {name} defines no primitive"));
@@ -789,12 +579,6 @@ fn reduce(name: &str, shapes: &[Drawn]) -> Result<Vec<Point>> {
     }
 }
 
-/// One arithmetic expression of a macro body or an `%ADD` argument, in the macro's own units.
-/// `$k` is the k-th instantiation argument; `+`, `-`, `/` and `x` are the whole grammar, `x`
-/// being the multiplication symbol because `*` ends a macro statement. A sign on a decimal is
-/// part of the number, which is how an outline primitive writes a coordinate left of the macro
-/// origin. A minus applied to anything else, and a parenthesis, are refused by name: the writer
-/// emits neither, and guessing at one would move copper silently.
 fn evaluate(expression: &str, args: &[f64]) -> Result<f64> {
     let bytes = expression.as_bytes();
     let mut at = 0;
@@ -807,7 +591,6 @@ fn evaluate(expression: &str, args: &[f64]) -> Result<f64> {
     }
     Ok(value)
 }
-/// `term (('+' | '-') term)*`, left to right.
 fn sum(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64> {
     let mut total = product(text, bytes, at, args)?;
     while let Some(&c) = bytes.get(*at) {
@@ -825,7 +608,6 @@ fn sum(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64> {
     }
     Ok(total)
 }
-/// `factor (('x' | 'X' | '/') factor)*`, left to right, binding tighter than `+` and `-`.
 fn product(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64> {
     let mut total = factor(text, bytes, at, args)?;
     while let Some(&c) = bytes.get(*at) {
@@ -847,7 +629,6 @@ fn product(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64
     }
     Ok(total)
 }
-/// A signed decimal number or a `$k` instantiation argument.
 fn factor(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64> {
     let negative = bytes.get(*at) == Some(&b'-')
         && bytes
@@ -898,9 +679,6 @@ fn factor(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64>
     }
 }
 
-/// One macro primitive as the polygon it covers, in micrometres about the macro origin.
-/// Implemented: 1 (circle), 4 (outline) and 21 (centre line). Every other code is refused by
-/// its own number rather than guessed at.
 fn primitive(name: &str, index: usize, statement: &str, args: &[f64]) -> Result<Drawn> {
     let site = format!("aperture macro {name}, primitive {index}");
     let mut fields = statement.split(',');
@@ -992,8 +770,6 @@ fn primitive(name: &str, index: usize, statement: &str, args: &[f64]) -> Result<
     }
 }
 
-/// One `%ADD` of an aperture macro: every primitive of the body evaluated against this
-/// instantiation's arguments, reduced to one polygon about the flash point.
 fn instantiate(name: &str, statements: &[&str], args: &str) -> Result<Vec<Point>> {
     let values: Vec<f64> = if args.is_empty() {
         Vec::new()
@@ -1014,9 +790,6 @@ fn instantiate(name: &str, statements: &[&str], args: &str) -> Result<Vec<Point>
     reduce(name, &shapes)
 }
 
-/// The aperture block of one artwork: the `%AM` macro definitions, then the `%ADD` definitions
-/// that instantiate them, each reduced to the figure it puts on the copper. A macro opens with
-/// `%AM<name>*`, carries one primitive statement per line and closes on a line that is just `%`.
 fn apertures(tools: &str) -> Result<BTreeMap<&str, Figure>> {
     let mut macros: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut out = BTreeMap::new();
@@ -1088,8 +861,6 @@ fn apertures(tools: &str) -> Result<BTreeMap<&str, Figure>> {
     Ok(out)
 }
 
-/// One position record: `X…Y…D<op>*`, in micrometres of the board frame. The artwork states y
-/// up, as every Gerber does and as KiCad's own does; the board frame runs y down.
 fn position(line: &str, suffix: &str) -> Result<Point> {
     let (x, y) = body(line, "X", suffix)?
         .split_once('Y')
@@ -1097,10 +868,6 @@ fn position(line: &str, suffix: &str) -> Result<Point> {
     point([integer(x)?, -integer(y)?])
 }
 
-/// The closed contour of one `G36` … `G37` region, in micrometres, without its repeated first
-/// point. A contour is one `D02` move and then `D01` draws that return to where they started; a
-/// contour that does not close, and an aperture flash between `G36` and `G37`, are each refused
-/// by name.
 fn contour<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Result<Vec<Point>> {
     match lines.next() {
         Some("G36*") => (),
@@ -1243,12 +1010,6 @@ fn copper(s: &str, top: bool, strokes: &mut Vec<Stroke>) -> Result<()> {
     Ok(())
 }
 
-/// One solder mask artwork: every opening it carries, as the point it was put at and the
-/// absolute polygon it covers, in micrometres. A mask states no net and no `%TD`: an opening
-/// belongs to whatever copper it exposes, which the comparison establishes rather than believes.
-/// Bounded exactly as a copper artwork is — the same aperture macro limits through
-/// [`apertures`], the same contour and region limits, the same record count — and every record
-/// that is not an opening is refused by name rather than skipped.
 fn mask(s: &str, top: bool) -> Result<Vec<(Point, Vec<Point>)>> {
     let layer = if top { "Soldermask,Top" } else { "Soldermask,Bot" };
     let header = format!("%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,{layer}*%\n%LPD*%\n");
@@ -1398,9 +1159,6 @@ fn assembly(design: &Design, bom: &str, placements: &str) -> Result<()> {
     Ok(())
 }
 
-/// The orientation of a land in the board frame: the occurrence's turn with the land's own, and
-/// the land's own reversed where the package is reflected onto the back face. Re-derived here
-/// from the document; this reader never calls the writer's own code.
 fn land_rotation(i: &crate::Instance, land_mdeg: i32) -> i32 {
     let total = if i.mirrored {
         i.rotation_mdeg - land_mdeg
@@ -1410,11 +1168,6 @@ fn land_rotation(i: &crate::Instance, land_mdeg: i32) -> i32 {
     total.rem_euclid(360_000)
 }
 
-/// The rounded rectangle `size` on corner `radius`, turned `rotation_mdeg`, as the very
-/// primitives an aperture macro states it with: the two crossed centre rectangles and the four
-/// corner circles. Sizes are nanometres, as the document holds them. A degenerate member — a
-/// centre rectangle of no width, corners that fall together — is kept here and dropped by
-/// [`reduce`], which is what a macro that never stated it reads back as.
 fn rounded(size: Point, radius: i64, rotation_mdeg: i32) -> Result<Vec<Drawn>> {
     let (w, h) = (size[0] as f64 / 1e6, size[1] as f64 / 1e6);
     let r = radius as f64 / 1e6;
@@ -1449,11 +1202,6 @@ fn rounded(size: Point, radius: i64, rotation_mdeg: i32) -> Result<Vec<Drawn>> {
     Ok(out)
 }
 
-/// The polygon a land covers about its own centre, in micrometres, turned `rotation_mdeg` in the
-/// board frame. Sizes arrive in nanometres. A rectangle and a circle are exact; a stadium and a
-/// rounded rectangle go through the same reduction an aperture macro of them goes through, so the
-/// comparison is between the document's parameters and the file's, never between two different
-/// approximations of one shape.
 fn land_outline(land: &crate::Land, rotation_mdeg: i32) -> Result<Vec<Point>> {
     let degrees = f64::from(rotation_mdeg) / 1000.;
     Ok(match land {
@@ -1477,8 +1225,6 @@ fn land_outline(land: &crate::Land, rotation_mdeg: i32) -> Result<Vec<Point>> {
     })
 }
 
-/// A file aperture states its land in micrometres; this is that same land in the nanometres the
-/// shared reduction works in. The two units meet only here.
 fn as_nanometres(land: &crate::Land) -> crate::Land {
     let up = |v: i64| v * 1000;
     match land {
@@ -1497,9 +1243,6 @@ fn as_nanometres(land: &crate::Land) -> crate::Land {
     }
 }
 
-/// The polygon one aperture puts on the copper, in micrometres about the flash point. A standard
-/// aperture is reduced here exactly as a macro is, so a round land and a macro of the same radius
-/// read back as the same ring: the review compares two shapes, never two spellings of one shape.
 fn figure_outline(figure: &Figure) -> Result<Vec<Point>> {
     match figure {
         Figure::Outline(points) => Ok(points.clone()),
@@ -1507,7 +1250,6 @@ fn figure_outline(figure: &Figure) -> Result<Vec<Point>> {
     }
 }
 
-/// The polygon a figure covers flashed at `at`, in absolute micrometres.
 fn placed(figure: &Figure, at: Point) -> Result<Vec<Point>> {
     Ok(figure_outline(figure)?
         .into_iter()
@@ -1515,9 +1257,6 @@ fn placed(figure: &Figure, at: Point) -> Result<Vec<Point>> {
         .collect())
 }
 
-/// The polygon a terminal's land has to be delivered as, in absolute micrometres about `at`.
-/// `local` is an outlined land's real board polygon about its own flash point, in nanometres,
-/// which the document states directly.
 fn delivered_ring(
     land: &crate::Land,
     rotation_mdeg: i32,
@@ -1536,10 +1275,6 @@ fn delivered_ring(
     Ok(own.into_iter().map(|p| [at[0] + p[0], at[1] + p[1]]).collect())
 }
 
-/// Whether the revision exposes this land at all. The layer set names the mask faces a pad takes;
-/// *which* face an opening belongs on is settled by the copper it exposes, so the set is read here
-/// only to tell a land the revision deliberately covers from one it means to expose. A set naming
-/// no mask face at all is a covered land.
 fn mask_opened(layers: &crate::LayerSet) -> bool {
     layers
         .mask
@@ -1547,15 +1282,6 @@ fn mask_opened(layers: &crate::LayerSet) -> bool {
         .any(|name| matches!(name.as_str(), "F.Mask" | "B.Mask" | "*.Mask"))
 }
 
-/// Reconstruct terminal partitions from the delivered files. Require a plated annulus
-/// on both sides at each drill. A single-sided flash cannot conduct through the board.
-///
-/// A macro aperture and a filled region take part as the polygons they reduce to, so copper
-/// poured over a pad of another net reads as the short it is.
-///
-/// Both solder mask artworks are read the same way and compared against the copper they have to
-/// open over: a land the revision exposes needs an opening on its own face, that opening has to
-/// cover the land rather than merely meet it, and an opening that covers no land is reported too.
 pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Review> {
     let get = |name: &str| {
         files
@@ -1844,10 +1570,6 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
 
 pub mod shop;
 
-/// The bounds a delivered XML document is read under. Defaults: 4 MiB of input, 32 nested
-/// elements, 65 536 elements and 4 096 bytes in one attribute value. A doctype declaration and an
-/// external DTD are refused outright, at any size, and so is any entity the five XML predefines do
-/// not define.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadLimits {
     pub max_bytes: usize,
@@ -1866,10 +1588,6 @@ impl Default for ReadLimits {
     }
 }
 
-/// One element of the bounded document: its local name, its attributes and the elements inside
-/// it. There is no parent link: every reader here descends from a known element — the document,
-/// a step, a layer feature — and none of them ever walks back up, so storing one would be a
-/// second edge to keep correct for no reader's benefit.
 #[derive(Clone, Debug)]
 struct Node {
     name: String,
@@ -1882,11 +1600,8 @@ impl Node {
     }
 }
 
-/// The IPC-2581 namespace the delivery must declare.
 pub const IPC2581_NAMESPACE: &str = "http://webstds.ipc.org/2581";
 
-/// Rust strings already guarantee UTF-8 scalar values. XML 1.0 further
-/// excludes most C0 controls and the two noncharacters U+FFFE and U+FFFF.
 fn xml_chars(text: &str) -> Result<()> {
     if let Some(c) = text.chars().find(|&c| {
         (c < ' ' && !matches!(c, '\t' | '\n' | '\r')) || matches!(c, '\u{fffe}' | '\u{ffff}')
@@ -1896,9 +1611,6 @@ fn xml_chars(text: &str) -> Result<()> {
     Ok(())
 }
 
-/// A bounded pull over the document, driven by `quick-xml`. There is no DTD support and no
-/// external resolution: a doctype is refused outright rather than honoured. Character references
-/// and the five predefined entities resolve; any other named entity is an error that names it.
 fn scan(text: &str, limits: &ReadLimits) -> Result<Vec<Node>> {
     if text.len() > limits.max_bytes {
         return Err(format!(
@@ -1961,8 +1673,6 @@ fn scan(text: &str, limits: &ReadLimits) -> Result<Vec<Node>> {
     Ok(nodes)
 }
 
-/// Record one opened element, counting it against the element bound and reading its attributes.
-/// Returns its index in the walked list.
 fn open(
     nodes: &mut Vec<Node>,
     stack: &[usize],
@@ -1993,8 +1703,6 @@ fn open(
     Ok(index)
 }
 
-/// The attributes of one element, keyed by the name as written so that `xmlns` and `xmlns:ipc`
-/// stay distinguishable. Each raw value is measured against the bound before it is unescaped.
 fn attributes(start: &BytesStart<'_>, limits: &ReadLimits) -> Result<BTreeMap<String, String>> {
     let mut attrs = BTreeMap::new();
     for attribute in start.attributes() {
@@ -2016,8 +1724,6 @@ fn attributes(start: &BytesStart<'_>, limits: &ReadLimits) -> Result<BTreeMap<St
     Ok(attrs)
 }
 
-/// One reference in text: a character reference or one of the five XML predefines. Anything else
-/// is refused by name, because a silently empty expansion would read as missing data.
 fn resolve(reference: &BytesRef<'_>) -> Result<String> {
     if let Some(character) = reference.resolve_char_ref().map_err(refusal)? {
         let decoded = character.to_string();
@@ -2030,7 +1736,6 @@ fn resolve(reference: &BytesRef<'_>) -> Result<String> {
         .ok_or_else(|| format!("entity reference refused: unknown entity &{name};"))
 }
 
-/// A `quick-xml` failure in this reader's own words, keeping the wording each refusal already had.
 fn refusal(error: XmlError) -> String {
     match error {
         XmlError::Escape(EscapeError::UnrecognizedEntity(_, name)) => {
@@ -2048,41 +1753,23 @@ fn refusal(error: XmlError) -> String {
     }
 }
 
-/// Every element of `nodes` with this local name.
 fn named<'a>(nodes: &'a [Node], name: &'static str) -> impl Iterator<Item = &'a Node> + 'a {
     nodes.iter().filter(move |n| n.name == name)
 }
 
-/// What an independent reader reconstructs from an IPC-2581C delivery. `groups` is built from
-/// the copper geometry alone; `nets` is what the file claims. Comparing the two is the only way
-/// to show that a broken path with unchanged net attributes is in fact broken.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Readback {
-    /// Every drilled feature, including the named ends of its actual span.
     pub drills: Vec<(Point, Hole, bool, String, String)>,
     pub placements: Vec<(String, Point, i32, Side)>,
-    /// Component holes: where, the hole itself, and whether it is plated.
     pub holes: Vec<(Point, Hole, bool)>,
     pub vias: Vec<(Point, Hole)>,
-    /// Connected groups of component pins, reconstructed from the copper.
     pub groups: Vec<BTreeSet<String>>,
-    /// The pin sets the file assigns to each net name, counted once per pin per net.
     pub nets: BTreeMap<String, BTreeSet<String>>,
-    /// Every delivered pad: its pin, its centre and the copper layer it stands on.
     pub pads: Vec<(String, Point, usize)>,
-    /// The orientation every delivered pad **states**, in thousandths of a degree, beside the pin
-    /// it names. Read and kept rather than believed: [`blocks_release`] compares it against the
-    /// orientation re-derived from the document, which is the only way a stated angle can be
-    /// shown wrong. A pad that states no `rotation` reads back as zero, which is what a reader
-    /// that cannot find one has to assume.
     pub pad_rotations: Vec<(String, i32)>,
-    /// Every delivered `SlotCavity`: the pin it names, its centre, its oval's width and height
-    /// and the rotation it states, in thousandths of a degree. Its hole is in `holes` as well.
     pub slots: Vec<(String, Point, Point, i32)>,
 }
 
-/// Independently reconstruct IPC-2581C physical spans, including dielectric
-/// sublayers. A matching layer count alone cannot establish a matching stack.
 pub fn check_stack(xml: &str, expected: &[crate::rules::stack::Ply]) -> Result<()> {
     use crate::rules::stack::Ply;
     let nodes = scan(xml, &ReadLimits::default())?;
@@ -2126,19 +1813,10 @@ pub fn check_stack(xml: &str, expected: &[crate::rules::stack::Ply]) -> Result<(
     Ok(())
 }
 
-/// An exact decimal in millimetres from the delivery, in nanometres.
 fn xml_nm(value: &str) -> Result<i64> {
     crate::exact_nm(value)
 }
 
-/// Read a delivered IPC-2581 revision C document, independently of the exporter.
-///
-/// It reads the schema's own constructs and nothing else: each `CONDUCTOR` layer in the order
-/// the stackup's `sequence` gives it (document order where the stackup states none), each
-/// `DRILL` layer's `Span`, a `Component`'s `Xform` and `Location`, a `Pad`'s `Xform`, `Location`,
-/// primitive and `PinRef`, a `Line` with its `LineDesc`, a `Contour`, a `Hole` and a
-/// `SlotCavity`. A dictionary reference (`StandardPrimitiveRef`, `UserPrimitiveRef`,
-/// `LineDescRef`) is refused by name rather than guessed at.
 pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
     let nodes = scan(xml, &limits)?;
     let root = &nodes[0];
@@ -2466,8 +2144,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
     Ok(out)
 }
 
-/// The vertices of a `Contour`'s `Polygon`, offset by `at`, without the repeated closing vertex.
-/// Only straight steps are read; a curved one is refused rather than flattened by a guess.
 fn contour_points(nodes: &[Node], contour: &Node, at: Point) -> Result<Vec<Point>> {
     let polygon = contour
         .children
@@ -2495,9 +2171,6 @@ fn contour_points(nodes: &[Node], contour: &Node, at: Point) -> Result<Vec<Point
     Ok(points)
 }
 
-/// The copper of one pad primitive at `at`, turned `turn` thousandths of a degree in the
-/// document's frame. Never more copper than the primitive states: a rounded corner is its
-/// inscribed chords.
 fn pad_form(nodes: &[Node], shape: &Node, at: Point, turn: i32) -> Result<Form> {
     let size = |key: &str| -> Result<i64> {
         xml_nm(
@@ -2567,17 +2240,10 @@ fn pad_form(nodes: &[Node], shape: &Node, at: Point, turn: i32) -> Result<Form> 
     })
 }
 
-/// A board angle in the IPC-2581 delivery's own frame. That frame reverses y, and reversing an
-/// axis reverses every turn. Re-derived here; this reader never calls the writer's own code.
 fn ipc2581_turn(board_mdeg: i32) -> i32 {
     board_mdeg.checked_neg().unwrap_or(0).rem_euclid(360_000)
 }
 
-/// The `rotation` a placement takes in that frame beside its `mirror`. IPC-2581C turns a shape
-/// counter-clockwise and then mirrors it by setting x to −x (section 3.3, "2) apply rotation;
-/// 3) mirror image", and Figure 3); the crate reflects y and then turns by θ. In the reversed
-/// frame an unmirrored part is a turn of −θ, and a mirrored one is a turn of θ + 180° then the x
-/// mirror, since Mx·R(θ + 180°) = R(−θ)·My.
 fn ipc2581_placement(i: &crate::Instance) -> i32 {
     if i.mirrored {
         (i.rotation_mdeg + 180_000).rem_euclid(360_000)
@@ -2586,17 +2252,12 @@ fn ipc2581_placement(i: &crate::Instance) -> i32 {
     }
 }
 
-/// One reason a delivery may not be published. Editing the document stays available: a blocked
-/// release is a list of reasons, never an error that aborts the source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Blocking {
     pub reason: String,
     pub objects: Vec<String>,
 }
 
-/// Why this readback may not be published against `doc`. A mirrored bottom placement, a missing
-/// review and a changed source are each a distinct reason, and so is copper that does not carry
-/// the continuity the file claims.
 pub fn blocks_release(
     readback: &Readback,
     doc: &Document,
@@ -2622,15 +2283,10 @@ pub fn blocks_release(
     out
 }
 
-/// What the delivery states wrong about where and how each part, land and slot sits: a placement
-/// on the other face or turned the wrong way, a land moved or turned, and every slot, which
-/// IPC-D-356A cannot state. The checks of [`blocks_release`] that need neither a recorded review
-/// nor routed copper, so a board is held back by them from its first delivery.
 pub fn blocks_placement(readback: &Readback, doc: &Document) -> Vec<Blocking> {
     review(readback, doc, false, true)
 }
 
-/// The geometry checks, then with `connectivity` the declared nets and the copper continuity.
 fn review(readback: &Readback, doc: &Document, connectivity: bool, requires_d356: bool) -> Vec<Blocking> {
     let mut out = Vec::new();
     let mut block = |reason: String, objects: Vec<String>| out.push(Blocking { reason, objects });

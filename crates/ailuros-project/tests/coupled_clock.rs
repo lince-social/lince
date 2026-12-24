@@ -1,12 +1,3 @@
-//! Ailuros 17 · the graph compiler stands a coupled experiment on one clock authority.
-//!
-//! A mechanical update (a kernel Timer firing every 200 ns) drives a counter over a direct
-//! signal edge, and a short pulse whose two edges fall between two updates reaches a second
-//! counter from outside. The answers are counted by hand: the timer fires at 200, 400, 600, 800
-//! and 1000 ns, so the first counter reads 5 at 1 µs; the pulse has two edges, at 100 and 150 ns,
-//! so the second reads 2. The journal keeps both edges with their stamps, a checkpoint replays
-//! them, and a changed model or assembly refuses the checkpoint.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -41,7 +32,6 @@ fn counter_interface() -> Arc<Interface> {
     )
 }
 
-/// The kernel Timer as its own activity, its `fired` output exposed under the interface's name.
 fn timer_adapter() -> Box<dyn Stepping + Send> {
     let mut a = Activity::new("mechanics", 64);
     let every = Quantity::seconds(200e-9);
@@ -57,8 +47,6 @@ fn timer_adapter() -> Box<dyn Stepping + Send> {
     Box::new(a)
 }
 
-/// The kernel Counter as its own activity, `count` and `value` exposed under the interface's
-/// names, in the reverse order of the interface, so a port index cannot match by accident.
 fn counter_adapter(name: &str) -> Box<dyn Stepping + Send> {
     let mut a = Activity::new(name, 64);
     let node = a

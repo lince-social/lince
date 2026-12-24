@@ -1,5 +1,3 @@
-//! Cross-probe a powered physical sensor net and an independent ADC input load.
-//! The wired observations are also the public read-only interface of this module.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -220,7 +218,6 @@ struct Record {
     trial: Option<Trial>,
 }
 
-/// Keep deterministic evidence separate from measurements of this execution.
 #[derive(Serialize, Deserialize, PartialEq)]
 struct Trial {
     plan: mcu::DrivePlan,

@@ -1,5 +1,3 @@
-//! The change between what a consumer holds and a newer result.
-
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
@@ -11,16 +9,8 @@ use super::{
     set::{ResultSet, WHOLE_ROW},
 };
 
-/// The most element steps spent placing moved keys before one splice of the
-/// whole list is sent instead.
 const MOVE_WORK: usize = 4_000_000;
 
-/// The list operations that turn `old` into `new`, both lists of distinct keys.
-///
-/// Removals come first (from the end), then moves of the keys outside a longest
-/// run that kept its relative order, then insertions at their final positions.
-/// When that would take more operations than a quarter of the list, the whole
-/// list is sent as one splice.
 pub(crate) fn list_ops(old: &[RowKey], new: &[RowKey]) -> Vec<ListOp> {
     if old == new {
         return Vec::new();
@@ -107,7 +97,6 @@ pub(crate) fn list_ops(old: &[RowKey], new: &[RowKey]) -> Vec<ListOp> {
     ops
 }
 
-/// Marks the members of one longest strictly increasing subsequence.
 fn longest_increasing(values: &[u32]) -> Vec<bool> {
     let mut tails: Vec<usize> = Vec::new();
     let mut previous = vec![usize::MAX; values.len()];
@@ -131,8 +120,6 @@ fn longest_increasing(values: &[u32]) -> Vec<bool> {
     members
 }
 
-/// Applies list operations to a key list. Returns `None` when an operation
-/// does not fit the list.
 pub(crate) fn apply_list(keys: &mut Vec<RowKey>, ops: &[ListOp]) -> Option<()> {
     for op in ops {
         match op {
@@ -163,8 +150,6 @@ pub(crate) fn apply_list(keys: &mut Vec<RowKey>, ops: &[ListOp]) -> Option<()> {
     Some(())
 }
 
-/// The delta from what `held` describes to `current` under `demand`, with an
-/// estimate of its size in bytes.
 pub(crate) fn delta(
     held: &Held,
     current: &ResultSet,

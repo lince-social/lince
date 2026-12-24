@@ -1,5 +1,3 @@
-//! Workspace 051. Isolate Stage's orbit of the imported specimen from the
-//! interface. The initial static image has its own receipt, outside the run.
 use super::*;
 use lince_stage::time::now_ns;
 use lince_wire::scale::{ScaleDeadline, ScaleOrbit, ScaleRun, atom_radius};

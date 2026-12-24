@@ -1,12 +1,3 @@
-//! The composer (T34–T44, T56–T62, T80, T84): "+" for the message tools, the message field and
-//! "↑", Stop while a reply is written, the mention picker above the field, the mentions taken
-//! below it, and a status line.
-//!
-//! The field holds the shown thread's draft: every change is kept at once in [`super::drafts`]
-//! (T84), switching threads swaps drafts (T30), and a send clears it. Enter sends and Shift+Enter
-//! breaks the line (T36); a send shows the message at once and empties the field, and a refusal
-//! returns its text and attached items before anything typed meanwhile (T37, T40 changed).
-
 use super::drafts::Draft;
 use super::mentions::{self, Link};
 use super::parts::{self, Part};
@@ -25,39 +16,27 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The keypad's Enter (T36).
 const KP_ENTER: u32 = 0xff8d;
 const TOOLTIP: &str = "Message · Enter to send · Shift+Enter for a new line · Type @ to link a Record, person or agent";
 const PRIVATE_TOOLTIP: &str = "Private message · Enter to send · Shift+Enter for a new line";
 
-/// The composer's state, kept with the section.
 pub(crate) struct Composer {
     pub field: Cell<NodeIdx>,
     pub tools_button: Cell<NodeIdx>,
-    /// The mentions taken in the field (T61); `shown_links` mirrors them for the rows.
     pub links: RefCell<Vec<Link>>,
     pub shown_links: Signal<Vec<Link>>,
-    /// The field's text as last seen, to follow the links through edits.
     last: RefCell<Arc<str>>,
-    /// The attached items (T53).
     pub parts: Signal<Vec<Part>>,
-    /// Files being read for attaching: (fetch, name) (T39).
     pub loading: Signal<Vec<(u64, Arc<str>)>>,
     pub literal: Signal<bool>,
     pub tools: Signal<bool>,
     pub note: Signal<Arc<str>>,
-    /// The "@word" being completed: its bytes from the "@" to the caret (T56).
     pub mention: Signal<Option<(usize, usize)>>,
     pub pick: Signal<u32>,
-    /// The mention search's subscription (Content's own range).
     pub msub: SubId,
     asked: RefCell<Option<String>>,
-    /// Where Escape closed the picker: it stays closed for that text and caret (T59).
     dismissed: RefCell<Option<(Arc<str>, usize)>>,
-    /// The thread whose draft the field holds.
     holds: Cell<Option<RecordId>>,
-    /// When the agent was last told the person is writing (`World::now_ns`), 0 when it was told
-    /// they stopped.
     writing: Cell<u64>,
 }
 
@@ -90,8 +69,6 @@ impl Composer {
     }
 }
 
-/// The composer under `col`. A thread shown alone has the agent's strip that asks above it and its
-/// To line above the message field, and no rule.
 pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     if st.single {
         let strip = w.node(
@@ -386,7 +363,6 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     picker(w, picker_slot, st);
 }
 
-/// Stop, beside the composer while a reply is written (T43, T76 changed): "Stopping…" at once.
 fn stop(w: &mut World, row: NodeIdx, st: &Rc<St>) {
     let slot = w.node(row, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     let s = st.clone();
@@ -429,8 +405,6 @@ fn stop(w: &mut World, row: NodeIdx, st: &Rc<St>) {
     });
 }
 
-/// The mentions taken in the field, as links under it (T61): "Open {text}" opens its Record. The
-/// field shows plain text (Content's fields carry no styled ranges yet, DECISIONS B-34).
 fn taken(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let row = w.node(
         col,
@@ -460,7 +434,6 @@ fn taken(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     });
 }
 
-/// The field now holds the draft of `thread` (T30, T84).
 fn load(w: &mut World, st: &Rc<St>, thread: Option<RecordId>) {
     let c = &st.composer;
     if c.holds.get() == thread {
@@ -476,7 +449,6 @@ fn load(w: &mut World, st: &Rc<St>, thread: Option<RecordId>) {
     kit::set_field_text(w, c.field.get(), &d.text);
 }
 
-/// Keeps the shown thread's draft as it stands (T84); a refusal shows in the status line.
 pub(super) fn save(w: &mut World, st: &Rc<St>) {
     let c = &st.composer;
     let Some(thread) = c.holds.get() else { return };
@@ -497,7 +469,6 @@ pub(super) fn save(w: &mut World, st: &Rc<St>) {
     }
 }
 
-/// The text or the caret changed.
 fn changed(w: &mut World, st: &Rc<St>, text: Arc<str>, caret: usize) {
     let c = &st.composer;
     let old = c.last.replace(text.clone());
@@ -514,10 +485,8 @@ fn changed(w: &mut World, st: &Rc<St>, text: Arc<str>, caret: usize) {
     follow(w, st, &text, caret);
 }
 
-/// How often the agent hears that the person is still writing.
 const WRITING_EVERY_NS: u64 = 3_000_000_000;
 
-/// Tells the agent the person writes (at most every 3 s) or stopped (once).
 fn writing(w: &mut World, st: &Rc<St>, on: bool) {
     let c = &st.composer;
     let last = c.writing.get();
@@ -535,7 +504,6 @@ fn writing(w: &mut World, st: &Rc<St>, on: bool) {
     agent.writing(w, on);
 }
 
-/// Opens, moves or closes the mention picker for the word at the caret (T56).
 fn follow(w: &mut World, st: &Rc<St>, text: &Arc<str>, caret: usize) {
     let c = &st.composer;
     let field = c.field.get();
@@ -591,7 +559,6 @@ fn close_picker(w: &mut World, st: &St) {
     unsubscribe(w, c.msub);
 }
 
-/// The options of the mention search: (Record, short name, title).
 fn options(w: &mut World, st: &St) -> Vec<(RecordId, Arc<str>, Arc<str>)> {
     let sub = st.composer.msub;
     let keys: Vec<RowKey> = w
@@ -613,7 +580,6 @@ fn options(w: &mut World, st: &St) -> Vec<(RecordId, Arc<str>, Arc<str>)> {
         .collect()
 }
 
-/// Where the search stands (T57): "" once options arrived.
 fn search_state(w: &mut World, st: &St) -> Option<&'static str> {
     let sub = st.composer.msub;
     w.sub_keys(sub);
@@ -629,8 +595,6 @@ fn search_state(w: &mut World, st: &St) -> Option<&'static str> {
     })
 }
 
-/// The picker (T57, T58): "@{short name, else id} · {title}" per option, the selected one marked
-/// "› " on an accent border; a click takes any.
 fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     w.effect(move |w| {
@@ -704,8 +668,6 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
     });
 }
 
-/// Takes option `i` (T60): the word (and one space after it) becomes "@name ", the caret goes
-/// after it, the field keeps the keyboard, nothing is sent.
 fn take(w: &mut World, st: &Rc<St>, i: usize) {
     let c = &st.composer;
     let Some((start, caret)) = w.peek(c.mention).flatten() else {
@@ -761,7 +723,6 @@ fn take(w: &mut World, st: &Rc<St>, i: usize) {
     save(w, st);
 }
 
-/// Keys on the field before its own editing (T36, T59, T45).
 fn key(w: &mut World, st: &Rc<St>, field: NodeIdx, ks: u32, mods: Mods, repeat: bool) -> bool {
     let c = &st.composer;
     let open = w.peek(c.mention).flatten().is_some();
@@ -823,8 +784,6 @@ fn key(w: &mut World, st: &Rc<St>, field: NodeIdx, ks: u32, mods: Mods, repeat: 
     }
 }
 
-/// Send (T37–T41 changed, T62, T65): the message shows at once as "Sending…" and the field
-/// empties; a blank message with nothing attached is not sent.
 pub(super) fn send(w: &mut World, st: &Rc<St>) {
     let c = &st.composer;
     let field = c.field.get();
@@ -934,8 +893,6 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
     w.report_operation(st.item, OP_SEND);
 }
 
-/// A refused send (T37 changed): its text and attached items come back before what was typed
-/// meanwhile, with "Not sent: {reason}"; into the thread's draft when another thread is shown.
 pub(super) fn returned(w: &mut World, st: &Rc<St>, x: &Sending, reason: &str) {
     let c = &st.composer;
     let note = Arc::from(format!("Not sent: {reason}"));
@@ -959,7 +916,6 @@ pub(super) fn returned(w: &mut World, st: &Rc<St>, x: &Sending, reason: &str) {
     w.set(c.note, note);
 }
 
-/// A returned draft followed by what was typed meanwhile (a space between).
 fn join(back: &Draft, typed: &Draft) -> Draft {
     if typed.is_empty() {
         return back.clone();
@@ -1026,9 +982,6 @@ mod tests {
     }
 }
 
-/// The composer's parts in a thread shown alone (Fiote's conversation, Fiote.md: Composer and
-/// Look): a field with a quiet edge and "Message…" until something is typed, + and Send as
-/// icons of at least 30 px, Send the one accent; nothing takes room while it is empty.
 pub(super) mod single {
     use lince_content::reactive::RtExt;
     use lince_content::rows::{NodeIdx, NodeKind};
@@ -1039,26 +992,14 @@ pub(super) mod single {
     use lince_controls::theme::Token;
     use std::sync::Arc;
 
-    /// The name of **+**.
     pub const ADD: &str = "Add to message";
-    /// The message field's padding (Fiote's fields): 10 at the sides, 6 above and below.
     pub const FIELD_PAD: [f32; 4] = [10.0, 6.0, 10.0, 6.0];
-    /// Secondary ink: the Sand background thirteen fifteenths of the way to Ink (Fiote's).
     const SECONDARY: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
-    /// A placeholder's ink (Fiote's Settings' `PLACEHOLDER`): two thirds of the way to Ink, apart
-    /// from typed text and still 3:1 on the page.
     const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
-    /// A field's edge at rest (Fiote's, 3:1 on the page): the keyboard's focus ring is the accent.
     const QUIET_EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
-    /// Under the pointer: a neutral tint, never the accent.
     const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
-    /// Send with nothing to send: a neutral ground under its secondary arrow.
     const IDLE_SEND: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 
-    /// The message field's look: a quiet hairline and the controls' roundness.
-    /// The one height of Fiote's one-line fields in the item of node `at` (Settings'
-    /// `value_height`): a line of 16 px field text with its padding and edge at the theme's
-    /// text size and padding, never under 34. 34 at the default sizes.
     pub fn field_height(w: &World, at: NodeIdx) -> f32 {
         let theme = w.theme_of(w.rows.item[at as usize]);
         let (font, pad) = (theme.font(), theme.padding());
@@ -1068,8 +1009,6 @@ pub(super) mod single {
             .ceil()
     }
 
-    /// The message's text: 16 px on the shared line height, as Fiote's own fields, so the field is
-    /// exactly its 34 px at the base text size.
     pub fn field_text() -> TextStyle {
         TextStyle {
             line_height: look::LINE_HEIGHT,
@@ -1087,9 +1026,6 @@ pub(super) mod single {
         }
     }
 
-    /// Field `field`'s placeholder, `said` in placeholder ink where its text starts while it is
-    /// empty. It sits above the field's scroll area, matches the padding and
-    /// edge width and lets a press reach the field.
     pub fn placeholder(
         w: &mut World,
         holder: NodeIdx,
@@ -1126,7 +1062,6 @@ pub(super) mod single {
         );
     }
 
-    /// An icon button with no edge: `icon` 18 px in a 30 px square, named and tooltipped `name`.
     pub fn icon(
         w: &mut World,
         parent: NodeIdx,
@@ -1158,7 +1093,6 @@ pub(super) mod single {
         b
     }
 
-    /// Send: "↑" on the accent, a 30 px circle, the composer's one main button.
     pub fn send(w: &mut World, parent: NodeIdx, f: impl Fn(&mut World) + 'static) -> NodeIdx {
         let b = w.node(
             parent,
@@ -1177,8 +1111,6 @@ pub(super) mod single {
         b
     }
 
-    /// Send `b`'s look as `ready` says (tracked): the accent with something to send, else a
-    /// muted circle with a secondary arrow, which reads as having nothing to do.
     pub fn send_state(w: &mut World, b: NodeIdx, ready: impl Fn(&mut World) -> bool + 'static) {
         let ready = w.memo(ready);
         w.effect(move |w| {
@@ -1207,7 +1139,6 @@ pub(super) mod single {
         });
     }
 
-    /// Node `n` takes no room while `empty` says so.
     pub fn collapse(w: &mut World, n: NodeIdx, empty: impl Fn(&mut World) -> bool + 'static) {
         w.effect(move |w| {
             let gone = empty(w);

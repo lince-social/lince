@@ -1,5 +1,3 @@
-//! Process-wide counters for an isolated, single-workload measurement build.
-//! No identities, arguments, weights, effects or paths leave the host.
 use std::{sync::atomic::{AtomicU64, Ordering}, time::Instant};
 
 static WRITES: AtomicU64 = AtomicU64::new(0);

@@ -1,5 +1,3 @@
-//! Bounded contact traversal with deterministic routes and retained proofs.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
@@ -76,11 +74,6 @@ pub struct ResultSet {
     pub depth_limit_reached: bool,
 }
 
-/// Find the first shortest observed route to each eligible identity.
-///
-/// # Errors
-///
-/// The policy is invalid or the observed edges exceed the traversal budget.
 pub fn search(
     edges: &[Edge],
     identities: &BTreeMap<Identity, IdentityContext>,

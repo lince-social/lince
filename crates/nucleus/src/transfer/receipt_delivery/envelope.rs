@@ -1,5 +1,3 @@
-//! Receipt delivery envelopes and validation of their routing and term.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -104,13 +102,6 @@ impl Delivery {
         canonical_hash(DOMAIN, self).map_err(|error| error.to_string())
     }
 
-    /// Parse the envelope and check its routing, term, and byte budget.
-    ///
-    /// Call `validate` to check an embedded receipt document as well.
-    ///
-    /// # Errors
-    ///
-    /// The envelope is malformed or outside its delivery rules.
     pub fn parse(bytes: &[u8], now: i64) -> Result<Self, String> {
         if bytes.len() > MAX_BYTES {
             return Err("Delivery exceeds its byte budget".into());

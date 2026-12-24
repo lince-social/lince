@@ -1,36 +1,3 @@
-//! A motion study read from the assembly people edit (Ailuros 08 "Map each occurrence to a body
-//! and each mate to a constraint", and 05 "Hand 08 the same joint frames, limits and contact
-//! pairs").
-//!
-//! ```text
-//!  lince_scene Document ── placement ── occurrences (resolved poses) ─┐
-//!                          └─ mates (paired local frames, kind, limits) ┤
-//!  MassTable: derived (04 solid × 06 material) and measured overrides ──┤
-//!  floor contacts chosen by the study ──────────────────────────────────┤
-//!                                                                       ▼
-//!                       from_assembly(..) ──► Assembly { bodies, constraints, contributions }
-//!                                                      │ mass properties moved into the
-//!                                                      │ reference frame once (study::to_frame)
-//!                                                      ▼
-//!                                   study::statics / study::to_fixture / jointed::Rig
-//! ```
-//!
-//! Rules this module keeps, each refused by name rather than guessed:
-//!
-//! - **One occurrence, one body.** Every occurrence the mass table names is a body; an occurrence
-//!   below it moves with it. A mate between two occurrences that resolve to the same body joins
-//!   nothing and is refused ([`AssemblyError::WithinOneBody`]).
-//! - **One mate, one constraint**, with the mate's own paired frames carried into the study's
-//!   reference frame. A keyed mate is a fixed one: the key decides which way round it goes
-//!   together, not how it moves.
-//! - **A measured value overrides a derived one, with its source**, and a measured subassembly
-//!   replaces the derived values of every part below it. Two values for the same mass — a
-//!   subassembly and a part of it, both derived or both measured — are a double count and are
-//!   refused ([`AssemblyError::DoubleCounted`]).
-//! - **Every body's share is explained** ([`Contribution`]): its mass, its share of the total,
-//!   its centre and its own and parallel-axis inertia about the assembly's centre, and where the
-//!   numbers came from.
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -40,17 +7,13 @@ use lince_scene::ids::SlotId;
 
 use super::study::{self, BodySpec, ConstraintSpec, Frame, MateKind, Transformed};
 
-/// Where an occurrence's mass properties came from.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Provenance {
-    /// Derived from a solid's revision (04) and a material's revision (06).
     Derived { solid: String, material: String },
-    /// Measured on a real unit, with the source that measured it.
     Measured { source: String },
 }
 
 impl Provenance {
-    /// In words, for the Inspector.
     pub fn describe(&self) -> String {
         match self {
             Provenance::Derived { solid, material } => {
@@ -61,8 +24,6 @@ impl Provenance {
     }
 }
 
-/// One occurrence's mass properties, in the occurrence's own frame: the centre of mass, and the
-/// inertia about it along the occurrence's axes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MassProperties {
     pub mass_kg: f64,
@@ -71,91 +32,63 @@ pub struct MassProperties {
     pub provenance: Provenance,
 }
 
-/// The mass table of an assembly: what 04 and 06 derive for each occurrence, and the measured
-/// values that override them. Keyed by the occurrence's path below the assembly's placement.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MassTable {
     pub derived: BTreeMap<SlotPath, MassProperties>,
     pub measured: BTreeMap<SlotPath, MassProperties>,
 }
 
-/// A wheel's or a caster's contact with the study's floor: the occurrence that touches and the
-/// point of contact in that occurrence's own frame. The floor is the reference frame's `z = 0`
-/// plane and pushes along its `+z`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FloorContact {
     pub occurrence: SlotPath,
     pub at_m: [f64; 3],
 }
 
-/// Where one constraint of an [`Assembly`] came from.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Source {
-    /// The mate at this index of the placement's mates.
     Mate(usize),
-    /// The floor contact at this index of the study's contacts.
     Floor(usize),
 }
 
-/// How one body contributes to the assembly's mass properties, in the reference frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Contribution {
     pub occurrence: SlotPath,
     pub mass_kg: f64,
-    /// Its share of the assembly's mass, from 0 to 1.
     pub share: f64,
-    /// Its centre of mass in the reference frame.
     pub centre_m: [f64; 3],
-    /// Its own inertia about its centre, along the reference axes.
     pub own_inertia_kg_m2: [[f64; 3]; 3],
-    /// What its mass adds about the assembly's centre: `m (|d|² I − d dᵀ)`.
     pub parallel_axis_kg_m2: [[f64; 3]; 3],
     pub provenance: Provenance,
-    /// The derived masses a measurement replaced, by occurrence: the occurrence itself, or the
-    /// parts below a measured subassembly.
     pub replaced: Vec<(SlotPath, f64)>,
 }
 
-/// A motion study's bodies and constraints, read from an assembly.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Assembly {
-    /// Body 0 is the floor, when the study has floor contacts; every other body is an
-    /// occurrence the mass table names, in path order.
     pub bodies: Vec<BodySpec>,
     pub constraints: Vec<ConstraintSpec>,
-    /// Where each constraint came from, in the same order.
     pub sources: Vec<Source>,
-    /// What moving the mass properties into the reference frame did.
     pub transformed: Transformed,
-    /// One per occurrence body, in the order of `bodies`.
     pub contributions: Vec<Contribution>,
 }
 
-/// Why an assembly could not become a motion study.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AssemblyError {
-    /// The placement or an occurrence is not in the document.
     Missing(String),
-    /// Two values for the same mass: a subassembly and a part below it.
     DoubleCounted {
         whole: SlotPath,
         part: SlotPath,
         table: &'static str,
     },
-    /// A mate or contact names an occurrence that no body holds.
     Massless {
         source: Source,
         occurrence: SlotPath,
     },
-    /// A mate whose two sides belong to the same body.
     WithinOneBody {
         mate: usize,
     },
-    /// An occurrence posed with a scale: its mass properties would have to be rescaled.
     Scaled {
         occurrence: SlotPath,
     },
-    /// No occurrence has a mass.
     Empty,
     Study(study::Error),
 }
@@ -211,7 +144,6 @@ fn path_text(path: &[SlotId]) -> String {
     format!("occurrence {}", parts.join("/"))
 }
 
-/// A pose of the document's root frame as a study [`Frame`] read in that root frame.
 fn frame_of(name: String, pose: &Pose) -> Frame {
     Frame {
         name,
@@ -224,7 +156,6 @@ fn frame_of(name: String, pose: &Pose) -> Frame {
     }
 }
 
-/// `frame`, read in the root frame, re-read in `reference`.
 fn into_reference(name: &str, frame: &Frame, reference: &Frame) -> Frame {
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     Frame {
@@ -236,8 +167,6 @@ fn into_reference(name: &str, frame: &Frame, reference: &Frame) -> Frame {
     }
 }
 
-/// The table with every measured value in place of the derived ones it overrides: per body path,
-/// the properties used and the derived masses they replaced.
 #[allow(
     clippy::type_complexity,
     reason = "a private intermediate, named by its use"
@@ -289,7 +218,6 @@ fn resolve_table(
     Ok(out)
 }
 
-/// The body that holds `path`: the one whose occurrence is the longest prefix of it.
 fn holder(paths: &[SlotPath], path: &[SlotId]) -> Option<usize> {
     paths
         .iter()
@@ -299,8 +227,6 @@ fn holder(paths: &[SlotPath], path: &[SlotId]) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
-/// One potential contact, in the solved assembly frame. A conservative candidate
-/// remains available to a study but cannot be interpreted as a measured penetration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContactPair {
     pub paths: [SlotPath; 2],
@@ -309,11 +235,9 @@ pub struct ContactPair {
     pub gap_m: f64,
     pub bound_m: f64,
     pub envelope: bool,
-    /// The witness describes a preview whose distance has no physical error bound.
     pub preview: bool,
 }
 
-/// The geometric input to a study, before choosing masses or a floor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Kinematics {
     pub paths: Vec<SlotPath>,
@@ -441,14 +365,6 @@ fn mate_constraints(
     Ok(constraints)
 }
 
-/// The motion study of the assembly placed at `placement`, in `reference`.
-///
-/// Each occurrence the mass table names becomes a body, posed where the document resolves it,
-/// with its mass properties moved from its own frame into `reference` once. Each of the
-/// placement's mates becomes a constraint between the bodies holding its two sides, anchored at
-/// its two paired frames, read in `reference`, with its travel converted to radians (a revolute
-/// mate's degrees) or metres. Each floor contact becomes a planar contact with a floor body,
-/// body 0, along `reference`'s `+z`.
 pub fn from_assembly(
     doc: &Document,
     placement: SlotId,
@@ -459,8 +375,6 @@ pub fn from_assembly(
     with_poses(doc, placement, masses, floor, reference, None)
 }
 
-/// Use the positions solved by the assembly editor. Descendants still use
-/// their own frame and any per-occurrence override, exactly once.
 pub fn from_solved(
     doc:&Document, placement:SlotId, poses:&BTreeMap<SlotId,Pose>,
     masses:&MassTable, floor:&[FloorContact], reference:&Frame,
@@ -580,18 +494,12 @@ fn with_poses(
     })
 }
 
-/// What changed between two readings of an assembly, by index in the second: the bodies to
-/// rebuild and the constraints that touch them or changed themselves (08 "Rebuild affected
-/// bodies and joints before restarting").
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Affected {
     pub bodies: Vec<usize>,
     pub constraints: Vec<usize>,
 }
 
-/// The bodies and constraints of `after` that differ from `before`. A body is matched by its
-/// occurrence and must be identical to count as unaffected; a constraint is matched by the
-/// occurrences it joins, its kind, its two anchors and its travel.
 pub fn affected(before: &Assembly, after: &Assembly) -> Affected {
     let bodies: Vec<usize> = after
         .bodies

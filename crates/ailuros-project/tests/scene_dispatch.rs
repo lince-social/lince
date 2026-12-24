@@ -1,10 +1,3 @@
-//! 01-project, the session: commands reach the scene, the journal and the ECAD codec through one
-//! guarded edit each, and a selection comes back after a reopen when its object still resolves.
-//!
-//! The expected answers are not asked of the code under test: the scene document is read straight
-//! from `lince_scene`'s own ops and checks, and what an archive carries is read from its
-//! `manifest.json` and `assembly/scene.json` with the `zip` crate and `serde_json`.
-
 use std::io::Read;
 
 use lince_ailuros_package::Limits;
@@ -17,7 +10,6 @@ use lince_scene::ids::{DocumentId, ObjectId, RevisionId as SceneRevisionId, Slot
 use lince_scene::model::Text;
 use tempfile::tempdir;
 
-/// One part definition and one placement of it, as the ops a builder's placement sends.
 fn define_and_place(name: &str) -> (SceneRevisionId, SlotId, Vec<DocOp>) {
     let key = SceneRevisionId::generate();
     let slot = SlotId::generate();
@@ -189,7 +181,6 @@ fn a_selection_comes_back_after_reopen_through_its_text_form_when_it_still_resol
     assert_eq!(lost, vec![board, inside]);
 }
 
-/// 02: a drawing and a physical exchange share the journal but have different undo rules.
 #[test]
 fn observed_replacement() {
     use lince_ailuros_project::service::{Action, PATH, Phase};

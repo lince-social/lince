@@ -1,8 +1,3 @@
-//! Explicit synchronization (`linux-drm-syncobj-v1`): a commit's acquire and release points
-//! reach the Stage as plain timeline fds; a synchronised subsurface's replaced cached commit
-//! hands its release point over; the protocol's errors are raised. Real syncobjs come from the
-//! render node; memfds stand in for GPU buffers (the compositor never touches the pixels).
-
 mod common;
 
 use std::collections::BTreeMap;
@@ -26,7 +21,6 @@ impl AsFd for RenderNode {
 impl drm::Device for RenderNode {}
 impl drm::control::Device for RenderNode {}
 
-/// A fresh DRM syncobj timeline as a file descriptor, or `None` without a render node.
 fn timeline_fd() -> Option<OwnedFd> {
     let node = RenderNode(
         std::fs::OpenOptions::new()
@@ -80,7 +74,6 @@ fn dmabuf_buffer(c: &Client, w: i32, h: i32) -> wl_buffer::WlBuffer {
     )
 }
 
-/// A mapped toplevel, its first buffer already shown without explicit sync.
 fn window(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, SurfaceId) {
     let (surface, xdg, tl) = c.toplevel();
     surface.commit();
@@ -108,7 +101,6 @@ fn is_syncobj(fd: &OwnedFd) -> bool {
         .is_ok_and(|p| p.as_os_str() == "anon_inode:syncobj_file")
 }
 
-/// Pumps until the client's connection died of a protocol error, and returns it.
 fn protocol_error(h: &mut Harness, c: &mut Client) -> (String, u32) {
     for _ in 0..100 {
         let _ = c.conn.flush();

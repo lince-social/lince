@@ -1,28 +1,16 @@
-//! The one place that asks (Fiote.md, Conversation): directly above the composer, what waits for
-//! the person in this thread. Workspace access, an agent's permission, a private question, a
-//! sign-in and changed instructions, one at a time and the most urgent first, with "1 of 2" when
-//! there are more. Each keeps its own scope, expiry and authority: answering one never answers
-//! the next, and one that changed while it was read is replaced, never answered as the old one.
 use super::*;
 use lince_content::style::Align;
 use lince_controls::icon::Icon;
 
-/// One thing that waits for the person.
 #[derive(Clone, PartialEq)]
 enum Ask {
-    /// An agent asks permission (`Status::agent_activity`).
     Permission(String, Value),
-    /// A private question (`Status::questions`): its request.
     Question(String, Value),
-    /// A sign-in the Fiote started waits in the browser.
     SignIn(String),
-    /// The pinned instructions changed since the thread began.
     Instructions,
-    /// A spoken request was heard and not sent: its recovery (`request.text`).
     Recovery(Value),
 }
 
-/// What waits in the shown thread, most urgent first.
 fn asks(p: &Panel, s: &Value) -> Vec<Ask> {
     let thread = p.thread.borrow().clone();
     let actor = |item: &Value| {
@@ -57,7 +45,6 @@ fn asks(p: &Panel, s: &Value) -> Vec<Ask> {
     out
 }
 
-/// The strip under `parent`; `access` draws the workspace access this thread asked for.
 pub(super) fn mount(
     p: &Rc<Panel>,
     w: &mut World,
@@ -228,7 +215,6 @@ pub(super) fn mount(
     });
 }
 
-/// An agent's permission: what it asks for, its options and Dismiss.
 fn permission(p: &Rc<Panel>, w: &mut World, card: NodeIdx, activity: &Value) {
     let body = operator_group(w, card);
     let details = w.node(
@@ -263,8 +249,6 @@ fn permission(p: &Rc<Panel>, w: &mut World, card: NodeIdx, activity: &Value) {
     choice(w, "Dismiss permission request", &Value::Null);
 }
 
-/// A decision returns the asking Fiote's settings. Keep the conversation on its
-/// own target and refresh the whole thread, including the other requests.
 pub(super) fn answer(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
     p.quiet(w, name, fields, |p, w, reply| {
         if reply.is_some() {
@@ -273,7 +257,6 @@ pub(super) fn answer(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
     });
 }
 
-/// While a voice conversation listens in this view: one line that says so, and Stop.
 fn listening(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let line = w.node(
         parent,

@@ -1,5 +1,3 @@
-//! Ordering a result by groups on two axes and by distance from a date.
-
 use std::{cmp::Ordering, collections::HashMap, fmt::Write, sync::Arc};
 
 use chrono::NaiveDate;
@@ -8,12 +6,6 @@ use serde_json::Value;
 
 use super::key::{RowKey, hash_text};
 
-/// How a live query's result is ordered beyond the query's own order, and how
-/// its rows are grouped. Applied by the Cell to the whole result, so that a
-/// consumer holding only a window of rows can still group and page them.
-///
-/// The nearest-date order applies first; grouping then orders the rows by
-/// vertical group, then horizontal group, then their previous order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Arrange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24,10 +16,6 @@ pub struct Arrange {
     pub vertical: Option<GroupAxis>,
 }
 
-/// Order rows by the number of days between a date field and `today`, nearest
-/// first, past and future alike; on a tie the earlier date first; rows without
-/// the date last. The consumer owns what day it is and sends a new `today` at
-/// its local midnight; the Cell answers with the moves.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Nearest {
     #[serde(default = "due_date")]
@@ -39,7 +27,6 @@ fn due_date() -> String {
     "due_date".into()
 }
 
-/// One grouping axis: a row property and the direction of the group order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupAxis {
     pub property: String,
@@ -47,12 +34,8 @@ pub struct GroupAxis {
     pub descending: bool,
 }
 
-/// A stable identity of a group: a hash of its key.
 pub type GroupId = u64;
 
-/// One group of an axis. A group is one exact value of the property; rows
-/// without a value are in the group "Unset", which comes last in either
-/// direction.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Group {
     pub id: GroupId,
@@ -61,14 +44,12 @@ pub struct Group {
     pub missing: bool,
 }
 
-/// The groups of one axis, in order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Axis {
     pub property: String,
     pub groups: Vec<Group>,
 }
 
-/// Both axes of a grouped result.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Axes {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,7 +58,6 @@ pub struct Axes {
     pub vertical: Option<Axis>,
 }
 
-/// The groups one row is in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupCell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -86,8 +66,6 @@ pub struct GroupCell {
     pub vertical: Option<GroupId>,
 }
 
-/// The groups of a whole result: both axes in order, and the cell of every
-/// row, aligned with the result's keys.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Groups {
     pub axes: Axes,
@@ -100,16 +78,12 @@ impl Groups {
     }
 }
 
-/// How the groups changed between two revisions.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupChanges {
-    /// Both axes, when either changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub axes: Option<Axes>,
-    /// The rows that are new or changed group.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cells: Vec<(RowKey, GroupCell)>,
-    /// The result is no longer grouped.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cleared: bool,
 }
@@ -129,7 +103,6 @@ fn axes_size(axes: &Axes) -> usize {
         .sum()
 }
 
-/// The groups as a consumer keeps them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct GroupState {
     pub(crate) axes: Axes,
@@ -148,7 +121,6 @@ impl GroupState {
         }
     }
 
-    /// Applies changes; returns `false` when the result is no longer grouped.
     pub(crate) fn apply(&mut self, changes: &GroupChanges) -> bool {
         if changes.cleared {
             return false;
@@ -161,7 +133,6 @@ impl GroupState {
     }
 }
 
-/// The group changes between two results, `None` when there are none.
 pub(crate) fn group_changes(
     old: Option<&Groups>,
     old_keys: &[RowKey],
@@ -202,12 +173,10 @@ pub(crate) fn group_changes(
 }
 
 impl Arrange {
-    /// Reports whether the arrangement changes anything.
     pub fn is_active(&self) -> bool {
         self.nearest.is_some() || self.horizontal.is_some() || self.vertical.is_some()
     }
 
-    /// The row properties the arrangement reads; the query must return them.
     pub fn fields(&self) -> impl Iterator<Item = &str> {
         self.nearest
             .iter()
@@ -220,7 +189,6 @@ impl Arrange {
             )
     }
 
-    /// Reorders the rows and returns their groups when the result is grouped.
     pub fn apply(&self, rows: &mut Vec<Value>) -> Option<Groups> {
         if let Some(nearest) = &self.nearest {
             let keys: Vec<_> = rows.iter().map(|row| nearest.key(row)).collect();
@@ -391,7 +359,6 @@ fn compare_categories(left: &Category, right: &Category, axis: &GroupAxis) -> Or
     }
 }
 
-/// Orders two decimal numbers written in text, exactly, without parsing them.
 fn decimal_order(left: &str, right: &str) -> Ordering {
     fn parts(value: &str) -> (&str, &str) {
         let value = value.trim_start_matches('-');
@@ -420,7 +387,6 @@ fn decimal_order(left: &str, right: &str) -> Ordering {
     }
 }
 
-/// The text a value is shown as, which is also what it is grouped by.
 fn display(value: &Value) -> String {
     match value {
         Value::Null => String::new(),

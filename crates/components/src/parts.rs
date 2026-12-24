@@ -1,5 +1,3 @@
-//! Panel composition. Sizes are authored once at the default theme's scale.
-
 use crate::look;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -14,8 +12,6 @@ pub fn text(size: f32) -> TextStyle {
     lince_controls::look::text(size, INK)
 }
 
-/// A panel Castle's frame on `root` (`sand_panel::frame`): padded 10, 8 between its parts, its
-/// title at 20 px; returns the body, a column that takes the rest.
 pub fn frame(w: &mut World, root: NodeIdx, title: &str) -> NodeIdx {
     let f = w.node(
         root,
@@ -57,28 +53,20 @@ pub use lince_controls::look::{
     wrap_row as row,
 };
 
-/// A label at `size`.
 pub fn label(w: &mut World, parent: NodeIdx, size: f32, s: &str) -> NodeIdx {
     lince_controls::look::label(w, parent, size, INK, s)
 }
 
-/// Node `n` as a button named `name` (empty: named by its text): a click, the keyboard (Tab
-/// reaches it).
 pub fn make_button(w: &mut World, n: NodeIdx, name: &str, f: impl Fn(&mut World) + 'static) {
     lince_controls::look::make_button(w, n, (!name.is_empty()).then(|| name.into()), f);
 }
 
-/// A library a Castle credits: its name, its authors, its licence's text.
 pub type Credit = (&'static str, &'static str, &'static str);
 
-/// The old credits' sizes: names 16 px, licences 14 px, the list 240 high while shown.
 const CREDIT_NAME: f32 = INPUT;
 const CREDIT_TEXT: f32 = BODY;
 const CREDITS_HEIGHT: f32 = 240.0;
 
-/// "Licenses and credits" (`sand_panel::credits`): a button in `controls` that shows or hides,
-/// at the end of `parent` and 240 high, one bordered card per library (its name and "+";
-/// pressed, "−" and its authors and licence under it). Built only while shown.
 pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'static [Credit]) {
     let open = w.signal(false);
     let toggle = button(w, controls, "Licenses and credits", move |w| {

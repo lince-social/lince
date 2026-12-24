@@ -1,5 +1,3 @@
-//! One electrically coupled mixed-signal bus. The 044a master drives this
-//! Stepping domain. The 071 group owns its time and every circuit unknown.
 pub mod behavior;
 pub mod dialect;
 pub mod firmware_pin;
@@ -61,9 +59,6 @@ pub enum OutputStage {
     PushPull,
 }
 
-/// Each output contributes a Thevenin path to each physical rail. Driver
-/// commands switch the impedances instantaneously. Capacitive slew is solved
-/// by MNA. Released paths retain their declared off-state leakage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Driver {
     pub source: u32,
@@ -100,7 +95,6 @@ pub struct BusModel {
     pub reference: Node,
     pub supply: Node,
     pub line: Node,
-    /// Absolute thresholds in volts above the explicit reference.
     pub low_volts: f64,
     pub high_volts: f64,
     pub drivers: Vec<Driver>,
@@ -278,9 +272,6 @@ impl Circuit {
         }
         Ok(self.group.volts(self.model.line)?)
     }
-    /// Resolve the strongest active class. Opposed equal-strength drives and
-    /// an unknown drive at the winning strength resolve to X. Weaker paths
-    /// remain electrically present in the native network.
     pub fn resolved(&self) -> Logic {
         self.resolve(&self.commands)
     }

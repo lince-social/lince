@@ -1,5 +1,3 @@
-//! Entry points and native-only sharing requests. Passwords, grants and location
-//! invitations never become scene settings, bus specs or generic action logs.
 use crate::store::{ComponentKinds, Entry};
 use cell::owner_backup::{BackupRequest, Passphrase};
 use lince_content::{bus::MutationId, reactive::RtExt, vocab::ItemId, world::World};
@@ -50,7 +48,6 @@ pub const LOCATION: Entry = entry(
     "Location",
     "Manage saved places, location sessions and invitations.",
 );
-/// The Organ whose shared workspaces a Sync Castle opens on.
 const SHARED_HOST: &str = "sync.shared-host";
 const fn entry(kind: &'static str, name: &'static str, description: &'static str) -> Entry {
     Entry {

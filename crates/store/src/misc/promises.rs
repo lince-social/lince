@@ -11,73 +11,40 @@ use nucleus::{
 use sqlx::{Row, SqlitePool, query, query_scalar, sqlite::SqliteRow};
 use std::collections::HashMap;
 
-/// A persisted promise and its reservation terms.
 #[derive(Debug, Clone)]
 pub struct PromiseRow {
-    /// Promise UID.
     pub uid: String,
-    /// Record carrying the promise.
     pub record_uid: Option<String>,
-    /// Concept associated with the pledged amount.
     pub concept_uid: Option<String>,
-    /// Unit of the amount.
     pub unit_uid: Option<String>,
-    /// Pledged change in quantity.
     pub delta: f64,
-    /// Earliest time the promise applies.
     pub window_start: Option<String>,
-    /// End of the promise window.
     pub window_end: Option<String>,
-    /// Location captured for the promise.
     pub location: Option<TransferLocationSnapshot>,
-    /// Party associated with the promise.
     pub party_uid: Option<String>,
-    /// Current lifecycle state.
     pub state: PromiseState,
-    /// Condition on fulfillment.
     pub condition: Option<String>,
-    /// Associated transfer Record UID.
     pub transfer_uid: Option<String>,
-    /// Rule that created the promise.
     pub rule_uid: Option<String>,
-    /// Reservation policy used for stock validation.
     pub reserve_from: String,
-    /// Persisted revision number.
     pub revision: u64,
-    /// Policy for reusing the open promise.
     pub open_reuse_policy: OpenPromiseReusePolicy,
 }
 
-/// Values accepted when creating a promise.
 #[derive(Debug, Clone, Default)]
 pub struct NewPromise {
-    /// Optional Record carrying the promise.
     pub record_uid: Option<String>,
-    /// Optional concept for the pledged amount.
     pub concept_uid: Option<String>,
-    /// Pledged change in quantity.
     pub delta: f64,
-    /// Optional end of the promise window.
     pub window_end: Option<String>,
-    /// Optional party associated with the promise.
     pub party_uid: Option<String>,
-    /// Initial state, proposed when omitted.
     pub state: Option<PromiseState>,
-    /// Optional condition on fulfillment.
     pub condition: Option<String>,
-    /// Optional associated transfer Record UID.
     pub transfer_uid: Option<String>,
-    /// Optional originating rule.
     pub rule_uid: Option<String>,
-    /// Explicit policy, otherwise inherited from the transfer or Store.
     pub reserve_from: Option<String>,
 }
 
-/// Creates a promise using its explicit or inherited reservation policy.
-///
-/// # Errors
-///
-/// Returns an error if storage or stock validation fails.
 pub async fn insert_promise(pool: &SqlitePool, p: NewPromise) -> Result<String, StoreError> {
     let uid = new_uid("p");
     let now = now().to_rfc3339();
@@ -124,11 +91,6 @@ pub async fn insert_promise(pool: &SqlitePool, p: NewPromise) -> Result<String, 
     Ok(uid)
 }
 
-/// Reads eligible promises whose windows ended before the supplied time.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn expired_promises(
     pool: &SqlitePool,
     now_rfc3339: &str,
@@ -147,11 +109,6 @@ pub async fn expired_promises(
     .collect())
 }
 
-/// Updates a promise amount after validating stock reservations.
-///
-/// # Errors
-///
-/// Returns an error if storage or stock validation fails.
 pub async fn set_promise_delta(pool: &SqlitePool, uid: &str, delta: f64) -> Result<(), StoreError> {
     let mut tx = write_tx(pool).await?;
     query("UPDATE promise SET delta = ?, updated_at = ? WHERE uid = ?")
@@ -164,11 +121,6 @@ pub async fn set_promise_delta(pool: &SqlitePool, uid: &str, delta: f64) -> Resu
     tx.commit().await
 }
 
-/// Reads valid promises for one Record.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn promises_for_record(
     pool: &SqlitePool,
     record_uid: &str,
@@ -182,11 +134,6 @@ pub async fn promises_for_record(
         .collect())
 }
 
-/// Groups valid promises by the requested Record UIDs.
-///
-/// # Errors
-///
-/// Returns an error if UID encoding or the read fails.
 pub async fn promises_for_records(
     pool: &SqlitePool,
     records: &[&str],
@@ -243,11 +190,6 @@ pub(crate) fn map_promise(row: SqliteRow) -> Option<PromiseRow> {
     })
 }
 
-/// Reads one promise if it exists and can be decoded.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn get_promise(pool: &SqlitePool, uid: &str) -> Result<Option<PromiseRow>, StoreError> {
     Ok(query("SELECT * FROM promise WHERE uid = ?")
         .bind(uid)
@@ -256,11 +198,6 @@ pub async fn get_promise(pool: &SqlitePool, uid: &str) -> Result<Option<PromiseR
         .and_then(map_promise))
 }
 
-/// Lists valid promises in creation order.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn list_promises(pool: &SqlitePool) -> Result<Vec<PromiseRow>, StoreError> {
     Ok(query("SELECT * FROM promise ORDER BY created_at")
         .fetch_all(pool)
@@ -270,16 +207,11 @@ pub async fn list_promises(pool: &SqlitePool) -> Result<Vec<PromiseRow>, StoreEr
         .collect())
 }
 
-/// Stored terms used when forecasting a promise.
 #[derive(Debug)]
 pub struct PromiseProjection {
-    /// Record carrying the promise, if any.
     pub record_uid: Option<String>,
-    /// Pledged change in quantity.
     pub delta: f64,
-    /// Optional end of the promise window.
     pub window_end: Option<String>,
-    /// Current lifecycle state.
     pub state: PromiseState,
 }
 
@@ -288,11 +220,6 @@ fn admitted_promise_state(row: &SqliteRow) -> Option<PromiseState> {
     PromiseState::parse(row.try_get("state").ok()?)
 }
 
-/// Reads the promise fields needed for forecasting, in creation order.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn promise_projections(pool: &SqlitePool) -> Result<Vec<PromiseProjection>, StoreError> {
     let _read = Span::new("promise-projection-read-await");
     let rows = query(
@@ -315,11 +242,6 @@ pub async fn promise_projections(pool: &SqlitePool) -> Result<Vec<PromiseProject
         .collect())
 }
 
-/// Reads a valid promise’s optional party. The outer option denotes a matching promise.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn promise_party(
     pool: &SqlitePool,
     uid: &str,
@@ -336,11 +258,6 @@ pub async fn promise_party(
     )
 }
 
-/// Updates a promise state after validating stock reservations.
-///
-/// # Errors
-///
-/// Returns an error if storage or stock validation fails.
 pub async fn set_promise_state(
     pool: &SqlitePool,
     uid: &str,
@@ -357,11 +274,6 @@ pub async fn set_promise_state(
     tx.commit().await
 }
 
-/// Reads the state of a promise when the stored state is recognized.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn promise_state(
     pool: &SqlitePool,
     uid: &str,

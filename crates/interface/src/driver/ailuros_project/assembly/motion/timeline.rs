@@ -1,5 +1,3 @@
-//! The prescribed reference uses exact differential-drive arcs. Force-limited
-//! motion is kept as a separate prediction with its own samples.
 use super::*;
 use std::f64::consts::TAU;
 
@@ -142,9 +140,6 @@ fn one(
     })
 }
 
-/// Transform the pair of action and reaction wrenches back into the two
-/// moving part datums. Each receives its load at its own attachment point,
-/// including when a sliding joint carries a transverse reaction.
 fn pairs(m: &Model, rig: &Mechanism, s: &Sample, out: &mut Vec<Point>) -> Result<(), String> {
     use lince_scene::doc::rotate;
     if s.at_ns == 0 {
@@ -312,8 +307,6 @@ pub(super) fn run(
     ))
 }
 
-/// Reintegrate the shaft, moving bodies and ground impulses from zero.
-/// Keep only the last fine step and the extrema.
 fn refine(
     c: &Config,
     m: &Model,

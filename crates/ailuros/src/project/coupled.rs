@@ -1,48 +1,3 @@
-//! The controller's own pins on the project's own circuit (Ailuros 14, "Connect the selected
-//! terminals through `lince-mixed-signal` … on one timeline … Replaying a checkpoint must
-//! restore the CPU and circuit together").
-//!
-//! **The terminals are the builder's.** Every signal of the controller's pin map (`pins.json`,
-//! mapped in the Inspector: signal → GPIO → net) is one terminal of a
-//! [`lince_mixed_signal::mapped::Mapped`] part on the project's sheet circuit ([`Wiring`], built
-//! by the caller from the project's checked circuit). Its role decides what it is:
-//!
-//! | Role | Terminal | What the program sees |
-//! | --- | --- | --- |
-//! | `output`, `clock` | push-pull output, 20 Ω on | `GPIO_OUT`/`GPIO_ENABLE` drive the net; released while not enabled |
-//! | `open-drain` | open-drain output, 20 Ω on, read back | low pulls the net down, high releases it; the line's level arrives in `GPIO_IN` |
-//! | `input`, `reset` | Schmitt receiver, 0.8 V / 2.0 V | the level arrives in `GPIO_IN` |
-//! | `analog` | converter, 12 bits of 3.3 V | the net's voltage on a Laboratory converter channel, by GPIO order (two channels) |
-//!
-//! The controller's own 3.3 V rail is the supply net the caller names, as an ideal 3.3 V source to
-//! the reference, unless the sheet already sources that net. A signal with no net, a net the
-//! circuit does not hold, or a third analog signal is refused by name before anything runs.
-//!
-//! **The program is the project's image, or the bench program until there is one.** Either is
-//! checked first ([`super::counter::bindable`]): an image outside the RV32I subset, such as the
-//! C3's own RV32IMC build, is refused with the instruction, never run.
-//!
-//! **Input events.** Every mapped net has a test source (1 Ω push-pull, released by default).
-//! [`Coupled::stimulate`] drives it now and [`Coupled::stimulate_at`] at a later device instant,
-//! each one timed input of the network; [`Coupled::wait`] lets device time pass while the program
-//! waits at `wfi`, the circuit running on.
-//!
-//! **Contention and I²C, from the circuit.** Whenever the circuit moves, outputs on one net that
-//! drive it towards opposite rails are named ([`Mapped::contention`]), one contention entry each
-//! time a pair starts fighting. [`Coupled::watch_i2c`] names two signals as SCL and SDA; from then
-//! on the levels their receivers actually read are decoded ([`lince_mixed_signal::i2c::decode`]
-//! over [`mapped::i2c_samples`]), and each start, address, byte, stop or undetermined line lands on
-//! the timeline at the instant the lines showed it.
-//!
-//! **One timeline, one checkpoint.** Every stimulus, request, sampling instruction with its
-//! voltage, conversion, byte, output edge with its instruction, receiver level, the net's
-//! response, contention and I²C event lands on one [`Entry`] timeline in device nanoseconds, each
-//! naming its signal and net. [`Checkpoint`] holds the CPU, the network and its timed inputs
-//! together.
-//!
-//! Everything here is a simulation at the Laboratory quantum on the Laboratory's converter and
-//! timer ([`super::counter::LABELS`]): no installation, physical output or C3 timing.
-
 use std::collections::BTreeMap;
 
 use lince_firmware_build::mcu::{self, Access, Mcu, Stop};
@@ -55,26 +10,16 @@ use super::c3::{PinBindings, PinRole};
 use super::counter;
 use crate::Result;
 
-/// The network's authority: this controller's own simulation.
 const AUTHORITY: u64 = 1_400;
-/// The controller's rail.
 pub const RAIL_VOLTS: f64 = 3.3;
-/// An output stage's on resistance, as the bench pad's ([`lince_mixed_signal::firmware_pin`]).
 pub const ON_OHMS: f64 = 20.;
-/// An output stage's off resistance: released, it leaves the net to the circuit.
 pub const OFF_OHMS: f64 = 1e9;
-/// A receiver's thresholds, as the bench pad's.
 pub const LOW_VOLTS: f64 = 0.8;
 pub const HIGH_VOLTS: f64 = 2.0;
-/// A stimulus source's on resistance.
 pub const STIMULUS_OHMS: f64 = 1.;
-/// The prefix of a stimulus terminal's name.
 const STIMULUS: &str = "stimulus:";
-/// The suffix of an open-drain signal's read-back receiver.
 const READBACK: &str = ":in";
 
-/// The project's sheet circuit, as the caller compiled it: its elements, the reference and the
-/// controller's supply node, and each named net's node.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wiring {
     pub elements: Vec<Element>,
@@ -83,14 +28,12 @@ pub struct Wiring {
     pub nets: BTreeMap<String, Node>,
 }
 
-/// One mapped signal as it is coupled.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Coupling {
     pub signal: String,
     pub gpio: u8,
     pub net: String,
     pub role: PinRole,
-    /// The Laboratory converter channel of an analog signal.
     pub channel: Option<usize>,
 }
 
@@ -104,7 +47,6 @@ impl Coupling {
             PinRole::Output | PinRole::OpenDrain | PinRole::Clock
         )
     }
-    /// The receiver that reads this signal's net into `GPIO_IN`, if it has one.
     fn receiver(&self) -> Option<String> {
         match self.role {
             PinRole::Input | PinRole::Reset => Some(self.signal.clone()),
@@ -114,7 +56,6 @@ impl Coupling {
     }
 }
 
-/// One thing that happened, in device nanoseconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub ns: u64,
@@ -123,11 +64,8 @@ pub struct Entry {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
-    /// An input event: a test source drove `net` high or low, or released it (`None`).
     Stimulus { net: String, level: Option<bool> },
-    /// The builder asked the program for a sample.
     Request,
-    /// The instruction that read the converter, and the voltage at the signal's net.
     Sampled {
         pc: u32,
         instruction: &'static str,
@@ -135,16 +73,12 @@ pub enum What {
         net: String,
         volts: Option<f64>,
     },
-    /// The converter's result for the signal.
     Conversion {
         signal: String,
         register: u32,
         counts: Option<u16>,
     },
-    /// A byte the program wrote to UART0.
     Transmitted { pc: u32, byte: u8 },
-    /// An output edge: the instruction that changed the signal's pin, and the level it set
-    /// (`None`: released).
     Output {
         pc: u32,
         instruction: &'static str,
@@ -152,22 +86,17 @@ pub enum What {
         net: String,
         level: Option<bool>,
     },
-    /// A receiver's new level, as `GPIO_IN` now reads it.
     Input {
         signal: String,
         net: String,
         level: Option<bool>,
     },
-    /// The circuit's response: the net's voltage.
     Net { net: String, volts: f64 },
-    /// Two drivers on `net` towards opposite rails: who drives it high and who drives it low
-    /// (a signal of the pin map, or `test source`).
     Contention {
         net: String,
         high: String,
         low: String,
     },
-    /// What the I²C lines showed, decoded from the levels their receivers read.
     I2c {
         scl: String,
         sda: String,
@@ -176,7 +105,6 @@ pub enum What {
 }
 
 impl What {
-    /// The net this entry names, when it names one (SDA for an I²C event).
     pub fn net(&self) -> Option<&str> {
         match self {
             What::Stimulus { net, .. }
@@ -189,7 +117,6 @@ impl What {
             What::Request | What::Conversion { .. } | What::Transmitted { .. } => None,
         }
     }
-    /// The signal of the pin map this entry names, when it names one.
     pub fn signal(&self) -> Option<&str> {
         match self {
             What::Sampled { signal, .. }
@@ -201,8 +128,6 @@ impl What {
     }
 }
 
-/// The two lines being decoded (net and receiver), and what their receivers have read since
-/// watching began.
 #[derive(Clone, Debug)]
 struct Bus {
     scl: (String, usize),
@@ -210,11 +135,9 @@ struct Bus {
     start_ns: u64,
     start: (Logic, Logic),
     log: Vec<Sampled>,
-    /// Decoded events already on the timeline.
     shown: usize,
 }
 
-/// The CPU, the network and its timed inputs, together.
 #[derive(Clone, Debug)]
 pub struct Checkpoint {
     mcu: Mcu,
@@ -227,20 +150,14 @@ pub struct Checkpoint {
     timeline: usize,
 }
 
-/// The controller running its program on the project's circuit.
 pub struct Coupled {
     mcu: Mcu,
     network: Mapped,
     couplings: Vec<Coupling>,
-    /// Each node's net name, for what the network reports by node.
     names: BTreeMap<Node, String>,
-    /// What each output signal is commanded to now.
     commands: BTreeMap<String, Logic>,
-    /// `GPIO_IN` as the receivers read the circuit.
     inputs: u32,
-    /// Stimuli scheduled for later, put on the timeline when the circuit reaches them.
     pending: Vec<(u64, What)>,
-    /// The pairs fighting over a net as the circuit last stood.
     contending: Vec<Contention>,
     bus: Option<Bus>,
     timeline: Vec<Entry>,
@@ -270,7 +187,6 @@ fn level_of(logic: Logic) -> Option<bool> {
     }
 }
 
-/// A terminal as the timeline names a driver: the signal, or the test source.
 fn driver_name(terminal: &str) -> String {
     if terminal.starts_with(STIMULUS) {
         "test source".to_owned()
@@ -279,7 +195,6 @@ fn driver_name(terminal: &str) -> String {
     }
 }
 
-/// The couplings of `pins` on `wiring`, refused by name when one cannot be made.
 pub fn couplings(pins: &PinBindings, wiring: &Wiring) -> Result<Vec<Coupling>> {
     let mut couplings = Vec::new();
     for (signal, pin) in &pins.by_signal {
@@ -323,8 +238,6 @@ pub fn couplings(pins: &PinBindings, wiring: &Wiring) -> Result<Vec<Coupling>> {
 }
 
 impl Coupled {
-    /// Bind `image` to the controller whose pins are `pins` on `wiring`, boot it and run it to its
-    /// first wait.
     pub fn new(wiring: &Wiring, pins: &PinBindings, image: &[u8]) -> Result<Self> {
         counter::bindable(image)?;
         let couplings = couplings(pins, wiring)?;
@@ -443,11 +356,9 @@ impl Coupled {
     pub fn mcu(&self) -> &Mcu {
         &self.mcu
     }
-    /// The device's present time, never behind the circuit's.
     pub fn now(&self) -> u64 {
         self.mcu.ns().max(self.network.now())
     }
-    /// The voltage of `net` now, read at its test source.
     pub fn volts(&self, net: &str) -> Result<f64> {
         self.network
             .volts(&format!("{STIMULUS}{net}"))
@@ -458,7 +369,6 @@ impl Coupled {
         self.timeline.push(Entry { ns, what });
     }
 
-    /// Every receiver read as the circuit stands, into `GPIO_IN`, without a timeline entry.
     fn read_inputs(&mut self) -> Result<()> {
         let mut inputs = 0;
         for c in &self.couplings {
@@ -472,9 +382,6 @@ impl Coupled {
         Ok(())
     }
 
-    /// Brings the circuit to `ns`, stopping at every scheduled stimulus on the way: what the
-    /// receivers read lands in `GPIO_IN` and on the timeline at its instant, with each stimulus,
-    /// each newly fighting pair and each decoded I²C event, in time order.
     fn settle(&mut self, ns: u64) -> Result<()> {
         let mut stops: Vec<u64> = self
             .pending
@@ -502,7 +409,6 @@ impl Coupled {
         Ok(())
     }
 
-    /// Receiver changes in `log`, into `GPIO_IN` and onto `fresh`.
     fn receive(&mut self, log: &[Sampled], fresh: &mut Vec<Entry>) {
         for sampled in log {
             let Reading::Level(level) = sampled.reading else {
@@ -530,8 +436,6 @@ impl Coupled {
         self.mcu.set_inputs(self.inputs);
     }
 
-    /// The I²C events the watched lines now show that are not on the timeline yet. A trailing
-    /// incomplete transaction is still in progress, so it waits for the lines to say more.
     fn decode(&mut self, log: &[Sampled], fresh: &mut Vec<Entry>) {
         let Some(bus) = self.bus.as_mut() else {
             return;
@@ -564,7 +468,6 @@ impl Coupled {
         }
     }
 
-    /// Each pair that started fighting over a net at `ns`.
     fn contend(&mut self, ns: u64, fresh: &mut Vec<Entry>) {
         let now = self.network.contention();
         for fight in now.iter().filter(|f| !self.contending.contains(f)) {
@@ -584,8 +487,6 @@ impl Coupled {
         self.contending = now;
     }
 
-    /// Decode the levels the receivers of signals `scl` and `sda` read as I²C from now on. Each
-    /// must be an input or open-drain signal: those are the ones the controller reads back.
     pub fn watch_i2c(&mut self, scl: &str, sda: &str) -> Result<()> {
         let line = |signal: &str| -> Result<(String, usize, Logic)> {
             let c = self
@@ -618,7 +519,6 @@ impl Coupled {
         Ok(())
     }
 
-    /// An input event now: the test source on `net` drives it high, low, or releases it (`None`).
     pub fn stimulate(&mut self, net: &str, level: Option<bool>) -> Result<()> {
         let ns = self.now();
         self.stimulate_at(ns, net, level)?;
@@ -634,8 +534,6 @@ impl Coupled {
         Ok(())
     }
 
-    /// An input event at device instant `at_ns`, not before the present: the circuit applies it
-    /// when it reaches that instant ([`Coupled::wait`], or the program's own time).
     pub fn stimulate_at(&mut self, at_ns: u64, net: &str, level: Option<bool>) -> Result<()> {
         let name = format!("{STIMULUS}{net}");
         if self.network.terminal(&name).is_err() {
@@ -665,8 +563,6 @@ impl Coupled {
         Ok(())
     }
 
-    /// Let device time pass to `until_ns` while the program waits at `wfi`: the circuit runs on,
-    /// applying every scheduled input, and the CPU's clock waits with it.
     pub fn wait(&mut self, until_ns: u64) -> Result<()> {
         if until_ns < self.now() {
             return Err(format!(
@@ -680,8 +576,6 @@ impl Coupled {
         Ok(())
     }
 
-    /// Ask the program for a sample: every analog signal's net is sampled onto its channel, and
-    /// the program runs until it waits again.
     pub fn request(&mut self) -> Result<()> {
         let ns = self.now();
         self.settle(ns)?;
@@ -700,7 +594,6 @@ impl Coupled {
         self.run()
     }
 
-    /// Run the program to its next wait, coupling each access to the circuit as it happens.
     fn run(&mut self) -> Result<()> {
         let stop = self
             .mcu
@@ -806,7 +699,6 @@ impl Coupled {
         self.settle(ns)
     }
 
-    /// The CPU, the network and its timed inputs as they are now.
     pub fn checkpoint(&self) -> Checkpoint {
         Checkpoint {
             mcu: self.mcu.clone(),
@@ -820,7 +712,6 @@ impl Coupled {
         }
     }
 
-    /// Put the CPU and the circuit back together, and the timeline with them.
     pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<()> {
         self.network
             .restore(&checkpoint.network)
@@ -842,8 +733,6 @@ mod tests {
     use super::*;
     use crate::project::c3::Pin;
 
-    /// A sheet's circuit as the caller compiles it: R1 10 kΩ from +3V3 to SENSE, R2 20 kΩ from
-    /// SENSE to GND, and a 100 kΩ load from LED to GND.
     fn wiring() -> Wiring {
         let r = |id, a, b, ohms| Element {
             id,
@@ -908,14 +797,6 @@ mod tests {
             .collect()
     }
 
-    /// The bench program on the builder's pin map and circuit. The divider gives
-    /// 3.3 × 20k / 30k = 2.2 V on SENSE: round(2.2 × 4095 / 3.3) = 2730, bytes 01 00 aa 0a, and
-    /// GPIO2 drives LED high through 20 Ω into 100 kΩ: 3.3 × 100000 / 100020 V. A stimulus that
-    /// pulls SENSE low through 1 Ω against the divider's 20k/3 Ω leaves 2.2 / (20000/3 + 1) V:
-    /// 0 counts, bytes 02 00 00 00, LED driven low. Restoring the checkpoint brings back the CPU
-    /// and the circuit together: SENSE and LED as they were, and the program's next sample is
-    /// sequence 2 at 2730 counts. A released stage still leaves its 1 GΩ paths on the net, which
-    /// moves SENSE by microvolts: hence 0.1 mV there.
     #[test]
     fn the_program_samples_and_drives_the_projects_own_nets() {
         let refused = Coupled::new(&wiring(), &pins(None), counter::ELF)
@@ -1013,10 +894,6 @@ mod tests {
         coupled.timeline().iter().filter(|e| kind(&e.what)).collect()
     }
 
-    /// The bench program drives GPIO2 low at boot. A test source driving LED high meets it: one
-    /// contention row naming LED, the test source high and `indicator` low. By hand the net sits
-    /// at 3.3 × (20 ∥ 100k) / (1 + 20 ∥ 100k) ≈ 3.143 V, neither rail. Releasing the source ends
-    /// the fight without a row; driving high again starts a second one. Released, it never fights.
     #[test]
     fn two_drivers_towards_opposite_rails_are_a_named_contention_row() {
         let mut coupled = Coupled::new(&wiring(), &pins(Some("SENSE")), counter::ELF).unwrap();
@@ -1041,12 +918,6 @@ mod tests {
         assert_eq!(entries_of(&coupled, is).len(), 2, "a new fight is a new row");
     }
 
-    /// The project's own I²C nets: 4.7 kΩ pull-ups from +3V3 to SCL and SDA, the controller's
-    /// `scl` (GPIO4) and `sda` (GPIO5) open-drain and read back. The program never drives them; a
-    /// test source on each line plays an external controller addressing 0x48 for a write at
-    /// 100 kHz with the acknowledge held low, then a stop. Decoded from the levels the receivers
-    /// read: start, address 0x48 write acknowledged, stop, at the instants of the commands that
-    /// made them (the lines are resistive, so a level follows its command at once).
     #[test]
     fn an_i2c_exchange_on_the_projects_nets_decodes_on_the_timeline() {
         let r = |id, a, b| Element {

@@ -1,6 +1,3 @@
-//! Inert, content-checked site evidence. The archive deliberately contains
-//! neither acquisition requests nor worker launch data. Reopening creates a
-//! private branch without any active control, material grant or reservation.
 use super::{Digest, INPUT_LIMIT, OUTPUT_LIMIT, Operation, Reply, Request, fingerprint};
 use serde::{Deserialize, Serialize};
 

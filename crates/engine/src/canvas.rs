@@ -411,11 +411,8 @@ impl Broker {
     }
 }
 
-/// The local desktop is the sole authority for workspace tools. Only the
-/// in-process Fiote service supplies identity. Nothing here is a wire action.
 pub struct WorkspaceCall {
     pub record: String,
-    /// The local Fiote's display name, never a provider-supplied argument.
     pub who: String,
     pub thread: String,
     pub request: serde_json::Value,
@@ -424,13 +421,10 @@ pub struct WorkspaceCall {
 }
 
 impl WorkspaceCall {
-    /// A person's decision in Fiote, distinct from a broken desktop tool.
     pub const DECLINED: &str = "The operator declined workspace access";
     pub const STOPPED: &str = "The operator stopped this turn";
-    /// A stale request is rejected before any of its changes take effect.
     pub const CHANGED: &str =
         "The workspace changed. Inspect again and keep the person's corrections.";
-    /// Upper bound on the time an operator can answer a desktop prompt.
     pub const TIMEOUT: Duration = Duration::from_secs(120);
 }
 

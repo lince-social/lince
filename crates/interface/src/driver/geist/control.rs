@@ -1,5 +1,3 @@
-//! All policy work is owned by the existing Geist coordinator. A view sends
-//! plain edits. A model never receives a World, file handle, or document.
 mod files;
 mod panel;
 pub(super) mod remote;

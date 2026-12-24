@@ -1,21 +1,3 @@
-//! A site observation turned into a reviewed proposal on the civil fixture (stage 108; Civic
-//! 13.T03 and 13.T04; D14.4).
-//!
-//! Observations are attached to stage 103's surveyed corridor by station and offset, each with
-//! its source, reporter, evidence reference, the day the source gives and the day it was
-//! received, and whether it is confirmed (R0944, R0945). Reports of one kind on one side within a
-//! few metres share an issue, without one reporter learning of another (R1041). Each issue gets a
-//! proposal with its declared quantities and an estimate in exact minor units; the Roads
-//! department reviews it: accepted as a reviewed proposal when the survey covers its place,
-//! evidence requested when it does not. Approval of the proposal approves neither spending nor
-//! execution (R1042): those go to the operational proposal sink of stage 105 for their own
-//! deciders, and nothing is ordered.
-//!
-//! **Publication** (R0983, D14.4) is an intentional projection: a visitor sees the category, the
-//! review status, the place as a truncated cube-face cell, and a report count only when at least
-//! [`MIN_GROUP`] reports share it; reporters, evidence, exact stations and source times stay with
-//! the reviewer. The corridor's accepted quantities are inspected before and after the review.
-
 use std::fmt;
 
 use super::calendar::Calendar;
@@ -23,31 +5,20 @@ use super::plan::{Proposals, b14};
 use super::quantity::{Q, money};
 use crate::driver::corridor::{Corridor, INITIAL};
 
-/// The Laboratory's button that runs the workflow.
 pub const BENCH: &str = "Site issue";
-/// The fewest reports a published count may stand for.
 pub const MIN_GROUP: usize = 3;
-/// The level of the cube-face cells a visitor sees: cells about ten kilometres across.
 pub const PUBLIC_LEVEL: u8 = 10;
-/// The finest level computed.
 const FINEST: u8 = 30;
-/// Reports this close along the corridor, of one kind and on one side, share an issue.
 const GROUP_METRES: f64 = 5.0;
-/// The corridor frame's declared geographic origin (latitude, longitude in degrees); local
-/// metres are converted near it as on a plane (an approximation declared for this fixture).
 const ORIGIN: (f64, f64) = (-23.5505, -46.6333);
 const METRES_PER_DEGREE: f64 = 111_320.0;
-/// The kerb ramp's declared recipe: rise and slab in millimetres, slope 1:12, width.
 const RISE_MM: i128 = 150;
 const SLOPE: i128 = 12;
 const RAMP_WIDTH_MM: i128 = 1_500;
 const SLAB_MM: i128 = 120;
-/// Declared concrete price, EUR cents per cubic metre.
 const CONCRETE_CENTS: i128 = 65_000;
-/// Who reviews.
 const AUTHORITY: &str = "the Roads department";
 
-/// What an observation is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
     Accessibility,
@@ -63,27 +34,20 @@ impl Category {
     }
 }
 
-/// One observation from a source, attached to the corridor.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Observation {
     pub category: Category,
     pub source: &'static str,
-    /// Private: seen by the reviewer only.
     pub reporter: &'static str,
-    /// Metres along the corridor, and to the left (positive) or right of its centre line.
     pub station: f64,
     pub offset: f64,
     pub said: &'static str,
-    /// Private: a reference to the evidence.
     pub evidence: &'static str,
-    /// The calendar day the source says it happened, and the day it was received.
     pub happened: u32,
     pub received: u32,
     pub confirmed: bool,
 }
 
-/// Fixture B14's civic part on the corridor: three reports of one broken kerb ramp (two
-/// residents and an inspector) and one of a missing drain grate where the survey has a gap.
 pub const OBSERVATIONS: [Observation; 4] = [
     Observation {
         category: Category::Accessibility,
@@ -135,14 +99,12 @@ pub const OBSERVATIONS: [Observation; 4] = [
     },
 ];
 
-/// Observations that share one issue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Issue {
     pub category: Category,
     pub members: Vec<usize>,
 }
 
-/// Groups observations of one category on one side within [`GROUP_METRES`] of an issue's first.
 pub fn group(obs: &[Observation]) -> Vec<Issue> {
     let mut issues: Vec<Issue> = Vec::new();
     for (i, o) in obs.iter().enumerate() {
@@ -168,8 +130,6 @@ pub fn group(obs: &[Observation]) -> Vec<Issue> {
     issues
 }
 
-/// A cube-face cell: the face of the cube the point projects onto, and its row and column at a
-/// level (2^level to a side).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub face: u8,
@@ -179,8 +139,6 @@ pub struct Cell {
 }
 
 impl Cell {
-    /// The cell of the point at latitude and longitude `lat`, `lon` (degrees), at the finest
-    /// level.
     pub fn of(lat: f64, lon: f64) -> Cell {
         let (lat, lon) = (lat.to_radians(), lon.to_radians());
         let p = [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()];
@@ -206,7 +164,6 @@ impl Cell {
         }
     }
 
-    /// The cell containing this one at the coarser `level`.
     pub fn truncated(self, level: u8) -> Cell {
         let level = level.min(self.level);
         let shift = u32::from(self.level - level);
@@ -225,7 +182,6 @@ impl fmt::Display for Cell {
     }
 }
 
-/// The public cell of a place on the corridor.
 pub(crate) fn public_cell(corridor: &Corridor, station: f64, offset: f64) -> Cell {
     let (x, y) = corridor.pose(station, offset);
     let lat = ORIGIN.0 + y / METRES_PER_DEGREE;
@@ -233,27 +189,20 @@ pub(crate) fn public_cell(corridor: &Corridor, station: f64, offset: f64) -> Cel
     Cell::of(lat, lon).truncated(PUBLIC_LEVEL)
 }
 
-/// What the review decided.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
-    /// Accepted as a reviewed proposal; spending and execution are not decided by it.
     Accepted,
-    /// More evidence is needed first.
     Evidence(String),
 }
 
-/// An issue's proposal and its review.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reviewed {
     pub change: String,
-    /// The declared quantity, in cubic metres of concrete; `None` when none is needed.
     pub concrete: Option<Q>,
-    /// The estimate in EUR cents; `None` when it cannot be made yet.
     pub estimate: Option<Q>,
     pub outcome: Outcome,
 }
 
-/// Prepares and reviews the proposal for `issue`: the survey must cover its place.
 pub fn review(corridor: &Corridor, issue: &Issue, obs: &[Observation]) -> Option<Reviewed> {
     let first = obs.get(*issue.members.first()?)?;
     let (change, concrete) = match issue.category {
@@ -306,7 +255,6 @@ fn status_of(r: &Reviewed) -> &'static str {
     }
 }
 
-/// The issue's letter: A, B, …
 fn letter(i: usize) -> char {
     u8::try_from(i)
         .ok()
@@ -314,13 +262,11 @@ fn letter(i: usize) -> char {
         .map_or('?', char::from)
 }
 
-/// The accepted corridor's quantities, as shown.
 fn quantities(corridor: &Corridor) -> String {
     let (cut, fill, unknown) = corridor.quantities();
     format!("cut {cut:.3} m³ · fill {fill:.3} m³ · unknown length {unknown:.2} m")
 }
 
-/// "Site issue": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let fields: Vec<&str> = INITIAL.split('|').collect();
     let corridor = match fields.as_slice() {

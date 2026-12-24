@@ -1,6 +1,3 @@
-//! Bounded electrical MNA groups. Times passed by the master are integer ns.
-//! All component parameters use SI. Positive branch current flows from a to b.
-/// Version to retain with native solver evidence.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub mod ac;
@@ -62,70 +59,33 @@ pub enum Model {
         on_ohms: f64,
         off_ohms: f64,
     },
-    /// A through source equal to the instantaneous electrical loss (W) of the element `source`
-    /// of the same group, delivered from a to b (stage 162: a circuit's heat on its own thermal
-    /// ladder, solved with it). It reads the source's terminals and draws nothing from them.
-    /// Only a resistor, a switch or a diode has a loss.
     Heat {
         source: ElementId,
     },
-    /// A current-controlled current source: `gain` times the current through the element
-    /// `source` of the same group, carried through this element from a to b. It reads that
-    /// current and draws nothing from the source's terminals. Any element but a heat or another
-    /// controlled source can control it; the controlling current is the one [`Group::amps`]
-    /// reports, positive from the source's a to its b. Two diodes and two of these are the
-    /// Ebers–Moll transistor of [`devices`].
     Controlled {
         source: ElementId,
         gain: f64,
     },
-    /// A three-terminal linear regulator's output, from a (its output pin) to b (its ground
-    /// pin): a branch whose current is an unknown, delivering `-amps` out of a. Its input voltage
-    /// is the voltage across the element `input` of the same group, which must span the
-    /// regulator's input and ground pins; [`devices::regulator`] makes that element its
-    /// quiescent current and draws the delivered current from the input pin as well. The output
-    /// holds [`RegulatorLaw`] exactly: regulated, in dropout or at its current limit.
     Regulator {
         input: ElementId,
         law: RegulatorLaw,
     },
 }
 
-/// A linear regulator as its datasheet characterizes it, in SI.
-///
-/// With `v_in` across its input and `i_out` delivered:
-///
-/// - regulated: `v_out = volts + line·(v_in − at_input_volts) − load_ohms·i_out`;
-/// - in dropout: `v_out = v_in − dropout_volts`, the pass element fully on;
-/// - at its limit: `i_out = limit_amps`, the output wherever the load puts it.
-///
-/// Exactly one holds: the output is the lower of the regulated and dropout voltages while
-/// `i_out < limit_amps`, and below it only at the limit. As one equation,
-/// `max(v_out − min(regulated, v_in − dropout_volts), (i_out − limit_amps)·1 Ω) = 0`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RegulatorLaw {
-    /// The output voltage at `at_input_volts` and no load.
     pub volts: f64,
-    /// The input voltage `volts` is stated at.
     pub at_input_volts: f64,
-    /// Line regulation: output volts per input volt.
     pub line: f64,
-    /// Load regulation: output volts lost per ampere delivered.
     pub load_ohms: f64,
-    /// The least input-to-output difference the pass element holds.
     pub dropout_volts: f64,
-    /// The most current it delivers.
     pub limit_amps: f64,
 }
 
-/// Which of a [`RegulatorLaw`]'s three conditions holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegulatorMode {
-    /// The output at its regulated voltage.
     Regulating,
-    /// The output one dropout below the input: too little input to regulate.
     Dropout,
-    /// The output current at its limit.
     Limiting,
 }
 
@@ -144,7 +104,6 @@ impl RegulatorLaw {
         finite && self.load_ohms >= 0. && self.dropout_volts >= 0. && self.limit_amps > 0.
     }
 
-    /// The law with every stated level scaled by `k`, as source stepping scales the sources.
     pub(crate) fn scaled(self, k: f64) -> Self {
         Self {
             volts: self.volts * k,
@@ -155,9 +114,6 @@ impl RegulatorLaw {
         }
     }
 
-    /// The condition that holds at output `out_volts`, input `in_volts` and `delivered_amps`
-    /// out of the output: the larger of `v_out − min(regulated, dropout)` and
-    /// `(i_out − limit)·1 Ω`, and within the first the lower of the two voltages.
     pub fn mode(self, out_volts: f64, in_volts: f64, delivered_amps: f64) -> RegulatorMode {
         let regulated = self.volts + self.line * (in_volts - self.at_input_volts)
             - self.load_ohms * delivered_amps;
@@ -171,7 +127,6 @@ impl RegulatorLaw {
         }
     }
 
-    /// Its six numbers, for a fingerprint.
     pub fn words(self) -> [f64; 6] {
         [
             self.volts,
@@ -211,9 +166,6 @@ impl Model {
             Self::Regulator { law, .. } => law.valid(),
         }
     }
-    /// The current (A, from a to b) a non-branch element carries at the voltage `v` across it,
-    /// and its derivative with respect to `v`; `None` for a branch element, whose current is an
-    /// unknown of its own, and for a heat or controlled element, which cannot control another.
     pub(crate) fn conduction(self, v: f64) -> Option<(f64, f64)> {
         match self {
             Self::Resistor { ohms } => Some((v / ohms, 1. / ohms)),
@@ -239,12 +191,9 @@ impl Model {
             _ => None,
         }
     }
-    /// Whether the element may control a [`Model::Controlled`] source.
     fn controls(self) -> bool {
         self.branch() || self.conduction(0.).is_some()
     }
-    /// The element's electrical loss (W) at the voltage `v` across it, and its derivative with
-    /// respect to `v`; `None` for an element without a loss (sources, storage, heat).
     pub(crate) fn loss(self, v: f64) -> Option<(f64, f64)> {
         match self {
             Self::Resistor { ohms } => Some((v * v / ohms, 2. * v / ohms)),
@@ -301,34 +250,26 @@ pub enum Error {
     Cancelled,
     Stale,
     IncompatibleState,
-    /// A fenced operation named a revision other than the one the group holds.
     StaleRevision {
         expected: u64,
         found: u64,
     },
-    /// One batch named the same element twice; no part of it was applied.
     DuplicateInBatch(ElementId),
-    /// The whole batch was refused because of this element, with the reason.
     BatchRejected {
         element: ElementId,
         reason: &'static str,
     },
-    /// More active threshold monitors than one run may watch, reported before the run starts.
     MonitorLimit {
         limit: usize,
         found: usize,
     },
-    /// Both models would not fit at the transition peak (bytes).
     PeakUnaffordable {
         needed: usize,
         available: usize,
     },
-    /// The request lies outside the declared coverage of this capability.
     Unsupported(&'static str),
 }
 
-/// Split by electrical connectivity (supply and return are explicit nets).
-/// Each group has one reference. Distinct circuit occurrences use distinct IDs.
 pub fn groups(
     authority: u64,
     revision: u64,
@@ -436,7 +377,6 @@ impl Port {
     }
 }
 
-/// Owned checkpoint, including model edits, controller history and probe mapping.
 #[derive(Debug, Clone, PartialEq)]
 pub struct State {
     authority: u64,
@@ -452,14 +392,11 @@ pub struct State {
     x: Vec<f64>,
     equilibrium: Option<Vec<f64>>,
     asleep: bool,
-    /// The step a request ended inside, kept whole for the next request.
     pending: Option<step::Pending>,
 }
 pub struct Group {
     state: State,
     plan: Plan,
-    /// The monitors of the last committed proposal. A fired monitor is consumed: the owner
-    /// re-arms it (or arms the opposite edge) before the next proposal.
     fired: Vec<Fired>,
 }
 
@@ -604,10 +541,6 @@ impl Group {
     pub fn get_state(&self) -> State {
         self.state.clone()
     }
-    /// Bound each adaptive proposal for a circuit with a known fast time
-    /// scale. Set this before starting, independently of display cadence.
-    /// Error control may still choose any smaller step. A checkpoint keeps
-    /// the same bound so restoring inside a step cannot change the orbit.
     pub fn limit_step_ns(&mut self, limit: u64) -> Result<(), Error> {
         if limit == 0 {
             return Err(Error::TimeResolution);
@@ -653,7 +586,6 @@ impl Group {
     pub fn unknowns(&self) -> usize {
         self.state.x.len()
     }
-    /// Retained heap payload (excludes allocator metadata and transient LU work).
     pub fn retained_bytes(&self) -> usize {
         let s = &self.state;
         self.plan.bytes()
@@ -665,8 +597,6 @@ impl Group {
             + s.pending.as_ref().map_or(0, step::Pending::retained_bytes)
             + (s.x.capacity() + s.equilibrium.as_ref().map_or(0, Vec::capacity)) * size_of::<f64>()
     }
-    /// Whether `model` would move a controlled source to another controller: the solve plan
-    /// was built for the first one, so only the gain may change.
     fn rewires(model: Model, present: Model) -> bool {
         matches!(
             (model, present),
@@ -684,7 +614,6 @@ impl Group {
     pub fn volts(&self, node: Node) -> Result<f64, Error> {
         Ok(self.state.node(node)?.map_or(0., |i| self.state.x[i]))
     }
-    /// Across value of this revision's solved DC operating point, when it exists.
     pub fn dc_across(&self, node: Node) -> Result<Option<f64>, Error> {
         let at = self.state.node(node)?;
         Ok(self
@@ -696,8 +625,6 @@ impl Group {
     pub fn amps(&self, id: ElementId) -> Result<f64, Error> {
         self.amps_at(id, &self.state.x)
     }
-    /// Which condition the regulator output `id` holds: in the present state, or with `dc` at
-    /// this revision's DC operating point (`None` when there is none).
     pub fn regulator_mode(&self, id: ElementId, dc: bool) -> Result<Option<RegulatorMode>, Error> {
         let i = self.port(id)?;
         let Model::Regulator { input, law } = self.state.models[i] else {
@@ -716,8 +643,6 @@ impl Group {
         let branch = p.branch.ok_or(Error::InvalidModel)?;
         Ok(Some(law.mode(p.voltage(x), q.voltage(x), -x[branch])))
     }
-    /// The current (A, from a to b) an element carries at this revision's solved DC operating
-    /// point, when it exists: capacitors open, inductors shorted, no stored quantity imposed.
     pub fn dc_amps(&self, id: ElementId) -> Result<Option<f64>, Error> {
         self.port(id)?;
         match &self.state.equilibrium {
@@ -758,8 +683,6 @@ impl Group {
             _ => unreachable!(),
         })
     }
-    /// Apply a master event at the current time, preserving capacitor voltage
-    /// and inductor current. Failed projections leave the old revision intact.
     pub fn edit(&mut self, revision: u64, id: ElementId, model: Model) -> Result<(), Error> {
         if revision != self.state.revision {
             return Err(Error::Stale);
@@ -780,17 +703,6 @@ impl Group {
         self.state = s;
         Ok(())
     }
-    /// Change element `id`'s model so that it first acts on the **next** step, leaving the step
-    /// already solved exactly as it was.
-    ///
-    /// [`edit`](Self::edit) re-solves the present instant, which is what a change meant to be
-    /// felt now requires. A sampled driver means the opposite, and for a reason: it reads a level
-    /// off the step just solved, so disturbing that same step with what it read would make the
-    /// level depend on its own effect. Sample-and-hold exists precisely to break that loop.
-    ///
-    /// The model is validated and the revision moves exactly as in `edit`; only the solved state
-    /// is left alone, and the group is re-staged so it is never asleep on a model it has not yet
-    /// stepped into.
     pub fn edit_next(&mut self, revision: u64, id: ElementId, model: Model) -> Result<(), Error> {
         if revision != self.state.revision {
             return Err(Error::Stale);
@@ -810,14 +722,9 @@ impl Group {
         self.state = s;
         Ok(())
     }
-    /// The replay fingerprint of the group's present checkpoint.
     pub fn fingerprint(&self) -> u64 {
         self.state.fingerprint()
     }
-    /// The element's instantaneous electrical power (W), positive when the element takes
-    /// power from the circuit at its terminals. A resistor, switch or diode reports its loss
-    /// through the same internal path a [`Model::Heat`] source carries; a [`Model::Heat`]
-    /// element reports the loss it carries, because its through value is already a power.
     pub fn watts(&self, id: ElementId) -> Result<f64, Error> {
         let i = self.port(id)?;
         let p = self.state.ports[i];
@@ -830,14 +737,6 @@ impl Group {
         }
         Ok(v * self.amps(id)?)
     }
-    /// Apply every change of one control event against one revision: carry the stored energy
-    /// state forward once, solve the candidate and publish a single accepted result.
-    ///
-    /// The whole batch is refused on a stale input revision, a duplicate id, an id absent from
-    /// the group, an invalid value, an impossible state transfer or a convergence failure. On
-    /// refusal the group is byte-identical to before: no element changed, no revision bump and
-    /// the same [`Group::fingerprint`]. No probe or rating check can observe half an update.
-    /// An empty batch is accepted and publishes one revision.
     pub fn edit_batch(
         &mut self,
         revision: u64,
@@ -922,8 +821,6 @@ impl State {
 }
 
 impl State {
-    /// Deterministic FNV-1a replay fingerprint of the complete checkpoint.
-    /// For in-process replay comparisons use State equality as well.
     pub fn fingerprint(&self) -> u64 {
         let mut hash = 0xcbf29ce484222325_u64;
         let mut put = |word: u64| {

@@ -1,4 +1,3 @@
-//! Discovery is a time-limited observation, never a saved grant.
 use super::*;
 use crate::driver::furnish_room::live::Setup;
 use engine::ailuros::modules;

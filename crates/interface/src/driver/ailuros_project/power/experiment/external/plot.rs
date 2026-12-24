@@ -1,5 +1,3 @@
-//! One axis and one set of communication instants. Dots distinguish
-//! coincident series. The cursor reports actual samples without interpolation.
 use super::*;
 use app::library::draw::Canvas;
 use lince_ailuros_project::fmi::thermal::Point;

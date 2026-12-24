@@ -94,13 +94,11 @@ pub trait TextOutput: Send + Sync {
     async fn tool_pending(&self, _call: &ToolCall) -> Result<(), String> {
         Ok(())
     }
-    /// Presents a completed tool receipt and any workspace patch after the turn journal is updated.
     async fn tool_finished(&self, _id: &str, _result: &Value, _diff: Option<&str>) {}
 
     async fn context(&self, _messages: &[Message]) -> Result<(), String> {
         Ok(())
     }
-    /// Records the bounded messages and tools supplied in an ordinary model request.
     async fn model_context(
         &self,
         _messages: &[Message],
@@ -108,7 +106,6 @@ pub trait TextOutput: Send + Sync {
     ) -> Result<(), String> {
         Ok(())
     }
-    /// Supplies a private directory for captured tool output in this conversation.
     fn tool_output_directory(&self) -> Option<std::path::PathBuf> {
         None
     }
@@ -127,7 +124,6 @@ impl TextOutput for DiscardText {
     }
 }
 
-/// A sampling parameter on the wire does not establish repeatability.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SceneSeed {
     #[default]
@@ -139,8 +135,6 @@ pub enum SceneSeed {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SceneCapabilities {
-    /// None means the model has no declared recipe vocabulary. An explicitly
-    /// empty vocabulary rejects recipe generation.
     pub operations: Option<&'static [&'static str]>,
     pub seed: SceneSeed,
 }
@@ -151,7 +145,6 @@ pub trait Provider: Send + Sync {
         SceneCapabilities::default()
     }
 
-    /// Refuse a requested seed unless this backend can carry it through.
     async fn complete_seeded(
         &self,
         system: &str,
@@ -227,20 +220,13 @@ pub(super) fn streaming_client() -> Result<reqwest::Client, String> {
 
 pub struct GenaiProvider {
     client: genai::Client,
-    /// The connection the model list is read through: the model library's own keeps only
-    /// identifiers.
     http: reqwest::Client,
     target: genai::ServiceTarget,
     budget: usize,
 }
 
-/// The most bytes a model list may take.
 const MAX_LIST_BYTES: usize = 8 * 1024 * 1024;
 
-/// A model list in OpenAI's shape (`data[]`, each with an `id`) as models, each named by its
-/// `display_name` or `name` when the service gives one, else by its identifier. A context window
-/// it states in tokens (`context_length` or `context_window`) becomes a context limit, as the
-/// ChatGPT catalog's does.
 pub fn listed_models(value: &Value) -> Result<Vec<Model>, String> {
     let items = value["data"]
         .as_array()
@@ -314,10 +300,6 @@ impl GenaiProvider {
         Ok(models)
     }
 
-    /// The models the endpoint lists, with the human names the model library drops. A service
-    /// that lists them in OpenAI's shape is asked here, `GET …/models` with the account's key when
-    /// it has one (Anthropic's takes it as `x-api-key`); any other is listed through the model
-    /// library and named by its identifiers.
     async fn named_models(&self) -> Result<Vec<Model>, String> {
         use genai::adapter::AdapterKind::*;
         let key = self
@@ -387,7 +369,6 @@ impl GenaiProvider {
     }
 }
 
-/// Report a sign-in or model repair without copying the provider's response body.
 fn refused(error: &genai::Error) -> Option<String> {
     let (status, body) = match error {
         genai::Error::WebModelCall { webc_error, .. }
@@ -440,7 +421,6 @@ fn refused(error: &genai::Error) -> Option<String> {
     }
 }
 
-/// The models a `GET …/models` lists, read up to [`MAX_LIST_BYTES`].
 async fn read_list(request: reqwest::RequestBuilder) -> Result<Vec<Model>, String> {
     let response = request
         .send()

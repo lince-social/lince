@@ -1,4 +1,3 @@
-//! Thumbnails from the completed CPU mesh of a particular assigned item.
 use super::*;
 use image::RgbaImage;
 use lince_world::effect::mesh::Geometry;
@@ -44,7 +43,6 @@ pub(super) struct Cache {
     pub owners: BTreeMap<String, ItemId>,
     entries: BTreeMap<ItemId, Entry>,
     jobs: Vec<Job>,
-    /// The pictures of flat and volume effects, read back from the Stage (`pixels`; gated).
     pub pictures: pixels::Pictures,
 }
 
@@ -142,16 +140,10 @@ pub(super) struct Tile {
     report: (u64, u64),
     pixels: Arc<RgbaImage>,
     pub rect: [f64; 4],
-    /// A picture the Stage reads back again and again (a flat or volume effect, `pixels`): a
-    /// later image of the same effect and revision is the same grant with other pixels.
     live: bool,
 }
 
 impl Tile {
-    /// Whether `other` is this tile or a later picture of the same effect: the same item,
-    /// report and place, and the same pixels unless both are read back live. What decides
-    /// whether a projector must blank before it shows the other; equality decides whether it
-    /// must draw again.
     pub fn same_grant(&self, other: &Self) -> bool {
         self.item == other.item
             && self.report == other.report
@@ -159,7 +151,6 @@ impl Tile {
             && (self.live && other.live || Arc::ptr_eq(&self.pixels, &other.pixels))
     }
 
-    /// [`Tile::same_grant`] for a place that may hold no tile.
     pub fn same_grants(a: Option<&Self>, b: Option<&Self>) -> bool {
         match (a, b) {
             (Some(a), Some(b)) => a.same_grant(b),
@@ -179,7 +170,6 @@ impl PartialEq for Tile {
 }
 
 impl Tile {
-    /// Composite the straight RGBA thumbnail over a premultiplied RGBA pixel.
     pub fn paint(&self, u: f64, v: f64, pixel: &mut [u8; 4]) {
         let [x, y, width, height] = self.rect;
         let (u, v) = ((u - x) / width, (v - y) / height);

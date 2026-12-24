@@ -1,6 +1,3 @@
-//! Explicit comparison only. The operator supplies an isolated HOME, a native
-//! test connection and an authenticated ACP configuration with its own grants.
-//! Export committed files only. Never grant either agent the source checkout.
 use super::*;
 use ::fiote::config::{ProjectBudget, ProjectGoal, ProjectPolicy};
 use std::{fs, io::Write, path::Path, process::Command, time::Duration};

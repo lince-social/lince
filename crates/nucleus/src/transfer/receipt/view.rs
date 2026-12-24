@@ -1,5 +1,3 @@
-//! Borrowed document views for allocation-free serialization and shared validation.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;

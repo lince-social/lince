@@ -1,7 +1,3 @@
-//! Shared by the instrumented driver and its deterministic CI regression.
-//! The input clock never waits for Content or Stage. Playback may drop a
-//! scheduled sample while the real Next step owns the visible position.
-
 pub struct Schedule {
     pub warm: usize,
     pub frames: usize,
@@ -16,8 +12,6 @@ impl Schedule {
         Self { warm, frames, samples, phase }
     }
 
-    /// One complete pass returns to the exact starting sample. Preserve the
-    /// original phase, frame count and every measured input offset.
     pub fn warm_scene_cycle(&mut self) {
         self.warm += self.samples;
     }
@@ -40,8 +34,6 @@ pub enum Update {
 
 #[derive(Default)]
 pub struct Playback {
-    /// First live pose after a native activation. The 50 Hz controller runs
-    /// independently. A previously displayed pose cannot earn a new receipt.
     live_pose: usize,
     pub held: usize,
 }

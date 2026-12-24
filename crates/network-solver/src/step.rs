@@ -1,6 +1,3 @@
-//! One accepted step of a group, and the threshold monitors armed over it. A proposal locates
-//! the earliest event of every armed monitor from one common starting state, collects the
-//! crossings at that same instant and stays private until [`Group::commit`].
 use crate::{Error, Group, Model, Node, RegulatorMode, State, linear::Plan};
 
 #[derive(Clone, Copy)]
@@ -12,24 +9,13 @@ enum Mode<'a> {
     },
 }
 
-/// The most Newton iterations one solve takes before it falls back to source and gmin stepping.
 pub const NEWTON_ITERATIONS: usize = 96;
-/// Newton has converged once every junction and every controlling voltage moves by at most this
-/// fraction of (1 V + its value) in one iteration.
 pub const NEWTON_RELATIVE: f64 = 1e-10;
-/// The fallback when Newton does not converge: the sources are raised in this many equal steps
-/// with [`GMIN_START`] siemens across every node, then the shunt is walked down [`GMIN_LADDER`].
 pub const SOURCE_LEVELS: u32 = 10;
-/// The shunt conductance, siemens, from every node to the reference while sources are stepped.
 pub const GMIN_START: f64 = 1e-6;
-/// The shunt conductances, siemens, the fallback walks down to none at all.
 pub const GMIN_LADDER: [f64; 3] = [1e-8, 1e-10, 0.];
-/// A transient step is accepted when its step-doubling error estimate is within this absolute
-/// tolerance (volts or amperes) plus [`STEP_RELATIVE`] of every unknown.
 pub const STEP_ABSOLUTE: f64 = 1e-9;
-/// The relative part of the transient step tolerance.
 pub const STEP_RELATIVE: f64 = 1e-5;
-/// The time resolution, nanoseconds: the shortest step, and the precision of a located crossing.
 pub const RESOLUTION_NS: u64 = 1;
 
 fn newton(
@@ -212,7 +198,6 @@ fn newton(
     Err(Error::NonConverged)
 }
 
-/// A regulator output's input port, and the current it delivers in `x`.
 fn regulator_terms(
     s: &State,
     input: crate::ElementId,
@@ -267,13 +252,6 @@ pub(super) fn initialize(plan: &Plan, s: &mut State, storage: &[f64]) -> Result<
     s.pending = None;
     Ok(())
 }
-/// Re-derive what a group expects of a changed model **without re-solving the present step**.
-///
-/// [`initialize`] replaces the solved state, which is right for a change meant to be felt at the
-/// instant it is made. This leaves that state exactly as it was — it is the record of the step
-/// that was taken — and refreshes only what the next step needs: the equilibrium the new model
-/// settles to, whether the group is already there, and a fresh step size. The group is therefore
-/// never left asleep on a model it has not stepped into.
 pub(super) fn restage(plan: &Plan, s: &mut State) {
     s.equilibrium = solve(plan, s, Mode::Dc, &s.x).ok();
     s.asleep = settled(s, &s.x);
@@ -339,8 +317,6 @@ fn refined(plan: &Plan, s: &State, ticks: u64) -> Result<Vec<f64>, Error> {
     integrate(plan, s, &mid, half)
 }
 
-/// A level to watch at one node. `Eq` is deliberately absent: `volts` is a measured level, and
-/// two runs that reach the same voltage by different arithmetic are not the same bit pattern.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Threshold {
     pub node: Node,
@@ -368,37 +344,27 @@ fn crossed(a: f64, b: f64, level: f64) -> Option<Crossing> {
     }
 }
 
-/// How many active threshold monitors one run may watch. Every armed monitor costs one
-/// comparison per accepted step and one per bisection probe from the common starting state;
-/// sixteen keeps that bounded. A longer list is refused with [`Error::MonitorLimit`] before the
-/// run starts, never in the middle of a solve.
 pub const MAX_MONITORS: usize = 16;
 
-/// A threshold with a declared edge. A crossing in the opposite direction is not reported, so
-/// the level a run has just left cannot fire again while the group moves away from it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Monitor {
     pub threshold: Threshold,
-    /// The edge this monitor accepts; `None` accepts either.
     pub edge: Option<Crossing>,
 }
 
 impl Monitor {
-    /// Fires only when `node` reaches `volts` from below.
     pub fn rising(node: Node, volts: f64) -> Self {
         Self {
             threshold: Threshold { node, volts },
             edge: Some(Crossing::Rising),
         }
     }
-    /// Fires only when `node` reaches `volts` from above.
     pub fn falling(node: Node, volts: f64) -> Self {
         Self {
             threshold: Threshold { node, volts },
             edge: Some(Crossing::Falling),
         }
     }
-    /// Fires on either edge of `volts` at `node`.
     pub fn either(node: Node, volts: f64) -> Self {
         Self {
             threshold: Threshold { node, volts },
@@ -415,8 +381,6 @@ impl From<Threshold> for Monitor {
     }
 }
 
-/// One crossing located by a proposal, at that proposal's accepted instant. `monitor` is the
-/// index in the armed list, so the owner knows exactly which monitor to rebuild.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fired {
     pub monitor: usize,
@@ -426,8 +390,6 @@ pub struct Fired {
     pub at_ns: u64,
 }
 
-/// Located work held privately: nothing of the group changes until [`Group::commit`] accepts
-/// it. An interrupted proposal is simply dropped and the group stays at its starting state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
     revision: u64,
@@ -438,29 +400,23 @@ pub struct Proposal {
 }
 
 impl Proposal {
-    /// The revision this proposal was located against.
     pub fn revision(&self) -> u64 {
         self.revision
     }
-    /// The fingerprint of the starting checkpoint; [`Group::commit`] refuses any other.
     pub fn fingerprint(&self) -> u64 {
         self.fingerprint
     }
-    /// What committing this proposal would return.
     pub fn advance(&self) -> Advance {
         self.advance
     }
-    /// Every monitor that crossed at the proposal's instant, ordered by monitor index.
     pub fn fired(&self) -> &[Fired] {
         &self.fired
     }
-    /// The instant the proposal reaches.
     pub fn reached_ns(&self) -> u64 {
         self.advance.reached_ns
     }
 }
 
-/// A monitor resolved against one checkpoint's rows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Armed {
     monitor: usize,
@@ -470,8 +426,6 @@ pub(crate) struct Armed {
     edge: Option<Crossing>,
 }
 
-/// Resolve the monitor list against `s`. The limit is reported before anything is solved. A
-/// threshold on the reference node resolves but can never cross, so it is dropped here.
 fn arm(s: &State, monitors: &[Monitor]) -> Result<Vec<Armed>, Error> {
     if monitors.len() > MAX_MONITORS {
         return Err(Error::MonitorLimit {
@@ -497,7 +451,6 @@ fn arm(s: &State, monitors: &[Monitor]) -> Result<Vec<Armed>, Error> {
     Ok(armed)
 }
 
-/// The crossing this monitor accepts between two samples, if any.
 fn hit(armed: &Armed, from: f64, to: f64) -> Option<Crossing> {
     let edge = crossed(from, to, armed.level)?;
     match armed.edge {
@@ -506,31 +459,14 @@ fn hit(armed: &Armed, from: f64, to: f64) -> Option<Crossing> {
     }
 }
 
-/// The step the solver is in the middle of, when a request ended inside it.
-///
-/// **A request boundary never cuts a step.** The controller chooses each step from the step
-/// before it and nothing else; a request that ends inside one is answered by integrating from
-/// that step's base to the requested instant, and the step itself is kept here, whole. The next
-/// request continues it. Where a caller chooses to stop therefore never moves the solver's own
-/// steps, and a run asked for in frames of any length takes the same steps, locates the same
-/// crossings and reaches the same values as one asked for in a single request.
-///
-/// An input change is a real breakpoint: every edit re-initialises the group and drops the
-/// pending step. So does a different set of monitors, because the step's end may have been
-/// placed at a crossing of the old ones.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Pending {
-    /// The step's base on the solver's own grid.
     from_ns: u64,
     from_x: Vec<f64>,
-    /// The accepted end: the full step, or the located crossing inside it.
     to_ns: u64,
     to_x: Vec<f64>,
-    /// The crossings at `to_ns`; empty when the step ran its full length.
     fired: Vec<Fired>,
-    /// The controller's next step size once this one is complete.
     next_step: u64,
-    /// The monitors the step was taken against.
     armed: Vec<Armed>,
 }
 
@@ -567,17 +503,12 @@ impl Pending {
     }
 }
 
-/// Two half steps of `ticks` ns from `x`, the same sub-integration the crossing search uses.
 fn refined_from(plan: &Plan, s: &State, x: &[f64], ticks: u64) -> Result<Vec<f64>, Error> {
     let half = ticks as f64 * 0.5e-9;
     let mid = integrate(plan, s, x, half)?;
     integrate(plan, s, &mid, half)
 }
 
-/// A stiff edge (for example a 10 Ω driver discharging 100 pF) can move
-/// appreciably within one clock tick. Refine the internal SDIRK stages,
-/// keeping the public sample and crossing on the integer nanosecond grid.
-/// Use the same error test as a longer step. Never publish a partial tick.
 fn resolve_tick(
     plan: &Plan,
     s: &State,
@@ -603,9 +534,6 @@ fn resolve_tick(
     Err(Error::TimeResolution)
 }
 
-/// One accepted step from where `s` stands, of the size the controller chose: rejected sizes are
-/// retried smaller, and a monitored crossing inside the step ends it at the crossing, located to
-/// the nanosecond. Nothing about any request's end enters it.
 fn take_step(
     plan: &Plan,
     s: &State,
@@ -695,13 +623,6 @@ fn take_step(
     }
 }
 
-/// Advance `s` towards `target_ns`, stopping at the earliest instant at which any armed monitor
-/// crosses and collecting every monitor that crosses at that same instant. Returns the reached
-/// checkpoint, the steps taken and the crossings; the caller publishes it.
-///
-/// Steps are the controller's own and are never shortened to land on `target_ns`: a request that
-/// ends inside a step is answered from that step's base and the step is kept for the next
-/// request ([`Pending`]). A step is counted when it is taken.
 fn run(
     plan: &Plan,
     mut s: State,
@@ -753,13 +674,9 @@ fn run(
 }
 
 impl Group {
-    /// The master splits its request at the next input breakpoint. A located
-    /// output crossing returns control early so the master can order its events.
     pub fn advance_to(&mut self, target_ns: u64) -> Result<Advance, Error> {
         self.advance(self.revision(), target_ns, None, || false)
     }
-    /// Candidate work is private until acceptance. The revision fences stale
-    /// callers. Cancellation and numerical failures preserve the starting state.
     pub fn advance(
         &mut self,
         revision: u64,
@@ -796,15 +713,10 @@ impl Group {
             crossing,
         })
     }
-    /// Locate the earliest crossing of several undirected thresholds without touching the
-    /// group. Either edge of each level is reported; use [`Group::propose_edges`] to declare a
-    /// direction. Rejecting the proposal — by dropping it — leaves the group unchanged.
     pub fn propose(&self, target_ns: u64, monitors: &[Threshold]) -> Result<Proposal, Error> {
         let declared: Vec<Monitor> = monitors.iter().copied().map(Monitor::from).collect();
         self.propose_edges(target_ns, &declared)
     }
-    /// As [`Group::propose`], with a declared edge per monitor. A crossing in the opposite
-    /// direction is not reported and does not end the run.
     pub fn propose_edges(&self, target_ns: u64, monitors: &[Monitor]) -> Result<Proposal, Error> {
         if target_ns < self.time_ns() {
             return Err(Error::PastTime);
@@ -841,8 +753,6 @@ impl Group {
             candidate,
         })
     }
-    /// Publish a proposal once. A proposal located against another revision or another
-    /// checkpoint is refused and the group keeps its present state.
     pub fn commit(&mut self, proposal: Proposal) -> Result<Advance, Error> {
         if proposal.revision != self.state.revision {
             return Err(Error::StaleRevision {
@@ -857,8 +767,6 @@ impl Group {
         self.fired = proposal.fired;
         Ok(proposal.advance)
     }
-    /// Propose and commit in one call: the earliest crossing of several undirected thresholds,
-    /// with every simultaneous crossing collected and one published result.
     pub fn advance_watching(
         &mut self,
         target_ns: u64,
@@ -867,7 +775,6 @@ impl Group {
         let proposal = self.propose(target_ns, monitors)?;
         self.commit(proposal)
     }
-    /// As [`Group::advance_watching`], with a declared edge per monitor.
     pub fn advance_edges(
         &mut self,
         target_ns: u64,
@@ -876,9 +783,6 @@ impl Group {
         let proposal = self.propose_edges(target_ns, monitors)?;
         self.commit(proposal)
     }
-    /// The monitors that fired in the last committed proposal, ordered by monitor index. Each
-    /// is consumed: the owner rebuilds the crossing monitor, usually with the opposite edge,
-    /// before proposing again.
     pub fn last_fired(&self) -> &[Fired] {
         &self.fired
     }

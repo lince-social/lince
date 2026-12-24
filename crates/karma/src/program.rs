@@ -1,5 +1,3 @@
-//! Program syntax, validation, evaluation, and replay.
-
 pub mod ast;
 pub mod dsl;
 pub mod durable;

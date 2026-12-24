@@ -1,34 +1,18 @@
-//! Eigenvalues and eigenvectors of a dense real symmetric matrix: Householder reduction to
-//! tridiagonal form, then the implicit QL method with Wilkinson-style shifts (the EISPACK
-//! `tred2`/`tql2` pair, as in the public-domain JAMA library). Every eigenpair is found, which a
-//! fluctuation study needs: predicted B-factors sum over all the non-trivial modes.
-//!
-//! The work is O(n³) in time and two n × n matrices in memory; [`crate::specimen::MAX_RESIDUES`]
-//! bounds n. A sparse solver for the lowest modes only (Lanczos with shift and invert) is the
-//! later step for large specimens.
-
-/// The eigenpairs of a symmetric matrix of order `n`, eigenvalues ascending.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Eigen {
     pub n: usize,
-    /// Ascending.
     pub values: Vec<f64>,
-    /// Row `k` (`vectors[k * n..(k + 1) * n]`) is the unit eigenvector of `values[k]`.
     pub vectors: Vec<f64>,
 }
 
 impl Eigen {
-    /// The unit eigenvector of `values[k]`.
     pub fn vector(&self, k: usize) -> &[f64] {
         &self.vectors[k * self.n..(k + 1) * self.n]
     }
 }
 
-/// Sweeps of the QL method one eigenvalue may take before the solver gives up.
 const MAX_ITERATIONS: usize = 64;
 
-/// The eigenpairs of the symmetric matrix `a` of order `n`, stored row-major; only symmetry is
-/// assumed, not checked beyond the shape.
 pub fn symmetric(a: &[f64], n: usize) -> Result<Eigen, String> {
     if a.len() != n * n {
         return Err(format!("a matrix of order {n} needs {} entries", n * n));
@@ -63,8 +47,6 @@ pub fn symmetric(a: &[f64], n: usize) -> Result<Eigen, String> {
     })
 }
 
-/// Householder reduction of `v` to tridiagonal form: diagonal in `d`, subdiagonal in `e[1..]`,
-/// the orthogonal transformation accumulated in `v`.
 fn tridiagonalize(v: &mut [f64], d: &mut [f64], e: &mut [f64], n: usize) {
     for j in 0..n {
         d[j] = v[(n - 1) * n + j];
@@ -159,8 +141,6 @@ fn tridiagonalize(v: &mut [f64], d: &mut [f64], e: &mut [f64], n: usize) {
     e[0] = 0.0;
 }
 
-/// The implicit QL method on the tridiagonal (`d`, `e`), rotating the rows of `w` (the
-/// transposed transformation) into eigenvectors.
 fn diagonalize(w: &mut [f64], d: &mut [f64], e: &mut [f64], n: usize) -> Result<(), String> {
     for i in 1..n {
         e[i - 1] = e[i];
@@ -246,7 +226,6 @@ fn diagonalize(w: &mut [f64], d: &mut [f64], e: &mut [f64], n: usize) -> Result<
     Ok(())
 }
 
-/// Eigenvalues ascending, their rows of `w` with them.
 fn sort(w: &mut [f64], d: &mut [f64], n: usize) {
     for i in 0..n.saturating_sub(1) {
         let mut k = i;

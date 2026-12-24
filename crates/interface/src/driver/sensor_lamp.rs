@@ -1,4 +1,3 @@
-//! Wire a proximity sensor to a lamp and compare the driven and constant lenses.
 mod housing;
 use super::action_binding::controller;
 use crate::store::{ComponentKinds, Entry};
@@ -354,8 +353,6 @@ fn sense(
         ],
     )
 }
-/// Run the same event forms as the placed item. Check the ECAD movement
-/// signal at the chosen time and the Schmitt receiver on both sides of its band.
 pub(super) fn sample(
     ns: u64,
 ) -> Result<Vec<lince_network_solver::domains::fixtures::Reading>, lince_network_solver::Error> {

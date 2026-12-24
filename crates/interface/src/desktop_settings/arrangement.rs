@@ -1,22 +1,3 @@
-//! What the display editor asks about the displays together (`model::DisplayAction`; the old
-//! display page's Identify, Test, Preview, Keep and Revert).
-//!
-//! - **Identify** asks the Stage thread which displays are on and which workspace each shows,
-//!   and Content puts a label on each for a few seconds (`lince_desktop_settings::identify`). No
-//!   display host is asked to change anything.
-//! - **Test** asks the Stage whether the arrangement could be shown: the checks a preview makes
-//!   before it asks the host anything. No display changes.
-//! - **Preview** shows the arrangement on every display at once. The Stage arms one deadline
-//!   before it asks the host for the first change, and its own tick puts every display back as
-//!   it was unless "Keep arrangement" comes in time (stage DS-133). This module holds no timer.
-//! - **Keep** keeps what is previewed, then saves each display's scale, place and adaptive sync
-//!   (`park.json`, `outputs.<name>`), which the host is given again at start. A mode, a display
-//!   turned off and a turned picture are **never** saved and never given to a host at start:
-//!   kept, they last until the session ends.
-//! - **Revert** puts every display back now.
-//!
-//! Each answer is the Displays section's status line.
-
 use std::rc::Rc;
 
 use lince_content::world::World;
@@ -26,15 +7,9 @@ use serde_json::{Value, json};
 
 use super::{Answer, Doc, Installed, StageJob, StageSide, park, put, set, work};
 
-/// What a run with no Stage thread to ask is told.
 const NO_HOST: &str = "The displays need a running display host.";
-/// What "Keep arrangement" says once the choices are saved.
 const KEPT: &str = "Kept. Each display's scale, position and adaptive sync are saved; a mode, a display turned off and a turned picture last until the session ends.";
 
-/// Sets, among the displays' saved choices, what the kept arrangement holds for each display
-/// that stays on: its scale, its place and adaptive sync. A display's saved magnification and
-/// every key this module does not write stay as they are. Nothing of a mode, of a display turned
-/// off or of a turn is written.
 fn put_choices(doc: &mut Doc, heads: &[model::Head]) {
     let mut outputs = doc
         .get("outputs")
@@ -77,13 +52,10 @@ fn put_choices(doc: &mut Doc, heads: &[model::Head]) {
     put(doc, "outputs", outputs);
 }
 
-/// How many seconds a previewed arrangement shows.
 fn trial_seconds() -> u64 {
     lince_stage::stage::displays::ARRANGEMENT_TRIAL_NS / 1_000_000_000
 }
 
-/// The Stage owns the trial. Neither the editor nor a delegated caller
-/// starts a second clock or persists anything before confirmation.
 pub(crate) enum Effect {
     Identified(Vec<lince_desktop_settings::identify::Identified>),
     Tested(usize),
@@ -147,7 +119,6 @@ pub(crate) fn enqueue(w: &World, job: StageJob) -> Result<(), String> {
     adder.desktop(job).then_some(()).ok_or_else(|| NO_HOST.into())
 }
 
-/// Carries out what the editor asked about the displays together.
 pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, action: DisplayAction) {
     let poster = w.poster();
     let job: StageJob = Box::new(move |stage| {

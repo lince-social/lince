@@ -1,10 +1,3 @@
-//! The Todo (`05ah`), with the design's changes (`05u` #31, `05f` §8): one continuous list in
-//! which only the rows in view exist, and edits shown at once (a completed task leaves the list
-//! at once; a refusal brings it back with its reason). Its view state is kept apart from its rows,
-//! per item ([`TodoStore`]): it survives the item being released and rebuilt, and it is what the
-//! workspace saves (#34). Its query belongs to the item: paused while the item has no rows, ended
-//! when the Todo is closed.
-
 use crate::parts;
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
 use lince_content::list::{ListDef, RowBuilder};
@@ -19,21 +12,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The focus queue when no Protein is named (`05ah` #8).
 pub const FOCUS_QUEUE: &str =
     "focus queue: plain Records with quantity below zero, prerequisites first, then by creation";
-/// The operations the Todo reports, which the tutorial may ask for or forbid (`05ah` #35).
 pub const OP_COMPLETE: &str = "complete a task";
 pub const OP_UNDO: &str = "undo a task";
-/// The longest Protein reference, in bytes (`05ah` #9).
 pub const MAX_PROTEIN_BYTES: usize = 1024;
-/// How much of a body a row shows, in characters (`05ah` #14).
 pub const BODY_CHARS: usize = 1000;
 
-/// Previous and Next move the selection this many tasks (the old page).
 const PAGE: u32 = 40;
-/// An entry's padding and estimated height (its buttons' line, a gap and its 12 px line, padded),
-/// and the text of the list's message when it has no rows (16 px).
 const ENTRY_PAD: f32 = 6.0;
 const ENTRY_H: f32 = 2.0 * ENTRY_PAD + parts::BUTTON_MIN_H + parts::GAP + parts::STATUS * 1.2;
 const EMPTY_TEXT: f32 = 16.0;
@@ -41,40 +27,28 @@ const CONNECTING: &str = "Connecting to the focus queue…";
 const LOADING: &str = "Loading tasks…";
 const LIVE: &str = "Live · j/k or arrows select; Enter or Space completes";
 
-/// The Todo's settings, saved with the workspace (`05ah` #34).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct TodoDef {
     pub sub: SubId,
-    /// A saved Protein's name, slug or uid; empty: the focus queue.
     pub protein: Arc<str>,
     pub show_ids: bool,
-    /// The unsent text of "New task".
     pub new_task: Arc<str>,
 }
 
-/// What a Todo keeps apart from its rows (`05ah` step 2).
 struct Kept {
     sub: SubId,
-    /// The Protein the query uses; empty: the focus queue.
     protein: Signal<Arc<str>>,
     show_ids: Signal<bool>,
-    /// The selected position, and the Record there: the selection follows its task through new
-    /// results, and keeps its position when the task is gone (#24).
     selected: Signal<u32>,
     selected_rec: Cell<Option<RecordId>>,
-    /// A message for the status line; empty: the save state of the last change, or the query's.
     status: Signal<Arc<str>>,
-    /// The last edit made here; its save state is the status while no message replaces it.
     last_change: Signal<Option<(RecordId, FieldId)>>,
-    /// Remembered completions: (Record, quantity before), at most 100 (#30).
     completions: RefCell<Vec<(RecordId, Value)>>,
-    /// The two fields' text while the item has no rows; the two fields while it has.
     protein_text: RefCell<Arc<str>>,
     new_task: RefCell<Arc<str>>,
     fields: Cell<Option<(NodeIdx, NodeIdx)>>,
 }
 
-/// The Todos' kept state, by item, outside every item's scope.
 #[derive(Default)]
 pub struct TodoStore {
     kept: PerItem<Kept>,
@@ -97,8 +71,6 @@ impl TodoStore {
         })
     }
 
-    /// The settings to save with the workspace (#34): the Protein name, the ids toggle and the
-    /// unsent text of "New task" (from the fields while the item has rows).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<TodoDef> {
         let k = self.kept.get(w, item)?;
         let live = k.fields.get();
@@ -115,13 +87,11 @@ impl TodoStore {
         })
     }
 
-    /// The Todo was closed: its kept state goes with it.
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.kept.forget(w, item);
     }
 }
 
-/// One build of a Todo: its kept state and what its rows derive from the query.
 struct State {
     k: Rc<Kept>,
     item: ItemId,
@@ -169,7 +139,6 @@ fn title_of(w: &mut World, r: RecordId) -> Arc<str> {
     format!("#{r}").into()
 }
 
-/// The checks of #27, then quantity = 0, shown at once (#25, #26).
 fn complete(w: &mut World, st: &State, rec: Option<RecordId>) {
     let k = &st.k;
     if !w.operation_allowed(OP_COMPLETE) {
@@ -211,7 +180,6 @@ fn complete(w: &mut World, st: &State, rec: Option<RecordId>) {
     w.report_operation(st.item, OP_COMPLETE);
 }
 
-/// "Undo completion" (#30).
 fn undo(w: &mut World, st: &State) {
     let k = &st.k;
     if !w.operation_allowed(OP_UNDO) {
@@ -229,8 +197,6 @@ fn undo(w: &mut World, st: &State) {
     }
 }
 
-/// "Use Protein" and "Refresh" start the query again: "Loading tasks…", an empty list, the
-/// selection back at the first row (#11).
 fn restart(w: &mut World, st: &State) {
     let k = &st.k;
     say(w, k, LOADING);
@@ -247,13 +213,10 @@ fn select(w: &mut World, st: &State, open: &[(RowKey, RecordId)], i: u32) {
     st.k.selected_rec.set(open.get(i as usize).map(|x| x.1));
 }
 
-/// The builder of a Todo item, with its own kept state.
 pub fn todo(def: TodoDef) -> Builder {
     todo_in(def, Rc::new(TodoStore::default()))
 }
 
-/// The builder of a Todo item whose kept state lives in `store` (the Program reads the settings
-/// to save from it, [`TodoStore::settings`]).
 pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let k = store.kept(w, item, &def);

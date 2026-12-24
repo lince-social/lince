@@ -1,4 +1,3 @@
-//! A trigger–predicate–timer–state–action fragment lowered to the shared typed form.
 use super::*;
 use lince_kernel::{
     Activity, End, Form, Port, PortId, Quantity, Stepping, Ty, Value as V, check,

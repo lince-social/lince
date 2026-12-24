@@ -1,4 +1,3 @@
-//! Values here are the synthetic millimetre readings from Ailuros 20.
 use lince_ailuros_package::{Limits, Role, read::Archive};
 use lince_ailuros_project::{
     acceptance::{Limit, campaign::*},

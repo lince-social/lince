@@ -1,14 +1,3 @@
-//! The wire model for simulation events, evidence, and reports.
-//!
-//! [Events](Event) record an observation and its cause at virtual time. Quantities
-//! pair an exact decimal with its unit, and [rule occurrences](RuleOccurrence)
-//! identify scheduled actions independently of when the simulation observes them.
-//!
-//! Checks use a [Predicate] to evaluate the observations, with [Coverage] stating
-//! where the check ran and a [Finding] retaining evidence for a failure. A [Result]
-//! combines those checks with the run's [Verdict] and [Stop]. [ReplayStatus] records
-//! whether another execution reproduced that evidence.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

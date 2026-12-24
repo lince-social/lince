@@ -1,7 +1,3 @@
-//! A branch of an authored revolute relation. The teaching dynamics are an
-//! explicit idealization. The placement, joint axis, stops and starting angle
-//! come from the selected relation. No attachment is added to the document.
-
 use super::{
     Access, Command, Decision, Effect, Host, Limits, MS, Motion, Pendulum, Policy, Reading, Reason,
     Receipt, Reply, Request, Rights, SwingClock, Welcome, Window, decode, encode,
@@ -154,8 +150,6 @@ struct Saved {
 }
 
 impl Hinge {
-    /// The host supplies the grant revision and authorized freedoms from the
-    /// current selection. Nested paths need their own physical adapter.
     pub fn bind(
         doc: &Document,
         target: &Occurrence,
@@ -237,9 +231,6 @@ impl Hinge {
         Ok(current)
     }
 
-    /// Local reauthorization of the selected, unchanged relation. Switching
-    /// roles cancels the old controller's pending torque, preserving the pose,
-    /// velocity, spent work and cooldown. Reset is a separate operation.
     pub fn switch(
         &mut self,
         doc: &Document,
@@ -376,7 +367,6 @@ impl Hinge {
         self.act(doc, grant, decision)
     }
 
-    /// Wall expiration is available even with the simulation paused.
     pub fn expire(&mut self, elapsed_ns: u64) -> Option<Receipt> {
         let result = self.host.expire(self.clock.now(), elapsed_ns);
         if !self.host.active() {
@@ -444,7 +434,6 @@ impl Hinge {
         self.hold = None;
     }
 
-    /// Re-resolve the local coordinate at the native adoption boundary.
     pub fn checked_angle(&self, doc: &Document) -> Result<f64, &'static str> {
         if self.freedom == Freedom::Observe
             || resolve(doc, self.placement, &self.joint)?.1 != self.access().reads
@@ -454,7 +443,6 @@ impl Hinge {
         Ok(self.clock.motion().angle)
     }
 
-    /// Prepare a guarded edit. It does not publish the branch or grant an edit.
     pub fn pose(&self, doc: &Document) -> Result<Vec<DocOp>, &'static str> {
         relation::pose(
             doc,
@@ -478,8 +466,6 @@ impl Hinge {
         )
     }
 
-    /// Resume a trusted local capture under the same grant revision. An import
-    /// must call reopen_authorized with an independently checked ceiling.
     pub fn reopen(doc: &Document, grant: u64, bytes: &[u8]) -> Result<Self, &'static str> {
         let saved: Saved = decode(b"HINGE001", bytes)?;
         if grant != saved.host.access().grant {

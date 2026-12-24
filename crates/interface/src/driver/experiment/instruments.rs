@@ -1,36 +1,3 @@
-//! Instruments on the selected schematic (Ailuros 13, "Make the probes, scope, spectrum,
-//! triggers, sweeps and assertions in `lince-network-instruments` available from the selected
-//! schematic. Compare ideal observation with a meter of known input resistance. Store the
-//! stimuli, model choices, simulation clock, tolerances and results with the circuit
-//! revision.").
-//!
-//! | Sentence | Where |
-//! | --- | --- |
-//! | Probes | [`Instruments::add_voltage_probe`] (between two terminals of the sheet, or one and the reference; ideal, or a meter of stated input resistance) and [`Instruments::add_current_probe`] (through a two-terminal part or a source of these instruments), each a `lince_network_instruments::Probe` on the compiled design ([`Instruments::build`]) |
-//! | Scope and triggers | [`Instruments::set_scope`]: channels, the probe the trigger watches, a rising or falling edge (located by the solver on a voltage against the reference) or a level, the sample period, samples before and after the trigger and the window; recorded by a `Bench` capture on the same circuit with the same stimuli ([`scope`]) |
-//! | Spectrum | [`Instruments::set_spectrum`]: one channel of the finished capture through `lince_network_instruments::spectrum::analyse` |
-//! | Sweeps | [`Instruments::set_sweep`]: one part's or source's parameter over listed values, each a candidate run of the `Experiment` |
-//! | Assertions | [`Instruments::add_assertion`]: a value at a time, a range over a span, a crossing at a time, each decided against [`Instruments::set_tolerances`] |
-//! | Stimuli | [`Instruments::add_stimulus`] and [`Instruments::add_source`]: a value for the whole trial, a change at a time, or values stepped through at a period; sources of the experiment's own, never drawn on the sheet |
-//! | Ideal against a meter | [`Instruments::run`]: every run again with each meter made ideal, and per meter the largest difference it makes and when; the scope's trigger time with and without the meters |
-//! | Stored with the circuit revision | [`keep`]: the recipe ([`recipe_path`], a source), the `lince-network-instruments` experiment as it saves itself ([`experiment_path`]: the stimuli as overrides and a timeline, the model choices, the simulation clock, the tolerances, the circuit revision and fingerprint it ran on and its recorded digest) and the results ([`results_path`]), both derived from the recipe and every sheet the design is read from |
-//!
-//! **One circuit for every instrument.** The design is compiled once at the chosen reference and
-//! temperature ([`compile_with`]), the experiment's sources added there, so the design check,
-//! the solve group, the probes, the scope and the sweep all see the same parts. A part with no
-//! model on the solved circuit leaves nothing solved and says why.
-//!
-//! **A result answers its inputs.** [`Record`] names the design digest, the recipe digest and the
-//! circuit revision; it is said stale once either input moves ([`Record::stale`]), and a run on
-//! the same revision says whether it reproduced the digest the saved experiment recorded.
-//!
-//! In the Castle: `New instruments` (at the typed `Reference terminal` and `Temperature`),
-//! `Add instrument source`, `Add voltage probe`, `Add current probe`, `Remove instrument`, `Add
-//! stimulus`, `Clear stimuli`, `Set clock`, `Set tolerances`, `Set scope`, `Clear scope`, `Set
-//! spectrum`, `Set sweep`, `Clear sweep`, `Add assertion`, `Clear assertions` and `Run
-//! instruments`, with their inputs ([`controls`]); the values `Instrument setup`, `Instrument
-//! results`, `Instrument loading`, `Instrument scope` and `Instrument spectrum` ([`values`]).
-
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -59,57 +26,40 @@ use super::selected::{PRODUCER, Sheet, Terminal, finish, quantity};
 use super::study::{model_gaps, temperature};
 use crate::driver::ailuros_project::Shared;
 
-/// The schema of a saved instrument recipe.
 pub const SCHEMA: &str = "ailuros.circuit-instruments/1";
-/// The schema of a kept result.
 pub const RECORD_SCHEMA: &str = "ailuros.circuit-instruments-results/2";
-/// The solver authority of the scope's group.
 pub(super) const AUTHORITY: u64 = 133;
 
-/// The recipe's package path: a source.
 pub fn recipe_path(id: &str) -> String {
     format!("experiments/{id}.instruments.json")
 }
 
-/// The package path of the `lince-network-instruments` experiment as it saved itself.
 pub fn experiment_path(id: &str) -> String {
     format!("experiments/{id}.instruments.experiment.txt")
 }
 
-/// The package path of the kept results.
 pub fn results_path(id: &str) -> String {
     format!("experiments/{id}.instruments.results.json")
 }
 
-/// A voltage source of the experiment's own, from a terminal to the reference. It is never drawn
-/// on the sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Supply {
-    /// Its name, which stimuli, sweeps and current probes use.
     pub name: String,
-    /// The terminal its positive lead is on.
     pub plus: Terminal,
-    /// Its output, volts.
     pub volts: f64,
 }
 
-/// What a probe observes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Observe {
-    /// The voltage of `plus` against `minus`, or against the reference with none; an ideal
-    /// observer, or a meter of `input_ohms` input resistance.
     Voltage {
         plus: Terminal,
         minus: Option<Terminal>,
         input_ohms: Option<f64>,
     },
-    /// The current through a two-terminal part or a source of these instruments, from its first
-    /// terminal to its second.
     Current { target: String },
 }
 
-/// A probe by name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProbeSpec {
@@ -117,21 +67,16 @@ pub struct ProbeSpec {
     pub on: Observe,
 }
 
-/// A stimulus: a parameter of a part or a source for the whole trial (`at_ns` none), changed at
-/// a time, or stepped through `values` every `every_ns` from `at_ns` to the stop time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stimulus {
     pub target: String,
-    /// The parameter's word, such as `volts` or `ohms`.
     pub parameter: String,
-    /// In the parameter's SI unit.
     pub values: Vec<f64>,
     pub at_ns: Option<u64>,
     pub every_ns: Option<u64>,
 }
 
-/// A sweep: one parameter of a part or a source over listed values.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SweepSpec {
@@ -140,7 +85,6 @@ pub struct SweepSpec {
     pub values: Vec<f64>,
 }
 
-/// What an assertion expects of a probe, in the probe's unit.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Check {
     At {
@@ -160,7 +104,6 @@ pub enum Check {
     },
 }
 
-/// An assertion on a probe by name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Expect {
@@ -168,8 +111,6 @@ pub struct Expect {
     pub check: Check,
 }
 
-/// The simulation clock: the sample period and stop time of every run, where its zero sits on the
-/// project's shared clock and the tick every time lands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClockSpec {
@@ -179,8 +120,6 @@ pub struct ClockSpec {
     pub tick_ns: u64,
 }
 
-/// How close is close enough: in the observation's unit, as a fraction of the expected value, and
-/// for a crossing's time.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToleranceSpec {
@@ -189,7 +128,6 @@ pub struct ToleranceSpec {
     pub time_ns: u64,
 }
 
-/// What starts the scope's record.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum TriggerSpec {
     Rising(f64),
@@ -198,45 +136,32 @@ pub enum TriggerSpec {
     Below(f64),
 }
 
-/// The scope.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScopeSpec {
-    /// The probes recorded, by name.
     pub channels: Vec<String>,
-    /// The probe the trigger watches.
     pub source: String,
     pub trigger: TriggerSpec,
     pub period_ns: u64,
-    /// Samples kept before the trigger.
     pub before: usize,
-    /// Samples taken after the trigger sample.
     pub after: usize,
-    /// How long the scope waits armed for its trigger.
     pub window_ns: u64,
 }
 
-/// The spectrum of one scope channel.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpectrumSpec {
     pub channel: String,
-    /// A periodic Hann window; otherwise rectangular.
     pub hann: bool,
 }
 
-/// The editable recipe of the instruments on the project's sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Instruments {
-    /// Always [`SCHEMA`].
     pub schema: String,
     pub id: String,
-    /// The root sheet's package path.
     pub sheet: String,
-    /// Node 0 of every run.
     pub reference: Terminal,
-    /// The temperature every characterized part is evaluated at, as typed.
     pub temperature: String,
     pub sources: Vec<Supply>,
     pub probes: Vec<ProbeSpec>,
@@ -249,33 +174,22 @@ pub struct Instruments {
     pub spectrum: Option<SpectrumSpec>,
 }
 
-/// The instruments built on the compiled design.
 pub struct Built {
-    /// The design compiled at the reference and temperature, the sources included.
     pub compiled: Compiled,
-    /// The solve group the probes read, as a revision of `lince-network-instruments`.
     pub revision: Revision,
-    /// Probes, stimuli, sweep, assertions, tolerances, clock and model choices.
     pub experiment: Experiment,
-    /// The scope's setup, channels and trigger source by probe index.
     pub scope: Option<Setup>,
-    /// The spectrum's channel by probe index, and its window.
     pub spectrum: Option<(usize, Window)>,
-    /// The sheet it was built from.
     pub sheet: String,
-    /// The sources of these instruments, by name, as elements of the solved circuit.
     pub sources: Vec<(String, ElementId)>,
 }
 
 impl Built {
-    /// A part or a source by its name: one two-terminal element of the solved circuit.
     pub fn target(&self, name: &str) -> Result<ElementId, String> {
         target_in(&self.compiled, &self.sources, &self.revision, &self.sheet, name)
     }
 }
 
-/// A part of `compiled` or a source of `added` by its name: one two-terminal element of the
-/// solved circuit `revision`.
 fn target_in(
     compiled: &Compiled,
     added: &[(String, ElementId)],
@@ -319,20 +233,13 @@ fn target_in(
     }
 }
 
-/// One run of the instruments.
 pub struct Ran {
     pub built: Built,
-    /// Every candidate with the probes as declared.
     pub results: Results,
-    /// The same with every meter made ideal; `None` when every probe is ideal.
     pub ideal: Option<Results>,
-    /// Each candidate's readings and measurements. Retain summaries, never one
-    /// live scope buffer per swept value.
     pub runs: Vec<RunRecord>,
 }
 
-/// A name a builder gives a probe or a source: it is saved in the experiment's text, so it is
-/// one word.
 fn plain_name(text: &str, what: &str) -> Result<String, String> {
     let name = text.trim();
     if name.is_empty()
@@ -347,7 +254,6 @@ fn plain_name(text: &str, what: &str) -> Result<String, String> {
     Ok(name.to_owned())
 }
 
-/// A typed time in whole nanoseconds.
 fn ns(text: &str) -> Result<u64, String> {
     let seconds = quantity(text, "s")?;
     let nanoseconds = (seconds * 1e9).round();
@@ -357,7 +263,6 @@ fn ns(text: &str) -> Result<u64, String> {
     Ok(nanoseconds as u64)
 }
 
-/// A typed time, or `None` when nothing is typed.
 fn maybe_ns(text: &str) -> Result<Option<u64>, String> {
     if text.trim().is_empty() {
         Ok(None)
@@ -366,14 +271,12 @@ fn maybe_ns(text: &str) -> Result<Option<u64>, String> {
     }
 }
 
-/// A count of samples.
 fn count(text: &str, what: &str) -> Result<usize, String> {
     text.trim()
         .parse()
         .map_err(|_| format!("{} is not a count of {what}", text.trim()))
 }
 
-/// A typed list of values in `unit`, separated by commas.
 fn list(text: &str, unit: &str) -> Result<Vec<f64>, String> {
     let values: Vec<f64> = text
         .split(',')
@@ -386,7 +289,6 @@ fn list(text: &str, unit: &str) -> Result<Vec<f64>, String> {
     Ok(values)
 }
 
-/// A parameter by its word.
 pub(super) fn parameter_of(word: &str) -> Result<Parameter, String> {
     let word = word.trim();
     Parameter::ALL
@@ -398,12 +300,10 @@ pub(super) fn parameter_of(word: &str) -> Result<Parameter, String> {
         })
 }
 
-/// A time as the builder reads it.
 pub(super) fn time(ns: u64) -> String {
     format!("{} µs", ns as f64 / 1e3)
 }
 
-/// A terminal as the builder reads it, or that it left the sheet.
 fn shown(sheet: &Sheet, terminal: &Terminal) -> String {
     if sheet.has(terminal) {
         sheet.display(terminal)
@@ -412,7 +312,6 @@ fn shown(sheet: &Sheet, terminal: &Terminal) -> String {
     }
 }
 
-/// A typed trigger: `rising 1 V`, `falling 1 V`, `above 1 V` or `below 1 V`, in `unit`.
 fn trigger_of(text: &str, unit: &str) -> Result<TriggerSpec, String> {
     let form = || {
         format!(
@@ -431,8 +330,6 @@ fn trigger_of(text: &str, unit: &str) -> Result<TriggerSpec, String> {
     })
 }
 
-/// A typed assertion in `unit`: `at 1 ms is 2.5 V`, `within 1 ms to 4 ms between 1 V and 2 V`,
-/// `rises through 1.25 V at 450 µs` or `falls through 1.25 V at 450 µs`.
 fn check_of(text: &str, unit: &str) -> Result<Check, String> {
     let typed = text.trim();
     let form = || {
@@ -483,7 +380,6 @@ fn check_of(text: &str, unit: &str) -> Result<Check, String> {
 }
 
 impl Check {
-    /// The assertion as the builder reads it.
     fn said(&self, unit: &str) -> String {
         match *self {
             Check::At { at_ns, expected } => format!("at {} is {expected} {unit}", time(at_ns)),
@@ -511,8 +407,6 @@ impl Check {
 }
 
 impl Instruments {
-    /// Fresh instruments on `sheet` at `reference`, with the default clock and tolerances and
-    /// nothing attached yet.
     pub fn new(id: &str, sheet: &Sheet, reference: Terminal, temperature: &str) -> Instruments {
         Instruments {
             schema: SCHEMA.to_owned(),
@@ -541,13 +435,11 @@ impl Instruments {
         }
     }
 
-    /// The recipe's bytes.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
         serde_json::to_vec_pretty(self)
             .map_err(|e| format!("the instruments could not be written: {e}"))
     }
 
-    /// A recipe read back. Another schema is refused, never guessed at.
     pub fn read(bytes: &[u8]) -> Result<Instruments, String> {
         let read: Instruments = serde_json::from_slice(bytes)
             .map_err(|e| format!("the instruments could not be read: {e}"))?;
@@ -565,7 +457,6 @@ impl Instruments {
             .ok_or_else(|| format!("there is no probe named {name}"))
     }
 
-    /// The assertion of index `i` as the builder reads it: its probe and its check.
     pub(super) fn assertion(&self, i: usize) -> Option<String> {
         let a = self.assertions.get(i)?;
         Some(format!(
@@ -586,7 +477,6 @@ impl Instruments {
         self.probes.iter().any(|p| p.name == name) || self.sources.iter().any(|s| s.name == name)
     }
 
-    /// A voltage source of the experiment's own on `terminal`, against the reference.
     pub fn add_source(
         &mut self,
         sheet: &Sheet,
@@ -613,8 +503,6 @@ impl Instruments {
         Ok(said)
     }
 
-    /// A voltage probe at `plus` against `minus` (the reference when empty), ideal or with a
-    /// typed input resistance.
     pub fn add_voltage_probe(
         &mut self,
         sheet: &Sheet,
@@ -664,7 +552,6 @@ impl Instruments {
         Ok(said)
     }
 
-    /// A current probe through a two-terminal part or a source of these instruments.
     pub fn add_current_probe(&mut self, name: &str, target: &str) -> Result<String, String> {
         let name = plain_name(name, "a probe's name")?;
         if self.named(&name) {
@@ -686,7 +573,6 @@ impl Instruments {
         Ok(said)
     }
 
-    /// Remove a probe or a source, unless something still reads it.
     pub fn remove(&mut self, name: &str) -> Result<String, String> {
         let name = name.trim();
         let mut users = Vec::new();
@@ -726,8 +612,6 @@ impl Instruments {
         Err(format!("there is no probe or source named {name}"))
     }
 
-    /// A stimulus on a part or a source: one value for the whole trial (no time), one change at
-    /// a time, or several values stepped through at a period from a time.
     pub fn add_stimulus(
         &mut self,
         target: &str,
@@ -797,7 +681,6 @@ impl Instruments {
         Ok(said)
     }
 
-    /// The simulation clock.
     pub fn set_clock(
         &mut self,
         period: &str,
@@ -826,8 +709,6 @@ impl Instruments {
         Ok(format!("clock: {}", clock_line(&clock)))
     }
 
-    /// The tolerances: in the observation's unit (V or A), relative as a percentage, and for a
-    /// crossing's time.
     pub fn set_tolerances(
         &mut self,
         value: &str,
@@ -860,9 +741,6 @@ impl Instruments {
         Ok(format!("tolerances: {}", tolerance_line(&tolerances)))
     }
 
-    /// The scope: channels by probe name (comma separated), the probe the trigger watches (the
-    /// first channel when empty), the trigger, the sample period, samples before and after the
-    /// trigger and the window it waits armed.
     #[allow(
         clippy::too_many_arguments,
         reason = "one argument per input of the Set scope row, each parsed here"
@@ -917,7 +795,6 @@ impl Instruments {
         Ok(said)
     }
 
-    /// The spectrum of one scope channel, through a rectangular or periodic Hann window.
     pub fn set_spectrum(&mut self, channel: &str, window: &str) -> Result<String, String> {
         let scope = self
             .scope
@@ -941,7 +818,6 @@ impl Instruments {
         Ok(said)
     }
 
-    /// A sweep of a part's or a source's parameter over typed values, separated by commas.
     pub fn set_sweep(
         &mut self,
         target: &str,
@@ -971,7 +847,6 @@ impl Instruments {
         Ok(said)
     }
 
-    /// An assertion on a probe, typed in the probe's unit.
     pub fn add_assertion(&mut self, probe: &str, text: &str) -> Result<String, String> {
         let probe = probe.trim().to_owned();
         let unit = self.unit_of(&probe)?;
@@ -981,7 +856,6 @@ impl Instruments {
         Ok(said)
     }
 
-    /// The recipe in lines, as the builder reads it.
     pub fn lines(&self, sheet: &Sheet) -> Vec<String> {
         let mut out = vec![format!(
             "{} · reference {} · {}",
@@ -1039,10 +913,6 @@ impl Instruments {
         out
     }
 
-    /// The instruments on the design as it stands: compiled at the reference and temperature
-    /// with the sources added, the solve group as a revision, and the probes, stimuli, sweep,
-    /// assertions, tolerances, clock and model choices as a `lince-network-instruments`
-    /// experiment on it.
     pub fn build(&self, sheet: &Sheet) -> Result<Built, String> {
         match self.assemble(sheet)? {
             Ok(built) => Ok(built),
@@ -1050,8 +920,6 @@ impl Instruments {
         }
     }
 
-    /// [`Instruments::build`], or the compiled design when it solves nothing: its `unsolved`
-    /// says why, a part with no model on the solved circuit among them.
     pub fn assemble(&self, sheet: &Sheet) -> Result<Result<Built, Box<Compiled>>, String> {
         if sheet.path != self.sheet {
             return Err(format!(
@@ -1355,9 +1223,6 @@ impl Instruments {
         }))
     }
 
-    /// Build and run: every candidate of the sweep with its assertions, the same with every meter
-    /// made ideal, the scope with and without the meters, and the spectrum of its record. The
-    /// experiment keeps the digest of what it recorded.
     pub fn run(&self, sheet: &Sheet) -> Result<Ran, String> {
         let mut built = self.build(sheet)?;
         built
@@ -1499,13 +1364,6 @@ fn spectrum_line(s: &SpectrumSpec) -> String {
     )
 }
 
-/// The scope's record: a `Bench` on the same swept candidate as the assertions, `probes`
-/// attached in order (a meter's input resistance entering the circuit), armed with `setup` and
-/// advanced to the stop time with the experiment's timeline applied, each change on the next
-/// microstep after a sample due at its time, as the experiment's own runs apply it.
-///
-/// With `cancel`, the bench advances one sample period at a time and stops where `cancel` first
-/// says so, its capture as far as it got; without, it advances from change to change.
 pub(super) fn scope(
     circuit: CandidateCircuit,
     experiment: &Experiment,
@@ -1559,18 +1417,14 @@ pub(super) fn scope(
         .ok_or_else(|| "the scope recorded nothing".to_owned())
 }
 
-/// One assertion's verdict on one run.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerdictRecord {
     pub assertion: String,
-    /// `pass`, `fail`, `missing`, `incomplete` or `unsupported`.
     pub word: String,
-    /// The value observed, or the crossing's time in ns.
     pub observed: Option<f64>,
 }
 
-/// A probe's reading at a time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reading {
@@ -1580,24 +1434,18 @@ pub struct Reading {
     pub unit: String,
 }
 
-/// One candidate's run.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunRecord {
-    /// The swept value; `None` without a sweep.
     pub candidate: Option<f64>,
-    /// It reached the stop time and met every assertion.
     pub passed: bool,
-    /// Why it stopped early.
     pub stop: Option<String>,
     pub verdicts: Vec<VerdictRecord>,
-    /// Every probe at the last sample.
     pub end: Vec<Reading>,
     pub scope: Option<ScopeRecord>,
     pub spectrum: Option<Result<SpectrumRecord, String>>,
 }
 
-/// What one meter changes: its reading and the ideal one where they differ most.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoadingRecord {
@@ -1608,12 +1456,10 @@ pub struct LoadingRecord {
     pub ideal: f64,
     pub loaded: f64,
     pub unit: String,
-    /// The scope's trigger with every meter ideal, and as declared.
     pub ideal_trigger_ns: Option<u64>,
     pub loaded_trigger_ns: Option<u64>,
 }
 
-/// What one scope channel measured over the whole record.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Measured {
@@ -1627,21 +1473,17 @@ pub struct Measured {
     pub unit: String,
 }
 
-/// The scope's record.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScopeRecord {
-    /// `done`, `armed`, `triggered`, `timed out` or why the solver stopped.
     pub phase: String,
     pub trigger_ns: Option<u64>,
-    /// Trigger on this same candidate with all meters made ideal.
     pub ideal_trigger_ns: Option<u64>,
     pub samples: usize,
     pub events: usize,
     pub channels: Vec<Measured>,
 }
 
-/// The spectrum of a scope channel.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpectrumRecord {
@@ -1649,19 +1491,14 @@ pub struct SpectrumRecord {
     pub window: String,
     pub rate_hz: f64,
     pub bin_hz: f64,
-    /// The one-sided amplitude at 0 Hz.
     pub dc: f64,
-    /// The largest bin above 0 Hz: its frequency and amplitude.
     pub peak_hz: f64,
     pub peak: f64,
 }
 
-/// A run kept with everything it answers: the design and recipe digests, the circuit revision,
-/// the experiment's fingerprint and its results' digest.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
-    /// Always [`RECORD_SCHEMA`].
     pub schema: String,
     pub id: String,
     pub sheet: String,
@@ -1671,8 +1508,6 @@ pub struct Record {
     pub circuit_fingerprint: String,
     pub experiment_fingerprint: String,
     pub digest: String,
-    /// Whether the run reproduced the digest the saved experiment recorded on the same revision;
-    /// `None` when there was none to compare with.
     pub reproduced: Option<bool>,
     pub clock: String,
     pub tolerances: String,
@@ -1683,7 +1518,6 @@ pub struct Record {
     pub loading: Vec<LoadingRecord>,
 }
 
-/// Each candidate's run as kept: its verdicts by assertion, and every probe at its last sample.
 pub(super) fn run_records(
     setup: &Instruments,
     probes: &[Probe],
@@ -1732,7 +1566,6 @@ pub(super) fn run_records(
         .collect()
 }
 
-/// A capture as kept: its phase, its trigger, and each channel measured over the whole record.
 pub(super) fn scope_record(c: &Capture, probes: &[Probe]) -> ScopeRecord {
     let setup = c.setup();
     let before = i64::try_from(setup.pre as u64 * setup.period_ns).unwrap_or(i64::MAX);
@@ -1894,7 +1727,6 @@ impl Record {
         }
     }
 
-    /// Why this record no longer answers the project, or `None` while it does.
     pub fn stale(&self, session: &Session) -> Option<String> {
         let now = Sheet::of(session).map(|s| s.digest).ok();
         if now.as_deref() != Some(self.sheet_digest.as_str()) {
@@ -1910,7 +1742,6 @@ impl Record {
         None
     }
 
-    /// The runs in one line: the circuit revision, the digest and each candidate's verdicts.
     pub fn results_line(&self) -> String {
         let mut out = vec![format!(
             "circuit revision {} ({}) · results {}{}",
@@ -1960,7 +1791,6 @@ impl Record {
         out.join(" · ")
     }
 
-    /// Each meter against an ideal observer.
     pub fn loading_line(&self) -> String {
         if self.loading.is_empty() {
             return "every probe is ideal; give a probe an input resistance to compare".to_owned();
@@ -2010,7 +1840,6 @@ impl Record {
             .join(" · ")
     }
 
-    /// One scope record per candidate in sweep order.
     pub fn scope_line(&self) -> String {
         if self.runs.iter().all(|run| run.scope.is_none()) {
             return "no scope set".to_owned();
@@ -2018,7 +1847,6 @@ impl Record {
         self.readings(RunRecord::scope_line)
     }
 
-    /// Keep failures alongside the spectra of the other candidates.
     pub fn spectrum_line(&self) -> String {
         if self.runs.iter().all(|run| run.spectrum.is_none()) {
             return "no spectrum set".to_owned();
@@ -2078,7 +1906,6 @@ impl RunRecord {
     }
 }
 
-/// The ids of every instrument recipe the project carries, in path order.
 pub fn ids(session: &Session) -> Vec<String> {
     session
         .sources()
@@ -2092,7 +1919,6 @@ pub fn ids(session: &Session) -> Vec<String> {
         .collect()
 }
 
-/// A saved recipe.
 pub fn open(session: &Session, id: &str) -> Result<Instruments, String> {
     let path = recipe_path(id);
     let bytes = session
@@ -2101,14 +1927,12 @@ pub fn open(session: &Session, id: &str) -> Result<Instruments, String> {
     Instruments::read(bytes)
 }
 
-/// Stage the recipe as a project source.
 pub fn save(session: &mut Session, setup: &Instruments) -> Result<(), String> {
     session
         .stage_source(&recipe_path(&setup.id), setup.to_bytes()?, Role::Source)
         .map_err(|e| e.to_string())
 }
 
-/// New instruments on the project's sheet at the typed reference and temperature, staged.
 pub fn new_instruments(
     session: &mut Session,
     reference: &str,
@@ -2134,8 +1958,6 @@ pub fn new_instruments(
     Ok((id, said))
 }
 
-/// Run the saved instruments on the design as it stands and keep the experiment as it saved
-/// itself and the results, both derived from the recipe and every sheet the design is read from.
 pub fn keep(session: &mut Session, id: &str) -> Result<Record, String> {
     let setup = open(session, id)?;
     let sheet = Sheet::of(session)?;
@@ -2171,7 +1993,6 @@ pub fn keep(session: &mut Session, id: &str) -> Result<Record, String> {
     Ok(record)
 }
 
-/// The kept results, if any.
 pub fn record(session: &Session, id: &str) -> Result<Option<Record>, String> {
     let Some(bytes) = session.bytes_of(&results_path(id)) else {
         return Ok(None);
@@ -2184,8 +2005,6 @@ pub fn record(session: &Session, id: &str) -> Result<Option<Record>, String> {
     Ok(Some(read))
 }
 
-/// Which instruments the view shows: the last the project carries until the builder starts
-/// another.
 pub(super) struct Held {
     current: RefCell<Option<String>>,
 }
@@ -2197,21 +2016,17 @@ impl Held {
         }
     }
 
-    /// The instruments the view shows, if any.
     pub(super) fn current(&self) -> Option<String> {
         self.current.borrow().clone()
     }
 }
 
-/// The inputs beside `Compile circuit` the instruments read.
 #[derive(Clone, Copy)]
 pub(super) struct Fields {
     pub(super) reference: NodeIdx,
     pub(super) temperature: NodeIdx,
 }
 
-/// A button that changes the open instruments: read, changed by `change`, staged back, said in
-/// the notice.
 fn act(
     w: &mut World,
     row: NodeIdx,
@@ -2239,7 +2054,6 @@ fn act(
     });
 }
 
-/// The instrument controls, mounted under **New experiment** over the session.
 pub(super) fn controls(
     w: &mut World,
     body: NodeIdx,
@@ -2441,8 +2255,6 @@ pub(super) fn controls(
     }
 }
 
-/// The instruments' values: the recipe, and the kept results said stale once the design or the
-/// recipe moved.
 pub(super) fn values(w: &mut World, body: NodeIdx, shared: &Rc<Shared>, held: &Rc<Held>) {
     {
         let (shared, held) = (shared.clone(), held.clone());
@@ -2498,7 +2310,6 @@ pub(super) mod tests {
     use lince_ecad::kicad::sheet::SheetFile;
     use std::f64::consts::PI;
 
-    /// The divider the plan publishes: J1 (VIN, SENSE, RET), R1 and R2 of 1 kΩ, no source.
     pub(in crate::driver::experiment) const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
@@ -2536,20 +2347,6 @@ pub(super) mod tests {
         opened(&to)
     }
 
-    /// The builder's route on the published divider: New instruments at RET, a 5 V source of
-    /// the experiment's own on VIN stepped as a 1 kHz square wave, a 1 kΩ meter on SENSE and the
-    /// source's current, a scope on SENSE with a level trigger, its spectrum, R2 swept over 1 kΩ
-    /// and 2 kΩ and three assertions; run, kept, run again, saved and reopened, then R2 edited.
-    ///
-    /// Every expected value is calculated here by hand, never read from the solver:
-    ///
-    /// - The 13 table: 2.500 V with an ideal probe, 5/3 V with a 1 kΩ meter, −10/3 mA into the
-    ///   source's positive terminal with the meter; with R2 = 2 kΩ and the meter, 2 kΩ ∥ 1 kΩ
-    ///   = 2/3 kΩ gives 2.000 V, and 10/3 V with an ideal probe.
-    /// - The square wave: the source changes at 31.25 µs + k·500 µs; the scope samples every
-    ///   62.5 µs from its trigger at 62.5 µs, so sample i is high (5/3 V) for i mod 16 < 8. Its
-    ///   one-sided DFT over 64 samples has 0 Hz at H/2 and its largest bin at 1 kHz (bin 4 of
-    ///   250 Hz) of H / (8 sin(π/16)), from |Σ_{k<8} e^{−iπk/8}| = 1 / sin(π/16).
     #[test]
     fn probes_scope_spectrum_sweep_and_assertions_on_the_selected_divider() {
         let mut session = opened(std::path::Path::new(ARCHIVE));
@@ -2792,7 +2589,6 @@ pub(super) mod tests {
         );
     }
 
-    /// A two-pin library symbol: pin 1 at its top, pin 2 at its bottom.
     pub(in crate::driver::experiment) fn library(lib_id: &str) -> String {
         let bare = lib_id.rsplit(':').next().unwrap_or(lib_id);
         format!(
@@ -2808,7 +2604,6 @@ pub(super) mod tests {
         format!("00000000-0000-4000-8000-{n:012x}")
     }
 
-    /// One drawn two-pin part with a label naming the net on each pin.
     pub(in crate::driver::experiment) fn draw(
         n: u32,
         (lib, reference, value): (&str, &str, &str),
@@ -2835,13 +2630,10 @@ pub(super) mod tests {
         )
     }
 
-    /// A drawn RC divider: V1 5 V on VIN, R1 1 kΩ from VIN to S, R2 1 kΩ and C1 1 µF from S to
-    /// GND, written through the editor's whole-source route.
     fn drawn_rc() -> Session {
         drawn(&[], "")
     }
 
-    /// [`drawn_rc`] with `libraries` and `extra` drawn beside it.
     pub(in crate::driver::experiment) fn drawn(libraries: &[&str], extra: &str) -> Session {
         let (mut session, _) = Session::new_project("Scope", Seed::Sheet).expect("a blank project");
         let root = Sheet::of(&session).expect("the blank sheet").path;
@@ -2890,12 +2682,6 @@ pub(super) mod tests {
         session
     }
 
-    /// An edge trigger on a drawn RC, located by the solver, with and without a 1 kΩ meter.
-    ///
-    /// By hand: V1 steps from 0 V to 5 V at 100 µs into C1 from 0 V. Seen from C1 the rest is
-    /// 2.5 V behind 500 Ω (τ = 0.5 ms), or with the meter 5/3 V behind 1/3 kΩ (τ = 1/3 ms). So
-    /// S rises through 1.25 V at 100 µs + 0.5 ms · ln 2 = 446.574 µs ideally and at 100 µs +
-    /// (1/3 ms) · ln 4 = 562.098 µs with the meter, and stands at H (1 − e^{−(t − 100 µs)/τ}).
     #[test]
     fn a_located_edge_trigger_with_and_without_the_meter_on_a_drawn_rc() {
         let mut session = drawn_rc();

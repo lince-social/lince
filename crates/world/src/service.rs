@@ -1,27 +1,3 @@
-//! How a part is fitted and taken out (Ailuros 05 "Describe the fasteners, latch travel, keys,
-//! contact surfaces and tools at each connection … the ordered steps to release a part. Check the
-//! path of the tool, fingers, plug and leaving part at each step", and "Give 19 the assembly
-//! sequence, required tools and replaceable units").
-//!
-//! A [`Connection`] describes one mate as a person services it: its fasteners and the tool each
-//! needs, the latch's travel, the key that fixes the one orientation the part enters in, the
-//! surfaces that touch, the direction the part is inserted along and the play the fit allows.
-//! A [`Release`] is the ordered steps that take one part out: unscrew, release the latch, unplug,
-//! withdraw. Each step moves one thing — a tool, a finger, a plug or the leaving part — along a
-//! straight path.
-//!
-//! [`ServicePlan::check`] refuses a release whose order is wrong (the part withdrawn while a
-//! screw still holds it, a screw turned with the wrong tool, a part pulled out other than against
-//! its insertion) and then sweeps every step's mover past everything else in the assembly with
-//! [`interference::along_path`]: the first collision is reported with its step, its travel and
-//! its witnesses, keyed to both occurrences. Things moved by an earlier step stand where that
-//! step left them, so unplugging a cable first takes it out of the leaving part's way. Touching
-//! is not a collision: surfaces in contact slide apart; only an overlap deeper than
-//! [`CONTACT_MM`] blocks.
-//!
-//! The plan is saved under the package's `assembly/` directory ([`ServicePlan::save`]), with
-//! every occurrence written as its slot ids.
-
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -32,41 +8,29 @@ use serde::{Deserialize, Serialize};
 
 use crate::interference::{self, Body, Clearance, Transform};
 
-/// The package directory a service plan is saved in.
 pub const ASSEMBLY: &str = "assembly";
-/// The schema a saved plan carries.
 pub const SCHEMA: &str = "lince.service-plan/1";
-/// How deep two bodies may meet before it counts as a collision, millimetres: surfaces in
-/// contact are allowed to slide apart.
 pub const CONTACT_MM: f64 = 1e-6;
-/// How far from a straight pull against the insertion a withdrawal may lean, degrees.
 pub const WITHDRAW_LEAN_DEG: f64 = 1.0;
 
-/// One screw, rivet or clip at a connection.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fastener {
     pub name: String,
-    /// What it is: `M3 × 8 pan head`, `snap clip`.
     pub kind: String,
-    /// The tool that turns or releases it: `PH1 driver`.
     pub tool: String,
 }
 
-/// The key that lets a part enter in one orientation only.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Key {
     pub name: String,
-    /// The one turn about the insertion direction the part enters at, degrees.
     pub at_deg: f64,
 }
 
-/// A box in the assembly, millimetres: the shape a mover or an obstacle is checked as.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shape {
-    /// The occurrence it belongs to, as slot ids from the assembly's root.
     #[serde(with = "slots")]
     pub occurrence: Vec<SlotId>,
     pub centre_mm: [f64; 3],
@@ -86,28 +50,21 @@ impl Shape {
     }
 }
 
-/// One mate as a person services it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Connection {
-    /// The two occurrences the mate pairs, as [`lince_scene::doc::mount::Mate::key`] names them.
     #[serde(with = "slots")]
     pub a: Vec<SlotId>,
     #[serde(with = "slots")]
     pub b: Vec<SlotId>,
     pub fasteners: Vec<Fastener>,
-    /// How far the latch moves to release, millimetres; `None`: no latch.
     pub latch_travel_mm: Option<f64>,
     pub key: Option<Key>,
-    /// The named surfaces that touch when fitted.
     pub contact_surfaces: Vec<String>,
-    /// The unit direction the part enters along, in the assembly frame.
     pub insertion: [f64; 3],
-    /// The play the fit allows across the insertion, millimetres.
     pub play_mm: f64,
 }
 
-/// What a step does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub enum Action {
@@ -117,7 +74,6 @@ pub enum Action {
     Withdraw,
 }
 
-/// What moves at a step.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub enum Mover {
@@ -127,8 +83,6 @@ pub enum Mover {
     Part,
 }
 
-/// One step of a release: an action, the thing that moves, its shape where the step starts and
-/// the straight path it moves along, millimetres.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
@@ -138,38 +92,29 @@ pub struct Step {
     pub travel_mm: [f64; 3],
 }
 
-/// The ordered steps that take one part out through one connection.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Release {
     #[serde(with = "slots")]
     pub part: Vec<SlotId>,
-    /// The connection it leaves, by index in the plan.
     pub connection: usize,
     pub steps: Vec<Step>,
 }
 
-/// The connections of an assembly, the releases of its replaceable units and the shapes
-/// everything else is checked against.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServicePlan {
     pub schema: String,
     pub connections: Vec<Connection>,
     pub releases: Vec<Release>,
-    /// Everything that stays put unless a step moves it.
     pub obstacles: Vec<Shape>,
 }
 
-/// Why a release cannot be carried out as written.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Blocked {
-    /// The steps are out of order or incomplete: which step, and why.
     Order { step: usize, why: String },
-    /// A step's mover meets something on its path.
     Path {
         step: usize,
-        /// How far the mover had gone when it met it, millimetres.
         travel_mm: f64,
         contact: Clearance,
     },
@@ -193,7 +138,6 @@ impl fmt::Display for Blocked {
     }
 }
 
-/// Why a plan could not be read, written or used.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Malformed(String),
@@ -201,7 +145,6 @@ pub enum Error {
         path: String,
         reason: String,
     },
-    /// The part is offered in an orientation its key refuses.
     Keyed {
         key: String,
         at_deg: f64,
@@ -229,8 +172,6 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl Connection {
-    /// Whether the part may enter turned `offered_deg` about the insertion: a keyed connection
-    /// admits its key's turn only, within a tenth of a degree.
     pub fn admits(&self, offered_deg: f64) -> Result<(), Error> {
         let Some(key) = &self.key else {
             return Ok(());
@@ -300,8 +241,6 @@ impl ServicePlan {
         Ok(())
     }
 
-    /// Checks release `release`: its order first, then every step's path. `Ok` holds the least
-    /// clearance each step kept.
     pub fn check(&self, release: usize) -> Result<Vec<Clearance>, Blocked> {
         let order = |step: usize, why: String| Blocked::Order { step, why };
         let r = self
@@ -450,7 +389,6 @@ impl ServicePlan {
         Ok(())
     }
 
-    /// For 19: the steps of release `release`, in order, as a person reads them.
     pub fn sequence(&self, release: usize) -> Vec<String> {
         let Some(r) = self.releases.get(release) else {
             return Vec::new();
@@ -469,7 +407,6 @@ impl ServicePlan {
             .collect()
     }
 
-    /// For 19: every tool a release of this plan needs.
     pub fn tools(&self) -> BTreeSet<String> {
         self.releases
             .iter()
@@ -481,7 +418,6 @@ impl ServicePlan {
             .collect()
     }
 
-    /// For 19: the replaceable units, the parts a release takes out.
     pub fn replaceable_units(&self) -> Vec<Vec<SlotId>> {
         self.releases.iter().map(|r| r.part.clone()).collect()
     }
@@ -499,8 +435,6 @@ impl ServicePlan {
         Ok(plan)
     }
 
-    /// Where plan `name` is saved under a package root: `assembly/<name>.service.json`. A name
-    /// is lowercase letters, digits and dashes, so it never leaves the directory.
     pub fn path(root: &Path, name: &str) -> Result<PathBuf, Error> {
         let ok = !name.is_empty()
             && name.len() <= 64
@@ -514,7 +448,6 @@ impl ServicePlan {
         Ok(root.join(ASSEMBLY).join(format!("{name}.service.json")))
     }
 
-    /// Writes the plan under `assembly/`, through a partial file renamed into place.
     pub fn save(&self, root: &Path, name: &str) -> Result<PathBuf, Error> {
         self.validate()?;
         let path = ServicePlan::path(root, name)?;
@@ -539,7 +472,6 @@ impl ServicePlan {
     }
 }
 
-/// Slot paths as the text of their ids.
 mod slots {
     use super::{Pid, SlotId};
     use serde::{Deserialize, Deserializer, Serializer};

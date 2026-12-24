@@ -1,25 +1,3 @@
-//! The bands' own nodes, and how they move (TC37; the product's `time_castle/motion.rs`; stage
-//! DS-131).
-//!
-//! Each band is an owner node under its layer — the dial (a band that rests on it turns with it)
-//! the seam (clipped work) or the cursor (queued work and past points) — so the Stage can move a band by
-//! itself: [`World::ease`] gives a node a start and an end, and the Stage writes it on the way;
-//! nothing here runs per frame and nothing is encoded for a move.
-//!
-//! - **A new band falls in** from [`FALL`] px outside while it fades in. On a dial "outside" is a
-//!   larger radius: the band's arc scaled about the face's centre; on a timeline it is further
-//!   below the line.
-//! - **A band that leaves** falls out and fades the same way, and its node is kept for
-//!   [`LEAVE_NS`] before it goes.
-//! - **A band whose lane or time changes** starts from its old place: its arc at the old lane's
-//!   radius, or turned back to the old time (a timeline: moved).
-//! - A band that only changes layer (work that starts running goes from the dial to the seam) is
-//!   the same band: it moves at once. So does everything at the first drawing of a face, and with
-//!   "Card physics: off".
-//!
-//! What it does not do: a band that returns while it is still falling out falls in again from
-//! outside, not from where it was.
-
 use super::face::{self, Look};
 use super::geometry::{Geometry, Mode};
 use lince_content::bus::RowKey;
@@ -32,56 +10,37 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::TAU;
 use std::rc::Rc;
 
-/// How far outside its lane a band starts falling in, and ends falling out, px (TC37).
 pub const FALL: f32 = 72.0;
-/// How long a leaving band's node is kept (TC37: 700 ms).
 pub const LEAVE_NS: u64 = 700_000_000;
-/// The spring of a band's move: done in about 0.7 s.
 pub const OMEGA: f32 = 12.0;
 
-/// The layers that hold bands.
 pub const DIAL: u8 = 0;
 pub const SEAM: u8 = 1;
 pub const CURSOR: u8 = 2;
 
-/// One band's node.
 struct BandNode {
-    /// The scope that owns the node: disposing it takes the node away.
     scope: ScopeId,
     node: NodeIdx,
     lane: u16,
-    /// The entry's own start: a change is a move in time.
     from_ms: i64,
-    /// Set while it falls out: the timer that takes it away.
     leaving: Option<TimerId>,
 }
 
-/// The bands' nodes of one face.
 #[derive(Default)]
 pub struct Bands {
     nodes: HashMap<(u8, RowKey), BandNode>,
-    /// The entries that had a band in the window, on either layer, when each layer last looked:
-    /// a band a layer shows for the first time is new only if that layer never saw it in the
-    /// window.
     known: [HashSet<RowKey>; 3],
-    /// Layers drawn once: at a layer's first drawing nothing moves.
     drawn: [bool; 3],
 }
 
-/// One band as a layer shows it now.
 pub struct Shown {
     pub key: RowKey,
     pub lane: u16,
-    /// The entry's own start, ms (not the band's, which is clipped at now).
     pub from_ms: i64,
-    /// Whether its time is its own: queued work and past points go with the cursor, so a
-    /// change of their time is no move (TC38).
     pub timed: bool,
     pub strokes: Vec<Stroke>,
 }
 
-/// What a move needs of the face: its geometry, its look, and the moment it starts (on the clock
-/// the Stage reads, `World::now_ns`).
 #[derive(Clone, Copy)]
 pub struct Motion<'a> {
     pub g: &'a Geometry,
@@ -89,8 +48,6 @@ pub struct Motion<'a> {
     pub epoch: u64,
 }
 
-/// The node's place moved `FALL` px outside lane `lane`: scaled about the centre on a dial,
-/// further below the line on a timeline.
 fn outside(g: &Geometry, look: &Look, lane: u16) -> [f32; 6] {
     match g.mode {
         Mode::Coiled => {
@@ -101,7 +58,6 @@ fn outside(g: &Geometry, look: &Look, lane: u16) -> [f32; 6] {
     }
 }
 
-/// The node's place as it was in lane `old` when it is drawn in lane `new`.
 fn in_lane(g: &Geometry, look: &Look, old: u16, new: u16) -> [f32; 6] {
     let (a, b) = (face::lane_offset(look, old), face::lane_offset(look, new));
     match g.mode {
@@ -113,8 +69,6 @@ fn in_lane(g: &Geometry, look: &Look, old: u16, new: u16) -> [f32; 6] {
     }
 }
 
-/// The node's place as it was when its entry started at `old` and it is drawn for `new`; `None`
-/// when the two are more than an aperture apart (it jumps).
 fn at_time(g: &Geometry, old: i64, new: i64) -> Option<[f32; 6]> {
     let part = old.saturating_sub(new) as f64 / g.aperture_ms.max(1) as f64;
     if part.abs() > 1.0 {
@@ -129,14 +83,10 @@ fn at_time(g: &Geometry, old: i64, new: i64) -> Option<[f32; 6]> {
     })
 }
 
-/// How far outside the face's box a band may show on its way, px.
 fn reach(look: &Look, lane: u16) -> f32 {
     FALL + face::lane_offset(look, lane) + look.band
 }
 
-/// Brings layer `layer`'s band nodes (children of `parent`, owned by scopes under `host`) up to
-/// what it shows now. `shown`: its bands; `window`: every entry with a band in the window now,
-/// on either layer; `motion`: `None` with "Card physics: off" — everything happens at once.
 #[allow(clippy::too_many_arguments, reason = "a layer's look is these things")]
 pub fn sync(
     w: &mut World,
@@ -273,7 +223,6 @@ pub fn sync(
     st.borrow_mut().known[l].clone_from(window);
 }
 
-/// Takes a band's node away, and the timer that would have.
 fn drop_node(w: &mut World, b: BandNode) {
     if let Some(t) = b.leaving {
         w.cancel_timer(t);
@@ -297,7 +246,6 @@ mod tests {
         }
     }
 
-    /// Where an affine over the node's box puts a point.
     fn put(a: &[f32; 6], p: [f32; 2]) -> [f32; 2] {
         [
             a[0] * p[0] + a[2] * p[1] + a[4],

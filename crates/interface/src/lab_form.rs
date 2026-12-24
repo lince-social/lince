@@ -1,5 +1,3 @@
-//! Native editable Laboratory forms with one accepted document per placed item.
-//! Reducers return a complete candidate. A failed preview/edit leaves the saved source intact.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -15,12 +13,8 @@ pub(crate) struct Form {
     pub actions: &'static [&'static str],
     pub describe: fn(&str) -> Result<String, String>,
     pub edit: fn(&str, &str, &[String]) -> Result<(String, String), String>,
-    /// The fields' text read back from an accepted document, in field order (`None`, or a field
-    /// past the end: its default), so a reopened form shows what was accepted, not the defaults.
     pub fields_of: fn(&str) -> Vec<Option<String>>,
 }
-/// `fields_of` for a document that is the fields joined by `sep`: each part, when there are as
-/// many parts as fields.
 pub(crate) fn joined<const N: usize>(doc: &str, sep: char) -> Vec<Option<String>> {
     let parts: Vec<_> = doc.split(sep).map(|p| Some(p.to_owned())).collect();
     if parts.len() == N { parts } else { Vec::new() }

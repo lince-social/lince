@@ -1,24 +1,3 @@
-//! Earlier revisions, forks and what a selection survives.
-//!
-//! **One archive, one snapshot.** A `.ailuros` file carries exactly one accepted revision, so an
-//! earlier revision is not inside the one that is open. [`Session::at`] serves the revisions this
-//! session still holds in memory — the one it last exported and the one it is working on — and
-//! says so plainly for any other, because the honest answer is *export that snapshot explicitly*
-//! rather than a reconstruction nobody verified.
-//!
-//! **A read-only revision starts nothing.** [`ReadOnly`] exposes resolution and checks over the
-//! bytes of an earlier revision and has no `apply`: a historical revision can be inspected, framed
-//! and compared, and a builder who wants to change it starts a new revision from it.
-//!
-//! **A fork copies no authority.** [`Session::fork`] gives the design a new project identity and
-//! records which revision it came from. It copies no physical unit, no installation and no grant:
-//! cloning a design creates no physical stock, and two pods that share a design keep separate wear
-//! and calibration histories.
-//!
-//! **A selection survives a reopen when its object does.** [`Session::restore_selection`] returns
-//! what still resolves and what is lost. A lost reference is reported, never replaced by something
-//! that merely looks like it: a recreated label cannot inherit the old model.
-
 use std::collections::BTreeMap;
 
 use super::{Session, Staged};
@@ -27,16 +6,11 @@ use crate::objects::{ObjectKey, ObjectRef, Quantity, Resolved};
 use crate::sources::{Registry, Support};
 use crate::{Error, ProjectId, RevisionId};
 
-/// Findings a read-only revision reports about its own bytes.
 const SOURCE_VALID_PASSED: &str = "sources.valid.passed";
 const SOURCE_VALID_FAILED: &str = "sources.valid.failed";
 const SOURCE_FAMILIAR_INCONCLUSIVE: &str = "sources.familiar.inconclusive";
 const SOURCE_WRITABLE_BLOCKED: &str = "sources.writable.blocked";
 
-/// An earlier local revision, opened read-only.
-///
-/// It answers what its bytes say and nothing else: there is no `apply`, no job may be dispatched
-/// against it, and opening it starts nothing.
 pub struct ReadOnly {
     project: ProjectId,
     revision: RevisionId,
@@ -46,32 +20,26 @@ pub struct ReadOnly {
 }
 
 impl ReadOnly {
-    /// The project this revision belongs to.
     pub fn project(&self) -> &ProjectId {
         &self.project
     }
 
-    /// The revision itself.
     pub fn revision(&self) -> &RevisionId {
         &self.revision
     }
 
-    /// The primary design of this revision.
     pub fn entry(&self) -> &str {
         &self.entry
     }
 
-    /// The sources this revision carries, by package-relative path.
     pub fn sources(&self) -> &BTreeMap<String, Staged> {
         &self.staged
     }
 
-    /// One source's exact bytes, as this revision recorded them.
     pub fn bytes_of(&self, path: &str) -> Option<&[u8]> {
         self.staged.get(path).map(|staged| staged.bytes.as_slice())
     }
 
-    /// Resolve a reference against this revision's bytes.
     pub fn resolve(&self, object: &ObjectRef) -> Result<Resolved, Error> {
         if object.project != self.project {
             return Err(Error::Unresolved(object.clone()));
@@ -116,11 +84,6 @@ impl ReadOnly {
         Ok(resolved)
     }
 
-    /// The checks that apply to this revision's own bytes.
-    ///
-    /// A historical revision reports what its sources say. It reports nothing about jobs, because
-    /// no job may run against it: prior evidence stays under its original revision and is not
-    /// recomputed here.
     pub fn check(&self, scope: Option<&ObjectRef>) -> Result<Report, Error> {
         let prefix = scope.map(|object| crate::objects::directory(object.discipline));
         let mut read = BTreeMap::new();
@@ -185,17 +148,10 @@ impl std::fmt::Debug for ReadOnly {
 }
 
 impl Session {
-    /// The local revisions this session knows, oldest first.
     pub fn history(&self) -> Vec<RevisionId> {
         self.history.clone()
     }
 
-    /// Open an earlier local revision read-only.
-    ///
-    /// An archive carries one snapshot, so only the revisions this session still holds can be
-    /// opened here: the one it last exported, and the one it is working on. Any other revision is
-    /// reported unavailable with the remedy — export that snapshot explicitly — rather than
-    /// reconstructed from something that does not contain it.
     pub fn at(&self, revision: &RevisionId) -> Result<ReadOnly, Error> {
         let working = super::revision_of(&self.project, &self.entry, &self.staged);
         let members = if Some(revision) == self.exported.as_ref() {
@@ -234,24 +190,12 @@ impl Session {
         })
     }
 
-    /// A new project identity linked to the source revision.
-    ///
-    /// Copies the design and the evidence that supports it. Copies no physical unit, no
-    /// installation interval and no authority: a fork creates no physical stock, and its
-    /// [`Session::origin`] records exactly which revision it came from.
-    ///
-    /// The fork lives in a scratch home it owns and removes when it drops; [`Session::fork_in`]
-    /// keeps it in a home of the caller's choosing.
     pub fn fork(&self, name: &str) -> Result<Session, Error> {
         let mut fork = self.fork_in(&super::scratch_home(name)?, name)?;
         fork.owns_home = true;
         Ok(fork)
     }
 
-    /// [`Session::fork`], kept in `home`: a persistent draft home this session does not remove.
-    ///
-    /// Its `draft.json` names the source project and revision, so [`Session::recover_in`] brings
-    /// the fork back with its link to where it came from.
     pub fn fork_in(&self, home: &std::path::Path, name: &str) -> Result<Session, Error> {
         if name.trim().is_empty() {
             return Err(Error::Refused("a fork needs a name".to_owned()));
@@ -311,17 +255,11 @@ impl Session {
         Ok(fork)
     }
 
-    /// The project and revision this session was forked from, if it was.
     pub fn origin(&self) -> Option<&(ProjectId, RevisionId)> {
         self.origin.as_ref()
     }
 }
 
-/// Partition a previous selection into what still resolves and what is lost.
-///
-/// A lost reference is returned as it was, so a view can say *this is gone* instead of quietly
-/// selecting something else. Nothing is substituted: a label that happens to match is not the same
-/// part.
 pub fn restore_from(session: &Session, previous: &[ObjectRef]) -> (Vec<ObjectRef>, Vec<ObjectRef>) {
     let mut resolved = Vec::new();
     let mut lost = Vec::new();
@@ -334,7 +272,6 @@ pub fn restore_from(session: &Session, previous: &[ObjectRef]) -> (Vec<ObjectRef
     (resolved, lost)
 }
 
-/// The member path that owns one key, over a given member set.
 fn path_of(staged: &BTreeMap<String, Staged>, key: &ObjectKey) -> Option<String> {
     let first = |prefix: &str, suffix: &str| -> Option<String> {
         staged

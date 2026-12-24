@@ -8,11 +8,6 @@ use super::{
 };
 
 impl Edits {
-    /// Checks the editing layer's size, ownership, layout, behaviors, and links.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first invalid entry, bound, ownership cycle, or serialization failure.
     pub fn validate(&self, _registry: &[Descriptor]) -> Result<(), String> {
         if let Some(size) = self.size {
             Geometry {
@@ -168,11 +163,6 @@ impl Edits {
         bounded(self)
     }
 
-    /// Applies one authoring operation to the layer.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the target or the references required by the operation are invalid.
     pub fn apply(&mut self, change: &Change) -> Result<(), String> {
         match change {
             Change::SetPart { part, edit } => {
@@ -305,11 +295,6 @@ fn event_name(name: &str) -> Result<(), String> {
 }
 
 impl Change {
-    /// Validates the target identifier and encoded size for this change.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid identifier or an oversized change.
     pub fn validate(&self) -> Result<(), String> {
         let id = match self {
             Self::SetPart { part, .. }

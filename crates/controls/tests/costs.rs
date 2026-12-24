@@ -1,6 +1,3 @@
-//! Step 6 of `05ah` for the controls: what one change computes is counted and kept under a bound,
-//! and does not grow with what else the panel holds.
-
 mod common;
 
 use common::Rig;
@@ -15,7 +12,6 @@ use std::sync::Arc;
 
 const HOST: u32 = 7;
 
-/// A panel item at (40, 40), 500 × 1,400, whose rows `build` makes.
 fn host(rig: &mut Rig, build: impl Fn(&mut World, NodeIdx) + 'static) {
     let b: Builder = Rc::new(move |w: &mut World, _item, root| {
         let col = w.node(
@@ -45,7 +41,6 @@ fn signals<T: Clone + 'static>(rig: &mut Rig, n: usize, v: T) -> Vec<Signal<T>> 
         .collect()
 }
 
-/// Computations `act` runs, from rest to rest.
 fn cost(rig: &mut Rig, act: impl FnOnce(&mut Rig)) -> u64 {
     rig.pump();
     let r0 = rig.d.c.w.rt.stats.runs;
@@ -54,7 +49,6 @@ fn cost(rig: &mut Rig, act: impl FnOnce(&mut Rig)) -> u64 {
     rig.d.c.w.rt.stats.runs - r0
 }
 
-/// One key step of the first of `n` sliders.
 fn slider_step(n: usize) -> u64 {
     let mut rig = Rig::new([1280.0, 1600.0]);
     let vals = signals(&mut rig, n, 50.0f64);
@@ -75,7 +69,6 @@ fn slider_step(n: usize) -> u64 {
     cost(&mut rig, |rig| rig.press(keysym::RIGHT))
 }
 
-/// Opening the menu of the first of `n` dropdowns of `choices` choices, and choosing in it.
 fn dropdown(n: usize, choices: usize) -> (u64, u64) {
     let mut rig = Rig::new([1280.0, 1600.0]);
     let vals = signals(&mut rig, n, 0usize);
@@ -94,7 +87,6 @@ fn dropdown(n: usize, choices: usize) -> (u64, u64) {
     (open, choose)
 }
 
-/// A hex value typed into the first of `n` colour pickers (closed).
 fn hex_typed(n: usize) -> u64 {
     let mut rig = Rig::new([1280.0, 1600.0]);
     let vals = signals(&mut rig, n, [18u8, 52, 86, 255]);
@@ -109,7 +101,6 @@ fn hex_typed(n: usize) -> u64 {
     })
 }
 
-/// One answer typed into a question form of `n` text fields.
 fn form_answer(n: usize) -> u64 {
     let mut rig = Rig::new([1280.0, 1600.0]);
     let props: Vec<String> = (0..n)

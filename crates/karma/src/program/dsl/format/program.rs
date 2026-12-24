@@ -6,7 +6,6 @@ use super::values::{
 use super::{enum_atom, json_string, render, write_joined};
 use crate::{InputSource, NodeOperation, ProgramAst, Slug, StateContract, TriggerSource};
 
-/// Writes a Karma program in canonical DSL order.
 pub fn format_program(program: &ProgramAst) -> String {
     render(|output| write_program(output, program))
 }

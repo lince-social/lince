@@ -1,5 +1,3 @@
-//! Preserve Content's activation semantics. Only the native input path can
-//! emit. Mount identity and membership are checked again by the Cell.
 use super::*;
 use engine::geist::{Emitter, NativeEvent};
 use lince_content::NativeEvent as Gesture;
@@ -16,9 +14,6 @@ pub(super) fn arguments() -> Value {
     } in json!({}))
 }
 
-/// Keep a source ordered across its entire decision, including async approval.
-/// Reuse its mailbox until idle. Aggregate admission covers queued, active and
-/// reserved edges even if the control tree changes faster than events drain.
 struct Mailbox {
     sender: mpsc::Sender<Payload>,
     active: Arc<()>,
@@ -31,9 +26,6 @@ impl Mailbox {
     }
 }
 
-/// One hardware gesture can drive several independent subscriptions. The
-/// destination holds its own cancellation flag. Retiring one destination
-/// cannot cancel another, while losing the source cancels them all.
 struct Press {
     occurrence:String,
     node:NodeIdx,
@@ -170,8 +162,6 @@ pub(crate) fn emit(w:&World, call:Call, guard:Value, event:&str, payload:Value) 
     emit_timed(w,call,guard,event,payload,None);
 }
 
-/// Translate once at capture. Waiting in the main thread or in the Cell's
-/// mailbox can consume a sample's lifetime but can never renew it.
 pub(super) fn emit_timed(w:&World, call:Call, guard:Value, event:&str, payload:Value,
     interval:Option<(u64,u64)>) {
     let Some(channel) = w.ext::<Channel>() else { return };

@@ -1,5 +1,3 @@
-//! Shared Transport route and journey types.
-
 mod journey;
 mod route;
 

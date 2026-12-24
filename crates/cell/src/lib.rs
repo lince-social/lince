@@ -148,13 +148,10 @@ impl Cell {
         Self::open_with_services(options, Mode::Services).await
     }
 
-    /// A trusted local command uses the same store, without starting a second scheduler.
     pub async fn open_command(options: CellOptions) -> Result<Cell, IoError> {
         Self::open_with_services(options, Mode::Command).await
     }
 
-    /// Wire fixtures and simulations retain explicit owner calls but have no
-    /// background Karma, training recovery or scheduled Geist work.
     pub async fn open_without_services(options: CellOptions) -> Result<Cell, IoError> {
         Self::open_with_services(options, Mode::WithoutServices).await
     }

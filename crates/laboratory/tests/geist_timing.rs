@@ -1,4 +1,3 @@
-//! Run only on the reference host with prebuilt release binaries.
 mod measurement;
 #[path = "measurement/schedule.rs"]
 mod schedule;

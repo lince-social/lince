@@ -1,10 +1,3 @@
-//! The assertion syntax of the editor (E15–E22) and the text of a chip (E9, E10).
-//!
-//! `#concept`, an optional `^c_…` pinning the exact concept, an optional target `@slug` or quoted
-//! address, an optional `: amount` (an exact decimal, kept as typed) and, after it, an optional
-//! `@unit`. Several assertions per entry, separated by `,`, `;`, a line break, or simply by the
-//! next concept. Nothing is dropped silently: an entry either parses whole or names its problem.
-
 pub const START: &str = "Start with a concept, for example #depends-on @project";
 pub const IDENTITY: &str = "Choose a valid Concept identity";
 pub const ADDRESS: &str = "Check the reference address";
@@ -15,24 +8,16 @@ pub const NAME: &str = "Enter a concept or slug after # or @";
 pub const UNFINISHED_TERM: &str = "Finish the quoted term";
 pub const TOO_MANY: &str = "Add at most 40 assertions at a time";
 
-/// Assertions per entry (E22).
 pub const MAX_PER_ENTRY: usize = 40;
-/// Characters of a concept, slug or unit (E21).
 pub const MAX_NAME: usize = 256;
-/// Bytes of an address (E18).
 pub const MAX_ADDRESS: usize = 8192;
 
-/// One assertion as typed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Entry {
     pub concept: String,
-    /// `^c_…`: the exact concept.
     pub pinned: Option<String>,
-    /// `@slug`: another Record.
     pub target: Option<String>,
-    /// `"…"`: a URI or a path.
     pub address: Option<String>,
-    /// The exact decimal, as typed.
     pub amount: Option<String>,
     pub unit: Option<String>,
 }
@@ -57,7 +42,6 @@ impl P<'_> {
         }
     }
 
-    /// A quoted run after its opening `"`, with backslash escapes; `None` when unfinished.
     fn quoted(&mut self) -> Option<String> {
         self.i += 1;
         let mut s = String::new();
@@ -76,7 +60,6 @@ impl P<'_> {
         None
     }
 
-    /// A concept, slug or unit: quoted, or a run up to whitespace, a separator, `:`, `^` or `"`.
     fn term(&mut self) -> Result<String, &'static str> {
         let s = if self.peek() == Some('"') {
             self.quoted().ok_or(UNFINISHED_TERM)?
@@ -101,7 +84,6 @@ impl P<'_> {
         Ok(s)
     }
 
-    /// A run of characters up to whitespace, a separator or `@`.
     fn word(&mut self) -> String {
         let start = self.i;
         while self
@@ -114,8 +96,6 @@ impl P<'_> {
     }
 }
 
-/// Whether `s` is an exact decimal: an optional `-`, digits without leading zeros, an optional
-/// `.` and 1–18 decimals; no exponent (E19).
 pub fn is_decimal(s: &str) -> bool {
     let s = s.strip_prefix('-').unwrap_or(s);
     let (int, frac) = match s.split_once('.') {
@@ -139,7 +119,6 @@ fn valid_concept_id(s: &str) -> bool {
     })
 }
 
-/// Parses an entry: every assertion in it, or the first problem (E15–E22).
 pub fn parse(s: &str) -> Result<Vec<Entry>, &'static str> {
     let chars: Vec<char> = s.chars().collect();
     let mut p = P { c: &chars, i: 0 };
@@ -209,7 +188,6 @@ pub fn parse(s: &str) -> Result<Vec<Entry>, &'static str> {
     Ok(out)
 }
 
-/// A name as a chip shows it: quoted when it holds whitespace or any of `,;:#@"^` (E10).
 pub fn show_name(s: &str) -> String {
     if s.is_empty()
         || s.chars()
@@ -230,8 +208,6 @@ pub fn show_name(s: &str) -> String {
     }
 }
 
-/// The text of a chip (E9): `#predicate`, ` @target` or the address in quotes, `: amount`,
-/// ` @unit`.
 pub fn chip_text(
     predicate: &str,
     target: Option<&str>,
@@ -264,7 +240,6 @@ fn show_name_always_quoted(s: &str) -> String {
     }
 }
 
-/// The text an entry goes back to the input as (E36): what parses to the same entry.
 pub fn entry_text(e: &Entry) -> String {
     let mut s = format!("#{}", show_name(&e.concept));
     if let Some(p) = &e.pinned {

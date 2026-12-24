@@ -1,5 +1,3 @@
-//! Convert a Desktop request to a native Topology edit. IDs in public
-//! requests are saved UIDs. Never accept process addresses or raw integers.
 use super::super::{Op,Pid,RoomRole,Scene,derived_density::Change};
 use crate::geist::canvas::{Density,Draft,Lamp,Measurement,Pattern,Role,Topology};
 use lince_scene::spatial::{LightSpec,LightKind,Texture,MaterialSpec};

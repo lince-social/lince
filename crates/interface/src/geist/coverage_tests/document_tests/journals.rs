@@ -1,5 +1,3 @@
-//! Use only folders submitted to the same native file-choice boundary
-//! as the editor. A lost response must never duplicate its operation.
 use super::*;
 
 impl Mounted {

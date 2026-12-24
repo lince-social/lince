@@ -1,5 +1,3 @@
-//! Viewer identity and capabilities used by Transfer projections.
-
 use crate::ProteinError;
 use std::collections::HashSet;
 use store::{Store, auth::user_by_uid};

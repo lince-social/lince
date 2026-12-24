@@ -1,11 +1,3 @@
-//! xdg-shell: windows, popups and decorations, and the per-role steps of the commit path.
-//!
-//! Who decides what: the caller (the Stage) decides every window's size and states — it answers
-//! [`Event::ToplevelNeedsConfigure`] with [`State::configure_toplevel`]. The compositor places
-//! popups itself, from the positioner and the constraint rectangle the caller keeps per window
-//! (`02d` §9.2: the usable rectangle in window coordinates when the window is axis-aligned,
-//! none otherwise), so a popup is configured in the same turn as its first commit.
-
 use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as XdgDecoMode;
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::protocol::{wl_output, wl_seat};
@@ -70,8 +62,6 @@ impl State {
         }
     }
 
-    /// Sends a configure to a window. Before the window's initial commit the configure is kept
-    /// and sent at that commit instead.
     pub(crate) fn configure_toplevel(
         &mut self,
         id: SurfaceId,
@@ -147,7 +137,6 @@ impl State {
         serial.map(|s| ConfigureSerial(s.into()))
     }
 
-    /// Re-sends the decoration mode after the program changed its preference.
     fn decoration_changed(&mut self, t: &ToplevelSurface) {
         let Some(id) = State::id_of(t.wl_surface()) else {
             return;
@@ -160,7 +149,6 @@ impl State {
         }
     }
 
-    /// The toplevel or layer surface at the top of a popup chain.
     pub(crate) fn popup_root(&self, mut id: SurfaceId) -> SurfaceId {
         for _ in 0..64 {
             let parent = self
@@ -176,7 +164,6 @@ impl State {
         id
     }
 
-    /// Offset of a surface's window-geometry origin from its popup root's, following popups.
     pub(crate) fn window_offset_in_root(&self, mut id: SurfaceId) -> [i32; 2] {
         let mut off = [0, 0];
         for _ in 0..64 {
@@ -195,7 +182,6 @@ impl State {
         off
     }
 
-    /// The rectangle a popup chain must fit in, in the root's window-geometry coordinates.
     fn popup_constraint(&self, root: SurfaceId) -> Option<Rect> {
         if let Some(r) = self.popup_constraints.get(&root) {
             return Some(*r);
@@ -207,7 +193,6 @@ impl State {
         Some(Rect::new(-placed.x, -placed.y, w, h))
     }
 
-    /// Computes a popup's placement from its positioner; stores it as the pending state.
     fn place_popup(&mut self, id: SurfaceId) -> Option<Rect> {
         let rec = self.popups.get(&id)?;
         let parent = rec.parent?;
@@ -268,7 +253,6 @@ impl State {
         self.index_popup(id);
     }
 
-    /// Re-places every reactive popup of a root after its constraint changed.
     pub(crate) fn reconstrain_popups(&mut self, root: SurfaceId) {
         let Some(ids) = self
             .window_popups
@@ -300,7 +284,6 @@ impl State {
         }
     }
 
-    /// Starts an explicit popup grab, or joins the running grab of the same program.
     fn start_popup_grab(&mut self, id: SurfaceId) {
         let Some(client) = self.client_of_surface(id) else {
             return;
@@ -319,7 +302,6 @@ impl State {
         self.apply_keyboard_focus();
     }
 
-    /// Dismisses every popup of the grab, newest first, and gives the keyboard back.
     pub(crate) fn dismiss_popup_grab(&mut self) {
         let Some(grab) = self.popup_grab.take() else {
             return;
@@ -333,7 +315,6 @@ impl State {
         self.apply_keyboard_focus();
     }
 
-    /// Dismisses one popup and those stacked above it in the grab.
     pub(crate) fn dismiss_popup(&mut self, id: SurfaceId) {
         if let Some(grab) = &mut self.popup_grab
             && let Some(pos) = grab.stack.iter().position(|p| *p == id)
@@ -357,7 +338,6 @@ impl State {
         }
     }
 
-    /// Configure handshakes that happen at a commit, before its content is reported.
     pub(crate) fn role_commit(&mut self, id: SurfaceId) {
         match self.surfaces.get(&id).and_then(|r| r.role) {
             Some(Role::Toplevel) => {
@@ -413,7 +393,6 @@ impl State {
         }
     }
 
-    /// Steps after a commit's content has been reported.
     pub(crate) fn role_after_commit(&mut self, id: SurfaceId) {
         if let Some(out) = self.layers.get(&id).and_then(|l| l.output) {
             self.dirty_outputs.insert(out);
@@ -448,7 +427,6 @@ impl State {
         }
     }
 
-    /// Cleans role records of a destroyed surface whose role object outlived the handlers.
     pub(crate) fn role_destroyed(&mut self, id: SurfaceId) {
         if self.toplevels.remove(&id).is_some() {
             self.emit(Event::ToplevelDestroyed { surface: id });
@@ -479,12 +457,9 @@ impl State {
     }
 }
 
-/// The compositor's id for a shell client, kept in its data.
 struct PingClient(ClientId);
 
 impl State {
-    /// Pings the program owning a window; false when it cannot be pinged (not an xdg window, or
-    /// a ping is pending).
     pub(crate) fn ping(&mut self, id: SurfaceId) -> bool {
         let Some(rec) = self.toplevels.get(&id) else {
             return self.x11_ping(id);
@@ -506,8 +481,6 @@ impl State {
         true
     }
 
-    /// When the earliest ping not yet reported runs out of `timeout` (a few pending pings at
-    /// most: one per program, X11 windows each).
     pub(crate) fn next_ping_due(&self, timeout: std::time::Duration) -> Option<std::time::Instant> {
         self.pings
             .values()
@@ -517,7 +490,6 @@ impl State {
             .min()
     }
 
-    /// Reports, once each, programs that have not answered a ping within `timeout`.
     pub(crate) fn check_pings(&mut self, timeout: std::time::Duration) {
         let now = std::time::Instant::now();
         let late: Vec<ClientId> = self

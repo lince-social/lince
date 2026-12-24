@@ -1,21 +1,3 @@
-//! The Block of clay: the Laboratory's showcase of a sparse field of bricks (stage 032a,
-//! Workspace architecture M7, [`lince_world::field`]). A block one metre wide at one-centimetre
-//! samples, placed from the Laboratory's shelf ("Block of clay") or the store.
-//!
-//! - **Its data**: the field and its products per brick, kept for the item. The edit log is the
-//!   source: the placement saves it ("clay.log") and a reopened block replays it.
-//! - **Its rows**: the heading and "Remove"; "Carve", a square standing for the block's top — a
-//!   drag through it carves a round brush along its path, as one edit; "Brush" (4, 8 or 12 cm);
-//!   "Undo carve" and "Redo carve"; "Walk the figure", a capsule figure walked across the block
-//!   through the last carve; "Brick outlines", the view of which bricks exist, column by column;
-//!   the status lines: the bricks and their bytes, the last change, the checks, the figure.
-//! - **Its handlers**: every change is a job off the Content thread, one at a time — the edit, the
-//!   extraction of the bricks it changed, and B50's checks: borders closed, only the bricks the
-//!   edit reached extracted again, and the field equal to its log replayed from nothing.
-//!
-//! The block's look is its own: the field's meshes are not yet drawn in a spatial view (the
-//! products are ready for one); the square, the outline view and the lines show the field.
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -36,34 +18,25 @@ use lince_world::math::Vec3;
 
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "laboratory.clay";
-/// The workspace setting of its seeding (it has no default elements).
 pub const SEEDED: &str = "laboratory.clay.seeded";
 pub const TITLE: &str = "Block of clay";
-/// The setting that holds the edit log.
 pub const LOG: &str = "clay.log";
 pub const STATUS: &str = "Block of clay status";
 pub const CHANGE: &str = "Block of clay change";
 pub const CHECK: &str = "Block of clay check";
 pub const FIGURE_STATUS: &str = "Block of clay figure";
-/// The carving square's name.
 pub const PAD: &str = "Carve";
 pub const OUTLINES: &str = "Brick outlines";
 const REMOVE: &str = "Remove this Castle from the workspace";
 
-/// The block's width and its sample size, metres.
 const WIDTH: f32 = 1.0;
 const SAMPLE: f32 = 0.01;
-/// The brush radii, metres.
 const BRUSHES: [f32; 3] = [0.04, 0.08, 0.12];
-/// How far above the top the brush's centre rides, in radii: it presses 40 % of its radius into
-/// the clay, so the hollow's sides stay below 53° and the figure can walk down and out of it.
 const LIFT: f32 = 0.6;
 const PAD_PX: f32 = 300.0;
 const RING: f32 = 18.0;
 const CELL_PX: f32 = 12.0;
-/// The figure: 4 cm round, 16 cm tall, climbing 4.5 cm.
 const FIGURE: Figure = Figure {
     radius: 0.04,
     height: 0.16,
@@ -73,7 +46,6 @@ const FIGURE: Figure = Figure {
 const CLAY: u32 = rgba(158, 107, 77, 255);
 const BUSY: &str = "Busy: the last change is still being made.";
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
@@ -82,7 +54,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Block of clay on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -109,7 +80,6 @@ pub fn starting_settings(_kind: &str) -> Vec<(Text, Value)> {
     Vec::new()
 }
 
-/// The Laboratory shelf's "Block of clay": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices
@@ -117,22 +87,18 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// The field and its products.
 struct Shaped {
     field: DistanceField,
     products: Products,
 }
 
-/// Which bricks exist, by column of the block's top: the bricks holding samples in each.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Outline {
     cols: usize,
     rows: usize,
-    /// Row by row from the far side (+y) down, `cols` each.
     counts: Vec<u8>,
 }
 
-/// What a job hands back.
 struct Done {
     shaped: Shaped,
     status: String,
@@ -143,14 +109,12 @@ struct Done {
     log: Text,
 }
 
-/// One block's state, kept for its item.
 struct Clay {
     item: ItemId,
     shaped: RefCell<Option<Shaped>>,
     busy: Cell<bool>,
     inert: bool,
     stroke: RefCell<Vec<Vec3>>,
-    /// The field y of the last carve: where the figure walks.
     walk_y: Cell<f32>,
     log: RefCell<Text>,
     brush: Signal<usize>,
@@ -163,11 +127,9 @@ struct Clay {
     show: Signal<bool>,
 }
 
-/// The blocks declared.
 #[derive(Default)]
 struct Clays(RefCell<Vec<Rc<Clay>>>);
 
-/// A new block: one box from the origin, one metre wide.
 fn new_block() -> DistanceField {
     let mut f = DistanceField::new(Frame::default(), SAMPLE);
     f.apply(Edit {
@@ -187,7 +149,6 @@ fn saved_log(settings: &[(Text, Value)]) -> Option<Log> {
     })
 }
 
-/// Declares item `item` as a Block of clay; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -258,14 +219,12 @@ pub fn declare(
     true
 }
 
-/// Items removed: their blocks go.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(c) = w.ext::<Clays>() {
         c.0.borrow_mut().retain(|clay| !items.contains(&clay.item));
     }
 }
 
-/// The block built from its saved log (or a new one), as a job.
 fn shape(w: &mut World, clay: &Rc<Clay>, log: Option<Log>) {
     clay.busy.set(true);
     let c = clay.clone();
@@ -295,7 +254,6 @@ fn shape(w: &mut World, clay: &Rc<Clay>, log: Option<Log>) {
     );
 }
 
-/// What a job ends with: the counts, the outline and the log as text.
 fn finish(
     shaped: Shaped,
     change: Option<String>,
@@ -328,7 +286,6 @@ fn finish(
     }
 }
 
-/// A job's result taken in, on the Content thread.
 fn settle(w: &mut World, clay: &Rc<Clay>, done: Done) {
     *clay.shaped.borrow_mut() = Some(done.shaped);
     *clay.log.borrow_mut() = done.log;
@@ -346,7 +303,6 @@ fn settle(w: &mut World, clay: &Rc<Clay>, done: Done) {
     }
 }
 
-/// The field taken out for a job, unless one is running.
 fn take(w: &mut World, clay: &Clay) -> Option<Shaped> {
     if clay.busy.get() || clay.inert {
         return None;
@@ -359,8 +315,6 @@ fn take(w: &mut World, clay: &Clay) -> Option<Shaped> {
     Some(shaped)
 }
 
-/// What changed, as a job: `edit` applied (or the last one undone or redone), the changed bricks
-/// extracted, then B50's checks.
 #[derive(Clone, Debug)]
 enum Change {
     Carve(Edit),
@@ -419,8 +373,6 @@ fn change(w: &mut World, clay: &Rc<Clay>, what: Change) {
     );
 }
 
-/// The last change in words: the edit the log is at, the bricks extracted again and the time
-/// per brick (D08.6).
 fn said(word: &str, edit: usize, ex: &Extraction) -> String {
     let n = ex.extracted.len();
     let ms = ex.elapsed.as_secs_f64() * 1e3;
@@ -433,7 +385,6 @@ fn said(word: &str, edit: usize, ex: &Extraction) -> String {
     )
 }
 
-/// B50's checks after a change: the borders, where it extracted, and the log.
 fn checks(shaped: &Shaped, ex: &Extraction, reach: &[BrickKey]) -> String {
     let faults = shaped.products.border_faults();
     let mut near = KeySet::default();
@@ -466,7 +417,6 @@ fn checks(shaped: &Shaped, ex: &Extraction, reach: &[BrickKey]) -> String {
     format!("{borders} · {only} · {log}")
 }
 
-/// The figure walked across the block through the last carve, as a job.
 fn walk_figure(w: &mut World, clay: &Rc<Clay>) {
     let Some(shaped) = take(w, clay) else {
         return;
@@ -512,7 +462,6 @@ fn walk_figure(w: &mut World, clay: &Rc<Clay>) {
     );
 }
 
-/// The block's top as columns of bricks: how many bricks hold samples in each.
 fn outline(field: &DistanceField) -> Outline {
     let (mut lo, mut hi) = ([i32::MAX; 2], [i32::MIN; 2]);
     for k in field.bricks().keys() {
@@ -540,7 +489,6 @@ fn outline(field: &DistanceField) -> Outline {
     Outline { cols, rows, counts }
 }
 
-/// The field point under fraction `f` of the square (x right, y up the square).
 fn point_of(f: [f32; 2]) -> Vec3 {
     Vec3::new(
         f[0].clamp(0.0, 1.0) * WIDTH,
@@ -549,7 +497,6 @@ fn point_of(f: [f32; 2]) -> Vec3 {
     )
 }
 
-/// The builder of a Block of clay.
 fn builder(clay: Rc<Clay>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(

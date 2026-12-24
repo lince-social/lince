@@ -1,6 +1,3 @@
-//! The date picker of a Record's date fields (C58–C69) through the stage double: the popup's
-//! placement is played by the test as the Stage would.
-
 mod common;
 
 use common::{row, snapshot};
@@ -16,7 +13,6 @@ use std::rc::Rc;
 
 const RECORD: u64 = 7;
 
-/// Places the popups Content asked for, as the Stage does.
 fn place_popups(d: &mut StageDouble) {
     let asked: Vec<u32> = std::mem::take(&mut d.shell)
         .into_iter()

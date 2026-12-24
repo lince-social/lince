@@ -1,23 +1,3 @@
-//! Stage 107's accepted work for the Laboratory's Design reconciliation bench
-//! (`driver::panel::reconcile`), made and changed in a throwaway Cell: a Cell of its own in a
-//! fresh temporary directory, with its own engine and signers. The running Cell is never opened
-//! for writing and its signer is never touched. [`PREPARE`] makes there, with the engine's own
-//! actions and in the way `practice_fixture::transfer` prepares a lesson's Transfer: a supplier
-//! and a site lead, each a Person with a signing key of its own; a Transfer from the supplier of
-//! two promises of beam pieces (2 and 3), which the site lead accepted and both agreed; both
-//! occurrences activated and claimed (delivery by the supplier, receipt by the site lead).
-//! [`SUBMIT`] sends the reviewed cancellation through the Transfer's own operation
-//! (`Requirement::submit`, a `propose-transfer-cancellation`), submits it again with the same
-//! retry identity, has both parties agree to the changed terms and the site lead apply the
-//! cancellation, and reads back the occurrences and every signed revision of the Transfer.
-//!
-//! The throwaway Cell's directory is deleted when the flow is over (after a submission), when a
-//! new preparation replaces it, and when the Laboratory closes ([`CLOSE`]). Its name in the
-//! system temp folder is `lince-reconcile-<pid>-…`, the program's process id in it: a
-//! preparation, and the Laboratory once when it opens ([`SWEEP`]), remove the leftovers of a
-//! program that ended without closing its Laboratory (a process that is gone) and of this one,
-//! but never the throwaway Cell a bench of this program holds open, nor another running
-//! program's.
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -50,15 +30,12 @@ struct Fixture {
     site: Party,
 }
 
-/// The throwaway Cell: its engine, the accepted work made in it, and its directory (deleted
-/// last).
 struct Throwaway {
     engine: Engine,
     fixture: Fixture,
     dir: tempfile::TempDir,
 }
 
-/// The throwaway Cell prepared last, until the flow is over or the Laboratory closes.
 static THROWAWAY: LazyLock<Mutex<Option<Throwaway>>> = LazyLock::new(Default::default);
 
 fn take() -> Result<Option<Throwaway>, Arc<str>> {
@@ -68,7 +45,6 @@ fn take() -> Result<Option<Throwaway>, Arc<str>> {
         .take())
 }
 
-/// Closes the throwaway Cell's database and deletes its directory.
 async fn discard(t: Throwaway) {
     let Throwaway { engine, dir, .. } = t;
     close_cell(engine, dir).await;
@@ -80,11 +56,8 @@ async fn close_cell(engine: Engine, dir: tempfile::TempDir) {
     let _ = dir.close();
 }
 
-/// The name every throwaway Cell's directory begins with, followed by the process id and `-`.
 const PREFIX: &str = "lince-reconcile-";
 
-/// The directories of the temp folder `root` that a sweep removes: named after [`PREFIX`] with
-/// a process id, not `keep`, and of this process (`own`) or of a process that is gone.
 fn stale(root: &Path, own: u32, keep: Option<&Path>, alive: impl Fn(u32) -> bool) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
@@ -103,14 +76,10 @@ fn stale(root: &Path, own: u32, keep: Option<&Path>, alive: impl Fn(u32) -> bool
         .collect()
 }
 
-/// Whether process `pid` still runs. Where that cannot be told (no `/proc`), every other process
-/// counts as running, so only this program's own leftovers go.
 fn alive(pid: u32) -> bool {
     !Path::new("/proc/self").exists() || Path::new(&format!("/proc/{pid}")).exists()
 }
 
-/// Removes the leftover throwaway Cells of the system temp folder (see [`stale`]), keeping the
-/// one a bench of this program holds open.
 fn sweep() {
     let keep = THROWAWAY
         .lock()
@@ -126,7 +95,6 @@ fn sweep() {
     }
 }
 
-/// A new Cell in a fresh temporary directory, with a local Organ of its own.
 async fn throwaway() -> Result<(Engine, tempfile::TempDir), Arc<str>> {
     let dir = tempfile::Builder::new()
         .prefix(&format!("{PREFIX}{}-", std::process::id()))
@@ -516,13 +484,11 @@ async fn submit(body: String) -> Outcome {
     Ok(Some(Reply::new(Submitted(lines))))
 }
 
-/// The Laboratory opened: leftover throwaway Cells go ([`sweep`]).
 async fn swept() -> Outcome {
     sweep();
     Ok(None)
 }
 
-/// The Laboratory closed: the throwaway Cell, if any, goes.
 async fn close() -> Outcome {
     if let Some(t) = take()? {
         discard(t).await;
@@ -531,8 +497,6 @@ async fn close() -> Outcome {
 }
 
 impl super::Adapter {
-    /// The Design reconciliation bench's runs in its throwaway Cell ([`PREPARE`], [`SUBMIT`],
-    /// [`CLOSE`], [`SWEEP`]). `false`: another run.
     pub(super) fn reconcile_run(&mut self, id: MutationId, spec: &str) -> bool {
         if spec == PREPARE {
             self.runs.start(id, false, move |_ctx| Box::pin(prepare()));

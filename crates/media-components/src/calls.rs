@@ -14,8 +14,6 @@ use lince_controls::look;
 use serde::{Deserialize, Serialize};
 use std::{rc::Rc, sync::Arc};
 
-/// The device choices' room, the previews' share of the width, and their black (a media node's
-/// backdrop, which no theme changes: the old `Color::BLACK`).
 const CHOICES_HEIGHT: f32 = 170.;
 const PREVIEW_SHARE: f32 = 0.47;
 const BACKDROP: u32 = 0xff000000;
@@ -46,7 +44,6 @@ pub struct Inputs {
 }
 
 impl Start {
-    /// Only native button presses can use the traditional default-device path.
     pub fn reviewed(&self) -> Result<Vec<Command>,String> {
         let inputs = self.inputs.as_ref().ok_or("Choose explicit call inputs")?;
         let named = |value: &str| !value.trim().is_empty() && value.len() <= 256;
@@ -80,17 +77,19 @@ pub enum Command {
     Pattern,
     Leave,
     End,
-    /// This guest's input on another participant's shared Park window, from its tile (stage 026):
-    /// sent only when that host lets this device operate it, applied by the host only then.
+    #[schemars(
+        description = "This guest's input on another participant's shared Park window, from its tile (stage 026):\nsent only when that host lets this device operate it, applied by the host only then."
+    )]
     Remote {
         tile: String,
         input: RemoteInput,
     },
 }
 
-/// A guest's input on a shared window's tile. Points are in ten-thousandths of the picture,
-/// across and down; keys are keysyms with Shift (1), Ctrl (2), Alt (4) and logo (8).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(
+    description = "A guest's input on a shared window's tile. Points are in ten-thousandths of the picture,\nacross and down; keys are keysyms with Shift (1), Ctrl (2), Alt (4) and logo (8)."
+)]
 #[serde(deny_unknown_fields)]
 pub enum RemoteInput {
     Click { at: [u16; 2] },
@@ -98,14 +97,10 @@ pub enum RemoteInput {
     Key { keysym: u32, mods: u32 },
 }
 
-/// Keysyms a shared window's tile leaves to the interface: Tab, Shift+Tab and Escape move the
-/// focus on, and modifiers alone travel with the next key.
 fn kept_by_interface(keysym: u32) -> bool {
     matches!(keysym, 0xff09 | 0xfe20 | 0xff1b | 0xffe1..=0xffee | 0xfe03)
 }
 
-/// Where point `p` of media node `n` (its own logical px) falls on its picture of `size`, fitted
-/// whole inside the node: in ten-thousandths, or `None` off the picture.
 fn picture_point(w: &World, n: NodeIdx, size: [u32; 2], p: [f32; 2]) -> Option<[u16; 2]> {
     let b = w.rows.lbox.get(n as usize)?;
     let (sw, sh) = (size[0] as f32, size[1] as f32);
@@ -125,8 +120,6 @@ fn picture_point(w: &World, n: NodeIdx, size: [u32; 2], p: [f32; 2]) -> Option<[
     })
 }
 
-/// A remote participant's shared window tile takes this guest's clicks, wheel and keys and sends
-/// them to its host as [`Command::Remote`]; the host decides whether they apply.
 fn operable(w: &mut World, panel: Rc<Panel>, n: NodeIdx, tile: &Tile) {
     let size = tile.source.size();
     let last = Rc::new(std::cell::Cell::new([5_000u16, 5_000]));
@@ -277,11 +270,6 @@ impl Panel {
         })
     }
 
-    /// The old "Local media test" under its frame (`communication::populate`): its 13 px note,
-    /// the sources row (with "Licenses and credits"), the stops and volumes, the 13 px status, the
-    /// device choices (at most 170 high), and the camera and screen previews side by side, each
-    /// 47 % of the width at 16 : 9 on black. A press opens the local preview when it is not open
-    /// yet; its command follows once the controls are there.
     pub fn preview(self: &Rc<Self>, w: &mut World, body: NodeIdx, owner: ItemId) {
         look::paragraph(
             w,
@@ -402,7 +390,6 @@ impl Panel {
         });
     }
 
-    /// Command `command` from the preview: sent now, or once the preview it opens is there.
     fn ask(&self, w: &mut World, owner: ItemId, command: Command) {
         if self.controls(w).is_some() {
             return self.send(w, command);

@@ -1,13 +1,3 @@
-//! The influence report of one element (`05z` §3, R44): for each Area of Influence of its
-//! workspace, whether the Area acts on the element and, if not, the first reason.
-//!
-//! Dynamics evaluates; Content only asks and keeps the newest answer per element. An element is
-//! named by its item: the Stage knows its placement ([`ShellRequest::Explain`]) and Dynamics
-//! answers Content itself (`DynContentEvent::Influence`), with no lines for an element that is no
-//! body. Nothing is asked until a component calls [`World::explain`], and nothing repeats by itself: a
-//! component asks again when what it shows may have changed (the report of the Insight components does, for
-//! its one subject, while it shows).
-
 use crate::reactive::{RtExt, SignalId};
 use crate::world::World;
 use lince_wire::{ItemId, ShellRequest};
@@ -17,7 +7,6 @@ use std::rc::Rc;
 
 pub use lince_wire::dynamics::{AreaId, Influence, InfluenceLine};
 
-/// One element's report: the query that asks for the newest, and the last answer.
 struct Asked {
     query: u32,
     lines: Option<Rc<[InfluenceLine]>>,
@@ -25,14 +14,11 @@ struct Asked {
 
 #[derive(Default)]
 struct Inner {
-    /// Marked at every answer; made the first time a report is read.
     sig: Option<SignalId>,
     next: u32,
     asked: FxHashMap<ItemId, Asked>,
 }
 
-/// The reports asked for (`World::ext`): one entry per element a component asked about, gone with the
-/// element.
 #[derive(Default)]
 pub struct Reports {
     inner: RefCell<Inner>,
@@ -58,9 +44,6 @@ impl World {
         }
     }
 
-    /// Asks Dynamics for the influence report of element `item`, again if it was asked before. The
-    /// answer is read with [`World::influence`]; until it comes the last answer stays. Reports of
-    /// elements that no longer exist are let go here.
     pub fn explain(&mut self, item: ItemId) {
         let reports = self.reports();
         let query = {
@@ -81,10 +64,6 @@ impl World {
         self.shell.push(ShellRequest::Explain { item, query });
     }
 
-    /// The newest influence report of element `item`, tracked: one line per Area of its
-    /// workspace's world, in the order Dynamics checks them; no lines for an element that is no
-    /// body. `None` before the first answer, and for an element never asked about
-    /// ([`World::explain`]).
     pub fn influence(&mut self, item: ItemId) -> Option<Rc<[InfluenceLine]>> {
         let reports = self.reports();
         let sig = reports.inner.borrow().sig;
@@ -106,8 +85,6 @@ impl World {
             .and_then(|a| a.lines.clone())
     }
 
-    /// Dynamics answered query `query` (`DynContentEvent::Influence`). An answer to a query that
-    /// was asked again since is dropped: the newer one follows.
     pub fn influence_answer(&mut self, query: u32, lines: Box<[InfluenceLine]>) {
         let Some(reports) = self.ext::<Reports>() else {
             return;
@@ -128,8 +105,6 @@ impl World {
         }
     }
 
-    /// The owner item and the owner's key of Area `area`, once the Stage has named it
-    /// (`UiEvent::AreaOf`): what a report shows instead of the number.
     pub fn area_owner(&self, area: AreaId) -> Option<(ItemId, u32)> {
         self.placed.iter().find_map(|(owner, o)| {
             o.areas

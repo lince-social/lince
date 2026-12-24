@@ -1,5 +1,3 @@
-//! Scheduled occurrences, cursor state, and occurrence expansion.
-
 use serde_json::{Value, from_str, json};
 use store::{
     karma::{expansions, schedules},

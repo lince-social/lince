@@ -1,14 +1,3 @@
-//! Ailuros 09: "Map logical functions, symbol pins, package contacts, board pads and simulation
-//! terminals explicitly. Extend the current one-to-one mapping for split symbols, repeated
-//! grounds, exposed thermal pads, configurable pins and intentionally unused contacts."
-//!
-//! `U_Test` is drawn in **New component** the way the hand-written `U_Test` of `ailuros_pads.rs`
-//! is built: a signal unit (IN, OUT) and a ground unit, GND landing on pads 3 and 5 and on the
-//! exposed pad, pad 4 left open by design, IN configurable as SDA, and a behavior model with one
-//! port per function. Every expectation below is worked out by hand from that description: the
-//! terminal lines, the manifest the reader is handed, the pins KiCad's file carries, the sheet
-//! the preview reads back, and the nets a board from the sheet gives each pad. KiCad's own netlist
-//! of the same sheet is `kicad::a_split_symbol_with_stacked_pads_partitions_as_kicad_derives`.
 #[path = "support/board.rs"]
 mod support;
 
@@ -30,7 +19,6 @@ fn ok<T>(result: Result<T, String>) -> T {
     result.unwrap_or_else(|why| panic!("{why}"))
 }
 
-/// `U_Test` drawn, mapped and linked to its model, every step as a builder presses it.
 fn drawn_u() -> ComponentDraft {
     let mut u = ok(ComponentDraft::new("U_Test", "U"));
     ok(u.draw_body("5.08", "7.62"));
@@ -82,7 +70,6 @@ fn drawn_u() -> ComponentDraft {
     u
 }
 
-/// The pin a link carries for `experiments/u-test.json`: what the property holds, verbatim.
 const U_TEST_DIGEST: &str = "5f0e0b3a9c4d2e1f00112233445566778899aabbccddeeff0011223344556677";
 
 const LINES: [&str; 4] = [
@@ -92,8 +79,6 @@ const LINES: [&str; 4] = [
     "unused: pad 4 left open by design",
 ];
 
-/// The explicit map: four functions over five pins and six contacts, each line as worked out
-/// above, and the manifest the library reader is handed holds exactly those associations.
 #[test]
 fn functions_pins_pads_units_alternates_and_model_ports_are_one_explicit_map() {
     let u = drawn_u();
@@ -137,7 +122,6 @@ fn functions_pins_pads_units_alternates_and_model_ports_are_one_explicit_map() {
     );
 }
 
-/// Each refusal names its object and leaves the draft as it was.
 #[test]
 fn a_stacked_pin_an_unused_pad_and_a_unit_gap_are_refused_by_name() {
     let mut u = drawn_u();
@@ -179,7 +163,6 @@ fn a_stacked_pin_an_unused_pad_and_a_unit_gap_are_refused_by_name() {
     assert_eq!(v.terminal_map().open_pads, ["3", "5", "EP"]);
 }
 
-/// The blank project's KiCad files, as **New project** seeds them, opened by name.
 fn blank_project() -> BTreeMap<String, Source> {
     let mut ids = Identities::seeded("terminal-map");
     ok(sheet::blank_sources("divider", &mut ids)).1
@@ -192,8 +175,6 @@ fn bytes(project: &BTreeMap<String, Source>) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// Accepted into a blank project, the map lives in KiCad's two files alone, and `local_part`
-/// reads every function, pin, pad, unit, alternate and port back from them.
 #[test]
 fn the_map_is_written_as_kicad_reads_it_and_read_back_from_the_library_alone() {
     let u = drawn_u();
@@ -258,8 +239,6 @@ fn the_map_is_written_as_kicad_reads_it_and_read_back_from_the_library_alone() {
     );
 }
 
-/// The reader takes a further pin as stacked only when it is hidden, passive and on the first
-/// pin's point; anywhere else a passive pin under a supply is the role mismatch it always was.
 #[test]
 fn a_passive_pin_off_the_first_pins_point_is_not_stacked() {
     let footprint = r#"(footprint "S_Test" (version 20260206) (generator "lince") (layer "F.Cu")
@@ -302,11 +281,6 @@ fn a_passive_pin_off_the_first_pins_point_is_not_stacked() {
     );
 }
 
-/// The root sheet of a blank project with both units of `U_Test` placed as U1. The sheet embeds
-/// nothing beforehand: the first placement copies `U_Test` from the project library into
-/// `lib_symbols`, and each placement names its footprint as KiCad's placements do. `U_Other`, the
-/// same drawing under another name and in no library, is embedded by hand so a second symbol can
-/// try the reference U1.
 fn sheet_with_u(u: &ComponentDraft) -> BTreeMap<String, Source> {
     let mut project = blank_project();
     let files = ok(LibraryFiles::resolve(
@@ -382,9 +356,6 @@ fn sheet_with_u(u: &ComponentDraft) -> BTreeMap<String, Source> {
     project
 }
 
-/// The preview reads both units back, the stacked pins on one point and no short among them;
-/// on the project's sheet the three ground pins are one net, and a board from that sheet puts
-/// pads 3, 5 and EP on it while pads 1, 2 and 4 stay on none.
 #[test]
 fn a_sheet_joins_the_stacked_pins_and_the_board_gives_their_pads_one_net() {
     let u = drawn_u();

@@ -1,5 +1,3 @@
-//! Compatibility checks for Karma's canonical data model and wire encoding.
-
 use std::collections::BTreeMap;
 
 use lince_karma::{

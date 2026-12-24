@@ -1,31 +1,3 @@
-//! **Build target**: the selected controller's Cargo project built for its target and kept in the
-//! project with its record (`institute/trails/final/ailuros/14-firmware.lingua`, "Keep `Cargo.toml`,
-//! `Cargo.lock`, `rust-toolchain.toml`, sources, linker configuration and approved dependency
-//! revisions. Build for the selected target with locked dependencies. Capture features, compiler
-//! version, build inputs, debug ELF and the target-specific installation images, offsets and
-//! digests. Link them to the exact project and board revision. Keep credentials out of the
-//! archive").
-//!
-//! **One route.** `Build target` asks the project's job runner for `job.cargo-build`
-//! ([`super::super::tools::runner`]): the build is a session job like the KiCad check, frozen by
-//! the digest of every source of `firmware/<folder>/` (its `build/` aside) and carrying those
-//! bytes. The runner serves it only once the Tools view has admitted `cargo` and `espflash`
-//! (verified and self-tested) and the confining shim is installed ([`installation`]). The job
-//! writes exactly the frozen sources to a scratch folder and runs the C3 chain there
-//! ([`crate::firmware_tools::chain`]). Only `Fetch and build C3` can start `cargo.vendor`.
-//! Both buttons use the session's locked registry and run `cargo.build` offline and `--locked`
-//! with the pinned toolchain, then `espflash.save-image`, each its own confined job, and the image
-//! adopted with its locked inputs, compiler, debug ELF and board revision
-//! ([`lince_ailuros::project::c3::adopt_build`]).
-//!
-//! **Kept in the project.** When the reply lands against the sources it read, the three
-//! installation images, the merged map, the debug ELF and `build/build.json` are staged as derived
-//! members naming those sources and the tools that ran ([`lince_ailuros::firmware::record`]). The
-//! record links them to the project's identity, the revision it was opened at, every source digest
-//! and the verified board revision. A source or an output carrying a credential stops the build
-//! before it starts and before anything is staged. The `Target build` result records the outcome
-//! against the sources, so an edit makes it stale.
-
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -49,15 +21,9 @@ use super::super::{Castle, Shared, caption, group};
 use super::current;
 use crate::driver::experiment::worker as experiment_worker;
 
-/// The capability every firmware build needs. The target chain's other steps
-/// (`cargo.vendor`, `espflash.save-image`) are refused by the chain itself, each with its reason,
-/// so an emulation build needs only this one.
 const CAPABILITIES: [&str; 1] = [c3::BUILD_CAPABILITY];
-/// Run ids of this job: far from the ngspice and KiCad runs', so one runner never hands the
-/// session two runs with the same id.
 static NEXT: AtomicU64 = AtomicU64::new(1 << 52);
 
-/// The tools and the confining shim a build runs with.
 #[derive(Clone, Debug)]
 pub(crate) struct Chain {
     tools: Profile,
@@ -66,8 +32,6 @@ pub(crate) struct Chain {
     fetch: Fetch,
 }
 
-/// Whether the C3 chain can run here, and why not: `cargo` and `espflash` admitted in Tools and
-/// resolved through their grants, and the confining shim installed.
 pub(crate) fn installation(w: &mut World, fetch: Fetch) -> Result<Chain, String> {
     let tools = crate::firmware_tools::profile(|source| experiment_worker::program_of(w, source))?;
     for capability in CAPABILITIES {
@@ -90,8 +54,6 @@ pub(crate) fn installation(w: &mut World, fetch: Fetch) -> Result<Chain, String>
     })
 }
 
-/// Every source of `controller`'s firmware project, by project path: its folder without `build/`
-/// and without the device records Karma gives back.
 fn sources(session: &Session, controller: &Controller) -> BTreeMap<String, Vec<u8>> {
     let (root, outputs) = (controller.path(""), controller.path(record::BUILD));
     session
@@ -103,17 +65,10 @@ fn sources(session: &Session, controller: &Controller) -> BTreeMap<String, Vec<u
         .collect()
 }
 
-/// What one `job.cargo-build` of a controller builds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Purpose {
-    /// The C3 target build and its installation images.
     Target,
-    /// The portable half for the Laboratory's RV32I emulator
-    /// ([`lince_ailuros::project::c3::emulation`]): a separate result, which certifies nothing
-    /// about the target image.
     Emulation,
-    /// The controller's own tests run on this host ([`lince_ailuros::project::c3::host`]) by the
-    /// reviewed `cargo.test`: each test by name with its verdict, a result of its own.
     HostTests,
 }
 
@@ -135,8 +90,6 @@ impl Purpose {
     }
 }
 
-/// A new pad assignment, connector or sheet can invalidate a wired build
-/// even when none of the files sent to the compiler changed.
 pub(super) fn target_digest(session: &Session, controller: &Controller, firmware: &str) -> String {
     let local = super::board::wiring_inputs(session, controller);
     if local.is_empty() {
@@ -149,16 +102,11 @@ pub(super) fn target_digest(session: &Session, controller: &Controller, firmware
     )
 }
 
-/// The build of `controller` as the session stands: every source frozen by digest and carried as
-/// text, with the project's identity and revision. Refused when a source is not text or carries
-/// a credential.
 pub(crate) fn spec(session: &Session, controller: &Controller) -> Result<JobSpec, String> {
     super::board::ready_for_target(session, controller)?;
     job(session, controller, Purpose::Target)
 }
 
-/// The emulation build of `controller`: its toolchain pin and portable sources
-/// ([`emulation::INPUTS`]), frozen and carried like [`spec`]'s.
 pub(crate) fn emulation_spec(
     session: &Session,
     controller: &Controller,
@@ -166,8 +114,6 @@ pub(crate) fn emulation_spec(
     job(session, controller, Purpose::Emulation)
 }
 
-/// The host tests of `controller`: the same toolchain pin and portable sources as
-/// [`emulation_spec`], frozen and carried the same way, answered by one record.
 pub(crate) fn host_tests_spec(
     session: &Session,
     controller: &Controller,
@@ -233,8 +179,6 @@ fn job(session: &Session, controller: &Controller, purpose: Purpose) -> Result<J
     Ok(spec)
 }
 
-/// The frozen sources `spec` carries, each hashing to the digest the job froze, and the
-/// controller they belong to.
 fn frozen(spec: &JobSpec) -> Result<(Controller, BTreeMap<String, Vec<u8>>), String> {
     if spec.kind != JobKind::CargoBuild {
         return Err(format!("{} is not a firmware build", spec.kind.id()));
@@ -271,7 +215,6 @@ fn frozen(spec: &JobSpec) -> Result<(Controller, BTreeMap<String, Vec<u8>>), Str
     Ok((controller, frozen))
 }
 
-/// The running builds' cancellations, by run id.
 fn cancels() -> std::sync::MutexGuard<'static, BTreeMap<u64, Arc<lince_worker::Cancel>>> {
     static CANCELS: Mutex<BTreeMap<u64, Arc<lince_worker::Cancel>>> = Mutex::new(BTreeMap::new());
     CANCELS
@@ -279,8 +222,6 @@ fn cancels() -> std::sync::MutexGuard<'static, BTreeMap<u64, Arc<lince_worker::C
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Dispatch one build and return at once. The chain runs on a thread of its own; its reply is
-/// posted to the Content thread, where [`landed`] takes it.
 pub(crate) fn dispatch(poster: &Poster, chain: &Chain, spec: &JobSpec) -> Result<Running, Error> {
     let unavailable = |reason: String| Error::Unavailable {
         capability: spec.kind.id(),
@@ -321,15 +262,12 @@ pub(crate) fn dispatch(poster: &Poster, chain: &Chain, spec: &JobSpec) -> Result
     Ok(running)
 }
 
-/// Asks a running build to stop; its jobs end and nothing is adopted.
 pub(crate) fn cancel(id: u64) {
     if let Some(cancel) = cancels().get(&id) {
         cancel.cancel();
     }
 }
 
-/// One build, start to finish, on the waiting thread: the frozen sources written to a scratch
-/// folder, the chain run there, and what it left read back with the record.
 fn execute(
     chain: &Chain,
     controller: &Controller,
@@ -430,10 +368,6 @@ fn execute(
     }
 }
 
-/// One emulation build on the waiting thread: the controller's portable half built for the
-/// Laboratory's RV32I subset in one confined `cargo.build` job, then run on two Laboratory
-/// devices against the known sequence ([`emulation::reproduce`]). The program and its record are
-/// the reply; a program that does not reproduce is still kept, with why.
 fn execute_emulation(
     chain: &Chain,
     controller: &Controller,
@@ -489,9 +423,6 @@ fn execute_emulation(
     }
 }
 
-/// One host-test run on the waiting thread: the controller's portable sources run as their own
-/// tests on this host in one confined `cargo.test` job. A failing test is a completed run whose
-/// record says which; a package that does not compile is a failed run.
 fn execute_host_tests(
     chain: &Chain,
     controller: &Controller,
@@ -526,8 +457,6 @@ fn execute_host_tests(
     }
 }
 
-/// The host-test record of one run: the project it belongs to, every source it read with the
-/// digest it was read at, the `cargo.test` job as it ran, and each test with its verdict.
 fn host_record(
     controller: &Controller,
     settings: &serde_json::Value,
@@ -555,7 +484,6 @@ fn host_record(
     }
 }
 
-/// The member a landed host-test run stages, or why none ([`record::host_tests_staged`]).
 fn host_members(
     controller: &Controller,
     sources: &BTreeMap<String, Vec<u8>>,
@@ -575,7 +503,6 @@ fn host_members(
     Ok((record, staged))
 }
 
-/// The members a landed emulation build stages, or why none ([`record::emulation_staged`]).
 fn emulation_members(
     controller: &Controller,
     sources: &BTreeMap<String, Vec<u8>>,
@@ -598,7 +525,6 @@ fn emulation_members(
     Ok((record, staged))
 }
 
-/// The builds this window asked for, by run id, and what each one last said, by project.
 #[derive(Default)]
 struct Builds {
     cache: Arc<Cache>,
@@ -615,7 +541,6 @@ fn builds(w: &mut World) -> Rc<Builds> {
     made
 }
 
-/// Keeps `outcome` as the controller's `stage` result against `sources`.
 fn result(
     w: &mut World,
     shared: &Shared,
@@ -645,8 +570,6 @@ fn result(
     );
 }
 
-/// The members a landed build stages, or why none: the record read from the reply, checked
-/// against the outputs and the sources ([`record::staged`]).
 fn members(
     controller: &Controller,
     sources: &BTreeMap<String, Vec<u8>>,
@@ -657,8 +580,6 @@ fn members(
     Ok((record, staged))
 }
 
-/// A build's reply, on the Content thread: delivered to the session, and when it answers the
-/// sources as they stand, its members staged and its result recorded.
 fn landed(w: &mut World, reply: Reply) {
     let kept = builds(w);
     let Some((shared, controller, digest, purpose)) =
@@ -830,12 +751,10 @@ fn landed(w: &mut World, reply: Reply) {
     shared.changed(w);
 }
 
-/// Where a build's last answer is kept: one per controller and purpose.
 fn said_key(controller: &Controller, purpose: Purpose) -> String {
     format!("{}/{}", controller.folder, purpose.word())
 }
 
-/// Stages `members` as derived files naming `inputs` and their `producer`.
 fn stage_all(
     session: &mut Session,
     inputs: &[String],
@@ -850,7 +769,6 @@ fn stage_all(
     Ok(())
 }
 
-/// Stages `members` as derived files naming every source the build read and the tools that ran.
 fn stage(
     session: &mut Session,
     record: &Record,
@@ -878,8 +796,6 @@ fn stage(
     stage_all(session, &inputs, &producer, members)
 }
 
-/// Asks the project's job runner for `purpose`'s build of the selected controller, and says what
-/// started or why nothing did.
 fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose, fetch: Fetch) {
     let Some(shared) = v.shared(w) else {
         return v.say(w, "Open or start a project first.");
@@ -955,7 +871,6 @@ fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose, fetch: Fetch) {
     v.say(w, said);
 }
 
-/// The last answer of `purpose`'s build of the selected controller, else its kept record.
 fn status(w: &mut World, v: &Castle, purpose: Purpose) -> Arc<str> {
     let Some(shared) = v.shared(w) else {
         return Arc::from("none · no project opened");
@@ -1005,9 +920,6 @@ fn status(w: &mut World, v: &Castle, purpose: Purpose) -> Arc<str> {
     })
 }
 
-/// `Run host tests`, `Build target` and `Build for emulation`, each with its answer, mounted with
-/// the firmware controls. They are three results, kept apart: a host test is no build, the target
-/// build is never an emulation, and an emulation never certifies the target image.
 pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Host tests (the controller's own tests, on this computer)");
     let row = look::wrap_row(w, section);
@@ -1056,8 +968,6 @@ mod tests {
     use lince_ailuros_project::objects::ObjectKey;
     use lince_ailuros_project::session::Seed;
 
-    /// A controller with its Rust firmware added, as `Define connector` (02) and `Add Rust
-    /// firmware` leave it.
     fn project() -> (Session, Controller) {
         use lince_ailuros_project::connectors::{Change, Connector, Exact, Frame, Gender};
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
@@ -1108,8 +1018,6 @@ mod tests {
             .collect()
     }
 
-    /// What one finished build replies with: images, ELF, merged map and record, the digests the
-    /// record names computed here from the bytes, independently of the code under test.
     fn reply(spec: &JobSpec, controller: &Controller) -> BTreeMap<String, Vec<u8>> {
         let mut outputs: BTreeMap<String, Vec<u8>> = [
             (BOOTLOADER, vec![0xe9, 1]),
@@ -1179,14 +1087,6 @@ mod tests {
         outputs
     }
 
-    /// Ailuros 14, Build target, on a builder's own controller: the job freezes every kept source
-    /// of the firmware project (Cargo.toml, Cargo.lock, rust-toolchain.toml, the linker
-    /// configuration, the approved dependency revisions, the sources and the pin map) by digest
-    /// and carries exactly those bytes, with the project's identity. A carried source that is not
-    /// the frozen one runs nothing. The reply lands as derived members under `build/`, each naming
-    /// the sources it was built from, the record linked to the project and every source digest,
-    /// and the Target build result stays current. A source writing a password is refused before
-    /// any job.
     #[test]
     fn firmware_build_target_keeps_the_build_linked_to_the_project_and_no_credential() {
         let (mut session, controller) = project();
@@ -1258,13 +1158,6 @@ mod tests {
         assert!(refused.contains("src/wifi.rs line 1 writes a password"), "{refused}");
     }
 
-    /// Ailuros 14, emulation apart from the target build, on a builder's own controller: `Build
-    /// for emulation` freezes only the toolchain pin and the controller's portable sources, as
-    /// their own job. Its reply is staged as `build/emulation.elf` and `build/emulation.json`,
-    /// derived from exactly those sources, beside and never in place of the target build's
-    /// members. The program here is the bench image, built independently from the same
-    /// `sample.rs`; its run reproduces `01 00 55 05` then `02 00 aa 0a` on two Laboratory devices.
-    /// The project circuit then runs that RV32I program, not the C3 image.
     #[test]
     fn firmware_emulation_build_keeps_the_rv32i_program_apart_from_the_target() {
         let (mut session, controller) = project();
@@ -1327,13 +1220,6 @@ mod tests {
         assert_eq!(super::super::sources_now(&session, &controller), before);
     }
 
-    /// Ailuros 14, host tests apart from every other result, on a builder's own controller: `Run
-    /// host tests` freezes the toolchain pin and the controller's portable sources as their own
-    /// job, which adopts only a record. The record is built the way a run builds it, from a
-    /// harness report read by the reviewed adapter's own parser: each test by its full name and
-    /// whether it passed. It is staged as `build/host-tests.json`, derived from exactly those
-    /// sources, beside and never in place of a build; a failing test is kept as a failure, and a
-    /// host test changes no source, so every other result stays current.
     #[test]
     fn firmware_host_tests_keep_each_test_and_its_verdict_apart_from_the_builds() {
         let (mut session, controller) = project();

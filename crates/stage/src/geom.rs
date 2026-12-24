@@ -1,9 +1,5 @@
-//! Small geometry types shared by the scene, the shell and the hosts.
-
-/// Axis-aligned rectangle in `f32`, min/max form: item-local bounds (part of the contract).
 pub use lince_wire::geom::Rect;
 
-/// Axis-aligned rectangle in world units (`f64`), min/max form.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct DRect {
     pub x0: f64,
@@ -23,7 +19,6 @@ impl DRect {
         o.x1 >= self.x0 && o.x0 <= self.x1 && o.y1 >= self.y0 && o.y0 <= self.y1
     }
 
-    /// Grows the rectangle by `f` times its size on every side.
     #[inline]
     pub fn inflate_frac(&self, f: f64) -> DRect {
         let dx = (self.x1 - self.x0) * f;
@@ -37,7 +32,6 @@ impl DRect {
     }
 }
 
-/// Axis-aligned rectangle in device pixels, half-open: `[x0, x1) × [y0, y1)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct IRect {
     pub x0: i32,
@@ -129,9 +123,6 @@ impl IRect {
     }
 }
 
-/// Splits a world coordinate into the pair the GPU sees: an integer cell and a small float offset
-/// inside it. `CELL` is 64 units (02e §11.2). The split is exact for every `f64` whose cell fits
-/// an `i32`.
 pub const CELL: f64 = 64.0;
 
 #[inline]

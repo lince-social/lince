@@ -1,22 +1,5 @@
-//! The one nonlinear least-squares core (Workspace D10.5, stage 034): assembly relations, the
-//! inverse kinematics of articulated models and, later, sketches solve on it.
-//!
-//! - **Structure first.** [`pattern`] reads which variables each equation touches; [`matching`]
-//!   matches equations to variables (augmenting paths) and [`overdetermined`] gives the
-//!   over-determined block of the Dulmage–Mendelsohn decomposition: the equations reachable from
-//!   an unmatched one by alternating paths. A structurally redundant set lies inside it.
-//! - **Numeric rank second.** [`rank`] eliminates with partial pivoting on rows scaled to their
-//!   largest entry; [`smallest_dependent`] finds the smallest groups of equations (a relation's
-//!   equations form one group) whose rows are linearly dependent: the smallest conflicting set.
-//! - **The solve.** [`solve`] is damped Gauss–Newton (Levenberg–Marquardt) with a central
-//!   difference Jacobian ([`jacobian`]), box bounds clamped after each step (the limit clamping
-//!   of D11.2), a bounded number of iterations and a residual tolerance.
-//!
-//! Everything is dense and small: a part's six coordinates, a chain's few joints.
-
 use std::ops::Range;
 
-/// A dense matrix, row by row.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Matrix {
     rows: usize,
@@ -25,7 +8,6 @@ pub struct Matrix {
 }
 
 impl Matrix {
-    /// A matrix of zeros.
     pub fn zeros(rows: usize, cols: usize) -> Matrix {
         Matrix {
             rows,
@@ -46,7 +28,6 @@ impl Matrix {
         (row < self.rows && col < self.cols).then(|| row * self.cols + col)
     }
 
-    /// The entry at `row`, `col`; zero outside the matrix.
     pub fn get(&self, row: usize, col: usize) -> f64 {
         self.index(row, col)
             .and_then(|i| self.data.get(i))
@@ -54,14 +35,12 @@ impl Matrix {
             .unwrap_or(0.0)
     }
 
-    /// Sets the entry at `row`, `col`; nothing outside the matrix.
     pub fn set(&mut self, row: usize, col: usize, value: f64) {
         if let Some(entry) = self.index(row, col).and_then(|i| self.data.get_mut(i)) {
             *entry = value;
         }
     }
 
-    /// The matrix of the rows `rows`, in that order.
     pub fn select_rows(&self, rows: &[usize]) -> Matrix {
         let mut out = Matrix::zeros(rows.len(), self.cols);
         for (to, from) in rows.iter().enumerate() {
@@ -73,15 +52,10 @@ impl Matrix {
     }
 }
 
-/// The tolerance of [`rank`] on rows scaled to their largest entry.
 pub const RANK_TOLERANCE: f64 = 1e-7;
-/// Entries of a Jacobian below this are structurally zero ([`pattern`]).
 pub const PATTERN_TOLERANCE: f64 = 1e-9;
-/// The most subsets [`smallest_dependent`] tries before it reduces instead.
 pub const MAX_SUBSETS: usize = 4096;
 
-/// The numeric rank of `m`: Gaussian elimination with partial pivoting, each row first scaled to
-/// its largest entry, a pivot below `tolerance` counted as zero.
 pub fn rank(m: &Matrix, tolerance: f64) -> usize {
     let mut a = m.clone();
     for row in 0..a.rows {
@@ -126,8 +100,6 @@ pub fn rank(m: &Matrix, tolerance: f64) -> usize {
     rank
 }
 
-/// Solves the square system `a · x = b` by elimination with partial pivoting; `None` when `a` is
-/// singular or the sizes do not agree.
 pub fn solve_linear(a: &Matrix, b: &[f64]) -> Option<Vec<f64>> {
     let n = a.rows;
     if a.cols != n || b.len() != n {
@@ -182,21 +154,14 @@ pub fn solve_linear(a: &Matrix, b: &[f64]) -> Option<Vec<f64>> {
     Some(x)
 }
 
-/// A system of equations in some variables, each equation's residual zero when it holds.
 pub trait Residuals {
-    /// How many variables.
     fn variables(&self) -> usize;
-    /// How many equations.
     fn equations(&self) -> usize;
-    /// The residuals at `x` into `out` (as long as [`Residuals::equations`]).
     fn residuals(&self, x: &[f64], out: &mut [f64]);
 }
 
-/// The step of the central differences [`jacobian`] takes.
 pub const DIFFERENCE: f64 = 1e-6;
 
-/// The Jacobian of `p` at `x` by central differences of step `h`: one row per equation, one
-/// column per variable.
 pub fn jacobian(p: &impl Residuals, x: &[f64], h: f64) -> Matrix {
     let (m, n) = (p.equations(), p.variables());
     let mut j = Matrix::zeros(m, n);
@@ -225,19 +190,14 @@ pub fn jacobian(p: &impl Residuals, x: &[f64], h: f64) -> Matrix {
     j
 }
 
-/// How a solve is bounded.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Options {
-    /// The most iterations.
     pub iterations: usize,
-    /// The largest residual accepted as a solution.
     pub tolerance: f64,
-    /// The first damping.
     pub damping: f64,
 }
 
 impl Options {
-    /// Sixty-four iterations to a residual of 10⁻¹⁰, damping 10⁻³.
     pub const DEFAULT: Options = Options {
         iterations: 64,
         tolerance: 1e-10,
@@ -251,14 +211,11 @@ impl Default for Options {
     }
 }
 
-/// What a solve reached.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solved {
     pub x: Vec<f64>,
-    /// The largest residual at `x`.
     pub residual: f64,
     pub iterations: usize,
-    /// The residual is within the tolerance.
     pub converged: bool,
 }
 
@@ -287,15 +244,10 @@ fn clamp(x: &mut [f64], bounds: &[(f64, f64)]) {
     }
 }
 
-/// Damped Gauss–Newton from `x`: each step solves `(JᵀJ + λI) δ = −Jᵀr`, is clamped to `bounds`
-/// (one `(lower, upper)` per variable; fewer leave the rest free) and is taken only when it
-/// lowers the squared residual, else the damping grows tenfold.
 pub fn solve(p: &impl Residuals, x: Vec<f64>, bounds: &[(f64, f64)], o: &Options) -> Solved {
     solve_traced(p, x, bounds, o, &mut |_| {})
 }
 
-/// [`solve`], handing `visit` the start and every accepted iterate: what a caller checks "on the
-/// way" (stage 037's chains stay within their joint limits at every step).
 pub fn solve_traced(
     p: &impl Residuals,
     x: Vec<f64>,
@@ -370,7 +322,6 @@ pub fn solve_traced(
     }
 }
 
-/// Which variables each equation touches: the entries of `j` above `tolerance`.
 pub fn pattern(j: &Matrix, tolerance: f64) -> Vec<Vec<usize>> {
     (0..j.rows())
         .map(|row| {
@@ -412,8 +363,6 @@ fn augment(
     false
 }
 
-/// A maximum matching of equations to `variables` (augmenting paths): for each equation, the
-/// variable matched to it.
 pub fn matching(pattern: &[Vec<usize>], variables: usize) -> Vec<Option<usize>> {
     let mut owner: Vec<Option<usize>> = vec![None; variables];
     for equation in 0..pattern.len() {
@@ -429,9 +378,6 @@ pub fn matching(pattern: &[Vec<usize>], variables: usize) -> Vec<Option<usize>> 
     matched
 }
 
-/// The equations of the over-determined block of the Dulmage–Mendelsohn decomposition: every
-/// equation reachable from an unmatched one through a variable it touches and the equation that
-/// variable is matched to. Empty when every equation is matched.
 pub fn overdetermined(pattern: &[Vec<usize>], variables: usize) -> Vec<bool> {
     let matched = matching(pattern, variables);
     let mut owner: Vec<Option<usize>> = vec![None; variables];
@@ -474,24 +420,17 @@ fn rows_of(groups: &[Range<usize>], chosen: &[usize]) -> Vec<usize> {
         .collect()
 }
 
-/// Whether the rows of the groups `chosen` are linearly dependent.
 pub fn dependent(j: &Matrix, groups: &[Range<usize>], chosen: &[usize], tolerance: f64) -> bool {
     let rows = rows_of(groups, chosen);
     !rows.is_empty() && rank(&j.select_rows(&rows), tolerance) < rows.len()
 }
 
-/// How many of the rows of the groups `chosen` are redundant: their count less their rank.
 pub fn excess(j: &Matrix, groups: &[Range<usize>], chosen: &[usize], tolerance: f64) -> usize {
     let rows = rows_of(groups, chosen);
     rows.len()
         .saturating_sub(rank(&j.select_rows(&rows), tolerance))
 }
 
-/// The smallest set of the groups `candidates` whose rows of `j` are linearly dependent; of sets
-/// of one size, the first that holds `focus`, else the first. Sets are tried by size up to
-/// [`MAX_SUBSETS`] of them; past that the candidates are reduced one by one (each dropped while
-/// the rest stay dependent), which gives a set none of whose groups can be dropped. `None` when
-/// the candidates' rows are independent.
 pub fn smallest_dependent(
     j: &Matrix,
     groups: &[Range<usize>],
@@ -545,7 +484,6 @@ pub fn smallest_dependent(
     Some(reduce(j, groups, candidates, tolerance))
 }
 
-/// Drops each candidate in turn while the rest stay dependent.
 fn reduce(j: &Matrix, groups: &[Range<usize>], candidates: &[usize], tolerance: f64) -> Vec<usize> {
     let mut kept = candidates.to_vec();
     let mut i = 0usize;

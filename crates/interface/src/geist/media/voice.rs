@@ -1,6 +1,3 @@
-//! A microphone lease exists only while a permitted one-start source runs.
-//! The receipt clock bounds the age of every sample passed to the worker.
-//! Generated pixels have no independent sensor or scene clock.
 use super::{Block,Grant,Microphone,Photo,Pipeline,RATE,ResultFrame,Session,Spec,WINDOW,
     AUDIO_RATE,processor,shared::Attach};
 use crate::media::devices;
@@ -9,9 +6,6 @@ use std::{collections::VecDeque,sync::{Arc,atomic::{AtomicBool,AtomicU64,Orderin
 
 const N:usize=WINDOW as usize;
 
-/// The ring is single-reader. A newly observed suffix could have arrived
-/// immediately after the previous poll. Keep that lower bound for all its
-/// samples, including the tail carried to the next processing window.
 struct Arrivals {
     previous:u64,
     buffered:usize,

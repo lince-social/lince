@@ -1,5 +1,3 @@
-//! Synthetic embedded GLB. The same bytes go to the Wasm interpreter and the
-//! registered method in the confined Laboratory worker.
 mod support;
 
 use lince_laboratory::glb::{self, Geometry};

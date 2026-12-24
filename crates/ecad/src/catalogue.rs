@@ -1,23 +1,3 @@
-//! A read-only parts catalogue (Workspace stage 113, D11a.6, DEB.7): a KiCad database library
-//! file (`.kicad_dbl`, format version 0) naming the tables, key, symbol and footprint columns and
-//! the configurable fields of a local SQLite file; a [`Profile`] giving those fields typed meaning
-//! (parameter units and tolerances, revision, pin map, per-artifact rights); bounded, paged
-//! typed-parameter search; and the inert inspection and import of a part's symbol, footprint, 3D
-//! model and simulation model artifacts with its pin mapping and rights shown.
-//!
-//! Every foreign input is bounded: the library file, each field (1,024 characters), the rows a
-//! query scans (4,096), the parts it inspects (256), each part file (1 MiB for symbols, footprints
-//! and simulation models, 8 MiB for 3D models) and the S-expression depth and tokens of
-//! [`crate::library`]. Part files are read only below their configured library roots. The SQLite
-//! file is opened read-only with `query_only` and an untrusted schema; the catalogue is never
-//! written. Symbols and footprints become [`Part`]s only through [`crate::library::import`].
-//!
-//! A fetched part's closure is pinned and forked locally by [`Fork`] and refreshed against an
-//! upstream revision in a three-way [`Review`] (stage 114).
-//!
-//! A library a person grants is opened from a local copy of its folder ([`mirror`]): a database
-//! library as it is, a KiCad symbol library through an index of its own. No sample library ships
-//! here: the Lince parts sample is test input (`crates/ecad/fixtures/parts/`).
 mod closure;
 pub mod component;
 mod inspect;
@@ -49,22 +29,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-/// The library file's size limit.
 const DBL_LIMIT: u64 = 1 << 20;
-/// The profile's size limit.
 const PROFILE_LIMIT: usize = 64 << 10;
-/// Characters kept of one field; a longer value is [`Field::Oversized`].
 pub const FIELD_CHARS: usize = 1024;
-/// Rows one query scans across its libraries.
 pub const SCAN_LIMIT: usize = 4096;
-/// Parts one query inspects for a role or capability filter.
 pub const INSPECT_LIMIT: usize = 256;
-/// Hits on one page.
 pub const PAGE_LIMIT: usize = 64;
-/// Hits on a page when the query names no limit.
 pub const PAGE: usize = 16;
 
-/// The configured field names of one artifact's rights.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct RightsFields {
     pub license: String,
@@ -82,10 +54,8 @@ impl RightsFields {
     }
 }
 
-/// A typed parameter: the field holding its value, its unit, and the field holding its tolerance.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ParameterField {
-    /// The library it applies to; every library when absent.
     #[serde(default)]
     pub library: Option<String>,
     pub field: String,
@@ -94,19 +64,13 @@ pub struct ParameterField {
     pub tolerance: Option<String>,
 }
 
-/// What the catalogue's configurable fields mean to Lince. Every name is a field name of the
-/// library file (its `fields[].name`), not a column.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Profile {
     pub parameters: Vec<ParameterField>,
     pub revision: String,
     pub datasheet: String,
-    /// The field holding explicit terminal associations, `PINS=PADS` each: `1=1 2=3`, symbol
-    /// pins joined by `+` and pads by `,` (`3+5=3,5,EP`), no pin for an unused contact (`=4`);
-    /// KiCad's same-number convention otherwise.
     pub pin_map: String,
-    /// Power pins with these names are references (ground), the others supplies.
     pub reference_pins: Vec<String>,
     pub symbol_rights: RightsFields,
     pub footprint_rights: RightsFields,
@@ -152,8 +116,6 @@ impl Profile {
     }
 }
 
-/// Where a part's files are read from. KiCad's 3D model variables (`${KICAD8_3DMODEL_DIR}` and
-/// the like) name `models`; `Sim.Library` paths are below `simulation`.
 #[derive(Clone, Debug)]
 pub struct Roots {
     pub symbols: PathBuf,
@@ -163,7 +125,6 @@ pub struct Roots {
 }
 
 impl Roots {
-    /// `symbols/`, `footprints/`, `3dmodels/` and `spice/` below `dir`.
     pub fn under(dir: &Path) -> Self {
         Self {
             symbols: dir.join("symbols"),
@@ -216,7 +177,6 @@ struct DblField {
     visible_in_chooser: bool,
 }
 
-/// A configured field: its name and the column it reads.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FieldSpec {
     pub name: String,
@@ -224,7 +184,6 @@ pub struct FieldSpec {
     pub visible_in_chooser: bool,
 }
 
-/// One library of the catalogue: one table.
 #[derive(Clone, Debug, Serialize)]
 pub struct Library {
     pub name: String,
@@ -235,21 +194,16 @@ pub struct Library {
     pub fields: Vec<FieldSpec>,
     pub description: Option<String>,
     pub rows: u64,
-    /// Configured fields whose column the table lacks: shown, never guessed.
     pub unavailable: Vec<String>,
     #[serde(skip)]
     columns: BTreeSet<String>,
 }
 
-/// One field of one row.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Field {
     Value(String),
-    /// NULL or blank: not stated.
     Empty,
-    /// The configured column does not exist.
     Unavailable,
-    /// Longer than [`FIELD_CHARS`].
     Oversized,
 }
 
@@ -262,11 +216,9 @@ impl Field {
     }
 }
 
-/// Where a typed parameter came from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     pub catalogue: String,
-    /// The row's revision, or the catalogue file's hash when the row states none.
     pub revision: String,
     pub library: String,
     pub key: String,
@@ -275,20 +227,16 @@ pub struct Provenance {
     pub datasheet: Option<String>,
 }
 
-/// A typed parameter read from the catalogue. A rating is a datasheet claim, not a simulated
-/// failure mechanism.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Parameter {
     pub name: String,
     pub nominal: Quantity,
-    /// Absent when the source states no spread.
     pub standard_uncertainty: Option<f64>,
     pub distribution: Distribution,
     pub provenance: Provenance,
 }
 
 impl Parameter {
-    /// "10 kΩ ± 57.735 Ω (uniform)" or "1 MHz (spread not stated)".
     pub fn describe(&self) -> String {
         match self.standard_uncertainty {
             Some(u) => format!(
@@ -301,7 +249,6 @@ impl Parameter {
     }
 }
 
-/// Rights of each artifact, as the row states them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtifactRights {
     pub symbol: Rights,
@@ -321,13 +268,11 @@ impl ArtifactRights {
     }
 }
 
-/// One catalogue row.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     pub library: String,
     pub key: String,
     pub revision: Option<String>,
-    /// KiCad references, `Library:Name`.
     pub symbol: String,
     pub footprint: String,
     pub description: Option<String>,
@@ -335,7 +280,6 @@ pub struct Entry {
     pub pin_map: Option<String>,
     pub fields: Vec<(String, Field)>,
     pub parameters: Vec<Parameter>,
-    /// Typed parameters that could not be read, and why.
     pub unreadable: Vec<String>,
     pub rights: ArtifactRights,
 }
@@ -349,7 +293,6 @@ impl Entry {
     }
 }
 
-/// A typed-parameter range; either end may be open.
 #[derive(Clone, Debug)]
 pub struct Range {
     pub name: String,
@@ -357,32 +300,24 @@ pub struct Range {
     pub max: Option<Quantity>,
 }
 
-/// What a part offers once its files are inspected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Capability {
     Symbol,
     Footprint,
     Model3d,
-    /// A declared simulation model with its file present and every pin mapped. Its presence does
-    /// not assert validated accuracy.
     Simulation,
-    /// Accepted by [`crate::library::import`].
     Importable,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Query {
     pub library: Option<String>,
-    /// A case-insensitive substring of the key, references, description or any field.
     pub text: Option<String>,
     pub parameter: Option<Range>,
-    /// A case-insensitive substring of the footprint reference (the package).
     pub footprint: Option<String>,
-    /// A logical terminal role the part must have.
     pub role: Option<Role>,
     pub capabilities: Vec<Capability>,
     pub offset: usize,
-    /// [`PAGE`] when 0; at most [`PAGE_LIMIT`].
     pub limit: usize,
 }
 
@@ -397,11 +332,9 @@ pub struct Page {
     pub hits: Vec<Hit>,
     pub matches: usize,
     pub scanned: usize,
-    /// The scan or inspection limit stopped the query: more may match.
     pub truncated: bool,
 }
 
-/// A fetched part: its row, its inspection, and the part 066's importer made of it (or why not).
 #[derive(Debug)]
 pub struct Fetched {
     pub entry: Entry,
@@ -414,14 +347,11 @@ pub struct Fetched {
 }
 
 impl Fetched {
-    /// The locally permitted closure: every present file whose local use is allowed, the others
-    /// listed as withheld with their reason.
     pub fn package(&self) -> Package {
         closure::package(self)
     }
 }
 
-/// What the importer reads beside a row.
 pub(crate) struct Context<'a> {
     pub name: &'a str,
     pub revision: &'a str,
@@ -429,11 +359,9 @@ pub(crate) struct Context<'a> {
     pub roots: &'a Roots,
 }
 
-/// An open catalogue. Its connection is read-only.
 pub struct Catalogue {
     pub name: String,
     pub description: String,
-    /// `sha256:` of the SQLite file when it was opened.
     pub revision: String,
     pub libraries: Vec<Library>,
     profile: Profile,
@@ -441,12 +369,10 @@ pub struct Catalogue {
     db: SqliteConnection,
 }
 
-/// Quotes an SQL identifier.
 fn ident(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-/// A relative path made only of ordinary names.
 pub(crate) fn plain_relative(rel: &str) -> bool {
     !rel.is_empty()
         && !rel.contains('\0')
@@ -455,7 +381,6 @@ pub(crate) fn plain_relative(rel: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_)))
 }
 
-/// Reads at most `limit` bytes; `None` when the file does not exist.
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> Result<Option<Vec<u8>>> {
     let file = match std::fs::File::open(path) {
         Ok(f) => f,
@@ -490,8 +415,6 @@ fn file_revision(path: &Path) -> Result<String> {
     Ok(format!("sha256:{}", hex(&hasher.finalize())))
 }
 
-/// The SQLite file a KiCad ODBC connection string names (`Driver={SQLite3};Database=...`),
-/// below the library file's directory; `${CWD}` is that directory.
 fn sqlite_path(source: &DblSource, dir: &Path) -> Result<PathBuf> {
     if source.kind != "odbc" {
         return Err(format!("unsupported catalogue source {:?}", source.kind));
@@ -530,7 +453,6 @@ fn sqlite_path(source: &DblSource, dir: &Path) -> Result<PathBuf> {
 }
 
 impl Catalogue {
-    /// Opens a KiCad database library file and its SQLite file, read-only.
     pub async fn open(dbl: &Path, profile: Profile, roots: Roots) -> Result<Self> {
         let bytes = read_bounded(dbl, DBL_LIMIT)?.ok_or("database library file absent")?;
         let file: DblFile =
@@ -644,7 +566,6 @@ impl Catalogue {
         }
     }
 
-    /// Up to `limit` rows of library `li` in key order, or the row whose key is `key`.
     async fn rows(&mut self, li: usize, key: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
         let lib = &self.libraries[li];
         let mut columns: Vec<&str> = vec![
@@ -833,7 +754,6 @@ impl Catalogue {
         })
     }
 
-    /// The unit a range must be given in.
     fn range_unit(&self, range: &Range, library: Option<&str>) -> Result<Unit> {
         let spec = self
             .profile
@@ -890,9 +810,6 @@ impl Catalogue {
         true
     }
 
-    /// Searches the catalogue. Field and typed-parameter filters run over the scanned rows; a
-    /// role or capability filter inspects each candidate's files. Every hit on the page is
-    /// inspected so it shows its revision, provenance, rights, dependencies and missing assets.
     pub async fn search(&mut self, query: &Query) -> Result<Page> {
         let limit = if query.limit == 0 { PAGE } else { query.limit };
         if limit > PAGE_LIMIT {
@@ -969,7 +886,6 @@ impl Catalogue {
         })
     }
 
-    /// Fetches one part by library and key: its row, its inspection and its import.
     pub async fn fetch(&mut self, library: &str, key: &str) -> Result<Fetched> {
         let li = self
             .libraries
@@ -1002,9 +918,6 @@ impl Catalogue {
     }
 }
 
-/// Places an imported part in a design: the part under `part_id` (refused if another part is
-/// there) and one instance of it under `instance_id`. The caller's [`crate::Document::edit`]
-/// validates the result.
 pub fn place(
     design: &mut Design,
     part_id: Id,

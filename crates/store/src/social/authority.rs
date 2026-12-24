@@ -7,12 +7,6 @@ use std::collections::HashSet;
 const AUTHORITY_CAPACITY: i64 = 100_000;
 const IDENTITY_LEDGER_LIMIT: usize = 1024;
 
-/// Anchors an anonymous editing authority and revokes entries below its generation.
-///
-/// # Errors
-///
-/// Returns an error for an invalid generation, conflicting or revoked authority,
-/// a full authority ledger, or a failed storage operation.
 pub async fn anchor_posting_authority_on(
     tx: &mut Transaction<'_, Sqlite>,
     authority: &PostingAuthority,
@@ -53,15 +47,6 @@ pub async fn anchor_posting_authority_on(
     Ok(())
 }
 
-/// Checks a profile delegation against the trusted identity and retained authority.
-///
-/// Set `ending` for a withdrawal, which can retain the root without granting
-/// permission to publish a live profile.
-///
-/// # Errors
-///
-/// Returns an error for invalid or conflicting authority, a full ledger, or a
-/// failed storage operation.
 pub async fn anchor_profile_authority_on(
     tx: &mut Transaction<'_, Sqlite>,
     authority: &Delegation,
@@ -184,12 +169,6 @@ pub async fn anchor_profile_authority_on(
     Ok(())
 }
 
-/// Stores a public profile and its revision, returning whether it became current.
-///
-/// # Errors
-///
-/// Returns an error for invalid authority or revision, serialization failures,
-/// or a failed storage operation.
 pub async fn put_profile_on(
     tx: &mut Transaction<'_, Sqlite>,
     doc: &Profile,

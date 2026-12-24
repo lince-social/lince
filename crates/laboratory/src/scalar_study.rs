@@ -1,4 +1,3 @@
-//! Shared, revisioned envelope for bounded scalar study specimens.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -31,7 +30,6 @@ pub trait Study {
     const LABELS: &'static str;
     const DEFAULT: &'static str;
     const SOURCE: &'static str;
-    /// Applies only to the revision that computed this result.
     const DOMAIN: &'static str = "";
     fn admits_source(source: &str) -> bool {
         source == Self::SOURCE

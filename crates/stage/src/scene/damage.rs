@@ -1,40 +1,20 @@
-//! Damage of one output (design: `02d` §9.2 "Damage", `04c` C4).
-//!
-//! Damage is derived only by the Stage and only from things it applied: chunk swaps, table
-//! writes, view changes (invariant E3). A region holds at most 16 rectangles in device pixels;
-//! beyond that, or beyond 60 % of the output, it is "full". Once full, adding is O(1): that
-//! early exit is what bounds the damage step when a thousand items move (`04d` §1.1).
-//!
-//! Each rectangle carries the lowest stacking rank that caused it (C4), for backdrop-blur
-//! validity in a later package.
-
 use crate::geom::IRect;
 
-/// Rectangles per region before it becomes full.
 pub const MAX_DAMAGE_RECTS: usize = 16;
-/// Number of past frames whose damage is kept for buffer age: a target up to this many
-/// frames plus one old is redrawn partially. The design keeps four, enough for the three
-/// scan-out buffers of a display plane; a window's swapchain of five images hands out images
-/// up to six frames old, which four turned into full redraws (DECISIONS.md D-49).
 pub const DAMAGE_HISTORY: usize = 8;
-/// Scissor rectangles used when recording; more than this collapses to the bounding box.
 pub const MAX_SCISSORS: usize = 4;
 
-/// One damaged rectangle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct DamageRect {
     pub rect: IRect,
-    /// Lowest stacking rank that caused it.
     pub rank: u32,
 }
 
-/// A set of damaged rectangles on one output, or "everything".
 #[derive(Clone, Copy, Debug)]
 pub struct Region {
     rects: [DamageRect; MAX_DAMAGE_RECTS],
     n: usize,
     full: bool,
-    /// Sum of the rectangle areas (an overestimate where they overlap).
     area: i64,
 }
 
@@ -93,8 +73,6 @@ impl Region {
         self.area = 0;
     }
 
-    /// Adds a rectangle, clipped to `output`. Returns `true` if the region is now full, so
-    /// that callers adding many rectangles can stop early.
     #[inline]
     pub fn add(&mut self, rect: IRect, rank: u32, output: IRect) -> bool {
         if self.full {
@@ -136,7 +114,6 @@ impl Region {
         false
     }
 
-    /// Adds every rectangle of `other`.
     pub fn union_with(&mut self, other: &Region, output: IRect) {
         if other.full {
             self.set_full();
@@ -149,7 +126,6 @@ impl Region {
         }
     }
 
-    /// Fraction of the output covered, as estimated by the area sum.
     pub fn coverage(&self, output: IRect) -> f32 {
         if self.full {
             return 1.0;
@@ -158,7 +134,6 @@ impl Region {
         (self.area as f32 / total as f32).min(1.0)
     }
 
-    /// Bounding box of the region, or the whole output when full.
     pub fn bounding_box(&self, output: IRect) -> IRect {
         if self.full {
             return output;
@@ -168,8 +143,6 @@ impl Region {
             .fold(IRect::default(), |acc, d| acc.union(&d.rect))
     }
 
-    /// Scissor rectangles for recording: the damage itself when it is at most four rectangles,
-    /// else its bounding box (02d §9.2 step 11). Full → the whole output.
     pub fn scissors(&self, output: IRect) -> ([IRect; MAX_SCISSORS], usize) {
         let mut out = [IRect::default(); MAX_SCISSORS];
         if self.full {
@@ -186,10 +159,6 @@ impl Region {
         (out, 1)
     }
 
-    /// The region a frame actually redraws: itself when it is at most four rectangles, else
-    /// its bounding box as one rectangle (or everything, past 60 % of the output). The damage
-    /// filter and the scissors must both use this region: a command is replayed exactly where
-    /// the background is redrawn.
     pub fn for_drawing(&self, output: IRect) -> Region {
         if self.full || self.n <= MAX_SCISSORS {
             return *self;
@@ -200,22 +169,16 @@ impl Region {
         r
     }
 
-    /// Whether `rect` touches the region.
     pub fn intersects(&self, rect: &IRect) -> bool {
         self.full || self.rects().iter().any(|d| d.rect.intersects(rect))
     }
 }
 
-/// Damage bookkeeping of one output: what changed since the last composed frame, and what
-/// changed in the frames before, for targets that are older than one frame.
 #[derive(Clone, Debug)]
 pub struct OutputDamage {
     pub current: Region,
-    /// Damage of the last frames, newest first.
     history: [Region; DAMAGE_HISTORY],
     bounds: IRect,
-    /// How many frames have become history (`frame_composed`, `frame_scanned_out`): what gives an
-    /// image the Stage keeps beside the target its age (the backdrop, render's DR-112).
     frames: u64,
 }
 
@@ -231,16 +194,10 @@ impl OutputDamage {
         d
     }
 
-    /// How many frames of the output have become history. An image drawn by the frame recorded at
-    /// count `n` is `frames() - n` frames old, as [`OutputDamage::for_age`] counts ages; 0: that
-    /// frame never became history (it was abandoned), and the image holds nothing.
     pub fn frames(&self) -> u64 {
         self.frames
     }
 
-    /// Predict the minimum redraw before acquiring the next target. Even on
-    /// an up-to-date target the scissors can turn a few small edits into a
-    /// full redraw. Keep the original rectangles for damage history.
     pub(crate) fn current_draw_is_full(&self) -> bool {
         self.current.is_full()
             || (self.current.n > MAX_SCISSORS && self.current.for_drawing(self.bounds).is_full())
@@ -250,13 +207,11 @@ impl OutputDamage {
         self.bounds
     }
 
-    /// New size, or contents lost: everything is damaged and the history is void.
     pub fn resize(&mut self, width: u32, height: u32) {
         self.bounds = IRect::from_size(width, height);
         self.reset();
     }
 
-    /// Marks everything damaged and makes every older buffer unusable for partial redraw.
     pub fn reset(&mut self) {
         self.current.set_full();
         for h in &mut self.history {
@@ -264,7 +219,6 @@ impl OutputDamage {
         }
     }
 
-    /// Adds a rectangle to the damage of the next frame. Returns `true` once it is full.
     #[inline]
     pub fn add(&mut self, rect: IRect, rank: u32) -> bool {
         self.current.add(rect, rank, self.bounds)
@@ -274,9 +228,6 @@ impl OutputDamage {
         self.current.set_full();
     }
 
-    /// The region a frame must redraw into a target of the given age: the current damage plus
-    /// the damage of the `age - 1` frames the target missed. Age 0 (contents undefined) or an
-    /// age beyond the history means everything.
     pub fn for_age(&self, age: u8) -> Region {
         let mut r = self.current;
         if age == 0 || age as usize > DAMAGE_HISTORY + 1 {
@@ -292,7 +243,6 @@ impl OutputDamage {
         r
     }
 
-    /// A frame carrying the current damage was composed: it becomes history.
     pub fn frame_composed(&mut self) {
         for k in (1..DAMAGE_HISTORY).rev() {
             self.history[k] = self.history[k - 1];
@@ -302,9 +252,6 @@ impl OutputDamage {
         self.frames += 1;
     }
 
-    /// A frame was shown without composition (a program's buffer scanned out directly, P-11):
-    /// every composed target missed a frame that changed everything, so the next composed frame
-    /// redraws all of it; nothing is pending until something changes again.
     pub fn frame_scanned_out(&mut self) {
         for k in (1..DAMAGE_HISTORY).rev() {
             self.history[k] = self.history[k - 1];

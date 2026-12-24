@@ -17,10 +17,7 @@ use std::fmt::Write;
 pub enum Method {
     Demonstrations,
     FineTune,
-    /// Fit a linear readout and export it as editable equations.
     Rule,
-    /// A window of prior readings and the current reading. Episode boundaries
-    /// reset prior readings to zero in training and in the deployed model.
     Sequence {
         frames: usize,
     },
@@ -30,14 +27,11 @@ pub enum Method {
     Latent {
         encoder: Box<Model>,
     },
-    /// Existing, single-call, version-one trainer.
     External,
-    /// Approved, independently versioned provider with continuation tokens.
     Provider(Provider),
 }
 
 impl Method {
-    /// Positional parameters in addition to the Cell's named training fields.
     pub fn owner_arguments(named: Value) -> Value {
         crate::geist_owner_arguments!(tuple Method {
             "Ppo" => Ppo(config:ppo::Settings),

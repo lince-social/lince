@@ -1,8 +1,3 @@
-//! Physical Area membership is expressed in a declared frame in metres.
-//! Callers resolve Workspace, Protein and explicit selection to authorized
-//! occurrences first. The existing canvas Area and its shields still decide
-//! canvas reach and immunity. A label or a row index is never an identity.
-
 mod index;
 pub use index::Index;
 
@@ -40,7 +35,6 @@ pub struct Volume {
     pub frame: Frame,
     pub z_m: f64,
     pub half_m: [f64; 3],
-    /// Positive, or zero to disable hysteresis.
     pub margin_m: f64,
 }
 
@@ -77,8 +71,6 @@ impl Volume {
         })
     }
 
-    /// Intersection in relative coordinates. Exact for linear movement of
-    /// either point or centre with fixed dimensions and orientation.
     fn interval(self, a: [f64; 3], b: [f64; 3], margin: f64) -> Option<[f64; 2]> {
         let (mut start, mut end) = (0.0_f64, 1.0_f64);
         for ((x, y), h) in a.into_iter().zip(b).zip(self.half_m) {
@@ -101,7 +93,6 @@ impl Volume {
         Some([start, end])
     }
 
-    /// Rotate a traveling local field to the physical world frame.
     pub fn field(self, point: [f64; 3], at_ns: u64, wave: Wave) -> Result<[f64; 3], &'static str> {
         if !self.valid()
             || !wave.width_m.is_finite()
@@ -177,7 +168,6 @@ pub struct Change {
     pub at_ns: u64,
     pub transition: Transition,
     pub cause: Cause,
-    /// An entire visit passed before the next supported decision boundary.
     pub transient: bool,
 }
 
@@ -200,9 +190,6 @@ pub struct Revisions {
     pub permission: u64,
 }
 
-/// Entries are the authorized candidates in the swept old/new volume,
-/// explicit selections and previous members. Missing previous members exit.
-/// A revision invalidates stationary candidates as well as moving ones.
 #[derive(Clone, Default)]
 pub struct Tracker {
     slots: BTreeMap<Subject, Slot>,
@@ -234,9 +221,6 @@ impl Tracker {
         self.update_scoped(now, revisions, area, selection, candidates, None)
     }
 
-    /// A scope is the owner's complete affected set for a role or grant
-    /// revision. None conservatively rotates all memberships. A change of
-    /// the actual per-member permission always wins over this hint.
     pub fn update_scoped(
         &mut self, now: u64, revisions: Revisions, area: Volume, selection: Selection,
         candidates: &[Candidate], changed: Option<&BTreeSet<Subject>>,
@@ -462,9 +446,6 @@ impl Arbiter {
         self.leases.retain(|_, claim| claim.binding != binding);
     }
 
-    /// Resolve one round for an authorized set. Single and multi-channel
-    /// requests share one priority order. A successful preemption retires all leases of
-    /// the displaced activation, including its remaining timer sequence.
     pub fn resolve(
         &mut self,
         now: u64,
@@ -540,7 +521,6 @@ impl Arbiter {
     }
 }
 
-/// SI forces already resolved to one frame. Both limits are Euclidean norms.
 pub fn combine(
     inputs: &mut [(u64, [f64; 3], f64)],
     limit_n: f64,
@@ -571,7 +551,6 @@ pub fn combine(
     Ok((sum, bound(sum, limit_n)?))
 }
 
-/// Buoyancy-only densities do not mutate water stocks.
 pub fn buoyancy(parts: &[(f64, f64)]) -> Result<f64, &'static str> {
     let mut force = 0.0;
     for &(density, submerged_m3) in parts {
@@ -604,7 +583,6 @@ pub fn drag(
     Ok(force)
 }
 
-/// At fixed volume an explicit reservoir must supply or receive the mass.
 pub fn exchange_mass(
     volume_m3: f64,
     density: &mut f64,

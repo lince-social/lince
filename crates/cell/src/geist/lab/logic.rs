@@ -1,5 +1,3 @@
-//! Drive both read-only members through the same Cell routing as a saved
-//! rule. This fixture intentionally never attaches a desktop or worker.
 use super::*;
 
 #[tokio::test]

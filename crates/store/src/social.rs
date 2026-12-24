@@ -1,5 +1,3 @@
-//! Store-backed social documents, search, and publication queues.
-
 mod authority;
 mod budget;
 mod device;

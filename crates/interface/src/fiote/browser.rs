@@ -1,6 +1,3 @@
-//! Hand a private sign-in URL to the desktop that owns the window. A successful
-//! OpenURI *call* only creates a request. Its Response says whether it opened.
-
 use futures::StreamExt;
 use std::{collections::HashMap, process::Child, time::Duration};
 use zbus::{
@@ -34,8 +31,6 @@ impl Outcome {
     }
 }
 
-/// Use a fresh connection for each launch. This gives each request a unique path
-/// and closes an outstanding chooser when the request times out.
 async fn portal(connection: &Connection, url: &str) -> Option<Outcome> {
     let sender = connection
         .unique_name()?

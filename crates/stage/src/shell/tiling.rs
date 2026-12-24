@@ -1,35 +1,3 @@
-//! Arrangement on the Stage: tiling per workspace (design: `02c` §6.1–6.2, `05m` §3–4, `01`
-//! "Layouts" and the owner's mode model; the saved form is the scene's `Arrangement`; DECISIONS.md
-//! DS-85).
-//!
-//! A workspace's arrangement is Free (authored positions) or tiled: scrolling columns, a row, a
-//! column or a grid. Tiled members sit in slots of a **strip** laid out in strip pixels — one world
-//! unit each — from an origin in the workspace's world; the canvas camera shows the strip at its
-//! zoom (1, or a half for the Tiled view) with the strip's scroll `strip_x` at the left of the work
-//! rectangle. Scrolling the strip moves the camera only: no member moves.
-//!
-//! - **Slots** (`arrange`): columns of a width rule — a third, a half, two thirds, full, a fraction
-//!   or pixels; with available = the work width less a gap at each side, a fraction takes
-//!   fraction × (available + gap) − gap (`05m` §3), so n columns of 1/n fill it exactly —, each
-//!   column's tiles sharing its height by weight or pixels. Row, Column and Grid are the same
-//!   members with widths and heights forced equal and no scroll. O(tiles), arithmetic only.
-//! - **A tile is the most a member may take; its own size is kept** (L3, R23, W3): a member that
-//!   fills takes the slot, one shown at its natural size takes the smaller of each axis at the
-//!   slot's top-left. Tiling never writes a member's authored geometry: it is kept aside while
-//!   the member is tiled, and turning tiling off puts every member back where and as large as it
-//!   was, with the camera the workspace had.
-//! - **Focus scrolls the strip**: the focused member's column is kept wholly in view with the
-//!   smallest scroll, the camera sliding there on the focus spring; the user's pan scrolls the
-//!   strip sideways (its height and zoom stay).
-//! - **Membership follows the workspace**: an element or a window that appears in a tiled
-//!   workspace takes a new column after the focused one; one that leaves, hides or is pinned
-//!   leaves its tile (and takes its own geometry back unless removed). Checked once per turn, only
-//!   for a workspace something touched.
-//! - **Saved** as the scene's `Arrangement` (mode, gap, columns by persistent id, zoom, the camera
-//!   to restore, width presets) in one batch per user action: a mode, a width, a move or a resize
-//!   of a tile. Membership that changes by itself is not saved: at load, members the scene lists
-//!   take their columns and the others new ones.
-
 use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{Authority, ContentRef, Row, pl_flags};
@@ -44,32 +12,24 @@ use std::collections::{HashMap, HashSet};
 
 mod steps;
 
-/// The largest side of a slot, px.
 const SLOT_LIMIT: f32 = 65_536.0;
 
-/// How a tiled member takes its slot (`02c` §6.1 `SlotFit`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Fit {
-    /// The whole slot: program windows and containers.
     #[default]
     Fill,
-    /// Its natural size, cut down to the slot on each axis, at the slot's top-left: small Sands.
     Natural,
 }
 
-/// One tile: usually one member; several make a compact group (one shown, as tabs).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TileRec {
     pub members: Vec<Row>,
     pub active: usize,
     pub height: HeightSpec,
-    /// The compact group's name for Content while the tile holds several members in a tiled
-    /// workspace (`UiEvent::TileGroup`; DS-87), else 0.
     pub group: u32,
 }
 
 impl TileRec {
-    /// A tile of one member, sharing its column's height by weight.
     pub fn one(row: Row) -> TileRec {
         TileRec {
             members: vec![row],
@@ -80,14 +40,12 @@ impl TileRec {
     }
 }
 
-/// One column of the strip.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Col {
     pub width: WidthSpec,
     pub tiles: Vec<TileRec>,
 }
 
-/// A member's own geometry, kept while tiling places it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Authored {
     pub pos: [f64; 3],
@@ -96,34 +54,22 @@ pub(crate) struct Authored {
     pub rot: [f32; 4],
 }
 
-/// One workspace's arrangement.
 #[derive(Clone, Debug)]
 pub(crate) struct Strip {
     pub mode: TileMode,
-    /// The tiled mode `TOGGLE_TILING` turns on.
     pub last_tiled: TileMode,
     pub gap: f32,
     pub columns: Vec<Col>,
-    /// 1 for the tiled layouts, a half for the Tiled view.
     pub zoom: f32,
     pub presets: Vec<WidthSpec>,
-    /// The flat camera to restore when tiling is turned off: centre, zoom, rotation.
     pub saved_camera: Option<([f64; 2], f64, f32)>,
-    /// Strip px at the left of the work rectangle.
     pub strip_x: f64,
     pub focus: Option<Row>,
-    /// The world point of strip (0, 0), fixed when tiling turns on.
     pub origin: Option<[f64; 2]>,
-    /// The members' own geometry.
     pub authored: HashMap<Row, Authored>,
-    /// Membership may have changed: reconciled at the next tick.
     pub dirty: bool,
-    /// The output and work rectangle (logical px) it was last arranged for.
     pub arranged_for: Option<(usize, [f32; 4])>,
-    /// The strip's width, px, as last arranged.
     pub extent: f32,
-    /// Each member's slot as last arranged (strip px x, y, w, h) and its column (Columns) or place
-    /// in the flattened order (Row, Column, Grid).
     pub slots: HashMap<Row, ([f32; 4], usize)>,
 }
 
@@ -159,7 +105,6 @@ impl Strip {
         self.mode != TileMode::Off
     }
 
-    /// The column and tile that hold `row`.
     pub(crate) fn find(&self, row: Row) -> Option<(usize, usize)> {
         self.columns.iter().enumerate().find_map(|(c, col)| {
             col.tiles
@@ -173,7 +118,6 @@ impl Strip {
         self.find(row).is_some()
     }
 
-    /// Takes `row` out of its tile; a tile or column left empty goes.
     pub(crate) fn take(&mut self, row: Row) -> bool {
         let Some((c, t)) = self.find(row) else {
             return false;
@@ -198,7 +142,6 @@ impl Strip {
         true
     }
 
-    /// The members shown, in order: each tile's active member, column by column.
     fn shown(&self) -> Vec<Row> {
         self.columns
             .iter()
@@ -211,57 +154,35 @@ impl Strip {
     }
 }
 
-/// Every workspace's arrangement, and how each row takes a slot.
 #[derive(Debug, Default)]
 pub(crate) struct Tiling {
     pub strips: HashMap<u8, Strip>,
     pub fits: HashMap<Row, Fit>,
-    /// Each row's placement flags (C2 b): the scene's whole word when the Program gave it
-    /// (`known`, so a change can be saved as a `Flags` op), else the states the Stage set alone.
     pub flags: HashMap<Row, RowFlags>,
-    /// Rows that fill the output or the work rectangle because of their flags, and what to give
-    /// back when they stop.
     pub flag_fills: HashMap<Row, FlagFill>,
-    /// Members of compact groups that wait hidden behind their tile's shown member (DS-87): hidden
-    /// by the Stage, and still members of their tile.
     pub tab_hidden: HashSet<Row>,
-    /// The last compact group's name given.
     pub next_group: u32,
-    /// The element kept in the band above each compact group's tile, by group
-    /// (`ShellRequest::TabStrip`), and those elements' rows: they take no tile of their own.
     pub tab_strips: HashMap<u32, TabStripRec>,
     pub strip_rows: HashSet<Row>,
-    /// What Content was last told of each compact group: its workspace, its members in order and
-    /// the one shown.
     pub groups_told: HashMap<u32, (u8, Vec<Row>, usize)>,
-    /// The step of the size commands, px, when the Program set one (DS-111).
     pub resize_step: Option<f32>,
-    /// The user's one gap for every workspace, px, when the Program set it
-    /// (`Stage::set_tiling_gap`, DS-120): it stands over the gap a saved arrangement holds.
     pub gap: Option<f32>,
 }
 
-/// A row's placement flags as the Stage knows them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RowFlags {
     pub bits: u32,
-    /// The scene's whole word, from the Program: changes may be saved.
     pub known: bool,
 }
 
-/// What a row filled by its flags had before.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FlagFill {
     pub rect: lince_wire::screen::CoverRect,
-    /// Its own geometry on the canvas (none for a tiled member, whose slot it goes back to, or
-    /// for an element pinned to the screen).
     pub authored: Option<Authored>,
-    /// Its pin, when it was pinned to the screen already.
     pub pin: Option<lince_wire::screen::ScreenPin>,
 }
 
 impl Tiling {
-    /// Row `row` went back to the table (DS-60): what was kept of it goes.
     pub fn forget_row(&mut self, row: Row) {
         self.fits.remove(&row);
         self.flags.remove(&row);
@@ -276,7 +197,6 @@ impl Tiling {
         self.flags.get(&row).map_or(0, |f| f.bits)
     }
 
-    /// Something in `ws` changed that may change who is tiled: looked at by the next tick.
     pub fn touch(&mut self, ws: u8) {
         if let Some(s) = self.strips.get_mut(&ws).filter(|s| s.tiled()) {
             s.dirty = true;
@@ -284,13 +204,10 @@ impl Tiling {
     }
 }
 
-/// The gap a work rectangle of size `usable` allows: at most a quarter of its smaller side.
 pub(crate) fn clamp_gap(gap: f32, usable: [f32; 2]) -> f32 {
     gap.clamp(0.0, (usable[0].min(usable[1]) * 0.25).max(0.0))
 }
 
-/// A column's width, px, by its rule in a work width `w` with gap `g` (`05m` §3): with available
-/// = w − 2g, a fraction f takes f × (available + g) − g; pixels as given.
 pub(crate) fn column_width(spec: WidthSpec, w: f32, g: f32) -> f32 {
     let f = match spec {
         WidthSpec::Third => 1.0 / 3.0,
@@ -304,8 +221,6 @@ pub(crate) fn column_width(spec: WidthSpec, w: f32, g: f32) -> f32 {
     (f * (available + g) - g).clamp(1.0, SLOT_LIMIT)
 }
 
-/// The heights of a column's tiles, px, in a work height `h` with gap `g`: pixel heights as given
-/// (as far as there is room), the rest shared by weight.
 pub(crate) fn tile_heights(tiles: &[HeightSpec], h: f32, g: f32) -> Vec<f32> {
     let n = tiles.len().max(1) as f32;
     let room = (h - 2.0 * g - (n - 1.0) * g).max(1.0);
@@ -335,8 +250,6 @@ pub(crate) fn tile_heights(tiles: &[HeightSpec], h: f32, g: f32) -> Vec<f32> {
         .collect()
 }
 
-/// Slots of the shown members of `columns` in `mode` for a work size `usable` (px) and gap `gap`:
-/// (member, strip px x, y, w, h, column or place) and the strip's width.
 pub(crate) fn arrange(
     mode: TileMode,
     columns: &[Col],
@@ -413,8 +326,6 @@ pub(crate) fn arrange(
     }
 }
 
-/// The scroll that shows the strip span `[x0, x1]` whole in a view `view` px wide, moving least from
-/// `from`, with a gap `g` kept beside it, inside a strip `extent` px wide.
 pub(crate) fn scroll_to(from: f64, x0: f64, x1: f64, view: f64, extent: f64, g: f64) -> f64 {
     let mut s = from;
     if x1 + g > s + view {
@@ -426,8 +337,6 @@ pub(crate) fn scroll_to(from: f64, x0: f64, x1: f64, view: f64, extent: f64, g: 
     s.clamp(0.0, (extent - view).max(0.0))
 }
 
-/// The next (`step` 1) or previous (−1) width of `presets` after `now`: the first preset wider
-/// (narrower) than the column is now, round the list.
 pub(crate) fn next_width(
     presets: &[WidthSpec],
     now: f32,
@@ -457,7 +366,6 @@ pub(crate) fn next_width(
     pick.map(|(k, _)| presets[k])
 }
 
-/// A new column's width.
 const NEW_COLUMN: WidthSpec = WidthSpec::Half;
 
 fn new_column(row: Row) -> Col {
@@ -468,10 +376,6 @@ fn new_column(row: Row) -> Col {
 }
 
 impl<H: Host> Stage<H> {
-    /// Whether `row` takes a slot when its workspace is tiled: a shown element or program window
-    /// of the canvas — not a card (its owner places it), a body of a graph, a removed or hidden
-    /// row, a compact group's tab strip, nor anything pinned to the screen (a screen workspace is
-    /// never tiled). A member that waits hidden behind its tile's shown member stays one (DS-87).
     pub(crate) fn tile_eligible(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
@@ -498,7 +402,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether `row` is a member of its workspace's tiled strip.
     pub(crate) fn tiled_member(&self, row: Row) -> bool {
         let Some(&ws) = self.shell.placements.workspace.get(row as usize) else {
             return false;
@@ -510,9 +413,6 @@ impl<H: Host> Stage<H> {
             .is_some_and(|s| s.tiled() && s.contains(row))
     }
 
-    /// A tiled member's own position or natural size changed (an undo's replay): kept for when
-    /// tiling lets it go, and its slot taken again (a member shown at its natural size may change).
-    /// Whether `row` is a tiled member.
     pub(crate) fn set_tile_authored(
         &mut self,
         row: Row,
@@ -541,8 +441,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// How a tiled element takes its slot (`02c` §6.1): `Fill` by default; a small Sand at its
-    /// natural size (`Fit::Natural`).
     pub fn set_tile_fit(&mut self, item: lince_wire::ItemId, fit: Fit) {
         let Some(row) = self.item_row(item) else {
             self.counters.requests_ignored += 1;
@@ -555,12 +453,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Workspace `ws`'s saved arrangement (the Program's, at load; an undo's replay): its mode,
-    /// gap, columns by persistent id (members the Stage does not hold are left out; those it holds
-    /// and the arrangement does not list take new columns), zoom, presets and the camera to
-    /// restore. A tiled mode puts the members in their slots and the canvas on the strip; Free puts
-    /// tiled members back where they were. Nothing is saved. The scroll and the focus the Stage
-    /// has are kept.
     pub fn set_arrangement(&mut self, ws: u8, a: &Arrangement) {
         if (ws as usize) >= self.shell.workspaces.len() || self.is_screen_workspace(ws) {
             self.counters.requests_ignored += 1;
@@ -651,9 +543,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The arrangement commands (`command::LAYOUT_*`, `TOGGLE_TILING`, the column widths, the
-    /// Tiled view, directional focus and move, the per-item states, compact groups, scratch
-    /// items, the switcher); whether `cmd` is one.
     pub(crate) fn tiling_command(&mut self, cmd: u32) -> bool {
         if (command::ITEM_WIDTH_SHRINK..=command::ROW_HEIGHT_NEXT).contains(&cmd) {
             self.step_command(cmd);
@@ -730,7 +619,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The user turns workspace `ws`'s arrangement to `mode`: one saved action.
     fn set_tile_mode(&mut self, ws: u8, mode: TileMode) {
         let was = self
             .shell
@@ -757,9 +645,6 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    /// Tiling starts on `ws`: the camera it had is kept to restore, the strip's origin is where
-    /// the work rectangle starts under it, every member keeps its own geometry aside and takes its
-    /// slot, and the canvas shows the strip.
     fn tiling_on(&mut self, ws: u8, mode: TileMode) {
         self.area_bodies_leave(ws);
         let camera = self
@@ -796,8 +681,6 @@ impl<H: Host> Stage<H> {
         self.follow_strip(ws);
     }
 
-    /// Tiling stops on `ws`: every member takes its own geometry back and the canvas the camera it
-    /// had. The columns stay for the next time.
     fn tiling_off(&mut self, ws: u8) {
         let Some(s) = self.shell.tiling.strips.get_mut(&ws) else {
             return;
@@ -833,7 +716,6 @@ impl<H: Host> Stage<H> {
         self.shell.area_bodies.mark(ws);
     }
 
-    /// Puts `row` back as it was before tiling placed it, and forgets that.
     fn restore_authored(&mut self, ws: u8, row: Row) {
         let Some(a) = self
             .shell
@@ -873,8 +755,6 @@ impl<H: Host> Stage<H> {
         self.window_states_changed(row);
     }
 
-    /// `row` leaves `ws`'s strip; with `restore` it takes its own geometry back, and shows again
-    /// if it waited hidden behind its tile's shown member.
     fn untile_row(&mut self, ws: u8, row: Row, restore: bool) {
         if let Some(s) = self.shell.tiling.strips.get_mut(&ws) {
             s.take(row);
@@ -891,8 +771,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `row` leaves the tiles of its workspace, if it is in one, with its own geometry back (it
-    /// became a compact group's tab strip).
     pub(crate) fn leave_tiles(&mut self, row: Row) {
         if self.tiled_member(row) {
             let ws = self.shell.placements.workspace[row as usize];
@@ -900,9 +778,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Once per turn: each tiled workspace something touched takes its members again, and one
-    /// shown on an output whose work rectangle changed is arranged again. Nothing for a workspace
-    /// nothing touched.
     pub(crate) fn tiling_tick(&mut self) {
         if self.shell.tiling.strips.is_empty() {
             return;
@@ -920,10 +795,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The tick's look at one workspace, also made at once where its result is needed in the same
-    /// turn (a row shown again that takes the keyboard, DS-89): when something touched it while
-    /// tiled its members are taken again, and when that or its output's work rectangle changed
-    /// it is arranged again.
     pub(crate) fn tiling_look(&mut self, ws: u8) {
         if !self.shell.tiling.strips.get(&ws).is_some_and(|s| s.tiled()) {
             return;
@@ -950,9 +821,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Members of `ws`'s strip that left, hid or were removed leave their tiles (those still
-    /// there take their own geometry back); rows that may be tiled and are not take new columns
-    /// after the focused one (at load or when tiling starts: in the order of their authored x).
     fn reconcile(&mut self, ws: u8) {
         let Some(s) = self.shell.tiling.strips.get_mut(&ws) else {
             return;
@@ -1021,13 +889,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Places `ws`'s members in their slots for the work rectangle of the output that shows it
-    /// (nothing while no output does): each keeps its own geometry aside the first time, takes
-    /// its slot's box (unscaled and unturned), and is stacked under the workspace's other rows; the
-    /// strip's scroll stays inside the strip. A compact group's tab strip, when an element is one,
-    /// takes a band at the top of its tile and the shown member the rest; the members that are
-    /// not shown hide (DS-87). Programs are asked for their slots' sizes once, and while one of
-    /// them has not answered no member moves: every one takes its slot together (DS-91).
     pub(crate) fn arrange_ws(&mut self, ws: u8) {
         let Some(o) = self.output_of_workspace(ws) else {
             return;
@@ -1095,9 +956,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The part of `slot` (strip px) that `member` takes: all of it, or what its compact group's
-    /// tab strip leaves below its band — at most half the tile (DS-87) —, with the band's group,
-    /// the strip's row and the band's height.
     fn member_slot(
         &self,
         ws: u8,
@@ -1116,12 +974,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Every shown member of `ws` takes its slot as last arranged, in one pass: a native element
-    /// the slot's box (or its own size cut to it), a program window the size its program
-    /// committed from the slot's top-left corner, a tab strip its band; then the members of
-    /// compact groups that are not shown hide and Content hears what changed of the groups
-    /// (DS-87). Called at once when no program has to resize, else when the last one asked has
-    /// answered or its time is up (DS-91).
     pub(crate) fn place_members(&mut self, ws: u8) {
         self.release_window_trees(ws);
         let Some(s) = self.shell.tiling.strips.get(&ws).filter(|s| s.tiled()) else {
@@ -1192,7 +1044,6 @@ impl<H: Host> Stage<H> {
         self.sync_tabs(ws);
     }
 
-    /// A tiled member shows unscaled and unturned.
     fn tile_upright(&mut self, row: Row) {
         let pl = &mut self.shell.placements;
         let p = pl.resolved[row as usize];
@@ -1206,8 +1057,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The world point at the top-left of output `o`'s work rectangle `rect` under the camera
-    /// `ws` has (its canvas's, else the one it keeps): where the strip starts.
     fn strip_origin(&self, ws: u8, o: usize, rect: [f32; 4]) -> [f64; 2] {
         let cam = self
             .shell
@@ -1242,7 +1091,6 @@ impl<H: Host> Stage<H> {
         ]
     }
 
-    /// Keeps `row`'s own geometry aside, once, before tiling first places it.
     fn keep_authored(&mut self, ws: u8, row: Row) {
         let pl = &self.shell.placements;
         let p = pl.resolved[row as usize];
@@ -1257,8 +1105,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A tiled member's box: `size` px centred at world `centre`, unscaled and unturned. A size
-    /// change configures the element (or the program) at once.
     fn place_tiled(&mut self, row: Row, size: [f32; 2], centre: [f64; 2]) {
         let pl = &mut self.shell.placements;
         let p = pl.resolved[row as usize];
@@ -1279,7 +1125,6 @@ impl<H: Host> Stage<H> {
         self.tile_owner_moved(row);
     }
 
-    /// An owner's Areas and cards follow its box.
     pub(crate) fn tile_owner_moved(&mut self, row: Row) {
         if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
             && self.is_owner(item)
@@ -1288,7 +1133,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The camera centre of canvas view `v` that shows `ws`'s strip from its scroll.
     fn strip_centre(&self, ws: u8, v: u32) -> Option<[f64; 2]> {
         let s = self.shell.tiling.strips.get(&ws).filter(|s| s.tiled())?;
         let (_, rect) = s.arranged_for?;
@@ -1311,8 +1155,6 @@ impl<H: Host> Stage<H> {
         ])
     }
 
-    /// The canvases of `ws` show its strip: they slide there following its focused member, or are
-    /// put there at once when nothing is focused.
     pub(crate) fn follow_strip(&mut self, ws: u8) {
         let focus = self
             .shell
@@ -1342,8 +1184,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Where a camera that follows `row` aims, when `row` is a tiled member that `v` shows: the
-    /// strip at its scroll (which already shows the member's column).
     pub(crate) fn tile_follow_target(&self, v: u32, row: Row) -> Option<[f64; 2]> {
         if !self.tiled_member(row) {
             return None;
@@ -1352,9 +1192,6 @@ impl<H: Host> Stage<H> {
         self.strip_centre(ws, v)
     }
 
-    /// Keyboard focus came to `row`: when it is a tiled member, it is the strip's focus and its
-    /// column scrolls into view with the smallest scroll; the camera follows (the caller slides).
-    /// Returns whether the strip took it.
     pub(crate) fn tile_focus(&mut self, row: Row) -> bool {
         if !self.tiled_member(row) {
             return false;
@@ -1390,9 +1227,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// A camera the user moves over a tiled canvas stays on the strip: its zoom and height are
-    /// the strip's and it scrolls sideways inside the strip, which takes the new scroll. `None`
-    /// for a canvas that is not tiled.
     pub(crate) fn tile_constrain(&mut self, v: u32, centre: [f64; 2]) -> Option<([f64; 2], f64)> {
         let ws = self.shell.views.get(v as usize)?.workspace;
         let rest = self.strip_centre(ws, v)?;
@@ -1406,7 +1240,6 @@ impl<H: Host> Stage<H> {
         Some((c, f64::from(s.zoom)))
     }
 
-    /// Tiled members a gesture moved or resized as companions go back to their slots.
     pub(crate) fn tiles_disturbed(&mut self, rows: &[Row]) {
         let mut spaces: Vec<u8> = Vec::new();
         for &r in rows {
@@ -1420,7 +1253,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The focused member's column (or the first) takes the next or previous width preset.
     fn step_width(&mut self, ws: u8, step: i32) {
         let Some(s) = self
             .shell
@@ -1454,7 +1286,6 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    /// The Tiled view: the strip shown at half zoom, or back at full size.
     fn toggle_tiled_view(&mut self, ws: u8) {
         let Some(s) = self.shell.tiling.strips.get_mut(&ws).filter(|s| s.tiled()) else {
             return;
@@ -1469,9 +1300,6 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    /// A move of a tiled member ended: dropped beside another column, its tile becomes a column
-    /// there (its own column moving, or leaving the column it shared); dropped over its own
-    /// column, it goes back to its slot. One saved action when the columns changed.
     pub(crate) fn tile_dropped(&mut self, row: Row) {
         let ws = self.shell.placements.workspace[row as usize];
         let Some(s) = self
@@ -1531,9 +1359,6 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    /// A resize of a tiled member ended: the edges it dragged set its column's width (a drag of
-    /// the left or right edge) and its tile's height (the top or bottom edge, in a column of
-    /// several), in pixels; its own size is untouched. One saved action.
     pub(crate) fn tile_resized(&mut self, row: Row, edges: u8) {
         let ws = self.shell.placements.workspace[row as usize];
         let size = self.wanted_size(row);
@@ -1564,9 +1389,6 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    /// Directional focus (`05m` §4): in scrolling columns the neighbouring column's shown member
-    /// (left, right) or the neighbouring tile (up, down); otherwise the nearest row in that
-    /// direction, found by one pass over the workspace. The camera follows.
     fn focus_direction(&mut self, ws: u8, dir: [i32; 2]) {
         let from = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
@@ -1621,9 +1443,6 @@ impl<H: Host> Stage<H> {
         self.focus_warp_to(row);
     }
 
-    /// The row of `ws` nearest `from` in direction `dir` (its centre in that half-plane, the
-    /// distance along the direction counting once and across it twice); from nothing, the row
-    /// nearest the canvas's centre.
     fn nearest_in_direction(&self, ws: u8, from: Option<Row>, dir: [i32; 2]) -> Option<Row> {
         let w = self.shell.workspaces.get(ws as usize)?;
         let pl = &self.shell.placements;
@@ -1653,10 +1472,6 @@ impl<H: Host> Stage<H> {
             .map(|(r, _)| r)
     }
 
-    /// Directional move: in scrolling columns the focused member's column trades places with its
-    /// neighbour (left, right) and its tile with the neighbouring tile (up, down); in a row, a
-    /// column or a grid the member trades places with its neighbour in their order. One saved
-    /// action.
     fn move_direction(&mut self, ws: u8, dir: [i32; 2]) {
         let from = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
@@ -1735,9 +1550,6 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    /// A placement's whole flags from the saved scene (the Program, at load and when it places
-    /// one): floating, minimised, maximised, fullscreen and windowed fullscreen are applied, and
-    /// the Stage may save its changes to them from now on. Nothing is saved.
     pub fn capture_policy(&self, row: Row) -> (Option<Pid>, bool) {
         (
             self.saved.pid(row),
@@ -1758,7 +1570,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A program window's whole flags from the saved scene, as [`Stage::set_item_flags`].
     pub fn set_window_flags(&mut self, window: lince_wire::WindowId, flags: PlacementFlags) {
         match self.window_row(window) {
             Some(row) => self.apply_scene_flags(row, flags.0, true),
@@ -1766,17 +1577,11 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether a program window is in windowed fullscreen (it fills its own tile or box; the
-    /// program is told it is fullscreen — the glue's part).
     pub fn windowed_fullscreen(&self, window: lince_wire::WindowId) -> bool {
         self.window_row(window)
             .is_some_and(|r| self.shell.tiling.bits(r) & PlacementFlags::WINDOWED_FULLSCREEN != 0)
     }
 
-    /// `row`'s flags become `bits` (`known`: the scene's whole word), and what they show follows:
-    /// floating and minimised leave the strip (minimised hidden too), fullscreen fills the output and
-    /// maximised the work rectangle (in scrolling columns its column takes the whole width
-    /// instead), each giving back what the row had when it stops.
     pub(crate) fn apply_scene_flags(&mut self, row: Row, bits: u32, known: bool) {
         let old = self.shell.tiling.bits(row);
         let entry = self.shell.tiling.flags.entry(row).or_default();
@@ -1844,7 +1649,6 @@ impl<H: Host> Stage<H> {
         self.window_states_changed(row);
     }
 
-    /// `row` fills `rect` because of its flags; what it had is kept for its return.
     fn flag_fill(&mut self, row: Row, rect: lince_wire::screen::CoverRect) {
         let ws = self.shell.placements.workspace[row as usize];
         let pin = self.row_pin(row);
@@ -1878,9 +1682,6 @@ impl<H: Host> Stage<H> {
         self.restack(row);
     }
 
-    /// `row` stops filling because of its flags: a tiled member goes back to its slot, an element
-    /// pinned to the screen to its pin and size, an element of the canvas to its own place and
-    /// size.
     fn flag_unfill(&mut self, row: Row) {
         let Some(f) = self.shell.tiling.flag_fills.remove(&row) else {
             return;
@@ -1909,9 +1710,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `TOGGLE_FLOATING`, `TOGGLE_MAXIMISED`, `TOGGLE_FULLSCREEN`, `TOGGLE_WINDOWED_FULLSCREEN`,
-    /// `MINIMISE` and `TOGGLE_SCRATCH` for the element or window with the keyboard (else the one
-    /// selected): one saved action when its flags are the scene's.
     fn item_state_command(&mut self, cmd: u32) {
         let row = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
@@ -1943,8 +1741,6 @@ impl<H: Host> Stage<H> {
         self.user_flags(row, new);
     }
 
-    /// The user changed `row`'s flags to `new`: applied, and one saved action when its flags are
-    /// the scene's.
     pub(crate) fn user_flags(&mut self, row: Row, new: u32) {
         if new == self.shell.tiling.bits(row) {
             return;
@@ -1960,8 +1756,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The scene's form of `ws`'s arrangement: members by persistent id (a tile with none saved,
-    /// and a column with no such tile, are left out).
     pub(crate) fn arrangement_of(&self, ws: u8) -> Option<Arrangement> {
         let s = self.shell.tiling.strips.get(&ws)?;
         let columns = s
@@ -2013,7 +1807,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// One user action on `ws`'s arrangement, saved when the workspace is.
     pub(crate) fn save_arrangement(&mut self, ws: u8) {
         let (Some(pid), Some(a)) = (self.saved.ws_pid(ws), self.arrangement_of(ws)) else {
             return;
@@ -2025,7 +1818,6 @@ impl<H: Host> Stage<H> {
     }
 }
 
-/// The direction of a directional command: (x, y), y down.
 fn direction(cmd: u32) -> [i32; 2] {
     match cmd {
         command::FOCUS_LEFT | command::MOVE_LEFT => [-1, 0],

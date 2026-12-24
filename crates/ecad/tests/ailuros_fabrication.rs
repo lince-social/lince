@@ -1,5 +1,3 @@
-//! Ailuros 19: one selected manufacturing delivery, its independent readback, and the reasons a
-//! release is blocked while editing stays available.
 use lince_ecad::{
     Hole, Land, Point, Side,
     fabrication::{export, export_ipc2581, export_stack},
@@ -28,8 +26,6 @@ fn read(xml: &str) -> Readback {
     readback_ipc2581(xml, ReadLimits::default()).expect("the delivery reads back")
 }
 
-/// `workshop_delivery`: three placements, three plated component holes, one via and the three
-/// connected groups, read back from the generated IPC-2581C by an independent reader.
 #[test]
 fn workshop_delivery() {
     let (doc, xml) = delivery();
@@ -105,8 +101,6 @@ fn workshop_delivery() {
     );
 }
 
-/// The two deliberate faults both fail even when the summaries still match: a part reflected
-/// about its unchanged origin, and a copper path broken with its net attributes untouched.
 #[test]
 fn a_reflected_part_and_a_broken_path_both_block() {
     let (mut doc, xml) = delivery();
@@ -159,8 +153,6 @@ fn a_reflected_part_and_a_broken_path_both_block() {
     .expect("a blocked release never aborts the document");
 }
 
-/// A mirrored bottom placement, a missing review and a changed source each block publication with
-/// a distinct reason, and the last accepted delivery still publishes.
 #[test]
 fn each_refusal_has_its_own_reason() {
     let (doc, xml) = delivery();
@@ -224,8 +216,6 @@ fn workshop_readback_preserves_utf8_names_and_bounds_their_bytes() {
     assert!(readback_ipc2581(&other, ReadLimits::default()).unwrap_err().contains("expected UTF-8"));
 }
 
-/// The reader is bounded and refuses what it will not implement: an oversized document, excessive
-/// depth, too many elements, a doctype declaration and an entity reference.
 #[test]
 fn the_bounded_reader_refuses_what_it_will_not_implement() {
     let (_, xml) = delivery();
@@ -308,8 +298,6 @@ fn the_bounded_reader_refuses_what_it_will_not_implement() {
     );
 }
 
-/// The defect this reader was rewritten to fix: a delivery whose reference needs an XML escape is
-/// read, not refused. An entity nothing defines is still refused, by name.
 #[test]
 fn an_escaped_ampersand_reads_back_and_an_unknown_entity_does_not() {
     let (_, xml) = delivery();
@@ -332,8 +320,6 @@ fn an_escaped_ampersand_reads_back_and_an_unknown_entity_does_not() {
     assert!(why.contains("&nope;"), "the refusal names the entity: {why}");
 }
 
-/// The Gerber profile keeps its two-layer file set and extends to a deeper stack with its job
-/// file; the independent review reconstructs the card from the delivered files.
 #[test]
 fn the_delivered_files_review_on_two_layers_and_extend_beyond_them() {
     let doc = divider_board().unwrap();
@@ -411,9 +397,6 @@ fn the_delivered_files_review_on_two_layers_and_extend_beyond_them() {
     );
 }
 
-/// The D-356 access digits of one pin: the two columns after the `A`, read beside the reference
-/// and the pin at the columns `read_netlist` itself reads them at. `00` is accessible from either
-/// face, `01` from the front only and `02` from the back only.
 fn access(netlist: &str, reference: &str, pin: &str) -> String {
     let record = netlist
         .lines()
@@ -427,9 +410,6 @@ fn access(netlist: &str, reference: &str, pin: &str) -> String {
     record[39..41].to_string()
 }
 
-/// The D-356 `R` digits of one pin: the three columns after the `R`, which state the land's
-/// orientation in whole degrees. The record's columns are the fixed ones `read_netlist` reads,
-/// so this reads the field rather than searching the line for it.
 fn stated_turn(netlist: &str, reference: &str, pin: &str) -> String {
     let record = netlist
         .lines()
@@ -443,16 +423,10 @@ fn stated_turn(netlist: &str, reference: &str, pin: &str) -> String {
     record[68..71].to_string()
 }
 
-/// How many openings one mask artwork carries: a mask states nothing but its openings.
 fn openings(artwork: &str) -> usize {
     artwork.matches("D03*").count()
 }
 
-/// A mirrored package sits on the back of the board, so its surface lands are copper and mask on
-/// the back and on nothing in front. R1 and R2 of the accepted card are mirrored and state their
-/// lands on `F.Cu`, `F.Mask` and `F.Paste` in their own package; J1 is unmirrored and its lands
-/// pass through the board. The delivery has to put each where the part actually is, and the
-/// placement list and the test records have to say the same thing as the artworks.
 #[test]
 fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
     let doc = divider_board().expect("the accepted card");
@@ -565,7 +539,6 @@ fn a_mirrored_surface_land_is_delivered_on_the_back_face() {
     compare(&doc, &files).expect("the mirrored card reviews clean");
 }
 
-/// The ten legacy file names, in the order the two-layer delivery is published.
 const LEGACY_FILES: [&str; 10] = [
     "top.gbr",
     "bottom.gbr",
@@ -579,7 +552,6 @@ const LEGACY_FILES: [&str; 10] = [
     "revision.txt",
 ];
 
-/// The body of the aperture macro named `name`, without its `%AM` header and closing `%`.
 fn aperture_macro(artwork: &str, name: &str) -> String {
     let head = format!("%AM{name}*\n");
     let at = artwork
@@ -590,7 +562,6 @@ fn aperture_macro(artwork: &str, name: &str) -> String {
     rest[..end].to_string()
 }
 
-/// The `%ADD` definition of the first aperture whose text starts with `prefix`.
 fn aperture_definition(artwork: &str, prefix: &str) -> String {
     artwork
         .lines()
@@ -600,19 +571,16 @@ fn aperture_definition(artwork: &str, prefix: &str) -> String {
         .unwrap_or_else(|| panic!("no aperture starting {prefix} in\n{artwork}"))
 }
 
-/// Millimetre text as nanometres, for reading a macro or a region back.
 fn nm(text: &str) -> i64 {
     (text.trim().parse::<f64>().expect("a millimetre number") * 1e6).round() as i64
 }
 
-/// The rounded-rectangle land the shaped card carries: 2 mm by 1 mm on a 0.25 mm corner.
 fn rounded() -> Land {
     Land::RoundRect {
         size: [2_000_000, 1_000_000],
         radius: 250_000,
     }
 }
-/// The outlined land the shaped card carries: a convex five-vertex ring with a peaked top.
 fn outlined() -> Land {
     Land::Polygon {
         outline: vec![
@@ -625,14 +593,10 @@ fn outlined() -> Land {
     }
 }
 
-/// The card with one more occurrence carrying `first` and `second` as its two lands, and one
-/// filled 3 by 2 mm copper region on the back at `pour`, poured on net `pour_net`.
 fn card(first: Land, second: Land, pour: Point, pour_net: u64) -> lince_ecad::Document {
     turned_card(first, second, pour, pour_net, 0)
 }
 
-/// That same card with its first land turned `first_mdeg` thousandths of a degree in its package,
-/// which is the orientation the land then has on the board: the occurrence is unturned.
 fn turned_card(
     first: Land,
     second: Land,
@@ -701,15 +665,10 @@ fn turned_card(
     doc
 }
 
-/// The card with one more occurrence carrying a rounded-rectangle land and an outlined land,
-/// and one filled copper region on the back.
 fn shaped_card() -> lince_ecad::Document {
     card(rounded(), outlined(), [34_000_000, 2_000_000], 3)
 }
 
-/// That card's extra occurrence turned `placement_mdeg` on the board and mirrored or not, with a
-/// 2 by 1 mm rectangular land turned `land_mdeg` inside its own package. The two angles compose
-/// into the one orientation the land has on the board, and the mirror reverses the land's own.
 fn oriented_card(land_mdeg: i32, placement_mdeg: i32, mirrored: bool) -> lince_ecad::Document {
     let mut doc = turned_card(
         Land::Rect {
@@ -731,10 +690,6 @@ fn oriented_card(land_mdeg: i32, placement_mdeg: i32, mirrored: bool) -> lince_e
     doc
 }
 
-/// Gerber X2 carries every land this crate holds. A rounded rectangle is an aperture macro of
-/// two centre lines and four corner circles; an outlined land is an aperture macro with an
-/// outline primitive whose vertex list closes; a filled region is `G36` … `G37`. The ten legacy
-/// file names and every aperture the writer already emitted are untouched.
 #[test]
 fn every_land_and_every_region_is_written_as_gerber() {
     let card = divider_board().unwrap();
@@ -852,7 +807,6 @@ fn every_land_and_every_region_is_written_as_gerber() {
     );
 }
 
-/// Twice the shoelace area of a closed ring, exactly, in square nanometres.
 fn double_area(points: &[[i64; 2]]) -> i128 {
     let mut total = 0i128;
     for i in 0..points.len() {
@@ -863,7 +817,6 @@ fn double_area(points: &[[i64; 2]]) -> i128 {
     total.abs()
 }
 
-/// The vertices of the outline aperture macro `name` carries, without its repeated first point.
 fn outline_vertices(artwork: &str, name: &str) -> Vec<[i64; 2]> {
     let body = aperture_macro(artwork, name);
     let fields: Vec<&str> = body.trim_end().trim_end_matches('*').split(',').collect();
@@ -877,8 +830,6 @@ fn outline_vertices(artwork: &str, name: &str) -> Vec<[i64; 2]> {
     points
 }
 
-/// The independent review reads back what the writer now emits. The accepted card, which has
-/// neither a macro nor a region, reviews exactly as it did before any of this existed.
 #[test]
 fn the_shaped_delivery_reads_back_and_reviews() {
     let plain = divider_board().unwrap();
@@ -934,9 +885,6 @@ fn the_shaped_delivery_reads_back_and_reviews() {
     }
 }
 
-/// Where a rounded rectangle degenerates the writer states it exactly, and the reader reads back
-/// the shape the writer meant: no corner at all is a rectangle, and a corner of half the narrow
-/// side is a stadium.
 #[test]
 fn a_degenerate_rounded_land_reads_back_as_the_shape_it_is() {
     for (radius, definition) in [(0, "R,2.000000X1.000000"), (500_000, "O,2.000000X1.000000")] {
@@ -964,9 +912,6 @@ fn a_degenerate_rounded_land_reads_back_as_the_shape_it_is() {
     }
 }
 
-/// An outlined land round trips through its own aperture macro, non-convex ones included. The
-/// vertices are carried on the micrometre grid both ways, so the tolerance on the reconstructed
-/// area is zero: it is the authored area exactly.
 #[test]
 fn an_outlined_land_round_trips_even_when_it_is_not_convex() {
     let notched = Land::Polygon {
@@ -1001,9 +946,6 @@ fn an_outlined_land_round_trips_even_when_it_is_not_convex() {
     }
 }
 
-/// A filled region round trips carrying its own net, and a region poured over a pad of another
-/// net is reported as the short it is. This is the case no review of this delivery could reach
-/// before regions were read at all.
 #[test]
 fn a_region_round_trips_with_its_net_and_a_pour_over_another_net_is_a_short() {
     let doc = card(rounded(), outlined(), [20_000_000, 9_000_000], 3);
@@ -1031,7 +973,6 @@ fn a_region_round_trips_with_its_net_and_a_pour_over_another_net_is_a_short() {
     );
 }
 
-/// The Gerber reader is bounded and refuses by name every construct it does not implement.
 #[test]
 fn the_gerber_reader_refuses_what_it_will_not_read() {
     const HEADER: &str = "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n%LPD*%\n";
@@ -1111,9 +1052,6 @@ fn the_gerber_reader_refuses_what_it_will_not_read() {
     );
 }
 
-/// Restate the aperture that the flash line `at` selects in `artwork` as the aperture macro
-/// `name`, whose body is `body`. The D-code is read out of the artwork itself, so this does not
-/// depend on how the writer chose to state that land.
 fn restate(artwork: &str, at: &str, name: &str, body: &str) -> String {
     let lines: Vec<&str> = artwork.lines().collect();
     let flash = lines
@@ -1139,11 +1077,6 @@ fn restate(artwork: &str, at: &str, name: &str, body: &str) -> String {
     restated.replacen("%LPD*%\n", &format!("%LPD*%\n%AM{name}*\n{body}%\n"), 1)
 }
 
-/// A land turned in the board frame is delivered as a centre-line macro, and this reader
-/// reconstructs its extent and its orientation out of that macro: a turned rectangle is one
-/// centre line, a turned stadium is a centre-line core with a circle capping each end at a radius
-/// of half the narrow side. Both are compared against the document's own parameters, so changing
-/// the stated width or the stated rotation by one step is caught.
 #[test]
 fn a_turned_land_reads_back_from_its_centre_line_macro() {
     const FLASH: &str = "X35000000Y-20000000D03*";
@@ -1207,9 +1140,6 @@ fn a_turned_land_reads_back_from_its_centre_line_macro() {
     }
 }
 
-/// A macro whose union is genuinely not convex — two squares side by side — is refused with its
-/// own name, never hulled. The hull would state copper between the two squares that the delivery
-/// does not carry, and an overstatement in a reviewer hides the very short it invents.
 #[test]
 fn a_macro_whose_union_is_not_convex_is_refused_by_name() {
     const SPLIT: &str = concat!(
@@ -1241,9 +1171,6 @@ fn a_macro_whose_union_is_not_convex_is_refused_by_name() {
     );
 }
 
-/// The solder mask is read back by the same reader and measured against the copper it has to open
-/// over: a missing opening, an opening on the wrong face, an opening smaller than its land and an
-/// opening over no land at all are each reported, and the usual larger opening is accepted.
 #[test]
 fn the_solder_mask_is_read_back_and_measured_against_the_copper() {
     let doc = divider_board().unwrap();
@@ -1288,8 +1215,6 @@ fn the_solder_mask_is_read_back_and_measured_against_the_copper() {
     assert!(why.contains("covers no land"), "{why}");
 }
 
-/// The mask artworks are bounded exactly as the copper ones are, and each refusal names what was
-/// exceeded.
 #[test]
 fn the_mask_reader_is_bounded_like_the_copper_reader() {
     const OPENING: &str = "G36*\nX1000000Y1000000D02*\nX2000000Y1000000D01*\nX2000000Y2000000D01*\nX1000000Y1000000D01*\nG37*\n";
@@ -1326,8 +1251,6 @@ fn the_mask_reader_is_bounded_like_the_copper_reader() {
     );
 }
 
-/// Every `Pad` of an IPC-2581 document that carries `reference`.`pin`'s `PinRef`: one per copper
-/// layer the land is on.
 fn ipc2581_pads<'a>(xml: &'a str, reference: &str, pin: &str) -> Vec<&'a str> {
     let marker = format!("<PinRef componentRef=\"{reference}\" pin=\"{pin}\"/>");
     xml.lines()
@@ -1335,8 +1258,6 @@ fn ipc2581_pads<'a>(xml: &'a str, reference: &str, pin: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// The rotation the `Xform` of every such pad states, in degrees as written; `0` where a pad
-/// carries no `Xform`, which is how the schema states an unturned one. Every layer must agree.
 fn stated_pad_rotation(xml: &str, reference: &str, pin: &str) -> String {
     let pads = ipc2581_pads(xml, reference, pin);
     assert!(!pads.is_empty(), "{reference}.{pin} is delivered: {xml}");
@@ -1356,12 +1277,6 @@ fn stated_pad_rotation(xml: &str, reference: &str, pin: &str) -> String {
     turns.into_iter().next().unwrap()
 }
 
-/// **The orientation an IPC-2581 pad states is the land's orientation on the board**, never the
-/// one the land carries inside its own footprint: the placement's turn with the land's own, the
-/// land's own reversed where the package is mirrored. The document reverses y for every
-/// position, so it states that orientation reversed too, in the same frame as the pad's centre.
-/// The primitive (`RectCenter` `width` by `height`) stays the land's own axis-aligned extent,
-/// because the pad's `Xform` is what turns it (IPC-2581C: `Pad` is `Xform`, `Location`, feature).
 #[test]
 fn a_placed_land_states_its_board_orientation() {
     let doc = oriented_card(0, 90_000, false);
@@ -1395,10 +1310,6 @@ fn a_placed_land_states_its_board_orientation() {
     );
 }
 
-/// The independent reader is the thing that catches a wrong stated orientation: it reads the
-/// attribute back beside the pad and [`blocks_release`] compares it against the orientation it
-/// re-derives from the document. Nothing else can — every position, face, net attribute and
-/// reconstructed island of a delivery with the wrong angle is unchanged.
 #[test]
 fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
     let (doc, xml) = delivery();
@@ -1463,12 +1374,6 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
     );
 }
 
-/// The reviewer's circle approximation is bounded in **absolute** terms. The chord count adapts to
-/// the radius, so the sagitta stays under half a micrometre whether the land is a tenth of a
-/// millimetre across or ten millimetres; it is always a multiple of four, so the four axis
-/// extremes stay vertices and an unrotated round land keeps its authored extent exactly; and where
-/// the documented vertex ceiling binds first, the reader says which bound applied instead of
-/// letting a pathological radius explode the vertex count.
 #[test]
 fn the_circle_approximation_holds_half_a_micrometre_at_every_radius() {
     let sagitta = |radius: i64, chords: usize| {

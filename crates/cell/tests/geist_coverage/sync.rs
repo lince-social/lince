@@ -1,6 +1,3 @@
-//! Exercise the Workspace Sync protocol in one private Cell. A Geist approval
-//! authorizes a command. A sensitive workspace change still needs the host's
-//! separate review and must leave the hosted revision untouched until then.
 use super::*;
 use engine::workspace_sync::{Change, Client, Command, Element, Request as SyncRequest};
 use management::Receipts;

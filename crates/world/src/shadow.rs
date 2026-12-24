@@ -1,13 +1,3 @@
-//! Shadow maps of the ≤ 2 shadowed lights (`02e` §11.1–11.2, C9.2 `SHADOW(i)`).
-//!
-//! Per shadowed light: the light's camera, the uniform of its depth-only pass, the matrix with
-//! which the opaque pass looks a fragment up in the map, and the frustum for culling its casters.
-//! Directional lights get an orthographic map fitted to the part of the view within
-//! [`ShadowSettings::distance`], sized by a sphere so its scale does not change as the camera
-//! turns, and snapped to whole texels so it does not shimmer as the camera moves. Spot lights get
-//! a perspective map over their cone; shadowed point lights over a downward cone
-//! (DECISIONS.md W-13).
-
 use crate::camera::{Camera, OrthoCamera};
 use crate::coords::split3;
 use crate::cull::{Detail, ListView};
@@ -15,12 +5,9 @@ use crate::gpu::{MAX_SHADOWS, ShadowGpu, ShadowViewGpu};
 use crate::math::{DVec3, Mat4, Quat, Vec3};
 use crate::world::{Light, LightKind, POINT_SHADOW_CONE, World};
 
-/// Shadow parameters of a view.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShadowSettings {
-    /// How far from the camera directional shadows reach, units.
     pub distance: f32,
-    /// How far behind the fitted region (toward the light) casters are still drawn, units.
     pub caster_reach: f32,
 }
 
@@ -33,23 +20,14 @@ impl Default for ShadowSettings {
     }
 }
 
-/// One shadow map to render this frame.
 #[derive(Clone, Debug)]
 pub struct ShadowPlan {
-    /// Light slot.
     pub light: usize,
-    /// Layer of the shadow map array.
     pub layer: u32,
-    /// Map size, pixels.
     pub size: u32,
-    /// Uniform of the depth-only pass.
     pub view: ShadowViewGpu,
-    /// What the opaque pass reads (`WorldViewGpu::shadows[layer]`).
     pub receiver: ShadowGpu,
-    /// For `cull(.., Purpose::Shadow, ..)`.
     pub list: ListView,
-    /// Half the side of a directional light's map, units (0 for a perspective map): how far its
-    /// region's centre may move before the map no longer covers the view.
     pub radius: f32,
 }
 
@@ -87,8 +65,6 @@ fn translate_then(p: &Mat4, v: DVec3) -> Mat4 {
     ]
 }
 
-/// Plans the shadow maps of the frame: the first [`MAX_SHADOWS`] enabled lights that have a
-/// shadow size.
 pub fn plan(world: &World, cam: &Camera, settings: &ShadowSettings) -> Vec<ShadowPlan> {
     let mut out = Vec::new();
     for (i, light) in world.lights().iter().enumerate() {
@@ -217,8 +193,6 @@ fn plan_one(
 }
 
 impl ShadowPlan {
-    /// What the opaque pass reads for a camera at `cam_pos`: a map drawn for an earlier frame (the
-    /// camera has moved since) is still looked up where it was drawn.
     pub fn receiver_at(&self, cam_pos: DVec3) -> ShadowGpu {
         ShadowGpu {
             rel_to_clip: translate_then(&self.view.rel_to_clip, cam_pos - self.list.origin),
@@ -227,7 +201,6 @@ impl ShadowPlan {
     }
 }
 
-/// Fills the view parameters' shadow fields from the plans.
 pub fn apply(plans: &[ShadowPlan], view: &mut crate::world::ViewParams) {
     view.shadow_layers = [None; MAX_SHADOWS];
     for p in plans.iter().take(MAX_SHADOWS) {
@@ -241,8 +214,6 @@ mod tests {
     use super::*;
     use crate::math::mat4_mul_vec4;
 
-    /// The receiver matrix applied to a camera-relative point equals the pass's matrix applied to
-    /// the same point relative to the light's origin: the map is looked up where it was drawn.
     #[test]
     fn receiver_and_pass_agree() {
         let mut w = World::new();
@@ -297,8 +268,6 @@ mod tests {
         }
     }
 
-    /// A map drawn for one camera, read by a camera that moved on: the receiver for the new camera
-    /// maps a world point to the same place in the map as the old receiver did from the old camera.
     #[test]
     fn an_older_map_is_read_where_it_was_drawn() {
         let mut w = World::new();

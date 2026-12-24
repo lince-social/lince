@@ -1,37 +1,3 @@
-//! Circuit studies of the compiled design (Ailuros 13, "Deliver operating point, transient,
-//! frequency response and noise studies with explicit conditions and units. Extend passive,
-//! diode, switch and controlled-source models with characterized transistor, regulator, sensor
-//! and motor behavior. Expose assumptions, initialization, temperature, tolerances and numerical
-//! limits. Preserve the supplied model revision and compare supported cases with an independent
-//! evaluator.").
-//!
-//! | Sentence | Where |
-//! | --- | --- |
-//! | Operating point | [`operating_point`]: every solved node in volts, every source's current and every characterized part's terminals, at the DC operating point the solver finds with capacitors open and inductors shorted |
-//! | Transient | [`transient`]: the compiled run from each storage element's stated initial value, its watched terminal and crossing, and every characterized part's terminals at the end |
-//! | Frequency response | [`frequency`]: gain in dB and phase in degrees at a terminal per volt of a chosen source, linearized at the operating point (`lince_network_solver::ac`) |
-//! | Noise | [`noise`]: thermal noise density in V/√Hz at a terminal and its RMS in volts over a band, from 4kT·Re Z (`lince_network_solver::noise`) |
-//! | Explicit conditions and units | Every study is asked at a typed temperature ([`temperature`]) and says it in kelvin and °C; every figure carries its unit |
-//! | Characterized transistor, regulator, sensor and motor | [`super::model::Characterized`], built from the solver's own elements by [`super::checked::Checked::at`]: Ebers–Moll NPN and PNP, the zener and the three-terminal linear regulator (output voltage, dropout, quiescent current, current limit, line and load regulation, as supplied), the NTC sensor, the brushed motor and its shaft, and the current-controlled source, beside the diode and the switch |
-//! | Assumptions, initialization, temperature, tolerances, numerical limits | [`Study::assumptions`], [`Study::initialization`], [`Study::conditions`], [`Study::tolerances`] (every part's stated tolerance, or "none stated", and that the results are nominal) and [`Study::limits`], from the models, the parts' fields and the solver's own constants |
-//! | The supplied model revision | [`Study::digest`] is the design's digest — every sheet and parameter the models were read from — and [`Study::models`] each model as supplied; a study is only run on the design as it stands, and a kept one is said stale once it changes |
-//! | An independent evaluator | [`reference_deck`], [`offer_reference`] and [`receive`]: each study solved again by ngspice in the confined worker, from Gummel–Poon and diode `.model` cards written from the same supplied parameters, as its [`Question`] puts it, every value compared within the typed agreement |
-//!
-//! **Supported cases.** Every study is put to ngspice: the operating point (`op`, every node),
-//! the transient (`tran … uic` from the same initial values, every node at the end of the span
-//! and the watched terminal at the native crossing), the frequency response (`ac` at each point,
-//! its real and imaginary parts) and the noise (`noise` over the band and over a narrow band at
-//! each end, held to the relative `Noise agreement`). A study ngspice cannot be asked — noise in
-//! a group without a voltage source to refer it to — says why. The same studies are checked
-//! against closed forms in this module's tests.
-//!
-//! In the Castle: the input `Temperature` beside `Compile circuit`; the buttons `Operating
-//! point`, `Transient`, `Frequency response`, `Noise` and `Compare study with ngspice`; the inputs
-//! `Drive source`, `Study output`, `From frequency`, `To frequency`, `Points`, `Agreement` and
-//! `Noise agreement`;
-//! and the values `Circuit study`, `Study exposure` and `Study reference`. `Transient` reads
-//! `Run span`, `Watch terminal` and `Crossing volts`.
-
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -59,32 +25,19 @@ use super::model::Characterized;
 use super::selected::{PRODUCER, Sheet, SourceSpec, Terminal, finish, quantity};
 use crate::driver::ailuros_project::Shared;
 
-/// The most points one frequency response takes.
 pub const MAX_POINTS: usize = 64;
-/// The log-spaced points a noise band is integrated over, by Simpson's rule: an odd count.
 pub const NOISE_POINTS: usize = 129;
-/// The most nodes one reference comparison prints.
 pub const MAX_COMPARED: usize = 64;
-/// The relative, voltage and current tolerances ngspice is held to when it re-solves a study:
-/// far tighter than its defaults, so its own convergence and step control are not what is
-/// compared.
 pub const REFERENCE_TOLERANCES: (f64, f64, f64) = (1e-6, 1e-9, 1e-12);
-/// The points a decade ngspice integrates a noise band over.
 pub const REFERENCE_NOISE_POINTS: u32 = 100;
-/// The width of the band a noise density is read over, as a fraction of its frequency.
 pub const DENSITY_BAND: f64 = 1e-4;
-/// 0 °C in kelvin.
 const CELSIUS_ZERO: f64 = 273.15;
-/// The id the reference run of a circuit study is tracked under.
 pub const STUDY: &str = "circuit-study";
 
-/// The package path of the generated reference deck of a circuit study's analysis: one per
-/// analysis, so comparing a transient leaves the operating point's comparison current.
 pub fn deck_path(analysis: &str) -> String {
     format!("experiments/{}.reference.cir", study_experiment(analysis))
 }
 
-/// A temperature as typed: `27 °C`, `27C` or `300.15 K`.
 pub fn temperature(text: &str) -> Result<Conditions, String> {
     let typed = text.trim();
     let (number, offset) = if let Some(number) = typed.strip_suffix('K') {
@@ -115,7 +68,6 @@ pub fn temperature(text: &str) -> Result<Conditions, String> {
     Ok(Conditions { kelvin })
 }
 
-/// A temperature in kelvin and degrees Celsius.
 pub fn said(conditions: Conditions) -> String {
     format!(
         "{:.2} K ({:.2} °C)",
@@ -124,71 +76,40 @@ pub fn said(conditions: Conditions) -> String {
     )
 }
 
-/// One study, with everything it was solved under.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Study {
-    /// The analysis, as the builder reads it.
     pub analysis: &'static str,
-    /// The design digest it was solved at: the revision of every sheet and parameter its models
-    /// were read from.
     pub digest: String,
-    /// The temperature, in kelvin and °C.
     pub conditions: String,
-    /// The results, each leading with its figure and its unit.
     pub results: Vec<String>,
-    /// Where stored energy starts.
     pub initialization: String,
-    /// What the models and the analysis leave out.
     pub assumptions: Vec<String>,
-    /// The solver's tolerances and limits the analysis ran under.
     pub limits: Vec<String>,
-    /// Each characterized part's model as supplied.
     pub models: Vec<String>,
-    /// Every modelled part's stated tolerance, or that none is stated, and that the results are
-    /// the nominal ones.
     pub tolerances: String,
-    /// Every part the solve left out, each as `<ref>: <kind> unsupported · <why>` ([`gaps`]):
-    /// the study's result holds nothing of them.
     pub gaps: Vec<String>,
-    /// The operating point's node voltages, for the builder and the tests.
     pub operating_point: Option<Vec<(Node, String, f64)>>,
-    /// A transient's samples: each instant in seconds, the terminal and its volts — every solved
-    /// node at the end of the span and the watched terminal where it crossed. Empty otherwise.
     pub samples: Vec<(f64, String, f64)>,
-    /// What the independent evaluator is asked to solve again and the native answers it is held
-    /// to, or why this study cannot be asked.
     pub question: Result<Question, String>,
 }
 
-/// One analysis put to ngspice: its control commands and the native answers it is held to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Question {
-    /// The analysis commands, after the cards; the deck adds `quit`.
     pub commands: Vec<Command>,
-    /// The voltage source given `AC 1`: a frequency response's drive, or the source a noise
-    /// analysis refers its input noise to, which ngspice needs to carry an AC value.
     pub ac_drive: Option<ElementId>,
-    /// Every value asked.
     pub expected: Vec<Expected>,
 }
 
-/// One value ngspice is asked for and the native answer it is held to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Expected {
-    /// The name ngspice prints it under.
     pub printed: String,
-    /// What it is, as the builder reads it.
     pub what: String,
-    /// The native answer.
     pub native: f64,
-    /// Its unit.
     pub unit: &'static str,
-    /// Held to the relative agreement (a noise figure) rather than the absolute one in volts.
     pub relative: bool,
 }
 
 impl Study {
-    /// The study in one line: its analysis, conditions and results.
     pub fn line(&self) -> String {
         format!(
             "{} at {} · {}{}",
@@ -199,7 +120,6 @@ impl Study {
         )
     }
 
-    /// ` · gaps: …` when the solve left a part out, else nothing.
     fn gaps_said(&self) -> String {
         if self.gaps.is_empty() {
             String::new()
@@ -208,7 +128,6 @@ impl Study {
         }
     }
 
-    /// What it assumed and ran under, in one line.
     pub fn exposure(&self) -> String {
         let models = if self.models.is_empty() {
             "no characterized part".to_owned()
@@ -229,7 +148,6 @@ impl Study {
     }
 }
 
-/// The Newton solve's tolerance and its fallbacks, from the solver's own constants.
 fn newton_limits() -> String {
     let ladder: Vec<String> = GMIN_LADDER.iter().map(|g| format!("{g:e}")).collect();
     format!(
@@ -241,7 +159,6 @@ fn newton_limits() -> String {
     )
 }
 
-/// The transient's step control, from the solver's own constants.
 fn step_limits() -> String {
     format!(
         "two-stage L-stable SDIRK steps, each accepted when step doubling estimates its error \
@@ -251,7 +168,6 @@ fn step_limits() -> String {
     )
 }
 
-/// The small-signal analysis's limits, from the solver's own constants.
 fn small_signal_limits() -> String {
     format!(
         "{} Hz to {} Hz; at most {} nodes and voltage sources in the group; at most {MAX_POINTS} \
@@ -262,7 +178,6 @@ fn small_signal_limits() -> String {
     )
 }
 
-/// A solver refusal in words.
 fn refused(e: Error) -> String {
     match e {
         Error::Unsupported(why) => why.to_owned(),
@@ -281,7 +196,6 @@ fn no_point() -> String {
         .to_owned()
 }
 
-/// Whether `compiled` still answers `sheet` and solved anything.
 fn ready(compiled: &Compiled, sheet: &Sheet) -> Result<(), String> {
     if sheet.path != compiled.path || sheet.digest != compiled.digest {
         return Err("the design changed since it was compiled; run the study again".to_owned());
@@ -303,12 +217,10 @@ fn kelvin(compiled: &Compiled) -> Result<f64, String> {
         .ok_or_else(|| "the design was compiled at no stated temperature".to_owned())
 }
 
-/// The solve group a node is in.
 fn group_of(compiled: &Compiled, node: Node) -> Option<&Group> {
     compiled.groups.iter().find(|g| g.has_node(node))
 }
 
-/// A study's output terminal as a node of its group, never the reference.
 fn output<'a>(
     compiled: &'a Compiled,
     sheet: &Sheet,
@@ -333,10 +245,6 @@ fn output<'a>(
     Ok((node, group))
 }
 
-/// Every part a solve of `compiled` leaves out, in the line a study shows beside its result:
-/// each part the native evaluator has no equations for, at its designator, then each whose
-/// library side a study cannot use ([`Compiled::gaps`]). The experiment view shows the same
-/// lines beside its reading.
 pub fn gaps(compiled: &Compiled) -> Vec<String> {
     compiled
         .checked
@@ -354,9 +262,6 @@ pub fn gaps(compiled: &Compiled) -> Vec<String> {
         .collect()
 }
 
-/// The library-side gaps of the parts placed on `sheet` (`crate::driver::parts::models::gaps`),
-/// each as [`Compiled::gaps`] keeps it. A project whose parts cannot be read is one gap saying
-/// why, never no gap.
 pub fn model_gaps(session: &Session, sheet: &Sheet) -> Vec<String> {
     match crate::driver::parts::models::gaps(session) {
         Ok(found) => found
@@ -368,7 +273,6 @@ pub fn model_gaps(session: &Session, sheet: &Sheet) -> Vec<String> {
     }
 }
 
-/// What one study found, before [`study`] adds what every study says.
 struct Found {
     analysis: &'static str,
     results: Vec<String>,
@@ -380,8 +284,6 @@ struct Found {
     question: Result<Question, String>,
 }
 
-/// Assemble a study with the conditions, the device assumptions, the supplied models and the
-/// stated tolerances.
 fn study(compiled: &Compiled, found: Found) -> Study {
     let Found {
         analysis,
@@ -423,16 +325,12 @@ fn study(compiled: &Compiled, found: Found) -> Study {
     }
 }
 
-/// Where a reading is taken.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum At {
-    /// The DC operating point.
     Dc,
-    /// The state a run left.
     Now,
 }
 
-/// Every source's current (at the operating point) and every characterized part's terminals.
 fn readings(compiled: &Compiled, at: At) -> Result<Vec<String>, String> {
     let amps = |group: &Group, id: ElementId| -> Result<f64, String> {
         match at {
@@ -548,7 +446,6 @@ fn readings(compiled: &Compiled, at: At) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// The operating point of every solve group: capacitors open, inductors shorted.
 pub fn operating_point(compiled: &Compiled, sheet: &Sheet) -> Result<Study, String> {
     ready(compiled, sheet)?;
     compiled.fixed("an operating point")?;
@@ -612,7 +509,6 @@ pub fn operating_point(compiled: &Compiled, sheet: &Sheet) -> Result<Study, Stri
     ))
 }
 
-/// The tolerances ngspice is held to, [`REFERENCE_TOLERANCES`], as its command.
 fn accuracy() -> Command {
     let (reltol, vntol, abstol) = REFERENCE_TOLERANCES;
     Command::Accuracy {
@@ -622,7 +518,6 @@ fn accuracy() -> Command {
     }
 }
 
-/// A node as the reference deck names it: `0` for the reference, `n<node>` otherwise.
 fn spice_node(node: Node) -> String {
     if node == 0 {
         "0".to_owned()
@@ -631,7 +526,6 @@ fn spice_node(node: Node) -> String {
     }
 }
 
-/// The compiled run for `span_ns` from each storage element's stated initial value.
 pub fn transient(
     compiled: &mut Compiled,
     sheet: &Sheet,
@@ -703,10 +597,6 @@ pub fn transient(
     ))
 }
 
-/// The transient put to ngspice: the same run from the same initial values (`uic`, every
-/// storage card with its `IC=`), tightened to [`REFERENCE_TOLERANCES`]; every solved node at the
-/// end of the span, and the watched terminal at the instant the native run crossed its level,
-/// which must read that level.
 fn transient_question(
     compiled: &Compiled,
     sheet: &Sheet,
@@ -783,7 +673,6 @@ fn transient_question(
     })
 }
 
-/// The voltage source of the design typed by its designator.
 fn source_named(compiled: &Compiled, typed: &str) -> Result<ElementId, String> {
     let typed = typed.trim();
     compiled
@@ -805,8 +694,6 @@ fn source_named(compiled: &Compiled, typed: &str) -> Result<ElementId, String> {
         })
 }
 
-/// Gain and phase at `output` per volt of the source `drive`, at `points` log-spaced
-/// frequencies from `from_hz` to `to_hz`, linearized at the operating point.
 pub fn frequency(
     compiled: &Compiled,
     sheet: &Sheet,
@@ -893,7 +780,6 @@ pub fn frequency(
     ))
 }
 
-/// Thermal noise at `output` relative to the reference over `from_hz` to `to_hz`.
 pub fn noise(
     compiled: &Compiled,
     sheet: &Sheet,
@@ -1038,16 +924,6 @@ pub fn noise(
     ))
 }
 
-/// The ngspice deck that puts `question` to ngspice, written from the parts as supplied.
-///
-/// Passive parts and sources are their own cards, every capacitor and inductor with its `IC=`
-/// (read only by a transient from rest) and the frequency response's drive with `AC 1`; a diode
-/// or zener a `D` card and a bipolar transistor a `Q` card, each with a `.model` of its supplied
-/// parameters and `TNOM` at the study's temperature, so ngspice scales nothing the native model
-/// does not; an NTC is a `B` source evaluating the B-parameter equation at ngspice's own
-/// `temper`; a regulator a `B` source holding its law exactly, with an `F` card drawing its
-/// output current from its input; a motor is written as the electrical equivalent it is solved
-/// as, and a controlled source as an `F` card sensing its voltage source.
 pub fn reference_deck(
     compiled: &Compiled,
     sheet: &Sheet,
@@ -1120,7 +996,6 @@ pub fn reference_deck(
     Ok(ngspice::deck(&cards.join("\n"), &commands))
 }
 
-/// The cards of one characterized part.
 fn device_cards(
     device: &Device,
     index: usize,
@@ -1239,86 +1114,52 @@ fn device_cards(
     })
 }
 
-/// What a reference run was asked, kept until its reply lands.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Asked {
-    /// The design digest the native study was solved at.
     pub digest: String,
-    /// The analysis asked.
     pub analysis: &'static str,
-    /// Every value asked and its native answer.
     pub expected: Vec<Expected>,
-    /// How far ngspice may be from a native value in volts, volts.
     pub agreement_volts: f64,
-    /// How far ngspice may be from a native noise figure, as a fraction of it.
     pub agreement_relative: f64,
 }
 
-/// A circuit study's comparison with the independent evaluator.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Verdict {
-    /// Not asked for yet.
     #[default]
     NotRun,
-    /// Dispatched to the reviewed worker and not yet answered.
     Running {
-        /// The runner's id for it.
         job: u64,
-        /// What it was asked.
         asked: Asked,
     },
-    /// Every value within the agreement.
     Agrees {
-        /// The solver and the version it ran as.
         solver: String,
-        /// The analysis compared.
         analysis: &'static str,
-        /// How many values were compared.
         compared: usize,
-        /// The largest difference of a value held in volts, volts.
         worst_volts: f64,
-        /// The agreement asked for, volts.
         agreement_volts: f64,
-        /// The largest difference of a noise figure, as a fraction of it.
         worst_relative: f64,
-        /// The agreement asked for noise, as a fraction.
         agreement_relative: f64,
     },
-    /// At least one value outside the agreement.
     Disagrees {
-        /// The solver and the version it ran as.
         solver: String,
-        /// The values outside, in words.
         outside: Vec<String>,
     },
-    /// Not run, or run without a usable answer: an **unverified** comparison, never a failure.
     Unverified {
-        /// Why.
         reason: String,
     },
-    /// The tool ran and failed.
     Failed {
-        /// What it said.
         reason: String,
     },
-    /// Not run again: the current result was made from exactly these inputs — design, deck at
-    /// this temperature and agreement — which still hold ([`Session::run_or_reuse`]).
     Reused {
-        /// The current result reused.
         result: ObjectRef,
-        /// Its comparison as it was said, or the result's name when this Castle did not say it.
         said: String,
     },
-    /// The reply answers a design that changed after it was asked: kept against its own inputs
-    /// for Inspect, and never compared or put in place of a newer result.
     Superseded {
-        /// The result as kept.
         result: ObjectRef,
     },
 }
 
 impl Verdict {
-    /// The comparison in one line.
     pub fn line(&self) -> String {
         match self {
             Verdict::NotRun => "not compared · press Compare study with ngspice".to_owned(),
@@ -1365,11 +1206,6 @@ impl Verdict {
     }
 }
 
-/// Offer `study` to the reference worker — its operating point, transient, frequency response or
-/// noise, as its [`Question`] puts it: stage the generated deck, then dispatch it as its own job,
-/// unless the current result was made from exactly these inputs ([`Session::run_or_reuse`]):
-/// then nothing runs and its comparison, as `said` holds it, is said again. A runner that
-/// cannot run ngspice answers an unverified comparison with its reason.
 pub fn offer_reference(
     session: &mut Session,
     study: &Study,
@@ -1454,10 +1290,6 @@ pub fn offer_reference(
     })
 }
 
-/// A reply from the reference worker, back on the Content thread: delivered into the session
-/// first, so a grant withdrawn while it ran adopts nothing, then compared value by value with the
-/// native study it was asked about. With the verdict comes the current result it was
-/// made from, so a later reuse can say it again.
 pub fn receive(
     session: &mut Session,
     asked: &Asked,
@@ -1483,8 +1315,6 @@ pub fn receive(
     }
 }
 
-/// What a reply means against the native study it was asked about: each value in volts within
-/// the agreement in volts, each noise figure within the relative agreement.
 pub fn compare(outcome: &Outcome, asked: &Asked) -> Verdict {
     let Outcome::Completed { outputs, tool, .. } = outcome else {
         return match outcome {
@@ -1565,14 +1395,10 @@ pub fn compare(outcome: &Outcome, asked: &Asked) -> Verdict {
     }
 }
 
-/// The session target a study's results are kept under: one per analysis, so an operating
-/// point never supersedes a noise study.
 fn study_experiment(analysis: &str) -> String {
     format!("{STUDY}.{}", analysis.replace(' ', "-"))
 }
 
-/// The job kind a study's result is kept as: a transient's run in time, every other study about
-/// the DC operating point.
 fn study_kind(analysis: &str) -> JobKind {
     if analysis == "transient" {
         JobKind::NativeTransient
@@ -1581,18 +1407,10 @@ fn study_kind(analysis: &str) -> JobKind {
     }
 }
 
-/// A value for a CSV cell: quoted, its own quotes doubled.
 fn cell(text: &str) -> String {
     format!("\"{}\"", text.replace('"', "\"\""))
 }
 
-/// Keep `study` as the session's result for its analysis ([`Session::run_local`]): it read
-/// every sheet and parameter of the design, and ran with the reference, the conditions and
-/// `parameters` (the span, band, drive or output the builder typed). Its outputs are the study
-/// itself — `operating-point.json` for a study about the DC point; `waveforms.csv` (its samples)
-/// and `events.json` for a transient — so the same inputs reuse it ([`Local::Reused`]), a
-/// changed design makes it stale, and Inspect shows what it read. The session must have been
-/// offered a runner that grants the native kinds.
 pub fn record(
     session: &mut Session,
     study: &Study,
@@ -1651,8 +1469,6 @@ pub fn record(
     .map_err(|e| e.to_string())
 }
 
-/// What [`record`] did, in the words that lead the study's notice. A superseded result is kept
-/// for Inspect.
 fn recorded(w: &mut World, shared: &Rc<Shared>, local: Local) -> Result<String, String> {
     match local {
         Local::Reused(result) => Ok(format!("reused, inputs unchanged · {result} · ")),
@@ -1668,7 +1484,6 @@ fn recorded(w: &mut World, shared: &Rc<Shared>, local: Local) -> Result<String, 
     }
 }
 
-/// The button that runs an analysis again.
 fn button_of(analysis: &str) -> &'static str {
     match analysis {
         "transient" => "Transient",
@@ -1678,20 +1493,14 @@ fn button_of(analysis: &str) -> &'static str {
     }
 }
 
-/// The last study and its comparison, shared by the controls and the values.
 #[derive(Default)]
 pub(super) struct Kept {
-    /// The design compiled for the last study, and the study.
     last: RefCell<Option<(Compiled, Study)>>,
     blocked: RefCell<Option<(String, String)>>,
-    /// Its comparison with the independent evaluator.
     reference: RefCell<Verdict>,
-    /// Each comparison said here, by the job result it was made from, for a reuse to say again.
     said: RefCell<BTreeMap<ObjectRef, String>>,
 }
 
-/// The Castle inputs the studies read that live beside `Compile circuit` and `Run compiled
-/// circuit`.
 #[derive(Clone, Copy)]
 pub(super) struct Fields {
     pub(super) reference: NodeIdx,
@@ -1701,7 +1510,6 @@ pub(super) struct Fields {
     pub(super) crossing: NodeIdx,
 }
 
-/// A typed percentage, `1 %` or `0.5%`, as a fraction.
 fn percent(text: &str) -> Result<f64, String> {
     let number = text
         .trim()
@@ -1718,8 +1526,6 @@ fn percent(text: &str) -> Result<f64, String> {
 }
 
 impl Kept {
-    /// A blocked solve has no values to record or send to a reference tool. Keep its
-    /// diagnostics in place of any earlier study, including after a selection change.
     fn require_groups(
         &self,
         analysis: &str,
@@ -1741,7 +1547,6 @@ impl Kept {
     }
 }
 
-/// Read the sheet and the user's explicit choices before adding any study instruments.
 fn inputs(w: &mut World, shared: &Shared, fields: Fields) -> Result<(Sheet, Terminal, Conditions), String> {
     let reference = look::field_text(w, fields.reference);
     let conditions = temperature(&look::field_text(w, fields.temperature))?;
@@ -1750,8 +1555,6 @@ fn inputs(w: &mut World, shared: &Shared, fields: Fields) -> Result<(Sheet, Term
     Ok((sheet, reference, conditions))
 }
 
-/// A bench supply is external to the sheet. The independent operating-point study
-/// only includes one if the builder specifies both the terminal and the voltage.
 fn dc_circuit(
     sheet: &Sheet,
     reference: &Terminal,
@@ -1777,7 +1580,6 @@ fn dc_circuit(
     Ok((compiled, Some(source)))
 }
 
-/// Compile the design as it stands, at the typed reference and temperature.
 fn fresh(w: &mut World, shared: &Shared, fields: Fields) -> Result<(Sheet, Compiled), String> {
     let (sheet, reference, conditions) = inputs(w, shared, fields)?;
     let mut compiled = compile(&sheet, &reference, conditions)?;
@@ -1785,8 +1587,6 @@ fn fresh(w: &mut World, shared: &Shared, fields: Fields) -> Result<(Sheet, Compi
     Ok((sheet, compiled))
 }
 
-/// The study controls: `Operating point`, `Transient`, `Frequency response`, `Noise` and
-/// `Compare study with ngspice`, with their inputs.
 pub(super) fn controls(
     w: &mut World,
     body: NodeIdx,
@@ -2015,8 +1815,6 @@ pub(super) fn controls(
     }
 }
 
-/// The values `Circuit study`, `Study exposure` and `Study reference`, each said stale once the
-/// design changed.
 pub(super) fn values(w: &mut World, body: NodeIdx, shared: &Rc<Shared>, kept: &Rc<Kept>) {
     let stale = |shared: &Shared, digest: &str| {
         !Sheet::of(&shared.session.borrow()).is_ok_and(|sheet| sheet.digest == digest)
@@ -2080,7 +1878,6 @@ mod tests {
     use lince_ecad::kicad::sheet::SheetFile;
 
     const ROOT: &str = "electronics/Study.kicad_sch";
-    /// kT/q at `kelvin` from the SI constants, written here rather than read from the solver.
     fn thermal(kelvin: f64) -> f64 {
         1.380_649e-23 * kelvin / 1.602_176_634e-19
     }
@@ -2089,8 +1886,6 @@ mod tests {
         format!("00000000-0000-4000-8000-{n:012x}")
     }
 
-    /// A library symbol: pin 1 at its top, pin 2 at its bottom and, for three, pin 3 at its
-    /// right, each 3.81 mm from its anchor.
     fn library(lib_id: &str, pins: usize) -> String {
         let bare = lib_id.rsplit(':').next().unwrap_or(lib_id);
         let mut body = String::new();
@@ -2110,7 +1905,6 @@ mod tests {
         )
     }
 
-    /// One drawn part: a label naming its net on each of its pins, in pin order.
     struct Part<'a> {
         lib: &'a str,
         reference: &'a str,
@@ -2160,34 +1954,16 @@ mod tests {
             .unwrap_or_else(|e| panic!("{path} applies: {e}"));
     }
 
-    /// The drawn design, written through the editor's whole-source route, `rc` ohms in the
-    /// transistor's collector:
-    ///
-    /// - V1 5 V on VCC, V2 0 V on IN, V3 5 V on STEP, each `+` on its pin 1;
-    /// - an NPN common emitter: RS 100k from IN and RB 100k from VCC to B, RC to C, Q1
-    ///   (IS 1e-14 A, BF 100) with its collector on C, base on B and emitter on GND;
-    /// - a zener regulator: R1 470 Ω from VCC to Z, D1 (IS 1 pA, BV 3.3 V) from Z to GND;
-    /// - an NTC divider: TH1 (10 kΩ at 298.15 K, B 3950 K) from VCC to T, R2 10k to GND;
-    /// - a motor M1 (2 Ω, 0.1 N·m/A, 0.001 kg·m², 0.002 N·m·s/rad) across VCC;
-    /// - the RC filter: R5 1k (Tolerance 1 %) from STEP to F, C1 1 µF from F to GND;
-    /// - two linear regulators fed from VCC: U1 (3.3 V at 5 V in, line 0.001 V/V, load 0.2 Ω,
-    ///   dropout 1 V, 1 mA quiescent, 0.5 A limit) into R6 330 Ω on REG, and U2 (5 V, dropout
-    ///   1 V, 1 mA quiescent, 0.5 A limit) into R7 1k on R5V, which 5 V in cannot regulate.
-    ///
-    /// With `devices` false, Q1, D1, TH1, M1, U1 and U2 are left out of simulation
-    /// (`Sim.Enable` 0).
     fn drawn(rc: &'static str, devices: bool) -> Session {
         let (mut session, _) = Session::new_project("Study", Seed::Sheet).expect("a blank project");
         redraw(&mut session, rc, devices);
         session
     }
 
-    /// [`drawn`]'s design written over `session`'s root sheet, keeping its identity.
     fn redraw(session: &mut Session, rc: &'static str, devices: bool) {
         redraw_with(session, rc, devices, Vec::new());
     }
 
-    /// [`redraw`] with `extra` parts placed beside the design.
     fn redraw_with(
         session: &mut Session,
         rc: &'static str,
@@ -2348,7 +2124,6 @@ mod tests {
         write(session, ROOT, text.into_bytes());
     }
 
-    /// The design compiled at `typed` temperature, as the study buttons compile it.
     fn compiled_at(session: &Session, typed: &str) -> (Sheet, Compiled) {
         let sheet = Sheet::of(session).expect("the drawn design reads");
         let gnd = sheet.resolve("GND").expect("GND");
@@ -2359,7 +2134,6 @@ mod tests {
         (sheet, compiled)
     }
 
-    /// The operating point's volts at a net.
     fn volts(study: &Study, sheet: &Sheet, compiled: &Compiled, net: &str) -> f64 {
         let node = compiled
             .checked
@@ -2375,8 +2149,6 @@ mod tests {
             .2
     }
 
-    /// The root of `f` between `low` and `high`, by bisection: `f(low)` and `f(high)` differ in
-    /// sign.
     fn bisect(f: impl Fn(f64) -> f64, mut low: f64, mut high: f64) -> f64 {
         let rising = f(high) > f(low);
         for _ in 0..200 {
@@ -2397,7 +2169,6 @@ mod tests {
         );
     }
 
-    /// The figure a result line leads with.
     fn figure(line: &str) -> f64 {
         line.split_whitespace()
             .next()
@@ -2405,22 +2176,6 @@ mod tests {
             .unwrap_or_else(|| panic!("{line} leads with no figure"))
     }
 
-    /// The four studies on a newly drawn design with a transistor, a zener regulator, an NTC
-    /// sensor and a motor, through the routes the Castle's buttons take, against answers
-    /// worked here by hand and by bisection.
-    ///
-    /// - Operating point at 27 °C: B solves (5 − V)/RB − V/RS = (IS/BF)(e^(V/VT) − 1) and C is
-    ///   5 − RC·IS·e^(VB/VT); Z solves (5 − V)/R1 = IS·(e^((V − BV)/VT) − 1) − IS·(e^(−V/VT) − 1);
-    ///   T is 5·R2/(R_T + R2) with R_T = 10k·e^(3950·(1/T − 1/298.15)); F is 5 V with C1 open;
-    ///   the motor draws 5/(2 + k²/b) = 5/7 A and turns at (5 − 2·5/7)/k = 35.7143 rad/s.
-    /// - At 0 °C only the temperature moves T.
-    /// - Transient: F starts from C1's 0 V and rises through 2.5 V at RC·ln 2 = 693 147 ns.
-    /// - Frequency response: F per volt of V3 is 1/(1 + jf/fc), fc = 1/(2π·1k·1µ); C per volt
-    ///   of V2 is −gm·RC·(1/RS)/(1/RS + 1/RB + gm/BF), gm = (IS/VT)·e^(VB/VT), flat.
-    /// - Noise, the devices left out: F sees 1 kΩ ∥ 1 µF, so S(f) = 4kTR/(1 + (2πfRC)²) and its
-    ///   integral is 4kTR/(2πRC)·(atan 2πRC·f₂ − atan 2πRC·f₁); with a junction it is refused.
-    /// - A changed design is never studied with the old models, and the study says what it
-    ///   assumed, how it started, its temperature, its limits and each model as supplied.
     #[test]
     fn studies_of_a_drawn_design_answer_their_closed_forms() {
         let session = drawn("470", true);
@@ -2647,9 +2402,6 @@ mod tests {
         assert_eq!(kept.blocked.borrow().as_ref(), Some(&(now.digest, why)));
     }
 
-    /// A part the native evaluator has no equations for — three terminals, no model — is left
-    /// out, never replaced: the study of the rest still runs, and names it as a gap in its line
-    /// and its exposure, with the analyses it blocks.
     #[test]
     fn a_study_with_an_unsupported_part_runs_and_names_the_gap() {
         let (mut session, _) =
@@ -2685,16 +2437,6 @@ mod tests {
         assert!(whole_op.gaps.is_empty() && !whole_op.line().contains("gaps:"));
     }
 
-    /// Each study is the session's result for its analysis, solved here and landed as a
-    /// worker's result lands:
-    ///
-    /// - the operating point lands current, with evidence of every sheet it read, as
-    ///   `NativeDc`; asked again with nothing changed it is reused, not solved again;
-    /// - the transient is its own result, `NativeTransient`, with its samples — the half-supply
-    ///   crossing at RC·ln 2 among them — and keeps the operating point's current;
-    /// - another span is another question;
-    /// - the design edited: both results are stale, Inspect names the sheet that moved, and the
-    ///   old study is never kept against the new design.
     #[test]
     fn a_study_is_kept_with_its_evidence_reused_while_its_inputs_hold_and_stale_after() {
         let mut session = drawn("470", true);
@@ -2768,8 +2510,6 @@ mod tests {
         );
     }
 
-    /// The reference deck is written from the parts as supplied, carries the study's
-    /// temperature, and is one the worker runs.
     #[test]
     fn the_reference_deck_writes_the_supplied_models_at_the_stated_temperature() {
         let session = drawn("470", true);
@@ -2831,8 +2571,6 @@ mod tests {
         assert_eq!(super::super::worker::generated_only(&deck), Ok(()), "{deck}");
     }
 
-    /// ngspice's answer to `asked`: each printed value at its native answer, the first moved by
-    /// `shift`, in the upper case a deck may write, with the version it ran as.
     fn answered(running: Running, asked: &Asked, shift: f64) -> Reply {
         let mut text = String::new();
         for (k, expected) in asked.expected.iter().enumerate() {
@@ -2857,15 +2595,6 @@ mod tests {
         }
     }
 
-    /// `Compare study with ngspice` through the session, a runner standing in for the worker:
-    ///
-    /// - the deck dispatched carries the agreement; ngspice 0.5 mV off at one node agrees within
-    ///   1 mV, and the comparison is had with the result it was made from;
-    /// - asked again with nothing changed, nothing runs and that comparison is said again,
-    ///   "reused, inputs unchanged";
-    /// - a 0.1 mV agreement is a new question: it runs, and the same 0.5 mV now disagrees;
-    /// - at 0 °C, the design edited while it runs: the reply is kept superseded for Inspect,
-    ///   against its own inputs, and never compared.
     #[test]
     fn a_study_comparison_is_reused_while_its_inputs_hold_and_a_late_one_is_kept_superseded() {
         let worker = super::super::selected::tests::Asking::default();
@@ -2933,10 +2662,6 @@ mod tests {
         );
     }
 
-    /// The transient, the frequency response and the noise are put to the worker as the
-    /// operating point is, each in its own deck, and compared value by value: exact answers
-    /// agree; a noise figure 2 % off disagrees within 1 % and agrees within 5 %, since noise is
-    /// held to the relative agreement and not to volts.
     #[test]
     fn every_study_is_compared_value_by_value() {
         let worker = super::super::selected::tests::Asking::default();
@@ -3001,11 +2726,6 @@ mod tests {
         assert!(verdicts[1].line().contains("noise within 5.000 %"), "{}", verdicts[1].line());
     }
 
-    /// Every study of [`drawn`], transistor, zener, regulators, NTC and motor included, solved
-    /// again by ngspice in the confined worker the Castle dispatches: the operating point at
-    /// 27 °C and at 0 °C, the transient of the RC filter and the motor from rest, the frequency
-    /// response of the filter and of the amplifier, each within 1 mV, and the filter's noise,
-    /// left without its junctions, within 1 %. Each is kept with the version ngspice ran as.
     #[test]
     #[ignore = "needs ngspice on PATH and LINCE_BOUNDED_WORKER: nix develop .#ailuros-tools"]
     fn circuit_study_with_ngspice() {

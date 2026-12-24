@@ -1,7 +1,3 @@
-//! Cross-owner remapping is deterministic and observation-only. A changed
-//! coordinate frame needs an explicit transform, even if every tensor fits.
-//! The returned package contains the remapped contract and a selected probe,
-//! never the source project's private rows, optimizer, credentials or memory.
 use super::{Decode, Deployment, Digest, Kind, Observation, Package, Project, Snapshot, World};
 use crate::geist::control::{Channel, model::Requirements};
 use serde::{Deserialize, Serialize};
@@ -22,11 +18,8 @@ pub struct Map {
     pub to_unit: String,
     #[serde(default)]
     pub reverse: bool,
-    /// On a reading this shift is expressed in the training unit. On an
-    /// action it is expressed in the receiving unit, after sign conversion.
     #[serde(default)]
     pub offset: f64,
-    /// Reading-only wrap in the training unit, prior to normalization.
     pub wrap: Option<f64>,
 }
 

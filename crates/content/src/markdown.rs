@@ -1,17 +1,3 @@
-//! Markdown blocks (`05b` §6, `02c` §7.2 "Long documents", C-17, C-88).
-//!
-//! A Record body is cut into blocks with stable ids: paragraphs, headings, code, list items (task
-//! items with their state and where it is written), rules, table rows, pictures. Each block
-//! carries its visible text and its inline spans (strong, emphasis, code, links, struck text) as
-//! byte ranges of that text, and where it stands in the source. A block's id is the hash of its
-//! kind and text and how many equal blocks came before it, so an edit gives a new id only to the
-//! blocks it changed: their rows are made again, every other row stays.
-//!
-//! Blocks map to ordinary content (`World::markdown`): text with colour spans, monospace lines
-//! for code, a row of cells for a table row, a checkbox for a task item, a picture by demand. A
-//! short body is a column of block rows in its card; a long one is a measured virtual list of
-//! blocks, so only blocks near the viewport exist.
-
 use crate::rows::{NodeIdx, NodeKind, Role, Semantics};
 use crate::style::{Dir, LayoutStyle, Sizing, TextStyle, Visual};
 use crate::world::World;
@@ -22,7 +8,6 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Inline styles inside a block's text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Inline {
     Strong,
@@ -32,60 +17,40 @@ pub enum Inline {
     Strike,
 }
 
-/// What a block is.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum BlockKind {
     Paragraph,
-    /// A heading of level 1–6.
     Heading(u8),
-    /// A code block, with its info string's first word.
     Code {
         lang: Option<Arc<str>>,
     },
-    /// The first paragraph of a list item: its number when the list is ordered, and for a task
-    /// item its state (where the source holds it is [`Block::task_at`]).
     Item {
         number: Option<u64>,
         task: Option<bool>,
     },
-    /// A thematic break.
     Rule,
-    /// A row of a table: its cells as byte ranges of the block's text (`head` for the header).
     TableRow {
         head: bool,
         cells: Arc<[Range<u32>]>,
     },
-    /// A paragraph that is only a picture: its source and its alternative text (the block's).
     Image {
         source: Arc<str>,
     },
-    /// A paragraph that is only a transclusion, `![[target]]` (the block's text is the target):
-    /// built by the host ([`BlockHook`]); without one it shows as its source.
     Embed {
         target: Arc<str>,
     },
-    /// Raw HTML, shown as text.
     Html,
 }
 
-/// One block of a body.
 #[derive(Clone, Debug)]
 pub struct Block {
     pub id: u64,
     pub kind: BlockKind,
-    /// List nesting (0 outside lists) and quote nesting.
     pub indent: u8,
     pub quote: u8,
     pub text: Arc<str>,
-    /// Inline styles, as byte ranges of `text`.
     pub spans: Arc<[(Range<u32>, Inline)]>,
-    /// The links in the text: the bytes of `text` each one shows, and its target — a Markdown
-    /// link's destination, an autolink's address, a wiki link's target (`[[target]]`,
-    /// `[[Title|target]]`: the Title is the text shown), a mention's slug (`@slug`).
     pub links: Arc<[(Range<u32>, Arc<str>)]>,
-    /// The block's bytes in the source, and for a task item the byte that holds its state (`x`
-    /// or a space). Where a block stands is not what it shows: equality leaves them out, so an
-    /// edit above a block does not make its row again.
     pub source: Range<u32>,
     pub task_at: Option<u32>,
 }
@@ -102,31 +67,22 @@ impl PartialEq for Block {
     }
 }
 
-/// Bodies at most this long are parsed on the Content thread (a few µs); longer ones on a worker.
 pub const INLINE_PARSE_BYTES: usize = 4096;
 
-/// The most blocks a body gives; the rest of a longer body is one last paragraph of its text.
 pub const MAX_BLOCKS: usize = 20_000;
 
-/// A list item whose first leaf is not made yet: its number when ordered, and for a task item its
-/// state and the byte that holds it.
 type OpenItem = (Option<u64>, Option<(bool, u32)>);
 
-/// A leaf being gathered.
 struct Leaf {
     kind: BlockKind,
     task_at: Option<u32>,
     text: String,
     spans: Vec<(Range<u32>, Inline)>,
     links: Vec<(Range<u32>, Arc<str>)>,
-    /// The link being read: where its text starts, its target, and whether it is a wiki link
-    /// written `[[Title|target]]` (the parser gives the Title as its destination).
     link: Option<(u32, Arc<str>, bool)>,
-    /// The paragraph's picture is a transclusion, `![[target]]`.
     embed: bool,
     open: Vec<(Inline, u32)>,
     start: u32,
-    /// The picture of a paragraph that holds one, while it holds nothing else.
     image: Option<Arc<str>>,
     other: bool,
 }
@@ -156,9 +112,6 @@ impl Leaf {
         self.open.push((style, self.text.len() as u32));
     }
 
-    /// Text outside code, with its mentions as links: `@slug` (letters, digits, `-` and `_`),
-    /// not right after a letter, a digit or `_`, so an e-mail address stays plain; none inside a
-    /// link.
     fn push_text(&mut self, s: &str) {
         if self.link.is_some() || !s.contains('@') {
             return self.push(s);
@@ -192,8 +145,6 @@ impl Leaf {
         self.push(rest);
     }
 
-    /// A link ends: its text is what was pushed since it opened. A wiki link written
-    /// `[[Title|target]]` shows its Title and leads to its target.
     fn close_link(&mut self) {
         let Some((a, dest, swapped)) = self.link.take() else {
             return;
@@ -224,7 +175,6 @@ impl Leaf {
     }
 }
 
-/// Parses `src` into blocks (CommonMark with tables, task lists and strikethrough).
 pub fn parse(src: &str) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::new();
     let mut seen: FxHashMap<u64, u32> = FxHashMap::default();
@@ -575,19 +525,10 @@ pub fn parse(src: &str) -> Vec<Block> {
     out
 }
 
-/// The blocks of `new_src`, an edit of `old_src` whose blocks are `old` (C-126; `05ai` §3: typing
-/// in a paragraph cuts that paragraph again, Enter in it makes two blocks, their neighbours
-/// untouched). Only the blocks around the change are cut again: from the last block at or before
-/// it that starts at the top level after a blank line, to the first such block after it that the
-/// new cut gives back unchanged; every other block keeps its id and moves by the edit's length, and
-/// a block of the window that did not change keeps its id too. The whole text is cut again when the
-/// window cannot be bounded: link reference definitions (they reach across the document), a fence
-/// or a table left open past the next few blocks, a body at the block limit.
 pub fn recut(old_src: &str, old: &[Block], new_src: &str) -> Vec<Block> {
     recut_counted(old_src, old, new_src).0
 }
 
-/// [`recut`], and whether it cut only a window (false: the whole text).
 fn recut_counted(old_src: &str, old: &[Block], new_src: &str) -> (Vec<Block>, bool) {
     if old.is_empty()
         || old.len() + 64 >= MAX_BLOCKS
@@ -681,9 +622,6 @@ fn recut_counted(old_src: &str, old: &[Block], new_src: &str) -> (Vec<Block>, bo
     (parse(new_src), false)
 }
 
-/// `old[..r]`, the window's blocks, then `old[j..]` moved by `delta`. A window block that did not
-/// change keeps its old id (one before the change at its old place, one after it at its old place
-/// moved by `delta`); a changed one gets an id made from the edit, unique in the document.
 #[expect(clippy::too_many_arguments, reason = "the parts of one splice")]
 fn assemble(
     old: &[Block],
@@ -727,7 +665,6 @@ fn assemble(
     out
 }
 
-/// Two blocks show the same thing (their ids and places aside).
 fn same_block(a: &Block, b: &Block) -> bool {
     a.kind == b.kind
         && a.indent == b.indent
@@ -736,9 +673,6 @@ fn same_block(a: &Block, b: &Block) -> bool {
         && a.spans == b.spans
 }
 
-/// Where the blank line before block `b` begins, when `b` starts at the top level (not in a list or
-/// a quote, not a table's body row) right after a blank line or at the start: there a cut can begin
-/// with nothing open. `None` otherwise.
 fn top_level_start(src: &str, b: &Block) -> Option<usize> {
     if b.indent != 0 || b.quote != 0 || matches!(b.kind, BlockKind::TableRow { head: false, .. }) {
         return None;
@@ -762,7 +696,6 @@ fn top_level_start(src: &str, b: &Block) -> Option<usize> {
         .then_some(line)
 }
 
-/// Whether a text holds a link reference definition (`[label]: destination` at a line's start).
 fn has_link_definitions(src: &str) -> bool {
     if !src.contains("]:") {
         return false;
@@ -773,7 +706,6 @@ fn has_link_definitions(src: &str) -> bool {
     })
 }
 
-/// How many bytes two texts share at their start (compared 64 at a time).
 fn common_prefix(a: &[u8], b: &[u8]) -> usize {
     let n = a.len().min(b.len());
     let mut i = 0;
@@ -786,7 +718,6 @@ fn common_prefix(a: &[u8], b: &[u8]) -> usize {
     i
 }
 
-/// How many bytes, at most `max`, two texts share at their end.
 fn common_suffix(a: &[u8], b: &[u8], max: usize) -> usize {
     let (la, lb) = (a.len(), b.len());
     let mut i = 0;
@@ -799,7 +730,6 @@ fn common_suffix(a: &[u8], b: &[u8], max: usize) -> usize {
     i
 }
 
-/// The leaf of a paragraph or of text that starts: a list item's first one when an item is open.
 fn item_leaf(item: Option<OpenItem>, at: u32) -> Leaf {
     match item {
         Some((number, task)) => {
@@ -817,10 +747,6 @@ fn item_leaf(item: Option<OpenItem>, at: u32) -> Leaf {
     }
 }
 
-/// The edit that flips task item `block`'s state in `src` (the current text, which may have
-/// changed since the block was cut: the block of the same id is found in it): the byte that holds
-/// the state becomes `x` or a space. `None` when the block is not a task item or is no longer in
-/// the text.
 pub fn toggle_task(src: &str, block: &Block) -> Option<(Range<usize>, &'static str)> {
     let BlockKind::Item {
         task: Some(done), ..
@@ -837,51 +763,35 @@ pub fn toggle_task(src: &str, block: &Block) -> Option<(Range<usize>, &'static s
     Some((at..at + 1, if done { " " } else { "x" }))
 }
 
-/// How Markdown blocks look: the body's and code's text styles and the colours of the parts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MdLook {
     pub body: TextStyle,
     pub mono: TextStyle,
-    /// Strong and emphasised text, links, inline code, struck and secondary text.
     pub strong: u32,
     pub emphasis: u32,
     pub link: u32,
     pub code: u32,
     pub muted: u32,
-    /// A code block's background, a rule's and a quote's bar.
     pub code_fill: u32,
     pub rule: u32,
 }
 
-/// What a task item's checkbox does when pressed (the card flips the state in the Record's body).
 pub type TaskFn = Rc<dyn Fn(&mut World, &Block)>;
 
-/// Copies the original source when there is no rendered text selection.
 pub type CopySource = Rc<dyn Fn(&mut World)>;
 
-/// What a host does when a link of rendered Markdown is opened, found in the World
-/// (`World::set_ext`): `(world, node, target)`, `node` being the text or the link's control,
-/// whose item says where the text sits. With one installed, a press on a link in the text itself
-/// opens it (the character under the point: `World::label_byte_at`), and a block with links
-/// shows a control per link under its text — the keyboard's way: one Tab stop each; Enter, Space
-/// or a press opens it. With none, links are colour only.
 #[expect(
     clippy::type_complexity,
     reason = "a host's callback, spelled where it is installed"
 )]
 pub struct OpenLink(pub Rc<dyn Fn(&mut World, NodeIdx, &str)>);
 
-/// Blocks a host builds itself, found in the World (`World::set_ext`): `(world, row, block,
-/// look)` is asked for every transclusion, picture and code block before Content builds it, with
-/// the block's row (quote bars already in it); `true` when the host built the block's content
-/// under `row` (an embedded Record, a stored picture, a diagram), `false` to leave it to Content.
 #[expect(
     clippy::type_complexity,
     reason = "a host's callback, spelled where it is installed"
 )]
 pub struct BlockHook(pub Rc<dyn Fn(&mut World, NodeIdx, &Block, &MdLook) -> bool>);
 
-/// The colour spans of a block's inline styles.
 fn colours(b: &Block, look: &MdLook) -> Option<crate::text::Spans> {
     if b.spans.is_empty() {
         return None;
@@ -903,8 +813,6 @@ fn colours(b: &Block, look: &MdLook) -> Option<crate::text::Spans> {
     Some(Arc::from(v))
 }
 
-/// The faces of a block's inline styles: strong text bold, emphasised text italic (C-101); with
-/// `all_bold`, the whole text bold (a heading, a table's head).
 fn faces(b: &Block, all_bold: bool) -> Option<crate::text::Faces> {
     use crate::text::face_bits::{BOLD, ITALIC};
     let mut v: Vec<(Range<usize>, u8)> = b
@@ -922,7 +830,6 @@ fn faces(b: &Block, all_bold: bool) -> Option<crate::text::Faces> {
     (!v.is_empty()).then(|| Arc::from(v))
 }
 
-/// The size of a heading of level `n` against the body's.
 fn heading_scale(n: u8) -> f32 {
     match n {
         1 => 1.6,
@@ -934,7 +841,6 @@ fn heading_scale(n: u8) -> f32 {
 }
 
 impl World {
-    /// A label with fixed text and colour spans.
     pub fn rich_label(
         &mut self,
         parent: NodeIdx,
@@ -948,8 +854,6 @@ impl World {
         n
     }
 
-    /// A line of monospace text on a grid of cells (a code block's line): tabs to the next stop,
-    /// never wrapped.
     pub fn mono_label(
         &mut self,
         parent: NodeIdx,
@@ -964,7 +868,6 @@ impl World {
         n
     }
 
-    /// A body's blocks under `parent`, as a column of block rows (a short body in a card).
     pub fn markdown(
         &mut self,
         parent: NodeIdx,
@@ -989,9 +892,6 @@ impl World {
         col
     }
 
-    /// The rows of one block under `parent` (a column): text with colour spans, a code block's
-    /// monospace lines on its background, a list marker or a task's checkbox before an item's
-    /// text, a rule, a table row's cells, a picture shown by demand. Lists and quotes indent.
     pub fn md_block(
         &mut self,
         parent: NodeIdx,
@@ -1002,8 +902,6 @@ impl World {
         self.md_block_in(parent, b, look, on_task, false)
     }
 
-    /// [`World::md_block`] with its row as a chunk owner: a change of it re-encodes it alone, not
-    /// what holds it (a streamed reply's growing last block in a message, C-128).
     pub fn md_block_owned(
         &mut self,
         parent: NodeIdx,
@@ -1014,11 +912,6 @@ impl World {
         self.md_block_in(parent, b, look, on_task, true)
     }
 
-    /// Shows block `now` in the rows [`World::md_block`] made for `was`, when only its text and
-    /// inline styles changed — the same kind (a paragraph, a heading of the same level, an item of
-    /// the same number and task state, or raw HTML), list and quote nesting: its label takes the
-    /// new text, colours, faces and name, and nothing is made again (a streamed reply's growing
-    /// block, `05aa`). `false` when the block must be made again (C-128).
     pub fn md_block_update(
         &mut self,
         row: NodeIdx,
@@ -1080,9 +973,6 @@ impl World {
         true
     }
 
-    /// A press on the text `t` of block `b` opens the link under the point, where a host opens
-    /// links: `t` shows `b`'s text from byte `offset` on. Only the links that reach into the
-    /// text are kept; a text with none takes no press.
     fn md_link_press(&mut self, t: NodeIdx, b: &Block, offset: u32) {
         let Some(open) = self.ext::<OpenLink>() else {
             return;
@@ -1426,10 +1316,6 @@ impl World {
 }
 
 impl World {
-    /// A long body's blocks as a measured virtual list (`02c` §7.2 "Long documents", C-17): only
-    /// the blocks near the viewport have rows; a row is made again only when the block at its
-    /// index changes (its id), so an edit rebuilds the blocks it changed. Heights are estimated
-    /// from a block's length until it is laid out, corrections anchored.
     pub fn markdown_list(
         &mut self,
         parent: NodeIdx,
@@ -1442,8 +1328,6 @@ impl World {
         self.markdown_list_with_copy(parent, l, v, blocks, look, on_task, None)
     }
 
-    /// Virtual Markdown with opt-in selection. Attach selection to each block
-    /// as it materialises, including recycled rows, without taking over links.
     #[allow(
         clippy::too_many_arguments,
         reason = "the Markdown list builder with an optional source copy action"
@@ -1522,7 +1406,6 @@ impl World {
     }
 }
 
-/// A block's height before it is laid out: its lines at about 70 characters each.
 fn estimate(line: f32) -> impl Fn(&Block) -> f32 + Clone {
     move |b: &Block| {
         let lines = match &b.kind {
@@ -1651,7 +1534,6 @@ mod tests {
         );
     }
 
-    /// An edit gives a new id only to the block it changed; equal blocks get different ids.
     #[test]
     fn ids_are_stable_across_edits() {
         let a = parse("One.\n\nTwo.\n\nThree.\n\nTwo.\n");
@@ -1663,7 +1545,6 @@ mod tests {
         assert_eq!(a[2].id, b[2].id);
     }
 
-    /// A task item's state is flipped in the source, in place.
     #[test]
     fn a_task_is_toggled_in_the_source() {
         let src = "- [ ] buy milk\n- [x] call\n";
@@ -1678,9 +1559,6 @@ mod tests {
         assert_eq!(t, "- [ ] buy milk\n- [ ] call\n");
     }
 
-    /// C-126: a re-cut around an edit gives what a whole cut gives (ids aside), over hundreds of
-    /// random edits of a body with every kind of block — fences and tables opened and closed, lists,
-    /// quotes, blank lines added and removed — and the blocks it did not change keep their ids.
     #[test]
     fn a_recut_matches_a_whole_cut_and_keeps_the_ids_it_did_not_change() {
         let mut text = String::new();
@@ -1765,7 +1643,6 @@ mod tests {
         );
     }
 
-    /// Nested lists indent; quotes count their depth.
     #[test]
     fn nesting() {
         let blocks = parse("- a\n  - b\n    - c\n\n> quoted\n> > deeper\n");

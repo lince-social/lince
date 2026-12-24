@@ -1,15 +1,3 @@
-//! Results that arrived after their inputs moved on (Ailuros Authoring, dependency tracking). A
-//! superseded result is kept against its own inputs and never replaces the newer one; this module
-//! is the one place every job's landing hands it over and the one "Inspect" action that shows it.
-//!
-//! - [`kept`]: a landing that got `Landed::Superseded` records the result for its project. The
-//!   KiCad check calls it (`tools.rs`); the experiment's study and selected runs and the firmware
-//!   build call it the same way.
-//! - [`controls`]: `Inspect` shows `Session::inspect_result` of the last kept result: the files that
-//!   moved since, the fields that changed, the stale results it consumed, the newer result and
-//!   the exact input bytes the journal kept for that run.
-//! - [`described`]: that text, for a builder.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -25,7 +13,6 @@ use lince_controls::look;
 
 use super::{Castle, Shared};
 
-/// The last superseded result of each project, and what `Inspect` last said about it.
 #[derive(Default)]
 struct Kept {
     results: RefCell<BTreeMap<ProjectId, ObjectRef>>,
@@ -43,8 +30,6 @@ impl Kept {
     }
 }
 
-/// Records `result`, which landed superseded, as the one `Inspect` shows for `shared`'s project.
-/// Call it from any landing that got `Landed::Superseded { result, .. }`.
 pub(crate) fn kept(w: &mut World, shared: &Rc<Shared>, result: &ObjectRef) {
     let kept = Kept::of(w);
     kept.results
@@ -54,8 +39,6 @@ pub(crate) fn kept(w: &mut World, shared: &Rc<Shared>, result: &ObjectRef) {
     shared.changed(w);
 }
 
-/// One inspection in words: where the result ran, what moved since, the newer result, and the
-/// input bytes it read.
 pub(crate) fn described(i: &Inspection) -> String {
     let list = |items: Vec<String>| {
         if items.is_empty() {
@@ -96,7 +79,6 @@ pub(crate) fn described(i: &Inspection) -> String {
     )
 }
 
-/// `Inspect` and what it showed, in `section`.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let v = view.clone();

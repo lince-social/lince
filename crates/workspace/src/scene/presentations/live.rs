@@ -1,6 +1,3 @@
-//! The board's own Content scopes. They outlive an inspector rebuild and each
-//! other. Changing the input owner never puts a second edit in the document.
-
 use super::{Action, Presented, Target, Which};
 use crate::model::Model;
 use crate::scene::{Command, Host, MAX_FIELD};

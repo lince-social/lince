@@ -1,34 +1,20 @@
-//! The text form of a reference: what it spells, what it refuses and what it never loses.
-//!
-//! `ObjectRef` has no `serde` derive and must not gain one. Its scene ids are `lince-scene`
-//! newtypes whose on-disk encoding is hand-written in `lince-journal` as a compatibility
-//! contract, and a derived reader would admit the empty component and the nil id
-//! [`ObjectRef::new`] refuses. So the form is written out, and these tests hold it to the three
-//! things that makes it worth having: it round-trips every reachable value, a separator inside a
-//! key component survives it, and every malformed line is refused by the name of the field that
-//! failed.
-
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::{Error, ProjectId};
 use lince_scene::Pid;
 use lince_scene::ids::{RevisionId as SceneRevisionId, SlotId};
 
-/// The project every reference below belongs to.
 fn project() -> ProjectId {
     ProjectId("ailuros-divider".to_string())
 }
 
-/// A reference with no occurrence path on the given key.
 fn reference(discipline: Discipline, key: ObjectKey) -> ObjectRef {
     ObjectRef::new(project(), Vec::new(), discipline, key).expect("every component is an identity")
 }
 
-/// The reference `text` spells, or a panic naming the refusal.
 fn read(text: &str) -> ObjectRef {
     ObjectRef::from_text(text).unwrap_or_else(|why| panic!("{text:?} was refused: {why}"))
 }
 
-/// The refusal `from_text` answers `text` with, or a panic naming what it accepted instead.
 fn refusal(text: &str) -> String {
     match ObjectRef::from_text(text) {
         Err(Error::Refused(why)) => why,
@@ -36,7 +22,6 @@ fn refusal(text: &str) -> String {
     }
 }
 
-/// A representative value of every one of the fourteen key variants.
 fn every_key() -> Vec<(Discipline, ObjectKey)> {
     vec![
         (

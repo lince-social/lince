@@ -1,27 +1,3 @@
-//! The Sands (`lince-sands`) in the program, on the component seam (P-69, `store::COMPONENTS`):
-//! installed once in Content; the Square, the Plain text Sand, the Editable text Sand, the Image
-//! Sand and the Link Sand added from the store and saved with their settings; what a drop becomes
-//! placed where it was dropped — dropped text as an Editable text Sand, a dropped picture as an
-//! Image Sand, a dropped address as a Link Sand (the file components' chooser asks, `files`); a Link
-//! Sand's address opened in the user's browser.
-//!
-//! **A dropped 3D model** (GLB, glTF with its resources embedded, `.gcloud`) is read through its
-//! grant, written into the data directory's asset folder under a new id on a worker, and placed as
-//! the saved scene's model or splat cloud with its 3D record (`Content::Model`, `Content::Splat`,
-//! `Spatial::Instance`): the Stage imports it as it does a saved one (`world3d`, P-47). It shows
-//! in a 3D workspace; in a flat one it is its card until the workspace is turned to 3D.
-//!
-//! **A Sand's settings are read only when they changed**: the Sands count every change of what an
-//! item saves (`Sands::version`), and the reader gives back what it made last until that count
-//! moves, so a turn pays one comparison per Sand and typing pays one settings list per turn.
-//!
-//! **An Image Sand's picture is saved as its source**: a grant's (`file:<token>`, which says
-//! nothing of the path) or an address. The grant itself lives in the backend: after a restart it
-//! is there again only for a pinned element (`grants`, P-39); any other Image Sand of a file
-//! shows its placeholder until the picture is chosen again.
-//!
-//! The Sands have no default elements.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -42,18 +18,14 @@ use crate::adding::{NewItem, Request, World3d};
 use crate::saving::Settings;
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's kinds of the Sands (`Content::Native`). The first three are one component with
-/// different starting settings.
 pub const SQUARE: &str = "sands.square";
 pub const TEXT: &str = "sands.text";
 pub const EDITABLE: &str = "sands.editable";
 pub const IMAGE: &str = "sands.image";
 pub const LINK: &str = "sands.link";
 pub const OVERVIEW: &str = "sands.overview";
-/// The workspace setting that says the Sands have seen it (they have no default elements).
 pub const SEEDED: &str = "sands.seeded";
 
-/// The store's entries of the Sands.
 pub const ENTRIES: [Entry; 6] = [
     Entry {
         kind: SQUARE,
@@ -99,7 +71,6 @@ pub const ENTRIES: [Entry; 6] = [
     },
 ];
 
-/// The Sands on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -110,32 +81,22 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
     seed_ops,
 };
 
-/// The settings of the Sands' items.
 pub mod key {
-    /// A Square's name, the event a click sends, the name of the Squares a click shows or hides,
-    /// and whether it sends hover events.
     pub const NAME: &str = "sand.name";
     pub const EVENT: &str = "sand.event";
     pub const TOGGLES: &str = "sand.toggles";
     pub const LOCAL_TARGET: &str = "sand.local-target";
     pub const HOVER: &str = "sand.hover";
-    /// A Sand's text areas, as JSON (`[{"editable","rect","wrap","overflow","text"}]`, at most
-    /// 128).
     pub const AREAS: &str = "sand.areas";
-    /// An Image Sand's source and the name shown for it.
     pub const IMAGE_SOURCE: &str = "image.source";
     pub const IMAGE_NAME: &str = "image.name";
-    /// A Link Sand's address.
     pub const LINK_URL: &str = "link.url";
 }
 
-/// The largest saved list of areas read, and the longest source kept.
 const MAX_AREAS_BYTES: usize = 4 << 20;
 const MAX_SOURCE_BYTES: usize = 8192;
 const MAX_NAME_BYTES: usize = 255;
-/// The most bytes of a dropped 3D model that are read (the backend's limit for a local file).
 const MAX_MODEL_BYTES: u64 = 64 << 20;
-/// The size of a model's card, and the scale a dropped model starts at (units a metre).
 const MODEL_SIZE: [f32; 2] = [100.0, 100.0];
 const MODEL_SCALE: f32 = 100.0;
 const EMBEDDED: &str =
@@ -153,8 +114,6 @@ pub fn seed_ops(_workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     Vec::new()
 }
 
-/// What a new Sand of the store starts with (S1, S20, S21): a Square nothing, a text Sand its one
-/// area.
 pub fn starting_settings(kind: &str) -> Settings {
     match kind {
         TEXT => sand_settings(&SandDef::plain_text()),
@@ -163,15 +122,10 @@ pub fn starting_settings(kind: &str) -> Settings {
     }
 }
 
-/// What the program keeps of the Sands in Content (`World::ext`).
 pub struct Installed {
     pub sands: Sands,
-    /// What each item's reader made last, with the count of changes it was made at.
     read: RefCell<HashMap<ItemId, (u64, Settings)>>,
-    /// Where another program's drag was just dropped on the bare canvas, until what it becomes
-    /// is placed ([`outside_drop_at`], [`take_outside_drop`]).
     dropped_at: Cell<Option<[f64; 2]>>,
-    /// The data directory's asset folder, where a dropped model is written.
     assets: std::path::PathBuf,
 }
 
@@ -181,9 +135,6 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs the Sands in Content: their part of the drop chooser (the file components host it), what
-/// the chooser's choice places of theirs, and a Link Sand's "Open in browser". `assets`: the data
-/// directory's asset folder (`world3d::assets_dir`), for a dropped 3D model.
 pub fn install(w: &mut World, assets: std::path::PathBuf) -> Rc<Installed> {
     let installed = Rc::new(Installed {
         sands: Sands::install(w),
@@ -231,22 +182,16 @@ pub fn install(w: &mut World, assets: std::path::PathBuf) -> Rc<Installed> {
     installed
 }
 
-/// Another program's drag was dropped on the bare canvas at `at` of its world (posted by the
-/// Program's Stage side before what was dropped): what comes of it is placed there.
 pub fn outside_drop_at(w: &mut World, at: [f64; 2]) {
     if let Some(i) = w.ext::<Installed>() {
         i.dropped_at.set(Some(at));
     }
 }
 
-/// Where the last drop from another program landed, once.
 pub fn take_outside_drop(w: &mut World) -> Option<[f64; 2]> {
     w.ext::<Installed>().and_then(|i| i.dropped_at.take())
 }
 
-/// An Editable text Sand holding `text` (its first 4,096 characters), at `at` of the canvas's
-/// world, or at the centre of the view: what dropped text, a text file or a kept address becomes
-/// (the file components' ED8).
 pub fn text_sand(w: &mut World, text: &str, at: Option<[f64; 2]>) {
     let placement = crate::adding::new_placement(
         Content::Native {
@@ -267,7 +212,6 @@ pub fn text_sand(w: &mut World, text: &str, at: Option<[f64; 2]>) {
     );
 }
 
-/// The last part of an address's path, to show as a picture's name.
 fn name_of_url(url: &str) -> &str {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     path.rsplit('/')
@@ -275,9 +219,6 @@ fn name_of_url(url: &str) -> &str {
         .unwrap_or(url)
 }
 
-/// The Sands' share of the chooser's choice (the file components place the rest): a picture — a
-/// granted file's or an address's — as an Image Sand, an address as a Link Sand; where it was
-/// dropped, as one user action.
 fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     if let (Dropped::File { place, name }, Choice::Show(Shape::Model)) =
         (&choice.what, choice.choice)
@@ -333,8 +274,6 @@ fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     );
 }
 
-/// A dropped 3D model (M34): its file read through its grant, written into the asset folder on a
-/// worker, then placed where it was dropped.
 pub(crate) fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: Option<[f64; 2]>) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -389,9 +328,6 @@ pub(crate) fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: 
     });
 }
 
-/// Checks a dropped model's bytes by its extension — a GLB by its magic, a glTF as JSON whose
-/// buffers and images are embedded (a file's grant reaches that one file) — and writes them as
-/// `<assets>/<new 32-hex id>/source.<extension>`; the id, or why not. Runs on a worker.
 fn store_model(assets: &std::path::Path, bytes: &[u8], extension: &str) -> Result<String, String> {
     match extension {
         "glb" if !bytes.starts_with(b"glTF") => return Err("This file is not a GLB model.".into()),
@@ -431,13 +367,10 @@ fn store_model(assets: &std::path::Path, bytes: &[u8], extension: &str) -> Resul
     }
 }
 
-/// The data directory's asset folder, where models are kept.
 pub(crate) fn assets(w: &World) -> Option<std::path::PathBuf> {
     w.ext::<Installed>().map(|i| i.assets.clone())
 }
 
-/// A GLB model the program carries (the Showoff's sculpture): written into the asset folder on a
-/// worker, then placed at `at` of the canvas's world as a dropped one is, without a word.
 pub(crate) fn place_model_bytes(
     w: &mut World,
     bytes: &'static [u8],
@@ -460,8 +393,6 @@ pub(crate) fn place_model_bytes(
     );
 }
 
-/// Places several copies of one model package: `bytes` stored once, then one placement of that
-/// asset per name, each at its point of the canvas's world (the Laboratory's mesh copies).
 pub(crate) fn place_model_copies(
     w: &mut World,
     bytes: &'static [u8],
@@ -487,10 +418,6 @@ pub(crate) fn place_model_copies(
     );
 }
 
-/// Adds the model of asset `asset` at `at` of the canvas's world (the centre of the view without
-/// one), as one user action: the placement and its 3D record in one batch. `say`: a flat
-/// workspace says where it shows. `size`: the model seen from above at its scale
-/// (`model_picture::footprint`), its element's size; the card's without one.
 fn add_model(
     w: &mut World,
     asset: &str,
@@ -561,9 +488,6 @@ fn add_model(
     }
 }
 
-/// Opens `url` in the user's browser (M24): checked again here, since any component may send the
-/// event; started as a program of the user's, at the process's own priority and without the
-/// Stage's driver settings, and reaped by a short thread.
 fn open_in_browser(url: &str) -> Result<(), String> {
     let url = media::web_url(url).map_err(str::to_string)?;
     let mut command = std::process::Command::new("xdg-open");
@@ -597,8 +521,6 @@ fn text<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
         })
 }
 
-/// A Sand from its saved settings (S26); `kind`: the store kind, whose starting areas a Sand
-/// without saved ones gets. What does not read comes back as a new Sand's.
 pub fn sand_def(kind: &str, settings: &[(Text, Value)]) -> SandDef {
     let name = |key: &str| sand::name(text(settings, key).unwrap_or(""));
     let areas = match text(settings, key::AREAS) {
@@ -626,7 +548,6 @@ pub fn sand_def(kind: &str, settings: &[(Text, Value)]) -> SandDef {
     .cleaned()
 }
 
-/// The settings that save a Sand (S26).
 pub fn sand_settings(d: &SandDef) -> Settings {
     let mut saved = vec![
         (Text::from(key::NAME), Value::Text(Text::from(&*d.name))),
@@ -647,7 +568,6 @@ pub fn sand_settings(d: &SandDef) -> Settings {
     saved
 }
 
-/// An Image Sand from its saved settings (M8): a source over its limit is none.
 pub fn image_def(settings: &[(Text, Value)]) -> ImageDef {
     let source = text(settings, key::IMAGE_SOURCE)
         .filter(|s| s.len() <= MAX_SOURCE_BYTES && !s.contains('\0'))
@@ -674,7 +594,6 @@ pub fn image_settings(d: &ImageDef) -> Settings {
     ]
 }
 
-/// A Link Sand from its saved settings (M25): an address that is not one is none.
 pub fn link_def(settings: &[(Text, Value)]) -> LinkDef {
     LinkDef {
         url: text(settings, key::LINK_URL)
@@ -696,9 +615,6 @@ fn settings_of(kind: &Kind) -> Settings {
     }
 }
 
-/// Declares item `item` of a Sand's kind, the placement `pid` with `settings`: its builder from
-/// its kind and settings, its settings watched for saving; false for another kind (or before the
-/// Sands are installed).
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -754,7 +670,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: what the Sands kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(i) = w.ext::<Installed>() else {
         return;

@@ -1,7 +1,3 @@
-//! A graph over the actual selected occurrences. Unconnected boxes take
-//! part in contacts too. A read-only participant is a fixed boundary, never
-//! a new grant. Extra hinges are trial constraints and do not rewrite the
-//! document's tree of authored relations.
 use super::{Channel, Plant, Role, Scene, Settings, doc, finite};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,9 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mechanism {
-    /// Keys are zero-based positions in the owner selection.
     pub boxes: BTreeMap<usize, Collider>,
-    /// Additional graph edges. The owner adds its existing revolute joints.
     pub hinges: Vec<Pin>,
     pub iterations: usize,
     pub closure_m: f64,
@@ -33,13 +27,11 @@ impl Default for Mechanism {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Collider {
-    /// Half lengths in physical metres about the selected origin.
     pub half_m: [f64; 3],
     pub friction: f64,
     pub restitution: f64,
     pub memberships: u32,
     pub filter: u32,
-    /// Optional principal moments about the selected origin in body axes.
     pub inertia_kg_m2: Option<[f64; 3]>,
 }
 impl Default for Collider {
@@ -61,9 +53,7 @@ pub struct Pin {
     pub name: String,
     pub parts: [usize; 2],
     pub anchors_m: [[f64; 3]; 2],
-    /// Initial unit axis in world coordinates. Both frames follow the parts.
     pub axis: [f64; 3],
-    /// Relative to the pose at activation.
     #[serde(default)]
     pub limits_rad: Option<[f64; 2]>,
 }
@@ -308,7 +298,6 @@ impl Setup {
 }
 
 impl Plant {
-    /// Number of continuous loads, also the offset of the impulse bank.
     pub fn drives(&self) -> usize {
         self.dimensions()
             + self

@@ -1,6 +1,3 @@
-//! Typed adapters to the native libraries, placement editor and Transfer
-//! draft builder. A library receipt acknowledges handoff to the outbox.
-//! Placement requests go to the journal worker and await its actual reply.
 use super::*;
 use lince_components::{castles::{self, Castles}, organ::{Inspected, Organ}};
 use lince_component_hosts::{PlacementEdit, TransferSimulationRequest};

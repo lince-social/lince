@@ -1,30 +1,3 @@
-//! Custom Castles (Content's C-89; P-37): a
-//! selected group of items saved under a name as a file of the Custom Castles directory, and added
-//! again later at the centre of the view with new ids.
-//!
-//! Content's `castles::Castles` is the outbox. The Program drains it at the end of each Content
-//! turn ([`drain`]) and does the work on a thread of its own that sleeps until asked ([`Worker`]):
-//!
-//! - **Save** `{ name, items }`: a card of an owner stands for its owner; the Stage thread gives
-//!   the items' persistent ids; the journal gives the saved scene (`Sender::read_scene`);
-//!   [`capture`] takes the items with the Areas they link, their layout children and their group
-//!   members, positions relative to the group's centre, as a small saved scene written in the
-//!   journal's snapshot format (each record checksummed, read by the journal's own decoder).
-//! - **Add** `{ file }`: [`instantiate`] gives every placement, Area and group a new id, and the
-//!   references among them follow; the Stage places them at the centre of the view, one undo group
-//!   (P-36); Content declares their builders.
-//! - **3D records** (P-83): a Castle carries its items' own records — a light's, a terrain
-//!   effect's, a model's or splat cloud's — and the materials their slabs show (`3d.material`).
-//!   Added again, the materials get new ids in the workspace the items go to, the settings that
-//!   name them follow, and the records are saved with their placements in the same batch. A
-//!   model's file stays in this data directory's assets: a Castle file carried elsewhere brings
-//!   the record, not the model.
-//! - **Delete** `{ file }`, **Refresh**: the directory's list again.
-//!
-//! Limits: 256 items a Castle, 4 MiB a file, 256 files and 32 MiB in all. The Program names the
-//! files; a name the outbox gives back is used only as a plain file name of the directory
-//! (`05u` #40: no component names a path).
-
 use std::collections::{BTreeSet, HashMap};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -44,33 +17,22 @@ use lince_scene::{
 
 use crate::adding::{Adder, NewItem, Request, World3d};
 
-/// The directory of custom Castles, inside the data directory.
 pub const DIR: &str = "custom-castles";
-/// A Castle file's extension.
 pub const EXT: &str = "castle";
-/// The most bytes a Castle file has.
 pub const MAX_FILE: u64 = 4 << 20;
-/// The most Castle files.
 pub const MAX_FILES: usize = 256;
-/// The most bytes of all Castle files together.
 pub const MAX_TOTAL: u64 = 32 << 20;
-/// The format of the Castle scene this version writes (`castle.format`).
 const FORMAT: i64 = 1;
 const NAME_KEY: &str = "castle.name";
 const FORMAT_KEY: &str = "castle.format";
 
-/// What a capture made.
 #[derive(Debug)]
 pub struct Captured {
-    /// The Castle as a saved scene: one workspace named after it, stacking the items bottom to
-    /// top; positions relative to the group's centre; the Areas, groups and settings they need.
     pub scene: Scene,
     pub items: usize,
-    /// Program windows among the selection, left out (what brings them back is the program).
     pub left_out: usize,
 }
 
-/// The root of a group's family.
 fn root_group(scene: &Scene, mut g: Pid) -> Pid {
     for _ in 0..64 {
         match scene.groups.get(&g).and_then(|x| x.parent) {
@@ -81,7 +43,6 @@ fn root_group(scene: &Scene, mut g: Pid) -> Pid {
     g
 }
 
-/// The placement a placement depends on: a member's or a kept card's owner.
 fn owner_of(content: &Content) -> Option<Pid> {
     match content {
         Content::Member { owner, .. }
@@ -92,7 +53,6 @@ fn owner_of(content: &Content) -> Option<Pid> {
     }
 }
 
-/// The Areas a setting value names (an id, or ids in lists).
 fn areas_named(scene: &Scene, v: &Value, out: &mut Vec<Pid>) {
     match v {
         Value::Pid(p) if scene.areas.contains_key(p) => out.push(*p),
@@ -101,11 +61,6 @@ fn areas_named(scene: &Scene, v: &Value, out: &mut Vec<Pid>) {
     }
 }
 
-/// Takes `selected` (persistent ids; ones the scene does not hold are ignored) with the Areas they
-/// link (named in their settings — a calendar's or a board's Area — or owning a selected card),
-/// their layout children (the members and kept cards of what is taken) and their group members
-/// (the whole family of a group), until nothing more joins; then positions relative to the centre
-/// of their boxes. Fails past [`MAX_ITEMS`].
 pub fn capture(scene: &Scene, selected: &[Pid], name: &str) -> Result<Captured, String> {
     capture_in(scene, selected, name, Pid::generate())
 }
@@ -304,14 +259,12 @@ fn capture_in(scene: &Scene, selected: &[Pid], name: &str, ws: Pid) -> Result<Ca
     })
 }
 
-/// A Castle read from its file.
 #[derive(Debug)]
 pub struct Castle {
     pub name: Arc<str>,
     pub scene: Scene,
 }
 
-/// The bytes of a Castle file.
 pub fn encode(castle: &Scene) -> Vec<u8> {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -320,8 +273,6 @@ pub fn encode(castle: &Scene) -> Vec<u8> {
     lince_journal::snapshot::encode(castle, 0, ms)
 }
 
-/// Reads a Castle file: whole, consistent, named, of a format this version knows, at most
-/// [`MAX_ITEMS`] items. A file from elsewhere is checked like any other.
 pub fn decode(bytes: &[u8]) -> Result<Castle, String> {
     if bytes.len() as u64 > MAX_FILE {
         return Err("The Castle file is larger than 4 MiB".into());
@@ -359,12 +310,6 @@ pub fn decode(bytes: &[u8]) -> Result<Castle, String> {
     Ok(Castle { name, scene })
 }
 
-/// A Castle's items as new placements for the Stage (P-36): a new id for every placement, Area,
-/// group and material, the references among them following (a member's owner, a kept card's
-/// owner, a reveal's trigger, a group, a group's parent, an id in a setting — a slab's material
-/// among them), offsets from the centre kept; ordered bottom to top, an item after what it names.
-/// The groups come parents first. With them, the items' 3D records by their new ids and the
-/// materials they name (P-83).
 pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>, World3d) {
     let mut new: HashMap<Pid, Pid> = HashMap::new();
     for pid in castle
@@ -533,13 +478,11 @@ pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>, World3d) {
     (items, groups, world)
 }
 
-/// The Custom Castles directory.
 #[derive(Clone, Debug)]
 pub struct Library {
     dir: PathBuf,
 }
 
-/// A file name the Program could have made: plain, in the directory, of the Castle extension.
 fn plain_name(file: &str) -> bool {
     !file.is_empty()
         && file.len() <= 200
@@ -550,7 +493,6 @@ fn plain_name(file: &str) -> bool {
         && Path::new(file).extension().is_some_and(|e| e == EXT)
 }
 
-/// A file name for a Castle named `name`: its letters and digits, then a unique tail.
 fn file_name(name: &str) -> String {
     let mut stem: String = name
         .chars()
@@ -575,7 +517,6 @@ fn file_name(name: &str) -> String {
 }
 
 impl Library {
-    /// The directory `DIR` inside `data` (made when first written).
     pub fn new(data: &Path) -> Library {
         Library {
             dir: data.join(DIR),
@@ -587,7 +528,6 @@ impl Library {
         &self.dir
     }
 
-    /// The Castle files: name, size, path; unreadable and foreign files are skipped.
     fn files(&self) -> io::Result<Vec<(String, u64, PathBuf)>> {
         let mut out = Vec::new();
         let rd = match std::fs::read_dir(&self.dir) {
@@ -608,7 +548,6 @@ impl Library {
         Ok(out)
     }
 
-    /// The saved Castles, as the library component lists them; a file that cannot be read is left out.
     pub fn list(&self) -> io::Result<Vec<CastleEntry>> {
         let mut out = Vec::new();
         for (file, bytes, path) in self.files()? {
@@ -630,8 +569,6 @@ impl Library {
         Ok(out)
     }
 
-    /// Writes a new Castle file (whole or not at all: written beside, synced, renamed), within the
-    /// limits; returns its entry.
     #[cfg(test)]
     pub fn save(&self, name: &Arc<str>, data: &[u8], items: u32) -> Result<CastleEntry, String> {
         self.save_if(name, data, items, || true)
@@ -693,7 +630,6 @@ impl Library {
         })
     }
 
-    /// Reads a Castle by its file name.
     pub fn load(&self, file: &str) -> Result<Castle, String> {
         if !plain_name(file) {
             return Err("That is not a Castle of this library".into());
@@ -707,7 +643,6 @@ impl Library {
         decode(&data)
     }
 
-    /// Deletes a Castle by its file name.
     pub fn delete(&self, file: &str) -> Result<(), String> {
         if !plain_name(file) {
             return Err("That is not a Castle of this library".into());
@@ -720,7 +655,6 @@ impl Library {
     }
 }
 
-/// Saves the placements `pids` of the saved scene as a Castle named `name`: what to tell the user.
 fn save(
     library: &Library,
     read: &mut ReadScene,
@@ -744,8 +678,6 @@ fn save(
     )))
 }
 
-/// Hash only the proposed members. Ignore the new file's name, random workspace
-/// and creation time. A re-read after naming must describe this exact snapshot.
 pub(crate) fn review(scene: &Scene, pids: &[Pid]) -> Result<selection::Preview, String> {
     let ws = pids
         .first()
@@ -849,7 +781,6 @@ fn selection_preview(
     Ok(preview)
 }
 
-/// What the Castles worker is asked.
 pub enum Job {
     Review {
         request: selection::Request,
@@ -861,7 +792,6 @@ pub enum Job {
         file: Arc<str>,
         near: Pid,
     },
-    /// Save the placements `pids` (from the Stage) as a Castle named `name`.
     Save {
         name: Arc<str>,
         pids: Vec<Pid>,
@@ -875,23 +805,16 @@ pub enum Job {
     Refresh,
 }
 
-/// How the worker gets the saved scene: the journal's copy, read on its thread.
 pub type ReadScene = Box<dyn FnMut() -> Option<Scene> + Send>;
 
-/// What Content runs once a Castle's items are placed: declares each item's builder (the Program's
-/// declaration of a placement, given the item and its placement).
 pub type Declare = Arc<dyn Fn(&mut World, ItemId, &NewItem) + Send + Sync>;
 
-/// The Castles worker: a thread that sleeps until asked.
 #[derive(Clone, Debug)]
 pub struct Worker {
     tx: mpsc::Sender<Job>,
 }
 
 impl Worker {
-    /// Starts the worker over `library`; it answers through `poster`, adds through `adder` at the
-    /// centre of view `view`, and has Content declare what it added with `declare`. `start` runs
-    /// first on the thread (its priority).
     pub fn spawn(
         library: Library,
         mut read: ReadScene,
@@ -1066,7 +989,6 @@ impl Worker {
     }
 }
 
-/// A function that resolves Stage items to persistent ids on the Stage thread and hands them on.
 pub type Resolve = Rc<dyn Fn(Vec<ItemId>, Box<dyn FnOnce(Vec<Option<Pid>>) + Send>)>;
 
 fn selection_items(w: &World, items: &[ItemId]) -> Vec<ItemId> {
@@ -1079,9 +1001,6 @@ fn selection_items(w: &World, items: &[ItemId]) -> Vec<ItemId> {
     wanted
 }
 
-/// Drains the Castles' outbox at the end of each Content turn: Save goes through the Stage thread
-/// for the items' persistent ids (a card of an owner stands for its owner, which brings the card's
-/// saved override with it), then to the worker; the others go to the worker at once.
 pub fn drain(w: &mut World, castles: Rc<Castles>, worker: Worker, resolve: Resolve) {
     w.set_ext(Rc::new(lince_component_hosts::SaveCastle(selection::open)));
     let place = worker.clone();
@@ -1162,7 +1081,6 @@ pub fn drain(w: &mut World, castles: Rc<Castles>, worker: Worker, resolve: Resol
     }));
 }
 
-/// The journal's copy of the saved scene, read on its thread, waiting at most two seconds.
 pub fn journal_reader(mut tx: lince_journal::Sender) -> ReadScene {
     Box::new(move || tx.read_scene().recv_timeout(Duration::from_secs(2)).ok())
 }
@@ -1193,8 +1111,6 @@ mod tests {
             .expect("added");
     }
 
-    /// A workspace with: a composition and a Castles library side by side; an Area with a saved
-    /// member override; a group of two Todos; a program window; an unrelated item.
     fn scene() -> (Scene, Pid, [Pid; 9]) {
         let mut s = Scene::new();
         let ws = Pid::generate();
@@ -1431,10 +1347,6 @@ mod tests {
         assert!(capture(&s, &[Pid::generate()], "None").is_err());
     }
 
-    /// P-83: a Castle of a spatial room's items carries their 3D records and the material a
-    /// card's slab shows; its file round-trips; added again, the material has a new id in the
-    /// workspace the items go to, the card's `3d.material` names it, each record is saved with
-    /// its new placement, and the scene stays consistent with the originals beside them.
     #[test]
     fn a_castle_carries_its_items_3d_records_and_materials() {
         use lince_scene::spatial::Spatial;

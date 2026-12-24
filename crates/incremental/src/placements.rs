@@ -1,30 +1,14 @@
-//! The first queries over a scene of placements (INC.T01): the bounds of an occurrence in its
-//! frame, the effective value of an overridden field and the resolution of a named selection,
-//! with the scene's bounds and count above them.
-//!
-//! The inputs are the store's versioned fields as this crate sees them: an occurrence's pose and
-//! definition, a definition's extent and defaults, an occurrence's overrides, and the occurrences
-//! of each chunk of the snapshot (M1.R6). Occurrences are addressed by a 32-bit stable element
-//! id; the store's `Pid` maps to it through its intern table (M2.R3).
-//!
-//! Scene-wide answers fold per-chunk answers, so moving one occurrence runs its bounds, its
-//! chunk's bounds and the scene's bounds: [`EDIT_RUN_BOUND`] queries, whatever the scene's size.
-
 use crate::bitmap::Bitmap;
 use crate::digest::{Content, ContentHasher};
 use crate::query::{Cx, Rules};
 
-/// A stable element id: an occurrence here.
 pub type Elem = u32;
 
-/// The most queries a pose edit runs: the occurrence's bounds, its chunk's, the scene's.
 pub const EDIT_RUN_BOUND: u64 = 3;
 
-/// A rigid pose with a uniform scale, relative to the occurrence's frame parent (M2.R6).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Pose {
     pub translation: [f64; 3],
-    /// A unit quaternion, `[x, y, z, w]`.
     pub rotation: [f64; 4],
     pub scale: f64,
 }
@@ -38,7 +22,6 @@ impl Pose {
         }
     }
 
-    /// The rotation as a matrix, rows first.
     fn matrix(&self) -> [[f64; 3]; 3] {
         let [x, y, z, w] = self.rotation;
         [
@@ -69,7 +52,6 @@ impl Content for Pose {
     }
 }
 
-/// An axis-aligned box in a frame. The empty box has `min` above `max`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Aabb {
     pub min: [f64; 3],
@@ -93,8 +75,6 @@ impl Aabb {
         }
     }
 
-    /// The box of a definition's local box of half extents `half`, centred on its origin, placed
-    /// by `pose`.
     pub fn placed(pose: &Pose, half: [f64; 3]) -> Aabb {
         let m = pose.matrix();
         let mut out = Aabb::EMPTY;
@@ -118,20 +98,15 @@ impl Content for Aabb {
     }
 }
 
-/// A field a definition gives and an occurrence may override.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Prop(pub u32);
 
-/// A named selection's id.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SelId(pub u32);
 
-/// How a named selection finds its members.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Selector {
-    /// Every occurrence of a definition.
     OfDefinition(u32),
-    /// These stable ids.
     Explicit(Bitmap),
 }
 
@@ -149,28 +124,18 @@ impl Content for Selector {
     }
 }
 
-/// A versioned field of the scene.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Field {
-    /// An occurrence's pose: [`Value::Pose`].
     Pose(Elem),
-    /// An occurrence's definition: [`Value::Id`].
     Definition(Elem),
-    /// A definition's half extents: [`Value::Extent`].
     Extent(u32),
-    /// An occurrence's override of a field: [`Value::Number`].
     Override(Elem, Prop),
-    /// A definition's value of a field: [`Value::Number`].
     Default(u32, Prop),
-    /// The occurrences of a chunk of the snapshot: [`Value::Members`].
     Chunk(u32),
-    /// How many chunks there are: [`Value::Count`].
     Chunks,
-    /// A named selection's selector: [`Value::Selector`].
     Selector(SelId),
 }
 
-/// A value of a field or a query.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Value {
     Absent,
@@ -228,24 +193,18 @@ impl Content for Value {
     }
 }
 
-/// The queries over the scene.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Query {
-    /// An occurrence's bounds in its frame.
     Bounds(Elem),
     ChunkBounds(u32),
     SceneBounds,
     ChunkCount(u32),
-    /// How many occurrences the scene has.
     Count,
-    /// An occurrence's value of a field: its override, else its definition's.
     Effective(Elem, Prop),
     ChunkSelection(SelId, u32),
-    /// A named selection's members.
     Selection(SelId),
 }
 
-/// How the scene's queries are computed.
 pub struct SceneRules;
 
 impl SceneRules {

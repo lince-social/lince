@@ -1,20 +1,3 @@
-//! The Record store (`02b` §4.1 "Record store, sessions, mutations", §4.2 write paths, §5.2
-//! "Interface side"; `05f` §3, §8, §9).
-//!
-//! - **One cell per field.** What any component shows is read from the cell (C1): there is no
-//!   second copy of Record data in components, so two views of one field cannot disagree.
-//! - **Readers by signal.** A cell gets a signal the first time a computation reads it; a change
-//!   marks exactly its readers. An unchanged value marks nothing (B4, "unchanged messages cause
-//!   no rebuild").
-//! - **Local overlays.** A scalar edit shows at once through an overlay; its receipt removes the
-//!   overlay (nothing visible changes on success) or reverts it (a visible revert on error).
-//!   Receipts for one Record come in mutation order, so overlays unwind correctly; a change from
-//!   elsewhere updates `confirmed` silently while an overlay exists.
-//! - **Text** edits go through the field's session (`text::session`); its text is the cell's
-//!   overlay while the session has local edits.
-//! - **Subscriptions** apply revisioned row changes: a delta whose base is not the revision held
-//!   is not applied; a resynchronisation is requested (B1).
-
 use crate::bus::{
     Body, Delta, Envelope, FetchId, FieldId, ListOp, MutationId, Patch, Receipt, RecordId, Request,
     Row, RowKey, Snapshot, SubDemand, SubId, Value,
@@ -27,7 +10,6 @@ use smallvec::SmallVec;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-/// Who an overlay belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverlayBy {
     Mutation(MutationId),
@@ -59,7 +41,6 @@ impl Cell {
 #[derive(Clone, Debug, Default)]
 struct Entry {
     rev: u64,
-    /// Sorted by field.
     cells: SmallVec<[Cell; 8]>,
 }
 
@@ -96,43 +77,31 @@ struct PendingMutation {
     record: RecordId,
     field: FieldId,
     since_ns: u64,
-    /// The journal has it (the first of its two receipts).
     journaled: bool,
 }
 
-/// What runs when a mutation's final receipt arrives: `Ok`, or the backend's reason.
 pub type ReceiptFn = Box<dyn FnOnce(&mut World, Result<(), Arc<str>>)>;
 
-/// Where a mutation, a creation or an action stands ([`World::receipt`]).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ReceiptState {
-    /// Sent; nothing heard yet.
     Pending,
-    /// In the journal (saved locally); the applied result follows.
     Journaled,
-    /// Applied, with the Record it made, if any, the backend's warnings, and the data it
-    /// answered with (`Receipt::Done`, C-122).
     Accepted {
         created: Option<RecordId>,
         warnings: Arc<[Arc<str>]>,
         reply: Option<crate::bus::Reply>,
     },
-    /// Refused, with the backend's reason.
     Refused(Arc<str>),
 }
 
-/// The answer to a fetch: the bytes, shared, or why not.
 pub type FetchResult = Result<Arc<[u8]>, Arc<str>>;
 
-/// How many turns a final receipt state is kept for its readers.
 const RECEIPT_TURNS: u64 = 64;
 
 struct Waiter(ReceiptFn);
 
-/// What runs with a file save's outcome ([`World::on_saved`]).
 pub type SavedFn = Box<dyn FnOnce(&mut World, crate::bus::SaveOutcome)>;
 
-/// What waits for a file save's outcome.
 struct SavedWaiter(SavedFn);
 
 impl std::fmt::Debug for SavedWaiter {
@@ -147,38 +116,25 @@ impl std::fmt::Debug for Waiter {
     }
 }
 
-/// State of one subscription on the interface side (`02b` §5.1 `SubState`).
 #[derive(Clone, Debug)]
 pub struct SubState {
     pub rev: u64,
     pub keys: Vec<RowKey>,
-    /// Record of each row key, for rows that arrived in full.
     pub records: FxHashMap<RowKey, RecordId>,
     pub total: u32,
-    /// Membership operations not yet taken by the query host, in order.
     pub ops: Vec<ListOp>,
-    /// Marked when membership or revision changes.
     pub signal: SignalId,
     pub catching_up: bool,
     pub closed: Option<Arc<str>>,
-    /// Groups from the backend, when it arranges the result.
     pub groups: Option<Arc<crate::bus::Groups>>,
-    /// The query and demand it was opened with.
     pub query: Arc<str>,
     pub demand: SubDemand,
-    /// The item that opened it with [`World::open_query`] or [`World::hold_query`]: it ends
-    /// when that item is removed. `None`: whoever subscribed ends it.
     pub owner: Option<lince_wire::ItemId>,
-    /// Paused while the owner has no rows ([`World::open_query`]).
     pub pause_with_rows: bool,
-    /// Paused: the backend sends nothing live until it is resumed.
     pub paused: bool,
-    /// Issued again while keeping its rows ([`World::keep_rows_on_reissue`]): the rows shown are
-    /// the previous answer's until the new one lands (C-124).
     pub reissued: bool,
 }
 
-/// Counters (`05f` §3: cost per change; tests assert bounds on them).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StoreStats {
     pub patches: u64,
@@ -189,7 +145,6 @@ pub struct StoreStats {
     pub reverts: u64,
 }
 
-/// The Record store.
 #[derive(Debug)]
 pub struct Store {
     records: FxHashMap<RecordId, Entry>,
@@ -197,50 +152,32 @@ pub struct Store {
     pending: VecDeque<PendingMutation>,
     next_mutation: MutationId,
     pub subs: FxHashMap<SubId, SubState>,
-    /// Requests for the backend; the Program drains them at the end of each turn.
     pub out: Vec<Request>,
-    /// Explicit secondary Cell of a component. Children inherit their owner's source.
     pub cell_sources: FxHashMap<lince_wire::ItemId, Arc<str>>,
     pub(crate) cell_scopes: FxHashMap<ScopeId, lince_wire::ItemId>,
     pub(crate) outgoing_sources: FxHashMap<usize, Arc<str>>,
     pub(crate) input_item: Option<lince_wire::ItemId>,
-    /// Messages for the user (receipt errors, warnings), newest last.
     pub messages: Vec<Arc<str>>,
-    /// The last error of an edit, per field, until the next edit of it.
     pub errors: FxHashMap<(RecordId, FieldId), Arc<str>>,
-    /// Owns the cells' signals; never disposed while the store lives.
     scope: Option<ScopeId>,
-    /// Receipts of mutations, (id, accepted), for whoever waits on them (Dynamics' writes).
     pub receipts: Vec<(MutationId, bool)>,
-    /// Revisions applied, (subscription, revision), for the backend's in-flight bound (B3).
     pub acked: Vec<(SubId, u64)>,
-    /// What runs when a mutation's final receipt arrives ([`World::on_receipt`]).
     waiters: FxHashMap<MutationId, Waiter>,
     saved_waiters: FxHashMap<MutationId, SavedWaiter>,
-    /// Where each recent mutation stands ([`World::receipt`]), with the turn it got there.
     receipt_states: FxHashMap<MutationId, (ReceiptState, u64)>,
     receipt_sig: Option<SignalId>,
-    /// Fetches: asked, and their answers until taken ([`World::fetched`]).
     next_fetch: FetchId,
     fetched: FxHashMap<FetchId, Option<FetchResult>>,
-    /// Fetches answered since the pictures last looked ([`World::image_source`]).
     pub(crate) landed: Vec<FetchId>,
     fetch_sig: Option<SignalId>,
-    /// Content's turn, for keeping receipt states a few turns.
     pub turn: u64,
-    /// Signals of subscriptions read before they were opened.
     early: FxHashMap<SubId, SignalId>,
-    /// Subscriptions that keep their rows when issued again (C-124).
     keep_rows: rustc_hash::FxHashSet<SubId>,
-    /// The next id of a subscription Content opens itself ([`World::own_sub`]).
     next_own_sub: SubId,
-    /// Long work the user can Stop, by id from the mutations' counter ([`World::run`], C-122).
     pub runs: crate::runs::Runs,
     pub stats: StoreStats,
 }
 
-/// Subscription ids from here up are Content's own ([`World::own_sub`]): a component part that opens
-/// a query of its own (a composition's Record part). The Program numbers its subscriptions below.
 pub const OWN_SUBS: SubId = 0x8000_0000;
 
 impl Default for Store {
@@ -280,7 +217,6 @@ impl Default for Store {
 }
 
 impl Store {
-    /// Records held.
     pub fn len(&self) -> usize {
         self.records.len()
     }
@@ -289,7 +225,6 @@ impl Store {
         self.records.is_empty()
     }
 
-    /// The value shown for a field, without tracking: overlay, else confirmed.
     pub fn peek(&self, record: RecordId, field: FieldId) -> Value {
         self.records
             .get(&record)
@@ -297,7 +232,6 @@ impl Store {
             .unwrap_or_default()
     }
 
-    /// The confirmed value of a field (tests of the overlay model).
     pub fn confirmed(&self, record: RecordId, field: FieldId) -> Value {
         self.records
             .get(&record)
@@ -324,7 +258,6 @@ impl Store {
             .is_some_and(|overlay| overlay.by != OverlayBy::Mutation(id))
     }
 
-    /// Readers of a field's cell (`05e` §3: "the cell knows exactly who reads it").
     pub fn signal_of(&self, record: RecordId, field: FieldId) -> Option<SignalId> {
         self.records
             .get(&record)
@@ -335,7 +268,6 @@ impl Store {
         self.pending.len()
     }
 
-    /// A new id from the mutations' counter, with no receipt state (a run's, C-122).
     pub(crate) fn take_id(&mut self) -> MutationId {
         let id = self.next_mutation;
         self.next_mutation += 1;
@@ -359,8 +291,6 @@ impl World {
         s
     }
 
-    /// Reads a field, tracking its cell when a computation runs (the cell's signal is made on
-    /// the first read).
     pub fn cell(&mut self, record: RecordId, field: FieldId) -> Value {
         let tracking = true;
         let sig = {
@@ -391,7 +321,6 @@ impl World {
         }
     }
 
-    /// Takes in a row (snapshot or inserted row).
     fn upsert_row(&mut self, row: &Row) {
         for (f, v) in &row.values {
             self.store_patch(&Patch {
@@ -403,7 +332,6 @@ impl World {
         }
     }
 
-    /// One field changed in the backend (`02b` §5.2 `store.patch`).
     pub fn store_patch(&mut self, p: &Patch) {
         self.store.stats.patches += 1;
         let e = self.store.records.entry(p.record).or_default();
@@ -425,7 +353,6 @@ impl World {
         }
     }
 
-    /// The item's backend source at issue time. An item can disappear before the turn flushes.
     pub fn cell_source(&self, item: lince_wire::ItemId) -> Option<&Arc<str>> {
         let mut candidate = Some(item);
         while let Some(i) = candidate {
@@ -458,8 +385,6 @@ impl World {
         self.store.out.push(request);
     }
 
-    /// A scalar edit (`02b` §4.2 "Write path, scalar fields"): shown at once through an
-    /// overlay, sent to the backend with the revision it is based on.
     pub fn mutate(&mut self, record: RecordId, field: FieldId, value: Value) -> MutationId {
         let since_ns = self.scalar_dirty_since(record, field);
         self.store.errors.remove(&(record, field));
@@ -496,22 +421,18 @@ impl World {
         id
     }
 
-    /// Asks the backend for a new Record; its id arrives with the row changes.
     pub fn create_record(&mut self, values: Vec<(FieldId, Value)>) -> MutationId {
         let id = self.next_mutation_id();
         self.queue_request(None, Request::Create { id, values });
         id
     }
 
-    /// Asks the backend to delete a Record.
     pub fn delete_record(&mut self, record: RecordId) -> MutationId {
         let id = self.next_mutation_id();
         self.queue_request(None, Request::Delete { id, record });
         id
     }
 
-    /// An edit made by an Area's rule (`DynContentEvent::Write`): the quantity shows at once
-    /// through an overlay, and the whole change goes to the backend as one edit.
     pub fn mutate_change(
         &mut self,
         record: RecordId,
@@ -588,7 +509,6 @@ impl World {
         id
     }
 
-    /// A new mutation id, Pending.
     fn next_mutation_id(&mut self) -> MutationId {
         let id = self.store.next_mutation;
         self.store.next_mutation += 1;
@@ -604,9 +524,6 @@ impl World {
         }
     }
 
-    /// Where mutation `id` stands (a field edit, a creation, a deletion, an action), tracked: a
-    /// computation that reads it re-runs when its receipts arrive. Final states are kept for 64
-    /// turns; `None` before the id was issued or after that.
     pub fn receipt(&mut self, id: MutationId) -> Option<ReceiptState> {
         let s = match self.store.receipt_sig {
             Some(s) => s,
@@ -621,8 +538,6 @@ impl World {
         self.store.receipt_states.get(&id).map(|e| e.0.clone())
     }
 
-    /// Final receipt states older than 64 turns go, and so do forgotten runs' signals and old
-    /// unowned runs' ends (called once per turn).
     pub(crate) fn prune_receipts(&mut self, turn: u64) {
         self.store.turn = turn;
         self.store.receipt_states.retain(|_, (st, at)| {
@@ -632,9 +547,6 @@ impl World {
         self.prune_runs(turn);
     }
 
-    /// An action that is not a field write (an assertion, a thread message, an ontology change):
-    /// an engine action as JSON, on `record` if it concerns one. Its receipt names the Record it
-    /// made ([`World::receipt`]).
     pub fn action(&mut self, record: Option<RecordId>, action: &str) -> MutationId {
         let id = self.next_mutation_id();
         self.queue_request(
@@ -648,9 +560,6 @@ impl World {
         id
     }
 
-    /// Replaces the file `target` (a source as `fetch` takes it) with `bytes`, if it still holds
-    /// what was read (`expect`, its [`crate::bus::file_stamp`]; `None` creates it). Where it
-    /// stands is [`World::receipt`]; what became of it, [`World::on_saved`].
     pub fn save_file(&mut self, target: &str, bytes: Arc<[u8]>, expect: Option<u64>) -> MutationId {
         let id = self.next_mutation_id();
         self.queue_request(
@@ -665,7 +574,6 @@ impl World {
         id
     }
 
-    /// Runs `f` with what became of save `id`, once it is known.
     pub fn on_saved(
         &mut self,
         id: MutationId,
@@ -676,7 +584,6 @@ impl World {
             .insert(id, SavedWaiter(Box::new(f)));
     }
 
-    /// Asks for the bytes of a resource a Record names, at most `max_bytes`.
     pub fn fetch(&mut self, source: &str, max_bytes: u64) -> FetchId {
         let id = self.store.next_fetch;
         self.store.next_fetch += 1;
@@ -692,7 +599,6 @@ impl World {
         id
     }
 
-    /// The answer to fetch `id` (the bytes, or why not), tracked: `None` while it is on its way.
     pub fn fetched(&mut self, id: FetchId) -> Option<FetchResult> {
         let s = match self.store.fetch_sig {
             Some(s) => s,
@@ -707,7 +613,6 @@ impl World {
         self.store.fetched.get(&id).cloned().flatten()
     }
 
-    /// Takes the answer to fetch `id` once it came (untracked): it is forgotten.
     pub(crate) fn take_fetched(&mut self, id: FetchId) -> Option<FetchResult> {
         match self.store.fetched.get(&id) {
             Some(Some(_)) => self.store.fetched.remove(&id).flatten(),
@@ -715,8 +620,6 @@ impl World {
         }
     }
 
-    /// The answer is no longer wanted (what asked is gone), or it was taken: forgotten, and the
-    /// backend told if it is still on its way.
     pub fn cancel_fetch(&mut self, id: FetchId) {
         if let Some(answer) = self.store.fetched.remove(&id)
             && answer.is_none()
@@ -725,8 +628,6 @@ impl World {
         }
     }
 
-    /// Runs `f` when the final receipt of mutation `id` arrives (applied, or refused with the
-    /// backend's reason): a created Record, a change whose outcome a component waits on.
     pub fn on_receipt(
         &mut self,
         id: MutationId,
@@ -802,7 +703,6 @@ impl World {
         self.session_status_changed(m.record, m.field);
     }
 
-    /// The session of a field, opened from the shown value on first use (C3).
     pub fn session(&mut self, record: RecordId, field: FieldId) -> &mut TextSession {
         if !self.store.sessions.contains_key(&(record, field)) {
             let text = self.store.peek(record, field).display();
@@ -816,9 +716,6 @@ impl World {
             .expect("inserted above")
     }
 
-    /// A local text edit of a field: the session applies it, its text becomes the cell's
-    /// overlay, and every other view of the field is marked in this turn (`02b` §4.2). It is a
-    /// step of the text's history (C-125).
     pub fn edit_text(
         &mut self,
         record: RecordId,
@@ -830,8 +727,6 @@ impl World {
         self.edit_text_as(record, field, at, delete, insert, true)
     }
 
-    /// An undo or a redo of a field's text (`TextSession::undo_edit`, `redo_edit`): an edit like
-    /// [`World::edit_text`] that is not a new step of its history (C-125).
     pub fn edit_text_from_history(
         &mut self,
         record: RecordId,
@@ -877,8 +772,6 @@ impl World {
         true
     }
 
-    /// Queues the operations made in this turn: they leave in the turn they are made (no
-    /// debounce beyond the turn, `05f` §9).
     pub fn flush_text_ops(&mut self) {
         let mut reqs = Vec::new();
         for (&(record, field), s) in self.store.sessions.iter_mut() {
@@ -899,7 +792,6 @@ impl World {
         self.store.out.extend(reqs);
     }
 
-    /// Only readers of this field rerun when its save state changes.
     pub fn save_status_tracked(&mut self, record: RecordId, field: FieldId) -> SaveStatus {
         let cell = self
             .store
@@ -944,9 +836,6 @@ impl World {
         }
     }
 
-    /// The save state of a field (`05f` §9): its text session's, or its newest scalar edit's
-    /// (sent: "Saving locally…"; journaled: "Saved locally · syncing…"; applied: "Saved"; or the
-    /// error).
     pub fn save_status(&self, record: RecordId, field: FieldId) -> SaveStatus {
         if let Some(s) = self.store.sessions.get(&(record, field)) {
             return s.status.clone();
@@ -975,7 +864,6 @@ impl World {
         }
     }
 
-    /// The signal a subscription marks, made on first use (before or after `subscribe`).
     fn sub_signal(&mut self, sub: SubId) -> SignalId {
         if let Some(s) = self.store.subs.get(&sub) {
             return s.signal;
@@ -989,10 +877,6 @@ impl World {
         s
     }
 
-    /// Opens a subscription: the request goes to the backend; rows arrive as a snapshot. Opening
-    /// one that is open issues it again from nothing (its owner stays) — or, for one that keeps
-    /// its rows ([`World::keep_rows_on_reissue`]), with the previous answer shown until the new
-    /// one lands.
     pub fn subscribe(&mut self, sub: SubId, query: Arc<str>, demand: SubDemand) {
         self.issue_query(None, sub, query, demand);
     }
@@ -1052,32 +936,20 @@ impl World {
         self.queue_request(owner, Request::Subscribe { sub, query, demand });
     }
 
-    /// Subscription `sub` keeps showing its rows when it is issued again — a window that slides,
-    /// a filter being typed — until the new answer lands, instead of showing nothing meanwhile
-    /// (C-124); `SubState::reissued` says a newer answer is on its way. For the subscription's
-    /// life, across re-issues; it may be set before the subscription is opened.
     pub fn keep_rows_on_reissue(&mut self, sub: SubId) {
         self.store.keep_rows.insert(sub);
     }
 
-    /// A subscription id of Content's own range ([`OWN_SUBS`]), never used before: for a query a
-    /// component part opens itself.
     pub fn own_sub(&mut self) -> SubId {
         let s = self.store.next_own_sub;
         self.store.next_own_sub = s.wrapping_add(1).max(OWN_SUBS);
         s
     }
 
-    /// The Record a subscription's row stands for, when the row arrived in full.
     pub fn sub_record(&self, sub: SubId, key: RowKey) -> Option<RecordId> {
         self.store.subs.get(&sub)?.records.get(&key).copied()
     }
 
-    /// Opens `item`'s data (`05ah` step 3): a subscription that belongs to the item. It is
-    /// paused while the item is released (no rows, nothing live) and resumed when the item is
-    /// built again and opens it again; it ends when the item is removed ([`World::remove_item`]).
-    /// With the query it is already open with, nothing is sent (a subscription someone else
-    /// opened stays theirs); with another query it is issued again ("Use Protein").
     pub fn open_query(
         &mut self,
         item: lince_wire::ItemId,
@@ -1088,9 +960,6 @@ impl World {
         self.own_query(item, sub, query, demand, true);
     }
 
-    /// Opens a subscription that stays live as long as `item` exists, built or not, and ends
-    /// when it is removed: an Area whose cards show its rows while the Area's own box is not
-    /// shown (C-50). Otherwise as [`World::open_query`].
     pub fn hold_query(
         &mut self,
         item: lince_wire::ItemId,
@@ -1128,7 +997,6 @@ impl World {
         }
     }
 
-    /// Ends a subscription: the backend stops, and its rows go from the store's index.
     pub fn unsubscribe(&mut self, sub: SubId) {
         self.store.keep_rows.remove(&sub);
         if let Some(s) = self.store.subs.remove(&sub) {
@@ -1138,7 +1006,6 @@ impl World {
         }
     }
 
-    /// Pauses (or resumes) the subscriptions `item` owns: nothing live while it has no rows.
     pub(crate) fn pause_owned(&mut self, item: lince_wire::ItemId, paused: bool) {
         let mut out = Vec::new();
         for (&sub, s) in self.store.subs.iter_mut() {
@@ -1160,7 +1027,6 @@ impl World {
         self.store.out.extend(out);
     }
 
-    /// Row keys of a subscription, tracked.
     pub fn sub_keys(&mut self, sub: SubId) -> Vec<RowKey> {
         let sig = self.sub_signal(sub);
         self.track_signal(sig);
@@ -1171,7 +1037,6 @@ impl World {
             .unwrap_or_default()
     }
 
-    /// Takes the membership operations a query host has not applied yet.
     pub fn take_ops(&mut self, sub: SubId) -> Vec<ListOp> {
         self.store
             .subs
@@ -1269,7 +1134,6 @@ impl World {
         }
     }
 
-    /// Applies one message from the backend (`02b` §5.2 `drain_bus`).
     pub fn apply_envelope(&mut self, env: &Envelope) {
         match &env.body {
             Body::Snapshot(sn) => self.apply_snapshot(sn),
@@ -1572,8 +1436,6 @@ mod tests {
         assert_eq!(w.store.stats.resyncs, 1);
     }
 
-    /// The overlay model (`02b` §4.6): mutations m1, m2 on one field; receipts in order; a delta
-    /// at any time; errors.
     #[test]
     fn overlays_unwind_with_interleaved_receipts_deltas_and_errors() {
         let mut w = world();
@@ -1702,8 +1564,6 @@ mod tests {
         );
     }
 
-    /// Boards' C1 and C2: where a mutation stands is a tracked read, with the Record a creation
-    /// or an action made; an action is a request of its own.
     #[test]
     fn receipts_are_tracked_states_with_the_created_record() {
         let mut w = world();
@@ -1769,9 +1629,6 @@ mod tests {
         assert_eq!(w.receipt(id2), None, "final states go after 64 turns");
     }
 
-    /// C-124: a subscription that keeps its rows shows the previous answer while it is issued
-    /// again (a window that slides), a change of that answer still in flight applies, and the new
-    /// answer replaces it whole; without the option it shows nothing meanwhile.
     #[test]
     fn a_reissued_subscription_keeps_its_rows_until_the_new_answer_when_asked() {
         let mut w = world();
@@ -1851,7 +1708,6 @@ mod tests {
         assert!(!w.store.subs[&8].reissued);
     }
 
-    /// Fetches: asked, answered with shared bytes, forgotten when taken or no longer wanted.
     #[test]
     fn a_fetch_is_answered_with_shared_bytes_or_cancelled() {
         let mut w = world();

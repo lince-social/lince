@@ -1,5 +1,3 @@
-//! The model sees a generation Job only. Every preview is disposable. Accepted
-//! neighbourhoods have independent, reopenable stores and immutable baselines.
 use super::{
     Capabilities, Coordinate, Desk, Job, ModelStore, Operation, Request, Text, Worker,
     generation as gen_scene,

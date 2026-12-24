@@ -1,5 +1,3 @@
-//! Released bus and fast-link screening for a saved timing experiment.
-//! All limits are per link. A missing bound has no numeric margin.
 use super::schedule::TimingLimit;
 use lince_ecad::rules::link::{Pair, Route};
 use lince_network_solver::transition::{Boundary, Occurrence};
@@ -26,10 +24,8 @@ pub struct PairLimits {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Fast {
-    /// Single-ended impedance of each line, and its tolerance.
     pub ohms: f64,
     pub tolerance_ohms: f64,
-    /// AC load seen by a travelling wave. None means uncharacterised.
     pub termination_ohms: Option<f64>,
     pub reflection_limit: f64,
     pub pair: Option<PairLimits>,
@@ -42,8 +38,6 @@ pub struct Driver {
     pub voh_v: f64,
     pub sink_ma: f64,
     pub delay_ns: f64,
-    /// An actively driven edge has its own output resistance. A released
-    /// open-drain edge has only the pull-ups.
     pub source_ohms: Option<f64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -168,10 +162,6 @@ impl Line {
         std::iter::once(self.driver.pin.as_str()).chain(self.inputs.iter().map(|r| r.pin.as_str()))
     }
 }
-/// Compare the closed form against a detailed group from the electrical solver.
-/// For sub-microsecond edges, stretch both the time axis and C by the
-/// same factor so the 1 ns solver clock resolves the crossings. This similarity
-/// transform is valid here only for a constant drive and a single linear RC.
 fn waveform(r: f64, farads: f64, lo: f64, hi: f64) -> Result<f64, String> {
     let tau = r * farads * 1e9;
     let scale = (4096. / tau).max(1.);
@@ -274,8 +264,6 @@ fn shown(x: Option<f64>) -> String {
     x.map(|x| format!("{x:.4}"))
         .unwrap_or_else(|| "unknown".into())
 }
-/// Compare each receiver independently. Flight delay of a board comes from its
-/// stack, never from adding the bench estimate a second time.
 pub fn compare(
     line: &Line,
     timing: &TimingLimit,

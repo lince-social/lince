@@ -1,28 +1,3 @@
-//! The Showoff's sensor devices on the one store (stage 006; the workspace components'
-//! `scene::behavior`): the Program's part.
-//!
-//! "Open the sensor devices" starts a new store in the Program's data directory holding
-//! `lince_scene::doc::sensor_devices`: the presence sensor of fixture B42, published by a library
-//! document with its two inert behavior models, placed twice, each occurrence selecting another
-//! model. Choosing a model or applying parameters is one `DocOp::Select` of the selected
-//! occurrence, accepted by the store through the same edit path as every other edit; its
-//! inverse, known from its ops, is kept for undo and applied as a new edit (D02.8). "Reopen the
-//! sensor devices offline" opens the store again and reads nothing else: the library is not
-//! here, and every selection, revision and provenance comes back from the store. "Update the
-//! source of the selected model" brings a newer revision of the model as the source would
-//! publish it: the selection stays on the revision it chose and reads stale.
-//!
-//! Nothing here runs a model: there is no evaluator to start.
-//!
-//! **Required parameters are outside this view.** A model may take a parameter with no default
-//! (Ailuros Behavior: "a required input with no default. Keep a missing value unresolved"), and
-//! `BehaviorModel::defaults` gives only the parameters that have one. Choosing such a model
-//! here is refused by the document, naming the parameters it still needs, and no value is
-//! invented to get past it; "Apply parameters" edits an existing selection and so cannot supply
-//! one first. Authoring a value for a required parameter belongs to the project library editor,
-//! which asks for it before the selection is made. The B42 fixture gives every parameter a
-//! default, so this boundary never blocks the Showoff's own devices.
-
 use std::path::Path;
 
 use lince_journal::model::{Edit, ModelStore};
@@ -33,18 +8,14 @@ use lince_scene::ids::RevisionId;
 use lince_scene::model::Text;
 use lince_workspace::scene::behavior as view;
 
-/// The undo steps the devices keep.
 const UNDO_STEPS: usize = 16;
 
-/// What a session keeps of the sensor devices.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
     selected: Option<Occurrence>,
-    /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
-    /// Why the devices could not be opened.
     note: Option<String>,
 }
 
@@ -55,7 +26,6 @@ fn document(s: &State) -> Result<&Document, String> {
         .ok_or_else(|| view::NO_DEVICES.to_string())
 }
 
-/// The text identity of an occurrence: its placement's id and its slots' ids (an API edge).
 fn key(o: &Occurrence) -> String {
     let mut out = o.placement.to_string();
     for slot in &o.path {
@@ -65,7 +35,6 @@ fn key(o: &Occurrence) -> String {
     out
 }
 
-/// Every occurrence of a device in the document, placement by placement, depth first.
 fn devices(doc: &Document) -> Vec<Occurrence> {
     doc.placements
         .keys()
@@ -79,7 +48,6 @@ fn devices(doc: &Document) -> Vec<Occurrence> {
         .collect()
 }
 
-/// A decimal as typed: an optional minus, digits, and at most one point.
 pub(super) fn decimal(text: &str) -> Option<doc::Decimal> {
     let text = text.trim();
     let (negative, digits) = match text.strip_prefix('-') {
@@ -112,7 +80,6 @@ pub(super) fn decimal(text: &str) -> Option<doc::Decimal> {
     })
 }
 
-/// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(view::NO_DEVICES)?;
     store
@@ -128,7 +95,6 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// Accepts `ops` as one user edit: its inverse becomes the newest undo step.
 fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let inverse = doc::inverses(&ops);
     accept(s, ops)?;
@@ -140,7 +106,6 @@ fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// The selected occurrence selects `to`, as one user edit, after the document's own check.
 fn select(s: &mut State, to: Behavior) -> Result<(), String> {
     let doc = document(s)?;
     let o = s.selected.clone().ok_or(view::SELECT_FIRST)?;
@@ -154,7 +119,6 @@ fn select(s: &mut State, to: Behavior) -> Result<(), String> {
     record(s, ops)
 }
 
-/// A new store of the sensor devices in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     *s = State::default();
     let opened = (|| {
@@ -282,8 +246,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
     }
 }
 
-/// The name of an occurrence: its placement's definition's name and ordinal, then the names of
-/// the slots below it: "Presence sensor 1".
 fn name(doc: &Document, o: &Occurrence) -> String {
     let Some((index, top)) = doc
         .placements
@@ -486,8 +448,6 @@ mod tests {
             .expect("a range")
     }
 
-    /// Stage 006's completion check through the Program's part: switch the selected model,
-    /// undo, edit one binding, reopen offline; updating the source marks the selection stale.
     #[test]
     fn one_occurrence_switches_its_model_undoes_and_reopens_offline() {
         let dir = scratch("switch");

@@ -16,9 +16,6 @@ use crate::{
     evidence_custody::{Control, control_on, policy_on},
 };
 
-/// Expires delivery consent and removes queue metadata past its retention period.
-/// # Errors
-/// Returns an error if the expired or retained jobs cannot be updated.
 pub async fn cleanup_on(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<(), StoreError> {
     query("UPDATE record_evidence_forwarding SET state='expired',error='Delivery consent expired' WHERE state IN ('pending','sending','held') AND json_extract(offer_json,'$.deliver_by')<=?")
         .bind(now)
@@ -31,25 +28,15 @@ pub async fn cleanup_on(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<()
     Ok(())
 }
 
-/// A reviewed offer and the state needed to admit it into the forwarding queue.
 pub struct Queue<'a> {
-    /// Operator reviewing the delivery.
     pub owner: &'a str,
-    /// Local Record that supplies or identifies the artifact.
     pub source: &'a str,
-    /// How the artifact will be obtained.
     pub mode: SourceMode,
-    /// Policy revision reviewed for the delivery.
     pub policy_version: u64,
-    /// Exact artifact and recipient covered by the offer.
     pub offer: &'a Offer,
-    /// Pinned custodian endpoint.
     pub endpoint: &'a str,
-    /// Identity tying subsequent evidence revisions and controls together.
     pub series: &'a CanonicalHash,
-    /// Whether the offer conveys a correction or withdrawal.
     pub control: bool,
-    /// Current Unix time in seconds.
     pub now: i64,
 }
 
@@ -65,9 +52,6 @@ impl Debug for Queue<'_> {
     }
 }
 
-/// Admits a reviewed offer, returning the control Record or no Record for a duplicate.
-/// # Errors
-/// Returns an error if the offer, policy, queue capacity, authorization, or write fails validation.
 pub async fn queue_on(
     tx: &mut Transaction<'_, Sqlite>,
     input: Queue<'_>,

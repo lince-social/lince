@@ -1,6 +1,3 @@
-//! Exercise the measured-to-physical handoff with the real optional solvers.
-//! A synthetic recorder and an open educational library make this repeatable.
-//! These results have no manufacturing or hardware qualification.
 mod flow;
 mod fpga;
 mod kit;

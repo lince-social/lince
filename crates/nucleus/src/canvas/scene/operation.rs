@@ -1,4 +1,3 @@
-//! Commands on published local scenes. The host supplies the Actor, never the request body.
 use super::{DocumentId, Handle, Scene};
 use crate::{
     canvas::request_identifier,
@@ -81,8 +80,6 @@ impl Effect {
     }
 }
 
-/// Captures one invocation on an immutable placement. Two runs on the same source still
-/// have different identities. Changing a selection or cancelling retires the live identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Generation {
@@ -116,12 +113,14 @@ impl Generation {
     }
 }
 
-/// The given revision is the generation of the newly published source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "The given revision is the generation of the newly published source.")]
 #[serde(deny_unknown_fields)]
 pub struct Receipt {
     pub edit: Edit,
-    /// None identifies the local operator. Fiote provenance comes from its authenticated tool session.
+    #[schemars(
+        description = "None identifies the local operator. Fiote provenance comes from its authenticated tool session."
+    )]
     pub fiote: Option<Origin>,
     pub revision: CanonicalHash,
     pub handle: Handle,

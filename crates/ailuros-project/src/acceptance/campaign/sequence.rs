@@ -1,12 +1,9 @@
-//! Pin each repeat to the earlier observed workload, including the
-//! installations that stayed in place while the left pod was exchanged.
 use super::*;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Repeat {
     pub previous: Link,
     pub drawing: String,
-    /// Stable placement names. The serial at the left placement changes.
     pub left: String,
     pub right: String,
 }

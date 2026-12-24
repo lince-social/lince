@@ -194,8 +194,6 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
         ),
     ))
 }
-/// Count unmatched edges per purpose, and report actual support heights
-/// under the same probes before and after clipping.
 fn survey(products: &[Value], probes: &[[f64; 2]]) -> Result<String, String> {
     let mut edges = std::collections::BTreeMap::new();
     let mut support = vec![Vec::new(); probes.len()];

@@ -1,6 +1,3 @@
-//! Recalculate a design envelope for the selected adopted controller and
-//! current assembly. The portable profile contains no command, authority
-//! or live session. It expires with any change in the read set.
 use super::*;
 use crate::driver::ailuros_project::{power::power_of, project};
 use lince_ailuros::{

@@ -1,5 +1,3 @@
-//! Optional confined brepkit comparison. Use GFA's explicit origins because
-//! the higher-level evolution API can silently fall back to geometry matching.
 use brepkit_algo::{bop::BooleanOp, gfa::boolean_with_face_origins};
 use brepkit_math::{
     mat::Mat4,
@@ -75,8 +73,6 @@ fn main() -> ExitCode {
     ])
 }
 
-/// The CAD worker gets one core. Keep parallel iterators on that same thread instead of letting
-/// the kernel create one thread per logical CPU.
 fn one_core() -> Result<(), String> {
     rayon::ThreadPoolBuilder::new()
         .num_threads(1)

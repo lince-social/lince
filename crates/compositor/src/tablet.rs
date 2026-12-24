@@ -1,7 +1,3 @@
-//! Tablet tools for programs (`zwp_tablet_manager_v2`, through Smithay): the Stage announces
-//! tablets and tools and routes each tool like a pointer (`04c` C12: every source has its own
-//! target, grab and cursor, R13). Positions are surface-local, as for the pointer (I-01).
-
 use std::collections::HashMap;
 
 use smithay::backend::input::{
@@ -94,8 +90,6 @@ impl State {
         }
     }
 
-    /// The tool moved, over a program surface (surface-local position) or over nothing; axes
-    /// that changed go with it. Entering and leaving a surface's proximity follow from the target.
     pub(crate) fn tablet_tool_motion(
         &mut self,
         tool: TabletToolId,

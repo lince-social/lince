@@ -1,6 +1,3 @@
-//! What every Record component test shares: a headless Content over the stage double, the Program's
-//! field catalogue, and helpers that feed the store as the backend would.
-
 #![allow(
     dead_code,
     reason = "each test binary uses a different part of the helpers"
@@ -20,8 +17,6 @@ pub const LATO: &[u8] = include_bytes!(concat!(
     "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
 ));
 
-/// The Program's field numbering (`crates/interface/src/fields.rs`): its Record fields, the Record
-/// components' fields (63–79) and Life's work fields (80–99), which the Record view reads by name.
 pub const FIELDS: [(&str, u32); 25] = [
     ("head", 1),
     ("body", 2),
@@ -62,7 +57,6 @@ pub fn field(name: &str) -> u32 {
         .expect("a known field")
 }
 
-/// A stage double over one 1920 × 1080 output, with the catalogue and the Record components installed.
 pub fn setup() -> (StageDouble, Records) {
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).expect("Lato loads"));
@@ -73,7 +67,6 @@ pub fn setup() -> (StageDouble, Records) {
     (d, r)
 }
 
-/// A row of a Record with these named values.
 pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
     let mut v: SmallVec<[(u32, Value); 8]> =
         values.iter().map(|(n, x)| (field(n), x.clone())).collect();
@@ -90,7 +83,6 @@ pub fn text(s: &str) -> Value {
     Value::Text(s.into())
 }
 
-/// The backend's first answer to subscription `sub`.
 pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
     let n = keys.len() as u32;
@@ -107,8 +99,6 @@ pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     });
 }
 
-/// A change of one field of one Record, as a delta of subscription `sub` from `base` to the next
-/// revision.
 pub fn patch(
     d: &mut StageDouble,
     sub: u32,
@@ -138,7 +128,6 @@ pub fn patch(
     });
 }
 
-/// Membership operations of subscription `sub` from `base` to `rev`.
 pub fn ops(d: &mut StageDouble, sub: u32, base: u64, rev: u64, total: u32, list: Vec<ListOp>) {
     d.c.bus.push_back(Envelope {
         stamp: rev,
@@ -153,7 +142,6 @@ pub fn ops(d: &mut StageDouble, sub: u32, base: u64, rev: u64, total: u32, list:
     });
 }
 
-/// The backend closed subscription `sub`.
 pub fn closed(d: &mut StageDouble, stamp: u64, sub: u32, reason: &str) {
     d.c.bus.push_back(Envelope {
         stamp,
@@ -164,7 +152,6 @@ pub fn closed(d: &mut StageDouble, stamp: u64, sub: u32, reason: &str) {
     });
 }
 
-/// The receipt of mutation `id`: accepted, or refused with `reason`.
 pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     let result = match reason {
         None => Ok(lince_content::bus::MutationOk {
@@ -180,7 +167,6 @@ pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     });
 }
 
-/// The field writes sent so far: (mutation, Record, field name, value).
 pub fn mutations(d: &StageDouble) -> Vec<(u64, u64, String, Value)> {
     d.c.w
         .store
@@ -207,7 +193,6 @@ pub fn mutations(d: &StageDouble) -> Vec<(u64, u64, String, Value)> {
         .collect()
 }
 
-/// The subscriptions sent so far: (sub, query).
 pub fn subscriptions(d: &StageDouble) -> Vec<(u32, String)> {
     d.c.w
         .store
@@ -223,27 +208,22 @@ pub fn subscriptions(d: &StageDouble) -> Vec<(u32, String)> {
         .collect()
 }
 
-/// Computations run while Content handles what is queued, to rest.
 pub fn runs(d: &mut StageDouble) -> u64 {
     let r0 = d.c.w.rt.stats.runs;
     d.pump();
     d.c.w.rt.stats.runs - r0
 }
 
-/// The text a field holds.
 pub fn field_text(d: &StageDouble, role: lince_content::rows::Role, name: &str) -> Option<String> {
     let n = d.find(role, name)?;
     d.c.w.field_text(n).map(str::to_string)
 }
 
-/// The text a label shows.
 pub fn label_text(d: &StageDouble, name: &str) -> Option<String> {
     let n = d.find(lince_content::rows::Role::Label, name)?;
     d.c.w.text_of(n).map(|t| t.to_string())
 }
 
-/// Places `item` at `r` (x, y, w, h), keeping what the Stage already holds for it (its nodes,
-/// chunks and hit maps may arrive before its placement), as the controls' rig does.
 pub fn put(d: &mut StageDouble, item: u32, r: [f32; 4]) {
     use lince_content::vocab::Lod;
     let known = d.items.get(&item).map(|i| (i.size, i.serial));
@@ -271,8 +251,6 @@ pub fn put(d: &mut StageDouble, item: u32, r: [f32; 4]) {
     }
 }
 
-/// Runs Content to rest, placing and hiding popups as the Stage does (`place_popup`); the
-/// keyboard goes to an opened popup and back to `home` when one closes.
 pub fn pump_popups(d: &mut StageDouble, home: u32) {
     use lince_content::vocab::Lod;
     for _ in 0..16 {

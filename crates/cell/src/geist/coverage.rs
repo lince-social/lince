@@ -1,5 +1,3 @@
-//! Reconcile source declarations against the native wire schemas. A missing
-//! client is visible in the denominator. A schema match is never a test pass.
 use super::*;
 use engine::geist::Intent;
 use std::{collections::BTreeSet, sync::OnceLock};
@@ -368,9 +366,6 @@ struct Counts {
     stale: usize,
 }
 
-/// Dynamic deployments cannot replace a native family in the denominator.
-/// Count authorized declarations separately. Presence is only evidence of a
-/// description, never of a successful action or a grant to invoke one.
 fn extension(name: &str, catalog: &Value) -> Value {
     let version = catalog["version"]
         .as_u64()

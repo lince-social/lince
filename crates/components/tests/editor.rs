@@ -1,7 +1,3 @@
-//! The code editor through the stage double (`05ae` B): typing into a 400,000-line file reads
-//! one line; syntax colours come from a job a turn later; Return keeps the indentation; undo and
-//! redo; copy and paste; two editors of one document.
-
 use lince_components::editor::{Doc, EditorDef, Syntax, Token, editor};
 use lince_components::{Components, Kind as Component};
 use lince_content::harness::{StageDouble, headless_content};
@@ -25,7 +21,6 @@ fn double() -> StageDouble {
     StageDouble::new(c, block, [1600.0, 800.0])
 }
 
-/// An editor of `doc` as item `item` at `x`, 760 × 600.
 fn open(d: &mut StageDouble, doc: &Rc<RefCell<Doc>>, item: u32, x: f32) -> NodeIdx {
     d.w().add_item(item, "Editor", editor(doc.clone(), 0, 14.0));
     d.place(item, [x, 0.0], [760.0, 600.0], Lod::Live);
@@ -42,7 +37,6 @@ fn cell(d: &mut StageDouble) -> f32 {
     d.c.w.text.cell_width(0, 14.0)
 }
 
-/// The device point of (line, column) in the editor at `x` (its padding is 4 px, lines 20 px).
 fn at(d: &mut StageDouble, x: f32, line: u32, col: f32) -> [f32; 2] {
     let cw = cell(d);
     [x + 4.0 + col * cw, 4.0 + line as f32 * 20.0 + 10.0]
@@ -189,7 +183,6 @@ fn a_selection_is_copied_and_pasted_text_goes_in_at_the_caret() {
     );
 }
 
-/// Editors the Program declares by kind share a document by its key.
 #[test]
 fn editors_declared_by_kind_share_a_document_by_its_key() {
     let mut d = double();
@@ -248,9 +241,6 @@ fn two_editors_of_one_document_show_each_others_edits() {
     );
 }
 
-/// The caret at the end of a long line scrolls the view sideways: the columns that show move with
-/// it (a margin to spare) and the caret is drawn inside the view; Home brings the first column
-/// back.
 #[test]
 fn the_view_follows_the_caret_sideways() {
     let mut d = double();
@@ -289,9 +279,6 @@ fn the_view_follows_the_caret_sideways() {
     );
 }
 
-/// Ctrl+F opens the find bar; what is typed is searched on a worker; Enter selects the next match
-/// (wrapping) and the view shows it; Shift+Enter goes back; Escape closes the bar and gives the
-/// keyboard back to the text.
 #[test]
 fn find_selects_the_next_match_and_escape_returns_to_the_text() {
     use lince_content::harness::Wait;
@@ -358,9 +345,6 @@ fn find_selects_the_next_match_and_escape_returns_to_the_text() {
     );
 }
 
-/// A document opened from a file the user granted: empty until the bytes land, then their text;
-/// Ctrl+S writes it back with the stamp of what was read, and a refusal (the file changed on disk)
-/// is what the editor says.
 #[test]
 fn a_file_opens_from_its_grant_and_saves_guarded_by_its_stamp() {
     use lince_content::bus::{Body, Envelope, Receipt, Request, SaveOutcome, file_stamp};
@@ -470,9 +454,6 @@ fn a_file_opens_from_its_grant_and_saves_guarded_by_its_stamp() {
     assert_eq!(&*shown, "Saved");
 }
 
-/// Ctrl+O asks the interface's picker for a file (`05u` #40): the granted file opens in the same
-/// item through its grant, read with `Fetch` and shown; a picker closed without a choice changes
-/// nothing (C-99).
 #[test]
 fn ctrl_o_opens_the_file_the_user_picks() {
     use lince_content::bus::{Body, Envelope, Request};
@@ -601,9 +582,6 @@ fn ctrl_o_opens_the_file_the_user_picks() {
     );
 }
 
-/// An effect's source in the editor (stage DS-83): the check of the text it shows marks the lines
-/// with findings in the error colour and says the first under the text; a report for another text
-/// (an older revision) is dropped; a check that passed clears them.
 #[test]
 fn an_effects_check_marks_the_lines_of_the_text_it_checked() {
     use lince_components::editor::{FINDING, effect_doc};
@@ -689,8 +667,6 @@ fn an_effects_check_marks_the_lines_of_the_text_it_checked() {
     assert_eq!(status(&mut d), None);
 }
 
-/// A document of its own (no file) is saved by its owner: Ctrl+S sends `save-document` from the
-/// root with its key and text, and the owner's answer shows on the status line.
 #[test]
 fn ctrl_s_asks_the_owner_of_a_document_of_its_own_to_save_it() {
     use lince_components::editor::{
@@ -750,11 +726,6 @@ fn ctrl_s_asks_the_owner_of_a_document_of_its_own_to_save_it() {
     );
 }
 
-/// A file granted to the editor (a pick, or a drop onto it) passes the workspace's
-/// `GrantedFile` first. A file the workspace takes to another opener (the interface sends a
-/// `.ailuros` to the Ailuros Project opener) is not read here until its "Open as text" runs the
-/// kept opener; an ordinary `.txt` the workspace leaves alone is read at once. Without the
-/// extension, every file is read as before.
 #[test]
 fn a_project_granted_to_the_editor_is_offered_elsewhere_first_and_text_is_read_at_once() {
     use lince_components::editor::{AsText, GrantedFile};

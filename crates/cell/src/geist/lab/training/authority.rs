@@ -18,8 +18,6 @@ impl Resources {
     }
 }
 
-/// Own the cancellation signal before submitting the first block. Dropping
-/// the dispatch future cannot orphan a worker or leave the job registered.
 pub(super) struct Registration {
     key: String,
     runs: Arc<Mutex<Fields<Running>>>,

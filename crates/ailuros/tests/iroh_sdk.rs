@@ -78,11 +78,6 @@ fn exported_iroh_camera_links_and_preserves_the_enrollment_partition() {
     );
 }
 
-/// Ailuros 14, existing projects: "Verify that a C3 request cannot silently use it." Run after
-/// `exported_iroh_qualification_links_and_produces_guarded_images` on the S3's own worker, which
-/// leaves the ESP Rust toolchain `espup` installed there: `LINCE_S3_CARGO` names its `cargo`
-/// (`rustup which --toolchain esp-1.93.0.0 cargo`). Stated as a reviewed 1.93.0, it is still
-/// refused for every C3 job, before any job starts.
 #[test]
 #[ignore = "Requires the S3 worker's ESP Rust toolchain; LINCE_S3_CARGO names its cargo"]
 fn a_c3_request_refuses_the_s3_workers_own_toolchain() {

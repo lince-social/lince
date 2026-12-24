@@ -1,30 +1,3 @@
-//! The Files components' runs (`lince_files::runs`), carried out by the adapter (C-122, as
-//! `runs`): a folder listed, a path search, a change of files, a watch.
-//!
-//! **Every place is resolved inside its grant** (`05u` #40). A place is a grant's source and a
-//! path inside it; the grant's folder is opened as a capability (`lince_editor::files::Scope`, a
-//! `cap-std` directory), and everything below is reached through that directory, so a link that
-//! leads out of the folder is refused by the open itself. A granted folder that is no longer
-//! itself (replaced by a link to elsewhere) is refused, as the engine refuses it for reads and
-//! saves; a change of files needs a grant made for reading and writing.
-//!
-//! **A saved Command's runs** are the Cell's command host's (`transport::terminal::commands`):
-//! started and stopped there, its history and each run's journal followed through the host's own
-//! change notices — no polling. A run's output is parsed here, on the Cell's threads, into a
-//! terminal screen (`lince_components::terminal::Vt` into `lince_content::term::TermShared`),
-//! which the Command Castle shows: Content takes the rows that changed, once a frame.
-//!
-//! **Documents** (PDF, EPUB) are decoded by `lince_document` on one worker thread of their own,
-//! which holds the two documents used last and ends after a minute without work: what a document
-//! is and how tall a section is are runs; a strip of a section is a picture source
-//! (`doc::tile_source`) answered with the strip's PNG, so Content fetches a strip when it shows and
-//! lets it go when it does not. The file's bytes come through the engine's fetch, inside its grant.
-//!
-//! Blocking work runs on the runtime's blocking threads and ends when the run is stopped: the
-//! run's task is dropped at its await, which sets the work's flag, and the walk or the listing
-//! returns at its next entry. A watch holds the operating system's watches for exactly as long
-//! as its run is under way.
-
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -49,19 +22,14 @@ use crate::bus::{FetchId, MutationId, Progress, RecordId, Reply};
 const UNKNOWN: &str = "This file grant is unknown or was withdrawn";
 const OUTSIDE: &str = "The folder is outside what was granted";
 const READ_ONLY: &str = "This folder was granted for reading only";
-/// A large folder shows what was read so far this often.
 const PARTIAL_EVERY: Duration = Duration::from_millis(50);
 
-/// A place resolved inside its grant: the granted folder as a capability, the place's path
-/// under it, and whether the grant allows changes.
 struct Resolved {
     scope: Scope,
     path: PathBuf,
     writable: bool,
 }
 
-/// Resolves `at` (`file:<token>` or `file:<token>/<path>`) inside its grant, which must be a
-/// folder's.
 fn resolve(grants: &FileGrants, at: &str) -> Result<Resolved, String> {
     let (root, rel) = (place::root_of(at), place::rel_of(at));
     let token = root
@@ -91,7 +59,6 @@ fn resolve(grants: &FileGrants, at: &str) -> Result<Resolved, String> {
     })
 }
 
-/// [`resolve`], for a change of files.
 fn writable(grants: &FileGrants, at: &str) -> Result<Resolved, String> {
     let resolved = resolve(grants, at)?;
     if resolved.writable {
@@ -101,7 +68,6 @@ fn writable(grants: &FileGrants, at: &str) -> Result<Resolved, String> {
     }
 }
 
-/// Sets the flag of blocking work when the run that waits for it is dropped (stopped).
 struct Cancel(Arc<AtomicBool>);
 
 impl Drop for Cancel {
@@ -110,8 +76,6 @@ impl Drop for Cancel {
     }
 }
 
-/// Blocking work of a run, on the runtime's blocking threads; its flag is set when the run is
-/// stopped, and it then returns at its next check.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce(&AtomicBool) -> Result<T, String> + Send + 'static,
 ) -> Result<T, Arc<str>> {
@@ -124,8 +88,6 @@ async fn blocking<T: Send + 'static>(
     }
 }
 
-/// An entry as the components read it: its name, what it is, a file's size and when it last changed
-/// (the entry's own, never a link's target). A name that is not UTF-8 cannot be a place: left out.
 fn entry(e: &lince_editor::explorer::Entry) -> Option<Entry> {
     let name = e.path.file_name()?.to_str()?;
     let meta = std::fs::symlink_metadata(&e.path).ok();
@@ -143,7 +105,6 @@ fn entry(e: &lince_editor::explorer::Entry) -> Option<Entry> {
     })
 }
 
-/// Folders first, then by name.
 fn sort(entries: &mut [Entry]) {
     entries.sort_by(|a, b| {
         b.directory
@@ -152,7 +113,6 @@ fn sort(entries: &mut [Entry]) {
     });
 }
 
-/// A folder's entries; what was read so far is the run's partial result at most every 50 ms.
 fn list(
     grants: &FileGrants,
     dir: &str,
@@ -187,7 +147,6 @@ fn list(
     Ok(Listing { entries, truncated })
 }
 
-/// The entries under `roots` whose path contains `query`: at most 1,000 in all.
 fn search(
     grants: &FileGrants,
     roots: &[Arc<str>],
@@ -226,7 +185,6 @@ fn search(
     Ok(found)
 }
 
-/// A path under a granted folder as a path inside it.
 fn inside(scope: &Scope, path: &std::path::Path) -> Result<Arc<str>, String> {
     path.strip_prefix(&scope.path)
         .ok()
@@ -239,13 +197,10 @@ fn inside(scope: &Scope, path: &std::path::Path) -> Result<Arc<str>, String> {
 mod operations;
 pub(crate) use operations::prepare_change;
 
-/// One change of files, inside grants made for reading and writing.
 fn change(grants: &FileGrants, op: FileOp) -> Result<OpDone, String> {
     prepare_change(grants, op)?.commit()
 }
 
-/// A watch of `dirs`: each change the operating system reports becomes a [`Change`] in the run's
-/// mailbox. It never ends by itself: stopping the run drops the watches.
 async fn watch(grants: FileGrants, dirs: Vec<Arc<str>>, ctx: RunCtx) -> Outcome {
     let mailbox: Arc<Mailbox<Change>> = Arc::default();
     let reply = Reply::new(Arc::clone(&mailbox));
@@ -309,14 +264,11 @@ async fn watch(grants: FileGrants, dirs: Vec<Arc<str>>, ctx: RunCtx) -> Outcome 
     }
 }
 
-/// The Operation's catalogue (`lince_files::operation::CATALOGUE`, the palette's too) as
-/// the Protein the Cell watches: every Record's slug and head. `None` for another query.
 pub(super) fn catalogue(query: &str) -> Option<Arc<str>> {
     (query == lince_files::operation::CATALOGUE)
         .then(|| Arc::from(r#"{"source":"record","fields":["uid","head","slug"],"limit":null}"#))
 }
 
-/// What a saved Command's runs work with: the Cell's command host and engine, and the Command's uid.
 struct Commands {
     host: CommandHost,
     engine: Arc<engine::Engine>,
@@ -366,7 +318,6 @@ impl Commands {
         .map(|_| None)
     }
 
-    /// Text pasted into a run under way, as its input (the old run view's paste).
     async fn input(self, run: Arc<str>, text: Arc<str>) -> Outcome {
         self.request(Request::Input {
             command: self.command.clone(),
@@ -377,8 +328,6 @@ impl Commands {
         .map(|_| None)
     }
 
-    /// The Command's retained runs, again at each change the host reports; a history equal to
-    /// the one before is not sent.
     async fn history(self, ctx: RunCtx) -> Outcome {
         let mailbox: Arc<Mailbox<Vec<CommandRunInfo>>> = Arc::default();
         let reply = Reply::new(Arc::clone(&mailbox));
@@ -414,11 +363,6 @@ impl Commands {
         }
     }
 
-    /// A run's output read back: its journal into a terminal screen, steered by the component's
-    /// [`Playback`] — following (the whole journal, then what a run under way adds; how it
-    /// starts), or a page at a time ("From start", "Next output"). The screen and the playback
-    /// are the run's partial result from the first moment; the progress note says how the reading
-    /// stands. It goes on until it is stopped, so a finished run can be read again.
     async fn output(self, run: Arc<str>, ctx: RunCtx) -> Outcome {
         let blank = Cell::blank(
             lince_components::terminal::FG,
@@ -533,10 +477,8 @@ impl Commands {
     }
 }
 
-/// The screen a run's output starts with, until its journal says its size.
 const OUTPUT_SIZE: (u16, u16) = (80, 24);
 
-/// `bytes` as padded Base64 of the standard alphabet (what the command host's input reads).
 fn base64_encode(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -556,7 +498,6 @@ fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
-/// Base64 (the standard alphabet, padded or not) as bytes; what does not read is left out.
 fn base64(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut acc, mut bits) = (0u32, 0u32);
@@ -580,7 +521,6 @@ fn base64(text: &str) -> Vec<u8> {
     out
 }
 
-/// A new Command Record titled `head`; the reply names it as Content does.
 async fn command_new(
     engine: Arc<engine::Engine>,
     interner: Arc<std::sync::Mutex<Interner>>,
@@ -604,7 +544,6 @@ async fn command_new(
     Ok(Some(Reply::new(Created(id))))
 }
 
-/// Documents: one worker thread owns the open readers.
 mod docs {
     use std::sync::mpsc::{self, RecvTimeoutError};
     use std::sync::{Arc, Mutex, PoisonError};
@@ -612,14 +551,12 @@ mod docs {
 
     use lince_files::runs::{DocInfo, DocLayout};
 
-    /// What is asked of a document.
     pub enum Ask {
         Info,
         Layout {
             section: u32,
             width: u32,
         },
-        /// A strip, as a PNG.
         Tile {
             section: u32,
             width: u32,
@@ -637,19 +574,15 @@ mod docs {
         pub source: Arc<str>,
         pub ask: Ask,
         pub engine: Arc<engine::Engine>,
-        /// The Cell's runtime: the file's bytes are read through the engine's fetch on it.
         pub runtime: tokio::runtime::Handle,
         pub reply: tokio::sync::oneshot::Sender<Result<Answer, String>>,
     }
 
-    /// The documents kept open: the two used last.
     const OPEN: usize = 2;
-    /// The worker ends, and lets its documents go, after this long without work.
     const IDLE: Duration = Duration::from_secs(60);
 
     static WORKER: Mutex<Option<mpsc::Sender<Job>>> = Mutex::new(None);
 
-    /// Hands `job` to the worker, started when there is none.
     pub fn send(job: Job) {
         let mut worker = WORKER.lock().unwrap_or_else(PoisonError::into_inner);
         let job = match worker.as_ref() {
@@ -757,7 +690,6 @@ mod docs {
         })
     }
 
-    /// A strip's pixels as a PNG, packed fast: it is decoded once, on this machine.
     fn png(tile: &lince_document::Tile) -> Result<Vec<u8>, String> {
         use image::ImageEncoder;
         use image::codecs::png::{CompressionType, FilterType, PngEncoder};
@@ -774,7 +706,6 @@ mod docs {
     }
 }
 
-/// Asks the documents' worker, from the Cell's runtime.
 async fn ask_document(
     engine: Arc<engine::Engine>,
     source: Arc<str>,
@@ -813,7 +744,6 @@ async fn document_layout(
     }
 }
 
-/// The work of a Files run on files.
 fn work(run: FilesRun, grants: FileGrants, ctx: RunCtx) -> Work {
     match run {
         FilesRun::List { dir, ignored } => Box::pin(async move {
@@ -841,8 +771,6 @@ fn work(run: FilesRun, grants: FileGrants, ctx: RunCtx) -> Work {
 }
 
 impl super::Adapter {
-    /// Starts the run `spec` asks for when it is one of the Files components' (C-122): its own task,
-    /// never awaited here, so a Stop is never queued behind it. False for another component's spec.
     pub(super) fn files_run(
         &mut self,
         id: MutationId,
@@ -907,8 +835,6 @@ impl super::Adapter {
 }
 
 impl super::Adapter {
-    /// A document's strip (`doc::tile_source`) as its picture's bytes, in a fetch's turn; false
-    /// for another source.
     pub(super) fn files_fetch(&mut self, id: FetchId, source: &str) -> bool {
         let Some((section, width, index, document)) = doc::parse_tile(source) else {
             return false;
@@ -955,9 +881,6 @@ mod tests {
             .source("")
     }
 
-    /// A folder's entries come back sorted, folders first, without what `.gitignore` names and
-    /// without the trash; a place that leaves the grant, an unknown grant and a file's grant are
-    /// refused.
     #[test]
     fn a_granted_folder_lists_and_nothing_outside_it_does() {
         let dir = tempfile::tempdir().expect("a folder");
@@ -1047,8 +970,6 @@ mod tests {
         assert_eq!(catalogue("karma rules"), None);
     }
 
-    /// New entries, a rename, a move, a deletion and its undo, all inside a grant made for reading
-    /// and writing; nothing is overwritten.
     #[test]
     fn changes_of_files_stay_inside_their_grant() {
         let dir = tempfile::tempdir().expect("a folder");

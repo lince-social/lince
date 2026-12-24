@@ -1,12 +1,3 @@
-//! One message of the list (T11–T22, T13–T15, T67, T69–T75, T81, T82): the author when it changes
-//! from the message above, the body as Markdown with its Record links, an agent's plan, the
-//! content parts, a tool call with its transcript, "Edit" and "Delete", and its state.
-//!
-//! What a row shows is split by what it reads, so a change costs its part only: a streamed
-//! reply's body re-parses and rebuilds only the blocks that changed (keyed by block id, `05aa` A:
-//! "the last, still-open block of the reply is re-parsed"); parts, plan and tool call each follow
-//! their own field.
-
 use super::mentions;
 use super::parts::{self, Part};
 use super::{Row, St, TRANSCRIPT, unsubscribe};
@@ -26,18 +17,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 const UNREADABLE: &str = "Message contents are unavailable or use an unsupported format.";
-/// Characters of a text attachment shown (T72).
 const TEXT_PREVIEW: usize = 16_384;
-/// The widest picture preview (T72).
 const IMAGE_WIDTH: f32 = 480.0;
-/// The key of a body's last block, less its generation (no block id is this large in practice).
 const TAIL: u64 = u64::MAX;
-/// The widest a message runs in a thread shown alone, however wide its view.
 const READABLE: f32 = 720.0;
-/// An author's face in a thread shown alone.
 const FACE: f32 = 28.0;
 
-/// How message bodies look.
 fn markdown_look(w: &World) -> MdLook {
     MdLook {
         body: kit::text(kit::LEAD, kit::INK),
@@ -57,7 +42,6 @@ fn markdown_look(w: &World) -> MdLook {
     }
 }
 
-/// A row of the message list, bound to `index`.
 pub(super) fn row(
     w: &mut World,
     list: NodeIdx,
@@ -131,7 +115,6 @@ pub(super) fn row(
     row
 }
 
-/// A message sent and not yet confirmed (T37 changed): its text, its attached items, "Sending…".
 fn sending(w: &mut World, row: NodeIdx, id: u64, st: &Rc<St>) {
     let Some(x) = w.get(st.sending).into_iter().find(|x| x.id == id) else {
         return;
@@ -212,8 +195,6 @@ fn author(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &St)
     }
 }
 
-/// Only the short result is visible at rest. Opening the group uses the
-/// original messages so keyboard and pointer actions remain available.
 fn steps(
     w: &mut World,
     row: NodeIdx,
@@ -297,7 +278,6 @@ fn steps(
     });
 }
 
-/// Copy the original Markdown, including code fences, without opening an editor.
 fn copy_message(w: &mut World, st: &St, id: RecordId) -> bool {
     let text = st.text(w, id, st.f.body);
     if text.is_empty() {
@@ -307,7 +287,6 @@ fn copy_message(w: &mut World, st: &St, id: RecordId) -> bool {
     true
 }
 
-/// A confirmed message.
 fn message(
     w: &mut World,
     row: NodeIdx,
@@ -634,8 +613,6 @@ fn code_blocks(blocks: &[Block]) -> impl Iterator<Item = &Arc<str>> {
         .map(|b| &b.text)
 }
 
-/// The body (T13, T18–T20): Markdown, its blocks keyed by id; an editor holding the keyboard
-/// while "Edit" is on, with its save state.
 fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Block]>> {
     let blocks: Signal<Arc<[Block]>> = w.signal(Arc::from([]));
     let slot = w.node(
@@ -812,8 +789,6 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) -> Signal<Arc<[Bl
     blocks
 }
 
-/// The Records the body links to, as "Open {text}" (T13, T61): the `mentions` field names them
-/// in the order of the body's `record:` links.
 fn links(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
     let slot = w.node(
         row,
@@ -843,7 +818,6 @@ fn links(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
     });
 }
 
-/// An agent's plan (T14): "Agent plan · {state} · read-only", then "[Pending] Draft (Medium)".
 fn plan(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
     let slot = w.node(
         row,
@@ -906,7 +880,6 @@ fn capital(s: &str) -> String {
         .map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
 }
 
-/// The content parts (T15, T67, T69–T72).
 fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<Arc<str>>) {
     let slot = w.node(
         row,
@@ -1016,8 +989,6 @@ fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<A
     });
 }
 
-/// "Change status" (T67 changed): the new state shows at once; a refusal reverts it, with its
-/// reason in the message's note.
 #[allow(
     clippy::too_many_arguments,
     reason = "the part's place and where its refusal shows"
@@ -1046,8 +1017,6 @@ fn change_step(
     });
 }
 
-/// A question (T69): its prompt, "For {responder} · {state}", and while it waits the form with
-/// "Submit answers", "Decline" and "Cancel question" (shown at once, reverted on refusal).
 fn question(
     w: &mut World,
     slot: NodeIdx,
@@ -1152,13 +1121,10 @@ fn question(
     }
 }
 
-/// The source the Program's adapter reads part `index` of message `r` from (T71).
 pub fn attachment_source(r: RecordId, index: usize) -> String {
     format!("message-attachment:{r}:{index}")
 }
 
-/// An attachment (T70–T72): "{name} · {media type} · {bytes} bytes" with "Preview / play" and
-/// "Save attachment"; the preview reads its bytes by demand and lets them go when closed.
 #[allow(clippy::too_many_arguments, reason = "the part's fields")]
 fn attachment(
     w: &mut World,
@@ -1299,8 +1265,6 @@ fn attachment(
     });
 }
 
-/// "Save attachment" (T72): its bytes are read while the interface's picker asks for a new
-/// file; the section's picker handler writes them there ([`write_attachment`]).
 fn save_attachment(
     w: &mut World,
     st: &Rc<St>,
@@ -1320,7 +1284,6 @@ fn save_attachment(
     w.pick_file(st.item, FileMode::Create, FileScope::File, false);
 }
 
-/// Writes an attachment's fetched bytes to the granted file `target` (T72).
 pub(super) fn write_attachment(w: &mut World, fetch: u64, target: &str, status: Signal<Arc<str>>) {
     match w.untrack(|w| w.fetched(fetch)) {
         Some(Ok(bytes)) => {
@@ -1347,8 +1310,6 @@ pub(super) fn write_attachment(w: &mut World, fetch: u64, target: &str, status: 
     w.cancel_fetch(fetch);
 }
 
-/// A tool call (T73–T75): its status (default "working") and preview, and its transcript shown
-/// or hidden; open, the latest 256 entries arrive as row changes.
 fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, in_steps: bool) {
     let slot = w.node(
         row,
@@ -1481,8 +1442,6 @@ fn toggle_transcript(w: &mut World, st: &Rc<St>, r: RecordId, thread: RecordId) 
     w.set(st.transcripts, open);
 }
 
-/// An open transcript (T74, T75): "Loading transcript…", the latest 256 entries oldest first,
-/// "No output received yet." or "Transcript deleted or unavailable."; "Delete transcript thread".
 fn transcript(w: &mut World, body: NodeIdx, thread: RecordId, sub: SubId, st: &Rc<St>) {
     let s = st.clone();
     let status = w.node(

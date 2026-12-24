@@ -1,10 +1,3 @@
-//! The Draft work page (stage 106, Workspace 13.T05, D11.7, D13.11): fixture B50's door set taken
-//! off exactly (stage 063) and bound to its installation recipe, each item a draft Need or task
-//! (`crate::operations::drafts`). "Add a panel" places one more door panel: a refresh derives
-//! again only the panel's items and the draft difference shows. "Override paint to 2 L" sets a
-//! manual amount that the refresh keeps. The refresh begun on the old takeoff is held back as a
-//! late result: "Deliver the late result" is refused and changes nothing. "Accept brackets"
-//! accepts one draft, which no refresh rewrites.
 use std::{cell::RefCell, rc::Rc};
 
 use lince_content::{
@@ -29,7 +22,6 @@ pub struct Bench {
     set: DoorSet,
     takeoff: Takeoff,
     drafts: Option<Drafts>,
-    /// A refresh begun on an older takeoff, not yet delivered.
     late: Option<Refresh>,
     added: Vec<DocOp>,
     last: Option<Applied>,
@@ -58,7 +50,6 @@ impl Default for Bench {
 }
 
 impl Bench {
-    /// Takes the door set off again and begins a refresh from it.
     fn begin(&mut self) -> Option<Refresh> {
         if let Err(e) =
             self.takeoff
@@ -274,7 +265,6 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
 mod tests {
     use super::*;
 
-    /// The door set's item that hangs the panels.
     const HANG: usize = 0;
 
     fn line(b: &Bench, index: usize) -> String {

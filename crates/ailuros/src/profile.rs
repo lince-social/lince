@@ -1,18 +1,5 @@
 // non-lean-yet
 
-//! Board profiles for the Ailuros firmware targets.
-//!
-//! The ESP32-C3 is the RISC-V path: choose RISC-V wherever we choose the
-//! processor. Its core runs the `riscv32imc-unknown-none-elf` Rust target with
-//! a bare-metal board layer, so a builder can rebuild the whole controller
-//! from source.
-//!
-//! The ESP32-S3 is retained for compatibility only. The existing ESP-IDF C
-//! project and the qualified iroh camera board keep every rule they had, and
-//! `DEFAULT_BOARD` still names the S3 so nothing existing moves.
-//!
-//! A profile describes hardware, never a person or a credential.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{Result, configuration::CameraPins};
@@ -51,8 +38,6 @@ pub struct Camera {
     pub xclk_hz: u32,
 }
 
-/// The controllers Ailuros builds for. `BoardProfile::chip` keeps its `String`
-/// field so every stored profile still reads; it is validated against this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Chip {
@@ -63,7 +48,6 @@ pub enum Chip {
 }
 
 impl Chip {
-    /// The stored identifier, refusing anything the firmware cannot build.
     pub fn parse(chip: &str) -> Result<Self> {
         match chip {
             "esp32s3" => Ok(Self::Esp32S3),
@@ -81,7 +65,6 @@ impl Chip {
         }
     }
 
-    /// Supported minimum physical flash capacities, in MiB.
     pub fn flash_sizes(self) -> &'static [u32] {
         match self {
             Self::Esp32S3 => &[4, 8, 16, 32],
@@ -90,16 +73,12 @@ impl Chip {
     }
 }
 
-/// What the compiler must be told about the processor. `isa` is the
-/// instruction set the build may use; `target` is the Rust target triple.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Architecture {
     pub isa: &'static str,
     pub target: &'static str,
 }
 
-/// The C3 is the RISC-V path. The S3 keeps its Xtensa target so the existing
-/// ESP-IDF and iroh projects continue to build unchanged.
 pub fn architecture(chip: Chip) -> Architecture {
     match chip {
         Chip::Esp32C3 => Architecture {
@@ -114,7 +93,6 @@ pub fn architecture(chip: Chip) -> Architecture {
 }
 
 pub const DEFAULT_BOARD: &str = "esp32s3";
-/// The purchased RISC-V development board from 14.
 pub const C3_BOARD: &str = "esp32c3";
 
 pub fn catalog() -> Vec<(&'static str, &'static str)> {
@@ -139,7 +117,6 @@ pub fn builtin(id: &str) -> Result<BoardProfile> {
 }
 
 impl BoardProfile {
-    /// The validated controller for this profile.
     pub fn chip(&self) -> Result<Chip> {
         Chip::parse(&self.chip)
     }

@@ -1,5 +1,3 @@
-//! Agreement policies, review guards, and signed transitions.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -9,7 +7,6 @@ pub struct AgreementGuard {
     pub change_uid: Option<String>,
 }
 
-/// Signed movement between a party’s agreement levels.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferAgreementTransitionEvidence {
     pub action: String,
@@ -57,9 +54,6 @@ impl AgreementType {
     }
 }
 
-/// Check participation levels against the Transfer's aggregate agreement policy.
-///
-/// Levels of two or more count as committed. Dependency readiness is checked separately.
 pub fn policy_satisfied(agreement: AgreementType, pct: Option<u8>, party_levels: &[i64]) -> bool {
     match agreement {
         AgreementType::Individual | AgreementType::Dependency => true,

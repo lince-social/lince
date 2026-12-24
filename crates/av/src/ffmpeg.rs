@@ -1,29 +1,3 @@
-//! Standard video through an external FFmpeg (`05l` §2: "Other video files and URLs are played
-//! through an external FFmpeg, which must be installed", with a position from 0 to 86,400 s).
-//!
-//! ```text
-//! open      ffprobe once: the picture's displayed size (rotation and pixel shape applied), its
-//!           rate, the duration, whether there is sound. The largest size decoded is that size
-//!           fitted into the largest frame asked for, never larger than the product's
-//!           1920 × 1080; the size decoded is what the box it is shown in needs (MD-30).
-//! seek(at)  a new ffmpeg whose first frame is the one shown at `at` (-ss before -i: exact),
-//!           writing raw RGBx frames of that size at the picture's rate to a pipe. Its frame n
-//!           is shown from (k + n) / rate, k being the frame shown at `at`.
-//! resize    the box it is shown in changed. No frames flowing (paused, hidden, not started):
-//!           the next seek decodes at the new size. Frames flowing: a second ffmpeg starts at
-//!           the new size a few frames ahead; its first frame is read aside, and between two
-//!           frames, when the pictures reach it, it takes over. Never more than one extra.
-//! frame     the pipe read straight into the frame memory, without blocking: a frame that fits
-//!           the pipe in one read, a larger one in pipefuls; frames that are already over are
-//!           read and passed by.
-//! release   the process ends (nothing shows the stream); the next frame starts a new one at
-//!           the source's position.
-//! ```
-//!
-//! While nothing reads the pipe, `ffmpeg` blocks on it and uses no CPU. The pictures and the
-//! sound of one file are two processes, so the pictures can stop while the sound goes on.
-//! DECISIONS.md MD-9.
-
 use crate::error::Error;
 use crate::exchange::{Layout, MediaNs, PixelFormat, needed_side};
 use crate::player::Info;
@@ -36,18 +10,11 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// The largest frame the product shows.
 pub const MAX_SIZE: [u32; 2] = [1920, 1080];
-/// The highest picture rate decoded: the displays' focus is 60 Hz, and more frames than the
-/// display shows are decoded for nothing.
 pub const MAX_RATE: u32 = 60;
-/// The longest a position may be (the product's 86,400 s).
 pub const MAX_POSITION: MediaNs = 86_400_000_000_000;
-/// Behind by more than this, a new process started at the position is faster than reading
-/// every frame in between.
 const RESTART_GAP_NS: MediaNs = 2_000_000_000;
 
-/// What to play.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Input {
     File(PathBuf),
@@ -55,8 +22,6 @@ pub(crate) enum Input {
 }
 
 impl Input {
-    /// The input as `ffmpeg` and `ffprobe` take it. A file is named through the `file:`
-    /// protocol, so nothing in its name is read as another protocol or as an option.
     fn arg(&self) -> OsString {
         match self {
             Input::File(path) => {
@@ -68,8 +33,6 @@ impl Input {
         }
     }
 
-    /// Options before the input: a file may reach only files; an address gives up after 10 s
-    /// without data.
     fn guard(&self) -> &'static [&'static str] {
         match self {
             Input::File(_) => &["-protocol_whitelist", "file,crypto,data"],
@@ -78,12 +41,9 @@ impl Input {
     }
 }
 
-/// What `ffprobe` says about an input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Probe {
-    /// The picture as displayed (rotation and pixel shape applied); `None`: no picture.
     pub size: Option<[u32; 2]>,
-    /// The picture's rate as a fraction, at most [`MAX_RATE`].
     pub rate: [u32; 2],
     pub duration: Option<MediaNs>,
     pub sound: bool,
@@ -100,7 +60,6 @@ fn seconds(text: &str) -> Option<MediaNs> {
     (s.is_finite() && s > 0.0 && s < 1e7).then(|| (s * 1e9).round() as MediaNs)
 }
 
-/// Reads `ffprobe -of flat=s=_` output: the first picture stream and whether any stream is sound.
 pub(crate) fn parse_probe(text: &str) -> Probe {
     #[derive(Default)]
     struct Stream {
@@ -186,7 +145,6 @@ pub(crate) fn parse_probe(text: &str) -> Probe {
     }
 }
 
-/// `size` fitted into `limit` with its shape kept, never enlarged, each side at least 1.
 pub(crate) fn fit(size: [u32; 2], limit: [u32; 2]) -> [u32; 2] {
     let [w, h] = size.map(|v| u64::from(v.max(1)));
     let [lw, lh] = limit.map(|v| u64::from(v.max(1)));
@@ -200,7 +158,6 @@ pub(crate) fn fit(size: [u32; 2], limit: [u32; 2]) -> [u32; 2] {
     }
 }
 
-/// Asks `ffprobe` about `input`, giving it `patience` to answer.
 pub(crate) fn probe(input: &Input, patience: Duration) -> Result<Probe, Error> {
     let mut args: Vec<OsString> = ["-v", "error"].iter().map(OsString::from).collect();
     args.extend(input.guard().iter().map(OsString::from));
@@ -211,36 +168,26 @@ pub(crate) fn probe(input: &Input, patience: Duration) -> Result<Probe, Error> {
     Ok(parse_probe(&String::from_utf8_lossy(&text)))
 }
 
-/// A decoder at another size, started ahead of the pictures: it takes over between two frames.
 struct Next {
     process: Child,
     layout: Layout,
-    /// The index of the frame being read into `frame`.
     index: u64,
     frame: Vec<u8>,
     filled: usize,
-    /// Since when it has been asked for that frame.
     since: Ns,
 }
 
-/// A file or an address played through `ffmpeg`: its pictures.
 pub(crate) struct FfmpegEngine {
     input: Input,
     probe: Probe,
-    /// The largest frames: the picture fitted into the caller's limit and the product's.
     full: [u32; 2],
-    /// The layout of the frames the running decoder gives; the next decoder starts with it.
     layout: Layout,
     process: Option<Child>,
-    /// The index of the running decoder's first frame, and the frames read whole since.
     first: u64,
     produced: u64,
-    /// Bytes of the frame being read.
     filled: usize,
     next: Option<Next>,
-    /// The first frame of a decoder that took over, read while it waited: handed out first.
     handover: Option<Vec<u8>>,
-    /// How long a decoder asked for a frame may give nothing.
     patience: Ns,
 }
 
@@ -257,9 +204,6 @@ impl std::fmt::Debug for FfmpegEngine {
 }
 
 impl FfmpegEngine {
-    /// The pictures of `input`, which `probe` describes; `None` when it has none. No decoder
-    /// runs until a frame is wanted. `limit`: the largest frame to decode (the product's limit
-    /// applies besides). `patience`: how long a decoder at another size may take to start.
     pub fn open(
         input: Input,
         probe: Probe,
@@ -287,19 +231,15 @@ impl FfmpegEngine {
         }))
     }
 
-    /// When frame `n` of the running process begins.
     fn frame_time(&self, n: u64) -> MediaNs {
         self.time_of(self.first + n)
     }
 
-    /// When frame `index` of the media begins.
     fn time_of(&self, index: u64) -> MediaNs {
         let [num, den] = self.probe.rate;
         (u128::from(index) * u128::from(den) * 1_000_000_000 / u128::from(num)) as MediaNs
     }
 
-    /// The frames a box of `shown` device px needs: the picture at the step its longer side
-    /// needs, never more than its largest; all of it when the box is not known.
     fn layout_for(&self, shown: Option<[u32; 2]>) -> Option<Layout> {
         let [w, h] = match shown {
             Some(shown) => {
@@ -311,7 +251,6 @@ impl FfmpegEngine {
         Layout::new(w, h, PixelFormat::Rgbx8)
     }
 
-    /// Starts a decoder whose first frame is frame `index` of the media, at `layout`.
     fn spawn(&self, index: u64, layout: Layout) -> Result<Child, Error> {
         let [w, h] = layout.size();
         let [num, den] = self.probe.rate;
@@ -376,8 +315,6 @@ impl FfmpegEngine {
         Ok(child)
     }
 
-    /// Starts a decoder whose first frame is the one shown at `at`, at the layout in use. A
-    /// change-over under way is given up.
     fn start_at(&mut self, at: MediaNs) -> Result<(), Error> {
         (self.process, self.next, self.handover) = (None, None, None);
         let at = at.clamp(0, MAX_POSITION);
@@ -388,7 +325,6 @@ impl FfmpegEngine {
         Ok(())
     }
 
-    /// The decoder's output ended.
     fn ended(&mut self) -> Result<Step, Error> {
         self.next = None;
         let Some(mut process) = self.process.take() else {
@@ -412,9 +348,6 @@ impl FfmpegEngine {
         })
     }
 
-    /// Between two frames: a decoder at another size whose frame is in takes over when that
-    /// frame is the one the running decoder gives next. `true`: it did, and the frames are of
-    /// its layout from the next one on.
     fn change_over(&mut self) -> bool {
         let upcoming = self.first + self.produced;
         if !self
@@ -603,32 +536,21 @@ impl Engine for FfmpegEngine {
     }
 }
 
-/// What the sound decoder did when asked for more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pumped {
-    /// Its pipe is empty: more comes when its descriptor is readable. `wrote`: some sound was
-    /// written first.
     Wait { wrote: bool },
-    /// The voice has no room.
     Full,
-    /// The sound is over: `at` is where on the source's timeline.
     End { at: MediaNs },
 }
 
-/// Bytes of a frame of sound in the pipe: two `f32`.
 const FRAME_BYTES: usize = 8;
 
-/// A file's or an address's sound through a second `ffmpeg` (so the pictures can stop while the
-/// sound goes on): interleaved stereo `f32` at the mixer's rate, read from its pipe without
-/// blocking, straight into the voice.
 pub(crate) struct FfmpegSound {
     input: Input,
     process: Option<Child>,
-    /// Bytes read and not yet written: at most one buffer, and the end of a frame cut by a read.
     bytes: Vec<u8>,
     filled: usize,
     samples: Vec<f32>,
-    /// Where the running process started, and the frames it has given.
     start: MediaNs,
     frames: u64,
 }
@@ -656,7 +578,6 @@ impl FfmpegSound {
         }
     }
 
-    /// Starts a decoder whose first sample is the one heard at `at`.
     pub fn start_at(&mut self, at: MediaNs) -> Result<(), Error> {
         self.process = None;
         let at = at.clamp(0, MAX_POSITION);
@@ -700,14 +621,11 @@ impl FfmpegSound {
         Ok(())
     }
 
-    /// Where the sound given so far ends on the source's timeline.
     fn given(&self) -> MediaNs {
         self.start
             + (u128::from(self.frames) * 1_000_000_000 / u128::from(crate::audio::RATE)) as MediaNs
     }
 
-    /// Moves what the decoder has written into `voice`, as much as there is and as it has room
-    /// for.
     pub fn pump(&mut self, voice: &mut crate::audio::VoiceWriter) -> Result<Pumped, Error> {
         let mut wrote = false;
         loop {
@@ -760,7 +678,6 @@ impl FfmpegSound {
         }
     }
 
-    /// Readable when [`FfmpegSound::pump`] can go on after [`Pumped::Wait`].
     pub fn fd(&self) -> Option<BorrowedFd<'_>> {
         self.process.as_ref().map(|p| p.out.as_fd())
     }

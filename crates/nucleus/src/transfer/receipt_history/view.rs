@@ -1,5 +1,3 @@
-//! Merge multiple proof copies while retaining conflicting outcomes and correction heads.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
@@ -32,7 +30,6 @@ pub struct View {
     pub slots: Vec<Slot>,
 }
 
-/// Combine proof copies by outcome and retain competing correction heads.
 pub fn merge(copies: Vec<Copy>) -> View {
     let mut persons: BTreeMap<ApprovalRole, BTreeSet<String>> = BTreeMap::new();
     let mut grouped: BTreeMap<CanonicalHash, Vec<Copy>> = BTreeMap::new();

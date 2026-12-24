@@ -1,6 +1,3 @@
-//! A project keeps sealed products and durable material postings in one
-//! generation. The optional journal bridge stores exact editable placements
-//! in the user's model. The journal receipt decides both owners' recovery.
 use super::{
     Candidate, Digest, Origin, Part, Reply, Request, Selection, World, digest, execute, run,
 };
@@ -40,8 +37,6 @@ struct Evidence {
     grant_epoch: u64,
 }
 
-/// Process-local proof that a sealed worker produced these exact bytes.
-/// Reopening serialized evidence requires dispatching a fresh replay.
 pub struct Verified(Candidate);
 
 impl Candidate {
@@ -120,8 +115,6 @@ impl Verified {
 }
 
 impl Reply {
-    /// Close the worker trust boundary before enabling Keep. Raw camera
-    /// frames, provider credentials and pending network work are not saved.
     pub fn prepare(&self, original: &Request) -> Result<Vec<u8>, String> {
         if self.source != digest(original)? {
             return Err("project input changed".into());
@@ -246,8 +239,6 @@ impl Reply {
     }
 }
 
-/// Local confirmation object. Model operations and host boundaries are held
-/// privately, so editing serialized worker output cannot grant journal access.
 pub struct NativeReview {
     base: Revision,
     seen: u64,
@@ -260,8 +251,6 @@ impl NativeReview {
     pub fn operations(&self) -> &[DocOp] {
         &self.edit.ops
     }
-    /// Hash the exact journal payload used for persistence and replay. This
-    /// deliberately excludes the future confirmation ticket.
     pub fn operations_digest(&self) -> Digest {
         *blake3::hash(&self.proposal.products[&Product::Journal]).as_bytes()
     }
@@ -306,9 +295,6 @@ impl NativeReview {
         })
     }
 
-    /// Layer edits join the normal design journal and use the normal undo
-    /// protocol. No private simulation is silently republished after a change
-    /// to the geometry on which it was based.
     pub fn layer<S: Storage, C: Chunks>(
         branch: &Branch<'_>, store: &ModelStore<S, C>, parent: Option<Digest>,
         actor: Digest, transaction: Digest, pin: Digest, ops: Vec<DocOp>,
@@ -332,8 +318,6 @@ impl NativeReview {
         }, store, ops)
     }
 
-    /// Undo is also a new two-owner decision. The exact current native
-    /// receipt guards against an intervening edit, including an ABA change.
     pub fn undo<S: Storage, C: Chunks>(
         branch: &Branch<'_>,
         store: &ModelStore<S, C>,
@@ -455,9 +439,6 @@ fn depth(w: &World, p: &Part) -> usize {
 }
 
 impl Reply {
-    /// Turn the validated private parts into editable, named block histories,
-    /// retaining stable slot identities through replacement. Existing native
-    /// selections remain with their original document owners.
     pub fn review_model<S: Storage, C: Chunks>(
         &self,
         original: &Request,
@@ -483,9 +464,6 @@ impl Reply {
         )
     }
 
-    /// Include translations of the selected existing placements or nested
-    /// occurrences. The host retains the keys and verifies its current write
-    /// scope, including any dependent parts, in NativeReview::keep.
     pub fn review_selection<S: Storage, C: Chunks>(
         &self,
         original: &Request,

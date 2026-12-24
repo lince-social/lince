@@ -1,5 +1,3 @@
-//! Role, user, and permission catalog reads.
-
 use crate::ProteinError;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

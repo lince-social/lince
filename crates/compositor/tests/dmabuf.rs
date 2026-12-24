@@ -1,7 +1,3 @@
-//! linux-dmabuf v4: the feedback carries exactly the Stage's verified formats and main device;
-//! buffers in those formats are accepted and described plainly; others fail; the feedback can be
-//! replaced at run time. Memfds stand in for GPU buffers (the compositor never touches the pixels).
-
 mod common;
 
 use std::collections::BTreeMap;
@@ -28,7 +24,6 @@ fn config() -> Config {
     }
 }
 
-/// Reads the feedback's format table: (fourcc, modifier) pairs.
 fn format_table(c: &Client) -> Vec<(u32, u64)> {
     let (fd, size) = c.state.fb_format_table.as_ref().expect("format table");
     let mut buf = vec![0u8; *size as usize];

@@ -1,5 +1,3 @@
-//! Only the detached native queue runs here. Its receiver is this fixture,
-//! with no updater, executable, network worker or exit hook.
 use super::*;
 use ::store::{records,sync_activity};
 use cell::information::{Availability,Information,InformationChannel,UpdateCommand,UpdatePhase,UpdateStatus};

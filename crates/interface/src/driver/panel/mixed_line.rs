@@ -1,8 +1,3 @@
-//! Stage 120: analog and digital parts on one clock, the `lince-mixed-signal` evaluator's
-//! replay fixture shown with its independent references. An open-drain driver releases a line
-//! held by a 1 kΩ pull-up at 5 V; two push-pull drivers contend; a discharged 1 µF line rises
-//! through the pull-up to the receiver's 2.5 V threshold, where two drain commands arrive at the
-//! same instant: the crossing and the edges keep one order, also when replayed from a snapshot.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -95,7 +90,6 @@ fn circuit(m: BusModel) -> Result<Circuit, String> {
     Circuit::new(EVALUATOR, NATIVE_DIALECT, m).map_err(|e| format!("{e:?}"))
 }
 
-/// The inputs a circuit's trace holds, in its order.
 fn order(c: &Circuit) -> Vec<String> {
     c.trace()
         .iter()

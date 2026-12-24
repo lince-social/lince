@@ -1,27 +1,3 @@
-//! Item controls' 3D and placement rows, as the old Item controls showed them at the top of the
-//! panel (`topology/ui.rs`, `terrain/editor.rs`'s `item_controls`, `appearance/ui.rs`):
-//!
-//! - **"Follow slope: on / off"** (not for an Area): the Stage's `FOLLOW_SLOPE_TOGGLE`. For a
-//!   drawn Area, the old binding's buttons in its place: "Bind Area to camera" and "Detach Area
-//!   binding" (the Stage's `CAMERA_BIND` / `CAMERA_UNBIND`), "Edit Area binding" (the Areas tab).
-//! - **The readout** "W × H × D" over "World pinned / Unpinned · Fixed depth".
-//! - **The depth field and "Set depth"**, then one wrapping row of small buttons: "World pin"
-//!   (the Stage's `WORLD_PIN_TOGGLE`), "Reset depth", "Width −" … "Height +" (the Stage's size
-//!   steps), "Depth −" / "+", "X −" … "Z +" (the old Y is the height, Z the canvas's y), "Rotate
-//!   X", "Rotate Y" (about the vertical), "Rotate Z".
-//! - **"Material and attached light"**: its status (the light's driver, a local texture's state),
-//!   the old buttons ("Next light driver" last) and fields, then the old local texture rows:
-//!   "Browse texture…" (the interface's picker, for the edit panel: no path is typed or shown,
-//!   the chosen file's name stands where the old path field was), "Import texture", "Retry
-//!   missing texture", the library's credits, and the limits.
-//! - **"Room and local placement"**: for a Room, its name, its anchors ("Add floor proxy" …),
-//!   "Reset room placement" and its ambient light; for a Room's member, its anchor role, its place
-//!   in the Room's frame and "Detach from room"; for any other element, "Make this Sand a room".
-//!
-//! The flags come from the Stage (`ItemControls::placement`); depth, position, orientation, material
-//! and light are the saved scene's, read and changed through the Program's
-//! `lince_component_hosts::ItemPlacement` (none installed: only the Stage's rows show).
-
 use super::ItemControls;
 use super::Subject;
 use crate::areas::Areas;
@@ -38,41 +14,32 @@ use lince_controls::look::{self, INK, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The old steps: a move 20 units, a depth step 10, a turn an eighth of a circle.
 pub const MOVE_STEP: f64 = 20.0;
 pub const DEPTH_STEP: f64 = 10.0;
 pub const TURN: f64 = std::f64::consts::FRAC_PI_4;
-/// The old buttons' padding and the gaps of their wrapping row.
 const PAD: f32 = 6.0;
 const GAP: f32 = 4.0;
-/// The old section heading, its status and its note.
 const HEADING: f32 = 15.0;
 const NOTE: f32 = 12.0;
-/// The old fields: at least 32 high, at most 160 characters.
 const FIELD_H: f32 = 32.0;
 const FIELD_CHARS: usize = 160;
 
 pub const MATERIAL: &str = "Material and attached light";
 pub const ROOM: &str = "Room and local placement";
-/// The old Area binding's buttons (a drawn Area's, in place of "Follow slope").
 pub const BIND: &str = "Bind Area to camera";
 pub const DETACH: &str = "Detach Area binding";
 pub const EDIT_BINDING: &str = "Edit Area binding";
 pub const LIMITS: &str = "Limits: 64 material surfaces, 8 lights, 2 shadow lights; shadow maps share the highest active quality. Drivers use this Sand's shader task/progress mapping. Text stays unlit.";
-/// The old local texture rows.
 pub const TEXTURE: &str = "Local texture (PNG / JPEG / WebP, ≤8 MiB)";
 pub const BROWSE: &str = "Browse texture…";
 pub const IMPORT: &str = "Import texture";
 pub const RETRY: &str = "Retry missing texture";
-/// The library the local texture rows credit, as the old did (Bevy, the old engine, is not used).
 pub const CREDITS: &[(&str, &str, &str)] = &[(
     "Image",
     "The image-rs developers",
     include_str!("../../licenses/image-MIT.txt"),
 )];
 
-/// An old Item controls button: the panel background in the control border, 6 px inside, a
-/// 13 px label.
 fn small(w: &mut World, parent: NodeIdx, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let n = w.label(
         parent,
@@ -85,7 +52,6 @@ fn small(w: &mut World, parent: NodeIdx, name: &str, f: impl Fn(&mut World) + 's
     n
 }
 
-/// The section for element `item` under `page`.
 pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, item: ItemId) {
     let host = w.ext::<ItemPlacement>().map(|h| (*h).clone());
     let area = w.ext::<Areas>().is_some_and(|a| a.entry(item).is_some());
@@ -192,7 +158,6 @@ pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, item: ItemId)
     rooms(w, col, &host, item);
 }
 
-/// The old wrapping row of steps.
 fn steps(w: &mut World, col: NodeIdx, host: Option<&ItemPlacement>, item: ItemId) {
     let row = w.node(
         col,
@@ -238,7 +203,6 @@ fn steps(w: &mut World, col: NodeIdx, host: Option<&ItemPlacement>, item: ItemId
     }
 }
 
-/// Numbers separated by commas or spaces, exactly `n` of them (the old `number_list`).
 fn numbers(s: &str, n: usize) -> Result<Vec<f64>, Arc<str>> {
     let v = s
         .split([',', ' '])
@@ -259,7 +223,6 @@ fn list<T: ToString>(v: &[T]) -> String {
         .join(", ")
 }
 
-/// The old status lines.
 fn status(f: Option<&ItemFacts>) -> String {
     let m = f.and_then(|f| f.material.as_ref());
     let l = f.and_then(|f| f.light.as_ref());
@@ -289,8 +252,6 @@ fn status(f: Option<&ItemFacts>) -> String {
     text
 }
 
-/// "Material and attached light": the status, the old buttons, the fields and "Apply", the local
-/// texture rows (the picker asked for `requester`, the edit panel) and the limits.
 fn appearance(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, requester: ItemId) {
     look::label(w, col, HEADING, INK, MATERIAL);
     let facts = host.facts;
@@ -348,9 +309,6 @@ fn appearance(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, r
     look::paragraph(w, col, NOTE, INK, LIMITS);
 }
 
-/// The old local texture rows: the picture is chosen through the interface's picker (a grant,
-/// never a path), its name shown where the old path field was; "Import texture" makes it the
-/// element's material's texture, "Retry missing texture" loads it again; the credits.
 fn texture(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, requester: ItemId) {
     look::label(w, col, SMALL, INK, TEXTURE);
     let chosen = w.signal(None::<(Arc<str>, Arc<str>)>);
@@ -409,8 +367,6 @@ fn texture(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, requ
     credits(w, col, CREDITS);
 }
 
-/// The old "Licenses" of a panel (`sand_panel::credits`): a button that shows one card per
-/// library, 240 high (its name and "+"; pressed, its authors and licence).
 fn credits(
     w: &mut World,
     col: NodeIdx,
@@ -574,13 +530,10 @@ fn fields_of(
     });
 }
 
-/// A number as the old fields showed it, to a thousandth (no "-0").
 fn shown(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0 + 0.0
 }
 
-/// "Room and local placement": the rows of the element as a Room, as a Room's member, or made a
-/// Room, built again when the scene's Room changes (the old `rooms::controls`).
 fn rooms(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
     look::label(w, col, SMALL, INK, ROOM);
     let facts = host.facts;
@@ -605,7 +558,6 @@ fn rooms(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
     });
 }
 
-/// The old room parents: "Parent to" a Room of the workspace, "Align with" one of its anchors.
 fn room_parents(
     w: &mut World,
     col: NodeIdx,
@@ -658,7 +610,6 @@ fn room_parents(
     }
 }
 
-/// Room parents a page.
 const PARENTS_PAGE: usize = 8;
 
 fn room_rows(

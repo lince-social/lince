@@ -1,12 +1,6 @@
-//! The Records the list names. The order is a list of Record uids; what each is — its title, its
-//! rule, why it does not read — is found among the rule Records the Program read: those of the
-//! saved order first, then the others. A uid found in neither is still loading, or names no
-//! opening-rule Record.
-
 use super::model::{RuleRow, RuleState, Rules};
 use std::sync::Arc;
 
-/// The rule Record `uid` names.
 pub fn resolve<'a>(rules: &'a Rules, uid: &str) -> Option<&'a RuleRow> {
     rules
         .listed
@@ -15,17 +9,14 @@ pub fn resolve<'a>(rules: &'a Rules, uid: &str) -> Option<&'a RuleRow> {
         .find(|row| &*row.uid == uid)
 }
 
-/// What the Record `uid` names holds; loading when it is not among the rule Records read.
 pub fn state(rules: &Rules, uid: &str) -> RuleState {
     resolve(rules, uid).map_or(RuleState::Loading, |row| row.state.clone())
 }
 
-/// The title of the Record `uid` names; its uid until it is read.
 pub fn title(rules: &Rules, uid: &Arc<str>) -> Arc<str> {
     resolve(rules, uid).map_or_else(|| uid.clone(), |row| row.title.clone())
 }
 
-/// The rule Records the draft `order` does not name, as (uid, title): what "Add" offers.
 pub fn addable(rules: &Rules, order: &[Arc<str>]) -> Vec<(Arc<str>, Arc<str>)> {
     let mut found: Vec<(Arc<str>, Arc<str>)> = Vec::new();
     for row in rules.unlisted.iter().chain(&rules.listed) {

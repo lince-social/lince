@@ -1,4 +1,3 @@
-//! Process-wide physical devices shared by the media components and Fiote.
 use lince_av::audio::{Audio, AudioEvent};
 use lince_av::camera::Cameras;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};

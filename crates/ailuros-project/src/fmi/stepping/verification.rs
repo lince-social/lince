@@ -1,13 +1,8 @@
-//! A successful get followed by a no-op set proves nothing. Move the
-//! clock, restore it, and compare the full exposed boundary. Portable
-//! capture also crosses a worker lifetime with no shared handles.
 use super::{Binding, Capture, Causality, Fmu, Host, HostError, Run, Time, clock, read, same};
 use crate::session::sha256_hex;
 
 pub(super) const MAX_STATE: usize = (1 << 20) - 4096;
 
-/// Made only by closing a probe worker. A caller cannot synthesize the
-/// evidence with metadata flags or pass a process-local state number.
 pub struct RuntimeProbe {
     key: String,
     advanced: Vec<f64>,

@@ -1,14 +1,3 @@
-//! Stage 119's completion check: an experiment saved on revision 1 of an RC low-pass (5 V supply,
-//! 2.2 kΩ, 1 µF) holds the supply at 0 V (an override), steps it to 5 V at 0.1 ms (the input
-//! timeline), records the capacitor every 10 µs to 4.1 ms and sweeps the resistor over 470 Ω,
-//! 1 kΩ, 2.2 kΩ and 4.7 kΩ. Every run is checked against the analytic step response
-//! 5 V × (1 − exp(−(t − 0.1 ms)/RC)). Three assertions, written from the design's specification
-//! and not from any run, tell the candidates apart: half the step 0.693 ms after it (± 20 µs),
-//! 3.161 V 1 ms after it (± 5 mV), and between 4.7 V and 5 V from 3 ms after it. Only 1 kΩ meets
-//! all three; it is adopted as revision 2. The experiment is saved, reopened and run again to the
-//! same samples, verdicts and digest; budgets, incomplete records and unsupported observations
-//! are reported, and an experiment past its limits is refused before it runs.
-
 use lince_network_instruments::Probe;
 use lince_network_instruments::experiment::{
     Assertion, Change, Experiment, Limits, Override, Parameter, Refusal, Revision, Stop, Sweep,
@@ -19,12 +8,10 @@ use lince_network_instruments::{Edge, Fault};
 
 const FARADS: f64 = 1e-6;
 const SUPPLY: f64 = 5.;
-/// When the supply steps from 0 V to 5 V.
 const STEP_NS: u64 = 100_000;
 const PERIOD: u64 = 10_000;
 const STOP: u64 = 4_100_000;
 const SWEEP: [f64; 4] = [470., 1000., 2200., 4700.];
-/// The base design's resistor: too slow.
 const BASE_OHMS: f64 = 2200.;
 
 fn rc(ohms: f64) -> Revision {
@@ -58,8 +45,6 @@ fn rc(ohms: f64) -> Revision {
     }
 }
 
-/// The specification's assertions, as numbers: the crossing of half the step at τ·ln 2 after
-/// it for τ = 1 ms, the value one τ after it, and the band it must be settled in from 3 ms after.
 fn assertions() -> Vec<Assertion> {
     vec![
         Assertion::Crosses {
@@ -111,7 +96,6 @@ fn experiment(circuit: &Revision) -> Experiment {
     e
 }
 
-/// The analytic step response at `t_ns`.
 fn analytic(ohms: f64, t_ns: u64) -> f64 {
     if t_ns <= STEP_NS {
         return 0.;
@@ -120,7 +104,6 @@ fn analytic(ohms: f64, t_ns: u64) -> f64 {
     SUPPLY * (1. - (-t / (ohms * FARADS)).exp())
 }
 
-/// When the analytic response rises through `level`.
 fn analytic_crossing_ns(ohms: f64, level: f64) -> f64 {
     STEP_NS as f64 + ohms * FARADS * (SUPPLY / (SUPPLY - level)).ln() * 1e9
 }
@@ -129,7 +112,6 @@ fn words(verdicts: &[Verdict]) -> Vec<&'static str> {
     verdicts.iter().map(|v| v.word()).collect()
 }
 
-/// The verdicts the specification gives each candidate.
 const EXPECTED: [[&str; 3]; 4] = [
     ["fail", "fail", "pass"],
     ["pass", "pass", "pass"],
@@ -494,8 +476,6 @@ fn a_saved_experiment_with_every_kind_of_line_reads_back_exactly() {
     }
 }
 
-/// One trial of the 1 kΩ design with an injected fault on its resistor, on the specification's
-/// assertions, without the sweep.
 fn trial(circuit: &Revision, ohms: Option<f64>) -> Experiment {
     let mut e = experiment(circuit);
     e.sweep = None;

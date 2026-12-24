@@ -9,22 +9,10 @@ const PAGE_SIZE: usize = 50;
 const TRANSPORT_SCAN_PAGES: usize = 100;
 const RESPONSE_PAYLOAD_LIMIT: usize = MAX_FRAME_BYTES - 1024;
 
-/// Searches active announcements in the local cache.
-///
-/// # Errors
-///
-/// Returns an error for invalid transport filters, a scan past the search budget,
-/// or a read or decoding failure.
 pub async fn search(pool: &SqlitePool, query: &Search, now: i64) -> Result<Vec<Value>, StoreError> {
     search_scoped(pool, query, now, None).await
 }
 
-/// Searches announcements visible to a public host and identifies that host as their source.
-///
-/// # Errors
-///
-/// Returns an error for invalid transport filters, a scan past the search budget,
-/// or a read or decoding failure.
 pub async fn search_public(
     pool: &SqlitePool,
     query: &Search,

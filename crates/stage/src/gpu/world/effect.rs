@@ -1,18 +1,3 @@
-//! F5's effect slices on the GPU (`04c` C8; the 3D workstream's DW-27, DW-28): a program's
-//! pipeline — the World's tile program (`lince_world::effect::program`, W-77) for an effect image
-//! in [`OVER_FORMAT`], its tile's inputs as immediates, no descriptor set —, an effect view's ring
-//! of two images (made on the effects worker, placed in the scene's texture array on the Stage
-//! thread), and what a slice records into an image: its start, its tiles, its finish. The Stage's
-//! scheduler (`stage/spatial/effect.rs`) submits slices on render's DR-80.
-//!
-//! ```text
-//! a slice (its own submission, after a frame's or alone):
-//!   per image it starts:   UNDEFINED → COLOR_ATTACHMENT (after the frames that sampled it as
-//!                          the front image, earlier on the one queue)
-//!   per tile:              the program over the tile's pixels (the scissor), the rest kept
-//!   per image it finishes: COLOR_ATTACHMENT → SHADER_READ_ONLY (the frames after it sample it)
-//! ```
-
 use super::{LayerImage, OVER_FORMAT, create_pass, layer_image, world_mapped};
 use crate::gpu::device::DeviceShared;
 use crate::gpu::{Gpu, GpuError, GpuResult, VkCtx};
@@ -22,16 +7,12 @@ use lince_world::effect::{EffectTileGpu, TILE_FRAGMENT, TILE_VERTEX};
 use lince_world::shaders::{Blend, Cull, PassDesc, Topology};
 use std::sync::Arc;
 
-/// A mesh effect's picture drawn by the GPU (render's DR-117; gated: `mesh-motion`).
 mod mesh;
 pub(crate) use mesh::mesh_tiles;
 
-/// The two images of an effect view's ring (`04c` C8), made on the effects worker: mapped and given
-/// their pages there on an integrated GPU (DW-26's reason), device-only on a discrete one.
 pub struct EffectRingMemory {
     images: [LayerImage; 2],
     size: [u32; 2],
-    /// The depth image a mesh picture's tiles test against (`with_depth`; DR-117).
     depth: Option<LayerImage>,
 }
 
@@ -44,9 +25,6 @@ impl std::fmt::Debug for EffectRingMemory {
 }
 
 impl EffectRingMemory {
-    /// Two `w × h` images in the `over` format (premultiplied RGBA8), rendered by tiles and sampled:
-    /// as written by a Surface prim (the scene blends in encoded space), or decoded from sRGB for a
-    /// world material (`srgb`: the world's lighting is linear, DW-31).
     pub fn new(gpu: &Gpu, w: u32, h: u32, srgb: bool) -> GpuResult<EffectRingMemory> {
         let (w, h) = (w.max(1), h.max(1));
         let mapped = world_mapped(gpu).1;
@@ -67,8 +45,6 @@ impl EffectRingMemory {
         })
     }
 
-    /// The ring with a depth image of its size, for a mesh picture's tiles (DR-117; gated:
-    /// `mesh-motion`): one for both images, slices drawing one at a time.
     pub fn with_depth(mut self, gpu: &Gpu) -> GpuResult<EffectRingMemory> {
         self.depth = Some(mesh::depth_image(gpu, self.size[0], self.size[1])?);
         Ok(self)
@@ -78,19 +54,15 @@ impl EffectRingMemory {
         self.size
     }
 
-    /// Bytes of the two images, about (measurements).
     pub fn bytes(&self) -> u64 {
         2 * u64::from(self.size[0]) * u64::from(self.size[1]) * 4
     }
 }
 
-/// An effect view's ring on the Stage thread: its two images, each named by a slot of the scene's
-/// texture array. Retired past the last frame that sampled it and the last slice that drew it.
 pub struct EffectRing {
     images: [LayerImage; 2],
     pub size: [u32; 2],
     pub tex: [u32; 2],
-    /// A mesh picture's depth image (DR-117), sampled by nothing.
     depth: Option<LayerImage>,
 }
 
@@ -104,7 +76,6 @@ impl std::fmt::Debug for EffectRing {
 }
 
 impl EffectRing {
-    /// The ring whose images the worker made, placed in the scene's texture array.
     pub fn from_memory(
         textures: &mut crate::gpu::TextureSet,
         mem: EffectRingMemory,
@@ -129,22 +100,18 @@ impl EffectRing {
         })
     }
 
-    /// The view tiles render image `i` through.
     pub(crate) fn attach(&self, i: usize) -> vk::ImageView {
         self.images[i & 1].attach
     }
 
-    /// The view frames sample image `i` through (a world material's texture slot, DW-31).
     pub(crate) fn sample(&self, i: usize) -> vk::ImageView {
         self.images[i & 1].sample
     }
 
-    /// Image `i` (tests read it back).
     pub(crate) fn image(&self, i: usize) -> vk::Image {
         self.images[i & 1].image
     }
 
-    /// Bytes of the two images, about (measurements).
     pub fn bytes(&self) -> u64 {
         2 * u64::from(self.size[0]) * u64::from(self.size[1]) * 4
     }
@@ -158,10 +125,6 @@ const COLOUR: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     layer_count: 1,
 };
 
-/// A slice starts drawing into image `i` of `ring`: it becomes a colour attachment, after the
-/// frames earlier on the queue that sampled it — what it held kept (`keep`: an image whose earlier
-/// tiles an earlier slice drew, left shader-readable) or discarded (its first tile: every tile is
-/// drawn again).
 pub(crate) fn effect_begin(
     dev: &ash::Device,
     cb: vk::CommandBuffer,
@@ -190,9 +153,6 @@ pub(crate) fn effect_begin(
     };
 }
 
-/// A slice is done with image `i` of `ring` (every slice that drew into an image leaves it so, its
-/// last tile or not: a set that names it — a world material's texture slot — finds it
-/// shader-readable whenever a frame runs): the frames after it may sample it.
 pub(crate) fn effect_finish(dev: &ash::Device, cb: vk::CommandBuffer, ring: &EffectRing, i: usize) {
     use vk::AccessFlags2 as A;
     use vk::PipelineStageFlags2 as S;
@@ -212,24 +172,12 @@ pub(crate) fn effect_finish(dev: &ash::Device, cb: vk::CommandBuffer, ring: &Eff
     };
 }
 
-/// The bytes of a ring image of `size` px read out as RGBA8, rows without padding; `None` when
-/// the product does not fit a `u64` (no image the Stage makes comes near).
 pub(crate) fn effect_read_bytes(size: [u32; 2]) -> Option<u64> {
     u64::from(size[0])
         .checked_mul(u64::from(size[1]))?
         .checked_mul(4)
 }
 
-/// A slice copies image `i` of `ring` — finished, left shader-readable by the slice that drew
-/// its last tile — into `buffer` for the CPU (render's DR-114; gated: `effect-readback`): the
-/// image becomes a transfer source, its pixels are copied whole from the buffer's start, and it
-/// is shader-readable again when the slice ends, as every slice leaves an image; the buffer is
-/// then the host's to read once the slice has completed. Outside any pass, into command buffer
-/// `cb`. Whether anything was recorded: nothing for a buffer smaller than the image's bytes
-/// ([`effect_read_bytes`]) or an image with no pixels.
-///
-/// Never run or validated: validate on lavapipe (validation and GPU-assisted validation) before
-/// first real-GPU use.
 pub(crate) fn effect_read(
     dev: &ash::Device,
     cb: vk::CommandBuffer,
@@ -310,22 +258,12 @@ pub(crate) fn effect_read(
     true
 }
 
-/// An effect program's pipeline (flat and albedo programs: a tile writes its pixels of the image,
-/// premultiplied, replacing what was there). Made off the Stage thread; dropped past its last
-/// slice.
 pub struct EffectPipeline {
     shared: Arc<DeviceShared>,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) pipeline: vk::Pipeline,
-    /// The program's expression bound (W-76): a tile's worst case is its pixels × this × U13.
     pub ops_bound: u32,
-    /// Whether its tile's immediates are the 80 bytes of `EffectInputsTileGpu` (a program whose
-    /// `shade` takes the effect's numeric readings, render's DR-113; gated) instead of
-    /// `EffectTileGpu`'s 16: the size of the layout's one range, and of what [`effect_tiles`]
-    /// pushes for it.
     pub(crate) inputs: bool,
-    /// A mesh picture's pipeline (DR-117; gated: `mesh-motion`): the vertices one draw takes. Its
-    /// tiles are recorded by [`mesh_tiles`], into a ring with a depth image.
     pub(crate) mesh: Option<u32>,
 }
 
@@ -338,17 +276,10 @@ impl std::fmt::Debug for EffectPipeline {
 }
 
 impl EffectPipeline {
-    /// The pipeline of `program`, the WGSL `effect::program` made of a checked source (the user's
-    /// functions and the engine's entry points), translated with the Stage's naga and options.
     pub fn new(gpu: &Gpu, program: &str, ops_bound: u32) -> GpuResult<EffectPipeline> {
         Self::with_block(gpu, program, ops_bound, false)
     }
 
-    /// [`EffectPipeline::new`] for a program whose tile block is `EffectInputsTileGpu` when
-    /// `inputs` (`lince_world::effect::inputs::program`, render's DR-113): the layout's range is
-    /// that block's 80 bytes, refused on a device whose immediates are smaller. Called with
-    /// `inputs` only behind the gate of unvalidated GPU paths (`effect-inputs`): validate on
-    /// lavapipe (validation and GPU-assisted validation) before first real-GPU use.
     pub fn with_block(
         gpu: &Gpu,
         program: &str,
@@ -430,15 +361,6 @@ impl Drop for EffectPipeline {
     }
 }
 
-/// Tiles of one image in one slice (`04c` C8): `pipe`'s program over each tile's pixels `[x, y, w,
-/// h]` of the effect image `view` (`size` px, in `COLOR_ATTACHMENT_OPTIMAL`), the image's other
-/// pixels kept, at time `t`. One rendering instance over the tiles' bounding box (its other pixels
-/// loaded and stored as they were), then a scissor and one three-vertex draw per tile. Outside any
-/// pass, into command buffer `cb`. A tile outside the image draws nothing.
-///
-/// `inputs` are the effect's numeric readings and their presence flags: pushed after the image's
-/// size and the time for a pipeline whose block holds them ([`EffectPipeline::with_block`],
-/// render's DR-113; gated), not looked at for any other.
 #[allow(
     clippy::too_many_arguments,
     reason = "the recording's device, command buffer, pipeline, target and the effect's inputs"
@@ -550,9 +472,6 @@ mod tests {
     #[cfg(feature = "measure")]
     use lince_world::effect::{TileCost, tile_px};
 
-    /// Renders `program`'s tiles over image 1 of a `size` ring on a device of its own, one
-    /// submission, started and finished as a slice does: the image's bytes (RGBA8 UNORM in memory
-    /// order) and the GPU time of the tiles, ns.
     fn render(
         gpu: &Gpu,
         pipe: &EffectPipeline,
@@ -571,9 +490,6 @@ mod tests {
         )
     }
 
-    /// [`render`] with the effect's numeric readings `inputs` (read by a pipeline made with their
-    /// block, DR-113), and, with `slice_copy`, the image copied out as a readback slice copies
-    /// it ([`effect_read`], DR-114) instead of by this scaffolding's own barrier and copy.
     fn render_with(
         gpu: &Gpu,
         pipe: &EffectPipeline,
@@ -712,9 +628,6 @@ mod tests {
         }
     }
 
-    /// A flat effect's tiles write `shade`'s colour premultiplied at each pixel's centre, a tile
-    /// at a time, the others' pixels kept (lavapipe with validation first, then the GPU under the
-    /// hang watcher: `--ignored an_effect_tile`).
     #[test]
     #[ignore = "needs a Vulkan device"]
     fn an_effect_tile_writes_shade_premultiplied_and_keeps_the_rest() {
@@ -747,11 +660,6 @@ mod tests {
         );
     }
 
-    /// A `shade` that takes the effect's numeric readings reads them from its tile's block, flat
-    /// and as a volume: a value from each of the two value vectors and a flag from each of the
-    /// two flag vectors, at the block's offsets 16, 32, 48 and 64 (DR-113). A pipeline with the
-    /// plain block still draws beside it. Never run: lavapipe with validation and GPU-assisted
-    /// validation first, then the GPU under the hang watcher (`--ignored an_effect_reads`).
     #[test]
     #[ignore = "needs a Vulkan device"]
     fn an_effect_reads_its_numeric_readings_from_its_tiles_block() {
@@ -822,11 +730,6 @@ mod tests {
         );
     }
 
-    /// A finished image copied out as a readback slice copies it is the image this scaffolding's
-    /// own copy reads (DR-114): the same bytes, and the validation layers accept the image's way
-    /// to a transfer source and back and the buffer's way to the host. Never run: lavapipe with
-    /// validation and GPU-assisted validation first, then the GPU under the hang watcher
-    /// (`--ignored an_effect_image_is_copied_out`).
     #[test]
     #[ignore = "needs a Vulkan device"]
     fn an_effect_image_is_copied_out_whole_for_the_cpu() {
@@ -851,19 +754,6 @@ mod tests {
         );
     }
 
-    /// What a slice's parts cost at the GPU's lowest clock (DW-28: the calibration of `TileCost`).
-    /// Rounds of four renders, each after the GPU has idled 400 ms (its clock falls to its floor
-    /// unless another client raises it), timed by timestamps around the image's start, tiles and
-    /// finish, the requested clock read before and the actual after:
-    /// - `draw`: a light program's one 1-pixel tile (an image's start and finish and one rendering
-    ///   instance: the fixed cost of an image in a slice);
-    /// - `tile`: 64 such tiles in that instance (each tile's own cost, less `draw`);
-    /// - `px`: the light program over 1024² in 16 tiles (a pixel's own cost);
-    /// - `op`: a heavy program's one 256² tile (U13, its pixels' own cost taken off).
-    ///
-    /// Prints each render and the worst of each part at the lowest clock seen. A measurement
-    /// (`--ignored --nocapture measure_cost_at_the_lowest_clock`, `LINCE_U13_ROUNDS`, 6): lavapipe
-    /// first, then the GPU under the hang watcher.
     #[test]
     #[cfg(feature = "measure")]
     #[ignore = "a measurement on the GPU: build with --features measure"]
@@ -954,11 +844,6 @@ mod tests {
         );
     }
 
-    /// U13 (`04c` C8: the time of one evaluated expression per pixel) on this device at its clock
-    /// now: a program of a known bound over 256 × 256 tiles, timed by timestamps; then the tile
-    /// `effect::tile_px` gives the program for a 2 ms worst case at that U13, timed against 2 ms. A
-    /// measurement (`--ignored --nocapture measure_u13`): lavapipe first, then the GPU under the
-    /// hang watcher, at rest (the GPU's lowest clock) and busy.
     #[test]
     #[cfg(feature = "measure")]
     #[ignore = "a measurement on the GPU: build with --features measure"]

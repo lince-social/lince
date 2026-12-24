@@ -1,14 +1,3 @@
-//! The Structure: the Laboratory's showcase of a structure built from reusable parts (Workspace
-//! stage 064; 11.T02, D07.1, D10.2, D11.6). Placed from the Laboratory's panel ("Structure") or
-//! the store.
-//!
-//! Its store holds `lince_world::building::building`: a room on a slab, four walls from two
-//! shared definitions fixed on the slab, a door and a window each on a joint along its wall,
-//! every part an exact block whose definition requires its material. Its rows: the plan, the
-//! section through the south wall, the elevation, the sources (dimensions and materials) and the
-//! store; then "Move door" (the metres typed: the door's centre from the wall's centre) and
-//! "Reopen structure".
-
 use std::path::{Path, PathBuf};
 
 use lince_content::vocab::ItemId;
@@ -24,7 +13,6 @@ use lince_world::building::{self, ALONG_WALL, PLAN_CUT, metres};
 use super::bench_castle::{self, Bench, Spec};
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "workspace.structure";
 pub const TITLE: &str = "Structure";
 pub const PLAN: &str = "Structure plan";
@@ -64,7 +52,6 @@ static SPEC: Spec = Spec {
     check: CHECK,
 };
 
-/// Declares item `item` as a Structure; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -81,7 +68,6 @@ pub fn declare(
     true
 }
 
-/// The Laboratory's "Structure": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices.push(std::sync::Arc::from(
@@ -90,7 +76,6 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// The structure's store, its door and its south wall.
 pub(crate) struct Structure {
     dir: PathBuf,
     store: Option<ModelStore>,
@@ -337,8 +322,6 @@ mod tests {
         assert!(owner.move_door(0.).starts_with("Moved"));
     }
 
-    /// Completion check: the door moved shows at its new position in plan and section; saved
-    /// and reopened, the source dimensions and materials are intact.
     #[test]
     fn a_moved_door_shows_in_plan_and_section_and_reopens() {
         let dir = tempfile::tempdir().expect("a scratch folder");

@@ -8,7 +8,6 @@ use crate::{
     transfers::{ensure_phase4_request_unused, validate_request_key},
 };
 
-/// An owner's request to reverse a settlement's private application.
 #[derive(Debug, Clone)]
 pub struct OccurrenceSettlementCompensationInput {
     pub settlement_uid: String,
@@ -17,7 +16,6 @@ pub struct OccurrenceSettlementCompensationInput {
     pub authorization_intent_uid: Option<String>,
 }
 
-/// An immutable correction of one local application fact.
 #[derive(Debug, Clone)]
 pub struct OccurrenceSettlementCompensationRow {
     pub uid: String,
@@ -33,14 +31,12 @@ pub struct OccurrenceSettlementCompensationRow {
     pub created_at: String,
 }
 
-/// The compensation and the signed fact recording it.
 #[derive(Debug, Clone)]
 pub struct OccurrenceSettlementCompensationOutcome {
     pub correction: OccurrenceSettlementCompensationRow,
     pub fact: Fact,
 }
 
-/// Whether compensation was committed or replayed.
 #[derive(Debug, Clone)]
 pub enum OccurrenceSettlementCompensationCommit {
     Committed(OccurrenceSettlementCompensationOutcome),
@@ -63,11 +59,6 @@ fn map_occurrence_settlement_compensation(row: SqliteRow) -> OccurrenceSettlemen
     }
 }
 
-/// Finds the compensation for a settlement slice.
-///
-/// # Errors
-///
-/// Returns a storage error if the correction cannot be read.
 pub async fn occurrence_settlement_compensation_for_settlement(
     pool: &SqlitePool,
     settlement_uid: &str,
@@ -82,11 +73,6 @@ pub async fn occurrence_settlement_compensation_for_settlement(
     .map(map_occurrence_settlement_compensation))
 }
 
-/// Finds the correction written by a compensation fact.
-///
-/// # Errors
-///
-/// Returns a storage error if the correction cannot be read.
 pub async fn occurrence_settlement_compensation_for_fact(
     pool: &SqlitePool,
     fact_uid: &str,
@@ -101,11 +87,6 @@ pub async fn occurrence_settlement_compensation_for_fact(
     .map(map_occurrence_settlement_compensation))
 }
 
-/// Reads the occurrence's corrections in time and UID order.
-///
-/// # Errors
-///
-/// Returns a storage error if the corrections cannot be read.
 pub async fn occurrence_settlement_compensations(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -122,11 +103,6 @@ pub async fn occurrence_settlement_compensations(
     .collect())
 }
 
-/// Finds a correction and its fact by request key.
-///
-/// # Errors
-///
-/// Returns an error if the correction or its fact cannot be read.
 pub async fn occurrence_settlement_compensation_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -150,12 +126,6 @@ pub async fn occurrence_settlement_compensation_for_request(
     }))
 }
 
-/// Reverses a private application while preserving the public settlement.
-///
-/// # Errors
-///
-/// Returns an error for an invalid or conflicting request, missing authorization,
-/// a changed Record unit, a prior correction, or a storage failure.
 pub async fn compensate_occurrence_settlement<F>(
     pool: &SqlitePool,
     input: OccurrenceSettlementCompensationInput,

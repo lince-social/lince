@@ -1,22 +1,9 @@
-//! The Laboratory's building exchange bench (Workspace stage 065): the declared IFC/BCF subset
-//! (`lince_document::building`) on a bounded fictional fixture.
-//!
-//! `fixtures/building-065.ifc` is a small IFC4 workshop: a wall with its base quantities, a window
-//! opening, a space with its floor area, a slab, the SI units its quantities name, and three
-//! entities outside the subset (a door, a workbench and the opening's void relationship).
-//! `fixtures/building-065.bcfzip` is a BCF 2.1 archive with one issue whose viewpoint selects the
-//! window opening. The bench reads the model, compares the wall's quantities with a cut list
-//! computed apart, reopens the model from its retained text, locates the issue on its element and
-//! reports what the subset leaves out, by STEP id. Geometry stays opaque: no kernel reads it.
-
 use lince_document::building::{Exchange, Quantity, issues};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Building exchange";
 
 const IFC: &str = include_str!("../../fixtures/building-065.ifc");
 const BCF: &[u8] = include_bytes!("../../fixtures/building-065.bcfzip");
-/// The wall's thickness on the drawing the cut list is taken from, m.
 const WALL_THICKNESS: f64 = 0.2;
 
 fn unit(model: &Exchange, q: &Quantity) -> String {
@@ -41,7 +28,6 @@ fn quantity(model: &Exchange, element: u32, name: &str) -> Option<f64> {
         .map(|q| q.value)
 }
 
-/// "Building exchange": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let mut out = Vec::new();
     let model = match Exchange::read(IFC) {

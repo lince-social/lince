@@ -1,6 +1,3 @@
-//! Rigid bodies: planar cards, groups, held bodies, sleep, waking, throws, resizing (`02f`
-//! §12.1–12.2, `04c` C10, `05g` §1, `05al` §1).
-
 mod common;
 
 use common::*;

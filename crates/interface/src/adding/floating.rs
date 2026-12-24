@@ -1,6 +1,3 @@
-//! Runtime presentations of Record effects. Their authored settings belong to
-//! the source Castle or Record. The derived placement, material and geometry
-//! follow the Stage's resolved Record pose and disappear with the publication.
 use super::*;
 use crate::effects::{
     floating::{Face, Update},
@@ -188,8 +185,6 @@ impl Placed {
         self.wanted.contains_key(&item)
     }
 
-    /// Drop old albedos before the ordinary material binder can reuse a
-    /// numeric slot in a replacement World. A material UID names its owner.
     pub fn world_changed<H: Host>(&mut self, stage: &mut Stage<H>) {
         for row in self.rows.values_mut() {
             if let Some(at) = row.slot

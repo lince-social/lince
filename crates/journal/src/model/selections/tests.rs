@@ -1,7 +1,3 @@
-//! Stage 013's completion check on the one store: a named selection shows the same faces after
-//! a harmless reorder, recomputing only the selections on the edited support; an ambiguous split
-//! of its face is detected, kept unresolved with its last pose, and repaired explicitly.
-
 use std::sync::mpsc::Receiver;
 
 use super::*;
@@ -9,12 +5,8 @@ use crate::codec::decode;
 use crate::model::accept::Shared;
 use crate::model::{Edit, ModelStore};
 
-/// The name the tests give the picked face.
 const HANDLE: &str = "Handle face";
-/// The triangle picked at the base revision: face 7, the second triangle of the top row's
-/// first cell.
 const PICKED: usize = 7;
-/// The reorder the tests make.
 const REORDER: SourceEdit = SourceEdit::Reorder { by: 5 };
 
 fn accept(store: &mut ModelStore, request: &str, op: DocOp) {
@@ -27,7 +19,6 @@ fn accept(store: &mut ModelStore, request: &str, op: DocOp) {
         .expect("accepted");
 }
 
-/// Feeds every change set waiting on `changes` to `selections`.
 fn follow(selections: &mut Selections, doc: &Document, changes: &Receiver<Shared>) {
     while let Ok(change) = changes.try_recv() {
         selections.follow(doc, &change);

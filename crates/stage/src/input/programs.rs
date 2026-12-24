@@ -1,33 +1,17 @@
-//! Input only programs use (design: `02e` §10.2 "To programs and back", "Touch, tablets",
-//! "Touchpad gestures", "Drops from programs"; `05d` §10–12): pointer constraints, touch
-//! points, the touchpad gestures the Stage does not keep, and a program's drag in progress.
-//!
-//! The pure parts: clamping a point into a confinement region, and deciding which touchpad
-//! gestures the Stage keeps. The Stage drives them from `stage::input`.
-
-/// A program's pointer constraint (`zwp_pointer_constraints_v1`), as the glue reports it while
-/// the constraint is active (the Compositor's I-04: the pointer is over the surface).
 #[derive(Clone, Debug, PartialEq)]
 pub enum PointerConstraint {
-    /// The cursor stays where it is; the window gets relative motion only.
     Lock,
-    /// The cursor stays inside these rectangles `(x, y, w, h)` in the window's own space; none:
-    /// the whole window.
     Confine { region: Vec<[f32; 4]> },
 }
 
-/// What a touch point does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TouchPhase {
     Down,
     Motion,
     Up,
-    /// The touch sequence was taken away (by the Stage or the device): forget every point.
     Cancel,
 }
 
-/// A touchpad gesture (`zwp_pointer_gestures_v1`). Deltas in logical px; `scale` relative to the
-/// gesture's start; `rotation` in degrees, clockwise, since the last update.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PadGesture {
     SwipeBegin {
@@ -59,7 +43,6 @@ pub enum PadGesture {
 }
 
 impl PadGesture {
-    /// Whether this event begins a gesture.
     pub fn is_begin(&self) -> bool {
         matches!(
             self,
@@ -69,7 +52,6 @@ impl PadGesture {
         )
     }
 
-    /// Whether this event ends a gesture.
     pub fn is_end(&self) -> bool {
         matches!(
             self,
@@ -77,16 +59,11 @@ impl PadGesture {
         )
     }
 
-    /// Swipes of three or four fingers belong to the Stage (`05d` §10: rows, workspaces,
-    /// Overview); they are never sent to a program.
     pub fn kept_by_stage(&self) -> bool {
         matches!(self, PadGesture::SwipeBegin { fingers } if *fingers >= 3)
     }
 }
 
-/// The point of `region` nearest to `p` (`p` itself when inside), in the window's space;
-/// `size` stands for the whole window when the region is empty (`02e` §10.6: confinement in
-/// surface-local space).
 pub fn confine(p: [f32; 2], region: &[[f32; 4]], size: [f32; 2]) -> [f32; 2] {
     let whole = [[0.0, 0.0, size[0], size[1]]];
     let rects: &[[f32; 4]] = if region.is_empty() { &whole } else { region };

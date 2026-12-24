@@ -1,5 +1,3 @@
-//! WebSocket driver for a first-party Transport session.
-
 use std::{collections::HashMap, sync::Arc};
 
 use axum::extract::ws::{Message, WebSocket};
@@ -18,7 +16,6 @@ use crate::{
 const OUTGOING_CAPACITY: usize = 256;
 const TERMINAL_DONE_CAPACITY: usize = 32;
 
-/// Drives an upgraded connection for the supplied session identity.
 pub async fn serve(
     engine: Arc<Engine>,
     hub: Arc<LaneHub>,

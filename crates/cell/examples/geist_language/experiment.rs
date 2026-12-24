@@ -31,8 +31,6 @@ pub async fn tool(tools: &Registry, command: Value) -> Value {
     tools.run("lince_geist", json!({"request":command.to_string()})).await
 }
 
-/// Follow opaque cursors on the original conversation. This must never
-/// restart an experiment to obtain the remainder of its receipt.
 pub async fn read(tools: &Registry, mut response: Value) -> Value {
     assert_eq!(response["ok"], true, "{}", response["error"]);
     if response["result"].get("json_chunk").is_none() {

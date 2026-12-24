@@ -1,5 +1,3 @@
-//! The behavior selects an operation, never a recording, recipient,
-//! device, file handle or text. The private Assistant owns those values.
 use super::*;
 use lince_fiote_castle::session::voice::permission;
 use nucleus::geist::Revision;

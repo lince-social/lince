@@ -1,13 +1,3 @@
-//! The work timer (parity WT): a stopwatch of work intervals. Standalone, its intervals are kept with
-//! its Time Castle (WT7–WT9); given a Record's slug or uid, it starts and stops that Record's timer
-//! and edits its work log (WT10–WT24). It shows in the castle's "Stopwatch" tab, and as the "Work
-//! timer" field and the work-log list of a Record view, which hosts [`field`] and [`logs`] through
-//! a builder the Program installs (the Record components never depend on this crate).
-//!
-//! The running total is text bound to the shared second: it re-encodes once a second only while
-//! it is shown (WT5 changed). Changes show at once and may overlap; a refusal brings the old value
-//! back with its reason (WT12–WT13, WT18 changed).
-
 use super::Ctx;
 use crate::actions::LifeAction;
 use crate::civil::{self, SECOND};
@@ -24,22 +14,16 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The most intervals a log holds (WT9, the backend's `MAX_WORK_LOGS`).
 pub const MAX_LOGS: usize = 4096;
-/// The operations reported when the stopwatch was started, and when it was stopped (WT25).
 pub const OP_START: &str = "start the stopwatch";
 pub const OP_STOP: &str = "stop the stopwatch";
-/// The longest timestamp, in bytes (WT9).
 pub const MAX_TIMESTAMP_BYTES: usize = 64;
-/// The longest interval id, in bytes (WT9).
 pub const MAX_ID_BYTES: usize = 160;
-/// The standalone rules' refusal (WT9).
 pub const STANDALONE_REFUSAL: &str =
     "Use timestamps with a timezone, an end after the start, and at most one running entry.";
 const TIP: &str =
     "Timestamp with timezone, e.g. 2026-09-19T09:00:00-03:00. Enter or leave the entry to save.";
 
-/// One work interval: RFC 3339 timestamps; no end: running.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Interval {
     pub id: Arc<str>,
@@ -47,15 +31,12 @@ pub struct Interval {
     pub end: Option<Arc<str>>,
 }
 
-/// The stopwatch's saved state (WT8, WT11): the Record reference, and the standalone intervals.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TimerDef {
     pub reference: Arc<str>,
     pub logs: Vec<Interval>,
 }
 
-/// A work log's intervals from its JSON (`[{"id","start","end"}]`); entries without an id are left
-/// out, as the backend refuses them.
 pub fn parse_logs(json: &str) -> Vec<Interval> {
     let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(json)
     else {
@@ -79,8 +60,6 @@ fn instant(s: &str) -> Option<i64> {
     lince_controls::schedule::parse_instant(s).map(|(ms, _)| ms)
 }
 
-/// How long an interval has run at `now` (WT21): an unreadable start counts nothing, an unreadable
-/// end counts as running, a start in the future counts 0.
 pub fn duration(i: &Interval, now: i64) -> i64 {
     let Some(start) = instant(&i.start) else {
         return 0;
@@ -89,23 +68,19 @@ pub fn duration(i: &Interval, now: i64) -> i64 {
     (end - start).max(0)
 }
 
-/// Whether an interval runs (no end, or an end that cannot be read, WT21).
 pub fn running(i: &Interval) -> bool {
     i.end.as_deref().is_none_or(|e| instant(e).is_none())
 }
 
-/// Every interval's time at `now` (WT4).
 pub fn total(logs: &[Interval], now: i64) -> i64 {
     logs.iter().map(|i| duration(i, now)).sum()
 }
 
-/// "HH:MM:SS", hours counting past 99 (WT4).
 pub fn hms(ms: i64) -> String {
     let s = ms.max(0) / SECOND;
     format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
-/// The standalone rules (WT9).
 pub fn valid(logs: &[Interval]) -> bool {
     let mut ids: Vec<&str> = logs.iter().map(|i| &*i.id).collect();
     ids.sort_unstable();
@@ -130,7 +105,6 @@ pub fn valid(logs: &[Interval]) -> bool {
         })
 }
 
-/// An RFC 3339 timestamp of `ms` at `offset_ms` from UTC ("2026-11-27T07:00:00-03:00").
 pub fn timestamp(ms: i64, offset_ms: i64) -> String {
     let local = ms + offset_ms;
     let (y, mo, d) = civil::civil_from_days(local.div_euclid(civil::DAY));
@@ -149,17 +123,12 @@ pub fn timestamp(ms: i64, offset_ms: i64) -> String {
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}{zone}")
 }
 
-/// The stopwatch's state kept apart from its rows.
 pub(crate) struct Kept {
     pub sub: SubId,
-    /// The Record reference as the field holds it (WT11).
     pub reference: Signal<Arc<str>>,
-    /// The standalone intervals (WT8).
     pub local: Signal<Rc<Vec<Interval>>>,
     pub status: Signal<Arc<str>>,
-    /// A bound Start or Pause shown at once until the log says so (WT12 changed).
     pub pending: Signal<Option<bool>>,
-    /// The reference field's text while the tab is not shown.
     pub ref_text: RefCell<Arc<str>>,
     seq: Cell<u64>,
 }
@@ -190,7 +159,6 @@ impl Kept {
     }
 }
 
-/// Where the stopwatch's intervals live: kept with the castle, or a Record's log.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     Standalone,
@@ -203,7 +171,6 @@ fn log_field(w: &World) -> Option<lince_content::bus::FieldId> {
     w.schema.id("work_logs")
 }
 
-/// The intervals of a Record's log, tracked.
 fn record_logs(w: &mut World, record: RecordId) -> Vec<Interval> {
     match log_field(w).map(|f| w.cell(record, f)) {
         Some(Value::Text(t)) => parse_logs(&t),
@@ -211,7 +178,6 @@ fn record_logs(w: &mut World, record: RecordId) -> Vec<Interval> {
     }
 }
 
-/// The castle's "Stopwatch" tab (WT1, WT2, WT4–WT24).
 pub(crate) fn tab(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     let k = cx.k.timer.clone();
     let col = look::column(w, parent, 8.0);
@@ -288,14 +254,12 @@ pub(crate) fn tab(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     );
 }
 
-/// Which parts of the stopwatch a host shows.
 #[derive(Clone, Copy)]
 struct Parts {
     top: bool,
     list: bool,
 }
 
-/// The total, the button, the status and the intervals, for a target (WT4–WT24).
 fn body(
     w: &mut World,
     col: NodeIdx,
@@ -421,7 +385,6 @@ fn body(
     });
 }
 
-/// The ordered intervals: a running one first, then newest first by start.
 fn ordered(l: &[Interval]) -> Vec<Interval> {
     let mut v = l.to_vec();
     v.sort_by(|a, b| {
@@ -433,7 +396,6 @@ fn ordered(l: &[Interval]) -> Vec<Interval> {
     v
 }
 
-/// The list of intervals (WT16–WT21, WT23 changed: only rows in view exist) and the "New entry" box.
 fn intervals(
     w: &mut World,
     col: NodeIdx,
@@ -641,8 +603,6 @@ fn intervals(
     let _ = offset;
 }
 
-/// Saves interval `n` (replacing `old` when editing): standalone after the rules (WT9), or the
-/// Record's log through a typed action (WT18); `false` when refused at once.
 fn set(w: &mut World, k: &Rc<Kept>, t: Target, n: Interval, old: Option<Interval>) -> bool {
     match t {
         Target::Standalone => {
@@ -690,7 +650,6 @@ fn set(w: &mut World, k: &Rc<Kept>, t: Target, n: Interval, old: Option<Interval
     }
 }
 
-/// Deletes an interval (WT19).
 fn delete(w: &mut World, k: &Rc<Kept>, t: Target, i: &Interval) {
     match t {
         Target::Standalone => {
@@ -785,9 +744,6 @@ fn start_or_pause(
     }
 }
 
-/// The "Work timer" field of a Record view (WT3): "Work timer", "Total HH:MM:SS", "Start" or
-/// "Pause", and a status line, for `record`, whose `work_logs` the host's query reads. Built under
-/// the caller's row; what it keeps lives in the caller's scope.
 pub fn field(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId) -> NodeIdx {
     let col = w.node(
         parent,
@@ -812,8 +768,6 @@ pub fn field(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId
     col
 }
 
-/// The work-log list of a Record view (WT16–WT21; the Record view's RV44–RV45): its intervals and the
-/// "New entry" box, for `record`.
 pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId) -> NodeIdx {
     let col = w.node(
         parent,
@@ -951,7 +905,6 @@ pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId)
     col
 }
 
-/// The work-log pager's Previous (`step` −1) or Next (+1): through the logs and then the new one.
 fn pager_button(
     w: &mut World,
     parent: NodeIdx,

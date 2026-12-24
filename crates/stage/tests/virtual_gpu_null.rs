@@ -1,10 +1,3 @@
-//! The null Stage on a test's virtual clock (shell's DS-79): the simulated GPU's frames complete
-//! when the clock reaches their time (render's DR-77), and the Stage moves the clock itself between
-//! its turns, from each thing due to the next (`StageCtl::StepClock`, render's DR-78). A test steps
-//! the clock a frame period at a time and gets the same frames on any machine at any load.
-//!
-//! The frames are read from their records: built with `--features measure` only.
-
 #![cfg(feature = "measure")]
 
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
@@ -17,13 +10,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// 60 Hz.
 const PERIOD: u64 = 16_666_667;
-/// Every frame's simulated GPU time: under half a period, so a frame led by it is on time.
 const GPU: u64 = 7_500_000;
 
-/// A Stage on the virtual clock `clock` (installed on its thread before its loop starts), one
-/// 800 × 480 output at 60 Hz, one item, every frame taking `GPU` on the simulated GPU.
 fn start(clock: &Arc<VirtualClock>) -> StageHandle {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
@@ -62,7 +51,6 @@ fn submitted(stage: &StageHandle) -> u64 {
     stage.status.frames[0].load(Ordering::Relaxed)
 }
 
-/// The frame records as a table, for a failure's message.
 fn table(recs: &[FrameRec]) -> String {
     let t0 = recs.first().map_or(0, |r| r.t_latch);
     let ms = |t: u64| {

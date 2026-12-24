@@ -12,8 +12,6 @@ fn mechanism() -> Articulation {
     .expect("the mechanism maps")
 }
 
-/// A one-hertz swing of the hanging mechanism, its tip clear of the floor: rig bends (degrees)
-/// and rates (degrees per second) at `t` seconds.
 fn swing(t: f64) -> ([f64; 2], [f64; 2]) {
     let (s, c) = (TAU * t).sin_cos();
     (
@@ -26,8 +24,6 @@ fn seconds(t: Time) -> f64 {
     t as f64 * 1e-9
 }
 
-/// Steps `a` for `span` seconds, setting the authored pose `pose(t)` for the end of each step
-/// before it; calls `each` after every step.
 fn drive(
     a: &mut Articulation,
     span: f64,
@@ -84,8 +80,6 @@ fn bodies_carry_their_mass_inertia_and_provenance() {
     assert!(matches!(bad.validate(), Err(MapError::Chain(_))));
 }
 
-/// The completion check: switch the bounded mechanism between controllers and inspect joint
-/// angles, contact and continuity.
 #[test]
 fn the_mechanism_switches_between_controllers_without_a_jump() {
     let mut a = mechanism();
@@ -149,8 +143,6 @@ fn the_mechanism_switches_between_controllers_without_a_jump() {
     assert_eq!(a.recoveries(), 0);
 }
 
-/// Contact: under animation the floor's push is reported and the pose is not corrected; under
-/// the motors the solver resolves it and the elbow yields.
 #[test]
 fn the_floor_is_reported_under_animation_and_resolved_under_physics() {
     let mut a = mechanism();
@@ -183,8 +175,6 @@ fn the_floor_is_reported_under_animation_and_resolved_under_physics() {
     );
 }
 
-/// The completion check's second half: an incompatible map is refused with its reason, the
-/// chain keeps its map and returns to its last valid pose.
 #[test]
 fn an_incompatible_map_is_refused_and_the_last_valid_pose_recovered() {
     let rig = mechanism_rig();
@@ -424,10 +414,6 @@ fn legacy_snapshots_have_no_external_load() {
     assert!(a.live.external_nm.iter().all(|&v| v == 0.0));
 }
 
-/// Ailuros 08 "Expose power and reactions to 17 and 07" from the planar chain: held still by
-/// its motors with both links level, each hinge's reaction is the moment of the weight
-/// outboard of it, worked out here from the rods' own masses and midpoints, and nothing moves,
-/// so no power crosses a hinge and nothing is lost.
 #[test]
 fn a_held_chain_reports_the_weight_outboard_of_each_hinge_as_its_reaction() {
     let mut a = mechanism();

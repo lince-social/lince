@@ -1,5 +1,3 @@
-//! Convert only the fields used by the selected action. The bench still
-//! validates the occurrence, travel and current clearance before execution.
 use lince_laboratory::geist::control::scene::motion::Program;
 use serde_json::{Value, json};
 

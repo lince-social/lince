@@ -1,5 +1,3 @@
-//! A published revision is a candidate until the builder chooses where to
-//! use it. Never replace a shared file or rewrite a corrected footprint.
 use crate::driver::{
     ailuros_project::{Castle, studies::records},
     experiment::view::live,

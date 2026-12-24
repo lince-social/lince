@@ -1,9 +1,5 @@
-//! Pictures for faces: what kind a local picture is, and whether it decodes, before the Cell
-//! keeps a copy of it.
-
 use std::io::Cursor;
 
-/// The kinds of picture a face takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PictureKind {
     Png,
@@ -12,7 +8,6 @@ pub enum PictureKind {
 }
 
 impl PictureKind {
-    /// The file extension of this kind.
     pub fn extension(self) -> &'static str {
         match self {
             Self::Png => "png",
@@ -30,8 +25,6 @@ impl PictureKind {
     }
 }
 
-/// The kind of picture `bytes` say they are, from their first bytes alone, when it is a PNG,
-/// JPEG or WebP picture.
 pub fn picture_kind(bytes: &[u8]) -> Option<PictureKind> {
     match image::guess_format(bytes).ok()? {
         image::ImageFormat::Png => Some(PictureKind::Png),
@@ -41,9 +34,6 @@ pub fn picture_kind(bytes: &[u8]) -> Option<PictureKind> {
     }
 }
 
-/// The kind of `bytes` when they decode as a PNG, JPEG or WebP picture of at most 4096 by 4096
-/// pixels; the reason, in words, otherwise. Decoding takes a moment: call it off the async
-/// threads.
 pub fn check_picture(bytes: &[u8]) -> Result<PictureKind, String> {
     let kind = picture_kind(bytes).ok_or("Choose a PNG, JPEG or WebP picture.")?;
     let mut reader = image::ImageReader::with_format(Cursor::new(bytes), kind.format());

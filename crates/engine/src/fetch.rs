@@ -1,10 +1,3 @@
-//! The bytes of a resource a Record names, for a local interface (requirements 01 §7.5): a
-//! description asset (`asset:<record>/<digest>`), a file — in Lince's data folder
-//! (`files/<path>`) or inside a file grant (`file:<token>[/<path>]`, [`crate::file_grants`]) —
-//! or a web address. At most [`LOCAL_LIMIT`] from this machine and [`REMOTE_LIMIT`] from the
-//! web, and never more than the caller asks for. Files are saved back with
-//! [`Engine::save_file`].
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,9 +7,7 @@ use nucleus::description_asset::{Request, Response, parse_reference};
 use crate::file_grants::{self, SaveOutcome};
 use crate::{Engine, EngineError};
 
-/// The most a local resource may bring (images up to 64 MiB).
 pub const LOCAL_LIMIT: u64 = 64 << 20;
-/// The most a remote resource may bring (remote previews up to 4 MiB).
 pub const REMOTE_LIMIT: u64 = 4 << 20;
 
 fn refused(message: impl Into<String>) -> EngineError {
@@ -28,7 +19,6 @@ fn too_large(limit: u64) -> EngineError {
 }
 
 impl Engine {
-    /// Reads the bytes of `source`, at most `max_bytes` and the source's own limit.
     pub async fn fetch_bytes(
         &self,
         actor: Option<&str>,
@@ -76,12 +66,6 @@ impl Engine {
         Err(refused("This resource cannot be fetched"))
     }
 
-    /// Replaces a file whole with `bytes` (`05u` #40): `target` is a file source as
-    /// [`Engine::fetch_bytes`] takes it, in Lince's data folder or inside a read-write grant.
-    /// Written only if the file on disk hashes (XXH3-64, [`file_grants::content_hash`]) to
-    /// `expect`, the bytes it was opened with; `None` creates it and is refused if it exists. At
-    /// most [`file_grants::FILE_LIMIT`]. Through a temporary file beside it, flushed, renamed over
-    /// it, the folder flushed. The local interface's alone.
     pub async fn save_file(
         &self,
         actor: Option<&str>,
@@ -105,7 +89,6 @@ impl Engine {
     }
 }
 
-/// A web resource, read as it arrives and abandoned once it passes `limit`.
 async fn remote(url: &str, limit: u64) -> Result<Arc<[u8]>, EngineError> {
     let failed =
         |error: reqwest::Error| refused(format!("The resource could not be fetched: {error}"));

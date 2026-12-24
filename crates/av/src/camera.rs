@@ -1,26 +1,3 @@
-//! Cameras (`05l` §3; DECISIONS.md MD-27, MD-28): one acquisition per camera, shared by every
-//! viewer, released when its last consumer goes.
-//!
-//! ```text
-//! Cameras::camera(index) ── Camera (a handle to the one acquisition of that camera)
-//!     preview()  a stream of its frames, shown as any stream (a tile, a feed, a preview)
-//!     frames()   a recogniser's copies: the newest frame at the size it asks for, on its own
-//!                memory, taken when the recogniser is ready for one
-//!
-//! the acquisition's thread (`av-camera`), started with the first consumer:
-//!     the device's next frame ──► every viewer that is shown and has a memory at home
-//!                             └─► every recogniser's slot (the frame before, unread, is replaced)
-//! ```
-//!
-//! The device is open only while a consumer needs frames: a recogniser, or a viewer that is
-//! shown (or was within the last two seconds: the stream's rest). With every viewer at rest and
-//! no recogniser the camera is released and its thread sleeps without a timer; with no consumer
-//! left the thread ends. Recognition never holds the frame path: a recogniser reads its own copy
-//! on its own thread (`05l` §3).
-//!
-//! Tests feed generated frames through [`NullCameras`]; the system's cameras are
-//! [`system::System`], behind the `device` feature, and are never opened by a test.
-
 use crate::exchange::{Layout, MediaClock, PixelFormat, StreamSource, StreamWriter, stream};
 use lince_wire::sync::Wake;
 use lince_wire::time::{Ns, now_ns};
@@ -29,25 +6,18 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::Duration;
 
-/// The picture asked of a camera, as the product did: 640 × 480 at 30 frames a second, or the
-/// nearest it offers.
 pub const WANT_SIZE: [u32; 2] = [640, 480];
 pub const WANT_RATE: u32 = 30;
-/// The most pixels a camera frame may have (the product's limit).
 pub const MAX_PIXELS: u64 = 4_000_000;
 
-/// A camera a chooser lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CameraInfo {
     pub index: u32,
     pub name: String,
 }
 
-/// Where cameras come from.
 pub trait CameraBackend: Send + 'static {
     fn list(&mut self) -> Result<Vec<CameraInfo>, String>;
-    /// Opens camera `index` as near `size` at `rate` frames a second as it offers. Called on
-    /// the acquisition's thread, where the device then stays.
     fn open(
         &mut self,
         index: u32,
@@ -56,43 +26,31 @@ pub trait CameraBackend: Send + 'static {
     ) -> Result<Box<dyn CameraDevice>, String>;
 }
 
-/// An open camera. Dropped, it is released.
 pub trait CameraDevice {
     fn size(&self) -> [u32; 2];
     fn name(&self) -> &str;
-    /// Waits for the next frame and writes it into `out` as RGBx, top row first
-    /// (`size()[0] * size()[1] * 4` bytes). `Ok(false)`: none came within about a frame's time.
     fn frame(&mut self, out: &mut [u8]) -> Result<bool, String>;
 
-    /// Last successful frame's capture time and absolute uncertainty in
-    /// monotonic nanoseconds. An image without this information is viewable.
     fn capture_time(&self) -> Result<(Ns, Ns), &'static str> {
         Err("the camera supplied no timestamp bound")
     }
 }
 
-/// What an acquisition tells the program. Called on the acquisition's thread: it must not block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CameraEvent {
-    /// The camera opened and frames flow.
     Opened {
         index: u32,
         name: String,
         size: [u32; 2],
     },
-    /// It was released: nothing needs its frames.
     Released { index: u32 },
-    /// It could not open, or stopped: the text for the user. It is tried again when a consumer
-    /// is added or [`Camera::retry`] is called.
     Failed { index: u32, why: String },
 }
 
 pub type CameraEvents = Box<dyn FnMut(CameraEvent) + Send>;
 
-/// Where an acquisition stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CameraState {
-    /// Released: nothing needs its frames.
     Off,
     Opening,
     Live {
@@ -101,23 +59,18 @@ pub enum CameraState {
     Failed(String),
 }
 
-/// A recogniser's copy of a camera frame: RGB, three bytes a pixel, top row first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     pub size: [u32; 2],
     pub rgb: Vec<u8>,
-    /// Capture midpoint on the monotonic clock, or receipt time if unbounded.
     pub at: Ns,
-    /// Timestamp uncertainty in ns. Receipt time alone cannot authorize control.
     pub error_ns: Result<Ns, &'static str>,
-    /// Its number since the camera opened.
     pub index: u64,
 }
 
 #[derive(Default)]
 struct TapSlot {
     fresh: Option<Frame>,
-    /// A buffer to fill next, given back by the recogniser.
     spare: Option<Vec<u8>>,
 }
 
@@ -128,8 +81,6 @@ struct Tap {
     wake: Option<Arc<Wake>>,
 }
 
-/// A recogniser's end of a camera: the newest frame, at the size it asked for. Frames it does
-/// not take are replaced by newer ones, so a slow recogniser sees the present, late.
 pub struct Frames {
     tap: Arc<Tap>,
     wake: Arc<Wake>,
@@ -144,12 +95,10 @@ impl std::fmt::Debug for Frames {
 }
 
 impl Frames {
-    /// The newest frame not yet taken.
     pub fn take(&self) -> Option<Frame> {
         self.tap.slot.lock().ok().and_then(|mut s| s.fresh.take())
     }
 
-    /// Gives a frame's memory back to be filled again.
     pub fn give_back(&self, frame: Frame) {
         if let Ok(mut slot) = self.tap.slot.lock() {
             slot.spare = Some(frame.rgb);
@@ -176,12 +125,9 @@ struct Shared {
     clock: Arc<MediaClock>,
     wake: Arc<Wake>,
     state: Mutex<CameraState>,
-    /// Consumers added and not yet seen by the thread.
     added: Mutex<Vec<Consumer>>,
-    /// The acquisition's thread runs.
     running: AtomicBool,
     retry: AtomicBool,
-    /// Frames captured since the thread started.
     frames: AtomicU32,
 }
 
@@ -203,7 +149,6 @@ impl Shared {
     }
 }
 
-/// The one acquisition of a camera. Cheap to clone; every clone is the same camera.
 #[derive(Clone)]
 pub struct Camera {
     shared: Arc<Shared>,
@@ -230,7 +175,6 @@ impl Camera {
             .map_or(CameraState::Off, |s| s.clone())
     }
 
-    /// Frames captured since the acquisition's thread started. For tests and measurements.
     #[doc(hidden)]
     pub fn captured(&self) -> u32 {
         self.shared.frames.load(Ordering::Relaxed)
@@ -259,16 +203,12 @@ impl Camera {
         Ok(())
     }
 
-    /// A new viewer: the camera's frames as a stream, for the image slot that shows it
-    /// (`ShellRequest::Stream`, Content's media node). The newest frame at each latch; a viewer
-    /// nothing shows gets none.
     pub fn preview(&self) -> std::io::Result<StreamSource> {
         let (writer, source) = stream(self.shared.clock.clone(), self.shared.wake.clone());
         self.add(Consumer::Viewer(writer))?;
         Ok(source)
     }
 
-    /// A recogniser's copies, scaled to `size`. `wake` fires when a frame is there to take.
     pub fn frames(&self, size: [u32; 2], wake: Option<Arc<Wake>>) -> std::io::Result<Frames> {
         let tap = Arc::new(Tap {
             size: size.map(|v| v.clamp(1, 8192)),
@@ -283,14 +223,12 @@ impl Camera {
         })
     }
 
-    /// Tries a camera that failed again, if a consumer still needs it.
     pub fn retry(&self) {
         self.shared.retry.store(true, Ordering::Release);
         self.shared.wake.notify();
     }
 }
 
-/// A program's cameras: the same index is always the same acquisition.
 pub struct Cameras {
     backend: Arc<Mutex<Box<dyn CameraBackend>>>,
     events: Arc<Mutex<CameraEvents>>,
@@ -304,7 +242,6 @@ impl std::fmt::Debug for Cameras {
 }
 
 impl Cameras {
-    /// `events` is called on the acquisitions' threads.
     pub fn new(backend: Box<dyn CameraBackend>, events: CameraEvents) -> Cameras {
         Cameras {
             backend: Arc::new(Mutex::new(backend)),
@@ -313,7 +250,6 @@ impl Cameras {
         }
     }
 
-    /// The cameras there are. It asks the system: not for the Stage's or Content's thread.
     pub fn list(&self) -> Result<Vec<CameraInfo>, String> {
         self.backend
             .lock()
@@ -321,7 +257,6 @@ impl Cameras {
             .list()
     }
 
-    /// The acquisition of camera `index`. Nothing is opened until it has a consumer.
     pub fn camera(&self, index: u32) -> std::io::Result<Camera> {
         let mut open = self
             .open
@@ -352,8 +287,6 @@ impl Cameras {
     }
 }
 
-/// Copies an RGBx frame of `from` into `rgb` (three bytes a pixel) at `to`, by the nearest
-/// pixel.
 fn scale_rgb(rgbx: &[u8], from: [u32; 2], rgb: &mut Vec<u8>, to: [u32; 2]) {
     let (fw, fh, tw, th) = (
         from[0] as usize,
@@ -382,7 +315,6 @@ fn scale_rgb(rgbx: &[u8], from: [u32; 2], rgb: &mut Vec<u8>, to: [u32; 2]) {
     }
 }
 
-/// The body of an acquisition's thread.
 fn run(shared: &Arc<Shared>) {
     let mut viewers: Vec<StreamWriter> = Vec::new();
     let mut taps: Vec<Arc<Tap>> = Vec::new();
@@ -557,7 +489,6 @@ fn run(shared: &Arc<Shared>) {
     }
 }
 
-/// The colour every pixel of generated frame `n` has: a frame names itself.
 pub fn pattern(n: u32) -> [u8; 4] {
     [
         (n * 37 % 256) as u8,
@@ -567,15 +498,10 @@ pub fn pattern(n: u32) -> [u8; 4] {
     ]
 }
 
-/// Which generated frame a texel of that colour is, among the first `frames`.
 pub fn frame_of(texel: [u8; 4], frames: u32) -> Option<u32> {
     (0..frames).find(|&n| pattern(n)[..3] == texel[..3])
 }
 
-/// Cameras that are not there: generated frames, each of one colour that names it.
-///
-/// - [`NullCameras::paced`]: frames at the rate asked for, by themselves.
-/// - [`NullCameras::manual`]: a frame when the test's [`CameraPump`] gives one.
 pub struct NullCameras {
     size: [u32; 2],
     pump: Option<Arc<PumpShared>>,
@@ -590,18 +516,14 @@ impl std::fmt::Debug for NullCameras {
     }
 }
 
-/// What a pumped camera is given: the number of the frame to capture, or why it stops.
 type Fed = Result<u32, String>;
 
 struct PumpShared {
-    /// Where the open device takes its frames from.
     feed: Mutex<Option<mpsc::Sender<Fed>>>,
-    /// Devices opened so far, and open now.
     opened: AtomicU32,
     open: AtomicU32,
 }
 
-/// A test's hand on manual null cameras.
 #[derive(Clone)]
 pub struct CameraPump {
     shared: Arc<PumpShared>,
@@ -616,7 +538,6 @@ impl std::fmt::Debug for CameraPump {
 }
 
 impl CameraPump {
-    /// The open camera captures frame `n`. `false`: no camera is open.
     pub fn frame(&self, n: u32) -> bool {
         self.shared
             .feed
@@ -624,7 +545,6 @@ impl CameraPump {
             .is_ok_and(|f| f.as_ref().is_some_and(|f| f.send(Ok(n)).is_ok()))
     }
 
-    /// The open camera stops by itself.
     pub fn fail(&self, why: &str) -> bool {
         self.shared.feed.lock().is_ok_and(|f| {
             f.as_ref()
@@ -632,12 +552,10 @@ impl CameraPump {
         })
     }
 
-    /// Cameras open now.
     pub fn open(&self) -> u32 {
         self.shared.open.load(Ordering::Acquire)
     }
 
-    /// Cameras opened so far.
     pub fn opened(&self) -> u32 {
         self.shared.opened.load(Ordering::Acquire)
     }
@@ -758,7 +676,6 @@ impl CameraBackend for NullCameras {
 #[cfg(any(test, all(feature = "device", target_os = "linux")))]
 mod stamp;
 
-/// The system's cameras, through `nokhwa` (the `device` feature). Never opened by a test.
 #[cfg(feature = "device")]
 pub mod system {
     use super::{CameraBackend, CameraDevice, CameraInfo};
@@ -768,7 +685,6 @@ pub mod system {
         Resolution,
     };
 
-    /// The system's cameras.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct System;
 
@@ -864,7 +780,6 @@ mod tests {
 
     const WAIT: Duration = Duration::from_secs(10);
 
-    /// Waits, in real time, for what the acquisition's thread does.
     fn until(what: &str, mut done: impl FnMut() -> bool) {
         let deadline = std::time::Instant::now() + WAIT;
         while !done() {

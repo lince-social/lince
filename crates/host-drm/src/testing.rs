@@ -1,7 +1,3 @@
-//! Test doubles for the host's seams: a KMS device that records commits and replays flips, a
-//! scripted session, input and hot-plug sources, and an allocator. Plus a snapshot shaped like
-//! the reference laptop (an eDP panel and an HDMI monitor on an i915 with three pipes).
-
 use crate::hotplug::HotplugSource;
 use crate::input::RawInput;
 use crate::input::libinput::InputSource;
@@ -38,7 +34,6 @@ fn drain(fd: &OwnedFd) {
     let _ = rustix::io::read(fd, &mut b);
 }
 
-/// Property ids shared by name across objects, as the kernel does.
 pub fn prop_id(name: &str) -> u32 {
     const NAMES: &[&str] = &[
         "CRTC_ID",
@@ -74,7 +69,6 @@ pub fn prop_id(name: &str) -> u32 {
         .expect("known property") as u32
 }
 
-/// A property as the kernel reports it, for tests that add one to a snapshot.
 pub fn prop(name: &str, value: u64) -> Prop {
     p(name, value)
 }
@@ -135,12 +129,10 @@ pub fn mode(w: u16, h: u16, clock: u32, htotal: u16, vtotal: u16, preferred: boo
     }
 }
 
-/// The panel of the reference laptop: 1366×768 at 60 Hz (clock 76.3 MHz over 1592 × 798).
 pub fn panel_mode() -> Mode {
     mode(1366, 768, 76_300, 1592, 798, true)
 }
 
-/// A 1920×1080 monitor at exactly 60 Hz.
 pub fn monitor_mode() -> Mode {
     mode(1920, 1080, 148_500, 2200, 1125, true)
 }
@@ -226,9 +218,6 @@ fn plane(id: u32, kind: PlaneKind, crtc_index: usize, crtc: u32) -> Plane {
     }
 }
 
-/// The reference laptop: eDP-1 (id 77, driven by CRTC 51 at index 0 by the previous master) and
-/// HDMI-A-1 (id 88); a DP connector (id 99) unplugged; three CRTCs with a primary and a cursor
-/// plane each, and overlay planes (two on the first CRTC, one on the second).
 pub fn laptop() -> KmsSnapshot {
     let crtc = |id: u32, index: usize, active: bool| Crtc {
         id,
@@ -301,13 +290,10 @@ pub fn laptop() -> KmsSnapshot {
     }
 }
 
-/// A recording KMS device.
 pub struct MockDevice {
     pub snap: Mutex<KmsSnapshot>,
     pub commits: Mutex<Vec<(AtomicRequest, CommitFlags)>>,
-    /// Errors the next commits return (front first).
     pub fail: Mutex<VecDeque<i32>>,
-    /// Test commits showing a framebuffer of one of these modifiers fail.
     pub refuse_modifiers: Mutex<Vec<u64>>,
     events: Mutex<Vec<FlipEvent>>,
     evfd: OwnedFd,
@@ -317,7 +303,6 @@ pub struct MockDevice {
     pub removed_fbs: Mutex<Vec<u32>>,
     next: AtomicU32,
     seq: AtomicU32,
-    /// The time the next automatic flip reports, and the vblank time queries return.
     pub clock: AtomicU64,
     pub forced_probes: AtomicU32,
 }
@@ -342,7 +327,6 @@ impl MockDevice {
         }
     }
 
-    /// The kernel finished a commit on `crtc` at `ts`.
     pub fn flip(&self, crtc: u32, ts: Ns) {
         let sequence = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
         self.events
@@ -381,7 +365,6 @@ impl MockDevice {
         self.next.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// The CRTCs a request enables (`ACTIVE` = 1) or flips (planes routed to them).
     fn crtcs_of(&self, req: &AtomicRequest) -> Vec<u32> {
         let snap = self.snap.lock().expect("lock");
         let mut out = Vec::new();
@@ -517,7 +500,6 @@ impl DeviceAccess for NoAccess {
     fn close(&self, _fd: OwnedFd) {}
 }
 
-/// What a scripted session was asked to do.
 #[derive(Debug, Default)]
 pub struct SessionLog {
     pub queue: VecDeque<SessionEvent>,
@@ -526,7 +508,6 @@ pub struct SessionLog {
     pub active: bool,
 }
 
-/// A scripted session.
 pub struct MockSession {
     pub log: Rc<std::cell::RefCell<SessionLog>>,
     fd: OwnedFd,
@@ -579,14 +560,12 @@ impl Session for MockSession {
     }
 }
 
-/// Scripted input.
 #[derive(Debug, Default)]
 pub struct InputLog {
     pub queue: VecDeque<RawInput>,
     pub suspended: bool,
     pub suspends: u32,
     pub resumes: u32,
-    /// The newest LED state: caps, num, scroll.
     pub leds: Option<(bool, bool, bool)>,
 }
 
@@ -636,7 +615,6 @@ impl InputSource for MockInput {
     }
 }
 
-/// A hot-plug source that says "changed" when told to.
 pub struct MockHotplug {
     pub pending: Rc<std::cell::Cell<bool>>,
     fd: OwnedFd,
@@ -665,9 +643,7 @@ impl HotplugSource for MockHotplug {
     }
 }
 
-/// An allocator of fake buffers whose framebuffers live on the mock device.
 pub struct MockAlloc {
-    /// What it can make, with plane counts, best first.
     pub supported: Vec<(u64, u32)>,
     pub rings: Rc<std::cell::RefCell<Vec<RingRequest>>>,
     pub released: Rc<std::cell::RefCell<Vec<u32>>>,

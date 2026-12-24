@@ -1,7 +1,3 @@
-//! One pinned RV32I proportional controller driving a six-volt PWM bridge.
-//! The two ADC channels sense the loaded demand and the tachometer voltage.
-//! Sample, run to the timer boundary, exchange one winding/shaft impulse,
-//! then feed the rigid body's actual velocity back into the next interval.
 mod sensor;
 use super::{BOARD, Cpu, LAB_IO, QUANTUM_NS, board::Job, elf, image_hash, invoke};
 use lince_dynamics::rapier::{
@@ -75,8 +71,6 @@ pub struct ControlLoop {
     pub analytic_speed_error: f64,
 }
 
-/// Count high ticks in the actual PWM interval. This accounts for the
-/// previous compare value up to the retirement of the new store.
 fn pwm(start: u64, store: u64, end: u64, old: u32, new: u32) -> f64 {
     let high = |ns, duty| {
         let t: u64 = ns / QUANTUM_NS;
@@ -275,8 +269,6 @@ pub fn drive(
     invoke(scratch, &controller(), BOARD, &Job::Motor { input }, cancel)
 }
 
-/// Replace the sensor only at mechanical boundaries. One boot, one shaft
-/// and one rigid world serve all four segments of the selected route.
 pub fn drive_plan(
     scratch: &Path,
     plan: DrivePlan,

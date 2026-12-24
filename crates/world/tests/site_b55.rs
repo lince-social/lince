@@ -1,4 +1,3 @@
-//! B55 uses one-metre cells in a local east/north frame.
 use lince_world::site::{HeightGrid, Proxy, SunHours, Water, sun_direction};
 use std::sync::Arc;
 

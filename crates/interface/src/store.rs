@@ -1,13 +1,3 @@
-//! What the user adds at runtime and how Content learns of it (P-36): the store's catalogue
-//! (EM69–EM70), each kind with its default size — a composition 1,000 × 900 (CC11) — and
-//! `Op::AddItem` adding one at the centre of the view; the Organ library's Add (a composition
-//! from a saved component); and the declaration of any added or restored placement: its builder
-//! from its kind and settings (a native component, a default element, a Protein Area, a code editor on
-//! a granted file).
-//!
-//! The Program's components live in Content's World as an extension ([`Placing`]), so code that has
-//! only the World (a request's `done`, run through Content's poster) declares with them.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -25,34 +15,19 @@ use std::collections::BTreeSet;
 
 use crate::adding::{self, Adder, NewItem, Request};
 
-/// The setting that holds a composition's document.
 pub const COMPOSITION_BODY: &str = "composition.body";
-/// The setting that names a code editor's file: a source the Backend reads through a grant
-/// (`files/<path>` inside Lince's files for now; a picked file's handle later, `05u` #40).
 pub const EDITOR_SOURCE: &str = "editor.source";
-/// The code editor's text size.
 const EDITOR_SIZE: f32 = 14.0;
 
-/// A kind the store offers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Entry {
-    /// The saved scene's native kind (`Content::Native`), given back in `Op::AddItem`.
     pub kind: &'static str,
     pub name: &'static str,
     pub description: &'static str,
-    /// Logical px.
     pub size: [f32; 2],
     pub group: StoreGroup,
 }
 
-/// The kinds the Program builds and adds from the store, in the old store's order (`edit_mode::
-/// builtin_store_entries` at `51684cbe`): the Sands as `SandKind::ALL` listed them (without Sync
-/// and Hand Camera, which the old store showed among the Castles), then the Castles in the old
-/// store's groups, then what the old store did not have. Each entry is listed in the section the
-/// old store showed it in. Sizes: a composition 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70);
-/// the boards' as their store entries had them (C72, A45, O1; P-69); the Todo as the product's
-/// store had it (a panel kind) and the Kanban board as the design draws it (`05e` §12:
-/// 4,760 × 720, seven columns; P-75).
 pub const KINDS: &[Entry] = &[
     crate::sands::ENTRIES[0],
     crate::sands::ENTRIES[1],
@@ -337,7 +312,6 @@ pub const KINDS: &[Entry] = &[
     crate::driver::motion::ENTRY,
 ];
 
-/// The composition's store entry: what the Organ library's Add places too.
 pub const COMPOSITION: Entry = Entry {
     kind: "composition",
     name: "Composition",
@@ -346,30 +320,16 @@ pub const COMPOSITION: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// A component crate wired into the Program (P-69): the saved scene's native kinds it builds, which of
-/// them are its default elements — seeded into every workspace once (a new one's with its other
-/// defaults, an earlier one's at start; P-31's rule, so a removed one stays removed) and restored
-/// through the additions' path like the store's kinds — and how an item of one is declared: its
-/// builder from its kind and settings, its view state watched for saving (`saving`). Its store
-/// entries go in [`KINDS`], its fields in `fields::FIELDS`; it is installed in Content in
-/// `window::run`. A component crate adds one line to [`COMPONENTS`].
 pub struct ComponentKinds {
     pub is_kind: fn(&str) -> bool,
     pub is_default: fn(&str) -> bool,
-    /// (World, item, kind, title, settings, persistent id, Stage workspace) → declared.
     pub declare: fn(&mut World, ItemId, &str, &str, &[(Text, Value)], Pid, u8) -> bool,
-    /// Items removed: what it kept for them goes.
     pub forget: fn(&mut World, &[ItemId]),
-    /// The settings a new item of one of its store kinds starts with.
     pub starting: fn(&str) -> Vec<(Text, Value)>,
-    /// The workspace setting that says its default elements were seeded.
     pub seeded: &'static str,
-    /// A workspace's default elements of this component, with the setting that says so; the
-    /// workspace's corner mark, when it has one, can reveal them.
     pub seed_ops: fn(Pid, Option<Pid>) -> Vec<SceneOp>,
 }
 
-/// The component crates wired into the Program.
 pub const COMPONENTS: &[ComponentKinds] = &[
     crate::named_feed_event::COMPONENTS,
     crate::driver::specimen_root::COMPONENTS,
@@ -553,8 +513,6 @@ pub const COMPONENTS: &[ComponentKinds] = &[
     },
 ];
 
-/// The ops that give saved workspace `workspace` the default elements of every component crate that has
-/// not given it them yet (none for a workspace the scene does not hold).
 pub fn seed_components(scene: &Scene, workspace: Pid) -> Vec<SceneOp> {
     if !scene.workspaces.contains_key(&workspace) {
         return Vec::new();
@@ -574,7 +532,6 @@ pub fn seed_components(scene: &Scene, workspace: Pid) -> Vec<SceneOp> {
         .collect()
 }
 
-/// The store's catalogue as the edit panel lists it.
 pub fn catalogue() -> Vec<StoreKind> {
     KINDS
         .iter()
@@ -588,7 +545,6 @@ pub fn catalogue() -> Vec<StoreKind> {
         .collect()
 }
 
-/// A new composition's document: one line of text, valid by construction.
 pub fn starter_composition() -> Arc<str> {
     let doc = composition::Document {
         format: composition::FORMAT.to_string(),
@@ -610,7 +566,6 @@ pub fn starter_composition() -> Arc<str> {
     Arc::from(serde_json::to_string(&doc).unwrap_or_default())
 }
 
-/// The settings a new item of `kind` starts with.
 pub(crate) fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
     match kind {
         crate::demeter::KIND => crate::demeter::starting_settings(),
@@ -625,8 +580,6 @@ pub(crate) fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
     }
 }
 
-/// An item of one of the store's kinds on the canvas (a Sand, EM71): its Stage workspace, its kind
-/// and its natural size.
 #[derive(Clone, Copy, Debug)]
 pub struct Sand {
     pub ws: u8,
@@ -635,23 +588,15 @@ pub struct Sand {
     pub size: [f32; 2],
 }
 
-/// The Program's components in Content's World, for declarations made with only the World.
 pub struct Placing {
     pub components: Components,
     pub workspace: Workspace,
-    /// The Stage workspace the canvas shows (the elements' toolbar follows its zoom); it follows
-    /// the shown workspace (P-44).
     pub canvas: std::cell::Cell<u8>,
-    /// Where additions go, and the view whose centre they start from.
     pub adder: Option<Adder>,
     pub view: u32,
-    /// The store's items declared so far, in order: the panel's `placed` lists the shown
-    /// workspace's (P-48).
     pub sands: std::cell::RefCell<Vec<Sand>>,
 }
 
-/// The panel's `placed` for Stage workspace `ws` (EM71): its Sands in the order they came, each
-/// named "{kind} {n}" by its kind's count.
 pub fn placed_of(sands: &[Sand], ws: u8) -> Vec<PlacedItem> {
     let mut counts: Vec<(&str, u32)> = Vec::new();
     sands
@@ -678,7 +623,6 @@ pub fn placed_of(sands: &[Sand], ws: u8) -> Vec<PlacedItem> {
         .collect()
 }
 
-/// Sets the panel's `placed` from the shown workspace's Sands.
 pub fn set_placed(w: &mut World) {
     let Some(p) = w.ext::<Placing>() else { return };
     let placed = placed_of(&p.sands.borrow(), p.canvas.get());
@@ -686,7 +630,6 @@ pub fn set_placed(w: &mut World) {
     w.set(m.placed, placed);
 }
 
-/// Items removed: they leave the Sands, the component crates' records and the saved view state's watch.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     for t in COMPONENTS {
         (t.forget)(w, items);
@@ -713,7 +656,6 @@ impl std::fmt::Debug for Placing {
     }
 }
 
-/// The text of setting `key` among `settings`.
 fn text_setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
     settings
         .iter()
@@ -727,8 +669,6 @@ fn text_setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str>
         })
 }
 
-/// The component a native kind is built with, from its settings; `None` for a kind the Program does
-/// not build (it shows as its summary).
 fn component_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Option<Kind> {
     Some(match kind {
         "composition" => Kind::Composition(CompositionDef {
@@ -745,16 +685,10 @@ fn component_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Opti
     })
 }
 
-/// Declares an added or restored placement shown by item `item`: a default element with the
-/// workspace components, a native component with its kind, a Protein Area from its settings (its own
-/// subscription); anything else shows as its summary. A member of an Area needs nothing: the
-/// Stage bound it to its row, and the Area's cards are Content's. An item of the canvas shown.
 pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
     declare_in(w, item, n, None);
 }
 
-/// [`declare`] for an item of Stage workspace `ws` (`None`: the one the canvas shows); one of the
-/// store's kinds joins the Sands the panel lists (P-48).
 pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     crate::areas::placed(w, item, n.placement.pid);
     if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
@@ -900,8 +834,6 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     }
 }
 
-/// Adds one item of the store's `kind` at the centre of the view, as one user action; false for a
-/// kind the store does not offer.
 pub fn add_item(w: &mut World, kind: &str) -> bool {
     let Some(e) = KINDS.iter().find(|e| e.kind == kind) else {
         return false;
@@ -923,9 +855,6 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
     add(w, vec![native_item(e)])
 }
 
-/// The same default settings, name and dimensions for manual and approved
-/// conversational placement. Special multi-item and command entries stay
-/// on their dedicated paths in `add_item`.
 pub(crate) fn native_item(e: &Entry) -> NewItem {
     NewItem {
         placement: adding::new_placement(
@@ -941,8 +870,6 @@ pub(crate) fn native_item(e: &Entry) -> NewItem {
     }
 }
 
-/// [`add_item`] for a native kind placed under another title, so a second placement of the same
-/// kind is told apart by name (the driver's background room for a mixed measurement).
 pub fn add_item_titled(w: &mut World, kind: &str, title: &str) -> bool {
     let Some(e) = KINDS.iter().find(|e| e.kind == kind) else {
         return false;
@@ -962,29 +889,20 @@ pub fn add_item_titled(w: &mut World, kind: &str, title: &str) -> bool {
     add(w, vec![n])
 }
 
-/// Adds `items` at the centre of the view through the Stage thread; Content declares each once it
-/// is placed.
 pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
     add_at(w, items, None)
 }
 
-/// [`add`], with the items' offsets starting from `at` of the canvas's world (where something was
-/// dropped) instead of the view's centre.
 pub fn add_at(w: &mut World, items: Vec<NewItem>, at: Option<[f64; 2]>) -> bool {
     add_grouped(w, items, Vec::new(), at)
 }
 
-/// [`add`], with the items' offsets starting from the centre of item `near` (a Castle a component
-/// opens from its own) instead of the view's centre; from the view's centre when the Stage shows
-/// no such item.
 pub fn add_near(w: &mut World, items: Vec<NewItem>, near: ItemId) -> bool {
     hand_over(w, items, Vec::new(), move |adder, request| {
         adder.send_near(near, request)
     })
 }
 
-/// [`add_near`], with the groups the items name added in the same step (a Castle and its Area of
-/// influence placed beside the element they come from).
 pub fn add_grouped_near(
     w: &mut World,
     items: Vec<NewItem>,
@@ -996,7 +914,6 @@ pub fn add_grouped_near(
     })
 }
 
-/// [`add_at`], with the groups the items name added in the same step.
 pub fn add_grouped(
     w: &mut World,
     items: Vec<NewItem>,
@@ -1008,7 +925,6 @@ pub fn add_grouped(
     })
 }
 
-/// Hands the items and groups to the Stage thread through `how`; each item added is declared.
 fn hand_over(
     w: &mut World,
     mut items: Vec<NewItem>,
@@ -1062,12 +978,6 @@ fn hand_over(
     )
 }
 
-/// The placements of workspace `ws` restored through the additions' path (P-36), bottom to top:
-/// native items of the kinds the store adds and of every kind a component crate builds — its default
-/// elements (the boards' notification elements, P-69) and what its events place (a Record's full
-/// view, an effect's editor; P-78) —, Protein Areas other than `skip` (the relation Area, placed
-/// its own way with the default elements) and those Areas' saved members. Positions are where
-/// they were saved: place them from the origin.
 pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
     let Some(w) = scene.workspaces.get(&ws) else {
         return Vec::new();
@@ -1121,9 +1031,6 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
         .collect()
 }
 
-/// The library's connection to other Organs (`organ::RemoteOrgan`): the sync components' Organ
-/// connections (connect, log in, a Protein read there), one panel per library item; what fails
-/// becomes the library's status. A contact's UID is the adapter's for its Record.
 fn remote_organs(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
     use lince_components::organ::{RemoteAsk, RemoteOrgan};
     use lince_sync::workspace::Command;
@@ -1188,8 +1095,6 @@ fn remote_organs(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
     w.set_ext(Rc::new(RemoteOrgan { ask, uid }));
 }
 
-/// Carries out the Organ library's outbox at the end of each Content turn: Add places a
-/// composition item with the component's document (CC13 through P-36).
 pub fn organ_drain(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
     remote_organs(w, organ.clone());
     w.on_turn_end(Rc::new(move |w: &mut World| {
@@ -1247,8 +1152,6 @@ pub fn organ_drain(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
 mod tests {
     use super::*;
 
-    /// The panel's `placed` (P-48): the shown workspace's Sands in the order they came, named by
-    /// their kind's count, compositions holding text.
     #[test]
     fn the_panel_names_the_shown_workspaces_sands_by_kind() {
         let e = |k: &str| *KINDS.iter().find(|e| e.kind == k).expect("a kind");
@@ -1280,9 +1183,6 @@ mod tests {
         assert!(placed_of(&sands, 3).is_empty());
     }
 
-    /// A restart brings back what a component crate's events placed, not only the store's kinds and the
-    /// default elements (P-78): a Record's full view and an effect's editor are saved placements
-    /// like any other; a kind nobody builds stays out.
     #[test]
     fn what_a_components_event_placed_is_restored_with_the_stores_kinds() {
         use lince_scene::{
@@ -1353,7 +1253,6 @@ mod tests {
         assert!(composition::decode(&starter_composition()).is_ok());
     }
 
-    /// The batches the Stage and the extension save, for the test thread.
     struct ToTest(std::sync::mpsc::Sender<lince_scene::Batch>);
 
     impl lince_scene::BatchSink for ToTest {
@@ -1365,7 +1264,6 @@ mod tests {
         }
     }
 
-    /// Every item the Stage holds with a box: (item, centre, size).
     fn boxes(stage: &mut lince_stage::harness::StageHandle) -> Vec<(ItemId, [f64; 2], [f32; 2])> {
         let (tx, rx) = std::sync::mpsc::channel();
         for item in 0..512 {
@@ -1398,11 +1296,6 @@ mod tests {
             .collect()
     }
 
-    /// P-36 and P-37 on the real Stage (null host, 800 × 480, the camera at (300, −200)) with
-    /// Content: a composition from the store is placed at the camera's centre at 1,000 × 900 with a
-    /// new persistent id, saved in one batch of the Program's undo range and declared in Content;
-    /// saved as a Castle by the worker and added again, it comes back with a new id, as one more
-    /// batch, and declared; restoring the saved scene after a restart places both where they were.
     #[test]
     fn a_store_item_and_a_castle_are_placed_saved_declared_and_restored() {
         use crate::adding::{Ext, SharedSink};
@@ -1609,11 +1502,6 @@ mod tests {
         stage.stop().expect("a clean stop");
     }
 
-    /// A Record's full view opened by a component's `open-record` comes back after a restart (round
-    /// 12's finding, P-78), on the real Stage's null host with Content: the event places the view
-    /// as one saved addition that names its Record; after a restart the saved scene restores it,
-    /// the Stage places it where it was, and Content declares it again with the Record components.
-    /// Before, only the store's kinds and the default elements were restored.
     #[test]
     fn a_record_view_opened_by_an_event_comes_back_after_a_restart() {
         use crate::adding::{Ext, SharedSink};

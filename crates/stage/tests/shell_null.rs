@@ -1,6 +1,3 @@
-//! Program input beyond keys and buttons (drag mode, pointer lock, touch) and the shell's own
-//! items in screen layers (Chrome's rules) on a Stage with no GPU.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
@@ -14,13 +11,8 @@ use lince_wire::{
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Canvas view 0 (camera at the origin) with a window of 100 × 100 at device (650, 190)–(750,
-/// 290) and a card at device (300, 190)–(500, 290); screen layer view 1 on workspace 1 with three
-/// shell items: a panel, a popup, and an empty full-output item with no regions.
 fn start() -> (StageHandle, ContentEnds, WindowId, [ItemId; 4]) {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -540,7 +532,6 @@ fn the_edit_panel_takes_the_left_of_the_work_rectangle_and_camera_follow_centres
     stage.stop().expect("clean stop");
 }
 
-/// The next `UiEvent::ItemBlock` Content receives, collecting the events before it into `seen`.
 fn item_block(content: &mut ContentEnds, seen: &mut Vec<UiEvent>) -> (ItemId, u32) {
     let deadline = Instant::now() + PATIENCE;
     while Instant::now() < deadline {

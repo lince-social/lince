@@ -1,14 +1,3 @@
-//! The old text weight on the GPU (`glyph_weight` in `shaders/prim.wgsl`, path `glyph-weight` of
-//! `lince_wire::unvalidated`, validated and on without the gate): glyph coverage is drawn as
-//! blending in linear light would draw it, as the old interface did — light text on a dark box
-//! heavier, dark text on a light box lighter — though everything blends in encoded space. The
-//! test plays Content: the same label,
-//! "Next texture preset" at 14 px, light on a dark item and dark on a light one; the share of the
-//! way from the box to the text that its pixels reach, summed, differs between the two by the
-//! linear-light weight (with plain encoded blending the two sums are equal: the same coverage).
-//! Needs a Vulkan device; without one the test reports that and passes vacuously. Lavapipe with
-//! validation and GPU-assisted validation first.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::spawn_headless;
 use lince_stage::shell::placements::{Authority, Pose};
@@ -26,8 +15,6 @@ const H: u32 = 360;
 const DARK: u32 = 0xFF20_2020;
 const LIGHT: u32 = 0xFFF0_F0F0;
 
-/// The ink of the label in the box `[x0, y0, x1, y1]` (output px): the share of the way from the
-/// box's colour `bg` to the text's `fg` each pixel's green reaches, summed.
 fn ink(img: &[u8], [x0, y0, x1, y1]: [u32; 4], bg: f32, fg: f32) -> f32 {
     let mut sum = 0.0;
     for y in y0..y1 {

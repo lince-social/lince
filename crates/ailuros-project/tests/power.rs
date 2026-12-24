@@ -1,6 +1,3 @@
-//! Stage 12's synthetic checks: `power_path`, the ideal divider, the energy row, the 30–70 %
-//! rise and `lamp_energy`.
-
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::power::{
     Accounting, Basis, Consumer, Estimate, Path, PathGraph, Question, Round, Segment, Timing,
@@ -23,7 +20,6 @@ fn revision() -> RevisionId {
     RevisionId("bench-1".to_string())
 }
 
-/// Within 0.1 %, as the Record requires of every value in its table.
 fn close(found: f64, expected: f64) {
     let bound = expected.abs() * 0.001;
     assert!(
@@ -32,7 +28,6 @@ fn close(found: f64, expected: f64) {
     );
 }
 
-/// A 5 V source, a round trip split into a supply and a return segment, and one 2 A load.
 fn loop_of(supply_ohms: f64, return_ohms: f64) -> PathGraph {
     let mut graph = PathGraph::new(5.0);
     graph.push_supply(Segment {
@@ -55,9 +50,6 @@ fn loop_of(supply_ohms: f64, return_ohms: f64) -> PathGraph {
     graph
 }
 
-/// `power_path`: 0.20 Ω gives 4.60 V and 0.80 W, 0.10 Ω gives 4.80 V and 0.40 W, removing the
-/// return gives an incomplete circuit with the prior prediction preserved, and replacing an
-/// estimate removes its old resistance from both calculations.
 #[test]
 fn power_path() {
     let load = at("assembly/head");
@@ -183,8 +175,6 @@ fn trace_once(graph: &PathGraph, load: &ObjectRef) -> Round {
     lince_ailuros_project::power::trace(load, graph)
 }
 
-/// The ideal divider row: 5 V across two 1 kΩ resistors with an ideal probe gives 2.5 mA,
-/// 6.25 mW per resistor and 12.5 mW supplied.
 #[test]
 fn ideal_divider_row() {
     let divider = series_divider(5.0, 1000.0, 1000.0).expect("two positive resistances");
@@ -196,7 +186,6 @@ fn ideal_divider_row() {
     close(divider.upper_w + divider.lower_w, divider.supplied_w);
 }
 
-/// The energy row: 2 W for 15 minutes then 6 W for 45 minutes is 5 Wh, which is 18 kJ.
 #[test]
 fn energy_row() {
     let joules = energy(&[(2.0, 15.0 * 60.0), (6.0, 45.0 * 60.0)]);
@@ -205,8 +194,6 @@ fn energy_row() {
     assert_eq!(joules.unit, "J");
 }
 
-/// The 30 % to 70 % rise through a 1 kΩ pull-up: 84.73 ns at 100 pF, 169.46 ns at 200 pF, both
-/// within 1 ns, and an unknown margin once the specification is removed.
 #[test]
 fn rise_30_70_and_margin() {
     let hundred = rise_30_70(1000.0, 100e-12);
@@ -237,8 +224,6 @@ fn rise_30_70_and_margin() {
     assert_eq!(timing_margin(two_hundred, None), Timing::Unknown);
 }
 
-/// `lamp_energy`: 25.083333 mJ per cycle, 1.505 J over 60 cycles, and 1.5025 J over the 30 cycles
-/// the doubled timing resistance leaves in the same nominal minute.
 #[test]
 fn lamp_energy() {
     let mut accounting = Accounting::new();
@@ -271,8 +256,6 @@ fn lamp_energy() {
     );
 }
 
-/// The interval model counts its energy once, removes the old electrical load, and refuses the
-/// questions it cannot answer. Zero consumption is never implied by a missing power output.
 #[test]
 fn an_interval_model_counts_once() {
     let mut accounting = Accounting::new();
@@ -336,10 +319,6 @@ fn an_interval_model_counts_once() {
 }
 
 
-/// The lamp as a circuit (07 and 13): an inverting trigger whose output drives R1 into C1 and R2
-/// into the LED, switching at 10/3 V and 5/3 V. Nodes: Q = 1 the output, SENSE = 2 the capacitor,
-/// ANODE = 3 the LED anode, RET = 0. The driver is the only high-side path, so its delivered
-/// current is the whole source current.
 mod detailed {
     use lince_network_solver::{Element, Group, Model, Monitor, groups};
 
@@ -351,7 +330,6 @@ mod detailed {
     pub const RAIL: f64 = 5.0;
     const UPPER: f64 = 10.0 / 3.0;
     const LOWER: f64 = 5.0 / 3.0;
-    /// Half a second per half-cycle: τ ln 2 = 0.5 s with 10 µF.
     pub const NOMINAL_R1: f64 = 72_134.752;
 
     fn lamp(r1_ohms: f64) -> Group {
@@ -398,14 +376,10 @@ mod detailed {
             .remove(0)
     }
 
-    /// The source power at this instant: the driver's voltage times the current it delivers.
     fn power(g: &Group, volts: f64) -> f64 {
         volts * -g.amps(DRIVER).expect("the driver is a branch")
     }
 
-    /// Run `cycles` complete cycles from the start of a high phase and integrate the source
-    /// power over them, trapezoid by trapezoid on `frame_ns` frames that also stop at every
-    /// threshold crossing. Returns the energy in joules and the mean period in seconds.
     pub fn source_energy(r1_ohms: f64, cycles: usize, frame_ns: u64) -> (f64, f64) {
         let mut g = lamp(r1_ohms);
         let mut volts = RAIL;
@@ -439,10 +413,6 @@ mod detailed {
     }
 }
 
-/// 12-power after the material change: the earlier estimate expires even though the lamp still
-/// looks the same, refuses to be reused until rechecked, and the rechecked estimate — a 2 s
-/// period, the same charge per cycle, 30 complete cycles in the nominal minute — is 1.5025 J,
-/// which the detailed circuit with the changed resistance confirms.
 #[test]
 fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
     let before = RevisionId("materials-1".to_string());

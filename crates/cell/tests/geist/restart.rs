@@ -1,5 +1,3 @@
-//! Stop between a durable first effect and recovery of the second. Use the
-//! real SQLite Record owner and a new process for the interrupted attempt.
 use super::*;
 use std::{fs, path::Path, process::Command};
 use store::sqlx;

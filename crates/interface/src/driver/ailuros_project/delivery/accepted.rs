@@ -1,29 +1,3 @@
-//! **The accepted delivery** (19, "Test `workshop_delivery` … Mirror the bottom placement or change
-//! the source after review and block publication. Restore the last accepted delivery.").
-//!
-//! `Publish delivery` takes the delivery `Prepare handoff` reviewed and publishes it only when
-//! nothing blocks it ([`super::blocking`], read again at that moment): a part turned onto the
-//! other face since review, a source edited since review, a missing or failed inspection, a region
-//! with no material, a readback finding or a dependency the review withholds each refuse it by
-//! name, write nothing and leave editing available.
-//!
-//! **One coherent set under `release/`.** A publication stages every generated file of the
-//! delivery as a derived member with its inputs and producer ([`Delivery::stage`] decides what may
-//! be staged) and, beside them, the record [`RECORD`]: what was accepted, at which revision, from
-//! which source digests, the sections the builder reviewed, and the history of every delivery
-//! accepted in the project. The files of an earlier accepted delivery that the new one does not
-//! carry are removed with it. A refusal part way puts the previous set back exactly as it was.
-//! Both families are registered with the project ([`lince_ailuros_project::sources`]), so the set
-//! is saved with the project and validated again when it is reopened.
-//!
-//! **Restore.** `Restore delivery` brings back the last accepted delivery
-//! ([`release::last_accepted`] over the record's history): it checks that every file of it still
-//! holds its accepted digest under `release/`, and the Delivery panel shows that delivery again
-//! in place of a blocked candidate, saying what has changed in the project since. Publishing it
-//! again is not needed: it is the published one. Nothing here edits a source.
-//!
-//! [`Delivery::stage`]: lince_ailuros_project::release::Delivery::stage
-
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
@@ -34,19 +8,14 @@ use lince_ailuros_project::{ProjectId, RevisionId};
 
 use super::{Prepared, SECTIONS, blocking, current, last};
 
-/// The record of the accepted delivery, beside its files.
 pub(crate) const RECORD: &str = "release/delivery.json";
-/// The schema the record is written in; the `release-record` family reads it.
 pub(crate) const SCHEMA: &str = "ailuros.delivery/1";
-/// The producer the record names.
 const PUBLISHER: &str = "lince-interface Publish delivery (ailuros.delivery/1)";
 
 thread_local! {
-    /// The projects whose Delivery panel shows the accepted delivery rather than a prepared one.
     static SHOWING: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
 }
 
-/// Show the accepted delivery in `project`'s Delivery panel, or stop showing it.
 pub(crate) fn show(project: &ProjectId, on: bool) {
     SHOWING.with(|showing| {
         let mut showing = showing.borrow_mut();
@@ -58,54 +27,34 @@ pub(crate) fn show(project: &ProjectId, on: bool) {
     });
 }
 
-/// Whether `project`'s Delivery panel shows the accepted delivery.
 pub(crate) fn showing(project: &ProjectId) -> bool {
     SHOWING.with(|showing| showing.borrow().contains(&project.0))
 }
 
-/// One published file of the accepted delivery.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct File {
-    /// Its path under `release/`.
     pub(crate) path: String,
-    /// The digest it was accepted with.
     pub(crate) sha256: String,
-    /// The sources it was generated from.
     pub(crate) inputs: Vec<String>,
-    /// The tool that generated it.
     pub(crate) producer: String,
-    /// The units, origin and process assumptions it was generated under
-    /// ([`release::Basis::text`]); empty in a record written before outputs stated one.
     pub(crate) basis: String,
 }
 
-/// The record of the accepted delivery, as [`RECORD`] keeps it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Record {
-    /// What was delivered, in a builder's words.
     pub(crate) target: String,
-    /// The delivery kind.
     pub(crate) kind: String,
-    /// The revision whose sources were reviewed.
     pub(crate) revision: RevisionId,
-    /// When it was accepted.
     pub(crate) at: String,
-    /// The digest of the published set: every file's path and digest.
     pub(crate) digest: String,
-    /// The published files.
     pub(crate) files: Vec<File>,
-    /// Each reviewed source with its digest at acceptance.
     pub(crate) sources: Vec<(String, String)>,
-    /// Each section of the Delivery panel as the builder reviewed it.
     pub(crate) sections: Vec<(String, String)>,
-    /// Every delivery accepted in this project, this one last.
     pub(crate) history: Vec<Accepted>,
-    /// The exceptions approved for it ([`release::Exception::text`]).
     pub(crate) exceptions: Vec<String>,
 }
 
 impl Record {
-    /// The record as JSON.
     fn to_bytes(&self) -> Result<Vec<u8>, String> {
         let document = serde_json::json!({
             "schema": SCHEMA,
@@ -141,7 +90,6 @@ impl Record {
         Ok(bytes)
     }
 
-    /// Read a record, naming the first field that is missing or of the wrong kind.
     fn from_bytes(bytes: &[u8]) -> Result<Record, String> {
         let document: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|e| format!("{RECORD} does not read: {e}"))?;
@@ -231,7 +179,6 @@ impl Record {
     }
 }
 
-/// The accepted delivery the project keeps, if any.
 pub(crate) fn read(session: &Session) -> Result<Option<Record>, String> {
     match session.bytes_of(RECORD) {
         None => Ok(None),
@@ -239,7 +186,6 @@ pub(crate) fn read(session: &Session) -> Result<Option<Record>, String> {
     }
 }
 
-/// The digest of a published set: each file's path and digest, in path order.
 fn set_digest(files: &[File]) -> String {
     let mut lines: Vec<String> = files
         .iter()
@@ -249,12 +195,10 @@ fn set_digest(files: &[File]) -> String {
     release::digest(lines.concat().as_bytes())
 }
 
-/// The first twelve hex digits of a digest, for a line a builder reads.
 fn short(digest: &str) -> &str {
     digest.get(..12).unwrap_or(digest)
 }
 
-/// Each file of `record` that no longer holds its accepted digest under `release/`.
 fn altered(session: &Session, record: &Record) -> Vec<String> {
     record
         .files
@@ -269,7 +213,6 @@ fn altered(session: &Session, record: &Record) -> Vec<String> {
         .collect()
 }
 
-/// What changed in the project's reviewed sources since `record` was accepted.
 fn changed_since(session: &Session, record: &Record) -> String {
     let changed: Vec<&str> = record
         .sources
@@ -290,7 +233,6 @@ fn changed_since(session: &Session, record: &Record) -> String {
     }
 }
 
-/// Whether the record's files are all intact, in a builder's words.
 fn intact(session: &Session, record: &Record) -> String {
     let altered = altered(session, record);
     if altered.is_empty() {
@@ -300,7 +242,6 @@ fn intact(session: &Session, record: &Record) -> String {
     }
 }
 
-/// What a refused publication leaves in place.
 fn kept(session: &Session) -> String {
     match read(session) {
         Ok(Some(record)) => format!(
@@ -315,12 +256,10 @@ fn kept(session: &Session) -> String {
     }
 }
 
-/// The time an acceptance is recorded at.
 fn now() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-/// `Publish delivery`: publish the prepared delivery of `project` when nothing blocks it.
 pub(crate) fn publish(session: &mut Session, project: &ProjectId) -> Result<String, String> {
     if showing(project) {
         return Err(
@@ -365,9 +304,6 @@ pub(crate) fn publish(session: &mut Session, project: &ProjectId) -> Result<Stri
     ))
 }
 
-/// Stage `prepared`, as the project holds it now, as the accepted delivery at time `at`: every
-/// generated file and the record, in place of the previous set. The caller has found nothing
-/// blocking it ([`publish`]).
 pub(crate) fn accept(session: &mut Session, prepared: &Prepared, at: &str) -> Result<Record, String> {
     let delivery = current(session, prepared);
     delivery
@@ -495,8 +431,6 @@ pub(crate) fn accept(session: &mut Session, prepared: &Prepared, at: &str) -> Re
     Ok(record)
 }
 
-/// `Restore delivery`: bring the last accepted delivery back into `project`'s Delivery panel,
-/// after checking that each of its files still holds its accepted bytes.
 pub(crate) fn restore(session: &Session, project: &ProjectId) -> Result<String, String> {
     let record = read(session)
         .map_err(|why| format!("Nothing restored: {why}"))?
@@ -540,8 +474,6 @@ pub(crate) fn restore(session: &Session, project: &ProjectId) -> Result<String, 
     ))
 }
 
-/// The `Delivery accepted` line: the accepted delivery the project keeps, whether its files are
-/// intact and what changed since.
 pub(crate) fn summary(session: &Session) -> String {
     match read(session) {
         Err(why) => why,
@@ -561,8 +493,6 @@ pub(crate) fn summary(session: &Session) -> String {
     }
 }
 
-/// The Delivery panel's sections for the accepted delivery: each as the builder reviewed it,
-/// with its target, its files and its standing read again now.
 pub(crate) fn lines(session: &Session, record: &Record) -> Vec<(&'static str, String)> {
     let reviewed = |name: &str| {
         record

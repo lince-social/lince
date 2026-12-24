@@ -1,6 +1,3 @@
-//! Engineering work on operator-supplied native documents. Each request
-//! evaluates a private candidate. Receiving the result never commits a board,
-//! exports fabrication files, changes the source, or waives a finding.
 use super::{Body, Bolt, cantilever_deflection, joint::Joint, layout::Layout, mounts::Mounts, reach};
 use lince_ecad::{self as ecad, Design, Document, Id, Pin, Point, routing, rules};
 use ecad::{Role, catalogue::LocalEdit, prototype::{Command, Jumper, Seat, Tip}};
@@ -16,8 +13,6 @@ pub const METHOD: lince_worker::Method = lince_worker::Method {
     run: evaluate,
 };
 
-/// Wire names published by this method. Cell reconciles these with the
-/// request and edit declarations, and checks the live worker registry.
 pub fn describe() -> Value {
     let operations = crate::geist_owner_arguments!(Request {
         "board" => Board {source:Value,revision:u64,edits:Vec<Edit>,pins:Vec<Pin>,nets:BTreeSet<Id>,

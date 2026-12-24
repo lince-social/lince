@@ -1,9 +1,3 @@
-//! Ailuros 09, "Open a personal, project or supplier library" (offline copies), and Workbench's
-//! "Start with a blank bench" insertion: a part kept from a parts library lands in the blank
-//! project's own library, and a blank sheet places it with no definition carried beforehand.
-//! `AddSymbol` copies the definition from the library `sym-lib-table` names into the sheet's
-//! `lib_symbols`, once, and writes the definition's footprint as the hidden `Footprint`
-//! property, so the sheet projects the part.
 #[path = "support/parts.rs"]
 mod fixture;
 

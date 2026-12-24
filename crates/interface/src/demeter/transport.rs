@@ -1,5 +1,3 @@
-//! The Demeter namespace accepts only the Cell's typed commands. References resolve
-//! on the same Cell which supplied a plan, including when a local practice Cell is in use.
 use super::Command;
 use crate::adapter::runs::{Run, RunCtx, Work};
 use std::sync::Arc;

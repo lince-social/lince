@@ -1,17 +1,3 @@
-//! "Delegated edit" of the Scene document inspector (stage 012's laboratory showcase): the
-//! bracket assembly on the one store, with its first placement delegated to Fiote by the local
-//! operator, for a budget of edits from one revision. Fiote sees the same operations as the
-//! native controls, limited to what the delegation covers, and submits through the same command
-//! path: its edits carry their executing Actor and their delegator in the receipts. A request
-//! waits for Fiote's provider while the native controls stay usable; it can be cancelled, a
-//! newer one supersedes it, revoking the delegation refuses its late answer, and with the
-//! provider absent nothing is asked. The operator continues by hand on what Fiote did: move it,
-//! undo it, save and reopen.
-//!
-//! Fiote's provider here is a scripted Actor: it answers from the offer it is given, and nothing
-//! contacts a model provider. It shows in the Showoff only, as the inspector's other laboratory
-//! controls. What it shows is the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -31,12 +17,9 @@ pub const UNDO: &str = "Undo the last edit by hand";
 pub const REOPEN: &str = "Save and reopen the delegation example";
 pub const RECEIPTS: &str = "Receipts";
 
-/// Who grants the example's delegation, and the Actor that executes under it.
 pub const DELEGATOR: &str = "Local operator";
 pub const AGENT: &str = "Fiote";
-/// Edits the example's delegation grants.
 pub const BUDGET: u32 = 3;
-/// What the example's placements are called, numbered from 1.
 pub const PLACEMENT: &str = "Bracket assembly";
 
 pub const OPENED: &str =
@@ -52,24 +35,25 @@ pub const NOTHING_TO_UNDO: &str = "Nothing to undo.";
 pub const NO_EXAMPLE: &str = "Open the delegation example first.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// What the operator asks Fiote to do.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[schemars(description = "What the operator asks Fiote to do.")]
 #[serde(rename_all = "kebab-case")]
 pub enum Intent {
-    /// A copy of the delegated placement.
+    #[schemars(description = "A copy of the delegated placement.")]
     PlaceCopy,
-    /// A move of the copy Fiote made, or of the delegated placement when there is none.
+    #[schemars(
+        description = "A move of the copy Fiote made, or of the delegated placement when there is none."
+    )]
     MoveCopy,
-    /// A move of the placement the delegation does not cover.
+    #[schemars(description = "A move of the placement the delegation does not cover.")]
     MoveOutside,
 }
 
 impl Intent {
     pub const ALL: [Intent; 3] = [Intent::PlaceCopy, Intent::MoveCopy, Intent::MoveOutside];
 
-    /// What it asks, in words.
     pub fn what(self) -> &'static str {
         match self {
             Intent::PlaceCopy => "place a copy of Bracket assembly 1",
@@ -79,47 +63,38 @@ impl Intent {
     }
 }
 
-/// An ask button: "Ask Fiote to {what}".
 pub fn ask_caption(intent: Intent) -> String {
     format!("Ask {AGENT} to {}", intent.what())
 }
 
-/// A native move button: "Move {placement} by hand".
 pub fn move_caption(name: &str) -> String {
     format!("Move {name} by hand")
 }
 
-/// "Asked Fiote: {what}. The native controls stay usable while it answers."
 pub fn asked(what: &str) -> String {
     format!("Asked {AGENT}: {what}. The native controls stay usable while it answers.")
 }
 
-/// "Fiote cannot be asked: {why}."
 pub fn cannot_ask(why: &str) -> String {
     format!("{AGENT} cannot be asked: {why}.")
 }
 
-/// "Fiote's edit was accepted: {what}."
 pub fn accepted(what: &str) -> String {
     format!("{AGENT}'s edit was accepted: {what}.")
 }
 
-/// "Fiote's answer was refused: {why}. The document is unchanged."
 pub fn refused(why: &str) -> String {
     format!("{AGENT}'s answer was refused: {why}. The document is unchanged.")
 }
 
-/// "Moved {placement} by hand."
 pub fn moved(name: &str) -> String {
     format!("Moved {name} by hand.")
 }
 
-/// "Undid by hand: {what}."
 pub fn undid(what: &str) -> String {
     format!("Undid by hand: {what}.")
 }
 
-/// "Reopened the delegation example: {n} receipts, the delegation and undo kept."
 pub fn reopened(receipts: usize) -> String {
     format!(
         "Reopened the delegation example: {receipts} {}, the delegation and undo kept.",
@@ -127,72 +102,54 @@ pub fn reopened(receipts: usize) -> String {
     )
 }
 
-/// The delegation as the section shows it.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Grant {
     pub delegator: Arc<str>,
     pub agent: Arc<str>,
-    /// Twelve digits of the revision it was granted at.
     pub source: Arc<str>,
-    /// The placements it names.
     pub scope: Vec<Arc<str>>,
     pub used: u32,
     pub budget: u32,
     pub revoked: bool,
 }
 
-/// A placement of the document.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Row {
     pub name: Arc<str>,
-    /// Its X in metres.
     pub x: Arc<str>,
-    /// The delegation covers it.
     pub in_scope: bool,
 }
 
-/// An edit made through the command path.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Receipt {
-    /// Its log position.
     pub entry: u64,
-    /// "Fiote for Local operator" or "Local operator".
     pub actor: Arc<str>,
-    /// "created Bracket assembly 3", "moved Bracket assembly 1", "undo of entry 2".
     pub what: Arc<str>,
     pub undone: bool,
 }
 
-/// The example's store and its delegation.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Store {
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
-    /// Edits in its log.
     pub entries: u64,
     pub grant: Grant,
-    /// Fiote's provider is connected.
     pub provider: bool,
     pub rows: Vec<Row>,
-    /// The operations each client may submit now, in words.
     pub fiote_sees: Arc<str>,
     pub native_sees: Arc<str>,
-    /// Requests handed to Fiote's provider and not answered yet, oldest first.
     pub waiting: Vec<Arc<str>>,
     pub receipts: Vec<Receipt>,
     pub can_undo: bool,
-    /// The last native commit and the last provider answer, metered apart.
     pub meter: Option<Arc<str>>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -200,27 +157,32 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store of the bracket assembly, its first placement delegated to Fiote.
+    #[schemars(
+        description = "A new store of the bracket assembly, its first placement delegated to Fiote."
+    )]
     Open,
-    /// Hands Fiote's provider a request, from the document as it is now.
+    #[schemars(description = "Hands Fiote's provider a request, from the document as it is now.")]
     Ask(Intent),
-    /// Fiote's provider answers its oldest request.
+    #[schemars(description = "Fiote's provider answers its oldest request.")]
     Deliver,
-    /// Cancels the request still current.
+    #[schemars(description = "Cancels the request still current.")]
     Cancel,
-    /// Revokes the delegation.
+    #[schemars(description = "Revokes the delegation.")]
     Revoke,
-    /// Disconnects or connects Fiote's provider.
+    #[schemars(description = "Disconnects or connects Fiote's provider.")]
     Provider,
-    /// Moves the placement in row `placement` a tenth of a metre along X, by hand.
+    #[schemars(
+        description = "Moves the placement in row `placement` a tenth of a metre along X, by hand."
+    )]
     Move { placement: usize },
-    /// Undoes the newest edit not undone, by hand, whoever made it.
+    #[schemars(description = "Undoes the newest edit not undone, by hand, whoever made it.")]
     Undo,
-    /// Snapshots the store, closes it and opens it again with its delegations.
+    #[schemars(
+        description = "Snapshots the store, closes it and opens it again with its delegations."
+    )]
     Reopen,
 }
 
-/// "Delegation store: {n} entries · revision {r}".
 pub fn store_line(s: &Store) -> String {
     format!(
         "Delegation store: {} {} · revision {}",
@@ -230,8 +192,6 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// "Delegation · Local operator to Fiote · scope {placements} · {used} of {budget} edits used",
-/// " · revoked" once it is, and " · from revision {r}".
 pub fn grant_line(g: &Grant) -> String {
     format!(
         "Delegation · {} to {} · scope {} · {} of {} edits used{} · from revision {}",
@@ -245,7 +205,6 @@ pub fn grant_line(g: &Grant) -> String {
     )
 }
 
-/// "Fiote's provider: scripted Actor, connected" or "Fiote's provider: absent".
 pub fn provider_line(s: &Store) -> String {
     if s.provider {
         format!("{AGENT}'s provider: scripted Actor, connected")
@@ -254,7 +213,6 @@ pub fn provider_line(s: &Store) -> String {
     }
 }
 
-/// "{placement} · X {x} m", and " · in scope" when the delegation covers it.
 pub fn row_line(r: &Row) -> String {
     format!(
         "{} · X {} m{}",
@@ -264,22 +222,18 @@ pub fn row_line(r: &Row) -> String {
     )
 }
 
-/// "Fiote sees: {operations}".
 pub fn fiote_line(s: &Store) -> String {
     format!("{AGENT} sees: {}", s.fiote_sees)
 }
 
-/// "Native controls see: {operations}".
 pub fn native_line(s: &Store) -> String {
     format!("Native controls see: {}", s.native_sees)
 }
 
-/// "Waiting for Fiote: {what}".
 pub fn waiting_line(what: &str) -> String {
     format!("Waiting for {AGENT}: {what}")
 }
 
-/// "Entry {n} · {actor} · {what}", and " · undone" once it is.
 pub fn receipt_line(r: &Receipt) -> String {
     format!(
         "Entry {} · {} · {}{}",
@@ -292,7 +246,6 @@ pub fn receipt_line(r: &Receipt) -> String {
 
 pub struct Live(pub fn(&mut World, NodeIdx));
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

@@ -1,26 +1,3 @@
-//! Capturing a selected simulation interval (stage 143; tasks 20.T01 and 20.T02, D20.1 and
-//! D20.3 to D20.5).
-//!
-//! - **What a recording is** (D20.1). The command log of a domain that replays, plus periodic
-//!   snapshots of its state, with its clock, its source and its budget. A command is an input
-//!   set at the domain's time; a snapshot ([`Checkpoint`]) is the domain's state as bytes
-//!   ([`StateBytes`]) every [`Plan::stride`] steps, with its state hash and how many commands
-//!   came before it. Replaying the commands from the first snapshot gives the recorded final
-//!   hash ([`Recording::replay`]).
-//! - **Observations are a cache.** Selected outputs sampled every [`Plan::observe_stride`] steps,
-//!   for fast scrubbing only; nothing replays from them, and the inspection says so.
-//! - **Nothing by default.** A capture records only the domain and the outputs its [`Plan`]
-//!   names, only between [`Capture::start`] and [`Capture::stop`], and stops at its byte or
-//!   time budget ([`Status::Truncated`]).
-//! - **Storage** (D20.3). Records are gathered into chunks of at most about [`CHUNK_BYTES`],
-//!   written under their BLAKE3 hash (content addressed), and a manifest lists them in order;
-//!   the manifest is rewritten (atomically) whenever a chunk is written, so an interrupted
-//!   capture reopens as a partial recording whose coverage ends at its last snapshot. The
-//!   chunks the manifest lists are the recording's pins. Placing the directory in the one
-//!   store as a document is left to the store's recording adapter.
-//! - **Budgets** (D20.5): the snapshot stride, the cache's bytes per body-second and the seek
-//!   bound (the stride, in steps) are stated by [`Recording::lines`].
-
 mod seek;
 pub use seek::Seek;
 
@@ -30,53 +7,36 @@ use std::path::{Path, PathBuf};
 
 use lince_wire::stepping::{Causality, PortId, StateBytes, StepError, Stepping, Time, Value};
 
-/// The manifest's first line.
 pub const FORMAT: &str = "lince-recording 1";
-/// A chunk is written once its records reach this many bytes, and at every snapshot.
 pub const CHUNK_BYTES: usize = 16 * 1024;
 const MANIFEST: &str = "manifest";
 const MANIFEST_TEMP: &str = "manifest.writing";
 const CHUNKS: &str = "chunks";
-/// The longest snapshot a recording reads back, bytes.
 const MAX_SNAPSHOT: usize = 64 * 1024 * 1024;
 
 const COMMAND: u8 = 1;
 const CHECKPOINT: u8 = 2;
 const OBSERVATION: u8 = 3;
 
-/// What to record and within which bounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
-    /// What is selected, in words: the domain and its parts.
     pub selection: String,
-    /// The run or source the inputs come from.
     pub source: String,
-    /// Steps between snapshots: the seek bound.
     pub stride: u32,
-    /// Outputs sampled into the scrubbing cache; empty: no cache.
     pub observe: Vec<PortId>,
-    /// Steps between cache samples.
     pub observe_stride: u32,
-    /// How many bodies the selection holds, for the cache's bytes per body-second.
     pub bodies: u32,
-    /// The most bytes the recording may take.
     pub max_bytes: u64,
-    /// The longest interval it may cover, ns.
     pub max_duration: Time,
 }
 
-/// How a recording ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
-    /// It was never stopped: the capture was interrupted.
     Interrupted,
-    /// Stopped by its owner.
     Complete,
-    /// Stopped at a budget, with the reason.
     Truncated(String),
 }
 
-/// An input set at the domain's time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Command {
     pub time: Time,
@@ -84,17 +44,14 @@ pub struct Command {
     pub value: Value,
 }
 
-/// A snapshot of the domain's state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Checkpoint {
     pub time: Time,
-    /// How many commands came before it.
     pub commands: u64,
     pub hash: u64,
     pub bytes: Vec<u8>,
 }
 
-/// A cached sample of an output.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Observation {
     pub time: Time,
@@ -102,30 +59,22 @@ pub struct Observation {
     pub value: Value,
 }
 
-/// One written chunk, as the manifest lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChunkInfo {
-    /// Its BLAKE3 hash, hexadecimal: its name.
     pub hash: String,
     pub bytes: u64,
     pub first: Time,
     pub last: Time,
 }
 
-/// Why a capture or a recording failed.
 #[derive(Debug)]
 pub enum CaptureError {
     Io(std::io::Error),
-    /// The manifest or a chunk does not read: what is wrong.
     Format(String),
     Domain(StepError),
-    /// The plan is not usable: what is wrong.
     Plan(&'static str),
-    /// The directory holds a recording already.
     Exists,
-    /// The recording has no snapshot to replay from.
     NoCheckpoint,
-    /// A replay did not reach the recorded state.
     Mismatch {
         at: Time,
         recorded: u64,
@@ -196,7 +145,6 @@ fn put_value(out: &mut Vec<u8>, value: Value) {
     }
 }
 
-/// Reads records back out of a chunk.
 struct Cursor<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -246,7 +194,6 @@ impl Cursor<'_> {
     }
 }
 
-/// A capture in progress: the caller routes the domain's inputs and advances through it.
 #[derive(Debug)]
 pub struct Capture {
     dir: PathBuf,
@@ -263,14 +210,11 @@ pub struct Capture {
     since_observe: u32,
     written: u64,
     snapshot_bytes: u64,
-    /// Set once it stops recording at a budget.
     truncated: Option<(String, Time, u64)>,
     last_checkpoint: Time,
 }
 
 impl Capture {
-    /// Starts recording `domain` into `dir` (made if absent, refused if it holds a recording):
-    /// its first snapshot is written at once.
     pub fn start<D: StateBytes>(
         dir: &Path,
         plan: Plan,
@@ -326,18 +270,14 @@ impl Capture {
         Ok(capture)
     }
 
-    /// Whether it still records.
     pub fn recording(&self) -> bool {
         self.truncated.is_none()
     }
 
-    /// The bytes written and gathered so far.
     pub fn bytes(&self) -> u64 {
         self.written.saturating_add(self.pending.len() as u64)
     }
 
-    /// What `duration` of capture will take: a snapshot per stride and the cache's samples
-    /// (commands come on top, as the caller sends them).
     pub fn estimate(&self, duration: Time) -> u64 {
         let steps = duration / self.period;
         let snapshots = steps / u64::from(self.plan.stride) + 1;
@@ -347,7 +287,6 @@ impl Capture {
             .saturating_add(samples.saturating_mul(OBSERVATION_BYTES))
     }
 
-    /// The interval covered so far.
     pub fn covered(&self) -> (Time, Time) {
         match &self.truncated {
             Some((_, end, _)) => (self.start, *end),
@@ -355,7 +294,6 @@ impl Capture {
         }
     }
 
-    /// Sets an input of `domain` and, while recording, logs it at the domain's time.
     pub fn input<D: StateBytes>(
         &mut self,
         domain: &mut D,
@@ -379,8 +317,6 @@ impl Capture {
         self.check_budget(domain)
     }
 
-    /// Advances `domain` to `t` one step at a time, taking the cache's samples and the snapshots
-    /// as they fall due.
     pub fn advance<D: StateBytes>(&mut self, domain: &mut D, t: Time) -> Result<(), CaptureError> {
         while let Some(next) = domain.clock().next_after(domain.now()) {
             if next > t {
@@ -420,8 +356,6 @@ impl Capture {
         Ok(())
     }
 
-    /// Stops the capture: the recording ends at the domain's time with its state hash (or where
-    /// a budget stopped it).
     pub fn stop<D: StateBytes>(mut self, domain: &D) -> Result<Recording, CaptureError> {
         let end = match self.truncated.clone() {
             Some((reason, end, hash)) => (Status::Truncated(reason), end, hash),
@@ -469,8 +403,6 @@ impl Capture {
         self.flush(Some((Status::Truncated(reason.to_string()), end.0, end.1)))
     }
 
-    /// Writes the gathered records as a chunk, if any, then the manifest; `end` when the
-    /// recording ends here.
     fn flush(&mut self, end: Option<(Status, Time, u64)>) -> Result<(), CaptureError> {
         if !self.pending.is_empty() {
             let hash = blake3::hash(&self.pending).to_hex().to_string();
@@ -526,17 +458,14 @@ impl Capture {
     }
 }
 
-/// The bytes of one cached sample: tag, time, port, value.
 const OBSERVATION_BYTES: u64 = 1 + 8 + 2 + 9;
 
-/// A recording read back from its folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recording {
     pub dir: PathBuf,
     pub domain: String,
     pub selection: String,
     pub source: String,
-    /// The domain's step, ns.
     pub clock: Time,
     pub stride: u32,
     pub observe: Vec<PortId>,
@@ -546,12 +475,9 @@ pub struct Recording {
     pub max_duration: Time,
     pub start: Time,
     pub status: Status,
-    /// Where a stopped recording ends.
     pub end: Option<Time>,
     pub final_hash: Option<u64>,
     pub chunks: Vec<ChunkInfo>,
-    /// Chunks the manifest lists whose bytes are missing or do not match their hash: the
-    /// recording reads up to the first of them.
     pub missing: Vec<String>,
     pub commands: Vec<Command>,
     pub checkpoints: Vec<Checkpoint>,
@@ -576,8 +502,6 @@ fn number<T: std::str::FromStr>(text: &str, what: &str) -> Result<T, CaptureErro
 }
 
 impl Recording {
-    /// Reads the recording in `dir`: its manifest, then every chunk it lists, checking each
-    /// against its hash.
     pub fn open(dir: &Path) -> Result<Recording, CaptureError> {
         let text = fs::read_to_string(dir.join(MANIFEST))?;
         let lines: Vec<&str> = text.lines().collect();
@@ -712,13 +636,10 @@ impl Recording {
         Ok(())
     }
 
-    /// The bytes its chunks take.
     pub fn bytes(&self) -> u64 {
         self.chunks.iter().map(|c| c.bytes).sum()
     }
 
-    /// The interval it can re-execute: to its end when stopped; to its last snapshot read when
-    /// interrupted or when a chunk is missing.
     pub fn coverage(&self) -> (Time, Time) {
         let last_checkpoint = self.checkpoints.last().map_or(self.start, |c| c.time);
         match self.end {
@@ -727,9 +648,6 @@ impl Recording {
         }
     }
 
-    /// Replays the recorded commands from the first snapshot in `domain` (an inert copy of the
-    /// recorded domain) to the end of the coverage; returns the state hash reached, and checks
-    /// it against the recorded final hash when the recording has one.
     pub fn replay<D: StateBytes>(&self, domain: &mut D) -> Result<u64, CaptureError> {
         let (_, until) = self.coverage();
         let complete = self.end.is_some() && self.missing.is_empty();
@@ -756,8 +674,6 @@ impl Recording {
         }
     }
 
-    /// Replays from the first snapshot past every later one and checks each one's hash; returns
-    /// how many were checked.
     pub fn verify<D: StateBytes>(&self, domain: &mut D) -> Result<usize, CaptureError> {
         for c in self.checkpoints.iter().skip(1) {
             let hash = self.run(
@@ -776,8 +692,6 @@ impl Recording {
         Ok(self.checkpoints.len().saturating_sub(1))
     }
 
-    /// Restores the first snapshot, applies the commands before index `upto` at their times and
-    /// advances to `until`.
     fn run<D: StateBytes>(
         &self,
         domain: &mut D,
@@ -807,8 +721,6 @@ impl Recording {
         Ok(domain.state_hash())
     }
 
-    /// What it holds, for inspection: its status, coverage, size and budgets, then which
-    /// observations exist with their counts and time bounds.
     pub fn lines(&self) -> Vec<String> {
         let (from, to) = self.coverage();
         let status = match &self.status {
@@ -886,7 +798,6 @@ impl Recording {
     }
 }
 
-/// Advances `domain` until its time reaches `t` or it stops making progress.
 fn reach<D: Stepping>(domain: &mut D, t: Time) {
     while domain.now() < t {
         let before = domain.now();

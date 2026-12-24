@@ -1,7 +1,3 @@
-//! The Operation palette through the test protocol on the stage double (parity OP). The Stage's
-//! part — showing it with the keyboard, hiding it and giving the keyboard back — is played by the
-//! rig (`common`).
-
 mod common;
 
 use common::{Rig, receipt, row, snapshot};

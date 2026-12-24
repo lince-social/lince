@@ -1,7 +1,3 @@
-//! The Capture page (stage 143): the B41 mechanism of stage 142 recorded over a selected interval
-//! as its command log plus a snapshot every eight ticks, with both hinge angles cached for
-//! scrubbing; an interrupted capture reopened as a partial recording; the recorded commands
-//! replayed from the first snapshot in an inert copy, to the recorded final hash.
 use std::f64::consts::TAU;
 use std::path::PathBuf;
 use std::{cell::RefCell, rc::Rc};
@@ -44,7 +40,6 @@ fn plan() -> Plan {
     }
 }
 
-/// `steps` steps of a one-hertz swing through the capture; the motors take over at 0.4 s.
 fn drive(cap: &mut Capture, a: &mut Articulation, steps: u32) -> Result<(), CaptureError> {
     for _ in 0..steps {
         if a.now() == 48 * TICK_NS {
@@ -68,7 +63,6 @@ fn drive(cap: &mut Capture, a: &mut Articulation, steps: u32) -> Result<(), Capt
 
 #[derive(Default)]
 pub struct Bench {
-    /// Captures made by this page, each in a scratch folder of its own.
     made: u32,
     dir: Option<PathBuf>,
     recording: Option<Recording>,
@@ -77,7 +71,6 @@ pub struct Bench {
 }
 
 impl Bench {
-    /// A new scratch folder (outside the owner's data), the previous one removed.
     fn fresh_dir(&mut self) -> PathBuf {
         if let Some(old) = self.dir.take() {
             let _ = std::fs::remove_dir_all(old);

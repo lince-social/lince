@@ -1,20 +1,13 @@
-//! Deterministic dependency ordering, need propagation, and cycle detection.
-
 use std::collections::{HashMap, HashSet, VecDeque};
 
-/// A directed dependency, optionally carrying a quantity multiplier.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Edge {
-    /// The prerequisite or source node.
     pub from: String,
-    /// The dependent or required node.
     pub to: String,
-    /// The multiplier used during need propagation, defaulting to one.
     pub quantity: Option<f64>,
 }
 
 impl Edge {
-    /// Creates an unweighted edge.
     pub fn new(from: impl Into<String>, to: impl Into<String>) -> Self {
         Self {
             from: from.into(),
@@ -23,7 +16,6 @@ impl Edge {
         }
     }
 
-    /// Creates an edge with a quantity multiplier.
     pub fn qty(from: impl Into<String>, to: impl Into<String>, quantity: f64) -> Self {
         Self {
             from: from.into(),
@@ -33,7 +25,6 @@ impl Edge {
     }
 }
 
-/// Orders the supplied candidate names and appends blocked candidates in input order.
 #[expect(
     clippy::indexing_slicing,
     reason = "topological emits indices into candidates"
@@ -42,7 +33,6 @@ pub fn topo_order(candidates: &[String], edges: &[Edge]) -> Vec<String> {
     topological(candidates, edges, |index| candidates[index].clone())
 }
 
-/// Returns candidate indices in dependency order, followed by candidates blocked by cycles.
 pub fn topo_order_indices(candidates: &[impl AsRef<str>], edges: &[Edge]) -> Vec<usize> {
     topological(candidates, edges, |index| index)
 }
@@ -108,7 +98,6 @@ fn topological<T>(
     ordered
 }
 
-/// Propagates quantities in depth-first order and combines each required node's contributions.
 #[expect(
     clippy::indexing_slicing,
     reason = "first visits add the same name to both collections"
@@ -164,7 +153,6 @@ fn walk<'graph>(
     path.remove(node);
 }
 
-/// Finds strongly connected dependency groups, then appends self-loops in input order.
 #[expect(
     clippy::indexing_slicing,
     reason = "node indices originate from nodes, and child positions use checked lookup"

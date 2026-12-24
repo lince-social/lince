@@ -1,18 +1,3 @@
-//! A board's copper as selectable path calculations (Ailuros 12, **Turn the estimates in
-//! `ecad::routing::inspect` into selectable path calculations**).
-//!
-//! - `Set … board copper` states the board's foil and via plating thickness and its material:
-//!   resistivity at a reference temperature and its temperature coefficient. Until it is stated
-//!   the board file's stackup is read and the rest is named as assumed in `Unknown`.
-//! - `State estimated path` states a lumped resistance between two pads of one net. While one
-//!   stands, the account and the trace take the net as its estimated paths alone.
-//! - `Replace estimated path with extracted elements` removes every estimated path of the pad's
-//!   net: their resistance leaves the voltage drop and the heat, and the net's extracted copper
-//!   carries it from then.
-//! - `Set … pad contact` states the contact where a lead or cable meets a board pad.
-//! - `Calculate path` solves the copper between two pads at a current and temperature: the
-//!   resistance, the drop, the loss, and each element with its share, place and revision.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -29,10 +14,8 @@ use lince_ecad::kicad::board::BoardFile;
 
 use super::{Castle, account_in, ambient_of, done, field, number, power_of, stage};
 
-/// A board the project holds: its member path, parsed file and revision.
 pub(super) type Board = (String, BoardFile, RevisionId);
 
-/// Every board `session` holds.
 pub(super) fn boards_of(session: &Session) -> Result<Vec<Board>, String> {
     session
         .sources()
@@ -46,7 +29,6 @@ pub(super) fn boards_of(session: &Session) -> Result<Vec<Board>, String> {
         .collect()
 }
 
-/// `boards` as the account takes them.
 pub(super) fn inputs(boards: &[Board]) -> Vec<BoardInput<'_>> {
     boards.iter().map(input).collect()
 }
@@ -59,7 +41,6 @@ fn input(board: &Board) -> BoardInput<'_> {
     }
 }
 
-/// The one board that places `pin`'s part.
 fn board_of<'a>(boards: &'a [Board], pin: &Pin) -> Result<&'a Board, String> {
     let placing: Vec<&Board> = boards
         .iter()
@@ -72,7 +53,6 @@ fn board_of<'a>(boards: &'a [Board], pin: &Pin) -> Result<&'a Board, String> {
     }
 }
 
-/// The board called `typed`: its member path or file name, or the only board when left empty.
 fn board_called<'a>(boards: &'a [Board], typed: &str) -> Result<&'a Board, String> {
     let typed = typed.trim();
     let found: Vec<&Board> = boards
@@ -89,7 +69,6 @@ fn board_called<'a>(boards: &'a [Board], typed: &str) -> Result<&'a Board, Strin
     }
 }
 
-/// Two pads of one board, `from` and `to`, typed as `J1.1`.
 fn pads<'a>(boards: &'a [Board], from: &str, to: &str) -> Result<(&'a Board, Pin, Pin), String> {
     let from = Pin::parse(from).map_err(|e| e.to_string())?;
     let to = Pin::parse(to).map_err(|e| e.to_string())?;
@@ -119,8 +98,6 @@ fn basis_word(basis: Stated) -> &'static str {
     }
 }
 
-/// The copper of board `typed` as the builder states it: foil and plating thickness (µm),
-/// material, resistivity (Ω·m) at a reference temperature (°C) and its coefficient (/K).
 pub(crate) fn set_board_copper_in(
     session: &mut Session,
     typed: &str,
@@ -163,8 +140,6 @@ pub(crate) fn set_board_copper_in(
     ))
 }
 
-/// States an estimated path of `ohms` between pads `from` and `to`: it stands for their net in
-/// the account and the trace until it is replaced with the extracted elements.
 pub(crate) fn state_path_in(
     session: &mut Session,
     (from, to): (&str, &str),
@@ -197,9 +172,6 @@ pub(crate) fn state_path_in(
     ))
 }
 
-/// Replaces every estimated path of the net pad `pad` is on with the net's extracted elements:
-/// the estimates are removed from the record, and the account at `ambient_c` before and after
-/// says what left the conduction loss.
 pub(crate) fn replace_path_in(
     session: &mut Session,
     pad: &str,
@@ -238,7 +210,6 @@ pub(crate) fn replace_path_in(
     Ok(said)
 }
 
-/// States the contact where a lead or cable meets pad `pad` of the board placing it.
 pub(crate) fn set_pad_contact_in(
     session: &mut Session,
     pad: &str,
@@ -261,8 +232,6 @@ pub(crate) fn set_pad_contact_in(
     ))
 }
 
-/// The copper path between pads `from` and `to` at `amps`, with the copper at `celsius` (its
-/// material's reference when `None`).
 pub(crate) fn calculate_in(
     session: &Session,
     (from, to): (&str, &str),
@@ -283,8 +252,6 @@ pub(crate) fn calculate_in(
     .map_err(|e| e.to_string())
 }
 
-/// The board copper controls, mounted under the account: `ambient` is the account's typed
-/// ambient.
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambient: NodeIdx) {
     let row = look::wrap_row(w, section);
     let board_name = field(w, row, "Board (empty: the only one)", "", 140.);
@@ -436,11 +403,6 @@ mod tests {
     use lince_ailuros_project::power::network;
     use lince_ailuros_project::session::Seed;
 
-    /// J1 feeds U1 and U2. VIN is a 0.5 mm F.Cu track from J1.1 (5, 5) to U2.1 (45, 5) with a
-    /// 0.3 mm branch from its middle down to U1.1 (25, 15). GND returns U2 through a 0.5 mm F.Cu
-    /// track, a via and the 0.5 mm B.Cu track to J1.2 (5, 25), and U1 through 4 mm and 2 mm
-    /// 0.25 mm tracks and a via onto the middle of that B.Cu track. The file states 70 µm foil
-    /// and a 1.6 mm board; vias are 0.4 mm drills.
     const TEE: &[u8] = include_bytes!("../../../../../ecad/tests/fixtures/power-tee.kicad_pcb");
     const BOARD: &str = "electronics/tee.kicad_pcb";
 
@@ -448,19 +410,14 @@ mod tests {
         (a - b).abs() <= 1e-9 * (1.0 + b.abs())
     }
 
-    /// `ρ L / (w t)` of a track, at 20 °C on foil `um` thick.
     fn track(length_mm: f64, width_mm: f64, um: f64) -> f64 {
         1.724e-8 * length_mm * 1e-3 / (width_mm * 1e-3 * um * 1e-6)
     }
 
-    /// A via barrel: `ρ · 1.6 mm / (π · 25 µm · (0.4 mm − 25 µm))`.
     fn via() -> f64 {
         1.724e-8 * 1.6e-3 / (std::f64::consts::PI * 25e-6 * (0.4e-3 - 25e-6))
     }
 
-    /// U1's and U2's rail voltages from 5 V by Kirchhoff, U1 drawing 0.5 A and U2 1.0 A, with
-    /// foil `um` thick, the drops `(to U1, to U2)` across an estimated VIN in place of its
-    /// copper's when given, and a contact of `pad` Ω on J1.1.
     fn rails(um: f64, estimated: Option<(f64, f64)>, pad: f64) -> (f64, f64) {
         let t = |l: f64, w: f64| track(l, w, um);
         let (u1_in, u2_in) = estimated.unwrap_or((
@@ -478,21 +435,6 @@ mod tests {
         a.loads.iter().find(|l| l.part == part).unwrap().volts
     }
 
-    /// 12, "Turn the estimates in `ecad::routing::inspect` into selectable path calculations.
-    /// Include cable and contact resistance, vias, copper thickness, material and temperature.
-    /// Identify the route, return and revision each estimate covers. Split branches into separate
-    /// elements before solving. Deliver losses by location to 07 and the matching elements to 13.
-    /// Replacing an estimated path with extracted elements must remove its old resistance." And
-    /// 12, "Follow power … through converters, connectors, conductors and return paths to each
-    /// load", on a routed board.
-    ///
-    /// The builder's route on a project of their own with a routed board and no bench: State
-    /// supply, State load at each load's selected pad, Account for every supply and return,
-    /// Calculate path, Set measured board copper, State estimated path twice, Replace estimated
-    /// path with extracted elements, Set measured pad contact.
-    ///
-    /// Worked by hand with Ohm's and Kirchhoff's laws ([`rails`]): every track `ρ L / (w t)`, every
-    /// via barrel `ρ l / (π t (d − t))`, ρ = 1.724e-8 Ω·m at 20 °C.
     #[test]
     fn path_calculations_split_branches_and_replace_an_estimated_path() {
         let (mut session, _) = Session::new_project("Tee", Seed::Experiment).expect("a project");

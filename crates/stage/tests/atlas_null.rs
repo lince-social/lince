@@ -1,9 +1,3 @@
-//! The glyph atlas over many rest zooms (render's DR-64) on a Stage with no GPU: Live text resting
-//! at one distinct scale after another makes an exact set at each. With eviction the atlas stays
-//! within its page budget, its entries do not grow with every size, and every rest's text lands;
-//! with eviction off (the rule before) the pages fill and later sizes are refused. The test plays
-//! Content; the measurement (ignored) prints the atlas's memory over 50 rests.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::StageConfig;
@@ -17,11 +11,8 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(60);
 const FONT: u32 = 1;
-/// Glyph slots 1..=GLYPHS, glyph ids 3.. of the UI face: real outlines, rastered for real.
 const GLYPHS: u32 = 400;
 
-/// A Stage whose one view shows an item of 640 × 1,000 with twelve Live chunks of 20 px text that
-/// use every glyph; the text defined and its first content applied.
 fn start(stage: StageConfig) -> (StageHandle, ContentEnds) {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -90,7 +81,6 @@ fn start(stage: StageConfig) -> (StageHandle, ContentEnds) {
     (handle, content)
 }
 
-/// The atlas after a rest at `zoom`: (pages, entries, contexts, evictions).
 fn rest_at(stage: &mut StageHandle, content: &mut ContentEnds, zoom: f64) -> (u64, u64, u64, u64) {
     stage.send(StageCtl::Camera {
         view: 0,
@@ -116,7 +106,6 @@ fn rest_at(stage: &mut StageHandle, content: &mut ContentEnds, zoom: f64) -> (u6
     )
 }
 
-/// Rest zooms from 1.0 up by `step`, `rests` of them: 20 px text at 20 ppem and up (64 at most).
 fn zooms(rests: usize, step: f64) -> Vec<f64> {
     (0..rests).map(|k| 1.0 + k as f64 * step).collect()
 }

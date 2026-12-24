@@ -1,5 +1,3 @@
-//! Operator grants for local MCP clients. The catalogue and dispatch share
-//! one allowlist. New Actions stay private until their effects are reviewed.
 use engine::{actions::Action, operation_origin::ExternalAgent};
 use nucleus::RecordKind;
 use protein::{Include, Predicate, Protein, Source};
@@ -16,7 +14,6 @@ pub struct Permissions {
     pub karma: bool,
     pub manage_commands: bool,
     pub execute_commands: bool,
-    /// None means all Records. An empty selection never means all.
     pub records: Option<Vec<String>>,
 }
 

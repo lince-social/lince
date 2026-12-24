@@ -1,80 +1,3 @@
-//! A workspace's scene document (the workspace components' Scene document inspector, parity
-//! EM57–EM66): the Program's part, installed as `lince_workspace::scene::Host`.
-//!
-//! A document is the backend's model scene (`nucleus::canvas::scene`): parts, their placements
-//! in exact metres, the definitions they pin; published to a folder by `store::workspace_scene`
-//! and edited there through accepted edits with receipts. The folder is a model document's store
-//! on the one store (task 02.T13): a save writes the edits that changed something, an accepted
-//! edit records its receipt in the same log record. A folder of the first format is opened as an
-//! import, and saved only to another folder. Each saved workspace has one
-//! [`Session`]: the draft, its folder, its 16 undo steps, what is selected, the accepted edits
-//! ([`accepted`]) and the Definition library ([`library`]). It lasts until Lince closes and is
-//! written only by Save.
-//!
-//! **How a command runs.** The components send a `Command` for the workspace the canvas shows.
-//! - A command that names a folder (Open, a first Save, Save to a new directory, the library's
-//!   Browse) first asks for it through the interface's file picker, in the name of the element
-//!   that asked; the folder granted is read from the Cell's grants. No path is typed (`05u` #40).
-//! - A command that reads the canvas (Link, Open, anything on a document linked to a canvas
-//!   item) first gets what is selected and the journal's copy of the saved scene from the Stage
-//!   thread ([`bridge::StageFacts`]).
-//! - The command then runs on a worker (`World::job`): the session leaves Content with it, so
-//!   every file read and write, and the wait for the journal's copy, happen off the Content
-//!   thread. A command that arrives meanwhile waits its turn and runs when the last one ends
-//!   (D02.7: commands queue and coalesce, none is refused because another runs); a selection
-//!   queued after a selection replaces it. Only a full queue ([`MAX_QUEUED`]) is told the last
-//!   one is still working.
-//! - What comes back is the session, the status line, the view the inspector shows, and the
-//!   moves of the linked canvas item, which the Stage carries out and saves (`Adder::carry`).
-//!
-//! **The Showoff** (the workspace named [`crate::driver::showoff::NAME`]): its controls show
-//! ([`ui::View::showcase`]): the bracket example links the second placement of a new Bracket
-//! part to the bracket of the model workbench's Room, and the example parts library is written
-//! into the Program's data directory and browsed from there. Its "One store" section keeps a
-//! model document of 10,000 placements on the one store ([`one_store`], stage 005b), in a folder
-//! chosen through the file picker, so a new process finds it again. The bracket example also
-//! opens the bracket assembly on the one store ([`assembly`], stage 005c): an assembly that is a
-//! definition, placed twice, whose placement links to a Room member so that selecting either
-//! selects the other. Its "Second writer" section ([`second_writer`], stage 005d) has two
-//! writers' drafts publish moves of that assembly through the one store's field-level
-//! acceptance, and keeps conflicts. Its "Selectable behavior" section ([`behavior`], stage 006)
-//! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
-//! choosing one of two inert behavior models through the same edit path. Its "Invite someone"
-//! section ([`invite`], stage 010) hosts the bracket assembly for an identified editor and a
-//! restricted visitor, with local exercises and authenticated Cell sessions ([`network`]). Its "Share pointers" section
-//! ([`presence`], stage 015) hosts another one for an editor and a visitor who show each other
-//! a pointer or an avatar as datagrams beside that stream, each from its own view. Its "Authorized
-//! query" section ([`authorized`], stage 016) keeps a room of three overlapping sources on the
-//! one store, in the Program's data directory, and answers the host, an editor and a visitor
-//! from what each one's grant lets it see. Its "Delegated edit" section ([`delegation`], stage
-//! 012) delegates one placement of the bracket assembly to Fiote (a scripted Actor) on the one
-//! store: Fiote sees and submits the native operations under the delegation, and the operator
-//! continues by hand. Its "Distant frames" section ([`frames`], stage 007) keeps fixture B13 on
-//! the one store: two close-ups 8,000 km apart under a moving parent, every frame declaring its
-//! unit, read from two cameras. Its "Fiote context" section ([`fiote_context`], stage 017) keeps
-//! the Authorized query's room on another store and gives the context of a selection of it, as
-//! the host or the visitor: bounded, revisioned, continued by handles, answered with deltas, and
-//! carried by a delegated request for Fiote. Its "Flat and spatial views" section ([`views`],
-//! stage 008) keeps a microscopic specimen on the one store, seen in an orthographic and a
-//! perspective view rooted at its nanometre frame; a pick in either selects the same
-//! occurrence, and lengths show in any unit by exact conversion. Its "Second presentation"
-//! section ([`presentations`], stage 009) keeps a parts board on the one store, presented on a
-//! surface anchored in the model and on a HUD pinned to the view, each with its own anchor,
-//! layout and focus, both leasing one draw product of the accepted revision.
-//! Its "Named selection" section ([`named_selection`], stage 013) keeps two panels on the one
-//! store, each with a source of faces with stable ids: a picked face is named by its id, outlasts
-//! a reorder of the source, stays unresolved after an ambiguous split and is repaired from its
-//! last pose.
-//! Its "Surface mount" section ([`mount`], stage 022) keeps a wall and a Sand mounted on its
-//! face on the one store, in the Program's data directory beside the assembly.
-//!
-//! **No copy of the desktop scene** bridges a document and the canvas (stage 005c): what a
-//! command reads of the canvas is the few rows the journal takes for it where it keeps the scene
-//! ([`bridge::ask_rows`]).
-//!
-//! **Not here:** an agent's requests on the open document (inspect, receipts, submit: the canvas
-//! host's).
-
 mod accepted;
 mod assembly;
 mod authorized;
@@ -115,58 +38,37 @@ use store::workspace_scene;
 use crate::adding::Adder;
 use crate::carry::GrantsSlot;
 
-/// Said when a command that needs a folder got none.
 pub const NO_FOLDER: &str = "Choose the scene's folder first.";
-/// Said when the folder chosen cannot be read from the Cell's grants.
 pub const NO_GRANT: &str = "The folder chosen is not available. Choose it again in a moment.";
-/// How long a command waits for the journal's copy of the saved scene.
 const JOURNAL_WAIT: Duration = Duration::from_secs(5);
-/// The most commands that wait while one runs.
 pub const MAX_QUEUED: usize = 16;
 
-/// A folder the user chose: where it is, and its own name to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Folder {
     path: PathBuf,
     name: Arc<str>,
 }
 
-/// One workspace's document and everything kept with it.
 #[derive(Default)]
 pub(crate) struct Session {
     accepted: accepted::State,
     library: library::State,
-    /// The Showoff's model document on the one store: it outlasts New and Open.
     one_store: one_store::State,
-    /// The Showoff's bracket assembly on the one store: it outlasts New and Open.
     assembly: assembly::State,
-    /// The Showoff's surface mount on the one store: it outlasts New and Open.
     mount: mount::State,
-    /// The Showoff's room queried under grants: it outlasts New and Open.
     authorized: authorized::State,
-    /// The Showoff's panels and their named selections: they outlast New and Open.
     named_selection: named_selection::State,
-    /// The Showoff's two writers of the bracket assembly: they outlast New and Open.
     second_writer: second_writer::State,
-    /// The Showoff's sensor devices and their behavior models: they outlast New and Open.
     behavior: behavior::State,
-    /// The Showoff's hosted bracket assembly and its two peers: they outlast New and Open.
     invite: invite::State,
-    /// The Showoff's shared pointers on a hosted bracket assembly: they outlast New and Open.
     presence: presence::State,
-    /// The Showoff's delegated edit: it outlasts New and Open.
     delegation: delegation::State,
-    /// The Showoff's distant close-ups: they outlast New and Open.
     frames: frames::State,
-    /// The Showoff's context of a selection for Fiote: it outlasts New and Open.
     fiote_context: fiote_context::State,
-    /// The Showoff's specimen in its two views: it outlasts New and Open.
     views: views::State,
-    /// The Showoff's parts board in two presentations: it outlasts New and Open.
     presentations: presentations::State,
     directory: Option<Folder>,
     scene: Option<Scene>,
-    /// The revision the folder holds of it, once saved or opened.
     revision: Option<CanonicalHash>,
     selected: Option<Handle>,
     undo: Vec<Scene>,
@@ -174,23 +76,17 @@ pub(crate) struct Session {
     dirty: bool,
 }
 
-/// What a session is asked.
 enum Ask {
     Ui(Command),
-    /// The linked canvas item was moved on the canvas.
     Dragged,
 }
 
-/// A command with the folder chosen for it.
 struct Input {
     ask: Ask,
     folder: Option<Folder>,
-    /// The workspace is the Showoff.
     showcase: Option<Showcase>,
 }
 
-/// What the Showoff's controls need: where its example parts library and its bracket assembly
-/// are kept.
 #[derive(Clone, Debug)]
 struct Showcase {
     parts: PathBuf,
@@ -207,27 +103,21 @@ struct Showcase {
 }
 
 impl Showcase {
-    /// The store of the Showoff's hosted bracket assembly, beside the others in the Program's
-    /// data directory.
     fn invite(&self) -> PathBuf {
         self.behavior.with_file_name(INVITE)
     }
 
-    /// The store of the Showoff's shared pointers, beside the others.
     fn presence(&self) -> PathBuf {
         self.behavior.with_file_name(PRESENCE)
     }
 }
 
 impl Showcase {
-    /// The surface mount's store: beside the bracket assembly's, in the same directory.
     fn mount_dir(&self) -> PathBuf {
         self.assembly.with_file_name(MOUNT)
     }
 }
 
-/// The bracket the Showoff's example links: the item titled "Bracket" in the Room of the model
-/// workbench, in the workspace the canvas shows.
 fn showoff_bracket(canvas: &bridge::Canvas) -> Option<Pid> {
     let scene = canvas.scene.as_ref()?;
     let ws = canvas.active?;
@@ -247,17 +137,12 @@ fn showoff_bracket(canvas: &bridge::Canvas) -> Option<Pid> {
         .map(|p| p.pid)
 }
 
-/// What a command leaves beside the session: the status line (`None`: unchanged), the moves
-/// of the linked canvas item, and what the canvas is asked besides (a selection, a canvas
-/// placement given an occurrence's identity).
 struct Outcome {
     said: Option<Result<String, String>>,
     moves: Vec<bridge::Move>,
     fx: assembly::Effects,
 }
 
-/// What Content gathered of the canvas for a command; the journal's copy is waited for on the
-/// worker.
 struct Gathered {
     active: Option<Pid>,
     selected: Vec<Option<Pid>>,
@@ -266,7 +151,6 @@ struct Gathered {
     copies: Option<u64>,
 }
 
-/// Three coordinates as typed, as exact decimals.
 fn coordinates(text: &[String; 3]) -> Result<[DecimalValue; 3], String> {
     let mut out = [DecimalValue::from_integer(0); 3];
     for (value, text) in out.iter_mut().zip(text) {
@@ -276,8 +160,6 @@ fn coordinates(text: &[String; 3]) -> Result<[DecimalValue; 3], String> {
 }
 
 impl Session {
-    /// The draft changed: `previous` becomes an undo step, and what was measured or awaited of
-    /// the published revision no longer stands.
     fn remember(&mut self, previous: Scene) {
         if self.undo.len() == ui::UNDO_STEPS {
             self.undo.remove(0);
@@ -288,8 +170,6 @@ impl Session {
         self.dirty = true;
     }
 
-    /// Whether `command` needs a folder chosen first, and how it is opened; `Err` when the
-    /// command cannot run at all (the picker is not opened in vain).
     fn folder_for(&self, command: &Command) -> Result<Option<FileMode>, &'static str> {
         match command {
             Command::Open => Ok(Some(FileMode::ReadWrite)),
@@ -307,7 +187,6 @@ impl Session {
         }
     }
 
-    /// Whether a command reads the canvas.
     fn reads_canvas(&self, ask: &Ask) -> bool {
         matches!(
             ask,
@@ -322,19 +201,15 @@ impl Session {
             || assembly::linked(&self.assembly).is_some()
     }
 
-    /// The canvas placement a document of the session is linked to: the assembly's, else the
-    /// draft's.
     fn linked(&self) -> Option<Pid> {
         assembly::linked(&self.assembly).or_else(|| self.scene.as_ref().and_then(bridge::linked))
     }
 
-    /// Selects the placements the canvas links name; whether a selection changed.
     fn select_linked(&mut self) -> bool {
         let assembly = assembly::select_linked(&mut self.assembly);
         self.select_draft_linked() || assembly
     }
 
-    /// Selects the draft's placement the canvas binding names; whether the selection changed.
     fn select_draft_linked(&mut self) -> bool {
         let Some(handle) = self
             .scene
@@ -352,7 +227,6 @@ impl Session {
         true
     }
 
-    /// Carries `input` out (on a worker: files are read and written here).
     fn run(&mut self, input: Input, canvas: Option<&bridge::Canvas>) -> Outcome {
         let mut moves = Vec::new();
         let mut fx = assembly::Effects::default();
@@ -383,8 +257,6 @@ impl Session {
         Outcome { said, moves, fx }
     }
 
-    /// The linked item was moved on the canvas: its placement takes its new place, as one scene
-    /// edit.
     fn dragged(&mut self, canvas: Option<&bridge::Canvas>) -> Result<Option<String>, String> {
         let (Some(scene), Some(canvas)) = (self.scene.as_ref(), canvas) else {
             return Ok(None);
@@ -714,7 +586,6 @@ impl Session {
         }
     }
 
-    /// The document as the inspector shows it.
     fn view(&self) -> ui::View {
         let one_store = one_store::view(&self.one_store);
         let assembly = assembly::view(&self.assembly);
@@ -832,15 +703,12 @@ impl Session {
     }
 }
 
-/// A command waiting for the one that runs to end, with the folder chosen for it, if any.
 struct Queued {
-    /// The element that asked: a folder is asked for in its name.
     item: Option<ItemId>,
     command: Command,
     folder: Option<Folder>,
 }
 
-/// Whether `command` only selects: a later selection makes a queued one moot.
 fn selects(command: &Command) -> bool {
     matches!(
         command,
@@ -854,8 +722,6 @@ fn selects(command: &Command) -> bool {
     )
 }
 
-/// Queues `next` behind the command that runs: a selection queued last is replaced by a newer
-/// selection (coalesced). False, and nothing queued, when [`MAX_QUEUED`] commands wait already.
 fn queue(waiting: &mut VecDeque<Queued>, next: Queued) -> bool {
     if next.folder.is_none()
         && selects(&next.command)
@@ -872,21 +738,14 @@ fn queue(waiting: &mut VecDeque<Queued>, next: Queued) -> bool {
     true
 }
 
-/// A workspace's document on the Content thread.
 struct Slot {
-    /// `None` while a command runs on a worker with it.
     session: Option<Box<Session>>,
-    /// A command waits for the Stage thread's facts.
     waiting: bool,
     view: Arc<ui::View>,
     status: Arc<str>,
-    /// The linked canvas placement, and its element once the Stage named it.
     linked: Option<(Pid, Option<ItemId>)>,
-    /// The elements the Stage named last, by placement.
     elements: Vec<(Pid, ItemId)>,
-    /// The linked item was moved while a command ran: looked at when it ends.
     dragged: bool,
-    /// Commands that arrived while one ran, in order.
     queued: VecDeque<Queued>,
 }
 
@@ -905,29 +764,22 @@ impl Default for Slot {
     }
 }
 
-/// A command waiting for the folder the picker was asked for.
 struct Asking {
     item: ItemId,
     workspace: Pid,
     command: Command,
-    /// Requests of the same element this one replaced: each is refused as cancelled, which is
-    /// not this request's answer.
     stale: u32,
 }
 
-/// The documents of the saved workspaces, as a World extension.
 pub struct Docs {
     grants: GrantsSlot,
-    /// The Program's data directory: the Showoff's example parts library is kept there.
     data: PathBuf,
     adder: Option<Adder>,
     slots: RefCell<HashMap<Pid, Slot>>,
-    /// Counts the changes of any document's view or status: what the inspector follows.
     tick: Signal<u64>,
     asking: RefCell<Option<Asking>>,
 }
 
-/// The path behind a grant's source (`file:<32 hexadecimal digits>`, nothing after it).
 fn granted_path(grants: &FileGrants, source: &str) -> Option<PathBuf> {
     let token = GrantToken::parse(source.strip_prefix("file:")?)?;
     Some(grants.grant(token)?.path)
@@ -938,13 +790,11 @@ fn bump(w: &mut World, d: &Docs) {
     w.set(d.tick, n.wrapping_add(1));
 }
 
-/// Says `text` in the status line of `workspace`'s document.
 fn say(w: &mut World, d: &Docs, workspace: Pid, text: &str) {
     d.slots.borrow_mut().entry(workspace).or_default().status = Arc::from(text);
     bump(w, d);
 }
 
-/// The Showoff's facts when `ws` is the Showoff workspace.
 fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
     crate::workspace::named(w)
         .iter()
@@ -964,41 +814,21 @@ fn showcase(w: &World, d: &Docs, ws: Pid) -> Option<Showcase> {
         })
 }
 
-/// The Showoff's example parts library's folder, in the Program's data directory.
 const PARTS_LIBRARY: &str = "showoff-parts.workspace";
-/// The Showoff's bracket assembly's store, in the Program's data directory.
 const ASSEMBLY: &str = "showoff-assembly";
-/// The Showoff's surface mount's store, beside it.
 const MOUNT: &str = "showoff-mount";
-/// The Showoff's room queried under grants: its store, in the Program's data directory.
 const AUTHORIZED: &str = "showoff-authorized";
-/// The Showoff's two panels and their named selections: their store, in the Program's data
-/// directory.
 const NAMED_SELECTION: &str = "showoff-panels";
-/// The Showoff's two writers' store and drafts, in the Program's data directory.
 const SECOND_WRITER: &str = "showoff-second-writer";
-/// The Showoff's sensor devices' store, in the Program's data directory.
 const BEHAVIOR: &str = "showoff-behavior";
-/// The Showoff's hosted bracket assembly's store, in the Program's data directory.
 const INVITE: &str = "showoff-invite";
-/// The Showoff's shared pointers' store, in the Program's data directory.
 const PRESENCE: &str = "showoff-presence";
-/// The Showoff's delegated edit's store and delegations, in the Program's data directory.
 const DELEGATION: &str = "showoff-delegation";
-/// The Showoff's distant close-ups' store, in the Program's data directory.
 const FRAMES: &str = "showoff-frames";
-/// The Showoff's room for Fiote's context: its store, in the Program's data directory.
 const FIOTE_CONTEXT: &str = "showoff-fiote-context";
-/// The Showoff's specimen's store, in the Program's data directory; its views' selection and
-/// display unit are kept beside it, apart from the model.
 const VIEWS: &str = "showoff-specimen";
-/// The Showoff's parts board's store, in the Program's data directory; what its presentations
-/// chose is kept beside it, apart from the content.
 const PRESENTATIONS: &str = "showoff-board";
 
-/// Installs the documents and the inspector's host; `grants` is set when the backend is open,
-/// `adder` is the way to the Stage thread (without it no command reads or moves the canvas),
-/// `data` the Program's data directory.
 pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>, data: &std::path::Path) {
     let root = w.rt.root();
     let tick = w.within(root, |w| w.signal(0u64));
@@ -1102,10 +932,6 @@ pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>, data: &s
     });
 }
 
-/// A command of the components, for the document of the workspace the canvas shows.
-/// Reviewed operations cannot sit in the ordinary UI queue behind an edit
-/// that changes the current selection. Reserve that queue for manual input.
-/// The revision advances even if a later undo restores an identical view.
 pub(crate) fn review(w:&World, command:&Command)->Result<u64,String>{
     let docs=w.ext::<Docs>().ok_or("No document editor")?;
     let ws=crate::workspace::active(w).ok_or(ui::NOT_OPEN)?;
@@ -1187,8 +1013,6 @@ fn run(w: &mut World, d: &Rc<Docs>, item: ItemId, command: Command) {
     }
 }
 
-/// Starts `ask` for `ws`'s document: through the Stage thread when it reads the canvas, then on
-/// a worker.
 fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>) {
     let (reads_canvas, bound) = {
         let mut slots = d.slots.borrow_mut();
@@ -1249,8 +1073,6 @@ fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>)
     }
 }
 
-/// The Stage thread's facts arrived: the Records attached to the elements it named are read
-/// here, and the command goes to a worker.
 fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
     let Some(d) = w.ext::<Docs>() else { return };
     let bridge::StageFacts {
@@ -1293,7 +1115,6 @@ fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
     work(w, &d, ws, input, Some(gathered));
 }
 
-/// Runs the command on a worker with the session, and takes both back when it ends.
 fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gathered>) {
     let session = d.slots.borrow_mut().get_mut(&ws).and_then(|slot| {
         slot.waiting = false;
@@ -1321,7 +1142,6 @@ fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gat
     );
 }
 
-/// A command ended: the session is back, the inspector follows, the linked item moves.
 fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view: ui::View) {
     let Some(d) = w.ext::<Docs>() else { return };
     #[cfg(test)]
@@ -1382,7 +1202,6 @@ fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view:
     }
 }
 
-/// The linked canvas item of a document was moved on the canvas (`bridge::saw`).
 pub(crate) fn moved(w: &mut World, placement: Pid) {
     let Some(d) = w.ext::<Docs>() else { return };
     let ws = d
@@ -1396,9 +1215,6 @@ pub(crate) fn moved(w: &mut World, placement: Pid) {
     }
 }
 
-/// The canvas selection changed to `items`: when it is the linked item of the shown
-/// workspace's document alone, its placement is selected; the assembly's section says whether
-/// its linked item is selected on the canvas.
 fn selected(w: &mut World, d: &Docs, items: &[ItemId]) {
     let Some(ws) = crate::workspace::active(w) else {
         return;
@@ -1592,7 +1408,6 @@ mod tests {
         );
     }
 
-    /// A new scene with a Bracket placed once, saved into a new folder under `dir`.
     pub(super) fn saved(dir: &std::path::Path) -> Session {
         let mut s = Session::default();
         ui_run(&mut s, Command::New).unwrap();
@@ -2024,8 +1839,6 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// D02.7: a command that arrives while another runs waits its turn, in order; a selection
-    /// queued after a selection replaces it; only a full queue refuses.
     #[test]
     fn commands_wait_their_turn_and_selections_coalesce() {
         let waits = |command: Command| Queued {
@@ -2056,9 +1869,6 @@ mod tests {
         );
     }
 
-    /// Stage 017's showcase: the display corner's context for the host and the visitor, a
-    /// continuation expired by a move by hand, deltas, Fiote asked with the context, and 10,000
-    /// selected items under the cap.
     #[test]
     fn the_fiote_context_is_given_in_the_showoff() {
         use ui::fiote_context::{self as fc, Action, Chosen, Reader};

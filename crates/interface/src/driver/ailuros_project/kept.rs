@@ -1,21 +1,3 @@
-//! **Kept results** (`Verification.lingua`, "Store the recipe, read set, fixture digest, build and
-//! provider identities, input order, random seed when used, expected and observed values, first
-//! divergence and supporting artifact digests. Use the existing source, evidence and derived roles
-//! for results the builder elects to save. Keep test-run reports outside the design. Redact local
-//! grants and private inputs. Reopen without tools and follow a decision to its inputs.").
-//!
-//! | Sentence | Where |
-//! | --- | --- |
-//! | Store the recipe … artifact digests | [`kept`]: one `lince.kept-result/1` record per result — the job's kind and settings (the recipe), its read set and the order its inputs were handed over, the read set's digest (the fixture), this build and the evaluator that answered, the seed when the settings name one, the expected and observed values and the first divergence where the experiment states them ([`values`]), and every output by SHA-256 |
-//! | Existing roles, for results the builder elects | `Keep result` (the selected check's current result, as `Cite as evidence` takes it) stages the record **derived** under `evidence/kept/`, naming its inputs and producer, so a reopened project rebuilds its dependency on them; nothing is kept unless asked |
-//! | Test-run reports outside the design | the drive report's own `reproduce` records ([`crate::driver::verification::reproduce`]) are written only where `--report` says; nothing here reads or stages them |
-//! | Redact local grants and private inputs | [`crate::driver::verification::redact`] over the whole record before it is staged; the pointers it redacted are listed in the record |
-//! | Reopen without tools and follow a decision to its inputs | `Cite kept result` records the kept member as a decision's evidence; `Follow decision` ([`trail`]) reads the decision, each piece of evidence and each input it read, current, moved or gone, from the reopened sources alone — no tool, no ledger, no cache |
-//!
-//! A result's outputs are seen where the Castle solves it ([`run_local`], which the native check
-//! and the circuit studies go through); a result this Castle did not see solved is refused by
-//! name, never kept with values made up.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -36,20 +18,15 @@ use serde_json::{Value, json};
 use super::{Castle, Shared, apply_edit};
 use crate::driver::verification;
 
-/// Where kept results are staged.
 pub(crate) const DIRECTORY: &str = "evidence/kept/";
-/// The record's schema.
 pub(crate) const SCHEMA: &str = "lince.kept-result/1";
-/// How many results' outputs are held for keeping.
 const HELD: usize = 32;
 
 thread_local! {
-    /// The outputs of the results this Castle solved, newest last.
     static OUTPUTS: RefCell<Vec<(ObjectRef, BTreeMap<String, Vec<u8>>)>> =
         const { RefCell::new(Vec::new()) };
 }
 
-/// [`Session::run_local`], holding the outputs of a result that lands current so it can be kept.
 pub(crate) fn run_local(
     session: &mut Session,
     spec: JobSpec,
@@ -74,7 +51,6 @@ pub(crate) fn run_local(
     Ok(local)
 }
 
-/// The outputs held for `result`.
 fn outputs_of(result: &ObjectRef) -> Option<BTreeMap<String, Vec<u8>>> {
     OUTPUTS.with(|held| {
         held.borrow()
@@ -84,7 +60,6 @@ fn outputs_of(result: &ObjectRef) -> Option<BTreeMap<String, Vec<u8>>> {
     })
 }
 
-/// One result, ready to stage.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Kept {
     pub(crate) path: String,
@@ -93,14 +68,6 @@ pub(crate) struct Kept {
     pub(crate) producer: String,
 }
 
-/// The expected and observed values and the first divergence, where the experiment states them.
-///
-/// - The native implementation check: expected is the sheet as drawn (its path and digest), every
-///   implementation's wiring is observed, and the first divergence is the first implementation
-///   that differs from the sheet.
-/// - A circuit study: its results and conditions are observed; nothing independent is expected
-///   until `Compare study with ngspice` asks for it, which is said.
-/// - Anything else: each output as it reads, nothing expected.
 fn values(experiment: &str, outputs: &BTreeMap<String, Vec<u8>>) -> (Value, Value, Value) {
     let parsed = |name: &str| {
         outputs
@@ -162,14 +129,12 @@ fn values(experiment: &str, outputs: &BTreeMap<String, Vec<u8>>) -> (Value, Valu
     )
 }
 
-/// A path segment from an experiment id.
 fn slug(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' })
         .collect()
 }
 
-/// The record of `result`, refused unless it is current and this Castle saw its outputs.
 pub(crate) fn kept(session: &Session, result: &ObjectRef) -> Result<Kept, String> {
     let ObjectKey::Result { experiment, .. } = &result.key else {
         return Err(format!("{result} is not a result"));
@@ -242,8 +207,6 @@ pub(crate) fn kept(session: &Session, result: &ObjectRef) -> Result<Kept, String
     })
 }
 
-/// Stages `kept` derived: `Ok(true)` when new, `Ok(false)` when the same record is already kept.
-/// Another record at its path is refused, since evidence never changes.
 pub(crate) fn keep(session: &mut Session, kept: &Kept) -> Result<bool, String> {
     if let Some(bytes) = session.bytes_of(&kept.path) {
         return if bytes == kept.bytes.as_slice() {
@@ -266,7 +229,6 @@ pub(crate) fn keep(session: &mut Session, kept: &Kept) -> Result<bool, String> {
     Ok(true)
 }
 
-/// The reference a decision cites for a kept member.
 pub(crate) fn reference(session: &Session, path: &str) -> Result<ObjectRef, String> {
     ObjectRef::new(
         session.project().clone(),
@@ -279,7 +241,6 @@ pub(crate) fn reference(session: &Session, path: &str) -> Result<ObjectRef, Stri
     .map_err(|e| e.to_string())
 }
 
-/// One kept member followed to its inputs, from the sources alone.
 pub(crate) fn followed(session: &Session, path: &str) -> String {
     let Some(staged) = session.sources().get(path) else {
         return format!("{path} is not in this revision");
@@ -327,8 +288,6 @@ pub(crate) fn followed(session: &Session, path: &str) -> String {
     )
 }
 
-/// A decision followed to its inputs: each piece of evidence, whether the verified review holds
-/// it now, and, for a kept result, each input it read.
 pub(crate) fn trail(session: &Session, item: &str) -> String {
     let Some(decision) = session.review().decision(item) else {
         return format!("{item} has no recorded decision");
@@ -382,7 +341,6 @@ pub(crate) fn trail(session: &Session, item: &str) -> String {
     lines.join("\n")
 }
 
-/// The kept member the selection names.
 fn selected_kept(shared: &Shared) -> Option<String> {
     match shared.selected()?.key {
         ObjectKey::Source { path } if path.starts_with(DIRECTORY) => Some(path),
@@ -390,8 +348,6 @@ fn selected_kept(shared: &Shared) -> Option<String> {
     }
 }
 
-/// `Keep result`, `Cite kept result`, `Follow decision` and the value `Kept result`, beside the
-/// Dependencies commands; `id` is their `Dependency id` field.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, id: NodeIdx) {
     let row = look::wrap_row(w, section);
     {
@@ -517,7 +473,6 @@ mod tests {
         accepting, cited, declared, holding, native_check,
     };
 
-    /// The native comparison, offered as the Castle's runner offers it.
     struct Native;
 
     impl Jobs for Native {
@@ -541,9 +496,6 @@ mod tests {
         session.apply(preview).expect("the change applies");
     }
 
-    /// The native check's result is kept with everything that reproduces it, derived from the
-    /// files it read and with no local path; a decision cites it; the project saved and reopened
-    /// with no tool follows the decision to the same inputs, and an input moved there is named.
     #[test]
     fn a_kept_result_reproduces_and_a_decision_is_followed_to_its_inputs_after_reopening() {
         let mut session = super::super::validated(
@@ -645,7 +597,6 @@ mod tests {
         );
     }
 
-    /// Only a result of this Castle's own runs is kept; anything else is refused by name.
     #[test]
     fn a_result_whose_outputs_were_not_seen_is_refused_by_name() {
         let session = super::super::validated(

@@ -1,7 +1,3 @@
-//! A Cargo or ESP-IDF document is never the in-process assembler's (Ailuros 14): "Compile RV32I" on
-//! it names why and sends the Program's `karma.firmware` "compile" question for its granted source.
-//! An assembler source is not sent to the Program.
-
 use lince_components::editor::DocStore;
 use lince_content::bus::Request;
 use lince_content::harness::{StageDouble, headless_content};
@@ -25,7 +21,6 @@ fn setup() -> StageDouble {
     StageDouble::new(c, block, [1920.0, 1080.0])
 }
 
-/// The specs of the `karma.firmware` questions sent so far.
 fn firmware_runs(d: &StageDouble) -> Vec<Arc<str>> {
     d.c.w
         .store

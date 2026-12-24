@@ -1,6 +1,5 @@
 use serde_json::Value;
 
-/// Collects the display label and exact value of each recognized choice.
 pub fn choices(field: &Value) -> Vec<(String, String)> {
     choice_refs(field)
         .map(|(label, value)| (label.into(), value.into()))

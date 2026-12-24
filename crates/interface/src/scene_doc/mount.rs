@@ -1,21 +1,3 @@
-//! The Showoff's surface mount on the one store (stage 022; the workspace components'
-//! `scene::mount`): the Program's part.
-//!
-//! "Open the wall and a Sand" starts a new store in the Program's data directory holding
-//! `lince_scene::doc::mount::wall_and_sand`: a wall and a Sand standing one centimetre in front
-//! of it, bound to its Record. "Mount the Sand on the nearest wall face" mounts it on the face
-//! whose plane is nearest, from where it stands: two coordinates on the face's plane chart, an
-//! offset along the normal and a side (D04.4). Every edit is one edit accepted by the store; its
-//! inverse, known from its ops, is kept for undo and applied as a new edit (D02.8).
-//!
-//! The wall's surface is generated: a box whose faces are cut into cells, triangulated again by
-//! "Re-triangulate the wall" (a new surface revision with another cut and another triangle
-//! order). The mount follows the face through the remesh's face correspondence, not a triangle's
-//! index ([`doc::remap`]). "Remove the wall" detaches the mount, keeping the Sand's last pose, in
-//! the same edit that removes the wall; "Put a new wall where it stood" places a wall where the
-//! retained mount says its support stood, and "Repair the mount onto the nearest wall face"
-//! mounts it again from that retained pose, on the face the section suggests (R0147, R0149).
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -30,22 +12,16 @@ use lince_scene::ids::{RevisionId, SlotId};
 use lince_scene::model::Text;
 use lince_workspace::scene::mount as view;
 
-/// The undo steps the section keeps.
 const UNDO_STEPS: usize = 16;
-/// The names of the fixture's definitions.
 const WALL: &str = "Wall";
 const SAND: &str = "Sand";
 
-/// What a session keeps of the surface mount.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
-    /// The wall surface's triangulation (from 1; 0 reads as 1).
     triangulation: u64,
-    /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
-    /// Why the store could not be opened.
     note: Option<String>,
 }
 
@@ -56,12 +32,10 @@ fn document(s: &State) -> Result<&Document, String> {
         .ok_or_else(|| view::NO_STORE.to_string())
 }
 
-/// The wall's surface as triangulated now.
 fn surface(s: &State) -> Surface {
     fixture::wall_surface(s.triangulation)
 }
 
-/// The definition named `name`.
 fn named(doc: &Document, name: &str) -> Option<RevisionId> {
     doc.definitions
         .iter()
@@ -69,7 +43,6 @@ fn named(doc: &Document, name: &str) -> Option<RevisionId> {
         .map(|(key, _)| *key)
 }
 
-/// The placements of the wall, in key order.
 fn walls(doc: &Document) -> Vec<SlotId> {
     let Some(part) = named(doc, WALL) else {
         return Vec::new();
@@ -81,7 +54,6 @@ fn walls(doc: &Document) -> Vec<SlotId> {
         .collect()
 }
 
-/// The Sand's placement.
 fn sand(doc: &Document) -> Option<SlotId> {
     let part = named(doc, SAND)?;
     doc.placements
@@ -90,12 +62,10 @@ fn sand(doc: &Document) -> Option<SlotId> {
         .map(|(slot, _)| *slot)
 }
 
-/// The Sand's mount.
 fn sand_mount(doc: &Document, slot: SlotId) -> Option<Mount> {
     doc.placements.get(&slot).and_then(|p| p.mount)
 }
 
-/// "Wall N", by its order among the walls; "removed" when it is not placed.
 fn wall_name(doc: &Document, slot: SlotId) -> String {
     match walls(doc).iter().position(|w| *w == slot) {
         Some(i) => format!("Wall {}", i + 1),
@@ -103,7 +73,6 @@ fn wall_name(doc: &Document, slot: SlotId) -> String {
     }
 }
 
-/// The wall the section acts on: the Sand's support while it is placed, else the first wall.
 fn target_wall(doc: &Document) -> Option<SlotId> {
     let walls = walls(doc);
     sand(doc)
@@ -113,7 +82,6 @@ fn target_wall(doc: &Document) -> Option<SlotId> {
         .or_else(|| walls.first().copied())
 }
 
-/// A number as the inspector shows it: at most six decimals, no trailing zeros.
 fn number(v: f64) -> String {
     let text = format!("{v:.6}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -124,12 +92,10 @@ fn number(v: f64) -> String {
     }
 }
 
-/// [`number`] as the view's text.
 fn text(v: f64) -> Arc<str> {
     Arc::from(number(v))
 }
 
-/// Degrees within (−180, 180].
 fn wrap(degrees: f64) -> f64 {
     let d = degrees % 360.0;
     if d > 180.0 {
@@ -141,7 +107,6 @@ fn wrap(degrees: f64) -> f64 {
     }
 }
 
-/// A typed number.
 fn parse(text: &str) -> Result<f64, String> {
     text.trim()
         .parse::<f64>()
@@ -150,7 +115,6 @@ fn parse(text: &str) -> Result<f64, String> {
         .ok_or_else(|| view::NOT_A_NUMBER.to_string())
 }
 
-/// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(view::NO_STORE)?;
     store
@@ -166,7 +130,6 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// Accepts `ops` as one user edit: its inverse becomes the newest undo step.
 fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let inverse = doc::inverses(&ops);
     accept(s, ops)?;
@@ -178,7 +141,6 @@ fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// `mount` with its last pose the one it resolves to now.
 fn refreshed(doc: &Document, mount: Mount) -> Result<Mount, String> {
     let last = doc.mounted_pose(&mount).map_err(|e| e.to_string())?;
     Ok(Mount { last, ..mount })
@@ -191,7 +153,6 @@ fn mount_error(e: MountError) -> String {
     }
 }
 
-/// A new store of the wall and the Sand in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     *s = State::default();
     let opened = (|| {
@@ -214,7 +175,6 @@ pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> 
     }
 }
 
-/// The supports a face is looked for on: every wall, with the wall's surface.
 fn supports<'a>(doc: &Document, surface: &'a Surface) -> Vec<(SlotId, &'a Surface)> {
     walls(doc).into_iter().map(|w| (w, surface)).collect()
 }
@@ -459,7 +419,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
     }
 }
 
-/// The turn about Y of a rotation that turns about Y alone, in degrees.
 fn turn_about_y(pose: &Pose) -> f64 {
     let [_, y, _, w] = pose.rotation;
     wrap((2.0 * y.atan2(w)).to_degrees())

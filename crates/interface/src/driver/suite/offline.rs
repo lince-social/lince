@@ -1,6 +1,3 @@
-//! Identify the file this process actually executes, before any project,
-//! model or personal library is opened. Keep this in the trial report and
-//! the driver's transfer record, outside the design being exchanged.
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read};
@@ -42,8 +39,6 @@ fn image() -> Result<String, String> {
     digest(std::path::Path::new("/proc/self/exe"))
 }
 
-/// Read outside measured phases. The parent fingerprints both executables
-/// before a comparison, including when the program is not an offline case.
 pub(super) fn digest(path: &std::path::Path) -> Result<String, String> {
     let mut file = File::open(path)
         .map_err(|e| format!("Cannot identify the installed executable · {e}"))?;

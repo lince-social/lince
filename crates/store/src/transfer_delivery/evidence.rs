@@ -1,5 +1,3 @@
-//! Immutable delivery receipts and remote command conflict evidence.
-
 use chrono::{DateTime, Utc};
 use nucleus::new_uid;
 use serde_json::{Value, to_string};
@@ -8,7 +6,6 @@ use sqlx::{Row, SqlitePool};
 use super::validation::protocol;
 use crate::StoreError;
 
-/// The receipt identity, signed payload, and optional local Fact.
 pub struct NewPackageReceipt<'a> {
     pub delivery_uid: &'a str,
     pub envelope_uid: &'a str,
@@ -23,12 +20,6 @@ pub struct NewPackageReceipt<'a> {
     pub request_id: &'a str,
 }
 
-/// Records a package receipt or returns the UID of the same saved proof.
-///
-/// # Errors
-///
-/// Returns an error for an invalid kind or cursor, conflicting signed proof,
-/// or a failed write.
 pub async fn record_package_receipt(
     pool: &SqlitePool,
     input: NewPackageReceipt<'_>,
@@ -101,7 +92,6 @@ pub async fn record_package_receipt(
     Ok(uid)
 }
 
-/// Identifies a rejected attempt and the reviewed payload kept as evidence.
 pub struct NewRemoteConflict<'a> {
     pub origin_organ_uid: &'a str,
     pub transfer_uid: &'a str,
@@ -116,12 +106,6 @@ pub struct NewRemoteConflict<'a> {
     pub reviewed_payload: &'a Value,
 }
 
-/// Records a rejected attempt or returns the UID of an exact command replay.
-///
-/// # Errors
-///
-/// Returns an error if no attempt identity is supplied, a command replay
-/// differs from the saved evidence, or storage fails.
 pub async fn record_remote_conflict(
     pool: &SqlitePool,
     input: NewRemoteConflict<'_>,

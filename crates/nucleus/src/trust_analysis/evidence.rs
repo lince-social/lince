@@ -1,5 +1,3 @@
-//! Assemble Trust Analysis evidence from observed receipts and claim controls.
-
 mod claims;
 mod receipts;
 

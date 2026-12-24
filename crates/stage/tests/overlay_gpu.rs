@@ -1,9 +1,3 @@
-//! Overlay views (DECISIONS.md DR-16): a screen-space view over the canvas draws no background,
-//! so where it holds nothing the canvas below shows, and what it holds stays put while the
-//! canvas pans.
-//!
-//! Needs a Vulkan device; without one the test reports that and passes.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::spawn_headless;
 use lince_stage::scene::types::premul_rgba8;

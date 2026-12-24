@@ -1,5 +1,3 @@
-//! Serializable device state across confined worker slices. Flash is always
-//! reloaded by digest and only writable ELF segments cross a snapshot boundary.
 use super::{Cpu, Edge, GPIO, LAB_IO, QUANTUM_NS, drive, elf, image_hash, invoke};
 use lince_mixed_signal::i2c_fixture::Bus;
 use lince_worker::Cancel;
@@ -115,7 +113,6 @@ pub(super) enum Job {
     },
 }
 
-/// A slice may be resumed only on the same device and exact flash image.
 pub struct Slice<'a> {
     pub occurrence: u64,
     pub action: Action,

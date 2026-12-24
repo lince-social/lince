@@ -1,8 +1,3 @@
-//! An inexpensive deterministic detector for calibrated, overlapping frames.
-//! A small-baseline image pair can also be two frames of a permitted video.
-//! Lens correction, cropping and a surveyed length are supplied by the owner.
-//! Large changes in perspective, ambiguous texture or insufficient parallax
-//! require reviewed landmarks or another source, never an invented scale.
 use super::{Region, Review, Source};
 use lince_world::{photo_geometry::P, registration::Point};
 use serde::{Deserialize, Serialize};
@@ -23,7 +18,6 @@ pub struct Photos {
     pub principal_px: [f64; 2],
     pub voxel_m: f64,
     pub sigma_m: f64,
-    /// Surveyed position and right, forward, up axes of the first camera.
     pub centre_m: [f64; 3],
     pub axes: [[f64; 3]; 3],
 }
@@ -133,8 +127,6 @@ impl Nearest {
 }
 
 impl Photos {
-    /// Mutual ratio test on zero-mean, contrast-normalized patch distances.
-    /// Candidate matching has a fixed memory bound independent of resolution.
     pub fn matches(&self, stop: &dyn Fn() -> bool) -> Result<Vec<(P, P)>, String> {
         let [a, b] = &self.pair;
         if a.size != b.size {

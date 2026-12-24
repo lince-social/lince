@@ -1,90 +1,3 @@
-//! Stage 03 on a placement: **Bind device**, **Replay observations** and the live view, with the
-//! unit, session, measured age, source and retention of the selected placement shown beside them
-//! (`institute/trails/final/ailuros/03-bench.lingua`, the first Rust implementation checkbox).
-//!
-//! **The device choice is Karma's.** `Bind device` opens the live list of enrolled devices
-//! ([`karma::DEVICES`]) and offers each through [`karma::choices`], with the stream its Signal is
-//! configured as. Choosing one writes the placement's binding into `bench/devices.json`
-//! ([`lince_ailuros::bench`]) under a new session. Nothing is enrolled, issued or enabled here, and
-//! a reopened binding is present and inactive.
-//!
-//! **The unit is the one installed there.** A device is bound to the physical unit Physical units
-//! installed at the placement ([`lince_ailuros_project::units`]): the binding names that
-//! installation's serial, so `bench/devices.json` and the scene name the same unit. A placement
-//! with no unit installed, or one inside a composition, where Physical units installs nothing, is
-//! refused with that reason.
-//!
-//! **A binding names the device profile selected for it** ([`file::Profile`]): `Bind device` here
-//! binds under the profile chosen in this view, and Karma Castle adds a device or a USB camera of
-//! this computer to an open project's placement under the profile chosen there ([`from_karma`]).
-//! A purchased USB camera and the separate RISC-V scalar head are the two to begin with; the two
-//! ESP32-S3 profiles are migration cases, whose device is never carried over to the new
-//! controller.
-//!
-//! **Every unit is watched through what Ailuros already has** ([`heads`]): a camera board through
-//! the Cell's receiver and the camera feed's viewer, the scalar head through the readings the
-//! Cell accepted from its enrolled device, a USB camera through the media adapter's camera,
-//! painted into the same viewer. `Observation` shows beside the viewer the source, the units or
-//! frame size, the sequence, the time, the freshness and the connection state ([`observed`]),
-//! opening with whether it is a live reading, a recorded sample or a generated value.
-//!
-//! **The Rust firmware workflow names the same identity.** `Firmware identity` reads the
-//! enrollment stage 14 staged for the placement's firmware folder, and binding a C3 there is
-//! refused for any device but the one that folder enrolled.
-//!
-//! **The live view is the camera feed's own** ([`crate::driver::camera_feeds::live`]): `Watch live`
-//! runs that session for the placement's Signal, with the placement as the sensor occurrence, the
-//! bound unit and the session as the installation, and the age of each observation it takes comes
-//! back beside the feed. `Stop live view` is its local stop.
-//!
-//! **The receiver supplies identity and timing** (the second checkbox). Each frame the live view
-//! takes carries the enrolled device that signed it and its capture placed on the Cell receiver's
-//! clock with its bound ([`engine::ailuros::receiver::Sourced`]); the age and verdict shown are
-//! measured on that clock against the placement's expected interface.
-//!
-//! **A live binding resolves locally.** `Watch live` resolves the binding against this Cell's own
-//! enrolment before attaching and every second after ([`lince_ailuros::bench::Binding::resolve`]),
-//! and a frame from any other device or key epoch is refused as an observation of the unit.
-//!
-//! **A consented sample is evidence; the expected interface is design data.** `Keep sample`
-//! stages the newest admitted frame and its timing record under `evidence/bench/`, only while the
-//! session retains consented samples. The interface the placement expects is kept in
-//! `bench/devices.json` beside the binding, and stays when the unit changes.
-//!
-//! **Every unit's observations may be retained.** `Keep sample` keeps the newest observation of
-//! the running session, whichever unit it comes from: a camera board's admitted frame, the scalar
-//! head's signed reading or a USB camera's frame at the size the camera opens at, each with its
-//! timing record ([`keep_held`]). The operator chooses which: a session retains nothing until
-//! `Retain consented samples`, and nothing is kept but what `Keep sample` keeps. `Capture` shows
-//! what is being captured and that `Stop capture for all` ends it.
-//!
-//! **A disconnected rehearsal replays what was kept** ([`offline`]). `Rehearse kept samples`
-//! decides the placement's kept samples against its binding now, reading the project alone: no
-//! Cell, credential or camera, so it runs the same on a reopened project with no device. Real
-//! device access stays separately granted: only `Watch live` reaches a device, through the Cell's
-//! enrolment or this computer's camera list, and a rehearsal refuses to run while this view
-//! captures.
-//!
-//! **A replay reaches nothing live.** `Replay observations` reads a recording through a file grant
-//! and decides each row against the placement's unit, session and the bench consumer's freshness
-//! ([`lince_av::feed::recording::rehearse`]); every row is handed to the replay consumer, whose
-//! action type is uninhabited. A replay is never saved and never shown as a measurement.
-//!
-//! **A placement states what it measures** (Ailuros 16). `Set measure` reads a line such as
-//! `temperature °C from counts 0=-40 4095=125` ([`lince_ailuros::bench::Measure::parse`]): the
-//! quantity and unit become the placement's expected interface, and the curve after `from`
-//! becomes the bound unit's correction, which a rebinding never inherits. A camera placement
-//! measures frames; a scalar head's measures counts, temperature, airflow or inertial readings,
-//! and a quantity of the other kind is refused by name. Each head's decimal is then observed as
-//! that quantity ([`heads`]), and `Keep sample` keeps a reading's raw block — the decimals as
-//! sent, the correction curve, the unit and the uncertainty — only where the session's retention
-//! authorizes it ([`retained`]).
-//!
-//! **Calibrate sensor** (Ailuros 16, [`calibrate`]) stands under the live preview: on a camera
-//! bound here it takes the placement's mounting frame from the assembly scene, captures reference
-//! points from the feed and shows the clock uncertainty, freshness and pose error next to it, with
-//! its own local stop.
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -119,11 +32,8 @@ mod observed;
 mod offline;
 mod synthetic;
 
-/// The freshness the bench consumer of these observations requires, in milliseconds (03: "a
-/// consumer requiring samples at most 100 ms old").
 pub(crate) const FRESH_MS: u64 = 100;
 
-/// The most bytes a recording may hold as it is read through its grant.
 const MAX_RECORDING: u64 = 8 * 1024 * 1024;
 
 pub(crate) fn end_station(w: &mut World, item: ItemId) {
@@ -138,34 +48,25 @@ pub(super) fn detach(w: &mut World, item: ItemId) {
     hand::revoke(w, item);
 }
 
-/// What the views of this window run besides the project: the replays attached to placements,
-/// the placement each view asked the picker to replay into, and each view's live session.
 #[derive(Default)]
 struct Bench {
     replays: std::cell::RefCell<Vec<Replay>>,
     asked: std::cell::RefCell<Vec<(ItemId, ProjectId, String, String)>>,
     live: std::cell::RefCell<Vec<Live>>,
-    /// The views mounted in this window, through which Karma Castle reaches the open projects.
     views: std::cell::RefCell<Vec<ItemId>>,
-    /// The device profile each view selected for its next `Select device`.
     profiles: std::cell::RefCell<Vec<(ItemId, Profile)>>,
 }
 
-/// One recording, or the placement's kept samples, replayed against one placement.
 struct Replay {
     project: ProjectId,
     placement: String,
     rehearsal: Rehearsal,
-    /// Whether it rehearses the placement's kept samples rather than a granted recording.
     kept: bool,
-    /// The timing record of each kept sample, in the order they were decided.
     members: Vec<String>,
-    /// The newest accepted kept sample, as the bench shows it.
     shown: Option<observed::Observed>,
 }
 
 impl Replay {
-    /// What it was read back from, in a builder's words.
     fn read_back_from(&self) -> String {
         if self.kept {
             self.rehearsal.recording.clone()
@@ -175,7 +76,6 @@ impl Replay {
     }
 }
 
-/// One view's live session of one placement under one session.
 struct Live {
     viewer: Option<leases::Viewer>,
     item: ItemId,
@@ -183,17 +83,11 @@ struct Live {
     placement: String,
     session: u32,
     stop: mpsc::Sender<()>,
-    /// The newest observation a scalar head's or a USB camera's session holds for `Keep sample`.
     held: heads::Slot,
-    /// The calibration revision the unit is observed under in this session (Ailuros 16).
-    /// Selecting a new transform ends the session, so every observation it takes is of this
-    /// revision.
     calibration: String,
 }
 
 impl Live {
-    /// Whether the camera session is still running: it ends on `Stop live view`, on a refusal by
-    /// the Cell or when the device's access changes.
     fn running(&self) -> bool {
         !self.stop.is_closed() && self.viewer.as_ref().is_none_or(leases::Viewer::current)
     }
@@ -208,10 +102,6 @@ fn bench(w: &mut World) -> Rc<Bench> {
     bench
 }
 
-/// The selected placement, as `bench/devices.json` names it, or why the selection is not one.
-///
-/// A placement inside a composition is named with its occurrence path, so two occurrences of one
-/// placement are two places a unit can stand.
 pub(super) fn placement(shared: &Shared) -> Result<(String, ObjectRef), String> {
     let Some(object) = shared.selected() else {
         return Err(
@@ -236,8 +126,6 @@ pub(super) fn placement(shared: &Shared) -> Result<(String, ObjectRef), String> 
     Ok((id_of(&object, slot), object))
 }
 
-/// A placement's name in `bench/devices.json`: its slot, behind its occurrence path inside a
-/// composition.
 fn id_of(object: &ObjectRef, slot: &lince_scene::ids::SlotId) -> String {
     if object.occurrence.is_empty() {
         slot.to_string()
@@ -246,8 +134,6 @@ fn id_of(object: &ObjectRef, slot: &lince_scene::ids::SlotId) -> String {
     }
 }
 
-/// The serial of the physical unit installed now at placement `object`, as Physical units recorded
-/// it in the scene, or why no unit stands there to bind.
 fn installed_unit(session: &Session, object: &ObjectRef) -> Result<String, String> {
     let ObjectKey::Placement(slot) = &object.key else {
         return Err(format!("{} is not a placement", describe(object)));
@@ -280,14 +166,10 @@ fn installed_unit(session: &Session, object: &ObjectRef) -> Result<String, Strin
         })
 }
 
-/// The project's bound placements, read from the staged `bench/devices.json`.
 fn bindings(shared: &Shared) -> Result<Bindings, String> {
     Bindings::read(shared.session.borrow().bytes_of(file::PATH))
 }
 
-/// Writes `bench/devices.json` through `Edit::Source` (the `bench-devices` family), previewed and
-/// applied like every edit, so the next saved revision carries it and Undo and Redo take the
-/// binding back and forth. The same bytes again change nothing.
 pub(super) fn stage(session: &mut Session, bindings: &Bindings, what: &str) -> Result<(), String> {
     let bytes = bindings.bytes()?;
     if session.bytes_of(file::PATH) == Some(bytes.as_slice()) {
@@ -309,14 +191,12 @@ pub(super) fn stage(session: &mut Session, bindings: &Bindings, what: &str) -> R
     Ok(())
 }
 
-/// Stages `bindings` in the project of `shared`, and lists the staged member in Project contents.
 fn restage(shared: &Shared, bindings: &Bindings, what: &str) -> Result<(), String> {
     stage(&mut shared.session.borrow_mut(), bindings, what)?;
     *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
     Ok(())
 }
 
-/// The device a Karma choice names, with the stream its Signal is configured as.
 fn device_of(choice: &karma::Choice) -> Candidate {
     Candidate::Karma(Device {
         uid: choice.uid.clone(),
@@ -332,9 +212,6 @@ fn device_of(choice: &karma::Choice) -> Candidate {
     })
 }
 
-/// Binds `candidate`, selected as a unit of `profile`, to the unit installed at placement
-/// `object` of `session` under a new session number and stages the project's
-/// `bench/devices.json`: the whole of what choosing a device does to the project.
 fn bind_in(
     session: &mut Session,
     object: &ObjectRef,
@@ -374,14 +251,11 @@ fn bind_in(
     Ok(bound)
 }
 
-/// What a new binding of `placement` ends, in every view: the previous session's live view and
-/// its replay. Lists the staged member in Project contents and moves every view's labels.
 fn bound_anew(w: &mut World, shared: &Shared, placement: &str) {
     *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
     end_observations(w, shared, placement);
 }
 
-/// Powering down a placement also ends its active observations in every view.
 pub(super) fn end_observations(w: &mut World, shared: &Shared, placement: &str) {
     let bench = bench(w);
     stop_placement(w, &shared.project, placement);
@@ -392,7 +266,6 @@ pub(super) fn end_observations(w: &mut World, shared: &Shared, placement: &str) 
     shared.changed(w);
 }
 
-/// What a person is told once `binding` stands at `object` in place of a unit of `previous`.
 fn bound_words(binding: &Binding, object: &ObjectRef, previous: Option<Profile>) -> String {
     format!(
         "Bound {} ({}) to {} as session {}. The binding is present and inactive: nothing was \
@@ -408,7 +281,6 @@ fn bound_words(binding: &Binding, object: &ObjectRef, previous: Option<Profile>)
     )
 }
 
-/// The selected placement and its binding, for a label: `Err` says what to show instead.
 fn current(shared: &Shared) -> Result<(String, ObjectRef, Binding), String> {
     let (id, object) = placement(shared)?;
     let all = bindings(shared)?;
@@ -440,11 +312,6 @@ fn check_unit(session: &Session, object: &ObjectRef, binding: &Binding) -> Resul
     Ok(())
 }
 
-/// The live session this view runs for `placement` under `session`, if it is still running.
-/// How this view's live session of `placement` under `session` stands, in the words `Bound unit`
-/// shows: watching; ended without Stop live view (by a refusal, a lost device or a change of
-/// access), with the reason the session reported last (`reason`, the live view's status); or
-/// present and inactive when this view never watched it or stopped it.
 fn live_state(
     bench: &Bench,
     item: ItemId,
@@ -476,8 +343,6 @@ fn live_state(
     }
 }
 
-/// A passive read of this view's existing observation. A saved binding, a
-/// replay or another view's recording cannot serve as a new live interval.
 pub(super) fn acceptance_input(
     w: &World,
     item: ItemId,
@@ -519,14 +384,11 @@ fn watching(
     })
 }
 
-/// Ends every live session of `placement`, in any view: a rebinding starts a new session, and the
-/// old one's frames no longer belong to the placement.
 fn stop_placement(w: &mut World, project: &ProjectId, placement: &str) {
     let bench = bench(w);
     leases::release(w, &bench, |l| &l.project == project && l.placement == placement, false);
 }
 
-/// The stage 03 controls and answers, mounted in the Inspector group.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Bench devices");
     from_karma::register(w);
@@ -1031,9 +893,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// `Set measure` (Ailuros 16): states what the selected placement measures and, after `from`, the
-/// bound unit's correction curve, from the line typed beside it ([`Bindings::measure`]). A live
-/// session of the placement ends, since it reads its decimals as the measure it started with.
 fn measure_control(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let field = look::input(
@@ -1071,8 +930,6 @@ fn measure_control(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// States what `placement` measures from `line` and stages `bench/devices.json`, answering what
-/// was stated.
 fn set_measure(shared: &Shared, placement: &str, line: &str) -> Result<String, String> {
     let mut all = bindings(shared)?;
     let (measure, correction) = all.measure(placement, line)?;
@@ -1088,10 +945,6 @@ fn set_measure(shared: &Shared, placement: &str, line: &str) -> Result<String, S
     ))
 }
 
-/// The raw block of a head's reading — the decimals as sent, the correction curve applied, the
-/// unit they came in and their standard uncertainty — kept only where `binding`'s session
-/// retention authorizes it (`lince_av::feed::observation::preserve`); otherwise withheld, with
-/// the retention's own words as the reason.
 fn retained(
     binding: &Binding,
     measured: &file::Measured,
@@ -1122,7 +975,6 @@ fn retained(
     })
 }
 
-/// The device profile view `item` chose, if any.
 fn chosen_profile(bench: &Bench, item: ItemId) -> Option<Profile> {
     bench
         .profiles
@@ -1131,7 +983,6 @@ fn chosen_profile(bench: &Bench, item: ItemId) -> Option<Profile> {
         .find_map(|(view, profile)| (*view == item).then_some(*profile))
 }
 
-/// The enrolled devices, once `Bind device` has opened the list; choosing one binds it.
 fn devices_list(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Enrolled devices");
     let host = look::column(w, section, 2.);
@@ -1173,9 +1024,6 @@ fn devices_list(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// Keeps the newest observation of the selected placement's running session as evidence of it:
-/// `seen`, the camera board's newest frame, or what a scalar head's or a USB camera's session
-/// holds. The observation and its timing record are staged as immutable evidence members.
 fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>) -> String {
     let (id, object, binding) = match current(shared) {
         Ok(found) => found,
@@ -1287,9 +1135,6 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
     )
 }
 
-/// Keeps `held`, what a scalar head's or a USB camera's session holds for `placement`, as
-/// evidence in `session`: the reading as its decimal text, signed by the head, or the frame
-/// encoded as JPEG, naming the camera. Answers its sequence and the kept body's path.
 fn keep_held(
     session: &mut Session,
     placement: &str,
@@ -1361,7 +1206,6 @@ fn keep_held(
     Ok((sample.sequence, members[0].0.clone()))
 }
 
-/// A USB camera's frame as the JPEG a camera board would send.
 fn jpeg(frame: &lince_av::camera::Frame) -> Result<Vec<u8>, String> {
     let [width, height] = frame.size;
     if frame.rgb.len() != width as usize * height as usize * 3 {
@@ -1374,7 +1218,6 @@ fn jpeg(frame: &lince_av::camera::Frame) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Stages a kept sample's members as evidence. A member already recorded is never replaced.
 fn keep_in(session: &mut Session, members: &[(String, Vec<u8>); 2]) -> Result<(), String> {
     if let Some((path, _)) = members.iter().find(|(path, _)| session.bytes_of(path).is_some()) {
         return Err(format!("{path} is already recorded, and evidence never changes"));
@@ -1387,7 +1230,6 @@ fn keep_in(session: &mut Session, members: &[(String, Vec<u8>); 2]) -> Result<()
     Ok(())
 }
 
-/// Binds the device of Karma row `record` to the selected placement, under a new session.
 fn choose(w: &mut World, view: &Rc<Castle>, record: u64) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project first.");
@@ -1443,8 +1285,6 @@ fn choose(w: &mut World, view: &Rc<Castle>, record: u64) {
     );
 }
 
-/// `Bound unit`, `Observation session`, `Observation source`, `Observation age`, `Retention` and
-/// `Replay rehearsal` of the selected placement.
 fn answers(
     w: &mut World,
     section: NodeIdx,
@@ -1827,8 +1667,6 @@ fn answers(
     });
 }
 
-/// What view `item` captures of `placement`, bound as `binding`: whether a device is being read
-/// and how to stop it, what the session retains, and that a rehearsal captures nothing.
 fn capture_line(
     bench: &Bench,
     item: ItemId,
@@ -1867,11 +1705,6 @@ fn capture_line(
     )
 }
 
-/// The line `Observation` shows for the selected placement: the live session's newest
-/// observation while this view watches it, else the replay's newest accepted row, else the
-/// session's newest kept sample, else that nothing was observed. `followed` is the camera
-/// board's newest frame and the viewer's status; `posted` what a scalar head's or a USB camera's
-/// session posted.
 fn observation_line(
     w: &mut World,
     view: &Castle,
@@ -1934,8 +1767,6 @@ fn observation_line(
     }
 }
 
-/// The newest sample kept for `placement`'s `session`: its timing record's path, the record, and
-/// its kept body.
 fn newest_kept(
     session: &Session,
     placement: &str,
@@ -1959,8 +1790,6 @@ fn newest_kept(
         })
 }
 
-/// What the Rust firmware workflow of stage 14 says about the unit at `placement`: the device
-/// its exported folder enrolled there, and whether it is the bound one.
 fn firmware_identity(session: &Session, placement: &str, binding: Option<&Binding>) -> String {
     if binding.is_some_and(|b| b.host() == Host::Workspace) {
         return "none · a camera of the computer running the Workspace runs no firmware of its \
@@ -1990,7 +1819,6 @@ fn firmware_identity(session: &Session, placement: &str, binding: Option<&Bindin
     }
 }
 
-/// The enrollment record the Rust firmware workflow staged for `placement`, with its path.
 pub(super) fn enrolled_here(
     session: &Session,
     placement: &str,
@@ -2012,9 +1840,6 @@ pub(super) fn enrolled_here(
     }
 }
 
-/// A recording was granted for the placement this view asked to replay into: it is read through
-/// the grant, decided against that placement's unit and session, and every row is handed to the
-/// replay consumer. Zero live messages, zero device actions.
 pub(crate) fn replay_granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str) {
     let bench = bench(w);
     let asked = {
@@ -2059,7 +1884,6 @@ pub(crate) fn replay_granted(w: &mut World, view: &Rc<Castle>, source: &str, nam
     });
 }
 
-/// Decides the granted recording against `placement`'s binding and keeps the rehearsal.
 fn replay(
     w: &mut World,
     view: &Rc<Castle>,
@@ -2114,10 +1938,6 @@ fn replay(
     said
 }
 
-/// Replays the recording `bytes`, named `label`, against the unit and session bound to
-/// `placement` in `session`: the whole of what `Replay observations` decides. It reads the project
-/// alone and needs no Cell, credential or device, so a reopened project rehearses the same way.
-/// Nothing is staged and nothing live is reached.
 fn rehearse_in(
     session: &Session,
     placement: &str,
@@ -2146,9 +1966,6 @@ fn rehearse_in(
     Ok(recording::rehearse(label, &rows, &bound))
 }
 
-/// The measurement part of `What supports it?` for the selected placement: a replay is a
-/// rehearsal and never a measurement, and a bound unit that is not being watched has observed
-/// nothing.
 pub(crate) fn measurement(w: &mut World, view: &Castle, shared: &Shared) -> String {
     if let Some(r) = synthetic::selected(shared) {
         return format!("measurement: untested · synthetic recording {} · replay only", r.recording);
@@ -2194,13 +2011,8 @@ mod tests {
     use lince_av::feed::observation::Verdict;
     use serde_json::{Value as J, json};
 
-    /// The camera board's profile, the one Karma's JPEG Signal cameras A and B bind under.
     const CAM: Profile = Profile::GoouuuEsp32S3Cam;
 
-    /// Authoring 50, a lost device: a live session of this view, placement and session that
-    /// closed without Stop live view says it ended, with the reason the session reported, and
-    /// how to attach again; a running one is watching; another view, another session or a
-    /// stopped one (its entry removed) is present and inactive.
     #[test]
     fn bench_live_session_lost_without_stop_names_its_reason() {
         let project = ProjectId("p".to_owned());
@@ -2243,7 +2055,6 @@ mod tests {
         }
     }
 
-    /// A row of Karma's live device list, as `form::rows` hands it to the device choice.
     pub(super) fn row(id: u64, data: J) -> form::Row {
         form::Row {
             id,
@@ -2259,9 +2070,6 @@ mod tests {
         }
     }
 
-    /// The list as the product writes it (`crate::adapter::life::karma::device_row` and the
-    /// audience row after it): camera A on a memory-only JPEG Signal, camera B likewise, and the
-    /// separate Rust sensor T on a scalar Signal.
     pub(super) fn karma_rows() -> Vec<form::Row> {
         let device = |uid: &str, name: &str, signal: &str| {
             json!({"name": name, "revision": 1, "uid": uid, "public_key": "", "signal_uid": signal,
@@ -2284,7 +2092,6 @@ mod tests {
         ]
     }
 
-    /// 03's five rows, as a recording file.
     const RECORDING: &str = "unit,session,sequence,capture_ms,receive_ms,expected\n\
                              A,1,40,1000,1090,accept\n\
                              A,1,40,1000,1095,duplicate\n\
@@ -2292,9 +2099,6 @@ mod tests {
                              B,1,42,1200,1204,wrong_unit\n\
                              A,2,1,1300,1301,unbound_session\n";
 
-    /// `count` real placements of one new part design in `session`'s scene, through
-    /// `placements::place_in`, the edit `Place in Workspace` publishes (a new part definition
-    /// and a placement of it per copy, each with no physical unit).
     pub(super) fn place(session: &mut Session, count: usize) -> Vec<ObjectRef> {
         let project = session.project().clone();
         super::super::placements::place_in(session, &project, None, "Camera pod", count as u64)
@@ -2302,7 +2106,6 @@ mod tests {
             .1
     }
 
-    /// Physical units' `Install unit`: the unit `serial` installed at `object` from instant `at`.
     pub(super) fn install(session: &mut Session, object: &ObjectRef, serial: &str, at: u64) {
         let ObjectKey::Placement(slot) = &object.key else {
             panic!("not a placement")
@@ -2320,7 +2123,6 @@ mod tests {
         }
     }
 
-    /// The placement's name in `bench/devices.json`.
     fn named(object: &ObjectRef) -> String {
         let ObjectKey::Placement(slot) = &object.key else {
             panic!("not a placement")
@@ -2382,12 +2184,6 @@ mod tests {
         check_unit(&session, &here, &fresh).unwrap();
     }
 
-    /// Ailuros 03, Bind device and Replay observations on a placement: the device is chosen from
-    /// Karma's list, bound under session 1, saved with the project and read back from the reopened
-    /// archive as the same unit, session and retention. Rebinding starts session 2. The Rust sensor
-    /// and a unit already standing elsewhere are refused. A replay against session 1 accepts only
-    /// the first row, at the age a hand subtraction gives (1090 − 1000 = 90 ms), and against
-    /// session 2 that same row is from an unbound session.
     #[test]
     fn bench_bind_device() {
         let offered = karma::choices(&karma_rows());
@@ -2497,13 +2293,6 @@ mod tests {
         assert_eq!(two.latest().map(|r| r.line), Some(6));
     }
 
-    /// Authoring 74: a bound placement stays present and inactive through everything that is not
-    /// Karma's own action. After a delivered job result, after Undo then Redo of Bind device
-    /// itself (Bind is an `Edit::Source` of the `bench-devices` family), after a reopen from
-    /// the saved archive and after a shared copy is opened elsewhere: no live session starts in
-    /// any view, the binding read back is the one bound, it resolves only by this Cell's own
-    /// enrolment (absent: refused; disabled: refused; enabled: its key epoch), and a handoff of
-    /// the project carries no live authority.
     #[test]
     fn bench_bound_placement_stays_inactive_through_results_undo_reopen_and_copies() {
         use lince_ailuros::bench::Enrolled;
@@ -2512,7 +2301,6 @@ mod tests {
         };
         use lince_ailuros_project::session::{Capability, Recipient};
 
-        /// A runner that offers one job kind and answers nothing itself.
         struct Offering;
         impl Jobs for Offering {
             fn capabilities(&self) -> Vec<Capability> {
@@ -2630,10 +2418,6 @@ mod tests {
         inactive(&elsewhere, "after a shared copy is opened elsewhere");
     }
 
-    /// Ailuros 03, the second checkbox, on a saved project: the binding states the interface the
-    /// placement expects as design data, a consented sample of the bound unit is staged as two
-    /// evidence members with its receiver timing, both survive save and reopen byte for byte
-    /// with their roles, and a recorded sample is never replaced.
     #[test]
     fn bench_keep_sample() {
         let offered = karma::choices(&karma_rows());
@@ -2706,9 +2490,6 @@ mod tests {
         );
     }
 
-    /// The live Rule a bound placement's observations would drive: it takes live observations of
-    /// `binding`'s unit, in its session, at most [`FRESH_MS`] old, and asks the device to act on
-    /// each one that qualifies. Counted here, never granted.
     fn rule(binding: &Binding, now_ms: u64) -> Requirement {
         Requirement {
             unit: binding.unit.clone(),
@@ -2720,12 +2501,6 @@ mod tests {
         }
     }
 
-    /// Ailuros 03 `bench_replay`: the five rows through `Replay observations`' own decision, on a
-    /// project reopened from its archive with no Cell, credential, camera or Signal. Only the
-    /// first row qualifies and none of the others replaces it. Not one replayed row reaches the
-    /// live Rule, a live consumer or a device. Rebinding changes the session: the old session's
-    /// delayed rows are then refused as unbound, and still nothing live is reached. The replay
-    /// stages nothing.
     #[test]
     fn bench_replay() {
         let offered = karma::choices(&karma_rows());
@@ -2830,13 +2605,6 @@ mod tests {
     use lince_av::feed::observation::{Origin, Requirement, qualifies};
     use lince_av::feed::recording::Row;
 
-    /// Ailuros 03, reusing enrollment and connecting the Rust firmware workflow: a builder's own
-    /// controller exports its firmware folder, Karma enrolls device `e_c` from it, and the record
-    /// is staged in the project as 14 stages it. The C3 scalar head is then bound at that
-    /// placement: another device is refused, because the firmware enrolled `e_c` there, and `e_c`
-    /// binds and is named the bound unit by `Firmware identity`. A camera sample kept as
-    /// evidence reads back as a recorded sample, with the frame size its JPEG header states
-    /// (written out by hand), never as live.
     #[test]
     fn bench_observation_identity_follows_the_firmware_workflow() {
         use super::super::firmware::origin::tests::project;
@@ -2953,14 +2721,6 @@ mod tests {
         }
     }
 
-    /// Ailuros 03, a disconnected rehearsal with recorded observations: the operator retains a
-    /// scalar head's signed readings and a USB camera's frames, as `Keep sample` keeps what each
-    /// session holds, and `Rehearse kept samples` decides them on their own recorded clocks. The
-    /// expected decisions are worked out by hand from the kept ages and the interfaces' limits
-    /// (2000 ms for a reading, 100 ms for a frame). The rehearsal reads the project alone: it is
-    /// the same twice, the same after save and reopen with no Cell, credential or camera, and it
-    /// reaches no consumer, device or grant. A rebinding leaves the old session's samples
-    /// `unbound_session`.
     #[test]
     fn bench_offline_rehearsal_replays_kept_scalar_and_usb_samples() {
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
@@ -3103,26 +2863,6 @@ mod tests {
         );
     }
 
-    /// Ailuros 16, "Extend Camera feeds and the Ailuros Signal receiver to associate observations
-    /// with an actual sensor occurrence, calibration, capture time, clock uncertainty, sequence
-    /// and validity interval. Support a camera alongside temperature, airflow and inertial
-    /// readings. Preserve raw readings, correction curves, units and uncertainty where retention
-    /// is authorized."
-    ///
-    /// One Cell receiver, on a deterministic clock, times a camera board's frame and three heads'
-    /// samples: a C3 sending ADC counts at a temperature placement, corrected through
-    /// 0 → −40 °C and 4095 → 125 °C; an airflow head in litres a minute; and an inertial head's
-    /// six axes on its stream. Each observation names its placement, unit, installation,
-    /// calibration revision, sequence, capture ± bound and validity window. Every expected number
-    /// is worked by hand: the receiver places a capture at the least observed delay, its bound is
-    /// half the stamp's quantum (½ ms for a millisecond frame stamp, ½ s for a reading's
-    /// seconds), its window opens at the earliest capture for twice the bound plus the
-    /// placement's limit (100 ms for a camera, 2000 ms for a head); 2048 counts on that curve are
-    /// −40 + 2048 × 165 / 4095 = 42.520146… °C = 315.670146… K; 12.0 L/min is 12 / 60 000 =
-    /// 0.0002 m³/s; a decimal known to its last digit q has a standard uncertainty of q / √12.
-    /// The raw block is kept with the reading under consent and withheld under Retain nothing;
-    /// a quantity of the wrong kind, a reading of the wrong count and one outside the curve are
-    /// refused by name.
     #[test]
     fn sensing_observations_name_their_sensor_calibration_timing_and_raw_reading() {
         const MS: u64 = 1_000_000;

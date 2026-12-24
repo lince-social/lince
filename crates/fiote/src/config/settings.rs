@@ -1,5 +1,3 @@
-//! Provider configuration, credentials, and validation.
-
 use std::{fmt, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -12,7 +10,6 @@ const MIN_CONTEXT_BYTES: usize = 8 * 1024;
 const MAX_ACCOUNT_BYTES: usize = 160;
 const MAX_MODEL_BYTES: usize = 256;
 
-/// A serialized credential with redacted debug output and zeroization on drop.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Secret(pub String);
@@ -29,42 +26,29 @@ impl Drop for Secret {
     }
 }
 
-/// The persisted provider identifier.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ProviderKind(pub String);
 
-/// Settings for a Fiote's model and working environment.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Settings {
-    /// Whether this Fiote can use the provider.
     pub enabled: bool,
-    /// Provider that interprets the remaining settings.
     pub provider: ProviderKind,
-    /// Authentication method selected for the provider.
     #[serde(default)]
     pub auth_method: String,
-    /// The model identifier sent to the provider.
     pub model: String,
-    /// The provider base URL, with a trailing slash after validation.
     pub endpoint: String,
-    /// The working directory override. An empty path inherits from the parent.
     pub directory: PathBuf,
-    /// Account identifier for a native provider connection.
     #[serde(default)]
     pub account: String,
-    /// Optional provider reasoning effort.
     #[serde(default)]
     pub reasoning: Option<String>,
-    /// Whether to request the provider's fast mode.
     #[serde(default)]
     pub fast: bool,
-    /// Optional limit on retained context bytes.
     #[serde(default)]
     pub context_budget_bytes: Option<usize>,
 }
 
-/// Reasoning identifiers come from the provider. Bound them like other wire identifiers.
 pub fn valid_effort(level: &str) -> bool {
     !level.is_empty()
         && level.len() <= 64
@@ -74,11 +58,6 @@ pub fn valid_effort(level: &str) -> bool {
 }
 
 impl Settings {
-    /// Validates and normalizes the model, endpoint, and working directory in that order.
-    /// Earlier normalizations are retained if a later check fails.
-    ///
-    /// # Errors
-    /// Reports invalid context limits, account details, effort, model, endpoint, or directory.
     pub fn validate(&mut self) -> Result<(), String> {
         if self
             .context_budget_bytes

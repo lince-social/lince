@@ -1,5 +1,3 @@
-//! Isolated driver only. The actual Square owns its streams, Stage transport and
-//! lifecycle. This tap retains indices, timestamps and counters, never samples.
 use super::*;
 use engine::geist::Intent;
 use nucleus::geist::stream::{Capacity, Lease, Overflow};

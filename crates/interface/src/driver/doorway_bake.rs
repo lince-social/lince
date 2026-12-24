@@ -1,14 +1,3 @@
-//! The Laboratory's doorway bake bench (Workspace stage 031): the "Bake protected mesh detail"
-//! form's own operations (`crate::mesh_bake::apply`) on a room wall generated in code — 4 m by
-//! 2.5 m in 0.25 m squares (256 triangles) with a 1 m by 2 m doorway at its foot — and one mount
-//! vertex at (0.5, 2.25) m, written as a glTF to a scratch directory that goes with the run. The
-//! simplification is previewed with its face counts and certified two-sided bound; the preview is
-//! cancelled once, and a bake then refused until it is previewed again; the reviewed result is
-//! baked to a new file and the editable source reopened. The baked file is read back: the same
-//! dimensions, every open-boundary vertex of the doorway and the outer edge kept, the mount kept;
-//! and both surfaces are sampled against each other at four times the review's rate, every point
-//! within the reported bound.
-
 use lince_world::bvh::TriBvh;
 use lince_world::math::Vec3;
 use lince_world::model::{ModelAsset, import_file};
@@ -16,15 +5,12 @@ use serde_json::json;
 
 use crate::place_mesh_file::{Surface, encode};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Bake a doorway room";
 
 const SIDE: f32 = 0.25;
 const TOLERANCE: f32 = 0.1;
-/// The mount: grid column 2, row 9.
 const MOUNT: [f32; 2] = [0.5, 2.25];
 
-/// The wall in the x–z plane (z up), the doorway's cells left out.
 fn wall() -> Surface {
     let cell = |x: u32, y: u32| !((6..10).contains(&x) && y < 8);
     let mut index = std::collections::BTreeMap::new();
@@ -79,7 +65,6 @@ fn triangles(m: &ModelAsset) -> Vec<[Vec3; 3]> {
     out
 }
 
-/// The vertices on an edge used by one triangle alone.
 fn boundary(tris: &[[Vec3; 3]]) -> Vec<Vec3> {
     let key = |v: Vec3| v.to_array().map(|c| (c * 1e4).round() as i64);
     let mut edges = std::collections::BTreeMap::new();
@@ -107,7 +92,6 @@ fn has(points: &[Vec3], p: Vec3) -> bool {
     points.iter().any(|q| (*q - p).length() < 1e-4)
 }
 
-/// The largest distance from points sampled on `from` (each triangle at `n` per edge) to `to`.
 fn sampled(from: &[[Vec3; 3]], to: &[[Vec3; 3]], spacing: f32) -> f32 {
     let tree = TriBvh::build(to.to_vec());
     let mut worst = 0f32;
@@ -256,7 +240,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     Ok((status.to_owned(), lines))
 }
 
-/// "Bake a doorway room": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     run().unwrap_or_else(|e| (format!("Bake a doorway room: {e}"), Vec::new()))
 }

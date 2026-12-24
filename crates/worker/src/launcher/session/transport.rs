@@ -1,6 +1,3 @@
-//! FMI can return a checkpoint much larger than the socket buffers.
-//! Check the original session deadline and cancellation on *every*
-//! transfer, including reads after a length prefix and partial writes.
 use super::{Cancel, Worker};
 use crate::cgroup::Leaf;
 use rustix::event::{PollFd, PollFlags, Timespec};

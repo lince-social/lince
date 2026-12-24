@@ -1,14 +1,3 @@
-//! The Laboratory's character walk (Workspace stage 035: Character starter 05.T14, D05.6, DEX.2),
-//! on `lince_world::navigate`.
-//!
-//! The supplied starter character (stage 036's two copies) stands in the starter room: a floor, a
-//! wall with a doorway and a step. Ana selects the first copy and walks it through the doorway and
-//! over the step, a capsule against the room's distance field (no solver island); Ben observes
-//! through bounded presence updates and may not move it. Ana's camera follows in third person,
-//! switches to first person and flies free; none of it moves the body or Ben's camera. A third-
-//! person camera behind the wall is pulled in front of it, and a copy placed off the floor is
-//! shown unsupported and does not move.
-
 use lince_scene::doc::character;
 use lince_scene::doc::{Coordinate, Pose};
 use lince_world::math::Vec3;
@@ -17,7 +6,6 @@ use lince_world::navigate::{
     Support, View,
 };
 
-/// The panel's button.
 pub const TITLE: &str = "Walk the supplied character";
 pub const WORKING: &str = "Walk the supplied character: building the room…";
 pub const NO_THREAD: &str = "Walk the supplied character: no thread could be started for the run";
@@ -30,7 +18,6 @@ fn point(v: Vec3) -> String {
     format!("({:.2}, {:.2}, {:.2})", v.x, v.y, v.z)
 }
 
-/// "Walk the supplied character": the status line and the lines under it.
 pub fn showcase() -> (String, Vec<String>) {
     match run() {
         Ok(out) => out,

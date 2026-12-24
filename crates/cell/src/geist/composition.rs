@@ -1,5 +1,3 @@
-//! Delegation to a second saved policy goes back through the authenticated
-//! host. An editor may propose a new draft, never approve or enable its work.
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

@@ -1,6 +1,3 @@
-//! An experiment is data. Bind any number of role policies to disjoint
-//! actuator grants and selected readings in a shared, independently updated
-//! environment. Observers never receive the transition model or the scorer.
 use crate::geist::{
     Digest,
     control::{
@@ -14,8 +11,6 @@ use crate::geist::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Recorded human or external decisions are replayable without contacting
-/// a provider or reusing a credential. Each entry lasts one interval.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Driver {
@@ -70,7 +65,6 @@ pub struct Experiment {
     pub assumptions: String,
     pub start: Snapshot,
     pub ordinary: Vec<f64>,
-    /// Maps [readings, command levels] into the next observation vector.
     pub transition: Model,
     pub period_ns: u64,
     pub steps: u32,
@@ -112,14 +106,11 @@ pub struct Branch {
     pub withdrew_at: Option<u32>,
     pub verdicts: Vec<Verdict>,
     pub frames: Vec<Frame>,
-    /// Absolute actuation integrated separately in each channel's own unit.
     pub intervention: Vec<f64>,
     pub feasible: bool,
 }
 
 impl Branch {
-    /// Actual transitions, including saturation and persistence of a hold.
-    /// Every episode stays together when allocating train and validation sets.
     pub fn transitions(&self, episode: u64) -> Vec<Example> {
         self.frames
             .iter()
@@ -223,8 +214,6 @@ impl Role {
         })
     }
 
-    /// The same policy, mapping and owner schema are available for training
-    /// or installation. Current grants are checked again by the target host.
     pub fn schema(&self, owner: &Schema) -> Result<Schema, String> {
         Ok(self.project(owner)?.schema)
     }
@@ -438,10 +427,6 @@ impl Experiment {
     }
 }
 
-/// Score a complete recorded trace independently of its controller. A
-/// terminal success cannot conceal an earlier violation or a missing frame.
-/// Replay only the applied levels and owner dynamics. Policy claims and
-/// displayed values do not establish causality.
 pub fn score(e: &Experiment, frames: &[Frame]) -> Result<Vec<Verdict>, String> {
     e.validate()?;
     let schema = &e.start.schema;
@@ -634,9 +619,6 @@ pub fn run(experiment: &Experiment, stop: impl Fn() -> bool) -> Result<Report, S
 
 type ChannelData = (String, String, f64, f64, f64);
 
-/// Compact authoring format. Files can be copied, renamed and edited without
-/// adding a dispatcher entry. These are reduced-order experiments. Each
-/// describes its assumptions, and has no reference answer or scene identity.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Drawing {
@@ -769,9 +751,6 @@ impl Experiment {
     }
 }
 
-/// A named, bounded correspondence. Names on the destination may differ,
-/// but order still follows the source model's coordinates. This is a
-/// private transfer trial and carries no installed identity or live lease.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transfer {
@@ -783,7 +762,6 @@ pub struct Transfer {
     pub destination_role: String,
     pub observe: Vec<String>,
     pub control: Vec<String>,
-    /// A changed assumption must be acknowledged by its exact new text.
     pub accepted_assumptions: Option<String>,
 }
 

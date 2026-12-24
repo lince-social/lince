@@ -1,59 +1,18 @@
-//! Workspace input from hands, admitted only by a current registration and grant (Ailuros 16
-//! "A Workspace on the table": `institute/trails/final/ailuros/16-sensing.lingua`).
-//!
-//! ```text
-//!  hands seen in a frame ──► InputGate::update(now_ns, observed_ns, hands)
-//!                                 │  registration current and granted?
-//!                                 │  frame fresh enough? hands unambiguous? focus held?
-//!                                 ▼
-//!                            PointerGesture (hover, begin, update, end, cancel)
-//!                                 │
-//!  InputGate::revoke() / stop() / focus_lost() ──► Cancelled { drag, leases released }
-//! ```
-//!
-//! Two rules this module exists to keep:
-//!
-//! 1. **Input needs a current registration and grant.** [`InputGate::update`] answers nothing
-//!    while [`Registration::admits`] is false. Revoking mid-drag cancels the drag and gives back
-//!    every lease the input path held, in one call ([`InputGate::revoke`]).
-//! 2. **The stop does not depend on the view.** [`InputGate::stop`] reads no projection, no
-//!    display and no registration: it cancels and releases whatever is held, and it answers the
-//!    same way when the projected view has disappeared. Losing the view must never take the stop
-//!    away.
-//!
-//! A [`LeaseToken`] is this crate's handle on one media lease the host took for the input path.
-//! `lince-hand-input` does not open media itself, so it names the leases rather than holding
-//! them: cancelling drains the tokens into [`InputGate::drain_released`], and the host releases
-//! exactly those. The count a test asserts is [`Cancelled::leases_released`].
-//!
-//! Times are integer nanoseconds on the host's monotonic clock.
-
 use crate::{HandObservation, PointerGesture, PointerTracker};
 
-/// How old the frame a gesture is read from may be, nanoseconds (Ailuros 16's synthetic 100 ms).
 pub const STALE_NS: u64 = 100_000_000;
-/// How close two hands may stand, in frame widths, before which hand is pointing is ambiguous.
 pub const AMBIGUOUS: f32 = 0.08;
-/// How many steps of the input trace are kept.
 pub const TRACED: usize = 64;
 
-/// A measured registration of the input surface, with the grant that lets it drive Workspace
-/// input. Without a current one there is no input path at all.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Registration {
-    /// The installation the surface and the camera are registered on.
     pub installation: String,
-    /// The calibration revision the registration was measured at. A new lens or a moved mount
-    /// changes it, and the old registration no longer describes the surface.
     pub calibration: String,
-    /// Whether input control was granted for it.
     pub granted: bool,
-    /// When the grant ends, exclusive.
     pub until_ns: u64,
 }
 
 impl Registration {
-    /// A granted registration lasting until `until_ns`.
     pub fn granted_until(installation: &str, calibration: &str, until_ns: u64) -> Registration {
         Registration {
             installation: installation.into(),
@@ -63,8 +22,6 @@ impl Registration {
         }
     }
 
-    /// Whether this registration admits input at `now_ns`: granted, named, and not expired. An
-    /// unknown calibration is no calibration, so it admits nothing.
     pub fn admits(&self, now_ns: u64) -> bool {
         self.granted
             && !self.installation.is_empty()
@@ -73,38 +30,23 @@ impl Registration {
     }
 }
 
-/// This crate's handle on one media lease the host took for the input path. The host maps it back
-/// to the lease it holds; nothing here opens or holds media.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LeaseToken(pub u64);
 
-/// What a cancellation did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cancelled {
-    /// Whether a drag was in progress and was cancelled.
     pub drag_cancelled: bool,
-    /// How many leases the input path gave back. The host releases the tokens from
-    /// [`InputGate::drain_released`].
     pub leases_released: usize,
 }
 
-/// Why input was cancelled or withheld. Every step of the trace carries one, so a person can see
-/// which observation caused it (16: "Explain which observation caused each action").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {
-    /// No registration, or not a current and granted one.
     Registration,
-    /// The frame the gesture would be read from is older than the limit, or carries no capture
-    /// time at all.
     Stale { age_ns: u64, limit_ns: u64 },
-    /// Two hands stand too close for which one is pointing to be decided.
     Ambiguous,
-    /// No usable hand in the frame.
     Occluded,
     FocusLost,
-    /// The registration or the grant was withdrawn.
     Withdrawn,
-    /// The local stop.
     LocalStop,
 }
 
@@ -122,17 +64,14 @@ impl Cause {
     }
 }
 
-/// One step of the input trace: what happened, when, and which observation it was read from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Step {
     pub at_ns: u64,
-    /// The capture time of the frame the hands were seen in, if one was given.
     pub observed_ns: Option<u64>,
     pub gesture: Option<PointerGesture>,
     pub cause: Option<Cause>,
 }
 
-/// The gate between hands seen in a frame and Workspace input.
 #[derive(Debug, Default)]
 pub struct InputGate {
     registration: Option<Registration>,
@@ -149,13 +88,10 @@ impl InputGate {
         InputGate::default()
     }
 
-    /// The registration as it stands.
     pub fn registration(&self) -> Option<&Registration> {
         self.registration.as_ref()
     }
 
-    /// Puts a registration in place, and clears a previous local stop. Refused unless the
-    /// registration is granted, named and not already expired at `now_ns`.
     pub fn register(&mut self, now_ns: u64, registration: Registration) -> bool {
         if !registration.admits(now_ns) {
             return false;
@@ -168,43 +104,32 @@ impl InputGate {
         true
     }
 
-    /// Records one media lease the host took for this input path.
     pub fn hold(&mut self, token: LeaseToken) {
         if !self.held.contains(&token) {
             self.held.push(token);
         }
     }
 
-    /// How many leases the input path holds.
     pub fn leases(&self) -> usize {
         self.held.len()
     }
 
-    /// The tokens a cancellation gave back, taken once. The host releases exactly these.
     pub fn drain_released(&mut self) -> Vec<LeaseToken> {
         std::mem::take(&mut self.released)
     }
 
-    /// Whether a drag is in progress.
     pub fn dragging(&self) -> bool {
         self.dragging
     }
 
-    /// Whether the local stop has been pressed and no fresh registration has followed.
     pub fn stopped(&self) -> bool {
         self.stopped
     }
 
-    /// What happened, newest last.
     pub fn trace(&self) -> &[Step] {
         &self.trace
     }
 
-    /// One frame of hands.
-    ///
-    /// `observed_ns` is the capture time of the frame they were seen in; `None` means the frame
-    /// carries no capture time, which is not freshness and is refused exactly as a stale one is.
-    /// Nothing is answered without a current registration and grant.
     pub fn update(
         &mut self,
         now_ns: u64,
@@ -245,25 +170,16 @@ impl InputGate {
         gesture
     }
 
-    /// Revoking the registration: the drag is cancelled and every lease the input path held is
-    /// given back. Mid-drag this is the one call a test needs.
     pub fn revoke(&mut self) -> Cancelled {
         self.registration = None;
         self.end(Cause::Withdrawn)
     }
 
-    /// The input focus going elsewhere.
     pub fn focus_lost(&mut self) -> Cancelled {
         self.registration = None;
         self.end(Cause::FocusLost)
     }
 
-    /// The local stop control, reachable even if the projected view disappears.
-    ///
-    /// It reads no projection, no display and no registration: whatever is in progress is
-    /// cancelled, every lease is given back, and nothing starts again until a fresh registration
-    /// is put in place. Calling it with no view, no registration and no drag is not an error and
-    /// still answers.
     pub fn stop(&mut self) -> Cancelled {
         self.stopped = true;
         self.registration = None;
@@ -319,7 +235,6 @@ impl InputGate {
     }
 }
 
-/// Whether two hands stand too close for which one is pointing to be decided.
 fn ambiguous(hands: &[HandObservation]) -> bool {
     for (i, a) in hands.iter().enumerate() {
         for b in hands.iter().skip(i + 1) {
@@ -346,8 +261,6 @@ mod tests {
         }
     }
 
-    /// A gate with a current registration, two held leases and a drag in progress: two pinched
-    /// frames begin the drag and a third carries it.
     fn dragging() -> InputGate {
         let mut gate = InputGate::new();
         assert!(gate.register(
@@ -364,8 +277,6 @@ mod tests {
         gate
     }
 
-    /// 16: "revoke the registration mid-drag. Verify cancellation, lease release and absence of
-    /// live access on reopen."
     #[test]
     fn revoking_mid_drag_cancels_it_and_releases_its_leases() {
         let mut gate = dragging();
@@ -388,7 +299,6 @@ mod tests {
         );
     }
 
-    /// The stop needs no view, no registration and no drag: it answers all the same.
     #[test]
     fn the_local_stop_works_with_the_view_absent() {
         let mut gate = dragging();

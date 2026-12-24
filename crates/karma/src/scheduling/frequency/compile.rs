@@ -1,5 +1,3 @@
-//! Validation and compilation of elapsed and calendar schedules.
-
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -26,13 +24,6 @@ const COALESCE: &str = "/timer/coalesce_window";
 const INTERVAL: &str = "/cadence/interval";
 
 impl FrequencyAst {
-    /// Compiles the Frequency with the supplied overrides and defaults for all
-    /// other parameters. An override must match its declared type and range.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first invalid definition, binding, override, or schedule
-    /// error, or a failure to hash the compiled inputs.
     pub fn compile(
         &self,
         overrides: &BTreeMap<LocalId, FrequencyParameterValue>,

@@ -1,5 +1,3 @@
-//! Synthetic project members for exercising the saved decision reader.
-//! No controller, firmware installation or operator session is invoked.
 use super::*;
 use safety::{
     Safeguards, Stop,

@@ -1,15 +1,3 @@
-//! The Laboratory's frame inspection (Workspace stage 095: Vision tasks VSN.T01, DCV.6, DCV.8), on
-//! `lince_av::feed::vision`.
-//!
-//! The fixture's doorway camera (stage 094's ESP wire, fed by a synthetic device over an
-//! in-memory connection) is inspected by Fiote and by the native control through the same
-//! permitted, expiring frame reference: Fiote is a scripted Actor (no model provider is called)
-//! that picks the operator from the offer; the operator reads the decoded picture on the CPU and
-//! says whether the light is on and where the moving object is. The visible input changes twice
-//! (the light comes on, then dims, and the object moves), and each observation is compared with
-//! the fixture's own answer. Then the visitor's access is revoked between the ask and the run:
-//! the run is refused and the referenced frame released; an over-budget inspection holds nothing.
-
 pub(crate) mod live;
 
 use lince_av::feed::Access;
@@ -22,7 +10,6 @@ use lince_av::feed::vision::{
     Ask, Budget, Choice, Inspector, Light, LightAndObject, Observation, Refusal, Scripted,
 };
 
-/// The panel's button.
 pub const TITLE: &str = "Inspect a frame";
 pub const WORKING: &str = "Inspect a frame: asking Fiote about the doorway camera…";
 pub const NO_THREAD: &str = "Inspect a frame: no thread could be started for the run";
@@ -33,7 +20,6 @@ const OWNER: Viewer = Viewer(1);
 const VISITOR: Viewer = Viewer(2);
 const QUESTION: &str = "Is the light on, and where is the object?";
 
-/// Fiote's script: the offered operator that reads images and needs no calibration.
 fn fiote(ask: &Ask) -> Result<Choice, String> {
     ask.operators
         .iter()
@@ -45,7 +31,6 @@ fn fiote(ask: &Ask) -> Result<Choice, String> {
         .ok_or_else(|| "no operator reads images".to_string())
 }
 
-/// Whether an observation agrees with the fixture's own answer for its frame.
 fn agrees(o: &Observation) -> bool {
     let truth = room_frame(o.size, o.sequence);
     let half = f64::from(SQUARE) / 2.0 - 0.5;
@@ -77,7 +62,6 @@ fn said(o: &Observation) -> String {
     )
 }
 
-/// "Inspect a frame": the status line and the lines under it.
 pub fn showcase() -> (String, Vec<String>) {
     match run() {
         Ok(out) => out,

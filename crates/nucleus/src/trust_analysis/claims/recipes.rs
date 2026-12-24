@@ -1,5 +1,3 @@
-//! Local recipe definitions and signed permits for generated profile claims.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

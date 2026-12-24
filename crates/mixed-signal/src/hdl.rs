@@ -1,14 +1,3 @@
-//! Structural scalar HDL with M5-stamped input and clock-to-Q deliveries.
-//!
-//! Native inspection lives here too: an evaluation carries a waveform and its
-//! timing, two waveforms report their first difference, and the saturating
-//! pixel block from 22 is compared against a Rust reference over every input
-//! pair. The bounded VCD reader and writer are re-exported from the private
-//! `vcd` module so a trace can leave and return without a tool.
-//!
-//! Simulation, synthesis, timing closure and fabrication are four independent
-//! claims. A missing synthesis provider leaves the simulation evidence
-//! readable and the hardware claim open; it never upgrades or erases it.
 use super::Logic;
 use lince_kernel::{
     Stamp,
@@ -158,8 +147,6 @@ impl Part {
             self.pins[c.out] = resolve(&self.drivers[c.out]);
         }
     }
-    /// Deliver the whole batch from the same M5 time and microstep before
-    /// sampling clocks. The caller owns the agenda and can route terminal edges.
     pub fn deliver(
         &mut self,
         stamp: Stamp,
@@ -205,14 +192,10 @@ impl Part {
     }
 }
 
-/// What a run cost and how long it took, for native inspection.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Timing {
-    /// The last nanosecond at which anything changed.
     pub span_ns: u64,
-    /// The deepest microstep any clock-to-Q delivery reached.
     pub microsteps: u32,
-    /// Terminal transitions recorded.
     pub changes: usize,
 }
 
@@ -220,13 +203,11 @@ pub struct Timing {
 pub struct Evaluation {
     pub part: Part,
     pub changes: Vec<(Stamp, usize, Logic)>,
-    /// The same transitions as a named waveform, ready for VCD or comparison.
     pub trace: Trace,
     pub timing: Timing,
 }
 
 impl Evaluation {
-    /// One signal's waveform, by terminal name.
     pub fn waveform(&self, signal: &str) -> Option<&[(u64, Value)]> {
         self.trace.signals.get(signal).map(Vec::as_slice)
     }
@@ -404,11 +385,6 @@ pub fn reference(cancel: &AtomicBool) -> Result<(), String> {
     Ok(())
 }
 
-/// The first point at which two waveforms disagree.
-///
-/// `vector` carries the numeric value every *other* signal held at `at_ns`, in
-/// signal-name order, so a failing case can be reproduced in the source as
-/// well as located in the waveform.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Difference {
     pub at_ns: u64,
@@ -418,12 +394,6 @@ pub struct Difference {
     pub vector: Vec<u64>,
 }
 
-/// Compare two waveforms and report where they first disagree.
-///
-/// `a` is the reference. Times are walked in order across both traces, and at
-/// each time every signal's held value is compared, so the earliest divergence
-/// wins regardless of which signal carries it. A signal present in only one
-/// trace is itself the difference.
 pub fn first_difference(a: &Trace, b: &Trace) -> Option<Difference> {
     let mut names: BTreeSet<&str> = a.signals.keys().map(String::as_str).collect();
     names.extend(b.signals.keys().map(String::as_str));
@@ -455,13 +425,9 @@ pub fn first_difference(a: &Trace, b: &Trace) -> Option<Difference> {
     None
 }
 
-/// Every input pair of the saturating pixel block from 22.
 pub const PIXEL_PAIRS: u32 = 65_536;
-/// One simulated nanosecond per pair, matching the `#1` step of the testbench.
 pub const PIXEL_CYCLE_NS: u64 = 1;
 
-/// The Rust reference for `correct_pixel`: a ninth bit preserves the overflow
-/// and a bright pixel saturates bright.
 pub fn saturating_reference(a: u8, b: u8) -> u8 {
     a.saturating_add(b)
 }
@@ -470,12 +436,6 @@ fn pair(index: u64) -> (u64, u64) {
     (index / 256, index % 256)
 }
 
-/// Compare a combinational pixel block against the Rust reference over all
-/// 65,536 input pairs, then again through the registered wrapper.
-///
-/// The sweep order is `pixel` outer, `bias` inner, so a wraparound
-/// implementation first fails at `1 + 255`, at nanosecond 511 combinationally
-/// and 512 once registered.
 pub fn compare_all_pairs(evaluate: impl Fn(u64, u64) -> u64) -> Result<(), Difference> {
     compare_combinational(&evaluate)?;
     compare_all_pairs_registered(evaluate)
@@ -499,12 +459,6 @@ fn compare_combinational(evaluate: &impl Fn(u64, u64) -> u64) -> Result<(), Diff
     Ok(())
 }
 
-/// Compare the registered wrapper from 23: both inputs are sampled at edge n
-/// and the output register holds the saturated sum after edge n + 1.
-///
-/// The initial invalid output is ignored and the final sample is flushed
-/// before the counts are compared, so all 65,536 pairs are actually checked
-/// rather than 65,535 plus a dropped one.
 pub fn compare_all_pairs_registered(evaluate: impl Fn(u64, u64) -> u64) -> Result<(), Difference> {
     let mut held: Option<(u64, u64, u64)> = None;
     let mut compared = 0_u32;
@@ -539,13 +493,9 @@ pub fn compare_all_pairs_registered(evaluate: impl Fn(u64, u64) -> u64) -> Resul
     Ok(())
 }
 
-/// Four independent claims about one block. Holding one says nothing about
-/// the others: a simulation that matches every pixel does not synthesize, a
-/// netlist does not close timing, and closed timing is not a fabricated part.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Claim {
     Simulated {
-        /// The readable trace, by its recorded path or digest.
         trace: String,
     },
     Synthesized {
@@ -563,8 +513,6 @@ pub enum Claim {
 }
 
 impl Claim {
-    /// Which kind of evidence this is. Simulation, synthesis, timing and
-    /// fabrication evidence stay distinguishable wherever they are stored.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Simulated { .. } => "simulation",
@@ -574,7 +522,6 @@ impl Claim {
         }
     }
 
-    /// Where the evidence itself can be read.
     pub fn source(&self) -> &str {
         match self {
             Self::Simulated { trace } => trace,
@@ -585,7 +532,6 @@ impl Claim {
     }
 }
 
-/// Whether the hardware claim is still open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Open {
     Yes { reason: String },
@@ -598,11 +544,6 @@ impl Open {
     }
 }
 
-/// Decide the hardware claim from the evidence actually present.
-///
-/// A missing synthesis provider leaves the claim open and names that as the
-/// reason, while the simulation trace stays readable through
-/// [`readable_evidence`]. Only all four claims together close it.
 pub fn hardware_claim(claims: &[Claim]) -> Open {
     let held = |kind: &str| claims.iter().any(|claim| claim.kind() == kind);
     for (kind, reason) in [
@@ -637,8 +578,6 @@ pub fn hardware_claim(claims: &[Claim]) -> Open {
     }
 }
 
-/// The evidence that remains readable, by kind, whatever the claim decided.
-/// A missing provider removes a claim, never a recorded trace.
 pub fn readable_evidence(claims: &[Claim]) -> BTreeMap<&'static str, Vec<String>> {
     let mut readable: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
     for claim in claims {

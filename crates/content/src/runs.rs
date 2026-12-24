@@ -1,26 +1,3 @@
-//! Runs: long work the user can Stop, with data at its end (C-122; `02b` §5.1 `Run`, `Cancel`
-//! and lane 3's `Progress`; `02f` §15 "Background work"; `05ag` §A–§C; `01`: anything the
-//! interface offers to Stop must stop quickly).
-//!
-//! A component starts a run with its typed request ([`World::run`]): Karma's previews and simulation,
-//! Trust's analyses, instinct's import, a reading. The Program runs it off the interaction
-//! threads. What the component shows reads [`World::run_state`], tracked per run: only that run's
-//! readers re-run when its progress or its end arrives, and progress is latest-only — a turn
-//! applies whatever came and the readers run once. [`World::stop`] flips the state to `Stopping`
-//! in the same turn, which is the acknowledgement the user sees, and asks the Program to end the
-//! work at its next check. A newer request replaces an older one with [`World::forget_run`]: an
-//! answer that comes later for a forgotten run is dropped by its id, in one lookup.
-//!
-//! Replies and partial results are typed by the component's contract with the Program
-//! ([`crate::bus::Reply`]): the component crate defines the type, the adapter makes it, the component reads
-//! it. They are not result rows: these results are not Records (a timeline, an analysis, a
-//! report), and rows would put them in the Record store under field ids.
-//!
-//! A run belongs to the item that started it: it outlives a release and a rebuild (its state stays
-//! readable by its id), and goes when the item is removed, stopped first if it is still running.
-//! A run with no owner keeps its end for 64 turns. Nothing here costs anything at rest: no timer,
-//! no polling; a run nobody reads makes no signal.
-
 use crate::bus::{MutationId, Progress, RecordId, Reply, Request};
 use crate::reactive::{RtExt, ScopeId, SignalId};
 use crate::world::World;
@@ -28,28 +5,20 @@ use lince_wire::ItemId;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
-/// Where a run stands ([`World::run_state`]).
 #[derive(Clone, Debug, PartialEq)]
 pub enum RunState {
-    /// Sent and under way, with the newest progress it reported (the default until one comes).
     Running(Progress),
-    /// Stop was asked: shown at once; the work ends at its next check.
     Stopping(Progress),
-    /// Finished, with its reply.
     Done(Option<Reply>),
-    /// Refused or failed, with why.
     Failed(Arc<str>),
-    /// Ended by Stop before it finished, with what it had when the work keeps a partial result.
     Stopped(Option<Reply>),
 }
 
 impl RunState {
-    /// Still under way (running, or stopping).
     pub fn running(&self) -> bool {
         matches!(self, RunState::Running(_) | RunState::Stopping(_))
     }
 
-    /// Its newest progress, while it is under way.
     pub fn progress(&self) -> Option<&Progress> {
         match self {
             RunState::Running(p) | RunState::Stopping(p) => Some(p),
@@ -57,7 +26,6 @@ impl RunState {
         }
     }
 
-    /// Its reply, or what a stopped run had.
     pub fn reply(&self) -> Option<&Reply> {
         match self {
             RunState::Done(r) | RunState::Stopped(r) => r.as_ref(),
@@ -66,40 +34,29 @@ impl RunState {
     }
 }
 
-/// What runs with a run's end ([`World::on_run_end`]).
 pub type RunEndFn = Box<dyn FnOnce(&mut World, &RunState)>;
 
 struct Entry {
     state: RunState,
     owner: Option<ItemId>,
-    /// The scope holding its signal, made when something first reads it.
     signal: Option<(ScopeId, SignalId)>,
     stop_sent: bool,
-    /// The turn it ended in.
     ended: Option<u64>,
     on_end: Vec<RunEndFn>,
 }
 
-/// Counters (tests assert on them).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RunStats {
     pub started: u64,
-    /// Progress reports applied.
     pub progress: u64,
-    /// Stops asked.
     pub stops: u64,
     pub ended: u64,
-    /// Answers for runs no longer known (forgotten, removed with their owner): dropped.
     pub dropped: u64,
 }
 
-/// The runs of one Content thread.
 #[derive(Default)]
 pub struct Runs {
     map: FxHashMap<MutationId, Entry>,
-    /// Scopes of forgotten runs' signals, disposed at the next turn's start: their readers were
-    /// told in the turn that forgot them (a notification made while a computation runs is applied
-    /// after it, when the signal must still exist).
     graveyard: Vec<ScopeId>,
     pub stats: RunStats,
 }
@@ -114,7 +71,6 @@ impl std::fmt::Debug for Runs {
 }
 
 impl Runs {
-    /// Runs known (under way, or ended and kept).
     pub fn len(&self) -> usize {
         self.map.len()
     }
@@ -123,26 +79,18 @@ impl Runs {
         self.map.is_empty()
     }
 
-    /// Runs under way.
     pub fn under_way(&self) -> usize {
         self.map.values().filter(|e| e.state.running()).count()
     }
 
-    /// Whether `id` is a run this thread knows.
     pub fn knows(&self, id: MutationId) -> bool {
         self.map.contains_key(&id)
     }
 }
 
-/// How many turns an unowned run's end is kept.
 const KEEP_TURNS: u64 = 64;
 
 impl World {
-    /// Starts long work the user can Stop — a preview, an analysis, an import, a simulation, a
-    /// reading: `spec` is the component's typed request as text (its contract with the Program, like
-    /// an action's JSON), on `record` if it concerns one. Where it stands is
-    /// [`World::run_state`]. It belongs to `owner`: kept while that item exists, released or
-    /// not, and stopped and forgotten when it is removed; `None` keeps its end for 64 turns.
     pub fn run(
         &mut self,
         owner: Option<ItemId>,
@@ -173,9 +121,6 @@ impl World {
         id
     }
 
-    /// Where run `id` stands, tracked: a computation that reads it re-runs when its progress or
-    /// its end arrives, and only the readers of this run do. `None` for an id that is not a run
-    /// or was forgotten.
     pub fn run_state(&mut self, id: MutationId) -> Option<RunState> {
         let made = self.store.runs.map.get(&id)?.signal;
         let sig = match made {
@@ -194,9 +139,6 @@ impl World {
         self.store.runs.map.get(&id).map(|e| e.state.clone())
     }
 
-    /// Stop: run `id` is `Stopping` in this turn (what the user sees at once), and the Program is
-    /// asked once to end the work at its next check; its end follows (`Stopped`, or `Done` if it
-    /// finished first). Nothing for a run that has ended.
     pub fn stop(&mut self, id: MutationId) {
         let Some(e) = self.store.runs.map.get_mut(&id) else {
             return;
@@ -217,9 +159,6 @@ impl World {
         }
     }
 
-    /// Run `id` is no longer wanted (a newer preview replaced it, its panel closed): stopped if it
-    /// is under way, and forgotten — its state and reply go, and an answer that comes later is
-    /// dropped by its id. Its end handlers never run.
     pub fn forget_run(&mut self, id: MutationId) {
         let Some(e) = self.store.runs.map.remove(&id) else {
             return;
@@ -234,8 +173,6 @@ impl World {
         }
     }
 
-    /// Runs `f` once with run `id`'s end (done, failed or stopped); at once if it has ended.
-    /// Nothing if the run is forgotten first.
     pub fn on_run_end(&mut self, id: MutationId, f: impl FnOnce(&mut World, &RunState) + 'static) {
         let Some(e) = self.store.runs.map.get_mut(&id) else {
             return;
@@ -248,7 +185,6 @@ impl World {
         }
     }
 
-    /// Progress of run `id` arrived (latest-only): it replaces the one before.
     pub(crate) fn run_progress(&mut self, id: MutationId, progress: &Progress) {
         let runs = &mut self.store.runs;
         let Some(e) = runs.map.get_mut(&id) else {
@@ -268,8 +204,6 @@ impl World {
         }
     }
 
-    /// Run `id` ended as `state`. False when `id` is not a run this thread knows (an action's
-    /// receipt, or a forgotten run's late answer). A second end is dropped.
     pub(crate) fn run_ended(&mut self, id: MutationId, state: RunState) -> bool {
         let turn = self.store.turn;
         let runs = &mut self.store.runs;
@@ -299,7 +233,6 @@ impl World {
         true
     }
 
-    /// The runs `item` started go with it: stopped if under way, and forgotten.
     pub(crate) fn runs_owner_removed(&mut self, item: ItemId) {
         if self.store.runs.map.is_empty() {
             return;
@@ -318,7 +251,6 @@ impl World {
         }
     }
 
-    /// Once a turn: forgotten runs' signals go, and unowned runs' ends older than 64 turns.
     pub(crate) fn prune_runs(&mut self, turn: u64) {
         for scope in std::mem::take(&mut self.store.runs.graveyard) {
             if self.rt.scope_alive(scope) {
@@ -376,8 +308,6 @@ mod tests {
             .collect()
     }
 
-    /// A run's progress reaches its readers only, latest-only; Stop shows at once and asks once;
-    /// its end carries the typed reply, and its end handler runs once.
     #[test]
     fn a_run_reports_progress_stops_at_once_and_ends_with_its_reply() {
         let mut w = crate::world::tests::world();
@@ -486,9 +416,6 @@ mod tests {
         );
     }
 
-    /// A newer request replaces an older one: the older is stopped, its readers find nothing, and
-    /// its answer is dropped by its id. An owner's removal does the same for its runs; an unowned
-    /// run's end is kept 64 turns.
     #[test]
     fn forgotten_and_removed_runs_stop_and_their_answers_are_dropped() {
         let mut w = crate::world::tests::world();
@@ -555,7 +482,6 @@ mod tests {
         assert!(w.store.runs.is_empty());
     }
 
-    /// An action can answer with data: its receipt is accepted with the reply.
     #[test]
     fn an_action_answers_with_data() {
         let mut w = crate::world::tests::world();

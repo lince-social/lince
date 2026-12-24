@@ -1,14 +1,3 @@
-//! The Definition library of the Scene document inspector (parity EM65, EM66; EL-64): the
-//! definitions another scene publishes are browsed from its folder, one is reviewed with
-//! everything it requires — brought in, reused or unavailable, with conflicts kept side by
-//! side — and the reviewed set is imported; the document's own definitions are inspected,
-//! placed, required by the selected placement and kept local or allowed out.
-//!
-//! The source scene's folder is asked for through the interface's file picker ("Browse source
-//! definitions"): no path is typed. Everything listed is the Program's ([`View`]), by position
-//! in its lists; the buttons send an [`Action`]. In the Showoff (`showcase`) "Browse the example
-//! parts library" browses the parts library the Program writes for it, as the old inspector did.
-
 use super::{Command, Cx, Sections};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -49,23 +38,18 @@ pub const REQUIRED: &str =
     "The selected placement now pins a local revision with this requirement.";
 pub const PERMISSION: &str = "Save the scene to publish the changed import permission.";
 
-/// "Source unavailable. {error}".
 pub fn source_unavailable(error: &str) -> String {
     format!("Source unavailable. {error}")
 }
 
-/// "Choose a definition to review its requirements. {count} available."
 pub fn choose(count: usize) -> String {
     format!("Choose a definition to review its requirements. {count} available.")
 }
 
-/// "Imported {count} definitions. Reused {reused}. Existing placements kept their pins."
 pub fn imported(count: usize, reused: usize) -> String {
     format!("Imported {count} definitions. Reused {reused}. Existing placements kept their pins.")
 }
 
-/// What a placement pins: the document a definition comes from, its identity there and its
-/// content's revision.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Pin {
     pub document: Arc<str>,
@@ -74,12 +58,10 @@ pub struct Pin {
 }
 
 impl Pin {
-    /// Twelve digits of the revision, after its algorithm's name.
     pub fn short(&self) -> &str {
         self.revision.get(7..19).unwrap_or(&self.revision[..])
     }
 
-    /// The pin in full (shown with "Show source and revision details").
     pub fn reference(&self) -> String {
         format!(
             "Source {}\nDefinition {}\nRevision {}",
@@ -88,7 +70,6 @@ impl Pin {
     }
 }
 
-/// What a definition is.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Kind {
     Part,
@@ -106,14 +87,12 @@ impl Kind {
     }
 }
 
-/// A definition listed by name: one the source publishes, or one of this document.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Entry {
     pub name: Arc<str>,
     pub pin: Pin,
 }
 
-/// What importing would do with one definition of a review.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Status {
     BringIn,
@@ -121,63 +100,52 @@ pub enum Status {
     Unavailable(Arc<str>),
 }
 
-/// One definition of a review: the one chosen or one it requires.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Item {
     pub pin: Pin,
-    /// None for a required definition the source does not name.
     pub name: Option<Arc<str>>,
     pub kind: Option<Kind>,
     pub status: Status,
-    /// Definitions of the destination with the same identity and another revision: both stay.
     pub conflicts: Vec<Pin>,
 }
 
-/// The source scene browsed.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Source {
     pub document: Arc<str>,
     pub revision: Arc<str>,
-    /// The definitions it lets out, in its order.
     pub available: Vec<Entry>,
 }
 
-/// The review of one source definition.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Review {
     pub items: Vec<Item>,
-    /// Every definition of it is available.
     pub complete: bool,
-    /// It was imported.
     pub applied: bool,
 }
 
-/// The document's definition being inspected.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Inspected {
     pub name: Arc<str>,
     pub kind: Kind,
     pub pin: Pin,
-    /// What it requires: name, kind and pin.
     pub requires: Vec<(Arc<str>, Kind, Pin)>,
-    /// The selected placement is of this document, of another definition: it can require this one.
     pub can_require: bool,
     pub local_only: bool,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct View {
     pub source: Option<Source>,
     pub review: Option<Review>,
-    /// The document's own definitions, in its order.
     pub local: Vec<Entry>,
     pub inspected: Option<Inspected>,
 }
 
-/// What the user asked of the section; a definition is named by its place in the list shown.
 #[derive(
     Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[schemars(
+    description = "What the user asked of the section; a definition is named by its place in the list shown."
 )]
 #[serde(
     tag = "op",
@@ -186,22 +154,22 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// Ask for the source scene's folder and list what it publishes.
+    #[schemars(description = "Ask for the source scene's folder and list what it publishes.")]
     Browse,
-    /// Review the source's definition at this place of [`Source::available`].
+    #[schemars(
+        description = "Review the source's definition at this place of [`Source::available`]."
+    )]
     Review(usize),
     Import,
-    /// Inspect the document's definition at this place of [`View::local`].
+    #[schemars(description = "Inspect the document's definition at this place of [`View::local`].")]
     Inspect(usize),
     Place,
     Require,
     SetLocalOnly(bool),
-    /// List what the Showoff's example parts library publishes.
+    #[schemars(description = "List what the Showoff's example parts library publishes.")]
     Example,
 }
 
-/// The captions of `entries`, each "{verb} {name} · {short revision}"; two that would read the
-/// same get the document, the definition and the full revision added.
 pub fn captions(verb: &str, entries: &[Entry]) -> Vec<String> {
     let plain: Vec<String> = entries
         .iter()
@@ -227,7 +195,6 @@ pub fn captions(verb: &str, entries: &[Entry]) -> Vec<String> {
         .collect()
 }
 
-/// One definition of a review, as its lines (EM65); `pins` adds the pins in full.
 pub fn review_line(item: &Item, applied: bool, pins: bool) -> String {
     let status = match &item.status {
         Status::BringIn if applied => "Imported",
@@ -255,7 +222,6 @@ pub fn review_line(item: &Item, applied: bool, pins: bool) -> String {
     line
 }
 
-/// The inspected definition, as its lines (EM65).
 pub fn inspected_lines(d: &Inspected) -> Vec<String> {
     let mut lines = vec![format!(
         "Document definition · {}\n{}\n{}",
@@ -273,8 +239,6 @@ pub fn inspected_lines(d: &Inspected) -> Vec<String> {
     lines
 }
 
-/// Builds the section under `page`: one button while closed. `showcase`: the Showoff's example
-/// library too.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: Sections, showcase: bool) {
     let st = cx.st;
     let said = cx.clone();

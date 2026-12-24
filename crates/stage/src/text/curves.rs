@@ -1,45 +1,13 @@
-//! Curve data for the outline path (design: `04c` C6.1 "CURVE", `02c` §7.2 "Curve path": the
-//! Slug method, dedicated to the public domain in March 2026).
-//!
-//! A glyph's outline becomes quadratic Bézier curves in font units, split into horizontal and
-//! vertical bands. For a fragment at em-space point `q` the shader casts a ray along +x through
-//! the curves of the horizontal band that holds `q`, and a ray along +y through those of the
-//! vertical band; every crossing contributes a fraction of a pixel by how far it lies from `q`
-//! (a one-pixel box filter along the ray), signed by the curve's direction; the two coverages are
-//! combined by how close their crossings are. Exact at any scale and rotation; no raster, so a
-//! glyph has it as soon as its data is built (invariant T2).
-//!
-//! Layout in 32-bit words, offsets relative to the glyph's first word:
-//!
-//! ```text
-//! w0                 n_curves:16 | n_h:8 | n_v:8
-//! w1                 offset of the curves
-//! w2, w3             the band box: (x0:16 | y0:16), (x1:16 | y1:16), i16 font units
-//! w4 .. 4+n_h        horizontal bands: offset of its index list:16 | count:16  (curves by descending max x)
-//! .. +n_v            vertical bands, likewise (curves by descending max y)
-//! index lists        one curve number per word
-//! curves             3 words per curve: p1, p2, p3 as (x:16 | y:16), i16 in half font units
-//! ```
-//!
-//! Bands split the outline's own box evenly, so the data needs nothing from elsewhere.
-//! [`coverage`] is the shader's algorithm in Rust, for tests; `shaders/prim.wgsl` carries the
-//! same lines.
-
 use super::font::{FaceId, FontDb};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{GlyphId, MetadataProvider};
 
-/// Most bands per direction.
 pub const MAX_BANDS: usize = 8;
-/// Curves per band the builder aims for.
 const CURVES_PER_BAND: usize = 4;
 
-/// One quadratic curve in font units: start, control, end.
 pub type Quad = [[f32; 2]; 3];
 
-/// Collects an outline as quadratic curves. Lines become quadratics with the control point at the
-/// middle; cubics are split into quadratics by their midpoints.
 #[derive(Default)]
 struct QuadPen {
     quads: Vec<Quad>,
@@ -104,7 +72,6 @@ impl OutlinePen for QuadPen {
     }
 }
 
-/// The outline of a glyph as quadratic curves in font units; empty for a glyph without one.
 pub fn outline(db: &FontDb, face: FaceId, gid: u16) -> Vec<Quad> {
     let Some(f) = db.face(face) else {
         return Vec::new();
@@ -137,7 +104,6 @@ fn unpack(w: u32) -> [f32; 2] {
     ]
 }
 
-/// The box of an outline in whole font units, rounded outward.
 fn extent(quads: &[Quad]) -> [i16; 4] {
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for p in quads.iter().flatten() {
@@ -150,8 +116,6 @@ fn extent(quads: &[Quad]) -> [i16; 4] {
     [c(x0.floor()), c(y0.floor()), c(x1.ceil()), c(y1.ceil())]
 }
 
-/// Encodes curves into the word layout above, banded over the outline's own box. `None` for an
-/// empty outline.
 pub fn encode(quads: &[Quad]) -> Option<Vec<u32>> {
     if quads.is_empty() {
         return None;
@@ -220,16 +184,10 @@ pub fn encode(quads: &[Quad]) -> Option<Vec<u32>> {
     Some(out)
 }
 
-/// The curves of a glyph, built from its outline. `None` for a glyph without one.
 pub fn build(db: &FontDb, face: FaceId, gid: u16) -> Option<Vec<u32>> {
     encode(&outline(db, face, gid))
 }
 
-/// The two crossings of the ray along +x through the origin with the curve `p` (relative to the
-/// sample), as x coordinates: the roots t1 = (b − d)/a and t2 = (b + d)/a of the Slug solver,
-/// computed in the cancellation-free form (t = c/q and q/a with q = b ± d). Coordinates are font
-/// units (thousands), where a straight segment's `a` is never exactly zero after rounding, so the
-/// formula must not depend on a threshold for the linear case (DECISIONS.md D-63).
 fn solve(p1: [f32; 2], p2: [f32; 2], p3: [f32; 2]) -> (f32, f32) {
     let a = [p1[0] - 2.0 * p2[0] + p3[0], p1[1] - 2.0 * p2[1] + p3[1]];
     let b = [p1[0] - p2[0], p1[1] - p2[1]];
@@ -251,8 +209,6 @@ fn solve(p1: [f32; 2], p2: [f32; 2], p3: [f32; 2]) -> (f32, f32) {
     )
 }
 
-/// Which crossings of a curve count, from the signs of its control points' heights: bit 0 the
-/// first root (+), bit 1 the second (−). The table of the Slug method.
 #[inline]
 fn root_code(y1: f32, y2: f32, y3: f32) -> u32 {
     let i = (if y1 > 0.0 { 2 } else { 0 })
@@ -261,8 +217,6 @@ fn root_code(y1: f32, y2: f32, y3: f32) -> u32 {
     (0x2E74u32 >> i) & 3
 }
 
-/// Coverage of the pixel centred at `q` (font units), with `ppu` device pixels per font unit
-/// along x and y. The shader's algorithm, line for line.
 pub fn coverage(words: &[u32], q: [f32; 2], ppu: [f32; 2]) -> f32 {
     let Some(&w0) = words.first() else {
         return 0.0;
@@ -372,8 +326,6 @@ mod tests {
         ]
     }
 
-    /// Mean and maximum difference between the curve coverage and an unhinted reference raster of
-    /// the glyph at `ppem`, and the two ink totals.
     fn compare(ch: char, ppem: f32) -> (f32, f32, f32, f32) {
         let db = ui_font_db().unwrap();
         let g = gid(&db, ch);
@@ -491,9 +443,6 @@ mod stray {
     use swash::scale::{Render, ScaleContext, Source};
     use swash::zeno::{Format, Vector};
 
-    /// No pixel gets ink from the curve path where the reference raster has none, for every glyph
-    /// of the UI face's printable ASCII at three sizes and four sub-pixel offsets. (Before D-63, a
-    /// straight segment crossed at a non-integral height gave a root at its end: 265 such pixels.)
     #[test]
     fn no_stray_pixels() {
         let db = ui_font_db().unwrap();

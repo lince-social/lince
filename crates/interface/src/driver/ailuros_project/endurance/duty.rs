@@ -2,8 +2,6 @@ use super::*;
 use crate::driver::ailuros_project::power::{drive::powered, timeline};
 use lince_ailuros_project::power::timeline::Outcome;
 
-/// Sample-and-hold on elapsed time, independent of the scalar statistic
-/// the acceptance criterion used. A lifetime counter cannot supply watts.
 pub(super) fn measured(
     s: &Session,
     id: &str,

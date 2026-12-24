@@ -1,5 +1,3 @@
-//! Karma rule listings and the visibility of their condition inputs.
-
 use crate::{Predicate, Protein, ProteinError, Source, execute_for_with_signer};
 use nucleus::{
     expr::ASSERTION,

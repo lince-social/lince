@@ -1,30 +1,3 @@
-//! Backdrop blur in a frame (render's DR-111, DR-112): which rows of a frame are blurred, the pass
-//! that draws their backdrop, and the blits that show it.
-//!
-//! - **What is blurred.** The rows of an output's screen layers (panels, menus, bars: the views
-//!   over its canvas) that are shown at Summary or Live, are not rotated, and are not opaque — a
-//!   placement opacity below 1, a native item that names no opaque rectangle, a window whose root
-//!   surface is not opaque — while the user's blur radius (`Stage::appearance().blur_radius`) is
-//!   above zero. A row with another screen-layer row or a preview under its box is left sharp: the
-//!   backdrop holds the canvas only, and would hide what lies between. At most [`MAX_BLURRED`] an
-//!   output.
-//! - **The backdrop.** The output's canvas views and workspace holes drawn at 1/4, 1/8 or 1/16 of
-//!   the output (`gpu/backdrop.rs`) by a pass before the output pass: each view's staged uniform
-//!   under its target scaled down, its grid scaled, its staged commands — the very ones the output
-//!   pass draws, so a frame that draws the backdrop redraws one region in both: the damage both
-//!   images need, on whole texels of the backdrop and one texel wider ([`shared_region`]).
-//! - **The blur.** `blit.wgsl` reads the backdrop through the linear sampler under the scissor of
-//!   a blurred row's painted box, before the row's first command: a tent as wide as one texel of
-//!   the backdrop. No shader, pipeline or command kind is new.
-//! - **Only when wanted.** Nothing is looked at while the radius is zero and no output holds a
-//!   backdrop (one comparison a frame); no image exists and no pass is recorded unless a row of
-//!   the frame is blurred. Never in a frame with a 3D view, from the governor's no-shadow tier,
-//!   or before the blit's pipeline is made.
-//!
-//! **Gated** (`lince_wire::unvalidated`, path `backdrop-blur`): with the gate closed the radius
-//! reads as zero here, so nothing of this file runs and a frame is drawn exactly as before.
-//! Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use.
-
 use super::{MAX_PIECES, ViewFrame, covered_from, painted_box, pieces_around};
 use crate::geom::{DRect, IRect};
 use crate::gpu::backdrop::{BackdropTarget, MAX_ROWS, step_for};
@@ -41,53 +14,33 @@ use crate::stage::gfx::Gfx;
 use crate::stage::windows::WindowContent;
 use crate::stage::{OutputState, Stage};
 
-/// The most rows of one output blurred in a frame.
 pub(super) const MAX_BLURRED: usize = MAX_ROWS;
-/// The most boxes of screen-layer rows and previews looked at below a row; past them no further
-/// row is blurred.
 const MAX_LOWER: usize = 256;
-/// What the backdrop is cleared to where no canvas view draws: opaque black, premultiplied.
 const CLEAR: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
-/// Whether backdrop blur may run at all: the gate of unvalidated GPU paths is open.
 pub(super) fn enabled() -> bool {
     lince_wire::unvalidated::allows(lince_wire::unvalidated::path::BACKDROP_BLUR)
 }
 
-/// One blurred row of a frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct BlurredRow {
-    /// The index of its view among the frame's views.
     pub(super) view: usize,
     pub(super) row: Row,
-    /// The device px it paints, inside its view's target.
     pub(super) rect: IRect,
-    /// Where its first command lies among its view's staged commands; `usize::MAX`: it has none
-    /// in this frame (outside the damage), and nothing is drawn under it.
     pub(super) first: usize,
 }
 
-/// The blur of one frame: its rows and the backdrop they show.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Blur {
     rows: [BlurredRow; MAX_BLURRED],
     count: usize,
     pub(super) target: BackdropTarget,
-    /// This frame draws the backdrop pass; else it shows the one the last frame drew (the
-    /// governor's reuse tier).
     pub(super) draw: bool,
-    /// The backdrop holds a picture the blits may show: drawn by this frame's pass, or kept.
     valid: bool,
-    /// The whole output, device px: the rectangle the backdrop is stretched over.
     output: IRect,
-    /// The part of the backdrop that covers the output, in normalised texture coordinates.
     uv_max: [f32; 2],
 }
 
-/// Whether what row `row` draws lets the canvas show through: a placement opacity below 1, a
-/// native item that names no opaque rectangle, a mapped window whose root surface is not opaque
-/// (it has no occluder). Never a rotated row (it has no box of whole px), one fully transparent,
-/// or one with no content.
 fn not_opaque(pl: &Placements, items: &[ItemContent], windows: &[WindowContent], row: Row) -> bool {
     let i = row as usize;
     let (Some(pose), Some(&opacity), Some(&content)) =
@@ -112,9 +65,6 @@ fn not_opaque(pl: &Placements, items: &[ItemContent], windows: &[WindowContent],
     }
 }
 
-/// The blurred rows of a frame's views, bottom to top, into `out`; how many. `views`: the output's
-/// views in drawing order. A canvas view or a workspace hole is in the backdrop and has none; a
-/// preview is not, so nothing over it is blurred.
 fn blurred_rows(
     views: &[Option<ViewFrame>],
     shell: &Shell,
@@ -181,12 +131,10 @@ fn blurred_rows(
     n
 }
 
-/// `a / step` rounded up, for a step above zero.
 fn ceil_div(a: i32, step: i32) -> i32 {
     a.saturating_add(step - 1).div_euclid(step)
 }
 
-/// The texels of a backdrop at `step` device px a texel that hold any of the device px of `r`.
 fn small_rect(r: IRect, step: i32) -> IRect {
     if step <= 1 {
         return r;
@@ -199,11 +147,6 @@ fn small_rect(r: IRect, step: i32) -> IRect {
     }
 }
 
-/// `region` on whole texels of a backdrop at `step` device px a texel, one texel wider on every
-/// side, inside `bounds`: each rectangle grown outwards to multiples of the step, then by the
-/// step. A texel is then either drawn whole or left as it was, by exactly the commands that touch
-/// it; and a px that the linear sampler mixes with a texel that changed is drawn again too. Full
-/// stays full; the result holds no more rectangles than `region`.
 fn align_region(region: &Region, step: u32, bounds: IRect) -> Region {
     if region.is_full() || step <= 1 || step > 4096 {
         return *region;
@@ -224,10 +167,6 @@ fn align_region(region: &Region, step: u32, bounds: IRect) -> Region {
     out.for_drawing(bounds)
 }
 
-/// The region a frame redraws when it draws the backdrop pass too: what the target needs for its
-/// age and the backdrop for its own — everything when either holds nothing — as the region both
-/// passes draw ([`align_region`]). One region for both: the commands kept by the damage filter,
-/// the program buffers taken for the frame and the scissors are then the same in both passes.
 pub(super) fn shared_region(
     damage: &OutputDamage,
     target_age: u8,
@@ -243,10 +182,6 @@ pub(super) fn shared_region(
     align_region(&damage.for_age(age).for_drawing(bounds), step, bounds)
 }
 
-/// A view's grid as the backdrop pass draws it, `f` texels a device px (below 1): the same
-/// pattern smaller. A line thinner than a texel would be drawn about a texel wide, so its strength
-/// is lowered to what the line covers; a spacing under two texels cannot be resolved and fades the
-/// pattern out, as the output pass fades one under four px.
 fn scaled_grid(grid: &GridParams, f: f32) -> GridParams {
     let spacing = grid.spacing_px * f;
     let thickness = (grid.thickness_px * f).max(0.0);
@@ -267,12 +202,6 @@ fn scaled_grid(grid: &GridParams, f: f32) -> GridParams {
     }
 }
 
-/// Decides the blur of the frame about to be recorded for output `o`, before the encoder takes the
-/// scene set (which names the backdrop): finds the frame's blurred rows; with none, gives the
-/// output's backdrop back; with some, asks for the blit's pipeline and makes or keeps the
-/// backdrop. Rows that are blurred now and were not in the last frame, or the other way round,
-/// have their boxes damaged, so a row is never left half blurred. `None`: this frame draws as if
-/// there were no blur.
 #[allow(
     clippy::too_many_arguments,
     reason = "what one frame's blur is decided from"
@@ -390,8 +319,6 @@ pub(super) fn plan(
 }
 
 impl Blur {
-    /// A command of row `owner` was kept at `at` among view `view`'s damage-filtered commands (the
-    /// filter's callback): the first one of a blurred row is where its backdrop goes.
     pub(super) fn kept(&mut self, view: usize, at: usize, owner: u32) {
         if owner == OWNER_MANY {
             return;
@@ -403,8 +330,6 @@ impl Blur {
         }
     }
 
-    /// View `view` stages its whole list, whose commands' owners are `owners`: each of its blurred
-    /// rows finds its first command there.
     pub(super) fn listed(&mut self, view: usize, owners: &[u32]) {
         for b in &mut self.rows[..self.count] {
             if b.view == view && b.first == usize::MAX {
@@ -416,7 +341,6 @@ impl Blur {
         }
     }
 
-    /// Whether view `view` draws a backdrop under any of its rows in this frame.
     pub(super) fn blits(&self, view: usize) -> bool {
         self.valid
             && self.rows[..self.count]
@@ -424,13 +348,6 @@ impl Blur {
                 .any(|b| b.view == view && b.first != usize::MAX)
     }
 
-    /// Records the backdrop pass (DR-111), between the frame's copies and uploads and its output
-    /// pass: under each of the frame's scissors scaled down, every canvas view and workspace hole
-    /// of the output — never a screen layer or a preview — with its staged uniform, its grid and
-    /// the commands the output pass draws of it. `scissors`: the frame's, as the output pass uses
-    /// them; `keep`: they are not the whole output, so the rest of the backdrop is kept. With no
-    /// scissor nothing changed, and the backdrop stays as it is. A pass the encoder refuses leaves
-    /// the frame without blur.
     #[allow(
         clippy::too_many_arguments,
         reason = "the parts of one frame the backdrop pass draws again"
@@ -541,11 +458,6 @@ impl Blur {
         self.valid = true;
     }
 
-    /// Draws the commands of screen layer `view` under the scissor `clip`, with the backdrop under
-    /// each of its blurred rows (DR-111): before a row's first command, one blit of the backdrop
-    /// under the scissor of the px the row paints. `cmds`: the view's staged commands, at
-    /// `cmd_off` in staging. Rows come in stacking order, so their first commands ascend; one out
-    /// of order is left sharp.
     pub(super) fn draw_layer(
         &self,
         enc: &mut FrameEncoder<'_>,
@@ -575,9 +487,6 @@ impl Blur {
 }
 
 impl<H: Host> Stage<H> {
-    /// The user's blur radius changed (`Stage::set_appearance`): every output is drawn whole once,
-    /// with the backdrop of the new radius or with none. Nothing while the gate of unvalidated GPU
-    /// paths is closed.
     pub(crate) fn blur_changed(&mut self) {
         if !enabled() {
             return;
@@ -588,11 +497,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// What the frame just composed for output `o` leaves the blur to do (DR-112). The blit's
-    /// pipeline was still being made: the output is drawn whole again, so the frame that finds it
-    /// made shows the blur everywhere at once. The frame showed the last backdrop under its
-    /// changes (the governor's reuse tier): `region`, what it redrew, is drawn once more, with a
-    /// fresh one. One branch when neither, and nothing ever with the gate closed.
     pub(super) fn backdrop_follow_up(&mut self, o: usize, region: &Region) {
         let (waiting, reused) = match &self.gfx {
             Gfx::Vulkan(vk) => vk.bindings.backdrops.follow_up(o),

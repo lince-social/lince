@@ -1,8 +1,3 @@
-//! Plugin manifests, bindings, commands, and the shared RPC wire format.
-//!
-//! [Manifest::validate] checks contribution declarations and ownership of schema namespaces.
-//! [validate_values] checks an argument or settings object against its declared fields.
-
 use std::{collections::BTreeMap, env::consts::OS};
 
 use serde::{Deserialize, Serialize};
@@ -14,15 +9,10 @@ mod validation;
 
 pub use validation::{valid_id, validate_values};
 
-/// The plugin manifest format identifier.
 pub const FORMAT: &str = "lince.plugin.v1";
-/// The plugin RPC protocol identifier.
 pub const PROTOCOL: &str = "lince.plugin-rpc.v1";
-/// The maximum encoded RPC message size in bytes.
 pub const MAX_BYTES: usize = 1024 * 1024;
-/// The maximum item count for an ordinary Sync batch.
 pub const MAX_ITEMS: usize = 100;
-/// The maximum row count for a document snapshot.
 pub const MAX_SNAPSHOT_ITEMS: usize = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -88,21 +78,18 @@ pub enum Contribution {
 }
 
 impl Contribution {
-    /// Borrows the contribution identifier within the plugin.
     pub fn id(&self) -> &str {
         match self {
             Self::Sync { id, .. } | Self::Action { id, .. } | Self::Schema { id, .. } => id,
         }
     }
 
-    /// Borrows the display name of the contribution.
     pub fn name(&self) -> &str {
         match self {
             Self::Sync { name, .. } | Self::Action { name, .. } | Self::Schema { name, .. } => name,
         }
     }
 
-    /// Borrows the fields declared for this contribution.
     pub fn fields(&self) -> &[Field] {
         match self {
             Self::Sync { settings, .. } => settings,
@@ -141,7 +128,6 @@ pub struct Compatibility {
 }
 
 impl Compatibility {
-    /// Creates compatibility metadata for the current operating system and protocol.
     pub fn native() -> Self {
         Self {
             publisher: "Lince".into(),
@@ -172,17 +158,14 @@ pub enum Direction {
 }
 
 impl Direction {
-    /// Reports whether this binding accepts incoming records.
     pub fn incoming(&self) -> bool {
         matches!(self, Self::Incoming | Self::Both)
     }
 
-    /// Reports whether this binding publishes outgoing records.
     pub fn outgoing(&self) -> bool {
         matches!(self, Self::Outgoing | Self::Both)
     }
 
-    /// Returns the stable wire spelling of this direction.
     pub fn name(&self) -> &'static str {
         match self {
             Self::Incoming => "incoming",
@@ -296,7 +279,6 @@ pub enum Command {
 }
 
 impl Command {
-    /// Returns the host Record permission required to run the command.
     pub fn permission(&self) -> &'static str {
         match self {
             Self::Inspect | Self::Preview { .. } => "record:read",

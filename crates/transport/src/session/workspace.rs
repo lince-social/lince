@@ -1,5 +1,3 @@
-//! Hosted workspace subscriptions and their presence lifecycle.
-
 use engine::{EngineError, workspace_sync::Client};
 use serde_json::{Value, json};
 

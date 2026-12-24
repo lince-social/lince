@@ -39,7 +39,6 @@ async fn write_extension_fds(
     Ok(())
 }
 
-/// Stores a field of an extension. A missing or legacy non-object value starts as an empty object.
 pub async fn set_extension_key(
     pool: &SqlitePool,
     record_uid: &str,
@@ -61,7 +60,6 @@ pub async fn set_extension_key(
     tx.commit().await
 }
 
-/// Removes an extension field unless the deletion has been superseded.
 pub async fn tombstone_extension_key(
     pool: &SqlitePool,
     record_uid: &str,
@@ -81,7 +79,6 @@ pub async fn tombstone_extension_key(
     tx.commit().await
 }
 
-/// Applies a complete extension value from a legacy operation unless superseded.
 pub async fn set_extension_whole(
     pool: &SqlitePool,
     record_uid: &str,

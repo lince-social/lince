@@ -1,7 +1,3 @@
-//! Program surfaces on a Stage with no GPU (`04c` C7, `02d` §9.2): the rules of buffers,
-//! readiness, latching, releases, frame callbacks and presentation feedback, independent of any
-//! device. The same code runs on the GPU host; `surfaces_gpu.rs` checks the pixels.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null, spawn_null_with};
 use lince_stage::host::null::NullHost;
 use lince_stage::shell::placements::Pose;
@@ -32,8 +28,6 @@ fn signal(fd: &OwnedFd) {
     rustix::io::write(fd, &1u64.to_ne_bytes()).expect("write eventfd");
 }
 
-/// A dmabuf description for the null backend (which only checks it): the plane's fd is a
-/// stand-in.
 fn dmabuf() -> DmabufDesc {
     DmabufDesc {
         fourcc: drm_format::ARGB8888,
@@ -544,7 +538,6 @@ fn shared_memory_rows_are_copied_by_a_worker_damaged_rows_only_and_the_buffer_re
     stage.stop().expect("clean stop");
 }
 
-/// A protocol front end that runs closures on the Stage thread when its eventfd fires.
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
 struct CallExt {

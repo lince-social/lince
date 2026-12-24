@@ -1,10 +1,3 @@
-//! Headless harness: real Wayland clients (`wayland-client`) against the compositor, in process.
-//!
-//! Each client talks over one end of a socket pair whose other end is inserted into the
-//! compositor. Everything runs on the test thread: [`Harness::roundtrip`] flushes the clients,
-//! dispatches the compositor and reads the clients until each client's `wl_display.sync` has come
-//! back. Compositor events accumulate in [`Harness::events`].
-
 #![allow(
     dead_code,
     reason = "each test file uses a different part of the shared harness"
@@ -102,13 +95,10 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
 };
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
-/// Tag of a buffer, reported back on release.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BufTag(pub u32);
-/// Tag of a frame callback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameTag(pub u32);
-/// Tag of a presentation feedback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FbTag(pub u32);
 pub struct SyncTag(pub u32);
@@ -161,11 +151,9 @@ pub struct Globals {
         Option<ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1>,
     pub tearing: Option<wp_tearing_control_manager_v1::WpTearingControlManagerV1>,
     pub content_type: Option<wp_content_type_manager_v1::WpContentTypeManagerV1>,
-    /// Interface names the registry announced.
     pub names: Vec<String>,
 }
 
-/// Everything a test client saw.
 #[derive(Default)]
 pub struct TestState {
     pub g: Globals,
@@ -187,13 +175,10 @@ pub struct TestState {
     pub kb_enter: Vec<ObjectId>,
     pub kb_leave: u32,
     pub keymap_size: u32,
-    /// The keymap text programs received, and every modifiers event (depressed, latched,
-    /// locked, group).
     pub keymap_text: Vec<u8>,
     pub kb_mods: Vec<[u32; 4]>,
     pub keys: Vec<(u32, u32, u32)>,
     pub ptr_enter: Vec<(ObjectId, f64, f64, u32)>,
-    /// The `wl_pointer` each enter of `ptr_enter` reached, and the frames pointers heard.
     pub ptr_enter_on: Vec<ObjectId>,
     pub ptr_frames: u32,
     pub ptr_leave: u32,
@@ -203,11 +188,9 @@ pub struct TestState {
     pub axis_v120: Vec<(u32, i32)>,
     pub touches: Vec<(&'static str, i32, f64, f64)>,
     pub touch_serials: Vec<u32>,
-    /// Tablets and tools announced, and what the tools reported.
     pub tablets: Vec<zwp_tablet_v2::ZwpTabletV2>,
     pub tools: Vec<zwp_tablet_tool_v2::ZwpTabletToolV2>,
     pub tool_events: Vec<String>,
-    /// Capture: the session's buffer size, constraint batches, frames ready and failed.
     pub capture_size: Option<(u32, u32)>,
     pub capture_done: u32,
     pub capture_ready: u32,
@@ -222,9 +205,7 @@ pub struct TestState {
     pub fb_format_table: Option<(OwnedFd, u32)>,
     pub fb_tranches: Vec<Vec<u16>>,
     pub fb_done: u32,
-    /// Tranche flags with the number of feedback batches done before them.
     pub fb_tranche_flags: Vec<(u32, u32)>,
-    /// A hung program: pings are kept here instead of answered.
     pub ignore_pings: bool,
     pub pings: Vec<u32>,
     pub dmabuf_created: Vec<wl_buffer::WlBuffer>,
@@ -298,7 +279,6 @@ impl Harness {
         h
     }
 
-    /// One compositor turn with no client traffic.
     pub fn pump(&mut self) {
         self.comp.dispatch().expect("dispatch");
         self.comp.take_events(&mut self.events);
@@ -328,8 +308,6 @@ impl Harness {
         c
     }
 
-    /// Pumps until every client's sync request has been answered, then once more so requests the
-    /// clients made while handling events reach the compositor.
     pub fn roundtrip(&mut self, clients: &mut [&mut Client]) {
         for c in clients.iter_mut() {
             c.state.sync_seq += 1;
@@ -359,25 +337,16 @@ impl Harness {
         }
     }
 
-    /// Flushes what the compositor's calls produced and lets the clients read it.
     pub fn deliver(&mut self, clients: &mut [&mut Client]) {
         self.comp.flush();
         self.roundtrip(clients);
     }
 
-    /// Takes the events gathered so far.
     pub fn take(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
     }
 }
 
-/// Reads and dispatches what the compositor has sent a client, until a read brings nothing more.
-///
-/// An empty socket ends it on either client backend: the pure-Rust one reports `WouldBlock`,
-/// libwayland's reports success with nothing read (`wl_display_read_events` returns 0 on
-/// `EAGAIN`). Cargo builds libwayland's (`wayland-backend/client_system`) whenever a crate built
-/// in the same invocation asks for it, as lince-stage does; a loop waiting for `WouldBlock` then
-/// never ends.
 pub fn read_queue<S>(queue: &mut EventQueue<S>, state: &mut S) {
     for _ in 0..100_000 {
         queue.dispatch_pending(state).expect("dispatch pending");
@@ -398,8 +367,6 @@ pub fn read_queue<S>(queue: &mut EventQueue<S>, state: &mut S) {
     queue.dispatch_pending(state).expect("dispatch pending");
 }
 
-/// Runs a test's body on a thread of its own and fails the test if the body has not finished
-/// within `limit`, so a hang is reported as that test's failure instead of stalling the run.
 pub fn bounded(limit: std::time::Duration, body: impl FnOnce() + Send + 'static) {
     let name = std::thread::current()
         .name()
@@ -438,7 +405,6 @@ impl Client {
         self.compositor().create_surface(&self.qh, ())
     }
 
-    /// A shared-memory buffer filled with one ARGB colour.
     pub fn shm_buffer(&self, w: i32, h: i32, argb: u32, tag: u32) -> wl_buffer::WlBuffer {
         let stride = w * 4;
         let size = stride * h;
@@ -466,7 +432,6 @@ impl Client {
         buffer
     }
 
-    /// An xdg toplevel on a new surface (not yet committed).
     pub fn toplevel(
         &self,
     ) -> (
@@ -519,8 +484,6 @@ impl Client {
     }
 }
 
-/// The compositor's id for a client surface: the newest `SurfaceCreated` of that client.
-/// Pumps until the client sees a protocol error; its interface and code.
 pub fn client_protocol_error(h: &mut Harness, c: &mut Client) -> (String, u32) {
     for _ in 0..100 {
         let _ = c.conn.flush();
@@ -543,7 +506,6 @@ pub fn newest_surface(events: &[Event], client: ClientId) -> Option<SurfaceId> {
     })
 }
 
-/// Reads everything from a pipe's read end (blocking until the writer closes it).
 pub fn read_all(fd: OwnedFd) -> Vec<u8> {
     use std::io::Read;
     let mut f = std::fs::File::from(fd);

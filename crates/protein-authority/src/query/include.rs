@@ -1,5 +1,3 @@
-//! Options that attach related data to query rows.
-
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
@@ -89,7 +87,9 @@ pub enum LinkDirection {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ThreadsInclude {
-    /// Include task and chat threads whose pinned Fiote owns this local Record.
+    #[schemars(
+        description = "Include task and chat threads whose pinned Fiote owns this local Record."
+    )]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fiote_sessions: bool,
     #[serde(default = "default_messages_limit")]

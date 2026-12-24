@@ -1,6 +1,3 @@
-//! Read the placed and connected subset of the routed DEF. Coordinates
-//! in a component's master are transformed into die space only after its
-//! exact instance and orientation have been identified.
 pub mod wiring;
 use super::{
     gates::{Gate, Plan},

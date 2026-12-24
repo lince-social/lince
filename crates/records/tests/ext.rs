@@ -1,6 +1,3 @@
-//! Record extensions (RX): the Extension Editor through the stage double. Each test names the
-//! parity lines it checks.
-
 mod common;
 
 use common::*;
@@ -391,8 +388,6 @@ fn the_chosen_schema_is_saved_with_the_editor() {
     );
 }
 
-/// Activates the named control from the keyboard: the form is taller than the panel, so a
-/// control may be scrolled out of the reach of a press.
 fn activate(d: &mut StageDouble, role: Role, name: &str) {
     let n = d
         .find(role, name)
@@ -403,7 +398,6 @@ fn activate(d: &mut StageDouble, role: Role, name: &str) {
     pump_popups(d, 1);
 }
 
-/// Sets the text of the named field, as typing would.
 fn fill(d: &mut StageDouble, name: &str, text: &str) {
     let n = d
         .find(Role::TextInput, name)
@@ -412,7 +406,6 @@ fn fill(d: &mut StageDouble, name: &str, text: &str) {
     pump_popups(d, 1);
 }
 
-/// Chooses `choice` in the dropdown named `name`.
 fn choose(d: &mut StageDouble, name: &str, choice: &str) {
     activate(d, Role::ComboBox, name);
     d.click(Role::Button, choice)
@@ -420,7 +413,6 @@ fn choose(d: &mut StageDouble, name: &str, choice: &str) {
     pump_popups(d, 1);
 }
 
-/// Every schema save sent: (mutation, schema, revision, definition).
 fn schema_saves(d: &StageDouble) -> Vec<(u64, Option<u64>, u64, serde_json::Value)> {
     d.c.w
         .store
@@ -724,7 +716,6 @@ fn a_schema_is_checked_before_it_is_sent_and_a_values_draft_keeps_the_form_close
 const MILK: u64 = 31;
 const BREAD: u64 = 32;
 
-/// The newest subscription whose query starts with `prefix`: (sub, query).
 fn asked(d: &StageDouble, prefix: &str) -> Option<(u32, String)> {
     subscriptions(d)
         .into_iter()
@@ -976,7 +967,6 @@ fn a_presets_pickers_fill_its_parts_with_what_was_picked() {
     );
 }
 
-/// A Dropdown Sand on "Buy milk", answered.
 fn dropdown(schema: Option<u64>, field: Option<&str>) -> (StageDouble, Records) {
     let (mut d, r) = setup();
     let scope = Scope::Dropdown {

@@ -1,5 +1,3 @@
-//! A module exchange uses the same writer decision as the scene and the Cell.
-
 pub use lince_journal::transfer::*;
 
 #[cfg(test)]

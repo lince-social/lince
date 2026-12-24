@@ -1,5 +1,3 @@
-//! Exercises the public wire operations from a blank scene, a selected
-//! native model and registered metric samples. All inputs are synthetic.
 use super::*;
 
 fn ground(points: Vec<Sample>, appearance_only: bool) -> Operation {

@@ -1,6 +1,3 @@
-//! Closed-loop environments for the same bindings that run on real features.
-//! A learned or authored transition model consumes [state..., actions...] and
-//! produces the next state. Its predictions never acquire Workspace authority.
 use super::{
     Binding, Channel, Command, Controller, Decision, Feature, Mode, Schema,
     model::{Model, Prepared},
@@ -159,12 +156,7 @@ pub struct Objective {
     pub effort: f64,
     pub terminal: f64,
     pub horizon: u32,
-    /// Absolute initial-state variation on the scored port.
     pub jitter: f64,
-    /// Optional independent scorer. Input order is [previous state..., effective
-    /// actions..., settled state..., end seconds, terminal flag]. It returns
-    /// [loss in 0..=1, all hard constraints satisfied (0 or 1)]. Recurrent
-    /// memory resets with each trial. This replaces the quadratic score.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measure: Option<Box<Model>>,
 }
@@ -258,9 +250,6 @@ impl Problem {
             measure,
         })
     }
-    /// Reserve complete episodes with two independent budgets. Solver work
-    /// counts physical substeps. Policy work counts inference at decision
-    /// boundaries, including the baseline, all perturbations and frozen exams.
     pub fn search_cost(
         &self,
         config: &Config,
@@ -390,8 +379,6 @@ impl Simulation {
         Ok(sim)
     }
 
-    /// A fresh episode shares only the compiled model and its buffers. Neither
-    /// the previous controls nor a recurrent predictor's state survive reset.
     pub(super) fn restart(
         &mut self,
         goal: &Objective,
@@ -437,8 +424,6 @@ impl Simulation {
     pub fn now(&self) -> u64 {
         self.at
     }
-    /// A physical reset at the current settled boundary. Keep the decision
-    /// clock monotonic and withdraw the old level without recreating the owner.
     pub(crate) fn reset_hinge_state(&mut self) -> Result<(), String> {
         if !matches!(&self.system, System::Swing(_)) {
             return Err("Only a hinge can use this reset".into());
@@ -452,8 +437,6 @@ impl Simulation {
     pub fn levels(&self) -> &[f64] {
         &self.scratch[self.state.len()..]
     }
-    /// This boundary belongs to the already resolved offer. Late or
-    /// duplicate deliveries cannot turn into a second action on resume.
     pub fn submit_motion(&mut self, at_ns: u64, revision: u64, cue: motion::Cue) -> Result<(), String> {
         if at_ns != self.at || revision != self.schema.revision {
             return Err("Motion offer or clock changed".into());
@@ -464,8 +447,6 @@ impl Simulation {
         }
     }
 
-    /// Manual takeover preserves instantaneous momentum, while clearing
-    /// the queued path and any remaining feedback setpoint.
     pub fn release_motion(&mut self, selection: usize) -> Result<(), String> {
         match &mut self.system {
             System::Physical(s) => s.release_motion(selection),
@@ -600,12 +581,9 @@ impl Feature for Simulation {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Frame {
-    /// Decision boundary and model coordinates before decoding or clamping.
     pub at_ns: u64,
     pub input: Vec<f64>,
     pub output: Vec<f64>,
-    /// End of the interval. The state and ordinary branch are both sampled
-    /// here. Action records the levels that actually governed the interval.
     pub at: u64,
     pub state: Vec<f64>,
     pub ordinary: Vec<f64>,
@@ -673,9 +651,6 @@ pub(super) fn penalty(
     ))
 }
 
-/// A search may execute thousands of counterfactual trials. Prepare the world
-/// once and reuse the dense policy for all starts in the same population member.
-/// Cloning the saved weights avoids relying on object addresses for identity.
 pub struct Runner<'a> {
     problem: &'a Problem,
     sim: Simulation,
@@ -743,8 +718,6 @@ impl<'a> Runner<'a> {
     }
 }
 
-/// Search and comparison use exactly the same decoder, limits and integration
-/// path. The passive branch gets its own predictor memory and no policy.
 pub fn rollout(
     p: &Problem,
     model: &Model,
@@ -849,8 +822,6 @@ fn run_episode<D: drive::Driver>(
     Ok(result)
 }
 
-/// Capture each pre-action observation and the teacher's model-space output,
-/// including its gate for intentional Pass and release decisions.
 pub fn teach(
     p: &Problem,
     teacher: &Model,
@@ -861,8 +832,6 @@ pub fn teach(
     capture(p, teacher, episodes, seed, false, stop)
 }
 
-/// Learn a transition model in owner coordinates. A Pass can leave a previous
-/// action in effect. A saturated command must teach the applied value.
 pub fn transitions(
     p: &Problem,
     teacher: &Model,

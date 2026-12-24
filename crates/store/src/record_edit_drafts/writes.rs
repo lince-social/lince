@@ -111,10 +111,6 @@ fn prepare(
     Ok((pending, fingerprint(source, record, write)?))
 }
 
-/// Saves a bounded edit batch atomically or returns the previous result for a matching retry.
-///
-/// # Errors
-/// Returns an error for invalid data, a stale stamp, exhausted limits, or a failed write.
 pub async fn save(
     pool: &SqlitePool,
     source: &str,
@@ -316,10 +312,6 @@ async fn update_requests(
     Ok(request_bytes)
 }
 
-/// Removes a matching journal once it has no pending requests.
-///
-/// # Errors
-/// Returns an error for invalid identities or a failed delete.
 pub async fn retire(
     pool: &SqlitePool,
     source: &str,

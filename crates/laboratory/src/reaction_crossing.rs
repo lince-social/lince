@@ -1,4 +1,3 @@
-//! Intersection of equal-curvature diabatic free-energy surfaces along one solvent coordinate.
 use serde::Deserialize;
 use serde_json::{Value, json};
 #[derive(Deserialize)]

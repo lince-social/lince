@@ -1,5 +1,3 @@
-//! The position comes from a kept joint edit. A committed Record wakes the
-//! evaluator but cannot supply, invent or replace that physical reading.
 use super::super::chair_tests::{identity, pump};
 use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -81,10 +79,6 @@ impl Bench {
     }
 }
 
-/// The two 0.81 m edits start from 0.79 and 0.29 m. The journal's constraint
-/// solver starts at the previous pose, so its absolute origin may differ by
-/// the native relation tolerance. Check each world position against the
-/// independent horizontal rail and compare the actual travel exactly.
 fn from_solved_origin(mut motion: Value) -> Value {
     let samples = motion["samples"].as_array_mut().unwrap();
     let start = samples[0].clone();

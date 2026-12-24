@@ -1,6 +1,3 @@
-//! A surface window receives only the scene explicitly assigned to that surface.
-//! Frame generation runs off the canvas worker. A completed job can present only
-//! while its source still matches the active session.
 mod host;
 mod raster;
 use super::*;

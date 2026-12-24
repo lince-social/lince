@@ -1,29 +1,15 @@
-//! Where the pointer is: one plane of logical px in which every output is a rectangle. Relative
-//! motion moves a point in that plane; the point stays on some output (it slides along edges and
-//! crosses only where outputs touch); the Stage receives it as (output, device px).
-
 use lince_stage::host::OutputId;
 use lince_stage::host::magnify::QuarterTurn;
 
-/// One output in the pointer's plane.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayoutOutput {
     pub id: OutputId,
-    /// Top-left corner, logical px.
     pub origin: [f64; 2],
-    /// Size in logical px (the picture's size ÷ scale).
     pub size: [f64; 2],
-    /// Device px per logical px.
     pub scale: f64,
-    /// How the output's picture shows turned on its display (H-29, H-30). A touch screen or a
-    /// tablet reports places on its own surface, which does not turn with the picture: its
-    /// points are turned back onto the picture ([`upright`]).
     pub turn: QuarterTurn,
 }
 
-/// The place in an upright picture (0…1 on each axis) of the place `norm` of a surface that
-/// shows the picture turned by `turn`: what [`QuarterTurn::point`] does, undone. A picture
-/// turned 90° clockwise has its top-left corner at the surface's top-right.
 pub fn upright(norm: [f64; 2], turn: QuarterTurn) -> [f64; 2] {
     let [u, v] = norm;
     match turn {
@@ -42,7 +28,6 @@ impl LayoutOutput {
             && p[1] < self.origin[1] + self.size[1]
     }
 
-    /// The nearest point of this output to `p` (inside, so a hair inside the far edges).
     fn clamp(&self, p: [f64; 2]) -> [f64; 2] {
         let max = [
             self.origin[0] + (self.size[0] - 1e-3).max(0.0),
@@ -54,7 +39,6 @@ impl LayoutOutput {
         ]
     }
 
-    /// Device px of a point of this output.
     pub fn to_device(&self, p: [f64; 2]) -> [f64; 2] {
         [
             (p[0] - self.origin[0]) * self.scale,
@@ -62,8 +46,6 @@ impl LayoutOutput {
         ]
     }
 
-    /// The point of the plane at `norm` (0…1 on each axis) of this output's display surface:
-    /// on a turned picture, the point of the picture shown there.
     pub fn at_normalized(&self, norm: [f64; 2]) -> [f64; 2] {
         let norm = upright(
             [norm[0].clamp(0.0, 1.0), norm[1].clamp(0.0, 1.0)],
@@ -76,7 +58,6 @@ impl LayoutOutput {
     }
 }
 
-/// An output to place: its id, mode size in device px, scale, and configured position.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placed {
     pub id: OutputId,
@@ -85,15 +66,12 @@ pub struct Placed {
     pub position: Option<[i32; 2]>,
 }
 
-/// The outputs that can show the pointer now.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layout {
     pub outputs: Vec<LayoutOutput>,
 }
 
 impl Layout {
-    /// Places outputs: those with a position take it; the others follow left to right,
-    /// top-aligned, after the rightmost edge so far.
     pub fn arrange(entries: &[Placed]) -> Layout {
         let mut outputs = Vec::with_capacity(entries.len());
         let mut next_x = entries
@@ -131,8 +109,6 @@ impl Layout {
         Layout { outputs }
     }
 
-    /// Output `id`'s picture shows turned by `turn` (its size here is the picture's already).
-    /// Nothing for an output that is not placed.
     pub fn turn(&mut self, id: OutputId, turn: QuarterTurn) {
         if let Some(o) = self.outputs.iter_mut().find(|o| o.id == id) {
             o.turn = turn;
@@ -143,7 +119,6 @@ impl Layout {
         self.outputs.iter().find(|o| o.id == id)
     }
 
-    /// The output under `p` and the point in its device px.
     pub fn locate(&self, p: [f64; 2]) -> Option<(OutputId, [f64; 2])> {
         self.outputs
             .iter()
@@ -151,9 +126,6 @@ impl Layout {
             .map(|o| (o.id, o.to_device(p)))
     }
 
-    /// Moves from `from` by `delta`: the target when it lies on an output; else the target held to
-    /// the output `from` is on (sliding along its edges). A pointer that is on no output (the
-    /// layout changed under it) goes to the nearest point of the first output.
     pub fn moved(&self, from: [f64; 2], delta: [f64; 2]) -> [f64; 2] {
         let to = [from[0] + delta[0], from[1] + delta[1]];
         if self.outputs.iter().any(|o| o.contains(to)) {
@@ -165,7 +137,6 @@ impl Layout {
         }
     }
 
-    /// The nearest point on any output to `p` (after a layout change).
     pub fn home(&self, p: [f64; 2]) -> [f64; 2] {
         self.outputs
             .iter()
@@ -183,7 +154,6 @@ impl Layout {
 mod tests {
     use super::*;
 
-    /// The reference setup: the panel L (1366×768) on the left, E (1920×1080) to its right.
     fn two() -> Layout {
         Layout::arrange(&[
             Placed {

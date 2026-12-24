@@ -7,11 +7,6 @@ use crate::{DecimalValue, performance};
 use super::{Choice, Field, FieldKind, MAX_CHOICES, SelectedChoices};
 
 impl Field {
-    /// Borrows selected IDs in sorted order.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for malformed, oversized, or duplicate selections.
     pub fn selection<'a>(&self, value: &'a Value) -> Result<Vec<&'a str>, String> {
         if value.is_null() {
             return Ok(Vec::new());
@@ -35,11 +30,6 @@ impl Field {
         }
     }
 
-    /// Iterates through the declared choices corresponding to the selected IDs.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [Self::selection].
     pub fn selected_choices<'schema, 'value>(
         &'schema self,
         value: &'value Value,

@@ -1,36 +1,14 @@
-//! The runs the Life components start (`World::run`, Content's C-122): long work the user can Stop,
-//! answered with data. The contract with the Program's adapter, typed, with one source of truth
-//! (as [`crate::queries`] and [`crate::actions`]): a component starts a run with [`LifeRun::spec`]; the
-//! adapter (`crates/interface/src/adapter/life.rs`) reads the spec with [`LifeRun::parse`], does the
-//! work on the Cell and answers with the reply type named here ([`SimReport`], [`Reading`],
-//! [`Answer`]), which the component reads with `Reply::get`. A reply is plain data with names already
-//! resolved: the component writes the text the user reads.
-
 use lince_content::bus::RecordId;
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// A run of the Life components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifeRun {
-    /// Karma's Simulation (K86–K97): the unsaved rules run on a copy of the Cell's data; nothing
-    /// is saved. A preview (at most four run at once). It ends with a [`SimReport`].
     Simulate(SimRequest),
-    /// A Karma reading (K48, K50): `source` is evaluated on the Cell now, and again when the
-    /// Cell's data changes (at most once a second), for as long as the run is under way. Each
-    /// value is the run's partial result, a [`Reading`]; the run ends when it is stopped or
-    /// forgotten (its hint went), or fails with the refusal.
     Reading { source: Arc<str> },
-    /// A question the Cell answers with data ([`Ask`]): it ends with an [`Answer`], or, when it
-    /// follows the data, reports each new answer as its partial result until it is stopped.
     Ask(Ask),
 }
 
-/// A question a component asks of the Cell, answered with data: `what` names the question (each component's
-/// module names its own, with the form it sends and the answer it reads), `form` is a JSON object
-/// of what the question needs. With `follow` the answer is given again whenever the Cell's data
-/// changes it (at most three at once, then one a second, as a reading), for as long as the run is
-/// under way. The Record a question is about is the run's Record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ask {
     pub what: Arc<str>,
@@ -49,7 +27,6 @@ impl Ask {
         }
     }
 
-    /// The same question, answered again as the Cell's data changes.
     pub fn following(what: &str, form: J) -> Ask {
         Ask {
             what: what.into(),
@@ -59,13 +36,9 @@ impl Ask {
     }
 }
 
-/// The Cell's answer to an [`Ask`]: plain JSON as the question's module describes it, names
-/// already resolved and numbers already written as the Cell writes them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer(pub J);
 
-/// An unsaved rule a Simulation runs: the rule it edits (none: a new rule), the revision its edit
-/// started from, and its texts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
     pub rule: Option<RecordId>,
@@ -77,60 +50,36 @@ pub struct Proposal {
     pub consequence: Arc<str>,
 }
 
-/// What a Simulation runs (K88).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SimRequest {
-    /// 1 to 32 unsaved rules.
     pub proposals: Vec<Proposal>,
-    /// The simulated span, in ms.
     pub span_ms: u64,
-    /// The most rule evaluations (1 to 10,000,000).
     pub evaluations: u64,
-    /// The real running span, in ms (at most 12 h); none: no limit.
     pub wall_ms: Option<u64>,
-    /// The Records whose final values are wanted, by slug or uid; empty: the rules' targets.
     pub records: Vec<Arc<str>>,
-    /// The controlled inputs: a JSON list of the backend's inputs ("quantity", "extension",
-    /// "command-response" or "occurrence", each with its "after_ms"), compact.
     pub inputs: Arc<str>,
-    /// A saved check set's id.
     pub saved_checks: Option<Arc<str>>,
-    /// Checks and limits copied from a Simulation Castle (K95): a JSON object with `checks`,
-    /// `checks_start_ms`, `checking`, `steps` and `evidence_bytes` (each optional), compact; none:
-    /// the backend's defaults.
     pub copied: Option<Arc<str>>,
 }
 
-/// Why a Simulation stopped (K91).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SimStop {
-    /// It reached the chosen end.
     End,
-    /// The rule evaluation limit.
     Evaluations,
-    /// The running time limit.
     Time,
-    /// A broken restriction.
     Restriction,
-    /// Before an action it cannot carry out.
     Unsupported,
-    /// By request.
     Request,
-    /// After a refused or failed action.
     Refused,
-    /// Another limit of the Simulation.
     Limit,
 }
 
-/// A Record's final value (K92), named by its head (or a rule's name), else by its id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SimValue {
-    /// A quantity as the Cell writes it; none: unavailable.
     Quantity {
         name: Arc<str>,
         value: Option<Arc<str>>,
     },
-    /// A Transfer's state; `levels`: each Person's agreement level.
     Transfer {
         name: Arc<str>,
         revision: i64,
@@ -141,7 +90,6 @@ pub enum SimValue {
     },
 }
 
-/// What shows a restriction broken (K92).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SimWitness {
     Quantity {
@@ -155,7 +103,6 @@ pub enum SimWitness {
     Other,
 }
 
-/// The first broken restriction (K92): the check's name (else its id) and the simulated time, in ms.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SimFailure {
     pub check: Arc<str>,
@@ -170,40 +117,31 @@ pub enum SimCycleKind {
     Recurring,
 }
 
-/// Rules that feed each other, by name (K92).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SimCycle {
     pub kind: SimCycleKind,
     pub rules: Vec<Arc<str>>,
 }
 
-/// A Simulation's result (K91–K93): the reply of [`LifeRun::Simulate`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SimReport {
     pub stop: SimStop,
-    /// When it stopped, in simulated time (ms since the Unix epoch).
     pub stopped_at_ms: i64,
     pub evaluations: u64,
-    /// Its coverage is incomplete.
     pub incomplete: bool,
-    /// The Cell's data did not change while it ran (K94).
     pub current: bool,
     pub values: Vec<SimValue>,
     pub failure: Option<SimFailure>,
     pub cycles: Vec<SimCycle>,
-    /// What the Simulation could not carry out, as the Cell writes it.
     pub unsupported: Vec<Arc<str>>,
 }
 
-/// A reading's value now (K48), as the Cell writes it; none: the reading has no value. The partial
-/// result of [`LifeRun::Reading`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub value: Option<Arc<str>>,
 }
 
 impl LifeRun {
-    /// The run's spec, as `World::run` sends it.
     pub fn spec(&self) -> String {
         match self {
             LifeRun::Simulate(r) => {
@@ -232,7 +170,6 @@ impl LifeRun {
         }
     }
 
-    /// The Life run a spec names, if it is one (the adapter's side).
     pub fn parse(spec: &str) -> Option<LifeRun> {
         let v: J = serde_json::from_str(spec).ok()?;
         let text = |o: &J, k: &str| o.get(k).and_then(J::as_str).map(Arc::<str>::from);

@@ -1,11 +1,3 @@
-//! Instinct's runs (`lince_instinct::runs`), answered by the adapter: the handbook import's
-//! preview and import, the daily habit's preview and import, the habit task's quantity followed,
-//! and its completion. Each is an engine action of the local owner session whose data becomes the
-//! reply the component's contract names, its lines already written; a refusal is the run's error.
-//!
-//! An import that was sent is never cut half-way: it runs on a task of its own, so a Stop ends
-//! the run and the import still finishes or fails as a whole (the component's notice says so, I38).
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,10 +10,8 @@ use serde_json::{Value as J, json};
 use super::runs::{Outcome, Run, RunCtx, Work};
 use crate::bus::{Progress, Reply};
 
-/// The habit task's quantity is read again at most this often while the Cell's data keeps changing.
 const TASK_EVERY: Duration = Duration::from_secs(1);
 
-/// Instinct's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(
     spec: &str,
     _record: Option<&str>,
@@ -30,14 +20,12 @@ pub fn run(
     Some(InstinctRun::parse(spec)?.map(|run| Box::new(Asked(run)) as Box<dyn Run>))
 }
 
-/// One of Instinct's runs, ready to start.
 struct Asked(InstinctRun);
 
 fn refused(e: impl std::fmt::Display) -> Arc<str> {
     Arc::from(e.to_string())
 }
 
-/// The action's data, as the local owner session.
 async fn act(
     engine: &engine::Engine,
     action: engine::actions::Action,
@@ -49,7 +37,6 @@ async fn act(
         .map_err(refused)
 }
 
-/// The action on a task of its own, so that stopping the run never cuts it half-way.
 async fn act_whole(
     engine: Arc<engine::Engine>,
     action: engine::actions::Action,
@@ -59,7 +46,6 @@ async fn act_whole(
         .map_err(refused)?
 }
 
-/// The backend's habit input of a form; a zone it does not read is the run's refusal.
 fn input(form: &HabitForm) -> Result<engine::karma_habits::Input, Arc<str>> {
     serde_json::from_value(json!({ "time": &*form.time, "timezone": &*form.zone, "gap": form.gap.name(), "fold": form.fold.name() })).map_err(|_| Arc::from("timezone must be a canonical IANA-style identifier"))
 }
@@ -77,7 +63,6 @@ fn objects(objects: &[engine::karma_habits::Object]) -> Vec<HabitObject> {
         .collect()
 }
 
-/// A quantity as the Cell writes it.
 fn quantity(v: &J) -> Option<Arc<str>> {
     let text = match v {
         J::String(s) => s.clone(),
@@ -90,8 +75,6 @@ fn quantity(v: &J) -> Option<Arc<str>> {
     )
 }
 
-/// A handbook import's preview from the action's data (I34); `None` when it carries no
-/// fingerprint.
 fn import_preview(data: &J) -> Option<ImportPreview> {
     let text = |v: &J, k: &str| Arc::<str>::from(v.get(k).and_then(J::as_str).unwrap_or(""));
     let list = |k: &str| {
@@ -184,7 +167,6 @@ fn import_preview(data: &J) -> Option<ImportPreview> {
     })
 }
 
-/// The daily habit's preview from the backend's (I51).
 fn habit_preview(p: &engine::karma_habits::Preview) -> HabitPreview {
     HabitPreview {
         fingerprint: Arc::from(p.fingerprint.as_str()),
@@ -202,7 +184,6 @@ fn habit_preview(p: &engine::karma_habits::Preview) -> HabitPreview {
     }
 }
 
-/// The quantity of the Record whose uid is `record`; none when it is gone.
 async fn task_quantity(
     engine: &engine::Engine,
     record: &str,
@@ -219,8 +200,6 @@ async fn task_quantity(
 }
 
 impl Run for Asked {
-    /// The two previews are previews (at most four at once); a followed quantity waits for the
-    /// Cell's data most of its life and would hold a preview's turn.
     fn preview(&self) -> bool {
         matches!(
             self.0,

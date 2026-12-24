@@ -1,6 +1,3 @@
-//! Build private trials against an immutable branch or a captured scene.
-//! Keep the original request with its review. Chaining another operation
-//! must replay the earlier steps, never substitute a trial as opening stock.
 use super::*;
 use lince_laboratory::geist::site::project;
 use std::collections::BTreeSet;

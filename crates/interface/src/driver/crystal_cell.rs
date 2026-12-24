@@ -131,7 +131,6 @@ fn describe(text: &str) -> Result<String, String> {
     let s = Saved::load(text)?;
     preview(&read_cif(&s.cif)?, s.copies)
 }
-/// The accepted cell and supercell; the site fields name an edit to make, not the document.
 fn fields_of(text: &str) -> Vec<Option<String>> {
     let Ok(s) = Saved::load(text) else {
         return Vec::new();

@@ -1,6 +1,3 @@
-//! Thread details (Fiote.md, Pages): who answers here with which model and thinking, the
-//! instructions, what the thread used, its folders and its outside access. It changes this thread
-//! only; Settings holds what every thread starts from.
 use super::*;
 use lince_content::{
     style::Align,
@@ -8,7 +5,6 @@ use lince_content::{
     world::ShellEvent,
 };
 
-/// The parts of a thread's status this page shows: it draws again only when one changes.
 const SHOWN: [&str; 16] = [
     "record",
     "agent",
@@ -28,8 +24,6 @@ const SHOWN: [&str; 16] = [
     "project",
 ];
 
-/// The details page of the shown thread under `body`: five short sections (Fiote.md, Thread
-/// details). A thread no Fiote answers shows who answers and its use, and none of a Fiote's.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let page = scroll_page(w, body);
     let panel = p.clone();
@@ -138,7 +132,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     });
 }
 
-/// A section: its 16 px title over its rows.
 fn section(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
     let part = w.node(
         parent,
@@ -169,8 +162,6 @@ fn automatic(s: &Value) -> bool {
         .any(|r| r["id"] == "automatic")
 }
 
-/// Automatic can have an actual speaker without a standing Fiote. Use
-/// the participants and choices from this thread, never today's default.
 fn answering(s: &Value) -> Vec<(String, String)> {
     let record = text(s, "record");
     let routed = !record.is_empty() || automatic(s);
@@ -291,7 +282,6 @@ fn automatic_repairs_the_actual_speaker_without_assigning_a_thread_owner() {
     assert!(answering(&status).is_empty());
 }
 
-/// The folder the Folders section is choosing for, while the file picker is open.
 type FolderPick = Rc<RefCell<Option<(String, Option<String>)>>>;
 
 fn choose_folder(
@@ -312,7 +302,6 @@ fn choose_folder(
     w.pick_file(p.item, FileMode::Read, FileScope::Folder, false);
 }
 
-/// The picker grants a folder reference. The adapter resolves it for the thread or the Fiote.
 fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
     let (panel, pick) = (p.clone(), pick.clone());
     w.on_shell(Rc::new(move |w, event| match event {
@@ -392,8 +381,6 @@ fn choosing_a_project_grants_commands_to_the_selected_thread() {
     );
 }
 
-/// Policy is separate from the provider's Thinking setting and from the
-/// folder grant. Save both draft choices in one request, never a new path.
 fn project_policy(
     p: &Rc<Panel>,
     w: &mut World,
@@ -476,8 +463,6 @@ fn project_policy(
     });
 }
 
-/// **Folders**: the working folder and where it comes from, then **Browse** (the file picker;
-/// from the next reply, in every thread of the Fiote) and **Remove** for the Fiote's own folder.
 fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &FolderPick) {
     if s["agent"].is_null() {
         let record = text(s, "record").to_owned();
@@ -625,9 +610,6 @@ fn speakers(s: &Value, accounts: &Value) -> Vec<Speaker> {
         .collect()
 }
 
-/// Each Fiote that answers here with its model, thinking and speed in this thread (Fiote.md,
-/// Thread details: Who answers); choosing another model, thinking or speed changes this thread
-/// from its next reply, and **Use Fiote's settings again** goes back to the Fiote's own.
 fn choices(
     p: &Rc<Panel>,
     w: &mut World,
@@ -843,9 +825,6 @@ fn choices(
     }
 }
 
-/// **Outside access**: open a connection another app can use for this thread, copy it, copy its
-/// private token, close it; closing revokes the token. Open shows while it is closed, Close while
-/// it is open.
 pub(super) fn outside(p: &Rc<Panel>, w: &mut World, body: NodeIdx, data: &Status, thread: &str) {
     let connection = array(&data.visible["tool_connections"])
         .iter()

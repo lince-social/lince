@@ -1,8 +1,3 @@
-//! The Kanban with the real Dynamics thread (and the Stage's part played by the test): a card
-//! moved across two columns is decided by the columns' rules on the physics thread, written by
-//! Content as one ordinary edit, and its receipt goes back (`05z` §6, D-20). A refused write
-//! suspends the column, which says so and can be resumed.
-
 use lince_components::kanban::KanbanDef;
 use lince_components::{Components, Kind};
 use lince_content::bus::{
@@ -22,7 +17,6 @@ const LATO: &[u8] = include_bytes!(concat!(
     "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
 ));
 
-/// The board's Todo and Review columns, as the stage double names them (owner × 64 + key).
 const TODO: u32 = 64 + 2;
 const REVIEW: u32 = 64 + 5;
 
@@ -75,7 +69,6 @@ fn board() -> (StageDouble, Components) {
     (d, components)
 }
 
-/// The next event Dynamics sends Content, within five seconds.
 fn next_event(rx: &mut lince_wire::Receiver<DynContentEvent>) -> Option<DynContentEvent> {
     let until = Instant::now() + Duration::from_secs(5);
     while Instant::now() < until {

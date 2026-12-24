@@ -1,77 +1,13 @@
-//! The case file: what a case needs and its steps, one per line.
-//!
-//! ```text
-//! # A comment. Blank lines are skipped. Text is in double quotes (`\"` and `\\` inside).
-//! case protein_area_filter_visible_and_selectable
-//! covers protein-laboratory protein-readable-text
-//! output 1600x900 scale 1
-//! record plain "Visible filter fixture"
-//!
-//! place "Protein Castle"
-//! wait for button "Add a condition"
-//! click button "Add a condition"
-//! key Tab
-//! type "plain"
-//! expect field "Record kind" value "plain"
-//! ```
-//!
-//! **The head** (before the first step): `case NAME` (the file's stem otherwise), `covers ID…`
-//! (the requirements of `Lince.lingua` and `Ailuros.lingua` the case checks), `open "…"` (a part
-//! of its journey the case does not establish yet: while one is written, a pass credits none of
-//! the requirements it covers, `super::requirements::report`), `tags WORD…` (the
-//! selections of the suite it belongs to), `output WxH [scale S]`, `timeout SECONDS`
-//! (how long a wait or an expectation polls; 5 by default), `patience SECONDS` (a wait ends
-//! early, failed, once nothing in the program changed for this long: the accessible tree, the
-//! labels' values, the jobs and the Stage's transactions; 5 by default, `patience 0`: every wait
-//! polls its whole timeout), `record KIND "Title" ["Body"]` (a
-//! Record made in the case's own Cell before the program starts), `rule "slug" "Name" "Condition"
-//! "Threshold" "Consequence"` and `frequency "slug" "Name" "Cadence"` (a Karma rule and a
-//! frequency made there after the Records), `folder "relative/path"` (a folder made in the run's
-//! scratch HOME before the program starts, where a case saves what the next one opens), `data
-//! "relative/path"` (the case's Cell and saved scene kept in that folder of the run's scratch HOME
-//! instead of its own directory, so a later case naming the same folder reopens, in a new
-//! process, the canvas this one saved), `provider scripted` (a model provider of the case's own on
-//! 127.0.0.1, started before the program and kept for the case's lifetime, with addresses
-//! `{provider}` and `{ollama}` in `type` steps, see `super::provider`), `limit SECONDS`
-//! (the seconds the case's process may take when that is more than the run's `--limit`: a long
-//! case) and `continue` (read and kept for the cases that say it: every case now goes on after a
-//! failed step to the next one, and reports every failure, `super::run`).
-//!
-//! **The head of a journey** (the same place, for the cases that walk a project through its
-//! phases): `clock virtual` (time moves only when an `advance` step moves it, so a sixty-second
-//! schedule is checked exactly and at once; `clock real` is the default), `grant read|write|create
-//! "relative/path"` (a bounded test grant on one prepared file of the run's scratch HOME, so a
-//! case opens an archive the case before it saved without a picker: `super::suite::prepare` makes
-//! and checks the place before the program starts) and `recipient` (this case is the receiving
-//! installation: its HOME and XDG folders are its own, empty, and hold only what its grants name —
-//! no Cell, journal or cache of the case that saved the archive, so a transfer is never proved by
-//! the sender's own leftovers) and `after "producer_case"` (the bundled case whose saved files
-//! this one opens: a selection without it runs it first in the same fresh run, only to supply the
-//! input, and a producer that did not pass refuses this case by name, `super::suite::supplied`)
-//! and `library "folder" [upstream]` (the Lince parts sample placed in that folder of the scratch
-//! HOME before the program starts, with `upstream` as its next release, `super::parts::samples`).
-//!
-//! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
-//! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
-//! tree order) and `in "Item title"`. Roles: `button`, `field`, `combo`, `label`, `group` (an item by its title
-//! too), `check`, `list`, `row`, `image`, `slider`, `dialog`, `tabs`, `tab`, `window`, `any`.
-//!
-//! **Steps:** see [`Step`].
-
 use std::fmt;
 use std::path::Path;
 
 use lince_content::rows::Role;
 
-/// A control by its accessible role and name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
-    /// `None`: any role.
     pub role: Option<Role>,
     pub name: String,
-    /// The N-th match in tree order, from 1; `None`: the one on the output (the last of several).
     pub nth: Option<usize>,
-    /// Only inside the item with this title.
     pub within: Option<String>,
 }
 
@@ -93,7 +29,6 @@ impl fmt::Display for Target {
     }
 }
 
-/// The word a case file uses for a role.
 pub fn role_word(role: Role) -> &'static str {
     match role {
         Role::Group => "group",
@@ -134,222 +69,96 @@ fn role_of(word: &str) -> Option<Option<Role>> {
     }))
 }
 
-/// A state a control is expected to be in.
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
-    /// On the output (built, not hidden, its box meeting the output).
     Shown,
-    /// Not on the output: no such control, or hidden, or off the output.
     Absent,
-    /// A field's text, a value control's value, else the first text it shows (a value ending in
-    /// `*`: one that begins with what precedes it).
     Value(String),
-    /// `other "…"`: it shows some text, and not this one — a status line that moved on from a
-    /// line the case knows to an answer it cannot know (`other ""`: it shows anything at all).
     Other(String),
-    /// Save nonempty displayed text, then require byte-for-byte equality
-    /// after an operation. Wildcards in the saved text remain literal.
     Remember(String),
     Same(String),
     Focused,
-    /// `ringed`: it has the keyboard and its focus is visible, the ring drawn around it.
     Ringed,
     Checked(bool),
     Expanded(bool),
     Selected(bool),
     Enabled(bool),
-    /// Its box on the output, logical px, each side within the tolerance.
     Box([f32; 4], f32),
-    /// One of its box's measures on the output — 0 left, 1 top, 2 width, 3 height — logical px,
-    /// within the tolerance.
     Measure(usize, f32, f32),
-    /// Its bottom edge this far above the top edge of another control, within the tolerance.
     Above(Target, f32, f32),
     LeftOf(Target),
-    /// Both controls must be on the output without overlapping.
     ClearOf(Target),
-    /// Its box inside the output's usable rectangle (the last `usable` step's, else the output).
     Inside,
-    /// Its text on the frame: pixels inside its box that stand out from the box's background
-    /// (`05am` §5). Needs a host that gives its picture.
     Painted,
-    /// `number N [within T]`: the number its value reads as, within the tolerance (exactly `N`
-    /// without one). The first number of the text, its thousands' commas removed and its unit
-    /// ignored, so `30,720` and `2.500 V` both read: a count and a measured quantity are checked
-    /// against the figure the specification states, not against its spelling.
     Number(f64, f64),
-    /// How many controls match.
     Count(usize),
-    /// How many controls match on the output (built, not hidden, meeting it).
     Showing(usize),
-    /// Its box does not change over this many seconds (nothing moves it).
     Still(f64),
-    /// Its box changes (something moves it).
     Moving,
 }
 
-/// What an `emit` step carries.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Payload {
     None,
-    /// The item with this title (an `ItemId`).
     Item(String),
     Text(String),
     Number(u64),
 }
 
-/// One step of a case.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    /// `click T`, `right-click T`: a real click at the control's centre, through the Stage's hit test.
     Click(Target, bool),
-    /// `hover T`: the pointer over the control.
     Hover(Target),
-    /// `drag T [from X Y] to X Y [to X Y …]`: the left button pressed on the control (at its
-    /// centre, or `from` X Y), the pointer moved through every `to` point in small steps, then
-    /// released. Points are logical px from the control's top-left corner. `right-drag`: with the
-    /// right button (which moves an item wherever it is pressed, in both modes).
     Drag(Target, Option<[f32; 2]>, Vec<[f32; 2]>, bool),
-    /// Append `over SECONDS` to either drag to give each segment equal time,
-    /// without pauses at waypoints. Records counters during motion.
     TimedDrag(Target, Option<[f32; 2]>, Vec<[f32; 2]>, bool, f64),
-    /// `wheel T [at X Y] STEPS`: the pointer over the control (its centre, or X Y logical px from
-    /// its top-left corner), then the wheel turned STEPS notches (positive: down the page).
     Wheel(Target, Option<[f32; 2]>, f32),
-    /// `key CHORD`: a key with its modifiers (`Tab`, `Enter`, `Escape`, `Ctrl+Z`, `Shift+Tab`).
     Key(String),
-    /// `press CHORD`: the key pressed and held (no release); `release CHORD`: released. A held
-    /// control whose release comes after other steps (a click elsewhere, focus lost meanwhile).
     Hold(String, bool),
-    /// `type "text"`: typed into whatever has the keyboard; `{home}` in the text types the case's
-    /// scratch HOME (a new file named there: `type "{home}/candidate.gltf"`), and `{provider}` the
-    /// address of the case's scripted provider, `http://127.0.0.1:PORT/v1/`. Use `{ollama}`
-    /// for its native address without `v1/`. Both require `provider scripted`.
     Type(String),
-    /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
     Choose(Target, String),
-    /// `wait for T [STATE]`, `expect T [STATE]`: polls until the control is in the state.
     Expect(Target, State),
-    /// `wait gone T`.
     Gone(Target),
-    /// `wait rest`: every output idle, text quiet, the layout at rest, no frame for 250 ms.
     Rest,
-    /// `settle [SECONDS]`: `wait rest` for at most SECONDS (3 by default), and never a failure: a
-    /// component that keeps drawing (a clock, a caret, a video) is photographed as it is then.
     Settle(f64),
-    /// `sleep SECONDS`.
     Sleep(f64),
-    /// `sample SECONDS`: observe without forcing frames or querying Content.
     Sample(f64),
-    /// `sample frames COUNT`: request full redraws and time their submissions.
     SampleFrames(usize),
-    /// `idle SECONDS`: `sample SECONDS`, failed when the program was not idle all along: a frame
-    /// drawn beyond a clock hand's steps, or a run that asked the Cell or reported progress (a
-    /// view polling what it follows).
     Idle(f64),
-    /// `place "Name"`: a kind of the store, by its name or its kind, at the centre of the view.
     Place(String),
-    /// `front group "Title" #N`: select the matching placement and run
-    /// Bring to front before interacting with an overlapping view.
     Front(Target),
-    /// `emit "event" [item "Title" | text "…" | number N]`: a named event from the root scope.
     Emit(String, Payload),
-    /// `retitle "Title" "New title"`: the Record with this title gets another, as an edit made in
-    /// another component's field reaches the store (a change the case's own controls did not make).
     Retitle(String, String),
-    /// `create "Title" ["Body"] [quantity N]`: a plain Record made while the program runs, as a
-    /// creation in another component reaches the store (a component's "empty" picture, then its data).
     Create(String, String, Option<f64>),
-    /// `command "/path"`: a command of the Program's table, as the palette runs it.
     Command(String),
-    /// `drop "mime/type" "text"`: data another program dropped on the bare canvas (a link, a
-    /// text), as the Stage's side hands it to the Program.
     Drop(String, String),
-    /// `usable X Y W H` / `usable all`: the output's usable rectangle, logical px.
     Usable(Option<[f32; 4]>),
-    /// `edit on|off`: edit mode.
     Edit(bool),
-    /// `camera X Y [zoom Z]`.
     Camera([f64; 2], f64),
-    /// `snapshot "name"`: the output's picture as `name.png` in the run's report directory (or
-    /// the directory `drive --pictures` names).
     Snapshot(String),
-    /// `tree`: the accessible tree with each control's box, into the record.
     Tree,
-    /// `resources`: the memory audit, into the record (skipped without `--features measure`).
     Resources,
-    /// `cost "phase"`: the process's CPU time, resident memory and resident peak since the mark
-    /// before, into the record, the peak then reset (`super::cost`). Any build takes it; the run
-    /// credits the figures only on the recorded reference installation.
     Cost(String),
-    /// `workload begin "id"` and `workload end "id"`: an Ailuros workload's interval, accounted as
-    /// a recorded workflow is, with its owner's event and job counts
-    /// (`super::ailuros_project::workload`). `true` begins.
     Workload(String, bool),
-    /// `stress "Name" [budget MS] [limit N]`: items of a store kind added until a frame takes
-    /// longer than the budget or the limit is reached.
     Stress(String, f64, usize),
-    /// `components`: every kind of the store placed in turn; each must show something.
     Components,
-    /// `advance SECONDS`: the virtual clock moved forward (`clock virtual`), then the program let
-    /// run until the edges that fell due have been delivered. Real time does not pass, so a
-    /// minute of a lamp's schedule is checked in a case's ordinary timeout.
     Advance(f64),
-    /// `wait committed "Name"`: the named live counter or status of the program commits once
-    /// more — its value changes and nothing is in flight — so the case reaches the event itself
-    /// instead of sleeping for about as long as the event should take.
-    /// With `number N [within T]` wait for that committed value, even if
-    /// the triggering input completed synchronously before the first poll.
     Committed(String, Option<(f64, f64)>),
-    /// `digest "path"`: the BLAKE3 digest (64 hexadecimal characters) of a file of the run's
-    /// scratch HOME, typed into the focused field: the reference a builder states for an
-    /// installation they obtained separately ([`Case::providers`]). Computed by the driver, outside
-    /// the edit path; the program under test is told nothing but the typed text.
     Digest(String),
-    /// `revoke "path"`: write permission is withdrawn from one prepared place of the run's scratch
-    /// HOME — a folder becomes `r-xr-xr-x`, a file `r--r--r--` — as a builder's storage refusing
-    /// a write would. A fault injected outside the edit path: the program is told nothing, and
-    /// the place's own permissions come back when the case ends.
     Revoke(String),
-    /// `alter "file"`: one line is appended to a file of the run's scratch HOME, as another
-    /// program saving there while the case has it open would: a concurrent external edit. A fault
-    /// injected outside the edit path: the program is told nothing, and the change stays.
     Alter(String),
-    /// `rewrite "file" replace "old" with "new"`: the first `old` in a file of the run's scratch
-    /// HOME becomes `new`, as another program editing it (KiCad saving a sheet in an unpacked
-    /// folder): an outside edit that keeps the file readable.
     Rewrite(String, String, String),
-    /// `detach "place"`: one place of the run's scratch HOME is moved out of reach, as a storage
-    /// device unplugged would take it. A fault injected outside the edit path: the program is told
-    /// nothing, and the place comes back where it was when the case ends.
     Detach(String),
-    /// `archive "file" [holds "member" value "…"]`: a saved `.ailuros` of the run's scratch HOME
-    /// read by the driver's own reader, which shares nothing with the app's package code
-    /// (`super::archive`): its ZIP structure, every member's CRC-32 and every SHA-256 the
-    /// inventory declares. With `holds`, one member's text must also read as the value says.
     Archive(String, Option<(String, String)>),
-    /// Validate the entire archive before confirming a withheld member is absent.
     ArchiveOmits(String, String),
-    /// `interrupt "point"`: the program is interrupted at one of the package writer's named
-    /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
-    /// document is written by the step itself.
     Interrupt(String),
-    /// `background room`: the driver's background Castle (`drive --temperature mixed`) is placed
-    /// under its own title, so a case's lookups in "Ailuros Project" never reach it.
     BackgroundRoom,
     CompareRoom,
-    /// Verify the bounded edge traces directly, including offscreen lamps.
     ObserveRoom(u64, bool),
     CompareEdits,
     CompareBoards { warm: bool },
-    /// `relaunch`: this process must be a new one over the data folder a preceding case saved —
-    /// not a second window of the same process, which proves neither a reopen nor a transfer.
     Relaunch,
 }
 
-/// The points at which `interrupt` may stop the package writer: after the sources are staged,
-/// after the candidate archive is verified, immediately before it replaces the destination and
-/// after the replacement but before the receipt is recorded (`Package.lingua`).
 pub const INTERRUPTIONS: [&str; 4] = [
     "after-staging",
     "after-verification",
@@ -357,26 +166,18 @@ pub const INTERRUPTIONS: [&str; 4] = [
     "after-replacement",
 ];
 
-/// Which clock the program reads while the case runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Clock {
-    /// `CLOCK_MONOTONIC`: time passes as it does for a person.
     #[default]
     Real,
-    /// A clock that stands still until an `advance` step moves it.
     Virtual,
 }
 
-/// What a bounded test grant allows on its one prepared path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantMode {
-    /// `grant read "…"`: the file or folder may be read, never written.
     Read,
-    /// `grant write "…"`: it may be read and replaced.
     Write,
-    /// `grant create "…"`: one new file of that name, which must not exist yet.
     Create,
-    /// `grant unpacked "…"`: one fresh folder for an unpacked project output.
     Unpacked,
 }
 
@@ -391,38 +192,28 @@ impl GrantMode {
     }
 }
 
-/// One bounded grant a case asks for: a single prepared place of the run's scratch HOME and what
-/// may be done there. A case names no path of the machine; the driver resolves it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestGrant {
     pub mode: GrantMode,
-    /// Relative to the run's scratch HOME, without `..` or a leading `/`.
     pub path: String,
 }
 
-/// A Record the case's Cell holds before the program starts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fixture {
     pub kind: String,
     pub title: String,
     pub body: String,
-    /// `slug "…"` after the title and body: what a Karma rule's `@slug` names.
     pub slug: Option<String>,
-    /// `quantity N` after them (0 otherwise).
     pub quantity: f64,
 }
 
-/// A Karma rule or a frequency the case's Cell holds before the program starts.
 #[derive(Clone, Debug, PartialEq)]
 pub enum KarmaFixture {
-    /// `rule "slug" "Name" "Condition" "Threshold" "Consequence"`.
     Rule {
         slug: String,
         name: String,
         fields: [String; 3],
     },
-    /// `frequency "slug" "Name" "Cadence"`: beating from the program's start (a cadence such as
-    /// `1 day`, as the Frequency Castle's form takes it).
     Frequency {
         slug: String,
         name: String,
@@ -430,7 +221,6 @@ pub enum KarmaFixture {
     },
 }
 
-/// A step with where it is written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub line: usize,
@@ -446,86 +236,45 @@ pub enum InstrumentArchive {
     PixelsWithProcess,
 }
 
-/// A case as its file states it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Case {
     pub name: String,
     pub path: String,
-    /// The bytes parsed before substituting installation-specific values.
     pub source_sha256: String,
-    /// Requirement ids of `Lince.lingua`.
     pub covers: Vec<String>,
-    /// `open "…"` lines: what of its journey the case does not establish. A case that states one
-    /// is a partial journey, so passing it credits no requirement it covers.
     pub open: Vec<String>,
-    /// The suite's selections the case belongs to (`interface`, `protein`, `edit`, `input`, …).
     pub tags: Vec<String>,
-    /// The output: device px and scale.
     pub size: [u32; 2],
     pub scale: f32,
-    /// Seconds a wait or an expectation polls.
     pub timeout: f64,
-    /// Seconds without any change in the program after which a wait fails before its timeout
-    /// (the "no progress" rule of `run`); 0: never, every wait polls its whole timeout.
     pub patience: f64,
     pub records: Vec<Fixture>,
-    /// Karma rules and frequencies, made after the Records.
     pub karma: Vec<KarmaFixture>,
     pub steps: Vec<Line>,
-    /// `folder "…"` lines: folders made in the run's scratch HOME, relative to it.
     pub folders: Vec<String>,
-    /// `data "…"`: the folder of the run's scratch HOME, relative to it, that holds the case's Cell
-    /// and saved scene (its own directory otherwise), for a later case to reopen.
     pub data: Option<String>,
-    /// `provider scripted`: the case's own model provider runs while it does
-    /// (`super::provider`).
     pub scripted_provider: bool,
-    /// `limit SECONDS`: the seconds its process may take, when more than the run's `--limit`.
     pub limit: Option<u64>,
-    /// `clock virtual`: the program's time stands still between `advance` steps.
     pub clock: Clock,
-    /// `grant …` lines: the bounded places this case may open, in the order written.
     pub grants: Vec<TestGrant>,
-    /// `library "<folder>" [upstream]`: the Lince parts sample placed in that folder of the run's
-    /// scratch HOME before the program starts; with `upstream`, as its next release.
     pub library: Option<(String, bool)>,
-    /// `kicad "<folder>"`: a KiCad project placed in that folder of the run's scratch HOME before
-    /// the program starts (the example divider's, with a `.kicad_prl` and an autosave beside it).
     pub kicad: Option<String>,
-    /// `schema1 "<file>"`: the B43 schema 1 design placed at that path of the run's scratch HOME
-    /// before the program starts.
     pub schema1: Option<String>,
-    /// Explicit synthetic instrument archive for offline acceptance and duty studies.
     pub synthetic_campaign: Option<InstrumentArchive>,
-    /// `after "producer_case"` lines: the bundled cases whose saved files this one opens, each run
-    /// before it in the same run (added when the selection lacks it) and passed, or it is refused.
     pub after: Vec<String>,
-    /// `recipient`: the case runs on a clean installation of its own — an empty Cell and a fresh
-    /// HOME and XDG folders holding only what its grants name.
     pub recipient: bool,
-    /// "offline" pins the running binary for the transfer and limits
-    /// the clean installation to local IPC before the editor starts.
     pub offline: bool,
-    /// `provider "program"` lines: an external tool installed outside Lince, as a builder installs
-    /// it, which the case configures through the Tools view. Before the program starts the driver
-    /// copies the program it finds on its own `PATH` into the run's scratch HOME under
-    /// [`PROVIDERS`], in its installation layout, where the picker reaches it. Absence stops the case
-    /// by name. Lince itself never looks on `PATH`.
     pub providers: Vec<String>,
 }
 
 impl Case {
-    /// Create and unpacked grants reserve outputs. A read or write grant
-    /// requires an existing input, both at transfer and at relaunch.
     pub(super) fn input_grants(&self) -> impl Iterator<Item = &TestGrant> {
         self.grants.iter().filter(|g| matches!(g.mode, GrantMode::Read | GrantMode::Write))
     }
 }
 
-/// The folder of the run's scratch HOME a `provider` line's program is placed in.
 pub const PROVIDERS: &str = "tools";
 
-/// Whether `name` is a bare program name: letters, digits and `._+-`, not starting with a dot.
 pub fn is_program_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
@@ -535,7 +284,6 @@ pub fn is_program_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
 }
 
-/// The words of a line: bare words and quoted texts (marked).
 fn words(line: &str) -> Result<Vec<(String, bool)>, String> {
     let mut out = Vec::new();
     let mut chars = line.chars().peekable();
@@ -575,7 +323,6 @@ fn words(line: &str) -> Result<Vec<(String, bool)>, String> {
     Ok(out)
 }
 
-/// The words of one line, read from the left.
 struct Reader {
     words: std::collections::VecDeque<(String, bool)>,
 }
@@ -611,7 +358,6 @@ impl Reader {
         Ok(seconds)
     }
 
-    /// Takes the next word when it is this bare word.
     fn word(&mut self, word: &str) -> bool {
         let is = self
             .words
@@ -759,13 +505,8 @@ fn size(text: &str) -> Result<[u32; 2], String> {
     Ok([n(w)?, n(h)?])
 }
 
-/// Seconds without a change in the program before a wait fails early, unless the case says
-/// otherwise (`patience SECONDS`).
 pub const DEFAULT_PATIENCE: f64 = 5.0;
 
-/// Whether a path a case names stays inside the run's scratch HOME: relative, without `..`, a
-/// leading `/` or any other name of this machine. What `folder`, `data` and `grant` all take, so
-/// no case can reach the user's files however it is written.
 fn inside_home(path: &str) -> bool {
     !path.is_empty()
         && Path::new(path)
@@ -773,7 +514,6 @@ fn inside_home(path: &str) -> bool {
             .all(|c| matches!(c, std::path::Component::Normal(_)))
 }
 
-/// Reads a case from its text; `path` is what its errors and its report name.
 pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     let stem = Path::new(path)
         .file_stem()
@@ -1517,7 +1257,6 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     Ok(case)
 }
 
-/// Reads a case file.
 pub fn read(path: &Path) -> Result<Case, String> {
     let source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     parse(&path.to_string_lossy(), &source)

@@ -1,11 +1,3 @@
-//! 17, "Compare supplied energy with stored energy changes, useful mechanical work and losses over
-//! the same boundary and interval. Avoid counting electrical losses a second time when they enter
-//! the thermal model. Inspect residuals beside numerical tolerances and measurement uncertainty."
-//!
-//! Every expected answer is written here from the joules the test types: 10 J supplied, 9.2 J of
-//! work and 0.8 J lost in the winding; then the winding's heat entering a thermal model that
-//! stores 0.5 J and loses 0.3 J to the room.
-
 use lince_ailuros_project::coupled::{Budget, Closure, Term};
 
 fn budget() -> Budget {

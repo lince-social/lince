@@ -1,21 +1,9 @@
-//! Mentions in the composer (T56–T62): "@" and a word ask a search of Records; taking one puts
-//! "@name " in the text and remembers which Record it names, as a link that follows the edits
-//! around it. On send each link becomes `[{text}](record:{uid})` in the body, written by the
-//! Program's adapter with [`encode`] (Content never sees a uid); the field never shows markup.
-//!
-//! The search is a query of at most 12 rows ranked by the backend, re-issued as the word changes,
-//! the older one cancelled (T57 changed, `05k` "Mentions").
-
 use lince_content::bus::RecordId;
 use std::ops::Range;
 
-/// Options a search shows (T57).
 pub const OPTIONS: u32 = 12;
-/// Mentions in one message (T43).
 pub const MAX_MENTIONS: usize = 16;
 
-/// A taken mention: the bytes of its text in the composer ("@name", without the space after it)
-/// and the Record it names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
     pub range: Range<usize>,
@@ -26,10 +14,6 @@ fn word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '-' || c == '_'
 }
 
-/// The "@word" typed at the caret (T56), as a byte range from the "@" to the caret: the "@"
-/// starts the text or follows whitespace, "(", "[" or "{"; only letters, digits, "-" and "_"
-/// follow it up to the caret; never inside code (an unclosed run of backticks before it), in
-/// "mail@host", or inside a taken mention.
 pub fn query_at(text: &str, caret: usize, links: &[Link]) -> Option<Range<usize>> {
     let before = text.get(..caret)?;
     let start = before.rfind('@')?;
@@ -68,9 +52,6 @@ pub fn query_at(text: &str, caret: usize, links: &[Link]) -> Option<Range<usize>
     (open == 0).then_some(start..caret)
 }
 
-/// The links after the text changed from `old` to `new` (T61): a link before the change stays,
-/// one after it moves with it, one the change touches is dropped; so is one followed by a letter,
-/// a digit, "-" or "_" (its name was typed on).
 pub fn reconcile(links: &mut Vec<Link>, old: &str, new: &str) {
     if old == new || links.is_empty() {
         return;
@@ -114,7 +95,6 @@ pub fn reconcile(links: &mut Vec<Link>, old: &str, new: &str) {
     });
 }
 
-/// What a link's text says in a body: `\ [ ] ` * _ < > ~` escaped (T62).
 fn escaped(label: &str) -> String {
     let mut out = String::with_capacity(label.len() + 4);
     for c in label.chars() {
@@ -126,8 +106,6 @@ fn escaped(label: &str) -> String {
     out
 }
 
-/// The body to send (T62): the text with each link written as `[{text}](record:{uid})`; a link
-/// whose Record has no uid stays plain text. The Program's adapter calls this with its uids.
 pub fn encode(text: &str, links: &[Link], uid: impl Fn(RecordId) -> Option<String>) -> String {
     let mut sorted: Vec<&Link> = links
         .iter()
@@ -152,8 +130,6 @@ pub fn encode(text: &str, links: &[Link], uid: impl Fn(RecordId) -> Option<Strin
     out
 }
 
-/// The labels of a body's Record links (`[label](record:…)`), in order, unescaped: a message row's
-/// `mentions` field names their Records in the same order (T13, T61).
 pub fn linked_labels(body: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = body;
@@ -197,7 +173,6 @@ pub fn linked_labels(body: &str) -> Vec<String> {
     out
 }
 
-/// What taking an option writes (T60): "@" and the short name, else the title, else the id.
 pub fn inserted(slug: &str, head: &str, record: RecordId) -> String {
     if !slug.is_empty() {
         format!("@{slug}")

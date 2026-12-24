@@ -1,21 +1,3 @@
-//! A spatial workspace's World from its saved records (DW-9; the World's W-67; the split agreed
-//! with the Program): `Stage::world_install`, `world_change`, `world_remove` and the camera read
-//! back (`spatial_camera`), and what keeps such a World in step afterwards, once per spatial frame
-//! of a view that shows it ([`Stage::records_frame`]):
-//! - the rows that carry records are followed (their pids are the Program's, set with
-//!   `set_item_pid`): a light, a model or a cloud moves with its row;
-//! - each card's slab comes from its row (half extents, resolved pose, summary colour) and follows
-//!   it: a dense per-row record of what the slab was made from, so an unchanged row costs a compare;
-//! - model and cloud imports run on an `imports` worker, never on the Stage thread, once per asset
-//!   whatever the worlds that want it, and land through the Stage's mail;
-//! - so do a material's textures from local pictures, behind the gated path `material-texture`:
-//!   decoded (at most 8 MiB, at most 1,024 px a side) and written whole into an image of their own
-//!   on the worker, then named by the lowest free of the World's 64 texture slots (the albedo
-//!   effects take the highest, DW-31) and given back when no material names them;
-//! - terrain tiles are built on demand on the splat worker and enter when they land;
-//! - the colliders are rebuilt at most once a frame after static geometry changed, and Dynamics
-//!   gets their difference (DR-43).
-
 use super::{WorkerJob, WorldScene};
 use crate::host::Host;
 use crate::shell::placements::{Pose, Row, pl_flags};
@@ -37,56 +19,39 @@ use lince_world::world::{ObjectKind, World};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
-/// Tile jobs a spatial frame starts at most (each about 0.4 ms on the worker).
 const TILE_JOBS_PER_FRAME: usize = 8;
-/// Physics' tiles one heights job builds at most (each about 0.1 ms on the worker), one job a
-/// spatial frame (DW-16).
 const HEIGHTS_PER_JOB: usize = 16;
 
-/// The Program's World commands as messages (tests and the proof; the Program calls the methods
-/// from its extension, on the Stage thread).
 #[derive(Debug)]
 pub enum WorldCtl {
-    /// [`Stage::world_install`]; the world's index answers on `reply`.
     Install {
         workspace: u8,
         records: Box<WorkspaceRecords>,
         reply: Option<mpsc::Sender<usize>>,
     },
-    /// [`Stage::world_change`].
     Change {
         workspace: u8,
         change: Box<RecordChange>,
     },
-    /// [`Stage::world_remove`].
     Remove { workspace: u8 },
-    /// What world `world` holds ([`Stage::world_probe`]).
     Probe {
         world: usize,
         reply: mpsc::Sender<WorldProbe>,
     },
-    /// What spatial view `view`'s camera controller has done ([`Stage::camera_probe`]); with
-    /// `reset`, its measurements start again afterwards (a scenario's phases).
     Camera {
         view: u32,
         reset: bool,
         reply: mpsc::Sender<super::CameraProbe>,
     },
-    /// Spatial view `view`'s camera alone ([`Stage::spatial_camera`]: cheap, for a scenario that
-    /// steers by it).
     Pose {
         view: u32,
         reply: mpsc::Sender<Option<Camera>>,
     },
-    /// The prediction terms spatial view `view`'s governor kept (`LINCE_STAGE_GOVERNOR_LOG=1`).
     Terms {
         view: u32,
         reply: mpsc::Sender<Vec<super::FrameTerms>>,
     },
-    /// C9.6's check before edit mode ends (`Stage::spatial_may_leave_edit`, which shell's
-    /// `set_edit_mode(false)` asks): whether it may end, the cameras inside geometry moved clear.
     MayLeaveEdit { reply: mpsc::Sender<bool> },
-    /// [`Stage::show_effect`] (F5, DW-28): its statistics answer on `reply`.
     ShowEffect {
         view: u32,
         item: lince_wire::ItemId,
@@ -94,20 +59,15 @@ pub enum WorldCtl {
         cadence: super::Cadence,
         reply: Option<mpsc::Sender<Option<Arc<super::EffectStats>>>>,
     },
-    /// [`Stage::set_effect_source`]: an edited program, checked while the shown one runs (R33).
     EffectSource {
         view: u32,
         item: lince_wire::ItemId,
         source: String,
     },
-    /// [`Stage::hide_effect`].
     HideEffect { view: u32, item: lince_wire::ItemId },
-    /// What the effects have done ([`Stage::effects_probe`]).
     Effects {
         reply: mpsc::Sender<super::EffectsProbe>,
     },
-    /// [`Stage::show_effect_readback`] (frozen) and then [`Stage::effect_readback`]: the last
-    /// pixels read answer on `reply`.
     Readback {
         item: lince_wire::ItemId,
         source: String,
@@ -117,76 +77,51 @@ pub enum WorldCtl {
     },
 }
 
-/// What a World holds, for tests and measurements.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WorldProbe {
     pub slabs: usize,
     pub models: usize,
     pub tiles: usize,
     pub splat_frames: usize,
-    /// The enabled lights' positions.
     pub lights: Vec<[f64; 3]>,
     pub materials: usize,
     pub ambient: [f32; 3],
     pub colliders_version: u64,
     pub collider_boxes: usize,
     pub collider_meshes: usize,
-    /// Imports asked for and not landed yet, across the Stage.
     pub imports_pending: usize,
-    /// The world's clouds handed to its splat pass.
     pub clouds: usize,
-    /// How long the last install took on the Stage thread, ns.
     pub install_ns: u64,
-    /// The last spatial frame's records pass (rows, slabs, terrain, colliders), ns, and the longest.
     pub frame_ns: u64,
     pub frame_ns_max: u64,
-    /// The longest import on the imports worker so far, ns.
     pub longest_import_ns: u64,
-    /// The longest colliders' build, statics sync and import landing on the Stage thread, ns.
     pub colliders_ns_max: u64,
     pub statics_ns_max: u64,
     pub landing_ns_max: u64,
-    /// How many times its GPU buffers grew (DW-12), and the longest landing of them on the Stage
-    /// thread (new or grown: their sets and samplers; the memory is the 3D worker's, DW-26), ns.
     pub grows: u32,
     pub buffers_ns_max: u64,
-    /// What the 3D worker has made for every World (DW-26), across the Stage.
     pub memory: super::MemoryStats,
-    /// Bytes of device memory it holds: its buffers, its clouds', its views' order buffers.
     pub gpu_bytes: u64,
-    /// GPU objects retired across the Stage and not yet dropped.
     pub retired: usize,
-    /// Imported assets the Stage holds (shared by every world), and the bytes of their data.
     pub assets: usize,
     pub asset_bytes: u64,
-    /// Terrain tiles drawn from a field that has changed under them since, tiles field changes
-    /// made stale so far, and tiles that landed and entered so far (W-69).
     pub tiles_stale: usize,
     pub tiles_restaled: u64,
     pub tiles_built: u64,
-    /// Physics' tiles held (DW-16), those of them a field change has reached since they were
-    /// built, the statics the World's first Dynamics world holds and the colliders' version they
-    /// were last brought to.
     pub physics_tiles: usize,
     pub physics_stale: usize,
     pub statics: usize,
     pub statics_version: u64,
-    /// Its clouds' layers in flat views: (view, cloud, the placement's row) (DW-23).
     pub flat_layers: Vec<(u32, usize, u32)>,
-    /// Layers of its shadow maps, and the maps drawn so far (DW-24).
     pub shadow_layers: usize,
     pub shadow_redraws: u64,
 }
 
-/// A physics tile's field version and heights (DW-16).
 type PhysicsTile = (u64, Arc<[f32]>);
 
-/// Per row of the placement table, for a world built from records: what its slab was made from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct RowSeen {
-    /// The pass that last saw the row among the workspace's.
     pass: u32,
-    /// A row that carries a record (a light, a model, a cloud, a terrain effect): no slab.
     record: bool,
     made: bool,
     pose: Pose,
@@ -207,52 +142,35 @@ impl Default for RowSeen {
     }
 }
 
-/// What a World built from a workspace's records keeps beside it.
 pub(crate) struct FromRecords {
     pub(crate) workspace: u8,
     pub(crate) sync: WorldSync,
-    /// Each record placement's row, as last found by its pid; the placement count then.
     rows: HashMap<Pid, Row>,
     rows_scanned: u32,
     seen: Vec<RowSeen>,
     pass: u32,
-    /// The terrain's tiles, the field the tile jobs read, the tiles being built (each with the
-    /// field version its job reads).
     terrain: Terrain,
     field: Arc<Field>,
     building: HashMap<(i32, i32), u64>,
-    /// Tiles a field change made stale, and tiles that landed and entered (measurements, W-69).
     tiles_restaled: u64,
     tiles_built: u64,
-    /// Physics' tiles (DW-16): each tile the field reaches, its heights and the field version they
-    /// were built from, whatever the views look at; those being built; whether some may be
-    /// missing or stale (a pass over the candidates is due).
     physics: HashMap<(i32, i32), PhysicsTile>,
     physics_building: HashMap<(i32, i32), u64>,
     physics_due: bool,
-    /// The field changed since the tiles were made: re-tiled at the next frame.
     terrain_due: bool,
     colliders_due: bool,
     colliders_version: u64,
-    /// The time the terrain's demand counts from.
     epoch: Ns,
     install_ns: u64,
     frame_ns: u64,
     frame_ns_max: u64,
-    /// The longest colliders' build, Dynamics' statics sync and import landing on the Stage
-    /// thread, ns (measurements).
     colliders_ns_max: u64,
     statics_ns_max: u64,
     landing_ns_max: u64,
-    /// The textures of its materials (gated, `material-texture`): each its World's texture slot
-    /// and the image that slot names, kept here until no material names it.
     textures: HashMap<String, (u32, Arc<crate::gpu::ImageTexture>)>,
 }
 
 impl FromRecords {
-    /// Physics' next heights job while tiles are missing or stale (DW-16): up to
-    /// [`HEIGHTS_PER_JOB`] tiles nearest `near` (the cards are where the user looks); none once a
-    /// pass finds every tile current or on its way (a refused landing makes a pass due again).
     fn physics_job(&mut self, world: usize, near: DVec3) -> Option<WorkerJob> {
         if !self.physics_due {
             return None;
@@ -289,14 +207,10 @@ impl FromRecords {
         })
     }
 
-    /// The ground-hole window around camera position `cam` (W-31): one bit per drawn tile, and the
-    /// window's parameters for the view block.
     pub(super) fn holes(&self, cam: DVec3) -> ([u32; lince_world::gpu::HOLE_WORDS], [f32; 4]) {
         self.terrain.holes(cam)
     }
 
-    /// Gives static set `set` the arcs of this World's model meshes and terrain tiles, made at
-    /// import and on the tile jobs (DW-15).
     pub(super) fn seed(&self, set: &mut crate::scene::statics::StaticSet, meshes: &Meshes) {
         for (mesh, (vertices, triangles)) in self.sync.model_collision() {
             set.seed_mesh(meshes, mesh, vertices.clone(), triangles.clone());
@@ -309,10 +223,6 @@ impl FromRecords {
         ));
     }
 
-    /// What a world's buffers will hold, as far as its records tell (DW-20), given what they hold
-    /// now (`now`: vertices, indices, objects, materials): every tile the field reaches that is not
-    /// drawn yet adds its 65 × 65 vertices and its object, and the shared stitched index sets come
-    /// with the first tile. Models add what they bring when they land.
     pub(super) fn expected_needs(&self, meshes: &Meshes, now: [u64; 4]) -> [u64; 4] {
         use lince_world::terrain::{GRID, STITCHED_INDICES_MAX};
         let missing = self
@@ -333,7 +243,6 @@ impl FromRecords {
         ]
     }
 
-    /// The row of placement `pid`, as last found (a model's placement, which picking selects).
     pub(super) fn row_of(&self, pid: Pid) -> Option<Row> {
         self.rows.get(&pid).copied()
     }
@@ -344,28 +253,21 @@ impl FromRecords {
     }
 }
 
-/// An import's result.
 pub(crate) enum Imported {
     Model(Arc<ModelAsset>),
     Cloud(Arc<SplatCloud>),
-    /// A material's texture, written whole (gated, `material-texture`).
     Texture(crate::gpu::ImageTexture),
 }
 
-/// The largest picture file a material's texture is decoded from (the old limit).
 pub const TEXTURE_FILE_BYTES: u64 = 8 * 1024 * 1024;
-/// The longest side of a material's texture (the old `MAX_TEXTURE_SIDE`): a larger picture is
-/// made smaller to fit.
 pub const TEXTURE_SIDE: u32 = 1024;
 
-/// What the imports worker made of an asset.
 pub(crate) struct ImportDone {
     id: String,
     result: Result<Imported, String>,
     elapsed_ns: u64,
 }
 
-/// The imports worker: one asset at a time, never awaited.
 pub(crate) struct ImportWorker {
     tx: Option<mpsc::Sender<AssetWanted>>,
     rx: Receiver<ImportDone>,
@@ -381,16 +283,13 @@ impl Drop for ImportWorker {
     }
 }
 
-/// Imported assets by id, shared by every world that shows them, and the imports under way.
 #[derive(Default)]
 pub(crate) struct Assets {
     models: HashMap<String, Arc<ModelAsset>>,
     clouds: HashMap<String, Arc<SplatCloud>>,
-    /// Materials' textures (gated, `material-texture`), shared by the worlds that name them.
     textures: HashMap<String, Arc<crate::gpu::ImageTexture>>,
     importing: HashSet<String>,
     worker: Option<ImportWorker>,
-    /// The longest import so far, ns (measurements).
     pub(crate) longest_import_ns: u64,
 }
 
@@ -399,8 +298,6 @@ impl Assets {
         self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
     }
 
-    /// Imported clouds and models nothing holds any more — no world's cloud, no world's model, no
-    /// job — are dropped (DW-13): one asked for again is imported again. How many went.
     pub(crate) fn release_unused(&mut self) -> usize {
         let before = self.models.len() + self.clouds.len() + self.textures.len();
         self.models.retain(|_, m| Arc::strong_count(m) > 1);
@@ -409,7 +306,6 @@ impl Assets {
         before - self.models.len() - self.clouds.len() - self.textures.len()
     }
 
-    /// Imported assets held, and the bytes of their data (a cloud's file, a model's meshes).
     fn held(&self) -> (usize, u64) {
         let models: u64 = self
             .models
@@ -447,8 +343,6 @@ fn import_worker(
     }
 }
 
-/// Reads and builds one asset: a glTF or GLB model with its detail chain and BVH, or a PLY or
-/// `.gcloud` cloud with its octree (W-40, W-43, W-50), or a material's texture (gated).
 fn import(w: &AssetWanted, gpu: Option<&crate::gpu::Gpu>) -> Result<Imported, String> {
     let path = asset_source(&w.dir, w.kind)
         .ok_or_else(|| format!("no source file in {}", w.dir.display()))?;
@@ -483,8 +377,6 @@ fn import(w: &AssetWanted, gpu: Option<&crate::gpu::Gpu>) -> Result<Imported, St
     }
 }
 
-/// A material's picture file as sRGB RGBA8 pixels at most [`TEXTURE_SIDE`] a side: a PNG, JPEG
-/// or WebP of at most [`TEXTURE_FILE_BYTES`] (the old `textures::decode`).
 pub fn decode_texture(path: &std::path::Path) -> Result<(Vec<u8>, u32, u32), String> {
     use std::io::Read;
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -524,7 +416,6 @@ pub fn decode_texture(path: &std::path::Path) -> Result<(Vec<u8>, u32, u32), Str
     Ok((pixels.into_raw(), width, height))
 }
 
-/// Where a row's placement stands.
 fn placed(p: &Pose) -> Placed {
     Placed {
         pos: DVec3::new(p.pos[0], p.pos[1], p.pos[2]),
@@ -542,8 +433,6 @@ fn quat(r: [f32; 4]) -> Quat {
     }
 }
 
-/// A card's body from its row: half extents times its scale, its summary colour as the tint (the
-/// literal's red is in the low byte, as the World's tint; no colour, no tint).
 fn slab_face(pose: &Pose, half: [f32; 3], colour: u32) -> SlabFace {
     let s = pose.scale;
     SlabFace {
@@ -559,11 +448,6 @@ fn slab_face(pose: &Pose, half: [f32; 3], colour: u32) -> SlabFace {
 }
 
 impl<H: Host> Stage<H> {
-    /// Installs (or replaces) the World of spatial workspace `workspace` from its saved records
-    /// (W-67): lighting, materials, each placement's record at its row (the Program maps saved
-    /// placements to rows with `set_item_pid`; a record whose row is not there yet is made when it
-    /// appears), and each card's slab from its row. Models and clouds are imported on the imports
-    /// worker and appear when they land. Returns the world's index, for `set_spatial`.
     pub fn world_install(&mut self, workspace: u8, records: WorkspaceRecords) -> usize {
         let t0 = now_ns();
         let mut world = World::new();
@@ -627,7 +511,6 @@ impl<H: Host> Stage<H> {
         k
     }
 
-    /// Applies one change of a spatial workspace's records (W-67): only what it touches changes.
     pub fn world_change(&mut self, workspace: u8, change: RecordChange) {
         let Some(k) = self.records_world(workspace) else {
             return;
@@ -690,10 +573,6 @@ impl<H: Host> Stage<H> {
         self.spatial.assets.release_unused();
     }
 
-    /// The task reading of the element light placement `placement` of spatial workspace
-    /// `workspace` is attached to (`None`: none), from the Program: a light whose driver is not
-    /// the constant one shines its intensity times its driver's strength (the old "Next light
-    /// driver"). Only a light's intensity changes, as any light change does.
     pub fn world_light_reading(
         &mut self,
         workspace: u8,
@@ -716,8 +595,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Textures no material of world `k` names any more: their slots name nothing, their images
-    /// go past the frames that may sample them.
     fn free_textures(&mut self, k: usize) {
         let serial = self.serial;
         let freed = match self
@@ -743,8 +620,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Texture `id` landed: named by the lowest free texture slot of world `k` and sampled by every
-    /// material that names it, if one still does (gated, `material-texture`).
     fn land_texture(&mut self, k: usize, id: &str, tex: Arc<crate::gpu::ImageTexture>) {
         let waits = self
             .spatial
@@ -795,19 +670,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A mesh effect's geometry as the body of `placement`'s card in the World of spatial
-    /// workspace `workspace`, in place of the box behind its face (render's DR-104; the old
-    /// `description/shader/spatial/{instances,lighting}.rs`): the World's passes light it and
-    /// let it cast and take shadows like any body. `None` gives the box back. Whether it was
-    /// taken: `false` without the gate, for a workspace with no World, and for a geometry outside
-    /// the limits (`lince_world::effect::mesh::mesh_data`: at most 4,096 vertices and 12,288
-    /// indices, every index a vertex).
-    ///
-    /// **Gated** (`lince_wire::unvalidated`, path `mesh-effect`): new vertex data in the World's
-    /// mesh arena, never compiled or run — validate on lavapipe (validation and GPU-assisted
-    /// validation) before first real-GPU use. No shader, pass or pipeline is new: the mesh goes
-    /// through `Meshes::add` and the staged uploads like a model's, and the one it replaces
-    /// leaves the arena by the frame serial like a removed model's.
     pub fn set_effect_mesh(
         &mut self,
         workspace: u8,
@@ -852,8 +714,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Whether `placement`'s card has a mesh effect's geometry for a body in the World of
-    /// `workspace` ([`Stage::set_effect_mesh`]): a World installed again has none.
     pub fn has_effect_mesh(&self, workspace: u8, placement: Pid) -> bool {
         self.records_world(workspace)
             .and_then(|k| self.spatial.worlds.get(k))
@@ -861,14 +721,11 @@ impl<H: Host> Stage<H> {
             .is_some_and(|rec| rec.sync.has_slab_mesh(placement))
     }
 
-    /// The Stage workspace of `item`'s placement, while the item has a row.
     pub fn item_workspace(&self, item: lince_wire::ItemId) -> Option<u8> {
         let row = self.item_row(item)?;
         self.shell.placements.workspace.get(row as usize).copied()
     }
 
-    /// Removes the World of a spatial workspace (purged, or no longer spatial): its index stays
-    /// valid, with an empty World, so no view's index moves.
     pub fn world_remove(&mut self, workspace: u8) {
         if let Some(k) = self.records_world(workspace) {
             self.replace_world(k, World::new(), Meshes::default());
@@ -876,13 +733,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The camera of a spatial view (for the Program to save it, with
-    /// `lince_world::records::camera_record`).
     pub fn spatial_camera(&self, view: u32) -> Option<Camera> {
         self.spatial.view(view).map(|s| s.camera)
     }
 
-    /// What world `world` holds.
     pub fn world_probe(&self, world: usize) -> Option<WorldProbe> {
         let scene = self.spatial.worlds.get(world)?;
         let count = |f: &dyn Fn(ObjectKind) -> bool| {
@@ -1030,8 +884,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Once per spatial frame of a view showing world `k` (before its cull): the rows followed,
-    /// the slabs, the terrain's tiles for camera `cam`, the colliders.
     pub(super) fn records_frame(&mut self, k: usize, cam: &Camera, now: Ns) {
         if self
             .spatial
@@ -1056,7 +908,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The world built from `workspace`'s records, if any.
     pub(super) fn records_world(&self, workspace: u8) -> Option<usize> {
         self.spatial
             .worlds
@@ -1064,12 +915,6 @@ impl<H: Host> Stage<H> {
             .position(|w| w.records.as_ref().is_some_and(|r| r.workspace == workspace))
     }
 
-    /// The World of spatial workspace `workspace` and the slot of its material `material` (the
-    /// record's pid), for `show_effect_on_material` and `hide_material_effect` (F5's albedo rule,
-    /// the Program's P-85). `None` for a flat workspace — one that has no World, or shows flat
-    /// now while its World is kept for the way back — and for a material it does not have.
-    /// A removed material's slot is the next material's: whoever shows an effect on a slot asks
-    /// again after every change of the workspace's records.
     pub fn world_material(&self, workspace: u8, material: Pid) -> Option<(usize, u16)> {
         let k = self.records_world(workspace)?;
         self.shell
@@ -1085,7 +930,6 @@ impl<H: Host> Stage<H> {
         Some((k, slot))
     }
 
-    /// The rows of `workspace` that show the placements `pids` (one pass over its rows).
     fn rows_of_pids(&self, workspace: u8, pids: impl Iterator<Item = Pid>) -> HashMap<Pid, Row> {
         let wanted: HashSet<Pid> = pids.collect();
         let mut out = HashMap::new();
@@ -1105,9 +949,6 @@ impl<H: Host> Stage<H> {
         out
     }
 
-    /// Replaces world `k`'s contents: the old World's GPU objects go once the frames that may use
-    /// them have completed, and the views showing it draw everything again. Dynamics keeps what it
-    /// had until the new World's statics replace it (the same set, diffed).
     fn replace_world(&mut self, k: usize, world: World, meshes: Meshes) {
         let serial = self.serial;
         let Some(slot) = self.spatial.worlds.get_mut(k) else {
@@ -1131,7 +972,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Every output showing world `k` composes again.
     pub(super) fn damage_world(&mut self, k: usize) {
         let views: Vec<u32> = self
             .spatial
@@ -1148,8 +988,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The rows that carry records followed, and each card's slab made, moved or removed with its
-    /// row: one pass over the workspace's rows, an unchanged row a compare.
     fn follow_rows(&mut self, k: usize) {
         let serial = self.serial;
         let Some(workspace) = self
@@ -1275,8 +1113,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The terrain: re-tiled when its field changed; the tiles camera `cam` wants built on the
-    /// splat worker (a few a frame, nearest first); those nobody asked for in 2 s released.
     fn terrain_frame(&mut self, k: usize, cam: &Camera, now: Ns) {
         let serial = self.serial;
         let mut jobs = Vec::new();
@@ -1349,8 +1185,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A terrain tile built on the worker: it enters world `k`, replacing the tile drawn there, if
-    /// no change of the field has reached it since its job started (W-69).
     pub(super) fn tile_landed(&mut self, k: usize, key: (i32, i32), version: u64, tile: Tile) {
         let (now, serial) = (now_ns(), self.serial);
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
@@ -1381,9 +1215,6 @@ impl<H: Host> Stage<H> {
         self.landed_in(k, now);
     }
 
-    /// Physics' heights built on the worker (DW-16): each enters world `k`'s physics tiles if no
-    /// change of the field has reached it since its job started and an effect still reaches it;
-    /// Dynamics gets them with the next colliders' version.
     pub(super) fn heights_landed(
         &mut self,
         k: usize,
@@ -1438,8 +1269,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The colliders of world `k` rebuilt after static geometry changed (at most once a frame),
-    /// and Dynamics brought to them (DR-43: only the difference goes).
     fn refresh_colliders(&mut self, k: usize) {
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return;
@@ -1479,7 +1308,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Notes how long a landing took on the Stage thread (measurements).
     fn landed_in(&mut self, k: usize, t0: Ns) {
         let ns = now_ns().saturating_sub(t0);
         if let Some(rec) = self
@@ -1492,8 +1320,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The imports world `k`'s records asked for: landed at once from the shared assets, or sent
-    /// to the imports worker (once per asset id).
     fn request_imports(&mut self, k: usize) {
         let wanted = match self
             .spatial
@@ -1586,8 +1412,6 @@ impl<H: Host> Stage<H> {
         self.damage_flat_views_of(k);
     }
 
-    /// Damages the flat views that show world `k`'s workspace (records Worlds only), so that their
-    /// next compose takes a cloud that landed or left (DW-23).
     pub(super) fn damage_flat_views_of(&mut self, k: usize) {
         let Some(ws) = self
             .spatial
@@ -1614,8 +1438,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The imports worker's results: each lands in every world waiting for it. Returns whether
-    /// anything arrived.
     pub(super) fn on_import_results(&mut self) -> bool {
         let mut done = Vec::new();
         if let Some(w) = self.spatial.assets.worker.as_mut() {
@@ -1685,7 +1507,6 @@ impl<H: Host> Stage<H> {
 mod tests {
     use super::*;
 
-    /// A scratch folder of this test's own under the system's temporary folder.
     fn scratch(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("lince-stage-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1693,8 +1514,6 @@ mod tests {
         dir
     }
 
-    /// The old texture rules: a large picture made 1,024 px at most, its colour kept; a file that
-    /// is not a picture, a folder and a file over 8 MiB refused.
     #[test]
     fn a_texture_is_decoded_at_most_1024_px_and_other_files_are_refused() {
         let dir = scratch("texture");

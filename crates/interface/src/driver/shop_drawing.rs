@@ -37,7 +37,6 @@ pub fn declare(
     true
 }
 const DEFAULT: &str = "plate-edge@1 10 10 70 90 0.2 0.3";
-/// One planar linear dimension: its source feature, its edge, its length and its deviations, mm.
 pub(crate) struct Dimension<'a> {
     pub(crate) feature: &'a str,
     pub(crate) endpoints: [f64; 4],
@@ -45,7 +44,6 @@ pub(crate) struct Dimension<'a> {
     pub(crate) minus: f64,
     pub(crate) plus: f64,
 }
-/// Read `feature@revision x1 y1 x2 y2 minus plus`, refusing anything else.
 pub(crate) fn dimension(source: &str) -> Result<Dimension<'_>, String> {
     let mut words = source.split_whitespace();
     let feature = words.next().ok_or("missing source feature")?;
@@ -102,7 +100,6 @@ fn reopen(svg: &str) -> Result<String, String> {
     }
     Ok(s.into())
 }
-/// A dimension as a builder reads it.
 pub(crate) fn describe(s: &str) -> Result<String, String> {
     let d = dimension(s)?;
     Ok(format!(

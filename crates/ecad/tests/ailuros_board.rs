@@ -1,5 +1,3 @@
-//! Ailuros 11 and 12: physical islands across layer spans, shorts across differently named nets,
-//! the assembly frame and measured path compilation.
 use lince_ecad::{
     Copper, Document, Pin, Point, Shape, Side,
     prototype::divider_board,
@@ -24,7 +22,6 @@ fn limits() -> Limits {
         edge: 300_000,
     }
 }
-/// The pin sets of each island that holds terminals, in island order.
 fn island_pins(design: &lince_ecad::Design, layers: &Layers) -> Vec<BTreeSet<Pin>> {
     islands(design, layers)
         .into_iter()
@@ -42,8 +39,6 @@ fn island_pins(design: &lince_ecad::Design, layers: &Layers) -> Vec<BTreeSet<Pin
         .collect()
 }
 
-/// `board_from_sheet`: the three terminal groups are reconstructed from copper contact alone;
-/// deleting the SENSE via isolates a contact and restoring it joins the two faces again.
 #[test]
 fn board_from_sheet_islands() {
     let mut doc = divider_board().expect("the routed divider");
@@ -99,8 +94,6 @@ fn board_from_sheet_islands() {
     );
 }
 
-/// A short across differently named nets is a fact about copper: one island carrying two nets,
-/// reported with both names and the touching objects.
 #[test]
 fn bridging_sense_to_ret_is_a_cross_net_short() {
     let mut doc = divider_board().unwrap();
@@ -152,8 +145,6 @@ fn bridging_sense_to_ret_is_a_cross_net_short() {
     assert!(!report.passes(&doc, limits()));
 }
 
-/// Beyond two layers: a declared span decides what a via reaches. The same board on a four-layer
-/// stack, with the via spanning only the two upper layers, leaves the bottom copper separate.
 #[test]
 fn layer_spans_decide_what_a_via_reaches() {
     let doc = divider_board().unwrap();
@@ -183,8 +174,6 @@ fn layer_spans_decide_what_a_via_reaches() {
     );
 }
 
-/// `board_frames`: the PCB top view maps into the right-handed assembly frame exactly once, for
-/// all seven pads, the square first pad, the via and the attachment frame.
 #[test]
 fn board_frames() {
     let mut doc = divider_board().unwrap();
@@ -249,8 +238,6 @@ fn board_frames() {
     );
 }
 
-/// A copper object keeps the identity the writer stores while it is edited, and a newly authored
-/// object takes a fresh one.
 #[test]
 fn copper_identities_survive_an_edit() {
     let mut doc = divider_board().unwrap();
@@ -305,9 +292,6 @@ fn copper_identities_survive_an_edit() {
     assert_ne!(Some(fresh), kept, "a newly authored object gets a fresh one");
 }
 
-/// `power_path`: measured contacts and cables compile first, each modeled segment supplies one
-/// resistance, replacing an estimate reports its removal from both calculations, and the losses
-/// land by location.
 #[test]
 fn power_path() {
     let sheet = lince_ecad::prototype::divider_sheet().unwrap();
@@ -425,8 +409,6 @@ fn power_path() {
     );
 }
 
-/// Reopening the card keeps every identity: the saved revision carries the typed geometry, the
-/// free transforms and the copper identities.
 #[test]
 fn the_card_reopens_unchanged() {
     let doc = divider_board().unwrap();
@@ -448,12 +430,10 @@ fn the_card_reopens_unchanged() {
 }
 
 
-/// The reference package of the worked example.
 fn divider_package() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../institute/trails/final/ailuros/examples/Divider.ailuros")
 }
-/// `electronics/divider.kicad_pcb` straight out of the reference zip.
 fn reference_board() -> Vec<u8> {
     use std::io::Read;
     let path = divider_package();
@@ -468,7 +448,6 @@ fn reference_board() -> Vec<u8> {
     entry.read_to_end(&mut bytes).expect("read the board");
     bytes
 }
-/// The placement UUID of a reference designator on the reference board.
 fn placement_uuid(board: &lince_ecad::kicad::board::BoardFile, reference: &str) -> String {
     board
         .placements()
@@ -478,7 +457,6 @@ fn placement_uuid(board: &lince_ecad::kicad::board::BoardFile, reference: &str) 
         .uuid
         .clone()
 }
-/// Apply one change to the board bytes and return the new bytes.
 fn write_board(
     bytes: &[u8],
     uuid: &str,
@@ -502,7 +480,6 @@ fn write_board(
     )?;
     Ok(staged.bytes["divider.kicad_pcb"].clone())
 }
-/// Net name to the `Reference.Pad` names the board declares on its pads.
 fn declared_groups(
     board: &lince_ecad::kicad::board::BoardFile,
 ) -> std::collections::BTreeMap<String, BTreeSet<String>> {
@@ -519,10 +496,6 @@ fn declared_groups(
     groups
 }
 
-/// Flipping a placement is a transform of what KiCad already stores, not a guess: every local
-/// y changes sign, every layer becomes the one facing the other way, the placement angle is
-/// negated and the drill is untouched. Flipping twice returns the reference board byte for
-/// byte, and the three terminal groups the board declares survive a single flip.
 #[test]
 fn flipping_r1_mirrors_the_stored_placement_and_returns() {
     use lince_ecad::kicad::Side as KiSide;
@@ -624,11 +597,6 @@ fn flipping_r1_mirrors_the_stored_placement_and_returns() {
 }
 
 
-/// A board whose one surface placement carries a custom pad: a 1 mm square anchor at (10, 10) mm
-/// with a finger drawn as a primitive polygon that reaches 2.5 mm past the anchor's right edge,
-/// and a track of another net starting exactly where that finger ends. This is how KiCad writes a
-/// custom pad: `(size ...)` describes the anchor alone and the copper is the anchor together with
-/// its `(primitives ...)`. `@PRIMITIVES@` is filled in by each case below.
 const FINGER_BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
   (general (thickness 1.6)) (paper "A4")
   (layers
@@ -648,10 +616,8 @@ const FINGER_BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
     (layer "Edge.Cuts") (uuid "3c1f0e22-0000-4000-8000-000000000330")))
 "#;
 
-/// The finger: a filled polygon from 0.5 mm to 3 mm along the pad's own x axis, 0.5 mm tall.
 const FINGER: &str = r#"(primitives (gr_poly (pts (xy 0.5 -0.25) (xy 3 -0.25) (xy 3 0.25) (xy 0.5 0.25)) (width 0) (fill yes)))"#;
 
-/// The copper partition of that board, with `primitives` written into the custom pad.
 fn finger_islands(primitives: &str) -> Vec<lince_ecad::kicad::board::Island> {
     use lince_ecad::kicad::board::BoardFile;
     let bytes = FINGER_BOARD.replace("@PRIMITIVES@", primitives);
@@ -661,12 +627,6 @@ fn finger_islands(primitives: &str) -> Vec<lince_ecad::kicad::board::Island> {
         .unwrap_or_else(|why| panic!("the copper partitions: {why}"))
 }
 
-/// A custom pad's copper is its anchor shape together with the primitives it draws. Modelling it
-/// as the anchor rectangle alone understates it, and an understatement is the direction that
-/// misses a short: here a track of another net touches the pad's finger 2.5 mm beyond the anchor,
-/// so the two are one island carrying two net names. With the primitives dropped — which is the
-/// anchor-only model — the same board shows two islands, each with one name, and the short is
-/// invisible. That silence is the defect; the short is the correct report.
 #[test]
 fn a_custom_pad_carries_its_primitives_as_well_as_its_anchor() {
     use lince_ecad::kicad::board::{ItemRef, PadRef};
@@ -715,14 +675,8 @@ fn a_custom_pad_carries_its_primitives_as_well_as_its_anchor() {
 }
 
 
-/// The curve the finger board can be built from instead of its polygon: a cubic Bézier in the
-/// pad's own frame, from the pad origin out to (3, 0) mm with both control points a millimetre
-/// below the chord, so it bulges to (1.5, -0.75) mm at its midpoint and comes back to meet the
-/// track exactly where the finger did. KiCad writes a `gr_curve` as four `(xy ...)` points —
-/// start, first control, second control, end — which is the order this codec reads them in.
 const CURVE: &str = r#"(primitives (gr_curve (pts (xy 0 0) (xy 1 -1) (xy 2 -1) (xy 3 0)) (width 0.25)))"#;
 
-/// A point of a cubic Bézier at parameter `t`, in nanometres, from its four control points.
 fn bezier_at(control: &[Point; 4], t: f64) -> [f64; 2] {
     let u = 1. - t;
     std::array::from_fn(|k| {
@@ -733,7 +687,6 @@ fn bezier_at(control: &[Point; 4], t: f64) -> [f64; 2] {
     })
 }
 
-/// The distance from `p` to the nearest point of a polyline, in nanometres.
 fn gap_to_polyline(polyline: &[Point], p: [f64; 2]) -> f64 {
     polyline
         .windows(2)
@@ -752,14 +705,6 @@ fn gap_to_polyline(polyline: &[Point], p: [f64; 2]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-/// A custom pad built from a `gr_curve` is flattened, not refused. The flattening is recursive
-/// subdivision against the exact `(3/4) max(|A|, |C|)` bound on how far a cubic strays from its
-/// own chord, so every chord of the polyline is within `CURVE_TOLERANCE` of the curve — checked
-/// here at the curve's midpoint, which is where this curve strays furthest, and along its whole
-/// length. The pad is then swept chord by chord with each capsule inflated by half that chord's
-/// length, exactly as an arc's polyline is, so the modelled copper contains the curve and the
-/// track that meets only the curve's far end is the short it is. What this codec still cannot
-/// interpret is still refused by name rather than guessed at.
 #[test]
 fn a_custom_pad_built_from_a_gr_curve_reconstructs_within_its_stated_tolerance() {
     use lince_ecad::kicad::board::{
@@ -847,11 +792,6 @@ fn a_custom_pad_built_from_a_gr_curve_reconstructs_within_its_stated_tolerance()
     );
 }
 
-/// A board whose one custom pad carries a 1 mm square `(size ...)` at (10, 10) mm and a track of
-/// another net that runs away diagonally from (10.53, 10.53) mm. That track clears a 0.5 mm disc
-/// about the pad centre by 0.2 mm and passes 0.042 mm from the corner of the inscribed 1 mm
-/// square, so the anchor shape the pad names decides whether the two touch at all.
-/// `@ANCHOR@` is filled in by each case below.
 const ANCHOR_BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
   (general (thickness 1.6)) (paper "A4")
   (layers
@@ -872,7 +812,6 @@ const ANCHOR_BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
     (layer "Edge.Cuts") (uuid "3c1f0e22-0000-4000-8000-000000000430")))
 "#;
 
-/// The copper partition of that board with `anchor` written into the custom pad's options.
 fn anchor_islands(anchor: &str) -> Vec<lince_ecad::kicad::board::Island> {
     use lince_ecad::kicad::board::BoardFile;
     let bytes = ANCHOR_BOARD.replace("@ANCHOR@", anchor);
@@ -882,11 +821,6 @@ fn anchor_islands(anchor: &str) -> Vec<lince_ecad::kicad::board::Island> {
         .unwrap_or_else(|why| panic!("the copper partitions: {why}"))
 }
 
-/// A custom pad's anchor is the shape its `(options (anchor ...))` names. `circle` is a disc of
-/// the pad's size, which is exact: a track that clears the disc is not a short. `rect` is the
-/// rectangle of that size, and the same track touches its corner, which is. An anchor spelling
-/// this codec cannot read keeps the rectangle, which contains either anchor, so an unreadable
-/// anchor over-states the pad and can only report a touch early — never miss one.
 #[test]
 fn a_circular_anchor_is_modelled_as_a_disc_and_an_unread_one_over_states() {
     use lince_ecad::kicad::board::{ItemRef, PadRef};
@@ -932,9 +866,6 @@ fn a_circular_anchor_is_modelled_as_a_disc_and_an_unread_one_over_states() {
     }
 }
 
-/// A track start moves with its part (Divider, "Move J1 to (11, 5) and move its three track starts
-/// with it"): `MoveSegment` rewrites both ends of one segment and keeps its identity, width, layer
-/// and net, the reopened board says so, and a target that is not a segment is refused by name.
 #[test]
 fn a_moved_segment_keeps_its_identity_width_layer_and_net() {
     use lince_ecad::kicad::board::BoardFile;
@@ -992,8 +923,6 @@ fn a_moved_segment_keeps_its_identity_width_layer_and_net() {
 }
 
 
-/// A kept library footprint with more than pads: a courtyard, a fab outline, a hidden datasheet
-/// property and an identity on every item, as KiCad 10 writes them.
 const KEPT: &str = r#"(footprint "R_Kept" (version 20260206) (generator "lince")
   (layer "F.Cu")
   (property "Reference" "REF**" (at 0 -2 0) (layer "F.SilkS")
@@ -1013,7 +942,6 @@ const KEPT: &str = r#"(footprint "R_Kept" (version 20260206) (generator "lince")
     (uuid "5d0c8a11-0000-4000-8000-000000000004")))
 "#;
 
-/// The reference board with `KEPT` placed once as R9 on `side` at (30, 15) mm, turned 90°.
 fn place_kept(
     side: lince_ecad::kicad::Side,
     uuid: &str,
@@ -1049,7 +977,6 @@ fn place_kept(
     Ok(staged.bytes["divider.kicad_pcb"].clone())
 }
 
-/// Every `(uuid ...)` a board's placement `uuid` holds inside it, its own excluded.
 fn nested_uuids(bytes: &[u8], uuid: &str) -> BTreeSet<String> {
     use lince_ecad::kicad::sexpr::Source;
     let source = Source::parse("divider.kicad_pcb", bytes).expect("source");
@@ -1069,10 +996,6 @@ fn nested_uuids(bytes: &[u8], uuid: &str) -> BTreeSet<String> {
     found
 }
 
-/// A library footprint placed on the board brings every item it holds, not its pads alone: the
-/// courtyard, the fab outline and the hidden datasheet survive the reopen, mirrored onto the back
-/// with the same flip a placement takes, every pad carries the net it was given, every nested
-/// identity is new and the same change always writes the same bytes.
 #[test]
 fn a_placed_library_footprint_keeps_its_courtyard_fab_outline_and_hidden_properties() {
     use lince_ecad::kicad::Side as Face;
@@ -1190,9 +1113,6 @@ fn a_placed_library_footprint_keeps_its_courtyard_fab_outline_and_hidden_propert
 }
 
 
-/// The divider's frame, worked out from the board text by hand: the 40 × 25 mm `gr_rect`, J1's
-/// three plated 1 mm holes, the SENSE via at (16, 7.54) mm through both layers, and the three
-/// placements, J1 on the front and both resistors on the back.
 #[test]
 fn the_divider_frame_shares_its_outline_holes_and_placements() {
     use lince_ecad::kicad::Side as Face;
@@ -1247,10 +1167,6 @@ fn the_divider_frame_shares_its_outline_holes_and_placements() {
     );
 }
 
-/// A board drawn the way a person draws one: four lines and a rounded corner in no particular
-/// order or direction, a round cutout, a rectangular cutout that a footprint turned 90° draws, a
-/// slotted pad in a part turned 30°, an unplated mounting hole and a via left inside the round
-/// cutout. `@LEFT@` is the left side, removed to open the outline.
 const DRAWN: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
   (general (thickness 1.6)) (paper "A4")
   (layers
@@ -1291,12 +1207,6 @@ const DRAWN: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
 const LEFT: &str = r#"(gr_line (start 0 0) (end 0 20) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
     (uuid "6e2b9d40-0000-4000-8000-000000000405"))"#;
 
-/// The outline is chained from its pieces whatever their order and direction, the rounded corner
-/// is part of it, every cutout is found — including the one a turned footprint draws — the slot
-/// sits where the 30° turn puts it, the mounting hole is unplated, and the via left inside the
-/// round cutout is named as off the board. Taking away one side opens the outline at the end
-/// nothing continues, and the design reader, which takes a plain rectangle only, refuses this
-/// outline by the same reading.
 #[test]
 fn a_drawn_outline_chains_its_arc_and_finds_its_cutouts_and_stray_holes() {
     use lince_ecad::kicad::board::{ARC_SEGMENTS, BoardFile};
@@ -1380,7 +1290,6 @@ fn a_drawn_outline_chains_its_arc_and_finds_its_cutouts_and_stray_holes() {
     );
 }
 
-/// The three consumers get the same geometry, without turning a back pad twice.
 #[test]
 fn finished_board_frames_and_stack() {
     use lince_ecad::{fabrication, fabrication_review, kicad::{

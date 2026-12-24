@@ -1,52 +1,8 @@
-//! The reviewed `ngspice` invocation (Ailuros 13 Circuits), and the deck this crate generates.
-//!
-//! One capability: `ngspice.batch`, exactly `ngspice -b <deck>`.
-//!
-//! **Control commands are generated locally. An imported control section is never executed.**
-//! That is the whole point of [`deck`] and [`refuses_imported_control`]. A `.cir` file a builder
-//! received, or one a Record publishes as a worked example, carries its own `.control … .endc`
-//! block; running it as written would run commands this crate never reviewed, including `shell`,
-//! `source` and `write`. So:
-//!
-//! - [`refuses_imported_control`] is the gate. It answers *why* a deck may not be run as
-//!   imported, and `None` only when the deck carries no control section at all.
-//! - [`deck`] is the replacement. It takes the element and model cards and a list of typed
-//!   [`Command`]s, and writes the title, the cards, a locally generated `.control` block and
-//!   `.end`. Any `.control`, `.endc`, `.end`, `.include`, `.inc`, `.lib` or `.option` line in the
-//!   supplied cards is dropped, and so is everything inside an imported control block: the only
-//!   commands in the generated deck are the ones this file wrote.
-//! - A [`Command::Print`] vector name that is not one bounded identifier is dropped. No caller
-//!   string becomes a control command, in the deck for the same reason none reaches `argv`.
-//! - The analyses a circuit study compares are typed commands too: a transient from rest
-//!   ([`Command::TranFromRest`]), one small-signal frequency ([`Command::AcAt`]), a noise band
-//!   ([`Command::Noise`]), a value of the last transient at one instant ([`Command::FindAt`]), a
-//!   copy of one vector under a name of its own ([`Command::Let`], so each analysis's answer can
-//!   be printed apart) and the solver's tolerances ([`Command::Accuracy`]). Each writes numbers it
-//!   formats itself and names that pass [`vector_name`]; anything else writes nothing.
-//!
-//! **Its output is standard output, and it now arrives.** The Record's invocation writes the
-//! `print` block to standard output; the confining shim captures that stream to a file in the
-//! tool's own working directory, and the launcher reads it back bounded by
-//! [`MAX_CAPTURE`](crate::launcher::MAX_CAPTURE). [`ngspice.batch`](BATCH) therefore declares
-//! `print.txt` as a capture-backed output
-//! ([`Adapter::from_stdout`](crate::tool::Adapter::from_stdout)): the text is written under that
-//! name, [`read_print`] must parse it before anything is adopted, and the values travel as
-//! diagnostics. **A capture past the cap is reported as truncated and never silently cut**, and a
-//! truncated capture is refused as a report rather than parsed — half a `print` block would read
-//! as a complete set of values with the rest missing.
-//!
-//! **No initialisation file is readable, by construction.** `ngspice`'s own share tree is
-//! deliberately absent from [`Adapter::runtime`](crate::tool::Adapter::runtime): that is where
-//! `spinit` lives, and granting it would run commands this crate never reviewed before the deck —
-//! exactly what this adapter refuses. The tool therefore reads its loader, its libraries and the
-//! deck, and nothing else.
-
 use std::collections::BTreeMap;
 
 use crate::limits::{Limits, Requirement};
 use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, supported};
 
-/// `ngspice -b <deck>`.
 pub const BATCH: Adapter = Adapter {
     id: "ngspice.batch",
     program: "ngspice",
@@ -81,15 +37,12 @@ pub const BATCH: Adapter = Adapter {
            result rather than parsed, and its share tree stays unreadable so no `spinit` runs",
 };
 
-/// The `print` block must be readable as values before anything is adopted: a run whose output
-/// holds no printed value produced no result, whatever it exited with.
 fn validate_print(name: &str, bytes: &[u8]) -> Result<(), String> {
     crate::tool::text(name, bytes)?;
     let body = std::str::from_utf8(bytes).map_err(|e| format!("{name} is not UTF-8: {e}"))?;
     read_print(body).map(|_| ())
 }
 
-/// One line per printed value, in name order.
 fn diagnose_print(name: &str, bytes: &[u8]) -> Vec<String> {
     let Ok(body) = std::str::from_utf8(bytes) else {
         return vec![format!("{name} is not readable text")];
@@ -103,24 +56,14 @@ fn diagnose_print(name: &str, bytes: &[u8]) -> Vec<String> {
     }
 }
 
-/// One control command this crate generates. There is no variant for arbitrary text.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// The operating point.
     Op,
-    /// A transient run, in seconds.
     Tran { step_s: f64, stop_s: f64 },
-    /// Print these vectors. A name that is not one bounded identifier is dropped.
     Print(Vec<String>),
-    /// Leave, so batch mode does not wait.
     Quit,
-    /// A transient run from the stated initial conditions (`uic`): no operating point first.
     TranFromRest { step_s: f64, stop_s: f64 },
-    /// A small-signal analysis at one frequency, hertz.
     AcAt { hz: f64 },
-    /// Output noise at `output` (a `v(node)` vector), referred to the independent source
-    /// `source`, over `from_hz` to `to_hz` with `per_decade` points a decade (`linear`: that many
-    /// points in all, evenly spaced).
     Noise {
         output: String,
         source: String,
@@ -129,15 +72,12 @@ pub enum Command {
         from_hz: f64,
         to_hz: f64,
     },
-    /// `name` set to the value of `vector` at `at_s` seconds of the last transient.
     FindAt {
         name: String,
         vector: String,
         at_s: f64,
     },
-    /// `name` set to a copy of `vector` in the current plot.
     Let { name: String, vector: String },
-    /// The relative, voltage and current tolerances the solver converges to.
     Accuracy {
         reltol: f64,
         vntol: f64,
@@ -145,8 +85,6 @@ pub enum Command {
     },
 }
 
-/// Whether `name` is a plain name a command may define: 1 to 32 letters and digits, starting
-/// with a letter.
 fn plain_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
@@ -154,13 +92,11 @@ fn plain_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// Whether every number is finite and above zero.
 fn positive(numbers: &[f64]) -> bool {
     numbers.iter().all(|n| n.is_finite() && *n > 0.0)
 }
 
 impl Command {
-    /// The line this command becomes, or `None` when nothing safe can be written for it.
     pub fn line(&self) -> Option<String> {
         match self {
             Command::Op => Some("op".into()),
@@ -238,9 +174,6 @@ impl Command {
     }
 }
 
-/// Whether `name` is one bounded vector name: 1 to 64 characters of letters, digits and
-/// `_ . # + - ( )`, nothing else. Everything a control command can be made to do goes through a
-/// space, a semicolon or a newline, none of which can appear here.
 pub fn vector_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
@@ -249,11 +182,6 @@ pub fn vector_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "_.#+-()".contains(c))
 }
 
-/// The deck this crate runs: a fixed title, the supplied element and model cards with every
-/// directive and imported control command stripped, then a locally generated control block.
-///
-/// `circuit` is the element and model cards **without** a title line; the title is written here,
-/// because a SPICE deck's first line is its title and a borrowed one would be read as a card.
 pub fn deck(circuit: &str, commands: &[Command]) -> String {
     let mut out = String::from("Lince generated deck\n");
     let mut inside_imported_control = false;
@@ -293,11 +221,6 @@ pub fn deck(circuit: &str, commands: &[Command]) -> String {
     out
 }
 
-/// Why a deck a builder supplied may not be run as imported, or `None` when it carries no control
-/// section and no inclusion of its own.
-///
-/// This is not a sanitiser: a deck that fails here is replaced by [`deck`], never patched. The
-/// commands named below are the ones that reach outside the simulation.
 pub fn refuses_imported_control(deck: &str) -> Option<String> {
     const REACHING_OUT: [&str; 10] = [
         "shell", "system", "source", "exec", "write", "edit", "cd", "unix", "rusage", "load",
@@ -344,14 +267,6 @@ pub fn refuses_imported_control(deck: &str) -> Option<String> {
     ))
 }
 
-/// Reads an ngspice `print` block: one `name = value` per line, in whatever order the tool wrote
-/// them. A line whose value is not one number is skipped, which is how the banner, the
-/// temperature line and the rule lines fall away.
-///
-/// **Names are case-insensitive, as they are to ngspice.** ngspice prints every vector in lower
-/// case whatever case the deck wrote, so each name is kept in lower case: look a vector up with
-/// [`printed`], or lower-case it first. Two lines naming one vector in different cases are one
-/// vector, and the later line wins, as a later `print` would.
 pub fn read_print(stdout: &str) -> Result<BTreeMap<String, f64>, String> {
     if stdout.len() > 1 << 20 {
         return Err(format!("the output is {} bytes, past 1 MiB", stdout.len()));
@@ -380,8 +295,6 @@ pub fn read_print(stdout: &str) -> Result<BTreeMap<String, f64>, String> {
     Ok(values)
 }
 
-/// One vector of a block [`read_print`] read, by its name in any case: `v(N2_J1_2)` and
-/// `v(n2_j1_2)` are the same vector.
 pub fn printed(values: &BTreeMap<String, f64>, vector: &str) -> Option<f64> {
     values.get(&vector.to_ascii_lowercase()).copied()
 }
@@ -409,7 +322,6 @@ mod tests {
         );
     }
 
-    /// ngspice prints `v(n2_j1_2)` for a deck that wrote `v(N2_J1_2)`: either spelling finds it.
     #[test]
     fn printed_names_are_case_insensitive() {
         let values = read_print("V(N2_J1_2) = 2.5\ni(v4) = -2.5e-3\n").expect("two values");
@@ -437,8 +349,6 @@ mod tests {
         assert!(!hostile.contains("shell"));
     }
 
-    /// The study analyses are written from their own numbers and checked names, and a name or
-    /// a number that is not one writes nothing.
     #[test]
     fn the_study_analyses_are_typed_commands() {
         let line = |c: Command| c.line();

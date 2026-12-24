@@ -6,7 +6,6 @@ use lince_scene::ids::SlotId;
 
 use super::*;
 
-/// The door set's item that hangs the panels.
 const HANG: usize = 0;
 
 fn kernel(shape: &Shape) -> Result<ExactSolid, String> {
@@ -68,7 +67,6 @@ impl Bench {
     }
 }
 
-/// The first refresh makes one draft an item, with exact signed amounts.
 #[test]
 fn the_recipe_makes_one_draft_an_item() {
     let b = Bench::new();
@@ -82,9 +80,6 @@ fn the_recipe_makes_one_draft_an_item() {
     assert_eq!(signed(Kind::Task, Q::int(3)), "3");
 }
 
-/// Completion check: one component added gives the expected draft difference (the panel's two
-/// items, the others not evaluated); a manual override survives the refresh; a late result
-/// cannot overwrite it or the newer drafts.
 #[test]
 fn adding_a_component_refreshes_only_its_drafts_and_keeps_the_manual_field() {
     let mut b = Bench::new();
@@ -144,8 +139,6 @@ fn adding_a_component_refreshes_only_its_drafts_and_keeps_the_manual_field() {
     assert_eq!(b.drafts.source(), Some(back.revision));
 }
 
-/// A cancelled refresh does not apply; an accepted draft keeps its amount and the refresh notes
-/// the difference for reconciliation.
 #[test]
 fn cancelled_refreshes_and_accepted_drafts_hold() {
     let mut b = Bench::new();
@@ -168,7 +161,6 @@ fn cancelled_refreshes_and_accepted_drafts_hold() {
     assert_eq!(b.drafts.drafts()[&HANG].derived, Ok(q(15, 4)));
 }
 
-/// A takeoff line whose measure is missing leaves the draft visibly missing, not zero.
 #[test]
 fn a_missing_measure_is_named() {
     let set = door_set();

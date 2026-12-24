@@ -1,5 +1,3 @@
-//! Presentation settings and draft models shared across Lince clients.
-
 pub mod settings;
 pub mod sound;
 

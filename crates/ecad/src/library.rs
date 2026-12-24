@@ -1,11 +1,3 @@
-//! Bounded, data-only KiCad symbol and footprint import. Symbol pins, package contacts, board
-//! pads and model terminals are associated explicitly by an attributed revision's manifest: none
-//! of those associations is one-to-one.
-//!
-//! Geometry is typed. A pad becomes a [`Land`] with its [`Hole`] and [`LayerSet`]; `rect`,
-//! `oval`, `roundrect` and polygon pads keep their real sizes. Unsupported geometry is refused
-//! with its source location before any lossy edit, and an unmapped contact is reported by
-//! [`unmapped`] as a precise finding rather than an opaque coverage error.
 use crate::{
     Contact, Hole, Id, Land, LayerSet, MAX_OUTLINE, Part, Result, Role, Side, Terminal,
 };
@@ -18,8 +10,6 @@ use std::{
 
 pub(crate) const BYTE_LIMIT: usize = 1 << 20;
 
-/// What a logical terminal associates: its symbol pins, its package contacts,
-/// its board pads and its model terminal. None of these is one-to-one.
 #[derive(Clone, Debug, Serialize)]
 pub struct Mapping {
     pub terminal: Id,
@@ -28,9 +18,7 @@ pub struct Mapping {
     pub role: Role,
     pub required: bool,
     pub model_pin: Option<String>,
-    /// An intentionally unused package contact: it has no symbol pin and no check asks for it.
     pub unused: bool,
-    /// The symbol unit this terminal is drawn in, when the symbol is split.
     pub unit: Option<u8>,
 }
 #[derive(Deserialize)]
@@ -54,8 +42,6 @@ struct MappingRecord {
     unit: Option<u8>,
 }
 impl<'de> Deserialize<'de> for Mapping {
-    /// A manifest written before schema 2 names one pin and one pad; they become the first
-    /// element of each association.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let r = MappingRecord::deserialize(d)?;
         let join = |one: Option<String>, mut many: Vec<String>| {
@@ -77,7 +63,6 @@ impl<'de> Deserialize<'de> for Mapping {
     }
 }
 impl Mapping {
-    /// The schema-1 association: one symbol pin on one package contact.
     pub fn one_to_one(
         terminal: Id,
         pin: &str,
@@ -97,11 +82,9 @@ impl Mapping {
             unit: None,
         }
     }
-    /// The first symbol pin, empty for an intentionally unused contact.
     pub fn pin(&self) -> &str {
         self.pins.first().map_or("", String::as_str)
     }
-    /// The first package contact.
     pub fn pad(&self) -> &str {
         self.pads.first().map_or("", String::as_str)
     }
@@ -116,7 +99,6 @@ pub struct Manifest {
     pub mappings: Vec<Mapping>,
 }
 
-/// One KiCad S-expression node; the catalogue importer reads properties, pins and models with it.
 #[derive(Debug)]
 pub(crate) enum S {
     Atom(String),
@@ -158,12 +140,6 @@ impl S {
         self.list().iter().find(|i| i.get(0).ok() == Some(key))
     }
 }
-/// The bounded view of one KiCad source the importer and the catalogue read. The text is read
-/// once by the shared lossless reader, [`crate::kicad::sexpr::Source`], the same one the KiCad
-/// codec edits with, and only then narrowed to this tree of decoded atoms: there is one KiCad
-/// reader in `lince-ecad`, and one answer to what a quoted string, an escape or a number is.
-/// This view keeps its own tighter bounds (1 MiB, 65,536 nodes, 32 levels), so a catalogue row
-/// can never ask more of it than the importer was sized for.
 pub(crate) fn parse(input: &str) -> Result<S> {
     view(bounded(input)?.root(), 1)
 }
@@ -177,7 +153,6 @@ fn bounded(input: &str) -> Result<crate::kicad::sexpr::Source> {
     }
     Ok(source)
 }
-/// One node of the shared reader's tree as the importer's view, refusing past 32 levels.
 fn view(node: &crate::kicad::sexpr::Node, depth: usize) -> Result<S> {
     use crate::kicad::sexpr::Node;
     match node {
@@ -194,12 +169,9 @@ fn view(node: &crate::kicad::sexpr::Node, depth: usize) -> Result<S> {
         }
     }
 }
-/// Millimetres to nanometres, exactly: see [`crate::exact_nm`], which refuses a value that
-/// would need rounding or would overflow before any lossy edit is proposed.
 fn nm(v: &str) -> Result<i64> {
     crate::exact_nm(v)
 }
-/// A rotation in thousandths of a degree from an exact source decimal.
 fn mdeg(v: &str) -> Result<i32> {
     let unsigned = v.strip_prefix('-').unwrap_or(v);
     let (whole, frac) = unsigned.split_once('.').unwrap_or((unsigned, ""));
@@ -220,8 +192,6 @@ fn mdeg(v: &str) -> Result<i32> {
         .ok_or("rotation overflow")?;
     Ok(if v.starts_with('-') { -value } else { value })
 }
-/// Where `needle` first stands in `text`, as a one-based line and column. Every refusal below
-/// names the offending object and this location before any lossy edit is proposed.
 fn locate(text: &str, needle: &str) -> String {
     match text.find(needle) {
         None => "an unlocated source position".to_string(),
@@ -232,8 +202,6 @@ fn locate(text: &str, needle: &str) -> String {
         }
     }
 }
-/// Use the parsed nodes, including escaped or bare names and arbitrary whitespace.
-/// The symbol library can contain many parts with the same pin numbers.
 fn located(input: &str, symbol: Option<&str>) -> Result<(S, BTreeMap<String, String>)> {
     let source = bounded(input)?;
     let tree = view(source.root(), 1)?;
@@ -272,7 +240,6 @@ fn site<'a>(sites: &'a BTreeMap<String, String>, name: &str) -> Result<&'a str> 
     sites.get(name).map(String::as_str)
         .ok_or_else(|| format!("missing source position for contact {name}"))
 }
-/// Whether a pin is hidden: `(hide yes)`, or the bare `hide` older files write.
 fn hidden(pin: &S) -> bool {
     pin.list().iter().any(|item| match item {
         S::Atom(word) => word == "hide",
@@ -293,8 +260,6 @@ fn pin_role(kind: &str, role: &Role) -> bool {
     )
 }
 
-/// A symbol pin or a package contact the manifest never names, with its source location.
-/// A board edit needs this before it can ask for a connection that does not exist.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Unmapped {
     pub what: &'static str,
@@ -302,7 +267,6 @@ pub struct Unmapped {
     pub at: String,
 }
 
-/// The symbol pins and package contacts of this revision, by name, with their nodes.
 fn surfaces<'a>(
     manifest: &Manifest,
     symbol: &'a S,
@@ -332,8 +296,6 @@ fn surfaces<'a>(
     Ok((pins, pads))
 }
 
-/// The unit each symbol pin of this revision is drawn in, read from the name of the unit symbol
-/// that holds it (`U_Test_2_1` is unit 2, body style 1). Unit 0 is drawn in every unit.
 fn pin_units<'a>(manifest: &Manifest, symbol: &'a S) -> BTreeMap<&'a str, u8> {
     let mut units = BTreeMap::new();
     for top in symbol
@@ -358,8 +320,6 @@ fn pin_units<'a>(manifest: &Manifest, symbol: &'a S) -> BTreeMap<&'a str, u8> {
     units
 }
 
-/// Every symbol pin and package contact this manifest leaves unmapped, each with its source
-/// location. An empty list is the only state in which a part may reach the board.
 pub fn unmapped(
     manifest: &Manifest,
     symbol_file: &str,
@@ -414,7 +374,6 @@ pub fn unmapped(
     Ok(findings)
 }
 
-/// The typed geometry of one KiCad pad node.
 struct PadGeometry {
     offset: [i64; 2],
     rotation_mdeg: i32,
@@ -759,8 +718,6 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
     Ok(part)
 }
 
-/// Read-only catalogue. All three UTF-8 payloads are bounded before transfer.
-/// Schema: parts(library,revision,symbol,manifest,symbol_file,footprint_file).
 pub async fn catalogue_part(
     path: &Path,
     library: &str,

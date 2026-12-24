@@ -1,10 +1,6 @@
-//! Logical equivalence across routing. New non-inverting buffers may split
-//! nets. Every other instance and endpoint must keep its original function,
-//! direction and unique driver, including each bit of the register banks.
 use super::*;
 use crate::silicon::{layout::End, models::Behavior};
 
-/// Routed net -> logical signal, after contraction of buffer connections.
 pub fn correspondence(
     l: &Layout,
     p: &Plan,
@@ -131,8 +127,6 @@ pub fn correspondence(
     Ok(names)
 }
 
-/// Validate the public pin names, directions and bit order in either an
-/// ANSI header or a bare port list followed by separate declarations.
 fn interface(header: &str, declarations: &[&str]) -> Result<(), String> {
     let invalid =
         "Use lince_top with clk, two 8-bit inputs pixel and bias and an 8-bit result, all [7:0].";
@@ -210,11 +204,6 @@ fn interface(header: &str, declarations: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-/// A routed block can expose the two PDN terminals as top-level inouts
-/// even in a signal-only export. Preserve the raw output and the complete
-/// DEF. Exclude only the kit's declared pair from the timing interface,
-/// only if neither occurs anywhere in the logic. Register all other ports
-/// and connections exactly as written by the router.
 pub(crate) fn timing_netlist<'a>(
     src: &'a str,
     kit: &crate::silicon::technology::Kit,
@@ -278,9 +267,6 @@ pub(crate) fn timing_netlist<'a>(
     Ok(Cow::Owned(view))
 }
 
-/// Check that the routed structural Verilog submitted to STA names the
-/// very same physical instances and pins. No behavioral replacements,
-/// assignments, parameters or HDL commands are interpreted here.
 pub fn netlist(src: &str, l: &Layout, t: &Technology) -> Result<(), String> {
     let signal = timing_netlist(src, &t.kit)?;
     let src = signal

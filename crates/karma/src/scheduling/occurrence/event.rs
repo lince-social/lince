@@ -1,5 +1,3 @@
-//! Event identity is independent of ingestion time and the consumer's cursor.
-
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -19,7 +17,6 @@ pub enum EventKind {
     Decision,
     Receipt,
     Sync,
-    /// One received Fact can also contain sealed evidence of a Signal.
     SyncSignal,
 }
 
@@ -45,12 +42,9 @@ impl EventKind {
 #[serde(deny_unknown_fields)]
 pub struct Event {
     pub kind: EventKind,
-    /// Record, Signal, Decision, receipt target or manually requested Program.
     pub subject: String,
-    /// Fact UID, manual request ID, Decision revision or effect attempt.
     pub source: String,
     pub at: TimestampMs,
-    /// Membership at emission, including ancestors. Never resolve on replay.
     pub concepts: BTreeSet<String>,
 }
 
@@ -88,7 +82,6 @@ impl Event {
         matches!(self.kind, EventKind::Signal | EventKind::SyncSignal)
     }
 
-    /// Multiple matching triggers on the same node graph still produce one run.
     pub fn matches(&self, program: &str, source: &TriggerSource) -> bool {
         match source {
             TriggerSource::Manual => self.kind == EventKind::Manual && self.subject == program,

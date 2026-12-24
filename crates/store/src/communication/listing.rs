@@ -8,33 +8,21 @@ use crate::{
     vocabulary::feature_read,
 };
 
-/// Display projection for an active Conversation.
 #[derive(Debug, Clone)]
 pub struct ConversationSummary {
-    /// Conversation Record.
     pub record: RecordRow,
-    /// Participant Records.
     pub participants: Vec<RecordRow>,
-    /// Newest eligible Message, when present.
     pub last_message: Option<MessagePreview>,
-    /// Latest Record or Message creation timestamp.
     pub last_activity_at: Option<String>,
 }
 
-/// The Message shown in a Conversation preview.
 #[derive(Debug, Clone)]
 pub struct MessagePreview {
-    /// Message Record identity.
     pub uid: String,
-    /// Message text.
     pub body: String,
-    /// Observed Message creation timestamp.
     pub created_at: Option<String>,
 }
 
-/// Lists active tagged Conversations by latest activity, with participant and Message previews.
-/// # Errors
-/// Returns an error if the Vocabulary or any required Record, assertion, or timestamp cannot be read.
 pub async fn conversations_by_tag(
     pool: &SqlitePool,
     tag_uid: &str,

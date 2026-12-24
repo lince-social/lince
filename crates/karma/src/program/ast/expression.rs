@@ -1,5 +1,3 @@
-//! Expression types, arithmetic precision, and input discovery.
-
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -35,7 +33,6 @@ pub enum ExpressionAst {
 }
 
 impl ExpressionAst {
-    /// Returns the distinct input identifiers referenced by this expression.
     pub fn referenced_inputs(&self) -> BTreeSet<LocalId> {
         let mut inputs = BTreeSet::new();
         self.collect_referenced_inputs(&mut inputs);

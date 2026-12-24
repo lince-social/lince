@@ -1,5 +1,3 @@
-//! Use the same experiment requests as the editable controls. Keep selected
-//! products privately, then check them without any help from the planner.
 use super::{
     Branch, CHILD_COMMAND, Cancel, Evidence, Launcher, Product, Selection, Session, Subject, Value,
     archive, digest, worker,

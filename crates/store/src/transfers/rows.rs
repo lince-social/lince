@@ -1,5 +1,3 @@
-//! Transfer catalog rows and their related party and Promise lookups.
-
 use nucleus::{RecordKind, new_uid, performance::Span};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 
@@ -11,7 +9,6 @@ use crate::{
     records::{self, NewRecord},
 };
 
-/// Current terms and status of a stored Transfer.
 #[derive(Debug, Clone)]
 pub struct TransferRow {
     pub record_uid: String,
@@ -30,7 +27,6 @@ pub struct TransferRow {
     pub default_place: Option<TransferLocationSnapshot>,
 }
 
-/// Terms for creating a legacy Transfer without a signed revision.
 #[derive(Debug)]
 pub struct NewTransfer<'a> {
     pub slug: Option<&'a str>,
@@ -43,11 +39,6 @@ pub struct NewTransfer<'a> {
     pub require_confirmation: bool,
 }
 
-/// Creates a legacy Transfer and returns its Record UID.
-///
-/// # Errors
-///
-/// Returns an error if Record creation or the Transfer insert fails.
 pub async fn create(pool: &SqlitePool, new: NewTransfer<'_>) -> Result<String, StoreError> {
     let uid = records::create(
         pool,
@@ -78,7 +69,6 @@ pub async fn create(pool: &SqlitePool, new: NewTransfer<'_>) -> Result<String, S
     Ok(uid)
 }
 
-/// A Transfer together with the title and slug of its Record.
 #[derive(Debug, Clone)]
 pub struct TransferListRow {
     pub transfer: TransferRow,
@@ -86,11 +76,6 @@ pub struct TransferListRow {
     pub head: String,
 }
 
-/// Lists Transfers in Record creation order.
-///
-/// # Errors
-///
-/// Returns an error if the catalog query fails.
 pub async fn list_all(pool: &SqlitePool) -> Result<Vec<TransferListRow>, StoreError> {
     sqlx::query(
         "SELECT t.*, r.slug, r.head, r.quantity_mantissa FROM transfer t
@@ -106,11 +91,6 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<TransferListRow>, StoreEr
     .await
 }
 
-/// Checks whether a Record UID belongs to a stored Transfer.
-///
-/// # Errors
-///
-/// Returns an error if the existence query fails.
 pub async fn exists(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
     let _read = Span::new("transfer-exists-await");
     sqlx::query_scalar(
@@ -122,11 +102,6 @@ pub async fn exists(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
     .await
 }
 
-/// Looks up the current Transfer terms by Record UID.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<TransferRow>, StoreError> {
     sqlx::query(
         "SELECT t.*, r.quantity_mantissa FROM transfer t JOIN record r ON r.uid = t.record_uid
@@ -138,11 +113,6 @@ pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<TransferRow>, St
     .await
 }
 
-/// Adds a participant and returns its party UID.
-///
-/// # Errors
-///
-/// Returns an error if the Transfer is missing, the actor is already a party, or the insert fails.
 pub async fn add_party(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -158,11 +128,6 @@ pub async fn add_party(
     Ok(uid)
 }
 
-/// Finds the actor recorded as the Transfer's creator.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn creator_party_actor(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -176,13 +141,6 @@ pub async fn creator_party_actor(
     .await
 }
 
-/// Lists party UID, actor UID, and agreement level for the current revision.
-///
-/// A party without an agreement at this revision has level zero.
-///
-/// # Errors
-///
-/// Returns an error if the query fails.
 pub async fn party_levels(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -202,11 +160,6 @@ pub async fn party_levels(
     .await
 }
 
-/// Looks up the actor of a party on the given Transfer.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn party_actor(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -219,11 +172,6 @@ pub async fn party_actor(
         .await
 }
 
-/// Looks up the party UID of an actor on the given Transfer.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn party_for_actor(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -236,11 +184,6 @@ pub async fn party_for_actor(
         .await
 }
 
-/// Lists the recognized Promises of a Transfer.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn promises_of(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -254,11 +197,6 @@ pub async fn promises_of(
         .collect())
 }
 
-/// Lists Transfer UIDs with the same source, excluding the given Transfer.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn siblings_of_source(
     pool: &SqlitePool,
     source_uid: &str,
@@ -271,11 +209,6 @@ pub async fn siblings_of_source(
         .await
 }
 
-/// Lists proposed and agreed Promises with a condition.
-///
-/// # Errors
-///
-/// Returns an error if the query fails.
 pub async fn conditional_pending(pool: &SqlitePool) -> Result<Vec<PromiseRow>, StoreError> {
     Ok(sqlx::query(
         "SELECT * FROM promise WHERE condition IS NOT NULL AND state IN ('proposed', 'agreed')",

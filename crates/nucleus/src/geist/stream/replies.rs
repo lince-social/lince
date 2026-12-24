@@ -1,5 +1,3 @@
-//! One correlation ledger per output. This is a live object only. It keeps
-//! identifiers and deadlines, never partial transcripts or frame payloads.
 use super::Interval;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -21,9 +19,10 @@ pub struct Output {
     pub epoch: u64,
 }
 
-/// Input sequence range [first, after). Several decisions may be made on
-/// the same range, or one decision on many intervals. Decision IDs increase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "Input sequence range [first, after). Several decisions may be made on\nthe same range, or one decision on many intervals. Decision IDs increase."
+)]
 #[serde(deny_unknown_fields)]
 pub struct Correlation {
     #[serde(with = "super::super::graph::counter")]
@@ -106,8 +105,6 @@ impl Replies {
         Ok(())
     }
 
-    /// The host validates any payload and correlation before handing a
-    /// complete result to an action group. A partial is display-only.
     pub fn receive(&mut self, reply: &Emission, now: u64) -> Result<Disposition, String> {
         self.expire(now);
         if self.terminal.is_some() || self.output != reply.output || reply.sequence <= self.last {

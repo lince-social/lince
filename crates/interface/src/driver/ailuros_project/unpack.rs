@@ -1,29 +1,3 @@
-//! Unpacked working folders (01-project): a revision written into a folder the builder grants,
-//! at the same logical paths, so KiCad, Cargo and other tools keep working on it; and such a
-//! folder opened again as the project.
-//!
-//! **Unpack revision to folder…** (each History row, and the current revision) asks for a read and
-//! write grant over one folder, then calls `Session::unpack_revision`. What the folder holds
-//! decides the expectation: a folder without a `manifest.json` is `Expectation::absent()`; a
-//! folder this project was unpacked into is `Expectation::at(project, the revision it holds)`,
-//! read from its `manifest.json`. A folder that holds another project is refused before anything
-//! is written. A refusal of the package writer — a member edited outside Lince since, a folder
-//! that is not empty — is shown as it is.
-//!
-//! **Unpack conflicts** (01 line 44). When the writer refuses over files edited outside Lince
-//! since, `Session::unpack_conflicts` lists each with both alternatives: Lince's version against
-//! the outside one (a line diff for text, digests otherwise), and which side deleted it. Each file
-//! offers **Keep Lince's** — collected, and once every listed file is kept the revision is written
-//! with `Session::unpack_revision_keeping`, which overwrites only bytes still as they were shown —
-//! and **Take outside** — `Session::take_theirs` stages the outside bytes as one undoable edit, the
-//! draft is saved, and the saved revision is written back into the folder once the save lands.
-//!
-//! **Open folder** asks for a read grant over one folder and opens it through the package's
-//! bounded directory reader, inspected first, into a draft home of its own ([`super::drafts`]).
-//!
-//! The folder is named to the session by the path behind its grant ([`FolderGrants`]), resolved by
-//! the glue the Content thread installs; a component never sees a path.
-
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -41,26 +15,17 @@ use lince_controls::look;
 
 use super::{Castle, Shared, drafts, install, project, row_button, shared_of};
 
-/// A write into an unpacked folder refused over files changed outside Lince, kept until each file
-/// is chosen ([`Shared::conflicts`]).
 pub(crate) struct Conflicts {
-    /// The revision whose write was refused.
     revision: RevisionId,
-    /// The granted folder, and its name as the builder chose it.
     root: PathBuf,
     name: String,
-    /// Every file edited outside Lince, with both alternatives, as the session listed them.
     list: Vec<Alternatives>,
-    /// The files the builder chose to overwrite with Lince's version.
     kept: Vec<Alternatives>,
-    /// The files whose outside version was taken into the draft; the next save writes back.
     taken: Vec<String>,
 }
 
-/// The glue's answer to "which folder does this grant name?", and whether it may be written.
 pub(crate) struct FolderGrants(Box<dyn Fn(&str, bool) -> Result<PathBuf, String>>);
 
-/// Install the resolver over the engine's file grants.
 pub(crate) fn install_grants(w: &mut World, grants: crate::carry::GrantsSlot) {
     w.set_ext(Rc::new(FolderGrants(Box::new(
         move |source: &str, write: bool| -> Result<PathBuf, String> {
@@ -70,7 +35,6 @@ pub(crate) fn install_grants(w: &mut World, grants: crate::carry::GrantsSlot) {
     ))));
 }
 
-/// The folder a grant names: a grant of one folder, read and write when `write` asks for it.
 pub(crate) fn folder_path(
     grants: &engine::file_grants::FileGrants,
     source: &str,
@@ -94,7 +58,6 @@ pub(crate) fn folder_path(
     Ok(grant.path)
 }
 
-/// The folder behind `source`, through the resolver the Content thread installs.
 pub(crate) fn folder_of(w: &World, source: &str, write: bool) -> Result<PathBuf, String> {
     let grants = w.ext::<FolderGrants>().ok_or(
         "this program does not turn a folder grant into a folder here, so nothing can be \
@@ -103,8 +66,6 @@ pub(crate) fn folder_of(w: &World, source: &str, write: bool) -> Result<PathBuf,
     (grants.0)(source, write)
 }
 
-/// What `root` holds, as the expectation `unpack_revision` checks: nothing for a folder without a
-/// `manifest.json`, else the project and revision that manifest names.
 pub(crate) fn held(root: &Path) -> Result<Option<(String, String)>, String> {
     match std::fs::read(root.join(MANIFEST_NAME)) {
         Ok(bytes) => {
@@ -117,7 +78,6 @@ pub(crate) fn held(root: &Path) -> Result<Option<(String, String)>, String> {
     }
 }
 
-/// Writes `revision` of `shared`'s session into `root`, against what `root` holds now.
 pub(crate) fn unpack_into(
     shared: &Shared,
     revision: &RevisionId,
@@ -127,8 +87,6 @@ pub(crate) fn unpack_into(
     write_keeping(shared, revision, root, name, &[])
 }
 
-/// [`unpack_into`], overwriting the outside changes in `kept` with Lince's version. A refusal over
-/// files changed outside Lince lists them as [`Conflicts`]; any other refusal is said as it is.
 fn write_keeping(
     shared: &Shared,
     revision: &RevisionId,
@@ -189,7 +147,6 @@ fn write_keeping(
     ))
 }
 
-/// The revision `Unpack revision to folder…` writes, then the folder grant it asks for.
 pub(crate) fn ask(w: &mut World, view: &Rc<Castle>, revision: RevisionId) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project before unpacking a revision.");
@@ -206,7 +163,6 @@ pub(crate) fn ask(w: &mut World, view: &Rc<Castle>, revision: RevisionId) {
     super::pick(w, view.item, super::Ask::UnpackFolder);
 }
 
-/// A read and write folder grant arrived for `Unpack revision to folder…`.
 pub(crate) fn unpack_granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project before unpacking a revision.");
@@ -221,7 +177,6 @@ pub(crate) fn unpack_granted(w: &mut World, view: &Rc<Castle>, source: &str, nam
     view.say(w, said);
 }
 
-/// A read folder grant arrived for `Open folder`: the folder is inspected, then opened.
 pub(crate) fn open_granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str) {
     let said = folder_of(w, source, false)
         .and_then(|root| open_folder(w, view, &root, name))
@@ -229,7 +184,6 @@ pub(crate) fn open_granted(w: &mut World, view: &Rc<Castle>, source: &str, name:
     view.say(w, said);
 }
 
-/// Opens the project unpacked under `root` into `view`, in a draft home of its own.
 fn open_folder(w: &mut World, view: &Rc<Castle>, root: &Path, name: &str) -> Result<String, String> {
     let mut folder = Directory::new(root.to_path_buf())
         .map_err(|e| format!("{name} is not a folder this reader opens: {e}"))?;
@@ -276,8 +230,6 @@ fn open_folder(w: &mut World, view: &Rc<Castle>, root: &Path, name: &str) -> Res
     ))
 }
 
-/// `Unpack conflicts`: every file a refused write found changed outside Lince, both versions, and
-/// `Keep Lince's` and `Take outside` for each.
 pub(crate) fn conflicts(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let v = view.clone();
     look::status(w, section, "Unpack conflicts", move |w| {
@@ -320,7 +272,6 @@ pub(crate) fn conflicts(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// The conflicts as `Unpack conflicts` shows them: a heading line, then each file compared.
 fn conflicts_text(conflicts: Option<&Conflicts>) -> String {
     let Some(c) = conflicts else {
         return "no unpack conflicts".to_owned();
@@ -345,8 +296,6 @@ fn conflicts_text(conflicts: Option<&Conflicts>) -> String {
     out.join("\n")
 }
 
-/// One file's two versions: Lince's against the outside one, each by digest or as deleted, then
-/// a line diff when both are text.
 pub(crate) fn compared(one: &Alternatives) -> String {
     let ours = match &one.diverged.ours {
         Some(digest) => format!("sha256 {digest}"),
@@ -376,9 +325,6 @@ pub(crate) fn compared(one: &Alternatives) -> String {
     }
 }
 
-/// The three-way review of a KiCad file another program changed, against the revision the
-/// folder declared: what reconciles field by field, and each field both sides changed
-/// differently, by object and field. Empty where no review applies.
 pub(crate) fn reviewed(one: &Alternatives) -> String {
     let Some(review) = &one.review else {
         return String::new();
@@ -403,7 +349,6 @@ pub(crate) fn reviewed(one: &Alternatives) -> String {
     )
 }
 
-/// The lines between the common head and the common tail: `-` Lince's, `+` the outside version.
 fn line_diff(ours: &str, theirs: &str) -> String {
     let a: Vec<&str> = ours.lines().collect();
     let b: Vec<&str> = theirs.lines().collect();
@@ -425,7 +370,6 @@ fn line_diff(ours: &str, theirs: &str) -> String {
     out.join("\n")
 }
 
-/// What `Keep Lince's` on one file leads to.
 enum Kept {
     Missing(String),
     Waiting(Vec<String>),
@@ -433,8 +377,6 @@ enum Kept {
     Write(RevisionId, PathBuf, String, Vec<Alternatives>),
 }
 
-/// `Keep Lince's`: the file is collected; once every listed file is chosen, the revision is
-/// written keeping them, which overwrites only bytes still as they were shown.
 fn keep(w: &mut World, view: &Rc<Castle>, path: &str) {
     let Some(shared) = view.shared(w) else { return };
     let next = {
@@ -485,9 +427,6 @@ fn keep(w: &mut World, view: &Rc<Castle>, path: &str) {
     view.say(w, said);
 }
 
-/// `Take outside`: the outside bytes, exactly as shown, become one undoable edit of the draft; the
-/// draft is saved, and the saved revision is written back into the folder once the save lands
-/// ([`after_save`]).
 fn take(w: &mut World, view: &Rc<Castle>, path: &str) {
     let Some(shared) = view.shared(w) else { return };
     let chosen = shared
@@ -533,8 +472,6 @@ fn take(w: &mut World, view: &Rc<Castle>, path: &str) {
     }
 }
 
-/// After a save lands: when an outside version was taken, the saved revision is written back into
-/// the folder, keeping Lince's for the files chosen so. `None` when nothing waits.
 pub(crate) fn after_save(shared: &Shared) -> Option<String> {
     let (root, name, kept) = {
         let held = shared.conflicts.borrow();
@@ -553,9 +490,6 @@ mod tests {
     use super::*;
     use lince_ailuros_project::session::{SaveOutcome, Seed};
 
-    /// An empty folder holds nothing, so the first unpack expects nothing; the folder then names
-    /// the revision it holds, the next unpack expects exactly that, and the folder opens as that
-    /// revision. A manifest that does not read is said, never guessed.
     #[test]
     fn a_folder_names_what_it_holds_and_opens_as_that_revision() {
         let dir = tempfile::tempdir().expect("a scratch directory");
@@ -585,10 +519,6 @@ mod tests {
         assert!(held(&root).is_err());
     }
 
-    /// 01 line 44: a sheet edited outside Lince refuses the write and is listed with both
-    /// versions as a line diff; keeping Lince's overwrites it only while the disk holds the bytes
-    /// shown, so a file changed again is refused; taking the outside version stages exactly those
-    /// bytes, and the saved revision then writes back.
     #[test]
     fn an_outside_edit_is_shown_both_ways_and_a_file_changed_again_is_not_overwritten() {
         let dir = tempfile::tempdir().expect("a scratch directory");

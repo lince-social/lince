@@ -1,5 +1,3 @@
-//! Accumulate exact quantities, weighted indices, and caps by measurement basis.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Analysis, Group, Query};

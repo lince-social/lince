@@ -1,13 +1,8 @@
-//! Join camera associations to the study's local, user-visible timber IDs.
-//! The two identity spaces must not be merged by coordinate or display name.
 use super::*;
 use crate::geist::site::project::Review;
 use std::collections::BTreeSet;
 
 impl World {
-    /// Reopen a registered capture after reviewing correspondence. A person
-    /// may add grade/defects and protection. Only a matching observation can
-    /// supply the actual length, position, profile and source membership.
     pub fn reviewed_study(&self, review: &Review, proposed: &Study) -> Result<Study, String> {
         let layer = self.observations.get(&proposed.capture.camera).ok_or("Missing survey camera")?;
         let registered = layer.stems.as_ref().ok_or("Select a calibrated tree survey")?;
@@ -23,8 +18,6 @@ impl World {
         self.study_from_capture(proposed)
     }
 
-    /// Combine an existing brief with the current observation. The source
-    /// can advance, but the clock, calibration, grant and frame stay pinned.
     pub(in crate::geist::site::project) fn study_from_capture(&self, proposed: &Study) -> Result<Study, String> {
         self.validate()?;
         let layer = self.observations.get(&proposed.capture.camera).ok_or("Missing survey camera")?;

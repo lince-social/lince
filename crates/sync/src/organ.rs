@@ -1,4 +1,3 @@
-//! Organ administration and social requests use the Cell's published form schemas.
 use super::*;
 use serde_json::json;
 mod answers;
@@ -29,11 +28,8 @@ pub enum Command {
     Cameras,
     Qr(String),
 }
-/// The old Organ Castle's "Local settings" page: the Program builds the Configuration panel there
-/// for this Castle's item, as the old page held the Configuration Castle.
 pub struct LocalSettings(pub Rc<dyn Fn(&mut W, ItemId, Node)>);
 
-/// The old tabs, in order; "Organs" shows first.
 const TABS: [&str; 8] = [
     "Local settings",
     "Organs",
@@ -45,8 +41,6 @@ const TABS: [&str; 8] = [
     "Public profile",
 ];
 const ORGANS: usize = 1;
-/// The old Castle's "Licenses and credits": its QR libraries and its social ones (the old showed
-/// them as two buttons of the same name, an old bug: one button here).
 const CREDITS: &[lince_components::parts::Credit] = &[
     (
         "nokhwa",
@@ -85,11 +79,8 @@ const CREDITS: &[lince_components::parts::Credit] = &[
     ),
 ];
 
-/// Text typed in a page's editors while another page is shown (the old pages stayed built, only
-/// hidden): by page and the editor's place among the page's editors, with its name.
 type Drafts = Rc<RefCell<std::collections::HashMap<(usize, usize), (Option<Arc<str>>, String)>>>;
 
-/// A page's own editors (not a Record's), in order.
 fn editors(w: &W, root: Node) -> Vec<Node> {
     let mut found = Vec::new();
     let mut stack = vec![root];
@@ -109,9 +100,6 @@ fn name(w: &W, n: Node) -> Option<Arc<str>> {
     w.rows.semantics.get(&n).and_then(|s| s.name.clone())
 }
 
-/// The old Organ Castle (`native/organ_castle.rs`): "Organ", the tabs, "Reconnect" and "Licenses
-/// and credits" in one wrapping row, the 14 px status, then the chosen tab's page; the credits
-/// open under the page.
 pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     title(w, root, "Organ");
     let page = w.signal(ORGANS);
@@ -288,8 +276,6 @@ fn submit(panel: &Rc<Panel>, w: &mut W, payload: Value, report: Signal<Value>) {
     });
 }
 
-/// What the Organ Castle's tests share: a headless Content over the stage double, an item whose
-/// rows `build` makes in a column, laid out on a tall box.
 #[cfg(test)]
 pub(crate) mod testing {
     use super::*;
@@ -323,7 +309,6 @@ pub(crate) mod testing {
         d
     }
 
-    /// The texts of the "trust-open" events heard from now on.
     pub(crate) fn trust_openings(d: &mut StageDouble) -> Rc<RefCell<Vec<String>>> {
         let heard: Rc<RefCell<Vec<String>>> = Rc::default();
         let h = heard.clone();

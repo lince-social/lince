@@ -1,12 +1,3 @@
-//! The tutorial's card (`05ac` §8, parity TU): the lesson's card at the top left of the
-//! output, above everything except the call UI, and the highlight the Stage draws.
-//!
-//! Lessons, their steps, progress and the practice workspace are the Program's; the Program sets
-//! what the card shows ([`Lesson`]) and takes what the user chose ([`TutorialOp`]). The highlight —
-//! a dimmed layer with a cut-out that follows the target item through its placement record — is
-//! the Stage's (`World::highlight`, stage DS-41), and so is `Ctrl+Shift+Escape`, caught in
-//! the session scope before anything else can take it.
-
 use crate::model::{Model, Op};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{RtExt, Signal};
@@ -18,20 +9,15 @@ use lince_controls::look::{self, ACCENT, BODY, INK, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The card's width, or 48 % of the output (TU6).
 pub const WIDTH: f32 = 360.0;
-/// Its distance from the output's top-left corner.
 pub const INSET: f32 = 16.0;
 
-/// What a step points at: the control with this role and accessible name (TU13–TU15). The Program
-/// sets it while the step waits for the user; the card finds it and asks for the cut-out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
     pub role: Role,
     pub name: Arc<str>,
 }
 
-/// How a step's target stands: not found, found once (the control), or more than once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Found {
     None,
@@ -39,14 +25,11 @@ pub enum Found {
     Many,
 }
 
-/// The status line of a ready step whose target is found once, missing, or doubled (TU22–TU24).
 pub const FOUND: &str =
     "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.";
 pub const MISSING: &str = "The intended control is unavailable. Interaction is released. Next can prepare the sample again; Skip or Close is always available.";
 pub const DOUBLED: &str = "More than one control matches this step. Interaction is released. Choose Free, Skip or Close; guidance will resume when the target is unique.";
 
-/// The controls `t` names on what is shown (Live elements only), stopping at the second (TU15:
-/// only a target found exactly once is highlighted). One pass over the rows' semantics.
 pub fn find(w: &World, t: &Target) -> Found {
     let mut found = None;
     let shown = look::tr_text(&t.name);
@@ -74,14 +57,10 @@ pub fn find(w: &World, t: &Target) -> Found {
     found.map_or(Found::None, Found::Once)
 }
 
-/// The step's target as last found, kept apart from the card's rows.
 pub struct TutorialState {
     pub found: Signal<Found>,
-    /// The region the cut-out was last asked for (`World::region_of`).
     pub highlighted: std::cell::Cell<Option<(ItemId, u32, [f32; 4])>>,
-    /// The control found before it was laid out, looked at again in the next turn.
     pub retried: std::cell::Cell<Option<NodeIdx>>,
-    /// The control last brought into view.
     pub scrolled: std::cell::Cell<Option<NodeIdx>>,
 }
 
@@ -96,72 +75,52 @@ impl TutorialState {
     }
 }
 
-/// The room kept around a step's target when the panels around it scroll it into view (TU14).
 pub const TARGET_MARGIN: f32 = 6.0;
 
-/// How a lesson runs (TU25).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[schemars(description = "How a lesson runs (TU25).")]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Mode {
     Free,
     Assisted,
 }
 
-/// A handbook page a lesson starts from (TU1, TU11), as the Program lists them in the
-/// handbook's order: the card's "Start another page" pane and the palette's practice rows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LessonPage {
-    /// The page's slug: an authored start, a lesson's subject or one of its steps.
     pub page: Arc<str>,
     pub title: Arc<str>,
 }
 
-/// The "Start another page" pane's name, and what it says before its pages (TU11).
 pub const START_ANOTHER: &str = "Start another page";
 pub const START_WARNING: &str = "Starting another page discards this disposable example. To retain it, Close and choose Keep first.";
-/// The pane's list holds at most this much of the card's height (TU11), one row of
-/// [`PAGE_ROW_H`] per page; only the rows in view exist.
 pub const PAGES_MAX_H: f32 = 120.0;
 pub const PAGE_ROW_H: f32 = 26.0;
 
-/// What the card shows, set by the Program.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lesson {
     pub title: Arc<str>,
     pub mode: Mode,
-    /// The subject's introduction, unless the step is the subject itself (TU8).
     pub intro: Option<Arc<str>>,
-    /// The step's instructions (TU9).
     pub instructions: Arc<str>,
-    /// The status line (TU22–TU24).
     pub status: Arc<str>,
-    /// The step names an operation: "Perform this sample action" is offered (TU10).
     pub can_perform: bool,
-    /// The page after this one, when the lesson is finished (TU10).
     pub next_page: Option<Arc<str>>,
-    /// The last attempt failed: "Retry" is offered.
     pub can_retry: bool,
-    /// The lesson was closed: the summary and Keep / Discard (TU30).
     pub closed_summary: Option<Arc<str>>,
-    /// What the ready step points at (TU13–TU15): with it, the status line says whether it is
-    /// found once, missing or doubled (TU22–TU24), and the cut-out follows it.
     pub target: Option<Target>,
-    /// The practice workspace is the one shown: the cut-out (and Assisted's gating) only then
-    /// (TU15, TU28).
     pub practice: bool,
-    /// The lesson's own sample objects, usable while Assisted gates the rest (TU26).
     pub samples: Vec<ItemId>,
 }
 
-/// What the user chose on the card.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user chose on the card.")]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum TutorialOp {
-    /// Start the lesson at handbook page `page` in `mode` (TU1, TU11: the card's "Start another
-    /// page", keeping the running lesson's mode; the palette's practice rows, in Free). A running
-    /// lesson is discarded first (TU2); the Program resolves the page.
+    #[schemars(
+        description = "Start the lesson at handbook page `page` in `mode` (TU1, TU11: the card's \"Start another\npage\", keeping the running lesson's mode; the palette's practice rows, in Free). A running\nlesson is discarded first (TU2); the Program resolves the page."
+    )]
     Start {
         page: Arc<str>,
         mode: Mode,
@@ -177,7 +136,6 @@ pub enum TutorialOp {
     Discard,
 }
 
-/// The card's builder: nothing while no lesson runs.
 pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -317,9 +275,6 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
     })
 }
 
-/// The "Start another page" pane (TU11): its name and warning, then one button per handbook page
-/// in a list of at most [`PAGES_MAX_H`] that builds only the rows in view; a page starts in the
-/// running lesson's mode (TU11: "Continue and Start another page keep the current mode").
 fn start_another(
     w: &mut World,
     card: NodeIdx,

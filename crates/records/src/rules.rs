@@ -1,29 +1,3 @@
-//! The relation colour rules at work (RL11–RL14, RL49–RL69): their editor, the colours they give
-//! an Area's cards and arrows, and the Area's own two buttons.
-//!
-//! - **Its data**: the Area's query, run once more with what the rules read — each Record's
-//!   quantity, unit and relation context with the rules' concept families
-//!   ([`RecordsRun::Relation`]); the run reports the backend's rows with each Record's id, and a
-//!   new report whenever the Cell's data changes them (RL53).
-//! - **Its view state** ([`RelationStore`], per Area, outside every item's rows): the rules
-//!   applied, the editor's draft while it is open (RL68: kept while its rows are gone, never
-//!   saved), the run.
-//! - **Its rows**: the editor ([`section`]): closed, a line per rule and "Configure color rules";
-//!   open, the draft's rules, each built again alone when its structure changes (RL66 changed:
-//!   focus and scroll stay), a status line that follows every change (RL63 changed: nothing runs
-//!   while idle), "Apply color rules", "Discard changes". It shows in a window of its own
-//!   ([`window`], `Kind::Rules`) and as a hosted part of the edit panel's Areas page
-//!   (`lince_component_hosts::RelationRules`). The Area's own header gets "Configure Protein" and
-//!   "Configure color rules" ([`area_controls`], `lince_component_hosts::AreaControls`).
-//! - **Its handlers**: each button and dropdown edits the draft; a typed value changes the draft
-//!   and the status, nothing else.
-//! - **Its bindings to the outside**: [`EDIT_RULES`] asks the Program for the window;
-//!   [`RULES_APPLIED`] tells it the rules to save with the Area (RL64, RL70); the colours go to the
-//!   Area's cards and arrows through Content's `tint::Tints` (RL49–RL52), which the Protein Area
-//!   reads where it builds a card and lists its arrows.
-//!
-//! Not here: the arrows' labels (RL23, RL52's label): the Stage's edges carry no text.
-
 use crate::kit;
 use crate::protein;
 use crate::relation::{
@@ -47,47 +21,33 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The editor window's size when the Program places it.
 pub const SIZE: [f32; 2] = [460.0, 640.0];
 
-/// Emitted by an Area's "Configure color rules": the Program opens the rules' window for that
-/// Area. Payload: the Area's `ItemId`.
 pub const EDIT_RULES: &str = "edit-relation-rules";
-/// Emitted by "Apply color rules" (RL64): the Program saves the rules with the Area. Payload:
-/// [`RulesApplied`].
 pub const RULES_APPLIED: &str = "relation-rules-applied";
 
-/// The payload of [`RULES_APPLIED`]: the Area and its rules as its settings keep them
-/// ([`relation::to_json`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RulesApplied {
     pub owner: ItemId,
     pub rules: Arc<str>,
 }
 
-/// The editor's own texts (RL55–RL57).
 pub const HEADING: &str = "Relation color rules";
 pub const CONFIGURE: &str = "Configure color rules";
 pub const CONFIGURE_PROTEIN: &str = "Configure Protein";
-/// On a Protein Area: opens the window of its settings (its Protein controls and its colour rules).
 pub const AREA_SETTINGS: &str = "Area settings…";
 pub const APPLY: &str = "Apply color rules";
 pub const DISCARD: &str = "Discard changes";
 pub const ALWAYS: &str = "This rule always matches.";
 pub const NO_AREA: &str =
     "Choose \"Configure color rules\" on a relation Area to edit its rules here.";
-/// What the status says while the colours' inputs cannot be read.
 pub const NO_QUERY: &str = "Colors need the Area's Protein as a Record query.";
 
-/// A rules window's settings: the Area whose rules it edits (none after a restart: an item's id
-/// is of one run).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RulesDef {
     pub owner: Option<ItemId>,
 }
 
-/// The theme colours as literals (RL38, RL50): the new crates have no theme yet, so a token is
-/// the light theme's colour, in [`relation::TOKENS`]' order.
 const TOKEN_RGBA: [[u8; 4]; 19] = [
     [248, 250, 252, 255],
     [18, 18, 20, 255],
@@ -110,7 +70,6 @@ const TOKEN_RGBA: [[u8; 4]; 19] = [
     [100, 100, 112, 255],
 ];
 
-/// A rule's colour as the literal Content draws.
 pub fn literal(c: Colour) -> u32 {
     let [r, g, b, a] = match c {
         Colour::Token(t) => TOKEN_RGBA
@@ -122,36 +81,25 @@ pub fn literal(c: Colour) -> u32 {
     rgba(r, g, b, a)
 }
 
-/// One Area's rules, draft and run.
 pub struct RuleState {
     scope: ScopeId,
-    /// The rules applied (RL64).
     saved: RefCell<Vec<Rule>>,
-    /// The editor's copy while it is open (RL56).
     draft: RefCell<Vec<Rule>>,
     open: Signal<bool>,
-    /// Rules were added, removed or moved, or the editor opened or closed.
     list: Signal<u32>,
-    /// Per rule of the draft, by place: its structure changed.
     shapes: RefCell<Vec<Signal<u32>>>,
-    /// Anything of the draft changed: the status line (RL63).
     check: Signal<u32>,
     refused: Signal<bool>,
-    /// What the colours' run says instead of colours ([`NO_QUERY`], the backend's refusal).
     notice: Signal<Arc<str>>,
     run: Signal<Option<MutationId>>,
     seen: RefCell<Option<Reply>>,
-    /// The control the keyboard returns to once its rule is built again: rule, condition
-    /// (`usize::MAX`: the rule's own), name.
     refocus: RefCell<Option<Key>>,
-    /// The Area went while a window still shows its rules: the state goes with the window.
     orphan: Cell<bool>,
 }
 
 type Key = (usize, usize, &'static str);
 
 impl RuleState {
-    /// The rules applied, as the Area saves them.
     pub fn rules_json(&self) -> String {
         relation::to_json(&self.saved.borrow())
     }
@@ -165,11 +113,9 @@ impl RuleState {
     }
 }
 
-/// The relation colour rules of every Area, outside every item's rows.
 #[derive(Default)]
 pub struct RelationStore {
     areas: RefCell<FxHashMap<ItemId, Rc<RuleState>>>,
-    /// The rules windows open, each with its Area.
     windows: RefCell<FxHashMap<ItemId, Option<ItemId>>>,
 }
 
@@ -179,8 +125,6 @@ fn bump(w: &mut World, s: Signal<u32>) {
 }
 
 impl RelationStore {
-    /// The state of Area `area`, made when first asked for; its run is followed for as long as
-    /// the state exists.
     pub fn state(&self, w: &mut World, area: ItemId) -> Rc<RuleState> {
         if let Some(st) = self.areas.borrow().get(&area) {
             return st.clone();
@@ -210,8 +154,6 @@ impl RelationStore {
         st
     }
 
-    /// Gives Area `area` its saved rules (RL70) and colours its cards and arrows by them; rules
-    /// that cannot be read or may not be applied are left out (RL71).
     pub fn restore(&self, w: &mut World, area: ItemId, rules: &str) {
         let st = self.state(w, area);
         *st.saved.borrow_mut() = relation::from_json(rules).unwrap_or_default();
@@ -219,19 +161,16 @@ impl RelationStore {
         colour(w, &st, area);
     }
 
-    /// The rules Area `area` saves, if it has any.
     pub fn saved(&self, area: ItemId) -> Option<String> {
         let st = self.areas.borrow().get(&area).cloned()?;
         let any = !st.saved.borrow().is_empty();
         any.then(|| st.rules_json())
     }
 
-    /// The Area a rules window edits for.
     pub fn owner(&self, window: ItemId) -> Option<ItemId> {
         self.windows.borrow().get(&window).copied().flatten()
     }
 
-    /// Whether `item` is a rules window, for the Program's settings.
     pub fn settings(&self, item: ItemId) -> Option<RulesDef> {
         self.windows
             .borrow()
@@ -239,8 +178,6 @@ impl RelationStore {
             .map(|owner| RulesDef { owner: *owner })
     }
 
-    /// An item went: an Area's rules, run and colours, or a window. An Area whose window is
-    /// still open keeps its state until the window goes.
     pub fn forget(&self, w: &mut World, item: ItemId) {
         let window = self.windows.borrow_mut().remove(&item);
         if let Some(Some(owner)) = window {
@@ -284,8 +221,6 @@ fn end_run(w: &mut World, st: &RuleState) {
     *st.seen.borrow_mut() = None;
 }
 
-/// The Area's query with what the rules read added (RL10–RL12): every Record's links, quantity,
-/// unit and relation context, with the concept families the rules name.
 pub fn colour_query(query: &Value, rules: &[Rule]) -> Option<Value> {
     let mut q = query.clone();
     let o = q.as_object_mut()?;
@@ -319,10 +254,6 @@ pub fn colour_query(query: &Value, rules: &[Rule]) -> Option<Value> {
     Some(q)
 }
 
-/// Starts, replaces or ends the colours' run of Area `area` for the rules applied (RL13 changed:
-/// only what the rules read is asked for, beside the Area's own query; RL14: no rules, no
-/// colours). With no rule applied the run still asks for the links: their names are written on
-/// the arrows (`AreaTints::names`, the old Relation Castle's arrow labels).
 fn colour(w: &mut World, st: &RuleState, area: ItemId) {
     end_run(w, st);
     let rules = st.saved.borrow().clone();
@@ -344,7 +275,6 @@ fn colour(w: &mut World, st: &RuleState, area: ItemId) {
     w.set(st.run, Some(id));
 }
 
-/// Follows the colours' run: each report is worked out again (RL53) and given to the Area.
 fn follow(w: &mut World, area: ItemId, st: Rc<RuleState>) {
     w.effect(move |w| {
         let Some(id) = w.get(st.run) else { return };
@@ -371,9 +301,6 @@ fn follow(w: &mut World, area: ItemId, st: Rc<RuleState>) {
     });
 }
 
-/// The colours `rules` give the Records and links of `rows` (RL47–RL52): a card's background,
-/// text and border; an arrow's colour, under both orders of its ends (a Record lists its links
-/// of both directions).
 pub fn tints(rules: &[Rule], rows: &RelationRows) -> AreaTints {
     let mut out = AreaTints::default();
     let ids: FxHashMap<&str, RecordId> = rows.ids.iter().map(|(uid, id)| (&**uid, *id)).collect();
@@ -473,7 +400,6 @@ pub fn tints(rules: &[Rule], rows: &RelationRows) -> AreaTints {
     out
 }
 
-/// What the builders of one rule share.
 struct Cx {
     st: Rc<RuleState>,
     rule: usize,
@@ -488,7 +414,6 @@ impl Cx {
     }
 }
 
-/// Any change of the draft: the status follows, and a refusal is forgotten (RL63).
 fn changed(w: &mut World, st: &RuleState) {
     if w.peek(st.refused) == Some(true) {
         w.set(st.refused, false);
@@ -496,7 +421,6 @@ fn changed(w: &mut World, st: &RuleState) {
     bump(w, st.check);
 }
 
-/// An edit of rule `i` that changes its structure: the rule is built again, alone.
 fn edit(w: &mut World, st: &RuleState, i: usize, focus: Option<Key>, f: impl FnOnce(&mut Rule)) {
     {
         let mut draft = st.draft.borrow_mut();
@@ -509,14 +433,12 @@ fn edit(w: &mut World, st: &RuleState, i: usize, focus: Option<Key>, f: impl FnO
     changed(w, st);
 }
 
-/// An edit of the list of rules: every rule is built again.
 fn edit_list(w: &mut World, st: &RuleState, f: impl FnOnce(&mut Vec<Rule>)) {
     f(&mut st.draft.borrow_mut());
     bump(w, st.list);
     changed(w, st);
 }
 
-/// The status line's text (RL63).
 fn status(w: &mut World, st: &RuleState) -> Arc<str> {
     let _ = w.get(st.check);
     if w.get(st.refused) {
@@ -529,8 +451,6 @@ fn status(w: &mut World, st: &RuleState) -> Arc<str> {
     }
 }
 
-/// "Apply color rules" (RL64): a draft that may not be applied is refused; else the rules are
-/// the Area's, its colours follow them, and the Program saves them.
 fn apply(w: &mut World, st: &RuleState, owner: ItemId) {
     if !relation::valid(&st.draft.borrow()) {
         return w.set(st.refused, true);
@@ -551,12 +471,10 @@ fn apply(w: &mut World, st: &RuleState, owner: ItemId) {
     );
 }
 
-/// A 13 px label in the text colour (the old editor's labels).
 fn caption(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     kit::label(w, parent, kit::SMALL, kit::SAND_INK, s)
 }
 
-/// A rule's or a condition's group: a plain column, 8 px between its parts (`sand_panel::column`).
 fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -566,8 +484,6 @@ fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// A row of the editor's buttons: wrapping, 8 px apart on a line, lines 6 px apart
-/// (`sand_panel::row`).
 fn button_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -583,8 +499,6 @@ fn button_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// The rules' editor of Area `owner` under `parent` (RL55–RL69): the heading, the order's note,
-/// then the saved rules' lines with "Configure color rules", or the open editor.
 pub fn section(w: &mut World, parent: NodeIdx, store: &Rc<RelationStore>, owner: ItemId) {
     let st = store.state(w, owner);
     let col = kit::column(w, parent, 6.0);
@@ -633,8 +547,6 @@ pub fn section(w: &mut World, parent: NodeIdx, store: &Rc<RelationStore>, owner:
     });
 }
 
-/// Closed (RL56): one line per saved rule and "Configure color rules", which opens the editor
-/// on a copy.
 fn closed(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>) {
     let lines: Vec<String> = st
         .saved
@@ -667,7 +579,6 @@ fn closed(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>) {
     });
 }
 
-/// Open (RL57): the two "Add" buttons, the rules, the status line, Apply and Discard.
 fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
     let adds = button_row(w, parent);
     for (name, target) in [
@@ -725,7 +636,6 @@ fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
     });
 }
 
-/// A button of rule `cx.rule` whose press edits the rule; the keyboard stays on it.
 fn press(
     w: &mut World,
     parent: NodeIdx,
@@ -743,8 +653,6 @@ fn press(
     n
 }
 
-/// A dropdown of rule `cx.rule` named `name` showing `selected`; choosing entry `k` edits the
-/// rule (RL69: the shared dropdown).
 fn choose(
     w: &mut World,
     parent: NodeIdx,
@@ -771,8 +679,6 @@ fn choose(
     toggle
 }
 
-/// A captioned one-line field of at most 128 characters, named by its caption (RL62): typing
-/// changes the draft and the status, nothing else.
 fn typed(
     w: &mut World,
     parent: NodeIdx,
@@ -828,7 +734,6 @@ fn typed(
     field
 }
 
-/// One rule (RL57): its heading, name, switches, conditions and colours.
 fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
     let i = cx.rule;
     let Some(rule) = cx.st.draft.borrow().get(i).cloned() else {
@@ -943,7 +848,6 @@ fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
     }
 }
 
-/// What a condition is when its kind is chosen (RL59: a change resets it).
 fn reset(kind: usize, record: Side, target: Target) -> Condition {
     match kind {
         0 => Condition::Quantity {
@@ -987,7 +891,6 @@ fn unit_mut(c: &mut Condition) -> &mut Unit {
     }
 }
 
-/// One condition (RL59).
 fn condition_rows(
     w: &mut World,
     parent: NodeIdx,
@@ -1299,8 +1202,6 @@ fn condition_rows(
     );
 }
 
-/// A colour of a rule (RL37, RL61): "Unchanged", "Specific color" with its picker, or a theme
-/// colour.
 fn colour_rows(
     w: &mut World,
     parent: NodeIdx,
@@ -1354,7 +1255,6 @@ fn colour_rows(
     }
 }
 
-/// The rules' window (`Kind::Rules`): the editor of its Area's rules, scrolling, with "Remove".
 pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         store.windows.borrow_mut().insert(item, def.owner);
@@ -1429,9 +1329,6 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
     })
 }
 
-/// The Area's own controls, under its title (`lince_component_hosts::AreaControls`): "Configure
-/// Protein" opens the query editor on it (PC72, EM28); with arrows, "Configure color rules"
-/// opens the rules' window (RL56).
 pub fn area_controls(w: &mut World, parent: NodeIdx, area: ItemId, arrows: bool) {
     let row = w.node(
         parent,

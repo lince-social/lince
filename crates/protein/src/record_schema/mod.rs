@@ -1,5 +1,3 @@
-//! Record property discovery, read planning, and metadata projection.
-
 mod attachments;
 mod plan;
 mod work;

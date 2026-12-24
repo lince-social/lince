@@ -1,16 +1,3 @@
-//! H1 on the physics thread's world: 1,000 cards and 2,000 links under the relation view's graph
-//! layout (`01` §13.1, `04d` §1, `05o` H1). Measures the time of each step (`World::step`) and
-//! of assembling the snapshot.
-//!
-//! Scene (`04d` §1, `05o`): cards of 280 × 112 units, one graph Area with the default settings
-//! and unlimited reach, 2,000 links (50 clusters of 20 cards: 1,600 links inside clusters and
-//! 400 between them), cards starting at random in an 8,000 × 5,000 box. Phases: the layout runs
-//! for 10 s (1,200 steps); then one card is dragged along a 1,200-unit diagonal through the
-//! cluster over 4 s (480 steps). Everything is deterministic: the same binary does the same work.
-//!
-//! Usage (built with `--features measure`): `dynamics-h1 [--cards N] [--links M] [--iterations K] [--scene spiral|spread] [--json]`
-//! Output: a summary on stderr; with `--json`, one JSON object on stdout.
-
 use lince_dynamics::{
     AreaSpec, BodySpec, GraphLayout, Outbox, Pose, World, WorldCmd, WorldSettings,
 };
@@ -43,7 +30,6 @@ struct Phase {
     solver_ns: u64,
     after_ns: u64,
     snapshot_ns: Vec<u64>,
-    /// Merging the skipped snapshot into the next, as for a reader at 60 Hz (every other tick).
     merge_ns: Vec<u64>,
     merged_rows: u64,
     awake: u64,
@@ -52,12 +38,9 @@ struct Phase {
     list_builds: u64,
     broad_pairs: u64,
     broad_builds: u64,
-    /// The planar engine's phases (broad phase, contacts, parts, sleep), summed over steps.
     plane_ns: [u64; 4],
     contacts: Vec<usize>,
-    /// Cards whose boxes overlap beyond 0.5 at the phase's end: pairs, deepest and mean depth.
     overlap: (usize, f64, f64),
-    /// The same without the dragged card.
     overlap_others: (usize, f64, f64),
 }
 
@@ -113,9 +96,6 @@ impl Phase {
     }
 }
 
-/// Pairs of cards whose boxes overlap beyond rapier's allowed error and the planar slop (0.5),
-/// the deepest overlap and the mean (along the shallower axis): how well contacts hold under the
-/// layout's compression. Pairs with `skip` (the dragged card) are left out.
 fn overlaps(w: &World, half: [f64; 2], skip: Option<u32>) -> (usize, f64, f64) {
     let mut all = Vec::new();
     w.all_poses(&mut all);

@@ -1,47 +1,19 @@
-//! From an accepted input to the reading presented on screen (Workbench, "For the small knob
-//! circuit target a 95th percentile below 100 ms from accepted input to a visibly updated reading
-//! over 100 changes on a recorded reference machine").
-//!
-//! - **Accepted.** Each input the builder gives the run ([`super::clock::Run`]) is noted with the
-//!   wall instant the clock accepted it.
-//! - **Drawn.** The bench reads its meter again after the input and writes the reading: every
-//!   input accepted before that reading is now in it. The bench then asks the Stage when an output
-//!   showing the bench presents that transaction (`World::watch_presentation`).
-//! - **Presented.** Only a real presentation whose frame covers that update
-//!   supplies its time. A superseded reading or missing flip is not a sample.
-//! - **Compared.** The 95th percentile is the sorted latency at rank `ceil(0.95 × n)`, counted from
-//!   one (Performance, "For latency use the sorted observation at rank `ceil(0.95 × n)` starting at
-//!   one"). Fewer than [`CHANGES`] changes leave the question open; a percentile at or above
-//!   [`TARGET_NS`] is refused. Every raw latency is kept.
-//!
-//! The figure counts only on a recorded reference machine: the timing case
-//! (`ailuros-bench-timing.case`) takes its `cost` marks so the run states the installation it was
-//! measured on, and the measurement itself is a trial (`Trials.lingua`). The deterministic tests
-//! here check the arithmetic and the refusal, never a machine's speed.
-
-/// The target: a 95th percentile below 100 ms.
 pub(crate) const TARGET_NS: u64 = 100_000_000;
-/// The changes the target is measured over.
 pub(crate) const CHANGES: usize = 100;
 
 const MAX_IN_FLIGHT: usize = 32;
 const MAX_OBSERVATIONS: usize = 4096;
 
-/// Accepted inputs on their way to a presented reading, and the latencies measured so far.
 #[derive(Debug, Default)]
 pub(crate) struct Latency {
-    /// Accepted, wall ns, not yet in a reading written to the screen.
     waiting: Option<u64>,
-    /// Accepted time, written time and the identity of the reading on its way to the output.
     drawn: Vec<(u64, u64, u64)>,
     superseded: usize,
     overflow: bool,
-    /// Every latency measured, ns, in the order the inputs were accepted.
     samples: Vec<u64>,
 }
 
 impl Latency {
-    /// An input the clock accepted at wall instant `at`.
     pub(crate) fn accepted(&mut self, at: u64) {
         if self.waiting.replace(at).is_some() {
             self.superseded += 1;
@@ -49,13 +21,10 @@ impl Latency {
         crate::driver::ailuros_project::workload::meter::accepted(at);
     }
 
-    /// Only the last accepted change can have a distinct visible reading.
     pub(super) fn pending(&self) -> Option<u64> {
         self.waiting
     }
 
-    /// A reading has one identity, even if several inputs contributed to
-    /// it. Only its last input has a separately visible answer.
     pub(crate) fn drawn(&mut self, at: u64) -> Option<u64> {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -69,8 +38,6 @@ impl Latency {
         Some(stamp)
     }
 
-    /// A later update may still be in flight. Do not credit it with an
-    /// earlier frame, or turn an intervening pacing tick into a result.
     pub(crate) fn presented(&mut self, stamp: u64, time: u64) {
         let Some(i) = self.drawn.iter().position(|&(_, _, id)| id == stamp) else {
             return;
@@ -89,13 +56,10 @@ impl Latency {
         crate::driver::ailuros_project::workload::meter::presented(accepted, written, time);
     }
 
-    /// The raw latencies, ns, in input order.
     pub(crate) fn samples(&self) -> &[u64] {
         &self.samples
     }
 
-    /// The 95th percentile: the sorted latency at rank `ceil(0.95 × n)` from one, with that rank
-    /// and `n`. `None` before any measurement.
     pub(crate) fn p95(&self) -> Option<(u64, usize, usize)> {
         let n = self.samples.len();
         if n == 0 {
@@ -107,9 +71,6 @@ impl Latency {
         Some((sorted[rank - 1], rank, n))
     }
 
-    /// The verdict on the target: `Ok` with the figures when at least [`CHANGES`] changes were
-    /// measured and the 95th percentile is below [`TARGET_NS`]; else `Err` with why it is open or
-    /// refused.
     pub(crate) fn verdict(&self) -> Result<String, String> {
         let Some((p95, rank, n)) = self.p95() else {
             return Err(format!(
@@ -146,7 +107,6 @@ impl Latency {
         Ok(format!("{figures} · within the {} target", ms(TARGET_NS)))
     }
 
-    /// The verdict in one line, with the inputs still on their way.
     pub(crate) fn line(&self) -> String {
         let verdict = match self.verdict() {
             Ok(text) | Err(text) => text,
@@ -160,7 +120,6 @@ impl Latency {
     }
 }
 
-/// Nanoseconds as milliseconds, to the microsecond.
 pub(crate) fn ms(ns: u64) -> String {
     format!("{}.{:03} ms", ns / 1_000_000, ns % 1_000_000 / 1_000)
 }
@@ -191,8 +150,6 @@ mod tests {
         assert!(latency.verdict().unwrap_err().contains("199 superseded"));
     }
 
-    /// Workbench, "target a 95th percentile below 100 ms from accepted input to a visibly updated
-    /// reading over 100 changes": the rank, the presentation instant and the refusal, by hand.
     #[test]
     fn the_95th_percentile_is_taken_at_its_rank_and_refused_over_the_target() {
         let mut latency = Latency::default();

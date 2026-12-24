@@ -1,6 +1,3 @@
-//! Optional physical studies. The library index records identities and
-//! permitted uses. It cannot grant a licence, turn an estimate into an
-//! extracted result or install a physical device.
 pub mod clock;
 pub mod gates;
 pub mod geometry;
@@ -108,8 +105,6 @@ impl Versions {
         }
         Ok(())
     }
-    /// Compare saved bytes for historical inspection, without promoting them
-    /// to evidence for a new job.
     fn intact(&self, s: &Session) -> Result<(), String> {
         if self.0.is_empty() {
             return Err("An empty study cannot support a design claim.".into());

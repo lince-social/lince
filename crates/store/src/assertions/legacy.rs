@@ -15,7 +15,6 @@ use crate::{
     write_tx,
 };
 
-/// Preserved Assertion identity and provenance from an import.
 pub struct ImportedAssertion<'a> {
     pub uid: &'a str,
     pub subject_uid: &'a str,
@@ -27,7 +26,6 @@ pub struct ImportedAssertion<'a> {
     pub created_at: &'a str,
 }
 
-/// Inserts an imported ordinary Assertion if its UID and tuple are available.
 pub async fn import_active(
     pool: &SqlitePool,
     imported: ImportedAssertion<'_>,
@@ -53,11 +51,6 @@ pub async fn import_active(
     Ok(())
 }
 
-/// Ensures an active tuple exists and logs a new Assertion when needed.
-///
-/// # Errors
-/// Rejects invalid identity shapes or forbidden replica links and propagates
-/// database and sync errors.
 pub async fn assert(pool: &SqlitePool, new: NewAssertion<'_>) -> Result<String, StoreError> {
     if new.role == AssertionRole::Identity
         && (new.object_uid.is_some() || new.quantity.is_some() || new.unit_uid.is_some())
@@ -143,7 +136,6 @@ pub async fn assert(pool: &SqlitePool, new: NewAssertion<'_>) -> Result<String, 
     Ok(uid)
 }
 
-/// Retracts an active Assertion by UID and logs a tombstone when changed.
 pub async fn retract(
     pool: &SqlitePool,
     uid: &str,
@@ -166,7 +158,6 @@ pub async fn retract(
     Ok(retracted)
 }
 
-/// Sets or clears a Record's identity predicate and commits the changes.
 pub async fn set_identity(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -179,7 +170,6 @@ pub async fn set_identity(
     Ok(result)
 }
 
-/// Sets or clears a Record's identity predicate in the caller's transaction.
 pub async fn set_identity_tx(
     tx: &mut Transaction<'_, Sqlite>,
     subject_uid: &str,
@@ -268,7 +258,6 @@ pub async fn set_identity_tx(
     Ok(Some(uid))
 }
 
-/// Retracts the specified active Record tuple, if present.
 pub async fn retract_tuple(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -292,7 +281,6 @@ pub async fn retract_tuple(
     retract(pool, &row.get::<String, _>("uid"), actor_uid).await
 }
 
-/// Retracts and ensures ordinary unary predicates in one caller-owned transaction.
 pub async fn transition_unary(
     tx: &mut Transaction<'_, Sqlite>,
     subject_uid: &str,
@@ -347,7 +335,6 @@ pub async fn transition_unary(
     Ok(())
 }
 
-/// Replaces a unary Assertion with a Record link and commits the changes.
 pub async fn refine(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -361,7 +348,6 @@ pub async fn refine(
     Ok(result)
 }
 
-/// Replaces a unary Assertion with a Record link within a caller-owned transaction.
 pub async fn refine_tx(
     tx: &mut Transaction<'_, Sqlite>,
     subject_uid: &str,
@@ -469,7 +455,6 @@ async fn insert_ordinary_on(
     Ok(uid)
 }
 
-/// Retracts predicate links with both endpoints in the supplied Record set.
 pub async fn retract_predicate_within_set(
     pool: &SqlitePool,
     predicate_uid: &str,

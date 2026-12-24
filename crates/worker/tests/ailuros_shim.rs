@@ -1,37 +1,3 @@
-//! The confining shim (Ailuros Authoring, "Choose and qualify tools"): a reviewed external tool
-//! runs as `<this program> bounded-tool`, which applies this crate's own confinement and only then
-//! `exec`s the program.
-//!
-//! What these tests prove, and why each one is here:
-//!
-//! - a [`ToolJob`] survives the crate's own frame codec unchanged, and every existing job tag is
-//!   where it was: the shim is a second mode beside the registered methods, not a reshaping of
-//!   them;
-//! - a capture name that is not a plain file name, a shared capture, a relative program and a NUL
-//!   byte are each refused before anything starts;
-//! - more inputs than the limit, and a confirmed cancellation, each end the run before a process
-//!   exists, with the lease back;
-//! - a missing hold under [`Requirement::Confined`] leaves the tool unrun and adopts nothing;
-//! - **a non-zero exit completes.** `kicad-cli --exit-code-violations` exits non-zero exactly when
-//!   it worked and found something, so this is the rule most likely to be got wrong;
-//! - a capture past its cap is cut at the cap and says it was cut, never silently;
-//! - **a staging folder is executable only where the capability declares it.** The same shell
-//!   script, written and then run from the staging folder, is denied by the kernel for an
-//!   ordinary tool and succeeds for one that declares
-//!   [`ToolRequest::runs_what_it_writes`] — and in both cases the six limits held are the same
-//!   and the job is refused for nothing;
-//! - **a socket is admitted only where the capability declares it.** The network grant is
-//!   two-sided: the namespace is the launcher's and the system-call filter is the shim's, and the
-//!   `system calls` hold of a job that declared it names the exception, the three calls it admits
-//!   and the capability that declared them. A job that declared nothing says nothing about it,
-//!   three more kinds of call end it, and a registered method can never reach that path at all.
-//!
-//! The ordinary tests need only this crate's own `lince-bounded-worker` and shell utilities.
-//! The explicit Icarus reference test also needs the installed package.
-//! A test whose kernel cannot hold what it would prove (no
-//! Landlock, no seccomp filter, no shell) says so on its error output and passes without claiming
-//! it, as fixture B53 does.
-
 #[path = "ailuros_shim/icarus_installation.rs"]
 mod icarus_installation;
 #[path = "ailuros_shim/provider_versions.rs"]
@@ -58,7 +24,6 @@ fn reference_host() -> bool {
     std::env::var_os("LINCE_TEST_SIBLING_WORKER").as_deref() == Some(std::ffi::OsStr::new("1"))
 }
 
-/// The program that answers `bounded-tool`: this crate's own worker side.
 fn shim() -> PathBuf {
     if reference_host() {
         std::env::current_exe()
@@ -69,8 +34,6 @@ fn shim() -> PathBuf {
     }
 }
 
-/// A launcher whose shim is that program. Its own `program` is never the tool: the tool is named
-/// in the job, and only the shim ever execs it.
 fn launcher(scratch: &Path) -> Launcher {
     Launcher::new(shim(), vec![CHILD_COMMAND.into()], scratch).with_shim(shim())
 }
@@ -79,15 +42,11 @@ fn skip(test: &str, why: &str) {
     eprintln!("{test}: not proved on this kernel: {why}");
 }
 
-/// `/bin/sh`, when this host has one.
 fn shell() -> Option<PathBuf> {
     let sh = PathBuf::from("/bin/sh");
     sh.is_file().then_some(sh)
 }
 
-/// The paths a dynamically linked program needs read and executed: its interpreter, its libraries
-/// and the programs beside it. A reviewed adapter declares the same kind of list; the shim grants
-/// read-and-execute over exactly what is declared, and nothing else is reachable.
 fn system_paths() -> Vec<PathBuf> {
     let mut paths: Vec<_> = [
         "/bin",
@@ -154,8 +113,6 @@ fn tool_request(name: &str, inputs: Vec<Input>, outputs: Vec<String>) -> ToolReq
     }
 }
 
-/// Runs `request` on a lease from a pool of exactly its size, and checks the pool is whole again:
-/// the lease must come back on every path.
 fn run_with(launcher: &Launcher, request: ToolRequest, store: &mut dyn Adopt) -> ToolReport {
     let budget = Budget::new(request.limits.memory, request.limits.cores);
     let whole = budget.free();
@@ -173,7 +130,6 @@ fn run(launcher: &Launcher, request: ToolRequest) -> ToolReport {
     run_with(launcher, request, &mut Discard)
 }
 
-/// What a content store holds, by hash.
 fn store_names(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(root)
         .into_iter()
@@ -185,7 +141,6 @@ fn store_names(root: &Path) -> Vec<String> {
     names
 }
 
-/// The first body byte of a framed value: `postcard`'s variant tag.
 fn tag<T: serde::Serialize>(value: &T) -> u8 {
     let mut bytes = Vec::new();
     frame::write(&mut bytes, value).expect("written");
@@ -345,8 +300,6 @@ fn a_missing_hold_under_confinement_leaves_the_tool_unrun_and_adopts_nothing() {
     assert!(store_names(&root).is_empty(), "nothing reached the store");
 }
 
-/// libc's tmpfile uses /tmp directly. A declared deck there stays readable
-/// by its own path while the host directory and all siblings stay private.
 #[test]
 #[ignore = "requires delegated cgroups, user and mount namespaces, and Landlock"]
 fn batch_solver_tmp_is_private_and_the_deck_is_read_only() {
@@ -554,8 +507,6 @@ fn a_real_run_completes_a_non_zero_exit_lists_what_it_left_and_adopts_only_the_d
 }
 
 
-/// A tool that writes a program into its own staging folder, makes it executable and runs it:
-/// exactly what `cargo build` does with a build script, in two lines of shell.
 fn writes_then_runs(sh: PathBuf) -> Job {
     Job::Tool(ToolJob {
         program: sh,
@@ -654,11 +605,6 @@ fn only_a_declared_tool_may_run_what_it_wrote_and_the_limits_held_are_the_same()
     );
 }
 
-/// A file moved from one folder of the staging tree to another stays inside the tree, and the
-/// kernel lets it move. `rustc` writes each crate's metadata in a temporary folder and renames it
-/// into `deps/`; a staging folder without Landlock's `REFER` answered that `EXDEV`, and a real
-/// firmware build failed on its first crate. A hard link is the probe because, unlike `mv`, `ln`
-/// has no copying fallback to hide a refusal behind.
 #[test]
 fn a_file_moves_between_two_folders_of_its_own_staging_tree() {
     let test = "a_file_moves_between_two_folders_of_its_own_staging_tree";
@@ -695,8 +641,6 @@ fn a_file_moves_between_two_folders_of_its_own_staging_tree() {
     );
 }
 
-/// Each declared grant is one word on the shim's own argument list, so a reviewer reading `ps`
-/// during a job sees which grant it was running under.
 #[test]
 fn each_declared_grant_is_one_word_on_the_shims_own_argument_list() {
     let plain = tool_request("plain", Vec::new(), Vec::new());
@@ -729,7 +673,6 @@ fn each_declared_grant_is_one_word_on_the_shims_own_argument_list() {
     );
 }
 
-/// A job that declared nothing reports no interfaces at all, which is every job but one.
 #[test]
 fn a_job_that_declared_no_network_reports_none_and_is_confined() {
     let test = "a_job_that_declared_no_network_reports_none";
@@ -899,18 +842,12 @@ fn a_registered_method_can_never_obtain_an_executable_staging_folder() {
     }
 }
 
-/// The number of kinds of system call a `system calls` hold reports, which is the first number in
-/// its words.
 fn refused_kinds(hold: &lince_worker::Hold) -> Option<usize> {
     hold.words()
         .split_whitespace()
         .find_map(|word| word.parse::<usize>().ok())
 }
 
-/// The other half of the network grant: the system-call filter itself. The same shim, the same
-/// program, the same frames — and the filter is built with the reviewed socket exception for the
-/// capability that declares the grant, and without it for everything else. The hold says which,
-/// and names the capability, so one job's enforcement is the whole story.
 #[test]
 fn the_filter_admits_sockets_only_for_the_capability_that_declares_the_grant() {
     let test = "the_filter_admits_sockets_only_for_the_capability_that_declares_the_grant";
@@ -994,10 +931,6 @@ fn the_filter_admits_sockets_only_for_the_capability_that_declares_the_grant() {
     );
 }
 
-/// A registered method takes the worker path, which installs the filter with no exception and
-/// reads no argument that could ask for one. There is no field on a `Request` for it, the
-/// launcher writes `--network` on the tool path alone, and the hold a method reports is the hold
-/// it always reported.
 #[test]
 fn a_registered_method_can_never_obtain_the_socket_exception() {
     let test = "a_registered_method_can_never_obtain_the_socket_exception";
@@ -1048,9 +981,6 @@ fn a_registered_method_can_never_obtain_the_socket_exception() {
     );
 }
 
-/// Use the real confined shim. The worker signals the phase by writing its
-/// own PID only after it starts running or after writing a partial output.
-/// No timing assumption about process startup is needed.
 #[test]
 #[ignore = "needs the delegated cgroup and mandatory confinement of the Actions runner"]
 fn worker_failure_cancels_before_dispatch_during_execution_and_during_output() {

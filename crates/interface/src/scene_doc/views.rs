@@ -1,22 +1,3 @@
-//! The Showoff's specimen in flat and spatial views on the one store (stage 008; the workspace
-//! components' `scene::views`): the Program's part.
-//!
-//! "Open the specimen" starts a new store in the Program's data directory holding
-//! `lince_scene::doc::specimen`: a frame of nanometres with a point fixture one nanometre across
-//! and two probes whose x coordinates, as typed, differ by 20 fm. A typed move and a change of
-//! the specimen's unit (every child kept where it is, each typed coordinate converted exactly)
-//! are each one edit accepted by the store through the same path as every other edit, and undone
-//! by accepting its inverse as a new edit (D02.8).
-//!
-//! What the section reads is computed from the document each time: `lince_world`'s
-//! `scale::inspect` builds the document's frame forest once and draws it in two views, an
-//! orthographic and a perspective one, both rooted at the specimen's frame and taking their
-//! render unit from it (D03.4), both reading the one instance list (D03.3). A pick goes through
-//! a view's own projection to the drawn element under it and selects the occurrence — a
-//! `SlotId` — it was drawn for. The selection and the unit lengths are shown in are the views'
-//! own state: they are kept in a small file beside the store, never in the model, and found again
-//! when the store is reopened (03.T07).
-
 use std::path::{Path, PathBuf};
 
 use lince_journal::model::{Edit, ModelStore};
@@ -32,21 +13,15 @@ use lince_world::scale::unit::{length, trim};
 
 use super::behavior::decimal;
 
-/// The undo steps the specimen keeps.
 const UNDO_STEPS: usize = 16;
 
-/// What a session keeps of the specimen.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
-    /// The occurrence both views show selected.
     selected: Option<SlotId>,
-    /// The display unit lengths are shown in: an index of [`DISPLAY_UNITS`].
     unit: usize,
-    /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
-    /// Why the specimen could not be opened.
     note: Option<String>,
 }
 
@@ -57,7 +32,6 @@ fn document(s: &State) -> Result<&Document, String> {
         .ok_or_else(|| view::NO_SPECIMEN.to_string())
 }
 
-/// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(view::NO_SPECIMEN)?;
     store
@@ -73,7 +47,6 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// Accepts `ops` as one user edit: its inverse becomes the newest undo step.
 fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let inverse = doc::inverses(&ops);
     accept(s, ops)?;
@@ -85,12 +58,10 @@ fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// The views' own state, kept beside the store: `<store>.views`.
 fn presentation(dir: &Path) -> PathBuf {
     dir.with_extension("views")
 }
 
-/// Writes the selection and the display unit beside the store (view state, not the model).
 fn save_presentation(s: &State, dir: &Path) -> Result<(), String> {
     let mut text = String::new();
     if let Some(slot) = s.selected {
@@ -101,7 +72,6 @@ fn save_presentation(s: &State, dir: &Path) -> Result<(), String> {
     std::fs::write(presentation(dir), text).map_err(|e| e.to_string())
 }
 
-/// Reads the selection and the display unit kept beside the store, resolved in `doc`.
 fn load_presentation(dir: &Path, doc: &Document) -> (Option<SlotId>, usize) {
     let Ok(text) = std::fs::read_to_string(presentation(dir)) else {
         return (None, 0);
@@ -125,7 +95,6 @@ fn load_presentation(dir: &Path, doc: &Document) -> (Option<SlotId>, usize) {
     (selected, unit)
 }
 
-/// The display unit shown, by name and unit.
 fn display(s: &State) -> (&'static str, FrameUnit) {
     DISPLAY_UNITS
         .get(s.unit)
@@ -133,7 +102,6 @@ fn display(s: &State) -> (&'static str, FrameUnit) {
         .unwrap_or(DISPLAY_UNITS[0])
 }
 
-/// A placement's name: its definition's.
 fn name(doc: &Document, slot: SlotId) -> String {
     doc.placements
         .get(&slot)
@@ -142,12 +110,10 @@ fn name(doc: &Document, slot: SlotId) -> String {
         .unwrap_or_else(|| slot.to_string())
 }
 
-/// Both views of the specimen in `doc`.
 fn seen(doc: &Document, ids: &Specimen) -> Inspection {
     inspect::inspect(doc, ids, &inspect::specimen_views(doc, ids, DVec3::ZERO))
 }
 
-/// A new store of the specimen in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     *s = State::default();
     let opened = (|| {
@@ -298,8 +264,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
     }
 }
 
-/// A coordinate in display unit `to`: its typed decimal converted exactly, else its binary value
-/// scaled (not exact).
 fn shown(c: &Coordinate, from: FrameUnit, to: FrameUnit) -> String {
     match c.typed.and_then(|d| doc::convert(d, from, to)) {
         Some(d) => d.to_string(),
@@ -307,7 +271,6 @@ fn shown(c: &Coordinate, from: FrameUnit, to: FrameUnit) -> String {
     }
 }
 
-/// `a − b`, exactly.
 fn difference(a: Decimal, b: Decimal) -> Option<Decimal> {
     let scale = a.scale.max(b.scale);
     let (a, b) = (a.rescale(scale)?, b.rescale(scale)?);
@@ -317,13 +280,10 @@ fn difference(a: Decimal, b: Decimal) -> Option<Decimal> {
     })
 }
 
-/// "{x, y} px", a decimal each.
 fn pixel(p: [f32; 2]) -> String {
     format!("({:.1}, {:.1}) px", p[0], p[1])
 }
 
-/// Each view's lines: its root and render unit, the point fixture as it draws it, and where it
-/// draws the selection; then the one instance list both read.
 fn view_lines(doc: &Document, seen: &Inspection, selected: Option<SlotId>) -> Vec<view::ViewLines> {
     let size = POINT.to_f64();
     let mut out: Vec<view::ViewLines> = seen
@@ -401,8 +361,6 @@ fn view_lines(doc: &Document, seen: &Inspection, selected: Option<SlotId>) -> Ve
     out
 }
 
-/// What the source keeps of each probe's x, in the unit shown, beside what four decimals show;
-/// and the probes' difference, exactly.
 fn source_lines(doc: &Document, ids: &Specimen, to: (&str, FrameUnit)) -> Vec<String> {
     let (unit_name, unit) = to;
     let mut exact = Vec::new();
@@ -541,10 +499,6 @@ mod tests {
             .expect("listed")
     }
 
-    /// Stage 008's showcase through the Program's part: both views draw the point fixture at its
-    /// true size with the specimen's render unit; picking Probe B in either view selects it in
-    /// both; the probes stay distinct in the source in every display unit, through a typed edit,
-    /// a unit change and their undo; reopening finds the selection and the display unit.
     #[test]
     fn the_specimen_keeps_its_selection_and_its_exact_values_through_views_edits_and_a_reopen() {
         let dir = scratch("specimen");

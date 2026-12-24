@@ -1,5 +1,3 @@
-//! Guidance returned with the native tool catalogue.
-
 pub(super) const INSTRUCTIONS: &[&str] = &[
     "Use Protein for saved objects and typed read or preview Actions for computed results and history. The normal Session and engine decide what is visible and writable.",
     "Use stable Record UIDs. Read Records before changing them. Request individual Action schemas when needed.",

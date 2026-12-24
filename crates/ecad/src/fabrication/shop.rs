@@ -1,5 +1,3 @@
-//! IPC manufacturing from a single native board, including the geometry that
-//! cannot be represented by the rectangular electrical design on its own.
 use super::*;
 use crate::kicad::{
     self,
@@ -19,7 +17,6 @@ mod markings;
 
 pub struct Job {
     pub xml: String,
-    /// Readable in the recipient preview. Any entry prevents release.
     pub blocks: Vec<String>,
 }
 
@@ -63,7 +60,6 @@ pub(crate) struct Artwork {
     pub omitted: BTreeSet<String>,
     pub unplated: Vec<Bore>,
 }
-/// All artwork coordinates here are in the delivery frame.
 fn xy([x, y]: Point) -> String {
     format!("x=\"{}\" y=\"{}\"", mm_trim(x), mm_trim(y))
 }
@@ -513,19 +509,14 @@ pub(crate) fn read_art(
     Ok(art)
 }
 
-/// The electrical check and the native geometry check for the same board.
-/// The electrical design alone has neither its contour nor unplated drills.
 pub struct Inspection {
     pub doc: Document,
     pub rules: process::Checked,
-    /// Process findings on the actual edges, drills, apertures and markings.
     pub native: Vec<String>,
     layers: Layers,
     art: Artwork,
 }
 
-/// Evaluate the selected process without constructing a delivery. The board
-/// panel, publication and independent recipient all use these same checks.
 pub fn inspect(
     physical: &Finished<'_>,
     p: &Process,
@@ -550,8 +541,6 @@ pub fn inspect(
     Ok(Inspection { doc, rules: checked, native: blocks, layers: layout.layers, art })
 }
 
-/// Apply the selected manufacturer's limits both before export and when
-/// an existing file is received. This step does not construct any XML.
 pub(crate) fn checked(
     physical: &Finished<'_>,
     p: &Process,
@@ -584,9 +573,6 @@ pub(crate) fn checked(
     Ok((doc, layers, art, blocks))
 }
 
-/// Prepare and independently read one job while all native sources are borrowed.
-/// The rectangular projection supplies only the electrical items. Routing,
-/// openings, drill keepaways and geometry in the output use the native frame.
 pub fn prepare(
     physical: &Finished<'_>,
     p: &Process,

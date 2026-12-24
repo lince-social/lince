@@ -1,4 +1,3 @@
-//! Closed two-compartment, film-limited partition with a finite capacity in each liquid phase.
 use serde::Deserialize;
 use serde_json::{Value, json};
 #[derive(Deserialize)]

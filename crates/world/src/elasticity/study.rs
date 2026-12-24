@@ -1,16 +1,3 @@
-//! The mount study of Ailuros 07: an axial load on a part's own named regions, behind a bounded
-//! job.
-//!
-//! The pinned prismatic fixture of [`super::solve`] stays exactly as it is — it is the control.
-//! This study instead takes the *selected* geometry ([`crate::cad::history::Built`]), the mesh
-//! generated from it ([`crate::study::mesh`]), the named regions the designer picked, a material
-//! revision with a per-region orientation, and the study settings that bound it. It answers in
-//! millimetres and newtons, mapped back to those regions.
-//!
-//! The element is the two-node bar, so a uniform section is reproduced at the nodes and refining
-//! the mesh must not move the answer by more than [`crate::study::StudySettings::tolerance`]:
-//! that is what the convergence check asserts.
-
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -22,38 +9,24 @@ use crate::study::{
     material_hash, property, validate,
 };
 
-/// One axial mount study: which region is held, which is pulled, and under what settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mount {
     pub support: Region,
     pub loaded: Region,
-    /// One condition per region name. Anything unsupported is refused by name before solving.
     pub boundaries: BTreeMap<String, Boundary>,
-    /// The material axis each region's property is read along.
     pub orientation: BTreeMap<String, [f64; 3]>,
     pub settings: StudySettings,
 }
 
-/// What the mount study found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MountResult {
-    /// The extension of the loaded region, millimetres.
     pub extension_mm: f64,
-    /// The reaction at the support, newtons. Negative: it opposes the load.
     pub reaction_n: f64,
     pub elements: usize,
-    /// Displacement per entity and per region, millimetres.
     pub displacement: FieldResult,
-    /// The geometry, material and settings this field is bound to.
     pub binding: Binding,
 }
 
-/// Solves the axial mount study at `at_k`.
-///
-/// Refuses, by name: an unsupported boundary condition, a region whose face the geometry no
-/// longer publishes, a set of conditions that holds nothing (free motion), a material input the
-/// revision cannot supply at this operating point, and a mesh or a run outside the settings'
-/// budget.
 pub fn axial(
     mesh: &Mesh,
     built: &Built,

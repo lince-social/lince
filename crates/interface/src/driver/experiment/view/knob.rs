@@ -1,5 +1,3 @@
-//! One mechanical grip on a 3D shaft. The control and its expansion are
-//! pinned at press. Pointer release cannot apply the final sample twice.
 mod picture;
 
 use super::{
@@ -124,7 +122,6 @@ impl Bench {
         self.align_body(w, &s.control);
     }
 
-    /// Numeric settings follow the same binding, including reviewed reversals.
     pub(super) fn align_body(&self, w: &mut World, control: &str) {
         let bound = self.shaft.borrow();
         let Some(s) = bound.as_ref().filter(|s| s.control == control) else {

@@ -1,6 +1,3 @@
-//! Read only the boundary of a matching Program. No provider or live model is
-//! called here. Replay always consumes the resulting frozen literal values.
-
 use std::collections::BTreeSet;
 
 use nucleus::karma::{PortContract, ProgramAst, TimestampMs, TriggerSource, ValueType};

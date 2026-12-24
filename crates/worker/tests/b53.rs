@@ -1,13 +1,3 @@
-//! Fixture B53 (stage 058a): four hostile jobs (allocate past the cap, fork without end, open a
-//! socket, read outside the inputs), one endless guest, one input of 64 MiB; each job ended and
-//! reported, the test's own thread on time meanwhile, no copy of the large input, the lease back
-//! within the cancellation budget.
-//!
-//! Every worker runs from this crate's `lince-bounded-worker` with a temporary scratch folder; no
-//! test reads user data. A test whose limit the running kernel cannot hold (no delegated cgroup,
-//! no unprivileged namespaces, no Landlock) says so on its error output and passes without
-//! claiming the limit: the fork job, above all, never runs without a kernel process limit.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,7 +51,6 @@ fn request(name: &str, job: Job, inputs: Vec<Input>, limits: Limits) -> Request 
     }
 }
 
-/// Runs `request` on a lease from a pool of exactly its size, and checks the pool is whole again.
 fn run(launcher: &Launcher, request: Request) -> Report {
     let budget = Budget::new(request.limits.memory, request.limits.cores);
     let lease = budget.reserve(&request.limits).expect("a lease");

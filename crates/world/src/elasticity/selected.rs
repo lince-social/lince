@@ -1,5 +1,3 @@
-//! An accepted rectangular solid and named faces, using the same Hex8 element
-//! as Laboratory. All integrations use SI. The CAD origin and datum stay in mm.
 mod fixture;
 use super::grid::Grid;
 use crate::{
@@ -20,7 +18,6 @@ pub struct Surface {
     pub normal: [f64; 3],
     pub area_mm2: f64,
     pub cells: Vec<u32>,
-    /// Normalised integrals of the nodal shape functions on the selected face.
     pub weights: BTreeMap<usize, f64>,
 }
 
@@ -200,7 +197,6 @@ impl Solid {
     }
 }
 
-/// The inspectable mesh is available even before running a solve.
 pub fn inspect(b: &Built, m: &MaterialRevision, p: &Problem) -> Result<Quality, String> {
     Ok(Solid::build(b, m, p)?.quality)
 }

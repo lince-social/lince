@@ -1,15 +1,3 @@
-//! `Check` and its findings.
-//!
-//! **`Run`, `Start run`, `Stop`, `Run status` and `Last valid result` are not here.** They belong
-//! to `crate::driver::experiment::view`, which this Castle mounts, and so does the solve behind
-//! them; `Check findings` belongs to the mounted `crate::driver::named_nets::view`. A name exposed
-//! twice would make the driver's lookup ambiguous, so each is exposed exactly once, by the view
-//! that owns the work behind it.
-//!
-//! What stays is the Castle's own: `Check` runs the checks that apply to the selection over a
-//! frozen read set, and each finding is a row that frames its source by selecting it, so a builder
-//! navigates from a finding back to the object and its editable source.
-
 use std::rc::Rc;
 
 use lince_ailuros_project::check::Severity;
@@ -22,7 +10,6 @@ use lince_controls::look;
 
 use super::{Castle, describe, group, object_row, quantity, refusal, row_button};
 
-/// `Check` and the findings it navigates from.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Check");
     let row = look::wrap_row(w, section);
@@ -59,7 +46,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     findings(w, section, view);
 }
 
-/// The findings, each row framing its source.
 fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let host = look::column(w, section, 2.);
     let keys = view.clone();
@@ -138,12 +124,10 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// The frozen read set of a job: what the checks actually read, at the moment the job is described.
 pub(crate) fn spec_for(session: &Session, kind: JobKind) -> Result<JobSpec, String> {
     spec_with(session, kind, serde_json::Value::Null)
 }
 
-/// The same, with the settings an editor stages for the job.
 pub(crate) fn spec_with(
     session: &Session,
     kind: JobKind,

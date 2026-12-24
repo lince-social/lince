@@ -1,17 +1,9 @@
-//! An open form in the board's place, as the old `transfer_castle/forms/presentation.rs`: its 20 px
-//! title with "Cancel"; a wizard's steps ("● 1. Basics" …); the optional public-history terms; a
-//! private policy's effects; the fields (a 12 px caption over an editor, or a choice); then the
-//! footer of its kind (the composer's people preview, promises and dependencies, review and "Back"
-//! / "Continue" / "Sign and save transfer"; an application's changes; a receipt's review; or the
-//! action's summary and "Confirm"). Editing stays local until the Program applies the submit.
 use super::detail::{disclosure, review, review_object};
 use super::*;
 use model::FieldKind;
 
-/// A multi-line editor's lines (the old 90 px editors held four).
 const LINES: f32 = 4.;
 
-/// The form's editors' text into its fields (the old `capture`).
 fn collect(w: &W, f: &mut Form, inputs: &[(usize, Node)]) {
     for (i, n) in inputs {
         if let Some(field) = f.fields.get_mut(*i) {
@@ -19,11 +11,9 @@ fn collect(w: &W, f: &mut Form, inputs: &[(usize, Node)]) {
         }
     }
 }
-/// A request identifier for a changed draft.
 fn fresh() -> String {
     nucleus::new_uid("transfer-ui")
 }
-/// The effects of a private policy as fields (the old `effect_fields`).
 fn effect_fields(f: &mut Form) {
     f.fields.clear();
     for index in 0..model::array(&f.data, "effects").len() {
@@ -702,9 +692,6 @@ fn view(c: &Ctx, w: &mut W, parent: Node, f: Form, raw: &Value, picks: &(usize, 
     look::status(w, parent, "Transfer result", move |w| w.get(result));
 }
 
-/// The Cell's newest review of `f` and "Use this review" when it matches the acting Person and
-/// the quantity (the old `render_preview` and `accept_review`): the reviewed action is then
-/// confirmed as its own form.
 fn preview(
     c: &Ctx,
     w: &mut W,
@@ -770,8 +757,6 @@ fn preview(
     });
 }
 
-/// A choice of the old kind (`ui::picker`): a dropdown showing `selected`, its entries setting
-/// the field's value.
 fn pick(
     w: &mut W,
     parent: Node,

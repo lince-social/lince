@@ -1,5 +1,3 @@
-//! Mount the same editors, retain their exact native Change and stop before
-//! it can edit the owner's settings, start a program or control a session.
 use super::*;
 use lince_content::{rows::Role,vocab::Lod};
 use lince_desktop_settings::{

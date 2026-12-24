@@ -1,6 +1,3 @@
-//! The recipient sees the profiles that defined each operation. Sampled
-//! arcs are illustrative. The accepted analytic operations and any kernel
-//! exports are bound separately at their actual precision.
 use super::*;
 use crate::driver::ailuros_project::assembly::model;
 use lince_ailuros_package::path::PackagePath;

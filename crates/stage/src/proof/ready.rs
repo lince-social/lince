@@ -1,6 +1,3 @@
-//! Waiting for a rig's Stage: brought up, settled, its late pipelines made, its frames shown.
-//! Shared by the proof's scenarios and the tests that drive a rig.
-
 use super::{Rig, check_stage};
 use crate::stage::StageStatus;
 use crate::stage::proto::StageCtl;
@@ -15,8 +12,6 @@ pub(crate) fn all_idle(s: &StageStatus, outputs: usize) -> bool {
     (0..outputs).all(|o| s.idle[o].load(Ordering::Relaxed))
 }
 
-/// Waits until every item in view has its summary, every glyph its raster, and every output is
-/// idle and stays idle for 400 ms (the settle frames of C6.4 come 150 ms after the last change).
 pub fn bring_up(rig: &Rig) -> Result<f64, String> {
     let t0 = std::time::Instant::now();
     let outputs = rig.info.outputs.len();
@@ -88,13 +83,9 @@ fn bring_up_inner(rig: &Rig, t0: std::time::Instant, outputs: usize) -> Result<f
     Ok(t0.elapsed().as_secs_f64() * 1e3)
 }
 
-/// When the last bring-up first showed everything it asked for (`bring_up_inner`), ns from its start.
 pub(crate) static BRING_UP_SHOWN_NS: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 
-/// Waits until the late Prep step has made every pipeline (DR-24), so a measurement sees the
-/// pipelines of the steady state (the specialised ones of DR-30 included). Nothing to wait for
-/// with no GPU.
 pub fn wait_pipelines(rig: &Rig) {
     if rig.info.host_name == "null" {
         return;
@@ -108,10 +99,6 @@ pub fn wait_pipelines(rig: &Rig) {
     }
 }
 
-/// Waits until the host shows what it is given: three redraws of the busy output in a row
-/// reach the screen within a quarter of a second each. A window that the host compositor is
-/// not showing yet fails this until it is shown; measuring before that would measure the
-/// window manager.
 pub fn wait_shown(rig: &mut Rig) -> Result<(), String> {
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
     let outputs = rig.info.outputs.len();
@@ -136,7 +123,6 @@ pub fn wait_shown(rig: &mut Rig) -> Result<(), String> {
     settle(rig, outputs)
 }
 
-/// Waits for every output to be idle, with no frame for 400 ms.
 pub fn settle(rig: &Rig, outputs: usize) -> Result<(), String> {
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
     loop {

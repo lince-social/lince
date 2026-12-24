@@ -1,5 +1,3 @@
-//! Record revision reads and live snapshot comparisons.
-
 use nucleus::{
     performance::{Span, add},
     valid_uid,
@@ -10,12 +8,9 @@ use crate::StoreError;
 
 const BATCH_SIZE: usize = 512;
 
-/// The revision observed for a record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordRevision {
-    /// Canonical record identity.
     pub record_uid: String,
-    /// Positive stored revision.
     pub revision: i64,
 }
 
@@ -30,10 +25,6 @@ fn validate_record_uid(record_uid: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Reads and validates a record's revision on the caller's connection.
-///
-/// # Errors
-/// Returns an error for an invalid identity, missing record or revision, or invalid stored revision.
 pub async fn get_on(
     connection: &mut SqliteConnection,
     record_uid: &str,
@@ -67,10 +58,6 @@ pub async fn get_on(
     })
 }
 
-/// Reads a revision and rejects it if it differs from the expected value.
-///
-/// # Errors
-/// Returns an error for a nonpositive expected revision, mismatched revision, or failed read.
 pub async fn check_expected_on(
     connection: &mut SqliteConnection,
     record_uid: &str,
@@ -90,10 +77,6 @@ pub async fn check_expected_on(
     Ok(revision)
 }
 
-/// Checks that all observed revisions still match live records, in bounded batches.
-///
-/// # Errors
-/// Returns an error if a batch cannot be fetched or decoded.
 pub async fn live_match(pool: &SqlitePool, expected: &[(String, i64)]) -> Result<bool, StoreError> {
     let _read = Span::new("record-revision-observation-await");
     for expected in expected.chunks(BATCH_SIZE) {

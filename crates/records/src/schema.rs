@@ -1,23 +1,3 @@
-//! Editing an extension schema (RX55–RX65): the Extension Editor's schema form.
-//!
-//! The form edits a draft of the schema — its name, its fields, a choice field's choices and a
-//! choice's preset assertions — and saves it whole (`actions::RecordAction::SaveSchema`).
-//! Renaming, reordering and archiving keep every field's and choice's identity, so the values and
-//! selections of Records survive (RX65); a saved field keeps its type, and fields and choices are
-//! archived, never removed (the backend refuses a schema that loses an identity it had). A preset
-//! names its concept, target Record and unit as text: a part read from a saved schema shows its
-//! name and keeps its identity while the text stays as shown; anything typed is resolved by the
-//! backend when the schema is saved (RX61).
-//!
-//! - **Its view state**, apart from the rows and never saved (RX74): the draft, the selected field
-//!   and choice, and counters the rows follow (`FormState`, made once per editor).
-//! - **Its rows**: "Schema name", the hint, "Save schema" / "Back" / "Discard draft", one button
-//!   per field, "Add field", the selected field's part ("Field name", its type, "Archive field",
-//!   the moves; a choice field's choices in one continuous list that filters as it is typed, RX59
-//!   changed), the selected choice's part ("Choice label", its presets).
-//! - **Its handlers**: every edit changes the draft in place; a row follows the counter of what
-//!   it shows, so typing a name rebuilds nothing.
-
 use crate::actions::RecordAction;
 use crate::ext::{Kind, Schema};
 use crate::kit;
@@ -35,16 +15,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Limits (RX62).
 pub const MAX_FIELDS: usize = 64;
 pub const MAX_CHOICES: usize = 512;
 pub const MAX_PRESETS: usize = 16;
-/// Names of schemas, fields and choices: 1–160 characters without control characters.
 pub const NAME_MAX: usize = 160;
-/// A preset's concept, target and unit, in bytes; its quantity.
 pub const PART_BYTES: usize = 160;
 pub const QUANTITY_BYTES: usize = 128;
-/// A schema's serialised size.
 pub const SCHEMA_BYTES: usize = 512 * 1024;
 const ROW_H: f32 = 28.0;
 
@@ -59,7 +35,6 @@ pub const TOO_MANY_FIELDS: &str = "A schema can have at most 64 fields";
 pub const TOO_MANY_CHOICES: &str = "A field can have at most 512 choices";
 pub const TOO_MANY_PRESETS: &str = "A choice can have at most 16 preset assertions";
 
-/// The field types, in the order "Add field" offers them (RX57).
 pub const KINDS: [Kind; 5] = [
     Kind::Text,
     Kind::Number,
@@ -69,7 +44,6 @@ pub const KINDS: [Kind; 5] = [
 ];
 
 impl Kind {
-    /// Its name in the form (RX57, RX58).
     pub fn label(self) -> &'static str {
         match self {
             Kind::Text => "Text",
@@ -80,7 +54,6 @@ impl Kind {
         }
     }
 
-    /// Its name in a schema's definition (the backend's).
     pub fn wire(self) -> &'static str {
         match self {
             Kind::Text => "text",
@@ -91,25 +64,18 @@ impl Kind {
         }
     }
 
-    /// Whether a field of this type has choices.
     pub fn has_choices(self) -> bool {
         matches!(self, Kind::Single | Kind::Multiple)
     }
 }
 
-/// A part of a preset: the text shown, and what it stands for while the text stays as it was
-/// shown — the identity of a part read from a saved schema, or what a picker gave (RX61, RX68).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Part {
     pub text: String,
-    /// The identity stored, and the name it was shown as.
     stored: Option<(String, String)>,
-    /// The Record or concept a picker gave, and the name it was listed under.
     picked: Option<(u64, String)>,
 }
 
-/// What a part saves: text (an identity as stored, or a name as typed, for the backend to
-/// resolve), or the Record or concept a picker gave.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PartValue {
     Text(String),
@@ -117,7 +83,6 @@ pub enum PartValue {
 }
 
 impl Part {
-    /// A part read from a saved schema: its identity, shown as `name`.
     pub fn stored(identity: &str, name: &str) -> Part {
         Part {
             text: name.to_string(),
@@ -126,14 +91,11 @@ impl Part {
         }
     }
 
-    /// Takes what a picker gave: the text becomes its name (RX68).
     pub fn pick(&mut self, id: u64, name: &str) {
         self.text = name.to_string();
         self.picked = Some((id, name.to_string()));
     }
 
-    /// What is saved: what a picker gave, or the stored identity, while the text is the name it
-    /// was shown as; else the text as typed, trimmed; none when blank.
     pub fn value(&self) -> Option<PartValue> {
         let t = self.text.trim();
         if t.is_empty() {
@@ -148,8 +110,6 @@ impl Part {
         }
     }
 
-    /// The part in a schema's definition: its text, `{"id": n}` for what a picker gave, null
-    /// when blank.
     fn json(&self) -> J {
         match self.value() {
             Some(PartValue::Text(t)) => J::String(t),
@@ -159,10 +119,8 @@ impl Part {
     }
 }
 
-/// A preset assertion being edited.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DraftPreset {
-    /// Its key among the draft's presets (rows follow it; never saved).
     pub key: u32,
     pub concept: Part,
     pub object: Part,
@@ -180,31 +138,24 @@ pub struct DraftChoice {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DraftField {
-    /// Its key among the draft's fields (rows follow it; never saved).
     pub key: u32,
     pub id: Arc<str>,
     pub name: String,
     pub kind: Kind,
     pub archived: bool,
-    /// Saved already: its type stays (RX58).
     pub saved: bool,
     pub choices: Vec<DraftChoice>,
 }
 
-/// A schema being edited.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft {
-    /// The saved schema it edits (its id); none: a new schema.
     pub schema: Option<u64>,
-    /// The revision the schema was read at.
     pub revision: u64,
     pub name: String,
     pub fields: Vec<DraftField>,
     next_key: u32,
 }
 
-/// A name of a schema, a field or a choice: not blank, at most 160 characters, no control
-/// characters (the backend's rule).
 fn valid_name(s: &str) -> bool {
     !s.trim().is_empty()
         && !s
@@ -213,7 +164,6 @@ fn valid_name(s: &str) -> bool {
             .any(|(i, c)| i >= NAME_MAX || c.is_control())
 }
 
-/// An identity of a field or a choice: letters, digits, "_" and "-", at most 64 bytes.
 fn valid_id(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
@@ -231,7 +181,6 @@ fn new_choice() -> DraftChoice {
 }
 
 impl Draft {
-    /// "New schema": one "Single choice" field holding one choice "New choice" (RX55).
     pub fn new() -> Draft {
         let mut d = Draft {
             schema: None,
@@ -244,7 +193,6 @@ impl Draft {
         d
     }
 
-    /// The draft of a saved schema named `name` (RX55: "Edit schema").
     pub fn of(schema: &Schema, name: &str) -> Draft {
         let mut next_key = 1;
         let fields = schema
@@ -317,8 +265,6 @@ impl Draft {
             .find(|c| &*c.id == choice)
     }
 
-    /// Adds a field of `kind`, named after its type; a choice type starts with one "New choice"
-    /// (RX57). Returns its id.
     pub fn add_field(&mut self, kind: Kind) -> Result<Arc<str>, &'static str> {
         if self.fields.len() >= MAX_FIELDS {
             return Err(TOO_MANY_FIELDS);
@@ -342,8 +288,6 @@ impl Draft {
         Ok(id)
     }
 
-    /// Changes the type of a field not yet saved (RX58): a type without choices drops them, a
-    /// choice type with none gets one "New choice".
     pub fn set_kind(&mut self, field: &str, kind: Kind) -> Result<(), &'static str> {
         let Some(f) = self.field_mut(field) else {
             return Ok(());
@@ -360,7 +304,6 @@ impl Draft {
         Ok(())
     }
 
-    /// Moves a field one place up or down; false at either end.
     pub fn move_field(&mut self, field: &str, up: bool) -> bool {
         let Some(i) = self.fields.iter().position(|f| &*f.id == field) else {
             return false;
@@ -373,7 +316,6 @@ impl Draft {
         j.map(|j| self.fields.swap(i, j)).is_some()
     }
 
-    /// Adds a choice "New choice" to a choice field (RX59). Returns its id.
     pub fn add_choice(&mut self, field: &str) -> Result<Arc<str>, &'static str> {
         let Some(f) = self.field_mut(field).filter(|f| f.kind.has_choices()) else {
             return Err("This field has no choices");
@@ -387,7 +329,6 @@ impl Draft {
         Ok(id)
     }
 
-    /// Moves a choice one place up or down; false at either end.
     pub fn move_choice(&mut self, field: &str, choice: &str, up: bool) -> bool {
         let Some(f) = self.field_mut(field) else {
             return false;
@@ -403,7 +344,6 @@ impl Draft {
         j.map(|j| f.choices.swap(i, j)).is_some()
     }
 
-    /// Adds an empty preset assertion to a choice (RX60). Returns its key.
     pub fn add_preset(&mut self, field: &str, choice: &str) -> Result<u32, &'static str> {
         let key = self.next_key;
         let Some(c) = self.choice_mut(field, choice) else {
@@ -420,7 +360,6 @@ impl Draft {
         Ok(key)
     }
 
-    /// The checks the backend makes, before sending (RX62, RX64).
     pub fn validate(&self) -> Result<(), &'static str> {
         if !valid_name(&self.name) || self.fields.is_empty() || self.fields.len() > MAX_FIELDS {
             return Err("Give the schema a name and 1–64 fields");
@@ -464,10 +403,6 @@ impl Draft {
         Ok(())
     }
 
-    /// The schema as its definition is saved: `{"name", "fields": [{"id", "name", "kind",
-    /// "archived", "choices": [{"id", "name", "archived", "assertions": [{"predicate", "object",
-    /// "quantity", "unit"}]}]}]}`; a preset's concept, target and unit are text, or `{"id": n}`
-    /// for the Record or concept a picker gave.
     pub fn definition(&self) -> J {
         let fields: Vec<J> = self
             .fields
@@ -501,49 +436,30 @@ impl Default for Draft {
     }
 }
 
-/// How a schema form ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Done {
-    /// Saved: the schema's id (a new schema's from its receipt).
     Saved(Option<u64>),
-    /// "Back", or "Discard draft".
     Closed,
 }
 
-/// What hears how a schema form ended.
 pub type OnDone = Rc<dyn Fn(&mut World, Done)>;
 
-/// What a schema form keeps apart from its rows (never saved, RX74). Its signals are made once
-/// per editor and used by every form it opens.
 pub struct FormState {
     draft: RefCell<Option<Draft>>,
-    /// Whether a form is open.
     pub open: Signal<bool>,
-    /// Counts the forms opened: a form opened over another is built again.
     pub opened: Signal<u32>,
-    /// Counts changes to the list of fields, their names and their archived marks.
     fields: Signal<u32>,
-    /// The selected field.
     field: Signal<Option<Arc<str>>>,
-    /// Counts changes of the selected field's type (its choices part follows).
     kind: Signal<u32>,
-    /// Counts changes to the selected field's choices: the list, names, archived marks, presets.
     choices: Signal<u32>,
-    /// The selected choice.
     choice: Signal<Option<Arc<str>>>,
-    /// Counts presets added to or removed from the selected choice.
     presets: Signal<u32>,
-    /// A save on its way.
     saving: Signal<bool>,
-    /// The draft was changed since it was opened (RX56: "Back" then refuses).
     edited: Cell<bool>,
-    /// A form was just opened: the keyboard goes to its name once (not when its rows are built
-    /// again later).
     entering: Cell<bool>,
 }
 
 impl FormState {
-    /// Made in the scope the editor keeps apart from its rows.
     pub fn new(w: &mut World) -> FormState {
         FormState {
             draft: RefCell::new(None),
@@ -561,7 +477,6 @@ impl FormState {
         }
     }
 
-    /// Opens the form on `draft`, its first field selected.
     pub fn start(&self, w: &mut World, draft: Draft) {
         let first = draft.fields.first().map(|f| f.id.clone());
         *self.draft.borrow_mut() = Some(draft);
@@ -578,19 +493,16 @@ impl FormState {
         w.set(self.open, true);
     }
 
-    /// Closes the form and drops its draft.
     pub fn close(&self, w: &mut World) {
         *self.draft.borrow_mut() = None;
         self.edited.set(false);
         w.set(self.open, false);
     }
 
-    /// Whether the open form's draft was changed.
     pub fn edited(&self) -> bool {
         self.edited.get()
     }
 
-    /// A copy of the draft, when a form is open.
     pub fn draft(&self) -> Option<Draft> {
         self.draft.borrow().clone()
     }
@@ -600,12 +512,10 @@ impl FormState {
         w.set(s, n.wrapping_add(1));
     }
 
-    /// Reads the draft.
     fn with<R>(&self, f: impl FnOnce(&Draft) -> R) -> Option<R> {
         self.draft.borrow().as_ref().map(f)
     }
 
-    /// Changes the draft; it counts as edited.
     fn change<R>(&self, f: impl FnOnce(&mut Draft) -> R) -> Option<R> {
         let r = self.draft.borrow_mut().as_mut().map(f);
         if r.is_some() {
@@ -615,8 +525,6 @@ impl FormState {
     }
 }
 
-/// A one-line input named `name` holding `text`, at most `max` characters; what is typed goes
-/// through `on_text` (only a text that differs from the one it was made with, or typed since).
 fn text_input(
     w: &mut World,
     parent: NodeIdx,
@@ -651,8 +559,6 @@ fn text_input(
     input
 }
 
-/// The schema form under `parent` (RX56–RX61). `message` is the editor's message line; `done`
-/// hears how the form ended.
 pub fn form(
     w: &mut World,
     parent: NodeIdx,
@@ -777,7 +683,6 @@ pub fn form(
     });
 }
 
-/// The button of one field: "<name>" or "<name> (archived)", marked while selected (RX57).
 fn field_button(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, id: Arc<str>) -> NodeIdx {
     let (s, i) = (st.clone(), id.clone());
     let label = move |w: &mut World| -> Arc<str> {
@@ -817,7 +722,6 @@ fn field_button(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, id: Arc<str>
     b
 }
 
-/// The selected field's part (RX58, RX59).
 fn field_part(
     w: &mut World,
     parent: NodeIdx,
@@ -962,8 +866,6 @@ fn field_part(
     });
 }
 
-/// A choice field's choices (RX59 changed: one continuous list that filters as it is typed), and
-/// the selected choice's part (RX60).
 fn choices_part(
     w: &mut World,
     parent: NodeIdx,
@@ -1138,7 +1040,6 @@ fn choices_part(
     });
 }
 
-/// The selected choice's part (RX60, RX61).
 fn choice_part(
     w: &mut World,
     parent: NodeIdx,
@@ -1258,7 +1159,6 @@ fn choice_part(
     );
 }
 
-/// One preset assertion's fields and "Remove preset" (RX61).
 fn preset_rows(
     w: &mut World,
     parent: NodeIdx,
@@ -1376,7 +1276,6 @@ fn preset_rows(
     group
 }
 
-/// "Save schema" (RX63, RX64): checked here first, then sent whole; one save at a time.
 fn save(w: &mut World, st: &Rc<FormState>, message: Signal<Option<Arc<str>>>, done: &OnDone) {
     if w.peek(st.saving).unwrap_or(false) {
         return;

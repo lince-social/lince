@@ -1,6 +1,3 @@
-//! The workbench lamp is a device in the design. Signals keep their own
-//! port IDs. Their sheet bindings identify the originating battery and
-//! diode without introducing a second supply or seating another component.
 use super::{Lamps, sheet::Source};
 use crate::driver::experiment::selected::{Sheet, Terminal};
 use lince_ailuros_project::{
@@ -62,8 +59,6 @@ impl Source {
         [(INPUT, &self.supply[0]), (OUTPUT, &self.led)]
     }
 
-    /// Verify the actual definition, key and bindings before following or
-    /// restoring an instance. No reference-based fallback after replacement.
     pub(super) fn owner<'a>(
         &self,
         s: &'a Session,
@@ -96,8 +91,6 @@ impl Source {
         Ok(key)
     }
 
-    /// Confirm that the saved definition still owns every occurrence and
-    /// that each occurrence still points at both selected terminals.
     pub(super) fn validate_room(
         &self,
         s: &Session,
@@ -211,8 +204,6 @@ fn define(id: RevisionId) -> DocOp {
     }
 }
 
-/// Publish the definition, the copies and their two associations as one
-/// guarded placement edit. There is one device key per physical copy.
 pub(crate) fn place(
     s: &mut Session,
     source: &Source,
@@ -268,8 +259,6 @@ pub(crate) fn place(
     Ok((definition, placed))
 }
 
-/// The exposed signals belong to the running copy, independent of the
-/// presentation (a held image does not freeze the light port).
 fn signals(lamps: &Lamps, index: usize) -> Result<(bool, bool), String> {
     let enabled = lamps.powered(index).ok_or("Select a lamp")?;
     let light = lamps.on(index).ok_or("Select a lamp")?;

@@ -1,27 +1,11 @@
-//! Reading the splat files saved workspaces contain (DECISIONS.md W-40, W-42):
-//!
-//! - **Gaussian PLY** — the standard 3D Gaussian splatting export: `x y z`, `rot_0..3` (w first),
-//!   `scale_0..2` (natural log), `opacity` (logit), `f_dc_0..2` (degree-0 spherical harmonics),
-//!   optional `f_rest_*` (higher degrees: ignored) and `visibility`; ASCII or binary of either
-//!   byte order; header at most 64 KiB.
-//! - **`.gcloud`** — the product's prepared cloud: FlexBuffers of four parallel vectors
-//!   (`position_visibility`, `rotation`, `scale_opacity`, `spherical_harmonic` with 48
-//!   coefficients, colour channel inner), scales linear, opacity in 0–1, rotation w first.
-//!
-//! Both are in the product's axes (Y up); the result is converted to the world's (z up).
-
 use super::{Gaussian, y_up_to_z_up};
 use crate::math::{Quat, Vec3};
 use std::io::BufRead;
 
-/// Largest file accepted (the product's limit).
 pub const MAX_FILE_BYTES: u64 = 1 << 30;
-/// Largest number of splats accepted.
 pub const MAX_SPLATS: usize = 16 << 20;
-/// Degree-0 spherical harmonic constant: colour = 0.5 + C0 · f_dc.
 pub const SH_C0: f32 = 0.282_094_8;
 
-/// A file that cannot be imported, with the reason shown to the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportError(pub String);
 
@@ -106,7 +90,6 @@ enum Field {
     Other,
 }
 
-/// Reads a Gaussian PLY.
 pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError> {
     let mut line = String::new();
     let mut header_bytes = 0usize;
@@ -314,7 +297,6 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
     Ok(out)
 }
 
-/// Reads the product's `.gcloud`.
 pub fn read_gcloud(bytes: &[u8]) -> Result<Vec<Gaussian>, ImportError> {
     let bad = |e: flexbuffers::ReaderError| ImportError(format!("Not a .gcloud: {e}"));
     let root = flexbuffers::Reader::get_root(bytes).map_err(bad)?;
@@ -389,7 +371,6 @@ pub fn read_gcloud(bytes: &[u8]) -> Result<Vec<Gaussian>, ImportError> {
     Ok(out)
 }
 
-/// Reads either format by its extension (`.ply`, `.gcloud`).
 pub fn read_file(path: &std::path::Path) -> Result<Vec<Gaussian>, ImportError> {
     let meta = std::fs::metadata(path).map_err(|e| ImportError(e.to_string()))?;
     if meta.len() > MAX_FILE_BYTES {

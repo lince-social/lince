@@ -1,5 +1,3 @@
-//! Project studies. Recipes are edits. A field retains its exact read set even
-//! after saving, reopening, or deriving another study from its samples.
 pub(crate) mod export;
 pub(crate) mod forms;
 pub(crate) mod jobs;
@@ -84,8 +82,6 @@ impl Key {
         field.inputs.ensure(s)?;
         Ok(field)
     }
-    /// Historical results may be displayed or checked for a replay key match.
-    /// They cannot supply loads to another study without checking the read set.
     pub fn historical<T: DeserializeOwned>(&self, s: &Session) -> Result<Field<T>, String> {
         let path = self.output();
         if s.bytes_of(&path).is_none()
@@ -232,9 +228,6 @@ impl Inputs {
     }
 }
 
-/// An instantaneous load at a site, in occurrence-local coordinates. Positions
-/// include the part datum translation. Moment is about this point, not the world
-/// origin. Loss is dissipated power alone. None means unobserved, never zero.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Point {

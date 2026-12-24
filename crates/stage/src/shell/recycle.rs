@@ -1,21 +1,3 @@
-//! Placement rows given back and used again (DS-60; the known issue of earlier rounds: a removed
-//! element or a despawned card kept its row for good, and a long session of Kanban or list churn
-//! could run out of the table's 16,384 rows).
-//!
-//! A removed element (DS-36) and a despawned card give their row back at the next turn's input
-//! tick: after the whole transaction that removed them, so its last updates of those items were
-//! applied (an update for an item with no row is skipped). The row leaves its workspace, every
-//! view forgets what it saw of it, its coalesced demand is cleared, and the item no longer maps to
-//! it (a later update for the item is ignored; declaring the id again makes a new element, as
-//! DS-17 and DS-36 say). The next placement takes it before the table grows.
-//!
-//! A Dynamics body's row (a graph card) waits for Dynamics to say the body is gone and no snapshot
-//! names it any more (`DynEvent::Removed`, DS-67): a snapshot published before Dynamics dropped
-//! the body may still name the row, and compose would write that pose onto the next element. The
-//! row is then scrubbed from the two snapshots the Stage holds for blending and goes back at the
-//! next tick. Not recycled: the tutorial dim's rows (the Stage's own, kept for the next highlight);
-//! an element declared again before the tick (it is the element's again).
-
 use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{NO_ROW, Row, pl_flags};
@@ -26,21 +8,14 @@ use lince_wire::ItemId;
 use std::sync::atomic::Ordering;
 
 impl<H: Host> Stage<H> {
-    /// Row `row` of `item` is to be given back at the next input tick (a removal, a despawn).
     pub(crate) fn recycle_later(&mut self, row: Row, item: ItemId) {
         self.shell.recycle.push((row, item));
     }
 
-    /// Row `row` of `item`, a Dynamics body whose card went (its `RemoveBody` sent), is given back
-    /// once Dynamics says no snapshot names it any more (DS-67).
     pub(crate) fn recycle_after_body(&mut self, row: Row, item: ItemId) {
         self.shell.awaiting_removal.push((row, item));
     }
 
-    /// `DynEvent::Removed`: these bodies are gone, and no snapshot taken from now on names them.
-    /// Each whose card went is scrubbed from the two snapshots the Stage holds for blending and
-    /// goes back at the next tick (DS-67); one shown or declared again meanwhile is the element's
-    /// again (a body again, its new pose to come).
     pub(crate) fn bodies_removed(&mut self, rows: &[Row]) {
         self.area_bodies_removed(rows);
         for &row in rows {
@@ -67,7 +42,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Once per turn: the rows queued since the last tick go back to the table (DS-60).
     pub(crate) fn recycle_rows(&mut self) {
         if self.shell.recycle.is_empty() {
             return;

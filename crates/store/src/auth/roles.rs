@@ -7,19 +7,13 @@ use crate::{
     write_tx,
 };
 
-/// Name of the built-in administrator role.
 pub const ADMIN_ROLE: &str = "admin";
-/// Name of the built-in Lince role.
 pub const LINCE_ROLE: &str = "lince";
 
-/// Maximum retained permission count per Role.
 pub const MAX_ROLE_PERMISSIONS: usize = 1024;
-/// Maximum combined byte length of a stored permission key.
 pub const MAX_PERMISSION_KEY_BYTES: usize = 256;
-/// Maximum total permission key bytes per Role.
 pub const MAX_ROLE_PERMISSION_BYTES: usize = 64 * 1024;
 
-/// Returns the ID of the named Role, creating it if needed.
 pub async fn ensure_role(pool: &SqlitePool, name: &str) -> Result<i64, StoreError> {
     let mut connection = pool.acquire().await?;
     ensure_role_on(&mut connection, name)
@@ -27,7 +21,6 @@ pub async fn ensure_role(pool: &SqlitePool, name: &str) -> Result<i64, StoreErro
         .map(|(role_id, _)| role_id)
 }
 
-/// Ensures the named Role exists and reports whether it was inserted.
 pub async fn ensure_role_on(
     connection: &mut SqliteConnection,
     name: &str,
@@ -45,7 +38,6 @@ pub async fn ensure_role_on(
     Ok((role_id, inserted))
 }
 
-/// Ensures a permission exists for the subject and action.
 pub async fn ensure_permission(
     pool: &SqlitePool,
     subject: &str,
@@ -55,7 +47,6 @@ pub async fn ensure_permission(
     ensure_permission_on(&mut connection, subject, action).await
 }
 
-/// Ensures a permission on the supplied connection.
 pub async fn ensure_permission_on(
     connection: &mut SqliteConnection,
     subject: &str,
@@ -73,13 +64,11 @@ pub async fn ensure_permission_on(
         .await
 }
 
-/// Adds the permission to the Role if absent.
 pub async fn grant(pool: &SqlitePool, role_id: i64, permission_id: i64) -> Result<(), StoreError> {
     let mut connection = pool.acquire().await?;
     grant_on(&mut connection, role_id, permission_id).await
 }
 
-/// Adds the permission to the Role on the supplied connection.
 pub async fn grant_on(
     connection: &mut SqliteConnection,
     role_id: i64,
@@ -93,10 +82,6 @@ pub async fn grant_on(
     Ok(())
 }
 
-/// Removes a permission while preserving an existing recovery path.
-///
-/// # Errors
-/// Refuses removing the last recovery path and propagates database failures.
 pub async fn revoke(pool: &SqlitePool, role_id: i64, permission_id: i64) -> Result<(), StoreError> {
     let mut tx = write_tx(pool).await?;
     let recoverable = !recovery_people_on(&mut tx).await?.is_empty();
@@ -109,7 +94,6 @@ pub async fn revoke(pool: &SqlitePool, role_id: i64, permission_id: i64) -> Resu
     tx.commit().await
 }
 
-/// Looks up a Role by name.
 pub async fn role_by_name(pool: &SqlitePool, name: &str) -> Result<Option<i64>, StoreError> {
     query_scalar::<_, i64>("SELECT id FROM role WHERE name = ?")
         .bind(name)
@@ -132,7 +116,6 @@ pub(super) async fn validate_role_on(
     Ok(())
 }
 
-/// Lists Roles and their permission keys in name order.
 pub async fn list_roles(pool: &SqlitePool) -> Result<Vec<(i64, String, Vec<String>)>, StoreError> {
     let roles = query_as::<_, (i64, String)>("SELECT id, name FROM role ORDER BY name")
         .fetch_all(pool)
@@ -145,18 +128,15 @@ pub async fn list_roles(pool: &SqlitePool) -> Result<Vec<(i64, String, Vec<Strin
     Ok(out)
 }
 
-/// Reports whether an eligible recovery Person exists.
 pub async fn admin_exists(pool: &SqlitePool) -> Result<bool, StoreError> {
     Ok(!admins(pool).await?.is_empty())
 }
 
-/// Lists People eligible for administrative recovery.
 pub async fn admins(pool: &SqlitePool) -> Result<Vec<String>, StoreError> {
     let mut connection = pool.acquire().await?;
     recovery_people_on(&mut connection).await
 }
 
-/// Lists permission keys of the named Role in subject and action order.
 pub async fn role_permission_keys(
     pool: &SqlitePool,
     role: &str,
@@ -174,7 +154,6 @@ pub async fn role_permission_keys(
     .await
 }
 
-/// Reads bounded, validated permission keys for one Role.
 pub async fn role_permission_keys_by_id(
     pool: &SqlitePool,
     role_id: i64,
@@ -183,10 +162,6 @@ pub async fn role_permission_keys_by_id(
     role_permission_keys_by_id_on(&mut connection, role_id).await
 }
 
-/// Reads a Role's complete bounded permission set.
-///
-/// # Errors
-/// Rejects missing Roles, invalid stored rows, and oversized permission sets.
 pub async fn role_permission_keys_by_id_on(
     connection: &mut SqliteConnection,
     role_id: i64,

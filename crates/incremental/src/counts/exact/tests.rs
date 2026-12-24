@@ -8,9 +8,6 @@ use crate::counts::{
     closed_cube, history_digest,
 };
 
-/// An independent kernel for the fixture's two kinds of history, its faces added up by hand: a
-/// block, and a block with a row of through holes. It refuses anything else, and holes that
-/// leave the plate.
 fn reference(shape: &Shape) -> Result<ExactSolid, String> {
     let (size, holes) = match shape.features.as_slice() {
         [Feature::Block { size }] => (*size, None),
@@ -60,7 +57,6 @@ fn row(table: &Table, key: RevisionId) -> Row {
         .expect("the definition is listed")
 }
 
-/// Fixture B50 measured with the reference kernel, read once.
 fn measured() -> (DoorSet, Takeoff) {
     let set = door_set();
     let mut takeoff = Takeoff::new(Recipe::parts());
@@ -70,14 +66,10 @@ fn measured() -> (DoorSet, Takeoff) {
     (set, takeoff)
 }
 
-/// The reference measure of one history.
 fn solid(shape: &Shape) -> ExactSolid {
     reference(shape).expect("the reference measures it")
 }
 
-/// Completion check, first half: add one instance, verify the exact count change and read both
-/// the old and the new takeoff. The new panel's history was measured already, so the kernel is
-/// not asked again, and no other line changes.
 #[test]
 fn adding_one_instance_changes_the_exact_count_and_keeps_both_takeoffs() {
     let (mut set, mut takeoff) = measured();
@@ -159,10 +151,6 @@ fn adding_one_instance_changes_the_exact_count_and_keeps_both_takeoffs() {
     assert_eq!(takeoff.table(), old);
 }
 
-/// Completion check, second half: one panel given another history makes the panel's measure
-/// ambiguous. The line stays listed with its exact count and the table names the placements to
-/// repair; a picked placement no longer in the document is named too. Repaired, it measures
-/// again.
 #[test]
 fn an_ambiguous_selection_stays_listed_for_repair() {
     let (mut set, mut takeoff) = measured();
@@ -238,8 +226,6 @@ fn an_ambiguous_selection_stays_listed_for_repair() {
     assert_eq!(table.repair, vec![Repair::Gone(gone)]);
 }
 
-/// A history the kernel refuses leaves the line counted and its measures unknown, with the
-/// kernel's reason named for repair.
 #[test]
 fn a_history_the_kernel_refuses_is_named() {
     let mut set = door_set();
@@ -275,7 +261,6 @@ fn a_history_the_kernel_refuses_is_named() {
     ));
 }
 
-/// Without a kernel the rows read meshes as at stage 030a, and a mesh gives no exact length.
 #[test]
 fn without_a_kernel_the_lines_fall_back_to_meshes() {
     let set = door_set();
@@ -311,8 +296,6 @@ fn without_a_kernel_the_lines_fall_back_to_meshes() {
     );
 }
 
-/// A scaled occurrence scales its exact length once, its area twice and its volume three times;
-/// its count not at all.
 #[test]
 fn scale_reaches_exact_lengths_areas_and_volumes() {
     let mut set = door_set();

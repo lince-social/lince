@@ -1,7 +1,3 @@
-//! The sidebar (Fiote.md, Frame): Search and New thread on one line, then the threads that need
-//! the person, the pinned ones and the recent ones, and Settings at the bottom. In Settings it is
-//! the way back to the thread and the sections. Rows are list rows: only the visible ones are
-//! built, and each one draws again only when its own thread changed.
 use super::*;
 use lince_content::{
     list::{ListDef, RowBuilder},
@@ -12,24 +8,18 @@ use lince_content::{
 };
 use lince_controls::icon::Icon;
 
-/// How many threads the sidebar asks for at once.
 const LIMIT: usize = 200;
-/// A thread row's height: two lines beside a 24 px face (Fiote.md, Parts: Row).
 const ROW_H: f32 = 44.;
 
-/// One line of the threads' list.
 #[derive(Clone, PartialEq)]
 enum Entry {
     Heading(Arc<str>),
     Thread(Row),
 }
 
-/// What the sidebar's run answered: its rows, unless the pointer is over the list and they would
-/// move under it; then they wait until it leaves.
 struct Arrival {
     hovered: Cell<bool>,
     waiting: RefCell<Option<Rc<Vec<Row>>>>,
-    /// The query the shown rows answer, as sent.
     answers: RefCell<String>,
 }
 
@@ -37,15 +27,10 @@ fn order(rows: &[Row]) -> Vec<&str> {
     rows.iter().map(|r| r.thread.as_str()).collect()
 }
 
-/// Whether arriving rows wait for the pointer to leave the list: only a new answer to the query
-/// the shown rows answer, when the pointer is over them and they would move under it. The answer
-/// to a changed query (a filter set or cleared, a search) shows at once: the person asked for
-/// it; so does any answer while nothing is listed.
 fn held(hovered: bool, same_query: bool, now: &[Row], next: &[Row]) -> bool {
     hovered && same_query && !now.is_empty() && order(now) != order(next)
 }
 
-/// Takes a `ThreadList` status that answers `query`, the query as sent.
 fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, query: &str, s: &Value) {
     let list = &s["thread_list"];
     if list.is_null() {
@@ -95,7 +80,6 @@ fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, query: &str, s: &Value)
     w.set(p.rows, rows);
 }
 
-/// When `at` (RFC 3339) was: the time today, the weekday this week, else the day and month.
 fn when(at: &str) -> String {
     let Ok(t) = chrono::DateTime::parse_from_rfc3339(at) else {
         return String::new();
@@ -123,9 +107,6 @@ fn activity_line(r: &Row, at: &str) -> String {
     }
 }
 
-/// A row's accessible name (Fiote.md, Activity at a glance): its title, what happens now in words
-/// (or its Record when nothing does), a new reply, and when: "Plan · Research asks you · 10:42".
-/// Words, not only bold and the faces' marks.
 fn spoken(r: &Row, title: &str, second: &str, at: &str) -> String {
     let needs = needs_you(r.activity());
     let mut parts: Vec<&str> = vec![title];
@@ -144,8 +125,6 @@ fn spoken(r: &Row, title: &str, second: &str, at: &str) -> String {
     parts.join(" · ")
 }
 
-/// The lines of the list: the threads that need the person (only when some do), the pinned
-/// ones, then the rest, under their Records' titles when grouped.
 fn entries(rows: &[Row], group: bool) -> Vec<Entry> {
     let out = grouped(rows, group);
     let listed = |id: &str| {
@@ -175,7 +154,6 @@ fn entries(rows: &[Row], group: bool) -> Vec<Entry> {
     main
 }
 
-/// [`entries`] before side threads move under their parents.
 fn grouped(rows: &[Row], group: bool) -> Vec<Entry> {
     let needs: Vec<&Row> = rows.iter().filter(|r| needs_you(r.activity())).collect();
     let pinned: Vec<&Row> = rows
@@ -218,7 +196,6 @@ fn grouped(rows: &[Row], group: bool) -> Vec<Entry> {
     out
 }
 
-/// The threads' sidebar under `side`.
 pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let top = w.node(
         side,
@@ -281,7 +258,6 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     });
 }
 
-/// The run that keeps the rows current while the sidebar lives.
 fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
     let panel = p.clone();
     let arrival = arrival.clone();
@@ -327,15 +303,12 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
     });
 }
 
-/// How the keyboard moves in the list: its lines, the list, and the thread whose row is the
-/// list's one place in the Tab order (the cursor while it is listed, else the first).
 struct Nav {
     lines: Memo<Vec<Entry>>,
     list: Cell<NodeIdx>,
     stop: Memo<String>,
 }
 
-/// The threads of `lines`, with their lines' indices.
 fn listed(lines: &[Entry]) -> Vec<(usize, &str)> {
     lines
         .iter()
@@ -347,8 +320,6 @@ fn listed(lines: &[Entry]) -> Vec<(usize, &str)> {
         .collect()
 }
 
-/// Moves the keyboard `by` threads from thread `from` (Up, Down, Home, End): to its row when
-/// it is built, else once it is, the list scrolled to it.
 fn step(p: &Rc<Panel>, w: &mut World, nav: &Nav, from: &str, by: isize) -> bool {
     let lines = w.untrack(|w| w.read(nav.lines));
     let threads = listed(&lines);
@@ -369,7 +340,6 @@ fn step(p: &Rc<Panel>, w: &mut World, nav: &Nav, from: &str, by: isize) -> bool 
     true
 }
 
-/// The list of threads: headings and rows, only the visible ones built.
 fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let (rows, query) = (p.rows, p.query);
     let item = p.item;
@@ -486,7 +456,6 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     });
 }
 
-/// A section's name over its rows (Needs you, Pinned, Recent, a Record's title).
 fn heading(w: &mut World, row: NodeIdx, name: &str) {
     let n = w.label(
         row,
@@ -507,9 +476,6 @@ fn heading(w: &mut World, row: NodeIdx, name: &str) {
     );
 }
 
-/// One thread: its faces, title and time, and one line of words or its Record's title; the
-/// shown one has a slim accent bar at its left edge. A thread that needs the person or has a new
-/// reply has its title in bold.
 fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     let indent = if r.parent_thread.is_some() { 16. } else { 0. };
     let line = w.node(
@@ -694,8 +660,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     });
 }
 
-/// Record, participant, open work and grouping, shown once Search has had the keyboard; the
-/// active ones as one line that removes them.
 fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
     let open = w.signal(false);
     let item = p.item;
@@ -963,8 +927,6 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
     });
 }
 
-/// The way back to the thread, then the sections; the open one has a slim accent bar at its left
-/// edge. While Voice is open, the navigation is the operator's (leaving ends a voice session).
 pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let nav = look::stack(w, side);
     let panel = p.clone();
@@ -1082,7 +1044,6 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     });
 }
 
-/// The button beside a page's title that opens the sidebar as a drawer.
 pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str) {
     let drawer = p.drawer;
     let n = icon_plain(w, parent, Icon::Sidebar, name, move |w| w.set(drawer, true));
@@ -1106,8 +1067,6 @@ pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name:
     );
 }
 
-/// Where a page's heading puts the drawer's button ([`drawer_button`]): it keeps 8 px after the
-/// button, and nothing while it is empty.
 pub(super) fn drawer_slot(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -1117,7 +1076,6 @@ pub(super) fn drawer_slot(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// A row with the drawer's button over a page; the page goes in what it returns.
 pub(super) fn drawer_bar(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
     let bar = w.node(
         parent,
@@ -1139,8 +1097,6 @@ pub(super) fn drawer_bar(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &s
     )
 }
 
-/// The Protein filter: only threads whose source Record a Protein (an Area's selection) selects;
-/// its choices are the Proteins the list's answer names.
 fn protein(
     w: &mut World,
     line: NodeIdx,
@@ -1180,8 +1136,6 @@ fn protein(
     quiet_combo(w, combo);
 }
 
-/// "This workspace": only threads whose source Record is placed in the workspace the person is
-/// in, as the Program lists them when the filter turns on (the Cell cannot see placements).
 fn this_workspace(w: &mut World, line: NodeIdx, query: Signal<Query>) {
     if w.ext::<WorkspaceRecords>().is_none() {
         return;
@@ -1211,7 +1165,6 @@ fn this_workspace(w: &mut World, line: NodeIdx, query: Signal<Query>) {
     });
 }
 
-/// The uids of the Records placed in the workspace the person is in, at most [`WORKSPACE_MAX`].
 fn workspace_records(w: &mut World) -> Vec<String> {
     let Some(host) = w.ext::<WorkspaceRecords>() else {
         return Vec::new();
@@ -1256,9 +1209,6 @@ mod tests {
             .collect()
     }
 
-    /// fiote-history: "Open work" found nothing, "Clear filter" asked for every thread with the
-    /// pointer over the list. Its answer shows at once; only a reordering of the same query's
-    /// rows waits for the pointer to leave.
     #[test]
     fn a_changed_query_or_an_empty_list_takes_its_answer_at_once() {
         let (none, one, two) = (rows(&[]), rows(&["a"]), rows(&["b", "a"]));

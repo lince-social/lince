@@ -1,12 +1,3 @@
-//! Measurements of the world's jobs on the H2 fixture (`04d` §2): the world list (target ≤ 60 µs for
-//! 10,000 spheres, C9.2), the splat cut and sort (1.5–2.3 ms for 150,000 splats of a 1.5-million
-//! cloud on one worker, `04d` §2.1), terrain tiles, model import with detail chains, the cloud's
-//! import, and the camera's slide. Single-threaded, as a job on one worker lane.
-//!
-//!   world-bench [--quick] [--json]
-//!
-//! Built only with `--features measure`.
-
 use lince_world::collide::CAMERA_RADIUS;
 use lince_world::cull::{Culled, Scratch, cull_view};
 use lince_world::fixture::{H2Options, grove, h2};

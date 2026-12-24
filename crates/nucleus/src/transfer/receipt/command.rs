@@ -1,5 +1,3 @@
-//! Receipt command wire types and the permissions required to run them.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

@@ -1,13 +1,3 @@
-//! Capture on a Stage with no GPU (DECISIONS.md DR-7–DR-10): the rules of `Stage::capture` that
-//! need no pixels. `capture_gpu.rs` checks what the pictures show.
-//!
-//! - an immediate frame is filled at its carrier's next vblank, with full damage for a session's
-//!   first frame; a later frame waits for the source's next change and reports what changed;
-//! - a buffer that does not fit the source, or a format that is not 8-bit RGB, is refused with
-//!   `BufferConstraints`; a source that does not exist, or a window not allowed, with `Stopped`;
-//! - a window's frame that waits fills when the window commits; unmapping it stops its frames;
-//! - a cancelled frame is never answered.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::scene::types::premul_rgba8;
 use lince_stage::shell::placements::{Authority, Pose};
@@ -35,7 +25,6 @@ fn shm(width: u32, height: u32) -> CaptureDst {
     }
 }
 
-/// A Stage with one item (allowed for capture) and a window (not allowed yet).
 fn start() -> (StageHandle, ItemId, u32) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));

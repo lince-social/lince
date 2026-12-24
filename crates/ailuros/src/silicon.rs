@@ -1,38 +1,17 @@
 // non-lean-yet
 
-//! The rights and hashes a process-specific design must record before any
-//! claim.
-//!
-//! A readable LEF, DEF, Liberty, SPEF or GDSII file can carry restricted data:
-//! each input is reviewed on its own, and one permitted input never licenses
-//! its neighbour. Nothing here runs a tool. It is the data a reviewed
-//! `lince-worker` job is given and the data a release is checked against.
-//!
-//! Editable constraints live under `logic/`. Generated layout, extracted data
-//! and verification reports are separate roles and never become editable
-//! source by being readable.
-
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-/// May this input be redistributed as part of a shared package?
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Redistribute {
-    /// Reviewed and permitted for the intended distribution.
     Permitted,
-    /// Usable here, but it may not travel inside a package.
     NotBundled,
-    /// The terms have not been read. Treated as restricted everywhere.
     Unverified,
 }
 
-/// One process input, reviewed on its own.
-///
-/// `sha384` is absent while the input is not present: an input without a
-/// digest cannot support a check, so removing the process kit and reopening
-/// reports exactly which checks went with it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
@@ -45,19 +24,15 @@ pub struct Item {
 }
 
 impl Item {
-    /// An input is present when a digest was recorded for it.
     pub fn present(&self) -> bool {
         self.sha384.is_some()
     }
 
-    /// Whether this one input may enter a shared package. Both the recorded
-    /// terms and the reviewer's decision must agree.
     pub fn may_share(&self) -> bool {
         self.shareable && self.redistribute == Redistribute::Permitted
     }
 }
 
-/// The process inputs a physical design depends on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProcessInputs {
@@ -80,8 +55,6 @@ impl Default for Item {
     }
 }
 
-/// The checks each role of input makes possible. Removing an input removes
-/// exactly these and nothing else.
 fn checks(role: Role) -> &'static [&'static str] {
     match role {
         Role::Kit => &[
@@ -123,17 +96,11 @@ impl ProcessInputs {
         roles
     }
 
-    /// Every input, in review order.
     pub fn items(&self) -> Vec<&Item> {
         self.roles().into_iter().map(|(_, item)| item).collect()
     }
 }
 
-/// Which checks become unavailable when an input is missing.
-///
-/// Each absent input is listed with its own checks, so a collaborator reading
-/// the design knows what remains verifiable rather than only that something is
-/// wrong. A present input contributes nothing to this list.
 pub fn unavailable_without(inputs: &ProcessInputs) -> Vec<(String, Vec<&'static str>)> {
     inputs
         .roles()
@@ -143,11 +110,6 @@ pub fn unavailable_without(inputs: &ProcessInputs) -> Vec<(String, Vec<&'static 
         .collect()
 }
 
-/// A restricted input can never silently enter a shared package.
-///
-/// `Ok` carries every input cleared for sharing; `Err` carries the restricted
-/// ones, so the refusal names which input blocked the package instead of
-/// reporting a package-level failure.
 pub fn shareable(inputs: &ProcessInputs) -> Result<Vec<&Item>, Vec<&Item>> {
     let items = inputs.items();
     let restricted: Vec<&Item> = items
@@ -162,12 +124,6 @@ pub fn shareable(inputs: &ProcessInputs) -> Result<Vec<&Item>, Vec<&Item>> {
     }
 }
 
-/// Changing a constraint invalidates dependent timing evidence.
-///
-/// The argument names the changed input role: `constraints` for the editable
-/// SDC under `logic/`, `netlist`, `liberty`, `parasitics`, `layout` or
-/// `corner`. An unknown role invalidates nothing and says so by returning an
-/// empty list, because inventing a dependency is worse than reporting none.
 pub fn invalidate_timing(changed: &str) -> Vec<&'static str> {
     match changed {
         "constraints" | "sdc" => vec![
@@ -211,12 +167,6 @@ pub fn invalidate_timing(changed: &str) -> Vec<&'static str> {
     }
 }
 
-/// What a `release/` folder may contain for these inputs.
-///
-/// Only the generated deliveries and the inputs cleared for sharing. A
-/// restricted kit, library, rule deck or corner keeps its data out, which can
-/// leave a release with nothing in it: that is the correct answer, not a
-/// reason to relax the check.
 pub fn permitted_in_release(inputs: &ProcessInputs) -> Vec<String> {
     let mut permitted = BTreeSet::new();
     for item in inputs.items() {
@@ -236,8 +186,6 @@ pub fn permitted_in_release(inputs: &ProcessInputs) -> Vec<String> {
     permitted.into_iter().collect()
 }
 
-/// Where each file of a revision belongs. Editable constraints stay separate
-/// from generated layout, extracted data and verification reports.
 pub fn stage_folder(stage: &str) -> Option<&'static str> {
     match stage {
         "source" | "constraints" | "testbench" | "netlist" => Some("logic/"),

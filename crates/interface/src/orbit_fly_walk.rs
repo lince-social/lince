@@ -1,25 +1,3 @@
-//! The "Orbit, Fly and Walk" section of the edit panel's Workspaces tab: Workspace stage 023's
-//! exhibit in the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! The room is `lince_stage::stage::spatial::navigate::room`: two rooms on one floor joined by a
-//! doorway, an item standing in the first. One camera is driven by the Stage's native
-//! controllers (`navigate::Navigator`), switched explicitly: "Orbit the item" turns it 0.6 rad
-//! round the selected item; "Fly to the doorway" flies it there with the spatial view's flight;
-//! "Walk through the doorway" stands it on the room's support (stage 032a's distance field) and
-//! walks it into the second room; "Switch back to Orbit" and "Return to the previous viewpoint"
-//! switch back. "Lose focus while walking", "Remove the walking support" and "Restore the walking
-//! support" exercise focus loss and absent support.
-//!
-//! Beside the room a Dynamics world holds the room's walls as static colliders and a pile of
-//! three cards asleep by the doorway. It steps at 120 Hz under every navigation frame (60 Hz); the
-//! "Dynamics census" line counts its active bodies and solver islands, and after a walk says
-//! whether either changed on any frame (the walker is query-only, D05.6).
-//!
-//! Each step runs in a thread of its own on simulated frames; its report replaces the status.
-//! Nothing is saved.
-//!
-//! The section is hosted by the edit panel through `lince_component_hosts::OrbitFlyWalkPage`.
-
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
@@ -58,20 +36,13 @@ const BUSY: &str = "Still running: wait for this step to finish.";
 const NO_THREAD: &str = "The step could not start.";
 const WORKING: &str = "Working…";
 
-/// One navigation frame at 60 Hz, ns.
 const FRAME_NS: u64 = 16_666_667;
-/// Physics ticks per navigation frame (120 Hz under 60 Hz).
 const TICKS_PER_FRAME: usize = 2;
-/// The default look rate, radians per logical px.
 const LOOK: f32 = 0.005;
-/// Orbit: radians a frame, and frames.
 const ORBIT_STEP: f32 = -0.05;
 const ORBIT_FRAMES: usize = 12;
-/// The most frames a flight or a walk takes.
 const MOST_FRAMES: usize = 600;
-/// Frames held without the focus.
 const UNFOCUSED_FRAMES: usize = 30;
-/// The pile's cards (rows, centres in units) and their size; the held card of the twin test.
 const PILE: [(Row, [f64; 3]); 3] = [
     (1, [-150.0, -60.0, 8.0]),
     (2, [-150.0, -60.0, 24.0]),
@@ -80,7 +51,6 @@ const PILE: [(Row, [f64; 3]); 3] = [
 const CARD: [f64; 2] = [100.0, 60.0];
 const HELD: Row = 4;
 const HELD_CENTRE: [f64; 2] = [-250.0, -450.0];
-/// Ticks the pile has to come to rest when the room opens.
 const SETTLE_TICKS: usize = 2_400;
 
 fn bit(cmd: u32) -> u16 {
@@ -100,8 +70,6 @@ enum Step {
     Restore,
 }
 
-/// The Dynamics world beside the room: its boxes as static colliders and the pile at rest; with
-/// `moving`, a fourth card held on a circle far from the walk.
 fn physics(moving: bool) -> Physics {
     let mut w = Physics::new(
         1,
@@ -171,7 +139,6 @@ fn card(pos: [f64; 3]) -> BodySpec {
     }
 }
 
-/// Where the held card is at tick `k`: once round a 50-unit circle in about 6 s.
 fn circle(k: u64) -> [f64; 3] {
     let a = k as f64 / 120.0;
     [
@@ -181,7 +148,6 @@ fn circle(k: u64) -> [f64; 3] {
     ]
 }
 
-/// One physics tick (with `moving`, the held card follows its circle).
 fn tick(w: &mut Physics, ticks: &mut u64, moving: bool) {
     let mut out = Outbox::default();
     *ticks = ticks.saturating_add(1);
@@ -201,7 +167,6 @@ fn tick(w: &mut Physics, ticks: &mut u64, moving: bool) {
     w.step(&mut out);
 }
 
-/// Active bodies and solver islands.
 fn census(w: &Physics) -> (usize, Option<usize>) {
     (w.active_bodies(), w.active_islands())
 }
@@ -210,26 +175,22 @@ fn islands_text(i: Option<usize>) -> String {
     i.map_or_else(|| "not kept".to_owned(), |n| n.to_string())
 }
 
-/// A camera at `pos` looking at `at`.
 fn looking_at(pos: DVec3, at: DVec3) -> Camera {
     let (yaw, pitch) = heading(pos, at);
     Camera::from_yaw_pitch(pos, yaw, pitch, 1.0, 0.5, 1.5)
 }
 
-/// The heading and elevation from `pos` towards `at`.
 fn heading(pos: DVec3, at: DVec3) -> (f32, f32) {
     let d = at - pos;
     let flat = (d.x * d.x + d.y * d.y).sqrt();
     (d.x.atan2(-d.y) as f32, d.z.atan2(flat) as f32)
 }
 
-/// A camera's heading and elevation.
 fn yaw_pitch(c: &Camera) -> (f32, f32) {
     let (r, f) = (c.right(), c.forward());
     (r.y.atan2(r.x), f.z.clamp(-1.0, 1.0).asin())
 }
 
-/// `a` − `b` within ±π.
 fn turn(a: f32, b: f32) -> f32 {
     (a - b + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
@@ -246,17 +207,13 @@ fn feet_text(f: Vec3) -> String {
     format!("{:.2}, {:.2}, {:.2}", f.x, f.y, f.z)
 }
 
-/// The room, its camera and the Dynamics world beside it.
 pub(crate) struct Exhibit {
     room: Room,
-    /// The support while it is removed.
     stash: Option<Support>,
     nav: Navigator,
     physics: Physics,
-    /// The navigation clock, ns, and the physics ticks.
     t: u64,
     ticks: u64,
-    /// The Dynamics world has the held card (the twin test's).
     moving: bool,
     census: String,
 }
@@ -284,7 +241,6 @@ impl Exhibit {
         }
     }
 
-    /// One navigation frame and the physics ticks under it.
     fn frame(&mut self, held: u16, look: [f32; 2]) -> bool {
         self.t = self.t.saturating_add(FRAME_NS);
         let input = CameraInput {
@@ -300,7 +256,6 @@ impl Exhibit {
         moved
     }
 
-    /// One frame of look turning the camera towards `at`, level.
     fn face(&mut self, at: DVec3) {
         let c = self.nav.camera();
         let (yaw, _) = heading(c.pos, at);
@@ -314,7 +269,6 @@ impl Exhibit {
             .map_or_else(|| "nothing".to_owned(), |s| format!("Item {}", s.id))
     }
 
-    /// What the readout says: the mode, the subject, the camera and the feet.
     pub(crate) fn readout(&self) -> String {
         let mut s = format!(
             "Mode {} · subject {} · camera {} m",
@@ -538,7 +492,6 @@ impl Exhibit {
     }
 }
 
-/// What the section keeps across its builds.
 struct Kept {
     status: Signal<Arc<str>>,
     readout: Signal<Arc<str>>,
@@ -548,7 +501,6 @@ struct Kept {
     busy: Arc<AtomicBool>,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab.
 pub fn install(w: &mut World) {
     let root = w.rt.root();
     let (status, readout, census, shown) = w.within(root, |w| {
@@ -572,7 +524,6 @@ pub fn install(w: &mut World) {
     ))));
 }
 
-/// Collapsed, one button; open, the steps and the three lines.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -616,7 +567,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
-/// Starts a step in a thread of its own; its report, the readout and the census come back.
 fn run(w: &mut World, kept: &Kept, step: Step) {
     if kept.busy.swap(true, Ordering::AcqRel) {
         w.set(kept.status, Arc::from(BUSY));
@@ -648,7 +598,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     }
 }
 
-/// Runs a step and says what it did, with the readout and the census after it.
 fn perform(exhibit: &Mutex<Option<Exhibit>>, step: Step) -> (String, String, String) {
     let mut guard = exhibit.lock().unwrap_or_else(PoisonError::into_inner);
     if step == Step::Open {
@@ -673,7 +622,6 @@ fn perform(exhibit: &Mutex<Option<Exhibit>>, step: Step) -> (String, String, Str
 mod tests {
     use super::*;
 
-    /// The section's sequence, as the case clicks it: each step says what it did.
     #[test]
     fn the_sequence_orbits_flies_walks_switches_back_and_handles_focus_and_support() {
         let e = Mutex::new(None);
@@ -718,11 +666,6 @@ mod tests {
         assert!(line.starts_with("Mode Walk"), "{line}");
     }
 
-    /// Completion check 2: while walking, the count of active Dynamics bodies and solver islands
-    /// does not change. A world with a card kept moving on a circle (an awake body) is stepped
-    /// beside a twin nobody walks in. Over the whole route, from in front of the doorway, through
-    /// it and into the second room, the counts agree with the twin's on every frame and never
-    /// change, and the pile by the doorway stays asleep.
     #[test]
     fn walking_changes_no_active_dynamics_body_or_solver_island() {
         let mut e = Exhibit::open();
@@ -764,7 +707,6 @@ mod tests {
         assert_eq!(e.nav.stopped(), 0);
     }
 
-    /// One frame of the exhibit (its world stepped under it) and the same ticks of the twin.
     fn both(e: &mut Exhibit, twin: &mut Physics, twin_ticks: &mut u64, held: u16) {
         e.frame(held, [0.0; 2]);
         for _ in 0..TICKS_PER_FRAME {

@@ -1,5 +1,3 @@
-//! A real terminal on the service stream. Only a private child starts a
-//! shell, with a fresh home, no inherited credentials and fixed input.
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::time::Duration;

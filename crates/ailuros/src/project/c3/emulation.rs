@@ -1,28 +1,3 @@
-//! The controller's own program built for the Laboratory's RV32I subset (Ailuros 14, "Separate
-//! pure Rust tests, target compilation, emulation, authorized installation and enrollment … The
-//! Laboratory RV32I loop cannot certify a C3 image or its peripherals").
-//!
-//! **What is built.** The C3 target build links `esp-hal` for `riscv32imc`, which the Laboratory
-//! emulator does not execute. Emulation therefore builds a second, separate program from the
-//! controller's **own portable half**: its `src/sample.rs`, `src/control.rs` and `src/driver.rs`,
-//! byte for byte as the project keeps them ([`PORTABLE`]). [`package`] wraps them in a generated
-//! Cargo package with no dependency: a Laboratory board shell ([`SHELL`]) that implements the
-//! controller's own `driver::Board` over the Laboratory converter (channel 0), GPIO2 and UART0,
-//! and runs the controller's own `driver::step` once per sample request; the Laboratory memory map
-//! ([`LINKER_SCRIPT`], the bench program's); and the project's pinned toolchain with
-//! [`TARGET`]. Nothing of the board layer, no `esp-hal` and no C3 peripheral is in it.
-//!
-//! **How.** [`build`] hands that package to the reviewed `cargo.build` as one tree, offline and
-//! `--locked`, confined like every other Cargo job, with an empty vendored registry because the
-//! package has no dependency. The linked program is read back and checked against the subset the
-//! emulator runs ([`super::super::counter::bindable`]): an instruction or a register the
-//! Laboratory does not model is refused by name, before anything is staged or bound.
-//!
-//! **What it proves.** That the controller's portable logic, compiled for RV32I, behaves as its
-//! host test says on the Laboratory emulator. It says nothing about the C3 image, its timing, its
-//! converter or its pads ([`lince_firmware_build::mcu::LABELS`]): a passing emulation is never a
-//! target build, an installation or an enrollment.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -33,35 +8,23 @@ use super::chain::{Jobs, Ran};
 use super::{BUILD_CAPABILITY, TREE_FILES};
 use crate::Result;
 
-/// The target the Laboratory emulator executes.
 pub const TARGET: &str = "riscv32i-unknown-none-elf";
-/// The chip the Laboratory emulator speaks for: its RV32I subset with labelled peripherals.
 pub const EMULATED: &str = "laboratory-rv32i";
 
-/// Whether an emulator speaks for an image built for `chip`, or why none does
-/// ([`lince_firmware_build::certifies`]). None does for the C3: its image and peripherals are
-/// validated on the board. A missing emulator closes only emulation: source editing, host tests
-/// and the target build never ask this (Ailuros 14, existing projects).
 pub fn emulator_for(chip: &str) -> Result<()> {
     lince_firmware_build::certifies(chip).map_err(|refused| refused.reason())
 }
-/// Where the linked program is kept inside the controller's `build/` folder.
 pub const ELF: &str = "emulation.elf";
-/// The controller's own portable sources, by their path in its firmware project.
 pub const PORTABLE: [&str; 3] = ["src/sample.rs", "src/control.rs", "src/driver.rs"];
-/// Every project file [`package`] reads: the toolchain pin and [`PORTABLE`].
 pub const INPUTS: [&str; 4] = [
     "rust-toolchain.toml",
     "src/sample.rs",
     "src/control.rs",
     "src/driver.rs",
 ];
-/// The generated package's binary, as Cargo names it under `target/<triple>/release/`.
 const BINARY: &str = "lince-emulation";
-/// The largest linked program read back.
 const MAX_ELF: u64 = 4 * 1024 * 1024;
 
-/// The Laboratory memory map, the bench program's own (`firmware/bench/link.x`).
 pub const LINKER_SCRIPT: &str = include_str!("../../../firmware/bench/link.x");
 
 const CARGO_TOML: &str = r#"[package]
@@ -97,7 +60,6 @@ const CARGO_CONFIG: &str = r#"[target.riscv32i-unknown-none-elf]
 rustflags = ["-C", "link-arg=-Tlink.x", "-C", "link-arg=--build-id=none"]
 "#;
 
-/// The Laboratory board shell around the controller's own modules.
 pub const SHELL: &str = r#"//! The Laboratory board shell: the controller's own portable modules
 //! on the Laboratory's RV32I emulator. Generated; the builder edits `sample.rs`,
 //! `control.rs` and `driver.rs`, never this file.
@@ -191,7 +153,6 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 }
 "#;
 
-/// The toolchain channel `rust-toolchain.toml` pins, or why it pins none.
 pub(super) fn channel(toolchain: &[u8]) -> Result<String> {
     let text = std::str::from_utf8(toolchain)
         .map_err(|_| "The firmware toolchain file is not UTF-8 text".to_owned())?;
@@ -204,9 +165,6 @@ pub(super) fn channel(toolchain: &[u8]) -> Result<String> {
         .ok_or_else(|| "The firmware toolchain file must pin a channel".to_owned())
 }
 
-/// The generated package for `project`, the controller's firmware files by their path inside its
-/// folder: every member by its path in the package. Refused when a portable source or the
-/// toolchain pin is missing.
 pub fn package(project: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, Vec<u8>>> {
     let take = |path: &str| {
         project
@@ -235,9 +193,6 @@ pub fn package(project: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, V
     Ok(package)
 }
 
-/// Builds `project`'s emulation program with the selected `cargo`, confined: the linked RV32I
-/// program, the job as it ran, and what [`super::super::counter::bindable`] says it uses. A
-/// program outside the Laboratory subset is refused with the instruction or the register.
 pub fn build(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<u8>, Ran, String)> {
     let Jobs {
         tools,
@@ -316,21 +271,13 @@ pub fn build(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<u8>
     Ok((linked, ran, uses))
 }
 
-/// The known sequence of Ailuros 14: one third and two thirds of 3.3 V travel, and the bytes the
-/// controller's own host test expects for sequences 1 and 2 (`round(V × 4095 / 3.3)` gives 1365
-/// and 2730).
 pub const KNOWN: [(f64, [u8; 4]); 2] = [
     (1.1, [0x01, 0x00, 0x55, 0x05]),
     (2.2, [0x02, 0x00, 0xaa, 0x0a]),
 ];
 
-/// The instructions one sample may retire before the program must wait again.
 const BUDGET: u32 = 10_000;
 
-/// Runs `elf` on two Laboratory devices booted from it and asks the first for [`KNOWN`]'s
-/// samples: the bytes each request transmitted, and a line saying so. Refused when a request
-/// transmits other bytes, when the program does not wait between requests, or when the second
-/// device is touched by the first's run: each device owns its memory and its reset history.
 pub fn reproduce(elf: &[u8]) -> Result<String> {
     use lince_firmware_build::mcu::{Mcu, Stop};
     let fault = |fault: lince_firmware_build::mcu::Fault| fault.to_string();
@@ -372,7 +319,6 @@ pub fn reproduce(elf: &[u8]) -> Result<String> {
     ))
 }
 
-/// Bytes as hexadecimal pairs.
 fn hex(bytes: &[u8]) -> String {
     bytes
         .iter()
@@ -381,7 +327,6 @@ fn hex(bytes: &[u8]) -> String {
         .join(" ")
 }
 
-/// The program the build linked, read back as a bounded regular file.
 fn linked(built: &Path) -> Result<Vec<u8>> {
     let path = built.join(TARGET).join("release").join(BINARY);
     super::super::regular_bytes(&path, MAX_ELF)
@@ -392,9 +337,6 @@ fn linked(built: &Path) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// The package carries the controller's own portable sources byte for byte, the shell, the
-    /// Laboratory memory map and the project's pinned channel with the RV32I target, and nothing
-    /// of the board layer. A project without a portable source or a pin is refused by name.
     #[test]
     fn the_emulation_package_is_the_controllers_own_portable_half() {
         let project: BTreeMap<String, Vec<u8>> = super::super::source_files()
@@ -422,9 +364,6 @@ mod tests {
         assert!(package_err(&unpinned).contains("must pin a channel"));
     }
 
-    /// The bench program compiles the same `sample.rs` with the same rule, so it is an independent
-    /// RV32I image of the known sequence: it reproduces, and a program that answers otherwise is
-    /// named with the bytes it sent.
     #[test]
     fn a_known_sequence_is_reproduced_on_two_independent_devices() {
         let said = reproduce(super::super::super::counter::ELF).expect("the bench reproduces");

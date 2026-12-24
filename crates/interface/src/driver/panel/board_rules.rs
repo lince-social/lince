@@ -1,5 +1,3 @@
-//! Editable B43 board on the Laboratory bench. Findings refer to the exact
-//! document revision used by the synchronous rule pass.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

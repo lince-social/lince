@@ -2,10 +2,6 @@ use sqlx::{Sqlite, SqlitePool, Transaction, query_as, query_scalar};
 
 use crate::StoreError;
 
-/// Reads document update and snapshot payloads present after a journal sequence.
-///
-/// # Errors
-/// Returns an error if the query or journal decoding fails.
 pub async fn doc_tail(
     pool: &SqlitePool,
     record_uid: &str,
@@ -24,10 +20,6 @@ pub async fn doc_tail(
     .await
 }
 
-/// Checks whether enough CRDT operations follow the stored snapshot to compact.
-///
-/// # Errors
-/// Returns an error if the journal query fails.
 pub async fn compaction_due_on(
     tx: &mut Transaction<'_, Sqlite>,
     record_uid: &str,
@@ -51,10 +43,6 @@ pub async fn compaction_due_on(
     .await
 }
 
-/// Counts CRDT update operations after a journal sequence.
-///
-/// # Errors
-/// Returns an error if the count query fails.
 pub async fn crdt_ops_since(
     pool: &SqlitePool,
     record_uid: &str,
@@ -70,10 +58,6 @@ pub async fn crdt_ops_since(
     .await
 }
 
-/// Finds records with enough post-snapshot CRDT operations to compact.
-///
-/// # Errors
-/// Returns an error if the journal query fails.
 pub async fn records_needing_compaction(
     pool: &SqlitePool,
     min_ops: i64,
@@ -81,8 +65,6 @@ pub async fn records_needing_compaction(
     compaction_candidates(pool, 0, i64::MAX, min_ops).await
 }
 
-/// Check only documents with new edits in the given journal interval. Older
-/// uncompacted edits still count toward each changed document's threshold.
 pub async fn compaction_candidates(
     pool: &SqlitePool,
     after: i64,
@@ -108,10 +90,6 @@ pub async fn compaction_candidates(
     .await
 }
 
-/// Checks for a stored document snapshot or a document operation in the journal.
-///
-/// # Errors
-/// Returns an error if the history query fails.
 pub async fn has_crdt_history(pool: &SqlitePool, record_uid: &str) -> Result<bool, StoreError> {
     query_scalar(
         "SELECT EXISTS(SELECT 1 FROM record_doc WHERE record_uid = ?1)

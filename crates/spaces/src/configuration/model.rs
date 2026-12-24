@@ -1,4 +1,3 @@
-//! The Configuration Sand's request and reply, between the component and its Cell.
 use serde::{Deserialize, Serialize};
 
 pub const PREFIX: &str = "spaces.configuration ";

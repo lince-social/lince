@@ -1,5 +1,3 @@
-//! A purely resistive demand port. A representation change may replace this
-//! algebraic group only. The CPU and both mechanical states stay live.
 use super::ControlLoop;
 use lince_network_solver::{Element, Group, Model, groups};
 use lince_wire::time::thread_cpu_ns;
@@ -24,7 +22,6 @@ pub struct DrivePlan {
     pub authored: SignalNets,
     pub wired: SignalNets,
     pub initial_volts: f64,
-    /// One entry per quarter of a run. The voltage changes halfway through.
     pub modes: [Mode; 4],
 }
 
@@ -102,7 +99,6 @@ impl SignalNets {
         Ok((volts, amps))
     }
 
-    /// The same DC group used by the static port inspector and the live worker.
     pub fn sample(self, supply: f64) -> Result<(f64, f64), String> {
         self.observe(&self.group(supply)?, supply)
     }

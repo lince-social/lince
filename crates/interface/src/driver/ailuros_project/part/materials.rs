@@ -1,120 +1,3 @@
-//! The Part group's materials (Ailuros 06, "Start a **Material** from a supplier property, a
-//! measurement or a specimen. Assign a revision to a region from 04. Enter units, valid
-//! temperature range and uncertainty before accepting a value. Show the effect of a substitute on
-//! the selected part and offer to keep the old assignment.").
-//!
-//! **Start a material.** Type `Material id` and `Material revision`, then each value: `Property
-//! name`, `Property value`, `Property unit`, `Property uncertainty`, `Valid from` and `Valid to`
-//! (kelvin, or °C), `Value source` (`supplier`, `measured` or `specimen`) and `Value evidence` (the
-//! supplier's reference, or the project member holding the measurement or the specimen). `Add
-//! property` refuses a value missing its unit, range, uncertainty or evidence, by name; `Material
-//! draft` shows what is entered. `Start material` publishes the material in
-//! `materials/library.json` ([`library`]) as one guarded edit.
-//!
-//! **Assign a revision to the open part.** `Assign material` (`<material>@<revision>`) and
-//! `Operating temperature`, then `Preview material`: `Material effect` states what the substitute
-//! does to the open part — its mass from the part's measured volume, each property old and new —
-//! and nothing changes. `Accept material` publishes the assignment; `Keep old material` keeps the
-//! assignment the part has. `Part material` shows the open part's revision and mass.
-//!
-//! **Any part of the project.** `Material part` (`plate`, or `mechanical/plate.json`) names the
-//! part these controls act on instead of the open one. A material belongs to the part's source,
-//! whatever records its geometry, so a part the feature editor does not open — the published
-//! example's parametric plate record — is assigned the same way, its volume from the record's
-//! closed form ([`volume_m3`]).
-//!
-//! **Import evidence.** `Evidence name` names the files the evidence is kept as, under
-//! `evidence/materials/` ([`lince_ailuros_project::material_evidence`]). A coupon table is entered
-//! one `Sample row` at a time (`C1,100.00,20.00,2.00,10.00`, in the units of the header
-//! `sample_id,length_mm,width_mm,thickness_mm,mass_g`; `Add sample`, `Clear samples`) with its
-//! `Observation metadata` (the JSON of its source, revision, `temperature_C` and
-//! `absolute_bounds`); `Import observations` turns it into a measured density for the draft
-//! ([`material_import::import_coupons`]), valid over `Valid from`–`Valid to`. `Import evidence
-//! file` reads an `Evidence file` — a file on this computer or a project member — that is an
-//! offline supplier pack (`.json`; the rows of `Pack material`,
-//! [`material_import::import_material`]) or a coupon table (`.csv`, with its metadata beside it as
-//! `.json`). Every value is converted to SI and keeps its original, source, preparation,
-//! orientation and limits (`Material draft` shows each original). `Start material` (a new
-//! material) or `Add revision` (a further revision of one the project holds) publishes the
-//! revision under `materials/` and the evidence exactly as it arrived under `evidence/` in one
-//! guarded edit, which Undo takes back whole.
-//!
-//! **Ask a property.** `Queried property`, `Query direction` (`x,y,z` in the material's axes, or
-//! empty), `Operating temperature` and `Operating pressure`, then `Query property`: `Property
-//! answer` gives the value the open part's material holds there, or exactly why it holds none.
-//! [`property_of`] is that same query for 07, 08 and 12.
-//!
-//! **Check the evidence; remove a property.** `Density test band` (`2475–2525 kg/m3`) and `Check
-//! density`: `Density check` reads the coupon table and metadata behind the part's measured
-//! density back from `evidence/` and states the coupons' volume, density and outward-rounded band,
-//! and whether the band fits the test band, only overlaps it (uncertain, no pass) or misses it.
-//! `Thermal study` states what the part's steady heat study reads from its material at the
-//! operating temperature, or names the input it lacks ([`lince_world::study::inputs`]). `Removed
-//! property` and `New revision`, then `Remove property`: the part's revision without that property
-//! becomes the new revision and is assigned in its place, in one guarded edit; the old revision is
-//! untouched and Undo restores it.
-//!
-//! **Grade, lot and basis** (06, "Extend Laboratory's material importer and selection tools. Link
-//! a material grade to a lot, supplier evidence, composition, fabrication process, treatment,
-//! orientation, environment, date and permitted uses. Separate measured values, estimates and
-//! assumptions."). `Value basis` states what a value rests on — `measured`, `estimated` or
-//! `assumed`; empty, the basis its source implies — and `Value source` also takes `assumed`, its
-//! `Value evidence` then the reason it is assumed; a basis the source contradicts is refused.
-//! `Grade`, `Lot`, `Supplier evidence` (`;`-separated: certificates, or members under
-//! `evidence/`, which must be kept), `Composition` (`Al 97.9 wt%; Mg 1.0 wt%`), `Stock
-//! process`, `Treatment` (`none` when untreated), `Orientation` (`isotropic`, or `1,0,0 rolling
-//! direction`), `Environment`, `Lot date` (`YYYY-MM-DD`) and `Permitted uses` (`;`-separated),
-//! then `Link grade`: the draft is linked to that lot of that grade, or the first missing link is
-//! named. A supplier pack that states its material's grade links it on `Import evidence file`
-//! ([`material_import::import_grade`]), and each of its rows keeps the basis the pack states.
-//! `Material grade` and `Material basis` show the draft's link and its values apart as measured,
-//! estimated and assumed; `Part grade` shows the same for the revision assigned to the part.
-//! `Select grade`, `Select lot`, `Select use`, `Select property` and `Weakest basis`, at the
-//! operating temperature and pressure, then `Select materials`: `Material selection` lists every
-//! revision kept and every one passed over with why ([`library::select`]).
-//!
-//! **Curves, directions and pairs** (06, "Support density, stiffness, strength, thermal
-//! expansion, heat capacity, thermal conductivity, electrical conductivity or resistivity and
-//! dielectric properties with units, test conditions, uncertainty and valid ranges. Store curves
-//! and direction-dependent values where needed. Treat friction as a property of a pair under
-//! specified conditions."). Any of those is entered by name with `Add property`; `Test conditions`
-//! (the method, specimen preparation, rate, humidity), when stated, stays with the value as its
-//! original, exactly as typed, and `Material draft` shows it. `Property axis`
-//! (`x,y,z`, or empty for isotropic) declares the axis the value was measured along; a
-//! perpendicular value is entered as `<name>.transverse`. `Property curve` (`293.15: 2.1e9;
-//! 353.15: 1.6e9`, kelvin or °C each, then the value in `Property unit`) stores the value against
-//! temperature, answered inside its points and never beyond them. `Friction pair`
-//! (`pa12@1 + steel@2`), `Static friction`, `Kinetic friction`, `Friction uncertainty`, `Friction
-//! conditions` (surfaces, lubrication, speed, pressure) and `Friction evidence`, over `Valid
-//! from`–`Valid to`, then `Add friction`: the pair's record, never rewritten, in one guarded edit.
-//! `Query friction` answers for the pair at the operating temperature, in either order, with the
-//! conditions of each record; one material alone never answers ([`Library::friction`]).
-//!
-//! **From grain to part** (06, "Where a structure is known, link an atomic or crystal specimen
-//! from `crates/specimen` to the material. Follow a prediction from unit cell or grain to a
-//! macroscopic property, stating the averaging assumptions and length scale. Require independent
-//! coupon evidence before applying that estimate to a manufactured part."). `Crystal constants`
-//! (a cubic grain's `C11, C12, C44 GPa`), `Grain size` and `Specimen run` (the project member
-//! holding the specimen's run), then `Predict moduli`: the draft takes the Young's, shear and bulk
-//! moduli of an untextured aggregate ([`predict::elastic`]), each an estimate with the Voigt and
-//! Reuss bounds, the averaging assumption and the length scale kept as its original. `Query
-//! property`, and every study reading a part, answers such an estimate only beside an agreeing
-//! measured `<name>.coupon` in the same revision ([`library::property_of`]).
-//!
-//! **A coupon study as a reusable experiment** (06, "Turn the coupon studies into reusable
-//! experiments. Record sample dimensions, conditioning, instrument calibration and raw
-//! observations. Fit a model on one set of samples and test it on others. Show residuals, sample
-//! variation and the effect of extrapolation. Keep a failed fit available for inspection.").
-//! `Observation metadata` may state `conditioning` and `calibration`; `Fit density` requires
-//! both. With the entered `Sample row`s and `Held-out samples` (`C4; C5`), it fits one density on
-//! the rest and tests it on those ([`coupons::fit_density`]); `Coupon fit` shows the verdict, the
-//! fitted density and variation, each residual with its allowance, which held-out samples were
-//! extrapolations, and the mean residual inside and outside the fitted range. The table, its
-//! metadata and the fit (`<Evidence name>.fit.json`) are kept under `evidence/materials/` in one
-//! guarded edit, passed or failed.
-//!
-//! **Read by delivery.** [`material_of`] is the one reading of a region's assignment.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -148,7 +31,6 @@ mod paths;
 mod revisions;
 pub(crate) mod stock;
 
-/// A proposal is owned by the open session that supplied its geometry and evidence.
 struct Assignment {
     owner: std::rc::Weak<RefCell<Session>>,
     generation: lince_ailuros_project::Generation,
@@ -164,31 +46,21 @@ impl Assignment {
     }
 }
 
-/// What this group holds besides the project's bytes.
 struct Materials {
-    /// The material being entered, before `Start material`.
     draft: RefCell<Option<MaterialRevision>>,
-    /// The evidence the draft's imported values came from, by the member it is kept as, with its
-    /// bytes exactly as they arrived: published with the draft.
     evidence: RefCell<Vec<(String, Vec<u8>)>>,
-    /// The coupon table's rows entered so far, as typed.
     samples: RefCell<Vec<String>>,
     samples_text: Signal<Arc<str>>,
     answer: Signal<Arc<str>>,
-    /// The last density check against a test band.
     check: Signal<Arc<str>>,
-    /// The previewed assignment: the part, the revision and the document it was previewed on.
     pending: RefCell<Option<Assignment>>,
     effect: Signal<Arc<str>>,
     draft_text: Signal<Arc<str>>,
-    /// The draft's grade link, and its values apart by basis.
     grade_text: Signal<Arc<str>>,
     basis_text: Signal<Arc<str>>,
-    /// The last selection.
     selection: Signal<Arc<str>>,
 }
 
-/// Shows the draft as it stands now: its values, its grade link and its values by basis.
 fn show_draft(w: &mut World, m: &Materials) {
     let draft = m.draft.borrow().clone();
     w.set(m.draft_text, Arc::from(draft_text(&draft).as_str()));
@@ -236,8 +108,6 @@ fn pin_source(session: &Session, draft: &mut MaterialRevision, name: &str) -> Re
     draft.pin_evidence(name, &digest)
 }
 
-/// Bind estimates to this project's actual members before any calculation.
-/// A recipient may lack the original observation or hold a different one.
 pub(crate) fn project_library(session: &Session) -> Result<Library, String> {
     let mut library = Library::read_or_empty(session.bytes_of(library::PATH))?;
     bind_evidence(session, &mut library);
@@ -250,10 +120,6 @@ fn bind_evidence(session: &Session, library: &mut Library) {
     }
 }
 
-/// The material and revision assigned to `region` (a part, `mechanical/<part>.json`), as
-/// `materials/library.json` holds it now, with the finish the part is delivered in: the treatment
-/// of the lot that revision is linked to (`none` for untreated stock), or `None` when the revision
-/// links no grade. `None` when the part has no material or the document does not read.
 pub(crate) fn material_of(session: &Session, region: &str) -> Option<MaterialUse> {
     let library = project_library(&session).ok()?;
     let assigned = library.assigned(region)?;
@@ -269,9 +135,6 @@ pub(crate) fn material_of(session: &Session, region: &str) -> Option<MaterialUse
     })
 }
 
-/// `property` of the material assigned to `region` (a part, `mechanical/<part>.json`), along
-/// `direction` in the material's axes, at `at`: the value with its unit, uncertainty and the
-/// revision that answered, or why there is none. The one query 07, 08 and 12 ask of a region.
 pub(crate) fn property_of(
     session: &Session,
     region: &str,
@@ -296,7 +159,6 @@ pub(crate) fn property_of(
     }
 }
 
-/// A pressure as typed: pascals (`101325`, `101325 Pa`) or kilopascals (`101.325 kPa`).
 fn pascal(text: &str) -> Result<f64, String> {
     let t = text.trim();
     let (number, factor) = if let Some(n) = t.strip_suffix("kPa") {
@@ -315,7 +177,6 @@ fn pascal(text: &str) -> Result<f64, String> {
     Ok(pa)
 }
 
-/// A direction as typed: `x,y,z` in the material's axes, or nothing for an isotropic question.
 fn direction(text: &str) -> Result<Option<[f64; 3]>, String> {
     let t = text.trim();
     if t.is_empty() {
@@ -337,10 +198,8 @@ fn direction(text: &str) -> Result<Option<[f64; 3]>, String> {
     Ok(Some(out))
 }
 
-/// A temperature as typed: kelvin (`293.15`, `293.15 K`) or Celsius (`20 °C`, `20 C`).
 use predict::record::crystal;
 
-/// `Grain size`: a length in `µm`, `um`, `mm` or `m`.
 fn metres(text: &str) -> Result<f64, String> {
     let t = text.trim();
     let (number, factor) = if let Some(n) = t.strip_suffix("µm").or_else(|| t.strip_suffix("um")) {
@@ -363,7 +222,6 @@ fn metres(text: &str) -> Result<f64, String> {
     Ok(m)
 }
 
-/// `Friction pair`: two revisions, `<material>@<revision> + <material>@<revision>`.
 fn pair(text: &str) -> Result<(Assigned, Assigned), String> {
     let (a, b) = text
         .split_once('+')
@@ -371,8 +229,6 @@ fn pair(text: &str) -> Result<(Assigned, Assigned), String> {
     Ok((Assigned::parse(a)?, Assigned::parse(b)?))
 }
 
-/// `Property curve`: `T: value` points separated by `;`, each temperature in kelvin or °C, each
-/// value in `unit`, increasing in temperature and inside the property's valid range `valid_k`.
 fn curve_of(text: &str, unit: &str, valid_k: (f64, f64)) -> Result<Relation, String> {
     let mut points = Vec::new();
     for point in text.split(';').map(str::trim).filter(|p| !p.is_empty()) {
@@ -424,8 +280,6 @@ fn kelvin(text: &str) -> Result<f64, String> {
     Ok(k)
 }
 
-/// The value's source as typed, with its evidence. A measurement or a specimen names the project
-/// member that holds it.
 fn source(session: &Session, kind: &str, evidence: &str) -> Result<Source, String> {
     let evidence = evidence.trim().to_owned();
     let member = |what: &str| {
@@ -457,10 +311,6 @@ fn source(session: &Session, kind: &str, evidence: &str) -> Result<Source, Strin
     }
 }
 
-/// A part's volume, m³. A feature history (04): its closed form, else the solid kernel's record of
-/// this revision. A parametric plate record — the published example's `mechanical/plate.json`,
-/// the bracket dimensions a Dimensioned solid keeps — its exact closed form
-/// ([`lince_laboratory::bracket::Sketch::volume_mm3`]).
 fn volume_m3(session: &Session, path: &str) -> Result<f64, String> {
     let bytes = session
         .bytes_of(path)
@@ -486,9 +336,6 @@ fn volume_m3(session: &Session, path: &str) -> Result<f64, String> {
     }
 }
 
-/// Only a disjoint, complete assignment may feed a dynamic mass. Treat the
-/// adopted through-thickness stack as a replacement for the bulk assignment.
-/// Add interval radii conservatively, including repeated lots.
 pub(crate) fn mass_of(session: &Session, path: &str, at_k: f64) -> Result<(f64, f64, String), String> {
     let library = project_library(&session)?;
     let stacks = layups::active(session, path)?;
@@ -527,9 +374,6 @@ pub(crate) fn mass_of(session: &Session, path: &str, at_k: f64) -> Result<(f64, 
     Ok((total.0, total.1, notes.join(" + ")))
 }
 
-/// The part a material control acts on: the one named in `Material part` (`plate`, or
-/// `mechanical/plate.json`), else the part open in the editor. A named part need not be one the
-/// editor opens: a material belongs to the part's source, whatever records its geometry.
 fn target(shared: &Shared, editor: &Editor, typed: &str) -> Result<String, String> {
     let typed = typed.trim();
     if typed.is_empty() {
@@ -1559,7 +1403,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 }
 
-/// A named field for a longer entry than [`field`] holds: a list, a composition, a place.
 fn wide(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
     look::input(
         w,
@@ -1571,7 +1414,6 @@ fn wide(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
     )
 }
 
-/// The grade fields as typed.
 struct TypedGrade {
     grade: String,
     lot: String,
@@ -1586,7 +1428,6 @@ struct TypedGrade {
 }
 
 impl TypedGrade {
-    /// The grade the fields state, or the first link that is missing or malformed, by name.
     fn grade(&self) -> Result<Grade, String> {
         let g = Grade {
             grade: self.grade.trim().to_owned(),
@@ -1605,8 +1446,6 @@ impl TypedGrade {
     }
 }
 
-/// Refuses a grade whose supplier evidence names a member under `evidence/` that neither the
-/// project nor the draft's pending evidence keeps. A certificate's reference is taken as written.
 fn kept_evidence(
     session: &Session,
     pending: &[(String, Vec<u8>)],
@@ -1624,15 +1463,12 @@ fn kept_evidence(
     Ok(())
 }
 
-/// A field's text, tracked: a status line that reads it follows it as it is typed.
 fn tracked_text(w: &mut World, f: NodeIdx) -> String {
     w.field_value(f)
         .map(|(text, _)| text.to_string())
         .unwrap_or_default()
 }
 
-/// The steady heat study of the part at `path`, at `at_k`: each material input it reads, or the
-/// first one the assigned revision lacks, named ([`lince_world::study::inputs`]).
 fn thermal_study(session: &Session, path: &str, at_k: f64) -> String {
     let library = match project_library(&session) {
         Ok(library) => library,
@@ -1664,7 +1500,6 @@ fn thermal_study(session: &Session, path: &str, at_k: f64) -> String {
     }
 }
 
-/// A test band as typed: `2475–2525 kg/m3` (an en dash or a hyphen; kg/m³ may be left out).
 fn test_band(text: &str) -> Result<(f64, f64), String> {
     let t = text.trim();
     let t = t
@@ -1689,9 +1524,6 @@ fn test_band(text: &str) -> Result<(f64, f64), String> {
     Ok((lo, hi))
 }
 
-/// The coupon table behind the density of the part at `path`, read again from `evidence/` and
-/// set against `band`: the coupons' volume and density, the band rounded outwards, and whether it
-/// fits the test band, overlaps it (uncertain: no pass) or misses it.
 fn density_check(session: &Session, path: &str, band: (f64, f64)) -> Result<String, String> {
     let library = project_library(&session)?;
     let assigned = library
@@ -1744,7 +1576,6 @@ fn density_check(session: &Session, path: &str, band: (f64, f64)) -> Result<Stri
     ))
 }
 
-/// Applies `change` to the project's material document as one guarded edit. Whether it landed.
 fn publish(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1755,20 +1586,15 @@ fn publish(
     publish_with(w, view, shared, what, std::slice::from_ref(change), &[])
 }
 
-/// The largest evidence file read, bytes: the bound of an offline pack.
 const MAX_EVIDENCE_BYTES: usize = 1024 * 1024;
 
-/// Evidence read for the draft: its values converted to SI with their originals, the files it
-/// is kept as under `evidence/materials/` with their bytes as they arrived, and what was read.
 struct Read {
     imported: Vec<Imported>,
     files: Vec<(String, Vec<u8>)>,
     said: String,
-    /// The grade and lot the evidence states for its material, when it states one.
     grade: Option<Grade>,
 }
 
-/// The coupon table the entered rows make: the header with the units, then each row as typed.
 fn coupon_table(rows: &[String]) -> String {
     let mut text = format!("{}\n", material_import::COUPON_HEADER);
     for row in rows {
@@ -1790,7 +1616,6 @@ fn samples_text(rows: &[String]) -> String {
     )
 }
 
-/// The member a piece of evidence named `name` is kept as, with its extension.
 fn evidence_path(name: &str, extension: &str) -> Result<String, String> {
     if !library::valid_id(name) {
         return Err(format!(
@@ -1800,8 +1625,6 @@ fn evidence_path(name: &str, extension: &str) -> Result<String, String> {
     Ok(format!("{EVIDENCE}{name}.{extension}"))
 }
 
-/// A fit may cite a table already imported for a material. Never replace
-/// evidence under an existing name, or publish only part of a new study.
 fn fit_edit(session: &Session, files: &[(String, Vec<u8>)]) -> Result<Edit, String> {
     let mut edits = Vec::new();
     for (path, bytes) in files {
@@ -1816,9 +1639,6 @@ fn fit_edit(session: &Session, files: &[(String, Vec<u8>)]) -> Result<Edit, Stri
     Ok(Edit::Batch(edits))
 }
 
-/// An inspection is always of the kept revision, even after undo or a
-/// project switch. Compare the stored fit with a fresh fit of its original
-/// measurements and the named hold-out set before showing a verdict.
 fn kept_fit(session: &Session, name: &str) -> Result<Option<coupons::Fit>, String> {
     let path = evidence_path(name, "fit.json")?;
     let Some(bytes) = session.bytes_of(&path) else {
@@ -1840,7 +1660,6 @@ fn kept_fit(session: &Session, name: &str) -> Result<Option<coupons::Fit>, Strin
     Ok(Some(fit))
 }
 
-/// A coupon table and its metadata read as a measured density.
 fn coupons(
     name: &str,
     table: Vec<u8>,
@@ -1868,7 +1687,6 @@ fn coupons(
     })
 }
 
-/// The rows an offline supplier pack states for `material`.
 fn pack(name: &str, bytes: Vec<u8>, material: &str, revision: &str) -> Result<Read, String> {
     let path = evidence_path(name, "json")?;
     if material.trim().is_empty() {
@@ -1894,8 +1712,6 @@ fn pack(name: &str, bytes: Vec<u8>, material: &str, revision: &str) -> Result<Re
     })
 }
 
-/// The bytes `typed` names: a member of the project, else a file on this computer, within the
-/// evidence bound.
 fn evidence_bytes(session: &Session, typed: &str) -> Result<Vec<u8>, String> {
     use std::io::Read as _;
     let typed = typed.trim();
@@ -1924,8 +1740,6 @@ fn evidence_bytes(session: &Session, typed: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Whether `path` may keep `bytes`: it is new, or already keeps exactly these. Evidence a revision
-/// cites is never replaced by other bytes under the same name.
 fn may_keep(
     session: &Session,
     pending: &[(String, Vec<u8>)],
@@ -1947,8 +1761,6 @@ fn may_keep(
     }
 }
 
-/// Takes what `read` holds into the draft of `id`@`revision`, or says why not; nothing is
-/// published yet. Whether it was taken.
 fn take_in(
     w: &mut World,
     view: &Rc<Castle>,
@@ -2030,8 +1842,6 @@ fn take_in(
     }
 }
 
-/// Publishes the draft by `change` with the evidence its imported values came from, as one
-/// guarded edit; on success the draft is done.
 fn publish_draft(
     w: &mut World,
     view: &Rc<Castle>,
@@ -2063,9 +1873,6 @@ fn publish_draft(
     }
 }
 
-/// Applies `changes` in order to the project's material document, with each piece of `evidence`
-/// written as its own new member, as one guarded edit: all of it or, on the first refusal,
-/// nothing. Whether it landed.
 fn publish_with(
     w: &mut World,
     view: &Rc<Castle>,
@@ -2120,7 +1927,6 @@ fn publish_with(
             .all(|(path, kept)| session.bytes_of(path) == Some(kept.as_slice()))
 }
 
-/// `Preview material`: what assigning the typed revision does to the open part. Nothing changes.
 fn preview(
     w: &mut World,
     view: &Rc<Castle>,
@@ -2175,7 +1981,6 @@ fn preview(
     }
 }
 
-/// `Accept material`: the previewed assignment, published unless the document changed since.
 fn accept(w: &mut World, view: &Rc<Castle>, m: &Rc<Materials>) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project first.");
@@ -2322,8 +2127,6 @@ mod tests {
         assert_eq!(s.bytes_of(&table_path), Some(csv.as_slice()));
     }
 
-    /// 06, "Store curves and direction-dependent values where needed": what `Property curve` and
-    /// `Property axis` enter is answered inside the curve, along the axis, and nowhere else.
     #[test]
     fn a_typed_curve_and_axis_answer_inside_their_points_and_along_their_axis() {
         let valid = (273.15, 373.15);

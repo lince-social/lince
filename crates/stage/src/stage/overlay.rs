@@ -1,27 +1,3 @@
-//! The workspaces' overlays on the Stage (render's DR-101; the data and its pure half are
-//! `scene::overlay`): what `ShellRequest::SetOverlay` keeps, the pass that places it every frame,
-//! and its text.
-//!
-//! ```text
-//! SetOverlay(owner, shapes)      the owner's shapes replaced in one workspace; its outputs wake
-//! every frame, per view shown    resolve(shapes, placements) → lines, label points          O(shapes)
-//!                                changed lines or texts → both streams encoded again, the
-//!                                    workspace's outputs damaged whole
-//!                                else a label whose point moved → its root written again,
-//!                                    its old and new boxes damaged
-//!                                a volume (3D views) whose placement moved → its three roots
-//!                                    written again, the workspace's outputs damaged whole
-//!                                the labels' glyphs ensured at each view's label context, once
-//! a text not shaped yet          asked of the raster worker (the titles' queue, `stage::titles`);
-//!                                    its answer encodes the workspace again
-//! rasters land                   the workspace's outputs are damaged whole (`text_landed`)
-//! ```
-//!
-//! **Gated** (`lince_wire::unvalidated::path::OVERLAY`): with the gate closed `set_overlay_of`
-//! keeps nothing, so every overlay stays empty, the pass is one branch and no prim, root or glyph
-//! of the overlay reaches the GPU. Validate on lavapipe (validation and GPU-assisted validation)
-//! before first real-GPU use.
-
 use super::{OutputState, Stage};
 use crate::geom::{DRect, IRect};
 use crate::host::Host;
@@ -35,15 +11,10 @@ use crate::shell::placements::{NO_ROW, Row, pl_flags};
 use lince_wire::{GlyphUses, ItemId, OverlayShape};
 use std::sync::Arc;
 
-/// Whether the overlays may be drawn: the gate of unvalidated GPU paths is open.
 pub fn enabled() -> bool {
     lince_wire::unvalidated::allows(lince_wire::unvalidated::path::OVERLAY)
 }
 
-/// Glyph rasters landed for `rows` in this frame: a workspace whose overlay asked for its labels'
-/// glyphs in the name of one of them is drawn again whole on the outputs that show it (a label
-/// lies anywhere, not in that row's box). Called where the frame damages the rows themselves,
-/// before its damage is taken.
 pub(super) fn text_landed(shell: &Shell, outputs: &mut [OutputState], rows: &[Row]) {
     if rows.is_empty() {
         return;
@@ -66,8 +37,6 @@ pub(super) fn text_landed(shell: &Shell, outputs: &mut [OutputState], rows: &[Ro
 }
 
 impl<H: Host> Stage<H> {
-    /// The whole shadow radius to draw now: the user's, rounded; 0 for none (a radius under half
-    /// a unit, or the path's gate closed).
     fn shadow_wanted(&self) -> u32 {
         if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::SHADOW) {
             return 0;
@@ -80,18 +49,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether workspace `wsi`'s shadow stream must be encoded again: the radius wanted is not
-    /// the one it was encoded for, or — with shadows on — the proxies are (`proxies_dirty`: the
-    /// stacking order or a size changed, which the shadows follow prim for prim).
     pub(super) fn shadows_stale(&self, wsi: usize, proxies_dirty: bool) -> bool {
         let want = self.shadow_wanted();
         let had = self.shell.workspaces[wsi].overlay.shadow_radius;
         want != had || (want != 0 && proxies_dirty)
     }
 
-    /// Encodes workspace `wsi`'s shadow stream for the radius wanted now (an empty stream for
-    /// none). A radius that changed redraws the workspace's outputs whole. If the Stage's arena
-    /// has no room the stream is marked for another try.
     pub(super) fn encode_shadows(&mut self, wsi: usize) {
         let mut want = self.shadow_wanted();
         let had = self.shell.workspaces[wsi].overlay.shadow_radius;
@@ -128,9 +91,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The user's appearance changed (`Stage::set_appearance`): the outputs of every workspace
-    /// whose shadows were encoded for another radius compose once more, where the stream is
-    /// encoded again.
     pub(crate) fn shadows_changed(&mut self) {
         let want = self.shadow_wanted();
         for wsi in 0..self.shell.workspaces.len() {
@@ -142,10 +102,6 @@ impl<H: Host> Stage<H> {
 }
 
 impl<H: Host> Stage<H> {
-    /// `ShellRequest::SetOverlay`: replaces the shapes item `owner` has the Stage draw. They are
-    /// drawn in `workspace`, or else in the workspace of the first item they name, or else in the
-    /// owner's; the owner's shapes in any other workspace go. Nothing is kept while the gate of
-    /// unvalidated GPU paths is closed.
     pub(crate) fn set_overlay_of(
         &mut self,
         owner: ItemId,
@@ -181,7 +137,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Item `item` is removed: the shapes it owned go from every workspace.
     pub(crate) fn overlay_forget(&mut self, item: ItemId) {
         for wsi in 0..self.shell.workspaces.len() {
             if self.shell.workspaces[wsi].overlay.has(item) {
@@ -191,7 +146,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The outputs that show workspace `wsi` compose once more: the pass below runs there.
     fn overlay_wake(&mut self, wsi: usize) {
         for k in 0..self.shell.workspaces[wsi].shown_by.len() {
             let v = self.shell.workspaces[wsi].shown_by[k] as usize;
@@ -202,8 +156,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The raster worker shaped titles: the overlays that waited for a label's shape are encoded
-    /// again at their next frame.
     pub(super) fn overlay_texts_shaped(&mut self) {
         for wsi in 0..self.shell.workspaces.len() {
             if self.shell.workspaces[wsi].overlay.waiting {
@@ -213,9 +165,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The per-frame pass for workspace `wsi`, run for every view an output composes, after the
-    /// cameras are set and before the frame is judged quiet: its damage belongs to this frame.
-    /// One branch while the overlay holds nothing.
     pub(super) fn overlay_tick(&mut self, wsi: usize) {
         if self
             .shell
@@ -283,9 +232,6 @@ impl<H: Host> Stage<H> {
         o.boxes = boxes;
     }
 
-    /// Encodes both streams of workspace `wsi` from its lines and labels as they are now. A label
-    /// whose text is not shaped yet is asked for and left out until the answer. Published prims
-    /// are never modified: each stream is a fresh range, the old one retired (G1).
     fn overlay_encode(
         &mut self,
         wsi: usize,
@@ -470,8 +416,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The labels whose point moved since their root was written: the root is written again and
-    /// the label's old and new boxes are damaged. No prim is touched.
     fn overlay_move_labels(&mut self, wsi: usize, points: &[LabelAt]) {
         for (k, p) in points.iter().enumerate() {
             let Some(&rec) = self.shell.workspaces[wsi].overlay.labels.get(k) else {
@@ -489,10 +433,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The volumes whose placement's root changed since their roots were written (it moved, turned,
-    /// was hidden or shown): their three roots are written again from it and the workspace's
-    /// outputs are damaged whole (a 3D view redraws whole whenever anything in it moves). No prim
-    /// is touched.
     fn overlay_move_volumes(&mut self, wsi: usize) {
         let mut moved = false;
         for k in 0..self.shell.workspaces[wsi].overlay.volumes.len() {
@@ -518,8 +458,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Damages a label's box — `px` logical px around the world point `at` — on every flat view
-    /// that shows workspace `wsi`.
     fn overlay_damage_label(&mut self, wsi: usize, at: [f64; 2], px: [f32; 4]) {
         for k in 0..self.shell.workspaces[wsi].shown_by.len() {
             let v = self.shell.workspaces[wsi].shown_by[k] as usize;
@@ -555,10 +493,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// C6.5 `ensure_text` for the overlay's labels in every view that shows workspace `wsi`: their
-    /// glyphs' exact sets at the view's label context, once per context since they were encoded,
-    /// and a wait for glyphs whose curves have not landed. The placement named is one a label
-    /// hangs on; `text_landed` draws the workspace again when its rasters land.
     fn overlay_ensure_text(&mut self, wsi: usize) {
         let (uses, row) = {
             let o = &self.shell.workspaces[wsi].overlay;

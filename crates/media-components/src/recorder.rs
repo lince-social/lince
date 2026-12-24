@@ -22,11 +22,9 @@ use std::{
     sync::Arc,
 };
 
-/// The old text editor's text size (the take's name, the search).
 const EDITOR: f32 = 22.0;
 const READY: &str = "Ready · saves in Lince/recordings · up to 120 seconds";
 
-/// A wrapping row of the old Recorder: 6 between controls and between lines.
 fn row6(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -441,7 +439,6 @@ impl Panel {
         );
     }
 
-    /// "■ Stop playback": ends what plays, or what is about to.
     fn stop_playback(&self, w: &mut World) {
         if !w.operation_allowed(practice::STOP) {
             return;

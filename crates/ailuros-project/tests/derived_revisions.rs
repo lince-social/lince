@@ -1,5 +1,3 @@
-//! One snapshot contains one graph. Equal bytes alone do not make two
-//! derivations interchangeable.
 use lince_ailuros_package::{
     Archive, Limits, Package, PackagePath, Role,
     write::{Snapshot, write_snapshot},

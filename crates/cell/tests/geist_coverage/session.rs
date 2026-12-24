@@ -1,6 +1,3 @@
-//! Authentication cannot be delegated to a behavior. Exercise these frames
-//! over their real loopback-only Live transport and reject the exact same
-//! requests at the service owner. No frame or credential enters a receipt.
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use engine::{trust::Signer, wire::{ALPN_LIVE, PeerAddr, PrivateWireConfig, Wire, node_secret}};

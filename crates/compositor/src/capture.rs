@@ -1,18 +1,3 @@
-//! Image capture under the design's privacy rule: nothing is captured until allowed (`05u` #14,
-//! `01b` R5, `04c` C7.5). Protocols: `ext-image-capture-source-v1` with
-//! `ext-image-copy-capture-v1`, and `wlr-screencopy-unstable-v1` for older tools.
-//!
-//! - A window can be captured only after the caller allowed it ([`State::set_capture_allowed`]).
-//!   Only allowed windows are listed (`ext-foreign-toplevel-list-v1`), so a capture client cannot
-//!   even name another window; a stale or forbidden one is refused and reported.
-//! - A whole output can be captured. The Stage renders it with everything not allowed left out.
-//! - While the session is locking or locked, every capture stops and none starts (`02d` K3).
-//!
-//! The pixels come from the Stage: each capture becomes [`Event::CaptureFrame`] with the client's
-//! buffer described like a commit's; the Stage fills it and answers with `capture_done` or
-//! `capture_failed`. The managers and the window list are visible only to clients with the
-//! `capture` capability.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -46,7 +31,6 @@ use crate::shm::wl_of_fourcc;
 use crate::state::{State, SurfaceIdCell, caps_of};
 use crate::types::*;
 
-/// The 8-bit RGB formats offered as capture targets (the Stage renders into them).
 const CAPTURE_FOURCCS: [u32; 4] = [
     u32::from_le_bytes(*b"AR24"),
     u32::from_le_bytes(*b"XR24"),
@@ -56,18 +40,14 @@ const CAPTURE_FOURCCS: [u32; 4] = [
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
 const AR24: u32 = u32::from_le_bytes(*b"AR24");
 
-/// Damage rectangles kept per frame; the Stage treats a frame with this many as wholly damaged.
 const MAX_CAPTURE_DAMAGE: usize = 32;
 
-/// Global data of the capture managers.
 pub(crate) struct CaptureGlobal;
 
-/// What a capture source names, or nothing when it named a dead or forbidden object.
 pub(crate) struct SourceData(pub Option<CaptureSource>);
 
 pub(crate) struct SessionData(pub Option<CaptureSessionId>);
 
-/// An `ext_image_copy_capture_frame_v1`: its buffer and damage until `capture`.
 pub(crate) struct FrameData {
     pub id: CaptureFrameId,
     pub session: Option<CaptureSessionId>,
@@ -81,7 +61,6 @@ pub(crate) struct FrameState {
     captured: bool,
 }
 
-/// A `zwlr_screencopy_frame_v1`: one frame, its own one-shot session.
 pub(crate) struct ScreencopyData {
     pub id: CaptureFrameId,
     pub session: Option<CaptureSessionId>,
@@ -102,11 +81,9 @@ pub(crate) struct SessionRec {
     size: [i32; 2],
     stopped: bool,
     captured_any: bool,
-    /// The session's frame object, while it exists (at most one per session).
     frame: Option<CaptureFrameId>,
 }
 
-/// A frame handed to the Stage and not answered yet.
 enum FrameObj {
     Ext(ExtImageCopyCaptureFrameV1),
     Screencopy {
@@ -124,7 +101,6 @@ pub(crate) struct Capture {
 }
 
 impl Capture {
-    /// Whether toplevel and output events concern capture at all (the common case is no).
     pub(crate) fn active(&self) -> bool {
         !self.allowed.is_empty() || !self.sessions.is_empty()
     }
@@ -144,8 +120,6 @@ fn wl_transform(t: Transform) -> wl_output::Transform {
 }
 
 impl State {
-    /// Pixel size of what a source shows: an output's mode (or a region of it at its scale), or
-    /// a window's surface at its preferred scale.
     fn capture_size(&self, source: CaptureSource, region: Option<Rect>) -> Option<[i32; 2]> {
         let size = match source {
             CaptureSource::Output(o) => {
@@ -171,7 +145,6 @@ impl State {
         (size[0] > 0 && size[1] > 0).then_some(size)
     }
 
-    /// May this source be captured now?
     fn capture_permitted(&self, source: CaptureSource) -> bool {
         if self.is_locked() {
             return false;
@@ -184,8 +157,6 @@ impl State {
         }
     }
 
-    /// Dmabuf formats offered as capture targets: the Stage's render-target formats when it gave
-    /// them, else the RGB subset of what it imports.
     fn capture_dmabuf_formats(&self) -> Vec<(u32, Vec<u64>)> {
         let Some(d) = &self.config.dmabuf else {
             return Vec::new();
@@ -201,8 +172,6 @@ impl State {
         }
     }
 
-    /// The Stage's render-target formats for capture changed: running sessions hear the new
-    /// constraints (a frame in flight with an unsuitable buffer then fails when it is answered).
     pub(crate) fn set_capture_formats(
         &mut self,
         formats: std::collections::BTreeMap<u32, Vec<u64>>,
@@ -213,7 +182,6 @@ impl State {
         }
     }
 
-    /// Sends an ext session its buffer constraints: size, shared-memory and GPU formats.
     fn send_constraints(&mut self, id: CaptureSessionId) {
         let Some(rec) = self.capture.sessions.get(&id) else {
             return;
@@ -253,7 +221,6 @@ impl State {
         }
     }
 
-    /// A frame the Stage holds is no longer wanted: the client hears `reason` when given.
     fn cancel_frame(
         &mut self,
         frame: CaptureFrameId,
@@ -281,7 +248,6 @@ impl State {
             .collect()
     }
 
-    /// Stops a session: its frame in flight fails as stopped.
     fn stop_session(&mut self, id: CaptureSessionId) {
         let Some(rec) = self.capture.sessions.get_mut(&id) else {
             return;
@@ -304,7 +270,6 @@ impl State {
         self.emit(Event::CaptureSessionEnded { session: id });
     }
 
-    /// Forgets a session whose objects are gone.
     fn drop_session(&mut self, id: CaptureSessionId) {
         for f in self.frames_of(id) {
             self.cancel_frame(f, None);
@@ -325,14 +290,12 @@ impl State {
             .collect()
     }
 
-    /// Every session stops (the session is being locked).
     pub(crate) fn stop_all_captures(&mut self) {
         for id in self.sessions_of(|_| true) {
             self.stop_session(id);
         }
     }
 
-    /// The caller ends a session (the person stopped sharing).
     pub(crate) fn stop_capture(&mut self, id: CaptureSessionId) {
         self.stop_session(id);
     }
@@ -346,7 +309,6 @@ impl State {
             .collect()
     }
 
-    /// Title and app id of a toplevel, Wayland or X11.
     fn toplevel_names(&self, id: SurfaceId) -> (String, String) {
         if let Some(rec) = self.x11_rec_of_surface(id) {
             return (rec.window.title(), rec.window.class());
@@ -376,8 +338,6 @@ impl State {
             .is_some_and(|r| r.role == Some(Role::Toplevel))
     }
 
-    /// The caller allows or forbids capturing a window. Allowed windows are listed for capture
-    /// clients; forbidding one unlists it and stops its sessions.
     pub(crate) fn set_capture_allowed(&mut self, surface: SurfaceId, allowed: bool) {
         if allowed {
             if !self.is_toplevel(surface) || !self.capture.allowed.insert(surface) {
@@ -405,8 +365,6 @@ impl State {
         self.capture.allowed.contains(&surface)
     }
 
-    /// A source's size may have changed (output mode or scale, window size): sessions get new
-    /// constraints, and a frame sized for the old one fails so the client can reallocate.
     pub(crate) fn capture_source_changed(&mut self, source: CaptureSource) {
         for id in self.sessions_of(|r| r.source == source) {
             let Some(rec) = self.capture.sessions.get(&id) else {
@@ -430,14 +388,12 @@ impl State {
         }
     }
 
-    /// An output went away: its sessions stop.
     pub(crate) fn capture_output_removed(&mut self, output: OutputId) {
         for id in self.sessions_of(|r| r.source == CaptureSource::Output(output)) {
             self.stop_session(id);
         }
     }
 
-    /// Keeps capture in step with toplevel events: names of listed windows, windows' ends.
     pub(crate) fn capture_track(&mut self, event: &Event) {
         match event {
             Event::TitleChanged { surface, title } => {
@@ -531,7 +487,6 @@ impl State {
         }
     }
 
-    /// Checks a client's buffer against a session and describes it, or `None` if it does not fit.
     fn capture_buffer(&mut self, session: CaptureSessionId, buffer: &WlBuffer) -> Option<Buffer> {
         let size = self.capture.sessions.get(&session)?.size;
         let candidate = BufferId(self.next_id());
@@ -549,7 +504,6 @@ impl State {
         (ok && [buf.width as i32, buf.height as i32] == size).then_some(buf)
     }
 
-    /// Hands a checked frame to the Stage.
     fn submit_frame(
         &mut self,
         frame: CaptureFrameId,
@@ -576,7 +530,6 @@ impl State {
         }));
     }
 
-    /// `ext_image_copy_capture_frame_v1.capture`: checked, then handed to the Stage.
     fn ext_capture(
         &mut self,
         frame: ExtImageCopyCaptureFrameV1,

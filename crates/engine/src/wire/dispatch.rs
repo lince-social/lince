@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Dispatch for authenticated peer requests and their replies.
-
 use super::{
     ExpiredMail, HeldIntroduction, MailboxBundle, RevocationCert, SuccessionCert, Wire,
     WireRequest, WireResponse,

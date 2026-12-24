@@ -10,12 +10,10 @@ use crate::{
     transfer_stock::{validate_all_on, validate_record_on},
 };
 
-/// Reads the exact quantity of a live Record.
 pub async fn quantity(pool: &SqlitePool, uid: &str) -> Result<Option<DecimalValue>, StoreError> {
     live_quantity(pool, uid).await
 }
 
-/// Reads a live Record quantity within the caller's transaction.
 pub async fn quantity_in_transaction(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -38,7 +36,6 @@ async fn live_quantity<'e>(
     .transpose()
 }
 
-/// Reads exact quantities of live Records without loading their bodies.
 pub async fn all_levels(pool: &SqlitePool) -> Result<Vec<(String, DecimalValue)>, StoreError> {
     sqlx::query(
         "SELECT uid, quantity_mantissa, quantity_scale FROM record WHERE deleted_at IS NULL",
@@ -50,7 +47,6 @@ pub async fn all_levels(pool: &SqlitePool) -> Result<Vec<(String, DecimalValue)>
     .collect()
 }
 
-/// The identity, kind, and exact quantity of a live Record.
 pub struct NamedLevel {
     pub uid: String,
     pub slug: Option<String>,
@@ -58,7 +54,6 @@ pub struct NamedLevel {
     pub quantity: DecimalValue,
 }
 
-/// Reads Record quantities and identifiers in creation order.
 pub async fn named_levels(pool: &SqlitePool) -> Result<Vec<NamedLevel>, StoreError> {
     let _read = Span::new("record-named-levels-read-await");
     let rows = sqlx::query(
@@ -80,11 +75,6 @@ pub async fn named_levels(pool: &SqlitePool) -> Result<Vec<NamedLevel>, StoreErr
         .collect()
 }
 
-/// Applies a local exact delta and validates the resulting stock constraints.
-///
-/// # Errors
-/// Returns an error for a missing Record, arithmetic overflow, a stock
-/// violation, or a database failure.
 pub async fn bump_quantity(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -94,11 +84,6 @@ pub async fn bump_quantity(
     bump_quantity_on(tx, uid, delta, now_rfc3339, None).await
 }
 
-/// Applies an imported exact delta and validates stock for its writer.
-///
-/// # Errors
-/// Returns an error for a missing Record, arithmetic overflow, a stock
-/// violation, or a database failure.
 pub async fn bump_imported_quantity(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,

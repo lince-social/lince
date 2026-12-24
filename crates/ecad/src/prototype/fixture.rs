@@ -1,4 +1,3 @@
-//! A small 2.54 mm bench with distinct strip, socket and perfboard surfaces.
 use super::*;
 use crate::{Board, Copper, Design, Instance, Land, Module, Part, Role, Shape, Side, Terminal};
 
@@ -61,8 +60,6 @@ impl Layout {
     }
 }
 
-/// Two independent occurrences of a four-pin package with intentionally different
-/// terminal, symbol, pad and model-pin identifiers for cross-selection.
 pub fn demo_document() -> Result<Document> {
     let terminals = [
         (11, "1", [0, 0]),
@@ -150,8 +147,6 @@ pub fn demo_document() -> Result<Document> {
     )
 }
 
-/// Both intended nets are wired on separate strips. Seat U1 one row low to
-/// expose a real assembly error while leaving the intended nets unchanged.
 pub fn wiring_bench() -> Result<(Document, Prototype)> {
     let mut design = demo_document()?.design().clone();
     design.nets.insert(
@@ -207,10 +202,7 @@ pub fn wiring_bench() -> Result<(Document, Prototype)> {
     Ok((d, p))
 }
 
-/// The Ailuros divider: a three-contact header and two 1 kΩ resistors, as seven terminals on
-/// three nets. The same identities carry the Commodity bench and the Custom board below.
 pub const DIVIDER: Id = 2581;
-/// Part ids: the header, the leaded resistor of the bench, the surface land pattern of the card.
 pub const J1_TEST: Id = 1;
 pub const R_LEADED: Id = 2;
 pub const R_TEST: Id = 3;
@@ -250,8 +242,6 @@ fn land_terminal(
     t
 }
 
-/// `Ailuros:J1_Test`: pad 1 is a 1.8 mm square with a 1 mm drill at the origin; pads 2 and 3 are
-/// 1.8 mm round lands with the same drill, on a 2.54 mm pitch. All three take `*.Cu` and `*.Mask`.
 pub fn j1_test() -> Part {
     let hole = crate::Hole::Round {
         diameter: 1_000_000,
@@ -301,8 +291,6 @@ pub fn j1_test() -> Part {
     }
 }
 
-/// The purchased leaded resistor: two 1 mm through-hole lands five pitches apart, which is what
-/// the protoboard's strips accept.
 pub fn r_leaded() -> Part {
     let hole = crate::Hole::Round { diameter: 800_000 };
     let land = Land::Circle {
@@ -335,7 +323,6 @@ pub fn r_leaded() -> Part {
     }
 }
 
-/// `Ailuros:R_Test`: two 1.2 mm square surface pads on a 2.54 mm pitch, anchored at pad 1.
 pub fn r_test() -> Part {
     let land = Land::Rect {
         size: [1_200_000, 1_200_000],
@@ -413,7 +400,6 @@ fn divider_design(resistor: Part, resistor_id: Id, extent: Point) -> Design {
     }
 }
 
-/// The divider sheet with the purchased leaded resistors: the Commodity implementation.
 pub fn divider_sheet() -> Result<Document> {
     Document::new(
         DIVIDER,
@@ -421,9 +407,6 @@ pub fn divider_sheet() -> Result<Document> {
     )
 }
 
-/// A project-defined protoboard: columns A to E of each numbered row form one strip, rows are
-/// isolated, and two split supply rails run beside them. The printed colour of a rail carries no
-/// electrical meaning; only these groups do.
 pub fn divider_layout() -> Layout {
     let mut holes = BTreeMap::new();
     for row in 1..=8i64 {
@@ -451,8 +434,6 @@ pub fn divider_layout() -> Layout {
     Layout::from_groups(holes, PITCH).expect("the divider layout is well formed")
 }
 
-/// The divider on that protoboard, wired from `bench/contacts.csv`: J1 on A1 to A3, R1 from B1 to
-/// B6, R2 from D2 to D7, W1 joining C2 to C6 and W2 joining C3 to C7.
 pub fn divider_bench() -> Result<(Document, Prototype)> {
     let d = divider_sheet()?;
     let mut p = Prototype::on(DIVIDER, &d, divider_layout());
@@ -487,9 +468,6 @@ pub fn divider_bench() -> Result<(Document, Prototype)> {
     Ok((d, p))
 }
 
-/// The 40 × 25 mm Custom card: J1 on the front at (10, 5) mm, both resistors mirrored onto the
-/// back at (21, 5) and (30, 7.54) mm, and the three nets routed with one through via on SENSE.
-/// The three copper identities are the ones the worked example stores.
 pub fn divider_board() -> Result<Document> {
     let mut design = divider_design(r_test(), R_TEST, [40_000_000, 25_000_000]);
     for (id, at, rotation, mirrored) in [

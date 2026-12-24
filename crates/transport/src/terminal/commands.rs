@@ -1,5 +1,3 @@
-//! Saved Command runs, terminal workers, and retained history.
-
 mod changes;
 mod journal;
 pub use changes::{Changes, Source};
@@ -32,7 +30,6 @@ const OUTPUT_CHUNK_BYTES: usize = 8192;
 const OUTPUT_LIMIT: usize = 256 * 1024 * 1024;
 const CLOSED_PTY_ERROR: i32 = 5;
 
-/// Runs saved Commands and retains their output independently of open views.
 #[derive(Clone)]
 pub struct CommandHost(Arc<Host>);
 
@@ -64,7 +61,6 @@ impl Default for CommandHost {
 }
 
 impl CommandHost {
-    /// Stops active runs and waits briefly for their output workers to finish.
     pub async fn shutdown(&self) {
         if let Ok(mut runs) = self.0.runs.lock() {
             for active in runs.values_mut() {
@@ -80,7 +76,6 @@ impl CommandHost {
         }
     }
 
-    /// Creates a host whose journals are stored under the supplied data directory.
     pub fn new(root: PathBuf) -> Self {
         Self(Arc::new(Host {
             root,
@@ -89,10 +84,6 @@ impl CommandHost {
         }))
     }
 
-    /// Observes Command history or a single run's output.
-    ///
-    /// # Errors
-    /// Returns an error for an invalid identity or an unavailable registry.
     pub fn observe(&self, command: &str, run: Option<&str>) -> Result<Changes, String> {
         if !nucleus::valid_uid(command, "r")
             || run.is_some_and(|run| !nucleus::valid_uid(run, "run"))
@@ -102,16 +93,10 @@ impl CommandHost {
         self.0.changes.observe(command, run)
     }
 
-    /// Returns the source identity for comparing subscriptions.
     pub fn source(&self) -> Source {
         self.0.changes.source()
     }
 
-    /// Validates and handles a request, resolving new runs against current Command Records.
-    ///
-    /// # Errors
-    /// Returns a diagnostic for invalid requests, unavailable Commands or runs,
-    /// or failed storage, worker, or terminal operations.
     pub async fn request(
         &self,
         engine: &engine::Engine,

@@ -1,27 +1,3 @@
-//! Path calculations over routed copper (Ailuros 12, **turn the estimates in `inspect` into
-//! selectable path calculations**).
-//!
-//! [`super::inspect`] gives each track and via its closed form and sums them as if the net were
-//! one chain. That sum is an estimate: a net that branches divides its current, and a pad in the
-//! middle of a run is a node, not a bend. [`extract`] turns the same closed forms into a network.
-//!
-//! - **Branches are split before solving.** Every place two pieces of the net's copper touch is
-//!   a node: a track end on a pad, a track end on the middle of another track (a T), two tracks
-//!   that cross on one layer, a via on a track. A track touched along its length is cut there, so
-//!   each [`Branch`] is one resistance between two [`Junction`]s and no current is summed twice.
-//! - **Vias carry their barrel.** A via is a node on every layer something meets it, and one
-//!   barrel resistance between each two of those layers, its length the share of the board's
-//!   thickness between them (the layers taken evenly spaced).
-//! - **Copper thickness, material and temperature.** Each layer has its own foil thickness
-//!   ([`Physical::copper_nm`]); the material's resistivity is read at the stated temperature,
-//!   `ρ(T) = ρ₀ (1 + α (T − T₀))` ([`Material::at`]).
-//! - **A path is selected and solved** ([`Extraction::between`]): a current is put in at one pad
-//!   and taken out at another, `lince-network-solver` solves the network, and the answer is the
-//!   resistance between them, the current and loss of every branch, and each loss where it is.
-//!
-//! A copper region (a pour) is refused by name: its spreading resistance needs a field solution
-//! this extraction does not make. A pad is one node across the layers it reaches: its lead and
-//! plating are taken as ideal conductors.
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_network_solver::{Element, ElementId, Model, Node};
@@ -33,27 +9,20 @@ use crate::{Design, Id, Pin, Point, Result, Shape, contact_at};
 
 const NM: f64 = 1e-9;
 
-/// A conductor's resistivity and its change with temperature, `ρ(T) = ρ₀ (1 + α (T − T₀))`.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Material {
-    /// `ρ₀`, ohm metres, at [`Material::reference_c`].
     pub resistivity_ohm_m: f64,
-    /// `T₀`, °C.
     pub reference_c: f64,
-    /// `α`, per kelvin, at `T₀`.
     pub alpha_per_k: f64,
 }
 
 impl Material {
-    /// Annealed copper (IEC 60028): 1.724e-8 Ω·m at 20 °C, α = 0.00393 per kelvin.
     pub const ANNEALED_COPPER: Material = Material {
         resistivity_ohm_m: COPPER_RESISTIVITY,
         reference_c: 20.0,
         alpha_per_k: 0.00393,
     };
 
-    /// The resistivity at `celsius`, ohm metres; refused where the linear law gives no positive
-    /// resistivity.
     pub fn at(&self, celsius: f64) -> Result<f64> {
         if !(self.resistivity_ohm_m.is_finite()
             && self.resistivity_ohm_m > 0.0
@@ -78,24 +47,16 @@ impl Material {
     }
 }
 
-/// The physical copper an extraction is made on.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Physical {
-    /// The foil thickness of each copper layer, from the top face down, nanometres: one per
-    /// layer of the stack.
     pub copper_nm: Vec<i64>,
-    /// The board's thickness, nanometres: the length of a through via's barrel.
     pub board_nm: i64,
-    /// A via barrel's plating, nanometres.
     pub plating_nm: i64,
     pub material: Material,
-    /// The copper's temperature, °C.
     pub celsius: f64,
 }
 
 impl Physical {
-    /// `stackup`'s one foil thickness on every layer of `layers`: what [`super::inspect`]
-    /// assumes.
     pub fn uniform(layers: &Layers, stackup: &Stackup, material: Material, celsius: f64) -> Self {
         Physical {
             copper_nm: vec![stackup.copper_nm; layers.names.len()],
@@ -107,8 +68,6 @@ impl Physical {
     }
 }
 
-/// A node of the extracted network: where it is, the layers it is on and the pads of the net
-/// standing at it (none for a junction of copper alone).
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Junction {
     pub at: Point,
@@ -116,84 +75,57 @@ pub struct Junction {
     pub pads: Vec<Pin>,
 }
 
-/// What a branch is a piece of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Item {
     Track,
     Via,
 }
 
-/// One resistance of the extracted network: a piece of a track between two nodes, or a via's
-/// barrel between two layers.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Branch {
-    /// The copper item it is a piece of, and the identity the board stores for it.
     pub copper: Id,
     pub uuid: Option<String>,
     pub item: Item,
-    /// Which piece of its item it is, from 1, and how many pieces the item was cut into.
     pub piece: usize,
     pub pieces: usize,
-    /// Its two nodes, by index in [`Extraction::junctions`].
     pub a: usize,
     pub b: usize,
-    /// Where it runs from and to, nm; a via's two ends stand at its centre.
     pub from: Point,
     pub to: Point,
-    /// The copper layers it spans.
     pub layers: (usize, usize),
-    /// Its length, m: along the track, or down the barrel.
     pub length_m: f64,
-    /// Its share of its item: of a track's length, or of a via's span of layers. A resistance
-    /// stated for the whole item divides by it.
     pub share: f64,
-    /// Its resistance, Ω.
     pub ohms: f64,
 }
 
-/// A net's routed copper as a network of resistances.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Extraction {
     pub net: Id,
-    /// The resistivity every branch was taken at, ohm metres.
     pub resistivity_ohm_m: f64,
     pub junctions: Vec<Junction>,
     pub branches: Vec<Branch>,
 }
 
-/// One branch of a solved path.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Flow {
-    /// By index in [`Extraction::branches`].
     pub branch: usize,
-    /// Its current from its node `a` to its node `b`, amperes.
     pub amps: f64,
-    /// Its loss, watts.
     pub watts: f64,
 }
 
-/// A path between two pads, solved: what [`Extraction::between`] answers.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PathCalculation {
     pub from: Pin,
     pub to: Pin,
-    /// The current put in at `from` and taken out at `to`, amperes.
     pub amps: f64,
-    /// The voltage between them, volts.
     pub volts: f64,
-    /// The resistance between them, Ω: `volts / amps`.
     pub ohms: f64,
-    /// Every branch that carries current, from `from` towards `to` (by falling voltage).
     pub flows: Vec<Flow>,
-    /// Their losses together, watts.
     pub watts: f64,
-    /// Whether the whole current runs through every carrying branch: a single route, no branch
-    /// dividing it.
     pub series: bool,
 }
 
 impl PathCalculation {
-    /// Each carrying branch's loss where it is: from, to, layers and watts.
     pub fn losses(&self, x: &Extraction) -> Vec<(Point, Point, (usize, usize), f64)> {
         self.flows
             .iter()
@@ -205,17 +137,13 @@ impl PathCalculation {
     }
 }
 
-/// What two touching pieces join, before nodes are numbered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Key {
     Pad(Pin),
-    /// A point on a track.
     On(Id, Point),
-    /// A via on one layer.
     Via(Id, usize),
 }
 
-/// The point of segment `ab` nearest `p`.
 fn nearest(p: Point, a: Point, b: Point) -> Point {
     let (dx, dy) = ((b[0] - a[0]) as f64, (b[1] - a[1]) as f64);
     let length = dx * dx + dy * dy;
@@ -235,7 +163,6 @@ fn nearest(p: Point, a: Point, b: Point) -> Point {
     ]
 }
 
-/// The nearest points of segments `ab` and `cd`, one on each: their crossing when they cross.
 fn closest(a: Point, b: Point, c: Point, d: Point) -> (Point, Point) {
     let (r, s) = (
         [(b[0] - a[0]) as f64, (b[1] - a[1]) as f64],
@@ -265,7 +192,6 @@ fn closest(a: Point, b: Point, c: Point, d: Point) -> (Point, Point) {
     .unwrap_or((a, c))
 }
 
-/// Disjoint sets over indices.
 struct Sets(Vec<usize>);
 
 impl Sets {
@@ -285,7 +211,6 @@ impl Sets {
     }
 }
 
-/// The centre of a pad's area.
 fn centre(form: &Form) -> Point {
     match form {
         Form::Capsule { a, .. } => *a,
@@ -299,12 +224,6 @@ fn centre(form: &Form) -> Point {
     }
 }
 
-/// `net`'s routed copper on `layers` as a network of resistances on `physical`: every track cut
-/// at each place something meets it along its length, every via a barrel between each two
-/// layers something meets it on, every pad one node.
-///
-/// Refused for an unknown net, a copper region on the net, a stack the physical copper does not
-/// match, a track of no width or a via whose drill is no wider than its plating.
 pub fn extract(design: &Design, layers: &Layers, net: Id, physical: &Physical) -> Result<Extraction> {
     let n = design.nets.get(&net).ok_or("unknown net")?;
     if physical.copper_nm.len() != layers.names.len() || physical.copper_nm.iter().any(|t| *t <= 0)
@@ -619,12 +538,10 @@ pub fn extract(design: &Design, layers: &Layers, net: Id, physical: &Physical) -
 }
 
 impl Extraction {
-    /// The node `pin`'s pad stands at; `None` for a pad not on this net.
     pub fn node_of(&self, pin: Pin) -> Option<usize> {
         self.junctions.iter().position(|j| j.pads.contains(&pin))
     }
 
-    /// The nodes joined to node `start` through branches, by index.
     fn reach(&self, start: usize) -> BTreeSet<usize> {
         let mut seen = BTreeSet::from([start]);
         let mut pending = vec![start];
@@ -645,12 +562,6 @@ impl Extraction {
         seen
     }
 
-    /// The path from pad `from` to pad `to` with `amps` put in at one and taken out at the other,
-    /// solved by `lince-network-solver` over every branch that joins them: the resistance between
-    /// them and the current and loss of each branch.
-    ///
-    /// Refused for a pad not on the net, two pads at one node, a net open between them, or a
-    /// current that is not positive.
     pub fn between(&self, from: Pin, to: Pin, amps: f64) -> Result<PathCalculation> {
         if !(amps.is_finite() && amps > 0.0) {
             return Err("a path is calculated at a positive current".into());
@@ -739,12 +650,6 @@ mod tests {
     use crate::{Copper, Side};
     use std::f64::consts::PI;
 
-    /// A supply J1 feeding U1 and U2. VIN: one 0.5 mm F.Cu track from J1.1 (5, 5) to U2.1
-    /// (45, 5) with a 0.3 mm branch from its middle (25, 5) down to U1.1 (25, 15). GND: U2.2
-    /// (45, 25) by a 0.5 mm F.Cu track to a via at (35, 25), a 0.5 mm B.Cu track on to J1.2
-    /// (5, 25); U1.2 (25, 19) by a 0.25 mm F.Cu track to a via at (25, 23) and a 0.25 mm B.Cu
-    /// track down to the middle of the B.Cu track at (25, 25). The board file states 70 µm foil
-    /// on both faces and a 1.6 mm board; vias are 0.4 mm drills.
     const TEE: &[u8] = include_bytes!("../../tests/fixtures/power-tee.kicad_pcb");
 
     fn tee() -> Layout {
@@ -785,7 +690,6 @@ mod tests {
         }
     }
 
-    /// `ρ L / (w t)` of a track of 70 µm foil, worked from the board file's numbers.
     fn track(rho: f64, length_mm: f64, width_mm: f64) -> f64 {
         rho * length_mm * 1e-3 / (width_mm * 1e-3 * 70e-6)
     }
@@ -794,16 +698,6 @@ mod tests {
         (a - b).abs() <= 1e-12 + 1e-9 * b.abs()
     }
 
-    /// 12, "Turn the estimates in `ecad::routing::inspect` into selectable path calculations.
-    /// Include … vias, copper thickness, material and temperature. … Split branches into separate
-    /// elements before solving."
-    ///
-    /// Worked by hand with Ohm's law, ρ = 1.724e-8 Ω·m at 20 °C and 1.724e-8·(1 + 0.00393·50)
-    /// at 70 °C, a via barrel `ρ·1.6 mm / (π·25 µm·(0.4 mm − 25 µm))`. Between J1.1 and U2.1 the
-    /// current takes both 20 mm halves of the VIN track and none of the branch to U1; between U1.2
-    /// and J1.2 it takes the 4 mm track, the via, the 2 mm track and the 20 mm half of the bottom
-    /// track. With a second route added from J1.1 to the branch, the current divides and the
-    /// resistance is the two routes in parallel, then the rest of the branch.
     #[test]
     fn a_branched_net_is_split_at_its_junctions_and_solved_between_two_pads() {
         let l = tee();

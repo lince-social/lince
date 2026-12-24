@@ -1,6 +1,3 @@
-//! Raster one short caption on the media worker. The mask belongs to this
-//! call, like the text itself. No text is posted to Content, persisted or
-//! passed across a renderer boundary independently of its frame.
 use lince_stage::text::{
     font::ui_font_db,
     raster::{GlyphReq, RasterRequest, Rasterizer},

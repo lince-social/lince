@@ -1,5 +1,3 @@
-//! Operation endpoints live exactly as long as their controls. Routes ask the
-//! mounted owner about the current selection both at review and at dispatch.
 use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
 use serde_json::Value;
 use std::{cell::{Cell, RefCell}, collections::BTreeMap, rc::Rc};

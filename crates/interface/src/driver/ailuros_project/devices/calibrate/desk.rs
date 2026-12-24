@@ -1,6 +1,3 @@
-//! The desk is an explicit, local operating mode. Project evidence and
-//! lens data persist, but a saved project grants no desktop or camera access.
-
 use super::*;
 use crate::canvas_host::physical::stationary::{self, Station};
 

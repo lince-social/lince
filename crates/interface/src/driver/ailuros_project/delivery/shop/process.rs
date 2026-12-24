@@ -1,6 +1,3 @@
-//! A quoted service and permission to make the article are distinct.
-//! Bind the second workshop's experience to the selected parts and
-//! process. Preserve an unsuccessful review as well as a successful one.
 use super::*;
 use lince_ailuros_package::path::PackagePath;
 pub(super) const LIST: &str = "release/kit-list.json";

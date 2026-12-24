@@ -1,38 +1,3 @@
-//! A watched run of a circuit (Workspace stage 118; EWB.T03, EB.R11): its design findings, its
-//! solve, its authored ratings with their threshold-plus-dwell rule in simulated time, the
-//! damage states they define, and the operations that undo a fault, each with its own declared
-//! effect.
-//!
-//! - **One clock.** The watch is a domain of the event kernel's master ([`Stepping`]). Its time
-//!   is the solver groups' time; it has no clock of its own. While a rating is watched and the
-//!   circuit is changing it is due every [`Policy::check_ns`]; while a dwell runs it is due at
-//!   the dwell's end; with the circuit at rest and nothing pending it is not due at all.
-//! - **One solver.** Each connected group of the circuit is a group of the native solver
-//!   (`lince-network-solver`). Any change of what the solver must solve (a circuit edit, a part
-//!   put into its damage state, a reset, power off or on) builds the groups again at the current
-//!   time, carrying capacitor voltages and inductor currents, as an accepted edit does.
-//! - **The fault rule.** A rating's condition is the magnitude of its quantity above its limit.
-//!   The onset and the clearing are located to the nanosecond by bisection on the solver's own
-//!   state between two checks. The fault happens when the condition has held, unbroken, for the
-//!   dwell: exactly at onset plus dwell. A tripped rating is latched; when its part has a damage
-//!   state, the part takes that model from the fault on.
-//! - **Readings.** A part's voltage and current are read from the accepted solver state. When its
-//!   group failed or is not solved, the last valid values are kept with their time and age and
-//!   the reading is marked stale, or unavailable when there never was one.
-//!
-//! What undoes what:
-//!
-//! | Operation | Time | Circuit state | Latched ratings | Damage | Run findings |
-//! | --- | --- | --- | --- | --- | --- |
-//! | A circuit edit ([`Watch::edit`], [`Watch::insert`], [`Watch::remove`]): repair the source of the fault | Goes on | Carried | Kept | Kept | Kept |
-//! | [`Watch::reset`]: reset the fault | Goes on | Carried | Cleared | Repaired: authored models back | Kept |
-//! | [`Watch::power_cycle`] | Goes on; power is back after `off_ns` | Sources at zero while off; storage decays through the circuit | Kept | Kept | Kept |
-//! | [`Watch::restart`]: a new run | Back to 0 | Authored initial conditions | Cleared | Kept: it is the part's state, not the run's | Cleared |
-//! | [`Watch::restore`] a [`Checkpoint`] | As saved | As saved | As saved | As saved | As saved |
-//!
-//! A pause on a selected class ([`Policy::pause_on`]) stops the watch at the finding's time with
-//! everything inspectable; nothing advances until [`Watch::resume`].
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_network_solver::{Element, ElementId, Error, Group, Model, State, groups};
@@ -45,16 +10,11 @@ use crate::diagnosis::{
     duration, failure, si,
 };
 
-/// The most run findings a watch keeps; later ones are counted, not kept.
 pub const MAX_LOG: usize = 256;
 
-/// How a watch runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Policy {
-    /// The simulated time between rating checks while the circuit is changing. An excursion or a
-    /// dip shorter than this can go unseen; one that is seen is located to the nanosecond.
     pub check_ns: u64,
-    /// The classes of finding the run pauses on.
     pub pause_on: Vec<Class>,
 }
 
@@ -67,20 +27,14 @@ impl Default for Policy {
     }
 }
 
-/// One reading of a part.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reading {
-    /// From the accepted solver state now.
     Valid(f64),
-    /// Its group failed or is not solved: the last valid value, when it was taken and how old it
-    /// is now.
     Stale { last: f64, at_ns: u64, age_ns: u64 },
-    /// There never was a valid value.
     Unavailable,
 }
 
 impl Reading {
-    /// The value, when it is valid now.
     pub fn valid(self) -> Option<f64> {
         match self {
             Reading::Valid(v) => Some(v),
@@ -89,7 +43,6 @@ impl Reading {
     }
 }
 
-/// A part's voltage (terminal a against terminal b) and current (from a to b).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Readings {
     pub volts: Reading,
@@ -103,13 +56,11 @@ enum Watching {
     Tripped,
 }
 
-/// One rating of one part, watched.
 #[derive(Clone, Debug, PartialEq)]
 struct Monitor {
     part: ElementId,
     rating: usize,
     state: Watching,
-    /// The run finding of the excursion in progress.
     entry: Option<usize>,
 }
 
@@ -120,8 +71,6 @@ struct Last {
     at_ns: u64,
 }
 
-/// A connected group of the circuit and its solver group, when it is solved. The group's own
-/// time is the watch's minus `base`, the time it was built at.
 struct Solved {
     parts: Vec<ElementId>,
     group: Option<Group>,
@@ -146,7 +95,6 @@ struct Saved {
     revision: u64,
 }
 
-/// Everything a watch is at one time, to restore it exactly.
 #[derive(Clone)]
 pub struct Checkpoint(Saved);
 
@@ -156,17 +104,13 @@ impl Checkpoint {
     }
 }
 
-/// A circuit's run, watched for faults.
 pub struct Watch {
     name: String,
     circuit: Circuit,
     policy: Policy,
     solved: Vec<Solved>,
-    /// The connected group of each part.
     component: BTreeMap<ElementId, usize>,
-    /// The design checks and the solve's failures for the circuit as it stands.
     design: Vec<Finding>,
-    /// What the run raised: ratings exceeded, damage, solver failures while advancing.
     log: Vec<Finding>,
     dropped: u64,
     monitors: Vec<Monitor>,
@@ -192,7 +136,6 @@ fn measure(g: &Group, p: &Part, rated: Rated) -> Option<f64> {
     }
 }
 
-/// The monitors of a circuit's ratings, keeping the state of those that were there before.
 fn monitors_of(circuit: &Circuit, old: &[Monitor]) -> Vec<Monitor> {
     let mut out = Vec::new();
     for p in &circuit.parts {
@@ -213,7 +156,6 @@ fn monitors_of(circuit: &Circuit, old: &[Monitor]) -> Vec<Monitor> {
 }
 
 impl Watch {
-    /// A watch of `circuit` at time 0, with its authored initial conditions.
     pub fn new(name: &str, circuit: Circuit, policy: Policy) -> Watch {
         let mut w = Watch {
             name: name.to_string(),
@@ -247,59 +189,48 @@ impl Watch {
         &self.policy
     }
 
-    /// The design checks and solve failures of the circuit as it stands.
     pub fn design(&self) -> &[Finding] {
         &self.design
     }
 
-    /// What the run raised, in order.
     pub fn log(&self) -> &[Finding] {
         &self.log
     }
 
-    /// Run findings not kept because the log was full.
     pub fn dropped(&self) -> u64 {
         self.dropped
     }
 
-    /// Every finding: the design's, then the run's.
     pub fn findings(&self) -> Vec<&Finding> {
         self.design.iter().chain(&self.log).collect()
     }
 
-    /// The finding the run paused on.
     pub fn paused(&self) -> Option<&Finding> {
         self.paused.as_ref()
     }
 
-    /// Goes on from a pause.
     pub fn resume(&mut self) {
         self.paused = None;
     }
 
-    /// The damage state a part is in.
     pub fn damaged(&self, id: ElementId) -> Option<&Damage> {
         self.damaged.get(&id)
     }
 
-    /// Whether a rating has tripped or a part is damaged.
     pub fn faulted(&self) -> bool {
         !self.damaged.is_empty() || self.monitors.iter().any(|m| m.state == Watching::Tripped)
     }
 
-    /// Whether the sources are on.
     pub fn powered(&self) -> bool {
         self.powered
     }
 
-    /// Whether every solved group is at rest.
     pub fn quiescent(&self) -> bool {
         self.solved
             .iter()
             .all(|s| s.group.as_ref().is_none_or(Group::quiescent))
     }
 
-    /// A part's voltage and current now, or the last valid ones with their age.
     pub fn reading(&self, id: ElementId) -> Option<Readings> {
         let part = self.circuit.part(id)?;
         let live = self
@@ -338,8 +269,6 @@ impl Watch {
         })
     }
 
-    /// Changes a part's authored model at the current time (a switch thrown, a value changed, a
-    /// model swapped). A damaged part keeps its damage state until a reset.
     pub fn edit(&mut self, id: ElementId, model: PartModel) -> Result<(), Error> {
         let part = self
             .circuit
@@ -352,7 +281,6 @@ impl Watch {
         Ok(())
     }
 
-    /// Adds a part at the current time.
     pub fn insert(&mut self, part: Part) -> Result<(), Error> {
         if self.circuit.part(part.id).is_some() {
             return Err(Error::DuplicateId);
@@ -362,7 +290,6 @@ impl Watch {
         Ok(())
     }
 
-    /// Takes a part out at the current time.
     pub fn remove(&mut self, id: ElementId) -> Result<Part, Error> {
         let i = self
             .circuit
@@ -377,9 +304,6 @@ impl Watch {
         Ok(part)
     }
 
-    /// Reset the fault: every latched rating is cleared and every damaged part gets its authored
-    /// model back, at the current time. Time and stored energy go on; a rating still exceeded
-    /// starts its dwell again from now.
     pub fn reset(&mut self) {
         self.damaged.clear();
         for m in &mut self.monitors {
@@ -393,8 +317,6 @@ impl Watch {
         self.observe();
     }
 
-    /// A power cycle: every independent source goes to zero now and comes back after `off_ns`;
-    /// meanwhile stored energy decays through the circuit. Damage and latched ratings stay.
     pub fn power_cycle(&mut self, off_ns: u64) {
         self.powered = false;
         self.power_on_at = Some(self.time.saturating_add(off_ns));
@@ -402,9 +324,6 @@ impl Watch {
         self.observe();
     }
 
-    /// A new run: time 0, the authored initial conditions, every rating watched afresh and the
-    /// run's findings cleared. Circuit edits and damage stay: damage is the part's state, not
-    /// the run's; only a reset repairs it.
     pub fn restart(&mut self) {
         self.time = 0;
         self.powered = true;
@@ -421,12 +340,10 @@ impl Watch {
         self.observe();
     }
 
-    /// Everything the watch is now.
     pub fn checkpoint(&self) -> Checkpoint {
         Checkpoint(self.saved())
     }
 
-    /// Back to a checkpoint exactly: time, circuit, solver state, ratings, damage and findings.
     pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<(), Error> {
         self.load(&checkpoint.0)
     }
@@ -490,15 +407,12 @@ impl Watch {
         Ok(())
     }
 
-    /// After a circuit edit: the ratings of the parts there now, the groups built again.
     fn changed(&mut self) {
         self.monitors = monitors_of(&self.circuit, &self.monitors);
         self.build(true);
         self.observe();
     }
 
-    /// The element the solver gets for a part: its damage state over its authored model, sources
-    /// at zero while the power is off, and its stored voltage or current carried when `carry`.
     fn element(&self, p: &Part, carry: bool) -> Option<Element> {
         let PartModel::Native(authored) = &p.model else {
             return None;
@@ -532,8 +446,6 @@ impl Watch {
         })
     }
 
-    /// The design checks, then a solver group for every connected group that has one reference
-    /// and no model finding, at the current time.
     fn build(&mut self, carry: bool) {
         if carry {
             self.record();
@@ -588,7 +500,6 @@ impl Watch {
         self.record();
     }
 
-    /// The last valid readings of every part of a solved group, now.
     fn record(&mut self) {
         for s in &self.solved {
             let Some(g) = &s.group else { continue };
@@ -616,14 +527,12 @@ impl Watch {
             .collect()
     }
 
-    /// A monitor's rating and part.
     fn rating(&self, i: usize) -> Option<(&Part, &crate::diagnosis::Rating)> {
         let m = self.monitors.get(i)?;
         let part = self.circuit.part(m.part)?;
         Some((part, part.ratings.get(m.rating)?))
     }
 
-    /// A monitor's rated value now and whether it is above the limit.
     fn value(&self, i: usize) -> Option<(f64, bool)> {
         let (part, rating) = self.rating(i)?;
         let k = *self.component.get(&part.id)?;
@@ -636,7 +545,6 @@ impl Watch {
         self.rating(i).map_or(0, |(_, r)| r.dwell_ns)
     }
 
-    /// Pauses on a finding of a selected class.
     fn raise(&mut self, f: &Finding) {
         if self.paused.is_none() && self.policy.pause_on.contains(&f.class()) {
             self.paused = Some(f.clone());
@@ -653,8 +561,6 @@ impl Watch {
         Some(self.log.len() - 1)
     }
 
-    /// Advances to `target`, stopping at every check, dwell end and power-on, at a located onset
-    /// or clearing, and at a pause.
     fn run(&mut self, target: u64) -> u64 {
         let mut work = 0u64;
         loop {
@@ -706,8 +612,6 @@ impl Watch {
         work
     }
 
-    /// A group the solver could not advance: it is not solved from now on, its parts' readings
-    /// are stale, and the failure is a run finding at the time it was attempted.
     fn fail(&mut self, k: usize, e: Error, at: u64) {
         let Some(s) = self.solved.get_mut(k) else {
             return;
@@ -718,8 +622,6 @@ impl Watch {
         self.push(f);
     }
 
-    /// After an advance from `t0`: back to the earliest onset or clearing in between, located to
-    /// the nanosecond, then the rule applied at the time reached.
     fn settle(&mut self, t0: u64, before: &[Option<State>]) {
         let t1 = self.time;
         let mut earliest: Option<u64> = None;
@@ -746,8 +648,6 @@ impl Watch {
         self.observe();
     }
 
-    /// The first time in (t0, t1] at which monitor `i`'s condition is `above`, by bisection on
-    /// its group's state from `t0`.
     fn locate(&self, i: usize, t0: u64, t1: u64, before: &[Option<State>], above: bool) -> u64 {
         let Some((part, rating)) = self.rating(i) else {
             return t1;
@@ -779,7 +679,6 @@ impl Watch {
         hi
     }
 
-    /// Every group back to its state at `t0` and advanced again to `t`.
     fn roll_back(&mut self, t: u64, before: &[Option<State>]) {
         for (s, state) in self.solved.iter_mut().zip(before) {
             if let (Some(g), Some(state)) = (s.group.as_mut(), state)
@@ -791,7 +690,6 @@ impl Watch {
         self.time = t;
     }
 
-    /// The rule at the current time: an onset, a clearing, or a fault at the dwell's end.
     fn observe(&mut self) {
         let now = self.time;
         for i in 0..self.monitors.len() {
@@ -941,12 +839,10 @@ impl Stepping for Watch {
         &self.name
     }
 
-    /// Driven by its checks, dwell ends and power-on alone.
     fn clock(&self) -> Clock {
         Clock::EVENTS
     }
 
-    /// One output: "fault", true while a rating is tripped or a part is damaged.
     fn ports(&self) -> &[Port] {
         &self.ports
     }
@@ -1045,8 +941,6 @@ impl Stepping for Watch {
 }
 
 impl Watch {
-    /// The watch a snapshot of one holds, built again: how a caller reads a watch the master
-    /// owns (`Master::snapshots`).
     pub fn from_snapshot(name: &str, snapshot: &Snapshot) -> Option<Watch> {
         let saved = snapshot.state.downcast_ref::<Saved>()?;
         let mut w = Watch {

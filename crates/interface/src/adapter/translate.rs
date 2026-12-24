@@ -1,7 +1,3 @@
-//! The backend's revisioned messages as Content's bus messages, and Content's demand as the
-//! backend's. A translation only: the Cell diffs, chains revisions and bounds what is in flight
-//! (transport DECISIONS-BUS D3, D5, D7).
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -12,11 +8,8 @@ use super::rows::{self, Interner};
 use crate::bus::{Delta, Groups, ListOp, Patch, Row, Snapshot, SubDemand, SubId, Value};
 use crate::fields;
 
-/// A row in no group of an axis (Content's `NO_GROUP`).
 const NO_GROUP: u32 = u32::MAX;
 
-/// A saved Area's query with its arrangement (`"arrange"`: groups on two axes, nearest date):
-/// the arrangement is the backend's `watch` argument, the rest is the Protein (P-18).
 pub fn split_arrange(query: &str) -> Result<(protein::Protein, Option<b::Arrange>), String> {
     let mut value: serde_json::Value = serde_json::from_str(query).map_err(|e| e.to_string())?;
     let arrange = match value.as_object_mut().and_then(|o| o.remove("arrange")) {
@@ -30,8 +23,6 @@ pub fn split_arrange(query: &str) -> Result<(protein::Protein, Option<b::Arrange
     Ok((protein, arrange))
 }
 
-/// The groups the mirror holds, as Content's (replaced whole): each axis's titles in order and
-/// every key's group index per axis. Empty when the result is no longer grouped.
 pub fn groups(m: &b::Mirror) -> Groups {
     let Some(axes) = m.axes() else {
         return Groups::default();
@@ -76,7 +67,6 @@ pub fn groups(m: &b::Mirror) -> Groups {
     }
 }
 
-/// Content's demand as the backend's: the whole result is no window; no fields is every field.
 pub fn demand(d: &SubDemand) -> b::Demand {
     b::Demand {
         live: d.live,
@@ -93,7 +83,6 @@ pub fn demand(d: &SubDemand) -> b::Demand {
     }
 }
 
-/// What a translation left out: fields the catalogue does not know, rows without a Record id.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Dropped {
     pub unknown_fields: u64,
@@ -115,7 +104,6 @@ fn rows_of<'a>(
     out
 }
 
-/// A backend snapshot as Content's.
 pub fn snapshot(
     sub: SubId,
     s: &b::Snapshot,
@@ -132,7 +120,6 @@ pub fn snapshot(
     }
 }
 
-/// What a consumer that applied everything up to the mirror's revision holds, as a snapshot.
 pub fn from_mirror(
     sub: SubId,
     m: &b::Mirror,
@@ -149,10 +136,6 @@ pub fn from_mirror(
     }
 }
 
-/// A backend delta as Content's, given the mirror after the delta (it names the Record of each
-/// patched row). `None` when Content's delta cannot carry it: Content takes full rows only with
-/// an insertion, so rows that enter the window otherwise (a demand change, a splice that brings
-/// new keys) go as a snapshot of the mirror instead.
 pub fn delta(
     sub: SubId,
     d: &b::Delta,

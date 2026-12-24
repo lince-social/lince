@@ -6,22 +6,13 @@ use serde_json::{Value, from_str};
 use sqlx::{SqlitePool, query, query_scalar};
 use std::collections::HashMap;
 
-/// A consistent snapshot of manual forecast inputs.
 #[derive(Debug)]
 pub struct ManualInputs {
-    /// Source revision read in the same transaction.
     pub revision: i64,
-    /// Records in the source snapshot.
     pub records: Vec<RecordRow<Option<String>>>,
-    /// Work extensions keyed by Record UID.
     pub work: HashMap<String, Value>,
 }
 
-/// Reads manual forecast inputs when the source can skip simulation.
-///
-/// # Errors
-///
-/// Returns an error on failed reads or malformed stored Record or extension data.
 pub async fn manual_inputs(pool: &SqlitePool) -> Result<Option<ManualInputs>, StoreError> {
     let mut transaction = pool.begin().await?;
     let revision = query_scalar("SELECT revision FROM projection_source WHERE id = 1")
@@ -78,22 +69,12 @@ pub async fn manual_inputs(pool: &SqlitePool) -> Result<Option<ManualInputs>, St
     }))
 }
 
-/// Reads the current source revision.
-///
-/// # Errors
-///
-/// Returns an error if the revision row cannot be read.
 pub async fn revision(pool: &SqlitePool) -> Result<i64, StoreError> {
     query_scalar("SELECT revision FROM projection_source WHERE id = 1")
         .fetch_one(pool)
         .await
 }
 
-/// Updates the runtime identity and invalidates projections when it changes.
-///
-/// # Errors
-///
-/// Returns an error if the source row cannot be read or updated.
 pub async fn set_runtime(pool: &SqlitePool, runtime: &str) -> Result<(), StoreError> {
     let current: Option<String> =
         query_scalar("SELECT runtime FROM projection_source WHERE id = 1")

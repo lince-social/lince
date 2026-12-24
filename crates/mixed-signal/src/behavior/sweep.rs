@@ -1,5 +1,3 @@
-//! A finite DC test fixture for an editable component, isolated from the study.
-//! At each stimulus resolve all elements together and ask the actual solver.
 use super::{Analysis, ControlSpec, Definition, Inputs, Limits, OccurrenceKey, Origin, Supplied};
 use lince_network_solver::{Element, Model, groups};
 use serde::{Deserialize, Serialize};
@@ -9,11 +7,9 @@ use serde::{Deserialize, Serialize};
 pub struct Stimulus {
     pub plus: String,
     pub minus: String,
-    /// Optional third port carrying the meter. Without it read the supply current.
     pub tap: Option<String>,
     pub load_ohms: Option<f64>,
     pub source_ohms: f64,
-    /// Sweep this control at fixed supply voltage, or the supply itself.
     pub control: Option<String>,
     pub supply_v: f64,
     pub range: [f64; 2],
@@ -196,7 +192,6 @@ pub struct Difference {
     pub first_outside: Option<usize>,
 }
 impl Response {
-    /// References are paired by stimulus, never by nearest value or row count alone.
     pub fn compare(&self, reference: &Self, tolerance: f64) -> Result<Difference, String> {
         if self.x_unit != reference.x_unit
             || self.y_unit != reference.y_unit

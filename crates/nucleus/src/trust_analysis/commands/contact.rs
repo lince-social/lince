@@ -1,5 +1,3 @@
-//! Contact drafts and reviewed disclosure commitments.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -44,11 +42,6 @@ pub struct ContactReview {
 }
 
 impl ContactReview {
-    /// Commit to the reviewed signing input, reader, revision, and profiles.
-    ///
-    /// # Errors
-    ///
-    /// The original disclosure cannot be encoded as signing input.
     pub fn hash(&self) -> Result<CanonicalHash, String> {
         let unsigned = self.document.signing_bytes()?;
         canonical_hash(

@@ -1,6 +1,3 @@
-//! Skip a clipped suffix of a screen-sized Summary label. The GPU still does
-//! exact per-glyph clipping for every group that could reach the clip.
-
 use super::Tables;
 use super::chunk::chunk_flags;
 use super::types::{FontInstGpu, GlyphInfo, InnerGpu, Kind, Prim, inner_flags, root_flags};

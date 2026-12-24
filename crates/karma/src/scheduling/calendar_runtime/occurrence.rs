@@ -1,5 +1,3 @@
-//! Durable calendar occurrence validation and canonical identity.
-
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 use super::CalendarCatchUp;
@@ -36,11 +34,6 @@ struct CalendarScheduleOccurrenceWire {
 }
 
 impl CalendarScheduleOccurrence {
-    /// Records an emitted catch-up at the claimed observation time.
-    ///
-    /// # Errors
-    ///
-    /// Rejects missing emission, mismatched observation time, or zero claims.
     pub fn new(
         activation_hash: CanonicalHash,
         sequence: u64,

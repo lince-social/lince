@@ -1,8 +1,6 @@
 use super::*;
 use std::collections::BTreeMap;
 
-/// Generate only a bounded validation probe. Never execute a generated
-/// command, subscription, file operation or external service request.
 pub(super) fn example(root: &Value, shape: &Value, depth: usize, budget: &mut usize) -> Option<Value> {
     if depth > 16 || *budget == 0 { return None; }
     *budget -= 1;

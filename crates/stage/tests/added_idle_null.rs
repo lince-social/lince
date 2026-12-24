@@ -1,8 +1,3 @@
-//! An item added while every output is idle — a Sand the Program places, through the Stage's
-//! extension, with nothing else moving — is composed once, so that the views classify it and
-//! Content hears its `Demand`: without one Content never draws it, and it stayed invisible until
-//! something else (a pan) composed a frame.
-
 use lince_stage::harness::{NullStageConfig, spawn_null_with};
 use lince_stage::host::null::NullHost;
 use lince_stage::shell::placements::{Authority, Pose};
@@ -15,11 +10,8 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded; a passing
-/// run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Adds one item to workspace `ws` for each byte that arrives, as the Program's requests do.
 struct Adder {
     rx: UnixStream,
     ws: u8,

@@ -1,4 +1,3 @@
-//! Inspect the actual material revision, mass and velocity on a kernel-stepped body.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

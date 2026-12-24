@@ -31,9 +31,6 @@ async fn plain(e: &Engine, slug: &str, quantity: f64) -> String {
     .uid
 }
 
-/// Runs the script on a seeded virtual clock: Karma's deadline director skips a
-/// rule revised after the occurrence it observes, so the rules must be declared
-/// at the script's time rather than the wall clock's.
 async fn run_script(e: &Engine) {
     nucleus::execution::Execution::new([7; 32], at("2026-07-05T00:00:00Z").timestamp_millis())
         .unwrap()
@@ -41,7 +38,6 @@ async fn run_script(e: &Engine) {
         .await;
 }
 
-/// Moves the script's virtual clock.
 fn advance_clock(t: DateTime<Utc>) {
     nucleus::execution::current()
         .expect("the script runs on a virtual clock")
@@ -89,8 +85,6 @@ async fn script(e: &Engine) {
     user_delta(e, "exercise", 1.0, at("2026-07-07T08:00:00Z")).await;
 }
 
-/// One beat on the virtual clock. Since adf9d2e31 the heartbeat no longer fires
-/// due rules: Karma's deadline director does, so the script steps it too.
 async fn beat(e: &Engine, t: DateTime<Utc>) {
     advance_clock(t);
     e.heartbeat(t).await.unwrap();
@@ -151,9 +145,6 @@ async fn full_log(e: &Engine) -> Vec<nucleus::Fact> {
     facts
 }
 
-/// Uids are minted per run (ULIDs embed wall time and randomness), and rule
-/// facts and cadence evidence carry them in their cause and payload, so each
-/// one is renamed by its first appearance in the Ledger.
 #[derive(Default)]
 struct RunUids(std::collections::HashMap<String, String>);
 

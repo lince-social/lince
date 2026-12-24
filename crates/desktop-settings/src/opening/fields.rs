@@ -1,8 +1,3 @@
-//! A rule's initial preferences in its editor: the workspace and the output a new window goes
-//! to, its width and height, and whether it floats, is maximised and takes the keyboard. Each is
-//! a field or a switch of the rule's draft ([`super::draft`]); blank and "Inherit" leave the next
-//! preference source in control.
-
 use super::draft;
 use crate::state::Shared;
 use crate::ui;
@@ -14,11 +9,8 @@ use lince_controls::look::{self, BODY, INK};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A choice of a dropdown over a text of the draft: the text it stands for and what it reads.
 type Entry = (String, Arc<str>);
 
-/// The workspaces a rule can name, "Inherit workspace" first; the draft's own workspace is
-/// listed as unavailable when no saved workspace has its number. Tracked.
 fn workspaces(w: &mut World, sh: &Shared, current: Signal<String>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = vec![(String::new(), Arc::from("Inherit workspace"))];
     w.with(sh.opening.choices, |c| {
@@ -39,8 +31,6 @@ fn workspaces(w: &mut World, sh: &Shared, current: Signal<String>) -> Vec<Entry>
     entries
 }
 
-/// The outputs connected now, "Inherit output" first; the draft's own output is listed as
-/// unavailable when it is not connected. Tracked.
 fn outputs(w: &mut World, sh: &Shared, current: Signal<String>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = vec![(String::new(), Arc::from("Inherit output"))];
     w.with(sh.display_rows, |rows| {
@@ -61,7 +51,6 @@ fn outputs(w: &mut World, sh: &Shared, current: Signal<String>) -> Vec<Entry> {
     entries
 }
 
-/// A dropdown named `name` over text `at` of the rule's draft, its choices from `entries`.
 fn choice(
     w: &mut World,
     parent: NodeIdx,
@@ -101,7 +90,6 @@ fn choice(
     );
 }
 
-/// The rule's initial preferences under `parent`.
 pub fn preferences(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) {
     let form = &sh.opening.editor.kept.form;
     look::label(w, parent, BODY, INK, "Initial preferences");

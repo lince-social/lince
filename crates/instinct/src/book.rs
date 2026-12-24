@@ -1,42 +1,25 @@
-//! The book a reader shows (I8–I10 changed): the handbook's entries as the Program read them on
-//! its worker, plain data. The reader does no file I/O.
-
 use std::sync::Arc;
 
-/// One entry of the book: a page of the handbook, or a "Reference" Record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
-    /// The entry's name: its slug, else its uid (I10).
     pub id: Arc<str>,
     pub uid: Arc<str>,
     pub title: Arc<str>,
-    /// The chapter's title, or "Reference".
     pub chapter: Arc<str>,
-    /// The page's text, without surrounding `"""`.
     pub body: Arc<str>,
-    /// A lesson starts from this page: "Free" and "Assisted" are offered, and its learning
-    /// progress shown (I15).
     pub lesson: bool,
-    /// The earlier pages this one builds on, by name (I17).
     pub foundations: Vec<Arc<str>>,
-    /// The page's reference page, by name (I17).
     pub reference: Option<Arc<str>>,
-    /// The daily habit helper follows the text (I19: the "Karma" page).
     pub habit: bool,
 }
 
-/// The book, or why there is none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Book {
-    /// False until the Program has read the handbook.
     pub loaded: bool,
-    /// The entries in order: the handbook's pages, then "Reference" (I10).
     pub pages: Vec<Page>,
-    /// Why the handbook could not be loaded (I6).
     pub error: Option<Arc<str>>,
 }
 
-/// A reference as a link writes it, without "@" or "record:" (I18).
 pub fn bare(reference: &str) -> &str {
     let r = reference.trim();
     r.strip_prefix("record:")
@@ -46,7 +29,6 @@ pub fn bare(reference: &str) -> &str {
 }
 
 impl Book {
-    /// The entry a reference names: by its name or its uid, with or without "@" or "record:".
     pub fn find(&self, reference: &str) -> Option<usize> {
         let r = bare(reference);
         if r.is_empty() {
@@ -55,14 +37,11 @@ impl Book {
         self.pages.iter().position(|p| &*p.id == r || &*p.uid == r)
     }
 
-    /// The entry to open for a saved or chosen name: itself, else the first (I26).
     pub fn open(&self, page: Option<&str>) -> usize {
         page.and_then(|p| self.pages.iter().position(|e| &*e.id == p))
             .unwrap_or(0)
     }
 
-    /// Whether entry `i` is kept by the filter `query` (I13): "{name} {title} {chapter}" contains
-    /// it, trimmed, case ignored; an empty text keeps all.
     pub fn matches(&self, i: usize, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         let Some(p) = self.pages.get(i) else {
@@ -75,13 +54,10 @@ impl Book {
     }
 }
 
-/// Whether a saved entry name may be kept (I26): 1–256 bytes without control characters.
 pub fn valid_page(page: &str) -> bool {
     !page.is_empty() && page.len() <= 256 && !page.chars().any(char::is_control)
 }
 
-/// The links of a page's text, in order, each once: its words and where it leads (I18). Inline
-/// links `[words](destination)` outside code; pictures are not links.
 pub fn links(body: &str) -> Vec<(Arc<str>, Arc<str>)> {
     let mut out: Vec<(Arc<str>, Arc<str>)> = Vec::new();
     let mut fenced = false;
@@ -115,18 +91,13 @@ pub fn links(body: &str) -> Vec<(Arc<str>, Arc<str>)> {
     out
 }
 
-/// Where a link leads (I18).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// An entry of the book: opened in the reader.
     Entry(usize),
-    /// Another Record, by slug or uid: its full view.
     Record(Arc<str>),
-    /// An address, a ".lingua#" reference or a "#" reference: the source view.
     Source(Arc<str>),
 }
 
-/// Where `destination` leads in `book`.
 pub fn target(book: &Book, destination: &str) -> Target {
     if let Some(i) = book.find(destination) {
         return Target::Entry(i);

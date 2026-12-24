@@ -1,5 +1,3 @@
-//! Evidence custody policies, commitments, retained artifacts, and expiry.
-
 mod control;
 mod policy;
 
@@ -21,9 +19,6 @@ fn invalid(error: impl ToString) -> StoreError {
     StoreError::Protocol(error.to_string())
 }
 
-/// Removes expired payloads and controls, returning their deleted counts.
-/// # Errors
-/// Returns an error if forwarding or custody cleanup cannot complete.
 pub async fn cleanup_on(
     tx: &mut Transaction<'_, Sqlite>,
     now: i64,
@@ -42,9 +37,6 @@ pub async fn cleanup_on(
     Ok((payloads, controls))
 }
 
-/// Reads the acknowledgment already recorded for the exact offer.
-/// # Errors
-/// Returns an error if the offer hash or stored acknowledgment cannot be read.
 pub async fn acknowledgment_on(
     tx: &mut Transaction<'_, Sqlite>,
     offer: &Offer,
@@ -65,19 +57,12 @@ async fn acknowledgment_for_hash(
     row.map(|body| from_str(&body).map_err(invalid)).transpose()
 }
 
-/// Inputs for retaining an offered artifact under the current custody policy.
 pub struct Retain<'a> {
-    /// Local operator who authorized custody.
     pub person: &'a str,
-    /// Custody policy revision observed when reviewing the offer.
     pub expected_policy: u64,
-    /// Signed custody offer to accept.
     pub offer: &'a Offer,
-    /// Exact artifact offered for retention.
     pub artifact: &'a Artifact,
-    /// Acknowledgment bound to the offer.
     pub acknowledgment: &'a Acknowledgment,
-    /// Current Unix time in seconds.
     pub now: i64,
 }
 
@@ -91,9 +76,6 @@ impl Debug for Retain<'_> {
     }
 }
 
-/// Records custody of the exact artifact and returns its durable acknowledgment.
-/// # Errors
-/// Returns an error if the offer, artifact, authorization, policy, quota, or transaction is invalid.
 pub async fn retain_on(
     tx: &mut Transaction<'_, Sqlite>,
     input: Retain<'_>,
@@ -188,9 +170,6 @@ pub async fn retain_on(
     Ok(acknowledgment.clone())
 }
 
-/// Lists retained commitments newest first before the optional sequence limit.
-/// # Errors
-/// Returns an error if the inventory cannot be read.
 pub async fn inventory_on(
     tx: &mut Transaction<'_, Sqlite>,
     person: &str,

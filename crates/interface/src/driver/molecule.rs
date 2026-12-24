@@ -1,16 +1,8 @@
-//! The Laboratory's molecule bench (Workspace stage 049): a molecule edited as a structure on the
-//! bounded MDL V2000 fixture of `lince-specimen` (C bonded to O and to N-15, one opaque SDF
-//! property). The C–O bond is edited from single to double and the record exported: only that
-//! field changes. The export is reopened and its atom and bond rows reordered; the selected atoms
-//! are found again by graph matching. A symmetric record needs a repair, a wedge is retained and
-//! reported for review, and a query bond and a V3000 table are refused.
-
 pub(crate) mod atoms;
 
 use lince_specimen::mol::{self, AtomId, BondId, Molecule};
 use lince_specimen::{Source, element_symbol};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Molecule structure";
 
 const FIXTURE: &str = include_str!("../../../specimen/tests/data/example.sdf");
@@ -21,13 +13,11 @@ fn export(source: &Source<'_>) -> Result<String, String> {
     String::from_utf8(out).map_err(|e| e.to_string())
 }
 
-/// "C1", "O2", "N3": an atom by its element and its row in the record.
 fn atom(m: &Molecule<'_>, id: AtomId) -> String {
     let z = m.atoms().species.get(id.0).copied().unwrap_or(0);
     format!("{}{}", element_symbol(z).unwrap_or("?"), id.0 + 1)
 }
 
-/// The record with its atom rows 1 and 2 swapped and its bond rows renumbered to match.
 fn reordered(text: &str) -> String {
     let mut rows: Vec<String> = text.lines().map(str::to_owned).collect();
     rows.swap(4, 5);
@@ -154,7 +144,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     Ok((status.to_owned(), lines))
 }
 
-/// "Molecule structure": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     run().unwrap_or_else(|e| (format!("Molecule structure: {e}"), Vec::new()))
 }

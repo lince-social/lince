@@ -7,10 +7,6 @@ use sqlx::{Sqlite, SqlitePool, Transaction, query, query_as, query_scalar};
 use super::{Stamp, stamped};
 use crate::{StoreError, write_tx};
 
-/// Applies a replicated Assertion and updates the ordinary tuple projection.
-///
-/// # Errors
-/// Refuses an invalid or changed definition revision and propagates SQLite failures.
 pub async fn upsert_assertion(
     pool: &SqlitePool,
     uid: &str,
@@ -157,7 +153,6 @@ async fn ensure_predicate(
     Ok(())
 }
 
-/// Applies a replica retraction and refreshes the winner of its ordinary tuple.
 pub async fn retract_assertion(
     pool: &SqlitePool,
     uid: &str,

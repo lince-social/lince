@@ -1,6 +1,3 @@
-//! A supplied two-terminal process deck. Sheet cells are solved by the
-//! layout owner. Vias are explicit series connections to the next conductor
-//! layer. The deliberately limited electrical model is a lumped RC divider.
 use super::layout::{Extraction, Layout};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -10,7 +7,6 @@ use std::collections::BTreeSet;
 pub struct Process {
     pub name: String,
     pub revision: u64,
-    /// Ordered from the sheet, through its contact, to the exposed terminal.
     pub layers: Vec<u16>,
     pub grid_nm: u32,
     pub minimum_width_cells: u32,
@@ -64,8 +60,6 @@ pub struct Response {
     pub capacitance_agrees: Option<bool>,
 }
 
-/// The temperature, layer stack and independent references travel with
-/// the assembly. A sheet-only design can omit this part entirely.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Probe {
@@ -92,10 +86,6 @@ impl Probe {
         Ok(Measurement {probe:self.clone(),response})
     }
 
-    /// Synthetic acceptance reference. At 310 K five squares contribute
-    /// 505 Ω. Two contacts add 4 Ω and two vias add 0.5 Ω. The 500-cell
-    /// plate gives 50 aF and two vias give 2 aF. These are independent of
-    /// the solved mesh and never substituted for its extracted quantities.
     pub fn five_squares() -> Self {
         let terminals=["Vin".to_owned(),"Vout".to_owned()];
         Self {
@@ -199,8 +189,6 @@ impl Process {
     }
 }
 
-/// A board path is accepted only as one chain between two named pins.
-/// Network branches, interior taps and ambiguous pad contacts need a network solver.
 pub fn board(
     design: &lince_ecad::Design,
     net: u64,

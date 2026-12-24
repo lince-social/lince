@@ -1,6 +1,3 @@
-//! A second builder can attest to the steps that only a person can observe.
-//! Claims about a unit, workload, exchange or revision are checked against
-//! recorded project data independently of that attestation.
 use super::*;
 use lince_ailuros_package::Role;
 use lince_ailuros_project::{check::Status, stock};

@@ -1,5 +1,3 @@
-//! Validated Frequency activations with their persisted compilation evidence.
-
 use std::{collections::BTreeMap, fmt};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser::SerializeStruct};
@@ -53,11 +51,6 @@ struct FrequencyActivationEpochWire {
 }
 
 impl FrequencyActivationEpoch {
-    /// Freezes the compiled Frequency at the activating handle revision.
-    ///
-    /// # Errors
-    ///
-    /// Rejects invalid identities, an initial handle revision, or a mismatched compilation hash.
     pub fn new(
         frequency_uid: String,
         activating_handle_revision: u64,

@@ -1,7 +1,3 @@
-//! The encoding of a workspace's 3D records (J-24): materials, a placement's 3D record (a light's,
-//! a terrain effect's, a model's or splat cloud's) and a workspace's lighting, each under tags of
-//! its own in ops and snapshots, so files written before them read as they did.
-
 use lince_scene::{
     InstanceSpec, LightKind, LightSpec, Lighting, MaterialSpec, Spatial, TerrainEffectSpec,
     TerrainPreset, Texture,

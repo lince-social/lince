@@ -92,8 +92,6 @@ impl Store {
         .map_err(|_| "Credential reader stopped".to_string())?
     }
 
-    /// When the credential in `slot` was last written, or `None` when none is saved. A check of
-    /// an account made before this time was about an earlier credential.
     pub async fn saved_at(&self, slot: &str) -> Result<Option<std::time::SystemTime>, String> {
         let store = self.clone();
         let slot = slot.to_owned();

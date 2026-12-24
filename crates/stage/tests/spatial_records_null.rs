@@ -1,10 +1,3 @@
-//! A spatial workspace's World built from its saved records on the null host (DW-9, the World's
-//! W-67): the Program places the items with their pids and calls `world_install`; the cards get
-//! their slabs from their rows, the lamp its light at its row, the model is imported on the worker
-//! and lands, the hill's tiles are built on demand as a view looks at them, the colliders follow;
-//! a moved row moves its light, a changed record changes only itself, and `world_remove` empties
-//! the World. Also measures the install on the Stage thread and the import on the worker.
-
 use lince_scene::{
     Content, InstanceSpec, LightSpec, Lighting, MaterialSpec, Pid, Spatial, TerrainEffectSpec,
     TerrainPreset,
@@ -23,7 +16,6 @@ use std::time::{Duration, Instant};
 const ASSET: &str = "00112233445566778899aabbccddeeff";
 const UP: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
-/// A one-triangle glTF with its buffer in a data URI (as the World crate's model tests).
 fn triangle_gltf() -> Vec<u8> {
     let mut bin = Vec::new();
     for v in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
@@ -303,7 +295,6 @@ fn a_room_installs_from_its_records_and_follows_their_changes() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// A grid of `n × n` quads as a glTF with its buffer beside it (`source.bin`): 2 n² triangles.
 fn grid_gltf(dir: &std::path::Path, n: u32) {
     let mut bin = Vec::new();
     for y in 0..=n {
@@ -341,7 +332,6 @@ fn grid_gltf(dir: &std::path::Path, n: u32) {
     std::fs::write(dir.join("source.gltf"), gltf).expect("gltf");
 }
 
-/// A binary Gaussian PLY of `n` splats spread over a 40 m block (degree-0 colour).
 fn cloud_ply(dir: &std::path::Path, n: usize) {
     let mut out =
         format!("ply\nformat binary_little_endian 1.0\nelement vertex {n}\n").into_bytes();
@@ -383,10 +373,6 @@ fn cloud_ply(dir: &std::path::Path, n: usize) {
     std::fs::write(dir.join("source.ply"), out).expect("ply");
 }
 
-/// What installing a room costs (the coordinator's ask, 26 November): the install on the Stage
-/// thread, the spatial frames after it, and the imports on the worker. A release build with the
-/// `measure` feature: `cargo test --release -p lince-stage --features measure --test
-/// spatial_records_null -- --ignored --nocapture`.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement: build with --features measure"]
@@ -596,9 +582,6 @@ fn measure_installing_a_room() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// The Program leaves 3D on a view to switch its workspace, and comes back: `set_flat` drops the
-/// view's spatial state and keeps the World. (Since shell's DS-63 `set_view_workspace` leaves 3D
-/// itself, the World and the camera kept, and shows a spatial workspace in 3D again.)
 #[test]
 fn a_spatial_view_goes_flat_switches_and_comes_back() {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
@@ -659,9 +642,6 @@ fn a_spatial_view_goes_flat_switches_and_comes_back() {
     stage.stop().expect("stop");
 }
 
-/// DW-23: a records World's cloud shows in the flat views of its workspace at its placement's row
-/// (C9.5's cached image), goes when the view shows another workspace and comes back with it, and
-/// goes with its record.
 #[test]
 fn a_records_world_s_cloud_shows_in_its_flat_views() {
     const CLOUD: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
@@ -757,9 +737,6 @@ fn a_records_world_s_cloud_shows_in_its_flat_views() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// DW-13 and the World's W-68: a cloud or a model whose record goes gives its memory back at once,
-/// not with its World — the cloud's residency and its hold on the file, the model's meshes and
-/// material rows, and the imported asset itself once nothing holds it.
 #[test]
 fn a_removed_cloud_and_model_give_their_memory_back() {
     const MODEL: &str = "cccccccccccccccccccccccccccccccc";
@@ -873,9 +850,6 @@ fn a_removed_cloud_and_model_give_their_memory_back() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// The World's W-69 on the Stage: a terrain effect's change rebuilds only the tiles it reaches,
-/// on the worker; the old tiles stay drawn until theirs land (the tile count never drops), and the
-/// other effect's tiles are not touched.
 #[test]
 fn a_terrain_change_rebuilds_only_the_tiles_it_reaches() {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
@@ -983,9 +957,6 @@ fn a_terrain_change_rebuilds_only_the_tiles_it_reaches() {
     stage.stop().expect("stop");
 }
 
-/// DW-16: physics stands on every tile the field reaches, whatever the view looks at — heights
-/// built on the worker, sent to Dynamics in place of the drawn tiles — and a field change rebuilds
-/// the tiles it reaches and brings Dynamics to them even though no drawn tile changed.
 #[test]
 fn physics_stands_on_every_tile_the_field_reaches() {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
@@ -1077,10 +1048,6 @@ fn physics_stands_on_every_tile_the_field_reaches() {
     stage.stop().expect("stop");
 }
 
-/// What a records World does at rest with terrain behind its camera (the World's W-71): drawn tiles
-/// built and colliders' versions over 30 s with nothing moving. `LINCE_STAGE_TILE_BOUNDS=loose`
-/// gives the culling before W-71. A release build:
-/// `cargo test --release --test spatial_records_null measure_tiles_at_rest -- --ignored --nocapture`.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement: build with --features measure"]

@@ -1,6 +1,3 @@
-//! Horizontal drag at the actual lever arm. Air speed is imposed in the fixed frame.
-//! The optional porous enclosure is a lumped pressure-loss model. Neither
-//! relative bob velocity nor spatial wake interactions are inferred from geometry.
 mod revision;
 mod search;
 pub use revision::Change;
@@ -46,8 +43,6 @@ pub struct Design {
     pub area_m2: f64,
     pub drag: f64,
     pub pivot_m: [f64; 2],
-    /// Bidirectional screen in a fixed support, independent of the moving bob.
-    /// The total pressure drop is K times the dynamic pressure inside.
     #[serde(default)]
     pub screen_loss: f64,
 }
@@ -220,7 +215,6 @@ pub struct Alternative {
     pub gains: [f64; 2],
     pub results: Vec<Metrics>,
     pub score: Score,
-    /// Number of reference runs before freezing this pair.
     pub evaluated: u32,
 }
 
@@ -306,7 +300,6 @@ pub struct Clock {
     pub frame_angle_bound: f64,
     pub frame_rate_bound: f64,
     pub simulated_steps: u64,
-    /// Sampled for viewing only. Tick, frame, bob and calibrated no-wind bob.
     pub trace: Vec<(u64, f64, f64, f64)>,
     pub working: bool,
 }
@@ -321,14 +314,10 @@ fn crossings(samples: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-/// Calibrated escapement cancels viscous loss. The frame is suspended separately, with a
-/// 50 mm offset from its pivot to the clock suspension. The clock measures relative angle.
 pub fn clock(locked: bool) -> Result<Clock, String> {
     clock_at(locked, None)
 }
 
-/// Add an exact, already integrated observation for a synchronized study.
-/// Sampling must never perturb calibration, forces or step count.
 pub(super) fn clock_at(locked: bool, marker_ns: Option<u64>) -> Result<Clock, String> {
     let pendulum = Pendulum {
         damping: 0.,

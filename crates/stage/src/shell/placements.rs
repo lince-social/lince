@@ -1,26 +1,13 @@
-//! Placements: struct of arrays, Stage-owned, one table per canvas (design: `02a` §2.1, `04c` C3).
-//!
-//! A placement's root slot is its row (C2.4). The hot columns are read every frame for visible
-//! rows; the four bounds columns are what the visibility scan reads.
-//!
-//! Invariant W3: `resolved` is the only pose the scene, hit testing and visibility use.
-
 use crate::geom::{DRect, split_cell};
 use crate::scene::types::{RootGpu, root_flags};
 use std::sync::Arc;
 
-/// Row of the placement table; also the placement's `RootGpu` slot. Resolved pose: position of
-/// the box centre in world units, orientation, uniform scale. Both cross to Dynamics.
 pub use lince_wire::dynamics::{Pose, Row};
 
-/// Rows per canvas today.
 pub const ROW_CAPACITY: u32 = 16_384;
 
-/// The row of an item that has no placement yet: an id granted to Content for an element it will
-/// declare (`UiEvent::ItemBlock`).
 pub const NO_ROW: Row = Row::MAX;
 
-/// Who decides a placement's pose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Authority {
     Authored,
@@ -30,68 +17,44 @@ pub enum Authority {
     Spring,
 }
 
-/// What a placement shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContentRef {
     None,
-    /// A native item, by its slot in the scene's item table.
     Native(u32),
-    /// A program window, by its id (`Stage::map_window`).
     Window(u32),
 }
 
 pub mod pl_flags {
     pub const LIVE_SLOT: u32 = 1;
-    /// Minimised, or a non-active member of a compact group.
     pub const HIDDEN: u32 = 2;
     pub const PINNED: u32 = 4;
     pub const MUST_BE_LIVE: u32 = 8;
     pub const CAPTURE_OK: u32 = 16;
-    /// Removed by the user (`ShellRequest::Remove`, DS-36): hidden for good, never hit; nothing the
-    /// Stage does shows it again (declaring its id again makes a new element).
     pub const REMOVED: u32 = 32;
-    /// Pinned to a program window, or a window with an element pinned to it
-    /// (`ShellRequest::PinToWindow`, DS-74): a change to the row's box or visibility has the
-    /// elements pinned to windows placed again before the next screen layer is composed.
     pub const ANCHORED: u32 = 64;
-    /// A runtime visual attached to another placement. Selection, input and
-    /// workspace listings belong to the owner.
     pub const PRESENTATION: u32 = 128;
 }
 
-/// The placement table.
 #[derive(Debug, Default)]
 pub struct Placements {
     pub flags: Vec<u32>,
     pub workspace: Vec<u8>,
     pub resolved: Vec<Pose>,
-    /// Half width, half height, half slab depth, in units.
     pub half_ext: Vec<[f32; 3]>,
     pub content: Vec<ContentRef>,
-    /// Dense rank inside the workspace's stacking order.
     pub z_rank: Vec<u32>,
     pub bx0: Vec<f64>,
     pub by0: Vec<f64>,
     pub bx1: Vec<f64>,
     pub by1: Vec<f64>,
-    /// Bounding radius for spatial views.
     pub sphere_r: Vec<f32>,
     pub authority: Vec<Authority>,
-    /// Summary colour: what a proxy quad shows (premultiplied literal).
     pub summary_colour: Vec<u32>,
-    /// `ClipGpu` slot of the placement-level clip, 0 = none.
     pub clip: Vec<u32>,
-    /// Root flags the Stage currently holds for the row (GLIDE, SCALING, ...), beyond those
-    /// derived from the pose.
     pub motion_flags: Vec<u32>,
-    /// When the pose last changed, for the 150 ms GLIDE rule (C6.4).
     pub last_move_ns: Vec<u64>,
     pub opacity: Vec<f32>,
-    /// The row's stored title (`05f` §11), for the summary a view draws without Content while
-    /// Content has built none (render's proxy stream, DS-59): a card's from its Spawn row and
-    /// `ShellRequest::SetSummary`. A change dirties its workspace's proxy stream.
     pub summary_title: Vec<Option<Arc<str>>>,
-    /// Rows given back (DS-60): `push` takes the newest before the table grows.
     free: Vec<Row>,
 }
 
@@ -104,7 +67,6 @@ impl Placements {
         self.flags.is_empty()
     }
 
-    /// Appends a row. The caller adds it to its workspace's stacking order.
     pub fn push(
         &mut self,
         workspace: u8,
@@ -158,8 +120,6 @@ impl Placements {
         Some(row)
     }
 
-    /// Gives row `row` back (DS-60): it shows nothing, hidden and removed, until `push` makes it
-    /// new. The caller has taken it out of its workspace.
     pub(crate) fn give_back(&mut self, row: Row) {
         let i = row as usize;
         if i >= self.flags.len() || self.free.contains(&row) {
@@ -172,7 +132,6 @@ impl Placements {
         self.free.push(row);
     }
 
-    /// Rows given back and not yet used again.
     pub fn free_rows(&self) -> usize {
         self.free.len()
     }
@@ -182,7 +141,6 @@ impl Placements {
         self.flags[row as usize] & pl_flags::HIDDEN != 0
     }
 
-    /// Recomputes the four bounds columns and the bounding radius of a row from its pose.
     #[inline]
     pub fn refresh_bounds(&mut self, row: Row) {
         let i = row as usize;
@@ -218,9 +176,6 @@ impl Placements {
         flags
     }
 
-    /// Resolve a sampled pose and form its root together, after updating motion flags.
-    /// For a flat translation the fresh bounds give the exact origin. Never accumulate
-    /// deltas into old bounds or reuse a previous root's axes, clip or visibility.
     #[inline(always)]
     pub(crate) fn resolve_motion(&mut self, row: Row, pose: Pose) -> RootGpu {
         let mut root = RootGpu::default();
@@ -228,7 +183,6 @@ impl Placements {
         root
     }
 
-    /// Fill the table slot directly. The previous cell is only a split hint.
     #[inline(always)]
     pub(crate) fn resolve_motion_into(
         &mut self,
@@ -276,8 +230,6 @@ impl Placements {
         *root = self.root(row);
     }
 
-    /// The root record of a row: where its box's top-left corner is and how item-local units
-    /// map to the world. Everything that can change without content changing lives here (G4).
     #[inline]
     pub fn root(&self, row: Row) -> RootGpu {
         let i = row as usize;
@@ -317,11 +269,6 @@ impl Placements {
     }
 }
 
-/// For small steps the old integer cell often still contains the new origin.
-/// Its base is exactly representable. Use the very same f64 subtraction as
-/// split_cell, never adding a delta to a rounded GPU offset. Even a stale
-/// hint is safe: a point outside the cell cannot round into its open interior.
-/// Defer endpoints (including signed zeros) to the ordinary splitter.
 #[inline(always)]
 fn motion_cell(p: f64, hint: Option<i32>) -> (i32, f32) {
     use crate::geom::CELL;
@@ -334,9 +281,6 @@ fn motion_cell(p: f64, hint: Option<i32>) -> (i32, f32) {
     translation_cell(p)
 }
 
-/// A bounded coordinate can use integer truncation and one correction instead
-/// of a floor call. Compute the residual in f64, including at negative cell edges.
-/// The general split also handles zero (including -0), infinities and large jumps.
 #[inline(always)]
 fn translation_cell(p: f64) -> (i32, f32) {
     use crate::geom::CELL;
@@ -349,8 +293,6 @@ fn translation_cell(p: f64) -> (i32, f32) {
     split_cell(p)
 }
 
-/// The flat world bounds of a box of half extents `h` at pose `p` (the axis-aligned box of the
-/// face when it is rotated).
 #[inline]
 pub fn bounds_of(p: &Pose, h: [f32; 3]) -> DRect {
     let (hx, hy) = if p.is_rotated() {
@@ -369,8 +311,6 @@ pub fn bounds_of(p: &Pose, h: [f32; 3]) -> DRect {
     }
 }
 
-/// How item-local units map to the flat world for a box of half extents `h` at pose `p`: the
-/// box's top-left corner and the two scaled axes (the 2-D part of [`Placements::root`]).
 #[inline]
 pub fn frame_of(p: &Pose, h: [f32; 3]) -> ([f64; 2], [f32; 2], [f32; 2]) {
     let s = p.scale;
@@ -384,7 +324,6 @@ pub fn frame_of(p: &Pose, h: [f32; 3]) -> ([f64; 2], [f32; 2], [f32; 2]) {
     ([ox, oy], [m0[0] * s, m0[1] * s], [m1[0] * s, m1[1] * s])
 }
 
-/// Columns of the rotation matrix of a unit quaternion (x, y, z, w).
 fn quat_columns(q: [f32; 4]) -> ([f32; 3], [f32; 3], [f32; 3]) {
     let [x, y, z, w] = q;
     (

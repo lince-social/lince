@@ -1,35 +1,13 @@
-//! From grain to part (Ailuros 06, "Where a structure is known, link an atomic or crystal
-//! specimen from `crates/specimen` to the material. Follow a prediction from unit cell or grain to
-//! a macroscopic property, stating the averaging assumptions and length scale. Require
-//! independent coupon evidence before applying that estimate to a manufactured part.").
-//!
-//! [`elastic`] takes one grain's stiffness (the specimen's elastic constants) and predicts the
-//! macroscopic Young's, shear and bulk moduli of an untextured aggregate of such grains: the
-//! Hill average of the Voigt (uniform strain) and Reuss (uniform stress) bounds
-//! ([`Stiffness::random_aggregate`]). Each value is an estimate from the specimen run
-//! ([`Source::Specimen`]); its uncertainty is half the gap between the two bounds, combined with
-//! the constants' own uncertainty when they carry one. What it rests on stays with it as its
-//! original ([`OriginalValue`]): the constants as supplied, the averaging assumption with both
-//! bounds, and the length scale it holds at, many grains across.
-//!
-//! An estimate is never applied to a manufactured part on its own: [`super::library::property_of`]
-//! answers it for a region only beside an agreeing measured `<name>.coupon` in the same revision.
-
 pub mod record;
 
 use super::elastic::{Moduli, Stiffness};
 use super::material::{Imported, OriginalValue, Property, Source};
 use crate::Result;
 
-/// How many grains across a feature must be before an aggregate average describes it.
 pub const GRAINS_ACROSS: f64 = 10.;
 
-/// The moduli each prediction gives, by property name.
 pub const NAMES: [&str; 3] = ["youngs_modulus", "shear_modulus", "bulk_modulus"];
 
-/// The macroscopic moduli of an untextured aggregate of grains of `stiffness`, each `grain_m`
-/// across, as revision `revision` would accept them over `valid_k`. `constants` is the stiffness
-/// as the specimen states it, kept verbatim; `run` names the specimen run.
 pub fn elastic(
     stiffness: &Stiffness,
     constants: &str,

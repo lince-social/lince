@@ -1,5 +1,3 @@
-//! Compatibility checks for canonical Karma replay capsules.
-
 use std::{collections::BTreeMap, error::Error as _};
 
 use lince_karma::{

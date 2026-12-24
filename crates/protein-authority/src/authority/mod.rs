@@ -1,5 +1,3 @@
-//! Evaluates Lince Record access over caller-supplied snapshots.
-
 mod budget;
 mod graph;
 mod mutation;

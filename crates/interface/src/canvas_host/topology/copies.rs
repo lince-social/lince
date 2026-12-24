@@ -1,4 +1,3 @@
-//! An immutable scaled glTF variant, shared by captured model placements.
 use super::*;
 use serde_json::{Value as Json, json};
 use std::{
@@ -21,8 +20,6 @@ pub(super) fn source(s: &Scene, p: &Placement) -> Option<Text> {
     }
     Some(source.clone())
 }
-/// The package a model placement shows now (its variant once resized) and its size in thousandths
-/// of its source.
 pub(super) fn shown(s: &Scene, p: &Placement) -> Option<(Text, u32, Option<u32>)> {
     let Content::Model { source } = &p.content else {
         return None;
@@ -262,8 +259,6 @@ pub(super) fn edit_targets(
     }
     Ok(ops)
 }
-/// Supply one normalized RGBA accessor per distinct vertex count. A separate
-/// data URI leaves BIN chunk offsets, images and original accessors intact.
 fn recolour(g: &mut Json, rgb: u32, mut used: usize) -> Result<(), String> {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     let mut by_count = BTreeMap::new();
@@ -330,8 +325,6 @@ fn recolour(g: &mut Json, rgb: u32, mut used: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// Only directories created by this editor with exactly the expected source
-/// and marker qualify. Never recursively remove an asset directory.
 fn verified(dir: &Path, id: &str) -> Result<Option<(String, blake3::Hash)>, String> {
     if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
         return Ok(None);
@@ -368,8 +361,6 @@ fn verified(dir: &Path, id: &str) -> Result<Option<(String, blake3::Hash)>, Stri
     )))
 }
 
-/// A timed-out receiver or a changed package must leave its contents intact.
-/// Never overwrite a new occupant when returning the original name.
 struct Detached {
     id: Text,
     original: std::path::PathBuf,

@@ -1,5 +1,3 @@
-//! Resolves saved query meanings to stable Concept identities.
-
 use nucleus::vocabulary::meaning_set;
 use store::{
     Store,
@@ -53,10 +51,6 @@ async fn bind_families(
     Ok(bound)
 }
 
-/// Binds Concept names and feature families in a query for the given reader.
-///
-/// # Errors
-/// Returns an error if the query is invalid or a meaning cannot be resolved.
 pub async fn bind_meanings(
     store: &Store,
     query: &Protein,

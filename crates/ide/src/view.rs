@@ -1,7 +1,3 @@
-//! The IDE's rows: the toolbar, the question and conflict bars, the panel under them, the tabs,
-//! the folders beside the text, and the status line. The text itself is the code editor's
-//! (`lince_components::editor`), built for the tab that shows.
-
 use crate::state::{self, Kept, Panel, REVIEW_LINES, TEXT_SIZE};
 use crate::{INFO, OP_TOOLS, Root, lang, project};
 use lince_components::editor::{self, FindFocus};
@@ -17,10 +13,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Shift+Tab as X11 names it.
 const ISO_LEFT_TAB: u32 = 0xfe20;
 
-/// What a toolbar button does.
 type Act = fn(&mut World, &Rc<Kept>);
 
 pub(crate) fn build(w: &mut World, root: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::Store>) {
@@ -59,16 +53,11 @@ pub(crate) fn build(w: &mut World, root: NodeIdx, k: &Rc<Kept>, explorers: &Rc<e
     keys(w, root, k);
 }
 
-/// The divider's width (the old Explorer's width and its limits are `state::SIDEBAR*`).
 const DIVIDER: f32 = 6.0;
-/// The old find row's fields: the find and replacement texts 150 wide, the line 65.
 const FIND_W: f32 = 150.0;
 const LINE_W: f32 = 65.0;
-/// The line numbers' column, the text's start.
 const GUTTER: f32 = 64.0;
 
-/// The old IDE's embedded File Explorer: its folders are the project's (search, saving), a file
-/// opened in it opens in a tab here.
 fn sidebar(w: &mut World, body: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::Store>) -> NodeIdx {
     let roots = w.peek(k.roots).unwrap_or_default();
     let def = explorer::ExplorerDef {
@@ -114,8 +103,6 @@ fn sidebar(w: &mut World, body: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::
     side
 }
 
-/// The old 6 px accent divider between the Explorer and the text: dragged sideways, it resizes
-/// the Explorer between 180 and 600 px, and the width is saved with the IDE.
 fn divider(
     w: &mut World,
     body: NodeIdx,
@@ -163,8 +150,6 @@ fn divider(
     );
 }
 
-/// The old find row over the text, shown by "Find" (Ctrl+F, Ctrl+H, Ctrl+G): "Find text", "Find
-/// next", "Previous", "Replacement text", "Replace", "Replace all", "Line number", "Go".
 fn find_row(w: &mut World, pane: NodeIdx, k: &Rc<Kept>) {
     let host = look::column(w, pane, 0.0);
     let k1 = k.clone();
@@ -237,7 +222,6 @@ fn find_row(w: &mut World, pane: NodeIdx, k: &Rc<Kept>) {
     });
 }
 
-/// The needle in field `find`, and its matches in the text that shows (char positions).
 fn matches(
     w: &World,
     k: &Kept,
@@ -253,7 +237,6 @@ fn matches(
     Some((doc, len, found))
 }
 
-/// "Find next" and "Previous": the next match after the caret (or the one before it), selected.
 fn find_step(w: &mut World, k: &Rc<Kept>, find: NodeIdx, forward: bool) {
     let Some((doc, len, found)) = matches(w, k, find) else {
         return;
@@ -288,8 +271,6 @@ fn find_step(w: &mut World, k: &Rc<Kept>, find: NodeIdx, forward: bool) {
     state::say(w, k, &format!("{} matches", found.len()));
 }
 
-/// "Replace": the selected match takes the replacement, then the next is selected; "Replace all":
-/// every match, as one undo step.
 fn replace(w: &mut World, k: &Rc<Kept>, find: NodeIdx, with: NodeIdx, all: bool) {
     let Some((doc, len, found)) = matches(w, k, find) else {
         return;
@@ -311,7 +292,6 @@ fn replace(w: &mut World, k: &Rc<Kept>, find: NodeIdx, with: NodeIdx, all: bool)
     find_step(w, k, find, true);
 }
 
-/// Shows panel `p`, or hides it when it shows.
 fn toggle(w: &mut World, k: &Rc<Kept>, p: Panel) {
     let shown = w.peek(k.panel) == Some(p);
     if !shown && p == Panel::Tools {
@@ -359,8 +339,6 @@ fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     });
 }
 
-/// The question a tab with unsaved edits asks before it closes, and what a file that changed on
-/// disk under unsaved edits offers.
 fn bars(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     let host = look::column(w, col, 4.0);
     let k1 = k.clone();
@@ -469,7 +447,6 @@ fn bars(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     });
 }
 
-/// The panel under the toolbar: settings, the language tools, the project search, or the help.
 fn panels(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     let host = look::column(w, col, 4.0);
     let k1 = k.clone();
@@ -530,7 +507,6 @@ fn settings(w: &mut World, host: NodeIdx, k: &Rc<Kept>) {
     );
 }
 
-/// The tabs: a press shows a file. A file with unsaved edits is marked.
 fn tabs(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     let strip = look::wrap_row(w, col);
     w.semantics(
@@ -624,7 +600,6 @@ fn tab(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, source: Arc<str>) -> NodeId
     cell
 }
 
-/// The text of the tab that shows: the code editor on its document.
 fn text(w: &mut World, pane: NodeIdx, k: &Rc<Kept>) {
     let host = w.node(
         pane,
@@ -665,7 +640,6 @@ fn text(w: &mut World, pane: NodeIdx, k: &Rc<Kept>) {
     });
 }
 
-/// The IDE's keys, for what the focused control did not use.
 fn keys(w: &mut World, root: NodeIdx, k: &Rc<Kept>) {
     let k1 = k.clone();
     w.rows.handlers.entry(root).or_default().key_mods = Some(Rc::new(

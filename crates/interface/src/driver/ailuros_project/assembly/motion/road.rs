@@ -81,8 +81,6 @@ pub(super) fn gravity(f: &Surface, heading: f64) -> [f64; 3] {
         -9.81 * a.cos(),
     ]
 }
-/// Follow the selected sensor and every moving centre. The moment about
-/// yaw includes the new parallel-axis contribution as the head extends.
 pub(super) fn predict(
     c: &Config,
     m: &Model,

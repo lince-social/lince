@@ -1,9 +1,3 @@
-//! Fixture B52 — cellular automata (stage 046a, AUT.W01): a two-state rule with a known
-//! oscillator and a known glider on 256 × 256 cells, and one rule with mismatched types. Proofs:
-//! the known period and displacement, an equal state hash at generation 1,000 on two runs, no
-//! wake-ups while paused, the mismatched rule refused by the kernel's one checker. And a cell
-//! painted while paused, one step, undo, save and reopen.
-
 use std::sync::Arc;
 
 use lince_automata::garden::{GENERATION_PORT, LIVE, PAINT, X, Y};
@@ -14,18 +8,13 @@ use lince_kernel::{Master, Refusal, SECOND, Stepping, Ty, Value, drive};
 const SIDE: u32 = 256;
 
 const BLINKER: [[i64; 2]; 3] = [[0, 0], [1, 0], [2, 0]];
-/// The glider that travels one cell right and one down (rows grow down) every four
-/// generations.
 const GLIDER: [[i64; 2]; 5] = [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]];
-/// A still life.
 const BLOCK: [[i64; 2]; 4] = [[0, 0], [1, 0], [0, 1], [1, 1]];
 
 fn rule(def: lince_automata::RuleDef) -> Arc<CellRule> {
     Arc::new(compile(&def).expect("the rule checks"))
 }
 
-/// The pulsar, period 3: on a 13 × 13 square, rows 0, 5, 7 and 12 hold columns 2–4 and 8–10,
-/// and the same with rows and columns exchanged.
 fn pulsar() -> Vec<[i64; 2]> {
     let mut cells = Vec::new();
     for a in [0, 5, 7, 12] {
@@ -47,8 +36,6 @@ fn with(cells: &[[i64; 2]], at: [i64; 2]) -> Pattern {
     p
 }
 
-/// Generation by generation, cell by cell, with the rule's own answers: the reference the
-/// stencil kernel must equal.
 fn reference(rule: &CellRule, p: &Pattern) -> Pattern {
     let mut next = Pattern::new(p.width(), p.height());
     for y in 0..i64::from(p.height()) {
@@ -249,8 +236,6 @@ fn paint_while_paused_step_once_undo_save_and_reopen() {
     assert_eq!(reopened.live(), 7);
 }
 
-/// The frame budget for one generation of 256 × 256 cells: 1/60 s. A timing, so only in a
-/// release build: `cargo test --release -p lince-automata -- --ignored`.
 #[test]
 #[ignore = "a timing: run in a release build with --ignored"]
 fn a_region_of_256_by_256_steps_inside_the_frame_budget() {

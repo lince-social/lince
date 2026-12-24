@@ -1,7 +1,3 @@
-//! Single-part IFC4 exchange for the native bracket. Geometry uses the
-//! IFC4 ADD2 TC1 IfcTriangulatedFaceSet with one-based CoordIndex.
-//! Only this writer's entity layout is admitted on import. Other IFC and
-//! BCF files retain the general identity/quantity path in the parent.
 use super::{Exchange, split, string};
 use std::collections::BTreeSet;
 
@@ -22,12 +18,10 @@ pub struct Bracket {
     pub designation: String,
     pub revision: String,
     pub material: String,
-    /// Width, depth, height, bore diameter, fillet radius, shell thickness.
     pub mm: [f64; 6],
     pub top_scale: f64,
     pub net_m3: f64,
     pub xyz_mm: Vec<[f64; 3]>,
-    /// Zero-based native indices.
     pub triangles: Vec<[u32; 3]>,
 }
 

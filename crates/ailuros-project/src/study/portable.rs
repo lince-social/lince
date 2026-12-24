@@ -1,6 +1,3 @@
-//! Small study records that can travel without the generated field.
-//! The recipient still gets the real study and every pinned input. The operator
-//! must select a particular completed result, never a wildcard of future runs.
 pub(crate) mod attempt;
 pub use attempt::{Attempt, supported};
 
@@ -154,8 +151,6 @@ pub struct Selection {
     key: Identity,
     pub omit: bool,
     pub output_sha256: String,
-    /// Covers the producing tool, dependency declarations, model choices
-    /// and the derivation of any upstream field.
     pub basis: String,
     pub bytes: u64,
     pub inputs: BTreeMap<String, String>,
@@ -177,8 +172,6 @@ impl Selection {
             && f.basis.as_ref() == Some(&self.basis)
     }
 
-    /// Pin the study independently of the numerical output. A repeat
-    /// may have different sample bytes while using exactly the same inputs.
     pub fn input_basis(&self, s: &Session) -> Result<String, String> {
         let inputs = self.inputs.keys().cloned().collect::<Vec<_>>();
         Session::field_basis(s.sources(), &self.key.result(), "", &self.producer, &inputs)
@@ -215,7 +208,6 @@ impl Selection {
             calculation: field.calculation,
         })
     }
-    /// A choice belongs to the author's draft. The file named by it stays there.
     pub fn edit(s: &Session, kind: &str, id: &str, omit: bool) -> Result<Edit, String> {
         let key = Identity::new(kind, id)?;
         let path = key.choice();
@@ -355,7 +347,6 @@ pub(crate) fn validate(path: &str, bytes: &[u8]) -> Result<(), String> {
     Selection::decode(path, bytes).map(|_| ())
 }
 
-/// Resolve all omissions against the final permitted input set before changing it.
 pub(crate) fn thin(s: &Session, members: &mut Members) -> Result<BTreeSet<String>, String> {
     attempt::check_projection(s, members)?;
     let mut drop = BTreeSet::new();

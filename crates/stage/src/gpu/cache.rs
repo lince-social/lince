@@ -1,13 +1,3 @@
-//! The persisted pipeline cache and the start-up timings of the GPU layer (start-up: the Stage's
-//! first frame waits for its pipelines, G6).
-//!
-//! Pipelines are compiled once per driver and kept in a `VkPipelineCache` whose contents are
-//! saved to a file after creation and given back to the driver at the next start: a warm start
-//! compiles nothing (DR-24). Since DR-74 the file is one per driver and device, in the Stage's
-//! cache directory, and validated before the driver sees it (`gpu::cache_file`: where, the
-//! names, our header and checksum, the blob's own Vulkan header). It is read and written only on
-//! the Prep threads, at start-up (I1: the Stage thread does no file IO).
-
 use super::cache_file::{self, CacheKey};
 use super::device::{DeviceInfo, DeviceShared};
 use super::{GpuResult, VkCtx};
@@ -16,10 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// A file larger than this is not loaded (a cache of a few dozen pipelines is far smaller).
 const MAX_BLOB: u64 = 64 << 20;
 
-/// What a device's pipeline cache is for.
 pub fn key_of(info: &DeviceInfo) -> CacheKey {
     CacheKey {
         vendor_id: info.vendor_id,
@@ -29,24 +17,19 @@ pub fn key_of(info: &DeviceInfo) -> CacheKey {
     }
 }
 
-/// The pipeline cache's file for a device, or `None` when disabled (`gpu::cache_file`).
 pub fn pipeline_path(info: &DeviceInfo) -> Option<PathBuf> {
     cache_file::pipeline_file(None, &key_of(info))
 }
 
-/// A `VkPipelineCache`, loaded from its file and saved back when it has changed.
 pub(crate) struct PipelineCache {
     shared: Arc<DeviceShared>,
     pub(crate) handle: vk::PipelineCache,
     path: Option<PathBuf>,
     key: CacheKey,
-    /// Length and sum of the blob given to the driver: an unchanged cache is not written again.
     loaded: (usize, u64),
 }
 
 impl PipelineCache {
-    /// Opens the cache: the file's blob when every check passes and the driver takes it, else an
-    /// empty cache. `STARTUP.cache_status` says which (1: loaded; else `Rejected::code`).
     pub(crate) fn open(shared: &Arc<DeviceShared>) -> GpuResult<PipelineCache> {
         let t0 = std::time::Instant::now();
         let key = key_of(&shared.info);
@@ -97,8 +80,6 @@ impl PipelineCache {
         })
     }
 
-    /// Writes the cache's contents to its file when they differ from what was loaded (pipelines
-    /// were compiled), with our header, atomically.
     pub(crate) fn save(&self) {
         let Some(path) = &self.path else {
             return;
@@ -129,31 +110,20 @@ impl Drop for PipelineCache {
     }
 }
 
-/// What the GPU layer spent at start-up, for the proof's `startup` scenario. Written once by the
-/// Prep thread; each field is the last value.
 #[derive(Debug)]
 pub struct StartupTimes {
-    /// WGSL → SPIR-V of every shader (naga).
     pub translate_ns: AtomicU64,
-    /// Creating the first frame's pipelines, the cache's load included.
     pub pipelines_ns: AtomicU64,
     pub pipeline_count: AtomicU64,
-    /// The late Prep step: translating and creating the rest, the cache's save included (it
-    /// runs while the first frames are drawn).
     pub late_ns: AtomicU64,
     pub cache_load_ns: AtomicU64,
     pub cache_bytes_loaded: AtomicU64,
     pub cache_save_ns: AtomicU64,
     pub cache_bytes_saved: AtomicU64,
-    /// The pipeline cache file: 0 not looked at, 1 loaded, else why it was not
-    /// (`cache_file::Rejected::code`: 2 missing, 3 too short, 4 not ours, 5 another device or
-    /// driver, 6 a wrong length, 7 a wrong sum, 8 a wrong Vulkan header).
     pub cache_status: AtomicU64,
-    /// The first frame's SPIR-V came from its cache file (no translation).
     pub shaders_cached: AtomicU64,
 }
 
-/// The start-up timings of this process.
 pub static STARTUP: StartupTimes = StartupTimes {
     translate_ns: AtomicU64::new(0),
     pipelines_ns: AtomicU64::new(0),

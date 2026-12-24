@@ -1,10 +1,3 @@
-//! Content and the real Stage together, with no GPU (the Stage's null host, stage D-60).
-//!
-//! Content runs its real loop over the wire rings on its own thread. What this shows: demand
-//! and sizes reach Content; cards built from one template are drawn by the Stage from the prims
-//! Content wrote into the plain arena; a key typed through the Stage (text composed there)
-//! edits a field and the card showing the same Record field; an idle scene composes nothing.
-
 use lince_content::bus::{Body, Envelope, Patch, Value};
 use lince_content::content::Content;
 use lince_content::rows::{NodeKind, Role, Semantics};
@@ -311,8 +304,6 @@ fn content_and_the_real_stage_without_a_gpu() {
     assert_eq!(status, "Saving locally…");
 }
 
-/// The context switches of this process's thread named `name` (voluntary and not): how often it
-/// woke.
 fn thread_switches(name: &str) -> Option<u64> {
     for entry in std::fs::read_dir("/proc/self/task").ok()?.flatten() {
         let dir = entry.path();
@@ -332,9 +323,6 @@ fn thread_switches(name: &str) -> Option<u64> {
     None
 }
 
-/// A terminal on the real Stage with Content's real loop (`05b` §8): a program flooding it for a
-/// second is taken once per frame the Stage answers (a 60 Hz output), however much it prints; at
-/// rest, Content never wakes.
 #[test]
 fn a_terminal_is_taken_once_per_frame_and_costs_nothing_at_rest() {
     use lince_content::term::{Cell, Grid, TermShared};
@@ -473,10 +461,6 @@ fn a_terminal_is_taken_once_per_frame_and_costs_nothing_at_rest() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// Content dragged out of the canvas through the real Stage (stage DS-43): a press on a control
-/// that can be dragged out, moved past 5 px, becomes a drag the Stage drives (Content asked with
-/// `ShellRequest::DragOut`); released over the canvas, it ends as a native drop at the world
-/// point under the release, heard by the control and by every component.
 #[test]
 fn content_is_dragged_out_through_the_real_stage() {
     use lince_content::drag::DragOffer;
@@ -622,10 +606,6 @@ fn content_is_dragged_out_through_the_real_stage() {
     content.join().unwrap();
 }
 
-/// A field's selected text dragged out through the real Stage (C-114; the Compositor's end-to-end
-/// report): a click on the field takes the keyboard, Ctrl+A selects its text, and a press on the
-/// selection that travels becomes a drag of the text as a move, which the Stage starts for the
-/// programs (`ProgramEv::CanvasDrag`).
 #[test]
 fn a_fields_selection_is_dragged_out_through_the_real_stage() {
     use lince_stage::stage::PointerCtl;
@@ -773,9 +753,6 @@ fn a_fields_selection_is_dragged_out_through_the_real_stage() {
     content.join().unwrap();
 }
 
-/// Content dragged into a program window ends when the program finishes (stage DS-65, C-106): a
-/// copy leaves the card where it is; a move the offer allowed reaches the control as `Moved`, and
-/// the card removes itself, so the Stage drops it.
 #[test]
 fn content_moved_into_a_program_is_removed_and_a_copy_stays() {
     use lince_content::drag::{DragEnd, DragOffer};
@@ -954,9 +931,6 @@ fn content_moved_into_a_program_is_removed_and_a_copy_stays() {
     content.join().unwrap();
 }
 
-/// Builds come nearest the view's centre first (C-60 with stage DS-22): the Stage sends a view
-/// pass's demands sorted by distance from the camera's centre, and Content builds a burst of Live
-/// demands in that order. A grid of 45 cards appearing at once is built from the centre outwards.
 #[test]
 fn a_burst_of_cards_is_built_from_the_views_centre_outwards() {
     use std::sync::{Arc, Mutex};

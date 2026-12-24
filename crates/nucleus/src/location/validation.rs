@@ -16,11 +16,6 @@ fn valid_node_id(id: &str) -> bool {
 }
 
 impl Invitation {
-    /// Encodes a validated invitation with its versioned reference prefix.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid invitation or a serialization failure.
     pub fn reference(&self) -> Result<String, &'static str> {
         self.validate()?;
         to_string(self)
@@ -28,11 +23,6 @@ impl Invitation {
             .map_err(|_| "Cannot encode the location reference")
     }
 
-    /// Decodes a versioned invitation and checks its private grant, when present.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an oversized, malformed, or invalid reference.
     pub fn parse(reference: &str) -> Result<Self, &'static str> {
         if reference.len() > MAX_REFERENCE_BYTES {
             return Err("Location reference exceeds its limit");
@@ -46,11 +36,6 @@ impl Invitation {
         Ok(value)
     }
 
-    /// Checks the endpoint and identity scopes encoded in this invitation.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid Record, endpoint, or grant scope.
     pub fn validate(&self) -> Result<(), &'static str> {
         if !valid_uid(&self.record_uid, "r") || !valid_node_id(&self.authority_node_id) {
             return Err("Invalid location Record or authority endpoint");
@@ -71,11 +56,6 @@ impl Invitation {
 }
 
 impl Settings {
-    /// Checks the source, duration, and recipient settings of a session.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid identities, endpoint, duration, or recipient list.
     pub fn validate(&self) -> Result<(), &'static str> {
         if !valid_uid(&self.record_uid, "r")
             || !valid_uid(&self.controller_uid, "r")
@@ -109,11 +89,6 @@ impl Settings {
 }
 
 impl Fix {
-    /// Checks the persisted sequence, geographic ranges, and reported capture age.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid sequence, coordinates, accuracy, or a stale capture.
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.sequence == 0 || i64::try_from(self.sequence).is_err() {
             return Err("Invalid location sequence");

@@ -1,5 +1,3 @@
-//! A login attaches to the agent's existing private PTY. Keys travel directly to
-//! the Cell that opened it. The Scene journal and conversation never see them.
 use crate::{
     adapter::runs::{Outcome, RunCtx},
     bus::{Progress, Reply},

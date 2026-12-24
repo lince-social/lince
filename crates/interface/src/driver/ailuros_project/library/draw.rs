@@ -1,26 +1,9 @@
-//! The two pictures of the **New component** editor, drawn as pixels.
-//!
-//! [`component`] shows the symbol on the left, the package on the right and one line from each
-//! pin's connection point to the pad it lands on, which is the terminal map seen at once.
-//! [`sheet`] shows the symbol as the new sheet read it back. Every state is a shape as well as a
-//! colour, so nothing rests on colour alone: a pin with no pad ends in a cross instead of a
-//! square, a pad with no pin is an outline instead of a filled land, a drill is a hole cut through
-//! its land, and two pins the sheet would join are ringed. An aligned body is a box crossed
-//! corner to corner over the package, and the reserved courtyard a double box around everything.
-//!
-//! A split symbol is drawn unit by unit, side by side. A pin stacked under another shares its
-//! connection point, so one point sends a line to each pad of the function. A contact left unused
-//! by design is crossed. The selected terminal is boxed twice, at every pin and every pad of it in
-//! [`component`] and at every pin anchor in [`sheet`].
-
 use std::sync::Arc;
 
 use lince_ecad::kicad::component::{ComponentDraft, DraftTerminal, PIN_LENGTH, SheetPreview};
 use lince_ecad::kicad::footprint::PadShape;
 
-/// The size of the component drawing, pixels.
 pub(super) const DRAWING: [u32; 2] = [480, 192];
-/// The size of the sheet preview drawing, pixels.
 pub(super) const SHEET: [u32; 2] = [240, 192];
 
 const BACKGROUND: [u8; 4] = [24, 27, 31, 255];
@@ -33,14 +16,12 @@ const OPEN: [u8; 4] = [236, 120, 110, 255];
 const RESERVE: [u8; 4] = [150, 120, 200, 255];
 const SELECTED: [u8; 4] = [250, 220, 90, 255];
 
-/// Two boxes around `at`, `r` and `r + 2` pixels out: the mark of the selected terminal.
 fn selected(canvas: &mut Canvas, at: [i64; 2], r: i64) {
     for d in [r, r + 2] {
         canvas.rect([at[0] - d, at[1] - d], [at[0] + d, at[1] + d], SELECTED, false);
     }
 }
 
-/// RGBA pixels with plotting helpers.
 pub(in crate::driver::ailuros_project) struct Canvas {
     size: [u32; 2],
     pixels: Vec<u8>,
@@ -63,7 +44,6 @@ impl Canvas {
         self.pixels[at..at + 4].copy_from_slice(&colour);
     }
 
-    /// A straight line, every pixel it crosses.
     pub(in crate::driver::ailuros_project) fn line(&mut self, a: [i64; 2], b: [i64; 2], colour: [u8; 4]) {
         let steps = (b[0] - a[0]).abs().max((b[1] - a[1]).abs()).clamp(1, 4096);
         for i in 0..=steps {
@@ -107,8 +87,6 @@ impl Canvas {
         }
     }
 
-    /// Fill or stroke the locus within r of the inset rectangle. At
-    /// half the short dimension this gives the two caps of an oval.
     fn rounded(&mut self, a: [i64; 2], b: [i64; 2], radius: i64, filled: bool) {
         let [x0, y0] = [a[0].min(b[0]), a[1].min(b[1])];
         let [x1, y1] = [a[0].max(b[0]), a[1].max(b[1])];
@@ -139,8 +117,6 @@ impl Canvas {
     }
 }
 
-/// A linear map from nanometres to pixels fitting `[lo, hi]` into a box of `span` pixels centred
-/// on `centre`, with y flipped when `up` (a symbol's frame grows upwards).
 pub(in crate::driver::ailuros_project) struct Fit {
     scale: f64,
     middle: [f64; 2],
@@ -178,7 +154,6 @@ impl Fit {
     }
 }
 
-/// The symbol, unit by unit, the package and the terminal map between them, with `chosen` boxed.
 pub(super) fn component(
     draft: Option<&ComponentDraft>,
     chosen: Option<&DraftTerminal>,
@@ -300,8 +275,6 @@ pub(super) fn component(
     canvas.done()
 }
 
-/// The symbol as the new sheet read it back: each unit's body, and every pin anchor a wire must
-/// touch, with the pins of `chosen` boxed.
 pub(super) fn sheet(preview: Option<&SheetPreview>, chosen: Option<&DraftTerminal>) -> Arc<[u8]> {
     let mut canvas = Canvas::new(SHEET);
     let Some(preview) = preview else {
@@ -384,7 +357,6 @@ mod tests {
         }
     }
 
-    /// Whether any pixel of `pixels` (`width` wide) between columns `columns` is `colour`.
     fn painted(
         pixels: &[u8],
         width: usize,
@@ -397,9 +369,6 @@ mod tests {
             .any(|(i, p)| p == colour && columns.contains(&(i % width)))
     }
 
-    /// GND of a split symbol, with the exposed pad stacked under it, is boxed at its pins on the
-    /// symbol half and at its pads on the package half of the component drawing, and at its
-    /// anchors on the sheet preview; with nothing selected nothing is boxed.
     #[test]
     fn the_selected_terminal_is_boxed_on_the_symbol_the_package_and_the_sheet() {
         let mut draft = ComponentDraft::new("U_Test", "U").expect("a draft");

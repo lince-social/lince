@@ -1,33 +1,22 @@
-//! Configuration of the physical-session host: outputs (mode, position, scale, VRR, off), input
-//! devices (acceleration, natural scrolling, tapping), the keymap, key repeat, and the host's
-//! own keys. The Program may fill [`DrmConfig`] itself; [`DrmConfig::from_lookup`] reads the
-//! `LINCE_DRM_*` variables (`from_env` with the process environment).
-
 use crate::kms::formats::XRGB8888;
 use crate::kms::modes::ModeRequest;
 use std::path::PathBuf;
 
-/// libinput's pointer acceleration profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccelProfile {
     Flat,
     Adaptive,
 }
 
-/// Settings applied to every input device that supports them; `None` keeps libinput's default.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InputConfig {
     pub accel_profile: Option<AccelProfile>,
-    /// −1 … 1.
     pub accel_speed: Option<f64>,
-    /// Natural scrolling on touchpads.
     pub natural_scroll: Option<bool>,
-    /// Natural scrolling on mice.
     pub natural_scroll_mouse: Option<bool>,
     pub tap: Option<bool>,
     pub tap_drag: Option<bool>,
     pub left_handed: Option<bool>,
-    /// Disable the touchpad while typing.
     pub dwt: Option<bool>,
     pub middle_emulation: Option<bool>,
 }
@@ -48,19 +37,13 @@ impl Default for InputConfig {
     }
 }
 
-/// One output's settings, by connector name ("eDP-1", "HDMI-A-1").
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutputConfig {
     pub name: String,
     pub enabled: bool,
     pub mode: Option<ModeRequest>,
-    /// Top-left corner in the pointer's layout, logical px. Default: side by side, left to
-    /// right in slot order.
     pub position: Option<[i32; 2]>,
-    /// Device px per logical px. Default 1.
     pub scale: Option<f32>,
-    /// Adaptive sync: `None` turns it on when the connector and the CRTC support it (the owner's
-    /// priority: a frame shows the moment it is ready); `Some(false)` keeps it off.
     pub vrr: Option<bool>,
 }
 
@@ -77,7 +60,6 @@ impl OutputConfig {
     }
 }
 
-/// An XKB keymap by names (RMLVO). Empty fields take xkbcommon's defaults.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeymapNames {
     pub rules: String,
@@ -89,28 +71,17 @@ pub struct KeymapNames {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrmConfig {
-    /// The card node; default: the seat's primary GPU.
     pub device: Option<PathBuf>,
     pub outputs: Vec<OutputConfig>,
-    /// At most this many outputs (and never more than the Stage takes).
     pub max_outputs: usize,
-    /// Scan-out buffers per output: 2 (one shown, one pending; the clock never has two frames
-    /// in flight on one output) or 3.
     pub ring: usize,
-    /// The scan-out format.
     pub format: u32,
-    /// Show the pointer on the cursor plane.
     pub cursor_plane: bool,
     pub input: InputConfig,
-    /// A keymap for the Stage's xkb state; `None`: the Stage's default (`XKB_DEFAULT_*`).
     pub keymap: Option<KeymapNames>,
-    /// Key repeat (rate per second, delay ms) for native content; `None`: the Stage's default.
     pub repeat: Option<(u32, u32)>,
-    /// Ctrl+Alt+F1…F12 switch virtual terminals (handled by the host: H-10).
     pub vt_switch_keys: bool,
-    /// Ctrl+Alt+Backspace asks the Program to end (H-10).
     pub emergency_exit: bool,
-    /// The output touch screens and tablets map to; default: the built-in panel, else the first.
     pub touch_output: Option<String>,
 }
 
@@ -133,7 +104,6 @@ impl Default for DrmConfig {
     }
 }
 
-/// A configuration value that does not parse.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigError(pub String);
 
@@ -155,8 +125,6 @@ fn flag(name: &str, v: &str) -> Result<bool, ConfigError> {
     }
 }
 
-/// Parses one output entry: `NAME` or `NAME:opt,opt,…` with `off`, `mode=WxH[@R]`, `pos=XxY`,
-/// `scale=S`, `vrr` (commas separate options, so a position is written `XxY`).
 pub fn parse_output(entry: &str) -> Result<OutputConfig, ConfigError> {
     let (name, opts) = match entry.split_once(':') {
         Some((n, o)) => (n.trim(), o),
@@ -213,22 +181,6 @@ pub fn parse_output(entry: &str) -> Result<OutputConfig, ConfigError> {
 }
 
 impl DrmConfig {
-    /// Reads the `LINCE_DRM_*` variables through `get` (tests pass a map; `from_env` passes the
-    /// process environment):
-    ///
-    /// | Variable | Meaning |
-    /// | --- | --- |
-    /// | `LINCE_DRM_DEVICE` | card node, e.g. `/dev/dri/card1` |
-    /// | `LINCE_DRM_OUTPUTS` | `NAME[:opts];…`, opts `off`, `mode=WxH[@R]`, `pos=XxY`, `scale=S`, `vrr=0` (VRR is on where supported) |
-    /// | `LINCE_DRM_RING` | 2 or 3 scan-out buffers per output |
-    /// | `LINCE_DRM_CURSOR` | 0: no cursor plane |
-    /// | `LINCE_DRM_ACCEL` | `flat` or `adaptive`; `LINCE_DRM_ACCEL_SPEED` −1 … 1 |
-    /// | `LINCE_DRM_NATURAL_SCROLL`, `…_MOUSE` | 0 or 1 (touchpads; mice) |
-    /// | `LINCE_DRM_TAP`, `LINCE_DRM_TAP_DRAG`, `LINCE_DRM_LEFT_HANDED`, `LINCE_DRM_DWT`, `LINCE_DRM_MIDDLE_EMULATION` | 0 or 1 |
-    /// | `LINCE_DRM_TOUCH_OUTPUT` | connector name for touch screens and tablets |
-    /// | `LINCE_DRM_XKB_LAYOUT`, `…_VARIANT`, `…_OPTIONS`, `…_MODEL` | a keymap by names, e.g. layout `us,br`, options `grp:alt_shift_toggle` |
-    /// | `LINCE_DRM_REPEAT` | `rate,delay`, e.g. `25,600` |
-    /// | `LINCE_DRM_VT_KEYS`, `LINCE_DRM_EMERGENCY_EXIT` | 0 or 1 (default 1) |
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<DrmConfig, ConfigError> {
         let mut c = DrmConfig::default();
         if let Some(v) = get("LINCE_DRM_DEVICE").filter(|v| !v.is_empty()) {
@@ -320,12 +272,10 @@ impl DrmConfig {
         Ok(c)
     }
 
-    /// [`DrmConfig::from_lookup`] over the process environment.
     pub fn from_env() -> Result<DrmConfig, ConfigError> {
         DrmConfig::from_lookup(|k| std::env::var(k).ok())
     }
 
-    /// The settings of a connector: its entry, or the defaults.
     pub fn output(&self, name: &str) -> OutputConfig {
         self.outputs
             .iter()

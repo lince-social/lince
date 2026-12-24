@@ -7,7 +7,6 @@ use sqlx::{AssertSqlSafe, QueryBuilder, Row, SqlitePool, query, sqlite::SqliteRo
 use super::model::read_quantity;
 use crate::StoreError;
 
-/// An active Assertion with a resolved Record at both ends.
 #[derive(Clone)]
 pub struct BinaryAssertionRow {
     pub uid: String,
@@ -41,7 +40,6 @@ const BINARY_SELECT: &str =
        FROM record_assertion_link a JOIN concept c ON c.uid = a.predicate_uid
       WHERE a.target_uid IS NOT NULL AND a.retracted_at IS NULL";
 
-/// Lists binary Assertions for a predicate UID or vocabulary feature.
 pub async fn binary_of_predicate(
     pool: &SqlitePool,
     predicate_uid: &str,
@@ -59,7 +57,6 @@ pub async fn binary_of_predicate(
         .collect()
 }
 
-/// Lists binary Assertions for the given predicate UIDs in creation order.
 pub async fn binary_of_predicates(
     pool: &SqlitePool,
     predicate_uids: &[String],
@@ -67,7 +64,6 @@ pub async fn binary_of_predicates(
     binary_selection(pool, predicate_uids, None).await
 }
 
-/// Lists binary Assertions for the given subjects and predicate UIDs.
 pub async fn binary_for_subjects(
     pool: &SqlitePool,
     predicate_uids: &[String],
@@ -113,7 +109,6 @@ async fn binary_selection(
     Ok(out)
 }
 
-/// Lists active binary Assertions in creation order, breaking ties by UID.
 pub async fn all_binary(pool: &SqlitePool) -> Result<Vec<BinaryAssertionRow>, StoreError> {
     let sql = format!("{BINARY_SELECT} ORDER BY a.created_at, a.uid");
     query(AssertSqlSafe(sql.as_str()))
@@ -124,7 +119,6 @@ pub async fn all_binary(pool: &SqlitePool) -> Result<Vec<BinaryAssertionRow>, St
         .collect()
 }
 
-/// Lists the predicates in use by active binary Assertions.
 pub async fn used_binary_predicates(
     pool: &SqlitePool,
 ) -> Result<Vec<(String, String)>, StoreError> {

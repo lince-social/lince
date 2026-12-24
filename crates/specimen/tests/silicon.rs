@@ -1,9 +1,3 @@
-//! Cubic silicon, crystallographic axes [100], [010], [001]. Values in GPa
-//! from L. Zhang, R. Barrett, P. Cloetens, C. Detlefs and M. Sanchez del Rio,
-//! J. Synchrotron Rad. 21, 507–517 (2014), section 2, citing Mason (1958).
-//! <https://doi.org/10.1107/S1600577514004962> (CC Attribution). The fixture
-//! uses the three reported scalar constants only. Rotation and aggregate
-//! reference values below were calculated independently from cubic identities.
 use lince_specimen::properties::elastic::Stiffness;
 
 fn close_gpa(actual_pa: f64, reference_gpa: f64) {

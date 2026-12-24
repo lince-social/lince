@@ -1,20 +1,3 @@
-//! The monitor commands (`01` "Monitors": focusing the monitor on a side, and moving the item,
-//! its column or the workspace to it; DS-114).
-//!
-//! The monitor "on the left" of the one with the pointer is the output whose middle lies that
-//! way in the hosts' plane of outputs ([`Host::output_origin`]; hosts that do not place their
-//! outputs have them in a row, left to right) — the nearest one, the distance across the
-//! direction counting twice ([`towards`]). With no output that way the command says so.
-//!
-//! - **Focus:** the pointer goes to the middle of that output when the host owns the pointer
-//!   (else the commands that act "on the output with the pointer" act there from now on), and
-//!   the keyboard goes to what had it last in the workspace shown there (focus memory, DS-113).
-//! - **Item, column:** the selection — or the element or window with the keyboard —, or every
-//!   member of its column in scrolling columns, moves to the workspace that output shows, by the
-//!   move to another workspace (DS-78: the Program checks and saves it, or refuses it). The
-//!   keyboard stays with what moved, and the pointer's output follows it.
-//! - **Workspace:** the two outputs trade the workspaces they show.
-
 use crate::host::Host;
 use crate::shell::placements::Row;
 use crate::stage::Stage;
@@ -22,9 +5,6 @@ use lince_scene::TileMode;
 use lince_wire::UiEvent;
 use lince_wire::screen::command;
 
-/// The rectangle among `rects` (x, y, w, h) that lies from `from` in direction `dir`: its middle
-/// in that quarter (no further across than along), the one nearest along the direction with the
-/// distance across counting twice; ties to the lower index.
 pub(crate) fn towards(rects: &[[f64; 4]], from: usize, dir: [i32; 2]) -> Option<usize> {
     let mid = |r: &[f64; 4]| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5];
     let at = mid(rects.get(from)?);
@@ -43,7 +23,6 @@ pub(crate) fn towards(rects: &[[f64; 4]], from: usize, dir: [i32; 2]) -> Option<
         .map(|(k, _)| k)
 }
 
-/// The direction of a monitor command: its place in its block of four (left, right, up, down).
 fn direction(cmd: u32) -> [i32; 2] {
     match (cmd - command::FOCUS_MONITOR_LEFT) & 3 {
         0 => [-1, 0],
@@ -63,7 +42,6 @@ fn side(dir: [i32; 2]) -> &'static str {
 }
 
 impl<H: Host> Stage<H> {
-    /// Each output's rectangle in the hosts' plane, logical px.
     fn output_rects(&self) -> Vec<[f64; 4]> {
         let mut x = 0.0;
         (0..self.outputs.len())
@@ -78,7 +56,6 @@ impl<H: Host> Stage<H> {
             .collect()
     }
 
-    /// The monitor commands; whether `cmd` is one.
     pub(crate) fn monitor_command(&mut self, cmd: u32) -> bool {
         if !(command::FOCUS_MONITOR_LEFT..=command::WORKSPACE_MONITOR_DOWN).contains(&cmd) {
             return false;
@@ -150,8 +127,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The pointer goes to the middle of output `o` when the host owns it; else the output "with
-    /// the pointer" is `o` from now on, for the commands that act there.
     fn pointer_to_output(&mut self, o: usize) {
         let d = &self.outputs[o].desc;
         let mid = [f64::from(d.width) * 0.5, f64::from(d.height) * 0.5];

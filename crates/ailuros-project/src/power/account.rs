@@ -1,37 +1,3 @@
-//! Every supply and return of a bench, followed from its source through its converters,
-//! connectors and conductors to each load (Ailuros 12, **Account for every supply and return**).
-//!
-//! **The source is an external supply or a removable battery** ([`SourceKind`]), stated in
-//! `bench/power.json` with its leads, its voltage, the most current it may deliver and a
-//! battery's usable energy. **Converters** stand between it and a load: a converter whose input
-//! is fed by a live rail makes its output a live rail of its own, so power is followed through any
-//! chain of them ([`account`]). Which rail feeds a consumer is decided by the bench and the
-//! boards: its supply pin and its return pin must reach that rail's two leads through strips,
-//! solder bridges, jumpers, cables and routed copper. Nothing is read from the sheet.
-//!
-//! **A part a board places is followed through the board's copper** ([`super::copper`]), never
-//! through bench contacts: each net that carries one of its pins becomes elements, every branch
-//! split at its junctions before solving, each track piece and via barrel one resistance on the
-//! board's physical copper at the ambient (copper thickness, material and temperature), or the
-//! net's estimated paths while one is stated. A stated contact on a pad joins the lead to the pad;
-//! with none, a cable is taken as soldered there, and the account says so.
-//!
-//! **The whole bench is one network** solved by `lince-network-solver`: every contact a current
-//! passes, every jumper's wire and every cable is one resistance at its own revision; the source
-//! and each converter's output hold their voltages; each load draws its demand; each converter's
-//! input draws what its output delivers — the same current for a linear one, its output power
-//! over its efficiency for a switching one — plus its idle draw, settled by repeated solves. A
-//! branch is solved as a branch and a shared return as shared, so the losses of each connector
-//! and conductor are exact for the stated values. Each conductor says which loads' supply and
-//! return it carries, the revision it rests on and where it is ([`Account::elements_line`],
-//! [`Account::losses`]), so its loss reaches 07 at its place and its element reaches 13.
-//!
-//! **Every figure carries its evidence**, and with an ambient temperature each is read through
-//! its temperature table ([`Figure::at`]). The account states usable energy, conversion losses,
-//! idle draw, startup peaks and every limit. **An unknown stays visible**: a limit nobody stated
-//! is listed as unknown, never as met, and a figure nobody stated is never read as zero — a
-//! total that needs it is withheld and says which figures it waits for.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_network_solver::{Element, ElementId, Group, Model, Node};
@@ -44,28 +10,18 @@ use crate::bench::{Contacts, LayoutDoc};
 use crate::objects::ObjectRef;
 use crate::{Error, ProjectId, RevisionId};
 
-/// The most solves one account takes to settle its converters' input currents.
 const MAX_ROUNDS: usize = 200;
 
-/// A node of the bench's supply network.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum At {
-    /// A conductive group of the layout, after solder bridges have joined it to others: its
-    /// first group by name.
     Strip(String),
-    /// A lead in its hole: a terminal's, or a jumper end's.
     Lead(Pin),
-    /// Where a cable meets the next cable carrying the same terminal, by the first cable's part.
     Joint(String),
-    /// A terminal's own end, beyond the cables carrying it. A terminal no cable carries has none:
-    /// its lead is its own end.
     Device(Pin),
-    /// A node of a board net's copper: `board#net#index`.
     Copper(String),
 }
 
 impl At {
-    /// It in words, as a node of the network.
     fn text(&self) -> String {
         match self {
             At::Strip(group) => format!("strip {group}"),
@@ -77,20 +33,16 @@ impl At {
     }
 }
 
-/// One resistance of the network: a contact, a jumper's wire or a cable.
 #[derive(Clone, Debug)]
 struct Wire {
     a: At,
     b: At,
     at: ObjectRef,
     what: String,
-    /// Its stated resistance, basis, source and revision; `None` when nobody stated it.
     stated: Option<(f64, Stated, String, RevisionId)>,
-    /// Where it is; `None` for a cable, which runs off the bench and the boards.
     place: Option<Place>,
 }
 
-/// Disjoint sets, without path compression: a bench has tens of nodes.
 struct Sets<T> {
     parent: BTreeMap<T, T>,
 }
@@ -128,53 +80,36 @@ impl<T: Ord + Clone> Sets<T> {
     }
 }
 
-/// One conductor of the account, with what the active state puts through it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Piece {
-    /// The contact, jumper or cable.
     pub at: ObjectRef,
-    /// It in a builder's words: `contact C3 (U1.1)`, `jumper W1`, `cable CBL+ on J1.1`.
     pub what: String,
     pub ohms: f64,
     pub basis: Stated,
     pub source: String,
-    /// The revision its resistance was stated at.
     pub revision: RevisionId,
-    /// The current through it, amperes, its magnitude.
     pub amps: f64,
-    /// Its loss, watts.
     pub watts: f64,
-    /// Where it is: a bench hole or jumper, a board's track piece, via or pad; `None` for a cable.
     pub place: Option<Place>,
-    /// The two nodes it joins, in words: what 13 places it between.
     pub nodes: (String, String),
 }
 
-/// One load, followed from its source.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadFlow {
     pub part: String,
-    /// The rails that feed it, nearest first, ending at the source.
     pub chain: Vec<String>,
-    /// The converters it is fed through, by part, nearest first.
     pub via: Vec<String>,
-    /// The voltage across its two pins, volts.
     pub volts: f64,
     pub amps: f64,
     pub watts: f64,
-    /// The conductors from its rail's supply lead to its supply pin, by index in
-    /// [`Account::pieces`].
     pub supply: Vec<usize>,
-    /// The conductors from its return pin back to its rail's return lead.
     pub returns: Vec<usize>,
 }
 
-/// One converter, followed from its source.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConverterFlow {
     pub part: String,
     pub kind: ConverterKind,
-    /// The rails that feed its input, nearest first, ending at the source.
     pub chain: Vec<String>,
     pub in_volts: f64,
     pub in_amps: f64,
@@ -182,37 +117,29 @@ pub struct ConverterFlow {
     pub out_volts: f64,
     pub out_amps: f64,
     pub out_watts: f64,
-    /// Input power less output power, watts: its conversion loss, idle draw included.
     pub loss_w: f64,
-    /// The part of the loss its idle draw takes, watts; `None` when its idle draw is unknown.
     pub idle_w: Option<f64>,
-    /// The conductors from its feeding rail to its input, and from its input return back.
     pub supply: Vec<usize>,
     pub returns: Vec<usize>,
 }
 
-/// Which way a limit bounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bound {
     AtMost,
     AtLeast,
 }
 
-/// One limit and how the account stands against it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Limit {
     pub what: String,
     pub bound: Bound,
-    /// `None` is an unknown limit: visible, never met.
     pub limit: Option<f64>,
     pub actual: f64,
     pub unit: &'static str,
-    /// Where the limit came from.
     pub evidence: String,
 }
 
 impl Limit {
-    /// How far inside the limit the actual value is; negative is a breach, `None` unknown.
     pub fn margin(&self) -> Option<f64> {
         self.limit.map(|limit| match self.bound {
             Bound::AtMost => limit - self.actual,
@@ -242,44 +169,28 @@ impl Limit {
     }
 }
 
-/// Every supply and return of a bench, in its active state, with its idle draw, startup peak,
-/// usable energy and limits.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Account {
-    /// The ambient temperature the figures were read at, °C; `None` reads them as stated.
     pub ambient_c: Option<f64>,
     pub source_kind: SourceKind,
-    /// The source's name: `removable battery J1`.
     pub source_name: String,
     pub source_volts: f64,
-    /// What the source delivers in the active state.
     pub source_amps: f64,
     pub source_watts: f64,
     pub loads: Vec<LoadFlow>,
     pub converters: Vec<ConverterFlow>,
-    /// Each stated load or converter no live rail reaches, with why.
     pub unfed: Vec<(String, String)>,
-    /// Every conductor the active state passes, each once.
     pub pieces: Vec<Piece>,
-    /// Their losses together, watts.
     pub conduction_w: f64,
-    /// What the source delivers with every load idle, amperes and watts; or the figures that
-    /// total waits for.
     pub idle: Result<(f64, f64), Vec<String>>,
-    /// The source's peak as everything starts at once, amperes; or the figures it waits for.
     pub startup_amps: Result<f64, Vec<String>>,
-    /// A battery's usable energy at the ambient, joules; `None` for an external supply or an
-    /// unknown energy.
     pub usable_j: Option<f64>,
-    /// How long the battery lasts in the active state and idle, seconds.
     pub runtime_s: Option<f64>,
     pub idle_runtime_s: Option<f64>,
     pub limits: Vec<Limit>,
-    /// Everything unknown that the account rests on or leaves out, in words.
     pub unknown: Vec<String>,
 }
 
-/// A rail: the source's, or a live converter's output.
 #[derive(Clone, Debug)]
 struct Rail {
     converter: Option<String>,
@@ -290,14 +201,10 @@ struct Rail {
     minus_pin: Pin,
 }
 
-/// The network's operating point at one set of demands.
 struct Operating {
     source_amps: f64,
-    /// Per active wire: current a→b, amperes, and loss, watts.
     wires: Vec<(f64, f64)>,
-    /// Per fed load: the voltage across it.
     loads: BTreeMap<String, f64>,
-    /// Per live converter: input volts, input amps, output amps.
     converters: BTreeMap<String, (f64, f64, f64)>,
 }
 
@@ -305,21 +212,14 @@ fn refuse(why: String) -> Error {
     Error::Refused(why)
 }
 
-/// The boards' part of the network: the elements of every net that carries a terminal a board
-/// places, and the node each such terminal's lead meets.
 struct Medium {
-    /// Where a terminal's lead meets its board: the pad's node, or the lead before a stated pad
-    /// contact.
     lead: BTreeMap<Pin, At>,
     wires: Vec<Wire>,
-    /// The parts the boards place: none of them is followed through bench contacts.
     parts: BTreeSet<String>,
-    /// What the boards' copper is taken with for want of a statement, in words.
     assumed: Vec<String>,
 }
 
 impl Medium {
-    /// The node `pin`'s lead is: on its board where one places it, its own lead otherwise.
     fn lead(&self, pin: &Pin) -> At {
         self.lead
             .get(pin)
@@ -328,7 +228,6 @@ impl Medium {
     }
 }
 
-/// The revision a pad contact's stated resistance is taken at.
 fn pad_contact_revision(board: &str, pin: &Pin, n: u32) -> RevisionId {
     RevisionId(format!(
         "{} pad contact {board} {} revision {n}",
@@ -337,9 +236,6 @@ fn pad_contact_revision(board: &str, pin: &Pin, n: u32) -> RevisionId {
     ))
 }
 
-/// Every board's copper that carries a terminal of `terminals` the board places, as elements on
-/// its physical copper at `ambient_c`. Refused when two boards place one part, or when a net's
-/// copper cannot be extracted (naming it).
 fn medium(
     project: &ProjectId,
     boards: &[BoardInput<'_>],
@@ -439,9 +335,6 @@ fn medium(
     Ok(m)
 }
 
-/// Every resistance of the network that touches a terminal of `terminals` or a jumper: on the
-/// bench, each lead's contact and each jumper's wire, for the parts no board places; the cables
-/// carrying each terminal; and the boards' copper.
 fn wires(
     project: &ProjectId,
     bench: Option<(&LayoutDoc, &Contacts)>,
@@ -552,8 +445,6 @@ fn wires(
     Ok(out)
 }
 
-/// `wires` without the branches that end nowhere: a strip or lead that only one wire reaches and
-/// that is no terminal carries no current, and needs no stated resistance.
 fn prune(mut wires: Vec<Wire>, anchors: &BTreeSet<At>) -> Vec<Wire> {
     loop {
         let mut degree: BTreeMap<At, usize> = BTreeMap::new();
@@ -570,10 +461,6 @@ fn prune(mut wires: Vec<Wire>, anchors: &BTreeSet<At>) -> Vec<Wire> {
     }
 }
 
-/// The wires that carry current from `from` to `to`, by index, nearest `from` first: with one
-/// ampere put in at `from` and taken out at `to` through `wires` alone, every wire the solver
-/// finds a current in. On a branch every route is named and a dead end is not; empty when they
-/// do not meet.
 fn run(wires: &[Wire], from: &At, to: &At) -> Vec<usize> {
     if from == to {
         return Vec::new();
@@ -646,8 +533,6 @@ fn run(wires: &[Wire], from: &At, to: &At) -> Vec<usize> {
     carrying.into_iter().map(|(_, index)| index).collect()
 }
 
-/// A figure at the ambient, noting an unknown temperature dependence; `None` (with why, in
-/// `unknown`) when it is unknown there.
 fn read(
     figure: Option<&Figure>,
     ambient: Option<f64>,
@@ -666,15 +551,6 @@ fn read(
     }
 }
 
-/// Follow power from the source through its converters, connectors, conductors and return paths
-/// to each load, on the bench and through the copper of every board in `boards` that places a
-/// part, with every figure, and the boards' copper, read at `ambient_c` °C when one is given.
-///
-/// Refused when no source is stated, when there is neither a bench nor a board, when a rail's
-/// two leads are joined (a short), when two sources drive one rail, when a conductor a current
-/// passes has no stated resistance (naming each), when a board net's copper cannot be extracted,
-/// or when a converter's input cannot be settled. A consumer no live rail reaches is listed in
-/// [`Account::unfed`] with why, and draws nothing in the network.
 pub fn account(
     project: &ProjectId,
     bench: Option<(&LayoutDoc, &Contacts)>,
@@ -685,10 +561,6 @@ pub fn account(
     account_with(project, bench, boards, record, ambient_c, 0.0)
 }
 
-/// [`account`] with `source_ohms` of internal resistance in series with the source's
-/// open-circuit voltage: a pack that sags as it delivers ([`super::timeline`]'s fresh and
-/// degraded packs). Zero is the ideal source the record states. [`Account::source_watts`] stays
-/// the open-circuit voltage times the source's current, so the internal loss is in it.
 pub fn account_with(
     project: &ProjectId,
     bench: Option<(&LayoutDoc, &Contacts)>,
@@ -1418,8 +1290,6 @@ fn hours(seconds: Option<f64>) -> String {
 }
 
 impl Account {
-    /// The `Power tree` line: each load and converter, the rails that feed it back to the
-    /// source, what it takes and the conductors of its supply and return.
     pub fn tree_line(&self) -> String {
         let legs = |supply: &[usize], returns: &[usize]| {
             let side = |indices: &[usize]| {
@@ -1477,8 +1347,6 @@ impl Account {
         )
     }
 
-    /// The `Energy and losses` line: what the source delivers, where it goes, idle, startup and
-    /// usable energy.
     pub fn energy_line(&self) -> String {
         let loads = self.loads.iter().fold(0.0, |total, load| total + load.watts);
         let conversion = self.converters.iter().fold(0.0, |total, c| total + c.loss_w);
@@ -1530,7 +1398,6 @@ impl Account {
         )
     }
 
-    /// The `Limits` line: every limit with its margin, unknown ones said as unknown.
     pub fn limits_line(&self) -> String {
         self.limits
             .iter()
@@ -1539,7 +1406,6 @@ impl Account {
             .join(" · ")
     }
 
-    /// The `Unknown` line.
     pub fn unknown_line(&self) -> String {
         if self.unknown.is_empty() {
             return "nothing the account rests on is unknown".to_owned();
@@ -1547,8 +1413,6 @@ impl Account {
         self.unknown.join(" · ")
     }
 
-    /// The loads and converters whose supply, and whose return, the conductor at `index` of
-    /// [`Account::pieces`] carries: the routes and returns it covers.
     pub fn covers(&self, index: usize) -> (Vec<String>, Vec<String>) {
         let mut supply = Vec::new();
         let mut returns = Vec::new();
@@ -1568,9 +1432,6 @@ impl Account {
         (supply, returns)
     }
 
-    /// The `Elements` line: every conductor with its resistance and how it was obtained, the
-    /// current and loss the active state puts through it, the routes and returns it covers, the
-    /// revision it rests on and where it is.
     pub fn elements_line(&self) -> String {
         self.pieces
             .iter()
@@ -1603,8 +1464,6 @@ impl Account {
             .join(" | ")
     }
 
-    /// Each conductor's loss where it is, watts: the heat sources 07 places on its surfaces. A
-    /// cable runs off the bench and the boards and has no place.
     pub fn losses(&self) -> Vec<(Option<&Place>, &str, f64)> {
         self.pieces
             .iter()
@@ -1612,7 +1471,6 @@ impl Account {
             .collect()
     }
 
-    /// The `Losses by location` line.
     pub fn losses_line(&self) -> String {
         self.losses()
             .into_iter()
@@ -1633,10 +1491,6 @@ mod tests {
     use crate::bench::JumperDoc;
     use crate::power::record::{ConductorKind, parse_thermal};
 
-    /// A six-strip board. The battery J1 has its positive lead in A1 (strip 1) and its return in
-    /// A6 (strip 6); W1 joins strip 1 to strip 3 and W2 strip 5 to strip 6. U1 sits across strips
-    /// 3 and 5. The linear converter U2 takes its input from strip 3, its ground on strip 5 and
-    /// gives its output to strip 4, where U3 takes it and returns to strip 5. U4 is in no hole.
     const CONTACTS: &str = "part,pin,socket\nJ1,1,A1\nJ1,2,A6\nW1,1,B1\nW1,2,B3\nW2,1,B5\n\
                             W2,2,B6\nU1,1,C3\nU1,2,C5\nU2,1,D3\nU2,2,D5\nU2,3,D4\nU3,1,E4\n\
                             U3,2,E5\n";
@@ -1721,19 +1575,6 @@ mod tests {
         (a - b).abs() < 1e-9
     }
 
-    /// 12, "Follow power from an external supply or removable battery through converters,
-    /// connectors, conductors and return paths to each load. Capture usable energy, conversion
-    /// losses, idle draw, startup peaks, temperature dependence and source limits with their
-    /// evidence. Keep unknown limits visible."
-    ///
-    /// Worked by hand with Kirchhoff's laws (every contact and jumper 10 mΩ). U3 draws 0.2 A, so
-    /// the linear U2 draws 0.2 + 0.005 = 0.205 A and the battery 0.5 + 0.205 = 0.705 A, 3.525 W.
-    /// A1, B1, W1, B3 and B5, W2, B6, A6 carry 0.705 A; C3 and C5 0.5 A; D3 0.205 A; D4, E4 and
-    /// E5 0.2 A; D5 the difference at U2's ground, 0.005 A. So U1 sees
-    /// 5 − 8·0.01·0.705 − 2·0.01·0.5 = 4.9336 V; U2's input 5 − 0.08·0.705 − 0.01·0.205 −
-    /// 0.01·0.005 = 4.9415 V, a loss of 4.9415·0.205 − 3.3·0.2 = 0.3530075 W of which idle is
-    /// 4.9415·0.005; U3 sees 3.3 − 3·0.01·0.2 + 0.01·0.005 = 3.29405 V; the conductors take
-    /// 8·0.705²·0.01 + 2·0.5²·0.01 + 0.205²·0.01 + 0.005²·0.01 + 3·0.2²·0.01 = 0.0463825 W.
     #[test]
     fn power_is_followed_from_a_battery_through_a_converter_to_each_load() {
         let project = ProjectId("power-account".to_owned());
@@ -1810,14 +1651,9 @@ mod tests {
         assert!(why.contains("contact E4 (U3.1)"), "{why}");
     }
 
-    /// The test board of `lince-ecad`: J1 feeds U1 and U2 through a branched VIN and returns
-    /// through a GND with two vias and a T on the bottom face (70 µm foil, 1.6 mm board).
     const TEE: &[u8] = include_bytes!("../../../ecad/tests/fixtures/power-tee.kicad_pcb");
     const TEE_BOARD: &str = "electronics/tee.kicad_pcb";
 
-    /// The tee board's resistances by hand at resistivity `rho` and foil `um`: the VIN trunk's
-    /// two halves and branch, the GND tracks and a via barrel, in
-    /// `[t1a, t1b, t2, t3, t4a, t4b, t5, t6, via]`.
     fn tee_ohms(rho: f64, um: f64) -> [f64; 9] {
         let track = |mm: f64, w: f64| rho * mm * 1e-3 / (w * 1e-3 * um * 1e-6);
         let via = rho * 1.6e-3 / (std::f64::consts::PI * 25e-6 * (0.4e-3 - 25e-6));
@@ -1834,19 +1670,6 @@ mod tests {
         ]
     }
 
-    /// 12, "Follow power from an external supply … through converters, connectors, conductors and
-    /// return paths to each load" on a routed board, and "Turn the estimates in
-    /// `ecad::routing::inspect` into selectable path calculations. Include cable and contact
-    /// resistance, vias, copper thickness, material and temperature. Identify the route, return
-    /// and revision each estimate covers. Split branches into separate elements before solving.
-    /// Deliver losses by location to 07 and the matching elements to 13. Replacing an estimated
-    /// path with extracted elements must remove its old resistance."
-    ///
-    /// Worked by hand with Kirchhoff's laws on the tee board, U1 drawing 0.5 A and U2 1.0 A from
-    /// 5 V. The VIN trunk's first half carries 1.5 A, its second half U2's 1.0 A, the branch U1's
-    /// 0.5 A; the GND track's half next to J1.2 carries 1.5 A, U2's return (10 mm top track, via,
-    /// 10 mm bottom half) 1.0 A, U1's (4 mm, via, 2 mm) 0.5 A. Each track is `ρ L / (w t)`, each
-    /// via `ρ · 1.6 mm / (π · 25 µm · (0.4 mm − 25 µm))`, ρ = 1.724e-8 · (1 + 0.00393 (T − 20)).
     #[test]
     fn power_is_followed_through_a_boards_copper_branch_by_branch() {
         use lince_ecad::kicad::board::BoardFile;
@@ -1983,7 +1806,6 @@ mod tests {
         assert!(estimated.replace_paths(TEE_BOARD, "VIN").is_err(), "nothing left to replace");
     }
 
-    /// U1's rail on the tee board at `celsius`, with no contact on the supply's pad.
     fn u1_volts_at(celsius: f64) -> f64 {
         let rho = 1.724e-8 * (1.0 + 0.00393 * (celsius - 20.0));
         let [t1a, _, t2, _, t4a, _, t5, t6, via] = tee_ohms(rho, 70.0);

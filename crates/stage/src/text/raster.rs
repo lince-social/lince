@@ -1,118 +1,77 @@
-//! Exact rasters: hinted glyph images at the exact device size, four horizontal sub-pixel bins
-//! (design: `04c` C6.1 EXACT, C6.5 "job (worker)").
-//!
-//! Runs on a worker. Hinting is vertical only with linear (unhinted) advances — skrifa's smooth
-//! mode with a horizontal LCD layout and preserved linear metrics, through swash — so a glyph
-//! snaps to pixel rows while layout advances stay identical on every output (invariant T4).
-
 use super::font::{FaceId, FontDb};
 use crate::shell::placements::Row;
 use swash::scale::{Render, ScaleContext, Source};
 use swash::zeno::{Format, Vector};
 
-/// One glyph to raster.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GlyphReq {
-    /// Glyph id in its face.
     pub gid: u16,
-    /// Dense index among the used glyphs of the face: the row of the raster set.
     pub g_local: u32,
 }
 
-/// A batch of glyphs missing from one raster set, and glyphs whose curves are to be built.
 #[derive(Clone, Debug, Default)]
 pub struct RasterRequest {
     pub set: u32,
     pub face: FaceId,
-    /// Device pixels per em × 64.
     pub ppem_64: u32,
-    /// Sub-pixel bins per glyph: 4 for an exact set, 1 for a ladder set.
     pub bins: u8,
-    /// Vertically hinted (exact) or not (ladder).
     pub hinted: bool,
     pub glyphs: Vec<GlyphReq>,
-    /// Placements whose chunks wait for these glyphs: damaged when the rasters land.
     pub rows: Vec<Row>,
-    /// Glyph slots whose curves to build: (slot, glyph id).
     pub curves: Vec<(u32, u16)>,
-    /// Titles to shape for the Stage's own summaries of dormant cards (render's next step; shell's
-    /// DS-59): one line each.
     pub titles: Vec<TitleReq>,
 }
 
-/// A title the Stage draws itself, to shape on one line (dormant cards; shell's DS-59).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TitleReq {
     pub text: std::sync::Arc<str>,
     pub face: FaceId,
-    /// Logical px per em.
     pub size: f32,
 }
 
-/// One glyph of a shaped title, with what the Stage needs to define its slot.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TitleGlyph {
-    /// Its face (Parley may fall back to another than the one asked for).
     pub face: FaceId,
     pub gid: u16,
-    /// Pen position, logical px from the line's left edge and top: x of the origin, y of the
-    /// baseline.
     pub x: f32,
     pub y: f32,
-    /// Bounding box in font units (empty for a glyph without an outline).
     pub bbox: [i16; 4],
 }
 
-/// A shaped title: its glyphs, with what the Stage needs to define their slots.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ShapedTitle {
     pub text: std::sync::Arc<str>,
     pub size: f32,
     pub glyphs: Vec<TitleGlyph>,
-    /// Advance width of the line, logical px.
     pub width: f32,
-    /// Units per em of each face the glyphs use: the Stage holds no font data, and a font
-    /// instance it defines needs them.
     pub upem: Vec<(FaceId, u16)>,
 }
 
-/// One rastered image: coverage of one glyph at one sub-pixel bin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RasterImage {
     pub g_local: u32,
     pub bin: u8,
     pub w: u16,
     pub h: u16,
-    /// Pixels from the pen position to the left edge of the image.
     pub left: i16,
-    /// Pixels from the baseline up to the top edge of the image.
     pub top: i16,
-    /// Offset of the `w × h` coverage bytes in `RasterDone::data`.
     pub offset: u32,
 }
 
-/// The result of one request.
 #[derive(Clone, Debug, Default)]
 pub struct RasterDone {
     pub set: u32,
     pub images: Vec<RasterImage>,
-    /// R8 coverage, images back to back.
     pub data: Vec<u8>,
     pub rows: Vec<Row>,
-    /// Curve data per glyph slot (`text::curves` layout); empty words for a glyph with no outline.
     pub curves: Vec<(u32, Vec<u32>)>,
-    /// The titles the request asked to shape (dormant cards; shell's DS-59).
     pub titles: Vec<ShapedTitle>,
-    /// Worker time spent.
     #[cfg(feature = "measure")]
     pub worker_ns: u64,
 }
 
-/// Rasteriser state of one worker: scaler caches.
 pub struct Rasterizer {
     ctx: ScaleContext,
-    /// Titles shaped for the Stage's own summaries of dormant cards (shell's DS-59), made at the
-    /// first request that carries one.
     titles: Option<super::titles::TitleShaper>,
 }
 
@@ -136,9 +95,6 @@ impl Rasterizer {
         }
     }
 
-    /// Rasters every glyph of the request at its bins (hinted with four bins for an exact set,
-    /// unhinted with one for a ladder set), and builds the curves the request asks for. Glyphs
-    /// without an outline (space) yield empty images, so the set still learns they are present.
     pub fn raster(&mut self, db: &FontDb, req: &RasterRequest) -> RasterDone {
         #[cfg(feature = "measure")]
         let t0 = crate::time::now_ns();

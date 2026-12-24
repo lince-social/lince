@@ -1,6 +1,3 @@
-//! Direct writers and readback for the supported rectangular hierarchy.
-//! Neither stream is an editable layout. Any conversion must compare
-//! both decodes with the same verified hierarchy before it can travel.
 mod gds;
 mod oasis;
 use super::{

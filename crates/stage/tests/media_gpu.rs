@@ -1,13 +1,3 @@
-//! Media streams on the GPU (`stage::media`; `crates/av/DECISIONS.md` MD-15–MD-19): an `Image`
-//! prim that names a stream's slot draws nothing until a frame is latched, then exactly that
-//! frame's texels; a frame with a damaged rectangle changes that rectangle and nothing else; a
-//! partial redraw equals a full one; a stream with alpha blends over what lies under it; at
-//! rest and after `DropImage` Content's placeholder shows again.
-//!
-//! The test plays Content and the producer. Needs a Vulkan device; without one it reports that
-//! and passes. Run it on lavapipe with validation first, then on
-//! the GPU.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
 use lince_stage::scene::types::{Kind, Prim, premul_rgba8};
@@ -26,7 +16,6 @@ use std::time::{Duration, Instant};
 const W: u32 = 640;
 const H: u32 = 360;
 const BOX: [u32; 2] = [200, 120];
-/// Top-left of the item's box on the output (the item is centred, zoom 1).
 const X0: u32 = W / 2 - BOX[0] / 2;
 const Y0: u32 = H / 2 - BOX[1] / 2;
 const SLOT: u32 = slots::SURFACE + 1;
@@ -73,7 +62,6 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-/// Fills a memory of `layout` with `texel(x, y)` and publishes it as the frame of `pts`.
 fn publish(
     stage: &mut DeviceStage,
     writer: &mut StreamWriter,

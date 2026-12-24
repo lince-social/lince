@@ -1,71 +1,3 @@
-//! The **Assembly** editor (05): occurrences of the bench envelope, the project's parts and its
-//! board in one assembly, mates made by picking faces in 3D, a joint dragged within its limits and
-//! the first collision along a removal path.
-//!
-//! `Add occurrence` places one occurrence of the `Occurrence design` — `bench` (the workbench's
-//! board and the bodies on it), a part `mechanical/<name>.json` or a board
-//! `electronics/<name>.kicad_pcb` — at `Occurrence at` (x, y, z millimetres) turned `Occurrence
-//! turn` degrees about z, as one guarded scene edit ([`model::add_occurrence`]). `Assembly designs`
-//! says which designs the project offers and why one cannot be used.
-//!
-//! The `Assembly view` draws every occurrence at physical scale, overhead or in 3D
-//! (`Assembly overhead`, `Assembly 3D`, the orbit, zoom and `Frame assembly` buttons; a drag orbits
-//! or pans, the wheel zooms). A press that does not move picks the face under it: the first press
-//! is the first face of a mate, the second the second (`Picked faces`; `Clear picks` starts over).
-//! `Mate` joins the two picked faces as the `Mate kind` with the joint's `Joint lower` and `Joint
-//! upper` limits (millimetres, or degrees for a revolute joint) and the `Mate play`, solves where
-//! the mated occurrences then stand and writes both as one guarded edit. A joint's axis is the
-//! picked faces' common normal: a prismatic joint pulls the second face straight off the first, a
-//! revolute one turns it about the normal through the face's centre.
-//!
-//! `Drag joint` turns the view's drag into a drag of the `Joint` numbered in `Mates`: across the
-//! picture, at its scale for a slide and half a degree a pixel for a turn, held within the joint's
-//! limits (`Joints` says when a limit held it). `Set joint travel` sets it exactly and refuses a
-//! value outside them. A joint's travel is the view's, not the design's: it is never saved.
-//!
-//! `Check removal` carries the `Moving occurrence` `Removal distance` millimetres along `Removal
-//! along` past every other occurrence and reports the first collision with a witness point on each
-//! of the two occurrences, drawn in the view with the mover where it first touches
-//! ([`model::removal`]). `Add removal step` queues the typed step, so a path out is several
-//! straight steps taken in order (`Removal steps`); with none queued the typed step is the path.
-//! `Clear removal` empties both. `Save removal` keeps the steps under the `Removal name` in
-//! `assembly/removals.json` as one guarded edit ([`lince_ailuros_project::removals`]), keyed to
-//! the leaving occurrence's slot, and `Load removal` brings them back (`Saved removals`). The
-//! mates themselves travel in `assembly/scene.json`.
-//!
-//! **Release a part** (05, "Describe the fasteners, latch travel, keys, contact surfaces and tools
-//! at each connection. Record insertion direction, allowable play and the ordered steps to release
-//! a part. Check the path of the tool, fingers, plug and leaving part at each step."). The
-//! connection is typed: `Insertion along`, `Allowable play` (mm), `Fasteners` (`screw-1 = M3 × 8
-//! socket cap screw by t10; …`), `Latches` (`tab = 2`: its travel, mm), `Keys` and `Contact
-//! surfaces` (`;`-separated), `Connection tools` (`t10 = 6, 6, 80`: the envelope it sweeps, x, y, z mm). Each
-//! release step is a `Release act` — `tool` (its `Release target` the fastener), `fingers` (the
-//! latch pressed, or none; `Finger size`), `plug` (the plug's occurrence number) or `part` —
-//! reaching `Release at` along `Release along` over `Release distance`; `Add release step` queues
-//! it (`Release steps`), `Clear release` empties them. `Check release` checks the order
-//! ([`removals::Release::check`]: every fastener undone and latch pressed before the part leaves,
-//! last) and then each step's path past what still stands ([`model::release`]); `Release check`
-//! says releasable or the step that is blocked, and why. `Save removal` keeps the connection and
-//! its steps with the removal (`ailuros.removals/2`), `Load removal` brings them back.
-//!
-//! The bench envelope comes first; a board joins once 11 has made one, and the Board editor opens
-//! it here with [`open_beside_board`].
-//!
-//! **The definition.** Occurrences, mates and limits are journalled in `assembly/scene.json` as
-//! the assembly definition; everything else is derived from it. `Make subassembly` makes the
-//! `Subassembly occurrences` one rigid design `subassembly:<Subassembly name>` without moving
-//! them ([`model::make_subassembly`]); `Add occurrence` places it again, and one nests inside
-//! another. `Pick as` takes a face, an axis (the picked face's nearest edge, or over a board's
-//! drilled hole that hole's axis) or a frame (the occurrence's origin), so a `fixed`, `hinge` (revolute) or `sliding` (prismatic) mate joins
-//! faces, edges or origins. `Freedoms` says what the mates leave each occurrence and the Kutzbach
-//! count; a loop that does not close is refused naming every mate around it. `Solved poses` are
-//! where the definition places each occurrence, every joint at zero, and `Export assembly STEP`
-//! derives them as STEP AP242 placements in `assembly/assembly.stp` ([`step`]). `Explode view`
-//! draws the occurrences carried apart; the definition, its solve and the STEP never see it.
-//!
-//! Below it, **Connector clearance** ([`clearance`]) measures the board's plug against the housing
-//! opening in `mechanical/opening.json`, reading the plug's x from the PCB each time.
-
 mod boards;
 mod insertion;
 pub(super) mod clearance;
@@ -97,9 +29,7 @@ use self::model::{Design, Member, Pick, PickMode, Removal, Travel, WorldBox};
 use self::picture::{Camera, H, Marks, W};
 use super::{Castle, Shared, apply_edit, caption, group, value};
 
-/// How far a press may move and still pick, pixels.
 const STILL_PX: f64 = 2.0;
-/// A revolute joint's drag, degrees a pixel.
 const DEG_PER_PX: f64 = 0.5;
 
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
@@ -115,13 +45,11 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// A decimal typed in a field, or why it is none.
 fn decimal(what: &str, text: &str) -> Result<Decimal, String> {
     let t = text.trim().trim_end_matches("mm").trim_end_matches('°').trim();
     parse_decimal(t).ok_or_else(|| format!("{what} is {text:?}, not a decimal number"))
 }
 
-/// Three decimals typed `x, y, z`.
 fn triple(what: &str, text: &str) -> Result<[Decimal; 3], String> {
     let parts: Vec<&str> = text.split(',').collect();
     let [x, y, z] = parts.as_slice() else {
@@ -130,7 +58,6 @@ fn triple(what: &str, text: &str) -> Result<[Decimal; 3], String> {
     Ok([decimal(what, x)?, decimal(what, y)?, decimal(what, z)?])
 }
 
-/// A whole number typed in a field.
 fn number(what: &str, text: &str) -> Result<usize, String> {
     text.trim()
         .parse::<usize>()
@@ -139,7 +66,6 @@ fn number(what: &str, text: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("{what} is {text:?}, not a number from 1"))
 }
 
-/// One removal step as typed: a direction and a distance in millimetres.
 fn typed_step(along: &str, distance: &str) -> Result<removals::Step, String> {
     let step = removals::Step {
         along: triple("Removal along", along)?,
@@ -156,7 +82,6 @@ fn typed_step(along: &str, distance: &str) -> Result<removals::Step, String> {
     Ok(step)
 }
 
-/// The steps added so far, or the typed step alone when none was added.
 fn steps_of(
     added: &[removals::Step],
     along: &str,
@@ -169,25 +94,17 @@ fn steps_of(
     }
 }
 
-/// What the view keeps: never saved, never part of the design.
 struct State {
     spatial: bool,
     cameras: [Camera; 2],
-    /// The occurrences each camera was last fitted to: a change refits it.
     fitted: [Option<Vec<SlotId>>; 2],
     picks: Vec<Pick>,
     travel: Travel,
     drag_joint: bool,
-    /// The removal steps added so far, in order; none: `Check removal` takes the typed step.
     steps: Vec<removals::Step>,
-    /// The last removal, the turn and the travel it was checked at, and the mover at contact.
     removal: Option<(Removal, u64, Travel, Vec<WorldBox>)>,
-    /// The release steps added so far, in order.
     acts: Vec<removals::Act>,
-    /// The last release check and the turn it was made at.
     released: Option<(String, u64)>,
-    /// How far the exploded view carries each occurrence out, millimetres; 0: not exploded. The
-    /// view's alone: the design, its solve and the STEP export never see it.
     explode_mm: f64,
 }
 
@@ -221,7 +138,6 @@ impl State {
         &mut self.cameras[i]
     }
 
-    /// Frames every box when the occurrences changed since the camera was last fitted.
     fn fit(&mut self, boxes: &[WorldBox], members: &[Member]) {
         let i = self.index();
         let now: Vec<SlotId> = members.iter().map(|m| m.slot).collect();
@@ -235,7 +151,6 @@ impl State {
     }
 }
 
-/// The designs of the project at one turn, read once a turn.
 struct Designs {
     turn: (String, u64),
     found: Rc<Vec<(String, Result<Design, String>)>>,
@@ -261,8 +176,6 @@ impl Built {
     }
 }
 
-/// The assembly as it stands: its placement, its occurrences, every block where the joints'
-/// travel puts it, and the designs it is made of.
 struct Scene {
     placement: SlotId,
     members: Vec<Member>,
@@ -306,9 +219,6 @@ fn scene_of(
     })
 }
 
-/// Opens the project's board in the assembly beside the Board editor: adds an occurrence of it
-/// at the assembly's origin when there is none, as one guarded edit, and says which occurrence it
-/// is. The view frames the assembly again whenever its occurrences change.
 pub(crate) fn open_beside_board(w: &mut World, view: &Rc<Castle>) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open a project first.");
@@ -370,7 +280,6 @@ pub(crate) fn open_beside_board(w: &mut World, view: &Rc<Castle>) {
     }
 }
 
-/// The assembly's controls, its view and its readouts.
 pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, column, "Assembly");
     let state: Rc<RefCell<State>> = Rc::default();
@@ -1280,7 +1189,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     super::system::controls(w, column, view);
 }
 
-/// `Make subassembly`: the typed occurrences become one rigid subassembly, as one guarded edit.
 fn nesting(
     w: &mut World,
     section: NodeIdx,
@@ -1342,7 +1250,6 @@ fn nesting(
     });
 }
 
-/// What `assembly/assembly.stp` holds and whether it is the definition's as it stands now.
 fn step_text(session: &Session, project: &str) -> String {
     let doc = session.scene();
     let Ok(Some(placement)) = model::assembly(doc) else {
@@ -1368,8 +1275,6 @@ fn step_text(session: &Session, project: &str) -> String {
     }
 }
 
-/// `Export assembly STEP`: the placements derived from the definition, staged as
-/// `assembly/assembly.stp` with `assembly/scene.json` as its one input.
 fn export(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let v = view.clone();
@@ -1414,7 +1319,6 @@ fn export(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// `Explode view` and `Collapse view`: the view's exploded view, never the design's.
 fn explode(
     w: &mut World,
     section: NodeIdx,
@@ -1466,17 +1370,14 @@ fn explode(
     });
 }
 
-/// One press on the view: where, the camera then, whether it moved, and the joint it drags.
 struct Press {
     at: [f64; 2],
     camera: Camera,
     moved: bool,
     joint: Option<Result<(model::Joint, f64), String>>,
-    /// The limit that held the joint during the drag.
     held: Option<&'static str>,
 }
 
-/// The joint the `Joint` field names, or why none can be dragged.
 fn joint_under(w: &mut World, view: &Rc<Castle>, field: NodeIdx) -> Result<model::Joint, String> {
     let n = number("Joint", &look::field_text(w, field))?;
     let shared = view.shared(w).ok_or("open a project first")?;
@@ -1516,8 +1417,6 @@ fn marks_of(s: &State, turn: u64) -> Marks {
     marks
 }
 
-/// The session's selection among `boxes`, as the bench views and the sheet name it
-/// (`bench::assembly::assembly_marks`).
 fn selection_marks(
     shared: &Shared,
     turn: u64,
@@ -1698,7 +1597,6 @@ fn steps_text(steps: &[removals::Step]) -> String {
         .join(" · ")
 }
 
-/// A named field for a longer entry: a list.
 fn wide(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
     let column = look::column(w, row, 2.);
     caption(w, column, name);
@@ -1712,7 +1610,6 @@ fn wide(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
     )
 }
 
-/// The connection's fields.
 #[derive(Clone, Copy)]
 struct Connection {
     insertion: NodeIdx,
@@ -1724,7 +1621,6 @@ struct Connection {
     tools: NodeIdx,
 }
 
-/// The connection as typed.
 struct TypedConnection {
     insertion: String,
     play: String,
@@ -1735,7 +1631,6 @@ struct TypedConnection {
     tools: String,
 }
 
-/// Entries separated by `;`, trimmed, empty ones dropped.
 fn entries(text: &str) -> Vec<String> {
     text.split(';')
         .map(str::trim)
@@ -1758,7 +1653,6 @@ impl Connection {
         }
     }
 
-    /// Shows a saved connection in its fields.
     fn show(&self, w: &mut World, r: &removals::Release) {
         let v = |p: &[Decimal; 3]| format!("{}, {}, {}", p[0], p[1], p[2]);
         w.set_field_text(self.insertion, &v(&r.insertion));
@@ -1778,7 +1672,6 @@ impl Connection {
 }
 
 impl TypedConnection {
-    /// The connection the fields state, with `steps`; malformed entries refused by name.
     fn release(&self, steps: Vec<removals::Act>) -> Result<removals::Release, String> {
         let mut fasteners = Vec::new();
         for e in entries(&self.fasteners) {
@@ -1824,8 +1717,6 @@ impl TypedConnection {
     }
 }
 
-/// One release step as typed: act, target, at, along, distance and finger size. `plug` finds the
-/// slot of a plug's occurrence number.
 fn typed_act(
     typed: &[String; 6],
     plug: &dyn Fn(usize) -> Result<Vec<SlotId>, String>,

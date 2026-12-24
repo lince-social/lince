@@ -1,43 +1,16 @@
-//! Mutable tables: one copy each, updated by staged copies (design: `04c` C2.1, C2.3).
-//!
-//! ```text
-//! write(table, slot, value):  table.shadow[slot] = value; table.dirty.add(slot)      // Stage, any time
-//! flush(table, frame):        for r in table.dirty: p = staging.alloc(r.len · size);  // compose step 9
-//!                                 memcpy(p, &table.shadow[r]); copies.push(p → r)
-//!                             table.dirty.clear()
-//! record(frame):              one vkCmdCopyBuffer per table with its regions, before the first pass
-//! ```
-//!
-//! The shadow is the Stage's authority. Its changes reach the GPU buffer by staged copies, or —
-//! when the buffer is mapped (device-local and host-visible memory, as on an integrated GPU) and
-//! no submitted frame can read it — by writing them straight into the mapping before the frame is
-//! submitted ([`Table::flush_into`], render's DR-57: a deviation from invariant G3, which assumed a
-//! copy is cheap). Cost is O(changed bytes): at most eight regions per table per frame.
-//!
-//! The fallback named by the design, should a buffer copy prove too slow (`04d` §7 P0: "buffer
-//! copy > 0.1 ms → property ring"), replaces only [`Table::flush`] and the copy command: callers
-//! use `write`, `alloc`, `free` and `flush` and never see how the bytes reach the GPU.
-
 use crate::gpu::bindings::TableId;
 use crate::gpu::{CopyRegion, GpuResult, StagingSlice};
 use bytemuck::Pod;
 use std::collections::VecDeque;
 use std::ops::ControlFlow;
 
-/// At most this many disjoint dirty ranges per table.
 pub const MAX_DIRTY_RANGES: usize = 8;
-/// Ranges closer than this many slots are merged.
 pub const MERGE_GAP: u32 = 64;
 
-/// Up to eight disjoint, sorted slot ranges `[start, end)`.
-///
-/// Invariants: ranges are sorted by start; consecutive ranges are at least `MERGE_GAP` slots
-/// apart, except where the cap of eight forced the two closest to merge.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DirtyRanges {
     r: [(u32, u32); MAX_DIRTY_RANGES],
     n: usize,
-    /// Index of the range touched last: sequential writes extend it without a search.
     hint: usize,
 }
 
@@ -57,12 +30,10 @@ impl DirtyRanges {
         &self.r[..self.n]
     }
 
-    /// Total slots covered.
     pub fn slots(&self) -> u32 {
         self.ranges().iter().map(|(s, e)| e - s).sum()
     }
 
-    /// Marks one slot.
     #[inline]
     pub fn add(&mut self, slot: u32) {
         if self.n > 0 {
@@ -80,9 +51,6 @@ impl DirtyRanges {
         self.add_range(slot, slot + 1);
     }
 
-    /// A sequence of single writes in ascending order. At capacity the
-    /// first slot can force an early merge, so preserve that decision before
-    /// coalescing the rest. Extending an existing range cannot force a ninth.
     #[inline]
     fn add_sequence(&mut self, start: u32, end: u32) {
         if start < end {
@@ -93,7 +61,6 @@ impl DirtyRanges {
         }
     }
 
-    /// Marks `[a, b)`.
     pub fn add_range(&mut self, a: u32, b: u32) {
         if b <= a {
             return;
@@ -152,12 +119,9 @@ impl DirtyRanges {
     }
 }
 
-/// Where a flushed table's bytes go. The staging ring implements it; tests use a `Vec`.
 pub trait StagingSink {
-    /// Reserves `len` bytes of transient frame storage; returns their offset and the bytes.
     fn alloc_bytes(&mut self, len: u32, align: u32) -> GpuResult<(u32, &mut [u8])>;
 
-    /// Copies `data` into transient frame storage and returns its offset there.
     #[inline]
     fn push_bytes(&mut self, data: &[u8], align: u32) -> GpuResult<u32> {
         let (off, dst) = self.alloc_bytes(data.len() as u32, align)?;
@@ -173,7 +137,6 @@ impl StagingSink for StagingSlice<'_> {
     }
 }
 
-/// A `Vec`-backed sink for tests and components.
 #[derive(Debug, Default)]
 pub struct VecSink(pub Vec<u8>);
 
@@ -188,7 +151,6 @@ impl StagingSink for VecSink {
     }
 }
 
-/// Copy regions of one table for one frame.
 #[derive(Clone, Copy, Debug)]
 pub struct Regions {
     r: [CopyRegion; MAX_DIRTY_RANGES],
@@ -218,28 +180,20 @@ impl Regions {
     }
 }
 
-/// One mutable table.
 #[derive(Debug)]
 pub struct Table<T: Pod> {
     id: TableId,
-    /// CPU copy, the Stage's authority.
     shadow: Vec<T>,
     fill: T,
     dirty: DirtyRanges,
-    /// Slots below this are handed out by `alloc`; slots at or above it are addressed directly
-    /// by their owner (C2.3 "Inner and clip slots": the fixed boundary).
     alloc_limit: u32,
-    /// First slot `alloc` may hand out (slot 0 is "none" in some tables).
     alloc_base: u32,
     next: u32,
     free: Vec<u32>,
-    /// Freed slots, reusable once the frame with that serial has completed (invariant G5).
     retire: VecDeque<(u64, u32)>,
 }
 
 impl<T: Pod> Table<T> {
-    /// `fill` is the value of never-written slots. `alloc` hands out slots in
-    /// `[alloc_base, alloc_limit)`.
     pub fn new(id: TableId, fill: T, alloc_base: u32, alloc_limit: u32) -> Self {
         Table {
             id,
@@ -258,7 +212,6 @@ impl<T: Pod> Table<T> {
         self.id
     }
 
-    /// Number of slots the shadow holds (highest written slot + 1).
     #[inline]
     pub fn len(&self) -> u32 {
         self.shadow.len() as u32
@@ -269,24 +222,20 @@ impl<T: Pod> Table<T> {
         self.shadow.is_empty()
     }
 
-    /// Bytes the GPU buffer must hold.
     pub fn required_bytes(&self) -> u64 {
         self.shadow.len() as u64 * size_of::<T>() as u64
     }
 
-    /// Reads the shadow. Never-written slots read as the fill value.
     #[inline]
     pub fn get(&self, slot: u32) -> T {
         self.shadow.get(slot as usize).copied().unwrap_or(self.fill)
     }
 
-    /// Reserves shadow capacity so that writes up to `slots` do not reallocate.
     pub fn reserve(&mut self, slots: u32) {
         self.shadow
             .reserve((slots as usize).saturating_sub(self.shadow.len()));
     }
 
-    /// `table.shadow[slot] = value; table.dirty.add(slot)`.
     #[inline]
     pub fn write(&mut self, slot: u32, value: T) {
         let i = slot as usize;
@@ -299,10 +248,6 @@ impl<T: Pod> Table<T> {
         self.dirty.add(slot);
     }
 
-    /// Update a contiguous run in place. The callback writes a slot only when
-    /// returning Continue(true). Skips keep their previous contents and dirty
-    /// state. Stop before the first break or absent slot.
-    /// Returns the number of consumed slots and the number actually written.
     #[inline(always)]
     pub(crate) fn update_run(
         &mut self,
@@ -332,7 +277,6 @@ impl<T: Pod> Table<T> {
         ((at - first) as usize, changed)
     }
 
-    /// Takes a free slot from the Stage's region.
     pub fn alloc(&mut self) -> Option<u32> {
         if let Some(s) = self.free.pop() {
             return Some(s);
@@ -344,12 +288,10 @@ impl<T: Pod> Table<T> {
         None
     }
 
-    /// Frees a slot. `last_frame` is the serial of the newest frame that may still read it.
     pub fn free(&mut self, slot: u32, last_frame: u64) {
         self.retire.push_back((last_frame, slot));
     }
 
-    /// Every frame up to `completed` has finished: its freed slots become reusable.
     pub fn reclaim(&mut self, completed: u64) {
         while let Some(&(serial, slot)) = self.retire.front() {
             if serial > completed {
@@ -362,7 +304,6 @@ impl<T: Pod> Table<T> {
         }
     }
 
-    /// After the GPU buffer was replaced: everything must be copied again.
     pub fn mark_all_dirty(&mut self) {
         self.dirty.clear();
         self.dirty.add_range(0, self.shadow.len() as u32);
@@ -372,10 +313,6 @@ impl<T: Pod> Table<T> {
         &self.dirty
     }
 
-    /// Writes every dirty range straight into the table's own memory `dst` (its whole buffer, at
-    /// least [`Table::required_bytes`] long) and returns the slots written: the path of a table
-    /// whose buffer is mapped while no submitted frame can read it (render's DR-57). O(changed
-    /// bytes). `None`, with nothing written, when `dst` is too short.
     pub fn flush_into(&mut self, dst: &mut [u8]) -> Option<u32> {
         let size = size_of::<T>();
         if dst.len() < self.shadow.len() * size {
@@ -391,12 +328,6 @@ impl<T: Pod> Table<T> {
         Some(slots)
     }
 
-    /// Writes the whole table into its own memory `dst` (its whole buffer, just made or never
-    /// written): the shadow, then the fill value in every slot past it. A buffer's new memory
-    /// holds whatever it held before, and the shaders read slots past the last one written (a
-    /// font instance's exact cell in a context that has not prepared it yet), so they must read
-    /// the fill value there, never stale bytes. Returns the slots written; `None`, with nothing
-    /// written, when `dst` is shorter than the shadow.
     pub fn flush_whole_into(&mut self, dst: &mut [u8]) -> Option<u32> {
         let size = size_of::<T>();
         let len = self.shadow.len() * size;
@@ -412,8 +343,6 @@ impl<T: Pod> Table<T> {
         Some(slots as u32)
     }
 
-    /// [`Table::flush_whole_into`] by a staged copy: the shadow and the fill value up to `bytes`,
-    /// the size of the table's buffer, as one region.
     pub fn flush_whole(&mut self, sink: &mut impl StagingSink, bytes: u64) -> GpuResult<Regions> {
         let size = size_of::<T>();
         let slots = (bytes as usize / size).max(self.shadow.len());
@@ -436,7 +365,6 @@ impl<T: Pod> Table<T> {
         Ok(out)
     }
 
-    /// Stages every dirty range and returns the copy regions for this frame. O(changed bytes).
     pub fn flush(&mut self, sink: &mut impl StagingSink) -> GpuResult<Regions> {
         let mut out = Regions::default();
         let size = size_of::<T>();

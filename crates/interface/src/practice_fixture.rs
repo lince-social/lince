@@ -1,34 +1,9 @@
-//! What a lesson's sample Cell holds before its first step, beyond the two sample Records: the
-//! prepared second party of the old `instinct/practice/community.rs` and
-//! `instinct/practice/commitments.rs`.
-//!
-//! [`prepare`] is called once, when a sample Cell is created (`Server::open` of `practice.rs`),
-//! with the lesson's subject. By subject it prepares, with the engine's own calls:
-//! - the sample's Organ identity ("Practice personal Organ"), for every subject below;
-//! - a second Cell, the **peer** ("Practice shared Organ"), in `peer/` inside the sample's
-//!   directory, with its own engine, identity and loopback endpoint, for the lessons about other
-//!   Organs: reachable by its pairing code, already a contact where the lesson starts after
-//!   pairing, with a shared Record, saved outgoing mail and a published announcement where the
-//!   lesson needs them;
-//! - a giver, a receiver, their signing keys and a transfer between them, agreed by the receiver;
-//! - the sample user of the access lesson, the conflicting Record of the import lesson, the note
-//!   and selection of the folder-sync lesson, the files of the file-copy lesson.
-//!
-//! Nothing is handed back to hold: the peer and the local services stop by themselves when the
-//! sample Cell's database is closed, and `peer/` is removed with the sample's directory. A kept
-//! sample that is opened again has no running peer.
-//!
-//! The values a lesson asks the user to type (the peer's Organ UID, its pairing code, the shared
-//! Record, the discovery service) are written into one Record of the sample Cell, "Practice shared
-//! Organ: what to enter".
 use engine::actions::Action;
 use serde_json::{Value, json};
 use std::{future::Future, path::Path, pin::Pin, sync::Arc, time::Duration};
 
-/// The peer Cell's directory, inside the sample's.
 const PEER: &str = "peer";
 
-/// Subjects whose sample gets the prepared identity (the old `community::subjects`).
 fn prepares(subject: &str) -> bool {
     matches!(
         subject,
@@ -50,8 +25,6 @@ fn prepares(subject: &str) -> bool {
     )
 }
 
-/// Subjects whose sample gets the peer Cell, both served on loopback. Another Organ is reached
-/// only through its endpoint, so the peer is opened where it can be reached and nowhere else.
 fn has_peer(subject: &str) -> bool {
     matches!(
         subject,
@@ -67,13 +40,10 @@ fn has_peer(subject: &str) -> bool {
     )
 }
 
-/// Subjects that start with the peer already a contact, in both directions ("contacts" leaves the
-/// pairing to the user; "devices" needs none).
 fn paired(subject: &str) -> bool {
     shares(subject) || subject == "learn-organ"
 }
 
-/// Subjects that start with a Record selected for sharing with the peer.
 fn shares(subject: &str) -> bool {
     matches!(
         subject,
@@ -92,7 +62,6 @@ async fn act(
     runtime.engine.act(action, None).await.map_err(text)
 }
 
-/// The uid an action created, or `missing`.
 async fn create(
     runtime: &cell::CellRuntime,
     action: Action,
@@ -104,7 +73,6 @@ async fn create(
         .ok_or_else(|| missing.to_owned())
 }
 
-/// A task that is stopped when its owner is dropped.
 struct Worker(tokio::task::JoinHandle<()>);
 
 impl Drop for Worker {
@@ -113,8 +81,6 @@ impl Drop for Worker {
     }
 }
 
-/// What runs beside the sample Cell: the local services of both Cells and the peer Cell. Dropping
-/// it stops the services and closes the peer.
 #[derive(Default)]
 struct Second {
     workers: Vec<Worker>,
@@ -140,11 +106,6 @@ async fn close(runtime: cell::CellRuntime) {
     runtime.store.pool.close().await;
 }
 
-/// Prepares the sample Cell `sample`, just created in `directory`, for the lesson `subject`.
-/// Answers the uids of the prepared Records, to be listed with the sample's own
-/// (`Manifest::records`). A subject with nothing to prepare answers at once with none.
-///
-/// At most 30 s. On failure everything started here is stopped; the caller discards the sample.
 pub async fn prepare(
     sample: &cell::CellRuntime,
     directory: &Path,
@@ -161,8 +122,6 @@ pub async fn prepare(
         .unwrap_or_else(|_| Err("Preparing the lesson's second party timed out.".into()))
 }
 
-/// The fresh practice Cell has one seeded conversation. Give it a suggestion
-/// directly, without sending anything to an agent or granting it access.
 async fn fiote_proposal(sample: &cell::CellRuntime) -> Result<Vec<String>, String> {
     use cell::{FioteRequest, FioteService};
     let host = sample
@@ -248,7 +207,6 @@ async fn build(
     Ok(records)
 }
 
-/// The Cell's Organ gets its keys, a current roster and a name. Answers the Organ's uid.
 async fn identity(runtime: &cell::CellRuntime, path: &Path, name: &str) -> Result<String, String> {
     let engine = &runtime.engine;
     let organ = store::organs::local(&engine.store.pool)
@@ -273,7 +231,6 @@ async fn identity(runtime: &cell::CellRuntime, path: &Path, name: &str) -> Resul
     Ok(organ.uid)
 }
 
-/// A new Cell in `path`, as a sample Cell is opened but without an assistant.
 async fn open(path: &Path) -> Result<cell::CellRuntime, String> {
     let engine = engine::Engine::open(&format!("sqlite://{}", path.join("cell.db").display()))
         .await
@@ -300,8 +257,6 @@ async fn open(path: &Path) -> Result<cell::CellRuntime, String> {
     })
 }
 
-/// The Cell answers on a loopback endpoint of its own, accepts Organs it does not know yet and
-/// announces itself to nobody.
 async fn serve(runtime: &cell::CellRuntime, path: &Path) -> Result<Worker, String> {
     let worker = Worker(
         runtime
@@ -332,8 +287,6 @@ async fn wire_of(
         .ok_or_else(|| missing.to_owned())
 }
 
-/// The peer Cell and what the lesson needs of it. The peer and the services are given to `second`
-/// as soon as they exist, so that a failure further down stops them.
 async fn second_party(
     sample: &cell::CellRuntime,
     directory: &Path,
@@ -465,8 +418,6 @@ async fn second_party(
     Ok(())
 }
 
-/// One note of the sample is selected for sharing with the peer; the feed itself is left off for
-/// the user to turn on, and the peer accepts what the sample sends. Answers the note's uid.
 async fn share(
     sample: &cell::CellRuntime,
     peer: &cell::CellRuntime,
@@ -533,8 +484,6 @@ async fn share(
     Ok(record)
 }
 
-/// The peer's own directory and mailbox service, asked in process: while the peer publishes its
-/// announcement to itself, nothing has to cross its endpoint.
 struct LocalService {
     engine: Arc<engine::Engine>,
     endpoint: String,
@@ -570,9 +519,6 @@ impl engine::social::Network for LocalService {
     }
 }
 
-/// The peer runs a directory and a mailbox, publishes one announcement on it ("Practice bicycle
-/// help"), and the sample saves that service as a place to search. `endpoint` is the peer's
-/// endpoint, `source` the sample's.
 async fn announce(
     sample: &cell::CellRuntime,
     peer: &cell::CellRuntime,
@@ -682,8 +628,6 @@ async fn publish(peer: &cell::CellRuntime) -> Result<(), String> {
     Ok(())
 }
 
-/// A Role that may read Records, a user with it, and one Record that user may see. Answers the
-/// Record's uid.
 async fn access(sample: &cell::CellRuntime) -> Result<String, String> {
     create(
         sample,
@@ -738,10 +682,6 @@ async fn access(sample: &cell::CellRuntime) -> Result<String, String> {
     Ok(record)
 }
 
-/// A giver and a receiver with their signing keys (`practice-giver.key`, `practice-receiver.key`
-/// in `path`), ten "Practice tokens", and the giver's proposal to donate one, which the receiver
-/// accepted, checked and agreed to. The Cell is left signing as the giver. With `automation`, a
-/// Rule that publishes the proposal. Answers the transfer, the giver, the stock and the Rule.
 async fn transfer(
     sample: &cell::CellRuntime,
     path: &Path,
@@ -880,7 +820,6 @@ async fn transfer(
     Ok(records)
 }
 
-/// The transfer's revision, as the next change of it must name.
 async fn revision(sample: &cell::CellRuntime, proposal: &str) -> Result<u64, String> {
     let row = store::transfers::get(&sample.store.pool, proposal)
         .await
@@ -889,8 +828,6 @@ async fn revision(sample: &cell::CellRuntime, proposal: &str) -> Result<u64, Str
     u64::try_from(row.revision).map_err(text)
 }
 
-/// The note the folder-sync lesson exports, the saved selection that holds only that note, and
-/// the folder `record-files` in `path` to export into. Answers the note and the selection.
 async fn disk(sample: &cell::CellRuntime, path: &Path) -> Result<Vec<String>, String> {
     let record = create(
         sample,

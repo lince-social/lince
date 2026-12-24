@@ -1,4 +1,3 @@
-//! Named, temperature-sensitive filter instances behind explicit electrical terminals.
 use crate::dialect::{PassiveModel, Profile, Provenance};
 use lince_network_solver::{Element, Model, groups};
 
@@ -39,8 +38,6 @@ pub struct Sample {
     pub sense_v: [f64; 2],
     pub reference_v: f64,
 }
-/// Two instances share the stimulus and return but never a storage node. At each edge
-/// the old plateau ends first, preserving capacitor voltage across source edits.
 pub fn replay(p: Parameters, terminals: &[&str], duty_percent: u8) -> Result<Vec<Sample>, String> {
     let source = p.netlist()?;
     let model = PassiveModel::parse(

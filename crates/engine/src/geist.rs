@@ -1,5 +1,3 @@
-//! The engine knows the portable requests and locally attached clients. The
-//! running Cell installs a supervisor. No model provider is linked here.
 use crate::{Engine, EngineError};
 mod declaration;
 use async_trait::async_trait;
@@ -25,8 +23,6 @@ pub trait Host: Send + Sync {
     ) -> Result<Value, String>;
 }
 
-/// A UI or plugin supplies a bounded mailbox here. A Check may report a
-/// required confirmation. Only Apply and Release may change owner state.
 #[derive(Clone, Debug)]
 pub enum Intent {
     Describe(Option<String>),
@@ -63,16 +59,12 @@ pub struct Registry {
     owners: Arc<Owners>,
 }
 
-/// Drop the lease when closing this client. Outstanding requests keep their
-/// old sender and cannot be redirected to a new incarnation.
 pub struct Lease {
     owners: Weak<Owners>,
     key: String,
     instance: String,
 }
 
-/// Not serializable. Only the owner holding the current registry lease can
-/// establish a channel, and dropping the lease also revokes queued events.
 #[derive(Clone)]
 pub struct Emitter {
     owners: Weak<Owners>,
@@ -87,11 +79,8 @@ pub struct NativeEvent {
     pub name: String,
     pub payload: Value,
     pub occurrence: String,
-    /// The subscription must predate capture on this process. Wall clock
-    /// adjustments or two enabled epochs in one millisecond are immaterial.
     pub captured: std::time::Instant,
     pub at_ms: i64,
-    /// Optional owner-supplied upper bound, in the Cell clock.
     pub expires_at_ms: Option<i64>,
 }
 
@@ -99,8 +88,6 @@ tokio::task_local! {
     static HELD_PRESS: String;
 }
 
-/// Ambient only during dispatch from a native press. It is never a
-/// serialized request field or inherited by a new task.
 pub fn current_press() -> Option<String> {
     HELD_PRESS.try_with(Clone::clone).ok()
 }
@@ -227,8 +214,6 @@ impl Registry {
             .ok_or_else(|| format!("Unavailable owner {key}"))
     }
 
-    /// Snapshot a live identity and its handler under the same lock. Even a
-    /// reattached copy of the very same Arc must not inherit pending work.
     pub fn attachment(&self, key: &str) -> Result<(String, Arc<dyn Owner>), String> {
         self.owners
             .read()
@@ -247,8 +232,6 @@ impl Engine {
             .map_err(|_| "Geist already installed".to_owned())
     }
 
-    /// Actor None belongs to the trusted local operator. Remote surfaces
-    /// supply the authenticated user, never an identity from the request.
     pub async fn geist(&self, actor: Option<&str>, request: Request) -> Result<Value, EngineError> {
         if matches!(&request, Request::RegisterOwner { .. } | Request::WithdrawOwner { .. })
             && (actor.is_some() || crate::operation_origin::is_fiote())
@@ -319,8 +302,6 @@ impl Engine {
 }
 
 impl crate::actions::Action {
-    /// The operator can review proposed changes. Executing one under the
-    /// assistant's ambient login would allow it to grant itself more access.
     pub(crate) fn changes_operator_grants(&self) -> bool {
         matches!(
             self,
@@ -356,8 +337,6 @@ impl crate::actions::Action {
         Engine::generic_write_permission(self)
     }
 
-    /// New operations remain available for proposals. Automatic application
-    /// also requires a bounded local effect or an explicit owner policy.
     pub fn requires_behavior_review(&self) -> bool {
         if self.observes_state() {
             return false;

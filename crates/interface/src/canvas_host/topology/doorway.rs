@@ -1,4 +1,3 @@
-//! A three-piece projection of a shared rectangular boundary into the existing Room wall proxies.
 use super::*;
 use nucleus::canvas::room::opening::Opening;
 const RECIPE: &str = "room.doorway.boundary";
@@ -61,11 +60,6 @@ pub(super) fn boundary(s: &Scene, p: &Placement) -> Option<Boundary> {
         _ => None,
     }
 }
-/// Whether wall `wall` is the same doorway in `then` (the view an opening was made from) as in
-/// `now`: its size, its opening and its members. The rest of its placement is not asked: the
-/// opening's pieces are worked out from the wall as it is now, so a wall saved again meanwhile
-/// with the same shape (an Area of influence moving what it reaches, its rest saved as no user
-/// action) leaves the opening the person shaped as true as before.
 pub(super) fn unchanged(then: &Scene, now: &Scene, wall: Pid) -> bool {
     let shape = |s: &Scene| s.placements.get(&wall).and_then(|p| boundary(s, p));
     shape(then).is_some_and(|b| Some(b) == shape(now))

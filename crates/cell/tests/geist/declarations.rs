@@ -1,6 +1,3 @@
-//! Introduce a component after the Cell starts. The only implementation of
-//! the write lives here. The button, Rule and external model know only its
-//! declaration, address and installation grant.
 use super::{enable,host,outcome,record,request};
 use engine::geist::{Intent,Owner};
 use nucleus::geist::graph::Graph;

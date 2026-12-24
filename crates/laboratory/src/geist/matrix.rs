@@ -1,6 +1,3 @@
-//! Measurement index for retained worker captures. A successful scalar comparison applies
-//! only to that trial. It cannot attest a native interaction, a target scene or a device.
-//! Digests refer to canonical JSON. Keep the original capture to reproduce a failing case.
 use super::fingerprint;
 
 use serde::{Deserialize, Serialize};
@@ -54,7 +51,6 @@ pub struct Coverage {
     pub reference: String,
     pub passing_measurements: usize,
     pub failing_measurements: usize,
-    /// One explicit open requirement plus any unavailable measurements.
     pub unmeasured: usize,
     pub native: Verdict,
     pub target_scene: Verdict,
@@ -83,7 +79,6 @@ pub struct Trial {
     pub trace_bytes: u64,
     pub trace_digest: Digest,
     pub reported_feasible: bool,
-    /// Equal evidence on a previous invocation of the same task. This is not a cold replay.
     pub repeated_trace: Option<bool>,
     pub measurements: Vec<Measurement>,
 }
@@ -374,8 +369,6 @@ impl Matrix {
         Ok(bytes)
     }
 
-    /// Bind the final row to the retained capture even if a valid matrix was
-    /// accidentally copied from a sibling branch. Earlier entries remain summaries.
     pub fn validate_latest(&self, capture: &Capture) -> Result<(), String> {
         let last = self.trials.last().ok_or("Missing trial measurement")?;
         let mut generated = Self::new(&self.implementation_revision);
@@ -2240,8 +2233,6 @@ impl Rows {
 }
 
 impl Matrix {
-    /// Validate aggregate counts and the declared numeric verdicts on reopen.
-    /// Evidence itself must still be replayed from the corresponding retained input.
     pub fn reopen(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > LIMIT {
             return Err("Measurement index exceeds limit".into());

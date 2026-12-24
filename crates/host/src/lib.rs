@@ -1,5 +1,3 @@
-//! Shared desktop contracts, presentation geometry, and host services.
-
 use std::{fmt, sync::Arc};
 
 mod bridge;
@@ -46,7 +44,6 @@ pub use deadline::WakeDeadline;
 
 #[cfg_attr(feature = "ui", derive(bevy_ecs::prelude::Resource))]
 #[derive(Clone)]
-/// Shared callback that wakes the presentation loop.
 pub struct WakeSignal(Arc<dyn Fn() + Send + Sync>);
 
 impl fmt::Debug for WakeSignal {
@@ -56,25 +53,21 @@ impl fmt::Debug for WakeSignal {
 }
 
 impl WakeSignal {
-    /// Wraps a callback that can be signaled from other threads.
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         Self(Arc::new(wake))
     }
 
-    /// Invokes the callback on the current thread.
     pub fn ring(&self) {
         (self.0)();
     }
 
     #[cfg(feature = "measure")]
-    /// Records the wake reason before invoking the callback.
     pub fn ring_reason(&self, reason: performance::Count) {
         performance::count(reason);
         self.ring();
     }
 
     #[cfg(feature = "wake-timer")]
-    /// Schedules a wake when called within a Tokio runtime.
     pub fn after(&self, delay: std::time::Duration) {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             #[cfg(feature = "measure")]

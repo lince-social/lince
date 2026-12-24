@@ -1,12 +1,7 @@
-//! Named arguments for the canvas owners. The placement worker resolves
-//! stable IDs against the journal and applies the same operations as the
-//! editors. A drawing is one complete gesture, with no ambient pointer state.
 use super::*;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-/// Desktop grants bind the exact subject independently of action arguments.
-/// A board, workspace or editor grant cannot authorize global history.
 pub(crate) const HISTORY:&str="global-scene-history";
 
 #[derive(Clone,Deserialize,JsonSchema)]

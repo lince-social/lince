@@ -1,29 +1,3 @@
-//! F5: user effects on the Stage (`04c` C8; the 3D workstream's DW-28, on render's DR-80 slices).
-//!
-//! ```text
-//! show_effect(view, item, source)            a program asked of the `world-effects` worker: the
-//!                                            World's check and tile program (W-76, W-77), then
-//!                                            its pipeline — never on the Stage thread; the
-//!                                            view's ring of two images asked of it too
-//! each compose of the view (effects_frame)   demand (the row in view), the image's size (the
-//!                                            item's box at the view's scale × the resolution
-//!                                            step), a new ring once a new size is steady
-//! after each frame's submission              at most ONE slice in flight: tiles in order of
-//! (effect_slice_after_frame), or alone at    visible area × age while the slice's worst case
-//! a turn when no latch is due within 3 ms    stays ≤ 2 ms and within the room before every
-//!                                            output's next frame (never delaying one), its
-//!                                            estimate within the budget (25 % of the period)
-//! the slice completes (slice_done)           its GPU time teaches the program's ns a pixel; an
-//!                                            image whose last tile it drew swaps in: the surface
-//!                                            slot names it, the item is damaged
-//! output pass                                a Surface prim at the item's row samples the front
-//!                                            image (flat views, and faces in 3D)
-//! ```
-//!
-//! A program that never reads its time draws one image (and again for a new size or program): no
-//! work at rest. A view whose images keep taking more than two slices goes down in resolution
-//! (1 → 0.75 → 0.5 → 0.35), then in rate (60 → 30 → 15 Hz).
-
 use super::Spatial;
 use crate::geom::Rect;
 use crate::gpu::frame::SliceTicket;
@@ -48,57 +22,36 @@ use lince_world::effect::{
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
-/// Effects shown inside an item, in an image slot of Content's (render's DR-94; gated).
 mod embedded;
 pub use embedded::EmbeddedCounters;
-/// Effects drawn small for a projector and copied out for the CPU (render's DR-114; gated).
 pub(crate) mod readback;
 
-/// The share of each output period all effects together may take on the GPU (`04c` C8).
 const BUDGET_SHARE: f64 = 0.25;
-/// A slice goes alone, not after a frame, only when no output's latch is due within this.
 const ALONE_GAP_NS: Ns = 3_000_000;
-/// A slice that found no room before an output's next frame is tried again this much later, twice
-/// as late each time it finds none again (at most 16 times: 64 ms), as soon as one goes.
 const ROOM_RETRY_NS: Ns = 4_000_000;
-/// Tiles one slice records at most (the slice's CPU side).
 const MAX_TILES: usize = 64;
-/// An image's side, px: at least; at most in a flat view and on a face in 3D; its area at most.
 const SIDE_MIN: u32 = 16;
 const SIDE_MAX_FLAT: u32 = 2048;
 const SIDE_MAX_FACE: u32 = 1024;
 const IMAGE_PX_MAX: f64 = (4u64 << 20) as f64;
-/// A ring is made again for a size this far from its own, once that size has held this long.
 const RESIZE_RATIO: f32 = 1.25;
 const STEADY_NS: Ns = 150_000_000;
-/// The resolution steps and rates a view goes down through (`04c` C8).
 const RES_STEPS: [f32; 4] = [1.0, 0.75, 0.5, 0.35];
 const HZ_STEPS: [f32; 3] = [60.0, 30.0, 15.0];
-/// Images in a row that took one slice each before a view goes one step back up.
 const RECOVER_IMAGES: u32 = 120;
-/// An albedo effect's image side before the resolution step (DW-31).
 const MATERIAL_SIDE: u32 = 512;
-/// `shade`'s time wraps at this many seconds (an `f32`: 0.24 ms steps at the top).
 const T_WRAP_S: f64 = 3600.0;
 
-/// Whether effect slices are logged (`LINCE_STAGE_EFFECT_LOG=1`; measurements only).
 fn effect_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_EFFECT_LOG").is_ok_and(|v| v == "1"))
 }
 
-/// Whether a slice must fit the room before every output's next frame (`LINCE_STAGE_EFFECT_ROOM=off`:
-/// only its 2 ms bound, for a device too slow for its own frames — lavapipe, so that every path
-/// still runs under validation — and for before-and-after runs).
 fn room_rule() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_EFFECT_ROOM").map_or(true, |v| v != "off"))
 }
 
-/// What a slice's parts cost at most on this device at its lowest clock (DW-27, DW-28): its
-/// calibration (`TileCost::INTEL_TGL_GT2`), `LINCE_STAGE_EFFECT_COST=<ns an operation>,<ns a
-/// pixel>,<ns a tile>,<ns an image>,<a tile's least pixels>` for measurements, or the World's
-/// conservative stand-in.
 fn device_cost(gpu: Option<&Gpu>) -> TileCost {
     if let Ok(v) = std::env::var("LINCE_STAGE_EFFECT_COST") {
         let f: Vec<f64> = v
@@ -126,71 +79,48 @@ fn device_cost(gpu: Option<&Gpu>) -> TileCost {
     }
 }
 
-/// How often an effect view's image is drawn again (`04c` C8).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cadence {
-    /// For each frame of its output, as fast as slices allow.
     EveryFrame,
-    /// At most this many images a second.
     Hz(f32),
-    /// Once (and again for a new size or program).
     Frozen,
 }
 
-/// What an effect view tells whoever showed it (tests, measurements, the editor's diagnostics).
 #[derive(Debug, Default)]
 pub struct EffectStats {
-    /// The shown program's state: 0 checking, 1 ready, 2 failed (diagnostics below), 3 this device
-    /// runs no slices.
     pub state: AtomicU32,
-    /// The last check's findings (an edited program that failed while the shown one keeps running).
     pub diagnostics: Mutex<Vec<Diagnostic>>,
     pub ops_bound: AtomicU32,
-    /// 1 when the program reads its time (its images change), 0 when it draws one image.
     pub animated: AtomicU32,
-    /// Images swapped in, slices that drew its tiles, tiles drawn.
     pub images: AtomicU64,
     pub slices: AtomicU64,
     pub tiles: AtomicU64,
-    /// GPU ns of its tiles (the slices' measured time, shared by estimate), in all.
     pub gpu_ns: AtomicU64,
-    /// The ring's size, `w | h << 32`; the resolution step in per cent; the rate in Hz (0: every
-    /// frame, `u32::MAX`: once).
     pub size: AtomicU64,
     pub res_pct: AtomicU32,
     pub hz: AtomicU32,
-    /// The last image: from its first slice to its swap, ns.
     pub last_image_ns: AtomicU64,
 }
 
-/// What the effects have done, across the Stage (`WorldCtl::Effects`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EffectsProbe {
     pub views: usize,
     pub programs: usize,
-    /// Slices submitted: after a frame, alone.
     pub after_frame: u64,
     pub alone: u64,
-    /// Slice decisions that drew nothing: the budget spent, no room before a frame, no frame slot.
     pub skipped_budget: u64,
     pub skipped_room: u64,
     pub skipped_slot: u64,
-    /// The largest worst case of a slice, and its largest and total measured GPU time, ns; the
-    /// estimates' total; slices that took longer than their worst case (the calibration is wrong
-    /// for this device or clock: the bound did not hold).
     pub worst_ns_max: u64,
     pub gpu_ns_max: u64,
     pub gpu_ns_sum: u64,
     pub est_ns_sum: u64,
     pub over_worst: u64,
-    /// Programs checked and made on the worker, the longest; rings made, the longest.
     pub compiles: u64,
     pub compile_ns_max: u64,
     pub rings: u64,
     pub ring_ns_max: u64,
-    /// This device runs no slices (a GPU without the frames' timeline).
     pub unavailable: bool,
-    /// What a slice's parts cost at most, as the bound takes them (`TileCost`).
     pub ns_per_op: f64,
     pub ns_per_px: f64,
     pub ns_per_tile: f64,
@@ -198,35 +128,26 @@ pub struct EffectsProbe {
     pub min_px: f64,
 }
 
-/// A program and its state (`04c` C8 `EffectProgram`).
 struct Program {
     id: u64,
     hash: u64,
     mode: EffectMode,
     state: ProgramState,
-    /// GPU ns a pixel of its tiles took (follows a rise at once, a fall slowly); `None` before its
-    /// first slice: the estimate is then the worst case.
     ns_per_px: Option<f64>,
-    /// A mesh picture's recipe (the Stage's DR-117; gated: `mesh-motion`): its views' rings have a
-    /// depth image.
     mesh: bool,
 }
 
 enum ProgramState {
     Checking,
-    /// `pipe`: `None` on the null host (checked only).
     Ready {
         pipe: Option<Arc<EffectPipeline>>,
         ops_bound: u32,
         uses_time: bool,
     },
-    /// With its findings, for an effect shown with it later (shell's DS-83).
     Failed(Vec<Diagnostic>),
 }
 
-/// The image under way: started by the first slice that drew a tile of it.
 struct Work {
-    /// Into the ring that replaces the current one (a new size), not the current one.
     next_ring: bool,
     image: usize,
     program: u64,
@@ -235,54 +156,40 @@ struct Work {
     mode: EffectMode,
     side: u32,
     tiles: u32,
-    /// Tiles drawn by completed slices; tiles in the slice in flight after those.
     done: u32,
     pending: u32,
     t: f32,
-    /// The view's readings when the image started: every tile of one image reads the same.
     inputs: EffectInputs,
     since: Ns,
     slices: u32,
 }
 
-/// One effect shown on one placement in one view (`04c` C8 `EffectView`).
 pub(crate) struct EffectView {
     id: u64,
     pub(crate) view: u32,
     item: ItemId,
     row: Row,
     spatial: bool,
-    /// The last program that reached Ready (what is shown), and an edited one being checked (R33).
     program: Option<u64>,
     candidate: Option<u64>,
-    /// The Program's (effect, revision) for the program last given, until its check is reported
-    /// to Content (`UiEvent::EffectChecked`, shell's DS-83).
     report: Option<(u64, u64)>,
     cadence: Cadence,
     started: Ns,
     ring: Option<EffectRing>,
     next_ring: Option<EffectRing>,
-    /// A ring on its way: its ticket and size.
     ring_wait: Option<(u64, [u32; 2])>,
-    /// The image on screen.
     front: Option<usize>,
     work: Option<Work>,
-    /// An image is owed whatever the cadence: a new program or ring, or none yet.
     stale: bool,
     want: [u32; 2],
     want_since: Ns,
     res_step: usize,
     hz_step: usize,
-    /// A moving mesh picture's rate for the scale its last frame showed it at
-    /// (`lince_world::effect::mesh::moving_rate`, the Stage's DR-117): the CPU picture's, not the
-    /// display's. `None` for every other effect.
     rate: Option<f32>,
     skips: u32,
     good: u32,
     last_start: Ns,
     last_image: Ns,
-    /// A frame of its view has been composed since its last image swapped in: a moving effect
-    /// draws at most one image a frame (images no frame shows are GPU time for nothing).
     shown: bool,
     demand: bool,
     area: f64,
@@ -290,26 +197,14 @@ pub(crate) struct EffectView {
     prims: ArenaRange,
     prim_bounds: Rect,
     stats: Arc<EffectStats>,
-    /// Albedo (DW-31): the world and material slot whose texture this effect is, and the two world
-    /// texture slots reserved for its ring's images (each named once its image was first finished).
     material: Option<(usize, u16)>,
     slots: Option<[u32; 2]>,
-    /// An embedded preview (render's DR-94, `embedded`): the size, logical px, of the box inside
-    /// the item that shows it. Its `slot` is then an image slot of Content's, named by Content's
-    /// own `Image` prims, and it has no prim of the Stage's.
     embed: Option<[f32; 2]>,
-    /// The numeric readings its images are drawn with (render's DR-113; gated: `effect-inputs`):
-    /// what the last program text given for it carried, all missing otherwise. Read only by a
-    /// program whose `shade` takes them.
     inputs: EffectInputs,
-    /// A view no frame shows, drawn small and copied out for a projector (render's DR-114,
-    /// `readback`; gated): its key, its buffer and the pixels last read. Its `view` is
-    /// `u32::MAX`, it has no row, slot or prim, and it is in demand while it is asked for.
     readback: Option<readback::Readback>,
 }
 
 impl EffectView {
-    /// The readings its next image is drawn with: an image is owed when they changed.
     fn take_inputs(&mut self, inputs: EffectInputs) {
         if self.inputs != inputs {
             self.inputs = inputs;
@@ -329,24 +224,17 @@ impl EffectView {
     }
 }
 
-/// The slice in flight.
 struct InFlight {
     ticket: SliceTicket,
     est_ns: f64,
     worst_ns: f64,
-    /// The fixed parts of an image's draw and of a tile in it (`TileCost`).
     draw_ns: f64,
     tile_ns: f64,
-    /// Per view: its id, the tiles it drew, their pixels and estimate, its program.
     draws: Vec<(u64, u32, u64, f64, u64)>,
-    /// A slice that draws no tile and copies a readback view's finished image out instead
-    /// (render's DR-114, `readback`; gated): what it copies, for when it completes.
     copy: Option<readback::CopyOut>,
-    /// The pipelines it runs, kept until it completes.
     _pipes: Vec<Arc<EffectPipeline>>,
 }
 
-/// What the worker is asked to make.
 enum Job {
     Compile {
         program: u64,
@@ -359,11 +247,9 @@ enum Job {
         srgb: bool,
         depth: bool,
     },
-    /// The buffer a readback view's images of `size` are copied into (render's DR-114).
     ReadBuffer { ticket: u64, size: [u32; 2] },
 }
 
-/// What it made.
 enum Done {
     Compiled {
         program: u64,
@@ -397,8 +283,6 @@ impl Drop for Worker {
     }
 }
 
-/// The `world-effects` worker: programs checked and made into pipelines, rings made, one job at a
-/// time, never awaited. With no device (the null host) a program is checked only.
 fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) {
     while let Ok(job) = rx.recv() {
         let t0 = now_ns();
@@ -473,8 +357,6 @@ fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) 
     }
 }
 
-/// The share of the GPU effects may still take: 25 % of the period refilled as time passes, at
-/// most one period's worth held (`04c` C8 "budget").
 #[derive(Clone, Copy, Debug, Default)]
 struct Budget {
     tokens: f64,
@@ -496,20 +378,15 @@ impl Budget {
         self.at = now;
     }
 
-    /// The estimate a slice may have now: what is held; a full bucket lets one tile past it (a
-    /// slice dearer than a period's share, on a fast display, still runs once a period).
     fn room(&self, period: u64) -> (f64, bool) {
         (self.tokens.max(0.0), self.tokens >= Self::cap(period) - 1.0)
     }
 
-    /// When `need` is held again.
     fn ready_at(&self, need: f64) -> Ns {
         self.at + ((need - self.tokens).max(0.0) / BUDGET_SHARE).ceil() as Ns
     }
 }
 
-/// One candidate's work as the planner sees it: its next tile, its image's tiles, what a pixel
-/// costs at worst and by estimate.
 #[derive(Clone, Copy, Debug)]
 struct Want {
     view: usize,
@@ -519,29 +396,20 @@ struct Want {
     side: u32,
     worst_per_px: f64,
     est_per_px: f64,
-    /// A tile's own cost, and the image's in a slice (its start and finish, one rendering
-    /// instance), at worst (`TileCost`).
     tile_ns: f64,
     draw_ns: f64,
-    /// A tile counts as at least this many pixels at worst (`TileCost::min_px`).
     min_px: f64,
 }
 
-/// One slice's draws: per candidate, how many tiles from its next one, their pixels and estimate.
 #[derive(Debug, Default)]
 struct Packed {
     draws: Vec<(usize, u32, u64, f64)>,
     worst: f64,
     est: f64,
-    /// What stopped it first: the estimate's room (the budget) or the worst case's (2 ms or the
-    /// room before a frame).
     est_full: bool,
     worst_full: bool,
 }
 
-/// Tiles in candidate order while the slice's worst case stays within `worst_cap` and its
-/// estimate within `est_room` (the first tile within the estimate's room when `first_free`), at
-/// most [`MAX_TILES`]: `04c` C8 "build one slice".
 fn pack(wants: &[Want], worst_cap: f64, est_room: f64, first_free: bool) -> Packed {
     let mut p = Packed::default();
     let mut n = 0usize;
@@ -582,7 +450,6 @@ fn pack(wants: &[Want], worst_cap: f64, est_room: f64, first_free: bool) -> Pack
     p
 }
 
-/// The Stage's effects: views, programs, the worker, the slice in flight.
 #[derive(Default)]
 pub(crate) struct Effects {
     pub(crate) views: Vec<EffectView>,
@@ -594,12 +461,8 @@ pub(crate) struct Effects {
     budget: Budget,
     cost: Option<TileCost>,
     unavailable: bool,
-    /// Slice decisions in a row that found no room (the retry's backoff).
     room_misses: u32,
-    /// The mode of the next program asked for by its text (`program_for`), taken by it: set
-    /// around a volume effect's show (`super::volume`, render's DR-93); `None` is flat.
     pub(crate) next_mode: Option<EffectMode>,
-    /// The views that are readback views (render's DR-114): 0 with that path's gate closed.
     readback_views: u32,
     stats: EffectsProbe,
 }
@@ -614,7 +477,6 @@ impl Effects {
         self.next_id
     }
 
-    /// Sends the queued jobs, starting the worker at first use; its results wake the Stage.
     pub(crate) fn flush(&mut self, gpu: Option<&Gpu>, wake: &Arc<Wake>) {
         if self.queue.is_empty() {
             return;
@@ -644,13 +506,6 @@ impl Effects {
         }
     }
 
-    /// The program for `source` in flat mode: one already known by its text, or a new one asked of
-    /// the worker.
-    ///
-    /// With it, the numeric readings the text carried (render's DR-113): where effects take
-    /// their readings as data (the gate `effect-inputs`), the text's readings line comes off
-    /// before the program is looked for, so texts that differ only in their readings are one
-    /// program; none carried, or the gate closed, is every slot missing and the text whole.
     fn program_for(&mut self, source: &str) -> (u64, EffectInputs) {
         use std::hash::{Hash, Hasher};
         let (text, inputs) = if lince_wire::effect_inputs::enabled() {
@@ -692,8 +547,6 @@ impl Effects {
         self.programs.iter().find(|p| p.id == id)
     }
 
-    /// Programs no view shows or checks any more go (their pipelines with the last slice or work
-    /// that holds them).
     fn drop_unused_programs(&mut self) {
         let views = &self.views;
         self.programs.retain(|p| {
@@ -703,7 +556,6 @@ impl Effects {
         });
     }
 
-    /// Asks the worker for a ring of `size` for view `i`.
     fn ask_ring(&mut self, i: usize, size: [u32; 2]) {
         let ticket = self.id();
         let srgb = self.views[i].material.is_some();
@@ -720,7 +572,6 @@ impl Effects {
         self.views[i].ring_wait = Some((ticket, size));
     }
 
-    /// What a probe reports.
     pub(crate) fn probe(&self) -> EffectsProbe {
         let cost = self.cost.unwrap_or(TileCost::UNCALIBRATED);
         EffectsProbe {
@@ -737,8 +588,6 @@ impl Effects {
     }
 }
 
-/// The Stage-encoded prim view `v` draws for placement `row` when it shows an effect there: the
-/// front image's Surface prim and its bounds in the row's frame (for the draw list, as DW-11's).
 pub(crate) fn effect_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(ArenaRange, Rect)> {
     let e = spatial
         .effects
@@ -748,8 +597,6 @@ pub(crate) fn effect_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(Arena
     (e.front.is_some() && !e.prims.is_empty()).then_some((e.prims, e.prim_bounds))
 }
 
-/// The size an image covering a box of `half` (local units at `scale`) gets at `px_per_unit`,
-/// times `res`, each side within `SIDE_MIN..=side_max`, its area within [`IMAGE_PX_MAX`].
 fn image_size(half: [f32; 2], scale: f32, px_per_unit: f64, res: f32, side_max: u32) -> [u32; 2] {
     let k = f64::from(scale.max(1e-6)) * px_per_unit * f64::from(res);
     let (mut w, mut h) = (
@@ -765,21 +612,12 @@ fn image_size(half: [f32; 2], scale: f32, px_per_unit: f64, res: f32, side_max: 
     [side(w), side(h)]
 }
 
-/// Whether two sizes differ by more than [`RESIZE_RATIO`] on a side.
 fn far_apart(a: [u32; 2], b: [u32; 2]) -> bool {
     let r = |x: u32, y: u32| x.max(1) as f32 / y.max(1) as f32;
     (0..2).any(|i| r(a[i], b[i]) > RESIZE_RATIO || r(b[i], a[i]) > RESIZE_RATIO)
 }
 
 impl<H: Host> Stage<H> {
-    /// Shows an effect on placement `item` in view `view` (F5, `04c` C8, flat mode): `source` is
-    /// the user's WGSL (`fn shade(uv: vec2<f32>, t: f32) -> vec4<f32>`), checked and made into a
-    /// pipeline on the effects worker; its image covers the item's box and replaces what the item
-    /// draws there once the first image is ready (a Surface prim at the item's row, in a flat view
-    /// and on a face in 3D). Its statistics (and diagnostics); `None` for an unknown view or item.
-    /// Showing it again changes its program as [`Stage::set_effect_source`] does. With `report`,
-    /// the Program's (effect, revision): Content hears the check's findings for it
-    /// (`UiEvent::EffectChecked`, shell's DS-83).
     pub fn show_effect(
         &mut self,
         view: u32,
@@ -864,10 +702,6 @@ impl<H: Host> Stage<H> {
         Some(stats)
     }
 
-    /// An edited program for the effect on `item` in `view` (R33): checked on the worker while the
-    /// shown one keeps running; it replaces it once Ready, and a failed one leaves it (its
-    /// diagnostics in the statistics; with `report`, Content hears them, shell's DS-83). Whether
-    /// the effect exists.
     pub fn set_effect_source(
         &mut self,
         view: u32,
@@ -898,8 +732,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Content hears the check of `program` for each effect shown with it whose report waits
-    /// (shell's DS-83): no findings once Ready, its findings once Failed; nothing while checking.
     fn effect_reports(&mut self, program: u64) {
         let e = &mut self.spatial.effects;
         let found = match e.program(program).map(|p| &p.state) {
@@ -918,8 +750,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Removes the effect on `item` in `view`: its prim, slot and images retire past the frames and
-    /// slice that may read them, and the item draws itself again. Whether it existed.
     pub fn hide_effect(&mut self, view: u32, item: ItemId) -> bool {
         match self
             .spatial
@@ -936,7 +766,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// What the effects have done.
     pub fn effects_probe(&self) -> EffectsProbe {
         self.spatial.effects.probe()
     }
@@ -978,10 +807,6 @@ impl<H: Host> Stage<H> {
         self.spatial.effects.drop_unused_programs();
     }
 
-    /// Shows an effect as world `world`'s material `material` (F5's albedo mode, `04c` C8, DW-31):
-    /// `shade` is evaluated in the meshes' texture space into a ring of two 512² images (times the
-    /// resolution step), which the world pass samples as the material's base colour with the
-    /// engine's lighting. Its statistics; `None` for an unknown world or material.
     pub fn show_effect_on_material(
         &mut self,
         world: usize,
@@ -1063,7 +888,6 @@ impl<H: Host> Stage<H> {
         Some(stats)
     }
 
-    /// Removes the effect shown as `world`'s material `material`: the material shows its own colour.
     pub fn hide_material_effect(&mut self, world: usize, material: u16) -> bool {
         match self
             .spatial
@@ -1080,8 +904,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// World `k`'s texture slots `free` name nothing and `claim` (slot, view) name those views; its
-    /// sets are made again if its buffers exist (the old ones retired past their frames, DW-31).
     pub(super) fn set_world_textures(
         &mut self,
         k: usize,
@@ -1126,8 +948,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A ring no frame or slice will name again: its texture slots and images go past the last
-    /// submission (a slice in flight that draws into it has a serial at most that).
     fn retire_effect_ring(&mut self, ring: EffectRing) {
         let serial = self.serial;
         if let super::super::gfx::Gfx::Vulkan(vk) = &mut self.gfx {
@@ -1138,8 +958,6 @@ impl<H: Host> Stage<H> {
         self.spatial.retired.push((serial, Box::new(ring)));
     }
 
-    /// The view showing an effect at `row` redraws it: its box in a flat view, the whole output for
-    /// a face in 3D.
     fn damage_effect(&mut self, view: u32, row: Row, spatial: bool) {
         if spatial || (row as usize) >= self.shell.placements.half_ext.len() {
             if let Some(o) = self
@@ -1157,9 +975,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The worker's results: programs checked (a candidate that is Ready replaces the shown
-    /// program; diagnostics to the statistics), rings made (placed in the texture array). Whether
-    /// anything landed.
     pub(crate) fn on_effect_results(&mut self) -> bool {
         let mut done = Vec::new();
         if let Some(w) = self.spatial.effects.worker.as_mut() {
@@ -1316,9 +1131,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Candidates whose program is Ready replace the shown one (R33); statistics follow. A view
-    /// whose first program this is gets its ring asked at once, at the size its last compose found
-    /// (no frame need follow: an output at rest composes nothing).
     fn effect_programs_landed(&mut self) {
         let device = matches!(self.gfx, super::super::gfx::Gfx::Vulkan(_));
         let e = &mut self.spatial.effects;
@@ -1364,9 +1176,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Compose step 3 for view `vi` (flat or spatial), its camera final: each of its effects'
-    /// demand (its row in view), visible area and wanted size; a ring asked for a new size once it
-    /// has held [`STEADY_NS`] (at once for the first). O(effects of the view + its visible rows).
     pub(crate) fn effects_frame(&mut self, vi: u32, now: Ns) {
         if !self
             .spatial
@@ -1483,8 +1292,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The effect view `i`'s front image named by its surface slot, and its prim over the item's
-    /// box in the row's frame (made once, again when the box changes); its row damaged.
     fn place_effect(&mut self, i: usize) {
         let Some(v) = self.spatial.effects.views.get(i) else {
             return;
@@ -1552,9 +1359,6 @@ impl<H: Host> Stage<H> {
         self.damage_effect(view, row, spatial);
     }
 
-    /// Once a turn: the slice in flight, if done (its time learnt, its images swapped in); then,
-    /// with none in flight, a slice alone when work is due and no output's latch comes within
-    /// [`ALONE_GAP_NS`] — or a wake for when the budget allows it. Whether anything changed.
     pub(crate) fn effects_turn(&mut self, now: Ns) -> bool {
         let e = &self.spatial.effects;
         if e.views.is_empty() && e.in_flight.is_none() {
@@ -1587,8 +1391,6 @@ impl<H: Host> Stage<H> {
         changed
     }
 
-    /// F5's line in compose (step 11, render's agreed edit): right after a frame's submission, at
-    /// most one slice of its own, never delaying a frame. Nothing when no effect is shown.
     pub(crate) fn effect_slice_after_frame(&mut self, _o: usize, now: Ns) {
         let e = &self.spatial.effects;
         if e.views.is_empty() || e.in_flight.is_some() || e.unavailable {
@@ -1601,7 +1403,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The period effects are budgeted on: the fastest output that shows one.
     fn effects_period(&self) -> u64 {
         self.spatial
             .effects
@@ -1615,8 +1416,6 @@ impl<H: Host> Stage<H> {
             .max(1)
     }
 
-    /// Whether some effect view has a tile to draw now: an image under way, or one due by its
-    /// cadence; in view, its program ready on the device, its ring there.
     fn effects_due(&self, now: Ns) -> bool {
         let e = &self.spatial.effects;
         e.views.iter().any(|v| self.effect_wants(v, now))
@@ -1626,9 +1425,6 @@ impl<H: Host> Stage<H> {
         self.effect_due_at(v, now).is_some_and(|at| at <= now)
     }
 
-    /// When effect view `v` has a tile to draw: now (an image under way, or one owed), when its
-    /// rate lets its next image start, or never (`None`: out of demand, not ready, still, or its
-    /// last image not shown yet).
     fn effect_due_at(&self, v: &EffectView, now: Ns) -> Option<Ns> {
         let e = &self.spatial.effects;
         let demand = match v.material {
@@ -1661,10 +1457,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A wake for the soonest image an effect's rate holds back (`Cadence::Hz`, a mesh picture's
-    /// rate, a step down in rate): an output at rest has nothing else that would wake it for that
-    /// image. An effect drawn every frame needs none: the frame showing its image asks for the
-    /// next one. O(effect views); one timer at most.
     pub(crate) fn effects_wake(&mut self, now: Ns) {
         let soonest = self
             .spatial
@@ -1692,7 +1484,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A wake at `at` on the output of each effect view that has a tile due now.
     fn effects_wake_at(&mut self, now: Ns, at: Ns) {
         let outputs: Vec<usize> = self
             .spatial
@@ -1710,10 +1501,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The GPU time a slice submitted now may take at most and still delay no output's next frame
-    /// (`04c` C8; the 3D workstream's rule): per output, its next frame's vblank — the armed one;
-    /// after a pending flip the one after; idle, the first a frame armed now gets — less that
-    /// frame's GPU estimate and the safety margin, less when the queue frees.
     fn effect_room(&self, now: Ns) -> f64 {
         let start = now.max(self.gpu_queue.free_at);
         let mut room = f64::MAX;
@@ -1734,7 +1521,6 @@ impl<H: Host> Stage<H> {
         room
     }
 
-    /// The vblank the next frame of view `vi`'s output is for (its effect images are timed by it).
     fn next_vblank(&self, vi: u32, now: Ns) -> Ns {
         let Some(o) = self
             .shell
@@ -1755,8 +1541,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Plans, records and submits one slice (`04c` C8 "build one slice"); `alone` for a slice not
-    /// after a frame. Whether one was submitted.
     fn effect_slice(&mut self, now: Ns, alone: bool) -> bool {
         if !matches!(self.gfx, super::super::gfx::Gfx::Vulkan(_)) {
             return false;
@@ -2056,9 +1840,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The slice in flight, if the timeline has reached it: the GPU queue model corrected, its time
-    /// shared among its views' programs by estimate, its tiles counted done, finished images
-    /// swapped in. Whether it was done.
     fn effect_poll(&mut self, now: Ns) -> bool {
         let Some(ticket) = self.spatial.effects.in_flight.as_ref().map(|f| f.ticket) else {
             return false;
@@ -2131,10 +1912,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Effect view `i`'s finished image becomes its front (a new size's first image retires the
-    /// ring it replaces); the surface slot names it; the item is damaged. A view whose images keep
-    /// taking more than two slices and two of its periods goes one step down; one whose images
-    /// keep fitting one slice goes back up.
     fn effect_swap(&mut self, i: usize, now: Ns) {
         let (old, period) = {
             let v = &mut self.spatial.effects.views[i];
@@ -2260,9 +2037,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Compose step 3 for spatial view `vi` of world `k`: its world's material effects are in demand
-    /// and their last image shown; they are timed by this view's output; a first ring asked
-    /// (DW-31).
     pub(crate) fn effects_material_frame(&mut self, k: usize, vi: u32) {
         if !self
             .spatial

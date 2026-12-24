@@ -1,5 +1,3 @@
-//! Deadline admission, stale fences, and occurrence wire compatibility.
-
 use std::num::{NonZeroU32, NonZeroUsize};
 
 use lince_karma::{

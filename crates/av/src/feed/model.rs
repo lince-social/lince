@@ -1,11 +1,5 @@
-//! The camera model (DCV.4): pinhole intrinsics scaled to the delivered picture, the view volume,
-//! the rolling shutter's row times at the exposure midpoint, luma normalised for the auto
-//! exposure's gain and bias, a pixel's uncertainty carried to an ellipse on the ground, and a ray
-//! cast against the scene that tells a place the camera cannot see from one it sees empty.
-
 use super::{Intrinsics, Pose, Shutter};
 
-/// `q` scaled to unit length; no rotation for a zero or non-finite `q`.
 pub fn normalized(q: [f64; 4]) -> [f64; 4] {
     let n = q.iter().map(|v| v * v).sum::<f64>().sqrt();
     if !n.is_finite() || n == 0.0 {
@@ -14,7 +8,6 @@ pub fn normalized(q: [f64; 4]) -> [f64; 4] {
     q.map(|v| v / n)
 }
 
-/// The rotation `b` then `a` (the Hamilton product `a·b`).
 pub fn multiply(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     let [ax, ay, az, aw] = a;
     let [bx, by, bz, bw] = b;
@@ -42,7 +35,6 @@ fn add_scaled(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
     [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t]
 }
 
-/// `v` turned by the unit rotation `q`.
 pub fn rotate(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
     let u = [q[0], q[1], q[2]];
     let w = q[3];
@@ -55,12 +47,10 @@ pub fn rotate(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-/// `v` turned back by the unit rotation `q`.
 pub fn unrotate(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
     rotate([-q[0], -q[1], -q[2], q[3]], v)
 }
 
-/// The rotation of `degrees` about the unit `axis`.
 pub fn about(axis: [f64; 3], degrees: f64) -> [f64; 4] {
     let half = degrees.to_radians() / 2.0;
     let s = half.sin();
@@ -68,9 +58,6 @@ pub fn about(axis: [f64; 3], degrees: f64) -> [f64; 4] {
 }
 
 impl Intrinsics {
-    /// The same lens for a picture of `size`: focal lengths and principal point scaled from the
-    /// resolution the calibration holds for (a resize of the whole picture; a crop would also
-    /// move the principal point).
     pub fn scaled_to(&self, size: [u32; 2]) -> Intrinsics {
         let sx = f64::from(size[0]) / f64::from(self.at[0].max(1));
         let sy = f64::from(size[1]) / f64::from(self.at[1].max(1));
@@ -82,8 +69,6 @@ impl Intrinsics {
         }
     }
 
-    /// The direction through `pixel` in the camera's frame (+Z forward), with z = 1: the radial
-    /// distortion undone by a few fixed-point steps.
     pub fn ray(&self, pixel: [f64; 2]) -> [f64; 3] {
         let xd = (pixel[0] - self.centre[0]) / self.focal[0];
         let yd = (pixel[1] - self.centre[1]) / self.focal[1];
@@ -97,7 +82,6 @@ impl Intrinsics {
         [x, y, 1.0]
     }
 
-    /// The pixel a point of the camera's frame falls on, if it is in front of the camera.
     pub fn project(&self, p: [f64; 3]) -> Option<[f64; 2]> {
         if p[2] <= 1e-9 {
             return None;
@@ -112,17 +96,13 @@ impl Intrinsics {
     }
 }
 
-/// A camera's view volume: its optical centre and the four corners of the picture at `far`
-/// metres, in the frame the camera's pose was composed into.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frustum {
     pub apex: [f64; 3],
-    /// Top left, top right, bottom right, bottom left.
     pub corners: [[f64; 3]; 4],
     pub forward: [f64; 3],
 }
 
-/// The view volume of a camera standing at `world` (its pose composed with its parents').
 pub fn frustum(world: &Pose, k: &Intrinsics, size: [u32; 2], far: f64) -> Frustum {
     let (w, h) = (f64::from(size[0]), f64::from(size[1]));
     let corner = |px: [f64; 2]| {
@@ -146,8 +126,6 @@ pub fn frustum(world: &Pose, k: &Intrinsics, size: [u32; 2], far: f64) -> Frustu
     }
 }
 
-/// When row `row` of a frame whose first row started exposing at `start_ns` was seen: its start
-/// plus `row` line times plus half the exposure (the exposure midpoint). `None` on overflow.
 pub fn row_time_ns(start_ns: u64, row: u32, shutter: &Shutter) -> Option<u64> {
     let lines = u64::from(row).checked_mul(u64::from(shutter.line_ns))?;
     start_ns
@@ -155,8 +133,6 @@ pub fn row_time_ns(start_ns: u64, row: u32, shutter: &Shutter) -> Option<u64> {
         .checked_add(u64::from(shutter.exposure_ns / 2))
 }
 
-/// Luma with zero mean and unit deviation: the same scene under another auto-exposure gain and
-/// bias gives the same values, so an exposure step is not taken for a change of the scene.
 pub fn normalised_luma(luma: &[u8]) -> Vec<f32> {
     if luma.is_empty() {
         return Vec::new();
@@ -174,8 +150,6 @@ pub fn normalised_luma(luma: &[u8]) -> Vec<f32> {
         .collect()
 }
 
-/// An uncertainty ellipse on the ground: centre, one-sigma semi-axes (major first, metres) and
-/// the major axis's angle from world +X, in radians.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ellipse {
     pub centre: [f64; 3],
@@ -192,9 +166,6 @@ fn hit_ground(world: &Pose, k: &Intrinsics, pixel: [f64; 2], ground_z: f64) -> O
     (t > 0.0).then(|| add_scaled(world.at, d, t))
 }
 
-/// Where `pixel` meets the horizontal ground at height `ground_z`, with the pixel's deviation
-/// `sigma_px` carried through the ray-to-plane Jacobian (by central differences) and, when given,
-/// the pose's horizontal position covariance added. `None` when the ray misses the ground.
 pub fn ground_ellipse(
     world: &Pose,
     k: &Intrinsics,
@@ -233,23 +204,17 @@ pub fn ground_ellipse(
     })
 }
 
-/// A box of the scene that blocks the view.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Box3 {
     pub lo: [f64; 3],
     pub hi: [f64; 3],
 }
 
-/// Whether the camera covers a point (DCV.4): only an observed point's emptiness is evidence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Coverage {
-    /// In the picture and not hidden: what is (or is not) there is observed.
     Observed,
-    /// In the picture's direction, behind something of the scene: unobservable.
     Occluded,
-    /// Outside the picture or behind the camera: unobservable.
     OutsideView,
-    /// The pose or the intrinsics are unknown: nothing can be said.
     Unknown,
 }
 
@@ -274,8 +239,6 @@ fn segment_hits(from: [f64; 3], to: [f64; 3], b: &Box3) -> bool {
     true
 }
 
-/// Whether a camera at `world` with intrinsics `k` and picture `size` covers `target`, the scene's
-/// boxes being cast against.
 pub fn coverage(
     world: Option<&Pose>,
     k: Option<&Intrinsics>,

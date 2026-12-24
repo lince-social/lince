@@ -64,11 +64,6 @@ async fn log_mutation_tx(
     log_local_tx(tx, "record_assertion", uid, "", kind, value).await
 }
 
-/// Strictly inserts a caller-identified Assertion and logs it in the same transaction.
-///
-/// # Errors
-/// Rejects an occupied UID or tuple, invalid references, and disallowed links,
-/// and propagates database or sync errors.
 pub async fn insert_tx(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -77,11 +72,6 @@ pub async fn insert_tx(
     insert_target_tx(tx, uid, new, None).await
 }
 
-/// Strictly inserts an ordinary Assertion with a file or HTTP(S) endpoint.
-///
-/// # Errors
-/// Rejects invalid endpoints and references, occupied UIDs or tuples,
-/// and failed database or sync writes.
 pub async fn insert_uri_tx(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -188,10 +178,6 @@ async fn insert_target_tx(
     Ok(row)
 }
 
-/// Retracts an Assertion or observed ordinary tuple and logs tombstones.
-///
-/// # Errors
-/// Rejects invalid mutation targets and actors and propagates write errors.
 pub async fn retract_tx(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -234,11 +220,6 @@ async fn record_retraction(
     log_mutation_tx(tx, uid, OpKind::Tombstone, None).await
 }
 
-/// Updates the exact quantity and unit of an active Assertion.
-///
-/// # Errors
-/// Rejects retracted Assertions, illegal identity quantities, invalid units,
-/// and failed database or sync writes.
 pub async fn set_quantity_tx(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -274,10 +255,6 @@ pub async fn set_quantity_tx(
     Ok(row)
 }
 
-/// Promotes an active unary Assertion and clears its quantity and unit.
-///
-/// # Errors
-/// Rejects inactive or non-unary targets and propagates write errors.
 pub async fn promote_identity_tx(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,

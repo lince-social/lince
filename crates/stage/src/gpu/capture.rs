@@ -1,16 +1,3 @@
-//! Capture targets (design: `04c` C7 point 5, `05c` §12; the Compositor's DECISIONS.md C-01–C-03).
-//!
-//! A captured frame is a scene pass of its own, recorded after the output pass of the frame that
-//! carries it, into one of two kinds of image:
-//! - a capture client's **dmabuf**, imported once per buffer as a colour attachment and rendered
-//!   into directly; every pass takes it from the foreign queue family and gives it back;
-//! - for a **shared-memory** client, an image of the Stage's own whose pass ends with a copy into
-//!   a mapped buffer; a worker writes the damaged rectangles into the client's pool once the
-//!   frame has completed.
-//!
-//! Only the 8-bit RGB formats are capture targets; dmabuf modifiers are those that verified as
-//! colour attachments at start-up.
-
 use super::device::DeviceShared;
 use super::memory::{Buffer, Image, MemoryKind};
 use super::textures::{VerifiedModifier, import_dmabuf_image, make_dev, vk_format};
@@ -20,7 +7,6 @@ use ash::vk;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// The DRM formats a capture may be written in.
 pub const CAPTURE_FOURCCS: [u32; 4] = [
     drm_format::ARGB8888,
     drm_format::XRGB8888,
@@ -28,11 +14,9 @@ pub const CAPTURE_FOURCCS: [u32; 4] = [
     drm_format::XBGR8888,
 ];
 
-/// The Vulkan formats of capture passes: the scene pipelines exist for both (G6).
 pub const CAPTURE_VK_FORMATS: [vk::Format; 2] =
     [vk::Format::B8G8R8A8_UNORM, vk::Format::R8G8B8A8_UNORM];
 
-/// The Vulkan format a capture in `fourcc` is rendered in.
 pub fn capture_format(fourcc: u32) -> Option<vk::Format> {
     CAPTURE_FOURCCS
         .contains(&fourcc)
@@ -40,8 +24,6 @@ pub fn capture_format(fourcc: u32) -> Option<vk::Format> {
         .flatten()
 }
 
-/// The formats and modifiers a capture client's dmabuf may have: those that import as colour
-/// attachments on this device.
 pub(crate) fn verify_capture_formats(
     shared: &DeviceShared,
 ) -> BTreeMap<u32, Vec<VerifiedModifier>> {
@@ -119,7 +101,6 @@ pub(crate) fn verify_capture_formats(
     out
 }
 
-/// A capture client's dmabuf, imported as a colour attachment.
 pub struct DmabufTarget {
     shared: Arc<DeviceShared>,
     image: vk::Image,
@@ -127,7 +108,6 @@ pub struct DmabufTarget {
     view: vk::ImageView,
     format: vk::Format,
     size: [u32; 2],
-    /// The import in the ledger (render's DR-66).
     _counted: super::ledger::Counted,
 }
 
@@ -152,8 +132,6 @@ impl Drop for DmabufTarget {
     }
 }
 
-/// An image of the Stage's own for a shared-memory capture, and the mapped buffer its pass is
-/// copied into.
 #[derive(Debug)]
 pub struct OffscreenCapture {
     image: Image,
@@ -192,20 +170,15 @@ impl OffscreenCapture {
         [self.image.width, self.image.height]
     }
 
-    /// Copies the picture of the newest completed pass out of the mapped buffer: tightly packed
-    /// rows of 4 bytes per pixel, in the capture's format. Only once the frame that recorded the
-    /// pass has completed, and before another pass is recorded into this capture.
     pub fn read(&self, out: &mut [u8]) -> GpuResult<()> {
         self.readback.read_into(0, out)
     }
 }
 
-/// What a capture pass renders into.
 #[derive(Debug)]
 pub enum CaptureImage {
     Dmabuf(DmabufTarget),
     Offscreen(Arc<OffscreenCapture>),
-    /// With no GPU: a buffer of this size that nothing is drawn into.
     Null([u32; 2]),
 }
 
@@ -230,7 +203,6 @@ impl CaptureImage {
         }
     }
 
-    /// The mapped buffer a shared-memory capture's pass is copied into.
     pub(crate) fn readback(&self) -> Option<vk::Buffer> {
         match self {
             CaptureImage::Dmabuf(_) | CaptureImage::Null(_) => None,
@@ -239,7 +211,6 @@ impl CaptureImage {
     }
 }
 
-/// The capture clients' imported dmabufs and the formats they may have.
 pub struct CaptureTargets {
     shared: Arc<DeviceShared>,
     mem_fd: Option<ash::khr::external_memory_fd::Device>,
@@ -269,7 +240,6 @@ impl CaptureTargets {
         }
     }
 
-    /// The dmabuf formats a capture client may hand in, as linux-dmabuf describes them.
     pub fn formats(&self) -> DmabufFormats {
         let info = &self.shared.info;
         let main_device = info
@@ -286,7 +256,6 @@ impl CaptureTargets {
         }
     }
 
-    /// Imports a capture client's dmabuf as a colour attachment.
     pub fn import(&self, desc: &DmabufDesc) -> Result<DmabufTarget, ImportError> {
         let unsupported = ImportError::Unsupported {
             fourcc: desc.fourcc,
@@ -345,7 +314,6 @@ impl CaptureTargets {
     }
 }
 
-/// `GpuError` for a capture image that cannot be made.
 pub fn capture_error(what: &str) -> GpuError {
     GpuError::Missing(format!("capture target: {what}"))
 }

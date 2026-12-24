@@ -1,5 +1,3 @@
-//! Operator data reaches the same independent owners as built-in examples.
-//! The generic numeric experiment carries no reference answers or study id.
 use super::{bridge, chair, portable};
 use crate::geist::runtime::{VisitPlan, Will};
 use serde::{Deserialize, Serialize};

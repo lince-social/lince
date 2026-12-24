@@ -1,14 +1,3 @@
-//! What a package holds, as one blob whose digest is the package's root: the profile it was
-//! exported for, each document with its revision and chunks, each payload with its chunks, the
-//! credits of what it carries, and how many items were left out (only counted: a left-out item's
-//! name and digest are not in the package).
-//!
-//! The encoding is explicit: integers are LEB128, digests their 32 bytes, ids their 16 bytes
-//! little-endian, texts and lists carry their length. The reader checks every count against the
-//! bytes that remain before it allocates, refuses texts longer than [`MAX_TEXT`], payloads larger
-//! than [`MAX_PAYLOAD`] or split into another number of chunks than their length gives, and
-//! bytes after the end.
-
 use std::fmt;
 
 use lince_scene::ids::DocumentId;
@@ -16,21 +5,14 @@ use lince_scene::pid::Pid;
 
 use super::{CHUNK, Hash, Rights};
 
-/// The first bytes of a manifest.
 pub const MAGIC: [u8; 4] = *b"LNCM";
-/// The layout version written and read.
 pub const VERSION: u8 = 1;
-/// The longest text a manifest holds, in bytes.
 pub const MAX_TEXT: usize = 256;
-/// The largest payload a manifest may name: 64 MiB.
 pub const MAX_PAYLOAD: u64 = 64 << 20;
 
-/// What a document is to the scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
-    /// The scene the profile selects.
     Scene,
-    /// A document its definitions come from.
     Source,
 }
 
@@ -43,7 +25,6 @@ impl Role {
     }
 }
 
-/// What a payload is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Purpose {
     Draw,
@@ -59,53 +40,38 @@ impl Purpose {
     }
 }
 
-/// How a payload's bytes are read when it is opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
-    /// A tile product's byte form (stage 018, D05.2), read by its checked decoder.
     Tile,
-    /// Bytes checked against their digest only.
     Raw,
 }
 
-/// One document a package carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DocumentEntry {
     pub id: DocumentId,
     pub name: String,
     pub role: Role,
     pub rights: Rights,
-    /// Its revision: the digest of its header chunk.
     pub revision: Hash,
-    /// Every chunk of it, the header among them.
     pub chunks: Vec<Hash>,
-    /// Whether the scene cannot open without it.
     pub required: bool,
 }
 
-/// One payload a package carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PayloadEntry {
-    /// The object it represents (a definition's part), or the scene document.
     pub owner: Pid,
     pub name: String,
     pub purpose: Purpose,
     pub format: Format,
-    /// Its detail level: 0 is the coarsest.
     pub level: u8,
     pub rights: Rights,
-    /// Whether the scene cannot open without it.
     pub required: bool,
-    /// The digest of the whole payload.
     pub hash: Hash,
     pub len: u64,
-    /// Its chunks, when it is larger than one: [`CHUNK`] bytes each but the last. Empty: the
-    /// payload is one blob, named `hash`.
     pub parts: Vec<Hash>,
 }
 
 impl PayloadEntry {
-    /// The blobs it is stored as.
     pub fn blobs(&self) -> Vec<Hash> {
         if self.parts.is_empty() {
             vec![self.hash]
@@ -114,7 +80,6 @@ impl PayloadEntry {
         }
     }
 
-    /// Words naming it in a report.
     pub fn describe(&self) -> String {
         format!(
             "{} (level {}, {})",
@@ -125,7 +90,6 @@ impl PayloadEntry {
     }
 }
 
-/// Who made an item and under what licence.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Credit {
     pub item: String,
@@ -133,30 +97,22 @@ pub struct Credit {
     pub licence: String,
 }
 
-/// A package's manifest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
-    /// The profile's name.
     pub profile: String,
-    /// The most a recipient may receive: what the export admitted.
     pub grant: Rights,
-    /// The finest detail level carried.
     pub max_level: u8,
     pub purposes: Vec<Purpose>,
     pub scene: DocumentId,
     pub documents: Vec<DocumentEntry>,
     pub payloads: Vec<PayloadEntry>,
     pub credits: Vec<Credit>,
-    /// Items the grant did not admit.
     pub denied: u32,
-    /// Items the profile does not select (unused, finer, another purpose).
     pub outside: u32,
-    /// Dependencies the exporter did not have.
     pub unavailable: u32,
 }
 
 impl Manifest {
-    /// Every blob the manifest names (not itself), ascending, without repeats.
     pub fn blobs(&self) -> Vec<Hash> {
         let mut out: Vec<Hash> = self
             .documents
@@ -169,7 +125,6 @@ impl Manifest {
         out
     }
 
-    /// The scene document's entry.
     pub fn scene_entry(&self) -> Option<&DocumentEntry> {
         self.documents
             .iter()
@@ -372,7 +327,6 @@ impl Manifest {
     }
 }
 
-/// Why a manifest was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManifestError(pub String);
 
@@ -426,7 +380,6 @@ impl Out {
         self.0.extend_from_slice(h);
     }
 
-    /// A text, cut to [`MAX_TEXT`] bytes at a character boundary.
     fn text(&mut self, s: &str) {
         let mut end = s.len().min(MAX_TEXT);
         while !s.is_char_boundary(end) {
@@ -485,7 +438,6 @@ impl<'a> In<'a> {
         u32::try_from(self.var()?).map_err(|_| ManifestError("a count is too large".into()))
     }
 
-    /// A count of items at least `min_item` bytes each, checked against what remains.
     fn count(&mut self, min_item: usize) -> Result<usize, ManifestError> {
         let n = usize::try_from(self.var()?).map_err(|_| short())?;
         if n.saturating_mul(min_item.max(1)) > self.b.len() - self.at {

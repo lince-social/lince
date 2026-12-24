@@ -1,36 +1,3 @@
-//! **Connector clearance** (05 `connector_clearance`): the plug on the board against the housing
-//! opening it passes through, in the board's frame, through the installed controls.
-//!
-//! The opening is `mechanical/opening.json` ([`lince_ailuros_project::opening`]): its centre along
-//! x, its width and the plug's width, with the occurrence, the frame and the port the plug carries.
-//! The plug's x is never stored with it: the plug is centred on its footprint's origin, so every
-//! readout here reads that x from the PCB as the project holds it now. The footprint is found by
-//! identity, never by label: the opening's occurrence and port resolve through `assembly/bindings`
-//! to the bound footprint's UUID, or, before the board is bound, to the placement that answers to
-//! the bound symbol's UUID.
-//!
-//! - `Opening` says what the file holds, `Plug` which footprint carries the plug and its x now.
-//! - `Right gap` is the right wall's position minus the plug's right edge, and `Left gap` the
-//!   plug's left edge minus the left wall's, each measured by
-//!   [`lince_world::interference::clearance`] between the plug and that wall: positive is a
-//!   clearance, negative an interference. Both are stated to 0.001 mm with how they are
-//!   established.
-//! - `Board terminals` is the board's physical copper partition ([`BoardFile::islands`]): which
-//!   pads the copper joins, and on which nets, so a move that opens or shorts a terminal shows.
-//! - `Board placement` is where the board's occurrences stand in the assembly.
-//!
-//! `Save opening` writes `mechanical/opening.json` alone, as one guarded edit: each of `Opening
-//! centre x`, `Opening width`, `Plug width` (millimetres), `Opening occurrence`, `Opening frame` and
-//! `Opening port` that is typed replaces that field, and an empty one keeps the file's. With no file
-//! yet, all six are needed. Moving the footprint is the Board editor's `Move part`.
-//!
-//! `Opening occurrence` stores the bindings occurrence key, which a part placed from the bench
-//! mints and nobody types. So the field also takes a reference designator (`J1`), and with nothing
-//! typed and no opening yet the selected placement, port, sheet pin or pad answers. Either is
-//! resolved once, when Save opening is pressed, to the one occurrence whose binding names that
-//! symbol or footprint ([`occurrence_key`]); the file stores the key, never the label, and a label
-//! that answers to no occurrence or to several is refused by name.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -53,28 +20,21 @@ use super::model;
 
 const ELECTRONICS: &str = "electronics/";
 
-/// Which wall of the opening a gap is measured to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Wall {
     Left,
     Right,
 }
 
-/// The footprint that carries the plug, as the board holds it now.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Plug {
-    /// The board's package path.
     pub(crate) board: String,
-    /// Its reference designator, or its UUID when it has none.
     pub(crate) reference: String,
     pub(crate) uuid: String,
-    /// Its origin along x in the board frame, millimetres.
     pub(crate) x_mm: f64,
-    /// How the binding names it.
     pub(crate) through: String,
 }
 
-/// The opening the project holds, or why there is none to measure against.
 pub(crate) fn opening_of(session: &Session) -> Result<Opening, String> {
     let bytes = session.bytes_of(opening::PATH).ok_or_else(|| {
         format!(
@@ -85,7 +45,6 @@ pub(crate) fn opening_of(session: &Session) -> Result<Opening, String> {
     opening::read(bytes).map_err(|e| format!("{} does not read: {e}", opening::PATH))
 }
 
-/// The project's port bindings and the source they were read from.
 fn bindings_of(session: &Session) -> Result<(Bindings, String), String> {
     let records = bindings::for_sheet(session).map_err(|e| e.to_string())?;
     if records.is_empty() {
@@ -102,7 +61,6 @@ fn bindings_of(session: &Session) -> Result<(Bindings, String), String> {
     Ok((records, source.to_owned()))
 }
 
-/// The project's electronics files, by their name inside `electronics/`.
 fn electronics(session: &Session) -> BTreeMap<String, Vec<u8>> {
     session
         .sources()
@@ -114,7 +72,6 @@ fn electronics(session: &Session) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// Every board the project holds now.
 fn boards(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<BoardFile>, String> {
     files
         .iter()
@@ -125,7 +82,6 @@ fn boards(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<BoardFile>, String> {
         .collect()
 }
 
-/// The occurrence key `key` when a binding holds it, else why not.
 fn bound(set: &Bindings, from: &str, key: &str, asked: &str) -> Result<Option<String>, String> {
     if set.records().any(|b| b.occurrence == key) {
         Ok(Some(key.to_owned()))
@@ -134,15 +90,6 @@ fn bound(set: &Bindings, from: &str, key: &str, asked: &str) -> Result<Option<St
     }
 }
 
-/// What `Opening occurrence` stores, resolved once from what the builder typed or selected.
-///
-/// Typed text that a binding holds as an occurrence key is that key. Any other typed text is a
-/// reference designator: the symbols the sheet gives that reference and the footprints the boards
-/// give it. With nothing typed, `selected` answers: a port or a keyed placement by its key, a
-/// sheet pin by its symbol, a pad by its footprint. A footprint answers for its symbol and a
-/// symbol for its footprint, so a binding made before the board was bound still answers. The one
-/// occurrence whose binding names one of them is the answer; none or several is refused, naming
-/// what was asked. `Ok(None)` when nothing was typed or selected.
 pub(crate) fn occurrence_key(
     session: &Session,
     typed: &str,
@@ -256,9 +203,6 @@ pub(crate) fn occurrence_key(
     }
 }
 
-/// The footprint that carries the opening's plug, read from the board now: the opening's
-/// occurrence and port resolve through the bindings to a footprint UUID, or to the placement that
-/// answers to the bound symbol before the board is bound.
 pub(crate) fn plug_of(session: &Session, opening: &Opening) -> Result<Plug, String> {
     let (set, from) = bindings_of(session)?;
     let pair = format!("{}/{}", opening.occurrence, opening.port);
@@ -322,8 +266,6 @@ pub(crate) fn plug_of(session: &Session, opening: &Opening) -> Result<Plug, Stri
     })
 }
 
-/// The gap to one wall, measured between the plug centred at `x_mm` and that wall. The bodies are
-/// the board frame's, not occurrences of the scene, so the witnesses carry no slot path.
 pub(crate) fn gap(opening: &Opening, x_mm: f64, wall: Wall) -> Clearance {
     let envelope = lince_world::opening::Opening {
         occurrence: opening.occurrence.clone(),
@@ -339,7 +281,6 @@ pub(crate) fn gap(opening: &Opening, x_mm: f64, wall: Wall) -> Clearance {
     }
 }
 
-/// A gap to 0.001 mm with its sign: `+0.500 mm`, `−0.500 mm`, `0.000 mm`.
 pub(crate) fn signed(mm: f64) -> String {
     let thousandths = (mm * 1000.0).round();
     if thousandths > 0.0 {
@@ -351,7 +292,6 @@ pub(crate) fn signed(mm: f64) -> String {
     }
 }
 
-/// What a gap establishes, from its whole interval.
 fn verdict(c: &Clearance) -> &'static str {
     if c.clear() {
         "clear"
@@ -426,7 +366,6 @@ pub(crate) fn gap_text(session: &Session, wall: Wall) -> String {
     )
 }
 
-/// The board's copper partition over its pads, in words.
 pub(crate) fn terminals_of(board: &BoardFile) -> Result<String, String> {
     let islands = board.islands()?;
     let name = |pad: &PadRef| {
@@ -504,7 +443,6 @@ pub(crate) fn terminals_text(session: &Session) -> String {
     lines.join("\n")
 }
 
-/// Where each occurrence of a board stands in the assembly, millimetres and degrees about z.
 pub(crate) fn placement_text(session: &Session) -> String {
     let doc: &Document = session.scene();
     let placement = match model::assembly(doc) {
@@ -548,7 +486,6 @@ pub(crate) fn placement_text(session: &Session) -> String {
     }
 }
 
-/// What `Save opening` types, field by field; an empty field keeps the file's value.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Typed {
     pub(crate) centre: String,
@@ -559,8 +496,6 @@ pub(crate) struct Typed {
     pub(crate) port: String,
 }
 
-/// The bytes `Save opening` writes: the file as it stands with each typed field replaced, or a new
-/// file when all six are typed, checked whole. An edit that changes nothing is refused.
 pub(crate) fn edited(current: Option<&[u8]>, typed: &Typed) -> Result<Vec<u8>, String> {
     let length = |what: &str, text: &str| -> Result<Option<f64>, String> {
         let text = text.trim();

@@ -1,5 +1,3 @@
-//! The editor and desktop routes feed one bounded coordinator. A receipt
-//! acknowledges submission only. The editor reports the actual worker result.
 use super::{Action, Cancel, Control, Stop, control::{Edit, FileAction, remote::Operation}};
 use lince_content::{reactive::{RtExt, Signal}, rows::NodeIdx, vocab::ItemId, world::World};
 use lince_scene::Pid;

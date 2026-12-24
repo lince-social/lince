@@ -1,15 +1,3 @@
-//! The slider (parity SL): a track with a thumb and a readout of the value, over a range with a
-//! step and a number of decimals. Every value it takes is snapped to the range's steps.
-//!
-//! Keys on the focused track: Left or Down one step less, Right or Up one step more, Page Down and
-//! Page Up ten steps, Home the start, End the end. The wheel over it moves it by steps.
-//!
-//! Dragging is the Stage's (`05k`, stage DS-33): the track is one value region
-//! (`Handlers::value`). A press puts the value under the pointer, the Stage moves the thumb itself
-//! in the frame the pointer moves, with no round trip, and Content takes each new fraction (at most
-//! once per turn), snaps it to the steps and shows it in the readout and the filled part of the
-//! line (lince-workspace DECISIONS.md EL-07).
-
 use crate::look::{self, INK, SURFACE, TRACK};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Handlers, NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
@@ -19,30 +7,23 @@ use lince_content::world::World;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Height of the track's row and of the readout.
 pub const HEIGHT: f32 = 36.0;
-/// The thumb's diameter.
 pub const THUMB: f32 = 16.0;
-/// The track and its readout share the resting control edge.
 const OUTLINE: Visual = Visual {
     border: look::LINE,
     border_colour: look::BORDER,
     ..Visual::NONE
 };
-/// Most steps the Stage rounds a drag to; a finer range is dragged continuously and snapped here.
 pub const MAX_STEPS: f64 = 10_000.0;
 const PAGE_UP: u32 = 0xff55;
 const PAGE_DOWN: u32 = 0xff56;
 
-/// A slider's range (the product's `SliderSand`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SliderDef {
     pub start: f64,
     pub end: f64,
     pub step: f64,
-    /// Decimals shown and kept: 0–6.
     pub decimals: u8,
-    /// After the number in the readout ("%", " ms").
     pub suffix: Arc<str>,
 }
 
@@ -57,8 +38,6 @@ impl SliderDef {
         }
     }
 
-    /// Finite bounds with the end above the start, a positive step no finer than the decimals
-    /// shown, at most six decimals.
     pub fn valid(&self) -> bool {
         self.start.is_finite()
             && self.end.is_finite()
@@ -70,8 +49,6 @@ impl SliderDef {
             && self.step >= 10f64.powi(-i32::from(self.decimals)) - f64::EPSILON
     }
 
-    /// `v` clamped to the range and rounded to the nearest step from the start, then to the
-    /// decimals; the end itself is always reachable. `None` for an invalid range or value.
     pub fn snap(&self, v: f64) -> Option<f64> {
         if !self.valid() || !v.is_finite() {
             return None;
@@ -85,12 +62,10 @@ impl SliderDef {
         Some((((self.start + steps * self.step) * f).round() / f).clamp(self.start, self.end))
     }
 
-    /// The readout of `v`: its decimals, then the suffix.
     pub fn format(&self, v: f64) -> String {
         format!("{:.*}{}", usize::from(self.decimals), v, self.suffix)
     }
 
-    /// Where `v` lies along the range, 0–1.
     pub fn fraction(&self, v: f64) -> f64 {
         if self.end > self.start {
             ((v - self.start) / (self.end - self.start)).clamp(0.0, 1.0)
@@ -99,13 +74,10 @@ impl SliderDef {
         }
     }
 
-    /// The value at fraction `f` of the range, snapped (`None` for an invalid range).
     pub fn at(&self, f: f64) -> Option<f64> {
         self.snap(self.start + f.clamp(0.0, 1.0) * (self.end - self.start))
     }
 
-    /// The steps the Stage rounds a drag to: the range's steps when they divide it into at most
-    /// [`MAX_STEPS`] equal ones, so the thumb stops where the value can be; else 0 (continuous).
     pub fn drag_steps(&self) -> u32 {
         let n = (self.end - self.start) / self.step;
         if n.is_finite() && (1.0..=MAX_STEPS).contains(&n) && (n - n.round()).abs() < 1e-6 {
@@ -116,8 +88,6 @@ impl SliderDef {
     }
 }
 
-/// A slider titled `title` (its accessible name) over `def`, showing and setting `value`. The
-/// value is snapped at once; an invalid range builds nothing and returns `None`. Returns the track.
 pub fn slider(
     w: &mut World,
     parent: NodeIdx,

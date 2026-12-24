@@ -12,21 +12,18 @@ pub const OCCURRENCE_BATCH_HASH_DOMAIN: &str = "karma.occurrence-batch.v1";
 pub const SEMANTIC_SCHEDULE_TICK_HASH_DOMAIN: &str = "karma.semantic-schedule-tick.v1";
 pub const MAX_OCCURRENCE_BATCH_PAGE_TICKS: u32 = 4_096;
 
-/// Persisted version of an elapsed occurrence envelope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum ElapsedScheduleOccurrenceSchema {
     #[serde(rename = "karma.elapsed-schedule-occurrence.v1")]
     V1,
 }
 
-/// Persisted version of a compact occurrence batch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum OccurrenceBatchSchema {
     #[serde(rename = "karma.occurrence-batch.v1")]
     V1,
 }
 
-/// Whether a covered range represents each boundary or one coalesced occurrence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OccurrenceBatchEmission {
@@ -34,7 +31,6 @@ pub enum OccurrenceBatchEmission {
     Coalesced,
 }
 
-/// A validated range of elapsed schedule boundaries emitted together.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OccurrenceBatch {
     pub schema: OccurrenceBatchSchema,
@@ -89,11 +85,6 @@ impl OccurrenceBatch {
         Ok(batch)
     }
 
-    /// Hashes this batch's canonical content.
-    ///
-    /// # Errors
-    ///
-    /// Returns a boundary error if the batch cannot be canonically encoded.
     pub fn batch_hash(&self) -> Result<CanonicalHash, KarmaBoundaryError> {
         canonical_hash(OCCURRENCE_BATCH_HASH_DOMAIN, self)
     }
@@ -109,11 +100,6 @@ impl OccurrenceBatch {
         }
     }
 
-    /// Reconstructs the timer-independent tick at one batch ordinal.
-    ///
-    /// # Errors
-    ///
-    /// Returns a boundary error for coalesced batches, invalid ordinals, or overflow.
     pub fn individual_tick(
         &self,
         batch_ordinal: u64,
@@ -148,11 +134,6 @@ impl OccurrenceBatch {
         SemanticScheduleTick::new(self.activation_hash.clone(), schedule_ordinal, intended_at)
     }
 
-    /// Reconstructs a bounded page, returning an empty page beyond the range.
-    ///
-    /// # Errors
-    ///
-    /// Returns a boundary error for an excessive page size or a tick that cannot be reconstructed.
     pub fn individual_page(
         &self,
         start_batch_ordinal: u64,
@@ -235,14 +216,12 @@ fn emission_parts(emission: &ScheduleEmission) -> (OccurrenceBatchEmission, &Occ
     }
 }
 
-/// Persisted version of an individual tick identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum SemanticScheduleTickSchema {
     #[serde(rename = "karma.semantic-schedule-tick.v1")]
     V1,
 }
 
-/// One intended boundary identified independently of the host wake or batch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "SemanticScheduleTickWire")]
 pub struct SemanticScheduleTick {
@@ -295,7 +274,6 @@ impl TryFrom<SemanticScheduleTickWire> for SemanticScheduleTick {
     }
 }
 
-/// Fenced record of an elapsed schedule advance and its emitted batch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ElapsedScheduleOccurrence {
     pub schema: ElapsedScheduleOccurrenceSchema,

@@ -1,41 +1,3 @@
-//! `bench/power.json`: what a bench's supply and return are traced with (Ailuros 12, **Trace
-//! supply and return**).
-//!
-//! The record states three things the contact table and the layout do not:
-//!
-//! - **the supply**: the two leads an external supply is connected at, and its open-circuit
-//!   voltage ([`Supply`]);
-//! - **each contact's resistance**, by the hole it is in, measured or estimated ([`ContactOhms`]);
-//! - **each load's demand**: the part, its supply and return pins, the current it draws and the
-//!   least rail voltage it accepts ([`Load`]);
-//! - **each jumper's and cable's resistance** ([`Conductor`]): a bench jumper by the part its two
-//!   contact rows use, or a cable that carries one of the supply's leads;
-//! - **routed copper replaced by a measured or extracted value** ([`CopperOhms`]), by the board
-//!   and the identity the board stores for the track or via;
-//! - **what the source is and its limits** ([`SourceKind`]): an external supply or a removable
-//!   battery, the most current it may deliver and a battery's usable energy;
-//! - **each converter** ([`Converter`]) between the source and a load: its input and output pins,
-//!   the voltage it holds, its efficiency, idle draw, startup peak and output limit;
-//! - **each load's idle draw and startup peak** beside its active demand;
-//! - **a board's physical copper** ([`BoardCopper`]): the foil thickness, via plating and
-//!   conductor material its path calculations take, where the board file does not say;
-//! - **an estimated path** ([`PathEstimate`]): one resistance stated for the copper between two
-//!   pads of a board's net, standing for that net's copper until it is replaced with the
-//!   elements extracted from it;
-//! - **a contact on a board pad** ([`PadContact`]): where a lead, a plug or a cable meets a pad;
-//! - **the designer's timeline** ([`Timeline`]): its phases, each load's declared range, the
-//!   pack's declared capacity range and its degraded state.
-//!
-//! A figure that is not a resistance ([`Figure`]) carries its evidence — measured or estimated,
-//! and where it came from — and, when stated, how it changes with temperature ([`Thermal`]),
-//! with that table's own evidence. A figure nobody stated is `None`: an unknown limit, kept
-//! visible by [`super::account`] rather than read as zero or as no limit.
-//!
-//! Every value carries where it came from and its own revision, bumped each time it is changed,
-//! so a prediction names the exact values it rests on. Nothing here is inferred: a contact with no
-//! stated resistance has none, and a trace through it is refused by name rather than given a
-//! default.
-
 use serde::{Deserialize, Serialize};
 
 use lince_ailuros_package::manifest::Role;
@@ -45,17 +7,12 @@ use crate::objects::{Discipline, ObjectKey, ObjectRef, Resolved};
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId};
 
-/// The record's package path.
 pub const PATH: &str = "bench/power.json";
-/// The schema this build reads and writes.
 pub const SCHEMA: &str = "lince.bench-power/1";
 
-/// The most contacts, and the most loads, one record may state.
 const MAX_ROWS: usize = 4096;
-/// The longest source a value may cite.
 const MAX_SOURCE: usize = 200;
 
-/// A terminal as the contact table names it: a part reference and a pin.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pin {
@@ -64,12 +21,10 @@ pub struct Pin {
 }
 
 impl Pin {
-    /// Its label, `J1.2`: the form the contact table and the sheet display.
     pub fn label(&self) -> String {
         format!("{}.{}", self.part, self.pin)
     }
 
-    /// The pin a label such as `J1.2` names: the part before the last `.`, the pin after it.
     pub fn parse(label: &str) -> Result<Pin, Error> {
         let label = label.trim();
         match label.rsplit_once('.') {
@@ -84,7 +39,6 @@ impl Pin {
     }
 }
 
-/// Whether a resistance was measured on the built bench or estimated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Stated {
@@ -93,7 +47,6 @@ pub enum Stated {
 }
 
 impl Stated {
-    /// The estimate kind a path segment carries.
     pub fn estimate(self) -> super::Estimate {
         match self {
             Stated::Measured => super::Estimate::Measured,
@@ -102,10 +55,8 @@ impl Stated {
     }
 }
 
-/// The most points one temperature table may state.
 const MAX_POINTS: usize = 32;
 
-/// One point of a temperature table: at `celsius`, the figure is its stated value times `factor`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TempPoint {
@@ -113,18 +64,14 @@ pub struct TempPoint {
     pub factor: f64,
 }
 
-/// How a figure changes with temperature, with where the table came from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Thermal {
-    /// In rising temperature.
     pub points: Vec<TempPoint>,
     pub source: String,
 }
 
 impl Thermal {
-    /// The factor at `celsius`, straight between the two stated points around it. `None` outside
-    /// the stated range: the table says nothing there, so the figure is unknown there.
     pub fn factor(&self, celsius: f64) -> Option<f64> {
         let first = self.points.first()?;
         let last = self.points.last()?;
@@ -142,7 +89,6 @@ impl Thermal {
         })
     }
 
-    /// The table in a builder's words: `0 °C ×0.8, 25 °C ×1 (datasheet fig. 7)`.
     pub fn text(&self) -> String {
         let points: Vec<String> = self
             .points
@@ -178,8 +124,6 @@ impl Thermal {
     }
 }
 
-/// A temperature table typed as `0 C 0.8, 25 C 1, 45 C 0.95`: points separated by commas, each a
-/// temperature in °C (`C` or `°C`) and the factor the stated value is multiplied by there.
 pub fn parse_thermal(text: &str, source: &str) -> Result<Thermal, Error> {
     let points = text
         .split(',')
@@ -211,23 +155,17 @@ pub fn parse_thermal(text: &str, source: &str) -> Result<Thermal, Error> {
     Ok(thermal)
 }
 
-/// A stated figure that is not a resistance, with its evidence: a current, an energy, an
-/// efficiency.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Figure {
-    /// In the unit the field that holds it names.
     pub value: f64,
     pub basis: Stated,
-    /// Where it came from: the meter, the datasheet, the estimate.
     pub source: String,
-    /// How it changes with temperature; `None` when nobody stated it, which is unknown.
     #[serde(default)]
     pub temperature: Option<Thermal>,
 }
 
 impl Figure {
-    /// A figure with its evidence and, when stated, its temperature table.
     pub fn new(value: f64, (basis, source): (Stated, &str), temperature: Option<Thermal>) -> Figure {
         Figure {
             value,
@@ -237,12 +175,6 @@ impl Figure {
         }
     }
 
-    /// The figure at `ambient` °C.
-    ///
-    /// With no ambient it is the stated value. With an ambient inside its table it is the
-    /// stated value times the table's factor there. With an ambient and no table the stated value
-    /// is answered with a note saying its temperature dependence is unknown. With an ambient
-    /// outside its table it is unknown: `Err` says why.
     pub fn at(&self, ambient: Option<f64>, what: &str) -> Result<(f64, Option<String>), String> {
         let Some(celsius) = ambient else {
             return Ok((self.value, None));
@@ -266,7 +198,6 @@ impl Figure {
         }
     }
 
-    /// The figure with its evidence, in a builder's words.
     pub fn text(&self, unit: &str) -> String {
         let basis = match self.basis {
             Stated::Measured => "measured",
@@ -291,14 +222,11 @@ impl Figure {
     }
 }
 
-/// What the source of a bench is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SourceKind {
-    /// A bench supply or an adapter: it stores no energy of its own.
     #[default]
     External,
-    /// A removable battery: its usable energy runs out.
     Battery,
 }
 
@@ -311,37 +239,26 @@ impl SourceKind {
     }
 }
 
-/// The source: where its two leads are, its open-circuit voltage and its limits.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Supply {
-    /// The lead its positive output is connected at.
     pub plus: Pin,
-    /// The lead its return is connected at.
     pub minus: Pin,
     pub volts: f64,
-    /// Where the voltage was read: a datasheet, a meter, a setting.
     pub source: String,
     pub revision: u32,
-    /// An external supply or a removable battery.
     #[serde(default)]
     pub kind: SourceKind,
-    /// The most current it may deliver, amperes; `None` is an unknown limit.
     #[serde(default)]
     pub max_amps: Option<Figure>,
-    /// A battery's usable energy, watt-hours; `None` is unknown. An external supply has none.
     #[serde(default)]
     pub usable_wh: Option<Figure>,
 }
 
-/// How a converter turns its input into its output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ConverterKind {
-    /// A linear regulator: its input current is its output current plus its idle draw.
     Linear,
-    /// A switching converter: its input power is its output power over its efficiency, plus its
-    /// idle draw.
     Switching,
 }
 
@@ -354,37 +271,28 @@ impl ConverterKind {
     }
 }
 
-/// One converter between the source and a load: a regulator or a switching module.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Converter {
-    /// Its part; every one of its four pins is a pin of this part.
     pub part: String,
     pub kind: ConverterKind,
     pub input: Pin,
     pub input_return: Pin,
     pub output: Pin,
     pub output_return: Pin,
-    /// The voltage it holds between its output and its output return, volts.
     pub volts: f64,
-    /// A switching converter's efficiency, a fraction of one. A linear one has none.
     #[serde(default)]
     pub efficiency: Option<Figure>,
-    /// What it draws at its input with nothing at its output, amperes; `None` is unknown.
     #[serde(default)]
     pub idle_amps: Option<Figure>,
-    /// Its own input peak as it starts, amperes, beside what its loads add; `None` is unknown.
     #[serde(default)]
     pub startup_amps: Option<Figure>,
-    /// The most current its output may deliver, amperes; `None` is an unknown limit.
     #[serde(default)]
     pub max_amps: Option<Figure>,
-    /// Where the output voltage came from.
     pub source: String,
     pub revision: u32,
 }
 
-/// One contact's resistance, by the hole it is in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContactOhms {
@@ -395,13 +303,10 @@ pub struct ContactOhms {
     pub revision: u32,
 }
 
-/// What a conductor is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ConductorKind {
-    /// A protoboard jumper between two contacts.
     Jumper,
-    /// A cable or harness conductor.
     Cable,
 }
 
@@ -414,15 +319,11 @@ impl ConductorKind {
     }
 }
 
-/// One jumper's or cable's resistance.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Conductor {
-    /// A jumper's part in the layout, or a cable's own name.
     pub part: String,
     pub kind: ConductorKind,
-    /// The supply lead a cable carries to the bench or board; `None` for a jumper between two
-    /// contacts, which the layout places.
     #[serde(default)]
     pub lead: Option<Pin>,
     pub ohms: f64,
@@ -431,13 +332,10 @@ pub struct Conductor {
     pub revision: u32,
 }
 
-/// One routed copper item's resistance, replacing the estimate its geometry gives.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CopperOhms {
-    /// The board member path.
     pub board: String,
-    /// The track's or via's stored identity.
     pub uuid: String,
     pub ohms: f64,
     pub basis: Stated,
@@ -445,38 +343,25 @@ pub struct CopperOhms {
     pub revision: u32,
 }
 
-/// The physical copper of one board, as the builder states it: what its path calculations take
-/// where the board file says nothing, and what overrides the file where it does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BoardCopper {
-    /// The board member path.
     pub board: String,
-    /// The foil thickness on every copper layer, µm.
     pub copper_um: f64,
-    /// A via barrel's plating, µm.
     pub plating_um: f64,
-    /// The conductor's name, `annealed copper`.
     pub material: String,
-    /// Its resistivity at `reference_c`, Ω·m.
     pub resistivity_ohm_m: f64,
-    /// The temperature its resistivity is stated at, °C.
     pub reference_c: f64,
-    /// Its temperature coefficient of resistance at `reference_c`, per kelvin.
     pub alpha_per_k: f64,
     pub basis: Stated,
     pub source: String,
     pub revision: u32,
 }
 
-/// One resistance stated for the copper between two pads of a board's net: an estimate of a
-/// route that stands for the net's copper until it is replaced with extracted elements.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PathEstimate {
-    /// The board member path.
     pub board: String,
-    /// The net both pads are on.
     pub net: String,
     pub from: Pin,
     pub to: Pin,
@@ -487,7 +372,6 @@ pub struct PathEstimate {
 }
 
 impl PathEstimate {
-    /// It in a builder's words: `estimated path J1.1 → U1.1 (net VIN)`.
     pub fn what(&self) -> String {
         format!(
             "estimated path {} → {} (net {})",
@@ -498,13 +382,10 @@ impl PathEstimate {
     }
 }
 
-/// The resistance of the contact a lead, plug or cable makes with one pad of a board.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PadContact {
-    /// The board member path.
     pub board: String,
-    /// The pad, as its part and pad number.
     pub pin: Pin,
     pub ohms: f64,
     pub basis: Stated,
@@ -512,61 +393,45 @@ pub struct PadContact {
     pub revision: u32,
 }
 
-/// One load: a part, the pins its current enters and leaves by, what it draws and the least rail
-/// voltage it accepts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Load {
     pub supply: Pin,
     #[serde(rename = "return")]
     pub ret: Pin,
-    /// Its constant demand, amperes.
     pub amps: f64,
-    /// The least rail voltage it accepts; `None` leaves its margin unknown.
     #[serde(default)]
     pub min_volts: Option<f64>,
     pub source: String,
     pub revision: u32,
-    /// What it draws while idle, amperes; `None` is unknown.
     #[serde(default)]
     pub idle_amps: Option<Figure>,
-    /// Its peak as it starts, amperes; `None` is unknown.
     #[serde(default)]
     pub startup_amps: Option<Figure>,
 }
 
-/// `bench/power.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PowerRecord {
     pub schema: String,
     #[serde(default)]
     pub supply: Option<Supply>,
-    /// In hole order.
     #[serde(default)]
     pub contacts: Vec<ContactOhms>,
-    /// In part order.
     #[serde(default)]
     pub loads: Vec<Load>,
-    /// In part order.
     #[serde(default)]
     pub conductors: Vec<Conductor>,
-    /// In board and identity order.
     #[serde(default)]
     pub copper: Vec<CopperOhms>,
-    /// In part order.
     #[serde(default)]
     pub converters: Vec<Converter>,
-    /// In board order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub boards: Vec<BoardCopper>,
-    /// In board, net and pad order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<PathEstimate>,
-    /// In board and pad order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pad_contacts: Vec<PadContact>,
-    /// The designer's timeline: phases, load and capacity ranges and the degraded pack.
     #[serde(default, skip_serializing_if = "Timeline::is_empty")]
     pub timeline: Timeline,
 }
@@ -593,7 +458,6 @@ pub(super) fn refuse(why: String) -> Error {
     Error::Refused(format!("{PATH}: {why}"))
 }
 
-/// A cited source: some text, on one line, not too long.
 pub(super) fn source_text(source: &str) -> Result<String, Error> {
     let source = source.trim();
     if source.is_empty() {
@@ -615,7 +479,6 @@ fn pin_ok(pin: &Pin) -> bool {
 }
 
 impl PowerRecord {
-    /// The record `bytes` hold, or an empty one when the project has none yet.
     pub fn read(bytes: Option<&[u8]>) -> Result<PowerRecord, Error> {
         let Some(bytes) = bytes else {
             return Ok(PowerRecord::default());
@@ -632,7 +495,6 @@ impl PowerRecord {
         Ok(record)
     }
 
-    /// The record's bytes.
     pub fn bytes(&self) -> Result<Vec<u8>, Error> {
         self.validate()?;
         let mut out =
@@ -641,8 +503,6 @@ impl PowerRecord {
         Ok(out)
     }
 
-    /// Every value is finite and of its sign, every row names what it is about once, and every
-    /// value cites a source.
     pub fn validate(&self) -> Result<(), Error> {
         if [
             self.contacts.len(),
@@ -919,12 +779,10 @@ impl PowerRecord {
         self.timeline.validate(self)
     }
 
-    /// The physical copper stated for `board`.
     pub fn board_copper(&self, board: &str) -> Option<&BoardCopper> {
         self.boards.iter().find(|b| b.board == board)
     }
 
-    /// States `board`'s physical copper, a new revision of it. Answers the statement it replaces.
     pub fn set_board_copper(&mut self, copper: BoardCopper) -> Result<Option<BoardCopper>, Error> {
         let board = copper.board.trim().to_owned();
         let before = self.board_copper(&board).cloned();
@@ -943,7 +801,6 @@ impl PowerRecord {
         Ok(before)
     }
 
-    /// The estimated paths stated on `net` of `board`.
     pub fn paths_of(&self, board: &str, net: &str) -> Vec<&PathEstimate> {
         self.paths
             .iter()
@@ -951,8 +808,6 @@ impl PowerRecord {
             .collect()
     }
 
-    /// States an estimated path between pads `from` and `to` of `net` on `board`, a new revision
-    /// of the one between the same pads. Answers the resistance it replaces.
     pub fn set_path(
         &mut self,
         (board, net): (&str, &str),
@@ -987,8 +842,6 @@ impl PowerRecord {
         Ok(before.map(|(ohms, _)| ohms))
     }
 
-    /// Removes every estimated path stated on `net` of `board`, so the net's extracted copper
-    /// carries it from now on. Answers what was removed; refused when none is stated.
     pub fn replace_paths(&mut self, board: &str, net: &str) -> Result<Vec<PathEstimate>, Error> {
         let (gone, kept): (Vec<PathEstimate>, Vec<PathEstimate>) = self
             .paths
@@ -1004,15 +857,12 @@ impl PowerRecord {
         Ok(gone)
     }
 
-    /// The contact stated on pad `pin` of `board`.
     pub fn pad_contact(&self, board: &str, pin: &Pin) -> Option<&PadContact> {
         self.pad_contacts
             .iter()
             .find(|c| c.board == board && &c.pin == pin)
     }
 
-    /// States the resistance of the contact on pad `pin` of `board`, a new revision of it.
-    /// Answers the resistance it replaces.
     pub fn set_pad_contact(
         &mut self,
         board: &str,
@@ -1040,12 +890,10 @@ impl PowerRecord {
         Ok(before.map(|(ohms, _)| ohms))
     }
 
-    /// The converter stated for `part`.
     pub fn converter(&self, part: &str) -> Option<&Converter> {
         self.converters.iter().find(|c| c.part == part)
     }
 
-    /// States `converter`, a new revision of the one for the same part.
     pub fn set_converter(&mut self, converter: Converter) -> Result<&Converter, Error> {
         let part = converter.part.trim().to_owned();
         let revision = self
@@ -1066,8 +914,6 @@ impl PowerRecord {
             .ok_or_else(|| refuse(format!("converter {part} was not kept")))
     }
 
-    /// States the source's limits, a new revision of the source: the most current it may
-    /// deliver and a battery's usable energy. `None` keeps what is stated.
     pub fn set_source_limits(
         &mut self,
         max_amps: Option<Figure>,
@@ -1091,8 +937,6 @@ impl PowerRecord {
             .ok_or_else(|| refuse("the source was not kept".to_owned()))
     }
 
-    /// States `part`'s idle draw and startup peak, a new revision of its load. `None` keeps what
-    /// is stated.
     pub fn set_load_draws(
         &mut self,
         part: &str,
@@ -1122,12 +966,10 @@ impl PowerRecord {
             .ok_or_else(|| refuse(format!("load {part} was not kept")))
     }
 
-    /// The resistance stated for the jumper or cable `part`.
     pub fn conductor(&self, part: &str) -> Option<&Conductor> {
         self.conductors.iter().find(|c| c.part == part)
     }
 
-    /// The cables carrying `lead`, in name order.
     pub fn cables_of(&self, lead: &Pin) -> Vec<&Conductor> {
         self.conductors
             .iter()
@@ -1135,15 +977,12 @@ impl PowerRecord {
             .collect()
     }
 
-    /// The resistance stated for the copper item `uuid` of `board`.
     pub fn copper_of(&self, board: &str, uuid: &str) -> Option<&CopperOhms> {
         self.copper
             .iter()
             .find(|c| c.board == board && c.uuid == uuid)
     }
 
-    /// States the resistance of the jumper or cable `part`, a new revision of it. Answers the
-    /// resistance it replaces.
     pub fn set_conductor(
         &mut self,
         part: &str,
@@ -1172,8 +1011,6 @@ impl PowerRecord {
         Ok(before.map(|(ohms, _)| ohms))
     }
 
-    /// States the resistance of the routed copper item `uuid` of `board`, replacing the estimate
-    /// its geometry gives. Answers the stated resistance it replaces.
     pub fn set_copper(
         &mut self,
         board: &str,
@@ -1200,17 +1037,14 @@ impl PowerRecord {
         Ok(before.map(|(ohms, _)| ohms))
     }
 
-    /// The resistance stated for the contact in `hole`.
     pub fn contact(&self, hole: &str) -> Option<&ContactOhms> {
         self.contacts.iter().find(|c| c.hole == hole)
     }
 
-    /// The load stated for `part`.
     pub fn load_of(&self, part: &str) -> Option<&Load> {
         self.loads.iter().find(|l| l.supply.part == part)
     }
 
-    /// States an external supply, a new revision of the source.
     pub fn set_supply(
         &mut self,
         plus: Pin,
@@ -1221,9 +1055,6 @@ impl PowerRecord {
         self.set_source(SourceKind::External, plus, minus, volts, source)
     }
 
-    /// States the source, an external supply or a removable battery, a new revision of it. Its
-    /// limits are kept while it stays the same kind of source and dropped when it changes kind:
-    /// a battery's usable energy says nothing about a bench supply.
     pub fn set_source(
         &mut self,
         kind: SourceKind,
@@ -1255,8 +1086,6 @@ impl PowerRecord {
             .ok_or_else(|| refuse("the supply was not kept".to_owned()))
     }
 
-    /// States the resistance of the contact in `hole`, a new revision of it. Answers the
-    /// resistance it replaces.
     pub fn set_contact(
         &mut self,
         hole: &str,
@@ -1282,7 +1111,6 @@ impl PowerRecord {
         Ok(before.map(|(ohms, _)| ohms))
     }
 
-    /// States `supply.part`'s demand, a new revision of it.
     pub fn declare_load(
         &mut self,
         supply: Pin,
@@ -1316,7 +1144,6 @@ impl PowerRecord {
     }
 }
 
-/// The family `bench/power.json` belongs to, written whole through `Edit::Source`.
 pub static BENCH_POWER: Family = Family {
     id: "bench-power",
     directory: "bench/",
@@ -1344,7 +1171,6 @@ pub static BENCH_POWER: Family = Family {
     ],
 };
 
-/// The source handler of [`BENCH_POWER`].
 pub struct BenchPower;
 
 impl SourceHandler for BenchPower {

@@ -1,6 +1,3 @@
-//! Compiled only in the acceptance CI debug build. Never serialize a Call,
-//! target, grant, reply, failure text, time or any other subject information.
-//! Count each static key, boundary and result at most once per process.
 use super::*;
 use std::{fs, io::Write, path::Path, sync::Mutex};
 

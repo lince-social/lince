@@ -1,10 +1,3 @@
-//! Capture on the GPU (DECISIONS.md DR-7–DR-10, `04c` C7 point 5, R5): an output capture shows
-//! what the output shows except the roots that are not allowed, which leave what lies beneath;
-//! a region is the part it names; a window is captured alone at the scale its buffer asks for;
-//! a client's dmabuf is rendered into directly.
-//!
-//! Needs a Vulkan device; without one the test reports that and passes.
-
 use lince_stage::gpu::producer::SyntheticProducer;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
@@ -24,7 +17,6 @@ const RED: [u8; 4] = [200, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 200, 255];
 const ROOT: u64 = 21;
 
-/// A shared-memory destination whose writes land in `pixels` (tightly packed, `w` wide).
 fn shm(w: u32, h: u32, fourcc: u32) -> (CaptureDst, Arc<Mutex<Vec<u8>>>) {
     let pixels = Arc::new(Mutex::new(vec![0u8; (w * h * 4) as usize]));
     let sink = pixels.clone();
@@ -49,7 +41,6 @@ fn shm(w: u32, h: u32, fourcc: u32) -> (CaptureDst, Arc<Mutex<Vec<u8>>>) {
     )
 }
 
-/// RGBA of pixel (x, y) of a picture `w` wide in `fourcc`'s byte order.
 fn rgba(px: &[u8], w: u32, x: u32, y: u32, fourcc: u32) -> [u8; 4] {
     let i = ((y * w + x) * 4) as usize;
     let p = &px[i..i + 4];
@@ -298,8 +289,6 @@ fn captures_show_what_is_allowed_regions_windows_and_into_dmabufs() {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// An inline sketch grant is narrower than sharing the desktop. Even an
-/// explicitly public neighbor must be missing from this one-shot render.
 #[test]
 fn a_sketch_shares_only_the_chosen_native_root() {
     use lince_stage::proof::device::spawn_headless_with_grants;

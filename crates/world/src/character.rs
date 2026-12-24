@@ -1,32 +1,3 @@
-//! Character detail policy (stage 042; D11.10, D05.5; tasks 11.T10, 11.T11): one character's
-//! occurrence kept controllable while each viewer selects its own anatomical coverage, appearance
-//! and calculation, and detail is admitted and released on shared demand.
-//!
-//! **Shared and per occurrence.** The rig (stage 038), its bound surface, the sampled clips
-//! (stage 039) and the anatomy pack's header (stage 040) are shared and never rewritten; the
-//! occurrence's pose and controller live in the [`Motion`] domain; annotations are the
-//! reference's.
-//!
-//! **Independent selection** ([`Profile`]): coverage (the surface, or the anatomy too),
-//! appearance (a low proxy or the full skinned surface) and calculation (whether the view needs
-//! the pose kept at the full rate) are chosen per view, apart from each other.
-//!
-//! **Shared demand and admission** ([`Slabs`], D05.5): payloads take slots of a fixed-capacity
-//! slab pool, so admission asks only whether a slot is free; a payload already resident gains a
-//! demand instead of a second copy, and is released on its last demand. Closing the last view
-//! with anatomy coverage hides the reference's detail; what is released is measured
-//! ([`Released`]).
-//!
-//! **Authority** (016's grants): a viewer's [`Grant`] says whether it may see the anatomy,
-//! private notes, and control the occurrence. Seeing a representation never gives control: only
-//! the occurrence's owner with control drives it.
-//!
-//! **Budgets** (D11.10, [`Budgets`]): bytes per skinned vertex, joints per character, and the
-//! occurrences updated at the full rate, on the fixture and at ten times its count.
-//!
-//! The edited pose has a text form ([`pose_text`], [`read_pose`]) tied to the rig revision, so it
-//! is recovered with the annotations after a reopen.
-
 use std::fmt::{self, Write};
 
 use lince_wire::stepping::{Stepping, Time};
@@ -37,42 +8,33 @@ use crate::motion::{self, Motion, Rate};
 use crate::skin::gpu::Budget;
 use crate::skin::{self, Pose, Revision, Rig};
 
-/// The occurrence's name in the motion domain.
 pub const OCCURRENCE: &str = "walker";
-/// The low proxy's vertices: three rings of eight.
 pub const LOW_VERTICES: usize = 24;
-/// The slab pool: slots, and bytes a slot.
 pub const SLOTS: usize = 4;
 pub const SLOT_BYTES: usize = 16 * 1024;
-/// The most viewers and views.
 pub const MAX_VIEWERS: usize = 16;
 pub const MAX_VIEWS: usize = 64;
-/// Where an occurrence no kinematic view needs is put, in metres: beyond the full-rate reach.
 pub const UNWATCHED: f32 = motion::play::FAR * 2.0;
 const POSE_HEAD: &str = "lince-pose 1";
 
-/// What a view covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Coverage {
     Surface,
     Anatomy,
 }
 
-/// How a view shows the surface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Appearance {
     Low,
     High,
 }
 
-/// Whether a view needs the pose kept at the full rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Calculation {
     None,
     Kinematic,
 }
 
-/// A view's three independent choices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
     pub coverage: Coverage,
@@ -80,7 +42,6 @@ pub struct Profile {
     pub calculation: Calculation,
 }
 
-/// A payload admitted on demand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Payload {
     LowProxy,
@@ -99,7 +60,6 @@ impl Payload {
 }
 
 impl Profile {
-    /// The payloads it needs, in admission order.
     pub fn payloads(&self) -> Vec<Payload> {
         let mut out = vec![match self.appearance {
             Appearance::Low => Payload::LowProxy,
@@ -112,14 +72,10 @@ impl Profile {
     }
 }
 
-/// Why something was refused.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Refusal {
-    /// The viewer's grant does not allow it.
     Denied(&'static str),
-    /// No such viewer or view.
     Unknown,
-    /// No slab slot is free, or the payload is larger than a slot.
     Full(Payload),
     Anatomy(anatomy::Refused),
     Motion(String),
@@ -144,7 +100,6 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// A resident payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Resident {
     payload: Payload,
@@ -152,7 +107,6 @@ struct Resident {
     demand: u32,
 }
 
-/// A slab pool of fixed capacity: one payload a slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Slabs {
     slot_bytes: usize,
@@ -167,8 +121,6 @@ impl Slabs {
         }
     }
 
-    /// Admits `payload` of `bytes`: a new demand on it if resident, else a free slot. True when
-    /// it became resident.
     pub fn admit(&mut self, payload: Payload, bytes: usize) -> Result<bool, Refusal> {
         if let Some(r) = self
             .slots
@@ -195,7 +147,6 @@ impl Slabs {
         Ok(true)
     }
 
-    /// Drops a demand on `payload`; on its last, frees its slot and gives the bytes released.
     pub fn release(&mut self, payload: Payload) -> Option<usize> {
         let slot = self
             .slots
@@ -231,7 +182,6 @@ impl Slabs {
     }
 }
 
-/// What a viewer may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grant {
     pub anatomy: bool,
@@ -239,43 +189,35 @@ pub struct Grant {
     pub control: bool,
 }
 
-/// A participant looking at the character.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Viewer {
     pub name: String,
     pub grant: Grant,
 }
 
-/// An open view.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Open {
     pub viewer: String,
     pub profile: Profile,
-    /// Metres from the occurrence.
     pub distance: f32,
 }
 
-/// What closing a view released.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Released {
     pub bytes: usize,
     pub slots: usize,
-    /// The reference's detail was hidden.
     pub detail: bool,
 }
 
-/// D11.10's figures.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Budgets {
     pub bytes_per_vertex: usize,
-    /// Every byte of the bound surface (streams, morph offsets, palette) per vertex.
     pub all_per_vertex: f64,
     pub joints: usize,
     pub occurrences: usize,
     pub full_rate: usize,
 }
 
-/// One character, its occurrence, its viewers and their views.
 #[derive(Debug)]
 pub struct Character {
     pub rig: Rig,
@@ -283,15 +225,12 @@ pub struct Character {
     pub motion: Motion,
     pub reference: Reference,
     pub slabs: Slabs,
-    /// The occurrence's owner: the only viewer that may drive it, with control.
     pub owner: String,
     viewers: Vec<Viewer>,
     views: Vec<Option<Open>>,
 }
 
 impl Character {
-    /// The fixture arm with its clips and its anatomy pack, one occurrence idling, owned by
-    /// `owner`; no viewer yet.
     pub fn fixture(owner: &str) -> Result<Character, Refusal> {
         let rig = skin::fixture::rig();
         let arm = skin::fixture::arm();
@@ -341,7 +280,6 @@ impl Character {
             .ok_or(Refusal::Unknown)
     }
 
-    /// The bytes payload `p` takes when resident.
     pub fn bytes(&self, p: Payload) -> usize {
         let palette = Budget::MATRIX.saturating_mul(self.budget.joints);
         match p {
@@ -360,7 +298,6 @@ impl Character {
         }
     }
 
-    /// The open views.
     pub fn views(&self) -> impl Iterator<Item = (usize, &Open)> {
         self.views
             .iter()
@@ -368,8 +305,6 @@ impl Character {
             .filter_map(|(i, v)| v.as_ref().map(|v| (i, v)))
     }
 
-    /// Opens a view of `viewer` with `profile`, `distance` metres from the occurrence: its
-    /// payloads are admitted together or not at all.
     pub fn open(
         &mut self,
         viewer: &str,
@@ -416,8 +351,6 @@ impl Character {
         Ok(self.views.len() - 1)
     }
 
-    /// Closes view `id`: its payloads lose a demand, and those it was the last demand of are
-    /// released; the reference's detail is hidden with the last anatomy view.
     pub fn close(&mut self, id: usize) -> Result<Released, Refusal> {
         let open = self
             .views
@@ -441,7 +374,6 @@ impl Character {
         Ok(released)
     }
 
-    /// Keeps the occurrence at the full rate while a kinematic view is near it.
     fn rate(&mut self) -> Result<Rate, Refusal> {
         let near = self
             .views()
@@ -453,7 +385,6 @@ impl Character {
             .map_err(|e| Refusal::Motion(format!("{e:?}")))
     }
 
-    /// `viewer` asks the occurrence to enter clip `clip`: only its owner, with control.
     pub fn control(&mut self, viewer: &str, clip: usize) -> Result<bool, Refusal> {
         let grant = self.viewer(viewer)?.grant;
         if !grant.control || viewer != self.owner {
@@ -466,12 +397,10 @@ impl Character {
             .map_err(|e| Refusal::Motion(format!("{e:?}")))
     }
 
-    /// Advances the occurrence to `t` on the kernel's clock.
     pub fn advance(&mut self, t: Time) -> u32 {
         self.motion.advance_to(t).work
     }
 
-    /// The occurrence's pose now.
     pub fn pose(&self) -> Pose {
         self.motion
             .occurrences()
@@ -479,13 +408,10 @@ impl Character {
             .map_or_else(|| Pose::rest(self.rig.len()), |o| o.pose.clone())
     }
 
-    /// The occurrence's updates so far.
     pub fn updates(&self) -> u64 {
         self.motion.occurrences().first().map_or(0, |o| o.updates)
     }
 
-    /// View `id` finds structure `what` from the side, on the occurrence's current pose: it
-    /// needs anatomy coverage.
     pub fn inspect(&self, id: usize, what: &str) -> Result<Located, Refusal> {
         let open = self
             .views
@@ -500,7 +426,6 @@ impl Character {
             .map_err(Refusal::Anatomy)
     }
 
-    /// `viewer` annotates `target` on `pose`.
     pub fn annotate(
         &mut self,
         viewer: &str,
@@ -519,7 +444,6 @@ impl Character {
             .map_err(Refusal::Anatomy)
     }
 
-    /// What Fiote is told for `viewer`: the anatomy context, private notes only with the grant.
     pub fn context(&self, viewer: &str) -> Result<Vec<String>, Refusal> {
         let grant = self.viewer(viewer)?.grant;
         if !grant.anatomy {
@@ -528,8 +452,6 @@ impl Character {
         Ok(self.reference.context(grant.private))
     }
 
-    /// D11.10's figures for this character with `occurrences` occurrences five metres apart
-    /// from the viewer: how many update at the full rate.
     pub fn budgets(&self, occurrences: usize) -> Result<Budgets, Refusal> {
         let clips =
             motion::fixture::sampled(&self.rig).map_err(|e| Refusal::Motion(e.to_string()))?;
@@ -559,7 +481,6 @@ impl Character {
     }
 }
 
-/// An edited pose's text: the rig revision, then each joint's rotation.
 pub fn pose_text(rig: &Rig, pose: &Pose) -> String {
     let mut out = String::from(POSE_HEAD);
     let _ = write!(out, "\nrig {}\n", rig.revision());
@@ -570,7 +491,6 @@ pub fn pose_text(rig: &Rig, pose: &Pose) -> String {
     out
 }
 
-/// Reads an edited pose back, with the rig revision it was made on.
 pub fn read_pose(text: &str) -> Result<(Revision, Pose), Refusal> {
     let mut lines = text.lines();
     if lines.next() != Some(POSE_HEAD) {

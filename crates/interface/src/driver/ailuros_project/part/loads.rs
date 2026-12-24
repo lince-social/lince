@@ -1,5 +1,3 @@
-//! 07 · The selected feature history owns the studied regions. The experiment
-//! stores persistent face references. Mesh indices belong only to one result.
 mod sites;
 pub(in crate::driver::ailuros_project) mod spatial;
 pub(in crate::driver::ailuros_project) mod network;
@@ -44,7 +42,6 @@ fn paths(part: &str) -> Result<[String; 2], String> {
 struct Recipe {
     schema: String,
     part: String,
-    /// Root slot of an imposed-load study in the assembled pose.
     occurrence: Option<String>,
     reaction: Option<Pick>,
     loss: Option<Pick>,
@@ -272,9 +269,6 @@ pub(super) fn material_frame(
     Ok((revision, axis, key))
 }
 
-/// These solvers use a single coefficient across each slab. Check intervening
-/// table knots as well as the two temperatures that bound the field. Endpoints
-/// alone miss a peak crossed during a step or between adjacent nodes.
 fn constant_over(
     m: &MaterialRevision,
     name: &str,
@@ -575,7 +569,6 @@ fn frame(s: &Session, r: &Recipe) -> Result<Option<(String, String)>, String> {
     Ok(Some((digest, text)))
 }
 
-/// Predictions for a pending material edit never stage a result or alter the saved study.
 pub(super) fn impact(
     s: &Session,
     region: &str,
@@ -737,8 +730,6 @@ fn resolved(s: &Session, part: &str, history: &History) -> Result<(Fields, Built
     Ok((fields, built))
 }
 
-/// A workshop review can cite the stored temperature field only if it still
-/// resolves on this part, material, assembly and thermal boundary.
 pub(crate) fn reviewed_heat(s: &Session, part: &str) -> Result<Option<(String, Inputs, String)>,String> {
     let [recipe, output] = paths(part)?;
     if s.bytes_of(&recipe).is_none() || saved(s, part)?.heat == "none" {
@@ -759,8 +750,6 @@ fn result(s: &Session, part: &str, history: &History) -> Result<String, String> 
     resolved(s, part, history).map(|(fields, _)| fields.summary)
 }
 
-/// Both supported solutions are constant across any plane normal to their
-/// study axis. Draw the actual XZ section with its axial cells or thermal nodes.
 fn section_map(built: &Built, fields: &Fields, heat: bool) -> (Arc<[u8]>, String) {
     let [x, _, z] = built.solid.extent_mm;
     let (width, height) = (x[1] - x[0], z[1] - z[0]);

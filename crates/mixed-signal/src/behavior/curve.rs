@@ -1,31 +1,15 @@
-//! A two-port model's response to a test stimulus: an ideal voltage held across two of its
-//! ports, the DC operating point solved by `lince-network-solver`, and the current that enters
-//! the first port (Behavior, "Plot a response against a selected test stimulus").
-//!
-//! The model is expanded as one occurrence exactly as a sheet would place it, so the answer is
-//! the solver's own for the elements the document declares, never a formula restated here. A
-//! model with any port left out of the stimulus is refused: an unconnected port would leave its
-//! node undetermined, and a curve that silently grounded it would describe another circuit.
-
 use super::{Definition, Inputs, OccurrenceKey};
 use lince_network_solver::{Element, Model, groups};
 
-/// The solver node the first stimulated port sits on; the second is the reference, node 0.
 const DRIVEN: u64 = 1;
-/// The stimulus source's element; the model's elements start after it.
 const SOURCE: u64 = 1;
 
-/// One point of a response: the volts held from the first port to the second, and the amperes
-/// entering the model at the first port.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
     pub volts: f64,
     pub amps: f64,
 }
 
-/// The response of `definition`, with `inputs`, to each of `volts` held from port `plus` to
-/// port `minus`: the current into `plus` at the DC operating point. The ports are the model's
-/// own names; every port the model declares must be one of the two.
 pub fn curve(
     definition: &Definition,
     inputs: &Inputs,

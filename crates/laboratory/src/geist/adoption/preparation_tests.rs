@@ -1,4 +1,3 @@
-//! Exercise private publication through the on-disk v1 layout and the branch lease.
 use super::*;
 
 const TEMPORARIES: [&str; 3] = ["writing", "writing-1", "writing-2"];

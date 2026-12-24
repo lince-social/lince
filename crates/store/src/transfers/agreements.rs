@@ -1,5 +1,3 @@
-//! Signed changes to a party's agreement level at a specific Transfer revision.
-
 use chrono::{DateTime, Utc};
 use nucleus::{
     Cause, Fact, NewFact, new_uid,
@@ -22,7 +20,6 @@ use coalitions::{
     AgreementCoalitionRow, agreement_coalition, agreement_coalition_on, excluded, freeze_if_ready,
 };
 
-/// A party's requested agreement level and the revision it reviewed.
 #[derive(Debug, Clone)]
 pub struct AgreementTransitionInput {
     pub transfer_uid: String,
@@ -33,7 +30,6 @@ pub struct AgreementTransitionInput {
     pub authorization_intent_uid: Option<String>,
 }
 
-/// The stored transition and its evidence reference.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AgreementTransitionEventRow {
     pub uid: String,
@@ -48,7 +44,6 @@ pub struct AgreementTransitionEventRow {
     pub created_at: String,
 }
 
-/// A transition and its fact, including the coalition it froze, if any.
 #[derive(Debug, Clone)]
 pub struct AgreementTransitionOutcome {
     pub event: AgreementTransitionEventRow,
@@ -56,7 +51,6 @@ pub struct AgreementTransitionOutcome {
     pub coalition: Option<AgreementCoalitionRow>,
 }
 
-/// A newly applied transition, the original result of a replay, or a stale revision.
 #[derive(Debug, Clone)]
 pub enum AgreementTransitionCommit {
     Committed(AgreementTransitionOutcome),
@@ -82,11 +76,6 @@ fn map_agreement_event(row: SqliteRow) -> AgreementTransitionEventRow {
     }
 }
 
-/// Lists transitions for one revision or the Transfer's complete agreement history.
-///
-/// # Errors
-///
-/// Returns an error if the revision exceeds SQLite's range or the query fails.
 pub async fn agreement_events(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -111,11 +100,6 @@ pub async fn agreement_events(
     query.map(map_agreement_event).fetch_all(pool).await
 }
 
-/// Looks up the transition written for a request.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn agreement_event_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -147,12 +131,6 @@ async fn agreement_outcome_for_request(
     }))
 }
 
-/// Changes a party's agreement by one level and writes its signed evidence.
-///
-/// # Errors
-///
-/// Returns an error for conflicting requests, invalid transitions, missing evidence,
-/// or storage failures.
 pub async fn transition_agreement<F>(
     pool: &SqlitePool,
     input: AgreementTransitionInput,

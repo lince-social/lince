@@ -1,5 +1,3 @@
-//! Determine which observed statement controls each disclosed claim series.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
@@ -7,7 +5,6 @@ use serde::Serialize;
 use super::super::{Identity, MAX_BYTES, MAX_DISCLOSURES, claims::Document};
 use crate::{json::encoded_len, transfer::receipt_history::Provenance};
 
-/// A claim observation and the authority verdict supplied by its caller.
 #[derive(Debug)]
 pub struct Claim<'a> {
     pub document: &'a Document,
@@ -34,11 +31,6 @@ pub struct ClaimHead {
     pub originals: Vec<Provenance>,
 }
 
-/// Resolve the latest known revision for each claim with observed provenance.
-///
-/// # Errors
-///
-/// An input statement fails validation or encoding, or the batch exceeds its budget.
 pub fn claim_heads(inputs: &[Claim<'_>], now: i64) -> Result<Vec<ClaimHead>, String> {
     if inputs.len() > MAX_DISCLOSURES {
         return Err("Claim controls exceed their work budget".into());

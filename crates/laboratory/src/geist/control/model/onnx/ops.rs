@@ -3,8 +3,6 @@ use super::spatial;
 use std::collections::BTreeMap;
 use tract_onnx::pb::{AttributeProto, NodeProto};
 
-/// Consume all attributes exactly once. A newer runtime default must never
-/// silently change the result of the checked execution path.
 pub(super) struct Attrs<'a>(BTreeMap<&'a str, &'a AttributeProto>);
 
 impl<'a> Attrs<'a> {
@@ -95,8 +93,6 @@ pub(super) enum Op {
     Spatial(spatial::Kernel),
 }
 
-/// Precompute the map from an output element to its source. Equal shapes
-/// and scalar/row broadcasts need no multidimensional indexing.
 pub(super) enum Index {
     Identity,
     Repeat(usize),

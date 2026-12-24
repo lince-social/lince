@@ -1,6 +1,3 @@
-//! Move the installed Cell without exporting the owner's authority. All
-//! operations are local owner operations on stopped, simultaneously mounted
-//! roots. No backup, project or network peer can grant itself a writer.
 mod archive;
 mod restart;
 pub use restart::{Approval, Calibration, Review, activate, restore};
@@ -109,8 +106,6 @@ pub fn cancel(root: &Path, to: &Path, id: &str) -> io::Result<()> {
     pair.cancel()
 }
 
-/// The owner selects the original computer again. Once the replacement held
-/// a generation it alone can initiate the return, with a new cut of its data.
 pub async fn plan_return(
     root: &Path,
     to: &Path,

@@ -1,5 +1,3 @@
-//! Origin-side social delivery and local settlement handoffs.
-
 mod recipients;
 
 use super::application;

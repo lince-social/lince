@@ -1,5 +1,3 @@
-//! Local Action dispatch and signed Action intent sessions.
-
 use engine::{
     action_intent::ActionIntentSession,
     actions::{Action, ActionOutcome},
@@ -59,9 +57,6 @@ impl ActionIntents {
 }
 
 impl Session {
-    /// Starts the connection's one Action signing session and returns its challenge.
-    ///
-    /// Trusted local connections receive a challenge with signing disabled.
     pub async fn initialize_action_intent(&mut self) -> ServerMessage {
         if matches!(self.action_intent, ActionIntents::Pending) {
             self.action_intent = ActionIntents::Unavailable;

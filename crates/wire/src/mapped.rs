@@ -1,25 +1,3 @@
-//! Writers of memory the GPU (or a test) reads: arena blocks of prims and the append-only tables
-//! (design: `04c` C2.1, `02d` §8.2 "Publication without locks or tearing"; DECISIONS.md D-45).
-//!
-//! The protocol that makes lock-free writing sound:
-//!
-//! - Each arena block has exactly one writer: a [`BlockGrant`] is neither `Clone` nor `Copy`,
-//!   and an [`ArenaWriter`] holds the grants of one thread.
-//! - A writer writes only ranges its own allocator handed out, and only ranges that no chunk
-//!   references yet. A range is read (by the GPU, or by the Stage) only after the transaction that
-//!   names it was pushed, which orders the write before the read (invariant G1).
-//! - A freed range comes back to its writer only after the last frame that drew it has completed
-//!   (invariant G5).
-//! - The append-only tables are split into disjoint slot ranges, one [`TableWriter`] each
-//!   (`split_at` consumes its input), and every slot is written once, before anything that refers
-//!   to it is published.
-//!
-//! The memory behind a writer is either a persistently mapped GPU buffer (the Stage's GPU layer
-//! implements [`BlockMemory`] and [`TableMemory`] for it) or plain memory ([`PlainBlock`],
-//! [`PlainTable`]) for the null host and for tests. Plain memory is made of atomic words, so a
-//! reader that breaks the protocol sees torn data but never undefined behaviour; this crate has
-//! no `unsafe` code.
-
 use crate::gpu::{BLOCK_PRIMS, Prim};
 use bytemuck::Pod;
 use std::fmt;
@@ -28,16 +6,11 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// Why a write was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MappedError {
-    /// The writer holds no grant for that block.
     NotOwned,
-    /// The write reaches past the end of the block or table.
     OutOfBounds,
-    /// The slot lies outside this writer's range.
     NotInRange,
-    /// The memory is not mapped (a GPU buffer that could not be mapped).
     Unmapped,
 }
 
@@ -55,19 +28,11 @@ impl fmt::Display for MappedError {
 
 impl std::error::Error for MappedError {}
 
-/// Memory of one arena block, as its writer sees it. Implemented by the Stage's GPU layer for a
-/// persistently mapped buffer, and by [`PlainBlock`] here.
-///
-/// Implementations may assume that `write` is never called concurrently for one block: the only
-/// caller is the [`BlockGrant`] that owns the memory, through `&mut`.
 pub trait BlockMemory: Send + Sync {
-    /// Prims the block holds.
     fn capacity(&self) -> u32;
-    /// Copies `prims` to `[first, first + prims.len())`. The caller has checked the bounds.
     fn write(&self, first: u32, prims: &[Prim]) -> Result<(), MappedError>;
 }
 
-/// The exclusive right to write one arena block. Send it to the thread that owns the block.
 pub struct BlockGrant {
     mem: Arc<dyn BlockMemory>,
     written_bytes: u64,
@@ -82,8 +47,6 @@ impl fmt::Debug for BlockGrant {
 }
 
 impl BlockGrant {
-    /// Wraps block memory. The creator of the memory makes exactly one grant per block (the GPU
-    /// layer does this when it creates a block); the grant is then the only writer.
     pub fn new(mem: Arc<dyn BlockMemory>) -> BlockGrant {
         BlockGrant {
             mem,
@@ -95,7 +58,6 @@ impl BlockGrant {
         self.mem.capacity()
     }
 
-    /// Copies `prims` to `[first, first + prims.len())` of the block.
     pub fn write(&mut self, first: u32, prims: &[Prim]) -> Result<(), MappedError> {
         if first as u64 + prims.len() as u64 > self.mem.capacity() as u64 {
             return Err(MappedError::OutOfBounds);
@@ -110,16 +72,13 @@ impl BlockGrant {
         Ok(())
     }
 
-    /// Successful primitive writes, including overwrites, for this grant.
     pub fn written_bytes(&self) -> u64 {
         self.written_bytes
     }
 }
 
-/// Writes prims into the blocks it holds grants for. One per writing thread.
 #[derive(Debug, Default)]
 pub struct ArenaWriter {
-    /// Indexed by block number; `None` for blocks this writer does not own.
     blocks: Vec<Option<BlockGrant>>,
 }
 
@@ -128,7 +87,6 @@ impl ArenaWriter {
         Self::default()
     }
 
-    /// Takes over block number `index`.
     pub fn attach(&mut self, index: u16, grant: BlockGrant) {
         let i = index as usize;
         if self.blocks.len() <= i {
@@ -141,7 +99,6 @@ impl ArenaWriter {
         self.blocks.get(index as usize).is_some_and(|b| b.is_some())
     }
 
-    /// Copies `prims` to `[first, first + prims.len())` of block `block`.
     pub fn write(&mut self, block: u16, first: u32, prims: &[Prim]) -> Result<(), MappedError> {
         match self.blocks.get_mut(block as usize) {
             Some(Some(grant)) => grant.write(first, prims),
@@ -152,8 +109,6 @@ impl ArenaWriter {
 
 const PRIM_WORDS: usize = size_of::<Prim>() / 4;
 
-/// An arena block in plain memory: for the null host and for tests. Shared between its grant
-/// (the writer) and readers that see what was published.
 pub struct PlainBlock {
     words: Box<[AtomicU32]>,
 }
@@ -167,7 +122,6 @@ impl fmt::Debug for PlainBlock {
 }
 
 impl PlainBlock {
-    /// A zeroed block of `capacity` prims (at most [`BLOCK_PRIMS`]) and its one grant.
     pub fn new(capacity: u32) -> (Arc<PlainBlock>, BlockGrant) {
         let capacity = capacity.min(BLOCK_PRIMS);
         let words: Box<[AtomicU32]> = (0..capacity as usize * PRIM_WORDS)
@@ -182,8 +136,6 @@ impl PlainBlock {
         (self.words.len() / PRIM_WORDS) as u32
     }
 
-    /// Copies prims `[first, first + out.len())` out of the block. Readers read only published
-    /// ranges; a range read while it is written comes out torn, never undefined.
     pub fn read(&self, first: u32, out: &mut [Prim]) -> Result<(), MappedError> {
         let start = first as usize * PRIM_WORDS;
         let end = start + out.len() * PRIM_WORDS;
@@ -216,19 +168,11 @@ impl BlockMemory for PlainBlock {
     }
 }
 
-/// Memory of one append-only table. Implemented by the Stage's GPU layer for a persistently
-/// mapped buffer, and by [`PlainTable`] here.
-///
-/// Several [`TableWriter`]s of one table write concurrently, always to disjoint byte ranges.
 pub trait TableMemory: Send + Sync {
-    /// Size in bytes.
     fn len_bytes(&self) -> usize;
-    /// Copies `bytes` to `[offset, offset + bytes.len())`. The caller has checked the bounds and
-    /// writes only its own slots. `offset` and the length are multiples of 4.
     fn write_bytes(&self, offset: usize, bytes: &[u8]) -> Result<(), MappedError>;
 }
 
-/// The exclusive right to write the slots `range` of an append-only table of `T`.
 pub struct TableWriter<T: Pod> {
     mem: Arc<dyn TableMemory>,
     range: Range<u32>,
@@ -244,8 +188,6 @@ impl<T: Pod> fmt::Debug for TableWriter<T> {
 }
 
 impl<T: Pod> TableWriter<T> {
-    /// The one writer of a whole table of `capacity` entries. The creator of the memory makes
-    /// exactly one; further writers come only from [`TableWriter::split_at`].
     pub fn new(mem: Arc<dyn TableMemory>, capacity: u32) -> TableWriter<T> {
         assert!(
             size_of::<T>().is_multiple_of(4),
@@ -259,8 +201,6 @@ impl<T: Pod> TableWriter<T> {
         }
     }
 
-    /// Splits the slot range at `mid`: `[start, mid)` and `[mid, end)`. Gives two threads (the
-    /// Stage and Content) disjoint parts of one table.
     pub fn split_at(self, mid: u32) -> (TableWriter<T>, TableWriter<T>) {
         let mid = mid.clamp(self.range.start, self.range.end);
         (
@@ -281,7 +221,6 @@ impl<T: Pod> TableWriter<T> {
         self.range.clone()
     }
 
-    /// Writes entry `slot`. Each slot is written once, before a reference to it is published.
     pub fn write(&mut self, slot: u32, value: &T) -> Result<(), MappedError> {
         if !self.range.contains(&slot) {
             return Err(MappedError::NotInRange);
@@ -295,7 +234,6 @@ impl<T: Pod> TableWriter<T> {
     }
 }
 
-/// An append-only table in plain memory: for the null host and for tests.
 pub struct PlainTable {
     words: Box<[AtomicU32]>,
 }
@@ -309,7 +247,6 @@ impl fmt::Debug for PlainTable {
 }
 
 impl PlainTable {
-    /// A zeroed table of `capacity` entries of `T` and its one writer.
     pub fn new<T: Pod>(capacity: u32) -> (Arc<PlainTable>, TableWriter<T>) {
         let words = (capacity as usize * size_of::<T>()).div_ceil(4);
         let table = Arc::new(PlainTable {
@@ -319,7 +256,6 @@ impl PlainTable {
         (table, writer)
     }
 
-    /// Reads entry `slot` as `T`.
     pub fn read<T: Pod>(&self, slot: u32) -> Option<T> {
         let n = size_of::<T>() / 4;
         let start = slot as usize * n;

@@ -1,32 +1,3 @@
-//! Content's one-shot frame callbacks: `ShellRequest::FrameRequest` → `UiEvent::Frame`
-//! (DECISIONS.md DS-34).
-//!
-//! An item that draws what changed outside a turn — a terminal whose emulator wrote — asks for a
-//! frame and is woken once, at the display's rate and no faster, while an output shows it at Live
-//! (`02c` §7.2 "Terminal": Content reads "at most once per frame tick while Live"; `02f` U1–U2:
-//! nothing runs per frame for Content, nothing costs anything for an item nobody sees). It is the
-//! native counterpart of a window's frame callback (D-71, D-72).
-//!
-//! - **Held** while no output shows the item at Live: hidden, below Live on every view, occluded,
-//!   on an output that cannot present. A held request wakes nothing and arms nothing; whatever
-//!   shows the item again redraws its output, and that frame answers.
-//! - **Answered at once** when an output shows the item and has not answered it for its newest
-//!   vblank: Content draws now, and its transaction makes the next vblank. Waiting for that vblank
-//!   to tell Content would put what it draws a whole period later — on an idle output, the case
-//!   of a terminal echoing a key.
-//! - Otherwise **answered at that output's next presented vblank**: its flip, or the vblank its
-//!   clock composed for and found nothing new to draw. An idle output that shows the item is armed
-//!   for that vblank, as a window's frame callback arms it — latched late, never at once — and
-//!   composes nothing unless something else changed.
-//! - **At most once per vblank**: an answer names a vblank, and the next answer for the same item
-//!   names one at least half a period later.
-//! - A second request before the answer is the same request. A request for an item that goes
-//!   away (a despawned card) is dropped.
-//!
-//! Costs: nothing while no request is pending (one emptiness test per flip); per pending request
-//! and flip, a scan of the visible rows of the views of that output that look at the item's
-//! workspace.
-
 use crate::host::Host;
 use crate::shell::placements::{Row, pl_flags};
 use crate::shell::view::Lod;
@@ -35,32 +6,23 @@ use crate::time::{Ns, now_ns};
 use lince_wire::{ItemId, UiEvent};
 use std::collections::HashMap;
 
-/// Pending frame requests, and the vblank of each item's newest answer.
 #[derive(Debug, Default)]
 pub struct FrameRequests {
-    /// Items asked for and not answered yet, in the order asked; each at most once.
     pending: Vec<ItemId>,
-    /// The vblank the newest answer of each item named.
     last: HashMap<ItemId, Ns>,
-    /// Update receipts are distinct from pacing requests. No timer or
-    /// synthetic vblank can acknowledge an unpresented transaction.
     watches: HashMap<ItemId, std::collections::VecDeque<(u64, u64)>>,
 }
 
 impl FrameRequests {
-    /// Whether no request waits.
     pub fn is_empty(&self) -> bool {
         self.pending.is_empty()
     }
 
-    /// The requests not answered yet, in the order asked.
     #[cfg(test)]
     pub fn pending(&self) -> &[ItemId] {
         &self.pending
     }
 
-    /// A request for `item`. False when one is already pending: a second request before the
-    /// answer is the same request.
     pub fn ask(&mut self, item: ItemId) -> bool {
         if self.pending.contains(&item) {
             return false;
@@ -69,28 +31,21 @@ impl FrameRequests {
         true
     }
 
-    /// Whether an answer naming vblank `time` of an output that presents every `interval` ns
-    /// keeps the item at one answer per vblank: `time` must lie at least half a period after the
-    /// vblank of its newest answer.
     pub fn allowed(&self, item: ItemId, time: Ns, interval: Ns) -> bool {
         time >= self.next_allowed(item, interval)
     }
 
-    /// The earliest vblank an answer for `item` may name on an output that presents every
-    /// `interval` ns (0 for an item never answered).
     pub fn next_allowed(&self, item: ItemId, interval: Ns) -> Ns {
         self.last
             .get(&item)
             .map_or(0, |&t| t.saturating_add(interval / 2))
     }
 
-    /// `item` was answered with vblank `time`.
     pub fn answer(&mut self, item: ItemId, time: Ns) {
         self.pending.retain(|&i| i != item);
         self.last.insert(item, time);
     }
 
-    /// `item` went away: its request is dropped and its history forgotten.
     pub fn forget(&mut self, item: ItemId) {
         self.pending.retain(|&i| i != item);
         self.last.remove(&item);
@@ -125,7 +80,6 @@ impl FrameRequests {
     }
 }
 
-/// The newest vblank at or before `now` on a clock whose vblanks are `last + k · period`.
 pub fn vblank_at_or_before(last: Ns, period: Ns, now: Ns) -> Ns {
     let p = period.max(1);
     if now >= last {
@@ -136,9 +90,6 @@ pub fn vblank_at_or_before(last: Ns, period: Ns, now: Ns) -> Ns {
 }
 
 impl<H: Host> Stage<H> {
-    /// `ShellRequest::FrameRequest`: answered at once when an output shows `item` at Live and
-    /// has not answered it for its newest vblank; else held, and an idle output that shows it is
-    /// armed for its next vblank.
     pub(crate) fn request_frame(&mut self, item: ItemId) {
         let Some(row) = self.item_row(item) else {
             return;
@@ -171,9 +122,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Called only for a presentation with known transaction coverage, never
-    /// for a pacing tick or a discarded frame. A newer turn can still be
-    /// awaiting its own flip while this one is on screen.
     pub(crate) fn turn_presented(&mut self, o: usize, through: u64, time: Ns) {
         let waiting: Vec<_> = self.frames.watches.keys().copied().collect();
         for item in waiting {
@@ -189,8 +137,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Output `o` presented vblank `time`: a frame flipped, or its clock composed for that vblank
-    /// and found nothing new to draw. Answers the requests of the items it shows at Live.
     pub(crate) fn frames_presented(&mut self, o: usize, time: Ns) {
         if self.frames.is_empty() {
             return;
@@ -230,10 +176,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// Whether output `o` shows row `row` at Live: it can present, the row is not hidden, and a
-    /// view of the output listed it at Live, not occluded, when it last classified its rows (the
-    /// rule of a window's frame callbacks, D-72: the list includes the fat margin around the
-    /// viewport, so what is about to scroll in is current when it does).
     fn frame_shown_on(&self, o: usize, row: Row) -> bool {
         if !self.presentable(o) {
             return false;

@@ -10,10 +10,6 @@ use crate::{
     vocabulary, write_tx,
 };
 
-/// Creates a concept and its preferred term in the local vocabulary.
-///
-/// # Errors
-/// Returns an error for invalid terms or a failed vocabulary write.
 pub async fn create(
     pool: &SqlitePool,
     canonical_name: &str,
@@ -23,10 +19,6 @@ pub async fn create(
     create_in(pool, &lingua_uid, canonical_name, parents).await
 }
 
-/// Creates a concept in the specified vocabulary with the supplied parents.
-///
-/// # Errors
-/// Returns an error for invalid terms, missing references, or a failed write.
 pub async fn create_in(
     pool: &SqlitePool,
     lingua_uid: &str,
@@ -76,10 +68,6 @@ pub async fn create_in(
     Ok(uid)
 }
 
-/// Resolves an existing concept or creates one with no parents.
-///
-/// # Errors
-/// Returns an error for ambiguous names, invalid terms, or failed storage operations.
 pub async fn ensure(pool: &SqlitePool, canonical_name: &str) -> Result<String, StoreError> {
     if let Some(uid) = resolve(pool, canonical_name).await? {
         return Ok(uid);
@@ -87,10 +75,6 @@ pub async fn ensure(pool: &SqlitePool, canonical_name: &str) -> Result<String, S
     create(pool, canonical_name, &[]).await
 }
 
-/// Adds an alternative term in the supplied language and publishes the vocabulary change.
-///
-/// # Errors
-/// Returns an error for invalid terms or a failed vocabulary write.
 pub async fn add_name(
     pool: &SqlitePool,
     concept_uid: &str,
@@ -103,10 +87,6 @@ pub async fn add_name(
     tx.commit().await
 }
 
-/// Replaces the preferred term, returning `false` if the concept is absent.
-///
-/// # Errors
-/// Returns an error for invalid terms or failed storage operations.
 pub async fn rename(
     pool: &SqlitePool,
     concept_uid: &str,
@@ -128,10 +108,6 @@ pub async fn rename(
     Ok(true)
 }
 
-/// Removes a concept and its links, returning whether a concept was removed.
-///
-/// # Errors
-/// Returns an error when a publication retains the concept or storage fails.
 pub async fn delete(pool: &SqlitePool, concept_uid: &str) -> Result<bool, StoreError> {
     let mut transaction = write_tx(pool).await?;
     if vocabulary::retained_by_publication_on(&mut transaction, concept_uid).await? {
@@ -179,18 +155,10 @@ pub async fn delete(pool: &SqlitePool, concept_uid: &str) -> Result<bool, StoreE
     Ok(deleted)
 }
 
-/// Finds a concept by its identity or a unique matching term.
-///
-/// # Errors
-/// Returns an error for an ambiguous term or a failed lookup.
 pub async fn resolve(pool: &SqlitePool, token: &str) -> Result<Option<String>, StoreError> {
     vocabulary::resolve(pool, token, None).await
 }
 
-/// Adopts an existing identity and records its parent links in local storage.
-///
-/// # Errors
-/// Returns an error when a referenced row is missing or a storage operation fails.
 pub async fn adopt(
     pool: &SqlitePool,
     uid: &str,
@@ -220,10 +188,6 @@ pub async fn adopt(
     Ok(())
 }
 
-/// Records a directed equivalence declaration when one is absent.
-///
-/// # Errors
-/// Returns an error when a referenced concept is missing or the write fails.
 pub async fn declare_equivalence(
     pool: &SqlitePool,
     a_uid: &str,
@@ -239,23 +203,14 @@ pub async fn declare_equivalence(
     Ok(())
 }
 
-/// A concept and its directly linked parents.
 #[derive(Debug, Clone)]
 pub struct ConceptRow {
-    /// Stable concept identity.
     pub uid: String,
-    /// Current canonical name.
     pub canonical_name: String,
-    /// Optional associated Instinct identifier.
     pub instinct: Option<String>,
-    /// Direct parent identities.
     pub parents: Vec<String>,
 }
 
-/// Lists concepts by canonical name with their direct parents.
-///
-/// # Errors
-/// Returns an error if a concept or parent query fails.
 pub async fn list_all(pool: &SqlitePool) -> Result<Vec<ConceptRow>, StoreError> {
     let mut parents: HashMap<String, Vec<String>> = HashMap::new();
     for (uid, parent) in query_as("SELECT concept_uid, parent_uid FROM concept_parent")
@@ -281,10 +236,6 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<ConceptRow>, StoreError> 
     )
 }
 
-/// Reads the canonical name for a concept if it exists.
-///
-/// # Errors
-/// Returns an error if the lookup fails.
 pub async fn canonical_name(
     pool: &SqlitePool,
     concept_uid: &str,
@@ -295,10 +246,6 @@ pub async fn canonical_name(
         .await
 }
 
-/// Lists concept identities and names in canonical-name order.
-///
-/// # Errors
-/// Returns an error if the list query fails.
 pub async fn canonical_names(pool: &SqlitePool) -> Result<Vec<(String, String)>, StoreError> {
     let _names = Span::new("store-concept-names-await");
     query_as("SELECT uid, canonical_name FROM concept ORDER BY canonical_name")
@@ -306,10 +253,6 @@ pub async fn canonical_names(pool: &SqlitePool) -> Result<Vec<(String, String)>,
         .await
 }
 
-/// Reads the set of concept identities without their names.
-///
-/// # Errors
-/// Returns an error if the identity query fails.
 pub async fn identities(pool: &SqlitePool) -> Result<HashSet<String>, StoreError> {
     let _identities = Span::new("store-concept-identities-await");
     Ok(query_scalar("SELECT uid FROM concept")
@@ -319,10 +262,6 @@ pub async fn identities(pool: &SqlitePool) -> Result<HashSet<String>, StoreError
         .collect())
 }
 
-/// Checks whether any supplied concept has an exact canonical name match.
-///
-/// # Errors
-/// Returns an error if the match set cannot be encoded or queried.
 pub async fn any_named(
     pool: &SqlitePool,
     concepts: &[String],

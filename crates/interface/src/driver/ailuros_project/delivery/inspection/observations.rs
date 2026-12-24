@@ -1,4 +1,3 @@
-//! A later reading supersedes, but cannot erase, the earlier inspection.
 use super::*;
 use lince_ailuros_project::study::measurement::Setup;
 use serde_json::Value;

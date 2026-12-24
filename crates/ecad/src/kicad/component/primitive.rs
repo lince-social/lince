@@ -1,5 +1,3 @@
-//! A native two-terminal symbol. Value belongs to each placement. Initial
-//! energy is a separate property and survives changing that value.
 use super::{ComponentDraft, DraftProperty, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

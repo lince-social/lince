@@ -1,5 +1,3 @@
-//! PTY lifecycle and frame handling for interactive terminals and saved Commands.
-
 use std::{
     collections::{HashMap, hash_map::Entry},
     env::{current_dir, var},
@@ -28,10 +26,8 @@ const MAX_INPUT_BYTES: usize = 1024 * 1024;
 const OUTPUT_CHUNK_BYTES: usize = 8192;
 
 pub mod commands;
-/// A program on a pseudo-terminal for a terminal in this process, started without a fork.
 pub mod pty;
 
-/// Interactive terminal sessions for one connection.
 #[derive(Default)]
 pub struct TerminalHost {
     sessions: HashMap<String, Arc<TerminalHandle>>,
@@ -61,15 +57,10 @@ impl fmt::Debug for TerminalHost {
 }
 
 impl TerminalHost {
-    /// Creates a terminal host with no open sessions.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Opens an interactive terminal and publishes its initial session message.
-    ///
-    /// # Errors
-    /// Returns a diagnostic for a duplicate ID, a full host, or a failed spawn or delivery.
     pub async fn open(
         &mut self,
         id: String,
@@ -122,10 +113,6 @@ impl TerminalHost {
         Ok(())
     }
 
-    /// Writes a Base64 frame to the selected terminal and flushes the PTY.
-    ///
-    /// # Errors
-    /// Returns a diagnostic for malformed or oversized input, a missing session, or a failed write.
     pub async fn input(&self, id: &str, data_base64: &str) -> Result<(), String> {
         let bytes = decode_input(data_base64).map_err(|error| match error {
             InputError::EncodedLimit => "Terminal input is too large".into(),
@@ -149,10 +136,6 @@ impl TerminalHost {
         .map_err(|error| format!("terminal input task failed: {error}"))?
     }
 
-    /// Applies the terminal's cell and pixel dimensions.
-    ///
-    /// # Errors
-    /// Returns a diagnostic if the session is missing or its resize fails.
     pub async fn resize(&self, id: &str, size: PtySize) -> Result<(), String> {
         let handle = self.handle(id)?;
         spawn_blocking(move || {
@@ -167,10 +150,6 @@ impl TerminalHost {
         .map_err(|error| format!("terminal resize task failed: {error}"))?
     }
 
-    /// Removes the session and requests termination of its shell.
-    ///
-    /// # Errors
-    /// Returns a diagnostic if the session is missing or termination fails.
     pub async fn close(&mut self, id: &str) -> Result<(), String> {
         let handle = self
             .sessions
@@ -179,7 +158,6 @@ impl TerminalHost {
         terminate(handle).await
     }
 
-    /// Drains all sessions and attempts to terminate their shells.
     pub async fn shutdown(&mut self) {
         let handles = self.sessions.drain().map(|(_, handle)| handle);
         for handle in handles {
@@ -187,7 +165,6 @@ impl TerminalHost {
         }
     }
 
-    /// Removes a session after its exit monitor reports completion.
     pub fn forget(&mut self, id: &str) {
         self.sessions.remove(id);
     }
@@ -227,7 +204,6 @@ impl Drop for TerminalHandle {
     }
 }
 
-/// Builds PTY dimensions with at least one row and column.
 pub fn pty_size(cols: u16, rows: u16, pixel_width: u16, pixel_height: u16) -> PtySize {
     PtySize {
         rows: rows.max(1),

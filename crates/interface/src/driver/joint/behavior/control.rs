@@ -1,6 +1,3 @@
-//! Transfer a controller trained in the Hinge simulator to the private
-//! shoulder. Reuse its numerical observation contract, then recheck every
-//! proposal through the actual hinge's current occurrence and torque grant.
 use super::*;
 use crate::driver::action_binding::controller::policy::Policy as Source;
 use lince_laboratory::geist::control::{

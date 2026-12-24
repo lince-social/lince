@@ -1,19 +1,3 @@
-//! **Add board from sheet** (Ailuros 11), the board editor's own pieces: the typed plan
-//! ([`BoardPlan::parse`]: the copper stack, the outline and any footprint other than the one a
-//! symbol names), the stack's cross-section, and the routes laid on the board after it exists. The
-//! board itself is written by the project's writer (`Session::add_board_from_sheet_with` in
-//! `lince-ailuros-project`), which places each library footprint whole through
-//! [`Change::PlaceLibraryFootprint`] in a row [`ROW_GAP`] apart, at most [`MAX_OUTLINE`] a side.
-//!
-//! [`Stack::section`] is the cross-section the board view shows: each copper layer and the
-//! dielectric between, from the front face down, as a standard 1.6 mm build.
-//!
-//! **A route keeps its net.** [`route_net`] lays one net from a pad to a pad as KiCad edits: a
-//! track on the first pad's layer, a through via where the route changes layer, and a track on
-//! the second pad's layer. Both pads must already carry the net, and each track must lie on a
-//! copper layer its pad reaches, so a surface pad on the back of a flipped part takes a track on
-//! the back alone.
-
 use std::collections::BTreeMap;
 
 use crate::kicad::board::{BoardFile, Placement};
@@ -23,22 +7,16 @@ use crate::kicad::frame;
 use crate::kicad::{Identities, mm_to_nm, nm_to_mm};
 use crate::{Point, Result};
 
-/// The gap between two parts of the first row, and between the row and the outline, nm.
 pub const ROW_GAP: i64 = 5_000_000;
-/// The largest outline side a new board takes, nm (500 mm).
 pub const MAX_OUTLINE: i64 = 500_000_000;
 
-/// The copper stack of a new board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stack {
-    /// Front and back copper.
     Two,
-    /// Front, two inner layers and back.
     Four,
 }
 
 impl Stack {
-    /// `2` or `4`, optionally followed by `layers`.
     pub fn parse(text: &str) -> Result<Self> {
         match text.trim().trim_end_matches("layers").trim() {
             "2" => Ok(Self::Two),
@@ -49,7 +27,6 @@ impl Stack {
         }
     }
 
-    /// The copper layers from the front face down.
     pub fn copper(self) -> &'static [&'static str] {
         match self {
             Self::Two => &["F.Cu", "B.Cu"],
@@ -57,9 +34,6 @@ impl Stack {
         }
     }
 
-    /// The cross-section from the front face down, each layer with its thickness in nm: 35 µm
-    /// copper, and FR-4 between making 1.6 mm in all (a 1.53 mm core; or 0.2 mm prepreg, a
-    /// 1.06 mm core and 0.2 mm prepreg).
     pub fn section(self) -> Vec<(&'static str, i64)> {
         match self {
             Self::Two => vec![("F.Cu", 35_000), ("core", 1_530_000), ("B.Cu", 35_000)],
@@ -76,19 +50,14 @@ impl Stack {
     }
 }
 
-/// What the builder selected for a new board.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardPlan {
     pub stack: Stack,
-    /// The rectangular outline's width and height, nm, its upper left corner at (0, 0).
     pub outline: Point,
-    /// A footprint other than the one the symbol names, by reference: `Nickname:Name`.
     pub footprints: BTreeMap<String, String>,
 }
 
 impl BoardPlan {
-    /// A plan from typed text: the stack, the outline in mm, and `REF=Nickname:Name` choices
-    /// separated by commas (empty for none).
     pub fn parse(stack: &str, width: &str, height: &str, footprints: &str) -> Result<Self> {
         let outline = [
             mm_to_nm(width.trim().trim_end_matches("mm").trim(), "outline width")?,
@@ -124,14 +93,10 @@ impl BoardPlan {
     }
 }
 
-/// The largest track a route takes, nm (5 mm), and the narrowest (0.1 mm).
 pub const MAX_TRACK: i64 = 5_000_000;
-/// The narrowest track a route takes, nm.
 pub const MIN_TRACK: i64 = 100_000;
-/// A route's through via: 0.6 mm across its land, 0.3 mm drill.
 pub const VIA: [i64; 2] = [600_000, 300_000];
 
-/// The pad of a board a builder names `REF.PAD`, with its placement.
 pub fn board_pad<'a>(board: &'a BoardFile, label: &str) -> Result<(&'a Placement, &'a Pad)> {
     let (reference, number) = label
         .trim()
@@ -149,26 +114,16 @@ pub fn board_pad<'a>(board: &'a BoardFile, label: &str) -> Result<(&'a Placement
     Ok((placement, pad))
 }
 
-/// One net to lay from a pad to a pad.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteRequest {
     pub net: String,
-    /// `REF.PAD` it starts at.
     pub from: String,
-    /// `REF.PAD` it ends at.
     pub to: String,
-    /// The copper layer of the first track, and of the last.
     pub layers: (String, String),
-    /// Where the route changes layer through a via; `None` keeps it on one layer.
     pub via: Option<Point>,
-    /// Track width, nm.
     pub width: i64,
 }
 
-/// The KiCad change set that lays `route` on `board` (the project file `file`): one track, or a
-/// track, a through via and a track. Refused, naming the object, when a pad is not on the net,
-/// a track would lie on a layer its pad does not reach, a layer is not in the stack, the via
-/// stands outside the outline or in a cutout, or the width is out of range.
 pub fn route_net(
     board: &BoardFile,
     file: &str,

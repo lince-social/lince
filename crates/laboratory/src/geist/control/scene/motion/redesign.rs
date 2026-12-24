@@ -1,6 +1,3 @@
-//! Prepared fixed-topology changes. A decision can accept a particular
-//! candidate at a specific boundary, never supply its own document ports.
-//! A private trial evolves only the compiled body and generalized state.
 use super::{Body, Channel, Command, Feature, Plant, Property, Role, Scene, Settings, fingerprint};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,12 +9,10 @@ pub struct Redesign {
     pub selection: usize,
     #[serde(default)]
     pub driven: bool,
-    /// Exact writable names from the scene editor, in their declared units.
     #[serde(default)]
     pub edits: BTreeMap<String, f64>,
     pub mass_kg: Option<f64>,
     pub inertia_kg_m2: Option<f64>,
-    /// Coupled bodies may use unequal principal moments and an explicit box.
     pub principal_inertia_kg_m2: Option<[f64; 3]>,
     pub contact_half_m: Option<[f64; 3]>,
     pub damping_per_s: Option<f64>,
@@ -484,9 +479,6 @@ impl Schedule {
             .is_some_and(|r| r.at_ns <= end)
     }
 
-    /// Momentum is preserved about the unchanged origin. Exchange records
-    /// the change in kinetic and, for free bodies, gravitational energy.
-    /// The applied flag is persistent, the actual trigger is a single pulse.
     pub(super) fn settle(
         &mut self,
         p: &Plant,

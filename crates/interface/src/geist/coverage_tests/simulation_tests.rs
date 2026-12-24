@@ -1,5 +1,3 @@
-//! The attached Design owner creates private Cells and its own isolated
-//! loopback peer. An edit of a Record here must stay off the host Cell.
 use super::*;
 
 fn local(name:&str,args:Value)->Call {

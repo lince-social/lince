@@ -1,5 +1,3 @@
-//! Comparative manufacturing estimates. Saving a variant does not change a material
-//! assignment. Only adoption commits the scoped library keys, together with the choice.
 use super::*;
 use lince_world::{
     laminate::{self, Ply},
@@ -113,8 +111,6 @@ fn triple(s: &str) -> Result<[f64; 3], String> {
         .try_into()
         .map_err(|_| "Give three comma-separated quantities".into())
 }
-/// One layer of the adopted stack, in the named target's local axes. The
-/// bottom of the first layer defines z=0. Infill reduces material, never height.
 #[derive(Clone, Debug)]
 pub(crate) struct Layer {
     pub region: String,
@@ -273,8 +269,6 @@ fn estimate(library: &Library, area: f64, fields: &Fields) -> Result<Estimate, S
     })
 }
 
-/// Resolve the current geometry and library together, including after reopening.
-/// Never silently use the old area or axes of a missing or renamed target.
 pub(crate) fn active(s: &Session, path: &str) -> Result<BTreeMap<String, Vec<Layer>>, String> {
     let book = read(s)?;
     let library = super::project_library(s)?;
@@ -304,7 +298,6 @@ pub(crate) fn active(s: &Session, path: &str) -> Result<BTreeMap<String, Vec<Lay
     Ok(result)
 }
 
-/// The builder asks in target axes. The material library answers in fibre axes.
 pub(super) fn local_axis(
     s: &Session,
     key: &str,
@@ -411,8 +404,6 @@ fn proposal(s: &Session, path: &str, fields: Fields, adopt: bool) -> Result<Edit
     Ok(Edit::Batch(edits))
 }
 
-/// Make a new variant for each adopted layup using this revision. Keep every
-/// earlier offer with its own variant. A new revision needs its own stock quote.
 pub(super) fn revise(
     s: &Session,
     library: &Library,

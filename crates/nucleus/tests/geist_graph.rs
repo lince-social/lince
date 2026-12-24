@@ -1,4 +1,3 @@
-//! Portable golden contracts. No native owner, filesystem or service needed.
 use nucleus::geist::{Draft, Fields, Frame, Runtime, graph::{self, Graph, Snapshot}};
 use serde_json::{Value, json};
 

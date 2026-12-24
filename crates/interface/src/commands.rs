@@ -1,11 +1,3 @@
-//! The command table (Elements' EL-25: the product's 121 commands, their scopes and defaults,
-//! PARITY SK16 and SK24; and the interface's own `view.spatial` and `view.flat`, P-60, and
-//! `item.move-to-workspace-1`…`9`, P-61; shell's commands the product has no id for, P-86) and
-//! the bindings file, `interface.lingua`. One table feeds the shortcut
-//! editor (`Model::command_table`), the palette's desktop commands (`Model::commands`) and the
-//! chords the Stage binds (`Stage::set_binding`) for the commands it carries out, so the three
-//! cannot disagree (P-41).
-
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,8 +6,6 @@ use std::sync::Arc;
 use lince_workspace::keys::{self, Bindings, Chord, CommandDef, ModKey, Scope};
 use lince_workspace::palette::CommandRow;
 
-/// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
-/// order (the editor lists them so).
 const TABLE: [(&str, &str, Scope, &str, bool); 158] = [
     (
         "view.overview",
@@ -1071,7 +1061,6 @@ const TABLE: [(&str, &str, Scope, &str, bool); 158] = [
     ),
 ];
 
-/// Every command that can be bound, in the editor's order.
 pub fn table() -> Vec<CommandDef> {
     TABLE
         .iter()
@@ -1085,8 +1074,6 @@ pub fn table() -> Vec<CommandDef> {
         .collect()
 }
 
-/// The Stage command a table command is, where the Stage carries it out (the Stage's own
-/// bindings, `lince_wire::screen::command`).
 pub fn stage_command(id: &str) -> Option<u32> {
     use lince_wire::screen::command;
     match id {
@@ -1191,12 +1178,6 @@ pub fn stage_command(id: &str) -> Option<u32> {
     }
 }
 
-/// The Program's own command of the table's `index`-th entry `id`, when the Program runs it and
-/// the Stage does not — zoom, the edit mode's toggles, the 3D and flat views, an effect's
-/// editor, the session's end; `session` as [`unavailable`] takes it. Its id is the wire's for
-/// that place in the table (`command::program`, P-84, P-86): the Stage runs none of that range,
-/// so it delivers a bound chord to Content (stage DS-56), where the workspace model runs the
-/// command as the palette does.
 pub fn program_command(index: usize, id: &str, scope: Scope, session: bool) -> Option<u32> {
     if stage_command(id).is_some() || unavailable(id, scope, session).is_some() {
         return None;
@@ -1206,8 +1187,6 @@ pub fn program_command(index: usize, id: &str, scope: Scope, session: bool) -> O
         .map(lince_wire::screen::command::program)
 }
 
-/// The Program's commands a held chord sends again (stage DS-118): the external commands whose
-/// rule says so (`desktop::Action::repeats`: brightness and volume), under their own ids.
 pub fn repeating(table: &[CommandDef], session: bool) -> Vec<u32> {
     table
         .iter()
@@ -1219,12 +1198,6 @@ pub fn repeating(table: &[CommandDef], session: bool) -> Vec<u32> {
         .collect()
 }
 
-/// The commands whose chord with Ctrl or Alt runs whatever element holds the keyboard (stage
-/// `set_global_commands`; with the logo key a chord is the desktop's already), as the old
-/// interface's configured shortcuts did:
-/// Open Operation (`Ctrl+K`) and Toggle edit mode from a field, and the desktop's. Not the 3D
-/// camera's held keys, not Delete selected (the old kept it out of text), and not Undo and Redo
-/// (a focused element with its own undo keeps them, stage DS-84).
 pub fn global(table: &[CommandDef], session: bool) -> Vec<u32> {
     table
         .iter()
@@ -1239,18 +1212,14 @@ pub fn global(table: &[CommandDef], session: bool) -> Vec<u32> {
         .collect()
 }
 
-/// Whether a command is a held key the Stage reads while it is down (the 3D camera's, DS-68).
 pub fn held(id: &str) -> bool {
     stage_command(id).is_some_and(|c| lince_wire::screen::command::camera_bit(c).is_some())
 }
 
-/// Whether a command is a pointer chord the Stage reads at a press of its mouse button (stage
-/// DS-110): moving and resizing with the mouse.
 pub fn dragged(id: &str) -> bool {
     matches!(id, "pointer.move" | "pointer.resize")
 }
 
-/// The palette's path of a command ("launch.terminal" is "/launch/terminal"), and back.
 pub fn path_of(id: &str) -> String {
     format!("/{}", id.replace('.', "/"))
 }
@@ -1260,9 +1229,6 @@ pub fn id_of(path: &str) -> Option<&'static str> {
     TABLE.iter().find(|t| t.0 == id).map(|t| t.0)
 }
 
-/// Why a command cannot run in the interface yet, if it cannot (the palette shows it, SK4). The 3D
-/// camera's commands are held keys: bound, never run once from the palette. `session`: the
-/// program runs as the desktop session (`window --session`), where "Log out of Park" runs.
 pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str> {
     if held(id) {
         return Some("Hold its key while the pointer is over the 3D view.");
@@ -1307,11 +1273,8 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     })
 }
 
-/// What an undo and a redo would do now, by their actions' labels (the journal's, P-71).
 pub type UndoNames = (Option<Arc<str>>, Option<Arc<str>>);
 
-/// A command's name in the palette: Undo and Redo say what they would do ("Undo move of
-/// 'Kanban'") when there is something; every other command, its table name.
 fn shown_name(c: &CommandDef, undo: &UndoNames) -> Arc<str> {
     match (&*c.id, &undo.0, &undo.1) {
         ("edit.undo", Some(what), _) => Arc::from(format!("Undo {what}")),
@@ -1320,9 +1283,6 @@ fn shown_name(c: &CommandDef, undo: &UndoNames) -> Arc<str> {
     }
 }
 
-/// The palette's desktop commands (OP14–OP16): every command with its binding in physical keys,
-/// its scope and why it cannot run now; Undo and Redo named by what they would do (`undo`);
-/// `session`: as [`unavailable`] takes it.
 pub fn rows(
     table: &[CommandDef],
     b: &Bindings,
@@ -1344,7 +1304,6 @@ pub fn rows(
         .collect()
 }
 
-/// The wire's modifier bits of a chord's physical modifiers (Shift 1, Ctrl 2, Alt 4, Super 8).
 fn wire_mods(physical: u8) -> u32 {
     [
         (keys::m::SHIFT, 1u32),
@@ -1358,10 +1317,6 @@ fn wire_mods(physical: u8) -> u32 {
     .sum()
 }
 
-/// The keysyms each key name stands for, as the Stage's keymap may deliver it: a letter in both
-/// cases, a symbol key with and without Shift (US layout), the keypad's twin where it has one,
-/// `Tab` as `Shift` gives it (`ISO_Left_Tab`, 0xfe20) and the hardware keys (the XF86 block).
-/// Made once for a set of bindings: one pass over the keysyms a key name can have.
 fn keysyms_by_name() -> HashMap<Arc<str>, Vec<u32>> {
     let mut by: HashMap<Arc<str>, Vec<u32>> = HashMap::new();
     for keysym in (0x20u32..0x7f)
@@ -1389,8 +1344,6 @@ fn keysyms_by_name() -> HashMap<Arc<str>, Vec<u32>> {
     by
 }
 
-/// Additional default chords, including the Stage's own aliases (DS-84, DS-89)
-/// and the unshifted alternative to Mod++.
 const STAGE_EXTRA: [(&str, u8, &str); 4] = [
     ("view.zoom-in", keys::m::MOD, "Equal"),
     ("edit.redo", keys::m::CTRL, "Y"),
@@ -1402,15 +1355,6 @@ const STAGE_EXTRA: [(&str, u8, &str); 4] = [
     ),
 ];
 
-/// The Stage's bindings for a set of bindings: each command the Stage carries out, and each the
-/// Program runs itself under its own id ([`program_command`]), with every keysym of its chord
-/// (mods as the wire's bits); a mouse chord's key is the wire's `pointer_key` of its button
-/// (stage DS-110).
-///
-/// The Stage's own extra chords ([`STAGE_EXTRA`]) go with their command's default (P-86): a
-/// command that keeps its default combination keeps them; one the user gave another combination
-/// or unbound loses them, and one the user gave to another command is that command's. So no
-/// chord runs a command the shortcut editor shows without one.
 pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<(u32, u32, u32)> {
     let keysyms = keysyms_by_name();
     let of = |key: &str| keysyms.get(key).map(Vec::as_slice).unwrap_or_default();
@@ -1449,8 +1393,6 @@ pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<
     out
 }
 
-/// What changes on the Stage from the `old` bindings to the `new`: each chord of `old` no longer
-/// bound is unbound, each of `new` bound.
 pub fn rebind(old: &[(u32, u32, u32)], new: &[(u32, u32, u32)]) -> Vec<(u32, u32, Option<u32>)> {
     let mut out: Vec<(u32, u32, Option<u32>)> = old
         .iter()
@@ -1461,19 +1403,14 @@ pub fn rebind(old: &[(u32, u32, u32)], new: &[(u32, u32, u32)]) -> Vec<(u32, u32
     out
 }
 
-/// The bindings file of a data directory.
 pub fn bindings_path(data: &Path) -> PathBuf {
     data.join("interface.lingua")
 }
 
-/// The file's Record and Extension (the product's layout: one `@interface-config` Record and its
-/// `lince.interface` Extension holding the document as fields).
 const TARGET: &str = "interface-config";
 const NAMESPACE: &str = "lince.interface";
-/// The most a bindings file may hold.
 const LIMIT: usize = 256 << 10;
 
-/// The document's fields of a file's bytes.
 pub(crate) fn fields(bytes: &[u8]) -> Result<serde_json::Map<String, serde_json::Value>, String> {
     if bytes.len() > LIMIT {
         return Err("Interface configuration exceeds 256 KiB.".into());
@@ -1515,9 +1452,6 @@ pub(crate) fn fields(bytes: &[u8]) -> Result<serde_json::Map<String, serde_json:
     }
 }
 
-/// The bindings a file holds: Mod, and each command the user set (`None`: Unbound). An unknown
-/// command, a wrong scope, a command set twice or a combination that does not read refuse the
-/// whole file, so a broken file never half-applies.
 pub fn decode(table: &[CommandDef], bytes: &[u8]) -> Result<Bindings, String> {
     let doc = fields(bytes)?;
     let mod_key = match doc.get("mod_key").and_then(serde_json::Value::as_str) {
@@ -1557,7 +1491,6 @@ pub fn decode(table: &[CommandDef], bytes: &[u8]) -> Result<Bindings, String> {
     Ok(Bindings { mod_key, set })
 }
 
-/// The bindings in a data directory's file: the defaults when there is no file.
 pub fn read(table: &[CommandDef], path: &Path) -> Result<Bindings, String> {
     match std::fs::read(path) {
         Ok(bytes) => decode(table, &bytes),
@@ -1566,8 +1499,6 @@ pub fn read(table: &[CommandDef], path: &Path) -> Result<Bindings, String> {
     }
 }
 
-/// The file's bytes for `b`, keeping every other field of the document the file holds now
-/// (`previous`), canonical as Lingua writes it.
 pub fn encode(
     table: &[CommandDef],
     b: &Bindings,
@@ -1600,13 +1531,8 @@ pub fn encode(
     Ok(canonical)
 }
 
-/// One writer of the file at a time: a save reads the document, changes its own fields and
-/// writes it back whole (the bindings here, the desktop settings in `desktop_settings`).
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// Changes fields of the document in the file, keeping the rest: `edit` gets the fields the file
-/// holds now (none when there is no file). A file that does not read is left as it is, with the
-/// reason. Written as [`write`] writes; never on the Content thread.
 pub(crate) fn update_fields(
     path: &Path,
     edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
@@ -1630,7 +1556,6 @@ pub(crate) fn update_fields(
     replace_file(path, &canonical)
 }
 
-/// Writes `b` to the file whole: written beside, flushed, renamed over, the folder flushed.
 pub fn write(table: &[CommandDef], path: &Path, b: &Bindings) -> Result<(), String> {
     let _one = WRITING
         .lock()
@@ -1640,7 +1565,6 @@ pub fn write(table: &[CommandDef], path: &Path, b: &Bindings) -> Result<(), Stri
     replace_file(path, &bytes)
 }
 
-/// Replaces the file with `bytes`: written beside, flushed, renamed over, the folder flushed.
 fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let dir = path.parent().ok_or("The bindings file has no folder.")?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -1663,11 +1587,6 @@ fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// The table is the product's 121 commands and the interface's own (`view.spatial`,
-    /// `view.flat`, P-60; `item.move-to-workspace-1`…`9`, P-61; undo and redo, P-71; shell's C2,
-    /// P-77; `effect.edit`, P-78; joining a tile and the workspace shown before, P-86): unique
-    /// ids, the scopes' counts of SK24 with the new ones on the desktop and one in the
-    /// interface, every default a combination the rules accept for its command.
     #[test]
     fn the_table_is_the_products() {
         let t = table();
@@ -1892,8 +1811,6 @@ mod tests {
         assert_eq!(id_of("/no/such"), None);
     }
 
-    /// The bindings file reads back what was written, keeps the document's other fields, and a
-    /// broken file is refused whole.
     #[test]
     fn bindings_are_written_and_read_back() {
         let t = table();
@@ -1942,9 +1859,6 @@ mod tests {
         assert!(decode(&t, b"not lingua at all {").is_err());
     }
 
-    /// The commands that run whatever element holds the keyboard are the old's configured
-    /// shortcuts: Open Operation, Toggle edit mode, the desktop's; not Delete selected, Undo,
-    /// Redo or the 3D camera's keys.
     #[test]
     fn open_operation_and_toggle_edit_mode_run_whatever_element_holds_the_keyboard() {
         use lince_wire::screen::command;
@@ -1970,8 +1884,6 @@ mod tests {
         }
     }
 
-    /// The Stage binds the commands it carries out, with every keysym its keymap may deliver and
-    /// the physical modifiers; unbound chords bind nothing.
     #[test]
     fn the_stage_binds_the_chords_of_its_commands() {
         let t = table();

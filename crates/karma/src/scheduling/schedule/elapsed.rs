@@ -1,5 +1,3 @@
-//! Elapsed schedule lattice, timer windows, and validated cursor state.
-
 use std::num::NonZeroU64;
 
 use serde::{Deserialize, Serialize};

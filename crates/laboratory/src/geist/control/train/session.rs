@@ -1,6 +1,3 @@
-//! One state machine for supervised batches and paired simulator rollouts.
-//! A dispatch can end after an epoch or stop partway through any partition.
-//! Completed work, including partial evaluation, is never replayed or billed twice.
 use serde::{Deserialize, Serialize};
 
 use super::dense::Adam;
@@ -11,13 +8,11 @@ const ENGINE: &str = "geist-dense/adam-1/splits-1/spsa-1";
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Epoch {
-    /// Zero denotes the unmodified starting policy.
     pub epoch: u32,
     pub training: f64,
     pub validation: Option<f64>,
     pub training_accuracy: Option<f64>,
     pub validation_accuracy: Option<f64>,
-    /// Worst validation episode ID (or rollout seed) for replay.
     pub worst_validation: Option<u64>,
 }
 
@@ -103,9 +98,6 @@ impl Checkpoint {
         self.state.task
     }
 
-    /// On reopening a private project verify the frozen task, optimizer,
-    /// cursor, cohort sizes and the actual exported winner. This also handles
-    /// finished checkpoints, for which a reservation is intentionally refused.
     pub(in crate::geist::control) fn verify_saved(
         &self,
         config: &Config,
@@ -191,11 +183,7 @@ pub(super) struct State {
     dimensions: (usize, usize),
     pub params: Vec<f64>,
     pub adam: Adam,
-    /// Number of training examples or population rollouts already consumed
-    /// in the current epoch. The epoch index seeds the shuffle or directions.
     pub cursor: usize,
-    /// Present only when a long supervised batch was interrupted. Adam still
-    /// sees exactly one update for the originally requested batch.
     pub partial_gradient: Vec<f64>,
     pub returns: Vec<f64>,
     history: Vec<Epoch>,
@@ -394,7 +382,6 @@ impl Schedule {
 }
 
 pub(super) trait Experiment {
-    /// Return false only at a resumable boundary.
     fn update(&mut self, job: &Job<'_>, state: &mut State) -> Result<bool, String>;
 
     fn measure(

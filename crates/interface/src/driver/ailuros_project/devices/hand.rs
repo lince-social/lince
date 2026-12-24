@@ -1,25 +1,3 @@
-//! Hand input from a calibrated camera head into Workspace input, admitted only by a current
-//! registration and grant (Ailuros 16, the second Rust implementation checkbox: "Connect
-//! `crates/hand-input` to Workspace input only with a current registration and grant").
-//!
-//! Each view keeps one [`InputGate`] (`lince_hand_input::registration`). The bound USB camera's
-//! live session reads hands from its frames and offers them to the gate; only a gesture the gate
-//! answers reaches the Workspace, as the same hand motion the Hand Camera sends
-//! ([`crate::media::hand::Job::Motion`]). The gate answers nothing without a registration that is
-//! current and granted:
-//!
-//! - **Current**: `Grant hand input` registers the installation the unit is bound under (the
-//!   placement and its session) and the calibration revision of the transform selected for it.
-//!   Without a selected transform there is no measured registration, and the grant is refused;
-//!   so it is while that camera-to-base pose no longer holds or is not verified at independent
-//!   reference points (`calibrate::camera_to_base`): hands are spatial observations.
-//! - **Granted**: the press is the grant, for [`GRANT_NS`]; it ends exclusive.
-//!
-//! `Revoke hand input` withdraws it, a new `Watch live` or a new transform needs a new grant,
-//! and the local stop ends it with the capture. Every end cancels a drag in progress (the
-//! Workspace is sent a cancel) and gives back the control-scope lease the grant took, counted in
-//! [`lince_av::feed::observation::outstanding_in`].
-
 use std::sync::{Arc, Mutex};
 
 use lince_av::feed::observation::{Capture, Lease, Scope, SensorRef};
@@ -29,14 +7,10 @@ use lince_hand_input::PointerGesture;
 use lince_hand_input::registration::{Cancelled, InputGate, LeaseToken, Registration, Step};
 use lince_stage::stage::input::HandMotion;
 
-/// How long one press of `Grant hand input` grants input for: ten minutes.
 pub(crate) const GRANT_NS: u64 = 10 * 60 * 1_000_000_000;
 
-/// The gate of one view, shared with its USB camera session's thread.
 type Gate = Arc<Mutex<Control>>;
 
-/// Keep the lease and the tracker under the same lock. An old camera
-/// reader may still be processing a frame when its view is granted anew.
 #[derive(Default)]
 struct Control {
     input: InputGate,
@@ -59,8 +33,6 @@ impl Control {
         cancelled
     }
 
-    /// A superseded reader must leave the new grant untouched. On expiry
-    /// the current reader gives the lease back even if no new frame comes.
     fn authorize(&mut self, token: LeaseToken, live: bool, now: u64) -> Result<bool, Cancelled> {
         let Some(grant) = &self.grant else { return Ok(false) };
         if grant.token != token {
@@ -76,28 +48,18 @@ impl Control {
     }
 }
 
-/// The views' input paths.
 #[derive(Default)]
 struct Hands(std::cell::RefCell<Vec<(ItemId, Path)>>);
 
-/// One view's input path: its gate and the control-scope leases its grants took, each under the
-/// token the gate names it by.
 #[derive(Default)]
 pub(crate) struct Path {
     gate: Gate,
     trace: Trace,
     next: u64,
-    /// The installation whose camera-to-base pose maps hands to the surface for the grant in
-    /// place ([`mapped`]).
     mapping: Option<Mapping>,
-    /// Why the last surface mapping stopped holding, until a fresh grant ([`invalidate`]).
     invalidated: Option<String>,
 }
 
-/// What a grant maps hands through: the placement's installation and its object. A moved mount, a
-/// new lens, an exchanged camera or a new pose calibration there invalidates the mapping, and the
-/// grant with it (16, "Invalidate the surface mapping when a mount moves or the lens
-/// configuration changes").
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Mapping {
     pub(crate) placement: String,
@@ -111,8 +73,6 @@ impl Drop for Path {
 }
 
 impl Path {
-    /// Puts `registration` in place and takes the control-scope lease the grant holds for
-    /// `sensor`. Answers how many leases the path holds.
     pub(crate) fn grant(
         &mut self,
         registration: Registration,
@@ -138,27 +98,20 @@ impl Path {
         Ok(g.input.leases())
     }
 
-    /// Ends input by `end` (a revocation or the local stop): what the gate cancelled, with the
-    /// leases it gave back released here, exactly those.
     pub(crate) fn end(&mut self, end: impl FnOnce(&mut InputGate) -> Cancelled) -> Cancelled {
         self.gate.lock().unwrap_or_else(|p| p.into_inner()).end(end)
     }
 
-    /// Records the mapping the grant just put in place stands on, clearing an earlier
-    /// invalidation.
     pub(crate) fn map(&mut self, mapping: Mapping) {
         self.mapping = Some(mapping);
         self.invalidated = None;
     }
 
-    /// The mapping of the registration in place, with that registration, if one is.
     pub(crate) fn mapping(&self) -> Option<(Mapping, Registration)> {
         let registration = self.gate.lock().ok()?.input.registration().cloned()?;
         Some((self.mapping.clone()?, registration))
     }
 
-    /// The mapping stopped holding (`why`): the registration is withdrawn, a drag cancelled, the
-    /// leases given back, and the reason kept until a fresh grant.
     pub(crate) fn invalidate(&mut self, why: String) -> Cancelled {
         let cancelled = self.end(InputGate::revoke);
         self.mapping = None;
@@ -166,12 +119,10 @@ impl Path {
         cancelled
     }
 
-    /// Why the last mapping stopped holding, until a fresh grant.
     pub(crate) fn invalidated(&self) -> Option<&str> {
         self.invalidated.as_deref()
     }
 
-    /// How many control-scope leases this path holds.
     #[cfg(test)]
     pub(crate) fn leases(&self) -> usize {
         usize::from(self.gate.lock().unwrap().grant.is_some())
@@ -198,14 +149,10 @@ fn path<T>(w: &mut World, item: ItemId, with: impl FnOnce(&mut Path) -> T) -> T 
     with(&mut paths[at].1)
 }
 
-/// The gate of view `item`, made the first time it is asked for.
 fn gate(w: &mut World, item: ItemId) -> Gate {
     path(w, item, |p| p.gate.clone())
 }
 
-/// The registration `Grant hand input` puts in place for the unit bound under `installation`,
-/// observed under the calibration revision `calibration`, at `now_ns`. `selected` says whether a
-/// transform was selected for the installation: without one nothing measured registers it.
 pub(crate) fn registration(
     installation: &str,
     calibration: &str,
@@ -227,7 +174,6 @@ pub(crate) fn registration(
     Ok(registration)
 }
 
-/// Puts `registration` in place for view `item` ([`Path::grant`]).
 pub(crate) fn grant(
     w: &mut World,
     item: ItemId,
@@ -241,7 +187,6 @@ pub(crate) fn grant(
     path(w, item, |p| p.grant(registration, sensor, now_ns))
 }
 
-/// Ends view `item`'s input by `end`, and cancels a drag in progress in the Workspace.
 fn ended(w: &mut World, item: ItemId, end: impl FnOnce(&mut InputGate) -> Cancelled) -> Cancelled {
     let cancelled = path(w, item, |p| p.end(end));
     if cancelled.drag_cancelled || cancelled.leases_released > 0 {
@@ -250,25 +195,18 @@ fn ended(w: &mut World, item: ItemId, end: impl FnOnce(&mut InputGate) -> Cancel
     cancelled
 }
 
-/// `Revoke hand input`, a new live session or a new transform: the registration is withdrawn.
 pub(crate) fn revoke(w: &mut World, item: ItemId) -> Cancelled {
     ended(w, item, InputGate::revoke)
 }
 
-/// Records what the grant just put in place maps hands through, and clears an earlier
-/// invalidation: a fresh calibration and grant need no rebuilt project.
 pub(crate) fn mapped(w: &mut World, item: ItemId, mapping: Mapping) {
     path(w, item, |p| p.map(mapping));
 }
 
-/// The mapping of the registration in place, if one is.
 pub(crate) fn mapping(w: &mut World, item: ItemId) -> Option<(Mapping, Registration)> {
     path(w, item, |p| p.mapping())
 }
 
-/// The surface mapping stopped holding (`why`): the registration is withdrawn, a drag in
-/// progress is cancelled, the leases are given back, and the reason stays on the `Hand input`
-/// line until a fresh grant.
 pub(crate) fn invalidate(w: &mut World, item: ItemId, why: String) -> Cancelled {
     let cancelled = path(w, item, |p| p.invalidate(why));
     if cancelled.drag_cancelled || cancelled.leases_released > 0 {
@@ -277,12 +215,10 @@ pub(crate) fn invalidate(w: &mut World, item: ItemId, why: String) -> Cancelled 
     cancelled
 }
 
-/// The local stop: whatever is in progress ends and nothing starts again until a fresh grant.
 pub(crate) fn stop(w: &mut World, item: ItemId) -> Cancelled {
     ended(w, item, InputGate::stop)
 }
 
-/// Sends one hand motion of view `item` to the Workspace, on its first display.
 fn send(w: &mut World, item: ItemId, motion: HandMotion) {
     if let Ok(Some(route))=crate::canvas_host::physical::stationary::route(w,item) {
         route.cancel();
@@ -297,12 +233,6 @@ fn send(w: &mut World, item: ItemId, motion: HandMotion) {
     }
 }
 
-/// The Workspace motion the gate answers for hands seen in a frame captured at `captured`, now
-/// on this process's monotonic clock (`lince_wire::time::now_ns`, a test's virtual clock under
-/// test). The gate is given the **earliest** the frame can have been captured, so the whole
-/// estimated age interval must lie within its limit: 90 ± 5 ms reads as up to 95 ms and is
-/// admitted, 98 ± 5 ms as up to 103 ms and is refused as stale. A capture with no bound reads as
-/// infinitely old.
 #[cfg(test)]
 fn gesture(
     gate: &Gate,
@@ -457,8 +387,6 @@ impl Input {
     }
 }
 
-/// The `Hand input` line: the registration and grant in place, the leases held and the newest
-/// step of the input trace with the observation it was read from.
 pub(crate) fn line(w: &mut World, item: ItemId, now_ns: u64) -> String {
     let gate = gate(w, item);
     let invalidated = path(w, item, |p| p.invalidated().map(str::to_owned));
@@ -494,7 +422,6 @@ pub(crate) fn line(w: &mut World, item: ItemId, now_ns: u64) -> String {
     }
 }
 
-/// One step of the input trace in words: what it did and which observation caused it.
 pub(crate) fn step_words(step: &Step, now_ns: u64) -> String {
     let what = match step.gesture {
         Some(PointerGesture::Begin(p)) => format!("began a drag at ({:.2}, {:.2})", p[0], p[1]),
@@ -536,20 +463,12 @@ mod tests {
 
     const MS: u64 = 1_000_000;
 
-    /// The control-scope lease counters are the process's: the tests that read them take turns.
     static TURN: Mutex<()> = Mutex::new(());
 
     fn turn() -> std::sync::MutexGuard<'static, ()> {
         TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Ailuros 16 `sensor_validity`, on a virtual clock that moves only when the test moves it.
-    ///
-    /// The numbers are 16's: at a 100 ms limit, a frame 90 ± 5 ms old is up to 95 ms old and is
-    /// admitted, and one 98 ± 5 ms old is up to 103 ms old and is refused, both as a live
-    /// observation of a bound camera board and as hand input. A registration revoked mid-drag
-    /// cancels the drag and gives back the control lease its grant took. The project reopened
-    /// from its saved archive enables nothing: no live session, no grant, no lease.
     #[test]
     fn sensor_validity() {
         let _turn = turn();
@@ -695,9 +614,6 @@ mod tests {
         test_clock::install(None);
     }
 
-    /// Ailuros 16: hands reach Workspace input only with a current registration and grant. No
-    /// transform selected: no registration. Granted: a pinch begins a drag. Revoked mid-drag:
-    /// the drag is cancelled, the control lease goes back and the next pinch does nothing.
     #[test]
     fn hand_input_needs_a_current_registration_and_grant() {
         let _turn = turn();
@@ -785,11 +701,6 @@ mod tests {
         assert_eq!(outstanding_in(Scope::Control), before);
     }
 
-    /// 16: "Invalidate the surface mapping when a mount moves or the lens configuration changes.
-    /// Allow a fresh calibration without rebuilding the sensor project." A grant records the
-    /// installation it maps hands through; when that mapping stops holding mid-drag, the drag is
-    /// cancelled, the control lease goes back, the reason is kept, and the next pinch does
-    /// nothing. A fresh grant on the same path, after calibrating again, clears the reason.
     #[test]
     fn a_moved_mount_invalidates_the_surface_mapping_mid_drag() {
         let _turn = turn();

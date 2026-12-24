@@ -1,15 +1,3 @@
-//! The Command Castle: a saved Command — a Record of kind "command"
-//! whose body is a shell script — edited, run on this machine, stopped, and its recent runs shown
-//! with their output.
-//!
-//! The Command's title and script are the Record's own fields, edited in place like any Record
-//! text (`FieldBinding::Cell`). Starting, stopping, the list of runs and a run's output are runs
-//! of the Files contract (`crate::runs`): the history and each open output follow the backend
-//! while the castle shows, and end when its rows are released. A run's output is a terminal
-//! screen the adapter writes into from the run's journal; the castle only shows it.
-//!
-//! A Command goes on by itself: removing the castle, or releasing its rows, stops nothing.
-
 use crate::credits;
 use crate::runs::{Ask, CommandRunInfo, Created, FilesRun, OutputView, mailbox};
 use lince_content::bus::{MutationId, RecordId, SubDemand, SubId, Value};
@@ -27,29 +15,20 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A new castle's size (CC1).
 pub const SIZE: [f32; 2] = [620.0, 640.0];
-/// The longest script and the longest working directory (CC3, CC6).
 pub const MAX_SCRIPT_CHARS: usize = 65_536;
 pub const MAX_CWD_BYTES: usize = 4096;
-/// The query of every Command Record, with the fields the castle edits.
 pub const COMMANDS: &str = r#"{"source":"record","where":[{"kind_eq":"command"}],"fields":["uid","head","slug","body"],"limit":null}"#;
-/// A terminal's colours for a run's output.
 const TERM_FG: u32 = rgba(220, 222, 228, 255);
-/// The terminal's own black (the old screen's; terminal colours are the emulator's, not the
-/// theme's).
 const TERM_BG: u32 = rgba(0, 0, 0, 255);
 const READY: &str = "Ready · removing this Castle keeps commands running";
 const FIND_HINT: &str = "Type a title or slug to find a saved Command. Enter opens the selected match. Create saves a new Command.";
-/// The old Castle's sizes: its notes (13 px) and status lines (12 px), its editors' text (the old
-/// text editor's 22 px) and their height (36), and the code face's 14 px.
 const NOTE: f32 = look::SMALL;
 const STATUS: f32 = 12.0;
 const EDITOR: f32 = 22.0;
 const LINE_H: f32 = 36.0;
 const CODE: f32 = 14.0;
 
-/// A status line: 12 px Ink, named `name`, announced politely when it changes.
 fn status_line(
     w: &mut World,
     parent: NodeIdx,
@@ -74,15 +53,11 @@ fn status_line(
     n
 }
 
-/// A castle's settings, saved with the workspace (CC40).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommandDef {
-    /// The Command it shows; none: it asks for one (CC4).
     pub record: Option<RecordId>,
     pub sub: SubId,
-    /// The working directory on this machine ("~" is the home folder).
     pub cwd: Arc<str>,
-    /// Whether a new run's output opens by itself.
     pub show_output: bool,
 }
 
@@ -102,34 +77,25 @@ struct Kept {
     sub: SubId,
     record: Signal<Option<RecordId>>,
     cwd: RefCell<Arc<str>>,
-    /// Counts the changes of the working directory, for what is saved.
     cwd_rev: Signal<u32>,
     show_output: Signal<bool>,
     status: Signal<Arc<str>>,
-    /// The retained runs, newest first.
     runs: Signal<Rc<Vec<CommandRunInfo>>>,
-    /// The runs whose output shows.
     open: Signal<Rc<Vec<Arc<str>>>>,
-    /// The runs under way of the contract: the history's follower, each open output's, and a
-    /// start not yet answered.
     history: Cell<Option<MutationId>>,
     history_rev: Signal<u32>,
     outputs: RefCell<FxHashMap<Arc<str>, MutationId>>,
     outputs_rev: Signal<u32>,
     starting: Cell<bool>,
-    /// The finder's texts (title, slug, script), kept while the castle has no rows.
     find_text: RefCell<Arc<str>>,
     find_slug: RefCell<Arc<str>>,
     find_script: RefCell<Arc<str>>,
-    /// The Command shown before "Find Command" opened the finder: "Cancel" returns to it.
     previous: Cell<Option<RecordId>>,
     script_field: Cell<NodeIdx>,
 }
 
-/// How a castle closes on "Cancel" (the Program's: it and its Area of influence go).
 pub type Close = Rc<dyn Fn(&mut World, ItemId)>;
 
-/// The castles' kept state, by item.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
@@ -170,7 +136,6 @@ impl Store {
         })
     }
 
-    /// The settings to save (CC40).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<CommandDef> {
         let k = self.kept.get(w, item)?;
         Some(CommandDef {
@@ -189,12 +154,10 @@ impl Store {
         *self.close.borrow_mut() = Some(close);
     }
 
-    /// What follows a castle's resize (the Program's: its Area of influence takes the castle's box).
     pub fn set_resized(&self, resized: Close) {
         *self.resized.borrow_mut() = Some(resized);
     }
 
-    /// Closes castle `item`: as the Program says, else it removes itself.
     fn close(&self, w: &mut World, item: ItemId) {
         let close = self.close.borrow().clone();
         match close {
@@ -213,8 +176,6 @@ fn bump(w: &mut World, s: Signal<u32>) {
     w.set(s, v.wrapping_add(1));
 }
 
-/// An instant (ms since 1970) as `YYYY-MM-DD HH:MM:SS` at `offset_s` seconds east of UTC (the
-/// local time, `World::local_offset_s`, as the old history showed it).
 pub fn time_text(ms: u64, offset_s: i32) -> String {
     let local = (ms.min(i64::MAX as u64) as i64).saturating_add(i64::from(offset_s) * 1000);
     let secs = local.div_euclid(1000).rem_euclid(86_400);
@@ -227,8 +188,6 @@ pub fn time_text(ms: u64, offset_s: i32) -> String {
     )
 }
 
-/// A run's line in the history (CC31): when it started in local time (`offset_s` seconds east of
-/// UTC at that instant), how it stands, and how long it took.
 pub fn caption(run: &CommandRunInfo, offset_s: i32) -> String {
     let status = match (&run.finished_ms, &run.error) {
         (None, _) => "Running".to_string(),
@@ -258,7 +217,6 @@ pub fn caption(run: &CommandRunInfo, offset_s: i32) -> String {
     )
 }
 
-/// Every Command Record the query has: (Record, title, slug), by title.
 fn commands(w: &mut World, sub: SubId) -> Vec<(RecordId, Arc<str>, Arc<str>)> {
     let (head, slug) = (w.schema.id("head"), w.schema.id("slug"));
     let keys = w.sub_keys(sub);
@@ -285,7 +243,6 @@ fn commands(w: &mut World, sub: SubId) -> Vec<(RecordId, Arc<str>, Arc<str>)> {
     out
 }
 
-/// Starts the Command with its script as it reads now (CC20): one run of the castle at a time.
 fn run(w: &mut World, k: &Rc<Kept>) {
     let Some(record) = w.peek(k.record).flatten() else {
         return;
@@ -369,18 +326,12 @@ fn stop(w: &mut World, k: &Rc<Kept>, run: &Arc<str>) {
     });
 }
 
-/// The longest text pasted into a run (the old 1 MiB input frame, less its paste markers).
 pub const MAX_PASTE_BYTES: usize = 1024 * 1024 - 16;
 
-/// The text the clipboard gives, as a run's input: its line breaks as carriage returns, as a
-/// terminal sends Enter (the Terminal's paste).
 pub fn paste_input(text: &str) -> String {
     text.replace("\r\n", "\r").replace('\n', "\r")
 }
 
-/// "Paste" in a run's "Terminal" panel (the old run view's): the clipboard's text goes to the run
-/// while its output is followed live; otherwise, or when the clipboard has no text or too much,
-/// the panel's status says why, over the reading's note `note`.
 fn paste(
     w: &mut World,
     k: &Rc<Kept>,
@@ -424,8 +375,6 @@ fn paste(
     );
 }
 
-/// Sends `text` to run `run` as its input (`FilesRun::CommandInput`); a refusal is said in the
-/// panel's status, over the reading's note `note`.
 fn send_input(
     w: &mut World,
     k: &Kept,
@@ -456,9 +405,6 @@ fn send_input(
     });
 }
 
-/// The bytes a key sends to a run, as the terminal's (xterm's, `lince_components::terminal`'s
-/// `key_bytes`): Enter, Backspace, Tab, Escape, the arrows, Home, End, Page Up and Down, Delete,
-/// and Ctrl with a letter; `None` for a key it does not take (text comes as text).
 pub fn key_input(ks: u32, mods: Mods) -> Option<String> {
     let seq = match ks {
         keysym::RETURN => "\r",
@@ -482,11 +428,6 @@ pub fn key_input(ks: u32, mods: Mods) -> Option<String> {
     Some(seq.to_string())
 }
 
-/// The run's screen takes the keyboard, as the old run view's terminal did while it followed a
-/// run under way ("click the terminal to type"): keys and text go to the run as its input; the
-/// screen's own keys (Ctrl+Shift+C copies it, Ctrl+Shift+V pastes, Shift+Page Up and Down scroll
-/// back, Ctrl+Tab gives the keyboard back) as the Terminal's. While the reading does not follow a
-/// run under way, the status says the output is read-only.
 fn typing(
     w: &mut World,
     k: &Rc<Kept>,
@@ -557,7 +498,6 @@ fn typing(
     w.hit_dirty.insert(item);
 }
 
-/// Opens or closes a run's output (CC32).
 fn set_open(w: &mut World, k: &Kept, run: &Arc<str>, on: bool) {
     let mut open = w.peek(k.open).map(|o| o.to_vec()).unwrap_or_default();
     open.retain(|r| r != run);
@@ -570,7 +510,6 @@ fn set_open(w: &mut World, k: &Kept, run: &Arc<str>, on: bool) {
     bump(w, k.outputs_rev);
 }
 
-/// The castle shows another Command (CC4), or none: what followed the one before ends.
 fn show(w: &mut World, k: &Kept, record: Option<RecordId>) {
     if let Some(id) = k.history.take() {
         w.forget_run(id);
@@ -589,7 +528,6 @@ fn show(w: &mut World, k: &Kept, record: Option<RecordId>) {
     bump(w, k.history_rev);
 }
 
-/// The builder of a Command Castle item.
 pub fn command(store: Rc<Store>, def: CommandDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.kept(w, item, &def);
@@ -666,7 +604,6 @@ pub fn command(store: Rc<Store>, def: CommandDef) -> Builder {
     })
 }
 
-/// The followers (CC30, CC32): the history while a Command shows, and the output of each open run.
 fn follow(w: &mut World, k: &Rc<Kept>) {
     let k1 = k.clone();
     w.effect(move |w| {
@@ -722,12 +659,9 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
-/// The old creation form's captions (14 px) and one-line fields (34 high with their border).
 const FORM_CAPTION: f32 = 14.0;
 const FORM_FIELD: f32 = 34.0;
 
-/// "Find Command" (CC4–CC5): the saved Commands by title, filtered as typed; a click shows one
-/// here, and "New Command" makes one titled by the text.
 fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
     look::heading(w, parent, "Find or create a Command");
     let content = w.node(
@@ -969,7 +903,6 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, store: &Rc<Store>) {
     });
 }
 
-/// "Create": a new Command with the finder's title, then its slug and script.
 fn create(w: &mut World, k: &Rc<Kept>) {
     let head = k.find_text.borrow().trim().to_string();
     if head.is_empty() {
@@ -1012,7 +945,6 @@ fn create(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
-/// The Command's rows (CC2–CC32).
 fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
     let (head, slug, body) = (
         w.schema.id("head"),
@@ -1256,8 +1188,6 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
     );
 }
 
-/// One run of the history: its line (a press opens or closes its output), "Stop" while it runs,
-/// and, open, where it ran, its script and its output.
 fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> NodeIdx {
     let entry = w.owner_node(
         parent,

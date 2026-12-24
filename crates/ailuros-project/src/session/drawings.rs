@@ -1,7 +1,3 @@
-//! Immutable readings of this session's electronics. A selection change, a new
-//! result or a bench edit does not require re-reading the hierarchy or copper.
-//! A preview still reads its own candidate bytes, never the current snapshot.
-
 use std::cell::{OnceCell, RefCell};
 use std::sync::Arc;
 
@@ -38,8 +34,6 @@ impl Drawings {
 }
 
 impl Session {
-    /// The flattened hierarchy of the current project. The file set determines
-    /// the root, so even a newly added sheet must invalidate this reading.
     pub fn project_sheet(&self) -> Result<&Arc<ProjectSheet>, String> {
         self.drawings
             .sheet
@@ -58,8 +52,6 @@ impl Session {
             .map_err(Clone::clone)
     }
 
-    /// A board by full member path. The parsed file uses its project-relative
-    /// name as required by KiCad. An editor can keep the old reading for comparison.
     pub fn board_file(&self, path: &str) -> Reading<BoardFile> {
         let name = path
             .strip_prefix(PREFIX)

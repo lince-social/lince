@@ -1,19 +1,5 @@
-//! Steady 1-D source-free slab with Dirichlet, insulated and combined film/radiation faces.
-//! Temperature is in kelvin, outward heat flux in W/m². Emissivity assumes a large black enclosure.
-//!
-//! ## Where this model is allowed to be used (Ailuros 07)
-//!
-//! The model conducts along one axis between two faces and treats every other face as insulated.
-//! That is only credible while those other faces are small: [`admits`] refuses a geometry whose
-//! sides exceed the two end faces, which for an equivalent square section means
-//! `length_m ≤ √area_m2 / 2`. A rod is therefore refused by name instead of being answered as if
-//! its sides did not exist. [`face_of`] maps a named boundary condition onto a face of this model
-//! and reports anything this model does not have, rather than approximating it.
 use crate::study::{self, Boundary};
 const SIGMA: f64 = 5.670374419e-8;
-/// A boundary condition on one face: a held temperature, or a film exchanging with an ambient by
-/// convection and radiation. `Debug` because it is the success half of [`face_of`]'s result, and
-/// a case that asserts a face is *not* supported has to be able to print the one it got instead.
 #[derive(Clone, Copy, Debug)]
 pub enum Face {
     Fixed(f64),
@@ -70,20 +56,15 @@ impl Face {
         )
     }
 }
-/// The geometry one 1-D slab stands for: a conduction path of `length_m` between two faces of
-/// `area_m2`, every other face insulated. SI.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SlabGeometry {
     pub length_m: f64,
     pub area_m2: f64,
 }
 
-/// Why a geometry is outside this model's validity.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Violation {
-    /// A measure that must be positive and finite is not.
     NotPositive(&'static str),
-    /// The insulated sides are larger than the two conducting faces: this is a rod, not a slab.
     SideArea { ratio: f64, limit: f64 },
 }
 
@@ -108,11 +89,8 @@ impl From<Violation> for study::Error {
     }
 }
 
-/// The side-area ratio at which the insulated-sides assumption is given up.
 pub const SIDE_AREA_LIMIT: f64 = 1.0;
 
-/// Whether the 1-D slab model may be used on this geometry at all. The violated condition is
-/// named; nothing is answered outside it.
 pub fn admits(geometry: SlabGeometry) -> Result<(), Violation> {
     if !geometry.length_m.is_finite() || geometry.length_m <= 0. {
         return Err(Violation::NotPositive("the conduction length"));
@@ -130,12 +108,6 @@ pub fn admits(geometry: SlabGeometry) -> Result<(), Violation> {
     Ok(())
 }
 
-/// [`solve`] behind the explicit precondition: a study of a *selected part* must come through
-/// here, so the 1-D model is never used outside the geometry it applies to.
-///
-/// [`solve`] itself is left as it is on purpose. Its existing callers — the bench form and the
-/// thermal-expansion study — declare their own validity domain with their own stated axes, and
-/// changing what they accept would change results that are already relied on.
 pub fn solve_region(
     geometry: SlabGeometry,
     conductivity: f64,
@@ -156,8 +128,6 @@ pub fn solve_region(
     .map_err(|reason| study::Error::Geometry { condition: reason })
 }
 
-/// One face of this model from a named boundary condition. A condition the 1-D slab does not have
-/// is reported with its name.
 pub fn face_of(region: &str, boundary: &Boundary, ambient_k: f64) -> Result<Face, study::Error> {
     match boundary {
         Boundary::Fixed => Ok(Face::Fixed(ambient_k)),
@@ -176,7 +146,6 @@ pub fn face_of(region: &str, boundary: &Boundary, ambient_k: f64) -> Result<Face
     }
 }
 
-/// A steady temperature field and signed heat paths for a set of slabs.
 pub fn solve_connected(network: &crate::connected_heat::Network, settings: &study::StudySettings)
     -> Result<crate::connected_heat::Trace, String> {
     crate::connected_heat::solve(network, None, settings)

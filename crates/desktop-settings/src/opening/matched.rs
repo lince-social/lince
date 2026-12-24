@@ -1,8 +1,3 @@
-//! Which rule matches the selected application: for each selected program window, the rule the
-//! order decides on now and what it asks for, kept current while the section shows — asked again
-//! whenever the selection changes — with what can be done from there: a new rule for the
-//! application, the matching rule's Record, and applying the rules again to the windows.
-
 use super::editor;
 use super::model::{Ask, Matched};
 use crate::model::{Change, Section};
@@ -14,7 +9,6 @@ use lince_controls::look::{self, BODY, INK};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// What is said of one window, a line each: the window, the rule, what it asks, a warning.
 pub fn lines(m: &Matched) -> Vec<String> {
     let application = if m.app_id.is_empty() {
         "no application ID".to_string()
@@ -40,7 +34,6 @@ pub fn lines(m: &Matched) -> Vec<String> {
     lines
 }
 
-/// Every line shown, tracked.
 fn shown(w: &mut World, sh: &Shared) -> Vec<Arc<str>> {
     w.with(sh.opening.matched, |matched| match matched {
         None => vec![Arc::from(
@@ -57,7 +50,6 @@ fn shown(w: &mut World, sh: &Shared) -> Vec<Arc<str>> {
     })
 }
 
-/// The block under `parent`.
 pub fn block(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let col = look::column(w, parent, 4.0);
     look::label(w, col, BODY, INK, "Selected application");

@@ -1,7 +1,3 @@
-//! Isolated bench controller. Both sides compile this exact wire format.
-//! Nothing here can address a motor, open a port or arm physical motion.
-//! Sequence zero is the isolation handshake. Units are milliradians per
-//! second, millivolts and signed ten-thousandths of bridge duty.
 pub const SIZE: usize = 36;
 pub type Packet = [u8; SIZE];
 const SAMPLE: [u8; 4] = *b"SI01";

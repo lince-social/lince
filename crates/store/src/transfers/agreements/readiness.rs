@@ -1,5 +1,3 @@
-//! Inputs for evaluating agreement readiness at the current revision.
-
 use nucleus::transfer::{TransferRevisionDependency, exchange::ExchangeRoute};
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
@@ -12,7 +10,6 @@ use crate::{
     },
 };
 
-/// A party's agreement level at the current revision.
 #[derive(Debug, Clone)]
 pub struct AgreementPartyLevelRow {
     pub party_uid: String,
@@ -21,7 +18,6 @@ pub struct AgreementPartyLevelRow {
     pub revision: u64,
 }
 
-/// The terms and state of a Promise used in the readiness evaluation.
 #[derive(Debug, Clone)]
 pub struct AgreementPromiseReadinessRow {
     pub uid: String,
@@ -38,7 +34,6 @@ pub struct AgreementPromiseReadinessRow {
     pub revision: u64,
 }
 
-/// The current Transfer terms, parties, dependencies, and coalition.
 #[derive(Debug, Clone)]
 pub struct TransferAgreementReadinessInput {
     pub transfer_uid: String,
@@ -51,11 +46,6 @@ pub struct TransferAgreementReadinessInput {
     pub coalition: Option<AgreementCoalitionRow>,
 }
 
-/// Reads the current agreement inputs for a Transfer.
-///
-/// # Errors
-///
-/// Returns an error for a missing Transfer, invalid stored terms, or a failed query.
 pub async fn agreement_readiness_input(
     pool: &SqlitePool,
     transfer_uid: &str,

@@ -1,5 +1,3 @@
-//! A physical trial measures a predeclared quantity. It is never populated
-//! from a computed value, and no pass is stored with the measurement.
 use super::Setup;
 use crate::{
     Error,
@@ -175,8 +173,6 @@ impl Trial {
         }
         Ok(c)
     }
-    /// The tolerance is a declared absolute discrepancy band. Uncertainty
-    /// that straddles a limit does not justify either a pass or a failure.
     fn compare(&self, reading: &Reading, predicted: f64) -> Status {
         if self.validate().is_err()
             || reading.trial != self.id
@@ -275,8 +271,6 @@ pub struct Comparison {
     pub reason: String,
 }
 
-/// Ask the owner of the field for exactly the requested sample. The sample
-/// is never serialized into a physical record, even for a matching value.
 pub fn assess(
     s: &Session,
     id: &str,

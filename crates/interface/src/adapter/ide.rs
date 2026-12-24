@@ -1,26 +1,3 @@
-//! The IDE's runs (`lince_ide::runs`), carried out by the adapter (C-122, as `runs`): a
-//! project folder listed, the search through a project's files, the files in tabs watched on
-//! disk, and the language tools — a formatter or a linter fed through standard input, a language
-//! server connected, told of edits and asked for completions and formatting.
-//!
-//! **Every place is resolved inside its grant** (`05u` #40): a grant's source and, for a granted
-//! folder, a path inside it. A folder is opened as a capability (`lince_editor::files::Scope`),
-//! as the Files components' runs do; a granted folder that is no longer itself is refused.
-//!
-//! **The language tools are programs the user installed and named.** They run in the project of
-//! the file: the granted folder, or the folder of a file granted alone. A language server is
-//! `lince_editor::lsp`'s client (its two worker threads start with the first server and stay);
-//! one server serves a language in a project, kept in [`sessions`] for as long as the run that
-//! connected it is under way. A request (a completion, a formatting) first tells the server the
-//! text it is about, then waits at most [`ANSWER`] for the answer.
-//!
-//! **Recovery drafts** are files of the Program's data directory (`<data>/ide-drafts/`, which
-//! [`keep_drafts`] names at start; a run without it keeps none): one JSON file per edited file,
-//! named by a hash of its place, written whole beside itself, made owner-only and renamed over
-//! the one before. A draft names its file by the place it was edited through, never a path.
-//!
-//! Blocking work runs on the runtime's blocking threads and ends when the run is stopped.
-
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -42,17 +19,12 @@ use crate::bus::{Progress, Reply};
 const UNKNOWN: &str = "This file grant is unknown or was withdrawn";
 const OUTSIDE: &str = "The folder is outside what was granted";
 const NOT_CONNECTED: &str = "Connect the installed language server first";
-/// How long a request waits for the server's answer.
 const ANSWER: Duration = Duration::from_secs(10);
-/// The folder of the Program's data directory the recovery drafts are kept in.
 pub const DRAFTS_DIR: &str = "ide-drafts";
-/// The most drafts given back at once.
 const MAX_DRAFTS: usize = 64;
 
-/// Where the recovery drafts are kept, once the Program said so.
 static DRAFTS: OnceLock<PathBuf> = OnceLock::new();
 
-/// Recovery drafts are kept in `dir` (the Program's `<data>/ide-drafts`), from now on.
 pub fn keep_drafts(dir: PathBuf) {
     let _ = DRAFTS.set(dir);
 }
@@ -64,8 +36,6 @@ fn drafts_dir() -> Result<&'static Path, String> {
         .ok_or_else(|| "Recovery drafts are not kept in this run".to_string())
 }
 
-/// The draft file of the file at place `file`: named by a hash of the place (FNV-1a, the same
-/// in every run).
 fn draft_path(dir: &Path, file: &str) -> PathBuf {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in file.bytes() {
@@ -75,8 +45,6 @@ fn draft_path(dir: &Path, file: &str) -> PathBuf {
     dir.join(format!("{h:016x}.json"))
 }
 
-/// Keeps `text` as the draft of `file`: written whole beside itself, owner-only, then renamed
-/// over the draft before.
 fn draft_save(dir: &Path, file: &str, name: &str, text: &str) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -102,7 +70,6 @@ fn draft_save(dir: &Path, file: &str, name: &str, text: &str) -> Result<(), Stri
     std::fs::rename(&beside, &path).map_err(said)
 }
 
-/// Drops the draft of `file`; none kept is no error.
 fn draft_drop(dir: &Path, file: &str) -> Result<(), String> {
     match std::fs::remove_file(draft_path(dir, file)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -110,8 +77,6 @@ fn draft_drop(dir: &Path, file: &str) -> Result<(), String> {
     }
 }
 
-/// The drafts kept in `dir`, by name: a file that is not a regular file, is over the limit or
-/// does not read as a draft is left where it is and left out.
 fn drafts(dir: &Path) -> Result<Drafts, String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -158,17 +123,12 @@ fn drafts(dir: &Path) -> Result<Drafts, String> {
     Ok(Drafts(found))
 }
 
-/// A place resolved inside its grant.
 struct At {
-    /// The project it lies in: the granted folder, or the folder of a file granted alone.
     root: PathBuf,
-    /// The file or folder itself.
     path: PathBuf,
-    /// The granted folder as a capability; `None` for a file granted alone.
     scope: Option<Scope>,
 }
 
-/// Resolves `at` (`file:<token>` or `file:<token>/<path>`) inside its grant.
 fn resolve(grants: &FileGrants, at: &str) -> Result<At, String> {
     let (root, rel) = (place::root_of(at), place::rel_of(at));
     let token = root
@@ -206,7 +166,6 @@ fn resolve(grants: &FileGrants, at: &str) -> Result<At, String> {
     })
 }
 
-/// Sets the flag of blocking work when the run that waits for it is dropped (stopped).
 struct Cancel(Arc<AtomicBool>);
 
 impl Drop for Cancel {
@@ -215,8 +174,6 @@ impl Drop for Cancel {
     }
 }
 
-/// Blocking work of a run, on the runtime's blocking threads; its flag is set when the run is
-/// stopped.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce(&AtomicBool) -> Result<T, String> + Send + 'static,
 ) -> Result<T, Arc<str>> {
@@ -233,8 +190,6 @@ fn failed(why: String) -> Arc<str> {
     Arc::from(why)
 }
 
-/// A folder's entries: folders first, then by name; a name that is not UTF-8 cannot be a place
-/// and is left out.
 fn list(grants: &FileGrants, dir: &str, ignored: bool) -> Result<Listing, String> {
     let at = resolve(grants, dir)?;
     let scope = at
@@ -264,8 +219,6 @@ fn list(grants: &FileGrants, dir: &str, ignored: bool) -> Result<Listing, String
     })
 }
 
-/// The lines of the files under `roots` that hold `query`, each named as a place inside its
-/// root's grant.
 fn search(
     grants: &FileGrants,
     roots: &[Arc<str>],
@@ -319,9 +272,6 @@ fn search(
     })
 }
 
-/// A watch of `files`: each change the operating system reports in a file's folder that names
-/// the file puts the file in the run's mailbox. It never ends by itself: stopping the run drops
-/// the watches.
 async fn watch(grants: FileGrants, files: Vec<Arc<str>>, ctx: RunCtx) -> Outcome {
     let mailbox: Arc<Mailbox<Arc<str>>> = Arc::default();
     let reply = Reply::new(Arc::clone(&mailbox));
@@ -379,7 +329,6 @@ fn command(c: &[Arc<str>]) -> Vec<String> {
     c.iter().map(|a| a.to_string()).collect()
 }
 
-/// A formatter or a linter: the program in the file's project, the text on its standard input.
 async fn tool(
     grants: FileGrants,
     file: Arc<str>,
@@ -397,19 +346,15 @@ async fn tool(
     })))
 }
 
-/// What a waiting request hears.
 enum Answer {
     Completions(Vec<lsp::Completion>),
     Formatted(Vec<lince_editor::Edit>),
     Error(String),
 }
 
-/// A connected language server: one language in one project.
 struct Session {
     client: Client,
-    /// The requests waiting for their answers, by token.
     waiting: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<Answer>>>,
-    /// The files it was told of, by path, as the places the IDE names them by.
     files: Mutex<HashMap<PathBuf, Arc<str>>>,
     revision: AtomicU64,
     token: AtomicU64,
@@ -417,7 +362,6 @@ struct Session {
 
 type Key = (PathBuf, String);
 
-/// The connected servers, by project and language.
 fn sessions() -> &'static Mutex<HashMap<Key, Arc<Session>>> {
     static SESSIONS: OnceLock<Mutex<HashMap<Key, Arc<Session>>>> = OnceLock::new();
     SESSIONS.get_or_init(Mutex::default)
@@ -427,8 +371,6 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Takes a session out of the table when the run that connected it ends (stopped, or failed),
-/// unless a newer one took its place.
 struct Disconnect(Key, Arc<Session>);
 
 impl Drop for Disconnect {
@@ -449,8 +391,6 @@ fn edits(list: Vec<lince_editor::Edit>) -> Vec<TextEdit> {
         .collect()
 }
 
-/// Starts the server and follows it: what it says by itself goes to the run's mailbox, and its
-/// answers to the requests that wait for them. It ends when the server fails, with why.
 async fn connect(
     grants: FileGrants,
     file: Arc<str>,
@@ -529,14 +469,12 @@ async fn connect(
     }
 }
 
-/// A stable number for a file, as the server's client tells documents apart.
 fn identity(path: &Path) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     path.hash(&mut h);
     h.finish()
 }
 
-/// The connected server of `file`'s project and `language`, told what the file holds now.
 async fn synced(
     grants: FileGrants,
     file: Arc<str>,
@@ -564,7 +502,6 @@ async fn synced(
     Ok((session, at.path))
 }
 
-/// Sends the request `ask` makes with its token and waits for its answer.
 async fn asked(
     session: &Session,
     ask: impl FnOnce(u64) -> lsp::Command,
@@ -586,7 +523,6 @@ async fn asked(
     answer
 }
 
-/// The work of an IDE run.
 fn work(run: IdeRun, grants: FileGrants, ctx: RunCtx) -> Work {
     match run {
         IdeRun::List { dir, ignored } => Box::pin(async move {
@@ -680,7 +616,6 @@ fn work(run: IdeRun, grants: FileGrants, ctx: RunCtx) -> Work {
     }
 }
 
-/// One run of the IDE, ready to start.
 struct Ide(IdeRun);
 
 impl Run for Ide {
@@ -689,7 +624,6 @@ impl Run for Ide {
     }
 }
 
-/// The IDE's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(
     spec: &str,
     _record: Option<&str>,
@@ -703,9 +637,6 @@ mod tests {
     use super::*;
     use engine::file_grants::{Mode, Origin};
 
-    /// A granted folder lists (folders first) and is searched, each match named as a place inside
-    /// the grant; a file granted alone has its folder as its project and is no folder; an unknown
-    /// grant is refused.
     #[test]
     fn a_project_lists_and_is_searched_inside_its_grant() {
         let dir = tempfile::tempdir().expect("a folder");
@@ -801,8 +732,6 @@ mod tests {
         );
     }
 
-    /// A draft is kept by its file's place, replaced by the next one, given back by name, and
-    /// dropped; what does not read as a draft is left out and left alone.
     #[test]
     fn a_draft_is_kept_replaced_given_back_and_dropped() {
         let data = tempfile::tempdir().expect("a folder");

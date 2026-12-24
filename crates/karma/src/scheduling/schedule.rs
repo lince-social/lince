@@ -1,5 +1,3 @@
-//! Elapsed schedule policy, cursor state, and occurrence ranges.
-
 mod elapsed;
 mod occurrence_range;
 mod policy;

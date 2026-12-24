@@ -1,5 +1,3 @@
-//! Drive the installed Cell through real owner leases. The owner intentionally
-//! rejects one destination before application in the recovery fixture.
 use super::*;
 use engine::geist::{Intent,Owner};
 use nucleus::geist::graph::Graph;

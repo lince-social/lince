@@ -1,36 +1,22 @@
-//! A protein specimen opened as a root of its own: a bounded PDBx/mmCIF file read through stage
-//! 049's reader (`lince_specimen::macromolecule`), with no parent object, material or scene. Its
-//! identity is the BLAKE3 hash of the source bytes; the network nodes are the alpha carbons of
-//! the first model, one per residue (the most occupied alternate), each with the file's
-//! B-factor when it gives one.
-
 use lince_specimen::macromolecule::{self, MISSING_POSITION, ResidueId};
 
-/// The most residues a study takes: the dense eigen solver holds two (3N)² matrices of f64
-/// (144 MiB at 1,000 residues) and its time grows as N³.
 pub const MAX_RESIDUES: usize = 1_000;
 
-/// Carbon's atomic number: an alpha carbon, not a calcium ion also named "CA".
 const CARBON: u8 = 6;
 
-/// One residue of the network.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Residue {
     pub chain: String,
     pub number: i32,
     pub insertion: String,
     pub component: String,
-    /// The alpha carbon, Å.
     pub position: [f64; 3],
-    /// `_atom_site.B_iso_or_equiv`, Å².
     pub b_factor: Option<f64>,
     pub occupancy: Option<f64>,
-    /// Which alternate site was taken ("" when there is one).
     pub alternate: String,
 }
 
 impl Residue {
-    /// "A 12 LEU".
     pub fn label(&self) -> String {
         format!(
             "{} {}{} {}",
@@ -39,35 +25,25 @@ impl Residue {
     }
 }
 
-/// A specimen: its source identity, what was read and what was left out.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Specimen {
-    /// The name the person knows it by (a file name).
     pub name: String,
-    /// BLAKE3 of the source bytes, hex.
     pub source: String,
     pub bytes: usize,
-    /// The model read (the first).
     pub model: u32,
     pub chains: Vec<String>,
     pub residues: Vec<Residue>,
-    /// Atom sites in the file, of every model.
     pub sites: usize,
-    /// Alternate alpha-carbon sites not taken.
     pub alternates_left: usize,
-    /// Alpha carbons without coordinates, left out.
     pub missing: usize,
-    /// Positions of the sequence never observed, over all chains.
     pub unobserved: usize,
 }
 
 impl Specimen {
-    /// The alpha carbons, Å.
     pub fn positions(&self) -> Vec<[f64; 3]> {
         self.residues.iter().map(|r| r.position).collect()
     }
 
-    /// How many residues carry a B-factor.
     pub fn with_b_factors(&self) -> usize {
         self.residues
             .iter()
@@ -75,7 +51,6 @@ impl Specimen {
             .count()
     }
 
-    /// "hairpin.mmcif · 36 residues in 1 chain (A) · 36 B-factors · source 1a2b3c4d".
     pub fn line(&self) -> String {
         format!(
             "{} · {} residues in {} chain{} ({}) · {} B-factors · source {}",
@@ -90,12 +65,10 @@ impl Specimen {
     }
 }
 
-/// The hex BLAKE3 hash of `bytes`.
 pub fn identity(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
 }
 
-/// Opens the PDBx/mmCIF `bytes` (known as `name`) as a specimen.
 pub fn open(name: &str, bytes: &[u8]) -> Result<Specimen, String> {
     let text = std::str::from_utf8(bytes).map_err(|e| format!("{name} is not UTF-8 text: {e}"))?;
     let entry = macromolecule::read_mmcif(text)?;

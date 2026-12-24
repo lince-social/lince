@@ -1,5 +1,3 @@
-//! Mounted panels send real typed requests to the native outbox. A detached
-//! consumer supplies generated replies. No adapter, account or device exists.
 use super::*;
 use lince_content::{
     bus::{Body,Envelope,Progress,Receipt,Reply,Request as Bus},

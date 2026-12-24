@@ -1,22 +1,3 @@
-//! The Rigged arm: the Laboratory's deformation editor for a surface bound to a rig (stage 038,
-//! contract 11's D11.1, [`lince_world::skin`]). The fixture arm (five joints, a tube with two
-//! digits, an elbow corrective and a bracelet), placed from the Laboratory's shelf ("Rigged arm")
-//! or the store.
-//!
-//! - **Its data**: the rig, the bind and the current surface (with its topology edits), the
-//!   pose (runtime state, never saved into the bind), the last valid deformation, and the one
-//!   store of accepted rig and bind revisions ([`accepted`]) in a folder named by the placement.
-//! - **Its rows**: the heading and "Remove"; the "Deformation view" (the arm seen from the side:
-//!   one dot per vertex, darker for more of the chosen joint's weight, the chosen region in blue,
-//!   the bracelet as a ring and the moving bounds as a box); "Joint", "Bend 15°", "Unbend 15°",
-//!   "Rest pose"; "Region", "More weight", "Less weight", "Corrective"; "Accept bind", "Reload",
-//!   "Check clip bounds"; "Insert an edge loop", "Bridge the fingers", "Lengthen the forearm",
-//!   "Restore surface"; "Next choice", "Accept repair"; the status lines.
-//! - **Its handlers**: edits, poses and checks run at once (the fixture is small); accepting and
-//!   reloading run as jobs, one at a time. A changed rig or topology makes the bind stale: the
-//!   view keeps the last valid result, the bind line offers the repair, and nothing is remapped
-//!   until "Accept repair" (an ambiguous vertex needs "Next choice" first).
-
 pub mod accepted;
 
 use std::cell::{Cell, RefCell};
@@ -42,9 +23,7 @@ use lince_world::skin::{Bind, Deformed, Pose, Rig};
 
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "laboratory.rig";
-/// The workspace setting of its seeding (it has no default elements).
 pub const SEEDED: &str = "laboratory.rig.seeded";
 pub const TITLE: &str = "Rigged arm";
 pub const STATUS: &str = "Rigged arm status";
@@ -59,7 +38,6 @@ pub const BOUNDS: &str = "Rigged arm bounds";
 pub const VIEW: &str = "Deformation view";
 const REMOVE: &str = "Remove this Castle from the workspace";
 
-/// The view: a square of this many px showing 1.6 m around the shoulder.
 const VIEW_PX: f32 = 320.0;
 const HALF_M: f32 = 0.8;
 const DOT: f32 = 4.0;
@@ -68,7 +46,6 @@ const BEND_STEP: f32 = 15.0;
 const WEIGHT_STEP: f32 = 0.1;
 const BUSY: &str = "Busy: the store is still answering.";
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
@@ -77,7 +54,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Rigged arm on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -104,7 +80,6 @@ pub fn starting_settings(_kind: &str) -> Vec<(Text, Value)> {
     Vec::new()
 }
 
-/// The Laboratory shelf's "Rigged arm": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices
@@ -112,23 +87,19 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// One dot of the view.
 #[derive(Clone, Debug, PartialEq)]
 struct Dot {
     at: [f32; 2],
     fill: u32,
 }
 
-/// What the view shows.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct View {
     dots: Vec<Dot>,
     bracelet: Option<[f32; 2]>,
-    /// The moving bounds: x, y, width, height in px.
     bounds: Option<[f32; 4]>,
 }
 
-/// The editor's state.
 struct Editing {
     rig: Rig,
     bind: Bind,
@@ -137,13 +108,10 @@ struct Editing {
     corrective: bool,
     joint: usize,
     region: usize,
-    /// The chosen candidate for ambiguous vertices; `None` until a person chooses.
     choice: Option<usize>,
-    /// The last valid deformation and the rest positions it started from.
     last: Option<(Deformed, Vec<Vec3>, Option<Aabb>)>,
 }
 
-/// Every line and label, computed together.
 struct Lines {
     status: String,
     weights: String,
@@ -157,7 +125,6 @@ struct Lines {
     view: View,
 }
 
-/// The view's px for a point of the rig's side (x right, y up).
 fn project(p: Vec3) -> [f32; 2] {
     let scale = VIEW_PX / (2.0 * HALF_M);
     [
@@ -219,7 +186,6 @@ impl Editing {
             .unwrap_or_default()
     }
 
-    /// The candidates of the first ambiguous vertex of an offer.
     fn ambiguous(offer: &Offer) -> Option<(u32, Vec<u16>)> {
         let v = *offer.ambiguous().first()?;
         match offer.matches.get(v as usize)? {
@@ -460,7 +426,6 @@ impl Editing {
         }
     }
 
-    /// Every pose of the fixture clip deformed and checked against the moving bounds.
     fn check_clip(&self) -> String {
         if self.state() != State::Current {
             return "Repair the bind before checking the clip.".to_string();
@@ -518,15 +483,12 @@ impl Editing {
         )
     }
 
-    /// The surface with `shape`'s topology edits.
     fn reshape(&mut self, shape: Shape) {
         self.arm = fixture::arm_shaped(shape);
         self.region = self.region.min(self.arm.rings.len().saturating_sub(1));
         self.choice = None;
     }
 
-    /// Accepts the offered repair (a person asked): rebinding to an edited rig, or carrying the
-    /// bind to the changed topology with the choices made.
     fn repair(&mut self) -> String {
         match self.state() {
             State::Current => "Nothing to repair: the bind is current.".to_string(),
@@ -569,7 +531,6 @@ impl Editing {
     }
 }
 
-/// One Rigged arm, kept for its item.
 struct RigArm {
     item: ItemId,
     inert: bool,
@@ -591,11 +552,9 @@ struct RigArm {
     view: Signal<Arc<View>>,
 }
 
-/// The arms declared.
 #[derive(Default)]
 struct RigArms(RefCell<Vec<Rc<RigArm>>>);
 
-/// Declares item `item` as a Rigged arm; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -649,14 +608,12 @@ pub fn declare(
     true
 }
 
-/// Items removed: their arms go.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(a) = w.ext::<RigArms>() {
         a.0.borrow_mut().retain(|arm| !items.contains(&arm.item));
     }
 }
 
-/// Every line computed again from the editor's state.
 fn refresh(w: &mut World, arm: &RigArm) {
     let lines = {
         let mut slot = arm.edit.borrow_mut();
@@ -677,8 +634,6 @@ fn refresh(w: &mut World, arm: &RigArm) {
     w.set(arm.view, Arc::new(lines.view));
 }
 
-/// Runs `f` on the editor's state (not while inert), then refreshes; `f`'s text, if any, goes to
-/// line `to`.
 fn edit(
     w: &mut World,
     arm: &RigArm,
@@ -742,7 +697,6 @@ fn reshape(w: &mut World, arm: &RigArm, f: impl FnOnce(&mut Shape)) {
     });
 }
 
-/// Accepts the rig and bind revisions together, as a job.
 fn accept(w: &mut World, arm: &Rc<RigArm>) {
     if arm.inert {
         return;
@@ -798,7 +752,6 @@ fn accept(w: &mut World, arm: &Rc<RigArm>) {
     );
 }
 
-/// Reloads the accepted pair, as a job.
 fn reload(w: &mut World, arm: &Rc<RigArm>) {
     if arm.inert {
         return;
@@ -839,7 +792,6 @@ fn reload(w: &mut World, arm: &Rc<RigArm>) {
     );
 }
 
-/// The builder of a Rigged arm.
 fn builder(arm: Rc<RigArm>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(

@@ -1,16 +1,9 @@
 use super::{Expr, TokenKey};
 use crate::error::NucleusError;
 
-/// Reading name used for a concept reference.
 pub const ASSERTION: &str = "assertion";
-/// Reading name used for an assertion lookup.
 pub const HAS_ASSERTION: &str = "has_assertion";
 
-/// Builds a lookup token for a subject, predicate, and optional object.
-///
-/// # Errors
-///
-/// Returns a parse error for a wrong argument count or an invalid reference or predicate.
 pub fn assertion_token(args: &[Expr]) -> Result<TokenKey, NucleusError> {
     let references = assertion_references(args)?;
     Ok(TokenKey {
@@ -47,7 +40,6 @@ pub(super) fn assertion_references(
     Ok(references.into_iter().flatten())
 }
 
-/// Returns the binding name for a positional assertion argument.
 pub fn assertion_binding(position: usize) -> &'static str {
     match position {
         0 => "has_assertion.subject",
@@ -56,7 +48,6 @@ pub fn assertion_binding(position: usize) -> &'static str {
     }
 }
 
-/// Encodes an extension namespace and property as a reading name.
 #[expect(
     clippy::expect_used,
     clippy::missing_panics_doc,
@@ -69,12 +60,10 @@ pub fn extension_reading(namespace: &str, property: &str) -> String {
     )
 }
 
-/// Decodes the namespace and property of an encoded extension reading.
 pub fn extension_parts(reading: &str) -> Option<(String, String)> {
     serde_json::from_str(reading.strip_prefix("extension:")?).ok()
 }
 
-/// Returns the bare binding name for an encoded extension reading or a plain reading.
 pub fn binding_reading(reading: &str) -> &str {
     if reading.starts_with("extension:") {
         "extension"
@@ -83,11 +72,6 @@ pub fn binding_reading(reading: &str) -> &str {
     }
 }
 
-/// Builds a lookup token for a Record's named extension property.
-///
-/// # Errors
-///
-/// Returns a parse error for an invalid argument list, namespace, or property.
 pub fn extension_token(args: &[Expr]) -> Result<TokenKey, NucleusError> {
     let [
         Expr::Ref(record),
@@ -129,7 +113,6 @@ pub(super) fn joined_references<'a>(
 }
 
 impl Expr {
-    /// Collects reading tokens in expression order, including duplicates.
     pub fn tokens(&self) -> Vec<TokenKey> {
         let mut out = Vec::new();
         self.collect_tokens(&mut out);

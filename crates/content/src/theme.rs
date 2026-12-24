@@ -1,39 +1,13 @@
-//! The theme as Content holds it: a table of colours and a table of numbers, by slot.
-//!
-//! A colour in a style is either a literal (premultiplied, [`crate::style::rgba`]) or a
-//! **reference** to a slot ([`colour`], [`mixed`], [`faded`]): a constant, usable wherever a
-//! literal is. A reference is resolved when the style is interned, and the style tables keep both
-//! the authored style and the resolved one. A change of theme ([`World::set_theme`]) resolves the
-//! tables again in place and draws again what is on screen: no tree is rebuilt, every row keeps its
-//! style id. At rest nothing runs: reading a style reads the resolved table, as before.
-//!
-//! The theme's sizes are applied the same way: every authored gap, padding and text size is
-//! multiplied by the theme's ratio ([`Theme::spacing`], [`Theme::padding`], [`Theme::font`]; 1 for
-//! the default theme), and a radius or border thickness may name a slot ([`length`]).
-//!
-//! **The inheritance** (this item, item type, all items, theme) is resolved by whoever makes the
-//! tables (the shared controls' `theme` module, from the product's tokens). Content holds one
-//! table for every item ([`World::set_theme`]) and one for each item that has values of its own
-//! ([`World::set_item_theme`]: the item's rows take styles resolved against its table).
-//!
-//! Content knows the slots its own defaults use ([`slot`]); the others are the caller's.
-
 use crate::rows::{NodeIdx, dirty};
 use crate::style::rgba;
 use crate::world::World;
 use lince_wire::ItemId;
 
-/// Slots in a theme.
 pub const SLOTS: usize = 64;
 
-/// The slots Content's own defaults name, and the ones its tables apply to every style. Their
-/// order is the product's token order (`lince_presentation_models::tokens::Token`).
 pub mod slot {
-    /// A panel's background.
     pub const SURFACE: u8 = 0;
-    /// Text and icons.
     pub const INK: u8 = 1;
-    /// Accent and focus.
     pub const ACCENT: u8 = 2;
     pub const WARNING: u8 = 3;
     pub const ERROR: u8 = 4;
@@ -45,94 +19,66 @@ pub mod slot {
     pub const SAND_INK: u8 = 11;
     pub const CONNECTIONS: u8 = 19;
     pub const CONNECTION_FILL: u8 = 20;
-    /// "Sand roundness" and "Sand border thickness".
     pub const ROUNDNESS: u8 = 23;
     pub const BORDER_WIDTH: u8 = 24;
     pub const ICON_SIZE: u8 = 28;
     pub const ICON_PADDING: u8 = 29;
-    /// "Button roundness" and "Control border thickness".
     pub const CONTROL_ROUNDNESS: u8 = 30;
     pub const CONTROL_BORDER: u8 = 31;
     pub const TOOLTIP_WIDTH: u8 = 34;
     pub const TOOLTIP_ROUNDNESS: u8 = 35;
-    /// Gaps: the ratio to [`super::BASE_SPACING`] multiplies every authored gap.
     pub const SPACING: u8 = 25;
-    /// Padding: the ratio to [`super::BASE_PADDING`] multiplies every authored padding.
     pub const PADDING: u8 = 26;
-    /// Text size: the ratio to [`super::BASE_FONT`] multiplies every authored text size.
     pub const FONT_SIZE: u8 = 27;
 }
 
-/// The values of the size slots at which authored sizes are drawn as written.
 pub const BASE_SPACING: f32 = 8.0;
 pub const BASE_PADDING: f32 = 8.0;
 pub const BASE_FONT: f32 = 16.0;
 
-/// A reference to slot `slot`'s colour, usable wherever a colour literal is.
-///
-/// A reference has an alpha byte of 0 and a low part that is not 0, which no premultiplied literal
-/// has (a transparent literal is 0).
 pub const fn colour(slot: u8) -> u32 {
     (slot as u32 & 0x3F) + 1
 }
 
-/// Slot `a`'s colour moved `fifteenths`/15 of the way to slot `b`'s.
 pub const fn mixed(a: u8, b: u8, fifteenths: u8) -> u32 {
     colour(a) | ((b as u32 & 0x3F) << 6) | ((fifteenths as u32 & 0xF) << 12)
 }
 
-/// Reference `reference` at opacity `alpha` (of 255).
 pub const fn faded(reference: u32, alpha: u8) -> u32 {
     (reference & 0xFF00_FFFF) | ((255 - alpha as u32) << 16)
 }
 
-/// Whether `c` is a reference, not a literal.
 #[inline]
 pub const fn is_reference(c: u32) -> bool {
     c >> 24 == 0 && c & 0x3F != 0
 }
 
-/// A reference to slot `slot`'s number, usable as a [`crate::style::Visual`]'s radius or border
-/// thickness (a negative length, which no authored one is).
 pub const fn length(slot: u8) -> f32 {
     -1.0 - (slot & 0x3F) as f32
 }
 
-/// The first value of a size reference ([`size`], [`size_plus`]): far below any size a component
-/// computes, so a negative size that came out of arithmetic is never taken for one.
 const SIZE_REF: f32 = -1_000_001.0;
 
-/// A reference to slot `slot`'s number, usable as a [`crate::style::LayoutStyle`]'s fixed size
-/// (`Sizing::Fixed(size(..))`) or padding: the slot's value as it is, not scaled by the theme's
-/// padding ratio (an icon's size and padding, the old `IconSize` and `IconPadding`).
 pub const fn size(slot: u8) -> f32 {
     SIZE_REF - (slot & 0x3F) as f32
 }
 
-/// The sum of slots `a`'s and `b`'s numbers, as [`size`] (an icon button's padding: the icon
-/// padding and the control's border).
 pub const fn size_plus(a: u8, b: u8) -> f32 {
     SIZE_REF - (a & 0x3F) as f32 - 64.0 * ((b & 0x3F) as f32 + 1.0)
 }
 
-/// Whether `v` is a size reference.
 #[inline]
 pub fn is_size_ref(v: f32) -> bool {
     v <= SIZE_REF + 0.5
 }
 
-/// The theme's tables.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
-    /// Premultiplied colours.
     pub colours: [u32; SLOTS],
-    /// Numbers: lengths in logical px, percentages.
     pub numbers: [f32; SLOTS],
 }
 
 impl Default for Theme {
-    /// The product's dark theme ("Lince Dark"), so that a World nobody gave a theme draws as the
-    /// product does. The shared controls check these values against the product's tokens.
     fn default() -> Self {
         let mut t = Theme {
             colours: [0; SLOTS],
@@ -192,8 +138,6 @@ impl Default for Theme {
     }
 }
 
-/// Relative luminance of an opaque sRGB colour. Resolve the transfer
-/// function once for each possible channel, never per glyph.
 fn luminance(c: u32) -> f32 {
     static LINEAR: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
     let table = LINEAR.get_or_init(|| {
@@ -211,9 +155,6 @@ fn luminance(c: u32) -> f32 {
 }
 
 impl Theme {
-    /// Preserve readable authored colours, including accents. For a known
-    /// solid control surface first fall back to the item's text, then to the
-    /// higher contrast neutral. Translucent artwork needs its own compositing.
     pub fn readable_on(&self, foreground: u32, background: u32) -> u32 {
         let fg = self.colour(foreground);
         let bg = self.colour(background);
@@ -234,7 +175,6 @@ impl Theme {
         }
     }
 
-    /// The colour `c` stands for: itself when it is a literal.
     #[inline]
     pub fn colour(&self, c: u32) -> u32 {
         if is_reference(c) {
@@ -259,7 +199,6 @@ impl Theme {
         out
     }
 
-    /// The length `v` stands for: itself when it is not a reference ([`length`]).
     #[inline]
     pub fn length(&self, v: f32) -> f32 {
         if v < 0.0 {
@@ -269,7 +208,6 @@ impl Theme {
         }
     }
 
-    /// The size `v` stands for ([`size`], [`size_plus`]): itself when it is not a reference.
     #[inline]
     pub fn size(&self, v: f32) -> f32 {
         if !is_size_ref(v) {
@@ -285,17 +223,14 @@ impl Theme {
             }
     }
 
-    /// What every authored gap is multiplied by.
     pub fn spacing(&self) -> f32 {
         ratio(self.numbers[slot::SPACING as usize], BASE_SPACING)
     }
 
-    /// What every authored padding is multiplied by.
     pub fn padding(&self) -> f32 {
         ratio(self.numbers[slot::PADDING as usize], BASE_PADDING)
     }
 
-    /// What every authored text size is multiplied by.
     pub fn font(&self) -> f32 {
         let r = ratio(self.numbers[slot::FONT_SIZE as usize], BASE_FONT);
         if r > 0.0 { r } else { 1.0 }
@@ -310,7 +245,6 @@ fn ratio(v: f32, base: f32) -> f32 {
     }
 }
 
-/// Applies `f` to each of the four channels of `a` and `b`.
 fn channels(a: u32, b: u32, f: impl Fn(u32, u32) -> u32) -> u32 {
     let mut out = 0;
     for shift in [0, 8, 16, 24] {
@@ -319,14 +253,10 @@ fn channels(a: u32, b: u32, f: impl Fn(u32, u32) -> u32) -> u32 {
     out
 }
 
-/// What a change of theme changed in the style tables.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Restyle {
-    /// A colour, a radius or a border: what is on screen is drawn again.
     pub paint: bool,
-    /// A gap or a padding: laid out again.
     pub layout: bool,
-    /// A text size: shaped again.
     pub text: bool,
 }
 
@@ -337,17 +267,10 @@ impl Restyle {
 }
 
 impl World {
-    /// The theme of every item that has none of its own. What is on screen takes it in this turn:
-    /// the style tables are resolved again in place and the rows drawn again (laid out again only
-    /// if a size changed); nothing is rebuilt. An equal theme changes nothing.
     pub fn set_theme(&mut self, theme: Theme) {
         self.set_themes(theme, &[]);
     }
 
-    /// The shared theme and the themes of the classes named (a class no item is in is skipped),
-    /// in one pass: every style table is resolved again in place, and the rows of the scopes that
-    /// changed are drawn again in one walk over the rows (laid out again only if a size changed).
-    /// What a change of the colour scheme or of all items' values does.
     pub fn set_themes(&mut self, shared: Theme, classes: &[(u64, Theme)]) {
         let mut changes: Vec<(u16, Restyle)> = Vec::with_capacity(classes.len() + 1);
         changes.push((0, self.styles.set_theme(0, shared)));
@@ -359,22 +282,14 @@ impl World {
         self.restyle_scopes(&changes);
     }
 
-    /// The theme every item without its own takes (not tracked).
     pub fn theme(&self) -> &Theme {
         self.styles.theme(0)
     }
 
-    /// The theme item `item`'s rows take (not tracked).
     pub fn theme_of(&self, item: ItemId) -> &Theme {
         self.styles.theme(self.styles.scope_of(item))
     }
 
-    /// Puts item `item` in class `class`, whose theme is `theme` (its type's and its own values
-    /// over all items' and the theme's, resolved by the caller), or back in the shared theme
-    /// (`None`). Items of one class share one scope, so their styles are interned and resolved
-    /// once however many items there are; `class` is the caller's name for what decides the theme
-    /// (an item's type and own values), and `theme` replaces the class's theme for all its items.
-    /// The item's rows take styles resolved against it, those already built too.
     pub fn set_item_theme(&mut self, item: ItemId, class: Option<(u64, Theme)>) {
         let scope = match class {
             Some((class, theme)) => match self.styles.class_scope(class) {
@@ -396,8 +311,6 @@ impl World {
         self.apply_item_scope(item, scope);
     }
 
-    /// Give a transient item the same live styles as its owner. Both use the
-    /// same class until the popup closes, including any local overrides.
     pub fn inherit_item_theme(&mut self, item: ItemId, owner: ItemId) {
         self.apply_item_scope(item, self.styles.scope_of(owner));
     }
@@ -412,21 +325,16 @@ impl World {
         }
     }
 
-    /// The classes with items, and their scopes (not tracked).
     pub fn theme_classes(&self) -> Vec<(u64, u16)> {
         self.styles.class_scopes()
     }
 
-    /// A removed item's theme goes with it.
     pub(crate) fn forget_item_theme(&mut self, item: ItemId) {
         if self.styles.scope_of(item) != 0 {
             self.styles.move_item(item, 0);
         }
     }
 
-    /// Makes the running computation follow the theme: it runs again when a theme changes (for
-    /// what a style cannot hold: a size a component computes with, a colour it hands to something that
-    /// is not a style).
     pub fn track_theme(&mut self) {
         use crate::reactive::RtExt;
         let s = match self.styles.theme_sig {
@@ -441,20 +349,16 @@ impl World {
         let _ = self.get(s);
     }
 
-    /// Slot `slot`'s number in the shared theme (tracked).
     pub fn theme_number(&mut self, slot: u8) -> f32 {
         self.track_theme();
         self.styles.theme(0).numbers[(slot as usize).min(SLOTS - 1)]
     }
 
-    /// The literal colour `c` stands for in the shared theme (tracked).
     pub fn theme_colour(&mut self, c: u32) -> u32 {
         self.track_theme();
         self.styles.theme(0).colour(c)
     }
 
-    /// Moves every row of `item` to styles resolved in `scope`: a walk of the item's own rows
-    /// (from its root), not of the World's.
     fn rescope(&mut self, item: ItemId, scope: u16) {
         let mut nodes: Vec<NodeIdx> = Vec::new();
         match self.items.get(&item).map(|it| it.root) {
@@ -493,8 +397,6 @@ impl World {
         self.restyle_fields(&[(scope, all)], Some(item));
     }
 
-    /// What changes of the themes of some scopes changed reaches the rows that take them, in one
-    /// walk over the rows.
     fn restyle_scopes(&mut self, changes: &[(u16, Restyle)]) {
         if !changes.iter().any(|(_, c)| c.any()) {
             return;
@@ -546,7 +448,6 @@ impl World {
         }
     }
 
-    /// Row `n` is drawn again, and laid out again if a size changed.
     fn restyle_row(&mut self, n: NodeIdx, change: Restyle) {
         let item = self.rows.item[n as usize];
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
@@ -566,8 +467,6 @@ impl World {
         }
     }
 
-    /// Fields hold their text style by value: those of the scopes changed (or of item `only`)
-    /// take theirs again.
     fn restyle_fields(&mut self, changes: &[(u16, Restyle)], only: Option<ItemId>) {
         if self.fields.is_empty() {
             return;

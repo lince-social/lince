@@ -1,5 +1,3 @@
-//! Coalesced notifications for command history and run output.
-
 use std::{
     collections::HashMap,
     fmt,
@@ -22,23 +20,19 @@ pub(super) struct Registry {
     topics: Mutex<HashMap<String, Topics>>,
 }
 
-/// Identity of a command notification registry without keeping the host alive.
 #[derive(Clone, Debug)]
 pub struct Source(Weak<Registry>);
 
 impl Source {
-    /// Checks whether both sources identify the same registry.
     pub fn same(&self, other: &Self) -> bool {
         self.0.ptr_eq(&other.0)
     }
 
-    /// Checks whether this is the host's notification source.
     pub fn matches(&self, host: &CommandHost) -> bool {
         eq(self.0.as_ptr(), Arc::as_ptr(&host.0.changes))
     }
 }
 
-/// A subscription to a command history or a particular run's output.
 pub struct Changes {
     receiver: watch::Receiver<()>,
     registration: Registration,
@@ -59,12 +53,10 @@ impl fmt::Debug for Changes {
 }
 
 impl Changes {
-    /// Returns the source identity for comparing subscriptions.
     pub fn source(&self) -> Source {
         self.registration.source.clone()
     }
 
-    /// Waits for a change and returns false after the notification source closes.
     pub async fn changed(&mut self) -> bool {
         self.receiver.changed().await.is_ok()
     }

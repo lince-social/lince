@@ -1,6 +1,3 @@
-//! Portable projection of a reviewed cargo.metadata job. The opaque IDs are join keys only.
-//! A replacement staging directory must not change the identity of a path dependency.
-
 use crate::session::{Session, sha256_hex};
 use lince_ailuros_package::Role;
 use serde::{Deserialize, Serialize};
@@ -32,7 +29,6 @@ pub struct Graph {
 pub struct Package {
     pub name: String,
     pub version: String,
-    /// Digest of the source identity, never a registry URL or a host file name.
     pub origin: String,
     pub local: bool,
     pub features: BTreeSet<String>,
@@ -119,8 +115,6 @@ pub fn manifests(s: &Session) -> Vec<String> {
         .collect()
 }
 
-/// The worker sees the manifest, lock, and Rust target sources. Vendor directories are
-/// a separate grant and never implicitly selected for the network operation.
 pub fn inputs(
     s: &Session,
     manifest: &str,
@@ -167,8 +161,6 @@ pub fn fingerprint(inputs: &BTreeMap<String, String>) -> Result<String, String> 
 }
 
 impl Graph {
-    /// Read a complete format-version 1 result. Ignore packages Cargo lists outside the
-    /// selected graph. Missing endpoints are explicit unresolved edges in the catalog.
     pub fn project(
         bytes: &[u8],
         manifest: &str,

@@ -1,5 +1,3 @@
-//! The same millimetre geometry and measurements for the three Truck variants.
-//! Only the kernel-specific sweep and difference functions live in each binary.
 use super::{ID, extrude, revolve, subtract};
 use lince_laboratory::bracket::{
     Sketch, TOL_MM,
@@ -44,11 +42,6 @@ fn bore(stock: &Solid, diameter: f64, height: f64) -> Cut {
     subtract(stock, cutter, TOL_MM)
 }
 
-/// Exact difference for a centred, straight bore inside two rectangular
-/// lids. Classify the circular boundaries against the profiles and sew
-/// the inverted revolved wall into the retained material. The generic
-/// Truck classifier meshes both surfaces down to the model tolerance
-/// even when the two intersections are known circles.
 fn sew_bore(stock: &Solid, diameter: f64, bottom: f64, top: f64) -> Result<Solid, String> {
     let a = builder::vertex(Point3::new(diameter / 2., 0., top));
     let b = builder::vertex(Point3::new(diameter / 2., 0., bottom));
@@ -101,7 +94,6 @@ fn sew_bore(stock: &Solid, diameter: f64, bottom: f64, top: f64) -> Result<Solid
     Solid::try_new(vec![shell]).map_err(|e| format!("through-bore closure: {e:?}"))
 }
 
-/// Remove the two-loop lid, retaining the exact edges shared with its walls.
 fn open_top(solid: &Solid, height: f64) -> Result<(Shell, Face), String> {
     let mut shell = Shell::new();
     let mut lid = None;
@@ -121,10 +113,6 @@ fn open_top(solid: &Solid, height: f64) -> Result<(Shell, Face), String> {
     Ok((shell, lid.ok_or("no bored lid at the top of the plate")?))
 }
 
-/// For the constant-wall shell trial, sew the offset pocket to the existing
-/// bore and outside walls at the opening. Subtracting a second already-bored
-/// solid instead makes the Boolean classifier pair two dense cylindrical
-/// meshes across their entire depth, even though those walls never meet.
 fn open_shell(stock: &Solid, s: Sketch, wall: f64) -> Result<Solid, String> {
     let width = s.width - 2. * wall;
     let depth = s.depth - 2. * wall;

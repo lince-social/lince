@@ -1,5 +1,3 @@
-//! Reuse a single measured load history and the same mechanical credits.
-//! Each source starts again with the recorded opening state.
 use super::*;
 use std::collections::BTreeSet;
 
@@ -70,8 +68,6 @@ fn external(s: &Session, c: &Sources, d: &Day, read: &mut Inputs) -> Result<Vec<
     }
     one_source(offers, d.seconds)
 }
-/// Remove only the configurable external windows, keeping the signed
-/// credits tied to actual travel steps. Refuse any inconsistent recipe.
 pub(super) fn baseline(s: &Session, base: &str, inputs: &mut Inputs) -> Result<Day, String> {
     let f = study(s, base)?;
     let c = f.key.read::<Config>(s)?;

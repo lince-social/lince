@@ -50,13 +50,10 @@ const BOOK_FONTS: [&[u8]; 4] = [
 
 type Pending = (Request, Box<dyn NetHandler>);
 
-/// Queues asset requests so `layout` can answer them from the archive.
 #[derive(Default)]
 struct Assets(Mutex<VecDeque<Pending>>);
 
 impl Assets {
-    /// Locks the queue. A panic while it was held cannot leave a partial
-    /// request behind, so a poisoned queue is still usable.
     fn queue(&self) -> MutexGuard<'_, VecDeque<Pending>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -70,7 +67,6 @@ impl NetProvider for Assets {
 
 pub(crate) struct Epub {
     book: rbook::Epub,
-    /// Bundled fonts, built once and cloned for each chapter document.
     fonts: FontContext,
     document: Option<(usize, Layout, HtmlDocument)>,
     renderer: VelloCpuImageRenderer,
@@ -81,7 +77,6 @@ impl Epub {
         Self::from_reader(Cursor::new(bytes))
     }
 
-    /// Opens an EPUB archive and returns it with its linear chapter hrefs.
     pub(crate) fn from_reader<R: Read + Seek + Send + Sync + 'static>(
         reader: R,
     ) -> Result<(Self, Vec<String>)> {
@@ -140,8 +135,6 @@ impl Epub {
         bytes.map_err(|error| error.to_string())
     }
 
-    /// Returns the normalized vertical position of a fragment or quoted passage
-    /// in the chapter that was laid out last.
     pub(crate) fn anchor(&self, fragment: &str, quote: &str) -> Option<f32> {
         let (_, layout, document) = self.document.as_ref()?;
         let doc = document.as_ref();
@@ -178,7 +171,6 @@ impl Epub {
         Some((top / height).clamp(0.0, 1.0))
     }
 
-    /// Lays out chapter `section`, stored at `href`, at `width` pixels.
     pub(crate) fn layout(&mut self, section: usize, href: &str, width: u32) -> Result<Layout> {
         if let Some((loaded, layout, _)) = &self.document
             && *loaded == section

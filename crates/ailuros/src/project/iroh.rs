@@ -301,16 +301,12 @@ fn compile(
 
 pub struct PreparedToolchain {
     pub compiler: PathBuf,
-    /// The directory holding the ESP toolchain's libclang, as espup's export names it.
     pub libclang: PathBuf,
-    /// The ESP toolchain's own `clang`, beside that libclang.
     pub clang: PathBuf,
-    /// The search path the build runs with: the ESP clang's directory first.
     pub path: std::ffi::OsString,
     pub export: PathBuf,
 }
 
-/// The `export NAME="value"` lines of an espup export file, by name.
 fn exported(text: &str) -> std::collections::BTreeMap<&str, &str> {
     text.lines()
         .filter_map(|line| line.trim().strip_prefix("export "))
@@ -319,11 +315,6 @@ fn exported(text: &str) -> std::collections::BTreeMap<&str, &str> {
         .collect()
 }
 
-/// The clang and libclang a build uses, taken from espup's export and checked against the
-/// toolchain located from the installed compiler: the exported `LIBCLANG_PATH` must be that
-/// toolchain's libclang directory and the exported `CLANG_PATH` the `clang` in the `bin/` beside
-/// it, so the clang esp-idf-sys finds first on `path` resolves to the same libclang. Nothing is
-/// taken from whatever clang the host has.
 fn hermetic_clang(
     export: &str,
     library: &Path,

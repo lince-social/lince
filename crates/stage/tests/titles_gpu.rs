@@ -1,9 +1,3 @@
-//! The Stage's summaries of dormant cards on the GPU (render's DR-63): a card Content has built
-//! nothing for shows its stored title at the UI label size, light on its dark box, cut at the
-//! box's edge — at zoom 1 and at a Summary zoom, where the box shrinks and the label does not. The
-//! test plays Content and builds nothing. Needs a Vulkan device; without one it reports that and
-//! passes.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -14,7 +8,6 @@ use std::time::{Duration, Instant};
 
 const W: u32 = 400;
 const H: u32 = 240;
-/// The owner's colour (it has no title: its proxy) and the card's.
 const OWNER: [u8; 3] = [16, 16, 16];
 const CARD: [u8; 3] = [48, 48, 48];
 
@@ -27,7 +20,6 @@ fn near(a: [u8; 3], b: [u8; 3], tol: u8) -> bool {
     a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= tol)
 }
 
-/// The image as a PPM in the test's temporary directory, to look at.
 fn write_ppm(name: &str, bgra: &[u8]) {
     let mut out = format!("P6\n{W} {H}\n255\n").into_bytes();
     for px in bgra.as_chunks::<4>().0 {
@@ -47,7 +39,6 @@ fn frame(stage: &mut DeviceStage) -> Vec<u8> {
     stage.snapshot(0).expect("an image")
 }
 
-/// Pixels of `[x0, x1) × [y0, y1)` brighter than anything but the title (any channel above 120).
 fn lit(img: &[u8], [x0, y0, x1, y1]: [u32; 4]) -> usize {
     (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| (x, y)))

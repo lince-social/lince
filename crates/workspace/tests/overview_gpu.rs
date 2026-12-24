@@ -1,14 +1,3 @@
-//! Overview's live previews on the GPU (EL-51; stage DS-76, DS-77): the real Stage on a headless
-//! output of 1920 × 1080 at 60 Hz and Content's real loop with the workspace components. Overview opens
-//! over five workspaces of 100 cards each (the Stage draws them as their labelled boxes: no
-//! Content builds them), with a button over each card, and its list is scrolled by the wheel at
-//! the display's rate, down and back up. Prints one JSON line per phase: the Stage's frames (how
-//! many, how many late, the longest run of late ones, compose CPU and GPU time per frame: p50,
-//! p95, max) and Content's turns (CPU per turn: p50, p95, max).
-//!
-//! Ignored: a measurement, built with `--features measure` only. Without a Vulkan device it
-//! reports that and passes. Run it on lavapipe with validation first, then on the GPU.
-
 #![cfg(feature = "measure")]
 
 use lince_content::content::Content;
@@ -30,7 +19,6 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// A workspace the test made: its Stage id and each card's world box.
 type Space = (u8, Vec<(ItemId, [f64; 4])>);
 const PERIOD: Duration = Duration::from_micros(16_667);
 
@@ -42,7 +30,6 @@ fn pct(v: &mut [f64], q: f64) -> f64 {
     v[((v.len() - 1) as f64 * q).round() as usize]
 }
 
-/// The Stage's frames latched in `(t0, t1]`.
 fn frames(name: &str, all: &[lince_stage::measure::FrameRec], t0: u64, t1: u64) -> String {
     let f: Vec<_> = all
         .iter()
@@ -68,7 +55,6 @@ fn frames(name: &str, all: &[lince_stage::measure::FrameRec], t0: u64, t1: u64) 
     )
 }
 
-/// Content's turns that started in `(t0, t1]`: how many, and their CPU (start to publication).
 fn turns(turns: &[(u64, u64)], t0: u64, t1: u64) -> String {
     let mut ms: Vec<f64> = turns
         .iter()

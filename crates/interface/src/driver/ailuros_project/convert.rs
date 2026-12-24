@@ -1,18 +1,3 @@
-//! **Convert schema 1 design** (01): an old schema 1 `.json` design previewed as a KiCad project,
-//! answered, then accepted into a project that has no KiCad project yet.
-//!
-//! - **Picked through a read grant.** The builder picks the `.json`; its bytes arrive through the
-//!   grant, and the KiCad project's name is the file's stem.
-//! - **Previewed, never filled.** `Session::preview_schema1` writes nothing. `Schema 1 conversion`
-//!   shows the counts read back (placements, terminals, nets), every pin-to-pad mapping as `REF
-//!   label: pin X → pad Y`, what the conversion drew itself and what it does not carry. Each
-//!   question the original cannot answer, such as a part's real value, gets a field of its own.
-//! - **Answered, then previewed again.** `Preview conversion` reads every question's field and
-//!   previews again with the answers.
-//! - **Accepted as one edit.** `Accept conversion` calls `Session::accept_schema1`, which previews
-//!   again from the original and refuses while any question is unanswered, then applies the
-//!   batch. A refusal is shown as the session words it.
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -28,11 +13,8 @@ use lince_controls::look;
 
 use super::{Ask, Castle, Shared, caption, pick, project};
 
-/// The largest schema 1 design read through a grant.
 const MAX_DESIGN: u64 = 4 * 1024 * 1024;
 
-/// A design being converted: its name, its original bytes, the answers so far and the last
-/// preview, or its refusal verbatim.
 pub(crate) struct Converting {
     name: String,
     original: Vec<u8>,
@@ -40,7 +22,6 @@ pub(crate) struct Converting {
     previewed: Result<Conversion, String>,
 }
 
-/// The command, the status, one field per question, `Preview conversion` and `Accept conversion`.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     {
@@ -127,7 +108,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// A read grant arrived for `Convert schema 1 design…`: the bytes are fetched, then previewed.
 pub(crate) fn granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str) {
     let Some(stem) = name.strip_suffix(".json").filter(|s| !s.is_empty()) else {
         return view.say(w, format!("{name} is not a schema 1 design: choose its .json file."));
@@ -161,7 +141,6 @@ pub(crate) fn granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str
     });
 }
 
-/// The first preview of `original` as the KiCad project `name`, with no answer yet.
 fn start(shared: &Shared, name: &str, original: Vec<u8>) -> String {
     let previewed = preview(&shared.session.borrow(), name, &original, &BTreeMap::new());
     let said = said(name, &previewed);
@@ -174,7 +153,6 @@ fn start(shared: &Shared, name: &str, original: Vec<u8>) -> String {
     said
 }
 
-/// `Preview conversion`: the typed answers join the earlier ones, and the design is previewed again.
 pub(crate) fn repreview(shared: &Shared, typed: Vec<(String, String)>) -> String {
     let mut held = shared.converting.borrow_mut();
     let Some(c) = held.as_mut() else {
@@ -185,7 +163,6 @@ pub(crate) fn repreview(shared: &Shared, typed: Vec<(String, String)>) -> String
     said(&c.name, &c.previewed)
 }
 
-/// `Accept conversion`: accepted from a fresh preview and applied as one edit, or the refusal.
 pub(crate) fn accept(shared: &Shared) -> String {
     let conversion = match shared.converting.borrow().as_ref().map(|c| c.previewed.clone()) {
         None => return "Choose a schema 1 design first: press Convert schema 1 design….".to_owned(),
@@ -232,8 +209,6 @@ fn said(name: &str, previewed: &Result<Conversion, String>) -> String {
     }
 }
 
-/// The preview as `Schema 1 conversion` shows it: counts, mappings, questions, drawn and not
-/// converted, one line each.
 pub(crate) fn described(c: &Conversion) -> String {
     let join = |items: Vec<String>| {
         if items.is_empty() {
@@ -276,8 +251,6 @@ mod tests {
         "/../ecad/tests/fixtures/b43.json"
     ));
 
-    /// 01 line 45 on B43: six questions, the counts and every mapping shown; acceptance refused
-    /// until every value is answered, then applied as one edit.
     #[test]
     fn b43_asks_six_values_is_refused_until_answered_then_accepted() {
         let (mut session, _) = Session::new_project("Head", Seed::Protoboard).expect("a project");

@@ -1,20 +1,3 @@
-//! The Record source card (SV65–SV74): what a Record's card or full view shows of the Record as a
-//! source — its media reference, the sources and Records related to it, and the controls it
-//! declares (exact quantities, declared changes). A media reference shows its preview under its
-//! name ([`crate::preview`]).
-//!
-//! The card is hosted (`lince_component_hosts::RecordSourceCard`): built for one Record under a
-//! parent of its host's, it keeps its state in the scope it is built in and asks the backend
-//! once when built (SV65), again after each of its own actions is answered (SV72) and at
-//! "Refresh state"; a card that is not shown asks nothing. A Record without resource, relations
-//! or controls shows nothing. A refusal is one status line (SV72, **changed**: the old card added
-//! a line per refusal). The media block of a resource (SV60–SV64) is the media components'
-//! (`lince_component_hosts::EmbeddedResource`); without them the card shows the reference's preview.
-//! The card's own extras follow it (SV67–SV69): the resource's offline state, "Download / keep
-//! offline", "Keep {representation} offline", "Use local copy…" and, for a video, its interval —
-//! each a run on the Record (`runs::InsightRun::KeepOffline`, `KeepInterval`, `RegisterCopy`),
-//! after which the card asks again.
-
 use crate::actions::{Control, InsightAction};
 use crate::outline;
 use crate::runs::{InsightRun, RecordState};
@@ -35,55 +18,41 @@ pub const REFRESH: &str = "Refresh state";
 pub const APPLY: &str = "Apply declared change";
 pub const OPEN: &str = "Open source";
 pub const UNREADABLE: &str = "This Record's sources could not be read.";
-/// The most declared changes a card offers (SV71).
 pub const MAX_ACTIONS: usize = 32;
 
-/// One row of the card, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
-    /// "Working…" before the first answer, or the reason of a refusal.
     Status {
         text: Arc<str>,
         refused: bool,
     },
     Refresh,
-    /// The Record's media reference: "{title} · {media type}", and the resource as JSON text for
-    /// "Open source".
     Resource {
         label: Arc<str>,
         resource: Arc<str>,
     },
-    /// A related address (SV70): "{predicate} → {name}".
     Address {
         label: Arc<str>,
         uri: Arc<str>,
     },
-    /// A related Record (SV70): "{predicate} → {title} ({quantity})", or "←" for an incoming one.
     Record {
         label: Arc<str>,
         uid: Arc<str>,
     },
-    /// A declared exact quantity (SV71).
     Quantity {
         label: Arc<str>,
         index: u32,
     },
-    /// A declared change (SV71).
     Change {
         label: Arc<str>,
         index: u32,
     },
-    /// The resource's offline state (SV68).
     Offline(Arc<str>),
-    /// "Download / keep offline" (no representation) or "Keep {representation} offline" (SV67).
     Keep {
         label: Arc<str>,
         representation: Option<u32>,
     },
-    /// "Use local copy…" (SV67): it opens a field "Existing local file" with "Register this file".
     LocalCopy,
-    /// A video's interval (SV69): the fields' first values, in seconds, and the labels of the
-    /// resource's alternatives ("Keep {label} interval" each).
     Interval {
         start: Arc<str>,
         end: Arc<str>,
@@ -100,7 +69,6 @@ pub const INTERVAL_NOTE: &str =
     "Some origins require the complete source before an interval can be retained.";
 pub const INTERVAL_REFUSED: &str = "Enter the interval's start and end in seconds.";
 
-/// The seconds a field holds as milliseconds (SV69): a number from 0 to below 10^12.
 pub fn interval_ms(text: &str) -> Option<u64> {
     text.trim()
         .parse::<f64>()
@@ -115,8 +83,6 @@ fn index(control: &J) -> Option<u32> {
         .and_then(|i| u32::try_from(i).ok())
 }
 
-/// The card's rows for a Record's source state (`runs::RecordState`), without the status line:
-/// none for a Record without resource, relations or controls (SV65).
 pub fn rows(data: &J) -> Vec<Row> {
     let mut out = Vec::new();
     let related: &[J] = data["related"].as_array().map_or(&[], Vec::as_slice);
@@ -234,18 +200,14 @@ pub fn rows(data: &J) -> Vec<Row> {
     out
 }
 
-/// What one card keeps, in the scope it is built in.
 struct Kept {
     scope: ScopeId,
     record: RecordId,
     data: Signal<Option<Rc<J>>>,
-    /// The status line: its text and whether it is a refusal.
     status: Signal<(Arc<str>, bool)>,
-    /// The request in flight: an older one's answer is dropped.
     run: Cell<Option<MutationId>>,
 }
 
-/// A refusal's plain reason: without the backend's kind in front.
 fn plain(reason: &str) -> &str {
     ["invalid-input: ", "forbidden: ", "conflict: ", "store: "]
         .iter()
@@ -257,7 +219,6 @@ fn say(w: &mut World, k: &Kept, text: &str, refused: bool) {
     w.set(k.status, (Arc::from(text), refused));
 }
 
-/// Asks for the Record's source state (SV65); a new request replaces an unanswered one.
 fn ask(w: &mut World, k: &Rc<Kept>) {
     let id = w.run(None, Some(k.record), &InsightRun::RecordState.spec());
     k.run.set(Some(id));
@@ -283,9 +244,6 @@ fn ask(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
-/// Keeps the Record's media reference offline, an interval of it, or registers a local copy
-/// (SV67, SV69): a run on the Record; when it ends the card asks again and shows the new state
-/// (SV72), a refusal shows the backend's reason (SV73).
 fn keep(w: &mut World, k: &Rc<Kept>, run: InsightRun) {
     say(w, k, WORKING, false);
     let id = w.run(None, Some(k.record), &run.spec());
@@ -304,8 +262,6 @@ fn keep(w: &mut World, k: &Rc<Kept>, run: InsightRun) {
     });
 }
 
-/// Applies a control the Record declares (SV71): when it is answered the card asks again
-/// (SV72); a refusal shows its reason.
 fn apply(w: &mut World, k: &Rc<Kept>, control: Control) {
     let Some(uid) = w
         .untrack(|w| w.get(k.data))
@@ -483,7 +439,6 @@ fn build(w: &mut World, k: &Rc<Kept>, parent: NodeIdx, row: &Row) -> NodeIdx {
     }
 }
 
-/// Builds the source card of `record` under `parent`, in the scope this is called in.
 pub fn card(w: &mut World, parent: NodeIdx, record: RecordId) {
     let col = look::column(w, parent, 4.0);
     let (data, status) = (w.signal(None), w.signal((Arc::<str>::from(WORKING), false)));

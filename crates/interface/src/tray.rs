@@ -1,30 +1,3 @@
-//! The tray icon, the window closed to the tray, and one running Lince per data directory.
-//!
-//! What the user gets:
-//!
-//! - **A tray icon** ("Show Lince", "Quit Lince"; a click on it shows Lince) in a run with a
-//!   window of its own inside another desktop. The icon is a `StatusNotifierItem` on the session
-//!   bus, served by a thread of its own that sleeps in D-Bus.
-//! - **Closing the window keeps Lince running** while the tray shows its icon: the window goes
-//!   away and "Show Lince" brings it back. Without a tray (none on this desktop, or its watcher
-//!   left) closing the window ends Lince, as it does for any program.
-//! - **A second launch on the same data directory shows the running one** and ends: the claim of
-//!   `utils::instance` (a lock file and a socket named after the directory, in the user's runtime
-//!   directory), which the product makes before it opens its Cell and hands to the window.
-//! - **The physical session's exit chord** (Ctrl+Alt+Backspace) and a lost window end the run:
-//!   the host's request reaches the Program here (`Stage::take_close_request`), where before it
-//!   only set a flag nothing read.
-//!
-//! Where each part runs: the decision ([`Window`]) lives on the Stage thread, inside the
-//! Program's extension, because hiding and showing are the host's (`Stage::set_host_shown`). The
-//! tray's thread and the instance's listener only send it a [`Message`] through the `Adder`;
-//! "Quit" and a close without a tray end the wait of the main thread, the way "Log out" does.
-//!
-//! How a window is hidden is the host's affair (stage DS-124). The nested host unmaps it only
-//! behind the gate of unvalidated GPU paths; in a normal start it asks the parent desktop to
-//! minimise it, which a desktop without minimised windows ignores: Lince then keeps running
-//! with its window where it was, and "Show Lince" asks for the user's attention.
-
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -33,51 +6,32 @@ use lince_stage::stage::Stage;
 
 use crate::adding::Adder;
 
-/// What reaches the window's decision on the Stage thread.
 #[derive(Debug)]
 pub enum Message {
-    /// The run's own facts, once the Stage runs: the sender that ends the main thread's wait, and
-    /// whether this run keeps a tray icon (a window of its own, not a measured or driven run).
     Start { end: mpsc::Sender<()>, tray: bool },
-    /// The host asked the session to end: its window was closed, or the session's exit chord.
     Close,
-    /// "Show Lince", a click on the icon, or a second launch; with the activation token the
-    /// desktop gave for the click, when it gave one.
     Show(Option<String>),
-    /// "Quit Lince".
     Quit,
-    /// The tray shows the icon, or no longer does.
     Available(bool),
 }
 
-/// What a message asks of the Stage thread.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Step {
     Nothing,
-    /// Take the window off the desktop.
     Hide,
-    /// Bring the window to the user.
     Show(Option<String>),
-    /// End the run.
     End,
 }
 
-/// The window's state for closing to the tray, kept by the Program's Stage extension.
 #[derive(Debug, Default)]
 pub struct Window {
-    /// Ends the main thread's wait. `None` until [`Message::Start`]: a close is then ignored, as
-    /// it was before this existed.
     end: Option<mpsc::Sender<()>>,
-    /// This run keeps a tray icon.
     tray: bool,
-    /// The tray shows the icon now.
     available: bool,
-    /// The window was closed to the tray and not shown since.
     hidden: bool,
 }
 
 impl Window {
-    /// What `message` asks, with the state it leaves.
     fn decide(&mut self, message: Message) -> Step {
         match message {
             Message::Start { end, tray } => {
@@ -106,7 +60,6 @@ impl Window {
         }
     }
 
-    /// Carries a message out on the Stage thread.
     pub fn take<H: Host>(&mut self, stage: &mut Stage<H>, message: Message) {
         match self.decide(message) {
             Step::Nothing => {}
@@ -130,7 +83,6 @@ impl Window {
     }
 }
 
-/// The logo as the tray's 32 × 32 pixmap: ARGB32, network byte order.
 fn icon() -> Result<ksni::Icon, image::ImageError> {
     let logo = image::load_from_memory(include_bytes!(
         "../../../institute/assets/logo/black_in_white.png"
@@ -149,14 +101,12 @@ fn icon() -> Result<ksni::Icon, image::ImageError> {
     })
 }
 
-/// The `StatusNotifierItem`.
 struct Item {
     adder: Adder,
     icon: ksni::Icon,
 }
 
 impl Item {
-    /// Shows Lince, with the activation token of the click that asked when the tray gave one.
     fn show(&self) {
         let _ = self
             .adder
@@ -210,15 +160,12 @@ impl ksni::Tray for Item {
     }
 }
 
-/// The tray's service while the run lasts; dropping it takes the icon away.
 #[derive(Debug)]
 pub struct Tray {
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     join: Option<std::thread::JoinHandle<()>>,
 }
 
-/// Starts the tray icon on a thread of its own; `adder` reaches the window's decision. The
-/// decision hears [`Message::Available`] once the tray shows the icon, or that it never will.
 pub fn start(adder: Adder) -> Option<Tray> {
     let unavailable = |adder: &Adder, why: &dyn std::fmt::Display| {
         eprintln!("lince-interface: no tray icon, closing the window ends Lince: {why}");
@@ -287,13 +234,8 @@ impl Drop for Tray {
     }
 }
 
-/// What claiming the data directory found, for a run with a window of its own: this run owns it,
-/// or the Lince that owns it was asked to show its window. The mechanism is `utils::instance`,
-/// which the product and its window-less commands claim through too.
 pub use utils::instance::{Claim, Instance, claim};
 
-/// Gives a claim's listener the way to the Stage thread: a second launch shows this Lince. A
-/// request that came before goes now.
 pub fn attach(instance: &Instance, adder: Adder) {
     instance.on_show(move || {
         let _ = adder.window(Message::Show(None));

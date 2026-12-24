@@ -20,11 +20,6 @@ impl Default for Quad {
 }
 
 impl Quad {
-    /// Computes the projective transform from normalized surface coordinates.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first coordinate, corner order, or singularity diagnostic.
     pub fn matrix(&self) -> Result<DMat3, String> {
         if !self.0.iter().all(normalized) {
             return Err("Calibration corners must be finite normalized coordinates.".into());
@@ -62,11 +57,6 @@ impl Quad {
         Ok(matrix)
     }
 
-    /// Maps a normalized point through the calibration. Set `inverse` to map back to the surface.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic for an invalid input, calibration, or mapped point.
     pub fn map(&self, point: [f64; 2], inverse: bool) -> Result<[f64; 2], String> {
         if !normalized(&point) {
             return Err("The point must be finite.".into());
@@ -89,7 +79,6 @@ impl Quad {
 }
 
 impl Surface {
-    /// Checks the surface identifiers, physical pose, dimensions, and calibrations.
     pub fn valid(&self) -> bool {
         valid_id(&self.id)
             && text(&self.name, 128)
@@ -106,11 +95,6 @@ impl Surface {
             && self.camera_quad.matrix().is_ok()
     }
 
-    /// Resolves a normalized local point into physical meters.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic for an invalid surface, local coordinate, or resulting pose.
     pub fn physical_point(&self, local: [f64; 2]) -> Result<[f64; 3], String> {
         if !self.valid() || !normalized(&local) {
             return Err("Invalid surface or local coordinate.".into());

@@ -1,6 +1,3 @@
-//! A mounted feed gives every saved operation its real UID and position.
-//! The Stage queue is private. Only the workspace ordering commands are
-//! consumed here, and no program, external device or real user is involved.
 use super::*;
 use lince_scene::{NewWorkspace, Scene, SceneOp};
 

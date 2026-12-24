@@ -1,5 +1,3 @@
-//! Indexed civil recurrence and candidate resolution shared by range queries.
-
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime};
 
 use super::{Cadence, CadenceBound, InvalidDay, MAX_SCAN_STEPS, NoOccurrence, StepSize};
@@ -10,11 +8,6 @@ impl Cadence {
         self.civil_at_or_reason(anchor, index).ok()
     }
 
-    /// Resolves an indexed candidate, including weekday landing.
-    ///
-    /// # Errors
-    ///
-    /// Reports a skipped month day, retirement at a bound, or an exhausted date range.
     pub fn civil_at_or_reason(
         &self,
         anchor: CivilDateTime,

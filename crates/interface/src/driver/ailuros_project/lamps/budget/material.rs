@@ -1,6 +1,3 @@
-//! Material to light, on one selected occurrence in the same timed room.
-//! Resolve the accepted property before compiling. Neither the solver nor
-//! the substitute timer should have to consult the specimen again.
 use super::{Circuit, Lamps, OWNER, ROOM, TICK_NS, cpu_ns};
 use crate::heap_audit;
 use lince_specimen::properties::{

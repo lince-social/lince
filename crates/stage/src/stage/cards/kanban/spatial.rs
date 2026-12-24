@@ -1,5 +1,3 @@
-//! A held result card is lifted out of its layout until the actual pointer release.
-//! Only the source and target's installed face frames can authorize the crossing.
 use super::*;
 use crate::stage::{
     input::Hit,
@@ -308,7 +306,6 @@ impl<H: Host> Stage<H> {
         Some((owner, pose, centre, at))
     }
 
-    /// The held layout slot remains reserved until release or revocation.
     pub(crate) fn holds_kanban_plane(&self, item: ItemId) -> bool {
         self.cards
             .kanban

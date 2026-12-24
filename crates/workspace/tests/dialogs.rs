@@ -1,7 +1,3 @@
-//! The deletion confirmation and tooltips through the test protocol on the stage double (parity
-//! CF, TT). The Stage's part — gathering the selection, showing the modal dialog, placing the
-//! tooltip — is played by the rig (`common`).
-
 mod common;
 
 use common::Rig;
@@ -98,10 +94,6 @@ fn nr_a_program_not_responding_is_said_on_its_window_and_can_be_ended() {
     );
 }
 
-/// A refused command's reason (EL-50; the 3D camera's blocked flight, stage DW-18): a notice made
-/// on the shown workspace, pinned at the bottom centre above the toolbar, that a new reason
-/// updates, that goes by itself when its time runs out (not while the keyboard is in it) or at
-/// Dismiss; the group commands keep their line on the panel and make none.
 #[test]
 fn rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself() {
     use lince_workspace::refused;
@@ -178,9 +170,6 @@ fn rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself() {
     );
 }
 
-/// A message of the Program's in the same notice (main's one-off, 27 November): named "Notice",
-/// with the action it offers before Dismiss; the action's button runs it and closes the notice; a
-/// later message without one offers nothing; a refusal after it is named a refusal again.
 #[test]
 fn rn_a_message_of_the_programs_offers_its_action_and_is_named_a_notice() {
     use lince_workspace::refused;

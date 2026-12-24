@@ -7,7 +7,6 @@ use sqlx::{Row, Sqlite, SqlitePool, Transaction, sqlite::SqliteRow};
 use super::Signing;
 use crate::StoreError;
 
-/// The first fully settled Transfer in a group and its evidence.
 #[derive(Debug, Clone)]
 pub struct TransferSourceGroupResultRow {
     pub uid: String,
@@ -20,7 +19,6 @@ pub struct TransferSourceGroupResultRow {
     pub created_at: String,
 }
 
-/// The evidence that a sibling lost a first-completes group.
 #[derive(Debug, Clone)]
 pub struct TransferSourceGroupLoserRow {
     pub uid: String,
@@ -31,7 +29,6 @@ pub struct TransferSourceGroupLoserRow {
     pub created_at: String,
 }
 
-/// The source-group decision as it applies to one Transfer.
 #[derive(Debug, Clone)]
 pub struct TransferSourceGroupState {
     pub result: TransferSourceGroupResultRow,
@@ -63,11 +60,6 @@ fn map_source_group_loser(row: SqliteRow) -> TransferSourceGroupLoserRow {
     }
 }
 
-/// Reads the first-completes decision for a source.
-///
-/// # Errors
-///
-/// Returns a storage error if the group result cannot be read.
 pub async fn source_group_result(
     pool: &SqlitePool,
     source_uid: &str,
@@ -82,11 +74,6 @@ pub async fn source_group_result(
     .map(map_source_group_result))
 }
 
-/// Reads the group decision and any loser evidence for this Transfer.
-///
-/// # Errors
-///
-/// Returns a storage error if the group state cannot be read.
 pub async fn source_group_state_for_transfer(
     pool: &SqlitePool,
     transfer_uid: &str,

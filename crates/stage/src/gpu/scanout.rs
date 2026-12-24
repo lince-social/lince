@@ -1,12 +1,3 @@
-//! Scan-out images for a physical-session host (KMS): images the Stage renders into and the
-//! display scans out, exported as dmabufs for the primary plane's framebuffers (design: `04c`
-//! C10, `02a` §1.1; this crate's DR-18).
-//!
-//! A scan-out image belongs to the display between frames: every frame takes it from the foreign
-//! queue family before its output pass (discarding its contents when the target's age is 0) and
-//! gives it back after, in `GENERAL`, as program buffers are handled (D-68). Its target is marked
-//! `foreign`, which is how the frame knows.
-
 use super::device::DeviceShared;
 use super::target::{TargetFormat, TargetImage};
 use super::{Gpu, GpuError, GpuResult, VkCtx};
@@ -15,7 +6,6 @@ use ash::vk;
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::sync::Arc;
 
-/// The Vulkan format a scan-out buffer of `fourcc` is rendered in.
 fn scanout_format(fourcc: u32) -> Option<vk::Format> {
     match fourcc {
         drm_format::XRGB8888 | drm_format::ARGB8888 => Some(vk::Format::B8G8R8A8_UNORM),
@@ -28,9 +18,6 @@ const USAGE: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(
 );
 
 impl Gpu {
-    /// Of a primary plane's modifiers (`IN_FORMATS`), those this device can create as exportable
-    /// colour attachments of `fourcc`, with their memory plane counts, best first: compressed
-    /// (several planes) before tiled before linear.
     pub fn scanout_modifiers(&self, fourcc: u32, candidates: &[u64]) -> Vec<(u64, u32)> {
         let Some(format) = scanout_format(fourcc) else {
             return Vec::new();
@@ -106,9 +93,6 @@ impl Gpu {
         out
     }
 
-    /// A scan-out image of `w × h` in `fourcc` (XRGB8888 or ARGB8888), with one of `modifiers`
-    /// (the driver picks; `ScanoutImage::dmabuf` says which): DRM-modifier tiling, colour
-    /// attachment and transfer source, dedicated memory exportable as a dmabuf.
     pub fn create_scanout_image(
         &self,
         w: u32,
@@ -215,7 +199,6 @@ impl Gpu {
     }
 }
 
-/// An image the Stage renders into and the display scans out.
 pub struct ScanoutImage {
     shared: Arc<DeviceShared>,
     image: vk::Image,
@@ -226,7 +209,6 @@ pub struct ScanoutImage {
     size: [u32; 2],
     modifier: u64,
     planes: u32,
-    /// The memory in the ledger (render's DR-66), once allocated.
     _counted: Option<super::ledger::Counted>,
 }
 
@@ -259,8 +241,6 @@ impl Drop for ScanoutImage {
 }
 
 impl ScanoutImage {
-    /// The buffer as a framebuffer is made of it: the chosen modifier and one plane per memory
-    /// plane (2–3 for compressed modifiers), each with a duplicate of the one dmabuf.
     pub fn dmabuf(&self) -> GpuResult<DmabufDesc> {
         let dev = &self.shared.device;
         let mem_fd = ash::khr::external_memory_fd::Device::new(&self.shared.instance, dev);
@@ -309,8 +289,6 @@ impl ScanoutImage {
         })
     }
 
-    /// The image as a frame's target: `index` the host's buffer index, `age` frames since it last
-    /// held a complete frame (0: its contents are discarded).
     pub fn target(&self, index: u32, age: u8) -> TargetImage {
         TargetImage {
             image: self.image,
@@ -325,7 +303,6 @@ impl ScanoutImage {
         }
     }
 
-    /// The colour format the pipelines need for it (a host's `target_formats`).
     pub fn format(&self) -> TargetFormat {
         TargetFormat(self.format)
     }

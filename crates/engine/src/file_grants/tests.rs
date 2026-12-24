@@ -3,7 +3,6 @@ use super::*;
 #[cfg(unix)]
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 
-/// A temporary directory with Lince's data folder (`data/files`) and a table over it.
 fn setup() -> (tempfile::TempDir, FileGrants) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("data/files")).unwrap();
@@ -11,7 +10,6 @@ fn setup() -> (tempfile::TempDir, FileGrants) {
     (dir, grants)
 }
 
-/// The entries of a folder whose names start with a dot (temporary files left behind).
 fn hidden(folder: &Path) -> Vec<String> {
     std::fs::read_dir(folder)
         .unwrap()
@@ -170,8 +168,6 @@ fn a_file_grant_is_that_file_alone() {
     }
 }
 
-/// A kept grant comes back under its own token after a restart (a new table): checked again as a
-/// mint is, kept, and never over a token in use.
 #[test]
 fn a_kept_grant_is_restored_under_its_own_token() {
     let (dir, grants) = setup();
@@ -510,10 +506,6 @@ fn saves_outside_the_grant_or_its_mode_are_refused() {
     assert!(hidden(&project).is_empty());
 }
 
-/// A picked read-write folder grant makes the folders a new file needs, one plain component at a
-/// time and only inside itself: `..` is refused, a link planted as a parent is refused and
-/// nothing is made where it points, a read-only grant makes nothing, a file grant has no path
-/// inside it, and Lince's data folder still needs the folder to exist.
 #[test]
 fn a_read_write_folder_grant_makes_the_folders_a_new_file_needs_and_only_inside_itself() {
     let (dir, grants) = setup();
@@ -668,8 +660,6 @@ fn lince_s_data_folder_is_a_standing_grant() {
     );
 }
 
-/// Through the Engine: `fetch_bytes` opens `file:` sources under the same check, and both open
-/// and save are the local interface's alone.
 #[tokio::test]
 async fn the_engine_opens_and_saves_through_grants_for_the_local_interface_only() {
     let dir = tempfile::tempdir().unwrap();
@@ -735,9 +725,6 @@ async fn the_engine_opens_and_saves_through_grants_for_the_local_interface_only(
     ));
 }
 
-/// A create-only grant (`Mode::Create`, the picker's name field): its one new file is made by its
-/// first save, exclusively; reading it before answers not found; then it is read-write for that
-/// file, and the Program hears it.
 #[test]
 fn a_create_grant_makes_its_one_file_by_its_first_save() {
     let (dir, grants) = setup();
@@ -784,8 +771,6 @@ fn a_create_grant_makes_its_one_file_by_its_first_save() {
     assert!(hidden(dir.path()).is_empty(), "no temporary file left");
 }
 
-/// The exclusive create fails if a file appeared at the name since the grant was made, and leaves
-/// that file as it is; a link that appeared there is not followed.
 #[test]
 fn the_exclusive_create_fails_if_the_file_appeared_meanwhile() {
     let (dir, grants) = setup();
@@ -820,8 +805,6 @@ fn the_exclusive_create_fails_if_the_file_appeared_meanwhile() {
     }
 }
 
-/// A create-only grant makes nothing but its one name: no `.` or `..`, no name that tidying the
-/// path would change, nothing where something (a link included) already is, and no path inside it.
 #[test]
 fn a_create_grant_makes_nothing_but_its_one_name() {
     let (dir, grants) = setup();
@@ -917,9 +900,6 @@ fn a_create_grant_makes_nothing_but_its_one_name() {
     assert!(!dir.path().join("other.txt").exists() && !dir.path().join("one.txt").exists());
 }
 
-/// Kept create-only grants across a restart: still to create, one restores as it was; once its
-/// save made the file, it restores as read-write (the record the Program keeps when it hears the
-/// creation), while a record still saying "create" is refused, its name no longer free.
 #[test]
 fn kept_create_grants_restore_across_a_restart() {
     let (dir, grants) = setup();

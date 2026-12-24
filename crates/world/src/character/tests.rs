@@ -1,6 +1,3 @@
-//! Stage 042's completion check on the fixture arm, its clips and its anatomy pack generated in
-//! code.
-
 use lince_wire::stepping::SECOND;
 
 use super::*;
@@ -54,9 +51,6 @@ fn character() -> Character {
     c
 }
 
-/// The card's check: a low-detail occurrence walks while another viewer inspects its anatomy;
-/// the detailed view closes and its release is measured; the edited pose and the annotation are
-/// recovered after a reopen.
 #[test]
 fn a_low_detail_walker_while_its_anatomy_is_inspected_then_released_and_recovered() {
     let mut c = character();
@@ -199,8 +193,6 @@ fn a_low_detail_walker_while_its_anatomy_is_inspected_then_released_and_recovere
     assert_eq!(c.slabs.resident_bytes(), 0, "released on the last demand");
 }
 
-/// D11.10 and D05.5: the budgets on the fixture and at ten times its count; a full pool refuses
-/// admission without a partial admission; independent choices give independent payloads.
 #[test]
 fn budgets_slab_admission_and_independent_choices() {
     let c = character();

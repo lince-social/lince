@@ -1,7 +1,3 @@
-//! The Scene document's storage on the one store (task 02.T13): saves write edits of the
-//! scene's store, opens give the same identities back, accepted edits record their receipts in
-//! the same log records, and the first format is read and never written.
-
 use super::*;
 use nucleus::canvas::scene::Slot;
 use nucleus::karma::{DecimalValue, canonical_json_bytes};
@@ -23,7 +19,6 @@ fn screw() -> Scene {
     scene
 }
 
-/// The placements of a scene in slot order: how a store gives them back.
 fn slots(scene: &Scene) -> Vec<Slot> {
     let mut slots = scene.slots.to_vec();
     slots.sort_by(|a, b| a.id.cmp(&b.id));

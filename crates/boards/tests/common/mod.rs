@@ -1,6 +1,3 @@
-//! What every board test shares: a headless Content over the stage double, the Program's field
-//! catalogue, and helpers that feed the store as the backend would.
-
 #![allow(
     dead_code,
     reason = "each test binary uses a different part of the helpers"
@@ -20,7 +17,6 @@ pub const LATO: &[u8] = include_bytes!(concat!(
     "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
 ));
 
-/// The Program's interim field numbering (`crates/interface/src/fields.rs`), and the boards' fields (`lince_boards::FIELDS`) numbered after them.
 pub const FIELDS: [(&str, u32); 53] = [
     ("head", 1),
     ("body", 2),
@@ -89,7 +85,6 @@ pub fn field(name: &str) -> u32 {
         .expect("a known field")
 }
 
-/// A stage double over one 1920 × 1080 output, with the catalogue and the boards installed.
 pub fn setup() -> (StageDouble, Boards) {
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).expect("Lato loads"));
@@ -100,7 +95,6 @@ pub fn setup() -> (StageDouble, Boards) {
     (d, b)
 }
 
-/// A row of a Record with these named values.
 pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
     let mut v: SmallVec<[(u32, Value); 8]> =
         values.iter().map(|(n, x)| (field(n), x.clone())).collect();
@@ -113,7 +107,6 @@ pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
     }
 }
 
-/// The backend's first answer to subscription `sub`.
 pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
     let n = keys.len() as u32;
@@ -130,8 +123,6 @@ pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     });
 }
 
-/// A change of one field of one Record, as a delta of subscription `sub` from `base` to the next
-/// revision.
 pub fn patch(
     d: &mut StageDouble,
     sub: u32,
@@ -161,7 +152,6 @@ pub fn patch(
     });
 }
 
-/// Membership operations of subscription `sub` from `base` to `rev`.
 pub fn ops(d: &mut StageDouble, sub: u32, base: u64, rev: u64, total: u32, list: Vec<ListOp>) {
     d.c.bus.push_back(Envelope {
         stamp: rev,
@@ -176,7 +166,6 @@ pub fn ops(d: &mut StageDouble, sub: u32, base: u64, rev: u64, total: u32, list:
     });
 }
 
-/// The receipt of mutation `id`: accepted, or refused with `reason`.
 pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     let result = match reason {
         None => Ok(lince_content::bus::MutationOk {
@@ -192,7 +181,6 @@ pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     });
 }
 
-/// Computations run while Content handles what is queued, to rest.
 pub fn runs(d: &mut StageDouble) -> u64 {
     let r0 = d.c.w.rt.stats.runs;
     d.pump();

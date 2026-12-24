@@ -1,5 +1,3 @@
-//! Stored Assertion reads and mutations.
-
 mod binary;
 mod graph;
 mod legacy;

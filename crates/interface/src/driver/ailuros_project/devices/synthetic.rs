@@ -1,5 +1,3 @@
-//! The disconnected freshness exercise of 03. Keep its CSV as a reference
-//! on a placement. It is neither a physical sample nor a device binding.
 use super::{Bindings, FRESH_MS, ObjectKey, ObjectRef, Session, Shared, file, id_of};
 use lince_ailuros_package::Role;
 use lince_av::feed::recording::{self, Rehearsal};
@@ -31,8 +29,6 @@ fn target(session: &Session, object: &ObjectRef) -> Result<(String, String), Str
     Ok((format!("bench/replays/{id}/freshness.csv"), id))
 }
 
-/// Decide the stored rows on the recording's own clock. A different or
-/// damaged file must never fall back to the built-in input after reopening.
 fn read(session: &Session, object: &ObjectRef) -> Result<Rehearsal, String> {
     let (path, id) = target(session, object)?;
     let member = session
@@ -64,8 +60,6 @@ pub(super) fn attach(session: &mut Session, object: &ObjectRef) -> Result<Rehear
     read(session, object)
 }
 
-/// Only presentation uses this route. All live operations continue to
-/// require the installed unit and a separate local grant.
 pub(super) fn selected(shared: &Shared) -> Option<Rehearsal> {
     let object = shared.selected()?;
     let ObjectKey::Placement(slot) = &object.key else {

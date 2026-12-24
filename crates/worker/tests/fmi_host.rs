@@ -1,23 +1,3 @@
-//! The FMI 3 host (Ailuros FMI, "Add … a distinct Co-Simulation job to `crates/worker`. Keep the
-//! FMU binary and its state handles inside the worker."), run through the launcher exactly as the
-//! app runs it: a confined worker of this crate's `lince-bounded-worker`, one call per frame.
-//!
-//! The model is `tests/fmu/insulated_body.c`, compiled here with the system C compiler (`$CC`, or
-//! `cc`) and packed with `tests/fmu/modelDescription.xml` into a `.fmu`. Every expected number is
-//! a hand calculation of dT/dt = P / C, never a value read back from the code under test:
-//!
-//! - 0.8 W into 10 J/K for one second in ten 0.1 s steps: 300 + 0.8 × 1 / 10 = 300.08 K;
-//! - the loss switched off at its event at 0.35 s: 300 + 0.8 × 0.35 / 10 = 300.028 K, held to 1 s;
-//! - the library's digest is BLAKE3 of the file the compiler wrote, computed here.
-//!
-//! The Dahlquist reference (`#[ignore]`, the `fmi-reference` job of `.github/workflows/ailuros.yml`)
-//! runs the released Reference FMUs v0.0.42 through the same host and reports two independent
-//! claims: the exchange reproduces the model's own Euler sequence, 0.9¹⁰ = 0.34867844, within
-//! 1e−8, and that same answer misses the analytical e⁻¹ = 0.36787944 by more than 0.001.
-//!
-//! A kernel that cannot hold Landlock and the system-call filter cannot run foreign code at all;
-//! such a test says so on its error output and passes without claiming it, as fixture B53 does.
-
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -56,8 +36,6 @@ fn skip(test: &str, why: &str) {
     eprintln!("{test}: not proved on this kernel: {why}");
 }
 
-/// Compiles the test model and packs it as an `.fmu`; returns the archive and the library's
-/// BLAKE3, computed here from the compiler's output.
 fn insulated_body(dir: &Path) -> (Vec<u8>, String) {
     let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fmu");
     let library = dir.join("insulated_body.so");
@@ -113,8 +91,6 @@ const BOTH: StateOffer = StateOffer {
     serialize: true,
 };
 
-/// Opens a session on `archive`; `None` (said on the error output) where this kernel cannot
-/// confine foreign code.
 fn open(
     test: &str,
     launcher: &Launcher,
@@ -410,15 +386,12 @@ fn an_fmu_without_a_binary_for_this_platform_or_with_a_wrong_token_is_not_opened
     }
 }
 
-/// The released Reference FMUs v0.0.42, unpacked where `LINCE_REFERENCE_FMUS` points.
 fn reference_fmu(name: &str) -> PathBuf {
     let root = std::env::var_os("LINCE_REFERENCE_FMUS")
         .expect("LINCE_REFERENCE_FMUS names the unpacked Reference FMUs v0.0.42");
     PathBuf::from(root).join("3.0").join(format!("{name}.fmu"))
 }
 
-/// One attribute of the first element of `tag` whose `name` is `variable` (or of the root
-/// element when `variable` is empty), read from the description as plain text.
 fn attribute(description: &str, tag: &str, variable: &str, attribute: &str) -> String {
     let element = description
         .split('<')

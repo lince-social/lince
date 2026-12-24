@@ -11,7 +11,6 @@ use sqlx::{Row, Sqlite, SqliteConnection, SqlitePool, Transaction, sqlite::Sqlit
 
 use crate::StoreError;
 
-/// An upstream outcome required by the Transfer or by one promise.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferDependencyInput {
     pub uid: Option<String>,
@@ -322,11 +321,6 @@ fn map_dependency_row(row: SqliteRow) -> Result<TransferRevisionDependency, Stor
     })
 }
 
-/// Reads a Transfer's dependencies in UID order.
-///
-/// # Errors
-///
-/// Returns an error if a dependency is invalid or storage fails.
 pub async fn dependencies_of(
     pool: &SqlitePool,
     transfer_uid: &str,

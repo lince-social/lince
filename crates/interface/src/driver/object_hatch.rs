@@ -1,4 +1,3 @@
-//! Place a reusable hatch with editable dimensions, a source link and typed actions.
 mod pulse;
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{

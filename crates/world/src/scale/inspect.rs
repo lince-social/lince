@@ -1,20 +1,3 @@
-//! One model inspected in an orthographic and a perspective view (stage 008; contract 03 tasks
-//! 03.T03 and 03.T04, items D03.3 and D03.4, architecture M3.R5 and M3.R6).
-//!
-//! The model is a document's frame forest ([`DocFrames`]), built once: its frames and the
-//! elements drawn for its occurrences are the one instance list both views read (D03.3). Each
-//! view is a camera kept in a frame of the document and rooted there, so its render unit, GPU
-//! cell and near plane come from that frame ([`RenderUnit::of`], D03.4): a view rooted at a
-//! frame of nanometres draws a point one nanometre across at its true size, within a thousandth
-//! of it. The views differ only in their origin and their projection — the scene's perspective
-//! camera or the flat view's orthographic one ([`Projection`]) — so two views rooted at the same
-//! frame draw the same entries bit for bit.
-//!
-//! **Selection** is by occurrence: a pick at a pixel of either view finds the drawn element
-//! under it, through that view's own projection, and answers the placement it belongs to — a
-//! durable `SlotId`, never a row — so the same occurrence is selected whichever view is picked,
-//! and found again after a reopen.
-
 use super::closeup::DRAWN_LIMIT;
 use super::document::DocFrames;
 use super::frame::{ElementKey, FrameId, Frames, Shape};
@@ -23,13 +6,9 @@ use crate::math::DVec3;
 use lince_scene::doc::{Document, POINT, Specimen};
 use lince_scene::ids::SlotId;
 
-/// A probe's ball, metres: half a nanometre across, so a pick finds it.
 const PROBE_RADIUS_M: f64 = 2.5e-10;
-/// How far from a drawn element's outline a pick still finds it, pixels.
 pub const PICK_SLOP_PX: f32 = 2.0;
 
-/// A view of a document: a camera kept in placement `frame`'s frame (position in its units,
-/// direction and up in its axes), rooted there, and how it projects.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewSpec {
     pub name: String,
@@ -41,7 +20,6 @@ pub struct ViewSpec {
 }
 
 impl ViewSpec {
-    /// The view's lens: the default target with this view's projection.
     pub fn lens(&self) -> Lens {
         Lens {
             projection: self.projection,
@@ -50,32 +28,22 @@ impl ViewSpec {
     }
 }
 
-/// One view's picture of the document.
 #[derive(Clone, Debug)]
 pub struct Shot {
     pub name: String,
     pub lens: Lens,
-    /// The root frame's name.
     pub root: String,
     pub picture: Picture,
 }
 
-/// What both views show of a document.
 #[derive(Clone, Debug)]
 pub struct Inspection {
     pub frames: DocFrames,
-    /// The element drawn for each occurrence.
     pub marks: Vec<(SlotId, ElementKey)>,
     pub shots: Vec<Shot>,
-    /// The point fixture's element, when it is drawn at all.
     pub point: Option<ElementKey>,
 }
 
-/// The specimen's two views. The orthographic one looks straight down from 10 nm above the
-/// specimen's plane, 20 nm from its centre to its top edge, with its far plane at 50 nm and near plane at half a root unit;
-/// the perspective one looks from 50 nm above and 20 nm in front of the specimen at its middle.
-/// Positions are given in nanometres and written in the specimen frame's unit, whatever it
-/// declares; `nudge` (nm) moves both across their views (a render-origin shift).
 pub fn specimen_views(doc: &Document, ids: &Specimen, nudge: DVec3) -> Vec<ViewSpec> {
     let k = 1e-9 / doc.unit_metres(ids.specimen);
     vec![
@@ -101,8 +69,6 @@ pub fn specimen_views(doc: &Document, ids: &Specimen, nudge: DVec3) -> Vec<ViewS
     ]
 }
 
-/// Draws a ball of `radius_m` metres at the origin of placement `slot`'s frame; its frame's
-/// reach covers it, so the walk does not skip it.
 fn mark(frames: &mut DocFrames, slot: SlotId, name: &str, radius_m: f64) -> Option<ElementKey> {
     let f = frames.frame(slot)?;
     let radius = radius_m / frames.frames.get(f).unit.metres;
@@ -114,7 +80,6 @@ fn mark(frames: &mut DocFrames, slot: SlotId, name: &str, radius_m: f64) -> Opti
     Some(key)
 }
 
-/// A placement's name: its definition's.
 fn name(doc: &Document, slot: SlotId) -> String {
     doc.placements
         .get(&slot)
@@ -123,7 +88,6 @@ fn name(doc: &Document, slot: SlotId) -> String {
         .unwrap_or_default()
 }
 
-/// The specimen in `doc` seen by each of `views`.
 pub fn inspect(doc: &Document, ids: &Specimen, views: &[ViewSpec]) -> Inspection {
     let mut frames = DocFrames::of(doc);
     let point = mark(
@@ -187,9 +151,6 @@ fn apart(a: [f32; 2], b: [f32; 2]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
 }
 
-/// The element drawn under pixel `at` (from the target's centre) of `pic`: of those whose drawn
-/// outline holds it (within [`PICK_SLOP_PX`]), the one whose centre is nearest. Positions are
-/// the GPU's — cells, single-precision offsets — through the view's own projection.
 pub fn pick(frames: &Frames, pic: &Picture, lens: Lens, at: [f32; 2]) -> Option<ElementKey> {
     let mut best: Option<(f32, ElementKey)> = None;
     for d in pic
@@ -218,8 +179,6 @@ pub fn pick(frames: &Frames, pic: &Picture, lens: Lens, at: [f32; 2]) -> Option<
 }
 
 impl Inspection {
-    /// Intersect the balls at their submitted split-cell positions. With a
-    /// forward component of one, ray t is camera depth in this root's units.
     pub fn pick_ray(&self, view: usize, at: [f32; 2]) -> Option<SlotId> {
         let pic = &self.shots.get(view)?.picture;
         let cam = &pic.camera;
@@ -264,7 +223,6 @@ impl Inspection {
             .map(|(_, slot)| slot)
     }
 
-    /// The occurrence an element was drawn for.
     pub fn occurrence(&self, key: ElementKey) -> Option<SlotId> {
         self.marks
             .iter()
@@ -272,7 +230,6 @@ impl Inspection {
             .map(|(slot, _)| *slot)
     }
 
-    /// The element drawn for an occurrence.
     pub fn element(&self, slot: SlotId) -> Option<ElementKey> {
         self.marks
             .iter()
@@ -280,21 +237,17 @@ impl Inspection {
             .map(|(_, key)| *key)
     }
 
-    /// Where view `view` draws occurrence `slot`'s centre, pixels from the target's centre.
     pub fn pixel_of(&self, view: usize, slot: SlotId) -> Option<[f32; 2]> {
         let shot = self.shots.get(view)?;
         let entry = shot.picture.entry(self.element(slot)?)?;
         shot.picture.pixel(entry, shot.lens)
     }
 
-    /// The occurrence a pick at pixel `at` of view `view` selects.
     pub fn pick(&self, view: usize, at: [f32; 2]) -> Option<SlotId> {
         let shot = self.shots.get(view)?;
         self.occurrence(pick(&self.frames.frames, &shot.picture, shot.lens, at)?)
     }
 
-    /// The point fixture's diameter as view `view` draws it, metres: its two poles along its
-    /// frame's x as the GPU places them; `None` when the view does not draw it.
     pub fn point_drawn(&self, view: usize) -> Option<f64> {
         let shot = self.shots.get(view)?;
         let key = self.point?;
@@ -307,15 +260,12 @@ impl Inspection {
         Some((pa - pb).length() * shot.picture.unit.metres)
     }
 
-    /// The worst error of the point fixture's poles as view `view` draws them, against their
-    /// places through the nearest common ancestor, metres.
     pub fn point_error(&self, view: usize) -> Option<f64> {
         let shot = self.shots.get(view)?;
         let units = view::probe_error(&self.frames.frames, &shot.picture, self.point?)?;
         Some(units * shot.picture.unit.metres)
     }
 
-    /// Whether view `view` draws the point fixture within [`DRAWN_LIMIT`] of its size.
     pub fn point_true_size(&self, view: usize) -> bool {
         let size = POINT.to_f64();
         match (self.point_drawn(view), self.point_error(view)) {
@@ -326,8 +276,6 @@ impl Inspection {
         }
     }
 
-    /// The entries views `a` and `b` both draw, and whether each is the same in both bit for
-    /// bit (cell, offset, rotation, scale): one instance list, two origins (D03.3).
     pub fn shared(&self, a: usize, b: usize) -> (usize, bool) {
         let (Some(x), Some(y)) = (self.shots.get(a), self.shots.get(b)) else {
             return (0, false);
@@ -353,7 +301,6 @@ impl Inspection {
         (common, same)
     }
 
-    /// The root frame of view `view`.
     pub fn root(&self, view: usize) -> Option<FrameId> {
         self.shots.get(view).map(|s| s.picture.root)
     }
@@ -395,9 +342,6 @@ mod tests {
         assert!(i.shots[PERSPECTIVE].picture.ortho.is_none());
     }
 
-    /// Completion check of stage 008, drawing: a point fixture one nanometre across is drawn
-    /// within a thousandth of its size by both views, each with the render unit, GPU cell and
-    /// near plane of its root frame (the specimen's nanometre).
     #[test]
     fn both_views_draw_the_point_fixture_at_its_true_size() {
         let (doc, ids) = specimen();
@@ -413,8 +357,6 @@ mod tests {
         );
     }
 
-    /// D03.3: both views read one instance list — the same entries bit for bit — and each has
-    /// its own origin; shifting the origins changes no entry.
     #[test]
     fn both_views_share_one_instance_list_with_their_own_origins() {
         let (doc, ids) = specimen();
@@ -434,9 +376,6 @@ mod tests {
         check_true_size(&shifted, 1e-9);
     }
 
-    /// Completion check of stage 008, selection: a pick where either view draws an occurrence
-    /// selects that occurrence, the same in both views, after an origin shift too; a pick on
-    /// empty space selects nothing.
     #[test]
     fn a_pick_in_either_view_selects_the_same_occurrence() {
         let (doc, ids) = specimen();
@@ -534,10 +473,6 @@ mod tests {
         }
     }
 
-    /// Exact authored dimensions through a unit change, an edit and its undo: the specimen
-    /// re-expressed in picometres draws with a picometre render unit, the point still one
-    /// nanometre across; a typed sub-nanometre move of Probe B keeps both probes distinct and
-    /// pickable; undoing both gives back the document and the drawing bit for bit.
     #[test]
     fn a_unit_change_and_an_edit_keep_the_drawing_and_the_selection() {
         let (mut doc, ids) = specimen();

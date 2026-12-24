@@ -1,5 +1,3 @@
-//! Bind a selected sample to the exact occurrence and face it acts on.
-//! The caller chooses whether to hold this instantaneous value for the study.
 use super::*;
 use crate::driver::ailuros_project::studies::{Inputs, Pick, Point};
 

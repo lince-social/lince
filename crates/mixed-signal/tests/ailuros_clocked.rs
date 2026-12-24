@@ -1,4 +1,3 @@
-//! Exercise the source-to-waveform route, independent of external tools.
 use lince_mixed_signal::hdl::{
     VcdLimits, capture,
     sv::{

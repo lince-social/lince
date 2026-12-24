@@ -1,7 +1,3 @@
-//! The acceptance checkout supplies its complete Cargo member list. Walk
-//! production syntax before any runtime enumeration, including disabled
-//! features and client-specific packages. These are candidate sources,
-//! never evidence that every closure has a semantic adapter.
 use super::*;
 use std::io::{BufWriter, Write};
 

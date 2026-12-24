@@ -1,13 +1,3 @@
-//! The one descriptor set of the scene and the GPU objects it names (design: `04c` C2).
-//!
-//! Binding numbers are shared with `shaders/prim.wgsl`.
-//!
-//! Descriptor sets are immutable once a frame has used them. When a binding changes — an arena
-//! block is added, a table buffer is replaced by a larger one, the atlas grows — the next frame
-//! gets a freshly written set and the old set, with the buffers and images only it names, is
-//! retired until the last frame that used it has completed (invariant G5). This needs no
-//! update-after-bind feature and never waits for the GPU. DECISIONS.md D-04.
-
 use super::arena::{ArenaBlock, MappedTable};
 use super::device::DeviceShared;
 use super::memory::{Buffer, Image, MemoryKind};
@@ -18,7 +8,6 @@ use crate::scene::types::{MAX_BLOCKS, ViewGpu};
 use ash::vk;
 use std::sync::Arc;
 
-/// Binding numbers of set 0.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Binding {
@@ -38,14 +27,10 @@ pub enum Binding {
     Surfaces = 13,
     CurveBase = 14,
     Curves = 15,
-    /// Program buffers, shared-memory windows and Content's images, by texture index
-    /// (`textures::MAX_TEXTURES` elements; index 0 is empty).
     SurfaceTex = 16,
-    /// The sampler of `SurfaceTex`: trilinear, clamped to the edge, every mip level.
     TexSampler = 17,
 }
 
-/// The mutable tables: one GPU copy each, changed only by staged copy commands (invariant G3).
 #[repr(usize)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TableId {
@@ -75,7 +60,6 @@ impl TableId {
         TableId::Curves,
     ];
 
-    /// The binding number of the table in the scene set.
     pub fn binding(self) -> Binding {
         match self {
             TableId::Roots => Binding::Roots,
@@ -91,13 +75,9 @@ impl TableId {
     }
 }
 
-/// Atlas page size in texels (R8, 4 MiB per page).
 pub const ATLAS_SIZE: u32 = 2048;
-/// Smallest table buffer, so that an empty table still has a valid binding.
 const MIN_TABLE_BYTES: u64 = 1024;
 
-/// A mutable table's buffer: device-local and mapped where the device has such memory (render's
-/// DR-57), else device-only.
 fn table_buffer(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
     let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
     let owner = super::ledger::Owner::Tables;
@@ -105,7 +85,6 @@ fn table_buffer(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
         .or_else(|_| Buffer::with_owner(gpu, bytes, usage, MemoryKind::DeviceOnly, owner))
 }
 
-/// Append-only tables bound by the scene set.
 #[derive(Clone, Debug)]
 pub struct MappedTables {
     pub styles: MappedTable,
@@ -114,7 +93,6 @@ pub struct MappedTables {
 }
 
 enum Retired {
-    /// A set and the index of the pool it came from.
     Set(vk::DescriptorSet, usize),
     Buffer(
         #[allow(
@@ -132,41 +110,26 @@ enum Retired {
     ),
 }
 
-/// The scene's descriptor set and the objects behind it.
 pub struct SceneBindings {
     shared: Arc<DeviceShared>,
     pub(crate) layout: vk::DescriptorSetLayout,
-    /// Pools of [`SETS_PER_POOL`] sets, made as needed and freed once idle (render's DR-72).
     pools: Vec<Option<SetPool>>,
-    /// The pool of `current`.
     current_pool: usize,
     sampler: vk::Sampler,
-    /// Trilinear, every level: pictures and program surfaces.
     tex_sampler: vk::Sampler,
     current: vk::DescriptorSet,
-    /// A binding changed since `current` was written.
     stale: bool,
-    /// Sets written so far: a command buffer recorded with the current set is reused only while
-    /// this is unchanged (render's DR-58; a retired set's handle may come back).
     generation: u64,
     retired: Vec<(u64, Retired)>,
     blocks: Vec<ArenaBlock>,
     tables: [Buffer; TABLE_COUNT],
-    /// A table's buffer made with these bindings that no frame has written yet: it holds whatever
-    /// its memory held, so its first flush writes every byte of it ([`SceneBindings::unfilled`]).
     unfilled: [bool; TABLE_COUNT],
     mapped: MappedTables,
     atlas: Image,
-    /// Sampled textures other than the atlas (C7).
     pub(crate) textures: TextureSet,
-    /// Capture clients' dmabufs and the formats they may have (C7 point 5).
     pub(crate) captures: super::capture::CaptureTargets,
-    /// The outputs' backdrop images, each an element of `textures` (render's DR-112; none while
-    /// no blurred row is shown, and never with the gate of unvalidated GPU paths closed).
     pub(crate) backdrops: super::backdrop::Backdrops,
-    /// The atlas image has not been cleared yet; the next frame does it.
     pub(crate) atlas_fresh: bool,
-    /// Previous atlas whose layers the next frame copies into the new one.
     pub(crate) atlas_copy_from: Option<(vk::Image, u32)>,
     staging: vk::Buffer,
 }
@@ -222,22 +185,15 @@ fn layout_bindings() -> Vec<vk::DescriptorSetLayoutBinding<'static>> {
     ]
 }
 
-/// Sets of one descriptor pool (render's DR-72; one pool of 16 before). A set names 4,097 sampled
-/// images, so the driver keeps about a quarter of a MiB per set a pool can hold, whether or not
-/// it is allocated; the current set and the few retiring behind it fit in one pool, and a burst
-/// of binding changes (pictures arriving) makes another.
 const SETS_PER_POOL: u32 = 4;
-/// A pool with no set for this many completed frames is freed (one always stays).
 const POOL_IDLE_FRAMES: u64 = 600;
 
 struct SetPool {
     pool: vk::DescriptorPool,
     live: u32,
-    /// The completed serial at which its last set was freed, while it has none.
     empty_since: Option<u64>,
 }
 
-/// A descriptor pool for [`SETS_PER_POOL`] scene sets.
 fn create_pool(dev: &ash::Device) -> GpuResult<vk::DescriptorPool> {
     let storage_buffers = MAX_BLOCKS + 12;
     let sizes = [
@@ -267,8 +223,6 @@ fn create_pool(dev: &ash::Device) -> GpuResult<vk::DescriptorPool> {
 }
 
 impl SceneBindings {
-    /// Creates the layout, the pool, the sampler, the mutable table buffers at their initial
-    /// capacities (in bytes, indexed by `TableId`) and the first atlas page.
     pub fn new(
         gpu: &Gpu,
         staging: &StagingRing,
@@ -404,7 +358,6 @@ impl SceneBindings {
         Ok(this)
     }
 
-    /// Adds an arena block; returns its block number.
     pub fn add_block(&mut self, block: ArenaBlock) -> GpuResult<u16> {
         if self.blocks.len() >= MAX_BLOCKS as usize {
             return Err(GpuError::Exhausted("arena blocks"));
@@ -418,7 +371,6 @@ impl SceneBindings {
         self.blocks.len()
     }
 
-    /// Arena block number `index`.
     pub fn block(&self, index: u16) -> Option<&ArenaBlock> {
         self.blocks.get(index as usize)
     }
@@ -427,12 +379,6 @@ impl SceneBindings {
         self.tables[id as usize].handle
     }
 
-    /// The bytes of table `id`'s buffer, when it is mapped (render's DR-57).
-    ///
-    /// # Safety
-    ///
-    /// No submitted frame that has not completed may read this buffer: no frame is in flight, or
-    /// the buffer was made since the last submission. The Stage thread is the only writer.
     pub(crate) unsafe fn table_mapping(&mut self, id: TableId) -> Option<&mut [u8]> {
         let b = &self.tables[id as usize];
         let base = b.mapped()?;
@@ -442,7 +388,6 @@ impl SceneBindings {
         Some(unsafe { std::slice::from_raw_parts_mut(base.as_ptr(), b.size() as usize) })
     }
 
-    /// The staging ring was replaced (render's DR-70): the next frame's set names the new one.
     pub(crate) fn set_staging(&mut self, staging: vk::Buffer) {
         self.staging = staging;
         self.stale = true;
@@ -452,22 +397,14 @@ impl SceneBindings {
         self.tables[id as usize].size()
     }
 
-    /// Whether table `id`'s buffer, made with these bindings or grown, has not been written whole
-    /// yet: its next flush writes all of it, then [`SceneBindings::filled`].
     pub(crate) fn unfilled(&self, id: TableId) -> bool {
         self.unfilled[id as usize]
     }
 
-    /// Table `id`'s buffer has been written whole.
     pub(crate) fn filled(&mut self, id: TableId) {
         self.unfilled[id as usize] = false;
     }
 
-    /// Makes the GPU buffer of table `id` at least `bytes` large. Returns `true` when the buffer
-    /// was replaced: the caller must then write all of it, the whole shadow and the fill value
-    /// past it (C2.3: "A table that fills up is doubled: new buffer, one full copy from the
-    /// shadow, one descriptor write"; the new memory is not cleared).
-    /// `last_submitted` is the serial of the newest frame that may still read the old buffer.
     pub fn ensure_table_bytes(
         &mut self,
         gpu: &Gpu,
@@ -496,8 +433,6 @@ impl SceneBindings {
         self.atlas.handle
     }
 
-    /// Replaces the atlas by one with `layers` pages. The next frame copies the existing pages
-    /// across before anything samples the new image.
     pub fn grow_atlas(&mut self, gpu: &Gpu, layers: u32, last_submitted: u64) -> GpuResult<()> {
         if layers <= self.atlas.layers {
             return Ok(());
@@ -511,7 +446,6 @@ impl SceneBindings {
         Ok(())
     }
 
-    /// The set to bind for the frame about to be recorded. Writes a new set if a binding changed.
     pub fn prepare(&mut self, last_submitted: u64) -> GpuResult<vk::DescriptorSet> {
         if self.textures.changed {
             self.stale = true;
@@ -529,13 +463,10 @@ impl SceneBindings {
         Ok(self.current)
     }
 
-    /// Which set [`SceneBindings::prepare`] returns: it changes with every set written.
     pub(crate) fn generation(&self) -> u64 {
         self.generation
     }
 
-    /// Every frame with a serial up to `completed` has finished on the GPU: free what only
-    /// those frames could still reference.
     pub fn reclaim(&mut self, completed: u64) {
         self.textures.reclaim(completed);
         self.backdrops.reclaim(completed);
@@ -581,8 +512,6 @@ impl SceneBindings {
         }
     }
 
-    /// A set from a pool with room, the newest first; a new pool when none has (DR-72). Returns the
-    /// set and its pool's index.
     fn allocate_set(&mut self) -> GpuResult<(vk::DescriptorSet, usize)> {
         let dev = &self.shared.device;
         let layouts = [self.layout];

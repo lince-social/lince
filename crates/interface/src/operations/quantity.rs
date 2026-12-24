@@ -1,11 +1,5 @@
-//! Exact rationals for the operational calculation (D13.2): quantities, rates, yields, money and
-//! working times. A recipe or a scenario computes in rationals and rounds only where it shows a
-//! number; nothing here posts.
-
 use std::cmp::Ordering;
 
-/// An exact rational `n / d`, kept in lowest terms with a positive denominator. Every operation
-/// is checked: `None` when a part would overflow or a denominator would be zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Q {
     n: i128,
@@ -25,12 +19,10 @@ fn gcd(a: i128, b: i128) -> i128 {
 impl Q {
     pub const ZERO: Q = Q { n: 0, d: 1 };
 
-    /// A whole number.
     pub const fn int(v: i128) -> Q {
         Q { n: v, d: 1 }
     }
 
-    /// `n / d` in lowest terms; `None` for a zero denominator or an extreme part.
     pub fn new(n: i128, d: i128) -> Option<Q> {
         if d == 0 || n == i128::MIN || d == i128::MIN {
             return None;
@@ -63,7 +55,6 @@ impl Q {
         Q::new(self.n.checked_mul(o.n)?, self.d.checked_mul(o.d)?)
     }
 
-    /// `self / o`; `None` when `o` is zero.
     pub fn over(self, o: Q) -> Option<Q> {
         if o.n == 0 {
             return None;
@@ -75,17 +66,14 @@ impl Q {
         self.n > 0
     }
 
-    /// The whole number at or below it.
     pub fn floor(self) -> i128 {
         self.n.div_euclid(self.d)
     }
 
-    /// It as a whole number, when it is one.
     pub fn whole(self) -> Option<i128> {
         (self.d == 1).then_some(self.n)
     }
 
-    /// Rounded to `places` decimals (half up), as text: "2.00", "-0.50".
     pub fn fixed(self, places: u32) -> String {
         let shown = (|| {
             let scale = 10i128.checked_pow(places)?;
@@ -127,7 +115,6 @@ impl PartialOrd for Q {
     }
 }
 
-/// `text` without trailing decimal zeros: "30.000" → "30", "8.500" → "8.5".
 pub fn trimmed(text: String) -> String {
     if !text.contains('.') {
         return text;
@@ -135,7 +122,6 @@ pub fn trimmed(text: String) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-/// Minor currency units (cents) as major units with thousands separators: "2,900.00".
 pub fn money(cents: Q) -> String {
     let text = cents
         .over(Q::int(100))

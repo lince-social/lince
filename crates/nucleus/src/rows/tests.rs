@@ -4,7 +4,6 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// A small deterministic generator for randomised cases.
 struct Dice(u64);
 
 impl Dice {
@@ -33,8 +32,6 @@ fn record(index: usize, version: usize) -> Value {
     })
 }
 
-/// A random next result: some rows leave, some arrive, some change, and the
-/// order is sometimes shuffled locally, sometimes reversed.
 fn evolve(dice: &mut Dice, rows: &[Value], universe: usize) -> Vec<Value> {
     let mut next: Vec<Value> = rows
         .iter()

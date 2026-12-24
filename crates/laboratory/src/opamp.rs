@@ -1,11 +1,8 @@
-//! Independent DC evaluator for the pinned 113 catalogue's unloaded dual VCVS fixture.
-//! Its grammar accepts only that model revision. It runs as a sealed-input M8 method.
 use std::collections::BTreeMap;
 pub const METHOD: &str = "electronics.spice-vcvs-dc/1";
 pub const SOURCE: &[u8] = include_bytes!("../../ecad/fixtures/parts/spice/OpAmp_Dual.lib");
 const SYMBOL: &str = include_str!("../../ecad/fixtures/parts/symbols/Lince_Active.kicad_sym");
 
-/// Pin voltages follow the catalogue package numbering (1–8). Output pins are measured.
 pub fn method(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
     if input != SOURCE {
         return Err("unrecognized OPA2-DIP8 model revision".into());

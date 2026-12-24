@@ -1,9 +1,3 @@
-//! A program's panel seen from behind (Workspace stage 026, D07.9): while a spatial view's camera
-//! is behind a window's panel its program gets no frame callbacks, so it stops drawing; a callback
-//! it asked for meanwhile goes out once the camera is in front again. The panel's facing changes
-//! with the camera alone — the set of faces the view shows and their levels stay the same — so
-//! it must be noted without a rebuilt list. Runs the real Stage loop on the null host.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::shell::placements::Pose;
@@ -26,8 +20,6 @@ const SURFACE: u64 = 7;
 const FOV: f32 = 1.05;
 const ASPECT: f32 = 800.0 / 480.0;
 
-/// A camera 600 units above the canvas (`z > 0`) looking almost straight down at the window's
-/// front, or as far below it looking almost straight up at its back.
 fn camera(front: bool) -> Camera {
     if front {
         Camera::from_yaw_pitch(DVec3::new(0.0, 0.0, 600.0), 0.0, -1.4, FOV, 0.5, ASPECT)
@@ -44,8 +36,6 @@ fn eventfd() -> OwnedFd {
     .expect("eventfd")
 }
 
-/// One output of 800 × 480 showing workspace 0 in 3D through the camera in front of the panel,
-/// and a 400 × 300 window mapped flat at the canvas origin, its surface showing a buffer.
 fn start() -> StageHandle {
     let cfg = NullStageConfig {
         outputs: vec![HeadlessOutput {
@@ -109,7 +99,6 @@ fn start() -> StageHandle {
     stage
 }
 
-/// A commit asking for a frame callback; the first attaches the buffer.
 fn ask_frame(stage: &mut StageHandle, serial: u64) {
     stage.send(StageCtl::Surface(SurfaceCtl::Commit {
         surface: SURFACE,

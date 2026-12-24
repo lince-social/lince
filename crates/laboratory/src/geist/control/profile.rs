@@ -1,6 +1,3 @@
-//! Explicit profiling on the target CPU. Nothing here grants authority or
-//! predicts a result on a different machine. Time includes mapping, inference
-//! and decoding, with the owner's effect and the renderer excluded.
 use super::{Command, Controller, Deployment, Feature, Mode, Schema, store::Snapshot};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;

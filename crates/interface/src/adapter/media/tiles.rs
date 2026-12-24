@@ -1,5 +1,3 @@
-//! A call frame is copied to the Stage exchange on the media task. Content receives only
-//! changes to the set of tiles and can reattach a released view to its latest picture.
 use lince_content::media::MediaSource;
 use lince_media::video::VideoFrame;
 use lince_media_components::calls::Tile;

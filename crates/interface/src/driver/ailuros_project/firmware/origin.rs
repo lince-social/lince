@@ -1,17 +1,3 @@
-//! **Export firmware folder**, and Karma's device records coming back to the project it came from
-//! (Ailuros 14, "authorized installation and enrollment").
-//!
-//! - [`controls`]: `Export firmware folder` asks the picker for a write grant over a folder the
-//!   builder chooses, and [`granted`] writes the selected controller's firmware project into it
-//!   through that grant ([`lince_ailuros::firmware::origin::export`]): never `build/`, never a
-//!   credential, nothing over an existing file, and `.lince/origin.json` last, so only a whole
-//!   export names its project.
-//! - [`from_karma`]: when Karma installs an image or enrolls a unit from such a folder, its record
-//!   is staged into the open project through `Edit::Source`, undoable, only when the project's id
-//!   and the placement match the folder's origin ([`record_in`]). A folder exported at an older
-//!   revision still stages, and the record names that revision. Anything else stays in Karma,
-//!   labelled "not part of a project". A record never enables anything.
-
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -30,15 +16,12 @@ use serde_json::Value as J;
 use super::super::{Ask, Castle, caption};
 use super::{controllers, current};
 
-/// Lets Karma hand its device records to the open projects ([`from_karma`]).
 pub(crate) fn register(w: &mut World) {
     if w.ext::<ProjectRecords>().is_none() {
         w.set_ext(Rc::new(ProjectRecords(from_karma)));
     }
 }
 
-/// The files one export of `controller` writes, by their path inside the granted folder, the
-/// origin last: the project, its saved revision and the placement.
 pub(crate) fn export_files(
     session: &Session,
     controller: &Controller,
@@ -57,7 +40,6 @@ pub(crate) fn export_files(
     )
 }
 
-/// `Export firmware folder`, mounted with the firmware controls.
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     register(w);
     let row = look::wrap_row(w, section);
@@ -82,8 +64,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// A folder grant arrived for `Export firmware folder`: the export is written through it, one file
-/// after another, the origin last. A file already there stops it before anything is overwritten.
 pub(crate) fn granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str) {
     register(w);
     let Some(shared) = view.shared(w) else {
@@ -102,7 +82,6 @@ pub(crate) fn granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str
     write_next(w, view.clone(), folder, Rc::new(files), 0);
 }
 
-/// Writes export file `at` through the folder grant, and the next once it is accepted.
 fn write_next(
     w: &mut World,
     view: Rc<Castle>,
@@ -139,8 +118,6 @@ fn write_next(
     });
 }
 
-/// Karma's record (`{"origin", "record"}`), staged into the open project its folder was exported
-/// from: where it went, or why it stays in Karma.
 fn from_karma(w: &mut World, answer: &J) -> Result<String, String> {
     let origin = origin_of(answer)?;
     let shared = super::super::shared_of(w, &ProjectId(origin.project.clone()))
@@ -158,17 +135,12 @@ fn from_karma(w: &mut World, answer: &J) -> Result<String, String> {
     ))
 }
 
-/// The folder's origin, read as its own file would be.
 fn origin_of(answer: &J) -> Result<Origin, String> {
     let bytes = serde_json::to_vec(answer.get("origin").ok_or("the record names no origin")?)
         .map_err(|e| e.to_string())?;
     Origin::read(&bytes)
 }
 
-/// Stages Karma's record (`{"origin", "record"}`) in `session` through `Edit::Source`, when the
-/// session is the origin's project and the placement still has that folder; the path it took.
-/// Refused, with nothing staged, otherwise, and for a record that is not that origin's or that
-/// carries an access state, a grant or a credential.
 pub(crate) fn record_in(session: &mut Session, answer: &J) -> Result<String, String> {
     let origin = origin_of(answer)?;
     let all = controllers(session)?;
@@ -212,8 +184,6 @@ pub(crate) mod tests {
     use lince_ailuros_project::session::Seed;
     use serde_json::json;
 
-    /// A controller with its Rust firmware added, as `Define connector` (02) and `Add Rust
-    /// firmware` leave it. Also the bench's firmware identity test's project (03).
     pub(crate) fn project() -> (Session, Controller) {
         use lince_ailuros_project::connectors::{Change, Connector, Exact, Frame, Gender};
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
@@ -256,7 +226,6 @@ pub(crate) mod tests {
         (session, controller)
     }
 
-    /// Writes `files` under `root` as the folder grant would.
     fn write(root: &std::path::Path, files: &[(String, Vec<u8>)]) {
         for (path, bytes) in files {
             let at = root.join(path);
@@ -265,13 +234,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// Ailuros 14, from export to match to staged to undo, on a builder's own controller. The
-    /// saved project exports its firmware folder with `.lince/origin.json` last, naming the
-    /// project, the placement and revision 1. The project then moves on to revision 2. Karma reads
-    /// that folder's origin and records an installation and an enrollment as its adapter does;
-    /// each is staged through `Edit::Source` as `firmware/<folder>/installation.json` and
-    /// `enrollment.json`, naming revision 1, and `undo` takes each away again. Another project,
-    /// another placement and a record carrying an access state stage nothing.
     #[test]
     fn karma_records_of_an_exported_folder_stage_into_their_project_and_undo() {
         let (mut session, controller) = project();

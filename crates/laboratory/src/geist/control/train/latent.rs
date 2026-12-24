@@ -1,6 +1,3 @@
-//! Fit action-conditioned dynamics in a frozen representation, and a separate
-//! readout in physical coordinates. Validation and exam episodes are never used
-//! to fit either network. A latent score alone cannot authorize an action.
 use super::{Config, Digest, Example, Layout, Loss, Model, Split, fingerprint, fit};
 use serde::{Deserialize, Serialize};
 
@@ -38,9 +35,6 @@ pub struct Report {
     pub readout_test: Option<f64>,
 }
 
-/// Freeze the online encoder from a trained native Geist model. This
-/// preserves its actual affine weights and tanh. It never converts a
-/// representation directly into an action.
 pub fn encoder<const O: usize, const L: usize, const A: usize>(
     world: &::geist::WorldModel<O, L, A>,
 ) -> Result<Model, String> {

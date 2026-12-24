@@ -1,35 +1,22 @@
-//! Where a model store keeps its chunks: one file per chunk, named by the hexadecimal BLAKE3
-//! digest of its bytes (the directory form of M1.R8). A chunk is written whole or not at all,
-//! so a chunk that is there is the chunk its name says, and one written once is never written
-//! again: snapshots share every chunk they have in common.
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use super::codec::Hash;
 
-/// Chunk storage of a model store.
 pub trait Chunks: Send + 'static {
-    /// Whether the chunk is stored.
     fn has(&self, hash: &Hash) -> bool;
     fn get(&self, hash: &Hash) -> io::Result<Vec<u8>>;
-    /// Stores a chunk atomically; one already stored is left as it is.
     fn put(&mut self, hash: &Hash, bytes: &[u8]) -> io::Result<()>;
-    /// Stage a group of chunks before the caller's directory sync. The
-    /// caller must wait for that sync before publishing a reference to any
-    /// member, including on a retry after an error.
     fn put_all(&mut self, chunks: &[(Hash, Vec<u8>)]) -> io::Result<()> {
         for (hash, bytes) in chunks {
             self.put(hash, bytes)?;
         }
         Ok(())
     }
-    /// Makes the chunks stored so far durable, with their names.
     fn sync(&mut self) -> io::Result<()>;
 }
 
-/// The chunks of a model store in a directory.
 #[derive(Debug)]
 pub struct DirChunks {
     dir: PathBuf,
@@ -42,8 +29,6 @@ struct Pending {
     path: PathBuf,
 }
 
-/// A failed write, data sync or rename also drops the other pending
-/// members of the group. A crash is handled by DirChunks::open.
 struct Unpublished(PathBuf);
 
 impl Drop for Unpublished {
@@ -65,7 +50,6 @@ impl Pending {
         Ok(())
     }
 
-    /// Publish only after every member of the group has synced its data.
     fn publish_synced(mut self) -> io::Result<()> {
         drop(self.file);
         fs::rename(&self.name.0, self.path)?;
@@ -75,8 +59,6 @@ impl Pending {
 }
 
 impl DirChunks {
-    /// Opens (creating it if needed) the chunk directory `dir`, and removes chunks left
-    /// half-written by a crash.
     pub fn open(dir: &Path) -> io::Result<DirChunks> {
         let writer = crate::writer::for_journal(dir)?;
         fs::create_dir_all(dir)?;

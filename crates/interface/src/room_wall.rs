@@ -1,24 +1,3 @@
-//! The "Room wall" section of the edit panel's Workspaces tab: Workspace stage 028's exhibit in
-//! the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! "Open the room's wall" starts a model document on the one store, in the Program's data
-//! directory, holding `lince_scene::doc::wall::room_wall`: the east part of stage 023's dividing
-//! wall as an analytic wall (a plane frame, a profile, a thickness). "Make a measured opening"
-//! cuts a 1 × 1.2 m opening 2 m along it, its sill 0.9 m up: a hole feature of the profile,
-//! one edit accepted by the store, so it is saved. "Inspect both sides from the room" puts the
-//! wall's solid blocks in the room in place of the box it was and looks from both rooms: stage
-//! 024's router says what the second room's north panel is from the first room, a sight line
-//! from the second room says how far it reaches, and the wall's surface names the face met
-//! straight ahead and beside the opening. "Lengthen the wall to 4 m" changes the profile after
-//! the opening and says which faces kept their ids and whether the new triangulation stays inside
-//! the frame. "Shade the wall smooth" changes its appearance only. "Undo the wall edit" and
-//! "Redo the wall edit" accept the inverse as a new edit; "Reopen the room's wall" opens the
-//! store again from its folder.
-//!
-//! Each step runs in a thread of its own; its report replaces the status.
-//!
-//! The section is hosted by the edit panel through `lince_component_hosts::RoomWallPage`.
-
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,9 +38,7 @@ const NO_THREAD: &str = "The step could not start.";
 const WORKING: &str = "Working…";
 const NO_STORE: &str = "Open the room's wall first.";
 const NO_WALL: &str = "The document holds no wall.";
-/// The folder the store keeps in the Program's data directory.
 const FOLDER: &str = "showoff-room-wall";
-/// The undo steps the section keeps.
 const UNDO_STEPS: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,25 +53,20 @@ enum Step {
     Reopen,
 }
 
-/// The store and the section's undo steps.
 pub(crate) struct Exhibit {
     dir: PathBuf,
     store: Option<ModelStore>,
-    /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
-    /// Triangulations made, for the surface's revision.
     triangulations: u64,
 }
 
-/// The placement holding the wall, its wall and its pose.
 fn walled(doc: &Document) -> Option<(SlotId, Wall, Pose)> {
     doc.placements
         .iter()
         .find_map(|(slot, p)| p.wall.clone().map(|w| (*slot, w, p.pose)))
 }
 
-/// What the wall is: its dimensions, its openings, its shading.
 fn describe(w: &Wall) -> String {
     let openings = if w.openings.is_empty() {
         "no opening".to_owned()
@@ -142,7 +114,6 @@ impl Exhibit {
         walled(self.document()?).ok_or_else(|| NO_WALL.to_owned())
     }
 
-    /// Accepts `ops` as one edit.
     fn accept(&mut self, ops: Vec<DocOp>) -> Result<(), String> {
         let store = self.store.as_mut().ok_or(NO_STORE)?;
         store
@@ -158,7 +129,6 @@ impl Exhibit {
         Ok(())
     }
 
-    /// Accepts `ops` as one user edit: its inverse becomes the newest undo step.
     fn record(&mut self, ops: Vec<DocOp>) -> Result<(), String> {
         let inverse = doc::inverses(&ops);
         self.accept(ops)?;
@@ -170,7 +140,6 @@ impl Exhibit {
         Ok(())
     }
 
-    /// Replaces the wall with `to` as one user edit.
     fn shape(&mut self, to: Wall) -> Result<(), String> {
         let (slot, from, _) = self.wall()?;
         self.record(vec![DocOp::Wall {
@@ -180,13 +149,11 @@ impl Exhibit {
         }])
     }
 
-    /// The wall's display surface, as a new triangulation.
     fn surface(&mut self, w: &Wall) -> Result<doc::surface::Surface, String> {
         self.triangulations = self.triangulations.saturating_add(1);
         w.surface(self.triangulations).map_err(|e| e.to_string())
     }
 
-    /// What the readout says.
     pub(crate) fn readout(&self) -> String {
         let Ok((_, w, _)) = self.wall() else {
             return READOUT_READY.to_owned();
@@ -407,7 +374,6 @@ impl Exhibit {
     }
 }
 
-/// What the section keeps across its builds.
 struct Kept {
     status: Signal<Arc<str>>,
     readout: Signal<Arc<str>>,
@@ -416,7 +382,6 @@ struct Kept {
     busy: Arc<AtomicBool>,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab; its store goes in `data`.
 pub fn install(w: &mut World, data: &Path) {
     let root = w.rt.root();
     let (status, readout, shown) = w.within(root, |w| {
@@ -438,7 +403,6 @@ pub fn install(w: &mut World, data: &Path) {
     ))));
 }
 
-/// Collapsed, one button; open, the steps and the two lines.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -479,7 +443,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
-/// Starts a step in a thread of its own; its report and the readout come back.
 fn run(w: &mut World, kept: &Kept, step: Step) {
     if kept.busy.swap(true, Ordering::AcqRel) {
         w.set(kept.status, Arc::from(BUSY));
@@ -509,7 +472,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     }
 }
 
-/// Runs a step and says what it did (or why not), with the readout after it.
 fn perform(exhibit: &Mutex<Exhibit>, step: Step) -> (String, String) {
     let mut e = exhibit.lock().unwrap_or_else(PoisonError::into_inner);
     let done = match step {
@@ -530,7 +492,6 @@ fn perform(exhibit: &Mutex<Exhibit>, step: Step) -> (String, String) {
 mod tests {
     use super::*;
 
-    /// The section's sequence, as the case clicks it, on a store in a scratch folder.
     #[test]
     fn the_sequence_opens_inspects_saves_reopens_undoes_and_lengthens() {
         let scratch = tempfile::tempdir().expect("scratch");

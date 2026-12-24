@@ -1,7 +1,3 @@
-//! Local scalar action owner for a running Activity. Model work and disk I/O
-//! are jobs. A result can reach the native input only at the same observed
-//! values and manual generation, with a finite hold and an independent timer
-//! to restore the last ordinary command.
 pub(crate) mod policy;
 use super::*;
 use crate::driver::bench_castle::Folder;
@@ -231,8 +227,6 @@ impl Panel {
         look::status(w, p, "Lamp controller status", move |w| w.get(status));
     }
 
-    /// The native keyboard, mapping, proximity and Fiote actions take
-    /// precedence immediately. They never have to await a pending model.
     pub(crate) fn manual(&self, w: &mut World) {
         if self.job.get().is_some()
             || self.timer.get().is_some()

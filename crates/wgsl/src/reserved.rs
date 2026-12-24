@@ -1,5 +1,3 @@
-//! Function names controlled by WGSL or a renderer adapter.
-
 pub(super) fn renderer_function(name: &str) -> bool {
     name.starts_with("lince_")
         || name.contains("_naga_oil_")

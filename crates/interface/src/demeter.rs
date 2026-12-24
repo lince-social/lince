@@ -1,4 +1,3 @@
-//! Demeter meal planning on a local Cell. The placement owns the editor and its pending replies.
 mod catalog;
 mod controller;
 mod editor;
@@ -30,14 +29,10 @@ pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
     group: lince_workspace::model::StoreGroup::Castles,
 };
 
-/// Persist the initial editor with the placement. Otherwise opening it
-/// adds a setting that looks like a manual edit to the workspace receipt.
 pub(crate) fn starting_settings() -> crate::saving::Settings {
     persistence::save(&DemeterCastle::default()).expect("a fresh Demeter editor is valid")
 }
 
-/// The page the Castle shows. The Castle has four (Requirements, Foods / prices, Results,
-/// Acquire / grow); the other names are parts of them, kept so a saved editor still opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tab {
     #[default]
@@ -55,7 +50,6 @@ pub enum Tab {
 }
 
 impl Tab {
-    /// The page this one is part of.
     fn page(self) -> Tab {
         match self {
             Tab::Plan | Tab::Profile | Tab::Requirements => Tab::Requirements,
@@ -240,7 +234,6 @@ enum Reply {
     Accept,
 }
 
-/// What the Castle shows: its four pages' buttons and the page.
 #[derive(Default)]
 struct Page {
     pages: Vec<Control<Operation>>,
@@ -249,7 +242,6 @@ struct Page {
 }
 
 impl Page {
-    /// Controls side by side, added by `f`.
     fn row(&mut self, f: impl FnOnce(&mut Page)) {
         let mut row = Page::default();
         f(&mut row);

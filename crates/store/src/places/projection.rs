@@ -10,10 +10,6 @@ use sqlx::SqlitePool;
 use super::{saved::saved_locations_scoped, saved_locations};
 use crate::{StoreError, data_visibility::decisions_for_person};
 
-/// Reads saved locations, applying the person's visibility and location precision when supplied.
-///
-/// # Errors
-/// Returns an error if locations, choices, or audience policies cannot be read.
 pub async fn saved_locations_for_person(
     pool: &SqlitePool,
     visible: Option<&HashSet<String>>,
@@ -22,10 +18,6 @@ pub async fn saved_locations_for_person(
     project(pool, saved_locations(pool, visible).await?, person).await
 }
 
-/// Reads a person's saved locations for the supplied root records.
-///
-/// # Errors
-/// Returns an error for an oversized root selection or a failed location or policy read.
 pub async fn saved_locations_for_person_among(
     pool: &SqlitePool,
     visible: Option<&HashSet<String>>,

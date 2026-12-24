@@ -1,5 +1,3 @@
-//! A synthetic Assistant with a local outbox. No adapter, device, file,
-//! network connection or provider runs. Inspect the exact native command.
 use super::*;
 use lince_content::{
     bus::{Body, Envelope, Receipt, Reply, Request as Bus},
@@ -55,7 +53,6 @@ fn stopped(w: &mut World, run: u64) {
     assert!(w.run_state(run).is_none());
 }
 
-/// Opens the closed section `label` of the page (the sidebar may hold a button of that name).
 fn open_section(d: &mut StageDouble, label: &str) {
     let w = d.w();
     let n = w

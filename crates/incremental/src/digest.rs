@@ -1,23 +1,13 @@
-//! Content identity: BLAKE3 digests of stored bytes and of values (M1.R7).
-//!
-//! Stored bytes hash with plain BLAKE3, the identity `iroh-blobs` already uses, so one hash
-//! serves the store, a product's content and a transfer. A value hashes through [`Content`]:
-//! every field in a fixed order, numbers by their exact bits, so a change below a nanometre is
-//! still a change (R0179) and two equal values always have one digest.
-
 use std::fmt;
 
-/// A 32-byte BLAKE3 digest.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Digest(pub [u8; 32]);
 
 impl Digest {
-    /// The digest of stored bytes: plain BLAKE3.
     pub fn of_bytes(bytes: &[u8]) -> Digest {
         Digest(*blake3::hash(bytes).as_bytes())
     }
 
-    /// Lower-case hexadecimal, 64 characters.
     pub fn to_hex(&self) -> String {
         let mut out = String::with_capacity(64);
         for byte in self.0 {
@@ -27,7 +17,6 @@ impl Digest {
         out
     }
 
-    /// Reads [`Digest::to_hex`]'s form back; `None` for anything else.
     pub fn from_hex(text: &str) -> Option<Digest> {
         let (pairs, rest) = text.as_bytes().as_chunks::<2>();
         if pairs.len() != 32 || !rest.is_empty() {
@@ -64,14 +53,11 @@ fn nibble(c: u8) -> Option<u8> {
     }
 }
 
-/// The domain of a value's digest.
 const VALUE_DOMAIN: &str = "lince-incremental 2026-12-05 value";
 
-/// A BLAKE3 hasher in a named domain, fed field by field.
 pub struct ContentHasher(blake3::Hasher);
 
 impl ContentHasher {
-    /// A hasher whose digests never collide with another domain's.
     pub fn new(domain: &str) -> ContentHasher {
         ContentHasher(blake3::Hasher::new_derive_key(domain))
     }
@@ -97,12 +83,10 @@ impl ContentHasher {
         self.bytes(&value.to_le_bytes())
     }
 
-    /// A number by its exact bits: `0.0` and `-0.0` differ, as do two NaNs with other payloads.
     pub fn f64(&mut self, value: f64) -> &mut ContentHasher {
         self.u64(value.to_bits())
     }
 
-    /// A length, then the bytes: two strings never run into each other.
     pub fn str(&mut self, value: &str) -> &mut ContentHasher {
         self.u64(value.len() as u64).bytes(value.as_bytes())
     }
@@ -116,7 +100,6 @@ impl ContentHasher {
     }
 }
 
-/// A value with a canonical digest: equal values feed equal bytes.
 pub trait Content {
     fn feed(&self, hasher: &mut ContentHasher);
 

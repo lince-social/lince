@@ -1,6 +1,3 @@
-//! Family limits, orderable variants and readings on a single physical
-//! installation have different scopes. Resolve every asset against the
-//! project's own KiCad tables, with no supplier connection.
 use super::super::{apply_edit, studies::forms};
 use super::*;
 use lince_ailuros_project::session::{Session, sha256_hex};
@@ -144,8 +141,6 @@ pub(super) fn snapshot(s: &Session, id: &str) -> Result<Snapshot, String> {
         analysis,
     })
 }
-/// Resolve the evidence against the scene once for the entire record. A saved value
-/// alone cannot establish that a measurement belongs to the claimed installation.
 struct Readings<'a> {
     by_key: BTreeMap<(&'a str, u64, &'a str), Option<(
         lince_scene::ids::SlotId, &'a lince_scene::doc::mount::RatingReading,

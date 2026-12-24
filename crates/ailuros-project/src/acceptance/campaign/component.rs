@@ -1,5 +1,3 @@
-//! Freeze a physical assertion on one orderable variant before revealing
-//! results. Each comparison has an immutable basis and its own measured data.
 use super::{Entry, Link, Role, Session, ids, keep, label, name, read, sha256_hex};
 use crate::{connectors::Exact, requirements::Requirement};
 use lince_scene::doc::Decimal;
@@ -82,7 +80,6 @@ impl Variant {
         })
     }
 }
-/// Freeze the quantity and limit without unrelated evidence or later trace links.
 pub fn requirement(s: &Session, id: &str) -> Result<Requirement, String> {
     let mut r = s
         .requirements()
@@ -130,8 +127,6 @@ pub struct Claim {
     pub requirement: Requirement,
     pub variant: Variant,
     pub setup: Setup,
-    /// Independent unit/setting identities. A plan is for one held-out
-    /// unit at a single operating point, repeatable without overwriting it.
     pub fit: Vec<String>,
     pub held_out: String,
     pub prediction_source: String,
@@ -256,13 +251,10 @@ impl Claim {
 use crate::check::Status;
 type Limits = (Option<Decimal>, Option<Decimal>);
 
-/// A physical claim stores the exact typed value, including its scale.
 pub fn amount(s: &str) -> Option<Exact> {
     crate::scene::parse_amount(s).map(Exact)
 }
 
-/// Compare at the finer scale. Rounding to binary here could turn an overlap
-/// at a closed endpoint into an apparent pass.
 fn order(a: Decimal, b: Decimal) -> Result<std::cmp::Ordering, String> {
     let scale = a.scale.max(b.scale);
     let units = |n: Decimal| n.rescale(scale).map(|v| v.mantissa)
@@ -408,7 +400,6 @@ impl Comparison {
         )
     }
 }
-/// Every discrepancy remains visible, including historical comparisons.
 pub fn report(s: &Session, id: &str) -> Result<String, String> {
     let (claim, k) = open(s, id)?;
     let mut rows = vec![claim.text()];

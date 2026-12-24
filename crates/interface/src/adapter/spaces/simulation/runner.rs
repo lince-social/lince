@@ -1,4 +1,3 @@
-//! Executes simulations against isolated Cells and their retained evidence.
 use std::path::{Path, PathBuf};
 
 use simulation::{

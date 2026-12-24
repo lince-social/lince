@@ -1,5 +1,3 @@
-//! Compare static extension metadata with the handler before publishing it.
-//! No registry lock crosses an await. A dropped lease wins a racing publish.
 use super::{Intent, Lease, Owner, Registry};
 use async_trait::async_trait;
 use nucleus::geist::extension::{Declaration,Kind};
@@ -84,8 +82,6 @@ async fn prepare(owner: Arc<dyn Owner>, declaration: Declaration) -> Result<Regi
 }
 
 impl Registry {
-    /// New providers should use this method. Older native providers remain
-    /// callable through attach and can be classified by the local operator.
     pub async fn attach_declared(
         &self, declaration: Declaration, owner: Arc<dyn Owner>,
     ) -> Result<Lease, String> {
@@ -118,8 +114,6 @@ impl Registry {
             .ok_or_else(|| "Extension attachment changed".into())
     }
 
-    /// Withdrawal retires the handler too. It never re-enables the original
-    /// unclassified callback. The native provider must explicitly reattach.
     pub fn withdraw_declaration(&self, name: &str, instance: &str) -> Result<(), String> {
         let mut owners = self.owners.write().unwrap_or_else(|p| p.into_inner());
         if !owners.get(name).is_some_and(|a| a.instance == instance && a.declaration.is_some()) {

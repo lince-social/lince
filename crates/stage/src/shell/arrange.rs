@@ -1,29 +1,18 @@
-//! Card placements by plain arithmetic (design: `05y` §2–§4, the cards of `lince_wire::cards`).
-//!
-//! The Stage owns the placements of an owner's cards and computes their targets from the owner's
-//! arrangement plus each row's order, group and natural size; Content never sends positions. A
-//! card that grows makes its line taller and the cards below slide.
-
 use lince_wire::{Arrangement, NO_GROUP, cards::groups};
 
-/// One card as the arrangement sees it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Card {
     pub order: u32,
     pub group: [u32; 2],
-    /// Natural size, logical px.
     pub size: [f32; 2],
 }
 
-/// Where a card goes: the centre of its box in the owner's space, and the box's size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slot {
     pub centre: [f32; 2],
     pub size: [f32; 2],
 }
 
-/// The targets of `cards` under `arrangement`, in the cards' input order. `Graph` places
-/// nothing (Dynamics does): every card keeps `None`.
 pub fn arrange(arrangement: &Arrangement, cards: &[Card]) -> Vec<Option<Slot>> {
     match arrangement {
         Arrangement::Container(_) | Arrangement::Plane { .. } => vec![None; cards.len()],
@@ -107,10 +96,6 @@ pub fn arrange(arrangement: &Arrangement, cards: &[Card]) -> Vec<Option<Slot>> {
     }
 }
 
-/// Where the cards of a graph arrangement start, before Dynamics moves them: a sunflower
-/// (golden-angle) spiral around `centre`, card `k` at radius ∝ √k, so `n` cards cover a disc
-/// about `spread` times the area of their boxes with their clearance, evenly and without
-/// overlap at the start. Deterministic: the same batch starts the same way.
 pub fn graph_seeds(centre: [f64; 2], sizes: &[[f32; 2]], clearance: f64) -> Vec<[f64; 2]> {
     const GOLDEN: f64 = 2.399_963_229_728_653;
     const SPREAD: f64 = 3.0;
@@ -130,7 +115,6 @@ pub fn graph_seeds(centre: [f64; 2], sizes: &[[f32; 2]], clearance: f64) -> Vec<
         .collect()
 }
 
-/// The group index along one axis: `NO_GROUP` (and anything past the titles) is the first band.
 fn group_of(g: u32, n: usize) -> usize {
     if g == NO_GROUP || g as usize >= n.max(1) {
         0
@@ -139,8 +123,6 @@ fn group_of(g: u32, n: usize) -> usize {
     }
 }
 
-/// Rows of `cols` cards in the order of `idx`, from `origin` (top-left); each line as tall as
-/// its tallest card, clamped to `[min_h, max_h]`. Returns slots indexed like `idx`.
 #[allow(
     clippy::too_many_arguments,
     reason = "the grid's parameters, as the arrangement names them"
@@ -176,10 +158,6 @@ fn grid(
     out
 }
 
-/// Offsets from the centre for gathering elements of these sizes (world units) around a point:
-/// slots of a square grid spaced at the largest side plus 24, nearest the centre first (ties by
-/// row, then column), taken in order, the whole arrangement centred on its bounding box
-/// (`CameraOp::BringHere`, parity CC20–CC21).
 pub fn gather_offsets(sizes: &[[f64; 2]]) -> Vec<[f64; 2]> {
     if sizes.is_empty() {
         return Vec::new();
@@ -210,37 +188,23 @@ pub fn gather_offsets(sizes: &[[f64; 2]]) -> Vec<[f64; 2]> {
     pos
 }
 
-/// One card of an anchored arrangement (`Arrangement::Anchored`): its point and its size, in the
-/// owner's space, and its side — the unit direction from its point to the card (`None`: away from
-/// the owner's centre).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AnchoredCard {
     pub at: [f32; 2],
     pub size: [f32; 2],
     pub side: Option<[f32; 2]>,
-    /// Where a settled card has been carried by its anchor. Keep that place when it is clear.
     pub carried: Option<[f32; 2]>,
 }
 
-/// The owner's disc and the distances of an anchored arrangement, in the owner's space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AnchoredRule {
     pub centre: [f32; 2],
     pub radius: f32,
-    /// Least distance between a card's box and the disc.
     pub clearance: f32,
-    /// Distance from a card's point to the card, along its side.
     pub reach: f32,
-    /// Least distance between two cards.
     pub gap: f32,
 }
 
-/// The centres of anchored cards, in their input order. Start at each card's carried centre or
-/// `reach` from its point on its chosen side. Push it away from the owner's centre until its box
-/// is `clearance` beyond the disc. In order, a card that comes
-/// within `gap` of one placed before it steps away along the axis of least overlap, and one that
-/// finds no place in 32 steps takes the first free place on a spiral around it. The same input
-/// gives the same places. O(n²) box tests for n cards (a few dozen).
 pub fn anchored(rule: &AnchoredRule, cards: &[AnchoredCard]) -> Vec<[f32; 2]> {
     let norm = |v: [f32; 2]| {
         let l = (v[0] * v[0] + v[1] * v[1]).sqrt();
@@ -344,7 +308,6 @@ mod anchored_tests {
             || (a.0[1] - b.0[1]).abs() >= (a.1[1] + b.1[1]) * 0.5 + gap - 0.01
     }
 
-    /// The least distance from the disc's centre to the box.
     fn from_disc(c: [f32; 2], size: [f32; 2]) -> f32 {
         let d = [c[0] - RULE.centre[0], c[1] - RULE.centre[1]];
         let near = [

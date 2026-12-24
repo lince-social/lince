@@ -1,5 +1,3 @@
-//! A stable, local stdio pairing. Each accepted stream gets a new native
-//! session, so snapshots and retry receipts never cross client launches.
 use engine::Engine;
 use fiote::{config::Secret, tools::Registry};
 use rmcp::{
@@ -44,7 +42,6 @@ fn socket(id: &str) -> Result<PathBuf, String> {
         .join(format!("{id}.sock")))
 }
 
-/// Metadata only. Never retain arguments, clipboard contents or tool output.
 #[derive(Default)]
 pub struct Activity {
     connections: AtomicUsize,
@@ -153,7 +150,6 @@ impl Endpoint {
     }
 }
 
-/// Dropping a listener revokes all its authenticated sessions.
 pub struct Listener {
     path: PathBuf,
     closed: CancellationToken,

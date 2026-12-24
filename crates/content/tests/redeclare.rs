@@ -1,6 +1,3 @@
-//! An element closed and its id declared again (the item action bar's recycled id), through the
-//! stage double.
-
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::rows::NodeKind;
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
@@ -38,12 +35,6 @@ fn panel() -> Visual {
     }
 }
 
-/// An element closed as a popup closes (`World::remove_item` with no Stage removal: the Stage
-/// keeps its placement) and its id declared again: the Stage holds the new element's chunks and
-/// inner nodes only, and every range and slot of the closed one comes back. Before, Content forgot
-/// the closed element's chunks without removing them, so the item action bar opened again after a
-/// theme change drew its old chunks over the new ones, with styles and icon pictures that had gone
-/// since (29 November).
 #[test]
 fn an_element_declared_again_after_it_closed_draws_only_its_new_chunks() {
     use lince_content::world::{Builder, DeclareAt};

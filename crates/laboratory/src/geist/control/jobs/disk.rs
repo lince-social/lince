@@ -1,6 +1,3 @@
-//! Immutable source data, two generations of checkpoints and small progress
-//! events. The only visible decision is replacement of the head. A crash
-//! before that point leaves an unreferenced checkpoint, never a partial one.
 use super::{
     Digest, Lifetime, Method, Project, Queue, Status, Value, forecast::journal::Recording, json, ppo,
 };
@@ -41,8 +38,6 @@ pub(super) struct Head {
 }
 
 impl Head {
-    /// Prevent identical jobs sharing a provider's idempotency key. The
-    /// provider never receives a direct checksum of a withheld dataset.
     pub fn service_id(&self) -> Result<Digest, String> {
         fingerprint(&("geist/training/1", &self.id, self.source), 1024).map(|p| p.0)
     }
@@ -165,9 +160,6 @@ fn unpack<T: serde::de::DeserializeOwned>(file: File, hash: Digest) -> Result<T,
 }
 
 impl Queue {
-    /// A local optimizer continuation has no provider cursor or job-specific
-    /// capability. Hard-link only immutable objects on this private volume.
-    /// Advancing or deleting either branch leaves the other independent.
     pub(super) fn branch(&self, parent: &Job, mut head: Head) -> Result<Value, String> {
         let id = new_id()?;
         let checkpoint = head.checkpoint.ok_or("No committed block to fork")?;

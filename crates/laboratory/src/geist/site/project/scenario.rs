@@ -1,6 +1,3 @@
-//! Rebind an editable experiment to a particular design. A predicted
-//! observation can inform the scorer but never becomes a measured height,
-//! stock balance or edit. Only explicitly granted actor commands can be kept.
 use super::{Digest, Field, Geometry, World, digest};
 use crate::geist::{
     control::{Command, Feature},
@@ -20,11 +17,7 @@ pub enum SiteProgram {
 #[serde(deny_unknown_fields)]
 pub struct SiteExperiment {
     pub program: SiteProgram,
-    /// Bind by reading name regardless of channel order. Unbound readings
-    /// remain authored environmental state in the experiment.
     pub fields: Vec<Field>,
-    /// For each writable field, the experiment's absolute action channel.
-    /// A command with no entry remains private to the simulated environment.
     #[serde(default)]
     pub controls: BTreeMap<String, String>,
     pub select: Option<Digest>,

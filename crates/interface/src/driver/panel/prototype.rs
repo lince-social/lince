@@ -1,5 +1,3 @@
-//! Explicit contact selection for the Laboratory's in-memory prototype fixture.
-//! All edits preview and commit through the same ECAD API as the text bench.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

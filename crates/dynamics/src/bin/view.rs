@@ -1,22 +1,3 @@
-//! The relation view as the Stage drives it (`crates/stage/src/stage/cards.rs`, `spawn_bodies`
-//! and `card_natural_size`), on the real thread in real time.
-//!
-//! The owner's Area with the graph layout (its own cards, unlimited reach); its cards seeded on
-//! the Stage's sunflower spiral and settled in a batch (`SpawnMode::AfterPhysics`); the links;
-//! then each card's natural size arriving at a random moment within a window, one `Resize` per
-//! card. Snapshots are read every 1/60 s, as a compositor would. Measures when the cards appear
-//! (`Placed`), the last layout restart, when the view comes to rest (the settled snapshot), the
-//! frames with motion, and the thread's steps.
-//!
-//! `--varied`: each card its own natural size (240–360 × 80–240, as the product's cards), the
-//! seeds from their mean area as the Stage's `graph_seeds` takes them; with `--cards 112` and
-//! `--drag 4`, the Program's cards run (`crates/interface/src/window.rs`).
-//!
-//! Usage (built with `--features measure`): `dynamics-view [--cards N] [--links M] [--varied] [--ticks K] [--resize-window S | --no-resize |
-//! --open] [--drag S [--drop]] [--no-prelayout] [--pre-iterations I] [--pre-coarse W] [--max S]
-//! [--world-only [--converge] [--diag] [--global-heat]] [--json]`
-//! With `LINCE_DYNAMICS_TRACE=1` the thread prints its trace (heat, restarts by cause, commands).
-
 use lince_dynamics::{
     AreaSpec, BodyKind, BodySpec, Config, DynCmd, DynEvent, GraphLayout, Outbox, Pose, Reach,
     Tuning, World, WorldCmd, WorldSettings, local_links, spawn,
@@ -44,8 +25,6 @@ fn arg(name: &str) -> Option<String> {
     std::env::args().skip_while(|a| a != name).nth(1)
 }
 
-/// The Stage's seeds (`lince_stage::shell::arrange::graph_seeds`): a golden-angle spiral, each
-/// card owning three times the mean box with clearance.
 fn seeds(sizes: &[[f64; 2]], clearance: f64) -> Vec<[f64; 2]> {
     const GOLDEN: f64 = 2.399_963_229_728_653;
     let n = sizes.len();
@@ -64,7 +43,6 @@ fn seeds(sizes: &[[f64; 2]], clearance: f64) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// Pairs of cards whose colliders overlap beyond `slop`: count, deepest, mean (shallower axis).
 fn overlaps(w: &World, all: &[(u32, Pose, lince_dynamics::Vel)], slop: f64) -> (usize, f64, f64) {
     let half: Vec<[f64; 2]> = all
         .iter()
@@ -86,8 +64,6 @@ fn overlaps(w: &World, all: &[(u32, Pose, lince_dynamics::Vel)], slop: f64) -> (
     (count, max, if count > 0 { sum / count as f64 } else { 0.0 })
 }
 
-/// `--world-only`: the same sequence on a `World` directly, stepped as fast as it goes, with a
-/// line every second of simulated time: heat, awake bodies, the fastest, contacts, overlaps.
 fn world_only(
     cards: u32,
     ticks: u32,
@@ -436,13 +412,8 @@ fn world_only(
     }
 }
 
-/// `--diag`'s memory: per overlapping pair, its last steps as (step, overlap x, overlap y,
-/// relative speed).
 type History = std::collections::HashMap<(u32, u32), Vec<(u64, f64, f64, f64)>>;
 
-/// One step of `--diag`: every pair of overlapping colliders (sweep along x), its overlap along
-/// x and y kept for the last 40 steps; a pair passing 30 units deep for the first time is printed
-/// with that history and both cards' state.
 fn diagnose(
     w: &World,
     all: &[(u32, Pose, lince_dynamics::Vel)],
@@ -515,7 +486,6 @@ fn diagnose(
     hist.retain(|k, _| seen_now.contains(k));
 }
 
-/// The CPU time of this process's thread named `name`, seconds (user + system, from the kernel).
 fn thread_cpu_s(name: &str) -> Option<f64> {
     let tick = 100.0;
     for e in std::fs::read_dir("/proc/self/task").ok()?.flatten() {

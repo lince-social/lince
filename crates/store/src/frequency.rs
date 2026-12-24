@@ -1,5 +1,3 @@
-//! Simple Frequency declarations and lookups for recurrence and query callers.
-
 use std::{
     fmt::{self, Debug, Formatter},
     iter::once,
@@ -26,38 +24,24 @@ use crate::{
 
 const MILLIS_PER_DAY: u64 = 86_400_000;
 
-/// The simple cadence view of a stored Frequency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frequency {
-    /// Record identity.
     pub uid: String,
-    /// Record name used by simple recurrence references.
     pub slug: String,
-    /// Purpose from the selected definition revision.
     pub head: String,
-    /// Repeating step in the selected cadence.
     pub every: CadenceStep,
-    /// Selected cadence and its calendar constraints.
     pub cadence: Cadence,
-    /// Anchor instant in RFC 3339 form.
     pub anchor_at: String,
-    /// Person who owns the Frequency, when recorded.
     pub actor_uid: Option<String>,
-    /// Creation time of the Frequency.
     pub created_at: String,
-    /// Last update time of the Frequency.
     pub updated_at: String,
 }
 
 impl Frequency {
-    /// Returns an owned copy of the cadence.
     pub fn cadence(&self) -> Cadence {
         self.cadence.clone()
     }
 
-    /// Returns the stored anchor in UTC.
-    /// # Errors
-    /// Returns an error if the anchor is not valid RFC 3339.
     pub fn anchor(&self) -> Result<DateTime<Utc>, StoreError> {
         DateTime::parse_from_rfc3339(&self.anchor_at)
             .map(|at| at.with_timezone(&Utc))
@@ -65,19 +49,12 @@ impl Frequency {
     }
 }
 
-/// Inputs for authoring a simple repeating Frequency.
 pub struct NewFrequency<'a> {
-    /// Name as entered, optionally prefixed with an at sign.
     pub slug: &'a str,
-    /// Purpose, with the input name used when this is blank.
     pub head: &'a str,
-    /// Repeating time step.
     pub every: CadenceStep,
-    /// Instant from which the cadence is derived.
     pub anchor_at: DateTime<Utc>,
-    /// Identity used to recognize a retry.
     pub request_id: &'a str,
-    /// Optional author and owner.
     pub actor_uid: Option<&'a str>,
 }
 
@@ -90,9 +67,6 @@ impl Debug for NewFrequency<'_> {
     }
 }
 
-/// Creates a simple Frequency or returns its matching replay.
-/// # Errors
-/// Returns an error for invalid input, a conflicting declaration, or a failed write or reread.
 pub async fn create(
     pool: &SqlitePool,
     new: NewFrequency<'_>,
@@ -133,9 +107,6 @@ pub async fn create(
         .ok_or(StoreError::RowNotFound)
 }
 
-/// Reads a live Frequency, preferring its active definition and activation.
-/// # Errors
-/// Returns an error if the selected schedule or referenced evidence cannot be read or represented.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<Frequency>, StoreError> {
     let Some(handle) = frequencies::get_handle(pool, uid).await? else {
         return Ok(None);
@@ -200,9 +171,6 @@ pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<Frequency>, Stor
     }))
 }
 
-/// Resolves a live Frequency by trimmed name or Record identity.
-/// # Errors
-/// Returns an error if resolving the name or reading the selected Frequency fails.
 pub async fn resolve(pool: &SqlitePool, name: &str) -> Result<Option<Frequency>, StoreError> {
     let name = name.trim().trim_start_matches('@');
     let uid: Option<String> = query_scalar("SELECT k.record_uid FROM karma_frequency k JOIN record r ON r.uid = k.record_uid WHERE (r.slug = ? OR r.uid = ?) AND r.deleted_at IS NULL")
@@ -213,9 +181,6 @@ pub async fn resolve(pool: &SqlitePool, name: &str) -> Result<Option<Frequency>,
     }
 }
 
-/// Lists Frequencies in Record name and identity order.
-/// # Errors
-/// Returns an error if the listing or any still-live Frequency cannot be read.
 pub async fn all(pool: &SqlitePool) -> Result<Vec<Frequency>, StoreError> {
     let handles = frequencies::list_handles(pool).await?;
     let mut result = Vec::with_capacity(handles.len());
@@ -227,9 +192,6 @@ pub async fn all(pool: &SqlitePool) -> Result<Vec<Frequency>, StoreError> {
     Ok(result)
 }
 
-/// Soft-deletes an unreferenced Frequency and clears its active schedule.
-/// # Errors
-/// Returns an error if the Frequency is missing or in use, or if checking or writing fails.
 pub async fn delete(pool: &SqlitePool, uid: &str) -> Result<(), StoreError> {
     let frequency = get(pool, uid).await?.ok_or(StoreError::RowNotFound)?;
     let bound: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM karma_rule_frequency WHERE frequency_uid = ? UNION ALL SELECT 1 FROM karma_signal_frequency WHERE frequency_uid = ?)")

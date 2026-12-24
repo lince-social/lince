@@ -1,5 +1,3 @@
-//! The [`Reader`] façade over the PDF and EPUB backends.
-
 use std::{
     fmt,
     fs::File,
@@ -35,10 +33,8 @@ pub(crate) enum Content {
     Epub(Box<Epub>),
 }
 
-/// Stateful PDF and EPUB document reader with section layout and tile rendering.
 pub struct Reader {
     pub(crate) content: Content,
-    /// Metadata for the opened document.
     pub info: Info,
 }
 
@@ -80,14 +76,6 @@ impl Reader {
         }
     }
 
-    /// Opens a PDF or EPUB from a [`Resource`] using range-backed reading when supported.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the resource cannot be opened or read, does not
-    /// start with a PDF or ZIP signature, exceeds [`MAX_FILE_BYTES`] during
-    /// buffered fallback, fails content-hash verification, or is not a valid
-    /// supported PDF or EPUB.
     pub fn open_resource(library: Library, resource: &Resource) -> Result<Self> {
         let mut source = RangeReader::open(library.clone(), resource)?;
         let mut magic = [0; 4];
@@ -135,13 +123,6 @@ impl Reader {
         Self::from_bytes(bytes, &resource.title)
     }
 
-    /// Opens a local PDF or EPUB file from disk.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if `path` is not a regular file, cannot be read,
-    /// exceeds [`MAX_FILE_BYTES`] during buffered loading, or is not a valid
-    /// PDF or EPUB.
     pub fn open(path: &Path) -> Result<Self> {
         let mut file = File::open(path).map_err(|error| error.to_string())?;
         let metadata = file.metadata().map_err(|error| error.to_string())?;
@@ -177,12 +158,6 @@ impl Reader {
         Self::from_bytes(bytes, &title)
     }
 
-    /// Opens an in-memory PDF or EPUB byte buffer with the given display `title`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if `bytes` exceeds [`MAX_FILE_BYTES`], does not begin
-    /// with a PDF or ZIP signature, or fails format validation.
     pub fn from_bytes(bytes: Vec<u8>, title: &str) -> Result<Self> {
         if u64::try_from(bytes.len()).map_or(true, |len| len > MAX_FILE_BYTES) {
             return Err(file_too_large());
@@ -198,12 +173,6 @@ impl Reader {
         }
     }
 
-    /// Resolves a [`Locator`] to a [`Position`] by laying out the target section at `width`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if `locator` is invalid, references a missing chapter,
-    /// page range, or passage, or if section layout fails.
     pub fn locate(&mut self, locator: &Locator, width: u32) -> Result<Position> {
         self.locate_with_layout(locator, width)
             .map(|(position, _)| position)
@@ -252,12 +221,6 @@ impl Reader {
         Ok((position, layout))
     }
 
-    /// Reads raw bytes for an embedded EPUB resource identified by `href`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the opened document is a PDF or if the resource
-    /// cannot be read from the EPUB archive.
     pub fn resource_bytes(&self, href: &str) -> Result<Vec<u8>> {
         match &self.content {
             Content::Epub(epub) => epub.resource(href),
@@ -267,16 +230,6 @@ impl Reader {
         }
     }
 
-    /// Renders a visual excerpt for `locator` at `width`, optionally cropped to its region.
-    ///
-    /// An image excerpt is cropped with [`Tile::crop`]. A section excerpt
-    /// starts at the located row, and its region's left edge, width, and
-    /// height round down to whole pixels.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the referenced image, chapter, page, or region is
-    /// invalid, cannot be decoded, or fails to render.
     pub fn excerpt(&mut self, locator: &Locator, width: u32) -> Result<Tile> {
         if !locator.image.is_empty() {
             let tile = self.image(&locator.image, width)?;
@@ -336,12 +289,6 @@ impl Reader {
         })
     }
 
-    /// Computes or retrieves the pixel [`Layout`] for `section` at `width`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if `section` is out of range, `width` is outside
-    /// `128..=MAX_WIDTH`, or the backend cannot lay out the section.
     pub fn layout(&mut self, section: usize, width: u32) -> Result<Layout> {
         let Some(href) = self
             .info
@@ -358,12 +305,6 @@ impl Reader {
         }
     }
 
-    /// Renders vertical tile `index` for `section` at `width`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if laying out `section` fails, `index` falls past the
-    /// end of the section, or rendering the tile fails.
     pub fn tile(&mut self, section: usize, width: u32, index: u32) -> Result<Tile> {
         let layout = self.layout(section, width)?;
         let top = index
@@ -374,7 +315,6 @@ impl Reader {
         self.render(section, layout, top, height)
     }
 
-    /// Renders rows `top..top + height` of a section that was just laid out.
     fn render(&mut self, section: usize, layout: Layout, top: u32, height: u32) -> Result<Tile> {
         match &mut self.content {
             Content::Pdf(pdf) => pdf.tile(section, layout, top, height),

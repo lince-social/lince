@@ -1,25 +1,3 @@
-//! Content time per event for the Record components (`05ah` step 6), on the stage double: no GPU,
-//! Content's time only (its handlers, turns and deferred units; the double's own work is
-//! excluded). Each event is repeated; the median and the spread (max − min of the run's samples)
-//! are printed, with the most computations one event ran.
-//!
-//! The full Record view (`05ai` §6): building the card when its Record arrives; a key typed in the
-//! title (its text session); a remote change of the title; a one-line property's edit (an overlay
-//! and one field write); opening and closing the accordion; a view whose body has 2,000 blocks
-//! opened in "Pretty" (the blocks cut on a worker, only those near the view laid out); a key typed
-//! in that body's editor in "Side by side" (the body cut again around the edit in the same turn).
-//! Under the stage double jobs run inline, so the first cut of the long body into blocks — a
-//! worker's in the program — is timed alone as well, and each open's steps are listed.
-//!
-//! The Extension Editor (RX): the editor built; its schema form opened; a key typed in a field's
-//! name; a choice added; the schema saved.
-//!
-//! The Record Castle (RC, `05k`): the form built; a key typed in Title (its matches' query issued
-//! again); 100 matches arriving; Down moving the highlight; "Create" sent; the created Record shown
-//! in place of the form.
-//!
-//! `cargo run -p lince-records --profile fast --features measure --example measure`
-
 #[path = "../tests/common/mod.rs"]
 mod common;
 
@@ -64,7 +42,6 @@ fn open(d: &mut StageDouble, r: &Records) {
     d.attach();
 }
 
-/// Runs the queued work and returns (Content µs, computations).
 fn timed(d: &mut StageDouble) -> (f64, u64) {
     let (c0, r0) = (d.content_ns, d.c.w.rt.stats.runs);
     d.pump();
@@ -364,7 +341,6 @@ fn record_view() {
 
 const FIND: u32 = 41;
 
-/// A castle with its form open; the keyboard stays in it.
 fn castle_open(d: &mut StageDouble, r: &Records) {
     d.w().add_item(
         1,
@@ -380,7 +356,6 @@ fn castle_open(d: &mut StageDouble, r: &Records) {
     d.focus = Some(1);
 }
 
-/// Runs the queued work, placing popups as the Stage does, and returns (Content µs, computations).
 fn timed_popups(d: &mut StageDouble) -> (f64, u64) {
     let (c0, r0) = (d.content_ns, d.c.w.rt.stats.runs);
     pump_popups(d, 1);
@@ -510,9 +485,6 @@ fn castle() {
     );
 }
 
-/// The Extension Editor and its schema form (RX): the editor built; "New schema" opening the
-/// form; a key typed in "Field name" (the field's button follows it); "Add choice"; "Save schema"
-/// (the draft checked and sent whole).
 fn extensions() {
     let (mut build, mut open, mut keys, mut adds, mut saves) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());

@@ -1,21 +1,3 @@
-//! "Share pointers", in the Scene document inspector (stage 015's laboratory showcase): the
-//! bracket assembly hosted for an identified editor and a restricted visitor, each of whom may
-//! opt in to show the other where they point or stand.
-//!
-//! The editor shares a pointer in Bracket assembly 1's frame, selecting it; the visitor an
-//! avatar where its own view stands. Each sees the other from its own view: the visitor moves
-//! its view into Bracket assembly 2's frame and only what it sees changes; when the editor moves
-//! Bracket assembly 1, the pointer posed in its frame moves with it. The pointer can move for
-//! ten seconds over a link that drops one datagram in a hundred, and the visitor's view of it
-//! stays continuous. The editor can stop sharing; the visitor can disconnect (its avatar leaves
-//! the editor's view at once, the scene keeps its state) and reconnect, or end without a
-//! goodbye (its avatar is gone within the four-second lease).
-//!
-//! Presence is never part of the document: it travels as datagrams of under 64 bytes beside the
-//! hosted document's reliable stream, on the laboratory's own presence clock. It shows in the
-//! Showoff only, as the inspector's other laboratory controls. What it shows is the Program's
-//! ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -54,8 +36,6 @@ pub const NOT_CONNECTED: &str = "The visitor is not connected. Reconnect it firs
 pub const ALREADY_CONNECTED: &str = "The visitor is connected.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// "The editor's pointer moved for ten seconds and the visitor saw continuous motion: {n}
-/// samples, {d} dropped, at most {mm} mm a frame." (or "a jump" when it did not).
 pub fn glided(samples: u64, dropped: u64, largest_mm: f64, continuous: bool) -> String {
     format!(
         "The editor's pointer moved for ten seconds and the visitor saw {}: {samples} samples, {dropped} dropped, at most {largest_mm:.1} mm a frame.",
@@ -67,8 +47,6 @@ pub fn glided(samples: u64, dropped: u64, largest_mm: f64, continuous: bool) -> 
     )
 }
 
-/// "The visitor disconnected: its avatar left the editor's view. The scene kept {n} entries and
-/// revision {r}; presence made no edit."
 pub fn disconnected(entries: u64, revision: &str) -> String {
     format!(
         "The visitor disconnected: its avatar left the editor's view. The scene kept {entries} {} and revision {revision}; presence made no edit.",
@@ -76,8 +54,6 @@ pub fn disconnected(entries: u64, revision: &str) -> String {
     )
 }
 
-/// "The visitor ended without a goodbye: its avatar left the editor's view after {s} s, within
-/// the four-second lease." (or "past the lease").
 pub fn ended(ms: u64) -> String {
     format!(
         "The visitor ended without a goodbye: its avatar left the editor's view after {:.1} s, {} the four-second lease.",
@@ -86,55 +62,40 @@ pub fn ended(ms: u64) -> String {
     )
 }
 
-/// What one participant shares.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Shared {
-    /// "pointer" or "avatar".
     pub what: &'static str,
-    /// "Bracket assembly 1's frame", "the root frame".
     pub frame: Arc<str>,
-    /// Metres in that frame, "0.1, 0, 0.05".
     pub at: Arc<str>,
-    /// The placement it selects, by name.
     pub selects: Option<Arc<str>>,
-    /// Its last sample: sequence number and bytes on the wire.
     pub seq: u16,
     pub bytes: usize,
 }
 
-/// Another participant as one participant sees it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Apparent {
-    /// "editor", "visitor".
     pub who: &'static str,
     pub what: &'static str,
-    /// Metres along the viewer's eye axes, "0.1, 2, -0.95".
     pub at: Arc<str>,
     pub selects: Option<Arc<str>>,
 }
 
-/// One participant, as the section shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Participant {
     pub connected: bool,
     pub shared: Option<Shared>,
-    /// Where its own view stands: "the root frame at 0, -2, 1 m".
     pub eye: Arc<str>,
     pub sees: Vec<Apparent>,
 }
 
-/// The host, as the section shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Host {
     pub entries: u64,
     pub sessions: usize,
-    /// Sessions sharing a presence.
     pub sharing: usize,
-    /// Twelve digits of the store's revision.
     pub revision: Arc<str>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub host: Option<Host>,
@@ -142,8 +103,8 @@ pub struct View {
     pub visitor: Option<Participant>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -151,24 +112,27 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// Hosts a new store of the bracket assembly; the editor and a visitor join.
+    #[schemars(
+        description = "Hosts a new store of the bracket assembly; the editor and a visitor join."
+    )]
     Host,
     EditorShare,
     EditorStop,
-    /// The editor moves Bracket assembly 1 on the reliable stream.
+    #[schemars(description = "The editor moves Bracket assembly 1 on the reliable stream.")]
     EditorMove,
-    /// The editor's pointer moves for ten seconds of the presence clock over a lossy link.
+    #[schemars(
+        description = "The editor's pointer moves for ten seconds of the presence clock over a lossy link."
+    )]
     Glide,
     VisitorShare,
-    /// The visitor's own view moves into Bracket assembly 2's frame.
+    #[schemars(description = "The visitor's own view moves into Bracket assembly 2's frame.")]
     VisitorView,
     Disconnect,
     Reconnect,
-    /// The visitor's process ends: it says nothing more, not even goodbye.
+    #[schemars(description = "The visitor's process ends: it says nothing more, not even goodbye.")]
     End,
 }
 
-/// "Presence host: {n} entries · {k} sessions · {p} sharing · revision {r}"
 pub fn host_line(h: &Host) -> String {
     format!(
         "Presence host: {} {} · {} {} · {} sharing · revision {}",
@@ -185,8 +149,6 @@ pub fn host_line(h: &Host) -> String {
     )
 }
 
-/// "{Who} shares a {what} in {frame} at {at} m · selects {s} · sample {n}: {b} bytes", or
-/// "{Who} shares nothing", with " · disconnected" without a session.
 pub fn shared_line(who: &str, p: &Participant) -> String {
     let gone = if p.connected { "" } else { " · disconnected" };
     match &p.shared {
@@ -206,12 +168,10 @@ pub fn shared_line(who: &str, p: &Participant) -> String {
     }
 }
 
-/// "{Who}'s view: {eye}"
 pub fn eye_line(who: &str, p: &Participant) -> String {
     format!("{who}'s view: {}", p.eye)
 }
 
-/// "{Viewer} sees the {who}'s {what} at {at} m from its eye · selecting {s}"
 pub fn seen_line(viewer: &str, a: &Apparent) -> String {
     format!(
         "{viewer} sees the {}'s {} at {} m from its eye{}",
@@ -224,7 +184,6 @@ pub fn seen_line(viewer: &str, a: &Apparent) -> String {
     )
 }
 
-/// "{Viewer} sees no one else"
 pub fn alone_line(viewer: &str) -> String {
     format!("{viewer} sees no one else")
 }
@@ -240,7 +199,6 @@ fn participant(w: &mut World, page: NodeIdx, who: &str, p: &Participant) {
     }
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

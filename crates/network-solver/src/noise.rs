@@ -1,10 +1,7 @@
-//! Classical one-sided open-circuit voltage noise at thermal equilibrium.
 use crate::{Error, Group, Model, Node};
 pub const METHOD: &str = "johnson-rc/1";
-/// The method of [`Group::network_noise`].
 pub const NETWORK_METHOD: &str = "nyquist-network/1";
 const BOLTZMANN: f64 = 1.380649e-23;
-/// The temperatures, kelvin, a noise computation accepts.
 pub const KELVIN: std::ops::RangeInclusive<f64> = 1.0..=2000.;
 
 pub struct ThermalNoise {
@@ -42,11 +39,6 @@ impl Group {
     }
 }
 impl Group {
-    /// The one-sided open-circuit thermal noise density (V²/Hz) of `a` relative to `b` at `hz`:
-    /// 4kT·Re Z(f), with Z the impedance between them ([`Group::impedance`]). This is Nyquist's
-    /// theorem for a reciprocal passive network in thermal equilibrium at `kelvin`, every
-    /// independent source zeroed. A junction, a controlled source or a heat element is neither
-    /// passive nor reciprocal, so a group holding one is refused.
     pub fn network_noise(&self, a: Node, b: Node, kelvin: f64, hz: f64) -> Result<f64, Error> {
         if !KELVIN.contains(&kelvin) {
             return Err(Error::InvalidModel);

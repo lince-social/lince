@@ -1,5 +1,3 @@
-//! Observation-side coordinates, calibrated depth and multiview proposals.
-//! An observed subject, its editable proxy and each scenario override are distinct.
 use super::Digest;
 use lince_journal::model::observation::{Camera, Frame, Layer, MAX_FRAMES, MAX_PIXELS};
 use lince_scene::ids::SlotId;
@@ -35,7 +33,6 @@ pub struct GroundSurvey {
 }
 
 impl GroundSurvey {
-    /// Adopted ground-plane detections have a footprint. They confer no measured height.
     pub fn from_layer(layer: &Layer, camera: &Camera, origin: [f64; 3]) -> Result<Self, String> {
         let o = &layer.observed;
         if o.camera != camera.id
@@ -70,8 +67,6 @@ impl GroundSurvey {
     }
 }
 
-/// Exposure interval on the source clock. Offset and error come from clock
-/// synchronization, independently of the camera pose calibration.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Capture {
     pub digest: Digest,
@@ -114,8 +109,6 @@ impl Capture {
     }
 }
 
-/// One in flight and one waiting. Only the worker owns active raw frames.
-/// The host retains a ticket and discards completions under a previous grant.
 pub struct Windows {
     camera: String,
     pixels: usize,
@@ -156,7 +149,6 @@ impl Windows {
         self.active = None;
     }
 
-    /// Content identity covers framing and timing as well as every pixel.
     pub fn fingerprint(frames: &[Frame]) -> Digest {
         let mut h = blake3::Hasher::new();
         h.update(b"survey-window/1");
@@ -319,13 +311,10 @@ impl Registration {
     }
 }
 
-/// Calibrated rays, in the capture's local frame. Depth, when supplied, is
-/// along the optical axis. Class and pixel extent come from the detector.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct View {
     pub id: u64,
     pub centre: [f64; 3],
-    /// Unit right, down and forward vectors.
     pub axes: [[f64; 3]; 3],
     pub focal_px: f64,
     pub principal_px: [f64; 2],
@@ -338,7 +327,6 @@ pub struct Detection {
     pub pixel: [f64; 2],
     pub sigma_px: f64,
     pub depth: Option<f64>,
-    /// Visible samples. Height above base and apparent radius in pixels.
     pub profile: Vec<[f64; 2]>,
     pub crown_visible: bool,
     pub visible: bool,
@@ -380,8 +368,6 @@ fn validate_views(views: &[View]) -> Result<(), String> {
     Ok(())
 }
 
-/// Canonical bytes for the calibrated detections in a pinned survey. Validate
-/// first so an unbounded image collection cannot enter the serialization path.
 pub fn fingerprint_views(views: &[View]) -> Result<Digest, String> {
     validate_views(views)?;
     super::digest(&views)
@@ -459,9 +445,6 @@ fn triangulate(a: &View, d: &Detection, b: &View, e: &Detection) -> Option<Point
     (s > 0. && t > 0.).then_some((p + s * u + q + t * v) * 0.5)
 }
 
-/// Seed proposals from trusted depths, otherwise intersect rays. Reproject in
-/// every usable view. Each detection belongs to at most one subject. A tie is
-/// sent to review rather than guessed. Repeated views cannot increase stock.
 pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Reconstruction, String> {
     validate_views(views)?;
     let (fit, accuracy) = registration.fit()?;
@@ -703,8 +686,6 @@ pub struct Override {
     pub removed: bool,
 }
 
-/// Replacement, pick and collision use one record. Reverting it restores all three.
-/// Primitive IDs are stable source IDs, never transient GPU addresses.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Scenario {
     pin: Capture,
@@ -769,9 +750,6 @@ impl Scenario {
         self.replacements.values().filter(|r| !r.removed)
     }
 
-    /// Resolve every GPU key through the active cut's source membership, including
-    /// coarse fallback. A merged primitive with mixed eligibility requires finer
-    /// geometry. Refuse the frame atomically rather than hide a neighbouring tree.
     pub fn mask_frame<'a>(
         &self,
         pin: &Capture,

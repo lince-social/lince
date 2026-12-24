@@ -1,33 +1,14 @@
-//! An **independent reader** of a saved `.ailuros` archive, for the driver's `archive` step
-//! (Authoring, "Check the archive and the retained bench map with a reader the app does not use for
-//! its own save").
-//!
-//! The app writes and reads its archives through `lince-ailuros-package`, on the `zip` crate. This
-//! reader shares neither: it walks the ZIP structure itself from the end-of-central-directory
-//! record, reads every member's local header and bytes, checks each member's CRC-32 and sizes
-//! against both headers, and then checks the inventory (`manifest.json`) against the bytes: every
-//! member is declared exactly once, every declared file is present, and each SHA-256 matches. A
-//! member the writer stored compressed is refused by name, because the package writer stores every
-//! member and a reader that guessed at compression would be checking something else.
-//!
-//! Zip64 and multi-disk archives are refused: a project archive is far below their limits.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use sha2::{Digest, Sha256};
 
-/// The inventory's name at the archive's root.
 const MANIFEST: &str = "manifest.json";
-/// The bytes this reader looks back over for the end-of-central-directory record: its 22 bytes
-/// and the longest comment a ZIP may carry.
 const TAIL: usize = 22 + u16::MAX as usize;
 
-/// What an archive holds, read and checked.
 #[derive(Debug)]
 pub(crate) struct Read {
     pub(crate) project: String,
     pub(crate) revision: String,
-    /// Every member but the inventory, by its path.
     pub(crate) members: BTreeMap<String, Vec<u8>>,
 }
 
@@ -45,7 +26,6 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<u32, String> {
         .ok_or_else(|| format!("the archive ends inside a field at byte {at}"))
 }
 
-/// CRC-32 as ZIP defines it (reflected, polynomial 0xEDB88320), computed here bit by bit.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0u32;
     for &byte in bytes {
@@ -65,7 +45,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Reads and checks `bytes` as a `.ailuros` archive.
 pub(crate) fn read(bytes: &[u8]) -> Result<Read, String> {
     let start = bytes.len().saturating_sub(TAIL);
     let end = (start..=bytes.len().saturating_sub(22))
@@ -145,8 +124,6 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Read, String> {
     Ok(Read { project, revision, members })
 }
 
-/// Apply the same inventory checks to the members of an unpacked project
-/// before copying them into another installation.
 pub(super) fn inventory(members: &BTreeMap<String, Vec<u8>>) -> Result<(String, String), String> {
     let manifest = members
         .get(MANIFEST)
@@ -197,8 +174,6 @@ pub(super) fn inventory(members: &BTreeMap<String, Vec<u8>>) -> Result<(String, 
 mod tests {
     use super::*;
 
-    /// A stored ZIP of `members`, written here by hand so the test shares nothing with the app's
-    /// writer either.
     fn zipped(members: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = Vec::new();
         let mut central = Vec::new();

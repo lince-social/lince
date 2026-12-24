@@ -1,5 +1,3 @@
-//! Exercise the real Cell event dispatcher, exact Record update and saved
-//! Karma consequence independently of any presentation or audio device.
 #[path = "../../engine/tests/support/karma.rs"]
 mod karma;
 

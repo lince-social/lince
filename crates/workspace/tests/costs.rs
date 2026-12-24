@@ -1,6 +1,3 @@
-//! Step 6 of `05ah` for the workspace components: what one change computes is counted and kept under a
-//! bound, and does not grow with the data behind it.
-
 mod common;
 
 use common::Rig;
@@ -21,7 +18,6 @@ fn start(size: [f32; 2]) -> (Rig, Workspace, common::Seeded) {
     (rig, ws, items)
 }
 
-/// Computations `act` runs, from rest to rest.
 fn cost(rig: &mut Rig, act: impl FnOnce(&mut Rig)) -> u64 {
     rig.pump();
     let r0 = rig.d.c.w.rt.stats.runs;
@@ -30,7 +26,6 @@ fn cost(rig: &mut Rig, act: impl FnOnce(&mut Rig)) -> u64 {
     rig.d.c.w.rt.stats.runs - r0
 }
 
-/// One key typed into the palette over a catalogue of `n` Records, and one erased.
 fn palette_key(n: u64) -> (u64, u64) {
     let (mut rig, ws, items) = start([1280.0, 800.0]);
     ws.open_palette(rig.w(), items.palette);
@@ -59,7 +54,6 @@ fn palette_key(n: u64) -> (u64, u64) {
     (typed, erased)
 }
 
-/// Edit mode entered with the panel's rows kept, and left; a tab switched.
 fn edit_mode() -> (u64, u64, u64) {
     let (mut rig, ws, _) = start([1280.0, 800.0]);
     rig.click(Role::Button, toolbar::EDIT_OFF);
@@ -73,7 +67,6 @@ fn edit_mode() -> (u64, u64, u64) {
     (enter, leave, tab)
 }
 
-/// One key typed into the shortcut editor's search over `n` commands ("Command 1" to "Command 10").
 fn shortcut_search(n: usize) -> u64 {
     let (mut rig, ws, _) = start([1280.0, 1600.0]);
     let table: Vec<CommandDef> = (0..n)
@@ -97,7 +90,6 @@ fn shortcut_search(n: usize) -> u64 {
     })
 }
 
-/// The deletion dialog asked for and cancelled; a tooltip shown and hidden.
 fn dialogs() -> (u64, u64, u64, u64) {
     let (mut rig, ws, items) = start([1280.0, 800.0]);
     ws.request_delete(rig.w(), items.dialog, vec![900, 901]);

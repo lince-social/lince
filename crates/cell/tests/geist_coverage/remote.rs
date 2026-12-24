@@ -1,5 +1,3 @@
-//! Two synthetic Cells in one process. Forward the genuine encoded public
-//! request only to the paired Engine. No endpoint is opened on the host.
 use super::*;
 use nucleus::social::{self,PublicRequest};
 use nucleus::trust_analysis::{Condition,Filter,remote::Command as Remote};

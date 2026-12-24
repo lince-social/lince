@@ -1,9 +1,3 @@
-//! A source shown by the real Stage, on its null host: a GIF played by its media thread, its
-//! stream attached to an image slot an item's chunk names, the Stage and the media thread on
-//! one virtual clock. What the Stage latches at each moment is what the source's clock says
-//! should be on screen, with one composed frame per frame of the GIF and nothing while the item
-//! is off the output.
-
 use lince_av::{Event, Media, Options, Player, State};
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::headless::HeadlessOutput;
@@ -25,7 +19,6 @@ const MS: u64 = 1_000_000;
 const SLOT: u32 = slots::SURFACE;
 const BOX: [f32; 2] = [200.0, 120.0];
 
-/// A GIF of `frames` whole frames of 16 × 12, 100 ms each.
 fn make_gif(dir: &Path, frames: u16) -> PathBuf {
     let path = dir.join("clip.gif");
     let palette: Vec<u8> = (0..16u8)
@@ -47,7 +40,6 @@ struct Rig {
     player: Player,
     clock: Arc<VirtualClock>,
     events: Arc<Mutex<Vec<Event>>>,
-    /// Content's ends and its arena block, kept as long as the Stage runs.
     _ends: lince_wire::ContentEnds,
     _block: lince_wire::BlockGrant,
     dir: PathBuf,
@@ -68,8 +60,6 @@ impl Rig {
         self.probe().expect("the stream is attached")
     }
 
-    /// The clock moves on by `ms`, a millisecond at a time: each step the Stage handles what is
-    /// due, the media thread does what follows, and the Stage takes what it sent.
     fn pass(&mut self, ms: u64) {
         for _ in 0..ms {
             assert!(self.stage.step_clock(MS), "the Stage answers");

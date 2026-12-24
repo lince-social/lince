@@ -1,15 +1,3 @@
-//! Products per changed brick (FLD.T02): a render mesh and a collision product, extracted by
-//! Surface Nets with a one-sample halo.
-//!
-//! A brick owns the cells and the edges that start at its samples. A cell's vertex is a function
-//! of the cell's global coordinates and its eight corner samples alone, so two bricks that both
-//! use a cell on their border give it the same bits: borders have no cracks. An edge whose ends
-//! differ in sign gives one quad of the four cells around it, wound so that its front faces the
-//! outside (DECISIONS.md W-04: `(b − a) × (c − a)` points out).
-//!
-//! Collider swaps are queued per brick and taken at a physics step boundary
-//! ([`Products::take_swaps`]).
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -19,27 +7,19 @@ use crate::gpu::Vertex;
 use crate::math::Vec3;
 use crate::mesh::{MeshData, vertex};
 
-/// The clay colour of extracted meshes (linear RGBA).
 pub const COLOUR: [f32; 4] = [0.62, 0.42, 0.30, 1.0];
 
-/// Samples along a brick's side with its halo: one before and one after.
 const H: usize = SIDE + 2;
 
-/// What one brick gives.
 #[derive(Clone, Debug)]
 pub struct BrickProduct {
-    /// The render mesh, in the field's coordinates (metres).
     pub mesh: MeshData,
-    /// The global cell of each vertex: the same cell is the same vertex in every brick.
     pub cells: Vec<[i32; 3]>,
-    /// The collision product.
     pub collider: Arc<TriBvh>,
-    /// Which extraction made it.
     pub generation: u64,
 }
 
 impl BrickProduct {
-    /// Its triangles' positions.
     pub fn triangles(&self) -> impl Iterator<Item = [Vec3; 3]> + '_ {
         let p = |i: u32| Vec3::from_array(self.mesh.vertices[i as usize].pos);
         self.mesh
@@ -51,25 +31,19 @@ impl BrickProduct {
     }
 }
 
-/// A collider change for the physics thread: the brick's new collision product, or `None` when
-/// the brick has none any more.
 #[derive(Clone, Debug)]
 pub struct Swap {
     pub key: BrickKey,
     pub collider: Option<Arc<TriBvh>>,
 }
 
-/// What one update extracted.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Extraction {
-    /// Every brick extracted again, sorted.
     pub extracted: Vec<BrickKey>,
-    /// Bricks whose products went.
     pub removed: Vec<BrickKey>,
     pub elapsed: Duration,
 }
 
-/// A field's products, per brick.
 #[derive(Clone, Debug, Default)]
 pub struct Products {
     bricks: KeyMap<BrickProduct>,
@@ -82,8 +56,6 @@ impl Products {
         Products::default()
     }
 
-    /// Products made of bricks given (a simplified copy of another field's products, stage 033):
-    /// no collider swap is queued.
     pub fn from_bricks(bricks: KeyMap<BrickProduct>) -> Products {
         let generation = bricks.values().map(|b| b.generation).max().unwrap_or(0);
         Products {
@@ -93,7 +65,6 @@ impl Products {
         }
     }
 
-    /// The products held, by brick.
     pub fn bricks(&self) -> &KeyMap<BrickProduct> {
         &self.bricks
     }
@@ -102,7 +73,6 @@ impl Products {
         self.bricks.get(&key)
     }
 
-    /// Extracts again every brick the field marked, and queues their collider swaps.
     pub fn update(&mut self, field: &mut DistanceField) -> Extraction {
         let started = Instant::now();
         let keys = field.take_dirty();
@@ -144,8 +114,6 @@ impl Products {
         }
     }
 
-    /// Every product extracted afresh from `field` (a reopened field): the field's marks are
-    /// dropped, the products of bricks no longer held go.
     pub fn rebuild(&mut self, field: &mut DistanceField) -> Extraction {
         let started = Instant::now();
         let _ = field.take_dirty();
@@ -186,18 +154,14 @@ impl Products {
         }
     }
 
-    /// The collider swaps queued since the last call, for a physics step boundary (stage 032's
-    /// path): applied all at once between two steps, never during one.
     pub fn take_swaps(&mut self) -> Vec<Swap> {
         std::mem::take(&mut self.swaps)
     }
 
-    /// Triangles over every brick.
     pub fn triangle_count(&self) -> usize {
         self.bricks.values().map(|b| b.mesh.indices.len() / 3).sum()
     }
 
-    /// The surface's area, square metres.
     pub fn area(&self) -> f64 {
         self.bricks
             .values()
@@ -206,10 +170,6 @@ impl Products {
             .sum()
     }
 
-    /// The border check (B50): every edge of the surface, its ends named by their global cells,
-    /// is shared by an even number of triangles (a crack would leave an edge alone), and every
-    /// cell has the same position in every brick that uses it. The number of faults (0: no
-    /// crack).
     pub fn border_faults(&self) -> usize {
         use std::collections::HashMap;
         let mut at: HashMap<[i32; 3], [u32; 3]> = HashMap::new();
@@ -235,11 +195,8 @@ impl Products {
     }
 }
 
-/// One brick's extraction: its mesh, each vertex's global cell, its triangles.
 type Extracted = (MeshData, Vec<[i32; 3]>, Vec<[Vec3; 3]>);
 
-/// A cell's vertex and normal from its corners (bit 0: +x, bit 1: +y, bit 2: +z), in the
-/// field's coordinates: the mean of the crossings on its edges, and the corners' gradient.
 fn cell_vertex(c: &[f32; 8], cell: [i32; 3], h: f32) -> (Vec3, Vec3) {
     let corner = |i: usize| Vec3::new((i & 1) as f32, ((i >> 1) & 1) as f32, ((i >> 2) & 1) as f32);
     let mut sum = Vec3::ZERO;
@@ -276,9 +233,6 @@ fn cell_vertex(c: &[f32; 8], cell: [i32; 3], h: f32) -> (Vec3, Vec3) {
     (pos, g.normalize_or_zero())
 }
 
-/// Brick `key`'s products: its mesh, each vertex's cell and its triangles; `None` when it has no
-/// surface (only a brick of the band can have one: a sample beyond the band is farther than one
-/// sample from any change of sign).
 fn extract(field: &DistanceField, key: BrickKey) -> Option<Extracted> {
     if !matches!(field.brick(key), Some(Brick::Band(_))) {
         return None;

@@ -1,28 +1,3 @@
-//! Ailuros 06 · `coupon_assignment` and `material_to_light`.
-//!
-//! The coupon and its bounds are the Record's own, from
-//! `institute/trails/final/ailuros/06-materials.lingua`:
-//!
-//! ```csv
-//! sample_id,length_mm,width_mm,thickness_mm,mass_g
-//! C1,100.00,20.00,2.00,10.00
-//! ```
-//!
-//! with absolute bounds of 0.01 mm on each length and 0.02 g on the mass, at 20 °C. That recovers
-//! 4 cm³ and 2,500 kg/m³; dividing the least mass by the greatest volume and the reverse, rounded
-//! outwards, gives 2,481–2,520 kg/m³, which fits a test band of 2,475–2,525 kg/m³ and is uncertain
-//! against 2,490–2,510 kg/m³.
-//!
-//! For `material_to_light`, at 20 °C with length 10 mm, width 1 mm and thickness 10 µm the
-//! cross-section is 10⁻⁸ m²:
-//!
-//! | Material revision | Electrical conductivity | Derived R1 | Expected blink period |
-//! | --- | --- | --- | --- |
-//! | A | 13.8629436112 S/m | 72,134.752 Ω | 1 s |
-//! | B | 6.9314718056 S/m | 144,269.504 Ω | 2 s |
-//!
-//! Resistance within 0.01 Ω and each period within 1 ms. These properties are synthetic.
-
 use lince_specimen::properties::material::{
     Answer, Assignment, Basis, Coupon, MaterialRevision, Property, Source, Standing, density_band,
     from_json, missing, query, read_csv, read_metadata,
@@ -37,12 +12,9 @@ const COUPON_METADATA: &str = r#"{
   "absolute_bounds": {"length_mm": 0.01, "width_mm": 0.01, "thickness_mm": 0.01, "mass_g": 0.02}
 }"#;
 
-/// 20 °C in kelvin.
 const AT_K: f64 = 293.15;
-/// The resistive strip replacing R1: 10 mm long with a 10⁻⁸ m² section.
 const STRIP_LENGTH_M: f64 = 0.010;
 const STRIP_AREA_M2: f64 = 1e-8;
-/// C1 of the blinking lamp.
 const CAPACITOR_F: f64 = 10e-6;
 
 fn measured(coupon: &str) -> Source {
@@ -51,7 +23,6 @@ fn measured(coupon: &str) -> Source {
     }
 }
 
-/// The table of 06 as a material revision: every value with its unit, valid range and uncertainty.
 fn coupon_material() -> MaterialRevision {
     let mut material = MaterialRevision::new("sensor-head-alloy", "1").expect("a revision");
     material
@@ -242,7 +213,6 @@ fn an_anisotropic_ply_changes_direction_while_its_mass_does_not() {
     ));
 }
 
-/// The synthetic resistive strip of `material_to_light`, as one material revision.
 fn strip(revision: &str, conductivity_s_per_m: f64) -> MaterialRevision {
     let mut material = MaterialRevision::new("sense-strip", revision).expect("a revision");
     material

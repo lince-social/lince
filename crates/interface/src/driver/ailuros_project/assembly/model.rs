@@ -1,27 +1,3 @@
-//! The assembly's model, apart from the Castle: what each design is made of in the assembly, the
-//! scene ops that add an occurrence and mate two picked faces, where every occurrence stands,
-//! which face a ray meets, a joint's travel within its limits, and the first collision along a
-//! removal path.
-//!
-//! **The assembly is the scene's own.** It is the one placement of the design named
-//! [`ASSEMBLY`]; each occurrence is a slot of that design, an occurrence of a design named by
-//! where its geometry comes from ([`BENCH`], `mechanical/<name>.json`, `electronics/<name>.kicad_pcb`);
-//! each mate is a [`Mate`] of that placement, so [`lince_scene::doc::solve::solve`] places the
-//! mated occurrences and the journal keeps every change as one guarded edit.
-//!
-//! **Geometry is read each time, from the source.** The bench envelope is the workbench's own
-//! board and part bodies ([`super::super::bench::assembly::assembly_of`]); a part is its feature
-//! history's closed-form extent; a board is the accepted frame 11 reads once for 05, 12 and 19
-//! ([`lince_ecad::kicad::frame::frame`]): boxed over its outline, each drilled hole an axis to
-//! pick, and a body over each placement's pads, turned and faced as the placement is.
-//! Every dimension no source states is listed in [`Design::assumed`].
-//!
-//! **Removal is solved, not sampled.** [`removal`] carries each block of the moving occurrence
-//! along a straight path past every block of every other occurrence with
-//! [`lince_world::interference::along_path`], in the obstacle's own turned frame so a block
-//! turned about z is checked exactly, and reports the first overlap with its witnesses keyed to
-//! both occurrences. Touching is not a collision; overlapping by more than [`OVERLAP_MM`] is.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -45,51 +21,33 @@ use lince_world::interference::{
     spatial::{self, Geometry},
 };
 
-/// A point or a direction, millimetres where it is a point.
 pub(crate) type V3 = [f64; 3];
 
-/// The design the assembly itself is: its slots are the occurrences.
 pub(crate) const ASSEMBLY: &str = "assembly";
-/// The design that is the workbench's envelope: its board and the bodies seated on it.
 pub(crate) const BENCH: &str = "bench";
-/// What a subassembly's design is named: this prefix and the name it was given.
 pub(crate) const SUBASSEMBLY: &str = "subassembly:";
-/// How deep subassemblies nest inside one another.
 pub(crate) const MAX_NESTING: usize = 8;
-/// The longest subassembly name, characters.
 const MAX_NAME: usize = 64;
 const MECHANICAL: &str = "mechanical/";
 const ELECTRONICS: &str = "electronics/";
-/// Fallback dimensions only where neither a stack nor a measurement states them.
 const BOARD_MM: f64 = 1.6;
-/// Display height when there is no measurement or footprint height.
 const BODY_MM: f64 = 2.5;
-/// The most occurrences one assembly holds.
 pub(crate) const MAX_OCCURRENCES: usize = 256;
-/// The farthest a coordinate or a removal may reach, millimetres.
 const MAX_MM: f64 = 1e5;
-/// How deep two blocks must overlap to collide, millimetres: touching is not a collision.
 pub(crate) const OVERLAP_MM: f64 = 1e-6;
 
-/// One box of a design, in the occurrence's own frame, millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Block {
-    /// What it is: `board`, a part reference, `body`; inside a subassembly, prefixed with the
-    /// design it comes from.
     pub(crate) name: String,
     pub(crate) centre: V3,
     pub(crate) half: V3,
-    /// How it is turned in the occurrence's frame: about z for a design's own block, any way for
-    /// one a subassembly holds turned over.
     pub(crate) rotation: Rotation,
-    /// Board outlines, holes and rule areas relative to the block centre.
     pub(crate) path: Vec<SlotId>,
     pub(crate) geometry: Geometry,
     pub(crate) contours: Arc<[super::boards::Contour]>,
 }
 
 impl Block {
-    /// A block turned `yaw` radians about the occurrence's z axis.
     pub(crate) fn upright(name: &str, centre: V3, half: V3, yaw: f64) -> Block {
         let half_turn = yaw / 2.0;
         Block {
@@ -103,20 +61,15 @@ impl Block {
         }
     }
 
-    /// Its three axes in the occurrence's frame.
     pub(crate) fn axes(&self) -> [V3; 3] {
         [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|a| rotate(self.rotation, a))
     }
 }
 
-/// A hole drilled through a board, in the occurrence's own frame: an axis a mate may take.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Bore {
-    /// `J1.2`, `H1 hole`, `via <uuid>`, as the board frame names it.
     pub(crate) name: String,
-    /// Its centre in the board's plane, millimetres.
     pub(crate) at: [f64; 2],
-    /// A round hole's diameter, or a slot's width and length.
     pub(crate) diameter_mm: f64,
     pub(crate) slot_mm: Option<[f64; 2]>,
     pub(crate) angle_rad: f64,
@@ -130,7 +83,6 @@ impl Bore {
             Some([a, b]) => format!("slot {} × {} mm", mm(a), mm(b)),
         }
     }
-    /// Transform a pick into the drill frame and measure its distance from the slot spine.
     pub(super) fn holds(&self, p: [f64; 2]) -> bool {
         let [x, y] = turned([p[0] - self.at[0], p[1] - self.at[1]], -self.angle_rad);
         let r = self.diameter_mm / 2.;
@@ -150,18 +102,14 @@ impl Bore {
     }
 }
 
-/// What a design is made of in the assembly.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Design {
     pub(crate) key: String,
     pub(crate) blocks: Vec<Block>,
-    /// The holes through its first block, when it is a board; none for any other design.
     pub(crate) holes: Vec<Bore>,
-    /// Every dimension of it that no source states.
     pub(crate) assumed: Vec<String>,
 }
 
-/// The design `key` of the open project: [`BENCH`], a part or a board, or why it is none.
 pub(crate) fn design(
     project: &str,
     turn: u64,
@@ -248,7 +196,6 @@ pub(crate) fn design(
     Ok(part)
 }
 
-/// Every design of the open project an occurrence can be made of, with what it is or why not.
 pub(crate) fn designs(
     project: &str,
     turn: u64,
@@ -291,7 +238,6 @@ pub(crate) fn designs(
         .collect()
 }
 
-/// The workbench's board and the bodies seated on it, as the workbench sizes them.
 fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, String> {
     let bench = super::super::bench::assembly::assembly_of(project, turn, session)?;
     let mut blocks = Vec::new();
@@ -331,9 +277,6 @@ fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, S
     })
 }
 
-/// A part in its assembly frame, by its closed form or the extent the solid kernel measured
-/// in its record (`mechanical/<part>.solid.json`, 04's exchange) when that record is of the
-/// revision the project holds now. A record of an earlier revision is refused by name.
 pub(crate) fn part_design_with(
     key: &str,
     bytes: &[u8],
@@ -400,15 +343,6 @@ pub(crate) fn part_design_with(
     })
 }
 
-/// A board, from the accepted frame 11 reads once for the assembly, power and manufacturing
-/// ([`board_frame::frame`]), in the board's assembly frame: x right, y up the page (the file's y
-/// turned), z out of the top face.
-///
-/// - **Shape.** One block over the accepted outline, arcs and circles included; a board whose
-///   `Edge.Cuts` does not close is refused as 11 refuses it. Cutouts and through bores refine its clearance.
-/// - **Holes.** Each hole on the board is a [`Bore`] a pick may take as its axis.
-/// - **Placements.** A body over each placement's pads, turned by the placement's angle and on
-///   its face; unplated holes are no pads, so a mounting hole has no body.
 pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
     board_with_heights(key, bytes, None)
 }
@@ -586,7 +520,6 @@ fn extent(points: &[[f64; 2]]) -> Option<([f64; 2], [f64; 2])> {
     (hi[0] > lo[0] && hi[1] > lo[1]).then_some((lo, hi))
 }
 
-/// The project's assembly: the one placement of the design named [`ASSEMBLY`], if it has one.
 pub(crate) fn assembly(doc: &Document) -> Result<Option<SlotId>, String> {
     let found: Vec<SlotId> = doc
         .placements
@@ -608,8 +541,6 @@ pub(crate) fn assembly(doc: &Document) -> Result<Option<SlotId>, String> {
     }
 }
 
-/// One occurrence of the assembly: its number counted from 1 in the order it was added, its
-/// slot and the design it is an occurrence of.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Member {
     pub(crate) number: usize,
@@ -617,7 +548,6 @@ pub(crate) struct Member {
     pub(crate) design: String,
 }
 
-/// The assembly's occurrences, in the order they were added (slot ids are made in time order).
 pub(crate) fn members(doc: &Document, placement: SlotId) -> Vec<Member> {
     let Some(definition) = doc
         .placements
@@ -641,7 +571,6 @@ pub(crate) fn members(doc: &Document, placement: SlotId) -> Vec<Member> {
         .collect()
 }
 
-/// `mm` millimetres as an exact decimal of metres.
 pub(crate) fn in_metres(mm: Decimal) -> Result<Decimal, String> {
     if u16::from(mm.scale) + 3 > u16::from(MAX_SCALE) {
         return Err(format!("{mm} mm has more digits than a coordinate keeps"));
@@ -652,18 +581,15 @@ pub(crate) fn in_metres(mm: Decimal) -> Result<Decimal, String> {
     })
 }
 
-/// `mm` millimetres as an exactly typed coordinate in metres.
 pub(crate) fn metres(mm: Decimal) -> Result<Coordinate, String> {
     in_metres(mm).map(Coordinate::typed)
 }
 
-/// A turn of `degrees` about z.
 fn about_z(degrees: f64) -> Rotation {
     let half = degrees.to_radians() / 2.0;
     [0.0, 0.0, half.sin(), half.cos()]
 }
 
-/// The one definition of the subassembly `key`, or why there is none.
 pub(crate) fn sub_definition<'a>(
     doc: &'a Document,
     key: &str,
@@ -681,9 +607,6 @@ pub(crate) fn sub_definition<'a>(
     }
 }
 
-/// A subassembly as one design: the blocks of every occurrence it holds, where it holds them in
-/// its own frame, each named after the design it comes from. `leaf` builds a design that is not
-/// a subassembly; one inside is expanded the same way, at most [`MAX_NESTING`] deep.
 pub(crate) fn subassembly_design(
     doc: &Document,
     key: &str,
@@ -736,13 +659,6 @@ pub(crate) fn subassembly_design(
     })
 }
 
-/// `Make subassembly`: the occurrences numbered `numbers` become one subassembly named `name`,
-/// as the ops of one guarded scene edit, and the slot of its occurrence. Nothing moves: each
-/// keeps the pose it stands at (its mate's override included) inside the subassembly, which
-/// stands at the assembly's origin. A subassembly is rigid. A fixed or keyed mate between two
-/// of its occurrences is absorbed, since it holds them where they stand; a joint between them is
-/// refused. A mate from one of them to an occurrence outside is kept, its frame carried into
-/// the subassembly's frame, so the solve places the assembly as before.
 pub(crate) fn make_subassembly(
     doc: &Document,
     placement: SlotId,
@@ -929,10 +845,6 @@ fn part_definition(name: &str, slots: BTreeMap<SlotId, Slot>) -> Definition {
     }
 }
 
-/// `Add occurrence`: an occurrence of `design` at `at_mm`, turned `turn_deg` about z, as the ops
-/// of one guarded scene edit, and its slot. The assembly's design gains the slot as a new
-/// revision and its one placement moves to it, keeping its mates and overrides; the first
-/// occurrence makes the assembly.
 pub(crate) fn add_occurrence(
     doc: &Document,
     design: &str,
@@ -1042,7 +954,6 @@ pub(crate) fn add_occurrence(
     Ok((ops, slot))
 }
 
-/// What a joint's travel is in: the solver's metres or degrees, shown in millimetres or degrees.
 pub(crate) fn shown_unit(kind: MateKind) -> &'static str {
     match kind {
         MateKind::Revolute => "°",
@@ -1050,7 +961,6 @@ pub(crate) fn shown_unit(kind: MateKind) -> &'static str {
     }
 }
 
-/// A shown travel (mm or degrees) in the solver's quantity.
 pub(crate) fn solver_value(kind: MateKind, shown: f64) -> f64 {
     match kind {
         MateKind::Revolute => shown,
@@ -1058,7 +968,6 @@ pub(crate) fn solver_value(kind: MateKind, shown: f64) -> f64 {
     }
 }
 
-/// A solver travel (metres or degrees) as shown.
 pub(crate) fn shown_value(kind: MateKind, value: f64) -> f64 {
     match kind {
         MateKind::Revolute => value,
@@ -1066,7 +975,6 @@ pub(crate) fn shown_value(kind: MateKind, value: f64) -> f64 {
     }
 }
 
-/// A face of a block, by the axis it is normal to and the side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Face {
     pub(crate) axis: usize,
@@ -1090,8 +998,6 @@ impl Face {
     }
 }
 
-/// What a press in the view picks: the face under it, an edge of that face as an axis, or the
-/// occurrence's own frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PickMode {
     Face,
@@ -1100,7 +1006,6 @@ pub(crate) enum PickMode {
 }
 
 impl PickMode {
-    /// The mode by its word, as `Pick as` takes it.
     pub(crate) fn of(word: &str) -> Result<PickMode, String> {
         match word.trim().to_ascii_lowercase().as_str() {
             "face" => Ok(PickMode::Face),
@@ -1111,9 +1016,6 @@ impl PickMode {
     }
 }
 
-/// What a pick is: a face; the edge of that face running along block axis `along`, on the
-/// `positive` or negative side of block axis `side`; the occurrence's own frame; or, as an axis
-/// picked on a board's face over a drilled hole, that hole's axis ([`Pick::bore`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PickKind {
     Face,
@@ -1126,8 +1028,6 @@ pub(crate) enum PickKind {
     Bore,
 }
 
-/// A face picked in the view: the occurrence, the block, the face, where the ray met it and what
-/// the pick takes from it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pick {
     pub(crate) slot: SlotId,
@@ -1138,9 +1038,7 @@ pub(crate) struct Pick {
     pub(crate) face: Face,
     pub(crate) point_mm: V3,
     pub(crate) kind: PickKind,
-    /// Where the ray met the block, in the block's own frame from its centre, millimetres.
     pub(crate) local_mm: V3,
-    /// The hole taken, when `kind` is [`PickKind::Bore`].
     pub(crate) bore: Option<Bore>,
 }
 
@@ -1188,7 +1086,6 @@ impl Pick {
     }
 }
 
-/// A length as shown, to the micrometre.
 pub(crate) fn mm(value: f64) -> String {
     let text = format!("{value:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -1215,7 +1112,6 @@ pub(super) fn cross(a: V3, b: V3) -> V3 {
     ]
 }
 
-/// The rotation whose columns are the right-handed unit axes `x`, `y`, `z`.
 fn rotation_of(x: V3, y: V3, z: V3) -> Rotation {
     let (m00, m11, m22) = (x[0], y[1], z[2]);
     let trace = m00 + m11 + m22;
@@ -1235,10 +1131,6 @@ fn rotation_of(x: V3, y: V3, z: V3) -> Rotation {
     normalized(q)
 }
 
-/// The frame a picked face gives its side of a mate, in the occurrence's own frame (metres): at
-/// the face's centre, its z axis the face's outward normal (`outward`) or pointing into the
-/// block. The first face picked keeps its outward normal and the second turns inward, so the two
-/// faces meet face to face and a slide along z parts them.
 pub(crate) fn face_frame(pick: &Pick, block: &Block, outward: bool) -> Frame {
     let axes = block.axes();
     let normal = scale(axes[pick.face.axis], pick.face.sign());
@@ -1252,12 +1144,6 @@ pub(crate) fn face_frame(pick: &Pick, block: &Block, outward: bool) -> Frame {
     }
 }
 
-/// The frame a pick gives its side of a mate, in the occurrence's own frame (metres). A face is
-/// [`face_frame`]. An axis is the picked edge: at its midpoint, its z axis along the edge (the
-/// block's + direction, the same for both sides, so a hinge or a slide runs along the two edges
-/// together) and its x axis the face's outward normal on the `first` side and inward on the
-/// other, so the two faces close face to face about the hinge. A frame is the occurrence's own
-/// origin and axes.
 pub(crate) fn pick_frame(pick: &Pick, block: &Block, first: bool) -> Frame {
     match (pick.kind, &pick.bore) {
         (PickKind::Bore, Some(bore)) => bore_frame(pick, bore, block),
@@ -1265,9 +1151,6 @@ pub(crate) fn pick_frame(pick: &Pick, block: &Block, first: bool) -> Frame {
     }
 }
 
-/// A hole's axis as a mate's frame, in the occurrence's own frame (metres): at the hole's centre
-/// on the picked face, its z axis the block's z (the board's normal, the same for both sides, so
-/// two holes or a hole and an edge line up along it). A slot also carries its drill angle.
 fn bore_frame(pick: &Pick, bore: &Bore, block: &Block) -> Frame {
     let axes = block.axes();
     let (s, c) = if bore.slot_mm.is_some() { bore.angle_rad.sin_cos() } else { (0., 1.) };
@@ -1324,8 +1207,6 @@ fn edge_or_face_frame(pick: &Pick, block: &Block, first: bool) -> Frame {
     }
 }
 
-/// What `Mate` makes of the two picks: its kind, the joint's limits as typed (millimetres or
-/// degrees) and the play across it (millimetres).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MateSpec {
     pub(crate) kind: MateKind,
@@ -1333,7 +1214,6 @@ pub(crate) struct MateSpec {
     pub(crate) play_mm: Decimal,
 }
 
-/// A kind by its word: a hinge is revolute and a slide prismatic.
 pub(crate) fn kind(word: &str) -> Result<MateKind, String> {
     let word = match word.trim().to_ascii_lowercase().as_str() {
         "hinge" => "revolute".to_owned(),
@@ -1351,7 +1231,6 @@ pub(crate) fn kind(word: &str) -> Result<MateKind, String> {
         })
 }
 
-/// A shown limit (millimetres or degrees) in the solver's quantity, exactly.
 fn decimal_in(kind: MateKind, shown: Decimal) -> Result<Decimal, String> {
     match kind {
         MateKind::Revolute => Ok(shown),
@@ -1359,8 +1238,6 @@ fn decimal_in(kind: MateKind, shown: Decimal) -> Result<Decimal, String> {
     }
 }
 
-/// `Mate`: the two picked faces mated as `spec` says, with the poses the mate solves to, as the
-/// ops of one guarded scene edit. A mate already between the two occurrences is replaced.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mate(
     doc: &Document,
@@ -1504,7 +1381,6 @@ pub(crate) fn mate(
     Ok(ops)
 }
 
-/// How far apart two poses stand: millimetres between origins plus the turn between them.
 fn apart(a: &Pose, b: &Pose) -> f64 {
     let (pa, pb) = (a.metres(), b.metres());
     let distance = (0..3).map(|k| (pa[k] - pb[k]).powi(2)).sum::<f64>().sqrt();
@@ -1515,7 +1391,6 @@ fn apart(a: &Pose, b: &Pose) -> f64 {
     distance + (1.0 - q[3].abs()).abs()
 }
 
-/// The inverse of a rigid pose.
 fn inverse(pose: &Pose) -> Pose {
     let q = pose.rotation;
     let back: Rotation = [-q[0], -q[1], -q[2], q[3]];
@@ -1523,12 +1398,8 @@ fn inverse(pose: &Pose) -> Pose {
     Pose::at([-t[0], -t[1], -t[2]].map(Coordinate::binary)).turned_to(normalized(back))
 }
 
-/// Each joint's travel, by its mate, in the solver's quantity (metres or degrees).
 pub(crate) type Travel = BTreeMap<MateKey, f64>;
 
-/// Where every occurrence stands in the root frame, millimetres and a rotation: solved across the
-/// mates from the first occurrence of each mated group, which stays where it is authored, and as
-/// authored for an occurrence no mate names. A loop that does not close is refused with its mates.
 pub(crate) fn poses(
     doc: &Document,
     placement: SlotId,
@@ -1537,8 +1408,6 @@ pub(crate) fn poses(
     poses_tracing(doc, placement, travel, doc, None)
 }
 
-/// [`poses`], a conflict traced to the mates as `numbers_from` numbers them, `new` being the mate
-/// a pending edit adds.
 fn poses_tracing(
     doc: &Document,
     placement: SlotId,
@@ -1588,8 +1457,6 @@ fn poses_tracing(
     Ok(out)
 }
 
-/// A solve's refusal, its occurrences and mates by number as `doc` numbers them; `new` is the
-/// mate a pending edit adds, named as such. A conflict is traced to every mate of its loop.
 fn described(
     doc: &Document,
     placement: SlotId,
@@ -1639,10 +1506,6 @@ fn described(
     }
 }
 
-/// The freedoms the mates leave, by occurrence: the ground of each mated group, how many
-/// freedoms the mates on an occurrence's chain from that ground leave it, and the Kutzbach count
-/// `6 (n − 1) − Σ (6 − f)` the mated occurrences keep together (negative: over-constrained). An
-/// occurrence no mate names is held where it was placed. Solved with every joint at zero.
 pub(crate) fn freedoms(doc: &Document, placement: SlotId) -> Result<String, String> {
     let all = members(doc, placement);
     if all.is_empty() {
@@ -1699,8 +1562,6 @@ pub(crate) fn freedoms(doc: &Document, placement: SlotId) -> Result<String, Stri
     Ok(out.join(" · "))
 }
 
-/// Where the definition places each occurrence, every joint at zero: its origin in the
-/// assembly's frame (millimetres) and where its x and z axes point.
 pub(crate) fn solved_text(doc: &Document, placement: SlotId) -> Result<String, String> {
     let frame = doc
         .resolve(&Occurrence {
@@ -1729,9 +1590,6 @@ pub(crate) fn solved_text(doc: &Document, placement: SlotId) -> Result<String, S
         .join(" · "))
 }
 
-/// An exploded view of `boxes`: each occurrence carried `by_mm` straight out from the middle of
-/// the assembly, along the line from that middle to its own. A view only: the design, its solve
-/// and what is derived from it never see it.
 pub(crate) fn exploded(boxes: &[WorldBox], by_mm: f64) -> Vec<WorldBox> {
     let mut middles: BTreeMap<SlotId, (V3, usize)> = BTreeMap::new();
     for b in boxes {
@@ -1768,8 +1626,6 @@ pub(crate) fn exploded(boxes: &[WorldBox], by_mm: f64) -> Vec<WorldBox> {
         .collect()
 }
 
-/// A travelling mate: its number among the assembly's mates, its key, kind and limits in the
-/// solver's quantity.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Joint {
     pub(crate) number: usize,
@@ -1780,7 +1636,6 @@ pub(crate) struct Joint {
 }
 
 impl Joint {
-    /// `value` held within the limits, and which limit held it.
     pub(crate) fn held(&self, value: f64) -> (f64, Option<&'static str>) {
         if value < self.lower {
             (self.lower, Some("lower"))
@@ -1792,7 +1647,6 @@ impl Joint {
     }
 }
 
-/// The mate numbered `number`, when it is a joint.
 pub(crate) fn joint(doc: &Document, placement: SlotId, number: usize) -> Result<Joint, String> {
     let mates = doc
         .placements
@@ -1818,10 +1672,8 @@ pub(crate) fn joint(doc: &Document, placement: SlotId, number: usize) -> Result<
     })
 }
 
-/// One block of one occurrence where it stands, millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct WorldBox {
-    /// Symmetric dimensional limit on this occurrence, shared by all its features.
     pub(crate) limit_mm: f64,
     pub(crate) path: Vec<SlotId>,
     pub(crate) geometry: Geometry,
@@ -1834,14 +1686,9 @@ pub(crate) struct WorldBox {
     pub(crate) centre: V3,
     pub(crate) axes: [V3; 3],
     pub(crate) half: V3,
-    /// When one of its axes stands vertical: its turn about the root z axis and its half sizes
-    /// along that turned x, y and z. A box laid on a side or turned over is still such a block;
-    /// `None` for a tilted box or a profile needing a spatial sweep.
     pub(crate) square: Option<(f64, V3)>,
 }
 
-/// A box with axes `axes` and half sizes `half` as an upright block: its turn about z and its
-/// half sizes along the turned x, y and z, when one axis stands vertical.
 fn squared(axes: &[V3; 3], half: V3) -> Option<(f64, V3)> {
     let up = (0..3).find(|&k| {
         let [x, y, z] = axes[k];
@@ -1875,7 +1722,6 @@ impl WorldBox {
         )
     }
 
-    /// The eight corners, corner `i` on the + side of axis `k` where bit `k` of `i` is set.
     pub(crate) fn corners(&self) -> [V3; 8] {
         let mut out = [[0.0; 3]; 8];
         for (i, corner) in out.iter_mut().enumerate() {
@@ -1889,7 +1735,6 @@ impl WorldBox {
         out
     }
 
-    /// Where a ray from `from` along `dir` first enters, and through which face.
     pub(crate) fn entered_by(&self, from: V3, dir: V3) -> Option<(f64, Face)> {
         let o = sub(from, self.centre);
         let (mut near, mut far) = (f64::NEG_INFINITY, f64::INFINITY);
@@ -1920,7 +1765,6 @@ impl WorldBox {
     }
 }
 
-/// Every block of every occurrence where `poses` put it.
 pub(crate) fn world_boxes(
     members: &[Member],
     poses: &BTreeMap<SlotId, Pose>,
@@ -1960,8 +1804,6 @@ pub(crate) fn world_boxes(
     out
 }
 
-/// What the ray from `from` along `dir` meets first, taken as `mode` says: the face, the edge of
-/// that face nearest the point it met, or the occurrence's frame.
 pub(crate) fn pick(boxes: &[WorldBox], from: V3, dir: V3, mode: PickMode) -> Option<Pick> {
     let (t, face, b) = boxes
         .iter()
@@ -2004,8 +1846,6 @@ pub(crate) fn pick(boxes: &[WorldBox], from: V3, dir: V3, mode: PickMode) -> Opt
     })
 }
 
-/// An axis picked on a board's top or bottom face over one of its drilled holes takes that
-/// hole's axis instead of the face's nearest edge. Any other pick is returned as it was.
 pub(crate) fn bored(mut pick: Pick, designs: &BTreeMap<String, Design>) -> Pick {
     if !matches!(pick.kind, PickKind::Axis { .. }) || pick.face.axis != 2 || pick.block != 0 {
         return pick;
@@ -2025,39 +1865,29 @@ pub(crate) fn bored(mut pick: Pick, designs: &BTreeMap<String, Design>) -> Pick 
     pick
 }
 
-/// The first collision along a removal path.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Collision {
-    /// How far the moving occurrence had travelled, millimetres.
     pub(crate) travel_mm: f64,
     pub(crate) moving_block: String,
     pub(crate) against: usize,
     pub(crate) against_design: String,
     pub(crate) against_block: String,
-    /// The signed gap there (negative: overlap) and its bound.
     pub(crate) gap_mm: f64,
     pub(crate) bound_mm: f64,
-    /// A witness point on the moving occurrence and one on the other, in the root frame.
     pub(crate) witness_mm: [V3; 2],
 }
 
-/// What `Check removal` found.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Removal {
     pub(crate) moving: usize,
-    /// The steps taken, in order: a unit direction and a distance, millimetres.
     pub(crate) steps: Vec<(V3, f64)>,
     pub(crate) first: Option<Collision>,
-    /// What prevents the nominal path from proving a fit or an interference.
     pub(crate) unresolved: Option<String>,
-    /// The least clearance over the whole path against every other occurrence, millimetres.
     pub(crate) minimum_mm: f64,
-    /// Its bound: wider than the blocks' own where the path turns.
     pub(crate) minimum_bound_mm: f64,
 }
 
 impl Removal {
-    /// How far the mover stands from where it started after `travel_mm` along the steps.
     pub(crate) fn shift_at(&self, travel_mm: f64) -> V3 {
         let mut at = [0.0; 3];
         let mut left = travel_mm.max(0.0);
@@ -2078,10 +1908,8 @@ fn turned(p: [f64; 2], angle: f64) -> [f64; 2] {
     [p[0] * c - p[1] * s, p[0] * s + p[1] * c]
 }
 
-/// The most steps one removal takes.
 pub(crate) const MAX_STEPS: usize = 16;
 
-/// Return even the fast upright solver's witnesses in the assembly frame.
 fn sweep_pair(m: &WorldBox, o: &WorldBox, corners: &[V3]) -> Result<interference::PathResult, String> {
     let (Some((ym, mh)), Some((yo, oh))) = (m.square, o.square) else {
         return spatial::along_path(&m.spatial()?, &o.spatial()?, corners, -OVERLAP_MM);
@@ -2116,9 +1944,6 @@ fn sweep_pair(m: &WorldBox, o: &WorldBox, corners: &[V3]) -> Result<interference
     Ok(result)
 }
 
-/// Carries occurrence `moving` along `steps` (a direction, any length but not zero, and a
-/// distance in millimetres, in order) from where it stands, past every block of every other
-/// occurrence. Tilted blocks use the 3D solver in the solved assembly frame.
 pub(crate) fn removal(
     boxes: &[WorldBox],
     moving: usize,
@@ -2209,7 +2034,6 @@ pub(crate) fn removal(
     })
 }
 
-/// A removal as a builder reads it.
 pub(crate) fn removal_text(r: &Removal) -> String {
     let steps = r
         .steps
@@ -2271,13 +2095,8 @@ pub(crate) fn removal_text(r: &Removal) -> String {
     }
 }
 
-/// The number a free body — a tool or fingers — goes by in a release check: no occurrence has it.
 pub(crate) const FREE: usize = 0;
 
-/// A free body of envelope `size_mm` (x, y and z, square to the assembly's frame) whose leading
-/// face reaches `at` after `distance_mm` along `along`, and then goes `further_mm` on: where it
-/// starts and the step it takes. Its leading face is the one `along` meets first: from its centre
-/// `Σ |u_k| size_k / 2` along the unit direction `u`.
 pub(crate) fn reach(
     name: &str,
     at: V3,
@@ -2313,13 +2132,10 @@ pub(crate) fn reach(
     Ok((body, (u, distance_mm + further_mm)))
 }
 
-/// What one release step found: what moved, and its path past what still stands.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stepped {
     pub(crate) what: String,
-    /// `None`: nothing else stood in its way to check against.
     pub(crate) found: Option<Removal>,
-    /// A finding besides a collision: the part leaving other than back along its insertion.
     pub(crate) finding: Option<String>,
 }
 
@@ -2330,12 +2146,6 @@ impl Stepped {
     }
 }
 
-/// The release of occurrence `leaving` checked step by step (05, "Check the path of the tool,
-/// fingers, plug and leaving part at each step"). A tool or fingers sweep their envelope to the
-/// point they reach past every occurrence but the leaving one, which they are meant to touch; a
-/// plug is pulled past everything still standing, and stands no more for the steps after; the part
-/// leaves last along `part_steps`, back along its insertion. `plug_number` finds a plug's
-/// occurrence.
 pub(crate) fn release(
     boxes: &[WorldBox],
     leaving: usize,
@@ -2446,7 +2256,6 @@ pub(crate) fn release(
     Ok(out)
 }
 
-/// A release check as a builder reads it: the verdict, then each step.
 pub(crate) fn release_text(steps: &[Stepped], play_mm: f64) -> String {
     let lines: Vec<String> = steps
         .iter()

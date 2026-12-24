@@ -1,5 +1,3 @@
-//! Bind a saved study to an occurrence and the exact file reviewed.
-//! View-local probes are deliberately absent from room checkpoints.
 use super::*;
 use lince_ailuros_project::{fidelity::nested, session::Session};
 use std::collections::{BTreeMap, BTreeSet};

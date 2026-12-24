@@ -1,6 +1,3 @@
-//! A voice permission holds a single selection, made in Settings → Permissions → Allow one
-//! voice action while that section is open. No binding carries a file grant, microphone,
-//! recipient or reply text.
 use super::*;
 use crate::session::settings::parts;
 use lince_content::reactive::ScopeId;
@@ -308,9 +305,6 @@ fn listen(mode: &str) -> Operation {
     }
 }
 
-/// Return the opaque permission identity during both phases. The host
-/// binds it to the complete call, verifies it on apply, and only then
-/// supplies the active binding to this same synchronous dispatch.
 pub fn dispatch(
     w: &mut World,
     item: ItemId,

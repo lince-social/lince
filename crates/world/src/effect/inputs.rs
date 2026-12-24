@@ -1,64 +1,24 @@
-//! An effect's numeric readings as data (the Stage's DR-113; the old
-//! `shader_effects/numeric.rs`: "the eight resolved binding values and presence flags").
-//!
-//! A shader effect binds up to eight numbers to slots; the product's programs read them as
-//! `numeric0`, `numeric1` (the values, four a vector) and `present0`, `present1` (1 where a slot
-//! has a reading, 0 where it is missing: a present zero is a reading). The subset's `shade` takes
-//! no resources, so the readings are arguments: a program that wants them writes
-//!
-//! ```wgsl
-//! fn shade(uv: vec2<f32>, t: f32, numeric0: vec4<f32>, numeric1: vec4<f32>,
-//!          present0: vec4<u32>, present1: vec4<u32>) -> vec4<f32>
-//! ```
-//!
-//! (a volume's first argument is its point, `p: vec3<f32>`), and the engine's entry point calls
-//! it with the tile's immediates: [`EffectInputsTileGpu`], the 16 bytes of
-//! [`super::EffectTileGpu`] followed by the four vectors, 80 bytes. Nothing else differs from a
-//! plain tile program: the same check (no loop, the expression bound), the same triangle, the
-//! same march for a volume. A reading that changes is other immediates for the same pipeline.
-//!
-//! The engine's part is the plain tile program's text with two places changed ([`with_inputs`]:
-//! the block's fields and the call), so the march is written once.
-//!
-//! **Never run or validated** (28 November, code only). The Stage calls [`program`] only behind
-//! its gate of unvalidated GPU paths (`lince_wire::unvalidated`, path `effect-inputs`): validate
-//! on lavapipe (validation and GPU-assisted validation) before first real-GPU use.
-//! [`super::check`], [`super::program`] and [`super::volume::program`] still refuse a `shade`
-//! of this shape, so nothing reaches this file by the old way.
-
 use super::{Diagnostic, EffectMode, Program, TILE_WGSL, check_shade, volume};
 use naga::{Function, Handle, Type, TypeInner};
 
-/// The numeric slots of an effect.
 pub const SLOTS: usize = 8;
 
-/// A flat or albedo `shade` that takes the readings, and a volume's.
 pub const SIGNATURE_FLAT: &str = "fn shade(uv: vec2<f32>, t: f32, numeric0: vec4<f32>, numeric1: vec4<f32>, present0: vec4<u32>, present1: vec4<u32>) -> vec4<f32>";
 pub const SIGNATURE_VOLUME: &str = "fn shade(p: vec3<f32>, t: f32, numeric0: vec4<f32>, numeric1: vec4<f32>, present0: vec4<u32>, present1: vec4<u32>) -> vec4<f32>";
 
-/// The engine's inputs to one tile of an effect whose `shade` takes the readings, pushed as
-/// immediates (80 bytes): [`super::EffectTileGpu`]'s 16, then the eight values and the eight
-/// presence flags. Its WGSL twin is `LinceTile` as [`with_inputs`] writes it: `image` at 0, `t`
-/// at 8, `pad` at 12, `numeric0` at 16, `numeric1` at 32, `present0` at 48, `present1` at 64.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct EffectInputsTileGpu {
-    /// The effect image's size, px.
     pub image: [f32; 2],
-    /// Seconds since the effect view started, wrapped by the Stage.
     pub t: f32,
     pub _pad: f32,
-    /// Slots 0 to 3 and 4 to 7: a missing slot's value is 0.
     pub numeric0: [f32; 4],
     pub numeric1: [f32; 4],
-    /// 1 where the slot has a reading, 0 where it is missing.
     pub present0: [u32; 4],
     pub present1: [u32; 4],
 }
 
 impl EffectInputsTileGpu {
-    /// The block for an image of `image` px at time `t` with the readings `numeric` and their
-    /// flags `present`, in slot order: a value that is no finite number is 0, a flag is 0 or 1.
     pub fn new(
         image: [f32; 2],
         t: f32,
@@ -85,21 +45,13 @@ impl EffectInputsTileGpu {
     }
 }
 
-/// The last field of the plain tile block with its closing brace, and the same with the readings
-/// after it.
 const BLOCK_END: &str = "    pad: f32,\n}";
 const BLOCK_END_WITH: &str = "    pad: f32,\n    numeric0: vec4<f32>,\n    numeric1: vec4<f32>,\n    present0: vec4<u32>,\n    present1: vec4<u32>,\n}";
-/// The plain tile programs' calls of the user's function.
 const CALL_FLAT: &str = "shade(frag.xy / lince_tile.image, lince_tile.t)";
 const CALL_VOLUME: &str = "shade(p, lince_tile.t)";
-/// What a call passes after the time.
 const CALL_MORE: &str =
     ", lince_tile.numeric0, lince_tile.numeric1, lince_tile.present0, lince_tile.present1)";
 
-/// The engine's part `tile` of a plain tile program (flat: [`TILE_WGSL`]; a volume's:
-/// [`volume::tile_wgsl`]) for a `shade` that takes the readings: its block with the four
-/// vectors, and its one `call` of `shade` passing them. `None` unless each of the two places is
-/// there exactly once.
 pub fn with_inputs(tile: &str, call: &str) -> Option<String> {
     if tile.matches(BLOCK_END).count() != 1
         || tile.matches(call).count() != 1
@@ -114,8 +66,6 @@ pub fn with_inputs(tile: &str, call: &str) -> Option<String> {
     )
 }
 
-/// Whether `f` is a `shade` that takes the readings: a point of `point` components, the time,
-/// two `vec4<f32>` and two `vec4<u32>`, returning a `vec4<f32>`.
 pub(super) fn signature(types: &naga::UniqueArena<Type>, f: &Function, point: u8) -> bool {
     use naga::Scalar as S;
     let is = |ty: Handle<Type>, size: Option<u8>, scalar: S| match types[ty].inner {
@@ -139,10 +89,6 @@ pub(super) fn signature(types: &naga::UniqueArena<Type>, f: &Function, point: u8
         && f.result.as_ref().is_some_and(|r| is(r.ty, Some(4), S::F32))
 }
 
-/// Whether `source` looks as if its `shade` takes the readings: a `fn shade(` whose parameters
-/// name a `vec4<u32>`. A look at the text only, for whoever chooses between this file's
-/// [`program`] and the plain ones; [`program`] itself decides by the checked function, and gives
-/// the plain program for a text this look took wrongly.
 pub fn asked(source: &str) -> bool {
     source.match_indices("fn shade(").any(|(at, _)| {
         let params = &source[at..];
@@ -150,18 +96,10 @@ pub fn asked(source: &str) -> bool {
     })
 }
 
-/// [`super::check`] for a source whose `shade` may take the readings: `takes_inputs` says
-/// whether it does.
 pub fn check(source: &str, mode: EffectMode) -> Result<super::Checked, Vec<Diagnostic>> {
     check_shade(source, mode, true)
 }
 
-/// The program the engine runs for `source` in `mode` when its `shade` takes the readings: the
-/// user's functions, checked, then the engine's entry points with the readings in the tile's
-/// block ([`with_inputs`]), validated whole with immediates; for a volume, marched in the mode's
-/// steps, its bound counting the march's own expressions. A source whose `shade` is the plain one
-/// gives the plain program ([`super::program`], [`volume::program`]). Diagnostics as theirs; the
-/// user's lines keep their numbers.
 pub fn program(source: &str, mode: EffectMode) -> Result<Program, Vec<Diagnostic>> {
     let (mode, tile, call, march) = match mode {
         EffectMode::Volume { steps } => {

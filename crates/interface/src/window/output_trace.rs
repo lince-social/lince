@@ -1,7 +1,3 @@
-//! Per-output evidence for an explicit measurement record. A presentation callback
-//! is an attempt, not a distinct deadline. Count gaps only within continuous motion:
-//! an idle workspace on a second display can go minutes without submitting a frame.
-
 use std::collections::BTreeMap;
 
 use lince_stage::measure::{FrameRec, quantile};

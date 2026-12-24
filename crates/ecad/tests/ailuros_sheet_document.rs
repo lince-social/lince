@@ -1,19 +1,9 @@
-//! The project's KiCad sheet as the ECAD [`Document`](lince_ecad::Document) a protoboard
-//! (`prototype::Prototype`) is built over ([`ProjectSheet::project`]): every instance answers to
-//! the sheet path and symbol a sheet selection carries, and to the reference a bench contact row
-//! names, and the document's nets join the sheet's own terminal groups.
-//!
-//! The sheet is the reference package's `electronics/divider.kicad_sch` (J1, R1 and R2 on VIN,
-//! SENSE and RET) and its bench map `bench/contacts.csv`. The expected groups are the sheet
-//! graph's, read by the sheet reader; the expected symbol UUIDs are the package's own
-//! (`9a510d2b-…-000000000002` to `…04`, Divider.lingua).
 use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::sheet::PinId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::PathBuf;
 
-/// Every `electronics/` member of the reference package, and its bench contact table.
 fn package() -> (BTreeMap<String, Vec<u8>>, String) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");

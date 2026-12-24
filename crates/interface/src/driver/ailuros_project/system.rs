@@ -1,26 +1,3 @@
-//! Ailuros 15 in the Assembly: **System** and **Plan exchange** (the first Rust implementation
-//! checkbox of `institute/trails/final/ailuros/15-computing.lingua`).
-//!
-//! **System** joins the inventory of 03 to the power limits of 12 and the device identities of 14
-//! ([`lince_ailuros_project::system::inventory`]) and shows the current host, the installed
-//! modules and the service assignments. `State host` names the computer the project runs on;
-//! `Link power part` says which part of `bench/power.json` a placement's module is; `Assign
-//! service` and `Remove service` say where each service runs and which modules it needs. All of it
-//! is kept in `assembly/system.json`, one guarded, undoable edit each.
-//!
-//! `Describe part` describes a module as an independently replaceable part — a host, removable
-//! storage, a display, a sensor head, a network adapter or a drive controller — with its
-//! processor architecture, usable memory, boot dependencies, storage capacity, drivers, link
-//! capabilities and whether it keeps running when the host stops; a field left empty stays
-//! unknown and is shown so. With the host offline, `Unavailable while offline` takes down every
-//! part that stops with it and says which parts nobody knows about.
-//!
-//! **Plan exchange** proposes a replacement: the outgoing placement, the incoming unit and its
-//! profile, and why. `Unavailable while offline` previews, for the typed placement and before
-//! anything is taken offline, what stops: its observations, every module the power network feeds
-//! through it and every service that runs on or needs any of them
-//! ([`lince_ailuros_project::system::offline`]).
-
 pub(crate) mod exchange;
 mod discovery;
 mod services;
@@ -50,8 +27,6 @@ fn keep(session: &mut Session, record: &SystemRecord, what: &str) -> Result<(), 
     stage(session, system::PATH, bytes, what)
 }
 
-/// A project may narrow the existing local receiver permission. It can
-/// never confer permission on a connection or identify an unknown unit.
 pub(super) fn allows_observation(session:&Session, placement:&str, unit:&str, enrolled:Option<&str>, kind:&str)->Result<(),String>{
     let requirements=system_of(session)?.sockets;
     if let Some(socket)=requirements.iter().find(|s|s.placement==placement){
@@ -65,14 +40,12 @@ pub(super) fn allows_observation(session:&Session, placement:&str, unit:&str, en
     Ok(())
 }
 
-/// The record and the joined inventory `session` holds now.
 pub(crate) fn inventory_in(session: &Session) -> Result<(SystemRecord, Inventory), String> {
     let record = system_of(session)?;
     let inventory = system::inventory(session, &record).map_err(|e| e.to_string())?;
     Ok((record, inventory))
 }
 
-/// The inventory entry of the module bound at `placement`, as System shows it.
 pub(crate) fn module_in(session: &Session, placement: &str) -> Result<system::Module, String> {
     let (_, inventory) = inventory_in(session)?;
     inventory
@@ -81,7 +54,6 @@ pub(crate) fn module_in(session: &Session, placement: &str) -> Result<system::Mo
         .ok_or_else(|| format!("the assembly has no module at {:?}", placement.trim()))
 }
 
-/// States the host the project runs on.
 pub(crate) fn set_host_in(
     session: &mut Session,
     name: &str,
@@ -100,7 +72,6 @@ pub(crate) fn set_host_in(
     Ok(format!("Host stated: {}", system::host_line(&record)))
 }
 
-/// Links `placement`'s module to the power part `part`, which `bench/power.json` must state.
 pub(crate) fn link_power_in(
     session: &mut Session,
     placement: &str,
@@ -128,8 +99,6 @@ pub(crate) fn link_power_in(
     Ok(format!("{} is power part {part}.", placement.trim()))
 }
 
-/// Assigns `service` to run on `runs_on` ([`HOST`] or a module's placement), needing the modules
-/// at `needs` (placements separated by commas).
 pub(crate) fn assign_in(
     session: &mut Session,
     service: &str,
@@ -164,7 +133,6 @@ pub(crate) fn assign_in(
     Ok(format!("Services: {}", system::services_line(&record)))
 }
 
-/// Removes `service`.
 pub(crate) fn unassign_in(session: &mut Session, service: &str) -> Result<String, String> {
     let mut record = system_of(session)?;
     record.unassign(service).map_err(|e| e.to_string())?;
@@ -172,7 +140,6 @@ pub(crate) fn unassign_in(session: &mut Session, service: &str) -> Result<String
     Ok(format!("Services: {}", system::services_line(&record)))
 }
 
-/// What stops while the module at `placement` (or the host) is offline.
 pub(crate) fn offline_in(session: &Session, placement: &str) -> Result<Vec<String>, String> {
     let (record, inventory) = inventory_in(session)?;
     let power = lince_ailuros_project::power::record::PowerRecord::read(
@@ -187,8 +154,6 @@ pub(crate) fn offline_in(session: &Session, placement: &str) -> Result<Vec<Strin
     system::offline(&record, &inventory, &power, account, placement).map_err(|e| e.to_string())
 }
 
-/// Proposes taking `outgoing`'s module out for `unit` of `profile`, and answers the proposal with
-/// what would stop while it is offline.
 pub(crate) fn plan_in(
     session: &mut Session,
     outgoing: &str,
@@ -220,9 +185,6 @@ pub(crate) fn plan_in(
     ))
 }
 
-/// Describes a module as a replaceable part, from the typed fields: `kind` as [`PartKind::id`]
-/// names it, memory in MiB, storage in GiB, boot dependencies, drivers and links separated by
-/// `;`, `keeps_running` as `yes`, `no` or empty for unknown. An empty field stays unknown.
 pub(crate) fn describe_in(
     session: &mut Session,
     [placement, kind, architecture, memory_mib, boot, storage_gib, drivers, links, keeps, source]: &[String; 10],
@@ -272,7 +234,6 @@ pub(crate) fn describe_in(
     Ok(format!("{}: {described}", part.placement))
 }
 
-/// Withdraws the proposal.
 pub(crate) fn withdraw_in(session: &mut Session) -> Result<String, String> {
     let mut record = system_of(session)?;
     record.withdraw();
@@ -280,7 +241,6 @@ pub(crate) fn withdraw_in(session: &mut Session) -> Result<String, String> {
     Ok("The exchange is withdrawn.".to_owned())
 }
 
-/// The `Installed modules` line.
 pub(crate) fn modules_line(inventory: &Inventory) -> String {
     if inventory.modules.is_empty() {
         return "no module: bind a device, record its firmware or link a power part".to_owned();
@@ -306,7 +266,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// Says `said` and, when it is an answer, has every view read the project again.
 fn done(w: &mut World, view: &Castle, shared: &Shared, said: Result<String, String>) {
     match said {
         Ok(said) => {
@@ -319,13 +278,10 @@ fn done(w: &mut World, view: &Castle, shared: &Shared, said: Result<String, Stri
     }
 }
 
-/// Track the text itself. Typing a placement to preview an outage does
-/// not edit the project and therefore never advances the project revision.
 fn preview_text(w: &mut World, field: NodeIdx) -> Arc<str> {
     w.field_value(field).map(|(value, _)| value).unwrap_or_default()
 }
 
-/// A status line read from the project as it stands.
 fn line(
     w: &mut World,
     section: NodeIdx,
@@ -344,7 +300,6 @@ fn line(
     });
 }
 
-/// A button that changes the project.
 fn act(
     w: &mut World,
     row: NodeIdx,
@@ -362,7 +317,6 @@ fn act(
     });
 }
 
-/// The System and Plan exchange sections of the Assembly.
 pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, column, "System");
     let row = look::wrap_row(w, section);
@@ -471,8 +425,6 @@ mod tests {
     use lince_ailuros_project::session::Seed;
     use serde_json::json;
 
-    /// The bench of 12's account: battery J1 on strips 1 and 6, the regulator U2 from strip 3 to
-    /// strip 4, the head's supply U3 across strips 4 and 5, the camera's U1 across 3 and 5.
     const CONTACTS: &str = "part,pin,socket\nJ1,1,A1\nJ1,2,A6\nW1,1,B1\nW1,2,B3\nW2,1,B5\n\
                             W2,2,B6\nU1,1,C3\nU1,2,C5\nU2,1,D3\nU2,2,D5\nU2,3,D4\nU3,1,E4\n\
                             U3,2,E5\n";
@@ -481,8 +433,6 @@ mod tests {
         Pin::parse(label).unwrap()
     }
 
-    /// A project of the builder's own: the bench, its power record, the camera and the head
-    /// bound in 03, and the head's firmware installed and enrolled in 14.
     fn computer() -> Session {
         let (mut session, _) =
             Session::new_project("Computer", Seed::Experiment).expect("a project");
@@ -599,18 +549,6 @@ mod tests {
         session
     }
 
-    /// 15, "Join the inventory from 03 to the power limits in 12 and device identities in 14.
-    /// Add **System** and **Plan exchange** to the assembly. Show the current host, installed
-    /// modules, service assignments and proposed replacement. Preview unavailable functions
-    /// before taking a unit offline."
-    ///
-    /// The builder's route: State host; Link power part cam → U1, head → U3, reg → U2; Assign
-    /// service "capture" on the host needing cam, "readings" on the host needing head, "loop" on
-    /// head; Plan exchange of reg. Worked by hand from the bench: U3 is fed only through U2, so
-    /// with reg offline the head loses power, its scalar readings stop, "readings" (needs head)
-    /// and "loop" (runs on head) stop, and the camera, U1 fed straight from the battery, keeps
-    /// "capture". With the host offline, every service on the host stops and "loop" keeps
-    /// running on the head.
     #[test]
     fn join_the_inventory_and_preview_an_exchange() {
         let mut session = computer();
@@ -688,8 +626,6 @@ mod tests {
         fields.map(str::to_owned)
     }
 
-    /// Boot, power and host dependencies can cross each other. The independent
-    /// controller keeps its own loop, but its upload requires the sensor head.
     #[test]
     fn a_missing_boot_card_reaches_the_regulator_and_the_host_alias() {
         let mut s = computer();
@@ -731,16 +667,6 @@ mod tests {
         assert_eq!(s.bytes_of(system::PATH).unwrap(), &before[..]);
     }
 
-    /// 15, "Describe a host, removable storage, display, sensor head, network adapter and drive
-    /// controllers as independently replaceable parts. Record processor architecture, usable
-    /// memory, boot dependencies, storage capacity, drivers, link capabilities and which parts
-    /// can keep running when the host stops."
-    ///
-    /// The builder's route: Describe part for each of the six, then the preview with the host
-    /// offline. Worked by hand: 8192 MiB is 8 GiB and 64 GiB is 64 GiB; the head and the drive
-    /// controller hold their own firmware and keep running, the display and the storage stop
-    /// with the host, the adapter's behaviour is unstated and so said as unknown. The head's
-    /// "readings" service runs on the host and stops; its "loop" runs on the head and continues.
     #[test]
     fn describe_replaceable_parts_and_what_keeps_running_without_the_host() {
         let mut session = computer();

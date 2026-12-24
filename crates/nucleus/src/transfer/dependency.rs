@@ -1,10 +1,7 @@
-//! Dependency terms and canonical topological ordering.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-/// Whether an authored dependency gates a Transfer or one Promise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferDependencyScope {
@@ -29,7 +26,6 @@ impl TransferDependencyScope {
     }
 }
 
-/// Kind of node whose state can satisfy a dependency.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferDependencyUpstreamKind {
@@ -54,7 +50,6 @@ impl TransferDependencyUpstreamKind {
     }
 }
 
-/// Dependency and required state captured in a signed revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferRevisionDependency {
     pub uid: String,
@@ -68,7 +63,6 @@ pub struct TransferRevisionDependency {
     pub required_state: String,
 }
 
-/// A Transfer or Promise in the dependency graph.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "uid", rename_all = "snake_case")]
 pub enum TransferDependencyNode {
@@ -76,20 +70,12 @@ pub enum TransferDependencyNode {
     Promise(String),
 }
 
-/// A directed edge from a prerequisite to its dependent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferDependencyEdge {
     pub upstream: TransferDependencyNode,
     pub downstream: TransferDependencyNode,
 }
 
-/// Order dependency nodes with a stable UID tie-break within each node kind.
-///
-/// Duplicate edges count once. Blocked nodes are returned in their natural order.
-///
-/// # Errors
-///
-/// Returns the nodes left unordered by a cycle, including nodes downstream of it.
 pub fn transfer_dependency_order(
     edges: &[TransferDependencyEdge],
 ) -> Result<Vec<TransferDependencyNode>, Vec<TransferDependencyNode>> {

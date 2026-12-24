@@ -1,8 +1,3 @@
-//! Release studies for the four numerical workloads in Performance.
-//! Only this crate's unit-test build contains the probes. All observations
-//! are local to the calling solver thread. Checkpoints and tolerances are
-//! identical on the uninstrumented path.
-
 use crate::{
     Crossing, Element, Group, Model, Monitor, groups,
     motor::{Boundary, Drive, Wiring},

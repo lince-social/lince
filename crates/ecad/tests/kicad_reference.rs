@@ -1,17 +1,3 @@
-//! Lince's fabrication outputs against KiCad's own, for the same `.kicad_pcb`.
-//!
-//! Each case writes one board to a scratch directory, lets `kicad-cli` 10 export Gerber, drill,
-//! IPC-D-356, the position list and IPC-2581C from it, reads the same bytes with
-//! `lince_ecad::kicad::layout::design`, exports them with `lince_ecad::fabrication`, and compares
-//! the two deliveries geometrically: every pad flash and its land's orientation per copper layer,
-//! every drill hit and routed slot, every IPC-D-356 test record and its `R` field, every
-//! placement row and every IPC-2581 pad, hole, slot and component. Nothing on the Lince side is
-//! compared with Lince: KiCad is the reference.
-//!
-//! The comparison needs `kicad-cli` and, for the schema case, `xmllint`, so every case is ignored
-//! by default and fails loudly when a tool is missing:
-//! `nix develop .#ailuros-tools -c nix develop .#interface -c cargo test -p lince-ecad --test kicad_reference -- --ignored`.
-//! Set `LINCE_KEEP_REFERENCE=1` to keep the scratch directories for inspection.
 use lince_ecad::Document;
 use lince_ecad::fabrication::{export_ipc2581, export_stack};
 use lince_ecad::kicad::board::BoardFile;
@@ -21,14 +7,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Nominal position error allowed between the two deliveries, in nanometres: 0.001 mm, the
-/// tolerance stage 11 states for transformed comparisons.
 const NM: i64 = 1_000;
-/// IPC-D-356 in KiCad's inch units resolves 0.0001 in, which is 2540 nm.
 const D356_INCH: i64 = 2_540;
 
 
-/// `electronics/divider.kicad_pcb` straight out of the reference package.
 fn divider() -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");
@@ -42,18 +24,9 @@ fn divider() -> Vec<u8> {
     bytes
 }
 
-/// A board built to tell every convention apart, none of them symmetric: rectangular lands that
-/// are not square; a footprint at 30° whose pad states no angle, so it lies unturned on the
-/// board, and one whose pad states 60°, 30° inside it; a round hole with its copper offset and a
-/// routed slot, both unturned and at 30°; a footprint at 90° with an offset hole under a
-/// rectangular land and a second land turned 30° inside it; back-side footprints at 30°, 45°,
-/// 90° and 270°, with lands turned inside them; and a footprint at 30° on each face with a
-/// second land 3 mm and 2.7 mm from its origin, whose test points fall between micrometres and
-/// are rounded on both sides.
 const TURNED: &str = include_str!("fixtures/turned.kicad_pcb");
 
 
-/// One delivery from each side, as files by role.
 struct Deliveries {
     dir: PathBuf,
     kicad: BTreeMap<&'static str, String>,
@@ -205,7 +178,6 @@ impl Drop for Deliveries {
 }
 
 
-/// Decimal millimetres to nanometres.
 fn mm(text: &str) -> i64 {
     let value: f64 = text
         .trim()
@@ -214,9 +186,6 @@ fn mm(text: &str) -> i64 {
     (value * 1e6).round() as i64
 }
 
-/// A land as a Gerber aperture states it: its long side, its short side and the angle of its
-/// long side in thousandths of a degree, counter-clockwise, folded to half a turn (a quarter turn
-/// for a square). `None` for a circle, which has no orientation.
 type Orientation = Option<(i64, i64, i64)>;
 
 fn orientation(definition: &str) -> Orientation {
@@ -261,8 +230,6 @@ fn orientation(definition: &str) -> Orientation {
     ))
 }
 
-/// Every pad flash of one copper artwork: `Reference.Pin` to its position and its land's
-/// orientation. The two writers order `%TO.P` and `%TO.N` differently; both are read.
 fn flashes(gerber: &str) -> BTreeMap<String, (i64, i64, Orientation)> {
     let mut apertures: BTreeMap<String, String> = BTreeMap::new();
     let mut current = String::new();
@@ -303,11 +270,8 @@ fn flashes(gerber: &str) -> BTreeMap<String, (i64, i64, Orientation)> {
     out
 }
 
-/// Drill hits as (tool, x, y) and routed slots as (tool, ends), in nanometres.
 type Drilled = (BTreeSet<(i64, i64, i64)>, BTreeSet<(i64, [(i64, i64); 2])>);
 
-/// A drill file's hits and routed slots by tool diameter, in nanometres. KiCad writes
-/// `X30.0Y-5.0`, Lince `X30.000000Y-5.000000`; both are read as numbers.
 fn drills(text: &str) -> Drilled {
     let mut tools: BTreeMap<String, i64> = BTreeMap::new();
     let mut tool = 0;
@@ -346,8 +310,6 @@ fn drills(text: &str) -> Drilled {
     (hits, slots)
 }
 
-/// One IPC-D-356 test record: its position in nanometres, its access code, its `R` field and
-/// whether it states a hole.
 #[derive(Debug)]
 struct TestPoint {
     at: (i64, i64),
@@ -398,7 +360,6 @@ fn test_points(text: &str) -> BTreeMap<String, TestPoint> {
     out
 }
 
-/// A placement list row: position in nanometres, turn in thousandths of a degree, face.
 fn placements(text: &str, lince: bool) -> BTreeMap<String, (i64, i64, i64, String)> {
     text.lines()
         .skip(1)
@@ -420,15 +381,11 @@ fn placements(text: &str, lince: bool) -> BTreeMap<String, (i64, i64, i64, Strin
         .collect()
 }
 
-/// A minimal element reader for the two IPC-2581 documents: every element with its attributes
-/// and the path of element names above it. Enough to find pads, holes and components; the
-/// schema case validates the whole document properly.
 #[derive(Debug, Clone)]
 struct Element {
     name: String,
     attrs: BTreeMap<String, String>,
     path: Vec<String>,
-    /// Attributes of every ancestor, innermost last.
     above: Vec<BTreeMap<String, String>>,
 }
 
@@ -472,16 +429,11 @@ fn elements(xml: &str) -> Vec<Element> {
     out
 }
 
-/// What one IPC-2581 document states, keyed so the two can be compared.
 #[derive(Debug, Default)]
 struct Ipc2581 {
-    /// `(layer, Reference.Pin)` to the pad's location.
     pads: BTreeMap<(String, String), (i64, i64)>,
-    /// Hole centres and diameters, plated or via, component holes and vias alike.
     holes: BTreeSet<(i64, i64, i64)>,
-    /// Slot centres with their long and short sides.
     slots: BTreeSet<(i64, i64, i64, i64)>,
-    /// Reference to location, stated rotation and mirror.
     components: BTreeMap<String, (i64, i64, i64, bool)>,
 }
 
@@ -572,7 +524,6 @@ fn near(a: (i64, i64), b: (i64, i64), tolerance: i64) -> bool {
     (a.0 - b.0).abs() <= tolerance && (a.1 - b.1).abs() <= tolerance
 }
 
-/// Pair two sets of points within `tolerance`, each used once.
 fn same_points<T: std::fmt::Debug + Copy>(
     what: &str,
     kicad: &[(T, (i64, i64))],
@@ -598,8 +549,6 @@ fn same_points<T: std::fmt::Debug + Copy>(
 }
 
 
-/// Compare the two deliveries of one board. `contradicted` names the pads whose IPC-2581
-/// `Location` KiCad states somewhere its own copper artwork does not put them (see below).
 fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
     let d = deliver(name, board);
     let kicad_flashes: BTreeMap<&str, _> = [("F.Cu", "top"), ("B.Cu", "bottom")]
@@ -800,9 +749,6 @@ fn turned_offset_and_back_side_lands_are_delivered_where_kicad_delivers_them() {
     compare("turned", TURNED.as_bytes(), &["D1.1", "H1.1"]);
 }
 
-/// The published schema, at `LINCE_IPC2581_XSD`. `nix develop .#ailuros-tools` sets it to the
-/// copy KiCad keeps for its own tests (`qa/data/pcbnew/ipc2581/IPC-2581C.xsd`), fetched at a
-/// pinned commit and checked by hash; the third-party file is not kept in this repository.
 fn schema() -> PathBuf {
     let path = PathBuf::from(
         std::env::var_os("LINCE_IPC2581_XSD")
@@ -833,9 +779,6 @@ fn validates(dir: &Path, file: &str) {
     );
 }
 
-/// Every IPC-2581C document Lince writes validates against the published schema: the divider
-/// card, the turned board with its offset holes and routed slot, and KiCad's own export of each,
-/// which proves the validation itself.
 #[test]
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn every_ipc2581_delivery_validates_against_the_published_schema() {
@@ -862,12 +805,9 @@ fn every_ipc2581_delivery_validates_against_the_published_schema() {
 }
 
 
-/// The Record's J1 footprint and symbol, the bytes `library::import` reads in `local_part`.
 const J1_FOOTPRINT: &str = include_str!("fixtures/J1_Test.kicad_mod");
 const J1_SYMBOL: &str = include_str!("fixtures/J1_Test.kicad_sym");
 
-/// Every flash of one artwork, with or without a pad attribute: its position in nanometres and
-/// the aperture it is flashed with, as the file defines it.
 fn lands(gerber: &str) -> BTreeSet<(i64, i64, String)> {
     let mut apertures: BTreeMap<String, String> = BTreeMap::new();
     let mut current = String::new();
@@ -890,7 +830,6 @@ fn lands(gerber: &str) -> BTreeSet<(i64, i64, String)> {
     out
 }
 
-/// The aperture KiCad flashes for a land J1 uses, in its own notation.
 fn kicad_aperture(land: &lince_ecad::Land) -> String {
     let mm = |nm: i64| nm as f64 / 1e6;
     match land {
@@ -900,7 +839,6 @@ fn kicad_aperture(land: &lince_ecad::Land) -> String {
     }
 }
 
-/// Whether a layer list names `layer`, directly or by KiCad's `*.` wildcard.
 fn names(list: &[String], layer: &str) -> bool {
     list.iter().any(|n| {
         n == layer
@@ -909,9 +847,6 @@ fn names(list: &[String], layer: &str) -> bool {
     })
 }
 
-/// J1 as `local_part` authors it in **New component**: three passive pins, a square first pad
-/// and two round pads on 2.54 mm, 1.8 mm lands and 1 mm drills on a measured body. The
-/// footprint text is the one the editor accepts into the project library.
 fn authored_j1() -> String {
     use lince_ecad::kicad::component::ComponentDraft;
     let mut j1 = ComponentDraft::new("J1_Test", "J").expect("a plain name and prefix");
@@ -931,11 +866,6 @@ fn authored_j1() -> String {
     j1.footprint_text()
 }
 
-/// `local_part`'s J1, read back by KiCad itself. The footprint J1 is authored as in **New
-/// component** is placed, unchanged, at (20, 10) mm on an empty board, and KiCad's own Gerber,
-/// drill and IPC-D-356 for it must state every pad number at the centre, with the shape, size,
-/// layer set and drill that `library::import` gave the terminal. The authored terminals are
-/// first checked against the Record's own `J1_Test.kicad_mod`, line for line.
 #[test]
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn j1_reads_back_in_kicad_as_lince_imports_it() {

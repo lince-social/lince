@@ -1,5 +1,3 @@
-//! Transfer revisions, proof, and timeline entries.
-
 mod proof;
 mod revision;
 mod timeline;

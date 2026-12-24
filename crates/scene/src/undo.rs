@@ -1,22 +1,11 @@
-//! Undo receipts: the inverse ops of the last user actions (`02f` §15, `05h` §1).
-//!
-//! The thread that owns the live scene keeps an [`UndoHistory`]. Each applied op of a user
-//! action gives its inverse; undoing the action applies the inverses newest first as new ops,
-//! each only where its expected state still holds. Ops whose fields something else changed in
-//! the meantime are reported as conflicts and left alone (R20); the ops that did apply are what
-//! the caller journals.
-
 use std::collections::VecDeque;
 
 use crate::model::{Scene, Text};
 use crate::op::{ApplyError, Expect, Guarded, SceneOp, UndoGroup};
 
-/// At most this many receipts are kept.
 pub const MAX_RECEIPTS: usize = 16;
-/// At most this many bytes of inverse ops are kept.
 pub const MAX_BYTES: usize = 16 << 20;
 
-/// A live scene an undo can check and change.
 pub trait SceneState {
     fn holds(&self, expect: &Expect) -> bool;
     fn apply_op(&mut self, op: &SceneOp) -> Result<Vec<Guarded>, ApplyError>;
@@ -31,19 +20,15 @@ impl SceneState for Scene {
     }
 }
 
-/// The inverse of one user action.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UndoReceipt {
     pub group: UndoGroup,
-    /// What the action was, for the user ("move of 'Kanban'"), once its owner named it.
     pub label: Option<Text>,
-    /// Inverses of the action's ops, in the order the ops were applied.
     parts: Vec<Vec<Guarded>>,
     pub bytes: usize,
 }
 
 impl UndoReceipt {
-    /// Number of inverse ops.
     pub fn len(&self) -> usize {
         self.parts.iter().map(Vec::len).sum()
     }
@@ -53,19 +38,12 @@ impl UndoReceipt {
     }
 }
 
-/// Why one inverse op was not applied.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Conflict {
-    /// The state it expected is gone: something changed it after the action.
     Changed { op: SceneOp, expected: Expect },
-    /// The state matched but the op still failed.
     Failed { op: SceneOp, error: ApplyError },
 }
 
-/// What a user action was, for the user ("move of 'Kanban'", "removal of 3 items"), from its ops
-/// and `scene` as it was before them: an Undo command's name and an undo's notice say it. The
-/// heaviest kind of change in the action names it: a removal, an addition, a move to another
-/// workspace, a resize, a move, a workspace's change, then any other change.
 pub fn label(scene: &Scene, ops: &[SceneOp]) -> Text {
     use crate::op::{PlacementValue as P, WorkspaceValue as W};
     const KINDS: usize = 8;
@@ -157,18 +135,14 @@ pub fn label(scene: &Scene, ops: &[SceneOp]) -> Text {
     })
 }
 
-/// What an undo did.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Undone {
     pub group: UndoGroup,
-    /// The receipt's label.
     pub label: Option<Text>,
-    /// Ops applied, in order: journal them as one batch.
     pub applied: Vec<SceneOp>,
     pub conflicts: Vec<Conflict>,
 }
 
-/// The last user actions, newest last.
 #[derive(Clone, Debug, Default)]
 pub struct UndoHistory {
     receipts: VecDeque<UndoReceipt>,
@@ -192,7 +166,6 @@ impl UndoHistory {
         self.bytes
     }
 
-    /// Package references a future undo or redo can put back into the scene.
     pub fn model_sources(&self, mut visit: impl FnMut(&Text)) {
         use crate::model::{Content, Value};
         use crate::op::PlacementValue;
@@ -226,8 +199,6 @@ impl UndoHistory {
         self.bytes = 0;
     }
 
-    /// Records the inverse of one applied op of action `group`. Consecutive records of one group
-    /// form one receipt; group 0 is not undoable and is not recorded.
     pub fn record(&mut self, group: UndoGroup, inverse: Vec<Guarded>) {
         if group == 0 || inverse.is_empty() {
             return;
@@ -255,19 +226,16 @@ impl UndoHistory {
         }
     }
 
-    /// Names the newest receipt, when it is action `group`'s.
     pub fn label(&mut self, group: UndoGroup, label: Option<Text>) {
         if let Some(last) = self.receipts.back_mut().filter(|r| r.group == group) {
             last.label = label;
         }
     }
 
-    /// The newest receipt's label: what an undo would undo now.
     pub fn newest_label(&self) -> Option<&Text> {
         self.receipts.back().and_then(|r| r.label.as_ref())
     }
 
-    /// Applies `op` to `state` as part of action `group` and records its inverse.
     pub fn apply<S: SceneState>(
         &mut self,
         state: &mut S,
@@ -279,14 +247,10 @@ impl UndoHistory {
         Ok(())
     }
 
-    /// Undoes the newest action against `state`. `None` when there is nothing to undo.
     pub fn undo<S: SceneState>(&mut self, state: &mut S) -> Option<Undone> {
         self.undo_into(state, &mut UndoHistory::new())
     }
 
-    /// [`UndoHistory::undo`], recording the inverses of what it applied into `into` as one
-    /// receipt of the same group and label: undoing it there redoes the action (and redoing it
-    /// records into the undo history again).
     pub fn undo_into<S: SceneState>(
         &mut self,
         state: &mut S,

@@ -1,27 +1,3 @@
-//! Threads (T1–T91): a Record's conversations as tabs, the shown thread's messages in one
-//! continuous list, and a composer whose sends are shown at once.
-//!
-//! **Data.** Two live queries: the Record's threads ([`threads_query`], one row per thread: its
-//! `head` the title, its `privacy` "private" for a private conversation) and the shown thread's
-//! messages ([`messages_query`], newest first: a window of the newest 50 in full and keys for the
-//! rest; the window grows as the view nears the oldest loaded message, T23 changed). A message row
-//! carries `body`, `author_name`, `message_state` ("writing", "finished", "interrupted"), its
-//! content `parts`, an agent's `plan`, a tool call (`tool`, `transcript`), the Records it names
-//! (`mentions`) and a private message's `delivery` ([`FIELDS`]); a streamed reply grows by text
-//! operations on its body, so only its last block is laid out again (`05aa` A).
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`composer`] | the composer: sends, mentions, drafts, Stop |
-//! | [`tools`] | the message tools panel |
-//! | [`message`] | one message: body, parts, plan, tool call and transcript, edit and delete |
-//! | [`mentions`], [`parts`], [`drafts`] | their models, plain data |
-//!
-//! **Changed from the earlier threads** (PARITY T): no "Older messages" button; a sent message appears at
-//! once marked "sending" and a refusal returns its text to the composer with the reason; a new
-//! thread's tab and a deletion are shown at once; Stop sits beside the composer while a reply is
-//! written and says "stopping" at once; a step's status and a question's answer show at once.
-
 mod composer;
 pub mod drafts;
 pub mod mentions;
@@ -43,8 +19,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The Program supplies a Fiote conversation for the selected thread. Its status is requested
-/// only while the account controls or the command chooser are open.
 #[expect(
     clippy::type_complexity,
     reason = "a host's callback, spelled where it is installed"
@@ -59,50 +33,32 @@ pub trait ThreadAgent {
     fn controls(&self, w: &mut World, parent: NodeIdx);
     fn commands(&self, w: &mut World) -> Vec<(String, String, String, String)>;
     fn account(&self, w: &mut World);
-    /// `/connect`, and `/login` as before: where a provider is connected.
     fn connect(&self, w: &mut World) {
         self.account(w);
     }
-    /// `/stop-all`: every reply, waiting run, agent session and outside access stops.
     fn stop_all(&self, _w: &mut World) {}
-    /// The person is writing in this thread's message field (at most every 3 s while they type),
-    /// or stopped (`false`: sent, left the field or emptied it).
     fn writing(&self, _w: &mut World, _writing: bool) {}
-    /// The single-thread view's strip above the composer: what waits for the person's answer.
     fn asking(&self, _w: &mut World, _parent: NodeIdx) {}
-    /// The single-thread view's line below the last message: who is writing or working now.
     fn activity(&self, _w: &mut World, _parent: NodeIdx) {}
-    /// The single-thread view's Stop beside Send: `true` when the agent draws its own there (one
-    /// reply, or the names and Stop all), and the thread's own Stop stays away.
     fn stop(&self, _w: &mut World, _parent: NodeIdx) -> bool {
         false
     }
-    /// The single-thread view's face of a message's author, `size` px; none for one's own.
     fn face(&self, _w: &mut World, _parent: NodeIdx, _author: &str, _size: f32) {}
-    /// When a message was written (`created_at`), in words for its author line; empty: none.
     fn when(&self, _at: &str) -> String {
         String::new()
     }
-    /// The Castle knows which participant in this Cell is reading the thread.
     fn is_local_person(&self, _w: &mut World, _participant: &str) -> bool {
         false
     }
-    /// "Waits for Design" under message `message` while it waits for Fiotes to answer; empty when
-    /// it does not. Tracked: the line follows the agent's state.
     fn waits(&self, _w: &mut World, _message: RecordId) -> String {
         String::new()
     }
-    /// The names linked with @ in the message field now: they hear this message too.
     fn mentions(&self, _w: &mut World, _names: Vec<String>) {}
-    /// The agent's own entries in the message tools (a voice conversation, for one).
     fn tools(&self, _w: &mut World, _parent: NodeIdx) {}
 }
-/// Messages fetched per page (T7).
 pub const PAGE: u32 = 50;
-/// Characters a message holds (T35), and a private one (T80).
 pub const MESSAGE_MAX: usize = 65_536;
 pub const PRIVATE_MAX: usize = 8_000;
-/// The fields of a message row.
 pub const FIELDS: [&str; 11] = [
     "body",
     "created_at",
@@ -116,22 +72,17 @@ pub const FIELDS: [&str; 11] = [
     "delivery",
     "delivery_error",
 ];
-/// Transcript entries shown (T74).
 pub const TRANSCRIPT: u32 = 256;
-/// The operation the tutorial sees when a message is sent (T91).
 pub const OP_SEND: &str = "send a message";
 
-/// The live query of a Record's threads, oldest first (T6).
 pub fn threads_query(record: RecordId) -> Arc<str> {
     crate::queries::BoardQuery::Threads { record }.to_query()
 }
 
-/// The live query of a thread's messages, newest first (T7).
 pub fn messages_query(thread: RecordId) -> Arc<str> {
     crate::queries::BoardQuery::Messages { thread }.to_query()
 }
 
-/// The settings of a Record's threads section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThreadsDef {
     pub record: RecordId,
@@ -139,7 +90,6 @@ pub struct ThreadsDef {
     pub messages: SubId,
 }
 
-/// Field ids by name (`None` when the Program's catalogue does not name one).
 #[derive(Clone, Copy)]
 pub(crate) struct F {
     pub head: Option<FieldId>,
@@ -158,7 +108,6 @@ pub(crate) struct F {
     pub delivery_error: Option<FieldId>,
 }
 
-/// A message sent and not yet in the rows.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Sending {
     pub id: u64,
@@ -166,62 +115,44 @@ pub(crate) struct Sending {
     pub draft: drafts::Draft,
 }
 
-/// What the section asked of the interface's picker (T47, T72).
 pub(crate) enum Pick {
     Attach,
-    /// Save an attachment: its bytes' fetch and where its outcome shows.
     Save {
         fetch: u64,
         status: Signal<Arc<str>>,
     },
 }
 
-/// The section's state.
 pub(crate) struct St {
     pub def: ThreadsDef,
     pub item: ItemId,
     pub outbox: Rc<Outbox>,
     pub drafts: Rc<drafts::Drafts>,
     pub f: F,
-    /// The threads shown: (row key, thread Record), without the deleted ones.
     pub threads: Memo<Vec<(RowKey, RecordId)>>,
     catalog: Option<lince_component_hosts::ThreadCatalog>,
     picked: Cell<bool>,
     pub shown: Signal<Option<RecordId>>,
-    /// Whether the shown thread is a private conversation (T80).
     pub private: Memo<bool>,
-    /// Threads deleted here, hidden until the rows drop them.
     pub gone: Signal<Vec<RecordId>>,
-    /// Threads created here and not yet in the rows: (action, title).
     pub creating: Signal<Vec<(u64, Arc<str>)>>,
     pub sending: Signal<Vec<Sending>>,
-    /// Messages deleted here, hidden until the rows drop them.
     pub deleted: Signal<Vec<RecordId>>,
-    /// The newest messages asked for in full, and each thread's when it is not shown (T30).
     pub window: Signal<u32>,
     pub windows: RefCell<FxHashMap<RecordId, u32>>,
     pub status: Signal<Arc<str>>,
-    /// The thread whose deletion the dialog asks about (T32, T75).
     pub confirm: Signal<Option<RecordId>>,
-    /// The message whose deletion is being confirmed (T21).
     pub confirm_message: Signal<Option<RecordId>>,
-    /// The message being edited (T18).
     pub editing: Signal<Option<RecordId>>,
-    /// A Stop asked for, until the reply stops (T76 changed).
     pub stopping: Signal<bool>,
-    /// Open transcripts: (tool-call message, transcript thread, its subscription) (T74).
     pub transcripts: Signal<Vec<(RecordId, RecordId, SubId)>>,
     pub composer: composer::Composer,
     agent: Signal<Option<Rc<dyn ThreadAgent>>>,
     agent_commands: Signal<bool>,
     pub pick: RefCell<Option<Pick>>,
     pub open_record: EventName,
-    /// The section's scope: named events leave from it.
     pub scope: ScopeId,
-    /// One thread shown alone ([`thread_view`]): no header, tabs, title save state, call bar or
-    /// settings; the agent's To line, asking strip and activity line instead.
     pub single: bool,
-    /// What runs when the thread shown alone is deleted from it.
     left: Option<Rc<dyn Fn(&mut World)>>,
 }
 
@@ -237,7 +168,6 @@ impl St {
         }
     }
 
-    /// Messages of the shown thread, oldest first: (row key, Record), without the deleted ones.
     pub fn messages(&self, w: &mut World) -> Vec<(RowKey, RecordId)> {
         let sub = self.def.messages;
         let keys = w.sub_keys(sub);
@@ -255,14 +185,11 @@ impl St {
             .collect()
     }
 
-    /// Asks every listener in the section's boundary to open `record` (T13, T61, `05e` §10).
     pub fn open(&self, w: &mut World, record: RecordId) {
         w.emit(self.scope, self.open_record, Rc::new(record));
     }
 }
 
-/// Ends a subscription if it is open. Its readers are told, so they track the signal its next
-/// subscription (a re-issued query on the same id) uses.
 pub(crate) fn unsubscribe(w: &mut World, sub: SubId) {
     if let Some(s) = w.store.subs.remove(&sub) {
         w.notify(s.signal);
@@ -270,7 +197,6 @@ pub(crate) fn unsubscribe(w: &mut World, sub: SubId) {
     }
 }
 
-/// The lowest "Thread N" no thread of this Record uses (T26).
 fn next_title(titles: &[Arc<str>]) -> Arc<str> {
     let mut n = 1u32;
     while titles.iter().any(|t| **t == format!("Thread {n}")) {
@@ -279,7 +205,6 @@ fn next_title(titles: &[Arc<str>]) -> Arc<str> {
     format!("Thread {n}").into()
 }
 
-/// A Record's threads section under `parent`, in item `item`.
 pub fn threads(
     w: &mut World,
     item: ItemId,
@@ -291,8 +216,6 @@ pub fn threads(
     threads_at(w, item, parent, def, outbox, drafts, None, None, None);
 }
 
-/// The same conversation view opened at a particular thread. Selection waits for the first
-/// page so an unloaded query cannot replace a saved tab with the first one.
 #[expect(clippy::too_many_arguments, reason = "the parts of one threads view")]
 #[expect(
     clippy::type_complexity,
@@ -431,10 +354,6 @@ pub fn threads_at(
     });
 }
 
-/// One thread of `def.record` alone under `parent`: its messages and composer, without the
-/// threads' header, tabs, title save state, call bar or "Fiote conversation settings". The host
-/// draws its own header from the handle; the agent ([`AgentHost`]) gives the To line, the strip
-/// that asks and the activity line. Deleting the thread from it runs `left`.
 #[expect(clippy::too_many_arguments, reason = "the parts of one threads view")]
 pub fn thread_view(
     w: &mut World,
@@ -550,7 +469,6 @@ pub fn thread_view(
     }
 }
 
-/// Field ids by name, from the Program's catalogue.
 fn fields(w: &World) -> F {
     let id = |n: &str| w.schema.id(n);
     F {
@@ -571,7 +489,6 @@ fn fields(w: &World) -> F {
     }
 }
 
-/// What a threads view starts from.
 struct Section {
     item: ItemId,
     def: ThreadsDef,
@@ -586,7 +503,6 @@ struct Section {
     left: Option<Rc<dyn Fn(&mut World)>>,
 }
 
-/// The section's state, in the scope it is built in.
 fn section(w: &mut World, s: Section) -> Rc<St> {
     let Section {
         item,
@@ -640,7 +556,6 @@ fn section(w: &mut World, s: Section) -> Rc<St> {
     })
 }
 
-/// "+": a thread "Thread N", its tab at once (T26, T27 changed).
 fn create_thread(w: &mut World, st: &Rc<St>) {
     let mut titles: Vec<Arc<str>> = w
         .untrack(|w| w.read(st.threads))
@@ -666,8 +581,6 @@ fn create_thread(w: &mut World, st: &Rc<St>) {
     w.set(st.creating, c);
 }
 
-/// A control of the threads, as the product's: a bordered button, 7 × 5 px padding, at least 30 px
-/// tall, a 14 px label; `l` gives its size and alignment.
 pub(crate) fn control(
     w: &mut World,
     parent: NodeIdx,
@@ -696,7 +609,6 @@ pub(crate) fn control(
     b
 }
 
-/// A borderless control (the composer's "↑", a message's "Edit" and "Delete").
 pub(crate) fn bare_control(
     w: &mut World,
     parent: NodeIdx,
@@ -711,10 +623,6 @@ pub(crate) fn bare_control(
     b
 }
 
-/// The tabs (T4, T88), as the product's: a row of tabs 6 px apart, each 32 px tall on the accent
-/// when shown and on the panel background otherwise, holding the thread's title as an editor
-/// (renaming it, T28; the keyboard in it shows its thread) and its "×"; a tab being created shows
-/// at once. A Fiote's dashboard lists its conversations as buttons, at most 112 px of them.
 fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let row = if st.catalog.is_some() {
         let mut layout = LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(6.);
@@ -914,9 +822,6 @@ fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     });
 }
 
-/// The shown thread: the first at the start, the first remaining when it leaves (T29); a thread
-/// created here becomes the shown one when it arrives (T27). Its messages' query follows it, with
-/// the window it had (T30).
 fn follow_threads(w: &mut World, st: &Rc<St>, initial: Option<RecordId>) {
     let mut initial = initial;
     let mut running = None;
@@ -950,7 +855,6 @@ fn follow_threads(w: &mut World, st: &Rc<St>, initial: Option<RecordId>) {
     follow_messages(w, st);
 }
 
-/// The shown thread's messages' query follows it, with the window it had (T30).
 fn follow_messages(w: &mut World, st: &Rc<St>) {
     let s = st.clone();
     let asked: Rc<Cell<Option<RecordId>>> = Rc::default();
@@ -1011,8 +915,6 @@ fn follow_messages(w: &mut World, st: &Rc<St>) {
     });
 }
 
-/// The shown thread's page (T5): the title's field, the messages, the composer. A thread shown
-/// alone has its host's header instead of the title's save state, call bar and settings.
 fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     if st.single {
         if let Some(host) = w.ext::<AgentHost>() {
@@ -1127,7 +1029,6 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     composer::composer(w, col, st);
 }
 
-/// Steps of one native workspace reply share a disclosure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
     Message(RecordId),
@@ -1145,8 +1046,6 @@ impl Row {
     }
 }
 
-/// Read back from a confirmed workspace change. A rejected attempt stays
-/// visible on its own until its matching retry succeeds in this run of steps.
 #[derive(Default)]
 struct StepRun {
     reply: String,
@@ -1173,8 +1072,6 @@ impl StepRun {
     }
 }
 
-/// Waiting, an unresolved failure, a diff or another speaker breaks the
-/// group. Every step keeps its own Record, status, actions and transcript.
 fn group_steps(messages: &[(RecordId, Option<String>, bool)]) -> Vec<Row> {
     messages
         .chunk_by(|a, b| a.1.is_some() && a.1 == b.1)
@@ -1188,9 +1085,6 @@ fn group_steps(messages: &[(RecordId, Option<String>, bool)]) -> Vec<Row> {
         .collect()
 }
 
-/// The messages (T7–T25): one continuous list with measured heights, oldest at the top, kept
-/// at its end as new content arrives when it was at its end; the window of full rows grows as
-/// the view nears the oldest loaded message.
 fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     let rows = w.memo(move |w| {
@@ -1319,7 +1213,6 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     });
 }
 
-/// Whether list `list` shows its last rows.
 fn at_end(w: &mut World, list: NodeIdx) -> bool {
     let offset = w.lists.get(&list).map_or(0.0, |l| l.offset);
     let view = w.rows.lbox[list as usize].h;
@@ -1327,10 +1220,6 @@ fn at_end(w: &mut World, list: NodeIdx) -> bool {
     offset + view >= total - 24.0
 }
 
-/// Receipts: a sent message stays "Sending…" until its row arrives; a refusal returns its text
-/// and attached items to the composer, before anything typed meanwhile, with "Not sent: {reason}".
-/// A created thread waits for its row and becomes the shown thread; a refused one leaves with
-/// its reason.
 fn receipts(w: &mut World, st: &Rc<St>) {
     let s = st.clone();
     w.effect(move |w| {
@@ -1384,8 +1273,6 @@ fn receipts(w: &mut World, st: &Rc<St>) {
     });
 }
 
-/// The deletion question of a thread (T32, T33 changed; a transcript's thread too, T75): "Delete
-/// thread" removes it at once.
 fn dialog(w: &mut World, _col: NodeIdx, st: &Rc<St>) {
     let open: Rc<std::cell::Cell<Option<lince_content::vocab::ItemId>>> =
         Rc::new(std::cell::Cell::new(None));
@@ -1412,7 +1299,6 @@ fn dialog(w: &mut World, _col: NodeIdx, st: &Rc<St>) {
     });
 }
 
-/// The deletion question's rows in card `b`, for thread `t`.
 fn question(w: &mut World, b: NodeIdx, st: &Rc<St>, t: RecordId) {
     let s = st.clone();
     {

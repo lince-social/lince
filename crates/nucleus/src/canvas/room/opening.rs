@@ -1,30 +1,20 @@
-//! Synchronous, indexed planar wall geometry for an editable rectangular doorway.
 use serde::{Deserialize, Serialize};
 
-/// Doorway edges in wall-local units. The sill is at floor level.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Opening {
-    /// Horizontal coordinate of the left jamb.
     pub left: f64,
-    /// Horizontal coordinate of the right jamb.
     pub right: f64,
-    /// Height of the lintel above the floor.
     pub lintel: f64,
 }
 
-/// Shared vertices and triangles in wall coordinates (counterclockwise).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Surface {
-    /// Coordinates indexed by triangles and the jamb/lintel boundary.
     pub points: Vec<[f64; 2]>,
-    /// Indices into the one vertex pool.
     pub triangles: Vec<[usize; 3]>,
-    /// Left foot, left jamb top, right jamb top and right foot.
     pub opening: [usize; 4],
 }
 
 impl Opening {
-    /// Tessellate in the calling frame. Invalid targets leave the accepted wall intact.
     pub fn surface(self, width: f64, height: f64) -> Option<Surface> {
         let Self {
             left,
@@ -55,7 +45,6 @@ impl Opening {
     }
 }
 
-/// Accepted wall state. Revisions also advance during undo to invalidate outstanding previews.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Wall {
     width: f64,
@@ -64,7 +53,6 @@ pub struct Wall {
     revision: u64,
 }
 
-/// Active gesture. Dropping it cancels all intermediate geometry.
 #[derive(Debug)]
 pub struct Drag {
     base: Wall,
@@ -72,7 +60,6 @@ pub struct Drag {
 }
 
 impl Wall {
-    /// Construct a wall whose initial opening is valid.
     pub fn new(width: f64, height: f64, opening: Opening) -> Option<Self> {
         opening.surface(width, height)?;
         Some(Self {
@@ -83,12 +70,10 @@ impl Wall {
         })
     }
 
-    /// Current accepted opening.
     pub fn opening(&self) -> Opening {
         self.opening
     }
 
-    /// Start an isolated preview of this wall.
     pub fn drag(&self) -> Drag {
         Drag {
             base: self.clone(),
@@ -97,7 +82,6 @@ impl Wall {
     }
 }
 impl Drag {
-    /// Draw a new request immediately. A stale request cannot replace a newer one.
     pub fn preview(&mut self, request: u64, target: Opening) -> Option<Surface> {
         if self.latest.is_some_and(|(n, _)| request <= n) {
             return None;
@@ -106,8 +90,6 @@ impl Drag {
         target.surface(self.base.width, self.base.height)
     }
 
-    /// Publish only the exact final request against the captured revision.
-    /// The returned inverse gesture is valid against that accepted revision alone.
     pub fn commit(self, wall: &mut Wall, request: u64) -> Option<Drag> {
         let (latest, target) = self.latest?;
         if *wall != self.base || request != latest {

@@ -1,21 +1,3 @@
-//! Ailuros: installing and connecting an ESP's firmware (K117–K131), below the device list — find
-//! the USB device, create and compile a firmware project, install it, enrol its key, prepare its
-//! Signal, provision its Wi-Fi and destination, enable its access.
-//!
-//! **Three separate actions** (Authoring 74). Installing an image, enrolling a unit and enabling
-//! its access are three buttons, three questions and three records ([`Actions`]): each answers
-//! what authorized it and the evidence it left, and none implies another. A flashed unit is not
-//! enrolled; an enrolled unit is saved with its access disabled; provisioning writes the unit's
-//! configuration and leaves its access as it was; only `Enable access` enables it.
-//!
-//! Every step is one question to the Program ([`FIRMWARE`], K126 changed): local hardware and
-//! project work runs there, off the interaction threads, one step at a time; "Cancel local
-//! operation" stops it. The step's answer says what the status line reads and what the form
-//! learns (the ports found, the probed chip, the inspected firmware, the compiled artifact), which
-//! this form keeps and gives back to the later steps that need it. The Wi-Fi password travels only
-//! with "Provision and enable" and is never saved. Other components are opened through named events
-//! (K120, K131 changed).
-
 use super::{Kept as Castle, Panels, plain};
 use crate::form::{self, Asked, Latest, Texts};
 use crate::runs::Ask;
@@ -29,46 +11,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// One step of the firmware setup. The form is `{"op", "port", "project", "values": {the form's
-/// texts by [`KEYS`]}, "probe", "identity", "artifact", "port" (what earlier steps answered, as
-/// given), "device": {"revision", "data"} (the selected device's row), "confirmed_pins": bool}`,
-/// and for "export" its `"board"`; `"password"` only for "provision".
-///
-/// `op` is one of "boards", "ports", "probe", "profile", "binding" (the verified board revision
-/// of a C3 Rust project and its conflicts, explained before compiling), "inspect", "usb-setup",
-/// "export", "compile", "fetch-c3", "flash", "enroll" (which also prepares the Signal), "prepare", "provision"
-/// (the unit's configuration only), "enable" (the device's access, its own action), "status",
-/// "confirm-pins", "port-review" (an old ESP-IDF project's reviewed Rust port: drivers, logic and
-/// tests it leaves as gaps, and what stays with the device; the folder is only read) and "port"
-/// (that port written into the project field's empty folder, after the old one is read again).
-///
-/// The answer is an object of what the form learns, each key optional: `"status"` (the status
-/// line), `"boards": [{"id", "label"}]`, `"ports": [path]`, `"probe"`, `"identity"` (null: forget
-/// it), `"artifact"`, `"port"` (the review "port-review" answers; null: forget it), `"pins"` (the
-/// profile's pin map, as JSON text), `"workflow"`,
-/// `"confirmed_pins"`, `"password_written"` (the password a confirmed write used), `"selected":
-/// {"id" (Content's Record id, text), "revision", "data"}` and, for "flash", "enroll" and
-/// "enable", `"action": {"action" ("install", "enroll" or "enable"), "authorized", "evidence",
-/// "at"}`.
 pub const FIRMWARE: &str = "karma.firmware";
-/// "Edit firmware" and "Firmware resources" (K120 changed): a named event with the file's path
-/// (`Arc<str>`); the Program opens it in an editor.
 pub const OPEN_FILE: &str = "open-file";
-/// "Open Video Castle" (K131 changed): a named event with the selected device's Signal (`u64`).
 pub const OPEN_SIGNAL_VIDEO: &str = "open-signal-video";
-/// "New Ailuros project" (Ailuros 01): a named event with the castle's item (`u64`); the Program
-/// places a blank Ailuros Project beside it.
 pub const NEW_AILUROS_PROJECT: &str = "new-ailuros-project";
-/// "Open .ailuros" (Ailuros 01): a named event with the castle's item (`u64`); the Program asks
-/// for one `.ailuros` file to read and opens it as a project, as a Files drop does.
 pub const OPEN_AILUROS_PROJECT: &str = "open-ailuros-project";
-/// "Choose project folder" (K120 changed): a named event with the castle's item (`u64`); the
-/// Program's folder chooser answers with [`FOLDER_CHOSEN`].
 pub const CHOOSE_FOLDER: &str = "choose-folder";
-/// A chosen folder, as JSON text (`Arc<str>`): `{"for": the item, "path"}`.
 pub const FOLDER_CHOSEN: &str = "folder-chosen";
 
-/// The form's texts, in order, and the key each travels under.
 pub const KEYS: [&str; 20] = [
     "port",
     "project",
@@ -140,10 +90,8 @@ const PROJECT: usize = 1;
 const PASSWORD: usize = 6;
 const PINS: usize = 9;
 const WORKFLOW: usize = 14;
-/// The first of the settings shown under "Camera, trust and workflow settings".
 const ADVANCED: usize = 7;
 const MAX_CHARS: usize = 4_096;
-/// The most ports offered (K118).
 const MAX_PORTS: usize = 128;
 
 const INTRO: &str = "USB setup, Wi-Fi video, then wall USB power. The selected Cell receives the Signal. Firmware keys stay on the ESP.";
@@ -155,7 +103,6 @@ const CANCELLING: &str = "Cancellation requested. A hardware write may need cabl
 const CANCELLED: &str = "Local operation cancelled. The ESP may already have stored configuration; inspect it and review access before enabling.";
 const MOVED: &str = "Device or project selection changed during the operation; inspect and compile again before proceeding.";
 const ADVANCED_NOTE: &str = "Choose hardware through the project board.json. Confirm its wiring before provisioning. Supply CameraPins JSON with data[8], xclk, pclk, vsync, href, sda, scl, pwdn and reset. Use -1 only for absent power/reset pins. Memory and clock settings follow the board profile when compiling.";
-/// The firmware's credits (K125).
 const CREDITS: [&str; 10] = [
     "Iroh",
     "ESP iroh provider and DNS adapter",
@@ -169,25 +116,17 @@ const CREDITS: [&str; 10] = [
     "TJpgDec R0.03",
 ];
 
-/// Supplied by the application: stages one device record (`{"origin", "record"}`, the answer's
-/// `project_record`) into the open Ailuros project its folder was exported from, and answers where
-/// it was staged, or why it stays in Karma. The project stages it only when its id and the
-/// placement match the folder's origin; a record never enables anything.
 pub struct ProjectRecords(pub fn(&mut World, &J) -> Result<String, String>);
 
-/// The three device actions this setup keeps apart, each with the record its own answer gave:
-/// what authorized it and the evidence it left. An answer fills only the action it names.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Actions {
     install: Option<Arc<str>>,
     enroll: Option<Arc<str>>,
     enable: Option<Arc<str>>,
-    /// Where the last record went: staged in the folder's project, or kept here and why.
     project: Option<Arc<str>>,
 }
 
 impl Actions {
-    /// Takes in the `"action"` record of a step's answer, if it carries one.
     fn take(&mut self, answer: &J) {
         let Some(record) = answer.get("action") else {
             return;
@@ -207,12 +146,9 @@ impl Actions {
         }
     }
 
-    /// Said above the three records: Karma's folder is not an Ailuros project's, so they are kept
-    /// here only, never staged into a project, and none of them enables anything.
     const NOT_IN_A_PROJECT: &str = "Not part of a project: these records stay in Karma, and \
                                     no record enables anything.";
 
-    /// Takes in what the project said of the last record: staged there, or kept here and why.
     fn placed(&mut self, said: Result<String, String>) {
         self.project = Some(
             match said {
@@ -223,8 +159,6 @@ impl Actions {
         );
     }
 
-    /// The three actions, one line each, an absent one saying what it waits for, under the line
-    /// saying which project they belong to, if any.
     fn lines(&self) -> String {
         let one = |name: &str, kept: &Option<Arc<str>>, missing: &str| match kept {
             Some(line) => format!("{name}: {line}"),
@@ -255,24 +189,17 @@ impl Actions {
     }
 }
 
-/// The board profiles a project can be created for: each one's id and its button's label.
 type Boards = Vec<(Arc<str>, Arc<str>)>;
 
-/// What the form learnt from earlier steps and gives back to later ones, as the Program gave it.
 #[derive(Default)]
 struct Learnt {
     probe: J,
     identity: J,
     artifact: J,
-    /// The reviewed Rust port of an old project and the folder it was reviewed from (Ailuros 14):
-    /// kept when the project field moves on to the port's empty folder.
     port: J,
-    /// The selected device: its Record, revision and row data.
     device: Option<(u64, i64, Rc<J>)>,
     confirmed_pins: bool,
-    /// The device actions taken on the unit at this port, each with its own record.
     actions: Actions,
-    /// The port, project and pin map the above belong to (K124).
     seen: [Arc<str>; 3],
 }
 
@@ -281,15 +208,12 @@ pub(super) struct Kept {
     learnt: RefCell<Learnt>,
     status: Signal<Arc<str>>,
     selection: Signal<Arc<str>>,
-    /// [`Actions::lines`] of what was done here.
     actions: Signal<Arc<str>>,
     ports: Signal<Rc<Vec<Arc<str>>>>,
     boards: Signal<Rc<Boards>>,
     advanced: Signal<bool>,
     credits: Signal<bool>,
-    /// The step under way.
     step: Latest,
-    /// The port and project the step under way started with.
     started: RefCell<[Arc<str>; 2]>,
 }
 
@@ -315,7 +239,6 @@ fn status(w: &mut World, k: &Castle, msg: impl Into<Arc<str>>) {
     w.set(k.firmware.status, msg.into());
 }
 
-/// "Use for firmware setup" on a device (K122).
 pub(super) fn select(w: &mut World, k: &Rc<Castle>, r: &form::Row) {
     k.firmware.learnt.borrow_mut().device = Some((r.id, r.revision, r.data.clone()));
     w.set(
@@ -328,7 +251,6 @@ pub(super) fn select(w: &mut World, k: &Rc<Castle>, r: &form::Row) {
     );
 }
 
-/// What a change of the port, the project or the pin map forgets (K124).
 fn forget_stale(k: &Castle) {
     let f = &k.firmware;
     let now = [f.texts.get(PORT), f.texts.get(PROJECT), f.texts.get(PINS)];
@@ -350,7 +272,6 @@ fn forget_stale(k: &Castle) {
     l.seen = now;
 }
 
-/// The form a step sends.
 fn request(w: &mut World, cx: &Panels, op: &str, board: Option<&str>) -> J {
     let k = &cx.k;
     let f = &k.firmware;
@@ -391,8 +312,6 @@ fn request(w: &mut World, cx: &Panels, op: &str, board: Option<&str>) -> J {
     form
 }
 
-/// Starts a step; one runs at a time, and every control but "Cancel local operation" waits for it
-/// (K126).
 fn run(w: &mut World, cx: &Rc<Panels>, op: &'static str, board: Option<Arc<str>>) {
     let k = &cx.k;
     let f = &k.firmware;
@@ -427,7 +346,6 @@ fn run(w: &mut World, cx: &Rc<Panels>, op: &'static str, board: Option<Arc<str>>
     });
 }
 
-/// Takes in a step's answer.
 fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
     let k = &cx.k;
     let f = &k.firmware;
@@ -532,7 +450,6 @@ fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
     }
 }
 
-/// The setup, below the device list (K117).
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let k = cx.k.clone();
     let f = &k.firmware;
@@ -849,9 +766,6 @@ mod tests {
         );
     }
 
-    /// Authoring 74: installing, enrolling and enabling are three records, and none implies
-    /// another. The answers are the Program's own shapes for "flash", "enroll" and "enable";
-    /// "provision" and every other step leave all three as they were.
     #[test]
     fn installing_enrolling_and_enabling_are_three_actions_and_none_implies_another() {
         let record = |action: &str, authorized: &str, evidence: &str| {
@@ -897,8 +811,6 @@ mod tests {
         assert_eq!((&fresh.install, &fresh.enroll), (&None, &None));
     }
 
-    /// A record the folder's project staged says so above the actions; one it refused stays in
-    /// Karma under the "not part of a project" line, with the project's reason.
     #[test]
     fn a_record_says_whether_its_project_kept_it() {
         let mut actions = Actions::default();

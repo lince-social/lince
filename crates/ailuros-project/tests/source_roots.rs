@@ -1,14 +1,3 @@
-//! Authoring.lingua: the journal ties each accepted scene revision to the exact bytes of every
-//! project source beside it. A KiCad edit is translated into its single set of project sources
-//! before it is published, and those bytes enter the journal in the same record as the edit; an
-//! undo puts the earlier bytes back in the same way. Derived members are caches: they are never
-//! journal sources, and a reopened snapshot rebuilds them from its own sources. An experiment
-//! result keeps the frozen read set it ran on, and saving rechecks it: the result that read the
-//! edited sheet is named stale, the one that read the untouched board is not.
-//!
-//! The expected bytes are the ones the session itself stages, and the expected stale set follows
-//! from which file each result read; nothing here is computed the way the code computes it.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_package::Limits;
@@ -28,7 +17,6 @@ const STUDY_ARCHIVE: &str = concat!(
 const BOARD_PATH: &str = "electronics/divider.kicad_pcb";
 const SHEET_PATH: &str = "electronics/divider.kicad_sch";
 
-/// Every staged member that is not derived, with its bytes: what the journal must hold.
 fn sources_of(session: &Session) -> BTreeMap<String, Vec<u8>> {
     session
         .sources()

@@ -1,6 +1,3 @@
-//! The probe library and all worker replies below are synthetic. A probe
-//! exercises the registered mapping and evidence lifecycle, never a PDK
-//! qualification or permission to fabricate.
 use lince_ailuros_package::{Limits, Role, dependencies::Item, read::Archive};
 use lince_ailuros_project::{
     dependencies::{Change, Decision, Permissions},
@@ -553,9 +550,6 @@ fn silicon_review_returns_separate_contact_spacing_and_timing_findings() {
     assert_eq!(plan.equivalence().unwrap(), tight.equivalence().unwrap());
 }
 
-/// Exercise the installed budget arithmetic with explicit synthetic
-/// boundary conditions. The routed-tool check supplies separate DEF, SPEF
-/// and timing evidence. Nothing in this test creates an adoption record.
 #[test]
 fn silicon_review_recomputes_package_timing_supply_and_heat_at_both_corners() {
     use lince_ailuros_project::silicon::{

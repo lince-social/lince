@@ -1,7 +1,3 @@
-//! The built-in components (`lince-components`) on the saved scene's native items: each item gets the
-//! builder of its kind (`Components::builder`), and a Protein Area's definition comes from its saved
-//! settings.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -14,12 +10,8 @@ use lince_scene::{Pid, Scene, Value as SceneValue};
 
 use crate::bus::SubId;
 
-/// The card fields of a relation view whose Area names none (`area.card`).
 const DEFAULT_CARD: [&str; 3] = ["head", "quantity", "kind"];
 
-/// A Protein Area's definition from its saved settings: its query (`area.protein`), its view
-/// (`area.layout`: `relation`), its cards' fields (`area.card`, a list of field names), each card
-/// sized to its members' natural size.
 pub fn protein_def(scene: &Scene, area: Pid, sub: SubId, member: [f32; 2]) -> Option<ProteinDef> {
     let title = scene
         .placements
@@ -34,8 +26,6 @@ pub fn protein_def(scene: &Scene, area: Pid, sub: SubId, member: [f32; 2]) -> Op
     )
 }
 
-/// [`protein_def`] from an Area's title and a reader of its settings (an Area being added, whose
-/// settings are not in the scene yet).
 pub fn protein_def_of<'a>(
     title: &str,
     setting: impl Fn(&str) -> Option<&'a SceneValue>,
@@ -85,8 +75,6 @@ pub fn protein_def_of<'a>(
     Some(def)
 }
 
-/// A template card of `fields` that fits `size`: the card's padding (12) and gaps (4) come off,
-/// and each property gets an equal line, clipped (24 at least, the component's minimum).
 pub fn card_for(fields: &[String], size: [f32; 2]) -> CardDef {
     let n = fields.len().clamp(1, 32);
     let line = ((size[1] - 24.0 - 8.0 * (n as f32 - 1.0)) / n as f32).max(24.0);
@@ -107,14 +95,6 @@ pub fn card_for(fields: &[String], size: [f32; 2]) -> CardDef {
     }
 }
 
-/// Installs the components in Content and gives the relation view's items their builders: the Area
-/// itself (`area`: its item and title) and member cards the program placed (item, Record,
-/// title), each a template card of the Area's definition bound to its Record.
-///
-/// With an Area item, the Area is declared: its data binding (its query, its graph arrangement,
-/// its cards spawned through the Stage, the arrows) is made now, so an Area seen only at Summary
-/// still places its cards (P-27). Without one, the program holds the query for the cards it
-/// placed.
 pub fn install_relation(
     c: &mut Content,
     def: &ProteinDef,

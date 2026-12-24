@@ -1,31 +1,3 @@
-//! One sparse field container (Workspace architecture M7, stage 032a).
-//!
-//! A field belongs to a frame and declares its sample size. Its samples live in bricks of 8³,
-//! hashed by integer brick coordinates; empty space costs nothing. A [`DistanceField`] holds a
-//! narrow-band signed distance in 16 bits per sample (negative inside the material); a
-//! [`stencil::TypedField`] holds a scalar or a vector with its unit and is stepped by one stencil
-//! kernel. The retained source of a distance field is its edit log ([`log::Log`]): adding or
-//! subtracting a sphere, box, capsule or swept brush, and protected openings, analytic negative
-//! volumes that every later edit respects.
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | here | bricks, the distance field, edits applied per brick, budgets, brick chunks |
-//! | [`log`] | edits, shapes and their distances, the log with undo and redo, its text |
-//! | [`extract`] | per-brick render meshes and collision products by Surface Nets, the collider swaps |
-//! | [`query`] | distance and gradient, sphere and capsule support, the ray march, spans for walking |
-//! | [`stencil`] | typed bricks with two buffers and the one stencil kernel |
-//! | [`cave`] | stage 033's cave: an overhang and a protected passage, simplified, walked, reopened |
-//!
-//! **Exactness.** Every edit is a pointwise minimum (add) or maximum (subtract, opening) of the
-//! quantised samples with the quantised distance of a shape. Quantising is monotone and
-//! idempotent, so applying an edit to the stored samples gives the same bits as replaying the log
-//! from nothing, and re-applying the openings after each edit gives the same bits as applying
-//! them last (minimum and maximum distribute over each other). Undo replays the log over the
-//! bricks the undone edit could reach; the result is bit for bit the field before that edit.
-//!
-//! Coordinates are the field's own, in metres, z up; [`Frame`] places them in the world.
-
 pub mod cave;
 pub mod extract;
 pub mod log;
@@ -40,18 +12,12 @@ use lince_scene::WorldPos;
 
 pub use log::{Edit, Log, Op, Shape};
 
-/// Samples along a brick's side.
 pub const SIDE: usize = 8;
-/// Samples in a brick.
 pub const SAMPLES: usize = SIDE * SIDE * SIDE;
-/// The narrow band's half width, in samples: distances beyond it are stored as "far".
 pub const BAND_SAMPLES: f32 = 3.0;
-/// The stored value of a sample at or beyond the band (outside: positive; inside: negative).
 pub const FAR: i16 = i16::MAX;
-/// World units per metre (`lince_scene::WorldPos`: 100 units are one metre).
 pub const UNITS_PER_METRE: f64 = 100.0;
 
-/// A brick's integer coordinates: brick `k` holds samples `8k .. 8k + 7` on each axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BrickKey(pub [i32; 3]);
 
@@ -65,7 +31,6 @@ impl Hash for BrickKey {
 }
 
 impl BrickKey {
-    /// The brick holding global sample `s`, and the sample's index inside it.
     #[inline]
     pub fn of_sample(s: [i32; 3]) -> (BrickKey, usize) {
         let side = SIDE as i32;
@@ -82,27 +47,23 @@ impl BrickKey {
         (key, at)
     }
 
-    /// Its first sample, global.
     #[inline]
     pub fn origin(self) -> [i32; 3] {
         let side = SIDE as i32;
         [self.0[0] * side, self.0[1] * side, self.0[2] * side]
     }
 
-    /// The brick `d` bricks away.
     #[inline]
     pub fn offset(self, d: [i32; 3]) -> BrickKey {
         BrickKey([self.0[0] + d[0], self.0[1] + d[1], self.0[2] + d[2]])
     }
 }
 
-/// A sample's index inside its brick, x fastest: a row of 8 along x is contiguous.
 #[inline]
 pub fn index(i: usize, j: usize, k: usize) -> usize {
     i + SIDE * (j + SIDE * k)
 }
 
-/// The hasher of brick keys: one multiply and a fold, enough for integer coordinates.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct KeyHasher(u64);
 
@@ -123,12 +84,9 @@ impl Hasher for KeyHasher {
     }
 }
 
-/// A map by brick key.
 pub type KeyMap<V> = HashMap<BrickKey, V, BuildHasherDefault<KeyHasher>>;
-/// A set of brick keys.
 pub type KeySet = HashSet<BrickKey, BuildHasherDefault<KeyHasher>>;
 
-/// Where a field sits in the world: the origin of its coordinates and their rotation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     pub origin: WorldPos,
@@ -145,7 +103,6 @@ impl Default for Frame {
 }
 
 impl Frame {
-    /// The world position of field point `p` (metres in the field's coordinates).
     pub fn world_of(&self, p: Vec3) -> WorldPos {
         let r = self.rotation.rotate_d(p.as_dvec3()) * UNITS_PER_METRE;
         WorldPos {
@@ -160,45 +117,31 @@ impl Frame {
     }
 }
 
-/// A brick of a distance field.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Brick {
-    /// Samples within the band somewhere: each sample quantised over the band.
     Band(Box<[i16; SAMPLES]>),
-    /// Every sample inside the material by the band or more: a key and nothing else.
     Solid,
 }
 
-/// What a distance field costs (D08.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Budget {
-    /// Bricks holding samples.
     pub band_bricks: usize,
-    /// Bricks wholly inside, held as a key alone.
     pub solid_bricks: usize,
-    /// Bytes of the bricks: their samples and their entries in the map.
     pub bytes: usize,
-    /// Bytes of one brick holding samples.
     pub bytes_per_band_brick: usize,
-    /// Bytes the same region would take as a dense grid of 16-bit samples.
     pub dense_bytes: usize,
 }
 
-/// A sparse field of narrow-band signed distance bricks with its edit log.
 #[derive(Clone, Debug)]
 pub struct DistanceField {
     pub frame: Frame,
-    /// Metres between samples.
     sample: f32,
-    /// The band's half width, metres.
     band: f32,
     bricks: KeyMap<Brick>,
     log: Log,
-    /// Bricks whose products must be extracted again: changed, or a neighbour whose halo changed.
     dirty: KeySet,
 }
 
-/// The brick range an edit can change: its shape's bounds grown by the band.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Reach {
     lo: [i32; 3],
@@ -224,7 +167,6 @@ impl Reach {
 }
 
 impl DistanceField {
-    /// An empty field: `sample` metres between samples, the band [`BAND_SAMPLES`] wide.
     pub fn new(frame: Frame, sample: f32) -> DistanceField {
         DistanceField {
             frame,
@@ -236,50 +178,41 @@ impl DistanceField {
         }
     }
 
-    /// Metres between samples.
     pub fn sample(&self) -> f32 {
         self.sample
     }
 
-    /// The band's half width, metres.
     pub fn band(&self) -> f32 {
         self.band
     }
 
-    /// The edit log, the field's source.
     pub fn log(&self) -> &Log {
         &self.log
     }
 
-    /// The bricks held.
     pub fn bricks(&self) -> &KeyMap<Brick> {
         &self.bricks
     }
 
-    /// The brick at `key`, if held.
     pub fn brick(&self, key: BrickKey) -> Option<&Brick> {
         self.bricks.get(&key)
     }
 
-    /// Whether `other` holds the same bricks with the same bits.
     pub fn same_samples(&self, other: &DistanceField) -> bool {
         self.bricks == other.bricks
     }
 
-    /// A distance in metres quantised over the band: monotone, so it commutes with min and max.
     #[inline]
     pub fn quantise(&self, d: f32) -> i16 {
         let t = (d / self.band).clamp(-1.0, 1.0);
         (t * FAR as f32).round() as i16
     }
 
-    /// A stored value as metres.
     #[inline]
     pub fn metres(&self, v: i16) -> f32 {
         v as f32 / FAR as f32 * self.band
     }
 
-    /// The stored value of global sample `s`: far outside where no brick is held.
     #[inline]
     pub fn value(&self, s: [i32; 3]) -> i16 {
         let (key, at) = BrickKey::of_sample(s);
@@ -290,7 +223,6 @@ impl DistanceField {
         }
     }
 
-    /// The field point of global sample `s`.
     #[inline]
     pub fn point(&self, s: [i32; 3]) -> Vec3 {
         Vec3::new(
@@ -323,13 +255,10 @@ impl DistanceField {
         }
     }
 
-    /// The bricks `edit` could change.
     pub fn reach_of(&self, edit: &Edit) -> Vec<BrickKey> {
         self.reach(&edit.shape).keys()
     }
 
-    /// Takes `edit` into the log (dropping what could be redone) and applies it to the bricks it
-    /// reaches, with the openings re-applied after it.
     pub fn apply(&mut self, edit: Edit) {
         let reach = self.reach(&edit.shape);
         self.log.push(edit);
@@ -356,8 +285,6 @@ impl DistanceField {
         }
     }
 
-    /// Undoes the last applied edit: the bricks it reached are replayed from the log without it.
-    /// False when nothing is left to undo.
     pub fn undo(&mut self) -> bool {
         let Some(edit) = self.log.undo().cloned() else {
             return false;
@@ -367,7 +294,6 @@ impl DistanceField {
         true
     }
 
-    /// Applies again the last undone edit. False when nothing is left to redo.
     pub fn redo(&mut self) -> bool {
         let Some(edit) = self.log.redo().cloned() else {
             return false;
@@ -377,8 +303,6 @@ impl DistanceField {
         true
     }
 
-    /// A field rebuilt from a log alone (a reopened document): every brick an applied edit
-    /// reaches, replayed in order. Edits after the log's cursor stay for redo.
     pub fn from_log(frame: Frame, sample: f32, log: Log) -> DistanceField {
         let mut f = DistanceField::new(frame, sample);
         f.log = log;
@@ -392,12 +316,10 @@ impl DistanceField {
         f
     }
 
-    /// The same field rebuilt from its own log, for checks: equal bits prove the log holds it.
     pub fn rebuilt(&self) -> DistanceField {
         DistanceField::from_log(self.frame, self.sample, self.log.clone())
     }
 
-    /// Bricks `keys` recomputed from nothing by the applied edits that reach them.
     fn replay(&mut self, keys: &[BrickKey]) {
         let applied = self.log.applied();
         let reaches: Vec<Reach> = applied.iter().map(|e| self.reach(&e.shape)).collect();
@@ -422,7 +344,6 @@ impl DistanceField {
         }
     }
 
-    /// Brick `key`'s samples as stored (far outside when not held).
     fn samples_of(&self, key: BrickKey) -> [i16; SAMPLES] {
         match self.bricks.get(&key) {
             Some(Brick::Band(b)) => **b,
@@ -431,8 +352,6 @@ impl DistanceField {
         }
     }
 
-    /// One edit on brick `key`'s samples `s`: a minimum with the shape for an addition, a
-    /// maximum with its complement for a subtraction or an opening.
     fn edit_samples(&self, s: &mut [i16; SAMPLES], key: BrickKey, op: Op, shape: &Shape) {
         let o = key.origin();
         let h = self.sample;
@@ -458,8 +377,6 @@ impl DistanceField {
         }
     }
 
-    /// Stores brick `key`'s new samples in their least form and marks what must be extracted
-    /// again: the brick when a sample changed, and each neighbour whose halo holds one.
     fn store(&mut self, key: BrickKey, s: [i16; SAMPLES]) {
         let old = self.samples_of(key);
         let mut lo = [SIDE; 3];
@@ -505,14 +422,12 @@ impl DistanceField {
         }
     }
 
-    /// The bricks to extract again, taken: sorted.
     pub fn take_dirty(&mut self) -> Vec<BrickKey> {
         let mut keys: Vec<BrickKey> = self.dirty.drain().collect();
         keys.sort_unstable();
         keys
     }
 
-    /// What the field costs now (D08.6). `dense_bytes` covers the box of the bricks held.
     pub fn budget(&self) -> Budget {
         let entry = std::mem::size_of::<(BrickKey, Brick)>() + 1;
         let per_band = SAMPLES * std::mem::size_of::<i16>() + entry;
@@ -547,8 +462,6 @@ impl DistanceField {
         }
     }
 
-    /// The brick at `key` as a chunk of the one store: its key, its kind and its samples, little
-    /// endian. `None` when the brick is not held.
     pub fn chunk(&self, key: BrickKey) -> Option<Vec<u8>> {
         let brick = self.bricks.get(&key)?;
         let mut out = Vec::with_capacity(13 + SAMPLES * 2);
@@ -567,7 +480,6 @@ impl DistanceField {
         Some(out)
     }
 
-    /// A brick read back from [`DistanceField::chunk`]'s bytes.
     pub fn read_chunk(bytes: &[u8]) -> Option<(BrickKey, Brick)> {
         let int = |at: usize| {
             bytes

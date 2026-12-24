@@ -1,5 +1,3 @@
-//! Test-only source discovery. A comment, string, macro body, helper function
-//! or similarly named test in another file is not evidence of a test here.
 use super::{Record, Test};
 use std::{
     collections::{BTreeMap, BTreeSet},

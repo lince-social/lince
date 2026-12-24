@@ -1,7 +1,3 @@
-//! Enforce structural limits while reading untrusted JSON, before constructing
-//! potentially huge vectors. These limits also apply when a Model is nested
-//! inside a deployment, session or worker message without a portable envelope.
-
 use super::{Example, MAX_COMPONENTS, MAX_PARAMETERS, MAX_WIDTH, Model};
 use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, SeqAccess, Visitor};
 use std::{fmt, marker::PhantomData};

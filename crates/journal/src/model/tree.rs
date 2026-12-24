@@ -1,18 +1,3 @@
-//! A model document as a tree of content-addressed chunks (M1.R5 to M1.R7, D02.4).
-//!
-//! Definitions and placements are each a canonical hash-array-mapped trie keyed by their id: a
-//! node holding at most [`LEAF_MAX`] keys is a leaf, a larger one branches sixteen ways on the
-//! next four bits of a fixed mix of the key. The shape depends on the set of keys alone, never on
-//! the order they came in, so the same content gives the same tree along any edit history.
-//!
-//! A leaf is one chunk of columns: each column has an explicit field id and version, and rows
-//! name their definition and Record through a dictionary local to the chunk, so a row holds a
-//! 16-byte id and 32-bit indices. A branch is one chunk of its children's digests. The header
-//! chunk holds the document's identity, its canvas link and the two roots. Every chunk is
-//! addressed by the BLAKE3 digest of its stored bytes, and the header's digest is the
-//! document's [`Revision`]. An edit rewrites the chunks on the path to what it changed: one leaf
-//! and its branches.
-
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
@@ -29,39 +14,25 @@ use lince_scene::pid::Pid;
 use super::codec::{Hash, get_hash, get_slots, put_hash, put_slots};
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 
-/// Children of a branch.
 pub const FANOUT: usize = 16;
-/// The most keys a leaf holds above the deepest level.
 pub const LEAF_MAX: usize = 64;
-/// The deepest level: four bits of the key's mix per level.
 pub const MAX_DEPTH: usize = 16;
 
-/// The first byte of a chunk: what it holds.
 const PLACEMENTS: u8 = 1;
 const DEFINITIONS: u8 = 2;
 const BRANCH: u8 = 3;
 const HEADER: u8 = 4;
-/// The first byte of a chunk of receipts (`super::store`).
 pub const RECEIPTS: u8 = 5;
-/// The first byte of a chunk of receipts with their details (02.T13).
 pub const RECEIPTS_DETAILED: u8 = 6;
-/// The first byte of a chunk of receipts with their details and the source root each left
-/// (Ailuros Authoring, [`super::sources`]). Kinds 7 and 9 are the source chunks themselves.
 pub const RECEIPTS_SOURCED: u8 = 8;
 
-/// The version of the header layout written for a document shown at the default calibration.
 const HEADER_VERSION: u8 = 1;
-/// The version of the header layout that adds the canvas calibration (stage 007), written only
-/// when it is not the default, so a document that never changed it keeps its revision.
 const HEADER_CALIBRATED: u8 = 2;
 
-/// The revision of a model document: the BLAKE3 digest of its header chunk, which depends on its
-/// content alone.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Revision(pub Hash);
 
 impl Revision {
-    /// The first twelve hexadecimal digits.
     pub fn short(&self) -> String {
         self.to_string()[..12].to_string()
     }
@@ -82,13 +53,10 @@ impl fmt::Debug for Revision {
     }
 }
 
-/// The BLAKE3 digest of stored bytes.
 pub fn digest(bytes: &[u8]) -> Hash {
     *blake3::hash(bytes).as_bytes()
 }
 
-/// A fixed mix of a key's bits: placement ids sort by time, so their high bits alone would put
-/// every recent placement in one branch.
 fn spread(key: Pid) -> u64 {
     let mut z = (key.0 as u64) ^ ((key.0 >> 64) as u64).rotate_left(31);
     z = (z ^ (z >> 33)).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
@@ -100,7 +68,6 @@ fn bucket(key: Pid, depth: usize) -> usize {
     ((spread(key) >> (4 * depth)) & 0xF) as usize
 }
 
-/// Appends a column: its field id, its version and its bytes.
 fn column(out: &mut Vec<u8>, id: u8, version: u8, fill: impl FnOnce(&mut Writer<'_>)) {
     let mut bytes = Vec::new();
     fill(&mut Writer { buf: &mut bytes });
@@ -109,8 +76,6 @@ fn column(out: &mut Vec<u8>, id: u8, version: u8, fill: impl FnOnce(&mut Writer<
     Writer { buf: out }.bytes(&bytes);
 }
 
-/// The columns of a leaf by field id, with their versions. A field this version does not know
-/// is skipped: its column is still covered by the chunk's digest.
 fn columns<'a>(r: &mut Reader<'a>) -> Decoded<BTreeMap<u8, (u8, &'a [u8])>> {
     let n = r.count(3)?;
     let mut out = BTreeMap::new();
@@ -128,13 +93,10 @@ fn columns<'a>(r: &mut Reader<'a>) -> Decoded<BTreeMap<u8, (u8, &'a [u8])>> {
     Ok(out)
 }
 
-/// The column `id` at version 1, which a leaf must have.
 fn required<'a>(fields: &BTreeMap<u8, (u8, &'a [u8])>, id: u8) -> Decoded<Reader<'a>> {
     optional(fields, id)?.ok_or(DecodeError::Truncated)
 }
 
-/// The column `id` at version 1, if the leaf has it: a column added after stage 005b, whose
-/// leaves lack it and read as its default.
 fn optional<'a>(fields: &BTreeMap<u8, (u8, &'a [u8])>, id: u8) -> Decoded<Option<Reader<'a>>> {
     match fields.get(&id) {
         Some((1, bytes)) => Ok(Some(Reader::new(bytes))),
@@ -146,7 +108,6 @@ fn optional<'a>(fields: &BTreeMap<u8, (u8, &'a [u8])>, id: u8) -> Decoded<Option
     }
 }
 
-/// Reads `n` values of an optional column, each with `read`, or `n` defaults without it.
 fn each_or<T: Clone>(
     fields: &BTreeMap<u8, (u8, &[u8])>,
     id: u8,
@@ -164,7 +125,6 @@ fn each_or<T: Clone>(
     }
 }
 
-/// A dictionary of ids local to a chunk, ascending, and the index of each row's id in it.
 fn dictionary(ids: impl Iterator<Item = Option<Pid>> + Clone) -> (Vec<Pid>, Vec<u32>) {
     let mut dict: Vec<Pid> = ids.clone().flatten().collect();
     dict.sort_unstable();
@@ -200,7 +160,6 @@ fn get_dictionary(r: &mut Reader<'_>, n: usize, optional: bool) -> Decoded<Vec<O
         .collect()
 }
 
-/// The key of a table: a kind of id over the 16 bytes the trie spreads.
 pub trait TableKey: Copy + Ord {
     fn pid(self) -> Pid;
     fn of(pid: Pid) -> Self;
@@ -224,15 +183,10 @@ impl TableKey for RevisionId {
     }
 }
 
-/// Rows a leaf chunk holds.
 pub trait Rows: Sized {
-    /// The first byte of a leaf of these rows.
     const KIND: u8;
-    /// What the rows are keyed by.
     type Key: TableKey;
-    /// Appends the leaf of the rows of `keys`, ascending, as columns.
     fn put_leaf(keys: &[Pid], table: &BTreeMap<Self::Key, Self>, out: &mut Vec<u8>);
-    /// Reads the rows of a leaf, after its kind byte.
     fn get_leaf(r: &mut Reader<'_>) -> Decoded<Vec<(Self::Key, Self)>>;
 }
 
@@ -260,37 +214,6 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
     Ok(keys)
 }
 
-/// A placement leaf's columns: 1 keys, 2 definitions, 3 offsets and 4 typed decimals by axis,
-/// 5 Records (stage 005b's), then 6 cells by axis, 7 rotations, 8 scales, 9 frame parents and 10
-/// overrides (stage 005c's, read as the identity's and as none from a leaf that lacks them).
-///
-/// Optional fields keep one column each, by id, never one column of flags: a column is written
-/// only by a leaf one of whose placements holds that field, so a leaf none of whose placements
-/// holds any keeps the ten columns, the bytes and the digest of stage 005c, and adding a field
-/// never changes the revision of a document that does not use it. The count before the columns
-/// is how many there are, not the highest id: every column carries its id and is read by it, so
-/// any optional column may be absent, and a missing one reads as the field's default. The
-/// columns follow the placement record's flag bits (the registry in `super::codec`):
-///
-/// | column | field                  | flag bit | stage | here          |
-/// |--------|------------------------|----------|-------|---------------|
-/// | 11     | behavior selections    | 0        | 006   | written, read |
-/// | 12     | the unit a frame takes | 1        | 007   | written, read |
-/// | 13     | mount                  | 2        | 022   | written, read |
-/// | 15     | hidden paths           | 3        | 076   | written, read |
-/// | 17     | support                | 4        | 013   | written, read |
-/// | 18     | an analytic wall       | 5        | 028   | written, read |
-/// | 19     | mates between its occurrences | 8   | 05    | written, read |
-/// | 20     | relations to the parent | 6       | 034   | written, read |
-/// | 21     | an exact part history  | 7        | 062   | written, read |
-/// | 22     | the unit installed at it | 9      | 01    | written, read |
-/// | 23     | the harness it carries | 10       | 05    | written, read |
-/// | 24     | earlier intervals and wear readings | 11 | 01 | written, read |
-/// | 25     | the local placement key | 12      | 02    | written, read |
-///
-/// Columns 14 and 16 are free; a new field takes the next free column from 26. A stage
-/// that brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
-/// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
     const KIND: u8 = PLACEMENTS;
     type Key = SlotId;
@@ -601,7 +524,6 @@ impl Rows for Definition {
     }
 }
 
-/// A node of a trie: its keys or its sixteen children, and its chunk's digest once computed.
 #[derive(Clone, Debug)]
 enum Node {
     Leaf {
@@ -615,7 +537,6 @@ enum Node {
     },
 }
 
-/// The canonical node of `keys` at `depth`.
 fn build(mut keys: Vec<Pid>, depth: usize) -> Node {
     if keys.len() <= LEAF_MAX || depth >= MAX_DEPTH {
         keys.sort_unstable();
@@ -721,8 +642,6 @@ impl Node {
         }
     }
 
-    /// The node's digest, computing the digests an edit cleared. With `out`, the chunks
-    /// encoded for that are collected there, children before their parents, unless `known`.
     fn hash<R: Rows>(
         &mut self,
         table: &BTreeMap<R::Key, R>,
@@ -769,8 +688,6 @@ impl Node {
         }
     }
 
-    /// Forgets the cached digests of nodes whose chunks are not stored, so that collecting the
-    /// chunks of a snapshot encodes them again.
     fn clear_unknown(&mut self, known: &dyn Fn(&Hash) -> bool) {
         if self.cached().is_some_and(|h| known(&h)) {
             return;
@@ -797,7 +714,6 @@ fn put_branch(out: &mut Vec<u8>, count: usize, children: &[(usize, Option<Hash>)
     }
 }
 
-/// One table's trie.
 #[derive(Clone, Debug)]
 struct Trie {
     root: Node,
@@ -823,8 +739,6 @@ impl Trie {
     }
 }
 
-/// The hashed mirror of a document: which chunk each key is in, and the digests that still
-/// hold. The document itself stays the caller's.
 #[derive(Clone, Debug)]
 pub struct Tree {
     definitions: Trie,
@@ -832,7 +746,6 @@ pub struct Tree {
 }
 
 impl Tree {
-    /// The tree of `doc` as it stands.
     pub fn of(doc: &Document) -> Tree {
         Tree {
             definitions: Trie::of(doc.definitions.keys().map(|k| k.0)),
@@ -840,7 +753,6 @@ impl Tree {
         }
     }
 
-    /// Follows an op that was applied to the document.
     pub fn note(&mut self, op: &DocOp) {
         match op {
             DocOp::Define { key, .. } => self.definitions.insert(key.0),
@@ -868,13 +780,10 @@ impl Tree {
         }
     }
 
-    /// The revision of `doc`, which this tree follows.
     pub fn revision(&mut self, doc: &Document) -> Revision {
         Revision(digest(&self.header(doc, None, &|_: &Hash| false)))
     }
 
-    /// The revision of `doc` and the chunks of it not `known` yet, children before parents and
-    /// the header last.
     pub fn chunks(
         &mut self,
         doc: &Document,
@@ -927,16 +836,11 @@ impl Tree {
     }
 }
 
-/// Why a snapshot's chunks could not be read back.
 #[derive(Debug)]
 pub enum LoadError {
-    /// A chunk is not stored, or could not be read.
     Missing(Hash, std::io::Error),
-    /// A chunk's bytes are not what its digest names.
     Damaged(Hash),
-    /// A chunk could not be decoded.
     Decode(Hash, DecodeError),
-    /// The chunks decode, but are not the canonical tree of what they hold.
     NotCanonical,
 }
 
@@ -952,7 +856,6 @@ impl fmt::Display for LoadError {
     }
 }
 
-/// Reads a chunk and checks it against its digest.
 pub fn read_chunk(
     get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
     hash: &Hash,
@@ -1014,8 +917,6 @@ fn load_rows<R: Rows>(
     Ok(total)
 }
 
-/// Reads the document of `revision` from its chunks and rebuilds its tree; the tree's revision
-/// is checked to be `revision`.
 pub fn load(
     get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
     revision: &Revision,
@@ -1070,8 +971,6 @@ pub fn load(
     Ok((doc, tree))
 }
 
-/// What a chunk refers to: the two table roots of a header, the children of a branch, nothing
-/// for a leaf.
 enum Links {
     Header([Hash; 2]),
     Branch(Vec<Option<Hash>>),
@@ -1124,13 +1023,6 @@ fn links(bytes: &[u8]) -> Decoded<Links> {
     }
 }
 
-/// The chunks of revision `to` that a holder of revision `from` lacks (every chunk of `to`
-/// when `from` is `None`), each parent before its children (M1.R5, SH.R1, stage 010).
-///
-/// The walk descends both trees together and only where their digests differ: a subtree whose
-/// digest `from` has at the same place is shared whole and never read. Its cost follows the
-/// difference between the two revisions, not the size of the document. Every chunk read is
-/// checked against its digest.
 pub fn missing(
     get: &dyn Fn(&Hash) -> std::io::Result<Vec<u8>>,
     from: Option<&Revision>,

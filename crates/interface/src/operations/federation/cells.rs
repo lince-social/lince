@@ -1,5 +1,3 @@
-//! Two local, individually signed Cells. Only the bounded replicas and drafts
-//! live in the desktop. The source log and request receipts live on each Cell.
 use super::*;
 use crate::driver::furnish_room::live::Setup;
 use cell::{Cell, ClientMessage, ServerMessage};

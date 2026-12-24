@@ -1,39 +1,3 @@
-//! Material revisions as a design uses them (Ailuros 06): a property carries its unit, its
-//! validity interval and its uncertainty, and says explicitly when it cannot answer.
-//!
-//! - **All three before acceptance.** [`MaterialRevision::accept`] refuses a value with no unit,
-//!   no valid temperature range or no uncertainty, naming it. A number alone is not a property.
-//! - **Never extrapolated.** [`query`] outside a property's `valid_k` answers
-//!   [`Answer::Unavailable`] with the interval it is outside of. Removing a property does not make
-//!   it zero: the dependent study is told which input it lacks ([`missing`]).
-//! - **The original is never discarded.** [`Imported`] keeps the SI property *and* the
-//!   [`OriginalValue`]: the text as supplied, its unit, the preparation, the orientation and the
-//!   stated limits.
-//! - **An operating point.** [`query_at`] answers at an [`OperatingPoint`]: a temperature and a
-//!   pressure. A property imported with stated pressure limits ([`Property::valid_pa`]) is
-//!   unavailable outside them, exactly as outside its temperature range; one stated without them
-//!   holds at any pressure. [`query`] is the same question at the standard atmosphere.
-//! - **Direction.** A property with no declared axis is isotropic and a direction is ignored. A
-//!   property with a declared axis answers along that axis; a perpendicular query is answered by
-//!   the companion property `<name>.transverse` when one was measured, and otherwise is
-//!   unavailable. Rotating a ply therefore changes the directional response while mass does not
-//!   move.
-//! - **Measured, estimated or assumed.** Every property states its [`Basis`], kept apart from
-//!   where it came from: a coupon measurement is measured, a specimen computation an estimate, an
-//!   assumption ([`Source::Assumed`]) says why it is assumed, and a supplier's value is measured
-//!   (a certificate of this lot) or an estimate (a typical value). A basis its source contradicts
-//!   is refused ([`Property::validate`]); [`MaterialRevision::by_basis`] lists them apart.
-//! - **A grade and its lot.** A revision may be linked to the [`Grade`] of stock it describes:
-//!   lot, supplier evidence, composition, process, treatment, orientation, environment, date and
-//!   permitted uses ([`MaterialRevision::link_grade`]).
-//! - **On disk** ([`MaterialRevision::to_json`], [`from_json`]): schema `lince.material/1`,
-//!   unknown fields refused, units explicit, and a no-op round trip byte-identical. An imported
-//!   value keeps its [`OriginalValue`] in the revision ([`MaterialRevision::originals`]). The raw
-//!   coupon observations stay apart, for `evidence/` ([`Coupon`], [`read_csv`],
-//!   [`read_metadata`]).
-//!
-//! SI throughout: kelvin, metres, kilograms, seconds.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -41,16 +5,13 @@ use serde::{Deserialize, Serialize};
 use super::grade::Grade;
 use crate::Result;
 
-/// The versioned encoding of a material revision under `materials/`.
 pub const SCHEMA: &str = "lince.material/1";
 
-/// Where a value came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
     Supplier { reference: String },
     Measured { coupon: String },
     Specimen { run: String },
-    /// No evidence: a value the builder assumes, with the reason it is assumed.
     Assumed { reason: String },
 }
 
@@ -64,8 +25,6 @@ impl Source {
         }
     }
 
-    /// The identity of the evidence behind the value: the supplier's reference, the coupon or the
-    /// specimen run; for an assumption, why it is assumed.
     pub fn evidence(&self) -> &str {
         match self {
             Self::Supplier { reference } => reference,
@@ -76,14 +35,10 @@ impl Source {
     }
 }
 
-/// What a value rests on, kept apart from where it came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Basis {
-    /// Observed on this material: a coupon measured here, or a supplier's certificate of the lot.
     Measured,
-    /// Derived or typical: a specimen computation, or a supplier's nominal value.
     Estimated,
-    /// Taken without evidence, with the reason stated.
     Assumed,
 }
 
@@ -98,7 +53,6 @@ impl Basis {
         }
     }
 
-    /// Reads `measured`, `estimated` or `assumed`.
     pub fn parse(text: &str) -> Result<Basis> {
         Basis::ALL
             .into_iter()
@@ -111,8 +65,6 @@ impl Basis {
             })
     }
 
-    /// The basis a value from `source` has when none is stated: a supplier's value is taken as a
-    /// typical one, an estimate, unless it is stated as measured on the lot.
     pub fn implied_by(source: &Source) -> Basis {
         match source {
             Source::Measured { .. } => Basis::Measured,
@@ -121,8 +73,6 @@ impl Basis {
         }
     }
 
-    /// Whether a value from `source` may rest on this basis: only a supplier's value may be
-    /// either measured or estimated; every other source has exactly one.
     pub fn fits(self, source: &Source) -> bool {
         match source {
             Source::Supplier { .. } => matches!(self, Basis::Measured | Basis::Estimated),
@@ -130,15 +80,11 @@ impl Basis {
         }
     }
 
-    /// Whether this basis is at least as strong as `weakest`: measured, then estimated, then
-    /// assumed.
     pub fn at_least(self, weakest: Basis) -> bool {
         self <= weakest
     }
 }
 
-/// A property with its unit, its validity interval and its uncertainty. A value outside the
-/// interval is unavailable, never extrapolated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Property {
     pub name: String,
@@ -146,17 +92,13 @@ pub struct Property {
     pub value: f64,
     pub uncertainty: Option<f64>,
     pub valid_k: (f64, f64),
-    /// The pressures the value was stated for, Pa, when its source states them; `None` holds at
-    /// any pressure.
     pub valid_pa: Option<(f64, f64)>,
     pub source: Source,
-    /// Measured, estimated or assumed; never contradicting [`Self::source`].
     pub basis: Basis,
     pub revision: String,
 }
 
 impl Property {
-    /// A property whose unit, valid range and uncertainty were all entered.
     pub fn new(
         name: &str,
         unit: &str,
@@ -181,14 +123,12 @@ impl Property {
         Ok(p)
     }
 
-    /// This property resting on `basis`, refused when its source contradicts it.
     pub fn resting_on(mut self, basis: Basis) -> Result<Property> {
         self.basis = basis;
         self.validate()?;
         Ok(self)
     }
 
-    /// Checks the three things a value needs before it can be accepted, and names what is absent.
     pub fn validate(&self) -> Result<()> {
         if self.name.trim().is_empty() || self.revision.trim().is_empty() {
             return Err("a property needs a name and a revision".into());
@@ -243,20 +183,16 @@ impl Property {
         }
     }
 
-    /// Whether `at_k` is inside this property's validity interval.
     pub fn holds_at(&self, at_k: f64) -> bool {
         (self.valid_k.0..=self.valid_k.1).contains(&at_k)
     }
 
-    /// Whether `pa` is inside this property's stated pressures; a property stated without them
-    /// holds at any pressure.
     pub fn holds_at_pa(&self, pa: f64) -> bool {
         self.valid_pa
             .is_none_or(|(lo, hi)| (lo..=hi).contains(&pa))
     }
 }
 
-/// Where a property is asked for: a temperature, K, and a pressure, Pa.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OperatingPoint {
     pub kelvin: f64,
@@ -264,10 +200,8 @@ pub struct OperatingPoint {
 }
 
 impl OperatingPoint {
-    /// The standard atmosphere, Pa.
     pub const STANDARD_PA: f64 = 101_325.;
 
-    /// `kelvin` at the standard atmosphere.
     pub fn at(kelvin: f64) -> OperatingPoint {
         OperatingPoint {
             kelvin,
@@ -276,7 +210,6 @@ impl OperatingPoint {
     }
 }
 
-/// A relation, for a property that depends on an operating point.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Relation {
     Constant(f64),
@@ -289,8 +222,6 @@ pub enum Relation {
 }
 
 impl Relation {
-    /// The relation at `at_k`, or why it cannot answer there. A table is interpolated inside its
-    /// own points and never beyond them.
     pub fn at(&self, at_k: f64) -> Result<f64> {
         match self {
             Self::Constant(value) => Ok(*value),
@@ -352,8 +283,6 @@ impl Relation {
     }
 }
 
-/// One immutable revision of a material: its accepted properties, the relations that depend on an
-/// operating point, and the axes its directional properties were measured along.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MaterialRevision {
     pub id: String,
@@ -361,15 +290,9 @@ pub struct MaterialRevision {
     pub properties: BTreeMap<String, Property>,
     pub relations: BTreeMap<String, Relation>,
     pub directions: BTreeMap<String, [f64; 3]>,
-    /// The value each imported property was converted from, exactly as it was supplied, with its
-    /// preparation, orientation and limits. A property entered in SI has none.
     pub originals: BTreeMap<String, OriginalValue>,
-    /// Digest of the original project member for each locally witnessed value.
     pub evidence_sha256: BTreeMap<String, String>,
-    /// Actual member digests at this project revision. Standalone specimen
-    /// research can inspect an estimate without applying it to a part.
     pub(super) project_evidence: Option<BTreeMap<String, String>>,
-    /// The grade and lot of stock this revision describes, when one is linked.
     pub grade: Option<Grade>,
 }
 
@@ -391,16 +314,12 @@ impl MaterialRevision {
         })
     }
 
-    /// Links the grade and lot of stock this revision describes, refused unless every link is
-    /// there ([`Grade::validate`]); a linked grade is replaced.
     pub fn link_grade(&mut self, grade: Grade) -> Result<()> {
         grade.validate()?;
         self.grade = Some(grade);
         Ok(())
     }
 
-    /// The names of its properties by basis: the measured ones, the estimates and the
-    /// assumptions, each list in name order, every basis present even when empty.
     pub fn by_basis(&self) -> BTreeMap<Basis, Vec<String>> {
         let mut out: BTreeMap<Basis, Vec<String>> =
             Basis::ALL.into_iter().map(|b| (b, Vec::new())).collect();
@@ -410,8 +329,6 @@ impl MaterialRevision {
         out
     }
 
-    /// [`Self::by_basis`] as a builder reads it: `measured: density · estimated: — · assumed:
-    /// thermal_conductivity`.
     pub fn basis_text(&self) -> String {
         self.by_basis()
             .into_iter()
@@ -427,8 +344,6 @@ impl MaterialRevision {
             .join(" · ")
     }
 
-    /// Accepts a value: its unit, valid range and uncertainty are all checked first. A value
-    /// entered this way replaces any imported one of the same name, and that one's original.
     pub fn accept(&mut self, property: Property) -> Result<()> {
         property.validate()?;
         self.originals.remove(&property.name);
@@ -437,8 +352,6 @@ impl MaterialRevision {
         Ok(())
     }
 
-    /// Attach a read-only view of the evidence available in this project.
-    /// The snapshot is never serialized or used to replace a recorded pin.
     pub fn bind_evidence(&mut self, digest: impl Fn(&Property) -> Option<String>) {
         let observed = !self.evidence_sha256.is_empty()
             || self.properties.values().any(|p| matches!(p.source, Source::Specimen { .. }));
@@ -451,8 +364,6 @@ impl MaterialRevision {
             }).collect());
     }
 
-    /// Bind one measured or computed property to the exact project evidence
-    /// read when the property was entered. Replacing a value clears its pin.
     pub fn pin_evidence(&mut self, name: &str, digest: &str) -> Result<()> {
         let Some(p) = self.properties.get(name) else {
             return Err(format!("{name}: no property to bind to this evidence"));
@@ -467,7 +378,6 @@ impl MaterialRevision {
         Ok(())
     }
 
-    /// Accepts an imported value, keeping its original alongside the SI one.
     pub fn accept_imported(&mut self, imported: &Imported) -> Result<()> {
         imported.original.validate(&imported.si.name)?;
         self.accept(imported.si.clone())?;
@@ -482,8 +392,6 @@ impl MaterialRevision {
         Ok(())
     }
 
-    /// Declares the axis a directional property was measured along. The axis is stored as the unit
-    /// vector it names.
     pub fn direct(&mut self, name: &str, axis: [f64; 3]) -> Result<()> {
         let length = checked_axis(name, axis)?;
         self.directions
@@ -491,15 +399,12 @@ impl MaterialRevision {
         Ok(())
     }
 
-    /// Declares the axis exactly as it was saved, without renormalising it: a no-op round trip of
-    /// `materials/` must not move a single bit. [`query`] normalises both sides itself.
     pub fn direct_exactly(&mut self, name: &str, axis: [f64; 3]) -> Result<()> {
         checked_axis(name, axis)?;
         self.directions.insert(name.to_owned(), axis);
         Ok(())
     }
 
-    /// Removes a property. The value is gone, not zero: a later query says it is unavailable.
     pub fn remove(&mut self, name: &str) -> Option<Property> {
         self.relations.remove(name);
         self.originals.remove(name);
@@ -507,12 +412,10 @@ impl MaterialRevision {
         self.properties.remove(name)
     }
 
-    /// The identity a dependent result pins: `<id>@<revision>`.
     pub fn identity(&self) -> String {
         format!("{}@{}", self.id, self.revision)
     }
 
-    /// The versioned `materials/` encoding.
     pub fn to_json(&self) -> Vec<u8> {
         let wire = WireMaterial {
             schema: SCHEMA.to_owned(),
@@ -537,8 +440,6 @@ impl MaterialRevision {
     }
 }
 
-/// Reads a material revision. An unknown field, schema, source kind or relation kind is refused
-/// by name.
 pub fn from_json(bytes: &[u8]) -> Result<MaterialRevision> {
     if bytes.len() > 4 * 1024 * 1024 {
         return Err("a material revision exceeds 4 MiB".into());
@@ -579,7 +480,6 @@ pub fn from_json(bytes: &[u8]) -> Result<MaterialRevision> {
     Ok(material)
 }
 
-/// The length of a declared axis, refused when it is not a direction.
 fn checked_axis(name: &str, axis: [f64; 3]) -> Result<f64> {
     let length = length_of(axis);
     if !length.is_finite() || length <= 0. {
@@ -588,7 +488,6 @@ fn checked_axis(name: &str, axis: [f64; 3]) -> Result<f64> {
     Ok(length)
 }
 
-/// What a query answers, including explicitly that it cannot.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     Value {
@@ -610,7 +509,6 @@ impl Answer {
         }
     }
 
-    /// The reason a query could not be answered, for a study that must name its missing input.
     pub fn reason(&self) -> Option<&str> {
         match self {
             Self::Value { .. } => None,
@@ -624,15 +522,11 @@ thread_local! {
     static QUERIES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
-/// Material evaluations on this thread. A synchronous study can read the
-/// interval at its boundaries without charging unrelated work on other threads.
 #[cfg(feature = "measure")]
 pub fn query_count() -> u64 {
     QUERIES.get()
 }
 
-/// The value of `property` for `direction` at `at_k` and the standard atmosphere, or exactly why
-/// there is none ([`query_at`]).
 pub fn query(
     m: &MaterialRevision,
     property: &str,
@@ -642,13 +536,6 @@ pub fn query(
     query_at(m, property, direction, OperatingPoint::at(at_k))
 }
 
-/// The value of `property` for `direction` at the operating point `at`, or exactly why there is
-/// none: the query 07, 08 and 12 ask of a material revision.
-///
-/// A relation of the same name refines the property it belongs to and answers in that property's
-/// unit; a relation with no such property cannot answer, because a number with no unit is not a
-/// property. The property's validity interval gates both, and its stated pressures, when it has
-/// them, gate it the same way.
 pub fn query_at(
     m: &MaterialRevision,
     property: &str,
@@ -663,8 +550,6 @@ pub fn query_at(
     }
 }
 
-/// Resolve a single value. The coupon gate uses this for the witness itself
-/// so an untrusted chain of ".coupon" names cannot recurse.
 pub(super) fn value_at(
     m: &MaterialRevision,
     property: &str,
@@ -782,13 +667,10 @@ pub(super) fn value_at(
     }
 }
 
-/// The length of a direction vector.
 fn length_of(v: [f64; 3]) -> f64 {
     (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
 }
 
-/// The inputs a study needs that this revision cannot supply at `at_k`, by name. A study reports
-/// exactly these rather than running with a zero.
 pub fn missing(m: &MaterialRevision, required: &[&str], at_k: f64) -> Vec<String> {
     required
         .iter()
@@ -797,7 +679,6 @@ pub fn missing(m: &MaterialRevision, required: &[&str], at_k: f64) -> Vec<String
         .collect()
 }
 
-/// A value exactly as it was supplied, kept beside the converted one for ever.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OriginalValue {
@@ -809,8 +690,6 @@ pub struct OriginalValue {
 }
 
 impl OriginalValue {
-    /// Refuses an original that does not say what was supplied, how it was prepared and within
-    /// which limits.
     pub fn validate(&self, name: &str) -> Result<()> {
         if [&self.text, &self.unit, &self.preparation, &self.limits]
             .iter()
@@ -827,15 +706,12 @@ impl OriginalValue {
     }
 }
 
-/// An imported value: converted to SI, with its original retained.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Imported {
     pub si: Property,
     pub original: OriginalValue,
 }
 
-/// `value` in `unit` as an SI magnitude and the SI unit it is in. The table is the whole of what
-/// this crate converts: an unlisted unit is refused rather than assumed.
 pub fn to_si(value: f64, unit: &str) -> Result<(f64, &'static str)> {
     let table: [(&str, f64, &'static str); 19] = [
         ("1", 1., "1"),
@@ -869,8 +745,6 @@ pub fn to_si(value: f64, unit: &str) -> Result<(f64, &'static str)> {
     Ok((converted, si))
 }
 
-/// Converts a supplied value to SI while retaining the original, its source, preparation,
-/// orientation and limits. A row with no unit, no range or no uncertainty is refused by name.
 pub fn import(
     name: &str,
     original: OriginalValue,
@@ -907,8 +781,6 @@ pub fn import(
     Ok(Imported { si, original })
 }
 
-/// One use of a material revision by one occurrence. A comparison accepted against this exact
-/// revision goes stale as soon as the occurrence is reassigned; the other copies keep theirs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Assignment {
     pub occurrence: String,
@@ -927,14 +799,11 @@ impl Assignment {
         }
     }
 
-    /// Whether a result recorded for this assignment is stale against `m`.
     pub fn stale_against(&self, m: &MaterialRevision) -> bool {
         self.material != m.id || self.revision != m.revision
     }
 }
 
-/// One coupon's raw observations, in the units of its numeric headers. Kept in `evidence/`,
-/// apart from the revision it supports.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Coupon {
     pub sample_id: String,
@@ -944,7 +813,6 @@ pub struct Coupon {
     pub mass_g: f64,
 }
 
-/// The absolute error bounds that came with the observations.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
     pub length_mm: f64,
@@ -953,20 +821,16 @@ pub struct Bounds {
     pub mass_g: f64,
 }
 
-/// The conditions and uncertainty model paired with a CSV table.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Observations {
     pub source: String,
     pub revision: u32,
     pub temperature_c: f64,
     pub bounds: Bounds,
-    /// How the samples were conditioned before measuring (`48 h at 23 °C, 50 % RH`), when stated.
     pub conditioning: Option<String>,
-    /// The instruments and their calibration (`caliper C-12 calibrated 2026-03-01`), when stated.
     pub calibration: Option<String>,
 }
 
-/// A coupon's density as an interval, rounded outwards to whole kg/m³.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DensityBand {
     pub volume_cm3: f64,
@@ -975,19 +839,14 @@ pub struct DensityBand {
     pub high_kg_m3: f64,
 }
 
-/// How a measured band sits against a test band.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
-    /// The whole measured interval fits the test band.
     Inside,
-    /// They overlap: the measurement decides nothing by itself.
     Uncertain,
-    /// They do not meet.
     Outside,
 }
 
 impl DensityBand {
-    /// How this band stands against a test band, in kg/m³.
     pub fn against(&self, low: f64, high: f64) -> Standing {
         if self.low_kg_m3 >= low && self.high_kg_m3 <= high {
             Standing::Inside
@@ -999,9 +858,6 @@ impl DensityBand {
     }
 }
 
-/// The density of a rectangular coupon with absolute bounds: the nominal value, and the interval
-/// from the least mass over the greatest volume and the greatest mass over the least volume,
-/// rounded outwards.
 pub fn density_band(c: &Coupon, b: &Bounds) -> Result<DensityBand> {
     let dimensions = [
         (c.length_mm, b.length_mm),
@@ -1048,7 +904,6 @@ pub fn density_band(c: &Coupon, b: &Bounds) -> Result<DensityBand> {
     })
 }
 
-/// Reads the coupon table: UTF-8 CSV with the units in its numeric headers.
 pub fn read_csv(text: &str) -> Result<Vec<Coupon>> {
     const HEADER: &str = "sample_id,length_mm,width_mm,thickness_mm,mass_g";
     if text.len() > 1024 * 1024 {
@@ -1087,7 +942,6 @@ pub fn read_csv(text: &str) -> Result<Vec<Coupon>> {
     Ok(out)
 }
 
-/// Reads the JSON metadata paired with a coupon table. Unknown fields are refused.
 pub fn read_metadata(bytes: &[u8]) -> Result<Observations> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -1105,7 +959,6 @@ pub fn read_metadata(bytes: &[u8]) -> Result<Observations> {
         #[serde(rename = "temperature_C")]
         temperature_c: f64,
         absolute_bounds: WireBounds,
-        /// Optional, so metadata written before them still reads.
         #[serde(default)]
         conditioning: Option<String>,
         #[serde(default)]
@@ -1143,8 +996,6 @@ struct WireMaterial {
     originals: BTreeMap<String, OriginalValue>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     evidence_sha256: BTreeMap<String, String>,
-    /// Absent when no grade is linked, so a revision saved before grades existed reads back byte
-    /// for byte.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     grade: Option<Grade>,
 }
@@ -1160,8 +1011,6 @@ struct WireProperty {
     valid_pa: Option<[f64; 2]>,
     source_kind: String,
     source_reference: String,
-    /// Written only when it is not the one the source implies ([`Basis::implied_by`]), so a
-    /// revision saved before bases existed reads back byte for byte.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     basis: Option<String>,
     revision: String,
@@ -1209,8 +1058,6 @@ impl WireProperty {
     }
 }
 
-/// A relation on disk: its kind and the fields that kind uses. The others are written as null so
-/// a no-op round trip is byte-identical.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WireRelation {

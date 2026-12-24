@@ -1,6 +1,3 @@
-//! Real model tasks through the Cell. Rejections keep the same operation and
-//! change one part of its contract. Each success is checked against its
-//! expected result, including persisted artifacts and independent replay.
 use super::*;
 use lince_laboratory::geist::{
     control::{model::Model,project::Project,train::Config,trial::World,

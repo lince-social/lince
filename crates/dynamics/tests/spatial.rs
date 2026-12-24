@@ -1,8 +1,3 @@
-//! Spatial worlds on rapier: piles of cards that come to rest in parts (DECISIONS.md D-49). A
-//! card still for half a second sleeps on its own, as a fixed body, until a body moving faster
-//! than the sleep test allows comes within reach of it, or a command touches it or what it
-//! rests on.
-
 mod common;
 
 use common::{add, apply, steps};
@@ -41,7 +36,6 @@ fn spatial(lone: bool) -> World {
     w
 }
 
-/// A card lying flat with its centre at `(x, y, z)`; its slab is 16 deep.
 fn flat(w: &mut World, row: u32, x: f64, y: f64, z: f64, size: [f64; 2]) {
     add(
         w,
@@ -70,7 +64,6 @@ fn asleep(w: &World, row: u32) -> bool {
     w.is_sleeping(row) == Some(true)
 }
 
-/// Steps until the world rests; the steps taken, at most `max`.
 fn settle(w: &mut World, max: usize) -> usize {
     let mut out = Outbox::default();
     for k in 0..max {
@@ -96,8 +89,6 @@ fn hold(w: &mut World, row: u32, pos: [f64; 3]) {
     );
 }
 
-/// A stack of three cards on the floor, the top one held and moved in a small circle: the
-/// bottom card, two contacts away from it, sleeps; with whole islands it never does.
 fn stack_with_a_restless_top(lone: bool) -> (bool, bool) {
     let mut w = spatial(lone);
     flat(&mut w, 1, 0.0, 0.0, 8.0, [200.0, 100.0]);
@@ -514,8 +505,6 @@ fn a_card_growing_on_rapier_pushes_what_it_grows_into() {
     }
 }
 
-/// A spatial world whose floor is a box 20 thick lying on the canvas plane, under which the ground
-/// gives way (D-52): nothing but the floor holds a card up.
 fn on_a_thin_floor(ccd: bool) -> World {
     let mut w = World::new(
         1,
@@ -545,7 +534,6 @@ fn on_a_thin_floor(ccd: bool) -> World {
     w
 }
 
-/// Steps until the world rests (at most `max` steps); the lowest the card went.
 fn settle_watching(w: &mut World, row: u32, max: usize) -> f64 {
     let mut out = Outbox::default();
     let mut lowest = z(w, row);
@@ -559,9 +547,6 @@ fn settle_watching(w: &mut World, row: u32, max: usize) -> f64 {
     lowest
 }
 
-/// D-57: a card thrown down at 200,000 units/s — 1,667 units a step, 83 times the floor's
-/// thickness — ends on the floor, with rapier's sweep of fast cards against fixed colliders and
-/// without it, when the safety net puts it back; it never falls away.
 #[test]
 fn a_card_through_a_thin_floor_at_any_speed_ends_on_it() {
     for ccd in [true, false] {
@@ -593,8 +578,6 @@ fn a_card_through_a_thin_floor_at_any_speed_ends_on_it() {
     }
 }
 
-/// D-57: a card under a floor, under a height grid or inside the ground — put there by a command,
-/// or pushed through by a pile — is put back on top of what lies at its place, and rests there.
 #[test]
 fn a_card_under_the_ground_is_put_back_on_top() {
     let mut w = on_a_thin_floor(true);
@@ -669,8 +652,6 @@ fn a_card_under_the_ground_is_put_back_on_top() {
     );
 }
 
-/// Workspace stage 023's counters: the bodies the solver moves and the islands they make. A
-/// falling pile is awake in one island per touching group; at rest both counts are zero.
 #[test]
 fn active_bodies_and_islands_are_counted_and_fall_to_zero_at_rest() {
     let mut w = spatial(false);

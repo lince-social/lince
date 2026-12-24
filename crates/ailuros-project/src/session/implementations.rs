@@ -1,16 +1,3 @@
-//! 01-project.lingua line 37: "Check the physical implementations against that revision
-//! independently."
-//!
-//! A project keeps its sheet, the intended connection, and up to two physical implementations of
-//! it: the protoboard (`bench/layout.json` with `bench/contacts.csv`) and any boards
-//! (`electronics/*.kicad_pcb`). Each implementation is compared with the same sheet on its own,
-//! and answers alone: a resistor moved on the protoboard changes the protoboard's answer and
-//! nothing about a board's, and copper cut on a board changes nothing about the protoboard's.
-//!
-//! The protoboard is compared by terminal label (`R1.2`), as its contact table names them; the
-//! sheet's pins are labelled by their symbols' references. A board is compared by persistent pad
-//! identity through [`BoardFile::compare_project`].
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ecad::kicad::board::BoardFile;
@@ -20,38 +7,26 @@ use super::Session;
 use crate::bench::{Contacts, LayoutDoc, groups};
 use crate::{Error, RevisionId};
 
-/// Where the protoboard's two sources live.
 const LAYOUT: &str = "bench/layout.json";
 const CONTACTS: &str = "bench/contacts.csv";
 
-/// One physical implementation, compared with the sheet on its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Implementation {
-    /// `protoboard` or `board`.
     pub kind: &'static str,
-    /// The source it was read from: the contact table, or the board file.
     pub source: String,
-    /// The root sheet and the digest of the complete hierarchy and project identity.
     pub sheet: String,
     pub sheet_digest: String,
-    /// The saved revision the draft is based on, `None` for a draft never saved.
     pub revision: Option<RevisionId>,
-    /// Every difference from the sheet, in words that name the terminals involved.
     pub differences: Vec<String>,
 }
 
 impl Implementation {
-    /// Whether it agrees with the sheet.
     pub fn passed(&self) -> bool {
         self.differences.is_empty()
     }
 }
 
 impl Session {
-    /// Every physical implementation this draft holds, each compared with the sheet alone.
-    ///
-    /// Refused when there is no sheet to compare with; an implementation whose files do not read
-    /// is refused by name rather than reported as agreeing.
     pub fn implementations(&self) -> Result<Vec<Implementation>, Error> {
         let files: BTreeMap<String, Vec<u8>> = self.staged.iter()
             .filter_map(|(path, staged)| {
@@ -137,10 +112,6 @@ impl Session {
     }
 }
 
-/// How the physical groups differ from the drawn ones, over the terminals both name.
-///
-/// A drawn terminal no physical group holds is unplaced; one physical group joining terminals of
-/// two drawn groups is a short; one drawn group split over physical groups is open.
 fn partition_differences(drawn: &[BTreeSet<String>], wired: &[BTreeSet<String>]) -> Vec<String> {
     let mut out = Vec::new();
     let net_of: BTreeMap<&str, usize> = drawn

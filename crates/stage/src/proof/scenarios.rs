@@ -1,12 +1,3 @@
-//! The proof's scenarios (design: `04d` §7 P1). Each returns one JSON result.
-//!
-//! | Scenario | What it shows |
-//! | --- | --- |
-//! | `idle` | a settled scene: wake-ups per second on each thread and frames produced (must be none) |
-//! | `h1-synthetic` | 1,000 Summary items with labels and 2,000 edges, all moving under the fake 120 Hz pose source, a second idle output |
-//! | `pan` | a camera sweep over the same scene, at rest |
-//! | `typing` | a key that makes Content re-encode one label: input-to-frame latency |
-
 use super::procfs::{self, TaskStat};
 use super::ready::sleep;
 pub use super::ready::{bring_up, settle, wait_pipelines, wait_shown};
@@ -21,78 +12,40 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// Options of a scenario run.
 #[derive(Clone, Debug)]
 pub struct Options {
     pub host: HostChoice,
-    /// Length of the measured window.
     pub seconds: f64,
-    /// Write every frame, input and turn record here, as JSON.
     pub records: Option<PathBuf>,
-    /// Write the busy output's final image here, as a binary PPM (headless host).
     pub dump: Option<PathBuf>,
     pub glide: GlidePolicy,
     pub items: u32,
     pub edges: u32,
     pub second_output: bool,
     pub validation: bool,
-    /// Give Summary frames a drop shadow (not part of the design's H1).
     pub shadows: bool,
-    /// Use the packed-summary fallback (`04d` §8 item 5).
     pub pack_summaries: bool,
-    /// Refresh rate of the headless busy output. Far above the frame cost (say 1000) the
-    /// clock composes frames back to back, which shows their cost with CPU and GPU at full
-    /// clock; the default is the reference 60 Hz.
     pub headless_hz: Option<f64>,
-    /// Text path forcing (measurements of the three paths).
     pub text_mode: crate::stage::TextMode,
-    /// Lines of body text under each title (a text-dense scene).
     pub body_lines: u32,
-    /// Titles and bodies drawn as Live text, scaled with the view (DR-50).
     pub live_text: bool,
-    /// Zoom of the busy view; default the H1 overview (0.164).
     pub zoom: Option<f64>,
-    /// Label size in logical px; default 11.
     pub label_px: Option<f32>,
-    /// A synthetic program window beside the scene, rendering on its own device (C7): `Some(false)`
-    /// at an ordinary GPU cost per frame, `Some(true)` slow on the GPU.
     pub producer: Option<bool>,
-    /// h2: a still camera at this time of the fly path (seconds) instead of the flight.
     pub path_at: Option<f64>,
-    /// h2: fly from this time of the path (seconds).
     pub path_start: f64,
-    /// h2: the small scene of the World workstream's tests instead of the full one.
     pub small_scene: bool,
-    /// h2: the full scene's splats and model triangles multiplied by this (the scaling runs of
-    /// the Workspace plan's baseline, fixture B46); 1 by default.
     pub h2_scale: u32,
-    /// h2: this many occurrences of Workspace stage 019's definition beside the scene, drawn from
-    /// one World instance table (no Stage row and no object record each); 0 by default.
     pub population: usize,
-    /// How many synthetic program windows (with `producer`).
     pub producers: usize,
-    /// Drag the canvas with the pointer at this rate (Hz) during the window, instead of the
-    /// Stage-driven sweep: the motions are traced for the latency split.
     pub pointer: Option<f64>,
-    /// Every card shows a picture: (distinct pictures, side in px) (the many-images scenario).
     pub pictures: Option<(u32, u32)>,
-    /// Draw the background grid's lines (false: a flat fill, to measure the grid's cost).
     pub grid: bool,
-    /// Frames back to back (DR-29): a 1 kHz busy output whose clock composes as soon as the
-    /// previous frame flipped. The frame rate is then the Stage's headroom.
     pub unpaced: bool,
-    /// `program`: the programs' buffer size; `Some((0, 0))`: the output's size.
     pub program_size: Option<(u32, u32)>,
-    /// `program`: the canvas beside the programs: `idle`, `pan` or `h1`.
     pub canvas: String,
-    /// `program`: windows that show one still picture each, beside the programs (the Stage's
-    /// cost per program frame must not grow with them).
     pub static_windows: usize,
-    /// `program`: each program draws this long after its frame callback, as a program that needs
-    /// that much time per frame would (how much of the refresh a program may use, DR-37).
     pub program_delay_ms: f64,
-    /// `program`: each frame is a buffer commit and then a commit that only asks for the frame
-    /// callback, as Firefox's video does inside lince-interface (two commits a frame; DR-55).
     pub program_callback_commit: bool,
 }
 
@@ -189,16 +142,10 @@ fn rig_config(opts: &Options) -> RigConfig {
     }
 }
 
-/// The last bring-up's first look complete, ms (`bring_up_shown_ms` in the result).
 fn bring_up_shown_ms() -> f64 {
     super::ready::BRING_UP_SHOWN_NS.load(Ordering::Relaxed) as f64 / 1e6
 }
 
-/// Waits until the pictures the drawn cards show have landed (the many-images scenario), then
-/// for the outputs to settle. A card asks for its picture when it is first drawn, so the view may
-/// ask for fewer than `n` (at zoom 0.42, 128 of 200): done when `n` have landed, or when the
-/// count has not grown for 2 s with at least one landed. Returns how long the last one took after
-/// bring-up, and how many landed.
 fn pictures_landed(rig: &Rig, n: u32) -> Result<(f64, u64), String> {
     let t0 = std::time::Instant::now();
     let deadline = t0 + Duration::from_secs(60);
@@ -224,7 +171,6 @@ fn pictures_landed(rig: &Rig, n: u32) -> Result<(f64, u64), String> {
     Ok((ms, count))
 }
 
-/// Counters of every thread at one instant.
 struct Sample {
     t: Ns,
     rig: Vec<(String, u64, u64, Option<TaskStat>)>,
@@ -236,18 +182,14 @@ struct Sample {
     res: Resources,
 }
 
-/// Memory and GPU counters at one instant (the workload suite's resource fields).
 #[derive(Clone, Debug, Default)]
 pub struct Resources {
     t: Ns,
     mem: procfs::MemStat,
     drm: Vec<procfs::DrmClient>,
-    /// The GPU's RC6 residency (ms since boot) and its clock (MHz).
     gpu_idle: Option<(u64, u32)>,
     image_bytes: u64,
-    /// The GPU layer's allocations by owner (render's DR-66).
     ledger: Vec<crate::gpu::ledger::OwnerUse>,
-    /// The allocator's heap and resident memory by mapping (DR-66).
     heap: crate::gpu::ledger::HeapStat,
     groups: Vec<(&'static str, u64)>,
 }
@@ -267,10 +209,6 @@ impl Resources {
     }
 }
 
-/// The memory audit's fields of one instant (render's DR-66): the GPU layer's allocations by
-/// owner, what the kernel accounts to the Stage's device beyond them (the driver's own: its pools,
-/// command batches, descriptor pools, shader binaries, a nested host's swapchain), resident memory
-/// by mapping and the allocator's heap. `stage_drm` names the DRM clients of the Stage's device.
 pub fn memory_audit_fields(r: &Resources, stage_drm: &[u64]) -> Value {
     let mib = |bytes: u64| round(bytes as f64 / (1024.0 * 1024.0), 2);
     let mut owners = serde_json::Map::new();
@@ -326,9 +264,6 @@ fn sample(rig: &Rig) -> Sample {
     }
 }
 
-/// The suite's resource fields between two instants: resident and GPU memory, the GPU's busy
-/// share (this Stage's device, every device of the process, the whole GPU), and why energy is
-/// not reported. `stage_drm` names the DRM clients of the Stage's own device.
 pub fn resource_fields(a: &Resources, b: &Resources, stage_drm: &[u64]) -> Value {
     let secs = (b.t.saturating_sub(a.t)) as f64 * 1e-9;
     let mib = |kib: u64| round(kib as f64 / 1024.0, 1);
@@ -385,8 +320,6 @@ pub fn resource_fields(a: &Resources, b: &Resources, stage_drm: &[u64]) -> Value
     })
 }
 
-/// The input-to-frame latency of every traced input latched in `[t0, t1)`, per class, split by
-/// stage (Stage · shell's trace, `input::latency`, DS-23).
 fn latency_fields(traced: &crate::input::latency::Traced, t0: Ns, t1: Ns) -> Value {
     let mut by_class = serde_json::Map::new();
     for class in [
@@ -428,7 +361,6 @@ fn latency_fields(traced: &crate::input::latency::Traced, t0: Ns, t1: Ns) -> Val
     Value::Object(by_class)
 }
 
-/// Asks the Stage for its input traces (empty if it does not answer).
 fn traces(rig: &mut Rig) -> crate::input::latency::Traced {
     let (tx, rx) = std::sync::mpsc::channel();
     rig.send(StageCtl::Latency { reply: tx });
@@ -440,7 +372,6 @@ pub(crate) fn round(v: f64, digits: i32) -> f64 {
     (v * k).round() / k
 }
 
-/// Per-thread activity between two samples.
 fn thread_deltas(a: &Sample, b: &Sample) -> (Value, Value) {
     let secs = (b.t - a.t) as f64 * 1e-9;
     let mut rig = serde_json::Map::new();
@@ -487,17 +418,10 @@ fn ms_summary(samples: Vec<u64>) -> Value {
     serde_json::to_value(Summary::of(samples)).unwrap_or(Value::Null)
 }
 
-/// Whole periods between a frame's target vblank and the moment it reached the screen.
 fn periods_after(r: &FrameRec, period: u64) -> u64 {
     (r.t_presented.saturating_sub(r.target_vblank) + period / 2) / period
 }
 
-/// D-34 measures opportunities by target vblank. A latch can precede the
-/// window while its target is inside, or vice versa. Repeated attempts at one
-/// target can earn only one credit. Count the observed targets and infer gaps
-/// from their entire span, so nested clock jitter is not rounded at every flip.
-/// Returns (distinct targets, due, on time) for one continuously moving output.
-/// The whole interval must demand frames, including both ends.
 pub fn deadline_counts(frames: &[FrameRec], t0: Ns, t1: Ns, period: Ns) -> (u64, u64, u64) {
     if period == 0 || t1 <= t0 {
         return (0, 0, 0);
@@ -522,8 +446,6 @@ pub fn deadline_counts(frames: &[FrameRec], t0: Ns, t1: Ns, period: Ns) -> (u64,
     (targeted, due, on_time)
 }
 
-/// Composition, cost and presentation diagnostics use frames latched in
-/// `[t0, t1)`. The on-time share uses targets in that same half-open window.
 pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
     let f: Vec<&FrameRec> = frames
         .iter()
@@ -645,10 +567,6 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
     })
 }
 
-/// The GPU's clock of the frames (DR-53; `null` when it was not recorded), on-time frames against
-/// late ones: the clock requested just before submission (what a GPU waking from idle starts the
-/// frame at), the actual clock at the fence where the GPU was still awake, how many frames met a
-/// power or thermal limit, the requested clocks of all frames, and each late frame (the first 40).
 fn clock_stats(f: &[&FrameRec]) -> Value {
     let rec: Vec<&FrameRec> = f.iter().copied().filter(|r| r.gpu_req_mhz != 0).collect();
     if rec.is_empty() {
@@ -731,7 +649,6 @@ fn describe(rig: &Rig, scenario: &str) -> serde_json::Map<String, Value> {
     m
 }
 
-/// Asks the Stage for the busy output's image and writes it as a binary PPM.
 fn dump_image(rig: &mut Rig, path: &PathBuf) -> Result<(), String> {
     let before = rig.status.snapshot_count.load(Ordering::Relaxed);
     rig.send(StageCtl::Snapshot { output: 0 });
@@ -808,7 +725,6 @@ fn tail(report: &RigReport) -> Value {
     })
 }
 
-/// `idle`: a settled scene. Every thread must stay blocked and no frame may be produced.
 pub fn idle(opts: &Options) -> Result<Value, String> {
     let seconds = if opts.seconds > 0.0 {
         opts.seconds
@@ -846,9 +762,6 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
-/// The synthetic scene uses a single immutable edge stream on the busy
-/// output. A failed arena allocation can leave it out of an otherwise valid
-/// frame. Check the list itself before accepting a timing sample.
 fn check_edges(frames: &[FrameRec], t0: Ns, t1: Ns, expected: u32) -> Result<(), String> {
     let mut saw_draw = false;
     for r in frames.iter().filter(|r| (t0..t1).contains(&r.t_latch)) {
@@ -871,8 +784,6 @@ fn check_edges(frames: &[FrameRec], t0: Ns, t1: Ns, expected: u32) -> Result<(),
     Ok(())
 }
 
-/// The moving scene of H1, measured over a window. `start` begins the motion (and may hand back
-/// a pointer drag to drive); `stop` ends it.
 fn run_window(
     scenario: &str,
     opts: &Options,
@@ -1003,19 +914,14 @@ fn run_window(
     Ok(Value::Object(m))
 }
 
-/// Size of the synthetic program's buffers, px.
 const PRODUCER_W: u32 = 480;
 const PRODUCER_H: u32 = 270;
-/// Further full clears per frame of the slow program: about 15 ms of GPU work at this size.
 const PRODUCER_SLOW_CLEARS: u32 = 1500;
 
-/// A synthetic program beside the scene: its own Vulkan device, three dmabufs, a frame every
-/// 60 Hz period when a buffer is free, committed with its sync file (`05c` §2).
 struct Producer {
     p: crate::gpu::producer::SyntheticProducer,
     free: std::collections::VecDeque<usize>,
     slow: bool,
-    /// Its surface, and the first of its three buffer ids.
     surface: u64,
     first_buffer: u64,
     next: std::time::Instant,
@@ -1025,8 +931,6 @@ struct Producer {
 }
 
 impl Producer {
-    /// Program window `k` of `of`: windows sit in a row across the middle of the busy view, each
-    /// showing its buffer 1:1.
     fn start(rig: &mut Rig, slow: bool, k: usize, of: usize) -> Result<Producer, String> {
         use crate::stage::proto::SurfaceCtl;
         let p = crate::gpu::producer::SyntheticProducer::new(PRODUCER_W, PRODUCER_H, 3)
@@ -1090,7 +994,6 @@ impl Producer {
         })
     }
 
-    /// One period: render and commit the next frame if a buffer is free.
     fn tick(&mut self, rig: &mut Rig) {
         use crate::stage::proto::SurfaceCtl;
         use crate::surfaces::{Attach, Commit};
@@ -1130,9 +1033,6 @@ impl Producer {
     }
 }
 
-/// A pan driven by the pointer, as a person drags the canvas: a press on empty canvas, motion at
-/// `hz` moving back and forth at 600 device px per second across 80 % of the view's width, the
-/// release at the end. Every motion is traced (DS-23).
 #[derive(Debug)]
 pub struct PointerPan {
     y: f64,
@@ -1210,13 +1110,11 @@ impl PointerPan {
     }
 }
 
-/// What drives a window besides the Stage's own motion: synthetic programs at 60 Hz, a pointer.
 struct Drivers {
     producers: Vec<Producer>,
     pointer: Option<PointerPan>,
 }
 
-/// Lets `seconds` pass, driving the synthetic programs at 60 Hz and the pointer at its rate.
 fn drive(rig: &mut Rig, d: &mut Drivers, seconds: f64) {
     if d.producers.is_empty() && d.pointer.is_none() {
         sleep(seconds);
@@ -1273,7 +1171,6 @@ fn drive(rig: &mut Rig, d: &mut Drivers, seconds: f64) {
     }
 }
 
-/// `h1-synthetic`: everything moves, driven by the fake 120 Hz pose source.
 pub fn h1_synthetic(opts: &Options) -> Result<Value, String> {
     run_window(
         "h1-synthetic",
@@ -1293,14 +1190,10 @@ pub fn h1_synthetic(opts: &Options) -> Result<Value, String> {
     )
 }
 
-/// `pan`: a camera sweep over the settled scene.
 pub fn pan(opts: &Options) -> Result<Value, String> {
     pan_as("pan", opts)
 }
 
-/// `images`: the pan over cards that each show a picture (200 distinct pictures of 256² by
-/// default, at zoom 0.42, where about 150 cards are in view): uploads, mips, residency and the
-/// cost of sampling them while the camera moves.
 pub fn images(opts: &Options) -> Result<Value, String> {
     let mut o = opts.clone();
     o.pictures = Some(o.pictures.unwrap_or((200, 256)));
@@ -1341,8 +1234,6 @@ fn pan_as(name: &str, opts: &Options) -> Result<Value, String> {
     )
 }
 
-/// `typing`: each key makes Content re-encode one label; the frame that shows it is a partial
-/// redraw. Reports input-to-frame latency.
 pub fn typing(opts: &Options) -> Result<Value, String> {
     let seconds = if opts.seconds > 0.0 {
         opts.seconds
@@ -1485,11 +1376,6 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
-/// `press`: a pointer presses and releases on the focus card's centre at 10 Hz, 100 times (shell's
-/// proposal: the latency split's press class, `InputClass::Button`). Each press reaches Content
-/// through the card's click region, and Content answers with its pressed look (the stand-in toggles
-/// the frame's colour and re-encodes its summary), so a press is traced from the Stage to the frame
-/// that shows the answer, as `typing` traces keys. `--seconds` is ignored: 100 presses take 10 s.
 pub fn press(opts: &Options) -> Result<Value, String> {
     const PRESSES: u64 = 100;
     let mut rig = Rig::start(rig_config(opts))?;
@@ -1601,10 +1487,6 @@ pub fn press(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
-/// `zoom`: H3's zoom (`04d` §3) over the settled H1 scene: from the overview into the card at
-/// the centre in 16 wheel steps of ×1.2 (0.164 → 3.0) 80 ms apart, rest until the text is exact,
-/// and back out the same way; repeated for the window. Reports the frames of the window and, per
-/// zoom in, the time from the last step to rest ("sharp at rest", budget about 190 ms).
 pub fn zoom(opts: &Options) -> Result<Value, String> {
     let seconds = if opts.seconds > 0.0 {
         opts.seconds
@@ -1714,10 +1596,6 @@ pub fn zoom(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
-/// `startup`: how long the Stage takes to its first frame, by part — the device, the host, the
-/// Stage itself (its Prep thread's shader translation and pipelines, with the persisted pipeline
-/// cache: `gpu::cache`), the scene — and to the first frame that shows every summary. Run it
-/// cold (no driver shader cache, no pipeline cache) and warm to compare.
 pub fn startup(opts: &Options) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
     let rig = Rig::start(rig_config(opts))?;
@@ -1762,9 +1640,6 @@ pub fn startup(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
-/// A program window that paces itself as a well-behaved Wayland client does: it renders and commits
-/// its next frame when the frame callback of its last one arrives (with presentation feedback),
-/// into the first of its three buffers the Stage has released.
 struct PacedProgram {
     p: crate::gpu::producer::SyntheticProducer,
     size: [u32; 2],
@@ -1772,17 +1647,12 @@ struct PacedProgram {
     surface: u64,
     first_buffer: u64,
     free: std::collections::VecDeque<usize>,
-    /// A frame callback arrived (or none was asked yet): the next frame may be drawn, from
-    /// `draw_at` on (the callback's arrival plus the program's delay).
     may_draw: bool,
     draw_at: Ns,
     delay_ns: u64,
     frame: u64,
-    /// Each buffer commit is followed by a commit that only asks for the frame callback.
     callback_commit: bool,
-    /// The surface's last commit serial.
     serial: u64,
-    /// Commits not yet presented or discarded: (serial, commit time).
     open: std::collections::VecDeque<(u64, Ns)>,
     stats: PacedStats,
 }
@@ -1790,17 +1660,13 @@ struct PacedProgram {
 #[derive(Default)]
 struct PacedStats {
     committed: u64,
-    /// (serial, commit time, shown time) of each commit shown.
     presented: Vec<(u64, Ns, Ns)>,
     discarded: u64,
     no_buffer: u64,
-    /// When each frame callback reached the program.
     callbacks: Vec<Ns>,
 }
 
 impl PacedProgram {
-    /// Program `k` of `of` with buffers of `size`, mapped 1:1 at the busy view's zoom: a single
-    /// program the size of the output covers it exactly; otherwise windows sit across the middle.
     fn start(
         rig: &mut Rig,
         k: usize,
@@ -1881,7 +1747,6 @@ impl PacedProgram {
         })
     }
 
-    /// Draws and commits the next frame if its callback came and a buffer is free.
     fn step(&mut self, rig: &mut Rig) {
         use crate::stage::proto::SurfaceCtl;
         use crate::surfaces::{Attach, Commit};
@@ -1943,8 +1808,6 @@ impl PacedProgram {
     }
 }
 
-/// `count` windows of 64 × 64 that show one still picture each, in a grid over the busy view;
-/// their buffers come from one producer, drawn once. Kept alive while they are shown.
 fn map_still_windows(
     rig: &mut Rig,
     count: usize,
@@ -2016,12 +1879,6 @@ fn map_still_windows(
     Ok(Some(p))
 }
 
-/// `program`: program windows at their own pace (programs' windows keep their
-/// native performance): each renders on its frame callbacks with presentation feedback, beside the
-/// H1 scene idle (`--canvas idle`), panned (`pan`) or moving (`h1`). Reports, per program, the frames
-/// shown per second and their intervals (its pacing), commit-to-shown latency and dropped commits;
-/// and the Stage's CPU and GPU per program frame. `--program-size WxH` (or `full`, the output's
-/// size), `--producers N`, `--producer slow`.
 pub fn program(opts: &Options) -> Result<Value, String> {
     let seconds = if opts.seconds > 0.0 {
         opts.seconds
@@ -2211,7 +2068,6 @@ pub fn program(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
-/// The H2 scene a run asks for: the small one, or the full one scaled by `h2_scale`.
 pub fn h2_options(opts: &Options) -> lince_world::fixture::H2Options {
     if opts.small_scene {
         return lince_world::fixture::H2Options::small();
@@ -2225,7 +2081,6 @@ pub fn h2_options(opts: &Options) -> lince_world::fixture::H2Options {
     }
 }
 
-/// Runs a scenario by name.
 pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
     match name {
         "idle" => idle(opts),
@@ -2246,7 +2101,6 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
     }
 }
 
-/// Both GPU hosts use the same world, camera and population probe.
 fn setup_h2<H: crate::host::Host>(
     stage: &mut crate::stage::Stage<H>,
     opts: &Options,
@@ -2270,12 +2124,6 @@ fn setup_h2<H: crate::host::Host>(
     (built, stage.host().describe())
 }
 
-/// `h2`: the H2 workload (`04d` §2, P4): the World workstream's H2 scene in a spatial view on
-/// one output, its 30 slabs as faces, the scripted 60 s fly-through looping, the
-/// design's cloud of 1.5 million splats in the `over` pass (`LINCE_STAGE_SPLATS=off` leaves it
-/// out, for before-and-after runs). Reports the frames of the measured window, the governor's
-/// tiers and the longest run of late frames (the gate: ≥ 97 % on time, never two late frames in
-/// a row).
 pub fn h2(opts: &Options) -> Result<Value, String> {
     use super::device::spawn_device;
     use crate::host::{headless::HeadlessHost, nested::NestedHost};
@@ -2384,8 +2232,6 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     }))
 }
 
-/// CPU of every thread of the process between two readings, by name (several threads may share
-/// one), as a share of one core.
 fn cpu_by_thread(a: &[TaskStat], b: &[TaskStat], secs: f64) -> Value {
     let mut by_name: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
     for tb in b {

@@ -1,32 +1,10 @@
-//! The keyboard: the Stage's xkb state, the only one that interprets keys (design: `02e` §10.1
-//! `KeyboardState`, N3; `04c` C12.2; R8; the Compositor's I-09).
-//!
-//! Every key goes through [`Keyboard::key`] before anything decides where it goes (N3): the
-//! keysym and the text come from the state *before* the key (the conventional reading), then the
-//! state takes the key, and the masks `[depressed, latched, locked, group]` *after* it travel with
-//! the event, so a program receives exactly the modifiers the Stage computed. A host that is
-//! itself a client of another compositor (the nested host) also reports that compositor's
-//! modifier events; [`Keyboard::set_masks`] applies them over the state, so the parent stays
-//! authoritative (a lock toggled elsewhere, a layout switched by the parent's own binding).
-//!
-//! - **Keymap.** Compiled from XKB text (the parent compositor's when nested, the configured one
-//!   on the displays) or, until a host gives one, from the default names (`XKB_DEFAULT_*` or the
-//!   system default). Programs receive the same text through the Compositor; a serial tells the
-//!   glue when it changed.
-//! - **Compose and dead keys** (R8) complete here for keys bound to native content, with the
-//!   locale's compose table; a sequence never straddles a change of focus (the Stage resets it).
-//! - **Repeat** for native content: after the delay, at the rate (`02e` §10.2: programs repeat
-//!   for themselves). The Stage's loop asks [`Keyboard::repeat_due`] for its timeout.
-
 use crate::time::Ns;
 use lince_wire::{Keysym, Mods};
 use std::sync::Arc;
 use xkbcommon::xkb;
 
-/// Keysym of `Escape`.
 pub const KEY_ESCAPE: Keysym = 0xff1b;
 
-/// Delay and rate of key repeat (`02e` §10.1: rate 0–100 Hz; 0 turns repeat off).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RepeatInfo {
     pub rate_hz: u32,
@@ -34,7 +12,6 @@ pub struct RepeatInfo {
 }
 
 impl Default for RepeatInfo {
-    /// The usual desktop values: 600 ms, then 25 per second.
     fn default() -> Self {
         RepeatInfo {
             rate_hz: 25,
@@ -43,7 +20,6 @@ impl Default for RepeatInfo {
     }
 }
 
-/// A keymap that failed to compile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeymapError;
 
@@ -55,24 +31,16 @@ impl std::fmt::Display for KeymapError {
 
 impl std::error::Error for KeymapError {}
 
-/// A key as the keymap and the compose state resolved it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
     pub keysym: Keysym,
-    /// Linux evdev code.
     pub code: u32,
     pub pressed: bool,
-    /// The modifiers after the key.
     pub mods: Mods,
-    /// What the key types: the keymap's text, or the composed text when a compose sequence
-    /// completes; `None` for keys that type nothing (modifiers, control combinations, a dead key
-    /// that starts a sequence).
     pub text: Option<Box<str>>,
-    /// `[depressed, latched, locked, group]` after the key.
     pub masks: [u32; 4],
 }
 
-/// Indices of the modifiers `Mods` names.
 #[derive(Clone, Copy, Debug)]
 struct ModIdx {
     shift: xkb::ModIndex,
@@ -86,25 +54,18 @@ struct ModIdx {
 struct Compiled {
     keymap: xkb::Keymap,
     state: xkb::State,
-    /// The keymap as XKB text, as programs receive it.
     text: Arc<str>,
     idx: ModIdx,
 }
 
-/// The Stage's keyboard state.
 pub struct Keyboard {
     ctx: xkb::Context,
     compiled: Option<Compiled>,
-    /// Changes with every keymap: the glue polls it.
     serial: u64,
-    /// The locale's compose table, loaded when a native key first needs it (`None` inside: the
-    /// locale has none).
     compose_table: Option<Option<xkb::compose::Table>>,
     compose: Option<xkb::compose::State>,
-    /// Keys held down, by evdev code.
     held: Vec<u32>,
     pub repeat: RepeatInfo,
-    /// The key that repeats and when it repeats next.
     repeating: Option<(u32, Ns)>,
 }
 
@@ -136,12 +97,10 @@ fn mod_idx(keymap: &xkb::Keymap) -> ModIdx {
     }
 }
 
-/// Text a keysym sequence types, without control characters (Ctrl+A types nothing).
 fn printable(s: String) -> Option<Box<str>> {
     (!s.is_empty() && !s.chars().any(char::is_control)).then(|| s.into_boxed_str())
 }
 
-/// The locale whose compose table applies (`LC_ALL`, `LC_CTYPE`, `LANG`, else `C`).
 fn locale() -> std::ffi::OsString {
     for var in ["LC_ALL", "LC_CTYPE", "LANG"] {
         if let Some(v) = std::env::var_os(var).filter(|v| !v.is_empty()) {
@@ -152,9 +111,6 @@ fn locale() -> std::ffi::OsString {
 }
 
 impl Keyboard {
-    /// A keyboard with the default keymap (`XKB_DEFAULT_*` names or the system default). Without
-    /// keymap data on the system it has no keymap: keys then have keysym 0 and type nothing until
-    /// a host gives a keymap.
     pub fn new() -> Keyboard {
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let mut k = Keyboard {
@@ -193,8 +149,6 @@ impl Keyboard {
         }
     }
 
-    /// Replaces the keymap with XKB text (v1). The state starts afresh (no modifiers); a host
-    /// that reports modifiers sends them after a new keymap.
     pub fn set_keymap(&mut self, text: &str) -> Result<(), KeymapError> {
         let text = text.trim_end_matches('\0');
         let keymap = xkb::Keymap::new_from_string(
@@ -208,9 +162,6 @@ impl Keyboard {
         Ok(())
     }
 
-    /// Replaces the keymap with the one of these XKB names (layouts, variants and options, comma
-    /// separated; empty: the system's default for that name), as `set_keymap` does. Fails when
-    /// the system has no such layout.
     pub fn set_names(
         &mut self,
         layout: &str,
@@ -233,7 +184,6 @@ impl Keyboard {
         Ok(())
     }
 
-    /// The keymap as XKB text, with its serial (changes with every keymap). `None` without one.
     pub fn keymap(&self) -> Option<(u64, Arc<str>)> {
         self.compiled
             .as_ref()
@@ -244,7 +194,6 @@ impl Keyboard {
         self.serial
     }
 
-    /// `[depressed, latched, locked, group]` now.
     pub fn masks(&self) -> [u32; 4] {
         match &self.compiled {
             Some(c) => [
@@ -257,12 +206,6 @@ impl Keyboard {
         }
     }
 
-    /// A remote call guest's key (stage 026, R0284), which never passes through this state: the
-    /// evdev code of the first key whose first or second level types `keysym` in the effective
-    /// layout, and the masks a program gets with it — the guest's `mods` (Shift, Ctrl, Alt, logo;
-    /// Shift also when only the second level types it) as depressed, nothing latched, this
-    /// keyboard's locks and layout. `None` without a keymap or when no key types `keysym`. The
-    /// host's own modifiers are not mixed in and the state does not change.
     pub fn guest_key(&self, keysym: Keysym, mods: Mods) -> Option<(u32, [u32; 4])> {
         let c = self.compiled.as_ref()?;
         let layout = c.state.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE);
@@ -294,7 +237,6 @@ impl Keyboard {
         Some((code, [depressed, 0, locked, layout]))
     }
 
-    /// The lock LEDs the state lights, `[caps, num, scroll]` (a host's keyboard, P-8).
     pub fn leds(&self) -> [bool; 3] {
         let Some(c) = &self.compiled else {
             return [false; 3];
@@ -306,7 +248,6 @@ impl Keyboard {
         ]
     }
 
-    /// The effective modifiers as `Mods`.
     pub fn mods(&self) -> Mods {
         let Some(c) = &self.compiled else {
             return Mods::default();
@@ -330,8 +271,6 @@ impl Keyboard {
         Mods(m)
     }
 
-    /// Applies a host's modifier event over the state (the parent compositor is authoritative).
-    /// Returns whether the masks changed.
     pub fn set_masks(&mut self, masks: [u32; 4]) -> bool {
         let before = self.masks();
         if let Some(c) = self.compiled.as_mut() {
@@ -341,8 +280,6 @@ impl Keyboard {
         self.masks() != before
     }
 
-    /// A key: resolved with the state before it, then taken by the state (N3). `compose`: the
-    /// key is bound to native content, so a press feeds the compose state.
     pub fn key(&mut self, code: u32, pressed: bool, compose: bool) -> Resolved {
         if pressed {
             if !self.held.contains(&code) {
@@ -394,7 +331,6 @@ impl Keyboard {
         }
     }
 
-    /// Feeds a pressed keysym to the compose state: what the key types afterwards.
     fn compose_feed(
         &mut self,
         keysym: Keysym,
@@ -435,25 +371,20 @@ impl Keyboard {
         }
     }
 
-    /// Forgets a sequence in progress: focus moved (a sequence never straddles two fields).
     pub fn reset_compose(&mut self) {
         if let Some(c) = self.compose.as_mut() {
             c.reset();
         }
     }
 
-    /// Whether any key is held down.
     pub fn any_held(&self) -> bool {
         !self.held.is_empty()
     }
 
-    /// Whether `code` is held down.
     pub fn is_held(&self, code: u32) -> bool {
         self.held.contains(&code)
     }
 
-    /// The host lost the keyboard: every held key is released (the state takes the releases).
-    /// Returns them, so whoever got the presses gets the releases.
     pub fn release_all(&mut self) -> Vec<Resolved> {
         let held = std::mem::take(&mut self.held);
         self.repeating = None;
@@ -462,10 +393,6 @@ impl Keyboard {
             .collect()
     }
 
-    /// A press at `t` of a key that goes to native content: it repeats after the delay if the
-    /// keymap says it repeats and repeat is on, in place of the key that repeated before. A key
-    /// that does not repeat (a modifier) leaves the repeat as it was: holding `a` and pressing
-    /// Shift keeps repeating, now `A`.
     pub fn arm_repeat(&mut self, code: u32, t: Ns) {
         let repeats = self
             .compiled
@@ -476,19 +403,14 @@ impl Keyboard {
         }
     }
 
-    /// Stops repeating (focus left native content).
     pub fn cancel_repeat(&mut self) {
         self.repeating = None;
     }
 
-    /// When the next repeat is due.
     pub fn repeat_due(&self) -> Option<Ns> {
         self.repeating.map(|(_, t)| t)
     }
 
-    /// The repeat due at or before `now`, resolved with the current state (the state does not
-    /// change: a repeat is not a new press), and the time it was due. The next one is scheduled
-    /// one period later.
     pub fn take_repeat(&mut self, now: Ns) -> Option<(Resolved, Ns)> {
         let (code, due) = self.repeating?;
         if now < due {

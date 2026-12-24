@@ -10,7 +10,6 @@ use crate::{
     CanonicalHash, DurationMs, KarmaBoundaryError, OverloadPolicy, TimerPolicy, TimestampMs,
 };
 
-/// A cursor revision with a nominal wake time and validated timer bounds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DeadlineEntry {
     activation_hash: CanonicalHash,
@@ -34,11 +33,6 @@ struct DeadlineEntryWire {
 }
 
 impl DeadlineEntry {
-    /// Builds an entry for a positive cursor revision and representable wake window.
-    ///
-    /// # Errors
-    ///
-    /// Returns a boundary error for an invalid revision or wake window.
     pub fn new(
         activation_hash: CanonicalHash,
         cursor_revision: u64,
@@ -135,7 +129,6 @@ impl<'de> Deserialize<'de> for DeadlineEntry {
     }
 }
 
-/// An admitted deadline assigned to a host timer resolution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArmedDeadline {
     pub entry: DeadlineEntry,
@@ -171,7 +164,6 @@ impl DeadlineKey {
     }
 }
 
-/// Active deadlines by activation, with lazy removal of superseded heap entries.
 #[derive(Debug, Clone, Default)]
 pub struct DeadlineIndex {
     heap: BinaryHeap<Reverse<DeadlineKey>>,
@@ -180,7 +172,6 @@ pub struct DeadlineIndex {
 }
 
 impl DeadlineIndex {
-    /// Replaces the active deadline, returning the previous entry for its activation.
     pub fn upsert(&mut self, deadline: ArmedDeadline) -> Option<ArmedDeadline> {
         let key = DeadlineKey::from(&deadline);
         let lane = key.lane_resolution_ms;
@@ -198,7 +189,6 @@ impl DeadlineIndex {
         previous
     }
 
-    /// Removes the active deadline, leaving its heap entry for lazy removal.
     pub fn remove(&mut self, activation_hash: &CanonicalHash) -> Option<ArmedDeadline> {
         let previous = self.active.remove(activation_hash)?;
         self.remove_lane_member(previous.lane_resolution_ms);
@@ -237,7 +227,6 @@ impl DeadlineIndex {
             .filter(|&lane| lane >= finest)
     }
 
-    /// Removes stale heap heads and returns the earliest remaining deadline.
     pub fn next_host_wake(&mut self) -> Option<TimestampMs> {
         loop {
             let Reverse(key) = self.heap.peek()?;
@@ -252,7 +241,6 @@ impl DeadlineIndex {
         }
     }
 
-    /// Removes due active deadlines in heap order and counts discarded stale entries.
     pub fn pop_due(&mut self, observed_at: TimestampMs) -> DispatchBatch {
         let mut due = Vec::new();
         let mut stale_discarded = 0;
@@ -291,7 +279,6 @@ impl DeadlineIndex {
     }
 }
 
-/// Active deadlines removed at a wake, with the stale heap entries discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DispatchBatch {
     pub observed_at: TimestampMs,

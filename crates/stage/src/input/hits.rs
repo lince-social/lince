@@ -1,24 +1,12 @@
-//! A press acts on what the user saw (design: `04c` C12.3; `05d` §8).
-//!
-//! An item keeps its two newest hit maps, each with the Content turn that produced it. A press
-//! on output `o` is tested against the newest map whose turn is at most `o.flipped_turn`: the
-//! map of the content that has actually reached that screen, not a newer one still on its way.
-//! The press names the region's control and its binding generation; Content acts only if the
-//! control still exists with that generation, so a press never falls through to whatever is
-//! under the pointer now.
-
 use lince_wire::HitMap;
 use std::sync::Arc;
 
-/// The two newest hit maps of an item, newest first.
 #[derive(Clone, Debug, Default)]
 pub struct ItemHits {
     maps: [Option<(Arc<HitMap>, u64)>; 2],
 }
 
 impl ItemHits {
-    /// A new map from Content's turn `turn`. Returns the map that drops out (to go back to
-    /// Content once no frame can still be tested against it).
     pub fn push(&mut self, map: Arc<HitMap>, turn: u64) -> Option<Arc<HitMap>> {
         let dropped = self.maps[1].take().map(|(m, _)| m);
         self.maps[1] = self.maps[0].take();
@@ -26,9 +14,6 @@ impl ItemHits {
         dropped
     }
 
-    /// The map of the content shown on an output whose last flipped frame contained Content's
-    /// turns up to `flipped_turn`. Falls back to the oldest map kept when both are newer (the
-    /// item's first content has not flipped yet: nothing better was ever shown).
     pub fn for_flipped(&self, flipped_turn: u64) -> Option<&Arc<HitMap>> {
         for (m, turn) in self.maps.iter().flatten() {
             if *turn <= flipped_turn {
@@ -38,8 +23,6 @@ impl ItemHits {
         self.maps.iter().flatten().last().map(|(m, _)| m)
     }
 
-    /// The older map is no longer needed once every output that shows the item has flipped
-    /// past the newer one. Returns it, to go back to Content.
     pub fn drop_older_than(&mut self, min_flipped_turn: u64) -> Option<Arc<HitMap>> {
         match (&self.maps[0], &self.maps[1]) {
             (Some((_, newest)), Some(_)) if *newest <= min_flipped_turn => {
@@ -49,7 +32,6 @@ impl ItemHits {
         }
     }
 
-    /// Both maps with their turns, newest first (probes).
     pub fn versions(&self) -> Vec<(u64, Arc<HitMap>)> {
         self.maps
             .iter()
@@ -112,10 +94,6 @@ mod tests {
         );
     }
 
-    /// The second model of `04c` C12.4: a list row's control is rebound (generation 1 → 2) by a
-    /// transaction while the user presses it. Steps: Content publishes turn 2 (`T`), a frame
-    /// with turn 2 flips (`F`, after `T`), the press happens (`P`), Content handles it (`C`,
-    /// after `P`). F3: the press acts on the control the user saw, or on nothing.
     #[test]
     fn f3_holds_over_every_interleaving_of_a_rebinding_a_flip_and_a_press() {
         let steps = ['T', 'F', 'P', 'C'];

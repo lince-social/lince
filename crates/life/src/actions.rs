@@ -1,39 +1,23 @@
-//! The actions the Life components send that are not field writes (`World::action`): the contract with
-//! the Program's adapter, typed (as lince-boards' `outbox`). A component sends [`LifeAction::json`]
-//! on a Record; the adapter reads it with [`LifeAction::parse`] and makes the backend's change,
-//! journaled like a field edit, answered by a receipt.
-
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// A shared field a rule's field is linked to (K44): the field's uid and the revision it was read at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
     pub uid: Arc<str>,
     pub revision: i64,
 }
 
-/// The links of a rule's condition, threshold and consequence; none: the field is saved as text.
 pub type Links = [Option<Link>; 3];
 
-/// An action of the Life components, on the Record it is sent with.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LifeAction {
-    /// Start (`running`) a new interval of the Record's work timer at the backend's now, or end
-    /// every running interval (WT12): the backend's `Mutation::Timer`.
     Timer { running: bool },
-    /// Set work log `id` ("work.log:…", at most 160 bytes) to `start` – `end` (RFC 3339; no end:
-    /// running), creating it if new (WT16–WT18): the backend's `Mutation::WorkLog`.
     WorkLog {
         id: Arc<str>,
         start: Arc<str>,
         end: Option<Arc<str>>,
     },
-    /// Delete work log `id` (WT19): `Mutation::WorkLog` with no value.
     DeleteWorkLog { id: Arc<str> },
-    /// Save a Karma rule (K51–K56): sent on the rule (none for a new one), at the revision its edit
-    /// started from: the backend's `SaveKarmaRule` with the three fields as text, or as a
-    /// reference to a shared field where `links` names one (K44).
     SaveRule {
         revision: Option<i64>,
         name: Arc<str>,
@@ -43,18 +27,12 @@ pub enum LifeAction {
         consequence: Arc<str>,
         links: Links,
     },
-    /// Pause or resume the rule it is sent on, at `revision` (K60–K67): `SetRecurrencePaused`.
     PauseRule { revision: i64, paused: bool },
-    /// Delete the rule it is sent on (K62–K66): `DeleteRecurrence`.
     DeleteRule,
-    /// A change the Cell answers with a receipt only: `what` names it (each component's module names
-    /// its own, with the form it sends), `form` is a JSON object of what it needs. The Record it
-    /// changes is the one it is sent on.
     Do { what: Arc<str>, form: J },
 }
 
 impl LifeAction {
-    /// A change named `what` with `form`.
     pub fn change(what: &str, form: J) -> LifeAction {
         LifeAction::Do {
             what: what.into(),
@@ -80,7 +58,6 @@ fn quoted(s: &str) -> String {
 }
 
 impl LifeAction {
-    /// The action's JSON, as `World::action` sends it.
     pub fn json(&self) -> String {
         match self {
             LifeAction::Timer { running } => format!(r#"{{"life":"timer","running":{running}}}"#),
@@ -120,7 +97,6 @@ impl LifeAction {
         }
     }
 
-    /// The Life action an action's JSON names, if it is one (the adapter's side).
     pub fn parse(json: &str) -> Option<LifeAction> {
         if let Ok(v) = serde_json::from_str::<J>(json) {
             let text = |k: &str| v.get(k).and_then(J::as_str).map(Arc::<str>::from);
@@ -198,8 +174,6 @@ impl LifeAction {
     }
 }
 
-/// A flat JSON object of strings, booleans and nulls: all these actions need (the crate has no
-/// JSON library; the adapter checks the full JSON with its own).
 #[derive(Debug, PartialEq)]
 enum Val {
     Str(String),

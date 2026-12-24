@@ -1,62 +1,16 @@
-//! What a dynamically linked program opens before its own first instruction, read from the
-//! program's own ELF: its interpreter and the shared objects its loader resolves.
-//!
-//! [`LOADER`](crate::tool::LOADER) names the system's loader and library directories, which is
-//! where a program built against the host's C library finds them. A program from a Nix store
-//! does not: its `PT_INTERP` names a loader inside one store path and its `DT_RUNPATH` names the
-//! store paths of its libraries (`/nix/store/<hash>-glibc-<v>/lib/ld-linux-x86-64.so.2`, the
-//! `systemd` libs that carry `libudev.so.1`, and so on). Under the confinement none of those is
-//! reachable, so the kernel refuses the `execve` before the program exists.
-//!
-//! [`loaded_by`] answers with **exactly the files the loader would open**, and nothing about
-//! them is guessed or widened:
-//!
-//! - **files, never folders.** Each entry is one regular file; a sibling in the same folder (or
-//!   any other file of the same store path) is not reachable through it;
-//! - **only what the ELF names.** The interpreter `PT_INTERP` names, then every `DT_NEEDED` of
-//!   every object reached, resolved the way the loader resolves it: the object's own
-//!   `DT_RUNPATH`, or without one its `DT_RPATH` and those of the objects that loaded it, then
-//!   the loader's own default folders ([`default_dirs`]: glibc's compiled-in `SYSTEM_DIRS`,
-//!   which a Nix glibc sets to its own `lib/` and its libgcc's). `$ORIGIN` is expanded; an entry that is relative, empty or names any other token is skipped, which
-//!   only narrows. A name already loaded (by the name it was asked for or its `DT_SONAME`) is
-//!   not searched again, as the loader does not search it again;
-//! - **only ELF shared objects of the program's own machine.** A candidate that is not one is
-//!   skipped exactly as the loader skips it, so a `DT_NEEDED` cannot name a private file into the
-//!   grant: a key, a configuration or a document is not an ELF shared object and is never
-//!   returned;
-//! - **bounded.** At most [`MAX_OBJECTS`] objects (the reviewed CAD engines have their
-//!   own bound) and [`MAX_STRING`] bytes per name. Exceeding either refuses the graph.
-//!
-//! Nothing here runs a program, asks a package manager or reads the system's loader cache: it
-//! reads ELF headers and nothing else. A library only the cache or `LD_LIBRARY_PATH` would find
-//! is not resolved — the confined tool has neither — and a program that needs one fails to start,
-//! which is the safe direction.
-//!
-//! Only 64-bit little-endian objects are read, which is every host this crate was reviewed for
-//! (`x86_64` and `aarch64`); anything else is an error, so nothing is derived for it.
-
 use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-/// The most objects one program may load before the answer is refused: the program, its
-/// interpreter and its shared objects together.
 pub const MAX_OBJECTS: usize = 64;
 
-/// KiCad 10's CLI and its drawing engines link wxWidgets, GTK and WebKit.
-/// The pinned Nix build needs over 300 shared objects for a single engine.
-/// OpenROAD 26Q3 links 130 direct libraries for placement and optimization.
-/// Only reviewed CAD engines may use this graph, with the same per-file checks.
 const MAX_CAD_OBJECTS: usize = 512;
 
-/// The longest name, path or search list one dynamic entry may hold, in bytes (`PATH_MAX`).
 pub const MAX_STRING: u64 = 4096;
 
-/// The largest loader [`default_dirs`] reads whole. glibc's is about 250 KiB.
 pub const MAX_LOADER_BYTES: u64 = 16 * 1024 * 1024;
 
-/// The most program headers and dynamic entries read from one object.
 const MAX_HEADERS: u64 = 256;
 const MAX_DYNAMIC: u64 = 4096;
 
@@ -72,28 +26,17 @@ const DT_SONAME: i64 = 14;
 const DT_RPATH: i64 = 15;
 const DT_RUNPATH: i64 = 29;
 
-/// What one ELF object says about loading: the parts [`loaded_by`] follows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Dynamic {
-    /// `e_type`: `ET_EXEC` (2) or `ET_DYN` (3) for anything a loader maps.
     pub kind: u16,
-    /// `e_machine`, which every object one program loads must share.
     pub machine: u16,
-    /// `PT_INTERP`, as written.
     pub interpreter: Option<String>,
-    /// `DT_NEEDED`, in order.
     pub needed: Vec<String>,
-    /// `DT_SONAME`.
     pub soname: Option<String>,
-    /// `DT_RPATH`, as written (colon-separated).
     pub rpath: Option<String>,
-    /// `DT_RUNPATH`, as written (colon-separated).
     pub runpath: Option<String>,
 }
 
-/// Reads the loading facts of the ELF at `path`: its type, machine, interpreter and dynamic
-/// section. An error for anything that is not a 64-bit little-endian ELF, or whose headers point
-/// outside the file or past the bounds above.
 pub fn read(path: &Path) -> Result<Dynamic, String> {
     let file = OpenOptions::new()
         .read(true)
@@ -208,18 +151,10 @@ pub fn read(path: &Path) -> Result<Dynamic, String> {
     Ok(dynamic)
 }
 
-/// The files the loader opens to start `program`, in the order it opens them: the interpreter
-/// first, then every shared object, each as its canonical path. Empty for a statically linked
-/// program. An error for a program that is not a 64-bit little-endian ELF (a script, above all),
-/// whose interpreter is not one, or that would load more than [`MAX_OBJECTS`] objects.
-///
-/// A `DT_NEEDED` this cannot resolve is left out: the loader would not find it either, or would
-/// find it only through a cache or a variable the confined tool does not have.
 pub fn loaded_by(program: &Path) -> Result<Vec<PathBuf>, String> {
     resolve(program, None, None, MAX_OBJECTS)
 }
 
-/// Icarus loads modules beside its helpers, which have their own $ORIGIN.
 pub(super) fn loaded_modules(
     program: &Path,
     directory: &Path,
@@ -228,8 +163,6 @@ pub(super) fn loaded_modules(
     resolve(program, Some(directory), modules.iter().copied(), MAX_OBJECTS)
 }
 
-/// Resolve one CAD program with its selected engines. KiCad loads named
-/// engines at runtime. OpenROAD links the layout engine directly.
 pub(super) fn loaded_with(
     program: &Path,
     engines: impl IntoIterator<Item = &'static str>,
@@ -332,16 +265,6 @@ fn resolve(
     Ok(files)
 }
 
-/// The folders `loader` searches after every list an object names: glibc's `SYSTEM_DIRS`, which
-/// its build writes into the loader as one run of absolute folder names, each ending in `/` and
-/// ended by a NUL (`gen-trusted-dirs.awk`). A Nix glibc names its own `lib/` and its libgcc's
-/// `lib/` there; a distribution's names `/usr/lib/` or its multiarch folders, which
-/// [`LOADER`](crate::tool::LOADER) already covers.
-///
-/// Read as every NUL-ended run of printable text in the file that starts and ends with `/`, in
-/// the order the file holds them. A run that is not one of those folders only adds a place to
-/// look: nothing found there is granted unless an object names it and it is an ELF shared object
-/// of the program's machine, so a stray folder can make the answer narrower and never wider.
 pub fn default_dirs(loader: &Path) -> Result<Vec<PathBuf>, String> {
     let size = fs::metadata(loader)
         .map_err(|e| format!("{}: {e}", loader.display()))?
@@ -374,9 +297,6 @@ pub fn default_dirs(loader: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(dirs)
 }
 
-/// The folders of one colon-separated search list, `$ORIGIN` expanded. An entry that is empty
-/// (which a loader reads as the working directory), relative, or names any other token is left
-/// out.
 fn search(list: Option<&str>, origin: &Path) -> Vec<PathBuf> {
     list.unwrap_or_default()
         .split(':')
@@ -384,8 +304,6 @@ fn search(list: Option<&str>, origin: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// One entry with `$ORIGIN` replaced, if what remains is an absolute path naming no other token
-/// (`$LIB`, `$PLATFORM`).
 fn expand(entry: &str, origin: &Path) -> Option<PathBuf> {
     let origin = origin.to_str()?;
     let text = entry
@@ -415,9 +333,6 @@ mod tests {
     const AARCH64: u16 = 183;
     const ET_EXEC: u16 = 2;
 
-    /// A minimal 64-bit little-endian ELF: one loadable segment over the whole file (so an
-    /// address is its file offset), `PT_INTERP` when given, and a `PT_DYNAMIC` holding `entries`
-    /// when there are any.
     fn object(kind: u16, machine: u16, interp: Option<&str>, entries: &[(i64, &str)]) -> Vec<u8> {
         let phnum = 1 + usize::from(interp.is_some()) + usize::from(!entries.is_empty());
         let after = 64 + phnum * 56;
@@ -484,8 +399,6 @@ mod tests {
         object(ET_DYN, X86_64, None, entries)
     }
 
-    /// A loader whose file holds its default folders the way glibc's build writes them: one run
-    /// of absolute names, each ending in `/` and ended by a NUL, among other text.
     fn loader_searching(dirs: &[&Path]) -> Vec<u8> {
         let mut bytes = library(&[(DT_SONAME, "ld-linux-x86-64.so.2")]);
         bytes.extend(b"\0%s: cannot open\0relative/lib/\0");
@@ -609,11 +522,6 @@ mod tests {
         assert!(loaded_readable(&openroad::FLOW, &program).is_empty());
     }
 
-    /// A store laid out the way Nix lays one out: a loader whose default folders are its own
-    /// (with the C library) and libgcc's, `libudev` behind a versioned link in a store path of
-    /// its own with its own `RUNPATH`, `libcap` in a third, and a program whose `RUNPATH` names
-    /// two of them, `$ORIGIN`, a folder of private files, a folder of another machine's
-    /// libraries, an empty entry, a relative entry and an unexpanded token.
     #[test]
     fn the_loader_opens_exactly_the_files_the_program_names_and_nothing_beside_them() {
         let scratch = tempfile::tempdir().expect("scratch");

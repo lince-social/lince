@@ -1,6 +1,3 @@
-//! Service operations stay in the native transport session. Each named stream
-//! belongs to one principal and one binding. Release drops subscriptions and
-//! interactive terminals, while durable jobs remain with the owning service.
 use super::*;
 use crate::{CellRuntime, ClientMessage as Message, ServerMessage, Session, SyncEvents, terminal};
 use engine::geist::{Intent, Owner};
@@ -21,15 +18,10 @@ struct Services {
 }
 
 impl CellRuntime {
-    /// Provide the same scoped transport boundary to a hosted Cell and to
-    /// an isolated runtime whose local hosts have been explicitly supplied.
     pub fn geist_service_owner(&self) -> Arc<dyn Owner> {
         self.geist_service_owner_with(None, None)
     }
 
-    /// Use the platform's local assistants for operator sessions. The
-    /// service objects come from the embedding application. Remote callers
-    /// never acquire them, even by presenting another session's guard.
     pub fn geist_service_owner_with(
         &self,
         fiote: Option<Arc<dyn transport::fiote::Service>>,

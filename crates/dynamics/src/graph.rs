@@ -1,85 +1,31 @@
-//! The graph layout of a relation view (`04c` C13, `05g` §6, R24–R27, R49).
-//!
-//! Forces act in the Area's plane on positions relative to its target, every step while the
-//! layout is warm:
-//!
-//! ```text
-//! centre pull   −p × centre_pull
-//! repulsion     pairs within 3 s, s = max(summed half-sizes) + clearance:
-//!               repulsion × (1 − r/3)² ÷ max(r, ¼)², r = distance ÷ s, along the centre line
-//! clearance     boxes grown by the clearance overlap: push along the axis of smaller overlap,
-//!               ∝ overlap, scaled by √heat instead of heat
-//! link spring   8 × (distance − rest), rest = both edge distances along the line
-//!               + max(link spacing, clearance)
-//! all × heat;   heat falls as e^(−cooling·t) and is cut to zero below 0.01;
-//!               a member's total is limited to 100,000
-//! ```
-//!
-//! Each member has its own heat (D-37): a global cause warms all on the Area's rate; a local
-//! one warms the cards around it, held at 1 for a while after a size change, then fading within
-//! a second once its card is clear of its neighbours (D-38, D-40, D-43). How the engine
-//! integrates these accelerations — the limits on acceleration and speed — is the world's (D-39).
-//!
-//! Neighbours come from a list kept across steps (a Verlet list, [`Neighbours`]): the pairs within
-//! reach plus a skin, found through a uniform grid whose cell is the largest reach plus the skin,
-//! so only the 3 × 3 cells around a member hold its neighbours. The grid is walked again only when
-//! two members together may have moved more than the skin, or the members, their sizes or the
-//! clearance changed; every step each listed pair is weighed exactly, so the forces are R49's
-//! whatever the list's age. Iteration order is fixed (cells in key order, members by index), so
-//! the sums are the same on every run (Y2).
-
 use crate::geom::{V2, box_edge_distance};
 use lince_wire::{AreaId, GraphLayout, Row};
 
-/// Stiffness of a link spring, per second squared (R49).
 pub const LINK_STIFFNESS: f64 = 8.0;
-/// Stiffness of the clearance push, per second squared (DECISIONS.md D-10).
 pub const CLEARANCE_STIFFNESS: f64 = 250.0;
-/// Limit of one member's acceleration (R49).
 pub const MAX_ACC: f64 = 100_000.0;
-/// Below this the heat is zero and the layout computes nothing (R49).
 pub const HEAT_FLOOR: f64 = 0.01;
-/// Repulsion reaches this many times the pair's summed size (R49).
 pub const REPULSION_REACH: f64 = 3.0;
-/// The neighbour list's skin, as a fraction of the largest pair reach (DECISIONS.md D-32).
 pub const SKIN: f64 = 0.1;
-/// A local warmth falls from 1 to the cut-off within this many seconds once its hold is over
-/// (D-38, D-40).
 pub const LOCAL_REST: f64 = 1.0;
-/// A card's size, scale or Record changing holds the cards around it at full heat this long
-/// before their warmth fades: time for the spacing around the card to be restored (D-40).
 pub const SIZE_HOLD: f64 = 0.75;
 
-/// How a member's heat falls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fade {
-    /// On the Area's cooling rate (R49): a global cause.
     Area,
-    /// After its hold, to the cut-off within [`LOCAL_REST`] (a local cause: D-37, D-38, D-40).
-    /// The card's damping rises as the warmth fades and stays raised once the heat is cut,
-    /// until the card sleeps (D-41).
     Local,
 }
 
-/// One graph layout.
 #[derive(Clone, Debug)]
 pub struct Graph {
     pub area: AreaId,
     pub settings: GraphLayout,
-    /// Each member's heat, aligned with `members`: 1 after a disturbance that reached it,
-    /// falling to 0 (D-37: a local cause warms only the cards around it).
     pub heat: Vec<f64>,
-    /// How each member's heat falls.
     pub fade: Vec<Fade>,
-    /// Seconds a member's local warmth stays at full heat before it fades (D-40).
     pub hold: Vec<f64>,
-    /// Sorted.
     pub members: Vec<Row>,
-    /// Pairs of member indices, `i < j`, sorted, each link once.
     pub links: Vec<(u32, u32)>,
-    /// Membership must be recomputed.
     pub dirty: bool,
-    /// Pairs of members that may be within repulsion reach.
     pub near: Neighbours,
 }
 
@@ -98,21 +44,16 @@ impl Graph {
         }
     }
 
-    /// Every member back to full heat, cooling on the Area's rate (a global cause: D-37).
     pub fn restart(&mut self) {
         self.restart_at(1.0);
     }
 
-    /// Every member at heat `h`, cooling on the Area's rate (a batch's anneal after its
-    /// pre-layout starts low: D-45).
     pub fn restart_at(&mut self, h: f64) {
         self.heat.fill(h);
         self.fade.fill(Fade::Area);
         self.hold.fill(0.0);
     }
 
-    /// These members back to full heat (a local cause: D-37), held there `hold` seconds and then
-    /// fading within [`LOCAL_REST`] (D-38, D-40). A longer hold already running is kept.
     pub fn restart_members(&mut self, members: &[usize], hold: f64) {
         for &k in members {
             if let Some(h) = self.heat.get_mut(k) {
@@ -132,21 +73,14 @@ impl Graph {
         self.heat.iter().any(|&h| h > 0.0)
     }
 
-    /// The warmest member's heat.
     pub fn max_heat(&self) -> f64 {
         self.heat.iter().fold(0.0, |m, &h| m.max(h))
     }
 
-    /// Members with some heat.
     pub fn warm_members(&self) -> usize {
         self.heat.iter().filter(|&&h| h > 0.0).count()
     }
 
-    /// One step of cooling: the Area's rate; a local warmth, once its hold is over, at the rate
-    /// that reaches the cut-off within [`LOCAL_REST`] (or the Area's, if faster) — but on the
-    /// Area's rate while the member's card overlaps a neighbour (`overlapped`, by member), so
-    /// that R49's own cooling, the load falling with the heat and the clearance push only with
-    /// its square root, parts them before the warmth lets go (D-43).
     pub fn cool(&mut self, dt: f64, overlapped: &[bool]) {
         let f = (-self.settings.cooling * dt).exp();
         let fl = (-(1.0 / HEAT_FLOOR).ln() / LOCAL_REST * dt).exp().min(f);
@@ -167,10 +101,6 @@ impl Graph {
         }
     }
 
-    /// The extra damping a member's warmth asks for (D-41): none while it is held at full heat,
-    /// cools on the Area's rate or its card overlaps a neighbour; rising to `rise` as a local
-    /// warmth fades, and `rise` once it is cut, until the card sleeps (the caller then calls
-    /// [`Self::forget_fade`]).
     pub fn fade_damping(&self, k: usize, rise: f64, overlapped: bool) -> f64 {
         match self.fade[k] {
             Fade::Local if self.hold[k] <= 0.0 && !overlapped => rise * (1.0 - self.heat[k]),
@@ -178,13 +108,10 @@ impl Graph {
         }
     }
 
-    /// Whether any member's heat fades locally (warm or just cut).
     pub fn any_local(&self) -> bool {
         self.fade.contains(&Fade::Local)
     }
 
-    /// A member whose local warmth was cut and whose card now sleeps: back to the Area's
-    /// schedule, so nothing about it is special when it is woken by anything else.
     pub fn forget_fade(&mut self, k: usize) {
         if self.heat[k] <= 0.0 {
             self.fade[k] = Fade::Area;
@@ -192,8 +119,6 @@ impl Graph {
         }
     }
 
-    /// Replaces the member set. Returns whether it changed. Members that stay keep their heat;
-    /// new ones start cold (the caller restarts as the cause says).
     pub fn set_members(&mut self, members: Vec<Row>) -> bool {
         self.dirty = false;
         if members == self.members {
@@ -220,7 +145,6 @@ impl Graph {
         true
     }
 
-    /// The links whose two ends are members, as member indices, each once (R49: undirected).
     pub fn rebuild_links(&mut self, world_links: &[(Row, Row)]) -> bool {
         let mut links: Vec<(u32, u32)> = Vec::with_capacity(world_links.len());
         for &(a, b) in world_links {
@@ -242,7 +166,6 @@ impl Graph {
     }
 }
 
-/// Clamps the five settings to their ranges (R49).
 pub fn sanitize(s: GraphLayout) -> GraphLayout {
     let c = |v: f64, lo: f64, hi: f64, d: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
     let d = GraphLayout::default();
@@ -255,49 +178,34 @@ pub fn sanitize(s: GraphLayout) -> GraphLayout {
     }
 }
 
-/// Reused memory of the force pass.
 #[derive(Clone, Debug, Default)]
 pub struct LayoutScratch {
     pub(crate) keyed: Vec<(i64, u32)>,
     rep: Vec<V2>,
     clr: Vec<V2>,
-    /// Pairs within repulsion reach in the last pass.
     pub pairs: u64,
-    /// Pairs weighed in the last pass (the neighbour list's length).
     pub candidates: u64,
-    /// Whether the last pass built its neighbour list.
     pub built: bool,
 }
 
-/// The pairs of a layout's members that may be within repulsion reach, kept across steps (a
-/// Verlet list). Built through the uniform grid with every pair's reach grown by a skin; it holds
-/// while no two members together have moved more than the skin since, and while the members,
-/// their sizes and the clearance are those it was built for: a pair outside it cannot have come
-/// within reach.
 #[derive(Clone, Debug, Default)]
 pub struct Neighbours {
     valid: bool,
-    /// Positions, half-sizes and clearance when built.
     at: Vec<V2>,
     half: Vec<V2>,
     clearance: f64,
     skin: f64,
-    /// Members in cell order; member `order[a]`'s partners are `partner[first[a]..first[a + 1]]`,
-    /// each pair once.
     order: Vec<u32>,
     first: Vec<u32>,
     partner: Vec<u32>,
-    /// Times built.
     pub builds: u64,
 }
 
 impl Neighbours {
-    /// Forgets the list (the members changed).
     pub fn invalidate(&mut self) {
         self.valid = false;
     }
 
-    /// Pairs listed.
     pub fn len(&self) -> usize {
         self.partner.len()
     }
@@ -306,9 +214,6 @@ impl Neighbours {
         self.partner.is_empty()
     }
 
-    /// Rebuilds the list if a pair outside it may have come within reach (as the force pass
-    /// does): for passes over the pairs other than the forces (a pre-layout's overlap
-    /// projection, D-46).
     pub(crate) fn ensure(
         &mut self,
         pos: &[V2],
@@ -321,7 +226,6 @@ impl Neighbours {
         }
     }
 
-    /// Every listed pair `(i, j)` once, in the list's fixed order.
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.order.iter().enumerate().flat_map(move |(a, &i)| {
             self.partner[self.first[a] as usize..self.first[a + 1] as usize]
@@ -417,8 +321,6 @@ impl Neighbours {
     }
 }
 
-/// Packs a cell so that keys sort by (x cell, y cell): the y index's sign bit is flipped, which
-/// maps signed order onto unsigned order in the low half.
 #[inline]
 fn key(cx: i64, cy: i64) -> i64 {
     (cx << 32) | ((cy as i32 as u32) ^ 0x8000_0000) as i64
@@ -432,7 +334,6 @@ fn unkey(k: i64) -> (i64, i64) {
     )
 }
 
-/// A fixed direction for two cards at the same centre, from their indices.
 #[inline]
 fn fallback_dir(i: u32, j: u32) -> V2 {
     let a = ((i as u64).wrapping_mul(2_654_435_761) ^ (j as u64).wrapping_mul(40_503)) % 3_600;
@@ -440,9 +341,6 @@ fn fallback_dir(i: u32, j: u32) -> V2 {
     [t.cos(), t.sin()]
 }
 
-/// Accelerations of the members of a graph layout (units per second squared), before the mask
-/// of which members receive forces. `pos` are relative to the Area's target; `half` are the
-/// half-sizes of the cards' boxes.
 #[expect(
     clippy::too_many_arguments,
     reason = "the kernel's inputs: settings, heat, members, links, and its three kinds of memory"
@@ -460,10 +358,6 @@ pub fn layout_acc(
     forces::<false>(s, heat, pos, half, &[], links, &[], acc, scr, near);
 }
 
-/// The same law on a coarse level of a batch's pre-layout (DECISIONS.md D-46): node `i` stands
-/// for `weight[i]` cards, so another node pushes it as that node's cards would (× its weight),
-/// and a link of weight `w` pulls each end by `w ÷` the end's weight (its cards share the pull).
-/// With every weight 1 it is [`layout_acc`] exactly.
 #[expect(
     clippy::too_many_arguments,
     reason = "the kernel's inputs, with the weights of a coarse level"
@@ -495,8 +389,6 @@ pub fn weighted_layout_acc(
     );
 }
 
-/// R49's forces; `W`: node and link weights apply (a pre-layout's coarse level). Unweighted, a
-/// weight is the constant 1, whose products the compiler removes (`x × 1.0` is exact).
 #[expect(clippy::too_many_arguments, reason = "the kernel's inputs")]
 #[inline(always)]
 fn forces<const W: bool>(

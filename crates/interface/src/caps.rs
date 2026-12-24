@@ -1,36 +1,9 @@
-//! The capability lince-interface may be given in park mode (`05u` #37): `CAP_SYS_NICE`, granted to the
-//! park session's binary (on NixOS a `security.wrappers` entry, `cap_sys_nice+ep`). The program
-//! uses it at start, for the Stage's GPU queue priority (the Stage's ladder, D-83) and the
-//! frontend threads' nice values (`priority`, P-28), and never passes it on: a program launched
-//! from Lince must not inherit it (P-66).
-//!
-//! How a capability would pass on: a binary with file capabilities gets them in its permitted and
-//! effective sets at exec. The NixOS wrapper also raises them into its inheritable and ambient
-//! sets before it execs the real program, which then holds them through its ambient set, and so
-//! would every program it starts: a program without file capabilities takes its ambient set as
-//! its permitted and effective sets at exec.
-//!
-//! [`clear_inherited`] empties the calling thread's ambient and inheritable sets and keeps the
-//! permitted and effective ones. `main` calls it right after the start-up re-exec (which needs
-//! the ambient set: the restarted process holds the capability only through it), before any
-//! other thread exists. Capability sets belong to each thread and a new thread copies its
-//! creator's, so no later thread holds an inheritable or ambient capability, and whatever any of
-//! them starts (posix_spawn or fork, then exec of a binary without file capabilities) has empty
-//! sets: P' = (I ∩ F_I) ∪ (F_P ∩ bounding) ∪ A' = ∅. Without any capability it changes nothing and
-//! fails silently. `tests/children.rs` shows the leak without it and none with it.
-//!
-//! The program keeps `CAP_SYS_NICE` in its own permitted and effective sets for its lifetime, as
-//! the GNOME and KDE compositors do; it uses it only at start. [`children`] is the run record's
-//! check of what the programs it started hold. This file depends on nothing else of the crate:
-//! `tests/children.rs` builds it into a one-threaded process of its own.
-
 use std::sync::OnceLock;
 
 use rustix::thread::{
     CapabilitySet, CapabilitySets, capabilities, clear_ambient_capability_set, set_capabilities,
 };
 
-/// A thread's capability sets, as `/proc/<pid>/status` shows them (bit `n` is capability `n`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Sets {
     pub inheritable: u64,
@@ -40,8 +13,6 @@ pub struct Sets {
 }
 
 impl Sets {
-    /// The sets in a `status` file's text (`CapInh:`, `CapPrm:`, `CapEff:`, `CapAmb:`,
-    /// hexadecimal); a missing line reads as empty.
     pub fn parse(status: &str) -> Sets {
         let mut s = Sets::default();
         for line in status.lines() {
@@ -62,12 +33,10 @@ impl Sets {
         s
     }
 
-    /// The calling thread's sets.
     pub fn of_this_thread() -> Sets {
         Sets::parse(&std::fs::read_to_string("/proc/thread-self/status").unwrap_or_default())
     }
 
-    /// The sets of process `pid` (its main thread).
     #[cfg(any(feature = "measure", test))]
     pub fn of_process(pid: u32) -> std::io::Result<Sets> {
         Ok(Sets::parse(&std::fs::read_to_string(format!(
@@ -75,20 +44,16 @@ impl Sets {
         ))?))
     }
 
-    /// Whether `CAP_SYS_NICE` is in the effective set: this thread may raise priorities.
     #[cfg(any(feature = "measure", test))]
     pub fn sys_nice(&self) -> bool {
         self.effective & CapabilitySet::SYS_NICE.bits() != 0
     }
 
-    /// Whether a program started from this thread could hold a capability: something sits in
-    /// the ambient set (or in the inheritable set, for a binary with inheritable file bits).
     #[cfg(any(feature = "measure", test))]
     pub fn passes_on(&self) -> bool {
         self.ambient != 0 || self.inheritable != 0
     }
 
-    /// Holds nothing at all.
     #[cfg(any(feature = "measure", test))]
     pub fn is_empty(&self) -> bool {
         *self == Sets::default()
@@ -100,24 +65,17 @@ impl Sets {
     }
 }
 
-/// What the start found and did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Start {
     pub before: Sets,
     pub after: Sets,
-    /// The threads of the process when it ran: one, or a later thread kept what it had.
     pub threads: usize,
-    /// The ambient set was cleared (a kernel without ambient sets refuses: nothing to clear).
     pub ambient_cleared: bool,
-    /// The inheritable set is empty.
     pub inheritable_cleared: bool,
 }
 
 static START: OnceLock<Start> = OnceLock::new();
 
-/// Empties the calling thread's ambient and inheritable capability sets, keeping the permitted
-/// and effective ones (see the module). Call it on the main thread before any other thread
-/// exists. Never fails: what it could not do is in the result (and in the run record).
 pub fn clear_inherited() -> Start {
     let before = Sets::of_this_thread();
     let threads = std::fs::read_dir("/proc/self/task").map_or(0, Iterator::count);
@@ -146,7 +104,6 @@ pub fn clear_inherited() -> Start {
     start
 }
 
-/// A process this one started, still running.
 #[cfg(any(feature = "measure", test))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Child {
@@ -156,8 +113,6 @@ pub struct Child {
     pub sets: Sets,
 }
 
-/// The processes this one started that still run, with their nice values and capability sets:
-/// none should hold a capability or a raised priority (P-66, P-67).
 #[cfg(any(feature = "measure", test))]
 pub fn children() -> Vec<Child> {
     let me = std::process::id();
@@ -195,7 +150,6 @@ pub fn children() -> Vec<Child> {
     out
 }
 
-/// The run record's view: what the start found and did, and the calling thread's sets now.
 #[cfg(feature = "measure")]
 pub fn record() -> serde_json::Value {
     let now = Sets::of_this_thread();
@@ -216,7 +170,6 @@ pub fn record() -> serde_json::Value {
     }
 }
 
-/// The run record's view of [`children`].
 #[cfg(feature = "measure")]
 pub fn children_record(children: &[Child]) -> serde_json::Value {
     serde_json::json!(children.iter().map(|c| serde_json::json!({ "pid": c.pid, "name": c.name, "nice": c.nice, "capabilities": c.sets.record(), "holds_none": c.sets.is_empty() })).collect::<Vec<_>>())

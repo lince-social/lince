@@ -1,17 +1,6 @@
-//! A local client's replica of one Record's collaborative text, for a client that edits by byte
-//! splices (the interface's text sessions: transport DECISIONS-BUS D6).
-//!
-//! The replica starts from the document a session joined (`ServerMessage::CollabState`), takes
-//! the client's splices as Loro operations of its own peer, and hands them to the Cell as one
-//! `Mutation::Text` update per flush: Loro's JSON updates, the form the Cell's guard applies in
-//! place (D6). The Cell's own changes (`ServerMessage::CollabChange`) merge into it, so a splice
-//! always names a place in the text the client holds, and concurrent writers merge as the CRDT
-//! merges them rather than by position.
-
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use loro::{LoroDoc, VersionVector};
 
-/// A text field of a Record's document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TextField {
     Head,
@@ -19,7 +8,6 @@ pub enum TextField {
 }
 
 impl TextField {
-    /// The document's container of the field.
     pub fn name(self) -> &'static str {
         match self {
             Self::Head => "head",
@@ -28,11 +16,8 @@ impl TextField {
     }
 }
 
-/// One Record's document as a client edits it.
 pub struct TextReplica {
     doc: LoroDoc,
-    /// What the Cell has of this replica's own changes: the version up to which they were taken,
-    /// with every change merged from the Cell.
     taken: VersionVector,
 }
 
@@ -49,7 +34,6 @@ fn failed(error: impl std::fmt::Display) -> String {
 }
 
 impl TextReplica {
-    /// The replica of a joined document, from its snapshot. Its changes are made by a new peer.
     pub fn from_snapshot(snapshot_base64: &str) -> Result<Self, String> {
         let bytes = B64.decode(snapshot_base64).map_err(failed)?;
         let doc = LoroDoc::new();
@@ -58,20 +42,14 @@ impl TextReplica {
         Ok(Self { doc, taken })
     }
 
-    /// The field's text.
     pub fn text(&self, field: TextField) -> String {
         self.doc.get_text(field.name()).to_string()
     }
 
-    /// The field's length in bytes.
     pub fn len(&self, field: TextField) -> usize {
         self.doc.get_text(field.name()).len_utf8()
     }
 
-    /// The byte of the field's text where a cursor another editor published stands now
-    /// (`CollabCursor::anchor` or `focus`: Loro's encoded cursor, base64). `None` when it is not
-    /// a cursor, is not one of this field, or names a place this document does not hold yet.
-    /// Reads only: the text and what was taken stay as they are.
     pub fn cursor_byte(&self, field: TextField, cursor_base64: &str) -> Option<usize> {
         use loro::ContainerTrait as _;
         use loro::cursor::{Cursor, PosType};
@@ -84,8 +62,6 @@ impl TextReplica {
         text.convert_pos(place, PosType::Event, PosType::Bytes)
     }
 
-    /// Replaces `delete` bytes at byte `at` of the field with `insert`. Both ends must fall on
-    /// character boundaries of the field's text.
     pub fn splice(
         &mut self,
         field: TextField,
@@ -110,14 +86,11 @@ impl TextReplica {
         Ok(())
     }
 
-    /// Whether changes were made since the last [`Self::take_update`].
     pub fn has_changes(&self) -> bool {
         self.doc.commit();
         self.doc.oplog_vv() != self.taken
     }
 
-    /// The changes made since the last call, as a `Mutation::Text` update (Loro's JSON updates,
-    /// base64); `None` when there are none.
     pub fn take_update(&mut self) -> Result<Option<String>, String> {
         self.doc.commit();
         let now = self.doc.oplog_vv();
@@ -133,8 +106,6 @@ impl TextReplica {
         Ok(Some(B64.encode(bytes)))
     }
 
-    /// Merges the Cell's changes (a `CollabChange` update). The replica's own changes not taken
-    /// yet stay untaken; what the Cell sent is never sent back.
     pub fn import(&mut self, update_base64: &str) -> Result<(), String> {
         let bytes = B64.decode(update_base64).map_err(failed)?;
         self.doc.commit();

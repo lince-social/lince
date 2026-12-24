@@ -1,5 +1,3 @@
-//! Fiotes (Fiote.md "Fiotes"): every Fiote with its face, its name and its state, children under
-//! their parent; Add asks only for a name. Opening one shows its page ([`super::fiote`]).
 use super::parts::{
     Row, action, action_named, array, ask, buttons, empty, field, head, hinted, in_list, list,
     list_keys, note, only_when, primary, row_contents, row_target, scroll, status, text,
@@ -16,7 +14,6 @@ use lince_controls::look;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, rc::Rc};
 
-/// More Fiotes than this get a search field.
 const SEARCH_FROM: usize = 10;
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
@@ -41,8 +38,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     });
 }
 
-/// Keeps every Fiote's dashboard while the calling page is open: of the Fiote in use, or of the first
-/// one the Cell names.
 pub(super) fn dashboard(p: &Rc<Panel>, w: &mut World) {
     let first = p.record.borrow().clone();
     let root = w.signal(first);
@@ -66,8 +61,6 @@ pub(super) fn dashboard(p: &Rc<Panel>, w: &mut World) {
     });
 }
 
-/// A Fiote's state in the shared words: Ready, Working, Off, Choose a model (an account is
-/// connected and it has no model), Needs a provider. `accounts`: an account is connected.
 pub(super) fn state(f: &Value, accounts: bool) -> &'static str {
     let d = &f["dashboard"];
     if d.is_null() {
@@ -85,8 +78,6 @@ pub(super) fn state(f: &Value, accounts: bool) -> &'static str {
     }
 }
 
-/// What a Fiote with no model needs next: a model when an account is connected, else a provider;
-/// "Off · " before it while it is off.
 pub(super) fn missing(on: bool, accounts: bool) -> &'static str {
     match (on, accounts) {
         (true, true) => "Choose a model",
@@ -96,7 +87,6 @@ pub(super) fn missing(on: bool, accounts: bool) -> &'static str {
     }
 }
 
-/// Whether an account is connected that a Fiote can take a model from (tracked).
 pub(super) fn connected_any(p: &Panel, w: &mut World) -> bool {
     let mine = w.get(p.settings.accounts);
     let shared = w.get(p.accounts);
@@ -106,8 +96,6 @@ pub(super) fn connected_any(p: &Panel, w: &mut World) -> bool {
         .any(|a| !matches!(text(a, "state"), "found" | "pending"))
 }
 
-/// Match against the account this Fiote uses. Two providers can give
-/// different names to the same model identifier.
 fn model_name<'a>(fiote: &'a Value, accounts: &'a Value) -> &'a str {
     let id = text(&fiote["dashboard"], "model");
     let record = text(fiote, "record");
@@ -120,13 +108,10 @@ fn model_name<'a>(fiote: &'a Value, accounts: &'a Value) -> &'a str {
         .unwrap_or(id)
 }
 
-/// The Fiote a Fiote inherits from, as the Cell names it in its list (`parent`, only when it
-/// has exactly one that is listed).
 pub(super) fn parent(f: &Value) -> &str {
     text(f, "parent")
 }
 
-/// The Fiotes in tree order, each with its depth: children follow their parent.
 pub(super) fn tree(all: &[Value]) -> Vec<(Value, usize)> {
     let known: Vec<&str> = all.iter().map(|f| text(f, "record")).collect();
     let mut children: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();

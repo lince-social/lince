@@ -1,31 +1,3 @@
-//! `sensor_validity` and `bench_replay` (Ailuros 16 "A Workspace on the table",
-//! `institute/trails/final/ailuros/16-sensing.lingua`; Ailuros 03 "A working computer on the bench",
-//! `institute/trails/final/ailuros/03-bench.lingua`).
-//!
-//! The Records' own numbers, quoted:
-//!
-//! > With a synthetic freshness limit of **100 ms**, accept **90 ± 5 ms** and withhold
-//! > **98 ± 5 ms** from the controller. Delay a frame past the limit and check that the viewer
-//! > labels it stale. **Revoke capture and verify zero outstanding leases.** Reopen the shared
-//! > project and inspect it for unintended imagery or credentials.
-//!
-//! > Require the full estimated age interval to lie within the consumer's validity window. On
-//! > clock reset, missing bounds or sequence reversal mark the observation unusable for control
-//! > and explain why. **Receiving an old frame again leaves its capture time unchanged.**
-//!
-//! > ```csv
-//! > unit,session,sequence,capture_ms,receive_ms,expected
-//! > A,1,40,1000,1090,accept
-//! > A,1,40,1000,1095,duplicate
-//! > A,1,41,1100,1201,stale
-//! > B,1,42,1200,1204,wrong_unit
-//! > A,2,1,1300,1301,unbound_session
-//! > ```
-//! >
-//! > **Accept exactly one event.** … **Replay can never enable a live output.**
-//!
-//! The lease counters are the process's, so the tests that touch them take turns on `TURN`.
-
 use std::sync::{Arc, Mutex};
 
 use lince_av::feed::fixture::{self, DOORWAY, FULL_HD, TABLE};
@@ -39,30 +11,23 @@ use lince_av::feed::observation::{
 use lince_av::feed::{Access, Viewer};
 
 const MS: u64 = 1_000_000;
-/// The synthetic freshness limit.
 const LIMIT_NS: u64 = 100 * MS;
-/// The pump instant the camera fixture is read at.
 const T0: u64 = 10_000_000_000;
 
-/// One test at a time where the process-wide lease counters are read.
 static TURN: Mutex<()> = Mutex::new(());
 
 fn turn() -> std::sync::MutexGuard<'static, ()> {
     TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// A capture `age_ms` old at `now_ns`, bounded to `± error_ms`.
 fn aged(now_ns: u64, age_ms: u64, error_ms: u64) -> Capture {
     Capture::local(now_ns.saturating_sub(age_ms * MS), error_ms * MS)
 }
 
-/// A window wide enough that only the freshness limit decides.
 fn wide(capture: &Capture) -> Validity {
     Validity::spanning(capture.earliest_ns(), 10_000 * MS)
 }
 
-/// One temperature observation, as the rehearsal rows carry it. `23.7` is the Record's own
-/// example value.
 fn reading(
     unit: &str,
     session: &str,
@@ -83,9 +48,6 @@ fn reading(
     }
 }
 
-/// 16 `sensor_validity`: at a 100 ms limit, 90 ± 5 ms is admitted and 98 ± 5 ms is withheld,
-/// because the **whole** estimated age interval must lie inside the window: 90 + 5 = 95 ≤ 100,
-/// and 98 + 5 = 103 > 100. Taking the midpoint would admit the second.
 #[test]
 fn ninety_plus_five_is_admitted_and_ninety_eight_plus_five_is_withheld() {
     let now = 10_000 * MS;
@@ -106,7 +68,6 @@ fn ninety_plus_five_is_admitted_and_ninety_eight_plus_five_is_withheld() {
     assert!(98 * MS <= LIMIT_NS && 103 * MS > LIMIT_NS);
 }
 
-/// 16: "Delay a frame past the limit and check that the viewer labels it stale", with its age.
 #[test]
 fn a_delayed_frame_is_labelled_stale_with_its_age() {
     let now = 10_000 * MS;
@@ -123,8 +84,6 @@ fn a_delayed_frame_is_labelled_stale_with_its_age() {
     assert!(!verdict.admitted());
 }
 
-/// 16: "the full estimated age interval [must] lie within the consumer's validity window." A
-/// reading young enough but outside the window is still withheld.
 #[test]
 fn an_interval_outside_the_consumers_window_is_withheld_even_when_it_is_young() {
     let now = 10_000 * MS;
@@ -137,8 +96,6 @@ fn an_interval_outside_the_consumers_window_is_withheld_even_when_it_is_young() 
     assert!(admit(&fresh, now, &wide(&fresh), LIMIT_NS).admitted());
 }
 
-/// 16: "On clock reset, missing bounds or sequence reversal mark the observation unusable for
-/// control and explain why." Each gives its own verdict, and none falls back to a usable one.
 #[test]
 fn a_clock_reset_missing_bounds_and_a_reversed_sequence_each_give_their_own_reason() {
     let _turn = turn();
@@ -206,7 +163,6 @@ fn a_cached_older_frame_or_a_relabelled_clock_reset_stays_out_of_control() {
     assert_eq!(consumer.last_sequence(), Some(5));
 }
 
-/// 16: "Receiving an old frame again leaves its capture time unchanged."
 #[test]
 fn receiving_an_old_frame_again_leaves_its_capture_time_unchanged() {
     let _turn = turn();
@@ -245,9 +201,6 @@ fn receiving_an_old_frame_again_leaves_its_capture_time_unchanged() {
     );
 }
 
-/// 16: "Revoke capture and verify zero outstanding leases", "Verify cancellation, lease release
-/// and absence of live access on reopen", and "Give capture, viewing, recording, external
-/// inspection and input control separate scopes."
 #[test]
 fn revoking_capture_leaves_zero_outstanding_leases_and_no_live_access() {
     let _turn = turn();
@@ -295,7 +248,6 @@ fn revoking_capture_leaves_zero_outstanding_leases_and_no_live_access() {
     assert_eq!(outstanding(), 0);
 }
 
-/// 16: "discard transient frames when their last authorized use ends."
 #[test]
 fn a_transient_frame_is_discarded_when_its_last_authorized_use_ends() {
     let _turn = turn();
@@ -314,8 +266,6 @@ fn a_transient_frame_is_discarded_when_its_last_authorized_use_ends() {
     assert_eq!(outstanding_in(Scope::Record), 0);
 }
 
-/// 16: "Keep lens calibration with its camera and mounting pose with the observed installation.
-/// … Verify the new camera-to-base pose before supplying spatial observations."
 #[test]
 fn a_moved_mount_invalidates_the_pose_until_it_is_checked_again() {
     let lens = LensCalibration {
@@ -393,8 +343,6 @@ fn a_moved_mount_invalidates_the_pose_until_it_is_checked_again() {
     );
 }
 
-/// 03 `bench_replay`, the five rows: exactly one qualifies, and each of the other four is refused
-/// for its own stated reason.
 #[test]
 fn exactly_one_of_the_five_rehearsal_rows_qualifies() {
     let rows = [
@@ -440,9 +388,6 @@ fn exactly_one_of_the_five_rehearsal_rows_qualifies() {
     );
 }
 
-/// 03: "Zero messages reach a live consumer" and "Route replay into a separate consumer with no
-/// device or Karma action grants." The replay consumer cannot act — not because a check refuses
-/// it, but because its action type is uninhabited.
 #[test]
 fn a_replayed_observation_reaches_no_live_consumer_and_the_replay_consumer_cannot_act() {
     assert_eq!(consumers_reached(Origin::Live), 1);
@@ -503,9 +448,6 @@ fn a_replayed_observation_reaches_no_live_consumer_and_the_replay_consumer_canno
     assert!(live.act(&fresh).is_some());
 }
 
-/// 16: "Support a camera alongside temperature, airflow and inertial readings", and
-/// "Preserve raw readings, correction curves, units and uncertainty where retention is
-/// authorized."
 #[test]
 fn a_camera_rides_the_same_path_as_temperature_airflow_and_inertial_readings() {
     let _turn = turn();

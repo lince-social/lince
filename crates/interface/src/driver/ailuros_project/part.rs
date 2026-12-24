@@ -1,69 +1,3 @@
-//! The **Part** editor (Ailuros 04): **New part** adds a native parametric part to the open
-//! project, and its feature list is edited here, one previewed change at a time.
-//!
-//! **The route.** Type a name and press `New part`: the project gains `mechanical/<name>.json`, a
-//! feature history holding the part's base datum plane, published as one guarded journal edit
-//! (`Edit::Part`), so the project's `Undo` takes it back. Then `Add plane` (an offset above the
-//! base), `Choose plane`, `Constrain sketch` (width and depth, centred on the part's axis),
-//! `Extrude`, `Cut hole`, `Hold face` (one face at an assembly coordinate) and `Edit dimension`
-//! (any parameter of any feature in the list, or a named dimension that drives others).
-//!
-//! **Nothing is accepted unseen.** Each of those presses only *previews*
-//! ([`lince_world::cad::edit::preview`]): `Part preview` names every failed constraint with the
-//! features that depend on it, and every dependent mount — each hole and the held face — that the
-//! change keeps, moves (in the part's frame and in the assembly frame) or would lose. `Accept
-//! change` publishes an acceptable preview and refuses one that fails, so a failed edit leaves the
-//! accepted part and its solid exactly as they were. `Discard change` drops the preview.
-//!
-//! **Dimensioned solid's editing surface, reused.** The same section picture through the part's
-//! bore, the same typed dimension fields and the same `Solid properties` line, now driven by the
-//! project's own feature history instead of the fixed bracket.
-//!
-//! **Removing a referenced edge.** `Add chamfer` breaks one vertical edge of the body, so the
-//! chamfer references it. `Remove reference` previews the removal of any reference the part shows
-//! (`3/edge:left-front`): the preview is not acceptable until every dependent feature has a repair,
-//! and `Repair choices` lists them. `Choose repair` (by number or as written) previews the removal
-//! again with that repair; `Accept change` saves it, and the project's `Undo` takes it back with
-//! every original feature identity, since nothing is renumbered.
-//!
-//! **Drawing on a plane.** `Start drawing` adds an empty drawing on the chosen plane. Each
-//! `Drawing command` — `line 0,0 80,0`, `circle 0,0 r 5`, `arc 0,0 r 5 from 0 to 90`,
-//! `trim e2 at 10,0`, a constraint (`distance p1 p2 = width_mm`, `angle e1 e2 = 90 deg`,
-//! `tangent e1 e3`, `symmetric p1 p2 about e4`, …), `suppress k3` or `restore k3` — is previewed
-//! like any change ([`lince_world::cad::sketch`]). `Part drawing` draws it with every curve and
-//! point that can still move in amber and the fixed ones in teal, and `Drawing freedoms` names
-//! them. `Drawing geometry` lists the points at their solved positions and the curves through
-//! them, and `Drawing constraints` the constraints, by the names commands use. A named dimension
-//! (`Edit dimension` with no feature) takes millimetres or degrees. A command that makes the constraints contradict or repeat one another is not acceptable:
-//! `Drawing conflict` names the set, `Repair choices` lists the constraints whose suppression
-//! repairs it, and `Choose repair` previews the command again with that one suppressed. A
-//! suppressed constraint is kept: `restore kN` brings it back, and the project's Undo takes the
-//! repair back.
-//!
-//! **Kernels qualified on the builder's own part.** `Compare kernels` reads the open part's
-//! features as a plain plate ([`cad::plain_plate`]), derives the kernel trial and its closed form
-//! from them ([`kernels::analytic_of`]) and runs the comparison over the STEP named in `Part STEP`,
-//! which every installed kernel worker reads back. Each driver's four release verdicts are shown;
-//! a part that is not a plain plate with one central through bore is refused by name, and nothing
-//! selects a kernel.
-//!
-//! **Brackets become parts.** `Migrate bracket` reads a bracket that a Dimensioned solid exported
-//! (`Export accepted IFC`, named in `Bracket IFC`) and adds it to the project as the editable part
-//! `mechanical/<Part name>.json` ([`bracket::history::carrier`]): lofted, rounded and shelled
-//! brackets included, each feature then edited here like any other. `Bracket reference` keeps the
-//! analytic bracket as the part's independent reference: while the part still reads as a bracket
-//! ([`bracket::history::bracket_of`]) its rebuilt volume is compared with the bracket's closed
-//! form; once an edit takes it out of the family, the line says so.
-//!
-//! **Exchange.** `Import STEP`, `Export STEP` and `Export 3MF` move accepted solids in and out
-//! as STEP AP242 and a rechecked 3MF build, each stamped with the part's revision so an edit marks
-//! both stale, and keep the record 05 and 07 read ([`exchange`]).
-//!
-//! **One owner of the bytes.** The source is the session's staged `mechanical/` document; this
-//! editor keeps only which part is open, the chosen plane and the pending preview. [`writer`] is
-//! the Mechanical discipline's writer the session calls: it re-reads the history, evaluates it and
-//! refuses one whose features fail, so no path around the preview can stage a broken part.
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -92,47 +26,30 @@ use lince_world::cad::sketch;
 use super::{Castle, Shared, caption, group, object_row, value};
 
 mod exchange;
-/// 06's materials; [`materials::material_of`] is the one reading of a region's assignment.
 pub(crate) mod materials;
 mod solids;
 pub(crate) mod loads;
 
-/// The package directory parts live in.
 const MECHANICAL: &str = "mechanical/";
-/// The section picture's size, the Dimensioned solid's.
 const SECTION: [u32; 2] = [256, 96];
-/// The drawing picture's size.
 const DRAWING: [u32; 2] = [256, 256];
 
-/// What this view's part editor holds besides the project's own bytes.
 struct Editor {
-    /// The part open here, by its source path. `None` opens the first part of the project.
     part: RefCell<Option<String>>,
-    /// The datum plane the next sketch goes on.
     plane: Cell<Option<FeatureId>>,
-    /// The change previewed and not yet accepted.
     proposal: RefCell<Option<Proposal>>,
-    /// Moves whenever this editor's own state changes, so its lines follow.
     tick: Signal<u64>,
-    /// The last kernel comparison's summary, or why it was refused.
     kernels: Signal<Arc<str>>,
-    /// The comparison running now, so `Cancel kernel comparison` can stop it.
     comparing: RefCell<Option<Arc<Cancel>>>,
-    /// The checkpoints every preview evaluates through, so the features a change leaves alone
-    /// are reused ([`cad::Rebuilds`]).
     rebuilds: RefCell<cad::Rebuilds>,
-    /// What the last preview evaluated afresh and reused.
     reuse: Signal<Arc<str>>,
 }
 
-/// A previewed change and the exact part bytes it was previewed against.
 #[derive(Clone)]
 struct Proposal {
     path: String,
     base: Vec<u8>,
     preview: Preview,
-    /// Whole files published with the part in the same guarded edit: an imported solid under
-    /// `mechanical/imports/` that the change's import feature reads ([`exchange`]).
     sources: Vec<(String, Vec<u8>)>,
 }
 
@@ -143,12 +60,6 @@ impl Editor {
     }
 }
 
-/// How the Mechanical discipline turns an `Edit::Part` into the bytes of its source.
-///
-/// Installed on every session this Castle opens. The history is read back, evaluated and written
-/// in the one encoding the project registers for `mechanical/`; a history whose features fail is
-/// refused with every failure named, and an existing file that is not a feature history (a STEP
-/// base solid, an opening) is never overwritten by one.
 pub(crate) fn writer(
     edit: &Edit,
     staged: &BTreeMap<String, Staged>,
@@ -205,7 +116,6 @@ pub(crate) fn writer(
     Ok(out)
 }
 
-/// The Part group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Part");
     let editor = Rc::new(Editor {
@@ -963,8 +873,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     loads::controls(w, body, view, &editor);
 }
 
-/// `Compare kernels`: the open part's plate and closed form, the STEP named in `Part STEP`, and
-/// every installed kernel worker, off the Content thread. Refusals land in `Kernel comparison`.
 fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_field: NodeIdx) {
     let refuse = |w: &mut World, why: String| w.set(editor.kernels, Arc::from(why));
     let Some(shared) = view.shared(w) else {
@@ -1022,8 +930,6 @@ fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_f
     );
 }
 
-/// The open part as the kernel trial's plate, with its closed form: refused by name unless the
-/// part is a plain plate with one central through bore.
 fn trial_plate(history: &History) -> Result<(Sketch, Analytic), String> {
     let found = cad::plain_plate(history).map_err(|e| e.to_string())?;
     let plate = Sketch {
@@ -1039,7 +945,6 @@ fn trial_plate(history: &History) -> Result<(Sketch, Analytic), String> {
     Ok((plate, analytic))
 }
 
-/// The STEP named in `Part STEP`, at most 32 MiB.
 fn read_step(text: &str) -> Result<Vec<u8>, String> {
     if text.trim().is_empty() {
         return Err("name a STEP file of this part in Part STEP: every kernel reads it back".into());
@@ -1056,7 +961,6 @@ fn read_step(text: &str) -> Result<Vec<u8>, String> {
     Ok(step)
 }
 
-/// The comparison's shape name: the part's file name without its folder or extension.
 fn shape_name(path: &str) -> String {
     path.strip_prefix(MECHANICAL)
         .and_then(|rest| rest.strip_suffix(".json"))
@@ -1083,8 +987,6 @@ fn verdict_text(verdict: &Verdict) -> String {
     }
 }
 
-/// One line for the builder: the plate and its closed form, then each driver that ran with its
-/// four verdicts, the reference marked as such. Nothing here selects a kernel.
 fn summary(comparison: &Comparison, plate: &Sketch, analytic: &Analytic) -> String {
     let mut parts = vec![plate_text(plate, analytic)];
     if comparison.records.is_empty() {
@@ -1127,7 +1029,6 @@ fn summary(comparison: &Comparison, plate: &Sketch, analytic: &Analytic) -> Stri
     parts.join(" | ")
 }
 
-/// `New part`: a new `mechanical/<name>.json` holding the part's base plane, as one guarded edit.
 fn new_part(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, name_field: NodeIdx) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project first: a part belongs to a project.");
@@ -1177,10 +1078,6 @@ fn new_part(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, name_field: N
     );
 }
 
-/// `Migrate bracket`: the bracket in the IFC file named in `Bracket IFC` becomes the new part
-/// `mechanical/<Part name>.json`, as one guarded edit. Refused, changing nothing, when the file is
-/// not a bracket, when its stated volume is not its dimensions' or when the migrated part would
-/// not rebuild to the analytic bracket's volume.
 fn migrate_bracket(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1252,7 +1149,6 @@ fn migrate_bracket(
     );
 }
 
-/// The bracket in an IFC file a Dimensioned solid exported, checked against its own stated volume.
 fn read_bracket(text: &str) -> Result<Sketch, String> {
     use lince_document::building::bracket::{Bracket, MAX_FILE};
     if text.trim().is_empty() {
@@ -1290,7 +1186,6 @@ fn read_bracket(text: &str) -> Result<Sketch, String> {
     Ok(sketch)
 }
 
-/// The analytic bracket a part still is, against the part's rebuilt volume, or why it has none.
 fn bracket_reference(history: &History) -> String {
     let sketch = match bracket::history::bracket_of(history) {
         Ok(sketch) => sketch,
@@ -1312,10 +1207,8 @@ fn bracket_reference(history: &History) -> String {
     }
 }
 
-/// 04's absolute volume limit for the analytic bracket.
 const VOLUME_MM3: f64 = 0.01;
 
-/// Previews the change `make` builds from the open part and holds it for `Accept change`.
 fn propose(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1356,7 +1249,6 @@ fn propose(
     }
 }
 
-/// `Accept change`: publishes an acceptable preview as one guarded edit; refuses one that fails.
 fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project first.");
@@ -1428,8 +1320,6 @@ fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
     }
 }
 
-/// The part open in this view: the one chosen, or else the project's first feature history.
-/// Returns its path, its history and its exact bytes.
 fn current(shared: &Shared, editor: &Editor) -> Option<(String, History, Vec<u8>)> {
     let session = shared.session.borrow();
     let sources = session.sources();
@@ -1450,7 +1340,6 @@ fn current(shared: &Shared, editor: &Editor) -> Option<(String, History, Vec<u8>
         })
 }
 
-/// A status line that reads the open part again whenever the project or this editor changes.
 fn status(
     w: &mut World,
     parent: NodeIdx,
@@ -1471,7 +1360,6 @@ fn status(
     });
 }
 
-/// A status line like [`status`], but a focusable `value` whose text a builder can copy.
 fn value_line(
     w: &mut World,
     parent: NodeIdx,
@@ -1492,19 +1380,13 @@ fn value_line(
     });
 }
 
-/// One finding of the previewed change: a failed constraint or a dependent mount, in the part it
-/// belongs to.
 #[derive(Clone, PartialEq)]
 struct Finding {
-    /// The control's name: `Failed constraint` or `Dependent mount`.
     name: &'static str,
-    /// The part's source.
     path: String,
     text: String,
 }
 
-/// The failed constraints and the dependent mounts of the previewed change, each its own control:
-/// a row framing the part it names, or a value when no project object can be named.
 fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
     let host = look::column(w, section, 2.);
     let (v, e) = (view.clone(), editor.clone());
@@ -1585,7 +1467,6 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Edit
     );
 }
 
-/// A named one-line field.
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
     look::input(
         w,
@@ -1597,7 +1478,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// Selects the part's source for every view of the project.
 fn select(w: &mut World, shared: &Rc<Shared>, path: &str) {
     if let Ok(object) = ObjectRef::new(
         shared.project.clone(),
@@ -1611,12 +1491,10 @@ fn select(w: &mut World, shared: &Rc<Shared>, path: &str) {
     }
 }
 
-/// A length as typed into a millimetre field.
 fn length(text: &str) -> Result<Parameter, String> {
     Parameter::typed(text, "mm").map_err(|e| e.to_string())
 }
 
-/// A named dimension as typed: `80 mm` (a bare number is millimetres) or `60 deg`.
 fn dimension(text: &str) -> Result<Parameter, String> {
     if text.trim().ends_with("deg") {
         Parameter::typed(text, "deg").map_err(|e| e.to_string())
@@ -1625,7 +1503,6 @@ fn dimension(text: &str) -> Result<Parameter, String> {
     }
 }
 
-/// `x, y, z` in millimetres, a missing coordinate being 0: `0`, `0, 0, 0` or `10, 5, 0 mm`.
 fn coordinates(text: &str) -> Result<[f64; 3], String> {
     let text = text.trim();
     let text = text.strip_suffix("mm").unwrap_or(text);
@@ -1647,7 +1524,6 @@ fn coordinates(text: &str) -> Result<[f64; 3], String> {
     Ok(out)
 }
 
-/// The repair a builder chose among `offered`: its number in `Repair choices`, or its text.
 fn chosen_repair(
     typed: &str,
     offered: &[lince_world::cad::history::RepairChoice],
@@ -1670,7 +1546,6 @@ fn chosen_repair(
         .ok_or_else(|| format!("{typed:?} is not one of the repair choices listed"))
 }
 
-/// A drawing repair as typed: its number in `Repair choices`, or `suppress k3`.
 fn chosen_sketch_repair(typed: &str, offered: &[usize]) -> Result<usize, String> {
     let typed = typed.trim();
     if offered.is_empty() {
@@ -1690,7 +1565,6 @@ fn chosen_sketch_repair(typed: &str, offered: &[usize]) -> Result<usize, String>
         .ok_or_else(|| format!("{typed:?} is not one of the repair choices listed"))
 }
 
-/// The open drawing: the part's last live drawing feature.
 fn open_drawing(history: &History) -> Option<FeatureId> {
     history
         .features
@@ -1700,8 +1574,6 @@ fn open_drawing(history: &History) -> Option<FeatureId> {
         .map(|f| f.id)
 }
 
-/// The drawing to show: the previewed one while a change is previewed, else the accepted one,
-/// solved, with what it says.
 fn shown_drawing(
     history: &History,
     previewed: Option<&History>,
@@ -1715,8 +1587,6 @@ fn shown_drawing(
     Some((d, analysis))
 }
 
-/// The drawing as a picture: every curve and point that can still move in amber, the fixed ones
-/// in teal, fitted to the picture.
 fn drawing_pixels(shown: Option<(&sketch::Drawing, &sketch::Analysis)>) -> Vec<u8> {
     let [wd, ht] = DRAWING;
     let mut px = vec![0u8; (wd * ht * 4) as usize];
@@ -1780,13 +1650,11 @@ fn drawing_pixels(shown: Option<(&sketch::Drawing, &sketch::Analysis)>) -> Vec<u
     px
 }
 
-/// A feature number as typed: `4` or `feature 4`.
 fn feature_number(text: &str) -> Option<FeatureId> {
     let digits = text.trim().trim_start_matches("feature").trim();
     digits.parse::<u32>().ok().map(FeatureId)
 }
 
-/// The part's first live datum plane.
 fn first_plane(history: &History) -> Option<FeatureId> {
     history
         .features
@@ -1795,8 +1663,6 @@ fn first_plane(history: &History) -> Option<FeatureId> {
         .map(|f| f.id)
 }
 
-/// The feature list as a builder reads it: each feature's number, kind, what it stands on and
-/// every parameter with its unit, then the named dimensions.
 fn features_text(history: &History) -> String {
     if history.features.is_empty() {
         return "no features · press Add plane".to_owned();
@@ -1866,7 +1732,6 @@ fn features_text(history: &History) -> String {
     lines.join(" | ")
 }
 
-/// The accepted solid, as Dimensioned solid's `Solid properties` line reads it.
 fn solid_text(built: &Built) -> String {
     let [x, y, z] = built.solid.extent_mm;
     let holes = built
@@ -1899,8 +1764,6 @@ fn solid_text(built: &Built) -> String {
     )
 }
 
-/// The XZ section through the part's first hole (or its middle), Dimensioned solid's picture:
-/// material in teal, holes and empty space dark.
 fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
     let [width, height] = [SECTION[0] as usize, SECTION[1] as usize];
     let mut pixels = vec![0u8; width * height * 4];
@@ -1950,9 +1813,6 @@ mod tests {
         }
     }
 
-    /// A bracket exported as IFC migrates to a part whose volume is the analytic bracket's; a file
-    /// whose stated volume is not its dimensions' is refused; an edit that leaves the bracket family
-    /// drops the reference by name.
     #[test]
     fn an_exported_bracket_migrates_with_its_analytic_reference() {
         use lince_document::building::bracket::Bracket;
@@ -2011,8 +1871,6 @@ mod tests {
         assert!(bracket_reference(&edited).starts_with("no analytic reference"));
     }
 
-    /// The Mechanical writer stages an acceptable part, refuses one whose features fail, and never
-    /// overwrites a `mechanical/` file that is not a feature history.
     #[test]
     fn the_part_writer_refuses_what_the_preview_refuses() {
         let mut part = part_edit::new_part("carrier").expect("a new part");
@@ -2086,7 +1944,6 @@ mod tests {
         );
     }
 
-    /// A repair is chosen by its number in `Repair choices` or by its text, never outside them.
     #[test]
     fn a_repair_is_chosen_among_those_offered() {
         use lince_world::cad::history::{Reference, RepairChoice};
@@ -2111,9 +1968,6 @@ mod tests {
         assert!(chosen_repair("1", &[]).is_err());
     }
 
-    /// A drawing repair is chosen by its number or its text among those offered; the drawing
-    /// picture marks what can still move in amber and what is fixed in teal; a named dimension
-    /// takes millimetres or degrees.
     #[test]
     fn a_drawing_repair_is_chosen_and_its_freedoms_are_drawn() {
         assert_eq!(chosen_sketch_repair("2", &[5, 7]), Ok(7));
@@ -2159,9 +2013,6 @@ mod tests {
         assert_eq!(feature_number("plane"), None);
     }
 
-    /// Ailuros 04 box 2 from the Part group: the open part's own features give the kernel trial
-    /// and its closed form, a part of another shape is refused by name, and the comparison runs
-    /// over the named STEP with whatever kernel workers are installed (here none).
     #[test]
     fn compare_kernels_uses_the_open_part_and_refuses_other_shapes() {
         let carrier = cad::plate(100., 40., 8., 10.).expect("a plate part");

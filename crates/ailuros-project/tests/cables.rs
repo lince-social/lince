@@ -1,6 +1,3 @@
-//! 10, "Author a cable": cavities, splices, shields and returns; the continuity checklist;
-//! observations kept per physical cable through a design change; the harness 05 routes.
-
 use lince_ailuros_project::cables::{
     Authored, Cables, Observation, checklist_text, harnesses, parse_cavities,
 };

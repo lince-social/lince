@@ -1,7 +1,3 @@
-//! Assembly 05. The same board-top frame carries the measured envelope, then the layout.
-//! Rule areas are drawn on their own faces. They are planar restrictions, with no invented
-//! height or mass. The enclosing boxes used for removal remain explicit in the assumptions.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -79,7 +75,6 @@ pub(crate) struct Contour {
     pub(super) keepout: bool,
 }
 
-/// Keep board-local detail on the slab so that rotation, nesting and exploded views carry it.
 pub(super) fn contours(
     board: &BoardFile,
     frame: &Frame,

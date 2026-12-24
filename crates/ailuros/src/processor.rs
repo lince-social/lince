@@ -1,11 +1,3 @@
-//! Ailuros 22. The clocked datapath and the firmware laboratory interpreter
-//! share image bytes and a retirement format. They do not share decoders,
-//! ALUs, memory or trap controllers.
-//!
-//! Ratified ISA v20260120, RV32I 2.1, Zicsr 2.0 and machine 1.13.
-//! https://docs.riscv.org/reference/isa/v20260120/unpriv/rv32.html
-//! https://docs.riscv.org/reference/isa/v20260120/unpriv/zicsr.html
-//! https://docs.riscv.org/reference/isa/v20260120/priv/machine.html
 mod clock;
 mod decode;
 mod image;
@@ -28,7 +20,6 @@ pub struct Experiment {
     pub retire: u32,
     pub interrupt_after: Option<u32>,
     pub reset_after: Option<u32>,
-    /// Count successful load transfers from one across warm resets.
     pub load: u32,
     pub delay: u8,
     pub flip_bit: Option<u8>,
@@ -73,7 +64,6 @@ pub struct Memory {
     pub address: u32,
     pub bytes: u8,
     pub write: bool,
-    /// Data on the bus, before any signed load extension.
     pub data: u32,
 }
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

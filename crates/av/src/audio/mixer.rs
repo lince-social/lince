@@ -1,23 +1,3 @@
-//! The mixer: every sound of the process, mixed for one output (MD-20–MD-23).
-//!
-//! Two sides. [`Mixer`] is the control side, cloned to whoever plays sound; [`Renderer`] is the
-//! device's side, called for every buffer. Between them only rings and atomic words: the render
-//! call takes no lock, allocates nothing and frees nothing.
-//!
-//! ```text
-//! a streamed voice (a file's sound)        VoiceWriter ── ring of frames ──► Renderer
-//!   seek      frames written before it are passed over unheard; the next frame is at `at`
-//!   playing   the Renderer takes frames and stores the voice's clock with every buffer:
-//!             "the first frame of this buffer is at `media` and is heard at `sounds_at`"
-//!   paused    nothing is taken, the clock stands (the writer pauses it)
-//!   starved   nothing has arrived: silence, and the clock stands until sound arrives
-//!   ended     the last frame was played: the clock runs on by itself
-//! a clip (a cue, a recording, speech)      Mixer::play ──► Renderer, resampled as it plays
-//! ```
-//!
-//! A voice that ends leaves the Renderer through a ring and is dropped by whoever next calls
-//! [`Mixer::collect`] (the audio thread, woken for it), where a clip's `on_end` runs.
-
 use super::{CHANNELS, Clip, RATE, sane};
 use crate::exchange::{MediaClock, MediaNs};
 use lince_wire::sync::Wake;
@@ -28,23 +8,15 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// Voices mixed at once; more wait their turn.
 pub const MAX_VOICES: usize = 64;
-/// Frames a streamed voice's ring holds: half a second.
 pub const VOICE_FRAMES: usize = RATE as usize / 2;
-/// A writer waiting for room is woken when this many frames are free.
 pub const ROOM_FRAMES: usize = VOICE_FRAMES / 2;
 
-/// Why a sound was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AudioError {
-    /// Too many sounds are waiting to start.
     Busy,
-    /// The clip cannot be played (`Display` says why).
     Clip(&'static str),
-    /// No device of that kind, or the chosen one is gone.
     Unavailable(String),
-    /// The device stopped or refused its format.
     Device(String),
 }
 
@@ -61,8 +33,6 @@ impl fmt::Display for AudioError {
 
 impl std::error::Error for AudioError {}
 
-/// A live monitor reserves one output from admission until it is dropped or
-/// revoked. The audio thread alone can admit it. Revocation is permanent.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Monitor(Arc<AtomicU8>);
 
@@ -93,46 +63,31 @@ impl Monitor {
     }
 }
 
-/// What a streamed voice's two sides share.
 struct StreamCtl {
     monitor: Option<Monitor>,
     expires: AtomicU64,
     clock: Arc<MediaClock>,
-    /// f32 bits; 0 mutes (the clock runs on).
     gain: AtomicU32,
     playing: AtomicBool,
-    /// The writer is gone.
     closed: AtomicBool,
-    /// Guards `cut` and `base`: odd while the writer changes them.
     epoch: AtomicU32,
-    /// Frames written before the last seek: they are passed over.
     cut: AtomicU64,
-    /// The media time of frame `cut`.
     base: AtomicI64,
-    /// Frames written in all when the sound ended; `u64::MAX` while more may come.
     end: AtomicU64,
-    /// Frames the Renderer has taken (played or passed over).
     taken: AtomicU64,
-    /// Frames of silence played where sound had not arrived.
     starved: AtomicU64,
-    /// The writer waits for room.
     want_room: AtomicBool,
-    /// The Renderer started the clock: the writer tells whoever shows its pictures.
     started: AtomicBool,
-    /// The writer's thread.
     wake: Arc<Wake>,
 }
 
-/// What a clip's handle and the Renderer share.
 struct ClipCtl {
     gain: AtomicU32,
     stop: AtomicBool,
-    /// 0: playing; 1: played to its end; 2: stopped.
     state: AtomicU8,
     on_end: Mutex<Option<OnEnd>>,
 }
 
-/// Called once when a clip is over, off the device's callback: `true` when it played to its end.
 pub type OnEnd = Box<dyn FnOnce(bool) + Send>;
 
 enum Kind {
@@ -143,25 +98,19 @@ enum Kind {
         taken: u64,
         base: MediaNs,
         base_frame: u64,
-        /// The clock was stopped because no sound had arrived.
         stalled: bool,
-        /// The clock runs by this voice's last store.
         running: bool,
     },
     Clip {
         clip: Clip,
-        /// Samples of the clip a mixed frame.
         step: f64,
         cursor: f64,
         ctl: Arc<ClipCtl>,
     },
 }
 
-/// A sound in the Renderer.
 pub(crate) struct Voice(Kind);
 
-/// How the audio thread is told to look again: a flag it clears before it looks, and its wake.
-/// A raise that comes while it looks leaves the flag set, so it looks once more before it sleeps.
 #[derive(Debug)]
 pub(crate) struct Signal {
     dirty: AtomicBool,
@@ -176,14 +125,11 @@ impl Signal {
         })
     }
 
-    /// Something changed. Callable from a device's callback: two atomic words, and one write to
-    /// an eventfd when the audio thread sleeps.
     pub fn raise(&self) {
         self.dirty.store(true, Ordering::SeqCst);
         self.wake.notify();
     }
 
-    /// Takes the flag: whether anything was raised since it was last taken.
     pub fn take(&self) -> bool {
         self.dirty.swap(false, Ordering::SeqCst)
     }
@@ -200,9 +146,7 @@ impl Signal {
 struct Shared {
     add: Mutex<rtrb::Producer<Voice>>,
     gone: Mutex<rtrb::Consumer<Voice>>,
-    /// Sounds that need the device now: clips not over, and playing streams.
     wanted: AtomicU32,
-    /// The audio thread's: something wants the device or no longer does, or a voice is over.
     signal: OnceLock<Arc<Signal>>,
     master: AtomicU32,
     #[cfg(feature = "measure")]
@@ -217,8 +161,6 @@ struct Shared {
 }
 
 impl Shared {
-    /// One sound more, or one less, needs the device; the audio thread hears of the first and
-    /// of the last.
     fn want(&self, more: bool) {
         let edge = if more {
             self.wanted.fetch_add(1, Ordering::AcqRel) == 0
@@ -237,26 +179,20 @@ impl Shared {
     }
 }
 
-/// Counters of the mixer, for tests and measurements.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MixStats {
-    /// Buffers rendered, and their frames.
     #[cfg(feature = "measure")]
     pub buffers: u64,
     #[cfg(feature = "measure")]
     pub frames: u64,
-    /// Time spent rendering, in all and in the slowest buffer.
     #[cfg(feature = "measure")]
     pub render_ns: u64,
     #[cfg(feature = "measure")]
     pub render_max_ns: u64,
-    /// Voices in the Renderer after its last buffer.
     pub voices: u32,
-    /// Sounds that need the device now.
     pub wanted: u32,
 }
 
-/// The control side of the mixer. Cheap to clone; any thread.
 #[derive(Clone)]
 pub struct Mixer(Arc<Shared>);
 
@@ -269,7 +205,6 @@ impl fmt::Debug for Mixer {
 }
 
 impl Mixer {
-    /// A mixer and the side its device calls.
     pub fn new() -> (Mixer, Renderer) {
         let (add, added) = rtrb::RingBuffer::new(MAX_VOICES);
         let (gone, collected) = rtrb::RingBuffer::new(MAX_VOICES * 2);
@@ -300,8 +235,6 @@ impl Mixer {
         )
     }
 
-    /// Who is told when a sound first needs the device, when none does any more, and when a
-    /// voice is over (the audio thread). Once.
     pub(crate) fn bind(&self, signal: Arc<Signal>) {
         let _ = self.0.signal.set(signal);
     }
@@ -313,10 +246,6 @@ impl Mixer {
         add.push(voice).map_err(|_| AudioError::Busy)
     }
 
-    /// A voice for sound that arrives as it is decoded (a file's): interleaved stereo frames at
-    /// [`RATE`], written by one thread. `clock` is the source's: the Renderer stores it while
-    /// the voice plays. `wake` is the writer's thread, notified when room returns
-    /// ([`VoiceWriter::wait_room`]). The voice starts paused, at position 0.
     pub fn voice(
         &self,
         clock: Arc<MediaClock>,
@@ -368,9 +297,6 @@ impl Mixer {
         })
     }
 
-    /// Plays `clip` once at `gain` (0–1), starting with the next buffer. `on_end` runs when it
-    /// is over, off the device's callback: `true` when it played to its end, `false` when it was
-    /// stopped. The handle stops it or changes its gain; dropping the handle changes nothing.
     pub fn play(
         &self,
         clip: Clip,
@@ -400,18 +326,14 @@ impl Mixer {
         Ok(ClipHandle { ctl })
     }
 
-    /// The gain of everything (0–1).
     pub fn set_master(&self, gain: f32) {
         self.0.master.store(gain_bits(gain), Ordering::Relaxed);
     }
 
-    /// Whether any sound needs the device now.
     pub fn wanted(&self) -> bool {
         self.0.wanted.load(Ordering::Acquire) > 0
     }
 
-    /// Drops the voices the Renderer let go, and runs the `on_end` of clips that are over.
-    /// Called by the audio thread when it is woken; any thread may call it.
     pub fn collect(&self) {
         let mut over = Vec::new();
         if let Ok(mut gone) = self.0.gone.lock() {
@@ -455,7 +377,6 @@ fn gain_bits(gain: f32) -> u32 {
     .to_bits()
 }
 
-/// A playing clip.
 #[derive(Clone)]
 pub struct ClipHandle {
     ctl: Arc<ClipCtl>,
@@ -470,7 +391,6 @@ impl fmt::Debug for ClipHandle {
 }
 
 impl ClipHandle {
-    /// Stops it with the next buffer.
     pub fn stop(&self) {
         self.ctl.stop.store(true, Ordering::Release);
     }
@@ -479,18 +399,15 @@ impl ClipHandle {
         self.ctl.gain.store(gain_bits(gain), Ordering::Relaxed);
     }
 
-    /// Whether it is still to be heard.
     pub fn playing(&self) -> bool {
         self.ctl.state.load(Ordering::Acquire) == 0 && !self.ctl.stop.load(Ordering::Acquire)
     }
 }
 
-/// The source's end of a streamed voice: one thread writes.
 pub struct VoiceWriter {
     ring: rtrb::Producer<f32>,
     ctl: Arc<StreamCtl>,
     shared: Arc<Shared>,
-    /// Frames written in all, and how many of them before the last seek.
     written: u64,
     cut: u64,
 }
@@ -505,8 +422,6 @@ impl fmt::Debug for VoiceWriter {
     }
 }
 
-/// The granting thread can permanently silence a monitored stream even
-/// while the producer is blocked. This handle cannot open or resume it.
 pub struct OutputStop {
     monitor: Monitor,
     shared: Arc<Shared>,
@@ -528,16 +443,12 @@ impl OutputStop {
 }
 
 impl VoiceWriter {
-    /// Restrict a live output to a monotonic deadline. Never extend an
-    /// earlier owner's grant, including when the renderer has queued PCM.
     pub fn restrict_output(&self, until_ns:u64) -> Option<OutputStop> {
         let monitor=self.ctl.monitor.clone()?;
         self.ctl.expires.fetch_min(until_ns,Ordering::Release);
         Some(OutputStop {monitor,shared:self.shared.clone()})
     }
 
-    /// A monitor must wait for the output before acquiring microphone samples.
-    /// A failed or changed output needs a new grant. Ordinary voices can move.
     pub fn output_ready(&self) -> Result<bool, AudioError> {
         match &self.ctl.monitor {
             None => Ok(true),
@@ -551,24 +462,18 @@ impl VoiceWriter {
         }
     }
 
-    /// Frames there is room for.
     pub fn room(&self) -> usize {
         self.ring.slots() / CHANNELS
     }
 
-    /// Frames written and not yet taken by the Renderer (those a seek passes over among them,
-    /// until the Renderer next looks).
     pub fn buffered(&self) -> usize {
         VOICE_FRAMES.saturating_sub(self.room())
     }
 
-    /// Frames written since the last seek.
     pub fn since_seek(&self) -> u64 {
         self.written - self.cut
     }
 
-    /// Writes interleaved stereo samples at [`RATE`]; returns the frames taken (whole frames
-    /// only, as many as there is room for).
     pub fn write(&mut self, samples: &[f32]) -> usize {
         if self.ctl.monitor.as_ref().is_some_and(|m| !m.ready()) {
             return 0;
@@ -590,8 +495,6 @@ impl VoiceWriter {
         frames
     }
 
-    /// Asks to be woken, through the wake the voice was made with, when [`ROOM_FRAMES`] are
-    /// free. `true`: there is that much room already and no wake will come.
     pub fn wait_room(&self) -> bool {
         self.ctl.want_room.store(true, Ordering::Release);
         if self.room() >= ROOM_FRAMES {
@@ -601,8 +504,6 @@ impl VoiceWriter {
         false
     }
 
-    /// The sound written from now on begins at `at` on the source's timeline; what was written
-    /// before is passed over unheard. The clock is the caller's to set.
     pub fn seek(&mut self, at: MediaNs) {
         let ctl = &self.ctl;
         self.cut = self.written;
@@ -613,21 +514,14 @@ impl VoiceWriter {
         ctl.epoch.fetch_add(1, Ordering::AcqRel);
     }
 
-    /// Whether the Renderer started the clock since this was last asked (after a start, a seek,
-    /// or sound that came late): the writer's thread is woken for it, and passes it on to
-    /// whoever shows the source's pictures (`StreamWriter::kick`).
     pub fn take_started(&self) -> bool {
         self.ctl.started.swap(false, Ordering::AcqRel)
     }
 
-    /// Whether [`VoiceWriter::take_started`] has something to take.
     pub fn started(&self) -> bool {
         self.ctl.started.load(Ordering::Acquire)
     }
 
-    /// Plays, or stands still. Standing still, the clock is paused where the sound is and is the
-    /// writer's to set; playing, the Renderer starts the clock with the first buffer it takes
-    /// and keeps it from then on.
     pub fn set_playing(&mut self, on: bool) {
         if on && self.ctl.monitor.as_ref().is_some_and(|m| !m.ready()) {
             return;
@@ -649,23 +543,18 @@ impl VoiceWriter {
             && self.ctl.monitor.as_ref().is_none_or(Monitor::ready)
     }
 
-    /// 0 mutes: the sound is still taken and the clock runs.
     pub fn set_gain(&self, gain: f32) {
         self.ctl.gain.store(gain_bits(gain), Ordering::Relaxed);
     }
 
-    /// No more sound comes before the next seek: when the last frame has played, the clock runs
-    /// on by itself.
     pub fn end(&mut self) {
         self.ctl.end.store(self.written, Ordering::Release);
     }
 
-    /// Whether [`VoiceWriter::end`] was called since the last seek.
     pub fn ended(&self) -> bool {
         self.ctl.end.load(Ordering::Acquire) != u64::MAX
     }
 
-    /// Frames of silence played where sound had not arrived in time.
     pub fn starved(&self) -> u64 {
         self.ctl.starved.load(Ordering::Relaxed)
     }
@@ -684,7 +573,6 @@ impl Drop for VoiceWriter {
     }
 }
 
-/// The device's side of the mixer. One: the device calls it for every buffer.
 pub struct Renderer {
     shared: Arc<Shared>,
     add: rtrb::Consumer<Voice>,
@@ -701,8 +589,6 @@ impl fmt::Debug for Renderer {
 }
 
 impl Renderer {
-    /// Fills `out` (interleaved stereo at [`RATE`]) with the mix. `sounds_at`: the monotonic time
-    /// at which its first frame is heard. No lock, no allocation; a few atomic words a voice.
     pub fn render(&mut self, out: &mut [f32], sounds_at: Ns) {
         #[cfg(feature = "measure")]
         let started = real_ns();
@@ -742,8 +628,6 @@ impl Renderer {
         s.voices.store(self.voices.len() as u32, Ordering::Relaxed);
     }
 
-    /// Lets go of the voices that are over without rendering (no device runs): closed streams
-    /// and stopped clips. Clips still to play wait for a device.
     pub fn sweep(&mut self) {
         let mut silence = [0.0f32; 0];
         while self.voices.len() < MAX_VOICES {
@@ -772,7 +656,6 @@ impl Renderer {
 }
 
 impl Voice {
-    /// Adds the voice to `out`. `false`: it is over and leaves the Renderer.
     fn mix(&mut self, out: &mut [f32], sounds_at: Ns, master: f32, shared: &Shared) -> bool {
         match &mut self.0 {
             Kind::Clip {
@@ -913,10 +796,6 @@ impl Voice {
     }
 }
 
-/// Stores a playing voice's clock: running from `media` at `play`, or standing at `media`.
-/// `seen`: the clock's word read at the start of the buffer. `false`: the writer's thread set the
-/// clock meanwhile and its value stands. A pause that came while the buffer was mixed, before
-/// the clock was read, gets the clock back as it set it.
 fn set_clock(ctl: &StreamCtl, seen: i64, play: Option<Ns>, media: MediaNs) -> bool {
     let stored = match play {
         Some(sounds_at) => ctl.clock.play_if(seen, sounds_at, media),
@@ -932,9 +811,6 @@ fn set_clock(ctl: &StreamCtl, seen: i64, play: Option<Ns>, media: MediaNs) -> bo
     }
 }
 
-/// Wakes a writer that waits for room once enough is free. `readable`: the samples still in
-/// the ring, as its reader sees them. A writer not yet asleep looks at the room again after it
-/// arms its wake, so nothing is lost.
 fn wake_writer(ctl: &StreamCtl, readable: usize) {
     let free = (VOICE_FRAMES * CHANNELS).saturating_sub(readable) / CHANNELS;
     if free >= ROOM_FRAMES && ctl.want_room.swap(false, Ordering::AcqRel) {
@@ -950,7 +826,6 @@ mod tests {
         Arc::new(MediaClock::new())
     }
 
-    /// One period of mixed sound at `sounds_at`.
     fn buffer(r: &mut Renderer, frames: usize, sounds_at: Ns) -> Vec<f32> {
         let mut out = vec![1.0; frames * CHANNELS];
         r.render(&mut out, sounds_at);

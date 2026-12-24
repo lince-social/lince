@@ -1,10 +1,3 @@
-//! 01-project and 11-boards: **Add board from sheet** on a project that has only its sheet and
-//! its bench map, then routing the divider as the Record routes it.
-//!
-//! The expected board is the one the plan publishes (`examples/Divider.ailuros`, written by the
-//! script in `Divider.lingua`), read by the KiCad codec; the expected groups are the sheet's own.
-//! Neither comes from the code under test.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -24,11 +17,8 @@ const CARD: &str = concat!(
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 const BOARD: &str = "electronics/divider.kicad_pcb";
-/// J1.2's binding record, which names the card board's footprint and pad.
 const BINDING: &str = "assembly/bindings.json";
 
-/// What the board proposal restages on the card without its board: the board, and J1.2's
-/// binding, rebound to it in the same edit.
 fn board_and_binding() -> Vec<String> {
     vec![BINDING.to_owned(), BOARD.to_owned()]
 }
@@ -46,7 +36,6 @@ fn card_board() -> Vec<u8> {
     bytes
 }
 
-/// The card with its board removed: a project with a sheet and a bench map, entering Custom.
 fn sheet_only() -> Session {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
@@ -54,8 +43,6 @@ fn sheet_only() -> Session {
     session
 }
 
-/// The placements 11-boards.lingua states: J1 on the front at (10, 5) mm, both resistors on the
-/// back at (21, 5) and (30, 7.54) mm, on a 40 × 25 mm two-layer card.
 fn record_plan() -> BoardPlan {
     let mut plan = BoardPlan::two_sided([40_000_000, 25_000_000]);
     for (reference, at, side) in [
@@ -107,8 +94,6 @@ fn via() -> Edit {
     })
 }
 
-/// The Record's routing: VIN and RET on the back, SENSE from J1.2 on the front to the via and
-/// on along the back to R1.2 and R2.1.
 fn record_routing() -> Edit {
     Edit::Batch(vec![
         segment(
@@ -150,8 +135,6 @@ fn record_routing() -> Edit {
     ])
 }
 
-/// The terminal groups the copper actually forms, read from the board bytes by the ECAD layout
-/// reader and island builder, each with the number of nets it carries.
 fn copper_groups(bytes: &[u8]) -> Vec<(BTreeSet<String>, usize)> {
     let board = BoardFile::parse("divider.kicad_pcb", bytes).expect("the board parses");
     let layout = lince_ecad::kicad::layout::design(&board).expect("the board reads as a design");
@@ -183,7 +166,6 @@ fn group(pins: &[&str]) -> BTreeSet<String> {
     pins.iter().map(|pin| (*pin).to_owned()).collect()
 }
 
-/// Each placement by reference: side, anchor, and every pad's board centre and net.
 type Placed = BTreeMap<String, (bool, [i64; 2], BTreeMap<String, ([i64; 2], String)>)>;
 
 fn placed(bytes: &[u8]) -> Placed {
@@ -411,8 +393,6 @@ fn a_board_is_not_proposed_from_what_the_sheet_does_not_say() {
     assert_eq!(preview.sources, board_and_binding());
 }
 
-/// PCB presence is optional, and a sheet with nothing placed yet still gets its board: the
-/// two-layer stack and the outline, read back by the KiCad codec.
 #[test]
 fn a_sheet_with_no_parts_gets_a_blank_board() {
     use lince_ailuros_project::session::Seed;
@@ -445,10 +425,6 @@ fn a_sheet_with_no_parts_gets_a_blank_board() {
     assert_eq!(board.edge_cuts().len(), 1, "one outline");
 }
 
-/// 01-project.lingua line 37: start with the sheet and the protoboard (Commodity), add the board
-/// (Custom) keeping the contact map, move one resistor lead on the protoboard, and check each
-/// physical implementation against the same sheet on its own: the move changes the protoboard's
-/// answer, names the lead, and leaves the board's answer as it was.
 #[test]
 fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
     use lince_ailuros_project::bench::{Command, Contacts, LayoutDoc};
@@ -535,9 +511,6 @@ fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
     assert_eq!(after[1].differences, board_before, "the board's answer is its own");
 }
 
-/// 11-boards: "Select the stack, outline and footprints." The fields typed in the board view make
-/// the plan: every part starts in one row, a chosen footprint replaces the one the symbol names
-/// only when every pin still lands on a pad of it, and a part that does not fit is refused.
 #[test]
 fn a_typed_plan_chooses_the_stack_the_outline_and_each_footprint() {
     let mut session = sheet_only();
@@ -619,8 +592,6 @@ fn a_typed_plan_chooses_the_stack_the_outline_and_each_footprint() {
     assert_eq!(nets(&ours, "R1"), nets(&placed(&card_board()), "R1"));
 }
 
-/// A module placed twice: R1 in `pod-left`, R2 in `pod-right`, its pin 1 on the shared global
-/// `V5` and its pin 2 on the pod's own hierarchical `FB`.
 const POD_SHEET: &str = r#"(kicad_sch (version 20260306) (generator "lince")
   (uuid "11111111-0000-4000-8000-000000000001") (paper "A4")
   (lib_symbols
@@ -648,7 +619,6 @@ const POD_SHEET: &str = r#"(kicad_sch (version 20260306) (generator "lince")
   (sheet_instances (path "/" (page "1"))))
 "#;
 
-/// The root: the pod placed twice, and R3 and R4 joined by a bare wire, a net no label names.
 const TOP_SHEET: &str = r#"(kicad_sch (version 20260306) (generator "lince")
   (uuid "22222222-0000-4000-8000-000000000001") (paper "A4")
   (lib_symbols
@@ -684,11 +654,6 @@ const TOP_SHEET: &str = r#"(kicad_sch (version 20260306) (generator "lince")
     (path "/22222222-0000-4000-8000-0000000000a2" (page "3"))))
 "#;
 
-/// 11-boards, a hierarchical sheet: the module placed twice becomes two placements, each with the
-/// instance path KiCad cross-probes through, and every pad carries the net the sheet gives its
-/// pin, named as the board view names it: a global label by its text, a sub-sheet's
-/// hierarchical label qualified by its sheet instance path, and an unlabelled group `Net-<n>`,
-/// its place among the connected groups ordered by their smallest terminal.
 #[test]
 fn a_hierarchical_sheet_becomes_a_board_with_the_board_views_nets() {
     let mut session = sheet_only();

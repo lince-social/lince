@@ -1,8 +1,3 @@
-//! The Showoff workspace's physics playground as the old interface ran it
-//! (release rolling-271-1, commit 51684cbe): three 144 × 96 pebbles pulled into a circle Area 500
-//! across (Attract, simple law, strength 180, reach following the circle), damping 4, colliding
-//! and settling. The old positions are measured from the old captures (world units).
-
 mod common;
 
 use common::*;
@@ -37,7 +32,6 @@ fn playground(at: [[f64; 2]; 3]) -> World {
     w
 }
 
-/// Steps until `t` seconds have passed since `from`; the new time.
 fn run(w: &mut World, from: f64, t: f64) -> f64 {
     let mut out = Outbox::default();
     let mut now = from;

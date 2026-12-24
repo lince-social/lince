@@ -1,24 +1,3 @@
-//! The overlay of a workspace (render's DR-101): what items ask the Stage to draw around its
-//! items — a relation's name on its arrow, Inspection's outlines, connection lines and labels
-//! (`lince_wire::OverlayShape`, `ShellRequest::SetOverlay`).
-//!
-//! Content knows no positions, so a shape names the items it hangs on; this module turns the
-//! shapes into world geometry from the placement table as it is now, and into prims the Stage
-//! already draws:
-//!
-//! | What | Prims | Root | When an item moves |
-//! | --- | --- | --- | --- |
-//! | outlines, connection lines | `Line`, style 0 (one device px) | one root per workspace | re-encoded (they are few) |
-//! | a label's text | `Glyph`, screen-sized | one root per label, at its point | the root is written again, nothing re-encoded |
-//!
-//! Two streams per workspace: `under` (arrow labels, drawn after the edge stream, under the
-//! items) and `over` (everything else, drawn after the marks). Both are ordinary commands of the
-//! general pipeline (`DrawCmd::quads`), as a stand-in summary's are.
-//!
-//! The whole of it is behind the gate of unvalidated GPU paths
-//! (`lince_wire::unvalidated::path::OVERLAY`): with the gate closed the Stage keeps no shapes, so
-//! nothing here runs and nothing is drawn.
-
 use super::types::{Kind, Prim, RootGpu, Style, StyleId, prim_flags, root_flags};
 use crate::shell::Stream;
 use crate::shell::placements::{Placements, Row, frame_of, pl_flags};
@@ -26,23 +5,13 @@ use lince_wire::{GlyphUses, ItemId, OverlayShape};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-/// The first root slot of the overlay's own roots: past the live rectangles' (one per workspace,
-/// and a workspace's index is a byte).
 pub const OVERLAY_ROOT_BASE: u32 = super::streams::RECT_ROOT_BASE + 256;
-/// Roots the overlays of all workspaces share: one per label drawn, one per workspace with lines.
 pub const OVERLAY_ROOTS: u32 = 1024;
-/// Shapes kept of one owner; the rest are left out.
 pub const MAX_SHAPES: usize = 2048;
-/// Prims of one overlay stream at most: one arena range, well inside a block.
 pub const MAX_STREAM_PRIMS: usize = 4096;
-/// Line segments drawn at most (an outline is four).
 pub const MAX_SEGMENTS: usize = 2048;
-/// Glyphs drawn of one label at most.
 pub const MAX_LABEL_GLYPHS: usize = 96;
-/// Volumes drawn of one workspace at most (three roots each).
 pub const MAX_VOLUMES: usize = 64;
-/// The height of a label's line, logical px: what is damaged around a label, and how far a
-/// centred label's top lies above its point (half of it).
 pub const LABEL_LINE_PX: f32 = 15.0;
 
 const _: () = assert!(
@@ -51,29 +20,22 @@ const _: () = assert!(
     "the overlay's roots and its streams fit their tables"
 );
 
-/// A line the overlay draws, in the workspace's world units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Segment {
     pub a: [f64; 2],
     pub b: [f64; 2],
     pub colour: u32,
     pub arrow: bool,
-    /// Drawn in [`FORCE_STYLE`] (an Area's force arrow, `stage::area_watch`), else one device px.
     pub force: bool,
 }
 
-/// The style of the force arrows of the watched drawn Area (`stage::area_watch`): a line
-/// [`FORCE_PX`] logical px wide, as the old arrows were, whatever the zoom (its width in world
-/// units is written again when the zoom changes). Past the shadows', before the outlines'.
 pub const FORCE_STYLE: StyleId = StyleId(super::streams::OUTLINE_STYLE.0 - 1);
 const _: () = assert!(
     FORCE_STYLE.0 > SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX,
     "the force arrows' style lies between the shadows' and the outlines'"
 );
-/// A force arrow's width, logical px of the view that shows it (the old arrows' 2 px).
 pub const FORCE_PX: f64 = 2.0;
 
-/// [`FORCE_STYLE`]'s record for a line `width` world units wide.
 pub fn force_style(width: f32) -> Style {
     Style {
         params: [width, 0.0],
@@ -81,44 +43,31 @@ pub fn force_style(width: f32) -> Style {
     }
 }
 
-/// A label the overlay draws: where its point is now and what it shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LabelAt {
-    /// The world point it hangs on.
     pub at: [f64; 2],
     pub text: Arc<str>,
     pub colour: u32,
-    /// Its top-left corner from the point, logical px; `None`: centred on the point.
     pub offset: Option<[f32; 2]>,
-    /// Drawn under the workspace's items (an arrow's label).
     pub under: bool,
-    /// A row it hangs on: the placement named when its glyphs are asked for.
     pub row: Row,
 }
 
-/// A label as it was encoded: its root and what was last written there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LabelRec {
     pub root: u32,
     pub at: [f64; 2],
-    /// The box of its text around the root's origin, logical px: x0, y0, x1, y1.
     pub px: [f32; 4],
 }
 
-/// A volume the overlay draws in a 3D view: the box below a placement's face.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VolumeAt {
     pub row: Row,
-    /// The face's size, item units.
     pub size: [f32; 2],
-    /// How far below the face the box reaches, item units.
     pub depth: f32,
     pub colour: u32,
 }
 
-/// A volume as it was encoded: its three roots (the bottom's plane, the planes of the two faces
-/// through the top and the bottom edge of the item's face) and the placement's root they were
-/// last written from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VolumeRec {
     pub row: Row,
@@ -128,54 +77,30 @@ pub struct VolumeRec {
     pub depth: f32,
 }
 
-/// The overlay of one workspace.
 #[derive(Debug, Default)]
 pub struct Overlay {
-    /// The shapes, by the item that owns them.
     pub sets: Vec<(ItemId, Vec<OverlayShape>)>,
-    /// Arrow labels: drawn under the items.
     pub under: Stream,
-    /// Everything else: drawn above the items and the marks.
     pub over: Stream,
-    /// The labels encoded, one root each.
     pub labels: Vec<LabelRec>,
-    /// The volumes encoded (3D views only), three roots each.
     pub volumes: Vec<VolumeRec>,
-    /// The root of the lines; 0 while there is none.
     pub line_root: u32,
-    /// What the streams were encoded from: the lines' world geometry and the labels' texts.
     pub encoded: u64,
-    /// The labels' glyphs, for the text ensure.
     pub uses: Arc<GlyphUses>,
-    /// The label contexts the glyphs were ensured at since they were encoded.
     pub ensured: Vec<u32>,
-    /// The placement named in the glyphs' raster requests: when its rasters land the workspace is
-    /// drawn again ([`Overlay::waits_on`]).
     pub text_row: Option<Row>,
-    /// A label's text is not shaped yet: encoded again when the worker answers.
     pub waiting: bool,
-    /// The shapes changed since the streams were encoded.
     pub dirty: bool,
-    /// The shadows under the workspace's rows (render's DR-103): one `Shadow` prim per row, in
-    /// stacking order as the proxy stream is. Empty while the user's radius is 0 or the path's
-    /// gate is closed. Apart from the shapes above: `is_empty` does not look at it.
     pub shadows: Stream,
-    /// The whole radius the shadow stream was encoded for; 0: none.
     pub shadow_radius: u32,
-    /// How far a shadow reaches beyond its row's box, world units; 0 with no shadows. What the
-    /// damage of a row is grown by ([`shadow_pad_px`]).
     pub shadow_extent: f32,
-    /// The force of the drawn Area watched in edit mode on each body within its reach, from the
-    /// newest snapshot (`stage::area_watch`): drawn as arrows with the lines. Empty while none is.
     pub forces: Vec<(Row, [f32; 2])>,
-    /// Scratch of the per-frame pass, kept so it allocates nothing.
     pub segments: Vec<Segment>,
     pub points: Vec<LabelAt>,
     pub boxes: Vec<VolumeAt>,
 }
 
 impl Overlay {
-    /// Whether nothing is kept: the per-frame pass is one branch.
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.sets.is_empty()
@@ -186,7 +111,6 @@ impl Overlay {
             && self.over.range.is_empty()
     }
 
-    /// Replaces `owner`'s shapes (at most [`MAX_SHAPES`]); an empty list removes its entry.
     pub fn set(&mut self, owner: ItemId, mut shapes: Vec<OverlayShape>) {
         shapes.truncate(MAX_SHAPES);
         match self.sets.iter().position(|(o, _)| *o == owner) {
@@ -200,20 +124,15 @@ impl Overlay {
         self.dirty = true;
     }
 
-    /// Whether `owner` has shapes here.
     pub fn has(&self, owner: ItemId) -> bool {
         self.sets.iter().any(|(o, _)| *o == owner)
     }
 
-    /// Whether the labels' rasters were asked for in the name of one of `rows`.
     pub fn waits_on(&self, rows: &[Row]) -> bool {
         self.text_row.is_some_and(|r| rows.contains(&r))
     }
 }
 
-/// The overlay's root slots, shared by every workspace: handed out from [`OVERLAY_ROOT_BASE`],
-/// given back for reuse. A slot may be reused at once: a frame already recorded drew the old
-/// prims with the table as it was copied for it.
 #[derive(Debug, Default)]
 pub struct RootPool {
     next: u32,
@@ -221,7 +140,6 @@ pub struct RootPool {
 }
 
 impl RootPool {
-    /// A free root slot; `None` when all [`OVERLAY_ROOTS`] are in use.
     pub fn take(&mut self) -> Option<u32> {
         if let Some(slot) = self.free.pop() {
             return Some(slot);
@@ -234,7 +152,6 @@ impl RootPool {
         Some(slot)
     }
 
-    /// Gives a slot back; one that is not the pool's, or is free already, is ignored.
     pub fn give(&mut self, slot: u32) {
         let own = slot >= OVERLAY_ROOT_BASE && slot - OVERLAY_ROOT_BASE < self.next;
         if own && !self.free.contains(&slot) {
@@ -243,14 +160,9 @@ impl RootPool {
     }
 }
 
-/// The largest whole shadow radius (the edit panel's range, `stage::appearance`).
 pub const SHADOW_RADIUS_MAX: u32 = 32;
-/// The Stage's styles of the shadows: style `SHADOW_STYLE_BASE + r` for the whole radius `r`
-/// (1 to [`SHADOW_RADIUS_MAX`]), past the default style and the arrows', before the outlines'.
 pub const SHADOW_STYLE_BASE: u32 = 2;
-/// A shadow's colour: black at about a third, premultiplied.
 pub const SHADOW_COLOUR: u32 = 0x5900_0000;
-/// The corner radius a shadow is drawn with, units: the Stage does not know an item's own.
 pub const SHADOW_CORNER: f32 = 4.0;
 
 const _: () = assert!(
@@ -259,9 +171,6 @@ const _: () = assert!(
     "the shadows' styles are the Stage's, between the arrows' and the outlines'"
 );
 
-/// The style of the shadow of whole radius `radius`: a third of the radius as the Gaussian's
-/// sigma (so the shadow has faded out one radius from the box), a quarter of it as the offset
-/// downwards, no spread.
 pub fn shadow_style(radius: u32) -> Style {
     let r = radius.min(SHADOW_RADIUS_MAX) as f32;
     Style {
@@ -272,20 +181,15 @@ pub fn shadow_style(radius: u32) -> Style {
     }
 }
 
-/// The style id of the shadow of whole radius `radius` (1 to [`SHADOW_RADIUS_MAX`]).
 pub fn shadow_style_id(radius: u32) -> StyleId {
     StyleId(SHADOW_STYLE_BASE + radius.clamp(1, SHADOW_RADIUS_MAX))
 }
 
-/// How far the shadow of whole radius `radius` reaches beyond its box, units: three sigmas and
-/// the offset, as the shader grows the quad.
 pub fn shadow_extent(radius: u32) -> f32 {
     let r = radius.min(SHADOW_RADIUS_MAX) as f32;
     if radius == 0 { 0.0 } else { 1.25 * r }
 }
 
-/// What a row's damage is grown by for its shadow, device px, at `ppu` px per unit: 0 with no
-/// shadows.
 #[inline]
 pub fn shadow_pad_px(extent: f32, ppu: f64) -> i32 {
     if extent > 0.0 && ppu.is_finite() {
@@ -295,9 +199,6 @@ pub fn shadow_pad_px(extent: f32, ppu: f64) -> i32 {
     }
 }
 
-/// One `Shadow` prim per placement, in stacking order: stream index = stacking rank, as the proxy
-/// stream. A shadow follows its row's root and is hidden with it; the shader draws only what lies
-/// outside the box.
 pub fn encode_shadows(pl: &Placements, z_list: &[Row], style: StyleId, out: &mut Vec<Prim>) {
     out.clear();
     out.reserve(z_list.len());
@@ -315,8 +216,6 @@ pub fn encode_shadows(pl: &Placements, z_list: &[Row], style: StyleId, out: &mut
     }
 }
 
-/// The world point `at` of placement `row` (item units from its top-left corner; `None`: the
-/// centre of its box).
 pub fn point(pl: &Placements, row: Row, at: Option<[f32; 2]>) -> [f64; 2] {
     let i = row as usize;
     let p = &pl.resolved[i];
@@ -336,7 +235,6 @@ fn finite(p: [f64; 2]) -> bool {
     p[0].is_finite() && p[1].is_finite()
 }
 
-/// Pushes the four sides of the quadrilateral `c` (corners in turn).
 fn outline(c: [[f64; 2]; 4], colour: u32, out: &mut Vec<Segment>) {
     if !c.iter().all(|p| finite(*p)) {
         return;
@@ -355,10 +253,6 @@ fn outline(c: [[f64; 2]; 4], colour: u32, out: &mut Vec<Segment>) {
     }
 }
 
-/// The world geometry of the shapes as the placements are now: the lines into `segments`, the
-/// labels into `labels` (both cleared first). `row_of` gives the row of an item of this workspace,
-/// `None` for any other item, whose shapes are left out; `z_list` is the workspace's stacking
-/// order (for [`OverlayShape::Outlines`]). O(shapes).
 pub fn resolve(
     pl: &Placements,
     z_list: &[Row],
@@ -471,9 +365,6 @@ pub fn resolve(
     labels.truncate(OVERLAY_ROOTS as usize / 2);
 }
 
-/// The volumes of the shapes (cleared first), for a workspace shown in 3D: each
-/// [`OverlayShape::Volume`] whose item is a placement of the workspace, with a finite positive
-/// depth and size. At most [`MAX_VOLUMES`].
 pub fn resolve_volumes(
     pl: &Placements,
     sets: &[(ItemId, Vec<OverlayShape>)],
@@ -510,8 +401,6 @@ pub fn resolve_volumes(
     }
 }
 
-/// The volumes' part of what the streams are encoded from (not where their placements are: a
-/// volume that moves has its roots written again).
 pub fn volumes_fingerprint(volumes: &[VolumeAt]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     volumes.len().hash(&mut h);
@@ -528,8 +417,6 @@ pub fn volumes_fingerprint(volumes: &[VolumeAt]) -> u64 {
     h.finish()
 }
 
-/// A root at world point `origin` with the given axes (each scaled as a placement's are) and
-/// scale: the origin split into cell and offset on all three axes.
 fn root_at(
     origin: [f64; 3],
     flags: u32,
@@ -552,16 +439,6 @@ fn root_at(
     }
 }
 
-/// The three roots of a volume below the face whose root is `base` (a placement's, in a 3D
-/// view), `height` the face's height and `depth` the box's, in item units:
-///
-/// 0. the bottom's plane: the face's own axes, `depth` below it along its normal;
-/// 1. the plane of the box's face through the top edge of the item's face: x along the face, y
-///    down into the depth;
-/// 2. the same through the bottom edge of the item's face.
-///
-/// `None` when the root is not finite. A hidden placement hides its volume; the roots are not
-/// marked for captures, glide or scaling (their lines are drawn where they are written).
 pub fn volume_roots(base: &RootGpu, height: f32, depth: f32) -> Option<[RootGpu; 3]> {
     let (x, y, n) = (
         [base.m0[0], base.m0[1], base.m0[2]],
@@ -602,9 +479,6 @@ pub fn volume_roots(base: &RootGpu, height: f32, depth: f32) -> Option<[RootGpu;
     ])
 }
 
-/// A volume's lines on its three roots (`volume_roots`): the bottom's outline, then the two
-/// upright edges of each of the two faces. Appended to `out`, at most up to
-/// [`MAX_STREAM_PRIMS`] prims in it.
 pub fn encode_volume(v: &VolumeAt, roots: [u32; 3], out: &mut Vec<Prim>) {
     let [w, h] = v.size;
     let d = v.depth;
@@ -626,8 +500,6 @@ pub fn encode_volume(v: &VolumeAt, roots: [u32; 3], out: &mut Vec<Prim>) {
     }
 }
 
-/// What the streams are encoded from, as one number: the lines' geometry, and each label's text,
-/// colour, placing and layer (not its point: a label that moves has its root written again).
 pub fn fingerprint(segments: &[Segment], labels: &[LabelAt]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     segments.len().hash(&mut h);
@@ -656,9 +528,6 @@ pub fn fingerprint(segments: &[Segment], labels: &[LabelAt]) -> u64 {
     h.finish() | 1
 }
 
-/// The root of something the overlay places at world point `(x, y)`: unit axes and scale, its
-/// origin split into cell and offset as a placement's is. Not marked for captures: a label shows
-/// content.
 pub fn overlay_root(x: f64, y: f64) -> RootGpu {
     let (cx, fx) = crate::geom::split_cell(x);
     let (cy, fy) = crate::geom::split_cell(y);
@@ -673,8 +542,6 @@ pub fn overlay_root(x: f64, y: f64) -> RootGpu {
     }
 }
 
-/// The lines as `Line` prims of style 0 (one device px wide), a force arrow's of [`FORCE_STYLE`], on `root`, whose origin is `origin`:
-/// appended to `out`, at most up to [`MAX_STREAM_PRIMS`] prims in it.
 pub fn encode_segments(segments: &[Segment], origin: [f64; 2], root: u32, out: &mut Vec<Prim>) {
     for s in segments {
         if out.len() >= MAX_STREAM_PRIMS {
@@ -698,8 +565,6 @@ pub fn encode_segments(segments: &[Segment], origin: [f64; 2], root: u32, out: &
     }
 }
 
-/// The lines' origin: their first point, on a whole unit, so the prims' coordinates stay small
-/// and exact far from the world's origin.
 pub fn origin_of(segments: &[Segment]) -> [f64; 2] {
     segments
         .first()

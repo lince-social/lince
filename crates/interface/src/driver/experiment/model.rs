@@ -1,25 +1,3 @@
-//! What one placed part declares electrically, with its parameters resolved and its pins mapped
-//! (Ailuros 13, "Compile the chosen hierarchy, parameters and pin mappings into solve groups for
-//! `lince-network-solver`.").
-//!
-//! Four sources, read in this order, and nothing else:
-//!
-//! | Field | Meaning |
-//! | --- | --- |
-//! | `Sim.Enable` `0` | The builder left the part out of simulation: its pins stay terminals, it is solved as absent |
-//! | `Ailuros Model`, `Ailuros Model Pins` | The `ailuros.behavior/1` model the part links through the public authoring path (New component → Behavior → Publish revision), read from the project, checked, and its declared ports matched against the variant's own terminal map ([`linked`]); expanded per occurrence by [`super::checked::Checked::at`] |
-//! | `Sim.Device`, `Sim.Type`, `Sim.Params`, `Sim.Pins` | KiCad's simulation model: `R`, `C`, `L`, DC `V` and `I` and `SW`, its quantity from `Sim.Params` (`r=`, `c=`, `l=`, `dc=`, `ic=`; `state=`, `ron=`, `roff=`) or else the `Value`, its `+` and `-` ends from `Sim.Pins` (`1=- 2=+` turns a source round); and the characterized devices of [`characterized`] — diode and zener regulator, bipolar transistor, NTC sensor, brushed motor, current-controlled source — each on the terminals its `Sim.Pins` names |
-//! | The symbol and its `Value` | [`declared`]: the project's device table, a lamp at its rating, a connector as terminals alone |
-//!
-//! `${NAME}` in a `Value` or in `Sim.Params` is resolved first, by the hierarchy
-//! ([`super::hierarchy::Hierarchy::substitute`]). A device the native solver has no equations for,
-//! a quantity nobody stated, a time-varying source, or a pin map that does not name both ends is
-//! [`Modelled::Missing`], reported at the part; nothing is replaced by an ideal element.
-//!
-//! **A lamp is solved at its rating.** A `Lamp` symbol's `Value` states its rated volts and watts
-//! (`5V 0.25W`); it is the hot resistance V²/P, and its brightness is its power against the rated
-//! power, clamped to one — the rule the powered lamp bench (`lince_ecad::powered::Lamp`) reads.
-
 use std::collections::BTreeMap;
 
 use lince_network_solver::Model;
@@ -32,66 +10,33 @@ use lince_mixed_signal::behavior::{self, Definition};
 
 use super::circuit::{Declared, declared, value};
 
-/// The longest `Sim.Pins` or `Sim.Params` read.
 const MAX_PAIRS: usize = 64;
 
-/// What one placed part declares, its parameters resolved and its pins mapped.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Modelled {
-    /// Left out of simulation (`Sim.Enable` is `0`): its pins stay terminals.
     Excluded,
-    /// Terminal identity and nothing to solve: a connector, a test point.
     Terminals,
-    /// One native element between the symbol pins `a` (its `+`) and `b`.
     Native {
-        /// The element's model.
         model: Model,
-        /// The symbol pin that is the element's `a` end.
         a: String,
-        /// The symbol pin that is the element's `b` end.
         b: String,
-        /// A lamp's rated power, watts.
         rated_watts: Option<f64>,
     },
-    /// A characterized device: several elements, or a value that follows the study's conditions.
-    /// `ends` are its symbol pins in the order of the device's own terminals
-    /// ([`Characterized::terminals`]).
     Characterized {
-        /// The device and its parameters as supplied.
         device: Characterized,
-        /// The symbol pin of each of the device's terminals.
         ends: Vec<String>,
-        /// The model as the part supplies it, its parameters resolved: kept with every study
-        /// that solves it.
         supplied: String,
     },
-    /// A linked `ailuros.behavior/1` model, checked and its ports matched to the symbol's pins:
-    /// `ends` are the symbol pins of its declared ports, in the model's order.
     Behavior {
         definition: Box<Definition>,
         ends: Vec<String>,
-        /// The model as the part links it.
         supplied: String,
     },
-    /// Nothing the native solver can solve, in the part's own words and why.
     Missing {
-        /// What the part declares and what is missing.
         kind: String,
     },
 }
 
-/// The behavior model a placed part links (`Ailuros Model` = `<file>#<revision>`, with
-/// `Ailuros Model Pins` = `1=A,2=K`), read from `models` (the project's model files by path), or
-/// `None` when the part links none or is left out of simulation ([`modelled`] then decides).
-///
-/// A link that names no revision or another revision, a file the project does not hold, a model
-/// the reader or its checks refuse, a part that pins no digest (`Ailuros Model Digest`) or pins
-/// other bytes than the file now holds, a map naming a pin the part does not have, or ports in
-/// another order than the model declares, is [`Modelled::Missing`] with the reason: nothing else
-/// stands in for the model the part chose. A model the reader refuses is said with the header it
-/// states ([`refused`]), so an unsupported version stays inspectable. A model with a trigger is linked like any other: its drive is
-/// lowered with the part ([`super::checked::Checked::triggers`]) and switched by the run that
-/// attaches it.
 pub fn linked(
     lib_id: &str,
     fields: &BTreeMap<String, String>,
@@ -169,10 +114,6 @@ pub fn linked(
     })
 }
 
-/// Whether `bytes`, the model file `file` holds now, are the bytes a link pinned by `digest`
-/// (lowercase hexadecimal SHA-256, the package manifest's digest of the member). A link that pins
-/// nothing, or pins other bytes, is refused by name: an edit that keeps the revision is not the
-/// model that was chosen.
 pub fn pinned(file: &str, digest: Option<&str>, bytes: &[u8]) -> Result<(), String> {
     let held = sha256_hex(bytes);
     match digest.map(str::trim).filter(|d| !d.is_empty()) {
@@ -188,9 +129,6 @@ pub fn pinned(file: &str, digest: Option<&str>, bytes: &[u8]) -> Result<(), Stri
     }
 }
 
-/// A model file the reader refuses, said with the header it states when it has one: `<file> does
-/// not read: <why>; it is kept for inspection: schema …, model … revision …, interface …,
-/// evaluator …`.
 pub fn refused(file: &str, bytes: &[u8], why: &behavior::Error) -> String {
     match behavior::inspect(bytes) {
         Ok(header) => format!("{file} does not read: {why}; it is kept for inspection: {header}"),
@@ -198,8 +136,6 @@ pub fn refused(file: &str, bytes: &[u8], why: &behavior::Error) -> String {
     }
 }
 
-/// What a placed part declares. `fields` holds its properties (the library's beneath the
-/// placement's own); `pins` its pin numbers in order; `resolve` substitutes its parameters.
 pub fn modelled(
     lib_id: &str,
     fields: &BTreeMap<String, String>,
@@ -296,8 +232,6 @@ pub fn modelled(
     }
 }
 
-/// The model KiCad's `Sim.Device` and `Sim.Type` name, its quantity from `params` or else the
-/// stated value.
 fn simulated(
     device: &str,
     kind: Option<&str>,
@@ -378,18 +312,11 @@ fn simulated(
     }
 }
 
-/// Which symbol pins are the element's `+` (`a`) and `-` (`b`) ends.
 fn ends(map: Option<&str>, pins: &[String]) -> Result<(String, String), String> {
     let ends = roles(map, pins, &["+", "-"])?;
     Ok((ends[0].clone(), ends[1].clone()))
 }
 
-/// The symbol pin of each of a model's terminals `wanted`, in that order.
-///
-/// With `Sim.Pins` the map decides: it must name each terminal once, on a pin the symbol has,
-/// and no terminal the model lacks. Without it only a two-pin part with a `+` and `-` model is
-/// read, from its first pin to its second, KiCad's default; a polarized or many-terminal device
-/// needs its map.
 fn roles(map: Option<&str>, pins: &[String], wanted: &[&str]) -> Result<Vec<String>, String> {
     let Some(map) = map else {
         return match pins {
@@ -430,17 +357,6 @@ fn roles(map: Option<&str>, pins: &[String], wanted: &[&str]) -> Result<Vec<Stri
         .collect()
 }
 
-/// The devices `Sim.Device` names that the native solver builds from several elements or
-/// evaluates at the study's conditions; `None` for any other device.
-///
-/// | `Sim.Device` | Device | `Sim.Params` | Terminals |
-/// | --- | --- | --- | --- |
-/// | `D` | junction diode; with `bv=` a zener, the shunt regulator | `is=` (A), `n=` (1 when unstated, SPICE's default), `bv=` (V) | `A`, `K` |
-/// | `NPN`, `PNP` | Ebers–Moll transistor | `is=` (A), `bf=`, `br=` (1 when unstated, SPICE's default) | `C`, `B`, `E` |
-/// | `NTC` | NTC thermistor, the temperature sensor | `r0=` (Ω, else the value), `t0=` (K), `b=` (K) | `+`, `-` |
-/// | `MOTOR` | brushed DC motor turning a viscous load | `r=` (Ω), `l=` (H, none when unstated), `k=` (N·m/A, the same number in V·s/rad), `j=` (kg·m²), `b=` (N·m·s/rad, none when unstated) | `+`, `-` |
-/// | `VREG` | three-terminal linear regulator | `vout=` (V, at `vin=` and no load), `vin=` (V; needed with `line=`), `line=` (V/V, none when unstated), `load=` (Ω, none when unstated), `dropout=` (V), `iq=` (A, the quiescent current), `ilim=` (A, the current limit) | `IN`, `GND`, `OUT` |
-/// | `F` | current-controlled current source | `gain=`, `control=` (the designator of the voltage source it senses) | `+`, `-` |
 fn characterized(
     device: &str,
     params: &BTreeMap<String, String>,
@@ -557,66 +473,36 @@ fn characterized(
     .then(read)
 }
 
-/// A device the native solver builds from several elements, or one whose value follows the
-/// study's conditions (temperature, shaft speed).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Characterized {
-    /// A junction diode from `A` to `K`: IS at the stated temperature and emission coefficient
-    /// N; with a breakdown voltage, a zener — the shunt regulator.
     Diode {
-        /// IS, amperes.
         saturation_amps: f64,
-        /// N.
         emission: f64,
-        /// The reverse breakdown, volts.
         breakdown_volts: Option<f64>,
     },
-    /// An Ebers–Moll bipolar transistor on `C`, `B`, `E`.
     Bipolar {
-        /// NPN or PNP.
         polarity: Polarity,
-        /// IS, BF and BR.
         params: Bipolar,
     },
-    /// An NTC thermistor, the temperature sensor, from `+` to `-`.
     Thermistor(Thermistor),
-    /// A brushed DC motor from `+` to `-` turning a rigid shaft against viscous friction: its
-    /// winding resistance and inductance in series with the back EMF k·ω. The shaft is its
-    /// electrical equivalent, solved with the circuit: k·ω is the voltage across a capacitance
-    /// J/k² (the inertia) in parallel with a resistance k²/b (the friction), since
-    /// J·dω/dt = k·i − b·ω.
     Motor {
-        /// Winding resistance, ohms.
         ohms: f64,
-        /// Winding inductance, henries; none when zero.
         henries: f64,
-        /// Torque constant k, N·m/A, equal to the back-EMF constant in V·s/rad.
         newton_metres_per_amp: f64,
-        /// Rotor and load inertia J, kg·m².
         kg_m2: f64,
-        /// Viscous friction b, N·m·s/rad; none when zero.
         viscous_nm_s: f64,
     },
-    /// A three-terminal linear regulator on `IN`, `GND` and `OUT`: regulated with its line and
-    /// load slopes, in dropout, or at its current limit, drawing its quiescent current as well.
     Regulator {
-        /// Its law as supplied.
         law: RegulatorLaw,
-        /// The quiescent current, amperes, from `IN` to `GND`.
         quiescent_amps: f64,
     },
-    /// A current-controlled current source from `+` to `-`: `gain` times the current of the
-    /// voltage source designated `control`.
     Controlled {
-        /// The controlling voltage source's designator.
         control: String,
-        /// The current gain.
         gain: f64,
     },
 }
 
 impl Characterized {
-    /// The device's own terminals, in the order `Modelled::Characterized` gives their pins.
     pub fn terminals(&self) -> &'static [&'static str] {
         match self {
             Characterized::Diode { .. } => &["A", "K"],
@@ -626,7 +512,6 @@ impl Characterized {
         }
     }
 
-    /// What the device leaves out, said with every study that solves it.
     pub fn assumptions(&self) -> Vec<&'static str> {
         use lince_network_solver::devices::{
             REGULATOR_ASSUMPTIONS, THERMISTOR_ASSUMPTIONS, TRANSISTOR_ASSUMPTIONS,
@@ -658,7 +543,6 @@ impl Characterized {
     }
 }
 
-/// `a=b c=d` pairs, as KiCad writes `Sim.Pins` and `Sim.Params`.
 fn pairs(text: &str, what: &str) -> Result<BTreeMap<String, String>, String> {
     let mut map = BTreeMap::new();
     for pair in text.split_whitespace() {
@@ -676,13 +560,11 @@ fn pairs(text: &str, what: &str) -> Result<BTreeMap<String, String>, String> {
     Ok(map)
 }
 
-/// A quantity as the value field writes it, with or without its unit: `5`, `5V`, `1k`, `1kΩ`.
 pub fn number(text: &str, unit: &str) -> Option<f64> {
     let text = text.trim();
     value(text.strip_suffix(unit).unwrap_or(text))
 }
 
-/// Whether a symbol is a lamp: `Lamp`, or `Lamp_…`, in any library.
 fn is_lamp(lib_id: &str) -> bool {
     let bare = lib_id
         .rsplit(':')
@@ -693,7 +575,6 @@ fn is_lamp(lib_id: &str) -> bool {
     bare == "lamp" || bare.starts_with("lamp_")
 }
 
-/// A lamp at its rating: `5V 0.25W` is 100 Ω rated 0.25 W.
 fn lamp(lib_id: &str, stated: &str, pins: &[String]) -> Modelled {
     let (mut volts, mut watts) = (None, None);
     for token in stated.split_whitespace() {
@@ -722,7 +603,6 @@ fn lamp(lib_id: &str, stated: &str, pins: &[String]) -> Modelled {
     }
 }
 
-/// A lamp's brightness: its power against its rated power, from zero to one.
 pub fn brightness(watts: f64, rated_watts: f64) -> f64 {
     if watts < 1e-9 || rated_watts <= 0. {
         0.
@@ -750,8 +630,6 @@ mod tests {
         Ok(text.to_owned())
     }
 
-    /// `Sim.Pins` decides which pin is `+`: `1=- 2=+` turns a 5 V source round, and a map that
-    /// names a model pin a two-terminal model lacks, or misses an end, is no model at all.
     #[test]
     fn a_pin_map_decides_the_ends_and_a_bad_one_is_reported() {
         let source = fields(&[
@@ -783,8 +661,6 @@ mod tests {
         }
     }
 
-    /// `Sim.Params` states the quantity; a time-varying source and an unknown device are said,
-    /// never replaced.
     #[test]
     fn parameters_state_the_quantity_and_a_missing_model_is_said() {
         let capacitor = fields(&[
@@ -828,9 +704,6 @@ mod tests {
         assert_eq!(modelled("Device:R", &off, &two(), &plain), Modelled::Excluded);
     }
 
-    /// A characterized device is read with its parameters as supplied and its pins as mapped; a
-    /// polarized device with no pin map, and a zener with an emission coefficient other than 1,
-    /// are said rather than guessed.
     #[test]
     fn characterized_devices_keep_their_supplied_parameters_and_pins() {
         let three = vec!["1".to_owned(), "2".to_owned(), "3".to_owned()];
@@ -894,8 +767,6 @@ mod tests {
         );
     }
 
-    /// A lamp at 5 V 0.25 W is 100 Ω, the powered lamp's load, and its brightness is its power
-    /// against 0.25 W.
     #[test]
     fn a_lamp_is_solved_at_its_rating() {
         let lamp = fields(&[("Value", "5V 0.25W")]);

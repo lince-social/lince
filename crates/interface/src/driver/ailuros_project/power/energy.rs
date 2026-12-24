@@ -1,4 +1,3 @@
-//! The Inspector's measured energy balance, kept with the selected experiment.
 use super::*;
 use lince_ailuros_project::coupled::{Budget, Term};
 

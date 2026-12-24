@@ -1,6 +1,3 @@
-//! Exercise the deployed common binding, arbitration, owner and integration
-//! together. The checked reference intentionally requests the full schema
-//! at each boundary instead of relying on an identity/revision shortcut.
 use super::{Distribution, Motion, PERIOD_NS, Prepared, Schedule, Slot, distribution, nanos, swing};
 use crate::geist::{
     Digest,
@@ -23,8 +20,6 @@ pub struct OwnerBatch {
     pub samples: u32,
     pub wall_paced: bool,
     pub cold_ns: u64,
-    /// Every successful open during admission, including compatibility
-    /// probes. The deployed instances share one retained set of weights.
     pub model_loads: usize,
     pub hot_model_loads: usize,
     pub shared_instances: usize,
@@ -233,8 +228,6 @@ pub struct Lifecycle {
     pub retired: Resources,
 }
 
-/// Exercise two successive generations on the same owners, outside the
-/// clock harness. No per-sample timing vectors exist in this interval.
 pub fn owner_lifecycle(
     bytes: &[u8],
     count: usize,
@@ -282,8 +275,6 @@ pub fn owner_lifecycle(
     Ok(Lifecycle { activated, prepared_replacement, replaced, released, retired: inspect(&[]) })
 }
 
-/// Force a hold before testing missing/expired input, replacement, withdrawal
-/// and explicit cancellation. Replacements are fully prepared before timing.
 fn interruptions(
     bytes: &[u8], route: Path, allocations: &impl Fn() -> Option<u64>,
 ) -> Result<Option<u64>,String> {
@@ -434,8 +425,6 @@ fn measure(
     })
 }
 
-/// Session-independent repetitions. Rotate paths to vary thermal order.
-/// Equal traces are a prerequisite for comparing controlled-path timings.
 pub fn owner_batches(
     bytes: &[u8], schedule: Schedule, allocations: impl Fn() -> Option<u64>,
     stop: impl Fn() -> bool,

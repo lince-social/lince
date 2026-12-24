@@ -1,7 +1,3 @@
-//! The adapter against a Cell: titles and bodies saved as document updates through the edit
-//! journal with both receipts, the Cell's own changes reaching Content's text, Boards' actions,
-//! and fetches.
-
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -118,7 +114,6 @@ impl Harness {
         });
     }
 
-    /// The first message that matches, waiting up to 20 s; the others stay for later waits.
     fn wait(&mut self, what: &str, want: impl Fn(&Body) -> bool) -> Body {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
@@ -152,7 +147,6 @@ impl Harness {
         }
     }
 
-    /// The Record's head and body as the Cell's document holds them.
     fn texts(&self, uid: &str) -> (String, String) {
         self.runtime.block_on(self.engine.doc_text(uid)).unwrap()
     }
@@ -591,9 +585,6 @@ fn the_ontologys_linguas_and_concepts_are_answered_and_follow_its_actions() {
     );
 }
 
-/// A Kanban's columns are live queries opened before any task exists; Records made by the
-/// columns' "+" one after another (two in WIP, then one in Next, each with its column's
-/// concept and "task") reach every column whose query they match.
 #[test]
 fn records_made_by_a_kanbans_plus_reach_the_columns_already_open() {
     let mut h = Harness::new();
@@ -826,10 +817,6 @@ fn fetches_answer_with_the_bytes_within_the_limit_and_inside_lince_files() {
     );
 }
 
-/// Keystroke to journaled (saved locally) and to applied, through `Mutation::Text`, typing one
-/// character at a time into the middle of a 100 KB body. A measurement:
-/// `cargo test -p lince-interface --features measure --lib -- adapter::live_tests::keystroke
-/// --ignored --nocapture`.
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "a measurement (`--features measure`)"]

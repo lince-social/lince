@@ -1,16 +1,12 @@
-//! Route a batch of schematic wires without creating unintended junctions.
 use super::{Point, Result, SheetFile, on_segment};
 use std::collections::BTreeSet;
 
-/// Sites and segments already occupied on one sheet, including earlier proposals.
-/// Two wire interiors can cross. A site on either interior makes a connection.
 pub struct WireRoutes {
     sites: BTreeSet<Point>,
     segments: Vec<(Point, Point)>,
 }
 
 impl WireRoutes {
-    /// Read the same connection sites as the graph, including unconnected pins.
     pub fn new(file: &SheetFile) -> Result<Self> {
         let mut sites = BTreeSet::new();
         for symbol in file.symbols() {
@@ -49,10 +45,6 @@ impl WireRoutes {
         })
     }
 
-    /// Prefer a single segment. When another pin lies in its path, try a corner
-    /// or a parallel run on a nearby 50 mil grid line, then a diagonal detour.
-    /// A failed route reserves nothing. The caller must still check the resulting
-    /// partition against the board before committing the batch.
     pub fn between(&mut self, a: Point, b: Point) -> Result<Vec<(Point, Point)>> {
         if a == b {
             return Err(format!("wire ends coincide at {a:?}"));

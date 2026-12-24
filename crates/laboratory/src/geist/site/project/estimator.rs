@@ -1,6 +1,3 @@
-//! Optional semantic analysis runs after geometric extraction in the same
-//! bounded worker. It cannot promote a subject, supply hidden dimensions,
-//! change the camera mask or confer a weight measurement.
 use super::{Digest, Fidelity, Region, Review, Source, digest, label};
 use crate::geist::control::model::Model;
 use crate::geist::site::survey::Capture;
@@ -11,11 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(deny_unknown_fields)]
 pub struct Estimator {
     pub version: u16,
-    /// Input order in v1 is extent XYZ in metres, positional uncertainty
-    /// in metres, visible count, metric flag, fitted slice count, plane flag.
     pub model: Model,
     pub labels: Vec<String>,
-    /// Required separation between the first and second softmax scores.
     pub minimum_margin: f64,
 }
 
@@ -36,8 +30,6 @@ pub struct Profile {
     pub bounds_m: Option<[[f64; 3]; 2]>,
     pub axis: Option<[f64; 3]>,
     pub slices: Vec<Slice>,
-    /// Measured horizontal surface with support below. No claim about
-    /// hidden legs, joint type, load limits or unseen height.
     pub support_plane_m: Option<[f64; 2]>,
     pub label: Option<String>,
     pub competing: Vec<(String, f64)>,

@@ -1,16 +1,3 @@
-//! The one-surface fast path on the GPU (render's DR-58): a program window's frames are submitted
-//! through command buffers recorded for an equal frame before, with only the frame's view block and
-//! commands rewritten. After every frame the output must show exactly the program's newest pixels
-//! in the window's box and nothing changed around it, whichever of its buffers the frame sampled;
-//! and the frames must have taken the fast path (recorded once per buffer, replayed after).
-//!
-//! Also: an opaque window in a format with alpha shows its colour whatever its alpha holds, as a
-//! display plane shows it with blend mode None (render's DR-84), and blends by it otherwise.
-//!
-//! Needs a Vulkan device with dmabuf export and import; without one the test reports that and
-//! passes vacuously. Runs on lavapipe with GPU-assisted validation, then on the GPU with the hang
-//! watcher (`crates/stage/HANDOFF.md`).
-
 use lince_stage::gpu::producer::{BLOCK, SyntheticProducer};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::{Rig, RigConfig};
@@ -26,7 +13,6 @@ use std::time::{Duration, Instant};
 
 const W: u32 = 640;
 const H: u32 = 360;
-/// The window's size in px at zoom 1, centred on the output.
 const WIN_W: u32 = 200;
 const WIN_H: u32 = 120;
 const BUFFERS: usize = 3;
@@ -51,7 +37,6 @@ fn snapshot(rig: &mut Rig) -> Vec<u8> {
         .bgra
 }
 
-/// BGRA of output pixel (x, y).
 fn px(img: &[u8], x: u32, y: u32) -> [u8; 4] {
     let i = ((y * W + x) * 4) as usize;
     [img[i], img[i + 1], img[i + 2], img[i + 3]]
@@ -61,7 +46,6 @@ fn near(a: [u8; 4], b: [u8; 4]) -> bool {
     a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 2)
 }
 
-/// BGRA of an opaque RGB colour.
 fn bgra(c: [f32; 4]) -> [u8; 4] {
     let b = |v: f32| (v * 255.0).round() as u8;
     [b(c[2]), b(c[1]), b(c[0]), 255]
@@ -260,7 +244,6 @@ fn a_program_windows_frames_through_recorded_command_buffers_show_its_pixels_exa
     }
 }
 
-/// `a + b` per channel, saturating: premultiplied colour `a` with alpha 0 over `b`.
 fn add(a: [u8; 4], b: [u8; 4]) -> [u8; 4] {
     [
         a[0].saturating_add(b[0]),

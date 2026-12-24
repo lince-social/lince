@@ -1,5 +1,3 @@
-//! Integration across the same experiment, worker codec, evidence and branch
-//! owners used by Laboratory. Measured wall time stays outside deterministic replay.
 use lince_laboratory::geist::{
     adoption::{Branch, Product},
     archive::{self, Selection},
@@ -356,9 +354,6 @@ fn private_applications_roundtrip_without_a_provider() {
     }
 }
 
-/// The long path deliberately starts a fresh bounded process for each trial and
-/// replay. It preserves failed evaluations as measurements, never as passes.
-/// Native interaction and target hardware have their own acceptance runs.
 #[test]
 #[ignore = "full integrated study sweep including training, inference and cold replay"]
 fn integrated_studies_one_worker_binary() {

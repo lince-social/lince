@@ -20,7 +20,6 @@ fn pin(instance: Id, terminal: Id) -> Pin {
     Pin { instance, terminal }
 }
 
-/// B43 with DRIVE unrouted, then routed one segment an edit; the undo of each edit kept.
 fn routed() -> (Document, Vec<Design>) {
     let mut doc = b43();
     let revision = doc.revision();
@@ -42,8 +41,6 @@ fn routed() -> (Document, Vec<Design>) {
     (doc, undo)
 }
 
-/// Completion check 1: DRIVE routed through a via, its terminal cross-selected in the schematic,
-/// on the board and in its package; one segment undone, the disconnection inspected.
 #[test]
 fn a_net_routed_through_a_via_is_cross_selected_and_undone() {
     let (mut doc, mut undo) = routed();
@@ -175,8 +172,6 @@ fn a_route_keeps_its_net_and_its_faces() {
     assert!(joined.connected());
 }
 
-/// Completion check 2: the routed net's resistance and current capacity as closed forms,
-/// against the formulas worked by hand.
 #[test]
 fn the_inspector_gives_closed_forms() {
     let (doc, _) = routed();
@@ -223,10 +218,6 @@ fn footprints_keep_their_terminals_and_the_outline() {
     assert!(place(&mut design, 6, [26_000_000, 0], 4).is_err());
 }
 
-/// 06 line 27: the copper reference resolves exactly as `track_resistance`; the synthetic strip of
-/// `material_to_light` (10 mm × 1 mm × 10 µm, σ 13.8629436112 S/m at 20 °C) resolves to
-/// 72,134.752 Ω with its revision and dimensions recorded; zero conductivity and a flat strip
-/// are refused.
 #[test]
 fn a_conductor_resolves_from_its_accepted_property_and_keeps_copper_as_the_reference() {
     let copper = Conductor::copper(0.1, 0.25e-3, 35e-6).resolve().expect("copper");

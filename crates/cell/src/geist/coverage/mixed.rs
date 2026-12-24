@@ -1,6 +1,3 @@
-//! A page spans an ordered list of bounded, independently authorized owner
-//! projections. Owners retain responsibility for paging inside each projection.
-//! No collection of sampled reads is presented as an atomic snapshot.
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::{sync::Mutex, time::{Duration, Instant}};

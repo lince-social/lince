@@ -1,5 +1,3 @@
-//! A local, advisory schedule. Responses are decisions about the exact
-//! forecast reviewed. They cannot issue commands, post stock or drive.
 use super::*;
 
 pub struct Proposal {

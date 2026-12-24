@@ -1,9 +1,3 @@
-//! Exact-set eviction on the GPU (render's DR-64): Live text rested at one zoom after another fills
-//! a one-page atlas, so sets are evicted and their room serves the sizes after them; back at an
-//! earlier zoom the text is drawn exactly as it was the first time, from the same rasters in other
-//! cells. The test plays Content: one item whose Live chunk is four lines of every printable ASCII
-//! glyph at 21 px. Needs a Vulkan device; without one the test reports that and passes vacuously.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -19,7 +13,6 @@ use std::time::Duration;
 
 const W: u32 = 640;
 const H: u32 = 360;
-/// The world point the camera looks at: the middle of the text block.
 const CENTRE: [f64; 2] = [-170.0, -60.0];
 
 fn rest_at(stage: &mut DeviceStage, view: u32, zoom: f64) -> Vec<u8> {

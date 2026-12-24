@@ -1,5 +1,3 @@
-//! Retain pure calculations across private revisions. Candidate scheduling,
-//! material draws, costs, search order, grants and selections always run again.
 use super::{
     BTreeMap, Digest, FASTENERS, Grade, HOUSE, Layout, Ledger, Member, Report, Study, Support,
     Water, digest, grade, run_internal, support,

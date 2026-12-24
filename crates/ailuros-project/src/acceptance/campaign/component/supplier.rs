@@ -1,6 +1,3 @@
-//! A purchased part can stay on the Commodity bench. Taking the supplier
-//! model into Custom needs a current rights decision on the pinned source
-//! and a reproducible conversion from the local closure.
 use super::*;
 use crate::{
     dependencies::{Phase, Tri},

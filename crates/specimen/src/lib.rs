@@ -1,4 +1,3 @@
-//! Source-backed, bounded structural exchange. All Cartesian coordinates are in ångströms.
 pub mod bcif;
 mod cif;
 pub mod crystal;
@@ -51,8 +50,6 @@ pub struct Population {
     pub sample_sites: usize,
     pub replicas: usize,
 }
-/// Portable specimen metadata stored with the immutable input by the asset owner.
-/// Computational populations are explicit. Exchange coordinates always describe only the authored sites.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Metadata {
     pub origin: Option<String>,
@@ -75,7 +72,6 @@ impl Span {
         &s[self.start as usize..self.end as usize]
     }
 }
-/// Retains the immutable original and overlays edits on individual, disjoint fields.
 #[derive(Clone, Debug)]
 pub struct Source<'a> {
     original: &'a str,

@@ -1,11 +1,3 @@
-//! Constant-width sheet strip with parallel cylindrical bends. Dimensions refer to
-//! tangent lengths, so no outside setback is subtracted a second time.
-//!
-//! A [`Sheet`] is one strip as a part states it once: its stock and, in order, its flanges and
-//! the bends between them. Its folded cross-section ([`Sheet::folded`]), which a part extrudes
-//! across the stock's width, and its flat drawing ([`Sheet::flat`], [`Sheet::flat_drawing`]) are
-//! both derived from that one statement, so the folded carrier and the blank it is cut from can
-//! never disagree about a bend or the stock.
 use crate::cad::sketch::{Curve, Drawing};
 use crate::cad::solid::{Loop, Region, Segment};
 use crate::cad_history::{self, Match};
@@ -17,8 +9,6 @@ pub struct Stock {
     pub width: f64,
     pub k: f64,
 }
-/// A bend: positive angles turn the strip counter-clockwise (to the left of its run), negative
-/// clockwise, in degrees; the inside radius is on the side the strip turns towards.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bend {
     pub inside_radius: f64,
@@ -86,8 +76,6 @@ pub fn unfold(stock: Stock, flanges: &[f64], bends: &[Bend]) -> Result<Pattern, 
         bends: lines,
     })
 }
-/// Cross-section of the folded neutral surface; each sample spans the full sheet width.
-/// Source IDs identify authored flanges (odd) and bends (even), in construction order.
 pub struct Folded {
     pub rows: Vec<(u64, [f64; 2])>,
     pub tangent_lengths: Vec<f64>,
@@ -149,8 +137,6 @@ impl Pattern {
     }
 }
 
-/// One sheet-metal strip: its stock, its straight flanges (tangent lengths, mm) and the bends
-/// between them, one fewer than the flanges.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sheet {
     pub stock: Stock,
@@ -159,18 +145,10 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    /// The flat pattern: [`unfold`] over this sheet's own stock, flanges and bends.
     pub fn flat(&self) -> Result<Pattern, String> {
         unfold(self.stock, &self.flanges, &self.bends)
     }
 
-    /// The folded cross-section in its plane, exact: the strip starts at the origin running
-    /// along +x with its thickness on +y. Each flange is a straight run; each bend an annular
-    /// sector about its centre, of inside radius `inside_radius` on the side the strip turns
-    /// towards and outside radius `inside_radius + thickness`. Its area is
-    /// `t × (Σ flanges + Σ |θ| (R + t/2))`; extruded across the width it is the folded body.
-    /// Refused when the flat pattern is (the same checks) or when the folds make the strip meet
-    /// itself.
     pub fn folded(&self) -> Result<Region, String> {
         self.flat()?;
         let t = self.stock.thickness;
@@ -243,9 +221,6 @@ impl Sheet {
         Ok(region)
     }
 
-    /// The flat drawing: the blank, `length × width` from the origin along +x and +y, and each
-    /// bend line across it at its station, drawn as lines `e5`, `e6`, … after the blank's four
-    /// edges `e1`–`e4`.
     pub fn flat_drawing(&self) -> Result<Drawing, String> {
         let pattern = self.flat()?;
         let (l, w) = (pattern.length, self.stock.width);

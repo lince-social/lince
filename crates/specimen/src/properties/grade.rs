@@ -1,49 +1,25 @@
-//! A material grade linked to the stock a revision describes (Ailuros 06, "Link a material grade
-//! to a lot, supplier evidence, composition, fabrication process, treatment, orientation,
-//! environment, date and permitted uses.").
-//!
-//! - **Whole or refused.** [`Grade::validate`] names the first link that is missing: a grade
-//!   with no lot, no supplier evidence, no composition, no process, no treatment (write `none`
-//!   for untreated stock), no orientation (write `isotropic` when the stock has none), no
-//!   environment, no date or no permitted use is not accepted.
-//! - **Composition.** Each [`Constituent`] is a share in percent by mass (`wt%`), volume (`vol%`)
-//!   or amount (`mol%`), all in one basis, each above 0 and their sum at most 100 %.
-//! - **Orientation.** The stock's reference direction (a rolling, print or fibre direction) in
-//!   the material's own axes, with what it is called; or explicitly isotropic.
-//! - **Date.** The lot's date, `YYYY-MM-DD`, checked as a calendar date.
-//! - **One revision, one lot.** The grade travels with the material revision it is linked to
-//!   (`lince.material/1`, field `grade`); another lot is another revision, so whatever pinned a
-//!   revision keeps the stock it was pinned to.
-
 use serde::{Deserialize, Serialize};
 
 use crate::Result;
 
-/// One constituent of a grade's composition: a share in percent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Constituent {
     pub name: String,
     pub percent: f64,
-    /// `wt%`, `vol%` or `mol%`.
     pub unit: String,
 }
 
-/// The units a composition may be stated in.
 pub const COMPOSITION_UNITS: [&str; 3] = ["wt%", "vol%", "mol%"];
 
-/// The stock's reference direction, or the statement that it has none.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Orientation {
-    /// In the material's own axes; `None` only for isotropic stock.
     pub axis: Option<[f64; 3]>,
-    /// What the direction is (`rolling direction`, `print direction`), or `isotropic`.
     pub meaning: String,
 }
 
 impl Orientation {
-    /// Reads `isotropic`, or `x,y,z meaning` such as `1,0,0 rolling direction`.
     pub fn parse(text: &str) -> Result<Orientation> {
         let t = text.trim();
         if t == "isotropic" {
@@ -107,32 +83,22 @@ impl Orientation {
     }
 }
 
-/// A grade and the lot of stock it was supplied as.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grade {
-    /// The grade's designation, such as `EN AW-6061`.
     pub grade: String,
-    /// The lot, heat or batch the stock came from.
     pub lot: String,
-    /// The supplier's evidence: certificate references, or project members under `evidence/`.
     pub supplier_evidence: Vec<String>,
     pub composition: Vec<Constituent>,
-    /// How the stock was made: rolled, extruded, cast, printed by fused filament.
     pub process: String,
-    /// What was done to it after: a temper, an anneal, a coating; `none` when nothing was.
     pub treatment: String,
     pub orientation: Orientation,
-    /// The environment the stock was kept or conditioned in.
     pub environment: String,
-    /// The lot's date, `YYYY-MM-DD`.
     pub date: String,
-    /// What the stock may be used for.
     pub permitted_uses: Vec<String>,
 }
 
 impl Grade {
-    /// Refuses a grade missing any of its links, naming the first.
     pub fn validate(&self) -> Result<()> {
         let blank = |s: &str| s.trim().is_empty();
         if blank(&self.grade) {
@@ -176,12 +142,10 @@ impl Grade {
         Ok(())
     }
 
-    /// Whether `use_` is one of the permitted uses.
     pub fn permits(&self, use_: &str) -> bool {
         self.permitted_uses.iter().any(|u| u.trim() == use_.trim())
     }
 
-    /// The grade as a builder reads it.
     pub fn summary(&self) -> String {
         format!(
             "grade {} · lot {} · {} · {} · treatment {} · {} · {} · supplier evidence {} · \
@@ -204,7 +168,6 @@ impl Grade {
     }
 }
 
-/// A list as typed: entries separated by `;`, each trimmed, empty ones dropped.
 pub fn list(text: &str) -> Vec<String> {
     text.split(';')
         .map(str::trim)
@@ -213,7 +176,6 @@ pub fn list(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A composition as typed: `Al 97.9 wt%; Mg 1.0 wt%; Si 0.6 wt%`.
 pub fn composition(text: &str) -> Result<Vec<Constituent>> {
     let mut out = Vec::new();
     for entry in list(text) {
@@ -281,7 +243,6 @@ fn check_composition(grade: &str, constituents: &[Constituent]) -> Result<()> {
     Ok(())
 }
 
-/// Refuses anything but a calendar date written `YYYY-MM-DD`.
 pub fn check_date(text: &str) -> Result<()> {
     let refuse = || format!("{text:?} is no date: write YYYY-MM-DD, such as 2026-12-01");
     let bytes = text.as_bytes();

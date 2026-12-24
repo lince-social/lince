@@ -44,9 +44,6 @@ tokio::task_local! {
     pub(crate) static CAPTURE: RefCell<Evidence>;
 }
 
-/// Resolve authored slugs through the same bindings as the Condition. This
-/// prevents a renamed Record or an alias reused by another Record from
-/// supplying a value to an already-saved consequence.
 pub(crate) fn bound_reference(bindings: &[nucleus::karma::ConditionBinding], function: &str, name: &str) -> String {
     use nucleus::expr::{HAS_ASSERTION, assertion_binding, binding_reading};
     name.split('|').enumerate().map(|(i, part)| {
@@ -72,8 +69,6 @@ pub(crate) fn validate_geist_arguments(binding:&nucleus::karma::GeistBinding,
     Ok(())
 }
 
-/// Resolve only demanded inputs. A short-circuited reading is unavailable
-/// even when another occurrence has a saved sample for the same reference.
 pub(crate) fn geist_arguments(
     binding: &nucleus::karma::GeistBinding, carry: Option<DecimalValue>,
 ) -> Result<std::collections::BTreeMap<String, nucleus::karma::LiteralValue>, EngineError> {

@@ -1,18 +1,3 @@
-//! The rows of a multi-line field (C-131; `02c` §6.2 "Virtual lists", `05e` §8).
-//!
-//! A multi-line field keeps its text as paragraphs ([`crate::text::area::Area`]). Each paragraph
-//! the field shows is a row of its own: a chunk owner, so a key draws the paragraph it is in
-//! again and nothing else, and the paragraphs after one that grew by a line are moved, never
-//! drawn again. The field's own chunk holds its box and the selection, under the rows; the caret
-//! is one more owner above them, so a caret that moves is a new transform and no drawing at all.
-//!
-//! Only the paragraphs near what can be seen of the field have rows: the part of the field
-//! inside the boxes that clip it and the scroll containers that hold it (their offsets as the
-//! Stage reports them), with a margin of one such window on each side. The rest hold a height,
-//! estimated until they were laid out once; a height that changes above what a scroll container
-//! shows is reported to it (`ScrollAdjust`), so what is read does not move. Rows that come in
-//! are built within the step's budget, those in view first (C-123).
-
 use crate::layout::set_pos;
 use crate::reactive::{RtExt, ScopeId};
 use crate::rows::{NIL, NodeIdx, NodeKind, dirty};
@@ -22,38 +7,23 @@ use lince_wire::ItemId;
 use smallvec::SmallVec;
 use std::collections::VecDeque;
 
-/// Longest margin of rows beyond what can be seen, on each side, in logical px.
 const MAX_OVERSCAN: f32 = 2000.0;
-/// A change that brings more paragraphs than this lets go of the rows after it: they are far
-/// away now, and are made again where they are seen.
 const SPLICE_ROWS: usize = 256;
-/// Room kept around the caret when it is brought into view.
 const CARET_MARGIN: f32 = 6.0;
 
-/// The rows of a multi-line field, kept with its [`crate::world::FieldState`].
 pub struct FieldRows {
-    /// The paragraph of `rows[0]`.
     pub first: u32,
-    /// Each paragraph's row and the paragraph's stamp when the row last drew it; `NIL` for a
-    /// paragraph that came between rows and has none yet.
     pub rows: VecDeque<(NodeIdx, u32)>,
     pool: Vec<NodeIdx>,
-    /// The caret's node: the field's last child, drawn above the rows.
     pub caret: NodeIdx,
-    /// The scope the field was built in: its rows are made in it and go with it.
     scope: ScopeId,
-    /// Rows of the window are not built yet: the next steps build them (C-123).
     pub owed: bool,
-    /// The caret is brought into view once it is placed.
     pub reveal: bool,
-    /// The nearest scroll container above the field (`NIL`: none), and where the field's content
-    /// begins in its content.
     scroller: NodeIdx,
     origin: f32,
 }
 
 impl FieldRows {
-    /// The paragraphs that have rows, first and last; (1, 0) when none has.
     pub fn range(&self) -> (u32, u32) {
         if self.rows.is_empty() {
             (1, 0)
@@ -62,7 +32,6 @@ impl FieldRows {
         }
     }
 
-    /// The paragraph row `n` shows.
     pub fn para_of(&self, n: NodeIdx) -> Option<u32> {
         self.rows
             .iter()
@@ -70,9 +39,6 @@ impl FieldRows {
             .map(|i| self.first + i as u32)
     }
 
-    /// Paragraphs `at..at + removed` became `inserted`: the rows follow. The row of the first
-    /// stays (the paragraph goes on, changed); those of the others go to `gone`; the paragraphs
-    /// that came in get a place with no row yet.
     fn splice(&mut self, at: u32, removed: u32, inserted: u32, gone: &mut SmallVec<[NodeIdx; 8]>) {
         let (lo, hi) = (self.first, self.first + self.rows.len() as u32);
         let end = at + removed;
@@ -107,8 +73,6 @@ impl FieldRows {
 }
 
 impl World {
-    /// Gives a multi-line field (one that keeps its text as paragraphs) its rows: none yet, and
-    /// the caret's node.
     pub(crate) fn init_field_rows(&mut self, n: NodeIdx) {
         if !self.fields.get(&n).is_some_and(|fs| fs.field.multiline) {
             return;
@@ -141,15 +105,12 @@ impl World {
         self.touch_area(n);
     }
 
-    /// Marks a multi-line field for this turn's look at its rows ([`materialise`]).
     pub(crate) fn touch_area(&mut self, n: NodeIdx) {
         if !self.area_touched.contains(&n) {
             self.area_touched.push(n);
         }
     }
 
-    /// The caret of field `n` is brought into view once this turn has placed it (a key, a press,
-    /// the input method moved it).
     pub(crate) fn reveal_caret(&mut self, n: NodeIdx) {
         let Some(fs) = self.fields.get_mut(&n) else {
             return;
@@ -163,12 +124,10 @@ impl World {
         }
     }
 
-    /// Whether a multi-line field owes rows to the next steps (C-123).
     pub fn fields_owe(&self) -> bool {
         !self.area_owed.is_empty()
     }
 
-    /// The multi-line fields that owe rows are looked at again this turn.
     pub(crate) fn touch_owing_fields(&mut self) {
         for k in 0..self.area_owed.len() {
             let n = self.area_owed[k];
@@ -176,7 +135,6 @@ impl World {
         }
     }
 
-    /// A scroll container of `item` moved: its multi-line fields look at their rows again.
     pub(crate) fn area_scrolled(&mut self, item: ItemId) {
         let fields: SmallVec<[NodeIdx; 4]> = self
             .area_fields
@@ -188,8 +146,6 @@ impl World {
         }
     }
 
-    /// The offset of scroll container `n` as the Stage last reported it (a list's own, kept with
-    /// its rows).
     fn scroll_offset_of(&self, n: NodeIdx) -> f32 {
         match self.lists.get(&n) {
             Some(l) => l.offset,
@@ -201,10 +157,6 @@ impl World {
     }
 }
 
-/// What can be seen of field `n`, as a range of y of its content (0 at the content's top): the
-/// part inside its own box, the boxes above it that clip, the scroll containers that hold it at
-/// their offsets, and its item. With it, the nearest scroll container (`NIL`: none) and where the
-/// field's content begins in that container's content.
 fn window(w: &World, n: NodeIdx) -> (f32, f32, NodeIdx, f32) {
     let l = w.layout_of(n);
     let b = w.rows.lbox[n as usize];
@@ -239,8 +191,6 @@ fn window(w: &World, n: NodeIdx) -> (f32, f32, NodeIdx, f32) {
     (lo, hi.max(lo), scroller, origin)
 }
 
-/// Places the caret's node where the field's caret is (hidden: no size), a transform and nothing
-/// drawn while its size stays.
 fn place_caret(w: &mut World, n: NodeIdx) {
     let l = w.layout_of(n);
     let World { fields, text, .. } = &mut *w;
@@ -279,14 +229,11 @@ fn place_caret(w: &mut World, n: NodeIdx) {
     }
 }
 
-/// Layout placed field `n` (pass 5): its rows go to their paragraphs' tops, its caret to its
-/// place, and what can be seen of it is looked at again this turn.
 pub(crate) fn place(w: &mut World, n: NodeIdx) {
     place_rows(w, n);
     w.touch_area(n);
 }
 
-/// Places the rows of field `n` at their paragraphs' tops, and its caret.
 fn place_rows(w: &mut World, n: NodeIdx) {
     let l = w.layout_of(n);
     let inner_w = (w.rows.lbox[n as usize].w - l.padding[0] - l.padding[2]).max(0.0);
@@ -325,10 +272,6 @@ fn place_rows(w: &mut World, n: NodeIdx) {
     place_caret(w, n);
 }
 
-/// What the field's text reported since the last look ([`crate::text::area::Changes`]) is carried
-/// to its rows: rows of paragraphs that went are let go, paragraphs that came get a place, rows
-/// whose paragraph changed are drawn again, and a change of height asks for layout and tells the
-/// scroll container above when it happened over what it shows.
 fn carry(w: &mut World, n: NodeIdx) {
     let item = w.rows.item[n as usize];
     let mut gone: SmallVec<[NodeIdx; 8]> = SmallVec::new();
@@ -408,8 +351,6 @@ fn carry(w: &mut World, n: NodeIdx) {
     }
 }
 
-/// The field's text, caret or selection changed (`World::field_changed`): its rows follow, and
-/// its caret is placed.
 pub(crate) fn sync(w: &mut World, n: NodeIdx) {
     {
         let World { fields, text, .. } = &mut *w;
@@ -423,9 +364,6 @@ pub(crate) fn sync(w: &mut World, n: NodeIdx) {
     w.touch_area(n);
 }
 
-/// Brings the rows of field `n` near what can be seen into existence and lets the far ones go;
-/// builds within the step's budget, the paragraphs in view first. Returns whether layout must run
-/// again (heights were measured).
 pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
     if !w.rows.is_live(n) {
         return false;
@@ -618,7 +556,6 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
     again
 }
 
-/// Where a row that is built goes among the rows.
 #[derive(Clone, Copy)]
 enum Place {
     Only,

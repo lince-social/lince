@@ -1,5 +1,3 @@
-//! Paged wiring view. Every node has a stable number in button order.
-//! The upper leg of each symbol is the first pin. Only dots join wires.
 use super::*;
 use crate::driver::ailuros_project::library::draw::Canvas;
 use lince_content::{

@@ -13,8 +13,6 @@ tokio::task_local! {
     static EXTERNAL: ExternalAgent;
 }
 
-/// An operator-paired client has an identity independent of any conversation.
-/// Only the local MCP dispatcher sets this scope, never an Action argument.
 #[derive(Clone)]
 pub struct ExternalAgent {
     pub id: String,
@@ -90,15 +88,12 @@ pub(crate) fn stamp(fact: &mut NewFact) {
     }
 }
 
-/// The calling program cannot provide or override its Fiote identity.
 pub fn current_fiote() -> Option<(String, String)> {
     ORIGIN
         .try_with(|origin| (origin.agent.clone(), origin.thread.clone()))
         .ok()
 }
 
-/// Only the local host constructs this receipt. It is never an Action
-/// supplied by a native tool, a generated binding or a Karma program.
 pub struct Handoff<'a> {
     pub fiote: &'a str,
     pub author: &'a str,
@@ -123,8 +118,6 @@ impl Handoff<'_> {
     }
 }
 
-/// A local host may pin the receiving conversation only for the already
-/// recorded handoff that came from this exact parent turn.
 pub(crate) fn permits_child_session(stored: &serde_json::Value, recipient: &str) -> bool {
     ORIGIN.try_with(|origin| {
         let source = &stored["source"];
@@ -136,7 +129,6 @@ pub(crate) fn permits_child_session(stored: &serde_json::Value, recipient: &str)
     }).unwrap_or(false)
 }
 
-/// Check for delegated work without copying the origin's private identifiers.
 pub fn is_fiote() -> bool {
     ORIGIN.try_with(|_| ()).is_ok()
 }

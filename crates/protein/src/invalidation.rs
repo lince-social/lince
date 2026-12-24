@@ -1,10 +1,7 @@
-//! Chooses which Protein reads need refreshing after committed Facts.
-
 use crate::{Include, Predicate, Protein, Source, is_ephemeral};
 use nucleus::{CauseKind, Fact, fact::zero_delta};
 use std::{cell::OnceCell, collections::HashSet, fmt, slice::from_ref};
 
-/// A batch of persisted Facts evaluated against queries for one read scope.
 pub struct FactChanges<'a> {
     facts: &'a [Fact],
     local: bool,
@@ -27,7 +24,6 @@ impl fmt::Debug for FactChanges<'_> {
 }
 
 impl<'a> FactChanges<'a> {
-    /// Returns a batch for a local read or a read scoped to the given subject.
     pub fn new(facts: &'a [Fact], subject: Option<&str>) -> Self {
         Self {
             facts,
@@ -36,7 +32,6 @@ impl<'a> FactChanges<'a> {
         }
     }
 
-    /// Reports whether the batch may affect the query's result.
     pub fn affects(&self, protein: &Protein) -> bool {
         if self.facts.is_empty() || is_ephemeral(protein) {
             return false;
@@ -55,7 +50,6 @@ impl<'a> FactChanges<'a> {
     }
 }
 
-/// Reports whether one committed Fact may affect the query's result.
 pub fn affects(protein: &Protein, fact: &Fact, subject: Option<&str>) -> bool {
     FactChanges::new(from_ref(fact), subject).affects(protein)
 }

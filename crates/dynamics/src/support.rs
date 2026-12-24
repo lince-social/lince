@@ -1,77 +1,36 @@
-//! Support beneath resting bodies (Workspace stage 032; D07.5, D08.5, R0333).
-//!
-//! A static collider is a collision proxy of some source (a room, a model, a field's brick). When
-//! a proxy is replaced, a body sleeping on it keeps sleeping if its support moved less than the
-//! contact tolerance ([`SUPPORT_TOLERANCE`]); otherwise it wakes, and the solver gives it contact
-//! and position on the new proxy. The test is geometric and needs no step: the support's height
-//! is read under a few points of the body's bottom face in the old proxy and in the new one
-//! ([`support_moved`]).
-//!
-//! Generations: [`SupportState`] keeps, per static id, the newest source revision announced and
-//! the revision of the proxy in use. `WorldCmd::SetSupport` is applied at a step boundary (the
-//! world takes commands only between steps), and a proxy made from an older source revision than
-//! the newest announced, or not newer than the one in use, is refused: a late proxy for an
-//! earlier source never becomes active, and the proxy in use stays until a valid replacement
-//! comes.
-
 use lince_wire::Row;
 use lince_wire::dynamics::rotation_matrix;
 
 use crate::statics::{StaticId, StaticShape};
 
-/// A sleeping body stays asleep when its support moved less than this, units (D07.5): half a
-/// millimetre at 100 units a metre — above rapier's contact prediction (0.2 units at the
-/// engine's length unit) and its allowed penetration (0.1), below the still distance a sleeper
-/// may have drifted within before it slept (the sleep speed times a second, 2 units).
 pub const SUPPORT_TOLERANCE: f64 = 0.5;
 
-/// A support farther than this below a body's bottom does not hold it, units: changes there do
-/// not count. At least [`SUPPORT_TOLERANCE`], so that a support dropped by less than the
-/// tolerance is still measured; the still distance, so that a sleeper that settled a little
-/// above its support is still found on it.
 pub const SUPPORT_REACH: f64 = 2.0;
 
-/// A support's generations at one static id.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SupportState {
-    /// The newest source revision announced or applied.
     pub source: u64,
-    /// The source revision of the proxy in use; `None` before the first.
     pub active: Option<u64>,
-    /// Proxies refused as obsolete.
     pub refused: u64,
 }
 
 impl SupportState {
-    /// Whether a proxy made from source `revision` is obsolete: older than the newest source
-    /// announced, or not newer than the proxy in use.
     pub fn obsolete(&self, revision: u64) -> bool {
         revision < self.source || self.active.is_some_and(|a| revision <= a)
     }
 }
 
-/// What one support command did at a step boundary.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SupportReport {
     pub id: StaticId,
-    /// The source revision the proxy was made from.
     pub revision: u64,
-    /// Applied; false: refused as obsolete, nothing changed.
     pub accepted: bool,
-    /// The world's tick when it was applied: between steps `tick − 1` and `tick`.
     pub tick: u64,
-    /// Sleeping bodies the change woke, ascending.
     pub woke: Vec<Row>,
-    /// Sleeping bodies near the change left asleep: their support moved less than the
-    /// tolerance. Ascending.
     pub kept: Vec<Row>,
-    /// The most any sleeper's support moved, units (infinite where support appeared or went).
     pub moved: f64,
 }
 
-/// The highest surface of `shape` in each column `(x, y)` of `points` at or below height `below`
-/// (a vertical ray cast down from `below`). A column that starts inside a box or under a height
-/// grid's surface gives `below`. `None`: the shape has no surface in that column below `below`.
 pub fn column_tops(shape: &StaticShape, points: &[[f64; 2]], below: f64) -> Vec<Option<f64>> {
     match shape {
         StaticShape::Box { centre, rot, half } => {
@@ -178,7 +137,6 @@ pub fn column_tops(shape: &StaticShape, points: &[[f64; 2]], below: f64) -> Vec<
     }
 }
 
-/// The height of triangle `abc` above `(x, y)`, if `(x, y)` lies within its shadow on the plane.
 fn triangle_height(a: [f64; 3], b: [f64; 3], c: [f64; 3], x: f64, y: f64) -> Option<f64> {
     let det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
     if det.abs() < 1e-12 {
@@ -191,12 +149,6 @@ fn triangle_height(a: [f64; 3], b: [f64; 3], c: [f64; 3], x: f64, y: f64) -> Opt
     (l1 >= -eps && l2 >= -eps && l3 >= -eps).then_some(l1 * a[2] + l2 * b[2] + l3 * c[2])
 }
 
-/// How far the support under a body moved when a static changed from `old` to `new` (either
-/// `None`: absent), units: the largest change of the support's height over the columns `points`
-/// of the body's bottom face, which lies at height `bottom`; the support is read below `below`
-/// (above the bottom, so that a support raised into the body is found). A support farther than
-/// [`SUPPORT_REACH`] below the bottom in both does not count; support that appears or goes
-/// within that reach is an infinite change.
 pub fn support_moved(
     old: Option<&StaticShape>,
     new: Option<&StaticShape>,

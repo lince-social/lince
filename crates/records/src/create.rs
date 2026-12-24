@@ -1,38 +1,3 @@
-//! Record creation and search (RC1–RC79, `05k`): the Record Castle. While it shows no Record it is
-//! the form "Find or create a Record": the Record's fields, typed once, both narrow the Records
-//! that match them and become the new Record. Opening a match or creating a Record makes the same
-//! castle show that Record's full view in place (RC47, RC66); its settings then name the Record,
-//! so it comes back as that view (DECISIONS RE-19).
-//!
-//! - **Its data**: one windowed query of the matches, re-issued as the fields change
-//!   (`queries::RecordQuery::Find`, RC20–RC30 changed: the backend narrows, at most
-//!   `queries::FIND` rows, `head` and `slug`), owned by the castle and ended when it shows a Record
-//!   (RC76).
-//! - **Its view state**, apart from its rows and never saved (RC74): the texts typed (kept while the
-//!   castle is built again), the assignee and work-log rows, the new Record's identity (fixed when
-//!   the form opens, RC54), a creation on its way, the status, the matches' highlight and whether
-//!   Escape hid them.
-//! - **Its rows**: the heading, the fields in one scrolling column, Boards' assertion editor in draft
-//!   mode and its date popup beside Start and Due when the Program installed them
-//!   (`host::assertion_draft`, `host::date_choice`), the rows, then the status and
-//!   "Create" / "Cancel" always in view (RC7–RC13); the matches in a popup under Title or Slug
-//!   (RC31–RC42).
-//! - **Its handlers**: Up, Down, Enter and Escape on Title and Slug before their editing (RC37–RC40),
-//!   "Create" through `actions::RecordAction::Create` (RC49–RC67), "Cancel" removing the castle
-//!   (RC72).
-//!
-//! **The Command form** ([`Mode::Command`], RC2, RC11, RC26, RC68–RC71): the same castle headed
-//! "Find or create a Command" — "Title", "Slug" and "Shell script" only, the matches saved
-//! Commands, "Create" through `actions::RecordAction::CreateCommand`. A Command found or made is
-//! shown by the Command Castle: the form says so ([`COMMAND_CHOSEN`]) and the Program places one
-//! in the form's stead. A switch in the heading goes from one form to the other.
-//!
-//! **Over a Record the castle shows** (RC4, RC48): "Find another Record" brings the form back; a
-//! match or a creation replaces the Record, "Cancel" brings it back.
-//!
-//! **What narrows the matches beyond the fields** (RC27–RC29, `queries::Narrow`): the hosted draft
-//! editor's chips, each assignee row and each work-log row that is not blank.
-
 use crate::actions::{DraftAssertion, RecordAction};
 use crate::host::{self, AssertionDraftHandle};
 use crate::kit;
@@ -54,25 +19,17 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The castle's size when the store places it (RC1).
 pub const SIZE: [f32; 2] = [560.0, 680.0];
-/// The form's height follows its content between these (RC7).
 pub const MIN_HEIGHT: f32 = 120.0;
 pub const MAX_HEIGHT: f32 = 1_000.0;
-/// The fields' column scrolls past this height, the status and buttons staying in view (RC13).
 const FIELDS_MAX: f32 = 860.0;
-/// One-line fields take at most this many characters, the description more (RC12).
 pub const LINE_MAX: usize = 4_096;
 pub const TEXT_MAX: usize = 65_536;
-/// Assignee rows and work-log rows, each at most (RC43, RC44).
 pub const ROWS_MAX: usize = 40;
-/// The matches: at least this wide, at most this tall (RC32).
 pub const LIST_SIZE: [f32; 2] = [360.0, 280.0];
 const ROW_H: f32 = 32.0;
-/// Keypad Enter (RC38).
 const KP_ENTER: u32 = 0xff8d;
 
-/// The heading and the first status (RC8, RC14).
 pub const HEADING: &str = "Find or create a Record";
 pub const READY: &str =
     "Fill any fields to filter. Enter opens the first match. Create saves a new Record.";
@@ -82,55 +39,39 @@ pub const BAD_ESTIMATE: &str = "Enter an estimate in minutes";
 pub const NO_RECORD: &str = "The Organ did not return the new Record";
 pub const NO_MATCHES: &str = "No matches. Create a Record with these values.";
 pub const LOADING: &str = "Loading Records…";
-/// The Command form's own texts (RC8, RC14, RC69).
 pub const COMMAND_HEADING: &str = "Find or create a Command";
 pub const COMMAND_READY: &str = "Type a title or slug to find a saved Command. Enter opens the selected match. Create saves a new Command.";
 pub const COMMAND_COMPOSING: &str = "Finish editing before creating the Command";
 pub const NO_COMMANDS: &str = "No matches. Create a Command with these values.";
 pub const OPENING_COMMAND: &str = "Opening the Command…";
-/// The switch between the two forms, in the heading.
 pub const TO_COMMAND: &str = "Find or create a Command instead";
 pub const TO_RECORD: &str = "Find or create a Record instead";
-/// Over the Record a castle shows: brings the form back over it (RC4).
 pub const FIND_ANOTHER: &str = "Find another Record";
-/// "Shell script" is at least this tall (RC11).
 pub const SCRIPT_MIN: f32 = 140.0;
 
-/// Emitted from the root scope when the Command form found or made a Command (RC47, RC71): the
-/// Program places a Command Castle showing it in the form's stead. Payload: [`CommandChosen`].
 pub const COMMAND_CHOSEN: &str = "command-chosen";
 
-/// The payload of [`COMMAND_CHOSEN`]: the form's castle and the Command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CommandChosen {
     pub castle: ItemId,
     pub record: RecordId,
 }
 
-/// What the form finds and creates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
-    /// Plain Records (RC1).
     #[default]
     Record,
-    /// Commands: a title, a slug and a shell script (RC2, RC11).
     Command,
 }
 
-/// A castle's settings: plain data the Program saves (RC74: nothing of the form).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CastleDef {
-    /// The Record it shows, once one was opened or created (RC47, RC66); none: the form.
     pub record: Option<RecordId>,
-    /// The subscription of its Record view's row.
     pub sub: SubId,
-    /// The subscription of the form's matches (RC20).
     pub find: SubId,
-    /// Which form it is while it shows no Record.
     pub mode: Mode,
 }
 
-/// The form's fields, in their order (RC9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Input {
     Title,
@@ -153,7 +94,6 @@ impl Input {
         Input::Estimate,
     ];
 
-    /// Its caption, which is also its accessible name (RC9, RC19 changed).
     pub fn label(self) -> &'static str {
         match self {
             Input::Title => "Title",
@@ -166,7 +106,6 @@ impl Input {
         }
     }
 
-    /// Its caption in the form of `mode`: a Command's description is its shell script (RC11).
     pub fn label_in(self, mode: Mode) -> &'static str {
         match (self, mode) {
             (Input::Description, Mode::Command) => "Shell script",
@@ -174,7 +113,6 @@ impl Input {
         }
     }
 
-    /// The Record field a condition on it reads (RC25).
     pub fn field(self) -> &'static str {
         match self {
             Input::Title => "head",
@@ -188,46 +126,33 @@ impl Input {
     }
 }
 
-/// A row the user added (RC10): an assignee, or a work log.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RowKey {
     id: u32,
     log: bool,
 }
 
-/// Where a text is kept: a field, or a part of a row (0, 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Slot {
     Field(Input),
     Row(u32, u8),
 }
 
-/// What a castle keeps apart from its rows (survives the castle being built again; never saved).
 pub struct CastleState {
-    /// The Record it shows (RC47, RC66).
     pub record: Signal<Option<RecordId>>,
-    /// Which form it is while it shows none.
     pub mode: Signal<Mode>,
-    /// The Record the form stands over, which "Cancel" brings back (RC4).
     original: Cell<Option<RecordId>>,
     texts: RefCell<FxHashMap<Slot, String>>,
     rows: Signal<Vec<RowKey>>,
     next_row: Cell<u32>,
-    /// The new Record's identity, fixed when the form opens (RC54).
     identity: Arc<str>,
-    /// A creation on its way (RC62).
     pending: Signal<bool>,
-    /// The status's last message (RC14); none: the first status.
     message: Signal<Option<Arc<str>>>,
-    /// Escape hid the matches until something shows them again (RC40).
     hidden: Signal<bool>,
-    /// The highlighted match (RC36).
     highlight: Signal<u32>,
-    /// The keyboard went to Title once (RC15).
     opened: Cell<bool>,
 }
 
-/// The castles' state and settings, kept apart from their rows.
 #[derive(Default)]
 pub struct CastleStore {
     items: PerItem<CastleState>,
@@ -254,7 +179,6 @@ impl CastleStore {
         })
     }
 
-    /// What a castle saves: its settings with the Record it shows now.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<CastleDef> {
         let def = self.defs.borrow().get(&item).cloned()?;
         let state = self.items.get(w, item);
@@ -279,13 +203,10 @@ impl CastleStore {
     }
 }
 
-/// A new Record identity (`r_` and a ULID), as the backend's creation takes it (RC54).
 pub fn identity() -> Arc<str> {
     kit::new_id("r")
 }
 
-/// The builder of a Record Castle: the form while it shows no Record, else that Record's full
-/// view in place.
 pub fn castle(def: CastleDef, store: Rc<CastleStore>, views: Rc<ViewStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let st = store.state(w, item, &def);
@@ -306,8 +227,6 @@ pub fn castle(def: CastleDef, store: Rc<CastleStore>, views: Rc<ViewStore>) -> B
     })
 }
 
-/// Over the Record a castle shows: "Find another Record" brings the form back over it; a match
-/// or a creation then replaces the Record, "Cancel" brings it back (RC4, RC48).
 fn another(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, record: RecordId) {
     let bar = kit::row(w, root, 8.0);
     let s = st.clone();
@@ -319,26 +238,18 @@ fn another(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, record: RecordId)
     });
 }
 
-/// The rows of one build of the form: its fields, the hosted draft editor, the matches popup.
 struct Form {
     item: ItemId,
     find: SubId,
     inputs: RefCell<FxHashMap<Slot, NodeIdx>>,
     draft: RefCell<Option<Rc<dyn AssertionDraftHandle>>>,
     popup: Cell<Option<ItemId>>,
-    /// The field the matches are open under, and their list.
     anchor: Cell<Option<NodeIdx>>,
     list: Cell<Option<NodeIdx>>,
-    /// The list's rows that exist, by the match they show: a move of the highlight restyles two
-    /// rows, never every row.
     rows_at: RefCell<FxHashMap<u32, NodeIdx>>,
-    /// The form's rows exist (a receipt may come after they went).
     live: Cell<bool>,
-    /// The form closes the popup itself (not a press outside it).
     closing: Cell<bool>,
-    /// Which form it is.
     mode: Mode,
-    /// Changed when an added row's fields exist: what narrows the matches reads them (RC28, RC29).
     built: Signal<u32>,
 }
 
@@ -354,7 +265,6 @@ impl Form {
             .to_string()
     }
 
-    /// The fields whose text the user is still composing (RC55).
     fn composing(&self, w: &World) -> bool {
         self.inputs
             .borrow()
@@ -373,13 +283,10 @@ impl Form {
     }
 }
 
-/// The look of a match: a button in the buttons' frame, the highlighted one on "Accent and focus"
-/// (RC36).
 fn row_visual(on: bool) -> Visual {
     kit::button_visual(if on { kit::ACCENT } else { 0 })
 }
 
-/// Moves the highlight to match `to`, restyling the row it leaves and the row it reaches.
 fn set_highlight(w: &mut World, st: &CastleState, fm: &Form, to: u32) {
     let from = w.peek(st.highlight).unwrap_or(0);
     if from == to {
@@ -404,7 +311,6 @@ fn modified(mods: Mods) -> bool {
         .any(|m| mods.has(*m))
 }
 
-/// A caption above a field (RC12).
 fn caption(w: &mut World, parent: NodeIdx, s: &str) {
     w.label(
         parent,
@@ -414,9 +320,6 @@ fn caption(w: &mut World, parent: NodeIdx, s: &str) {
     );
 }
 
-/// A field of the form under `parent`, named `name`, its text `text`, disabled while a creation
-/// is on its way (RC62: keys and pastes dropped, Tab still moves on). `script`: a shell script,
-/// in the code font and at least [`SCRIPT_MIN`] tall (RC11).
 fn input(
     w: &mut World,
     parent: NodeIdx,
@@ -485,7 +388,6 @@ fn input(
     f
 }
 
-/// The form under `root` (RC7–RC19), for Records or for Commands (RC11).
 fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: SubId, mode: Mode) {
     let command = mode == Mode::Command;
     let heading = if command { COMMAND_HEADING } else { HEADING };
@@ -693,7 +595,6 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     }
 }
 
-/// The texts survive the castle being built again: kept when its rows go, never saved (RC74).
 fn keep_texts(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     let (s, f) = (st.clone(), fm.clone());
     w.on_cleanup(move |w| {
@@ -712,7 +613,6 @@ fn keep_texts(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     });
 }
 
-/// The assignee and work-log rows, then "Add assignee" and "Add work log" (RC10, RC43–RC46).
 fn rows(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>) {
     let col = kit::column(w, parent, 6.0);
     let (s, f) = (st.clone(), fm.clone());
@@ -753,7 +653,6 @@ fn rows(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>) {
     }
 }
 
-/// One added row: its field or fields and "Remove" (RC43–RC45).
 fn row(
     w: &mut World,
     parent: NodeIdx,
@@ -812,8 +711,6 @@ fn row(
     r
 }
 
-/// The matches (RC20–RC42): the query re-issued as the conditions change, and a popup under
-/// Title or Slug while either has the keyboard.
 fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     let (item, find) = (fm.item, fm.find);
     let f = fm.clone();
@@ -960,8 +857,6 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     }
 }
 
-/// The text of the field in `slot` as a condition reads it — trimmed, lower-cased — followed as
-/// it is typed; blank when the form has no such field.
 fn typed(w: &mut World, fm: &Form, slot: Slot) -> String {
     let Some(n) = fm.node(slot) else {
         return String::new();
@@ -971,7 +866,6 @@ fn typed(w: &mut World, fm: &Form, slot: Slot) -> String {
         .unwrap_or_default()
 }
 
-/// A key on Title or Slug for the matches; true when it was used.
 fn list_key(
     w: &mut World,
     st: &Rc<CastleState>,
@@ -1027,7 +921,6 @@ fn list_key(
     }
 }
 
-/// Opens the matches under field `anchor` (RC32).
 fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: NodeIdx) {
     let (s, f) = (st.clone(), fm.clone());
     let build: Builder = Rc::new(move |w: &mut World, _item, root| matches_rows(w, root, &s, &f));
@@ -1056,8 +949,6 @@ fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: Node
     fm.anchor.set(p.map(|_| anchor));
 }
 
-/// The matches' rows: one a match, "Title  @slug", the highlighted one marked; or the state of the
-/// query (RC33–RC35).
 fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>) {
     let find = fm.find;
     let col = w.node(
@@ -1204,8 +1095,6 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
     );
 }
 
-/// The castle shows `record` in place of the form (RC47, RC66): everything typed goes, the
-/// matches' query ends (RC76).
 fn show(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, record: RecordId) {
     fm.close_popup(w);
     w.unsubscribe(fm.find);
@@ -1217,8 +1106,6 @@ fn show(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, record: RecordId) {
     w.set(st.record, Some(record));
 }
 
-/// What the form found or made is shown (RC47, RC66, RC71): a Record in place; a Command by the
-/// Command Castle the Program places in the form's stead ([`COMMAND_CHOSEN`]).
 fn chosen(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, record: RecordId) {
     if fm.mode != Mode::Command {
         show(w, st, fm, record);
@@ -1237,8 +1124,6 @@ fn chosen(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, record: RecordId) 
     );
 }
 
-/// The Command form's "Create" (RC68–RC71): the title trimmed ("Command" when blank), the slug
-/// trimmed and without a leading "@" (blank: none), the script exactly as typed.
 fn create_command(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     if fm.composing(w) {
         w.set(st.message, Some(Arc::from(COMMAND_COMPOSING)));
@@ -1262,7 +1147,6 @@ fn create_command(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     send(w, st, fm, &action);
 }
 
-/// "Create" (RC49–RC67).
 fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     if w.peek(st.pending).unwrap_or(false) {
         return;
@@ -1355,8 +1239,6 @@ fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     send(w, st, fm, &action);
 }
 
-/// Sends a creation and follows its receipt (RC62–RC66): the form waits, then shows what was
-/// made, or the refusal with every value kept.
 fn send(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, action: &RecordAction) {
     let id = w.action(None, &action.json());
     w.set(st.pending, true);

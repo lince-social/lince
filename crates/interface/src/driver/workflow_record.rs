@@ -1,5 +1,3 @@
-//! Capture operator-delimited intervals in the running desktop. No polling and
-//! no synthetic traffic. The operator supplies identity, workload and observations.
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{
     reactive::RtExt,
@@ -405,16 +403,12 @@ impl Scope {
     }
 }
 
-/// One half-open interval `[t0, t1)` on the monotonic clock the Stage trace uses, with the Stage's
-/// deadline counts over it. Every recorded interval is accounted this way: the ten workflows here,
-/// and Ailuros's own workloads in the test report (`super::ailuros_project::workload`).
 #[derive(Clone, Copy)]
 pub(crate) struct Accounting {
     at_ns: lince_wire::Ns,
     frames: Deadlines,
 }
 
-/// What an interval accounted: its bounds, its length and the callbacks on time, late and unknown.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Accounted {
     pub(crate) t0_ns: lince_wire::Ns,
@@ -426,7 +420,6 @@ pub(crate) struct Accounted {
 }
 
 impl Accounting {
-    /// The interval begins now: the deadline counts first, then the clock.
     pub(crate) fn begin() -> Self {
         Self {
             frames: Deadlines::now(),
@@ -434,7 +427,6 @@ impl Accounting {
         }
     }
 
-    /// The interval ends now: the clock first, then the deadline counts since the beginning.
     pub(crate) fn end(&self) -> Accounted {
         let end_ns = lince_wire::time::real_ns();
         let f = self.frames.elapsed();
@@ -497,7 +489,6 @@ impl Interval {
         })
     }
 }
-/// Operator readings from the matching trace, kept separate from the live counters.
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Observed {
     refresh_hz: Option<f64>,
@@ -560,8 +551,6 @@ struct Row {
     process: serde_json::Value,
 }
 
-/// Only the current session's accepted intervals enter its Stage report. Keep operator
-/// text and identity in the explicitly exported measurements.
 #[cfg(feature = "measure")]
 #[derive(Debug, Serialize)]
 pub(crate) struct MeasureMarker {

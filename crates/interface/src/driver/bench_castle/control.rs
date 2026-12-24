@@ -1,6 +1,3 @@
-//! Document control lives with the selected Castle. Observations and
-//! demonstrations are exported by an explicit user action. The Laboratory
-//! never receives a live store or permission to publish an edit.
 use super::owner;
 use super::{Bench, Castle, Lifetime, NodeIdx, Path, Rc, RtExt, World, look, run};
 use crate::driver::action_binding::controller::policy::{NOTICE, Policy};
@@ -196,8 +193,6 @@ pub(super) fn page(
     Ok(rows.join(" · "))
 }
 
-/// Numeric choices are resolved against the current occurrence catalog on
-/// each invocation. Retained lessons and trials compare durable paths too.
 pub(super) fn catalog(doc: &Document) -> Result<Vec<(Occurrence, String)>, String> {
     let mut entries = Vec::new();
     for &slot in doc.placements.keys() {
@@ -359,8 +354,6 @@ impl Host {
         }
     }
 
-    /// Native actions keep their existing status labels. A recorded example
-    /// consumes exactly one accepted change and never captures a failed edit.
     pub(super) fn dispatch<B: Bench>(
         &mut self,
         owner: &mut B,

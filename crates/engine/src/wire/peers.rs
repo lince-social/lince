@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Peer identity, pairing, direct connections, and roster reachability.
-
 use std::{net::SocketAddr, sync::Arc};
 
 use iroh::{EndpointAddr, EndpointId, endpoint::Connection};

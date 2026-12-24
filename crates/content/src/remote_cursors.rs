@@ -1,22 +1,3 @@
-//! Remote collaborators' cursors and selections in a Record's text: the marks other editing
-//! sessions hold in a title or a body, drawn in every field bound to that text.
-//!
-//! - **What a mark is** ([`RemoteCursor`]): the session it belongs to, who it is (a person's or
-//!   an Organ's name; none: another window of this user, "Local editor"), and its selection's two
-//!   ends as bytes of the text — the caret is the focus.
-//! - **Where they come from**: the Program's adapter gives the whole list of a text whenever the
-//!   backend says it changed, or the text moved under it (`Body::RemoteCursors`, applied by
-//!   [`World::set_remote_cursors`]); an empty list clears it. The
-//!   backend keeps at most 256 cursors a Record and lets one go 20 s after its session last
-//!   moved it (`engine::presence`); a list longer than [`MAX_CURSORS`] is cut here too.
-//! - **Between two lists** a mark follows this side's edits ([`RemoteCursors::splice`]): text
-//!   typed before it moves it, text removed around it brings it to where the removal began.
-//! - **What is drawn** (`encode`, the editable row): under the glyphs the selection in the
-//!   session's colour, lightly, and its caret, 1.5 px wide; a field shows the marks whether or
-//!   not it has the keyboard. Colours are six fixed hues chosen by the session's name
-//!   ([`colour_of`]), so a collaborator keeps a colour in every text. The name is not drawn: it
-//!   is what [`World::remote_cursors_of`] gives a component that lists who is here.
-
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
@@ -24,11 +5,8 @@ use rustc_hash::FxHashMap;
 use crate::bus::{FieldId, RecordId};
 use crate::world::{FieldBinding, World};
 
-/// The most cursors one text shows.
 pub const MAX_CURSORS: usize = 256;
 
-/// The hues a session's marks are drawn in (straight sRGB; the caret opaque, the selection at
-/// [`SELECTION_ALPHA`]).
 const HUES: [[u8; 3]; 6] = [
     [226, 122, 44],
     [58, 158, 92],
@@ -39,21 +17,15 @@ const HUES: [[u8; 3]; 6] = [
 ];
 const SELECTION_ALPHA: u8 = 70;
 
-/// A remote editor's mark in a text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteCursor {
-    /// The editing session: one mark a session in a text.
     pub session: Arc<str>,
-    /// The person's or the Organ's name; empty for another window of this user.
     pub name: Arc<str>,
-    /// The other end of the selection, as a byte of the text.
     pub anchor: u32,
-    /// The caret, as a byte of the text.
     pub focus: u32,
 }
 
 impl RemoteCursor {
-    /// What it is called where its owner is named.
     pub fn label(&self) -> &str {
         if self.name.is_empty() {
             "Local editor"
@@ -63,7 +35,6 @@ impl RemoteCursor {
     }
 }
 
-/// The caret's and the selection's colours of a session's marks.
 pub fn colour_of(session: &str) -> (u32, u32) {
     let hash = session.bytes().fold(0x811c_9dc5u32, |h, b| {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
@@ -75,9 +46,6 @@ pub fn colour_of(session: &str) -> (u32, u32) {
     )
 }
 
-/// What a field draws of `marks`, in its content coordinates, over its paragraphs `first..=last`
-/// that are laid out: rectangles as x, y, width, height with their colour — every selection
-/// first, then every caret, so no selection covers a caret.
 pub(crate) fn drawn(
     marks: &[RemoteCursor],
     area: &mut crate::text::area::Area,
@@ -106,7 +74,6 @@ pub(crate) fn drawn(
     ranges
 }
 
-/// Where a position of the text stands after `delete` bytes at `at` became `inserted` bytes.
 fn moved(pos: u32, at: usize, delete: usize, inserted: usize) -> u32 {
     let p = pos as usize;
     let to = if p <= at {
@@ -119,15 +86,12 @@ fn moved(pos: u32, at: usize, delete: usize, inserted: usize) -> u32 {
     to.min(u32::MAX as usize) as u32
 }
 
-/// The remote marks of every text that has some.
 #[derive(Debug, Default)]
 pub struct RemoteCursors {
     texts: FxHashMap<(RecordId, FieldId), Vec<RemoteCursor>>,
 }
 
 impl RemoteCursors {
-    /// The marks of a text become `cursors`: one a session (the last given), at most
-    /// [`MAX_CURSORS`]. Whether anything changed.
     pub fn set(&mut self, record: RecordId, field: FieldId, cursors: Vec<RemoteCursor>) -> bool {
         let mut kept: Vec<RemoteCursor> = Vec::with_capacity(cursors.len().min(MAX_CURSORS));
         for cursor in cursors {
@@ -153,13 +117,10 @@ impl RemoteCursors {
         true
     }
 
-    /// The marks of a text.
     pub fn of(&self, record: RecordId, field: FieldId) -> &[RemoteCursor] {
         self.texts.get(&(record, field)).map_or(&[], Vec::as_slice)
     }
 
-    /// The marks of a text follow an edit made here: `delete` bytes at `at` became `inserted`
-    /// bytes. Whether any moved.
     pub fn splice(
         &mut self,
         record: RecordId,
@@ -190,8 +151,6 @@ impl RemoteCursors {
 }
 
 impl World {
-    /// The remote marks of the text of `field` of `record` are `cursors` now (the whole list; an
-    /// empty one clears them). Every field that shows the text is painted again when they changed.
     pub fn set_remote_cursors(
         &mut self,
         record: RecordId,
@@ -203,12 +162,10 @@ impl World {
         }
     }
 
-    /// The remote marks of a text, for a component that names who edits it.
     pub fn remote_cursors_of(&self, record: RecordId, field: FieldId) -> &[RemoteCursor] {
         self.remote_cursors.of(record, field)
     }
 
-    /// An edit made here moved the text under its remote marks.
     pub(crate) fn remote_cursors_follow(
         &mut self,
         record: RecordId,
@@ -225,7 +182,6 @@ impl World {
         }
     }
 
-    /// Paints again the chunks of the fields bound to the text of `field` of `record`.
     fn repaint_text(&mut self, record: RecordId, field: FieldId) {
         let bound = FieldBinding::Cell { record, field };
         let chunks: Vec<_> = self

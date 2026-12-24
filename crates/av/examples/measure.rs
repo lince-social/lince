@@ -1,19 +1,3 @@
-//! Measures what a source costs while it plays (slice 1): the media thread's CPU per frame, the
-//! external decoder's CPU, the memory held, and the frames passed over, with the Stage's side
-//! played by `exchange::double::Screen` at 60 frames a second in real time.
-//!
-//! ```text
-//! cargo run -p lince-av --profile fast --features measure --example measure
-//! ```
-//!
-//! Media is made here: GIFs by the `gif` encoder, videos by the dev shell's `ffmpeg` from its
-//! test pattern, into the directory given as the first argument (default: the system's
-//! temporary directory). Nothing is played through an audio device and no network is used.
-//!
-//! The screen copies each frame's damaged rectangle into plain memory on this thread, which the
-//! Stage does on the GPU; that cost is this thread's and is not counted. A media thread's CPU is
-//! read from `/proc/self/task/<tid>/schedstat`, a decoder's from `/proc/<pid>/schedstat`.
-
 use lince_av::exchange::double::Screen;
 use lince_av::{Event, Media, Options, Player, State};
 use lince_wire::time::now_ns;
@@ -22,10 +6,8 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// The display's period: 60 Hz.
 const PERIOD_NS: u64 = 16_666_667;
 
-/// Nanoseconds a task has run (`schedstat`'s first field).
 fn run_ns(path: &Path) -> Option<u64> {
     std::fs::read_to_string(path)
         .ok()?
@@ -35,7 +17,6 @@ fn run_ns(path: &Path) -> Option<u64> {
         .ok()
 }
 
-/// The CPU time of this process's threads whose name starts with `prefix`.
 fn thread_cpu_ns(prefix: &str) -> u64 {
     let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
         return 0;
@@ -49,7 +30,6 @@ fn thread_cpu_ns(prefix: &str) -> u64 {
         .sum()
 }
 
-/// This process's children named `name`: (pid, CPU ns, resident KiB).
 fn children(name: &str) -> Vec<(u32, u64, u64)> {
     let me = std::process::id();
     let Ok(entries) = std::fs::read_dir("/proc") else {
@@ -87,9 +67,6 @@ fn children(name: &str) -> Vec<(u32, u64, u64)> {
         .collect()
 }
 
-/// A GIF of `frames` frames of `size`, `delay_cs` hundredths of a second each. `whole`: every
-/// frame replaces the picture with bands that move (what a recorded clip does); otherwise the
-/// first frame is whole and the others change a 64 × 64 square (what a small animation does).
 fn make_gif(path: &Path, size: [u16; 2], frames: u16, delay_cs: u16, whole: bool) {
     let palette: Vec<u8> = (0..=255u8)
         .flat_map(|i| [i, i.wrapping_mul(3), 255 - i])
@@ -127,7 +104,6 @@ fn make_gif(path: &Path, size: [u16; 2], frames: u16, delay_cs: u16, whole: bool
     }
 }
 
-/// A video of `seconds` s of FFmpeg's test pattern at `size` and `rate`, as H.264 with a tone.
 fn make_video(path: &Path, size: [u32; 2], rate: u32, seconds: u32) {
     let ffmpeg = lince_av::process::tool("ffmpeg").expect("ffmpeg in the development shell");
     let status = Command::new(ffmpeg)
@@ -166,18 +142,14 @@ struct Result {
     latched: u64,
     late: u64,
     published: u64,
-    /// The media thread's CPU over the run.
     thread_ns: u64,
-    /// The decoder process's CPU over the run and its resident memory at the end.
     decoder_ns: u64,
     decoder_rss_kib: u64,
     frame_bytes: usize,
-    /// Presented frames at which a new picture was shown later than a period after its time.
     behind: u64,
     turns: u64,
 }
 
-/// Plays `media` for `seconds` in real time against a screen presenting at 60 Hz.
 fn play(name: &str, media: Media, options: Options, seconds: f64, thread: &str) -> Result {
     let events: Arc<Mutex<Vec<Event>>> = Arc::default();
     let sink = events.clone();
@@ -247,7 +219,6 @@ fn play(name: &str, media: Media, options: Options, seconds: f64, thread: &str) 
     result
 }
 
-/// A hidden source: how many turns its thread takes and how much CPU it uses over `seconds`.
 fn hidden(name: &str, media: Media, seconds: f64, thread: &str) -> (u64, u64) {
     let (mut player, source) =
         Player::open(media, Options::default(), Box::new(|_| {})).expect("a media thread");

@@ -1,5 +1,3 @@
-//! Journey evidence and per-segment Transport reservations.
-
 use std::fmt::Display;
 
 use crate::StoreError;

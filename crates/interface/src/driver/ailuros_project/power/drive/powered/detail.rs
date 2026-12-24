@@ -1,6 +1,3 @@
-//! Two independent choices of thermal detail. The detailed electrical
-//! group and motion stop interlock stay connected throughout; camera
-//! visibility is a local presentation choice, never an input to this job.
 use super::*;
 use crate::driver::ailuros_project::part::loads::winding;
 use lince_ailuros_project::fidelity::{Answer, History, Interface, Port};

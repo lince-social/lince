@@ -1,9 +1,3 @@
-//! The time and habit components (`lince-life`) in the program (P-69's seam, as `boards`):
-//! installed once in Content with the time-zone database, the Time Castle added from the store and
-//! saved with its settings and its stopwatch (TC94), the Record view's work timer hosted.
-//!
-//! Life has no default elements; its seeding only marks a workspace as seen.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -23,21 +17,14 @@ use nucleus::schedule::Tz;
 
 use crate::saving::Settings;
 
-/// The Time Castle's spoken titles: the Program's speech.
 mod cues;
-/// The editor of a clock's schedule source.
 pub mod source;
 
-/// The saved scene's kind of a Time Castle (`Content::Native`).
 pub const TIME_CASTLE: &str = "life.time-castle";
-/// The saved scene's kind of a Karma Castle (K1).
 pub const KARMA: &str = "life.karma";
-/// The saved scene's kind of a Frequency Castle (F1).
 pub const FREQUENCY: &str = "life.frequency";
-/// The workspace setting that says Life has seen it (it has no default elements).
 pub const SEEDED: &str = "life.seeded";
 
-/// The Time Castle's settings (TC94).
 pub mod key {
     pub const MODE: &str = "castle.mode";
     pub const CURSOR: &str = "castle.cursor";
@@ -53,12 +40,8 @@ pub mod key {
     pub const VOLUME: &str = "castle.volume";
     pub const VOICE: &str = "castle.voice";
     pub const TIMER_REF: &str = "castle.timer.reference";
-    /// The standalone intervals, as JSON (`[{"id","start","end"}]`, at most 65,536 bytes, TC99).
     pub const TIMER_LOGS: &str = "castle.timer.logs";
-    /// A Karma Castle's filter (K26).
     pub const KARMA_FILTER: &str = "karma.filter";
-    /// A Karma Castle's Simulation form (K135): its six texts, each saved only while it differs
-    /// from a new castle's.
     pub const KARMA_SIM: [&str; 6] = [
         "karma.sim.span",
         "karma.sim.evaluations",
@@ -67,24 +50,15 @@ pub mod key {
         "karma.sim.inputs",
         "karma.sim.saved-checks",
     ];
-    /// The checks and limits a Karma Castle copied from a Simulation Castle (K95), as JSON.
     pub const KARMA_SIM_COPIED: &str = "karma.sim.copied";
-    /// A Karma Castle's unsaved rules (K135), as JSON: `{"new": [text; 5] or null, "edits":
-    /// [{"rule" (the rule's Record id, text), "revision", "texts": [text; 5]}]}`; absent while
-    /// there are none.
     pub const KARMA_DRAFTS: &str = "karma.drafts";
-    /// A Karma Castle's open schedule editor (K135), as its draft's JSON.
     pub const KARMA_SCHEDULE: &str = "karma.schedule";
-    /// A Frequency Castle's filter and its open draft, as JSON (F56).
     pub const FREQUENCY_FILTER: &str = "frequency.filter";
     pub const FREQUENCY_DRAFT: &str = "frequency.draft";
 }
 
-/// The longest standalone log kept (TC99).
 const MAX_TIMER_BYTES: usize = 65_536;
-/// The largest copied checks and limits kept (K136).
 const MAX_COPIED_BYTES: usize = 1 << 20;
-/// The largest schedule draft kept (K136: its texts are at most 256, 255 and 16,384 bytes each).
 const MAX_SCHEDULE_BYTES: usize = 65_536;
 
 pub fn is_kind(kind: &str) -> bool {
@@ -95,7 +69,6 @@ pub fn is_default(_kind: &str) -> bool {
     false
 }
 
-/// Life has no default elements: the marker alone.
 pub fn seed_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     vec![SceneOp::Setting {
         pid: workspace,
@@ -104,7 +77,6 @@ pub fn seed_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     }]
 }
 
-/// A new Time Castle starts with the defaults and the device's zone (TC97).
 pub fn starting_settings(kind: &str) -> Settings {
     if kind != TIME_CASTLE {
         return Vec::new();
@@ -117,20 +89,14 @@ pub fn starting_settings(kind: &str) -> Settings {
     )]
 }
 
-/// What a Karma Castle another component asked for starts with (K132, K133): never saved.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opening {
-    /// The rule whose condition opens for editing once it arrives.
     pub focus_rule: Option<u64>,
-    /// A prepared new rule.
     pub draft: Option<[Arc<str>; 5]>,
 }
 
-/// What the program keeps of Life in Content (`World::ext`).
 pub struct Installed {
     pub life: Life,
-    /// What the next Karma Castle declared starts with: set by the event that asks for one, taken
-    /// when its item is declared.
     opening: std::cell::RefCell<Option<Opening>>,
 }
 
@@ -140,8 +106,6 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs Life in Content with the time-zone database. The field catalogue must name
-/// `lince_life::FIELDS` already (`fields::FIELDS` does).
 pub fn install(w: &mut World) -> Rc<Installed> {
     let life = Life::install(w);
     life.set_zones(Rc::new(ZonesDb));
@@ -214,7 +178,6 @@ pub fn install(w: &mut World) -> Rc<Installed> {
     installed
 }
 
-/// Adds a Karma Castle at the centre of the view, filtered on `search`, starting with `opening`.
 fn add_karma(w: &mut World, search: &str, opening: Opening) {
     if let Some(l) = w.ext::<Installed>() {
         *l.opening.borrow_mut() = Some(opening);
@@ -244,8 +207,6 @@ fn add_karma(w: &mut World, search: &str, opening: Opening) {
     );
 }
 
-/// Declare this exact, already placed Castle with the originating rule focused.
-/// Other Karma placements may have their own outstanding open requests.
 pub(crate) fn declare_rule(
     w: &mut World,
     item: lince_wire::ItemId,
@@ -289,8 +250,6 @@ fn flag(settings: &[(Text, Value)], key: &str, default: bool) -> bool {
     }
 }
 
-/// A Time Castle's definition from its saved settings; a setting that does not read comes back as a
-/// new clock's (TC95–TC97).
 pub fn castle_def(settings: &[(Text, Value)], sub: SubId, timer_sub: SubId) -> CastleDef {
     let zone = text(settings, key::ZONE)
         .filter(|z| z.len() <= 64 && z.parse::<Tz>().is_ok())
@@ -357,7 +316,6 @@ pub fn castle_def(settings: &[(Text, Value)], sub: SubId, timer_sub: SubId) -> C
     d
 }
 
-/// The settings that save a Time Castle (TC94).
 pub fn castle_settings(d: &CastleDef) -> Settings {
     let t = |k: &str, v: &str| (Text::from(k), Value::Text(Text::from(v)));
     let logs: Vec<serde_json::Value> = d.timer.logs.iter().map(|i: &Interval| serde_json::json!({ "id": &*i.id, "start": &*i.start, "end": i.end.as_deref() })).collect();
@@ -415,7 +373,6 @@ pub fn castle_settings(d: &CastleDef) -> Settings {
     s
 }
 
-/// A Karma Castle's settings as the saved scene holds them (K26, K135).
 pub fn karma_settings(d: &KarmaDef) -> Settings {
     let mut s = vec![(Text::from(key::KARMA_FILTER), Value::Text(d.filter.clone()))];
     for (i, k) in key::KARMA_SIM.iter().enumerate() {
@@ -453,8 +410,6 @@ pub fn karma_settings(d: &KarmaDef) -> Settings {
     s
 }
 
-/// A rule's five texts from saved JSON, when each is within its limit (K136: name and slug 256
-/// bytes, fields 16,384).
 fn rule_texts(v: &serde_json::Value) -> Option<[Arc<str>; 5]> {
     let list = v.as_array().filter(|l| l.len() == 5)?;
     let mut out: [Arc<str>; 5] = Default::default();
@@ -474,8 +429,6 @@ fn rule_texts(v: &serde_json::Value) -> Option<[Arc<str>; 5]> {
     Some(out)
 }
 
-/// The unsaved rules a castle saved (K135); anything unreadable or over its limit is left out
-/// (K136 changed: the castle comes back without it, never skipped whole).
 fn saved_drafts(text: &str) -> SavedDrafts {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
         return SavedDrafts::default();
@@ -500,8 +453,6 @@ fn saved_drafts(text: &str) -> SavedDrafts {
     }
 }
 
-/// A Karma Castle from its saved settings: anything unreadable or over its limit is a new
-/// castle's (K26: a filter over 256 characters comes back empty; K136).
 pub fn karma_def(settings: &[(Text, Value)], sub: SubId) -> KarmaDef {
     let filter = text(settings, key::KARMA_FILTER)
         .filter(|f| f.chars().count() <= lince_life::karma::MAX_FILTER_CHARS)
@@ -539,7 +490,6 @@ pub fn karma_def(settings: &[(Text, Value)], sub: SubId) -> KarmaDef {
     }
 }
 
-/// A Frequency Castle's settings as the saved scene holds them (F56).
 pub fn frequency_settings(d: &lince_life::frequency::FrequencyDef) -> Settings {
     let mut s = vec![(
         Text::from(key::FREQUENCY_FILTER),
@@ -551,8 +501,6 @@ pub fn frequency_settings(d: &lince_life::frequency::FrequencyDef) -> Settings {
     s
 }
 
-/// A Frequency Castle from its saved settings (F57 changed: a filter or a draft over its limit
-/// comes back as a new castle's, the castle is never skipped).
 pub fn frequency_def(
     settings: &[(Text, Value)],
     sub: SubId,
@@ -574,8 +522,6 @@ pub fn frequency_def(
     }
 }
 
-/// Declares item `item` of a Life kind, the placement `pid` with `settings`: its builder from its
-/// settings, its settings watched for saving; false for another kind (or before Life is installed).
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -648,7 +594,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: what Life kept for them goes (TC101).
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(l) = w.ext::<Installed>() else {
         return;
@@ -658,7 +603,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// The device's IANA zone: `TZ`, else where `/etc/localtime` points inside a zoneinfo directory.
 pub fn device_zone() -> Option<String> {
     let known = |z: &str| (!z.is_empty() && z.parse::<Tz>().is_ok()).then(|| z.to_string());
     if let Ok(tz) = std::env::var("TZ")
@@ -672,7 +616,6 @@ pub fn device_zone() -> Option<String> {
     known(zone)
 }
 
-/// The time-zone database the components read civil time through (the backend's `chrono-tz`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ZonesDb;
 

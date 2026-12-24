@@ -1,6 +1,3 @@
-//! Scrubbing a local result only swaps immutable views. Building geometry, walking
-//! a ledger and choosing representative samples all happen on the coordinator.
-//! No callback here can advance a solver, spend stock or publish an edit.
 use super::super::spatial_sample::{Scene, cube, shade};
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -1243,8 +1240,6 @@ fn water(trials: &[scenarios::Tank]) -> Option<Timeline> {
     })
 }
 
-/// The completed site and local room share the same installation. Convert
-/// site coordinates back to the template axes once per captured furnishing.
 fn household(study: &site::Study, h: &scenarios::Household) -> Option<Timeline> {
     let plan = h.site.alternatives.get(h.index)?;
     let mut timeline = hillside(study, plan)?;
@@ -1437,8 +1432,6 @@ mod tests {
     }
 }
 
-/// Same sample times, projection and scale on both sides. Keep every solver
-/// and inference step out of the rendering callbacks.
 pub(super) fn comparison(
     problem: &lince_laboratory::geist::control::trial::Problem,
     comparison: &lince_laboratory::geist::control::trial::Comparison,
@@ -1510,8 +1503,6 @@ pub(super) fn comparison(
     })
 }
 
-/// A common range keeps the training and held-out curves comparable. The
-/// labelled slider exposes the actual recorded numbers for accessible use.
 pub(super) fn learning_history(
     session: &lince_laboratory::geist::control::project::Session,
 ) -> Option<Timeline> {

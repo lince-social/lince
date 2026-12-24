@@ -1,5 +1,3 @@
-//! Probabilities and confidence in exact parts per billion.
-
 use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};

@@ -1,54 +1,3 @@
-//! Containers of authored placements (the product's `layout/engine.rs`: a Sand that lays out the
-//! canvas items inside it; DECISIONS.md DS-123; rules: `lince_wire::container`).
-//!
-//! An element may be put *inside* another ([`Stage::set_layout_parent`]), and every element in
-//! such a tree has rules ([`Stage::set_layout_rules`]; the default: a fixed box that keeps its
-//! members where they are). The Stage then decides the members' boxes:
-//!
-//! - **Flow.** Free: a member stays where the user put it inside the container, at least the
-//!   padding from its top-left. Row, Column: one after the other, the gap between. Grid: row by
-//!   row in `columns` columns, each column as wide as its widest member and each row as tall as
-//!   its tallest.
-//! - **Size, per axis.** Fixed: the element's own box. Fit: a container is as large as its
-//!   members with the padding round them; any other element takes the size its content reports
-//!   (`ItemUpdate::natural`). Fill: the room the container leaves — an equal share along a row
-//!   or a column, the whole across it, a cell of a grid, what is left to the right and below in
-//!   a free one. Always inside the axis's minimum and maximum.
-//! - **Nesting**, [`MAX_DEPTH`] deep: a container inside a container is laid out as a member and
-//!   lays out its own; the whole tree is solved together, inside out and back.
-//!
-//! **When it runs.** Only when something changed: rules or membership, an element of the tree
-//! dropped or resized by the user (`owner_moved`), a member's content reporting a new size. The
-//! solver ([`solve`]) is arithmetic over the tree's boxes; placing writes one root per member
-//! that moved. While a container is dragged its members ride with it ([`Stage::layout_ride`]:
-//! their offsets added to its corner, no solving). Nothing runs at rest.
-//!
-//! **Order.** Members flow in the order they were put in; dropping a member inside a row, a
-//! column or a grid puts it where it was dropped (before the first member whose centre lies
-//! past its own). The Stage saves nothing of this: the rules and the membership are the
-//! Program's to keep (a setting of each placement).
-//!
-//! **Overflow** (DS-134), per axis. Visible: members show past the container's box.
-//! - **Scroll:** the container keeps an offset ([`Layouts`]' `scroll`), taken from every
-//!   member's place when it is placed, inside what the members' extent leaves ([`scroll_max`],
-//!   found at each solve). The wheel over the container or over a member that takes none moves
-//!   it ([`Stage::layout_scroll_by`], [`Stage::layout_wheel_in`]): the members are carried to
-//!   their new places as when the container is dragged, with no solving. Placement work only.
-//!   The offset is not saved: a container starts unscrolled.
-//! - **Clip** (and the cut of Scroll): every element inside a container that clips or scrolls
-//!   on an axis is cut by that container's box on that axis — by all such boxes above it,
-//!   which is one rectangle ([`clip_rect`], in the element's own space) in a clip record of
-//!   the Stage's own that the element's root names ([`Stage::layout_clips`]). The records
-//!   change at a solve and at a scroll, never while a container is dragged (the members ride
-//!   with it, so their cuts stay where they are in their own space). A member under the
-//!   pointer is lifted out of its cut until it is dropped; a cut member is hit only where it
-//!   shows ([`Stage::layout_shows`]). **This is the root-level clip of `prim.wgsl`, which no
-//!   frame has drawn with: it runs only behind `lince_wire::unvalidated`
-//!   (`path::PLACEMENT_CLIP`). With the gate off no record is written and no root names one:
-//!   members show whole, scrolled or not.** An element standing turned is never cut.
-//!
-//! Program windows are not members.
-
 mod rows;
 
 use std::collections::HashMap;
@@ -59,21 +8,14 @@ use crate::stage::Stage;
 use lince_wire::ItemId;
 use lince_wire::container::{Flow, LayoutRules, MAX_DEPTH, Overflow, Sizing};
 
-/// One element of a layout tree, for [`solve`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub rules: LayoutRules,
     pub parent: Option<usize>,
-    /// In flow order.
     pub children: Vec<usize>,
-    /// Its own box now (what Fixed keeps).
     pub own: [f32; 2],
-    /// What its content asks for (a member that is no container; what Fit takes).
     pub natural: [f32; 2],
-    /// Its top-left in its container, from the container's top-left: read for a free flow,
-    /// written by every flow.
     pub offset: [f32; 2],
-    /// Solved.
     pub size: [f32; 2],
 }
 
@@ -91,8 +33,6 @@ impl Node {
     }
 }
 
-/// Places `index`'s children by its flow, at their solved sizes; returns the extent they take
-/// with the padding round them.
 fn arrange(nodes: &mut [Node], index: usize) -> [f32; 2] {
     let rules = nodes[index].rules;
     let count = nodes[index].children.len();
@@ -147,9 +87,6 @@ fn arrange(nodes: &mut [Node], index: usize) -> [f32; 2] {
     [extent[0].max(2.0 * pad), extent[1].max(2.0 * pad)]
 }
 
-/// Solves a layout tree: every node's `size`, and every member's `offset` in its container.
-/// `order` lists the tree with each container before its members, the root first. The root's
-/// Fill is its own box (nothing contains it).
 pub fn solve(nodes: &mut [Node], order: &[usize]) {
     for &i in order.iter().rev() {
         let content = if nodes[i].children.is_empty() {
@@ -238,8 +175,6 @@ pub fn solve(nodes: &mut [Node], order: &[usize]) {
     }
 }
 
-/// The extent `index`'s members take where they are placed now, with the padding round them
-/// (what [`arrange`] returns, with nothing placed again).
 pub fn extent_of(nodes: &[Node], index: usize) -> [f32; 2] {
     let pad = nodes[index].rules.padding;
     let mut extent = [2.0 * pad, 2.0 * pad];
@@ -251,9 +186,6 @@ pub fn extent_of(nodes: &[Node], index: usize) -> [f32; 2] {
     extent
 }
 
-/// How far a container's members can be scrolled on each axis, px: what their extent (with the
-/// padding round them) has past the container's own size, on the axes whose overflow is Scroll;
-/// 0 on the others.
 pub fn scroll_max(rules: &LayoutRules, size: [f32; 2], extent: [f32; 2]) -> [f32; 2] {
     let axis = |a: usize| {
         if rules.overflow[a] == Overflow::Scroll && extent[a].is_finite() && size[a].is_finite() {
@@ -265,7 +197,6 @@ pub fn scroll_max(rules: &LayoutRules, size: [f32; 2], extent: [f32; 2]) -> [f32
     [axis(0), axis(1)]
 }
 
-/// A scroll offset moved by `delta` inside `0..=max`, per axis.
 pub fn scrolled(at: [f32; 2], delta: [f32; 2], max: [f32; 2]) -> [f32; 2] {
     let axis = |a: usize| {
         let to = at[a] + delta[a];
@@ -278,15 +209,8 @@ pub fn scrolled(at: [f32; 2], delta: [f32; 2], max: [f32; 2]) -> [f32; 2] {
     [axis(0), axis(1)]
 }
 
-/// How far past an element's own box its clip reaches on an axis nothing cuts, px of the element:
-/// more than any size a rule may name ([`lince_wire::container::LIMIT`]), and small enough for the
-/// rectangle's centre to stay exact to a sixteenth of a px in `f32`.
 pub const CLIP_FREE: f64 = 1.0e6;
 
-/// The placement-level clip of an element, in its own space (its top-left the origin, its own
-/// px): `[x, y, w, h]`. `cut` is the world interval that cuts it on each axis (`None`: nothing
-/// cuts it there); `tl` is the element's top-left in the world, `size` its box, `scale` its
-/// scale. `None` when nothing cuts it on either axis, or a number is not finite: no clip.
 pub fn clip_rect(
     cut: [Option<[f64; 2]>; 2],
     tl: [f64; 2],
@@ -316,9 +240,6 @@ pub fn clip_rect(
     Some(rect)
 }
 
-/// What cuts the members of a container whose box is the world interval `own` on each axis and
-/// whose rules are `rules`, itself cut by `above`: on an axis the container clips or scrolls,
-/// its own interval met with what cuts it; on the others, what cuts it.
 pub fn cut_below(
     above: [Option<[f64; 2]>; 2],
     own: [[f64; 2]; 2],
@@ -341,33 +262,19 @@ pub fn cut_below(
     cut
 }
 
-/// The layouts the Stage holds.
 #[derive(Debug, Default)]
 pub(crate) struct Layouts {
     rules: HashMap<ItemId, LayoutRules>,
-    /// Member → container.
     parent: HashMap<ItemId, ItemId>,
-    /// Container → members, in flow order.
     members: HashMap<ItemId, Vec<ItemId>>,
-    /// Each member's top-left in its container as last placed, px of the container, before the
-    /// container's scroll is taken from it.
     offset: HashMap<ItemId, [f32; 2]>,
-    /// Container → how far its members are scrolled, px of the container (absent: not at all).
     scroll: HashMap<ItemId, [f32; 2]>,
-    /// Container → how far they can be, from its last solve (absent: it does not scroll).
     scroll_max: HashMap<ItemId, [f32; 2]>,
-    /// Element → the clip record its root names (the gated placement clip; empty with the gate
-    /// off).
     clips: HashMap<ItemId, u32>,
-    /// The member under the pointer: not cut by what is above it until it is dropped.
     lifted: Option<ItemId>,
-    /// A solve is placing members: what their moves report is not a change.
     placing: bool,
-    /// Trees solved so far.
     pub solved: u64,
-    /// Scroll steps that moved a container's members.
     pub scrolls: u64,
-    /// Clip records written (the gated placement clip).
     pub clip_writes: u64,
 }
 
@@ -376,12 +283,10 @@ impl Layouts {
         self.parent.contains_key(&item) || self.members.contains_key(&item)
     }
 
-    /// How far `container`'s members are scrolled.
     fn scroll_of(&self, container: ItemId) -> [f32; 2] {
         self.scroll.get(&container).copied().unwrap_or([0.0, 0.0])
     }
 
-    /// The nearest container from `item` outward (itself first) that scrolls its members.
     fn scroller_of(&self, item: ItemId) -> Option<ItemId> {
         if self.scroll_max.is_empty() {
             return None;
@@ -396,8 +301,6 @@ impl Layouts {
         None
     }
 
-    /// The outermost container `item` is inside (itself when nothing contains it), and how deep
-    /// `item` lies in it.
     fn root_of(&self, item: ItemId) -> (ItemId, usize) {
         let (mut at, mut depth) = (item, 0);
         while let Some(&p) = self.parent.get(&at) {
@@ -410,7 +313,6 @@ impl Layouts {
         (at, depth)
     }
 
-    /// How deep the tree under `item` goes (0: no members).
     fn height(&self, item: ItemId, guard: usize) -> usize {
         if guard > MAX_DEPTH {
             return guard;
@@ -440,7 +342,6 @@ impl Layouts {
 }
 
 impl<H: Host> Stage<H> {
-    /// An element's top-left corner (world units), its box (its own px) and its scale.
     fn layout_frame(&self, item: ItemId) -> Option<([f64; 2], [f32; 2], f64)> {
         let row = self.item_row(item)?;
         let p = self.shell.placements.resolved[row as usize];
@@ -456,8 +357,6 @@ impl<H: Host> Stage<H> {
         ))
     }
 
-    /// `item`'s layout rules (`None`: the default — a fixed box whose members stay where they
-    /// are). The tree it belongs to is solved again. Rules that are not valid are not taken.
     pub fn set_layout_rules(&mut self, item: ItemId, rules: Option<LayoutRules>) {
         let l = &mut self.shell.layouts;
         let changed = match rules {
@@ -473,10 +372,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Puts `item` inside `container` (`None`: takes it out). It keeps where it is, as its place
-    /// in a free container; in a row, a column or a grid it goes last. Refused — the reason
-    /// comes back — when the two are not both elements of one workspace, when it would put an
-    /// element inside itself, or nest deeper than [`MAX_DEPTH`].
     pub fn set_layout_parent(
         &mut self,
         item: ItemId,
@@ -539,8 +434,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// `item`'s rules as the Stage holds them, the container it is inside, and its members in
-    /// flow order.
     pub fn layout_of(&self, item: ItemId) -> (Option<LayoutRules>, Option<ItemId>, Vec<ItemId>) {
         let l = &self.shell.layouts;
         (
@@ -550,9 +443,6 @@ impl<H: Host> Stage<H> {
         )
     }
 
-    /// The element `item` could be put inside: the topmost other element of its workspace whose
-    /// box holds `item`'s centre and that is not inside `item` itself. Hidden and removed
-    /// elements, program windows and elements pinned to the screen are passed over.
     pub fn layout_under(&self, item: ItemId) -> Option<ItemId> {
         use crate::shell::placements::{ContentRef, pl_flags};
         let row = self.item_row(item)?;
@@ -595,12 +485,10 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// Whether `item` is a container with members, or a member.
     pub(crate) fn in_layout(&self, item: ItemId) -> bool {
         self.shell.layouts.concerns(item)
     }
 
-    /// `item` went (removed for good): it is in no layout any more, and its members are free.
     pub(crate) fn layout_forget(&mut self, item: ItemId) {
         if !self.shell.layouts.concerns(item) && !self.shell.layouts.rules.contains_key(&item) {
             return;
@@ -627,9 +515,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The user dropped or resized `item` (or an undo put it back): a member takes the place it
-    /// was dropped at — its offset in a free container, its turn in a flow — and its tree is
-    /// solved again.
     pub(crate) fn layout_moved(&mut self, item: ItemId) {
         if self.shell.layouts.placing
             || !self.shell.layouts.concerns(item)
@@ -697,8 +582,6 @@ impl<H: Host> Stage<H> {
         self.layout_solve(item);
     }
 
-    /// `item` moves under the pointer: what is inside it goes with it (`layout_carry`). No
-    /// solving. Two map lookups for an element with no members and no cut.
     pub(crate) fn layout_ride(&mut self, item: ItemId) {
         if self.shell.layouts.placing {
             return;
@@ -710,8 +593,6 @@ impl<H: Host> Stage<H> {
         self.layout_carry(item);
     }
 
-    /// Carries what is inside `item` to where `item` is now: each member at its offset from its
-    /// container's corner, less what the container is scrolled by. No solving.
     pub(crate) fn layout_carry(&mut self, item: ItemId) {
         if self.shell.layouts.placing || !self.shell.layouts.members.contains_key(&item) {
             return;
@@ -758,7 +639,6 @@ impl<H: Host> Stage<H> {
         self.shell.layouts.placing = false;
     }
 
-    /// `item`'s content reported a new size: a member that fits its content may take it.
     pub(crate) fn layout_natural(&mut self, item: ItemId) {
         if self.shell.layouts.placing || !self.shell.layouts.parent.contains_key(&item) {
             return;
@@ -774,9 +654,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Solves the tree `item` belongs to and places its members: each takes its solved size
-    /// (an element is told with a `Configure`, as for any resize) and its place from its
-    /// container's top-left; a root that fits its members is resized from its top-left corner.
     pub(crate) fn layout_solve(&mut self, item: ItemId) {
         if self.shell.layouts.placing {
             return;
@@ -916,25 +793,19 @@ impl<H: Host> Stage<H> {
         self.layout_clips(root);
     }
 
-    /// Trees solved, scroll steps that moved members, and clip records written, so far.
     pub fn layout_counts(&self) -> (u64, u64, u64) {
         let l = &self.shell.layouts;
         (l.solved, l.scrolls, l.clip_writes)
     }
 
-    /// Whether any container scrolls its members: the wheel's test before it looks further.
     pub(crate) fn layout_has_scrollers(&self) -> bool {
         !self.shell.layouts.scroll_max.is_empty()
     }
 
-    /// Whether the wheel over `item` belongs to a container that scrolls its members: `item`
-    /// itself or one it is inside.
     pub(crate) fn layout_scrolls(&self, item: ItemId) -> bool {
         self.shell.layouts.scroller_of(item).is_some()
     }
 
-    /// How far `container`'s members are scrolled and how far they can be, px of the container
-    /// (`None`: it does not scroll).
     pub fn layout_scroll(&self, container: ItemId) -> Option<([f32; 2], [f32; 2])> {
         let l = &self.shell.layouts;
         l.scroll_max
@@ -942,10 +813,6 @@ impl<H: Host> Stage<H> {
             .map(|&max| (l.scroll_of(container), max))
     }
 
-    /// A wheel step of `delta` px over `item`: from `item` outward, the nearest container that
-    /// scrolls its members and can still move by it takes the step (as scrollers inside an
-    /// element do). Its members are carried to their new places and, with the gated clip, cut
-    /// again. `true` when something moved; at every limit nothing does.
     pub(crate) fn layout_scroll_by(&mut self, item: ItemId, delta: [f32; 2]) -> bool {
         if self.shell.layouts.placing {
             return false;
@@ -978,10 +845,6 @@ impl<H: Host> Stage<H> {
         false
     }
 
-    /// A wheel step at world point `world` of view `view`, where no element took it (a
-    /// container's own box may let the pointer through): the topmost container there that
-    /// scrolls its members and that the view draws at Live takes it. `None` when no such
-    /// container is under the point (the wheel is the canvas's); `Some(moved)` otherwise.
     pub(crate) fn layout_wheel_in(
         &mut self,
         view: u32,
@@ -1018,8 +881,6 @@ impl<H: Host> Stage<H> {
         Some(self.layout_scroll_by(container, delta))
     }
 
-    /// Whether item-space point `local` of row `row` shows through the row's placement clip
-    /// (a row with none shows everywhere): a cut member is hit only where it shows.
     pub(crate) fn layout_shows(&self, row: crate::shell::placements::Row, local: [f32; 2]) -> bool {
         let slot = self
             .shell
@@ -1035,15 +896,6 @@ impl<H: Host> Stage<H> {
         local[0] >= r[0] && local[1] >= r[1] && local[0] <= r[0] + r[2] && local[1] <= r[1] + r[3]
     }
 
-    /// Writes the placement clip of every element of the tree `item` belongs to: each is cut,
-    /// on every axis, by the boxes of the containers above it that clip or scroll on that axis
-    /// ([`cut_below`], [`clip_rect`]); the member under the pointer and what nothing cuts have
-    /// no clip. One record and one root write per element whose cut changed; nothing for one
-    /// whose cut is what it was.
-    ///
-    /// **Gated** (`lince_wire::unvalidated`, `path::PLACEMENT_CLIP`): the root-level clip of
-    /// `prim.wgsl` has never been drawn with. With the gate off this returns at once, no record
-    /// exists and every root's clip slot stays 0.
     pub(crate) fn layout_clips(&mut self, item: ItemId) {
         if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PLACEMENT_CLIP) {
             return;
@@ -1090,9 +942,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Gives `item`'s placement the clip that `cut` leaves of it, or takes its clip away when
-    /// nothing cuts it (or it stands turned, or no clip slot is left: it shows whole). Called
-    /// only behind the gate ([`Stage::layout_clips`]).
     fn layout_clip_set(&mut self, item: ItemId, cut: [Option<[f64; 2]>; 2]) {
         let had = self.shell.layouts.clips.get(&item).copied();
         let Some(row) = self.item_row(item) else {

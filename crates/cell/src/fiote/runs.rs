@@ -1,17 +1,10 @@
-//! Runs keyed by thread and Fiote: several Fiotes reply in one thread, each with its own files,
-//! and a message sent while a Fiote is busy waits for it. When that reply ends, the Fiote
-//! answers everything that waited in one following reply.
-
 use super::*;
 
-/// The runs in progress, by thread and Fiote.
 pub(super) type Runs = HashMap<(String, String), Running>;
 
-/// The most messages that wait for one Fiote in one thread.
 const WAITING_LIMIT: usize = 64;
 
 pub(super) trait InThread {
-    /// Whether any Fiote is replying in `thread`.
     fn in_thread(&self, thread: &str) -> bool;
 }
 
@@ -21,7 +14,6 @@ impl InThread for Runs {
     }
 }
 
-/// The replies Fiote `fiote` writes now, by thread and Fiote.
 pub(super) fn replies_of(running: &Runs, fiote: &str) -> Vec<(String, String)> {
     running
         .iter()
@@ -30,31 +22,22 @@ pub(super) fn replies_of(running: &Runs, fiote: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// What a run answers.
 pub(super) enum Input {
-    /// A new message, saved by the run before its reply.
     Create,
-    /// Messages already in the thread, oldest first. The reply answers them together.
     Posted(Vec<String>),
 }
 
-/// A Fiote addressed by a message, with its configuration.
 pub(super) struct Target {
     pub(super) record: store::records::RecordRow,
     pub(super) config: Configuration,
 }
 
-/// Whom "automatic" asks to answer one message.
 pub(super) enum Automatic {
-    /// The Fiote the hierarchy picked, ready to answer.
     Picked(Target),
-    /// The Fiote it picked, which cannot answer, and why.
     Unable(String, String),
-    /// Why no Fiote could be picked.
     Nobody(String),
 }
 
-/// Messages waiting for a busy Fiote, or for a free run.
 pub(super) struct Waiting {
     pub(super) thread: String,
     pub(super) fiote: String,
@@ -62,13 +45,11 @@ pub(super) struct Waiting {
 }
 
 impl Host {
-    /// A run's file for one thread and one Fiote.
     pub(super) fn run_path(&self, prefix: &str, thread: &str, fiote: &str) -> PathBuf {
         self.directory
             .join(format!("{prefix}-{thread}-{fiote}.json"))
     }
 
-    /// Keeps `messages` for Fiote `fiote` in `thread` until it is free.
     pub(super) async fn wait_for(&self, thread: &str, fiote: &str, messages: Vec<String>) {
         let mut waiting = self.waiting.lock().await;
         if let Some(entry) = waiting
@@ -93,10 +74,6 @@ impl Host {
         self.changes.bump();
     }
 
-    /// Stops every reply in `thread` and clears what waited there. The Fiotes it stopped.
-    ///
-    /// The runs stay locked until what waited is cleared, so a run ending meanwhile cannot start
-    /// a waiting message.
     pub(super) async fn stop_thread(&self, thread: &str) -> Vec<String> {
         let running = self.running.lock().await;
         let mut stopped: Vec<String> = Vec::new();
@@ -121,8 +98,6 @@ impl Host {
         stopped
     }
 
-    /// Stops Fiote `fiote`'s reply in `thread` and clears what waited for it. Whether there
-    /// was anything to stop.
     pub(super) async fn stop_fiote(&self, thread: &str, fiote: &str) -> bool {
         let running = self.running.lock().await;
         let stopped = running
@@ -142,7 +117,6 @@ impl Host {
         stopped || cleared
     }
 
-    /// Starts what waited, as runs free up. Called when a run ends.
     pub(super) fn dispatch_waiting(
         &self,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
@@ -188,8 +162,6 @@ impl Host {
         Ok(())
     }
 
-    /// One reply from Fiote `waiting.fiote` to every message that waited for it. What another
-    /// Fiote wrote comes with its name.
     pub(super) async fn start_waiting(
         &self,
         running: &mut Runs,
@@ -242,8 +214,6 @@ impl Host {
         .map(|_| ())
     }
 
-    /// Saves, in place of a reply, why Fiote `fiote` could not answer `parent`: the thread shows
-    /// it as failed until the Fiote is asked again.
     pub(super) async fn failed_reply(
         &self,
         thread: &str,
@@ -291,9 +261,6 @@ impl Host {
         }
     }
 
-    /// Asks Fiote `fiote` again in `thread`: one run answering the message its last reply
-    /// answered and what people wrote after it, posted once. Repeated
-    /// requests while that reply is running or waiting coalesce.
     pub(super) async fn ask_again(&self, thread: &str, fiote: &str) -> Result<(), String> {
         self.engine
             .access_scope(true, async {
@@ -345,9 +312,6 @@ impl Host {
         Box::pin(self.start_waiting(&mut running, &next)).await
     }
 
-    /// What Fiote `author` is asked again in `thread`, oldest first: the message its latest reply
-    /// answered and what people (not Fiotes) wrote after it. With no reply of its own, the latest
-    /// message a person wrote.
     async fn unanswered(&self, thread: &str, author: &str) -> Result<Vec<String>, String> {
         let pool = &self.engine.store.pool;
         let Some(message_in) = store::concepts::resolve(pool, "message-in")
@@ -415,8 +379,6 @@ impl Host {
         Ok(std::iter::once(parent).chain(after).collect())
     }
 
-    /// Ends the run `stop` belongs to: forgets it, unless a newer run took its place, and starts
-    /// what waited.
     pub(super) async fn run_ended(&self, run: &(String, String), stop: &watch::Sender<bool>) {
         {
             let mut running = self.running.lock().await;
@@ -433,8 +395,6 @@ impl Host {
         }
     }
 
-    /// The Fiote the hierarchy picks for a message sent to "automatic", as the assistant entry
-    /// picks one, held to what that entry requires: configured, on, and no Node.js launcher.
     pub(super) async fn automatic_target(&self) -> Result<Automatic, String> {
         let Some(intake) = self.intake_selection().await? else {
             return Ok(Automatic::Nobody("there is no Fiote to pick.".into()));
@@ -461,8 +421,6 @@ impl Host {
         Ok(Automatic::Unable(intake.record, reason))
     }
 
-    /// Apply this speaker's settings and return whether it must answer without tools.
-    /// Read both from the same snapshot, even if the person changes them during a turn.
     pub(super) async fn apply_thread_choice(
         &self,
         thread: &str,
@@ -504,7 +462,6 @@ impl Host {
         Ok(choice.chat_only)
     }
 
-    /// The settings of a model account, by its credential slot, as a Fiote saved or uses them.
     async fn account_settings(&self, account: &str) -> Result<Option<Settings>, String> {
         for choice in self.fiote_choices().await? {
             if let Some(config) = self.load(&choice.record).ok().flatten()

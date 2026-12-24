@@ -1,5 +1,3 @@
-//! The confined, pinned SPICE E-source subset. Build the MNA equations from
-//! the imported model and resolve each node through the physical Sim.Pins map.
 use lince_network_solver::vcvs::{Source, unloaded_dc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

@@ -1,5 +1,3 @@
-//! Opt-in short notes between manually paired Cells. No networking or database
-//! listener starts here. Only "sync" opens a device.
 #![forbid(unsafe_code)]
 
 mod mail;

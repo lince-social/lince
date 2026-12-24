@@ -1,9 +1,3 @@
-//! Stage 118's completion checks: diagnosing a circuit fault on small fixtures with analytic
-//! references. Wiring, model, solver, rating and damage findings are told apart and linked to
-//! their terminals, limits and damage state. On a fused load, the return is removed and restored,
-//! a declared rating is exceeded for less and for more than its dwell, the run pauses on the
-//! fault, and checkpoint restore, power cycle, restart and reset each have their declared effect.
-
 use lince_kernel::{Master, SECOND, Stepping, drive};
 use lince_network_instruments::solver::{Error, Model};
 use lince_network_instruments::{
@@ -15,7 +9,6 @@ const SUPPLY: u64 = 0;
 const FUSE: u64 = 1;
 const LOAD: u64 = 2;
 const BYPASS: u64 = 3;
-/// The fuse's rating: 10 mA for 1 ms.
 const FUSE_AMPS: f64 = 0.010;
 const DWELL: u64 = 1_000_000;
 const OFF_OHMS: f64 = 1e9;
@@ -67,8 +60,6 @@ fn bypass(closed: bool) -> PartModel {
     })
 }
 
-/// A 5 V supply, a 1 Ω fuse rated 10 mA for 1 ms whose defined damage state is "blown" (open),
-/// a 1 kΩ load as the return, and a 200 Ω bypass switch across the load, open.
 fn fused() -> Circuit {
     let fuse = Part::native(FUSE, "Fuse", 1, 2, fuse_model(true)).rated(Rating {
         rated: Rated::Current,
@@ -91,7 +82,6 @@ fn fused() -> Circuit {
     ])
 }
 
-/// The fuse current with the bypass open and closed, and with the fuse blown.
 fn normal() -> f64 {
     5. / (1. + parallel(1000., OFF_OHMS))
 }
@@ -293,8 +283,6 @@ fn the_master_wakes_once_for_a_fault_and_never_at_rest() {
     assert_eq!(w.damaged(FUSE).map(|d| d.name.as_str()), Some("blown"));
 }
 
-/// The 5 V, 1 kΩ, 1 µF RC from 0 V: the resistor rated 3 mA for 1 ms, the capacitor 4 V for
-/// 200 µs, with no damage state defined.
 fn rated_rc() -> Circuit {
     circuit(vec![
         supply(5.),

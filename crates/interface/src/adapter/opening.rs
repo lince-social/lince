@@ -1,53 +1,28 @@
-//! The Records that hold an opening preference (the Program's P-90; the old
-//! `layout/desktop/opening/catalog.rs`): a result the adapter computes, every live Record with an
-//! opening rule (`lince.park.opening-rule`) or a window's own opening overrides
-//! (`lince.park.window-opening`) as a row with its `uid`, `extension` (the extension's JSON text)
-//! and `head` (the Record's title).
-//!
-//! - **Computed** like the Records with a shader effect (`effects`): one read of the extension
-//!   table by namespace, then the titles of those Records in one query.
-//! - **Again only when a fact batch can change it**: a batch that sets, changes or clears an
-//!   extension of that namespace, or that touches a Record already in the result (its title, its
-//!   life); a refresh, always.
-//!
-//! **Saving** (the rule's editor, a window's overrides): the action `save-opening` on a Record
-//! ([`Save`], parsed in `actions`) stores the extension whole through the engine's
-//! `SetExtension`, after the product's own check of it (`nucleus::window_opening::revision`), so
-//! a refusal names the rule it broke.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::{Value as J, json};
 
-/// The extension of an opening rule.
 pub const RULE: &str = nucleus::window_opening::RULE_NAMESPACE;
-/// The extension of one window's own opening overrides.
 pub const WINDOW: &str = nucleus::window_opening::WINDOW_NAMESPACE;
 
-/// `name` as one of the two opening extensions.
 pub fn namespace(name: &str) -> Option<&'static str> {
     [RULE, WINDOW].into_iter().find(|ns| *ns == name)
 }
 
-/// The query Content subscribes with for the Records of `namespace`.
 pub fn query(namespace: &str) -> String {
     json!({ "opening": namespace }).to_string()
 }
 
-/// The namespace `query` asks for, when it is an opening query.
 pub fn parse(query: &str) -> Option<&'static str> {
     let value: J = serde_json::from_str(query).ok()?;
     let object = value.as_object().filter(|o| o.len() == 1)?;
     namespace(object.get("opening")?.as_str()?)
 }
 
-/// An opening query as a computed subscription (`super::computed`): the Records of its namespace.
 #[derive(Clone, Copy, Debug)]
 pub struct Opening(pub &'static str);
 
-/// Whether fact `f` sets, changes or clears an extension of `namespace`, or touches one of
-/// `members`.
 fn touches(f: &nucleus::fact::Fact, namespace: &str, members: &HashSet<&str>) -> bool {
     let names = f
         .payload
@@ -77,7 +52,6 @@ impl super::computed::Query for Opening {
     }
 }
 
-/// The result: each live Record with the extension, by uid.
 pub async fn rows(engine: &engine::Engine, namespace: &'static str) -> Result<Vec<J>, String> {
     let found = store::records::all_extensions(&engine.store.pool, namespace)
         .await
@@ -89,7 +63,6 @@ pub async fn rows(engine: &engine::Engine, namespace: &'static str) -> Result<Ve
     Ok(rows_of(found, &heads))
 }
 
-/// Rows from the extensions by uid and the titles by uid, ordered by uid.
 pub fn rows_of(found: HashMap<String, J>, heads: &HashMap<String, J>) -> Vec<J> {
     let mut rows: Vec<J> = found
         .into_iter()
@@ -102,7 +75,6 @@ pub fn rows_of(found: HashMap<String, J>, heads: &HashMap<String, J>) -> Vec<J> 
     rows
 }
 
-/// The title of each of `uids`, in one query.
 async fn heads(
     engine: &engine::Engine,
     uids: impl Iterator<Item = &str>,
@@ -133,18 +105,13 @@ async fn heads(
         .collect())
 }
 
-/// An opening extension to store on a Record: what `save-opening` carries.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Save {
     pub namespace: &'static str,
-    /// The whole extension (`nucleus::window_opening::Rule` or `Window`), at its next revision.
     pub extension: J,
 }
 
 impl super::Adapter {
-    /// Stores `save` on `record` through the engine's `SetExtension`, once the product's own
-    /// check accepts it; the engine's refusal (a revision that does not follow the stored one, a
-    /// limit) is the receipt's reason.
     pub(super) async fn opening_save(
         &mut self,
         record: Option<crate::bus::RecordId>,

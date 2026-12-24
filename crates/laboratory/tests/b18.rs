@@ -1,10 +1,3 @@
-//! Fixture B18 (stage 135): the protein study run in a bounded worker. A run completes with its
-//! answer adopted by hash; a repeat is cancelled and leaves the retained result as it was; the
-//! retained result reopens from the content store with its source and worker identity.
-//!
-//! Every worker runs from this crate's `lince-laboratory-worker` with a temporary scratch folder;
-//! no test reads user data.
-
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -1,5 +1,3 @@
-//! A Rule can start and stop a finite schedule. It cannot grant itself a
-//! binding or resume an operator pause. A tick retains its originating Rule.
 use super::*;
 use nucleus::karma::GeistOperation;
 

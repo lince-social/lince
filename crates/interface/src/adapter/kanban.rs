@@ -1,5 +1,3 @@
-//! Match authored Area properties against the issuing Cell's Protein rows before
-//! the Content adapter converts exact quantities to display numbers.
 use super::{computed, translate};
 use nucleus::property_rule::PropertyRule;
 use serde_json::{Value, json};

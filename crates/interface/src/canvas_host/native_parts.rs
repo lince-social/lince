@@ -1,5 +1,3 @@
-//! Content owns native rows. The worker receives bounded part descriptions, never
-//! row handles, editable field values, Record bodies or the contents of a terminal.
 use super::*;
 use api::authoring::{Edits, Measure, PartInfo, TokenInfo, TokenValue};
 use lince_content::{
@@ -20,8 +18,6 @@ type Ids = BTreeMap<String, Option<String>>;
 #[derive(Default)]
 struct Mounted(RefCell<BTreeMap<ItemId, BTreeMap<String, (NodeIdx, u32)>>>);
 
-/// Factory paths survive moves. A recycled slot or a newly private subtree
-/// must never inherit the previous control's Canvas identity.
 fn mounted_nodes(w: &World, item: ItemId, root: NodeIdx) -> Nodes {
     let Some(cache) = w.ext::<Mounted>() else {
         return nodes(w, root);
@@ -69,13 +65,10 @@ fn read_nodes(w: &World, root: NodeIdx, organ: Option<NodeIdx>) -> Nodes {
     found
 }
 
-/// Resolve Content identity using the same tree as inspection and replay.
-/// A reparented part must keep its factory path after a rebuild.
 pub(crate) fn part_id(w: &World, item: ItemId, node: NodeIdx) -> Option<String> {
     part_ids(w, item, None).remove(&node)
 }
 
-/// Resolve a whole page once per inspection, even when it has hundreds of controls.
 pub(crate) fn part_ids(w: &World, item: ItemId, organ: Option<NodeIdx>) -> BTreeMap<NodeIdx, String> {
     let Some(row) = w.items.get(&item).filter(|row| row.is_live()) else {
         return BTreeMap::new();

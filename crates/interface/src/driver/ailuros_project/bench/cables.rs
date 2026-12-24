@@ -1,10 +1,3 @@
-//! The **Cables** group (10, "Author a cable"): `Author cable` writes one cable of
-//! `bench/cables.json` from its id, mating face, the placements its two ends plug into, its
-//! length, its shield and its cavities (`1:J5.1>P5.1; 2:J5.2>P5.2 return 1; 3:J5.3>P5.3 via S1`);
-//! `Record cable reading` keeps one leg's resistance (or `open`) under the physical cable's serial.
-//! `Continuity checklist` lists every leg of every cable with what each physical cable read, and
-//! `Harnesses` what 05 routes. Both writes are guarded Source edits, saved and undone like any.
-
 pub(crate) mod route;
 
 use std::rc::Rc;
@@ -43,7 +36,6 @@ fn write(shared: &Shared, cables: &Cables, what: &str) -> Result<(), String> {
     super::super::power::stage(&mut shared.session.borrow_mut(), cables::PATH, bytes, what)
 }
 
-/// `Author cable` from the typed fields.
 pub(crate) fn author_in(
     session: &Session,
     [id, face, from, to, length_mm, shield, cavities]: [&str; 7],
@@ -74,7 +66,6 @@ pub(crate) fn author_in(
     Ok(cables)
 }
 
-/// `Record cable reading` from the typed fields: `leg` is `from>to`, `ohms` a number or `open`.
 pub(crate) fn observe_in(
     session: &Session,
     [id, serial, leg, ohms]: [&str; 4],
@@ -102,7 +93,6 @@ pub(crate) fn observe_in(
     Ok(cables)
 }
 
-/// Every cable's checklist.
 pub(crate) fn checklists_text(session: &Session) -> String {
     match record(session) {
         Err(why) => why,
@@ -116,7 +106,6 @@ pub(crate) fn checklists_text(session: &Session) -> String {
     }
 }
 
-/// What 05 routes.
 pub(crate) fn harnesses_text(session: &Session) -> String {
     match record(session) {
         Err(why) => why,

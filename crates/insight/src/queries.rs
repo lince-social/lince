@@ -1,22 +1,9 @@
-//! The queries these components subscribe to: the contract with the Program's adapter, typed, with one
-//! source of truth (as lince-life's `queries`). A page subscribes with [`InsightQuery::to_query`];
-//! the adapter (`crates/interface/src/adapter/insight.rs`) reads a subscription's query with [`parse`]
-//! and answers it from the backend. Every row carries `insight_kind` and `insight_data` (JSON
-//! text): the types below write and read that text, so both sides agree by construction.
-
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// A query of the Insight components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InsightQuery {
-    /// The running build and the state of updates (IF6–IF12): one row of kind [`INFORMATION`]
-    /// holding an [`Info`]. It follows the Cell's information service.
     Information,
-    /// This Cell's sync activity (IF26–IF35): one row of kind [`SUMMARY`] holding a
-    /// [`SyncSummary`], then a row per queue ([`QUEUE`]), per pending item ([`PENDING`]) and per
-    /// history entry, newest first ([`HISTORY`]), each holding a [`Line`]. `pages` pages of the
-    /// backend's history (100 entries each) are read.
     Sync { pages: u32 },
 }
 
@@ -26,13 +13,10 @@ pub const QUEUE: &str = "queue";
 pub const PENDING: &str = "pending";
 pub const HISTORY: &str = "history";
 
-/// The entries of one page of the backend's sync history.
 pub const PAGE: u32 = 100;
-/// The most pages one query reads.
 pub const MAX_PAGES: u32 = 100;
 
 impl InsightQuery {
-    /// The query text a subscription carries.
     pub fn to_query(&self) -> Arc<str> {
         match self {
             InsightQuery::Information => "insight information".into(),
@@ -41,7 +25,6 @@ impl InsightQuery {
     }
 }
 
-/// The Insight query a subscription's text names, if it is one.
 pub fn parse(q: &str) -> Option<InsightQuery> {
     if q == "insight information" {
         return Some(InsightQuery::Information);
@@ -52,33 +35,26 @@ pub fn parse(q: &str) -> Option<InsightQuery> {
     })
 }
 
-/// What the update service is doing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {
     #[default]
     Idle,
     Checking,
     Downloading,
-    /// An update is installed: the next start runs it.
     Installed,
 }
 
-/// What the last check of this run found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Availability {
-    /// The running build has no commit stamp to compare.
     Unstamped,
     UpToDate,
     Available,
 }
 
-/// The running build and the state of updates, as the Cell's information service gives them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Info {
-    /// The Cell has an information service; without one only the notice shows (IF5).
     pub connected: bool,
     pub version: Arc<str>,
-    /// The commit; "unknown" for a build without a stamp.
     pub revision: Arc<str>,
     pub address: Option<Arc<str>>,
     pub directory: Arc<str>,
@@ -90,12 +66,9 @@ pub struct Info {
     pub checks_enabled: bool,
     pub phase: Phase,
     pub availability: Option<Availability>,
-    /// The version and commit the last check found.
     pub new_version: Arc<str>,
     pub new_revision: Arc<str>,
-    /// The update found can replace this build by itself.
     pub can_apply: bool,
-    /// The note on installing: the last check's, else this build's own (IF10).
     pub note: Arc<str>,
     pub error: Option<Arc<str>>,
 }
@@ -164,22 +137,17 @@ impl Info {
     }
 }
 
-/// The counts and the history policy of this Cell's sync.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SyncSummary {
     pub running: u64,
-    /// Waiting to send, waiting to apply, needing attention.
     pub outgoing: u64,
     pub incoming: u64,
     pub held: u64,
-    /// The history's age limit in seconds, its entry limit, and whether it is stored.
     pub seconds: u64,
     pub entries: u64,
     pub enabled: bool,
     pub history_error: Option<Arc<str>>,
-    /// More pending items exist than are listed (IF34).
     pub more_pending: bool,
-    /// The history may hold entries older than the ones read.
     pub more_history: bool,
 }
 
@@ -208,8 +176,6 @@ impl SyncSummary {
     }
 }
 
-/// One line of the sync section: a queue, a pending item or a history entry, as text the adapter
-/// writes from the backend's own words (IF32, IF33, IF35), with a history entry's subjects.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Line {
     pub text: Arc<str>,

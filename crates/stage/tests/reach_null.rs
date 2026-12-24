@@ -1,14 +1,3 @@
-//! Workspace stage 024: content used from inside the room, as pure tests (no Stage, no GPU). The
-//! room is stage 023's (`navigate::room`, two rooms joined by a doorway); its panels are
-//! `navigate::reach::panels`: a small clock with a control on the dividing wall, facing the first
-//! room, and a large screen on the second room's north wall, behind the dividing wall from the
-//! first room. The walker is stage 023's `Navigator` in Walk.
-//!
-//! Check 1: approach the wall panel, use its control, walk away and resume navigation; the hit
-//! target and the keys at both distances. Check 2: a panel occluded or beyond its readable
-//! density gets no frame callback and costs no Content work. Also: two views of one panel list
-//! (D03.3), the buffer scale and popups (D07.9), the keys going back when their panel is hidden.
-
 use lince_stage::input::camera3d::CameraInput;
 use lince_stage::stage::spatial::navigate::reach::{
     AWAY, Contents, FAR_SPOT, FAR_YAW, Key, NEAR, NORTH_PANEL, OUT_OF_REACH, RELEASED, Reach,
@@ -20,9 +9,7 @@ use lince_wire::screen::command;
 use lince_world::camera::Camera;
 use lince_world::math::DVec3;
 
-/// One frame at 60 Hz, ns.
 const FRAME_NS: u64 = 16_666_667;
-/// The most frames a walk takes.
 const MOST_FRAMES: usize = 600;
 
 const fn bit(cmd: u32) -> u16 {
@@ -34,12 +21,10 @@ const fn bit(cmd: u32) -> u16 {
 const FORWARD: u16 = bit(command::CAMERA_FORWARD);
 const BACK: u16 = bit(command::CAMERA_BACK);
 
-/// A camera at `pos` with heading `yaw`, level, as the fixture's views have it.
 fn camera(pos: DVec3, yaw: f32) -> Camera {
     Camera::from_yaw_pitch(pos, yaw, 0.0, 1.0, 0.5, 1.5)
 }
 
-/// A camera at `pos` looking at `at`.
 fn looking_at(pos: DVec3, at: DVec3) -> Camera {
     let d = at - pos;
     let flat = (d.x * d.x + d.y * d.y).sqrt();
@@ -53,13 +38,10 @@ fn looking_at(pos: DVec3, at: DVec3) -> Camera {
     )
 }
 
-/// In front of the wall panel, `d` units from its face, at eye height.
 fn before_panel(d: f64) -> DVec3 {
     DVec3::new(230.0, 84.0 - d, 160.0)
 }
 
-/// One frame: the walk keys `held` through the router to the navigator, then the content's
-/// frame in the walker's view. Returns whether the camera moved.
 fn frame(nav: &mut Navigator, c: &mut Contents, room: &Room, held: u16, t: &mut u64) -> bool {
     *t += FRAME_NS;
     let raw = CameraInput {
@@ -74,13 +56,11 @@ fn frame(nav: &mut Navigator, c: &mut Contents, room: &Room, held: u16, t: &mut 
     moved
 }
 
-/// Units from the walker's eye to the centre of panel `id`.
 fn distance(nav: &Navigator, c: &Contents, id: u64) -> f64 {
     let p = c.panel(id).expect("panel");
     (nav.camera().pos - p.centre()).length()
 }
 
-/// The device point of the wall panel's control in the walker's view.
 fn control_point(nav: &Navigator, c: &Contents) -> [f64; 2] {
     let p = c.panel(WALL_PANEL).expect("panel");
     eye(nav.camera())

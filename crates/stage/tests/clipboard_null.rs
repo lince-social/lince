@@ -1,10 +1,3 @@
-//! Copy and paste on a Stage with no GPU and no Compositor (DS-90): a copy in one native element
-//! pasted into another with no pipe; what the glue is told and asked, with a stand-in glue (the
-//! test's extension records the Stage's events and calls its API as the Program's glue does); a
-//! program's paste of native data written to its pipe by a worker; pastes that find nothing or
-//! whose owner does not answer; the primary selection apart from the clipboard. The test plays
-//! Content (transactions, the ordered ring).
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
 use lince_stage::shell::clipboard::PASTE_LIMIT;
@@ -24,8 +17,6 @@ const TEXT: &str = "text/plain;charset=utf-8";
 
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
-/// A stand-in glue: runs the test's calls on the Stage thread and keeps what the Stage tells the
-/// glue.
 struct Glue {
     fd: OwnedFd,
     calls: Arc<Mutex<VecDeque<Call>>>,
@@ -88,7 +79,6 @@ impl Rig {
         self.content.txn_tx.flush();
     }
 
-    /// The next event of the ordered ring that `pick` takes.
     fn event<T>(&mut self, what: &str, pick: impl Fn(&UiEvent) -> Option<T>) -> T {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -121,7 +111,6 @@ impl Rig {
         })
     }
 
-    /// What the Stage told the glue since the last look, once `ok` holds for it.
     fn told(&mut self, what: &str, ok: impl Fn(&[ProgramEv]) -> bool) -> Vec<ProgramEv> {
         let deadline = Instant::now() + PATIENCE;
         loop {

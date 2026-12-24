@@ -1,10 +1,3 @@
-//! The cached draw list of a view (design: `04c` C4).
-//!
-//! A frame is a cached list of draw ranges over immutable prims, replayed under a damage
-//! scissor. The list depends only on which chunks are visible, never on where they are (K4):
-//! it is rebuilt only when the view's `list_dirty` flag is set, patched in O(1) when a chunk of
-//! a visible item is replaced, and otherwise valid without any per-frame check.
-
 use super::chunk::{ItemContent, Span};
 use super::damage::Region;
 use super::types::{CmdClass, DrawCmd};
@@ -13,55 +6,29 @@ use crate::shell::placements::{ContentRef, Placements, Row};
 use crate::shell::view::{Lod, View, VisRow};
 use crate::shell::{Stream, Workspace};
 
-/// Owner marker of a command that spans many roots (edge, proxy and mark streams): it cannot
-/// be bounded by one placement; a damage-filtered frame culls the edge and proxy streams by their
-/// instances instead (`filter_culled`).
 pub const OWNER_MANY: u32 = u32::MAX;
 
-/// The most commands one stream becomes when it is culled to the damage.
 pub const MAX_STREAM_RUNS: usize = 16;
-/// Kept instances this close are drawn as one run: a few skipped instances cost less than
-/// another indirect draw.
 const RUN_GAP: u32 = 8;
-/// The widest arrow style the culling allows for, node units: an arrow's shaft and head reach
-/// beyond the line between its ends by at most what this width gives (the shader's
-/// `segment_vertex`: half the width, or 0.45 of a head of four widths, at least 7 px, plus 1 px).
 const EDGE_WIDTH_BOUND: f64 = 8.0;
 
-/// A run of the list drawn the same way. Only `Prims` exists in this package; meshes,
-/// backdrops, groups, portals and world blits end a segment in later ones.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Segment {
     Prims { first: u32, count: u32 },
 }
 
-/// CPU side of a view's draw list.
 #[derive(Debug, Default)]
 pub struct DrawList {
-    /// 16 bytes each: exactly what the multi-draw reads.
     pub cmds: Vec<DrawCmd>,
-    /// Item-local bounds per command, for damage filtering.
     pub bounds: Vec<Rect>,
-    /// Root slot per command, to map `bounds` to device space; `OWNER_MANY` for streams.
     pub owner: Vec<u32>,
     pub segments: Vec<Segment>,
-    /// Large live items and the first command of each. Replacements leave
-    /// the span intact. Inserts, removals and reorders rebuild the list.
     pub(crate) live_spans: Vec<(u32, usize)>,
-    /// Prims the full list draws.
     pub prims: u64,
-    /// How many times this list was rebuilt (for the counters).
     pub rebuilds: u64,
-    /// Proxy runs cover only consecutive stacking ranks, in the order the rows are listed: a
-    /// spatial view's rows come far to near and each must be drawn once, in that order (DR-22).
-    /// Off, a run spans the ranks between its rows (cheap: they lie outside the fat bounds).
     pub contiguous_runs: bool,
 }
 
-/// A command the GPU can run in bounded time: four vertices per instance from 0 (or the edge
-/// strip's ten from its first, DR-28, or the ring's ten from its first, DR-56), its instances
-/// inside their arena block. Anything else is a bug upstream; it draws nothing rather than asking
-/// the GPU for billions of instances (DR-22).
 #[inline]
 fn sane(cmd: DrawCmd) -> DrawCmd {
     use crate::scene::types::{
@@ -105,7 +72,6 @@ impl DrawList {
         self.owner.push(owner);
     }
 
-    /// The marks stream: each outline as its ring of device px (DR-56).
     fn push_rings(&mut self, s: &Stream) {
         if !s.range.is_empty() {
             self.push(
@@ -116,7 +82,6 @@ impl DrawList {
         }
     }
 
-    /// The edge stream: each arrow as its shaft and its head (DR-28).
     fn push_edges(&mut self, s: &Stream) {
         if !s.range.is_empty() {
             self.push(
@@ -127,9 +92,6 @@ impl DrawList {
         }
     }
 
-    /// An overlay stream (render's DR-101): Stage-encoded lines and labels, drawn by the general
-    /// pipeline like a stand-in's prims. It spans many roots, so a damage-filtered frame keeps it
-    /// whole.
     fn push_overlay(&mut self, s: &Stream) {
         if !s.range.is_empty() {
             self.push(
@@ -140,20 +102,6 @@ impl DrawList {
         }
     }
 
-    /// Construction (C4): O(visible elements + their chunks). Bottom → top:
-    /// the edge stream (relation arrows lie under the items), then the visible rows in
-    /// stacking order — consecutive proxies extend one command over the proxy stream, a Summary
-    /// item is one command for its summary chunk, a Live item one command per chunk — then the
-    /// mark stream. Records the span of every item that got commands of its own. A program
-    /// window is one command for its Stage-encoded Surface prims (`window` gives its range and
-    /// bounds), at any level but hidden.
-    ///
-    /// A native row whose picture the Stage draws itself (`stage_row`: a splat cloud's cached flat
-    /// image, DW-11) is one command for its Stage-encoded prims, like a window.
-    ///
-    /// A row drawn at Summary or Live that Content has built nothing for, whose list would draw
-    /// its proxy, draws its stand-in summary instead when `standin` gives one (the Stage's summary
-    /// of a dormant card, render's DR-63): one command at its stacking rank, as a summary chunk.
     #[expect(
         clippy::too_many_arguments,
         reason = "a view's rows, their content, and the three kinds of Stage-encoded prims"
@@ -360,9 +308,6 @@ impl DrawList {
         }
     }
 
-    /// Patching (C4): a transaction replaced chunk `index` of an item whose chunk count is
-    /// unchanged. Overwrites that one command through the item's span. Returns `false` when the
-    /// span does not cover it (the caller then sets `list_dirty`).
     pub fn patch(&mut self, span: Span, index: u32, cmd: DrawCmd, bounds: Rect) -> bool {
         if index >= span.count {
             return false;
@@ -381,9 +326,6 @@ impl DrawList {
         true
     }
 
-    /// Scroll changes only the node table. Resolve both sides of the clip
-    /// against this frame's composed transforms. Do not change the cached
-    /// commands, the order of the list or any of its pipeline boundaries.
     pub(crate) fn clip_live_rows(
         &self,
         view: &super::types::ViewGpu,
@@ -469,10 +411,6 @@ impl DrawList {
         }
     }
 
-    /// The visibility cache extends beyond the view so that a pan can reuse it.
-    /// A full redraw of a dense view need not run every offscreen label through
-    /// the vertex shader. Only edit the staged copy. Streams span multiple
-    /// owners, and the cache, command indices and pipeline runs must stay intact.
     pub(crate) fn clip_pan_summaries(
         &self,
         view: &View,
@@ -552,9 +490,6 @@ impl DrawList {
         }
     }
 
-    /// The damage-filtered subset (C4 step 9): commands whose device bounds meet the damage,
-    /// in list order. Stream commands are always kept; the scissor bounds their fill.
-    /// O(commands). Returns the number of commands written to `out`.
     pub fn filter_into(
         &self,
         damage: &Region,
@@ -565,16 +500,6 @@ impl DrawList {
         self.filter_each(damage, view, pl, out, |_, _| {})
     }
 
-    /// As `filter_each`, with the edge and proxy streams culled to the damage as well (render's
-    /// queue, the coordinator's choice): each becomes the runs of its instances whose boxes meet
-    /// the damage — an arrow's box is its two ends' boxes together, grown by how far its shaft and
-    /// head reach (`edge_reach_px`), a proxy's its row's box grown by 2 px — at most
-    /// `MAX_STREAM_RUNS` commands each; a stream none of whose instances meets it is left out.
-    /// Other streams (marks) are kept whole. With `from_owner`, nothing before that owner's first
-    /// command is looked at (an opaque window that holds the damage: nothing below it shows; the
-    /// caller makes sure the owner is in the list). `out` needs at least `cmds.len()` entries;
-    /// what it has beyond that is the streams' room to split (each stream as one run when there is
-    /// none). O(commands + the streams' instances).
     #[allow(
         clippy::too_many_arguments,
         reason = "the filter's inputs: the damage, the view and the workspace's streams"
@@ -701,8 +626,6 @@ impl DrawList {
         n
     }
 
-    /// As [`DrawList::filter_into`], telling `kept(k, owner)` the owner of each command kept, `k`
-    /// its place in `out` (DR-40: where a window lies in the subset).
     pub fn filter_each(
         &self,
         damage: &Region,
@@ -731,15 +654,12 @@ impl DrawList {
     }
 }
 
-/// How far an arrow's pixels reach beyond the line between its ends, device px, at `ppu` px per
-/// unit (for the widest style `EDGE_WIDTH_BOUND`).
 fn edge_reach_px(ppu: f64) -> i32 {
     let w = (EDGE_WIDTH_BOUND * ppu).max(1.0);
     let head = (4.0 * w).max(7.0);
     ((w * 0.5).max(head * 0.45) + 2.0).ceil().min(4096.0) as i32
 }
 
-/// The world box of placement `row` (`None` past the table).
 fn row_box(pl: &Placements, row: u32) -> Option<DRect> {
     let i = row as usize;
     Some(DRect {
@@ -750,11 +670,6 @@ fn row_box(pl: &Placements, row: u32) -> Option<DRect> {
     })
 }
 
-/// Splits a stream command into the runs of its instances that `meets` (by the instance's index in
-/// the stream: the command's first instance is `base`), into `out`: at most `out.len()` commands,
-/// runs closer than `RUN_GAP` merged, and past the cap the last run reaching to the last instance
-/// kept. Every command lies inside the one it came from (checked arithmetic: never more instances
-/// than the stream's command had). Returns how many.
 fn cull_runs(
     cmd: &DrawCmd,
     base: u32,
@@ -803,9 +718,6 @@ fn cull_runs(
     n
 }
 
-/// World rectangle that bounds a chunk of the placement `row`: the placement's box, grown by
-/// however far the chunk's item-local bounds reach beyond it (shadow extents). Conservative
-/// for rotated placements.
 pub fn owner_world_rect(pl: &Placements, row: u32, bounds: &Rect) -> DRect {
     let i = row as usize;
     let h = pl.half_ext[i];
@@ -837,7 +749,6 @@ mod tests {
     use crate::shell::Shell;
     use crate::shell::placements::{Authority, Pose};
 
-    /// Six placements in a row; `levels[k]` is what the view classified row k as.
     fn fixture(levels: &[Lod]) -> (Shell, Vec<ItemContent>, Vec<VisRow>) {
         let mut shell = Shell::default();
         let ws = shell.add_workspace();
@@ -1141,7 +1052,6 @@ mod tests {
         assert!(items[0].span_for(0).is_none());
     }
 
-    /// A damage of one card's box on the fixture's view: device x = world x − 750 + 960.
     fn damage_over(shell: &Shell, row: u32) -> Region {
         let pl = &shell.placements;
         let view = &shell.views[0];

@@ -1,16 +1,3 @@
-//! Protein subscriptions: evaluation chosen by the dependency index, retained
-//! results, whole-row and revisioned delivery.
-//!
-//! Every subscription keeps the last result computed for it as a
-//! [`ResultSet`]. A change is first compared with each query's
-//! [`Footprint`]: a query the change cannot affect is not evaluated; a query
-//! whose membership and order cannot change re-reads only the changed rows; any
-//! other query runs again. A whole-row subscriber (`subscribe`) receives the
-//! new rows when the result changed; a revisioned subscriber (`watch`) receives
-//! what its [`Feed`] makes of the new result. A paused or lagging revisioned
-//! subscription is not evaluated at all: it is marked stale and evaluated once
-//! when it can send again.
-
 use std::{collections::HashMap, sync::Arc};
 
 use engine::{
@@ -41,8 +28,6 @@ const MAX_SUBSCRIPTIONS: usize = 64;
 pub(super) const MAX_SUBSCRIPTION_ID_BYTES: usize = 512;
 type Rows = Arc<Vec<Value>>;
 
-/// A query as subscriptions share it: the Protein as executed, the
-/// arrangement applied to its result, and its footprint.
 #[derive(Debug)]
 pub(super) struct Query {
     protein: Protein,
@@ -75,8 +60,6 @@ impl Query {
     }
 }
 
-/// The Protein as executed: an arranged query must return the fields its
-/// arrangement reads.
 fn executed(mut protein: Protein, arrange: Option<&Arrange>) -> Protein {
     if let (Some(arrange), Some(fields)) = (arrange, &mut protein.fields) {
         for field in arrange.fields() {
@@ -90,11 +73,8 @@ fn executed(mut protein: Protein, arrange: Option<&Arrange>) -> Protein {
 
 pub(super) struct Subscription {
     query: Arc<Query>,
-    /// The last result computed; stale while `stale` is set.
     pub(super) result: Option<ResultSet>,
-    /// A change that could affect the result was not evaluated.
     stale: bool,
-    /// `None` for a whole-row subscriber.
     feed: Option<Feed>,
     #[cfg(debug_assertions)]
     adapter: Adapter,
@@ -112,16 +92,11 @@ impl Subscription {
         }
     }
 
-    /// Reports whether a new result would be delivered now.
     fn wants_evaluation(&self) -> bool {
         self.feed.as_ref().is_none_or(Feed::is_open)
     }
 }
 
-/// In builds with debug assertions, every whole-row delivery is also sent
-/// through a revisioned feed and replayed into a mirror, which must rebuild
-/// exactly the rows delivered: every test of whole-row consumers is also a
-/// test of the revisioned chain.
 #[cfg(debug_assertions)]
 #[derive(Default)]
 struct Adapter {
@@ -160,19 +135,12 @@ impl Adapter {
     }
 }
 
-/// Counts of how subscriptions met changes, for measurement.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct QueryRuns {
-    /// Queries run in full.
     pub full: u64,
-    /// Queries that re-read only changed rows.
     pub rows: u64,
-    /// Subscriptions a change could not affect.
     pub unaffected: u64,
-    /// Affected subscriptions left stale because nothing could be sent.
     pub deferred: u64,
-    /// Queries the invalidation rule before the dependency index would have
-    /// run for the same changes (aliases counted once per pass, as they ran).
     #[cfg(feature = "measure")]
     pub baseline: u64,
 }
@@ -192,11 +160,9 @@ struct QueryScope<'a> {
     connection_id: &'a str,
 }
 
-/// An evaluated result, or the message and code of its failure.
 type Evaluated = Result<ResultSet, (String, Option<String>)>;
 
 impl Session {
-    /// How subscriptions met changes since the session started.
     pub fn query_runs(&self) -> QueryRuns {
         self.query_runs
     }
@@ -360,8 +326,6 @@ impl Session {
             && (self.subscriptions.len() < MAX_SUBSCRIPTIONS || self.subscriptions.contains_key(id))
     }
 
-    /// The shared query for a Protein and an arrangement: an alias of an
-    /// existing subscription's query when one matches.
     fn query_for(&self, protein: Protein, arrange: Option<Arrange>) -> Arc<Query> {
         self.subscriptions
             .values()
@@ -370,8 +334,6 @@ impl Session {
             .unwrap_or_else(|| Arc::new(Query::new(protein, arrange, self.subject.as_deref())))
     }
 
-    /// A result computed for `query` that an alias already retains and that
-    /// equals `set`, so that aliases share one allocation.
     fn shared_result(&self, query: &Arc<Query>, set: ResultSet) -> ResultSet {
         self.subscriptions
             .values()
@@ -481,9 +443,6 @@ impl Session {
         self.pump(&id).await
     }
 
-    /// Records the consumer's progress. When the backlog has drained to half
-    /// the bound and changes were held back meanwhile (the feed lagged, or
-    /// the query was left stale), answers with one catch-up.
     pub(super) async fn acknowledge(&mut self, id: String, revision: u64) -> Vec<ServerMessage> {
         let Some(subscription) = self.subscriptions.get_mut(&id) else {
             return vec![not_watched(id)];
@@ -522,8 +481,6 @@ impl Session {
         }
     }
 
-    /// Sends a revisioned subscription what it is owed now, evaluating its
-    /// query first when its result is stale.
     async fn pump(&mut self, id: &str) -> Vec<ServerMessage> {
         let Some(subscription) = self.subscriptions.get(id) else {
             return Vec::new();
@@ -559,7 +516,6 @@ impl Session {
             .collect()
     }
 
-    /// Reports whether nearby or collaborative updates still need periodic polling.
     pub fn has_ephemeral_subscriptions(&self) -> bool {
         self.has_joined_documents()
             || self
@@ -586,9 +542,6 @@ impl Session {
     }
 }
 
-/// Records a new result for a subscription and produces what its consumer is
-/// owed: whole rows when they changed (or always, for a full snapshot), or the
-/// feed's next message.
 fn deliver(
     id: &str,
     subscription: &mut Subscription,
@@ -657,8 +610,6 @@ fn not_watched(id: String) -> ServerMessage {
 }
 
 impl QueryScope<'_> {
-    /// Runs the query and arranges its result, recording the run in the
-    /// sync activity history.
     async fn evaluate(
         &self,
         id: &str,
@@ -669,16 +620,11 @@ impl QueryScope<'_> {
         Ok(arranged(query, rows, epoch))
     }
 
-    /// Runs the query and arranges its result without recording it.
     async fn evaluate_plain(&self, query: &Query, epoch: u64) -> Result<ResultSet, ProteinError> {
         let rows = self.execute(&query.protein).await?;
         Ok(arranged(query, Arc::new(rows), epoch))
     }
 
-    /// Re-reads only the rows of the given Records and puts them in place:
-    /// where they were, or where `order` puts them when their titles may have
-    /// changed. `None` means the rows did not come back as expected; the
-    /// caller then runs the whole query.
     async fn reread(
         &self,
         subscription: &Subscription,
@@ -718,8 +664,6 @@ impl QueryScope<'_> {
             .await
     }
 
-    /// Records a subscription's refresh in the sync activity history when its
-    /// result came from a shared evaluation or a re-read of rows.
     async fn record(&self, id: &str, rows: &Rows) {
         let rows = Arc::clone(rows);
         let _ = self.recorded(id, async { Ok(rows) }).await;
@@ -824,9 +768,6 @@ impl QueryScope<'_> {
     }
 }
 
-/// The result with re-read rows moved to where the title order puts them.
-/// The other rows are already in that order, so each finds its place by
-/// binary search.
 fn placed(
     previous: &ResultSet,
     replacements: Vec<(usize, Value)>,
@@ -854,8 +795,6 @@ fn placed(
     Some(ResultSet::new(Arc::new(rows), epoch))
 }
 
-/// Builds the result set of executed rows, ordered and grouped by the query's
-/// arrangement. Rows are moved, never copied.
 fn arranged(query: &Query, rows: Rows, epoch: u64) -> ResultSet {
     let Some(arrange) = &query.arrange else {
         return ResultSet::new(rows, epoch);

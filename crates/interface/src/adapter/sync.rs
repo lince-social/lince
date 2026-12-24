@@ -1,4 +1,3 @@
-//! Requests are resolved only by the Cell that owns their originating placement.
 mod lesson_files;
 mod location;
 mod organ;
@@ -28,8 +27,6 @@ pub(crate) struct Sessions(
     Done,
 );
 pub(crate) use workspace::RemoteRows;
-/// The sharing requests that ended, counted: a page at rest reads again after one (a copy
-/// offered, a plugin command), as some change things with no change in the data.
 #[derive(Clone)]
 struct Done(Arc<tokio::sync::watch::Sender<u64>>);
 impl Default for Done {
@@ -47,7 +44,6 @@ impl Sessions {
         )
     }
 
-    /// Publishes through the session authenticated for this Organ in this Cell.
     pub(in crate::adapter) async fn publish_shader(
         &self,
         organ: &str,
@@ -57,8 +53,6 @@ impl Sessions {
         workspace::publish_shader(self, organ, uid, catalog).await
     }
 
-    /// An action in Organ `organ` through the session authenticated for it in this Cell (another
-    /// Organ's Record edited from its card: its effect, its extensions); its answer's data.
     pub(in crate::adapter) async fn act(
         &self,
         organ: &str,
@@ -67,7 +61,6 @@ impl Sessions {
         workspace::remote_act(self, organ, action).await
     }
 
-    /// Record `uid`'s extension `namespace` in Organ `organ`, `None` when it has none.
     pub(in crate::adapter) async fn extension(
         &self,
         organ: &str,
@@ -77,7 +70,6 @@ impl Sessions {
         workspace::extension(self, organ, uid, namespace).await
     }
 
-    /// The Organ's signed live session, shared by remote Protein readers.
     pub(crate) async fn subscribe(
         &self,
         organ: &str,
@@ -179,8 +171,6 @@ async fn act(cell: &CellRuntime, action: Action) -> Result<Value, String> {
 async fn query(cell: &CellRuntime, q: Value) -> Result<Vec<Value>, String> {
     super::boards::run(&cell.engine, q).await
 }
-/// A query as the old interface's own session ran it: with the installed signer's Person for the
-/// sources that answer by it (the Transfers, their settlement and completion reviews).
 async fn signed_query(cell: &CellRuntime, q: Value) -> Result<Vec<Value>, String> {
     let query: protein::Protein = serde_json::from_value(q).map_err(strerr)?;
     let signer = if protein::uses_signer(&query) {
@@ -227,20 +217,12 @@ async fn snapshot(cell: &CellRuntime, page: Page, practice: bool) -> Result<Valu
         Page::Workspace => workspace::list(cell).await?,
     })
 }
-/// How a page at rest learns of what changes with no change in the data.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Poll {
-    /// Nothing does: it reads again on a change in the data, a notification or a request's end.
     Never,
-    /// Only the peers nearby, which come and go with no change in the data: they are looked at
-    /// in memory every 5 s, and the page read again when they changed.
     Nearby,
-    /// The page is read again every 5 s (the old interval), while what it shows changes on its
-    /// own: a folder sync's conflicts, a copy's progress, plugin processes, contacts' state,
-    /// Transfers' deadlines.
     Read,
 }
-/// What `data`, a `page`'s newest answer, needs to stay current at rest.
 fn poll(page: Page, data: &Value) -> Poll {
     let any = |v: &Value| v.as_array().is_some_and(|a| !a.is_empty());
     match page {
@@ -306,8 +288,6 @@ fn poll(page: Page, data: &Value) -> Poll {
         Page::Location => Poll::Read,
     }
 }
-/// Waits until `page` should be read again: a change in the data (`changed`), a notification, a
-/// sharing request's end, or what [`poll`] asks for.
 async fn rest(
     cell: &CellRuntime,
     poll: Poll,
@@ -633,8 +613,6 @@ async fn blobs(cell: &CellRuntime, cmd: ui::blobs::Command) -> Result<Value, Str
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// At rest a page reads again on its own only while what it shows changes with no change in
-    /// the data; a new Cell's pages (nothing synced, copied, installed or transferred) never do.
     #[test]
     fn a_page_at_rest_reads_again_only_while_it_changes_on_its_own() {
         let at = |page, data: Value| poll(page, &data);

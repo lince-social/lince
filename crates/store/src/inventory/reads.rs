@@ -25,7 +25,6 @@ pub async fn balance_on(
         .map_or(Ok(0), |(_, raw)| raw.parse().map_err(invalid))
 }
 
-/// Effective and learned timestamps are inclusive UTC microseconds.
 pub async fn as_of(
     pool: &SqlitePool,
     lot: &Lot,
@@ -72,7 +71,6 @@ pub struct Origin {
     pub price: Option<LotPrice>,
 }
 
-/// Follow the immutable production chain to the supplier's accepted receipt.
 pub async fn origins(
     pool: &SqlitePool,
     owner: &str,

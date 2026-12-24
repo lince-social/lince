@@ -1,22 +1,3 @@
-//! The full Record view (RV1–RV89, `05ai`): one Record in full — its title, identity, assertions,
-//! properties, description and actions — editable where the product edits it.
-//!
-//! One live query for the Record (RV8, `queries::RecordQuery::Record`), owned by the item: paused
-//! while the item has no rows, ended when it is closed (RV87 changed). Everything shown is read
-//! from the Record's cells (C1), so an edit anywhere shows here in the same turn (RV9 changed).
-//! Edits are shown at once and overlap: the title and the description through their text
-//! sessions (collaborative, RV50), the other properties as scalar edits sent as they change, a
-//! refusal bringing the old value back in that field with its reason beside it (RV49–RV54
-//! changed, `05f` §8).
-//!
-//! The card's shape is the product's (RV18–RV27): the title, an identity row (slug, quantity),
-//! assertions, the filled properties, a toolbar, an accordion of the empty properties in four
-//! groups (all of them while open), the description, the Record's actions, its threads. Whether
-//! the card shows only its title and whether its accordion is open are kept per Record, apart from
-//! the rows, and saved (RV27, RV82). Parts built by other component crates — Boards' assertion editor
-//! threads and date picker, Life's work timer and work-log editor — are hosted through the keys
-//! the Program installs ([`crate::host`]); a part the Program did not install is not shown.
-
 use crate::date;
 use crate::description::{self, DescDef, Mode};
 use crate::host;
@@ -35,27 +16,16 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The view's size when placed (RV6).
 pub const SIZE: [f32; 2] = [520.0, 640.0];
-/// The card grows with its content up to this height, then scrolls inside (RV7).
 pub const MAX_HEIGHT: f32 = 1_000.0;
-/// The longest text of the title and of a one-line property, in characters (RV31, RV33).
 pub const TEXT_MAX: usize = 65_536;
-/// Messages from the backend are cut to this many bytes (RV14, RV16).
 pub const MESSAGE_BYTES: usize = 1_024;
-/// The editor's height in the view (RV32, DE2).
 pub const DESCRIPTION_HEIGHT: f32 = 280.0;
 
-/// Named events (`05e` §10; RV2–RV3, RV59–RV60 changed): payload the Record id (`RecordId`).
-/// "open-record" opens a Record's full view (the name Boards' assertion view and calendar emit).
 pub const OPEN_RECORD: &str = "open-record";
-/// "edit-extensions" opens the extension editor on a Record (RX1 changed).
 pub const EDIT_EXTENSIONS: &str = "edit-extensions";
-/// "WGSL effect…" opens the effect editor on a Record (the Program's `effect_editor`, the name a
-/// Protein card emits), emitted from the root scope.
 pub const EDIT_EFFECT: &str = "edit-effect";
 
-/// The fields the view asks for (RV8): the properties, the kind, the work data, the assignees.
 pub const QUERY_FIELDS: [&str; 13] = [
     "head",
     "body",
@@ -72,50 +42,32 @@ pub const QUERY_FIELDS: [&str; 13] = [
     "work_logs",
 ];
 
-/// How the view arranges the Record (RV65): every part, the title and description, or the title
-/// and what a call needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrangement {
     Full,
     Description,
     Call,
-    /// The Fiote Castle (RV70): the Fiote's conversations and controls in place of the sections.
     Fiote,
 }
 
-/// The size a Fiote Castle is placed at (RV70).
 pub const FIOTE_SIZE: [f32; 2] = [880.0, 660.0];
-/// What a Fiote Castle says while no component hosts the Fiote's conversations in it.
 pub const FIOTE_UNAVAILABLE: &str = "The Fiote's conversations are not available here yet.";
-/// The event that asks for the Trust Castle on a Person's or an Organ's permitted Transfer
-/// experience, emitted from the root scope: its payload is a [`TrustSubject`]. The Program names
-/// the Record by its identity and asks the Trust Castle.
 pub const TRUST_SUBJECT: &str = "record-trust-subject";
-/// "Simulate": the event that asks for a Simulation Castle (Life's `karma::sim::OPEN_SIMULATION`,
-/// the same name), emitted from the root scope; from a Record's view its payload is the Record
-/// (`u64`), from Life's castle the castle's item.
 pub const SIMULATE: &str = "open-simulation";
-/// The event that asks for the Fiote Castle of a Fiote (RV72), emitted from the root scope: its
-/// payload is the Fiote's Record. The Program places one, unless one of that Fiote is open.
 pub const OPEN_FIOTE: &str = "open-fiote-castle";
 
-/// What [`TRUST_SUBJECT`] carries: the Record, and whether it is an Organ (else a Person).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TrustSubject {
     pub record: RecordId,
     pub organ: bool,
 }
 
-/// A Record view's settings: plain data the Program saves with the workspace (RV81).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewDef {
     pub record: RecordId,
-    /// The subscription of the Record's row.
     pub sub: SubId,
     pub arrangement: Arrangement,
-    /// "Delete this Record" is offered (the Area's delete setting, RV62).
     pub delete: bool,
-    /// The presentation "Change presentation…" applied (RV69); `None`: the card's own shape.
     pub presentation: Option<present::Presented>,
 }
 
@@ -131,8 +83,6 @@ impl ViewDef {
     }
 }
 
-/// The properties a Record view shows (RV28), in the accordion's order (RV24). The title is not
-/// one of them: it stays on top.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Prop {
     Slug,
@@ -149,7 +99,6 @@ pub enum Prop {
 }
 
 impl Prop {
-    /// Its caption, tooltip and accessible name (RV28–RV29).
     pub fn label(self) -> &'static str {
         match self {
             Prop::Slug => "Slug",
@@ -166,7 +115,6 @@ impl Prop {
         }
     }
 
-    /// The Record field it shows.
     fn field(self) -> &'static str {
         match self {
             Prop::Slug => "slug",
@@ -182,7 +130,6 @@ impl Prop {
         }
     }
 
-    /// Its key in the property picker's catalogue (a presentation's field).
     fn key(self) -> &'static str {
         match self {
             Prop::WorkTimer => "work_timer",
@@ -191,7 +138,6 @@ impl Prop {
     }
 }
 
-/// Whether a Record view can show the catalogue's property `key` ("head": the title).
 pub fn shows_field(w: &World, key: &str) -> bool {
     match ALL.iter().find(|p| p.key() == key) {
         Some(p) => available(w, *p),
@@ -199,7 +145,6 @@ pub fn shows_field(w: &World, key: &str) -> bool {
     }
 }
 
-/// The accordion's groups (RV24).
 pub const GROUPS: [(&str, &[Prop]); 4] = [
     (
         "Identity and description",
@@ -232,29 +177,21 @@ const ALL: [Prop; 11] = [
     Prop::Threads,
 ];
 
-/// A Record's view state, kept apart from the rows (RV27, RV82): saved with the workspace.
 #[derive(Clone, Copy, Debug)]
 pub struct RecordState {
-    /// Only the title shows (RV25).
     pub title_only: Signal<bool>,
-    /// The accordion is open (RV24).
     pub open: Signal<bool>,
-    /// The description's mode (DE7: a new view opens in "Pretty"; not saved, DE79).
     pub mode: Signal<Mode>,
 }
 
-/// What one view keeps apart from its rows: whether its card ever loaded (" Your draft is kept.",
-/// RV13), a refresh in progress (RV17), the last message of an action, the pointer over the card.
 pub struct ItemState {
     loaded: Cell<bool>,
     refreshing: Signal<bool>,
     message: Signal<Option<Arc<str>>>,
     hovered: Signal<bool>,
-    /// Its presentation (RV69).
     present: Rc<Presenting>,
 }
 
-/// The Record views' state, kept apart from their rows.
 pub struct ViewStore {
     scope: ScopeId,
     records: RefCell<FxHashMap<RecordId, RecordState>>,
@@ -274,8 +211,6 @@ impl ViewStore {
         }
     }
 
-    /// A Record's view state, made the first time (title and filled properties, accordion closed,
-    /// RV27).
     pub fn record(&self, w: &mut World, record: RecordId) -> RecordState {
         if let Some(s) = self.records.borrow().get(&record) {
             return *s;
@@ -289,8 +224,6 @@ impl ViewStore {
         s
     }
 
-    /// What to save per Record (RV82): (Record, title only, accordion open), for Records whose
-    /// state differs from the default, by Record.
     pub fn snapshot(&self, w: &World) -> Vec<(RecordId, bool, bool)> {
         let mut v: Vec<(RecordId, bool, bool)> = self
             .records
@@ -308,8 +241,6 @@ impl ViewStore {
         v
     }
 
-    /// What one Record's views save (RV82): whether only its title shows, and whether its
-    /// accordion is open (both false for a Record no view has shown).
     pub fn saved(&self, w: &World, record: RecordId) -> (bool, bool) {
         match self.records.borrow().get(&record) {
             Some(s) => (
@@ -320,7 +251,6 @@ impl ViewStore {
         }
     }
 
-    /// Restores saved per-Record state.
     pub fn restore(&self, w: &mut World, saved: &[(RecordId, bool, bool)]) {
         for &(r, t, o) in saved {
             let s = self.record(w, r);
@@ -329,18 +259,15 @@ impl ViewStore {
         }
     }
 
-    /// The settings of a view to save (RV81), once it was built.
     pub fn def(&self, item: ItemId) -> Option<ViewDef> {
         self.defs.borrow().get(&item).cloned()
     }
 
-    /// The view was closed: its state goes.
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.items.forget(w, item);
         self.defs.borrow_mut().remove(&item);
     }
 
-    /// The view's state, made the first time with its saved presentation.
     fn item(
         &self,
         w: &mut World,
@@ -357,21 +284,15 @@ impl ViewStore {
     }
 }
 
-/// Where the Record stands in its query (RV12–RV16).
 #[derive(Clone, Debug, PartialEq)]
 enum Avail {
-    /// No answer yet (RV12).
     Loading,
     Shown,
-    /// The answer holds no row (RV13).
     Missing,
-    /// The backend closed the query (RV14).
     Closed(Arc<str>),
-    /// The answer holds another Record (RV15).
     Invalid,
 }
 
-/// `s` cut to `max` bytes at a character boundary.
 fn cut(s: &str, max: usize) -> &str {
     if s.len() <= max {
         return s;
@@ -383,7 +304,6 @@ fn cut(s: &str, max: usize) -> &str {
     &s[..end]
 }
 
-/// Empty: no value, blank text or an empty list (RV22).
 fn blank(v: &Value) -> bool {
     match v {
         Value::None => true,
@@ -396,9 +316,6 @@ fn blank(v: &Value) -> bool {
     }
 }
 
-/// Whether a property is filled (RV22): a quantity of 0 counts as empty; start and due count as
-/// one; the work timer is filled when the Record has work logs; threads show whenever they are
-/// hosted (their view shows its own empty state).
 fn filled(w: &mut World, record: RecordId, p: Prop) -> bool {
     fn read(w: &mut World, record: RecordId, name: &str) -> Value {
         w.schema.id(name).map_or(Value::None, |f| w.cell(record, f))
@@ -417,8 +334,6 @@ fn filled(w: &mut World, record: RecordId, p: Prop) -> bool {
     }
 }
 
-/// Whether the view can show a property at all: its field is in the catalogue, or its part is
-/// hosted.
 fn available(w: &World, p: Prop) -> bool {
     match p {
         Prop::WorkTimer => host::work_timer(w).is_some(),
@@ -428,13 +343,10 @@ fn available(w: &World, p: Prop) -> bool {
     }
 }
 
-/// The card is the Record's Sand (RV7): the type's surface, border and roundness.
 fn card_visual() -> Visual {
     kit::sand_visual()
 }
 
-/// A section of the card: the full width, its children 6 px apart (wrapping rows 8 px apart on a
-/// line) — the old card's sections.
 fn section_style(dir: Dir) -> LayoutStyle {
     match dir {
         Dir::Wrap => LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0),
@@ -445,9 +357,6 @@ fn section_style(dir: Dir) -> LayoutStyle {
     }
 }
 
-/// The least width a property takes on a shared line before the line wraps, its share of what is
-/// left after (RV30): dates 240 px, the work log and timer 280 px, the others 140 px; the title,
-/// description, assertions and threads take the whole width.
 fn basis(p: Prop) -> Option<f32> {
     match p {
         Prop::Start | Prop::Due => Some(240.0),
@@ -457,13 +366,10 @@ fn basis(p: Prop) -> Option<f32> {
     }
 }
 
-/// The pointer over the card (RV25): its own surface, its title and its toolbar's buttons say so,
-/// since only the topmost region under the pointer hears it.
 fn hover(w: &mut World, n: NodeIdx, hovered: Signal<bool>) {
     w.on_hover(n, move |w, _, inside| w.set(hovered, inside));
 }
 
-/// A 1 px accent line (RV19, RV20) across what is left of its row.
 fn line(w: &mut World, parent: NodeIdx) {
     w.node(
         parent,
@@ -478,7 +384,6 @@ fn line(w: &mut World, parent: NodeIdx) {
     );
 }
 
-/// The builder of a Record view.
 pub fn view(def: ViewDef, store: Rc<ViewStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| build(w, item, root, &def, &store))
 }
@@ -702,7 +607,6 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
     });
 }
 
-/// The card's sections for the view's arrangement.
 #[allow(clippy::too_many_arguments)]
 fn sections(
     w: &mut World,
@@ -759,9 +663,6 @@ fn sections(
     }
 }
 
-/// The card as a presentation shows it (RV69, the old `presentation::fields::arrange`): only
-/// its fields, in its order, 8 px apart, each under its 13 px caption on a Castle and without
-/// one on a Sand; then "Record actions".
 fn presentation(
     w: &mut World,
     card: NodeIdx,
@@ -848,11 +749,6 @@ fn presentation(
     actions(w, card, def, rs, message, present, true);
 }
 
-/// The title: the Record's title through its text session, line breaks allowed, growing down,
-/// no border and no inner box, an accent line under it unless the card shows only its title
-/// (RV19, RV25, RV31, RV50).
-/// Returns the slot at the title's right where the toolbar sits while only the title shows
-/// (RV25: the old card's toolbar at its top-right corner).
 fn title(
     w: &mut World,
     card: NodeIdx,
@@ -898,8 +794,6 @@ fn title(
     slot
 }
 
-/// The title's editor under `parent`: the property's frame (4 px), then the editor, 22 px, 6 px
-/// inside, no border; `None` without a title field.
 fn title_editor(w: &mut World, parent: NodeIdx, record: RecordId) -> Option<NodeIdx> {
     let head = w.schema.id("head")?;
     let holder = w.node(
@@ -934,7 +828,6 @@ fn title_editor(w: &mut World, parent: NodeIdx, record: RecordId) -> Option<Node
     Some(f)
 }
 
-/// Only the title shows (RV25): title-only with the accordion closed.
 fn minimal(w: &mut World, rs: RecordState) -> bool {
     w.get(rs.title_only) && !w.get(rs.open)
 }
@@ -952,7 +845,6 @@ fn description_part(w: &mut World, parent: NodeIdx, record: RecordId, rs: Record
     )
 }
 
-/// Every part of the card (RV18–RV27, RV57–RV63).
 fn full(
     w: &mut World,
     card: NodeIdx,
@@ -1097,14 +989,12 @@ fn full(
     section(w, card, Dir::Column, &[Slot::One(Prop::Threads)]);
 }
 
-/// What a closed card's section is keyed by: a property, or start and due together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Slot {
     One(Prop),
     Dates,
 }
 
-/// The properties a closed card always shows in their sections, filled or not (RV18).
 const ALWAYS: [Prop; 4] = [
     Prop::Slug,
     Prop::Quantity,
@@ -1112,7 +1002,6 @@ const ALWAYS: [Prop; 4] = [
     Prop::Description,
 ];
 
-/// Start and due side by side, wrapping under each other when the line is too narrow (RV37).
 fn dates_style() -> LayoutStyle {
     LayoutStyle::wrap()
         .w(Sizing::Fill(1.0))
@@ -1120,8 +1009,6 @@ fn dates_style() -> LayoutStyle {
         .gaps(8.0, 6.0)
 }
 
-/// A section of the card, 8 px under the one above, that takes no room at all while `shown` is
-/// false (the card's children are 0 px apart: each section carries its own space above).
 fn collapsible(
     w: &mut World,
     parent: NodeIdx,
@@ -1142,14 +1029,8 @@ fn collapsible(
     n
 }
 
-/// The space between the card's sections (RV7).
 const SECTION_GAP: f32 = 8.0;
 
-/// The toolbar (RV20, RV23, RV25–RV26): the disclosure, named "Show properties" or "Hide
-/// properties" and carrying its expanded state (X3, changed), shown while a property is empty or
-/// the card shows only its title; "Title only" / "Show filled properties". With only the title
-/// shown, its controls show while the pointer is over the card or the keyboard is in it (changed:
-/// on those events, never re-checked per update).
 fn toolbar(
     w: &mut World,
     card: NodeIdx,
@@ -1212,9 +1093,6 @@ fn toolbar(
     });
 }
 
-/// The disclosure (RV20): "⌄" while the accordion is closed, "⌃" while open, 18 px, borderless;
-/// named "Show properties" or "Hide properties" and carrying its expanded state (X3, changed);
-/// its tooltip "Show or hide properties".
 fn disclosure_button(w: &mut World, parent: NodeIdx, rs: RecordState, hovered: Signal<bool>) {
     let b = kit::plain_button(w, parent, "⌄", 18.0, "Show properties", move |w| {
         let o = w.peek(rs.open).unwrap_or(false);
@@ -1242,8 +1120,6 @@ fn disclosure_button(w: &mut World, parent: NodeIdx, rs: RecordState, hovered: S
     });
 }
 
-/// One property under `parent`: its caption (unless `labels` is off: a Sand presentation) and its
-/// editor or part (RV29–RV48). The description is its own group ("Description").
 #[allow(clippy::too_many_arguments)]
 fn property(
     w: &mut World,
@@ -1328,7 +1204,6 @@ fn property(
     col
 }
 
-/// A 13 px caption above a property (RV29), in the card's text colour.
 fn caption(w: &mut World, parent: NodeIdx, p: Prop) {
     w.label(
         parent,
@@ -1338,8 +1213,6 @@ fn caption(w: &mut World, parent: NodeIdx, p: Prop) {
     );
 }
 
-/// The Record's assertions as a line of text, when Boards' editor is not hosted: each
-/// "#concept" and its object, joined by ", ".
 fn assertions_text(w: &mut World, parent: NodeIdx, record: RecordId) {
     let Some(f) = w.schema.id("assertions") else {
         return;
@@ -1356,8 +1229,6 @@ fn assertions_text(w: &mut World, parent: NodeIdx, record: RecordId) {
     lince_controls::look::copyable_output(w, label);
 }
 
-/// "#predicate → object" for each assertion of an `assertions` cell (the Record query's JSON
-/// list), joined by ", ".
 pub fn assertion_line(v: &Value) -> String {
     let Value::Text(t) = v else {
         return v.display().to_string();
@@ -1382,7 +1253,6 @@ pub fn assertion_line(v: &Value) -> String {
         .join(", ")
 }
 
-/// What a one-line property's text means, or why it is refused before sending.
 fn parse(p: Prop, text: &str) -> Result<Value, &'static str> {
     let t = text.trim();
     match p {
@@ -1418,7 +1288,6 @@ fn parse(p: Prop, text: &str) -> Result<Value, &'static str> {
     }
 }
 
-/// A value as a one-line property shows it.
 fn shown(v: &Value) -> String {
     match v {
         Value::None => String::new(),
@@ -1429,14 +1298,6 @@ fn shown(v: &Value) -> String {
     }
 }
 
-/// A one-line property's editor (RV33–RV37, RV49, RV55, RV56): one line of 16 px text that saves
-/// as it changes — sent at once unless an earlier change of that field waits, then the latest
-/// text follows. Shown at once everywhere (an overlay); a refusal brings the Record's value back
-/// in the field, the reason beside it (changed, `05f` §8). It follows the Record while it holds no
-/// unsent text and no change waits. Ctrl+Z and Ctrl+Shift+Z undo and redo its text (the field's
-/// own history, 256 steps): an undone text is a change like any other, so it is saved; nothing is
-/// undone while a change of the field waits, and a refused undo keeps its step. Returns the
-/// input.
 fn scalar(w: &mut World, parent: NodeIdx, under: NodeIdx, record: RecordId, p: Prop) -> NodeIdx {
     let Some(field) = w.schema.id(p.field()) else {
         return parent;
@@ -1530,7 +1391,6 @@ fn scalar(w: &mut World, parent: NodeIdx, under: NodeIdx, record: RecordId, p: P
     input
 }
 
-/// A one-line property's editor state: the change on its way, unsent text, the last refusal.
 struct Editor {
     record: RecordId,
     field: FieldId,
@@ -1538,15 +1398,11 @@ struct Editor {
     input: NodeIdx,
     pending: Cell<Option<MutationId>>,
     dirty: Cell<bool>,
-    /// The field shows the Record's value again after a refusal: its reason stays until the text
-    /// changes.
     refused: Cell<bool>,
     error: Signal<Option<Arc<str>>>,
 }
 
 impl Editor {
-    /// Sends `text` if it changes the Record and nothing of the field waits; text typed while a
-    /// change waits follows when it is answered.
     fn send(self: &Rc<Self>, w: &mut World, text: &str) {
         let now = w.store.peek(self.record, self.field);
         if text == shown(&now) {
@@ -1599,11 +1455,6 @@ impl Editor {
     }
 }
 
-/// "Record actions" (RV57–RV63): buttons that wrap, each sending a named event the Program or the
-/// owning component hears (RV59–RV60 changed, `05e` §10); "Delete this Record" deletes it at once when
-/// the view offers it (RV62), a refusal shown in the message line. Under them, "Change
-/// presentation" while it is open (RV69). `presented`: the card shows a presentation, whose
-/// actions show whatever the card's title-only choice.
 fn actions(
     w: &mut World,
     card: NodeIdx,

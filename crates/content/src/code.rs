@@ -1,13 +1,3 @@
-//! The code view (`05b` §7, `05ae` B, `02c` §7.2 "Code editor"). Lines of one height in a
-//! virtual list, each a monospace line on a grid of cells (column ↔ x is arithmetic, nothing is
-//! shaped beyond one character, once) with its colour spans, a caret and a selection. Only the
-//! lines in view and a margin exist.
-//!
-//! The text is the component's: a rope, its undo, its syntax worker. The view asks for a line when the
-//! line comes into view, and when the component says it changed ([`World::code_edit`]); so a keystroke
-//! inside a line lays out that line only, and colours that arrive from a worker a frame later
-//! paint the lines they cover again.
-
 use crate::list::{ListDef, RowBuilder};
 use crate::reactive::{RtExt, Signal};
 use crate::rows::{NodeIdx, NodeKind, Role, Semantics, TextData, TextSource, dirty};
@@ -19,45 +9,30 @@ use rustc_hash::FxHashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Line `i` of the text: its characters without the line break, and its colour spans (byte
-/// ranges of the line).
 pub type LineFn = Rc<dyn Fn(&mut World, u32) -> (Arc<str>, Option<Spans>)>;
 
-/// A press on line `line` at column `col` (the nearest cell boundary): (world, view, line, col,
-/// clicks, mods). `text::mono_byte` turns the column into a byte of the line.
 pub type CodePressFn = Rc<dyn Fn(&mut World, NodeIdx, u32, u32, u8, Mods)>;
 
-/// What a code view shows.
 pub struct CodeDef {
-    /// Lines in the text.
     pub count: u32,
-    /// A monospace face; the line height is `size × line_height`, rounded to whole pixels so rows
-    /// move in whole pixels (the text stays on the exact path while it scrolls).
     pub style: TextStyle,
-    /// Tab stops every this many columns.
     pub tab: u8,
     pub on_press: Option<CodePressFn>,
 }
 
-/// The caret and the selection of a code view, as (line, column).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CodeMarks {
     pub caret: Option<(u32, u32)>,
-    /// The other end of the selection; the caret is one end.
     pub anchor: Option<(u32, u32)>,
 }
 
-/// The caret and the selection on one line, in columns: what the line draws.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LineMarks {
     pub caret: Option<u32>,
-    /// Selected columns; an end of `u32::MAX` runs to the end of the line and one cell past it
-    /// (the line break is selected).
     pub selection: Option<(u32, u32)>,
 }
 
 impl CodeMarks {
-    /// What line `i` draws of these marks.
     pub fn on_line(&self, i: u32) -> LineMarks {
         let caret = self.caret.filter(|c| c.0 == i).map(|c| c.1);
         let selection = match (self.caret, self.anchor) {
@@ -77,38 +52,27 @@ impl CodeMarks {
     }
 }
 
-/// A code view's state (by its list node, in `World::code_views`).
 pub struct CodeView {
     line: LineFn,
     style: TextStyleId,
     pub mono: Mono,
     pub marks: CodeMarks,
-    /// Logical px per line.
     pub line_h: f32,
     on_press: Option<CodePressFn>,
-    /// Row root → its line's text node and the tick that asks for the line again.
     rows: FxHashMap<NodeIdx, (NodeIdx, Signal<u32>)>,
-    /// The width of the line numbers before each line (the old IDE's gutter); 0: none.
     gutter: f32,
 }
 
-/// Counters of the code views (the keystroke check counts lines laid out per edit).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CodeStats {
-    /// Lines asked of the component (a line coming into view, or changed).
     pub lines_read: u64,
 }
 
 impl World {
-    /// How code view `view` reads its lines (tests: what a component would draw on a line).
     pub fn code_line_fn(&self, view: NodeIdx) -> Option<LineFn> {
         self.code_views.get(&view).map(|c| c.line.clone())
     }
 
-    /// A code view under `parent`: `def.count` lines, each read through `line` when it comes into
-    /// view and laid out on a grid of cells in `def.style` (a monospace face). Returns the view, a
-    /// list node: a component edits through it by giving it focus, a key handler and a text handler
-    /// (`rows::Handlers`), and tells it what changed with [`World::code_edit`].
     pub fn code_view(
         &mut self,
         parent: NodeIdx,
@@ -228,18 +192,12 @@ impl World {
         list
     }
 
-    /// Gives code view `view` a gutter `width` px wide with each line's number (the old IDE's);
-    /// call it when the view is made, before its rows are laid out.
     pub fn code_gutter(&mut self, view: NodeIdx, width: f32) {
         if let Some(c) = self.code_views.get_mut(&view) {
             c.gutter = width.max(0.0);
         }
     }
 
-    /// Lines `first..first + removed` of a code view's text were replaced by `inserted` lines,
-    /// and it has `count` lines now. The lines that show and changed are read again: one line for
-    /// a keystroke inside a line; every line from `first` on when lines came or went (they moved).
-    /// Colours from a worker for lines `a..b`: `code_edit(view, a, b - a, b - a, count)`.
     pub fn code_edit(
         &mut self,
         view: NodeIdx,
@@ -260,7 +218,6 @@ impl World {
         }
     }
 
-    /// Moves a code view's caret and selection; the lines whose marks change are drawn again.
     pub fn code_set_marks(&mut self, view: NodeIdx, marks: CodeMarks) {
         let Some(c) = self.code_views.get_mut(&view) else {
             return;
@@ -274,8 +231,6 @@ impl World {
         }
     }
 
-    /// The columns a code view shows from `first` on, `cols` of them: a long line is laid out only
-    /// there (`05b` §7: a line of 50,000 characters costs its window, not its length).
     pub fn code_columns(&mut self, view: NodeIdx, first: u32, cols: u32) {
         let window = (first, first.saturating_add(cols).saturating_add(1));
         let Some(c) = self.code_views.get_mut(&view) else {
@@ -299,9 +254,6 @@ impl World {
         }
     }
 
-    /// Moves the columns a code view shows so column `col` of a line shows, with `margin` columns
-    /// to spare on either side (the caret at the end of a long line, Home, End): the first column
-    /// and the count follow the view's width (C-87). Returns whether the columns moved.
     pub fn code_reveal_col(&mut self, view: NodeIdx, col: u32, margin: u32) -> bool {
         let Some(c) = self.code_views.get(&view) else {
             return false;
@@ -336,12 +288,10 @@ impl World {
         next != first
     }
 
-    /// The first column a code view shows.
     pub fn code_first_col(&self, view: NodeIdx) -> u32 {
         self.code_views.get(&view).map_or(0, |c| c.mono.window.0)
     }
 
-    /// Scrolls a code view so line `i` shows.
     pub fn code_reveal(&mut self, view: NodeIdx, i: u32) {
         let Some(l) = self.lists.get(&view) else {
             return;
@@ -354,7 +304,6 @@ impl World {
         }
     }
 
-    /// The line a row of a code view shows.
     pub fn code_line_of(&self, view: NodeIdx, row: NodeIdx) -> Option<u32> {
         self.lists
             .get(&view)?
@@ -364,7 +313,6 @@ impl World {
             .map(|(i, _)| *i)
     }
 
-    /// The rows that exist (line, text node, tick), in line order.
     fn code_rows(&self, view: NodeIdx) -> Vec<(u32, NodeIdx, Signal<u32>)> {
         let (Some(l), Some(c)) = (self.lists.get(&view), self.code_views.get(&view)) else {
             return Vec::new();
@@ -386,7 +334,6 @@ impl World {
             .collect()
     }
 
-    /// Fills a row's text node with line `i`: its text, its colours, its marks.
     fn code_fill(&mut self, view: NodeIdx, text: NodeIdx, i: u32) {
         let Some((f, mono, marks)) = self
             .code_views

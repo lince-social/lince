@@ -1,4 +1,3 @@
-//! The Cell that received the request owns its assistant, credentials, speech and sessions.
 pub(in crate::adapter) mod acoustic;
 mod entry;
 mod setup;
@@ -29,8 +28,6 @@ fn snapshot(mut status: cell::FioteStatus) -> Result<Arc<Status>, Arc<str>> {
     Ok(Arc::new(Status { visible, tokens }))
 }
 
-/// A path sent as "name [file:TOKEN]" becomes the path the person granted, when the grant is
-/// still valid and of `scope`; any other path stays as sent.
 fn granted(
     cell: &cell::CellRuntime,
     path: &mut std::path::PathBuf,
@@ -107,13 +104,9 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
     Ok(Some(Reply::new(snapshot(status)?)))
 }
 
-/// How long a burst of changes settles before a view reads again.
 const SETTLE: Duration = Duration::from_millis(150);
-/// While something visibly moves, what lives only in memory is compared this often.
 const TICK: Duration = Duration::from_secs(1);
 
-/// After a wake: the burst settles, and what came meanwhile counts as seen, so the next read
-/// answers all of it once.
 async fn settle(
     records: &mut engine::GeneralQueryChanges,
     changes: &mut tokio::sync::watch::Receiver<u64>,
@@ -123,8 +116,6 @@ async fn settle(
     changes.borrow_and_update();
 }
 
-/// The live state of the selected Fiote and any Fiotes in the thread. Automatic
-/// addressing can leave the selection empty while an agent is awaiting permission.
 async fn digest(host: &cell::fiote::Host, record: &str, thread: &[String]) -> Option<u64> {
     use std::hash::{Hash, Hasher};
     if record.is_empty() && thread.is_empty() {
@@ -140,8 +131,6 @@ async fn digest(host: &cell::fiote::Host, record: &str, thread: &[String]) -> Op
     Some(hasher.finish())
 }
 
-/// Whether the live state [`digest`] reads is still `seen`; with no Fiote to compare, it never
-/// is. In a thread, any of its Fiotes' replies starting or ending changes it.
 async fn same(
     host: &cell::fiote::Host,
     record: &str,
@@ -154,14 +143,6 @@ async fn same(
     }
 }
 
-/// A Fiote's status for the Castle (`Watch`): sent as progress only when it changed. At rest it
-/// asks for nothing (Fiote.md, Quiet at rest). It reads again when Records change (messages,
-/// threads, settings: never Karma's quantities alone), when the Fiote host's live state changed
-/// for this Fiote (a reply started or ended, a message waits, a request changed something), or
-/// when who writes in its thread changed. While a reply runs, a browser sign-in waits or someone
-/// writes, what lives only in memory (an agent's step, the sign-in ending, a writing lease ending)
-/// is compared every second, and read only when it changed. It lives until the Castle forgets
-/// it; a hidden Castle forgets it.
 async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) -> Outcome {
     let host = cell
         .fiote
@@ -265,7 +246,6 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
     }
 }
 
-/// The threads a thread list shows.
 fn listed(visible: &serde_json::Value) -> Vec<String> {
     visible["thread_list"]["rows"]
         .as_array()
@@ -277,8 +257,6 @@ fn listed(visible: &serde_json::Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Who writes in `threads` now, from presence in memory: a presence change (a cursor moving in
-/// any Record) wakes the list only when this changed.
 fn writers(cell: &engine::Engine, threads: &[String]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = cell
         .presence
@@ -296,12 +274,6 @@ fn writers(cell: &engine::Engine, threads: &[String]) -> Vec<(String, String)> {
     out
 }
 
-/// The Fiote Castle's sidebar: its threads for `query` (`fiote::config::ThreadQuery`), as
-/// progress only when they changed. At rest it asks for nothing (Fiote.md, Quiet at rest). It
-/// reads again when Records change (never Karma's quantities alone), when the Fiote host's
-/// replies or what waits change, or when who writes in its threads changes. While someone writes,
-/// who writes is compared every second, as a writing lease ends with no event; the list is read
-/// only when that changed. It lives until the sidebar forgets it; a hidden Castle forgets it.
 async fn threads(
     cell: cell::CellRuntime,
     query: serde_json::Value,

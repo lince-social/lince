@@ -1,5 +1,3 @@
-//! The character uses Content's image and media slots. Rasterisation, animation and preferences
-//! I/O run off Content. No character owns a graphics device.
 mod model;
 mod raster;
 mod render;

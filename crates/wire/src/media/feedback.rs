@@ -1,6 +1,3 @@
-//! Optional presentation feedback. The consumer records a stamp only on a
-//! successfully submitted composition. A subsequent host presentation must
-//! match that exact output and serial before the producer sees a receipt.
 use super::{MediaClock, StreamSource, StreamWriter, Wake, stream};
 use crate::time::Ns;
 use std::{collections::VecDeque, sync::{Arc, atomic::{AtomicU64, Ordering}}};
@@ -18,7 +15,6 @@ pub struct Presentation {
     pub picture: Picture,
     pub output: usize,
     pub serial: u64,
-    /// Host-reported time. A null host supplies simulated timestamps.
     pub at_ns: Ns,
 }
 
@@ -34,8 +30,6 @@ pub(super) struct Reports {
     missed: Arc<AtomicU64>,
 }
 
-/// The same exchange as an ordinary stream, with bounded display receipts.
-/// No receipt storage or wake is added to existing unindexed streams.
 pub fn indexed_stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter, StreamSource) {
     let (mut writer, mut source) = stream(clock, producer_wake);
     let (tx, rx) = rtrb::RingBuffer::new(HISTORY);
@@ -50,8 +44,6 @@ pub fn indexed_stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (Stre
 impl StreamSource {
     pub fn wants_presentations(&self) -> bool { self.feedback.is_some() }
 
-    /// The host accepted a composition showing this frame. One upload can
-    /// serve several outputs, each with its own pending serial.
     pub fn submitted(&mut self, output: usize, serial: u64, picture: Picture) {
         let Some(feedback) = &mut self.feedback else { return };
         if picture.epoch != self.shared.epoch.load(Ordering::Acquire)

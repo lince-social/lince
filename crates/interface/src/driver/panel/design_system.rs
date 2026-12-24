@@ -1,6 +1,3 @@
-//! The Laboratory's control reference. Its popup owns the preview theme,
-//! editor drafts and example actions. Nothing is bound to the workspace.
-
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},

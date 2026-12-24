@@ -1,7 +1,3 @@
-//! The Ailuros solver contracts that are not a single circuit: the atomic batch update, several
-//! active threshold monitors with a two-phase proposal, the cost-driven policy (`detail_budget`)
-//! and a live model transition (`detail_transfer`).
-
 use lince_network_solver::{
     Crossing, Element, Error, Group, MAX_MONITORS, Model, Monitor, Threshold,
     equivalent::Output,
@@ -15,13 +11,11 @@ use lince_network_solver::{
 const SENSE: u64 = 2;
 const TAP: u64 = 3;
 const RET: u64 = 0;
-/// The RC bench: an ideal source, a series resistor, a capacitor and a second branch.
 const SUPPLY: u64 = 0;
 const SERIES: u64 = 1;
 const STORE: u64 = 2;
 const SECOND: u64 = 3;
 const SECOND_STORE: u64 = 4;
-/// The potentiometer bench, on ids of its own so no reading is confused for another.
 const KNOB_SUPPLY: u64 = 10;
 const KNOB_UPPER: u64 = 11;
 const KNOB_LOWER: u64 = 12;
@@ -46,7 +40,6 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-/// A 5 V step into 1 kΩ and 1 µF: node 2 reaches half supply at τ ln 2.
 fn rc() -> Group {
     groups(
         71,
@@ -62,8 +55,6 @@ fn rc() -> Group {
     .remove(0)
 }
 
-/// Two independent RC branches off one ideal source, 1 ms and 2 ms. Node 1 is held at 5 V, so
-/// neither branch loads the other and node 2 crosses a level before node 3 does.
 fn two_branches() -> Group {
     groups(
         71,
@@ -81,8 +72,6 @@ fn two_branches() -> Group {
     .remove(0)
 }
 
-/// A switch request from the running group to a replacement, with the inputs due at the group's
-/// present instant and SENSE as the one boundary output both models must agree on.
 fn ask<'a>(g: &Group, replacement: &'a [Element], due: &'a [DueInput], why: &str) -> Request<'a> {
     Request {
         at_ns: g.time_ns(),
@@ -104,7 +93,6 @@ fn ask<'a>(g: &Group, replacement: &'a [Element], due: &'a [DueInput], why: &str
     }
 }
 
-/// The potentiometer at 50 % on a 10 kΩ track with a 10 kΩ meter, for the batch tests.
 fn knob() -> Group {
     groups(
         91,
@@ -657,10 +645,6 @@ fn coupled_replay_keeps_both_pulse_edges_and_the_energy_balance() {
     assert_eq!(g.get_state(), after);
 }
 
-/// Where a caller chooses to end its requests never moves the solver's steps: one request, frames
-/// of 1 ms, frames of an awkward 16 666 667 ns and frames of 7 ns past a millisecond all reach
-/// the same checkpoint, bit for bit, and a reading taken at a frame's end is the one a single
-/// request to that instant gives.
 #[test]
 fn request_boundaries_never_move_the_solver_steps() {
     const END: u64 = 40_000_000;

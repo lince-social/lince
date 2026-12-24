@@ -242,7 +242,6 @@ impl Host {
         Ok(record)
     }
 
-    /// Fiote `fiote`'s agent session in `thread`, live or as last saved.
     pub(in crate::fiote) async fn agent_session_status(
         &self,
         thread: &str,

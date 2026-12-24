@@ -1,6 +1,3 @@
-//! World cameras embedded in content. One set of geometry buffers serves the
-//! views in order, with a separate colour/depth target and origin per camera.
-
 use super::{Stage, WorldBuffers, WorldLayerGpu, memory};
 use crate::gpu::world::OpaquePass;
 use crate::gpu::{CopyRegion, FrameEncoder, GpuResult};
@@ -54,8 +51,6 @@ pub(crate) struct Entry {
     dirty: bool,
 }
 
-/// Only the optional replay retains serials. The GPU fence and host
-/// presentation can be reported in either order.
 #[derive(Default)]
 struct Run {
     counters: Arc<ScaleRun>,
@@ -66,7 +61,6 @@ struct Run {
     pending: Vec<(u64, u64)>,
     previous: Option<u64>,
     camera: u32,
-    /// A faster output can flip the already rendered camera twice.
     held: Option<u64>,
 }
 
@@ -103,8 +97,6 @@ impl Run {
         self.output.is_none_or(|p| p == o) && self.counters.orbit.is_some() && self.more()
     }
 
-    /// Choose only the current time slot. A delayed latch loses the expired
-    /// slots, and an early one retains the existing texture without a draw.
     fn prepare(&mut self, target: &mut Arc<ScaleView>, serial: u64, now: Instant) -> bool {
         let c = &self.counters;
         let Some(orbit) = &c.orbit else { return true };
@@ -123,8 +115,6 @@ impl Run {
         true
     }
 
-    /// Called after the camera's receipt has been filled. A failed record
-    /// or submit never advances the cursor or scores a deadline.
     fn score(&self, timing: &ScaleDeadline, now: Instant) {
         let c = &self.counters;
         let Some(orbit) = &c.orbit else { return };
@@ -210,8 +200,6 @@ impl Layers {
 }
 
 impl<H: Host> Stage<H> {
-    /// Pick a single output actually showing the item. Other outputs may
-    /// compose while the layer is still waiting for its first frame.
     pub(crate) fn bind_scale_runs(&mut self, o: usize) {
         if self.spatial.scale.run_count == 0 {
             return;
@@ -286,10 +274,6 @@ impl Layers {
         self.gpu.is_some()
     }
 
-    /// A newly mounted picture can join an already armed flat frame as
-    /// soon as the memory worker returns. Reserve the first upload while
-    /// the target is still in flight. Repeated cameras and timed runs
-    /// already have their own lead and must keep their cadence.
     pub(crate) fn first_upload(&self) -> bool {
         (self.gpu.is_some() || self.wait.is_some())
             && self.views.values().any(|e| {
@@ -300,8 +284,6 @@ impl Layers {
             })
     }
 
-    /// As in record(), an unbound run can be claimed by the next output
-    /// that shows it. A bound run only does work on the chosen output.
     pub(super) fn needs_pass(&self, o: usize) -> bool {
         self.gpu.is_some()
             && self.views.values().any(|e| {
@@ -311,8 +293,6 @@ impl Layers {
             })
     }
 
-    /// Only an active, timed atom orbit with work on this output needs an
-    /// earlier latch. Still pictures and other scale replays keep their pacing.
     pub(crate) fn orbit_phase(&self, o: usize, period: u64) -> Option<u64> {
         if self.run_count == 0 || self.gpu.is_none() || period == 0 {
             return None;
@@ -380,12 +360,6 @@ impl Layers {
 }
 
 impl<H: Host> Stage<H> {
-    /// Per submitted atom layer: image slot, rows with coordinates, submitted
-    /// index references, and aligned device storage. For final visibility,
-    /// clone the submitted ScaleView and run lince_world::scale::atom_visibility::measure
-    /// off the render thread. Charge the entire shared buffer set, including
-    /// its auxiliary hole and instance arenas. Render targets and shadow
-    /// images are separate from the structure buffers.
     pub fn submitted_atoms(&self) -> impl Iterator<Item = (u32, u32, u64, u64)> {
         let bytes = self.spatial.scale.gpu.as_ref().map_or(0, |g| {
             [
@@ -410,13 +384,10 @@ impl<H: Host> Stage<H> {
             })
     }
 
-    /// Submitted packed mesh and block texture bytes per frame serial.
     pub fn tile_uploads(&self) -> &[(u64, usize)] {
         &self.spatial.scale.uploaded
     }
 
-    /// Submitted slot, frame serial, update count and exact inputs of the draw.
-    /// A pending replacement never changes the reported camera or instances.
     pub fn submitted_scale_views(&self) -> impl Iterator<Item = (u32, u64, u64, &ScaleView)> {
         self.spatial
             .scale
@@ -578,8 +549,6 @@ struct AtomBands {
 }
 
 impl AtomBands {
-    /// Each complete block may transpose its rows into lanes of one draw
-    /// instance. Only rows within that block can change their relative order.
     fn scan(rows: &[[u32; 2]]) -> Option<Self> {
         let y0 = rows.first()?[0] >> 16;
         let width = rows.iter().position(|r| r[0] >> 16 != y0)?;
@@ -617,8 +586,6 @@ impl AtomBands {
         })
     }
 
-    /// In an orthographic view with no X/Z contribution to screen Y, bands
-    /// with disjoint projected quads cannot compete for a depth sample.
     fn disjoint(&self, view: &ScaleView, atoms: &AtomCloud, cell_y: i32, origin_y: f32) -> bool {
         let m = &view.projection;
         let sy = m[1][1].abs();
@@ -654,9 +621,6 @@ impl AtomBands {
 }
 
 impl Batch {
-    /// One shared index prefix, reused by each complete group and the tail.
-    /// The shader combines the instance and vertex indices to recover the
-    /// original row. Only provably disjoint bands may be interleaved.
     fn atom_quads(&mut self, rows: u32) {
         const { assert!(ATOMS_PER_INSTANCE > 0 && ATOMS_PER_INSTANCE <= 65536 / 4) };
         for i in 0..rows.min(ATOMS_PER_INSTANCE) {
@@ -679,8 +643,6 @@ impl Batch {
         self.opaque = self.commands.len() as u32;
     }
 
-    /// Count only a contiguous run of complete quads beginning at row zero.
-    /// A repeated partial group would skip rows at each instance boundary.
     fn drawn_atoms(&self) -> usize {
         let mut rows = 0usize;
         for cmd in &self.commands {
@@ -705,8 +667,6 @@ impl Batch {
         rows
     }
 
-    /// Check a mesh once per unique allocation. Meshes of recurring occurrences
-    /// and the index grid for ellipsoid patches are uploaded only once per batch.
     fn prepare(&mut self, view: &ScaleView) -> bool {
         self.vertices.clear();
         self.packed.clear();

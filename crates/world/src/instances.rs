@@ -1,25 +1,3 @@
-//! World instance tables (Workspace stage 019; contract 05 D05.3; architecture M2.R5): populations
-//! — repeated occurrences of one definition, such as buildings, pads, atoms or parts — drawn
-//! without a Stage row, a World object record or any Content work per occurrence.
-//!
-//! A table holds one mesh (the definition's shared draw product, [`crate::products`]), one
-//! material and its occurrences: a pose and a tint each. Each occurrence has one row of the
-//! object table ([`crate::gpu::ObjectGpu`], 72 bytes) in a region above every object slot, so
-//! editing one occurrence dirties one row and a new product of the definition dirties none.
-//! Occurrences are culled over a bounding-volume hierarchy of their spheres (median splits, leaves
-//! of [`LEAF`] occurrences kept as columns so the plane tests run as straight loops the compiler
-//! vectorises), and each view's draws are one indexed indirect draw per mesh and detail level:
-//! `instance_count` occurrences whose object rows the instance list names
-//! ([`crate::gpu::INSTANCED`], binding 9).
-//!
-//! Lights are chosen per leaf (the four strongest at the leaf's sphere), not per occurrence.
-//! Instances cast no shadow yet: the shadow lists keep objects only.
-//!
-//! ```text
-//! per view and frame:  cull (BVH, frustum, detail per tier, triangles per tier)  → governor
-//!                      commands(tier) → instance list (u32 rows) + one draw per mesh and level
-//! ```
-
 use crate::camera::Camera;
 use crate::cull::{ListView, TIERS, TOLERANCE_PX};
 use crate::gpu::{DrawIndexed, INSTANCED, ObjectGpu};
@@ -28,22 +6,16 @@ use crate::mesh::{MAX_LEVELS, MeshId, Meshes, Sphere};
 use crate::world::{Pose, World};
 use std::ops::Range;
 
-/// Occurrences in a leaf of a table's hierarchy.
 pub const LEAF: usize = 16;
-/// Rows kept free between the last object slot and the instance region when the region is placed
-/// or moved, at least.
 const HEADROOM: u32 = 1024;
 const NONE: u32 = u32::MAX;
 
-/// An instance table's handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TableId(pub u32);
 
-/// One occurrence: where it is and how it is tinted.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Instance {
     pub pose: Pose,
-    /// sRGB8 RGBA multiplied into the material's colour, `0xFFFF_FFFF` none.
     pub tint: u32,
 }
 
@@ -56,20 +28,15 @@ impl Instance {
     }
 }
 
-/// A node of a table's hierarchy: a box around the spheres below it, relative to the table's
-/// origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Node {
     lo: [f32; 3],
     hi: [f32; 3],
-    /// Leaf: its first entry. Inner: its second child (the first follows this node).
     first: u32,
-    /// Entries of a leaf; 0 for an inner node.
     count: u32,
     parent: u32,
 }
 
-/// One occurrence's sphere as the hierarchy is built from it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Item {
     c: [f32; 3],
@@ -77,7 +44,6 @@ struct Item {
     s: f32,
 }
 
-/// The hierarchy over a table's occurrences, with their spheres as columns in leaf order.
 #[derive(Clone, Debug, Default)]
 pub struct InstanceBvh {
     nodes: Vec<Node>,
@@ -85,13 +51,9 @@ pub struct InstanceBvh {
     y: Vec<f32>,
     z: Vec<f32>,
     r: Vec<f32>,
-    /// Largest scale of the occurrence's pose (detail errors).
     s: Vec<f32>,
-    /// The occurrence of each entry.
     index: Vec<u32>,
-    /// The entry of each occurrence.
     entry_of: Vec<u32>,
-    /// The leaf node of each entry.
     leaf_of: Vec<u32>,
 }
 
@@ -132,8 +94,6 @@ impl InstanceBvh {
         b
     }
 
-    /// The node over `order[start..end]`, then its children: median split on the longest axis of
-    /// the centres.
     fn split(
         &mut self,
         items: &[Item],
@@ -181,7 +141,6 @@ impl InstanceBvh {
         me
     }
 
-    /// Entries (occurrences) it holds.
     pub fn len(&self) -> usize {
         self.index.len()
     }
@@ -190,17 +149,14 @@ impl InstanceBvh {
         self.index.is_empty()
     }
 
-    /// Nodes it holds.
     pub fn nodes(&self) -> usize {
         self.nodes.len()
     }
 
-    /// Bytes its nodes and columns take.
     pub fn bytes(&self) -> usize {
         self.nodes.len() * size_of::<Node>() + self.index.len() * (5 * 4 + 3 * 4)
     }
 
-    /// The box of `entries`.
     fn entry_box(&self, entries: Range<usize>) -> ([f32; 3], [f32; 3]) {
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
         let (s, e) = (entries.start, entries.end);
@@ -215,7 +171,6 @@ impl InstanceBvh {
         (lo, hi)
     }
 
-    /// Occurrence `i`'s sphere changed: its entry, its leaf's box and every box above it.
     fn refit(&mut self, i: u32, item: Item) {
         let Some(&e) = self.entry_of.get(i as usize) else {
             return;
@@ -251,28 +206,21 @@ impl InstanceBvh {
         }
     }
 
-    /// The leaf of occurrence `i`.
     fn leaf_of_instance(&self, i: u32) -> Option<u32> {
         let e = *self.entry_of.get(i as usize)?;
         self.leaf_of.get(e as usize).copied().filter(|&k| k != NONE)
     }
 }
 
-/// One population: a mesh, a material, occurrences.
 #[derive(Clone, Debug)]
 pub struct InstanceTable {
     mesh: MeshId,
     material: u16,
     instances: Vec<Instance>,
-    /// First row in the instance region.
     first: u32,
-    /// The occurrences' spheres are relative to this point (single precision far from the world's
-    /// origin, as the object columns are: DECISIONS.md W-26).
     origin: DVec3,
-    /// The mesh's sphere in its own coordinates, when the table last placed its occurrences.
     bounds: Sphere,
     bvh: InstanceBvh,
-    /// Occurrences moved since the hierarchy was built (refitted in place).
     refits: usize,
 }
 
@@ -301,7 +249,6 @@ impl InstanceTable {
         &self.bvh
     }
 
-    /// CPU bytes per occurrence: its pose and tint, its columns and its share of the hierarchy.
     pub fn bytes_per_instance(&self) -> f64 {
         if self.instances.is_empty() {
             return 0.0;
@@ -323,18 +270,13 @@ impl InstanceTable {
     }
 }
 
-/// Every instance table of a world and the region of object rows they use.
 #[derive(Clone, Debug, Default)]
 pub struct Instances {
     tables: Vec<Option<InstanceTable>>,
     free_ids: Vec<u32>,
-    /// First object row of the region; above every object slot.
     base: u32,
-    /// Rows the region spans.
     len: u32,
-    /// Free row ranges inside the region, relative, sorted.
     free: Vec<Range<u32>>,
-    /// Rows of removed tables and the frame that last could draw them.
     retiring: Vec<(u64, Range<u32>)>,
 }
 
@@ -350,30 +292,25 @@ impl Instances {
             .filter_map(|(i, t)| t.as_ref().map(|t| (TableId(i as u32), t)))
     }
 
-    /// Occurrences in all tables.
     pub fn occurrences(&self) -> usize {
         self.tables().map(|(_, t)| t.len()).sum()
     }
 
-    /// The object rows of the region.
     pub fn rows(&self) -> Range<u32> {
         self.base..self.base + self.len
     }
 
-    /// The object row of occurrence `i` of `table`.
     pub fn row_of(&self, table: TableId, i: u32) -> Option<u32> {
         let t = self.get(table)?;
         ((i as usize) < t.len()).then_some(self.base + t.first + i)
     }
 
-    /// The object rows of `table`.
     pub fn rows_of(&self, table: TableId) -> Option<Range<u32>> {
         let t = self.get(table)?;
         let start = self.base + t.first;
         Some(start..start + t.len() as u32)
     }
 
-    /// A relative range of `n` rows: first fit, else the region grows at its end.
     fn alloc(&mut self, n: u32) -> u32 {
         if let Some(i) = self.free.iter().position(|r| r.end - r.start >= n) {
             let start = self.free[i].start;
@@ -404,7 +341,6 @@ impl Instances {
         }
     }
 
-    /// Frames up to `serial` have completed: removed tables' rows become reusable.
     pub(crate) fn frames_completed(&mut self, serial: u64) {
         let mut done = Vec::new();
         self.retiring.retain(|(s, r)| {
@@ -421,12 +357,10 @@ impl Instances {
     }
 }
 
-/// The rows of the region start this far above `slots` object slots.
 fn headroom(slots: u32) -> u32 {
     HEADROOM.max(slots / 2)
 }
 
-/// The object row of an occurrence.
 fn instance_row(inst: &Instance, material: u16, lights: u32) -> ObjectGpu {
     let (model, cell) = inst.pose.model();
     ObjectGpu {
@@ -439,13 +373,10 @@ fn instance_row(inst: &Instance, material: u16, lights: u32) -> ObjectGpu {
 }
 
 impl World {
-    /// The instance tables.
     pub fn instances(&self) -> &Instances {
         &self.instance_tables
     }
 
-    /// A population of `mesh` in `material`: one row per occurrence in the instance region, a
-    /// hierarchy over their spheres. No object record, column or slot is made.
     pub fn add_instances(
         &mut self,
         mesh: MeshId,
@@ -488,7 +419,6 @@ impl World {
         id
     }
 
-    /// Moves or retints occurrence `i` of `table`: one row and the boxes above its leaf.
     pub fn set_instance(&mut self, table: TableId, i: u32, inst: Instance) -> bool {
         let base = self.instance_tables.base;
         let Some(t) = self
@@ -520,9 +450,6 @@ impl World {
         true
     }
 
-    /// `table` draws `mesh` from now on: a new product of its definition (a new revision of the
-    /// source, or another purpose). Rows stay as they are; the boxes are made again only when
-    /// the mesh's sphere differs.
     pub fn set_instance_mesh(&mut self, table: TableId, mesh: MeshId, meshes: &Meshes) -> bool {
         let Some(t) = self
             .instance_tables
@@ -544,8 +471,6 @@ impl World {
         true
     }
 
-    /// Removes `table` at frame `serial`: it is drawn no more, and its rows are reused once that
-    /// frame completed ([`World::frames_completed`]).
     pub fn remove_instances(&mut self, table: TableId, serial: u64) -> bool {
         let Some(t) = self
             .instance_tables
@@ -562,7 +487,6 @@ impl World {
         true
     }
 
-    /// The light word of leaf `leaf` of `table`: the four strongest lights at its sphere.
     fn leaf_lights(&self, table: TableId, leaf: u32) -> Option<u32> {
         let t = self.instance_tables.get(table)?;
         let n = t.bvh.nodes.get(leaf as usize)?;
@@ -573,7 +497,6 @@ impl World {
         Some(self.lights_word(centre, radius))
     }
 
-    /// Every row of `table`.
     fn write_instance_rows(&mut self, table: TableId) {
         let base = self.instance_tables.base;
         let Some(t) = self.instance_tables.get(table) else {
@@ -602,7 +525,6 @@ impl World {
         self.objects.set_range(start, &rows);
     }
 
-    /// The lights changed: every table's rows take their leaves' new light words.
     pub(crate) fn rewrite_instance_lights(&mut self) {
         let ids: Vec<TableId> = self.instance_tables.tables().map(|(id, _)| id).collect();
         for id in ids {
@@ -610,8 +532,6 @@ impl World {
         }
     }
 
-    /// An object is about to take slot `slot`: the instance region moves above it if it would
-    /// overlap (its rows are copied once; the tables keep their places within it).
     pub(crate) fn keep_instances_above(&mut self, slot: u32) {
         let inst = &self.instance_tables;
         if inst.len == 0 || slot < inst.base {
@@ -625,60 +545,40 @@ impl World {
     }
 }
 
-/// Reusable buffers of the instance cull.
 #[derive(Clone, Debug, Default)]
 pub struct Scratch {
-    /// Node and its contiguous span in leaf order, split at the same median as InstanceBvh::split.
     stack: Vec<(u32, Range<usize>)>,
 }
 
-/// One table's visible occurrences in an [`InstanceCulled`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Group {
     mesh: MeshId,
-    /// Its entries in `rows` and `levels`.
     start: u32,
     end: u32,
-    /// One past its last object row.
     row_end: u32,
-    /// Occurrences per tier and level.
     counts: [[u32; MAX_LEVELS]; TIERS],
 }
 
-/// What [`cull`] found for one view.
 #[derive(Clone, Debug, Default)]
 pub struct InstanceCulled {
     groups: Vec<Group>,
-    /// Object row of each visible occurrence.
     rows: Vec<u32>,
-    /// Its level at each tier, two bits a tier.
     levels: Vec<u16>,
-    /// Triangles drawn at each tier after detail selection.
     pub triangles: [u64; TIERS],
-    /// Visible occurrences.
     pub visible: u32,
-    /// Occurrences whose sphere was tested (a node wholly inside skips the test).
     pub tested: u32,
-    /// Nodes visited.
     pub nodes: u32,
-    /// Tables culled.
     pub tables: u32,
-    /// Σ of the visible spheres' projected areas at tier 0, pixels (the governor's overdraw).
     pub covered_px: f64,
 }
 
-/// What [`InstanceCulled::commands`] made.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Commands {
-    /// Draws: one per mesh and level shown.
     pub draws: u32,
-    /// Occurrences drawn.
     pub drawn: u32,
-    /// Visible occurrences not drawn: past the list's capacity or past the object buffer.
     pub dropped: u32,
 }
 
-/// Culls every instance table of `world` for `view` (the opaque pass's list view).
 pub fn cull(
     world: &World,
     meshes: &Meshes,
@@ -835,7 +735,6 @@ pub fn cull(
     out.visible = out.rows.len() as u32;
 }
 
-/// Culls every instance table for the opaque pass of a perspective camera.
 pub fn cull_view(
     world: &World,
     meshes: &Meshes,
@@ -854,10 +753,6 @@ pub fn cull_view(
 }
 
 impl InstanceCulled {
-    /// The draws for `tier`: the instance list (object rows, at most `capacity`) and one indexed
-    /// indirect draw per mesh and level, whose `first_instance` is [`INSTANCED`] plus its first
-    /// entry in the list. Tables sharing a mesh share its draws (the material is in the row).
-    /// Tables with rows at or past `row_limit` (the object buffer's capacity) are left out.
     pub fn commands(
         &self,
         tier: usize,
@@ -940,12 +835,10 @@ impl InstanceCulled {
         done
     }
 
-    /// Whether any visible occurrence draws `mesh`.
     pub fn shows_mesh(&self, mesh: MeshId) -> bool {
         self.groups.iter().any(|g| g.mesh == mesh)
     }
 
-    /// The meshes shown, each once.
     pub fn meshes(&self) -> impl Iterator<Item = MeshId> + '_ {
         self.groups
             .iter()
@@ -954,7 +847,6 @@ impl InstanceCulled {
             .map(|(_, g)| g.mesh)
     }
 
-    /// Bytes its buffers hold (a view's share of the working set).
     pub fn bytes(&self) -> usize {
         self.rows.capacity() * 4
             + self.levels.capacity() * 2

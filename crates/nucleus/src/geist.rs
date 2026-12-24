@@ -1,5 +1,3 @@
-//! Portable, authority-free behavior descriptions. A saved draft never contains
-//! handles, credentials, an actor identity or consent to run.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,9 +16,10 @@ pub use evaluate::{Frame, Resolved, numeric};
 
 pub type Fields<T> = BTreeMap<String, T>;
 
-/// Arguments retain the owner's native wire format. Only the paths explicitly
-/// named by a slot can change after a user has accepted the draft.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[schemars(
+    description = "Arguments retain the owner's native wire format. Only the paths explicitly\nnamed by a slot can change after a user has accepted the draft."
+)]
 #[serde(deny_unknown_fields)]
 pub struct Call {
     pub owner: String,
@@ -50,8 +49,9 @@ pub enum Domain {
         min: crate::DecimalValue,
         max: crate::DecimalValue,
     },
-    /// Native Record operations use decimal strings. Keep their grant
-    /// distinct from an object carrying an explicit scale and value.
+    #[schemars(
+        description = "Native Record operations use decimal strings. Keep their grant\ndistinct from an object carrying an explicit scale and value."
+    )]
     DecimalText {
         min: crate::DecimalValue,
         max: crate::DecimalValue,
@@ -75,9 +75,10 @@ pub enum Domain {
     Object(Fields<Self>),
 }
 
-/// JSON pointers are relative to an immutable observation frame. Arithmetic
-/// on real channels is explicit. Exact values can go through unchanged.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[schemars(
+    description = "JSON pointers are relative to an immutable observation frame. Arithmetic\non real channels is explicit. Exact values can go through unchanged."
+)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Expr {
     Literal(Value),
@@ -125,13 +126,16 @@ pub struct Action {
     pub review: bool,
 }
 
-/// A provider name resolves only in the local authenticated principal's
-/// registry. Neither an executable nor a socket path crosses this boundary.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[schemars(
+    description = "A provider name resolves only in the local authenticated principal's\nregistry. Neither an executable nor a socket path crosses this boundary."
+)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Runtime {
     Rule,
-    /// A typed, bounded graph. Legacy drafts keep their original byte representation.
+    #[schemars(
+        description = "A typed, bounded graph. Legacy drafts keep their original byte representation."
+    )]
     Graph(Box<graph::Graph>),
     Model {
         artifact: String,
@@ -153,16 +157,19 @@ pub enum Runtime {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Wake {
-    /// Watch only these named inputs. An empty set means run on each tick.
+    #[schemars(
+        description = "Watch only these named inputs. An empty set means run on each tick."
+    )]
     #[serde(default)]
     pub changes: Vec<String>,
     pub period_ms: u32,
-    /// A finite run count also bounds a feedback loop across owners.
+    #[schemars(description = "A finite run count also bounds a feedback loop across owners.")]
     pub limit: u32,
     #[serde(default)]
     pub review: bool,
-    /// Keep an enabled schedule dormant until an authorized Karma Start.
-    /// Omission preserves the signature of existing automatic schedules.
+    #[schemars(
+        description = "Keep an enabled schedule dormant until an authorized Karma Start.\nOmission preserves the signature of existing automatic schedules."
+    )]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_start: bool,
 }
@@ -210,9 +217,10 @@ pub enum Change {
     Remove,
 }
 
-/// A selection is an exact owner identity. A reused screen label, a different
-/// owner with the same id, or a substring in an argument never selects a binding.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[schemars(
+    description = "A selection is an exact owner identity. A reused screen label, a different\nowner with the same id, or a substring in an argument never selects a binding."
+)]
 #[serde(deny_unknown_fields)]
 pub struct BindingSelection {
     pub owner: String,
@@ -221,9 +229,10 @@ pub struct BindingSelection {
     pub after: Option<String>,
 }
 
-/// A direct operator and an automation use the same draft. Management
-/// operations are kept outside the model's decision language.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[schemars(
+    description = "A direct operator and an automation use the same draft. Management\noperations are kept outside the model's decision language."
+)]
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Request {
     Describe {
@@ -238,8 +247,9 @@ pub enum Request {
         query: Value,
     },
     Coverage,
-    /// Publish a contract for an already attached native handler. No code
-    /// or credentials are loaded by this request.
+    #[schemars(
+        description = "Publish a contract for an already attached native handler. No code\nor credentials are loaded by this request."
+    )]
     RegisterOwner { attachment: String, declaration: Box<extension::Declaration> },
     WithdrawOwner { owner: String, attachment: String },
     Uses { binding: Revision },
@@ -252,8 +262,9 @@ pub enum Request {
         minimum_confidence_ppm: u32,
         #[serde(default)]
         unit: Option<String>,
-        /// Leave both absent to expose the current stateless result as an
-        /// on-demand operand. Otherwise prepare a new revision for approval.
+        #[schemars(
+            description = "Leave both absent to expose the current stateless result as an\non-demand operand. Otherwise prepare a new revision for approval."
+        )]
         #[serde(default)]
         draft: Option<Box<Draft>>,
         #[serde(default)]
@@ -346,7 +357,7 @@ pub enum Request {
         #[serde(default)]
         socket: Option<String>,
     },
-    /// The local operator provisions a private endpoint for a named user.
+    #[schemars(description = "The local operator provisions a private endpoint for a named user.")]
     ProviderFor {
         person: String,
         name: String,

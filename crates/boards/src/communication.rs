@@ -1,21 +1,3 @@
-//! Communication without media (M1–M59, round 3): the call bar of every thread page and the call
-//! window, one ordinary element for the interface (`05u` #38).
-//!
-//! - **The call bar** (M4–M8): "Audio call", "Video call", "Share screen", "Join call" and
-//!   "Group…", the live call's participants and the finished calls, from one live query per
-//!   thread ([`BoardQuery::Calls`]): the coordinator's presence arrives as rows; a hidden bar asks
-//!   for nothing (M7 changed: no 3-second polling). A button asks the call window to open for its
-//!   thread with a named event ([`OPEN_CALL`]).
-//! - **The call window** (M9–M20, M46–M50): "Thread call", "Show / hide controls", the status line
-//!   (polite, M17 changed), the Persons to call as (M18), the group section — Organs for a new
-//!   group (at most 5), "Create group invitation", the members with "Remove from group", and per
-//!   Person "Admit {name}" / "Revoke admission for {name}" — as writes shown at once and reverted
-//!   with the reason on refusal (M46, M48–M50 changed), from a live membership query
-//!   ([`BoardQuery::CallMembership`]).
-//! - **Not built** (DECISIONS B-51): joining, sources, tiles, devices, screen sharing, leaving and
-//!   ending (M21–M45), and automatic calls (M51–M54) need the media core (surfaces and audio); the
-//!   window says so when a call button is pressed.
-
 use crate::kit;
 use crate::outbox::{Action, Outbox};
 use crate::queries::BoardQuery;
@@ -29,11 +11,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The named event a call bar sends the call window (payload [`CallRequest`]).
 pub const OPEN_CALL: &str = "open-call";
-/// Finished calls listed (M6).
 pub const HISTORY: usize = 50;
-/// Organs a new group invites at most (M46).
 pub const MAX_ORGANS: usize = 5;
 pub const FIRST_STATUS: &str =
     "Choose your person, then start or join. Sources start only when selected.";
@@ -50,7 +29,6 @@ const FIELDS: [&str; 8] = [
     "visibility",
 ];
 
-/// What a call bar asks of the call window (M8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Intent {
     Audio,
@@ -60,18 +38,15 @@ pub enum Intent {
     Group,
 }
 
-/// The payload of [`OPEN_CALL`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CallRequest {
     pub thread: RecordId,
     pub intent: Intent,
 }
 
-/// The settings of the call window element: nothing but what it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CallDef;
 
-/// The call window's view state, outside every item.
 pub trait Media {
     fn active(&self, w: &World) -> bool;
     fn mount(&self, w: &mut World, item: ItemId, window: Rc<CallState>);
@@ -112,7 +87,6 @@ impl CallState {
         })
     }
 
-    /// The thread the window is open for, if it is.
     pub fn thread(&self, w: &World) -> Option<RecordId> {
         w.peek(self.thread).flatten()
     }
@@ -135,12 +109,10 @@ fn flag(w: &mut World, r: RecordId, name: &str) -> bool {
         .is_some_and(|f| w.cell(r, f) == Value::Bool(true))
 }
 
-/// The product's Sand panel button.
 fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     crate::ontology::panel_button(w, parent, s, f)
 }
 
-/// A row of the product's Sand panels: 8 px between its controls, centred.
 fn panel_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -167,14 +139,11 @@ fn open(w: &mut World, sub: SubId, query: BoardQuery) {
     );
 }
 
-/// "{m}m {s}s" of a duration in seconds (M6).
 pub fn duration(seconds: i64) -> String {
     let s = seconds.max(0);
     format!("{}m {}s", s / 60, s % 60)
 }
 
-/// One line under `parent` while a call is live in `thread`: who is in it and "Join call";
-/// nothing otherwise. A hidden line asks for nothing.
 pub fn call_line(w: &mut World, parent: NodeIdx, thread: RecordId) {
     let sub = w.own_sub();
     open(w, sub, BoardQuery::Calls { thread });
@@ -221,7 +190,6 @@ pub fn call_line(w: &mut World, parent: NodeIdx, thread: RecordId) {
     });
 }
 
-/// The call bar of `thread`'s page, under `parent` (M1, M4–M8, T86).
 pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
     let sub = w.own_sub();
     open(w, sub, BoardQuery::Calls { thread });
@@ -311,8 +279,6 @@ pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
     });
 }
 
-/// The call window (M9–M20, M46–M50): open for one thread at a time; closed, it draws nothing and
-/// takes no input (as the notifications panel, B-11).
 pub fn call_window(
     w: &mut World,
     item: ItemId,
@@ -745,8 +711,6 @@ fn controls(
     });
 }
 
-/// A membership change shown at once (M46, M48, M49 changed): a write of the row's field,
-/// reverted with its reason in the status line on refusal.
 fn write(w: &mut World, st: &Rc<CallState>, row: RecordId, field: &str, value: Value) {
     let Some(f) = w.schema.id(field) else { return };
     let id = w.mutate(row, f, value);

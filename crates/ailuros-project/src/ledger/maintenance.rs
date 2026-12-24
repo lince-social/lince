@@ -1,5 +1,3 @@
-//! An inspection identifies both the physical module and the particular
-//! fitting. A later fit at the same time still has its own ordinal.
 use crate::{
     acceptance::campaign::{self, label, name},
     session::Session,
@@ -158,8 +156,6 @@ pub fn history(s: &Session, serial: &str) -> Result<Vec<(String, Visit)>, String
     Ok(records)
 }
 
-/// Group by real fitting, then by the declared revisions, counting elapsed time
-/// once even when several inspections saw the same connector.
 pub fn comparison(s: &Session) -> Result<String, String> {
     use std::collections::BTreeMap;
     #[derive(Default)]

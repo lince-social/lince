@@ -1,6 +1,3 @@
-//! The edit journal as the save point: saved when the flush returns, applied
-//! once, replayed after a crash.
-
 #![cfg(test)]
 
 #[cfg(feature = "measure")]

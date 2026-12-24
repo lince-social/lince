@@ -1,10 +1,3 @@
-//! Moving an element onto a workspace's live preview (`ShellRequest::PreviewDrag`, DS-81) on a
-//! Stage with no GPU, as Overview's item buttons use it (OV24–OV34): the press ends for Content,
-//! the follower shows below and right of the pointer inside the element, Content hears the preview
-//! under the pointer and where the pointer is, `Escape` cancels only the drag, a release over a
-//! preview of another workspace asks the Program for the move, and the drag is abandoned when what
-//! it depends on goes. The test plays Content and the Program.
-
 use lince_scene::Pid;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
@@ -23,15 +16,12 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 const ESCAPE: u32 = 0xff1b;
 
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
-/// The Program's calls, run on the Stage thread in its dispatch step.
 struct CallExt {
     fd: OwnedFd,
     calls: Arc<Mutex<VecDeque<Call>>>,
@@ -59,13 +49,10 @@ struct Rig {
     calls: Arc<Mutex<VecDeque<Call>>>,
     kick: OwnedFd,
     turn: u64,
-    /// What Content heard and the test has not looked at yet.
     heard: VecDeque<UiEvent>,
     overview: ItemId,
     follower: ItemId,
-    /// The element carried: a card of B.
     x: ItemId,
-    /// Workspaces A (the canvas), B and C, and C's saved id; the card's saved id.
     spaces: [u8; 3],
     c_pid: Pid,
     x_pid: Pid,
@@ -87,8 +74,6 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("the Stage ran the call")
     }
 
-    /// One transaction of shell requests, returning once the Stage has applied it (a turn reads
-    /// its control messages before its transactions, so input sent next comes after it).
     fn send(&mut self, reqs: Vec<ShellRequest>) {
         self.turn += 1;
         self.content.txn_tx.send(Box::new(Txn {
@@ -115,7 +100,6 @@ impl Rig {
         });
     }
 
-    /// The first event Content hears that `f` picks, skipping (and dropping) the others.
     fn hear<T>(&mut self, what: &str, f: impl Fn(&UiEvent) -> Option<T>) -> T {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -134,8 +118,6 @@ impl Rig {
         }
     }
 
-    /// Everything Content heard up to an ordering barrier: a Program call the Stage ran after the
-    /// input sent so far.
     fn drain(&mut self) -> Vec<UiEvent> {
         self.call(|_| ());
         while let Some(e) = self.content.ui_rx.recv() {
@@ -144,7 +126,6 @@ impl Rig {
         self.heard.drain(..).collect()
     }
 
-    /// The next `PreviewDrag` report Content hears.
     fn report(&mut self) -> (Option<PreviewAt>, [f32; 2]) {
         self.hear("a report of the drag", |e| match e {
             UiEvent::PreviewDrag { over, at, .. } => Some((*over, *at)),
@@ -152,7 +133,6 @@ impl Rig {
         })
     }
 
-    /// The end of the drag Content hears.
     fn ended(&mut self) -> (ItemId, ItemId, Option<PreviewAt>) {
         self.hear("the end of the drag", |e| match e {
             UiEvent::PreviewDragEnded { item, carry, moved } => Some((*item, *carry, *moved)),
@@ -160,7 +140,6 @@ impl Rig {
         })
     }
 
-    /// The follower's box (top-left and size, logical px) and whether it shows.
     fn follower_box(&mut self) -> ([f32; 2], [f32; 2], bool) {
         let f = self.follower;
         self.call(move |s| {
@@ -175,8 +154,6 @@ impl Rig {
         })
     }
 
-    /// A press on the overview at `at`, past Content's 5 px at `to`, then the drag asked for:
-    /// what Content hears first (the press's node, then its cancel and the first report).
     fn start_drag(&mut self, at: [f64; 2], to: [f64; 2]) -> (Option<PreviewAt>, [f32; 2]) {
         self.pointer(
             at,
@@ -227,10 +204,6 @@ fn ws_probe(stage: &mut StageHandle) -> WorkspacesProbe {
     rx.recv_timeout(PATIENCE).expect("the Stage answers")
 }
 
-/// An 800 × 480 output whose canvas shows workspace A; in A an "overview" element pinned at the
-/// top-left, 600 × 400, with live previews of B in its rectangle (50, 50, 200, 100) and of C in
-/// (300, 50, 200, 100), and a follower of 220 × 40, hidden; a saved card `x` in B and one in C. B
-/// and C are saved workspaces; the order is A, B, C.
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);

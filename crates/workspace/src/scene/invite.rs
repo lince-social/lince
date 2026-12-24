@@ -1,26 +1,3 @@
-//! "Invite someone", in the Scene document inspector (stage 010's laboratory showcase): the
-//! bracket assembly hosted on the one store, privately at first. An identified editor joins
-//! through an invitation naming them and may change Bracket assembly 1 only; restricted
-//! visitors can be invited only once the host allows them, and see the public projection: no
-//! Record bound to a placement reaches them. The visitor can disconnect and come back after
-//! edits, and is sent only what changed. Revoked, the editor's and the visitor's delayed
-//! requests change and expose nothing.
-//!
-//! **Seeing the cost before joining** (stage 011): "Preflight a guest editor's entry" invites
-//! a third person as an editor and asks the host what entering costs, without joining. The
-//! entry control shows, for the whole projection and the public one, the published size the
-//! host declares, the entry download computed from the chunk manifest (with what the guest
-//! holds already, verified), the peak memory (an estimate), a live edit's bytes (measured or
-//! estimated), the host's cap, and what the card does not cover; then what the guest decides
-//! under the budget chosen with the "Budget: …" buttons: ready, a lower profile, entry without
-//! live updates, or refusal. Joining says whether the bytes then moved agree with the cost
-//! shown to within one chunk. The guest's move whose receipt is lost is sent again after a
-//! reconnect and applied once.
-//!
-//! The Cell supplies live hosting and joining when available. The separate local exercise
-//! below it uses loopback peers and its own data.
-//! What it shows is the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -73,7 +50,6 @@ pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 pub const PREFLIGHT: &str = "Preflight a guest editor's entry";
 pub const JOIN_GUEST: &str = "Join the guest within its budget";
 pub const GUEST_RETRY: &str = "Guest: move, lose the receipt, reconnect and retry";
-/// The budget buttons, each with the budget it declares.
 pub const BUDGETS: [(&str, Preset); 4] = [
     ("Budget: roomy", Preset::Roomy),
     ("Budget: below the full profile", Preset::Below),
@@ -87,23 +63,18 @@ pub const GUEST_ALREADY: &str = "The guest joined already.";
 pub const GUEST_NOT_JOINED: &str = "Join the guest first.";
 pub const GUEST_READ_ONLY: &str = "The guest entered with the public profile: it edits nothing.";
 
-/// "Preflighted the guest editor's entry. {decision}"
 pub fn preflighted(decision: &str) -> String {
     format!("Preflighted the guest editor's entry. {decision}")
 }
 
-/// "Guest's budget: {name}. {decision}"
 pub fn budgeted(preset: Preset, decision: &str) -> String {
     format!("Guest's budget: {}. {decision}", preset.name())
 }
 
-/// "Ready: the {profile} profile with live updates."
 pub fn admitted(profile: &str) -> String {
     format!("Ready: the {profile} profile with live updates.")
 }
 
-/// "Ready with an adjustment: the {profile} profile with|without live updates, as the full
-/// one exceeds {limit}."
 pub fn downgraded(profile: &str, live: bool, limit: &str) -> String {
     format!(
         "Ready with an adjustment: the {profile} profile {} live updates, as the full one exceeds {limit}.",
@@ -111,17 +82,14 @@ pub fn downgraded(profile: &str, live: bool, limit: &str) -> String {
     )
 }
 
-/// "Partly ready: the {profile} profile without live updates, as they exceed {limit}."
 pub fn partial(profile: &str, limit: &str) -> String {
     format!("Partly ready: the {profile} profile without live updates, as they exceed {limit}.")
 }
 
-/// "Refused: even the smallest profile exceeds {limit}."
 pub fn refused(limit: &str) -> String {
     format!("Refused: even the smallest profile exceeds {limit}.")
 }
 
-/// What joining moved beside what was shown: they agree when within one chunk.
 pub fn joined(profile: &str, live: bool, shown: u64, transferred: u64, agree: bool) -> String {
     format!(
         "The guest joined with the {profile} profile {} live updates. Shown and transferred bytes {}: shown {shown}, transferred {transferred}.",
@@ -134,15 +102,12 @@ pub fn joined(profile: &str, live: bool, shown: u64, transferred: u64, agree: bo
     )
 }
 
-/// "The guest's move was applied once: its retry after reconnecting got the first receipt,
-/// entry {seq}."
 pub fn retried(seq: u64) -> String {
     format!(
         "The guest's move was applied once: its retry after reconnecting got the first receipt, entry {seq}."
     )
 }
 
-/// The budget the guest declares.
 #[derive(
     Clone,
     Copy,
@@ -154,16 +119,17 @@ pub fn retried(seq: u64) -> String {
     serde::Deserialize,
     schemars::JsonSchema,
 )]
+#[schemars(description = "The budget the guest declares.")]
 #[serde(rename_all = "kebab-case")]
 pub enum Preset {
-    /// Room for everything.
+    #[schemars(description = "Room for everything.")]
     #[default]
     Roomy,
-    /// A network budget a byte under the whole projection's entry.
+    #[schemars(description = "A network budget a byte under the whole projection's entry.")]
     Below,
-    /// Room for everything but live updates.
+    #[schemars(description = "Room for everything but live updates.")]
     Quiet,
-    /// Room for nothing.
+    #[schemars(description = "Room for nothing.")]
     Tiny,
 }
 
@@ -178,37 +144,25 @@ impl Preset {
     }
 }
 
-/// What entering with one profile costs, as the entry control shows it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Cost {
-    /// "full" or "public".
     pub profile: &'static str,
-    /// The projection's chunks and their bytes, as the host declares them.
     pub chunks: u64,
     pub published: u64,
-    /// The bytes the join moves, from the chunk manifest.
     pub download: u64,
-    /// Bytes of missing chunks the guest holds already, verified.
     pub reused: u64,
-    /// The replica's peak memory: an estimate.
     pub memory: u64,
 }
 
-/// The guest editor's entry, as the section shows it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Entry {
-    /// The whole projection first, then the public one.
     pub costs: Vec<Cost>,
-    /// A live edit's bytes, measured over `measured` pushes (0: estimated).
     pub per_edit: u64,
     pub measured: u64,
-    /// Chunk bytes the host's cap still allows the guest; `None`: no cap.
     pub left: Option<u64>,
     pub budget: Preset,
-    /// What the guest decides under the budget.
     pub decision: Arc<str>,
     pub joined: bool,
-    /// What the host charged the guest: chunk bytes, entries, edits.
     pub account: Option<(u64, u64, u64)>,
 }
 
@@ -220,7 +174,6 @@ fn costs_line(head: &str, costs: &[Cost], part: impl Fn(&Cost) -> String) -> Str
     format!("{head}: {}", parts.join(" · "))
 }
 
-/// The entry control's lines: known values, estimates and what is not covered.
 pub fn entry_lines(e: &Entry) -> Vec<String> {
     let reused = e.costs.first().map_or(0, |c| c.reused);
     vec![
@@ -257,12 +210,10 @@ pub fn entry_lines(e: &Entry) -> Vec<String> {
     ]
 }
 
-/// "Guest's budget: {name} · {decision}"
 pub fn budget_line(e: &Entry) -> String {
     format!("Guest's budget: {} · {}", e.budget.name(), e.decision)
 }
 
-/// "Guest's account: {b} bytes charged · {n} entries · {k} edits"
 pub fn account_line(charged: u64, entries: u64, edits: u64) -> String {
     format!(
         "Guest's account: {charged} bytes charged · {entries} {} · {edits} {}",
@@ -271,13 +222,10 @@ pub fn account_line(charged: u64, entries: u64, edits: u64) -> String {
     )
 }
 
-/// "The editor moved Bracket assembly 1 to {x} m."
 pub fn moved(x: &str) -> String {
     format!("The editor moved Bracket assembly 1 to {x} m.")
 }
 
-/// "Reconnected the visitor: {n} operations and {k} chunks in {b} bytes; the whole projection
-/// is {w} bytes."
 pub fn reconnected(ops: usize, chunks: usize, bytes: usize, whole: usize) -> String {
     format!(
         "Reconnected the visitor: {ops} {} and {chunks} {} in {bytes} bytes; the whole projection is {whole} bytes.",
@@ -286,47 +234,34 @@ pub fn reconnected(ops: usize, chunks: usize, bytes: usize, whole: usize) -> Str
     )
 }
 
-/// The host, as the section shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Host {
-    /// Twelve digits of the store's revision.
     pub revision: Arc<str>,
-    /// Edits in its log.
     pub entries: u64,
-    /// Open sessions.
     pub sessions: usize,
     pub visitors: bool,
-    /// The policy's epoch: it moves on every change of who is admitted.
     pub epoch: u64,
 }
 
-/// One participant's replica, as the section shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Participant {
-    /// Twelve digits of the revision its replica holds.
     pub revision: Arc<str>,
-    /// Bracket assembly 1's X in metres, as its replica holds it.
     pub x: Arc<str>,
-    /// Its replica shows a Record bound to Bracket assembly 1.
     pub record: bool,
-    /// It has a session.
     pub connected: bool,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub host: Option<Host>,
     pub editor: Option<Participant>,
     pub visitor: Option<Participant>,
-    /// The editor and the visitor were revoked; their delayed requests wait.
     pub revoked: bool,
-    /// The guest editor's entry, once preflighted (stage 011).
     pub entry: Option<Entry>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -334,40 +269,44 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// Hosts a new store of the bracket assembly, privately.
+    #[schemars(description = "Hosts a new store of the bracket assembly, privately.")]
     Host,
     InviteEditor,
-    /// Allows (`true`) or stops restricted visitors.
+    #[schemars(description = "Allows (`true`) or stops restricted visitors.")]
     Visitors(bool),
     InviteVisitor,
-    /// The editor moves Bracket assembly 1 a step along X.
+    #[schemars(description = "The editor moves Bracket assembly 1 a step along X.")]
     EditorMove,
-    /// The editor tries to move Bracket assembly 2, outside its reach.
+    #[schemars(description = "The editor tries to move Bracket assembly 2, outside its reach.")]
     EditorMoveOther,
-    /// The editor binds a Record to Bracket assembly 1.
+    #[schemars(description = "The editor binds a Record to Bracket assembly 1.")]
     EditorBind,
-    /// The editor moves Bracket assembly 1 ten times.
+    #[schemars(description = "The editor moves Bracket assembly 1 ten times.")]
     EditorTen,
-    /// The visitor tries to move Bracket assembly 1.
+    #[schemars(description = "The visitor tries to move Bracket assembly 1.")]
     VisitorMove,
     Disconnect,
     Reconnect,
-    /// Revokes the editor and the visitor, holding a request each made just before.
+    #[schemars(
+        description = "Revokes the editor and the visitor, holding a request each made just before."
+    )]
     Revoke,
-    /// Delivers the held requests.
+    #[schemars(description = "Delivers the held requests.")]
     Delayed,
-    /// Invites a guest editor and asks what entering costs, without joining (stage 011).
+    #[schemars(
+        description = "Invites a guest editor and asks what entering costs, without joining (stage 011)."
+    )]
     Preflight,
-    /// The guest declares this budget; the cost is asked for again.
+    #[schemars(description = "The guest declares this budget; the cost is asked for again.")]
     Budget(Preset),
-    /// The guest joins as its budget decides.
+    #[schemars(description = "The guest joins as its budget decides.")]
     JoinGuest,
-    /// The guest moves Bracket assembly 1, the receipt is lost with the connection, and the
-    /// guest reconnects and sends the move again.
+    #[schemars(
+        description = "The guest moves Bracket assembly 1, the receipt is lost with the connection, and the\nguest reconnects and sends the move again."
+    )]
     GuestRetry,
 }
 
-/// "Host: {n} entries · {k} sessions · visitors on|off · policy epoch {e} · revision {r}".
 pub fn host_line(h: &Host) -> String {
     format!(
         "Host: {} {} · {} {} · visitors {} · policy epoch {} · revision {}",
@@ -385,8 +324,6 @@ pub fn host_line(h: &Host) -> String {
     )
 }
 
-/// "{who}: Bracket assembly 1 at X {x} m · Record bound|no Record · revision {r}", with
-/// " · disconnected" before the revision without a session.
 pub fn participant_line(who: &str, p: &Participant) -> String {
     format!(
         "{who}: Bracket assembly 1 at X {} m · {}{} · revision {}",
@@ -401,10 +338,8 @@ pub fn participant_line(who: &str, p: &Participant) -> String {
     )
 }
 
-/// Installed by the Program. The controls hold no Cell handles in the scene model.
 pub struct Network(pub fn(&mut World, NodeIdx));
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();
@@ -548,7 +483,6 @@ mod tests {
         );
     }
 
-    /// The entry control names where each value comes from and what it does not cover.
     #[test]
     fn the_entry_control_shows_known_values_estimates_and_missing_coverage() {
         let cost = |profile, published, download, memory| Cost {

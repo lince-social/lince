@@ -1,26 +1,3 @@
-//! Other programs' surfaces and windows on the Stage (design: `04c` C7, `02d` §9.1–9.2,
-//! `05c` §1–2). The types the Compositor passes are in [`crate::surfaces`].
-//!
-//! ```text
-//! commit (attach B, ready R)      dmabuf: R joins the epoll set            shm: a worker copies the
-//!         │                                                                damaged rows of B into
-//!         ▼                                                                the surface's upload
-//! R readable / copy done ────────► the window's damage, mapped through     buffer; B is released
-//!         │                        its placement; the output arms          at once
-//!         ▼
-//! latch (compose step 4)          the surface record names B's texture (32 bytes in the shadow
-//!         │                       table); the previous dmabuf is released once the last frame
-//!         ▼                       that sampled it has completed
-//! frame submitted                 FrameDone for surfaces visible on that output (DR-37)
-//!         ▼
-//! flip                            Presented for the commits that frame showed
-//! ```
-//!
-//! A buffer whose rendering has not finished is never sampled and never waited for: until its
-//! fence signals, the previous buffer stays on screen (K2). Programs' surfaces are drawn by
-//! `Surface` prims the Stage encodes into its own arena, one per surface of a window's tree,
-//! pointing straight at the window's placement (`05c` §1).
-
 use super::Stage;
 use crate::geom::Rect;
 use crate::gpu::{FrameEncoder, GpuResult, TexCopy, UploadBuffer};
@@ -41,15 +18,10 @@ use std::collections::{HashMap, VecDeque};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
-/// epoll tokens of buffers' readiness fences: `TOK_READY + watch index`.
 pub(crate) const TOK_READY: u64 = 0x400;
-/// Readiness fences watched at once, over all surfaces.
 pub(crate) const MAX_WATCHES: usize = 1024;
-/// epoll tokens of the extension's sources: `TOK_EXT + index`.
 pub(crate) const TOK_EXT: u64 = 0x1_0000;
 
-/// Host memory a shared-memory window's rows are copied into: mapped GPU memory, or plain
-/// memory on the null host.
 #[derive(Debug)]
 pub(crate) enum UploadMem {
     Gpu(UploadBuffer),
@@ -72,15 +44,12 @@ impl UploadMem {
     }
 }
 
-/// A copy of damaged rows for the upload worker.
 pub(crate) struct UploadJob {
     surface: u64,
     serial: u64,
     mem: UploadMem,
     copy: ShmCopy,
-    /// Rectangles in buffer px, clipped to the buffer.
     rects: Vec<[i32; 4]>,
-    /// Row length of the upload buffer, in texels: the buffer's width.
     width: u32,
 }
 
@@ -92,8 +61,6 @@ pub(crate) struct UploadDone {
     ok: bool,
 }
 
-/// The upload worker: copies damaged rows out of programs' shared-memory pools (02d §9.2). Runs
-/// until its ring closes.
 fn upload_worker(wake: Arc<Wake>, mut rx: Receiver<UploadJob>, mut tx: Sender<UploadDone>) {
     loop {
         wake.arm();
@@ -130,8 +97,6 @@ fn upload_worker(wake: Arc<Wake>, mut rx: Receiver<UploadJob>, mut tx: Sender<Up
 
 #[derive(Debug)]
 enum BufKind {
-    /// `desc`: the program's description with the Stage's own copies of its fds, for the display
-    /// planes (P-11); `None` when they could not be duplicated (never offered to a plane).
     Dmabuf {
         tex: u32,
         desc: Option<Box<DmabufDesc>>,
@@ -144,24 +109,16 @@ struct BufferEntry {
     kind: BufKind,
     size: [u32; 2],
     y_inverted: bool,
-    /// The program destroyed the `wl_buffer`; the texture goes once no surface holds it.
     destroyed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PendState {
-    /// The readiness fence had not signalled at the commit: held aside (`watches[index]`, not in
-    /// the epoll set) for the next latch to look at once more (render's DR-61).
     Held(usize),
-    /// The readiness fence is in the epoll set (`watches[index]`).
     Waiting(usize),
-    /// The buffer may be sampled: latched at the next compose.
     Ready,
-    /// Shared memory: the copy waits for the surface's upload buffer to come back.
     Queued,
-    /// Shared memory: the worker is copying.
     Uploading,
-    /// Shared memory: rows copied; the GPU copy is recorded at the next compose.
     Copied,
 }
 
@@ -173,16 +130,11 @@ struct Pending {
     state: PendState,
     wants_frame: bool,
     wants_feedback: bool,
-    /// Explicit sync: the point to signal once nothing reads this commit's buffer any more.
     release: Option<SyncPoint>,
-    /// The part of the buffer shown and its transform, from this commit.
     view: SurfaceView,
-    /// `fifo-v1`: latching this commit sets the surface's barrier.
     fifo_barrier: bool,
 }
 
-/// A commit held back by `fifo-v1` or `commit-timing-v1` (S-10), in order behind the earlier
-/// ones: it becomes the surface's pending commit once nothing it waits for stands.
 #[derive(Debug)]
 struct Queued {
     serial: u64,
@@ -198,217 +150,118 @@ struct Queued {
     target_time: Option<Ns>,
 }
 
-/// A timed commit is due for a frame presented up to this much before its time (rounding in the
-/// program's arithmetic on presentation times must not cost it a refresh).
 const TIMING_SLACK_NS: Ns = 1_000_000;
 
-/// One program surface (02d §9.1 `SurfaceEntry`).
 #[derive(Debug)]
 pub(crate) struct SurfaceEntry {
-    /// Its record in the `surfaces` table.
     slot: u32,
-    /// The buffer latched now.
     current: Option<u64>,
-    /// The texture shown now (0: nothing).
     tex: u32,
     size: [u32; 2],
     pending: Option<Pending>,
-    /// Shared memory: the surface's own texture, its size, and the upload buffer when it is
-    /// home (`None` while at the worker or read by a frame in flight).
     shm_tex: u32,
     shm_size: [u32; 2],
     mem: Option<UploadMem>,
-    /// Frame whose copy reads `busy_mem`; the buffer comes home when that frame completes.
     busy: Option<(u64, UploadMem)>,
-    /// Damage not yet copied into the texture (commits that were replaced before their copy).
     shm_damage: Vec<[i32; 4]>,
-    /// Copies the next frame records: (rectangles, upload buffer).
     copies: Option<(Vec<[i32; 4]>, UploadMem)>,
-    /// The rectangles of the copy in `busy`, kept until that frame is submitted.
     recorded_rects: Option<Vec<[i32; 4]>>,
     frame_requested: bool,
-    /// Latched commits that asked for presentation feedback: (commit serial, frame).
     feedback: Vec<(u64, u64)>,
     window: Option<u32>,
-    /// Explicit sync: the release point of the commit shown now.
     current_release: Option<SyncPoint>,
-    /// The part of the current buffer shown and its transform (viewport source, buffer
-    /// transform), latched with it.
     view: SurfaceView,
-    /// Whether the current buffer's rows run bottom to top.
     y_inverted: bool,
-    /// Commits held back by `fifo-v1` or `commit-timing-v1`, oldest first (S-10).
     queue: std::collections::VecDeque<Queued>,
-    /// `fifo-v1`: a commit with a barrier was latched by the latch running now.
     barrier: bool,
-    /// `wp_tearing_control_v1` and `wp_content_type_v1`, from the latest commit.
     presentation_hint: PresentationHint,
     content_type: ContentType,
-    /// The dmabuf texture this surface adds to `foreign` (its current buffer's).
     foreign_tex: Option<u32>,
-    /// Its record's flags (`surface_flags`): `OPAQUE` while its opaque region covers it as its
-    /// window shows it (render's DR-84; `refresh_surface_flags`).
     flags: u32,
-    /// When its last `LATCH_HISTORY` buffers were latched (a ring), and how many it latched: a
-    /// window drawing at the display's rate goes on an overlay plane (render's DR-86).
     latched_at: [Ns; LATCH_HISTORY],
     latches: u64,
 }
 
-/// Latches a window must make within `ANIMATING_NS` to become an overlay candidate by its rate
-/// alone (render's DR-86): 16 in half a second, 32 a second or more, kept up for a quarter of a
-/// second at 60 Hz.
 pub(crate) const LATCH_HISTORY: usize = 16;
 pub(crate) const ANIMATING_NS: Ns = 500_000_000;
-/// A window on an overlay plane by its rate leaves it once it has latched nothing for this long:
-/// the plane then costs display bandwidth for a picture the composed frame holds for nothing.
 pub(crate) const QUIET_NS: Ns = 1_000_000_000;
 
-/// What the Stage holds for a surface (`Stage::surface_probe`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SurfaceProbe {
-    /// Its record in the `surfaces` table.
     pub slot: u32,
-    /// The buffer shown now (dmabufs; a shared-memory surface shows its own copy).
     pub current: Option<u64>,
-    /// The texture shown now; 0 for none.
     pub tex: u32,
     pub size: [u32; 2],
-    /// A committed buffer not shown yet.
     pub pending: Option<u64>,
     pub window: Option<u32>,
-    /// Programs' timelines the Stage holds imported (all surfaces'), and the imports made since
-    /// the start: explicit sync imports a timeline once, not per point (DR-38).
     pub timelines: u32,
     pub timeline_imports: u64,
-    /// Commits whose buffer was not ready at the commit (all surfaces'): found ready by the latch
-    /// that looked at them again, with no wake of their own, and put in the epoll set by it, still
-    /// not ready (DR-61).
     pub held_latched: u64,
     pub held_watched: u64,
-    /// Its record's flags (`scene::types::surface_flags`): `OPAQUE` while its opaque region
-    /// covers it as its window shows it (render's DR-84).
     pub flags: u32,
 }
 
-/// A program window: a placement whose content is a surface tree (02d §9.1 `WindowContent`).
 #[derive(Debug)]
 pub(crate) struct WindowContent {
-    /// Before an operator mounted this program. Restoring is possible even in flat mode.
     before_mount: Option<Pose>,
     pub row: Row,
     pub tree: Vec<TreeSurface>,
-    /// The Surface prims, Stage-encoded; rebuilt only when the tree's geometry changes.
     pub chunk: ArenaRange,
     pub bounds: Rect,
-    /// Views whose draw list includes the window (bit per view id below 64).
     pub views: u64,
-    /// Uncovered, front-facing live views asking the client to produce frames.
     pub frame_views: u64,
-    /// Views whose visible set holds the window, covered or not (bit per view id below 64): the
-    /// outputs that show it, for `SurfaceEvent::WindowOutputs` (DR-48).
     pub shown_in: u64,
-    /// The outputs (bits) and the scale (1/120) last told to the glue (DR-48).
     pub told: (u32, u32),
     pub mapped: bool,
-    /// What of the window hides what lies below it, window-local logical px (x, y, w, h): its
-    /// root surface while that is shown and opaque (`Surfaces::window_opaque`). Kept by
-    /// `refresh_occluder`; a change re-runs the views' occlusion (02a §2.2).
     pub occluder: Option<[f32; 4]>,
 }
 
-/// Program surfaces, their buffers and windows.
 #[derive(Default)]
 pub(crate) struct Surfaces {
     buffers: HashMap<u64, BufferEntry>,
     surfaces: HashMap<u64, SurfaceEntry>,
     pub windows: Vec<WindowContent>,
-    /// Flat-view zoom used for its last window output and preferred scale report.
     pub(crate) window_zoom: Vec<f64>,
     free_slots: Vec<u32>,
     next_slot: u32,
-    /// Readiness fences, (surface, fence): in the epoll set for a `Waiting` commit, held aside for
-    /// the next latch for a `Held` one (DR-61).
     watches: Vec<Option<(u64, OwnedFd)>>,
-    /// Held commits the latch found ready (no wake of their own), and those it put in the epoll
-    /// set (DR-61): tests and the proof.
     held_latched: u64,
     held_watched: u64,
-    /// Surfaces with a pending buffer that may be latched.
     pub(crate) to_latch: Vec<u64>,
-    /// Events for the Compositor, delivered after the turn.
     pub events: Vec<SurfaceEvent>,
-    /// Releases that wait for a frame to complete: (frame, buffer).
     retire: VecDeque<(u64, u64)>,
-    /// Dmabuf textures latched now. A frame acquires from and releases to their producers only
-    /// those it samples (`frame_foreign_into`, DR-39); all of them when it carries a capture or
-    /// draws a spatial view.
     pub foreign: Vec<u32>,
-    /// The textures the frame being recorded samples (kept for its capacity).
     pub(crate) frame_foreign: Vec<u32>,
     upload_tx: Option<Sender<UploadJob>>,
     upload_rx: Option<Receiver<UploadDone>>,
     upload_join: Option<std::thread::JoinHandle<()>>,
-    /// Content's pictures (`stage::images`): they share the texture array and the records.
     pub(crate) images: super::images::Images,
-    /// Capture of outputs and windows (`stage::capture`).
     pub(crate) captures: super::capture::Captures,
-    /// Media streams shown in image slots (`stage::media`).
     pub(crate) media: super::media::Streams,
-    /// The DRM render node for programs' syncobjs, opened at the first explicit commit.
     drm: Option<crate::gpu::syncobj::DrmSync>,
-    /// Programs' timelines imported into `drm` once each, by the address of the `Arc` the
-    /// Compositor keeps per timeline object (every point clones it). The entry holds a clone, so
-    /// the address stays unique while it lives; its handle goes once only the entry holds the
-    /// `Arc`: the timeline object is gone and no point on it is pending anywhere (DR-38).
     timelines: HashMap<usize, (Arc<OwnedFd>, u32)>,
-    /// Timelines imported since the start (tests and the proof: one per timeline, not per point).
     timeline_imports: u64,
-    /// Release points that wait for a frame to complete: (frame, point).
     release_points: VecDeque<(u64, SyncPoint)>,
-    /// Syncobj calls that failed (a timeline that would not import, a signal refused).
     pub(crate) sync_errors: u64,
-    /// Program buffers on the host's display planes (P-11).
     pub(crate) planes: Planes,
-    /// Each surface's opaque region (`wl_surface.set_opaque_region`), surface-local logical px:
-    /// a surface whose region covers it is opaque whatever its format (occlusion, direct scan-out).
     opaque: HashMap<u64, Vec<[i32; 4]>>,
-    /// Regions set since the surface's last commit: double-buffered as Wayland's, they take
-    /// effect when that commit's buffer is latched (an empty one: nothing opaque).
     opaque_pending: HashMap<u64, Vec<[i32; 4]>>,
-    /// Surfaces with commits held back (S-10), and those whose barrier the running latch set.
     queued: Vec<u64>,
     barriers: Vec<u64>,
-    /// Per output: the vblank time and sequence of the last presentation reported (MSC).
     msc: Vec<(Ns, u64)>,
-    /// Surfaces that may owe a frame callback or presentation feedback, pushed when one is asked
-    /// (duplicates allowed): a frame or a flip looks at these, not at every surface.
     owing: Vec<u64>,
-    /// The list being walked while `owing` takes the surfaces still owing (kept for its capacity:
-    /// no allocation per frame).
     owing_walk: Vec<u64>,
-    /// Surfaces with copies for the next frame, and those whose copies a frame in flight reads.
     copying: Vec<u64>,
     reading: Vec<u64>,
-    /// Each dmabuf texture shown: how many surfaces show it, and its place in `foreign`.
     foreign_refs: HashMap<u32, (u32, usize)>,
-    /// Free entries of `watches`.
     free_watches: Vec<usize>,
-    /// Programs' cursor surfaces with a shared-memory image: (serial, image), the serial new with
-    /// every image or hotspot (`program_cursor_image`).
     cursors: HashMap<u64, (u64, crate::host::CursorImage)>,
     cursor_serial: u64,
-    /// Per output, the vblank its programs' frame callbacks were last answered for: a commit that
-    /// only asks for a callback waits for a later one (DR-52).
     answered: Vec<Ns>,
 }
 
-/// The largest cursor image read from a program's buffer (a cursor plane takes 256 × 256 at most).
 const MAX_CURSOR_PX: u32 = 256;
 
-/// A program's cursor image from its shared-memory buffer: premultiplied ARGB8888 rows (an XRGB
-/// buffer made opaque), the hotspot in its pixels. `None` past `MAX_CURSOR_PX` or when the copy
-/// fails.
 fn read_cursor(desc: &ShmDesc, hotspot: [i32; 2]) -> Option<crate::host::CursorImage> {
     let (w, h) = (desc.width, desc.height);
     if w == 0 || h == 0 || w > MAX_CURSOR_PX || h > MAX_CURSOR_PX || desc.bytes_per_pixel != 4 {
@@ -433,48 +286,29 @@ fn read_cursor(desc: &ShmDesc, hotspot: [i32; 2]) -> Option<crate::host::CursorI
     })
 }
 
-/// Program buffers on the host's display planes (P-11): a buffer a plane shows is given back to its
-/// program only once the host gives it up, after the flip that replaced it.
 #[derive(Debug, Default)]
 pub(crate) struct Planes {
-    /// Per output: the host holds a plan from the last frame (cleared by an empty one).
     pub planned: Vec<bool>,
-    /// Buffers a plane shows, or showed until the host gives them up: a bit per output.
     pub held: HashMap<u64, u32>,
-    /// Buffers whose release waits for the host.
     pub deferred: Vec<u64>,
-    /// Release points (explicit sync) whose buffer a plane still shows.
     pub deferred_points: Vec<(u64, SyncPoint)>,
-    /// Per output: the surface told it covers the output (`SurfaceEvent::Scanout`).
     pub scanout_hint: Vec<Option<u64>>,
-    /// Per output: the windows its overlay planes show since the last plan, bottom first. The
-    /// composed frame leaves them out; their surface damage makes an overlay-only commit instead.
     pub overlays: Vec<Vec<OnOverlay>>,
-    /// Per output: a window on an overlay plane latched new pixels: the overlays alone are
-    /// committed (`Host::present_overlays`) when nothing else changed.
     pub overlay_due: Vec<bool>,
-    /// Buffers a composed frame in flight was the first to put on an overlay plane: (output,
-    /// serial, buffer). They are held from the plan on; if that frame is discarded the display
-    /// never showed them and the host never gives them back, so the Stage does.
     pub overlay_flight: Vec<(usize, u64, u64)>,
-    /// The frame's overlay candidates, and the previous plan's list (kept for their capacity: no
-    /// allocation per frame).
     pub candidates: Vec<(OnOverlay, [u32; 4])>,
     pub overlays_spare: Vec<OnOverlay>,
 }
 
-/// A program window on an overlay plane of an output (P-11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct OnOverlay {
     pub window: u32,
     pub row: Row,
     pub buffer: u64,
-    /// Where it lands, output device px.
     pub dst: crate::geom::IRect,
 }
 
 impl Planes {
-    /// Whether the window at placement `row` is on an overlay plane of output `o`.
     pub(crate) fn on_overlay(&self, o: usize, row: Row) -> bool {
         self.overlays
             .get(o)
@@ -494,7 +328,6 @@ impl Planes {
 }
 
 impl Surfaces {
-    /// The kept description of dmabuf `buffer`, for the display planes (P-11).
     pub(crate) fn dmabuf_desc(&self, buffer: u64) -> Option<&DmabufDesc> {
         match &self.buffers.get(&buffer)?.kind {
             BufKind::Dmabuf { desc, .. } => desc.as_deref(),
@@ -502,10 +335,6 @@ impl Surfaces {
         }
     }
 
-    /// The dmabuf surface `surface` shows now, its size and whether it is opaque (a format
-    /// without alpha, or an opaque region over all of `size`, its logical size): what the plane
-    /// step may put on a plane (P-11). `None` for a shared-memory surface, an inverted buffer or one
-    /// whose description was not kept.
     pub(crate) fn direct_buffer(
         &self,
         surface: u64,
@@ -529,19 +358,6 @@ impl Surfaces {
         Some((buffer, src, opaque))
     }
 
-    /// The dmabuf surface `surface` shows now and its source rectangle, when it may go on an
-    /// overlay plane (P-11): what `direct_buffer` allows, its program said it shows a video or a
-    /// game (`wp_content_type_v1`), and it is opaque — a format without alpha, or one with alpha
-    /// (ARGB, as most Vulkan and EGL programs' buffers are) whose opaque region covers the surface
-    /// (render's DR-84). It is offered as opaque: a host shows it with its alpha ignored (the
-    /// plane's blend mode None, host-drm's H-25), or keeps it composed where no plane can, and the
-    /// composed frame ignores that alpha too (`surface_flags::OPAQUE`). A format the Stage cannot
-    /// sample is never offered: a host may give the plane back at any frame.
-    ///
-    /// Or, whatever it says it shows, it draws at the display's rate (render's DR-86): it latched
-    /// `LATCH_HISTORY` buffers within `ANIMATING_NS` to come onto a plane, and stays (`staying`:
-    /// it is on one now) until it has latched nothing for `QUIET_NS`; the gap between the two keeps
-    /// a window that draws in bursts from moving onto a plane and off it again and again.
     pub(crate) fn overlay_buffer(
         &self,
         surface: u64,
@@ -560,7 +376,6 @@ impl Surfaces {
         (opaque && drm_format::info(desc.fourcc).is_some()).then_some((buffer, src))
     }
 
-    /// Whether surface entry `s` draws at the display's rate (DR-86; see `overlay_buffer`).
     fn animating(s: &SurfaceEntry, now: Ns, staying: bool) -> bool {
         let n = s.latches;
         if staying {
@@ -574,9 +389,6 @@ impl Surfaces {
         }
     }
 
-    /// When surface `surface` last latched a buffer, and whether it is on a plane only for its rate
-    /// (no content type that keeps it there): what the quiet check of a window on an overlay plane
-    /// needs (DR-86).
     pub(crate) fn rate_only(&self, surface: u64) -> Option<Ns> {
         let s = self.surfaces.get(&surface)?;
         let n = s.latches.checked_sub(1)?;
@@ -584,9 +396,6 @@ impl Surfaces {
             .then(|| s.latched_at[(n % LATCH_HISTORY as u64) as usize])
     }
 
-    /// The one surface of window `win` that shows something, when it is its root: the others
-    /// (empty subsurfaces, as mpv keeps two) draw nothing, so a plane showing the root shows the
-    /// window as the composed frame would (DR-86).
     pub(crate) fn single_shown(&self, win: &WindowContent) -> Option<TreeSurface> {
         let root = *win.tree.first()?;
         win.tree[1..]
@@ -595,14 +404,12 @@ impl Surfaces {
             .then_some(root)
     }
 
-    /// Whether surface `surface`'s program accepts tearing (`presentation_hint` Async).
     pub(crate) fn tearing(&self, surface: u64) -> bool {
         self.surfaces
             .get(&surface)
             .is_some_and(|s| s.presentation_hint == PresentationHint::Async)
     }
 
-    /// Whether surface `surface`'s opaque region covers a surface of logical `size`.
     fn region_covers(&self, surface: u64, size: [f32; 2]) -> bool {
         self.opaque.get(&surface).is_some_and(|rects| {
             rects.iter().any(|r| {
@@ -614,10 +421,6 @@ impl Surfaces {
         })
     }
 
-    /// The image of program cursor surface `surface` (`ProgramCursor::Surface`), with a serial that
-    /// changes with every new image or hotspot: its shared-memory buffer as premultiplied ARGB,
-    /// read when it was committed. `None` while it has none, past 256 × 256, or for a dmabuf (not
-    /// read back): the default arrow stands in.
     pub(crate) fn program_cursor_image(
         &self,
         surface: u64,
@@ -627,9 +430,6 @@ impl Surfaces {
             .map(|(serial, image)| (*serial, image))
     }
 
-    /// The rectangle of window `w` (window-local logical px: x, y, w, h) that is opaque and shown:
-    /// its root surface, when that surface shows something and is opaque by format or region. An
-    /// occluder for what lies below it (02a §2.2).
     pub(crate) fn window_opaque(&self, w: u32) -> Option<[f32; 4]> {
         let win = self.windows.get(w as usize).filter(|win| win.mapped)?;
         let t = win.tree.first()?;
@@ -656,7 +456,6 @@ impl Surfaces {
     }
 }
 
-/// A copy of a dmabuf description with the Stage's own duplicates of its fds.
 fn dup_desc(desc: &DmabufDesc) -> Option<DmabufDesc> {
     let mut planes = Vec::with_capacity(desc.planes.len());
     for p in &desc.planes {
@@ -687,8 +486,6 @@ impl std::fmt::Debug for Surfaces {
 }
 
 impl Surfaces {
-    /// One of the Stage's own workers (shared-memory copies, pictures, capture writes) has
-    /// results the Stage has not taken yet. Part of the loop's re-check after arming its wake.
     pub(crate) fn has_mail(&self) -> bool {
         self.upload_rx.as_ref().is_some_and(|rx| !rx.is_empty())
             || self.images.has_mail()
@@ -696,13 +493,10 @@ impl Surfaces {
             || self.media.has_mail()
     }
 
-    /// The window a surface belongs to.
     pub(crate) fn window_of(&self, surface: u64) -> Option<u32> {
         self.surfaces.get(&surface)?.window
     }
 
-    /// Whether `surface` shows a buffer and its pending one has another size: its program is
-    /// resizing it (shell's DS-92, which holds such a commit while a layout waits).
     pub(crate) fn pending_resizes(&self, surface: u64) -> bool {
         let Some(s) = self.surfaces.get(&surface) else {
             return false;
@@ -714,7 +508,6 @@ impl Surfaces {
                 .is_some_and(|b| b.size != s.size)
     }
 
-    /// A surface's record slot.
     pub(crate) fn slot_of(&self, surface: u64) -> Option<u32> {
         self.surfaces.get(&surface).map(|s| s.slot)
     }
@@ -730,14 +523,10 @@ impl Surfaces {
         })
     }
 
-    /// Gives a slot back once no frame reads its record (a Stage-owned record: a flat splat image's,
-    /// DW-11).
     pub(crate) fn release_slot(&mut self, slot: u32) {
         self.free_slots.push(slot);
     }
 
-    /// A surface's shown dmabuf texture changed from `old` to `new`: `foreign` (the textures every
-    /// frame takes from their producers) follows in O(1).
     fn foreign_update(&mut self, old: Option<u32>, new: Option<u32>) {
         if old == new {
             return;
@@ -768,10 +557,6 @@ impl Surfaces {
         }
     }
 
-    /// The record of a surface showing texture `tex` of a buffer of `size` (single level,
-    /// sampled as its bytes are: program buffers are composed in encoded space as they are).
-    /// `view` (crop, transform) and the rows' order fold into the record's uv transform; `flags`
-    /// are the surface's (`SurfaceEntry::flags`).
     fn record(
         tex: u32,
         size: [u32; 2],
@@ -782,13 +567,6 @@ impl Surfaces {
         SurfaceGpu::new(tex, flags, size, 1, view.uv_xf(size, y_inverted))
     }
 
-    /// Records this frame's texture copies and takes the program buffers it samples. Before
-    /// the pass. Copied upload buffers are busy until `serial` completes.
-    /// The dmabuf textures a frame samples, into `out`: every shown one when `all` (the frame
-    /// carries a capture or draws a spatial view), else those of the mapped windows whose bit is in
-    /// `views` and that `meets` (the frame's damage, for a damage-filtered frame); a texture two
-    /// surfaces show is named once. O(windows) on the CPU instead of a barrier per shown texture on
-    /// the GPU (DR-39).
     pub(crate) fn frame_foreign_into(
         &self,
         out: &mut Vec<u32>,
@@ -859,13 +637,10 @@ impl Surfaces {
         enc.acquire_foreign(foreign)
     }
 
-    /// Whether a frame has shared-memory rows to copy into textures.
     pub(crate) fn has_copies(&self) -> bool {
         !self.copying.is_empty() || self.media.has_copies()
     }
 
-    /// A frame that recorded copies was abandoned before submission: its copies go back to be
-    /// recorded by the next frame (the GPU never ran them).
     pub(crate) fn requeue_uploads(&mut self, serial: u64) {
         self.media.requeue(serial);
         let Surfaces {
@@ -890,7 +665,6 @@ impl Surfaces {
         });
     }
 
-    /// With no GPU: the copies "happen" at once; the upload buffers are busy until `serial`.
     pub(crate) fn record_uploads_null(&mut self, serial: u64) {
         self.media.record_null(serial);
         for id in std::mem::take(&mut self.copying) {
@@ -904,16 +678,11 @@ impl Surfaces {
     }
 }
 
-/// Whether a fence (a sync file or an eventfd) has signalled already: readable at once.
-/// Measurement only: `LINCE_STAGE_FRAME_CALLBACKS=flip` sends programs' frame callbacks at the
-/// flip, as before DR-37, for before-and-after runs with one binary. Read once.
 fn callbacks_at_flip() -> bool {
     static FLIP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *FLIP.get_or_init(|| std::env::var("LINCE_STAGE_FRAME_CALLBACKS").is_ok_and(|v| v == "flip"))
 }
 
-/// Whether programs' frame callbacks are answered at the phase of the output's frames (render's
-/// DR-62); `LINCE_STAGE_CALLBACK_PHASE=late` restores the late latch of a quiet arm.
 pub(crate) fn callbacks_at_frames_phase() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_CALLBACK_PHASE").map_or(true, |v| v != "late"))
@@ -930,7 +699,6 @@ fn fence_signalled(fd: &OwnedFd) -> bool {
         && fds[0].revents().contains(PollFlags::IN)
 }
 
-/// The part of the buffer a commit shows and its transform.
 fn commit_view(commit: &Commit) -> SurfaceView {
     SurfaceView {
         source: commit.source,
@@ -938,17 +706,12 @@ fn commit_view(commit: &Commit) -> SurfaceView {
     }
 }
 
-/// A commit's damage rectangles reach the outputs one by one up to this many; more are their
-/// bounding box (an output keeps a handful of rectangles before it redraws their box anyway).
 const MAX_SEPARATE_DAMAGE: usize = 4;
 
-/// The whole of a `size` buffer as one rectangle.
 fn full(size: [u32; 2]) -> [i32; 4] {
     [0, 0, size[0] as i32, size[1] as i32]
 }
 
-/// Clips `[x, y, w, h]` rectangles to a `size` buffer. Empty damage stays empty: no pixels
-/// changed.
 fn clip_rects(rects: &[[i32; 4]], size: [u32; 2]) -> Vec<[i32; 4]> {
     let (bw, bh) = (size[0] as i32, size[1] as i32);
     rects
@@ -964,7 +727,6 @@ fn clip_rects(rects: &[[i32; 4]], size: [u32; 2]) -> Vec<[i32; 4]> {
         .collect()
 }
 
-/// More than eight rectangles become their bounding box (the copy is one region then).
 fn merge_rects(into: &mut Vec<[i32; 4]>, more: &[[i32; 4]]) {
     into.extend_from_slice(more);
     if into.len() > 8 {
@@ -981,14 +743,10 @@ fn merge_rects(into: &mut Vec<[i32; 4]>, more: &[[i32; 4]]) {
 }
 
 impl<H: Host> Stage<H> {
-    /// The dmabuf formats and modifiers this Stage samples, for linux-dmabuf feedback: the only
-    /// ones to advertise (C7 point 4).
     pub fn dmabuf_formats(&self) -> DmabufFormats {
         self.gfx.dmabuf_formats()
     }
 
-    /// Imports a program's dmabuf as buffer `buffer` (the Compositor's id). Once per
-    /// `wl_buffer`: the import is cached until [`Stage::destroy_buffer`].
     pub fn import_dmabuf(&mut self, buffer: u64, desc: &DmabufDesc) -> Result<(), ImportError> {
         if self.surfaces.buffers.contains_key(&buffer) {
             return Err(ImportError::Duplicate);
@@ -1007,7 +765,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// Registers a shared-memory buffer. Its rows are copied by a worker when a commit shows it.
     pub fn import_shm(&mut self, buffer: u64, desc: ShmDesc) -> Result<(), ImportError> {
         if self.surfaces.buffers.contains_key(&buffer) {
             return Err(ImportError::Duplicate);
@@ -1042,7 +799,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// The program destroyed a `wl_buffer`. A buffer still shown stays until it is replaced.
     pub fn destroy_buffer(&mut self, buffer: u64) {
         self.forget_capture_buffer(buffer);
         let held = self.surfaces.surfaces.values().any(|s| {
@@ -1066,8 +822,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Gives buffer `buffer` back to its program, unless a display plane still shows it: then it
-    /// goes back when the host gives it up (P-11, `planes_released`).
     fn give_back(&mut self, buffer: u64) {
         if self.surfaces.planes.held.contains_key(&buffer) {
             if !self.surfaces.planes.deferred.contains(&buffer) {
@@ -1086,15 +840,11 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Program buffer `buffer` is on a display plane of output `o` (P-11): it stays the program's
-    /// to keep until the host gives it up.
     pub(crate) fn plane_holds(&mut self, o: usize, buffer: u64) {
         *self.surfaces.planes.held.entry(buffer).or_insert(0) |=
             1u32.checked_shl(o as u32).unwrap_or(0);
     }
 
-    /// The host gave up `released`, which output `o`'s planes showed: a buffer no plane holds any
-    /// more goes back to its program, with the release points that waited for it.
     pub(crate) fn planes_released(&mut self, o: usize, released: Vec<u64>) {
         for buffer in released {
             let bit = 1u32.checked_shl(o as u32).unwrap_or(0);
@@ -1131,15 +881,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `wl_surface.set_opaque_region` of surface `surface`, in surface-local logical px; call it
-    /// before the commit it belongs to (an empty region: nothing opaque). A surface whose region
-    /// covers it is opaque whatever its buffer's format: it hides what lies below it, and a
-    /// fullscreen one may be scanned out directly (P-11).
     pub fn set_opaque_region(&mut self, surface: u64, rects: &[[i32; 4]]) {
         self.surfaces.opaque_pending.insert(surface, rects.to_vec());
     }
 
-    /// The region set before surface `surface`'s commit takes effect with it.
     fn apply_opaque_region(&mut self, surface: u64) {
         if let Some(rects) = self.surfaces.opaque_pending.remove(&surface) {
             if rects.is_empty() {
@@ -1150,8 +895,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Re-derives window `w`'s occluder. When it changed, the views showing its workspace re-run
-    /// their occlusion and the window's box is redrawn (what it hid may show now). O(1).
     fn refresh_occluder(&mut self, w: u32) {
         let now = self.surfaces.window_opaque(w);
         let Some(win) = self.surfaces.windows.get_mut(w as usize) else {
@@ -1167,11 +910,6 @@ impl<H: Host> Stage<H> {
         self.damage_row(row, &bounds);
     }
 
-    /// Re-derives surface `surface`'s record flags (render's DR-84): `OPAQUE` while its opaque
-    /// region covers it as its window shows it, so the composed frame shows its colour whatever its
-    /// alpha holds, as a display plane does with blend mode None (host-drm's H-25): a window looks
-    /// the same composed and on a plane. A change rewrites its record and redraws it. O(the
-    /// window's surfaces).
     fn refresh_surface_flags(&mut self, surface: u64) {
         let size = self
             .surfaces
@@ -1201,16 +939,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `wl_surface.commit` of surface `surface` (the Compositor's id). Never blocks: a buffer
-    /// with a readiness fence is shown once the fence signals; until then the previous one stays.
     pub fn commit(&mut self, surface: u64, commit: Commit) {
         self.commit_with_release(surface, commit, None);
     }
 
-    /// A commit with explicit synchronisation (`linux-drm-syncobj-v1`, DR-11): the buffer is read
-    /// only once `sync.acquire` has signalled (that point replaces `commit.ready`), and
-    /// `sync.release` is signalled once nothing reads the buffer for this commit. Each point of
-    /// `release_unused` (commits replaced before they ever applied) is signalled at once.
     pub fn commit_explicit(
         &mut self,
         surface: u64,
@@ -1243,7 +975,6 @@ impl<H: Host> Stage<H> {
         self.commit_with_release(surface, commit, release);
     }
 
-    /// The DRM render node of the Stage's device, opened on first use.
     fn sync_device(&mut self) -> Option<&crate::gpu::syncobj::DrmSync> {
         if self.surfaces.drm.is_none() {
             let minor = self
@@ -1259,9 +990,6 @@ impl<H: Host> Stage<H> {
         self.surfaces.drm.as_ref()
     }
 
-    /// The Stage's handle of a program's timeline: imported at its first point and kept (one ioctl
-    /// per point after that instead of three, DR-38). A miss first lets go of the timelines nobody
-    /// holds any more.
     fn timeline_handle(&mut self, timeline: &Arc<OwnedFd>) -> Option<u32> {
         let key = Arc::as_ptr(timeline) as usize;
         if let Some(&(_, handle)) = self.surfaces.timelines.get(&key) {
@@ -1279,9 +1007,6 @@ impl<H: Host> Stage<H> {
         Some(handle)
     }
 
-    /// Lets go of the timelines only the cache holds: their objects are gone (the Compositor
-    /// dropped its `Arc`) and no point on them is pending — queued, pending, shown or waiting for a
-    /// frame or a plane (each holds a clone). O(timelines held), on a miss and when a surface goes.
     fn sweep_timelines(&mut self) {
         let Surfaces { timelines, drm, .. } = &mut self.surfaces;
         let Some(drm) = drm.as_ref() else {
@@ -1296,8 +1021,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// Signals a program's release point now. The last point of a timeline whose object is gone
-    /// lets go of its handle at once (only the cache and this point hold its `Arc`).
     fn signal_release(&mut self, p: &SyncPoint) {
         let ok = self.timeline_handle(&p.timeline).is_some_and(|h| {
             self.surfaces
@@ -1319,8 +1042,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Signals a release point once frame `last` (the newest that may read its buffer) has
-    /// completed.
     fn release_point_after(&mut self, p: SyncPoint, last: u64) {
         if last <= self.last_completed {
             self.signal_release(&p);
@@ -1494,8 +1215,6 @@ impl<H: Host> Stage<H> {
         self.arm_dirty(now_ns());
     }
 
-    /// A commit with a buffer becomes the surface's pending one (replacing a pending commit not
-    /// yet latched): ready now, waiting for its fence, or queued for its copy.
     fn start_pending(&mut self, surface: u64, q: Queued) {
         let Queued {
             serial,
@@ -1583,10 +1302,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Moves `surface`'s held-back commits that may be shown now into its pending slot, in order
-    /// (S-10): a `fifo_wait` commit once nothing is pending and no barrier stands, a timed one once
-    /// the frame being made is presented (at `t_present`) no earlier than its time. While some stay
-    /// held back the outputs keep composing, so a timed commit is shown at its frame.
     fn admit(&mut self, surface: u64, t_present: Ns) {
         loop {
             let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
@@ -1617,8 +1332,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A wake fired on output `o`: a held-back timed commit due by the frame after next makes the
-    /// output compose, and its latch admits it when its frame comes (S-10).
     pub(crate) fn timed_wake(&mut self, o: usize, now: Ns) {
         self.media_wake(o, now);
         if self.surfaces.queued.is_empty() {
@@ -1642,8 +1355,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Held-back timed commits wake the outputs for the frame before their time (S-10): the frame
-    /// composed then, or the one after it, is the first presented at or after that time.
     fn wake_for_timed(&mut self) {
         let Surfaces {
             queued, surfaces, ..
@@ -1666,8 +1377,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The surface's held-back commits are dropped (detached, destroyed): discarded, their buffers
-    /// and release points given back.
     fn drain_queue(&mut self, surface: u64) {
         let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
             return;
@@ -1709,7 +1418,6 @@ impl<H: Host> Stage<H> {
         self.surfaces.queued.retain(|&x| x != surface);
     }
 
-    /// The program destroyed a surface: its buffers are released once no frame samples them.
     pub fn destroy_surface(&mut self, surface: u64) {
         self.capture_window_gone(surface);
         self.surfaces.cursors.remove(&surface);
@@ -1748,8 +1456,6 @@ impl<H: Host> Stage<H> {
         self.sweep_timelines();
     }
 
-    /// Maps a program window: a placement in `workspace` at `pose` whose content is the surface
-    /// tree `tree` (window-local logical px, paint order). Returns the window's id.
     pub fn map_window(
         &mut self,
         workspace: u8,
@@ -1794,8 +1500,6 @@ impl<H: Host> Stage<H> {
             .is_some_and(|w| w.before_mount.is_some())
     }
 
-    /// Move the actual surface tree, keeping the window id and the client input
-    /// and callback paths. The panel occupies 70% of the limiting dimension.
     pub fn mount_window(&mut self, window: u32, turn: Option<i8>) {
         use lince_world::math::{Quat, Vec3};
         let Some(row) = self
@@ -1857,8 +1561,6 @@ impl<H: Host> Stage<H> {
         self.damage_row(row, &bounds);
     }
 
-    /// Replaces a window's surface tree (a popup opened, a subsurface moved) and its size.
-    /// Re-encodes its Surface prims: O(surfaces of the tree).
     pub fn set_window_tree(&mut self, window: u32, size: [f32; 2], tree: &[TreeSurface]) {
         if self.shell.sizing.transacting() && self.hold_window_tree(window, size, tree) {
             return;
@@ -1957,7 +1659,6 @@ impl<H: Host> Stage<H> {
         self.arm_dirty(now_ns());
     }
 
-    /// Unmaps a window: its placement is hidden and its prims are no longer drawn.
     pub fn unmap_window(&mut self, window: u32) {
         let Some(win) = self.surfaces.windows.get_mut(window as usize) else {
             return;
@@ -1984,17 +1685,14 @@ impl<H: Host> Stage<H> {
         self.arm_dirty(now_ns());
     }
 
-    /// The placement of a window.
     pub fn window_row(&self, window: u32) -> Option<Row> {
         self.surfaces.windows.get(window as usize).map(|w| w.row)
     }
 
-    /// Takes the surface events produced so far (releases, frame callbacks, presentation).
     pub fn take_surface_events(&mut self, out: &mut Vec<SurfaceEvent>) {
         out.append(&mut self.surfaces.events);
     }
 
-    /// The surface API through the control ring (tests, synthetic producers).
     pub(crate) fn on_surface_ctl(&mut self, op: crate::stage::proto::SurfaceCtl) {
         use crate::stage::proto::SurfaceCtl as C;
         match op {
@@ -2081,8 +1779,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Puts a readiness fence into the epoll set. `None` if it cannot be watched (then the
-    /// buffer is treated as ready: an fd that cannot be polled cannot be waited for either).
     fn watch(&mut self, surface: u64, fd: OwnedFd) -> Option<usize> {
         let w = &mut self.surfaces.watches;
         let i = match self.surfaces.free_watches.pop() {
@@ -2108,8 +1804,6 @@ impl<H: Host> Stage<H> {
         Some(i)
     }
 
-    /// Keeps a readiness fence aside, out of the epoll set, for the next latch (DR-61). `None` if
-    /// no entry is free (the buffer is then treated as ready, as `watch` does).
     fn hold_fence(&mut self, surface: u64, fd: OwnedFd) -> Option<usize> {
         let w = &mut self.surfaces.watches;
         let i = match self.surfaces.free_watches.pop() {
@@ -2124,9 +1818,6 @@ impl<H: Host> Stage<H> {
         Some(i)
     }
 
-    /// The latch looks at a held commit's fence again (DR-61): signalled, the commit is ready and
-    /// latched by this latch; not yet, its fence joins the epoll set and the frame after it signals
-    /// shows the buffer.
     fn recheck_held(&mut self, surface: u64, i: usize) {
         let Some(Some((_, fd))) = self.surfaces.watches.get(i) else {
             return;
@@ -2162,7 +1853,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Lets go of a held commit's fence (DR-61): it is in no epoll set.
     fn release_hold(&mut self, i: usize) {
         if let Some(entry) = self.surfaces.watches.get_mut(i)
             && entry.take().is_some()
@@ -2178,7 +1868,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A readiness fence signalled: the buffer may be shown. Damage follows at the latch.
     pub(crate) fn on_surface_ready(&mut self, i: usize) {
         let Some((surface, fd)) = self.surfaces.watches.get_mut(i).and_then(Option::take) else {
             return;
@@ -2198,8 +1887,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A pending commit is replaced (or the surface goes): its buffer goes back to the program
-    /// unless it is shown, and its feedback is discarded.
     fn supersede_pending(&mut self, surface: u64, next: Option<u64>) {
         let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
             return;
@@ -2244,7 +1931,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Buffer `buffer` goes back to its program once frame `last` has completed.
     fn release_after(&mut self, buffer: u64, last: u64) {
         if last <= self.last_completed {
             self.give_back(buffer);
@@ -2253,7 +1939,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Hands a shared-memory commit to the upload worker if the surface's upload buffer is home.
     fn start_upload(&mut self, surface: u64) {
         let Some(s) = self.surfaces.surfaces.get(&surface) else {
             return;
@@ -2351,8 +2036,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Copies the worker finished: the shm buffer goes back to its program at once; the GPU copy
-    /// and the latch happen at the next compose. Returns whether anything arrived.
     pub(crate) fn on_uploads(&mut self) -> bool {
         let pictures = self.on_image_results() | self.on_capture_results() | self.on_media();
         let mut done = Vec::new();
@@ -2401,7 +2084,6 @@ impl<H: Host> Stage<H> {
         any
     }
 
-    /// Compose step 4: every pending buffer that may be shown becomes current. O(commits).
     pub(crate) fn latch_surfaces(&mut self, t_present: Ns) {
         if !self.surfaces.queued.is_empty() {
             for surface in self.surfaces.queued.clone() {
@@ -2524,10 +2206,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A commit of a program's cursor surface (`Commit::cursor_hotspot`): a shared-memory buffer is
-    /// read into its cursor image now, while the program may not touch it (≤ 256 × 256, once per
-    /// commit); a commit without a buffer moves the hotspot; a dmabuf drops the image (the default
-    /// arrow). The pointer's cursor picks it up at the next cursor commit.
     fn cursor_committed(&mut self, surface: u64, attach: Attach, hotspot: [i32; 2]) {
         let image = match attach {
             Attach::Buffer(b) => match self.surfaces.buffers.get(&b).map(|e| &e.kind) {
@@ -2558,7 +2236,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Marks the outputs that show a surface's window as needing a look (a frame callback is owed).
     fn dirty_surface_outputs(&mut self, surface: u64) {
         let Some(row) = self
             .surfaces
@@ -2579,14 +2256,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The cursor image of a program's cursor surface (`Commit::cursor_hotspot`) and its serial,
-    /// new with every image or hotspot: what the pointer shows while that program's cursor is its
-    /// surface (`ProgramCursor::Surface`). `None`: no shared-memory image (the default arrow).
     pub fn program_cursor_image(&self, surface: u64) -> Option<(u64, &crate::host::CursorImage)> {
         self.surfaces.program_cursor_image(surface)
     }
 
-    /// What the Stage holds for a surface: tests and the proof.
     pub fn surface_probe(&self, surface: u64) -> Option<SurfaceProbe> {
         let s = self.surfaces.surfaces.get(&surface)?;
         Some(SurfaceProbe {
@@ -2604,7 +2277,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// Damages rectangles of a surface (buffer px), mapped into its window's placement.
     fn damage_surface(&mut self, surface: u64, rects: &[[i32; 4]]) {
         let Some(s) = self.surfaces.surfaces.get(&surface) else {
             return;
@@ -2643,14 +2315,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Damages `area` (window-local logical px) of `surface` (its rectangle in the window) in the
-    /// window at placement `row` on every output that shows it: that rectangle mapped through the
-    /// placement, not the whole window (`damage_row` grows to the placement's box, right for items,
-    /// too much for a video in a browser). Exact for a window that hides what lies below it (its
-    /// pixels are its buffer's, with nothing blended at its edges) and cut to the px its surface
-    /// paints (`compose::painted_box`: the quad has hard edges), so a frame that changed only such
-    /// a window lies inside its hole and leaves everything below it out (DR-40); 2 px of margin
-    /// otherwise.
     fn damage_in_window(&mut self, row: Row, exact: bool, surface: &Rect, area: &Rect) {
         let pl = &self.shell.placements;
         let i = row as usize;
@@ -2694,7 +2358,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Damages a surface's whole box in its window.
     fn damage_surface_whole(&mut self, surface: u64) {
         let Some(s) = self.surfaces.surfaces.get(&surface) else {
             return;
@@ -2716,7 +2379,6 @@ impl<H: Host> Stage<H> {
         self.damage_in_window(row, exact, &whole, &whole);
     }
 
-    /// Damage for a pending buffer that became ready: its whole surface when its size differs.
     fn damage_surface_pending(&mut self, surface: u64) {
         let Some(s) = self.surfaces.surfaces.get(&surface) else {
             return;
@@ -2748,12 +2410,6 @@ impl<H: Host> Stage<H> {
         self.dirty_surface_outputs(surface);
     }
 
-    /// A frame of output `o` went out — composed and submitted, scanned out directly, a cursor-only
-    /// commit, or found to need nothing — for the vblank `target`: frame callbacks owed to the
-    /// surfaces of windows visible there (`wl_callback.done`). Sent now rather than at the flip, so
-    /// a program's next commit has a whole refresh until the latch of the frame after, whatever this
-    /// output's lead (DR-37); its timestamp is the vblank before `target`, never later than now.
-    /// Presentation feedback stays at the flip (`surfaces_shown`).
     pub(crate) fn surfaces_frame_done(&mut self, o: usize, target: Ns) {
         if self.surfaces.answered.len() <= o {
             self.surfaces.answered.resize(o + 1, 0);
@@ -2802,12 +2458,6 @@ impl<H: Host> Stage<H> {
         owing_walk.clear();
     }
 
-    /// Frame `serial` of output `o` was shown at `ts` (or, with `presented == false`, the
-    /// output went idle without a frame): presentation feedback for the surfaces of windows
-    /// visible there. Called when the frame reached the screen: at the flip on a display plane, at
-    /// the parent's presentation report on a nested host (DR-41), so a program's timing follows the
-    /// light, not the moment the parent took the frame. Their frame callbacks went out with the
-    /// frame (`surfaces_frame_done`).
     pub(crate) fn surfaces_shown(
         &mut self,
         o: usize,
@@ -2909,10 +2559,6 @@ impl<H: Host> Stage<H> {
         owing_walk.clear();
     }
 
-    /// Output `o`'s vblank sequence (MSC) for a presentation at vblank `ts`: the last one reported
-    /// plus the refreshes since, at least one; so a gap of two means one refresh was missed, as
-    /// programs that pace on presentation feedback expect (wp_presentation's `seq`). Derived from
-    /// the output's period; hosts do not report their own counter yet.
     fn vblank_seq(&mut self, o: usize, ts: Ns, period: u64) -> u64 {
         let m = &mut self.surfaces.msc;
         if m.len() <= o {
@@ -2931,9 +2577,6 @@ impl<H: Host> Stage<H> {
         seq
     }
 
-    /// Whether an output must compose (or at least latch) for surfaces: a frame callback is
-    /// owed to a surface visible there.
-    /// The vblank output `o` last answered programs' frame callbacks for (DR-52): 0 before any.
     pub(crate) fn callbacks_answered(&self, o: usize) -> Ns {
         self.surfaces.answered.get(o).copied().unwrap_or(0)
     }
@@ -2944,17 +2587,11 @@ impl<H: Host> Stage<H> {
             || self.program_callbacks_owed(o)
     }
 
-    /// A program waits for its next frame on output `o`: a frame callback owed to a surface shown
-    /// there, or a commit waiting for the latch (render's DR-62). Its arm takes the class of the
-    /// output's frames, so its callbacks come at one phase every refresh and a buffer drawn on one
-    /// makes the next latch. `LINCE_STAGE_CALLBACK_PHASE=late` restores the rule before (a quiet
-    /// arm's class: Partial's late latch) for before-and-after runs.
     pub(crate) fn program_frame_due(&self, o: usize) -> bool {
         callbacks_at_frames_phase()
             && (!self.surfaces.to_latch.is_empty() || self.program_callbacks_owed(o))
     }
 
-    /// A frame callback is owed to a program surface shown on output `o`.
     pub(crate) fn program_callbacks_owed(&self, o: usize) -> bool {
         if self.surfaces.owing.is_empty() {
             return false;
@@ -2980,7 +2617,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// Frame `serial` completed: releases that waited for it, upload buffers it read.
     pub(crate) fn surfaces_completed(&mut self, serial: u64) {
         self.images_completed(serial);
         self.captures_completed(serial);
@@ -3027,7 +2663,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Which views draw which windows: called when a view's list is rebuilt.
     pub(crate) fn note_window_visibility(&mut self, view: u32, visible: &[VisRow]) {
         if view >= 64 || self.surfaces.windows.is_empty() {
             return;
@@ -3054,10 +2689,6 @@ impl<H: Host> Stage<H> {
         self.note_window_facing(view, visible);
     }
 
-    /// Which of the windows view `view` draws uncovered at Live show it their front, so their
-    /// programs are asked to draw (`frame_views`, D07.9: a back-facing panel's program gets no
-    /// frame callbacks). Called with the view's list, and by a spatial view each frame its set
-    /// stays the same, since its camera turning round a panel changes no list. O(visible rows).
     pub(crate) fn note_window_facing(&mut self, view: u32, visible: &[VisRow]) {
         if view >= 64 || self.surfaces.windows.is_empty() {
             return;
@@ -3087,10 +2718,6 @@ impl<H: Host> Stage<H> {
         self.tell_window_outputs();
     }
 
-    /// `SurfaceEvent::WindowOutputs` for each mapped window whose outputs or preferred scale
-    /// changed (DR-48): the outputs of the views whose visible set holds it, covered or not, and the
-    /// largest scale among them (kept while it is on none). O(windows); runs when a view's list is
-    /// rebuilt.
     fn tell_window_outputs(&mut self) {
         let (views, outputs) = (&self.shell.views, &self.outputs);
         for (id, win) in self.surfaces.windows.iter_mut().enumerate() {
@@ -3134,7 +2761,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Stops the upload worker. Called at shutdown.
     pub(crate) fn stop_surfaces(&mut self) {
         self.stop_media();
         self.surfaces.upload_tx = None;
@@ -3145,11 +2771,6 @@ impl<H: Host> Stage<H> {
     }
 }
 
-/// Whether a panel posed at `pose` shows its front (its pose's +Z, the side its content is drawn
-/// for) to a viewer: a flat view looks down on the canvas from +Z, so the panel's normal must point
-/// up (the turn of its x and y axes as the view draws them is not mirrored); a spatial view's
-/// camera at `eye` must be on the side its normal points to (as `spatial::pick::face_hit` hits
-/// only that side).
 pub(crate) fn faces_viewer(
     pose: &Pose,
     half: [f32; 3],
@@ -3171,9 +2792,6 @@ pub(crate) fn faces_viewer(
     }
 }
 
-/// Maximum device pixels per window pixel at the panel centre. Differentiate
-/// x/z and y/z along each rotated local axis and take the largest singular
-/// value. Target height is already in device pixels, including output scale.
 fn room_density(camera: &lince_world::camera::Camera, height: f32, pose: &Pose) -> f32 {
     use lince_world::math::{DVec3, Quat, Vec3};
     let [r, d, f] = camera.view_rows();

@@ -22,11 +22,6 @@ pub enum Command {
 }
 
 impl Command {
-    /// Checks that the command text and any process arguments fit the configuration limits.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic for missing command text, embedded NULs, or exceeded limits.
     pub fn validate(&self) -> Result<(), String> {
         let valid = match self {
             Self::Shell { script } => valid_command_text(script, MAX_CONFIGURATION_BYTES),

@@ -1,6 +1,3 @@
-//! Planar path integration with synchronized encoder counters, gyro rate
-//! and an independent position reference. All lengths in mm and angles
-//! in radians. Positive motion is forward and positive yaw turns left.
 use super::RoutePoint;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;

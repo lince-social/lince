@@ -1,5 +1,3 @@
-//! Signed profile-claim envelope and canonical signing input.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -40,11 +38,6 @@ pub(super) fn validate_signature(signature: &str) -> Result<(), String> {
 }
 
 impl Document {
-    /// Encode the statement and its signer as canonical signing input.
-    ///
-    /// # Errors
-    ///
-    /// The statement, signing key, or reviewed delegation is invalid.
     pub fn signing_bytes(&self) -> Result<Vec<u8>, String> {
         self.statement.validate()?;
         validate_key(&self.key_id, &self.public_key)?;

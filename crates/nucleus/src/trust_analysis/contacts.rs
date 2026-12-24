@@ -1,5 +1,3 @@
-//! Contact disclosures and observed contact relations.
-
 mod document;
 mod relations;
 mod statement;

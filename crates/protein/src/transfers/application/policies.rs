@@ -1,5 +1,3 @@
-//! Private application policy and stock controls for the local signing Person.
-
 use super::policy_visible;
 use crate::ProteinError;
 use serde_json::{Value, json};

@@ -1,6 +1,3 @@
-//! A private physical projection of the actual selected occurrences.
-//! The solver never opens a document. Its final generalized coordinates
-//! return through the owner's ordinary relation, pose and guarded edit path.
 use super::super::{Binding, Feature, project::Project, store::Snapshot, trial::World};
 use super::{Channel, Command, Property, Scene, Schema, doc, fields};
 use crate::geist::{Digest, fingerprint};
@@ -19,8 +16,6 @@ mod solver;
 pub(in crate::geist::control) use solver::Solver;
 pub use solver::{JointReading, MediumReading, Membership, Response, Stats};
 
-/// A physical port number is local to its plant schema. The corresponding
-/// design reading is intentionally separate from a force or impulse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct AxisPorts {
     pub selection: usize,
@@ -38,24 +33,16 @@ pub struct AxisPorts {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
-    /// Shared defaults and overrides by zero-based selection position.
     pub body: Body,
     pub overrides: BTreeMap<usize, Body>,
-    /// Derive translational mass from the exact owner solid, including
-    /// occurrence scale and prepared edits. Rotational inertia stays explicit.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub solid_density_kg_m3: BTreeMap<usize, f64>,
     pub gravity_m_s2: [f64; 3],
     pub area: Option<Area>,
-    /// Named, independently controlled fields inside the root grant.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Field>,
-    /// Opt a named field into two-way momentum exchange. Its initial
-    /// velocity is the field's declared translation. Geometry continues on
-    /// the authored trajectory, while fluid velocity responds to bodies.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub medium_kg: BTreeMap<String, f64>,
-    /// Prepared changes in ascending (time, selection) order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub redesigns: Vec<Redesign>,
     #[serde(skip_serializing_if = "Program::empty")]
@@ -88,9 +75,6 @@ impl Default for Settings {
     }
 }
 
-/// Free bodies use a centre of mass at the occurrence origin and an
-/// isotropic rotational inertia. Joints use the supplied generalized mass
-/// or inertia, not a fictitious full rigid-body contact solution.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Body {
@@ -140,7 +124,6 @@ pub struct Area {
     pub angle_rad: f64,
     pub velocity_m_s: [f64; 3],
     pub margin_m: f64,
-    /// Local x travelling field, plus optional prescribed medium.
     pub wave_width_m: f64,
     pub wave_speed_m_s: f64,
     pub wave_force_n: f64,
@@ -173,28 +156,21 @@ impl Area {
 }
 
 impl Settings {
-    /// A membership-only root needs no force channels or field evaluation.
     fn force_sources(&self) -> usize {
         self.fields.len() + usize::from(self.area.as_ref().is_some_and(Area::has_load))
     }
 }
 
-/// The box is in world coordinates. A parent clips membership but does
-/// not change the child's coordinate system. Explicit exclusions win.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Field {
     pub area: Area,
     pub within: Option<String>,
-    /// Omitted uses each body's listed flag. Empty means no listed roles.
     pub listed: Option<BTreeSet<usize>>,
     pub excluded: BTreeSet<usize>,
-    /// A constant vector in the Area's local frame in addition to its wave.
     pub force_n: [f64; 3],
     pub max_force_n: f64,
-    /// Fraction of each active body's volume in this prescribed medium.
     pub immersion: f64,
-    /// A commanded gain in [0,1]. Passive fields run at full strength.
     pub driven: bool,
 }
 
@@ -216,13 +192,9 @@ impl Default for Field {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Axis {
-    /// Only the authoring owner resolves this port. It never comes from a
-    /// worker response.
     port: usize,
     channel: Channel,
     start: f64,
-    /// World-space unit direction fixed at the observation. Only a
-    /// translating rail can use it to turn travel into a displacement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rail_world: Option<[f64; 3]>,
 }
@@ -232,7 +204,6 @@ struct Axis {
 struct Role {
     selection: usize,
     origin: [f64; 3],
-    /// For nested placements, transform parent-frame displacement to root.
     parent_q: doc::Rotation,
     parent_scale: f64,
     free: bool,
@@ -277,8 +248,6 @@ impl Body {
 }
 
 impl Plant {
-    /// Uses the same order as snapshot, including the extra drive space
-    /// occupied by explicit mechanism actuators. Fixed parts have no ports.
     pub fn axis_ports(&self) -> Vec<AxisPorts> {
         let n = self.dimensions();
         let drives = self.drives();
@@ -395,8 +364,6 @@ impl Plant {
         Ok(())
     }
 
-    /// The deployment schema is tied to role and unit order and operating
-    /// limits. Position, velocity and other initial conditions are readings.
     pub fn snapshot(&self) -> Result<Snapshot, String> {
         self.validate()?;
         let n = self.dimensions();
@@ -558,8 +525,6 @@ impl Plant {
     }
 }
 
-/// One committed, typed observation of a rail. Reads never manufacture a
-/// motor. An owner attaches that separately to one reviewed occurrence.
 #[derive(Clone, Debug, Serialize)]
 pub struct Rail {
     pub occurrence: String,
@@ -610,9 +575,6 @@ impl Scene {
         })
     }
 
-    /// Resolve authored axes once, withdrawing all unsupported coordinates.
-    /// Constrained placements use their declared joint limits. Mounted
-    /// surfaces, hidden targets and observation-only roles supply no drives.
     pub fn physical(&self, mut settings: Settings) -> Result<Plant, String> {
         let mut roles = Vec::new();
         for (selection, t) in self.targets.iter().enumerate() {
@@ -679,13 +641,10 @@ impl Scene {
         Ok(plant)
     }
 
-    /// Re-resolve the original projection before using even one value from a
-    /// simulation. The only writable fields are the original owner's ports.
     pub fn settle_motion(&mut self, plant: &Plant, state: &[f64]) -> Result<(), String> {
         self.settle_motion_with_evidence(plant, state).map(drop)
     }
 
-    /// Decode named readings only after validating the owner's schema.
     pub fn settle_motion_with_evidence(
         &mut self,
         plant: &Plant,

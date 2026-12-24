@@ -1,5 +1,3 @@
-//! Signed private Cell and saved Karma rules. Preserve named inputs,
-//! scheduled lifetime and access decisions across owner invocation.
 use super::*;
 use management::Receipts;
 use nucleus::{DecimalValue,karma::rule_field::RuleFieldInput};

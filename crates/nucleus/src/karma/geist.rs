@@ -1,9 +1,7 @@
-//! Local references for a Rule consequence. A reference conveys no grant.
-
 use serde::{Deserialize, Serialize};
 
-/// Operation requested from the owner of a pinned binding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(description = "Operation requested from the owner of a pinned binding.")]
 #[serde(rename_all = "kebab-case")]
 pub enum GeistOperation {
     Decide,
@@ -13,8 +11,8 @@ pub enum GeistOperation {
     Train,
 }
 
-/// The only numeric projection a provider may publish for this invocation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(description = "The only numeric projection a provider may publish for this invocation.")]
 #[serde(deny_unknown_fields)]
 pub struct GeistSignal {
     pub uid: String,
@@ -24,9 +22,10 @@ pub struct GeistSignal {
     pub minimum_confidence_ppm: u32,
 }
 
-/// A consequence can disclose a literal, the carried value, or a named
-/// reading already demanded by the successful branch of this Condition.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(
+    description = "A consequence can disclose a literal, the carried value, or a named\nreading already demanded by the successful branch of this Condition."
+)]
 #[serde(tag = "from", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum GeistInput {
     Carry,
@@ -34,8 +33,10 @@ pub enum GeistInput {
     Literal { value: super::LiteralValue },
 }
 
-/// The binding revision pins roles, allowed operations, model and local authority.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(
+    description = "The binding revision pins roles, allowed operations, model and local authority."
+)]
 #[serde(deny_unknown_fields)]
 pub struct GeistBinding {
     pub uid: String,
@@ -52,11 +53,6 @@ pub struct GeistBinding {
 }
 
 impl GeistBinding {
-    /// Reject ambiguous keys, unbounded waits, and invalid output contracts.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message for an invalid binding reference or Signal definition.
     pub fn validate(&self) -> Result<(), String> {
         if self.uid.is_empty()
             || self.uid.len() > 200

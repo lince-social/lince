@@ -1,10 +1,3 @@
-//! The theme on a heavy scene, through the stage double: a switch of colour scheme restyles in
-//! place (no row is rebuilt, every row keeps its style ids), the Stage's style table does not grow
-//! with switches or overrides (the GPU styles a theme lets go are reused once their chunks come
-//! back), the style tables do not grow either, and a turn at rest costs what it did.
-//!
-//! Run with `--nocapture` for the timings.
-
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::rows::NodeKind;
 use lince_content::style::{LayoutStyle, Sizing};
@@ -22,8 +15,6 @@ const LATO: &[u8] = include_bytes!(concat!(
     "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
 ));
 
-/// Items in the scene, and the rows of each (a panel of the old kit: frame, title, rows of
-/// buttons and fields).
 const ITEMS: u32 = 300;
 
 fn double() -> StageDouble {
@@ -33,7 +24,6 @@ fn double() -> StageDouble {
     StageDouble::new(c, block, [4000.0, 4000.0])
 }
 
-/// One item: the old panel kit, about forty rows.
 fn panel(w: &mut World, _item: u32, root: u32) {
     let body = look::frame(w, root, "Panel");
     for r in 0..4 {
@@ -165,10 +155,6 @@ fn a_theme_switch_on_a_heavy_scene_restyles_in_place_and_the_style_tables_stay_b
     assert_eq!(d.w().styles.class_count(), 1);
 }
 
-/// A border takes room in its box, as in the old interface's box model: the kit's one-line field
-/// (16 px text on a 20 px line, padding 4, the "Control border thickness" border) is 30 px tall
-/// with the default 1 px border, as the old File Explorer Castle's measure, and 34 px with a 3 px
-/// one; its text sits inside the border.
 #[test]
 fn the_kits_field_is_as_tall_as_the_old_one_with_its_border() {
     let mut d = double();

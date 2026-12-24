@@ -1,5 +1,3 @@
-//! Serving contracts for retained and observed evidence.
-
 mod artifact;
 mod chunk;
 mod review;

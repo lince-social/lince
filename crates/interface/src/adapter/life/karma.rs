@@ -1,13 +1,3 @@
-//! The Karma Castle's panels (`lince_life::karma`), answered by the adapter: its live lists
-//! (the execution line, scheduled changes, commands, devices), its questions (suggestions, what a
-//! field's tokens name, a rule's history, a local date's resolutions, a device's token) and its
-//! changes (schedules, commands, device access).
-//!
-//! What reads the rule language is the view-model crate's (`lince_presentation_models::karma`),
-//! used as it is: the suggestion catalogue, the Transfer elements and their names, the schedule
-//! drafts. Numbers are written here as the Cell writes them (`nucleus::DecimalValue`), ids named
-//! and dates written out, so the component reads plain JSON.
-
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -27,8 +17,6 @@ fn text<'a>(v: &'a J, key: &str) -> &'a str {
     v.get(key).and_then(J::as_str).unwrap_or("")
 }
 
-/// Content's Record id of a uid, as text: the adapter's interner gives a uid its row key
-/// (`rows::Interner`), so a component can name a Record a JSON cell mentions.
 pub fn id_text(uid: &str) -> String {
     nucleus::rows::key_of(uid).0.to_string()
 }
@@ -44,7 +32,6 @@ async fn protein_rows(engine: &engine::Engine, query: J) -> Result<Vec<J>, Strin
         .map_err(|e| e.to_string())
 }
 
-/// The Cell's answer to an action that reads: its data.
 async fn read(engine: &engine::Engine, action: Action) -> Result<J, String> {
     Ok(engine
         .act(action, None)
@@ -54,7 +41,6 @@ async fn read(engine: &engine::Engine, action: Action) -> Result<J, String> {
         .unwrap_or(J::Null))
 }
 
-/// Whether a change from the Cell may change live list `what`; `None`: not one of Karma's.
 pub fn concerns(what: &str, event: &Event<'_>) -> Option<bool> {
     match what {
         w if w == schedules::SCHEDULES => Some(event.data()),
@@ -65,7 +51,6 @@ pub fn concerns(what: &str, event: &Event<'_>) -> Option<bool> {
     }
 }
 
-/// The rows of live list `what`; `None`: not one of Karma's.
 pub async fn rows(engine: &engine::Engine, what: &str) -> Option<Result<Vec<J>, String>> {
     Some(match what {
         w if w == EXECUTION => Ok(vec![execution(engine).await]),
@@ -76,7 +61,6 @@ pub async fn rows(engine: &engine::Engine, what: &str) -> Option<Result<Vec<J>, 
     })
 }
 
-/// Whether Karma runs on this Cell (K8): the roster's answer, or why it could not be asked.
 async fn execution(engine: &engine::Engine) -> J {
     let data = match read(engine, Action::RosterStatus).await {
         Ok(data) => {
@@ -89,7 +73,6 @@ async fn execution(engine: &engine::Engine) -> J {
     json!({ "uid": "life:karma-execution", "life_data": data })
 }
 
-/// The Transfers and the acting Person, as the rule language's Transfer elements read them.
 async fn transfers(engine: &engine::Engine) -> (Vec<J>, Option<String>) {
     let rows = protein_rows(engine, json!({ "source": "transfer", "fields": ["uid", "slug", "head", "parties", "promises", "karma_state"] })).await.unwrap_or_default();
     let acting = rows
@@ -106,8 +89,6 @@ async fn transfers(engine: &engine::Engine) -> (Vec<J>, Option<String>) {
     )
 }
 
-/// The scheduled changes (K71–K73), each with the draft that edits it, and a new schedule's draft
-/// with the Transfer consequences the acting Person may schedule (K78).
 async fn schedule_rows(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let data = read(engine, Action::InspectKarmaSchedules { schedule: None }).await?;
     let mut out: Vec<J> = data
@@ -157,7 +138,6 @@ fn schedule_row(s: &J) -> Option<J> {
     Some(json!({ "uid": uid, "life_data": data }))
 }
 
-/// The saved commands with their last runs (K100).
 async fn command_rows(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let data = read(engine, Action::InspectKarmaCommands).await?;
     Ok(data
@@ -202,7 +182,6 @@ fn command_row(c: &J) -> Option<J> {
     }))
 }
 
-/// The devices (K110), and the server's identity with the Signals' stream settings.
 async fn device_rows(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let data = read(
         engine,
@@ -221,7 +200,6 @@ async fn device_rows(engine: &engine::Engine) -> Result<Vec<J>, String> {
     Ok(out)
 }
 
-/// One device's row; `now` in Unix seconds.
 pub fn device_row(e: &store::signal_endpoints::Endpoint, now: i64) -> J {
     json!({
         "uid": e.uid,
@@ -245,8 +223,6 @@ pub fn device_row(e: &store::signal_endpoints::Endpoint, now: i64) -> J {
     })
 }
 
-/// What suggestions and names read of the Cell, kept a moment: a keystroke asks again, and the
-/// lists are the same for a whole word.
 struct Lists {
     at: Instant,
     rules: Arc<Vec<model::Rule>>,
@@ -256,7 +232,6 @@ struct Lists {
     acting: Option<String>,
 }
 
-/// How long the lists stand before they are read again.
 const LISTS_FOR: Duration = Duration::from_secs(1);
 static LISTS: Mutex<Option<Arc<Lists>>> = Mutex::new(None);
 
@@ -297,8 +272,6 @@ async fn lists(engine: &engine::Engine) -> Arc<Lists> {
     l
 }
 
-/// The suggestions for a field (K36–K42): up to 12 shared fields to link, 16 elements and 16
-/// Transfer entries for the text before the caret.
 fn suggestions(l: &Lists, kind: RuleFieldKind, before: &str) -> J {
     let mut found = model::suggestions(kind, before, &l.rules, &l.records, &l.frequencies);
     let tail = model::suggestion_tail(before);
@@ -322,7 +295,6 @@ fn suggestions(l: &Lists, kind: RuleFieldKind, before: &str) -> J {
     json!({ "entries": entries })
 }
 
-/// A Frequency's next beat in the device's time (K46): "2026-09-20 09:00:00 -03:00".
 fn beat_text(next_at_ms: i64) -> Option<String> {
     chrono::DateTime::from_timestamp_millis(next_at_ms).map(|d| {
         d.with_timezone(&chrono::Local)
@@ -331,8 +303,6 @@ fn beat_text(next_at_ms: i64) -> Option<String> {
     })
 }
 
-/// What the tokens of a rule's field name (K46, K47, K49): each read from the Record the rule
-/// bound it to, a consequence's from the rule's target.
 async fn names(engine: &engine::Engine, rule: Option<&str>, form: &J) -> J {
     let field = form.get("field").and_then(J::as_u64).unwrap_or(0);
     let rule = match rule {
@@ -385,8 +355,6 @@ async fn names(engine: &engine::Engine, rule: Option<&str>, form: &J) -> J {
     json!({ "names": out })
 }
 
-/// A reading's source as the rule bound it (K49): each token replaced by the Record the rule's
-/// saved bindings give it.
 pub async fn bound(engine: &engine::Engine, rule: &str, source: &str) -> String {
     match rules(engine).await.into_iter().find(|r| r.uid == rule) {
         Some(r) => model::bound_reading(&r, source),
@@ -399,7 +367,6 @@ fn quantity(v: &J) -> String {
         .map_or_else(|_| "unavailable".into(), |q| q.to_string())
 }
 
-/// A rule's applications as lines (K68), newest first as the Cell lists them.
 pub fn history_lines(data: &J) -> J {
     let apps: Vec<J> = data
         .get("applications")
@@ -470,7 +437,6 @@ pub fn history_lines(data: &J) -> J {
     json!({ "applications": apps })
 }
 
-/// The installed time-zone rules that resolve a local date (K77), each as the date a draft holds.
 async fn resolve(engine: &engine::Engine, form: &J) -> Result<J, Arc<str>> {
     use model::schedules::{DateDraft, DateKind};
     use nucleus::karma::scheduled_change::DateInput;
@@ -517,7 +483,6 @@ async fn resolve(engine: &engine::Engine, form: &J) -> Result<J, Arc<str>> {
     Ok(json!({ "choices": choices }))
 }
 
-/// The Cell's answer to question `what` about `record`; `None`: not one of Karma's.
 pub async fn answer(
     engine: &engine::Engine,
     what: &str,
@@ -573,7 +538,6 @@ pub async fn answer(
     })
 }
 
-/// The engine action of change `what` on `record`; `None`: not one of Karma's.
 pub fn change(what: &str, form: &J, record: Option<String>) -> Option<Result<Action, String>> {
     let request_id = || nucleus::new_uid("op");
     let revision = || form.get("revision").and_then(J::as_i64);

@@ -1,5 +1,3 @@
-//! JSON encoding comparisons, byte counts, and digest helpers.
-
 use std::{
     io::{self, Write},
     ptr,
@@ -11,7 +9,6 @@ use sha2::{Digest, Sha256};
 
 use crate::performance::{self, Span};
 
-/// Compares encoded JSON values, including object order and floating-point representations.
 pub fn same_value_encoding(left: &Value, right: &Value) -> bool {
     match (left, right) {
         (Value::Number(left), Value::Number(right)) => {
@@ -31,7 +28,6 @@ pub fn same_value_encoding(left: &Value, right: &Value) -> bool {
     }
 }
 
-/// Compares JSON values in their slice order.
 pub fn same_values_encoding(left: &[Value], right: &[Value]) -> bool {
     ptr::eq(left, right)
         || left.len() == right.len()
@@ -41,11 +37,6 @@ pub fn same_values_encoding(left: &[Value], right: &[Value]) -> bool {
                 .all(|(left, right)| same_value_encoding(left, right))
 }
 
-/// Counts the bytes of the JSON encoding without storing the encoded output.
-///
-/// # Errors
-///
-/// Returns an error for failed serialization or a byte count outside the supported range.
 pub fn encoded_len<T: Serialize + ?Sized>(value: &T) -> Result<usize> {
     let _preparation = Span::new("json-size-preparation");
     let bytes = encode(value, |_| {})?;
@@ -57,11 +48,6 @@ pub fn encoded_len<T: Serialize + ?Sized>(value: &T) -> Result<usize> {
     Ok(bytes)
 }
 
-/// Hashes the bytes written by the JSON serializer in encoding order.
-///
-/// # Errors
-///
-/// Returns an error for failed serialization or a byte count outside the supported range.
 pub fn sha256<T: Serialize + ?Sized>(value: &T) -> Result<[u8; 32]> {
     let _preparation = Span::new("json-hash-preparation");
     let mut digest = Sha256::new();
@@ -74,11 +60,6 @@ pub fn sha256<T: Serialize + ?Sized>(value: &T) -> Result<[u8; 32]> {
     Ok(digest.finalize().into())
 }
 
-/// Returns the JSON digest in lowercase hexadecimal.
-///
-/// # Errors
-///
-/// Returns the same errors as [sha256].
 pub fn sha256_hex<T: Serialize + ?Sized>(value: &T) -> Result<String> {
     sha256(value).map(|digest| lowercase_hex(&digest))
 }

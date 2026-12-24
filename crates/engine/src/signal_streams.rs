@@ -34,11 +34,7 @@ pub struct Metadata {
 
 #[derive(Clone, Debug)]
 pub struct Value {
-    /// Set by the authenticated Ailuros iroh ingress only, never by metadata.
     pub authenticated_iroh: bool,
-    /// The enrolled device that signed the stream and the frame's capture on the receiver's
-    /// clock, set by the authenticated Ailuros ingress only (Ailuros 03); `None` for any other
-    /// producer.
     pub source: Option<crate::ailuros::receiver::Sourced>,
     pub metadata: Metadata,
     pub bytes: Arc<[u8]>,
@@ -330,7 +326,6 @@ pub fn decode_jpeg(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), EngineError> {
 }
 
 impl Runtime {
-    /// Media reception observed here, independent of the project's plan.
     pub fn active_media_inputs(&self) -> usize {
         self.channels.lock().map(|channels|channels.values().filter(|channel| {
             let state=channel.snapshot();
@@ -555,14 +550,8 @@ impl Engine {
     }
 }
 
-/// The content type an inertial head streams (Ailuros 16): three accelerations then three
-/// angular rates as six comma-separated decimals, `ax,ay,az,gx,gy,gz`. Six axes are no single
-/// Signal quantity, so they travel on the device's authenticated stream, timed by the receiver
-/// like a camera frame, rather than as a reading.
 pub const INERTIAL: &str = "text/inertial";
 
-/// Whether `bytes` is one inertial sample of `endpoint`: six decimals, each within the endpoint's
-/// range, as [`validate_scalar_endpoint`] holds one.
 pub fn validate_inertial_endpoint(
     endpoint: &store::signal_endpoints::Endpoint,
     bytes: &[u8],

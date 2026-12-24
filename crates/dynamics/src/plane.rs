@@ -1,70 +1,24 @@
-//! A purpose-built planar engine for flat workspaces (`04d` §8 #7, the second fallback: "a
-//! purpose-built planar solver for flat workspaces behind the same snapshot interface").
-//!
-//! In a flat workspace whose cards do not turn, every body is an axis-aligned box in the plane:
-//! contact is the overlap of two intervals per axis and its normal is the axis of least overlap.
-//! That is all the geometry; no general shape, no rotation, no manifold.
-//!
-//! ```text
-//! step:
-//!    velocities of awake dynamic bodies: v += F/m·dt; v /= 1 + damping·dt
-//!    a kinematic body heads for its target: v = (target − x)/dt; fixed bodies stay
-//!    broad phase: a list of the pairs whose boxes, grown by a skin, overlap (built through a
-//!       uniform grid, kept across steps until two bodies together, with this step's motion, may
-//!       have moved more than the skin)
-//!    contacts: each listed pair with an awake body that touches or may touch within the step,
-//!       its normal the axis of least overlap; a sleeping body in a contact wakes
-//!    the step in four parts (substeps, as rapier's), each: forces and damping for the part; the
-//!       contacts' gaps now, their impulses of the part before applied again (warm start, from
-//!       the last step's for the first part); one velocity pass, contacts in a fixed order: no
-//!       approach beyond closing the gap within the part (so motion makes no overlap), Coulomb
-//!       friction bounded by μ × the normal impulse; four recovery passes (split impulse): overlap
-//!       beyond a slop goes at most 300 units/s, through velocities used for the part's
-//!       positions only, so removing it gives no bounce; x += (v + recovery)·h
-//!    sleep: a body slower than the sleep speed for half a second may sleep; an island (bodies
-//!       joined by contacts this step) sleeps when all of it may
-//! ```
-//!
-//! Deterministic: bodies by slot, contacts sorted, no clock, no hashing order.
-
-/// What drives a body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Dynamic,
-    /// Moves to its target each step; pushes, is never pushed.
     Kinematic,
-    /// Never moves.
     Fixed,
 }
 
-/// Parts (substeps) of a step, each with one velocity pass and one recovery pass, unless the
-/// world sets another number (its solver iterations, as rapier's).
 const ITERATIONS: usize = 4;
-/// Time a body must stay slow before it may sleep, seconds.
 const TIME_TO_SLEEP: f64 = 0.5;
-/// Overlap is recovered at most this fast, units per second (as rapier's corrective velocity at
-/// `length_unit` 100): an overlap that a command created does not throw the cards apart.
 const MAX_RECOVERY_SPEED: f64 = 300.0;
-/// Overlap left alone, units: resting contacts keep touching, so their impulses carry over.
 pub const SLOP: f64 = 0.5;
-/// Share of the overlap beyond the slop recovered per part of a step, before the speed limit.
 const RECOVERY_RATE: f64 = 0.5;
-/// The longest a body may stay awake only because recovery moves it, seconds (enough for 150
-/// units of separation at the recovery speed).
 const MAX_RECOVERY_AWAKE: f64 = 0.5;
-/// Recovery passes per part: recovery starts from nothing in each part, so a pressed pile needs
-/// several to share the push out (four: no overlap left at the end of H1's layout).
 const RECOVERY_PASSES: usize = 4;
-/// The broad phase's skin, as a fraction of the largest half-size (DECISIONS.md D-33).
 const SKIN: f64 = 0.25;
 
-/// The planar engine.
 #[derive(Clone, Debug)]
 pub struct Plane {
     dt: f64,
     damping: f64,
     sleep_speed: f64,
-    /// Coulomb friction between two bodies in contact.
     friction: f64,
     iterations: usize,
     x: Vec<[f64; 2]>,
@@ -78,92 +32,63 @@ pub struct Plane {
     target: Vec<Option<[f64; 2]>>,
     sleeping: Vec<bool>,
     still: Vec<f64>,
-    /// Time a body has been moved only by recovery, its own motion slow.
     recovering: Vec<f64>,
-    /// Damping added to the world's, per second (DECISIONS.md D-41).
     extra_damping: Vec<f64>,
-    /// The box grew since the last step (D-40): it pushes what it meets as a moving body does,
-    /// and does not sleep.
     growing: Vec<bool>,
     alive: Vec<bool>,
     generation: Vec<u32>,
     free: Vec<u32>,
-    /// Pairs (lower slot, higher slot), sorted, of live bodies that may touch and whose boxes grown
-    /// by the skin overlapped when the list was built.
     pairs: Vec<(u32, u32)>,
-    /// Positions and half-sizes when the list was built.
     built_at: Vec<[f64; 2]>,
     built_half: Vec<[f64; 2]>,
     skin: f64,
     pairs_valid: bool,
-    /// Times the list was built.
     builds: u64,
-    /// Last step's contacts, for warm starting.
     prev: Vec<Contact>,
     awake: Vec<u32>,
     cells: Vec<(i64, u32)>,
     contacts: Vec<Contact>,
-    /// Recovery velocities, for this part's positions only.
     pv: Vec<[f64; 2]>,
-    /// Velocities and positions when the step began.
     v0: Vec<[f64; 2]>,
     x0: Vec<[f64; 2]>,
-    /// Kinematic bodies and where they end this step.
     kin: Vec<(u32, [f64; 2])>,
-    /// What the last step saw, for traces.
     #[cfg(feature = "measure")]
     seen: Seen,
     woke: Vec<u32>,
     restless: Vec<bool>,
     island: Vec<u32>,
-    /// This part's contacts overlapping beyond the slop: the only ones recovery visits.
     deep: Vec<u32>,
-    /// Each body's deepest overlap with a partner at the end of the last step (0: none beyond
-    /// the slop), for the world (D-43).
     overlap: Vec<f64>,
 }
 
 #[cfg(feature = "measure")]
-/// What a step saw: contacts overlapping beyond the slop and the deepest, the fastest body
-/// (counting recovery), and the awake dynamic bodies not yet still long enough to sleep.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Seen {
     pub deep: u32,
     pub deepest: f64,
     pub fastest: f64,
     pub restless: u32,
-    /// Time of the step's phases, nanoseconds (reported only, never used): the broad phase's
-    /// check and rebuild; the contacts and their warm start; the parts; sleep and islands.
     pub broad_ns: u64,
     pub contacts_ns: u64,
     pub solve_ns: u64,
     pub sleep_ns: u64,
 }
 
-/// One contact of a step.
 #[derive(Clone, Copy, Debug)]
 struct Contact {
     a: u32,
     b: u32,
-    /// The normal's axis.
     axis: u8,
-    /// +1 when `b` lies on the positive side of `a` along the axis.
     sign: f64,
-    /// The gap along the axis (negative: overlap) at the current part of the step; infinite
-    /// while the pair has slid apart sideways.
     sep: f64,
-    /// 1 ÷ the sum of inverse masses (0: neither moves).
     mass: f64,
-    /// The inverse masses this contact uses: a body left asleep counts as immovable.
     wa: f64,
     wb: f64,
-    /// Impulses of the last part: normal and tangential; the recovery impulse of this part.
     normal: f64,
     tangent: f64,
     recover: f64,
 }
 
-/// A body's handle: its slot and the slot's generation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Handle {
     pub slot: u32,
@@ -245,7 +170,6 @@ impl Plane {
         self.friction = friction;
     }
 
-    /// Parts (substeps) per step.
     pub fn set_iterations(&mut self, n: u8) {
         self.iterations = usize::from(n.max(1));
     }
@@ -256,7 +180,6 @@ impl Plane {
             && self.generation[h.slot as usize] == h.generation
     }
 
-    /// A new body. Mass is its area (density one per unit²).
     pub fn insert(
         &mut self,
         pos: [f64; 2],
@@ -382,7 +305,6 @@ impl Plane {
         }
     }
 
-    /// Puts the body to sleep at once, at rest.
     pub fn sleep(&mut self, h: Handle) {
         let i = h.slot as usize;
         if self.kind[i] == Kind::Dynamic {
@@ -425,13 +347,11 @@ impl Plane {
         }
     }
 
-    /// A kinematic body's position at the end of the next step.
     pub fn set_target(&mut self, h: Handle, p: [f64; 2]) {
         self.target[h.slot as usize] = Some(p);
         self.wake(h);
     }
 
-    /// Replace the inertial mass at the step boundary.
     pub fn set_mass(&mut self, h: Handle, mass: f64) {
         let i = h.slot as usize;
         self.mass[i] = mass;
@@ -440,8 +360,6 @@ impl Plane {
         }
     }
 
-    /// A new box. The pair list stays valid: its check counts growth like motion. A box that grows
-    /// pushes what it meets in the next step as a moving body does, waking it (D-40).
     pub fn set_half(&mut self, h: Handle, half: [f64; 2]) {
         let i = h.slot as usize;
         if half[0] > self.half[i][0] || half[1] > self.half[i][1] {
@@ -457,7 +375,6 @@ impl Plane {
         self.wake(h);
     }
 
-    /// Damping added to the world's for this body, per second (D-41).
     pub fn set_extra_damping(&mut self, h: Handle, extra: f64) {
         self.extra_damping[h.slot as usize] = extra.max(0.0);
     }
@@ -469,7 +386,6 @@ impl Plane {
         self.wake_touching(h.slot as usize);
     }
 
-    /// Adds a force for the next step. Without `wake`, a sleeping body ignores it.
     pub fn add_force(&mut self, h: Handle, f: [f64; 2], wake: bool) {
         let i = h.slot as usize;
         if self.kind[i] != Kind::Dynamic {
@@ -486,7 +402,6 @@ impl Plane {
         self.force[h.slot as usize] = [0.0; 2];
     }
 
-    /// Awake bodies that move: dynamic and kinematic, by slot.
     pub fn awake_slots(&self) -> impl Iterator<Item = u32> + '_ {
         (0..self.x.len() as u32).filter(|&i| {
             let i = i as usize;
@@ -505,31 +420,23 @@ impl Plane {
         }
     }
 
-    /// Contacts of the last step.
     pub fn contact_count(&self) -> usize {
         self.contacts.len()
     }
 
-    /// Pairs in the broad phase's list, and the times it was built.
     pub fn broad_phase(&self) -> (usize, u64) {
         (self.pairs.len(), self.builds)
     }
 
     #[cfg(feature = "measure")]
-    /// What the last step saw.
     pub fn seen(&self) -> Seen {
         self.seen
     }
 
-    /// The body's deepest overlap with a partner at the end of the last step (0: none beyond the
-    /// slop).
     pub fn overlap(&self, h: Handle) -> f64 {
         self.overlap.get(h.slot as usize).copied().unwrap_or(0.0)
     }
 
-    /// Whether the pair list still holds: no two bodies together have moved and grown, since it
-    /// was built, plus what they may move in this step, more than the skin less the slop (along
-    /// either axis), so a pair outside it can neither touch nor come within a speculative contact.
     fn pairs_hold(&self) -> bool {
         if !self.pairs_valid
             || self.built_at.len() != self.x.len()
@@ -568,9 +475,6 @@ impl Plane {
         m1 + m2 + SLOP < self.skin
     }
 
-    /// Lists every pair of live bodies that may touch and whose boxes, grown by the skin, overlap:
-    /// a uniform grid of bodies by centre, cells as large as the largest pair's reach, so a pair
-    /// shares a cell or neighbouring cells; each pair once, sorted.
     fn build_pairs(&mut self) {
         let n = self.x.len();
         let max_half = (0..n)
@@ -633,7 +537,6 @@ impl Plane {
         self.builds += 1;
     }
 
-    /// Whether two bodies may touch: not in one group, not both unmoved by contacts.
     #[inline]
     fn may_touch(&self, a: usize, b: usize) -> bool {
         let g = self.group[a];

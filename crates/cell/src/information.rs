@@ -39,8 +39,6 @@ pub struct InformationChannel {
     requests: mpsc::Sender<UpdateRequest>,
 }
 
-/// An approval for a particular candidate may not migrate to a later
-/// update while the request waits in the queue.
 pub struct UpdateRequest {
     command:UpdateCommand,
     reviewed:Option<(Box<Information>,std::time::Instant)>,
@@ -63,8 +61,6 @@ impl InformationChannel {
             .map_err(|error| error.to_string())
     }
 
-    /// Connect an information source and its consumer without starting a
-    /// watcher. This path does not open any directory or start networking.
     pub fn channel(state:watch::Receiver<Information>)->(Self,mpsc::Receiver<UpdateRequest>) {
         let (requests,commands)=mpsc::channel(8);
         (Self{state,requests},commands)

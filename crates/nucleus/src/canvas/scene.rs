@@ -1,4 +1,3 @@
-//! Local, single-root model composition. Placement coordinates are exact metres in the root frame.
 use crate::{
     id::{new_uid, valid_uid},
     karma::{CanonicalHash, DecimalValue, canonical_hash},
@@ -10,10 +9,6 @@ pub mod definitions;
 pub mod operation;
 pub use definitions::{DefinitionKind, Part, Pin};
 
-/// The most definition revisions and placements a scene holds (task 02.T13): the budgets of
-/// the one store's measured document (fixture B45: 10,000 placements of 100 definitions, one
-/// move of one placement saved as one record under 300 bytes), in place of the first store's
-/// fixed caps of 64 and 128, which bounded its whole-page rewrites.
 pub const MAX_PARTS: usize = 1_024;
 pub const MAX_SLOTS: usize = 10_000;
 
@@ -57,7 +52,6 @@ pub struct Handle {
     pub slot: SlotId,
 }
 
-/// Local component index within a pinned definition. A plain part exposes its origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ElementId(pub u32);
 pub const PART_ORIGIN: ElementId = ElementId(0);
@@ -74,7 +68,6 @@ pub struct Slot {
     pub record: Option<String>,
 }
 
-/// A scene root uses one existing Room frame; the handle identifies its direct member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CanvasBinding {

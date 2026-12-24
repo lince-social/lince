@@ -1,5 +1,3 @@
-//! The room's light outputs are views of existing placements. Rendering and
-//! following an output never start, wake or replace its electrical group.
 use super::super::{
     Castle,
     library::draw::Canvas,

@@ -1,5 +1,3 @@
-//! Bounded IFC4 STEP identity/quantity exchange and BCF viewpoint selection.
-//! Geometry is opaque and all original STEP bytes are retained for re-export.
 pub mod bracket;
 use quick_xml::{Reader, events::Event};
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,7 +28,6 @@ pub struct Exchange {
     pub units: BTreeMap<u32, String>,
     pub unsupported: Vec<(u32, String)>,
 }
-/// Split STEP syntax at a separator outside quoted strings and parenthesized lists.
 fn split(s: &str, sep: u8) -> Result<Vec<&str>, String> {
     let bytes = s.as_bytes();
     let (mut i, mut start, mut depth, mut quoted) = (0, 0, 0usize, false);
@@ -213,7 +210,6 @@ impl Exchange {
     pub fn write_ifc(&self) -> &str {
         &self.source
     }
-    /// Resolve only explicitly selected components in a BCF visualization file.
     pub fn selected(&self, viewpoint: &str) -> Result<Vec<&Element>, String> {
         if viewpoint.len() > BYTES {
             return Err("BCF byte limit".into());
@@ -257,13 +253,11 @@ impl Exchange {
     }
 }
 
-/// One BCF topic and the IFC elements selected by its referenced viewpoints.
 #[derive(Debug)]
 pub struct Issue {
     pub topic: String,
     pub elements: BTreeSet<u32>,
 }
-/// Read BCF 2.x markup and its sibling visualization files without extracting the archive.
 pub fn issues(ifc: &Exchange, archive: &[u8]) -> Result<Vec<Issue>, String> {
     use std::io::{Cursor, Read};
     if archive.len() > BYTES {

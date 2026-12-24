@@ -1,21 +1,3 @@
-//! The Protein Area (`05y`, C13).
-//!
-//! A live query through the store: its rows become card placements, which the Stage owns, with
-//! their order and group; the Stage computes targets. There are no pages: every result is a
-//! placement, and only the cards the views can read are built (R29: one view holds 1,000). A
-//! membership change costs the operations and the cards they touch, never the result size.
-//! Grouping on two axes is computed here from the rows' fields until the backend sends groups
-//! (package D5); a relation view arranges its members by the graph layout and draws the links
-//! among them; a match-only filter places nothing and hands its Record set to Dynamics.
-//!
-//! **An Area's definition is live** ([`Areas`]): its settings are a signal kept outside its rows.
-//! Its own controls ([`panel`]) change them, the binding is made again for the new definition
-//! (what the old one placed goes first), and the Program saves them ([`to_json`]). An Area can be
-//! stopped and started, ordered by the nearest due date ([`nearest_first`], again at local
-//! midnight), shown as Record cards or as template cards, and each card carries its actions.
-//! Any item can be given a binding ([`Areas::bind`]): an Area of influence the user drew becomes a
-//! Protein Area in place, and stops being one ([`Areas::unbind`]).
-
 pub mod panel;
 
 use crate::card::{self, CardDef, Fit, MUTED, Mode, Property, Show};
@@ -32,18 +14,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// What the Area does with its results.
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
-    /// Cards in a grid, or in groups on two axes.
     Cards,
-    /// A relation view: the graph layout and the links among members (C13).
     Relation,
-    /// A filter that places nothing: its matches select which cards an Area acts on (`05y` §9).
     MatchOnly,
 }
 
-/// A Protein Area's settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProteinDef {
     pub title: Arc<str>,
@@ -52,32 +29,20 @@ pub struct ProteinDef {
     pub card: CardDef,
     pub columns: u16,
     pub gap: f32,
-    /// Group the results by one property per axis.
     pub group_x: Option<Arc<str>>,
     pub group_y: Option<Arc<str>>,
     pub spawn: SpawnMode,
     pub view: View,
-    /// "Assertion arrows: on": connect members using the links field.
     pub arrows: bool,
-    /// "Record selected listener: on" (Life's TC60): the Area hears [`RECORD_SELECTED`] in its
-    /// event scope and shows that one Record.
     pub listen_record_selection: bool,
-    /// "Record Castle": each card is the Record card's own shape, with its Record's actions.
     pub record_cards: bool,
-    /// "Nearest to today first": the cards ordered by how near their due date is to today.
     pub closest_date: bool,
-    /// "Record effects: On": a Record card offers its Record's effect ("WGSL effect…").
     pub effects: bool,
-    /// Whether the Area runs: stopped, it asks nothing and places nothing.
     pub enabled: bool,
-    /// The Area's own colour at its opacity (an old Area's colour and opacity); `None`: the old
-    /// default, [`AREA_FILL`].
     pub colour: Option<u32>,
 }
 
-/// The event a Time Castle emits when an entry is selected; its payload is the Record (`u64`).
 pub const RECORD_SELECTED: &str = "Record selected";
-/// Why a selection is not followed while the Area's Records have unsaved edits (Life's TC61).
 pub const UNSAVED_EDITS: &str =
     "Save the current Record edits before selecting another occurrence.";
 
@@ -105,54 +70,34 @@ impl ProteinDef {
     }
 }
 
-/// The events a card's actions emit from the root scope, each with the card's Record (`u64`):
-/// the Program opens the Record's full view, its Simulation Castle, its effect's editor and its
-/// Extension Editor. The names are those of the components that hear them.
 pub const OPEN_RECORD: &str = "open-record";
 pub const SIMULATE: &str = "open-simulation";
 pub const EDIT_EFFECT: &str = "edit-effect";
 pub const EDIT_EXTENSIONS: &str = "edit-extensions";
-/// Emitted from the root scope when the user makes an Area a Protein Area in place, and when the
-/// Protein is removed from it again: the Program saves the Area's new settings, or removes them.
-/// Payload: the Area's `ItemId`.
 pub const MADE: &str = "protein-area-made";
 pub const REMOVED: &str = "protein-area-removed";
-/// The query a new Protein Area starts with: every Record, at most 100.
 pub const DEFAULT_QUERY: &str = r#"{"source":"record","where":[{"all":[]}],"limit":100}"#;
-/// An Area of influence's default colour, the theme's accent at 50 % (the old was a fixed
-/// purple whatever the theme: the owner's choice of 2 December 2026), and its edge: the same at half that
-/// opacity. The caption is 12 px in the accent on the panel colour.
 pub const AREA_FILL: u32 = lince_content::theme::faded(crate::look::ACCENT, 128);
 pub const AREA_EDGE: u32 = lince_content::theme::faded(crate::look::ACCENT, 64);
 const CAPTION: f32 = 12.0;
 
-/// A premultiplied colour at half its opacity.
 fn half(c: u32) -> u32 {
     let ch = |s: u32| ((c >> s) & 0xff) / 2;
     ch(0) | (ch(8) << 8) | (ch(16) << 16) | (ch(24) << 24)
 }
-/// A card's action button is at least this tall (the old buttons' 30).
 pub const ACTIONS_H: f32 = 30.0;
-/// The old buttons' padding, caption, the actions' gaps (8 on a line, the old section's 6 between
-/// lines) and the "Record actions" title.
 const ACTION_PAD: [f32; 2] = [8.0, 5.0];
 const ACTION_TEXT: f32 = 14.0;
 const ACTION_GAP: [f32; 2] = [8.0, 6.0];
 const ACTIONS_TITLE: f32 = 16.0;
-/// A Record card is spawned at this height: its own is known once it is built.
 pub const RECORD_CARD_H: f32 = 220.0;
-/// A relation view's "Title only" Record card: the old relation Castle's 320 wide, and its
-/// padding (12) around the title's editor (6, a 22 px line of 1.25, 6): 64 high.
 pub const TITLE_CARD: [f32; 2] = [320.0, 64.0];
-/// The ranges of an Area's numbers: the card's width, the columns, the gap, a property's side.
 pub const WIDTH: (f32, f32) = (80.0, 8_000.0);
 pub const COLUMNS: (f32, f32) = (1.0, 32.0);
 pub const GAP: (f32, f32) = (0.0, 400.0);
 pub const SIDE: (f32, f32) = (24.0, 4_000.0);
-/// "Undo presentation" goes back at most this many presentations.
 pub const HISTORY: usize = 16;
 
-/// How an Area's cards look: what "Present as" chooses and "Undo presentation" restores.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Presentation {
     pub name: Arc<str>,
@@ -160,8 +105,6 @@ pub struct Presentation {
     pub record_cards: bool,
 }
 
-/// The presentations "Present as" offers: Title Sand, Text Sand, Description Castle, Task Castle
-/// and Record Castle.
 pub fn presets() -> Vec<Presentation> {
     let sand = |name: &str, field: &str| Presentation {
         name: name.into(),
@@ -236,8 +179,6 @@ fn fit_word(f: Fit) -> &'static str {
     }
 }
 
-/// An Area's settings as the Program saves them with its placement: everything but its title,
-/// its query and its subscription.
 pub fn to_json(def: &ProteinDef) -> String {
     let properties: Vec<serde_json::Value> = def
         .card
@@ -306,8 +247,6 @@ fn property_from(v: &serde_json::Value) -> Option<Property> {
     Some(p)
 }
 
-/// Gives `def` the settings [`to_json`] wrote; what is missing or does not read keeps its value,
-/// a number out of range takes the nearest allowed. False when `saved` is not such settings.
 pub fn apply_json(def: &mut ProteinDef, saved: &str) -> bool {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(saved) else {
         return false;
@@ -363,9 +302,6 @@ pub fn apply_json(def: &mut ProteinDef, saved: &str) -> bool {
     true
 }
 
-/// Row keys ordered by how near each row's date is to `today` (days since 1970-01-01), past and
-/// future alike; on a tie the earlier date first, then the query's order; rows without a date
-/// last, in the query's order.
 pub fn nearest_first(rows: &[(RowKey, Value)], today: i32) -> Vec<RowKey> {
     let mut order: Vec<(u64, i32, usize, RowKey)> = rows
         .iter()
@@ -379,14 +315,9 @@ pub fn nearest_first(rows: &[(RowKey, Value)], today: i32) -> Vec<RowKey> {
     order.into_iter().map(|o| o.3).collect()
 }
 
-/// The Protein Areas of the program, outside every item's rows: each Area's live definition and
-/// what it placed, the local date their date order follows, and the Record cards' view state.
 pub struct Areas {
     bound: PerItem<Bound>,
-    /// The local date (days since 1970-01-01): the Program sets it at start and at local
-    /// midnight; the date in UTC until then.
     today: Signal<i32>,
-    /// Changed when an Area gets its binding or loses it.
     changes: Signal<u32>,
     views: RefCell<Option<Rc<card::ViewStore>>>,
 }
@@ -398,7 +329,6 @@ impl std::fmt::Debug for Areas {
 }
 
 impl Areas {
-    /// The program's Protein Areas, made at the first call (a World extension).
     pub fn of(w: &mut World) -> Rc<Areas> {
         if let Some(a) = w.ext::<Areas>() {
             return a;
@@ -418,27 +348,19 @@ impl Areas {
         a
     }
 
-    /// The local date, as days since 1970-01-01: Areas ordered by the nearest date are ordered
-    /// again when it changes.
     pub fn set_today(w: &mut World, day: i32) {
         let a = Areas::of(w);
         w.set(a.today, day);
     }
 
-    /// The Record cards' view state (the accordion, per Record): what an Area shown as Record
-    /// cards builds its cards with. Without it such an Area shows template cards.
     pub fn set_views(w: &mut World, views: Rc<card::ViewStore>) {
         *Areas::of(w).views.borrow_mut() = Some(views);
     }
 
-    /// Changed whenever an Area gets its binding or loses it: read it with `w.get` to follow.
     pub fn changes(w: &mut World) -> Signal<u32> {
         Areas::of(w).changes
     }
 
-    /// Gives item `item` the binding of a Protein Area with definition `def` — its query, the
-    /// cards it places, its arrows — for as long as the item lives or until [`Areas::unbind`].
-    /// An item that has one keeps it.
     pub fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
         let a = Areas::of(w);
         if a.bound.get(w, item).is_some() {
@@ -451,7 +373,6 @@ impl Areas {
         w.set(a.changes, n.wrapping_add(1));
     }
 
-    /// Takes the Protein's binding from `item`: its cards and arrows go and its query ends.
     pub fn unbind(w: &mut World, item: ItemId) {
         let a = Areas::of(w);
         let Some(b) = a.bound.get(w, item) else {
@@ -473,17 +394,14 @@ impl Areas {
         w.set(a.changes, n.wrapping_add(1));
     }
 
-    /// The live definition of Area `item`, if it has a binding.
     pub fn def(w: &World, item: ItemId) -> Option<Signal<ProteinDef>> {
         w.ext::<Areas>()?.bound.get(w, item).map(|b| b.def)
     }
 
-    /// The subscription of Area `item`'s query.
     pub fn sub(w: &World, item: ItemId) -> Option<SubId> {
         w.ext::<Areas>()?.bound.get(w, item).map(|b| b.sub)
     }
 
-    /// Changes Area `item`'s definition; true when it changed. Its binding is made again.
     pub fn edit(w: &mut World, item: ItemId, f: impl FnOnce(&mut ProteinDef)) -> bool {
         let Some(sig) = Areas::def(w, item) else {
             return false;
@@ -506,15 +424,11 @@ impl Areas {
         true
     }
 
-    /// Runs `f` in the scope of Area `item`'s binding: what it makes (an effect that saves the
-    /// definition) goes with the binding.
     pub fn within<R>(w: &mut World, item: ItemId, f: impl FnOnce(&mut World) -> R) -> Option<R> {
         let a = Areas::of(w);
         a.bound.within(w, item, f)
     }
 
-    /// Shows Area `item`'s cards as `p`; the presentation it had is kept for
-    /// [`Areas::undo_presentation`]. False when nothing changed.
     pub fn present(w: &mut World, item: ItemId, p: &Presentation) -> bool {
         let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else {
             return false;
@@ -541,7 +455,6 @@ impl Areas {
         true
     }
 
-    /// "Undo presentation": the presentation Area `item` had before the last [`Areas::present`].
     pub fn undo_presentation(w: &mut World, item: ItemId) -> bool {
         let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else {
             return false;
@@ -558,7 +471,6 @@ impl Areas {
         true
     }
 
-    /// How many presentations "Undo presentation" can go back, tracked.
     pub fn undoable(w: &mut World, item: ItemId) -> u32 {
         match w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) {
             Some(b) => w.get(b.undoable),
@@ -566,8 +478,6 @@ impl Areas {
         }
     }
 
-    /// What Area `item` says of its query, tracked: why a selection was not followed, "Stopped",
-    /// "Loading…", "Closed · rejoin the view", or its results' count.
     pub fn status(w: &mut World, item: ItemId) -> Arc<str> {
         let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else {
             return "Stopped".into();
@@ -590,10 +500,8 @@ impl Areas {
     }
 }
 
-/// An added column's cell under a card is this tall (Records' RX72).
 pub const COLUMN_H: f32 = 180.0;
 
-/// The Area's own state: what it placed (row key → order and group) and the group titles.
 #[derive(Default)]
 struct Placed {
     rows: FxHashMap<RowKey, (u32, [u32; 2])>,
@@ -601,7 +509,6 @@ struct Placed {
     arranged: bool,
 }
 
-/// Group titles of one axis, ordered: numbers numerically, text alphabetically, "Unset" last.
 fn order_groups(vals: Vec<Value>) -> Vec<Arc<str>> {
     let mut nums: Vec<i64> = Vec::new();
     let mut texts: Vec<Arc<str>> = Vec::new();
@@ -637,16 +544,10 @@ fn group_of(titles: &[Arc<str>], v: &Value) -> u32 {
         .map_or(u32::MAX, |i| i as u32)
 }
 
-/// The builder of a Protein Area item. Its data binding is made the first time it is built; with
-/// [`protein_area_parts`] and `World::add_bound_item` it is made when the Area is declared, so an
-/// Area shown only as a summary still places its cards.
 pub fn protein_area(def: ProteinDef) -> Builder {
     protein_area_parts(def).0
 }
 
-/// The builder of a Protein Area item and its binder: the binder makes the Area's data binding
-/// (query, placements, groups, filter, arrows) once, in the item's kept scope; the builder makes
-/// its rows, and makes the binding too if the binder never ran.
 pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Binder) {
     let d2 = def.clone();
     let binder: lince_content::world::Binder =
@@ -738,23 +639,15 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
     (builder, binder)
 }
 
-/// What the Area's binding keeps for its rows and its controls.
 struct Bound {
-    /// What the Area says instead of its status: why a selection was not followed.
     notice: Signal<Arc<str>>,
-    /// The Area's definition now.
     def: Signal<ProteinDef>,
     sub: SubId,
-    /// What the Area placed.
     placed: Rc<RefCell<Placed>>,
-    /// The presentations "Undo presentation" goes back to, oldest first, and how many.
     history: RefCell<Vec<Presentation>>,
     undoable: Signal<u32>,
 }
 
-/// The Area's data binding, made once per Area in its kept scope: its definition as a signal,
-/// and the binding of that definition, made again whenever it changes — what the definition
-/// before placed goes first; a stopped Area asks nothing and places nothing.
 fn bind(
     w: &mut World,
     item: ItemId,
@@ -805,20 +698,15 @@ fn bind(
     }
 }
 
-/// What a card offers under its fields.
 #[derive(Clone)]
 struct CardActions {
     record_cards: bool,
-    /// "Simulate": a Record of this Cell's only (the old card offered it for a local Record).
     simulate: bool,
     effects: bool,
     delete: bool,
-    /// The card's date fields the user can set: start, due.
     dates: [bool; 2],
 }
 
-/// A button of a card's actions: the old card's buttons, a 14 px caption in the accent border,
-/// padded 8 × 5, at least 30 high.
 fn action_button(
     w: &mut World,
     parent: NodeIdx,
@@ -853,8 +741,6 @@ fn action_button(
     b
 }
 
-/// A Record card with its Record's actions inside its frame, as the old Record Castle row (a
-/// Kanban column's card): the Record card's shape, then "Record actions".
 pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
     let actions = CardActions {
         record_cards: true,
@@ -876,10 +762,6 @@ pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
     })
 }
 
-/// "Record actions" in the frame of a card of another Organ's Record (a Kanban reading that
-/// Organ): "WGSL effect…" and "Extensions…", as the old card offered on such a Record
-/// (`protein_area/rows.rs` at `51684cbe`); the Program opens them on that Organ's Record, through
-/// the Organ connection. "Simulate" was a local Record's only.
 pub fn remote_card_actions(w: &mut World, frame: NodeIdx, record: RecordId) {
     let actions = CardActions {
         record_cards: true,
@@ -891,7 +773,6 @@ pub fn remote_card_actions(w: &mut World, frame: NodeIdx, record: RecordId) {
     card_actions(w, frame, record, &actions);
 }
 
-/// A button of a card's actions that asks the Program for a component on the card's Record.
 fn event_button(
     w: &mut World,
     parent: NodeIdx,
@@ -905,10 +786,6 @@ fn event_button(
     })
 }
 
-/// A card's actions under its fields: "Open Record" on a template card; "Simulate",
-/// "WGSL effect…" (with Record effects on) and "Extensions…" on a Record card; a date picker per
-/// date field the card edits (Boards' picker, when the Program installed it); "Delete this
-/// Record" when the Area offers it.
 fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions) {
     let holder = if a.record_cards {
         let h = w.node(
@@ -976,9 +853,6 @@ fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions)
     }
 }
 
-/// The binding of one definition: the query, membership as placement operations, groups, the
-/// date order, the match-only filter and the arrows among members. Everything it makes belongs
-/// to the computation that called it, and goes when the definition changes.
 fn run(
     w: &mut World,
     item: ItemId,

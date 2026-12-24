@@ -1,19 +1,3 @@
-//! Ailuros 04 · "Exchange accepted solids as STEP AP242 files (`.step`) with precise boundary
-//! representation. Import a foreign solid as a versioned base feature and allow new operations on
-//! it. Report missing or unsupported geometry… Give 05 and 07 the geometry, frames, tolerances,
-//! volume and centroid for the selected revision… Editing the original bore must invalidate both
-//! exports."
-//!
-//! What needs no kernel is checked here: the revision an export is stamped with, the record 05
-//! and 07 read, and an imported solid as a base feature lowered for the kernel with every later
-//! feature on it. The kernel's side — the AP242 file read back by brepkit and by Open CASCADE,
-//! the 3MF build's recheck, and an Open CASCADE file imported and drilled — is checked in
-//! `crates/laboratory/tests/ailuros_cad_workers.rs`, in the `cad-workers` job.
-//!
-//! The part with the bore, numbered as the editor numbers it: 1 the base plane · 2 a drawing of
-//! the 80 × 40 mm outline · 3 that drawing extruded 8 mm, named `plate` · 4 a Ø10 hole through
-//! `plate`'s top.
-
 use lince_world::cad::edit::{self, Change};
 use lince_world::cad::exchange::{
     BuildSettings, BuildStamp, Freshness, Imported, ImportedEdge, ImportedFace, Measured,
@@ -54,7 +38,6 @@ fn carrier() -> History {
 const STEP_SHA: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const BUILD_SHA: &str = "2222222222222222222222222222222222222222222222222222222222222222";
 
-/// The record of `part` at its current revision, with both exports stamped with it.
 fn record(part: &History) -> Record {
     let revision = part.revision();
     let built = cad::rebuild(part).expect("the part rebuilds");
@@ -108,9 +91,6 @@ fn record(part: &History) -> Record {
     }
 }
 
-/// Editing the original bore leaves both exports behind it: each was stamped with the revision
-/// it was made from, and the edit makes a new one. Reading the part back unchanged keeps the
-/// revision, so nothing else invalidates them.
 #[test]
 fn editing_the_bore_invalidates_both_exports() {
     let part = carrier();
@@ -160,8 +140,6 @@ fn editing_the_bore_invalidates_both_exports() {
     assert_eq!((volume, centroid), (24_971.68, [40., 20., 4.]));
 }
 
-/// An 80 × 40 × 8 mm box as an import reads it: its bottom and top faces with their frames
-/// (the top's outline exact), and one edge.
 fn foreign(sha256: &str) -> Imported {
     Imported {
         file: "mechanical/imports/box.step".into(),
@@ -202,11 +180,6 @@ fn foreign(sha256: &str) -> Imported {
     }
 }
 
-/// A foreign solid is a versioned base feature: it publishes its faces with their frames, a hole
-/// drilled on its top is lowered as the program reads it by hand (a Ø6 through hole down from
-/// (10, 5, 8)), the record survives a save byte for byte, and a new version of the file replaces
-/// it under the same identity, changing the revision. The kernel gets the file's text only when
-/// the project still holds that version.
 #[test]
 fn a_foreign_solid_is_a_versioned_base_feature_later_features_build_on() {
     let old = "a".repeat(64);

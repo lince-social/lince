@@ -1,6 +1,3 @@
-//! Line-oriented stage 115 native bench. Its input and output are the current
-//! streams; the program creates no files. The JSON command form uses the same
-//! transaction as numeric terminal entry.
 use lince_ecad::prototype::{Command, Jumper, Layout, Prototype, Seat, Tip, Undo, demo_document};
 use lince_ecad::{Document, Id, Pin, Point, Result};
 use std::io::{self, BufRead, Write};

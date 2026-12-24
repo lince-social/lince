@@ -1,14 +1,3 @@
-//! A source's preview (the old `resource_preview`): a picture of a media reference — an image, a
-//! frame of a video, an excerpt of a PDF or an EPUB — made off the Content thread and shown where
-//! the reference is named: under a Record source card's resource, and wherever another component hosts
-//! it (`lince_component_hosts::SourcePreview`: a video's poster, an embedded media card).
-//!
-//! The picture is a run of the adapter ([`InsightRun::Preview`], one of the Program's previews: a
-//! few at a time, the rest wait their turn), started when the part is built and forgotten with
-//! its rows: "Loading source preview…" until it answers, then the picture at the width of its
-//! parent and at most 320 px tall, or "Preview unavailable: {reason}". A reference of another
-//! media type shows nothing.
-
 use crate::runs::{InsightRun, ResourcePreview};
 use lince_content::image::ImageFit;
 use lince_content::reactive::{Host, RtExt};
@@ -21,36 +10,27 @@ use serde_json::Value as J;
 use std::sync::Arc;
 
 pub const LOADING: &str = "Loading source preview…";
-/// The tallest a preview is shown, px.
 pub const MAX_HEIGHT: f32 = 320.0;
 
-/// Why a preview could not be made, when the Program gives no reason.
 const NOT_PREVIEWED: &str = "the source could not be previewed";
 
-/// What a preview's slot shows.
 #[derive(Clone, PartialEq)]
 enum Shown {
     Loading,
-    /// The picture's encoded bytes.
     Picture(Arc<[u8]>),
     Failed(Arc<str>),
 }
 
-/// Whether a media type has a preview: pictures, videos, PDF and EPUB documents.
 pub fn previewable(media_type: &str) -> bool {
     media_type.starts_with("image/")
         || media_type.starts_with("video/")
         || matches!(media_type, "application/pdf" | "application/epub+zip")
 }
 
-/// What the preview says when it cannot be made.
 pub fn unavailable(reason: &str) -> String {
     format!("Preview unavailable: {reason}")
 }
 
-/// The preview of the media reference `resource` (the backend's resource as JSON text) under
-/// `parent`; nothing for a reference without a previewable media type. `None` when nothing was
-/// built.
 pub fn resource_preview(w: &mut World, parent: NodeIdx, resource: &str) -> Option<NodeIdx> {
     let v = serde_json::from_str::<J>(resource).ok()?;
     let media = v.get("media_type").and_then(J::as_str).unwrap_or("");

@@ -1,13 +1,3 @@
-//! A bind against the rig and surface it is asked to deform, and the explicit repair after a
-//! topology change.
-//!
-//! [`check`] says whether the bind is current. After a topology change it offers a
-//! correspondence from every new vertex to the bound reference surface ([`Offer`]): the same
-//! vertex, a place between old vertices (their influences blended), several equally near places
-//! whose influences differ (ambiguous: a person chooses), or nothing within [`REACH`]. The offer
-//! is only an offer: [`repair`] carries the bind over when a person accepts it, and refuses while
-//! a vertex is ambiguous without a choice or out of reach. Nothing here remaps on its own.
-
 use std::fmt;
 
 use super::Revision;
@@ -15,43 +5,30 @@ use super::bind::{Bind, BindError, Influences, Morph, Surface, blend, same_influ
 use super::rig::Rig;
 use crate::math::Vec3;
 
-/// Positions closer than this (metres) are the same place.
 pub const TOLERANCE: f32 = 1e-5;
-/// Farther than this (metres) from the bound surface, no correspondence is offered.
 pub const REACH: f32 = 0.05;
-/// Influences that differ by less than this per joint are the same.
 const SAME_WEIGHTS: f32 = 1e-3;
 
-/// Where on the bound reference surface a new vertex corresponds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Place {
-    /// An old vertex.
     Vertex(u32),
-    /// A point of an old triangle, by barycentric coordinates.
     On { triangle: u32, at: [f32; 3] },
 }
 
-/// One equally near place an ambiguous vertex could take, with the influences there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
     pub place: Place,
     pub influences: Influences,
 }
 
-/// What the offer says of one new vertex.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Match {
-    /// It is this old vertex.
     Same(u32),
-    /// It lies on the bound surface between old vertices.
     Between { triangle: u32, at: [f32; 3] },
-    /// Equally near places whose influences differ: a person chooses one.
     Ambiguous(Vec<Candidate>),
-    /// Farther than [`REACH`] from the bound surface.
     Far { distance: f32 },
 }
 
-/// The correspondence offered after a topology change, one match per new vertex.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
     pub matches: Vec<Match>,
@@ -72,22 +49,18 @@ impl Offer {
             .count()
     }
 
-    /// The ambiguous new vertices.
     pub fn ambiguous(&self) -> Vec<u32> {
         self.indices(|m| matches!(m, Match::Ambiguous(_)))
     }
 
-    /// The new vertices out of reach.
     pub fn far(&self) -> Vec<u32> {
         self.indices(|m| matches!(m, Match::Far { .. }))
     }
 
-    /// Whether [`repair`] can accept it without a choice.
     pub fn complete(&self) -> bool {
         self.ambiguous().is_empty() && self.far().is_empty()
     }
 
-    /// Whether every new vertex is an old one: a reorder.
     pub fn reorder_only(&self) -> bool {
         self.matches.iter().all(|m| matches!(m, Match::Same(_)))
     }
@@ -102,18 +75,14 @@ impl Offer {
     }
 }
 
-/// The bind's state for a rig and a surface.
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
     Current,
-    /// It breaks a rule.
     Invalid(BindError),
-    /// The rig changed; [`Bind::rebound`] is offered.
     StaleRig {
         bound: Revision,
         now: Revision,
     },
-    /// The topology changed; the correspondence is offered.
     StaleTopology {
         bound: Revision,
         now: Revision,
@@ -121,7 +90,6 @@ pub enum State {
     },
 }
 
-/// The bind's state for `rig` and `surface`.
 pub fn check(bind: &Bind, rig: &Rig, surface: &Surface) -> State {
     let now = rig.revision();
     if bind.rig != now {
@@ -147,9 +115,6 @@ pub fn check(bind: &Bind, rig: &Rig, surface: &Surface) -> State {
     State::Current
 }
 
-/// The correspondence from every vertex of `surface` to the bind's reference surface. Brute
-/// force over the reference's vertices and triangles (fine for a fixture; a BVH is the next
-/// step for large surfaces).
 pub fn correspond(bind: &Bind, surface: &Surface) -> Offer {
     let old = &bind.reference;
     let matches = surface
@@ -219,7 +184,6 @@ pub fn correspond(bind: &Bind, surface: &Surface) -> Offer {
     Offer { matches }
 }
 
-/// `first` when every candidate has the same influences; otherwise the distinct candidates.
 fn settle(candidates: Vec<Candidate>, first: Match) -> Match {
     let mut distinct: Vec<Candidate> = Vec::new();
     for c in candidates {
@@ -245,7 +209,6 @@ fn corners(s: &Surface, tri: &[u32; 3]) -> Option<[Vec3; 3]> {
     ])
 }
 
-/// The influences of the bind at a place of its reference surface.
 pub fn influences_at(bind: &Bind, place: Place) -> Influences {
     match place {
         Place::Vertex(v) => bind.influences.get(v as usize).copied().unwrap_or_default(),
@@ -263,7 +226,6 @@ pub fn influences_at(bind: &Bind, place: Place) -> Influences {
     }
 }
 
-/// A morph's offset at a place of the reference surface, from its dense offsets.
 fn delta_at(bind: &Bind, dense: &[Vec3], place: Place) -> Vec3 {
     match place {
         Place::Vertex(v) => dense.get(v as usize).copied().unwrap_or(Vec3::ZERO),
@@ -278,8 +240,6 @@ fn delta_at(bind: &Bind, dense: &[Vec3], place: Place) -> Vec3 {
     }
 }
 
-/// The barycentric coordinates of the point of triangle `a b c` closest to `p` (Ericson,
-/// Real-Time Collision Detection, 5.1.5). A degenerate triangle gives its first corner.
 pub fn closest(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> [f32; 3] {
     let ab = b - a;
     let ac = c - a;
@@ -327,18 +287,12 @@ pub fn closest(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> [f32; 3] {
     }
 }
 
-/// Why a repair was refused.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RepairError {
-    /// The offer is for another surface.
     Stale,
-    /// These new vertices are ambiguous and have no choice.
     Ambiguous(Vec<u32>),
-    /// These new vertices are out of reach.
     Far(Vec<u32>),
-    /// A choice names a candidate the vertex lacks.
     Choice(u32),
-    /// The carried bind breaks a rule.
     Invalid(BindError),
 }
 
@@ -363,10 +317,6 @@ impl fmt::Display for RepairError {
 
 impl std::error::Error for RepairError {}
 
-/// The bind carried to `surface` through `offer`, as a person accepted it: `choices` gives, for
-/// each ambiguous new vertex, the index of its chosen candidate. Influences and morph offsets
-/// are copied from the same vertex or blended at the place; the bind frames, the rig revision
-/// and the attachments stay. The result is validated against `rig`.
 pub fn repair(
     bind: &Bind,
     rig: &Rig,

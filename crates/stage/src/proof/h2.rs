@@ -1,7 +1,3 @@
-//! The H2 workload on a Stage (`04d` §2, P4 of `04d` §7): the World workstream's H2 scene as the
-//! world of a spatial view, its 30 slabs as faces (placements whose fronts are the slabs' fronts),
-//! and its scripted fly-through.
-
 use crate::host::Host;
 use crate::scene::types::premul_rgba8;
 use crate::shell::placements::{Authority, Pose};
@@ -10,24 +6,18 @@ use lince_world::camera::Camera;
 use lince_world::fixture::{FlyPath, H2Options, h2};
 use lince_world::math::{DVec3, Vec3};
 
-/// What [`build`] made.
 #[derive(Debug)]
 pub struct H2Stage {
     pub view: u32,
     pub world: usize,
     pub faces: Vec<lince_wire::ItemId>,
     pub path: FlyPath,
-    /// For each face: its centre and the direction it faces.
     pub fronts: Vec<(DVec3, Vec3)>,
-    /// For each face: its colour (its slab's tint), sRGB.
     pub colours: Vec<[u8; 3]>,
 }
 
-/// Field of view of the H2 camera (vertical, radians).
 pub const FOV_Y: f32 = 1.05;
 
-/// Builds the H2 scene on output `output`: a workspace whose view is spatial, the world, the
-/// faces. The camera starts at the fly path's first key; nothing moves until [`Stage::fly`].
 pub fn build<H: Host>(stage: &mut Stage<H>, output: usize, opts: &H2Options) -> H2Stage {
     let scene = h2(opts);
     let ws = stage.add_workspace();
@@ -103,11 +93,6 @@ pub fn build<H: Host>(stage: &mut Stage<H>, output: usize, opts: &H2Options) -> 
     }
 }
 
-/// Adds `n` occurrences of Workspace stage 019's definition (`lince_world::population::rock`) to
-/// world `world` as one instance table: the fixture's jittered grid, four times its size, centred
-/// on the scene's origin, so the fly-through crosses it. Its draw product enters the arena once;
-/// no placement, Stage row or object record is made per occurrence. The table, or none when the
-/// world is missing.
 pub fn add_population<H: Host>(
     stage: &mut Stage<H>,
     world: usize,
@@ -136,7 +121,6 @@ pub fn add_population<H: Host>(
     )
 }
 
-/// A camera `distance` units in front of a face, looking at it.
 pub fn facing(front: (DVec3, Vec3), distance: f64, aspect: f32) -> Camera {
     let (c, out) = front;
     let pos = DVec3::new(

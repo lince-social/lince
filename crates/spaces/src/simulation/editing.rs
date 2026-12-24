@@ -1,5 +1,3 @@
-//! Editors retain the id and original definition they opened. An edit from a replaced draft
-//! cannot retarget a different assumption or check.
 use super::{
     Castle,
     sections::{entry, optional},

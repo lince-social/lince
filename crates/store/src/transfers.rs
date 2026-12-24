@@ -1,5 +1,3 @@
-//! Storage for Transfer drafts, agreements, occurrences, and their evidence.
-
 pub use nucleus::transfer::TransferLocationSnapshot;
 
 mod activation;

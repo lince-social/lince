@@ -1,17 +1,3 @@
-//! Ailuros 04 · "Treat the native Lince journal of sketches, dimensions and ordered features as
-//! the design authority. Use `lince_world::cad_history` to reuse unaffected results. Preview broken
-//! references on insertion, suppression and reordering. Preserve unique face matches, highlight
-//! split descendants and journal the user's choice when intent is ambiguous."
-//!
-//! Every part here is built through the Part editor's own changes and previewed as the editor
-//! previews them. The part used throughout, numbered as the editor numbers it:
-//!   1 the base plane · 2 a drawing of the 80 × 40 mm outline (x 0 to 80, y 0 to 40) ·
-//!   3 that drawing extruded 8 mm, named `plate` · 4 a Ø10 hole through `plate`'s top at (40, 20).
-//! The hole reads `3/face:top`, so the hole depends on the plate.
-//!
-//! What the kernel answers about a split face (the descendants themselves) is checked in
-//! `crates/laboratory/tests/ailuros_cad_workers.rs`, in the `cad-workers` job.
-
 use lince_world::cad::edit::{self, Change};
 use lince_world::cad::history::{
     self as cad, FeatureId, History, Rebuilds, Reference, Reuse, from_json,
@@ -51,7 +37,6 @@ fn order(history: &History) -> Vec<u32> {
     history.features.iter().map(|f| f.id.0).collect()
 }
 
-/// Why the preview of `command` (a `Feature order` command) fails, after checking it does.
 fn broken(history: &History, command: &str) -> String {
     let change = edit::parse_order(history, command).expect(command);
     let preview = edit::preview(history, &change).expect(command);

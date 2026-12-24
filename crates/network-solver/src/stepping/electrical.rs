@@ -1,6 +1,3 @@
-//! Each two-terminal component belongs to one physical solver. Positive
-//! current enters at a and leaves at b. Only the solved observables and
-//! source commands are visible on master wires.
 use super::{POWER, VOLT};
 use crate::{Element, Model, groups};
 use lince_wire::stepping::{

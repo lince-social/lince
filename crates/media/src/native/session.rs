@@ -22,8 +22,6 @@ use crate::{
     video::{LatestVideo, VideoFrame},
 };
 
-/// A microphone frame after echo cancellation (local) or decoding (peer).
-/// Shared program sound and synthetic voices must never activate a Fiote.
 pub struct UtteranceFrame {
     pub participant: String,
     pub pcm: [i16; FRAME_SAMPLES],
@@ -31,7 +29,6 @@ pub struct UtteranceFrame {
 
 pub enum Command {
     Monitor(Option<mpsc::SyncSender<UtteranceFrame>>),
-    /// Mono PCM at 24 kHz, from local synthesis or the live model.
     Speak(Vec<i16>),
     Interrupt,
     Attendance(Vec<(String, bool)>),
@@ -40,16 +37,11 @@ pub enum Command {
         signal: Signal,
     },
     Capture(Capture),
-    /// The screen source takes its pictures from a feed instead of a screen capture (`Some`), or
-    /// stops (`None`).
     Feed(Option<Feed>),
     Renew,
     Stop,
 }
 
-/// Pictures handed to the call as its screen source by the program that made them: a Park
-/// window under its guest media grant (stage 026). The source stops as soon as `live` is false,
-/// whatever pictures are still waiting.
 #[derive(Clone)]
 pub struct Feed {
     pub frames: LatestVideo,

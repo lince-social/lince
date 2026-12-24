@@ -1,5 +1,3 @@
-//! Action and query schemas exposed by the native tool catalogue.
-
 use std::{collections::BTreeSet, sync::LazyLock};
 
 use engine::actions::Action;

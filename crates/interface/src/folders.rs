@@ -1,23 +1,11 @@
-//! The folder listing behind the interface's file picker (stage DS-42, `05u` #40): trusted
-//! Program code that only the built-in picker reaches, through `Env::folders` at the workspace
-//! components' install — never a composition. The picker calls `list` through `World::job`, off the
-//! Content thread. What the user confirms in the picker still goes through the Stage's gesture gate
-//! and is minted by the Program (P-38): listing a folder grants nothing.
-//!
-//! The folder each requester last chose in ([`Kept`], Elements' EL-49) is kept across restarts in
-//! `<data>/picker-folders.json`: read at start into `Model::last_folders`, written on a thread of
-//! its own after `Op::FolderChosen` (P-59).
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lince_workspace::picker::{Entry, Folders, Place};
 
-/// The local file system's places and folders.
 #[derive(Debug, Default)]
 pub struct LocalFolders;
 
-/// The user's folders the picker offers after home, by their XDG names, where they exist.
 const XDG: [(&str, &str); 6] = [
     ("XDG_DOCUMENTS_DIR", "Documents"),
     ("XDG_DOWNLOAD_DIR", "Downloads"),
@@ -27,14 +15,12 @@ const XDG: [(&str, &str); 6] = [
     ("XDG_DESKTOP_DIR", "Desktop"),
 ];
 
-/// A user folder: its XDG variable, else `~/<name>`.
 fn user_dir(home: &Path, var: &str, name: &str) -> PathBuf {
     std::env::var_os(var)
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(name))
 }
 
-/// Mounted volumes: the mount points under `/run/media`, `/media` and `/mnt` from the mount table.
 fn volumes() -> Vec<Place> {
     let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts") else {
         return Vec::new();
@@ -117,24 +103,16 @@ impl Folders for LocalFolders {
     }
 }
 
-/// The file holding the folders last chosen in the picker (EL-49), in the data directory.
 pub const KEPT_FILE: &str = "picker-folders.json";
 
-/// Requesters whose last folder is kept: the most recent ones.
 pub const KEPT_FOLDERS: usize = 32;
 
-/// A kept file larger than this is not read (32 entries need far less).
 const KEPT_LIMIT: u64 = 64 << 10;
 
-/// The folder each requester last chose in, most recent first (Elements' EL-49: read at start
-/// into `Model::last_folders`, `Op::FolderChosen` kept).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kept(Vec<(Arc<str>, PathBuf)>);
 
 impl Kept {
-    /// The kept folders in `path`: empty when there is none or it does not read; entries with an
-    /// empty requester or a relative folder are left out, a requester's later entries too, and
-    /// those past the first [`KEPT_FOLDERS`].
     pub fn read(path: &Path) -> Kept {
         let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= KEPT_LIMIT);
         let value: serde_json::Value = small
@@ -159,8 +137,6 @@ impl Kept {
         kept
     }
 
-    /// `requester` chose in `folder`: first, its earlier entry gone, the oldest past
-    /// [`KEPT_FOLDERS`] dropped. A folder whose path is not UTF-8 is not kept (the file is JSON).
     pub fn chosen(&mut self, requester: Arc<str>, folder: PathBuf) -> bool {
         if folder.to_str().is_none() || !folder.is_absolute() {
             return false;
@@ -171,7 +147,6 @@ impl Kept {
         true
     }
 
-    /// As a map from requester to folder (the workspace components' model holds them so).
     pub fn map<C: FromIterator<(Arc<str>, PathBuf)>>(&self) -> C {
         self.0.iter().cloned().collect()
     }
@@ -186,16 +161,12 @@ impl Kept {
     }
 }
 
-/// Writes the kept folders on a thread of its own, atomically (a file beside it, synced, renamed
-/// over it, the directory synced); a newer list waiting replaces an older one not written yet.
 #[derive(Clone, Debug)]
 pub struct KeptWriter {
     tx: std::sync::mpsc::Sender<Kept>,
 }
 
 impl KeptWriter {
-    /// Starts the writer for `path`; `lower` runs first on its thread (file work never competes
-    /// with the frontend, `05n` §7).
     pub fn spawn(path: PathBuf, lower: Box<dyn FnOnce() + Send>) -> std::io::Result<KeptWriter> {
         let (tx, rx) = std::sync::mpsc::channel::<Kept>();
         std::thread::Builder::new()

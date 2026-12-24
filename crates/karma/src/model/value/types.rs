@@ -1,5 +1,3 @@
-//! Value descriptors and validated port contracts.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

@@ -1,6 +1,3 @@
-//! The Stage has already decided the spatial crossing. A held drag is a
-//! preview and a newly discovered occupant is a baseline. Neither fires an
-//! action. Each event is bound to one Area and one specific local placement.
 use super::*;
 use lince_content::{content::AreaStatus,world::ShellEvent};
 use lince_wire::dynamics::{AreaChange,AreaId};

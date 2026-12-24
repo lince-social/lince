@@ -1,34 +1,24 @@
 use serde::{Deserialize, Serialize};
 
-/// Maximum number of points across a drawing.
 pub const MAX_POINTS: usize = 16_384;
-/// Maximum number of strokes in a drawing.
 pub const MAX_STROKES: usize = 512;
 
 const MAX_RENDER_COST: f64 = 32_000_000.0;
 const SIZE_ERROR: &str = "Drawing exceeds its size or stroke limit.";
 
-/// A path drawn in one color and width.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stroke {
-    /// Canvas coordinates of the stroke, in path order.
     pub points: Vec<[f32; 2]>,
-    /// Red, green, blue, and alpha channels.
     pub color: [u8; 4],
-    /// Stroke width in canvas pixels.
     pub width: f32,
 }
 
-/// An ordered drawing on a bounded canvas.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Drawing {
-    /// Horizontal canvas size in pixels.
     pub width: u32,
-    /// Vertical canvas size in pixels.
     pub height: u32,
-    /// Strokes in drawing order.
     pub strokes: Vec<Stroke>,
 }
 
@@ -43,11 +33,6 @@ impl Default for Drawing {
 }
 
 impl Drawing {
-    /// Checks the dimensions, points, and total work for drawing the strokes.
-    ///
-    /// # Errors
-    ///
-    /// Returns a size, stroke, or rendering limit diagnostic in that order.
     pub fn validate(&self) -> Result<(), String> {
         let [Ok(width), Ok(height)] = [self.width, self.height].map(u16::try_from) else {
             return Err(SIZE_ERROR.into());

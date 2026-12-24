@@ -1,9 +1,3 @@
-//! Portable sample encoding. Raw counts stay independent of voltage
-//! calibration. These four bytes are a local exercise ahead of enrollment and
-//! authenticated transport; real Ailuros messages keep their existing
-//! identity, freshness and signature rules.
-
-/// A synthetic 12-bit sample with a 16-bit sequence number, little-endian.
 pub fn sample(sequence: u16, counts: u16) -> Option<[u8; 4]> {
     if counts > 4095 {
         return None;

@@ -1,5 +1,3 @@
-//! Origin-side delivery policy and its revision history.
-
 use chrono::{DateTime, Utc};
 use nucleus::{new_uid, transfer_delivery::TransferDeliveryMode};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
@@ -7,7 +5,6 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use super::validation::{ensure_request_unused, protocol, required};
 use crate::StoreError;
 
-/// The current delivery mode, status, and recipient of a Transfer.
 #[derive(Debug, Clone)]
 pub struct DeliveryPolicyRow {
     pub uid: String,
@@ -22,7 +19,6 @@ pub struct DeliveryPolicyRow {
     pub updated_at: String,
 }
 
-/// The recipient and evidence for a new delivery policy.
 #[derive(Debug)]
 pub struct NewDeliveryPolicy<'a> {
     pub transfer_uid: &'a str,
@@ -35,7 +31,6 @@ pub struct NewDeliveryPolicy<'a> {
     pub request_id: &'a str,
 }
 
-/// Authorization and revision expected by a policy change.
 #[derive(Debug)]
 pub struct DeliveryPolicyTransition<'a> {
     pub delivery_uid: &'a str,
@@ -45,7 +40,6 @@ pub struct DeliveryPolicyTransition<'a> {
     pub request_id: &'a str,
 }
 
-/// The current policy after applying a change or replaying its request.
 #[derive(Debug, Clone)]
 pub enum PolicyCommit {
     Applied(DeliveryPolicyRow),
@@ -68,11 +62,6 @@ pub(super) fn map_policy(row: SqliteRow) -> Result<DeliveryPolicyRow, StoreError
     })
 }
 
-/// Looks up the current policy by delivery UID.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the stored mode is invalid.
 pub async fn policy(
     pool: &SqlitePool,
     delivery_uid: &str,
@@ -84,11 +73,6 @@ pub async fn policy(
         .await
 }
 
-/// Lists a Transfer's policies in creation order.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or a stored mode is invalid.
 pub async fn policies_for_transfer(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -102,12 +86,6 @@ pub async fn policies_for_transfer(
     .await
 }
 
-/// Establishes a recipient's delivery policy under the Transfer's origin Organ.
-///
-/// # Errors
-///
-/// Returns an error for invalid origin or actor evidence, a conflicting request,
-/// or a failed storage operation.
 pub async fn create_policy(
     pool: &SqlitePool,
     input: NewDeliveryPolicy<'_>,
@@ -218,12 +196,6 @@ pub async fn create_policy(
     Ok(PolicyCommit::Applied(created))
 }
 
-/// Changes an active delivery policy's mode and records the transition.
-///
-/// # Errors
-///
-/// Returns an error if the policy is missing, stale, or revoked, the evidence
-/// or request conflicts, or storage fails.
 pub async fn change_policy_mode(
     pool: &SqlitePool,
     input: DeliveryPolicyTransition<'_>,
@@ -233,12 +205,6 @@ pub async fn change_policy_mode(
     transition_policy(pool, input, Change::Mode(mode), now).await
 }
 
-/// Revokes a policy and cancels its queued or failed envelopes.
-///
-/// # Errors
-///
-/// Returns an error if the policy is missing, stale, or revoked, the evidence
-/// or request conflicts, or storage fails.
 pub async fn revoke_policy(
     pool: &SqlitePool,
     input: DeliveryPolicyTransition<'_>,

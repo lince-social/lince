@@ -1,14 +1,3 @@
-//! A draft reviewed against the changed file (parity SK81–SK90): the draft began from one set of
-//! values, the user changed some, and meanwhile the accepted file changed others. What only one
-//! side changed is merged; what both changed differently is a conflict the user settles, one
-//! value per field. Continue makes the result the draft, now based on the active values, so Save
-//! works again; nothing is applied by the review itself.
-//!
-//! The review is a part of the editor it belongs to, shown above its list while it is open
-//! ([`section`]) — not a dialog over it: the draft stays in view and no keyboard is taken. One
-//! [`ReviewState`] per editor; the shortcut editor ([`bindings`]) and the window layout
-//! (`super::layout`) each describe their fields as a [`Session`].
-
 use super::{EditorState, mark_affected, say};
 use crate::keys::{Bindings, Chord, ModKey};
 use crate::model::Model;
@@ -37,11 +26,8 @@ pub const BINDINGS_DONE: &str =
     "Review applied to the draft. Resolve any conflicting combinations, then Save all changes.";
 pub const FINISH_CAPTURE: &str =
     "Validate or cancel the captured combination before reviewing this draft.";
-/// The tallest the conflicts' list grows before it scrolls.
 pub const LIST_MAX: f32 = 280.0;
 
-/// The merge of one field: the value when at most one side changed it, or both changed it alike;
-/// `None` when both changed it differently (SK82).
 pub fn three_way<T: PartialEq + Clone>(base: &T, mine: &T, theirs: &T) -> Option<T> {
     if mine == theirs || theirs == base {
         Some(mine.clone())
@@ -52,7 +38,6 @@ pub fn three_way<T: PartialEq + Clone>(base: &T, mine: &T, theirs: &T) -> Option
     }
 }
 
-/// A field both sides changed differently, with each side's value as written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conflict {
     pub title: Arc<str>,
@@ -60,16 +45,11 @@ pub struct Conflict {
     pub theirs: Arc<str>,
 }
 
-/// Whether the comparison still stands: `false` once the draft or the active values moved.
 pub type Fresh = Rc<dyn Fn(&mut World) -> bool>;
-/// Makes the merged result the draft; `true` at place `i` takes the draft's value for conflict `i`.
 pub type Apply = Rc<dyn Fn(&mut World, &[bool])>;
-/// Compares again: the new review, or why there is none.
 pub type Again = Rc<dyn Fn(&mut World) -> Result<Session, &'static str>>;
 
-/// One comparison of a draft with the active values.
 pub struct Session {
-    /// "Review command bindings", "Review window layout".
     pub name: &'static str,
     pub conflicts: Vec<Conflict>,
     pub fresh: Fresh,
@@ -77,11 +57,8 @@ pub struct Session {
     pub again: Again,
 }
 
-/// An editor's review, kept apart from its rows.
 pub struct ReviewState {
-    /// The open review.
     pub open: Signal<Option<Rc<Session>>>,
-    /// The value chosen for each conflict (`true`: the draft's), in the session's order.
     pub choices: Signal<Vec<Option<bool>>>,
     pub message: Signal<Arc<str>>,
 }
@@ -101,19 +78,16 @@ impl ReviewState {
         }
     }
 
-    /// Whether a review is open (untracked).
     pub fn is_open(&self, w: &World) -> bool {
         w.peek(self.open).flatten().is_some()
     }
 
-    /// Opens `session`, no value chosen yet.
     pub fn show(&self, w: &mut World, session: Session, message: &str) {
         w.set(self.choices, vec![None; session.conflicts.len()]);
         w.set(self.message, Arc::from(message));
         w.set_always(self.open, Some(Rc::new(session)));
     }
 
-    /// Closes the review; the draft is as it was.
     pub fn close(&self, w: &mut World) {
         w.set_always(self.open, None);
         w.set(self.choices, Vec::new());
@@ -121,12 +95,10 @@ impl ReviewState {
     }
 }
 
-/// The fields still without a choice.
 fn unresolved(choices: &[Option<bool>]) -> usize {
     choices.iter().filter(|c| c.is_none()).count()
 }
 
-/// The review's status (SK85): the last message, then the count.
 pub fn status_text(message: &str, unresolved: usize) -> String {
     let count =
         format!("{unresolved} unresolved fields. Active settings are unchanged by this review.");
@@ -137,7 +109,6 @@ pub fn status_text(message: &str, unresolved: usize) -> String {
     }
 }
 
-/// The review's rows under `parent`, built while one is open and gone when it closes.
 pub fn section(w: &mut World, parent: NodeIdx, state: &Rc<ReviewState>) {
     let holder = look::column(w, parent, 0.0);
     let state = state.clone();
@@ -225,8 +196,6 @@ fn build(w: &mut World, holder: NodeIdx, state: &Rc<ReviewState>, session: &Rc<S
     w.set_focus(Some(if updated { go } else { cancel }));
 }
 
-/// One conflict (SK83): its title, each side's value with the button that takes it, and which is
-/// chosen.
 fn conflict(w: &mut World, list: NodeIdx, state: &Rc<ReviewState>, i: usize, c: &Conflict) {
     let block = w.node(
         list,
@@ -322,8 +291,6 @@ fn conflict(w: &mut World, list: NodeIdx, state: &Rc<ReviewState>, i: usize, c: 
     );
 }
 
-/// A command's entry as the file writes it (SK83): no entry follows the default, an explicit
-/// Unbound is `null`, a combination is its text.
 pub fn written(entry: Option<&Option<Chord>>) -> Arc<str> {
     match entry {
         None => Arc::from(INHERIT),
@@ -339,16 +306,12 @@ fn mod_written(mk: ModKey) -> Arc<str> {
     })
 }
 
-/// A field of the bindings that both sides changed differently.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Field {
     Mod,
     Command(Arc<str>),
 }
 
-/// The bindings merged from `base` (what the draft began from), `mine` (the draft) and `theirs`
-/// (the active ones): what merges by itself, and the fields that conflict with their titles
-/// (`names` gives a command's name).
 fn merge(
     base: &Bindings,
     mine: &Bindings,
@@ -397,8 +360,6 @@ fn merge(
     (merged, conflicts)
 }
 
-/// The review of the shortcut editor's draft against the active bindings, or why it cannot open
-/// (SK41).
 fn bindings_session(
     w: &mut World,
     st: &Rc<EditorState>,
@@ -455,8 +416,6 @@ fn bindings_session(
     })
 }
 
-/// "Review draft against file" of the shortcut editor (SK62): opens the review, or says in the
-/// editor's status why it cannot.
 pub fn bindings(w: &mut World, st: &Rc<EditorState>, m: &Rc<Model>) {
     match bindings_session(w, st, m) {
         Ok(session) => st.review.show(w, session, ""),

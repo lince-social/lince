@@ -1,17 +1,6 @@
-//! The runs Instinct starts (`World::run`, Content's C-122): the handbook import and the daily
-//! habit helper ask the Cell for previews and changes that answer with data. The contract with the
-//! Program's adapter, typed, with one source of truth: a component starts a run with
-//! [`InstinctRun::spec`]; the adapter (`crates/interface/src/adapter/instinct.rs`) reads the spec with
-//! [`InstinctRun::parse`], does the work on the Cell and answers with the reply type named here,
-//! which the component reads with `Reply::get`. A reply is plain data: the component writes the text the
-//! user reads.
-
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// What the daily habit helper asks for (I45, I46): the local time "HH:MM", the zone, and what to
-/// do when the time falls in a clock gap ("shift-forward" | "skip" | "pause") or happens twice
-/// ("first" | "second"), as the backend names them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HabitForm {
     pub time: Arc<str>,
@@ -31,7 +20,6 @@ impl Default for HabitForm {
     }
 }
 
-/// A time that falls in a clock gap (I46).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gap {
     ShiftForward,
@@ -40,7 +28,6 @@ pub enum Gap {
 }
 
 impl Gap {
-    /// The backend's name.
     pub fn name(self) -> &'static str {
         match self {
             Gap::ShiftForward => "shift-forward",
@@ -55,7 +42,6 @@ impl Gap {
             .find(|g| g.name() == s)
     }
 
-    /// The next choice (I46: shift forward → skip → pause → shift forward).
     pub fn next(self) -> Gap {
         match self {
             Gap::ShiftForward => Gap::Skip,
@@ -65,7 +51,6 @@ impl Gap {
     }
 }
 
-/// A local time that happens twice (I46).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fold {
     First,
@@ -73,7 +58,6 @@ pub enum Fold {
 }
 
 impl Fold {
-    /// The backend's name.
     pub fn name(self) -> &'static str {
         match self {
             Fold::First => "first",
@@ -104,35 +88,19 @@ impl HabitForm {
     }
 }
 
-/// A run of Instinct.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstinctRun {
-    /// The handbook import's preview (I32–I35): the Cell compares its own copy of the handbook
-    /// with its Records and writes nothing. It ends with an [`ImportPreview`].
     PreviewImport,
-    /// The handbook import (I36–I37), of exactly the preview whose fingerprint this is, all or
-    /// nothing. Once sent it is not cancelled by a Stop: the run ends, the import may still
-    /// finish. It ends with an [`Imported`].
     Import { fingerprint: Arc<str> },
-    /// The daily habit's preview (I49–I52). It ends with a [`HabitPreview`].
     PreviewHabit(HabitForm),
-    /// The daily habit's import (I54–I56), of exactly the preview whose fingerprint `preview` is.
-    /// It ends with a [`HabitImported`].
     ImportHabit { form: HabitForm, preview: Arc<str> },
-    /// The task's quantity, followed (I58): the Record whose uid is `record`. Each value is the
-    /// run's partial result, a [`HabitTask`], given again when the Cell's data changes it; the
-    /// run goes on until it is stopped or forgotten.
     HabitTask { record: Arc<str> },
-    /// "Cleaning Room completed" (I59): the quantity of the Record whose uid is `record` set to
-    /// exactly 0. It ends with no reply.
     CompleteHabit { record: Arc<str> },
 }
 
-/// The key every Instinct spec starts with.
 const KEY: &str = "{\"instinct\":";
 
 impl InstinctRun {
-    /// The run's spec, as `World::run` sends it.
     pub fn spec(&self) -> String {
         match self {
             InstinctRun::PreviewImport => json!({ "instinct": "preview-import" }),
@@ -155,8 +123,6 @@ impl InstinctRun {
         .to_string()
     }
 
-    /// The run a spec asks for: `None` for another component's spec, an error for one of Instinct's
-    /// that does not read.
     pub fn parse(spec: &str) -> Option<Result<InstinctRun, String>> {
         if !spec.starts_with(KEY) {
             return None;
@@ -187,44 +153,33 @@ impl InstinctRun {
     }
 }
 
-/// One Record of a handbook import's preview (I34), its lines already written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportRecord {
     pub head: Arc<str>,
     pub slug: Arc<str>,
     pub uid: Arc<str>,
-    /// "{amount}[ @{unit}]", or "No quantity".
     pub quantity: Arc<str>,
-    /// "is #{concept}", "#{concept} → {object}: {amount} @{unit}", joined by ", ".
     pub assertions: Arc<str>,
-    /// The Record's text ("Review text").
     pub body: Arc<str>,
 }
 
-/// A handbook import's preview (I34, I35).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportPreview {
-    /// What an import of exactly this preview names.
     pub fingerprint: Arc<str>,
     pub created: u64,
     pub reused: u64,
-    /// Any conflict blocks the import.
     pub conflicts: Vec<Arc<str>>,
     pub records: Vec<ImportRecord>,
-    /// The handbook Vocabulary's uid, and its concepts and units as (name, uid).
     pub vocabulary: Arc<str>,
     pub concepts: Vec<(Arc<str>, Arc<str>)>,
 }
 
-/// A handbook import's result (I37).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Imported {
     pub created: u64,
     pub reused: u64,
 }
 
-/// One object of the daily habit (I51): "record" | "frequency" | "rule", with its current name and
-/// slug when it exists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HabitObject {
     pub kind: Arc<str>,
@@ -234,37 +189,29 @@ pub struct HabitObject {
     pub exists: bool,
 }
 
-/// The daily habit's preview (I51, I52).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HabitPreview {
     pub fingerprint: Arc<str>,
-    /// The first occurrence's local date and time, the zone it is in, and the instant in UTC
-    /// (RFC 3339, or "unavailable").
     pub first_local: Arc<str>,
     pub zone: Arc<str>,
     pub first_utc: Arc<str>,
     pub objects: Vec<HabitObject>,
-    /// The habit was imported before: the preview shows the imported definition.
     pub imported: bool,
-    /// The task's quantity, when the Record exists.
     pub quantity: Option<Arc<str>>,
     pub conflicts: Vec<Arc<str>>,
 }
 
-/// The daily habit's import (I57): its objects and the task's quantity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HabitImported {
     pub objects: Vec<HabitObject>,
     pub quantity: Arc<str>,
 }
 
-/// The task's quantity now (I58); none: the Record is gone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HabitTask {
     pub quantity: Option<Arc<str>>,
 }
 
-/// Whether a quantity as the Cell writes it is zero ("0", "0.0", "-0").
 pub fn is_zero(quantity: &str) -> bool {
     let q = quantity.trim().trim_start_matches(['-', '+']);
     !q.is_empty() && q.chars().all(|c| c == '0' || c == '.') && q.contains('0')

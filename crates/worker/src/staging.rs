@@ -1,7 +1,3 @@
-//! Outputs: a worker writes them to its staging folder; once it has ended, the launcher hashes
-//! each one again and hands those that match to an [`Adopt`] by hash. Nothing a worker writes
-//! reaches a document by any other path.
-
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::os::unix::fs::OpenOptionsExt;
@@ -9,14 +5,10 @@ use std::path::{Path, PathBuf};
 
 use crate::protocol::Output;
 
-/// Where adopted outputs go: the content store.
 pub trait Adopt {
-    /// Takes the staged file at `staged`, whose BLAKE3 hash is `hash`; returns where it is kept.
     fn adopt(&mut self, name: &str, hash: &blake3::Hash, staged: &Path) -> io::Result<PathBuf>;
 }
 
-/// A content-addressed folder: each output under its hash, kept once. It should be on the same
-/// file system as the workers' scratch folder (adoption is then a rename).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContentDir {
     root: PathBuf,
@@ -53,7 +45,6 @@ impl Adopt for ContentDir {
     }
 }
 
-/// Keeps nothing: the staged files go with the staging folder.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Discard;
 
@@ -63,7 +54,6 @@ impl Adopt for Discard {
     }
 }
 
-/// An output as adopted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Adopted {
     pub name: String,
@@ -72,14 +62,10 @@ pub struct Adopted {
     pub kept: PathBuf,
 }
 
-/// Whether `name` is one plain file name (no folder, no `.` or `..`).
 pub fn plain_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\0')
 }
 
-/// Checks each output against what is in `staging` (a regular file, not a link, of the length and
-/// hash the worker gave) and adopts it. The worker must have ended: nothing may change the files
-/// meanwhile.
 pub fn adopt_outputs(
     staging: &Path,
     outputs: &[Output],
@@ -89,8 +75,6 @@ pub fn adopt_outputs(
         .ok_or_else(|| "output adoption was cancelled".to_string())
 }
 
-/// Recheck the grant while reading each bounded chunk of staged data.
-/// Nothing has left the worker's directory when cancellation is observed.
 pub(crate) fn hash_unless(
     mut file: File,
     cancelled: &dyn Fn() -> bool,
@@ -111,9 +95,6 @@ pub(crate) fn hash_unless(
     }
 }
 
-/// Validate the entire private set before the first call to the store.
-/// A cancellation up to the publication boundary or an invalid last file
-/// cannot leave a prefix adopted. After that point finish the whole set.
 pub(crate) fn adopt_unless(
     staging: &Path,
     outputs: &[Output],

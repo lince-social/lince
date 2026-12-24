@@ -1,12 +1,8 @@
-//! The memory audit (P-57, `--features measure`): the process's memory by what holds it, sampled
-//! from inside the process (see [`super`]).
-
 use std::sync::mpsc;
 use std::time::Duration;
 
 use lince_content::world::World;
 
-/// One mapping of `/proc/self/smaps`, KiB.
 #[derive(Debug, Default)]
 struct Mapping {
     start: u64,
@@ -19,7 +15,6 @@ struct Mapping {
     swap: u64,
 }
 
-/// Parses an smaps text into its mappings.
 fn parse_smaps(text: &str) -> Vec<Mapping> {
     let mut out: Vec<Mapping> = Vec::new();
     for line in text.lines() {
@@ -62,9 +57,6 @@ fn parse_smaps(text: &str) -> Vec<Mapping> {
     out
 }
 
-/// Each thread's stack pointer where the kernel shows it (`/proc/self/task/<tid>/syscall`, which a
-/// process may read for its own threads: the stack pointer of a thread blocked in a call, or
-/// stopped), with the thread's name. A thread running at that moment shows none.
 fn stack_pointers() -> Vec<(String, u64)> {
     let mut out = Vec::new();
     let Ok(dir) = std::fs::read_dir("/proc/self/task") else {
@@ -88,11 +80,8 @@ fn stack_pointers() -> Vec<(String, u64)> {
     out
 }
 
-/// The size of a glibc thread arena's heap: each starts at an address aligned to it (`HEAP_MAX_SIZE`
-/// on 64-bit systems, 64 MiB), the part in use readable and writable, the rest reserved.
 const ARENA_HEAP: u64 = 64 << 20;
 
-/// The group of one mapping.
 fn group_of(m: &Mapping, exe: &str, stacks: &[(String, u64)]) -> &'static str {
     let p = m.path.as_str();
     if p.starts_with("[stack") || stacks.iter().any(|(_, sp)| (m.start..m.end).contains(sp)) {
@@ -157,8 +146,6 @@ fn group_of(m: &Mapping, exe: &str, stacks: &[(String, u64)]) -> &'static str {
     }
 }
 
-/// Resident memory by mapping group (KiB: resident, anonymous, private dirty, swapped), the
-/// mappings counted in each, and the largest mappings.
 fn mappings() -> serde_json::Value {
     let text = std::fs::read_to_string("/proc/self/smaps").unwrap_or_default();
     let exe = std::fs::read_link("/proc/self/exe")
@@ -200,7 +187,6 @@ fn mappings() -> serde_json::Value {
     })
 }
 
-/// The process's threads by name (`/proc/self/task/*/comm`), how many of each.
 fn threads_by_name() -> serde_json::Map<String, serde_json::Value> {
     let mut by: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
     if let Ok(dir) = std::fs::read_dir("/proc/self/task") {
@@ -217,7 +203,6 @@ fn threads_by_name() -> serde_json::Map<String, serde_json::Value> {
         .collect()
 }
 
-/// The kernel's totals for the process (`/proc/self/status`, KiB) and its threads.
 fn status() -> serde_json::Value {
     let text = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let num = |key: &str| {
@@ -237,7 +222,6 @@ fn status() -> serde_json::Value {
     })
 }
 
-/// Resident memory now, KiB (`/proc/self/status`'s `VmRSS`; cheap enough to read around a trim).
 pub fn rss_kib() -> u64 {
     let text = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     text.lines()
@@ -246,8 +230,6 @@ pub fn rss_kib() -> u64 {
         .unwrap_or(0)
 }
 
-/// The GPU memory: the Stage's allocations by owner (its ledger) and the kernel's count for each
-/// DRM client of the process (the driver's own memory is the difference), KiB.
 fn gpu() -> serde_json::Value {
     let owners: serde_json::Map<String, serde_json::Value> = lince_stage::gpu::ledger::snapshot()
         .iter()
@@ -272,7 +254,6 @@ fn gpu() -> serde_json::Value {
     })
 }
 
-/// What Content holds: items declared, items built, live row nodes (asked on its thread).
 fn content(poster: Option<&lince_content::jobs::Poster>) -> Option<serde_json::Value> {
     let (tx, rx) = mpsc::channel();
     poster?.post(move |w: &mut World| {
@@ -288,8 +269,6 @@ fn content(poster: Option<&lince_content::jobs::Poster>) -> Option<serde_json::V
     )
 }
 
-/// jemalloc's own count when the Rust heap is on it (`--features jemalloc`, P-58's comparison):
-/// allocated, active, resident, retained, mapped and metadata, KiB.
 #[cfg(feature = "jemalloc")]
 #[allow(
     unsafe_code,
@@ -334,16 +313,11 @@ fn jemalloc() -> serde_json::Value {
     })
 }
 
-/// `null` when the Rust heap is glibc's.
 #[cfg(not(feature = "jemalloc"))]
 fn jemalloc() -> serde_json::Value {
     serde_json::Value::Null
 }
 
-/// SQLite's own count of the heap it holds now and at most since the start (the backend's page
-/// caches, statements and schemas; part of the allocator's in-use total), KiB; `null` while the
-/// workspace builds SQLite with its memory statistics off (`.cargo/config.toml`'s
-/// `SQLITE_DEFAULT_MEMSTATUS=0`, for speed), when both read 0.
 #[allow(
     unsafe_code,
     reason = "SQLite's memory statistics, FFI calls with no arguments to check (07 §3)"
@@ -363,7 +337,6 @@ fn sqlite() -> serde_json::Value {
     serde_json::json!({ "in_use": used / 1024, "highest": highest / 1024 })
 }
 
-/// One sample of the process's memory by what holds it (see the module's text).
 pub fn audit(poster: Option<&lince_content::jobs::Poster>) -> serde_json::Value {
     let heap = lince_stage::gpu::ledger::heap();
     serde_json::json!({
@@ -382,10 +355,6 @@ pub fn audit(poster: Option<&lince_content::jobs::Poster>) -> serde_json::Value 
     })
 }
 
-/// Which pages of the binary's code are resident (`/proc/self/pagemap`'s present bit, which a
-/// process may read for itself): runs of resident pages as `[first page, pages]`, counted in pages
-/// of the file from its start, so that the code they hold can be named from
-/// the binary's symbols. `null` where the map cannot be read.
 pub fn code_residency() -> serde_json::Value {
     use std::os::unix::fs::FileExt;
     let exe = std::fs::read_link("/proc/self/exe")
@@ -435,8 +404,6 @@ pub fn code_residency() -> serde_json::Value {
     serde_json::json!({ "page": PAGE, "code_pages": pages, "resident_pages": resident, "runs": runs })
 }
 
-/// A short sample around a switch (P-56): the kernel's totals, the allocator's count and what
-/// Content holds.
 pub fn brief(poster: Option<&lince_content::jobs::Poster>) -> serde_json::Value {
     let heap = lince_stage::gpu::ledger::heap();
     let status = status();

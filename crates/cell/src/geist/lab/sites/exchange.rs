@@ -1,6 +1,3 @@
-//! Simple glTF 2.0 exchange. One shared unit box per proxy. Terrain cells
-//! remain flat, preserving their measured cell-average elevations. Editable
-//! history, masks and material accounting stay in the native site package.
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 

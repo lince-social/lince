@@ -1,5 +1,3 @@
-//! Authenticated local inventory operations. The restricted table has one
-//! balance column. Every refresh rechecks the viewer and the exact grant.
 use super::{Bucket, Lot, LotPrice, Movement, Operation};
 use crate::driver::furnish_room::live::Setup;
 use engine::{Engine, login::LoginSession, private_password::PasswordInput};
@@ -186,7 +184,6 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
 
 type Recovery = dyn Fn(&mut World) -> Result<(String, String, i64), String>;
 
-/// Receipt only. Resolve the serial, idempotency key and effective time again on click.
 pub(crate) fn recovery(w: &mut World, page: NodeIdx, source: Box<Recovery>) {
     inputs(w, page, Some(source))
 }

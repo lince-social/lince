@@ -1,9 +1,5 @@
 // non-lean-yet
 
-//! `silicon_review` from Ailuros 23, on the registered saturating adder from
-//! 22 with an authorized test library. No tool is invoked and no process data
-//! is read: these are the rights and hashes a design records before any claim.
-
 #![cfg(test)]
 
 use lince_ailuros::silicon::{

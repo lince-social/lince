@@ -1,12 +1,3 @@
-//! A `.kicad_pcb` read as the design every Lince exporter writes from, and a footprint's drill
-//! offset read as KiCad applies it.
-//!
-//! Every expected number below is what `kicad-cli` 10.0.3 delivered for
-//! `tests/fixtures/turned.kicad_pcb` (`pcb export gerbers`, `drill`), carried back from the
-//! delivery's y-up frame to the board's y-down frame: a flash at `X…Y-…` is a land at (x, y), a
-//! `RotRect` or `HorizOval` at `a` degrees is a land turned `-a` degrees in the board frame.
-//! `tests/kicad_reference.rs` repeats the whole comparison against the tool itself; this file
-//! keeps the measured numbers so the default run checks them without KiCad.
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::layout::{Layout, design};
 use lince_ecad::library::{Manifest, Mapping, import};
@@ -15,7 +6,6 @@ use lince_ecad::{Design, Hole, Instance, Pin, Role};
 
 const TURNED: &str = include_str!("fixtures/turned.kicad_pcb");
 
-/// Two nanometres: KiCad states its artwork to the nanometre and both sides round once.
 const NM: f64 = 2.;
 
 fn layout() -> Layout {
@@ -23,7 +13,6 @@ fn layout() -> Layout {
     design(&file).expect("the board reads as a design")
 }
 
-/// The design pin of `reference`.`pad`.
 fn pin(d: &Design, reference: &str, pad: &str) -> Pin {
     let (&instance, i) = d
         .instances
@@ -42,8 +31,6 @@ fn near(a: [f64; 2], b: [f64; 2]) -> bool {
     (a[0] - b[0]).abs() <= NM && (a[1] - b[1]).abs() <= NM
 }
 
-/// The corners of a `w` by `h` mm rectangle at board point `at` mm, which the y-up artwork turns
-/// `artwork_deg` counter-clockwise: in the board frame it is turned the other way.
 fn corners(at: [f64; 2], [w, h]: [f64; 2], artwork_deg: f64) -> Vec<[f64; 2]> {
     let (s, c) = (-artwork_deg).to_radians().sin_cos();
     [[-w, -h], [w, -h], [w, h], [-w, h]]
@@ -55,7 +42,6 @@ fn corners(at: [f64; 2], [w, h]: [f64; 2], artwork_deg: f64) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// `reference`.`pad`'s land in `d`: its centre and its corners are KiCad's.
 fn land_is(d: &Design, reference: &str, pad: &str, at: [f64; 2], size: [f64; 2], artwork_deg: f64) {
     let p = pin(d, reference, pad);
     let centre = d.select(p).expect("a selectable pin").board_at;
@@ -102,9 +88,6 @@ fn hole_is(d: &Design, reference: &str, pad: &str, at: [f64; 2]) {
     );
 }
 
-/// A pad's angle in a board file is its orientation on the board, not inside its footprint, and
-/// a back footprint is stored already flipped: both read as KiCad delivers them, at 0°, 30°, 45°,
-/// 90° and 270°, on both faces.
 #[test]
 fn every_land_of_a_board_file_sits_where_kicad_delivers_it() {
     let d = layout().design;
@@ -133,10 +116,6 @@ fn every_land_of_a_board_file_sits_where_kicad_delivers_it() {
     }
 }
 
-/// `(drill d (offset x y))` moves the copper, not the hole: the hole stays on the pad's position
-/// and the land is displaced by the offset turned with the pad. KiCad flashes B1.1 0.6 mm right
-/// of and 0.3 mm below its hole, D1.1 0.5 mm above its hole (the offset turned 90°), and H1.1 by
-/// the offset turned 30°; it drills all three at the pad's own position.
 #[test]
 fn a_drill_offset_moves_the_copper_and_leaves_the_hole() {
     let d = layout().design;
@@ -153,8 +132,6 @@ fn a_drill_offset_moves_the_copper_and_leaves_the_hole() {
     }
 }
 
-/// An oval drill is a slot along the land's long side, turned with the pad: KiCad routes K1's
-/// 2 by 1 mm slot at 30° in its y-up drill file from (35.567, -12.25) to (36.433, -11.75).
 #[test]
 fn an_oval_drill_is_a_slot_turned_with_its_pad() {
     let d = layout().design;
@@ -175,7 +152,6 @@ fn an_oval_drill_is_a_slot_turned_with_its_pad() {
     assert_eq!(ends, [[29_500_000, 10_000_000], [30_500_000, 10_000_000]]);
 }
 
-/// Every pad keeps the net the board file gives it, and the nets are the board's own.
 #[test]
 fn every_pad_keeps_its_net() {
     let d = layout().design;
@@ -196,10 +172,6 @@ fn every_pad_keeps_its_net() {
     }
 }
 
-/// The library reader applies the same rule to a footprint file: D1's footprint, unplaced, with
-/// its offset hole under the first land and its second land turned 30° inside it, placed where
-/// the board file places it (KiCad's 90° is the design's 270°), puts both lands and the hole
-/// where KiCad delivers them.
 #[test]
 fn a_library_footprint_with_a_drill_offset_places_as_kicad_places_it() {
     const FOOTPRINT: &str = r#"(footprint "D"

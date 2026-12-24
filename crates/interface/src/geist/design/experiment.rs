@@ -1,6 +1,3 @@
-//! Edit a simulation, collect complete training episodes and compare an
-//! artifact in the same private environment. The owner never infers with a
-//! submitted model. Every episode runs in a registered Laboratory worker.
 use super::*;
 use lince_laboratory::geist::{
     control::{Channel, Decode, Schema, train::Example},
@@ -133,8 +130,6 @@ impl Dataset {
     }
 }
 
-/// Compare against a copy of the selected policy group. Other actor grants,
-/// observation order and dynamics stay fixed.
 fn install(
     e: &mut Experiment,
     who: Option<(&str, &str)>,

@@ -1,5 +1,3 @@
-//! Merges fact, query, clock, and presence updates for a live session.
-
 use std::{fmt, time::Duration};
 
 use engine::{Engine, QueryChanges};
@@ -13,23 +11,16 @@ use tokio::{
     time::{Interval, MissedTickBehavior, interval},
 };
 
-/// Work available for the live session.
 #[allow(
     clippy::large_enum_variant,
     reason = "the public Fact variant carries one fact inline without allocating"
 )]
 pub enum SyncEvent {
-    /// A single new fact.
     Fact(Fact),
-    /// Several consecutive facts in order.
     Facts(Vec<Fact>),
-    /// A full refresh after a general change or missed facts.
     Refresh,
-    /// A projection-only refresh.
     Projection,
-    /// The periodic ephemeral tick.
     Ephemeral,
-    /// A presence update.
     Presence,
 }
 
@@ -48,7 +39,6 @@ impl fmt::Debug for SyncEvent {
 
 const MAX_FACT_BATCH: usize = 64;
 
-/// A live session's independent event receivers and query cursor.
 pub struct SyncEvents {
     facts: broadcast::Receiver<Fact>,
     queries: watch::Receiver<QueryChanges>,
@@ -67,10 +57,6 @@ impl fmt::Debug for SyncEvents {
 }
 
 impl SyncEvents {
-    /// Subscribes to the Engine's live events.
-    ///
-    /// # Panics
-    /// Requires a Tokio runtime with time enabled.
     pub fn new(engine: &Engine) -> Self {
         Self::from_receivers(engine.subscribe(), engine.watch_query_changes())
     }
@@ -92,13 +78,11 @@ impl SyncEvents {
         }
     }
 
-    /// Adds a source of presence updates.
     pub fn with_presence(mut self, presence: watch::Receiver<u64>) -> Self {
         self.presence = Some(presence);
         self
     }
 
-    /// Waits for the next event. `ephemeral` enables the periodic tick.
     pub async fn next(&mut self, ephemeral: bool) -> Option<SyncEvent> {
         tokio::select! {
             Some(_) = async { Some(self.presence.as_mut()?.changed().await) } => Some(SyncEvent::Presence),

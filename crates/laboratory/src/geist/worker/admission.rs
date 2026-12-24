@@ -1,17 +1,9 @@
-//! One process-wide pool for Laboratory studies, control and reconstruction.
-//! A busy pool refuses the submission before packing the input. The caller
-//! may retry its unchanged request. There is no backlog of uncharged tasks.
-//! Releases, status reads and cancellation never need a worker permit.
 use lince_worker::{
     Adopt, Budget, Cancel, Launcher, Lease, Limits, Report, Request, launcher::Cause,
 };
 use serde::Serialize;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-/// All current Laboratory methods run their simulation or optimizer on the
-/// calling worker thread. Leave room for a second independent submission.
-/// Two lab jobs or one reconstruction fit the aggregate ceiling, including
-/// process slots. No choice of submission order changes these limits.
 pub const LAB: Limits = Limits {
     cores: 1,
     processes: 4,
@@ -35,8 +27,6 @@ pub struct Pressure {
     pub cancellations: u64,
     pub last_stop_ack_us: Option<u64>,
     pub last_worker_end_us: Option<u64>,
-    /// Keep the unrounded durations for local timing comparisons. The public
-    /// status report retains its existing microsecond fields.
     #[serde(skip)]
     pub last_cancellation: Option<lince_worker::launcher::Ending>,
     pub late_releases: u64,
@@ -89,13 +79,10 @@ fn reserve(limits: Limits) -> Result<Lease, String> {
     }))
 }
 
-/// Available before reading sources on the reconstruction path.
 pub fn reconstruction() -> Result<Lease, String> {
     reserve(CAPACITY)
 }
 
-/// Charge a native, single-threaded private trial without spawning a child.
-/// The owner remains responsible for its solver step and input limits.
 pub fn preview() -> Result<Lease, String> {
     reserve(Limits {
         processes: 1,
@@ -145,9 +132,6 @@ impl Usage {
     }
 }
 
-/// Only the mutable borrower can launch a worker. The parent holds the
-/// reservation through packing, child exit, reply decoding and checkpoint
-/// publication. Sequential tasks of a comparison reuse the same reservation.
 pub(in crate::geist) struct Block<'a> {
     launcher: &'a Launcher,
     held: Lease,

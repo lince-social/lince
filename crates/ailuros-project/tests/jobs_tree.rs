@@ -1,10 +1,3 @@
-//! Ailuros 14 (Devices, lines 71 and 72): a firmware project's tree travels to its Cargo jobs as
-//! one input. A spec whose `settings["tree"]` names a folder is bounded at 256 files under that
-//! folder instead of the launcher's 32 handles, keeps one digest per file, and refuses by name any
-//! path outside the folder. A spec with no tree keeps the handle bound.
-//!
-//! The bound is written here as the number the firmware chain states, not read from this crate.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_project::Error;

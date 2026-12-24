@@ -1,9 +1,3 @@
-//! 19 · the delivery Prepare handoff presents, on the published divider example.
-//!
-//! Worked by hand from `19-manufacturing.lingua` and the example's board: J1 on the front at
-//! (10, 5) mm, R1 and R2 on the back; three plated component holes at 1 mm and one via at 0.4 mm;
-//! three connected groups, VIN, SENSE and RET; seven terminals.
-
 use super::*;
 use lince_ailuros_package::Role;
 
@@ -15,7 +9,6 @@ pub(super) fn example() -> Session {
 
 const BOARD: &str = "electronics/divider.kicad_pcb";
 
-/// An inspected and accepted release for the independent repair report.
 pub(in super::super) fn accepted_board() -> Session {
     let mut session = example();
     let prepared = prepare(&session, "board", None, "m").expect("prepared");
@@ -24,8 +17,6 @@ pub(in super::super) fn accepted_board() -> Session {
     session
 }
 
-/// The board delivery presents every section together, reads the accepted layout back from its
-/// own IPC-2581C bytes, and writes nothing; no material and no recorded inspection block it.
 #[test]
 fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back() {
     let session = example();
@@ -120,9 +111,6 @@ fn the_board_delivery_presents_every_section_and_reads_the_accepted_layout_back(
     assert!(said[7].1.contains("agrees with the accepted layout"), "{}", said[7].1);
 }
 
-/// A recorded observation holds its step; a source changed after preparation is named as
-/// changed, and the observation made on the earlier board no longer holds; editing goes on
-/// throughout.
 #[test]
 fn an_observation_holds_its_step_and_a_later_edit_shows_the_source_changed() {
     let mut session = example();
@@ -166,8 +154,6 @@ fn an_observation_holds_its_step_and_a_later_edit_shows_the_source_changed() {
     );
 }
 
-/// Each kind is chosen by name or by the selection; an unknown one is refused; a programmed unit
-/// with no firmware and a mount with no board say so.
 #[test]
 fn the_target_follows_the_typed_kind_or_the_selection() {
     let session = example();
@@ -199,9 +185,6 @@ fn the_target_follows_the_typed_kind_or_the_selection() {
     assert_eq!(lines(&session, &mount)[7].1, "no board in this delivery");
 }
 
-/// 06's assignment is the delivery's material: a mount lists each part from 04 with the revision
-/// assigned to it. Unassigned, the plate blocks release by name; assigned through the material
-/// library exactly as `Accept material` publishes it, it reads back as steel at revision 1.
 #[test]
 fn a_mount_lists_each_part_with_the_material_06_assigned_it() {
     use lince_ailuros_project::session::Edit;
@@ -270,8 +253,6 @@ fn a_mount_lists_each_part_with_the_material_06_assigned_it() {
     );
 }
 
-/// What each inspection step takes, judged against values worked by hand from the example: three
-/// copper groups; J1 on top, R1 and R2 on the bottom; three 1 mm holes and one 0.4 mm via.
 #[test]
 fn an_inspection_entry_is_judged_against_its_acceptance() {
     use super::inspection::{Judged, judge};
@@ -375,7 +356,6 @@ fn setup(step:&str) -> lince_ailuros_project::study::measurement::Setup {
     ).unwrap()
 }
 
-/// Record what the recipient's three board steps observed, by hand from the example.
 fn inspect(session: &mut Session, prepared: &Prepared) {
     for (step, observed) in [
         ("continuity", "3, 0"),
@@ -388,18 +368,6 @@ fn inspect(session: &mut Session, prepared: &Prepared) {
     }
 }
 
-/// `workshop_delivery` (19, "Test `workshop_delivery` with the example below. Require three
-/// placements, three plated component holes, one via and the three connected groups. Mirror the
-/// bottom placement or change the source after review and block publication. Restore the last
-/// accepted delivery.").
-///
-/// Through the functions the Delivery controls call: Prepare handoff, Record inspection, Publish
-/// delivery, the board editor's Flip part and turn, Undo and Restore delivery. Every number is the
-/// page's own script or worked by hand from the example board (`ailuros-board-edit.case`):
-/// placements J1 (10, −5) on F.Cu and R1 (21, −5), R2 (30, −7.54) on B.Cu in the export's frame;
-/// three plated 1 mm holes and one 0.4 mm via; VIN {J1.1, R1.1}, SENSE {J1.2, R1.2, R2.1}, RET
-/// {J1.3, R2.2}. In the board frame of 11 the seven pads sit at J1.1 (10, 5), J1.2 (10, 7.54),
-/// J1.3 (10, 10.08), R1.1 (21, 5), R1.2 (21, 7.54), R2.1 (30, 7.54) and R2.2 (30, 10.08) mm.
 #[test]
 fn workshop_delivery() {
     use super::super::board::{flip_part, pose_part};
@@ -608,8 +576,6 @@ fn workshop_delivery() {
     );
 }
 
-/// The accepted delivery is part of the project: saved, reopened from the archive alone, read
-/// by its registered families and restored intact.
 #[test]
 fn the_accepted_delivery_is_saved_reopened_and_restored() {
     use lince_ailuros_package::write::Expectation;
@@ -646,7 +612,6 @@ fn the_accepted_delivery_is_saved_reopened_and_restored() {
     assert!(restored.contains("its sources are unchanged since"), "{restored}");
 }
 
-/// Stage `history` as the part `path`, as `New part` and `Accept change` publish it.
 fn stage_part(session: &mut Session, path: &str, history: &lince_world::cad::history::History) {
     use lince_ailuros_project::session::Edit;
     session.install_writer(Discipline::Mechanical, super::super::part::writer);
@@ -659,7 +624,6 @@ fn stage_part(session: &mut Session, path: &str, history: &lince_world::cad::his
     session.apply(preview).expect("the part is published");
 }
 
-/// Assign steel@1 to `region` through the material library, as `Accept material` publishes it.
 fn assign_steel(session: &mut Session, region: &str) {
     use lince_ailuros_project::session::Edit;
     use lince_specimen::properties::library::{self as materials, Assigned, Change, Library};
@@ -699,15 +663,6 @@ fn assign_steel(session: &mut Session, region: &str) {
     session.apply(preview).expect("the assignment applies");
 }
 
-/// 19, "Produce dimensioned views, sections, tolerances, material and finish callouts, inspection
-/// points, cut lists and process-specific geometry from the accepted parts." A carrier made
-/// through the Part group's changes (an 80 × 40 mm sketch, 8 mm extruded, a 6 mm hole at (20, 10)
-/// on the top face, a 2 mm chamfer on the left-front edge) and assigned steel@1 is drawn by the
-/// mount's delivery. Every limit is worked by hand from ISO 2768-1 class m: Table 1 gives ±0.3 mm
-/// over 30–120 mm, ±0.2 mm over 6–30 mm and ±0.1 mm over 3–6 mm; Table 2 gives ±0.2 mm for a
-/// 0.5–3 mm chamfer height. Class c gives ±0.8 mm to the 80 mm width. Each length spans its
-/// nominal between its endpoints, from the dimensions typed. The example's parametric plate is no
-/// feature history and blocks release by name.
 #[test]
 fn dimensioned_views_from_the_accepted_parts() {
     use lince_world::cad::edit::{self as part_edit, Change};
@@ -845,9 +800,6 @@ fn dimensioned_views_from_the_accepted_parts() {
     );
 }
 
-/// ISO 2768-1, read against its published tables: Table 1 (linear), Table 2 (radii and chamfer
-/// heights) and Table 3 (angles by the shorter leg), at the edges of their ranges, and each
-/// dimension a class gives no tolerance to refused.
 #[test]
 fn general_tolerances_follow_iso_2768_1() {
     use drawing::Class::{Coarse, Fine, Medium, VeryCoarse};
@@ -908,12 +860,6 @@ fn general_tolerances_follow_iso_2768_1() {
     }
 }
 
-/// A sheet-metal part is drawn flat: its blank and bend line from its own stock and flanges.
-/// Worked by hand: 2 mm stock 20 mm wide, K 0.44, a 30 mm flange, then a 90° bend about a 2 mm
-/// inside radius and a 20 mm flange. The bend allowance is (2 + 0.44 × 2) × π/2 = 4.523893 mm,
-/// so the blank is 30 + 20 + 4.523893 = 54.523893 mm long and the bend line sits at
-/// 30 + 4.523893 / 2 = 32.261947 mm. ISO 2768-m: the blank ±0.3 mm, the 90° bend, whose shorter
-/// leg is 20 mm, ±0°30′.
 #[test]
 fn a_sheet_part_is_drawn_flat_with_its_bend_lines() {
     use lince_world::cad::history::{FeatureKind, History, Parameter, Reference};
@@ -999,14 +945,6 @@ fn a_sheet_part_is_drawn_flat_with_its_bend_lines() {
     );
 }
 
-/// 19, "Reuse `crates/interface/src/driver/shop_drawing.rs` for the mechanical drawing view …
-/// stage one coherent set under `release/`." The carrier (80 × 40 × 8 mm, a 6 mm hole at
-/// (20, 10), steel@1) is drawn as `release/carrier.svg`, every length with endpoints in the
-/// canonical dimensioned line Manufacturing drawing exchanges, and the assembly's sheet draws the
-/// plug within the example's opening: centre 10 mm, plug 5 mm, opening 6 mm, so the edge runs
-/// (7.5, 0)–(12.5, 0), nominal 5 mm, −5 / +1 mm (limits 0 and 6). Both files are read back by
-/// shop_drawing's own reader and by the `release-drawing` family, and accepting the delivery
-/// stages them as derived members with their inputs and producer.
 #[test]
 fn the_delivery_drawings_are_staged_under_release() {
     use super::super::super::shop_drawing;
@@ -1187,8 +1125,6 @@ fn a_reinspection_keeps_the_first_observation_and_uncertainty_can_block_release(
 }
 
 
-/// An incomplete series must block its own step even when other inspections
-/// have more recent readings or names that share the start of the step ID.
 #[test]
 fn inspection_histories_isolate_steps_and_refuse_a_gap_at_the_end_of_the_index() {
     let mut s = example();
@@ -1265,8 +1201,6 @@ fn unpopulated_positions_keep_their_copper_but_require_an_empty_site() {
 }
 
 
-/// Read the IPC payload after each change. A live or retained board read
-/// must never let preparation publish the preceding revision's contacts.
 #[test]
 fn handoff_tracks_the_current_connector_after_move_and_undo() {
     use lince_ailuros_project::session::Edit;

@@ -1,5 +1,3 @@
-//! Threads (T1–T91) through the stage double and the test protocol.
-
 mod common;
 
 use common::{ops, patch, row, snapshot};
@@ -35,8 +33,6 @@ fn message(r: u64, author: &str, body: &str, state: &str) -> Row {
     )
 }
 
-/// Shows a thread as the product did: a press on its tab's title editor (the editor covers the
-/// tab, so the press lands on it and the keyboard there shows the thread).
 fn pick_tab(d: &mut StageDouble, name: &str) {
     let tab = d.find(Role::Tab, name).unwrap();
     let r = d.node_rect(tab).unwrap();
@@ -90,7 +86,6 @@ fn field_text(d: &StageDouble, name: &str) -> String {
     d.c.w.field_text(f).unwrap_or("").to_string()
 }
 
-/// The subscription the boards opened for `query`.
 fn sub_of(d: &StageDouble, query: &str) -> Option<u32> {
     d.c.w.store.out.iter().rev().find_map(|r| match r {
         Request::Subscribe { sub, query: q, .. } if &**q == query => Some(*sub),
@@ -228,8 +223,6 @@ fn a_new_thread_shows_at_once_and_becomes_the_shown_one() {
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: MESSAGES, query, .. } if &**query == "messages of thread 203")));
 }
 
-/// The deletion question: its own element, modal over the output (T32, as the product's), which
-/// the Stage would place; placed here by hand.
 fn question(d: &mut StageDouble) {
     let q = d
         .find(Role::Dialog, "Delete this thread?")
@@ -519,8 +512,6 @@ fn drafts_follow_their_thread_and_survive_a_rebuild_and_a_restart() {
     assert_eq!(field_text(&d2, "Message"), "restored");
 }
 
-/// Clicks a control of the tools panel, scrolling the panel (it scrolls past 300 px, T45) until
-/// the control can be pressed.
 fn tool_click(d: &mut StageDouble, role: Role, name: &str) {
     for dy in [
         0.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, -600.0, 40.0,
@@ -903,7 +894,6 @@ fn private_conversations_name_authors_hide_edit_and_show_delivery() {
     d.wait(Wait::Visible(Role::Label, "Delete this retained Message on your devices? This cannot erase the other person's copy.".into()), 3).unwrap();
 }
 
-/// The visible texts of the labels of item 1 that contain `needle`.
 fn labels_with(d: &StageDouble, needle: &str) -> Vec<String> {
     d.c.w
         .rows
@@ -977,7 +967,6 @@ fn a_streamed_reply_grows_in_place_and_is_made_again_only_when_it_must() {
     assert_eq!(labels_with(&d, "Let me look"), ["Let me look."]);
 }
 
-/// An agent that counts what the composer asks of it.
 #[derive(Default)]
 struct Asked {
     stops: std::cell::Cell<u32>,

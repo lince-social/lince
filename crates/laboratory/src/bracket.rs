@@ -1,6 +1,3 @@
-//! Bounded B10 bracket. Dimensions are in mm. The exact profile is a rounded
-//! rectangle minus a circular through-bore. A top pocket can leave a shell
-//! and a linear scale along Z produces a two-section homothetic loft.
 pub mod exchange;
 pub mod history;
 pub mod kernels;
@@ -65,8 +62,6 @@ impl Sketch {
     fn scale(self, z: f64) -> f64 {
         1. + (self.top_scale - 1.) * z / self.height
     }
-    /// The bracket's exact volume in mm³, from its closed form alone: no mesh, no worker. The
-    /// independent reference a part migrated from this bracket is checked against.
     pub fn volume_mm3(self) -> Result<f64, String> {
         self.validate()?;
         Ok(self.properties().0)
@@ -83,7 +78,6 @@ impl Sketch {
         };
         Ok((self.area(0.) - cut) * self.scale(z).powi(2))
     }
-    /// Uniform density means centroid z is the first volume moment divided by volume.
     fn properties(self) -> (f64, f64) {
         let q = (self.top_scale - 1.) / self.height;
         let vol = |z: f64| z + q * z * z + q * q * z.powi(3) / 3.;

@@ -1,20 +1,3 @@
-//! Named events one component emits for another component, or for the Program, that no component's own Program
-//! side hears (P-87). Component crates never depend on each other, so what one asks of another goes
-//! through the root as a named event and the Program carries it:
-//!
-//! - **Karma's firmware setup** (`lince_life::karma::firmware`): "Choose project folder"
-//!   ("choose-folder") opens the interface's file picker in its folder mode for the castle, and
-//!   the folder granted is answered with "folder-chosen"; "Edit firmware" and "Firmware
-//!   resources" ("open-file" with a path as text) open the file in the code editor, through the
-//!   grant of the folder the user chose.
-//! - **A query the Protein Castle's editor ran for Boards' assertion view** ("query-run"): the
-//!   view takes it (Records' own listener saves a Protein Area's).
-//! - **A file moved or renamed in the file explorer** ("file-moved"): sent on as
-//!   `lince_component_hosts::SOURCE_MOVED`, a shape whoever shows files can hear without depending on
-//!   the file components.
-//!
-//! "trust-open" is heard by `trust.rs`, the explorer's "open-file" by `files.rs`.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -28,15 +11,12 @@ use lince_files::explorer::{self, Moved, OpenFile};
 use lince_life::karma::firmware;
 use lince_records::protein;
 
-/// The Cell's file grants, set once the backend is open: a granted folder's path is read from
-/// them, on the Content thread (a lookup in a table, no file work).
 pub type GrantsSlot = Arc<OnceLock<FileGrants>>;
 
 pub const CHOOSE_FIRST: &str = "Choose the project folder with \"Choose project folder\" first: its files open through that choice.";
 pub const NOT_TEXT: &str = "The chosen folder's path is not readable text.";
 pub const NOT_READY: &str = "The Cell is not open yet. Choose the folder again in a moment.";
 
-/// A folder chosen for a castle: the grant's source and the folder's path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Chosen {
     item: ItemId,
@@ -46,14 +26,11 @@ struct Chosen {
 
 struct Carried {
     grants: GrantsSlot,
-    /// The folder each castle last chose, while its item exists.
     folders: RefCell<Vec<Chosen>>,
-    /// Castles whose folder choice is open in the picker.
     asking: RefCell<Vec<ItemId>>,
 }
 
 impl Carried {
-    /// Whether `item` was waiting for its folder; it no longer is.
     fn answered(&self, item: ItemId) -> bool {
         let mut asking = self.asking.borrow_mut();
         let before = asking.len();
@@ -62,14 +39,11 @@ impl Carried {
     }
 }
 
-/// The path behind a grant's source (`file:<32 hexadecimal digits>`, nothing after it).
 fn granted_path(grants: &FileGrants, source: &str) -> Option<PathBuf> {
     let token = GrantToken::parse(source.strip_prefix("file:")?)?;
     Some(grants.grant(token)?.path)
 }
 
-/// The place of the file at `path` inside one of the chosen folders: the folder's source and the
-/// path under it, with `/` between its parts. The longest folder that holds it wins.
 fn place_in(folders: &[Chosen], path: &Path) -> Option<String> {
     let (folder, inside) = folders
         .iter()
@@ -86,12 +60,10 @@ fn place_in(folders: &[Chosen], path: &Path) -> Option<String> {
     Some(place)
 }
 
-/// "folder-chosen" as the firmware setup reads it: `{"for": the item, "path"}`.
 fn folder_chosen(item: ItemId, path: &str) -> Arc<str> {
     Arc::from(serde_json::json!({ "for": u64::from(item), "path": path }).to_string())
 }
 
-/// Installs the listeners; `grants` is set when the backend is open.
 pub fn install(w: &mut World, grants: GrantsSlot) {
     let carried = Rc::new(Carried {
         grants,

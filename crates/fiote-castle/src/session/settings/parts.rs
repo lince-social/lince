@@ -1,9 +1,3 @@
-//! The parts the settings pages are made of (Fiote.md "Parts" and "Look"): a page that scrolls,
-//! a section (a 16 px title, no box), a setting line (a 112 px caption column, the value beside
-//! it, or under it when the page is narrow), a row (one button at most), a switch, a picker, a
-//! download row and an empty state. Action buttons have a neutral fill and an edge at rest.
-//! The accent marks the chosen row's bar, keyboard focus and the primary action's edge.
-//! Other Castles keep the shared look of `lince_controls`.
 use crate::session::{MARKER, MARKER_GLYPH, PREFIX, Panel, Status, WATCH, Watch};
 use lince_content::{
     reactive::{Memo, RtExt, Signal},
@@ -22,56 +16,29 @@ use lince_controls::{
 use serde_json::{Value, json};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-/// Secondary ink: the frame's, Ink mixed into the Castle's ground.
 pub(in crate::session) const SECONDARY: u32 = crate::session::SECONDARY;
-/// A field's placeholder: two thirds of the way to Ink, well apart from typed text (Ink) so an
-/// empty field never reads as filled, and still 3:1 on the page. Against the ground / against
-/// typed text: dark 8.3 / 2.2, light 6.1 / 3.0, Comfy Pink 3.7 / 2.4, moss 6.1 / 1.9.
 pub(in crate::session) const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
-/// A hairline: the Castle's ground moved a little toward Ink.
 pub(in crate::session) const HAIRLINE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
-/// A field's edge at rest, the one strength for every field of the Castle (Settings and the
-/// conversation's): neutral, the ground three fifths of the way to Ink, so it keeps 3:1 on the
-/// page in every preset (Comfy Pink's is the lowest, 3.1). Keyboard focus adds the accent ring.
 pub(in crate::session) const EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
-/// What a row or a secondary button takes under the pointer: neutral, never the accent.
 const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
-/// A switch's track while it is off: as strong as a field's edge, 3:1 on the page.
 const TRACK_OFF: u32 = EDGE;
-/// While it is on: near Ink, not the accent, which marks only the selected row, keyboard focus
-/// and the page's main button.
 const TRACK_ON: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
-/// The caption column of a setting line, the gap after the caption included.
 const CAPTION: f32 = 112.;
-/// Between a caption and its value.
 const CAPTION_GAP: f32 = 8.;
-/// A field's text from its left and right edges, as the composer's message.
 pub(in crate::session) const FIELD_PAD: f32 = 10.;
-/// A field's text from its top and bottom edges: with 20 px of text and its edges, 34.
 pub(in crate::session) const FIELD_PAD_Y: f32 = 6.;
-/// A value's control height: every field, picker and short list of Settings is this high at
-/// the default text size, and a line of words beside buttons too, so their text shares the
-/// caption's line.
 pub(in crate::session) const VALUE_H: f32 = 34.;
-/// Where a value control's text starts below its top: 7 of padding and a 1 px edge.
 const TEXT_TOP: f32 = 8.;
-/// Below this width a page puts each value under its caption (Fiote.md, Width).
 const NARROW: f32 = 420.;
-/// A section title.
 const SECTION: f32 = 16.;
-/// How far a row's or a secondary button's box reaches past the text column on each side: its
-/// words line up with the page's, its hover fills the whole target.
 const INSET: f32 = 8.;
-/// Between the words of a row and its state.
 const STATE_GAP: f32 = 16.;
 
 thread_local! {
-    /// Each line [`only_when`] keeps, and the sibling it was made after.
     static BORN_AFTER: RefCell<std::collections::HashMap<NodeIdx, NodeIdx>> =
         RefCell::default();
 }
 
-/// A field's edge: neutral, the control roundness.
 const FIELD: Visual = Visual {
     fill: 0,
     border: look::EDGE,
@@ -80,7 +47,6 @@ const FIELD: Visual = Visual {
     shadow: None,
 };
 
-/// List rows stay flat at rest.
 const REST: Visual = Visual {
     fill: 0,
     border: 0.,
@@ -89,10 +55,8 @@ const REST: Visual = Visual {
     shadow: None,
 };
 
-/// The same under the pointer: a neutral fill.
 const HOVERED: Visual = Visual { fill: HOVER, ..REST };
 
-/// A popover: the page's own surface, a neutral line, the control roundness.
 fn popover_visual() -> Visual {
     Visual {
         fill: look::SURFACE,
@@ -113,15 +77,12 @@ pub(in crate::session) fn array(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
-/// An RFC 3339 time as the hour and minute here, or nothing.
 pub(in crate::session) fn clock(at: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(at)
         .map(|t| t.with_timezone(&chrono::Local).format("%H:%M").to_string())
         .unwrap_or_default()
 }
 
-/// Sends one Fiote request of this panel's item and hands its answer to `done`. It never
-/// replaces what the dashboard shows: the caller keeps what it needs.
 pub(in crate::session) fn ask(
     p: &Panel,
     w: &mut World,
@@ -154,8 +115,6 @@ pub(in crate::session) fn ask(
     });
 }
 
-/// Observes one Fiote while the calling scope lives: every new status goes to `on`. `full`
-/// asks for everything its settings page shows; otherwise the dashboard of every Fiote.
 pub(in crate::session) fn watch(
     p: &Panel,
     w: &mut World,
@@ -191,14 +150,11 @@ pub(in crate::session) fn watch(
     w.on_cleanup(move |w| w.forget_run(id));
 }
 
-/// Marks `n` as a control that changes accounts, keys, settings, recipients, permissions,
-/// private answers, tokens or microphones.
 pub(in crate::session) fn guard(w: &mut World, n: NodeIdx) -> NodeIdx {
     w.part_key(n, "geist-authority");
     n
 }
 
-/// The page body: scrolls, 16 px around, 24 between sections.
 pub(in crate::session) fn scroll(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -215,20 +171,14 @@ pub(in crate::session) fn scroll(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// A page title, 20 px.
 pub(in crate::session) fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::heading(w, parent, s)
 }
 
-/// The top of a page: the way back, the title and the lines that say what the page is doing,
-/// 8 apart, so what follows starts one section's space under them.
 pub(in crate::session) fn head(w: &mut World, parent: NodeIdx) -> NodeIdx {
     look::column(w, parent, 8.)
 }
 
-/// A title on the left and, on its line at the right, what the caller adds to the returned row
-/// after the title (the page's Add). The line is as tall as the title alone, at the theme's text
-/// size, and the taller Add is centred on it: the title sits where it does on pages with none.
 pub(in crate::session) fn title_line(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     let line = look::row(w, parent, 8.);
     let font = w.theme_of(w.rows.item[parent as usize]).font();
@@ -248,9 +198,6 @@ pub(in crate::session) fn title_line(w: &mut World, parent: NodeIdx, s: &str) ->
     line
 }
 
-/// Keeps `n` among its parent's children only while `shown` says so: a line with nothing to say
-/// takes no space and adds no gap. Hidden, it waits out of the tree; shown again, it goes back
-/// where it was.
 pub(in crate::session) fn only_when(
     w: &mut World,
     n: NodeIdx,
@@ -304,7 +251,6 @@ pub(in crate::session) fn only_when(
     });
 }
 
-/// A section: a 16 px title and what follows it, no box.
 pub(in crate::session) fn section(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
     let body = look::column(w, parent, 8.);
     w.semantics(
@@ -321,7 +267,6 @@ pub(in crate::session) fn section(w: &mut World, parent: NodeIdx, name: &str) ->
     body
 }
 
-/// A section that starts closed: its title opens it, and `build` fills it while it is open.
 pub(in crate::session) fn closed(
     w: &mut World,
     parent: NodeIdx,
@@ -331,8 +276,6 @@ pub(in crate::session) fn closed(
     closed_named(w, parent, name, name, build)
 }
 
-/// [`closed`] whose title reads `shown` and whose accessible name is `name`, which contains
-/// `shown`: a page's own "Advanced" stays apart from the Advanced section of Settings.
 pub(in crate::session) fn closed_named(
     w: &mut World,
     parent: NodeIdx,
@@ -343,8 +286,6 @@ pub(in crate::session) fn closed_named(
     closed_with(w, parent, shown, name, |_| "".into(), build)
 }
 
-/// [`closed`] as one row of a list (a license, "38 more not installed"): its title at the
-/// rows' size, not a section's.
 pub(in crate::session) fn closed_row(
     w: &mut World,
     parent: NodeIdx,
@@ -354,8 +295,6 @@ pub(in crate::session) fn closed_row(
     closed_as(w, parent, name, name, true, |_| "".into(), build)
 }
 
-/// [`closed_named`] that shows its current answer beside its title while it is closed ("Closed
-/// sections show their current answer").
 pub(in crate::session) fn closed_with(
     w: &mut World,
     parent: NodeIdx,
@@ -451,8 +390,6 @@ fn closed_as(
     body
 }
 
-/// A setting line: the caption in the 112 px column and the value beside it; on a page under
-/// 420 px the value goes under its caption. Returns the value's column.
 pub(in crate::session) fn line(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
     let item = w.rows.item[parent as usize];
     let narrow = w.item_size(item)[0] < NARROW;
@@ -497,8 +434,6 @@ pub(in crate::session) fn line(w: &mut World, parent: NodeIdx, caption: &str) ->
     )
 }
 
-/// Gives words drawn with a plain label a role and those words as their name, so assistive
-/// technology and the cases read them.
 pub(in crate::session) fn readable(w: &mut World, n: NodeIdx, s: &str) -> NodeIdx {
     w.semantics(
         n,
@@ -511,7 +446,6 @@ pub(in crate::session) fn readable(w: &mut World, n: NodeIdx, s: &str) -> NodeId
     n
 }
 
-/// Words kept current, named by what they say now ("1 of 3 recorded").
 pub(in crate::session) fn live_words(
     w: &mut World,
     parent: NodeIdx,
@@ -542,9 +476,6 @@ pub(in crate::session) fn live_words(
     n
 }
 
-/// What is typed in a search field, trimmed and in lower case. Only typing changes it: a press
-/// on a row it filters moves the focus out of the field, and the rows must stay the same nodes
-/// until the release chooses.
 pub(in crate::session) fn typed(w: &mut World, search: NodeIdx) -> Memo<String> {
     w.memo(move |w| {
         w.field_value(search)
@@ -553,22 +484,18 @@ pub(in crate::session) fn typed(w: &mut World, search: NodeIdx) -> Memo<String> 
     })
 }
 
-/// Secondary text, 13 px.
 pub(in crate::session) fn note(w: &mut World, parent: NodeIdx, s: &str) {
     if !s.is_empty() {
         look::paragraph(w, parent, look::SMALL, SECONDARY, s);
     }
 }
 
-/// Body text, 14 px.
 pub(in crate::session) fn words(w: &mut World, parent: NodeIdx, s: &str) {
     if !s.is_empty() {
         look::paragraph(w, parent, look::BODY, look::INK, s);
     }
 }
 
-/// A line kept current, in secondary ink, announced politely, named `name`; it takes no space
-/// while it has nothing to say.
 pub(in crate::session) fn status(
     w: &mut World,
     parent: NodeIdx,
@@ -594,8 +521,6 @@ pub(in crate::session) fn status(
     n
 }
 
-/// What the last save said about these fields, beside them: when it applies ("Saved. Applies
-/// from the next reply."). It takes no space until a save says so.
 pub(in crate::session) fn beside(
     p: &Panel,
     w: &mut World,
@@ -627,15 +552,12 @@ pub(in crate::session) fn beside(
     only_when(w, n, move |w| !w.read(now).is_empty());
 }
 
-/// Keeps what a save said about `field`, for [`beside`].
 pub(in crate::session) fn tell(p: &Panel, w: &mut World, field: &'static str, said: &str) {
     let mut all = (*w.peek(p.settings.beside).unwrap_or_default()).clone();
     all.insert(field, said.into());
     w.set(p.settings.beside, Arc::new(all));
 }
 
-/// A row whose first child starts [`INSET`] before the text column: a secondary button's or a
-/// row's padding then puts its words on the column.
 fn inset(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -650,7 +572,6 @@ fn inset(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// A row of buttons, each as wide as its words; the first one's words on the text column.
 pub(in crate::session) fn buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -666,8 +587,6 @@ pub(in crate::session) fn buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// [`buttons`] that end a section: the row's bottom is drawn back to its words, so the next
-/// section starts as far under them as under any words (a 30 px button adds its own space).
 pub(in crate::session) fn last_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = buttons(w, parent);
     let below = drawn_back(w, parent, look::BUTTON_PAD[1], look::EDGE);
@@ -684,9 +603,6 @@ pub(in crate::session) fn last_buttons(w: &mut World, parent: NodeIdx) -> NodeId
     row
 }
 
-/// The bottom padding, as authored (the theme's padding ratio scales it), that draws a box back
-/// from the bottom of a line of 14 px words in a target at least 30 high with `pad_y` above and
-/// below them, to the words' own bottom, in the item of node `at`.
 fn drawn_back(w: &World, at: NodeIdx, pad_y: f32, border: f32) -> f32 {
     let theme = w.theme_of(w.rows.item[at as usize]);
     let (font, pad) = (theme.font(), theme.padding());
@@ -695,9 +611,6 @@ fn drawn_back(w: &World, at: NodeIdx, pad_y: f32, border: f32) -> f32 {
     -(target - words) / 2. / pad.max(0.01)
 }
 
-/// A row that starts with words and ends with buttons, the buttons as wide as their words.
-/// A row that starts with a main button: its edge, not its words, lines up with the page's
-/// text, so it is not drawn back as [`buttons`] are.
 pub(in crate::session) fn main_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -710,9 +623,6 @@ pub(in crate::session) fn main_buttons(w: &mut World, parent: NodeIdx) -> NodeId
     )
 }
 
-/// The words and the buttons are two groups, 16 apart; the line is as high as a value's
-/// control, so its words sit on the caption's line. Put its buttons in [`trailing`]: words that
-/// fill the line push them to its end.
 pub(in crate::session) fn words_and_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let high = value_height(w, parent);
     w.node(
@@ -727,8 +637,6 @@ pub(in crate::session) fn words_and_buttons(w: &mut World, parent: NodeIdx) -> N
     )
 }
 
-/// Where a value's own words go when buttons follow under them: the words start on the
-/// caption's line, and the buttons belong to them, 4 below.
 pub(in crate::session) fn on_caption_line(w: &mut World, value: NodeIdx) -> NodeIdx {
     w.node(
         value,
@@ -741,8 +649,6 @@ pub(in crate::session) fn on_caption_line(w: &mut World, value: NodeIdx) -> Node
     )
 }
 
-/// The buttons at the end of [`words_and_buttons`]: as wide as their words, drawn back so the
-/// first one's words keep the 16 after the words before it.
 pub(in crate::session) fn trailing(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -755,8 +661,6 @@ pub(in crate::session) fn trailing(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// A Settings field's box: the width of its parent, its text 10 from the sides, [`value_height`]
-/// high with one line.
 pub(in crate::session) fn field_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     LayoutStyle {
         padding: [FIELD_PAD, FIELD_PAD_Y, FIELD_PAD, FIELD_PAD_Y],
@@ -766,10 +670,6 @@ pub(in crate::session) fn field_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     }
 }
 
-/// The one height of every value's control in the item of node `at` (a field, a picker, a
-/// combo, and a line of words beside buttons): a field's line of 16 px text with its padding and
-/// edge at the theme's text size and padding, and never under [`VALUE_H`]. 34 at the default
-/// sizes. The conversation's To, In and Message use it too, so one preset has one height.
 pub(in crate::session) fn value_height(w: &World, at: NodeIdx) -> f32 {
     let theme = w.theme_of(w.rows.item[at as usize]);
     let (font, pad) = (theme.font(), theme.padding());
@@ -779,8 +679,6 @@ pub(in crate::session) fn value_height(w: &World, at: NodeIdx) -> f32 {
         .ceil()
 }
 
-/// A picker's or combo's box: a field's padding and [`value_height`], its words and marker on
-/// one line.
 pub(in crate::session) fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
     LayoutStyle {
         padding: [FIELD_PAD, FIELD_PAD_Y, FIELD_PAD, FIELD_PAD_Y],
@@ -792,8 +690,6 @@ pub(in crate::session) fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
     }
 }
 
-/// Distinguish actions from adjacent prose and status labels before hover.
-/// Both states use the same layout and follow the Castle's own colours.
 fn action_style(w: &mut World, n: NodeIdx, primary: bool) {
     let rest = Visual {
         fill: look::mixed(Token::SandBackground, Token::Ink, 2),
@@ -812,7 +708,6 @@ fn action_style(w: &mut World, n: NodeIdx, primary: bool) {
     );
 }
 
-/// A secondary action on a settings page.
 pub(in crate::session) fn action(
     w: &mut World,
     parent: NodeIdx,
@@ -824,8 +719,6 @@ pub(in crate::session) fn action(
     n
 }
 
-/// [`action`] whose accessible name, `name`, says what its short words act on ("Record" named
-/// "Record wake example"). `name` contains `label`.
 pub(in crate::session) fn action_named(
     w: &mut World,
     parent: NodeIdx,
@@ -845,7 +738,6 @@ pub(in crate::session) fn action_named(
     n
 }
 
-/// The way back to `to`: "← To", named "Back to to", on a line of its own.
 pub(in crate::session) fn back(
     w: &mut World,
     parent: NodeIdx,
@@ -869,8 +761,6 @@ pub(in crate::session) fn back(
     n
 }
 
-/// The page's main button, at most one on a page: the accent edge. Put it in [`buttons`] or on
-/// the title's line.
 pub(in crate::session) fn primary(
     w: &mut World,
     parent: NodeIdx,
@@ -882,7 +772,6 @@ pub(in crate::session) fn primary(
     n
 }
 
-/// A button pressed twice: the first press asks "Confirm …", the second acts.
 pub(in crate::session) fn confirm(
     w: &mut World,
     parent: NodeIdx,
@@ -892,7 +781,6 @@ pub(in crate::session) fn confirm(
     confirm_as(w, parent, label, false, f)
 }
 
-/// [`confirm`] as the page's main button.
 pub(in crate::session) fn confirm_main(
     w: &mut World,
     parent: NodeIdx,
@@ -935,7 +823,6 @@ fn confirm_as(
     n
 }
 
-/// A switch named `name`: "On" or "Off", announced as a check box.
 pub(in crate::session) fn switch(
     w: &mut World,
     parent: NodeIdx,
@@ -946,7 +833,6 @@ pub(in crate::session) fn switch(
     switch_as(w, parent, name, None, on, flip)
 }
 
-/// A switch whose words are its name ("Read replies aloud"), for a switch with no caption.
 pub(in crate::session) fn toggle(
     w: &mut World,
     parent: NodeIdx,
@@ -958,7 +844,6 @@ pub(in crate::session) fn toggle(
     switch_as(w, row, name, Some(name), on, flip)
 }
 
-/// `words`: fixed words, or none for "On" or "Off".
 pub(in crate::session) fn switch_as(
     w: &mut World,
     parent: NodeIdx,
@@ -1047,7 +932,6 @@ pub(in crate::session) fn switch_as(
     b
 }
 
-/// A one-line field the width of its parent, with a quiet neutral edge.
 pub(in crate::session) fn field(
     w: &mut World,
     parent: NodeIdx,
@@ -1062,7 +946,6 @@ pub(in crate::session) fn field(
     f
 }
 
-/// [`field`] that shows `hint` in secondary ink while it is empty ("Search models").
 pub(in crate::session) fn hinted(
     w: &mut World,
     parent: NodeIdx,
@@ -1074,7 +957,6 @@ pub(in crate::session) fn hinted(
     hinted_with(w, parent, name, max, move |_| hint.clone())
 }
 
-/// [`hinted`] whose hint is kept current ("Search 34 services that take a key").
 pub(in crate::session) fn hinted_with(
     w: &mut World,
     parent: NodeIdx,
@@ -1108,7 +990,6 @@ pub(in crate::session) fn hinted_with(
     f
 }
 
-/// A field whose text is never shown, read aloud or kept.
 pub(in crate::session) fn secret(w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
     let f = field(w, parent, name, "", 8192);
     if let Some(fs) = w.fields.get_mut(&f) {
@@ -1126,29 +1007,22 @@ pub(in crate::session) fn secret(w: &mut World, parent: NodeIdx, name: &str) -> 
     f
 }
 
-/// An empty state: one sentence. The page's one button for it is on the title's line, or the
-/// caller adds it in [`buttons`] under what this returns.
 pub(in crate::session) fn empty(w: &mut World, parent: NodeIdx, sentence: &str) -> NodeIdx {
     let body = look::column(w, parent, 8.);
     look::paragraph(w, body, look::BODY, SECONDARY, sentence);
     body
 }
 
-/// What a row shows.
 #[derive(Default)]
 pub(in crate::session) struct Row {
     pub title: String,
     pub detail: String,
     pub state: String,
-    /// The face to show: an id, and whether it is a Fiote's. Its initials and tint come from
-    /// the id and the title.
     pub face: Option<(String, bool)>,
     pub indent: f32,
     pub selected: bool,
 }
 
-/// A list of [`row`]s: each row reaches [`INSET`] past the text column on both sides, so its
-/// words line up with the page's and its whole width is the target.
 pub(in crate::session) fn list(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -1164,14 +1038,10 @@ pub(in crate::session) fn list(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// Words in a [`list`] that are not a row ("There is no Fiote yet."): on the text column.
 pub(in crate::session) fn in_list(w: &mut World, list: NodeIdx) -> NodeIdx {
     in_list_as(w, list, 0., 0.)
 }
 
-/// The last entry of a list that is not one of its rows ("38 more not installed", a 30 px line):
-/// a group's 8 under the rows, and its bottom drawn back to that line's words, so what follows
-/// the list is as far from them as from any words.
 pub(in crate::session) fn list_end(w: &mut World, list: NodeIdx) -> NodeIdx {
     let below = drawn_back(w, list, 4., 0.);
     in_list_as(w, list, 8., below)
@@ -1192,10 +1062,6 @@ fn in_list_as(w: &mut World, list: NodeIdx, above: f32, below: f32) -> NodeIdx {
     )
 }
 
-/// A row in a [`list`]: a face, a title over one secondary line, its state, and at most one
-/// button, which the caller puts in the slot this returns with the row. The chosen row has a
-/// slim accent bar at its left edge, never a fill. With `open`, a press anywhere else on it
-/// opens it.
 pub(in crate::session) fn row(
     w: &mut World,
     parent: NodeIdx,
@@ -1206,7 +1072,6 @@ pub(in crate::session) fn row(
     (n, row_contents(w, n, r))
 }
 
-/// The interactive part of a row can outlive its changing model and state.
 pub(super) fn row_target(
     w: &mut World,
     parent: NodeIdx,
@@ -1317,10 +1182,6 @@ pub(super) fn row_contents(w: &mut World, n: NodeIdx, r: &Row) -> NodeIdx {
     slot
 }
 
-/// The rows of one list as one keyboard stop, like the sidebar's threads: Tab reaches the row
-/// that last had the keyboard, else the first; Up and Down move between the rows, Home and End
-/// to the first and the last. A row built again (its list changed) keeps the keyboard it had,
-/// and the row a page was opened from takes it back when the list is shown again.
 pub(in crate::session) fn list_keys(p: &Rc<Panel>, w: &mut World, rows: Vec<(String, NodeIdx)>) {
     if rows.is_empty() {
         return;
@@ -1365,7 +1226,6 @@ pub(in crate::session) fn list_keys(p: &Rc<Panel>, w: &mut World, rows: Vec<(Str
     }
 }
 
-/// Row `to` of a list becomes its keyboard stop and takes the keyboard.
 fn take(p: &Panel, w: &mut World, rows: &[(String, NodeIdx)], to: usize) {
     for (i, (_, n)) in rows.iter().enumerate() {
         w.rows.handlers.entry(*n).or_default().focusable = i == to;
@@ -1374,7 +1234,6 @@ fn take(p: &Panel, w: &mut World, rows: &[(String, NodeIdx)], to: usize) {
     w.set_focus(Some(rows[to].1));
 }
 
-/// Control `n` takes the keyboard when it is the one a page going back wants (`key`).
 pub(in crate::session) fn wanted(p: &Panel, w: &mut World, key: &str, n: NodeIdx) {
     if p.settings.want.borrow().as_deref() == Some(key) {
         p.settings.want.take();
@@ -1382,7 +1241,6 @@ pub(in crate::session) fn wanted(p: &Panel, w: &mut World, key: &str, n: NodeIdx
     }
 }
 
-/// One choice of a picker.
 #[derive(Clone, PartialEq, Default)]
 pub(in crate::session) struct Choice {
     pub key: String,
@@ -1394,9 +1252,6 @@ pub(in crate::session) struct Choice {
 pub(in crate::session) type Choices = Rc<dyn Fn(&mut World) -> Vec<Choice>>;
 pub(in crate::session) type Chosen = Rc<dyn Fn(&mut World, &Choice)>;
 
-/// A picker: shows the current choice; pressing it opens a popover with a search field and the
-/// choices, the current one marked. Arrows move, Enter chooses, Escape closes and gives the
-/// keyboard back.
 pub(in crate::session) fn picker(
     w: &mut World,
     parent: NodeIdx,
@@ -1408,8 +1263,6 @@ pub(in crate::session) fn picker(
     picker_as(w, parent, name, shown, choices, chosen, Source::Fixed)
 }
 
-/// [`picker`] whose open popover lists its choices again whenever `follow` reads something new
-/// (devices found while it is open).
 pub(in crate::session) fn picker_following(
     w: &mut World,
     parent: NodeIdx,
@@ -1546,12 +1399,9 @@ fn picker_as(
 }
 
 thread_local! {
-    /// What opens each picker shown now, by its control: a next step may open one.
     static OPENERS: RefCell<std::collections::HashMap<NodeIdx, Rc<dyn Fn(&mut World)>>> = RefCell::default();
 }
 
-/// Opens the picker whose control is `toggle`, with the caret in its search, as pressing it
-/// does. Nothing when it is not shown.
 pub(in crate::session) fn open_picker(w: &mut World, toggle: NodeIdx) {
     let opener = OPENERS.with(|o| o.borrow().get(&toggle).cloned());
     if let Some(open) = opener {
@@ -1802,8 +1652,6 @@ fn focus_search(w: &mut World, search: NodeIdx) -> bool {
     true
 }
 
-/// A short list of fixed choices (the shared dropdown) in Fiote's look: a field's quiet edge
-/// and a quiet ▼, the accent only on keyboard focus. Returns its toggle.
 pub(in crate::session) fn combo(
     w: &mut World,
     parent: NodeIdx,
@@ -1825,7 +1673,6 @@ pub(in crate::session) fn combo(
     toggle
 }
 
-/// What a model's download row offers now.
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::session) enum Step {
     Download,
@@ -1843,9 +1690,6 @@ impl Step {
     }
 }
 
-/// A local model's row: its name, its size and state, and one of Download, Cancel or Check;
-/// under it, importing a folder instead. `state` says the words and the step; `act` takes the
-/// step. Each button is named with the model ("Download English voice").
 pub(in crate::session) fn download(
     w: &mut World,
     parent: NodeIdx,
@@ -1858,8 +1702,6 @@ pub(in crate::session) fn download(
     download_titled(w, parent, name, move |_| shown.clone(), state, act, import)
 }
 
-/// [`download`] whose row is titled with what is chosen now ("Phonon-2"), its buttons still
-/// named with `name`.
 pub(in crate::session) fn download_titled(
     w: &mut World,
     parent: NodeIdx,

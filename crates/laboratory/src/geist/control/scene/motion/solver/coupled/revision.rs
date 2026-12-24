@@ -1,6 +1,3 @@
-//! Mass changes take place in the tangent space of one connected linkage.
-//! Keep the same poses, original joint frames and allowed generalized
-//! momentum. Never project the position to make room for an enlarged box.
 use super::super::super::{Body, Redesign, redesign::Frame};
 use super::{BodyState, Mass, Plant, Runtime, Setup, doc, dot, inverse, minus, moment, norm, plus};
 
@@ -30,7 +27,6 @@ fn axes(state: &BodyState) -> [[f64; 3]; 3] {
     [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|axis| doc::rotate(state.rotation, axis))
 }
 
-/// Strict overlap on every separating axis of the oriented boxes.
 fn overlaps(a: &BodyState, left: [f64; 3], b: &BodyState, right: [f64; 3]) -> Result<bool, String> {
     let (u, v) = (axes(a), axes(b));
     let delta = minus(b.at, a.at);
@@ -136,9 +132,6 @@ impl Runtime {
         connected
     }
 
-    /// Form sqrt(M_new) v in world translation and principal angular axes.
-    /// Remove the row space of J inv(sqrt(M_new)) twice for stability at
-    /// redundant loop rows. Impulses along each free direction sum to zero.
     fn transfer(
         &self,
         setup: &Setup,

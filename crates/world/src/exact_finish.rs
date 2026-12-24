@@ -1,24 +1,3 @@
-//! The exact adapter of stage 062's supported finishes (Workspace 11.T01b, D10.7, D10.9): a
-//! block-based part's feature history evaluated to exact quantities, its faces and the face maps
-//! of every operation, which [`crate::cad_history::trace`] follows (stage 060's face
-//! correspondence), so a mate anchored to a face says after a rebuild whether its face survived.
-//!
-//! - **Supported**: a block, a straight sweep of its section, one edge finish of the four vertical
-//!   edges (fillet or chamfer), a shell open at the top, a linear pattern of through holes in the
-//!   floor. Each is exact: areas and volumes are closed forms, the shell is the section's exact
-//!   inward offset (a fillet of `r` leaves an inner round of `r − t`, a chamfer of `d` an inner
-//!   chamfer of `d − t(2 − √2)`).
-//! - **Failures** ([`Failure`]) are named with the feature and the measures that do not fit: a
-//!   round wider than half the section, walls that leave no cavity, holes that overlap or leave
-//!   the floor, a second edge finish. A failed history leaves the accepted one standing.
-//! - **Face identities**: the block's faces are 1 to 6 (bottom, top, −x, +x, −y, +y); a feature at
-//!   position `k` names its new faces `100·k + j`. A sweep keeps every face; a finish keeps them
-//!   and adds the four edge faces; the shell removes the top face (it is open) and adds the
-//!   inner faces; a pattern adds one wall per hole.
-//! - **Depth at low cost** (D10.9): the volume and its centroid height are kept with the density
-//!   unknown (no mass until a material is assigned); [`stack_up`] adds toleranced dimensions along
-//!   a chain worst case and root-sum-square.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, SQRT_2};
 use std::fmt;
@@ -32,7 +11,6 @@ use lince_scene::ids::SlotId;
 
 use crate::cad_history::{Face, Match, trace};
 
-/// The finish of the four vertical edges.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Edge {
     Sharp,
@@ -40,24 +18,17 @@ pub enum Edge {
     Chamfer(f64),
 }
 
-/// A history evaluated: the part's exact measures, its faces and every operation's face map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solid {
-    /// Length (x, after sweeps), width (y), height (z), frame units.
     pub size: [f64; 3],
-    /// How far a sweep took the section on along +x: the block's origin stays where it was.
     pub swept: f64,
     pub edge: Edge,
-    /// The shell's wall and floor thickness.
     pub shell: Option<f64>,
-    /// The holes: count, pitch, diameter.
     pub holes: Option<(u32, f64, f64)>,
     pub faces: BTreeSet<Face>,
-    /// One map per operation after the block: each face to the faces it became.
     pub maps: Vec<BTreeMap<Face, BTreeSet<Face>>>,
 }
 
-/// Why a history does not evaluate: the feature (by position, from 1) and what does not fit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     pub feature: usize,
@@ -77,7 +48,6 @@ impl fmt::Display for Failure {
 
 impl std::error::Error for Failure {}
 
-/// A length in millimetres, as a failure names it.
 fn mm(v: f64) -> String {
     let text = format!("{:.3}", v * 1000.0);
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -93,7 +63,6 @@ fn new_faces(position: usize, count: u64) -> impl Iterator<Item = Face> {
     (1..=count).map(move |j| base.saturating_add(j))
 }
 
-/// Evaluates `features` to a solid, or names the first that fails.
 pub fn evaluate(features: &[Feature]) -> Result<Solid, Failure> {
     let fail = |at: usize, f: &Feature, why: String| Failure {
         feature: at.saturating_add(1),
@@ -257,7 +226,6 @@ pub fn evaluate(features: &[Feature]) -> Result<Solid, Failure> {
     Ok(solid)
 }
 
-/// The inner edge finish a shell of `t` leaves: the inward offset of the outer one.
 fn inner_edge(edge: Edge, t: f64) -> f64 {
     match edge {
         Edge::Sharp => 0.0,
@@ -266,7 +234,6 @@ fn inner_edge(edge: Edge, t: f64) -> f64 {
     }
 }
 
-/// The area a corner finish takes from a rectangle's four corners.
 fn corners(edge: Edge) -> f64 {
     match edge {
         Edge::Sharp => 0.0,
@@ -275,9 +242,6 @@ fn corners(edge: Edge) -> f64 {
     }
 }
 
-/// The perimeter of a `length` × `width` rectangle whose four corners carry `edge`: a round of
-/// `r` trades `2r` of straight side for a quarter circle at each corner, a chamfer of `d` trades
-/// `2d` for its diagonal.
 fn perimeter(length: f64, width: f64, edge: Edge) -> f64 {
     let sides = 2.0 * (length + width);
     match edge {
@@ -288,12 +252,10 @@ fn perimeter(length: f64, width: f64, edge: Edge) -> f64 {
 }
 
 impl Solid {
-    /// The outer section's area.
     pub fn section(&self) -> f64 {
         self.size[0] * self.size[1] - corners(self.edge)
     }
 
-    /// The cavity's section, when shelled.
     fn cavity(&self) -> f64 {
         match self.shell {
             None => 0.0,
@@ -301,7 +263,6 @@ impl Solid {
         }
     }
 
-    /// The inner edge finish a shell leaves, or the outer one when the part is not shelled.
     fn inner(&self, t: f64) -> Edge {
         match self.edge {
             Edge::Sharp => Edge::Sharp,
@@ -310,9 +271,6 @@ impl Solid {
         }
     }
 
-    /// The exact area of every face (stage 063's takeoff): the bottom and the top (or, shelled,
-    /// the rim and the cavity's floor, which add up to the same two sections), the outer walls,
-    /// the cavity's walls, and each hole's wall less the two discs it takes from the floor.
     pub fn area(&self) -> f64 {
         let [length, width, height] = self.size;
         let mut area = 2.0 * self.section() + perimeter(length, width, self.edge) * height;
@@ -327,7 +285,6 @@ impl Solid {
         area
     }
 
-    /// The exact volume.
     pub fn volume(&self) -> f64 {
         let height = self.size[2];
         let cavity = self.shell.map_or(0.0, |t| self.cavity() * (height - t));
@@ -338,8 +295,6 @@ impl Solid {
         self.section() * height - cavity - holes
     }
 
-    /// The centroid's height above the bottom face (the holes, centred, do not move it along x
-    /// or y; a shell lowers it).
     pub fn centroid_height(&self) -> f64 {
         let height = self.size[2];
         let full = self.section() * height;
@@ -359,8 +314,6 @@ impl Solid {
         if volume > 0.0 { moment / volume } else { 0.0 }
     }
 
-    /// The centre of block face `face`, in the part's frame (`None` for another face, or the top
-    /// face once the shell has removed it).
     pub fn face_centre(&self, face: Face) -> Option<[f64; 3]> {
         if !self.faces.contains(&face) {
             return None;
@@ -378,12 +331,10 @@ impl Solid {
         })
     }
 
-    /// What block face `face` became through the history (stage 060's trace).
     pub fn correspondence(&self, face: Face) -> Match {
         trace(face, &self.maps)
     }
 
-    /// Each anchor's face through the history.
     pub fn anchors(&self, anchors: &[Anchor]) -> Vec<(String, Match)> {
         anchors
             .iter()
@@ -392,7 +343,6 @@ impl Solid {
     }
 }
 
-/// The name of block face `face`.
 pub fn face_name(face: Face) -> &'static str {
     match face {
         BOTTOM => "bottom",
@@ -405,14 +355,10 @@ pub fn face_name(face: Face) -> &'static str {
     }
 }
 
-/// Why a finish edit is refused before acceptance.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Refused {
-    /// The history does not evaluate.
     Failed(Failure),
-    /// A mate's face did not come through the history exactly.
     Unresolved { relation: String, found: Match },
-    /// The part is not in the document, or its relations do not stand.
     Part(String),
 }
 
@@ -435,7 +381,6 @@ impl fmt::Display for Refused {
     }
 }
 
-/// A finish edit ready to send: its ops, the solid it evaluates to and each mate's face.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reshaped {
     pub ops: Vec<DocOp>,
@@ -443,10 +388,6 @@ pub struct Reshaped {
     pub mates: Vec<(String, Match)>,
 }
 
-/// The ops that give the part in `slot` the history `to`: one `Shape`, and, when an anchored
-/// face's centre moved, the relation's port moved with it and the part solved again (stage
-/// 034). Refused, with the failed feature or the mate whose face did not survive, before any op
-/// is made.
 pub fn reshape(doc: &Document, slot: SlotId, to: Shape) -> Result<Reshaped, Refused> {
     let placement = doc
         .placements
@@ -486,8 +427,6 @@ pub fn reshape(doc: &Document, slot: SlotId, to: Shape) -> Result<Reshaped, Refu
     Ok(Reshaped { ops, solid, mates })
 }
 
-/// The arm's history in [`finished_mechanism`]: a 400 × 50 × 30 mm bar with 5 mm rounds, its
-/// shoulder on the bottom face.
 pub fn arm_shape(radius: f64) -> Shape {
     Shape {
         features: vec![
@@ -503,7 +442,6 @@ pub fn arm_shape(radius: f64) -> Shape {
     }
 }
 
-/// Stage 034's arm mechanism with its jointed arm made an exact part ([`arm_shape`] at 5 mm).
 pub fn finished_mechanism() -> (Document, ArmMechanism) {
     let (mut doc, ids) = relation::arm_mechanism();
     if let Some(arm) = doc.placements.get_mut(&ids.arm) {
@@ -512,8 +450,6 @@ pub fn finished_mechanism() -> (Document, ArmMechanism) {
     (doc, ids)
 }
 
-/// A chain of toleranced dimensions added up (D10.9): the nominal sum, the worst case (the sum of
-/// the tolerances) and the root sum of squares, all ±.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stack {
     pub nominal: f64,
@@ -521,7 +457,6 @@ pub struct Stack {
     pub rss: f64,
 }
 
-/// Adds `dimensions` (nominal, ± tolerance) along a chain.
 pub fn stack_up(dimensions: &[(f64, f64)]) -> Stack {
     Stack {
         nominal: dimensions.iter().map(|(n, _)| n).sum(),
@@ -586,7 +521,6 @@ mod tests {
         assert!(near(s.nominal, 0.35) && near(s.worst, 0.0005) && near(s.rss, 0.0003));
     }
 
-    /// Stage 063: the exact area of every supported finish against its faces added up by hand.
     #[test]
     fn finishes_evaluate_to_exact_areas() {
         let plain = evaluate(&[block()]).expect("a block");
@@ -625,7 +559,6 @@ mod tests {
         ));
     }
 
-    /// Completion check 1's failure: an independently specified invalid case is named.
     #[test]
     fn invalid_finishes_fail_with_their_measures() {
         let too_round = evaluate(&[block(), Feature::Fillet { radius: 0.03 }]);
@@ -677,8 +610,6 @@ mod tests {
         );
     }
 
-    /// Completion check 1 on the document: one finish edited, the mate's face exact, the
-    /// relation unchanged; an invalid finish and a mate whose face goes are refused.
     #[test]
     fn a_finish_edit_keeps_its_mate_and_a_failure_changes_nothing() {
         let (mut doc, ids) = finished_mechanism();

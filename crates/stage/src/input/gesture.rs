@@ -1,21 +1,5 @@
-//! What a press starts, by mode (design: `05d` §3, from the product's rules; one rule for every
-//! element, `05u` #38 and DS-29).
-//!
-//! | Press | Normal mode | Edit mode |
-//! | --- | --- | --- |
-//! | Left, on uncovered background | pans | pans |
-//! | Left, on a control of an element (a region that takes presses, text or focus) | goes to the control | the same |
-//! | Left, elsewhere on an element (its body, its title, space it owns) | goes to the content | near an edge or a corner (12 px, at most a quarter of the element): resizes, the opposite edge staying put; elsewhere moves the element |
-//! | Left, on a program's window | goes to the program | the same (the Stage sees no regions in it) |
-//! | Right, on an item | moves the item; the content's press is cancelled and focus cleared | the same |
-//! | Right, on background | pans | pans |
-//! | `Ctrl` + right | selects | selects |
-//! | A tiled item (DS-85) | moved by these gestures, it drops among the columns; resized, it sizes its column and tile — never itself | the same |
-//! | A bound pointer chord on any element or window (`Mod` + left / right by default, DS-110) | moves it / resizes it, whatever is under the pointer | the same |
-
 use lince_wire::{Mods, button};
 
-/// Pointer mode of the canvas.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
@@ -23,14 +7,9 @@ pub enum Mode {
     Edit,
 }
 
-/// What lies under the pointer, as far as gestures care.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Under {
-    /// Uncovered canvas background.
     Background,
-    /// An item (native or a window): its box size and the press point in its own space, in
-    /// item units, and how many item units one device pixel is. `control`: the press is on a
-    /// region that takes presses, text or focus (`CLICK`, `TEXT`, `FOCUSABLE`).
     Item {
         size: [f32; 2],
         at: [f32; 2],
@@ -41,7 +20,6 @@ pub enum Under {
     },
 }
 
-/// Edges a resize moves.
 pub mod edges {
     pub const LEFT: u8 = 1;
     pub const RIGHT: u8 = 2;
@@ -49,33 +27,24 @@ pub mod edges {
     pub const BOTTOM: u8 = 8;
 }
 
-/// What a press starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gesture {
-    /// The press goes to the item's content (or to the program's surface).
     Content,
-    /// The camera follows the pointer from the press.
     Pan,
-    /// The item follows the pointer from the press.
     Move,
-    /// The named edges follow the pointer; the opposite ones stay put.
     Resize(u8),
-    /// A selection rectangle (`05al` §1).
     Select,
     Nothing,
 }
 
-/// What a bound pointer chord drags (`command::POINTER_MOVE`, `POINTER_RESIZE`; DS-110).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Drag {
     Move,
     Resize,
 }
 
-/// Device px of the edge and corner zone of edit mode.
 pub const EDGE_PX: f32 = 12.0;
 
-/// The edges within reach of `at` in a `size` box: 12 device px, at most a quarter of the box.
 pub fn edges_at(size: [f32; 2], at: [f32; 2], units_per_px: f32) -> u8 {
     let zx = (EDGE_PX * units_per_px).min(size[0] * 0.25);
     let zy = (EDGE_PX * units_per_px).min(size[1] * 0.25);
@@ -93,8 +62,6 @@ pub fn edges_at(size: [f32; 2], at: [f32; 2], units_per_px: f32) -> u8 {
     e
 }
 
-/// The gesture a press of `btn` with `mods` starts over `under` in `mode`; `drag`: what the
-/// pointer chord of that press is bound to drag, if it is bound (`Bindings::drag`).
 pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under, drag: Option<Drag>) -> Gesture {
     let ctrl = mods.0 & Mods::CTRL != 0;
     match under {
@@ -162,8 +129,6 @@ fn nearest_corner(size: [f32; 2], at: [f32; 2]) -> u8 {
     x | y
 }
 
-/// The box after a resize gesture moved the pointer by `d` (item units): the named edges move,
-/// the opposite ones stay put; never smaller than `min`. Returns (top-left shift, new size).
 pub fn resized(size: [f32; 2], e: u8, d: [f32; 2], min: [f32; 2]) -> ([f32; 2], [f32; 2]) {
     let (mut x0, mut y0, mut x1, mut y1) = (0.0f32, 0.0f32, size[0], size[1]);
     if e & edges::LEFT != 0 {
@@ -185,7 +150,6 @@ pub fn resized(size: [f32; 2], e: u8, d: [f32; 2], min: [f32; 2]) -> ([f32; 2], 
 mod tests {
     use super::*;
 
-    /// `decide` under the default pointer chords: the logo key with left moves, with right resizes.
     fn d(mode: Mode, btn: u32, mods: Mods, under: Under) -> Gesture {
         let drag = crate::input::bindings::Bindings::default().drag(mods, btn);
         decide(mode, btn, mods, under, drag)

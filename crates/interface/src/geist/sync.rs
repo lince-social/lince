@@ -1,5 +1,3 @@
-//! A mounted Sync panel is the target. Public calls and one-shot private
-//! requests share the native host and its opaque, Cell-scoped run bus.
 use super::*;
 use lince_content::reactive::ScopeId;
 use lince_controls::look;
@@ -115,8 +113,6 @@ fn endpoint(w:&World,id:ItemId)->Option<Rc<Endpoint>> {
     w.ext::<Registry>()?.0.borrow().get(&id).cloned()
 }
 
-/// The read-only workspace inspector may enumerate the mounted Organ's
-/// controls. The generic operator and the preparation row stay closed.
 pub(super) fn organ_body(w: &World, id: ItemId) -> Option<NodeIdx> {
     let slot = endpoint(w, id)?;
     (!slot.full && slot.accepts(w, Page::Organs) && w.rows.is_live(slot.body))

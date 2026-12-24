@@ -1,11 +1,8 @@
-//! Native numeric forms for place authoring. Each operation returns the accepted
-//! fields and its evidence together; a failed edit only changes the status line.
 use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
 use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-/// A file path typed into a form: trimmed, and a leading `~` is the home folder (`~/places/a.glb`).
 pub(crate) fn path(text: &str) -> std::path::PathBuf {
     let text = text.trim();
     let rest = match text.strip_prefix('~') {

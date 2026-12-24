@@ -1,4 +1,3 @@
-//! Local manual reviews and ordinary behavior calls share the Simulation owner.
 use super::*;
 
 pub(super) fn controls(w:&mut World, p:NodeIdx, editor:Editor) {

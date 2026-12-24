@@ -1,8 +1,3 @@
-//! Content controls for the meal planner. The Program supplies the plan and the Cell actions.
-//!
-//! The Castle as it was: its title, a row of the four pages, the page (scrolling), a row of the
-//! plan's actions (Save, Save and solve, Refresh, the sources, the licences), the licences when
-//! open and the status line.
 use crate::parts;
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -26,12 +21,10 @@ pub enum Control<A> {
         caption: String,
         value: String,
     },
-    /// Controls side by side.
     Row(Vec<Control<A>>),
 }
 
 impl<A> Control<A> {
-    /// This control and the controls of its row, in order.
     pub fn each(&self, f: &mut impl FnMut(&Control<A>)) {
         f(self);
         if let Control::Row(controls) = self {
@@ -61,8 +54,6 @@ pub type Buttons<A> = Rc<dyn Fn(&mut World, A)>;
 pub type Edited = Rc<dyn Fn(&mut World)>;
 pub type Controls<A> = Rc<dyn Fn(&mut World) -> Vec<Control<A>>>;
 
-/// The Castle's parts: the pages' buttons and the page, lists the Program keeps current; the
-/// plan's actions; the libraries' credits.
 pub struct Parts<A> {
     pub pages: Controls<A>,
     pub body: Controls<A>,
@@ -74,7 +65,6 @@ fn caption(w: &mut World, parent: NodeIdx, text: &str) -> NodeIdx {
     look::paragraph(w, parent, parts::CAPTION, look::INK, text)
 }
 
-/// A caption over a one-line input.
 fn field(w: &mut World, parent: NodeIdx, name: &str, value: &str) -> (NodeIdx, NodeIdx) {
     let column = w.node(
         parent,

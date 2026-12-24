@@ -1,34 +1,5 @@
-//! Heat produced by a simulated circuit (Workspace stage 162; contract 21, the 21.T05 and 21.P04
-//! subset; D19.5 lumped heat, D15a.5 computed reductions, architecture M6).
-//!
-//! **The selected method** is [`METHOD`], `electrothermal-joule-rc/1`: the bounded B44 device (a
-//! supply, a switch, a constant-resistance lamp load and an RC timer) maps the loss of each of its
-//! lossy elements, through [`Model::Heat`], onto the one-section thermal RC ladder of stage 148
-//! (a capacity to ambient through one film resistance). The circuit and its ladder are one M6 group,
-//! solved together by the same Newton and SDIRK2 step: a heat element is linearised about its
-//! source's voltage like a diode. The coupling is one way, electrical loss to heat; the
-//! temperature does not feed back into the circuit (that is stage 163).
-//!
-//! **The independent reference** is [`Reduction`]: the exact piecewise-exponential solution of the
-//! same linear device between events (D15a.5's exact exponential integration), with its state
-//! maps both ways and its error estimate. It never calls the solver.
-//!
-//! **The balances.** Electrical energy in (the supply's power, integrated by the trapezoid rule over
-//! the frames) equals the change of the timer's stored energy plus the mapped heat; the mapped
-//! heat equals the change of the ladder's stored heat plus the heat lost to ambient (the ambient
-//! source's through value). [`Balance`] keeps all five and the residuals.
-//!
-//! **Illumination** stays on its own behaviour setting ([`Glow`]): an authored glow has only its
-//! authored light, adds no heat, and binding a radiation input is refused as unsupported.
-//!
-//! The thermal unknowns are temperature excesses over the device's ambient: the group's reference
-//! is the electrical ground and the thermal datum at once. Nothing flows between the two domains
-//! through it: a heat element reads its source's terminals and draws nothing from them.
-
 use crate::{Element, ElementId, Error, Group, Model, Node, domains::fixtures::Reading, groups};
 
-/// A method's published card: version, covered inputs and conditions, the independent
-/// reference, and the error and resource bounds it was validated within.
 #[derive(Clone, Copy, Debug)]
 pub struct Card {
     pub id: &'static str,
@@ -41,7 +12,6 @@ pub struct Card {
     pub unsupported: &'static [&'static str],
 }
 
-/// Stage 162's selected method.
 pub const METHOD: Card = Card {
     id: "electrothermal-joule-rc",
     version: 1,
@@ -64,10 +34,8 @@ pub const METHOD: Card = Card {
     ],
 };
 
-/// The writer of the device's group.
 const AUTHORITY: u64 = 162;
 
-/// The bounded B44 device: its circuit and its thermal region, SI throughout.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Device {
     pub supply_volts: f64,
@@ -76,15 +44,11 @@ pub struct Device {
     pub load_ohms: f64,
     pub timer_ohms: f64,
     pub timer_farads: f64,
-    /// Film resistance from the device to ambient (K/W).
     pub film_k_per_w: f64,
-    /// Lumped heat capacity of the device (J/K).
     pub capacity_j_per_k: f64,
-    /// The Biot number of the device body, declared by its author (stage 148's validity).
     pub biot: f64,
     pub ambient_k: f64,
     pub initial_k: f64,
-    /// The rated limit: a run stops, incomplete, when the device passes it.
     pub limit_k: f64,
 }
 
@@ -107,7 +71,6 @@ impl Default for Device {
     }
 }
 
-/// The element ids and nets of one occurrence of the device, offset by its base.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ids {
     pub reference: Node,
@@ -164,10 +127,6 @@ impl Device {
             && self.limit_k > self.initial_k
     }
 
-    /// The device's elements for an occurrence at `base`: its circuit, its three heat elements
-    /// (switch, load and timer resistor losses into the device) and its ladder. `closed` and
-    /// `load_ohms` are the switch's and the load's present values; `timer_volts` and
-    /// `excess_k` the stored values the timer and the ladder start from.
     pub fn elements(
         &self,
         base: u64,
@@ -266,8 +225,6 @@ impl Device {
         }
     }
 
-    /// The device's group at `base`, refusing a device outside the method's envelope and a
-    /// split into more than one group.
     pub fn group(
         &self,
         base: u64,
@@ -292,8 +249,6 @@ impl Device {
     }
 }
 
-/// An authored glow beside the device: light only. It is its own behaviour setting and is never
-/// read by the thermal model.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Glow {
     pub on: bool,
@@ -301,40 +256,30 @@ pub struct Glow {
 }
 
 impl Glow {
-    /// The glow's authored light: unchanged by any load, switch or temperature.
     pub fn light_lumens(&self) -> f64 {
         if self.on { self.lumens } else { 0. }
     }
-    /// The heat the glow adds to the device: none, unless a validated radiation input is bound.
     pub fn heat_w(&self) -> f64 {
         0.
     }
-    /// Binding the glow's light as a radiation input to the device is not a validated transfer
-    /// of this method.
     pub fn bind_radiation(&self) -> Result<(), Error> {
         Err(Error::IncompatibleState)
     }
 }
 
-/// A change at a time in a run.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
-    /// The lamp load's resistance (Ω).
     Load(f64),
-    /// The switch opened (`false`) or closed (`true`).
     Switch(bool),
 }
 
-/// What a run does: the frames it is advanced by, the events, and its end.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Protocol {
     pub frame_ns: u64,
     pub end_ns: u64,
-    /// In time order, each at a whole frame.
     pub events: Vec<(u64, Event)>,
 }
 
-/// A run's admitted resources.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quota {
     pub unknowns: usize,
@@ -352,7 +297,6 @@ impl Default for Quota {
     }
 }
 
-/// Why a run ended before its protocol did. The evidence up to that time is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
     Cancelled {
@@ -361,13 +305,11 @@ pub enum Stop {
     Quota {
         at_ns: u64,
     },
-    /// The device passed its rated limit: outside the method's validity.
     OutOfRange {
         at_ns: u64,
     },
 }
 
-/// The energy accounts of a run (J).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Balance {
     pub electrical_in_j: f64,
@@ -375,28 +317,22 @@ pub struct Balance {
     pub heat_mapped_j: f64,
     pub heat_stored_j: f64,
     pub heat_lost_j: f64,
-    /// The reference's mapped heat over the same time.
     pub reference_heat_j: f64,
 }
 
 impl Balance {
-    /// Electrical energy in less stored electrical energy less mapped heat.
     pub fn electrical_residual_j(&self) -> f64 {
         self.electrical_in_j - self.electrical_stored_j - self.heat_mapped_j
     }
-    /// Mapped heat less stored heat less heat lost.
     pub fn thermal_residual_j(&self) -> f64 {
         self.heat_mapped_j - self.heat_stored_j - self.heat_lost_j
     }
-    /// Electrical energy in less everything stored and lost.
     pub fn total_residual_j(&self) -> f64 {
         self.electrical_in_j - self.electrical_stored_j - self.heat_stored_j - self.heat_lost_j
     }
-    /// The method's balance tolerance for this run.
     pub fn tolerance_j(&self) -> f64 {
         0.002 * self.electrical_in_j.abs() + 1e-3
     }
-    /// Whether all three balances and the mapped heat hold within the method's bounds.
     pub fn holds(&self) -> bool {
         let t = self.tolerance_j();
         [
@@ -411,7 +347,6 @@ impl Balance {
     }
 }
 
-/// One instant of a run.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {
     pub time_ns: u64,
@@ -423,7 +358,6 @@ pub struct Sample {
     pub lost_w: f64,
 }
 
-/// A run's evidence.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub groups: usize,
@@ -432,50 +366,36 @@ pub struct Run {
     pub steps: u64,
     pub reached_ns: u64,
     pub balance: Balance,
-    /// The largest |T − T_reference| over every frame (K).
     pub max_error_k: f64,
-    /// The largest excess over ambient (K), for the relative bound.
     pub max_excess_k: f64,
-    /// A sample at the start, at every event (before and after) and at every whole second.
     pub samples: Vec<Sample>,
-    /// The checkpoint's replay fingerprint at the end.
     pub fingerprint: u64,
     pub checkpoint_bytes: usize,
     pub stopped: Option<Stop>,
 }
 
 impl Run {
-    /// Whether every frame's temperature is within the method's bound of the reference.
     pub fn within_reference(&self) -> bool {
         self.max_error_k.is_finite() && self.max_error_k <= 0.01 + 0.001 * self.max_excess_k
     }
-    /// The last sample at or before `ns`.
     pub fn at(&self, ns: u64) -> Option<&Sample> {
         self.samples.iter().rev().find(|s| s.time_ns <= ns)
     }
 }
 
-/// D15a.5's computed reduction of the linear device: between events, the timer voltage and the
-/// device's excess are exact sums of exponentials. One piece holds from its start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reduction {
-    /// Timer voltage: `c + d·E`, with `E = exp(−s/τe)`.
     c: f64,
     d: f64,
     tau_e: f64,
     tau_th: f64,
-    /// Heat (W): `a0 + a1·E + a2·E²`.
     a: [f64; 3],
-    /// Supply power (W): `e0 + e1·E`.
     e: [f64; 2],
-    /// Particular excess (K) of each heat term, and the start excess.
     p: [f64; 3],
     excess0: f64,
 }
 
 impl Reduction {
-    /// The piece of `device` from a stored timer voltage and excess (the state map from the
-    /// group: the timer capacitor's and the capacity's storage), with the switch and load given.
     pub fn new(
         device: &Device,
         closed: bool,
@@ -537,41 +457,34 @@ impl Reduction {
     fn decay(&self, s: f64) -> f64 {
         (-s / self.tau_e).exp()
     }
-    /// Timer voltage `s` seconds into the piece.
     pub fn timer_volts(&self, s: f64) -> f64 {
         self.c + self.d * self.decay(s)
     }
-    /// The device's excess over ambient `s` seconds into the piece.
     pub fn excess_k(&self, s: f64) -> f64 {
         let e = self.decay(s);
         let forced = self.p[0] + self.p[1] * e + self.p[2] * e * e;
         let start = self.p.iter().sum::<f64>();
         forced + (self.excess0 - start) * (-s / self.tau_th).exp()
     }
-    /// The heat the device's losses deliver `s` seconds into the piece (W).
     pub fn heat_w(&self, s: f64) -> f64 {
         let e = self.decay(s);
         self.a[0] + self.a[1] * e + self.a[2] * e * e
     }
-    /// The heat delivered over the first `s` seconds of the piece (J).
     pub fn heat_j(&self, s: f64) -> f64 {
         let t = self.tau_e;
         self.a[0] * s
             + self.a[1] * t * -(-s / t).exp_m1()
             + self.a[2] * 0.5 * t * -(-2. * s / t).exp_m1()
     }
-    /// The supply's energy over the first `s` seconds of the piece (J).
     pub fn supply_j(&self, s: f64) -> f64 {
         let t = self.tau_e;
         self.e[0] * s + self.e[1] * t * -(-s / t).exp_m1()
     }
-    /// The state map back to the group: the timer capacitor's and the capacity's storage.
     pub fn storage(&self, s: f64) -> (f64, f64) {
         (self.timer_volts(s), self.excess_k(s))
     }
 }
 
-/// The device's present switch and load, which the reference and a rebuilt group need.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Setting {
     closed: bool,
@@ -607,9 +520,6 @@ fn observe(
     })
 }
 
-/// Runs `device` through `protocol` as one M6 group, beside its reference, within `quota`.
-/// A cancellation, an exhausted quota or the rated limit ends the run early with the evidence
-/// gathered so far; an invalid device or protocol is refused before anything runs.
 pub fn run(
     device: &Device,
     protocol: &Protocol,
@@ -741,7 +651,6 @@ pub fn run(
     })
 }
 
-/// The bench's protocol: 20 s at the authored 24 Ω lamp, then 20 s at 12 Ω, in 20 ms frames.
 pub fn load_step() -> Protocol {
     Protocol {
         frame_ns: 20_000_000,
@@ -750,8 +659,6 @@ pub fn load_step() -> Protocol {
     }
 }
 
-/// The domain table's exhibit: the device heated from ambient at its authored load, read at
-/// `ns` against the reference.
 pub fn exhibit(ns: u64) -> Result<Vec<Reading>, Error> {
     let device = Device::default();
     let ids = Ids::at(0)?;

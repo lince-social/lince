@@ -1,8 +1,3 @@
-//! Independent straight-line reference. Rolling eliminates the contact
-//! multiplier analytically. One scalar wheel carries half the translating
-//! mass, with both wheels contributing to the common voltage drop. Integrate
-//! flux, momentum and the separate power integrals with explicit RK4. No
-//! production bridge solve, midpoint energy term or contact impulse is used.
 #[derive(Clone, Copy, Debug)]
 pub struct FreeRoll {
     pub source: f64,

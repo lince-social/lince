@@ -1,8 +1,5 @@
-//! Resolves authored Karma references to stable Store identities.
-
 use std::collections::HashSet;
 
-/// Stored link from an authored reference to its typed identity.
 pub use nucleus::karma::ConditionBinding as ReferenceBinding;
 use nucleus::{
     expr::{ASSERTION, HAS_ASSERTION, assertion_binding, binding_reading},
@@ -14,10 +11,6 @@ use sqlx::{Row, Sqlite, SqlitePool, Transaction, query, query_scalar};
 
 use crate::StoreError;
 
-/// Parses an authored condition and substitutes the stored reference identities.
-///
-/// # Errors
-/// Returns an error for unreadable source or a reference missing from a nonempty binding list.
 pub fn apply(source: &str, bindings: &[ReferenceBinding]) -> Result<Condition, ConditionError> {
     let condition = Condition::parse(source)?;
     if bindings.is_empty() {
@@ -38,10 +31,6 @@ fn invalid(message: impl Into<String>) -> StoreError {
     StoreError::Protocol(message.into())
 }
 
-/// Resolves references to typed identities while honoring prior bindings.
-///
-/// # Errors
-/// Returns an error for invalid source, ambiguous or unavailable references, or failed reads.
 pub async fn resolve(
     pool: &SqlitePool,
     source: &str,
@@ -149,10 +138,6 @@ async fn lookup_target(
     Ok(aliases.into_iter().next())
 }
 
-/// Stores the resolved bindings on the rule and its current revision in the caller's transaction.
-///
-/// # Errors
-/// Returns an error if references cannot be resolved or the bindings cannot be encoded or saved.
 pub async fn save(
     tx: &mut Transaction<'_, Sqlite>,
     rule: &str,
@@ -171,10 +156,6 @@ pub async fn save(
     Ok(())
 }
 
-/// Reads the current bindings for a rule, returning an empty list when it is absent.
-///
-/// # Errors
-/// Returns an error if the bindings query or decoding fails.
 pub async fn previous(
     tx: &mut Transaction<'_, Sqlite>,
     rule: &str,

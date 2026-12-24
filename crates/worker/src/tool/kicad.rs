@@ -1,39 +1,3 @@
-//! The reviewed `kicad-cli` invocations (Ailuros 10 Schematics, 11 Boards, 19 Manufacturing),
-//! and the bounded readers for what they produce.
-//!
-//! Four capabilities, each with the exact argument list its Record gives:
-//!
-//! | Capability | Arguments |
-//! | --- | --- |
-//! | `kicad.sch.erc` | `sch erc --format json --severity-all -o erc.json --exit-code-violations <sheet>` |
-//! | `kicad.sch.netlist` | `sch export netlist --format kicadxml -o <netlist> <sheet>` |
-//! | `kicad.pcb.drc` | `pcb drc --schematic-parity --refill-zones --exit-code-violations <board>` |
-//! | `kicad.pcb.ipc2581` | `pcb export ipc2581 --version C --units mm -o <delivery> <board>` |
-//!
-//! **Parity needs the sheet.** `--schematic-parity` compares the board against the schematic, so
-//! [`DRC`] declares `board`, `sheet` and `project` as input handles even though only `board`
-//! appears in `argv`. A parity check dispatched without the sheet would pass without comparing
-//! anything, so [`crate::closure::admit`] refuses that dispatch and names the missing member.
-//!
-//! **A violation is a finding, not a breakage.** `--exit-code-violations` makes a non-zero exit
-//! the expected signal, so [`ERC`] and [`DRC`] set [`Adapter::exit_code_violations`]; see the
-//! [module header](crate::tool) for how a non-zero exit is read.
-//!
-//! **The readers are bounded, over `quick-xml`.** Namespaces, attributes and entities are not
-//! simple to read by hand, so the scanning is `quick-xml`'s and the policy is this module's: the
-//! scanner refuses a document type declaration, a `CDATA` section, excessive depth and an
-//! oversized document before it looks at any content, and it never expands an external entity,
-//! because `quick-xml` resolves no entity the XML specification does not predefine. Those are the
-//! shapes that turn an XML reader into an attack surface. A well-formed `&amp;` in a net name now
-//! reads as the `&` it stands for; an entity nothing defines is refused by name rather than
-//! expanded to nothing.
-//!
-//! **The field-level readback is not here.** [`read_ipc2581_root`] checks only that a delivery is
-//! a well-formed, correctly namespaced revision C document inside these limits. Comparing its
-//! layers, nets, pads and drill data against the design is
-//! `lince_ecad::fabrication_review::readback_ipc2581`'s work, in the crate that owns the board
-//! model; this crate depends on no other `lince-*` crate and must not start.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use quick_xml::errors::{Error as XmlError, IllFormedError};
@@ -44,11 +8,6 @@ use quick_xml::{Reader as XmlReader, XmlVersion};
 use crate::limits::{Limits, Requirement};
 use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, supported, text};
 
-/// What `kicad-cli` opens besides its inputs and the dynamic loader
-/// ([`LOADER`](crate::tool::LOADER)): its own share tree, the system library tables, and the fonts
-/// and schemas its graphics stack reads even with no display. Read **and execute**, and nothing
-/// else is reachable; a path this host does not have is simply not granted. Under-declaring here
-/// shows up as `kicad-cli` failing to start, which is the safe direction.
 const RUNTIME: &[&str] = &[
     "/usr/share/kicad",
     "/etc/kicad",
@@ -58,9 +17,6 @@ const RUNTIME: &[&str] = &[
     "/usr/share/mime",
 ];
 
-/// KiCad's own terms. Running it imposes nothing on an original board design: the output of a
-/// GPL tool is the designer's. Bundling it, or taking its code, are separate decisions, and the
-/// official library exception is separate again.
 const RIGHTS: Rights = Rights {
     licence: "GPL-3.0-or-later",
     redistribute: Redistribute::NotBundled,
@@ -71,9 +27,6 @@ const RIGHTS: Rights = Rights {
             local footprint collections, symbols and third-party 3D assets need individual review",
 };
 
-/// KiCad 10 also loads the board engine when opening a schematic project,
-/// and the schematic engine when checking board parity. Grant these exact
-/// sibling modules and their dependencies, never the installation directory.
 pub fn engines(adapter: &Adapter) -> &'static [&'static str] {
     match adapter.id {
         "kicad.sch.netlist" | "kicad.sch.erc" => &["_eeschema.kiface", "_pcbnew.kiface"],
@@ -83,16 +36,12 @@ pub fn engines(adapter: &Adapter) -> &'static [&'static str] {
     }
 }
 
-/// The primary engine of this invocation.
 pub fn engine(adapter: &Adapter) -> Option<&'static str> {
     engines(adapter).first().copied()
 }
 
-/// The versions this adapter was reviewed against. KiCad 10.0 is the project source format the
-/// trail selected.
 const REVIEWED: &[&str] = &["10.0", "10.0.0", "10.0.1", "10.0.3"];
 
-/// What a reader may take in. A document past any of these is refused unread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadLimits {
     pub max_bytes: usize,
@@ -119,7 +68,6 @@ impl Default for ReadLimits {
 mod erc;
 pub use erc::read_erc;
 
-/// Request a separate, bounded electrical report, including every severity.
 pub const ERC: Adapter = Adapter {
     id: "kicad.sch.erc",
     program: "kicad-cli",
@@ -157,7 +105,6 @@ pub const ERC: Adapter = Adapter {
     note: "electrical findings are read from the declared JSON report",
 };
 
-/// `kicad-cli sch export netlist --format kicadxml -o <netlist> <sheet>`.
 pub const NETLIST: Adapter = Adapter {
     id: "kicad.sch.netlist",
     program: "kicad-cli",
@@ -193,20 +140,6 @@ pub const NETLIST: Adapter = Adapter {
     note: "",
 };
 
-/// `kicad-cli pcb drc --schematic-parity --refill-zones --exit-code-violations <board>`.
-///
-/// The declared `drc.rpt` **is** the text report `kicad-cli` writes to standard output. The shim
-/// captures that stream to a file in the tool's own working directory, the launcher reads it back
-/// bounded by [`MAX_CAPTURE`](crate::launcher::MAX_CAPTURE), and
-/// [`interpret`](crate::tool::interpret) writes it under this name
-/// ([`Adapter::from_stdout`](crate::tool::Adapter::from_stdout)) before validating it. So the
-/// verdict genuinely arrives now, and three things stay true:
-///
-/// - a capture past the cap is **reported as truncated**, never silently cut, and a truncated
-///   capture is refused as a report rather than parsed: [`read_drc`] would otherwise read a cut
-///   report with no trailer, and a report with no trailer must never read as a clean board;
-/// - without a readable report a non-zero exit stays a failure, and nothing is adopted;
-/// - with one, the violations travel as diagnostics and the report itself is adopted by hash.
 pub const DRC: Adapter = Adapter {
     id: "kicad.pcb.drc",
     program: "kicad-cli",
@@ -242,10 +175,6 @@ pub const DRC: Adapter = Adapter {
            rather than read as a clean board",
 };
 
-/// `kicad-cli pcb export ipc2581 --version C --units mm -o <delivery> <board>`.
-///
-/// `--version` and `--units` are closed sets, not fixed words: a shop profile selects them, and a
-/// closed set is how a selection travels without a caller string reaching `argv`.
 pub const IPC2581: Adapter = Adapter {
     id: "kicad.pcb.ipc2581",
     program: "kicad-cli",
@@ -290,11 +219,8 @@ pub const IPC2581: Adapter = Adapter {
     note: "the field-level readback against the design is lince_ecad's work, not this adapter's",
 };
 
-/// The namespace an IPC-2581 document must declare.
 pub const IPC2581_NAMESPACE: &str = "http://webstds.ipc.org/2581";
 
-/// A delivery is a whole board's fabrication data, so it is read under the adapter's own output
-/// ceiling rather than the readers' default.
 pub const DELIVERY_LIMITS: ReadLimits = ReadLimits {
     max_bytes: 64 * 1024 * 1024,
     max_depth: 64,
@@ -383,15 +309,12 @@ fn diagnose_ipc2581(_name: &str, bytes: &[u8]) -> Vec<String> {
     }
 }
 
-/// The connected groups a `kicadxml` netlist names, keyed by net name, each member a
-/// `(reference, pin)` pair.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Netlist {
     pub nets: BTreeMap<String, BTreeSet<(String, String)>>,
 }
 
 impl Netlist {
-    /// Every component terminal in every net.
     pub fn terminals(&self) -> usize {
         self.nets.values().map(BTreeSet::len).sum()
     }
@@ -401,48 +324,25 @@ impl Netlist {
     }
 }
 
-/// What a `pcb drc` text report says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DrcReport {
-    /// One line per violation, as the report wrote it.
     pub violations: Vec<String>,
-    /// The report's own `** Found N … **` counts, by what was counted.
     pub found: BTreeMap<String, usize>,
 }
 
 impl DrcReport {
-    /// Whether the report found nothing at all.
     pub fn clean(&self) -> bool {
         self.violations.is_empty() && self.found.values().all(|count| *count == 0)
     }
 }
 
-/// The root element of an XML document, as far as this crate reads one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Root {
-    /// The element name without its prefix.
     pub local: String,
-    /// The namespace the prefix (or the default `xmlns`) resolves to.
     pub namespace: String,
-    /// Its `revision` attribute, when it carries one.
     pub revision: Option<String>,
 }
 
-/// Reads the three nets and seven terminals of a `kicadxml` netlist.
-///
-/// A bounded pull over `quick-xml`. It refuses, before any content:
-///
-/// - a document past `max_bytes`, or one that is not UTF-8;
-/// - a document type declaration or a `CDATA` section (`<!…`);
-/// - an entity reference (`&…;`) the XML specification does not predefine, in text or in an
-///   attribute value, named in the refusal;
-/// - a close tag that does not match the element it closes;
-/// - nesting past `max_depth`;
-/// - more than `max_nets` nets or `max_nodes` nodes.
-///
-/// Character references and the five predefined entities resolve, so an escaped net name reads.
-///
-/// It expects the `kicadxml` shape: a root `export`, nets inside `nets`, nodes inside a `net`.
 pub fn read_kicadxml(bytes: &[u8], limits: ReadLimits) -> Result<Netlist, String> {
     let mut netlist = Netlist::default();
     let mut current: Option<String> = None;
@@ -496,8 +396,6 @@ pub fn read_kicadxml(bytes: &[u8], limits: ReadLimits) -> Result<Netlist, String
     Ok(netlist)
 }
 
-/// Reads a `pcb drc` text report. Requires the report's own header and `** End of Report **`
-/// trailer, so a truncated capture is a malformed output rather than a clean board.
 pub fn read_drc(bytes: &[u8], limits: ReadLimits) -> Result<DrcReport, String> {
     if bytes.len() > limits.max_bytes {
         return Err(format!(
@@ -540,8 +438,6 @@ pub fn read_drc(bytes: &[u8], limits: ReadLimits) -> Result<DrcReport, String> {
     Ok(report)
 }
 
-/// Reads only the root element of an XML document: its local name, the namespace its prefix
-/// resolves to and its `revision` attribute. Every refusal of [`read_kicadxml`] applies here too.
 pub fn read_ipc2581_root(bytes: &[u8], limits: ReadLimits) -> Result<Root, String> {
     let mut root: Option<Root> = None;
     scan(bytes, limits, &mut |event: Event<'_>| {
@@ -573,7 +469,6 @@ pub fn read_ipc2581_root(bytes: &[u8], limits: ReadLimits) -> Result<Root, Strin
     root.ok_or_else(|| "the document has no element".to_string())
 }
 
-/// The attributes of the element being opened, already unescaped.
 type Attributes<'a> = &'a [(String, String)];
 
 fn attribute(attributes: Attributes<'_>, name: &str) -> Option<String> {
@@ -583,13 +478,11 @@ fn attribute(attributes: Attributes<'_>, name: &str) -> Option<String> {
         .map(|(_, value)| value.clone())
 }
 
-/// What the scanner reports.
 enum Event<'a> {
     Open {
         name: &'a str,
         parent: Option<&'a str>,
         attributes: Attributes<'a>,
-        /// 1 for the root element.
         depth: usize,
     },
     Close {
@@ -597,9 +490,6 @@ enum Event<'a> {
     },
 }
 
-/// The bounded scanner both readers share, driven by `quick-xml`. Every refusal happens before
-/// `visit` sees the element that carries it, and a mismatched close is an error rather than
-/// silence (`check_end_names`).
 fn scan(
     bytes: &[u8],
     limits: ReadLimits,
@@ -683,8 +573,6 @@ fn scan(
     Ok(())
 }
 
-/// The element name exactly as written, prefix included: [`read_ipc2581_root`] needs the prefix to
-/// find the `xmlns` declaration that binds it.
 fn element<'s>(start: &'s BytesStart<'_>) -> Result<&'s str, String> {
     let name = start.name().0;
     if name.is_empty() {
@@ -693,8 +581,6 @@ fn element<'s>(start: &'s BytesStart<'_>) -> Result<&'s str, String> {
     Ok(name)
 }
 
-/// `name="value"` pairs, unescaped. A reference the five XML predefines do not define is refused
-/// by name rather than expanded to nothing.
 fn attributes_of(start: &BytesStart<'_>, at: usize) -> Result<Vec<(String, String)>, String> {
     let mut pairs = Vec::new();
     for attribute in start.attributes() {
@@ -709,8 +595,6 @@ fn attributes_of(start: &BytesStart<'_>, at: usize) -> Result<Vec<(String, Strin
     Ok(pairs)
 }
 
-/// One reference in text. A silently empty expansion would read as missing data, so an entity
-/// nothing defines is an error that names it.
 fn resolve(reference: &BytesRef<'_>, at: usize) -> Result<String, String> {
     if let Some(character) = reference
         .resolve_char_ref()
@@ -724,7 +608,6 @@ fn resolve(reference: &BytesRef<'_>, at: usize) -> Result<String, String> {
         .ok_or_else(|| format!("an unknown entity reference &{name}; is refused at byte {at}"))
 }
 
-/// A `quick-xml` failure in this reader's own words, keeping the wording each refusal already had.
 fn refusal(error: XmlError, at: usize) -> String {
     match error {
         XmlError::Escape(EscapeError::UnrecognizedEntity(_, name)) => {

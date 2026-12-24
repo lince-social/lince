@@ -1,9 +1,3 @@
-//! Backend actions the boards send that are not field writes — assertions, threads, a Stop — and
-//! their receipts. Each goes out as Content's generic `Request::Action` (`World::action`), its
-//! action a small JSON object the Program translates into the engine's action
-//! ([`Action::json`]), and its answer is read from Content's tracked receipts (`World::receipt`).
-//! The outbox also keeps what it sent, for tests and diagnostics.
-
 use lince_content::bus::{MutationId, RecordId};
 use lince_content::store::ReceiptState;
 use lince_content::world::World;
@@ -11,12 +5,8 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::sync::Arc;
 
-/// An action on the backend.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    /// Asserts on `record` (`Mutation::Assertion`): a concept by name, or the exact concept when
-    /// `pinned` names it; an optional target (a Record's slug or id) or address; an exact amount
-    /// and a unit. The same concept and target again changes that assertion (E34).
     Assert {
         record: RecordId,
         concept: Arc<str>,
@@ -26,35 +16,24 @@ pub enum Action {
         amount: Option<Arc<str>>,
         unit: Option<Arc<str>>,
     },
-    /// Retracts one assertion of `record` (`Mutation::RetractAssertion`).
     Retract {
         record: RecordId,
         assertion: RecordId,
     },
-    /// Sets the quantity of `concept`'s assertion on `record` to `position`, adding the
-    /// assertion when missing (`Mutation::NumberAssertion`, A36).
     Number {
         record: RecordId,
         concept: Arc<str>,
         position: u32,
     },
-    /// A thread attached to `record` (`Action::CreateThread`, T26).
     CreateThread { record: RecordId, title: Arc<str> },
-    /// A finished message in `thread` (`Action::CreateMessage`, T37).
     CreateMessage { thread: RecordId, body: Arc<str> },
-    /// Asks the assistant writing in `thread` to stop (`FioteRequest::Stop`, T76).
     Stop { thread: RecordId },
-    /// A private Lingua named `name` (`Command::CreateVocabulary`, O24), owned by the Organ
-    /// chosen ("Organ (create or adopt into)"); `None`: this Cell's Organ.
     CreateLingua {
         name: Arc<str>,
         organ: Option<RecordId>,
     },
-    /// A concept in `lingua` (`Action::CreateConcept`, O39).
     CreateConcept { lingua: RecordId, name: Arc<str> },
-    /// Makes `concept` the main identity of `record` (`Action::SetIdentity`, O49).
     SetIdentity { record: RecordId, concept: RecordId },
-    /// A term of `concept` (`Command::AddTerm`, O59); `language` empty: every language.
     AddTerm {
         concept: RecordId,
         name: Arc<str>,
@@ -62,16 +41,10 @@ pub enum Action {
         preferred: bool,
         personal: bool,
     },
-    /// A new definition version of `concept` (`Command::ReviseDefinition`, O57).
     ReviseDefinition {
         concept: RecordId,
         definition: Arc<str>,
     },
-    /// A finished message in `thread` with what plain [`Action::CreateMessage`] cannot carry
-    /// (T37, T46–T66): its mentions as byte ranges of `body` and their Records (the adapter writes
-    /// them as `[text](record:uid)`, `threads::mentions::encode`), its content parts as the
-    /// backend's `MessagePart` JSON, and literal text (the body sent as a plain text part, never a
-    /// command, T65).
     PostMessage {
         thread: RecordId,
         body: Arc<str>,
@@ -79,66 +52,45 @@ pub enum Action {
         parts: Vec<Value>,
         literal: bool,
     },
-    /// Publishes `lingua` at the revision shown (`Command::Publish`, O29).
     Publish { lingua: RecordId },
-    /// Withdraws a publication (`Command::Withdraw`, O30).
     Withdraw { publication: RecordId },
-    /// Adopts a publication into the Organ chosen, `None` this Cell's (`Command::Adopt`, O31).
     Adopt {
         publication: RecordId,
         organ: Option<RecordId>,
     },
-    /// Adopts a pasted Vocabulary package into the Organ chosen, `None` this Cell's
-    /// (`Command::AdoptPackage`, O31).
     AdoptPackage {
         package: Arc<str>,
         organ: Option<RecordId>,
     },
-    /// Adds a translation package's reviewed terms (`Command::ImportTranslations`, O35).
     ImportTranslations { package: Arc<str> },
-    /// The display language, per Person when signed in (`Command::SetLanguage`, O62).
     SetLanguage { language: Arc<str> },
-    /// The terminology context (`Command::SetTerminologyContext`, O51, O63).
     SetContext { context: Arc<str> },
-    /// Uses a visible term of `concept` in this context (`Command::PreferTerm`, O63).
     PreferTerm { concept: RecordId, term: RecordId },
-    /// Uses typed wording for `concept` in this context (`Command::UseWording`, O63).
     UseWording {
         concept: RecordId,
         wording: Arc<str>,
     },
-    /// Hides or shows a shared source term in this context (`Command::HideTerm`, O63).
     HideTerm { term: RecordId, hidden: bool },
-    /// Restores `concept`'s original wording in this context (`Command::RestoreOriginal`, O63).
     RestoreOriginal { concept: RecordId },
-    /// Returns `concept` to automatic wording (`Command::ResetTerminology`, O63).
     ResetWording { concept: RecordId },
-    /// Applies a reviewed change of a feature's meaning (`Command::BindFeature`, O64).
     BindFeature {
         feature: Arc<str>,
         concept: RecordId,
         enabled: bool,
         write: bool,
     },
-    /// A distinct meaning in `lingua` from a term, its language and a definition
-    /// (`Command::CreateConcept`, O56).
     CreateMeaning {
         lingua: RecordId,
         name: Arc<str>,
         language: Arc<str>,
         definition: Arc<str>,
     },
-    /// Keeps a knowledge item as a reference Record (O71) in `organ` (the Organ chosen for kept
-    /// references and saved knowledge), else this Cell's Organ.
     KeepReference {
         source: Arc<str>,
         item: Arc<str>,
         organ: Option<RecordId>,
     },
-    /// A change of the knowledge sources or of saved knowledge (O66, O71), as
-    /// `ontology::KnowledgeChange::json` writes it.
     Knowledge { change: Arc<str> },
-    /// A new group from `thread`'s call window, inviting `organs` (M47); the receipt names the group.
     InviteGroup {
         thread: RecordId,
         name: Arc<str>,
@@ -146,10 +98,8 @@ pub enum Action {
     },
 }
 
-/// How the backend answered an action.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
-    /// Applied; the Record it made, if any.
     Accepted(Option<RecordId>),
     Refused(Arc<str>),
 }
@@ -159,7 +109,6 @@ fn opt(s: &Option<Arc<str>>) -> Value {
 }
 
 impl Action {
-    /// The Record the action is about (the request's `record`).
     pub fn record(&self) -> Option<RecordId> {
         match self {
             Action::Assert { record, .. }
@@ -195,8 +144,6 @@ impl Action {
         }
     }
 
-    /// The action as the Program reads it: `{"<name>": {...}}`, Records as Content's ids (the
-    /// Program maps them to uids).
     pub fn json(&self) -> String {
         let v = match self {
             Action::Assert {
@@ -323,8 +270,6 @@ impl Action {
         v.to_string()
     }
 
-    /// The typed action of a `Request::Action`'s JSON, as [`Action::json`] writes it: the
-    /// Program's adapter parses with this before mapping to the engine's actions.
     pub fn parse(s: &str) -> Option<Action> {
         let v: Value = serde_json::from_str(s).ok()?;
         let top = v.as_object()?;
@@ -491,7 +436,6 @@ impl Action {
     }
 }
 
-/// What the boards sent.
 #[derive(Default)]
 pub struct Outbox {
     sent: RefCell<Vec<(MutationId, Action)>>,
@@ -502,25 +446,20 @@ impl Outbox {
         Outbox::default()
     }
 
-    /// Sends an action as `Request::Action`; returns its id (its receipt's).
     pub fn send(&self, w: &mut World, a: Action) -> MutationId {
         let id = w.action(a.record(), &a.json());
         self.sent.borrow_mut().push((id, a));
         id
     }
 
-    /// The actions sent since the last call, in order.
     pub fn take(&self) -> Vec<(MutationId, Action)> {
         std::mem::take(&mut *self.sent.borrow_mut())
     }
 
-    /// The actions sent and not yet taken.
     pub fn pending(&self) -> Vec<(MutationId, Action)> {
         self.sent.borrow().clone()
     }
 
-    /// The answer to action `id`, if any, tracked: a computation reading it re-runs when the
-    /// answer arrives.
     pub fn outcome(&self, w: &mut World, id: MutationId) -> Option<Outcome> {
         match w.receipt(id)? {
             ReceiptState::Accepted { created, .. } => Some(Outcome::Accepted(created)),

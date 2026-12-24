@@ -1,5 +1,3 @@
-//! A physical handoff: the issuer records retirement before the recipient
-//! can attach the exact handoff. Repeating either half is idempotent.
 use super::maintenance::{self, Visit};
 use crate::{
     acceptance::campaign::{self, label, name},
@@ -26,7 +24,6 @@ pub struct Handoff {
     pub slot: String,
     pub mount: String,
     pub calibrate: bool,
-    /// One-way references used only to reject reuse of a retired enrollment.
     pub retired: BTreeSet<String>,
     pub visits: Vec<Visit>,
 }
@@ -203,8 +200,6 @@ impl Handoff {
         }
         self.keep(source)
     }
-    /// Check the recipient before retiring the issuer's access. A completed
-    /// handoff must never retire a binding acquired after the new fitting.
     pub fn needs_receipt(&self, dest: &Session) -> Result<bool, String> {
         if self.destination != dest.project().0 {
             return Err("Choose the named receiving computer.".into());

@@ -1,4 +1,3 @@
-//! Renderer-independent protocol for bounded interface checks.
 // non-lean-yet
 
 use std::time::Duration;

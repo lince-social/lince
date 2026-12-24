@@ -1,6 +1,3 @@
-//! Read a bounded, triangular FACETED_BREP in explicitly assumed millimetres.
-//! Each pair of coincident point records is welded to one existing point. The
-//! closed, consistently oriented surface and positive volume are checked afterwards.
 use super::TOL_MM;
 use std::collections::{BTreeMap, BTreeSet};
 

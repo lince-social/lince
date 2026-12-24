@@ -1,5 +1,3 @@
-//! A temporary local caller. This path has no Cell operation, journal
-//! handler, saved form, simulation callback or power to grant a window.
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -17,8 +15,6 @@ pub struct Window {
     pub release: Box<dyn Fn()>,
 }
 impl Window {
-    /// Bind the panel to a particular activation. A later registration must never retarget
-    /// a request already associated with a different controller.
     pub fn register(self, w: &mut World) -> Rc<Self> {
         let link = Rc::new(self);
         w.set_ext(link.clone());
@@ -44,8 +40,6 @@ impl Window {
     }
 }
 
-/// Hand a local delegate the particular live window that the operator
-/// chose. A retained delegate cannot follow a later replacement window.
 pub struct Delegate(Rc<Window>);
 impl Delegate {
     pub fn current(w: &mut World) -> Result<Self, String> {

@@ -1,5 +1,3 @@
-//! Read-only history for one remote Transfer reference.
-
 use super::Reference;
 use crate::ProteinError;
 use serde_json::{Value, from_str, json};

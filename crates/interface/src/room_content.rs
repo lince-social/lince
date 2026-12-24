@@ -1,25 +1,3 @@
-//! The "Content inside the room" section of the edit panel's Workspaces tab: Workspace stage
-//! 024's exhibit in the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! The room is stage 023's (`lince_stage::stage::spatial::navigate::room`); its mounted content
-//! is `navigate::reach::panels`: a small clock with a control on the dividing wall, facing the
-//! first room, and a large screen on the second room's north wall, behind the dividing wall. The
-//! walker is the Stage's native Walk (`navigate::Navigator`), its keys passing through the
-//! content router (`navigate::reach::Contents`) first.
-//!
-//! "Press the panel's control" presses at the device point of the wall panel's control in the
-//! walker's view: from afar the panel is a marker and the press only names it; near, the content
-//! takes it and holds the keys. "Walk up to the wall panel" and "Walk away from the panel" walk
-//! straight towards it and back; "Type into the panel" types while the panel holds the keys (the
-//! walk keys move nothing); "Leave the panel" presses Escape. "Carry a partition in front of the
-//! panel" and "Take the partition away" hide and show it. The "Content budget" line counts each
-//! panel's frame callbacks and the ones withheld (D07.9).
-//!
-//! Each step runs in a thread of its own on simulated frames; its report replaces the status.
-//! Nothing is saved.
-//!
-//! The section is hosted by the edit panel through `lince_component_hosts::RoomContentPage`.
-
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
@@ -55,14 +33,10 @@ const BUDGET_READY: &str = "Frames: no room open yet.";
 const BUSY: &str = "Still running: wait for this step to finish.";
 const NO_THREAD: &str = "The step could not start.";
 const WORKING: &str = "Working…";
-/// What "Type into the panel" types.
 const TYPED: &str = "Lince";
 
-/// One navigation frame at 60 Hz, ns.
 const FRAME_NS: u64 = 16_666_667;
-/// The most frames a walk takes.
 const MOST_FRAMES: usize = 600;
-/// Frames the walk keys are held while the panel has the keys, and frames a partition stands.
 const HELD_FRAMES: usize = 30;
 
 fn bit(cmd: u32) -> u16 {
@@ -81,15 +55,12 @@ enum Step {
     Unscreen,
 }
 
-/// The room, its walker and its content.
 pub(crate) struct Exhibit {
     room: Room,
-    /// The room with the partition standing.
     screened: Room,
     partition: bool,
     nav: Navigator,
     contents: Contents,
-    /// The navigation clock, ns.
     t: u64,
 }
 
@@ -114,8 +85,6 @@ impl Exhibit {
         e
     }
 
-    /// One frame: the walk keys through the content router to the walker, then the content's
-    /// frame in the walker's view. Returns whether the camera moved.
     fn frame(&mut self, held: u16) -> bool {
         self.t = self.t.saturating_add(FRAME_NS);
         let raw = CameraInput {
@@ -135,7 +104,6 @@ impl Exhibit {
         moved
     }
 
-    /// Metres from the walker's eye to panel `id`.
     fn metres_to(&self, id: u64) -> f64 {
         self.contents.panel(id).map_or(f64::INFINITY, |p| {
             (self.nav.camera().pos - p.centre()).length()
@@ -164,7 +132,6 @@ impl Exhibit {
         }
     }
 
-    /// Who has the keys, what each panel is, and what was typed.
     pub(crate) fn readout(&self) -> String {
         format!(
             "Keys: {} · Wall panel: {} · North panel: {} · typed \"{}\" · control used {} times",
@@ -176,7 +143,6 @@ impl Exhibit {
         )
     }
 
-    /// Each panel's frame callbacks and the frames they were withheld.
     pub(crate) fn budget(&self) -> String {
         let line = |id: u64, name: &str| {
             let w = self.contents.work(id).unwrap_or_default();
@@ -237,7 +203,6 @@ impl Exhibit {
         }
     }
 
-    /// Walks with `held` until `done` holds of the distance to the wall panel, in units.
     fn walk_until(&mut self, held: u16, done: impl Fn(f64) -> bool) -> Result<usize, String> {
         let mut frames = 0usize;
         while !done(self.metres_to(WALL_PANEL) * 100.0) {
@@ -311,7 +276,6 @@ impl Exhibit {
         }
     }
 
-    /// Frames with the partition standing (or not), and the wall panel's frames over them.
     fn screen(&mut self, on: bool) -> String {
         self.partition = on;
         let before = self.contents.work(WALL_PANEL).unwrap_or_default();
@@ -336,7 +300,6 @@ impl Exhibit {
     }
 }
 
-/// What the section keeps across its builds.
 struct Kept {
     status: Signal<Arc<str>>,
     readout: Signal<Arc<str>>,
@@ -346,7 +309,6 @@ struct Kept {
     busy: Arc<AtomicBool>,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab.
 pub fn install(w: &mut World) {
     let root = w.rt.root();
     let (status, readout, budget, shown) = w.within(root, |w| {
@@ -370,7 +332,6 @@ pub fn install(w: &mut World) {
     ))));
 }
 
-/// Collapsed, one button; open, the steps and the three lines.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -413,7 +374,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
-/// Starts a step in a thread of its own; its report, the readout and the budget come back.
 fn run(w: &mut World, kept: &Kept, step: Step) {
     if kept.busy.swap(true, Ordering::AcqRel) {
         w.set(kept.status, Arc::from(BUSY));
@@ -445,7 +405,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     }
 }
 
-/// Runs a step and says what it did, with the readout and the budget after it.
 fn perform(exhibit: &Mutex<Option<Exhibit>>, step: Step) -> (String, String, String) {
     let mut guard = exhibit.lock().unwrap_or_else(PoisonError::into_inner);
     if step == Step::Open {
@@ -469,7 +428,6 @@ fn perform(exhibit: &Mutex<Option<Exhibit>>, step: Step) -> (String, String, Str
 mod tests {
     use super::*;
 
-    /// The section's sequence, as the case clicks it: each step says what it did.
     #[test]
     fn the_sequence_presses_from_afar_approaches_uses_types_hides_and_walks_away() {
         let e = Mutex::new(None);

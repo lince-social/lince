@@ -91,10 +91,6 @@ fn run() -> Result<(), String> {
     }
 }
 
-/// Mints the durable uid of every Record, Frequency and Rule that has none, through
-/// [`lingua::ensure_uids`]. A uid depends on the whole source, so a file is minted once and
-/// then carries its identity: a later edit never moves a uid that is already written. Without
-/// `--write` this reports what is missing and changes nothing.
 fn mint_target(target: &Path, write: bool) -> Result<(), String> {
     let paths = if target.is_dir() {
         lingua::lingua_paths(target).map_err(|error| error.to_string())?

@@ -1,5 +1,3 @@
-//! Connection-local replay receipts and pending proposal previews.
-
 use std::{
     collections::BTreeMap,
     sync::{Arc, Weak},

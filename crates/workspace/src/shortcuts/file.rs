@@ -1,12 +1,3 @@
-//! The interface configuration file as the components show it (parity SK78–SK80): `interface.lingua`
-//! holds the bindings, Mod and the window layout; the Program watches it, reads it again when it
-//! changes elsewhere, and keeps the last accepted settings when it does not read.
-//!
-//! [`Interface`] is a World extension the Program feeds: the file's status, the accepted
-//! revision and the active window layout ([`super::layout::Values`]). The bindings themselves
-//! stay in `Model::bindings`. What the user asks of the file — read it now, save the window
-//! layout — goes to the Program through [`Host`].
-
 use super::layout::Values;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -19,30 +10,21 @@ use std::sync::Arc;
 
 pub const TITLE: &str = "Interface configuration";
 pub const READ_NOW: &str = "Read configuration now";
-/// What the status says of a file that vanished.
 pub const MISSING: &str =
     "The selected interface configuration is missing. Last accepted settings remain active.";
 
-/// Where the file stands (SK80).
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub enum Status {
-    /// No file is watched: a run without a data directory, or before the Program said.
     #[default]
     NotSelected,
-    /// A read is running.
     Reading,
-    /// The file is read and watched.
     Watched,
-    /// There is no file yet; its folder is watched and Save creates it.
     NotSaved,
-    /// The file does not read: the last accepted settings stay, with the reason.
     Kept(Arc<str>),
-    /// The file was read, but changes made elsewhere are not noticed: the reason.
     Unwatched(Arc<str>),
 }
 
 impl Status {
-    /// The status line.
     pub fn line(&self) -> String {
         match self {
             Status::NotSelected => "Interface preferences apply to this session; no configuration file is selected.".into(),
@@ -55,21 +37,14 @@ impl Status {
     }
 }
 
-/// The Program's side of the file.
 pub trait Host {
-    /// Read the file again now, whatever the watcher saw.
     fn read_now(&self, w: &mut World);
-    /// Write the window layout into the file, keeping its other fields; the Program then sets
-    /// [`Interface::layout`] and says "Saved." or why not in a notice.
     fn save_layout(&self, w: &mut World, values: Values);
 }
 
-/// The file's state for the components, a World extension ([`Interface::of`]).
 pub struct Interface {
     pub status: Signal<Status>,
-    /// 1 at start, one more each time new contents are accepted (SK80).
     pub revision: Signal<u64>,
-    /// The active window layout: the accepted file's, or the defaults.
     pub layout: Signal<Values>,
     host: RefCell<Option<Rc<dyn Host>>>,
 }
@@ -83,8 +58,6 @@ impl std::fmt::Debug for Interface {
 }
 
 impl Interface {
-    /// The program's one; made at the first call, in a scope of its own under the root, so its
-    /// signals outlive every item's rows.
     pub fn of(w: &mut World) -> Rc<Interface> {
         if let Some(i) = w.ext::<Interface>() {
             return i;
@@ -111,7 +84,6 @@ impl Interface {
         self.host.borrow().clone()
     }
 
-    /// Asks the Program to read the file now; `false` without a Program behind the components.
     pub fn read_now(&self, w: &mut World) -> bool {
         let Some(host) = self.host() else {
             return false;
@@ -120,7 +92,6 @@ impl Interface {
         true
     }
 
-    /// Asks the Program to save the window layout; `false` without a Program behind the components.
     pub fn save_layout(&self, w: &mut World, values: Values) -> bool {
         let Some(host) = self.host() else {
             return false;
@@ -130,8 +101,6 @@ impl Interface {
     }
 }
 
-/// "Interface configuration" under `page`: the status line, the accepted revision and "Read
-/// configuration now" (SK80).
 pub fn section(w: &mut World, page: NodeIdx) {
     let file = Interface::of(w);
     look::label(w, page, BODY, INK, TITLE);

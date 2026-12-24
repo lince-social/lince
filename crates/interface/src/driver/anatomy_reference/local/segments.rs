@@ -1,9 +1,3 @@
-//! Import one already registered, labeled arm segmentation. UTF-8 JSON, version 1.
-//! Each points array is a sample of one segmented surface in its own joint's
-//! rest frame. There are no file references, private annotations or scripts.
-//! The source, edition and attribution come from the separate credit field.
-//! Only the fitted capsules and provenance are retained. This is lossy.
-
 pub(super) mod bodyparts;
 
 use super::{Vec3, anatomy, fixture};
@@ -47,8 +41,6 @@ fn id(text: &str) -> bool {
     line(text) && !text.starts_with('[') && !text.contains(char::is_whitespace)
 }
 
-/// An axial capsule spanning the extrema of the registered points, enclosing
-/// their transverse section. The regional capsule encloses every fitted shape.
 fn fit(
     points: &[[f32; 3]],
     unit: f32,

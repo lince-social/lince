@@ -1,4 +1,3 @@
-//! Common synthetic inputs for the in-process checks and the installed Cell worker.
 use super::*;
 
 pub(super) fn observation(at: u64, cloud: &[[f64; 3]]) -> Operation {

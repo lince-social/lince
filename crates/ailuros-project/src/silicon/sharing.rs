@@ -1,6 +1,3 @@
-//! A process index travels as a list of expected hashes, even when the
-//! recipient cannot receive all of the files. Propagate restrictions by
-//! hash as well as by dependency so a rename or conversion cannot lift one.
 use super::{process::Process, *};
 use crate::{logic::INVENTORY, session::sha256_hex};
 use lince_ailuros_package::Inventory;
@@ -9,8 +6,6 @@ use std::collections::VecDeque;
 pub const RELEASE: &str = "release/silicon/";
 #[derive(Default)]
 pub struct Restrictions {
-    /// Member -> dependency or reason. Include absent, expected assets so
-    /// that their descendants are not orphaned in a shared package.
     pub paths: BTreeMap<String, String>,
     digests: BTreeMap<String, String>,
     pub operations: BTreeSet<String>,
@@ -117,8 +112,6 @@ impl Restrictions {
     }
 }
 
-/// Invoked for every new release member, including non-silicon deliveries
-/// that may have been given a process payload under another name.
 pub(crate) fn allow(s: &Session, path: &str, data: &[u8], inputs: &[String]) -> Result<(), String> {
     if !path.starts_with(crate::release::DIRECTORY) {
         return Ok(());

@@ -1,20 +1,3 @@
-//! Life's runs (`lince_life::runs`, Content's C-122) on the adapter's runs (`super::super::runs`,
-//! P-76): Karma's Simulation and its readings.
-//!
-//! A Simulation is the engine's `PreviewKarmaProposal`, awaited inside the run's own task: the
-//! Simulation service copies the Cell's data, steps the copy and yields after every step, so the
-//! adapter's Stop (the task aborted) ends the work at its next await and its temporary copy goes
-//! with it. Its report comes back as Life's typed [`SimReport`], with names resolved here (a
-//! Record's head, a rule's name, else the id), so the component holds no list of Records to name them.
-//! While it runs, the service reports each step ([`step_progress`]): the evaluations done of the
-//! run's limit and the simulated day reached, which the Simulation panel shows as its bar and text.
-//!
-//! A reading is `PreviewKarmaReading`, evaluated at once and again whenever the Cell's data
-//! changes, for as long as the run is under way: each new value is the run's partial result. It
-//! waits for a change first and only then for its turn ([`hold`]): three changes are followed at
-//! once and one more each second, so a change after a quiet moment shows at once and a stream of
-//! changes costs one evaluation a second. Nothing runs while the data rests.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -33,30 +16,19 @@ use serde_json::{Value as J, json};
 use super::super::runs::{PROGRESS_EVERY, Run, RunCtx, Work};
 use crate::bus::{Progress, Reply};
 
-/// A reading follows the Cell's changes at most this often, once its burst is spent (K48).
 const READING_EVERY: Duration = Duration::from_secs(1);
-/// How many changes a reading follows at once after a quiet moment. One is not enough: a change
-/// that matters is seldom the only data event — a write is often two, and an earlier write's
-/// event may still be on its way when the hint opens — and whatever came first would make the
-/// change itself wait out the second (LF-28).
 const READING_BURST: u32 = 3;
 
-/// How long a change seen at `now` waits before the reading is evaluated again. `due` is when
-/// the changes followed so far would have been due at one a second (`None`: none followed yet —
-/// the evaluation a reading starts with is its hint opening and does not count); a change may
-/// come up to [`READING_BURST`] − 1 seconds ahead of that.
 pub(super) fn hold(due: Option<Instant>, now: Instant) -> Duration {
     let ahead = READING_EVERY * (READING_BURST - 1);
     due.and_then(|due| due.checked_sub(ahead))
         .map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
 
-/// When the next change is due at one a second, after one was followed at `now`.
 pub(super) fn due_after(due: Option<Instant>, now: Instant) -> Instant {
     due.map_or(now, |due| due.max(now)) + READING_EVERY
 }
 
-/// Life's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(
     spec: &str,
     record: Option<&str>,
@@ -74,8 +46,6 @@ pub fn run(
     })
 }
 
-/// The backend's request of a Simulation: each proposed rule by its uid, the form's limits, the
-/// copied checks and limits; checked as the backend checks it (K89).
 pub fn simulation(r: &SimRequest, uid: &dyn Fn(u64) -> Option<String>) -> Result<Request, String> {
     let text = |s: &Arc<str>| RuleFieldInput::Text {
         source: s.to_string(),
@@ -139,11 +109,9 @@ pub fn simulation(r: &SimRequest, uid: &dyn Fn(u64) -> Option<String>) -> Result
     Ok(request)
 }
 
-/// A Simulation ready to run.
 struct Simulate(Request);
 
 impl Run for Simulate {
-    /// A preview: at most four run at once.
     fn preview(&self) -> bool {
         true
     }
@@ -165,10 +133,6 @@ impl Run for Simulate {
     }
 }
 
-/// Hears the Simulation service after each step of a run and passes on how far it got
-/// ([`sim_progress`]). A run can take millions of steps, and the adapter sends at most one
-/// progress per [`PROGRESS_EVERY`] anyway: no more than that is made here, so the other steps
-/// cost a look at the clock.
 fn step_progress(ctx: RunCtx) -> ProgressObserver {
     let last = Mutex::new(None::<Instant>);
     Arc::new(move |step: SimProgress| {
@@ -184,10 +148,6 @@ fn step_progress(ctx: RunCtx) -> ProgressObserver {
     })
 }
 
-/// A Simulation's step as the run's progress, in the unit Life's Simulation panel writes
-/// ("{done} of {total} evaluations"): the Rule evaluations done of the run's limit, with the
-/// simulated day reached as its note (the first day is day 1). No partial result: a Simulation's
-/// report exists only at its end.
 pub fn sim_progress(step: &SimProgress) -> Progress {
     const DAY_MS: u64 = 86_400_000;
     Progress {
@@ -198,8 +158,6 @@ pub fn sim_progress(step: &SimProgress) -> Progress {
     }
 }
 
-/// A reading that follows the Cell's data; on a rule, its tokens are read from the Records the
-/// rule's saved bindings give them (K49).
 struct Read(Arc<str>, Option<String>);
 
 impl Run for Read {
@@ -233,7 +191,6 @@ impl Run for Read {
     }
 }
 
-/// A reading's value now, as the Cell writes it; its refusal otherwise.
 async fn reading(engine: &engine::Engine, source: &str) -> Result<Option<Arc<str>>, Arc<str>> {
     let outcome = engine
         .act(
@@ -252,8 +209,6 @@ async fn reading(engine: &engine::Engine, source: &str) -> Result<Option<Arc<str
         .map(Arc::from))
 }
 
-/// The names the report's ids go by: every readable rule's name, and the head of each Record the
-/// report names.
 async fn names(engine: &engine::Engine, report: &Report) -> HashMap<String, String> {
     let mut out = HashMap::new();
     if let Ok(rules) = protein_rows(engine, json!({ "source": "karma_rule" })).await {
@@ -305,7 +260,6 @@ async fn protein_rows(engine: &engine::Engine, query: J) -> Result<Vec<J>, Strin
         .map_err(|e| e.to_string())
 }
 
-/// The backend's report as Life's typed reply (K91–K93), ids named by `names`.
 pub fn sim_report(report: &Report, names: &HashMap<String, String>) -> SimReport {
     use nucleus::execution::causal::CycleKind;
     use nucleus::simulation::{Stop, Witness};
@@ -481,8 +435,6 @@ mod tests {
         );
     }
 
-    /// K48, LF-28: after a quiet moment three changes are followed at once; a stream of changes
-    /// is followed once a second; a quiet moment gives the burst back.
     #[test]
     fn a_reading_follows_three_changes_at_once_and_then_one_a_second() {
         let t0 = Instant::now() + Duration::from_secs(10);
@@ -511,7 +463,6 @@ mod tests {
         assert!(hold(due, now) > ms(900));
     }
 
-    /// A step of the Simulation service reads on the panel as evaluations and a simulated day.
     #[test]
     fn a_simulations_step_is_evaluations_of_the_limit_and_the_day_reached() {
         const DAY_MS: u64 = 86_400_000;

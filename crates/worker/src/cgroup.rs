@@ -1,12 +1,3 @@
-//! cgroup v2 limits for one worker: a leaf cgroup made for it, with `memory.max` (no swap, the
-//! whole group ended on an out-of-memory kill), `cpu.max` and `pids.max`; its counters; its kill.
-//!
-//! **Where leaves go.** A cgroup with processes of its own cannot share its controllers with
-//! children, so a worker's leaf goes beside this program's cgroup, in its parent, when that
-//! parent hands out the controllers and this user may write it (a systemd user session usually
-//! does); or under the folder `LINCE_WORKER_CGROUP` names. Otherwise the limits are reported
-//! missing, and the launcher falls back to the process's resource limits.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,13 +5,10 @@ use std::time::{Duration, Instant};
 
 use crate::limits::{Hold, Limits, MIB};
 
-/// The cgroup v2 mount.
 const ROOT: &str = "/sys/fs/cgroup";
 
-/// A folder under which workers' leaves are made, instead of beside this program's cgroup.
 pub const BASE_VARIABLE: &str = "LINCE_WORKER_CGROUP";
 
-/// Where workers' leaves are made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Base {
     dir: PathBuf,
@@ -28,7 +16,6 @@ pub struct Base {
 }
 
 impl Base {
-    /// `dir`, when it hands out the memory or pids controller to its children.
     pub fn at(dir: impl Into<PathBuf>) -> Result<Base, String> {
         let dir = dir.into();
         let text = fs::read_to_string(dir.join("cgroup.subtree_control"))
@@ -43,7 +30,6 @@ impl Base {
         Ok(Base { dir, controllers })
     }
 
-    /// `LINCE_WORKER_CGROUP`, else the parent of this program's cgroup.
     pub fn discover() -> Result<Base, String> {
         if let Some(dir) = std::env::var_os(BASE_VARIABLE) {
             return Base::at(PathBuf::from(dir));
@@ -60,13 +46,11 @@ impl Base {
         &self.dir
     }
 
-    /// The controllers it hands out: `memory`, `cpu`, `pids`…
     pub fn controllers(&self) -> &[String] {
         &self.controllers
     }
 }
 
-/// This process's cgroup v2 folder.
 pub fn own_cgroup() -> Result<PathBuf, String> {
     let text =
         fs::read_to_string("/proc/self/cgroup").map_err(|e| format!("/proc/self/cgroup: {e}"))?;
@@ -77,7 +61,6 @@ pub fn own_cgroup() -> Result<PathBuf, String> {
     Ok(Path::new(ROOT).join(path.trim().trim_start_matches('/')))
 }
 
-/// What a leaf held when it was made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Applied {
     pub memory: Hold,
@@ -86,7 +69,6 @@ pub struct Applied {
 }
 
 impl Applied {
-    /// Nothing held, for `why`.
     pub fn missing(why: &str) -> Applied {
         Applied {
             memory: Hold::Missing(why.to_string()),
@@ -96,25 +78,19 @@ impl Applied {
     }
 }
 
-/// A leaf's counters.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counters {
-    /// Out-of-memory kills in the leaf (`memory.events`).
     pub oom_kills: u64,
-    /// Forks refused at `pids.max` (`pids.events`).
     pub process_limit_hits: u64,
-    /// The most memory it held (`memory.peak`, Linux 5.19 and later).
     pub memory_peak: Option<u64>,
 }
 
-/// A worker's own cgroup.
 #[derive(Debug)]
 pub struct Leaf {
     dir: PathBuf,
 }
 
 impl Leaf {
-    /// Makes `name` under `base` with `limits`; each limit it could not write is reported missing.
     pub fn create(base: &Base, name: &str, limits: &Limits) -> io::Result<(Leaf, Applied)> {
         let dir = base.dir.join(name);
         fs::create_dir(&dir)?;
@@ -165,12 +141,10 @@ impl Leaf {
         fs::read_to_string(self.dir.join(file)).ok()
     }
 
-    /// Moves process `pid` into the leaf.
     pub fn adopt(&self, pid: u32) -> io::Result<()> {
         self.write("cgroup.procs", &pid.to_string())
     }
 
-    /// Whether process `pid` is in the leaf.
     pub fn holds(&self, pid: u32) -> bool {
         self.read("cgroup.procs")
             .is_some_and(|text| text.lines().any(|l| l.trim() == pid.to_string()))
@@ -186,14 +160,11 @@ impl Leaf {
         }
     }
 
-    /// Whether any process is still in the leaf.
     pub fn populated(&self) -> bool {
         self.read("cgroup.events")
             .is_some_and(|text| keyed(&text, "populated") > 0)
     }
 
-    /// Ends every process in the leaf (`cgroup.kill`, Linux 5.14 and later; else each one by
-    /// SIGKILL).
     pub fn kill(&self) -> io::Result<()> {
         if self.write("cgroup.kill", "1").is_ok() {
             return Ok(());
@@ -207,7 +178,6 @@ impl Leaf {
         Ok(())
     }
 
-    /// Removes the leaf once it is empty, waiting up to `within` for its processes to go.
     pub fn remove(self, within: Duration) -> io::Result<()> {
         let until = Instant::now() + within;
         while self.populated() && Instant::now() < until {
@@ -217,7 +187,6 @@ impl Leaf {
     }
 }
 
-/// The value of `key` in a cgroup's `key value` lines; 0 when absent.
 fn keyed(text: &str, key: &str) -> u64 {
     text.lines()
         .find_map(|line| {

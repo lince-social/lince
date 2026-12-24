@@ -1,9 +1,6 @@
-//! Field metadata in the order shown by Record property pickers.
-
 use super::Protein;
 use serde::{Deserialize, Serialize};
 
-/// Metadata for a Record property shown in the property picker.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Field {
     pub key: &'static str,
@@ -30,7 +27,6 @@ impl Field {
     }
 }
 
-/// Record properties in the order used by the property picker.
 pub const FIELDS: &[Field] = &[
     Field::editable("head", "Title", "text"),
     Field::editable("body", "Description", "text"),
@@ -51,12 +47,10 @@ pub const FIELDS: &[Field] = &[
     Field::read_only("updated_at", "Updated", "timestamp"),
 ];
 
-/// Returns the property picker catalogue in display order.
 pub fn fields() -> Vec<Field> {
     FIELDS.to_vec()
 }
 
-/// Returns the requested catalogue properties and the mandatory kind.
 pub fn selected(protein: &Protein) -> Vec<Field> {
     FIELDS
         .iter()
@@ -65,7 +59,6 @@ pub fn selected(protein: &Protein) -> Vec<Field> {
         .collect()
 }
 
-/// Returns whether the query selects a property.
 pub fn requests(query: &Protein, key: &str) -> bool {
     query
         .fields

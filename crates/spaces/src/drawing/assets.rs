@@ -127,7 +127,6 @@ impl Registry {
             );
         });
     }
-    /// "Choose description…" in `row`; the open descriptions to choose from in `parent`.
     pub(super) fn destinations(
         self: &Rc<Self>,
         w: &mut World,

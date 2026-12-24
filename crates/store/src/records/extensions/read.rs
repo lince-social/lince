@@ -6,7 +6,6 @@ use sqlx::{Executor, QueryBuilder, Row, Sqlite, SqlitePool, sqlite::SqliteRow};
 use super::protocol;
 use crate::StoreError;
 
-/// Reads one stored extension, including on a deleted Record. Invalid JSON is omitted.
 pub async fn get_extension(
     pool: &SqlitePool,
     record_uid: &str,
@@ -22,7 +21,6 @@ pub async fn get_extension(
     )
 }
 
-/// Reads an extension for selected Records, including deleted Records.
 pub async fn get_extensions(
     pool: &SqlitePool,
     records: &[&str],
@@ -43,7 +41,6 @@ pub async fn get_extensions(
     Ok(map_extensions(rows))
 }
 
-/// Reads an extension across all live Records.
 pub async fn all_extensions<'e>(
     executor: impl Executor<'e, Database = Sqlite>,
     namespace: &str,
@@ -77,7 +74,6 @@ fn map_extension(row: SqliteRow) -> Option<(String, Value)> {
         .map(|value| (uid, value))
 }
 
-/// Reads an extension for selected live Records in bounded batches.
 pub async fn extensions_for_records(
     pool: &SqlitePool,
     namespace: &str,

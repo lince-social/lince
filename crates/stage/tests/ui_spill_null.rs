@@ -1,8 +1,3 @@
-//! The Stage's ring to Content when it fills (render's round 11, main's ask after Content's C-118):
-//! what does not fit waits in the Stage's spill, retried at each turn, and the Stage does not sleep
-//! longer than 1 ms while it holds one, so the rest reaches Content even when nothing else wakes
-//! the Stage.
-
 use lince_stage::harness::{NullStageConfig, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;

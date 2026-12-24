@@ -1,5 +1,3 @@
-//! A CPU-rendered map for an ordinary image slot. A world overview is available
-//! immediately. Encoding and vector tile decoding belong on the image worker.
 use crate::{
     Camera, Coordinate, Tile,
     diagnostics::{Counters, Work},

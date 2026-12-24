@@ -1,21 +1,16 @@
-//! Executes one bounded interface check against a renderer-independent backend.
-
 use std::time::{Duration, Instant};
 
 use super::{
     Backend, Cancellation, Dispatch, Event, Limits, Metrics, Outcome, Report, Route, Step,
 };
 
-/// Runs interface checks using the cancellation signal active at construction.
 #[derive(Debug)]
 pub struct Runner {
-    /// Time and poll budgets for each step.
     pub limits: Limits,
     cancellation: Cancellation,
 }
 
 impl Runner {
-    /// Creates a runner with the supplied budgets.
     pub fn new(limits: Limits) -> Self {
         Self {
             limits,
@@ -23,12 +18,10 @@ impl Runner {
         }
     }
 
-    /// Returns a handle that can stop this runner.
     pub fn cancellation(&self) -> Cancellation {
         self.cancellation.clone()
     }
 
-    /// Stops this runner and the other work sharing its signal.
     pub fn cancel(&self) {
         self.cancellation.cancel();
     }
@@ -45,7 +38,6 @@ impl Runner {
         }
     }
 
-    /// Executes one step and collects its outcome, events, and backend diagnostics.
     pub fn run<B: Backend>(
         &mut self,
         backend: &mut B,

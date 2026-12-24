@@ -1,15 +1,3 @@
-//! The cut (C9.3–C9.4): which chunks of the octree to draw for a budget, by projected size.
-//!
-//! Greedy refinement from the root: the chunk whose `error` projects largest is replaced by its
-//! visible children, until every chunk projects within the tolerance or the next refinement would
-//! exceed the budget. Every tier's cut is a prefix of the same sequence of refinements (each stops
-//! at its own budget), so one run gives every tier's splat count and predicted fragments — what
-//! `predict(tier)` needs (C9.3) — and the cut for the tier asked for. A chunk is refined only when
-//! its visible children are resident; the missing ones are returned for upload.
-//!
-//! `pred_fragments` sums `area_unit · (focal / distance)²` over the cut (C9.3), at the device
-//! resolution of tier 0; the governor multiplies by `(s · over_scale)²` for a tier's `over` pass.
-
 use super::format::SplatCloud;
 use crate::camera::{Camera, Frustum, OrthoCamera};
 use crate::cull::TIERS;
@@ -17,29 +5,20 @@ use crate::math::{DVec3, Vec3};
 use crate::world::Pose;
 use std::collections::BinaryHeap;
 
-/// Default drawn-splat budget in motion on the reference machine (C9.4: 150,000–200,000).
 pub const DEFAULT_BUDGET: u32 = 200_000;
-/// Splat budget factor of each tier (C9.3 `SPATIAL_TIERS`).
 pub const TIER_BUDGET_FACTOR: [f32; TIERS] = [1.00, 0.80, 0.60, 0.45, 0.30];
-/// Turn of the camera that starts a new sort (`02e` §11.2: 2°).
 pub const RESORT_ANGLE: f32 = 2.0 * std::f32::consts::PI / 180.0;
-/// Move of the camera, as a fraction of its distance to the cloud, that starts a new sort (5 %).
 pub const RESORT_MOVE: f32 = 0.05;
 
-/// Splats and predicted fragments of one tier's cut.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TierSplats {
     pub splats: u32,
-    /// Quad area in device pixels at tier 0's resolution, plus one fragment per splat.
     pub fragments: f32,
 }
 
-/// The projection a cut is made for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CutView {
-    /// A spatial view: `height_px` rows at tier 0, device pixels.
     Perspective { camera: Camera, height_px: f32 },
-    /// The flat view's image (C9.5): straight down at `px_per_unit`.
     Ortho {
         camera: OrthoCamera,
         px_per_unit: f32,
@@ -66,16 +45,12 @@ impl CutView {
 pub struct CutParams {
     pub view: CutView,
     pub budgets: [u32; TIERS],
-    /// The tier whose cut is returned.
     pub tier: usize,
-    /// Refine while a chunk's error projects larger than this many pixels.
     pub tolerance_px: f32,
-    /// Largest quad half-extent the shader draws, pixels (bounds a chunk's fragments).
     pub max_radius_px: f32,
 }
 
 impl CutParams {
-    /// Budgets of every tier from a base budget.
     pub fn new(camera: Camera, height_px: f32, base_budget: u32, tier: usize) -> CutParams {
         let budgets = TIER_BUDGET_FACTOR.map(|f| (base_budget as f32 * f) as u32);
         CutParams {
@@ -87,7 +62,6 @@ impl CutParams {
         }
     }
 
-    /// A flat-view cut: one budget, no tiers.
     pub fn flat(camera: OrthoCamera, px_per_unit: f32, budget: u32) -> CutParams {
         CutParams {
             view: CutView::Ortho {
@@ -102,18 +76,13 @@ impl CutParams {
     }
 }
 
-/// A cut.
 #[derive(Clone, Debug, Default)]
 pub struct Cut {
-    /// Chunks to draw.
     pub chunks: Vec<u32>,
     pub n: u32,
     pub pred_fragments: f32,
     pub per_tier: [TierSplats; TIERS],
-    /// Chunks whose upload would let the cut refine further, most wanted first.
     pub missing: Vec<u32>,
-    /// Splat-weighted median view depth of the cut: the distance the sort trigger compares
-    /// moves with.
     pub depth_ref: f32,
 }
 
@@ -122,7 +91,6 @@ struct Frame {
     radius: f32,
 }
 
-/// The chunk's sphere relative to the camera.
 fn place(cloud: &SplatCloud, pose: &Pose, cam_pos: DVec3, scale: f32, i: u32) -> Frame {
     let c = cloud.chunk(i);
     let centre = pose.apply(c.centre());
@@ -135,7 +103,6 @@ fn place(cloud: &SplatCloud, pose: &Pose, cam_pos: DVec3, scale: f32, i: u32) ->
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Item(u32, u32);
 
-/// Chooses the cut for `params.tier` and counts every tier.
 pub fn cut(
     cloud: &SplatCloud,
     pose: &Pose,
@@ -298,8 +265,6 @@ pub fn cut(
     out
 }
 
-/// When a new cut and sort are due (`02e` §11.2): the camera turned more than 2° or moved more
-/// than 5 % of its distance to what it sees since the last one started.
 #[derive(Clone, Debug, Default)]
 pub struct SortTrigger {
     last: Option<(DVec3, Vec3, f32)>,
@@ -317,13 +282,10 @@ impl SortTrigger {
         }
     }
 
-    /// A cut and sort started for `cam`; `dist` is the previous cut's `depth_ref` (or the distance
-    /// to the cloud).
     pub fn started(&mut self, cam: &Camera, dist: f32) {
         self.last = Some((cam.pos, cam.forward(), dist));
     }
 
-    /// Forces the next check to report due (the cloud, its pose or residency changed).
     pub fn invalidate(&mut self) {
         self.last = None;
     }

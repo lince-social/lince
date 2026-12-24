@@ -1,4 +1,3 @@
-//! The catalogue indexes are shared by views and rebuilt when a reply changes a row.
 use serde_json::Value;
 use std::{
     ops::Deref,

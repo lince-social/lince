@@ -1,68 +1,3 @@
-//! The Laboratory's own panel ("Performance & Behavior"): an ordinary element, the store's
-//! "Laboratory", opened by the
-//! Information page's "Laboratory" button too ("open-laboratory").
-//!
-//! - **Its data**: the run in flight — which selection, the case it is at, the failures so far
-//!   (read from the `drive` process's lines as it writes them) — the last report, and the
-//!   resource table ([`super::resources`]).
-//! - **Its view state** ([`Lab`], one for the program, kept under the root): the status, the lines
-//!   under it, the stress run's frame budget and Sand limit, whether the resources show, their
-//!   sort and their page.
-//! - **Its rows**: the heading and "Remove"; then, in the shelf (a scrolling box of a fixed
-//!   height whose lines wrap at the panel's width, so the status line and the page always keep
-//!   their place), the selections ("Run all", "Interface checks",
-//!   "Protein checks", "Edit checks", "Input checks", "Lifecycle checks", "Components",
-//!   "Assistant check", "Stress"), "Test real Fiote conversation" and "Cancel conversation test"
-//!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
-//!   not a case),
-//!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Block of clay",
-//!   "Cell garden", "Protein study", "Rigged arm" and "Movement clip" (the shelf), "Sand resources"
-//!   with "Sort resources" and "Next Sands", "Workers" with "Greedy worker" and "Endless guest"
-//!   (stage 058a: two of fixture B53's jobs as bounded workers, [`super::workers`], each stopped
-//!   at its limit with its reason beside a frame meter); "Events bench" and "Wire the counter to
-//!   itself" ([`super::events`]); "Resting stone" (stage 032, [`super::stone`]); "Cave overhang"
-//!   (stage 033, [`super::cave`]); "Parts catalogue" (stage 113, [`super::parts`]) and "Update a
-//!   library part" (stage 114, [`super::part_update`]); "Editable import" (stage 076,
-//!   [`super::editable_import`]); "Scope bench" (stage 117, [`super::scope`]); "Fault bench"
-//!   (stage 118, [`super::fault`]); "Trail effect", "Face references", "Building exchange",
-//!   "Named nets", "Small circuit" and "Fidelity handoff" (stages 056, 060, 065, 066, 071 and
-//!   074, [`super::trail_effect`] and its neighbours); "Molecule structure" (stage 049,
-//!   [`super::molecule`]); "Enter and return" (stage 044, [`super::scale_entry`]); "Trial as an
-//!   object" (stage 048, [`super::object_trial`]); "What recomputed" (stage 012a,
-//!   [`super::recompute`]); "Bake a doorway room" (stage 031, [`super::doorway_bake`]); "Place
-//!   three model copies" and its selections (stage 030, [`super::model_copies`]);
-//!   "Anatomy reference" (stage 040, [`super::anatomy_reference`]);
-//!   "Character detail" (stage 042, [`super::character_detail`]); "Physical prototype" (stage
-//!   115) and "Typed ports" (stage 014: the native connection editor over fixture B42); "Circuit
-//!   experiment" (stage 119, [`super::experiment`]); "Delay preview" (stage 105, [`super::delay`])
-//!   and "Site issue" (stage 108, `crate::operations::civic`) and "Two sources" (stage 109,
-//!   `crate::operations::federation`); "Possess Bracket assembly 1" and
-//!   its controls (stage 047, [`super::possess`]); "Furnish a room" (stage 041,
-//!   [`super::furnish_room`]), "Generate a scene" (stage 092, [`super::scene_candidate`]) and
-//!   "Model once" (stage 097, [`super::observed_layer`]); "Mounted panel" (stage 025,
-//!   [`super::mounted_panel`]), "Camera feeds" (stage 094, [`super::camera_feeds`]) and "Inspect a
-//!   frame" (stage 095, [`super::frame_inspection`]); "Quantities" (stage 030a: counts by
-//!   definition and mesh-measured quantities); "Show in scene" with its slider and controls (stage
-//!   105a, [`super::scenario_scene`]); the observation tour's controls (stage 111,
-//!   [`super::tour`]); "Two devices" (stage 088, `crate::hosted_visit`); "Exact takeoff" (stage
-//!   063: the quantities measured exactly by the kernel, kept by revision); "Board routing" (stage
-//!   067: B43's DRIVE routed through a via from its schematic); "Draft work" (stage 106: draft
-//!   Needs and tasks derived from that takeoff by a work recipe); "Walk the supplied character"
-//!   (stage 035, [`super::character_walk`]); "Joint loads" (stage 179, [`super::joint_loads`]);
-//!   "Circuit heat" (stage 162, [`super::circuit_heat`]); "Attached garment" (stage 177,
-//!   [`super::garment`]); under the shelf, the status line; the lines, scrolling.
-//! - **Its handlers**: a selection starts `lince-interface drive` as a process of its own at the base
-//!   priority, on a temporary data directory and Cell (`super::suite`), one run at a time; "Stop"
-//!   writes the run's stop file, which ends the case in flight and starts no other; "Export
-//!   results" writes the session's reports and the resource table as JSON.
-//! - **Its bindings to the outside**: "open-laboratory" (heard in `insight`); the Showoff
-//!   workspace ([`super::showoff`]); a finished run is said in a line too (`World::notices`).
-//!
-//! What it does not have: a "Behavior" run of tests in place (the interface's checks are the
-//! cases); a "Load Park report" (no responsiveness report is written); a "Return" (the panel is an
-//! element among the others, removed like any); a component gallery with "Previous" and "Next"
-//! (the `components` case places every kind in its own process).
-
 mod ac_sweep;
 mod adaptation;
 mod area_field;
@@ -128,20 +63,15 @@ use super::resources::{self, Snapshot, Sort};
 use super::workers::{self, Showcase};
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "laboratory.panel";
-/// The workspace setting that says the Laboratory has seen it (it has no default elements).
 pub const SEEDED: &str = "laboratory.seeded";
 pub const SIZE: [f32; 2] = [640.0, 720.0];
-/// The shelf's height, logical px: seven lines of controls; the status line and the page take
-/// the rest of the panel.
 const SHELF_HEIGHT: f32 = 252.0;
 pub const TITLE: &str = "Laboratory";
 pub const HEADING: &str = "Performance & Behavior";
 pub const STATUS: &str = "Laboratory status";
 pub const REMOVE: &str = "Remove this Castle from the workspace";
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
@@ -150,7 +80,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Laboratory on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -168,18 +97,13 @@ const IDLE: &str = "Nothing is running";
 const STOPPING: &str = "Stopping: the case in progress ends, no other starts";
 const ALREADY_OPEN: &str = "The Laboratory is already open in this workspace.";
 
-/// The stress run's two frame budgets (ms) and two Sand limits, as the old panel offered them.
 const BUDGETS: [u32; 2] = [20, 40];
 const LIMITS: [u32; 2] = [8_192, 32_768];
 
-/// Whether a run started from the panel is in progress (one at a time, whichever panel asked).
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
-/// Whether a worker started from the Workers page is running (one at a time).
 static WORKING: AtomicBool = AtomicBool::new(false);
 const WORKER_BUSY: &str = "A worker is running: wait for it to stop at its limit";
-/// How often the frame meter's helper thread asks the Content thread for a turn while a worker
-/// runs, and how often the meter's line is shown again.
 const METER_TICK: Duration = Duration::from_millis(16);
 const METER_SHOWN: Duration = Duration::from_millis(250);
 
@@ -199,7 +123,6 @@ pub fn starting_settings(_kind: &str) -> Vec<(Text, Value)> {
     Vec::new()
 }
 
-/// What a button runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Selection {
     All,
@@ -209,14 +132,11 @@ pub enum Selection {
     Input,
     Lifecycle,
     Components,
-    /// The assistant's request form driven by its controls (`cases/fiote-request.case`; the old
-    /// Laboratory's "Test real Fiote conversation").
     Fiote,
     Stress,
 }
 
 impl Selection {
-    /// The button's label.
     pub fn label(self) -> &'static str {
         match self {
             Selection::All => "Run all",
@@ -231,7 +151,6 @@ impl Selection {
         }
     }
 
-    /// What the status line calls the run.
     pub fn title(self) -> &'static str {
         match self {
             Selection::All => "All checks",
@@ -239,7 +158,6 @@ impl Selection {
         }
     }
 
-    /// The suite's selections it runs (`drive --suite`); `None`: a case written for the run.
     pub fn suite(self) -> Option<&'static str> {
         match self {
             Selection::All => Some("all,lifecycle,components,resources"),
@@ -267,24 +185,19 @@ const SELECTIONS: [Selection; 9] = [
     Selection::Stress,
 ];
 
-/// The stress case for a frame budget (ms) and a limit of Sands: the bundled one with the panel's
-/// two values.
 pub fn stress_case(budget_ms: u32, limit: u32) -> String {
     format!(
         "# The Laboratory's stress run: Squares added until a whole redraw takes longer than the budget.\ncase stress_squares\ntags stress\ntimeout 60\n\nwait rest\nstress \"Square\" budget {budget_ms} limit {limit}\n"
     )
 }
 
-/// A line the `drive` process writes while it runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Progress {
-    /// "lince-interface: case 2 of 6: edit_panel_usable_bounds".
     Case {
         index: u32,
         total: u32,
         name: String,
     },
-    /// "lince-interface: NAME failed: FILE:LINE: REASON".
     Failed { name: String, reason: String },
 }
 
@@ -308,7 +221,6 @@ impl Progress {
     }
 }
 
-/// What the run in flight has said so far.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Seen {
     index: u32,
@@ -331,7 +243,6 @@ impl Seen {
         }
     }
 
-    /// The case it is at, in words, then the failures (the first three in full).
     fn lines(&self) -> Vec<Arc<str>> {
         let mut out: Vec<Arc<str>> = Vec::new();
         if self.total > 0 {
@@ -348,9 +259,6 @@ impl Seen {
     }
 }
 
-/// A report in the panel's words: the status line, and the lines under it — the failures with
-/// their file, line, reason and requirements (the first three), what a stress step measured, and
-/// where the run's directories were kept.
 pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<String>) {
     let count = |key: &str| {
         report
@@ -465,7 +373,6 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
     (status, lines)
 }
 
-/// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Geist,
@@ -516,9 +423,6 @@ enum Page {
     Workers,
 }
 
-/// The Workers page's frame meter: how late the Content thread took its turns while a worker ran
-/// (a turn asked for every [`METER_TICK`]). It stays level when the worker's limits keep it off
-/// the interface's threads.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Meter {
     ticks: u64,
@@ -542,7 +446,6 @@ impl Meter {
     }
 }
 
-/// The Laboratory's state: one for the program, whichever workspace shows a panel.
 pub struct Lab {
     status: Signal<Arc<str>>,
     lines: Signal<Arc<[Arc<str>]>>,
@@ -552,41 +455,25 @@ pub struct Lab {
     sort: Signal<Sort>,
     from: Signal<usize>,
     table: Signal<Arc<Snapshot>>,
-    /// The panels shown, by item.
     items: RefCell<Vec<ItemId>>,
-    /// The run in flight, counted: a line of an earlier run changes nothing.
     run: Cell<u64>,
     seen: RefCell<Seen>,
-    /// The file whose appearance stops the run in flight.
     stop: RefCell<Option<PathBuf>>,
-    /// Every report of this session, for "Export results".
     reports: RefCell<Vec<serde_json::Value>>,
-    /// The greeting through the user's own assistant that is under way ([`GREETING`]).
     greeting: Cell<Option<MutationId>>,
-    /// The Workers page's lines: the frame meter, then the last worker's report.
     workers: Signal<Arc<[Arc<str>]>>,
-    /// The last worker's report, in lines.
     worker_lines: RefCell<Vec<Arc<str>>>,
-    /// The worker run in flight, counted.
     worker_run: Cell<u64>,
     meter: RefCell<Meter>,
 }
 
-/// The run of one greeting through the user's own assistant, in the user's Cell (the old
-/// Laboratory's "Test real Fiote conversation"; answered by `adapter::insight`'s
-/// `laboratory_run` with a [`Greeting`]). Unlike the selections it is not a case: a case's Cell
-/// holds no Fiote and no connection.
 pub const GREETING: &str = "laboratory fiote greeting";
 
-/// The backend's report of that greeting (`cell::fiote::laboratory::Report`) as JSON: `outcome`
-/// ("passed", "failed", "cancelled"), `stage`, `detail`, `provider`, `model`, `reasoning`,
-/// `tools_enabled`, `elapsed_ms`, `reply`, `persisted`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Greeting(pub serde_json::Value);
 
 const GREETING_NOTE: &str = "“Test real Fiote conversation” sends one greeting through your chosen AI connection, in this Cell. Model tools are disabled for the test thread. The conversation is retained.";
 
-/// The status and the lines a greeting's report reads as.
 pub fn greeting_lines(report: &serde_json::Value) -> (String, Vec<Arc<str>>) {
     let text = |key: &str| report[key].as_str().unwrap_or("");
     let status = format!(
@@ -632,8 +519,6 @@ pub fn greeting_lines(report: &serde_json::Value) -> (String, Vec<Arc<str>>) {
     (status, lines)
 }
 
-/// "Test real Fiote conversation": one greeting at a time; the report shows as the panel's
-/// status and lines and is kept for "Export results".
 fn greet(w: &mut World, lab: &Rc<Lab>, item: ItemId) {
     if lab.greeting.get().is_some() {
         return;
@@ -678,7 +563,6 @@ fn greet(w: &mut World, lab: &Rc<Lab>, item: ItemId) {
     });
 }
 
-/// "Cancel conversation test": the greeting under way is stopped.
 fn stop_greeting(w: &mut World, lab: &Lab) {
     if let Some(id) = lab.greeting.get() {
         w.stop(id);
@@ -693,7 +577,6 @@ impl std::fmt::Debug for Lab {
     }
 }
 
-/// The Laboratory's state, made under the root at its first use.
 fn lab(w: &mut World) -> Rc<Lab> {
     if let Some(lab) = w.ext::<Lab>() {
         return lab;
@@ -729,7 +612,6 @@ fn say(w: &mut World, lab: &Lab, text: &str) {
     w.set(lab.status, Arc::from(text));
 }
 
-/// "open-laboratory": the panel placed at the centre of the view, unless one is shown.
 pub fn open(w: &mut World) {
     let lab = lab(w);
     if !lab.items.borrow().is_empty() {
@@ -742,7 +624,6 @@ pub fn open(w: &mut World) {
     }
 }
 
-/// Declares item `item` as a Laboratory panel; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -772,8 +653,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: a panel among them is no longer shown. A run in flight goes on, and says its
-/// result in a line.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(lab) = w.ext::<Lab>() {
         let closed = {
@@ -788,7 +667,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// Starts `selection` as a process of its own, unless a run is in progress.
 fn start(w: &mut World, lab: &Rc<Lab>, selection: Selection) {
     if RUNNING.swap(true, Ordering::AcqRel) {
         return say(w, lab, BUSY);
@@ -850,8 +728,6 @@ fn start(w: &mut World, lab: &Rc<Lab>, selection: Selection) {
     }
 }
 
-/// Runs `lince-interface ARGS` and waits for it, handing each line of progress to the Content thread:
-/// the last line it wrote (why it did not start, when it did not), or why it could not be run.
 fn run(args: &[OsString], poster: &Poster, serial: u64) -> Result<Option<String>, String> {
     let exe =
         std::env::current_exe().map_err(|e| format!("this program's file was not found: {e}"))?;
@@ -880,7 +756,6 @@ fn run(args: &[OsString], poster: &Poster, serial: u64) -> Result<Option<String>
         .map_err(|e| format!("the cases' process could not be waited for: {e}"))
 }
 
-/// A line of run `serial`'s progress, on the Content thread.
 fn told(w: &mut World, serial: u64, progress: Progress) {
     let Some(lab) = w.ext::<Lab>() else { return };
     if lab.run.get() != serial {
@@ -894,8 +769,6 @@ fn told(w: &mut World, serial: u64, progress: Progress) {
     w.set(lab.lines, Arc::<[Arc<str>]>::from(lines));
 }
 
-/// Run `serial` ended, on the Content thread: its report in the panel's words, kept for "Export
-/// results", and said in a line for whoever closed the panel meanwhile.
 fn finished(
     w: &mut World,
     serial: u64,
@@ -934,7 +807,6 @@ fn finished(
     w.set(lab.lines, Arc::<[Arc<str>]>::from(lines));
 }
 
-/// "Stop": the run's stop file is written; the suite ends the case in flight and starts no other.
 fn stop(w: &mut World, lab: &Lab) {
     if super::geist::stop(w) {
         return say(w, lab, "Stopping Geist…");
@@ -950,8 +822,6 @@ fn stop(w: &mut World, lab: &Lab) {
     }
 }
 
-/// "Export results": this session's reports, the stress settings and the resource table, as one
-/// JSON file in the temporary directory, written off the Content thread.
 fn export(w: &mut World, lab: &Lab) {
     let table = w.peek(lab.table).unwrap_or_default();
     let exported = json!({
@@ -981,7 +851,6 @@ fn export(w: &mut World, lab: &Lab) {
     );
 }
 
-/// The resource table read again: Content's counts now, the Stage's answers when they come.
 fn read_resources(w: &mut World, lab: &Lab) {
     let snapshot = resources::capture(w);
     let items: Vec<ItemId> = snapshot.elements.iter().map(|e| e.item).collect();
@@ -1009,9 +878,6 @@ fn read_resources(w: &mut World, lab: &Lab) {
     );
 }
 
-/// "Greedy worker" or "Endless guest": the job runs as a bounded worker started from this
-/// program, on a thread of its own; a helper thread asks the Content thread for a turn every
-/// [`METER_TICK`] meanwhile, for the frame meter. One worker at a time.
 fn start_worker(w: &mut World, lab: &Rc<Lab>, which: Showcase) {
     if WORKING.swap(true, Ordering::AcqRel) {
         return say(w, lab, WORKER_BUSY);
@@ -1054,7 +920,6 @@ fn start_worker(w: &mut World, lab: &Rc<Lab>, which: Showcase) {
     }
 }
 
-/// A turn of the frame meter, on the Content thread.
 fn ticked(w: &mut World, serial: u64, asked: Instant) {
     let Some(lab) = w.ext::<Lab>() else { return };
     if lab.worker_run.get() != serial {
@@ -1077,15 +942,12 @@ fn ticked(w: &mut World, serial: u64, asked: Instant) {
     }
 }
 
-/// The Workers page's lines: the meter, then the last report.
 fn show_workers(w: &mut World, lab: &Lab) {
     let mut lines: Vec<Arc<str>> = vec![Arc::from(lab.meter.borrow().line())];
     lines.extend(lab.worker_lines.borrow().iter().cloned());
     w.set(lab.workers, Arc::<[Arc<str>]>::from(lines));
 }
 
-/// Worker run `serial` ended, on the Content thread: its outcome in the status line, its report
-/// under the meter, kept for "Export results".
 fn worker_finished(w: &mut World, serial: u64, status: String, lines: Vec<String>) {
     let Some(lab) = w.ext::<Lab>() else { return };
     lab.reports
@@ -1099,7 +961,6 @@ fn worker_finished(w: &mut World, serial: u64, status: String, lines: Vec<String
     show_workers(w, &lab);
 }
 
-/// The builder of a Laboratory panel.
 fn builder(lab: Rc<Lab>) -> Builder {
     let bench = Rc::new(std::cell::OnceCell::new());
     let editor = Rc::new(std::cell::OnceCell::new());

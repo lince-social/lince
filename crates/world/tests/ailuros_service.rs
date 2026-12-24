@@ -1,19 +1,3 @@
-//! Ailuros 05 · replacing the left drive pod, with the power off.
-//!
-//! 05 "Describe the fasteners, latch travel, keys, contact surfaces and tools at each connection.
-//! Record insertion direction, allowable play and the ordered steps to release a part. Check the
-//! path of the tool, fingers, plug and leaving part at each step", its Evidence "Try a keyed
-//! reversal, a blocked screw and a cable caught midway through removal. Resolve each issue,
-//! repeat the swap and reopen. Confirm the untouched pod retains its identity, position and
-//! service history", and the half of "Give 19 the assembly sequence, required tools and
-//! replaceable units" that the plan holds.
-//!
-//! The base, millimetres in the assembly frame, z up: the chassis floor's top at z = 0; the left
-//! pod a 30 × 30 × 40 block centred at (0, 60), seated on the floor between two bay walls and
-//! inserted downwards; the right pod its mirror at y = −60. Screw S1 at (10, 70) holds the left
-//! pod; the PH1 driver comes down onto its head at z = 40 from z = 60. Every expected travel below is read
-//! off these numbers by hand.
-
 use lince_journal::model::{Edit as StoreEdit, ModelStore};
 use lince_scene::doc::mount::Installation;
 use lince_scene::doc::{
@@ -62,8 +46,6 @@ impl Base {
         Base::shape(vec![self.left], [0., 60., 20.], [30., 30., 40.])
     }
 
-    /// The fixed things around the left pod, with the bracket at `bracket_y` and the motor cable
-    /// across the pod's way out at z = 70 to 74.
     fn obstacles(&self, bracket_y: f64) -> Vec<Shape> {
         vec![
             Base::shape(vec![self.chassis], [0., 0., -2.5], [200., 200., 5.]),
@@ -121,8 +103,6 @@ impl Base {
         }
     }
 
-    /// A finger pressing the latch on the pod's front face (y = 45) by its 3 mm of travel: it
-    /// ends touching the face.
     fn press(&self) -> Step {
         Step {
             action: Action::ReleaseLatch,
@@ -165,8 +145,6 @@ impl Base {
     }
 }
 
-/// The base's placements in the journal: the chassis at the origin, a pod each side, each pod
-/// with its serialized unit fitted.
 fn journal(root: &std::path::Path, base: &Base) {
     let part = |name: &str| Definition {
         part: ObjectId::generate(),
@@ -215,7 +193,6 @@ fn journal(root: &std::path::Path, base: &Base) {
     store.snapshot().expect("snapshot");
 }
 
-/// Swaps the left pod's unit for `unit` at instant `at`, in the journal.
 fn swap(root: &std::path::Path, base: &Base, unit: &str, at: u64) {
     let (mut store, _) = ModelStore::open_dir(&root.join("model")).expect("the store");
     let fitted = store.document().placements[&base.left]

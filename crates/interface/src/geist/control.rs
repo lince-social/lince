@@ -1,5 +1,3 @@
-//! Project live affordances from Content. Named entity keys survive rebuilds,
-//! repeated unnamed rows are only usable for their original incarnation.
 use super::*;
 use lince_content::{held::Held, rows::Handlers};
 use lince_wire::{Mods, ValuePhase};
@@ -204,8 +202,6 @@ fn describe(w: &World, p: &Part, modal: bool) -> Value {
         "paste_types":h.paste.map(|(types,_)|types),"focused":w.focus.is_some_and(|(_,f)|f==n)})
 }
 
-/// Keep visual diagnostics out of the action guard. A focus ring or hover
-/// colour may change while reviewing a request. The geometry stays guarded.
 fn inspect(w: &World, p: &Part, modal: bool, canvas_part: Option<&String>) -> Value {
     let mut row = describe(w, p, modal);
     let i = p.node as usize;

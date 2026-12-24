@@ -1,6 +1,3 @@
-//! Named transistor models and intended connectivity for one power
-//! domain. These compact models bound a study. Each still needs measured
-//! calibration and independent process checks before a manufacturing claim.
 use super::{
     gates::{Function, Library},
     technology::{Kit, token},
@@ -17,7 +14,6 @@ pub enum Channel {
 #[serde(deny_unknown_fields)]
 pub struct Model {
     pub channel: Channel,
-    /// Magnitude, positive for either channel.
     pub threshold_v: f64,
     pub on_ohm_um: f64,
     pub gate_ff_um: f64,
@@ -178,7 +174,6 @@ impl Circuit {
 pub struct Models {
     pub reference_voltage: f64,
     pub reference_c: f64,
-    /// Local slopes of the study's calibrated delay and leakage laws.
     pub delay_per_k: f64,
     pub leakage_per_k: f64,
     pub devices: BTreeMap<String, Model>,

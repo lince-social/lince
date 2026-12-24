@@ -1,10 +1,3 @@
-//! The elements a drawn Area makes bodies (`shell/area_bodies.rs`, DS-130) through the
-//! workspace's physics switch, on a Stage with no GPU: the test plays Content (the Area's
-//! declaration), the Program (the switch, run on the Stage thread by an extension) and reads what
-//! the Stage tells Dynamics. Stage 005a's queued physics toggle: off and on again, the Showoff's
-//! pebble is still the Area's body — the switch changes the world's settings and nothing else, so
-//! it needs no look at the Area's bodies of its own.
-
 use lince_scene::Pid;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
@@ -20,13 +13,10 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
-/// The Program's calls, run on the Stage thread in its dispatch step.
 struct CallExt {
     fd: OwnedFd,
     calls: Arc<Mutex<VecDeque<Call>>>,
@@ -54,7 +44,6 @@ struct Rig {
     dynamics: DynamicsEnds,
     calls: Arc<Mutex<VecDeque<Call>>>,
     kick: OwnedFd,
-    /// The workspace, the Area's element and the pebble.
     ws: u8,
     area: ItemId,
     pebble: ItemId,
@@ -76,8 +65,6 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("the Stage ran the call")
     }
 
-    /// The Area as the Program declares the Showoff's playground (`interface::areas::def`): a
-    /// circle filling its 500 × 500 box that attracts Records 1–3 within the circle.
     fn declare_area(&mut self) {
         let area = AreaDef {
             key: 0,
@@ -116,7 +103,6 @@ impl Rig {
         self.content.txn_tx.flush();
     }
 
-    /// The workspace's physics switch, as `Job::WorkspaceDynamics` carries it.
     fn physics(&mut self, on: bool) {
         let ws = self.ws;
         self.call(move |s| {
@@ -131,12 +117,10 @@ impl Rig {
         self.call(|_| ());
     }
 
-    /// How many elements the drawn Area holds as bodies.
     fn bodies(&mut self) -> usize {
         self.call(|s| s.area_bodies().0)
     }
 
-    /// The commands the Stage sent to Dynamics since the last look.
     fn commands(&mut self) -> Vec<DynCmd> {
         let mut out = Vec::new();
         while let Some(c) = self.dynamics.cmd_rx.recv() {
@@ -146,8 +130,6 @@ impl Rig {
     }
 }
 
-/// The Showoff's playground and one pebble inside its circle (both saved elements), the view on
-/// them.
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     let fd = rustix::event::eventfd(

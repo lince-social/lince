@@ -1,17 +1,6 @@
-//! Stage 02's terminal identity, on the Record's own binding: a conflicting association is
-//! refused, a neighbour keeps its ports when a head is rebound, a port exists before a symbol,
-//! socket or pad, a reference rename preserves the binding, and a symbol deleted and drawn again
-//! with the old label requires explicit rebinding. The loads and the 0.10 A shortfall are the
-//! connector trial's (`replacement_preview` in `tests/connectors.rs`).
-//!
-//! Every number and every phrase quoted in a comment comes from
-//! `institute/trails/final/ailuros/02-interfaces.lingua`.
-
 use lince_ailuros_project::Error;
 use lince_ailuros_project::bindings::{Association, Binding, Bindings, Change, Requirement, Side};
 
-/// The version 1 binding record of 02, quoted byte for byte, down to the two-space indent, the
-/// one-line array and the trailing newline.
 const RECORD: &str = r#"{
   "schema": "lince.hardware-bindings/1",
   "occurrence": "head-test",
@@ -25,17 +14,13 @@ const RECORD: &str = r#"{
 }
 "#;
 
-/// The symbol UUID the Record's record names. Identity is this, never the label J1.
 const SYMBOL: &str = "9a510d2b-744a-40a6-aaeb-000000000002";
-/// A symbol deleted and drawn again carries a fresh UUID, whatever label is typed on it.
 const REDRAWN_SYMBOL: &str = "9a510d2b-744a-40a6-aaeb-000000000003";
 
-/// The Record's own record, parsed.
 fn record() -> Binding {
     Binding::read(RECORD.as_bytes()).expect("the Record's binding record reads")
 }
 
-/// A second occupant of the same assembly, fully bound through 09–11.
 fn neighbour() -> Binding {
     Binding {
         schema: lince_ailuros_project::bindings::SCHEMA.to_string(),
@@ -50,10 +35,6 @@ fn neighbour() -> Binding {
     }
 }
 
-/// A conflicting association for a bound pair is refused, never merged; and with a neighbour in
-/// the same assembly, rebinding the replaced head's layout leaves the neighbour's record byte for
-/// byte. The electrical side of a replacement (the three loads, the 0.10 A shortfall, the
-/// unverified total) is the connector trial's: `replacement_preview` in `tests/connectors.rs`.
 #[test]
 fn a_conflicting_binding_is_refused_and_a_neighbour_keeps_its_ports() {
     let mut set = Bindings::new();
@@ -154,8 +135,6 @@ fn a_conflicting_binding_is_refused_and_a_neighbour_keeps_its_ports() {
     );
 }
 
-/// A stable port exists before a symbol, socket or pad, and the three layout fields stay
-/// *omitted* until a PCB exists — never `null` and never `[]`.
 #[test]
 fn a_port_exists_before_a_symbol_socket_or_pad() {
     let mut set = Bindings::new();
@@ -248,8 +227,6 @@ fn a_port_exists_before_a_symbol_socket_or_pad() {
     }
 }
 
-/// Identity is the UUID, not the label: renaming J1 preserves the binding, and a symbol deleted
-/// and drawn again with the old label requires explicit rebinding.
 #[test]
 fn renaming_j1_preserves_the_binding_and_a_redrawn_symbol_does_not_inherit_it() {
     let mut set = Bindings::read_one(RECORD.as_bytes()).expect("the single-contact form reads");

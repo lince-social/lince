@@ -1,13 +1,9 @@
-//! Check the actual contents of each timed run in a fresh process, after timing
-//! and before evaluating deadlines. A slow write must still be recoverable.
-
 use std::env;
 use std::path::Path;
 use std::process::Command;
 
 use crate::model::ModelStore;
 
-/// The whole document and every acknowledged receipt in sequence order.
 pub fn model_digest(store: &ModelStore) -> blake3::Hash {
     let revision = crate::model::tree::Tree::of(store.document()).revision(store.document());
     assert_eq!(revision, store.revision());

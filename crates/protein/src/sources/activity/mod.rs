@@ -1,5 +1,3 @@
-//! Fact and timeline aggregation.
-
 mod facts;
 mod timeline;
 

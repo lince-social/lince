@@ -1,5 +1,3 @@
-//! The loop is a separate electrical sub-study. It can be used to
-//! commission the inputs before every assembly solver is attached.
 use super::super::super::studies::{Inputs, Key, export, jobs};
 use super::{Castle, Fields, Recipe, Session, revision};
 use lince_ailuros_project::coupled::replay::{self, Report};

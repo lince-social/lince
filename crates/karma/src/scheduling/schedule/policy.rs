@@ -1,5 +1,3 @@
-//! Timer constraints and policies shared by elapsed and calendar schedules.
-
 use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};

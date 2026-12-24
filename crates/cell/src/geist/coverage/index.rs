@@ -1,5 +1,3 @@
-//! Page source declarations even when the implementing owner is offline.
-//! The index describes how to resolve a call. It never grants a capability.
 use super::*;
 use serde::Deserialize;
 
@@ -16,8 +14,6 @@ struct Query {
     family: Option<String>,
     owner: Option<String>,
     member: Option<String>,
-    /// Pin the static member as well as the enclosing inventory. A stale
-    /// deep link must never silently resolve to a different declaration.
     key: Option<String>,
     deployment: Option<String>,
     inventory: Option<String>,
@@ -209,8 +205,6 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
     )
 }
 
-/// Source fields are declarations, not active grants. A unit inferred
-/// from a concrete live target is deliberately absent from this static index.
 fn contract(family: &str, member: &str, args: &Value) -> Value {
     let (direction, delivery, authority, reference) = match family {
         "desktop-events" => ("output", "event", "native input and mounted incarnation", "owner gesture"),

@@ -1,6 +1,3 @@
-//! Fit only four complete cycles. Compare the proposal on the remaining
-//! six as well as on the full trace. Both simulations start with independent
-//! state. A camera or a display is never part of this calculation.
 use super::{COMPARE_EDGES, COMPARE_TOLERANCE_NS, Cause, Circuit, Comparison, LOWER, Lamps, Level};
 use lince_ailuros_project::session::sha256_hex;
 
@@ -100,7 +97,6 @@ impl Comparison {
         Ok(result)
     }
 
-    /// Check the saved evidence arithmetically, even on a recipient without a solver.
     pub(super) fn review(&self) -> Result<(), String> {
         let valid = |trace: &[u64]| {
             trace.len() == COMPARE_EDGES

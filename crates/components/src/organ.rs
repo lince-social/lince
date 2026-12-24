@@ -1,16 +1,3 @@
-//! The Organ component library: the components saved in this
-//! Organ, Records of kind Sand whose body is a composition document (`composition::FORMAT`).
-//!
-//! The library lists them through a query of its own (the Backend answers
-//! `{"source":"record","where":[{"kind_eq":"sand"}]}` with a watch), inspects one (its document
-//! checked on a worker: name, parts, origin), deletes one (an ordinary Record deletion), saves a
-//! composition into the Organ (an allowlisted `create-record` action of kind Sand, checked here
-//! first, CC17) and asks the Program to add one to the canvas as a composition item — a separate
-//! step, as the product's. A contact's published packages are browsed through the Backend's
-//! `sand-packages` catalogue; one is shown through its manifest — what it asks for (its
-//! permissions), its licences and credits — before it can be received into this Organ (kept
-//! private), and added to the canvas from the list of the Organ's own components (C-100).
-
 use crate::composition::{self, MAX_BYTES};
 use lince_content::bus::{MutationId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
@@ -23,15 +10,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The query of the Organ's own components (bodies can be large: the field mask names three).
 pub const QUERY: &str =
     r#"{"source":"record","where":[{"kind_eq":"sand"}],"fields":["uid","head","body"]}"#;
 
-/// The catalogue of packages contacts published (the Backend's `sand-packages`): a row per
-/// package, by its row id.
 pub const PACKAGES: &str = r#"{"source":"sand-packages","organ":null,"offset":0}"#;
 
-/// The fields of a catalogue row.
 pub const PACKAGE_FIELDS: [&str; 8] = [
     "name",
     "kind",
@@ -43,38 +26,27 @@ pub const PACKAGE_FIELDS: [&str; 8] = [
     "version",
 ];
 
-/// The fields of a package's manifest besides a catalogue row's: what it asks for, its licences,
-/// its credits, its payload (the composition document).
 pub const MANIFEST_FIELDS: [&str; 5] = ["name", "permissions", "licenses", "credits", "payload"];
 
-/// One package's manifest, by its catalogue row id.
 pub fn package_query(package: u64) -> String {
     format!(r#"{{"source":"sand-package","package":{package}}}"#)
 }
 
-/// The action that receives a package into this Organ (kept private; added to the canvas as a
-/// separate step).
 pub fn receive_action(package: u64) -> String {
     format!(r#"{{"action":"sand-package","operation":"receive","package":{package}}}"#)
 }
 
 use crate::look::{INK, MUTED};
 
-/// What an Organ library item is (plain data): the subscription the Program numbered for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrganDef {
     pub sub: SubId,
 }
 
-/// What the user asked of the Program from the library.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OrganOp {
-    /// Place a composition item with this document at the camera's centre.
     Add { name: Arc<str>, body: Arc<str> },
-    /// Save the selection (these items) as a new component named `name` ("Save selection as new
-    /// component"): the Program makes its document and hands it to [`Organ::composed`].
     Save { name: Arc<str>, items: Vec<ItemId> },
-    /// Replace component `record` with the selection, under `name` ("Replace with selection").
     Replace {
         record: RecordId,
         name: Arc<str>,
@@ -82,26 +54,17 @@ pub enum OrganOp {
     },
 }
 
-/// What the library asks of another Organ, through the Program's connection to it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RemoteAsk {
-    /// Connect: the answer says whether it asks for a login (`{"login_required": bool}`).
     Connect,
     Login {
         username: String,
         password: String,
     },
-    /// A Protein on that Organ: the answer is its rows.
     Query(serde_json::Value),
-    /// A change to that Organ's components: a new one ([`create_action`]), a component's name or
-    /// document (`edit-record-text`), its deletion (`delete-record`); the Program refuses
-    /// anything else, and a change to what is not one of its components.
     Act(serde_json::Value),
 }
 
-/// The Program's connection to other Organs for the library (installed with `World::set_ext`):
-/// `ask(w, item, organ uid, what, answer)` runs `answer` with the reply (what fails is the
-/// library's status); `uid` names a Record of this Cell by its UID (an Organ contact).
 pub struct RemoteOrgan {
     #[expect(
         clippy::type_complexity,
@@ -117,22 +80,16 @@ pub struct RemoteOrgan {
     pub uid: Rc<dyn Fn(&World, RecordId) -> Option<Arc<str>>>,
 }
 
-/// The Organ contacts, this Cell's Records of kind Organ, for the library's chooser.
 pub const CONTACTS: &str = r#"{"source":"record","where":[{"kind_eq":"organ"}],"fields":["uid","head","slug"],"order":[{"asc":"head"}],"limit":32}"#;
 
-/// Another Organ's components, asked of it once ("Refresh components" asks again).
 pub fn remote_query() -> serde_json::Value {
     serde_json::json!({"source":"record","where":[{"kind_eq":"sand"},{"text_contains":composition::FORMAT}],"fields":["uid","head","body"],"order":[{"asc":"head"}],"limit":null})
 }
 
-/// The action that saves component `record` as a private package of `kind` ("sand" or "castle")
-/// with one licence and its credits.
 pub fn package_action(kind: &str, license: &str, text: &str, credits: &[String]) -> String {
     serde_json::json!({"action":"sand-package","operation":"save","kind":kind,"license":license,"license_text":text,"credits":credits}).to_string()
 }
 
-/// What the library knows of an inspected component: its document's name, parts and origin, or
-/// why it cannot be shown.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Inspected {
     Checking,
@@ -145,38 +102,23 @@ pub enum Inspected {
     Rejected(Arc<str>),
 }
 
-/// A component's document as checked: its name, its parts, where it came from.
 type Checked = (Arc<str>, usize, Option<Arc<str>>);
 
-/// The library's model, shared with the Program.
 pub struct Organ {
-    /// What happened last.
     pub status: Signal<Option<Arc<str>>>,
-    /// The inspected component and what is known of it.
     pub open: Signal<Option<(RecordId, Inspected)>>,
-    /// The newest save, deletion or receipt of a package, followed to its receipt.
     pub pending: Signal<Option<(MutationId, &'static str)>>,
-    /// The package shown (its catalogue row id) and the subscription of its manifest.
     pub package: Signal<Option<(u64, SubId)>>,
-    /// The Organ the library shows: `None` this Cell's ("Local Organ"), else a contact's UID and
-    /// title.
     pub source: Signal<Option<(Arc<str>, Arc<str>)>>,
-    /// That Organ's components (UID, name, document), once it answered.
     #[expect(
         clippy::type_complexity,
         reason = "a signal of the shown values, spelled where it is read"
     )]
     pub remote: Signal<Option<Arc<Vec<(Arc<str>, Arc<str>, Arc<str>)>>>>,
-    /// The chosen one of them and what is known of it.
     pub remote_open: Signal<Option<(Arc<str>, Inspected)>>,
-    /// That Organ asks for a login.
     pub login: Signal<bool>,
-    /// The selection, as the Stage last said (`ShellEvent::Selection`).
     pub selection: Signal<Vec<ItemId>>,
-    /// The library items built.
     libraries: RefCell<Vec<ItemId>>,
-    /// A selection being composed for another Organ's library: the library item, and the
-    /// component it replaces (`None`: a new one).
     remote_compose: RefCell<Option<(ItemId, Option<Arc<str>>)>>,
     ops: RefCell<Vec<OrganOp>>,
 }
@@ -187,7 +129,6 @@ impl std::fmt::Debug for Organ {
     }
 }
 
-/// The action that saves a composition into the Organ as a Sand Record.
 pub fn create_action(name: &str, body: &str) -> String {
     let esc = |s: &str| serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into());
     format!(
@@ -198,7 +139,6 @@ pub fn create_action(name: &str, body: &str) -> String {
 }
 
 impl Organ {
-    /// The model, in Content's root scope.
     pub fn new(w: &mut World) -> Rc<Organ> {
         let root = w.rt().root();
         let o = w.within(root, |w| Organ {
@@ -231,13 +171,10 @@ impl Organ {
         o
     }
 
-    /// What the user asked since the Program last looked.
     pub fn take_ops(&self) -> Vec<OrganOp> {
         std::mem::take(&mut *self.ops.borrow_mut())
     }
 
-    /// Saves `body`, a composition document, into the Organ under `name`: it is checked first
-    /// (the limits of CC1–CC8, CC17), on this thread only when short.
     pub fn save(&self, w: &mut World, name: &str, body: &str) -> Result<MutationId, Arc<str>> {
         let name = crate::castles::check_name(name).map_err(Arc::from)?;
         if body.len() > MAX_BYTES {
@@ -249,7 +186,6 @@ impl Organ {
         Ok(id)
     }
 
-    /// Deletes a component (its Record).
     pub fn delete(&self, w: &mut World, record: RecordId) {
         let id = w.delete_record(record);
         w.set(self.pending, Some((id, "Deleted")));
@@ -261,7 +197,6 @@ impl Organ {
         }
     }
 
-    /// Checks a component's document on a worker and shows what it is.
     pub fn inspect(self: &Rc<Self>, w: &mut World, record: RecordId, body: Arc<str>) {
         w.set(self.open, Some((record, Inspected::Checking)));
         let me = self.clone();
@@ -296,7 +231,6 @@ impl Organ {
         );
     }
 
-    /// [`Organ::inspect`] for a component of another Organ, by its UID.
     pub fn inspect_remote(self: &Rc<Self>, w: &mut World, uid: Arc<str>, body: Arc<str>) {
         w.set(self.remote_open, Some((uid.clone(), Inspected::Checking)));
         let me = self.clone();
@@ -333,12 +267,10 @@ impl Organ {
         );
     }
 
-    /// Asks the Program to add a component to the canvas.
     pub fn add(&self, name: Arc<str>, body: Arc<str>) {
         self.ops.borrow_mut().push(OrganOp::Add { name, body });
     }
 
-    /// Asks the Program for the selection's document, saved as a new component named `name`.
     pub fn save_selection(&self, w: &mut World, name: &str) -> Result<(), Arc<str>> {
         let name = crate::castles::check_name(name)
             .map_err(|_| Arc::<str>::from("Use a component name of 1–80 characters"))?;
@@ -351,7 +283,6 @@ impl Organ {
         Ok(())
     }
 
-    /// Asks the Program for the selection's document, to replace component `record` with.
     pub fn replace(&self, w: &mut World, record: RecordId, name: &str) -> Result<(), Arc<str>> {
         let name = crate::castles::check_name(name)
             .map_err(|_| Arc::<str>::from("Use a component name of 1–80 characters"))?;
@@ -368,7 +299,6 @@ impl Organ {
         Ok(())
     }
 
-    /// Renames component `record` (its Record's title).
     pub fn rename(
         &self,
         w: &mut World,
@@ -386,8 +316,6 @@ impl Organ {
         Ok(id)
     }
 
-    /// The Program's answer to [`OrganOp::Save`] (`target` `None`) or [`OrganOp::Replace`]: the
-    /// selection's document, or why there is none.
     pub fn composed(
         self: &Rc<Self>,
         w: &mut World,
@@ -441,8 +369,6 @@ impl Organ {
         w.set(self.pending, Some((id, "Component replaced")));
     }
 
-    /// Saves component `record` as a private package of `kind` ("sand" or "castle") with its
-    /// licence and credits (one a line).
     pub fn save_package(
         &self,
         w: &mut World,
@@ -466,8 +392,6 @@ impl Organ {
         id
     }
 
-    /// Shows the components of `organ` (`None`: this Cell's), connecting to it through the
-    /// Program.
     pub fn choose(
         self: &Rc<Self>,
         w: &mut World,
@@ -482,7 +406,6 @@ impl Organ {
         self.refresh(w, item);
     }
 
-    /// "Refresh components": this Cell's are live; another Organ is asked again.
     pub fn refresh(self: &Rc<Self>, w: &mut World, item: ItemId) {
         if w.peek(self.source).flatten().is_none() {
             return w.set(self.status, Some(Arc::from("Components loaded")));
@@ -501,7 +424,6 @@ impl Organ {
         });
     }
 
-    /// Logs in to the Organ shown, then lists its components.
     pub fn log_in(
         self: &Rc<Self>,
         w: &mut World,
@@ -543,8 +465,6 @@ impl Organ {
         });
     }
 
-    /// Saves the selection as a new component of the Organ shown (`replaced` `None`), or puts it
-    /// in place of that Organ's component `replaced`: composed by the Program first.
     pub fn save_selection_remote(
         &self,
         w: &mut World,
@@ -558,7 +478,6 @@ impl Organ {
         })
     }
 
-    /// Renames component `uid` of the Organ shown.
     pub fn rename_remote(
         self: &Rc<Self>,
         w: &mut World,
@@ -577,7 +496,6 @@ impl Organ {
         Ok(())
     }
 
-    /// Deletes component `uid` of the Organ shown.
     pub fn delete_remote(self: &Rc<Self>, w: &mut World, item: ItemId, uid: &str) {
         w.set(self.remote_open, None);
         self.remote_change(
@@ -588,7 +506,6 @@ impl Organ {
         );
     }
 
-    /// `action` on the Organ shown, then its components listed again.
     fn remote_change(
         self: &Rc<Self>,
         w: &mut World,
@@ -603,8 +520,6 @@ impl Organ {
         });
     }
 
-    /// Asks the Organ shown `ask` through the Program; `then` hears the answer while that Organ is
-    /// still the one shown.
     fn remote_ask(
         self: &Rc<Self>,
         w: &mut World,
@@ -637,8 +552,6 @@ impl Organ {
         );
     }
 
-    /// Shows package `package` (a catalogue row id) of library item `item`: its manifest is asked
-    /// for (a query of the item), replacing the one shown before.
     pub fn show_package(&self, w: &mut World, item: ItemId, package: u64) {
         if let Some((_, old)) = w.peek(self.package).flatten() {
             w.unsubscribe(old);
@@ -663,7 +576,6 @@ impl Organ {
         w.set(self.package, Some((package, sub)));
     }
 
-    /// Receives the package shown: only once its manifest — what it asks for — has been shown.
     pub fn receive(&self, w: &mut World) -> Option<MutationId> {
         let (package, sub) = w.peek(self.package).flatten()?;
         manifest(w, sub)?;
@@ -679,8 +591,6 @@ impl Organ {
     }
 }
 
-/// What a package's manifest says, once it has landed: its name, what it asks for, its licences
-/// and its credits (tracked reads).
 fn manifest(w: &mut World, sub: SubId) -> Option<[Arc<str>; 4]> {
     let key = *w.sub_keys(sub).first()?;
     let record = w.sub_record(sub, key)?;
@@ -698,7 +608,6 @@ fn manifest(w: &mut World, sub: SubId) -> Option<[Arc<str>; 4]> {
     ])
 }
 
-/// What a package asks for, as the library shows it before receiving.
 pub fn asks_for(permissions: &str) -> String {
     let inner = permissions
         .trim()
@@ -717,8 +626,6 @@ pub fn asks_for(permissions: &str) -> String {
     }
 }
 
-/// A contact's packages: the catalogue, each with Show; the package shown, with what it asks for,
-/// its licences and credits, and Receive once that has been shown.
 fn packages(w: &mut World, item: ItemId, col: NodeIdx, organ: &Rc<Organ>) {
     let heading = w.label(
         col,
@@ -915,8 +822,6 @@ fn packages(w: &mut World, item: ItemId, col: NodeIdx, organ: &Rc<Organ>) {
     }
 }
 
-/// The old three-line editor of a package's licence text and credits: a 13 px caption over a
-/// field of 16 px lines in the accent border, scrolling past three lines, up to 65,536 characters.
 fn text_area(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
     crate::parts::label(w, parent, crate::parts::CAPTION, caption);
     let l = LayoutStyle::default()
@@ -949,8 +854,6 @@ fn text_area(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
 }
 const AREA_LINES: f32 = 3.0;
 
-/// Text on the old line height; the library's labels were 14 px and its title 18 px
-/// (`custom_castle/library/ui.rs` at `51684cbe`).
 fn text(size: f32, colour: u32) -> TextStyle {
     let size = if size >= 15.0 { TITLE } else { LABEL };
     TextStyle {
@@ -963,7 +866,6 @@ fn text(size: f32, colour: u32) -> TextStyle {
 const TITLE: f32 = 18.0;
 const LABEL: f32 = 14.0;
 
-/// The old panel button (14 px in the accent border, padded 8 × 5, 30 high).
 fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -974,12 +876,6 @@ fn button(
     crate::parts::named_button(w, parent, label, name, f)
 }
 
-/// The library, in the old order (`custom_castle/library/ui.rs` and `packages.rs` at `51684cbe`):
-/// "Public Sands and Castles" (a contact's packages, each shown before it is received), then
-/// "Organ components" — "Library: Local Organ", what happened last, each component as an old
-/// panel button ("Selected: …" once chosen; choosing one inspects it), "No components in this
-/// Organ." while there is none, and the row "Add independent local copy", "Delete component" for
-/// the chosen one; what the chosen one is.
 pub fn organ_castle(def: OrganDef, organ: Rc<Organ>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let sub = def.sub;

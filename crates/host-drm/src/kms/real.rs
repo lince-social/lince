@@ -1,8 +1,3 @@
-//! The real KMS device: [`KmsDevice`] over the kernel's ioctls through `drm-ffi` (the raw,
-//! safe wrappers Smithay's DRM backend is built on; DECISIONS.md H-02).
-//!
-//! The one `unsafe` here maps dumb buffers (the cursor image and `DumbScanout`'s frames).
-
 use super::commit::{AtomicRequest, CommitFlags};
 use super::device::{DumbBuffer, FbPlanes, FlipEvent, KmsDevice, Pixels, parse_events};
 use super::formats::parse_in_formats;
@@ -51,7 +46,6 @@ const VBLANK_SECONDARY: u32 = 0x2000_0000;
 const VBLANK_HIGH_CRTC_SHIFT: u32 = 1;
 const VBLANK_HIGH_CRTC_MASK: u32 = 0x0000_003e;
 
-/// A KMS device opened through the session (or, for the probe, directly and without master).
 #[derive(Debug)]
 pub struct DrmDevice {
     fd: OwnedFd,
@@ -87,7 +81,6 @@ fn mode_from_raw(m: &ffi::drm_mode_modeinfo) -> Mode {
     }
 }
 
-/// The pipe bits of a vblank query for the CRTC at `index` (libdrm's rule).
 pub fn vblank_pipe_bits(index: usize) -> u32 {
     match index {
         0 => 0,
@@ -97,8 +90,6 @@ pub fn vblank_pipe_bits(index: usize) -> u32 {
 }
 
 impl DrmDevice {
-    /// Wraps an fd the session opened: non-blocking reads, universal planes and atomic
-    /// modesetting (required).
     pub fn new(fd: OwnedFd, path: PathBuf) -> io::Result<DrmDevice> {
         let flags = fcntl_getfl(&fd)?;
         fcntl_setfl(&fd, flags | OFlags::NONBLOCK)?;
@@ -109,9 +100,6 @@ impl DrmDevice {
         Ok(DrmDevice { fd, path })
     }
 
-    /// Opens a card node for the read-only probe, inside a running session: never DRM master.
-    /// The kernel makes the first opener master when nobody is; such a master is given back at
-    /// once (a no-op when another client, the running compositor, holds master).
     pub fn open_for_probe(path: &Path) -> io::Result<DrmDevice> {
         let fd = rustix::fs::open(
             path,
@@ -131,7 +119,6 @@ impl DrmDevice {
         &self.path
     }
 
-    /// The device number (major, minor) of the node, for choosing the matching GPU.
     pub fn node(&self) -> io::Result<(u32, u32)> {
         let st = rustix::fs::fstat(&self.fd)?;
         Ok((rustix::fs::major(st.st_rdev), rustix::fs::minor(st.st_rdev)))
@@ -489,7 +476,6 @@ impl KmsDevice for DrmDevice {
     }
 }
 
-/// A shared mapping of a dumb buffer, unmapped on drop.
 pub struct MmapRegion {
     ptr: std::ptr::NonNull<u8>,
     len: usize,

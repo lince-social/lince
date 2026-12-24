@@ -1,30 +1,3 @@
-//! The Sheet and Protoboard reading over one selected `lince_ecad::Document` (Workspace stage
-//! 066; Ailuros 10, "Draw and revise a circuit").
-//!
-//! General selection and comparison have moved out of this file into [`graph`], which is free
-//! functions over `lince_ecad` types with no `World` and no `ItemId` in any signature, so the
-//! Ailuros Project Castle, this bench and the driver cases all call the same code. What is left
-//! here is the **view**: it binds the three objects together, formats the two readings and
-//! reports findings.
-//!
-//! Two things this view must not do, and does not:
-//!
-//! - **It never silently edits the circuit.** Every accessor in [`graph`] takes `&Document` and
-//!   `&Prototype`. The only way to change wiring is an explicit
-//!   [`lince_ecad::prototype::Command`] through [`lince_ecad::prototype::Prototype::accept`].
-//! - **It never reports one partition as the other.** The intended net and the actual strip are
-//!   two separately labelled readings, side by side, and are compared only by persistent pin
-//!   identity.
-//!
-//! The bench keeps two regressions. **B43** — `crates/ecad/tests/fixtures/b43.json`, six
-//! placements, twelve terminals, five nets — is saved, reopened and compared with a circuit
-//! specified by hand apart from it, its displayed crossings are shown to join nothing, U1 pin 4
-//! is followed through the reopen, then disconnected, a stale edit is refused and the
-//! disconnection is undone as a new revision. The **divider** of Ailuros 10 is built twice, once
-//! as a sheet and once as a prototype, their three groups compared by pin identity, and W2 is
-//! moved to the wrong row so that the short and the missing connection both appear while the
-//! sheet stays untouched.
-
 pub mod fixture;
 pub mod graph;
 
@@ -43,14 +16,10 @@ use lince_ecad::{Design, Document, Pin, Point};
 use crate::driver::experiment::Which;
 use graph::{Bound, pin_text, wire_crossings};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Named nets";
 
 const B43: &[u8] = include_bytes!("../../../ecad/tests/fixtures/b43.json");
 
-/// The independent circuit for B43: each net's name and its terminals as (instance label, symbol
-/// pin). It is written out by hand here so that the saved graph is compared with a specification
-/// that does not come from it.
 const CIRCUIT: [(&str, &[(&str, &str)]); 5] = [
     ("VCC", &[("J1", "1"), ("U1", "1")]),
     ("GND", &[("J1", "2"), ("U1", "2"), ("D1", "2")]),
@@ -59,7 +28,6 @@ const CIRCUIT: [(&str, &[(&str, &str)]); 5] = [
     ("DRIVE", &[("Q1", "2"), ("D1", "1"), ("J2", "1")]),
 ];
 
-/// U1's pin 4, the terminal B43's selection test follows.
 const U1_4: Pin = Pin {
     instance: 3,
     terminal: 4,
@@ -69,12 +37,6 @@ fn mm(p: Point) -> String {
     format!("({:.3}, {:.3}) mm", p[0] as f64 / 1e6, p[1] as f64 / 1e6)
 }
 
-/// The open session's own sheet and bench, bound for the Castle's reading: the sheet's projection
-/// as the document, and the prototype the bench states over it
-/// ([`crate::driver::ailuros_project::circuit::bound`], cached by project and session turn). A
-/// project with no bench, or one that does not bind, still reads As drawn, and says why the other
-/// two readings are unavailable. Nothing built in stands in for the builder's design: that
-/// is [`divider_bound`], test and bench input only.
 pub(crate) fn session_bound(
     project: &str,
     turn: u64,
@@ -100,22 +62,18 @@ pub(crate) fn session_bound(
     })
 }
 
-/// The divider's sheet and bench bound together: the Named nets bench's input and the unit
-/// tests', never a Castle reading.
 pub fn divider_bound() -> Result<Bound, String> {
     let document = fixture::divider()?;
     let prototype = fixture::divider_bench(&document)?;
     Ok(Bound::new(document, prototype))
 }
 
-/// The divider's sheet with W2 moved to the wrong row on the bench alone.
 pub fn divider_bound_wrong_row() -> Result<Bound, String> {
     let document = fixture::divider()?;
     let prototype = fixture::divider_bench_wrong_row(&document)?;
     Ok(Bound::new(document, prototype))
 }
 
-/// B43 saved, reopened and compared with the independent circuit, as lines.
 fn b43_lines(out: &mut Vec<String>) -> Result<bool, String> {
     let mut doc = Document::reopen(B43).map_err(|e| format!("fixture B43 did not open: {e}"))?;
     let reopened = doc
@@ -257,14 +215,12 @@ fn b43_lines(out: &mut Vec<String>) -> Result<bool, String> {
     Ok(graph_equals && apart > 0 && followed && undone)
 }
 
-/// A terminal as (instance label, symbol pin).
 fn split_name(d: &Design, pin: Pin) -> Option<(String, String)> {
     let inst = d.instances.get(&pin.instance)?;
     let terminal = d.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
     Some((inst.label.clone(), terminal.pin.clone()))
 }
 
-/// The divider built twice and compared by pin identity, as lines.
 fn divider_lines(out: &mut Vec<String>) -> Result<bool, String> {
     let bound = divider_bound()?;
     let design = bound.document.design();
@@ -356,7 +312,6 @@ fn divider_lines(out: &mut Vec<String>) -> Result<bool, String> {
         && wrong.document.revision() == bound.document.revision())
 }
 
-/// "Named nets": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let mut out = Vec::new();
     let b43 = match b43_lines(&mut out) {
@@ -376,7 +331,6 @@ pub fn bench() -> (String, Vec<String>) {
     (status, out)
 }
 
-/// `Terminal groups` of the session's own design, as the selected implementation reads it.
 fn groups_text(
     project: &str,
     turn: u64,
@@ -392,21 +346,6 @@ fn groups_text(
     }
 }
 
-/// The Sheet/Protoboard reading, mountable in the Ailuros Project Castle.
-///
-/// It exposes the control names of the Castle contract that belong to selection and comparison:
-/// the input `Contact`, the button `Compare wiring`, and the labels `Selected object`,
-/// `Terminal groups` and `Check findings`. Which implementation `Terminal groups` reports is read
-/// from `which`, the signal the `As drawn` / `As wired` / `As routed` buttons set, so that only
-/// one component owns those three buttons.
-///
-/// **The builder's design.** Both read the open session's own sheet and bench as they stand at
-/// its current turn ([`session_bound`]): an edit of either changes them at the next turn. The
-/// built-in divider is never shown here.
-///
-/// **One selection.** `Compare wiring` selects the compared contact for the whole session
-/// (`Shared::select`), so the bench drawings ring it and the sheet's tools act on it; a contact
-/// selected anywhere else (a finding, the Inspector, another view) is compared and shown here.
 pub(crate) fn view(
     w: &mut World,
     item: ItemId,
@@ -695,9 +634,6 @@ mod tests {
         );
     }
 
-    /// The Castle reads the session's own design, not the built-in divider: the published
-    /// divider opened as a builder opens it reads its sheet's groups, and a wire removed from that
-    /// sheet by a guarded edit changes them at the next turn.
     #[test]
     fn an_edited_session_design_changes_the_groups() {
         use lince_ailuros_package::Limits;

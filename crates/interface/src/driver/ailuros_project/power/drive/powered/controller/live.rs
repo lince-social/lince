@@ -1,5 +1,3 @@
-//! The only entry to the physical drive. No persistent field or event
-//! can open this window. A local edit drops it along with any requester.
 use super::*;
 use crate::driver::ailuros_project::{caption, group};
 use lince_ailuros::{

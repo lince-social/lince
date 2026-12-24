@@ -1,18 +1,16 @@
-//! Composes Role read policy with a Person's saved read filter.
-
 use crate::{Predicate, ProteinError, role_authority::policy_for};
 use nucleus::valid_uid;
 use serde::{Deserialize, Serialize};
 use serde_json::from_str;
 use store::{Store, auth::person_access, sqlx::Error::Protocol};
 
-/// Concept conditions that admit or exclude Records.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(description = "Concept conditions that admit or exclude Records.")]
 #[serde(deny_unknown_fields)]
 pub struct ReadRules {
-    /// Conditions that must match to admit a Record.
+    #[schemars(description = "Conditions that must match to admit a Record.")]
     pub allow: Predicate,
-    /// Conditions that exclude a matching Record.
+    #[schemars(description = "Conditions that exclude a matching Record.")]
     pub block: Predicate,
 }
 
@@ -25,7 +23,6 @@ impl Default for ReadRules {
     }
 }
 
-/// Negates a condition, distributing negation over groups.
 pub fn negate(predicate: &Predicate) -> Predicate {
     match predicate {
         Predicate::All(children) => Predicate::Any(children.iter().map(negate).collect()),
@@ -36,14 +33,10 @@ pub fn negate(predicate: &Predicate) -> Predicate {
 }
 
 impl ReadRules {
-    /// Builds the condition a Record must satisfy to be readable.
     pub fn predicate(&self) -> Predicate {
         Predicate::All(vec![self.allow.clone(), negate(&self.block)])
     }
 
-    /// Restores the two-part filter produced by [Self::predicate].
-    ///
-    /// Other filter forms become an allow condition with an empty block.
     pub fn from_predicate(predicate: Predicate) -> Self {
         let allow = match predicate {
             Predicate::All(children) => match <[Predicate; 2]>::try_from(children) {
@@ -63,10 +56,6 @@ impl ReadRules {
         }
     }
 
-    /// Checks the supported Concept conditions and tree size.
-    ///
-    /// # Errors
-    /// Returns an error for invalid conditions, depth, or combined node count.
     pub fn validate(&self) -> Result<(), ProteinError> {
         const MAX_NODES: usize = 128;
         const MAX_DEPTH: usize = 8;
@@ -99,10 +88,6 @@ impl ReadRules {
     }
 }
 
-/// Combines the Person's Role read conditions and personal read filter.
-///
-/// # Errors
-/// Returns an error if access cannot be read or a saved filter is invalid.
 pub async fn effective_predicate(
     store: &Store,
     person: &str,

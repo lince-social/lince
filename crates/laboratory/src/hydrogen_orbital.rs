@@ -1,4 +1,3 @@
-//! Nonorthogonal two-centre LCAO Hamiltonian, normalized 1s Slater orbitals in atomic units.
 use serde::Deserialize;
 use serde_json::{Value, json};
 #[derive(Deserialize)]

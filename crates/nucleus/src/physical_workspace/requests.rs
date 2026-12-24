@@ -6,11 +6,6 @@ use super::{
 };
 
 impl Runtime {
-    /// Adds a validated request to the workspace queue.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first clock, surface, request, or capacity diagnostic.
     pub fn enqueue(&mut self, request: Request, workspace: u64, now_ms: u64) -> Result<(), String> {
         self.advance(now_ms)?;
         let surface = self.surface(&request.surface, workspace)?;
@@ -44,15 +39,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Starts eligible requests in creation-time and identifier order.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic when the clock would move backwards.
-    ///
-    /// # Panics
-    ///
-    /// Panics if a queued request in the public map has no entry under its own identifier.
     #[expect(
         clippy::expect_used,
         reason = "preserves the public requests-map invariant"
@@ -111,11 +97,6 @@ impl Runtime {
         Ok(output)
     }
 
-    /// Completes a request with a result from the authorized user and target.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first clock, request, or result validation diagnostic.
     pub fn finish(
         &mut self,
         id: &str,
@@ -145,11 +126,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Cancels a request that is still active or queued.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic when the request is unknown.
     pub fn cancel(&mut self, id: &str) -> Result<(), String> {
         let request = self.requests.get_mut(id).ok_or("Unknown request.")?;
         if !request.terminal() {
@@ -158,7 +134,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Cancels every request that has yet to finish.
     pub fn cancel_all(&mut self) {
         for request in self.requests.values_mut() {
             if !request.terminal() {
@@ -167,11 +142,6 @@ impl Runtime {
         }
     }
 
-    /// Discards a finished request.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic when the request is unknown or has yet to finish.
     pub fn dismiss(&mut self, id: &str) -> Result<(), String> {
         if !self.requests.get(id).is_some_and(Request::terminal) {
             return Err("Only finished work can be dismissed.".into());
@@ -182,7 +152,6 @@ impl Runtime {
 }
 
 impl Request {
-    /// Returns whether the request has reached its final status.
     pub fn terminal(&self) -> bool {
         matches!(
             self.status,

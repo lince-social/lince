@@ -1,5 +1,3 @@
-//! Second-installation exercise. The opened CSV remains a reference.
-//! This view has no path to the physical tool or device dispatchers.
 use super::{Castle, JobKind, JobSpec, Jobs, Landed, Reply, Running, experiment_worker};
 use crate::driver::ailuros_project::{Shared, caption, project, studies::records};
 use lince_ailuros_project::{

@@ -1,7 +1,3 @@
-//! Build a typed interface and its keyed occurrence together. A definition
-//! declares the physical boundary only. A solver still needs an explicit
-//! model and a mapping to that model's local ports.
-
 use crate::{
     endpoints,
     session::{Edit, Session},
@@ -68,8 +64,6 @@ fn port(description: &str) -> Result<Port, String> {
     }
 }
 
-/// Propose a new device in the active assembly. A missing or invalid port
-/// rejects the entire proposal before anything is staged.
 pub fn place_device(s: &Session, typed_key: &str, declarations: &str) -> Result<Edit, String> {
     let key = typed_key.trim();
     if key.is_empty() || key.contains(['.', ';', '=']) || key.chars().any(char::is_whitespace) {

@@ -1,4 +1,3 @@
-//! Canvas broker requests operate on the same open document and draft as its inspector.
 use super::*;
 use nucleus::canvas::{
     Response,
@@ -7,9 +6,6 @@ use nucleus::canvas::{
 use nucleus::component::composition::Origin;
 use std::sync::Weak;
 
-/// The local operator can base a separate, full native design on the
-/// currently open saved scene. The worker receives only the host's saved
-/// folder and revision. Neither the provider nor the request names a path.
 pub(crate) fn saved_for_design(
     w: &World,
 ) -> Result<((Pid, PathBuf, CanonicalHash), Adder), String> {

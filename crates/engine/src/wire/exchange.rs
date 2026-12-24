@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Outbound request exchange and Transfer messages.
-
 use std::sync::Arc;
 
 use iroh::{EndpointAddr, endpoint::Connection};
@@ -58,10 +56,6 @@ impl Wire {
         }
     }
 
-    /// Opens a connection for a single request and closes it after the exchange.
-    ///
-    /// # Errors
-    /// Returns transport and encoding failures. A peer refusal is a valid reply.
     pub async fn request(
         &self,
         addr: impl Into<EndpointAddr>,

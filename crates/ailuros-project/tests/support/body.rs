@@ -1,5 +1,3 @@
-/// The body's description: power in, temperature and the trip flag out, capacity and the event
-/// time as parameters.
 pub fn description(get_and_set: bool, serialize: bool) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>

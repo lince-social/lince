@@ -1,19 +1,3 @@
-//! Drawing an Area with the pointer in edit mode (`01` §3.3; the components' parity AR1–AR12).
-//!
-//! While a drawing tool is in hand (`Areas::tool`, taken in the edit panel's Areas tab), one
-//! element covers the output above the canvas and below the panel: its whole box is a value
-//! region, so the Stage follows the drag and reports where the pointer is as fractions of the
-//! output (`Begin`, `Move`, `End`). A Square or a Circle is dragged from one corner — both sides
-//! as long as the drag's longer one —, a Drawn outline follows the pointer (a sample every 3 px,
-//! thinned to 128 points). The shape shows as strokes while it is drawn. On release the Area is
-//! asked for like any other ([`Areas::create`]): its centre as an offset from the view's centre,
-//! screen px divided by the canvas's zoom, which is where the additions' path puts it; the tool
-//! is put down. A drag shorter than 8 px makes nothing. Escape, leaving edit mode or showing
-//! another workspace puts the tool down, and what was being drawn goes.
-//!
-//! The element is declared when a tool is first taken and hidden while there is none: with no
-//! tool in hand nothing here runs and the canvas takes every press.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -27,31 +11,23 @@ use lince_content::world::{BodyHit, Builder, DeclareAt, Stroke, World};
 use lince_wire::ValuePhase;
 use lince_workspace::areas::{self as ui, Areas, NewArea, Outline, Spec, Tool};
 
-/// The element's title.
 pub const TITLE: &str = "Area drawing";
-/// The line of the shape being drawn: the theme's accent (a reference, resolved by Content).
 const LINE: u32 = lince_controls::look::ACCENT;
-/// The surface's fill while a tool is in hand: none, as the old interface drew only the shape.
 const VEIL: u32 = 0;
-/// Between two samples of a drawn outline, in screen px.
 const SAMPLE_PX: f32 = 3.0;
-/// The element's stacking layer: above the canvas, below the corner controls and the panel.
 const LAYER: u8 = layer::CORNER - 1;
 
-/// What is being drawn, in screen px of the element.
 #[derive(Default)]
 struct Drawing {
     points: Vec<[f32; 2]>,
     active: bool,
 }
 
-/// A Square's or a Circle's box from the drag: its top-left corner and its side.
 fn regular_box(start: [f32; 2], end: [f32; 2]) -> ([f32; 2], f32) {
     let (centre, side) = ui::regular(start, end);
     ([centre[0] - side * 0.5, centre[1] - side * 0.5], side)
 }
 
-/// The strokes of the shape being drawn with `tool`.
 fn preview(tool: Tool, points: &[[f32; 2]]) -> Vec<Stroke> {
     let (Some(&start), Some(&end)) = (points.first(), points.last()) else {
         return Vec::new();
@@ -85,8 +61,6 @@ fn preview(tool: Tool, points: &[[f32; 2]]) -> Vec<Stroke> {
         .collect()
 }
 
-/// The Area a finished drag asks for: `screen` is the element's size, `zoom` the canvas's.
-/// `Err`: why there is none.
 pub(crate) fn finished(
     tool: Tool,
     points: &[[f32; 2]],
@@ -143,7 +117,6 @@ pub(crate) fn finished(
     })
 }
 
-/// The element's builder: a veil over the output that is one value region.
 fn surface(areas: Rc<Areas>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -267,7 +240,6 @@ fn surface(areas: Rc<Areas>) -> Builder {
     })
 }
 
-/// Shows "Start" at `at` (12 px accent text on the panel background), or hides it.
 fn show_start(w: &mut World, start: NodeIdx, at: Option<[f32; 2]>) {
     match at {
         Some(p) => {
@@ -294,9 +266,6 @@ fn show_start(w: &mut World, start: NodeIdx, at: Option<[f32; 2]>) {
     }
 }
 
-/// Follows the tool in hand: with one, the drawing element shows over the workspace the first
-/// output shows (declared at the first tool, placed anew when the workspace is another); with
-/// none it is hidden. Lives in the Areas' scope: called once, from [`crate::areas::install`].
 pub fn install(w: &mut World, areas: Rc<Areas>) {
     let made: std::cell::Cell<Option<(ItemId, u8)>> = std::cell::Cell::new(None);
     let a = areas.clone();
@@ -336,8 +305,6 @@ pub fn install(w: &mut World, areas: Rc<Areas>) {
 mod tests {
     use super::*;
 
-    /// A Square dragged on a canvas zoomed to 2: its side and its offset from the view's centre
-    /// are the screen's halved; a slip of the hand makes nothing.
     #[test]
     fn a_dragged_square_is_asked_for_in_units_from_the_views_centre() {
         let screen = [1000.0, 600.0];
@@ -354,8 +321,6 @@ mod tests {
         assert!(finished(Tool::Square, &[], screen, 1.0).is_err());
     }
 
-    /// A drawn outline becomes its bounding box and the outline inside it; one that crosses
-    /// itself is refused with the reason.
     #[test]
     fn a_drawn_outline_is_asked_for_as_its_box() {
         let screen = [1000.0, 600.0];
@@ -390,8 +355,6 @@ mod tests {
         );
     }
 
-    /// While it is drawn, a Circle shows as its 64 sides inside the square the drag spans, and
-    /// a drawn outline as its line closed back to its start.
     #[test]
     fn the_shape_shows_while_it_is_drawn() {
         let circle = preview(Tool::Circle, &[[100.0, 100.0], [200.0, 150.0]]);

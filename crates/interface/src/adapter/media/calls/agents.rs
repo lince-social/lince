@@ -1,6 +1,3 @@
-//! A local Fiote is a named guest of this device. All grants are call-local.
-//! The call coordinator distributes the names, modalities and device consent.
-//! The media worker never waits for speech recognition or a provider.
 mod capture;
 mod dialogue;
 

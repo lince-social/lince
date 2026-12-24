@@ -1,13 +1,3 @@
-//! The Laboratory's anatomical reference (Workspace stage 040): a named structure found in two
-//! views of stage 038's rigged arm, annotated with source- and pose-linked notes, the detail
-//! hidden, and the notes reopened and recovered; the uncovered hand and an ambiguous point shown
-//! as such.
-//!
-//! The reference is `lince_world::anatomy`'s fixture pack: a small rights-clear region generated
-//! in code (humerus, biceps, triceps, radius, ulna; the hand declared not covered). No anatomical
-//! dataset is downloaded or read. The annotations are written to a scratch directory and read
-//! back from it; nothing is kept after the run.
-
 pub(crate) mod local;
 use std::path::Path;
 
@@ -18,9 +8,7 @@ use lince_world::math::Vec3;
 use lince_world::skin::fixture::{self, BEND_AXIS, ELBOW, WRIST};
 use lince_world::skin::{Pose, Rig};
 
-/// The panel's button.
 pub const TITLE: &str = "Anatomy reference";
-/// The status when the run fails to start.
 pub const NO_DIRECTORY: &str = "Anatomy reference: no scratch directory could be made.";
 
 const STRUCTURE: &str = "Biceps brachii";
@@ -45,7 +33,6 @@ fn bent(rig: &Rig, degrees: f32) -> Pose {
     pose
 }
 
-/// The bench: the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let mut lines = Vec::new();
     let dir = match tempfile::tempdir() {
@@ -234,7 +221,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// The bench end to end, the card's check among it.
     #[test]
     fn the_bench_finds_annotates_hides_and_recovers() {
         let (status, lines) = bench();

@@ -1,5 +1,3 @@
-//! Store projections of incoming sync operations.
-
 mod assertions;
 mod concepts;
 mod extensions;
@@ -17,7 +15,6 @@ use sqlx::{Sqlite, SqliteConnection, query, query::Query, sqlite::SqliteArgument
 
 use crate::StoreError;
 
-/// The operation identity and clock used to reject stale replays.
 #[derive(Debug, Clone, Copy)]
 pub struct Stamp<'a> {
     pub tbl: &'a str,

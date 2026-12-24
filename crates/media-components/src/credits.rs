@@ -1,6 +1,3 @@
-//! "Licenses and credits" of the media Castles: the old `sand_panel::credits` — a button that
-//! shows, 240 high, one card per library (its name and "+"; pressed, its authors and licence in
-//! 14 px).
 use lince_content::{
     reactive::RtExt,
     rows::{NodeIdx, NodeKind},
@@ -9,11 +6,8 @@ use lince_content::{
 };
 use lince_controls::look;
 
-/// A library: its name, its authors, its licence.
 pub type Credit = (&'static str, &'static str, &'static str);
 
-/// The Video Castle's libraries, as the old one credited them (its decoder, audio output, hashing,
-/// network and pictures).
 pub const VIDEO: &[Credit] = &[
     (
         "FFmpeg",
@@ -62,8 +56,6 @@ pub const VIDEO: &[Credit] = &[
     ),
 ];
 
-/// The Local media test's libraries, as the old one credited them (`communication::CREDITS`:
-/// the call stack's media, cryptography, capture and audio).
 pub const COMMUNICATION: &[Credit] = &[
     (
         "str0m and RustCrypto media adapter",
@@ -152,16 +144,10 @@ pub const COMMUNICATION: &[Credit] = &[
     ),
 ];
 
-/// The old cards' sizes: 16 px names, 14 px licences, the area at most 240 high.
 const NAME: f32 = 16.;
 const TEXT: f32 = 14.;
 const HEIGHT: f32 = 240.;
 
-/// "Licenses and credits" in `controls`; the credits show at the end of `parent`, 240 high,
-/// built each time they show. As the old `sand_panel::credits`, the list is made before the
-/// button: when the button goes in `parent` itself (the Video Castle's), the list opens above it.
-/// Hidden, it takes no room and adds no gap (the old `Display::None`): there the two share a
-/// column whose gap is the panel's only while the list shows.
 pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'static [Credit]) {
     let open = w.signal(false);
     let shared = controls == parent;
@@ -286,8 +272,6 @@ mod tests {
         "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
     ));
 
-    /// The Video Castle's way (the button in the panel's own column): hidden, the button follows
-    /// the picture at the panel's gap; shown, the list opens 240 high between them, as the old.
     #[test]
     fn in_its_own_column_the_list_opens_above_the_button_and_hidden_takes_no_room() {
         let mut db = lince_content::text::FontDb::default();

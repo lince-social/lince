@@ -1,5 +1,3 @@
-//! Attestation evidence and delivery retries for applied settlement slices.
-
 use chrono::{DateTime, Utc};
 use nucleus::transfer_delivery::TransferApplicationAttestationV1;
 use serde_json::to_string;
@@ -7,11 +5,6 @@ use sqlx::{Row, SqlitePool};
 
 use crate::{StoreError, backoff::next_attempt_at, transfer_delivery::validation::protocol};
 
-/// Records a received attestation or returns its UID on exact replay.
-///
-/// # Errors
-///
-/// Returns an error for invalid shape, a changed replay, or a failed write.
 pub async fn store_application_attestation(
     pool: &SqlitePool,
     attestation: &TransferApplicationAttestationV1,
@@ -66,7 +59,6 @@ pub async fn store_application_attestation(
     Ok(attestation.attestation_uid.clone())
 }
 
-/// A signed attestation awaiting transmission to its origin Organ.
 #[derive(Debug, Clone)]
 pub struct AttestationOutboxRow {
     pub attestation_uid: String,
@@ -76,11 +68,6 @@ pub struct AttestationOutboxRow {
     pub payload: String,
 }
 
-/// Queues an attestation, retaining the original delivery on duplicate UID.
-///
-/// # Errors
-///
-/// Returns an error if serialization or storage fails.
 pub async fn enqueue_application_attestation(
     pool: &SqlitePool,
     handoff_uid: &str,
@@ -108,11 +95,6 @@ pub async fn enqueue_application_attestation(
     Ok(attestation.attestation_uid.clone())
 }
 
-/// Lists queued and failed attestations due for transmission.
-///
-/// # Errors
-///
-/// Returns an error if the query fails.
 pub async fn application_attestations_due(
     pool: &SqlitePool,
     now: DateTime<Utc>,
@@ -137,11 +119,6 @@ pub async fn application_attestations_due(
     .await
 }
 
-/// Marks the attestation sent and records acceptance on its remote handoff.
-///
-/// # Errors
-///
-/// Returns an error if either update or the commit fails.
 pub async fn application_attestation_mark_sent(
     pool: &SqlitePool,
     uid: &str,
@@ -170,11 +147,6 @@ pub async fn application_attestation_mark_sent(
     tx.commit().await
 }
 
-/// Records a failed send and schedules the next attempt.
-///
-/// # Errors
-///
-/// Returns an error if the attestation is missing or storage fails.
 pub async fn application_attestation_mark_failed(
     pool: &SqlitePool,
     uid: &str,

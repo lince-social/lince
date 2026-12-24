@@ -5,11 +5,6 @@ use sqlx::{Sqlite, SqlitePool, Transaction, query, query_as};
 const STATE_LIMIT: i64 = 4096;
 const STORAGE_LIMIT: i64 = 64 * 1024 * 1024;
 
-/// Reads private device state and its version, if present.
-///
-/// # Errors
-///
-/// Returns storage errors or an error if the row cannot be decoded.
 pub async fn device_state(
     pool: &SqlitePool,
     id: &str,
@@ -20,12 +15,6 @@ pub async fn device_state(
         .await
 }
 
-/// Creates private device state or updates an existing matching version.
-///
-/// # Errors
-///
-/// Returns an error if the device budget is exceeded, the version is stale or
-/// exhausted, or SQLite cannot write the state.
 pub async fn put_device_state_on(
     tx: &mut Transaction<'_, Sqlite>,
     id: &str,

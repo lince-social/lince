@@ -1,6 +1,3 @@
-//! Workspace stage 113: find a reusable part in a catalogue. The Lince parts fixture
-//! (`tests/support/parts.rs`) is built in a scratch directory: a KiCad database library
-//! over a read-only SQLite file, KiCad symbol and footprint files, 3D and SPICE models.
 #[path = "support/parts.rs"]
 mod fixture;
 
@@ -33,9 +30,6 @@ fn range(name: &str, min: Option<Quantity>, max: Option<Quantity>) -> Query {
     }
 }
 
-/// The completion check: a known part found by a typed parameter, fetched, placed, and its
-/// locally permitted closure reopened offline; its 3D model's unstated redistribution right is
-/// said explicitly.
 #[tokio::test]
 async fn a_known_part_is_placed_and_its_permitted_closure_reopens_offline() {
     let dir = tempfile::tempdir().unwrap();

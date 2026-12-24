@@ -1,27 +1,3 @@
-//! A microscopic specimen inspected in flat and spatial views (stage 008; a bounded subset of
-//! contract 03's fixture B23, tasks 03.T03 and 03.T04, items D02.5, D03.3 and D03.4): a model
-//! document whose specimen frame declares nanometres, with a point fixture one nanometre across
-//! and two probes whose authored coordinates differ by less than a nanometre. Every number is
-//! here; none of it is an engine category.
-//!
-//! | Placement | Frame parent | Its frame's unit | Pose, in its parent's unit |
-//! | --- | --- | --- | --- |
-//! | Specimen | the root | 1 nm | (0.25, 0.75, 1) m |
-//! | Point fixture | Specimen | — | (40, 25, 0) nm; [`POINT`] across |
-//! | Probe A | Specimen | — | ([`PROBE_A`] = 0.4, 10, 0) nm |
-//! | Probe B | Specimen | — | ([`PROBE_B`] = 0.40002, 14, 0) nm |
-//!
-//! The probes' x coordinates are 20 fm apart: four decimals of a nanometre (or none of a
-//! picometre) show both as the same number, and a fixed quantum of 1 nm (the 10⁻⁶ mm of a CAD
-//! sketch) would merge them. The source keeps each as the exact decimal typed beside its binary
-//! value (D02.5), so they stay distinct through every unit display ([`convert`]), every edit, its
-//! undo and a reopen.
-//!
-//! **Unit changes.** A unit is shown by converting the typed decimal exactly ([`convert`]): a
-//! power of ten moves the point, any other exact ratio is divided exactly or refused. Changing
-//! the unit a frame declares while keeping every child where it is ([`reexpress`]) is one edit:
-//! the declaration and a move of each frame child, each typed coordinate converted exactly.
-
 use std::collections::BTreeMap;
 
 use super::{
@@ -31,23 +7,19 @@ use super::{
 use crate::ids::{ObjectId, RevisionId, SlotId};
 use crate::model::Text;
 
-/// The point fixture's diameter, metres, as authored: one nanometre.
 pub const POINT: Decimal = Decimal {
     mantissa: 1,
     scale: 9,
 };
-/// Probe A's x coordinate in the specimen's unit (nm), as authored.
 pub const PROBE_A: Decimal = Decimal {
     mantissa: 4,
     scale: 1,
 };
-/// Probe B's x coordinate in the specimen's unit (nm), as authored: 20 fm past Probe A's.
 pub const PROBE_B: Decimal = Decimal {
     mantissa: 40_002,
     scale: 5,
 };
 
-/// The units lengths are shown in, by name: nanometres, picometres, ångströms and metres.
 pub const DISPLAY_UNITS: [(&str, FrameUnit); 4] = [
     (
         "nm",
@@ -79,7 +51,6 @@ pub const DISPLAY_UNITS: [(&str, FrameUnit); 4] = [
     ),
 ];
 
-/// The display unit named `name`.
 pub fn display_unit(name: &str) -> Option<FrameUnit> {
     DISPLAY_UNITS
         .iter()
@@ -87,19 +58,15 @@ pub fn display_unit(name: &str) -> Option<FrameUnit> {
         .map(|(_, u)| *u)
 }
 
-/// The placements of the specimen by role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Specimen {
-    /// The specimen's frame, in nanometres: the root frame of both views.
     pub specimen: SlotId,
     pub point: SlotId,
     pub probes: [SlotId; 2],
 }
 
-/// The names of the specimen's placements' definitions, in [`Specimen`]'s order.
 pub const SPECIMEN_PARTS: [&str; 4] = ["Specimen", "Point fixture", "Probe A", "Probe B"];
 
-/// The first placement of a definition named `name`, in key order.
 fn named(doc: &Document, name: &str) -> Option<SlotId> {
     doc.placements
         .iter()
@@ -112,8 +79,6 @@ fn named(doc: &Document, name: &str) -> Option<SlotId> {
 }
 
 impl Specimen {
-    /// The specimen's placements in `doc`, found by their definitions' names: what a reopened
-    /// store gives back.
     pub fn find(doc: &Document) -> Option<Specimen> {
         Some(Specimen {
             specimen: named(doc, SPECIMEN_PARTS[0])?,
@@ -125,7 +90,6 @@ impl Specimen {
         })
     }
 
-    /// The occurrences a view draws and picks: the point fixture and both probes.
     pub fn occurrences(&self) -> [SlotId; 3] {
         [self.point, self.probes[0], self.probes[1]]
     }
@@ -147,7 +111,6 @@ fn typed(mantissa: i128, scale: u8) -> Coordinate {
     Coordinate::typed(Decimal { mantissa, scale })
 }
 
-/// The specimen as a document.
 pub fn specimen() -> (Document, Specimen) {
     let mut doc = Document::new();
     let mut define = |name: &str| {
@@ -205,9 +168,6 @@ pub fn specimen() -> (Document, Specimen) {
     (doc, ids)
 }
 
-/// `value`, in units of `from`, in units of `to`, exactly: `None` when the result has no exact
-/// decimal of at most [`MAX_SCALE`] digits after the point, or does not fit. Trailing zeros after
-/// the point are dropped.
 pub fn convert(value: Decimal, from: FrameUnit, to: FrameUnit) -> Option<Decimal> {
     let (a, b) = (from.metres, to.metres);
     if a.mantissa <= 0 || b.mantissa <= 0 {
@@ -235,7 +195,6 @@ pub fn convert(value: Decimal, from: FrameUnit, to: FrameUnit) -> Option<Decimal
     Some(Decimal { mantissa, scale })
 }
 
-/// Whether two decimals are the same number, whatever digits they carry after the point.
 pub fn same_value(a: Decimal, b: Decimal) -> bool {
     let scale = a.scale.max(b.scale);
     match (a.rescale(scale), b.rescale(scale)) {
@@ -244,16 +203,10 @@ pub fn same_value(a: Decimal, b: Decimal) -> bool {
     }
 }
 
-/// The exact metres of a coordinate typed as `value` in a frame of `unit`.
 pub fn exact_metres(value: Decimal, unit: FrameUnit) -> Option<Decimal> {
     convert(value, unit, FrameUnit::METRE)
 }
 
-/// The ops that change the unit placement `slot` declares to `to` while every frame child stays
-/// where it is, as one edit: the declaration, then a move of each frame child whose typed
-/// coordinates are converted exactly ([`convert`]). A coordinate that came from a pointer is
-/// scaled in binary, as it was never exact. Refused when a typed coordinate has no exact form in
-/// the new unit.
 pub fn reexpress(doc: &Document, slot: SlotId, to: FrameUnit) -> Result<Vec<DocOp>, DocError> {
     let held = doc
         .placements

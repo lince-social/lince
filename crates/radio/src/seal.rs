@@ -1,6 +1,3 @@
-//! The Cell signs a separate radio key for manual pairing. Messages use one
-//! directional key per peer and purpose. Receipts repeat the original nonce
-//! and time with an empty body under the reverse receipt key.
 use super::{Result, invalid};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use chacha20poly1305::{

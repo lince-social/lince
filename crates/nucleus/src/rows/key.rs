@@ -1,5 +1,3 @@
-//! Row identities and the keys derived from them.
-
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -7,14 +5,6 @@ use serde_json::Value;
 
 use super::fingerprint::fingerprint;
 
-/// Identity of one row inside a result: eight bytes, unchanged across revisions
-/// for as long as the row's identity is.
-///
-/// A row that carries a `uid` (or, failing that, an `id`) string is identified by
-/// it, so a Record keeps its key while its fields change. [`key_of`] gives the key
-/// of an identity, so a holder of Record ids can test membership in a keys-only
-/// result without any row data. A row without an identity is identified by its
-/// content: changing it is a removal and an insertion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RowKey(pub u64);
@@ -24,16 +14,10 @@ const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 const IDENTITY_DOMAIN: u8 = 0x49;
 const CONTENT_DOMAIN: u8 = 0x43;
 
-/// Returns the key of the first row carrying `identity`.
-///
-/// The function is fixed (FNV-1a followed by the SplitMix64 finaliser): the same
-/// identity has the same key in every process and every build, so keys may cross
-/// the wire and a client may compute them itself.
 pub fn key_of(identity: &str) -> RowKey {
     key(IDENTITY_DOMAIN, identity.as_bytes(), 0)
 }
 
-/// Returns the identity of a row: its `uid` string, else its `id` string.
 pub fn identity(row: &Value) -> Option<&str> {
     let object = row.as_object()?;
     object
@@ -42,7 +26,6 @@ pub fn identity(row: &Value) -> Option<&str> {
         .or_else(|| object.get("id").and_then(Value::as_str))
 }
 
-/// A fixed 64-bit hash of bytes under a domain byte.
 pub(crate) fn hash_text(domain: u8, bytes: &[u8]) -> u64 {
     key(domain, bytes, 0).0
 }
@@ -66,7 +49,6 @@ fn key(domain: u8, bytes: &[u8], occurrence: u32) -> RowKey {
     RowKey(mix(state))
 }
 
-/// The finaliser of SplitMix64: spreads every input bit over the whole word.
 fn mix(mut value: u64) -> u64 {
     value ^= value >> 30;
     value = value.wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -75,18 +57,11 @@ fn mix(mut value: u64) -> u64 {
     value ^ (value >> 31)
 }
 
-/// Keys for rows in order, and whether an identity lost its natural key.
 pub(crate) struct Keyed {
     pub(crate) keys: Vec<RowKey>,
     pub(crate) displaced: bool,
 }
 
-/// Assigns a distinct key to every row.
-///
-/// The n-th row carrying an identity gets the key of occurrence n. A clash
-/// between two different identities (a 64-bit hash collision) is resolved the
-/// same way and reported as `displaced`, so that membership tests by identity
-/// fall back to a scan instead of trusting [`key_of`].
 pub(crate) fn keys_of(rows: &[Value]) -> Keyed {
     let mut keys = Vec::with_capacity(rows.len());
     let mut used = HashSet::with_capacity(rows.len());

@@ -1,4 +1,3 @@
-//! Closed-edge/face splitting only. A conversion dropping faces is a failure.
 use exchange::r#in::Table;
 use lince_laboratory::bracket::TOL_MM;
 use ops::RobustSplitClosedEdgesAndFaces;

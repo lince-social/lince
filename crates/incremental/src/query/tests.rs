@@ -1,7 +1,5 @@
 use super::*;
 
-/// Four numbers; whether each is even; how many are even; a number doubled; a query that reads
-/// itself.
 struct Numbers;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! JSON messages and data carried by the peer protocol.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -28,7 +26,6 @@ pub struct ExpiredMail {
     pub expired_at: String,
 }
 
-/// A peer request, encoded with its operation name in the `op` field.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum WireRequest {
@@ -193,7 +190,6 @@ pub struct SuccessionCert {
     pub signature: String,
 }
 
-/// A peer reply, encoded with its response name in the `ok` field.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "ok", rename_all = "snake_case")]
 pub enum WireResponse {

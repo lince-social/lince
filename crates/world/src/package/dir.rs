@@ -1,13 +1,3 @@
-//! The directory form of a package, which stays first (M1.R8): a folder holding a file `root`
-//! (the manifest's digest, 64 lowercase hexadecimal digits) and a folder `blobs` with one file
-//! per blob, named by its digest.
-//!
-//! Names are made only from digests, so nothing read from a package becomes a path. A blob is
-//! written whole or not at all (a temporary file, synced, renamed), so a file that is there is
-//! the blob its name says unless something else changed it, and every read checks it against its
-//! digest anyway. A file in `blobs` whose name is not a digest (a temporary file, anything put
-//! there by hand) is not part of the package; a link or a folder in its place is not read.
-
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -16,16 +6,13 @@ use std::path::{Path, PathBuf};
 use super::pack::MAX_BLOB;
 use super::{Blobs, Hash, digest, from_hex, hex};
 
-/// The file holding the root digest.
 pub const ROOT_FILE: &str = "root";
-/// The folder holding the blobs.
 pub const BLOBS: &str = "blobs";
 
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.to_string())
 }
 
-/// Writes `bytes` to `path` whole: a temporary file beside it, synced, then renamed.
 fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut temp = path.as_os_str().to_owned();
     temp.push(".tmp");
@@ -41,7 +28,6 @@ fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(temp, path)
 }
 
-/// A package in a folder.
 #[derive(Debug)]
 pub struct DirPackage {
     dir: PathBuf,
@@ -49,7 +35,6 @@ pub struct DirPackage {
 }
 
 impl DirPackage {
-    /// Opens a package folder: its root file must hold exactly one digest.
     pub fn open(dir: &Path) -> io::Result<DirPackage> {
         let text = fs::read(dir.join(ROOT_FILE))?;
         if text.len() != 64 {
@@ -65,8 +50,6 @@ impl DirPackage {
         })
     }
 
-    /// Makes (or reopens) the folder of the package `root`; a folder that already holds another
-    /// package is refused.
     pub fn create(dir: &Path, root: Hash) -> io::Result<DirPackage> {
         fs::create_dir_all(dir.join(BLOBS))?;
         let path = dir.join(ROOT_FILE);
@@ -87,7 +70,6 @@ impl DirPackage {
         })
     }
 
-    /// Writes the package of `blobs` with `root` into `dir`.
     pub fn write(
         dir: &Path,
         root: Hash,
@@ -109,7 +91,6 @@ impl DirPackage {
         self.dir.join(BLOBS).join(hex(hash))
     }
 
-    /// Stores a blob, checked against its digest; `false` when it was already there.
     pub fn put(&self, hash: &Hash, bytes: &[u8]) -> io::Result<bool> {
         if digest(bytes) != *hash {
             return Err(invalid("the blob is not what its digest names"));
@@ -122,18 +103,15 @@ impl DirPackage {
         Ok(true)
     }
 
-    /// Removes a blob (the laboratory's missing dependency).
     pub fn remove(&self, hash: &Hash) -> io::Result<()> {
         fs::remove_file(self.blob_path(hash))
     }
 
-    /// Makes the names written so far durable.
     pub fn sync(&self) -> io::Result<()> {
         File::open(self.dir.join(BLOBS))?.sync_all()?;
         File::open(&self.dir)?.sync_all()
     }
 
-    /// Bytes of every blob held.
     pub fn bytes(&self) -> u64 {
         self.hashes()
             .iter()

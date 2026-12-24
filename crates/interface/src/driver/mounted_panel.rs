@@ -1,17 +1,3 @@
-//! The Laboratory's mounted panel (Workspace stage 025: Mounted apps 07.T03, D07.9, D04.4), on
-//! `lince_scene::doc::panel` and the one store.
-//!
-//! Stage 022's wall and Sand are written to a store in a scratch directory and the Sand, bound to
-//! its Record, is mounted on the wall's front face. The panel is clicked from the eye (the click
-//! mapped to its pixels gives it the focus), typed into, and Escape gives the focus back to the
-//! canvas, whose keys then do not reach the panel. The panel is resized; the wall is turned and a
-//! click from in front of the turned face lands at the same pixel; the store and the Record view
-//! are closed and reopened, and the content's identity (the Record and the instance started
-//! once) and lifecycle survive. Then it is unmounted (it stays where it was) and mounted again,
-//! and D07.9's drawing rules are read: the buffer scale from the projected density, the frame
-//! callbacks withheld when unseen, the popup moved inside or shown over the canvas. Nothing is
-//! kept: the directory goes with the run.
-
 use lince_journal::model::{Edit, ModelStore};
 use lince_scene::doc::mount::{wall_and_sand, wall_surface};
 use lince_scene::doc::panel::{
@@ -21,12 +7,10 @@ use lince_scene::doc::surface::FRONT;
 use lince_scene::doc::{DocOp, from_degrees, mount_at};
 use lince_scene::model::Text;
 
-/// The panel's button.
 pub const TITLE: &str = "Mounted panel";
 pub const WORKING: &str = "Mounted panel: mounting the Sand on the wall…";
 pub const NO_THREAD: &str = "Mounted panel: no thread could be started for the run";
 
-/// The content's instance: started once, before the first mount.
 const INSTANCE: u64 = 25;
 
 fn edit(request: &str, ops: Vec<DocOp>) -> Edit {
@@ -37,7 +21,6 @@ fn edit(request: &str, ops: Vec<DocOp>) -> Edit {
     }
 }
 
-/// "Mounted panel": the status line and the lines under it.
 pub fn showcase() -> (String, Vec<String>) {
     match run() {
         Ok(out) => out,

@@ -1,88 +1,3 @@
-//! Model documents: definitions, their placements with full poses and frame parents, and the
-//! Records bound to them, as the one store keeps them (architecture M1 to M3, stages 005b and
-//! 005c).
-//!
-//! A [`Document`] is pure data, like the desktop scene of this crate. Every change to it is one
-//! [`DocOp`]. An op carries the state it expects beside the state it writes, so it applies only
-//! while what it read still holds, and applying it returns its inverse, guarded the same way.
-//! The store (`lince-journal`'s `model`) logs ops, hashes the document into a content-addressed
-//! tree and recovers it; this module opens no file.
-//!
-//! **Identity** (D02.2, M2.R1): every durable id is a [`Pid`], typed by its kind
-//! ([`crate::ids`]). An occurrence is a placement and the path of slots below it ([`nest`]).
-//!
-//! **Pose and nesting** (D02.3, M2.R6, M3.R1): a placement carries a rigid pose with a uniform
-//! scale ([`Pose`]) and a frame parent (another placement, or the root). A definition may hold
-//! slots, each placing another definition in its frame (and parented to another of its slots),
-//! so an assembly is a definition; composition is acyclic, nests at most [`MAX_DEPTH`] levels
-//! and expands to at most [`MAX_EXPANDED`] occurrences (R0127). A placement may override the
-//! pose of an occurrence below it locally, without editing the shared definition (R0126).
-//!
-//! Numbers (D02.5): a coordinate is computed with as an `f64` in its parent's frame; the exact
-//! decimal a person typed for it is kept beside it as provenance ([`Coordinate::typed`]).
-//!
-//! **Mounts** (D04.4, R0149, stage 022): a placement may be mounted on a face of another
-//! ([`Mount`], [`DocOp::Mount`]): its frame is then the support's frame composed with the face's
-//! plane chart and a local offset, so it turns with the support. A support with an attached
-//! mount cannot be removed; the mount is detached first, keeping its last pose for repair
-//! ([`mount`], [`surface`]).
-//! **Fields** (D02.6, stage 005d): an op reads and writes named fields ([`Field`],
-//! [`DocOp::reads`], [`DocOp::writes`]), so the store accepts it when nothing it read changed,
-//! and two edits of different fields both apply.
-//!
-//! **Behavior** (02.T11, stage 006): a device is a definition with a typed interface, a behavior
-//! model is a definition that describes one, and an occurrence of a device selects a model
-//! revision and its parameters ([`behavior`], [`DocOp::Select`]). Every model is inert here.
-//!
-//! **Typed terminals** (02.T11, stage 02): a device's port says what it is
-//! ([`behavior::PortKind`]): a directed signal, a physical terminal with an across and a through
-//! quantity and no direction, or a stream with a format. A model's parameter may have no
-//! default, and is then required ([`ParameterSpec`]); a missing value stays unresolved.
-//!
-//! **Mates, harnesses and installations** (02.T11, 05.T02, stages 01 and 05): a placement holds
-//! the mates between the occurrences below it ([`mount::Mate`], [`DocOp::Mate`]): paired local
-//! frames, a mate type, tolerances, travel limits and ratings; the harness it carries
-//! ([`mount::Harness`], [`DocOp::Harness`]): conductors from contact to contact; and the
-//! serialized physical unit fitted at it ([`mount::Installation`], [`DocOp::Install`]) over one
-//! interval, with that interval's pose calibration; and what it keeps of the units that stood
-//! there before ([`mount::Service`], [`DocOp::Service`]): their ended intervals and the wear
-//! readings taken there. A unit is installed in one place at a time, checked over the whole
-//! document, and cloning a design creates no physical stock.
-//!
-//! **Units** (D03.1, M3.R1, stage 007): a placement may declare the unit of its frame as exact
-//! metres per unit ([`FrameUnit`], [`DocOp::Declare`]): its frame children's poses are in that
-//! unit. The document keeps its canvas calibration ([`Calibration`], [`DocOp::Calibrate`]):
-//! the metres one canvas unit stands for and the magnification it is shown at, apart from every
-//! pose. Fixture B13 ([`distant_closeups`]) holds two distant close-ups under one sparse parent.
-//!
-//! **Appearance variants** (D07.4, stage 036): [`character`] holds the supplied starter
-//! character and the variants a copy of it takes when one of its declared parameters changes,
-//! all as ordinary ops, never an edit of the shared definition.
-//!
-//! **Exact units** (D02.5, 03.T04, stage 008): a typed coordinate is shown in any unit by exact
-//! decimal conversion ([`convert`]), and a frame's unit changes with its children staying where
-//! they are as one edit ([`reexpress`]). The specimen ([`specimen()`]) holds a point fixture one
-//! nanometre across and two probes whose authored coordinates differ by 20 fm.
-//!
-//! **Hidden occurrences** (09.T01, stage 076): a placement may hide an occurrence below it
-//! ([`Placement::hidden`], [`DocOp::Hide`]), as it may override one's pose: an element of an
-//! imported base hidden in one copy stays shown in the shared definition and in every other copy.
-//!
-//! **Supports and named selections** (D04.3, 04.T01, 04.T04, stage 013): a placement may carry a
-//! source with stable face ids, kept as its edits, and named selections on it by stable face id,
-//! each with its cardinality, the revision it resolved at and its last pose ([`support`],
-//! [`DocOp::Support`]).
-//!
-//! **Mounted panels** (07.T03, D07.9, stage 025): a mounted Sand or Record view used as a panel:
-//! clicks mapped to its pixels, keyboard focus, editing, resize, unmount and remount with one
-//! content identity ([`panel`]).
-//!
-//! **Walls** (D07.1, stage 028): a placement may hold an analytic wall ([`Wall`],
-//! [`DocOp::Wall`]): a plane frame (the placement's), a profile with rectangular openings and a
-//! thickness, in exact micrometres. The display surface is derived from it ([`wall`]); the
-//! source is what the store keeps. Free meshes keep a radial-edge structure and name every
-//! element from the operation that made it ([`radial`], D07.2).
-
 pub mod behavior;
 pub mod character;
 mod closeups;
@@ -141,23 +56,14 @@ pub use support::{
 pub use unit::{Calibration, FrameUnit, MAX_UNIT, MIN_UNIT};
 pub use wall::Wall;
 
-/// The most definitions one placement's definition may require.
 pub const MAX_REQUIRES: usize = 8;
-/// The longest name or intrinsic text of a definition, in bytes.
 pub const MAX_NAME: usize = 128;
-/// The largest decimal scale kept: digits after the point.
 pub const MAX_SCALE: u8 = 38;
-/// The most slots one definition holds.
 pub const MAX_SLOTS: usize = 256;
-/// The deepest nesting: levels of slots below a placement, and of frame parents above a
-/// placement or a slot (R0127, M3.R4).
 pub const MAX_DEPTH: usize = 16;
-/// The most occurrences one definition expands to (R0127).
 pub const MAX_EXPANDED: usize = 65_536;
-/// The most local overrides one placement holds.
 pub const MAX_OVERRIDES: usize = 64;
 
-/// An exact decimal as typed: `mantissa × 10^-scale`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Decimal {
     pub mantissa: i128,
@@ -165,13 +71,10 @@ pub struct Decimal {
 }
 
 impl Decimal {
-    /// The nearest `f64`: the one rounding, from the decimal typed to the binary value.
     pub fn to_f64(self) -> f64 {
         self.mantissa as f64 / 10f64.powi(i32::from(self.scale))
     }
 
-    /// The same value with `scale` digits after the point, when it has no more than that and
-    /// fits.
     pub fn rescale(self, scale: u8) -> Option<Decimal> {
         if scale > MAX_SCALE {
             return None;
@@ -207,8 +110,6 @@ impl fmt::Display for Decimal {
     }
 }
 
-/// One coordinate: the binary value computed with, and the decimal typed for it, if one was.
-/// A value that came from a pointer has no typed decimal and is not presented as exact.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Coordinate {
     pub metres: f64,
@@ -216,7 +117,6 @@ pub struct Coordinate {
 }
 
 impl Coordinate {
-    /// A coordinate typed as `decimal`.
     pub fn typed(decimal: Decimal) -> Coordinate {
         Coordinate {
             metres: decimal.to_f64(),
@@ -224,7 +124,6 @@ impl Coordinate {
         }
     }
 
-    /// A binary coordinate with no typed provenance.
     pub fn binary(metres: f64) -> Coordinate {
         Coordinate {
             metres,
@@ -232,7 +131,6 @@ impl Coordinate {
         }
     }
 
-    /// Finite, and its typed decimal, if any, the value it gives.
     pub fn valid(&self) -> bool {
         self.metres.is_finite()
             && self
@@ -241,7 +139,6 @@ impl Coordinate {
     }
 }
 
-/// What a definition is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum DefinitionKind {
     #[default]
@@ -252,105 +149,59 @@ pub enum DefinitionKind {
     Unit {
         symbol: Text,
     },
-    /// A device: a part with a typed external interface (stage 006).
     Device {
         interface: Interface,
     },
-    /// An inert behavior-model descriptor of a device (stage 006).
     Behavior(Box<BehaviorModel>),
 }
 
-/// One revision of a definition: a part, or an assembly when it holds slots.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Definition {
-    /// The object this is a revision of: the identity it keeps across documents and revisions.
     pub part: ObjectId,
     pub name: Text,
     pub kind: DefinitionKind,
-    /// The document that publishes it; `None`: this document.
     pub source: Option<DocumentId>,
-    /// The definitions it requires, by key in this document, ascending.
     pub requires: Vec<RevisionId>,
-    /// Kept out of what other documents may import.
     pub local_only: bool,
-    /// Its instance slots: other definitions placed in its frame.
     pub slots: BTreeMap<SlotId, Slot>,
 }
 
-/// An instance slot of a definition: a stable child placement of an exact child revision
-/// (R0122).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slot {
     pub definition: RevisionId,
-    /// Its pose in the frame of `parent`, or of the definition.
     pub pose: Pose,
-    /// Another slot of the same definition whose frame it is posed in.
     pub parent: Option<SlotId>,
 }
 
-/// A placement's local override of the occurrence at `path` below it (R0126): the shared
-/// definition is not edited.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Override {
     pub path: SlotPath,
     pub pose: Pose,
 }
 
-/// One placement of a definition in the document.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
-    /// The key of its definition.
     pub definition: RevisionId,
-    /// Its pose in the frame of `parent`, or of the document's root.
     pub pose: Pose,
-    /// The placement whose frame it is posed in; `None`: the document's root frame.
     pub parent: Option<SlotId>,
-    /// The Record bound to it.
     pub record: Option<RecordId>,
-    /// Local overrides of occurrences below it, by path, ascending.
     pub overrides: Vec<Override>,
-    /// Its mount on a face of another placement (stage 022). While attached, its frame is the
-    /// mount's and `pose` is kept as written but not used; a mounted placement has no frame
-    /// parent.
     pub mount: Option<Mount>,
-    /// The behavior models occurrences below it (or it) select, by path, ascending.
     pub behaviors: Vec<Selection>,
-    /// The unit of its frame, which its frame children's poses are written in; `None`: one
-    /// metre (stage 007).
     pub unit: Option<FrameUnit>,
-    /// Occurrences below it hidden in this placement only, by path, ascending (stage 076). A
-    /// hidden occurrence hides the occurrences below it too.
     pub hidden: Vec<SlotPath>,
-    /// Its source with stable face ids and the named selections on it (stage 013).
     pub support: Option<Support>,
-    /// Its relations to its frame parent: joints and mates, in the order they were added
-    /// (stage 034).
     pub relations: Vec<Relation>,
-    /// Its exact part's feature history and the faces its relations' ports stand on (stage 062).
     pub shape: Option<finish::Shape>,
-    /// The analytic wall it is, in its own frame (stage 028).
     pub wall: Option<Wall>,
-    /// The mates between the occurrences below it, by the occurrences they pair, ascending
-    /// (stage 05).
     pub mates: Vec<mount::Mate>,
-    /// The serialized physical unit fitted here, over one interval (stage 01); `None`: the
-    /// design says what should be here and nothing says what is.
     pub installation: Option<mount::Installation>,
-    /// The harness it is: the conductors it carries from contact to contact (stage 05).
     pub harness: Option<mount::Harness>,
-    /// What it keeps of the physical units that stood here before the current one: their ended
-    /// intervals and the wear readings taken here (stage 01). Empty for a new placement.
     pub service: mount::Service,
-    /// Its local placement key (stage 02), `head-test`: the name other editors bind its ports
-    /// by (`assembly/bindings.json`). Unique in the document, and independent of the physical
-    /// unit fitted here, so fitting, moving or removing a unit never changes it ([`DocOp::Key`]).
-    /// `None`: no editor names it yet.
     pub key: Option<Text>,
 }
 
 impl Placement {
-    /// A placement of `definition` at `pose` in the root frame, with nothing bound, overridden
-    /// or mounted.
     pub fn new(definition: RevisionId, pose: Pose) -> Placement {
         Placement {
             definition,
@@ -374,14 +225,11 @@ impl Placement {
         }
     }
 
-    /// The unit of its frame: the one it declares, else one metre.
     pub fn frame_unit(&self) -> FrameUnit {
         self.unit.unwrap_or(FrameUnit::METRE)
     }
 }
 
-/// The placement whose frame `placement` is posed in: its support while it is mounted and
-/// attached, none while mounted and not (it stands in the root frame), else its frame parent.
 pub(crate) fn frame_link(placement: &Placement) -> Option<SlotId> {
     match &placement.mount {
         Some(m) => m.attached.then_some(m.support),
@@ -389,8 +237,6 @@ pub(crate) fn frame_link(placement: &Placement) -> Option<SlotId> {
     }
 }
 
-/// The link of one placement to a canvas item that is a member of a Room: the Room and the
-/// item by their persistent ids in the desktop scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CanvasLink {
     pub slot: SlotId,
@@ -398,21 +244,17 @@ pub struct CanvasLink {
     pub placement: Pid,
 }
 
-/// A model document: its identity, its definitions by key and its placements by slot.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
     pub id: DocumentId,
-    /// The root instance its placements are relative to.
     pub root: OccurrenceId,
     pub canvas: Option<CanvasLink>,
-    /// How the canvas shows it: the metres of a canvas unit and the magnification (stage 007).
     pub calibration: Calibration,
     pub definitions: BTreeMap<RevisionId, Definition>,
     pub placements: BTreeMap<SlotId, Placement>,
 }
 
 impl Document {
-    /// An empty document with fresh identities.
     pub fn new() -> Document {
         Document {
             id: DocumentId::generate(),
@@ -424,8 +266,6 @@ impl Document {
         }
     }
 
-    /// Checks every rule [`DocOp::apply`] keeps: the document as a whole, as an import or a
-    /// recovery reads it.
     pub fn validate(&self) -> Result<(), DocError> {
         for (key, definition) in &self.definitions {
             check_definition(self, *key, definition)?;
@@ -440,16 +280,12 @@ impl Document {
         check_calibration(&self.calibration)
     }
 
-    /// Metres per unit of the frame placement `slot` gives its frame children (one metre for a
-    /// placement that declares no unit, or that is not in the document).
     pub fn unit_metres(&self, slot: SlotId) -> f64 {
         self.placements
             .get(&slot)
             .map_or(1.0, |p| p.frame_unit().to_metres())
     }
 
-    /// The unit the pose of placement `slot` is written in: its frame parent's, or the root's
-    /// metre.
     pub fn pose_unit(&self, slot: SlotId) -> FrameUnit {
         self.placements
             .get(&slot)
@@ -458,7 +294,6 @@ impl Document {
             .map_or(FrameUnit::METRE, Placement::frame_unit)
     }
 
-    /// Whether a placement or another definition uses the definition `key`.
     fn in_use(&self, key: RevisionId) -> bool {
         self.placements.values().any(|p| p.definition == key)
             || self
@@ -475,8 +310,6 @@ impl Default for Document {
     }
 }
 
-/// The generated document of fixture B45: `count` placements of `definitions` part
-/// definitions in a square grid half a metre apart, each placement's coordinates typed.
 pub fn grid(count: usize, definitions: usize) -> Document {
     let mut doc = Document::new();
     let keys: Vec<RevisionId> = (0..definitions.max(1))
@@ -520,21 +353,13 @@ pub fn grid(count: usize, definitions: usize) -> Document {
     doc
 }
 
-/// Why an op or a document was refused. The document is unchanged when an op fails.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DocError {
-    /// Something with this key exists already.
     Exists(Pid),
-    /// Nothing has this key.
     Missing(Pid),
-    /// The definition is still placed or required, or the placement is a frame parent or
-    /// linked.
     InUse(Pid),
-    /// What the op expected is not what the document holds: it changed since.
     Changed(Pid),
-    /// The definition or the frame would contain itself (R0127).
     Cycle(Pid),
-    /// A value is out of range, not finite or not well formed, or a bound is exceeded.
     Invalid(&'static str),
 }
 
@@ -553,8 +378,6 @@ impl fmt::Display for DocError {
 
 impl std::error::Error for DocError {}
 
-/// A placement key is plain text, and no other placement of `doc` holds it: refused as
-/// [`DocError::Exists`] naming the placement that does.
 fn check_key(doc: &Document, slot: SlotId, key: &str) -> Result<(), DocError> {
     if !valid_text(key) {
         return Err(DocError::Invalid(
@@ -571,7 +394,6 @@ fn check_key(doc: &Document, slot: SlotId, key: &str) -> Result<(), DocError> {
     Ok(())
 }
 
-/// The placement whose local key is `key`, if one holds it.
 pub fn keyed(doc: &Document, key: &str) -> Option<SlotId> {
     doc.placements
         .iter()
@@ -586,8 +408,6 @@ fn valid_text(text: &str) -> bool {
         && !text.chars().any(char::is_control)
 }
 
-/// Counts the occurrences below `slots` (at nesting level `depth`), refusing a slot that shows
-/// `key` (a cycle) and the bounds of R0127. Stops as soon as a bound is passed.
 fn expand(
     doc: &Document,
     key: RevisionId,
@@ -620,8 +440,6 @@ fn expand(
     Ok(())
 }
 
-/// Walks the frame parents of slot `slot` inside `slots`: every one held, no cycle, at most
-/// [`MAX_DEPTH`] levels.
 fn check_slot_frames(slots: &BTreeMap<SlotId, Slot>, slot: SlotId) -> Result<(), DocError> {
     let mut at = slots.get(&slot).and_then(|s| s.parent);
     for _ in 0..MAX_DEPTH {
@@ -697,8 +515,6 @@ fn check_definition(
     expand(doc, key, &definition.slots, 1, &mut 0)
 }
 
-/// Walks the frames of placement `slot` from `parent` up (frame parents and the supports of
-/// attached mounts): every one placed, no cycle, at most [`MAX_DEPTH`] levels.
 fn check_parent(doc: &Document, slot: SlotId, parent: SlotId) -> Result<(), DocError> {
     let mut at = Some(parent);
     for _ in 0..MAX_DEPTH {
@@ -726,8 +542,6 @@ fn check_pose(pose: &Pose) -> Result<(), DocError> {
     }
 }
 
-/// A mount `slot` may hold: valid, on a placement with no frame parent, and when attached on a
-/// placed support that does not stand in `slot`'s frame.
 fn check_mount(
     doc: &Document,
     slot: SlotId,
@@ -863,146 +677,99 @@ fn check_link(doc: &Document, link: &CanvasLink) -> Result<(), DocError> {
     }
 }
 
-/// One change to a model document. Each op names what it expects (`was`, `from`) beside what
-/// it writes, so it is refused, not applied over a later change.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DocOp {
-    /// A new definition under `key`.
     Define {
         key: RevisionId,
         definition: Definition,
     },
-    /// Removes a definition no placement or definition uses; `was` is what it held.
     Undefine { key: RevisionId, was: Definition },
-    /// A new placement in `slot`.
     Place { slot: SlotId, placement: Placement },
-    /// Removes a placement; `was` is what it held.
     Remove { slot: SlotId, was: Placement },
-    /// Moves a placement from pose `from` to pose `to`, in its parent's frame.
     Move { slot: SlotId, from: Pose, to: Pose },
-    /// Gives a placement another frame parent; its pose is kept as written, now in the new
-    /// parent's frame.
     Reparent {
         slot: SlotId,
         from: Option<SlotId>,
         to: Option<SlotId>,
     },
-    /// Sets (`to`) or clears (`None`) placement `slot`'s local override of the occurrence at
-    /// `path` below it.
     Override {
         slot: SlotId,
         path: SlotPath,
         from: Option<Pose>,
         to: Option<Pose>,
     },
-    /// Selects (`to`) or clears (`None`) the behavior model of the occurrence at `path` below
-    /// placement `slot` (empty: the placement itself), with its parameters (stage 006).
     Select {
         slot: SlotId,
         path: SlotPath,
         from: Option<Behavior>,
         to: Option<Behavior>,
     },
-    /// Hides (`to` true) or shows again (`to` false) the occurrence at `path` below placement
-    /// `slot`, in that placement only (stage 076); `from` is whether it was hidden.
     Hide {
         slot: SlotId,
         path: SlotPath,
         from: bool,
         to: bool,
     },
-    /// Binds a Record to a placement (`to`), or unbinds it (`None`).
     Bind {
         slot: SlotId,
         from: Option<RecordId>,
         to: Option<RecordId>,
     },
-    /// Links the document to a canvas item, or unlinks it.
     Link {
         from: Option<CanvasLink>,
         to: Option<CanvasLink>,
     },
-    /// Mounts placement `slot` on a face of another (`to`), changes its mount, or unmounts it
-    /// (`None`) (stage 022).
     Mount {
         slot: SlotId,
         from: Option<Mount>,
         to: Option<Mount>,
     },
-    /// Declares (`to`) or clears (`None`: one metre) the unit of placement `slot`'s frame. Its
-    /// frame children's poses are kept as written, now read in the new unit (stage 007).
     Declare {
         slot: SlotId,
         from: Option<FrameUnit>,
         to: Option<FrameUnit>,
     },
-    /// Changes the document's canvas calibration (stage 007).
     Calibrate { from: Calibration, to: Calibration },
-    /// Gives placement `slot` a support (`to`), replaces it, or removes it (`None`): its source
-    /// edits and its named selections, written whole (stage 013).
     Support {
         slot: SlotId,
         from: Option<Support>,
         to: Option<Support>,
     },
-    /// Replaces placement `slot`'s relations to its frame parent, `from` as it holds them, with
-    /// `to` (stage 034). Its pose is another op's: the native path sends the pose the relations
-    /// solve to beside it.
     Relate {
         slot: SlotId,
         from: Vec<Relation>,
         to: Vec<Relation>,
     },
-    /// Sets (`to`) or clears (`None`) placement `slot`'s exact part history, `from` as it holds
-    /// it (stage 062). The pose and relations it implies are other ops beside it.
     Shape {
         slot: SlotId,
         from: Option<finish::Shape>,
         to: Option<finish::Shape>,
     },
-    /// Gives placement `slot` an analytic wall (`to`), changes it (an opening, a length, a look),
-    /// or takes it away (`None`) (stage 028).
     Wall {
         slot: SlotId,
         from: Option<Wall>,
         to: Option<Wall>,
     },
-    /// Mates two occurrences below placement `slot` (`to`), changes that mate, or releases it
-    /// (`None`) (stage 05). The mate is named by the two occurrences it pairs
-    /// ([`mount::Mate::key`]), so `from` and `to` name the same pair; with neither it does
-    /// nothing. The pose the mate solves to is another op beside it, as a relation's is.
     Mate {
         slot: SlotId,
         from: Option<mount::Mate>,
         to: Option<mount::Mate>,
     },
-    /// Fits a serialized physical unit at placement `slot` (`to`), ends or amends its interval,
-    /// or records none (`None`) (stage 01). Moving a unit is this op twice in one edit: the
-    /// interval where it was ends ([`mount::Installation::ended`]) and a new one begins, so its
-    /// history is kept and no unit is installed in two places at once.
     Install {
         slot: SlotId,
         from: Option<mount::Installation>,
         to: Option<mount::Installation>,
     },
-    /// Gives placement `slot` the harness it carries (`to`), changes its conductors, or takes it
-    /// away (`None`) (stage 05).
     Harness {
         slot: SlotId,
         from: Option<mount::Harness>,
         to: Option<mount::Harness>,
     },
-    /// Replaces what placement `slot` keeps of its units (`from`, as it stands) with `to`
-    /// (stage 01): an ended interval moved into its earlier ones when another unit is fitted
-    /// there, or a wear reading added. Fitting another unit is [`DocOp::Install`] then this op in
-    /// one edit, so the ended interval is never lost.
     Service {
         slot: SlotId,
         from: mount::Service,
         to: mount::Service,
     },
-    /// Gives placement `slot` its local key (`to`), renames it, or takes it away (`None`)
-    /// (stage 02). A key is plain text and names one placement of the document.
     Key {
         slot: SlotId,
         from: Option<Text>,
@@ -1011,7 +778,6 @@ pub enum DocOp {
 }
 
 impl DocOp {
-    /// The placement this op writes, if it writes one.
     pub fn slot(&self) -> Option<SlotId> {
         match self {
             DocOp::Place { slot, .. }
@@ -1040,7 +806,6 @@ impl DocOp {
         }
     }
 
-    /// The definition this op writes, if it writes one.
     pub fn definition(&self) -> Option<RevisionId> {
         match self {
             DocOp::Define { key, .. } | DocOp::Undefine { key, .. } => Some(*key),
@@ -1048,9 +813,6 @@ impl DocOp {
         }
     }
 
-    /// The op that undoes this one once it applied: what [`DocOp::apply`] returns, known from
-    /// the op alone, so an undo needs no copy of the document (D02.8: undo applies the guarded
-    /// inverse as a new op).
     pub fn inverse(&self) -> DocOp {
         match self {
             DocOp::Define { key, definition } => DocOp::Undefine {
@@ -1183,7 +945,6 @@ impl DocOp {
         }
     }
 
-    /// Applies the op to `doc` and returns its inverse; on an error `doc` is unchanged.
     pub fn apply(&self, doc: &mut Document) -> Result<DocOp, DocError> {
         match self {
             DocOp::Define { key, definition } => {
@@ -1713,13 +1474,10 @@ impl DocOp {
     }
 }
 
-/// The ops that undo `ops` once they applied as one unit, in the order that undoes them.
 pub fn inverses(ops: &[DocOp]) -> Vec<DocOp> {
     ops.iter().rev().map(DocOp::inverse).collect()
 }
 
-/// Applies `ops` in order as one unit: all of them, or none when one is refused. Returns the
-/// inverses, in the order that undoes them (last op's first).
 pub fn apply_all(doc: &mut Document, ops: &[DocOp]) -> Result<Vec<DocOp>, (usize, DocError)> {
     let mut inverses = Vec::with_capacity(ops.len());
     for (i, op) in ops.iter().enumerate() {
@@ -1874,9 +1632,6 @@ mod tests {
         assert!(doc.validate().is_ok());
     }
 
-    /// Completion check 1 of stage 005c, on the document: the bracket assembly placed twice, the
-    /// inner screw of one occurrence turned as a local override and undone; both occurrences
-    /// resolve by their slot paths throughout.
     #[test]
     fn an_assembly_placed_twice_takes_a_local_override_and_its_undo() {
         let (mut doc, ids) = bracket_assembly();
@@ -1921,8 +1676,6 @@ mod tests {
         assert!(doc.placements[&ids.first].overrides.is_empty());
     }
 
-    /// Stage 076 on the document: an occurrence hidden in one placement of an assembly stays
-    /// shown in the other; a stale hide is refused; the inverse shows it again.
     #[test]
     fn an_occurrence_hidden_in_one_placement_stays_shown_in_the_other() {
         let (mut doc, ids) = bracket_assembly();

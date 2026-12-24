@@ -1,5 +1,3 @@
-//! A sampled servo. Specified effort and free speed are motor-side limits.
-//! The output moves only through the spatial solve, even at a travel stop.
 use super::{MateKind, Reading};
 use serde::{Deserialize, Serialize};
 
@@ -24,7 +22,6 @@ pub struct Shaft {
     pub powered: bool,
     pub engaged: bool,
     pub limited: bool,
-    /// Output-side position of the input gear, before lash.
     pub input: f64,
     pub dragged: f64,
     pub motor_effort: f64,
@@ -76,9 +73,6 @@ impl Drive {
             ..Default::default()
         }
     }
-    /// Advance the unloaded side no faster than its free speed. Lash has a
-    /// history because this gear remains where it was on a reversal. Spring
-    /// force is zero between flanks. A resisting load can back-drive the shaft.
     pub fn command(&self, previous: &Shaft, j: &Reading, at_ns: u64, dt: f64) -> Shaft {
         let powered = at_ns < self.off_ns && self.effort > 0.;
         let mut now = Shaft {
@@ -118,8 +112,6 @@ impl Drive {
         }
         now
     }
-    /// Power delivered at the joint is signed. Reverse power is available
-    /// to the electrical model only after gear losses. Viscous heat is local.
     pub fn finish(
         &self,
         now: &mut Shaft,

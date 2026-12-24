@@ -1,5 +1,3 @@
-//! Serialized request identities and replay for receipt commits.
-
 use nucleus::transfer::receipt::Command;
 use sqlx::SqliteConnection;
 

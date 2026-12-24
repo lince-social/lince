@@ -1,5 +1,3 @@
-//! The top-level query, source, and optional aggregation.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

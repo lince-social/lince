@@ -1,5 +1,3 @@
-//! Keep an asynchronous receipt visible without letting it select a different
-//! binding, approval ticket or training job after the person changed targets.
 use super::*;
 
 pub(super) struct Target {

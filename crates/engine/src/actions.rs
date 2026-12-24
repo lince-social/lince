@@ -1431,7 +1431,6 @@ pub enum Action {
 }
 
 impl Action {
-    /// Shared classification for the native dispatcher and behavior observations.
     pub fn observes_state(&self) -> bool {
         self.is_read_only()
             || matches!(
@@ -1956,12 +1955,8 @@ fn parse_optional_instant(text: Option<&str>) -> Result<Option<DateTime<Utc>>, E
     text.map(parse_instant_field).transpose()
 }
 
-/// The most Fiotes one thread keeps a session entry for.
 const FIOTE_SESSIONS: usize = 32;
 
-/// A thread's Fiote sessions once `recipient` pinned `sources`. Each Fiote that answers in the
-/// thread keeps its own entry under `fiotes`; `fiote` and `sources` stay those of the latest,
-/// the shape older readers know. An older single-Fiote value becomes the first entry.
 fn fiote_sessions(
     stored: Option<&serde_json::Value>,
     recipient: &str,
@@ -2184,9 +2179,6 @@ impl Engine {
         Ok(facts)
     }
 
-    /// Attach the validated delegation chain to a new child conversation.
-    /// Do not give tools write access to the Fiote extension namespace.
-    /// Keep attribution, record permissions and fact publication intact.
     pub async fn record_fiote_handoff(
         &self,
         child: &str,
@@ -2217,9 +2209,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Publish the host's pinned source identities and hashes only. A child
-    /// starts under the parent's attribution. This creates no model-callable
-    /// action for changing the recipient's session or provider settings.
     pub async fn record_fiote_session(
         &self,
         thread: &str,

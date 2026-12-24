@@ -1,5 +1,3 @@
-//! Configuration commands and status snapshots exchanged with Fiote's host.
-
 mod people;
 mod settings;
 
@@ -19,7 +17,6 @@ pub use people::{
 pub use settings::valid_effort;
 pub use settings::{ProviderKind, Secret, Settings};
 
-/// An operation sent to the Fiote configuration service.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Request {
     Connections {
@@ -198,20 +195,12 @@ pub enum Request {
         record: String,
         thread: String,
     },
-    /// Every provider account on this computer, joined across Fiotes, in `Status::accounts`.
     Accounts,
-    /// Give `record` the account `account` (an [`Account::id`]) with `model`, without signing in
-    /// again. An empty model keeps a usable one and says which in the reply.
     UseAccount {
         record: String,
         account: String,
         model: String,
     },
-    /// Connect an account to `record`: a provider with its sign-in method, its endpoint (empty
-    /// for the provider's own) and its key, when it takes one. No model is needed: the account's
-    /// models are listed at once and the Fiote takes one it offers, keeping its On or Off. The
-    /// reply's `saved` says which, starting with "Saved"; any other words say why it has no
-    /// model yet, with the account kept.
     Connect {
         record: String,
         provider: String,
@@ -219,20 +208,16 @@ pub enum Request {
         endpoint: String,
         api_key: Option<Secret>,
     },
-    /// Star or unstar a model of an account, or make it the default for new Fiotes.
     AccountModel {
         account: String,
         model: String,
         favorite: Option<bool>,
         default: bool,
     },
-    /// Stop every reply, waiting run, agent session and outside access. Accounts stay signed in.
     StopAll,
-    /// The sidebar's threads, in `Status::thread_list`.
     ThreadList {
         query: ThreadQuery,
     },
-    /// Pin or unpin a thread, or mark it read up to its newest message.
     ThreadMark {
         thread: String,
         #[serde(default)]
@@ -240,49 +225,38 @@ pub enum Request {
         #[serde(default)]
         read: bool,
     },
-    /// Create a thread for its first message. The thread is in `Status::opened_thread`; its
-    /// recipients and choices are stored before the message is sent.
     NewThread {
         source: Option<String>,
         title: String,
         recipients: Vec<Recipient>,
         choices: Vec<ThreadChoice>,
     },
-    /// The local person's standing recipients in a thread.
     Recipients {
         thread: String,
         recipients: Vec<Recipient>,
     },
-    /// One Fiote's account, model, thinking and speed in one thread, from its next reply.
     ThreadChoose {
         thread: String,
         choice: ThreadChoice,
     },
-    /// The local person is writing in `thread`; `false` ends it at once.
     Writing {
         thread: String,
         writing: bool,
     },
-    /// End one Fiote's reply in `thread` and clear what waited for it. Other replies go on.
     StopFiote {
         thread: String,
         fiote: String,
     },
-    /// Ask one Fiote again in `thread`, answering the message its last reply answered, without
-    /// posting that message again. A duplicate pending request shares its reply.
     AskAgain {
         thread: String,
         fiote: String,
     },
-    /// Choose Fiote `record`'s picture: a PNG, JPEG or WebP file of at most 2 MiB, which this
-    /// Cell copies into its own Fiote folder and never into a synced Record. `None` clears it.
     Picture {
         record: String,
         picture: Option<PathBuf>,
     },
 }
 
-/// Fiote's settings, connections, and running activity as reported to the host.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Status {
     #[serde(default)]
@@ -297,7 +271,6 @@ pub struct Status {
     pub handoffs: Vec<assistant::Handoff>,
     #[serde(default)]
     pub working_directory: WorkingDirectory,
-    /// A local, speaker-specific override for this thread's native project tools.
     #[serde(default)]
     pub project: Option<Project>,
     #[serde(default)]
@@ -329,43 +302,30 @@ pub struct Status {
     #[serde(default)]
     pub provider_diagnostics: Vec<String>,
     pub tool_connections: Vec<ToolConnection>,
-    /// This computer's accounts, for `Accounts` and after any account change.
     #[serde(default)]
     pub accounts: Vec<Account>,
-    /// The sidebar's threads, for `ThreadList`.
     #[serde(default)]
     pub thread_list: Option<ThreadList>,
-    /// The thread `NewThread` created.
     #[serde(default)]
     pub opened_thread: Option<String>,
-    /// The Record that owns the new thread, including when the Cell chose it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_source: Option<String>,
-    /// The local person's standing recipients in the inspected thread.
     #[serde(default)]
     pub recipients: Vec<Recipient>,
-    /// The choices the inspected thread keeps, one per Fiote.
     #[serde(default)]
     pub thread_choices: Vec<ThreadChoice>,
-    /// The inspected thread's participants and what they are doing.
     #[serde(default)]
     pub participants: Vec<Participant>,
-    /// The inspected thread's messages that wait for a busy Fiote, oldest first.
     #[serde(default)]
     pub waiting: Vec<WaitingMessage>,
-    /// What a save changed, read back from storage, in words: "Saved", or the reason it was not.
     #[serde(default)]
     pub saved: Option<String>,
-    /// The picture of the Fiote this status is about, as an absolute path to a local image
-    /// file, when it has one.
     #[serde(default)]
     pub picture: Option<String>,
-    /// The local person's participant id: the author of their own messages.
     #[serde(default)]
     pub me: Option<String>,
 }
 
-/// These preferences can narrow project access. They cannot grant it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectGoal {
@@ -387,7 +347,6 @@ pub enum ProjectBudget {
 }
 
 impl ProjectBudget {
-    /// Model requests, reported tokens. Summaries share the token cap.
     pub const fn limits(self) -> (usize, u64) {
         match self {
             Self::Short => (12, 50_000),
@@ -404,7 +363,6 @@ pub struct ProjectPolicy {
     pub budget: ProjectBudget,
 }
 
-/// Local project permissions. Never part of the shared conversation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {
     pub directory: PathBuf,
@@ -423,7 +381,6 @@ impl Project {
     }
 }
 
-/// The configured and resolved directory, including any resolution error.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorkingDirectory {
     pub configured: PathBuf,
@@ -432,7 +389,6 @@ pub struct WorkingDirectory {
     pub error: Option<String>,
 }
 
-/// Session state and options negotiated with an ACP agent.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentSession {
     #[serde(default)]
@@ -445,7 +401,6 @@ pub struct AgentSession {
     pub connected: bool,
 }
 
-/// Activity and any outstanding permission request for a thread.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentActivity {
     pub record: String,
@@ -454,7 +409,6 @@ pub struct AgentActivity {
     pub permission: Option<acp::Permission>,
 }
 
-/// Tool endpoint credentials scoped to one thread.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolConnection {
     pub thread: String,
@@ -462,14 +416,12 @@ pub struct ToolConnection {
     pub token: Secret,
 }
 
-/// Inherited prompt configuration and assigned-work behavior.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Behavior {
     pub prompt_parent: Option<String>,
     pub run_assigned: bool,
 }
 
-/// A specific revision of a Record included in the session prompt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PromptSource {
     pub record: String,
@@ -478,20 +430,16 @@ pub struct PromptSource {
     pub body: String,
 }
 
-/// A Fiote offered for selection by the host.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FioteChoice {
     pub record: String,
     pub title: String,
-    /// The Fiote whose prompt this one's continues, when it is one of the Fiotes offered: the
-    /// list shows children under their parent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dashboard: Option<DashboardState>,
 }
 
-/// Connection and activity shown in the local Fiote roster.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DashboardState {
     pub ready: bool,
@@ -499,12 +447,10 @@ pub struct DashboardState {
     pub reasoning: Option<String>,
     pub fast: bool,
     pub working: bool,
-    /// The Fiote's saved On or Off. Off only stops it from answering.
     #[serde(default)]
     pub enabled: bool,
 }
 
-/// The designated intake Fiote and the state of its routing queue.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Intake {
     pub record: String,
@@ -514,7 +460,6 @@ pub struct Intake {
     pub enabled: bool,
 }
 
-/// The progress of assigned work in a particular thread.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskSession {
     pub thread: String,
@@ -524,7 +469,6 @@ pub struct TaskSession {
     pub detail: String,
 }
 
-/// The sources pinned to a session and its optional continuation context.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PromptSession {
     pub thread: String,
@@ -534,7 +478,6 @@ pub struct PromptSession {
     pub context: Option<Value>,
 }
 
-/// An ACP question addressed to the owner, optionally scoped to a thread.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrivateQuestion {
     pub record: String,

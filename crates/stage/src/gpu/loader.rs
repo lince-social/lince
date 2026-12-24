@@ -1,34 +1,6 @@
-//! Which Vulkan drivers the Stage loads (render's DR-67): only the GPU's, handed to the loader
-//! through its direct driver loading (`VK_LUNARG_direct_driver_loading`), instead of every driver
-//! installed.
-//!
-//! The Vulkan loader reads every driver manifest it finds and loads each driver's library to ask
-//! it for devices. On the reference machine inside the development shell that is 26 libraries (the
-//! system's Mesa and the shell's, 13 each, lavapipe and LLVM among them): about 40 MiB of the
-//! proof's 114 MiB resident and 25–150 ms of start-up, for drivers of hardware that is not there.
-//!
-//! **The choice.** The GPU in use is a DRM render node (the KMS host names its node; otherwise
-//! every render node, the boot display's first). Its kernel driver (`device/driver` in sysfs: i915
-//! or xe, amdgpu, nouveau, …) names the Mesa driver that serves it ([`library_for`]). The Stage
-//! reads the manifests where the loader documents it looks (`$XDG_CONFIG_HOME`, `$XDG_CONFIG_DIRS`,
-//! `/etc`, `$XDG_DATA_HOME`, `$XDG_DATA_DIRS`, with the loader's defaults for unset variables),
-//! takes the first manifest whose library is that driver, loads the library and gives its
-//! `vk_icdGetInstanceProcAddr` to the loader in exclusive mode. Layers still load (validation).
-//!
-//! **Never without a GPU.** The plain loader path stays, and is taken: when the environment names
-//! drivers itself (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `VK_ADD_DRIVER_FILES`,
-//! `VK_LOADER_DRIVERS_SELECT`, `VK_LOADER_DRIVERS_DISABLE`: lavapipe runs);
-//! with `LINCE_STAGE_VULKAN_DRIVER=loader`; when no manifest matches (a loader whose built-in
-//! directory holds the system's drivers, as NixOS's does outside a development shell, and an
-//! environment that names none of them); and when the chosen driver gives no suitable device or
-//! fails to create one ([`super::Gpu::new_on_node`] then starts again with every driver).
-//! `LINCE_STAGE_VULKAN_DRIVER=<manifest or library>` loads that driver alone.
-
 use ash::vk;
 use std::path::{Path, PathBuf};
 
-/// Environment variables with which the user picks the loader's drivers: any of them set, the
-/// loader's own choice stands.
 const LOADER_DRIVER_VARIABLES: [&str; 5] = [
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
@@ -37,8 +9,6 @@ const LOADER_DRIVER_VARIABLES: [&str; 5] = [
     "VK_LOADER_DRIVERS_DISABLE",
 ];
 
-/// The Mesa driver library that serves a kernel DRM driver, by the file name of the library its
-/// manifest names. `None`: a driver the Stage does not know (the loader then chooses).
 pub(crate) fn library_for(kernel_driver: &str) -> Option<&'static str> {
     Some(match kernel_driver {
         "i915" | "xe" => "libvulkan_intel.so",
@@ -55,11 +25,9 @@ pub(crate) fn library_for(kernel_driver: &str) -> Option<&'static str> {
     })
 }
 
-/// Drivers loaded by the Stage itself, kept loaded as long as the instance that uses them.
 pub(crate) struct DirectDrivers {
     pub libraries: Vec<libloading::Library>,
     pub entries: Vec<vk::PFN_vkGetInstanceProcAddr>,
-    /// The libraries' paths, for the device's description.
     pub paths: Vec<PathBuf>,
 }
 
@@ -71,15 +39,11 @@ impl std::fmt::Debug for DirectDrivers {
     }
 }
 
-/// Why the plain loader path is taken, or the drivers to load directly.
 pub(crate) enum Choice {
     Loader(String),
     Direct(DirectDrivers),
 }
 
-/// Decides how the instance gets its drivers. `drm_node`: the (major, minor) of the node a KMS host
-/// drives, else every render node counts. `loader_has_extension`: the loader offers direct driver
-/// loading.
 pub(crate) fn choose(drm_node: Option<(i64, i64)>, loader_has_extension: bool) -> Choice {
     let forced = std::env::var_os("LINCE_STAGE_VULKAN_DRIVER").filter(|v| !v.is_empty());
     if forced.as_deref().is_some_and(|v| v == "loader") {
@@ -167,8 +131,6 @@ pub(crate) fn choose(drm_node: Option<(i64, i64)>, loader_has_extension: bool) -
     }
 }
 
-/// The kernel drivers of the render nodes in use: the KMS host's node, else every render node,
-/// the boot display's first, then by node number.
 fn kernel_drivers(drm_node: Option<(i64, i64)>) -> Vec<String> {
     let driver_of = |dev: &Path| {
         std::fs::read_link(dev.join("driver"))
@@ -203,8 +165,6 @@ fn kernel_drivers(drm_node: Option<(i64, i64)>) -> Vec<String> {
     out
 }
 
-/// The directories the loader documents for driver manifests on Linux, in its order: each
-/// variable's directories, or the loader's default when it is unset.
 pub(crate) fn search_dirs() -> Vec<PathBuf> {
     let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let home = var("HOME").map(PathBuf::from);
@@ -236,7 +196,6 @@ pub(crate) fn search_dirs() -> Vec<PathBuf> {
         .collect()
 }
 
-/// The manifests of `dirs`, in order, each directory's sorted by name.
 fn manifests_in(dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for d in dirs {
@@ -254,8 +213,6 @@ fn manifests_in(dirs: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
-/// The library a driver manifest names: `ICD.library_path`, relative to the manifest when it is a
-/// relative path, as the loader reads it.
 pub(crate) fn manifest_library(manifest: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(manifest).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;

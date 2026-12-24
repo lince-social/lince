@@ -1,12 +1,3 @@
-//! Buffer descriptors handed to the Stage, and the registry that holds buffers until the Stage
-//! gives them back.
-//!
-//! The descriptors are plain data in the shape of the Stage's import interface: no Smithay,
-//! Wayland or Vulkan type crosses. A commit that attaches a buffer takes one *hold* on it; the
-//! Stage gives every hold back with [`crate::Compositor::release_buffer`] once no frame in flight
-//! reads the buffer, and the program gets `wl_buffer.release` when the last hold is gone. A buffer
-//! attached twice before it was released stays busy until both holds are given back.
-
 use std::collections::HashMap;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
@@ -21,43 +12,32 @@ use smithay::wayland::{dmabuf, single_pixel_buffer};
 use crate::shm::{ShmBufferData, bytes_per_pixel};
 use crate::types::{BufferId, Rect};
 
-/// A buffer attached by a commit.
 #[derive(Clone, Debug)]
 pub struct Buffer {
     pub id: BufferId,
-    /// The first time this buffer is attached: import it now (later attaches reuse the import).
     pub first: bool,
-    /// Size in buffer pixels.
     pub width: u32,
     pub height: u32,
     pub content: BufferContent,
 }
 
-/// Where a buffer's pixels are.
 #[derive(Clone, Debug)]
 pub enum BufferContent {
-    /// GPU memory: import once per buffer and sample directly.
     Dmabuf(Arc<DmabufDesc>),
-    /// Shared memory: upload the damaged rows (`02d` §9.2).
     Shm(ShmDesc),
-    /// One colour (`wp_single_pixel_buffer_v1`): premultiplied RGBA, full range `u32::MAX`.
     SinglePixel([u32; 4]),
 }
 
-/// A client's GPU buffer.
 #[derive(Debug)]
 pub struct DmabufDesc {
     pub fourcc: u32,
     pub width: u32,
     pub height: u32,
     pub modifier: u64,
-    /// The first row is the bottom row.
     pub y_inverted: bool,
     pub planes: Vec<DmabufPlane>,
 }
 
-/// One plane of a dmabuf. The descriptor owns its own duplicate of the file descriptor; an
-/// importer that needs ownership (Vulkan does) duplicates it again.
 #[derive(Debug)]
 pub struct DmabufPlane {
     pub fd: OwnedFd,
@@ -65,50 +45,36 @@ pub struct DmabufPlane {
     pub stride: u32,
 }
 
-/// A region of a client's shared-memory pool.
 #[derive(Clone, Debug)]
 pub struct ShmDesc {
-    /// The pool's file (shared by every buffer of the pool).
     pub pool_fd: Arc<OwnedFd>,
-    /// Size of the pool when the buffer was made; the buffer lies inside it.
     pub pool_size: u64,
-    /// Offset of the first pixel in the pool.
     pub offset: u32,
     pub width: u32,
     pub height: u32,
-    /// Bytes per row.
     pub stride: u32,
     pub fourcc: u32,
     pub bytes_per_pixel: u32,
 }
 
-/// Why a shared-memory read failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShmAccessError {
-    /// The rectangle or the destination does not fit.
     OutOfBounds,
-    /// The client truncated its pool under the buffer.
     Truncated,
-    /// Reading the file failed.
     Io,
 }
 
 impl ShmDesc {
-    /// A new descriptor for the pool's file, for an importer that takes ownership.
     pub fn dup_pool_fd(&self) -> io::Result<OwnedFd> {
         self.pool_fd.as_fd().try_clone_to_owned()
     }
 
-    /// Whether the client sealed the pool against shrinking: then mapping it can never fault, and
-    /// a zero-copy upload from the mapping is safe.
     pub fn pool_sealed(&self) -> bool {
         rustix::fs::fcntl_get_seals(self.pool_fd.as_fd())
             .map(|s| s.contains(rustix::fs::SealFlags::SHRINK))
             .unwrap_or(false)
     }
 
-    /// [`ShmDesc::copy_rect`] in the shape of the Stage's import callback: `rect` is
-    /// `[x, y, width, height]` in buffer pixels; `true` when every byte was copied.
     pub fn copy(&self, rect: [i32; 4], dst: &mut [u8], dst_stride: usize) -> bool {
         self.copy_rect(
             Rect::new(rect[0], rect[1], rect[2], rect[3]),
@@ -118,13 +84,6 @@ impl ShmDesc {
         .is_ok()
     }
 
-    /// Copies `rect` (buffer pixels) into `dst`, packed: the rectangle's first row goes to
-    /// `dst[0..]`, each following row `dst_stride` bytes further.
-    ///
-    /// Reads the pool with `pread`, from any thread: a client that truncates its file produces an
-    /// error, never a fault. When `dst_stride` equals the buffer's stride the rows are read in one
-    /// call; the bytes between the rectangle's rows are then copied too (they are the buffer's own
-    /// pixels, valid content as the protocol requires of an attached buffer).
     pub fn copy_rect(
         &self,
         rect: Rect,
@@ -167,9 +126,6 @@ impl ShmDesc {
 }
 
 impl ShmDesc {
-    /// Writes a rectangle of pixels into the buffer (a capture target the Stage fills): `src`
-    /// holds the rows `src_stride` bytes apart, in the buffer's format. Positioned writes, so a
-    /// pool the client shrank is an error or grows its file, never a fault.
     pub fn write_rect(
         &self,
         rect: Rect,
@@ -252,11 +208,6 @@ const DMA_BUF_IOCTL_EXPORT_SYNC_FILE: rustix::ioctl::Opcode =
     rustix::ioctl::opcode::read_write::<DmaBufExportSyncFile>(b'b', 2);
 
 impl DmabufDesc {
-    /// A sync file that signals when the program's rendering into this buffer has finished
-    /// (implicit synchronisation): the readiness fd the Stage waits on before sampling (`02d` K2).
-    ///
-    /// Fails on kernels before 5.20 or drivers without implicit fences; the caller then treats
-    /// the buffer as ready.
     pub fn export_read_fence(&self) -> io::Result<OwnedFd> {
         let plane = self
             .planes
@@ -283,7 +234,6 @@ impl DmabufDesc {
     }
 }
 
-/// Four-character name of a fourcc code, for logs.
 pub fn fourcc_name(code: u32) -> String {
     code.to_le_bytes()
         .iter()
@@ -297,7 +247,6 @@ struct BufferRec {
     content: Option<(BufferContent, u32, u32)>,
 }
 
-/// Every buffer the compositor has seen attached, keyed by its object id.
 #[derive(Default)]
 pub(crate) struct BufferRegistry {
     by_object: HashMap<ObjectId, BufferId>,
@@ -305,8 +254,6 @@ pub(crate) struct BufferRegistry {
 }
 
 impl BufferRegistry {
-    /// Describes a newly attached buffer and takes one hold on it. `None` for a buffer kind the
-    /// compositor cannot describe.
     pub(crate) fn attach(&mut self, buffer: &WlBuffer, candidate: BufferId) -> Option<Buffer> {
         let (id, first) = self.lookup(buffer, candidate)?;
         let rec = self.recs.get_mut(&id)?;
@@ -321,8 +268,6 @@ impl BufferRegistry {
         })
     }
 
-    /// Describes a buffer the compositor writes into (a capture target) without holding it: no
-    /// `wl_buffer.release` follows. A known buffer keeps its id; `first` says it is new.
     pub(crate) fn peek(&mut self, buffer: &WlBuffer, candidate: BufferId) -> Option<Buffer> {
         let (id, first) = self.lookup(buffer, candidate)?;
         let (content, width, height) = self.recs.get(&id)?.content.clone()?;
@@ -352,7 +297,6 @@ impl BufferRegistry {
         Some((candidate, true))
     }
 
-    /// Gives one hold back; sends `wl_buffer.release` when it was the last.
     pub(crate) fn release(&mut self, id: BufferId) -> bool {
         let Some(rec) = self.recs.get_mut(&id) else {
             return false;
@@ -367,7 +311,6 @@ impl BufferRegistry {
         true
     }
 
-    /// Forgets a destroyed buffer; returns its id when it was known.
     pub(crate) fn destroyed(&mut self, buffer: &WlBuffer) -> Option<BufferId> {
         let id = self.by_object.remove(&buffer.id())?;
         self.recs.remove(&id);
@@ -379,7 +322,6 @@ impl BufferRegistry {
     }
 }
 
-/// Reads what kind of buffer this is and how to reach its pixels.
 fn describe(buffer: &WlBuffer) -> Option<(BufferContent, u32, u32)> {
     if let Some(d) = buffer.data::<ShmBufferData>() {
         let desc = ShmDesc {

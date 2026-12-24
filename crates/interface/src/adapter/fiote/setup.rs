@@ -1,5 +1,3 @@
-//! Speech/model operations keep their job id on the Cell's side. Stop or unmount cancels the
-//! backend job even during an import. Local recognizer features and PCM never enter Content.
 use super::super::runs::{Outcome, RunCtx};
 use crate::bus::Reply;
 use cell::{

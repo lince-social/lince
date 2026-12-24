@@ -1,9 +1,3 @@
-//! Boards' adapter answers against a Cell's engine in a temporary directory: the threads' rows
-//! with everything a message carries, a parts write, an attachment's bytes, the mention search,
-//! the date rule's stored values, the call window's membership, and the ontology's queries,
-//! inspections, writes and knowledge sources. Each test calls the computations and the engine's
-//! actions the dispatch makes, so the substance is tested apart from the adapter's loop.
-
 use std::sync::Arc;
 
 use engine::Engine;

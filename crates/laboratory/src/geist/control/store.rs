@@ -1,5 +1,3 @@
-//! Reuse the private Laboratory branch for recordings and atomic, reversible
-//! controller installation. Policy exports never bundle demonstrations.
 use super::{
     Binding, Channel, Command, Controller, Decision, Deployment, Digest, Feature, Mode, Reply,
     Response, Router, Schema, train::Example,
@@ -61,7 +59,6 @@ impl Feature for Snapshot {
 #[serde(deny_unknown_fields)]
 pub struct Recording {
     pub snapshot: Snapshot,
-    /// Examples in full owner coordinates.
     pub rows: Vec<Example>,
 }
 impl Recording {
@@ -141,8 +138,6 @@ fn validate_row(ports: &[Channel], values: &[f64]) -> bool {
     values.len() == ports.len() && values.iter().zip(ports).all(|(&x, c)| c.accepts(x))
 }
 
-/// The head always names a complete offer and all its demonstrations.
-/// Keep one recording per schema even when moving between benches.
 fn update(
     dir: &Path,
     snapshot: &Snapshot,
@@ -218,8 +213,6 @@ pub fn offer(dir: &Path, snapshot: &Snapshot) -> Result<(), String> {
 pub fn clear(dir: &Path, snapshot: &Snapshot) -> Result<(), String> {
     update(dir, snapshot, None, true, None)
 }
-/// Atomically offer both the readings and a worker-safe dynamics model.
-/// Private document identities, owner permissions and edit handles stay local.
 pub fn offer_motion(
     dir: &Path,
     plant: &super::scene::motion::Plant,
@@ -236,8 +229,6 @@ pub fn offer_motion(
     )
 }
 
-/// Read both products at one branch generation. A physical world must reproduce
-/// the exact offered readings before any user can start a search on it.
 pub fn recording_with_motion(
     dir: &Path,
 ) -> Result<(Recording, Option<super::project::Project>), String> {
@@ -287,8 +278,6 @@ pub fn recording(dir: &Path) -> Result<Recording, String> {
     Ok(Recording { snapshot, rows })
 }
 
-/// Pin a fresh observation without decoding the owner's demonstration history.
-/// Equal readings may represent separate samples. The generation distinguishes them.
 pub fn reading(dir: &Path) -> Result<(Digest, Snapshot), String> {
     selection(&Branch::open(&dir.join("offers"))?)
 }
@@ -333,8 +322,6 @@ impl Preview {
     }
 }
 
-/// An external mapping saves a checked example, never a socket address,
-/// ticket, live authority, or local model standing in for a remote one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServicePreview {
@@ -347,8 +334,6 @@ pub struct ServicePreview {
 }
 
 impl ServicePreview {
-    /// Replay a reviewed reply against the exact local decoder. This private
-    /// router has no transport and its ticket is never sent or persisted.
     pub fn run(snap: &Snapshot, binding: &Binding, action: Response) -> Result<Self, String> {
         let mut feature = snap.clone();
         let mut router = Router::new(snap.schema.clone(), binding.clone(), &feature, Mode::Shadow)?;
@@ -410,8 +395,6 @@ pub fn head(dir: &Path) -> Result<Option<Digest>, String> {
     Branch::open(&dir.join("controls"))?.head()
 }
 
-/// A new Keep replaces just this target. Other features retain their last
-/// deployment. Undo switches the whole index in the same atomic decision.
 pub fn keep(
     dir: &Path,
     expected: Option<Digest>,
@@ -578,8 +561,6 @@ pub fn undo(dir: &Path, expected: Digest) -> Result<Digest, String> {
     )
 }
 
-/// Private restart files use the same atomic publication path, separately
-/// from installed controllers. Exporting a model never exports this state.
 pub fn save_session(dir: &Path, data: &[u8], stop: impl Fn() -> bool) -> Result<Digest, String> {
     let path = dir.join("sessions");
     let mut b = Branch::open(&path)?;

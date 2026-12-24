@@ -1,5 +1,3 @@
-//! Use the public owner API and the actual registered child. None of these
-//! examples needs a user profile, a document in the workspace, or a provider.
 use lince_kernel::{Activity, Master, devices};
 use lince_laboratory::geist::control::{
     Binding, Channel, Command, Controller, Decision, Decode, Deployment, Feature, Mode,
@@ -408,6 +406,7 @@ fn an_installed_controller_can_be_profiled_forked_and_replaced_at_an_owner_bound
     let scratch = tempfile::tempdir().unwrap();
     let mut f = Owner::new("rail");
     let snap = Snapshot::capture(&f).unwrap();
+    store::offer(scratch.path(), &snap).unwrap();
     let mut p = Project::new(World::Selection(snap.clone())).unwrap();
     p.install(
         Model::rule("m0 = m0 + x0; m0", 1, 1).unwrap(),
@@ -417,6 +416,12 @@ fn an_installed_controller_can_be_profiled_forked_and_replaced_at_an_owner_bound
     let d = p.deployment().unwrap();
     let proof = p.preview().unwrap();
     store::keep(scratch.path(), None, &d, &proof, &p.notes, || false).unwrap();
+    let mut shadow = Policy::installed(scratch.path(), &f, Mode::Shadow, "").unwrap();
+    shadow.tick(&mut f, 0, || false).unwrap();
+    let proposed = shadow.commands().to_vec();
+    assert_eq!(f.applied, None);
+    shadow.release(&mut f).unwrap();
+    assert_eq!(proposed[0].value, 0.25);
     let measured = profile::measure(&d, &snap, 5, || false).unwrap();
     assert!(measured.median_ns <= measured.p95_ns && measured.p95_ns <= measured.p99_ns);
     assert!(measured.p99_ns <= measured.worst_ns);

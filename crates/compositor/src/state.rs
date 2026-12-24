@@ -1,6 +1,3 @@
-//! The state Smithay dispatches into: every global, the records the compositor keeps per surface
-//! and role, and the event list the caller drains.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -36,7 +33,6 @@ use crate::buffer::BufferRegistry;
 use crate::event::{Event, SurfaceCommit, TreeEntry};
 use crate::types::*;
 
-/// Per-client data kept by the Wayland backend.
 pub(crate) struct ClientState {
     pub compositor: CompositorClientState,
     pub id: ClientId,
@@ -52,54 +48,38 @@ impl ClientData for ClientState {
     }
 }
 
-/// Who owns a selection the compositor set: a native editor, or an X11 program bridged in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SelectionOwner {
     Native,
     X11,
 }
 
-/// The compositor's id for a surface, stored in the surface's data map.
 pub(crate) struct SurfaceIdCell(pub SurfaceId);
 
-/// What the compositor remembers about one surface.
 pub(crate) struct SurfaceRec {
     pub wl: WlSurface,
     pub client: ClientId,
     pub role: Option<Role>,
-    /// Number of content updates that became current.
     pub serial: u64,
-    /// The buffer shown now and its size in pixels.
     pub buffer: Option<(BufferId, [i32; 2])>,
-    /// Scale, transform and viewport of the last update, to tell whether damage must be full.
     pub geometry_key: (i32, Transform, Option<RectF>, Option<[i32; 2]>),
-    /// Frame callbacks waiting, with the commit that asked for them.
     pub frame_callbacks: Vec<(u64, WlCallback)>,
-    /// Presentation feedback waiting, with the commit it belongs to.
     pub feedbacks: Vec<(u64, Vec<PresentationFeedbackCallback>)>,
     pub mapped: bool,
-    /// Preferred scale last told to the surface.
     pub scale: Option<f64>,
-    /// Outputs the surface was told it is on.
     pub outputs: Vec<OutputId>,
-    /// Size in surface-local units, input region and window geometry of the current state.
     pub size: [i32; 2],
     pub input: Option<Region>,
     pub window_geometry: Option<Rect>,
-    /// The opaque region of the current state.
     pub opaque: Option<Region>,
 }
 
 pub(crate) struct ToplevelRec {
     pub toplevel: ToplevelSurface,
-    /// `ToplevelNeedsConfigure` was emitted and no configure has been sent since.
     pub awaiting_configure: bool,
-    /// The decoration mode last told to the program.
     pub decoration: Option<DecorationMode>,
-    /// What the program asked for (`None`: no preference or no decoration object).
     pub requested_decoration: Option<DecorationMode>,
     pub has_decoration_object: bool,
-    /// The last configure the caller asked for.
     pub last: Option<ToplevelConfigure>,
 }
 
@@ -107,7 +87,6 @@ pub(crate) struct PopupRec {
     pub popup: PopupSurface,
     pub parent: Option<SurfaceId>,
     pub positioner: PositionerState,
-    /// Placement relative to the parent's window geometry.
     pub geometry: Rect,
     pub announced: bool,
 }
@@ -116,7 +95,6 @@ pub(crate) struct LayerRec {
     pub layer: LayerSurface,
     pub output: Option<OutputId>,
     pub kind: Layer,
-    /// Creation order, for stable arrangement.
     pub order: u64,
     pub placed: Option<Rect>,
     pub configured_size: Option<[i32; 2]>,
@@ -128,23 +106,19 @@ pub(crate) struct OutputRec {
     pub usable: Rect,
 }
 
-/// The state of the session lock (`02d` §9.2, `04c` C10).
 #[derive(Default)]
 pub(crate) enum LockState {
     #[default]
     Unlocked,
-    /// A locker asked; the caller has not confirmed yet.
     Locking(SessionLocker),
     Locked,
 }
 
-/// An explicit popup grab: the popups of one client that hold the keyboard, oldest first.
 pub(crate) struct PopupGrab {
     pub client: ClientId,
     pub stack: Vec<SurfaceId>,
 }
 
-/// Globals Smithay serves through its delegates only; held for the life of the display.
 #[expect(
     dead_code,
     reason = "these handles are only kept alive; Smithay never asks for them back"
@@ -168,14 +142,12 @@ pub(crate) struct State {
     pub config: Config,
 
     pub compositor: CompositorState,
-    /// Never read: owning the handles is the point.
     _globals: Globals,
     pub dmabuf: DmabufState,
     pub dmabuf_global: Option<DmabufGlobal>,
     pub xdg_shell: XdgShellState,
     pub seat_state: SeatState<State>,
     pub seat: Seat<State>,
-    /// Clipboard and drag-and-drop, served here (`datadevice`).
     pub dd: crate::datadevice::DataDevices,
     pub primary_selection: PrimarySelectionState,
     pub activation: XdgActivationState,
@@ -195,87 +167,52 @@ pub(crate) struct State {
     pub lock_surfaces: HashMap<SurfaceId, OutputId>,
     pub lock_handles: HashMap<SurfaceId, smithay::wayland::session_lock::LockSurface>,
     pub outputs: HashMap<OutputId, OutputRec>,
-    /// Output for layer surfaces that name none.
     pub active_output: Option<OutputId>,
     pub buffers: BufferRegistry,
 
-    /// Commits of synchronised subsurfaces waiting for the surface that closes their group.
     pub pending_group: Vec<SurfaceCommit>,
-    /// Roots whose flattened tree must be recomputed, and the trees last reported.
     pub dirty_trees: HashSet<SurfaceId>,
     pub trees: HashMap<SurfaceId, Vec<TreeEntry>>,
-    /// Outputs whose layer surfaces must be arranged again.
     pub dirty_outputs: HashSet<OutputId>,
 
-    /// Popup constraint rectangles per root, in the root's window-geometry coordinates.
     pub popup_constraints: HashMap<SurfaceId, Rect>,
-    /// Per-surface dmabuf feedback the Stage gave (direct scan-out candidates).
     pub surface_feedback: HashMap<SurfaceId, smithay::wayland::dmabuf::DmabufFeedback>,
-    /// Pings sent and not answered: when, and whether the client was reported unresponsive.
     pub pings: HashMap<ClientId, (std::time::Instant, bool)>,
-    /// X11 windows pinged (`_NET_WM_PING`) and not answered: when, and whether reported. X11
-    /// programs share Xwayland's client, so they are told apart by window.
     pub x11_pings: HashMap<SurfaceId, (std::time::Instant, bool)>,
-    /// How long a pinged program has before the compositor reports it on its own timer
-    /// (`Compositor::set_ping_timeout`, W-09); `None`: only the caller's `check_pings` judges.
     pub ping_timeout: Option<std::time::Duration>,
     pub popup_grab: Option<PopupGrab>,
     pub lock: LockState,
 
-    /// What the caller asked to focus; the keyboard may be redirected to a grabbing popup.
     pub keyboard_target: Option<SurfaceId>,
     pub pointer_target: Option<SurfaceId>,
-    /// The pointer buttons held, as the caller reported them: released on the seat's own record
-    /// when the caller takes the pointer for a gesture of its own ([`State::pointer_taken`]).
     pub pointer_buttons: Vec<u32>,
-    /// Desktop automation: the helpers bound to `lince_park_control_v1` (`control`).
     pub control: crate::control::Control,
-    /// Surfaces with an active pointer constraint, with the constraint as last reported.
     pub active_constraints: HashMap<SurfaceId, crate::types::PointerConstraintKind>,
-    /// Surfaces a program made a pointer constraint for (it may have destroyed it since): a
-    /// pointer motion looks for a constraint to activate only on these.
     pub constrained: HashSet<SurfaceId>,
-    /// The rectangles the active confinement clamps the pointer into (I-11), kept while its
-    /// region and its surface's size stay the same.
     pub confine_rects: Option<crate::seat::ConfineRects>,
-    /// Activation tokens the caller created for programs it launches.
     pub caller_tokens: HashSet<String>,
-    /// Serials of recent input events and the client each went to.
     pub recent_serials: crate::seat::RecentSerials,
-    /// Text input, input method and virtual keyboards.
     pub ime: crate::ime::Ime,
-    /// Xwayland: the shell global, the window manager once running, the server's client, the X11
-    /// windows by X id and by surface, override-redirect windows placed as popups.
     pub xwayland_shell: smithay::wayland::xwayland_shell::XWaylandShellState,
     pub xwm: Option<smithay::xwayland::X11Wm>,
-    /// X11 drag and drop on the window manager's connection (`xdnd.rs`).
     pub xdnd: Option<crate::xdnd::Xdnd>,
     pub xwayland_client: Option<(Client, ClientId)>,
     pub x11: HashMap<u32, crate::xwayland::X11Rec>,
     pub x11_by_surface: HashMap<SurfaceId, u32>,
     pub x11_popups: HashMap<SurfaceId, (SurfaceId, Rect)>,
     pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, State>,
-    /// The keymap as text when the Stage supplied one, and the copy that reads its masks.
     pub keymap_string: Option<String>,
     pub mask_keymap: Option<crate::seat::MaskKeymap>,
-    /// Capture sessions, frames in flight, allowed windows, and the list of allowed windows.
     pub capture: crate::capture::Capture,
     pub foreign_toplevels: smithay::wayland::foreign_toplevel_list::ForeignToplevelListState,
-    /// Tablets and tools announced to programs.
     pub tablets: crate::tablet::Tablets,
-    /// The Stage's modifier state, once it gives masks; programs receive exactly this.
     pub stage_mods: Option<smithay::input::keyboard::ModifiersState>,
-    /// Windows whose whole tree must be recomputed, and the trees last reported.
     pub dirty_windows: HashSet<SurfaceId>,
     pub window_trees: HashMap<SurfaceId, Vec<crate::event::WindowSurface>>,
-    /// The popups (xdg and X11) of each window root, oldest first, and the root each popup is
-    /// filed under: a window's tree never looks at other windows' popups.
     pub window_popups: HashMap<SurfaceId, Vec<SurfaceId>>,
     pub popup_roots: HashMap<SurfaceId, SurfaceId>,
-    /// Surfaces by their protocol object, for lookups that must not lock the surface's state.
     pub surface_by_object:
         HashMap<smithay::reexports::wayland_server::backend::ObjectId, SurfaceId>,
-    /// Reused by every subsurface-tree refresh, so a commit allocates nothing for it.
     pub tree_scratch: Vec<TreeEntry>,
 }
 
@@ -511,7 +448,6 @@ impl State {
         self.events.push(event);
     }
 
-    /// The compositor's id for a Wayland surface, if it has one.
     pub(crate) fn id_of(surface: &WlSurface) -> Option<SurfaceId> {
         if !surface.is_alive() {
             return None;
@@ -541,7 +477,6 @@ impl State {
             .map(|(id, _)| *id)
     }
 
-    /// The root of a surface's subsurface tree.
     pub(crate) fn subsurface_root(surface: &WlSurface) -> WlSurface {
         let mut s = surface.clone();
         while let Some(p) = compositor::get_parent(&s) {
@@ -550,7 +485,6 @@ impl State {
         s
     }
 
-    /// The compositor's id for a client: ours, or the Xwayland server's.
     pub(crate) fn client_id(&self, client: &Client) -> Option<ClientId> {
         client_id_of(client).or_else(|| {
             self.xwayland_client
@@ -565,7 +499,6 @@ impl State {
     }
 }
 
-/// Capabilities of a client, from its data.
 pub(crate) fn caps_of(client: &Client) -> ClientCaps {
     client
         .get_data::<ClientState>()

@@ -1,30 +1,13 @@
-//! The face loaded the first time a text needs it (the CJK face: Han, Kana, Hangul), on the
-//! World's side. The text system's part is [`crate::text::late`]; the database's is
-//! `lince_wire::fonts`.
-//!
-//! The Program names what reads the face ([`World::set_late_face_loader`]). At the end of a turn
-//! in which a text holding the face's characters was laid out ([`World::late_face_poll`]: one
-//! test of a flag in every other turn), the loader runs on a job worker — the face is 16 MB,
-//! never read on the Content thread — and sets the face in the database Content shares with the
-//! Stage's raster worker. In the turn the job lands ([`World::late_face_arrived`]) the text
-//! system registers the face and the texts that hold its characters are laid out and drawn
-//! again, in place: labels, code lines, fields (a composition in progress keeps going), Summary
-//! titles and terminals' cells. Nothing is rebuilt, no focus moves, and text without such
-//! characters is not touched.
-
 use crate::rows::{NodeIdx, dirty};
 use crate::text::late::{LateLoader, needs_late_face};
 use crate::world::World;
 use lince_wire::ItemId;
 
 impl World {
-    /// Names what reads the late face: run once, on a worker, the first time a text needs it.
     pub fn set_late_face_loader(&mut self, loader: LateLoader) {
         self.text.set_late_loader(loader);
     }
 
-    /// The end of a turn: when a text laid out so far needs the late face, its loader starts on
-    /// a worker. The answer lands in a later turn.
     pub(crate) fn late_face_poll(&mut self) {
         let Some(loader) = self.text.take_late_want() else {
             return;
@@ -46,9 +29,6 @@ impl World {
         );
     }
 
-    /// The late face is in the database: the text system takes it, and every text that holds its
-    /// characters is laid out and drawn again where it stands. Does nothing when the face is not
-    /// set or was taken before.
     pub fn late_face_arrived(&mut self) {
         if !self.text.take_late_face() {
             return;
@@ -145,14 +125,11 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    /// A face with symbols the test World's face lacks, standing in for the CJK face.
     const SYMBOLS: &[u8] = include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/assets/fonts/DejaVuSans/DejaVuSans.ttf"
     ));
 
-    /// A label with Kana asks for the face once; when the job lands the face is registered, the
-    /// label's layout is dropped for a new one and a Latin label keeps its own.
     #[test]
     fn a_label_that_needs_the_face_loads_it_once_and_is_laid_out_again() {
         let mut w = crate::world::tests::world();

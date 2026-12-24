@@ -1,5 +1,3 @@
-//! One bounded method, with a sealed source, a canonical task and separate results.
-//! Candidate code has no access to the Desk, private branch or provider credentials.
 use std::io::{Read, Write};
 use std::time::Instant;
 
@@ -370,8 +368,6 @@ impl Subject {
         wind::Campaign::resolve(task, pair)
     }
 
-    /// Admission and preview both use the effective grant. A restricted experiment
-    /// need only fund the branches it can actually run.
     pub fn cost(&self, task: &Experiment) -> Result<Cost, String> {
         let mut cost = self.reservation();
         let one = matches!(self, Self::Epoch(_));
@@ -477,8 +473,6 @@ pub struct Report {
     pub feasible: bool,
     pub summary: String,
     pub steps: u64,
-    /// Mutually exclusive private alternatives share a source. The largest
-    /// draw is reserved once for the trial. Only a selected design is kept.
     pub material_g: u64,
     pub evidence: Evidence,
     #[serde(skip)]
@@ -808,8 +802,6 @@ fn split_request(bytes: &[u8]) -> Result<(InputData, Option<&[u8]>, u64), String
     Ok((input, (!visit.is_empty()).then_some(visit), material))
 }
 
-/// Input is authenticated by the launcher's sealed descriptor. The digest binds it to the
-/// method parameters. Compression only happens on the cold evidence path.
 pub fn evaluate(bytes: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.len() > SOURCE_LIMIT || parameters != digest(bytes) {
         return Err("invalid sealed experiment".into());
@@ -862,7 +854,6 @@ pub struct Capture {
 }
 
 impl Capture {
-    /// The deterministic part excludes wall time and host-specific worker measurements.
     pub fn replay(&self) -> Result<bool, String> {
         let mut replayed = run_from(
             &self.input,
@@ -874,9 +865,6 @@ impl Capture {
         Ok(encode(&replayed)? == encode(&self.report)?)
     }
 
-    /// Earlier bridges omitted the stream or per-plan removals. Project only
-    /// the temporary comparison into the archived format, never the stored
-    /// capture or the cost settled by the worker.
     fn align_replay(&self, replayed: &mut Report) -> Result<(), String> {
         if let (Evidence::Bridge(saved), Evidence::Bridge(fresh)) =
             (&self.report.evidence, &mut replayed.evidence)
@@ -890,8 +878,6 @@ impl Capture {
         Ok(())
     }
 
-    /// Run the pinned inputs on a new worker ticket. Return the digest in
-    /// the original evidence format only if the recorded observations match.
     pub fn replay_with_worker(
         &self,
         launcher: &Launcher,
@@ -920,8 +906,6 @@ impl Capture {
         }
     }
 
-    /// A fresh worker revalidates the common prefix and actually finishes
-    /// the saved room. Other subjects rerun their pinned inputs from rest.
     pub fn redispatch(
         &self,
         launcher: &Launcher,
@@ -942,8 +926,6 @@ impl Capture {
     }
 }
 
-/// Blocking host call. Invoke on a coordinator thread. The launcher's cancellation channel
-/// can preempt even a model that has stopped cooperating.
 pub fn dispatch(
     launcher: &Launcher,
     session: &mut Session,

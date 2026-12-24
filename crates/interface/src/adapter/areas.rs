@@ -1,20 +1,3 @@
-//! An Area's Record changes at the Cell (`Request::Change`, `05z` §6, R40–R43; the old
-//! interface's `area_mutation`).
-//!
-//! Dynamics decides a crossing and Content asks for one change of one Record: its quantity as
-//! the value the rule gives, and the Assertions and people the rule adds and removes. A change
-//! of the quantity alone on a Dynamics body is an ordinary journaled edit (`Adapter::edit`). A change that names an
-//! Assertion or a person is the Cell's Area transition, in its two steps: the Cell's **preview**
-//! of the change against the Record as it stands (`PreviewAreaTransition`: names resolved, the
-//! quantity checked, the Record's present state read), then that preview **applied** under a
-//! request identity of its own (`ApplyAreaTransition`), which the Cell refuses when the Record
-//! changed in between. Either step's refusal is the receipt's reason: Content hands it to
-//! Dynamics, which stops the Area until the user resumes it (R22).
-//!
-//! An Area's creation defaults for new Records (the old `area/creation.rs`) pass here too: the
-//! file origin a creation form found for the Record it is about to make ([`set_origin`]) is taken
-//! by the creation when it builds the Cell's draft ([`take_origin`]).
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -23,10 +6,7 @@ use engine::area_transition::{RecordChanges, TransitionPreview};
 
 use crate::bus::{FieldId, MutationId, MutationOk, RecordId, Value};
 
-/// File origins waiting for their creation, by the new Record's identity. A form that is never
-/// submitted leaves its entry: the map is cut to its newest entries at [`ORIGINS_KEPT`].
 static ORIGINS: OnceLock<Mutex<HashMap<String, (u64, String)>>> = OnceLock::new();
-/// Entries kept at most.
 const ORIGINS_KEPT: usize = 256;
 
 fn origins() -> std::sync::MutexGuard<'static, HashMap<String, (u64, String)>> {
@@ -36,8 +16,6 @@ fn origins() -> std::sync::MutexGuard<'static, HashMap<String, (u64, String)>> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The file origin the Record of identity `identity` is created with (an Area's creation
-/// default); `None` forgets one set before.
 pub fn set_origin(identity: &str, origin: Option<&str>) {
     let mut map = origins();
     match origin.map(str::trim).filter(|o| !o.is_empty()) {
@@ -57,12 +35,10 @@ pub fn set_origin(identity: &str, origin: Option<&str>) {
     }
 }
 
-/// Takes the file origin set for the creation of `identity`, if any.
 pub fn take_origin(identity: &str) -> Option<String> {
     origins().remove(identity).map(|(_, origin)| origin)
 }
 
-/// A quantity as the Cell's transition takes it: set to exactly this value.
 fn quantity_text(value: &Value) -> Result<String, Arc<str>> {
     match value {
         Value::Int(i) => Ok(format!("={i}")),
@@ -97,8 +73,6 @@ fn observed_quantity(value: &Value) -> Option<nucleus::DecimalValue> {
     }
 }
 
-/// The Cell's change request of one crossing. Names are trimmed, sorted and unique, as the Cell
-/// keeps them; `None` when the change names nothing (the quantity alone is a journaled edit).
 pub fn transition(
     quantity: Option<&Value>,
     assert: &[String],
@@ -139,7 +113,6 @@ pub fn transition(
 }
 
 impl super::Adapter {
-    /// One change an Area's rule asked for (`Request::Change`), answered by `id`'s receipt.
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of Request::Change, destructured"
@@ -214,7 +187,6 @@ impl super::Adapter {
         self.receipt(id, result);
     }
 
-    /// The Cell's preview of `changes` on `target`, then that preview applied.
     async fn area_transition(
         &mut self,
         mutation: MutationId,
@@ -287,8 +259,6 @@ mod tests {
         all.iter().map(|n| n.to_string()).collect()
     }
 
-    /// A change that names an Assertion or a person is the Cell's transition, its quantity set
-    /// to the value Content computed; names are trimmed, sorted and unique.
     #[test]
     fn a_change_with_names_is_the_cells_transition() {
         let changes = transition(
@@ -313,8 +283,6 @@ mod tests {
         assert_eq!(half.quantity.as_deref(), Some("=0.5"));
     }
 
-    /// The quantity alone is not a transition (it is journaled); a name both added and removed
-    /// is refused before the Cell is asked.
     #[test]
     fn a_quantity_alone_is_journaled_and_a_contradiction_is_refused() {
         assert_eq!(
@@ -334,7 +302,6 @@ mod tests {
         );
     }
 
-    /// A file origin waits for the creation of its Record and is taken once.
     #[test]
     fn a_file_origin_is_taken_once_by_its_creation() {
         set_origin("r_area_origin_test", Some(" personal "));

@@ -1,16 +1,3 @@
-//! Picking in 3D (`02e` §10.2 "Hit testing, spatial view"; the 3D workstream's DW-19).
-//!
-//! A ray from the view's camera through the device point. The faces it meets — the view's visible
-//! rows, each a rectangle in its pose's plane, seen from the front — are tried nearest first,
-//! each by its content exactly as the flat test does ([`Stage::hit_content`]: a program window, a
-//! native item's hit map, an item drawn below Live as its body), so content, focus and typing are
-//! the same in 2D and 3D. A face behind static geometry (the World's colliders: slab bodies, room
-//! walls, models, the ground) is not hit; a model met first is its placement's item, which a press
-//! then focuses or selects. Nothing: the background, at the canvas-plane point under the ray.
-//!
-//! Cost: one plane test per visible face and one ray through the colliders, cut at the farthest
-//! face the ray meets (none when it meets no face). Measured per pick (`CameraProbe`).
-
 use super::super::input::Hit;
 use crate::host::Host;
 use crate::input::held::HeldBack;
@@ -22,13 +9,8 @@ use crate::time::now_ns;
 use lince_world::camera::Camera;
 use lince_world::math::{DVec3, Quat, Vec3};
 
-/// Picks a little shorter than geometry they share a plane with (a face and its own slab's front,
-/// a card lying on the ground): a face is hidden only by geometry nearer by more than this share of
-/// its distance plus a hundredth of a unit.
 const COPLANAR: f64 = 1e-4;
 
-/// What [`Stage::spatial_hit`] has measured: picks, and with the `measure` feature their total and
-/// longest time and the last one's.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct PickStats {
     pub n: u64,
@@ -37,8 +19,6 @@ pub(crate) struct PickStats {
     pub last_ns: u64,
 }
 
-/// The ray from `cam` through device point `pos` of a view whose target is `target` (device px):
-/// its origin (the camera) and unit direction.
 pub(crate) fn ray(cam: &Camera, target: crate::geom::IRect, pos: [f64; 2]) -> (DVec3, Vec3) {
     let (w, h) = (target.width().max(1) as f64, target.height().max(1) as f64);
     let x = ((pos[0] - target.x0 as f64) / w * 2.0 - 1.0) as f32;
@@ -51,9 +31,6 @@ pub(crate) fn ray(cam: &Camera, target: crate::geom::IRect, pos: [f64; 2]) -> (D
     )
 }
 
-/// Where a ray meets the face of a row posed at `pose` with half extents `half`, from the front:
-/// its distance and the point in item space (top-left origin, item units). `None` when the ray
-/// meets the back, runs along the plane, meets it behind the camera or outside the box.
 pub(crate) fn face_hit(
     origin: DVec3,
     dir: Vec3,
@@ -82,7 +59,6 @@ pub(crate) fn face_hit(
 }
 
 impl<H: Host> Stage<H> {
-    /// Axis-aligned canvas bounds of the four rays through a drag rectangle on its working plane.
     pub(crate) fn working_rectangle(
         &self,
         v: u32,
@@ -123,9 +99,6 @@ impl<H: Host> Stage<H> {
         Some(rect)
     }
 
-    /// The hit at device point `pos` of spatial view `v` on output `o` (DW-19): the nearest face
-    /// along the camera's ray that takes the point, unless static geometry lies nearer; a model
-    /// met first is its placement's item; else the background.
     pub(crate) fn spatial_hit(
         &self,
         o: usize,
@@ -227,8 +200,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The hit on a model's placement `row`: its item as its body (a press focuses or selects it);
-    /// the wheel passes over it as over an item drawn below Live.
     fn model_hit(&self, v: u32, row: Row, world: [f64; 2], wheel: bool) -> Option<Hit> {
         let pl = &self.shell.placements;
         let i = row as usize;

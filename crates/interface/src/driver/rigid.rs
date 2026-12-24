@@ -1,16 +1,3 @@
-//! The Jointed body: the Laboratory's showcase of a rigid body run with a joint (Workspace stage
-//! 126; 18.T01, D18.1, D18.3, D18.4, D18.8). Placed from the Laboratory's panel ("Jointed body")
-//! or the store.
-//!
-//! Its store holds stage 034's arm mechanism. The bench builds a bounded Dynamics world from it
-//! (`lince_dynamics::jointed`): the base fixed, the arm dynamic on a revolute joint whose axis,
-//! anchor and limits are the stored "Shoulder" relation's, its mass and inertia from its steel's
-//! density as stage 125's offline evidence pack resolves it, each body traced to its placement.
-//! Its rows: the bodies and their sources, the joint, the run (tick, turn, the reference), the
-//! replay hash and step costs, the store; then "Apply the load", "Run", "Pause", "Step",
-//! "Reset", "Replay twice", "Measure step cost" and "Keep the pose" (the turn written to the
-//! store as the shoulder's coordinate, by the simulation).
-
 use std::path::Path;
 
 use lince_content::vocab::ItemId;
@@ -27,7 +14,6 @@ use lince_workspace::model::StoreGroup;
 use super::bench_castle::{self, Bench, Spec};
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "workspace.rigid";
 pub const TITLE: &str = "Jointed body";
 pub const BODIES: &str = "Jointed body bodies";
@@ -45,16 +31,12 @@ pub const TWICE: &str = "Replay twice";
 pub const COST: &str = "Measure step cost";
 pub const KEEP: &str = "Keep the pose";
 
-/// The fixture's load: 1 N·s across the arm at its tip.
 pub const IMPULSE: f64 = 1.0;
-/// Steps one "Run" takes: half a second at 120 Hz.
 pub const RUN_STEPS: u32 = 60;
-/// The arm's material, and the conditions it is resolved at.
 const MATERIAL: &str = "arm steel";
 const KELVIN: f64 = 293.15;
 const PASCAL: f64 = 101_325.0;
 
-/// The offline evidence pack the arm's density comes from (stage 125's format).
 pub const PACK: &str = r#"{
   "schema": 1,
   "revision": "workspace-126-1",
@@ -101,7 +83,6 @@ static SPEC: Spec = Spec {
     check: CHECK,
 };
 
-/// Declares item `item` as a Jointed body; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -118,7 +99,6 @@ pub fn declare(
     true
 }
 
-/// The Laboratory's "Jointed body": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices.push(std::sync::Arc::from(
@@ -127,7 +107,6 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// The arm's mass from the evidence pack: its density resolved at room conditions.
 pub fn arm_mass() -> Result<Mass, String> {
     let pack = Pack::import(PACK.as_bytes())?;
     match pack.resolve(MATERIAL, Kind::Density, KELVIN, PASCAL) {
@@ -148,7 +127,6 @@ pub fn arm_mass() -> Result<Mass, String> {
     }
 }
 
-/// The store, the world built from it and what was measured.
 pub(crate) struct Rigid {
     store: Option<ModelStore>,
     empty: Document,
@@ -171,7 +149,6 @@ fn named(doc: &Document, name: &str) -> Result<SlotId, String> {
         .ok_or_else(|| format!("The store holds no {name}."))
 }
 
-/// The world of the stored mechanism: the shoulder's limits from its relation, `count` arms.
 fn rig_of(doc: &Document, base: SlotId, arm: SlotId, count: usize) -> Result<Rig, String> {
     let shoulder = doc
         .placements
@@ -194,8 +171,6 @@ impl Rigid {
             .map_or(&self.empty, ModelStore::document)
     }
 
-    /// The reference turn after `ticks` steps of the load: the impulse's moment about the hinge
-    /// over the arm's inertia about it, at a constant rate until the limit.
     fn reference(&self, ticks: u64) -> f64 {
         let Some(arm) = self.rig.fixture().bodies.get(1) else {
             return 0.0;
@@ -438,8 +413,6 @@ impl Bench for Rigid {
 mod tests {
     use super::*;
 
-    /// Completion checks 1 and 2 through the Castle: the load, the reference, the limit, the
-    /// source, reset, two equal replays, the step cost, and the pose kept on the store.
     #[test]
     fn the_jointed_body_runs_resets_and_replays() {
         let dir = tempfile::tempdir().expect("a scratch folder");

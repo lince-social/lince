@@ -1,13 +1,3 @@
-//! The Areas tab of the edit panel (parity AR50–AR89): taking a drawing tool or adding an Area
-//! at the view's centre, the Areas of the workspace, and the chosen Area's settings — its name,
-//! whether it is on, its shape, its reach and depth, the force with its target, the filter of
-//! the Records the force moves, sorting, immunity and the size multiplier — with the relation
-//! colour rules another component builds for it (`lince_component_hosts::RelationRules`).
-//!
-//! The Area shown is the one selected on the canvas, else the one chosen in the list. A field
-//! follows the Area while it changes elsewhere (its target dragged on the canvas); a value that
-//! is not accepted stays in its field, marked, and nothing is changed.
-
 use super::Immunity;
 use super::{
     Anchor, Areas, Entry, FOLLOWS, IMMUNITIES, NewArea, Outline, PreviewScope, Pull, Reach,
@@ -27,16 +17,11 @@ use lince_controls::slider::{self, SliderDef};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// What the page says with no Area in the workspace.
 pub const NONE_YET: &str = "No Areas in this workspace yet. Take a tool and drag on the canvas, or add one at the centre of the view.";
-/// What it says while a drawing tool is in hand.
 pub const DRAWING: &str = "Drag on the canvas to draw the Area. Escape puts the tool down.";
-/// The "Cancel drawing" button (the old tab's, a Close icon button), and the size of the tab's
-/// section headings ("Create Area", the old 18 px).
 pub const CANCEL_DRAWING: &str = "Cancel drawing";
 pub const SECTION: f32 = 18.0;
 
-/// A drawing tool's name in the "Drawing tool" dropdown (the old tab's).
 pub fn tool_name(t: Tool) -> &'static str {
     match t {
         Tool::Square => "Square",
@@ -45,44 +30,32 @@ pub fn tool_name(t: Tool) -> &'static str {
     }
 }
 
-/// What a field says of a value it did not take.
 pub const NOT_SAVED: &str = "Not saved. Enter a number within the range.";
 pub const PLACE_TARGET: &str = "Place target on the canvas";
 pub const TARGET_DONE: &str = "Done placing the target";
 pub const RESET_TARGET: &str = "Reset target to the centre";
 pub const RESET_SCALE: &str = "Reset size multiplier to 1";
 pub const RESET_DEPTH: &str = "Depth follows the smaller side";
-/// The filter [`EVERY_RECORD_LABEL`] sets: every Record, in the store's order.
 pub const EVERY_RECORD: &str = r#"{"source":"record","limit":null}"#;
 pub const EVERY_RECORD_LABEL: &str = "Move every Record";
 pub const NO_FILTER_LABEL: &str = "No filter";
-/// The colour picker of the Area's background and opacity.
 pub const BACKGROUND: &str = "Area background";
 pub const THEME_BACKGROUND: &str = "Use the theme's color";
-/// Where the picker starts for an Area with no colour of its own.
-/// The old Area's default colour (128, 102, 217) at opacity 0.5.
 pub const DEFAULT_BACKGROUND: [u8; 4] = [128, 102, 217, 128];
-/// The hole's toggle (AR86): "Hole to workspace below: On" or "… Off".
 pub const HOLE: &str = "Hole to workspace below";
 pub const HOLE_OFF_AREA: &str = "The Area is off: its hole is closed.";
 pub const HOLE_TOO_THIN: &str = "This outline is too thin for a hole.";
 pub const HOLE_NOTHING_BELOW: &str = "No workspace below: the hole shows nothing.";
-/// The "Selected objects" part of "Matching Sands" (Workspace stage 021): the Area's influence
-/// applied to objects chosen on the canvas.
 pub const SELECTED_OBJECTS: &str = "Selected objects";
 pub const OBJECTS_ABOUT: &str = "Select objects on the canvas while this Area stays chosen in the list above. Added objects are affected whatever the filter says; immune objects never are.";
 pub const OBJECTS_STATUS: &str = "Area objects";
 pub const ADD_OBJECTS: &str = "Add selected objects";
 pub const IMMUNE_OBJECTS: &str = "Make selected objects immune";
 pub const REMOVE_OBJECTS: &str = "Remove selected objects";
-/// The force target's binding in "Forces and reach" (Workspace stage 021).
 pub const TARGET_FOLLOWS: &str = "Target follows";
 pub const FOLLOWS_STATUS: &str = "Target follows status";
 pub const FOLLOW_GONE: &str = "The object is gone: the target stays where it last was.";
 
-/// The Area the page shows in Stage workspace `workspace`: the chosen one while it is selected
-/// (a Kanban column's engine chose it, and its whole group is selected), else the first selected
-/// one, else the chosen one, else none. Tracked.
 pub fn subject(w: &mut World, areas: &Areas, workspace: u8) -> Option<ItemId> {
     w.get(areas.generation);
     let here = |i: ItemId| areas.entry(i).is_some_and(|e| e.workspace == workspace);
@@ -97,7 +70,6 @@ pub fn subject(w: &mut World, areas: &Areas, workspace: u8) -> Option<ItemId> {
     selected.or(chosen)
 }
 
-/// Builds the page under `page`, for the panel of Stage workspace `workspace`.
 pub fn page(w: &mut World, page: NodeIdx, workspace: u8) {
     let areas = Areas::of(w);
     let a = areas.clone();
@@ -149,7 +121,6 @@ pub fn page(w: &mut World, page: NodeIdx, workspace: u8) {
     );
 }
 
-/// The body of "Create Area": the two adding buttons, the drawing tool, "Cancel drawing".
 fn create(w: &mut World, page: NodeIdx, areas: &Rc<Areas>) {
     let adds = look::row(w, page, 8.0);
     for (name, outline, glyph, kind) in [
@@ -216,7 +187,6 @@ fn create(w: &mut World, page: NodeIdx, areas: &Rc<Areas>) {
     });
 }
 
-/// A line that says why a field's text was not taken, empty otherwise.
 fn error_line(
     w: &mut World,
     parent: NodeIdx,
@@ -241,9 +211,6 @@ fn error_line(
     err
 }
 
-/// A field over one value of the Area: applied on Enter; a text that is not taken stays, with
-/// [`NOT_SAVED`] (or `refusal`) under it; Escape puts the Area's value back; the field follows
-/// the value when it changes elsewhere.
 #[allow(
     clippy::too_many_arguments,
     reason = "the field's place, label, value, its reading and writing, and its refusal"
@@ -299,7 +266,6 @@ fn value_field(
     f
 }
 
-/// A toggle over the Area: its caption from the spec, a press applying `flip`.
 fn flag(
     w: &mut World,
     parent: NodeIdx,
@@ -319,7 +285,6 @@ fn flag(
     )
 }
 
-/// A dropdown over one choice of the Area, kept in step with it both ways.
 #[allow(
     clippy::too_many_arguments,
     reason = "the dropdown's place, label, choices and the Area's reading and writing"
@@ -360,9 +325,6 @@ fn choice(
     });
 }
 
-/// The Area's background (AR87): the colour picker with its opacity, kept in step with the Area
-/// both ways, and the way back to the theme's colour. The picker starts at
-/// [`DEFAULT_BACKGROUND`] for an Area with none: only a change of it sets the Area's.
 fn background(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (spec, item) = (e.spec, e.item);
     let start = w
@@ -399,8 +361,6 @@ fn pull_of(s: &Spec) -> Pull {
     })
 }
 
-/// Sets the force, a strength of zero turning it off (its direction and law are then the
-/// defaults again: there is nothing to keep them on).
 fn set_pull(s: &mut Spec, p: Pull) {
     s.pull = (p.strength > 0.0).then_some(p);
 }
@@ -415,7 +375,6 @@ fn number_into(text: &str, range: &std::ops::RangeInclusive<f32>, set: impl FnOn
     }
 }
 
-/// A sub-heading inside a section ("Force", "Reach"), the old 18 px.
 fn subheading(w: &mut World, parent: NodeIdx, s: &str) {
     look::label(w, parent, SECTION, INK, s);
 }
@@ -444,7 +403,6 @@ fn navigation(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     }
 }
 
-/// The chosen Area's collapsible settings sections and delete control.
 fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> NodeIdx {
     let col = look::column(w, parent, 8.0);
     let Some(e) = areas.entry(item) else {
@@ -506,14 +464,11 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
     col
 }
 
-/// The section that holds the Area's Protein and relation colour rules (the old "Protein").
 pub const PROTEIN: &str = "Protein";
 
-/// "Delete Area", and what it says of an Area not selected on the canvas.
 pub const DELETE_AREA: &str = "Delete Area";
 pub const SELECT_TO_DELETE: &str = "Select the Area on the canvas to delete it.";
 
-/// "General": the name, whether the Area is on, its background, its hole.
 fn general(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     value_field(
         w,
@@ -570,7 +525,6 @@ fn general(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     });
 }
 
-/// "Shape and position": the outline, the size (the box is the canvas's) and the depth.
 fn shape(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let item = e.item;
     let spec = e.spec;
@@ -623,7 +577,6 @@ fn shape(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     });
 }
 
-/// "Forces and reach": the force, its reach and its target.
 fn forces(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (item, spec) = (e.item, e.spec);
     subheading(w, col, "Force");
@@ -786,7 +739,6 @@ fn forces(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     follows(w, col, areas, e);
 }
 
-/// "Matching Sands": the filter of the Records the force moves.
 fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let item = e.item;
     look::label(w, col, BODY, INK, look::tr(look::Tr::Filter));
@@ -828,8 +780,6 @@ fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
 
 const PREVIEW_LIMIT: usize = 8;
 
-/// Selected objects come first, then named members and immune objects.
-/// Inspecting a few items never scans every placement in the workspace.
 fn preview_items(w: &mut World, areas: &Areas, entry: &Entry) -> Vec<ItemId> {
     let spec = w.get(entry.spec);
     w.get(areas.membership_revision);
@@ -937,8 +887,6 @@ fn preview(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     });
 }
 
-/// "Selected objects" (Workspace stage 021): how many objects the Area names, and the selected
-/// objects added to it, made immune to it, or given back to its filter.
 fn selected_objects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (item, spec) = (e.item, e.spec);
     subheading(w, col, SELECTED_OBJECTS);
@@ -960,7 +908,6 @@ fn selected_objects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     });
 }
 
-/// The place of what the target follows in [`FOLLOWS`].
 fn follow_index(s: &Spec) -> usize {
     match s.binding.map(|b| b.anchor) {
         None => 0,
@@ -982,9 +929,6 @@ fn set_offset(s: &mut Spec, text: &str, axis: usize) -> bool {
     true
 }
 
-/// "Target follows" (Workspace stage 021): nothing, the cursor, the camera or the selected object,
-/// kept in step with the Area both ways (a choice refused leaves the dropdown on what the Area
-/// has); what it follows in words; the offset from the anchor.
 fn follows(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (item, spec) = (e.item, e.spec);
     look::label(w, col, SMALL, MUTED, TARGET_FOLLOWS);
@@ -1049,8 +993,6 @@ fn follows(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     }
 }
 
-/// "Presentation and sound": the Area's sound (built by the component that owns it), sorting,
-/// immunity and the size multiplier — the effects its label names.
 fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let item = e.item;
     look::label(w, col, BODY, INK, "Sorting");
@@ -1184,10 +1126,6 @@ fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     }
 }
 
-/// The force's strength as the old slider: "Strength" in 14 px over a slider from 0 to 1000 (or
-/// the strength, when larger) by tenths, its readout with one decimal, kept in step with the Area
-/// both ways; zero turns the force off. Its tooltip says what the force does now (the old
-/// `force_status`).
 fn strength(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (item, spec) = (e.item, e.spec);
     look::label(w, col, BODY, INK, STRENGTH);
@@ -1230,19 +1168,15 @@ fn strength(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     });
 }
 
-/// The strength slider's caption and accessible name, and the end of its range (the old one's).
 pub const STRENGTH: &str = "Strength";
 pub const STRENGTH_SLIDER: &str = "Area force strength";
 pub const STRENGTH_END: f64 = 1_000.0;
 
-/// The old "Graph layout" section's words.
 pub const GRAPH: &str = "Graph layout";
 pub const GRAPH_ABOUT: &str = "Arrange matching Sands within reach and the arrows between them. Dragging a Sand wakes its neighbors.";
 pub const GRAPH_RUNS: &str = "Runs while workspace physics and Area attraction are enabled.";
 pub const GRAPH_RESTORE: &str = "Restore graph defaults";
 
-/// A graph layout setting's caption, help, range and the refusal of a value out of it, in the old
-/// order.
 const GRAPH_SETTINGS: [(&str, &str, &str); 5] = [
     (
         "Center pull",
@@ -1271,7 +1205,6 @@ const GRAPH_SETTINGS: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// Setting `k` of a graph layout, and its range.
 fn graph_slot(g: &mut GraphLayout, k: usize) -> (&mut f64, std::ops::RangeInclusive<f64>) {
     match k {
         0 => (&mut g.centre_pull, super::CENTRE_PULL),
@@ -1300,8 +1233,6 @@ fn graph_write(s: &mut Spec, text: &str, k: usize) -> bool {
     }
 }
 
-/// "Graph layout" (the old section): what it arranges and when it runs, its toggle, and while it
-/// is on its five settings and "Restore graph defaults". Turned on, it starts at the defaults.
 fn graph(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (item, spec) = (e.item, e.spec);
     look::paragraph(w, col, BODY, INK, GRAPH_ABOUT);

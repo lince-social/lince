@@ -1,4 +1,3 @@
-//! The resolved effective density of one local placement, independent of the appearance.
 use serde::{Deserialize, Serialize};
 pub const KEY: &str = "physical.binding.density.v1";
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

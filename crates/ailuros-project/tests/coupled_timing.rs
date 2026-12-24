@@ -1,17 +1,3 @@
-//! Ailuros 17 · "Order events by nanoseconds, microstep and source. Schedule both edges of a
-//! short pulse even between mechanical updates. Report overruns, failed convergence and the
-//! first divergent signal. Show how device cycles map to time and where a timing comparison lacks
-//! evidence."
-//!
-//! A compiled coupled graph on its one clock: a device on the 25 ns Laboratory timebase samples
-//! a short pulse whose edges, at 100 and 150 ns, fall between two mechanical updates (a kernel
-//! Timer firing every 200 ns into a counter). The answers are worked by hand: the sampler's own
-//! cycle at an edge's nanosecond runs before the edge, so it shows the rise at its next cycle,
-//! 125 ns (cycle 5), and the fall at 175 ns (cycle 7); the counter reads 1 to 5 at 200, 400, 600,
-//! 800 and 1000 ns. Edges 50 ns apart are resolved by a 25 ns step and not by a device driven by
-//! events alone. A replay from a checkpoint records the same changes; a fall moved to 175 ns first
-//! diverges at the sampler's output at 175 ns.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -27,8 +13,6 @@ const SAMPLER: DeviceId = DeviceId(1);
 const TIMER: DeviceId = DeviceId(2);
 const DRIVEN: DeviceId = DeviceId(3);
 
-/// A device on the 25 ns Laboratory timebase: at each cycle it samples `in` and shows it at
-/// `out` until the next cycle. It never answers at the same instant, so it has no feedthrough.
 struct Sampler {
     ports: Vec<lince_kernel::Port>,
     now: Time,
@@ -156,7 +140,6 @@ fn counter_interface() -> Arc<Interface> {
     )
 }
 
-/// The mechanical update: a kernel Timer firing at 200 ns and every 200 ns after.
 fn timer_adapter() -> Box<dyn Stepping + Send> {
     let mut a = Activity::new("mechanics", 64);
     let every = Quantity::seconds(200e-9);
@@ -208,8 +191,6 @@ fn adapters() -> BTreeMap<DeviceId, Box<dyn Stepping + Send>> {
     ])
 }
 
-/// Launches the graph, watches both outputs, checkpoints at 75 ns, sends the pulse's rise at
-/// 100 ns and its fall at `fall_at`, and runs to 1 µs.
 fn pulse(fall_at: Time) -> (Launched, ClockCheckpoint) {
     let g = graph();
     let mut run = compile(&g)
@@ -230,8 +211,6 @@ fn pulse(fall_at: Time) -> (Launched, ClockCheckpoint) {
     (run, checkpoint)
 }
 
-/// The stamp of the master's own communication point at `time`: microstep 0, source 0 (the
-/// master stands outside every domain).
 fn at(time: Time) -> Stamp {
     Stamp::new(time, 0, 0)
 }

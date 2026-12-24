@@ -1,6 +1,3 @@
-//! Ailuros 02, "rename a part on the sheet" (routed from Project, 02 line 8): a reference
-//! designator is renamed with every copy of it the sheet keeps, so a rename is a typed change and
-//! not a text edit. The published divider's sheet is the fixture.
 use lince_ecad::kicad::edit::{self, Change, Edit, Target};
 use lince_ecad::kicad::sexpr::Source;
 use lince_ecad::kicad::sheet::SheetFile;
@@ -11,7 +8,6 @@ const NAME: &str = "divider.kicad_sch";
 const SHEET: &str = "9a510d2b-744a-40a6-aaeb-000000000001";
 const R2: &str = "9a510d2b-744a-40a6-aaeb-000000000004";
 
-/// The divider's sheet, straight out of the published card.
 fn sheet() -> Vec<u8> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");
@@ -51,9 +47,6 @@ fn rename(bytes: &[u8], uuid: &str, to: &str) -> Result<String, String> {
     Ok(String::from_utf8(renamed).expect("text"))
 }
 
-/// R2 renamed R3: its Reference property and its instance path both read R3 after reopen, no
-/// copy of R2 is left, and the sheet's electrical groups are the same terminals as before, since
-/// a terminal is its symbol's identity and pin, not its name.
 #[test]
 fn a_rename_changes_the_reference_and_its_instance_and_keeps_the_terminals() {
     let original = sheet();
@@ -73,8 +66,6 @@ fn a_rename_changes_the_reference_and_its_instance_and_keeps_the_terminals() {
     assert_eq!(before.groups, after.groups, "the same terminals in the same groups");
 }
 
-/// A sheet KiCad 6 wrote keeps a second copy of each reference in a root `(symbol_instances ...)`
-/// path that ends at the symbol: the rename writes that copy too.
 #[test]
 fn a_rename_writes_the_legacy_symbol_instances_copy_too() {
     let text = String::from_utf8(sheet()).expect("text");
@@ -90,8 +81,6 @@ fn a_rename_writes_the_legacy_symbol_instances_copy_too() {
     assert!(!renamed.contains("\"R2\""), "{renamed}");
 }
 
-/// A name another part carries, the symbol's own name, a blank name and a Reference set as a
-/// property alone are each refused by name.
 #[test]
 fn a_rename_is_refused_by_name_when_it_would_lose_or_repeat_a_part() {
     let original = sheet();

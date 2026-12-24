@@ -50,9 +50,6 @@ impl Study for Method {
     }
 }
 
-/// Free expansion along the same through-thickness coordinate used by the
-/// slab solver. Piecewise linear temperature, constant alpha. The coefficient
-/// and temperature intervals are systematic over the full length.
 pub fn transfer_mm(length_mm:f64, field_k:&[f64], reference_k:f64, alpha_per_k:[f64;2],
     temperature_error_k:f64)->Result<(f64,f64),String>{
     if !(2..=4097).contains(&field_k.len()) || !(0.001..=10000.).contains(&length_mm)

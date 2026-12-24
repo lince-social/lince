@@ -1,5 +1,3 @@
-//! Store signed Transfer receipts, approved source mappings, and receipt versions.
-
 use crate::StoreError;
 
 mod read;

@@ -1,11 +1,3 @@
-//! **Open KiCad project** (01): an existing KiCad project captured whole into `electronics/`.
-//!
-//! The builder types the `.kicad_pro` name and grants its folder for reading; the folder's path
-//! reaches [`Session::capture_kicad`] through the folder-grant resolver
-//! ([`super::unpack::folder_of`]) and never through a component. `KiCad capture` then shows what
-//! was captured (path, kind and SHA-256), what was considered and left out with its reason, and
-//! what this build only reads. A refusal is shown as the session words it, and stages nothing.
-
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,7 +11,6 @@ use lince_controls::look;
 
 use super::{Ask, Castle, caption, pick, project};
 
-/// The field, the command and the capture's status, in the Project group.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let column = look::column(w, row, 2.);
@@ -66,7 +57,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// A read folder grant arrived for `Open KiCad project`.
 pub(crate) fn granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project before capturing a KiCad project.");
@@ -94,7 +84,6 @@ pub(crate) fn granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str
     }
 }
 
-/// Captures `file` from `root` and says what happened, or the refusal verbatim.
 pub(crate) fn capture(session: &mut Session, root: &Path, file: &str) -> Result<String, String> {
     session
         .capture_kicad(root, file)
@@ -115,7 +104,6 @@ fn kind(kind: CapturedKind) -> &'static str {
     }
 }
 
-/// Three lines: captured, left out and read only, each item with what it is or why.
 pub(crate) fn described(capture: &Capture) -> String {
     let list = |items: Vec<String>| {
         if items.is_empty() {
@@ -148,8 +136,6 @@ pub(crate) fn described(capture: &Capture) -> String {
     )
 }
 
-/// Places a KiCad project in `dir` for a case (`kicad "<folder>"`): the example divider's KiCad
-/// files, with a per-user `.kicad_prl` and an autosave beside them that a capture leaves out.
 pub(crate) fn place_sample(dir: &Path) -> Result<Vec<(String, String)>, String> {
     let example = super::validated(super::EXAMPLE.to_vec(), super::EXAMPLE_NAME)?;
     let mut read = Vec::new();
@@ -186,9 +172,6 @@ mod tests {
     use super::*;
     use lince_ailuros_project::session::Seed;
 
-    /// 01 line 43: the folder's per-user state and autosave are considered and left out with
-    /// their reasons; the project's own files are captured with kind and digest; a name that is
-    /// not a `.kicad_pro` is refused in the session's own words and stages nothing.
     #[test]
     fn a_kicad_folder_is_captured_whole_and_its_local_state_is_left_out_by_name() {
         let dir = std::env::temp_dir().join(format!("lince-kicad-{}", std::process::id()));

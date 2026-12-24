@@ -1,6 +1,3 @@
-//! Resolve material-backed DC resistances when the builder accepts a change.
-//! The circuit consumes the resistor's normal Value. The power account consumes
-//! an existing cable or jumper. Neither step invokes a specimen solver.
 use super::super::super::{circuit, lamps};
 use super::*;
 use crate::driver::experiment::circuit::{Device, device, value};
@@ -116,8 +113,6 @@ fn resistance(
     Ok((r(v)?, [a.min(b), a.max(b)]))
 }
 
-/// Resolve the UUID through the flattened project. A repeated subsheet has one
-/// source property for all its instances and cannot be edited as one copy.
 fn locate(s: &Session, target: &str, power: &PowerRecord) -> Result<(Owner, String), String> {
     if let Some(part) = target.strip_prefix("wire ") {
         let c = power
@@ -343,8 +338,6 @@ pub(super) fn bind(
     Ok((Edit::Batch(edits), comments.join(" · ")))
 }
 
-/// Publish only links affected by the proposed revision. A stale override
-/// stops the batch before it can replace any material, sheet or power source.
 pub(super) fn propagate(
     s: &Session,
     lib: &Library,

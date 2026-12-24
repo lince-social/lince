@@ -24,9 +24,6 @@ struct OpenDoc {
 pub struct DocRegistry {
     docs: HashMap<String, OpenDoc>,
     tick: u64,
-    /// Bumped whenever a document leaves the cache for a write, a write
-    /// caches its result, or a document is invalidated. A load that overlaps
-    /// any of these is not cached, so a stale document can never be.
     writes: u64,
 }
 
@@ -210,11 +207,6 @@ impl crate::Engine {
         Ok(doc)
     }
 
-    /// The accepted document of a Record, owned, for a change made in place.
-    /// It leaves the cache: until the change commits, a reader that needs the
-    /// document loads the committed state again, and if the change fails the
-    /// document is dropped. When another holder still shares the cached copy,
-    /// the document is loaded from the database instead.
     async fn take_accepted_doc(&self, uid: &str) -> Result<AcceptedDoc, EngineError> {
         let cached = {
             let mut registry = self.collab_docs.lock().map_err(refused)?;

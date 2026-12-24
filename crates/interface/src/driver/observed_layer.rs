@@ -1,17 +1,3 @@
-//! The Laboratory's observed layer (Workspace stage 097): Model once over a bounded window of a
-//! camera, an observed layer adopted for an explicit target, a result of an old calibration
-//! generation rejected, and the target reopened with its attribution and no frames.
-//!
-//! `lince_journal::model::observation::fixture` on a new store in a scratch directory: a room
-//! with an authored table, a ceiling camera looking straight down and two synthetic frames made in
-//! code (the empty room, then a simple object on the floor). No recording, camera or model provider
-//! is used: the model is the implemented difference-of-frames detector. Uncalibrated, the run
-//! gives an image-space region only; calibrated, a ground proxy with its uncertainty, capture time
-//! and coverage; an auto-exposure change gives nothing. The camera is calibrated again, so the
-//! earlier result is refused; a new run is adopted through the room's furnishing delegation, the
-//! proxy moved by hand, and the store, the desk and the attribution reopened. Every file left is
-//! searched for a frame's pixels. Nothing is kept: the scratch directory goes with the run.
-
 mod promotion;
 pub use promotion::controls;
 
@@ -25,18 +11,13 @@ use lince_journal::model::observation::{
 use lince_scene::doc::{Coordinate, Decimal};
 use lince_scene::ids::SlotId;
 
-/// The panel's button.
 pub const TITLE: &str = "Model once";
-/// The status while the run is under way.
 pub const WORKING: &str = "Model once: observing the room through the ceiling camera…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Model once: the run could not start.";
 
 const OPERATOR: &str = "Local operator";
 const AGENT: &str = "Fiote";
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     let mut lines = Vec::new();
     let dir = match tempfile::tempdir() {
@@ -264,7 +245,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// The showcase end to end, the card's check among it.
     #[test]
     fn a_layer_is_observed_adopted_and_reopened_without_frames() {
         let (status, lines) = showcase();

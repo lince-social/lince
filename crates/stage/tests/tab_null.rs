@@ -1,6 +1,3 @@
-//! `Tab` between elements (`05d` §14; DS-58) on a Stage with no GPU: the test plays Content,
-//! reporting where `Tab` left an element's controls (`Txn::tab_out`).
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
@@ -13,8 +10,6 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// One canvas at the origin, zoom 1 (device = world + (400, 240)), and three elements of
-/// 100 × 60 that take the keyboard, in reading order: `a` top left, `b` top right, `c` below them.
 fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -108,7 +103,6 @@ fn drain(content: &mut ContentEnds) -> Vec<UiEvent> {
     out
 }
 
-/// Everything Content has heard once the Stage has applied more than `before` transactions.
 fn applied(stage: &mut StageHandle, content: &mut ContentEnds, before: u64) -> Vec<UiEvent> {
     let deadline = Instant::now() + PATIENCE;
     while stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) <= before {
@@ -121,8 +115,6 @@ fn applied(stage: &mut StageHandle, content: &mut ContentEnds, before: u64) -> V
     drain(content)
 }
 
-/// Content reports that `Tab` (`back`: `Shift+Tab`) left `item`'s controls; returns where the
-/// keyboard went, as Content hears it: the element focused, and whether at its last control.
 fn tab(
     stage: &mut StageHandle,
     content: &mut ContentEnds,
@@ -137,8 +129,6 @@ fn tab(
     applied(stage, content, before)
 }
 
-/// Gives `item` the keyboard and waits until the Stage has (its control ring and the transactions
-/// travel apart: a report sent at once could be applied first).
 fn focus(stage: &mut StageHandle, item: ItemId) {
     stage.send(StageCtl::Focus { item });
     let (tx, rx) = mpsc::channel();

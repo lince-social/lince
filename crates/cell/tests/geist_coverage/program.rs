@@ -1,6 +1,3 @@
-//! Exercise Karma's real Program proof and frozen evaluator. The occurrence
-//! inputs here are explicit fixtures. They do not attest to delivery from a
-//! device, a live clock or a remote peer.
 use super::*;
 use management::Receipts;
 use nucleus::karma::{

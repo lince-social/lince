@@ -1,12 +1,3 @@
-//! Frame callbacks are paced by the refresh on a host that shows at once when idle (DR-52): a
-//! program that commits again on every `frame` done — with nothing new, or with a new buffer — gets
-//! at most one done per refresh, never a commit → done → commit spin (the Firefox finding of 26
-//! November: about 90 dones per output frame nested). And never starved (DR-55): a callback asked
-//! for while a frame is in flight is answered at the next vblank, also when nothing composes then
-//! (Firefox painted nothing on DR-52 alone: about 2 dones a second). Runs the real Stage loop on
-//! the null host, wrapped so that it shows a frame as soon as it gets one while idle, as the nested
-//! host does.
-
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
@@ -25,10 +16,6 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// The null host, but showing a frame at once while idle (`OutputDesc::shows_at_once_when_idle`)
-/// and reporting no `TargetReady` after a flip: the nested host reports its next image when the
-/// present thread acquires it, which is ahead of the flip, so a flip alone must re-arm what is owed
-/// (DR-55). The null host's target is free again at the flip, so nothing waits for the report.
 struct AtOnce {
     inner: NullHost,
     descs: Vec<OutputDesc>,
@@ -80,21 +67,15 @@ fn shm() -> ShmDesc {
     }
 }
 
-/// What the client commits on each done.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Client {
-    /// Nothing new, a callback only.
     Callback,
-    /// A new buffer and a callback.
     Buffer,
-    /// In turn a callback only and a new buffer, as a video player between its frames: the callback
-    /// is asked for while the buffer's frame is still in flight.
     Alternate,
 }
 
 type Ctl = lince_stage::sync::Sender<StageCtl>;
 
-/// A Stage on the at-once null host with one 64 × 64 window (surface 1) and two buffers (1, 2).
 fn start() -> (
     Ctl,
     Arc<StageStatus>,
@@ -173,8 +154,6 @@ fn dones(status: &StageStatus) -> u64 {
         .count() as u64
 }
 
-/// Surface 1's commit `serial`: a new buffer (1 or 2 in turn) with all of it damaged, or nothing
-/// new; a frame callback either way.
 fn commit(ctl: &mut Ctl, serial: u64, buffer: bool) {
     let attach = if buffer {
         Attach::Buffer(1 + serial % 2)
@@ -198,7 +177,6 @@ fn commit(ctl: &mut Ctl, serial: u64, buffer: bool) {
     }));
 }
 
-/// Waits until more than `seen` dones have come.
 fn wait_done(status: &StageStatus, seen: u64, what: &str) {
     let deadline = Instant::now() + Duration::from_secs(30);
     while dones(status) <= seen {
@@ -207,8 +185,6 @@ fn wait_done(status: &StageStatus, seen: u64, what: &str) {
     }
 }
 
-/// Dones received during `secs` while the client commits again on each done as `client` says, and
-/// the refreshes in that time.
 fn dones_while_spinning(client: Client, secs: f64) -> (u64, u64) {
     let (mut ctl, status, join) = start();
     let mut serial = 1;
@@ -259,9 +235,6 @@ fn a_client_that_commits_a_new_buffer_on_every_done_is_held_to_the_refresh() {
     );
 }
 
-/// The Firefox stall on DR-52 alone: the callback a client asks for while its last buffer's frame is
-/// in flight (after that frame's submission answered the callback owed then) was answered only when
-/// something else composed.
 #[test]
 fn a_callback_asked_for_while_a_frame_is_in_flight_is_answered_at_the_next_refresh() {
     let (got, refreshes) = dones_while_spinning(Client::Alternate, 0.5);

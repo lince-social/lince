@@ -1135,8 +1135,6 @@ fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
     );
 }
 
-/// Script the conversation, but use the Cell's normal workspace tool and wait
-/// for each receipt before constructing the next call.
 struct Sketch(tokio::sync::mpsc::UnboundedSender<Value>);
 
 #[async_trait::async_trait]

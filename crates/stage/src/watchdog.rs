@@ -1,28 +1,3 @@
-//! The watchdog: overrun records for the interaction threads (design: `05n` §8, `04d` §6.1).
-//!
-//! The Stage and Content each publish "running since, in what" through a
-//! [`lince_wire::Heartbeat`]. This thread sleeps until a unit may have passed its limit and looks
-//! then: a unit's beginning plus its limit, and every 10 ms while one is over it. Units that end
-//! in time cost it nothing for a thread that arms a [`Deadline`] (the Stage: armed when its loop
-//! wakes, disarmed before it blocks again, render's DR-59); a thread without one (Content) wakes
-//! it with its first unit after it slept, as before.
-//!
-//! | Observed | Recorded |
-//! | --- | --- |
-//! | a Stage handler over 4 ms | an overrun with the name of what was running |
-//! | a Content step over 2 ms | the same |
-//! | either over 50 ms | the same, marked long (the thread's stack is not captured in this build) |
-//!
-//! Each record also says where the thread's time went while it was over its limit — on a CPU,
-//! waiting for one, blocked, with its major page faults — and what it was seen doing at each
-//! look: running, or asleep in which kernel function and which system call
-//! (`/proc/self/task/<tid>/{schedstat,stat,wchan,syscall}`). A stall with the thread asleep in
-//! `futex` waited for a lock; in `ioctl` or `ppoll` on the GPU's fences; in a page fault
-//! (`syscall none`, state `D`) for the disk.
-//!
-//! A frame that missed its flip is recorded with its frame record and cause
-//! (`measure::MissReason`), not here.
-
 use crate::sync::Wake;
 use crate::time::{NS_PER_SEC, Ns, now_ns};
 use lince_wire::Heartbeat;
@@ -37,49 +12,28 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// How often the watchdog looks while some thread is running.
 pub const LOOK_EVERY: Duration = Duration::from_millis(10);
-/// The limit of a Stage handler.
 pub const STAGE_LIMIT_NS: u64 = 4_000_000;
-/// The limit of a Content step.
 pub const CONTENT_LIMIT_NS: u64 = 2_000_000;
-/// Beyond this a unit is long (the design captures the thread's stack then).
 pub const LONG_NS: u64 = 50_000_000;
 
-/// One unit of work that ran over its limit.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Overrun {
     pub thread: &'static str,
-    /// What the thread said it was doing.
     pub what: &'static str,
-    /// When the unit began.
     pub since: Ns,
-    /// How long it had run when the watchdog last saw it running (at least the limit).
     pub seen_ns: u64,
     pub limit_ns: u64,
-    /// It ran over 50 ms.
     pub long: bool,
-    /// Where the thread's time went while the watchdog saw the unit over its limit (from its
-    /// first sighting to its last, from `/proc/self/task/<tid>/schedstat` and `stat`; 0 where the
-    /// kernel does not say): on a CPU, runnable but waiting for one, and blocked for the rest of
-    /// the wall time (page faults from disk, a lock, a fence). A long unit with little CPU and
-    /// major faults waited for the disk; with little CPU and no faults, for a lock or the GPU;
-    /// with a long run-queue wait, for a CPU. The split between waiting and blocked is the
-    /// kernel's and approximate: on a loaded machine it can count part of a sleep as waiting.
     pub cpu_ns: u64,
     pub runq_ns: u64,
     pub blocked_ns: u64,
     pub major_faults: u64,
-    /// What the thread was doing at each look while over its limit, most seen first: `running`,
-    /// or `<state> <kernel function> syscall <name>` (at most [`SEEN_KINDS`] kinds; the rest are
-    /// counted as `other`).
     pub seen: Vec<(String, u32)>,
 }
 
-/// Kinds of activity an overrun keeps.
 pub const SEEN_KINDS: usize = 6;
 
-/// What the kernel says a thread has used so far.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct ThreadUse {
     at: Ns,
@@ -88,7 +42,6 @@ struct ThreadUse {
     major_faults: u64,
 }
 
-/// Reads a thread's cumulative CPU time, run-queue wait and major faults.
 fn thread_use(tid: u32, at: Ns) -> Option<ThreadUse> {
     if tid == 0 {
         return None;
@@ -108,8 +61,6 @@ fn thread_use(tid: u32, at: Ns) -> Option<ThreadUse> {
     })
 }
 
-/// What a thread is doing now: `running`, or asleep in which kernel function (its wait channel)
-/// and which system call (`none`: not in one, as in a page fault).
 fn thread_doing(tid: u32) -> Option<String> {
     if tid == 0 {
         return None;
@@ -129,8 +80,6 @@ fn thread_doing(tid: u32) -> Option<String> {
     Some(format!("{state} {wchan} syscall {}", syscall_name(nr)))
 }
 
-/// The name of a system call by its number as `/proc/<tid>/syscall` gives it (the ones a frame
-/// thread waits in; others by number).
 fn syscall_name(nr: &str) -> std::borrow::Cow<'_, str> {
     #[cfg(target_arch = "x86_64")]
     let name = match nr {
@@ -166,7 +115,6 @@ fn syscall_name(nr: &str) -> std::borrow::Cow<'_, str> {
 }
 
 impl Overrun {
-    /// One look saw the thread doing `what`.
     fn saw(&mut self, what: String) {
         if let Some(e) = self.seen.iter_mut().find(|(k, _)| *k == what) {
             e.1 += 1;
@@ -182,7 +130,6 @@ impl Overrun {
         self.seen.sort_by_key(|e| std::cmp::Reverse(e.1));
     }
 
-    /// The use between two readings of the same unit.
     fn account(&mut self, from: Option<ThreadUse>, to: Option<ThreadUse>) {
         let (Some(a), Some(b)) = (from, to) else {
             return;
@@ -198,20 +145,12 @@ impl Overrun {
 struct Watched {
     hb: Arc<Heartbeat>,
     limit_ns: u64,
-    /// The unit (by its count) last recorded, and the index of its record.
     last: Option<(u64, usize)>,
-    /// The thread's use when the current overrun was first seen.
     first: Option<ThreadUse>,
-    /// The deadline its thread arms, when it has one (DR-59).
     timer: Option<Arc<OwnedFd>>,
-    /// That deadline passed while the thread is still busy: the watchdog keeps the time itself
-    /// until the thread blocks.
     fired: bool,
 }
 
-/// The deadline of a watched thread (render's DR-59): armed when the thread wakes, disarmed before
-/// it blocks again; the watchdog sleeps on it. A thread whose units end in time never wakes the
-/// watchdog; one still busy at its limit does, and is watched from then on as before.
 #[derive(Debug)]
 pub struct Deadline {
     fd: Arc<OwnedFd>,
@@ -220,14 +159,12 @@ pub struct Deadline {
 }
 
 impl Deadline {
-    /// The thread woke at `now`: the watchdog looks at `now` plus the limit unless disarmed first.
     #[inline]
     pub fn arm(&mut self, now: Ns) {
         set_deadline(&self.fd, now.saturating_add(self.limit_ns).max(1));
         self.armed = true;
     }
 
-    /// The thread is about to block.
     #[inline]
     pub fn disarm(&mut self) {
         if self.armed {
@@ -237,7 +174,6 @@ impl Deadline {
     }
 }
 
-/// Sets a timer to fire at `at` (`CLOCK_MONOTONIC` ns); 0 disarms it.
 fn set_deadline(fd: &OwnedFd, at: Ns) {
     let at = if at == 0 {
         0
@@ -257,26 +193,20 @@ fn set_deadline(fd: &OwnedFd, at: Ns) {
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
 }
 
-/// A running watchdog thread.
 #[derive(Debug)]
 pub struct Watchdog {
     stop: Arc<AtomicBool>,
     wake: Arc<Wake>,
     records: Arc<Mutex<Vec<Overrun>>>,
-    /// Returns from its blocking wait.
     wakes: Arc<AtomicU64>,
     join: Option<JoinHandle<()>>,
 }
 
 impl Watchdog {
-    /// Starts watching `(heartbeat, limit)` pairs; each heartbeat's first unit after the watchdog
-    /// slept wakes it.
     pub fn start(watched: Vec<(Arc<Heartbeat>, u64)>) -> std::io::Result<Watchdog> {
         Ok(Self::start_with(watched, Vec::new())?.0)
     }
 
-    /// As [`Watchdog::start`] for `woken`, and for `timed` the [`Deadline`]s their threads arm
-    /// instead (in order): their units never wake the watchdog unless they pass the limit (DR-59).
     pub fn start_with(
         woken: Vec<(Arc<Heartbeat>, u64)>,
         timed: Vec<(Arc<Heartbeat>, u64)>,
@@ -339,17 +269,14 @@ impl Watchdog {
         ))
     }
 
-    /// How often the watchdog has woken so far.
     pub fn wakes(&self) -> u64 {
         self.wakes.load(Ordering::Relaxed)
     }
 
-    /// The overruns recorded so far.
     pub fn records(&self) -> Vec<Overrun> {
         self.records.lock().map(|r| r.clone()).unwrap_or_default()
     }
 
-    /// Stops the thread and returns every record.
     pub fn stop(mut self) -> Vec<Overrun> {
         self.halt();
         self.records()
@@ -425,10 +352,6 @@ fn run(
     }
 }
 
-/// A new unit may have started before we armed the wake. Include its first
-/// deadline, but keep the sampling interval chosen by `look` for an overrun
-/// already seen. Reusing that unit's expired deadline would poll /proc
-/// continuously for the rest of a long Content turn.
 fn after_arm(watched: &[Watched], mut next: Option<Ns>) -> Option<Ns> {
     for w in watched.iter().filter(|w| w.timer.is_none()) {
         if let Some((since, _, unit)) = w.hb.current()
@@ -441,9 +364,6 @@ fn after_arm(watched: &[Watched], mut next: Option<Ns>) -> Option<Ns> {
     next
 }
 
-/// One look at every heartbeat. Returns when the next look is due: a running unit's beginning
-/// plus its limit, every [`LOOK_EVERY`] while one is over it; `None` while nothing needs one (a
-/// thread with a deadline is not looked at again before its deadline passes).
 fn look(watched: &mut [Watched], records: &Mutex<Vec<Overrun>>, now: Ns) -> Option<Ns> {
     let mut next: Option<Ns> = None;
     let mut due = |at: Ns| next = Some(next.map_or(at, |n| n.min(at)));
@@ -653,12 +573,8 @@ mod tests {
         assert_eq!(records.lock().unwrap().len(), 2);
     }
 
-    /// The ceiling of a wait on a condition: tests run at idle priority beside builds, where a
-    /// thread can wait long for a CPU; a passing run never waits for it.
     const PATIENCE: Duration = Duration::from_secs(30);
 
-    /// Keeps the unit `hb` runs going until the watchdog has recorded it, however late a loaded
-    /// machine lets the watchdog look (a unit that ended before its look is not recorded).
     fn until_recorded(dog: &Watchdog) {
         let deadline = std::time::Instant::now() + PATIENCE;
         while dog.records().is_empty() {

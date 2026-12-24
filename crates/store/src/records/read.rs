@@ -10,15 +10,11 @@ use sqlx::{Executor, QueryBuilder, Row, Sqlite, SqlitePool, sqlite::SqliteRow};
 use super::protocol;
 use crate::{StoreError, exact::read_decimal};
 
-/// Selects how a Record row represents its body projection.
 pub trait RecordBody: Sized + Send + Sync {
-    /// Constructs a projection, which may require a loaded body.
     fn from_loaded(body: Option<String>) -> Result<Self, StoreError>;
 
-    /// Borrows the body if the query loaded it.
     fn loaded(&self) -> Option<&str>;
 
-    /// Borrows the loaded body, or returns a protocol error if it was omitted.
     fn required(&self) -> Result<&str, StoreError> {
         self.loaded()
             .ok_or_else(|| protocol("Record body was not loaded for this query"))
@@ -45,7 +41,6 @@ impl RecordBody for Option<String> {
     }
 }
 
-/// A stored Record with a required or optional body projection.
 #[derive(Debug, Clone)]
 pub struct RecordRow<Body = String> {
     pub uid: String,
@@ -65,12 +60,10 @@ pub struct RecordRow<Body = String> {
 }
 
 impl<Body> RecordRow<Body> {
-    /// Approximates the exact quantity for floating-point consumers.
     pub fn quantity_f64(&self) -> f64 {
         self.quantity.to_f64()
     }
 
-    /// Reports whether the quantity is nonzero.
     pub fn is_active(&self) -> bool {
         !self.quantity.is_zero()
     }
@@ -104,7 +97,6 @@ fn map_rows(rows: Vec<SqliteRow>) -> Result<Vec<RecordRow>, StoreError> {
     rows.into_iter().map(map_row).collect()
 }
 
-/// Selects undeleted Records for a projected read.
 #[derive(Clone, Copy, Debug)]
 pub enum RecordSelection<'a> {
     All,
@@ -116,11 +108,6 @@ pub enum RecordSelection<'a> {
 
 pub(crate) const METADATA_COLUMNS: &str = "r.uid, r.slug, r.kind, r.head, NULL AS body, r.quantity_mantissa, r.quantity_scale, r.unit_uid, r.place_uid, r.organ_uid, r.created_at, r.updated_at, r.created_hlc, r.file_origin";
 
-/// Reads matching live Records with or without the body.
-///
-/// # Errors
-/// Rejects an oversized UID selection or an incompatible body projection,
-/// and propagates database errors.
 pub async fn read<'e, Body: RecordBody>(
     executor: impl Executor<'e, Database = Sqlite>,
     selection: RecordSelection<'_>,
@@ -186,7 +173,6 @@ pub(crate) async fn read_rows<'e>(
     query.build().fetch_all(executor).await
 }
 
-/// Checks whether a live Record has the given UID.
 pub async fn exists(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
     sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM record WHERE uid = ? AND deleted_at IS NULL)")
         .bind(uid)
@@ -194,7 +180,6 @@ pub async fn exists(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
         .await
 }
 
-/// Loads a live Record and its body by UID.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<RecordRow>, StoreError> {
     sqlx::query(
         "SELECT r.*,
@@ -210,27 +195,23 @@ pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<RecordRow>, Stor
     .transpose()
 }
 
-/// The title and body of a stored Record.
 pub struct RecordText {
     pub head: String,
     pub body: String,
 }
 
-/// Independent selections for the unit and identity fields.
 #[derive(Default)]
 pub struct GroupingFields {
     pub unit: bool,
     pub identity: bool,
 }
 
-/// A Record UID and its requested grouping fields.
 pub struct RecordGrouping {
     pub uid: String,
     pub unit: Option<String>,
     pub identity: Option<String>,
 }
 
-/// Reads the requested grouping fields of live Records in creation order.
 pub async fn grouping(
     pool: &SqlitePool,
     fields: GroupingFields,
@@ -264,7 +245,6 @@ pub async fn grouping(
         .collect())
 }
 
-/// Loads the title and body of a live Record.
 pub async fn text(pool: &SqlitePool, uid: &str) -> Result<Option<RecordText>, StoreError> {
     let _read = Span::new("record-text-read-await");
     let row: Option<(String, String)> =
@@ -275,7 +255,6 @@ pub async fn text(pool: &SqlitePool, uid: &str) -> Result<Option<RecordText>, St
     Ok(row.map(|(head, body)| RecordText { head, body }))
 }
 
-/// Loads the title of a live Record.
 pub async fn head(pool: &SqlitePool, uid: &str) -> Result<Option<String>, StoreError> {
     let _read = Span::new("record-head-read-await");
     sqlx::query_scalar("SELECT head FROM record WHERE uid = ? AND deleted_at IS NULL")
@@ -284,7 +263,6 @@ pub async fn head(pool: &SqlitePool, uid: &str) -> Result<Option<String>, StoreE
         .await
 }
 
-/// Loads the body of a live Record.
 pub async fn body(pool: &SqlitePool, uid: &str) -> Result<Option<String>, StoreError> {
     let _read = Span::new("record-body-read-await");
     sqlx::query_scalar("SELECT body FROM record WHERE uid = ? AND deleted_at IS NULL")
@@ -293,7 +271,6 @@ pub async fn body(pool: &SqlitePool, uid: &str) -> Result<Option<String>, StoreE
         .await
 }
 
-/// Lists live UIDs and optional slugs in creation order.
 pub async fn live_identifiers(
     pool: &SqlitePool,
 ) -> Result<Vec<(String, Option<String>)>, StoreError> {
@@ -307,7 +284,6 @@ pub async fn live_identifiers(
     Ok(rows)
 }
 
-/// Finds current slugs for the supplied live Record UIDs.
 pub async fn live_slugs_for(
     pool: &SqlitePool,
     uids: &[&str],
@@ -328,14 +304,12 @@ pub async fn live_slugs_for(
     .collect())
 }
 
-/// The Record metadata needed to route an operation.
 pub struct RecordRouting {
     pub kind: String,
     pub organ_uid: Option<String>,
     pub file_origin: Option<String>,
 }
 
-/// Loads routing metadata for a live Record without loading its body.
 pub async fn routing(pool: &SqlitePool, uid: &str) -> Result<Option<RecordRouting>, StoreError> {
     let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT kind, organ_uid, file_origin FROM record WHERE uid = ? AND deleted_at IS NULL",
@@ -350,7 +324,6 @@ pub async fn routing(pool: &SqlitePool, uid: &str) -> Result<Option<RecordRoutin
     }))
 }
 
-/// Finds the owning Organ of a live Record, if assigned.
 pub async fn organ_uid(pool: &SqlitePool, uid: &str) -> Result<Option<String>, StoreError> {
     Ok(
         sqlx::query_scalar("SELECT organ_uid FROM record WHERE uid = ? AND deleted_at IS NULL")
@@ -361,7 +334,6 @@ pub async fn organ_uid(pool: &SqlitePool, uid: &str) -> Result<Option<String>, S
     )
 }
 
-/// Finds a live Record UID by its slug or UID.
 pub async fn resolve_uid(pool: &SqlitePool, token: &str) -> Result<Option<String>, StoreError> {
     sqlx::query_scalar(
         "SELECT r.uid FROM record r
@@ -373,13 +345,11 @@ pub async fn resolve_uid(pool: &SqlitePool, token: &str) -> Result<Option<String
     .await
 }
 
-/// The UID and kind returned by a lightweight Record lookup.
 pub struct ResolvedRecord {
     pub uid: String,
     pub kind: String,
 }
 
-/// Finds a live Record UID and kind by slug or UID.
 pub async fn resolve_kind(
     pool: &SqlitePool,
     token: &str,
@@ -397,7 +367,6 @@ pub async fn resolve_kind(
     Ok(row.map(|(uid, kind)| ResolvedRecord { uid, kind }))
 }
 
-/// Loads a live Record and its body by slug or UID.
 pub async fn resolve(pool: &SqlitePool, token: &str) -> Result<Option<RecordRow>, StoreError> {
     sqlx::query(
         "SELECT r.*,
@@ -415,7 +384,6 @@ pub async fn resolve(pool: &SqlitePool, token: &str) -> Result<Option<RecordRow>
     .transpose()
 }
 
-/// Reads a live Record's original creation timestamp.
 pub async fn created_at(pool: &SqlitePool, uid: &str) -> Result<Option<String>, StoreError> {
     Ok(
         sqlx::query("SELECT created_at FROM record WHERE uid = ? AND deleted_at IS NULL")
@@ -426,7 +394,6 @@ pub async fn created_at(pool: &SqlitePool, uid: &str) -> Result<Option<String>, 
     )
 }
 
-/// Lists live Records and their bodies in creation order, breaking ties by UID.
 pub async fn list_all(pool: &SqlitePool) -> Result<Vec<RecordRow>, StoreError> {
     map_rows(
         sqlx::query(
@@ -441,12 +408,10 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<RecordRow>, StoreError> {
     )
 }
 
-/// Reads up to 10,000 live Records by UID in creation order, breaking ties by UID.
 pub async fn get_many(pool: &SqlitePool, uids: &[&str]) -> Result<Vec<RecordRow>, StoreError> {
     read(pool, RecordSelection::Uids(uids), true).await
 }
 
-/// Lists live plain Records with negative quantities in creation order.
 pub async fn active_needs(pool: &SqlitePool) -> Result<Vec<RecordRow>, StoreError> {
     map_rows(
         sqlx::query(
@@ -464,7 +429,6 @@ pub async fn active_needs(pool: &SqlitePool) -> Result<Vec<RecordRow>, StoreErro
     )
 }
 
-/// Loads titles by UID, including titles of deleted Records.
 pub async fn heads_for(
     pool: &SqlitePool,
     uids: &[String],
@@ -477,7 +441,6 @@ pub async fn heads_for(
     .await
 }
 
-/// Loads titles by UID for live Records.
 pub async fn live_heads_for(
     pool: &SqlitePool,
     uids: &[&str],

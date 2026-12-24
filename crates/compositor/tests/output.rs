@@ -1,7 +1,3 @@
-//! An output's new mode and scale reach the programs bound to it: `wl_output` tells the new
-//! current mode and scale, then `done`; `xdg_output` the new logical size (the Stage's output
-//! resized: the nested host's window, a mode set).
-
 mod common;
 
 use std::os::unix::net::UnixStream;
@@ -13,16 +9,13 @@ use wayland_client::protocol::{wl_callback, wl_output, wl_registry};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
 use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1, zxdg_output_v1};
 
-/// What the program was told of the output.
 #[derive(Default)]
 struct Told {
     output: Option<wl_output::WlOutput>,
     manager: Option<zxdg_output_manager_v1::ZxdgOutputManagerV1>,
-    /// The current mode and scale at each `wl_output.done`.
     mode: Option<(i32, i32)>,
     scale: i32,
     done: Vec<((i32, i32), i32)>,
-    /// Each `xdg_output.logical_size`.
     logical: Vec<(i32, i32)>,
     synced: u32,
 }
@@ -121,7 +114,6 @@ impl Dispatch<wl_callback::WlCallback, ()> for Told {
     }
 }
 
-/// A program on a socket of its own, with what it was told.
 struct Program {
     conn: Connection,
     queue: EventQueue<Told>,
@@ -152,7 +144,6 @@ impl Program {
         p
     }
 
-    /// Flushes the compositor and the program until the program's sync comes back.
     fn roundtrip(&mut self, h: &mut Harness) {
         let want = self.told.synced + 1;
         self.conn.display().sync(&self.qh, ());

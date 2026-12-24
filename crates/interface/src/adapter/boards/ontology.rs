@@ -1,22 +1,3 @@
-//! The ontology's queries, inspections, list writes and deletions (B-29, B-47–B-50).
-//!
-//! - **Queries**: every active assertion (`store::assertions::list_active`, projected as a Record's
-//!   assertions are), a concept's terms and definition versions, a Record's saved versions (the
-//!   engine's `RecordHistory`), a Vocabulary's publications, a head search, and the knowledge
-//!   sources, their search and an item (the engine's knowledge requests, read until complete:
-//!   each request ends within the engine's 20 s).
-//! - **Inspections** (`Inspect`, O72 changed: reads, never changes): a publication or a pasted
-//!   package, a Vocabulary's translation package or a pasted one, a meaning's uses (the engine's
-//!   `InspectMeaning`), the terminology choices, a feature's meanings and a reviewed change.
-//! - **Writes** of the lists' fields: a Lingua's or a concept's `name`, a concept's `linguas` and
-//!   `parents` (the whole list written: the inclusions and parent links it adds and removes), a
-//!   term's `name`, `language` and `preferred` (`EditTerm` at the term's current revision).
-//! - **Deletions** of what is not a Record: a notice (the log's dismissal), a Lingua, a concept, a
-//!   term (`RetireTerm`).
-//!
-//! Identities by prefix (the backend's): a Lingua `g_`, a concept `c_`, a term `ct_`, a
-//! publication `vp_`, a notice `notice:{id}` (the adapter's).
-
 use std::collections::{HashMap, HashSet};
 
 use lince_boards::queries::Inspect;
@@ -24,12 +5,9 @@ use serde_json::{Value as J, json};
 
 use super::{failed, run, text};
 
-/// Results a search or a head search lists (O67, O69).
 const RESULTS: usize = 30;
-/// The example knowledge collection's id (the engine's built-in source), chosen at start (O68).
 const EXAMPLE_SOURCE: &str = "test";
 
-/// Every active assertion (O47 changed), with a Record's assertion row fields.
 pub async fn all_assertions(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let active = store::assertions::list_active(&engine.store.pool)
         .await
@@ -42,7 +20,6 @@ pub async fn all_assertions(engine: &engine::Engine) -> Result<Vec<J>, String> {
     super::assertion_rows(engine, &subjects).await
 }
 
-/// A concept's terms (O55): `name`, `language`, `preferred`, `personal`.
 pub async fn terms(engine: &engine::Engine, concept: &str) -> Result<Vec<J>, String> {
     let terms = store::vocabulary::terms(&engine.store.pool, None)
         .await
@@ -50,7 +27,6 @@ pub async fn terms(engine: &engine::Engine, concept: &str) -> Result<Vec<J>, Str
     Ok(terms.into_iter().filter(|t| t.concept_uid == concept).map(|t| json!({ "uid": t.uid, "name": t.name, "language": t.language, "preferred": t.preferred, "personal": t.owner_uid.is_some() })).collect())
 }
 
-/// A concept's definition versions, newest first (O54): `definition`, `revision`, `created_at`.
 pub async fn definitions(engine: &engine::Engine, concept: &str) -> Result<Vec<J>, String> {
     let mut versions = store::vocabulary::definition_versions(&engine.store.pool)
         .await
@@ -64,7 +40,6 @@ pub async fn definitions(engine: &engine::Engine, concept: &str) -> Result<Vec<J
         .collect())
 }
 
-/// An exact decimal from a stored mantissa and scale (the content versions' quantity).
 fn decimal(mantissa: &J, scale: &J) -> Option<String> {
     let digits = match mantissa {
         J::Number(n) => n.to_string(),
@@ -88,8 +63,6 @@ fn decimal(mantissa: &J, scale: &J) -> Option<String> {
     })
 }
 
-/// A Record's saved content versions, newest first, the newest 30 (O65): `head`, `body`, `amount`,
-/// `revision`, `created_at`.
 pub async fn history(engine: &engine::Engine, record: &str) -> Result<Vec<J>, String> {
     let request = nucleus::vocabulary::Command::RecordHistory {
         record: record.to_string(),
@@ -116,8 +89,6 @@ pub async fn history(engine: &engine::Engine, record: &str) -> Result<Vec<J>, St
         .collect())
 }
 
-/// A Vocabulary's publications, newest first, at most 30 (O28): `revision`, `visibility` "active"
-/// or "withdrawn"; each row's uid is its publication's.
 pub async fn publications(engine: &engine::Engine, lingua: &str) -> Result<Vec<J>, String> {
     let mut details = store::vocabulary::collection_details(&engine.store.pool)
         .await
@@ -134,7 +105,6 @@ pub async fn publications(engine: &engine::Engine, lingua: &str) -> Result<Vec<J
         .collect())
 }
 
-/// At most 30 Records whose head contains `text`, case ignored (O67): `head`.
 pub async fn head_search(engine: &engine::Engine, text: &str) -> Result<Vec<J>, String> {
     let needle = text.trim().to_lowercase();
     if needle.is_empty() {
@@ -149,10 +119,6 @@ pub async fn head_search(engine: &engine::Engine, text: &str) -> Result<Vec<J>, 
         .collect())
 }
 
-/// The knowledge sources (O68): `name`, `kind` "online" or "offline", `source` its id,
-/// `preferred` for the example collection chosen at start; then the temporary storage — a
-/// `storage` row (`amount` the bytes it holds) and a `cached` row per item it holds (`name` its
-/// title, `source`, `concept_id` the item's id at its source, `revision`).
 pub async fn knowledge_sources(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let sources = knowledge(engine, nucleus::knowledge::Command::Sources).await?;
     let mut rows: Vec<J> = sources["sources"]
@@ -169,8 +135,6 @@ pub async fn knowledge_sources(engine: &engine::Engine) -> Result<Vec<J>, String
     Ok(rows)
 }
 
-/// The rows of a knowledge item `i` as it is read (O70): an `item` row and a `claim` row per
-/// claim, as [`knowledge_item`] gives them; `availability` says where the content is kept.
 fn item_rows(source: &str, item: &str, i: &J, availability: &str) -> Vec<J> {
     let license = i["license"]["name"].as_str().unwrap_or("not stated");
     let mut rows = vec![
@@ -180,9 +144,6 @@ fn item_rows(source: &str, item: &str, i: &J, availability: &str) -> Vec<J> {
     rows
 }
 
-/// A question about temporary or saved knowledge (O68, O71; the boards' `KnowledgeRead`, which
-/// documents each answer's rows). `target` is the uid of the Record it names: the saved knowledge
-/// Record, or the Organ a save preview is made for (else this Cell's).
 async fn knowledge_read(
     engine: &engine::Engine,
     read: &str,
@@ -288,9 +249,6 @@ async fn knowledge_read(
     }
 }
 
-/// A search of the chosen sources (O69): a `source` row per source (`name`, `permanent` true when its
-/// results are complete), then a `result` row per result (`name` its title, `source`, `concept_id`
-/// the item's id at its source). Sources are named as the board lists them (their names) or by id.
 pub async fn knowledge_search(
     engine: &engine::Engine,
     text_: &str,
@@ -334,9 +292,6 @@ pub async fn knowledge_search(
     Ok(rows)
 }
 
-/// A knowledge item read (O70): an `item` row (`name` its title, `source`, `revision`, `visibility`
-/// its availability, `body` its content, `message` its license), then a `claim` row per claim
-/// (`head`).
 pub async fn knowledge_item(
     engine: &engine::Engine,
     source: &str,
@@ -378,7 +333,6 @@ async fn knowledge(
     Ok(outcome.data.unwrap_or(J::Null))
 }
 
-/// A knowledge request's result, read until it completes (the engine ends each within 20 s).
 async fn finished(engine: &engine::Engine, request_id: String) -> Result<J, String> {
     loop {
         let poll = knowledge(
@@ -397,9 +351,6 @@ async fn finished(engine: &engine::Engine, request_id: String) -> Result<J, Stri
     }
 }
 
-/// The rows of a publication or a pasted package (O30, O32, O33): a `publication` row (`name`,
-/// `revision`, `concept_count`, `source` the owning Organ's name), then a `meaning` row per meaning
-/// (`original_name`, `definition`).
 async fn publication_rows(
     engine: &engine::Engine,
     p: &nucleus::vocabulary::Publication,
@@ -419,7 +370,6 @@ async fn publication_rows(
     Ok(rows)
 }
 
-/// An inspection's rows (O72 changed); `target` is the uid of the Record it names.
 pub async fn inspect(
     engine: &engine::Engine,
     inspection: &Inspect,
@@ -555,8 +505,6 @@ pub async fn inspect(
     }
 }
 
-/// What a deletion of a uid that is not a Record means, if it is one of the ontology's or a
-/// notice.
 pub fn deletes(uid: &str) -> bool {
     uid.starts_with("notice:")
         || uid.starts_with("g_")
@@ -564,9 +512,6 @@ pub fn deletes(uid: &str) -> bool {
         || uid.starts_with("ct_")
 }
 
-/// The engine's action for a write of a list field (`name`, `linguas`, `parents`, a term's
-/// `language` and `preferred`) on the ontology's row `uid`; `None` when the row is not the
-/// ontology's. A whole-list write becomes the inclusions or parent links it adds and removes.
 pub async fn write(
     engine: &engine::Engine,
     uid: &str,
@@ -692,8 +637,6 @@ pub async fn write(
     })
 }
 
-/// The actions that turn list `old` into `new`: an addition per new member, a removal per member
-/// gone, in the new list's order and then the old list's.
 fn list_changes<A>(
     old: &[String],
     new: &[String],

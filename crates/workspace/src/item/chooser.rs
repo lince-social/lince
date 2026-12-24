@@ -1,20 +1,3 @@
-//! The choosers of Item controls (parity CG11–CG18 and the scratch chooser; EL-61): a modal
-//! dialog over the output, the screen behind dimmed, that lists existing elements and windows
-//! and changes nothing until confirmed.
-//!
-//! - **"Create compact group" / "Add compact members"**: one check box per other element and
-//!   window of the workspace that is in no compact group; confirming joins the chosen ones to
-//!   the subject's tile in the order listed, as one saved action (`World::join_tile`: the Stage
-//!   skips what is no tile of that workspace), and the subject stays the one shown, with the
-//!   keyboard.
-//! - **"Show a scratch item here"**: the items marked as scratch, as the Stage tells them
-//!   (`ShellEvent::Scratch`: marked through Item controls, a key binding, an undo or a load), in
-//!   the order they are called; one is chosen and called (`World::activate`: a parked scratch
-//!   item is shown, with the keyboard).
-//!
-//! It opens with the keyboard on Cancel, `Escape` cancels, and closing gives the keyboard back
-//! to what had it (`World::dismiss`).
-
 use super::ItemControls;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
@@ -27,13 +10,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The dialog's width, or 96 % of the output (CG11).
 pub const WIDTH: f32 = 560.0;
-/// The tallest its list is before it scrolls.
 pub const LIST_MAX: f32 = 360.0;
-/// The screen behind: black at 50 % (CG11).
 pub const DIM: u32 = rgba(0, 0, 0, 128);
-/// The box the dialog's element is declared with; it then fills the output.
 pub const NATURAL: [f32; 2] = [640.0, 480.0];
 
 pub const CREATE: &str = "Create compact group";
@@ -52,12 +31,9 @@ pub const SCRATCH_CANCEL: &str = "Cancel scratch selection";
 pub const NO_SCRATCH: &str = "No existing items have been marked as scratch. Mark an item first; this command never launches a program.";
 pub const NO_SCRATCH_CHOSEN: &str = "Choose a scratch item first.";
 
-/// What a chooser asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
-    /// Members for `into`'s tile: a new group (`create`) or more members of its group.
     Compact { into: Placed, create: bool },
-    /// A scratch item to show here.
     Scratch,
 }
 
@@ -95,20 +71,13 @@ impl Ask {
     }
 }
 
-/// The candidates of a chooser: each with the name it is listed by.
 pub type Candidates = Vec<(Placed, Arc<str>)>;
 
-/// What the chooser keeps apart from its rows.
 pub struct ChooserState {
-    /// The dialog while it is open.
     pub item: Cell<Option<ItemId>>,
     workspace: Cell<u8>,
-    /// A closed dialog's id, the turn it closed in and its workspace (the Stage never recycles a
-    /// placement's row).
     free: Cell<Option<(ItemId, u64, u8)>>,
-    /// What the open dialog asks, and what it lists.
     asked: RefCell<Option<(Ask, Candidates)>>,
-    /// The candidates chosen, in the order they were chosen.
     pub chosen: Signal<Vec<Placed>>,
     pub status: Signal<Arc<str>>,
 }
@@ -125,13 +94,11 @@ impl ChooserState {
         }
     }
 
-    /// What the open dialog asks (tests).
     pub fn asked(&self) -> Option<Ask> {
         self.asked.borrow().as_ref().map(|a| a.0)
     }
 }
 
-/// Every member of a compact group, as the tab strips know them (untracked).
 fn grouped(w: &World, t: &ItemControls) -> Vec<Placed> {
     t.tabs
         .strips()
@@ -141,8 +108,6 @@ fn grouped(w: &World, t: &ItemControls) -> Vec<Placed> {
         .collect()
 }
 
-/// What can join `into`'s tile (CG13): the workspace's other elements and program windows that
-/// are in no compact group and are not these controls' own, by the names the components list them by.
 pub fn eligible(w: &World, t: &ItemControls, into: Placed) -> Candidates {
     let grouped = grouped(w, t);
     let free = |p: Placed| p != into && !grouped.contains(&p);
@@ -160,8 +125,6 @@ pub fn eligible(w: &World, t: &ItemControls, into: Placed) -> Candidates {
     out
 }
 
-/// Opens "Create compact group" (`create`) or "Add compact members" for `into`. With no other
-/// eligible item it does not open, and Item controls says so (CG18).
 pub fn open_compact(w: &mut World, t: &Rc<ItemControls>, into: Placed, create: bool) {
     let candidates = eligible(w, t, into);
     if candidates.is_empty() {
@@ -171,8 +134,6 @@ pub fn open_compact(w: &mut World, t: &Rc<ItemControls>, into: Placed, create: b
     open(w, t, Ask::Compact { into, create }, candidates);
 }
 
-/// Opens "Show a scratch item here" over the Stage's scratch items (`ShellEvent::Scratch`, kept
-/// in `ControlsState::scratch`). With none it does not open, and Item controls says so.
 pub fn open_scratch(w: &mut World, t: &Rc<ItemControls>) {
     let marked: Vec<Placed> = t.controls.scratch.borrow().clone();
     let m = t.model.clone();
@@ -190,7 +151,6 @@ pub fn open_scratch(w: &mut World, t: &Rc<ItemControls>) {
     open(w, t, Ask::Scratch, candidates);
 }
 
-/// Whether `target` still exists: an element Content knows, a window of the Program's list.
 fn still_there(w: &World, t: &ItemControls, target: Placed) -> bool {
     match target {
         Placed::Item(item) => w.items.contains_key(&item),
@@ -236,7 +196,6 @@ fn open(w: &mut World, t: &Rc<ItemControls>, ask: Ask, candidates: Candidates) {
     w.build_item(item);
 }
 
-/// Closes the open chooser, changing nothing: the keyboard goes back to what had it (CG15).
 pub fn close(w: &mut World, t: &ItemControls) {
     let st = &t.chooser;
     let Some(item) = st.item.take() else { return };
@@ -247,7 +206,6 @@ pub fn close(w: &mut World, t: &ItemControls) {
     st.free.set(Some((item, w.now_ns, st.workspace.get())));
 }
 
-/// Carries out the open chooser's choice, or says why not and stays open (CG14, CG16, CG17).
 fn confirm(w: &mut World, t: &Rc<ItemControls>) {
     let st = &t.chooser;
     let Some((ask, candidates)) = st.asked.borrow().clone() else {
@@ -296,7 +254,6 @@ fn confirm(w: &mut World, t: &Rc<ItemControls>) {
     close(w, t);
 }
 
-/// The dialog's builder.
 fn dialog(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
         let st = &t.chooser;

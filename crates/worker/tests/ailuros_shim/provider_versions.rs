@@ -1,6 +1,3 @@
-//! Check exact releases through the confined executable, including another
-//! version on the review list with the same installation and digest.
-
 use lince_worker::tool::{self, Outcome2, profile::Profile};
 use lince_worker::{Budget, Cancel, ContentDir};
 use std::path::Path;

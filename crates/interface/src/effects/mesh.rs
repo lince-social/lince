@@ -1,34 +1,3 @@
-//! Mesh effects as geometry (the old `shader_effects/mesh.rs` and `description/shader/spatial*`;
-//! stage DR-104): an effect's shape — sphere, plane or cuboid —, triangles its
-//! `generate_vertex` makes, its `deform_vertex`, and its colour at each vertex.
-//!
-//! The geometry is made on the CPU by `lince_world::effect::mesh::build`, on a worker
-//! (`World::job`), from the product's texts as they are. It is shown two ways:
-//!
-//! - **As a picture in an item** ([`preview`], and over its item on a flat canvas, [`flat`]):
-//!   the mesh drawn here in its colour stage's colours (a plain mesh lit from the upper left),
-//!   into an image Content shows like any other, with "Rotate 3D preview" under it (an eighth of
-//!   a turn about the vertical axis a press). A `wgsl` fence of a description whose text is a mesh
-//!   program shows it (`effect_preview::install`). One picture per text and per turn: a
-//!   deformation that reads the time is drawn at time 0 there; over its item on a flat canvas
-//!   the picture moves with the time while it shows ([`flat`]'s `Moving`).
-//! - **As the item's body in a 3D view** ([`Bodies`]): the Stage puts the mesh in the place of
-//!   the box behind the item's face (`Stage::set_effect_mesh`), where the World's passes light it
-//!   and let it cast and take shadows like any body; an effect whose colour is a function of the
-//!   texture coordinates still goes onto the item's material (`Stage::show_effect_on_material`).
-//! - **Moving with the time on the GPU** (stage DR-117; the gate `mesh-motion`): a mesh whose
-//!   stages read the time, with motion allowed, is built once; its body carries the recipe the
-//!   Stage draws its vertices again from each frame that shows it ([`Plan::body_recipe`]), and its
-//!   picture on a flat canvas is the Stage's effect image of its picture recipe
-//!   ([`Plan::picture_recipe`], [`flat`]). Nothing of it runs on the CPU per frame. Stages the GPU
-//!   cannot run (a loop, two texts naming one thing) keep the CPU's picture and a still body.
-//!
-//! **Gated.** All of it runs only behind the gate of unvalidated GPU paths
-//! (`lince_wire::unvalidated`, path `mesh-effect`): the picture is CPU work and an image upload,
-//! the body is new vertex data through the World's mesh arena, and none of it was ever compiled
-//! or run. With the gate closed a mesh effect shows flat on its item or on its material, and a
-//! mesh fence shows its source, as before.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -48,7 +17,6 @@ use super::{INPUTS_STRUCT, Inputs};
 
 mod flat;
 
-/// The declarations a stage's text is followed by, each left out of a text that makes its own.
 const PRELUDE: &[(&str, &str)] = &[
     ("struct ShaderInputs", INPUTS_STRUCT),
     (
@@ -61,25 +29,14 @@ const PRELUDE: &[(&str, &str)] = &[
     ),
 ];
 
-/// The vertices a fence's `generate_vertex` is asked for (a fence carries no settings; the
-/// product's control offers 6, 96, 768, 3,072 and 4,095).
 pub const FENCE_VERTICES: u32 = 768;
-/// The displacement limit of a fence's `deform_vertex` (the product's default).
 pub const FENCE_DISPLACEMENT: f32 = 0.25;
-/// The largest picture drawn, px.
 pub const PICTURE_MAX: [u32; 2] = [512, 320];
-/// Pixels of triangle bounding boxes one picture may walk.
 const PICTURE_WORK: u64 = 24_000_000;
-/// The old preview's camera (`description/shader/spatial.rs` at 51684cbe): where it looks from
-/// before any press, at [`EYE_DISTANCE`] times the mesh's extent, with Bevy's default perspective
-/// (a vertical field of view of 45°) over the picture's height.
 const EYE: [f32; 3] = [1.4, 0.9, 1.7];
 const EYE_DISTANCE: f32 = 5.0;
 const FOV_Y: f32 = std::f32::consts::FRAC_PI_4;
 
-/// The picture's camera for a mesh of `extent`, `turns` eighths of a turn about the vertical axis
-/// (each press of "Rotate 3D preview" turns the camera's place a quarter of π, as the old did), for
-/// a picture `aspect` wide to high: its eye and its focal lengths across and down.
 pub fn camera(extent: f32, turns: u32, aspect: f32) -> ([f32; 3], [f32; 2]) {
     let l = (EYE[0] * EYE[0] + EYE[1] * EYE[1] + EYE[2] * EYE[2]).sqrt();
     let d = EYE_DISTANCE
@@ -99,15 +56,12 @@ pub fn camera(extent: f32, turns: u32, aspect: f32) -> ([f32; 3], [f32; 2]) {
     let fy = 1.0 / (FOV_Y * 0.5).tan();
     (eye, [fy / aspect.max(1.0e-3), fy])
 }
-/// The colour of a mesh with no colour stage.
 const PLAIN: [f32; 3] = [0.62, 0.66, 0.72];
 
-/// Whether mesh effects are made into geometry in this process.
 pub fn shown() -> bool {
     lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MESH_EFFECT)
 }
 
-/// The product's shape as the engine's.
 pub fn shape(s: nucleus::shader_effect::spatial::Shape) -> Shape {
     match s {
         nucleus::shader_effect::spatial::Shape::Sphere => Shape::Sphere,
@@ -116,7 +70,6 @@ pub fn shape(s: nucleus::shader_effect::spatial::Shape) -> Shape {
     }
 }
 
-/// What a mesh is built from, owned: it crosses to the worker.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
     pub shape: Shape,
@@ -127,7 +80,6 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// A fence's text: a sphere, with the stages the text defines.
     pub fn of_text(text: &Arc<str>, inputs: Inputs) -> Plan {
         Plan {
             shape: Shape::Sphere,
@@ -143,7 +95,6 @@ impl Plan {
         }
     }
 
-    /// A Record's mesh effect: its settings and its selected program's text.
     pub fn of_effect(settings: &MeshSettings, program: &Arc<str>, inputs: Inputs) -> Plan {
         Plan {
             shape: shape(settings.shape),
@@ -160,23 +111,14 @@ impl Plan {
         }
     }
 
-    /// The mesh, or the stages' findings as one text. Runs on a worker: bounded by the engine's
-    /// fuel, never by the text.
     pub fn build(&self) -> Result<Geometry, String> {
         geometry::build(&self.recipe(), &self.inputs(0.0)).map_err(|found| findings(&found))
     }
 
-    /// The mesh made ready to be built again at other times ([`geometry::Prepared`]): its stages
-    /// parsed, its triangles made where they do not move. On a worker.
     pub fn prepare(&self) -> Result<geometry::Prepared, String> {
         geometry::Prepared::new(&self.recipe(), &self.inputs(0.0)).map_err(|found| findings(&found))
     }
 
-    /// The recipe the GPU draws this mesh's picture from at any time (stage DR-117), where a
-    /// moving mesh is drawn again by the GPU (the gate `mesh-motion`), it moves, and its stages
-    /// make a program the GPU runs (checked here, on a worker); `None` otherwise (its picture is
-    /// drawn on the CPU, [`flat`]'s `Moving`). The picture is the CPU's ([`picture_rgba`]): the
-    /// old preview's [`camera`] over the item's box.
     pub fn picture_recipe(&self) -> Option<Arc<str>> {
         let size = self.inputs.size.map(|s| {
             if s.is_finite() {
@@ -192,8 +134,6 @@ impl Plan {
         self.gpu_recipe(geometry::gpu::Target::Picture { eye, focal })
     }
 
-    /// The recipe of this mesh's body in 3D, drawn again by the GPU each frame that shows it
-    /// (stage DR-117), on the same terms as [`Plan::picture_recipe`].
     pub fn body_recipe(&self) -> Option<Arc<str>> {
         self.gpu_recipe(geometry::gpu::Target::Body)
     }
@@ -219,7 +159,6 @@ impl Plan {
         }
     }
 
-    /// The stages' inputs at `time` (seconds).
     pub fn inputs(&self, time: f32) -> geometry::Inputs {
         geometry::Inputs {
             size: self.inputs.size,
@@ -234,7 +173,6 @@ impl Plan {
     }
 }
 
-/// The stages' findings as one text: the first eight, each with its line.
 fn findings(found: &[lince_world::effect::Diagnostic]) -> String {
     found
         .iter()
@@ -247,28 +185,19 @@ fn findings(found: &[lince_world::effect::Diagnostic]) -> String {
         .join("\n")
 }
 
-/// Hands mesh effects' geometry to the Stage thread, by item (`None`: the box again): found in
-/// the World (`World::set_ext`), installed by the Program over `Adder::bodies`.
 pub struct ToStage(pub Rc<dyn Fn(Vec<(ItemId, Option<Arc<Geometry>>)>)>);
 
-/// The most items given a body at once.
 pub const BODIES_MOST: usize = 64;
 
-/// The bodies of the items that show a Record's mesh effect: the plan each wants, gathered while
-/// the effects are matched (`super::wanted`), and the plan each was last built from. A plan that
-/// changed is built again on a worker and handed to the Stage when it lands; an item that no
-/// longer wants one gets its box back. Nothing here runs per frame.
 #[derive(Default)]
 pub struct Bodies {
     wanted: RefCell<HashMap<ItemId, Plan>>,
     built: RefCell<HashMap<ItemId, Plan>>,
     ready: RefCell<HashMap<ItemId, Arc<Geometry>>>,
-    /// The same meshes as pictures in their items on a flat canvas ([`flat`]).
     pictures: Rc<flat::Pictures>,
 }
 
 impl super::Installed {
-    /// Geometry from this item's current completed mesh plan, with the identity of its source.
     pub(crate) fn projection_mesh(&self, item: ItemId) -> Option<((u64, u64), Arc<Geometry>)> {
         if !shown() {
             return None;
@@ -284,13 +213,10 @@ impl super::Installed {
 }
 
 impl Bodies {
-    /// A matching starts: no item wants a body yet.
     pub(super) fn begin(&self) {
         self.wanted.borrow_mut().clear();
     }
 
-    /// `item` shows a mesh effect built from `plan`. Past [`BODIES_MOST`] items the rest keep
-    /// their boxes.
     pub(super) fn want(&self, item: ItemId, plan: Plan) {
         let mut wanted = self.wanted.borrow_mut();
         if shown() && (wanted.len() < BODIES_MOST || wanted.contains_key(&item)) {
@@ -298,7 +224,6 @@ impl Bodies {
         }
     }
 
-    /// The matching ended: what changed is built and handed on.
     pub(super) fn sync(&self, w: &mut World) {
         if !shown() {
             return;
@@ -363,9 +288,6 @@ impl Bodies {
     }
 }
 
-/// `g` drawn into a PNG of `size` px (within [`PICTURE_MAX`]), the camera `turns` eighths of a
-/// turn about the vertical axis: every triangle, nearest first by a depth buffer, each vertex in
-/// its colour stage's colour (a mesh without one in a plain colour lit by its normal). Bounded by the picture's size and [`PICTURE_WORK`].
 pub fn picture(g: &Geometry, size: [u32; 2], turns: u32) -> Result<Arc<[u8]>, String> {
     let image = picture_rgba(g, size, turns)?;
     let mut png = std::io::Cursor::new(Vec::new());
@@ -500,7 +422,6 @@ pub(crate) fn picture_rgba(
         .ok_or_else(|| "The picture could not be made".to_owned())
 }
 
-/// One mesh picture in an item: its plan, the mesh once built, the turn, the image shown.
 struct Viewer {
     plan: Plan,
     size: [u32; 2],
@@ -512,8 +433,6 @@ struct Viewer {
 }
 
 impl Viewer {
-    /// Draws the picture for the current turn on a worker (building the mesh first, once), and
-    /// shows it; a turn pressed meanwhile draws again when this one lands.
     fn draw(self: &Rc<Self>, w: &mut World) {
         if self.drawing.replace(true) {
             return;
@@ -554,9 +473,6 @@ impl Viewer {
     }
 }
 
-/// A mesh picture under `parent`: the image across the width, `size[1]` px high, "Rotate 3D
-/// preview" and a line for the stages' findings. `None`, and nothing built, where mesh effects
-/// are not made into geometry ([`shown`]) or for a box with an empty side.
 pub fn preview(w: &mut World, parent: NodeIdx, plan: Plan, size: [u32; 2]) -> Option<NodeIdx> {
     if !shown() || size[0] == 0 || size[1] == 0 {
         return None;

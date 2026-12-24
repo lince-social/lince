@@ -1,5 +1,3 @@
-//! The editable settings for Area portals and changes to player motion.
-
 use lince_content::vocab::{AreaDestination, AreaNavigation, AreaVelocity};
 
 #[derive(Clone, Copy)]

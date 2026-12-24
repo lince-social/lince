@@ -1,18 +1,3 @@
-//! A structure built from reusable parts, and its drawings (Workspace 11.T02, D07.1, D10.2,
-//! D11.6, stage 064).
-//!
-//! Walls, a slab and openings are placements of shared definitions on the one store, each a
-//! stage 062 exact part (its block is its source dimensions) whose definition requires its
-//! material (a material definition: the assignment). Walls stand on the slab by a fixed relation;
-//! an opening is a hole feature of its wall (D07.1), not a topology edit: a placement framed in the
-//! wall, held by a prismatic joint along the wall (stage 034), so moving it is posing one
-//! coordinate within limits that keep it inside the wall.
-//!
-//! Plans, sections and elevations are generated from the same accepted document each time
-//! ([`walls`]): a plan cuts every wall at a height and leaves a gap for each opening the cut
-//! crosses; a section cuts a wall along its centre line and shows its openings; an elevation
-//! projects a wall's face. Each is a [`Drawing`] of line segments, with a line of text.
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::finish::{Feature, Shape};
@@ -23,40 +8,31 @@ use lince_scene::doc::{
 use lince_scene::ids::{ObjectId, RevisionId, SlotId};
 use lince_scene::model::Text;
 
-/// The relation that holds an opening in its wall.
 pub const ALONG_WALL: &str = "Along wall";
-/// The relation that holds a wall on the slab.
 pub const ON_SLAB: &str = "On slab";
-/// The plan's cut, metres above the slab's top.
 pub const PLAN_CUT: f64 = 1.2;
 
-/// The structure's parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Structure {
     pub slab: SlotId,
-    /// South, north, west, east.
     pub walls: [SlotId; 4],
     pub door: SlotId,
     pub window: SlotId,
 }
 
-/// One opening of a wall, along it from its start.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpeningView {
     pub name: String,
     pub from: f64,
     pub to: f64,
-    /// Above the wall's bottom.
     pub sill: f64,
     pub head: f64,
 }
 
-/// One wall as the drawings read it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WallView {
     pub slot: SlotId,
     pub name: String,
-    /// The centre of its bottom face, and its direction and normal, in the root frame.
     pub centre: [f64; 3],
     pub along: [f64; 3],
     pub across: [f64; 3],
@@ -66,7 +42,6 @@ pub struct WallView {
     pub openings: Vec<OpeningView>,
 }
 
-/// Line segments in a drawing's plane, metres.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drawing {
     pub lines: Vec<[[f64; 2]; 2]>,
@@ -84,8 +59,6 @@ fn name_of(doc: &Document, slot: SlotId) -> String {
     relation::part_name(doc, slot)
 }
 
-/// Every wall of the document (a placement held by a relation named [`ON_SLAB`]) with its
-/// openings, read from the accepted geometry.
 pub fn walls(doc: &Document) -> Vec<WallView> {
     let mut out = Vec::new();
     for (slot, placement) in &doc.placements {
@@ -130,7 +103,6 @@ pub fn walls(doc: &Document) -> Vec<WallView> {
     out
 }
 
-/// A length as the drawings write it: at most three decimals.
 pub fn metres(v: f64) -> String {
     let text = format!("{v:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -155,8 +127,6 @@ fn rectangle(lines: &mut Vec<[[f64; 2]; 2]>, corners: [[f64; 2]; 4]) {
     }
 }
 
-/// The plan: every wall cut `cut` metres above its bottom, solid between the openings the cut
-/// crosses. Its text is one line per wall: the solid pieces and the openings along it.
 pub fn plan(doc: &Document, cut: f64) -> Drawing {
     let mut drawing = Drawing::default();
     let mut text = Vec::new();
@@ -203,8 +173,6 @@ fn wall_view(doc: &Document, wall: SlotId) -> Option<WallView> {
     walls(doc).into_iter().find(|w| w.slot == wall)
 }
 
-/// Section A–A: `wall` cut along its centre line, looking across it: its outline from its
-/// start, heights in the root frame, and its openings as holes.
 pub fn section(doc: &Document, wall: SlotId) -> Drawing {
     let Some(view) = wall_view(doc, wall) else {
         return Drawing::default();
@@ -241,8 +209,6 @@ pub fn section(doc: &Document, wall: SlotId) -> Drawing {
     drawing
 }
 
-/// The elevation of `wall`'s outer face: its outline and its openings projected, seen from
-/// outside (the run of the wall reversed).
 pub fn elevation(doc: &Document, wall: SlotId) -> Drawing {
     let Some(view) = wall_view(doc, wall) else {
         return Drawing::default();
@@ -263,7 +229,6 @@ pub fn elevation(doc: &Document, wall: SlotId) -> Drawing {
     }
 }
 
-/// Each placement's definition, its source dimensions and its material.
 pub fn sources(doc: &Document) -> Vec<(String, [f64; 3], Vec<String>)> {
     let mut seen = BTreeMap::new();
     for placement in doc.placements.values() {
@@ -321,10 +286,6 @@ fn solid(size: [f64; 3]) -> Shape {
     }
 }
 
-/// The pose of a part held by `joint` alone at `value`, in its parent's frame: the parent's port,
-/// the joint's motion along or about its z axis, then back from the part's port. Ports here have
-/// scale one. (Stage 037 brings `relation::joint_pose`, the same forward kinematics, to the
-/// relation module; this stage does not depend on it.)
 fn joint_pose(joint: &Relation, value: f64) -> Pose {
     let motion = match joint.motion {
         Motion::Revolute => {
@@ -337,7 +298,6 @@ fn joint_pose(joint: &Relation, value: f64) -> Pose {
     joint.base.compose(&motion).compose(&inverted(&joint.port))
 }
 
-/// The rigid inverse of `pose` (scale one).
 fn inverted(pose: &Pose) -> Pose {
     let [x, y, z, w] = pose.rotation;
     let back = [-x, -y, -z, w];
@@ -345,7 +305,6 @@ fn inverted(pose: &Pose) -> Pose {
     Pose::at([-t[0], -t[1], -t[2]].map(Coordinate::binary)).turned_to(back)
 }
 
-/// Places `key` in `parent`, held by `joint`, with the block `size`.
 fn place(
     doc: &mut Document,
     key: RevisionId,
@@ -367,16 +326,11 @@ fn place(
     slot
 }
 
-/// The door's limits along the south wall: it stays inside the wall.
 pub const DOOR_LIMITS: Limits = Limits {
     lower: -1.55,
     upper: 1.55,
 };
 
-/// A room on a 4 × 3 m slab: four walls of two shared definitions ("Wall 4 m", "Wall 2.6 m",
-/// concrete, 200 mm thick, 2.7 m tall) fixed on the slab; a door (900 × 2100 mm, oak) in the
-/// south wall a metre left of its centre and a window (1200 × 1000 mm at a 900 mm sill, glass)
-/// in the north wall, each on a prismatic joint along its wall.
 pub fn building() -> (Document, Structure) {
     let mut doc = Document::new();
     let keys: [RevisionId; 8] = std::array::from_fn(|_| RevisionId::generate());
@@ -535,8 +489,6 @@ mod tests {
         assert!(sources.contains(&("Door".to_owned(), [0.9, 0.2, 2.1], vec!["Oak".to_owned()])));
     }
 
-    /// Completion check 1 on the document: the door moved along its wall shows at its new
-    /// position in the plan and in the section; past the wall's end it is refused.
     #[test]
     fn a_moved_opening_shows_in_plan_and_section() {
         let (mut doc, ids) = building();

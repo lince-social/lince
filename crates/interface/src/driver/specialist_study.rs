@@ -1,7 +1,3 @@
-//! Sealed specimen requests, cancellable CPU work, and per-placement result persistence.
-//! Every study of this kind shares a two-job worker allowance: a run is admitted on it when asked
-//! for, or refused with the reason; waiting on it holds no Content job thread
-//! ([`crate::study_waiter`]). Asking again on the same placement supersedes the run going.
 use crate::study_waiter::controls::{StudyControls, read};
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -36,10 +32,7 @@ static BUDGET: std::sync::LazyLock<Budget> = std::sync::LazyLock::new(|| {
     Budget::new(2 * limits.memory, 2 * limits.cores)
 });
 const KEY: &str = "specialist-study.v1";
-/// The source, parameters and subdivisions of a run superseding the one going.
 type Asked = (String, String, usize);
-/// This kind's two-job worker allowance, taken for one run (or held by the Laboratory's allowance
-/// bench), or why not.
 pub(crate) fn hold() -> Result<Lease, String> {
     BUDGET.reserve(&Limits::IMPORTER).map_err(|e| e.to_string())
 }
@@ -268,9 +261,6 @@ pub(super) fn open_with_projection<S: Study + 'static>(
         }),
     );
 }
-/// Admits a run on this kind's worker allowance (or shows why not) and waits for it off the
-/// Content job threads; when it ends, its result is kept unless it was superseded or cancelled,
-/// and a run that superseded it starts.
 fn start<S: Study + 'static>(
     w: &mut World,
     runs: &Rc<RefCell<crate::study_waiter::Runs<Asked>>>,
@@ -352,9 +342,6 @@ fn start<S: Study + 'static>(
         w.set(status, e.into());
     }
 }
-/// One read of the shared snapshot with a grant, one request line on one connection: the run, its
-/// state, the projected result, who holds and pays for it, and every field the feed carries (so a
-/// reader sees that no input, retained text or grant is among them); or why it was refused.
 fn read_shared(address: SocketAddr, token: &str) -> String {
     let line = match observe(address, token) {
         Ok(line) if !line.is_empty() && line != "denied" => line,
@@ -384,7 +371,6 @@ fn read_shared(address: SocketAddr, token: &str) -> String {
     }
 }
 
-/// The request line a guest sends with its grant, and the line answered.
 fn observe(address: SocketAddr, token: &str) -> std::io::Result<String> {
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2))?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;

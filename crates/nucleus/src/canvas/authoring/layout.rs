@@ -4,7 +4,6 @@ const MAX_LAYOUT_MEASURE: f32 = 100_000.0;
 const MAX_LAYOUT_NUMBER: f32 = 10_000.0;
 
 impl Measure {
-    /// Checks whether this unit has a finite value within the layout bound.
     pub fn validate(&self) -> bool {
         match self {
             Self::Auto => true,
@@ -19,11 +18,6 @@ impl Measure {
 }
 
 impl Style {
-    /// Checks that all dimensions, numbers, and choices are supported.
-    ///
-    /// # Errors
-    ///
-    /// Returns the name of the first invalid style entry.
     pub fn validate(&self) -> Result<(), String> {
         for (key, value) in &self.dimensions {
             if !matches!(

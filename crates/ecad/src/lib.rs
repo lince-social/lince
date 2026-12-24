@@ -1,28 +1,3 @@
-//! Revisioned electronic source data. Coordinates use integer nanometres in local frames.
-//!
-//! Schema 2 replaces two assumptions of schema 1 with typed data, and keeps the schema-1 fields
-//! as the migrated legacy view so the Gerber, Excellon and IPC-D-356 codecs keep writing:
-//!
-//! - a land is a [`Land`] with a [`Hole`] and a [`LayerSet`], not a single diameter. A circular
-//!   land keeps [`Terminal::diameter`] and [`Terminal::drill`] as its writable mirror; every
-//!   other land writes its own inscribed extent there instead ([`Terminal::migrate`]).
-//! - a placement is a free [`Instance::rotation_mdeg`] with [`Instance::mirrored`], not a
-//!   quarter turn. [`Instance::quarter_turns`] stays as the rounded legacy mirror and
-//!   [`Instance::quarter_turn`] is the exact derived accessor.
-//!
-//! An occurrence holds two independent poses of itself: the sheet pose ([`Instance::schematic_at`]
-//! with [`Instance::symbol_rotation_mdeg`]) and the board pose ([`Instance::board_at`] with
-//! [`Instance::rotation_mdeg`] and [`Instance::mirrored`]). Turning a part on the board never
-//! moves its symbol. The sheet rotation defaults to zero and is left out of the record when it
-//! is zero, so every schema-1 and earlier schema-2 document is byte-identical in and out.
-//!
-//! An occurrence also projects the typed fields of its sheet symbol ([`Instance::properties`],
-//! [`Instance::value`]), so two occurrences of one part carry their own nominal values. That is a
-//! mirror for editing and solving: the KiCad symbol's `Value` property owns it, and a change goes
-//! back through the KiCad writer. The in-memory graph never becomes a second editable description
-//! of the circuit.
-//!
-//! [`Document::reopen`] accepts schema 1 and migrates it; schema 3 and above are refused.
 pub mod catalogue;
 pub mod equivalent;
 pub mod fabrication;
@@ -45,24 +20,15 @@ pub type Id = u64;
 pub type Point = [i64; 2];
 pub type Result<T> = std::result::Result<T, String>;
 pub const MAX_COORD: i64 = 1_000_000_000;
-/// The KiCad symbol property a nominal component value is stated in.
 pub const VALUE: &str = "Value";
-/// The most properties one occurrence projects, and the longest name or value of one.
 pub const MAX_PROPERTIES: usize = 64;
 pub const MAX_PROPERTY_BYTES: usize = 256;
-/// The most vertices a polygon land or copper region takes.
 pub const MAX_OUTLINE: usize = 64;
-/// The schema this crate writes. [`Document::reopen`] still reads 1.
 pub const SCHEMA: u16 = 2;
 pub(crate) fn valid_point(p: Point) -> bool {
     p.iter().all(|x| (-MAX_COORD..=MAX_COORD).contains(x))
 }
 
-/// Scale an exact source decimal in millimetres to nanometres, refusing a value that would
-/// need rounding or would overflow the coordinate domain. The caller then leaves the original
-/// bytes intact and reports the offending object. Range and precision are both checked before
-/// the value narrows into [`Point`]'s integer nanometres, so an unchanged round trip compares
-/// exactly equal.
 pub fn exact_nm(text: &str) -> Result<i64> {
     let unsigned = text.strip_prefix('-').unwrap_or(text);
     let (whole, frac) = unsigned.split_once('.').unwrap_or((unsigned, ""));
@@ -103,8 +69,6 @@ pub enum Role {
     ReferenceSource,
     Reference,
 }
-/// `Copy` and `Ord` because a side is three fieldless words that a review groups by: it is a
-/// `BTreeMap` key in the fabrication review, and passing one by value never costs a move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Side {
     Top,
@@ -112,7 +76,6 @@ pub enum Side {
     Both,
 }
 impl Side {
-    /// The face a flipped package presents. `Both` passes through the board either way.
     pub fn flipped(&self) -> Side {
         match self {
             Side::Top => Side::Bottom,
@@ -122,8 +85,6 @@ impl Side {
     }
 }
 
-/// A land's shape, in local nanometres. A single diameter cannot describe a
-/// rectangular pad, an oval slot or a rounded rectangle.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Land {
     Circle { diameter: i64 },
@@ -133,18 +94,14 @@ pub enum Land {
     Polygon { outline: Vec<Point> },
 }
 impl Default for Land {
-    /// A zero-diameter circle: the unset land of a record written before schema 2.
-    /// [`Terminal::migrate`] replaces it with the legacy diameter.
     fn default() -> Self {
         Land::Circle { diameter: 0 }
     }
 }
 impl Land {
-    /// Whether this land still has to be migrated from the legacy diameter.
     pub fn is_unset(&self) -> bool {
         *self == Land::default()
     }
-    /// The bounding size of the land, width then height.
     pub fn extent(&self) -> Point {
         match self {
             Land::Circle { diameter } => [*diameter, *diameter],
@@ -159,15 +116,10 @@ impl Land {
             }
         }
     }
-    /// The land's inscribed width: the legacy `diameter` mirror, and the width a
-    /// clearance or minimum-width check measures without overstating copper.
     pub fn min_extent(&self) -> i64 {
         let [w, h] = self.extent();
         w.min(h)
     }
-    /// The land's polygon in its own frame, centred on the pad origin. A round land and
-    /// the round ends of an oval are approximated by sixteen chords; a rounded rectangle
-    /// by four four-chord corners. Clearance and island contact use exact arcs instead.
     pub fn outline(&self) -> Vec<Point> {
         let arc = |out: &mut Vec<Point>, cx: f64, cy: f64, r: f64, from: f64, span: f64, steps| {
             for i in 0..=steps {
@@ -217,8 +169,6 @@ impl Land {
         }
         out
     }
-    /// A land is valid when every dimension lies inside the board frame and a polygon
-    /// land is a bounded, non-degenerate ring.
     pub fn valid(&self) -> bool {
         let positive = |s: &Point| s.iter().all(|v| (1..=MAX_COORD).contains(v));
         match self {
@@ -236,11 +186,6 @@ impl Land {
     }
 }
 
-/// A hole: round, or slotted with its own extent and offset from the land.
-///
-/// `Ord` because the fabrication review groups holes into a `BTreeSet` to decide which drills a
-/// board actually asks for: two holes of the same kind and the same integer nanometres are the
-/// same drill, and the derived order over those integers is the one a drill table is written in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Hole {
     #[default]
@@ -254,8 +199,6 @@ pub enum Hole {
     },
 }
 impl Hole {
-    /// The legacy `drill` mirror: a round hole's diameter, a slot's narrow width, 0 for none.
-    /// It is never a slot's geometry: a slot on the board is [`Design::slot_at`].
     pub fn drill(&self) -> i64 {
         match self {
             Hole::None => 0,
@@ -263,12 +206,9 @@ impl Hole {
             Hole::Slot { size, .. } => size[0].min(size[1]),
         }
     }
-    /// Whether this hole is a slot a router has to cut: longer than it is wide. A `Slot` with
-    /// two equal sides is a round hole that a drill offset moves off its land; it is drilled.
     pub fn routed(&self) -> bool {
         matches!(self, Hole::Slot { size, .. } if size[0] != size[1])
     }
-    /// Whether the hole passes through the board and so conducts on every copper layer.
     pub fn through(&self) -> bool {
         self.drill() > 0
     }
@@ -283,7 +223,6 @@ impl Hole {
     }
 }
 
-/// The copper, mask and paste layers a pad occupies, by KiCad layer name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LayerSet {
     pub copper: Vec<String>,
@@ -291,8 +230,6 @@ pub struct LayerSet {
     pub paste: Vec<String>,
 }
 impl LayerSet {
-    /// The layer set a schema-1 `side` implies: a through-hole land reaches every copper
-    /// layer, a surface land only its own face, and only a surface land takes paste.
     pub fn for_side(side: &Side) -> Self {
         let face = |p: &str| vec![format!("{p}.Cu")];
         match side {
@@ -313,8 +250,6 @@ impl LayerSet {
             },
         }
     }
-    /// The face this copper set presents: `Both` for a wildcard, more than one layer or an
-    /// inner layer, otherwise the named outer face.
     pub fn side(&self) -> Side {
         match self.copper.as_slice() {
             [one] if one == "F.Cu" => Side::Top,
@@ -322,7 +257,6 @@ impl LayerSet {
             _ => Side::Both,
         }
     }
-    /// The same set on the opposite face, for a mirrored placement.
     pub fn flipped(&self) -> Self {
         let swap = |names: &Vec<String>| {
             names
@@ -340,7 +274,6 @@ impl LayerSet {
             paste: swap(&self.paste),
         }
     }
-    /// Whether this set still has to be migrated from the legacy `side`.
     pub fn is_unset(&self) -> bool {
         self.copper.is_empty()
     }
@@ -362,8 +295,6 @@ impl LayerSet {
     }
 }
 
-/// One package contact of a terminal beyond its first: a repeated ground, an exposed
-/// thermal pad or a second contact of one logical function. Its geometry is its own.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Contact {
     pub pad: String,
@@ -374,8 +305,6 @@ pub struct Contact {
     pub rotation_mdeg: i32,
 }
 
-/// A terminal's contact as the geometry readers see it: the primary one taken from the
-/// terminal itself, the rest from [`Terminal::extra`].
 #[derive(Clone, Copy, Debug)]
 pub struct ContactRef<'a> {
     pub pad: &'a str,
@@ -386,20 +315,13 @@ pub struct ContactRef<'a> {
     pub rotation_mdeg: i32,
 }
 
-/// One logical terminal: its symbol pins, its package contacts, its board pads and its model
-/// terminal. None of these is one-to-one. `pin`, `pad`, `diameter`, `drill` and `side` are the
-/// first association and the legacy geometry mirror; `pins`, `extra`, `land`, `hole` and
-/// `layers` carry the rest.
 #[derive(Clone, Debug, Serialize)]
 pub struct Terminal {
     pub label: String,
     pub symbol_at: Point,
     pub pin: String,
     pub pad: String,
-    /// Every symbol pin of this terminal, the first equal to `pin`: a split symbol drives
-    /// one function from several units.
     pub pins: Vec<String>,
-    /// Package contacts beyond the first.
     pub extra: Vec<Contact>,
     pub model_pin: Option<String>,
     pub role: Role,
@@ -412,10 +334,7 @@ pub struct Terminal {
     pub hole: Hole,
     pub layers: LayerSet,
     pub rotation_mdeg: i32,
-    /// An intentionally unused package contact: no symbol pin need name it and no check
-    /// asks for a connection.
     pub unused: bool,
-    /// The symbol unit this terminal is drawn in, when the symbol is split.
     pub unit: Option<u8>,
 }
 impl Default for Terminal {
@@ -475,8 +394,6 @@ struct TerminalRecord {
     unit: Option<u8>,
 }
 impl<'de> Deserialize<'de> for Terminal {
-    /// A schema-1 terminal carries no typed geometry: it is migrated as it is read, so an
-    /// old document resolves the same lands, holes and layers as a new one.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let r = TerminalRecord::deserialize(d)?;
         let mut t = Terminal {
@@ -505,10 +422,6 @@ impl<'de> Deserialize<'de> for Terminal {
     }
 }
 impl Terminal {
-    /// Fills the typed geometry of a schema-1 terminal and keeps the legacy mirror in step.
-    /// A round land and a round hole take their size from `diameter` and `drill`, so an edit
-    /// through the legacy fields still reaches the codecs; any other land or hole writes its
-    /// own inscribed extent back into them instead.
     pub fn migrate(&mut self) {
         match std::mem::take(&mut self.land) {
             Land::Circle { .. } => {
@@ -556,7 +469,6 @@ impl Terminal {
             }
         }
     }
-    /// The resolved land: the typed one, or the legacy diameter when it is still unset.
     pub fn land(&self) -> Land {
         if self.land.is_unset() {
             Land::Circle {
@@ -566,14 +478,12 @@ impl Terminal {
             self.land.clone()
         }
     }
-    /// The resolved hole.
     pub fn hole(&self) -> Hole {
         match (&self.hole, self.drill) {
             (Hole::None, d) if d > 0 => Hole::Round { diameter: d },
             (h, _) => h.clone(),
         }
     }
-    /// The resolved layer set.
     pub fn layers(&self) -> LayerSet {
         if self.layers.is_unset() {
             LayerSet::for_side(&self.side)
@@ -581,16 +491,12 @@ impl Terminal {
             self.layers.clone()
         }
     }
-    /// The land's inscribed width. A rectangular pad has no single diameter; this is what
-    /// the two-layer codecs and the clearance checks measure.
     pub fn diameter(&self) -> i64 {
         self.land().min_extent()
     }
-    /// The hole's narrow width, 0 when the terminal is a surface land.
     pub fn drill(&self) -> i64 {
         self.hole().drill()
     }
-    /// Every symbol pin of this terminal.
     pub fn symbol_pins(&self) -> Vec<&str> {
         if self.pins.is_empty() {
             if self.pin.is_empty() {
@@ -602,7 +508,6 @@ impl Terminal {
             self.pins.iter().map(String::as_str).collect()
         }
     }
-    /// Every package contact of this terminal, the first one its own geometry.
     pub fn contacts(&self) -> Vec<ContactRef<'_>> {
         let mut all = vec![ContactRef {
             pad: &self.pad,
@@ -622,15 +527,9 @@ impl Terminal {
         }));
         all
     }
-    /// Every pad name of this terminal.
     pub fn pads(&self) -> Vec<&str> {
         self.contacts().into_iter().map(|c| c.pad).collect()
     }
-    /// Every package contact of this terminal with its geometry resolved, the first one from the
-    /// terminal itself through [`Terminal::land`], [`Terminal::hole`] and [`Terminal::layers`]
-    /// (so a schema-1 terminal not yet migrated still answers with its legacy size). A repeated
-    /// ground, an exposed pad or any further contact is copper of its own: every check, pick and
-    /// delivery walks this list rather than the first contact alone.
     pub fn resolved_contacts(&self) -> Vec<Contact> {
         let mut all = vec![Contact {
             pad: self.pad.clone(),
@@ -645,7 +544,6 @@ impl Terminal {
     }
 }
 impl Contact {
-    /// This contact as the geometry readers take it.
     pub fn view(&self) -> ContactRef<'_> {
         ContactRef {
             pad: &self.pad,
@@ -667,7 +565,6 @@ pub struct Part {
     pub terminals: BTreeMap<Id, Terminal>,
 }
 impl Part {
-    /// Fills the typed geometry of every terminal of a schema-1 part.
     pub fn migrate(&mut self) {
         for t in self.terminals.values_mut() {
             t.migrate();
@@ -748,15 +645,6 @@ pub struct Pin {
     pub instance: Id,
     pub terminal: Id,
 }
-/// A placed package occurrence. An occurrence has **two independent poses**: one on the sheet
-/// (`schematic_at` with `symbol_rotation_mdeg`) and one on the board (`board_at` with
-/// `rotation_mdeg` and `mirrored`). Turning a part on the board never moves its symbol, and
-/// turning a symbol on the sheet never moves its pads; [`Selection`] reports both separately.
-///
-/// `rotation_mdeg` turns the package counter-clockwise about its origin in thousandths of a
-/// degree and `mirrored` reflects it across its own x axis onto the other face; `quarter_turns`
-/// is the rounded legacy mirror of the same pose. `symbol_rotation_mdeg` turns the sheet symbol
-/// about its own anchor and is a quarter turn, which is all a KiCad sheet admits.
 #[derive(Clone, Debug, Serialize)]
 pub struct Instance {
     pub part: Id,
@@ -766,18 +654,9 @@ pub struct Instance {
     pub board_at: Point,
     pub quarter_turns: u8,
     pub rotation_mdeg: i32,
-    /// The sheet pose's own rotation, independent of the board pose. Absent in schema 1 and in
-    /// every schema-2 document written before it existed, where it migrates as zero, and never
-    /// written when zero, so those documents stay byte-identical in and out.
     #[serde(default, skip_serializing_if = "is_unturned")]
     pub symbol_rotation_mdeg: i32,
     pub mirrored: bool,
-    /// The occurrence's own typed fields, projected from the KiCad symbol's
-    /// properties. `Value` is the nominal component value a study resolves.
-    /// This is a mirror for editing and solving, never a second editable
-    /// description: the sheet owns these, and a change goes back through the
-    /// KiCad writer. [`Design::migrate`] never invents one — an absent field
-    /// means the sheet states none, not that the default is empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub properties: BTreeMap<String, String>,
 }
@@ -797,7 +676,6 @@ impl Default for Instance {
         }
     }
 }
-/// Whether a sheet rotation is the default, so it is left out of the record.
 fn is_unturned(mdeg: &i32) -> bool {
     *mdeg == 0
 }
@@ -820,8 +698,6 @@ struct InstanceRecord {
     properties: BTreeMap<String, String>,
 }
 impl<'de> Deserialize<'de> for Instance {
-    /// A schema-1 placement carries only `quarter_turns`: it becomes the equivalent free
-    /// rotation as it is read.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let r = InstanceRecord::deserialize(d)?;
         let mut i = Instance {
@@ -843,7 +719,6 @@ impl<'de> Deserialize<'de> for Instance {
     }
 }
 impl Instance {
-    /// A placement at `at`, unturned and unmirrored.
     pub fn placed(part: Id, module: Id, label: String, schematic_at: Point, board_at: Point) -> Self {
         Self {
             part,
@@ -854,32 +729,22 @@ impl Instance {
             ..Self::default()
         }
     }
-    /// The same placement turned `quarter_turns` quarter turns counter-clockwise.
     pub fn turned(mut self, quarter_turns: u8) -> Self {
         self.quarter_turns = quarter_turns;
         self.rotation_mdeg = i32::from(quarter_turns) * 90_000;
         self
     }
-    /// The same placement carrying `value` as its nominal component value: the mirror of the
-    /// symbol's `Value` property, which stays the authoritative one.
     pub fn with_value(mut self, value: &str) -> Self {
         self.properties
             .insert(VALUE.to_owned(), value.to_owned());
         self
     }
-    /// The nominal component value stated on this occurrence, `None` when the sheet states
-    /// none. Two occurrences of one part answer independently: a study reads this, not the
-    /// part's symbol name.
     pub fn value(&self) -> Option<&str> {
         self.property(VALUE)
     }
-    /// One projected field of this occurrence.
     pub fn property(&self, name: &str) -> Option<&str> {
         self.properties.get(name).map(String::as_str)
     }
-    /// Reconciles the free rotation with its legacy quarter-turn mirror: a schema-1 record
-    /// supplies the rotation from its quarter turns, anything else rounds the rotation to the
-    /// nearest quarter turn for the mirror. The free rotation is always authoritative.
     pub fn migrate(&mut self) {
         if self.rotation_mdeg == 0 && self.quarter_turns != 0 {
             self.rotation_mdeg = i32::from(self.quarter_turns) * 90_000;
@@ -889,14 +754,10 @@ impl Instance {
         self.quarter_turns = (rounded % 4) as u8;
         self.symbol_rotation_mdeg = self.symbol_rotation_mdeg.rem_euclid(360_000);
     }
-    /// The same placement whose sheet symbol is turned `mdeg` thousandths of a degree about its
-    /// own anchor. The board pose is untouched.
     pub fn turned_on_sheet(mut self, mdeg: i32) -> Self {
         self.symbol_rotation_mdeg = mdeg.rem_euclid(360_000);
         self
     }
-    /// The exact quarter turn of this occurrence's sheet symbol, refused for any other angle: a
-    /// KiCad sheet places a symbol at 0, 90, 180 or 270 degrees and at nothing between them.
     pub fn symbol_quarter_turn(&self) -> Result<u8> {
         let normalised = self.symbol_rotation_mdeg.rem_euclid(360_000);
         if normalised % 90_000 != 0 {
@@ -907,8 +768,6 @@ impl Instance {
         }
         Ok((normalised / 90_000) as u8)
     }
-    /// The exact quarter turn of this placement, refused for a free rotation. A caller that
-    /// can only express quarter turns must see the refusal rather than a silent rounding.
     pub fn quarter_turn(&self) -> Result<u8> {
         if self.rotation_mdeg.rem_euclid(90_000) != 0 {
             return Err(format!(
@@ -929,7 +788,6 @@ pub struct Net {
     pub name: String,
     pub pins: BTreeSet<Pin>,
 }
-/// A displayed wire on an explicitly identified net. Crossing paths do not join nets.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Wire {
     pub net: Id,
@@ -946,15 +804,11 @@ pub enum Shape {
         diameter: i64,
         drill: i64,
     },
-    /// A filled copper region on one face: a pour, a plane or a thermal relief's ring.
-    /// Its outline is given relative to the item's `at`.
     Region {
         outline: Vec<Point>,
         side: Side,
     },
 }
-/// One copper item. `uuid` is the identity the KiCad writer stores: editing this object keeps
-/// it, and a newly authored object takes a fresh one ([`Copper::fresh_uuid`]).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Copper {
     pub net: Id,
@@ -964,7 +818,6 @@ pub struct Copper {
     pub uuid: Option<String>,
 }
 impl Copper {
-    /// A copper item with no stored identity yet.
     pub fn new(net: Id, at: Point, shape: Shape) -> Self {
         Self {
             net,
@@ -973,9 +826,6 @@ impl Copper {
             uuid: None,
         }
     }
-    /// A fresh RFC 4122 version-4 shaped identity, derived from the authoring context so a
-    /// regenerated export is reproducible. Two objects authored in one context differ by their
-    /// `seed`; an edited object keeps the identity it already has.
     pub fn fresh_uuid(seed: &[u8]) -> String {
         let digest = <[u8; 32]>::from(<sha2::Sha256 as sha2::Digest>::digest(seed));
         let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
@@ -1032,22 +882,16 @@ impl Design {
             board_at: pad_at(inst, terminal)?,
         })
     }
-    /// The real board polygon of a terminal's first pad, under its placement transform.
     pub fn pad_outline(&self, pin: Pin) -> Option<Vec<Point>> {
         let inst = self.instances.get(&pin.instance)?;
         let t = self.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
         Some(land_outline(inst, t))
     }
-    /// The slotted hole of a terminal's first contact as it stands on the board, or `None` where
-    /// that hole is not a slot or the pin is unknown.
     pub fn slot_at(&self, pin: Pin) -> Option<PlacedSlot> {
         let inst = self.instances.get(&pin.instance)?;
         let t = self.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
         placed_slot(inst, t)
     }
-    /// The centre of a terminal's hole on the board: its land's centre for a round hole, the
-    /// placed centre of a slot or of a round hole a drill offset moves off its land. `None`
-    /// where the terminal has no hole or the pin is unknown.
     pub fn hole_at(&self, pin: Pin) -> Option<Point> {
         let inst = self.instances.get(&pin.instance)?;
         let t = self.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
@@ -1057,7 +901,6 @@ impl Design {
             Hole::Slot { .. } => placed_slot(inst, t).map(|s| s.centre),
         }
     }
-    /// The board face a terminal's copper reaches, after any mirrored placement.
     pub fn pad_side(&self, pin: Pin) -> Option<Side> {
         let inst = self.instances.get(&pin.instance)?;
         let t = self.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
@@ -1076,9 +919,6 @@ impl Design {
             n.pins.remove(&pin);
         }
     }
-    /// Fills the typed pad geometry and free placement transform of every part and instance
-    /// built from schema-1 fields alone. [`Document::new`], [`Document::edit`] and
-    /// [`Document::reopen`] all migrate before validating.
     pub fn migrate(&mut self) {
         for p in self.parts.values_mut() {
             p.migrate();
@@ -1214,9 +1054,6 @@ impl Design {
 fn valid_one(v: i64) -> bool {
     (-MAX_COORD..=MAX_COORD).contains(&v)
 }
-/// Where a terminal's symbol pin sits on the sheet, under the occurrence's **sheet** pose: its
-/// local anchor turned by `symbol_rotation_mdeg`, then translated to `schematic_at`. The board
-/// pose takes no part in this; the two poses are independent.
 pub(crate) fn symbol_at(i: &Instance, t: &Terminal) -> Option<Point> {
     let [x, y] = turn(t.symbol_at, i.symbol_rotation_mdeg, false)?;
     let p = [
@@ -1225,10 +1062,6 @@ pub(crate) fn symbol_at(i: &Instance, t: &Terminal) -> Option<Point> {
     ];
     valid_point(p).then_some(p)
 }
-/// Turns `p` about the local origin by `mdeg` thousandths of a degree counter-clockwise,
-/// after reflecting it across the local x axis when `mirrored`. Exact quarter turns stay in
-/// integer arithmetic so an unchanged round trip compares equal; any other angle rounds to
-/// the nearest nanometre.
 pub(crate) fn turn(p: Point, mdeg: i32, mirrored: bool) -> Option<Point> {
     if !valid_point(p) {
         return None;
@@ -1255,7 +1088,6 @@ pub(crate) fn turn(p: Point, mdeg: i32, mirrored: bool) -> Option<Point> {
     };
     valid_point(out).then_some(out)
 }
-/// Where a local package offset lands on the board under `i`'s placement transform.
 pub(crate) fn contact_at(i: &Instance, offset: Point) -> Option<Point> {
     let [x, y] = turn(offset, i.rotation_mdeg, i.mirrored)?;
     let p = [i.board_at[0].checked_add(x)?, i.board_at[1].checked_add(y)?];
@@ -1264,17 +1096,13 @@ pub(crate) fn contact_at(i: &Instance, offset: Point) -> Option<Point> {
 pub(crate) fn pad_at(i: &Instance, t: &Terminal) -> Option<Point> {
     contact_at(i, t.offset)
 }
-/// The face one contact's copper reaches: the other one when its package is mirrored.
 pub(crate) fn contact_side(i: &Instance, c: &Contact) -> Side {
     let side = c.layers.side();
     if i.mirrored { side.flipped() } else { side }
 }
-/// The real board polygon of one contact under `i`'s placement transform.
 pub(crate) fn contact_land_outline(i: &Instance, c: &Contact) -> Vec<Point> {
     contact_outline(i, &c.view(), &c.land)
 }
-/// The centre of one contact's hole on the board: its land's centre for a round hole, the placed
-/// centre of a slot. `None` where the contact has no hole or leaves the board frame.
 pub(crate) fn contact_hole_at(i: &Instance, c: &Contact) -> Option<Point> {
     match c.hole {
         Hole::None => None,
@@ -1282,13 +1110,10 @@ pub(crate) fn contact_hole_at(i: &Instance, c: &Contact) -> Option<Point> {
         Hole::Slot { .. } => contact_slot(i, c).map(|s| s.centre),
     }
 }
-/// The face a terminal's copper reaches: the other one when its package is mirrored.
 pub(crate) fn pad_side(i: &Instance, t: &Terminal) -> Side {
     let side = t.layers().side();
     if i.mirrored { side.flipped() } else { side }
 }
-/// The real pad polygon of a contact under a placement transform, in board nanometres.
-/// The land's own rotation applies first, then the package's reflection and rotation.
 pub(crate) fn contact_outline(i: &Instance, c: &ContactRef<'_>, land: &Land) -> Vec<Point> {
     let Some(centre) = contact_at(i, c.offset) else {
         return Vec::new();
@@ -1311,25 +1136,15 @@ pub(crate) fn contact_outline(i: &Instance, c: &ContactRef<'_>, land: &Land) -> 
     }
     out
 }
-/// A slotted hole as it stands on the board: the centre line a router runs its narrow width
-/// along. Both the drill file and the IPC-2581C document state a slot from this one placement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlacedSlot {
-    /// The slot's centre on the board: the land's centre with the slot's offset placed.
     pub centre: Point,
-    /// The centres of its two round ends, which the routing tool runs between. They coincide
-    /// for a slot as long as it is wide.
     pub ends: [Point; 2],
-    /// The narrow width, which is the routing tool's diameter.
     pub width: i64,
-    /// The overall length along the long axis, round ends included.
     pub length: i64,
-    /// The board angle of the long axis, counter-clockwise, in `0..180_000` thousandths of a
-    /// degree: an axis has no direction, so half a turn is the same slot.
     pub axis_mdeg: i32,
 }
 
-/// Sine and cosine of `mdeg` thousandths of a degree, exact on the quarter turns.
 fn sin_cos(mdeg: i32) -> (f64, f64) {
     match mdeg.rem_euclid(360_000) {
         0 => (0., 1.),
@@ -1340,15 +1155,9 @@ fn sin_cos(mdeg: i32) -> (f64, f64) {
     }
 }
 
-/// The slot of a terminal's first contact under `i`'s placement, or `None` where its hole is
-/// not a slot. The slot's `size` and `offset` are in the land's own frame, so they take the
-/// transform every land vertex takes ([`contact_outline`]): the land's own turn, then the
-/// package's reflection across its x axis where it is mirrored, then the placement's turn. That
-/// composes to one reflection and one turn of `rotation_mdeg ± land` (minus on the back).
 pub(crate) fn placed_slot(i: &Instance, t: &Terminal) -> Option<PlacedSlot> {
     contact_slot(i, t.resolved_contacts().first()?)
 }
-/// The slot of one contact under `i`'s placement, as [`placed_slot`] states it for the first.
 pub(crate) fn contact_slot(i: &Instance, c: &Contact) -> Option<PlacedSlot> {
     let Hole::Slot { size, offset } = c.hole else {
         return None;
@@ -1384,13 +1193,11 @@ pub(crate) fn contact_slot(i: &Instance, c: &Contact) -> Option<PlacedSlot> {
         axis_mdeg,
     })
 }
-/// The real pad polygon of a terminal's first contact under `i`'s placement transform.
 pub(crate) fn land_outline(i: &Instance, t: &Terminal) -> Vec<Point> {
     let land = t.land();
     let contacts = t.contacts();
     contact_outline(i, &contacts[0], &land)
 }
-/// A revision is accepted only after all source identities validate.
 #[derive(Clone, Debug, Serialize)]
 pub struct Document {
     id: Id,
@@ -1418,7 +1225,6 @@ impl Document {
     pub fn revision(&self) -> u64 {
         self.revision
     }
-    /// The schema this document was read as; always [`SCHEMA`] once migrated.
     pub fn schema(&self) -> u16 {
         self.schema
     }

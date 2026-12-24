@@ -1,43 +1,31 @@
-//! Organ forms keep each caption with its editor and ask for confirmation
-//! before sending operations that require it.
 use super::*;
 
 pub(super) enum Kind {
     Text,
-    /// The old `OptionalText`: empty is `null`.
     OptionalText,
-    /// The old `TextList`: names separated by commas or lines.
     TextList,
-    /// The old `DateTime`: a date, time and timezone, sent as seconds; empty is `null`.
     DateTime,
     Number,
     Choice(Vec<(&'static str, Value)>),
-    /// The old `Kind::Scope`: all fields (`null`), named ones (a list) or the minimum (`[]`).
     Scope,
-    /// No control: the value a signal holds (a chosen folder's grant).
     Hidden(Signal<String>),
-    /// No control: the JSON a signal holds (the profile's chosen claim snapshots).
     Value(Signal<Value>),
 }
 
-/// A field: where its value goes in the payload, its caption, its kind and its first value.
 pub(super) struct F(pub &'static str, pub String, pub Kind, pub Value);
 
 pub(super) fn text(path: &'static str, caption: &str, value: &str) -> F {
     F(path, caption.into(), Kind::Text, json!(value))
 }
 
-/// The old `boolean()`: "On" or "Off".
 pub(super) fn boolean() -> Kind {
     Kind::Choice(vec![("On", json!(true)), ("Off", json!(false))])
 }
 
-/// The old Organ Castle's line: 14 px Ink, wrapping.
 pub(super) fn line(w: &mut W, p: Node, s: &str) {
     look::paragraph(w, p, look::BODY, look::INK, s);
 }
 
-/// What the old `Kind::parse` made of a text editor's text.
 #[derive(Clone, Copy)]
 enum Parse {
     Text,
@@ -47,7 +35,6 @@ enum Parse {
     Number,
 }
 
-/// Shows more of an answer under it (the old social answers' own views).
 pub(super) type Then = Rc<dyn Fn(&mut W, Node, &Value)>;
 
 enum Input {
@@ -58,9 +45,6 @@ enum Input {
     Value(Signal<Value>),
 }
 
-/// A button of a form; one the old greyed out (`disable_edit_form`: the form's buttons took
-/// `InteractionDisabled`, so they looked the same and did nothing) does nothing and is announced
-/// as unavailable.
 fn gated(
     w: &mut W,
     parent: Node,
@@ -87,8 +71,6 @@ fn gated(
     n
 }
 
-/// A form sending `payload` with its fields' values in place, under the button `caption`;
-/// answers its text editors in the fields' order.
 pub(super) fn form(
     p: &Rc<Panel>,
     w: &mut W,
@@ -101,8 +83,6 @@ pub(super) fn form(
     form_then(p, w, parent, caption, payload, fields, confirm, None, true)
 }
 
-/// [`form`] whose answer `then` shows under it in place of the answer's text (the old social
-/// answers' own views); `enabled` false: its buttons do nothing (the old `disable_edit_form`).
 #[expect(
     clippy::too_many_arguments,
     reason = "the old form's arguments, its answer's view and whether it can act"
@@ -363,7 +343,6 @@ pub(super) fn form_then(
     editors
 }
 
-/// A form without fields (the old `request`).
 pub(super) fn request(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payload: Value) {
     form(p, w, parent, caption, payload, Vec::new(), None);
 }

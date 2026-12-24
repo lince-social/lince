@@ -1,5 +1,3 @@
-//! A control lives on Content. Only a typed request and a bounded reply
-//! cross the mailbox. Re-resolve the placement and part on every call.
 pub(crate) mod area;
 pub(crate) mod canvas;
 pub(crate) mod control;

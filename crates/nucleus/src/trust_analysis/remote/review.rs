@@ -1,5 +1,3 @@
-//! Bind a remote draft, public questions, and pinned recipients to a review.
-
 use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
@@ -36,11 +34,6 @@ pub struct Review {
 }
 
 impl Review {
-    /// Identify the reviewed public questions, private reader policy, and pinned recipients.
-    ///
-    /// # Errors
-    ///
-    /// The reader, questions, recipients, or review bounds are invalid.
     pub fn hash(&self) -> Result<CanonicalHash, String> {
         if !valid_uid(&self.nonce, "ask")
             || !valid_uid(&self.person, "r")

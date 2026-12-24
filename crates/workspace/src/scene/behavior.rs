@@ -1,16 +1,3 @@
-//! "Selectable behavior" of the Scene document inspector (stage 006's laboratory showcase): the
-//! sensor device of fixture B42 on the one store, placed twice, with two inert behavior models
-//! to choose from. Each occurrence lists the model it selects; the selected occurrence shows its
-//! device's interface, the model's revision, source, provenance and status, and its parameters
-//! in fields. Choosing the other model or applying new parameters is one edit of that
-//! occurrence alone, undone and redone like any other; the store reopens offline with every
-//! selection where it was. Updating the source brings a newer revision of the selected model:
-//! the selection is kept and reads stale until the newer revision is chosen. No model runs: the
-//! line under the details says so.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx, MAX_FIELD};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -49,81 +36,59 @@ pub const NO_MODEL: &str = "This occurrence selects no behavior model.";
 pub const NOT_A_VALUE: &str = "Type each parameter as a decimal number.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// "Reopened the sensor devices offline: {n} occurrences kept their behavior models."
 pub fn reopened(occurrences: usize) -> String {
     format!(
         "Reopened the sensor devices offline: {occurrences} occurrences kept their behavior models."
     )
 }
 
-/// The devices' store.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
 }
 
-/// One occurrence of a device, as the list shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Row {
-    /// "Presence sensor 1".
     pub name: Arc<str>,
-    /// Its identity: the placement's and the slots' ids.
     pub key: Arc<str>,
     pub selected: bool,
-    /// The model it selects, by name; empty when none.
     pub model: Arc<str>,
 }
 
-/// A model the selected occurrence may choose.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Choice {
     pub name: Arc<str>,
-    /// The revision it would select: its key.
     pub revision: Arc<str>,
-    /// Its source version.
     pub version: u32,
-    /// The occurrence selects this revision.
     pub selected: bool,
-    /// Why it cannot be chosen, if it cannot.
     pub refused: Option<Arc<str>>,
 }
 
-/// One parameter of the selected model.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Parameter {
     pub name: Arc<str>,
     pub unit: Arc<str>,
-    /// The value the occurrence gives it, as typed.
     pub value: Arc<str>,
-    /// "0.1 to 10".
     pub range: Arc<str>,
 }
 
-/// The selected occurrence.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Selected {
     pub name: Arc<str>,
     pub key: Arc<str>,
-    /// The device's name.
     pub device: Arc<str>,
-    /// "revision 1: supply (input, supply available), …".
     pub interface: Arc<str>,
-    /// The selected model's name, revision, source, provenance and evaluator contract, when one
-    /// is selected.
     pub model: Option<Arc<str>>,
     pub revision: Arc<str>,
     pub source: Arc<str>,
     pub provenance: Arc<str>,
     pub evaluator: Arc<str>,
-    /// "Current" or "Stale: …".
     pub status: Arc<str>,
     pub choices: Vec<Choice>,
     pub parameters: Vec<Parameter>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
@@ -131,12 +96,11 @@ pub struct View {
     pub selected: Option<Selected>,
     pub can_undo: bool,
     pub can_redo: bool,
-    /// Why the devices could not be opened.
     pub note: Option<Arc<str>>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -144,28 +108,31 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store holding the sensor devices, in place of the one there.
+    #[schemars(description = "A new store holding the sensor devices, in place of the one there.")]
     Open,
     Select {
         key: Arc<str>,
     },
-    /// The selected occurrence selects the model revision `revision`, with its defaults.
+    #[schemars(
+        description = "The selected occurrence selects the model revision `revision`, with its defaults."
+    )]
     Choose {
         revision: Arc<str>,
     },
-    /// The selected occurrence's parameters, in the order shown.
+    #[schemars(description = "The selected occurrence's parameters, in the order shown.")]
     Parameters {
         values: Vec<String>,
     },
     Undo,
     Redo,
-    /// Opens the store again, reading nothing but it.
+    #[schemars(description = "Opens the store again, reading nothing but it.")]
     Reopen,
-    /// The source publishes a newer revision of the selected occurrence's model.
+    #[schemars(
+        description = "The source publishes a newer revision of the selected occurrence's model."
+    )]
     UpdateSource,
 }
 
-/// "Sensor devices: {placements} occurrences · revision {r}".
 pub fn store_line(s: &Store) -> String {
     format!(
         "Sensor devices: {} occurrences · revision {}",
@@ -173,7 +140,6 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// An occurrence's button: "Selected occurrence {name}" or "Occurrence {name}".
 pub fn row_caption(r: &Row) -> String {
     format!(
         "{} {}",
@@ -186,7 +152,6 @@ pub fn row_caption(r: &Row) -> String {
     )
 }
 
-/// What an occurrence's row says of its model: "{name} selects {model}".
 pub fn row_model(r: &Row) -> String {
     if r.model.is_empty() {
         format!("{} selects no behavior model", r.name)
@@ -195,7 +160,6 @@ pub fn row_model(r: &Row) -> String {
     }
 }
 
-/// A choice: "Use {name}" to choose it, "Selected model {name}" when chosen.
 pub fn choice_caption(c: &Choice) -> String {
     if c.selected {
         format!("Selected model {}", c.name)
@@ -204,12 +168,10 @@ pub fn choice_caption(c: &Choice) -> String {
     }
 }
 
-/// A parameter's field label: "{name} ({unit}), {range}".
 pub fn parameter_label(p: &Parameter) -> String {
     format!("{} ({}), {}", p.name, p.unit, p.range)
 }
 
-/// The selected occurrence's details.
 pub fn details(s: &Selected) -> String {
     let mut out = format!("Device {}\nInterface {}", s.device, s.interface);
     match &s.model {
@@ -222,12 +184,10 @@ pub fn details(s: &Selected) -> String {
     out
 }
 
-/// "Model status: {status}".
 pub fn status_line(s: &Selected) -> String {
     format!("Model status: {}", s.status)
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

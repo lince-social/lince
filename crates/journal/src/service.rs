@@ -1,11 +1,3 @@
-//! The journal thread (`05n` §1–2): the only thread that touches the scene's files.
-//!
-//! Interaction threads hold a [`Sender`] each: a wait-free single-producer queue that never
-//! blocks; when it is full the batch waits with the sender and goes first next time. The journal
-//! thread drains every queue, keeps only the newest camera (and summary) per item among what it
-//! drained, appends, syncs within 50 ms, and hands snapshots to a writer thread so a slow disk
-//! never holds back the next sync.
-
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::io;
 use std::path::Path;
@@ -23,13 +15,10 @@ use lince_scene::model::Text;
 use lince_scene::op::{ApplyError, Batch, Query, UndoGroup};
 use lince_scene::undo::Undone;
 
-/// How to run the journal.
 #[derive(Clone, Debug)]
 pub struct Options {
     pub config: Config,
-    /// Messages each sender's queue holds before batches wait with the sender.
     pub queue: usize,
-    /// Number of senders: one per thread that changes saved state.
     pub senders: usize,
 }
 
@@ -50,9 +39,7 @@ enum Msg {
         waiter: Option<Thread>,
     },
     Snapshot,
-    /// A copy of the saved scene, answered once the batches drained with it are applied.
     Read(mpsc::Sender<Scene>),
-    /// A look at the saved scene, run once the batches drained with it are applied; no copy.
     Query(Query),
     RetireModels {
         candidates: BTreeSet<Text>,
@@ -65,8 +52,6 @@ enum Msg {
         batch: Batch,
         reply: mpsc::Sender<Result<(), String>>,
     },
-    /// Undo (or redo) the newest user action, in queue order: after every batch this sender
-    /// pushed before.
     Undo {
         redo: bool,
         review: Option<(u64, Box<dyn FnOnce() -> bool + Send>)>,
@@ -74,45 +59,31 @@ enum Msg {
     },
 }
 
-/// Something the owner of the journal should know.
 #[derive(Debug)]
 pub enum Event {
-    /// The disk refused a write or a sync; the journal keeps the data and retries. Show it.
     SaveFailed(String),
-    /// An op was refused by the journal's copy of the scene and not saved: the sender's state and
-    /// the saved state disagree (a bug in the sender).
     Rejected { group: UndoGroup, error: ApplyError },
-    /// A snapshot is durable.
     Snapshot {
         seq: u64,
         bytes: u64,
         #[cfg(feature = "measure")]
         write: Duration,
     },
-    /// A snapshot is taking longer than its deadline; nothing is lost.
     SnapshotSlow,
 }
 
-/// A flush that was asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlushToken(u64);
 
-/// Copies of the whole saved scene the journals of this process made for others (a read, a
-/// versioned read, a conditional batch's trial).
 static SCENE_COPIES: AtomicU64 = AtomicU64::new(0);
 
-/// How many copies of the whole saved scene the journals of this process have made for others
-/// since it started: what stage 005c's bridge between a model document and the canvas keeps at
-/// zero.
 pub fn scene_copies() -> u64 {
     SCENE_COPIES.load(Ordering::Relaxed)
 }
 
-/// Why a blocking flush did not succeed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlushError {
     Timeout,
-    /// The disk failed; the journal still holds the data and keeps trying.
     SaveFailed,
 }
 
@@ -120,7 +91,6 @@ pub enum FlushError {
 struct Shared {
     stop: AtomicBool,
     failed: AtomicBool,
-    /// What an undo and a redo would do now, by their actions' labels (P-71).
     labels: std::sync::Mutex<(Option<Text>, Option<Text>)>,
 }
 
@@ -131,7 +101,6 @@ impl Shared {
     }
 }
 
-/// What an undo and a redo would do now, for an Undo command's name ("Undo move of 'Kanban'").
 #[derive(Clone)]
 pub struct UndoLabels(Arc<Shared>);
 
@@ -142,19 +111,16 @@ impl std::fmt::Debug for UndoLabels {
 }
 
 impl UndoLabels {
-    /// The labels of the newest undoable and the newest redoable action.
     pub fn get(&self) -> (Option<Text>, Option<Text>) {
         self.0.labels.lock().map(|l| l.clone()).unwrap_or_default()
     }
 }
 
-/// One thread's way into the journal. Never blocks.
 pub struct Sender {
     tx: rtrb::Producer<Msg>,
     spill: VecDeque<Msg>,
     journal: Thread,
     acked: Arc<AtomicU64>,
-    /// Copies of the whole saved scene the journal made for this sender's requests.
     copies: Arc<AtomicU64>,
     next_token: u64,
     shared: Arc<Shared>,
@@ -170,7 +136,6 @@ impl std::fmt::Debug for Sender {
 }
 
 impl Sender {
-    /// Hands a batch to the journal.
     pub fn push(&mut self, batch: Batch) {
         if !batch.ops.is_empty() {
             self.send(Msg::Batch(batch));
@@ -189,8 +154,6 @@ impl Sender {
         }
     }
 
-    /// Moves batches that waited because the queue was full; call once per turn. True when none
-    /// waits any more.
     pub fn pump(&mut self) -> bool {
         let mut moved = false;
         while let Some(msg) = self.spill.pop_front() {
@@ -208,12 +171,10 @@ impl Sender {
         self.spill.is_empty()
     }
 
-    /// Batches waiting with the sender because the queue was full.
     pub fn waiting(&self) -> usize {
         self.spill.len()
     }
 
-    /// Asks for everything this sender pushed so far to be made durable now.
     pub fn flush(&mut self) -> FlushToken {
         self.next_token += 1;
         let token = self.next_token;
@@ -224,12 +185,10 @@ impl Sender {
         FlushToken(token)
     }
 
-    /// Whether the flush `token` is done.
     pub fn is_flushed(&self, token: FlushToken) -> bool {
         self.acked.load(Ordering::Acquire) >= token.0
     }
 
-    /// Flushes and waits, at most `timeout`. Only for threads that may wait (quitting, tools).
     pub fn flush_blocking(&mut self, timeout: Duration) -> Result<(), FlushError> {
         self.next_token += 1;
         let token = self.next_token;
@@ -260,39 +219,24 @@ impl Sender {
         }
     }
 
-    /// Asks for a snapshot now rather than at the autosave interval.
     pub fn request_snapshot(&mut self) {
         self.send(Msg::Snapshot);
     }
 
-    /// Asks for a copy of the saved scene as the journal holds it once it has applied everything
-    /// this sender pushed before, and what the other senders' queues held when it took this
-    /// request. The journal clones it on its own thread; the answer comes on the receiver. For a
-    /// component that reads the scene off the interaction threads (a custom Castle's capture), never
-    /// for a frame path.
     pub fn read_scene(&mut self) -> mpsc::Receiver<Scene> {
         let (tx, rx) = mpsc::channel();
         self.send(Msg::Read(tx));
         rx
     }
 
-    /// Runs `query` on the saved scene once the journal has applied everything this sender
-    /// pushed before, on the journal's thread. The query looks at the scene in place and sends
-    /// on the little it takes: no copy is made. For the same callers as [`Sender::read_scene`],
-    /// never for a frame path.
     pub fn query(&mut self, query: Query) {
         self.send(Msg::Query(query));
     }
 
-    /// How many copies of the whole saved scene the journal has made for this sender's own
-    /// requests (reads, versioned reads, conditional batches' trials): a query makes none.
     pub fn scene_copies(&self) -> u64 {
         self.copies.load(Ordering::Relaxed)
     }
 
-    /// The caller does the file inspection and deletion off-thread. Only detach
-    /// a bounded batch of unreferenced names on the journal's serialized lane.
-    /// A concurrent edit awaiting sync returns None. The caller can retry.
     pub fn retire_models(
         &mut self,
         candidates: BTreeSet<Text>,
@@ -304,15 +248,12 @@ impl Sender {
         });
     }
 
-    /// Reads a versioned scene for a conditional batch prepared on a worker.
     pub fn read_version(&mut self) -> mpsc::Receiver<(u64, Scene)> {
         let (reply, answer) = mpsc::channel();
         self.send(Msg::Version(reply));
         answer
     }
 
-    /// Commits a complete batch only if the scene still has the observed version
-    /// and the caller still has its authority. A flush separately reports durability.
     pub fn commit(
         &mut self,
         version: u64,
@@ -329,18 +270,12 @@ impl Sender {
         answer
     }
 
-    /// Undoes the newest user action (`redo`: redoes the newest undone one) once the journal has
-    /// applied everything this sender pushed before. The answer comes on the receiver: what was
-    /// applied (journaled as one unit of the action's group) and what changed since and was left
-    /// alone, or `None` when there was nothing to undo (P-71).
     pub fn undo(&mut self, redo: bool) -> mpsc::Receiver<Option<Undone>> {
         let (tx, rx) = mpsc::channel();
         self.send(Msg::Undo { redo, review: None, reply: tx });
         rx
     }
 
-    /// Same queue and history as undo. Refuse when another edit, or the
-    /// expiry of the reviewed decision, came first on the writer.
     pub fn undo_at(
         &mut self, redo: bool, version: u64, live: Box<dyn FnOnce() -> bool + Send>,
     ) -> mpsc::Receiver<Option<Undone>> {
@@ -377,8 +312,6 @@ impl lince_scene::BatchSink for Sender {
 }
 
 impl Drop for Sender {
-    /// Batches still waiting for room are handed over before the sender goes, for at most two
-    /// seconds: senders are dropped when their thread ends, not on a frame path.
     fn drop(&mut self) {
         let deadline = Instant::now() + Duration::from_secs(2);
         while !self.pump() && Instant::now() < deadline && !self.shared.stop.load(Ordering::Acquire)
@@ -388,7 +321,6 @@ impl Drop for Sender {
     }
 }
 
-/// The running journal. Dropping it stops the thread after a final sync.
 pub struct Journal {
     thread: Option<JoinHandle<Stats>>,
     journal: Thread,
@@ -405,13 +337,10 @@ impl std::fmt::Debug for Journal {
 }
 
 impl Journal {
-    /// Opens the journal in `dir`: recovers the saved scene, starts the thread, returns the
-    /// senders. Recovery runs on the calling thread.
     pub fn open(dir: &Path, options: Options) -> io::Result<(Journal, Recovered, Vec<Sender>)> {
         Journal::open_with(DirStorage::open(dir)?, options)
     }
 
-    /// As [`Journal::open`], over any storage.
     pub fn open_with<S: Storage>(
         storage: S,
         options: Options,
@@ -462,28 +391,22 @@ impl Journal {
         ))
     }
 
-    /// The next event, if any.
     pub fn poll_event(&mut self) -> Option<Event> {
         self.events.pop().ok()
     }
 
-    /// What an undo and a redo would do now, kept current by the journal's thread.
     pub fn undo_labels(&self) -> UndoLabels {
         UndoLabels(Arc::clone(&self.shared))
     }
 
-    /// Whether a write or sync has failed since the start.
     pub fn has_failed(&self) -> bool {
         self.shared.failed.load(Ordering::Acquire)
     }
 
-    /// Stops the thread after it has written and synced everything sent before this call
-    /// (J4: quitting completes only after a flush).
     pub fn close(mut self) -> Stats {
         self.stop()
     }
 
-    /// An exchange cannot treat a failed final flush as a committed save.
     pub fn close_for_exchange(mut self) -> std::io::Result<()> {
         self.shared.stop.store(true, Ordering::Release);
         self.journal.unpark();
@@ -516,7 +439,6 @@ impl Drop for Journal {
 struct Lane {
     rx: rtrb::Consumer<Msg>,
     acked: Arc<AtomicU64>,
-    /// Copies of the whole saved scene made for this lane's requests.
     copies: Arc<AtomicU64>,
 }
 
@@ -527,8 +449,6 @@ fn wall_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Among drained messages, drops a single-op, non-undoable batch when a later one replaces the
-/// same field of the same item (camera, summary) and nothing in between creates or removes it.
 fn coalesce(drained: &mut Vec<(usize, Msg)>) {
     let mut newest: HashSet<(u8, lince_scene::Pid)> = HashSet::new();
     let mut drop = vec![false; drained.len()];
@@ -557,13 +477,11 @@ fn coalesce(drained: &mut Vec<(usize, Msg)>) {
     });
 }
 
-/// Work of the writer thread.
 enum WriterJob {
     Write(Box<SnapshotJob>),
     Remove(Cleanup),
 }
 
-/// A snapshot written by the writer thread, or old files removed.
 enum Written {
     Snapshot {
         seq: u64,
@@ -577,7 +495,6 @@ enum Written {
     Removed(io::Result<()>),
 }
 
-/// A sync run by the syncer thread.
 struct Synced {
     id: u64,
     took: Duration,
@@ -585,7 +502,6 @@ struct Synced {
     result: io::Result<()>,
 }
 
-/// After joining the sync helper, report every failure even if the final retry succeeds.
 fn drain_syncs<S: Storage>(
     core: &mut JournalCore<S>,
     completed: mpsc::Receiver<Synced>,
@@ -603,7 +519,6 @@ fn drain_syncs<S: Storage>(
     }
 }
 
-/// The writer has stopped. Finish snapshots and report errors without queuing new cleanup.
 fn drain_writes<S: Storage>(
     core: &mut JournalCore<S>,
     completed: mpsc::Receiver<Written>,
@@ -624,7 +539,6 @@ fn drain_writes<S: Storage>(
     }
 }
 
-/// One helper thread that runs jobs in order and wakes the journal after each.
 fn helper<J: Send + 'static, D: Send + 'static>(
     name: &str,
     journal: Thread,

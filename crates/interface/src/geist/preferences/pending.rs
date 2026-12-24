@@ -1,5 +1,3 @@
-//! A command draft is a short-lived local capability. Never place the
-//! executable, arguments or working directory in a Call, receipt or history.
 use super::*;
 use lince_content::reactive::ScopeId;
 use std::time::Instant;

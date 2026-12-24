@@ -1,5 +1,3 @@
-//! An optional service replaces only the decision source. It cannot choose
-//! the owner's inputs, mappings, command decoders, lifetime, or address.
 use super::{
     Binding, Command, Controller, Decision, Deployment, Digest, Feature, Mode, Schema, fingerprint,
     service::{Endpoint, Session},
@@ -41,9 +39,6 @@ impl store::Installed {
 }
 
 impl Policy {
-    /// Attach at the current offer, never by the last viewed library entry.
-    /// A service path is explicit operator input and is never restored from
-    /// the model package, imported annotations or a saved scene.
     pub fn installed(
         dir: &Path,
         feature: &(impl Feature + ?Sized),
@@ -52,8 +47,6 @@ impl Policy {
     ) -> Result<Self, String> {
         store::attached(dir, &feature.schema()?)?.controller(feature, mode, path)
     }
-    /// Check the replacement before releasing a working activation. Nothing
-    /// is applied until the owner advances the replacement at a boundary.
     pub fn replace(
         &mut self,
         next: &Deployment,

@@ -1,11 +1,3 @@
-//! The on-disk encoding of scene ops and records.
-//!
-//! Hand-written and explicit, so the format is the journal's and not a library's: integers are
-//! LEB128 (signed ones zigzag), floats are their IEEE bits, ids are 16 bytes, texts and lists
-//! carry their length. Every enum has a one-byte tag; tags are never reused or renumbered. A tag
-//! this version does not know is reported as [`DecodeError::Tag`], and the reader skips that one
-//! entry with a notice (`02f` §15.6). A change of layout takes a new tag.
-
 use std::fmt;
 use std::sync::Arc;
 
@@ -13,27 +5,17 @@ use lince_scene::model::*;
 use lince_scene::op::*;
 use lince_scene::pid::Pid;
 
-/// Why bytes could not be decoded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DecodeError {
-    /// The bytes ended inside a value.
     Truncated,
-    /// A tag this version does not know.
     Tag { what: &'static str, tag: u8 },
-    /// A length larger than the bytes that remain.
     Length,
-    /// A text that is not UTF-8.
     Utf8,
-    /// A LEB128 integer longer than ten bytes.
     Varint,
-    /// Bytes left over after a complete value.
     Trailing,
-    /// Setting values nested deeper than [`MAX_VALUE_DEPTH`] lists.
     Depth,
 }
 
-/// The deepest nesting of lists in a setting value that decodes: a file from elsewhere (a custom
-/// Castle) cannot exhaust the reader's stack.
 pub const MAX_VALUE_DEPTH: usize = 32;
 
 impl fmt::Display for DecodeError {
@@ -54,7 +36,6 @@ impl std::error::Error for DecodeError {}
 
 pub type Decoded<T> = Result<T, DecodeError>;
 
-/// Appends encoded values to a byte vector.
 pub struct Writer<'a> {
     pub buf: &'a mut Vec<u8>,
 }
@@ -110,7 +91,6 @@ impl Writer<'_> {
     }
 }
 
-/// Reads encoded values from a byte slice.
 pub struct Reader<'a> {
     buf: &'a [u8],
     pos: usize,
@@ -125,7 +105,6 @@ impl<'a> Reader<'a> {
         self.buf.len() - self.pos
     }
 
-    /// Fails unless every byte was consumed.
     pub fn finish(&self) -> Decoded<()> {
         if self.remaining() == 0 {
             Ok(())
@@ -143,7 +122,6 @@ impl<'a> Reader<'a> {
         Ok(out)
     }
 
-    /// The next `N` bytes as they are.
     pub fn array<const N: usize>(&mut self) -> Decoded<[u8; N]> {
         let mut out = [0; N];
         out.copy_from_slice(self.take(N)?);
@@ -195,8 +173,6 @@ impl<'a> Reader<'a> {
         Ok(Pid(u128::from_le_bytes(self.array()?)))
     }
 
-    /// A count of items each at least `min_item` bytes long, checked against what remains so
-    /// that a damaged count cannot ask for a huge allocation.
     pub fn count(&mut self, min_item: usize) -> Decoded<usize> {
         let n = usize::try_from(self.var()?).map_err(|_| DecodeError::Length)?;
         if n.saturating_mul(min_item.max(1)) > self.remaining() {
@@ -222,27 +198,23 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// A value with an encoding.
 pub trait Codec: Sized {
     fn put(&self, w: &mut Writer<'_>);
     fn get(r: &mut Reader<'_>) -> Decoded<Self>;
 }
 
-/// The encoded size of a value.
 pub fn encoded_len<T: Codec>(v: &T) -> usize {
     let mut buf = Vec::new();
     v.put(&mut Writer { buf: &mut buf });
     buf.len()
 }
 
-/// Encodes a value into a fresh vector.
 pub fn encode<T: Codec>(v: &T) -> Vec<u8> {
     let mut buf = Vec::new();
     v.put(&mut Writer { buf: &mut buf });
     buf
 }
 
-/// Decodes a value that fills `bytes` exactly.
 pub fn decode<T: Codec>(bytes: &[u8]) -> Decoded<T> {
     let mut r = Reader::new(bytes);
     let v = T::get(&mut r)?;
@@ -379,7 +351,6 @@ impl Codec for Pin {
     }
 }
 
-/// A pin as the first layout wrote it (no offset): read only, from older entries and snapshots.
 struct PinV1(Pin);
 
 impl Codec for PinV1 {
@@ -534,9 +505,6 @@ impl Codec for RoomMember {
     }
 }
 
-/// A placement in the current layout (version 2: the pin's offset, visibility and layer). The
-/// layout has its own tags where a placement is written whole (`SceneOp::AddPlacement`, the
-/// snapshot's placement record); version 1 is read with [`placement_v1`].
 impl Codec for Placement {
     fn put(&self, w: &mut Writer<'_>) {
         w.pid(self.pid);
@@ -574,8 +542,6 @@ impl Codec for Placement {
     }
 }
 
-/// A placement in the first layout: a pin without offset, no visibility or layer (shown always,
-/// layer 0).
 pub(crate) fn placement_v1(r: &mut Reader<'_>) -> Decoded<Placement> {
     Ok(Placement {
         pid: r.pid()?,
@@ -954,7 +920,6 @@ impl Codec for Value {
     }
 }
 
-/// A value inside `depth` lists.
 fn value_at(r: &mut Reader<'_>, depth: usize) -> Decoded<Value> {
     Ok(match r.u8()? {
         1 => Value::Bool(r.bool()?),
@@ -1289,21 +1254,16 @@ impl Codec for SceneOp {
     }
 }
 
-/// One journal entry: an op with its sequence number, wall-clock time and undo group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub seq: u64,
-    /// Unix milliseconds when the journal received it.
     pub time_ms: u64,
     pub group: UndoGroup,
-    /// The last entry of its batch: entries since the previous end are recovered all or none.
     pub end: bool,
     pub op: SceneOp,
 }
 
 impl Entry {
-    /// Decodes the header fields and, separately, the op, so that an op of an unknown kind still
-    /// yields its sequence number and batch boundary.
     pub fn decode_parts(bytes: &[u8]) -> Decoded<(u64, u64, UndoGroup, bool, Decoded<SceneOp>)> {
         let mut r = Reader::new(bytes);
         let seq = r.var()?;
@@ -1315,7 +1275,6 @@ impl Entry {
     }
 }
 
-/// Encodes an entry from its parts without building an [`Entry`].
 pub fn put_entry(
     w: &mut Writer<'_>,
     seq: u64,

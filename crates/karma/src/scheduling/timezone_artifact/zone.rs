@@ -1,5 +1,3 @@
-//! Segment validation and local-time resolution on a contiguous UTC timeline.
-
 use serde::{Deserialize, Serialize};
 
 use super::MAX_TZDB_SEGMENTS_PER_ZONE;

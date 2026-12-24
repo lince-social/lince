@@ -1,5 +1,3 @@
-//! Deliberately small SystemVerilog grammar. Unsupported tokens fail at
-//! their source position, never in the middle of a vector sweep.
 use super::*;
 #[derive(Debug, Clone)]
 pub(super) struct Token {

@@ -1,18 +1,9 @@
-//! Two authoring paths onto the one typed form: a bounded expression typed in an editor, and a
-//! control map set in a panel's fields. Both build a [`Form`] and hand it to the one checker,
-//! [`check`]; neither types or evaluates anything itself (M5.R4: one checker, no second
-//! evaluator).
-
 use lince_wire::stepping::{Causality, Port, Ty, Value};
 
 use crate::form::{Checked, Effect, Form, NodeIx, Op, Quantity, Trigger, check};
 use crate::refusal::Refusal;
 use crate::units::unit;
 
-/// A bounded expression over named inputs, emitted on `output` whenever an input arrives:
-/// numbers with an optional unit (`2 s`, `3.5 mm`), `true` and `false`, the inputs' names,
-/// `+ - * /`, comparisons (`< <= > >= == !=`), `and`, `or`, `not`, `if … then … else …` and
-/// parentheses.
 pub fn expression(
     name: &str,
     text: &str,
@@ -59,7 +50,6 @@ pub fn expression(
     check(form)
 }
 
-/// A control map: an output that follows an input, `output = input × gain + offset`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ControlMap {
     pub name: String,

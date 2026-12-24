@@ -1,11 +1,3 @@
-//! ESP32-C3 bare-metal integer/GPIO profile. ELF load segments, architectural registers
-//! and peripherals belong to one occurrence. Every instruction retires at a declared
-//! 25 ns quantum on its circuit timebase. Unknown instructions and registers trap.
-//!
-//! The instructions, the memory rules and the peripheral registers are the shared core's
-//! ([`lince_firmware_build::mcu`]), which the project bench executes too. What stays here is
-//! the Laboratory's own: the worker invocation, the GPIO2 pad circuit, the GPIO3 input, the I²C
-//! fixture, the converter counts of the last sample, and the Laboratory's words for a fault.
 mod board;
 mod drive;
 pub use board::{Action, Device, Frame, Slice, bus_capture, execute};
@@ -23,8 +15,6 @@ use std::mem::take;
 
 pub const METHOD: &str = "electronics.esp32c3-rv32-gpio/1";
 pub const TARGET: &str = "ESP32-C3 RV32I subset · Laboratory peripherals · no Xtensa/S3";
-/// Same bytes and pin addresses can be inspected in a RISC-V disassembler.
-/// The fixture drives GPIO2 from GPIO3 and emits 'A' or 'E' through UART0.
 pub fn fixture() -> Vec<u8> {
     let words = [
         0x600040b7u32,
@@ -41,8 +31,6 @@ pub fn fixture() -> Vec<u8> {
     elf(&words)
 }
 
-/// A second fixture increments an SRAM word and stores one ADC sample.
-/// Its ebreak lets reset and power-cycle be compared on the same flash.
 pub fn state_fixture() -> Vec<u8> {
     let mut image = elf(&[
         0x3fc80137,
@@ -114,10 +102,6 @@ pub struct Capture {
     pub registers: [u32; 32],
     pub wall_ns: u64,
 }
-/// One Laboratory device. Its state is the shared core's [`State`], kept here field by field
-/// because the board snapshot reads, restores and moves these fields one by one; `core` holds it
-/// only while it executes one access ([`Cpu::lend`]). The fields after `core` are the
-/// Laboratory's own.
 struct Cpu {
     pc: u32,
     r: [u32; 32],
@@ -130,13 +114,11 @@ struct Cpu {
     period_ticks: u32,
     duty: u32,
     uart: Vec<u8>,
-    /// The shared core. Between accesses it keeps what the converter sees and nothing else.
     core: Mcu,
     pin: Pin,
     pin3: bool,
     pad: f64,
     edges: Vec<Edge>,
-    /// The converter counts of the last sample.
     adc: [u32; 2],
     bus: Option<Bus>,
 }
@@ -213,8 +195,6 @@ impl Cpu {
         });
         Ok(())
     }
-    /// What `GPIO_IN` reads: GPIO3 as set, GPIO2's pad (high from 2 V), and with the I²C
-    /// fixture its clock on GPIO4 and its data on GPIO5.
     fn levels(&self) -> u32 {
         let mut value = (u32::from(self.pin3) << 3) | (u32::from(self.pad >= 2.) << 2);
         if let Some(bus) = &self.bus {
@@ -224,9 +204,6 @@ impl Cpu {
         }
         value
     }
-    /// Lend this device's state to the shared core for one access, and take it back. `GPIO_IN`
-    /// reads the levels as they stand before the access; every GPIO write the access made then
-    /// drives the pad and the bus at its own time ([`Cpu::respond`]).
     fn lend<T>(&mut self, access: impl FnOnce(&mut Mcu) -> Result<T, String>) -> Result<T, String> {
         let before = (self.enable, self.output);
         let levels = self.levels();
@@ -263,8 +240,6 @@ impl Cpu {
         self.respond(before, events)?;
         Ok(answer)
     }
-    /// Answer the GPIO writes of one access, in order and at their own time: the pad when
-    /// GPIO2's enable or level changed, and the I²C fixture whenever GPIO4 or GPIO5 is enabled.
     fn respond(&mut self, mut before: (u32, u32), events: Vec<Event>) -> Result<(), String> {
         for event in events {
             let Access::Gpio { enable, output } = event.access else {
@@ -283,7 +258,6 @@ impl Cpu {
         }
         Ok(())
     }
-    /// An instruction fetch when `execute` (always one word), else a data read of `width` bytes.
     fn read(&mut self, addr: u32, width: usize, execute: bool) -> Result<u32, String> {
         self.lend(|core| {
             let value = match (execute, width) {
@@ -303,8 +277,6 @@ impl Cpu {
     }
 }
 
-/// What a failed access tried: a read (an instruction fetch included), a store of `width`
-/// bytes, or reaching the next instruction.
 #[derive(Clone, Copy)]
 enum Attempt {
     Read,
@@ -312,9 +284,6 @@ enum Attempt {
     Next,
 }
 
-/// The Laboratory's words for a fault while retiring the instruction at the core's pc. A fault
-/// leaves the pc and the memory as they were, so fetching again tells a failed fetch from a
-/// failed load, store or jump, by the shared decoder's name for the instruction.
 fn retire_words(core: &Mcu, fault: Fault) -> String {
     let attempt = match core.fetch(core.pc()).ok().and_then(mcu::mnemonic) {
         Some("sb") => Attempt::Store { width: 1 },
@@ -326,8 +295,6 @@ fn retire_words(core: &Mcu, fault: Fault) -> String {
     access_words(fault, attempt)
 }
 
-/// The Laboratory's words for a failed access. They never named the address; they said whether
-/// a read, a store or the next instruction failed.
 fn access_words(fault: Fault, attempt: Attempt) -> String {
     use Attempt::{Next, Read, Store};
     match (fault, attempt) {
@@ -349,8 +316,6 @@ fn access_words(fault: Fault, attempt: Attempt) -> String {
     }
 }
 
-/// The Laboratory's words for every other fault. The timer, PWM, UART and clock limits read the
-/// same in both.
 fn words(fault: Fault) -> String {
     match fault {
         Fault::Image("expected a little-endian RV32 ELF32 executable") => {
@@ -467,7 +432,6 @@ mod tests {
         }
     }
 
-    /// The first error retiring `program` after `lui x1, GPIO`.
     fn first_fault(program: &[u32]) -> String {
         let image = elf(&[&[GPIO | 0xb7][..], program].concat());
         let mut cpu = Cpu::boot(&image, false, 7).unwrap();
@@ -528,7 +492,6 @@ mod tests {
 pub fn image_hash(image: &[u8]) -> String {
     blake3::hash(image).to_hex().to_string()
 }
-/// Read immutable executable bytes for a debugger disassembly window.
 pub fn code_bytes(image: &[u8], addr: u32, len: usize) -> Result<Vec<u8>, String> {
     if len > 2048 {
         return Err("debugger read limit".into());
@@ -556,8 +519,6 @@ pub fn capture(scratch: &std::path::Path, image: &[u8], q: &Request) -> Result<C
     )
 }
 
-/// Recreate the same confined execution up to the next instruction
-/// breakpoint. Debug points never patch shared flash or alter the digest.
 pub fn debug_continue(
     scratch: &std::path::Path,
     image: &[u8],

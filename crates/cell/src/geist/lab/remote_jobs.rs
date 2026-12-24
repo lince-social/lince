@@ -1,5 +1,3 @@
-//! A bridge client submits exactly one authorized block at a time. Never
-//! enter the local autonomous training loop for a remote Start or Resume.
 use super::*;
 use crate::geist::remote::Block;
 use serde::{Deserialize, Serialize};
@@ -122,9 +120,6 @@ fn watch(store: &Private, id: String, key: String, file: PathBuf) -> Result<(), 
 }
 
 impl Context<'_> {
-    /// A worker process may have exited before its idle guard could run.
-    /// Inspect restores that guard, or closes an interrupted generation at
-    /// its saved checkpoint. It never submits another training block.
     pub(in crate::geist) async fn recover_remote_cursor(
         &self,
         operation: &Value,

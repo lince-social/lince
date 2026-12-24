@@ -1,45 +1,3 @@
-//! `assembly/removals.json`: the removal steps of the assembly, as the versioned UTF-8 JSON source
-//! `ailuros.removals/1` (05).
-//!
-//! A removal names the occurrence that leaves and the straight steps it leaves along, in order.
-//! The assembly's mates and where they place every occurrence travel in `assembly/scene.json`
-//! ([`crate::scene`]); this file holds only the path out, so a check of it is repeated against
-//! the design as it stands each time, never against a pose copied here. No mesh travels here
-//! either: a view derives what it draws from the parts' own sources.
-//!
-//! **The format, version 1.** One object:
-//!
-//! | key | value |
-//! | --- | --- |
-//! | `schema` | `"ailuros.removals/1"` |
-//! | `removals` | by `name` ascending: `name` (1 to 64 bytes, unique), `placement` (the scene id of the assembly's placement), `moving` (the slot path of the leaving occurrence below it, 1 to 16 ids), `steps` |
-//!
-//! A step is `{ "along": [3 decimals], "distance_mm": decimal }`: a direction in the assembly's
-//! frame, any length but not zero, and how far along it the occurrence moves, above 0 and at most
-//! [`MAX_DISTANCE_MM`]. A removal holds 1 to [`MAX_STEPS`] steps. Decimals are exact strings, as
-//! typed. A reader refuses an unknown key and a newer schema by name, so a later version is
-//! preserved untouched rather than half read.
-//!
-//! **Version 2** (05, "Describe the fasteners, latch travel, keys, contact surfaces and tools at
-//! each connection. Record insertion direction, allowable play and the ordered steps to release a
-//! part. Check the path of the tool, fingers, plug and leaving part at each step."). A removal may
-//! also hold `release` ([`Release`]): the connection it undoes — `insertion` (the direction the
-//! part went in), `play_mm` (the play allowed there), `fasteners` (`name`, `kind`, the `tool` that
-//! turns it), `latches` (`name`, `travel_mm`), `keys` and `contacts` (text), `tools` (`name`,
-//! `size_mm`: the envelope the tool sweeps, x, y, z) — and its `steps` in order, each an `act`:
-//!
-//! | `act` | keys | moves |
-//! | --- | --- | --- |
-//! | `tool` | `fastener`, `at`, `along`, `distance_mm` | the fastener's tool, its tip reaching `at` along `along` over `distance_mm` |
-//! | `fingers` | `latch` (or null), `at`, `along`, `distance_mm`, `size_mm` | fingers of that envelope reaching `at`, then pressing the latch by its travel |
-//! | `plug` | `plug` (slot path), `along`, `distance_mm` | that occurrence pulled out |
-//! | `part` | none | the leaving occurrence along the removal's `steps` |
-//!
-//! The order is checked whole ([`Release::check`]): the part leaves last and once, and only after
-//! every fastener has been undone and every latch pressed, each once, by a tool or fingers the
-//! connection names. A file whose removals hold no `release` is written as version 1, byte for
-//! byte as before; version 1 refuses `release`.
-
 use lince_ailuros_package::manifest::Role;
 use serde_json::{Map, Value, json};
 
@@ -50,31 +8,20 @@ use crate::objects::{Discipline, ObjectKey, ObjectRef, Resolved};
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId};
 
-/// The schema version 1 declares.
 pub const SCHEMA: &str = "ailuros.removals/1";
-/// The schema version 2 declares: version 1 and each removal's `release`.
 pub const SCHEMA_2: &str = "ailuros.removals/2";
-/// The most fasteners, latches, keys, contacts, tools or release steps one connection holds.
 pub const MAX_RELEASE: usize = 32;
-/// The decimal zero.
 const ZERO: Decimal = Decimal {
     mantissa: 0,
     scale: 0,
 };
-/// Where the removal steps travel in a package.
 pub const PATH: &str = "assembly/removals.json";
-/// The most removals one file holds.
 pub const MAX_REMOVALS: usize = 64;
-/// The most steps one removal holds.
 pub const MAX_STEPS: usize = 16;
-/// The farthest one step moves, millimetres.
 pub const MAX_DISTANCE_MM: f64 = 100_000.0;
-/// The deepest slot path a leaving occurrence has.
 const MAX_DEPTH: usize = 16;
-/// The longest removal name, bytes.
 const MAX_NAME: usize = 64;
 
-/// One straight step: a direction in the assembly's frame and how far, millimetres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Step {
     pub along: [Decimal; 3],
@@ -82,7 +29,6 @@ pub struct Step {
 }
 
 impl Step {
-    /// The unit direction, or why there is none.
     pub fn direction(&self) -> Result<[f64; 3], Error> {
         let v = self.along.map(Decimal::to_f64);
         let length = v.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -95,55 +41,42 @@ impl Step {
     }
 }
 
-/// The ordered steps one occurrence leaves the assembly by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Removal {
     pub name: String,
-    /// The assembly's placement.
     pub placement: SlotId,
-    /// The leaving occurrence, below that placement.
     pub moving: SlotPath,
     pub steps: Vec<Step>,
-    /// The connection the removal undoes and its release steps, in order (version 2).
     pub release: Option<Release>,
 }
 
-/// A fastener at the connection and the tool that undoes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fastener {
     pub name: String,
-    /// What it is: `M3 × 8 socket cap screw`.
     pub kind: String,
-    /// The name of the tool, one of the connection's `tools`.
     pub tool: String,
 }
 
-/// A latch and how far it must be pressed to release, millimetres.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Latch {
     pub name: String,
     pub travel_mm: Decimal,
 }
 
-/// A tool and the envelope it sweeps, x, y and z millimetres in the assembly's frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tool {
     pub name: String,
     pub size_mm: [Decimal; 3],
 }
 
-/// One release step: what moves, and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
-    /// The fastener's tool reaches `at` (its tip) along `along` over `distance_mm`.
     Tool {
         fastener: String,
         at: [Decimal; 3],
         along: [Decimal; 3],
         distance_mm: Decimal,
     },
-    /// Fingers of envelope `size_mm` reach `at` along `along` over `distance_mm`, then press
-    /// `latch`, when one is named, by its travel.
     Fingers {
         latch: Option<String>,
         at: [Decimal; 3],
@@ -151,13 +84,11 @@ pub enum Act {
         distance_mm: Decimal,
         size_mm: [Decimal; 3],
     },
-    /// The plug occurrence `plug` is pulled `distance_mm` along `along`.
     Plug {
         plug: SlotPath,
         along: [Decimal; 3],
         distance_mm: Decimal,
     },
-    /// The leaving occurrence leaves along the removal's steps.
     Part,
 }
 
@@ -172,17 +103,13 @@ impl Act {
     }
 }
 
-/// The connection a removal undoes and the ordered steps that release the part.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
-    /// The direction the part went in, in the assembly's frame.
     pub insertion: [Decimal; 3],
-    /// The play allowed at the connection, millimetres.
     pub play_mm: Decimal,
     pub fasteners: Vec<Fastener>,
     pub latches: Vec<Latch>,
     pub keys: Vec<String>,
-    /// The contact surfaces of the connection, as named.
     pub contacts: Vec<String>,
     pub tools: Vec<Tool>,
     pub steps: Vec<Act>,
@@ -207,18 +134,15 @@ fn named(what: &str, name: &str) -> Result<(), String> {
 }
 
 impl Release {
-    /// The tool that undoes `fastener`.
     pub fn tool_of(&self, fastener: &str) -> Option<&Tool> {
         let f = self.fasteners.iter().find(|f| f.name == fastener)?;
         self.tools.iter().find(|t| t.name == f.tool)
     }
 
-    /// The latch named `name`.
     pub fn latch(&self, name: &str) -> Option<&Latch> {
         self.latches.iter().find(|l| l.name == name)
     }
 
-    /// Everything the connection and its order must be, or the first thing that is not, by name.
     pub fn check(&self) -> Result<(), String> {
         unit(self.insertion).ok_or("the insertion direction is zero")?;
         let play = self.play_mm.to_f64();
@@ -346,7 +270,6 @@ impl Release {
         Ok(())
     }
 
-    /// The connection and its release order as a builder and 19's drawing read them.
     pub fn text(&self) -> String {
         let v = |p: &[Decimal; 3]| format!("({}, {}, {})", p[0], p[1], p[2]);
         let list = |items: Vec<String>| if items.is_empty() { "none".to_owned() } else { items.join(", ") };
@@ -399,14 +322,12 @@ impl Release {
     }
 }
 
-/// Every removal of the project, by name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Removals {
     pub removals: Vec<Removal>,
 }
 
 impl Removals {
-    /// The removals `bytes` hold, or none when the project has no file yet.
     pub fn read_or_empty(bytes: Option<&[u8]>) -> Result<Removals, Error> {
         match bytes {
             Some(bytes) => read(bytes),
@@ -414,12 +335,10 @@ impl Removals {
         }
     }
 
-    /// The removal named `name`.
     pub fn get(&self, name: &str) -> Option<&Removal> {
         self.removals.iter().find(|r| r.name == name)
     }
 
-    /// `removal` kept under its name, replacing one of the same name; checked whole.
     pub fn put(&mut self, removal: Removal) -> Result<(), Error> {
         check(&removal, "the removal")?;
         match self.removals.iter_mut().find(|r| r.name == removal.name) {
@@ -437,7 +356,6 @@ impl Removals {
         Ok(())
     }
 
-    /// The bytes of `assembly/removals.json`.
     pub fn write(&self) -> Result<Vec<u8>, Error> {
         let mut sorted = self.removals.clone();
         sorted.sort_by(|a, b| a.name.cmp(&b.name));
@@ -480,7 +398,6 @@ impl Removals {
     }
 }
 
-/// The removals `assembly/removals.json` holds, validated whole. Every refusal names the key.
 pub fn read(bytes: &[u8]) -> Result<Removals, Error> {
     let value: Value = serde_json::from_slice(bytes)
         .map_err(|why| bad("the file", format!("is not JSON: {why}")))?;
@@ -569,7 +486,6 @@ pub fn read(bytes: &[u8]) -> Result<Removals, Error> {
     Ok(out)
 }
 
-/// What every removal must be, wherever it comes from.
 fn check(r: &Removal, at: &str) -> Result<(), Error> {
     if r.name.is_empty()
         || r.name.len() > MAX_NAME
@@ -819,7 +735,6 @@ fn field<'a>(o: &'a Map<String, Value>, key: &str) -> Result<&'a Value, Error> {
     o.get(key).ok_or_else(|| bad(key, "is missing".to_owned()))
 }
 
-/// Refuses a key this version does not know: a later version's field is never silently dropped.
 fn only(o: &Map<String, Value>, at: &str, known: &[&str]) -> Result<(), Error> {
     match o.keys().find(|key| !known.contains(&key.as_str())) {
         Some(key) => Err(bad(
@@ -837,7 +752,6 @@ fn bad(at: &str, why: String) -> Error {
     }
 }
 
-/// The source family of `assembly/removals.json`.
 pub static FAMILY: Family = Family {
     id: "assembly-removals",
     directory: "assembly/",
@@ -846,8 +760,6 @@ pub static FAMILY: Family = Family {
     operations: &["read", "save-removal"],
 };
 
-/// `assembly/removals.json`, read through [`read`]: writable only when it reads whole as version
-/// 1, so a newer or broken file is preserved exactly and never half rewritten.
 pub struct RemovalsSource;
 
 impl SourceHandler for RemovalsSource {

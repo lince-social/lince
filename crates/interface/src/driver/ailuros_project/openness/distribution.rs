@@ -1,4 +1,3 @@
-//! The same inventory is available at the bill and while making the review.
 use super::super::{project, studies::records};
 use super::*;
 use lince_ailuros_project::dependencies::{

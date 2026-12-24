@@ -1,6 +1,3 @@
-//! Input routing on a Stage with no GPU (`04c` C12, `05d`): the test plays Content, publishing
-//! hit maps in transactions and reading the events the Stage routes.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
@@ -14,12 +11,8 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// One item of 200 × 100 at the world origin; the view's camera at the origin, zoom 1, on an
-/// 800 × 480 output: the item covers device px (300, 190)–(500, 290).
 fn start() -> (StageHandle, ContentEnds, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -51,8 +44,6 @@ fn send_txn(content: &mut ContentEnds, turn: u64, covers: u64, f: impl FnOnce(&m
     content.txn_tx.flush();
 }
 
-/// A map with a button at item (20, 20, 60 × 30), generation `g`, over the card's body (later
-/// regions lie above earlier ones).
 fn map(g: u32) -> Arc<HitMap> {
     Arc::new(HitMap::new(vec![
         HitRegion::rect(
@@ -113,9 +104,6 @@ fn flips(stage: &StageHandle) -> u64 {
     stage.status.flips[0].load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Waits until the frame holding Content's turn `turn` has flipped, so a press reads the maps that
-/// turn carried (C12.3: a press acts on what the screen shows). A frame alone is not enough: the
-/// first one may have been composed before the turn was applied.
 fn on_screen(stage: &mut StageHandle, item: ItemId, turn: u64) {
     wait(stage, "the map reached the screen", |s| {
         s.send(StageCtl::Redraw { output: 0 });
@@ -123,9 +111,6 @@ fn on_screen(stage: &mut StageHandle, item: ItemId, turn: u64) {
     });
 }
 
-/// Waits until a frame composed after every control message sent before has flipped: two flips
-/// after a probe's round trip, frames forced meanwhile (the first may have been composed before
-/// the probe's turn and flipped after it).
 fn flipped_after(stage: &mut StageHandle) {
     hit_probe(stage, 0);
     let f0 = flips(stage);
@@ -135,8 +120,6 @@ fn flipped_after(stage: &mut StageHandle) {
     });
 }
 
-/// Every event Content has heard once the Stage has handled all the input sent before and the
-/// turn after it (scroll events go out at the end of a turn's mail): two probes' round trips.
 fn heard(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
     hit_probe(stage, 0);
     hit_probe(stage, 0);
@@ -147,8 +130,6 @@ fn heard(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
     out
 }
 
-/// The output stops (or starts again) presenting frames (P-1): while it cannot, nothing reaches
-/// the screen, however the Stage's turns fall.
 fn presentable(stage: &mut StageHandle, on: bool) {
     stage.send(StageCtl::Host(lince_stage::host::HostEvent::Presentable {
         output: 0,

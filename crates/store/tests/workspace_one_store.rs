@@ -1,5 +1,3 @@
-//! Stage 005b: the one store; the same content reached along two edit histories has one
-//! revision.
 use lince_journal::model::{Edit, ModelStore};
 use lince_scene::doc::{Coordinate, Decimal, DocOp, Document};
 use lince_scene::ids::{RecordId, SlotId};
@@ -12,7 +10,6 @@ use serde::Deserialize;
 use std::path::Path;
 use store::workspace_scene::{self as storage, import, library::Catalog};
 
-/// The example parts library of the Showoff (the B39 sample).
 fn parts_library() -> Scene {
     #[derive(Deserialize)]
     struct Sample {
@@ -35,9 +32,6 @@ fn parts_library() -> Scene {
     }
 }
 
-/// A scene as the Showoff of stage 005 saves it: a Bracket placed twice, its second placement
-/// linked to a canvas item and bound to a Record, and both revisions of the library's Bracket
-/// imported with what they require and placed.
 fn showoff_scene(temp: &Path) -> Scene {
     let library = parts_library();
     let source = temp.join("showoff-parts.workspace");
@@ -92,8 +86,6 @@ fn move_x(doc: &Document, slot: SlotId, mantissa: i128, request: &str) -> Edit {
     }
 }
 
-/// Saves the same content along two edit histories from `doc` and checks both revisions, and a
-/// reopened store's, are one.
 fn same_revision_along_two_histories(temp: &Path, doc: &Document) {
     let mut a = ModelStore::create_dir(&temp.join("a"), doc.clone()).unwrap();
     let mut b = ModelStore::create_dir(&temp.join("b"), doc.clone()).unwrap();
@@ -147,8 +139,6 @@ fn same_revision_along_two_histories(temp: &Path, doc: &Document) {
     assert_eq!(reopened.revision(), revision);
 }
 
-/// The Showoff of stage 005 as a model document, saved and opened again through the Scene
-/// document's storage, which is the one store since task 02.T13.
 #[test]
 fn the_showoff_of_stage_005_is_imported_with_its_pins_and_canvas_link() {
     let temp = tempfile::tempdir().unwrap();

@@ -3,8 +3,6 @@
 use super::*;
 use fiote::connection::{self, Connection, Profile, Profiles};
 
-/// A Fiote can list several accounts, including ones that offer the same
-/// model IDs. A profile ID can also be reused for a different connection.
 #[derive(Serialize, Deserialize)]
 struct SavedCheck {
     account: String,
@@ -30,7 +28,6 @@ impl Host {
         self.store_model_profile(record, settings, true).map(|_| ())
     }
 
-    /// A repair may be for an idle account. It must never make it active.
     pub(super) fn store_model_profile(
         &self,
         record: &str,
@@ -227,9 +224,6 @@ impl Host {
         save(&self.profile_path(record)?, &profiles)
     }
 
-    /// Gives `record` the connection `connection`, as choosing it does. A model connection takes
-    /// `enabled` as the Fiote's On or Off and returns what was stored; an agent program keeps
-    /// `enabled` too.
     pub(super) async fn apply_connection(
         &self,
         record: &str,

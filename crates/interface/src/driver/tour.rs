@@ -1,12 +1,3 @@
-//! The Laboratory's observation tour (Workspace stage 111, AUTO.T01 to AUTO.T03): an opt-in
-//! tour of the Showoff room's subjects over the exploration commands (`crate::tour`).
-//!
-//! "Start tour" (or "Start tour, reduced motion") starts it at the room; "Advance 0.5 s" moves
-//! its clock, so each step is seen; "Take control" interrupts it, cancelling a transition in
-//! flight; "Resume tour" is the only way it goes on; "Return to start" goes back to the room and
-//! releases its demand. The lines say where it is, what it skipped, its tour-only demand, its
-//! camera actions and wake-ups, and that it writes nothing.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -16,12 +7,9 @@ use lince_controls::look;
 
 use crate::tour::{Access, Atlas, Tour, showcase_plan, showoff};
 
-/// The button that starts the tour.
 pub const START: &str = "Start tour";
-/// Seconds one press of "Advance" moves the tour's clock.
 const TICK: f64 = 0.5;
 
-/// How the panel shows a status line and the lines under it.
 pub type Show = Rc<dyn Fn(&mut World, &str, Vec<String>)>;
 
 struct Session {
@@ -100,7 +88,6 @@ fn start(w: &mut World, s: &Shared, show: &Show, reduced: bool) {
     }
 }
 
-/// The tour controls, in a row of their own in `frame`.
 pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
     let session: Shared = Rc::new(RefCell::new(None));
     let row = look::wrap_row(w, frame);

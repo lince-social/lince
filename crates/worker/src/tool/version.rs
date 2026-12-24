@@ -1,6 +1,3 @@
-//! Version queries for an explicit Tools self-test. Use the job's reviewed runtime,
-//! environment, limits and confinement, with no design inputs or adopted outputs.
-
 use super::{Adapter, Arg, Invocation, Refused, icarus, kicad, ngspice, prepare};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -16,8 +13,6 @@ const fn probe(job: Adapter, arguments: &'static [Arg]) -> Adapter {
     }
 }
 
-/// Prepare a fixed query. Only the compiler needs its selected helper directory.
-/// The runtime's `-V` takes no design and loads no simulation modules.
 pub fn prepare_version(program: &str, scratch: &Path) -> Result<Invocation, Refused> {
     const COMPILER: Adapter = probe(icarus::COMPILE, &[Arg::Word("-V")]);
     const RUNTIME: Adapter = probe(icarus::SIMULATE, &[Arg::Word("-V")]);
@@ -40,8 +35,6 @@ pub fn prepare_version(program: &str, scratch: &Path) -> Result<Invocation, Refu
     Ok(invocation)
 }
 
-/// Match the program's own banner. In particular, vvp prints on stderr and
-/// iverilog also runs its preprocessor, elaborator and code generator.
 pub(super) fn check(
     program: &str,
     stated: &str,

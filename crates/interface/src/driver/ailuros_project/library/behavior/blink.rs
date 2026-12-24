@@ -1,18 +1,3 @@
-//! `blink_circuit` (Blink, "Verify `blink_circuit`. With `τ = R1 C1`, each half-cycle lasts
-//! `τ ln(2)`, about 500 ms. Check 20 successive edges, alternating off and on. Allow 1 ms per
-//! half-cycle and 2 ms accumulated error after 20 edges. Compare to a separate analytic
-//! calculation, then repeat at a different display rate.").
-//!
-//! The builder's route, from a blank project: the LED comes from the starting library (`Start
-//! from example` → LED) and the inverting Schmitt trigger from New component → Behavior (family
-//! `Schmitt trigger`, Model value `continuous`), each published into the project as `Publish
-//! revision` writes it; the sheet is drawn with a synthetic ideal 5 V battery (KiCad's `V`
-//! model), R1 = 72,134.752 Ω from Q to SENSE, C1 = 10 µF from SENSE to RET starting at 5/3 V
-//! (`ic=`), R2 = 300 Ω from Q to the LED's anode and the LED to RET, each part linking its model
-//! through `Ailuros Model` and `Ailuros Model Pins`. `Compile circuit` at RET, then `Run compiled
-//! circuit` with no display frame, a 60 Hz frame and a 1 ms frame. No timer drives the run: every
-//! edge is a crossing the solver located.
-
 use lince_ailuros_project::session::{Edit, Expectation, SaveOutcome, Seed, Session};
 use lince_ecad::kicad::SHEET_VERSION;
 use lince_ecad::kicad::sheet::SheetFile;
@@ -34,7 +19,6 @@ const C1_FARADS: f64 = 10e-6;
 const RAIL: f64 = 5.;
 const UPPER: f64 = 10. / 3.;
 const LOWER: f64 = 5. / 3.;
-/// Through the twentieth edge (about 10 s) and short of the twenty-first (about 10.5 s).
 const SPAN_NS: u64 = 10_250_000_000;
 
 fn close(found: f64, expected: f64, tolerance: f64, what: &str) {
@@ -44,7 +28,6 @@ fn close(found: f64, expected: f64, tolerance: f64, what: &str) {
     );
 }
 
-/// Publish a model as `Publish revision` does: the bytes at the model's own path.
 fn publish(session: &mut Session, model: &Authored) {
     let edit = Edit::Source {
         path: model.file.clone(),
@@ -54,12 +37,10 @@ fn publish(session: &mut Session, model: &Authored) {
     session.apply(preview).expect("the model is published");
 }
 
-/// `Ailuros Model` as the component links a published model: `<file>#<revision>`.
 fn link(model: &Authored) -> String {
     format!("{}#{}", model.file, model.definition.revision)
 }
 
-/// The digest a part linking `model` pins: the SHA-256 of the model file's bytes.
 fn digest(model: &Authored) -> String {
     lince_ailuros_project::session::sha256_hex(&model.bytes)
 }
@@ -68,7 +49,6 @@ fn uuid(n: u32) -> String {
     format!("00000000-0000-4000-8000-{n:012x}")
 }
 
-/// A library symbol whose pins sit at `pins` = (number, x, y, angle) from its anchor.
 fn library(lib_id: &str, pins: &[(&str, &str, &str, u32)]) -> String {
     let bare = lib_id.rsplit(':').next().unwrap_or(lib_id);
     let mut drawn = String::new();
@@ -85,9 +65,7 @@ fn library(lib_id: &str, pins: &[(&str, &str, &str, u32)]) -> String {
     )
 }
 
-/// Pin 1 above the anchor, pin 2 below it.
 const TWO: [(&str, &str, &str, u32); 2] = [("1", "0", "3.81", 270), ("2", "0", "-3.81", 90)];
-/// VCC above, RET below, SENSE left, Q right.
 const FOUR: [(&str, &str, &str, u32); 4] = [
     ("1", "0", "7.62", 270),
     ("2", "0", "-7.62", 90),
@@ -95,8 +73,6 @@ const FOUR: [(&str, &str, &str, u32); 4] = [
     ("4", "7.62", "0", 180),
 ];
 
-/// One placed part at (`x`, 50) with its fields, and a label naming the net at each pin: `nets`
-/// holds each net with the pin's place on the sheet.
 fn place(
     n: u32,
     (lib_id, reference, value): (&str, &str, &str),
@@ -124,7 +100,6 @@ fn place(
     text
 }
 
-/// A two-pin part: `top` on pin 1, `bottom` on pin 2.
 fn two(
     n: u32,
     part: (&str, &str, &str),
@@ -144,8 +119,6 @@ fn two(
     )
 }
 
-/// The lamp drawn on a blank project, its LED and trigger published as the editor publishes
-/// them.
 pub(crate) fn lamp() -> Session {
     let (mut session, _) = Session::new_project("Blink", Seed::Sheet).expect("a blank project");
     let Ok(Started::Part {
@@ -234,12 +207,10 @@ pub(crate) fn lamp() -> Session {
     session
 }
 
-/// The lamp drawn and compiled at RET, at 27 °C: `Compile circuit`.
 fn compiled_lamp() -> (Sheet, Compiled) {
     compiled_of(&lamp())
 }
 
-/// `session`'s design compiled at RET, at 27 °C.
 fn compiled_of(session: &Session) -> (Sheet, Compiled) {
     let sheet = Sheet::of(session).expect("the drawn lamp reads");
     let ret = sheet.resolve("RET").expect("RET");
@@ -249,14 +220,12 @@ fn compiled_of(session: &Session) -> (Sheet, Compiled) {
     (sheet, compiled)
 }
 
-/// A part's reading at the end of `ran`.
 fn reading(ran: &Ran, part: &str) -> Reading {
     ran.part(part)
         .cloned()
         .unwrap_or_else(|| panic!("{part} is read: {:?}", ran.parts))
 }
 
-/// What the run says the battery V1 delivers and the trigger U1 draws, amperes.
 fn supply(ran: &Ran) -> (f64, f64) {
     let delivered = ran
         .sources
@@ -273,15 +242,10 @@ fn supply(ran: &Ran) -> (f64, f64) {
     (delivered, drawn)
 }
 
-/// The separate analytic calculation: from `v0` with Q high C1 charges towards 5 V through R1,
-/// `v = 5 − (5 − v0) e^(−t/τ)`, and reaches 10/3 V after `τ ln((5 − v0) / (5 − 10/3))`; with Q low
-/// it discharges towards 0 V, `v = v0 e^(−t/τ)`, and reaches 5/3 V after `τ ln(v0 / (5/3))`. Each
-/// edge instant in seconds and Q after it, for `count` edges from 5/3 V with Q high.
 fn analytic(count: usize) -> Vec<(f64, Level)> {
     analytic_with(R1_OHMS, count)
 }
 
-/// [`analytic`] with R1 of `r1_ohms`.
 fn analytic_with(r1_ohms: f64, count: usize) -> Vec<(f64, Level)> {
     let tau = r1_ohms * C1_FARADS;
     let (mut t, mut v, mut high) = (0., LOWER, true);
@@ -300,9 +264,6 @@ fn analytic_with(r1_ohms: f64, count: usize) -> Vec<(f64, Level)> {
     out
 }
 
-/// Twenty edges of U1, each a located crossing at its own threshold, alternating off (Q low)
-/// and on (Q high); each half-cycle within 1 ms of the analytic one and each instant within 2 ms
-/// of the analytic instant.
 fn check_edges(edges: &[(String, Edge)], expected: &[(f64, Level)], what: &str) {
     assert_eq!(edges.len(), 20, "{what}: twenty edges in {SPAN_NS} ns, {edges:?}");
     let (mut previous, mut previous_expected) = (0., 0.);
@@ -402,19 +363,6 @@ fn blink_circuit() {
     }
 }
 
-/// Blink, "While high, expect about 2 V across the LED, 10 mA through it and 30 mW in R2. While
-/// low expect zero LED current. Use 1 mV, 1 µA and 0.1 mW absolute tolerances. Include R1's
-/// current when inspecting the supply. This model omits driver losses and battery aging."
-///
-/// `Run compiled circuit` to 250 ms (a quarter period in, Q high) and to 750 ms (halfway through
-/// the first low interval). By hand:
-///
-/// - High: the LED stands where 5 V − 300 Ω × I meets its own `Is (exp(V / 0.1 V) − 1)`, which
-///   the model fixes at 10 mA for 2 V, so 2 V and 10 mA; R2 takes 3 V × 10 mA = 30 mW. C1 has
-///   charged to 5 − (10/3) e^(−0.25 s/τ) ≈ 2.642977 V (Blink's own table), so R1 carries
-///   (5 − v)/R1 from Q into SENSE, and the battery delivers R1's current and the LED's, once.
-/// - Low: Q at RET, nothing through R2 and the LED, nothing from the battery; C1 has fallen to
-///   (10/3) e^(−(0.75 s − τ ln 2)/τ) ≈ 2.357023 V and R1 carries v/R1 back into Q.
 #[test]
 fn blink_high_and_low_readings() {
     let tau = R1_OHMS * C1_FARADS;
@@ -463,17 +411,6 @@ fn blink_high_and_low_readings() {
     close(drawn, 0., 1e-9, "the trigger draws nothing while low");
 }
 
-/// Blink, "Apply a synthetic continuous limit of 25 mW for 10 ms to R2. Require a breach at 10
-/// ms. Change only the test rating to 50 mW and repeat from reset. Keep both results. A rating
-/// check alone cannot predict the temperature or failure of a real LED."
-///
-/// `Run compiled circuit` with `Limit part` R2, `Limit watts` 25 mW and `Limit for` 10 ms, then
-/// again with 50 mW; each run starts from the drawn initial state and is kept with the project.
-/// By hand: Q is high from the drawn initial state, so R2 takes (5 − 2) V × 10 mA = 30 mW from
-/// t = 0 until the first edge at τ ln 2 ≈ 500 ms (`blink_high_and_low_readings`). Above 25 mW
-/// without a break from 0, the breach is at 0 + 10 ms; 30 mW never exceeds 50 mW, so no breach.
-/// A 600 ms limit, longer than a high interval, places the locator: above from 0 back within at
-/// the first edge, τ ln 2, and above again from the second, 2 τ ln 2, without a breach.
 #[test]
 fn blink_power_limit() {
     const SPAN_NS: u64 = 1_250_000_000;
@@ -579,8 +516,6 @@ fn blink_power_limit() {
     close(b.watts, 0.050, 1e-12, "the second rating");
 }
 
-/// R1's value as the builder changes it: `Part` R1, `Part value` typed with its unit, `Change
-/// part value` (shown, then committed), the written `Value` read back as the typed quantity.
 fn set_r1(session: &mut Session, typed: &str, ohms: f64) {
     let (quantity, unit, written) =
         typed_part_value(session, "R1", typed).unwrap_or_else(|e| panic!("{typed}: {e}"));
@@ -598,16 +533,6 @@ fn set_r1(session: &mut Session, typed: &str, ohms: f64) {
     close(read, ohms, 1e-6, "R1 as the sheet states it");
 }
 
-/// Blink, "Double R1. Recompute the expected period of 2 s and repeat the edge checks. A
-/// hard-coded animation would still blink at the old rate. Restore R1 before the remaining
-/// tests."
-///
-/// The builder changes R1 on the sheet (`Part` R1, `Part value` 144269.504 Ω, `Change part
-/// value` twice), presses `Compile circuit` and `Run compiled circuit` again. By hand: τ doubles
-/// to 2 × 72,134.752 Ω × 10 µF ≈ 1.442695 s, so each half-cycle is τ ln 2 ≈ 1 s and the period 2
-/// s; twenty edges take about 20 s. The design compiled before the change refuses to run, so no
-/// earlier compilation (or anything else fixed in advance) can keep blinking at 500 ms. R1 is
-/// then restored and the original twenty edges come back.
 #[test]
 fn blink_doubled_r1() {
     const DOUBLED_SPAN_NS: u64 = 20_500_000_000;

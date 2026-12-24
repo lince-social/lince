@@ -1,26 +1,3 @@
-//! What the component being drawn binds, and to what (Behavior, "Bind symbol pins, package
-//! contacts, sockets, optional PCB pads and model terminals by stable identities. Display missing
-//! or ambiguous bindings. No footprint is required to test a leaded part on a breadboard.").
-//!
-//! **Every binding is keyed by a stable identity, never by a name or a place.** A symbol pin is
-//! its number; a package contact (a measured lead) is its number, and the pin of that number lands
-//! on it; a PCB pad is its number, the same way KiCad joins a pin to a pad; a model terminal is the
-//! port name the variant's terminal map gives the pin's number; a breadboard socket is the hole
-//! the bench's contact table records for a placed occurrence's reference and pin number. Renaming
-//! a pin moves none of these.
-//!
-//! **A leaded part needs no footprint.** `Add lead` measures a lead (its number, where it leaves
-//! the body and how thick it is) as the package contact a breadboard socket takes. A component
-//! with leads and no pads is accepted as its symbol alone, naming no footprint
-//! ([`lince_ecad::kicad::component::LEADS_PROPERTY`]); the bench's libraries offer it, `Insert
-//! part` seats it by its leads and the sheet projects it, while every board refuses it by name
-//! until a land pattern is drawn. Pads sketched beside the leads are that optional land pattern.
-//!
-//! **`Bindings` shows every terminal's five bindings and lists each one that is missing or
-//! ambiguous** ([`report`]): a pin on no lead or no pad, a lead or pad no pin takes, a model port
-//! no pin binds or a pin with no port, a placed lead in no socket; two visible pins of one name,
-//! a lead and its pad in different places, two pins on one model port.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -37,27 +14,20 @@ use lince_mixed_signal::behavior;
 use super::super::super::{Castle, Shared, circuit};
 use super::super::{change, field, kicad_files};
 
-/// One placed occurrence of the component on the sheet: its reference and the socket the bench's
-/// contact table holds for each of its pin numbers that sits in one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Placed {
     pub(crate) reference: String,
     pub(crate) sockets: BTreeMap<String, String>,
 }
 
-/// The bindings of a component, as `Bindings` shows them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Report {
-    /// One line per terminal: its pins, leads, pads, model port and sockets.
     pub(crate) terminals: Vec<String>,
-    /// Every binding that is absent where the component needs it.
     pub(crate) missing: Vec<String>,
-    /// Every binding that could be read two ways.
     pub(crate) ambiguous: Vec<String>,
 }
 
 impl Report {
-    /// The report in one line.
     pub(crate) fn text(&self) -> String {
         let mut parts = self.terminals.clone();
         parts.push(if self.missing.is_empty() {
@@ -74,8 +44,6 @@ impl Report {
     }
 }
 
-/// Every binding of `draft`. `model` is the linked model's declared ports, or why they cannot be
-/// read; `placed` every occurrence of the part the sheet holds, with its sockets.
 pub(crate) fn report(
     draft: &ComponentDraft,
     model: Option<Result<Vec<String>, String>>,
@@ -255,8 +223,6 @@ pub(crate) fn report(
     out
 }
 
-/// The linked model's declared ports: from the project when it holds the file, else from the
-/// model just written in this editor; `None` when neither has it.
 fn model_ports(shared: &Shared, draft: &ComponentDraft) -> Option<Result<Vec<String>, String>> {
     let link = draft.model.as_ref()?;
     if let Some(bytes) = shared.session.borrow().bytes_of(&link.file) {
@@ -273,8 +239,6 @@ fn model_ports(shared: &Shared, draft: &ComponentDraft) -> Option<Result<Vec<Str
         .map(|a| Ok(a.definition.ports.clone()))
 }
 
-/// Every occurrence of `draft`'s part on the project's sheet, with the sockets the bench's
-/// contact table holds for its pins.
 pub(crate) fn placed(shared: &Shared, draft: &ComponentDraft) -> Vec<Placed> {
     let lib_id = format!("{LIBRARY}:{}", draft.name);
     let Ok(parts) = ProjectSheet::read(&kicad_files(shared)).and_then(|s| s.parts()) else {
@@ -299,7 +263,6 @@ pub(crate) fn placed(shared: &Shared, draft: &ComponentDraft) -> Vec<Placed> {
         .collect()
 }
 
-/// `Add lead`, `Remove lead` and the value `Bindings`.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let number = field(w, row, "Lead number", "1", 50.);
@@ -355,10 +318,6 @@ mod tests {
     use super::*;
     use lince_ecad::kicad::component::ModelLink;
 
-    /// A leaded resistor drawn with leads and no pads: each pin on its lead, its model port and
-    /// no PCB pad, nothing missing; placed as R3 with one lead in A1 and the other in no socket,
-    /// the open lead is said. A second pin named A, a pad off its lead, and a model port the
-    /// terminal map leaves out are each said.
     #[test]
     fn bindings_name_every_missing_and_ambiguous_one() {
         let mut draft = ComponentDraft::new("R_Leaded", "R").expect("a draft");

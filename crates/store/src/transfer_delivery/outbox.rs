@@ -1,5 +1,3 @@
-//! Outgoing Transfer envelopes and their retry and acknowledgement state.
-
 use chrono::{DateTime, Utc};
 use nucleus::{new_uid, transfer_delivery::TransferEnvelopeV1};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
@@ -7,7 +5,6 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use super::{policy::map_policy, validation::protocol};
 use crate::{StoreError, backoff::next_attempt_at};
 
-/// An outgoing envelope and its current delivery state.
 #[derive(Debug, Clone)]
 pub struct DeliveryOutboxRow {
     pub uid: String,
@@ -23,7 +20,6 @@ pub struct DeliveryOutboxRow {
     pub last_error: Option<String>,
 }
 
-/// The new outbox entry or the existing entry for an exact replay.
 #[derive(Debug, Clone)]
 pub enum EnqueueCommit {
     Applied(DeliveryOutboxRow),
@@ -46,12 +42,6 @@ fn map_outbox(row: SqliteRow) -> Result<DeliveryOutboxRow, StoreError> {
     })
 }
 
-/// Queues an envelope matching an active policy and a new cursor.
-///
-/// # Errors
-///
-/// Returns an error for invalid envelope contents, changed replay contents,
-/// stale policy or cursor, or a failed storage operation.
 pub async fn enqueue(
     pool: &SqlitePool,
     delivery_uid: &str,
@@ -131,11 +121,6 @@ pub async fn enqueue(
     entry(pool, &uid).await.map(EnqueueCommit::Applied)
 }
 
-/// Lists due envelopes for active policies in next-attempt order.
-///
-/// # Errors
-///
-/// Returns an error if the query or row decoding fails.
 pub async fn outbox_due(
     pool: &SqlitePool,
     now: DateTime<Utc>,
@@ -154,11 +139,6 @@ pub async fn outbox_due(
     .await
 }
 
-/// Records a failed attempt and returns its next retry time.
-///
-/// # Errors
-///
-/// Returns an error if there is no queued or failed entry, or storage fails.
 pub async fn outbox_mark_failed(
     pool: &SqlitePool,
     uid: &str,
@@ -189,12 +169,6 @@ pub async fn outbox_mark_failed(
     Ok(next)
 }
 
-/// Acknowledges an envelope at or above its cursor.
-///
-/// # Errors
-///
-/// Returns an error for a changed replay, a stale entry, a cursor below the
-/// envelope cursor, or a failed storage operation.
 pub async fn outbox_mark_sent(
     pool: &SqlitePool,
     uid: &str,
@@ -237,11 +211,6 @@ pub async fn outbox_mark_sent(
     Ok(())
 }
 
-/// Cancels queued and failed envelopes and returns the number changed.
-///
-/// # Errors
-///
-/// Returns an error if the update fails.
 pub async fn cancel_outbox(pool: &SqlitePool, delivery_uid: &str) -> Result<u64, StoreError> {
     Ok(sqlx::query(
         "UPDATE transfer_delivery_outbox SET status = 'cancelled', last_error = 'cancelled'
@@ -253,12 +222,6 @@ pub async fn cancel_outbox(pool: &SqlitePool, delivery_uid: &str) -> Result<u64,
     .rows_affected())
 }
 
-/// Requeues the latest failed envelope for an active delivery.
-///
-/// # Errors
-///
-/// Returns an error if the delivery is inactive, no envelope failed, the
-/// request belongs to a different delivery, or storage fails.
 pub async fn retry_outbox(
     pool: &SqlitePool,
     delivery_uid: &str,

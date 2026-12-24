@@ -5,7 +5,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-/// The replay input of the stage (a fictional workshop yard), composed when no recipe is named.
 const BUNDLED: &str = include_str!("../fixtures/local-place-079.json");
 #[derive(Clone, Serialize, Deserialize)]
 struct Source {

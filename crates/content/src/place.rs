@@ -1,11 +1,3 @@
-//! Placements of data-bound views (`05y` §2–5, `02b` §4.1 `SpawnBatch`, C13).
-//!
-//! The types are `wire`'s (`cards`), as proposed (C-29). A Protein Area's
-//! result rows become card placements, which the Stage owns: Content sends rows with their order
-//! and group, and an arrangement; the Stage computes targets (plain arithmetic, natural sizes it
-//! already holds), springs the cards there, and answers with the items it made. Every result is a
-//! placement (no pages, R29); only cards the views can read get Live demand and rows.
-
 use crate::world::{Builder, World};
 use lince_wire::dynamics::{AreaId, AreaRules, WorldId};
 use lince_wire::{DynCmd, ItemId, ShellRequest};
@@ -14,23 +6,17 @@ pub use lince_wire::{
     AnchoredLayout, AreaDef, Arrangement, CardPoint, NO_GROUP, SpawnMode, SpawnRow,
 };
 
-/// What Content keeps per owner.
 #[derive(Default)]
 pub struct Owned {
-    /// Result row key → the item that shows it.
     pub items: rustc_hash::FxHashMap<u64, ItemId>,
-    /// Rows sent and not yet answered: batch → rows.
     pub(crate) waiting: rustc_hash::FxHashMap<u32, Vec<SpawnRow>>,
     pub builder: Option<Builder>,
-    /// Areas of the owner, by key: (world, area).
     pub areas: rustc_hash::FxHashMap<u32, (WorldId, AreaId)>,
     next_batch: u32,
-    /// The rules last sent per Area key, so an unchanged rule is not sent again.
     rules_sent: rustc_hash::FxHashMap<u32, Option<AreaRules>>,
 }
 
 impl World {
-    /// Places result rows of `owner`; their presentations are built by `builder` when Live.
     pub fn spawn(&mut self, owner: ItemId, rows: Vec<SpawnRow>, mode: SpawnMode, builder: Builder) {
         if rows.is_empty() {
             return;
@@ -48,7 +34,6 @@ impl World {
         });
     }
 
-    /// Rows left the result: their placements go, and their presentations with them.
     pub fn despawn(&mut self, owner: ItemId, keys: Vec<u64>) {
         let mut items = Vec::new();
         if let Some(o) = self.placed.get_mut(&owner) {
@@ -71,7 +56,6 @@ impl World {
         }
     }
 
-    /// Rows moved in the query's order or changed group.
     pub fn reorder(&mut self, owner: ItemId, rows: Vec<(u64, u32, [u32; 2])>) {
         if !rows.is_empty() {
             self.shell.push(ShellRequest::Reorder { owner, rows });
@@ -83,11 +67,6 @@ impl World {
             .push(ShellRequest::Arrange { owner, arrangement });
     }
 
-    /// Where the cards of an owner arranged [`Arrangement::Anchored`] rest (stage DS-93): each
-    /// row's key with its point — in the space of the layout's node (`World::inner_slot`; 0: the
-    /// owner's own space) — and the colour of its string. The whole set, sent again whenever it
-    /// changes; a row with no point is hidden. A node the Stage turns (`World::spin`) carries its
-    /// points with it: they are not sent again for the turn.
     pub fn card_anchors(&mut self, owner: ItemId, points: Vec<CardPoint>) {
         self.shell.push(ShellRequest::CardAnchors { owner, points });
     }
@@ -111,12 +90,6 @@ impl World {
         self.shell.push(ShellRequest::Areas { owner, areas });
     }
 
-    /// A workspace hole (stage DR-110): the part `part` of element `item`'s box — x, y, w, h as
-    /// fractions of the box — shows canvas workspace `workspace` behind the workspace the
-    /// element is on, lined up with it; `None` closes the hole. The Stage draws the lower
-    /// workspace's background and items there, under the upper workspace's items, and its items
-    /// take the pointer where nothing above them does. Send it again when the workspace or the
-    /// part changes; an element that is removed takes its hole with it.
     pub fn hole(&mut self, item: ItemId, workspace: Option<u8>, part: [f32; 4]) {
         self.shell.push(ShellRequest::Hole {
             item,
@@ -125,29 +98,20 @@ impl World {
         });
     }
 
-    /// The Record element `item` shows (`None`: none any more), for the Areas the user draws: an
-    /// Area's forces move only the items whose Record its filter allows (R44; stage DS-130). A
-    /// card's Record comes with its [`SpawnRow`]; this names the Record of an element placed on
-    /// the canvas by itself (a Record view).
     pub fn item_record(&mut self, item: ItemId, record: Option<u64>) {
         self.shell.push(ShellRequest::ItemRecord { item, record });
     }
 
-    /// The item showing result row `key` of `owner`.
     pub fn item_of_row(&self, owner: ItemId, key: u64) -> Option<ItemId> {
         self.placed
             .get(&owner)
             .and_then(|o| o.items.get(&key).copied())
     }
 
-    /// The rules most recently sent to Dynamics for this placement's named Area.
     pub fn area_rules(&self, owner: ItemId, key: u32) -> Option<&AreaRules> {
         self.placed.get(&owner)?.rules_sent.get(&key)?.as_ref()
     }
 
-    /// Entry and leaving rules, and the match-only filter, of one of `owner`'s Areas (`05z`,
-    /// `05y` §9). Sent once the Stage has named the Area, and again only when they change.
-    /// Returns whether the Area is named.
     pub fn set_area_rules(&mut self, owner: ItemId, key: u32, rules: Option<AreaRules>) -> bool {
         let Some(o) = self.placed.get_mut(&owner) else {
             return false;
@@ -167,7 +131,6 @@ impl World {
         true
     }
 
-    /// The Stage's answer to a spawn (`UiEvent::Spawned`).
     pub fn spawned(&mut self, owner: ItemId, batch: u32, items: Vec<(u64, ItemId)>) {
         if let Some(s) = self.placed_sig {
             crate::reactive::RtExt::notify(self, s);
@@ -212,7 +175,6 @@ impl World {
         }
     }
 
-    /// The Stage named an Area of `item` (`UiEvent::AreaOf`). A renamed Area gets its rules again.
     pub fn area_of(&mut self, item: ItemId, key: u32, world: WorldId, area: AreaId) {
         let o = self.placed.entry(item).or_default();
         if o.areas.insert(key, (world, area)) != Some((world, area)) {
@@ -237,8 +199,6 @@ struct PlanarGate {
 struct PendingPlanarDrop(std::cell::RefCell<Option<PlanarGate>>);
 
 impl World {
-    /// One local pointer can settle one layout-owned card at a time. A newer
-    /// release supersedes its gate, including an unconsumed, refused decision.
     pub fn submit_planar_drop(
         &mut self,
         world: WorldId,
@@ -322,8 +282,6 @@ impl World {
     }
 }
 
-/// The Cell's preview is asynchronous. The adapter asks the initiating Content
-/// world once more while it still holds that preview, immediately before apply.
 #[derive(Clone, Debug)]
 pub struct PlanarPermit {
     world: WorldId,

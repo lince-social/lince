@@ -1,6 +1,3 @@
-//! Input for the driver's synthetic-campaign directive. Only the recording
-//! and its fixed conditions are supplied. The installed app must derive all
-//! decisions, service schedules and energy totals from the saved package.
 use super::{acceptance, placements};
 use lince_ailuros_project::{
     acceptance::{Limit, campaign::*},
@@ -70,8 +67,6 @@ fn sample(s: &mut Session, id: &str, plan: &str, value: f64, error: f64) -> Resu
     Ok(())
 }
 
-/// Use the project writer and normal adoption checks. The reader sees
-/// the archive alone, with no originating installation or device session.
 pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
     let dir = home.join("synthetic-campaign");
     std::fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -108,9 +103,6 @@ pub(in crate::driver) fn place(home: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// A legal separator inside an unsupported member catches attempts to recover
-/// a package key by splitting the human-readable row. Include the prefix as
-/// a distinct member so a wrong selection cannot be mistaken for success.
 pub(in crate::driver) fn inventory(home: &Path) -> Result<PathBuf, String> {
     use lince_ailuros_package::Role;
 

@@ -1,32 +1,3 @@
-//! The computer assembled from modules (Ailuros 15, **System** and **Plan exchange**).
-//!
-//! **One inventory from three owners** ([`inventory`]). Each placement of the assembly is joined
-//! by its name across what the project already keeps:
-//!
-//! - the **device bound there** in 03 (`bench/devices.json`): its unit, profile, Karma device or
-//!   camera, session and the observations the placement expects ([`crate::bench_devices`]);
-//! - the **identities installed there** in 14 (`firmware/<folder>/installation.json` and
-//!   `enrollment.json`): the chip, its MAC, the installed artifact and the enrolled device
-//!   ([`crate::firmware_records`]);
-//! - the **power limits** of 12 (`bench/power.json`): the part of the supply network the module
-//!   is, stated in this record ([`PowerLink`]) and read with its demand, idle draw, startup peak,
-//!   least rail and current limits, an unstated one said as unknown.
-//!
-//! **This record keeps what no other owner does** ([`SystemRecord`], `assembly/system.json`): the
-//! host the project runs on, which power part each placement is, the services and where each
-//! runs, and a proposed exchange. It names no key, token, grant or credential.
-//!
-//! **Each module is an independently replaceable part** ([`Part`]): a host, removable storage, a
-//! display, a sensor head, a network adapter or a drive controller, described by its processor
-//! architecture, usable memory, what it boots from, its storage capacity, its drivers, its link
-//! capabilities and whether it keeps running when the host stops. A fact nobody stated is shown
-//! as unknown, never assumed.
-//!
-//! **Nothing goes offline unannounced** ([`offline`]). Before a unit is taken offline its loss is
-//! previewed: its own observations; every module the power network feeds through it, found from
-//! the 12 account's converters and source; and every service that runs on, or needs, any of them.
-//! A consequence the project cannot work out (no power account) is said as unknown.
-
 mod outage;
 pub mod placement;
 
@@ -46,18 +17,12 @@ use crate::session::Session;
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId};
 
-/// The record's package path.
 pub const PATH: &str = "assembly/system.json";
-/// The schema this build reads and writes.
 pub const SCHEMA: &str = "lince.system/1";
-/// What a part boots from when it needs no other part: the firmware it holds itself.
 pub const OWN_FIRMWARE: &str = "own firmware";
-/// Where a service runs when it runs on the host rather than on a module.
 pub const HOST: &str = "host";
 
-/// The most services, and the most power links, one record may state.
 const MAX_ROWS: usize = 1024;
-/// The longest name a record keeps.
 const MAX_NAME: usize = 200;
 
 fn refuse(why: String) -> Error {
@@ -74,39 +39,30 @@ fn name(what: &str, text: &str) -> Result<String, Error> {
     Ok(text.to_owned())
 }
 
-/// The computer the project runs on, as the builder states it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Host {
     pub name: String,
-    /// Its processor architecture, as Rust names it: `x86_64`, `riscv64`, `aarch64`.
     pub architecture: String,
-    /// Its operating system, as Rust names it: `linux`, `macos`.
     pub os: String,
 }
 
-/// Which part of the supply network (12) a placement's module is.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PowerLink {
     pub placement: String,
-    /// A load, converter or source part of `bench/power.json`.
     pub part: String,
 }
 
-/// One service and where it runs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Service {
     pub service: String,
-    /// [`HOST`], or the placement of the module it runs on.
     pub runs_on: String,
-    /// The placements whose modules it cannot work without.
     #[serde(default)]
     pub needs: Vec<String>,
 }
 
-/// What kind of replaceable part a module is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PartKind {
@@ -128,7 +84,6 @@ impl PartKind {
         PartKind::DriveController,
     ];
 
-    /// Its name, as the record and the controls write it.
     pub fn id(self) -> &'static str {
         match self {
             PartKind::Host => "host",
@@ -140,7 +95,6 @@ impl PartKind {
         }
     }
 
-    /// The kind named `id`.
     pub fn parse(id: &str) -> Result<PartKind, Error> {
         PartKind::ALL
             .into_iter()
@@ -152,40 +106,29 @@ impl PartKind {
     }
 }
 
-/// One module described as an independently replaceable part. `None` and an empty list are
-/// unknown, and are shown as unknown.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Part {
     pub placement: String,
     pub kind: PartKind,
-    /// Its processor architecture, as Rust names it; a part with no processor states `none`.
     #[serde(default)]
     pub architecture: Option<String>,
-    /// Its usable memory, bytes.
     #[serde(default)]
     pub memory_bytes: Option<u64>,
-    /// What it needs to boot: the placements of other parts, or [`OWN_FIRMWARE`].
     #[serde(default)]
     pub boot: Vec<String>,
-    /// Its storage capacity, bytes.
     #[serde(default)]
     pub storage_bytes: Option<u64>,
-    /// The drivers it needs on the host, by name.
     #[serde(default)]
     pub drivers: Vec<String>,
-    /// Its link capabilities: `USB 2.0 480 Mbit/s`, `Wi-Fi 802.11n`, `UART 115200`.
     #[serde(default)]
     pub links: Vec<String>,
-    /// Whether it keeps running when the host stops; `None` is unknown.
     #[serde(default)]
     pub keeps_running: Option<bool>,
-    /// Where the description came from.
     pub source: String,
 }
 
 impl Part {
-    /// The description in words, each unknown fact said as unknown.
     pub fn text(&self) -> String {
         let or = |v: Option<String>| v.unwrap_or_else(|| "unknown".to_owned());
         let list = |l: &[String]| {
@@ -214,7 +157,6 @@ impl Part {
     }
 }
 
-/// A byte count in words: `8 GiB`, `512 KiB`, `300 B`.
 fn bytes(n: u64) -> String {
     const UNITS: [(&str, u64); 4] = [
         ("TiB", 1 << 40),
@@ -231,38 +173,29 @@ fn bytes(n: u64) -> String {
     format!("{n} B")
 }
 
-/// A proposed replacement, planned with the power off.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
-    /// The placement whose module goes out.
     pub outgoing: String,
-    /// The serial of the unit that comes in.
     pub incoming_unit: String,
-    /// The profile of the unit that comes in, as 03 names profiles.
     pub incoming_profile: String,
     pub reason: String,
 }
 
-/// `assembly/system.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SystemRecord {
     pub schema: String,
     #[serde(default)]
     pub host: Option<Host>,
-    /// In placement order.
     #[serde(default)]
     pub power: Vec<PowerLink>,
-    /// In service order.
     #[serde(default)]
     pub services: Vec<Service>,
     #[serde(default)]
     pub exchange: Option<Exchange>,
-    /// In placement order.
     #[serde(default)]
     pub parts: Vec<Part>,
-    /// A description of the sockets on the intended computer, never a grant.
     #[serde(default)]
     pub sockets: Vec<Requirement>,
     #[serde(default)]
@@ -284,7 +217,6 @@ impl Default for SystemRecord {
     }
 }
 
-/// The profile 03 names `id`.
 pub fn profile(id: &str) -> Result<Profile, Error> {
     serde_json::from_value(serde_json::Value::String(id.trim().to_owned())).map_err(|_| {
         refuse(format!(
@@ -294,7 +226,6 @@ pub fn profile(id: &str) -> Result<Profile, Error> {
 }
 
 impl SystemRecord {
-    /// The record `bytes` hold, or an empty one when the project has none yet.
     pub fn read(bytes: Option<&[u8]>) -> Result<SystemRecord, Error> {
         let Some(bytes) = bytes else {
             return Ok(SystemRecord::default());
@@ -319,8 +250,6 @@ impl SystemRecord {
         Ok(out)
     }
 
-    /// Every name is plain text, each placement linked to one power part, each service stated
-    /// once, and an exchange names a known profile.
     pub fn validate(&self) -> Result<(), Error> {
         ailuros_protocol::modules::validate(&self.sockets).map_err(refuse)?;
         self.execution.validate(self)?;
@@ -404,7 +333,6 @@ impl SystemRecord {
         Ok(next)
     }
 
-    /// States the host.
     pub fn set_host(&mut self, host: Host) -> Result<(), Error> {
         let host = Host {
             name: name("the host's name", &host.name)?,
@@ -415,7 +343,6 @@ impl SystemRecord {
         Ok(())
     }
 
-    /// Links `placement` to the power part `part`, replacing an earlier link.
     pub fn link_power(&mut self, placement: &str, part: &str) -> Result<(), Error> {
         let link = PowerLink {
             placement: name("a placement", placement)?,
@@ -429,7 +356,6 @@ impl SystemRecord {
         Ok(())
     }
 
-    /// Assigns `service` to run on `runs_on`, replacing an earlier assignment of it.
     pub fn assign(&mut self, service: Service) -> Result<(), Error> {
         let service = Service {
             service: name("a service", &service.service)?,
@@ -448,7 +374,6 @@ impl SystemRecord {
         Ok(())
     }
 
-    /// Removes `service`. Refused when no such service is stated.
     pub fn unassign(&mut self, service: &str) -> Result<(), Error> {
         if !self.services.iter().any(|s| s.service == service.trim()) {
             return Err(refuse(format!("states no service {:?}", service.trim())));
@@ -460,14 +385,11 @@ impl SystemRecord {
         Ok(())
     }
 
-    /// Proposes `exchange`, replacing an earlier proposal.
     pub fn plan(&mut self, exchange: Exchange) -> Result<(), Error> {
         *self = self.with(|r| r.exchange = Some(exchange))?;
         Ok(())
     }
 
-    /// Describes the module at `part.placement` as a replaceable part, replacing an earlier
-    /// description of it.
     pub fn describe(&mut self, part: Part) -> Result<(), Error> {
         let clean = |l: Vec<String>| -> Vec<String> {
             l.into_iter()
@@ -495,35 +417,24 @@ impl SystemRecord {
         Ok(())
     }
 
-    /// Withdraws the proposal.
     pub fn withdraw(&mut self) {
         self.exchange = None;
     }
 }
 
-/// One module of the assembly, by its placement, joined across 03, 14 and 12.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Module {
     pub placement: String,
-    /// The device bound there (03).
     pub binding: Option<Binding>,
-    /// What the placement expects of whatever unit stands in it (03).
     pub interface: Option<Interface>,
-    /// What was installed on it (14), by record path.
     pub installations: Vec<(String, Installation)>,
-    /// Which unit was enrolled there (14), by record path.
     pub enrollments: Vec<(String, Enrollment)>,
-    /// The power part it is (12) and its limits in words, unknown ones said as unknown.
     pub power: Option<(String, Vec<String>)>,
-    /// It as a replaceable part: host, storage, display, sensor head, adapter or controller.
     pub part: Option<Part>,
-    /// What does not fit together: a power part the record does not state, firmware with no
-    /// bound device.
     pub findings: Vec<String>,
 }
 
 impl Module {
-    /// The module in one line.
     pub fn line(&self) -> String {
         let mut parts = vec![self.placement.clone()];
         parts.push(self.part.as_ref().map_or_else(
@@ -583,14 +494,12 @@ fn kind(k: bench_devices::Kind) -> &'static str {
     }
 }
 
-/// The assembly's modules, by placement.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Inventory {
     pub modules: Vec<Module>,
 }
 
 impl Inventory {
-    /// The inventory entry of the module at `placement`.
     pub fn module(&self, placement: &str) -> Option<&Module> {
         self.modules.iter().find(|m| m.placement == placement)
     }
@@ -603,8 +512,6 @@ fn figure(f: &Option<Figure>, what: &str, unit: &str) -> String {
     )
 }
 
-/// The limits 12 states for `part`, in words, each unknown one said as unknown; `None` when the
-/// power record does not state the part.
 fn limits(power: &PowerRecord, part: &str) -> Option<Vec<String>> {
     if let Some(l) = power.load_of(part) {
         return Some(vec![
@@ -636,8 +543,6 @@ fn limits(power: &PowerRecord, part: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// Every module of `session`'s assembly, each placement joined across the devices bound in 03,
-/// the identities installed in 14 and the power limits of 12.
 pub fn inventory(session: &Session, system: &SystemRecord) -> Result<Inventory, Error> {
     let devices = match session.bytes_of(bench_devices::PATH) {
         Some(bytes) => bench_devices::read(bench_devices::PATH, bytes)?,
@@ -735,7 +640,6 @@ pub fn inventory(session: &Session, system: &SystemRecord) -> Result<Inventory, 
     Ok(Inventory { modules })
 }
 
-/// The `Current host` line: the stated host beside the computer running Lince now.
 pub fn host_line(system: &SystemRecord) -> String {
     let (arch, os) = (std::env::consts::ARCH, std::env::consts::OS);
     match &system.host {
@@ -750,7 +654,6 @@ pub fn host_line(system: &SystemRecord) -> String {
     }
 }
 
-/// The `Service assignments` line.
 pub fn services_line(system: &SystemRecord) -> String {
     if system.services.is_empty() {
         return "no service assigned".to_owned();
@@ -770,8 +673,6 @@ pub fn services_line(system: &SystemRecord) -> String {
         .join(" · ")
 }
 
-/// The `Proposed replacement` line: who goes out, who comes in, and whether the incoming
-/// profile observes what the placement expects.
 pub fn exchange_line(system: &SystemRecord, inventory: &Inventory) -> String {
     let Some(x) = &system.exchange else {
         return "no exchange planned".to_owned();
@@ -806,10 +707,6 @@ pub fn exchange_line(system: &SystemRecord, inventory: &Inventory) -> String {
     )
 }
 
-/// What stops working while the module at `placement` is offline: its own observations, every
-/// module the power network feeds through it, and every service that runs on or needs any of
-/// them. `account` is 12's account of the bench, or why there is none: then the power
-/// consequences are said as unknown.
 pub fn offline(
     system: &SystemRecord,
     inventory: &Inventory,
@@ -867,7 +764,6 @@ pub fn offline(
     Ok(lost)
 }
 
-/// The family `assembly/system.json` belongs to, written whole through `Edit::Source`.
 pub static SYSTEM: Family = Family {
     id: "system",
     directory: "assembly/",
@@ -884,7 +780,6 @@ pub static SYSTEM: Family = Family {
     ],
 };
 
-/// The source handler of [`SYSTEM`].
 pub struct SystemSource;
 
 impl SourceHandler for SystemSource {

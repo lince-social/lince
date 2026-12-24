@@ -1,6 +1,3 @@
-//! Faces: a Fiote's chosen picture kept in this Cell's Fiote folder, a person's published
-//! avatar this Cell holds, and the local person's own id.
-
 use super::threads::{add_fiote, always, list, person, row, settle};
 use super::*;
 use fiote::config::{ParticipantKind, ThreadQuery};

@@ -1,5 +1,3 @@
-//! The site preview is a bounded, local rendering of a complete authorized
-//! selection. It carries no document handle and cannot be used for adoption.
 use super::{MINT, SIZE, Scene, cube};
 use lince_journal::model::query::{ProjectionIdentity, Server};
 use lince_laboratory::geist::{Digest, site::{context::SceneCapture, survey::to_site}};

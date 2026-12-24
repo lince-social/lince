@@ -12,11 +12,6 @@ use serde_json::Value;
 use sqlx::{Row, SqlitePool, query, query_as, query_scalar, sqlite::SqliteRow};
 use std::collections::HashSet;
 
-/// Creates a decision Record and saves its subject, kind, and options.
-///
-/// # Errors
-///
-/// Returns an error if the Record or decision details cannot be stored.
 pub async fn create_decision(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -45,11 +40,6 @@ pub async fn create_decision(
     Ok(rec.uid)
 }
 
-/// Creates a decision and saves its expiry timestamp.
-///
-/// # Errors
-///
-/// Returns an error if creation or the expiry update fails.
 pub async fn create_decision_expiring(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -67,11 +57,6 @@ pub async fn create_decision_expiring(
     Ok(uid)
 }
 
-/// Reads open decision UIDs whose expiry precedes the supplied time.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn expired_open_decisions(
     pool: &SqlitePool,
     now_rfc3339: &str,
@@ -86,11 +71,6 @@ pub async fn expired_open_decisions(
     .await
 }
 
-/// Collects subject UID and kind pairs from open decisions.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn open_decision_subjects(
     pool: &SqlitePool,
 ) -> Result<HashSet<(String, String)>, StoreError> {
@@ -103,11 +83,6 @@ pub async fn open_decision_subjects(
     Ok(rows.into_iter().collect())
 }
 
-/// Reads each open decision’s Record UID, kind, and question.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn open_decisions(
     pool: &SqlitePool,
 ) -> Result<Vec<(String, String, String)>, StoreError> {
@@ -119,30 +94,17 @@ pub async fn open_decisions(
     .await
 }
 
-/// Stored decision details and its current state.
 #[derive(Debug, Clone)]
 pub struct DecisionRow {
-    /// Decision Record UID.
     pub record_uid: String,
-    /// Subject Record UID.
     pub subject_uid: String,
-    /// Decision type.
     pub kind: String,
-    /// Question from the Record title.
     pub question: String,
-    /// Decoded options.
     pub options: Value,
-    /// Whether the Record quantity is nonzero.
     pub open: bool,
-    /// Retained answer, if present.
     pub answer: Option<String>,
 }
 
-/// Lists decodable decisions in Record creation order.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn list_decisions(pool: &SqlitePool) -> Result<Vec<DecisionRow>, StoreError> {
     Ok(query(
         "SELECT d.record_uid, d.subject_uid, d.kind, d.options, d.answer, r.head, r.quantity_mantissa
@@ -171,26 +133,15 @@ fn decision_options(row: &SqliteRow) -> Option<Value> {
     serde_json::from_str(raw).ok()
 }
 
-/// Details of one open decision.
 #[derive(Debug)]
 pub struct OpenDecision {
-    /// Decision Record UID.
     pub record_uid: String,
-    /// Subject Record UID.
     pub subject_uid: String,
-    /// Decision type.
     pub kind: String,
-    /// Question from the Record title.
     pub question: String,
-    /// Decoded options.
     pub options: Value,
 }
 
-/// Lists decodable open decisions in Record creation order.
-///
-/// # Errors
-///
-/// Returns an error if the read fails.
 pub async fn open_decision_rows(pool: &SqlitePool) -> Result<Vec<OpenDecision>, StoreError> {
     let _read = Span::new("store-open-decision-presentation-await");
     let rows = query(
@@ -217,11 +168,6 @@ pub async fn open_decision_rows(pool: &SqlitePool) -> Result<Vec<OpenDecision>, 
     Ok(output)
 }
 
-/// Saves a decision answer and sets the decision timestamp.
-///
-/// # Errors
-///
-/// Returns an error if the update fails.
 pub async fn answer_decision(
     pool: &SqlitePool,
     record_uid: &str,

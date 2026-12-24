@@ -727,8 +727,6 @@ fn site_failures_identify_the_limiting_resource_and_do_not_certify_partial_searc
     assert_eq!(plan.haul_kg_m, 0.);
 }
 
-/// Timings are deliberately emitted separately from replay data. The local byte
-/// tokenizer is one byte per token. A provider must meter its final wire encoding.
 #[test]
 #[ignore = "opt-in regional profile including the million-placement case"]
 fn measure_context_cold_warm_and_one_visible_delta() {

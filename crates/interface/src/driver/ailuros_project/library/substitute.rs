@@ -1,5 +1,3 @@
-//! Compare and approve one set of exact substitutions. The original
-//! component records and installed/released configurations are immutable.
 use super::super::{apply_edit, studies};
 use super::ratings::{self, Snapshot};
 use super::*;
@@ -34,8 +32,6 @@ struct Decision {
     selection: Vec<String>,
     review: Assessment,
     impact: Vec<String>,
-    /// Pin all bytes on which the decision was based, including the physical
-    /// configuration at the time of the design change.
     revision: String,
     previous: BTreeMap<String, String>,
     reviewed: Vec<String>,

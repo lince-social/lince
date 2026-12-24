@@ -1,20 +1,14 @@
-//! Length-prefixed frames over the socket pair: a little-endian `u32` length, then the message in
-//! `postcard`. A frame is at most [`MAX_FRAME`] bytes: inputs never travel in frames, only their
-//! descriptors' numbers.
-
 use std::io::{self, Read, Write};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-/// The longest message a frame carries.
 pub const MAX_FRAME: usize = 1 << 20;
 
 fn invalid(why: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.to_string())
 }
 
-/// Writes `value` as one frame; returns the bytes written.
 pub fn write<T: Serialize>(mut to: impl Write, value: &T) -> io::Result<u64> {
     let body = postcard::to_allocvec(value).map_err(invalid)?;
     if body.len() > MAX_FRAME {
@@ -29,7 +23,6 @@ pub fn write<T: Serialize>(mut to: impl Write, value: &T) -> io::Result<u64> {
     Ok(framed.len() as u64)
 }
 
-/// Reads one frame; returns the message and the bytes read.
 pub fn read<T: DeserializeOwned>(mut from: impl Read) -> io::Result<(T, u64)> {
     let mut head = [0u8; 4];
     from.read_exact(&mut head)?;

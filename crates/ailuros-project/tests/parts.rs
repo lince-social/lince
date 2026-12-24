@@ -1,11 +1,3 @@
-//! Kept supplier parts (`crate::parts`, 09): a part taken from the catalogue is kept in the
-//! project as its pinned closure, its fork state and its 3D and SPICE files, each created through
-//! `Edit::Source`, validated, undone, saved and reopened.
-//!
-//! The part is the parts fixture's red LED (`Diodes`/`LED-RED-0603`), fetched from a catalogue
-//! built in a scratch directory. The attached files are the fixture's own files, read from
-//! `fixture::FILES` (`crates/ecad/tests/support/parts.rs`), not from the closure under test.
-
 #[path = "../../ecad/tests/support/parts.rs"]
 mod fixture;
 
@@ -19,7 +11,6 @@ use tempfile::tempdir;
 
 const FOLDER: &str = "electronics/parts/Diodes/LED-RED-0603/";
 
-/// The fixture's red LED, fetched and packed as a kept closure.
 fn kept_led() -> Package {
     let dir = tempdir().expect("a scratch directory");
     let runtime = tokio::runtime::Runtime::new().expect("a runtime for the catalogue");
@@ -41,7 +32,6 @@ fn kept_led() -> Package {
     })
 }
 
-/// One of the parts fixture's own files, by its path under the fixture.
 fn fixture_file(path: &str) -> Vec<u8> {
     fixture::FILES
         .iter()
@@ -62,7 +52,6 @@ fn apply(session: &mut Session, edit: Edit) {
     session.apply(preview).expect("it applies");
 }
 
-/// Why the session refuses `edit`, whichever error names it.
 fn refusal(session: &Session, edit: Edit) -> String {
     match session.preview(&edit) {
         Err(why) => why.to_string(),
@@ -162,7 +151,6 @@ fn a_kept_part_is_created_validated_undone_saved_and_reopened() {
     );
 }
 
-/// 09 line 45: each change of a kept part asks only for what it reaches.
 #[test]
 fn each_change_of_a_kept_part_asks_only_for_its_own_checks() {
     use lince_ailuros_project::parts::{Consequence, consequences};
@@ -192,9 +180,6 @@ fn each_change_of_a_kept_part_asks_only_for_its_own_checks() {
     assert_eq!(consequences(&base, &dropped)[0].0, Consequence::Predictions);
 }
 
-/// Openness line 87: a kept supplier part is named as purchased however editable the board, and
-/// as opaque when its pinned closure packs no simulation model; substituting the closure is
-/// checked again on the next reading.
 #[test]
 fn a_kept_part_is_named_purchased_and_opaque_without_its_model() {
     let package = kept_led();

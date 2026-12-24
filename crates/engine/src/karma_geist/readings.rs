@@ -1,5 +1,3 @@
-//! A fresh operand suspends the occurrence. It cannot publish a Signal,
-//! dispatch an action or return the previous successful sample.
 use super::{Engine,EngineError,Invocation,Origin,Producer,Reply,invalid};
 use crate::{commands::{QUERY_CONTEXT,QueryContext},karma_history::{CAPTURE,Reading}};
 use nucleus::DecimalValue;

@@ -1,6 +1,3 @@
-//! Optional Co-Simulation comparison inside the coupled experiment.
-//! Inspecting a model, keeping its port map, and executing it are three
-//! separate actions. Authorization is never inferred from a project file.
 mod feedback;
 mod inspect;
 mod plot;

@@ -5,8 +5,6 @@ use std::path::Path;
 use image::RgbImage;
 use tract_onnx::prelude::*;
 
-/// Workspace input from hands, admitted only by a current registration and grant, with the
-/// local stop that does not depend on the projected view (Ailuros 16).
 pub mod registration;
 
 pub type Point = [f32; 2];
@@ -169,8 +167,6 @@ impl HandTracker {
         self.scored_hands(image).map(|(hands, _)| hands)
     }
 
-    /// The lowest landmark model confidence among the returned hands.
-    /// Keep the value from this inference for calibrated surface input.
     pub fn scored_hands(&self, image: &RgbImage) -> Result<(Vec<HandObservation>, f32), String> {
         if image.width() == 0 || image.height() == 0 {
             return Err("Empty camera frame".into());

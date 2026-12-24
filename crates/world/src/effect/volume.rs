@@ -1,41 +1,13 @@
-//! The volume mode's tile program (`04c` C8 "Volume", first form; the Stage's DR-93).
-//!
-//! A volume effect's `shade(p: vec3<f32>, t: f32) -> vec4<f32>` gives the colour (rgb, 0–1) and
-//! the density (a, per unit of length, 0–[`DENSITY_MAX`]) at a point of the volume: the unit cube
-//! centred on the origin, −0.5 to 0.5 on each axis. The march is the engine's: for each pixel of
-//! the effect's image a ray from a fixed camera in front of the cube, turned a little so the cube
-//! shows three faces, is cut to the cube and sampled at `steps` points (16, 32 or 64), front to
-//! back; each sample hides what lies behind it by `1 − exp(−density × step length)`. The user's
-//! function is called once a step and passes the same check as any effect (no loop of its own, the
-//! expression bound), so a pixel costs at most `steps × ops_bound` — the bound `TileCost::per_px`
-//! already multiplies by [`EffectMode::steps`].
-//!
-//! **This is the flat form of the mode:** the volume is drawn as a picture of the cube into the
-//! effect's image, shown where a flat effect's is. Marching it for a spatial view's camera against
-//! the world layer's depth (C8's second attachment and the scene's occlusion) is not built.
-//!
-//! **Never compiled, run or validated** (28 November, code only). The Stage calls [`program`] only
-//! behind its gate of unvalidated GPU paths (`lince_wire::unvalidated`, path `volume-effect`):
-//! validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use.
-//! [`super::program`] still refuses a volume, so nothing reaches this file by the old way.
-
 use super::{Diagnostic, EffectMode, Program, check};
 
-/// The steps a volume may be marched in (the product's Low, Medium and High quality).
 pub const STEPS: [u32; 3] = [16, 32, 64];
-/// The largest density a sample counts with, per unit of length.
 pub const DENSITY_MAX: f32 = 64.0;
-/// Expressions the march itself evaluates per step, added to the program's bound.
 pub const MARCH_OPS: u32 = 48;
 
-/// `steps` brought to one of [`STEPS`]: the nearest not below it, 64 past the last.
 pub fn steps_of(steps: u32) -> u32 {
     STEPS.into_iter().find(|s| *s >= steps).unwrap_or(64)
 }
 
-/// The engine's part of a volume program marched in `steps`, after the user's functions: the same
-/// full-image triangle and 16 bytes of immediates as a flat tile ([`super::TILE_WGSL`]), and a
-/// fragment entry that marches the cube. Its names start with `lince_`/`Lince`.
 pub fn tile_wgsl(steps: u32) -> String {
     let steps = steps_of(steps);
     format!(
@@ -104,10 +76,6 @@ fn lince_fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {{
     )
 }
 
-/// The program the engine runs for a volume effect's `source`, marched in `steps`: the user's
-/// functions, checked for the volume mode ([`check`]), then the engine's march ([`tile_wgsl`]),
-/// validated whole with immediates. Diagnostics as [`super::program`]'s; the user's lines keep
-/// their numbers. Its bound counts the march's own expressions with the user's, per step.
 pub fn program(source: &str, steps: u32) -> Result<Program, Vec<Diagnostic>> {
     let steps = steps_of(steps);
     let checked = check(source, EffectMode::Volume { steps })?;

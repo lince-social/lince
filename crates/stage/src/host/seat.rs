@@ -1,18 +1,3 @@
-//! The nested host's seat: a `wl_seat` of its own on an event queue of the toolkit's connection
-//! (design: `02e` §10.1–10.2; the ordinary-window host of `02` §4).
-//!
-//! The parent compositor sends this client's keyboard what a compositor's own keyboard would
-//! give the Stage on the displays: the keymap as XKB text, keys by evdev code, the modifier state
-//! after each key and at enter, the repeat settings. The Stage interprets keys with its own xkb
-//! state (`input::keyboard`), so native content, programs and bindings read one keymap: the
-//! parent's. The pointer gives exact scroll frames (source, logical delta, `value120` steps,
-//! stops, the relative direction), which the toolkit would reduce to lines or pixels.
-//!
-//! The Stage's thread is the one reader of the connection (render's DR-59, under main's one-off;
-//! before, the seat's queue had a reader thread of its own, D-24): the nested host reads the
-//! socket while the Stage is blocked, and dispatches this queue with [`SeatReader::dispatch`];
-//! `NestedHost::poll` turns what it gives into `HostEvent`s.
-
 mod clipboard;
 
 use crate::stage::input::{AxisFrame, AxisSource, PointerCtl, TouchPhase};
@@ -33,39 +18,30 @@ use wayland_protocols::wp::relative_pointer::zv1::client::{
     zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1,
 };
 
-/// Highest `wl_seat` version the reader understands (9: `axis_relative_direction`).
 const SEAT_VERSION: u32 = 9;
 
-/// What the seat reported, in the order the parent compositor sent it.
 #[derive(Debug)]
 pub enum SeatEvent {
-    /// The keymap as XKB text (v1).
     Keymap(String),
     Key {
         code: u32,
         pressed: bool,
         t: Ns,
     },
-    /// `[depressed, latched, locked, group]`.
     Modifiers {
         masks: [u32; 4],
     },
-    /// Repeats per second (0: off) and delay in ms.
     Repeat {
         rate_hz: u32,
         delay_ms: u32,
     },
-    /// The keyboard left this client's windows: held keys count as released.
     KeyboardLeft,
-    /// The pointer on output `output` at a surface-local point (logical px).
     Pointer {
         output: usize,
         pos: [f64; 2],
         kind: PointerCtl,
         t: Ns,
     },
-    /// A touch point on output `output` at a surface-local point (logical px; an `Up` at where the
-    /// point was last; a `Cancel` takes every point).
     Touch {
         output: usize,
         id: u32,
@@ -73,11 +49,9 @@ pub enum SeatEvent {
         pos: [f64; 2],
         t: Ns,
     },
-    /// The end of one set of touch events (`wl_touch.frame`).
     TouchFrame,
 }
 
-/// A scroll frame being gathered until `wl_pointer.frame`.
 #[derive(Clone, Copy, Debug, Default)]
 struct AxisAcc {
     frame: AxisFrame,
@@ -85,9 +59,6 @@ struct AxisAcc {
     any: bool,
 }
 
-/// What the Stage's thread needs to constrain the parent's pointer: the seat's pointer, the
-/// constraints global and the compositor (for a confinement's region), as the reader thread last
-/// saw them.
 #[derive(Debug, Default)]
 struct LockParts {
     pointer: Option<wl_pointer::WlPointer>,
@@ -95,20 +66,15 @@ struct LockParts {
     compositor: Option<wl_compositor::WlCompositor>,
 }
 
-/// What this host asks of its parent's pointer while a program inside constrains its own
-/// (DS-39, DS-40).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ParentConstraint {
     Lock,
-    /// Rectangles x, y, w, h in the window's surface-local logical px.
     Confine(Vec<[i32; 4]>),
 }
 
-/// The constraint this host holds on its parent's pointer.
 #[derive(Debug)]
 enum Held {
     Locked(zwp_locked_pointer_v1::ZwpLockedPointerV1),
-    /// On the surface with this id.
     Confined(zwp_confined_pointer_v1::ZwpConfinedPointerV1, ObjectId),
 }
 
@@ -117,17 +83,12 @@ struct SeatState {
     seat: Option<wl_seat::WlSeat>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
-    /// The parent's touch, when it has one (DS-53).
     touch: Option<wl_touch::WlTouch>,
-    /// Touch points down: id, the output they went down on and where they were last.
     touches: Vec<(i32, usize, [f64; 2])>,
-    /// The parent's relative pointer (`zwp_relative_pointer_v1`, DS-39), when it offers one.
     relative_manager: Option<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1>,
     relative: Option<zwp_relative_pointer_v1::ZwpRelativePointerV1>,
     lock_parts: Arc<Mutex<LockParts>>,
-    /// The `wl_surface` of each output's window (its libwayland proxy address), by output.
     surfaces: Vec<usize>,
-    /// The output under the pointer, and the pointer's last surface-local position.
     pointer_at: Option<(usize, [f64; 2])>,
     axis: AxisAcc,
     out: Vec<SeatEvent>,
@@ -142,7 +103,6 @@ impl SeatState {
         self.surfaces.iter().position(|&s| s == ptr)
     }
 
-    /// The gathered scroll frame, if any axis event arrived since the last one.
     fn flush_axis(&mut self) {
         if !self.axis.any {
             return;
@@ -159,8 +119,6 @@ impl SeatState {
     }
 }
 
-/// The parent compositor's time of an event (ms on its clock, `CLOCK_MONOTONIC` in practice) on
-/// the Stage's clock: the same instant when the clocks agree, else now.
 pub fn wl_time_ns(ms: u32) -> Ns {
     let now = now_ns();
     let age = ((now / 1_000_000) as u32).wrapping_sub(ms);
@@ -171,7 +129,6 @@ pub fn wl_time_ns(ms: u32) -> Ns {
     }
 }
 
-/// Reads the keymap the parent compositor shared (a memory file of `size` bytes).
 fn read_keymap(fd: OwnedFd, size: u32) -> Option<String> {
     use std::os::unix::fs::FileExt;
     let file = std::fs::File::from(fd);
@@ -608,9 +565,6 @@ impl Dispatch<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1, ()> 
 }
 
 impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for SeatState {
-    /// Relative motion, accelerated and not, in the parent's logical px, with its µs time: what a
-    /// game's mouse look reads (DS-39). The absolute motion comes on its own (`wl_pointer.motion`),
-    /// unless the parent's pointer is locked, when only this comes.
     fn event(
         state: &mut Self,
         _: &zwp_relative_pointer_v1::ZwpRelativePointerV1,
@@ -705,8 +659,6 @@ impl Dispatch<wl_region::WlRegion, ()> for SeatState {
     }
 }
 
-/// The parent compositor's µs time of a relative motion on the Stage's clock: the same instant
-/// when the clocks agree (within 10 s), else now.
 pub fn wl_time_us_ns(us: u64) -> Ns {
     let now = now_ns();
     let t = us.saturating_mul(1_000);
@@ -717,14 +669,12 @@ pub fn wl_time_us_ns(us: u64) -> Ns {
     }
 }
 
-/// The seat reader: its queue and state, on the Stage's thread.
 pub struct SeatReader {
     conn: Connection,
     qh: QueueHandle<SeatState>,
     queue: EventQueue<SeatState>,
     state: SeatState,
     lock_parts: Arc<Mutex<LockParts>>,
-    /// The constraint this host holds on the parent's pointer, while a program inside holds one.
     held: Mutex<Option<Held>>,
 }
 
@@ -737,9 +687,6 @@ impl std::fmt::Debug for SeatReader {
 }
 
 impl SeatReader {
-    /// Binds the seat on a queue of `conn`. `surfaces` are the windows' `wl_surface` proxy
-    /// addresses, by output. The first keymap and repeat settings are read before this returns
-    /// (round trips, start-up only), into `out`.
     pub fn start(
         conn: Connection,
         surfaces: Vec<usize>,
@@ -783,8 +730,6 @@ impl SeatReader {
         })
     }
 
-    /// Dispatches what was read for the seat's queue (by the Stage's read, or any other reader of
-    /// the connection) into `out`, in order. Never reads the socket. Returns how many events.
     pub fn dispatch(&mut self, out: &mut Vec<SeatEvent>) -> usize {
         let _ = self.queue.dispatch_pending(&mut self.state);
         let n = self.state.out.len() + self.state.clipboard.queued();
@@ -792,12 +737,6 @@ impl SeatReader {
         n
     }
 
-    /// Constrains the parent compositor's pointer on `surface` as a program inside constrains its
-    /// own — locked, so only relative motion comes and the parent's cursor stays, or confined to
-    /// rectangles of the window — or lets it go (`None`). A confinement on the same surface takes
-    /// its new rectangles in place (`set_region`, applied with the window's next commit, which
-    /// shows the frame that moved them). Nothing without the parent's
-    /// `zwp_pointer_constraints_v1`.
     pub fn constrain(&self, constraint: Option<(&wl_surface::WlSurface, ParentConstraint)>) {
         let (Ok(mut held), Ok(parts)) = (self.held.lock(), self.lock_parts.lock()) else {
             return;
@@ -874,10 +813,6 @@ mod tests {
         assert_eq!(read_keymap(fd, 16).as_deref(), Some("xkb_keymap { };"));
     }
 
-    /// Against the running compositor, when there is one: the seat binds, and the keymap and
-    /// repeat settings it gives every client compile in the Stage's keyboard. (A separate client
-    /// never has keyboard focus, so no key arrives here; the nested host's reader shares the
-    /// window's connection for that.)
     #[test]
     fn the_running_compositors_keymap_arrives_and_compiles() {
         let Ok(conn) = Connection::connect_to_env() else {

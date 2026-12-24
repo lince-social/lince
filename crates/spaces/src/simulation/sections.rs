@@ -30,20 +30,14 @@ pub(super) fn entry<'a>(v: &'a mut Value, key: &str) -> Result<&'a mut Vec<Value
         .ok_or_else(|| format!("Scenario has no {key} list"))
 }
 
-/// The quantity basis a new check starts with, and the name a new quantity check takes.
 const STORED: &str = "stored";
 const DEFAULT_NAME: &str = "Quantity limit";
-/// The form's captions (12 px) and editors (150 wide), as the old.
 const FORM_CAPTION: f32 = 12.;
 const FORM_WIDTH: f32 = 150.;
-/// The comparisons in the old order of "Compare: …".
 const COMPARISONS: [&str; 5] = ["less", "at_most", "equal", "at_least", "greater"];
-/// The limits' captions (13 px) and editors (200 wide), as the old.
 const LIMIT_CAPTION: f32 = 13.;
 const LIMIT_WIDTH: f32 = 200.;
 
-/// A name as the old buttons wrote the choice (Rust's names of the variants: `at_least` →
-/// `AtLeast`, `every-change` → `EveryChange`).
 fn variant(name: &str) -> String {
     name.split(['_', '-'])
         .map(|w| {
@@ -54,8 +48,6 @@ fn variant(name: &str) -> String {
         })
         .collect()
 }
-/// An evaluation as the old interface printed it: `End`, `At { at_ms: … }`, `EveryChange`,
-/// `EveryEvents { every: … }`, `EveryDuration { millis: … }`.
 fn debug_evaluation(e: &Value) -> String {
     let kind = e["kind"].as_str().unwrap_or("default");
     match kind {
@@ -65,8 +57,6 @@ fn debug_evaluation(e: &Value) -> String {
         _ => variant(kind),
     }
 }
-/// When check `check` is evaluated, as the old row said it (`CheckDefinition::evaluation`: the
-/// default is the predicate's own time — its `at_ms`, a quantity check's end, else every change).
 fn evaluation_label(check: &Value) -> String {
     let e = &check["options"]["evaluation"];
     if e["kind"].as_str().is_some_and(|k| k != "default") {
@@ -81,7 +71,6 @@ fn evaluation_label(check: &Value) -> String {
         _ => json!({"kind":"every-change"}),
     })
 }
-/// The interval field's text for evaluation `e` (the old form's).
 fn interval_of(e: &Value) -> String {
     ["at_ms", "every", "millis"]
         .iter()
@@ -89,7 +78,6 @@ fn interval_of(e: &Value) -> String {
         .map(|v| v.to_string())
         .unwrap_or_else(|| "1".into())
 }
-/// The first `prefix-N` no check of scenario `s` has (the old ids).
 fn free_id(s: &Value, prefix: &str) -> String {
     let taken = |id: &str| {
         s["checks"]
@@ -102,8 +90,6 @@ fn free_id(s: &Value, prefix: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The old checks form (`checks_ui::Form`): the check it edits (none: a new one), its fields as
-/// typed, and its three choices.
 #[derive(Clone)]
 pub(super) struct CheckForm {
     pub selected: Option<usize>,
@@ -138,7 +124,6 @@ impl Default for CheckForm {
     }
 }
 impl CheckForm {
-    /// The form takes check `check`, the `index`th (the old `Select`).
     fn take(&mut self, index: usize, check: &Value) {
         let o = &check["options"];
         let p = &check["predicate"];
@@ -189,8 +174,6 @@ impl CheckForm {
             _ => {}
         }
     }
-    /// The check the form describes, in scenario `s` (the old `definition`): a check it edits
-    /// keeps its id, whether it is on, and a predicate that is no quantity's.
     fn definition(&self, s: &Value, types: &super::Types) -> Result<Value, String> {
         let mut evaluation = self.evaluation.clone();
         match evaluation["kind"].as_str().unwrap_or("") {
@@ -230,8 +213,6 @@ impl CheckForm {
     }
 }
 impl Castle {
-    /// One of the setup's sections, in its own place, always shown and kept current with the
-    /// draft: 1 checks, 2 Record changes, 3 limits, 4 transfer assumptions, 5 sharing.
     pub(super) fn section(self: &Rc<Self>, w: &mut World, parent: NodeIdx, which: u8) {
         let gap = if which == 2 { 6. } else { 4. };
         let place = w.node(
@@ -287,9 +268,6 @@ impl Castle {
             });
         });
     }
-    /// The old limits (`limits_ui::render`): one row of "Rule evaluations" and "Real running
-    /// milliseconds (empty = no time limit)", 13 px captions beside 200 wide editors, and "Set
-    /// limits"; the 13 px note under it. The other limits stay as the scenario has them.
     fn limits_form(self: &Rc<Self>, w: &mut World, parent: NodeIdx, s: &Value) {
         let line = Castle::row(w, parent);
         let kept = Rc::new(std::cell::RefCell::new([String::new(), String::new()]));
@@ -337,10 +315,6 @@ impl Castle {
             "Limits also stop feedback inside a Rule chain. A limit reports the covered time; it does not prove a cycle. Paused time is excluded.",
         );
     }
-    /// The old checks section (`checks_ui::render`): its 16 px title; a row of the quantity basis,
-    /// what a failure does, "New quantity check" and the four built-in checks; one row per check
-    /// (Enabled / Disabled, its name and evaluation — pressed, the form takes it — and Remove);
-    /// the form's three rows of captioned 150 wide editors; its choices and actions; the note.
     fn checks(self: &Rc<Self>, w: &mut World, parent: NodeIdx, s: &Value) {
         look::label(w, parent, look::LEAD, look::INK, "Checks · optional and private");
         let ctl = Castle::row(w, parent);
@@ -601,7 +575,6 @@ impl Castle {
             "Every change checks committed states. Event and time intervals are sampled. Times use UTC dates, timestamps or milliseconds.",
         );
     }
-    /// The checks form's choices changed: its section is built again.
     fn form_changed(&self, w: &mut World) {
         let next = w.peek(self.form_rev).unwrap_or_default().wrapping_add(1);
         w.set(self.form_rev, next);

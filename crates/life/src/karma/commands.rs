@@ -1,12 +1,3 @@
-//! Commands and their numeric samples (K98–K107): saved commands — a fixed shell script, or an
-//! executable with literal arguments — that a rule reads (`query_command(@source)`,
-//! `signal(@source)`) or runs as a consequence (`@target: run(@source)`).
-//!
-//! The commands and their last runs are a live list ([`COMMANDS`], K99 changed): read while the
-//! panel is open. Saving and running are changes answered by their own receipts (K105–K106
-//! changed); a run's outcome arrives in its row. "Refresh results" stays, for a Cell that does not
-//! say when a run ended.
-
 use super::{Kept as Castle, Panels, plain, say};
 use crate::actions::LifeAction;
 use crate::form::{self, Texts};
@@ -21,22 +12,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The live list of saved commands: one row per command, with `slug`, `head` and `life_data`:
-/// `{"uid", "revision", "shell": bool, "script" or "program", "arguments": [text], "host": text
-/// or null, "unlimited": bool, "sample": text or null, "history": [{"at", "status", "text" (its
-/// error, value or output), "stderr"}]}`, newest run first.
 pub const COMMANDS: &str = "karma.commands";
-/// Saves a command, sent on the command it edits (none: a new one): `{"revision": n or null,
-/// "slug", "head", "shell": bool, "script" (the script, or the executable), "arguments" (JSON text
-/// of a list of strings), "host", "unlimited": bool}` (K103).
 pub const SAVE: &str = "karma.save-command";
-/// Runs the command it is sent on: `{"numeric": bool}` (a numeric test for a limited command, K104).
 pub const RUN: &str = "karma.run-command";
 
 const NOTE: &str = "query_command(@source) runs a fresh numeric query. signal(@source) reads its saved successful sample. @target: run(@source) runs a saved command as a consequence.";
 const MODES: [&str; 2] = ["Fixed shell script", "Executable and arguments"];
 const LIMITS: [&str; 2] = ["Time limit: 30 seconds", "Time limit: none"];
-/// The runs shown per command (K100).
 const RUNS_SHOWN: usize = 5;
 const SLUG: usize = 0;
 const NAME: usize = 1;
@@ -48,12 +30,9 @@ pub(super) struct Kept {
     pub(super) open: Signal<bool>,
     sub: SubId,
     editing: Signal<bool>,
-    /// The command the editor edits and the revision it started from; none: a new command.
     target: Cell<Option<(RecordId, i64)>>,
     texts: Rc<Texts>,
-    /// 0: a shell script; 1: an executable with arguments.
     mode: Signal<usize>,
-    /// 0: limited to 30 seconds; 1: no limit.
     limit: Signal<usize>,
 }
 
@@ -70,7 +49,6 @@ impl Kept {
         }
     }
 
-    /// Opens the editor on a new command (K101).
     fn new_command(&self, w: &mut World) {
         self.target.set(None);
         self.texts.set_all(w, &["", "", "", "[]", ""]);
@@ -79,7 +57,6 @@ impl Kept {
         w.set(self.editing, true);
     }
 
-    /// Fills the editor from a command (K102).
     fn edit(&self, w: &mut World, r: &form::Row) {
         let shell = form::jbool(&r.data, "shell");
         let arguments = r
@@ -104,7 +81,6 @@ impl Kept {
     }
 }
 
-/// Keep historical readings distinct from the latest numeric attempt.
 pub fn command_line(r: &form::Row) -> String {
     let name = if r.slug.is_empty() {
         form::jstr(&r.data, "uid")
@@ -128,7 +104,6 @@ pub fn command_line(r: &form::Row) -> String {
     }
 }
 
-/// A run's line (K100): "{at} · {status} · {error, value or output}" with " · {stderr}".
 pub fn run_line(run: &J) -> String {
     let stderr = form::jstr(run, "stderr");
     format!(
@@ -144,7 +119,6 @@ pub fn run_line(run: &J) -> String {
     )
 }
 
-/// Sends a command's change: its refusal shows in the status, its acceptance says so (K105 changed).
 fn send(w: &mut World, k: &Rc<Castle>, record: Option<RecordId>, action: LifeAction, close: bool) {
     let id = w.action(record, &action.json());
     let k = k.clone();
@@ -172,7 +146,6 @@ fn send(w: &mut World, k: &Rc<Castle>, record: Option<RecordId>, action: LifeAct
     });
 }
 
-/// The panel (K98), built while it is open.
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let k = cx.k.clone();
     let (sub, item) = (k.commands.sub, cx.item);
@@ -234,7 +207,6 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     });
 }
 
-/// One command with its last runs (K100).
 fn command(w: &mut World, list: NodeIdx, k: &Rc<Castle>, r: &form::Row) {
     let col = look::column(w, list, 2.0);
     w.semantics(
@@ -283,7 +255,6 @@ fn command(w: &mut World, list: NodeIdx, k: &Rc<Castle>, r: &form::Row) {
     }
 }
 
-/// The editor (K101): the mode, the fields, the time limit, "Save command" and "Close editor".
 fn editor(w: &mut World, parent: NodeIdx, k: &Rc<Castle>) {
     let c = &k.commands;
     let col = form::section(w, parent, "Command editor");

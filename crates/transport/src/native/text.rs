@@ -1,5 +1,3 @@
-//! Builds collaborative text replacements against the snapshot read in this turn.
-
 use std::ops::Range;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};

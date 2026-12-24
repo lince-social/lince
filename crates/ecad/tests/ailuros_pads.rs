@@ -1,4 +1,3 @@
-//! Ailuros 09: typed pad geometry, explicit terminal associations and the schema-2 migration.
 use lince_ecad::{
     library::{Manifest, Mapping, import, unmapped},
     prototype::divider_board,
@@ -6,13 +5,10 @@ use lince_ecad::{
     *,
 };
 
-/// The Record's `Ailuros.pretty/J1_Test.kicad_mod`: pad 1 is a square, pads 2 and 3 are round,
-/// all three are plated through holes on `*.Cu` and `*.Mask`.
 const J1_FOOTPRINT: &str = include_str!("fixtures/J1_Test.kicad_mod");
 
 const J1_SYMBOL: &str = include_str!("fixtures/J1_Test.kicad_sym");
 
-/// `Ailuros:R_Test`: two square 1.2 mm surface pads on a 2.54 mm pitch, anchored at pad 1.
 const R_FOOTPRINT: &str = r#"(footprint "R_Test"
   (version 20260206)
   (generator "lince")
@@ -43,10 +39,6 @@ fn manifest(symbol: &str, footprint: &str, pads: &[(Id, &str, &str)]) -> Manifes
     }
 }
 
-/// The Record's J1 through the bounded reader: its square first pad and two round pads as typed
-/// lands, drills and layer sets, a precise finding for an unmapped contact, and the design
-/// reopened with no catalogue. `local_part` itself authors J1 in **New component**
-/// (`ailuros_new_component.rs`).
 #[test]
 fn records_j1_imports_with_typed_pads() {
     let full = manifest("J1_Test", "J1_Test", &[(1, "1", "1"), (2, "2", "2"), (3, "3", "3")]);
@@ -134,7 +126,6 @@ fn records_j1_imports_with_typed_pads() {
     }
 }
 
-/// `R_Test`: two square 1.2 mm surface pads on a 2.54 mm pitch, anchored at pad 1.
 #[test]
 fn r_test_surface_lands() {
     let m = manifest("R_Test", "R_Test", &[(1, "1", "1"), (2, "2", "2")]);
@@ -176,8 +167,6 @@ fn r_test_surface_lands() {
     assert!(import(&m, R_SYMBOL, &plain).is_ok());
 }
 
-/// The schema-1 reader keeps working: B43 loads, validates and gives the same five nets and the
-/// same connectivity, its terminals migrate to typed lands and its placements to free rotations.
 #[test]
 fn schema_one_migrates_and_schema_three_is_refused() {
     let doc = Document::reopen(include_bytes!("fixtures/b43.json")).expect("B43 still loads");
@@ -228,8 +217,6 @@ fn schema_one_migrates_and_schema_three_is_refused() {
     assert!(err.contains("unsupported document revision"), "{err}");
 }
 
-/// A free rotation places pads where the trigonometry says, `pick` finds them there, and a
-/// mirrored placement reports the other face. A non-quarter rotation has no quarter turn.
 #[test]
 fn free_rotation_and_mirrored_side() {
     let mut doc = divider_board().unwrap();
@@ -299,8 +286,6 @@ fn free_rotation_and_mirrored_side() {
     assert_eq!(outline.len(), 4, "a square land has four corners");
 }
 
-/// Exact source decimals scale to nanometres or are refused by name: no unapproved rounding and
-/// no overflow reaches the coordinate domain.
 #[test]
 fn exact_nanometres_or_a_named_refusal() {
     assert_eq!(exact_nm("10").unwrap(), 10_000_000);
@@ -327,8 +312,6 @@ fn exact_nanometres_or_a_named_refusal() {
     );
 }
 
-/// The occurrence's own typed fields: two occurrences of one part carry their own nominal
-/// values, the mirror is skipped when empty, and the migration never invents one.
 #[test]
 fn an_occurrence_projects_its_own_value() {
     let mut doc = lince_ecad::prototype::divider_sheet().unwrap();
@@ -392,10 +375,6 @@ fn an_occurrence_projects_its_own_value() {
     assert!(err.contains("unsupported property set"), "{err}");
 }
 
-/// An occurrence holds two independent poses. Turning its symbol on the sheet moves its pin
-/// anchors and nothing else; the board pose is untouched. A sheet admits quarter turns only, so
-/// anything else is refused by name, and an occurrence that states no sheet rotation writes no
-/// field, which is why every schema-1 and earlier schema-2 document is unchanged in and out.
 #[test]
 fn the_sheet_pose_turns_on_its_own() {
     let mut doc = lince_ecad::prototype::divider_sheet().unwrap();
@@ -474,9 +453,6 @@ fn the_sheet_pose_turns_on_its_own() {
     );
 }
 
-/// A track that passes the corner of J1's square first pad, on the front copper the pad's
-/// plated hole also reaches. Its line is `x - y = 7.1` mm, which is 0.3 mm beyond the corner
-/// at (10.9, 4.1) mm and 2.1 mm beyond the pad centre at (10, 5) mm.
 fn past_the_corner(d: &mut Design) -> Result<()> {
     d.board.copper.insert(
         7,
@@ -493,9 +469,6 @@ fn past_the_corner(d: &mut Design) -> Result<()> {
     Ok(())
 }
 
-/// Clearance is measured against the real land. A rectangular pad reaches further at its corner
-/// than its inscribed width says, so a track that would actually short it is a finding with the
-/// true corner distance, where the same pad taken as a circle passes.
 #[test]
 fn a_clearance_is_measured_at_the_real_corner() {
     use lince_ecad::rules::{Limits, Object, Rule, check};
@@ -572,9 +545,6 @@ fn a_clearance_is_measured_at_the_real_corner() {
 }
 
 
-/// The accepted card with one more surface occurrence whose single land is `land`, turned
-/// `land_mdeg` on its own. The occurrence is placed unturned and unmirrored, so the land's
-/// orientation in the board frame is exactly `land_mdeg`.
 fn turned_card(land: Land, land_mdeg: i32) -> Document {
     let mut doc = divider_board().expect("the accepted card");
     let revision = doc.revision();
@@ -617,8 +587,6 @@ fn turned_card(land: Land, land_mdeg: i32) -> Document {
     doc
 }
 
-/// The body of the aperture macro named `name`: the text between `%AM<name>*` and the `%` that
-/// closes it.
 fn macro_body(artwork: &str, name: &str) -> String {
     let head = format!("%AM{name}*\n");
     let at = artwork
@@ -629,7 +597,6 @@ fn macro_body(artwork: &str, name: &str) -> String {
     rest[..end].to_string()
 }
 
-/// The `%ADD` definition of the first aperture whose text starts with `prefix`.
 fn aperture_text(artwork: &str, prefix: &str) -> String {
     artwork
         .lines()
@@ -642,7 +609,6 @@ fn aperture_text(artwork: &str, prefix: &str) -> String {
         .unwrap_or_else(|| panic!("no aperture starting {prefix} in\n{artwork}"))
 }
 
-/// The front copper artwork of a card carrying one land turned `land_mdeg` on the board.
 fn turned_top(land: Land, land_mdeg: i32) -> String {
     let doc = turned_card(land, land_mdeg);
     let files =
@@ -650,10 +616,6 @@ fn turned_top(land: Land, land_mdeg: i32) -> String {
     files["top.gbr"].clone()
 }
 
-/// Gerber's `R` and `O` apertures are axis-aligned by definition, so a rectangular or oval land
-/// that sits at any other angle is written as an aperture macro that states the turn: the
-/// rotation is never dropped. A land on a multiple of a quarter turn keeps the standard
-/// aperture it always had, with width and height swapped on the odd multiples.
 #[test]
 fn a_turned_rectangular_land_becomes_a_macro_that_carries_its_orientation() {
     let rect = Land::Rect {
@@ -707,9 +669,6 @@ fn a_turned_rectangular_land_becomes_a_macro_that_carries_its_orientation() {
     );
 }
 
-/// A turned oval is the rectangular core between its two round ends: one centre line and two
-/// circles of the narrow side, every one of them carrying the turn. An axis-aligned one keeps
-/// the standard `O` aperture.
 #[test]
 fn a_turned_oval_land_becomes_a_core_and_two_ends() {
     let oval = Land::Oval {
@@ -779,10 +738,6 @@ fn a_turned_oval_land_becomes_a_core_and_two_ends() {
     );
 }
 
-/// A board with no turned land exports exactly as it did before the turn was carried at all.
-/// Every land the accepted card holds is a square or a circle, so turning each of them through
-/// a quarter turn cannot move a single byte of any artwork: only the IPC test record, which
-/// states the rotation in a field of its own, records the turn.
 #[test]
 fn the_accepted_card_exports_byte_identically() {
     use lince_ecad::fabrication::export;
@@ -846,8 +801,6 @@ fn the_accepted_card_exports_byte_identically() {
     );
 }
 
-/// `U_Test`: a symbol split into a signal unit and a ground unit, on a package with a repeated
-/// ground, an exposed thermal pad and a contact left unconnected by design.
 const U_SYMBOL: &str = r#"(kicad_symbol_lib (version 20260206) (generator "lince")
   (symbol "U_Test"
     (symbol "U_Test_1_1"
@@ -882,9 +835,6 @@ fn association(terminal: Id, pins: &[&str], pads: &[&str], role: Role, unit: u8)
     }
 }
 
-/// Terminal associations that are not one-to-one: a split symbol, a repeated ground, an exposed
-/// thermal pad on that ground and a contact intentionally left unused. Each is explicit in the
-/// manifest, survives a save and reopen, and nothing is inferred from a matching number.
 #[test]
 fn split_units_repeated_grounds_an_exposed_pad_and_an_unused_contact() {
     let unused = Mapping {
@@ -1038,9 +988,6 @@ fn reject_a_malformed_corner_before_either_reader_changes_the_land() {
     assert_eq!(pad.shape.corner_radius(pad.size).unwrap(), 320_001);
 }
 
-/// A `roundrect` pad keeps its real size and the corner radius KiCad derives from its ratio, the
-/// ratio times the short side, with KiCad's 0.25 where none is stated. A ratio past one half
-/// describes no rounded rectangle and is refused at its pad's line.
 #[test]
 fn a_rounded_rectangle_keeps_its_size_and_corner_radius() {
     let rounded = R_FOOTPRINT
@@ -1084,7 +1031,6 @@ fn a_rounded_rectangle_keeps_its_size_and_corner_radius() {
     );
 }
 
-/// `U_Test` with its four functions, as the split-unit test above states them.
 fn u_manifest() -> Manifest {
     Manifest {
         library: "Ailuros".into(),
@@ -1110,9 +1056,6 @@ fn u_manifest() -> Manifest {
     }
 }
 
-/// Every package contact of a terminal is copper to the checks and to picking, not only its
-/// first pad. U1 stands unturned at (20, 18) mm, so each land's board centre is its footprint
-/// offset added to that: EP at (20, 18), pad 5 at (21.5, 17), pad 4 at (21.5, 18).
 #[test]
 fn every_contact_of_a_terminal_is_checked_and_picked() {
     use lince_ecad::rules::{Limits, Object, Rule, check};

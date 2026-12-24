@@ -1,35 +1,18 @@
-//! The Laboratory's scope bench (Workspace stage 117): instruments on the native network solver
-//! (`lince-network-instruments`), advanced by the event kernel's one master.
-//!
-//! Stage 071's fixtures, each a bench of its own: a 5 V divider of two 1 kΩ arms read by an ideal
-//! probe and by a 10 kΩ meter, whose loading enters the circuit; and the 5 V, 1 kΩ, 1 µF RC charging
-//! from 0 V, captured on its rising edge through 2.5 V by both probes, 8 samples before and 40
-//! after, every 50 µs of simulation time. The master is driven frame by frame as a display at
-//! 60 Hz and at 144 Hz does, showing 1 ms of simulation time per second; both runs are compared
-//! with the analytic references. The panel's lines are the readings, the trigger times, the two
-//! cursors and the ideal probe's trace.
-
 use lince_kernel::{Master, Value};
 use lince_network_instruments::solver::{Element, Group, Model, groups};
 use lince_network_instruments::{Bench, Capture, Edge, Probe, Setup, Trigger};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Scope bench";
 
 const AUTHORITY: u64 = 117;
 const METER_OHMS: f64 = 10_000.;
 const METER_ELEMENT: u64 = 100;
-/// The capture's sample period: 50 µs of simulation time.
 const PERIOD: u64 = 50_000;
 const PRE: usize = 8;
 const POST: usize = 40;
-/// The display shows 1 ms of simulation time per second.
 const SIMULATED_NS_PER_SECOND: u64 = 1_000_000;
-/// The two display rates.
 const RATES: [u64; 2] = [60, 144];
-/// Simulation time each run covers.
 const UNTIL: u64 = 4_000_000;
-/// Where cursor B rests after the trigger.
 const CURSOR_B: i64 = 1_000_000;
 
 fn element(id: u64, a: u64, b: u64, model: Model) -> Element {
@@ -76,7 +59,6 @@ fn meter() -> Probe {
     Probe::meter("10 kΩ meter", 2, 0, METER_OHMS, METER_ELEMENT)
 }
 
-/// The capacitor's Thévenin source and time constant, with or without the meter.
 fn thevenin(loaded: bool) -> (f64, f64) {
     if loaded {
         let parallel = 1000. * METER_OHMS / (1000. + METER_OHMS);
@@ -86,19 +68,16 @@ fn thevenin(loaded: bool) -> (f64, f64) {
     }
 }
 
-/// The analytic time of the rising edge through 2.5 V.
 fn reference_edge_ns(loaded: bool) -> f64 {
     let (source, tau) = thevenin(loaded);
     tau * (source / (source - 2.5)).ln() * 1e9
 }
 
-/// The analytic loaded divider: the lower arm in parallel with the meter.
 fn reference_loaded() -> f64 {
     let lower = 1000. * METER_OHMS / (1000. + METER_OHMS);
     5. * lower / (1000. + lower)
 }
 
-/// What one display rate gives.
 struct Run {
     ideal: f64,
     loaded: f64,
@@ -168,8 +147,6 @@ fn run(hz: u64) -> Result<Run, String> {
     })
 }
 
-/// Whether a run agrees with the references: the readings to a microvolt, the edges to 300 ns,
-/// and every sample to half a millivolt.
 fn agrees(run: &Run) -> bool {
     let samples = |c: &Capture, loaded: bool| {
         let (source, tau) = thevenin(loaded);
@@ -194,7 +171,6 @@ fn ms(ns: u64) -> String {
     format!("{:.3} ms", ns as f64 / 1e6)
 }
 
-/// "Scope bench": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let runs: Result<Vec<Run>, String> = RATES.iter().map(|&hz| run(hz)).collect();
     let runs = match runs {

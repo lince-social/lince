@@ -1,5 +1,3 @@
-//! Subcommands behind Trust Analysis have their own permissions. Only
-//! evidence for a concrete payload may satisfy its nested declaration.
 use super::*;
 use base64::{Engine as _,engine::general_purpose::STANDARD};
 use nucleus::trust_analysis::claims::{

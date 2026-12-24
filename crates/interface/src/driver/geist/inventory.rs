@@ -1,5 +1,3 @@
-//! Read-only inspection of one simulated branch. All lookups stay inside a captured
-//! study. No Desk, live grant, scene mutation or solver is needed to turn a page.
 use lince_laboratory::geist::{
     scenarios::{Furnishing, Household},
     short,

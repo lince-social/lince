@@ -1,21 +1,13 @@
-//! Workspace stage 021's completion checks on the physics thread's world: an Area's influence
-//! applied to chosen objects — members it affects with or without a Record its filter allows,
-//! objects immune to it — while its target moves, and an idle Area that costs no work.
-
 mod common;
 
 use common::*;
 use lince_dynamics::{AreaSpec, BodySpec, Force, ForceKind, ForceLaw, Outbox, RecordSet, Row};
 use std::sync::Arc;
 
-/// Two otherwise identical cards: the same size, mirrored about the Area's centre, each with a
-/// Record its filter allows.
 const ELIGIBLE: Row = 10;
 const IMMUNE: Row = 11;
 const START: [[f64; 2]; 2] = [[-180.0, 100.0], [180.0, 100.0]];
 
-/// An Area of 800 × 800 at the origin that attracts the Records 7 and 8 toward `target` (an
-/// offset from its centre), row [`IMMUNE`] immune to it.
 fn area_toward(target: [f64; 2]) -> AreaSpec {
     let mut a = AreaSpec::rect([0.0, 0.0], [400.0, 400.0]);
     a.forces.push(Force {
@@ -39,8 +31,6 @@ fn near(a: [f64; 3], b: [f64; 2], within: f64) -> bool {
     (a[0] - b[0]).hypot(a[1] - b[1]) < within
 }
 
-/// Completion check 1: move the target and compare two otherwise identical objects, one immune.
-/// Only the eligible object follows the configured influence; the region never moves.
 #[test]
 fn only_the_eligible_object_follows_a_moved_target() {
     let mut w = world();
@@ -92,8 +82,6 @@ fn only_the_eligible_object_follows_a_moved_target() {
     );
 }
 
-/// A member is moved by the Area's force though it has no Record and the Area no filter; the
-/// same card, not a member, is not.
 #[test]
 fn a_member_with_no_record_is_attracted() {
     let mut w = world();
@@ -130,8 +118,6 @@ fn a_member_with_no_record_is_attracted() {
     );
 }
 
-/// Completion check 2: with no membership change the Area costs no work per step. At rest, steps
-/// move nothing and report no crossing; the bodies stay asleep.
 #[test]
 fn an_idle_area_costs_no_work() {
     let mut w = world();

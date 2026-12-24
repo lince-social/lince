@@ -1,26 +1,12 @@
-//! Text sessions (`02b` §4.1 `TextSession`, §4.2 "Write path, collaborative text"; `05f` §9).
-//!
-//! A session exists per (Record, field) that is being edited or has operations not yet on
-//! disk. It is keyed by the field, not by the editor, so paging, re-sorting or closing the
-//! view cannot orphan a draft (C3); a session with a non-empty outbox is pinned.
-//!
-//! **Interim** (DECISIONS.md C-12): operations are byte splices on a `String`. The
-//! collaborative replica (the backend's CRDT) plugs in behind [`TextSession::apply_local`] and
-//! [`TextSession::apply_remote`], which are the only two ways the text changes.
-
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-/// Save state shown to the user (`05f` §9).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SaveStatus {
-    /// Nothing outstanding: "Saved".
     Clean,
-    /// Operations not yet on disk: "Saving locally…".
     Dirty {
         since_ns: u64,
     },
-    /// On disk here, not yet everywhere: "Saved locally · syncing…".
     Journaled,
     Failed(Arc<str>),
 }
@@ -36,7 +22,6 @@ impl SaveStatus {
     }
 }
 
-/// One local text operation: replace `delete` bytes at byte `at` with `insert`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextOp {
     pub seq: u64,
@@ -45,11 +30,9 @@ pub struct TextOp {
     pub insert: Arc<str>,
 }
 
-/// An editing session of one (Record, field).
 #[derive(Clone, Debug)]
 pub struct TextSession {
     pub text: String,
-    /// Local operations not yet acknowledged as journaled, in order.
     pub outbox: VecDeque<TextOp>,
     pub next_seq: u64,
     pub sent: u64,
@@ -57,13 +40,9 @@ pub struct TextSession {
     pub synced: u64,
     pub status: SaveStatus,
     failed_through: u64,
-    /// Editors attached; the session survives zero editors while its outbox is not empty.
     pub editors: u32,
-    /// The text's own undo and redo, shared by every field on the session (C-125).
     pub history: super::undo::TextUndo,
-    /// The latest draft has not loaded yet (R19).
     pub loading: bool,
-    /// Bumped on every change, local or remote.
     pub version: u64,
 }
 
@@ -85,13 +64,10 @@ impl TextSession {
         }
     }
 
-    /// Whether demand may release the session: never while operations are outstanding.
     pub fn pinned(&self) -> bool {
         !self.outbox.is_empty() || self.editors > 0
     }
 
-    /// Applies a local edit and queues it for the backend (`02b` §4.2: "ops leave in the turn
-    /// they are made"); it is a step of the text's history.
     pub fn apply_local(
         &mut self,
         at: usize,
@@ -102,8 +78,6 @@ impl TextSession {
         self.apply(at, delete, insert, now_ns, true)
     }
 
-    /// Applies an undo or a redo the history gave ([`TextSession::undo_edit`],
-    /// [`TextSession::redo_edit`]): an edit like any other for the backend, and not a new step.
     pub fn apply_history(
         &mut self,
         at: usize,
@@ -152,18 +126,14 @@ impl TextSession {
         Some(op)
     }
 
-    /// The edit that undoes the newest step of the text's history, as (at, delete, insert); apply
-    /// it with [`TextSession::apply_history`].
     pub fn undo_edit(&mut self) -> Option<(usize, usize, Arc<str>)> {
         self.history.undo()
     }
 
-    /// The edit that redoes the newest undone step, as (at, delete, insert).
     pub fn redo_edit(&mut self) -> Option<(usize, usize, Arc<str>)> {
         self.history.redo()
     }
 
-    /// Operations not sent yet; marks them sent.
     pub fn take_unsent(&mut self) -> Vec<TextOp> {
         let out: Vec<TextOp> = self
             .outbox
@@ -177,7 +147,6 @@ impl TextSession {
         out
     }
 
-    /// `Receipt::Journaled{through}`.
     pub fn on_journaled(&mut self, through: u64) {
         self.journaled = self.journaled.max(through);
         while self.outbox.front().is_some_and(|o| o.seq <= through) {
@@ -194,7 +163,6 @@ impl TextSession {
         }
     }
 
-    /// `Receipt::Synced{through}`.
     pub fn on_synced(&mut self, through: u64) {
         self.synced = self.synced.max(through);
         if self.outbox.is_empty()
@@ -212,7 +180,6 @@ impl TextSession {
         }
     }
 
-    /// A remote operation, merged into the text. Returns the splice so carets can move.
     pub fn apply_remote(
         &mut self,
         at: usize,
@@ -231,7 +198,6 @@ impl TextSession {
         Some((at, delete, insert.len()))
     }
 
-    /// The loaded draft replaces the text before any held input is applied (R19).
     pub fn loaded(&mut self, text: &str) {
         self.history.clear();
         self.text = text.to_string();
@@ -240,8 +206,6 @@ impl TextSession {
     }
 }
 
-/// The single splice that turns `old` into `new`: common prefix and suffix on character
-/// boundaries. Returns (at, delete, insert).
 pub fn diff<'a>(old: &str, new: &'a str) -> (usize, usize, &'a str) {
     let mut p = 0;
     for ((i, a), b) in old.char_indices().zip(new.chars()) {

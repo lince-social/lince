@@ -1,5 +1,3 @@
-//! What an assembly needs. A requirement contains no transport address,
-//! credentials, sightings, command, local permission or recording.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

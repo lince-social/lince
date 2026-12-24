@@ -1,4 +1,3 @@
-//! Exercise every typed experiment via the shipped engineering entry point.
 use super::*;
 use lince_laboratory::geist::{
     runtime::{VisitPlan, Will},

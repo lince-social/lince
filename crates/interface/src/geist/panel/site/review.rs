@@ -1,6 +1,3 @@
-//! Read-only slices, controlled material corrections and guided planning.
-//! The panel submits ordinary editable steps. Every final choice re-enters
-//! the same validation and preview path as a manually authored operation.
 use super::*;
 mod hillside;
 mod grant;

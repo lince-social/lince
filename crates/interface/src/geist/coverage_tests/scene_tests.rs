@@ -1,6 +1,3 @@
-//! A saved bracket, real Stage workspace and registered scene endpoint.
-//! A preview, accepted Design edit and transfer back to the original are
-//! three distinct operations. Only the last one changes the open journal.
 use super::*;
 use design_tests::{call, read};
 use lince_scene::{NewWorkspace, Scene, SceneOp};

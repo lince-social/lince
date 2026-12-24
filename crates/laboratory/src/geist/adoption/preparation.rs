@@ -1,5 +1,3 @@
-//! Prepare independent files under the exclusive branch lease. No commit
-//! decision, authority callback, or change to the live HEAD runs on a helper.
 use super::*;
 use std::path::PathBuf;
 use std::thread;

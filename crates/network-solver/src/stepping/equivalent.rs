@@ -1,6 +1,3 @@
-//! One active representation of a supply loop. Switching is a clock
-//! input, journalled alongside supply and demand. Integration ends before
-//! the input batch. The new owner inherits those exact energy counters.
 use super::IdealLoad;
 use lince_wire::stepping::{
     Advanced, Clock, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time, Ty, Value,

@@ -1,13 +1,3 @@
-//! The AccessKit adapter thread (`05n` §1, `02f` §16): the platform side of Content's
-//! accessibility tree, on AT-SPI over D-Bus through AccessKit's Unix adapter.
-//!
-//! Content sends each turn's update through `BusEnds::access`: the whole tree once, then only the
-//! nodes that changed. This thread keeps the whole tree, because an assistive technology may start
-//! at any time and AccessKit then asks for all of it; while none is active the adapter builds
-//! nothing and the thread only merges updates. Actions from assistive technology go straight into
-//! Content's ring (`BusEnds::access_actions`), from AccessKit's own thread as they arrive; Content
-//! resolves its node ids and runs them through the handlers input uses.
-
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,14 +10,11 @@ use accesskit::{
     TreeId, TreeUpdate,
 };
 
-/// The whole tree as the updates so far make it.
 #[derive(Debug, Default)]
 pub struct TreeMirror {
     nodes: HashMap<NodeId, Node>,
     tree: Option<Tree>,
     focus: Option<NodeId>,
-    /// AccessKit asked for the tree before the first update: the next update it gets must be
-    /// the whole tree.
     pending_full: bool,
 }
 
@@ -42,9 +29,6 @@ impl TreeMirror {
         self.focus = Some(update.focus);
     }
 
-    /// The whole tree as one update: the nodes reachable from the root, children that were never
-    /// sent left out; nodes no longer reachable are dropped from the mirror. `None` before the
-    /// first update.
     pub fn full(&mut self) -> Option<TreeUpdate> {
         let tree = self.tree.clone()?;
         let mut reached: HashSet<NodeId> = HashSet::with_capacity(self.nodes.len());
@@ -91,7 +75,6 @@ fn lock(m: &Mutex<TreeMirror>) -> MutexGuard<'_, TreeMirror> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What the thread saw, for the record of a run.
 #[derive(Debug, Default)]
 pub struct AccessStats {
     pub updates: AtomicU64,
@@ -99,7 +82,6 @@ pub struct AccessStats {
     pub activations: AtomicU64,
     pub deactivations: AtomicU64,
     pub actions: AtomicU64,
-    /// Nodes of the whole tree when the thread stopped.
     pub tree_nodes: AtomicU64,
 }
 
@@ -108,7 +90,6 @@ enum Msg {
     Stop,
 }
 
-/// The running thread.
 pub struct Access {
     tx: mpsc::Sender<Msg>,
     join: Option<thread::JoinHandle<()>>,
@@ -162,9 +143,6 @@ impl DeactivationHandler for Deactivation {
 }
 
 impl Access {
-    /// Starts the thread. With `platform`, AccessKit's Unix adapter runs on it (it needs a D-Bus
-    /// session bus); without, the thread only keeps the tree (headless runs, tests). Actions go
-    /// into `actions`, Content's ring.
     pub fn start(
         platform: bool,
         actions: Option<lince_wire::Sender<ActionRequest>>,
@@ -227,7 +205,6 @@ impl Access {
         })
     }
 
-    /// Content's sink (`BusEnds::access`): never blocks.
     pub fn sink(&self) -> Box<dyn FnMut(TreeUpdate) + Send> {
         let tx = self.tx.clone();
         Box::new(move |u| {
@@ -235,7 +212,6 @@ impl Access {
         })
     }
 
-    /// Stops the thread after the updates already sent.
     pub fn stop(mut self) -> Arc<AccessStats> {
         let _ = self.tx.send(Msg::Stop);
         if let Some(j) = self.join.take() {

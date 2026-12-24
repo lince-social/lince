@@ -1,13 +1,9 @@
-//! Retry deadlines for provider responses.
-
 use std::time::{Duration, Instant, SystemTime};
 
 use reqwest::header::{HeaderMap, RETRY_AFTER};
 
-/// Maximum delay accepted from a provider's `Retry-After` header.
 pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
 
-/// Reads a delay in seconds or an HTTP date. Past dates are due immediately.
 pub fn delay_at(headers: &HeaderMap, now: SystemTime) -> Option<Duration> {
     let value = headers.get(RETRY_AFTER)?.to_str().ok()?.trim();
     if value.is_empty() {
@@ -28,7 +24,6 @@ pub fn delay_at(headers: &HeaderMap, now: SystemTime) -> Option<Duration> {
     )
 }
 
-/// Uses the provider's delay or falls back to bounded exponential backoff.
 pub fn deadline(headers: &HeaderMap, attempt: u32) -> Instant {
     Instant::now()
         + delay_at(headers, SystemTime::now())

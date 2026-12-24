@@ -1,5 +1,3 @@
-//! Interruption must not turn an observation into editable text or make a
-//! prior success count in place of a newer failure.
 use lince_ailuros_package::{Archive, Limits, Role};
 use lince_ailuros_project::{
     session::{Edit, Expectation, Seed, Session},

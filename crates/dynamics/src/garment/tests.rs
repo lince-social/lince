@@ -5,8 +5,6 @@ use lince_wire::{DT, TICK_NS};
 use std::cell::Cell;
 
 const FRAME: f64 = 1.0 / 60.0;
-/// Four seconds at 60 Hz: the panel's fundamental (about 28 rad/s) has settled under 10 1/s of
-/// damping by then.
 const SETTLE: u64 = 240;
 
 fn rest() -> Vec<[f64; 2]> {

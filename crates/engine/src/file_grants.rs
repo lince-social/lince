@@ -1,26 +1,3 @@
-//! File grants (`05u` #40, adopted 25 November): no component names a path of this machine. A
-//! composition received from a contact is code someone else wrote, so files are reached only
-//! inside a grant made by a gesture no component can fake:
-//!
-//! - Lince's own data folder, `files/` (a standing grant, read-write, as today);
-//! - a file or folder the user picked in the Stage's own picker or dropped onto the canvas: the
-//!   Stage mints the grant ([`FileGrants::mint`], never reachable from the bus) and the component
-//!   receives its token, which says nothing of the path.
-//!
-//! A grant is kept here, in the backend, with its mode (read, or read-write) and its scope (one
-//! file, or a folder and everything under it). Sources, as `Fetch` and `SaveFile` name them:
-//!
-//! | Source | Means |
-//! | --- | --- |
-//! | `files/<path>` | `<path>` inside Lince's data folder |
-//! | `file:<token>` | the granted file |
-//! | `file:<token>/<path>` | `<path>` inside the granted folder |
-//!
-//! Every request is resolved — canonicalised, symlinks included — and refused if it leaves its
-//! grant. A save replaces the file whole, through a temporary file beside it (written, flushed,
-//! renamed over the file, the folder flushed), and only if the file on disk still holds the bytes
-//! it was opened with: their XXH3-64 (seed 0) is the save's `expect`.
-
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -34,21 +11,16 @@ use twox_hash::XxHash3_64;
 
 use crate::EngineError;
 
-/// The most a save writes, and the most a local file brings when opened (requirements 01 §7.5).
 pub const FILE_LIMIT: u64 = 64 << 20;
 
-/// Why a save based on bytes no longer on disk was not written.
 pub const CHANGED: &str = "The file changed on disk since it was opened";
 const EXISTS: &str = "The file already exists";
 const REMOVED: &str = "The file was removed from disk since it was opened";
 const OUTSIDE: &str = "The file is outside what was granted";
-/// A create-only grant read before its first save made the file.
 pub const NOT_FOUND: &str = "The file was not found";
 const NOT_A_NAME: &str = "A new file needs a name of its own in its folder";
 const UNKNOWN: &str = "This file grant is unknown or was withdrawn";
 
-/// An opaque handle on a grant: 128 random bits, written as 32 lowercase hexadecimal digits.
-/// Holding it is what allows the access; it says nothing of the path.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GrantToken([u8; 16]);
 
@@ -60,7 +32,6 @@ impl GrantToken {
         Ok(GrantToken(bytes))
     }
 
-    /// A token from its text, exactly 32 lowercase hexadecimal digits.
     pub fn parse(text: &str) -> Option<GrantToken> {
         fn digit(c: u8) -> Option<u8> {
             match c {
@@ -80,7 +51,6 @@ impl GrantToken {
         Some(GrantToken(bytes))
     }
 
-    /// The source naming the granted file, or `path` inside the granted folder.
     pub fn source(&self, path: &str) -> String {
         if path.is_empty() {
             format!("file:{self}")
@@ -96,81 +66,53 @@ impl fmt::Display for GrantToken {
     }
 }
 
-/// Never the whole token: a log is not a place for capabilities.
 impl fmt::Debug for GrantToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "GrantToken(…{:02x}{:02x})", self.0[14], self.0[15])
     }
 }
 
-/// What a grant allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Read,
     ReadWrite,
-    /// Create one new file: the grant names `folder/name`, which did not exist when it was made.
-    /// Its first save creates the file exclusively (`O_CREAT | O_EXCL`: it fails if anything
-    /// appeared there, a link included, which is never followed); the grant is then
-    /// [`Mode::ReadWrite`] for that one file, and [`FileGrants::set_on_created`] hears it (the
-    /// Program keeps the record read-write). Reading it before answers [`NOT_FOUND`].
     Create,
 }
 
-/// What a grant covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
-    /// The one file.
     File,
-    /// The folder and everything under it.
     Folder,
 }
 
-/// The gesture that made a grant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// Chosen in the Stage's own picker.
     Picked,
-    /// Dropped onto the canvas.
     Dropped,
 }
 
-/// A grant as the backend keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
-    /// The file or folder, canonical when the grant was made.
     pub path: PathBuf,
     pub mode: Mode,
     pub scope: Scope,
     pub origin: Origin,
-    /// Kept across restarts (a pinned element's grant). Interim: grants live as long as the
-    /// process; storing the kept ones comes with the Stage's picker.
     pub kept: bool,
 }
 
-/// The answer to a save.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SaveOutcome {
-    /// Written and flushed: the bytes now on disk hash to `hash` (the next save's `expect`).
     Accepted { hash: u64 },
-    /// Not written: the file on disk is not the one the save was based on — it changed since
-    /// it was opened ([`CHANGED`]), it was removed, or it exists when the save creates it. The
-    /// editor shows the difference for review.
     Changed(String),
-    /// Not written: outside its grant, a grant for reading only or unknown, too large, not a
-    /// file, not for this session.
     Refused(String),
-    /// Writing failed: the I/O error. The file on disk is as it was.
     Failed(String),
 }
 
-/// The grant table, shared by everything that reads or writes files for the interface: a cheap
-/// handle (`Clone`), safe from any thread; minting and checking never wait on I/O.
 #[derive(Clone, Debug, Default)]
 pub struct FileGrants {
     inner: Arc<Inner>,
 }
 
-/// What hears a create-only grant's file being made.
 type CreatedFn = Arc<dyn Fn(GrantToken) + Send + Sync>;
 
 #[derive(Default)]
@@ -186,38 +128,28 @@ impl fmt::Debug for OnCreated {
 struct Inner {
     grants: Mutex<HashMap<GrantToken, Grant>>,
     on_created: OnCreated,
-    /// Lince's data folder's `files/`; `None`: under `utils::config::lince_data_dir()`.
     data_folder: Option<PathBuf>,
-    /// One save at a time per file, so a second save based on the same bytes finds them changed.
     saving: Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>,
 }
 
-/// Where a source points.
 #[derive(Clone, Copy, Debug)]
 enum Place {
     DataFolder,
     Granted(GrantToken),
 }
 
-/// A grant as one request sees it.
 struct Root {
-    /// Canonical.
     path: PathBuf,
     mode: Mode,
     scope: Scope,
 }
 
-/// Where a save writes: the canonical folder, the file's name in it.
 struct Target {
     folder: PathBuf,
     name: OsString,
     path: PathBuf,
 }
 
-/// Makes the folders above the file `relative` names, under the canonical `root` of a read-write
-/// folder grant: one plain component at a time, with `create_dir`. A component that is `..`,
-/// absolute or a link (one already there, or one planted in a race) is refused, and so is a
-/// folder that resolves outside the root after any step: nothing is ever made through a link.
 fn make_parents(root: &Path, relative: &Path) -> Result<(), EngineError> {
     let Some(parent) = relative.parent() else {
         return Ok(());
@@ -271,7 +203,6 @@ fn unreadable(error: io::Error) -> EngineError {
     refused(format!("The file could not be read: {error}"))
 }
 
-/// Whether `source` names a file (in Lince's data folder or inside a grant).
 pub fn is_file_source(source: &str) -> bool {
     source.starts_with("files/") || source.starts_with("file:")
 }
@@ -288,9 +219,6 @@ fn place(source: &str) -> Result<(Place, &str), EngineError> {
     Ok((Place::Granted(token), path))
 }
 
-/// Where a create-only grant may make its file: `path`'s folder, resolved and existing, and its
-/// own last name — not empty, not `.` or `..` (the name's bytes, before any tidying of the
-/// path) — at which nothing exists yet, not even a link.
 fn new_file(path: &Path, scope: Scope) -> Result<PathBuf, EngineError> {
     use std::os::unix::ffi::OsStrExt as _;
     if scope != Scope::File {
@@ -317,7 +245,6 @@ fn new_file(path: &Path, scope: Scope) -> Result<PathBuf, EngineError> {
     }
 }
 
-/// A path inside a folder: relative, named components only (no `..`, `.`, root or empty part).
 fn inside(path: &str) -> Result<&Path, EngineError> {
     let relative = Path::new(path);
     let named = !path.is_empty()
@@ -334,7 +261,6 @@ fn inside(path: &str) -> Result<&Path, EngineError> {
 }
 
 impl FileGrants {
-    /// A table whose data folder is `files` (tests, and a Cell with its own data directory).
     pub fn with_data_folder(files: PathBuf) -> FileGrants {
         FileGrants {
             inner: Arc::new(Inner {
@@ -344,13 +270,6 @@ impl FileGrants {
         }
     }
 
-    /// Makes a grant for a file or folder the user chose by a gesture no component can fake
-    /// (the Stage's picker, a drop). For the Stage, through the Program: never reachable from
-    /// the bus, so no component can grant itself a path.
-    ///
-    /// # Errors
-    /// The path cannot be resolved, or is not a file (for [`Scope::File`]) or a folder (for
-    /// [`Scope::Folder`]).
     pub fn mint(
         &self,
         path: &Path,
@@ -392,14 +311,6 @@ impl FileGrants {
         Ok(token)
     }
 
-    /// Puts a kept grant back under its own token after a restart (a pinned element's grant,
-    /// which the Program stores; `05u` #40), so a source saved with it reaches the file again.
-    /// The path is resolved and checked again as [`FileGrants::mint`] does. Like `mint`, for the
-    /// Program only: never reachable from the bus.
-    ///
-    /// # Errors
-    /// The path cannot be resolved or is no longer a file (a folder) as `scope` says, or the
-    /// token is already in use.
     pub fn restore(
         &self,
         token: GrantToken,
@@ -446,9 +357,6 @@ impl FileGrants {
         Ok(())
     }
 
-    /// `f` hears the token of a create-only grant whose first save made its file (the grant is
-    /// read-write from then on): the Program keeps that grant's record read-write, so a restart
-    /// restores it with its file. Runs on the saving thread, after the save.
     pub fn set_on_created(&self, f: impl Fn(GrantToken) + Send + Sync + 'static) {
         *self
             .inner
@@ -458,7 +366,6 @@ impl FileGrants {
             .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(f));
     }
 
-    /// Withdraws a grant; later requests through its token are refused. False if it was unknown.
     pub fn revoke(&self, token: GrantToken) -> bool {
         self.inner
             .grants
@@ -468,7 +375,6 @@ impl FileGrants {
             .is_some()
     }
 
-    /// The grant behind a token.
     pub fn grant(&self, token: GrantToken) -> Option<Grant> {
         self.inner
             .grants
@@ -513,7 +419,6 @@ impl FileGrants {
         }
     }
 
-    /// The file a read of `path` inside `root` opens, resolved and inside the grant.
     fn resolve_read(root: &Root, path: &str) -> Result<PathBuf, EngineError> {
         if root.mode == Mode::Create {
             return Err(refused(NOT_FOUND));
@@ -542,10 +447,6 @@ impl FileGrants {
         }
     }
 
-    /// Where a save of `path` inside `root` writes, resolved and inside the grant: an existing
-    /// file through its links, a new one in its folder. With `parents` (a picked read-write folder
-    /// grant, never Lince's data folder) the folders a new file needs are made first
-    /// ([`make_parents`]); otherwise its folder must already exist.
     fn resolve_write(root: &Root, path: &str, parents: bool) -> Result<Target, EngineError> {
         if root.mode == Mode::Create {
             let (Some(folder), Some(name), true) =
@@ -609,7 +510,6 @@ impl FileGrants {
         })
     }
 
-    /// Reads a file source, at most `limit` bytes. Blocking.
     pub(crate) fn read_blocking(&self, source: &str, limit: u64) -> Result<Arc<[u8]>, EngineError> {
         let (place, path) = place(source)?;
         let root = self.root(place, false)?;
@@ -632,8 +532,6 @@ impl FileGrants {
         Ok(Arc::from(bytes))
     }
 
-    /// Replaces a file source whole with `bytes`, if the file on disk hashes to `expect` (`None`:
-    /// creates it, refused if it exists). Blocking: it writes and flushes.
     pub(crate) fn save_blocking(
         &self,
         source: &str,
@@ -693,7 +591,6 @@ impl FileGrants {
         outcome
     }
 
-    /// The lock that orders saves of one file.
     fn save_turn(&self, path: &Path) -> Arc<Mutex<()>> {
         let mut saving = self
             .inner
@@ -714,8 +611,6 @@ fn too_large(limit: u64) -> EngineError {
     refused(format!("The resource is larger than {} KiB", limit / 1024))
 }
 
-/// Opens a resolved file for reading; a link put in its place since it was resolved is not
-/// followed.
 fn open_existing(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true);
@@ -727,7 +622,6 @@ fn open_existing(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
-/// The file's XXH3-64, or `None` past `limit` (larger than anything that could have been opened).
 fn hash_file(mut file: &File, limit: u64) -> io::Result<Option<u64>> {
     let mut hasher = XxHash3_64::new();
     let mut buffer = vec![0u8; 64 << 10];
@@ -745,12 +639,10 @@ fn hash_file(mut file: &File, limit: u64) -> io::Result<Option<u64>> {
     }
 }
 
-/// The XXH3-64 (seed 0) of `bytes`: a save's `expect` for the bytes it opened.
 pub fn content_hash(bytes: &[u8]) -> u64 {
     XxHash3_64::oneshot(bytes)
 }
 
-/// A new temporary file beside the target, which no other writer has.
 fn temporary(folder: &Path, name: &OsStr) -> io::Result<(PathBuf, File)> {
     let mut attempts = 0;
     loop {
@@ -777,7 +669,6 @@ fn temporary(folder: &Path, name: &OsStr) -> io::Result<(PathBuf, File)> {
     }
 }
 
-/// The save itself, under the file's turn.
 fn replace(target: &Target, bytes: &[u8], expect: Option<u64>) -> SaveOutcome {
     let permissions = match open_existing(&target.path) {
         Ok(file) => {
@@ -828,9 +719,6 @@ fn replace(target: &Target, bytes: &[u8], expect: Option<u64>) -> SaveOutcome {
     }
 }
 
-/// A create-only grant's first save: the file made exclusively (`O_CREAT | O_EXCL`, so nothing
-/// that appeared at the name meanwhile — a file, a link, which is not followed — is touched),
-/// written and flushed, the folder flushed. A write that fails takes the new file away again.
 fn create_exclusive(target: &Target, bytes: &[u8]) -> SaveOutcome {
     let mut file = match OpenOptions::new()
         .write(true)

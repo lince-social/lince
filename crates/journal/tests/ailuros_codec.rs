@@ -1,11 +1,3 @@
-//! Ailuros 01, 02 and 05 in the model codec: typed terminals, streams, a required parameter with
-//! no default, mates, harnesses and installations, with every legacy layout still read.
-//!
-//! The numbers are the contract: op tags 43, 44, 45 and 46; field tags 18, 19, 22 and 23;
-//! placement flag bits 8, 9, 10 and 11; definition kinds 3 and 4 for what stage 006 could write
-//! and 5 and 6 for what it could not. They are written here as literals, not as constants, so a renumbering fails
-//! here.
-
 use lince_journal::codec::{Codec, DecodeError, Writer, decode, encode};
 use lince_journal::model::codec::Edit;
 use lince_scene::doc::mount::{
@@ -34,7 +26,6 @@ fn ports() -> Vec<PortId> {
     ids.to_vec()
 }
 
-/// An interface of directed signals alone: what stage 006 could write.
 fn signals(ids: &[PortId]) -> Interface {
     Interface {
         revision: 1,
@@ -55,7 +46,6 @@ fn signals(ids: &[PortId]) -> Interface {
     }
 }
 
-/// The same interface with a terminal and a stream added: what it could not.
 fn typed(ids: &[PortId]) -> Interface {
     let mut interface = signals(ids);
     interface.ports.push(Port::terminal(
@@ -162,8 +152,6 @@ fn installation() -> Installation {
     }
 }
 
-/// An earlier interval of another unit, one wear reading of each and one measured rating, negative
-/// so a sign is carried.
 fn service() -> Service {
     Service {
         earlier: vec![Installation {
@@ -199,7 +187,6 @@ fn service() -> Service {
     }
 }
 
-/// Every new type reads back exactly as it was written.
 #[test]
 fn every_new_type_reads_back() {
     for kind in TerminalKind::ALL {
@@ -288,9 +275,6 @@ fn every_new_type_reads_back() {
     );
 }
 
-/// A device of signals alone and a model whose parameters all have a default keep stage 006's
-/// definition kinds, 3 and 4; a device with a terminal takes 5 and a model with a required
-/// parameter takes 6.
 #[test]
 fn a_typed_interface_takes_its_own_definition_kind() {
     let ids = ports();
@@ -328,9 +312,6 @@ fn a_typed_interface_takes_its_own_definition_kind() {
     );
 }
 
-/// An older store, built here at the legacy tags, decodes into the migrated form: every port a
-/// `PortKind::Signal` of the direction it had, every parameter a `Some(default)`. Nothing is
-/// lost, and writing it again keeps the same tag.
 #[test]
 fn an_older_store_decodes_into_the_migrated_form() {
     let ids = ports();
@@ -403,7 +384,6 @@ fn an_older_store_decodes_into_the_migrated_form() {
     assert_eq!(encode(&decoded), bytes, "written again byte for byte");
 }
 
-/// The bytes of a placement as stage 005c wrote it: what every placement record starts with.
 fn put_placement_v2(w: &mut Writer<'_>, p: &Placement) {
     p.definition.put(w);
     p.pose.put(w);
@@ -420,8 +400,6 @@ fn plain() -> Placement {
     }
 }
 
-/// A placement record carrying each new field reads back; the bytes are the placement as stage
-/// 005c wrote it, the flags, then the fields in ascending bit order.
 #[test]
 fn a_placement_record_carries_the_new_fields() {
     let base = plain();
@@ -534,7 +512,6 @@ fn a_placement_record_carries_the_new_fields() {
     );
 }
 
-/// Every new op reads back under its own tag, and its inverse reads back exactly.
 #[test]
 fn every_new_op_reads_back_and_its_inverse_is_exact() {
     let slot = SlotId::generate();
@@ -620,8 +597,6 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
     );
 }
 
-/// A history of old and new ops replays as one: a device of stage 006's layout, a placement of
-/// stage 005c's, then a mate, an installation and a harness of this stage.
 #[test]
 fn a_mixed_old_and_new_history_replays() {
     let (fixture, ids) = lince_scene::doc::sensor_devices();
@@ -693,8 +668,6 @@ fn a_mixed_old_and_new_history_replays() {
     assert_eq!(decode::<Edit>(&encode(&edit)), Ok(edit));
 }
 
-/// A placement whose parameters are required and whose ports are typed keeps every value through
-/// a whole document's op: nothing is filled in and nothing is dropped.
 #[test]
 fn a_required_parameter_survives_the_round_trip() {
     let device = ObjectId::generate();
@@ -736,8 +709,6 @@ fn a_required_parameter_survives_the_round_trip() {
     assert_eq!(decode::<DocOp>(&encode(&selection)), Ok(selection));
 }
 
-/// Stage 02's placement key: flag bit 12 after bit 11's service, op tag 47 and field tag 24. A
-/// placement written before it carries no bit 12 and reads back with no key.
 #[test]
 fn a_placement_key_takes_bit_12_op_47_and_field_24() {
     let base = plain();

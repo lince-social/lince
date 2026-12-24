@@ -1,5 +1,3 @@
-//! Origin-side handoff requests and their state transitions.
-
 use chrono::{DateTime, Utc};
 use nucleus::{
     new_uid,
@@ -14,7 +12,6 @@ use crate::{
     transfer_delivery::validation::{ensure_request_unused, protocol},
 };
 
-/// The origin's current handoff state for a settlement slice.
 #[derive(Debug, Clone)]
 pub struct ApplicationHandoffRow {
     pub uid: String,
@@ -57,11 +54,6 @@ fn map_handoff(row: SqliteRow) -> Result<ApplicationHandoffRow, StoreError> {
     })
 }
 
-/// Finds an origin-side handoff by UID.
-///
-/// # Errors
-///
-/// Returns an error if the query fails or the stored state is invalid.
 pub async fn application_handoff(
     pool: &SqlitePool,
     uid: &str,
@@ -73,7 +65,6 @@ pub async fn application_handoff(
         .await
 }
 
-/// Identifies the participant and canonical slice for a new handoff.
 #[derive(Debug)]
 pub struct NewApplicationHandoff<'a> {
     pub origin_organ_uid: &'a str,
@@ -88,12 +79,6 @@ pub struct NewApplicationHandoff<'a> {
     pub fact_uid: Option<&'a str>,
 }
 
-/// Creates a pending handoff or returns the current state on exact replay.
-///
-/// # Errors
-///
-/// Returns an error if the request conflicts, the input violates storage
-/// constraints, or a write fails.
 pub async fn create_application_handoff(
     pool: &SqlitePool,
     input: NewApplicationHandoff<'_>,
@@ -168,7 +153,6 @@ pub async fn create_application_handoff(
         .ok_or(StoreError::RowNotFound)
 }
 
-/// A guarded state change and its associated evidence or rejection reason.
 #[derive(Debug)]
 pub struct ApplicationHandoffTransition<'a> {
     pub handoff_uid: &'a str,
@@ -180,12 +164,6 @@ pub struct ApplicationHandoffTransition<'a> {
     pub request_id: &'a str,
 }
 
-/// Accepts, rejects, or compensates a handoff and records the transition.
-///
-/// # Errors
-///
-/// Returns an error if the request conflicts, the transition is invalid or
-/// stale, an acceptance lacks an attestation, or storage fails.
 pub async fn transition_application_handoff(
     pool: &SqlitePool,
     input: ApplicationHandoffTransition<'_>,

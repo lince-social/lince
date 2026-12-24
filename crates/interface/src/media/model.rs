@@ -1,5 +1,3 @@
-//! Orbitable flat-view model preview. Only embedded geometry is opened, on a worker. The
-//! triangle budget bounds both the imported scene and the work of each user-requested view.
 use base64::Engine as _;
 use glam::{Mat4, Vec3};
 use std::sync::Arc;

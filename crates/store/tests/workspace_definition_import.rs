@@ -1,5 +1,3 @@
-//! The B39 fixture uses two grades of Steel and two revisions of one Bracket identity. Sources
-//! and destinations are scene stores (task 02.T13); the first format is read from its fixture.
 #[cfg(feature = "measure")]
 use nucleus::karma::canonical_json_bytes;
 use nucleus::{
@@ -38,8 +36,6 @@ fn sample() -> Scene {
     scene.validate().unwrap();
     scene
 }
-/// Two scenes with the same identities, definitions and placements (a store gives placements
-/// back in slot order).
 fn same(a: &Scene, b: &Scene) -> bool {
     let slots = |s: &Scene| {
         let mut slots = s.slots.to_vec();

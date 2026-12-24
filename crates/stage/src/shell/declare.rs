@@ -1,14 +1,3 @@
-//! Elements Content declares itself (`05d` §7, C12.2): a popup, a toast or a tooltip is built in
-//! the handler that opens it, so the next key already finds its rows. Content cannot wait for
-//! the Stage to make a placement, so the Stage grants it real item ids ahead of time
-//! (`UiEvent::ItemBlock`), slots made without placements, and `ShellRequest::Declare` gives one
-//! its placement in the transaction that carries its content.
-//!
-//! - A block is granted when the Stage starts and again whenever no more than half a block of
-//!   the ids granted so far is left undeclared, so Content never runs out between two turns.
-//! - Declaring an id again places the same element anew: a closed popup's id serves the next
-//!   one, and no placement row is spent per popup (rows are not recycled yet).
-
 use crate::host::Host;
 use crate::scene::chunk::ItemContent;
 use crate::shell::placements::{Authority, ContentRef, NO_ROW, Pose};
@@ -16,22 +5,16 @@ use crate::stage::Stage;
 use lince_wire::screen::Visible;
 use lince_wire::{ItemId, UiEvent};
 
-/// Ids per grant.
 pub const ITEM_BLOCK: u32 = 64;
 
-/// The Stage's account of the ids granted to Content.
 #[derive(Debug, Default)]
 pub(crate) struct ItemGrants {
-    /// The first block went out.
     pub started: bool,
-    /// Granted ids not declared yet.
     pub unused: u32,
-    /// Blocks granted so far.
     pub blocks: u32,
 }
 
 impl<H: Host> Stage<H> {
-    /// Grants Content a block of item ids: slots made now, without placements.
     pub(crate) fn grant_items(&mut self) {
         let first = self.items.len() as ItemId;
         for _ in 0..ITEM_BLOCK {
@@ -50,15 +33,12 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// The first block, when the loop first runs.
     pub(crate) fn grant_first_items(&mut self) {
         if !self.screen.grants.started {
             self.grant_items();
         }
     }
 
-    /// `ShellRequest::Declare`: the placement of an element Content declares itself, made at
-    /// once; or, for an id declared before, the same element placed anew.
     pub fn declare_item(
         &mut self,
         item: ItemId,
@@ -104,8 +84,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `ShellRequest::DeclareBeside`: [`Stage::declare_item`] in the workspace element `beside` is
-    /// in, else in `workspace`.
     pub fn declare_item_beside(
         &mut self,
         item: ItemId,
@@ -122,7 +100,6 @@ impl<H: Host> Stage<H> {
         self.declare_item(item, ws, pose, size, layer);
     }
 
-    /// An element declared before, declared again: moved, resized, restacked and shown.
     fn redeclare(&mut self, item: ItemId, workspace: u8, pose: Pose, size: [f32; 2], layer: u8) {
         let Some(row) = self.item_row(item) else {
             return;
@@ -147,8 +124,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Moves a placement into another workspace, on top of it, damaging where it was and where it
-    /// goes.
     pub(crate) fn move_row_to_workspace(
         &mut self,
         row: crate::shell::placements::Row,

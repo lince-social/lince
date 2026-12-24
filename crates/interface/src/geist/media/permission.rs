@@ -1,5 +1,3 @@
-//! Explicit operator route. Nothing here is registered as an owner call.
-//! The only retained draft fields are the ordinary role and public Spec.
 use super::{Grant,Spec,Photo,Registry,World,NodeIdx,ItemId,Signal,Ordering,Arc,RtExt,
     processor,shared,authorize,withdraw};
 use lince_content::style::{LayoutStyle,Sizing};

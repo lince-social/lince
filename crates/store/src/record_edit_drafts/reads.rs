@@ -81,10 +81,6 @@ pub(super) async fn metadata_on(
     .await
 }
 
-/// Reads the latest recovery metadata for a source and record.
-///
-/// # Errors
-/// Returns an error for invalid identities, invalid metadata, or a failed read.
 pub async fn metadata(
     pool: &SqlitePool,
     source: &str,
@@ -97,10 +93,6 @@ pub async fn metadata(
     Ok(metadata)
 }
 
-/// Reads the checkpoint, updates, and ordered requests when the saved stamp still matches.
-///
-/// # Errors
-/// Returns an error for a changed stamp, inconsistent journal data, or a failed read.
 pub async fn replay(
     pool: &SqlitePool,
     source: &str,
@@ -193,10 +185,6 @@ fn request_sizes(
     Ok(())
 }
 
-/// Reads only the history needed for compaction when the expected stamp still matches.
-///
-/// # Errors
-/// Returns an error for invalid identities, inconsistent journal data, or a failed read.
 pub async fn history_if_current(
     pool: &SqlitePool,
     source: &str,

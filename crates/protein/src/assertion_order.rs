@@ -1,5 +1,3 @@
-//! Resolves named assertion priorities for Record ordering and Schedule allocation.
-
 use std::collections::{BTreeSet, HashMap};
 
 use nucleus::{

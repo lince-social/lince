@@ -1,6 +1,3 @@
-//! The full Record view (RV) and its description (DE) through the stage double and the test
-//! protocol. Each test names the parity lines it checks.
-
 mod common;
 
 use common::*;
@@ -47,7 +44,6 @@ fn milk() -> Row {
     )
 }
 
-/// A view of "Buy milk", answered.
 fn shown() -> (StageDouble, Records) {
     let (mut d, r) = setup();
     open(&mut d, &r, 1, ViewDef::new(R, SUB));

@@ -1,17 +1,3 @@
-//! The item action bar (parity EM26–EM29; EL-59): in edit mode, a row of buttons beside the
-//! subject — above it, or below when there is no room (the Stage's popup placement, which keeps
-//! it against the element while the element moves) — or on the top edge of a selected program
-//! window (`World::pin_to_window`).
-//!
-//! The Stage closes every popup at a press outside them and their controls: the bar is put back
-//! in the same turn while its subject stands (`dismissed`), so a press on the edit panel does
-//! not lose it. A subject whose rows are not built (too small on the screen to be Live) has no
-//! box to stand against, and the bar waits for the next change of the selection.
-//!
-//! Each icon button has an accessible name and tooltip. Buttons open a page for the subject
-//! or run a Stage command on the selection (`World::stage_command`). Group command refusals
-//! appear on the General page and in Item controls, and other refusals appear in the notice.
-
 use super::{ItemControls, Subject, controls};
 use crate::areas::Areas;
 use crate::edit::Tab;
@@ -25,14 +11,10 @@ use lince_controls::look::{self, ACCENT};
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// The element's stored title and the bar's accessible name.
 pub const TITLE: &str = "Item actions";
-/// The bar's box: wide enough for every button; only its card draws and takes presses.
 pub const SIZE: [f32; 2] = [800.0, 44.0];
-/// Between a program window's top edge and the bar.
 pub const GAP: f32 = 8.0;
 
-/// A button of the bar: its caption, its full name, and the Stage command it runs.
 pub const PIN: (&str, &str, u32) = (
     "Pin",
     "Pin to screen / Unpin from screen",
@@ -48,22 +30,16 @@ pub const DELETE: (&str, &str, u32) = ("Delete", "Delete", command::DELETE_SELEC
 pub const GROUP: (&str, &str, u32) = ("Group", "Group selected Sands", command::GROUP);
 pub const UNGROUP: (&str, &str, u32) = ("Ungroup", "Ungroup Sands", command::UNGROUP);
 pub const DETACH: (&str, &str, u32) = ("Detach", "Ungroup this component", command::DETACH);
-/// The buttons that open Item controls and the edit panel's pages.
 pub const LAYOUT: (&str, &str) = ("Layout", "Layout: size, growth, scrolling and parent");
 pub const AREA: (&str, &str) = ("Area", "Configure this area and its behaviors");
 pub const RECORD: (&str, &str) = ("Record", "Record properties");
 pub const CUSTOMIZE: &str = "Customize this Sand";
 
-/// What the bar keeps apart from its rows.
 pub struct BarState {
-    /// The bar while it is there.
     pub item: Cell<Option<ItemId>>,
-    /// What it stands against, and whether the Stage shows it there.
     anchored: Cell<Option<Placed>>,
     shown: Cell<bool>,
     workspace: Cell<u8>,
-    /// A closed bar's id, the turn it closed in and its workspace: the next bar in the same
-    /// workspace takes it (the Stage never recycles a placement's row).
     free: Cell<Option<(ItemId, u64, u8)>>,
 }
 
@@ -78,7 +54,6 @@ impl BarState {
         }
     }
 
-    /// What the bar stands against while the Stage shows it (tests).
     pub fn anchored(&self) -> Option<Placed> {
         self.anchored.get().filter(|_| self.shown.get())
     }
@@ -90,7 +65,6 @@ impl Default for BarState {
     }
 }
 
-/// Puts the bar against `target` (made if it is not there), or closes it for none.
 pub fn place(w: &mut World, t: &Rc<ItemControls>, target: Option<Placed>) {
     let st = &t.bar;
     let Some(target) = target else {
@@ -112,8 +86,6 @@ pub fn place(w: &mut World, t: &Rc<ItemControls>, target: Option<Placed>) {
     st.shown.set(anchor(w, item, target));
 }
 
-/// Asks the Stage to place the bar against `target`. False when an element has no rows to stand
-/// against: the bar hides.
 fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
     match target {
         Placed::Item(subject) => {
@@ -164,7 +136,6 @@ fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8) -> ItemId {
     item
 }
 
-/// Closes the bar: its rows go, its id serves the next one.
 pub fn close(w: &mut World, st: &BarState) {
     st.anchored.set(None);
     st.shown.set(false);
@@ -174,8 +145,6 @@ pub fn close(w: &mut World, st: &BarState) {
     st.free.set(Some((item, w.now_ns, st.workspace.get())));
 }
 
-/// The Stage hid element `popup` (`ShellEvent::PopupDismissed`): the bar hidden by a press
-/// beside it goes back against its element; one whose window unmapped stays hidden.
 pub fn dismissed(w: &mut World, t: &Rc<ItemControls>, popup: ItemId) {
     let st = &t.bar;
     if st.item.get() != Some(popup) {
@@ -189,8 +158,6 @@ pub fn dismissed(w: &mut World, t: &Rc<ItemControls>, popup: ItemId) {
     }
 }
 
-/// A button of the bar: the old selection toolbar's icon button (a 20 px glyph, 6 px of padding),
-/// its full name as accessible name and tooltip.
 fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -201,12 +168,9 @@ fn button(
     icon::icon_button_sized(w, parent, glyph, name, GLYPH, GLYPH_PAD, f)
 }
 
-/// The glyph's side and padding of the bar's icon buttons (the old `IconStyle { size: 20.0,
-/// padding: 6.0 }`).
 pub const GLYPH: f32 = 20.0;
 pub const GLYPH_PAD: f32 = 6.0;
 
-/// The icon of a command button (the old selection toolbar's).
 fn command_icon(cmd: u32) -> Icon {
     match cmd {
         command::PIN_TOGGLE => Icon::Pin,
@@ -236,8 +200,6 @@ fn command_button(
     })
 }
 
-/// The bar's builder: its card, and the buttons that apply to the subject, built again when the
-/// subject or the number selected changes.
 fn builder(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -297,8 +259,6 @@ fn builder(t: Rc<ItemControls>) -> Builder {
     })
 }
 
-/// `placement`: what the Stage holds of the subject — grouped, all in one group, date events kept
-/// inside.
 fn buttons(
     w: &mut World,
     card: NodeIdx,
@@ -381,7 +341,5 @@ fn buttons(
     }
 }
 
-/// The events-boundary button's names while date events stay inside the group, and while they
-/// can leave it (the old item bar's).
 pub const EVENTS_KEPT: &str = "Date events stay in this group. Click to let them leave.";
 pub const EVENTS_FREE: &str = "Date events can leave this group. Click to keep them inside.";

@@ -1,31 +1,3 @@
-//! P-66 and P-67 in lince-interface: a capability the session gives the program is never passed on to
-//! what it starts, and what it starts begins at the process's base priority. A test binary of its
-//! own without libtest's threads (`harness = false`): `caps::clear_inherited` is meant for a
-//! process with one thread, and the kernel refuses a new user namespace to a process with more.
-//! It builds the Program's own `caps.rs`, `launch.rs` and `priority.rs`, which depend on nothing
-//! else of the crate.
-//!
-//! 1. Without a capability (the program without a grant): the clear changes nothing and fails
-//!    silently, and a launched program holds nothing.
-//! 2. A raised thread's workers: `Plan::apply` raises the Stage thread 10 below the base and marks
-//!    it `SCHED_RESET_ON_FORK`, so a worker thread it starts reads nice 0, and a program it starts
-//!    too. That needs the grant itself (a capability in a user namespace does not lower nice
-//!    values), which this machine's test runs do not have: there the mark is checked where a
-//!    thread may move (a base set 12 above the thread, the thread raised to 2 above its own value,
-//!    marked, its worker not), and the part with nice 0 says it was left out.
-//! 3. In a user namespace, this process takes the state the NixOS wrapper hands the real program:
-//!    `CAP_SYS_NICE` permitted, effective, inheritable and ambient. A program launched then holds
-//!    it (the leak); after `caps::clear_inherited` this process still holds it (permitted and
-//!    effective) and programs launched from the main thread and from a thread made afterwards hold
-//!    nothing: no `CapPrm`, `CapEff`, `CapInh` or `CapAmb` bit in their `/proc/<pid>/status`.
-//! 4. A program started through `launch::at_nice` from a thread below the base starts at the base.
-//!    Without a grant a thread may only move up, so the test's thread stays at its own nice value
-//!    and the base is set above it; in the program a raised thread moves up to the base the same
-//!    way, and its grant moves it back.
-//!
-//! The parts that move a thread up need room under nice 19: under the shared build guard, which
-//! runs everything at 19, they say they were left out.
-
 #[path = "../src/caps.rs"]
 #[allow(
     dead_code,
@@ -57,15 +29,12 @@ use rustix::thread::{
 
 const SYS_NICE: u64 = 1 << 23;
 
-/// A program launched as lince-interface launches one (`launch::program`, the window's `--program`),
-/// that stays until killed.
 fn start_program() -> Child {
     launch::program("exec sleep 30", "wayland-test", None)
         .spawn()
         .expect("a launched program")
 }
 
-/// What a launched program holds, read from its `/proc/<pid>/status`; then it is ended.
 fn holds(mut child: Child) -> Sets {
     let sets = Sets::of_process(child.id()).expect("the program's status");
     let _ = child.kill();
@@ -73,7 +42,6 @@ fn holds(mut child: Child) -> Sets {
     sets
 }
 
-/// The nice value a launched program started at; then it is ended.
 fn nice_of(mut child: Child) -> i32 {
     let pid = rustix::process::Pid::from_raw(child.id() as i32);
     let nice = rustix::process::getpriority_process(pid).expect("the program's nice value");
@@ -82,13 +50,10 @@ fn nice_of(mut child: Child) -> i32 {
     nice
 }
 
-/// The calling thread's nice value.
 fn own_nice() -> i32 {
     rustix::process::getpriority_process(None).expect("this thread's nice value")
 }
 
-/// The NixOS wrapper's state in a new user namespace: `CAP_SYS_NICE` in every set. Refused where
-/// unprivileged user namespaces are off.
 fn take_the_wrappers_state() -> Result<(), String> {
     let mut tries = 0;
     loop {

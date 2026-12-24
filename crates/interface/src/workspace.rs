@@ -1,18 +1,3 @@
-//! The workspace components' model, the Program's side (Elements' spec, `crates/workspace/HANDOFF.md`
-//! "For the Program: integration"; P-41): the signals the Program sets from its sources and the
-//! operations it carries out at the end of each Content turn. The components keep no copies: a signal is
-//! set from its source and set again after an operation changes that source; an operation the
-//! Program refuses is not set again, so the panel keeps showing the old value.
-//!
-//! What changes the saved scene leaves as one batch of the Program's undo range through the Stage's
-//! own sink lane (`Adder::save`, P-36), so it is ordered with the Stage's batches. A workspace in the
-//! trash keeps its placements and carries the setting `workspace.trashed` (the time, Unix ms).
-//!
-//! Showing another workspace (P-44) is the Stage's: the Program asks it through its extension
-//! (`Adder::show`) and follows what the canvas shows from `ShellEvent::WorkspaceShown`, whoever
-//! switched (the panel, a bound command, the touchpad's swipe); the workspace's own settings
-//! (physics, tiling, "Always show controls") and default elements follow the shown one.
-
 pub mod config;
 pub mod interface;
 pub mod layout_panel;
@@ -35,17 +20,11 @@ use lince_workspace::model::{Inspect, Op, Setting, Settings, TrashRow, Workspace
 
 use crate::adding::Adder;
 
-/// The workspace setting that marks a workspace trashed: when, in Unix ms.
 pub const TRASHED: &str = "workspace.trashed";
-/// The time a discarded workspace is marked trashed at (a lesson's practice workspace, P-50): past
-/// any retention, so it is purged at the next start, and listed nowhere meanwhile.
 pub const DISCARDED: i64 = 0;
-/// How long the default elements' toolbar stays after the pointer leaves the corner mark.
 const REVEAL_MS: u32 = 1000;
-/// A day in ms.
 pub const DAY_MS: i64 = 86_400_000;
 
-/// The global settings the panel changes, by key (the saved scene's settings of no entity).
 mod key {
     pub const SHADER_EFFECTS: &str = "appearance.shader-effects";
     pub const REDUCED_MOTION: &str = "appearance.reduced-motion";
@@ -56,41 +35,29 @@ mod key {
     pub const CONFIRM_RECORDS: &str = "deletion.confirm-records";
     pub const RETENTION_DAYS: &str = "trash.retention-days";
     pub const INSPECT: &str = "inspect.";
-    /// A workspace's tiling, until the Stage arranges tiles (the scene's `Arrangement` then).
     pub const TILING: &str = "workspace.tiling";
 }
 
-/// A saved workspace as the panel lists it, with its own settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     pub pid: Pid,
-    /// Where this row is displayed. Its slot in the feed remains its ID.
     order: i32,
     pub name: Arc<str>,
-    /// When it went to the trash (Unix ms).
     pub trashed: Option<i64>,
-    /// Its Dynamics and tiling.
     pub physics: bool,
     config: config::Config,
     config_error: Option<Arc<str>>,
     config_requested: bool,
     pub tiling: bool,
-    /// Its default elements' corner mark and toolbar (persistent ids), and whether the toolbar
-    /// shows always ("Always show controls" sets the toolbar's rule).
     pub corner: Option<Pid>,
     pub toolbar: Option<Pid>,
     pub always: bool,
-    /// Its notification bell (P-69): revealed with the toolbar, so "Always show controls" sets its
-    /// rule too.
     pub bell: Option<Pid>,
-    /// Its Stage workspace once the Stage holds it, and the items of its corner mark and toolbar
-    /// there (P-44).
     pub stage: Option<u8>,
     pub items: Items,
 }
 
 impl Saved {
-    /// Workspace `ws` as `scene` holds it.
     pub(crate) fn of(scene: &Scene, ws: &SavedWorkspace) -> Saved {
         let saved = crate::elements::saved(scene, ws.pid);
         let pid_of = |kind: lince_workspace::Kind| {
@@ -126,7 +93,6 @@ impl Saved {
     }
 }
 
-/// The saved scene a new workspace's operations make on their own: what the Stage places for it.
 fn scene_of(ops: &[SceneOp]) -> Scene {
     let mut s = Scene::new();
     for op in ops {
@@ -135,11 +101,8 @@ fn scene_of(ops: &[SceneOp]) -> Scene {
     s
 }
 
-/// The most earlier workspaces an output's record keeps (`lince_scene::Output`).
 const OUTPUT_HISTORY: usize = 16;
 
-/// An output's record (`05m` §2: the workspace it shows, its earlier ones, most recent first),
-/// saved under the output's name (P-45).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OutputRec {
     pub key: Text,
@@ -147,8 +110,6 @@ pub struct OutputRec {
 }
 
 impl OutputRec {
-    /// The record once the output shows `pid`: the workspace it showed goes first in its history.
-    /// `None` when it shows `pid` already.
     pub fn shown(&self, pid: Pid) -> Option<lince_scene::Output> {
         if self.saved.workspace == Some(pid) {
             return None;
@@ -168,37 +129,22 @@ impl OutputRec {
     }
 }
 
-/// What the Program keeps for the model, read from the saved scene at start and kept up to date by
-/// the operations it carries out (only they change workspaces and these settings) and by what the
-/// canvas shows.
 #[derive(Clone, Debug)]
 pub struct Feed {
-    /// Each output's record, by the Stage's output number (P-45), and whether a change is saved
-    /// (not in a measured run, whose workloads name their workspace).
     pub outputs: Vec<OutputRec>,
     pub save_outputs: bool,
-    /// Every saved workspace, trashed ones included. A row's stable id is its position here.
     pub workspaces: Vec<Saved>,
-    /// The workspace the window shows.
     pub active: Pid,
     pub settings: Settings,
     pub table: Vec<CommandDef>,
     pub bindings: Bindings,
-    /// Where the bindings are written.
     pub bindings_path: PathBuf,
     pub config_files: Option<config::Files>,
-    /// Why the bindings file could not be read at start, if it could not.
     pub bindings_error: Option<Arc<str>>,
-    /// The folder each picker's requester last chose in (EL-49, P-59), read at start, and the
-    /// thread that keeps them; without one (tests), they last as long as the run.
     pub folders: crate::folders::Kept,
     pub folders_writer: Option<crate::folders::KeptWriter>,
-    /// What an undo and a redo would do now, kept current by the journal's thread (P-71), and
-    /// the labels the palette's Undo and Redo show; without a journal, the plain names.
     pub undo: Option<lince_journal::UndoLabels>,
     pub undo_shown: crate::commands::UndoNames,
-    /// The desktop session's end (`window --session`, P-82): "Log out of Park" tells the main
-    /// thread through it; `None` in any other run, where that command does not run.
     pub logout: Option<std::sync::mpsc::Sender<()>>,
 }
 
@@ -223,7 +169,6 @@ fn int_of(scene: &Scene, k: &str, default: i64) -> i64 {
     }
 }
 
-/// The trash's retention in days as the scene holds it (1–365; the components' default without one).
 pub fn retention_days(scene: &Scene) -> u32 {
     int_of(
         scene,
@@ -234,8 +179,6 @@ pub fn retention_days(scene: &Scene) -> u32 {
 }
 
 impl Feed {
-    /// What the saved scene says, `active` the workspace the window shows. The toolbar shows always
-    /// when its rule is `Always`.
     pub fn from_scene(
         scene: &Scene,
         active: Pid,
@@ -302,8 +245,6 @@ impl Feed {
         }
     }
 
-    /// Output `o` shows Stage workspace `stage` now: its record follows, and the operation that
-    /// saves it when it changed and records are saved.
     pub fn output_shown(&mut self, o: usize, stage: u8) -> Option<SceneOp> {
         let pid = self.workspaces.iter().find(|w| w.stage == Some(stage))?.pid;
         let rec = self.outputs.get_mut(o)?;
@@ -314,7 +255,6 @@ impl Feed {
         })
     }
 
-    /// The workspace the window shows.
     fn shown(&self) -> Option<&Saved> {
         self.workspaces.iter().find(|w| w.pid == self.active)
     }
@@ -335,12 +275,10 @@ impl Feed {
         self.workspaces.iter_mut().find(|w| w.pid == active)
     }
 
-    /// The items of the shown workspace's corner mark and toolbar.
     pub fn items(&self) -> Items {
         self.shown().map(|w| w.items).unwrap_or_default()
     }
 
-    /// Saved workspace `pid` is Stage workspace `stage`, its corner mark and toolbar these items.
     pub fn placed(&mut self, pid: Pid, stage: u8, items: Items) {
         if let Some(w) = self.workspaces.iter_mut().find(|w| w.pid == pid) {
             w.stage = Some(stage);
@@ -348,8 +286,6 @@ impl Feed {
         }
     }
 
-    /// The canvas shows Stage workspace `stage` now: the saved workspace it holds becomes the
-    /// shown one and its own settings the panel's. The workspace shown before, if this changed it.
     pub fn show(&mut self, stage: u8) -> Option<Pid> {
         let pid = self.workspaces.iter().find(|w| w.stage == Some(stage))?.pid;
         if pid == self.active {
@@ -372,7 +308,6 @@ impl Feed {
         rows
     }
 
-    /// The saved workspaces not in the trash, in order: the user's order for the Stage.
     pub fn order(&self) -> Vec<Pid> {
         self.ordered()
             .into_iter()
@@ -381,8 +316,6 @@ impl Feed {
             .collect()
     }
 
-    /// The workspace shown in place of row `id` when it goes: the next one not in the trash, else
-    /// the one before it.
     pub fn neighbour(&self, id: u32) -> Option<Pid> {
         let rows = self.ordered();
         let at = rows.iter().position(|(i, _)| *i == id as usize)?;
@@ -393,8 +326,6 @@ impl Feed {
             .map(|(_, w)| w.pid)
     }
 
-    /// Swap two live neighbours in one journal batch. Trashed workspaces
-    /// keep their slots. Only publish the new order once the sink accepts it.
     fn move_active(
         &mut self,
         earlier: bool,
@@ -426,7 +357,6 @@ impl Feed {
         Ok(())
     }
 
-    /// What the Stage places for a workspace created by `ops` (`Op::CreateWorkspace`'s).
     pub fn load_of(ops: &[SceneOp]) -> Option<crate::spaces::Load> {
         let pid = ops.iter().find_map(|op| {
             if let SceneOp::AddWorkspace(nw) = op {
@@ -438,7 +368,6 @@ impl Feed {
         Some(crate::spaces::Load::of(&scene_of(ops), pid, Pid::NIL))
     }
 
-    /// The panel's list: the workspaces not in the trash, numbered in order from 1.
     pub fn rows(&self) -> Vec<WorkspaceRow> {
         let mut n = 0;
         self.ordered()
@@ -456,9 +385,6 @@ impl Feed {
             .collect()
     }
 
-    /// Each placed workspace's name by its Stage workspace, for whatever lists items of several
-    /// workspaces and says where each is (Elements' switcher rows, `Model::workspace_names`). The
-    /// map's type is the signal's.
     pub fn names<M: Default + Extend<(u8, Arc<str>)>>(&self) -> M {
         let mut names = M::default();
         names.extend(
@@ -470,8 +396,6 @@ impl Feed {
         names
     }
 
-    /// The trash: each trashed workspace with the days left before it is purged, rounded up; a
-    /// discarded one is not listed.
     pub fn trash(&self, now_ms: i64) -> Vec<TrashRow> {
         let keep = i64::from(self.settings.retention_days) * DAY_MS;
         self.workspaces
@@ -488,7 +412,6 @@ impl Feed {
             .collect()
     }
 
-    /// The next free "Workspace {n}".
     fn new_name(&self) -> String {
         (1..)
             .map(|n| format!("Workspace {n}"))
@@ -496,8 +419,6 @@ impl Feed {
             .unwrap_or_default()
     }
 
-    /// The scene operations of `op`, applied to this state; `None` when it is refused or not the
-    /// Program's to carry out here (its signal is then not set again). `now_ms`: the wall clock.
     pub fn carry_out(&mut self, op: &Op, now_ms: i64) -> Option<Vec<SceneOp>> {
         match op {
             Op::RenameWorkspace { id, name } => {
@@ -546,8 +467,6 @@ impl Feed {
         }
     }
 
-    /// A new workspace named `name` with its default elements (P-31): its pid and its operations, one
-    /// batch. The Stage holds at most `MAX_PLACED` saved workspaces, trashed ones counted.
     pub fn create(&mut self, name: &str) -> Option<(Pid, Vec<SceneOp>)> {
         if self.workspaces.len() >= crate::spaces::MAX_PLACED {
             return None;
@@ -565,8 +484,6 @@ impl Feed {
         Some((pid, ops))
     }
 
-    /// Workspace `pid` trashed for good (P-50): marked [`DISCARDED`], out of the list and the trash
-    /// at once, purged at the next start. `None` when it is not a saved workspace out of the trash.
     pub fn discard(&mut self, pid: Pid) -> Option<Vec<SceneOp>> {
         let w = self
             .workspaces
@@ -580,7 +497,6 @@ impl Feed {
         }])
     }
 
-    /// A setting's new value: the settings and the scene operation that saves it.
     fn set(&mut self, s: &Setting) -> Option<Vec<SceneOp>> {
         if !s.valid() {
             return None;
@@ -681,15 +597,12 @@ impl Feed {
     }
 }
 
-/// The wall clock in Unix ms.
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-/// The items of the default elements the operations act on (the toolbar for "Always show
-/// controls", one item of the canvas for the zoom commands).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Items {
     pub corner: Option<ItemId>,
@@ -697,7 +610,6 @@ pub struct Items {
 }
 
 impl Items {
-    /// The corner mark and toolbar among a workspace's placed elements.
     pub fn of(placed: &[crate::elements::Placed]) -> Items {
         let item =
             |kind: lince_workspace::Kind| placed.iter().find(|e| e.kind == kind).map(|e| e.item);
@@ -708,15 +620,12 @@ impl Items {
     }
 }
 
-/// The model's state on the Content thread, kept as a World extension so that an answer coming
-/// back through the poster (a bindings save) finds it.
 pub struct Shared {
     feed: RefCell<Feed>,
     components: Workspace,
     adder: Adder,
 }
 
-/// A temporary lesson's in-memory values become its editable workspace file on Keep.
 pub fn keep_settings(w: &mut World, pid: Pid) {
     if let Some(shared) = w.ext::<Shared>()
         && shared.feed.borrow().config_files.is_some()
@@ -725,8 +634,6 @@ pub fn keep_settings(w: &mut World, pid: Pid) {
     }
 }
 
-/// Windows travel separately from native items in a selection. Their titles
-/// belong in the local save preview only, never in the Castle file.
 pub(crate) fn selected_windows(w:&World)->Vec<(u32,Arc<str>)>{
     let Some(shared)=w.ext::<Shared>() else{return vec![]};
     let model=shared.components.model();
@@ -737,13 +644,10 @@ pub(crate) fn selected_windows(w:&World)->Vec<(u32,Arc<str>)>{
     }).collect()
 }
 
-/// The saved workspace the first output's canvas shows.
 pub fn active(w: &World) -> Option<Pid> {
     w.ext::<Shared>().map(|sh| sh.feed.borrow().active)
 }
 
-/// The saved workspace Stage workspace `stage` holds (the canvas colours editor names a workspace
-/// by its Stage workspace; `theme`).
 pub fn pid_of_stage(w: &World, stage: u8) -> Option<Pid> {
     w.ext::<Shared>().and_then(|sh| {
         sh.feed
@@ -755,16 +659,12 @@ pub fn pid_of_stage(w: &World, stage: u8) -> Option<Pid> {
     })
 }
 
-/// Every saved workspace the model lists, those in the trash too (`theme`: "Reset" takes every
-/// workspace's own canvas colours away).
 pub fn saved_pids(w: &World) -> Vec<Pid> {
     w.ext::<Shared>()
         .map(|sh| sh.feed.borrow().workspaces.iter().map(|x| x.pid).collect())
         .unwrap_or_default()
 }
 
-/// Shows the saved workspace Stage workspace `stage` holds on the first output's canvas (an
-/// undo's "Show").
 pub fn show_stage(w: &World, stage: u8) {
     let pid = w.ext::<Shared>().and_then(|sh| {
         sh.feed
@@ -779,8 +679,6 @@ pub fn show_stage(w: &World, stage: u8) {
     }
 }
 
-/// Shows saved workspace `pid` on the first output's canvas, if the Stage holds it out of the
-/// trash (the feed follows `WorkspaceShown`).
 pub fn show(w: &World, pid: Pid) {
     let Some(sh) = w.ext::<Shared>() else { return };
     let held = sh
@@ -794,13 +692,8 @@ pub fn show(w: &World, pid: Pid) {
     }
 }
 
-/// What runs on the Content thread once the Stage placed a created workspace: its Stage workspace,
-/// `None` when the Stage holds no more.
 pub type Created = Box<dyn FnOnce(&mut World, Option<u8>) + Send>;
 
-/// A new saved workspace named `name` with its default elements, saved as one batch of the
-/// Program's range and placed by the Stage (shown by `then`'s choice, once placed). Its pid, `None`
-/// when no more can be kept (`MAX_PLACED`).
 pub fn create(w: &mut World, name: &str, then: Created) -> Option<Pid> {
     let sh = w.ext::<Shared>()?;
     let made = sh.feed.borrow_mut().create(name);
@@ -816,9 +709,6 @@ pub fn create(w: &mut World, name: &str, then: Created) -> Option<Pid> {
     Some(pid)
 }
 
-/// Saved workspace `pid`'s physics turned on or off, as its settings' "Physics" toggle does (the
-/// Showoff turns its own on, as the old workspaces ran). Without workspace settings files the
-/// Stage's default (on) holds.
 pub fn set_physics(w: &mut World, pid: Pid, on: bool) {
     let Some(sh) = w.ext::<Shared>() else { return };
     if sh.feed.borrow().config_files.is_some() {
@@ -826,8 +716,6 @@ pub fn set_physics(w: &mut World, pid: Pid, on: bool) {
     }
 }
 
-/// Saved workspace `pid` trashed for good (a lesson's discarded practice workspace, P-50): saved,
-/// out of the Stage's order and the panel's lists at once, purged at the next start.
 pub fn discard(w: &mut World, pid: Pid) {
     let Some(sh) = w.ext::<Shared>() else { return };
     let ops = sh.feed.borrow_mut().discard(pid);
@@ -838,8 +726,6 @@ pub fn discard(w: &mut World, pid: Pid) {
     }
 }
 
-/// `Model::spatial` says Stage workspace `ws` shows in 3D (`spatial`) or flat (P-55): what the View
-/// controls show.
 pub fn mark_spatial(w: &mut World, ws: u8, spatial: bool) {
     let Some(sh) = w.ext::<Shared>() else { return };
     let m = sh.components.model();
@@ -852,8 +738,6 @@ pub fn mark_spatial(w: &mut World, ws: u8, spatial: bool) {
     w.set(m.spatial, map);
 }
 
-/// Sets the palette's desktop commands from the command table, the bindings and what Undo and
-/// Redo would do now.
 pub fn set_commands(w: &mut World) {
     let Some(sh) = w.ext::<Shared>() else { return };
     let rows = {
@@ -863,10 +747,6 @@ pub fn set_commands(w: &mut World) {
     w.set(sh.components.model().commands, rows);
 }
 
-/// The palette's Undo and Redo follow what the journal would undo and redo ("Undo move of
-/// 'Kanban'"): read at the end of a Content turn in which component code ran — opening the palette is
-/// one — and the rows set again only when a label changed. A turn pays one short lock and a
-/// comparison; nothing runs at rest.
 fn follow_undo_names(w: &mut World, sh: &Shared) {
     let now = {
         let f = sh.feed.borrow();
@@ -881,9 +761,6 @@ fn follow_undo_names(w: &mut World, sh: &Shared) {
     set_commands(w);
 }
 
-/// Saves the operations of a workspace the feed just created and has the Stage place it; then, on
-/// this thread, the feed learns its Stage workspace and the Stage the new order, and `then` runs
-/// (with `None` when the Stage holds no more: the feed forgets it).
 fn place_created(w: &mut World, adder: &Adder, ops: Vec<SceneOp>, then: Created) {
     let Some(load) = Feed::load_of(&ops) else {
         return;
@@ -919,8 +796,6 @@ fn place_created(w: &mut World, adder: &Adder, ops: Vec<SceneOp>, then: Created)
     );
 }
 
-/// A canvas Action has changed these workspaces in the journal. Merge their
-/// persisted values while preserving the feed's live stage and configuration.
 pub(crate) fn canvas_changed(
     w: &mut World,
     updates: Vec<Saved>,
@@ -950,7 +825,6 @@ pub(crate) fn canvas_changed(
     set_workspaces(w, &sh);
 }
 
-/// Sets the panel's workspace signals from the feed: the list, the trash, the settings.
 fn set_workspaces(w: &mut World, sh: &Shared) {
     let m = sh.components.model();
     let f = sh.feed.borrow();
@@ -960,10 +834,6 @@ fn set_workspaces(w: &mut World, sh: &Shared) {
     w.set(m.settings, f.settings.clone());
 }
 
-/// Output `output`'s canvas shows Stage workspace `ws` now (`ShellEvent::WorkspaceShown`, whoever
-/// switched): its items are declared at its first showing and the output's record follows (P-45);
-/// on the first output the feed follows too, the camera of the workspace left is saved, and
-/// additions go to the new one.
 fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     crate::spaces::declare_pending(w, ws);
     let record = sh.feed.borrow_mut().output_shown(output, ws);
@@ -997,11 +867,6 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     }
 }
 
-/// Overview's items (P-46) and live previews (EL-51, P-62) from what each saved workspace the
-/// Stage holds shows: by the panel's workspace row, each saved placement named by its title, its
-/// box fitted into the preview, the item with the keyboard focus marked; and each workspace's
-/// Stage workspace, the rectangle the Stage fits into its preview and the boxes, so the item
-/// buttons lie over the items the preview draws. Both are set in the same turn.
 fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
     use lince_workspace::overview::{OverviewItem, OverviewSpace, PREVIEW_H, item_name};
     let Some(sh) = w.ext::<Shared>() else { return };
@@ -1047,7 +912,6 @@ fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
     w.set(m.overview_items, items);
 }
 
-/// The names of the saved workspaces Stage workspaces `stages` show (an undo's notice).
 pub fn names_of(w: &World, stages: &[u8]) -> Vec<String> {
     let Some(sh) = w.ext::<Shared>() else {
         return Vec::new();
@@ -1064,10 +928,6 @@ pub fn names_of(w: &World, stages: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// The workspace behind Stage workspace `ws`, which a workspace hole there shows (stage DR-110;
-/// the old "workspace below"): the one before it in the user's order that is not in the trash —
-/// its Stage workspace and its name. `None`: `ws` is the first, or the Stage does not hold the
-/// one before. Tracked: an effect that asks is run again when the workspaces change.
 pub fn before(w: &mut World, ws: u8) -> Option<(u8, Arc<str>)> {
     let sh = w.ext::<Shared>()?;
     let rows = sh.components.model().workspaces;
@@ -1079,8 +939,6 @@ pub fn before(w: &mut World, ws: u8) -> Option<(u8, Arc<str>)> {
     Some((below.stage?, below.name.clone()))
 }
 
-/// Every saved workspace out of the trash, with its name, in the model's order (an opening
-/// rule's editor chooses the workspace a new window goes to among them; `desktop_settings`).
 pub fn named(w: &World) -> Vec<(Pid, Arc<str>)> {
     w.ext::<Shared>()
         .map(|sh| {
@@ -1095,14 +953,10 @@ pub fn named(w: &World) -> Vec<(Pid, Arc<str>)> {
         .unwrap_or_default()
 }
 
-/// Overview's items and live previews again after a move the Stage carried out (stage DS-81): the
-/// moved item's button shows in its new card.
 pub fn refresh_overview(w: &mut World, held: Vec<crate::overview::Held>) {
     set_overview(w, held);
 }
 
-/// A workspace the Stage placed for the panel (created, or back from the trash): the feed learns
-/// its Stage workspace, and its items wait for its first showing.
 fn placed(w: &mut World, placed: crate::spaces::Placed) {
     let Some(sh) = w.ext::<Shared>() else { return };
     sh.feed
@@ -1118,8 +972,6 @@ fn placed(w: &mut World, placed: crate::spaces::Placed) {
     }
 }
 
-/// Sets every signal from `feed` and returns what carries out the components' operations (those
-/// `elements::carry_out` hands on). Writing the bindings file runs off this thread.
 pub fn install(
     w: &mut World,
     components: &Workspace,
@@ -1388,8 +1240,6 @@ pub fn install(
     carry_out
 }
 
-/// Turns Stage workspace `ws` to 3D or flat (P-55): the Stage thread turns it and saves its mode;
-/// the controls follow `Model::spatial` once it did.
 fn set_spatial(w: &mut World, shared: &Shared, adder: &Adder, ws: u8, spatial: bool) {
     let pid = shared
         .feed
@@ -1422,7 +1272,6 @@ fn set_spatial(w: &mut World, shared: &Shared, adder: &Adder, ws: u8, spatial: b
     }
 }
 
-/// A command from the palette, as its binding would run it.
 fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) {
     let Some(id) = crate::commands::id_of(path) else {
         return;
@@ -1514,9 +1363,6 @@ fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) 
     }
 }
 
-/// Saves the bindings on a thread of its own (a file is never written on the Content thread):
-/// once written, the Stage rebinds and the model takes them; on failure the old ones stay and a
-/// notice says why.
 fn save_bindings(w: &mut World, shared: &Shared, b: Bindings, adder: Adder) {
     let (table, path, before, session) = {
         let f = shared.feed.borrow();
@@ -1589,8 +1435,6 @@ mod tests {
         )
     }
 
-    /// The placed workspaces' names by their Stage workspace (Elements' switcher rows say where
-    /// an entry is): those the Stage holds that are not in the trash.
     #[test]
     fn placed_workspaces_are_named_by_their_stage_workspace() {
         use std::collections::HashMap;
@@ -1615,9 +1459,6 @@ mod tests {
         );
     }
 
-    /// Workspaces: listed in order without the trashed ones, renamed, created with the next free
-    /// name, trashed (not the shown one) with days left from the retention, restored; every change
-    /// is a scene operation that applies to the saved scene.
     #[test]
     fn workspaces_are_renamed_created_trashed_and_restored_as_scene_operations() {
         let (mut s, a, b) = scene();
@@ -1711,8 +1552,6 @@ mod tests {
         s.check().expect("consistent");
     }
 
-    /// Settings: each is saved as the scene holds it and read back; "Always show controls" sets the
-    /// toolbar's rule (shown always, or revealed by the corner mark); out-of-range values are refused.
     #[test]
     fn settings_are_saved_and_read_back() {
         let (mut s, a, _) = scene();
@@ -1766,9 +1605,6 @@ mod tests {
         s.check().expect("consistent");
     }
 
-    /// The shown workspace follows what the canvas shows (P-44): its own settings become the
-    /// panel's and its elements' items the ones the operations act on; a Stage workspace the feed
-    /// does not hold changes nothing.
     #[test]
     fn the_shown_workspace_follows_the_canvas() {
         let (mut s, a, b) = scene();
@@ -1812,12 +1648,6 @@ mod tests {
         assert!(!f.settings.physics, "Daily's own");
     }
 
-    /// Switching workspaces end to end on the null Stage with Content (P-44): two saved
-    /// workspaces placed as at start (the second's items declared only when it is first shown); the
-    /// panel's Switch shows the second with its saved camera, the feed follows, the first's camera
-    /// is saved; switching back finds the first's camera kept; a bound command shows a workspace by
-    /// its place in the user's order; a created workspace is saved with its default elements and
-    /// shown; trashing the shown workspace shows its neighbour.
     #[test]
     fn workspaces_switch_and_back_with_their_cameras() {
         use crate::adding::{Ext, SharedSink};
@@ -2080,10 +1910,6 @@ mod tests {
         let _ = daily_ws;
     }
 
-    /// Stage DS-81 with P-61: a move the Stage queued (Overview's drag between previews asks the
-    /// same way, under `PREVIEW_MOVE`) is checked against the journal's copy of the saved scene,
-    /// saved as one batch and carried out; then Content has Overview's items again, the moved item
-    /// in its new workspace's card and no longer in its old one's (OV29).
     #[test]
     fn a_carried_out_move_refreshes_overviews_items() {
         use crate::adding::{Ext, SharedSink};
@@ -2094,7 +1920,6 @@ mod tests {
         use std::sync::mpsc;
         use std::time::{Duration, Instant};
         const PATIENCE: Duration = Duration::from_secs(30);
-        /// The batches for the test thread, and the saved scene as the journal copies it.
         struct Journalish {
             tx: mpsc::Sender<Batch>,
             scene: Scene,
@@ -2271,8 +2096,6 @@ mod tests {
         content.join().expect("content stops");
     }
 
-    /// An output's record (P-45): the workspace it shows goes first in the history it keeps, at
-    /// most 16, never twice.
     #[test]
     fn an_outputs_record_keeps_what_it_showed_most_recent_first() {
         let (a, b, c) = (Pid::generate(), Pid::generate(), Pid::generate());
@@ -2317,11 +2140,6 @@ mod tests {
         );
     }
 
-    /// Each output starts on its saved workspace and keeps its record (P-45), on the null Stage
-    /// with Content: the output (`N`) last showed Old, now in the trash, after Daily and Graph. At
-    /// start its canvas shows Daily — the latest of its earlier ones the Stage holds — with Daily's
-    /// camera, and its record says so. The external display has no record and starts on Graph.
-    /// The panel's Switch to Graph saves N's record again. Both saves are group 0.
     #[test]
     fn each_output_starts_on_its_saved_workspace_and_keeps_its_record() {
         use crate::adding::{Ext, SharedSink};

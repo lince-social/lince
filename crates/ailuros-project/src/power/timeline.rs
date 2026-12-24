@@ -1,41 +1,3 @@
-//! The designer's timelines for boot, sensing, communication, motion, idle and shutdown (Ailuros
-//! 12, **Account for every supply and return**, the timeline checkbox).
-//!
-//! **A timeline is stated, not assumed** ([`Timeline`], kept in `bench/power.json`). Each
-//! [`Phase`] has a kind, a duration, how many times it repeats in one cycle, the loads that are
-//! active and idle in it, and the parts that **start together** at its first instant. A load a
-//! phase names neither active nor idle is off in it, and the report says so. Boot and shutdown run
-//! once per run; the other phases repeat, in their order, until the pack is spent.
-//!
-//! **Every phase is solved on the project's own network** ([`super::account::account_with`]):
-//! the record is taken with each load drawing what its state in the phase says — its stated
-//! demand, its idle draw or, at the start instant, its startup peak — and solved through every
-//! converter, connector and conductor to each load. Parts that start together draw their peaks
-//! at once; a converter that starts draws its own startup peak at its input beside what its loads
-//! add. So the peak current is the source's current at the worst instant, and the minimum rail is
-//! the lowest voltage across a load that draws.
-//!
-//! **Declared ranges** ([`LoadRange`], [`CapacityRange`]) and **a degraded pack** ([`Pack`]):
-//! each load's draws scale between a low and a high factor; the pack's usable energy lies between
-//! two values; a degraded pack keeps a fraction of its capacity, holds a lower open-circuit
-//! voltage and has more internal resistance. The report runs every corner — loads low, nominal and
-//! high, each with a fresh and a degraded pack — and the runtime at each end of the capacity
-//! range ([`Report`]).
-//!
-//! **Energy per task** is the energy at the source's terminals of one occurrence of each phase:
-//! the open-circuit power less the pack's internal loss, with every converter's and conductor's
-//! loss in it. **The runtime** is boot and shutdown once, then the repeating phases at their mean
-//! power until the usable energy left after boot and shutdown is spent.
-//!
-//! **What dominates** ([`Report::dominant`]): each declared assumption — every load range, the
-//! capacity range and the degraded pack — is moved to its two ends alone, everything else at its
-//! nominal, and ranked by how far it moves the runtime, then the minimum rail, then the peak.
-//!
-//! **An unknown stays unknown.** A load idle in a phase with no stated idle draw, a part starting
-//! with no stated startup peak, a live converter with no idle draw, a figure outside its
-//! temperature table: each is named, and every total that needs it waits for it rather than
-//! taking it as zero.
-
 use serde::{Deserialize, Serialize};
 
 use super::account::{self, Account};
@@ -44,12 +6,9 @@ use super::record::{Figure, PowerRecord, SourceKind, refuse, source_text};
 use crate::bench::{Contacts, LayoutDoc};
 use crate::{Error, ProjectId};
 
-/// The most phases one timeline may state.
 const MAX_PHASES: usize = 64;
-/// The longest phase name.
 const MAX_NAME: usize = 80;
 
-/// What a phase of operation is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PhaseKind {
@@ -62,7 +21,6 @@ pub enum PhaseKind {
 }
 
 impl PhaseKind {
-    /// Every kind, in the order a run meets them.
     pub const ALL: [PhaseKind; 6] = [
         PhaseKind::Boot,
         PhaseKind::Sensing,
@@ -83,7 +41,6 @@ impl PhaseKind {
         }
     }
 
-    /// The kind `text` names, by its label.
     pub fn parse(text: &str) -> Result<PhaseKind, Error> {
         let text = text.trim().to_lowercase();
         PhaseKind::ALL
@@ -97,40 +54,29 @@ impl PhaseKind {
             })
     }
 
-    /// Boot and shutdown run once per run; the others repeat.
     pub fn once(self) -> bool {
         matches!(self, PhaseKind::Boot | PhaseKind::Shutdown)
     }
 }
 
-/// One phase of the timeline.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Phase {
-    /// Its own name, once in the timeline.
     pub name: String,
     pub kind: PhaseKind,
-    /// How long one occurrence lasts, seconds.
     pub seconds: f64,
-    /// How many times it runs in one cycle of the repeating phases; boot and shutdown run once.
     pub repeats: u32,
-    /// The loads drawing their stated demand, by part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub active: Vec<String>,
-    /// The loads drawing their idle draw, by part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub idle: Vec<String>,
-    /// The loads and converters that start together at the phase's first instant, each drawing
-    /// its startup peak there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub starts: Vec<String>,
-    /// Where the durations and states came from.
     pub source: String,
     pub revision: u32,
 }
 
 impl Phase {
-    /// The state `part` is in during the phase: `"active"`, `"idle"` or `"off"`.
     pub fn state_of(&self, part: &str) -> &'static str {
         if self.active.iter().any(|p| p == part) {
             "active"
@@ -146,8 +92,6 @@ impl Phase {
     }
 }
 
-/// A load's declared range: every one of its draws, active, idle and startup, times a factor
-/// from `low` to `high`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoadRange {
@@ -158,7 +102,6 @@ pub struct LoadRange {
     pub revision: u32,
 }
 
-/// The pack's declared usable energy, from `low_wh` to `high_wh`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CapacityRange {
@@ -168,30 +111,22 @@ pub struct CapacityRange {
     pub revision: u32,
 }
 
-/// The pack fresh and degraded: its internal resistance new, and what a worn or cold pack keeps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pack {
-    /// A fresh pack's internal resistance, ohms.
     pub fresh_ohms: f64,
-    /// The fraction of its usable energy a degraded pack still delivers, above zero, at most one.
     pub capacity_factor: f64,
-    /// A degraded pack's open-circuit voltage, volts.
     pub volts: f64,
-    /// A degraded pack's internal resistance, ohms.
     pub ohms: f64,
     pub source: String,
     pub revision: u32,
 }
 
-/// The designer's timeline, kept in `bench/power.json`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Timeline {
-    /// In the order they run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phases: Vec<Phase>,
-    /// In part order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ranges: Vec<LoadRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -213,13 +148,10 @@ impl Timeline {
             && self.pack.is_none()
     }
 
-    /// The range declared for `part`.
     pub fn range_of(&self, part: &str) -> Option<&LoadRange> {
         self.ranges.iter().find(|r| r.part == part)
     }
 
-    /// Every phase names stated loads and converters, each in one state; every value is finite
-    /// and of its sign, and cites its source.
     pub(super) fn validate(&self, record: &PowerRecord) -> Result<(), Error> {
         if self.phases.len() > MAX_PHASES || self.ranges.len() > MAX_PHASES {
             return Err(refuse(format!(
@@ -337,7 +269,6 @@ impl Timeline {
     }
 }
 
-/// A list of parts typed as `U1, U3` or `U1 U3`.
 pub fn parts_of(text: &str) -> Vec<String> {
     text.split(|c: char| c == ',' || c.is_whitespace())
         .filter(|p| !p.is_empty())
@@ -355,13 +286,10 @@ fn battery_only(record: &PowerRecord, what: &str) -> Result<(), Error> {
 }
 
 impl PowerRecord {
-    /// The phase called `name`.
     pub fn phase(&self, name: &str) -> Option<&Phase> {
         self.timeline.phases.iter().find(|p| p.name == name)
     }
 
-    /// States `phase`, a new revision of the one with its name, kept in its place; a new phase
-    /// runs last.
     pub fn state_phase(&mut self, phase: Phase) -> Result<&Phase, Error> {
         let name = phase.name.trim().to_owned();
         let at = self.timeline.phases.iter().position(|p| p.name == name);
@@ -383,7 +311,6 @@ impl PowerRecord {
             .ok_or_else(|| refuse(format!("phase {name} was not kept")))
     }
 
-    /// Removes the phase called `name`; refused when there is none.
     pub fn remove_phase(&mut self, name: &str) -> Result<Phase, Error> {
         let at = self
             .timeline
@@ -394,7 +321,6 @@ impl PowerRecord {
         Ok(self.timeline.phases.remove(at))
     }
 
-    /// Declares `part`'s range, a new revision of it.
     pub fn state_load_range(
         &mut self,
         part: &str,
@@ -424,7 +350,6 @@ impl PowerRecord {
             .ok_or_else(|| refuse(format!("the range of {part} was not kept")))
     }
 
-    /// Declares the battery's usable energy range, a new revision of it.
     pub fn state_capacity_range(
         &mut self,
         low_wh: f64,
@@ -452,7 +377,6 @@ impl PowerRecord {
             .ok_or_else(|| refuse("the capacity range was not kept".to_owned()))
     }
 
-    /// States the battery fresh and degraded, a new revision of it.
     pub fn state_degraded_pack(
         &mut self,
         fresh_ohms: f64,
@@ -485,7 +409,6 @@ impl PowerRecord {
     }
 }
 
-/// Where the declared load ranges are taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Corner {
     Low,
@@ -503,60 +426,41 @@ impl Corner {
     }
 }
 
-/// The network at one instant of a phase.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reading {
-    /// What the source delivers, amperes.
     pub source_amps: f64,
-    /// The power at the source's terminals, watts: its open-circuit power less its internal loss.
     pub terminal_w: f64,
-    /// The lowest voltage across a load that draws: the part and volts.
     pub lowest: Option<(String, f64)>,
-    /// The least margin to a stated least rail voltage, among the loads that draw.
     pub margin: Option<(String, f64)>,
-    /// Every stated limit breached, in words.
     pub breaches: Vec<String>,
 }
 
-/// One phase solved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhaseRun {
     pub name: String,
     pub kind: PhaseKind,
     pub seconds: f64,
     pub repeats: u32,
-    /// While the phase lasts.
     pub steady: Reading,
-    /// At its first instant, with its parts starting together; `None` when none start.
     pub start: Option<Reading>,
-    /// The energy of one occurrence at the source's terminals, joules.
     pub energy_j: f64,
 }
 
-/// The whole timeline solved at one corner.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub phases: Vec<PhaseRun>,
-    /// The greatest source current, amperes, and where: `start of boot`, `motion`.
     pub peak_a: f64,
     pub peak_at: String,
-    /// The lowest rail, volts, and where: `U1 at the start of boot`. `None` when nothing draws.
     pub lowest: Option<(f64, String)>,
-    /// The least margin to a stated least rail, and where.
     pub margin: Option<(f64, String)>,
-    /// Boot and shutdown: their energy, joules, and duration, seconds.
     pub once_j: f64,
     pub once_s: f64,
-    /// One cycle of the repeating phases: its energy and duration.
     pub cycle_j: f64,
     pub cycle_s: f64,
-    /// Every breach, with its phase.
     pub breaches: Vec<String>,
 }
 
 impl Run {
-    /// How long a pack with `usable_j` joules runs: boot and shutdown once, the repeating phases
-    /// at their mean power in between, seconds.
     pub fn runtime(&self, usable_j: f64) -> Result<f64, String> {
         if usable_j < self.once_j {
             return Err(format!(
@@ -580,7 +484,6 @@ impl Run {
         Ok(self.once_s + (usable_j - self.once_j) * self.cycle_s / self.cycle_j)
     }
 
-    /// The energy of one occurrence of `phase`, joules.
     pub fn energy_of(&self, phase: &str) -> Option<f64> {
         self.phases
             .iter()
@@ -589,17 +492,13 @@ impl Run {
     }
 }
 
-/// How a corner came out.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     Run(Run),
-    /// The figures its totals wait for.
     Waits(Vec<String>),
-    /// The network does not carry it, and why.
     Fails(String),
 }
 
-/// One corner of the declared ranges.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scenario {
     pub loads: Corner,
@@ -624,39 +523,26 @@ impl Scenario {
     }
 }
 
-/// How far one assumption, moved alone between its two ends, moves the result.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swing {
-    /// The assumption with its range and source.
     pub what: String,
-    /// The change in runtime, seconds; `None` when a runtime is unknown at either end.
     pub runtime_s: Option<f64>,
-    /// The change in the minimum rail, volts.
     pub lowest_v: Option<f64>,
-    /// The change in the peak current, amperes.
     pub peak_a: Option<f64>,
 }
 
-/// The timeline over its declared ranges.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
     pub ambient_c: Option<f64>,
     pub source_kind: SourceKind,
-    /// Every corner, nominal and fresh first.
     pub scenarios: Vec<Scenario>,
-    /// The usable energy's two ends, joules, and where they came from; or why it is unknown.
     pub capacity: Result<([f64; 2], String), String>,
-    /// The fraction of its capacity a degraded pack keeps; `None` with no degraded pack.
     pub degraded_factor: Option<f64>,
-    /// The six kinds no phase is of.
     pub missing: Vec<PhaseKind>,
-    /// What the report takes for granted, in words.
     pub assumptions: Vec<String>,
-    /// Every declared assumption's swing, the most dominant first.
     pub dominant: Vec<Swing>,
 }
 
-/// Solves `record`'s timeline at one corner.
 struct Solver<'a> {
     project: &'a ProjectId,
     bench: Option<(&'a LayoutDoc, &'a Contacts)>,
@@ -665,14 +551,12 @@ struct Solver<'a> {
     ambient_c: Option<f64>,
 }
 
-/// Why one instant has no reading.
 enum Halt {
     Waits(Vec<String>),
     Fails(String),
 }
 
 impl Solver<'_> {
-    /// A figure at the ambient; `None` (with why, in `waits`) when it is unknown.
     fn figure(&self, figure: Option<&Figure>, what: String, waits: &mut Vec<String>) -> Option<f64> {
         match figure {
             None => {
@@ -689,7 +573,6 @@ impl Solver<'_> {
         }
     }
 
-    /// The network during `phase`, or at its first instant when `instant`.
     fn reading(
         &self,
         phase: &Phase,
@@ -798,7 +681,6 @@ impl Solver<'_> {
         })
     }
 
-    /// Every phase at one corner.
     fn run(&self, factor: &dyn Fn(&str) -> f64, degraded: Option<&Pack>, fresh_ohms: f64) -> Outcome {
         let mut phases = Vec::new();
         let mut waits: Vec<String> = Vec::new();
@@ -894,7 +776,6 @@ impl Solver<'_> {
     }
 }
 
-/// The declared factor of `part` at `corner`: 1 where no range is declared.
 fn factor_at(timeline: &Timeline, corner: Corner, part: &str) -> f64 {
     match (corner, timeline.range_of(part)) {
         (Corner::Low, Some(r)) => r.low,
@@ -903,12 +784,6 @@ fn factor_at(timeline: &Timeline, corner: Corner, part: &str) -> f64 {
     }
 }
 
-/// `record`'s timeline solved on the project's network over every declared range, with each
-/// figure read at `ambient_c` °C when one is given.
-///
-/// Refused when no phase is stated, or when the network refuses to be followed at all (no
-/// source, an unstated resistance, a short): [`super::account::account`]'s refusals. A corner the
-/// network cannot carry, or that waits for an unknown figure, is reported as such.
 pub fn report(
     project: &ProjectId,
     bench: Option<(&LayoutDoc, &Contacts)>,
@@ -1108,14 +983,12 @@ fn hours(seconds: f64) -> String {
 }
 
 impl Report {
-    /// The corner with `loads` and a `degraded` or fresh pack.
     pub fn scenario(&self, loads: Corner, degraded: bool) -> Option<&Scenario> {
         self.scenarios
             .iter()
             .find(|s| s.loads == loads && s.degraded == degraded)
     }
 
-    /// Every corner's run; or what keeps a total over the ranges from being given.
     pub fn runs(&self) -> Result<Vec<(&Scenario, &Run)>, String> {
         let mut waits: Vec<String> = Vec::new();
         for s in &self.scenarios {
@@ -1139,7 +1012,6 @@ impl Report {
             .collect())
     }
 
-    /// The peak current over every corner, amperes: the least and the greatest, each with where.
     pub fn peak(&self) -> Result<[(f64, String); 2], String> {
         let runs = self.runs()?;
         let at = |s: &Scenario, r: &Run| (r.peak_a, format!("{}, {}", s.label(), r.peak_at));
@@ -1154,7 +1026,6 @@ impl Report {
         least.zip(most).map(|(l, m)| [l, m]).ok_or_else(|| "no corner ran".to_owned())
     }
 
-    /// The minimum rail over every corner, volts: the lowest and the highest, each with where.
     pub fn lowest(&self) -> Result<[(f64, String); 2], String> {
         let runs = self.runs()?;
         let all: Vec<(f64, String)> = runs
@@ -1173,8 +1044,6 @@ impl Report {
             .ok_or_else(|| "no load draws in any phase".to_owned())
     }
 
-    /// The energy of one occurrence of each phase over every corner, joules: `(phase, least,
-    /// greatest)`, in the timeline's order.
     pub fn energy_per_task(&self) -> Result<Vec<(String, f64, f64)>, String> {
         let runs = self.runs()?;
         let Some((_, first)) = runs.first() else {
@@ -1193,8 +1062,6 @@ impl Report {
             .collect())
     }
 
-    /// The runtime over every corner and both ends of the capacity range, seconds: the shortest
-    /// and the longest, each with where.
     pub fn runtime(&self) -> Result<[(f64, String); 2], String> {
         let (ends, _) = self.capacity.as_ref().map_err(Clone::clone)?;
         let runs = self.runs()?;
@@ -1219,8 +1086,6 @@ impl Report {
             .ok_or_else(|| "no corner ran".to_owned())
     }
 
-    /// The nominal timeline phase by phase, then the peak, the minimum rail and the energy per
-    /// task over every corner, and every breach.
     pub fn timeline_line(&self) -> String {
         let mut out = Vec::new();
         match self.scenarios.first().map(|s| (s, &s.outcome)) {
@@ -1297,7 +1162,6 @@ impl Report {
         out.join(" | ")
     }
 
-    /// The runtime's range over the capacity range and every corner.
     pub fn runtime_line(&self) -> String {
         let capacity = match &self.capacity {
             Ok((_, from)) => from.clone(),
@@ -1319,7 +1183,6 @@ impl Report {
         }
     }
 
-    /// The declared assumptions, the most dominant first, then what the report takes for granted.
     pub fn dominant_line(&self) -> String {
         let swings: Vec<String> = self
             .dominant

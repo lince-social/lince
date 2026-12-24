@@ -1,5 +1,3 @@
-//! Validated elapsed occurrence runs and their partitions.
-
 use std::num::NonZeroU64;
 
 use serde::{Deserialize, Serialize};

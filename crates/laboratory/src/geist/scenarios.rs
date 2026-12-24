@@ -1,4 +1,3 @@
-//! Comparisons under identical external events and independent observations.
 pub mod bridge;
 pub mod chair;
 pub mod portable;
@@ -26,7 +25,6 @@ pub struct Tank {
     pub feasible: bool,
 }
 
-/// At t=0 future rain is a forecast. Only the committed gauge value is read at 60 s.
 pub fn tank(policy: WaterPolicy, rain_l: u8) -> Result<Tank, String> {
     if rain_l > 6 {
         return Err("inflow outside fixture".into());
@@ -78,14 +76,11 @@ pub struct Comparison {
     pub difference_ns: Option<u64>,
     pub replay_equal: bool,
     pub checkpoint_equal: bool,
-    /// The exact owner snapshot during the greeting, carried across worker launches.
     pub checkpoint: Vec<u8>,
     pub targets: Vec<Constraint>,
 }
 
 impl Comparison {
-    /// Score only recorded instants. Every knot and both boundaries must be
-    /// present, so a missing sample can never be treated as zero tracking error.
     pub(super) fn track(&mut self, targets: &[Target]) -> bool {
         let samples = &self.actual.visit.samples;
         self.targets = targets
@@ -202,8 +197,6 @@ mod tests {
     }
 }
 
-/// Owner-authorized furnishings are imported as lots into an already constructed room.
-/// The visitor and the chair's load are temporary external inputs. Their mass is not stock.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Furnishing {
     pub lot: u64,
@@ -296,7 +289,6 @@ pub fn furnished_stock(
     Ok((ledger, inventory))
 }
 
-/// Dedicated scope for the explicit import, distinct from the local-material-only plans.
 pub fn household(study: &super::site::Study, stop: impl Fn() -> bool) -> Result<Household, String> {
     household_from(study, stop, None, u64::MAX)
 }
@@ -332,8 +324,6 @@ pub(super) fn household_from(
     })
 }
 
-/// One time coordinate for the clock and the two receiver branches.
-/// Only actual solver observations are joined. There is no interpolation.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct OccupiedSample {
     pub at_ns: u64,
@@ -472,8 +462,6 @@ fn rehearse(
 }
 
 impl Household {
-    /// Check the occupied portion against the selected site and its actual
-    /// imported lots. Site geometry is checked by the site owner separately.
     pub fn verify_occupancy(&self, study: &super::site::Study) -> Result<(), String> {
         if self.site.frontier.first() != Some(&self.index) || !self.feasible {
             return Err("Occupied room is not the selected feasible plan".into());

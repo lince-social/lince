@@ -5,11 +5,6 @@ use sqlx::{SqlitePool, query_scalar};
 use std::collections::HashSet;
 use unicode_normalization::UnicodeNormalization;
 
-/// Resolves a Concept identity, feature, or visible alias in the supplied Person context.
-///
-/// # Errors
-///
-/// Returns an error for an ambiguous name or a failed lookup.
 pub async fn resolve(
     pool: &SqlitePool,
     token: &str,
@@ -42,11 +37,6 @@ pub async fn resolve(
     Ok(candidates.pop())
 }
 
-/// Resolves a stored file spelling using its subject’s historical meaning bindings.
-///
-/// # Errors
-///
-/// Returns an error if a spelling remains ambiguous or a lookup fails.
 pub async fn resolve_file_meaning(
     pool: &SqlitePool,
     token: &str,

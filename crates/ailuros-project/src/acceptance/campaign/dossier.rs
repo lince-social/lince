@@ -1,6 +1,3 @@
-//! Four independent views of a frozen criterion. The original observation
-//! and verdict remain readable when the measured configuration changes.
-//! A prediction, even one within the limit, has no path to a trial pass.
 use super::*;
 use crate::requirements::{Requirement, TraceKind};
 
@@ -132,7 +129,6 @@ impl Dossier {
         lines.extend(self.defects.iter().cloned());
         Ok(lines.join("\n"))
     }
-    /// Decide using every repetition, regardless of the trace displayed.
     pub fn status(&self) -> Status {
         if self.historical.is_some() {
             return Status::Unrun;
@@ -180,8 +176,6 @@ impl Dossier {
     }
 }
 
-/// Inspect direct links through a trial source. Never infer a requirement
-/// from matching words, and never silently apply a new limit to an old run.
 pub fn trace(s: &Session, r: &Requirement) -> String {
     let mut lines = vec![format!("{} · {}", r.line(), r.statement)];
     let mut linked = BTreeSet::new();

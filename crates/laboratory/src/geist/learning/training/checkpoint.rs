@@ -1,6 +1,3 @@
-//! The same invariants apply before publication and after deserialization.
-//! Cumulative logical work excludes re-generated supervised demonstrations
-//! and abandoned rollouts. Those belong to the individual dispatch receipts.
 use super::*;
 
 pub(super) fn policy_digest(actor: &Network) -> Result<Digest, String> {

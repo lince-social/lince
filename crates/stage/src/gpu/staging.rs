@@ -1,37 +1,14 @@
-//! The staging ring: per-frame transient data (design: `04c` C2.1 `FrameCtx.staging`).
-//!
-//! One persistently mapped buffer holds, for every frame in flight: view uniforms, indirect draw
-//! commands, table payloads and texture payloads. **Its size follows its use (render's DR-70):**
-//! 2 MiB at rest (a frame of H1 used 0.03 MiB of the 16 it had), a larger ring when a frame needs
-//! more than the free part, a smaller one again once ten seconds have used less than an eighth. A
-//! replaced ring is kept until the last frame that used it completes; the scene set names the new
-//! one from the next frame (`StagingRing::fit`). A frame's allocations are
-//! released together when the frame has completed on the GPU; frames complete in submission
-//! order because there is one queue, so the ring is a plain FIFO.
-
 use super::memory::{Buffer, MemoryKind};
 use super::{Gpu, GpuError, GpuResult};
 use ash::vk;
 use bytemuck::Pod;
 use std::collections::VecDeque;
 
-/// Size of the staging buffer at rest (DR-70; D-05's one ring of 16 MiB before). Above ANV's slab
-/// sizes, so the driver gives it exactly this much.
 pub const MIN_STAGING_BYTES: u64 = 2 << 20;
-/// The largest ring: a spatial view's 4 MiB of world uploads and a text burst, frames in flight.
 pub const MAX_STAGING_BYTES: u64 = 64 << 20;
-/// A ring that has held less than an eighth of itself for this long is replaced by a smaller one.
 const SHRINK_AFTER_NS: u64 = 10_000_000_000;
-/// The buffer's tail, which the ring never hands out: the fixed regions of the fast path's
-/// recorded command buffers (render's DR-58), each rewritten only while its command buffer is not
-/// pending. Sixteen 1 KiB entries for program windows and four 32 KiB entries for dense views.
 pub const FIXED_BYTES: u64 = (16 + 4 * 32) << 10;
 
-/// Ring arithmetic, separate from the memory so it can be tested without a device.
-///
-/// Positions are *virtual*: they only grow. The physical offset of a virtual position is
-/// `v % cap`. An allocation never straddles the end of the buffer; the cursor skips to the next
-/// multiple of `cap` instead. Invariant: `v_head - v_tail <= cap`.
 #[derive(Clone, Debug)]
 pub struct RingCursor {
     cap: u64,
@@ -48,7 +25,6 @@ impl RingCursor {
         }
     }
 
-    /// Reserves `len` bytes aligned to `align` (a power of two). Returns the physical offset.
     pub fn alloc(&mut self, len: u64, align: u64) -> Option<u64> {
         debug_assert!(align.is_power_of_two());
         if len > self.cap {
@@ -70,13 +46,11 @@ impl RingCursor {
         self.v_head
     }
 
-    /// Releases everything before `v`.
     pub fn release_to(&mut self, v: u64) {
         debug_assert!(v >= self.v_tail && v <= self.v_head);
         self.v_tail = v.max(self.v_tail);
     }
 
-    /// Drops allocations made after `v` (a frame that was not submitted).
     pub fn rewind_to(&mut self, v: u64) {
         debug_assert!(v >= self.v_tail && v <= self.v_head);
         self.v_head = v.clamp(self.v_tail, self.v_head);
@@ -87,10 +61,6 @@ impl RingCursor {
     }
 }
 
-/// The size a ring of `size` bytes with `free` bytes free should have for a frame needing `need`
-/// (DR-70): twice its size or more when the need does not fit; when a shrink window is over with
-/// `peak` the most held in it, a smaller ring if that was under an eighth. `None`: no ring holds
-/// the need.
 fn ring_size(size: u64, free: u64, need: u64, peak: Option<u64>) -> Option<u64> {
     if need.saturating_add(FIXED_BYTES) > MAX_STAGING_BYTES {
         return None;
@@ -113,26 +83,17 @@ fn ring_size(size: u64, free: u64, need: u64, peak: Option<u64>) -> Option<u64> 
     }
 }
 
-/// The mapped ring.
 #[derive(Debug)]
 pub struct StagingRing {
     pub(crate) buffer: Buffer,
     cursor: RingCursor,
-    /// Frames in flight, oldest first: (frame serial, virtual end of its allocations).
     frames: VecDeque<(u64, u64)>,
-    /// Virtual position where the frame being built started.
     frame_start: u64,
     gpu: Gpu,
-    /// Rings a larger or smaller one replaced, each with the newest serial that used it: dropped
-    /// once that frame has completed (G5).
     retired: Vec<(u64, Buffer)>,
-    /// The newest serial committed into the current ring.
     last_serial: u64,
-    /// The most the frames in flight have held since `window_ns` (the shrink rule).
     window_peak: u64,
     window_ns: u64,
-    /// The ring is never replaced again: the 3D world's descriptor sets name its buffer
-    /// (`StagingRing::pin`).
     pinned: bool,
 }
 
@@ -149,15 +110,12 @@ fn new_ring(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
     )
 }
 
-/// The size a ring pinned at `bytes` has: within the ring's limits, a power of two.
 fn pinned_size(bytes: u64) -> u64 {
     bytes
         .clamp(MIN_STAGING_BYTES, MAX_STAGING_BYTES)
         .next_power_of_two()
 }
 
-/// Keep the existing ring movable until the full replacement is available.
-/// The worker may still have one on the way after a failed fallback.
 fn prepare_pin<T>(
     pinned: &mut bool,
     capacity: u64,
@@ -173,10 +131,6 @@ fn prepare_pin<T>(
     Ok(replacement)
 }
 
-/// A buffer made to become the staging ring pinned at `bytes` ([`StagingRing::pin_with`]), on any
-/// thread: mapped, so its pages are given where it is made (render's DR-76). The 3D workstream's
-/// memory worker makes it before a World's sets name the ring (its DW-26), so neither the
-/// allocation nor the pre-faulting of 16 MiB falls on the Stage thread.
 pub fn ring_buffer(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
     new_ring(gpu, pinned_size(bytes))
 }
@@ -198,10 +152,6 @@ impl StagingRing {
         })
     }
 
-    /// Makes the ring at least `bytes` large and keeps it from then on: the 3D world's descriptor
-    /// sets are about to name its buffer, and they are not rewritten when it changes (render's
-    /// DR-70; a spatial session keeps the 16 MiB ring it always had). Returns whether the buffer
-    /// changed.
     pub fn pin(&mut self, bytes: u64) -> GpuResult<bool> {
         let Some(buffer) = prepare_pin(&mut self.pinned, self.buffer.size(), bytes, |size| {
             new_ring(&self.gpu, size)
@@ -212,9 +162,6 @@ impl StagingRing {
         Ok(true)
     }
 
-    /// [`StagingRing::pin`] with a buffer made ahead ([`ring_buffer`], on a worker): it takes the
-    /// current ring's place, and the ring is kept from then on. A ring already pinned, or already
-    /// as large, keeps its buffer and drops this one. Returns whether the buffer changed.
     pub fn pin_with(&mut self, buffer: Buffer) -> bool {
         if self.pinned {
             return false;
@@ -227,16 +174,12 @@ impl StagingRing {
         true
     }
 
-    /// Puts a ring of `bytes` in place of the current one, which is kept until its last frame
-    /// has completed.
     fn replace(&mut self, bytes: u64) -> GpuResult<()> {
         let buffer = new_ring(&self.gpu, bytes)?;
         self.put(buffer);
         Ok(())
     }
 
-    /// Puts `buffer` in place of the current ring, which is kept until its last frame has
-    /// completed.
     fn put(&mut self, buffer: Buffer) {
         let bytes = buffer.size();
         let old = std::mem::replace(&mut self.buffer, buffer);
@@ -249,21 +192,14 @@ impl StagingRing {
         super::ledger::STAGING_RESIZES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// What the current ring hands out: its buffer less the fixed tail.
     pub fn ring_bytes(&self) -> u64 {
         self.buffer.size() - FIXED_BYTES
     }
 
-    /// Bytes of the current ring not held by frames in flight.
     pub fn free(&self) -> u64 {
         self.ring_bytes() - self.cursor.in_use()
     }
 
-    /// Makes room for a frame that needs at most `need` bytes, before it begins (render's DR-70):
-    /// a ring twice as large (or as large as the need asks) when the free part is too small; a
-    /// smaller one when the ring has held less than an eighth of itself for ten seconds. Returns
-    /// whether the buffer changed, so the scene set must name the new one. `now_ns` is the frame's
-    /// time.
     pub fn fit(&mut self, need: u64, now_ns: u64) -> GpuResult<bool> {
         if self.window_ns == 0 {
             self.window_ns = now_ns;
@@ -292,8 +228,6 @@ impl StagingRing {
         Ok(true)
     }
 
-    /// `len` bytes at `at` in the fixed tail (past the ring): their offset in the buffer and the
-    /// bytes. The caller makes sure no pending submission reads them.
     pub(crate) fn fixed(&mut self, at: u32, len: u32) -> GpuResult<(u32, &mut [u8])> {
         let start = self.ring_bytes() + at as u64;
         if at as u64 + len as u64 > FIXED_BYTES {
@@ -311,17 +245,14 @@ impl StagingRing {
         Ok((start as u32, bytes))
     }
 
-    /// Starts the slice of a new frame.
     pub fn begin_frame(&mut self) {
         self.frame_start = self.cursor.head();
     }
 
-    /// The slice of the frame started by the last `begin_frame`.
     pub fn slice(&mut self) -> StagingSlice<'_> {
         StagingSlice { ring: self }
     }
 
-    /// The frame built since `begin_frame` was submitted with this serial.
     pub fn commit_frame(&mut self, serial: u64) {
         self.frames.push_back((serial, self.cursor.head()));
         self.last_serial = serial;
@@ -335,12 +266,10 @@ impl StagingRing {
         }
     }
 
-    /// The frame built since `begin_frame` was not submitted: its allocations are dropped.
     pub fn abort_frame(&mut self) {
         self.cursor.rewind_to(self.frame_start);
     }
 
-    /// Every frame with a serial up to `serial` has completed on the GPU.
     pub fn complete_through(&mut self, serial: u64) {
         while let Some(&(s, end)) = self.frames.front() {
             if s > serial {
@@ -352,7 +281,6 @@ impl StagingRing {
         self.retired.retain(|(last, _)| *last > serial);
     }
 
-    /// Bytes allocated by the frame being built.
     pub fn frame_bytes(&self) -> u64 {
         self.cursor.head() - self.frame_start
     }
@@ -362,14 +290,12 @@ impl StagingRing {
     }
 }
 
-/// The part of the ring that belongs to the frame being built.
 #[derive(Debug)]
 pub struct StagingSlice<'a> {
     ring: &'a mut StagingRing,
 }
 
 impl StagingSlice<'_> {
-    /// Reserves `len` bytes; returns the offset in the staging buffer and the bytes to fill.
     pub fn alloc(&mut self, len: u32, align: u32) -> GpuResult<(u32, &mut [u8])> {
         let Some(phys) = self.ring.cursor.alloc(len as u64, align.max(1) as u64) else {
             return Err(GpuError::Exhausted("staging ring"));
@@ -389,7 +315,6 @@ impl StagingSlice<'_> {
         Ok((phys as u32, bytes))
     }
 
-    /// Reserves room for `count` values of `T`, aligned for `T` and at least to `align`.
     pub fn alloc_pod<T: Pod>(&mut self, count: u32, align: u32) -> GpuResult<(u32, &mut [T])> {
         let align = align.max(align_of::<T>() as u32);
         let (off, bytes) = self.alloc(count * size_of::<T>() as u32, align)?;
@@ -399,7 +324,6 @@ impl StagingSlice<'_> {
         }
     }
 
-    /// Copies `data` into the ring; returns its offset.
     pub fn push_pod<T: Pod>(&mut self, data: &[T], align: u32) -> GpuResult<u32> {
         let (off, dst) = self.alloc_pod::<T>(data.len() as u32, align)?;
         dst.copy_from_slice(data);
@@ -434,10 +358,6 @@ mod tests {
         assert!(kept.unwrap().is_none() && enough);
     }
 
-    /// A device's ring pinned with a buffer made on another thread (the 3D workstream's DW-26):
-    /// the buffer takes the ring's place and serves a frame; a second buffer, or a later `pin`,
-    /// changes nothing. Ignored: it needs a device (lavapipe with validation, then the GPU under
-    /// the hang watcher: `--ignored a_ring_made_on_a_worker`).
     #[test]
     #[ignore = "needs a Vulkan device"]
     fn a_ring_made_on_a_worker_is_pinned_in_its_place() {

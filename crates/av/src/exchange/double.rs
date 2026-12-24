@@ -1,11 +1,3 @@
-//! A consumer that plays the Stage for one stream, with plain memory: tests and measurements of
-//! producers run against it with no Stage and no GPU.
-//!
-//! It does what the Stage's side does, in the same order: it sees a new layout, keeps
-//! [`MEMORIES`] memories in circulation while the stream is shown, latches at a presentation
-//! time, copies the frame's damaged rectangle (and nothing else) into its picture, and gives the
-//! memory back when the next frame begins, as a frame in flight does when it completes.
-
 use super::{Layout, MEMORIES, MediaNs, Memory, StreamSource, fits, next_shown_size};
 use lince_wire::sync::Wake;
 use lince_wire::time::Ns;
@@ -13,7 +5,6 @@ use rustix::event::{PollFd, PollFlags, poll};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// One frame the screen showed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub t_present: Ns,
@@ -21,31 +12,19 @@ pub struct Shown {
     pub damage: [u32; 4],
 }
 
-/// The Stage's side of one stream, in plain memory.
 pub struct Screen {
     pub source: StreamSource,
     wake: Arc<Wake>,
     picture: Vec<u8>,
-    /// The layout of the picture: that of the frame latched last.
     layout: Option<Layout>,
-    /// The stream's newest layout: what memory is granted for.
     newest: Option<Layout>,
-    /// The displayed size the producer was told.
     sent: Option<[u32; 2]>,
-    /// Bytes of each memory granted last.
     granted: usize,
-    /// The memory the last frame read: it goes back when the next frame begins.
     in_flight: Option<Memory>,
-    /// Every frame shown, oldest first.
     pub shown: Vec<Shown>,
-    /// Bytes copied into the picture so far.
     pub copied: u64,
-    /// Memories that stopped serving the stream, or that its producer surrendered, and were
-    /// released.
     pub released: usize,
-    /// Memories granted so far.
     pub grants: usize,
-    /// Memories of the current size in circulation.
     alive: usize,
     showing: bool,
 }
@@ -61,7 +40,6 @@ impl std::fmt::Debug for Screen {
 }
 
 impl Screen {
-    /// A screen showing `source`, awake to it from now on.
     pub fn new(mut source: StreamSource) -> std::io::Result<Screen> {
         let wake = Wake::eventfd()?;
         source.bind(wake.clone());
@@ -83,22 +61,16 @@ impl Screen {
         })
     }
 
-    /// Something shows the stream, or nothing does (`StreamSource::set_shown`), with the box
-    /// its picture is drawn in, in device px (`None`: not known, the producer keeps its full
-    /// size). The size is told at once, in steps, as the Stage tells it once it has settled.
     pub fn show(&mut self, shown: bool, drawn: Option<[u32; 2]>) {
         self.showing = shown;
         self.sent = next_shown_size(self.sent, drawn);
         self.source.set_shown(shown, self.sent);
     }
 
-    /// The displayed size the producer was told.
     pub fn sent(&self) -> Option<[u32; 2]> {
         self.sent
     }
 
-    /// Nothing has shown the stream for a while: it is put to rest (`StreamSource::rest`), and
-    /// what the last frame read is released with what was queued.
     pub fn rest(&mut self) {
         let mut back: Vec<usize> = Vec::new();
         self.showing = false;
@@ -109,7 +81,6 @@ impl Screen {
         self.release(&back);
     }
 
-    /// A memory came back for good.
     fn release(&mut self, lens: &[usize]) {
         for &len in lens {
             self.released += 1;
@@ -119,8 +90,6 @@ impl Screen {
         }
     }
 
-    /// One frame presented at `t_present`: what arrived is taken, the frame due is latched and
-    /// its damage copied. Returns the time of the frame latched, if one was.
     pub fn frame(&mut self, t_present: Ns) -> Option<MediaNs> {
         let mut back: Vec<usize> = Vec::new();
         if let Some(mem) = self.in_flight.take()
@@ -170,7 +139,6 @@ impl Screen {
         Some(frame.pts)
     }
 
-    /// When the next queued frame is due (`StreamSource::next_due`).
     pub fn next_due(&mut self) -> Option<Ns> {
         let mut back: Vec<usize> = Vec::new();
         let due = self.source.next_due(&mut |m| back.push(m.len()));
@@ -178,8 +146,6 @@ impl Screen {
         due
     }
 
-    /// Sleeps as the Stage does, until the producer has something for it or `timeout` passes.
-    /// Returns whether it has.
     pub fn wait(&self, timeout: Duration) -> bool {
         self.wake.arm();
         if self.source.has_mail() {
@@ -199,17 +165,14 @@ impl Screen {
         self.source.has_mail()
     }
 
-    /// The layout of the picture: that of the frame latched last.
     pub fn layout(&self) -> Option<Layout> {
         self.layout
     }
 
-    /// The picture as the screen shows it: every damaged rectangle copied so far.
     pub fn picture(&self) -> &[u8] {
         &self.picture
     }
 
-    /// The texel at `(x, y)` of the picture.
     pub fn texel(&self, x: u32, y: u32) -> [u8; 4] {
         let Some(layout) = self.layout else {
             return [0; 4];

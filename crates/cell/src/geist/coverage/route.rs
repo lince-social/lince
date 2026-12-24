@@ -1,5 +1,3 @@
-//! Static route identities and owner paths. No target or grant is inferred
-//! from the presence of an entry, including for a locally connected client.
 use super::*;
 
 pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(&'static str, &'static str)] {
@@ -175,8 +173,6 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
     }
 }
 
-/// Only an operation with a real stand-alone Call gets a callable member.
-/// The other rows retain the required parameter path to the containing request.
 pub(super) fn address(family: &str, member: &str) -> Option<String> {
     if sync_panel::families().contains(&family) { return Some(format!("{family}/{member}")); }
     match family {

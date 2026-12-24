@@ -5,11 +5,8 @@ use std::time::Duration;
 use crate::CellRuntime;
 use crate::pace::rest;
 
-/// What arrives together with a change is one pass.
 const SETTLE: Duration = Duration::from_millis(250);
 
-/// Whether the social and peer workers have anything to act on; on a failed read they behave as
-/// before (they look on their period).
 async fn social_work(state: &CellRuntime) -> bool {
     state.engine.social_has_work().await.unwrap_or(true)
 }
@@ -20,7 +17,6 @@ const REPUBLISH_INTERVAL: Duration = Duration::from_secs(3600);
 static PASSES: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// Named worker activations, including passes coalesced into one runtime wake.
 #[cfg(feature = "measure")]
 pub fn pass_counts() -> std::collections::BTreeMap<&'static str, u64> {
     PASSES.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -33,16 +29,6 @@ fn count_pass(name: &'static str) {
     }
 }
 
-/// The sync runner: a pass (`Wire::sync_once`: group membership, introductions, record moves, the
-/// outbox, catch-up and sibling pulls, own mail, the sealing key, the mailbox and the op log's
-/// upkeep) on the shortest enabled feed interval. Each contact has its own due time.
-/// A feed policy change wakes the runner, and the device roster is renewed hourly.
-///
-/// With no social or peer state (`Engine::replication_has_work`) there
-/// is nobody to sync with, and each step of a pass is a read that finds nothing: the pass is
-/// skipped and the runner waits for a change instead of its interval (DECISIONS-BUS, "The Cell at
-/// rest"). Whatever gives it peers announces a change — a contact added, a device paired, a
-/// message received — and the runner passes `SETTLE` after it.
 pub fn spawn_runner(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     let engine = state.engine.clone();
     let mut next_republish = tokio::time::Instant::now() + REPUBLISH_INTERVAL;
@@ -73,12 +59,6 @@ pub fn spawn_runner(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     })
 }
 
-/// A local change reaches this Organ's other Cells `SETTLE` after it, not at the next catch-up
-/// pass (up to its interval, 30 s by default). After a change or a fact, when this Cell has
-/// written operations of its own since it last looked (`store::sync_ops::own_head`), it
-/// exchanges with its siblings at once. What sync imports carries its author's Cell and leaves
-/// the head where it was, so sync's own facts start no exchange and keep the pass's deadline.
-/// At rest nothing changes and nothing wakes.
 async fn sibling_edits(state: CellRuntime) {
     let mut bus = state.engine.subscribe();
     let mut changes = state.engine.watch_general_query_changes();
@@ -168,10 +148,6 @@ async fn live_documents(
     }
 }
 
-/// The sync runner's passes and rests. `pass(peers)` runs at once, then again: `SETTLE` after a
-/// change or a fact while resting, and on the shortest catch-up interval with social or peer state
-/// (`peers`); and, without, at the latest every [`crate::pace::IDLE_CEILING`]. Ends when the
-/// Engine is gone.
 async fn run<P, F>(engine: std::sync::Arc<engine::Engine>, mut pass: P)
 where
     P: FnMut(bool) -> F,
@@ -612,8 +588,6 @@ mod tests {
     use std::sync::Arc;
     use std::time::Instant;
 
-    /// Starts the runner's loop with a pass that reports when it ran and whether the Cell had
-    /// peers.
     fn runner(
         engine: &Arc<engine::Engine>,
     ) -> (
@@ -628,7 +602,6 @@ mod tests {
         (handle, passes)
     }
 
-    /// Waits until no pass has come for `quiet`.
     async fn settle(
         passes: &mut tokio::sync::mpsc::UnboundedReceiver<(Instant, bool)>,
         quiet: Duration,
@@ -713,9 +686,6 @@ mod tests {
         );
     }
 
-    /// A Cell with nobody to sync with does not pass on a timer; the moment a peer arrives (here
-    /// a contact added by its code, which announces a change as every way of gaining one does),
-    /// the runner passes, with peers, within a second.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_resting_runner_syncs_within_a_second_of_a_peer_arriving() {
         let engine = Arc::new(engine::Engine::open_memory().await.expect("engine"));
@@ -744,8 +714,6 @@ mod tests {
         handle.abort();
     }
 
-    /// With peers the runner keeps its catch-up interval (5 s here) while nothing changes, as it
-    /// did before the gate.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_runner_with_peers_keeps_its_catch_up_interval() {
         let engine = Arc::new(engine::Engine::open_memory().await.expect("engine"));

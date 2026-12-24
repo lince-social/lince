@@ -1,25 +1,12 @@
-//! A splat cloud in the flat view (C9.5, R32): a cached top-down image.
-//!
-//! The flat view looks straight down with an orthographic camera, so the splats' depth order is
-//! their height for every pan and zoom: it was computed once at import and is stored with the
-//! cloud. A refresh therefore never sorts: it takes the cut (by projected size, as in 3D), filters
-//! the stored height order to the cut's chunks, and splits it into tiles of the image by each
-//! splat's footprint, keeping the order within each tile. The Stage renders the tiles with the
-//! flat splat pipeline as time allows and swaps the images when the last is done
-//! (`FlatSplatLayer` is the Stage's).
-
 use super::cut::{Cut, CutParams, cut};
 use super::format::SplatCloud;
 use crate::camera::OrthoCamera;
 use crate::math::{DVec3, Vec3};
 use crate::world::Pose;
 
-/// Largest image of a flat layer, pixels (C9.5: ≤ 4 Mpx).
 pub const MAX_IMAGE_PX: u64 = 4 << 20;
-/// Default drawn-splat budget of a refresh (C9.5's worked figure: a 400,000-splat cut).
 pub const FLAT_BUDGET: u32 = 400_000;
 
-/// What the image covers: the cloud's footprint ∩ the viewport, inflated by 25 % (C9.5).
 pub fn region(cloud_footprint: [f64; 4], viewport: [f64; 4]) -> Option<[f64; 4]> {
     let w = (viewport[2] - viewport[0]) * 0.125;
     let h = (viewport[3] - viewport[1]) * 0.125;
@@ -38,7 +25,6 @@ pub fn region(cloud_footprint: [f64; 4], viewport: [f64; 4]) -> Option<[f64; 4]>
     (out[0] < out[2] && out[1] < out[3]).then_some(out)
 }
 
-/// The cloud's footprint on the canvas and its height range, world units.
 pub fn footprint(cloud: &SplatCloud, pose: &Pose) -> ([f64; 4], [f64; 2]) {
     let (lo, hi) = (
         Vec3::from_array(cloud.header.bounds_lo),
@@ -58,7 +44,6 @@ pub fn footprint(cloud: &SplatCloud, pose: &Pose) -> ([f64; 4], [f64; 2]) {
     ([a.x, a.y, b.x, b.y], [a.z, b.z])
 }
 
-/// The cut of a refresh: over `region` at `px_per_unit`.
 pub fn flat_cut(
     cloud: &SplatCloud,
     pose: &Pose,
@@ -77,14 +62,10 @@ pub fn flat_cut(
     )
 }
 
-/// Whether the stored height order is the drawing order for this pose: the cloud's own up axis is
-/// the world's (it may turn about z and scale, not tilt).
 pub fn stored_order_holds(pose: &Pose) -> bool {
     pose.rot.rotate(Vec3::Z).z > 0.9999
 }
 
-/// The cut's splats, lowest first, as order keys: the stored height order filtered to the cut's
-/// chunks — no sort.
 pub fn flat_order(
     cloud: &SplatCloud,
     chunks: &[u32],
@@ -104,21 +85,14 @@ pub fn flat_order(
     }
 }
 
-/// One tile of a refresh.
 #[derive(Clone, Debug)]
 pub struct FlatTile {
-    /// World rectangle `[x0, y0, x1, y1]`.
     pub rect: [f64; 4],
-    /// Pixel rectangle in the image `[x, y, w, h]`.
     pub px: [u32; 4],
     pub camera: OrthoCamera,
-    /// Order keys of the splats whose footprint meets the tile, lowest first.
     pub order: Vec<u32>,
 }
 
-/// Splits a refresh into tiles of at most `tile_px` pixels a side. `order` holds the keys of
-/// [`flat_order`]; `chunk_of_slot` maps their slots back to chunks. A splat goes to every tile its
-/// ±3σ footprint meets, so tiles together draw each splat about once.
 pub fn flat_tiles(
     cloud: &SplatCloud,
     pose: &Pose,

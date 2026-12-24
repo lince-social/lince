@@ -219,7 +219,6 @@ pub fn strip(source: &str) -> String {
     out
 }
 
-/// Removes ordinary comments while preserving documentation, safety, and attribution.
 pub fn strip_ordinary(source: &str) -> String {
     let mut output = String::with_capacity(source.len());
     let mut cursor = 0;

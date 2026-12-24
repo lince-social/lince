@@ -1,5 +1,3 @@
-//! Resolve named Areas once. Membership follows parent order and force
-//! accumulation follows name order, independent of JSON object order.
 use super::super::{Channel, Field, readback::FIELD_WIDTH};
 use super::{Area, Body, Plant, Stats, bound, bound_factor, doc, finite, membership, nonnegative};
 
@@ -12,8 +10,6 @@ fn intersection(a: Interval, b: Interval) -> Interval {
     (pair[0] <= pair[1]).then_some(pair)
 }
 
-/// The sweep is relative to each moving frame. Only simultaneous occupancy
-/// counts, even if both the parent and child are crossed within one step.
 #[derive(Clone, Copy)]
 pub(super) struct Sweep {
     pub before: [f64; 3],
@@ -104,8 +100,6 @@ pub(in crate::geist::control::scene::motion) struct Layers {
 }
 
 impl Layers {
-    /// Field descriptions, masks and the traversal order are immutable.
-    /// Retain only the mutable state of a complete communication point.
     pub(super) fn restore(&mut self, src: &Self) {
         for (a, b) in self.layers.iter_mut().zip(&src.layers) {
             a.applied = b.applied;
@@ -446,9 +440,6 @@ impl Layers {
         Ok(())
     }
 
-    /// Return the bounded effort in its original parent frame and the
-    /// field in the root frame. A shared saturation scales both, preserving
-    /// attribution for mechanical work and for the lever-arm torque.
     pub(super) fn resolve(
         &mut self,
         p: &Plant,
@@ -516,7 +507,6 @@ pub(super) struct Sample<'a> {
 }
 
 impl Sample<'_> {
-    /// Immersion scales displacement and relative drag together.
     fn force(&self, a: &Area, velocity: [f64; 3], immersion: f64, gravity: [f64; 3]) -> Result<[f64; 3], String> {
         let mut force = a.volume(self.now).field(
             self.point,

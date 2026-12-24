@@ -1,25 +1,9 @@
-//! The workspace trash's retention (P-45). A workspace in the trash (the setting
-//! `workspace.trashed`, P-41) for longer than the retention (`trash.retention-days`, 10 days by
-//! default) is purged when the program starts, as agreed with Elements
-//! (`crates/workspace/HANDOFF.md`, "For the Program"), with everything only it holds: its
-//! placements (members before their owners, a placement before what it reveals is let go), the
-//! groups and rooms nothing else names, its settings, materials and lighting (they go with the
-//! workspace), and its place in the outputs' records. What other workspaces hold of it lets go
-//! first: a placement it revealed is shown always (the scene's rule for a lost trigger, J-23), an
-//! override of a card of one of its Areas goes with the Area, a membership of one of its rooms
-//! ends.
-//!
-//! The operations are chosen on a copy of the scene, each applied as it is chosen, so all of them
-//! apply in order to the scene they were chosen from: the journal, whose copy is that scene, takes
-//! them as one batch (not an undoable action).
-
 use std::collections::BTreeSet;
 
 use lince_scene::{
     ApplyError, Content, Output, Pid, PlacementValue, Scene, SceneOp, Text, Value, Visibility,
 };
 
-/// When workspace `ws` went to the trash (Unix ms), if it is there.
 pub fn trashed_at(scene: &Scene, ws: Pid) -> Option<i64> {
     match scene
         .settings
@@ -30,8 +14,6 @@ pub fn trashed_at(scene: &Scene, ws: Pid) -> Option<i64> {
     }
 }
 
-/// The workspaces of `scene` in the trash for at least the retention at `now_ms` (Unix ms), in
-/// the workspaces' order: the trash shows them with no day left.
 pub fn expired(scene: &Scene, now_ms: i64) -> Vec<Pid> {
     let keep = i64::from(crate::workspace::retention_days(scene)) * crate::workspace::DAY_MS;
     scene
@@ -42,15 +24,12 @@ pub fn expired(scene: &Scene, now_ms: i64) -> Vec<Pid> {
         .collect()
 }
 
-/// Applies `op` to `s` and keeps it.
 fn apply(s: &mut Scene, ops: &mut Vec<SceneOp>, op: SceneOp) -> Result<(), String> {
     s.apply(&op).map_err(|e| format!("{op:?}: {e}"))?;
     ops.push(op);
     Ok(())
 }
 
-/// The operations that purge workspace `ws` with what only it holds, and the scene after them.
-/// `Err` when the workspace is unknown or an operation does not apply; nothing is changed then.
 pub fn purge(scene: &Scene, ws: Pid) -> Result<(Scene, Vec<SceneOp>), String> {
     if !scene.workspaces.contains_key(&ws) {
         return Err(format!("no workspace {ws}"));
@@ -204,8 +183,6 @@ pub fn purge(scene: &Scene, ws: Pid) -> Result<(Scene, Vec<SceneOp>), String> {
     Ok((s, ops))
 }
 
-/// Removes each of `candidates` once `named` no longer holds for it, until none more can go; what
-/// is still named stays.
 fn remove_unnamed(
     s: &mut Scene,
     ops: &mut Vec<SceneOp>,
@@ -231,19 +208,13 @@ fn remove_unnamed(
     }
 }
 
-/// What the start's purge did.
 #[derive(Debug, Default)]
 pub struct Purged {
-    /// The operations, in order: one batch.
     pub ops: Vec<SceneOp>,
-    /// The workspaces purged, by name.
     pub names: Vec<Text>,
-    /// Why a workspace that was due stays in the trash.
     pub failed: Vec<String>,
 }
 
-/// Purges every workspace due at `now_ms` from `scene`, in place. A workspace whose purge cannot
-/// be worked out stays in the trash, and the reason is kept.
 pub fn purge_expired(scene: &mut Scene, now_ms: i64) -> Purged {
     let mut out = Purged::default();
     for ws in expired(scene, now_ms) {
@@ -275,7 +246,6 @@ mod tests {
 
     const DAY: i64 = crate::workspace::DAY_MS;
 
-    /// A scene built op by op, the ops kept (for a journal).
     #[derive(Default)]
     struct Build {
         s: Scene,
@@ -326,9 +296,6 @@ mod tests {
         }
     }
 
-    /// A trashed workspace past the retention goes with everything only it holds; what other
-    /// workspaces hold of it lets go; a workspace trashed more recently stays; the operations apply
-    /// in order to the scene they came from (the journal's copy).
     #[test]
     fn a_workspace_past_the_retention_is_purged_with_what_only_it_holds() {
         let mut b = Build::default();
@@ -529,7 +496,6 @@ mod tests {
         assert_eq!(expired(&s, now + 8 * DAY), [recent]);
     }
 
-    /// The retention is the scene's setting; reveals that hold each other in a ring are broken.
     #[test]
     fn the_retention_is_the_scenes_and_a_ring_of_reveals_is_broken() {
         let mut b = Build::default();
@@ -568,11 +534,6 @@ mod tests {
         s.check().expect("consistent");
     }
 
-    /// The purge at start, with the journal and the null Stage: a scene saved with Graph, Old
-    /// (trashed 11 days ago; its corner mark reveals a tip in Graph) and Recent (trashed 2 days
-    /// ago). At the next start Old is purged before anything is placed and the journal takes the
-    /// purge as a batch; the Stage places Graph's canvas and holds Recent until it is restored, and
-    /// has Old nowhere. After another restart Old is gone for good and the tip shows always.
     #[test]
     fn a_purged_workspace_is_placed_nowhere_and_stays_gone_after_a_restart() {
         use lince_journal::{Journal, Options};

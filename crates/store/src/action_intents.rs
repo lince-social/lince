@@ -1,5 +1,3 @@
-//! Persistence and attribution of authenticated signed Action intents.
-
 use std::fmt::{self, Debug, Formatter};
 
 use chrono::{DateTime, Utc};
@@ -11,49 +9,29 @@ use sqlx::{
 
 use crate::{StoreError, write_tx};
 
-/// Borrowed signed Action envelope ready to be persisted.
 #[derive(Clone)]
 pub struct NewSignedActionIntent<'a> {
-    /// Authenticated session identity.
     pub session_id: &'a str,
-    /// Challenge bound into the signed envelope.
     pub session_challenge: &'a str,
-    /// Sequence within the authenticated session.
     pub sequence: u64,
-    /// Client message identity within the session.
     pub message_id: &'a str,
-    /// Person to whom the Action is attributed.
     pub actor_person_uid: &'a str,
-    /// Published key that signed the Action.
     pub key_id: &'a str,
-    /// Exact encoded Action payload.
     pub action_base64: &'a str,
-    /// Exact signature supplied with the Action.
     pub signature: &'a str,
 }
 
-/// A persisted Action envelope and its dispatch status.
 #[derive(Clone)]
 pub struct StoredSignedActionIntent {
-    /// Local identity of the stored intent.
     pub uid: String,
-    /// Authenticated session identity.
     pub session_id: String,
-    /// Challenge bound into the signed envelope.
     pub session_challenge: String,
-    /// Sequence within the authenticated session.
     pub sequence: u64,
-    /// Client message identity within the session.
     pub message_id: String,
-    /// Person to whom the Action is attributed.
     pub actor_person_uid: String,
-    /// Published key that signed the Action.
     pub key_id: String,
-    /// Exact encoded Action payload.
     pub action_base64: String,
-    /// Exact signature supplied with the Action.
     pub signature: String,
-    /// Stored dispatch status.
     pub status: String,
 }
 
@@ -77,9 +55,6 @@ impl Debug for StoredSignedActionIntent {
     }
 }
 
-/// Stores the exact signed envelope before dispatch.
-/// # Errors
-/// Returns an error if the sequence cannot be represented or the envelope conflicts with stored data.
 pub async fn insert_pending(
     pool: &SqlitePool,
     input: NewSignedActionIntent<'_>,
@@ -120,9 +95,6 @@ pub async fn insert_pending(
     })
 }
 
-/// Commits successful dispatch and attributes the listed Facts in one transaction.
-/// # Errors
-/// Returns an error if the intent is missing or failed, a Fact is incompatible, or the write fails.
 pub async fn mark_committed(
     pool: &SqlitePool,
     intent_uid: &str,
@@ -176,9 +148,6 @@ pub async fn mark_committed(
     tx.commit().await
 }
 
-/// Links a Fact to a pending intent on the caller’s transaction.
-/// # Errors
-/// Returns an error if the intent is absent, is no longer pending, or does not authorize the Fact actor.
 pub async fn link_pending_fact(
     tx: &mut Transaction<'_, Sqlite>,
     intent_uid: &str,
@@ -193,9 +162,6 @@ pub async fn link_pending_fact(
     associate(tx, intent_uid, &fact.uid).await
 }
 
-/// Marks an intent failed while it is still pending.
-/// # Errors
-/// Returns an error if updating the intent fails.
 pub async fn mark_failed(
     pool: &SqlitePool,
     intent_uid: &str,
@@ -217,9 +183,6 @@ pub async fn mark_failed(
     Ok(())
 }
 
-/// Reads the committed signed Action that authorized the Fact.
-/// # Errors
-/// Returns an error if the associated intent cannot be read or decoded.
 pub async fn for_fact(
     pool: &SqlitePool,
     fact_uid: &str,
@@ -238,9 +201,6 @@ pub async fn for_fact(
     .await
 }
 
-/// Reports whether the Fact is linked to a committed signed Action.
-/// # Errors
-/// Returns an error if the attribution cannot be read.
 pub async fn fact_has_committed_intent(
     pool: &SqlitePool,
     fact_uid: &str,
@@ -257,9 +217,6 @@ pub async fn fact_has_committed_intent(
     .await
 }
 
-/// Lists the actor’s published key IDs and public keys in ID order.
-/// # Errors
-/// Returns an error if the key bindings cannot be read.
 pub async fn published_keys_for_actor(
     pool: &SqlitePool,
     actor_uid: &str,

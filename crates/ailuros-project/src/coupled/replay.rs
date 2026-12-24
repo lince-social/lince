@@ -1,5 +1,3 @@
-//! Native electrical replay. No model import, installation lookup or device
-//! access. Both the stimulus and the checkpoint belong to this experiment.
 use super::{
     Budget, Closure, DigitalEdge, Graph, Launched, NodeSpec, Refusal, Term, Trace, compile, to_vcd,
 };
@@ -94,8 +92,6 @@ fn launch(ohm: f64, revision: &str) -> Result<Launched, String> {
         .map_err(refusals)
 }
 
-/// Call at the last accepted instant. Keep the replay at that same instant,
-/// so that the caller can also inspect individual adapter outputs.
 pub fn compare(clock: &mut Authority, before: &ClockCheckpoint, until: u64) -> Result<(), String> {
     let journal = clock.journal().cloned().collect::<Vec<_>>();
     let samples = clock.samples().to_vec();

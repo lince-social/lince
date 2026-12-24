@@ -1,31 +1,3 @@
-//! The supplied starter character and its appearance variants (Workspace stage 036, task
-//! 07.T09, selected design D07.4).
-//!
-//! **The supplied character** is a small asset defined here, with fixed identities so that a
-//! document that holds it, or a store reopened by another process, finds the same revisions:
-//! "Starter character" is an assembly whose slots place a body, four anchors parented to the
-//! body (head, torso, back, hip: the rig's attachment points) and three worn items parented to
-//! anchors: a jacket that requires a cotton material, short hair, and a shoulder bag that
-//! requires a leather material. Materials are definitions of the material kind.
-//!
-//! **Declared editable parameters** ([`declared`]): each worn item declares the materials it
-//! may take, the range of its size (the uniform scale of its slot's pose) and the anchors it may
-//! attach to. Nothing else of the character is edited here, and a value outside the declaration
-//! is refused, not fitted.
-//!
-//! **Variants** (D07.4): changing a worn item of one copy never edits the shared definition. The
-//! copy is given a variant: a new revision of the same object, addressed by its source revision
-//! and its operation list ([`variant_key`]). The operation list is the copy's difference from
-//! the shared definition, one change per item and parameter, in a fixed order, a change back to
-//! the supplied value removing it; so two copies changed alike reach the same key and share one
-//! variant, and a copy changed back uses the shared definition again. A variant requires its
-//! source (so the source cannot be removed under it, and [`source_of`] finds it); a changed
-//! material gives the garment its own variant the same way. The edit that leaves a variant
-//! unused also removes it (orphans are collected, [`orphans`]). Everything is ordinary
-//! [`DocOp`]s, so the one store logs, recovers and undoes it like any other edit.
-//!
-//! Not here: geometry, skinning and drawing; the stage 11 rebind path; budgets per visitor.
-
 use std::collections::BTreeMap;
 
 use super::{
@@ -36,19 +8,14 @@ use crate::ids::{ObjectId, RevisionId, SlotId};
 use crate::model::Text;
 use crate::pid::Pid;
 
-/// The time part of the supplied character's fixed identities (2026-12-05, UTC).
 const SUPPLIED_MS: u64 = 1_796_428_800_000;
-/// The random part of the supplied character's fixed identities.
 const SUPPLIED_RANDOM: u64 = 0x0036_5747_4152_5445;
-/// The words that begin every variant address hashed into a key.
 const ADDRESS: &[u8] = b"lince appearance variant 1";
 
-/// A fixed identity of the supplied character.
 fn fixed(n: u16) -> Pid {
     Pid::from_parts(SUPPLIED_MS, n, SUPPLIED_RANDOM)
 }
 
-/// The identities of the supplied character: its definitions and the slots of its assembly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Starter {
     pub character: RevisionId,
@@ -62,21 +29,17 @@ pub struct Starter {
     pub denim: RevisionId,
     pub leather: RevisionId,
     pub canvas: RevisionId,
-    /// The character's slot of the body.
     pub body_slot: SlotId,
-    /// The anchors, parented to the body's slot.
     pub head: SlotId,
     pub torso: SlotId,
     pub back: SlotId,
     pub hip: SlotId,
-    /// The worn items, each parented to an anchor.
     pub jacket_slot: SlotId,
     pub hair_slot: SlotId,
     pub bag_slot: SlotId,
 }
 
 impl Starter {
-    /// The supplied character's identities (the same in every process).
     pub fn ids() -> Starter {
         let r = |n| RevisionId(fixed(n));
         let s = |n| SlotId(fixed(n));
@@ -104,7 +67,6 @@ impl Starter {
     }
 }
 
-/// What a worn item is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wear {
     Garment,
@@ -112,22 +74,16 @@ pub enum Wear {
     Accessory,
 }
 
-/// The editable parameters a worn item of the supplied character declares.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Declared {
-    /// The item's slot in the character.
     pub slot: SlotId,
     pub name: &'static str,
     pub wear: Wear,
-    /// The materials it may take; empty: its material is not editable.
     pub materials: Vec<RevisionId>,
-    /// The smallest and the largest size (uniform scale of its slot's pose).
     pub size: [f64; 2],
-    /// The anchors it may attach to.
     pub anchors: Vec<SlotId>,
 }
 
-/// The worn items of the supplied character and their declared parameters.
 pub fn declared() -> Vec<Declared> {
     let ids = Starter::ids();
     vec![
@@ -158,7 +114,6 @@ pub fn declared() -> Vec<Declared> {
     ]
 }
 
-/// The anchors of the supplied character and their names.
 pub fn anchors() -> [(SlotId, &'static str); 4] {
     let ids = Starter::ids();
     [
@@ -169,7 +124,6 @@ pub fn anchors() -> [(SlotId, &'static str); 4] {
     ]
 }
 
-/// The name of an anchor of the supplied character.
 pub fn anchor_name(slot: SlotId) -> &'static str {
     anchors()
         .iter()
@@ -203,8 +157,6 @@ fn typed(mantissa: i128, scale: u8) -> Coordinate {
     Coordinate::typed(Decimal { mantissa, scale })
 }
 
-/// The supplied character's definitions, as supplied: what a document holds before any edit,
-/// and what an inspection compares the shared definitions with.
 pub fn supplied() -> BTreeMap<RevisionId, Definition> {
     let ids = Starter::ids();
     let zero = Coordinate::binary(0.0);
@@ -287,8 +239,6 @@ pub fn supplied() -> BTreeMap<RevisionId, Definition> {
     ])
 }
 
-/// A new document holding the supplied character placed twice, a metre apart, and the two
-/// copies' slots in key order.
 pub fn starter_character() -> (Document, [SlotId; 2]) {
     let ids = Starter::ids();
     let zero = Coordinate::binary(0.0);
@@ -306,8 +256,6 @@ pub fn starter_character() -> (Document, [SlotId; 2]) {
     (doc, copies)
 }
 
-/// The revision a variant derives from: the definition it requires that is a revision of the
-/// same object. `None`: `key` is not a variant.
 pub fn source_of(doc: &Document, key: RevisionId) -> Option<RevisionId> {
     let d = doc.definitions.get(&key)?;
     d.requires
@@ -316,13 +264,10 @@ pub fn source_of(doc: &Document, key: RevisionId) -> Option<RevisionId> {
         .find(|r| doc.definitions.get(r).is_some_and(|s| s.part == d.part))
 }
 
-/// The shared revision behind `key`: its source when it is a variant, else itself.
 pub fn shared_of(doc: &Document, key: RevisionId) -> RevisionId {
     source_of(doc, key).unwrap_or(key)
 }
 
-/// The copies of the supplied character in the document: its placements of the character or of
-/// a variant of it, in key order.
 pub fn copies(doc: &Document) -> Vec<SlotId> {
     let character = Starter::ids().character;
     doc.placements
@@ -332,7 +277,6 @@ pub fn copies(doc: &Document) -> Vec<SlotId> {
         .collect()
 }
 
-/// The variants the document holds: definitions that derive from a source.
 pub fn variants(doc: &Document) -> usize {
     doc.definitions
         .keys()
@@ -340,14 +284,12 @@ pub fn variants(doc: &Document) -> usize {
         .count()
 }
 
-/// Whether every supplied definition is in the document exactly as supplied.
 pub fn shared_unchanged(doc: &Document) -> bool {
     supplied()
         .iter()
         .all(|(key, d)| doc.definitions.get(key) == Some(d))
 }
 
-/// The material a garment definition requires, if any.
 pub fn material_of(doc: &Document, garment: RevisionId) -> Option<RevisionId> {
     doc.definitions
         .get(&garment)?
@@ -361,19 +303,15 @@ pub fn material_of(doc: &Document, garment: RevisionId) -> Option<RevisionId> {
         })
 }
 
-/// How a worn item looks in one revision of the character.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Worn {
     pub item: SlotId,
-    /// The definition its slot places: the supplied garment or a variant of it.
     pub garment: RevisionId,
     pub material: Option<RevisionId>,
     pub size: f64,
     pub anchor: Option<SlotId>,
 }
 
-/// How each declared item looks in the character revision `key`, in declaration order; `None`
-/// for an item the revision does not hold (shown with the cheap fallback: the plain body).
 pub fn look(doc: &Document, key: RevisionId) -> Vec<(SlotId, Option<Worn>)> {
     let slots = doc.definitions.get(&key).map(|d| &d.slots);
     declared()
@@ -394,7 +332,6 @@ pub fn look(doc: &Document, key: RevisionId) -> Vec<(SlotId, Option<Worn>)> {
         .collect()
 }
 
-/// One operation of a variant: a declared parameter of one worn item.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Change {
     Material { item: SlotId, material: RevisionId },
@@ -403,7 +340,6 @@ pub enum Change {
 }
 
 impl Change {
-    /// The worn item it changes.
     pub fn item(&self) -> SlotId {
         match self {
             Change::Material { item, .. }
@@ -412,7 +348,6 @@ impl Change {
         }
     }
 
-    /// Which parameter it changes: 0 material, 1 size, 2 attachment.
     fn parameter(&self) -> u8 {
         match self {
             Change::Material { .. } => 0,
@@ -421,12 +356,10 @@ impl Change {
         }
     }
 
-    /// Its place in an operation list.
     fn order(&self) -> (SlotId, u8) {
         (self.item(), self.parameter())
     }
 
-    /// Whether `worn` already has the value it writes.
     fn holds(&self, worn: &Worn) -> bool {
         match self {
             Change::Material { material, .. } => worn.material == Some(*material),
@@ -450,16 +383,12 @@ impl Change {
     }
 }
 
-/// FNV-1a over `bytes` from `basis`.
 fn fnv(bytes: &[u8], basis: u64) -> u64 {
     bytes.iter().fold(basis, |h, b| {
         (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01B3)
     })
 }
 
-/// The key of the variant of `source` made by `ops` (in their list order): the same source and
-/// the same operations give the same key in every process, so identical variants merge. The key
-/// keeps the source's time, so variants sort beside their source.
 pub fn variant_key(source: RevisionId, ops: &[Change]) -> RevisionId {
     let mut bytes = ADDRESS.to_vec();
     bytes.extend_from_slice(&source.pid().0.to_le_bytes());
@@ -473,8 +402,6 @@ pub fn variant_key(source: RevisionId, ops: &[Change]) -> RevisionId {
     RevisionId(Pid::from_parts(source.pid().unix_ms(), counter, low ^ high))
 }
 
-/// The operation list of the character revision `key`: its difference from its shared source,
-/// in list order. Empty for the shared definition itself.
 pub fn operations(doc: &Document, key: RevisionId) -> Vec<Change> {
     let Some(source) = source_of(doc, key) else {
         return Vec::new();
@@ -502,24 +429,15 @@ pub fn operations(doc: &Document, key: RevisionId) -> Vec<Change> {
     ops
 }
 
-/// Why an appearance change was refused. The document is unchanged.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AppearanceError {
-    /// No copy of the supplied character is in this slot.
     NoCopy,
-    /// The item is not one the character declares editable.
     NotDeclared,
-    /// The material is not one the item declares.
     Material,
-    /// The size is outside the item's declared range, or not a number.
     Size { range: [f64; 2] },
-    /// The anchor is not one the item declares.
     Anchor,
-    /// The copy already looks like that.
     Unchanged,
-    /// A variant would require more definitions than one may.
     Requires,
-    /// The document refused the ops.
     Doc(DocError),
 }
 
@@ -553,7 +471,6 @@ impl std::fmt::Display for AppearanceError {
 
 impl std::error::Error for AppearanceError {}
 
-/// Checks `change` against the item's declaration.
 fn check(change: &Change) -> Result<(), AppearanceError> {
     let declared = declared();
     let item = declared
@@ -576,7 +493,6 @@ fn check(change: &Change) -> Result<(), AppearanceError> {
     }
 }
 
-/// `requires` with `added`, in key order, once each.
 fn with_required(
     mut requires: Vec<RevisionId>,
     added: &[RevisionId],
@@ -590,8 +506,6 @@ fn with_required(
     Ok(requires)
 }
 
-/// The ops that define the variant `target` of `shared` made by `ops` (and the garment variants
-/// a changed material needs that the document does not hold), appended to `out`.
 fn define_variant(
     doc: &Document,
     shared: RevisionId,
@@ -653,7 +567,6 @@ fn define_variant(
     Ok(())
 }
 
-/// `key` when it is a material definition.
 fn material_of_kind(doc: &Document, key: RevisionId) -> Option<RevisionId> {
     doc.definitions
         .get(&key)
@@ -661,8 +574,6 @@ fn material_of_kind(doc: &Document, key: RevisionId) -> Option<RevisionId> {
         .map(|_| key)
 }
 
-/// Removes the variants no placement or definition uses from `doc`, newest dependants first;
-/// the ops that did, in order. Supplied definitions are never removed.
 fn collect(doc: &mut Document) -> Vec<DocOp> {
     let mut out = Vec::new();
     loop {
@@ -683,18 +594,10 @@ fn collect(doc: &mut Document) -> Vec<DocOp> {
     }
 }
 
-/// The ops that remove the variants no placement or definition uses (D07.4's collection of
-/// orphans), as one edit.
 pub fn orphans(doc: &Document) -> Vec<DocOp> {
     collect(&mut doc.clone())
 }
 
-/// The ops that change one declared parameter of the copy in `copy`, as one edit: the copy's
-/// operation list with `change` in it addresses its variant (defined unless the document holds
-/// it already: identical variants merge); the copy is placed again with that variant, or with
-/// the shared definition when the list is empty, keeping its pose, parent, Record and
-/// overrides; and the variants this leaves unused are removed. The shared definition is never
-/// edited.
 pub fn customize(
     doc: &Document,
     copy: SlotId,
@@ -747,7 +650,6 @@ pub fn customize(
     Ok(out)
 }
 
-/// The definition `ops` place in `copy`, if they place one.
 pub fn placed(ops: &[DocOp], copy: SlotId) -> Option<RevisionId> {
     ops.iter().rev().find_map(|op| match op {
         DocOp::Place { slot, placement } if *slot == copy => Some(placement.definition),
@@ -755,7 +657,6 @@ pub fn placed(ops: &[DocOp], copy: SlotId) -> Option<RevisionId> {
     })
 }
 
-/// A size as shown: at most three decimals, no trailing zeros.
 pub fn size_text(v: f64) -> String {
     let text = format!("{v:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -766,14 +667,12 @@ pub fn size_text(v: f64) -> String {
     }
 }
 
-/// The name of a definition of the document.
 fn name(doc: &Document, key: RevisionId) -> String {
     doc.definitions
         .get(&key)
         .map_or_else(String::new, |d| d.name.to_string())
 }
 
-/// One worn item as shown: "Jacket in Wool · size 1.1 · on Torso".
 pub fn worn_text(doc: &Document, item: &Declared, worn: Option<&Worn>) -> String {
     let Some(worn) = worn else {
         return format!("{} unavailable: the plain body is shown", item.name);
@@ -790,7 +689,6 @@ pub fn worn_text(doc: &Document, item: &Declared, worn: Option<&Worn>) -> String
     out
 }
 
-/// How the character revision `key` looks, item by item.
 pub fn describe(doc: &Document, key: RevisionId) -> String {
     let declared = declared();
     look(doc, key)
@@ -801,7 +699,6 @@ pub fn describe(doc: &Document, key: RevisionId) -> String {
         .join("; ")
 }
 
-/// The parameters in which two character revisions differ: "Jacket material", "Bag attachment".
 pub fn differences(doc: &Document, a: RevisionId, b: RevisionId) -> Vec<String> {
     let declared = declared();
     let mut out = Vec::new();
@@ -862,9 +759,6 @@ mod tests {
         );
     }
 
-    /// The completion check of stage 036 on the document: a garment of one of two copies is
-    /// changed; the copies compare different, the shared definition is unchanged, and the
-    /// variant is addressed by its source and operation list.
     #[test]
     fn a_garment_changed_on_one_copy_makes_a_variant_and_leaves_the_shared_definition() {
         let ids = Starter::ids();

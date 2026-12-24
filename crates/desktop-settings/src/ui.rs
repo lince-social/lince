@@ -1,7 +1,3 @@
-//! The rows every section is made of: the section's frame (its heading, what is saved now, the
-//! switch that shows its editor, its status line), a text field and a switch bound to a draft,
-//! and the row that saves or discards it.
-
 use crate::model::{Section, Setting};
 use crate::state::{Form, Kept, Shared};
 use lince_content::reactive::{RtExt, Signal};
@@ -12,13 +8,10 @@ use lince_controls::look::{self, INK};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A wrapped note in the quiet colour.
 pub fn note(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::paragraph(w, parent, look::BODY, INK, s)
 }
 
-/// A text button that reads `caption` and is named `name`: a short word in a row of a list
-/// ("Edit"), named after the row it belongs to ("Edit rule Terminals").
 pub fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -36,10 +29,6 @@ pub fn button(
     n
 }
 
-/// An accordion of the Customization page, as the old one: a header the page's width (the panel
-/// colour, its accent line at the control border, square, padding 8) with its 18 px title and
-/// "+" or "−" at the right; under it, while `open`, the rows `body` builds, 8 apart and 8 in from
-/// the left. Returns the accordion's column.
 pub fn accordion(
     w: &mut World,
     parent: NodeIdx,
@@ -105,8 +94,6 @@ pub fn accordion(
     col
 }
 
-/// A section: its heading, `summary` (what is saved now, kept current), a switch that shows or
-/// hides its editor, the editor's rows from `body` while it shows, and its status line.
 pub fn section(
     w: &mut World,
     parent: NodeIdx,
@@ -159,8 +146,6 @@ pub fn section(
     col
 }
 
-/// Keeps field `f` and the draft's text `sig` in step: what is typed is the draft's, and a draft
-/// put back from outside (`reset` moved) shows in the field.
 fn bind(w: &mut World, f: NodeIdx, sig: Signal<String>, reset: Signal<u32>) {
     w.effect(move |w| {
         let Some((text, _)) = w.field_value(f) else {
@@ -180,7 +165,6 @@ fn bind(w: &mut World, f: NodeIdx, sig: Signal<String>, reset: Signal<u32>) {
     });
 }
 
-/// A one-line field of the draft with its label before it; the field's name is `label`.
 pub fn text(
     w: &mut World,
     parent: NodeIdx,
@@ -208,7 +192,6 @@ pub fn text(
     row
 }
 
-/// A field of several lines of the draft under its label (a command's arguments, one a line).
 pub fn lines(
     w: &mut World,
     parent: NodeIdx,
@@ -249,8 +232,6 @@ pub fn lines(
     col
 }
 
-/// A switch of the draft: a button that reads the caption of its state and moves to the next
-/// when pressed. A switch of two says whether it is on.
 pub fn flag(
     w: &mut World,
     parent: NodeIdx,
@@ -294,9 +275,6 @@ pub fn flag(
     b
 }
 
-/// A section's own reload, as the old sections had one ("Reload active focus values" and the
-/// like): `discard` puts its drafts back to what is saved, its status line is cleared, and both
-/// settings files are read again — a draft put back then takes what they hold.
 pub fn reload(
     w: &mut World,
     parent: NodeIdx,
@@ -313,9 +291,6 @@ pub fn reload(
     })
 }
 
-/// The row that ends an edit: "Save …" hands the value the draft stands for to `save` (a draft
-/// that breaks a rule says so in `status` and stays), "Cancel … changes" puts the saved value
-/// back, and a label says whether the draft is saved or changed.
 pub fn actions<T: Setting>(
     w: &mut World,
     parent: NodeIdx,

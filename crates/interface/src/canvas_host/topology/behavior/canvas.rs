@@ -1,5 +1,3 @@
-//! The worker resolves a reviewed canvas request against its own saved
-//! scene. A review may inspect a mesh package but never create or retire it.
 use super::{Host,Request,copies,now,typed};
 use crate::canvas_host::topology::{self,Op};
 use crate::canvas_host::{Scene,View,kanban::arrange,setting};

@@ -1,5 +1,3 @@
-//! Copies of the prepared native timeline share the original geometry.
-//! Keep depth and transform x and y in camera space into nonoverlapping tiles.
 use super::*;
 use lince_stage::stage::{DISPLAY_REJECTED, spatial::DISPLAY_LIMIT};
 use std::{cell::Cell, rc::Rc, sync::{OnceLock,atomic::Ordering}};

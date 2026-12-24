@@ -1,29 +1,3 @@
-//! A constrained 2D drawing on one of the part's planes (Ailuros 04, "Let people select a plane,
-//! draw and trim lines, arcs and circles…").
-//!
-//! - **Geometry.** Points (`p1`, `p2`, …) and the curves through them (`e1`, `e2`, …): a line
-//!   between two points, a circle about a centre with its own radius, and an arc about a centre
-//!   running counter-clockwise from its start point to its end point (both at one radius). A
-//!   point drawn within [`SNAP_MM`] of an existing one is that point, so curves drawn end to end
-//!   are joined. [`Op::Trim`] cuts the piece of a curve between its neighbouring intersections
-//!   with the other curves, and keeps each new end on the curve it was cut against.
-//! - **Constraints** (`k1`, `k2`, …): coincidence, a fixed point, horizontal and vertical lines,
-//!   a distance between two points, a radius, an angle between two lines, a tangency between a
-//!   line and a round curve or between two round curves, the symmetry of two points about a line,
-//!   and a point on a curve. A distance, radius or angle is a [`Parameter`] with its unit (mm or
-//!   deg) or the name of a dimension of the part that drives it.
-//! - **Solving.** [`analyse`] solves every live constraint at once by damped Gauss–Newton
-//!   (Levenberg–Marquardt) from the drawing's last solved positions, so an edit moves the
-//!   drawing as little as the constraints allow.
-//! - **Remaining freedoms.** At the solution, the null space of the constraint Jacobian is what
-//!   the drawing can still move: [`Analysis::freedoms`] counts it and names every point and
-//!   radius that takes part in it, so an editor marks them on the drawing itself.
-//! - **Conflicts.** A constraint that contradicts the others (no solution meets all of them) or
-//!   repeats them (it removes no freedom they leave) is found by adding the constraints in order;
-//!   the set it conflicts with is read from the linear dependency of their rows at that point.
-//!   [`Conflict::repairs`] are the constraints of the set whose suppression leaves the drawing
-//!   consistent. A repair suppresses, never deletes: [`Op::Restore`] takes it back.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};
 use std::fmt;
@@ -32,20 +6,16 @@ use nalgebra::{DMatrix, DVector, SymmetricEigen};
 
 use super::history::{Error, Parameter};
 
-/// Points closer than this are the same point, mm: 04's absolute coordinate limit.
 pub const SNAP_MM: f64 = 0.001;
-/// A constraint is met when its residual (mm, or radians for an angle) is within this.
 pub const MET: f64 = 1e-9;
 pub const MAX_POINTS: usize = 128;
 pub const MAX_CURVES: usize = 64;
 pub const MAX_CONSTRAINTS: usize = 128;
 
-/// One curve of a drawing, by the indices of its points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Curve {
     Line { a: usize, b: usize },
     Circle { centre: usize, radius: f64 },
-    /// Counter-clockwise from `start` to `end`, both at one distance from `centre`.
     Arc {
         centre: usize,
         start: usize,
@@ -53,7 +23,6 @@ pub enum Curve {
     },
 }
 
-/// One rule a drawing must meet. Points and curves are indices (shown 1-based as `p1`, `e1`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Rule {
     Coincident { p: usize, q: usize },
@@ -62,21 +31,18 @@ pub enum Rule {
     Vertical { line: usize },
     Distance { p: usize, q: usize, value: Parameter },
     Radius { curve: usize, value: Parameter },
-    /// The counter-clockwise angle from line `from` to line `to`, degrees.
     Angle { from: usize, to: usize, value: Parameter },
     Tangent { a: usize, b: usize },
     Symmetric { p: usize, q: usize, about: usize },
     On { p: usize, curve: usize },
 }
 
-/// A constraint and whether a repair has suppressed it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Constraint {
     pub rule: Rule,
     pub suppressed: bool,
 }
 
-/// The drawing: its points at their last solved positions, its curves and its constraints.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drawing {
     pub points: Vec<[f64; 2]>,
@@ -84,7 +50,6 @@ pub struct Drawing {
     pub constraints: Vec<Constraint>,
 }
 
-/// One edit of a drawing.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     Line { from: [f64; 2], to: [f64; 2] },
@@ -95,10 +60,8 @@ pub enum Op {
         start_deg: f64,
         end_deg: f64,
     },
-    /// Cut the piece of curve `curve` around `at` between its neighbouring intersections.
     Trim { curve: usize, at: [f64; 2] },
     Constrain(Rule),
-    /// Suppress constraint `k` (0-based), keeping it to be restored.
     Suppress(usize),
     Restore(usize),
 }
@@ -184,7 +147,6 @@ fn refuse(reason: impl Into<String>) -> Error {
     }
 }
 
-/// `p3` → 2, `e1` → 0, `k4` → 3.
 fn index(word: &str, prefix: char) -> Result<usize, Error> {
     word.strip_prefix(prefix)
         .and_then(|n| n.parse::<usize>().ok())
@@ -201,7 +163,6 @@ fn number(word: &str) -> Result<f64, Error> {
         .ok_or_else(|| refuse(format!("{word:?} is not a number")))
 }
 
-/// `x,y` in millimetres.
 fn pair(word: &str) -> Result<[f64; 2], Error> {
     let word = word.trim().trim_end_matches("mm");
     let (x, y) = word
@@ -210,9 +171,6 @@ fn pair(word: &str) -> Result<[f64; 2], Error> {
     Ok([number(x)?, number(y)?])
 }
 
-/// A rule as an editor shows it, read back: `distance p1 p2 = 80 mm`, `angle e1 e2 = 90 deg`,
-/// `radius e3 = hole_r`, `fix p1 = 0, 0`, `tangent e1 e2`, `symmetric p1 p2 about e3`,
-/// `horizontal e1`, `vertical e1`, `coincident p1 p2`, `on p4 e2`.
 pub fn parse_rule(text: &str) -> Result<Rule, Error> {
     let (left, value) = match text.split_once('=') {
         Some((left, value)) => (left, Some(value.trim())),
@@ -308,9 +266,6 @@ pub fn parse_rule(text: &str) -> Result<Rule, Error> {
     Ok(rule)
 }
 
-/// One drawing command as a builder types it: `line 0,0 80,0`, `circle 0,0 r 5`,
-/// `arc 0,0 r 5 from 0 to 90`, `trim e2 at 10,0`, `suppress k3`, `restore k3`, or a rule
-/// ([`parse_rule`]). Coordinates and radii are millimetres, arc angles degrees.
 pub fn parse_op(text: &str) -> Result<Op, Error> {
     let words: Vec<&str> = text.split_whitespace().collect();
     match words.as_slice() {
@@ -339,7 +294,6 @@ pub fn parse_op(text: &str) -> Result<Op, Error> {
 }
 
 impl Drawing {
-    /// The index of the point at `at`: an existing one within [`SNAP_MM`], or a new one.
     fn point_at(&mut self, at: [f64; 2]) -> Result<usize, String> {
         if let Some(i) = self
             .points
@@ -405,7 +359,6 @@ impl Drawing {
         }
     }
 
-    /// Whether `rule` names points and curves of the right kinds in this drawing.
     pub fn check(&self, rule: &Rule) -> Result<(), String> {
         match rule {
             Rule::Coincident { p: a, q: b } | Rule::Distance { p: a, q: b, .. } => {
@@ -449,7 +402,6 @@ impl Drawing {
         Ok(())
     }
 
-    /// The drawing after `op`, its new points at the positions drawn: [`analyse`] solves them.
     pub fn apply(&self, op: &Op) -> Result<Drawing, String> {
         let mut next = self.clone();
         match op {
@@ -511,7 +463,6 @@ impl Drawing {
         Ok(next)
     }
 
-    /// Where curve `i` crosses the other curves, each with the curve it crosses.
     fn crossings(&self, i: usize) -> Vec<([f64; 2], usize)> {
         let mut out = Vec::new();
         for j in (0..self.curves.len()).filter(|j| *j != i) {
@@ -522,7 +473,6 @@ impl Drawing {
         out
     }
 
-    /// A point at `at` cut against `against`: an existing point there, or a new one held on it.
     fn cut_point(&mut self, at: [f64; 2], against: usize) -> Result<usize, String> {
         let before = self.points.len();
         let point = self.point_at(at)?;
@@ -671,7 +621,6 @@ impl Drawing {
         Ok(())
     }
 
-    /// The points of curve `i` to draw it through, at `points` and `radii` (a solution).
     pub fn samples(
         &self,
         i: usize,
@@ -708,7 +657,6 @@ impl Drawing {
         }
     }
 
-    /// The points a curve is drawn through, by index.
     pub fn curve_points(&self, i: usize) -> Vec<usize> {
         match self.curves.get(i) {
             Some(Curve::Line { a, b }) => vec![*a, *b],
@@ -732,10 +680,8 @@ fn norm(a: [f64; 2]) -> f64 {
     a[0].hypot(a[1])
 }
 
-/// A curve as segments and round pieces, at the drawing's stored positions.
 enum Shape {
     Segment([f64; 2], [f64; 2]),
-    /// Centre, radius, and the counter-clockwise range from `from` spanning `span` radians.
     Round([f64; 2], f64, f64, f64),
 }
 
@@ -768,7 +714,6 @@ fn on_shape(s: &Shape, q: [f64; 2]) -> bool {
     }
 }
 
-/// Where two curves cross, at the drawing's stored positions.
 fn meet(d: &Drawing, x: Curve, y: Curve) -> Vec<[f64; 2]> {
     let (sx, sy) = (shape(d, x), shape(d, y));
     let found: Vec<[f64; 2]> = match (&sx, &sy) {
@@ -820,14 +765,12 @@ fn meet(d: &Drawing, x: Curve, y: Curve) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// What a set of equations belongs to: a constraint, or an arc keeping one radius.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Owner {
     Constraint(usize),
     Arc(usize),
 }
 
-/// The unknowns: each used point's x and y, each circle's radius.
 struct Unknowns {
     point: BTreeMap<usize, usize>,
     radius: BTreeMap<usize, usize>,
@@ -873,7 +816,6 @@ impl Unknowns {
     }
 }
 
-/// A constraint's values, read in their own units (mm, or deg turned to radians).
 #[derive(Clone)]
 struct Values(BTreeMap<usize, Vec<f64>>);
 
@@ -911,7 +853,6 @@ fn values(
     Ok(Values(out))
 }
 
-/// The residuals of the equations of `owners` at `x`, each with its owner.
 fn residuals(
     d: &Drawing,
     u: &Unknowns,
@@ -1043,15 +984,12 @@ fn jacobian(
     j
 }
 
-/// The result of solving `owners`: the unknowns, the largest residual, and the residuals.
 struct Solved {
     x: Vec<f64>,
     worst: f64,
     rows: Vec<(Owner, f64)>,
 }
 
-/// Damped Gauss–Newton from `x`: the solution nearest to it, or the least-squares minimum when
-/// the equations have no solution.
 fn solve(d: &Drawing, u: &Unknowns, vals: &Values, owners: &[Owner], x: &[f64]) -> Solved {
     let mut x = x.to_vec();
     let mut rows = residuals(d, u, vals, owners, &x);
@@ -1103,7 +1041,6 @@ fn solve(d: &Drawing, u: &Unknowns, vals: &Values, owners: &[Owner], x: &[f64]) 
     Solved { x, worst, rows }
 }
 
-/// The rank of `j`, with the eigenvalues and eigenvectors (columns) of `jᵀj`.
 fn rank(j: &DMatrix<f64>) -> (usize, Vec<f64>, DMatrix<f64>) {
     if j.ncols() == 0 {
         return (0, Vec::new(), DMatrix::zeros(0, 0));
@@ -1115,16 +1052,11 @@ fn rank(j: &DMatrix<f64>) -> (usize, Vec<f64>, DMatrix<f64>) {
     (rank, values, eigen.eigenvectors)
 }
 
-/// Two or more constraints that cannot all hold, or that repeat one another.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Conflict {
-    /// `true` when they agree but one removes no freedom the others leave.
     pub repeats: bool,
-    /// The constraints of the set, 0-based.
     pub constraints: Vec<usize>,
-    /// Arcs of the set, which keep one radius.
     pub arcs: Vec<usize>,
-    /// The constraints whose suppression alone leaves the drawing consistent.
     pub repairs: Vec<usize>,
 }
 
@@ -1157,24 +1089,17 @@ impl fmt::Display for Conflict {
     }
 }
 
-/// A drawing solved: positions, radii, remaining freedoms, and the first conflict if any.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Analysis {
-    /// Every point, solved where the constraints reach it.
     pub points: Vec<[f64; 2]>,
-    /// Each circle's radius, by curve.
     pub radii: BTreeMap<usize, f64>,
-    /// How many independent ways the drawing can still move.
     pub freedoms: usize,
-    /// The points that can still move.
     pub free_points: BTreeSet<usize>,
-    /// The circles whose radius can still change.
     pub free_radii: BTreeSet<usize>,
     pub conflict: Option<Conflict>,
 }
 
 impl Analysis {
-    /// Whether curve `i` can still move or change.
     pub fn free_curve(&self, d: &Drawing, i: usize) -> bool {
         self.free_radii.contains(&i)
             || d.curve_points(i)
@@ -1182,7 +1107,6 @@ impl Analysis {
                 .any(|p| self.free_points.contains(p))
     }
 
-    /// The remaining freedoms as a builder reads them.
     pub fn freedoms_text(&self, d: &Drawing) -> String {
         if self.freedoms == 0 {
             return "0 freedoms: the drawing is fully constrained".to_owned();
@@ -1224,7 +1148,6 @@ fn live_owners(d: &Drawing) -> Vec<Owner> {
     owners
 }
 
-/// Solves `owners` and says whether they hold together: solved, and no row repeats another.
 fn holds(d: &Drawing, u: &Unknowns, vals: &Values, owners: &[Owner], x: &[f64]) -> (Solved, bool) {
     let solved = solve(d, u, vals, owners, x);
     if solved.worst > MET {
@@ -1237,9 +1160,6 @@ fn holds(d: &Drawing, u: &Unknowns, vals: &Values, owners: &[Owner], x: &[f64]) 
     (solved, ok)
 }
 
-/// Solves `d` with each value read by `value` (a parameter and the unit it must be in), finds
-/// its remaining freedoms and the first conflicting constraint set. Refused only when a
-/// constraint names what the drawing lacks or a value cannot be read.
 pub fn analyse(
     d: &Drawing,
     value: &dyn Fn(&Parameter, &str) -> Result<f64, String>,
@@ -1365,7 +1285,6 @@ pub fn analyse(
 }
 
 impl Drawing {
-    /// This drawing moved to a solution: its points and radii where `analysis` put them.
     pub fn settled(&self, analysis: &Analysis) -> Drawing {
         let mut next = self.clone();
         next.points = analysis.points.clone();
@@ -1377,9 +1296,6 @@ impl Drawing {
         next
     }
 
-    /// Every point at its solved position, then every curve by its points, as a builder reads
-    /// them to name them in a command: `p1 (0, 0) | p2 (80, 0) · e1 line p1 p2 | e2 circle about
-    /// p3 r 5 | e3 arc about p3 from p4 to p5`.
     pub fn geometry_text(&self, analysis: &Analysis) -> String {
         if self.points.is_empty() {
             return "nothing drawn yet".to_owned();
@@ -1410,8 +1326,6 @@ impl Drawing {
         format!("{} · {}", points.join(" | "), curves.join(" | "))
     }
 
-    /// Every constraint by its name, a suppressed one marked so: `k1 fix p1 = 0 mm, 0 mm | k8
-    /// distance p4 p3 = 82 mm (suppressed)`.
     pub fn constraints_text(&self) -> String {
         if self.constraints.is_empty() {
             return "no constraints".to_owned();
@@ -1431,8 +1345,6 @@ impl Drawing {
             .join(" | ")
     }
 
-    /// A representative point of curve `i` at a solution: a line's midpoint, a circle's point at
-    /// angle 0, an arc's middle.
     pub fn anchor(&self, i: usize, analysis: &Analysis) -> [f64; 2] {
         let s = self.samples(i, &analysis.points, &analysis.radii);
         match self.curves[i] {
@@ -1461,8 +1373,6 @@ mod tests {
         })
     }
 
-    /// A rectangle of four lines, fixed at one corner, horizontal and vertical sides and two
-    /// distances: solved by hand to 80 × 40 mm with no freedom left.
     #[test]
     fn a_rectangle_solves_to_its_dimensions_and_leaves_no_freedom() {
         let d = drawn(&[
@@ -1508,7 +1418,6 @@ mod tests {
         assert!(repeat.repeats);
     }
 
-    /// An angle, a tangency and a symmetry, each checked against the geometry they leave.
     #[test]
     fn angles_tangency_and_symmetry_hold_where_solved() {
         let d = drawn(&[
@@ -1547,8 +1456,6 @@ mod tests {
         assert!((a.points[3][0] - 6.).abs() < 1e-6 && (a.points[3][1] - 2.).abs() < 1e-6);
     }
 
-    /// Trimming a line between two crossings splits it; trimming a circle leaves an arc; each new
-    /// end stays on the curve it was cut against.
     #[test]
     fn trimming_cuts_between_neighbouring_crossings() {
         let d = drawn(&["line 0,0 100,0", "line 30,-10 30,10", "line 60,-10 60,10"]);
@@ -1578,7 +1485,6 @@ mod tests {
         }
     }
 
-    /// Every rule reads back as it is shown, with its authored value text.
     #[test]
     fn rules_read_back_as_shown() {
         for text in [

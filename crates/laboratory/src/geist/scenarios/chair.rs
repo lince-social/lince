@@ -1,9 +1,3 @@
-//! Synthetic lateral chair study. The reduced model has horizontal dry
-//! friction on a translating base and compliant roll capped by the contact
-//! support interval. Base acceleration loads the roll mode, while elastic
-//! roll does not move the base. Floor coefficients are synthetic assumptions.
-//! It cannot certify a real chair, a caster, or a flexible floor.
-
 use crate::geist::learning::karma::Brace;
 use lince_kernel::{Clock, SECOND};
 use serde::{Deserialize, Serialize};
@@ -54,9 +48,6 @@ pub enum Floor {
     Tile,
 }
 
-/// Frozen before comparing any designs. The two static coefficients are
-/// those of the fixture. The sliding coefficients assume a 20% reduction
-/// after breakaway on each synthetic floor. Feet scale both coefficients.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FloorContact {
     pub floor: Floor,
@@ -119,7 +110,6 @@ impl Score {
             && self.steps > 0
     }
 
-    /// Fraction of the tightest task limit used by this continuous trace.
     fn utilization(&self) -> f64 {
         (self.max_tilt_deg / TILT_LIMIT_DEG)
             .max(self.max_slip_m / SLIP_LIMIT_M)
@@ -148,8 +138,6 @@ impl Score {
     }
 }
 
-/// Independent scorer for full-resolution measurement streams. A gap, a
-/// teleport or a clipped horizon cannot be repaired by a good final sample.
 pub fn score_trace(trace: &[Point], step_ns: u64) -> Result<Score, String> {
     if ![STEP, STEP / 2, STEP / 4].contains(&step_ns)
         || trace.len() != (HORIZON / step_ns + 1) as usize
@@ -417,7 +405,6 @@ pub struct Comparison {
     pub summary: String,
     pub feasible: bool,
     pub simulated_steps: u64,
-    /// Older captures used a single coefficient and have no separate law.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub floor_contacts: Vec<FloorContact>,
     pub branches: Vec<Branch>,
@@ -593,7 +580,6 @@ fn choose_repair(
     })
 }
 
-/// Freeze the selected hardware before running any of the 30 N pushes.
 pub fn with_stock(stock: Spares) -> Result<Comparison, String> {
     let mut steps = 0;
     let mut plot = Vec::with_capacity(151);
@@ -812,9 +798,6 @@ mod tests {
     }
 }
 
-/// Supplied geometry, load and floor. Run the same load twice including
-/// refinements on the independent passive branch. Never count unresolved
-/// near-limit samples as evidence of continuous stability.
 pub fn inspect_push(
     design: Design,
     push: Push,

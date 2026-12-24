@@ -1,6 +1,3 @@
-//! Route an operator-authorized request from this placement's controls to a chosen
-//! local Fiote conversation. The returned scalar is subject to the native action's
-//! range, focus and generation checks. No reply or request is saved on the device.
 use super::*;
 use std::{cell::Cell, sync::OnceLock, time::Duration};
 use tokio::runtime::Handle;

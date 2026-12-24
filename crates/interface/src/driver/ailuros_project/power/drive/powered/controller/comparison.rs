@@ -1,6 +1,3 @@
-//! Compare controller policy only. Both variants consume the exact same
-//! assembly, floor, input history, temperatures and encoder quantization.
-//! The design choice names the comparison digest and has no live window.
 use super::*;
 use crate::driver::ailuros_project::apply_edit;
 use lince_ailuros_project::session::Edit;

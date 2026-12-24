@@ -326,7 +326,6 @@ fn publish(
     Ok(())
 }
 
-/// The view owns the LRU. History and route files only keep tile names.
 #[derive(Default)]
 struct Cache {
     tiles: VecDeque<(String, Vec<u8>)>,

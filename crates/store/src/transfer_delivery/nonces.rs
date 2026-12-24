@@ -1,5 +1,3 @@
-//! Replay protection state for Organ requests.
-
 use chrono::{DateTime, Utc};
 use nucleus::transfer_delivery::SignedOrganRequestV1;
 use sqlx::SqlitePool;
@@ -7,11 +5,6 @@ use sqlx::SqlitePool;
 use super::validation::protocol;
 use crate::StoreError;
 
-/// Records a nonce once for the sending Organ.
-///
-/// # Errors
-///
-/// Returns an error for invalid request shape, a reused nonce, or storage failure.
 pub async fn consume_organ_request_nonce(
     pool: &SqlitePool,
     request: &SignedOrganRequestV1,
@@ -39,11 +32,6 @@ pub async fn consume_organ_request_nonce(
     Ok(())
 }
 
-/// Deletes nonces received strictly before the cutoff.
-///
-/// # Errors
-///
-/// Returns an error if the deletion fails.
 pub async fn prune_organ_request_nonces(
     pool: &SqlitePool,
     received_before: DateTime<Utc>,

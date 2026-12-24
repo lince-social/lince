@@ -1,6 +1,3 @@
-//! The assignee picker of the full Record view (RV39–RV43) through the stage double. Popups are
-//! placed as the Stage places them (`lince_controls::screen::place_popup`).
-
 mod common;
 
 use common::*;
@@ -18,7 +15,6 @@ const R: u64 = 7;
 const ANA: u64 = 21;
 const BRUNO: u64 = 23;
 
-/// Runs Content to rest, placing and hiding popups as the Stage does.
 fn pump(d: &mut StageDouble) {
     pump_popups(d, 1);
 }
@@ -34,7 +30,6 @@ fn milk(assignees: &str) -> Row {
     )
 }
 
-/// A view of "Buy milk" assigned to Ana, answered.
 fn shown() -> (StageDouble, Records) {
     let (mut d, r) = setup();
     d.w().add_item(

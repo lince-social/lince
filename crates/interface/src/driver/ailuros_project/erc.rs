@@ -1,27 +1,3 @@
-//! Electrical rules on the selected project as it changes (10, "Run electrical rules as the design
-//! changes. Explain missing supply or return paths, incompatible pin roles, voltage domains,
-//! conflicting drivers and missing pull-ups. Attach each finding to its pins and show the basis
-//! for any exception. Recheck when a substituted part changes the limits.").
-//!
-//! Every net of the sheet's own connectivity ([`SheetFile::graph`]) is read with each terminal's
-//! KiCad electrical role from its symbol. The rules:
-//!
-//! - **conflicting drivers**: two or more `output` or `power_out` pins on one net, or an output
-//!   on a net a voltage source holds;
-//! - **missing supply**: a `power_in` pin on a net nothing supplies — no `power_out` pin and no
-//!   voltage source (a part whose `Sim.Device` is `V`);
-//! - **missing return path**: a part with `power_in` pins none of which reaches a return net
-//!   (`GND`, `RET`, `0`, `VSS`, or the negative side of a source);
-//! - **incompatible pin roles**: an `input` with nothing that can drive it, or a `no_connect`
-//!   pin wired to others;
-//! - **missing pull-up**: an `open_collector` net without a resistor to a positive rail;
-//! - **voltage domains**: one net carrying two supply names of different voltages (`+5V` and
-//!   `+3V3`), or a supply exceeding a symbol or order limit. The order comes from
-//!   the substituted instance. Only supplier maxima apply to a family or order.
-//!
-//! A part's `Ailuros ERC Exception` property excuses its pins: the finding stays listed with that
-//! basis, never silently dropped.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::session::Session;
@@ -29,43 +5,32 @@ use lince_ecad::catalogue::component::{self, Bound, Record};
 use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::kicad::symbol::ElectricalType;
 
-/// One terminal as the rules read it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pin {
-    /// `U1.3`.
     pub(crate) name: String,
-    /// `U1`.
     pub(crate) part: String,
     pub(crate) role: ElectricalType,
-    /// The part is a voltage source by its simulation model; `Some(true)` on its positive pin.
     pub(crate) source: Option<bool>,
-    /// The symbol or instance declares a resistor model.
     resistor: bool,
-    /// The most restrictive stated maximum and the evidence for it.
     pub(crate) max_volts: Option<f64>,
     limit_source: Option<String>,
-    /// The part's `Ailuros ERC Exception`: the basis on which its findings are excused.
     pub(crate) exception: Option<String>,
 }
 
-/// One net: its names and its terminals.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Net {
     pub(crate) names: BTreeSet<String>,
     pub(crate) pins: Vec<Pin>,
 }
 
-/// One finding, attached to its pins.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Finding {
     pub(crate) rule: &'static str,
     pub(crate) pins: Vec<String>,
     pub(crate) why: String,
-    /// The recorded basis when every pin it names is excused.
     pub(crate) excused: Option<String>,
 }
 
-/// The voltage a supply net's name states: `+5V` 5, `+3V3` 3.3, `12V` 12.
 pub(crate) fn supply_volts(name: &str) -> Option<f64> {
     let n = name.rsplit('/').next()?.trim().trim_start_matches('+');
     let (whole, rest) = n.split_once(['V', 'v'])?;
@@ -80,7 +45,6 @@ pub(crate) fn supply_volts(name: &str) -> Option<f64> {
         .ok()
 }
 
-/// Whether a net name names a return.
 fn is_return(name: &str) -> bool {
     matches!(
         name.rsplit('/').next().unwrap_or_default().trim().to_ascii_uppercase().as_str(),
@@ -100,7 +64,6 @@ fn finding(rule: &'static str, pins: &[&Pin], why: String) -> Finding {
     }
 }
 
-/// The rules over `nets`.
 pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
     use ElectricalType as E;
     let mut out = Vec::new();
@@ -250,8 +213,6 @@ pub(crate) fn check(nets: &[Net]) -> Vec<Finding> {
     out
 }
 
-/// Include the lower edge of the supplier's maximum over its stated tolerance.
-/// A measured voltage is evidence for one unit and cannot stand in for this limit.
 fn order_limit(s: &Session, id: &str, code: &str, symbol: &str) -> Result<Option<(f64, String)>, String> {
     let path = component::path(id)?;
     let record = Record::read(&path, s.bytes_of(&path)
@@ -280,8 +241,6 @@ fn order_limit(s: &Session, id: &str, code: &str, symbol: &str) -> Result<Option
     Ok(limit)
 }
 
-/// Work on the connected hierarchy. A sheet port joins nets but is not itself
-/// a component pin. Keep return paths of repeated components separate.
 pub(crate) fn check_sheet(session: &Session) -> Result<Vec<Finding>, String> {
     let sheet = session.project_sheet()?;
     let graph = sheet.graph();
@@ -386,7 +345,6 @@ pub(crate) fn check_sheet(session: &Session) -> Result<Vec<Finding>, String> {
     Ok(findings)
 }
 
-/// `Electrical rules`: each finding with its pins, and its basis where excused.
 pub(crate) fn text(findings: &[Finding]) -> String {
     if findings.is_empty() {
         return "no electrical rule finding on the connected sheets".to_owned();
@@ -455,8 +413,6 @@ mod tests {
         assert_eq!(supply_volts("/branch/+5V"), Some(5.));
     }
 
-    /// 10 line 43: each rule finds its case and attaches to its pins; an excused part keeps its
-    /// finding with the basis; a substituted part with a lower rating is found on recheck.
     #[test]
     fn each_rule_names_its_pins_and_an_exception_keeps_its_basis() {
         let source = |n: &str, positive: bool| Pin {

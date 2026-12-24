@@ -25,8 +25,6 @@ impl std::io::Write for Counter {
 }
 
 impl Engine {
-    /// Whether any evidence query is queued, running or still kept: the Cell's worker looks
-    /// every second while one is, and with none waits for a change (queuing one announces it).
     pub async fn trust_requests_pending(&self) -> bool {
         !self.trust_remote.jobs.lock().await.is_empty()
     }

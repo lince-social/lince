@@ -1,16 +1,3 @@
-//! Spatial views on the GPU (DECISIONS.md DR-12–DR-15, `04c` C9.2): faces drawn in 3D over the
-//! world layer, depth-tested against the world with W-20's tolerance.
-//!
-//! One world, one face standing on the front of a larger slab, a narrow box between the face
-//! and a far camera; three outputs:
-//! - output 0, 150 units in front of the face: the face shows at its colour over all of its
-//!   area, though the slab's front is coplanar with it, and the slab shows around it;
-//! - output 1, 600 units in front, behind the box: the box hides the middle of the face and the
-//!   face shows on either side of it (the world's depth, per pixel);
-//! - output 2, the H2 scene of the World workstream (`proof::h2`): a face stands on its slab.
-//!
-//! Needs a Vulkan device; without one the test reports that and passes.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::spawn_headless;
 use lince_stage::proof::h2;
@@ -28,8 +15,6 @@ const H: u32 = 270;
 const FACE: [u8; 3] = [230, 40, 200];
 const SLAB: [u8; 3] = [40, 160, 60];
 const OCCLUDER: [u8; 3] = [50, 90, 220];
-/// The face's half extents and its slab's size (larger than the face, so its front shows as a
-/// frame around it).
 const FACE_HALF: [f32; 2] = [60.0, 40.0];
 const SLAB_SIZE: [f32; 3] = [200.0, 140.0, 8.0];
 
@@ -38,7 +23,6 @@ fn px(img: &[u8], x: u32, y: u32) -> [u8; 3] {
     [img[i + 2], img[i + 1], img[i]]
 }
 
-/// Writes an output's image as a PPM beside the test's other outputs, for a look when it fails.
 fn dump(name: &str, img: &[u8]) {
     let mut ppm = format!("P6\n{W} {H}\n255\n").into_bytes();
     for px in img.as_chunks::<4>().0 {
@@ -68,8 +52,6 @@ fn unlit(rgb: [u8; 3]) -> Material {
     }
 }
 
-/// A camera on the line through the face's centre, `distance` units north of it, looking south
-/// at it (World's yaw: 0 north, positive toward east).
 fn camera(distance: f64) -> Camera {
     Camera::from_yaw_pitch(
         DVec3::new(0.0, -distance, 100.0),
@@ -81,7 +63,6 @@ fn camera(distance: f64) -> Camera {
     )
 }
 
-/// Pixels from the output's centre of `units` at `distance` from `cam`.
 fn span(cam: &Camera, units: f32, distance: f32) -> f32 {
     units * cam.focal_px(H as f32) / distance
 }

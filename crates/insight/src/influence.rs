@@ -1,18 +1,3 @@
-//! The influence report (IR1–IR36): "Rules affecting a Sand" on the edit panel's General page.
-//!
-//! For one element, the "Inspected Sand", it explains for each Area of the workspace whether the
-//! Area acts on it and why not, and offers the switches that protect Records: pausing the
-//! workspace's rules or one Area, and the two limits.
-//!
-//! The subject is the element selected on the canvas; it stays after the selection is cleared,
-//! while it exists (IR3, IR4). Dynamics evaluates: the report asks through Content
-//! (`World::explain`) only while it shows and only for its one subject (`05z` §3) — when the
-//! subject, the Areas or their states, or the rule settings change, and when the user presses
-//! "Evaluate again" (an element that moved tells Content nothing). The rule settings are the
-//! Program's ([`Rules`], `Insight::set_rules`): the pause and the two limits show once it gives
-//! them. The report is one row per line and per Area, so a row that did not change stays and a
-//! control keeps its place and the keyboard focus while the text around it changes (IR16).
-
 use crate::selection::Selection;
 use lince_content::content::AreaStatus;
 use lince_content::explain::{Influence, InfluenceLine};
@@ -28,17 +13,14 @@ use std::sync::Arc;
 
 pub const NO_SUBJECT: &str = "Select a Sand to inspect its evaluated rules.";
 pub const WAITING: &str = "Waiting for rule evaluation.";
-/// An element Dynamics holds no body for: Areas move the cards a view places.
 pub const NO_BODY: &str = "No Area of Influence acts on this Sand.";
 pub const AGAIN: &str = "Evaluate again";
 pub const LIMITS: &str = "Size stays between 0.05 and 20 times its base size. Boundary-change requests and repeated cycles have the limits below.";
 pub const NO_AREAS: &str = "No valid Areas are present in this workspace.";
 
-/// The requests the user may allow at once, and the repetitions before an Area pauses (IR19, IR20).
 pub const MAX_PENDING: [u32; 3] = [8, 32, 64];
 pub const MAX_REPEATS: [u32; 3] = [2, 4, 8];
 
-/// The subject's condition (IR8): the first that applies.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Condition {
     ScreenPinned,
@@ -81,7 +63,6 @@ impl Condition {
     }
 }
 
-/// Why an Area does or does not act on the subject (IR12).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Reason {
     #[default]
@@ -91,11 +72,9 @@ pub enum Reason {
     Filter,
     Reach,
     Outside,
-    /// Shielded by the Area of this name; `None` when that Area is gone.
     Immune(Option<Arc<str>>),
     SameGroup,
     Pinned,
-    /// Never affected by Areas: a temporary element, or one attached to another.
     Exempt,
 }
 
@@ -122,7 +101,6 @@ impl std::fmt::Display for Reason {
     }
 }
 
-/// An Area's sorting, with the slot it gives the subject (IR13).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sorting {
     pub horizontal: bool,
@@ -131,41 +109,27 @@ pub struct Sorting {
     pub slot: Option<[f64; 3]>,
 }
 
-/// One Area's entry of the report (IR11–IR14).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct AreaEntry {
-    /// The Area, as the Program names it to pause it.
     pub area: u64,
     pub name: Arc<str>,
     pub motion: Reason,
-    /// Its force on the subject, when the evaluation gives one.
     pub pull: Option<Pull>,
     pub sorting: Option<Sorting>,
-    /// An Area whose scale is not 1: why it does or does not size the subject, and the multiplier.
     pub size: Option<(Reason, f64)>,
-    /// Its immunity ("External", "Internal", "All", "Containment", "Isolation") and whether its
-    /// boundary contains the subject.
     pub immunity: Option<(Arc<str>, bool)>,
-    /// The Area's boundary contains the subject, when no immunity line says it.
     pub inside: Option<bool>,
-    /// The boundary line of an Area with Record changes (IR14), as the triggers word it.
     pub boundary: Option<Arc<str>>,
-    /// Why the Area stopped by itself (a conflict, a repeated cycle), as the user reads it.
     pub stopped: Option<Arc<str>>,
     pub paused: bool,
-    /// The Program can pause and resume the Area ([`RuleChange::PauseArea`]; IR21, IR22). An Area
-    /// that is paused and not pausable is resumed through Content (`World::resume_area`).
     pub pausable: bool,
 }
 
-/// An Area's force on the subject (IR11).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Pull {
-    /// It repels (else attracts), by Newton's law (else the simple one).
     pub repel: bool,
     pub newtonian: bool,
     pub force: [f64; 3],
-    /// Attraction or repulsion is switched on.
     pub on: bool,
 }
 
@@ -174,7 +138,6 @@ fn vector(v: [f64; 3]) -> String {
 }
 
 impl AreaEntry {
-    /// The entry's lines (IR11, IR13, IR14): the first names the Area.
     pub fn lines(&self) -> Vec<Arc<str>> {
         let mut out: Vec<Arc<str>> = vec![match &self.pull {
             Some(p) => format!(
@@ -235,25 +198,17 @@ impl AreaEntry {
     }
 }
 
-/// The longest force applied (IR9).
 pub const FORCE_LIMIT: f64 = 1_000_000.0;
 
-/// The evaluation of one subject (IR7–IR15), plain data.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Evaluation {
-    /// The subject's condition, when the evaluation knows it.
     pub condition: Option<Condition>,
-    /// The size multiplier the Areas give the subject, when the evaluation gives one.
     pub size: Option<f64>,
-    /// Every Area of the subject's workspace, in the order they are evaluated.
     pub areas: Vec<AreaEntry>,
-    /// What to say in place of [`NO_AREAS`] when there is no Area to list.
     pub note: Option<Arc<str>>,
-    /// The workspace settings error, if any (IR15).
     pub settings_error: Option<Arc<str>>,
 }
 
-/// The rule settings of a workspace (IR18–IR20).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RuleSettings {
     pub paused: bool,
@@ -261,7 +216,6 @@ pub struct RuleSettings {
     pub max_repeats: u32,
 }
 
-/// A change the report's controls ask for (IR18–IR21).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuleChange {
     PauseWorkspace(bool),
@@ -270,12 +224,7 @@ pub enum RuleChange {
     PauseArea { area: u64, paused: bool },
 }
 
-/// What the Program gives the report: the workspace's rule settings, and an evaluation of its own
-/// if it has a fuller one than Dynamics' answer. The reads are tracked, so the report follows
-/// them.
 pub trait Rules {
-    /// The Program's own evaluation of `subject` on `workspace`'s canvas. `None` (the default):
-    /// the report shows what Dynamics answers through Content ([`evaluate`]).
     fn evaluation(
         &self,
         _w: &mut World,
@@ -288,21 +237,16 @@ pub trait Rules {
     fn change(&self, w: &mut World, workspace: u8, change: RuleChange);
 }
 
-/// What the report keeps apart from the panel's rows.
 pub struct State {
     scope: ScopeId,
     selection: Rc<Selection>,
     rules: RefCell<Option<Rc<dyn Rules>>>,
-    /// Marked when the rules are given, so a report built before shows its controls.
     given: Signal<bool>,
-    /// Counts the presses of "Evaluate again".
     again: Signal<u32>,
-    /// Each canvas's subject, by the Stage's workspace: it stays when the selection is cleared.
     subjects: RefCell<HashMap<u8, Signal<Option<ItemId>>>>,
 }
 
 impl State {
-    /// Made once, in `scope`, which outlives every page.
     pub fn new(w: &mut World, scope: ScopeId, selection: Rc<Selection>) -> State {
         let (given, again) = w.within(scope, |w| (w.signal(false), w.signal(0u32)));
         State {
@@ -315,19 +259,15 @@ impl State {
         }
     }
 
-    /// The Program's rules, given before a report is built (a page is built each time its tab
-    /// is chosen, so one built later finds them).
     pub fn set_rules(&self, rules: Rc<dyn Rules>) {
         *self.rules.borrow_mut() = Some(rules);
     }
 
-    /// The Program's rules, given at any time: a report that shows gets its rule controls.
     pub fn give_rules(&self, w: &mut World, rules: Rc<dyn Rules>) {
         self.set_rules(rules);
         w.set_always(self.given, true);
     }
 
-    /// The Program's rules, tracked on their being given.
     fn rules(&self, w: &mut World) -> Option<Rc<dyn Rules>> {
         w.get(self.given);
         self.rules.borrow().clone()
@@ -342,8 +282,6 @@ impl State {
         s
     }
 
-    /// The subject of `workspace`'s canvas, tracked (IR3, IR4): the element selected last, kept
-    /// while it exists.
     pub fn subject(&self, w: &mut World, workspace: u8) -> Option<ItemId> {
         let kept = self.subject_signal(w, workspace);
         if let Some(item) = self.selection.first(w) {
@@ -354,9 +292,6 @@ impl State {
     }
 }
 
-/// The report's lines above the Areas (IR7–IR10): the combined force is the sum of the Areas'
-/// forces, cut to [`FORCE_LIMIT`]; forces oppose one another when their sum is shorter than half
-/// the sum of their lengths.
 pub fn header(e: &Evaluation) -> Vec<Arc<str>> {
     let length = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     let (mut sum, mut lengths) = ([0.0f64; 3], 0.0f64);
@@ -397,9 +332,6 @@ pub fn header(e: &Evaluation) -> Vec<Arc<str>> {
     out
 }
 
-/// How the report names Area `area`: its owner's title, with its place among the owner's Areas
-/// when there are several; "Area {id}" for one Content was not told the owner of. Tracked on the
-/// Stage's naming of Areas.
 fn area_name(w: &mut World, area: AreaId) -> Arc<str> {
     let placed = w.placed_signal();
     w.track_signal(placed);
@@ -428,7 +360,6 @@ fn area_name(w: &mut World, area: AreaId) -> Arc<str> {
     .into()
 }
 
-/// Why an Area stopped by itself (`05z` §6, R22, R42), as the user reads it.
 pub fn stopped(status: &AreaStatus) -> Option<Arc<str>> {
     Some(Arc::from(match status {
         AreaStatus::Active => return None,
@@ -447,8 +378,6 @@ pub fn stopped(status: &AreaStatus) -> Option<Arc<str>> {
     }))
 }
 
-/// One line of Dynamics' answer as the report's entry: the first reason in the order the checks
-/// run (IR12). `rules_paused`: the workspace's rules are paused.
 pub fn entry(
     line: &InfluenceLine,
     name: Arc<str>,
@@ -477,8 +406,6 @@ pub fn entry(
     }
 }
 
-/// The evaluation of `subject` from Dynamics' newest answer (`World::influence`), tracked on the
-/// answer, the Areas' names and states and the rule settings; `None` before the first answer.
 pub fn evaluate(
     w: &mut World,
     rules: Option<&Rc<dyn Rules>>,
@@ -504,7 +431,6 @@ pub fn evaluate(
     }))
 }
 
-/// The evaluation the report shows: the Program's own if it has one, else Dynamics' answer.
 fn evaluation(
     w: &mut World,
     rules: Option<&Rc<dyn Rules>>,
@@ -516,7 +442,6 @@ fn evaluation(
         .or_else(|| evaluate(w, rules, workspace, subject))
 }
 
-/// What the section shows as text, one row each: (line, small).
 fn lines(w: &mut World, st: &State, workspace: u8) -> Vec<(Arc<str>, bool)> {
     let Some(subject) = st.subject(w, workspace) else {
         return vec![(Arc::from(NO_SUBJECT), false)];
@@ -556,7 +481,6 @@ fn lines(w: &mut World, st: &State, workspace: u8) -> Vec<(Arc<str>, bool)> {
     out
 }
 
-/// A control of the report (IR18–IR21).
 #[derive(Clone, Debug, PartialEq)]
 enum Control {
     Again,
@@ -565,11 +489,9 @@ enum Control {
     Pending(u32),
     RepeatsNow,
     Repeats(u32),
-    /// An Area to pause or resume: its id, its name, and whether the Program does it.
     Area(u64, Arc<str>, bool),
 }
 
-/// Builds the report's text and controls under `section` for `workspace`'s canvas.
 pub fn report(w: &mut World, st: &Rc<State>, section: NodeIdx, workspace: u8) {
     let asks = st.clone();
     w.effect(move |w| {

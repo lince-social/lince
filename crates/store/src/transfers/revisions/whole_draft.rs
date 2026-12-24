@@ -24,7 +24,6 @@ use crate::{
 
 mod promises;
 
-/// The replacement public and private terms for a Transfer.
 #[derive(Debug, Clone)]
 pub struct TransferDraftTermsInput {
     pub public_history: Option<nucleus::transfer::public_history::Terms>,
@@ -43,7 +42,6 @@ pub struct TransferDraftTermsInput {
     pub default_place: Option<TransferLocationSnapshot>,
 }
 
-/// A promise to keep, update, or add in the revised draft.
 #[derive(Debug, Clone)]
 pub struct DraftPromiseRevisionInput {
     pub uid: Option<String>,
@@ -63,7 +61,6 @@ pub struct DraftPromiseRevisionInput {
     pub open_reuse_policy: OpenPromiseReusePolicy,
 }
 
-/// A replacement draft with its expected revision, dependencies, and retained invitations.
 #[derive(Debug, Clone)]
 pub struct WholeDraftRevisionInput {
     pub transfer_uid: String,
@@ -79,12 +76,6 @@ pub struct WholeDraftRevisionInput {
     pub authorization_intent_uid: Option<String>,
 }
 
-/// Replaces the draft terms and records a revision.
-///
-/// # Errors
-///
-/// Returns an error for invalid terms, changed source data, conflicting replay,
-/// missing authorization, or a storage failure.
 pub async fn revise_whole_draft<F>(
     pool: &SqlitePool,
     input: WholeDraftRevisionInput,
@@ -107,11 +98,6 @@ where
     .await
 }
 
-/// Revises the draft after checking the reviewed state and stock basis.
-///
-/// # Errors
-///
-/// Returns an error if the review is stale or the revision cannot be committed.
 pub async fn revise_whole_draft_guarded<F>(
     pool: &SqlitePool,
     input: WholeDraftRevisionInput,
@@ -140,11 +126,6 @@ where
     .await
 }
 
-/// Creates signed terms for a legacy revision-zero Transfer.
-///
-/// # Errors
-///
-/// Returns an error for a nonzero expected revision or a failed revision.
 pub async fn adopt_legacy_draft<F>(
     pool: &SqlitePool,
     input: WholeDraftRevisionInput,
@@ -172,11 +153,6 @@ where
     .await
 }
 
-/// Records revised terms as a counteroffer.
-///
-/// # Errors
-///
-/// Returns an error if the counteroffer is invalid or cannot be stored.
 pub async fn counteroffer_whole_draft<F>(
     pool: &SqlitePool,
     input: WholeDraftRevisionInput,
@@ -199,11 +175,6 @@ where
     .await
 }
 
-/// Records the published terms of the draft.
-///
-/// # Errors
-///
-/// Returns an error if the terms cannot be validated or stored.
 pub async fn publish_whole_draft<F>(
     pool: &SqlitePool,
     input: WholeDraftRevisionInput,
@@ -226,11 +197,6 @@ where
     .await
 }
 
-/// Publishes the terms after checking the supplied state and agreement guards.
-///
-/// # Errors
-///
-/// Returns an error if a guard changed or publication fails.
 pub async fn publish_whole_draft_guarded<F>(
     pool: &SqlitePool,
     input: WholeDraftRevisionInput,
@@ -259,11 +225,6 @@ where
     .await
 }
 
-/// Records a successor for the reviewed predecessor promise.
-///
-/// # Errors
-///
-/// Returns an error for missing or invalid lineage or a failed revision.
 pub async fn reopen_promise_revision<F>(
     pool: &SqlitePool,
     input: WholeDraftRevisionInput,

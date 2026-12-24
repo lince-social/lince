@@ -1,16 +1,3 @@
-//! Terrain (`02e` §11.2 "Terrain", `05g` §13): `height(x, y) = Σ effects` in closed form, tiles of
-//! 512 units built by workers only while something demands them, four densities chosen so the
-//! error on screen stays small, and the ground plane giving way to tiles where they exist.
-//!
-//! Effects are the product's "floor topology effects" (`nucleus::terrain::TopologyEffect`,
-//! DECISIONS.md W-33): a preset or a formula over the unit disk, scaled by an amplitude, stretched
-//! by two radii, turned by a heading and faded by `(1 − r²)^falloff` to zero at the rim.
-//!
-//! Detail: one 65 × 65 vertex grid per tile (8 units apart). Level k draws every 2^k-th vertex.
-//! Neighbouring tiles differ by at most one level, and a finer tile's edge next to a coarser one
-//! skips its odd edge vertices: the stitched index sets below, shared by every tile, make the
-//! surface crack-free with no skirts (DECISIONS.md W-30).
-
 use crate::camera::Camera;
 use crate::gpu::{HOLE_WINDOW, HOLE_WORDS, Vertex};
 use crate::math::{DVec3, Vec3, oct_encode, pack_rgba8};
@@ -19,22 +6,14 @@ use crate::world::{Object, ObjectId, ObjectKind, Pose, World};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Side of a tile, units (the product's).
 pub const TILE_SIZE: f64 = 512.0;
-/// Vertices per side of a tile's grid.
 pub const GRID: usize = 65;
-/// Quads per side at level 0.
 pub const QUADS: usize = GRID - 1;
-/// Units between neighbouring vertices at level 0.
 pub const STEP: f64 = TILE_SIZE / QUADS as f64;
-/// Detail levels.
 pub const LEVELS: usize = 4;
-/// Most tiles a workspace may have (the product's limit).
 pub const MAX_TILES: usize = 4096;
-/// A tile no view or body has asked for in this long is released (`02e` §11.4: 2 s).
 pub const RELEASE_AFTER_S: f64 = 2.0;
 
-/// What an effect's shape is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Preset {
     Hill,
@@ -44,23 +23,15 @@ pub enum Preset {
     Formula,
 }
 
-/// A compiled formula over the unit disk: `f(x, y)`, with `r = √(x² + y²)` available to it. The
-/// Program compiles the product's formula text with the backend's evaluator
-/// (`nucleus::terrain::Formula`) and hands it over as this (DECISIONS.md W-34).
 pub type HeightFn = Arc<dyn Fn(f64, f64) -> f64 + Send + Sync>;
 
-/// One terrain effect.
 #[derive(Clone)]
 pub struct Effect {
     pub centre: [f64; 2],
-    /// Heading, radians.
     pub rotation: f64,
     pub preset: Preset,
-    /// Height at the centre, units (|a| ≤ 100,000).
     pub amplitude: f64,
-    /// Radii along the effect's two axes, units (32–100,000).
     pub extent: [f64; 2],
-    /// Exponent of the rim fade (2–16).
     pub falloff: f64,
     pub formula: Option<HeightFn>,
     pub enabled: bool,
@@ -82,7 +53,6 @@ impl std::fmt::Debug for Effect {
 }
 
 impl Effect {
-    /// A preset effect with the product's default falloff.
     pub fn preset(preset: Preset, centre: [f64; 2], amplitude: f64, extent: [f64; 2]) -> Effect {
         Effect {
             centre,
@@ -96,12 +66,10 @@ impl Effect {
         }
     }
 
-    /// The radius of the disk outside which the effect is zero.
     pub fn reach(&self) -> f64 {
         self.extent[0].max(self.extent[1])
     }
 
-    /// Height contribution at world `(x, y)`: the product's rule.
     pub fn height(&self, x: f64, y: f64) -> f64 {
         if !self.enabled || self.amplitude == 0.0 {
             return 0.0;
@@ -133,7 +101,6 @@ impl Effect {
     }
 }
 
-/// The terrain of a workspace: the sum of its effects.
 #[derive(Clone, Debug, Default)]
 pub struct Field {
     pub effects: Vec<Effect>,
@@ -144,16 +111,12 @@ impl Field {
         self.effects.iter().map(|e| e.height(x, y)).sum()
     }
 
-    /// The surface normal at `(x, y)` (by central differences over `h` units), unit length,
-    /// pointing up.
     pub fn normal(&self, x: f64, y: f64, h: f64) -> Vec3 {
         let dx = (self.height(x + h, y) - self.height(x - h, y)) / (2.0 * h);
         let dy = (self.height(x, y + h) - self.height(x, y - h)) / (2.0 * h);
         Vec3::new(-dx as f32, -dy as f32, 1.0).normalize_or_zero()
     }
 
-    /// Every tile some effect reaches, at most [`MAX_TILES`], nearest to the effects' centres
-    /// first.
     pub fn tiles(&self) -> Vec<(i32, i32)> {
         let mut set = std::collections::BTreeSet::new();
         for e in self
@@ -169,9 +132,6 @@ impl Field {
     }
 }
 
-/// For each tile of `keys`, the most its heights can reach either way: the sum of the amplitudes of
-/// the effects that reach it (a preset's shape stays within its amplitude; a formula's height is
-/// only clamped, so it counts 100,000), at most 100,000.
 fn height_bounds(field: &Field, keys: &[(i32, i32)]) -> Vec<f64> {
     let live: Vec<&Effect> = field
         .effects
@@ -203,7 +163,6 @@ fn height_bounds(field: &Field, keys: &[(i32, i32)]) -> Vec<f64> {
         .collect()
 }
 
-/// Adds the tiles effect `e` reaches to `set`; `false` once the set holds [`MAX_TILES`].
 fn effect_tiles(e: &Effect, set: &mut std::collections::BTreeSet<(i32, i32)>) -> bool {
     let r = e.reach();
     let (x0, x1) = (
@@ -230,7 +189,6 @@ fn effect_tiles(e: &Effect, set: &mut std::collections::BTreeSet<(i32, i32)>) ->
     true
 }
 
-/// Whether two effects shape the ground alike (a formula by its identity).
 fn same_effect(a: &Effect, b: &Effect) -> bool {
     let formula = match (&a.formula, &b.formula) {
         (None, None) => true,
@@ -247,9 +205,6 @@ fn same_effect(a: &Effect, b: &Effect) -> bool {
         && a.enabled == b.enabled
 }
 
-/// The tiles whose heights may differ between fields `old` and `new` (W-69): those an effect that
-/// is in one and not the other reaches — at its old place and at its new — the effects compared as
-/// multisets, so their order does not matter.
 pub fn changed_tiles(old: &Field, new: &Field) -> std::collections::BTreeSet<(i32, i32)> {
     let live = |f: &Field| {
         f.effects
@@ -276,26 +231,20 @@ pub fn changed_tiles(old: &Field, new: &Field) -> std::collections::BTreeSet<(i3
     set
 }
 
-/// The origin (north-west corner) of a tile.
 pub fn tile_origin(key: (i32, i32)) -> DVec3 {
     DVec3::new(key.0 as f64 * TILE_SIZE, key.1 as f64 * TILE_SIZE, 0.0)
 }
 
-/// A built tile: heights for collision and the vertices of its mesh.
 #[derive(Clone, Debug)]
 pub struct Tile {
     pub key: (i32, i32),
-    /// `GRID × GRID` heights, row by row (y), units: its vertices' z, shared with the Stage's
-    /// static collider (DW-15).
     pub heights: Arc<[f32]>,
     pub min: f32,
     pub max: f32,
     pub vertices: Vec<Vertex>,
-    /// Error of each level against the full grid, units.
     pub errors: [f32; LEVELS],
 }
 
-/// A resident tile's vertices, which the mesh arena holds without a copy (W-74).
 struct TileVertices(Arc<Tile>);
 
 impl crate::mesh::Elements<Vertex> for TileVertices {
@@ -305,7 +254,6 @@ impl crate::mesh::Elements<Vertex> for TileVertices {
 }
 
 impl Tile {
-    /// Height inside the tile at tile-local `(x, y)` by bilinear interpolation of the grid.
     pub fn height_at(&self, x: f64, y: f64) -> f32 {
         let gx = (x / STEP).clamp(0.0, QUADS as f64 - 1e-9);
         let gy = (y / STEP).clamp(0.0, QUADS as f64 - 1e-9);
@@ -318,8 +266,6 @@ impl Tile {
     }
 }
 
-/// A tile's heights alone (`GRID × GRID`, row by row, units): what physics stands on (the Stage's
-/// DW-16), the same values [`build_tile`] gives its vertices, without the mesh. A job for a worker.
 pub fn tile_heights(field: &Field, key: (i32, i32)) -> Arc<[f32]> {
     let o = tile_origin(key);
     let mut heights = Vec::with_capacity(GRID * GRID);
@@ -331,8 +277,6 @@ pub fn tile_heights(field: &Field, key: (i32, i32)) -> Arc<[f32]> {
     heights.into()
 }
 
-/// Builds a tile: a job for a worker lane. Heights are evaluated in world coordinates, so tiles
-/// that share an edge have identical edge vertices.
 pub fn build_tile(field: &Field, key: (i32, i32)) -> Tile {
     let o = tile_origin(key);
     let b = GRID + 2;
@@ -397,15 +341,11 @@ pub fn build_tile(field: &Field, key: (i32, i32)) -> Tile {
     }
 }
 
-/// Triangles of a level (the same for every edge mask).
 pub fn level_triangles(level: usize) -> u32 {
     let q = (QUADS >> level.min(LEVELS - 1)) as u32;
     2 * q * q
 }
 
-/// Indices the shared index sets hold at most (every level's full grid under each of the 16 edge
-/// masks; a mask that skips edge vertices holds fewer): what a world's index buffer reserves for
-/// them before they are built.
 pub const STITCHED_INDICES_MAX: usize = {
     let mut n = 0;
     let mut level = 0;
@@ -417,9 +357,6 @@ pub const STITCHED_INDICES_MAX: usize = {
     n
 };
 
-/// The shared index sets: per level and per edge mask (bit 0 north, 1 east, 2 south, 3 west:
-/// that edge meets a coarser neighbour), a triangle list over the 65 × 65 grid with front faces
-/// up by the winding rule.
 pub fn stitched_index_sets() -> Vec<Vec<Vec<u32>>> {
     (0..LEVELS)
         .map(|level| {
@@ -430,9 +367,6 @@ pub fn stitched_index_sets() -> Vec<Vec<Vec<u32>>> {
         .collect()
 }
 
-/// The shared index sets of [`stitched_index_sets`], built once per process and shared by every
-/// World's arena without a copy (W-74): about 2 MB that a World's first tile landing built and
-/// copied on the Stage thread (1–1.5 ms). The tile jobs build them first, on their worker.
 pub fn stitched_index_sets_shared() -> &'static [[Arc<Vec<u32>>; 16]; LEVELS] {
     static SETS: std::sync::OnceLock<[[Arc<Vec<u32>>; 16]; LEVELS]> = std::sync::OnceLock::new();
     SETS.get_or_init(|| {
@@ -535,26 +469,18 @@ struct Resident {
     mesh: MeshId,
     tile: Arc<Tile>,
     last_demand: f64,
-    /// The field version it was built from.
     version: u64,
 }
 
-/// The tiles of one workspace: which exist, which are wanted, which can go.
 #[derive(Clone, Debug, Default)]
 pub struct Terrain {
     pub field: Field,
     candidates: Vec<(i32, i32)>,
-    /// The most each candidate's heights can reach either way, units (the sum of its effects'
-    /// amplitudes): what an unbuilt tile is culled with.
     bounds: Vec<f64>,
     resident: HashMap<(i32, i32), Resident>,
-    /// Bumped when the field changes: tiles built from an older field are rebuilt.
     pub version: u64,
     pub material: u16,
-    /// The field version at which each tile was last reached by a changed effect (W-69): a tile
-    /// built from an older field is stale there. Kept for candidates only.
     changed_at: HashMap<(i32, i32), u64>,
-    /// Culls unbuilt tiles with ±100,000 units, as before W-71 (before-and-after runs only).
     pub loose_bounds: bool,
 }
 
@@ -574,11 +500,6 @@ impl Terrain {
         }
     }
 
-    /// Replaces the field (W-69). Only the tiles an effect that changed reaches — added, removed or
-    /// edited, at its old place and its new — are stale; they stay drawn until their rebuilt tiles
-    /// land ([`Terrain::demand_view`] asks for them again, [`Terrain::replace`] swaps them in).
-    /// Tiles no effect reaches any more go at once (released at frame `serial`). Returns how many
-    /// resident tiles became stale.
     pub fn set_field(
         &mut self,
         field: Field,
@@ -612,13 +533,10 @@ impl Terrain {
             .count()
     }
 
-    /// Whether a tile built from field `version` is current for `key`: no effect reaching it has
-    /// changed since.
     pub fn accepts(&self, key: (i32, i32), version: u64) -> bool {
         self.changed_at.get(&key).is_none_or(|&c| c <= version)
     }
 
-    /// Resident tiles built from a field that has since changed under them (W-69).
     pub fn stale(&self) -> usize {
         self.resident
             .iter()
@@ -626,8 +544,6 @@ impl Terrain {
             .count()
     }
 
-    /// Tiles a spatial view's frustum wants at time `now` (seconds) that are not built yet, or are
-    /// stale (W-69): the jobs to start, nearest first. Marks the resident ones as demanded.
     pub fn demand_view(&mut self, cam: &Camera, now: f64) -> Vec<(i32, i32)> {
         let f = cam.frustum();
         let mut missing = Vec::new();
@@ -670,7 +586,6 @@ impl Terrain {
         missing
     }
 
-    /// A body above `(x, y)` wants the tile under it (`02e` §11.2: also for collision).
     pub fn demand_point(&mut self, x: f64, y: f64, now: f64) -> Option<(i32, i32)> {
         let key = (
             (x / TILE_SIZE).floor() as i32,
@@ -688,8 +603,6 @@ impl Terrain {
         }
     }
 
-    /// A finished job built from the current field, for a key with no tile yet: the tile enters
-    /// the arena and the world.
     pub fn insert(
         &mut self,
         tile: Tile,
@@ -701,9 +614,6 @@ impl Terrain {
         self.enter(tile, version, world, meshes, now)
     }
 
-    /// A tile built from field `version` lands (W-69): it enters if it is current for its key and
-    /// some effect still reaches it, replacing the tile drawn there (released at frame `serial`)
-    /// unless that one is as new. Whether it entered.
     pub fn replace(
         &mut self,
         tile: Tile,
@@ -763,7 +673,6 @@ impl Terrain {
         object
     }
 
-    /// Releases tiles nobody asked for in [`RELEASE_AFTER_S`].
     pub fn release_unused(
         &mut self,
         now: f64,
@@ -794,13 +703,10 @@ impl Terrain {
         self.resident.len()
     }
 
-    /// Every tile some effect reaches ([`Field::tiles`] of the field): what physics stands on
-    /// whatever the views look at (the Stage's DW-16).
     pub fn candidates(&self) -> &[(i32, i32)] {
         &self.candidates
     }
 
-    /// Each resident tile's mesh and tile (the Stage seeds its static colliders from them, DW-15).
     pub fn tile_meshes(&self) -> impl Iterator<Item = (MeshId, &Arc<Tile>)> + '_ {
         self.resident.values().map(|r| (r.mesh, &r.tile))
     }
@@ -809,7 +715,6 @@ impl Terrain {
         self.resident.get(&key).map(|r| &r.tile)
     }
 
-    /// Height under `(x, y)`: from the built tile if there is one (what is drawn), else the field.
     pub fn height(&self, x: f64, y: f64) -> f64 {
         let key = (
             (x / TILE_SIZE).floor() as i32,
@@ -824,8 +729,6 @@ impl Terrain {
         }
     }
 
-    /// The ground-hole window around the camera: one bit per built tile, and the uniform
-    /// parameters (`WorldViewGpu::holes`).
     pub fn holes(&self, cam_pos: DVec3) -> ([u32; HOLE_WORDS], [f32; 4]) {
         let half = HOLE_WINDOW / 2;
         let ct = (
@@ -965,8 +868,6 @@ mod tests {
         );
     }
 
-    /// Every index set covers the tile exactly once (area 64² in grid units), winds up, and a
-    /// stitched edge uses only the vertices of the next coarser level.
     #[test]
     fn stitched_sets_tile_the_square_without_cracks() {
         let sets = stitched_index_sets();
@@ -1062,8 +963,6 @@ mod tests {
         assert_eq!(t.resident(), 0);
     }
 
-    /// W-74: a tile's vertices enter the mesh arena where the terrain keeps them, not copied, and
-    /// leave it with the tile.
     #[test]
     fn a_tile_s_vertices_are_moved_into_the_arena_not_copied() {
         let field = Field {
@@ -1104,9 +1003,6 @@ mod tests {
         assert_eq!(Arc::strong_count(&tile), 1, "both let go");
     }
 
-    /// W-69: a changed effect re-tiles only the tiles it reaches (at its old place and its new);
-    /// the stale tiles stay drawn until their rebuilt ones land, and a tile built from the old
-    /// field is refused where the change reached.
     #[test]
     fn a_changed_effect_retiles_only_the_tiles_it_reaches() {
         let a = Effect::preset(Preset::Hill, [256.0, 256.0], 200.0, [600.0, 600.0]);

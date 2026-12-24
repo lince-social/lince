@@ -1,10 +1,3 @@
-//! The Time Castle's floating cards and its turned dial through the real Stage on its null host
-//! (stage DS-93, DS-94; DECISIONS LF-29, LF-30): the Stage itself places each card beside its
-//! point of the dial, clear of the face and of the other cards, and joins each to its band with a
-//! string; a real press on a card, routed by the Stage's own hit test, selects its entry; and a
-//! fixed cursor's dial with its twelve labels are nodes the Stage turns. Content runs its real
-//! loop on its own thread; the schedule comes through the live bus; the wall clock is frozen.
-
 mod common;
 
 use lince_content::bus::{Body, BusEnds, Envelope, Request, Snapshot, Value};
@@ -32,14 +25,11 @@ use std::time::{Duration, Instant};
 
 const SUB: u32 = 70;
 const PATIENCE: Duration = Duration::from_secs(30);
-/// The face's centre on the output (world = device), and the disc the cards stay clear of: the
-/// rim (168 px) with its first lane of bands.
 const CENTRE: [f64; 2] = [400.0, 240.0];
 const FACE: f64 = 176.0;
 
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
-/// Runs the test's closures on the Stage thread.
 struct CallExt {
     woken: UnixStream,
     calls: Arc<Mutex<VecDeque<Call>>>,
@@ -64,7 +54,6 @@ struct Rig {
     content: JoinHandle<Vec<u64>>,
     bus: lince_wire::Sender<Envelope>,
     requests: Arc<Mutex<Vec<Request>>>,
-    /// The cards Content was told of: (entry key, item).
     cards: Arc<Mutex<Vec<(u64, ItemId)>>>,
     calls: Arc<Mutex<VecDeque<Call>>>,
     kick: UnixStream,
@@ -72,7 +61,6 @@ struct Rig {
     _dynamics: lince_wire::DynamicsEnds,
 }
 
-/// A 420 × 420 clock centred on the null host's 800 × 480 output, frozen at 10:00.
 fn start(cursor: Cursor) -> Rig {
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
@@ -172,13 +160,11 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-/// How far a box (centre, size) is from the face's centre: 0 inside it.
 fn distance(b: ([f64; 2], [f32; 2])) -> f64 {
     let d = |i: usize| ((b.0[i] - CENTRE[i]).abs() - f64::from(b.1[i]) * 0.5).max(0.0);
     (d(0) * d(0) + d(1) * d(1)).sqrt()
 }
 
-/// The gap between two boxes: 0 when they touch or overlap.
 fn gap(a: ([f64; 2], [f32; 2]), b: ([f64; 2], [f32; 2])) -> f64 {
     let d = |i: usize| ((a.0[i] - b.0[i]).abs() - f64::from(a.1[i] + b.1[i]) * 0.5).max(0.0);
     d(0).max(d(1))
@@ -206,7 +192,6 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("the Stage answers")
     }
 
-    /// The day: Stand-up runs until 10:05, Review is ahead from 10:20 to 10:30.
     fn day(&mut self) {
         until("the schedule's query is open", || {
             self.requests
@@ -242,7 +227,6 @@ impl Rig {
         });
     }
 
-    /// The two cards' boxes, once the Stage has put both beside the face.
     fn placed(&mut self) -> [([f64; 2], [f32; 2]); 2] {
         let cards = self.cards.clone();
         until("Content hears of both cards", || {

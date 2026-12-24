@@ -1,5 +1,3 @@
-//! A distinct observed receiver value and validation refusal for each
-//! operation. Metadata, a worker's exit code and unused nodes cannot qualify.
 use super::*;
 
 fn node(name:&str) -> Result<(Value, Value, Value), String> {

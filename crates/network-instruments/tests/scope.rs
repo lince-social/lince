@@ -1,8 +1,3 @@
-//! Stage 117's completion checks on the divider and RC fixtures of stage 071, with analytic
-//! references: an ideal probe and a 10 kΩ meter on a 5 V divider of two 1 kΩ arms, and a
-//! triggered capture of the 5 V, 1 kΩ, 1 µF RC edge through both, driven by the event kernel's
-//! master frame by frame at two display rates.
-
 use lince_kernel::{Master, SECOND, Stepping, Value, drive};
 use lince_network_instruments::solver::{Element, Group, Model, groups};
 use lince_network_instruments::{
@@ -10,13 +5,9 @@ use lince_network_instruments::{
 };
 
 const AUTHORITY: u64 = 117;
-/// The meter's input resistance.
 const METER_OHMS: f64 = 10_000.;
-/// The element the meter's loading enters the circuit as.
 const METER_ELEMENT: u64 = 100;
-/// The capture's sample period: 50 µs of simulation time.
 const PERIOD: u64 = 50_000;
-/// The display shows 1 ms of simulation time per second.
 const SIMULATED_NS_PER_SECOND: u64 = 1_000_000;
 
 fn element(id: u64, a: u64, b: u64, model: Model) -> Element {
@@ -70,13 +61,11 @@ fn meter() -> Probe {
     Probe::meter("Meter", 2, 0, METER_OHMS, METER_ELEMENT)
 }
 
-/// The loaded divider's output: the lower arm in parallel with the meter, 50/21 V.
 fn loaded_divider_volts() -> f64 {
     let lower = 1000. * METER_OHMS / (1000. + METER_OHMS);
     5. * lower / (1000. + lower)
 }
 
-/// The RC's Thévenin source and time constant seen by the capacitor, with or without the meter.
 fn rc_thevenin(loaded: bool) -> (f64, f64) {
     if loaded {
         let volts = 5. * METER_OHMS / (1000. + METER_OHMS);
@@ -87,13 +76,11 @@ fn rc_thevenin(loaded: bool) -> (f64, f64) {
     }
 }
 
-/// The capacitor's voltage at `t_ns`.
 fn rc_volts(loaded: bool, t_ns: u64) -> f64 {
     let (source, tau) = rc_thevenin(loaded);
     source * (1. - (-(t_ns as f64) * 1e-9 / tau).exp())
 }
 
-/// When the capacitor rises through `level`.
 fn rc_crossing_ns(loaded: bool, level: f64) -> f64 {
     let (source, tau) = rc_thevenin(loaded);
     tau * (source / (source - level)).ln() * 1e9
@@ -114,7 +101,6 @@ fn edge_setup(channels: Vec<usize>, source: usize) -> Setup {
     }
 }
 
-/// Drives the master frame by frame as a display at `hz` does, until `until`.
 fn frames(m: &mut Master, hz: u64, until: u64) {
     let frame = SIMULATED_NS_PER_SECOND.div_ceil(hz);
     let mut t = 0;
@@ -175,7 +161,6 @@ fn probes_outside_the_circuit_are_refused() {
     assert_eq!(bench.group().elements(), divider());
 }
 
-/// What one display rate gives: the divider through both probes and the RC edge through both.
 struct Measured {
     ideal: f64,
     loaded: f64,

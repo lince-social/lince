@@ -1,5 +1,3 @@
-//! Exercise the mounted Item controls. The command must follow the same
-//! selection as the tab, even when two items have identical visible names.
 use super::*;
 use lince_content::vocab::{Lod, Placed};
 use lince_workspace::item::{self, ItemControls, controls};

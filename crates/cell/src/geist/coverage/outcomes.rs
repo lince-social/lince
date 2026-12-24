@@ -1,5 +1,3 @@
-//! Readbacks and receipts are a separate contract. A successful submission
-//! only proves the stage the owner has actually acknowledged.
 use super::*;
 
 type Output = (&'static str, &'static str, Option<&'static str>, &'static str);

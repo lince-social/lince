@@ -1,7 +1,3 @@
-//! The outputs that show a program window and the scale its program should draw at
-//! (`SurfaceEvent::WindowOutputs`, DR-48): told when they change, the largest scale of those
-//! outputs, the scale kept while the window is on none. Runs the real Stage loop on the null host.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::shell::placements::Pose;
@@ -66,7 +62,6 @@ fn a_shared_workspace_fills_the_requested_display_while_it_shows_there() {
     stage.stop().expect("clean stop");
 }
 
-/// Two outputs of 800 × 480 at scales 1 and 1.5, both showing workspace 0 (views 0 and 1).
 fn start() -> StageHandle {
     let output = |name: &str, scale: f32| HeadlessOutput {
         name: name.into(),
@@ -93,7 +88,6 @@ fn start() -> StageHandle {
     stage
 }
 
-/// The `WindowOutputs` the Stage told, in order.
 fn told(stage: &StageHandle) -> Vec<(u32, u32, u32)> {
     stage
         .status
@@ -178,9 +172,6 @@ fn a_window_is_told_the_outputs_that_show_it_and_their_largest_scale() {
     stage.stop().expect("clean stop");
 }
 
-/// Where a window's popups may go (`Stage::window_popup_area`, the Compositor's popup
-/// constraint): the output's usable rectangle in the window's own logical px, following the
-/// canvas's zoom.
 #[test]
 fn a_windows_popup_area_is_the_output_in_its_own_px() {
     let cfg = NullStageConfig {
@@ -219,7 +210,6 @@ fn a_windows_popup_area_is_the_output_in_its_own_px() {
     stage.stop().expect("clean stop");
 }
 
-/// Look north from in front of the mount, south from behind it.
 fn eye(x: f64, y: f64) -> Camera {
     let yaw = if y > 0.0 { 0.0 } else { std::f32::consts::PI };
     Camera::from_yaw_pitch(DVec3::new(x, y, 150.0), yaw, 0.0, 1.05, 0.5, 800.0 / 480.0)
@@ -272,9 +262,6 @@ fn stage_cpu_ns(stage: &StageHandle) -> Option<u64> {
         .ok()
 }
 
-/// Workspace 026. Mount fits 70% of the output height, so a 336 px high panel
-/// starts at exactly one device pixel per logical pixel. Turning 45° around
-/// local Y leaves that vertical scale intact along the centre line.
 #[test]
 fn a_mounted_window_tracks_flat_scale_on_approach_and_sleeps_when_turned_away() {
     let mut cfg = NullStageConfig::default();

@@ -1,6 +1,3 @@
-//! The sections about input: window focus, the keyboard, the pointer and the touchpad, Overview
-//! while something is dragged over it, and the touchpad's desktop gestures.
-
 use crate::model::{Change, Section};
 use crate::state::Shared;
 use crate::ui;
@@ -11,8 +8,6 @@ use lince_controls::look;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// "Window focus": click to focus, focus following the pointer, the cursor warped after a key's
-/// focus. Each is independent of the others.
 pub fn focus(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let (saved, notes) = (sh.focus.saved, sh.notes);
     let s = sh.clone();
@@ -91,7 +86,6 @@ pub fn focus(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     )
 }
 
-/// "Keyboard": the XKB layout, variants and options, and the key repeat.
 pub fn keyboard(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let saved = sh.keyboard.saved;
     let s = sh.clone();
@@ -134,9 +128,6 @@ pub fn keyboard(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     )
 }
 
-/// "Pointer and touchpad": tap to click, natural scrolling, the left-handed mode and the
-/// acceleration. Each applies to the devices that have it; "device default" leaves a device as
-/// it is.
 pub fn pointer(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let saved = sh.pointer.saved;
     let s = sh.clone();
@@ -208,8 +199,6 @@ pub fn pointer(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     )
 }
 
-/// "Overview transfers": how long a file drag rests over a workspace before it opens, and how
-/// fast a drag at the edge scrolls.
 pub fn overview(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let saved = sh.overview.saved;
     let s = sh.clone();
@@ -266,8 +255,6 @@ pub fn overview(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     )
 }
 
-/// "Desktop gestures": on or off, the sensitivity and the threshold of the workspace and
-/// Overview gestures.
 pub fn gestures(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let saved = sh.gestures.saved;
     let s = sh.clone();

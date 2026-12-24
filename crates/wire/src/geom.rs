@@ -1,6 +1,3 @@
-//! Geometry that crosses threads: item-local rectangles in `f32`.
-
-/// Axis-aligned rectangle in `f32`, min/max form. Item-local bounds of chunks, opaque regions.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Rect {
     pub x0: f32,
@@ -10,7 +7,6 @@ pub struct Rect {
 }
 
 impl Rect {
-    /// The empty rectangle: the identity of [`Rect::union`].
     pub const EMPTY: Rect = Rect {
         x0: f32::MAX,
         y0: f32::MAX,
@@ -59,7 +55,6 @@ impl Rect {
         self.y1 - self.y0
     }
 
-    /// Whether the point lies inside (half-open on the far edges).
     #[inline]
     pub fn contains(&self, p: [f32; 2]) -> bool {
         p[0] >= self.x0 && p[0] < self.x1 && p[1] >= self.y0 && p[1] < self.y1

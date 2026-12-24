@@ -1,32 +1,3 @@
-//! **Update the board from the sheet** (11, "Preview additions, removals and changed nets when the
-//! schematic changes. Match by identity across renames. Keep unrelated tracks and placement locks.
-//! Offer deliberate back-annotation for edits such as swapping equivalent pins. Reject an outdated
-//! proposal with its conflicting edits visible").
-//!
-//! [`wanted`] reads what the sheet asks of the board: every part of the whole hierarchy with its
-//! instance path, reference, value, footprint and the net of each pad, the same reading the
-//! board writer places a new board from. [`propose`] compares it with a board and proposes the
-//! edits that bring the board to it, every one named in [`Proposal::items`]:
-//!
-//! - A placement is matched to its symbol by identity alone: the instance path it carries as
-//!   `(path ...)`. A renamed reference is a rename of the same placement, never a removal and an
-//!   addition, so its pose, its tracks and its bindings stay.
-//! - A symbol no placement answers to is an addition, placed on the front in the first free room
-//!   inside the outline, clear of every pad, track and via (`find_room`).
-//! - A placement whose symbol is gone is a removal; a changed footprint is a replacement at the
-//!   same pose. A locked placement is neither removed nor replaced: it is kept and named.
-//! - A pad whose net differs is a changed net. A net whose pads all carry a new name, and only
-//!   they, is a renamed net, and its tracks and vias are renamed with it. Every other track and
-//!   via is kept exactly as it is.
-//! - Two pads of one part whose nets are exactly exchanged are a [`Swap`] the board made. The
-//!   proposal still sets them back to the sheet, and [`back_annotate`] offers the deliberate
-//!   alternative: change the sheet to agree with the board, for a part whose two pins are
-//!   equivalent.
-//!
-//! A proposal remembers the board it was read from. [`Proposal::conflicts`] names every object it
-//! edits that has changed since, so an outdated proposal is refused with its conflicting edits in
-//! view rather than applied over them.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kicad::board::{BoardFile, Placement};
@@ -40,41 +11,23 @@ use crate::kicad::symbol::ElectricalType;
 use crate::kicad::{Identities, Side, nm_to_mm};
 use crate::{Point, Result};
 
-/// The most parts one update reads from the sheet.
 pub const MAX_PARTS: usize = 512;
-/// The least copper-to-copper gap an added part keeps from what is already on the board, nm.
 pub const ROOM_GAP: i64 = 500_000;
-/// The pitch the free room for an added part is searched on, nm.
 pub const ROOM_STEP: i64 = 1_270_000;
-/// The most positions the search for free room tries before it gives up by name.
 pub const MAX_ROOM_TRIES: usize = 40_000;
 
-/// One part as the sheet asks the board to carry it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wanted {
-    /// Its reference designator.
     pub reference: String,
-    /// The KiCad instance path a board placement carries as `(path ...)`.
     pub path: String,
-    /// Equivalent instance paths for this particular component.
     pub footprint_paths: BTreeSet<String>,
-    /// Its `Value`.
     pub value: String,
-    /// Its footprint, `Nickname:Name`.
     pub lib_id: String,
-    /// The footprint file's text, as [`Change::PlaceLibraryFootprint`] copies it.
     pub text: String,
-    /// The footprint's pads, in its own frame.
     pub pads: Vec<Pad>,
-    /// The net of each pad by number: the projection's net of the pin of that number.
     pub nets: BTreeMap<String, String>,
 }
 
-/// What the sheet asks of the board, from the project's KiCad files by their name inside the
-/// KiCad project (`divider.kicad_sch`, `fp-lib-table`, `Ailuros.pretty/R_Test.kicad_mod`). Every
-/// part of the hierarchy, each with the footprint its symbol names, read from the project's own
-/// library and checked pin for pad. Refused by name when a reference names two parts, a footprint
-/// is missing or a pin and a pad do not meet.
 pub fn wanted(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<Wanted>> {
     let sheet = ProjectSheet::read(files)?;
     let parts = sheet.parts()?;
@@ -148,75 +101,44 @@ pub fn wanted(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<Wanted>> {
     Ok(out)
 }
 
-/// One change a proposal makes, as a builder reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
-    /// A part the sheet has and the board does not: placed at `at` on the front.
     Add {
-        /// Its reference.
         reference: String,
-        /// Its footprint.
         lib_id: String,
-        /// Where it is placed, nm.
         at: Point,
     },
-    /// A placement whose symbol is gone from the sheet.
     Remove {
-        /// Its reference.
         reference: String,
     },
-    /// The same placement under the reference its symbol now has.
     Rename {
-        /// The board's reference.
         from: String,
-        /// The sheet's.
         to: String,
     },
-    /// A changed `Value`.
     Value {
-        /// The part.
         reference: String,
-        /// The board's value.
         from: String,
-        /// The sheet's.
         to: String,
     },
-    /// A changed footprint: the placement replaced at the same pose.
     Footprint {
-        /// The part.
         reference: String,
-        /// The board's footprint.
         from: String,
-        /// The sheet's.
         to: String,
     },
-    /// One pad's changed net.
     Net {
-        /// The part.
         reference: String,
-        /// The pad number.
         pad: String,
-        /// The board's net, empty for none.
         from: String,
-        /// The sheet's, empty for none.
         to: String,
     },
-    /// A net renamed with its copper: every pad on `from`, and only they, now on `to`.
     RenameNet {
-        /// The board's name.
         from: String,
-        /// The sheet's.
         to: String,
-        /// How many pads carry it.
         pads: usize,
-        /// How many tracks and vias are renamed with it.
         copper: usize,
     },
-    /// A locked placement the update would move, replace or remove, kept as it is.
     Locked {
-        /// The part.
         reference: String,
-        /// What the update would have done.
         why: String,
     },
 }
@@ -271,31 +193,21 @@ impl std::fmt::Display for Item {
     }
 }
 
-/// Two pads of one part whose nets the board exchanged against the sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Swap {
-    /// The part's reference on the sheet.
     pub reference: String,
-    /// The KiCad instance path of its symbol.
     pub path: String,
-    /// The two pad numbers.
     pub pads: [String; 2],
-    /// The board's net on each of them.
     pub nets: [String; 2],
 }
 
-/// What a proposal leaves exactly as it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Kept {
-    /// Placements no edit touches.
     pub placements: usize,
-    /// Tracks no edit touches.
     pub tracks: usize,
-    /// Vias no edit touches.
     pub vias: usize,
 }
 
-/// A placement as the proposal read it, to tell later whether it changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Seen {
     reference: String,
@@ -321,37 +233,23 @@ impl Seen {
     }
 }
 
-/// The edits that bring one board to the sheet, each named.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
-    /// The KiCad board file's name inside its project.
     pub board: String,
-    /// Every change, in the order the edits make them.
     pub items: Vec<Item>,
-    /// Exchanged pad nets [`back_annotate`] can carry to the sheet instead.
     pub swaps: Vec<Swap>,
-    /// The edits, one guarded change set.
     pub edits: Vec<Edit>,
-    /// What stays exactly as it is.
     pub kept: Kept,
-    /// Every placement an edit addresses, as it was read, by UUID.
     edited: BTreeMap<String, Seen>,
-    /// The instance path of every part this proposal adds.
     added: Vec<(String, String)>,
-    /// The names of the nets this proposal renames on tracks and vias, with how many carry each.
     renamed: BTreeMap<String, usize>,
 }
 
 impl Proposal {
-    /// Whether the board already agrees with the sheet.
     pub fn is_empty(&self) -> bool {
         self.edits.is_empty() && self.items.is_empty()
     }
 
-    /// Every object this proposal edits that `now` shows changed since it was read, named with
-    /// what changed: a placement moved, turned, flipped, renamed, relocked, refitted, re-netted
-    /// or removed, a part it adds placed already, or a renamed net whose copper changed. Empty
-    /// when nothing it relies on changed.
     pub fn conflicts(&self, now: &BoardFile) -> Vec<String> {
         let mut out = Vec::new();
         for (uuid, then) in &self.edited {
@@ -433,9 +331,6 @@ impl Proposal {
     }
 }
 
-/// The proposal that brings `board` (the KiCad file `name`) to `wanted`. See the module text for
-/// every rule. Refused by name when two placements claim one symbol, an added part's reference is
-/// already carried by a placement that stays, or an added part finds no free room.
 pub fn propose(
     board: &BoardFile,
     name: &str,
@@ -761,16 +656,12 @@ pub fn propose(
     })
 }
 
-/// Copper an added part keeps clear of.
 #[derive(Clone, Copy, Debug)]
 enum Obstacle {
-    /// A pad or a via land, as a disc.
     Pad { at: Point, radius: i64 },
-    /// A track.
     Track { start: Point, end: Point, width: i64 },
 }
 
-/// Every pad, track and via of `board`, leaving out the placements in `removed`.
 fn obstacles(board: &BoardFile, removed: &BTreeSet<String>) -> Vec<Obstacle> {
     let mut out = Vec::new();
     for p in board.placements().iter().filter(|p| !removed.contains(&p.uuid)) {
@@ -797,7 +688,6 @@ fn obstacles(board: &BoardFile, removed: &BTreeSet<String>) -> Vec<Obstacle> {
     out
 }
 
-/// The distance from `p` to the segment `a`–`b`, nm.
 fn to_segment(p: Point, a: Point, b: Point) -> f64 {
     let (px, py) = (p[0] as f64, p[1] as f64);
     let (ax, ay) = (a[0] as f64, a[1] as f64);
@@ -812,10 +702,6 @@ fn to_segment(p: Point, a: Point, b: Point) -> f64 {
     ((px - cx).powi(2) + (py - cy).powi(2)).sqrt()
 }
 
-/// The first anchor, on a [`ROOM_STEP`] grid inside the outline, scanned row by row from the
-/// top left, where every pad of a front-side, unturned footprint with `pads` lies wholly on the
-/// board, out of every cutout and at least [`ROOM_GAP`] from every `occupied` copper. `None`
-/// when there is no such place, or the board has no outline.
 fn find_room(
     board: &BoardFile,
     pads: &[Pad],
@@ -864,12 +750,6 @@ fn find_room(
     None
 }
 
-/// The sheet edit that carries `swap` back to the sheet instead of undoing it on the board: the
-/// symbol turned half a turn where it stands, which exchanges what its two pins touch. Offered
-/// only where that is exactly the swap: a symbol with two pins, both passive (equivalent), whose
-/// anchors lie on opposite sides of the symbol's own anchor, in a sheet placed once. Anything
-/// else is refused by name, so a swap of pins that are not equivalent is never written back.
-/// `files` are the project's KiCad files by their name inside the project.
 pub fn back_annotate(files: &BTreeMap<String, Vec<u8>>, swap: &Swap) -> Result<Edit> {
     let uuid = swap
         .path

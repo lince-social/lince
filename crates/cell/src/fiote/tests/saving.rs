@@ -1,12 +1,8 @@
-//! Saving is never refused because something is running: a reply being written finishes as it
-//! started, and what was saved applies from the next reply, which the saved words say.
-
 use super::*;
 use fiote::connection::{Connection, Profile, Request as ConnectionRequest};
 
 const NEXT: &str = "Saved. Applies from the next reply.";
 
-/// Pretends Fiote `fiote` writes a reply in `thread`, as a run does.
 async fn writing(host: &Host, thread: &str, fiote: &str) {
     let (stop, _) = watch::channel(false);
     host.running.lock().await.insert(

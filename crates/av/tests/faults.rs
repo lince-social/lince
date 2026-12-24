@@ -1,9 +1,3 @@
-//! External decoders that are missing, stuck or crashing (main's rule: such a decoder ends the
-//! stream in an error state a component can show, never a hang), and the environment hook.
-//!
-//! The decoders here are small scripts named with `process::set_tool`, which is one setting for
-//! the whole process: this file is its own test program, and its tests take turns.
-
 use lince_av::exchange::double::Screen;
 use lince_av::{Error, Event, Media, Options, Player, State, process};
 use lince_wire::time::now_ns;
@@ -12,12 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// One test at a time: the tools are the process's.
 static TURN: Mutex<()> = Mutex::new(());
 
-/// What `ffprobe` says of a 4 × 2 picture at 10 frames a second, one second long.
 const PROBE: &str = "printf 'streams_stream_0_codec_type=\"video\"\\nstreams_stream_0_width=4\\nstreams_stream_0_height=2\\nstreams_stream_0_avg_frame_rate=\"10/1\"\\nformat_duration=\"1.000000\"\\n'";
-/// One frame of that picture: 32 bytes.
 const FRAME: &str = "printf '%032d' 0";
 
 struct Tools {
@@ -25,7 +16,6 @@ struct Tools {
 }
 
 impl Tools {
-    /// Scripts in a directory of their own, named as the decoder's programs.
     fn new(name: &str, ffprobe: &str, ffmpeg: &str) -> Tools {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("faults-{name}"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -53,7 +43,6 @@ impl Drop for Tools {
     }
 }
 
-/// Programs still running one of whose arguments is exactly `argument` (a script's path).
 fn running(argument: &Path) -> usize {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return 0;
@@ -99,7 +88,6 @@ fn play(input: PathBuf, options: Options) -> Played {
 }
 
 impl Played {
-    /// Presents frames until the source fails or ends; panics if it does neither.
     fn outcome(&mut self) -> Event {
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {

@@ -1,7 +1,3 @@
-//! Compact groups as tabs, scratch items and the most-recently-used switcher (C2 d; DS-87, DS-88,
-//! DS-89) on a Stage with no GPU. The test plays Content (commands, requests, the ordered ring)
-//! and the Program (calls on the Stage thread).
-
 use lince_scene::{
     Arrangement, Batch, BatchSink, Pid, PlacementFlags as F, PlacementValue, SceneOp,
     WorkspaceValue,
@@ -77,7 +73,6 @@ struct Rig {
 
 type Box2 = ([f64; 2], [f32; 2]);
 
-/// A saved column: its tiles, each its members and the one shown.
 type Column = Vec<(Vec<Pid>, u16)>;
 
 impl Rig {
@@ -145,7 +140,6 @@ impl Rig {
         }
     }
 
-    /// Whether `item` is hidden, and the workspace it is in.
     fn state(&mut self, item: ItemId) -> (bool, u8) {
         self.call(move |s| {
             let row = s.item_row(item).expect("row");
@@ -175,7 +169,6 @@ impl Rig {
         self.batches.try_iter().collect()
     }
 
-    /// The arrangements saved since the last look: each column's tiles as (members, the one shown).
     fn arrangements(&mut self) -> Vec<Vec<Column>> {
         let shape = |a: Arrangement| {
             a.columns
@@ -201,7 +194,6 @@ impl Rig {
             .collect()
     }
 
-    /// The flags saved since the last look.
     fn flags_saved(&mut self) -> Vec<(Pid, u32)> {
         self.saved()
             .into_iter()
@@ -242,7 +234,6 @@ impl Rig {
         }
     }
 
-    /// The next event of the ordered ring that `pick` takes.
     fn event<T>(&mut self, what: &str, pick: impl Fn(&UiEvent) -> Option<T>) -> T {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -256,7 +247,6 @@ impl Rig {
         }
     }
 
-    /// The next compact group Content hears of: its name, its members and the one shown.
     fn group(&mut self, what: &str) -> (u32, Vec<Placed>, u32) {
         let ws = self.ws;
         self.event(what, |e| match e {
@@ -278,10 +268,6 @@ impl Rig {
     }
 }
 
-/// The canvas (view 0, 800 × 480 at zoom 1 on the origin: device = world + (400, 240)) over
-/// workspace `WS`; A, B, C saved: A 200 × 100 at (−250, −100), B 120 × 80 at (0, 120), C 300 × 60 at
-/// (250, 0). In scrolling columns each takes half the width: A at (−200, 0), B at (200, 0), C at
-/// (600, 0), 400 × 480 each.
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);

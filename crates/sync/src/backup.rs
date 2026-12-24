@@ -1,4 +1,3 @@
-//! This form passes the passphrase directly to the local shutdown coordinator.
 use super::*;
 pub fn overview(w: &mut W, root: Node) {
     let item = w.rows.item[root as usize];

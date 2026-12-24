@@ -1,5 +1,3 @@
-//! State transfer must preserve the identities and polarity of the
-//! capacitors and inductors whose voltage and current the solver carries.
 use super::{BTreeMap, Element, ElementId, Group, Live, Model};
 
 impl Live {
@@ -30,8 +28,6 @@ impl Live {
     }
 }
 
-/// Work on a private group. A value change projects all stored energy
-/// through one edit. Remove and insert only when the topology changes.
 pub(super) fn revise(
     group: &mut Group,
     had: &[Element],

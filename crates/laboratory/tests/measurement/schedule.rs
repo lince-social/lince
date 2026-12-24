@@ -1,7 +1,5 @@
 use lince_laboratory::geist::learning::performance;
 
-/// Both meters exercise exactly the same controller rows. Check coverage
-/// before inspecting the tail latency or allocations of the prepared path.
 pub fn complete(
     baseline: &[performance::Batch],
     owners: &[performance::OwnerBatch],

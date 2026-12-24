@@ -6,12 +6,6 @@ use super::{
 };
 use crate::StoreError;
 
-/// Builds publication terms from the expected Transfer revision.
-///
-/// # Errors
-///
-/// Returns an error if the revision changed, the creator is missing, or
-/// storage fails.
 pub async fn publication_input(
     pool: &SqlitePool,
     transfer: &str,

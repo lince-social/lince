@@ -1,5 +1,3 @@
-//! Threads (Fiote.md "Threads"): what a new thread starts with, and what others see. These are
-//! the person's defaults; the frame keeps them with the placement.
 use super::Panel;
 use super::fiotes::dashboard;
 use super::parts::{array, combo, line, note, only_when, scroll, section, text, title, toggle};
@@ -8,8 +6,6 @@ use lince_controls::look;
 use serde_json::{Value, json};
 use std::{rc::Rc, sync::Arc};
 
-/// One default: `key` takes one of `choices` (stored value, words), the first unless set.
-/// Returns the value's column, where what the choice opens goes.
 fn choice(
     p: &Rc<Panel>,
     w: &mut World,
@@ -56,7 +52,6 @@ fn set(w: &mut World, defaults: lince_content::reactive::Signal<Value>, key: &st
     w.set(defaults, now);
 }
 
-/// One switch per Fiote: whether a new thread includes it.
 fn fixed_list(p: &Rc<Panel>, w: &mut World, value: NodeIdx, all: Vec<(String, String)>) {
     if all.is_empty() {
         note(w, value, "No Fiote to choose yet.");

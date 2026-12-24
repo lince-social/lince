@@ -1,13 +1,3 @@
-//! The default elements of a workspace (`05u` #38): the corner mark, the toolbar it reveals, the
-//! edit panel, the palette, the deletion dialog, the tooltip, the tutorial's card and Overview, as
-//! `lince_workspace::Workspace::defaults` lists them. They are ordinary placements of the
-//! saved scene (J-23: a pin, a fill flag, a visibility rule, a layer), seeded into a workspace once
-//! (P-31), so the user moves, restyles and removes them like any element and the change is saved.
-//!
-//! The Program restores them on the Stage's thread before its first frame — placed, pinned or
-//! filling, layered, shown by their rule, with their persistent ids so that the Stage saves their
-//! moves ([`place`]) — and declares their builders in Content ([`declare`]).
-
 use lince_content::vocab::{CoverRect, ScreenPin, Visible};
 use lince_content::world::World;
 use lince_scene::{
@@ -22,16 +12,11 @@ use lince_workspace::model::Op;
 use lince_workspace::{Kind, Placement as Place, Show, Workspace};
 use std::rc::Rc;
 
-/// The workspace setting that says its defaults were seeded: they are seeded once, so a default
-/// the user removed stays removed (P-31).
 pub const SEEDED: &str = "elements.seeded";
 
-/// The natural size a filling element takes if the user lets it stop filling.
 const FILL_NATURAL: [f32; 2] = [640.0, 480.0];
-/// The tooltip's natural size until it is shown (it is sized each time).
 const POPUP_NATURAL: [f32; 2] = [240.0, 40.0];
 
-/// Every kind of the workspace components, with the name the saved scene gives it (`Content::Native`).
 const KINDS: [(Kind, &str); 8] = [
     (Kind::CornerMark, "workspace.corner-mark"),
     (Kind::Toolbar, "workspace.toolbar"),
@@ -43,7 +28,6 @@ const KINDS: [(Kind, &str); 8] = [
     (Kind::Overview { monitor: None }, "workspace.overview"),
 ];
 
-/// The saved scene's name of a kind of the workspace components.
 pub fn kind_name(kind: Kind) -> &'static str {
     let kind = match kind {
         Kind::Overview { .. } => Kind::Overview { monitor: None },
@@ -55,7 +39,6 @@ pub fn kind_name(kind: Kind) -> &'static str {
         .map_or("workspace.unknown", |(_, n)| n)
 }
 
-/// The kind of the workspace components a saved native kind names, if it is one.
 pub fn kind_of(name: &str) -> Option<Kind> {
     KINDS.iter().find(|(_, n)| *n == name).map(|(k, _)| *k)
 }
@@ -76,7 +59,6 @@ fn screen_pin(p: Pin) -> ScreenPin {
     }
 }
 
-/// Updates the saved geometry of the toolbar and bell where it still matches an old default.
 pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
     use lince_workspace::toolbar::{CONTROL_H, GAP, PAD, SIZE};
 
@@ -145,11 +127,6 @@ pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
     ops
 }
 
-/// The ops that give `workspace` its default elements, or `None` when it has had them (or does
-/// not exist). One batch: the placements in `Workspace::defaults`' order (a trigger before the
-/// element it reveals), each on top of the stacking order, then the setting that marks the
-/// workspace seeded. A filling element is pinned at the top-left as well, so that it stays on the
-/// screen at its natural size if the user lets it stop filling.
 pub fn seed(scene: &Scene, workspace: Pid) -> Option<Vec<SceneOp>> {
     if !scene.workspaces.contains_key(&workspace)
         || scene
@@ -165,14 +142,10 @@ pub fn seed(scene: &Scene, workspace: Pid) -> Option<Vec<SceneOp>> {
     }))
 }
 
-/// The ops of [`seed`] for `workspace`, unchecked: for a workspace being created, which the saved
-/// scene does not hold yet (they follow its `AddWorkspace` in the same batch). The component crates'
-/// default elements come with them (the boards' notification elements, P-69).
 pub fn seed_ops(workspace: Pid) -> Vec<SceneOp> {
     seed_ops_with(workspace, |_| true)
 }
 
-/// [`seed_ops`], with the default elements of each component crate `component` takes.
 fn seed_ops_with(
     workspace: Pid,
     component: impl Fn(&crate::store::ComponentKinds) -> bool,
@@ -247,7 +220,6 @@ fn seed_ops_with(
     ops
 }
 
-/// An element of the workspace components as the saved scene holds it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     pub pid: Pid,
@@ -255,13 +227,11 @@ pub struct Saved {
     pub title: String,
     pub natural: [f32; 2],
     pub pin: Option<ScreenPin>,
-    /// Its placement's whole flags: maximised or fullscreen for a filling element (stage DS-86).
     pub flags: PlacementFlags,
     pub layer: u8,
     pub visibility: Visibility,
 }
 
-/// The elements of the workspace components saved in `workspace`, bottom to top of its stacking order.
 pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
     let Some(ws) = scene.workspaces.get(&workspace) else {
         return Vec::new();
@@ -288,7 +258,6 @@ pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
         .collect()
 }
 
-/// What the Stage made of a saved element: its item, for Content's declaration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
     pub item: ItemId,
@@ -297,11 +266,6 @@ pub struct Placed {
     pub title: String,
 }
 
-/// Places the saved elements on the Stage's thread, before its first frame: each an item of
-/// canvas workspace `workspace` with its persistent id (the Stage saves its moves, J-21), pinned
-/// to the screen or filling it, in its layer, shown by its rule; an element revealed by a trigger
-/// that is not among them is shown always. The tooltip stays hidden on the canvas until a control
-/// shows it.
 pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> Vec<Placed> {
     let mut placed: Vec<(ItemId, &Saved)> = Vec::with_capacity(saved.len());
     for s in saved {
@@ -346,9 +310,6 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
         .collect()
 }
 
-/// Installs the workspace components in Content and gives each placed element its builder (built as
-/// soon as it shows); `workspace` is the Stage workspace of the canvas they belong to (the
-/// toolbar's percentage follows its zoom).
 pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
     let env = lince_workspace::Env {
         folders: Some(std::sync::Arc::new(crate::folders::LocalFolders)),
@@ -361,13 +322,6 @@ pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
     components
 }
 
-/// Carries out what the workspace components hand the Program, at the end of each Content turn in which
-/// something ran (`World::on_turn_end`; never at rest): the deletion dialog's confirmed removal and
-/// a single item's removal become `World::remove` — Content frees the rows, the Stage hides the
-/// placements for good and saves the removal itself, one undo group (its DS-36) — after
-/// `closing` has let go of what the removed items held (a terminal's session). An item from the
-/// store is added at the centre of the view (P-36). The other operations (workspaces, settings,
-/// bindings, commands) go to `rest` (the workspace model's side, P-41).
 pub fn carry_out(
     w: &mut World,
     components: &Workspace,
@@ -698,7 +652,6 @@ mod tests {
         );
     }
 
-    /// The batches the Stage saves, for the test thread.
     struct ToTest(std::sync::mpsc::Sender<lince_scene::Batch>);
 
     impl lince_scene::BatchSink for ToTest {
@@ -710,8 +663,6 @@ mod tests {
         }
     }
 
-    /// The saved elements of `ws` on the real Stage (null host, 800 × 480) with Content: placed
-    /// before the first frame, declared, and their moves saved to the returned receiver.
     struct Run {
         stage: lince_stage::harness::StageHandle,
         content: std::thread::JoinHandle<()>,

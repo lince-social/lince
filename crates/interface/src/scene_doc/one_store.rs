@@ -1,16 +1,3 @@
-//! The Showoff's model document on the one store (stage 005b; the workspace components'
-//! `scene::one_store`): the Program's part.
-//!
-//! "Fill a grid of 10,000" starts a new store, in an empty folder chosen through the file picker,
-//! from the generated document of fixture B45 (`lince_scene::doc::grid`). "Move one placement" moves the
-//! next placement by a millimetre as one edit, accepted by the store: applied, appended as one
-//! record and acknowledged after its sync; the bytes appended and the time to the
-//! acknowledgement are kept for the "Last write" line. "Interrupt the next save" makes the next
-//! move stop after half its record, before any sync, and end the writer, as a crash in the
-//! middle of a write would; "Reopen the one store" recovers the document from the folder chosen,
-//! in this process or a new one. A folder that holds anything is never filled over. All of it
-//! runs on the command's worker.
-
 use std::path::Path;
 use std::time::Instant;
 
@@ -19,18 +6,14 @@ use lince_scene::doc::{self, Coordinate, Decimal, DocOp, Document};
 use lince_scene::model::Text;
 use lince_workspace::scene::one_store as view;
 
-/// The placements and definitions of the generated document.
 const PLACEMENTS: usize = 10_000;
 const DEFINITIONS: usize = 100;
 
-/// What a session keeps of the one store.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
     last_write: Option<view::Write>,
-    /// The next save is interrupted.
     armed: bool,
-    /// Moves made: which placement moves next.
     moves: usize,
 }
 
@@ -45,7 +28,6 @@ pub(super) fn view(s: &State) -> view::View {
     }
 }
 
-/// The edit that moves the `n`-th placement to visit a millimetre further along X.
 fn nudge(doc: &Document, n: usize) -> Result<Edit, String> {
     let count = doc.placements.len();
     let (slot, placement) = doc
@@ -73,7 +55,6 @@ fn nudge(doc: &Document, n: usize) -> Result<Edit, String> {
     })
 }
 
-/// Carries out `action`; `dir` is the folder chosen for a Fill or a Reopen.
 pub(super) fn run(
     s: &mut State,
     action: &view::Action,

@@ -1,5 +1,3 @@
-//! Native vocabulary, Castle package and Demeter evidence. The package
-//! crosses two isolated stores. No published content or profile is loaded.
 use super::*;
 use management::Receipts;
 use nucleus::vocabulary::Command;

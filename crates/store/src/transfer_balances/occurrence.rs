@@ -1,5 +1,3 @@
-//! Translate occurrence rows and delivered terms into the same typed projection.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use nucleus::DecimalValue;

@@ -1,7 +1,3 @@
-//! A restricted Action's delegated effect is a proposal. Require the
-//! *actual* Action and the live owner to agree about that restriction.
-//! Observe the submitted payload, the pending operator decision and the
-//! durable denial. Never approve a generated payload or run it as a command.
 use super::*;
 
 fn defining<'a>(schema: &'a Value, mut shape: &'a Value) -> Option<&'a Value> {

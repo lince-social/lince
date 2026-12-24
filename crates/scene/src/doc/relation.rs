@@ -1,29 +1,3 @@
-//! Assembly relations and joints between placed parts (Workspace 11.T01a, D10.5, D11.6, stage
-//! 034).
-//!
-//! A part placed in another part's frame (its frame parent) may hold relations to it: each
-//! connects a stable local port on the part ([`Relation::port`], a frame in the part) to a port
-//! on its parent ([`Relation::base`]) and says how the two ports may move ([`Motion`]). A joint
-//! (revolute or prismatic) exposes one typed coordinate (radians or metres) with optional limits
-//! and the one writer that set it ([`Writer`]); mates (coincident, concentric, parallel, a
-//! distance, an angle) remove fewer motions. The relations are a field of the placement, so they
-//! are saved, reopened, accepted and undone as one field ([`super::Field::Relations`],
-//! [`DocOp::Relate`]).
-//!
-//! **One least-squares core.** A part's pose in its parent's frame is solved from its relations
-//! on [`crate::lsq`]: six coordinates (a translation and a turn, from where it stands), one group
-//! of equations per relation. Structural analysis comes first ([`crate::lsq::overdetermined`]),
-//! the numeric rank second; a part whose equations are dependent is over-constrained and its
-//! diagnostic names the smallest conflicting set of relations ([`diagnose`]). The free motions
-//! left are six less the rank. Parts are solved parents first (the order of the frame tree), so
-//! a chain is block-triangular and nothing is solved twice.
-//!
-//! **What is not supported**, and said so: a relation to a part other than the frame parent
-//! closes a loop through the frame tree ([`Diagnostic::Loop`] names it); a relation on a part
-//! whose frame declares its own unit, or scaled, or with limits that do not hold together, is
-//! incompatible ([`Diagnostic::Incompatible`]). Lengths are in the parent frame's unit (metres
-//! unless declared), angles in radians.
-
 use std::f64::consts::{PI, TAU};
 use std::ops::Range;
 
@@ -35,39 +9,24 @@ use crate::ids::{ObjectId, RevisionId, SlotId};
 use crate::lsq::{self, Options, Residuals};
 use crate::model::Text;
 
-/// The most relations one placement holds.
 pub const MAX_RELATIONS: usize = 16;
-/// The widest turn a revolute joint's limits reach, radians either way.
 pub const MAX_TURN: f64 = TAU;
-/// The farthest a prismatic joint's limits or a distance reach, either way, in frame units.
 pub const MAX_TRAVEL: f64 = 1e6;
-/// The largest residual of a solved part: frame units and radians.
 pub const TOLERANCE: f64 = 1e-9;
 
-/// How two ports may move: what a relation leaves free between them, about and along the base
-/// port's z axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Motion {
-    /// The ports coincide: nothing moves.
     Fixed,
-    /// A joint turning about the z axis by its coordinate (radians).
     Revolute,
-    /// A joint sliding along the z axis by its coordinate (frame units).
     Prismatic,
-    /// The origins coincide; the part may turn freely about it.
     Coincident,
-    /// The z axes are one line; the part may slide along it and turn about it.
     Concentric,
-    /// The z axes are parallel; the part may slide anywhere and turn about z.
     Parallel,
-    /// The part's port stands at the value along the base's z axis (frame units).
     Distance,
-    /// The part's port is turned by the value about the base's z axis (radians).
     Angle,
 }
 
 impl Motion {
-    /// Every motion, in tag order.
     pub const ALL: [Motion; 8] = [
         Motion::Fixed,
         Motion::Revolute,
@@ -79,7 +38,6 @@ impl Motion {
         Motion::Angle,
     ];
 
-    /// How many equations the relation gives.
     pub fn equations(self) -> usize {
         match self {
             Motion::Fixed | Motion::Revolute | Motion::Prismatic => 6,
@@ -90,12 +48,10 @@ impl Motion {
         }
     }
 
-    /// A joint: one coordinate that may have limits.
     pub fn is_joint(self) -> bool {
         matches!(self, Motion::Revolute | Motion::Prismatic)
     }
 
-    /// The relation takes a value: a joint's coordinate, a distance or an angle.
     pub fn has_value(self) -> bool {
         matches!(
             self,
@@ -103,12 +59,10 @@ impl Motion {
         )
     }
 
-    /// Its value is an angle (radians), not a length.
     pub fn is_angular(self) -> bool {
         matches!(self, Motion::Revolute | Motion::Angle)
     }
 
-    /// Its name, in lower case.
     pub fn name(self) -> &'static str {
         match self {
             Motion::Fixed => "fixed",
@@ -122,7 +76,6 @@ impl Motion {
         }
     }
 
-    /// The motion it permits, in words.
     pub fn permits(self) -> &'static str {
         match self {
             Motion::Fixed => "no motion",
@@ -137,7 +90,6 @@ impl Motion {
     }
 }
 
-/// A joint coordinate's limits, in its unit (radians or frame units), `lower ≤ upper`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {
     pub lower: f64,
@@ -145,20 +97,15 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// Whether `value` lies within them.
     pub fn holds(&self, value: f64) -> bool {
         (self.lower..=self.upper).contains(&value)
     }
 }
 
-/// Who writes a joint's coordinate: one writer at a time (one pose owner).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Writer {
-    /// A person, through the native controls (or an agent through the same command path).
     Author,
-    /// An articulated model's pose solve (inverse kinematics, stage 037).
     Rig,
-    /// A running rigid-body simulation (stage 126).
     Dynamics,
 }
 
@@ -172,62 +119,45 @@ impl Writer {
     }
 }
 
-/// One relation of a part to its frame parent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Relation {
-    /// Its name, unique among the part's relations.
     pub name: Text,
-    /// The part it relates to: the frame parent of the part that holds it.
     pub with: SlotId,
-    /// The part's port: a frame in the part.
     pub port: Pose,
-    /// The parent's port: a frame in the parent.
     pub base: Pose,
     pub motion: Motion,
-    /// A joint's coordinate, a distance or an angle; zero for a motion without a value.
     pub value: f64,
-    /// A joint's limits.
     pub limits: Option<Limits>,
-    /// Who set the value.
     pub writer: Writer,
 }
 
-/// Why relations cannot stand, named for the person who asked.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Diagnostic {
-    /// A relation that cannot apply as written.
     Incompatible {
         part: SlotId,
         relation: Text,
         why: &'static str,
     },
-    /// A relation to a part other than the frame parent: it closes the loop `path` (from the
-    /// part through the frame tree to the part it names), which is not supported.
     Loop {
         part: SlotId,
         relation: Text,
         path: Vec<SlotId>,
     },
-    /// The part's relations are dependent: `set` is the smallest conflicting set (of `of`
-    /// relations), repeating `excess` equations.
     OverConstrained {
         part: SlotId,
         set: Vec<Text>,
         of: usize,
         excess: usize,
     },
-    /// A joint posed outside its limits.
     Limit {
         part: SlotId,
         relation: Text,
         value: f64,
         limits: Limits,
     },
-    /// The solve did not reach its tolerance (an unreachable configuration).
     Unsolved { part: SlotId, residual: f64 },
 }
 
-/// The name of the part placed in `slot`: its definition's.
 pub fn part_name(doc: &Document, slot: SlotId) -> String {
     doc.placements
         .get(&slot)
@@ -235,7 +165,6 @@ pub fn part_name(doc: &Document, slot: SlotId) -> String {
         .map_or_else(|| slot.to_string(), |d| d.name.to_string())
 }
 
-/// A joint coordinate as a person reads it: degrees for an angle, else frame units.
 pub fn shown(motion: Motion, value: f64) -> String {
     let (number, unit) = if motion.is_angular() {
         (value.to_degrees(), "°")
@@ -249,7 +178,6 @@ pub fn shown(motion: Motion, value: f64) -> String {
 }
 
 impl Diagnostic {
-    /// The diagnostic in words, parts by name.
     pub fn describe(&self, doc: &Document) -> String {
         match self {
             Diagnostic::Incompatible {
@@ -310,7 +238,6 @@ impl Diagnostic {
         }
     }
 
-    /// The static message of the document error this diagnostic refuses an op with.
     fn refusal(&self) -> &'static str {
         match self {
             Diagnostic::Incompatible { why, .. } => why,
@@ -324,7 +251,6 @@ impl Diagnostic {
     }
 }
 
-/// A rigid frame: a unit rotation and a translation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Rigid {
     r: Rotation,
@@ -366,7 +292,6 @@ fn to_pose(a: Rigid) -> Pose {
     Pose::at(a.t.map(Coordinate::binary)).turned_to(a.r)
 }
 
-/// The rotation of turning `|w|` radians about `w`.
 fn exp(w: [f64; 3]) -> Rotation {
     let angle = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
     if angle < 1e-12 {
@@ -376,7 +301,6 @@ fn exp(w: [f64; 3]) -> Rotation {
     [w[0] * s, w[1] * s, w[2] * s, (angle / 2.0).cos()]
 }
 
-/// The turn vector of `q`: its axis scaled by its angle (at most π).
 fn log(q: Rotation) -> [f64; 3] {
     let q = normalized(q);
     let q = if q[3] < 0.0 { q.map(|v| -v) } else { q };
@@ -388,9 +312,6 @@ fn log(q: Rotation) -> [f64; 3] {
     [q[0] * scale, q[1] * scale, q[2] * scale]
 }
 
-/// The pose of a part held by the joint `relation` alone at `value`, in its parent's frame: the
-/// parent's port, the joint's motion along or about its z axis, then back from the part's port
-/// (stage 037's forward kinematics). A relation that is not a joint gives its ports alone.
 pub fn joint_pose(relation: &Relation, value: f64) -> Pose {
     let motion = match relation.motion {
         Motion::Revolute => Rigid {
@@ -412,18 +333,15 @@ pub fn joint_pose(relation: &Relation, value: f64) -> Pose {
     ))
 }
 
-/// The rigid inverse of `pose` (its scale is not inverted: poses here keep scale one).
 pub fn inverted(pose: &Pose) -> Pose {
     to_pose(inverse(rigid(pose)))
 }
 
-/// `angle` within (−π, π].
 fn wrap(angle: f64) -> f64 {
     let a = angle - TAU * (angle / TAU).round();
     if a <= -PI { a + TAU } else { a }
 }
 
-/// The equations of `relation` given `t`, the part's port in the frame of the parent's port.
 fn equations(relation: &Relation, t: Rigid, out: &mut Vec<f64>) {
     let ex = rotate(t.r, [1.0, 0.0, 0.0]);
     let ez = rotate(t.r, [0.0, 0.0, 1.0]);
@@ -447,8 +365,6 @@ fn equations(relation: &Relation, t: Rigid, out: &mut Vec<f64>) {
     }
 }
 
-/// One part's relations as a least-squares problem in six coordinates: a translation in the
-/// parent's frame, then a turn vector about the part's origin, both from `start`.
 struct Part<'a> {
     start: Rigid,
     relations: &'a [Relation],
@@ -472,7 +388,6 @@ impl<'a> Part<'a> {
         }
     }
 
-    /// The rows of each relation.
     fn groups(&self) -> Vec<Range<usize>> {
         let mut at = 0usize;
         self.relations
@@ -516,8 +431,6 @@ fn unit_pose(p: &Pose) -> bool {
     p.valid() && p.scale == 1.0
 }
 
-/// Why `relation` on the part `placement` cannot apply as written, if it cannot; its target is
-/// checked apart ([`diagnose`]).
 pub fn incompatible(
     doc: &Document,
     placement: &Placement,
@@ -572,7 +485,6 @@ pub fn incompatible(
     None
 }
 
-/// The frame chain of `slot`: itself, its parent, and so on to a root (bounded).
 fn chain(doc: &Document, slot: SlotId) -> Vec<SlotId> {
     let mut out = vec![slot];
     let mut at = doc.placements.get(&slot).and_then(|p| p.parent);
@@ -586,8 +498,6 @@ fn chain(doc: &Document, slot: SlotId) -> Vec<SlotId> {
     out
 }
 
-/// The path through the frame tree from `from` to `to` (both included), when they share a
-/// frame ancestor.
 fn path(doc: &Document, from: SlotId, to: SlotId) -> Option<Vec<SlotId>> {
     let up = chain(doc, from);
     let other = chain(doc, to);
@@ -598,10 +508,6 @@ fn path(doc: &Document, from: SlotId, to: SlotId) -> Option<Vec<SlotId>> {
     Some(out)
 }
 
-/// Everything wrong with `relations` held by the part placed in `slot` as `placement`, before
-/// any is accepted: incompatible relations, loops, then whether they over-constrain the part
-/// (with the smallest conflicting set, preferring one that holds relation `focus`). Empty when
-/// they stand.
 pub fn diagnose(
     doc: &Document,
     slot: SlotId,
@@ -677,9 +583,6 @@ pub fn diagnose(
     out
 }
 
-/// The over-constraint of the part's relations at its current pose, if they over-constrain it:
-/// the structurally over-determined equations first, the numeric rank second, then the
-/// smallest conflicting set.
 fn over_constrained(
     slot: SlotId,
     placement: &Placement,
@@ -721,8 +624,6 @@ fn over_constrained(
     })
 }
 
-/// Checks `relations` for the part placed in `slot` as `placement`: what [`DocOp::apply`] and
-/// [`Document::validate`] keep.
 pub(super) fn check(
     doc: &Document,
     slot: SlotId,
@@ -738,19 +639,14 @@ pub(super) fn check(
     }
 }
 
-/// A part's pose solved from its relations.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solution {
-    /// Its pose in its parent's frame.
     pub pose: Pose,
-    /// The largest residual.
     pub residual: f64,
-    /// The motions the relations leave free: six less their rank.
     pub free: usize,
     pub iterations: usize,
 }
 
-/// Solves the pose of the part placed in `slot` from `relations`, starting where it stands.
 pub fn solve(doc: &Document, slot: SlotId, relations: &[Relation]) -> Result<Solution, Diagnostic> {
     let placement = doc.placements.get(&slot).ok_or(Diagnostic::Unsolved {
         part: slot,
@@ -782,9 +678,6 @@ pub fn solve(doc: &Document, slot: SlotId, relations: &[Relation]) -> Result<Sol
     })
 }
 
-/// The ops that give the part placed in `slot` the relations `to` and the pose they solve to:
-/// one `Relate`, then a `Move` when the pose changes. Refused, with what is wrong, before any
-/// op is made; `focus` is the relation a smallest conflicting set should hold.
 pub fn edit(
     doc: &Document,
     slot: SlotId,
@@ -817,7 +710,6 @@ pub fn edit(
     Ok(ops)
 }
 
-/// The ops that pose the relation `name` of the part in `slot` to `value`, written by `writer`.
 pub fn pose(
     doc: &Document,
     slot: SlotId,
@@ -850,7 +742,6 @@ pub fn pose(
     edit(doc, slot, to, at)
 }
 
-/// The ops that add `relation` to the part in `slot`.
 pub fn add(doc: &Document, slot: SlotId, relation: Relation) -> Result<Vec<DocOp>, Diagnostic> {
     let mut to = doc
         .placements
@@ -862,7 +753,6 @@ pub fn add(doc: &Document, slot: SlotId, relation: Relation) -> Result<Vec<DocOp
     edit(doc, slot, to, focus)
 }
 
-/// Every joint of the document: the part holding it and the relation.
 pub fn joints(doc: &Document) -> Vec<(SlotId, &Relation)> {
     doc.placements
         .iter()
@@ -871,7 +761,6 @@ pub fn joints(doc: &Document) -> Vec<(SlotId, &Relation)> {
         .collect()
 }
 
-/// The motions the relations of the part in `slot` leave free at its pose (six without any).
 pub fn freedom(doc: &Document, slot: SlotId) -> usize {
     let Some(placement) = doc.placements.get(&slot) else {
         return 0;
@@ -884,8 +773,6 @@ pub fn freedom(doc: &Document, slot: SlotId) -> usize {
     6usize.saturating_sub(lsq::rank(&j, lsq::RANK_TOLERANCE))
 }
 
-/// The largest residual of the relations of the part in `slot` at its pose: zero while they
-/// hold.
 pub fn residual(doc: &Document, slot: SlotId) -> f64 {
     let Some(placement) = doc.placements.get(&slot) else {
         return 0.0;
@@ -896,8 +783,6 @@ pub fn residual(doc: &Document, slot: SlotId) -> f64 {
     r.iter().map(|v| v.abs()).fold(0.0, f64::max)
 }
 
-/// The identities of the arm mechanism (fixture B41's differently structured mechanism, its
-/// small nonhuman chain).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArmMechanism {
     pub base: SlotId,
@@ -905,14 +790,11 @@ pub struct ArmMechanism {
     pub carriage: SlotId,
 }
 
-/// The shoulder's limits: a quarter turn either way.
 pub const SHOULDER_LIMITS: Limits = Limits {
     lower: -PI / 2.0,
     upper: PI / 2.0,
 };
-/// How far along the arm the carriage stands, metres.
 pub const CARRIAGE_STOP: f64 = 0.2;
-/// The height of the shoulder above the base's origin, metres.
 pub const SHOULDER_HEIGHT: f64 = 0.1;
 
 fn part(name: &str) -> Definition {
@@ -931,7 +813,6 @@ fn metres(x: f64, y: f64, z: f64) -> Pose {
     Pose::at([x, y, z].map(Coordinate::binary))
 }
 
-/// A relation of the part to `with`, named `name`, at value zero, written by the author.
 pub fn relation(name: &str, with: SlotId, motion: Motion, port: Pose, base: Pose) -> Relation {
     Relation {
         name: Text::from(name),
@@ -945,15 +826,10 @@ pub fn relation(name: &str, with: SlotId, motion: Motion, port: Pose, base: Pose
     }
 }
 
-/// The rail's frame on the arm: along the arm's x axis (its z turned onto x).
 pub fn rail_frame() -> Pose {
     Pose::IDENTITY.turned_to(from_degrees([0.0, 90.0, 0.0]))
 }
 
-/// A base, an arm on a revolute shoulder ("Shoulder", a quarter turn either way) 10 cm above
-/// it, and a carriage held on the arm by three mates along the arm's rail: "Rail" (concentric),
-/// "Stop" (20 cm along it) and "Key" (no turn about it). Every pose is the one its relations
-/// solve to.
 pub fn arm_mechanism() -> (Document, ArmMechanism) {
     let ids = ArmMechanism {
         base: SlotId::generate(),
@@ -1052,8 +928,6 @@ mod tests {
         assert_eq!(joints[0].1.writer, Writer::Author);
     }
 
-    /// Completion check 1, on the document: the shoulder posed to its upper limit turns the arm
-    /// a quarter and carries the carriage with it; past the limit it is refused.
     #[test]
     fn a_joint_posed_to_its_limit_moves_its_part_and_past_it_is_refused() {
         let (mut doc, ids) = arm_mechanism();
@@ -1090,8 +964,6 @@ mod tests {
         );
     }
 
-    /// Completion check 1: a relation to a part that is not the frame parent closes a loop; a
-    /// joint whose limits do not hold together is incompatible; neither is accepted.
     #[test]
     fn a_loop_and_an_incompatible_relation_are_named_before_acceptance() {
         let (mut doc, ids) = arm_mechanism();
@@ -1145,8 +1017,6 @@ mod tests {
         assert_eq!(doc, before);
     }
 
-    /// Completion check 2: one relation too many on the carriage; the diagnostic names the
-    /// smallest conflicting set (the rail and the pin repeat the axis), not the stop or the key.
     #[test]
     fn one_relation_too_many_names_the_smallest_conflicting_set() {
         let (doc, ids) = arm_mechanism();

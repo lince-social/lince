@@ -1,7 +1,3 @@
-//! The Time Castle through the real Stage on its null host: a real press routed by the Stage's own
-//! hit test selects a band and the Stage advances the hand independently of the wall clock used
-//! for text. Content runs on its own thread and the schedule comes through the live bus.
-
 mod common;
 
 use lince_content::bus::{Body, BusEnds, Envelope, Request, Snapshot, Value};
@@ -32,7 +28,6 @@ fn wait(mut pred: impl FnMut() -> bool) -> bool {
     false
 }
 
-/// What Content's thread reports when it stops.
 #[derive(Debug)]
 struct Facts {
     selected: Vec<u64>,
@@ -48,8 +43,6 @@ struct Rig {
     _dynamics: lince_wire::DynamicsEnds,
 }
 
-/// A 420 × 420 clock centred on the null host's 800 × 480 output (world = device), its item's
-/// origin at (190, 30).
 fn start() -> Rig {
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();

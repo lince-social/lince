@@ -1,19 +1,7 @@
-//! Inner nodes as a tree: what Content describes, and what the Stage writes into `inners`
-//! (design: `04c` C2.1 "`InnerGpu.xf`: 2×3 affine, node-local → item-local, composed with
-//! enclosing inner nodes", C2.3; `02c` §6.2 scroll authority).
-//!
-//! Content gives each node a local transform and a parent; the Stage keeps the tree, composes
-//! every node's transform, opacity and motion flags with its ancestors' and writes the result
-//! into the node's `InnerGpu`. A node that is the content of a Stage-owned scroller has its
-//! translation reduced by the scroll offset, so a scroll is one change here and a recomposition
-//! of that node's subtree: O(descendants), a few dozen rows. Nothing is re-encoded.
-
 use crate::scene::types::{InnerGpu, NONE, inner_flags};
 
-/// The identity transform `[c0.x, c0.y, c1.x, c1.y, t.x, t.y]`.
 pub const IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
-/// `a ∘ b`: first `b`, then `a`.
 #[inline]
 pub fn compose(a: &[f32; 6], b: &[f32; 6]) -> [f32; 6] {
     [
@@ -26,7 +14,6 @@ pub fn compose(a: &[f32; 6], b: &[f32; 6]) -> [f32; 6] {
     ]
 }
 
-/// Maps a point through a transform.
 #[inline]
 pub fn apply(xf: &[f32; 6], p: [f32; 2]) -> [f32; 2] {
     [
@@ -35,7 +22,6 @@ pub fn apply(xf: &[f32; 6], p: [f32; 2]) -> [f32; 2] {
     ]
 }
 
-/// The inverse transform, if it exists.
 #[inline]
 pub fn invert(xf: &[f32; 6]) -> Option<[f32; 6]> {
     let det = xf[0] * xf[3] - xf[2] * xf[1];
@@ -54,14 +40,9 @@ pub fn invert(xf: &[f32; 6]) -> Option<[f32; 6]> {
     ])
 }
 
-/// Flags a node passes on to its descendants.
 const INHERITED: u32 =
     inner_flags::HIDDEN | inner_flags::SCALED | inner_flags::ROTATED | inner_flags::SCALING;
 
-/// `ROTATED` and `SCALED` as a node's own transform has them, whoever wrote it (Content's add, a
-/// turn, an ease): the vertex stage draws a glyph of a node without them as exact text, an
-/// upright raster on whole device px, so a turned node's text would be drawn upright at turned
-/// pens. Under a millionth (a turn of 0, a whole turn's rounding) counts as none.
 fn shape_flags(l: &[f32; 6]) -> u32 {
     const EPS: f32 = 1e-6;
     let rotated = l[1].abs() > EPS || l[2].abs() > EPS;
@@ -69,24 +50,17 @@ fn shape_flags(l: &[f32; 6]) -> u32 {
     (if rotated { inner_flags::ROTATED } else { 0 }) | if scaled { inner_flags::SCALED } else { 0 }
 }
 
-/// A Stage-owned scroller whose content is one node.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scroller {
-    /// x, y, w, h in the parent node's space.
     pub viewport: [f32; 4],
-    /// Size of the scrollable content.
     pub content: [f32; 2],
-    /// Where content chunks exist, in content space.
     pub painted: [f32; 4],
-    /// Current offset, clamped to `[0, content − viewport]`.
     pub offset: [f32; 2],
     pub stick_end: bool,
-    /// Wheel motion smaller than one device pixel, kept per axis.
     wheel_remainder: [f32; 2],
 }
 
 impl Scroller {
-    /// Largest offset per axis.
     pub fn max_offset(&self) -> [f32; 2] {
         [
             (self.content[0] - self.viewport[2]).max(0.0),
@@ -94,7 +68,6 @@ impl Scroller {
         ]
     }
 
-    /// Clamps an offset into range.
     pub fn clamp(&self, o: [f32; 2]) -> [f32; 2] {
         let m = self.max_offset();
         [o[0].clamp(0.0, m[0]), o[1].clamp(0.0, m[1])]
@@ -103,7 +76,6 @@ impl Scroller {
 
 #[derive(Clone, Debug, PartialEq)]
 struct Node {
-    /// Owning item; `u32::MAX` for a free slot.
     item: u32,
     root: u32,
     parent: u32,
@@ -114,7 +86,6 @@ struct Node {
     scroll: Option<Scroller>,
 }
 
-/// The inner nodes of every item, by slot.
 #[derive(Debug, Default)]
 pub struct NodeTree {
     nodes: Vec<Option<Node>>,
@@ -133,14 +104,11 @@ impl NodeTree {
         self.get(slot).is_some()
     }
 
-    /// The parent of a node (0: the item's own space).
     pub fn parent_of(&self, slot: u32) -> Option<u32> {
         self.get(slot)
             .map(|n| if n.parent == NONE { 0 } else { n.parent })
     }
 
-    /// The nearest node from `slot` outward (itself first) that is a Stage-owned scroller
-    /// which can still move along `axis` (0: x, 1: y) in the direction of `delta`.
     pub fn scroller_for(&self, mut slot: u32, axis: usize, delta: f32) -> Option<u32> {
         let mut guard = 0;
         while slot != 0 && slot != NONE && guard < 64 {
@@ -158,14 +126,10 @@ impl NodeTree {
         None
     }
 
-    /// The item a node belongs to.
     pub fn item_of(&self, slot: u32) -> Option<u32> {
         self.get(slot).map(|n| n.item)
     }
 
-    /// Adds a node of `item` (whose root slot is `root`) under `parent` (`NONE`: the item's own
-    /// space). A parent that does not exist, or belongs to another item, is taken as `NONE`.
-    /// Writes the composed values of the node through `write`.
     #[allow(clippy::too_many_arguments, reason = "a node is these seven numbers")]
     pub fn add(
         &mut self,
@@ -210,7 +174,6 @@ impl NodeTree {
         self.recompose(slot, write);
     }
 
-    /// Removes a node. Its children, if any are left, move to the item's own space.
     pub fn remove(&mut self, slot: u32) {
         let Some(node) = self.nodes.get_mut(slot as usize).and_then(Option::take) else {
             return;
@@ -241,8 +204,6 @@ impl NodeTree {
         }
     }
 
-    /// Makes `slot` a scroller's content, or updates its viewport and content size. The offset
-    /// is kept, clamped to the new range.
     pub fn set_scroller(
         &mut self,
         slot: u32,
@@ -276,8 +237,6 @@ impl NodeTree {
         self.get(slot).and_then(|n| n.scroll)
     }
 
-    /// Moves the viewport by the input delta. On a screen layer, move the content,
-    /// its clips and hit regions by the same whole number of device pixels.
     pub fn scroll_by(
         &mut self,
         slot: u32,
@@ -314,8 +273,6 @@ impl NodeTree {
         Some(after)
     }
 
-    /// Changes a scroller with `f`; recomposes the subtree if the offset moved. Returns the new
-    /// offset when it changed.
     pub fn update_scroller(
         &mut self,
         slot: u32,
@@ -341,7 +298,6 @@ impl NodeTree {
         }
     }
 
-    /// The composed transform node-local → item-local of `slot`, with scroll offsets applied.
     pub fn composed(&self, slot: u32) -> Option<[f32; 6]> {
         let n = self.get(slot)?;
         let own = effective_local(n);
@@ -351,7 +307,6 @@ impl NodeTree {
         })
     }
 
-    /// Recomposes `slot` and its descendants and writes them.
     fn recompose(&mut self, slot: u32, write: &mut impl FnMut(u32, InnerGpu)) {
         let mut stack = vec![slot];
         while let Some(s) = stack.pop() {
@@ -412,7 +367,6 @@ impl NodeTree {
     }
 }
 
-/// A node's local transform with its scroll offset taken out of the translation.
 fn effective_local(n: &Node) -> [f32; 6] {
     let mut l = n.local;
     if let Some(s) = n.scroll {

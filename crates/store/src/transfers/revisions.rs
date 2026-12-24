@@ -13,7 +13,6 @@ pub(super) mod whole_draft;
 
 use snapshot::revision_snapshot;
 
-/// The written revision, a replay of it, or the current revision after a stale request.
 #[derive(Debug, Clone)]
 pub enum RevisionCommit {
     Committed {
@@ -30,11 +29,6 @@ pub enum RevisionCommit {
     },
 }
 
-/// Reads the Transfer, revision number, and action associated with a request key.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the evidence cannot be decoded.
 pub async fn revision_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -256,11 +250,6 @@ pub(crate) async fn reset_agreements_for_revision(
     Ok(())
 }
 
-/// Reads the fact recording the specified Transfer revision.
-///
-/// # Errors
-///
-/// Returns an error if the revision exceeds SQLite's range or storage fails.
 pub async fn revision_fact(
     pool: &SqlitePool,
     transfer_uid: &str,

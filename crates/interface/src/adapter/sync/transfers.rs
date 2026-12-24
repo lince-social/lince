@@ -405,9 +405,6 @@ pub(super) async fn execute(cell: &CellRuntime, cmd: Command) -> Result<Value, S
     }
 }
 
-/// The Cell's exact review of a settlement or of completing several claims at once, as the old
-/// Castle's "preview" subscription: its first row (none: Null), sent again whenever the data
-/// changes, until the run is stopped.
 pub(super) async fn preview(cell: &CellRuntime, cmd: Command, ctx: RunCtx) -> Outcome {
     let q = match cmd {
         Command::SettlementPreview {

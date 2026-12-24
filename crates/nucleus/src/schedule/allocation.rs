@@ -6,26 +6,14 @@ use std::{
 use super::{MAX_INSTANT_MS, TimeRange};
 use crate::DecimalValue;
 
-/// Work that can be placed at or after its release time.
 #[derive(Clone, Debug)]
 pub struct Work {
-    /// Stable identifier used to order otherwise equivalent work.
     pub id: String,
-    /// Earliest placement in Unix milliseconds.
     pub release_ms: i64,
-    /// Time the work occupies, in milliseconds.
     pub duration_ms: i64,
-    /// Priority keys, with missing values ordered last in either direction.
     pub priority: Vec<Option<DecimalValue>>,
 }
 
-/// Places work in release, priority, and identifier order.
-/// Groups with identical release and priority start together. Each group's
-/// longest duration determines when the next group can start.
-///
-/// # Errors
-///
-/// Returns the first invalid duration or out-of-range end time in placement order.
 pub fn allocate(
     mut work: Vec<Work>,
     descending: &[bool],

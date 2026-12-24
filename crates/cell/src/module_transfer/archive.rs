@@ -1,6 +1,3 @@
-//! Sealed recovery media. Every byte installed comes from the inventory.
-//! A private rehearsal gets new locks and SQLite sidecars. It never opens a
-//! live Cell, starts a command host, contacts a device or changes the backup.
 use super::*;
 use engine::edit_journal;
 use lince_journal::{DirStorage, model::ModelStore};
@@ -113,8 +110,6 @@ fn checked(root: &Path, name: &str) -> io::Result<PathBuf> {
     }
     Ok(p)
 }
-/// Stream large model assets. Refuse changes while reading and never
-/// overwrite an existing scratch or owner file.
 pub(super) fn copy_file(from: &Path, to: Option<&Path>) -> io::Result<Entry> {
     let mut src = ordinary(from)?;
     let length = src.metadata()?.len();
@@ -494,9 +489,6 @@ pub(super) async fn recover(pair: &Exchange) -> io::Result<Restored> {
     })
 }
 
-/// Install only on a fenced target. A crash halfway through cannot expose
-/// an old WAL, grant or key. The next attempt uses a new staging area and
-/// preserves the interrupted files in their own private directory too.
 pub(super) async fn install(pair: &Exchange, restored: &Restored) -> io::Result<()> {
     pair.confirm_retirement(&restored.proof)?;
     let transfer = save_dir(pair)?;

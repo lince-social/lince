@@ -1,13 +1,3 @@
-//! `.kicad_mod` footprints, and the identical `footprint` grammar that boards
-//! embed as a placement.
-//!
-//! Pad geometry is typed in full — kind, shape, centre, rotation, size, drill with
-//! its offset, and the layer set — which replaces the single-diameter circular pad
-//! assumption the first circular-pad reader carried. Millimetre text becomes
-//! integer nanometres on read and KiCad's shortest millimetre spelling on write,
-//! so an untouched file saves byte for byte. Geometry this codec cannot reason
-//! about is refused by [`Footprint::check_supported`] with its source location,
-//! before any edit.
 use crate::kicad::sexpr::{Atom, Node, Source};
 use crate::kicad::symbol::{
     Property, read_at, read_flag, read_pts, read_scalar, read_version, read_xy,
@@ -15,26 +5,18 @@ use crate::kicad::symbol::{
 use crate::kicad::{FOOTPRINT_VERSION, mdeg_to_deg, mm_to_nm, nm_to_mm, version_support};
 use crate::{Point, Result};
 
-/// Maximum pads on one footprint.
 pub const MAX_PADS: usize = 4096;
-/// Maximum graphic items on one footprint.
 pub const MAX_GRAPHICS: usize = 16_384;
 
-/// How a pad attaches to the board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum PadKind {
-    /// Plated through hole, present on every copper layer it lists.
     ThruHole,
-    /// Surface mount, present on one copper layer.
     Smd,
-    /// Edge connector or test point with no hole.
     Connect,
-    /// Unplated hole, mechanical only.
     NpThruHole,
 }
 impl PadKind {
-    /// The KiCad spelling.
     pub fn name(self) -> &'static str {
         match self {
             Self::ThruHole => "thru_hole",
@@ -43,7 +25,6 @@ impl PadKind {
             Self::NpThruHole => "np_thru_hole",
         }
     }
-    /// Read a KiCad spelling.
     pub fn parse(text: &str, whence: &str) -> Result<Self> {
         Ok(match text {
             "thru_hole" => Self::ThruHole,
@@ -57,33 +38,23 @@ impl PadKind {
             }
         })
     }
-    /// Whether this kind conducts. An unplated hole does not.
     pub fn conducts(self) -> bool {
         !matches!(self, Self::NpThruHole)
     }
 }
 
-/// The outline of a pad.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum PadShape {
-    /// `circle`: a disc of diameter `size.x`.
     Circle,
-    /// `rect`: an axis-aligned rectangle of `size`, before rotation.
     Rect,
-    /// `oval`: a stadium of `size`.
     Oval,
-    /// `roundrect`: a rectangle with rounded corners. The ratio keeps its original
-    /// text so the value round trips exactly.
     RoundRect {
-        /// `roundrect_rratio` as written, when present.
         ratio: Option<String>,
     },
-    /// `custom`: a primitive-defined outline. Readable, never edited.
     Custom,
 }
 impl PadShape {
-    /// The KiCad spelling.
     pub fn name(&self) -> &'static str {
         match self {
             Self::Circle => "circle",
@@ -93,8 +64,6 @@ impl PadShape {
             Self::Custom => "custom",
         }
     }
-    /// Corner radius on KiCad's integer nanometre grid. Keep the original
-    /// decimal in the source. Never use the default for a malformed field.
     pub fn corner_radius(&self, size: [i64; 2]) -> Result<i64> {
         let side = size[0].min(size[1]);
         if side <= 0 {
@@ -130,29 +99,18 @@ impl PadShape {
     }
 }
 
-/// The hole of a pad.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrillHole {
-    /// A round hole of this diameter in nanometres.
     Circle(i64),
-    /// A slot of this width and height in nanometres.
     Oval(Point),
 }
 
-/// A pad hole and where it sits inside the pad. KiCad writes the offset as a
-/// separate `(offset ...)` child, which is why it is a field here rather than a
-/// payload of the variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Drill {
-    /// Hole geometry.
     pub hole: DrillHole,
-    /// The land's centre relative to the pad position, in nanometres, in the pad's own frame:
-    /// KiCad drills the hole at the pad position and moves the copper by this offset turned
-    /// with the pad (measured with `kicad-cli pcb export gerbers` and `drill`).
     pub offset: Point,
 }
 impl Drill {
-    /// The largest hole dimension, used for clearance questions.
     pub fn extent(&self) -> i64 {
         match self.hole {
             DrillHole::Circle(d) => d,
@@ -161,38 +119,23 @@ impl Drill {
     }
 }
 
-/// One pad.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pad {
-    /// Pad number as text. `""` is a mechanical pad with no terminal.
     pub number: String,
-    /// How the pad attaches.
     pub kind: PadKind,
-    /// Outline.
     pub shape: PadShape,
-    /// Centre in footprint-local nanometres.
     pub at: Point,
-    /// Pad orientation in millidegrees. Inside a board this is the pad's angle **on the
-    /// board**, which already includes the placement's own; in a `.kicad_mod`, whose footprint
-    /// stands at 0°, the two are the same.
     pub rotation_mdeg: i32,
-    /// Width and height in nanometres.
     pub size: Point,
-    /// Hole, when the pad has one.
     pub drill: Option<Drill>,
-    /// Layer set as written, including wildcards such as `*.Cu`.
     pub layers: Vec<String>,
-    /// Stable identity when the file carries one.
     pub uuid: Option<String>,
-    /// Pre-order index of the `(pad ...)` node.
     pub node: usize,
 }
 impl Pad {
-    /// Whether the layer set claims every copper layer.
     pub fn spans_all_copper(&self) -> bool {
         self.layers.iter().any(|l| l == "*.Cu")
     }
-    /// The copper layers this pad occupies, resolving `*.Cu` against `board`.
     pub fn copper_layers(&self, board: &[String]) -> Vec<String> {
         if !self.kind.conducts() {
             return Vec::new();
@@ -206,7 +149,6 @@ impl Pad {
             .cloned()
             .collect()
     }
-    /// The radius of a disc that contains the pad, for bounded proximity tests.
     pub fn enclosing_radius(&self) -> i64 {
         let [w, h] = self.size;
         match self.shape {
@@ -219,121 +161,70 @@ impl Pad {
     }
 }
 
-/// A footprint graphic item. Unknown constructs are kept by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FpGraphic {
-    /// `fp_line`.
     Line {
-        /// Start point.
         start: Point,
-        /// End point.
         end: Point,
-        /// Stroke width in nanometres.
         width: i64,
-        /// Layer name.
         layer: String,
     },
-    /// `fp_rect`.
     Rect {
-        /// First corner.
         start: Point,
-        /// Opposite corner.
         end: Point,
-        /// Layer name.
         layer: String,
-        /// Whether the rectangle is filled.
         filled: bool,
     },
-    /// `fp_circle`.
     Circle {
-        /// Centre.
         center: Point,
-        /// A point on the circumference.
         end: Point,
-        /// Layer name.
         layer: String,
     },
-    /// `fp_arc`.
     Arc {
-        /// Start point.
         start: Point,
-        /// A point on the arc.
         mid: Point,
-        /// End point.
         end: Point,
-        /// Stroke width in nanometres.
         width: i64,
-        /// Layer name.
         layer: String,
     },
-    /// `fp_poly`.
     Poly {
-        /// Vertices.
         points: Vec<Point>,
-        /// Layer name.
         layer: String,
     },
-    /// `fp_text`.
     Text {
-        /// Text kind, for example `reference`.
         kind: String,
-        /// Literal text.
         text: String,
-        /// Anchor.
         at: Point,
-        /// Layer name.
         layer: String,
     },
-    /// Anything else.
     Other {
-        /// Head symbol of the construct.
         construct: String,
-        /// Pre-order index of the node.
         node: usize,
     },
 }
 
-/// A parsed footprint, either a standalone `.kicad_mod` or a board placement.
 #[derive(Clone, Debug)]
 pub struct Footprint {
-    /// Library name or `Nickname:Name` on a board.
     pub name: String,
-    /// Declared format version, when the construct carries one.
     pub version: Option<u32>,
-    /// Declared generator.
     pub generator: Option<String>,
-    /// Anchor copper layer: `F.Cu` or `B.Cu`.
     pub layer: String,
-    /// `attr` flags, for example `through_hole` or `smd`.
     pub attr: Vec<String>,
-    /// Properties, which is where `Reference` and `Value` live.
     pub properties: Vec<Property>,
-    /// Pads in file order.
     pub pads: Vec<Pad>,
-    /// Graphic items.
     pub graphics: Vec<FpGraphic>,
-    /// Pre-order index of the `(footprint ...)` node.
     pub node: usize,
 }
 impl Footprint {
-    /// One pad by number.
     pub fn pad(&self, number: &str) -> Option<&Pad> {
         self.pads.iter().find(|p| p.number == number)
     }
-    /// The value of a property.
     pub fn property(&self, key: &str) -> Option<&str> {
         self.properties
             .iter()
             .find(|p| p.key == key)
             .map(|p| p.value.as_str())
     }
-    /// Refuse geometry whose meaning this codec cannot preserve through an edit.
-    /// Reports the first offending construct with its file and line.
-    ///
-    /// A custom pad is read, not refused: its `(primitives ...)` are local geometry in the pad's
-    /// own frame, which [`crate::kicad::edit`] mirrors with the rest of the footprint when a
-    /// placement changes face. The typed `size` of such a pad describes its anchor alone, so a
-    /// reader that needs the real copper extent has to read the primitives themselves.
     pub fn check_supported(&self, source: &Source) -> Result<()> {
         for pad in &self.pads {
             let at = source.where_is(pad.node);
@@ -364,7 +255,6 @@ impl Footprint {
     }
 }
 
-/// A parsed standalone `.kicad_mod`.
 #[derive(Clone, Debug)]
 pub struct FootprintFile {
     source: Source,
@@ -372,7 +262,6 @@ pub struct FootprintFile {
     footprint: Footprint,
 }
 impl FootprintFile {
-    /// Parse a `.kicad_mod`.
     pub fn parse(file: &str, bytes: &[u8]) -> Result<Self> {
         let source = Source::parse(file, bytes)?;
         if source.kind() != "footprint" {
@@ -391,25 +280,20 @@ impl FootprintFile {
             footprint,
         })
     }
-    /// The parsed source.
     pub fn source(&self) -> &Source {
         &self.source
     }
-    /// The bytes to save.
     pub fn bytes(&self) -> &[u8] {
         self.source.bytes()
     }
-    /// The footprint.
     pub fn footprint(&self) -> &Footprint {
         &self.footprint
     }
-    /// False when the file is newer than this codec.
     pub fn writable(&self) -> bool {
         self.writable
     }
 }
 
-/// Read a `(footprint ...)` node, standalone or embedded in a board.
 pub fn read_footprint(source: &Source, index: usize) -> Result<Footprint> {
     let node = source
         .node(index)
@@ -600,7 +484,6 @@ fn stroke_width(source: &Source, index: usize) -> Result<i64> {
     read_scalar(source, index, "width")
 }
 
-/// Read a `(pad ...)` node.
 pub fn read_pad(source: &Source, index: usize) -> Result<Pad> {
     let node = source
         .node(index)
@@ -731,7 +614,6 @@ fn read_drill(source: &Source, index: usize, number: &str) -> Result<Drill> {
     Ok(Drill { hole, offset })
 }
 
-/// Build a `(pad ...)` node from typed geometry, in KiCad field order.
 pub fn pad_node(pad: &Pad, net: Option<&str>) -> Node {
     let num = |value: i64| Node::Atom(Atom::number(nm_to_mm(value)));
     let mut items = vec![

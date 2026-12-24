@@ -1,7 +1,3 @@
-//! Moves of Records and the pending offers: the old Sync Castle's "Move data and pending offers"
-//! (`sync_castle/offers.rs`), its 13 px lines, the two captioned fields, "Preview complete move"
-//! and "Offer previewed move", the status, the preview, then the pending offers and the local
-//! outcomes.
 use super::*;
 #[derive(Clone)]
 pub enum Command {
@@ -53,7 +49,6 @@ fn action(
         })
     });
 }
-/// What a move's state means here (the old `show_move`).
 fn move_state(m: &Value) -> &'static str {
     match m["state"].as_str() {
         Some("offered") => "Offer saved locally; waiting for acceptance",

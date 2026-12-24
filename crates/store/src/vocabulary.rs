@@ -1,5 +1,3 @@
-//! Vocabulary storage for source meanings, terms, definitions, and local preferences.
-
 mod dictionary;
 mod display;
 mod features;

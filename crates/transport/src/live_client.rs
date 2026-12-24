@@ -1,5 +1,3 @@
-//! Authentication and framed I/O for a remote Interface view.
-
 use crate::{ClientMessage, ServerMessage};
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use serde_json::{from_slice, to_vec};
@@ -59,10 +57,6 @@ async fn write(send: &mut SendStream, message: &ClientMessage) -> Result<(), Str
     .map_err(|_| "Live request timed out".to_string())?
 }
 
-/// Drives one remote view connection from login through frame delivery.
-///
-/// # Errors
-/// Returns a diagnostic for a failed login, handshake, frame, or response delivery.
 pub async fn drive(
     connection: Connection,
     mut outgoing: mpsc::Receiver<ClientMessage>,

@@ -1,23 +1,3 @@
-//! Drives the pointer of a compositor of its own through `zwlr_virtual_pointer_v1`, for checks
-//! that need device motion without touching a real device or the desktop's own pointer: point it
-//! at a nested compositor (`WAYLAND_DISPLAY` of a nested Niri), never at the desktop's.
-//!
-//! ```text
-//! virtual-pointer STEP...
-//!   abs X Y W H          move to (X, Y) of a W × H extent (the output)
-//!   rel DX DY            one relative motion
-//!   burst N DX DY HZ     N relative motions of (DX, DY) at HZ per second
-//!   click                press and release the left button
-//!   press / release      hold across motion and waits, or end the drag
-//!   clicks N HZ          N clicks at HZ per second
-//!   wheel N HZ           N wheel steps at HZ per second (negative scrolls up)
-//!   click-burst N DX DY  a press, N relative motions of (DX, DY) and the release, written at
-//!                        once: the compositor reads them as one batch
-//!   wait MS              pause
-//! ```
-//!
-//! Prints one JSON line per step with the time it was sent.
-
 use std::time::{Duration, Instant};
 
 use wayland_client::protocol::{wl_pointer, wl_registry, wl_seat};

@@ -1,5 +1,3 @@
-//! Native input and output adapters. The caller owns the grants. None of
-//! these handles can be constructed from the Square's action arguments.
 use super::{AUDIO_RATE, Block, Pipeline, RATE, ResultFrame, WINDOW};
 use lince_av::{
     audio::{Listener, ListenerState, VoiceWriter},
@@ -23,8 +21,6 @@ pub(super) struct Pulse {
     complete: bool,
 }
 
-/// A generated pulse supplies one final decision. The same gate accepts a
-/// recognizer's final scores, with the owner rechecking motion permission.
 pub struct PulseUtterance(UtteranceGate);
 
 impl PulseUtterance {
@@ -56,7 +52,6 @@ impl PulseUtterance {
         self.0.accept(now_ns, result, granted)
     }
 
-    /// The complete event contract. Only public scalar decisions can pass.
     pub fn event(&mut self, frame: &ResultFrame, now_ns: u64, granted: bool) -> Option<serde_json::Value> {
         self.accept(frame, now_ns, granted).then(|| {
             let d = frame.private_audio.description();
@@ -68,9 +63,6 @@ impl PulseUtterance {
     }
 }
 
-/// The already-authorized service listener supplies mono at 48 kHz.
-/// Conversion to interleaved stereo is explicit. A loss invalidates the
-/// clock anchor, so the caller must start a fresh acquisition.
 pub struct Microphone {
     listener: Listener,
     next_sample: u64,
@@ -117,8 +109,6 @@ impl Microphone {
     }
 }
 
-/// A pre-authorized output voice. Never open a device or monitor input
-/// implicitly. Reject a changed output, a missing window or a full ring.
 pub struct AudioRoute {
     pub(super) voice: VoiceWriter,
     epoch: u64,
@@ -162,9 +152,6 @@ fn stereo_layout() -> Format {
     Format::Audio { rate: AUDIO_RATE, frames: WINDOW, channels: 2, sample: Sample::I16Le }
 }
 
-/// One viewer, dedicated to this activation, already granted pixel access by
-/// the feed owner. Closing it releases acquisition when this was the last
-/// viewer. The calibration and time conversion are fixed for the session.
 pub struct FeedRoute {
     source: SourceId,
     viewer: Viewer,
@@ -200,9 +187,6 @@ impl FeedRoute {
         })
     }
 
-    /// Video-only display of the current host receive window. The owner
-    /// pumps on the same monotonic clock. This route only takes generated
-    /// silence and makes no claim about a remote sensor's exposure clock.
     pub(super) fn received(feeds:&Feeds,source:SourceId,viewer:Viewer,pipeline:Pipeline)
         ->Result<Self,String> {
         let desc=feeds.descriptor(source).ok_or("The camera owner closed")?;
@@ -214,8 +198,6 @@ impl FeedRoute {
             revision:desc.revision,last:None,source_error:0,pipeline})
     }
 
-    /// The driving clock stamps the end of the audio block. The camera
-    /// point must map to it within the declared worst-case skew.
     pub fn capture(
         &mut self,
         feeds: &mut Feeds,
@@ -320,9 +302,6 @@ impl FeedRoute {
     pub fn stats(&self) -> super::Stats { self.pipeline.stats() }
 }
 
-/// Non-serializable host permit to transfer exactly one immutable view to a
-/// negotiated destination. No receiver can use a different reference,
-/// session or target. Only the trusted host supplies the disclosure check.
 pub struct Disclosure<'a> {
     lease: &'a Lease,
     destination: String,

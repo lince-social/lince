@@ -1,9 +1,3 @@
-//! The Time Castle's face as strokes and placed labels (TC3–TC11, TC32–TC35): pure functions from
-//! the geometry and the bands to what `World::set_strokes` draws, so the castle's effects only
-//! decide when to draw. The Stage turns the dial's ticks and scheduled bands or the hand and
-//! cursor-relative bands. Content redraws the clipped ranges on the seam as time passes, and
-//! updates the digits and countdowns on the shared second.
-
 use super::entries::{Band, Entry};
 use super::geometry::{Cursor, Geometry, Mode, local_phase};
 use crate::civil::{self, DAY, MINUTE, SECOND};
@@ -15,21 +9,11 @@ use lince_controls::look;
 use lince_controls::theme::Token;
 use std::f64::consts::TAU;
 
-/// The face's colours as references to the theme, for a style (a `Visual`, a text style): they
-/// follow the theme in place. What is computed from a colour (a band's hue, a fade, a colour
-/// handed to the Stage) takes the literals of [`Look::themed`] instead.
-/// "Sand background" at 96 %.
 pub const FACE: u32 = look::faded(look::token(Token::SandBackground), 245);
-/// "Clock events".
 pub const EVENTS: u32 = look::token(Token::ClockEvent);
-/// "Clock present marker".
 pub const PRESENT: u32 = look::token(Token::ClockPresent);
-/// "Clock secondary text".
 pub const SECONDARY: u32 = look::token(Token::ClockMuted);
 
-/// The face's colours and measures, as literals: the bands' colours are computed from them
-/// (TC34). [`Look::themed`] reads them from the theme; the default is TC93's for a light theme,
-/// for what has no World.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     pub face: u32,
@@ -37,7 +21,6 @@ pub struct Look {
     pub events: u32,
     pub present: u32,
     pub secondary: u32,
-    /// "Clock range thickness" (TC32): 4 px, 1–12.
     pub band: f32,
 }
 
@@ -55,9 +38,6 @@ impl Default for Look {
 }
 
 impl Look {
-    /// The look in `item`'s theme: the Clock tokens and the Sand background, with the item's own
-    /// values and its type's. A tracked read: the computation it is read in runs again when the
-    /// theme changes.
     pub fn themed(w: &mut World, item: ItemId) -> Look {
         w.track_theme();
         let t = w.theme_of(item);
@@ -72,13 +52,9 @@ impl Look {
     }
 }
 
-/// Ticks per turn (TC3); every fifth is major.
 pub const TICKS: u32 = 60;
-/// Below this radius the ticks are shorter and the major ones unlabelled (TC3, TC5).
 pub const LABELLED_RADIUS: f32 = 128.0;
 
-/// The ring's thickness (TC6): as wide as its labels plus 16 px, at most 45 % of the radius. Labels
-/// are measured at 6 px a character (10 px text).
 pub fn ring(g: &Geometry, offset_ms: i64) -> f32 {
     let w = |s: &str| s.chars().count() as f32 * 6.0;
     let label = if g.aperture_ms == civil::HOUR || g.aperture_ms <= 60 * SECOND {
@@ -97,7 +73,6 @@ pub fn ring(g: &Geometry, offset_ms: i64) -> f32 {
     (label + 16.0).min(g.radius() * 0.45)
 }
 
-/// A major tick's label (TC5): the time its position will next reach.
 pub fn tick_text(at: i64, offset_ms: i64, aperture_ms: i64) -> String {
     let (h, m, s) = civil::hms(at, offset_ms);
     if aperture_ms == civil::HOUR {
@@ -116,8 +91,6 @@ pub fn tick_text(at: i64, offset_ms: i64, aperture_ms: i64) -> String {
     }
 }
 
-/// The angle of tick `i` and the moment its position is next reached: ticks mark the local time
-/// within the aperture, so on a turning face (the fixed cursor) they turn with it.
 fn tick(g: &Geometry, cursor: Cursor, offset_ms: i64, i: u32) -> (f64, i64) {
     let local = TAU * f64::from(i) / f64::from(TICKS);
     let now_local = local_phase(g.now_ms, offset_ms, g.aperture_ms);
@@ -130,8 +103,6 @@ fn tick(g: &Geometry, cursor: Cursor, offset_ms: i64, i: u32) -> (f64, i64) {
     (angle, at)
 }
 
-/// The dial's two circles (TC3), in the disc's own box (its centre at the radius): the track, and the
-/// inner circle at the ring's edge. They never move, so they are drawn with the disc.
 pub fn circles(g: &Geometry, look: &Look, out: &mut Vec<Stroke>) {
     let r = g.radius();
     let inner = r - ring(g, 0);
@@ -147,8 +118,6 @@ pub fn circles(g: &Geometry, look: &Look, out: &mut Vec<Stroke>) {
     }
 }
 
-/// The ticks: on a dial, 60 pointing in from the track (TC3), turning with a turning face; on a
-/// timeline, the line and its ticks above it (TC10).
 pub fn dial(g: &Geometry, cursor: Cursor, offset_ms: i64, look: &Look, out: &mut Vec<Stroke>) {
     match g.mode {
         Mode::Coiled => {
@@ -196,8 +165,6 @@ pub fn dial(g: &Geometry, cursor: Cursor, offset_ms: i64, look: &Look, out: &mut
     }
 }
 
-/// The timeline's tick step (TC10): from 1 s to 30 days, the smallest that keeps ticks at least
-/// 12 px apart (at most 128); and the label step, every tick at least 85 px apart.
 pub fn straight_step(g: &Geometry) -> (i64, i64) {
     const STEPS: [i64; 16] = [
         SECOND,
@@ -234,8 +201,6 @@ pub fn straight_step(g: &Geometry) -> (i64, i64) {
     (step, label)
 }
 
-/// Where the tick labels go and what they say: the dial's major ticks in the middle of the ring when
-/// the radius allows (TC5); the timeline's labels 23 px above the line (TC10).
 pub fn tick_labels(g: &Geometry, cursor: Cursor, offset_ms: i64) -> Vec<([f32; 2], String)> {
     match g.mode {
         Mode::Coiled => {
@@ -275,9 +240,6 @@ pub fn tick_labels(g: &Geometry, cursor: Cursor, offset_ms: i64) -> Vec<([f32; 2
     }
 }
 
-/// A band's colour (TC34): the first entry of the answer "Clock events", each next one turned by
-/// 137.5° of hue (saturation at least 55 %, lightness 40–70 %); the selected entry the present
-/// marker's; a past point at 70 % (TC35).
 pub fn band_colour(look: &Look, order: u32, selected: bool, past: bool) -> u32 {
     let c = if selected {
         look.present
@@ -350,18 +312,15 @@ fn from_hsl(h: f32, s: f32, l: f32) -> u32 {
     rgba(f(h + 1.0 / 3.0), f(h), f(h - 1.0 / 3.0), 255)
 }
 
-/// `c` at `alpha` of its opacity (premultiplied).
 pub(crate) fn fade(c: u32, alpha: f32) -> u32 {
     let m = |s: u32| ((((c >> s) & 255) as f32 * alpha).round() as u32) << s;
     m(0) | m(8) | m(16) | m(24)
 }
 
-/// How far a lane is from the track (TC33): the first 4 px out, then band width + 3 px each.
 pub fn lane_offset(look: &Look, lane: u16) -> f32 {
     4.0 + look.band * 0.5 + f32::from(lane) * (look.band + 3.0)
 }
 
-/// A band drawn: its strokes, and the points a press is measured against (TC57).
 pub fn band(
     g: &Geometry,
     look: &Look,
@@ -414,17 +373,10 @@ pub fn band(
     }
 }
 
-/// Whether an entry's band rests on the dial as time passes, judged at the moment `at` the dial
-/// is drawn for: scheduled work that starts after it and ends within the aperture, so nothing of
-/// it is clipped. The others are drawn with the seam: running work and work that reaches past the
-/// aperture (their clipped ends are at the hand), past points and queued work (they go with the
-/// cursor, TC38). Judged on the entry's own times, never on a band clipped at a later moment: the
-/// two layers must agree on where each band is drawn.
 pub fn rests(e: &Entry, at: i64, aperture_ms: i64) -> bool {
     e.queue.is_none() && e.from_ms > at && e.until_ms.is_none_or(|u| u < at + aperture_ms)
 }
 
-/// The hand (TC11): a 1.2 px line across the ring at now, in the present marker's colour.
 pub fn hand(g: &Geometry, offset_ms: i64, look: &Look) -> Stroke {
     let a = g.angle(g.now_ms);
     let r = g.radius();
@@ -436,8 +388,6 @@ pub fn hand(g: &Geometry, offset_ms: i64, look: &Look) -> Stroke {
     }
 }
 
-/// The band under a press at `p` (TC57): the one whose drawn points come nearest, within 12 px,
-/// with its distance.
 pub fn nearest<K: Copy>(hits: &[(K, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<(K, f32)> {
     let mut best: Option<(K, f32)> = None;
     for (entry, pts) in hits {
@@ -467,8 +417,6 @@ fn segment_distance(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     (x * x + y * y).sqrt()
 }
 
-/// What a screen reader is told about the bands (the face is drawn): "{N} scheduled", then each
-/// band's title and time label, at most 20.
 pub fn describe(
     entries: &[Entry],
     bands: &[Band],

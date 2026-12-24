@@ -1,5 +1,3 @@
-//! A repeat of the packaged Divider operating point. Read a small, closed
-//! circuit description. No line of an imported SPICE program is handed to a tool.
 use super::DividerCheck;
 use crate::{dependencies::replacement::divider_arms, session::Session};
 use lince_ailuros_package::{Inventory, Role};
@@ -235,8 +233,6 @@ impl Reference {
     }
 }
 
-/// A record of a comparison, distinct from the supplied CSV and from a
-/// reading on hardware. Access grants and local paths never enter this record.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Comparison {

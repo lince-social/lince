@@ -1,24 +1,8 @@
-//! Values, SI dimensions and sampled laws of `ailuros.behavior/1`.
-//!
-//! A primitive field carries a bare number (dimensionless), a quantity
-//! `{"value":100,"unit":"ohm"}`, an input name read by exact key, or a typed
-//! expression `["add"|"sub"|"mul"|"div", a, b]` and `["lookup","<table>", a]`.
-//! Dimensions are inferred through the expression: `add` and `sub` require
-//! compatible operands, `mul` adds exponents and `div` subtracts them. Every
-//! result must be finite and must fit its destination range.
-//!
-//! An expression reads parameters, controls and tables only. A node voltage or
-//! a branch current is not an input here: an equation that depends on an unknown
-//! circuit voltage belongs in a solver that can solve it.
 use super::{ControlSpec, Definition, Error, Limits, expand::Resolved};
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeSet;
 use std::fmt;
 
-/// Exponents of the four SI base units this profile needs. Everything the
-/// registry admits is a product of metre, kilogram, second and ampere:
-/// ohm = kg·m²·s⁻³·A⁻², farad = kg⁻¹·m⁻²·s⁴·A², henry = kg·m²·s⁻²·A⁻²,
-/// volt = kg·m²·s⁻³·A⁻¹, ampere = A, second = s and `1` = all zero.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Dimension {
     pub metre: i8,
@@ -27,7 +11,6 @@ pub struct Dimension {
     pub ampere: i8,
 }
 
-/// The unit spellings admitted on disk. Anything else is refused by name.
 pub const NAMED_UNITS: [(&str, Dimension); 7] = [
     ("1", Dimension::ONE),
     ("ohm", Dimension::OHM),
@@ -55,8 +38,6 @@ impl Dimension {
     pub const AMPERE: Self = Self::new(0, 0, 0, 1);
     pub const SECOND: Self = Self::new(0, 0, 1, 0);
 
-    /// The dimension of a declared unit string. `at` names the field carrying
-    /// the spelling, so an undeclared unit is reported with its own location.
     pub fn parse(at: &str, unit: &str) -> Result<Self, Error> {
         NAMED_UNITS
             .iter()
@@ -67,8 +48,6 @@ impl Dimension {
                 unit: unit.to_string(),
             })
     }
-    /// Exponent-wise sum (`mul`) or difference (`div`). An exponent past the
-    /// one-byte range is reported as the exceeded budget, never wrapped.
     fn combine(self, other: Self, sign: i16) -> Result<Self, Error> {
         let axis = |a: i8, b: i8| {
             let value = i16::from(a) + sign * i16::from(b);
@@ -94,8 +73,6 @@ impl Dimension {
 }
 
 impl fmt::Display for Dimension {
-    /// The declared spelling when one exists, otherwise the base-unit product,
-    /// so a mismatch report always states a readable unit on both sides.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some((name, _)) = NAMED_UNITS.iter().find(|(_, d)| d == self) {
             return f.write_str(name);
@@ -119,13 +96,8 @@ impl fmt::Display for Dimension {
     }
 }
 
-/// The most sampled points one table may carry.
 pub const MAX_TABLE_POINTS: usize = 4096;
 
-/// A sampled law: declared input and output units, strictly increasing
-/// abscissas, linear interpolation between neighbours and no extrapolation.
-/// A value beyond either end is outside the model, so it is refused rather
-/// than clamped to an endpoint.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Table {
@@ -135,7 +107,6 @@ pub struct Table {
 }
 
 impl Table {
-    /// Declared units, at least two finite points and increasing abscissas.
     pub fn check(&self, name: &str) -> Result<(), Error> {
         self.input_dimension(name)?;
         self.output_dimension(name)?;
@@ -167,8 +138,6 @@ impl Table {
     pub fn output_dimension(&self, name: &str) -> Result<Dimension, Error> {
         Dimension::parse(&format!("tables.{name}.output_unit"), &self.output_unit)
     }
-    /// Linear interpolation inside the sampled span. Outside it the model has
-    /// nothing to say, so the request is refused with the offending abscissa.
     pub fn interpolate(&self, name: &str, at: f64) -> Result<f64, Error> {
         self.check(name)?;
         let outside = || Error::OutsideTable {
@@ -189,8 +158,6 @@ impl Table {
     }
 }
 
-/// The admitted operators. Each takes exactly two operands; `lookup` reads a
-/// table name first and interpolates its second operand in that table.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Operator {
     Add,
@@ -213,28 +180,18 @@ impl Operator {
     }
 }
 
-/// One primitive field exactly as written on disk.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
-    /// A bare number. Literals are dimensionless.
     Number(f64),
-    /// A boolean literal, for a boolean field only.
     Flag(bool),
-    /// An SI quantity with its declared unit.
     Quantity { value: f64, unit: String },
-    /// A parameter, a control, a table (first in a `lookup`) or the
-    /// `equilibrium` initialization marker, by exact key.
     Input(String),
-    /// A typed expression. Its operator is resolved against the registry.
     Call {
         operator: String,
         operands: Vec<Value>,
     },
 }
 
-/// The deepest JSON nesting the reader will even build. The per-definition
-/// expression cap in [`Limits`] is smaller and is what a document is held to;
-/// this one only keeps a hostile file from recursing through the reader.
 pub const READER_DEPTH: usize = 64;
 
 impl Value {
@@ -285,17 +242,12 @@ impl<'de> Deserialize<'de> for Value {
     }
 }
 
-/// A value and its inferred dimension. The number is absent on the static pass,
-/// where only dimensions, operators, units and names are being checked.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Measure {
     pub value: Option<f64>,
     pub dimension: Dimension,
 }
 
-/// What an expression may read. Without resolved inputs only the declarations
-/// are consulted, which is what [`Definition::check`] needs; with them the same
-/// traversal also produces the number.
 pub struct Context<'a> {
     pub definition: &'a Definition,
     pub inputs: Option<&'a Resolved>,
@@ -303,14 +255,10 @@ pub struct Context<'a> {
 }
 
 impl Context<'_> {
-    /// Measure one field. `at` is the inspectable path of that field, such as
-    /// `elements.upper.ohms`, and appears in every error raised below it.
     pub fn measure(&self, at: &str, value: &Value) -> Result<Measure, Error> {
         self.walk(at, value, 0)
     }
 
-    /// One traversal for both passes. `depth` counts the call levels already
-    /// entered, so a leaf sits at level 0 and the outermost operator at 1.
     fn walk(&self, at: &str, value: &Value, depth: usize) -> Result<Measure, Error> {
         let Value::Call { operator, operands } = value else {
             return self.leaf(at, value);
@@ -353,7 +301,6 @@ impl Context<'_> {
         Ok(Measure { value, dimension })
     }
 
-    /// A number, a quantity or an input reference.
     fn leaf(&self, at: &str, value: &Value) -> Result<Measure, Error> {
         match value {
             Value::Number(number) => Ok(Measure {
@@ -370,8 +317,6 @@ impl Context<'_> {
         }
     }
 
-    /// `["lookup","<table>", operand]`. The first operand is always read as a
-    /// table name, never as an input, so a table and a control may share a key.
     fn lookup(
         &self,
         at: &str,
@@ -408,7 +353,6 @@ impl Context<'_> {
         })
     }
 
-    /// A parameter or a numeric control, read by exact key.
     fn input(&self, at: &str, name: &str) -> Result<Measure, Error> {
         let dimension = match (
             self.definition.parameters.get(name),
@@ -430,7 +374,6 @@ impl Context<'_> {
         Ok(Measure { value, dimension })
     }
 
-    /// A boolean field: a boolean literal or a boolean control, never arithmetic.
     pub fn flag(&self, at: &str, value: &Value) -> Result<Option<bool>, Error> {
         let Value::Input(name) = value else {
             return match value {
@@ -452,8 +395,6 @@ impl Context<'_> {
     }
 }
 
-/// Every input name a field reads, for the missing-dependency report. A table
-/// name in a `lookup` is not an input and is left out.
 pub fn referenced(value: &Value, into: &mut BTreeSet<String>) {
     match value {
         Value::Input(name) => {

@@ -1,28 +1,11 @@
-//! [`Mapped`] as a coupled-simulation domain: the timed inputs and sampled outputs of the part,
-//! bound to [`Stepping`] ports a master (17) connects.
-//!
-//! Ports, in terminal order:
-//!
-//! - an input terminal gives two outputs: `<name>` (0/1/X/Z, its reading) and `<name> volts`;
-//! - an output terminal takes one input: `<name>` (0/1/Z), applied at the domain's time;
-//! - a converter takes `<name> start` (true starts a conversion now) and gives `<name>` (its last
-//!   code);
-//!
-//! and last, the output `failed`. A receiver's crossing happens between inputs, so the domain
-//! locates it ahead of time and offers it as [`Stepping::next_due`]: a master that advances to
-//! each due time sees every edge at its own nanosecond. The forecast is located when the part is
-//! made and after each [`Stepping::advance_to`]; a part driven through [`Mapped::run_to`] directly
-//! is not a coupled domain and never pays for it.
 use super::{Event, Mapped, Pin};
 use crate::Logic;
 use lince_kernel::{
     Advanced, Clock, Dim, Port, PortId, Snapshot, StepError, Stepping, Time, Ty, Value,
 };
 
-/// The longest a coupled master waits for a settling network without a communication point.
 const WINDOW_NS: u64 = 1_000_000;
 
-/// What one port of the domain is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Binding {
     Level(usize),
@@ -33,7 +16,6 @@ pub(super) enum Binding {
     Failed,
 }
 
-/// The ports and bindings of a part with these terminals.
 pub(super) fn layout(terminals: &[super::Terminal]) -> (Vec<Port>, Vec<Binding>) {
     let volts = Ty::real(Dim([2, 1, -3, -1, 0, 0, 0]));
     let mut ports = Vec::new();
@@ -64,8 +46,6 @@ pub(super) fn layout(terminals: &[super::Terminal]) -> (Vec<Port>, Vec<Binding>)
 }
 
 impl Mapped {
-    /// Locate the next receiver crossing before the next timed input, or within [`WINDOW_NS`]
-    /// while the network still settles, without changing anything.
     pub(super) fn predict(&mut self) {
         self.forecast = None;
         if self.fault.is_some() {
@@ -112,8 +92,6 @@ impl Stepping for Mapped {
     fn ports(&self) -> &[Port] {
         &self.ports
     }
-    /// A drive is applied at the domain's time and every receiver reads the network it changed;
-    /// a converter with no delay delivers at the instant it starts.
     fn feedthrough(&self) -> Vec<(PortId, PortId)> {
         let id = |i: usize| PortId::try_from(i).unwrap_or(PortId::MAX);
         let mut out = Vec::new();

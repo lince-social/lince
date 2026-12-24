@@ -1,17 +1,3 @@
-//! The plane step (P-11; `04c` C4 and C7): a fullscreen program's buffer goes to the display's
-//! primary plane as it is and the Stage composes nothing; the buffer goes back to its program only
-//! once the display gives it up; composition resumes as soon as anything else must be shown.
-//!
-//! Overlay planes: a video or a game in a window goes on an overlay plane, the composed frame
-//! leaves it out, and its next frames go to the display alone with nothing composed. An opaque
-//! buffer with alpha (ARGB with an opaque region over the surface, as most Vulkan and EGL
-//! programs' are) is offered too, as opaque, and goes on a plane where the host can ignore its
-//! alpha (render's DR-84, host-drm's H-25); the composed frames ignore it as well.
-//!
-//! Runs the real Stage loop on the null host (no GPU), wrapped in a host with display planes, on a
-//! test's virtual clock that the Stage moves itself between its turns (render's DR-78): the same
-//! frames on any machine at any load (the real-time waits failed once at a load of about 10).
-
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
@@ -38,29 +24,18 @@ use std::time::Duration;
 const W: u32 = 800;
 const H: u32 = 480;
 const SURFACE: u64 = 5;
-/// The output's refresh, 240 Hz: also how far the clock moves at a time while a test waits.
 const PERIOD: u64 = 4_166_667;
-/// How long a test waits on the clock for what it expects: 2 s, about 480 refreshes.
 const WAIT: Duration = Duration::from_secs(2);
 
-/// What the host saw.
 #[derive(Clone, Debug, PartialEq)]
 enum Seen {
-    /// A plan was asked for these candidates.
     Plan(Vec<u64>),
-    /// A frame went out scanned out directly: its serial and the buffer.
     Direct(u64, u64),
-    /// A composed frame.
     Frame(u64),
-    /// The overlay planes a composed frame's commit carried: its serial and their buffers.
     Carried(u64, Vec<u64>),
-    /// An overlay-only commit: its serial and the overlays' buffers.
     Overlays(u64, Vec<u64>),
-    /// Where the plan's overlay candidates land: (buffer, x, y, w, h).
     Dst(Vec<(u64, [i32; 4])>),
-    /// The plan's candidates as offered: (buffer, its format, opaque).
     Formats(Vec<(u64, u32, bool)>),
-    /// A composed frame's damage: its serial and the box around it (x0, y0, x1, y1).
     Damage(u64, [i32; 4]),
 }
 
@@ -69,21 +44,14 @@ struct Shared {
     seen: Vec<Seen>,
 }
 
-/// The null host with display planes: a candidate covering the whole output 1:1 and opaque goes
-/// direct; with overlay planes, the other candidates go on them; a buffer stops being shown at the
-/// flip of the commit that no longer shows it and is given back then.
 struct PlaneHost {
     inner: NullHost,
     shared: Arc<Mutex<Shared>>,
     next_direct: Option<u64>,
     shown: Option<u64>,
-    /// Buffers that stop being shown when frame `serial` flips.
     leaving: Vec<(u64, u64)>,
     released: Vec<u64>,
-    /// The host has overlay planes.
     overlay_planes: bool,
-    /// Its planes can show a buffer with its alpha ignored (`pixel blend mode` None, host-drm's
-    /// H-25): an opaque candidate in a format with alpha goes on one only then.
     ignores_alpha: bool,
     next_overlays: Vec<u64>,
     shown_overlays: Vec<u64>,
@@ -106,7 +74,6 @@ impl PlaneHost {
     }
 }
 
-/// What the test host's primary plane scans out.
 fn tranche() -> ScanoutTranche {
     ScanoutTranche {
         device: 0xe280,
@@ -296,20 +263,16 @@ struct Running {
 }
 
 impl Running {
-    /// Moves the test's clock `ns` on through the Stage, which handles everything due on the way at
-    /// its own time (render's DR-78); `false` if it did not answer within 30 s of real time.
     fn step(&mut self, ns: u64) -> bool {
         let (tx, rx) = std::sync::mpsc::channel();
         self.ctl.send(StageCtl::StepClock { ns, reply: tx });
         rx.recv_timeout(Duration::from_secs(30)).is_ok()
     }
 
-    /// Lets `d` of the clock pass.
     fn pass(&mut self, d: Duration) {
         assert!(self.step(d.as_nanos() as u64), "the Stage answers");
     }
 
-    /// Steps the clock a refresh at a time until `pred` holds, for at most `timeout` of the clock.
     fn wait(&mut self, timeout: Duration, pred: impl Fn(&StageStatus, &Shared) -> bool) -> bool {
         let mut left = timeout.as_nanos() as u64;
         loop {
@@ -384,7 +347,6 @@ fn eventfd() -> OwnedFd {
     .expect("eventfd")
 }
 
-/// A dmabuf description the null backend accepts (it only checks it): the fd is a stand-in.
 fn dmabuf(fourcc: u32) -> DmabufDesc {
     DmabufDesc {
         fourcc,
@@ -408,9 +370,6 @@ fn start_with(overlay_planes: bool) -> Running {
     start_host(overlay_planes, true)
 }
 
-/// A Stage on a host with display planes (`overlay_planes`: overlay planes too; `ignores_alpha`:
-/// they can show a buffer with its alpha ignored), on a virtual clock installed on its thread
-/// before the host is made.
 fn start_host(overlay_planes: bool, ignores_alpha: bool) -> Running {
     let clock = VirtualClock::new();
     let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
@@ -474,7 +433,6 @@ fn start_host(overlay_planes: bool, ignores_alpha: bool) -> Running {
     r
 }
 
-/// Maps the window of `SURFACE` at `centre`, `size` units, and returns once mapped.
 fn map(r: &mut Running, centre: [f64; 2], size: [f32; 2]) -> u32 {
     let (tx, rx) = std::sync::mpsc::channel();
     r.surface(SurfaceCtl::MapWindow {
@@ -786,7 +744,6 @@ fn composition_resumes_and_the_plan_is_cleared_when_the_window_moves() {
     r.stop();
 }
 
-/// A dmabuf of `w` × `h` (see `dmabuf`), imported as `buffer`.
 fn import_sized(r: &mut Running, buffer: u64, fourcc: u32, w: u32, h: u32) {
     let (tx, rx) = std::sync::mpsc::channel();
     let desc = DmabufDesc {
@@ -811,7 +768,6 @@ fn import_sized(r: &mut Running, buffer: u64, fourcc: u32, w: u32, h: u32) {
         .expect("imported");
 }
 
-/// Maps a window of one surface, `surface`, at `centre`, `size` units.
 fn map_surface(r: &mut Running, surface: u64, centre: [f64; 2], size: [f32; 2]) -> u32 {
     let (tx, rx) = std::sync::mpsc::channel();
     r.surface(SurfaceCtl::MapWindow {
@@ -830,7 +786,6 @@ fn map_surface(r: &mut Running, surface: u64, centre: [f64; 2], size: [f32; 2]) 
         .expect("a window")
 }
 
-/// A commit of `buffer` to `surface`, all of it damaged, saying what it shows.
 fn commit_as(
     r: &mut Running,
     surface: u64,
@@ -852,7 +807,6 @@ fn commit_as(
     });
 }
 
-/// Commits as `commit_as` and waits until a frame that latched it went out (its frame callback).
 fn commit_shown(
     r: &mut Running,
     surface: u64,
@@ -890,7 +844,6 @@ fn overlay_commits(seen: &[Seen]) -> Vec<Vec<u64>> {
         .collect()
 }
 
-/// A 320 × 180 video window whose device rectangle is (40, 60) to (360, 240).
 const VIDEO: [u32; 2] = [320, 180];
 const VIDEO_AT: [f64; 2] = [200.0, 150.0];
 
@@ -1113,7 +1066,6 @@ fn carried(seen: &[Seen], buffers: &[u64]) -> bool {
         .any(|s| matches!(s, Seen::Carried(_, b) if b == buffers))
 }
 
-/// The opaque region of `SURFACE` over all of a video window.
 fn video_region(r: &mut Running) {
     r.surface(SurfaceCtl::OpaqueRegion {
         surface: SURFACE,
@@ -1290,8 +1242,6 @@ fn a_surface_whose_opaque_region_covers_it_as_its_window_shows_it_has_its_alpha_
     r.stop();
 }
 
-/// Commits `buffers` to `SURFACE` in turn, one per refresh, `n` times from serial `first`, saying
-/// nothing of what it shows (no content type): a program drawing at the display's rate.
 fn draw_frames(r: &mut Running, buffers: &[u64], first: u64, n: u64) {
     for k in 0..n {
         commit_as(
@@ -1316,7 +1266,6 @@ fn plans(seen: &[Seen]) -> usize {
         .count()
 }
 
-/// Where the video window lands on the output (40, 60) to (360, 240).
 const VIDEO_DST: [i32; 4] = [40, 60, 360, 240];
 
 #[test]

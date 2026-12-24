@@ -1,6 +1,3 @@
-//! The public wire selects an exact method on a live Space. A private
-//! command never enters a behavior or a guard, even as serialized fields.
-//! It stays with the form that created it until a single decision or expiry.
 use super::*;
 use lince_content::reactive::{ScopeId, Signal};
 use lince_controls::look;

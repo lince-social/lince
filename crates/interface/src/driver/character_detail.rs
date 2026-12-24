@@ -1,12 +1,3 @@
-//! The Laboratory's character detail (Workspace stage 042): a low-detail occurrence of stage
-//! 038's arm walks (stage 039's clip) while another viewer inspects its anatomy (stage 040's pack,
-//! generated in code); the detailed view closes and what it releases is measured; the edited pose
-//! and the annotation are recovered after a reopen.
-//!
-//! `lince_world::character` with three viewers: the owner (control, anatomy, private notes), an
-//! inspector (anatomy, no control, no private notes) and a visitor (neither). No dataset is read
-//! and nothing is kept: the pose and the notes are written to a scratch directory and read back.
-
 use std::path::Path;
 
 use lince_wire::stepping::SECOND;
@@ -18,14 +9,12 @@ use lince_world::motion;
 use lince_world::skin::Pose;
 use lince_world::skin::fixture::{BEND_AXIS, ELBOW};
 
-/// The panel's button.
 pub const TITLE: &str = "Character detail";
 
 const WALKER: &str = "Walker";
 const INSPECTOR: &str = "Inspector";
 const VISITOR: &str = "Visitor";
 
-/// The bench: the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let mut lines = Vec::new();
     let dir = match tempfile::tempdir() {
@@ -241,7 +230,6 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// The bench end to end, the card's check among it.
     #[test]
     fn the_bench_walks_inspects_releases_and_recovers() {
         let (status, lines) = bench();

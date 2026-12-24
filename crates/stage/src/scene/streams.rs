@@ -1,40 +1,19 @@
-//! Stage-encoded streams (design: `04c` C3 table).
-//!
-//! One arena range each per workspace, `ROOT_DIRECT` prims, re-encoded only when their inputs
-//! change:
-//!
-//! | Stream | One prim per | Re-encoded when | Never re-encoded when |
-//! | --- | --- | --- | --- |
-//! | proxies | placement, in z order | z order, size, summary colour change | anything moves |
-//! | edges | relation arrow or force arrow | the edge set changes, an end is resized, style changes | an end moves |
-//! | marks | selection mark, handle, Area outline | selection or Area shape changes | the selection moves |
-//!
-//! Moving costs nothing here: a proxy reads its root, an `Edge` reads the two roots it names.
-
 use super::types::{Kind, Prim, RootGpu, Style, StyleId, prim_flags};
 use crate::shell::placements::{Placements, ROW_CAPACITY, Row};
 use crate::shell::{EdgeRec, MarksSrc};
 
-/// The Stage's style of the selection's outlines and the live rectangle (DR-56): a border of one
-/// logical px of the output (the shader scales the ring form's widths by `px_per_logical`) in the
-/// accent colour, nothing inside. The last of the Stage's style ids.
 pub const OUTLINE_STYLE: StyleId = StyleId(crate::scene::STAGE_STYLE_SLOTS - 1);
 const _: () = assert!(
     OUTLINE_STYLE.0 < crate::scene::STAGE_STYLE_SLOTS && OUTLINE_STYLE.0 > 1,
     "a style of the Stage's, past the proxies' and the arrows'"
 );
 
-/// The root slots of the live rectangles, one per workspace, past the placement rows and the
-/// capture root (`stage::capture`'s `ROW_CAPACITY`).
 pub const RECT_ROOT_BASE: u32 = ROW_CAPACITY + 1;
 
-/// [`OUTLINE_STYLE`]'s record: written when the Stage is made, in the default colour.
 pub fn outline_style() -> Style {
     outline_style_in(crate::shell::select::OUTLINE_COLOUR)
 }
 
-/// [`OUTLINE_STYLE`]'s record in `colour` (the theme's accent, `Stage::set_outline_colour`):
-/// only the colour differs from the record it replaces.
 pub fn outline_style_in(colour: u32) -> Style {
     Style {
         border: [1.0; 4],
@@ -43,11 +22,6 @@ pub fn outline_style_in(colour: u32) -> Style {
     }
 }
 
-/// The marks stream (`05al` §2, DS-49): one outline per selected row, through the row's root so it
-/// follows the row with nothing re-encoded, then the live rectangle's through `rect_root` (placed at
-/// its corner by [`mark_root`]). Each is a `Rect` of its box's size in [`OUTLINE_STYLE`], drawn in
-/// the ring form (`DrawCmd::rings`): one logical px inside the box, and nothing else. Hidden rows
-/// keep their outline, which their root hides with them. Prim k is outline k; the rectangle is last.
 pub fn encode_marks(pl: &Placements, src: &MarksSrc, rect_root: u32, out: &mut Vec<Prim>) {
     out.clear();
     out.reserve(src.outlines.len() + 1);
@@ -76,9 +50,6 @@ pub fn encode_marks(pl: &Placements, src: &MarksSrc, rect_root: u32, out: &mut V
     }
 }
 
-/// The root of a mark the Stage places at world point `(x, y)`: unit axes and scale, its origin
-/// split into cell and offset as a placement's is, so it stays exact far from the origin. Allowed
-/// in captures (it shows nothing of any content).
 pub fn mark_root(x: f64, y: f64) -> RootGpu {
     let (cx, fx) = crate::geom::split_cell(x);
     let (cy, fy) = crate::geom::split_cell(y);
@@ -93,7 +64,6 @@ pub fn mark_root(x: f64, y: f64) -> RootGpu {
     }
 }
 
-/// One flat quad per placement, in stacking order. Stream index = stacking rank.
 pub fn encode_proxies(pl: &Placements, z_list: &[Row], style: StyleId, out: &mut Vec<Prim>) {
     out.clear();
     out.reserve(z_list.len());
@@ -111,8 +81,6 @@ pub fn encode_proxies(pl: &Placements, z_list: &[Row], style: StyleId, out: &mut
     }
 }
 
-/// One `Edge` prim per relation: the half extents of both boxes and the two root slots. The
-/// vertex stage computes both ends (C5).
 pub fn encode_edges(pl: &Placements, edges: &[EdgeRec], out: &mut Vec<Prim>) {
     out.clear();
     out.reserve(edges.len());

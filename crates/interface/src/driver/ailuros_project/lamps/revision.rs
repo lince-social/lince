@@ -1,6 +1,3 @@
-//! Review timing on a new sheet, board or strip without mutating the running
-//! room. Re-read the inputs on acceptance. The room clock can advance during
-//! review, so the phase passed to a replacement is the phase at acceptance.
 use super::super::Castle;
 use super::{
     Behavior, Circuit, Comparison, Fork, Lamps, Level, SENSE, Shared, rounded_half, sheet::Source,

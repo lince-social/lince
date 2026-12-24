@@ -1,72 +1,19 @@
-//! Assembly interference by intervals (Workspace D10.7, stage 062): broad phase by a BVH of the
-//! parts' boxes, then the distance of their tessellations with each tessellation's deflection as
-//! an interval; the exact kernel is asked only for a pair whose interval straddles the clearance.
-//!
-//! A [`Body`] is an exact part of stage 062 standing upright in the assembly (translated, not
-//! turned): its section is a convex polygon — a rectangle, or a chamfered octagon — grown by a
-//! round of its fillet radius, extruded over its height. Its tessellation puts `segments` chords
-//! on each quarter of a round, all inside the exact section, so the tessellated distance is at
-//! least the exact one and at most the exact one plus both deflections:
-//! `exact ∈ [mesh − δa − δb, mesh]` (in the section's plane; a vertical gap adds in quadrature).
-//!
-//! [`check`] sorts every pair: not a broad-phase candidate (its boxes, each grown by half the
-//! clearance, do not meet: clear), clear by its interval, closer than the clearance by its
-//! interval, or decided by the kernel ([`exact_distance`]), which it counts.
-//!
-//! ## Placed bodies, signed gaps and the bound (Ailuros 05)
-//!
-//! [`Placed`] carries one body into the assembly: its exact section as a convex polygon, the round
-//! grown around it, its height interval, the slot path of the occurrence it stands for and the
-//! error bound accumulated so far. Millimetres throughout (the stage-062 fixture
-//! [`two_hundred`] and [`check`] keep their own metres).
-//!
-//! **The gap is signed.** [`clearance`] returns a negative [`Clearance::gap_mm`] for an
-//! interference and a positive one for a fit, with a [`Witness`] keyed to each of the two
-//! occurrences so the Inspector can frame both ends.
-//!
-//! **The bound is carried, never reset.** A [`Transform`] is a turn about the assembly's z axis
-//! and a translation:
-//!
-//! - a translation adds nothing: it is exact in the body's own units;
-//! - a turn adds `reach_mm · `[`TURN_SLOP`], with `reach_mm` the farthest section vertex from the
-//!   assembly origin — the lever the turn's own representation error acts on;
-//! - bounds accumulate along a path, so a body carried through *n* turns keeps every one of them;
-//! - a pair's bound is the sum of both placements' bounds, plus any dimensional limits the caller
-//!   adds with [`Clearance::with_limits`].
-//!
-//! A strictly positive lower bound establishes clearance, a negative upper bound establishes
-//! interference, and an interval spanning zero requires refinement or a fit decision
-//! ([`Clearance::clear`], [`Clearance::interfering`], [`Clearance::needs_refinement`]).
-//!
-//! **Insertion is checked apart from the static fit.** [`along_path`] reports the *first*
-//! collision along a removal or insertion path and the minimum clearance over it. Between two
-//! supplied poses a straight translation is solved, not sampled: the entry and exit parameters
-//! come from the moving projection intervals on every candidate axis, so previewing only the
-//! endpoints still finds a contact in between. A placement that tilts the extrusion axis is not
-//! representable ([`Transform::from_matrix`] refuses it) rather than approximated.
-
 pub mod spatial;
 
 use std::f64::consts::FRAC_PI_2;
 
 use crate::exact_finish::{Edge, Solid};
 
-/// A part standing in the assembly.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
-    /// The centre of its bottom face in the assembly.
     pub at: [f64; 3],
-    /// Half its length and width.
     pub half: [f64; 2],
     pub height: f64,
     pub edge: Edge,
-    /// The slot path of the occurrence this body stands for: the nesting from the assembly's
-    /// root. Empty for a bare fixture body; a result's witnesses are keyed by it.
     pub occurrence: Vec<lince_scene::ids::SlotId>,
 }
 
 impl Body {
-    /// `solid` standing with its bottom face's centre at `at`.
     pub fn of(solid: &Solid, at: [f64; 3]) -> Body {
         Body {
             at: [at[0] + solid.swept / 2.0, at[1], at[2]],
@@ -77,8 +24,6 @@ impl Body {
         }
     }
 
-    /// A sharp-edged box of `size` centred in x and y on `centre`, standing on `centre[2]`, as the
-    /// occurrence `occurrence`.
     pub fn box_mm(
         occurrence: Vec<lince_scene::ids::SlotId>,
         centre: [f64; 3],
@@ -100,7 +45,6 @@ impl Body {
         }
     }
 
-    /// The exact section as a convex polygon and the round grown around it.
     fn core(&self) -> (Vec<[f64; 2]>, f64) {
         let [cx, cy] = [self.at[0], self.at[1]];
         let [hx, hy] = self.half;
@@ -123,7 +67,6 @@ impl Body {
         }
     }
 
-    /// The tessellated section (inside the exact one) and its deflection.
     pub fn tessellation(&self, segments: usize) -> (Vec<[f64; 2]>, f64) {
         let r = self.radius();
         if r == 0.0 {
@@ -147,7 +90,6 @@ impl Body {
         (out, deflection)
     }
 
-    /// Its box, grown by `margin` on every side.
     fn bounds(&self, margin: f64) -> ([f64; 3], [f64; 3]) {
         (
             [
@@ -163,7 +105,6 @@ impl Body {
         )
     }
 
-    /// The vertical gap between two bodies (zero when their heights overlap).
     fn vertical_gap(&self, other: &Body) -> f64 {
         let (a0, a1) = (self.at[2], self.at[2] + self.height);
         let (b0, b1) = (other.at[2], other.at[2] + other.height);
@@ -180,7 +121,6 @@ fn rect(cx: f64, cy: f64, hx: f64, hy: f64) -> Vec<[f64; 2]> {
     ]
 }
 
-/// The point of the segment `a`–`b` closest to `p`.
 fn closest_on_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let len2 = dx * dx + dy * dy;
@@ -203,7 +143,6 @@ fn edges(p: &[[f64; 2]]) -> impl Iterator<Item = ([f64; 2], [f64; 2])> + '_ {
         .map(|(a, b)| (*a, *b))
 }
 
-/// Whether two convex polygons meet (no separating axis among their edges' normals).
 fn overlap(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
     for (p, q) in edges(a).chain(edges(b)) {
         let normal = [q[1] - p[1], p[0] - q[0]];
@@ -225,7 +164,6 @@ fn overlap(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
     true
 }
 
-/// The distance between two convex polygons: zero when they meet.
 pub fn polygon_distance(a: &[[f64; 2]], b: &[[f64; 2]]) -> f64 {
     if overlap(a, b) {
         return 0.0;
@@ -238,14 +176,12 @@ pub fn polygon_distance(a: &[[f64; 2]], b: &[[f64; 2]]) -> f64 {
     one(a, b).min(one(b, a))
 }
 
-/// The kernel's answer: the exact distance between two bodies.
 pub fn exact_distance(a: &Body, b: &Body) -> f64 {
     let ((pa, ra), (pb, rb)) = (a.core(), b.core());
     let flat = (polygon_distance(&pa, &pb) - ra - rb).max(0.0);
     flat.hypot(a.vertical_gap(b))
 }
 
-/// What the tessellations say of a pair: the interval the exact distance lies in.
 pub fn interval(a: &Body, b: &Body, segments: usize) -> (f64, f64) {
     let ((ta, da), (tb, db)) = (a.tessellation(segments), b.tessellation(segments));
     let mesh = polygon_distance(&ta, &tb);
@@ -253,7 +189,6 @@ pub fn interval(a: &Body, b: &Body, segments: usize) -> (f64, f64) {
     ((mesh - da - db).max(0.0).hypot(dz), mesh.hypot(dz))
 }
 
-/// A box hierarchy over the bodies' grown boxes: nodes in one array, leaves of one body.
 struct Tree {
     nodes: Vec<Node>,
 }
@@ -261,7 +196,6 @@ struct Tree {
 struct Node {
     lo: [f64; 3],
     hi: [f64; 3],
-    /// A leaf's body, or an inner node's two children.
     kind: Kind,
 }
 
@@ -284,7 +218,6 @@ impl Tree {
         tree
     }
 
-    /// Adds the node over `items` (split at the median of the longest axis) and returns it.
     fn split(&mut self, boxes: &[([f64; 3], [f64; 3])], items: &mut [usize]) -> usize {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
@@ -320,7 +253,6 @@ impl Tree {
         at
     }
 
-    /// Every body whose box meets `query`.
     fn query(&self, query: &([f64; 3], [f64; 3]), out: &mut Vec<usize>) {
         let mut stack = if self.nodes.is_empty() {
             vec![]
@@ -345,44 +277,31 @@ impl Tree {
     }
 }
 
-/// How a pair was decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
-    /// Its interval lies above the clearance.
     Clear,
-    /// Its interval lies below the clearance: closer than allowed, without the kernel.
     Close,
-    /// The kernel was asked: its exact distance is at least the clearance.
     KernelClear,
-    /// The kernel was asked: its exact distance is under the clearance.
     KernelClose,
 }
 
-/// One candidate pair as [`check`] decided it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pair {
     pub a: usize,
     pub b: usize,
     pub verdict: Verdict,
-    /// The interval the tessellations give.
     pub interval: (f64, f64),
-    /// The kernel's distance, when it was asked.
     pub exact: Option<f64>,
 }
 
-/// What [`check`] found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
-    /// Pairs whose grown boxes meet: the broad phase's candidates.
     pub candidates: usize,
-    /// Every candidate pair as decided.
     pub pairs: Vec<Pair>,
-    /// How many times the kernel was asked.
     pub kernel_calls: usize,
 }
 
 impl Report {
-    /// The pairs closer than the clearance.
     pub fn close(&self) -> usize {
         self.pairs
             .iter()
@@ -391,8 +310,6 @@ impl Report {
     }
 }
 
-/// Checks every pair of `bodies` against the clearance `clearance`, tessellating rounds with
-/// `segments` chords a quarter.
 pub fn check(bodies: &[Body], clearance: f64, segments: usize) -> Report {
     let grown: Vec<_> = bodies.iter().map(|b| b.bounds(clearance / 2.0)).collect();
     let tree = Tree::build(&grown);
@@ -438,13 +355,9 @@ pub fn check(bodies: &[Body], clearance: f64, segments: usize) -> Report {
     report
 }
 
-/// The clearance of the 200-part assembly, metres.
 pub const CLEARANCE: f64 = 0.02;
-/// The chords on each quarter round of its coarse tessellation.
 pub const COARSE: usize = 1;
 
-/// The 200-part assembly: 300 × 200 × 100 mm parts with 20 mm rounds in 20 columns and 10 rows;
-/// the first three columns and the first two rows touch, every other gap is 5 cm.
 pub fn two_hundred() -> Vec<Body> {
     let (length, width, height, round) = (0.3, 0.2, 0.1, 0.02);
     let gap = |i: usize, touching: usize| if i < touching { 0.0 } else { 0.05 };
@@ -471,15 +384,10 @@ pub fn two_hundred() -> Vec<Body> {
 }
 
 
-/// A turn's own representation error, as a fraction of the lever it acts on: the sine and cosine
-/// of an angle are each correct to half an ulp, and a rotated coordinate is a sum of two of their
-/// products, so eight ulps bound one turn.
 pub const TURN_SLOP: f64 = 8.0 * f64::EPSILON;
 
-/// The most parameters one straight segment is refined at, besides its two endpoints.
 const MAX_EVENTS: usize = 64;
 
-/// A rigid placement in the assembly: a turn about its z axis and a translation, millimetres.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Transform {
     pub yaw_rad: f64,
@@ -487,7 +395,6 @@ pub struct Transform {
 }
 
 impl Transform {
-    /// No turn and no motion.
     pub const IDENTITY: Transform = Transform {
         yaw_rad: 0.0,
         offset_mm: [0.0; 3],
@@ -507,9 +414,6 @@ impl Transform {
         }
     }
 
-    /// A placement from a rotation matrix (rows) and a translation. `None` when the matrix tilts
-    /// the extrusion axis or is not the turn it claims: an upright prism is what this module
-    /// carries exactly, and anything else is reported unsupported rather than approximated.
     pub fn from_matrix(rotation: [[f64; 3]; 3], offset_mm: [f64; 3]) -> Option<Transform> {
         if rotation.iter().flatten().any(|v| !v.is_finite()) {
             return None;
@@ -533,31 +437,22 @@ impl Transform {
     }
 }
 
-/// One body carried into the assembly: its exact section as a convex polygon, the round grown
-/// around that polygon, its height interval, the occurrence it stands for and the error bound
-/// accumulated so far. Millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
     pub occurrence: Vec<lince_scene::ids::SlotId>,
     pub section_mm: Vec<[f64; 2]>,
     pub round_mm: f64,
     pub z_mm: [f64; 2],
-    /// The approximation carried this far. Exact placements start at zero; a tessellated one
-    /// starts at its deflection; every turn adds to it and nothing resets it.
     pub bound_mm: f64,
-    /// The farthest section point from the assembly origin: the lever the next turn's error acts
-    /// on.
     pub reach_mm: f64,
 }
 
 impl Placed {
-    /// `body` exactly: its core section and round, with no approximation.
     pub fn of(body: &Body) -> Placed {
         let (section, round) = body.core();
         Placed::new(body.occurrence.clone(), section, round, body, 0.0)
     }
 
-    /// `body` as the display tessellates it, whose deflection is the bound it starts with.
     pub fn tessellated(body: &Body, segments: usize) -> Placed {
         let (section, deflection) = body.tessellation(segments);
         Placed::new(body.occurrence.clone(), section, 0.0, body, deflection)
@@ -581,8 +476,6 @@ impl Placed {
         }
     }
 
-    /// This placement carried through `t`. A translation adds nothing to the bound; a turn adds
-    /// `reach_mm · TURN_SLOP`.
     pub fn moved(&self, t: &Transform) -> Placed {
         let bound_mm = if t.turns() {
             self.bound_mm + self.reach_mm * TURN_SLOP
@@ -620,71 +513,50 @@ fn reach(section: &[[f64; 2]], round: f64) -> f64 {
         + round
 }
 
-/// Where a result touches one of the two occurrences, so the Inspector can frame both ends.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Witness {
-    /// The slot path of the occurrence, from the assembly's root.
     pub occurrence: Vec<lince_scene::ids::SlotId>,
     pub point_mm: [f64; 3],
-    /// Which element of that occurrence the point lies on, when it is named.
     pub feature: Option<String>,
 }
 
-/// One pair's clearance. A **negative** gap is an interference: the sign is the result.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clearance {
     pub gap_mm: f64,
-    /// The one-sided error bound on `gap_mm`: both placements' bounds and any dimensional limits.
     pub bound_mm: f64,
     pub witness: [Witness; 2],
 }
 
 impl Clearance {
-    /// The interval the true gap lies in.
     pub fn interval_mm(&self) -> (f64, f64) {
         (self.gap_mm - self.bound_mm, self.gap_mm + self.bound_mm)
     }
 
-    /// A strictly positive lower bound establishes clearance.
     pub fn clear(&self) -> bool {
         self.interval_mm().0 > 0.0
     }
 
-    /// A negative upper bound establishes interference.
     pub fn interfering(&self) -> bool {
         self.interval_mm().1 < 0.0
     }
 
-    /// An interval spanning zero requires refinement or a fit decision.
     pub fn needs_refinement(&self) -> bool {
         !self.clear() && !self.interfering()
     }
 
-    /// The same result with the combined dimensional limits of the two parts added to its bound.
-    /// The nominal gap never moves: only what is established by it changes.
     pub fn with_limits(mut self, limits_mm: f64) -> Clearance {
         self.bound_mm += limits_mm.abs();
         self
     }
 }
 
-/// What [`along_path`] found. The static fit and the insertion path are separate results: this
-/// one answers only the path.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PathResult {
-    /// The first pose (or the segment leaving it) whose gap is at most the tolerance.
     pub first_collision: Option<(usize, Clearance)>,
-    /// The least clearance over the whole path.
     pub minimum: Clearance,
-    /// How far the moving body had travelled at the first collision, millimetres.
     pub travel_mm: Option<f64>,
 }
 
-/// The signed clearance of two placed bodies, with a witness keyed to each occurrence.
-///
-/// Exact for sharp sections. Where a round is interfering the depth is taken on the section's own
-/// edge normals, which is the true depth for a polygon and at most one chord optimistic inside an
-/// arc; the difference is bounded by each placement's `bound_mm` once it is tessellated.
 pub fn clearance(a: &Placed, b: &Placed) -> Clearance {
     let bound_mm = a.bound_mm + b.bound_mm;
     let vertical = (b.z_mm[0] - a.z_mm[1]).max(a.z_mm[0] - b.z_mm[1]);
@@ -748,8 +620,6 @@ pub fn clearance(a: &Placed, b: &Placed) -> Clearance {
     }
 }
 
-/// The least distance between two disjoint convex polygons and the pair of points realising it,
-/// the first on `a`.
 pub fn polygon_closest(a: &[[f64; 2]], b: &[[f64; 2]]) -> (f64, [f64; 2], [f64; 2]) {
     let mut best = (f64::INFINITY, [0.0; 2], [0.0; 2]);
     for p in a {
@@ -800,8 +670,6 @@ fn support(section: &[[f64; 2]], n: [f64; 2]) -> [f64; 2] {
         .unwrap_or([0.0; 2])
 }
 
-/// The depth by which two overlapping sections interfere and a witness point on each, along the
-/// shallowest edge normal of either.
 fn penetration(a: &Placed, b: &Placed) -> (f64, [f64; 2], [f64; 2]) {
     let mut best = (f64::INFINITY, [0.0; 2], [0.0; 2]);
     for (p, q) in edges(&a.section_mm).chain(edges(&b.section_mm)) {
@@ -835,8 +703,6 @@ fn penetration(a: &Placed, b: &Placed) -> (f64, [f64; 2], [f64; 2]) {
     }
 }
 
-/// Narrows `[lo, hi]` to the parameters where one axis' intervals still overlap. `false` when the
-/// axis separates the two for every parameter.
 fn clip(lo: &mut f64, hi: &mut f64, speed: f64, lower: f64, upper: f64) -> bool {
     if speed == 0.0 {
         return lower <= 0.0 && 0.0 <= upper;
@@ -850,8 +716,6 @@ fn clip(lo: &mut f64, hi: &mut f64, speed: f64, lower: f64, upper: f64) -> bool 
     *lo <= *hi
 }
 
-/// One axis of the pair: its unit direction in the section's plane (or the vertical axis), the
-/// two grown intervals and the relative speed along it.
 fn axes(a: &Placed, b: &Placed, delta: [f64; 3], pad: f64) -> Vec<(f64, f64, f64)> {
     let mut out = Vec::new();
     for (p, q) in edges(&a.section_mm).chain(edges(&b.section_mm)) {
@@ -878,9 +742,6 @@ fn axes(a: &Placed, b: &Placed, delta: [f64; 3], pad: f64) -> Vec<(f64, f64, f64
     out
 }
 
-/// The parameters of a straight translation `delta` over which the two bodies are within
-/// `tolerance_mm`, exactly for sharp sections. The tolerance is applied on each axis, so a
-/// diagonal approach is reported at most `tolerance_mm · (√3 − 1)` early, never late.
 fn sweep(a: &Placed, b: &Placed, delta: [f64; 3], tolerance_mm: f64) -> Option<(f64, f64)> {
     let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
     for (speed, lower, upper) in axes(a, b, delta, tolerance_mm) {
@@ -891,9 +752,6 @@ fn sweep(a: &Placed, b: &Placed, delta: [f64; 3], tolerance_mm: f64) -> Option<(
     Some((lo, hi))
 }
 
-/// The parameters a straight segment is refined at: every parameter where one axis' projections
-/// start or stop overlapping, and the midpoints between them. For a translation of convex
-/// sections these are the only places the limiting pair of features can change.
 fn events(a: &Placed, b: &Placed, delta: [f64; 3]) -> Vec<f64> {
     let mut out = vec![0.0, 1.0];
     for (speed, lower, upper) in axes(a, b, delta, 0.0) {
@@ -920,18 +778,6 @@ fn events(a: &Placed, b: &Placed, delta: [f64; 3]) -> Vec<f64> {
     with_mid
 }
 
-/// Inspects an insertion or removal path: the **first** collision along it and the least
-/// clearance over it, checked apart from the static fit.
-///
-/// `path` holds the moving body's successive placements; `b` stands still. Between two poses of
-/// the same turn the straight translation is solved, not sampled, so previewing only the endpoints
-/// still finds a contact in between. A segment that also turns is checked at its endpoints, and
-/// the bound is carried through the motion between them: no point of the body moves farther from
-/// either endpoint than the segment's lever, its travel plus its reach times its turn, so the gap
-/// in between is at least `(g₀ + g₁ − lever) / 2` where that is below both endpoint gaps. The
-/// minimum's bound is widened until its interval reaches the lowest gap any segment admits, so a
-/// turning segment that might touch in between reads as needing refinement, never as clear. An
-/// empty path is the body at rest.
 pub fn along_path(a: &Body, b: &Body, path: &[Transform], tolerance_mm: f64) -> PathResult {
     let rest = Placed::of(a);
     let other = Placed::of(b);
@@ -1053,8 +899,6 @@ mod tests {
         assert!((diagonal - (2.0 * R * std::f64::consts::SQRT_2 - 2.0 * R)).abs() < 1e-12);
     }
 
-    /// Completion check 2: in an assembly of 200 parts only the pairs whose interval straddles
-    /// the clearance reach the kernel, counted against every pair checked by brute force.
     #[test]
     fn only_straddling_pairs_reach_the_kernel() {
         let bodies = assembly();

@@ -1,6 +1,3 @@
-//! A named variant is an ordinary project edit. Changing the name offers
-//! another design without overwriting the first. A job runs only a saved
-//! configuration, with the result inspector tied to that exact configuration.
 use super::super::{Castle, Shared, apply_edit, caption, group};
 use super::{
     Field, Key,
@@ -83,8 +80,6 @@ pub(crate) fn panel<const N: usize, T: Study<N>>(
     panel_with_selection(w, body, view, study, help, fields, query, |_, _, q| Ok(q))
 }
 
-/// A query with several matches can be refined further in the same panel.
-/// Resolve that choice against the current result before inspecting it.
 pub(crate) fn panel_with_selection<const N: usize, T: Study<N>>(
     w: &mut World,
     body: NodeIdx,

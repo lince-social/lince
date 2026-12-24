@@ -105,8 +105,6 @@ fn identity(value: &impl Serialize) -> Result<Digest, String> {
     nucleus::json::sha256(value).map_err(error)
 }
 
-/// One admission lock bounds simultaneous cold decodes. Only the compact
-/// projections survive the request. A cursor never contains raw scene data.
 #[derive(Default)]
 pub(super) struct Pages {
     entries: std::collections::VecDeque<((Digest, Digest, Digest), project::SiteIndex)>,

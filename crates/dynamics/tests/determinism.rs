@@ -1,6 +1,3 @@
-//! The same commands give the same motion (Y2): two worlds fed one script agree bit for bit at
-//! every tick, and a recorded log replays to the same state (`05g` §1, `04d` P9).
-
 use lince_dynamics::{
     AreaRules, AreaSpec, BodySpec, Decimal, Force, ForceKind, ForceLaw, GraphLayout, Outbox, Pose,
     QuantityOp, RecordSet, Rule, Vel, World, WorldCmd, WorldLog, WorldSettings, replay,
@@ -14,8 +11,6 @@ fn lcg(seed: &mut u64) -> f64 {
     ((*seed >> 11) as f64) / ((1u64 << 53) as f64)
 }
 
-/// The commands of tick `t` of a busy scene: a relation view of 60 cards with links, an
-/// attracting Area with rules, a drag through the cluster, an Area moved, a card opened.
 fn script(t: u64) -> Vec<WorldCmd> {
     let mut v = Vec::new();
     match t {

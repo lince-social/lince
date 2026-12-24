@@ -1,10 +1,3 @@
-//! The world model as data (C9.1, `02e` §11.1): objects, materials as table rows, lights.
-//!
-//! The Stage owns the GPU copies. This module owns the CPU side of the two mutable tables
-//! (objects and materials — "one copy, changed only by staged copies at the head of a frame",
-//! C2.3) with their dirty ranges, the culling columns of every object, and the per-view light
-//! block. A change bumps [`Serials`], from which the Stage derives `WorldLayer.stale`.
-
 use crate::camera::Camera;
 use crate::coords::{self, split3};
 use crate::gpu::{
@@ -16,20 +9,15 @@ use crate::mesh::MeshId;
 use bytemuck::Pod;
 use std::ops::Range;
 
-/// At most this many disjoint dirty ranges are kept per table (C2.3).
 pub const MAX_DIRTY: usize = 8;
-/// Dirty ranges closer than this many slots are merged (C2.3).
 pub const MERGE_GAP: u32 = 64;
 
-/// Disjoint, sorted slot ranges written since the last flush.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DirtyRanges {
     ranges: Vec<Range<u32>>,
 }
 
 impl DirtyRanges {
-    /// Marks `slot` dirty, merging ranges closer than [`MERGE_GAP`] and, past [`MAX_DIRTY`]
-    /// ranges, the two closest.
     pub fn add(&mut self, slot: u32) {
         self.add_range(slot..slot + 1);
     }
@@ -69,7 +57,6 @@ impl DirtyRanges {
     }
 }
 
-/// The CPU copy of a mutable GPU table: rows and what changed since the Stage last flushed it.
 #[derive(Clone, Debug, Default)]
 pub struct Table<T: Pod> {
     rows: Vec<T>,
@@ -100,7 +87,6 @@ impl<T: Pod> Table<T> {
         self.rows.get(slot as usize)
     }
 
-    /// Writes a row, growing the table with zeroed rows if needed.
     pub fn set(&mut self, slot: u32, value: T) {
         let i = slot as usize;
         if i >= self.rows.len() {
@@ -110,7 +96,6 @@ impl<T: Pod> Table<T> {
         self.dirty.add(slot);
     }
 
-    /// The ranges to copy and their bytes, then forgets them: the Stage's flush (C2.3 step 10).
     pub fn take_dirty(&mut self) -> Vec<(Range<u32>, &[u8])> {
         let ranges = std::mem::take(&mut self.dirty);
         ranges
@@ -131,7 +116,6 @@ impl<T: Pod> Table<T> {
         &self.dirty
     }
 
-    /// Writes rows from `start` on, growing the table with zeroed rows if needed: one dirty range.
     pub fn set_range(&mut self, start: u32, values: &[T]) {
         if values.is_empty() {
             return;
@@ -145,8 +129,6 @@ impl<T: Pod> Table<T> {
         self.dirty.add_range(start..end as u32);
     }
 
-    /// Copies the rows of `src` to start at `dst` (the ranges may overlap), growing the table if
-    /// needed: one dirty range at the destination.
     pub fn copy_rows(&mut self, src: Range<u32>, dst: u32) {
         let s = (src.start as usize).min(self.rows.len());
         let e = (src.end as usize).min(self.rows.len()).max(s);
@@ -162,9 +144,6 @@ impl<T: Pod> Table<T> {
         self.dirty.add_range(dst..(d + n) as u32);
     }
 
-    /// Like [`Table::take_dirty`], but at most `max_bytes` of rows (and at least one row): the
-    /// rest stays dirty for a later flush. A large population's rows reach the GPU over several
-    /// frames instead of filling the staging ring at once (Workspace stage 019).
     pub fn take_dirty_budget(&mut self, max_bytes: usize) -> Vec<(Range<u32>, &[u8])> {
         let row = size_of::<T>().max(1);
         let mut left = (max_bytes / row).clamp(1, u32::MAX as usize) as u32;
@@ -197,24 +176,19 @@ impl<T: Pod> Table<T> {
 }
 
 impl DirtyRanges {
-    /// Rows the ranges cover.
     pub fn rows(&self) -> u64 {
         self.ranges.iter().map(|r| (r.end - r.start) as u64).sum()
     }
 }
 
-/// A procedural pattern of a material.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pattern {
     None,
     Grain,
-    /// Grout width as a fraction of a tile.
     Tiles {
         grout: f32,
     },
     Brushed,
-    /// The canvas grid (`05t` §12): spacing in units (8–128), line thickness in pixels (0.5–4),
-    /// arm reach 0–1 ("Pattern" 0–100).
     Ground {
         spacing: f32,
         thickness_px: f32,
@@ -222,20 +196,16 @@ pub enum Pattern {
     },
 }
 
-/// A material as authored (`02e` §11.1; the product's fields, `nucleus::canvas::appearance`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub lit: bool,
-    /// sRGB colour and alpha, 0–1, as the user picks it.
     pub colour: [f32; 4],
     pub roughness: f32,
     pub metallic: f32,
-    /// Emissive strength, 0–32, times the base colour (the product's single number).
     pub emissive: f32,
     pub cast: bool,
     pub receive: bool,
     pub pattern: Pattern,
-    /// sRGB colour of the pattern's marks.
     pub pattern_colour: [f32; 4],
     pub texture: Option<u32>,
     pub repeat: [f32; 2],
@@ -243,7 +213,6 @@ pub struct Material {
 }
 
 impl Default for Material {
-    /// The product's default material.
     fn default() -> Material {
         Material {
             lit: false,
@@ -263,7 +232,6 @@ impl Default for Material {
 }
 
 impl Material {
-    /// A lit material of the given sRGB colour.
     pub fn lit(colour: [f32; 3], roughness: f32) -> Material {
         Material {
             lit: true,
@@ -273,8 +241,6 @@ impl Material {
         }
     }
 
-    /// The ground: the canvas background with its grid (`05t` §12 defaults: background 18, 18, 20;
-    /// pattern 44, 44, 49; spacing 32; thickness 1 px; pattern 100).
     pub fn ground() -> Material {
         Material {
             lit: false,
@@ -290,7 +256,6 @@ impl Material {
         }
     }
 
-    /// The table row.
     pub fn gpu(&self) -> MaterialGpu {
         let lin = |c: f32| crate::math::srgb_to_linear(c.clamp(0.0, 1.0));
         let base = [
@@ -350,31 +315,21 @@ impl Material {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LightKind {
-    /// Light from far away along `dir`, intensity in lux.
     Directional,
-    /// Light from `pos`, intensity in lumens, reach `range`. A shadowed point light casts its shadow
-    /// into a downward cone of [`POINT_SHADOW_CONE`] (DECISIONS.md W-13).
     Point,
-    /// A point light limited to a cone: inner and outer half-angles in radians.
     Spot { inner: f32, outer: f32 },
 }
 
-/// Half-angle of the downward cone in which a shadowed point light casts shadows.
 pub const POINT_SHADOW_CONE: f32 = 1.2;
 
-/// A light (`02e` §11.1; the product's fields: position, colour, intensity, range, shadow quality).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Light {
     pub kind: LightKind,
     pub pos: DVec3,
-    /// The direction it shines (directional, spot).
     pub dir: Vec3,
-    /// sRGB colour, 0–1.
     pub colour: [f32; 3],
     pub intensity: f32,
-    /// Units (1–100,000).
     pub range: f32,
-    /// Shadow map size in pixels (256, 512 or 1024), or none.
     pub shadow: Option<u32>,
     pub enabled: bool,
 }
@@ -406,7 +361,6 @@ impl Light {
         }
     }
 
-    /// Estimated illuminance at a point, for choosing each object's strongest lights.
     pub fn strength_at(&self, p: DVec3, radius: f32) -> f32 {
         if !self.enabled {
             return 0.0;
@@ -426,10 +380,6 @@ impl Light {
     }
 }
 
-/// How light units become pixel values: pixel = radiance × `scale`, `scale = 1 / (1.2 · 2^EV₁₀₀)`
-/// as a camera's exposure value would set it. The default, EV₁₀₀ = 6 (indoors), shows a white wall
-/// 2 m from the product's default point light (8,000 lm) at two thirds of full white
-/// (DECISIONS.md W-14).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exposure {
     pub scale: f32,
@@ -449,7 +399,6 @@ impl Default for Exposure {
     }
 }
 
-/// Position, rotation and per-axis scale of an object.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
     pub pos: DVec3,
@@ -471,17 +420,14 @@ impl Pose {
         }
     }
 
-    /// Local → world for a point, in double precision.
     pub fn apply(&self, p: Vec3) -> DVec3 {
         self.pos + self.rot.rotate_d(p.mul_elem(self.scale).as_dvec3())
     }
 
-    /// Local → world for a direction (not normalised).
     pub fn apply_vector(&self, v: Vec3) -> Vec3 {
         self.rot.rotate(v.mul_elem(self.scale))
     }
 
-    /// The object row's 3 × 4 affine (rows) and cell.
     pub fn model(&self) -> ([f32; 12], [i32; 3]) {
         let (cell, off) = split3(self.pos);
         let [c0, c1, c2] = self.rot.to_basis();
@@ -495,64 +441,44 @@ impl Pose {
     }
 }
 
-/// What an object is (C9.1: one opaque pipeline draws all of these).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObjectKind {
-    /// The body of an item: a box behind its face (DECISIONS.md W-20).
     Slab,
-    /// A member of a Room drawn as a box: floor, wall, desk, computer.
     RoomProxy,
-    /// One mesh of an imported model.
     Model,
-    /// A terrain tile; its levels follow `crate::terrain` and are stitched to its neighbours.
     Terrain { key: (i32, i32) },
-    /// A mesh produced by an effect's deform job (F5).
     ShaderMesh,
-    /// The frame of a splat cloud, read by the splat pass only.
     Splats,
 }
 
-/// An object as the world model holds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Object {
     pub kind: ObjectKind,
     pub pose: Pose,
     pub mesh: MeshId,
     pub material: u16,
-    /// sRGB8 RGBA tint, `0xFFFF_FFFF` none.
     pub tint: u32,
-    /// Extra [`crate::gpu::object_flags`].
     pub flags: u32,
     pub hidden: bool,
 }
 
-/// An object's slot: its row in the object table, its `first_instance` in draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ObjectId(pub u32);
 
-/// Version counters from which the Stage derives `WorldLayer.stale` (C9.2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Serials {
-    /// Any object, material or light changed: OPAQUE.
     pub world: u64,
-    /// A shadow caster moved, appeared or vanished: every SHADOW(i).
     pub casters: u64,
-    /// Light `i` changed: SHADOW(i).
     pub lights: [u64; gpu::MAX_LIGHTS],
 }
 
-/// Bits of a world layer's staleness (C9.1 `WorldStale`).
 pub mod stale {
     pub const OPAQUE: u32 = 1;
     pub const OVER: u32 = 2;
-    /// `SHADOW(i)` is `SHADOW_0 << i` for shadow-map layer i.
     pub const SHADOW_0: u32 = 4;
 }
 
 impl Serials {
-    /// What a layer that last showed `seen` must redraw now (C9.2): any change → OPAQUE; a caster
-    /// change → every shadow map; light i's change → its map. `shadow_lights[layer]` names the light
-    /// in each shadow-map layer.
     pub fn stale_since(
         &self,
         seen: &Serials,
@@ -573,28 +499,19 @@ impl Serials {
     }
 }
 
-/// Per-object culling data, one column per field: the hot loop of [`crate::cull`] reads these.
 #[derive(Clone, Debug, Default)]
 pub struct Columns {
     pub cx: Vec<f64>,
     pub cy: Vec<f64>,
     pub cz: Vec<f64>,
     pub radius: Vec<f32>,
-    /// The centre relative to [`Columns::origin`] in single precision, and the radius grown by
-    /// that rounding: what the culling scan reads, so its loop is single precision throughout
-    /// (DECISIONS.md W-26).
     pub fx: Vec<f32>,
     pub fy: Vec<f32>,
     pub fz: Vec<f32>,
     pub fr: Vec<f32>,
-    /// Fixed at the world's first object.
     pub origin: Option<DVec3>,
-    /// Mesh of each slot; `MeshId::NONE` for a free slot.
     pub mesh: Vec<MeshId>,
-    /// Bit 0 visible-capable (live, not hidden, not a splat frame); bit 1 casts shadows; bit 2 a
-    /// terrain tile.
     pub bits: Vec<u8>,
-    /// Largest scale factor of the pose, for detail errors.
     pub scale: Vec<f32>,
 }
 
@@ -602,7 +519,6 @@ pub const BIT_DRAWN: u8 = 1;
 pub const BIT_CASTS: u8 = 2;
 pub const BIT_TERRAIN: u8 = 4;
 
-/// The world of one workspace.
 #[derive(Clone, Debug)]
 pub struct World {
     pub objects: Table<ObjectGpu>,
@@ -614,14 +530,9 @@ pub struct World {
     material_desc: Vec<Material>,
     lights: [Option<Light>; gpu::MAX_LIGHTS],
     pub serials: Serials,
-    /// Ambient light as the share of a surface's base colour it shows unlit, linear RGB (the
-    /// Room's ambient colour × intensity). Not scaled by the exposure.
     pub ambient: [f32; 3],
     pub exposure: Exposure,
-    /// Material slot of the ground.
     pub ground_material: u16,
-    /// Populations drawn from instance tables (Workspace stage 019): their rows sit in `objects`
-    /// above every object slot, and they have no record, column or slot here.
     pub(crate) instance_tables: crate::instances::Instances,
 }
 
@@ -632,7 +543,6 @@ impl Default for World {
 }
 
 impl World {
-    /// An empty world whose material slot 0 is the ground.
     pub fn new() -> World {
         let mut w = World {
             objects: Table::new(),
@@ -670,9 +580,6 @@ impl World {
         }
     }
 
-    /// Material `slot` samples world texture `texture` (or none): its shading changes, not its
-    /// shadow (the casters' serial stays: an effect drawn into a material, the Stage's DW-31, swaps
-    /// its texture every image without redrawing the shadow maps).
     pub fn set_material_texture(&mut self, slot: u16, texture: Option<u32>) {
         if let Some(d) = self.material_desc.get_mut(slot as usize)
             && d.texture != texture
@@ -687,12 +594,10 @@ impl World {
         self.material_desc.get(slot as usize)
     }
 
-    /// Material slots in use (the ground's included).
     pub fn material_slots(&self) -> usize {
         self.material_desc.len()
     }
 
-    /// Puts a light in slot `i` (0–7), or clears it.
     pub fn set_light(&mut self, i: usize, light: Option<Light>) {
         if i < gpu::MAX_LIGHTS {
             self.lights[i] = light;
@@ -706,7 +611,6 @@ impl World {
         &self.lights
     }
 
-    /// The four strongest lights at a sphere, as an [`ObjectGpu::lights`] word.
     pub fn lights_word(&self, centre: DVec3, radius: f32) -> u32 {
         let mut ranked: Vec<(f32, u8)> = self
             .lights
@@ -764,7 +668,6 @@ impl World {
         self.records.get(id.0 as usize).and_then(|r| r.as_ref())
     }
 
-    /// Moves an object.
     pub fn set_pose(&mut self, id: ObjectId, pose: Pose, meshes: &crate::mesh::Meshes) {
         if let Some(Some(o)) = self.records.get_mut(id.0 as usize) {
             o.pose = pose;
@@ -777,7 +680,6 @@ impl World {
         }
     }
 
-    /// Changes anything about an object.
     pub fn update(&mut self, id: ObjectId, obj: Object, meshes: &crate::mesh::Meshes) {
         if let Some(r) = self.records.get_mut(id.0 as usize)
             && r.is_some()
@@ -790,8 +692,6 @@ impl World {
         }
     }
 
-    /// Removes an object at frame `serial`. Its slot is hidden at once and reused only after
-    /// [`World::frames_completed`] passes that frame (G5).
     pub fn remove(&mut self, id: ObjectId, serial: u64) {
         let i = id.0 as usize;
         if let Some(r) = self.records.get_mut(i)
@@ -812,8 +712,6 @@ impl World {
         }
     }
 
-    /// Frames up to `serial` have completed on the GPU: their freed slots (and the rows of removed
-    /// instance tables) become reusable.
     pub fn frames_completed(&mut self, serial: u64) {
         self.instance_tables.frames_completed(serial);
         let free = &mut self.free;
@@ -911,7 +809,6 @@ impl World {
         );
     }
 
-    /// The uniform of one spatial frame: camera, tier, lights relative to the camera, shadows.
     pub fn view_gpu(&self, view: &ViewParams) -> WorldViewGpu {
         let cam = &view.camera;
         let (cell, off) = cam.split();
@@ -994,23 +891,17 @@ impl World {
     }
 }
 
-/// What one spatial frame tells [`World::view_gpu`].
 #[derive(Clone, Debug)]
 pub struct ViewParams {
     pub camera: Camera,
-    /// Render-target sub-rectangle at scale `s`: x, y, w, h in pixels.
     pub viewport: [f32; 4],
     pub time: f32,
-    /// From the governor's tier (C9.3).
     pub lights_per_object: u32,
     pub shadow_taps: u32,
     pub shadows_on: bool,
     pub ground: bool,
-    /// Which light occupies each shadow-map layer.
     pub shadow_layers: [Option<usize>; gpu::MAX_SHADOWS],
-    /// Filled by [`crate::shadow::plan`].
     pub shadows: [ShadowGpu; gpu::MAX_SHADOWS],
-    /// From [`crate::terrain::Holes`].
     pub holes: [f32; 4],
 }
 

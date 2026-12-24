@@ -1,5 +1,3 @@
-//! A private, lease-bound Simulation worker. Only reviewed operations start a
-//! Cell. Discovery and review work before the first Cell or UI component exists.
 use super::{digest, error, name, now};
 use ::simulation::{proposal, worker::{self, Request, Response}};
 use engine::geist::Intent;

@@ -1,32 +1,3 @@
-//! Item controls' placement flags, the item action bar's events boundary, selecting from a component,
-//! and what Content follows of its subject's placement (parity round 3: the old Item controls'
-//! "World pin" and "Follow slope", the old item bar's Ungroup / Detach shown only for a grouped
-//! item and its events-boundary toggle, the old Areas tab's "Add square" selecting the new Area).
-//!
-//! - **The flag commands** (`command::WORLD_PIN_TOGGLE`, `FOLLOW_SLOPE_TOGGLE`,
-//!   `EVENT_BOUNDARY_TOGGLE`) flip a saved placement flag the Stage holds as the scene's word
-//!   (`PlacementFlags::WORLD_PINNED`, `FOLLOW_SLOPE`, `EVENT_BOUNDARY`): the first two on the first
-//!   selected element (with nothing selected, the one with the keyboard), as the old controls did
-//!   on their subject; the boundary on the selection with its groups made whole, as the old one did
-//!   on the group — set on all when none has it, else cleared on all. One saved action each.
-//!   Depth, position, orientation and the look in 3D are the scene's to read and change (an element
-//!   of a flat workspace holds none of them here): the Program's scene worker does those.
-//! - **`ShellRequest::Select`:** the selection becomes the elements named.
-//! - **The subject** (`ShellRequest::Subject`): the element Content follows. Its flags, whether it
-//!   or another selected element is grouped and whether every selected element is in its group
-//!   are told at once (`UiEvent::Subject`) and again when they change by any path — a command, a
-//!   key, an undo, a load — compared once at the end of a turn; one branch while there is none.
-//! - **The camera binding** (`command::CAMERA_BIND`, `CAMERA_UNBIND`: the old Item controls'
-//!   "Bind Area to camera" and "Detach Area binding"): a drawn Area with the saved flag
-//!   `PlacementFlags::CAMERA_BOUND` keeps the offset from the camera's centre it had when the flag
-//!   came (bound by the command, an undo or a load: it stays where it is then), in world units, as
-//!   the old binding's offset. Each frame, before a view is classified, the bound Areas of the
-//!   workspace it shows (the first output's canvas view of it) are moved to its centre plus their
-//!   offset, and their Areas follow in Dynamics, so their forces act on the canvas items in their
-//!   new reach; a camera at rest moves nothing. A bound Area the user holds takes its offset from
-//!   where the user puts it. Its moves with the camera are not saved: it comes back where it last
-//!   rested by the user's hand or was bound, and follows the view from there.
-
 use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
@@ -37,22 +8,18 @@ use lince_wire::screen::command;
 use lince_wire::{ItemId, UiEvent};
 use std::collections::HashMap;
 
-/// The drawn Areas bound to the camera: each row's offset from the camera's centre, world units.
 #[derive(Debug, Default)]
 pub(crate) struct CameraBound {
     pub(crate) rows: HashMap<Row, [f64; 2]>,
 }
 
-/// What the Stage keeps of the subject Content follows.
 #[derive(Debug, Default)]
 pub(crate) struct Subject {
     item: Option<ItemId>,
-    /// What was told last: flags, grouped, one group.
     told: Option<(ItemId, u32, bool, bool)>,
 }
 
 impl<H: Host> Stage<H> {
-    /// The first selected row, else the row with the keyboard: what a flag command acts on.
     fn first_chosen(&self) -> Option<Row> {
         self.seat
             .selection
@@ -66,7 +33,6 @@ impl<H: Host> Stage<H> {
             })
     }
 
-    /// The flag commands; whether `cmd` is one.
     pub(crate) fn placing_command(&mut self, cmd: u32) -> bool {
         let (flag, rows) = match cmd {
             command::CAMERA_BIND | command::CAMERA_UNBIND => {
@@ -132,7 +98,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// `ShellRequest::Select`: the selection becomes `items` (those with a placement).
     pub(crate) fn select_items(&mut self, items: &[ItemId]) {
         let rows: Vec<Row> = items.iter().filter_map(|&i| self.item_row(i)).collect();
         if !rows.is_empty() {
@@ -140,14 +105,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `ShellRequest::Subject`: Content follows `item` from now on (`None`: nothing), told at once.
     pub(crate) fn set_subject(&mut self, item: Option<ItemId>) {
         self.shell.subject.item = item;
         self.shell.subject.told = None;
         self.subject_due();
     }
 
-    /// The subject's facts told again when they changed. One branch while there is none.
     pub(crate) fn subject_due(&mut self) -> bool {
         let Some(item) = self.shell.subject.item else {
             return false;
@@ -175,12 +138,10 @@ impl<H: Host> Stage<H> {
         false
     }
 
-    /// Whether row `row` is a drawn Area (an element whose Areas include a drawn one).
     fn is_drawn_area(&self, row: Row) -> bool {
         matches!(self.shell.placements.content[row as usize], ContentRef::Native(item) if self.cards.drawn_area_of(item).is_some())
     }
 
-    /// The canvas view that shows `workspace`: the first output's that does.
     pub(crate) fn camera_view_of(&self, workspace: u8) -> Option<u32> {
         let views = &self.shell.views;
         self.outputs.iter().find_map(|out| {
@@ -192,8 +153,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// `command::CAMERA_BIND` / `CAMERA_UNBIND` on the first chosen element, a drawn Area: its
-    /// flag set or cleared and saved, one undo step.
     fn camera_bind_command(&mut self, cmd: u32) {
         let Some(row) = self.first_chosen().filter(|&r| {
             self.shell
@@ -229,8 +188,6 @@ impl<H: Host> Stage<H> {
         self.save_action(ops);
     }
 
-    /// The flag `PlacementFlags::CAMERA_BOUND` of row `row` came (`on`) or went: bound where it is
-    /// now, from the camera of the view that shows its workspace; or left where it is.
     pub(crate) fn camera_bound_changed(&mut self, row: Row, on: bool) {
         if !on {
             self.shell.camera_bound.rows.remove(&row);
@@ -247,9 +204,6 @@ impl<H: Host> Stage<H> {
             .insert(row, [p[0] - centre[0], p[1] - centre[1]]);
     }
 
-    /// Before view `view` is classified for a frame: the bound Areas of the workspace it shows
-    /// take their place from its camera, and their Areas follow in Dynamics. A camera at rest
-    /// moves nothing; with nothing bound, one branch.
     pub(crate) fn follow_camera(&mut self, view: u32) {
         if self.shell.camera_bound.rows.is_empty() {
             return;

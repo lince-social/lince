@@ -1,47 +1,3 @@
-//! The reusable ordered feature history of a native part (Ailuros 04, Package.lingua
-//! `mechanical/`). Nothing here knows the bracket fixture: a history is a list of features, each
-//! naming its parameters *with their units* and referring to faces and edges by persistent
-//! reference.
-//!
-//! - **Order is the design.** [`rebuild`] evaluates [`History::features`] in order. A feature
-//!   whose inputs no longer resolve fails with the features that depend on it ([`Failure`]), so a
-//!   failed constraint and its dependent mounts are previewed *before* the change is accepted.
-//! - **References, never indices.** A [`Reference`] is the producing feature, a role and a tag.
-//!   An index into a tessellation cannot identify a face across a rebuild; a reference can.
-//! - **Repair is explicit.** [`remove_reference`] never guesses: it returns the choices
-//!   ([`RepairChoice`]) for every dependent, or says why no repair exists. Identities are
-//!   assigned once and never reused, so undo (restoring a snapshot) recovers the original
-//!   [`FeatureId`]s byte for byte.
-//! - **Named dimensions drive features.** A feature parameter whose text names a key of
-//!   [`History::parameters`] takes that dimension's value, and its unit must match. [`Built`]
-//!   records which features each dimension drove, so a hole can be followed back to the
-//!   dimension that put it there.
-//! - **On disk** ([`to_json`], [`from_json`]): schema `ailuros.features/1`, the schema the
-//!   project's `mechanical-features` family registers and the blank part seed writes, so the one
-//!   document under `mechanical/` is both the seed and the history. Unknown fields are refused,
-//!   every parameter carries its unit and the authored text is kept verbatim, so a no-op round
-//!   trip is byte-identical and the original precision survives. The earlier
-//!   `lince.cad-history/1` encoding of the same fields is still read.
-//! - **Order, suppression and insertion are previewed.** A feature whose input comes from a
-//!   suppressed feature, from one later in the order or from no feature fails by saying which
-//!   ([`Failure`]), so moving, suppressing or inserting a feature previews every reference it
-//!   breaks before anything is accepted.
-//! - **Unaffected results are reused** ([`Rebuilds`]): each feature's result is a checkpoint of a
-//!   bounded [`crate::cad_history::Cache`], keyed by the chain of features before it and by
-//!   everything the feature reads, so an edit evaluates from the first feature it affects.
-//! - **Faces a later feature split are the builder's to choose.** Every planar face a live feature
-//!   or the assembly datum refers to is watched ([`Built::program`]'s `faces`): the kernel
-//!   answers what it became — the same face, several descendants, or nothing — and the builder's
-//!   choice among descendants is journaled in [`History::choices`], saved with the features and
-//!   taken back by the project's Undo like any other change.
-//! - **A part in progress** ([`evaluate`]): a part that has planes and a sketch but no body yet
-//!   is valid and publishes its references; [`rebuild`] is the same evaluation that also requires
-//!   the body, for every consumer that needs a solid.
-//!
-//! Lengths are millimetres, angles degrees, counts dimensionless (`1`). The part's own frame is
-//! centred on the extruded profile with the base plane at its plane's offset;
-//! [`History::placement`] holds one local datum at an assembly coordinate.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 use std::fmt;
@@ -54,27 +10,17 @@ use super::solid::{self, Axis, BooleanOp, FaceWatch, Frame, Program, Region, Seg
 use crate::cad_history::{Cache, Product};
 use crate::sheet_metal::{Bend, Sheet, Stock};
 
-/// The versioned encoding of a feature history under `mechanical/`: the schema the project
-/// registers for its `mechanical-features` family, so a part this crate writes stays writable.
 pub const SCHEMA: &str = "ailuros.features/1";
-/// The earlier encoding of the same fields, read and never written.
 pub const EARLIER_SCHEMA: &str = "lince.cad-history/1";
-/// The most features one history may hold.
 pub const MAX_FEATURES: usize = 4096;
-/// The most copies one pattern may place.
 pub const MAX_COPIES: u32 = 64;
 
-/// The roles a [`Reference`] may name. A role outside this list is refused on read, so a saved
-/// reference can never mean something the rebuild does not understand.
 pub const ROLES: [&str; 5] = ["plane", "face", "edge", "axis", "body"];
 
-/// The role of `text`, when it is one this crate knows.
 pub fn role(text: &str) -> Option<&'static str> {
     ROLES.into_iter().find(|r| *r == text)
 }
 
-/// The identity of one feature. Assigned once by [`History::push`] and never reused, so undo
-/// recovers the original identities and a repair can never alias a feature that was suppressed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FeatureId(pub u32);
 
@@ -84,8 +30,6 @@ impl fmt::Display for FeatureId {
     }
 }
 
-/// A value with its unit. The authored `text` is preserved on disk exactly as it was typed, so
-/// `80` never becomes `80.0` and `0.010` keeps the precision the designer stated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parameter {
     pub value: f64,
@@ -94,7 +38,6 @@ pub struct Parameter {
 }
 
 impl Parameter {
-    /// A literal: `text` must be the number `value` was authored as.
     pub fn new(value: f64, unit: &str, text: &str) -> Result<Parameter, Error> {
         let p = Parameter {
             value,
@@ -115,11 +58,6 @@ impl Parameter {
         }
     }
 
-    /// A parameter as a builder types it into a field expecting `unit`: a number (`80`), a number
-    /// with that unit (`80 mm`, `80mm`), or the name of a dimension of
-    /// [`History::parameters`] that drives it (`width_mm`). The number's text is kept exactly as
-    /// typed, so `0.010` keeps its precision. A number in another unit is refused rather than
-    /// converted: `8 cm` in a millimetre field is [`Error::Unit`].
     pub fn typed(text: &str, unit: &str) -> Result<Parameter, Error> {
         let text = text.trim();
         if text.is_empty() {
@@ -153,14 +91,11 @@ impl Parameter {
         }
     }
 
-    /// A literal formatted from `value` itself.
     pub fn of(value: f64, unit: &str) -> Result<Parameter, Error> {
         let text = format!("{value}");
         Parameter::new(value, unit, &text)
     }
 
-    /// A parameter driven by the named dimension of [`History::parameters`]. Its value is only
-    /// the last one resolved; the name is what is saved.
     pub fn driven(name: &str, unit: &str) -> Result<Parameter, Error> {
         if name.trim().is_empty() || name.trim().parse::<f64>().is_ok() {
             return Err(Error::Unparsed {
@@ -176,7 +111,6 @@ impl Parameter {
         Ok(p)
     }
 
-    /// The dimension this parameter is driven by, when it is driven by one.
     pub fn drives(&self) -> Option<&str> {
         match self.text.trim().parse::<f64>() {
             Ok(_) => None,
@@ -199,8 +133,6 @@ impl Parameter {
     }
 }
 
-/// A persistent face, edge, plane or axis reference: the feature that produced it, its role and
-/// its tag. An index into a tessellation cannot identify a face across a rebuild.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Reference {
     pub feature: FeatureId,
@@ -224,93 +156,31 @@ impl fmt::Display for Reference {
     }
 }
 
-/// What a feature does. Each kind documents the inputs it consumes, the parameters it names and
-/// the references it publishes; [`rebuild`] refuses anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FeatureKind {
-    /// A datum plane parallel to the part's base, `offset_mm` (optional, default 0) above it.
-    /// The offset is measured from the part's base plane z = 0, never from another plane, so the
-    /// order of planes in the list cannot move one. Publishes `plane:base`.
     Plane,
-    /// A rectangular profile on a plane. `width_mm`, `depth_mm`. Publishes `face:profile` and
-    /// `edge:left`, `edge:right`, `edge:front`, `edge:back`.
     Sketch,
-    /// An extrusion of a profile. `height_mm`, and `top_scale` (optional, default 1, unit `1`):
-    /// the body's horizontal sections scale about the part's axis linearly from 1 at its base to
-    /// `top_scale` at its top, and every later feature — holes, the pocket, rounds and chamfers —
-    /// follows the same taper. Publishes the six faces (`bottom`, `top`, `left`, `right`,
-    /// `front`, `back`) and the four vertical edges (`left-front`, `left-back`, `right-front`,
-    /// `right-back`).
     Extrude,
-    /// A through rectangular opening in a face. `width_mm`, `depth_mm`, `x_mm`, `y_mm`.
-    /// Publishes `face:cut`.
     Cut,
-    /// A round hole in a face. `diameter_mm`, `x_mm`, `y_mm`, `depth_mm` (optional: through).
-    /// Publishes `face:bore` and `edge:bore-mouth`.
     Hole,
-    /// A round on one vertical edge. `radius_mm`. Publishes `face:fillet`.
     Fillet,
-    /// A chamfer on one vertical edge. `distance_mm`. Publishes `face:chamfer`.
     Chamfer,
-    /// A pocket leaving walls and a floor, open at the top face. `thickness_mm`. Publishes
-    /// `face:wall` and `face:floor`.
     Shell,
-    /// A linear pattern of a hole. `count`, `spacing_mm`, `direction_deg` (optional).
-    /// Publishes `face:bore-1` … `face:bore-(count−1)`.
     Pattern,
-    /// A mirror of a hole about a plane normal to x. `plane_x_mm` (optional).
-    /// Publishes `face:bore-mirror`.
     Mirror,
-    /// A constrained drawing of lines, arcs and circles on a plane ([`super::sketch`]), held in
-    /// [`History::drawings`] under this feature's identity. No parameters of its own: its
-    /// distances, radii and angles may name the part's dimensions. Fails while its constraints
-    /// conflict; publishes `edge:e1`, `edge:e2`, … for its curves, and `face:profile` for the
-    /// closed outline they make ([`super::solid::region_of`]), which an extrusion or a
-    /// revolution takes as its profile.
     Drawing,
-    /// A named datum plane through (`x_mm`, `y_mm`, `z_mm`), tilted `tilt_deg` about the part's x
-    /// axis and turned `turn_deg` about its z axis ([`super::solid::Frame::rotated`]); every
-    /// parameter is optional and 0 by default. Publishes `plane:base`.
     DatumPlane,
-    /// A named datum axis through (`x_mm`, `y_mm`, `z_mm`) along the part's z axis tilted and
-    /// turned as a datum plane's normal is. Publishes `axis:base`.
     DatumAxis,
-    /// A drawing's profile turned `angle_deg` (optional, 360 by default) about a datum axis lying
-    /// in the drawing's plane, or about one of the drawing's own lines (`edge:eN`). The profile
-    /// must lie on one side of the axis. Publishes `body:solid`, `face:side-eN` for each curve of
-    /// the profile and, below a full turn, `face:start` and `face:end`.
     Revolve,
-    /// Two bodies (`body:solid` inputs, target then tool) made one. Both are consumed; publishes
-    /// `body:solid`.
     Union,
-    /// The tool body taken from the target body; both consumed. Publishes `body:solid`.
     Subtract,
-    /// What the two bodies share; both consumed. Publishes `body:solid`.
     Intersect,
-    /// A section of every body by a plane, `offset_mm` (optional) along its normal. Publishes
-    /// `face:section`.
     Section,
-    /// A sheet-metal strip on a plane: its stock (`thickness_mm`, `width_mm`, `k_factor`) and its
-    /// first flange `length_mm`, drawn in the plane from its origin along its x axis and extruded
-    /// across the width along its normal. Publishes `body:solid`, `face:flange-1` and
-    /// `edge:end`.
     Sheet,
-    /// A bend and a flange added at a sheet's free end (`edge:end`): the bend's inside
-    /// `radius_mm` and `angle_deg` (positive turns towards the sheet's +y side), then a straight
-    /// `length_mm`. The folded strip and its flat pattern both follow from the sheet's stock and
-    /// its flanges ([`crate::sheet_metal::Sheet`]). Publishes `face:bend`, `face:flange` and
-    /// `edge:end`.
     Flange,
-    /// A foreign solid read from a STEP file under `mechanical/imports/`, held in
-    /// [`History::imports`] under this feature's identity with the file's SHA-256: a base body
-    /// later features drill, round, shell and combine like any other. No inputs and no parameters.
-    /// Publishes `body:solid`, `face:f1`, `face:f2`, … for its planar faces (each with a frame:
-    /// the part's x axis laid on the plane, the normal out of the solid), `face:c1`, … and
-    /// `axis:c1`, … for its cylinders, and `edge:e1`, … for its edges.
     Import,
 }
 
-/// Every kind a part may hold, in the order the editor lists them.
 pub const KINDS: [FeatureKind; 21] = [
     FeatureKind::Plane,
     FeatureKind::DatumPlane,
@@ -366,9 +236,6 @@ impl FeatureKind {
         KINDS.into_iter().find(|k| k.word() == text)
     }
 
-    /// Every parameter this kind reads, with the one unit [`rebuild`] accepts for it, in the order
-    /// a feature list shows them. A name outside this list is never read, so an editor refuses it
-    /// rather than saving a dimension that drives nothing.
     pub fn parameters(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Self::Plane => &[("offset_mm", "mm")],
@@ -413,8 +280,6 @@ impl FeatureKind {
         }
     }
 
-    /// The parameter `name` names on this kind, with its unit. A builder may leave the unit suffix
-    /// off (`width` for `width_mm`); any other spelling is not a parameter of this kind.
     pub fn parameter(self, name: &str) -> Option<(&'static str, &'static str)> {
         let name = name.trim();
         self.parameters().iter().copied().find(|(known, unit)| {
@@ -427,7 +292,6 @@ impl FeatureKind {
     }
 }
 
-/// One feature of the ordered list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Feature {
     pub id: FeatureId,
@@ -437,47 +301,25 @@ pub struct Feature {
     pub suppressed: bool,
 }
 
-/// Where the part is held in the assembly: one local datum reference pinned to an assembly
-/// coordinate. Widening a plate whose left face is its datum moves the opposite face; the datum
-/// itself never moves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
     pub datum: Reference,
     pub at_mm: [f64; 3],
 }
 
-/// An ordered feature list: each feature names its parameters with their units and refers to
-/// faces and edges by persistent reference, never by index.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct History {
-    /// The part's name as its document states it, kept through every rewrite. A blank part seed
-    /// carries one; a history built in code may have none.
     pub name: Option<String>,
     pub features: Vec<Feature>,
     pub parameters: BTreeMap<String, Parameter>,
-    /// The one datum held in the assembly frame, when the part is placed.
     pub placement: Option<Placement>,
-    /// References a later edit consumed. A dependent of a removed reference must be repaired
-    /// before the next rebuild: the rebuild fails rather than guessing another face.
     pub removed: BTreeSet<Reference>,
-    /// The geometry and constraints of each drawing feature, by its identity.
     pub drawings: BTreeMap<FeatureId, super::sketch::Drawing>,
-    /// The names a builder gave features: a datum, a body, a section or a sheet. A name is
-    /// lower-case letters, digits and dashes starting with a letter ([`valid_name`]), and names
-    /// one feature only. References stay by identity, so renaming moves nothing.
     pub names: BTreeMap<FeatureId, String>,
-    /// The builder's choice for each face reference a later feature split: a point, in the part's
-    /// frame, on the descendant chosen. While the point still lies on the face as made, the
-    /// reference's anchor is that point and the kernel reports which descendant holds it.
     pub choices: BTreeMap<Reference, [f64; 3]>,
-    /// The solid each import feature read, by its identity: the file, its version and every
-    /// face, axis and edge it publishes ([`super::exchange::Imported`]). Importing a new version
-    /// of the file replaces the record under the same identity, so later features stay on it.
     pub imports: BTreeMap<FeatureId, super::exchange::Imported>,
 }
 
-/// Whether `name` may name a feature: 1 to 32 lower-case letters, digits and dashes, starting with
-/// a letter, so it can never be read as a feature number.
 pub fn valid_name(name: &str) -> bool {
     name.len() <= 32
         && name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
@@ -487,8 +329,6 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 impl History {
-    /// Appends a feature and returns its fresh identity. Identities count up from the highest
-    /// ever issued, so a suppressed or repaired feature never has its identity reused.
     pub fn push(
         &mut self,
         kind: FeatureKind,
@@ -518,7 +358,6 @@ impl History {
         Ok(id)
     }
 
-    /// The next identity this history would issue.
     pub fn next_id(&self) -> FeatureId {
         FeatureId(
             self.features
@@ -533,7 +372,6 @@ impl History {
         self.features.iter().find(|f| f.id == id)
     }
 
-    /// The feature a builder named `name`.
     pub fn named(&self, name: &str) -> Option<FeatureId> {
         self.names
             .iter()
@@ -541,7 +379,6 @@ impl History {
             .map(|(id, _)| *id)
     }
 
-    /// A feature as a builder reads it: its name and number, or its number.
     pub fn label(&self, id: FeatureId) -> String {
         match self.names.get(&id) {
             Some(name) => format!("{name} ({})", id.0),
@@ -553,7 +390,6 @@ impl History {
         self.features.iter_mut().find(|f| f.id == id)
     }
 
-    /// Every live feature that depends on `id`, directly or through another feature.
     pub fn dependents(&self, id: FeatureId) -> Vec<FeatureId> {
         let mut reached = BTreeSet::from([id]);
         let mut found = BTreeSet::new();
@@ -576,7 +412,6 @@ impl History {
         found.into_iter().collect()
     }
 
-    /// The versioned `mechanical/` encoding of this history.
     pub fn to_json(&self) -> Vec<u8> {
         let wire = WireHistory {
             schema: SCHEMA.to_owned(),
@@ -629,19 +464,13 @@ impl History {
         serde_json::to_vec(&wire).unwrap_or_else(|_| Vec::new())
     }
 
-    /// The revision of this history: the BLAKE3 of its encoding, in hexadecimal. Every accepted
-    /// edit changes it, so an export stamped with it stands only for the part it was made from.
     pub fn revision(&self) -> String {
         super::exchange::hex(blake3::hash(&self.to_json()).as_bytes())
     }
 }
 
-/// The package directory a part's feature history is saved in.
 pub const MECHANICAL: &str = "mechanical";
 
-/// Where the history of part `name` lives in the project package at `root`:
-/// `mechanical/<name>.json`. A name is lower-case letters, digits and dashes, so a saved part can
-/// never land outside `mechanical/`.
 pub fn path(root: &std::path::Path, name: &str) -> Result<std::path::PathBuf, Error> {
     let plain = !name.is_empty()
         && name.len() <= 64
@@ -659,9 +488,6 @@ pub fn path(root: &std::path::Path, name: &str) -> Result<std::path::PathBuf, Er
 }
 
 impl History {
-    /// Saves this history as `mechanical/<name>.json` under the package at `root`, written beside
-    /// its final name and renamed over it, so a reader never meets half a part. Returns where it
-    /// went.
     pub fn save(&self, root: &std::path::Path, name: &str) -> Result<std::path::PathBuf, Error> {
         let target = path(root, name)?;
         let file = |reason: std::io::Error| Error::File {
@@ -677,8 +503,6 @@ impl History {
         Ok(target)
     }
 
-    /// The history saved as `mechanical/<name>.json` under the package at `root`, read exactly as
-    /// [`from_json`] reads it.
     pub fn open(root: &std::path::Path, name: &str) -> Result<History, Error> {
         let target = path(root, name)?;
         let bytes = std::fs::read(&target).map_err(|reason| Error::File {
@@ -689,7 +513,6 @@ impl History {
     }
 }
 
-/// Reads a `mechanical/` history. An unknown field, schema, role or kind is refused by name.
 pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
     let wire: WireHistory = serde_json::from_slice(bytes).map_err(|e| Error::Decode {
         reason: e.to_string(),
@@ -792,8 +615,6 @@ pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
     Ok(history)
 }
 
-/// Why a history, a parameter or a reference cannot be read or used. Every variant names the
-/// object at fault.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Schema {
@@ -818,21 +639,16 @@ pub enum Error {
         name: String,
         reason: String,
     },
-    /// A value with no unit is refused: `80` alone is not a dimension.
     NoUnit {
         text: String,
     },
-    /// The authored text does not parse as a number and does not name a dimension.
     Unparsed {
         text: String,
     },
-    /// A number typed in another unit than the one the parameter is read in. It is refused, never
-    /// converted, so the authored text and the saved value can never disagree.
     Unit {
         text: String,
         expected: String,
     },
-    /// The authored text and the value disagree: the original precision would be lost.
     Precision {
         text: String,
         value: f64,
@@ -841,16 +657,13 @@ pub enum Error {
     TooManyFeatures {
         limit: usize,
     },
-    /// A repair named a feature or reference this history does not hold.
     Unknown {
         what: String,
     },
-    /// A saved history could not be read or written, or its name would leave `mechanical/`.
     File {
         path: String,
         reason: String,
     },
-    /// An editor's change that this part cannot take as it stands, with what to do instead.
     Refused {
         reason: String,
     },
@@ -891,9 +704,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// A feature that could not be evaluated, with the features that depend on it. A rebuild returns
-/// every independent failure at once so the designer sees the dependent mounts before accepting
-/// the change.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     pub feature: FeatureId,
@@ -901,16 +711,13 @@ pub struct Failure {
     pub dependents: Vec<FeatureId>,
 }
 
-/// One way to repair a dependent of a removed reference.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RepairChoice {
-    /// Point the dependent at another live reference of the same role.
     Retarget {
         feature: FeatureId,
         from: Reference,
         to: Reference,
     },
-    /// Keep the dependent, its identity and its parameters, but leave it out of the rebuild.
     Suppress { feature: FeatureId },
 }
 
@@ -922,17 +729,12 @@ impl RepairChoice {
     }
 }
 
-/// What removing a reference requires. Removal is never silent: either the designer picks, or the
-/// removal is refused with the reason.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Repair {
     Choices(Vec<RepairChoice>),
     Impossible(String),
 }
 
-/// Removes a referenced face or edge. The reference is recorded as consumed and the choices every
-/// dependent needs are returned; nothing is retargeted or suppressed until [`apply`] is called,
-/// and no identity is renumbered, so restoring a snapshot recovers the history exactly.
 pub fn remove_reference(history: &mut History, reference: &Reference) -> Repair {
     if history.removed.contains(reference) {
         return Repair::Impossible(format!("{reference} was already removed"));
@@ -984,7 +786,6 @@ pub fn remove_reference(history: &mut History, reference: &Reference) -> Repair 
     Repair::Choices(choices)
 }
 
-/// Applies one repair choice. The feature keeps its identity either way.
 pub fn apply(history: &mut History, choice: &RepairChoice) -> Result<(), Error> {
     match choice {
         RepairChoice::Suppress { feature } => {
@@ -1012,8 +813,6 @@ pub fn apply(history: &mut History, choice: &RepairChoice) -> Result<(), Error> 
     }
 }
 
-/// A round hole of the evaluated solid. On a tapered body its diameter is the one at the base
-/// plane; the hole widens with the taper.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bore {
     pub reference: Reference,
@@ -1022,94 +821,58 @@ pub struct Bore {
     pub depth_mm: f64,
 }
 
-/// The evaluated plain plate in the part's own frame: the closed form of a part that is one
-/// rectangular sketch extruded and finished by the plate's own features. Empty for any other part,
-/// whose geometry a kernel evaluates from [`Built::program`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Solid {
-    /// `[[x0, x1], [y0, y1], [z0, z1]]`, millimetres: the body's bounding box.
     pub extent_mm: [[f64; 2]; 3],
     pub holes: Vec<Bore>,
     pub volume_mm3: f64,
-    /// The extrusion's `top_scale` when it is not 1: the body is tapered, not a prism.
     pub taper: Option<f64>,
 }
 
-/// What a rebuild produced.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Built {
-    /// The features evaluated, in order.
     pub order: Vec<FeatureId>,
     pub suppressed: Vec<FeatureId>,
-    /// Every reference the live features publish.
     pub references: BTreeSet<Reference>,
-    /// One representative point per reference, in the part's frame.
     pub anchors: BTreeMap<Reference, [f64; 3]>,
-    /// Each feature's parameters as resolved, keyed `<feature>/<name>`.
     pub resolved: BTreeMap<String, Parameter>,
-    /// Which features each named dimension drove.
     pub driven: BTreeMap<String, BTreeSet<FeatureId>>,
     pub solid: Solid,
-    /// Part frame to assembly frame, from [`History::placement`].
     pub offset_mm: [f64; 3],
-    /// Every plane a live feature publishes (datum planes, a body's flat caps, sections), with
-    /// its axes; a cap's normal points out of its body.
     pub frames: BTreeMap<Reference, Frame>,
-    /// Every datum axis a live feature publishes.
     pub axes: BTreeMap<Reference, Axis>,
-    /// The bodies the part holds after its last feature, by the feature that made each: several
-    /// when nothing combined them.
     pub bodies: BTreeSet<FeatureId>,
-    /// The body each feature that made or changed a body belongs to, as it was made.
     pub body_of: BTreeMap<FeatureId, FeatureId>,
-    /// Each consumed body and the Boolean that consumed it.
     pub merged_into: BTreeMap<FeatureId, FeatureId>,
-    /// Every round hole drilled, with its diameter, mm: the plate's and any other body's.
     pub drilled: BTreeMap<Reference, f64>,
-    /// Each sheet's stock, flanges and bends, by its sheet feature: the one statement its folded
-    /// body and its flat drawing both follow.
     pub sheets: BTreeMap<FeatureId, Sheet>,
-    /// The section features, in order.
     pub sections: Vec<FeatureId>,
-    /// Every live feature lowered into kernel-neutral geometry, in order: what a kernel
-    /// evaluates ([`super::solid::METHOD`]).
     pub program: Program,
-    /// Each planar face's outline as its feature made it, in the coordinates of its frame in
-    /// [`Built::frames`]: what a split's descendants are found inside.
     pub outlines: BTreeMap<Reference, Region>,
-    /// The journaled choices whose point no longer lies on its face as made: each must be chosen
-    /// again, and its reference keeps its own anchor meanwhile.
     pub stale_choices: Vec<Reference>,
 }
 
 impl Built {
-    /// `local` in the assembly frame.
     pub fn assembly_mm(&self, local: [f64; 3]) -> [f64; 3] {
         std::array::from_fn(|i| local[i] + self.offset_mm[i])
     }
 
-    /// `assembly` in the part's frame.
     pub fn local_mm(&self, assembly: [f64; 3]) -> [f64; 3] {
         std::array::from_fn(|i| assembly[i] - self.offset_mm[i])
     }
 
-    /// The representative point of `reference` in the part's frame.
     pub fn anchor_mm(&self, reference: &Reference) -> Option<[f64; 3]> {
         self.anchors.get(reference).copied()
     }
 
-    /// The hole published as `reference`.
     pub fn bore(&self, reference: &Reference) -> Option<&Bore> {
         self.solid.holes.iter().find(|h| h.reference == *reference)
     }
 
-    /// Whether the features built a body: `false` for a part in progress read by [`evaluate`].
     pub fn has_body(&self) -> bool {
         !self.bodies.is_empty()
     }
 
-    /// The body `feature` belongs to now: the body it made or changed, followed through every
-    /// Boolean that consumed it since.
     pub fn current_body(&self, feature: FeatureId) -> Option<FeatureId> {
         let mut body = *self.body_of.get(&feature)?;
         for _ in 0..=self.merged_into.len() {
@@ -1122,12 +885,10 @@ impl Built {
     }
 }
 
-/// The key a body made by `id` carries in a [`Program`].
 pub fn body_key(id: FeatureId) -> String {
     id.0.to_string()
 }
 
-/// A one-line description of a rebuild's failures, for a preview.
 pub fn describe(failures: &[Failure]) -> String {
     failures
         .iter()
@@ -1150,56 +911,34 @@ pub fn describe(failures: &[Failure]) -> String {
 
 #[derive(Clone)]
 struct Partial {
-    /// The plain plate's body while nothing has combined it with another: the features on it
-    /// keep their closed form.
     plate: Option<FeatureId>,
-    /// The plane the rectangular sketch lies on.
     sketch_frame: Frame,
-    /// Each drawing's plane, geometry and solution, for the profiles taken from it.
     drawings: BTreeMap<FeatureId, (Frame, Drawing, Analysis)>,
-    /// Every round hole of any body, for its patterns and mirrors.
     bores: BTreeMap<Reference, Drilled>,
-    /// Each sheet: its plane, its strip so far, the program step that holds its body, and the
-    /// feature whose `edge:end` is its free end.
     sheets: BTreeMap<FeatureId, (Frame, Sheet, usize, FeatureId)>,
-    /// A point inside each edge a body publishes, for a kernel to find the edge by.
     edge_points: BTreeMap<Reference, [f64; 3]>,
-    /// The program step that holds the plate's body, and the one that holds its pocket's tool.
     plate_step: usize,
     pocket_step: Option<usize>,
-    /// The finish on each of the plate's vertical edges, in [`VERTICAL`] order.
     corners: [Option<(FeatureKind, f64)>; 4],
-    /// The height of the plane the profile was sketched on: where an extrusion starts.
     profile_z: f64,
     profile: Option<[f64; 2]>,
     extent: Option<[[f64; 2]; 3]>,
     volume: f64,
     holes: Vec<Bore>,
-    /// The z interval each hole of `holes` occupies, in the same order.
     hole_spans: Vec<[f64; 2]>,
     shell: Option<f64>,
-    /// The section scale at the body's top relative to its base; 1 for a prism.
     taper: f64,
-    /// Each vertical-edge finish so far, its kind and size: they shape the pocket's corners.
     finishes: Vec<(FeatureKind, f64)>,
 }
 
-/// Evaluates the ordered features. On failure every independent failure is returned with the
-/// features that depend on it, and no partial solid is published.
 pub fn rebuild(history: &History) -> Result<Built, Vec<Failure>> {
     build(history, true)
 }
 
-/// Evaluates the ordered features of a part that may still be in progress: planes and a sketch
-/// with no extrusion yet are valid, publish their references and leave [`Built::solid`] empty
-/// ([`Built::has_body`] is `false`). Every feature that exists is checked exactly as [`rebuild`]
-/// checks it, so a failed constraint is reported the same way whether or not a body exists yet.
 pub fn evaluate(history: &History) -> Result<Built, Vec<Failure>> {
     build(history, false)
 }
 
-/// Why `input` is not published when a feature reads it: its feature is missing, suppressed,
-/// later in the order, or does not publish that reference.
 fn unpublished(history: &History, built: &Built, input: &Reference) -> String {
     match history.feature(input.feature) {
         None => format!("its input {input} names a feature the part does not have"),
@@ -1214,12 +953,9 @@ fn unpublished(history: &History, built: &Built, input: &Reference) -> String {
     }
 }
 
-/// How much of the last [`Rebuilds`] evaluation was new work.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Reuse {
-    /// The features evaluated afresh, from the first one the change affected.
     pub evaluated: usize,
-    /// The features in the history; the rest came from checkpoints.
     pub features: usize,
 }
 
@@ -1235,12 +971,6 @@ impl fmt::Display for Reuse {
     }
 }
 
-/// Rebuilds that reuse unaffected results. Each feature's stage is a checkpoint of a bounded
-/// [`Cache`], keyed by the chain of the features before it and by everything the feature reads:
-/// itself, the features and removals its inputs name, the dimensions it is driven by, and for a
-/// drawing its geometry and every dimension. An edit therefore evaluates from the first feature
-/// it affects; a change to a later feature, or none at all, reuses every stage before it. The
-/// answer is the one [`evaluate`] and [`rebuild`] give.
 pub struct Rebuilds {
     cache: Cache<Stage>,
     last: Reuse,
@@ -1253,9 +983,7 @@ impl Default for Rebuilds {
 }
 
 impl Rebuilds {
-    /// The most bytes the checkpoints may hold.
     pub const LIMIT_BYTES: usize = 64 << 20;
-    /// The chain's source: this crate's rebuild, versioned.
     const SOURCE: [u8; 32] = *b"lince ailuros.features/1 rebuild";
 
     pub fn new() -> Rebuilds {
@@ -1265,22 +993,18 @@ impl Rebuilds {
         }
     }
 
-    /// [`evaluate`], reusing every checkpoint the history still matches.
     pub fn evaluate(&mut self, history: &History) -> Result<Built, Vec<Failure>> {
         self.run(history, false)
     }
 
-    /// [`rebuild`], reusing every checkpoint the history still matches.
     pub fn rebuild(&mut self, history: &History) -> Result<Built, Vec<Failure>> {
         self.run(history, true)
     }
 
-    /// What the last evaluation evaluated afresh.
     pub fn last(&self) -> Reuse {
         self.last
     }
 
-    /// The checkpoints held and the bytes they are counted as.
     pub fn held(&self) -> (usize, usize) {
         (self.cache.checkpoints(), self.cache.bytes())
     }
@@ -1340,8 +1064,6 @@ impl Rebuilds {
     }
 }
 
-/// Everything the stage after feature `index` depends on besides the stages before it, with the
-/// index first so the rebuild finds the feature.
 fn feature_key(history: &History, index: usize, feature: &Feature) -> Vec<u8> {
     let mut text = format!("{feature:?}");
     for input in &feature.inputs {
@@ -1386,9 +1108,6 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
     stage.finish(history, require_body)
 }
 
-/// The rebuild so far: what [`build`] carries from one feature to the next, and what a
-/// [`Rebuilds`] checkpoint keeps. Failures carry no dependents here: those depend on the features
-/// after, which a checkpoint must not read.
 #[derive(Clone)]
 struct Stage {
     state: Partial,
@@ -1429,7 +1148,6 @@ impl Stage {
         }
     }
 
-    /// The stage after `feature`, the next in order.
     fn advance(&mut self, history: &History, feature: &Feature) {
         if !self.seen.insert(feature.id) {
             self.failures
@@ -1454,7 +1172,6 @@ impl Stage {
         }
     }
 
-    /// What a checkpoint is counted as holding, bytes: an estimate from what it retains.
     fn bytes(&self) -> usize {
         let b = &self.built;
         4096 + 256
@@ -1560,9 +1277,6 @@ fn finished(
     Ok(())
 }
 
-/// Every planar face a live feature or the assembly datum names, and every face a choice was
-/// journaled for, watched through the kernel ([`Program::faces`]). A choice whose point still lies
-/// on its face as made becomes that reference's anchor; any other is listed as stale.
 fn watch_faces(history: &History, built: &mut Built) {
     let mut named: BTreeSet<Reference> = history
         .features
@@ -1619,24 +1333,19 @@ fn watch_faces(history: &History, built: &mut Built) {
     }
 }
 
-/// Whether `at`, in the part's frame, lies on the plane of `frame` within the program's
-/// tolerance and inside `region` there.
 pub fn on_face(frame: &Frame, region: &Region, at: [f64; 3]) -> bool {
     let d = [0, 1, 2].map(|k| at[k] - frame.origin[k]);
     let dot = |a: [f64; 3]| a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
     dot(frame.normal).abs() <= solid::TOLERANCE_MM && region.contains([dot(frame.x), dot(frame.y)])
 }
 
-/// The plate's vertical edges, counter-clockwise from its front left corner seen from above.
 const VERTICAL: [&str; 4] = ["left-front", "right-front", "right-back", "left-back"];
 
-/// A round hole of any body: its face's frame, its centre in that frame, its size.
 #[derive(Clone)]
 struct Drilled {
     frame: Frame,
     centre: [f64; 2],
     diameter: f64,
-    /// `None` drills through.
     depth: Option<f64>,
 }
 
@@ -2280,8 +1989,6 @@ fn step(
     }
 }
 
-/// A foreign solid as a base body: published from the record its import kept, and lowered as an
-/// import step whose file a kernel reads at the version recorded.
 fn import_body(history: &History, feature: &Feature, built: &mut Built) -> Result<(), String> {
     if !feature.inputs.is_empty() || !feature.parameters.is_empty() {
         return Err("an import takes no inputs and no parameters: its solid is the file's".into());
@@ -2327,7 +2034,6 @@ fn import_body(history: &History, feature: &Feature, built: &mut Built) -> Resul
     Ok(())
 }
 
-/// The plane `reference` publishes, with its axes.
 fn plane_frame(built: &Built, reference: &Reference) -> Result<Frame, String> {
     built
         .frames
@@ -2336,20 +2042,16 @@ fn plane_frame(built: &Built, reference: &Reference) -> Result<Frame, String> {
         .ok_or_else(|| format!("{reference} is not a flat face or plane with a position"))
 }
 
-/// `p` moved `distance` along the unit `direction`.
 fn along(p: [f64; 3], direction: [f64; 3], distance: f64) -> [f64; 3] {
     std::array::from_fn(|i| p[i] + distance * direction[i])
 }
 
-/// `p` turned `angle_rad` by the right-hand rule about the axis through `origin` along the unit
-/// `axis` (Rodrigues).
 fn rotate(p: [f64; 3], origin: [f64; 3], axis: [f64; 3], angle_rad: f64) -> [f64; 3] {
     let v = solid::sub3(p, origin);
     let turned = turn(v, axis, angle_rad);
     std::array::from_fn(|i| origin[i] + turned[i])
 }
 
-/// The direction `v` turned `angle_rad` by the right-hand rule about the unit `axis`.
 fn turn(v: [f64; 3], axis: [f64; 3], angle_rad: f64) -> [f64; 3] {
     let (sin, cos) = angle_rad.sin_cos();
     let kxv = solid::cross3(axis, v);
@@ -2357,7 +2059,6 @@ fn turn(v: [f64; 3], axis: [f64; 3], angle_rad: f64) -> [f64; 3] {
     std::array::from_fn(|i| v[i] * cos + kxv[i] * sin + axis[i] * kv * (1. - cos))
 }
 
-/// The middle of a folded strip's free end, in its plane: the end cap of [`Sheet::folded`].
 fn end_of(sheet: &Sheet, region: &Region) -> [f64; 2] {
     let cap = sheet.flanges.len() + sheet.bends.len();
     region
@@ -2367,7 +2068,6 @@ fn end_of(sheet: &Sheet, region: &Region) -> [f64; 2] {
         .map_or([0., 0.], Segment::midpoint)
 }
 
-/// A tool body made on `frame` and taken from `body` at once: the plate's openings and pocket.
 fn subtract_tool(
     built: &mut Built,
     body: FeatureId,
@@ -2392,8 +2092,6 @@ fn subtract_tool(
     });
 }
 
-/// A hole of the plain plate, for the kernel: a drilled cylinder on a prism; on a tapered plate,
-/// whose holes widen with its taper, a cone taken from it over the hole's span.
 #[allow(clippy::too_many_arguments)]
 fn lower_plate_hole(
     state: &mut Partial,
@@ -2452,10 +2150,6 @@ fn lower_plate_hole(
     }
 }
 
-/// Rewrites the plate's lowered body and pocket after a finish: the rectangle with each finished
-/// corner rounded or chamfered, and the pocket's section offset by the wall with each corner the
-/// finish offset by the wall (a round of `r − t`, a chamfer whose legs shorten by `t (2 − √2)`),
-/// both following the taper, so the kernel's plate is the closed form's.
 fn reshape_plate(state: &Partial, built: &mut Built) {
     let (Some(_), Some(extent)) = (state.plate, state.extent) else {
         return;
@@ -2486,9 +2180,6 @@ fn reshape_plate(state: &Partial, built: &mut Built) {
     }
 }
 
-/// A rectangle of half sizes `half` centred on the origin, each corner (in [`VERTICAL`] order)
-/// rounded or chamfered by its finish's leg (a corner whose leg is not positive stays sharp).
-/// Each corner carries its kind, its leg, and the finish's own size.
 fn finished_rectangle(half: [f64; 2], corners: [Option<(FeatureKind, f64, f64)>; 4]) -> Region {
     let points = [
         [-half[0], -half[1]],
@@ -2535,7 +2226,6 @@ fn finished_rectangle(half: [f64; 2], corners: [Option<(FeatureKind, f64, f64)>;
     }
 }
 
-/// A drawing's profile extruded: a body of its own.
 fn extrude_drawing(
     history: &History,
     state: &mut Partial,
@@ -2642,7 +2332,6 @@ fn extrude_drawing(
     Ok(())
 }
 
-/// A drawing's profile turned about an axis in its plane: a body of its own.
 fn revolve(
     history: &History,
     state: &mut Partial,
@@ -2797,7 +2486,6 @@ fn revolve(
     Ok(())
 }
 
-/// A Boolean of two live bodies, target then tool: both consumed, one body made.
 fn combine(
     state: &mut Partial,
     feature: &Feature,
@@ -2853,8 +2541,6 @@ fn combine(
     Ok(())
 }
 
-/// A finish of a body that has no closed form here (any body but the uncombined plain plate):
-/// checked, lowered for the kernel and published, each on the body its input belongs to now.
 fn general(
     history: &History,
     state: &mut Partial,
@@ -2998,8 +2684,6 @@ fn general(
     }
 }
 
-/// A round hole of a body with no closed form here: lowered as drilled from its face, published
-/// at its mouth, and kept for its patterns and mirrors.
 fn drill_general(
     state: &mut Partial,
     built: &mut Built,
@@ -3103,9 +2787,6 @@ fn drill(
     Ok(())
 }
 
-/// ∫ f(z)² dz over [a, b] within the body, f the section scale: 1 at the base, the extrusion's
-/// `top_scale` at the top, linear between. A horizontal section of area A swept over [a, b] holds
-/// A × this much volume; for a prism it is simply b − a.
 fn sweep(state: &Partial, a: f64, b: f64) -> f64 {
     let Some(extent) = state.extent else {
         return 0.;
@@ -3123,10 +2804,6 @@ fn sweep(state: &Partial, a: f64, b: f64) -> f64 {
     (cube(b) - cube(a)) / (3. * q)
 }
 
-/// The section area a vertical-edge finish of `size` removes from a corner, offset inward by
-/// `inset` (0 for the outer corner, the wall thickness for a pocket's inner corner): a round of
-/// radius r − inset, or a 45° chamfer whose legs shorten by inset × (2 − √2). Nothing once the
-/// offset consumes it.
 fn corner_area(kind: FeatureKind, size: f64, inset: f64) -> f64 {
     match kind {
         FeatureKind::Fillet => (1. - PI / 4.) * (size - inset).max(0.).powi(2),
@@ -3134,8 +2811,6 @@ fn corner_area(kind: FeatureKind, size: f64, inset: f64) -> f64 {
     }
 }
 
-/// Whether a circle lies wholly inside a pocket's footprint (`Some(true)`), wholly outside it
-/// (`Some(false)`), or across its wall (`None`, which no closed form here covers).
 fn pocket_overlap(
     extent: [[f64; 2]; 3],
     thickness: f64,
@@ -3179,8 +2854,6 @@ fn one<'a>(feature: &'a Feature, role: &str) -> Result<&'a Reference, String> {
     Ok(first)
 }
 
-/// Resolves a parameter: a driven parameter takes the named dimension's value and its unit must
-/// match. The resolution is recorded, so a hole can be followed back to the dimension.
 fn resolve(
     history: &History,
     feature: &Feature,
@@ -3263,9 +2936,6 @@ fn optional(
     }
 }
 
-/// The Record's carrier plate (Ailuros 04): a rectangular sketch on the base plane, extruded, with
-/// one central through bore. `width` is the named dimension `width_mm` drives, so widening the
-/// plate is one parameter edit, and the left face is the assembly datum held at x = 0.
 pub fn plate(width_mm: f64, depth_mm: f64, height_mm: f64, bore_mm: f64) -> Result<History, Error> {
     let mut history = History::default();
     history
@@ -3301,13 +2971,10 @@ pub fn plate(width_mm: f64, depth_mm: f64, height_mm: f64, bore_mm: f64) -> Resu
     Ok(history)
 }
 
-/// The analytic volume of [`plate`], in mm³: the section less the bore, times the height.
 pub fn plate_volume_mm3(width_mm: f64, depth_mm: f64, height_mm: f64, bore_mm: f64) -> f64 {
     (width_mm * depth_mm - PI * (bore_mm / 2.).powi(2)) * height_mm
 }
 
-/// The dimensions of a part that is exactly a plain plate with one central through bore: the one
-/// family of shapes the kernel trials build natively and measure against a closed form.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlainPlate {
     pub width_mm: f64,
@@ -3316,12 +2983,6 @@ pub struct PlainPlate {
     pub bore_mm: f64,
 }
 
-/// A part read as a [`PlainPlate`], from its rebuilt solid, so named dimensions count as resolved.
-///
-/// Refused, with the reason, for a part whose features fail, for any live feature other than
-/// planes, one sketch, one extrusion and one hole (a cut, fillet, chamfer, shell, pattern or
-/// mirror has no closed form in the trials), and for a blind hole or one off the part's axis by
-/// more than 04's 0.001 mm length limit.
 pub fn plain_plate(history: &History) -> Result<PlainPlate, Error> {
     let refuse = |reason: String| Error::Refused { reason };
     let mut counts = BTreeMap::new();
@@ -3387,7 +3048,6 @@ pub fn plain_plate(history: &History) -> Result<PlainPlate, Error> {
     })
 }
 
-/// A length for a message, without float noise.
 fn number_text(value: f64) -> String {
     let rounded = (value * 1e6).round() / 1e6;
     format!("{rounded}")
@@ -3397,11 +3057,8 @@ fn number_text(value: f64) -> String {
 #[serde(deny_unknown_fields)]
 struct WireHistory {
     schema: String,
-    /// Absent when the history has no name; a blank seed always states one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
-    /// A blank seed states only its schema, its name and an empty feature list: a missing
-    /// parameter table, placement or removal list reads as empty.
     #[serde(default)]
     parameters: BTreeMap<String, WireParameter>,
     #[serde(default)]
@@ -3409,21 +3066,16 @@ struct WireHistory {
     #[serde(default)]
     removed: Vec<WireReference>,
     features: Vec<WireFeature>,
-    /// Absent when the part has no drawing, so a part without one keeps its bytes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     drawings: BTreeMap<u32, WireDrawing>,
-    /// Absent when no feature is named, so a part without names keeps its bytes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     names: BTreeMap<u32, String>,
-    /// Absent when no split face was chosen, so a part without choices keeps its bytes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     choices: Vec<WireChoice>,
-    /// Absent when nothing was imported, so a part without imports keeps its bytes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     imports: BTreeMap<u32, super::exchange::Imported>,
 }
 
-/// One journaled choice among a split face's descendants.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WireChoice {
@@ -3436,7 +3088,6 @@ struct WireChoice {
 struct WireDrawing {
     points: Vec<[f64; 2]>,
     curves: Vec<WireCurve>,
-    /// Each constraint as the editor shows it (`distance p1 p2 = 80 mm`), read back exactly.
     constraints: Vec<WireConstraint>,
 }
 
@@ -3636,8 +3287,6 @@ mod tests {
         ));
     }
 
-    /// Ailuros 04 box 2: a builder's own part qualifies kernels only when it is the shape the
-    /// trials build, and is refused by name otherwise.
     #[test]
     fn a_plain_plate_is_read_back_from_its_features_and_other_parts_are_refused() {
         let history = plate(100., 40., 8., 10.).expect("a plate");

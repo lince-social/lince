@@ -1,21 +1,3 @@
-//! Unpublished edits over a held root (D02.7, D02.8, M1.R4, stage 005d): a draft, a preview, a
-//! trial or a scenario is an [`Overlay`].
-//!
-//! An overlay holds the document as the store had it at one log position (its root) and queues
-//! edits over it without publishing them: its document is the root with the queue applied, so a
-//! preview shows them and nothing else sees them. Each queued edit records the fields it read and
-//! the position it read them at. Discarding the overlay drops its queue; keeping it publishes the
-//! queue, edit by edit, through the store's field-level acceptance: an edit whose reads still
-//! hold applies even though other edits landed meanwhile, and an edit that read a field written
-//! since becomes a conflict alone and is kept, with what changed, while the rest apply. A later
-//! queued edit that reads what an earlier one of the same overlay wrote reads it as of that
-//! earlier edit's position once it lands.
-//!
-//! A draft outlasts the process: [`Overlay::save`] writes it whole (temporary file, sync,
-//! rename) and [`Overlay::load`] holds the store's current document again with the queue over
-//! it, the queued edits keeping the positions they were read at. So a draft made while the
-//! authority could not be reached applies when it can, if nothing it read changed.
-
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -35,12 +17,8 @@ use crate::storage::Storage;
 
 const MAGIC: [u8; 8] = *b"LINCEDRF";
 const FORMAT: u8 = 1;
-/// The largest draft file read back.
 pub const MAX_DRAFT_BYTES: usize = 16 << 20;
 
-/// What an overlay is for. Each is unpublished edits over a held root; they differ in what keeps
-/// them: a draft is saved and published when its author keeps it, a preview lasts while a gesture
-/// does, a trial while a possession lasts, a scenario until it is compared or dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Draft,
@@ -74,7 +52,6 @@ impl Codec for Kind {
     }
 }
 
-/// An unpublished edit and what it read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Queued {
     pub edit: Edit,
@@ -94,12 +71,9 @@ impl Codec for Queued {
     }
 }
 
-/// Why a queued edit did not apply.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Why {
-    /// Fields it read were written since it read them: a conflict.
     Changed(Vec<Changed>),
-    /// The store refused it for another reason, in words.
     Refused(Text),
 }
 
@@ -125,7 +99,6 @@ impl Codec for Why {
     }
 }
 
-/// A queued edit that did not apply, kept with why: neither applied nor lost.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Kept {
     pub edit: Edit,
@@ -148,33 +121,25 @@ impl Codec for Kept {
     }
 }
 
-/// What publishing an overlay did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Published {
-    /// The receipts of the edits accepted, in log order.
     pub accepted: Vec<Receipt>,
-    /// The edits kept as conflicts by this publication.
     pub kept: Vec<Kept>,
 }
 
-/// Unpublished edits over a held root.
 #[derive(Clone, Debug)]
 pub struct Overlay {
     kind: Kind,
     actor: Option<Pid>,
-    /// The log position of the held root.
     base: u64,
     root: Revision,
-    /// The source root held with it ([`super::sources`]).
     sources: Option<Hash>,
-    /// The held root with the queue applied.
     doc: Document,
     queue: Vec<Queued>,
     kept: Vec<Kept>,
 }
 
 impl Overlay {
-    /// An empty overlay over the store's document as it is now.
     pub fn hold<S: Storage, C: Chunks>(
         store: &ModelStore<S, C>,
         kind: Kind,
@@ -196,51 +161,38 @@ impl Overlay {
         self.kind
     }
 
-    /// Who makes its edits; `None`: the local operator.
     pub fn actor(&self) -> Option<Pid> {
         self.actor
     }
 
-    /// The log position of the held root.
     pub fn base(&self) -> u64 {
         self.base
     }
 
-    /// The revision of the held root.
     pub fn root(&self) -> Revision {
         self.root
     }
 
-    /// The source root held with the scene root: the immutable files that go with it. An
-    /// experiment run on this frozen draft reads exactly these ([`ModelStore::files_of`]), however
-    /// the store moves on meanwhile; `None` when the store had no source edit yet.
     pub fn sources(&self) -> Option<Hash> {
         self.sources
     }
 
-    /// The held root with every queued edit applied: what a preview shows.
     pub fn document(&self) -> &Document {
         &self.doc
     }
 
-    /// The unpublished edits, in order.
     pub fn queue(&self) -> &[Queued] {
         &self.queue
     }
 
-    /// The edits kept as conflicts.
     pub fn kept(&self) -> &[Kept] {
         &self.kept
     }
 
-    /// Nothing queued and nothing kept.
     pub fn is_empty(&self) -> bool {
         self.queue.is_empty() && self.kept.is_empty()
     }
 
-    /// Queues `edit` over the overlay's document; nothing is published. Its ops read the fields
-    /// they read as of the held root. Refused, and nothing queued, when an op does not apply to
-    /// the overlay's document. The edit is made in the overlay's actor's name.
     pub fn push(&mut self, mut edit: Edit) -> Result<(), DocError> {
         doc::apply_all(&mut self.doc, &edit.ops).map_err(|(_, e)| e)?;
         edit.actor = self.actor;
@@ -249,21 +201,16 @@ impl Overlay {
         Ok(())
     }
 
-    /// Drops every queued and kept edit and holds the store's document as it is now.
     pub fn discard<S: Storage, C: Chunks>(&mut self, store: &ModelStore<S, C>) {
         self.queue.clear();
         self.kept.clear();
         self.rehold(store);
     }
 
-    /// Drops the kept conflicts; the queue stays.
     pub fn drop_kept(&mut self) {
         self.kept.clear();
     }
 
-    /// Holds the store's document as it is now, with the queue applied over it; queued edits
-    /// keep the positions they were read at. A queued edit that no longer applies is left out of
-    /// the overlay's document and becomes a conflict when published.
     pub fn rehold<S: Storage, C: Chunks>(&mut self, store: &ModelStore<S, C>) {
         self.base = store.seen();
         self.root = store.revision();
@@ -274,11 +221,6 @@ impl Overlay {
         }
     }
 
-    /// Keeps the overlay: publishes its queue edit by edit through the store's field-level
-    /// acceptance and one commit. Accepted edits leave the queue; an edit whose reads changed,
-    /// or that the store refuses, is kept with why, and the rest go on. Afterwards the overlay
-    /// holds the store's document. A disk error stops it: the edits not yet acknowledged stay
-    /// queued (a retry of one already appended returns its receipt and applies nothing twice).
     pub fn publish<S: Storage, C: Chunks>(
         &mut self,
         store: &mut ModelStore<S, C>,
@@ -373,8 +315,6 @@ impl Overlay {
         bytes
     }
 
-    /// Writes the overlay to `path` whole: a temporary file beside it, synced, then renamed over
-    /// it, so a crash leaves the old draft or the new one.
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let bytes = self.encode();
         let tmp = path.with_extension("draft-tmp");
@@ -392,8 +332,6 @@ impl Overlay {
         Ok(())
     }
 
-    /// Reads the overlay saved at `path` and holds the store's document as it is now with its
-    /// queue applied over it.
     pub fn load<S: Storage, C: Chunks>(
         path: &Path,
         store: &ModelStore<S, C>,
@@ -409,7 +347,6 @@ impl Overlay {
         Ok(overlay)
     }
 
-    /// The overlay `bytes` hold, with an empty document until it is held again.
     fn decode(bytes: &[u8]) -> Result<Overlay, String> {
         if bytes.len() > MAX_DRAFT_BYTES {
             return Err("it is larger than a draft may be".into());

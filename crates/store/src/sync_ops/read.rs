@@ -3,7 +3,6 @@ use sqlx::{SqlitePool, query_as, query_scalar};
 use super::OpRow;
 use crate::{StoreError, cells::LOCAL_CELL_SLUG};
 
-/// Reads general-feed operations for an Organ after the given sequence.
 pub async fn after(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -22,7 +21,6 @@ pub async fn after(
     .await
 }
 
-/// Reads operations in the given replica root after the supplied sequence.
 pub async fn after_in_root(
     pool: &SqlitePool,
     root: &str,
@@ -37,7 +35,6 @@ pub async fn after_in_root(
         .await
 }
 
-/// Reads a field's operation history in sequence order.
 pub async fn for_field(
     pool: &SqlitePool,
     tbl: &str,
@@ -52,7 +49,6 @@ pub async fn for_field(
         .await
 }
 
-/// Returns the highest clock seen for the specified field, if present.
 pub async fn latest_hlc_for_field(
     pool: &SqlitePool,
     tbl: &str,
@@ -67,7 +63,6 @@ pub async fn latest_hlc_for_field(
         .await
 }
 
-/// Returns the authoring Organ of the highest-clock field operation.
 pub async fn latest_author_for_field(
     pool: &SqlitePool,
     tbl: &str,
@@ -87,15 +82,12 @@ pub async fn latest_author_for_field(
     .await
 }
 
-/// Returns the highest stored hybrid clock, if the log contains operations.
 pub async fn max_hlc(pool: &SqlitePool) -> Result<Option<i64>, StoreError> {
     query_scalar("SELECT MAX(hlc) AS hlc FROM sync_op")
         .fetch_one(pool)
         .await
 }
 
-/// Returns the hybrid clock of the newest operation this Cell wrote itself, if it wrote any.
-/// Imported operations carry their author's Cell, so they leave it where it was.
 pub async fn own_head(pool: &SqlitePool) -> Result<Option<i64>, StoreError> {
     query_scalar(
         "SELECT MAX(hlc) AS hlc FROM sync_op
@@ -106,29 +98,24 @@ pub async fn own_head(pool: &SqlitePool) -> Result<Option<i64>, StoreError> {
     .await
 }
 
-/// Returns the largest stored sequence, or zero for an empty log.
 pub async fn max_seq(pool: &SqlitePool) -> Result<i64, StoreError> {
     query_scalar("SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_op")
         .fetch_one(pool)
         .await
 }
 
-/// Reads the entire log in hybrid-clock order, breaking ties by sequence.
 pub async fn all_by_hlc(pool: &SqlitePool) -> Result<Vec<OpRow>, StoreError> {
     query_as("SELECT * FROM sync_op ORDER BY hlc, seq")
         .fetch_all(pool)
         .await
 }
 
-/// Reads the latest set operation for each stored Record field.
 pub async fn record_field_tips(pool: &SqlitePool) -> Result<Vec<OpRow>, StoreError> {
     query_as("SELECT * FROM record_field_tip")
         .fetch_all(pool)
         .await
 }
 
-/// Current user-visible fields and their winning scalar operations, from one
-/// consistent read. Registered slugs and collaborative text have other authorities.
 pub async fn auditable_record_fields(
     pool: &SqlitePool,
 ) -> Result<Vec<(String, String, Option<String>, String)>, StoreError> {
@@ -149,7 +136,6 @@ pub async fn auditable_record_fields(
     .await
 }
 
-/// Looks up an operation by its local sequence.
 pub async fn get_by_seq(pool: &SqlitePool, seq: i64) -> Result<Option<OpRow>, StoreError> {
     query_as("SELECT * FROM sync_op WHERE seq = ?")
         .bind(seq)
@@ -157,7 +143,6 @@ pub async fn get_by_seq(pool: &SqlitePool, seq: i64) -> Result<Option<OpRow>, St
         .await
 }
 
-/// Returns the highest clock among set operations for the given row.
 pub async fn latest_set_hlc_for_row(
     pool: &SqlitePool,
     tbl: &str,

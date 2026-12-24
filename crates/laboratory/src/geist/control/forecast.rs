@@ -1,7 +1,3 @@
-//! Action-aligned transition datasets and finite, reversible horizon searches.
-//! All action fields in the model coordinates are *effective* levels. Proposed
-//! writes, receipt IDs and provenance are private evidence, never training
-//! substitutes for what the owner measured after arbitration.
 use super::{
     Binding, Channel, Digest, Observation, Schema, Sense,
     model::Model,
@@ -58,19 +54,14 @@ pub struct Transition {
 #[serde(deny_unknown_fields)]
 pub struct Dataset {
     pub schema: Schema,
-    /// Observation indices the simulator explicitly holds throughout one
-    /// trial. A constant training sample alone never grants this property.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invariant_inputs: Vec<usize>,
     pub event_channels: Vec<Channel>,
-    /// None adds a final model coordinate for elapsed seconds.
     pub period_ns: Option<u64>,
     pub ordinary: Vec<f64>,
     pub rows: Vec<Transition>,
 }
 
-/// The extra *live* inputs after state and applied actions. No private
-/// trajectory, example reading or optimizer state belongs in a model card.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Interface {
@@ -113,9 +104,6 @@ impl Dataset {
         Err("The owner does not declare these invariant forecast inputs".into())
     }
 
-    /// Use the same executable transition for evaluation, planning, private
-    /// policy training and export. Preserve the original model and checkpoint.
-    /// Only the current input supplies fixed channels, never a future label.
     pub(super) fn transition_model(&self, model: Model) -> Result<Model, String> {
         if self.invariant_inputs.is_empty() {
             return Ok(model);
@@ -248,9 +236,6 @@ impl Dataset {
             .collect())
     }
 
-    /// Fix a simulation clock and a known external scenario without exposing
-    /// future measurements to the policy. Irregular log intervals become an
-    /// explicit model coordinate. Never impute event values from an exam.
     pub fn scenario(
         &self,
         transition: Model,
@@ -301,8 +286,6 @@ impl Dataset {
         Model::prepend_projection(Model::rule(&source, n, self.width())?, transition)
     }
 
-    /// The predictor emits the next observation only. Its binding has zero
-    /// write routes and cannot be used to send a command to the owner.
     pub fn project(&self, mut config: Config) -> Result<Project, String> {
         let examples = self.examples()?;
         let first = &self.rows[0];

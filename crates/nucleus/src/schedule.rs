@@ -1,9 +1,3 @@
-//! Scheduling dates, civil-time conversion, and windows.
-//!
-//! [TimeValue] distinguishes date-only input from an offset-bearing instant.
-//! [Endpoints] checks their ordering before calculating a [TimeRange], whose
-//! missing end represents a point for overlap and clipping.
-
 pub mod allocation;
 mod endpoints;
 
@@ -13,28 +7,17 @@ use chrono::{DateTime, Datelike, FixedOffset, LocalResult, NaiveDate, NaiveDateT
 pub use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
-/// Largest accepted date or timestamp input in bytes.
 pub const MAX_TIME_BYTES: usize = 64;
-/// Latest millisecond instant that fits in the hybrid clock.
 pub const MAX_INSTANT_MS: i64 = i64::MAX >> crate::hlc::COUNTER_BITS;
-/// Maximum duration of a supported schedule query window.
 pub const MAX_DURATION_MS: i64 = 366 * 86_400_000;
 
-/// A calendar date without a time, or an instant with its stored offset.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TimeValue {
-    /// A date whose value does not depend on an offset.
     Date(NaiveDate),
-    /// An instant together with the offset in its input.
     Instant(DateTime<FixedOffset>),
 }
 
 impl TimeValue {
-    /// Reads a canonical date or an RFC 3339 timestamp.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid input or an instant outside the supported range.
     pub fn parse(value: &str) -> Result<Self, String> {
         if value.len() > MAX_TIME_BYTES {
             return Err("Scheduling time exceeds 64 bytes".into());
@@ -55,7 +38,6 @@ impl TimeValue {
         Ok(Self::Instant(time))
     }
 
-    /// Returns Unix milliseconds for an instant. Calendar dates have no instant.
     pub fn instant_ms(&self) -> Option<i64> {
         match self {
             Self::Date(_) => None,
@@ -63,11 +45,6 @@ impl TimeValue {
         }
     }
 
-    /// Interprets instants in the display timezone and keeps date-only values as-is.
-    ///
-    /// # Panics
-    ///
-    /// Panics if a manually constructed instant maps outside Chrono's local date range.
     pub fn date(&self, timezone: Tz) -> NaiveDate {
         match self {
             Self::Date(date) => *date,
@@ -75,11 +52,6 @@ impl TimeValue {
         }
     }
 
-    /// Uses the instant's stored offset to find its date.
-    ///
-    /// # Panics
-    ///
-    /// Panics if a manually constructed instant has an unrepresentable local date.
     pub fn stored_date(&self) -> NaiveDate {
         match self {
             Self::Date(date) => *date,
@@ -105,7 +77,6 @@ pub struct TimeRange {
 }
 
 impl TimeRange {
-    /// Builds a range at a cursor offset. If its end overflows, it stays a point.
     pub fn at_cursor(now: i64, offset: i64, duration: i64) -> Option<Self> {
         let start = now.checked_add(offset)?;
         Some(Self {
@@ -116,7 +87,6 @@ impl TimeRange {
         })
     }
 
-    /// Tests whether the interval or point meets a half-open query window.
     pub fn overlaps(&self, from_ms: i64, until_ms: i64) -> bool {
         self.from_ms < until_ms
             && self
@@ -124,7 +94,6 @@ impl TimeRange {
                 .map_or(self.from_ms >= from_ms, |end| end > from_ms)
     }
 
-    /// Intersects this range with a query window while preserving points.
     pub fn clipped(&self, from_ms: i64, until_ms: i64) -> Option<Self> {
         self.overlaps(from_ms, until_ms).then(|| Self {
             from_ms: self.from_ms.max(from_ms),
@@ -133,11 +102,6 @@ impl TimeRange {
     }
 }
 
-/// Lists the instants for a local time, including both occurrences after a clock fold.
-///
-/// # Errors
-///
-/// Returns an error for invalid input, a skipped time, or an unsupported instant.
 pub fn civil_instants(date: &str, time: &str, timezone: &str) -> Result<Vec<String>, String> {
     let zone: Tz = timezone.parse().map_err(|_| "Unknown IANA timezone")?;
     let civil = format!("{date}T{time}");
@@ -157,16 +121,10 @@ pub fn civil_instants(date: &str, time: &str, timezone: &str) -> Result<Vec<Stri
     Ok(values)
 }
 
-/// Parses a schedule value and returns its date in the supplied timezone.
 pub fn timezone_date(value: &str, timezone: &str) -> Option<NaiveDate> {
     Some(TimeValue::parse(value).ok()?.date(timezone.parse().ok()?))
 }
 
-/// Moves a value to a different date while retaining its local time.
-///
-/// # Errors
-///
-/// Returns an error for invalid input or a clock change that makes the result ambiguous or unavailable.
 pub fn on_date(value: &str, date: &str, timezone: &str) -> Result<String, String> {
     let parsed = TimeValue::parse(value)?;
     let TimeValue::Date(date) = TimeValue::parse(date)? else {

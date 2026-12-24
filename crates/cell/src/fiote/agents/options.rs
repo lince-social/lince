@@ -36,8 +36,6 @@ impl Agents {
 }
 
 impl Host {
-    /// Whether `record`'s agent choices can change now. A reply being written does not stop
-    /// them: it finishes as it started, and the change applies from the next one.
     pub(super) async fn options_available(&self, record: &str) -> Result<(), String> {
         self.record(record).await?;
         if self
@@ -126,8 +124,6 @@ impl Host {
         Ok(saved)
     }
 
-    /// Choosing a model must preserve an inherited folder and the enabled
-    /// setting. Recheck both the program and folder after it replies.
     async fn change_agent_choice(
         &self,
         record: &str,

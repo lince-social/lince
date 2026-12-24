@@ -1,5 +1,3 @@
-//! The queue owns no update authority. A protected Information page can
-//! reserve one matching operation for the current release and session.
 use super::*;
 use cell::information::{Information,InformationChannel,UpdatePhase};
 use lince_content::reactive::ScopeId;

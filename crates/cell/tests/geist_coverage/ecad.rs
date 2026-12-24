@@ -1,5 +1,3 @@
-//! Compare real bench connectivity and a pinned local catalogue against
-//! worker candidates, including invalid requests at every command boundary.
 use super::{Engine, Receipts, json, pair, record, run};
 #[path = "../../../ecad/tests/support/parts.rs"]
 mod fixture;

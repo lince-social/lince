@@ -1,8 +1,3 @@
-//! The interaction reference (parity SK9): the gestures and keys that are fixed, in six groups,
-//! each entry its keys above what they do. Nothing here can be edited: what can be bound is in
-//! the command list. The entries say what the interface does (the Stage's press rules, Content's
-//! fields, the Operation palette).
-
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
@@ -12,10 +7,8 @@ pub const TITLE: &str = "Interaction reference";
 pub const NOTE: &str =
     "These gestures and keys are fixed. Commands that can be bound are in the command list.";
 
-/// One fixed gesture: its keys, and what it does.
 pub type Entry = (&'static str, &'static str);
 
-/// The groups, in the order shown.
 pub const GROUPS: [(&str, &[Entry]); 6] = [
     (
         "Everywhere",
@@ -95,8 +88,6 @@ pub const GROUPS: [(&str, &[Entry]); 6] = [
     ),
 ];
 
-/// The reference's rows under `parent`: each group a list named by its heading, each entry a
-/// list item named "{keys}: {what it does}".
 pub fn reference(w: &mut World, parent: NodeIdx) {
     look::label(w, parent, BODY, INK, TITLE);
     look::paragraph(w, parent, SMALL, MUTED, NOTE);

@@ -1,4 +1,3 @@
-//! A study launched from a source form keeps its revision and result together.
 use crate::lab_form::StudyReport;
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -17,8 +16,6 @@ impl Drop for Running {
     }
 }
 
-/// The parameters the saved study ran on, when it was run on the accepted document `doc`: what
-/// its "Inputs" line recorded, for a reopened form to show in its study fields.
 pub(super) fn saved_inputs<S: Study>(saved: &StudyReport, doc: &str) -> Option<String> {
     let kept = saved.borrow();
     let (_, output) = kept

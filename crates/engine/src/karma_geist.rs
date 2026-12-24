@@ -1,5 +1,3 @@
-//! An effect worker is the only bridge between Karma evaluation and a live host.
-
 use std::sync::Arc;
 
 use crate::{Engine, EngineError};
@@ -13,9 +11,10 @@ pub struct Reply {
     pub confidence_ppm: Option<u32>,
 }
 
-/// One supplied outcome in a private simulation. It cannot select a target
-/// or provide instructions to the live host.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[schemars(
+    description = "One supplied outcome in a private simulation. It cannot select a target\nor provide instructions to the live host."
+)]
 #[serde(deny_unknown_fields)]
 pub struct RecordedReply {
     pub binding: nucleus::karma::GeistBinding,
@@ -45,12 +44,8 @@ impl RecordedReply {
 
 #[async_trait::async_trait]
 pub trait Host: Send + Sync {
-    /// Resolve the pinned binding, check its grant and owner permissions, and
-    /// deduplicate attempts by request.id. A late reply never authorizes a write.
     async fn invoke(&self, engine: &Engine, request: &Invocation) -> Result<Reply, EngineError>;
 
-    /// True only for owners that durably reconcile the original ID on retry.
-    /// Other interrupted calls remain uncertain until explicitly reviewed.
     fn can_recover(&self, _request: &Invocation) -> bool {
         false
     }
@@ -78,8 +73,6 @@ pub use signals::{Producer, Projection};
 
 use store::karma::geist::Origin;
 
-/// An assistant can propose a draft, not turn its conversation grant into a
-/// persistent trigger running as the operator after the conversation closes.
 pub(crate) fn require_operator() -> Result<(), EngineError> {
     if crate::operation_origin::is_fiote() {
         return Err(EngineError::Forbidden(
@@ -97,14 +90,10 @@ fn invalid(message: impl Into<String>) -> EngineError {
 }
 
 impl Engine {
-    /// Authorize the current activation. A host must repeat this after any
-    /// asynchronous work, immediately before applying a proposed owner change.
     pub async fn revalidate_karma_geist(&self, request: &Invocation) -> Result<(), EngineError> {
         self.validate_karma_delivery(request, true, None).await
     }
 
-    /// During operator review the host owns a new bounded commit window. Only
-    /// the original local, completed receipt can supply the authorized source.
     pub async fn revalidate_karma_geist_review(
         &self,
         actor: Option<&str>,
@@ -116,9 +105,6 @@ impl Engine {
             .await
     }
 
-    /// Later ticks may legitimately observe different values from those
-    /// which triggered Start. They still require the original live Rule or
-    /// Program, actor, target, local device, binding and activation receipt.
     pub async fn revalidate_karma_geist_start(
         &self,
         actor: Option<&str>,
@@ -137,8 +123,6 @@ impl Engine {
         Ok(source)
     }
 
-    /// A first training block can finish before the effect worker records
-    /// the dispatch. Do not start a second block on an uncommitted receipt.
     pub async fn karma_geist_job_ready(
         &self,
         actor: Option<&str>,

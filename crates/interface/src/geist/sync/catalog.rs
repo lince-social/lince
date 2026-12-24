@@ -1,5 +1,3 @@
-//! Exhaustive matches pin these declarations to the panel's native request
-//! types. They never serialize a pending request or one of its credentials.
 use super::*;
 use ui::{access,blobs,directory,location,offers,organ,plugins,transfer,workspace};
 

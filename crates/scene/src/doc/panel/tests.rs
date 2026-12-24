@@ -1,5 +1,3 @@
-//! Stage 025's completion check on stage 022's wall and Sand.
-
 use super::*;
 use crate::doc::mount::{wall_and_sand, wall_surface};
 use crate::doc::surface::FRONT;
@@ -15,7 +13,6 @@ fn close3(a: [f64; 3], b: [f64; 3]) -> bool {
     a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6)
 }
 
-/// The wall and the Sand, the Sand mounted on the wall's front face, and its content.
 fn mounted() -> (Document, crate::doc::mount::WallAndSand, Content) {
     let (mut doc, ids) = wall_and_sand();
     let pose = doc.frame(ids.sand).expect("placed");

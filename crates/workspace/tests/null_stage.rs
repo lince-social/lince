@@ -1,10 +1,3 @@
-//! The default elements through the real Stage on its null host (no GPU): the corner mark and the
-//! toolbar pinned to the screen's bottom-left, the toolbar revealed by the corner, the edit panel
-//! filling the usable rectangle in edit mode, each applied as `Workspace::defaults` says; real
-//! pointer events routed by the Stage's own hit test, through the panel's transparent area to the
-//! toolbar's Edit toggle; and nothing composed while nothing changes, before, with the panel open
-//! and after it closes (`04` principle 6; `05ah` step 6).
-
 use lince_content::content::Content;
 use lince_content::reactive::RtExt;
 use lince_content::vocab::Visible;
@@ -20,8 +13,6 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// The real-Stage tests run one at a time: each asserts that an idle screen composes nothing for
-/// 300 ms, which threads of a concurrent test would make depend on the scheduler under load.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 fn serial() -> std::sync::MutexGuard<'static, ()> {
@@ -32,7 +23,6 @@ fn frames(s: &StageHandle) -> u64 {
     s.status.frames[0].load(Ordering::Relaxed)
 }
 
-/// Comes to rest, then composes nothing for 300 ms.
 fn idle(stage: &mut StageHandle, what: &str) {
     assert!(
         stage.settle(Duration::from_millis(250), Duration::from_secs(30)),
@@ -43,9 +33,6 @@ fn idle(stage: &mut StageHandle, what: &str) {
     assert_eq!(frames(stage), f0, "{what}: an idle screen composes nothing");
 }
 
-/// Whether `item` is drawn from Content's rows: the Stage holds a hit map of a Content turn that
-/// the last flipped frame contained. An idle check waits for it where Content owes an element's
-/// rows: the Stage alone cannot tell that Content, starved by load, has yet to answer a demand.
 fn drawn(stage: &mut StageHandle, item: ItemId) -> bool {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item, reply: tx });
@@ -56,7 +43,6 @@ fn drawn(stage: &mut StageHandle, item: ItemId) -> bool {
     })
 }
 
-/// The item's box on the screen: its centre and size.
 fn item_box(stage: &mut StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::ItemBox { item, reply: tx });
@@ -84,9 +70,6 @@ fn pointer(stage: &mut StageHandle, pos: [f64; 2], kinds: &[PointerCtl]) {
     }
 }
 
-/// The Stage and Content running the three default elements on an 800 × 480 output: the corner
-/// mark, the toolbar it reveals and the edit panel, as `Workspace::defaults` places them. The
-/// Stage's edit-mode changes, as every component heard them, are in `modes`.
 struct Run {
     stage: StageHandle,
     content: std::thread::JoinHandle<bool>,
@@ -186,7 +169,6 @@ fn run() -> Run {
     }
 }
 
-/// The Edit toggle: the toolbar's first control, 120 × 40, 4 px in from the bottom-left.
 const TOGGLE: [f64; 2] = [
     toolbar::PAD as f64 + toolbar::EDIT_W as f64 * 0.5,
     480.0 - toolbar::PAD as f64 - toolbar::CONTROL_H as f64 * 0.5,
@@ -200,8 +182,6 @@ const PRESS: [PointerCtl; 2] = [
     },
 ];
 
-/// At rest with nothing composed; the pinned boxes; the toolbar revealed from the corner and
-/// pressed into edit mode; at rest again with the panel open, filling the usable rectangle.
 fn into_edit_mode(r: &mut Run) {
     wait("the corner mark drawn", || drawn(&mut r.stage, r.corner));
     idle(&mut r.stage, "at start");
@@ -260,11 +240,6 @@ fn the_default_elements_take_real_presses_and_an_idle_screen_composes_nothing() 
     assert!(!stop(r), "every component heard edit mode go on and off");
 }
 
-/// A hidden element whose rows Content releases composes nothing: 2 s after edit mode ends,
-/// Content lets the edit panel's rows go (its release grace), a transaction that touches only the
-/// hidden panel. Before the Stage's DR-68 (render, 7962e84e) it composed one frame over the
-/// panel's area each time edit mode ended, and the same for any built element that hid (the
-/// palette, the dialog, Overview, a popup, the file picker).
 #[test]
 fn a_hidden_panel_whose_rows_are_released_composes_nothing() {
     let _serial = serial();
@@ -311,10 +286,6 @@ fn done_editing_takes_a_press_through_the_edit_panels_transparent_area() {
     assert!(!stop(r));
 }
 
-/// Stage DS-38 on the real Stage: the toolbar's box is its body in edit mode only. A card lies on
-/// the canvas under the 6 px gap between the toolbar's Edit toggle and its Focus control. Outside
-/// edit mode a press in the gap passes through to the card; in edit mode the same press selects the
-/// toolbar and a drag moves it, while its toggle above keeps its own press.
 #[test]
 fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_through_outside() {
     use lince_controls::look;
@@ -451,10 +422,6 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
     drop(dynamics);
 }
 
-/// Stage DS-46 with EL-41 on the real Stage: on an output 400 px wide the toolbar's pinned box is
-/// kept inside the usable rectangle, Content lays it out at that width, and the controls after the
-/// Edit toggle scroll sideways, as the old toolbar's row did: the wheel over a control scrolls the
-/// row to its end, where a real press on "Zoom in", the last control, zooms the canvas.
 #[test]
 fn on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
     use lince_stage::host::headless::HeadlessOutput;
@@ -547,10 +514,6 @@ fn on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
     drop(dynamics);
 }
 
-/// The file picker on the real Stage (`05u` #40, stage DS-42, Content C-93): a requester's press
-/// opens the interface's picker, which the Stage takes into its session (on top, taking the keys);
-/// the keys choose a file in its list and Return confirms — the Stage's gesture — so the choice
-/// reaches the Program as a gesture with its path, once.
 #[test]
 fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_gate() {
     use lince_content::vocab::{FileMode, FileScope};
@@ -693,23 +656,16 @@ fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_ga
     drop(dynamics);
 }
 
-/// What Content reports of the elements it makes on demand, at the end of each turn.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct OnDemand {
-    /// Each compact group's strip: group, element, workspace.
     strips: Vec<(u32, ItemId, u8)>,
-    /// The switcher's list, once made, and whether a session is open.
     list: Option<ItemId>,
     session: bool,
 }
 
-/// Three elements — "Notes", "Terminal", "Calendar" — on a canvas at zoom 1 over an 800 × 480
-/// output (device = world + (400, 240)), with the components installed and nothing seeded: the tab
-/// strips and the switcher's list are made on demand.
 struct Tiled {
     stage: StageHandle,
     content: std::thread::JoinHandle<()>,
-    /// Runs work on the Content thread: the Stage's commands, as a component runs them.
     poster: lince_content::jobs::Poster,
     seen: Arc<Mutex<OnDemand>>,
     items: [ItemId; 3],
@@ -726,7 +682,6 @@ impl Tiled {
         self.seen.lock().unwrap().clone()
     }
 
-    /// The element with the keyboard, as the Stage holds it.
     fn focused(&mut self) -> Option<ItemId> {
         let (tx, rx) = mpsc::channel();
         self.stage.send(StageCtl::HitProbe { item: 0, reply: tx });
@@ -825,10 +780,6 @@ fn tiled() -> Tiled {
     }
 }
 
-/// Stage DS-87 with EL-55 on the real Stage: two elements share a tile; Content hears the group,
-/// makes its tab strip and asks for the band; the Stage keeps the strip at the top of the tile, as
-/// wide as it, the shown member below. A real press on a tab shows that member and gives it the
-/// keyboard; when the group ends the strip goes. Nothing is composed at rest at any step.
 #[test]
 fn a_compact_groups_tabs_sit_in_the_band_above_its_tile_and_a_real_press_shows_a_member() {
     use lince_wire::screen::command;
@@ -914,10 +865,6 @@ fn a_compact_groups_tabs_sit_in_the_band_above_its_tile_and_a_real_press_shows_a
     t.stop();
 }
 
-/// Stage DS-89 with EL-56 on the real Stage: the logo key with Tab opens a session; Content hears
-/// it and shows its list over the output, which never takes the keyboard; a real press on a row
-/// asks the Stage for that entry, which ends the session and hides the list; the next session
-/// shows the same element again, and letting the logo key go ends it. Nothing is composed at rest.
 #[test]
 fn the_switchers_list_shows_over_the_output_and_a_real_press_on_a_row_switches() {
     use lince_workspace::switcher;

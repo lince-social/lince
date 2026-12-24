@@ -1,14 +1,9 @@
-//! Workspace 018. The pool refines the whole path. The device draws the selected
-//! tiles at each settled stop, including the turn and the first edited view.
 use super::*;
 use lince_world::tileset::payload::VERTEX_BYTES;
 use lince_world::tileset::pool::{Limits, Workers};
 use lince_world::tileset::scenario::{FAR, MOVE_FRAMES, NEAR, Pace, Scene};
 use lince_world::tileset::texture::Format;
 
-/// Compare the submitted ranges with the selected products. Each tile's complete
-/// vertex and texture block starts at a three-word boundary. All indices in this
-/// fixture fit in 16 bits and the one index buffer is padded to a whole word.
 fn check_tiles(scene: &Scene, view: &ScaleView) -> usize {
     assert!(!view.tiles.is_empty());
     let mut submitted = view.tiles.iter();

@@ -46,11 +46,6 @@ pub struct Question {
 }
 
 impl Question {
-    /// Checks the responder, form and permitted answer state.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first prompt, responder, form or answer validation diagnostic.
     pub fn validate(&self) -> Result<(), String> {
         if self.prompt.trim().is_empty()
             || self.prompt.len() > MAX_TEXT
@@ -68,7 +63,6 @@ impl Question {
         }
     }
 
-    /// Formats the question, including any answers, for display.
     pub fn text(&self) -> String {
         let Self {
             prompt,
@@ -85,11 +79,6 @@ impl Question {
         format!("Question for {responder}: {prompt}\nState: {state:?}\nFields: {schema}\n{answers}")
     }
 
-    /// Checks a proposed response against the original question and its responder.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first transition, responder, expiry or answer validation diagnostic.
     pub fn response(&self, next: &Self, actor: &str, author: &str, now: u64) -> Result<(), String> {
         let Self {
             prompt,

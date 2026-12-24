@@ -1,5 +1,3 @@
-//! Sample under a temporary fourth viewer. Only the sampled pixels outlive
-//! resolution of the frame reference. The provider never receives its metadata.
 use super::*;
 use crate::{driver::frame_inspection::live::thumbnail, scene_doc::network::Backend};
 use lince_av::feed::{
@@ -205,7 +203,6 @@ impl Request {
     }
 }
 
-/// Dropping the camera or changing frame generation invalidates the request.
 pub(super) struct Session {
     rx: mpsc::Receiver<Request>,
     active: Option<(u32, Arc<Gate>)>,

@@ -1,6 +1,3 @@
-//! Thermal boundary for one driven winding. The powered experiment owns
-//! the clock and supplies the losses, the heat study owns the mesh, material
-//! evidence and cooling. Display resources are independent of this boundary.
 use super::*;
 use crate::driver::ailuros_project::studies::Point;
 
@@ -69,8 +66,6 @@ pub(crate) fn read(
     })
 }
 
-/// No change of view edits the experiment or acquires device authority.
-/// Replacing the displayed solid drops the previous mesh immediately.
 pub(crate) fn camera(w: &mut World, parent: NodeIdx, view: &Rc<Castle>, names: [NodeIdx; 2]) {
     let which = w.signal(None::<usize>);
     let row = look::wrap_row(w, parent);

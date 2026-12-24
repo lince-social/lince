@@ -1,14 +1,3 @@
-//! A profile's permitted dependency closure (06.T05, 06.M03): from the scene the profile selects,
-//! the definitions its placements use (through assembly slots and required definitions), the
-//! documents those definitions come from (and theirs, in turn), and the payloads of the objects
-//! used and of the scene itself, at the profile's purposes and detail levels.
-//!
-//! What the profile's grant does not admit is left out whole: a private source document, a
-//! private payload. What the profile does not select (a definition no placement uses, a finer
-//! level, another purpose) is left out too, and so is what the exporter does not have. The report
-//! names each of these for the person exporting; the manifest only counts them, so the package
-//! discloses neither the name nor the digest of what it does not carry.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 
@@ -21,20 +10,16 @@ use super::manifest::{
 };
 use super::{CHUNK, DocumentForm, Hash, Rights, digest};
 
-/// A document the exporter holds.
 #[derive(Clone, Debug)]
 pub struct SourceDocument {
     pub name: String,
     pub document: Document,
     pub rights: Rights,
-    /// Who made it and its licence.
     pub credit: Option<(String, String)>,
 }
 
-/// A payload the exporter holds.
 #[derive(Clone, Debug)]
 pub struct SourcePayload {
-    /// The object it represents (a definition's part), or the scene document.
     pub owner: Pid,
     pub name: String,
     pub purpose: Purpose,
@@ -46,15 +31,12 @@ pub struct SourcePayload {
     pub credit: Option<(String, String)>,
 }
 
-/// What the exporter holds: documents by id, payloads.
 #[derive(Clone, Debug, Default)]
 pub struct Catalogue {
     pub documents: BTreeMap<DocumentId, SourceDocument>,
     pub payloads: Vec<SourcePayload>,
 }
 
-/// What to carry: a scene, the most its recipient may receive, the finest level and the
-/// purposes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Profile {
     pub name: String,
@@ -64,25 +46,19 @@ pub struct Profile {
     pub purposes: Vec<Purpose>,
 }
 
-/// Why an item was left out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
-    /// The grant does not admit its rights.
     Denied(Rights),
-    /// The profile does not select it.
     Outside,
-    /// The exporter does not have it.
     Unavailable,
 }
 
-/// One item left out, for the person exporting.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeftOut {
     pub what: String,
     pub reason: Reason,
 }
 
-/// One document carried.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Carried {
     pub name: String,
@@ -91,7 +67,6 @@ pub struct Carried {
     pub bytes: u64,
 }
 
-/// What an export did.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct ExportReport {
     pub documents: Vec<Carried>,
@@ -100,19 +75,16 @@ pub struct ExportReport {
     pub payload_bytes: u64,
     pub left_out: Vec<LeftOut>,
     pub credits: Vec<Credit>,
-    /// Blobs in the package, the manifest among them.
     pub blobs: usize,
     pub bytes: u64,
 }
 
 impl ExportReport {
-    /// Items left out for one kind of reason.
     pub fn count(&self, kind: fn(&Reason) -> bool) -> usize {
         self.left_out.iter().filter(|l| kind(&l.reason)).count()
     }
 }
 
-/// An exported package: its root, its manifest and its blobs, ready for either form.
 #[derive(Clone, Debug)]
 pub struct Export {
     pub root: Hash,
@@ -121,16 +93,11 @@ pub struct Export {
     pub report: ExportReport,
 }
 
-/// Why nothing was exported.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExportError {
-    /// The exporter does not hold the profile's scene.
     NoScene,
-    /// The grant does not admit the scene itself.
     SceneDenied(Rights),
-    /// The scene document breaks a rule of the model.
     InvalidScene(String),
-    /// A payload is larger than a package may carry.
     TooLarge(String),
 }
 
@@ -149,8 +116,6 @@ impl fmt::Display for ExportError {
 
 impl std::error::Error for ExportError {}
 
-/// The definitions of `doc` that `roots` use: the roots and, transitively, the definitions they
-/// require and place in their slots. Keys `doc` does not hold are skipped.
 pub fn reachable(
     doc: &Document,
     roots: impl IntoIterator<Item = RevisionId>,
@@ -178,7 +143,6 @@ fn credit_of(item: &str, credit: &Option<(String, String)>) -> Option<Credit> {
     })
 }
 
-/// The payload's entry and blobs: one blob up to [`CHUNK`] bytes, chunks of it beyond.
 fn split(p: &SourcePayload) -> (PayloadEntry, Vec<(Hash, Vec<u8>)>) {
     let hash = digest(&p.bytes);
     let mut blobs = Vec::new();
@@ -207,8 +171,6 @@ fn split(p: &SourcePayload) -> (PayloadEntry, Vec<(Hash, Vec<u8>)>) {
     (entry, blobs)
 }
 
-/// Exports `profile` from `catalogue`: its permitted dependency closure as blobs, with the
-/// manifest as their root.
 pub fn export(
     catalogue: &Catalogue,
     profile: &Profile,

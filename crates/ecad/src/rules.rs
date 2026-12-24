@@ -1,15 +1,3 @@
-//! Synchronous checks over an ordered copper stack. The R-tree only identifies candidate pairs.
-//! Land contact and clearance measure the real copper: a circular pad, a track and a via barrel
-//! are round-ended segments in board nanometres, every other land is its exact board polygon,
-//! and a copper region is measured by its boundary. A clearance to a rectangular pad therefore
-//! reads at its corner, which is where a short would actually happen. Physical islands are
-//! reconstructed by [`crate::routing::islands`] before any net attribute is read.
-//!
-//! **Layers, not faces.** Two pieces of copper are compared only where their layer spans meet
-//! on the ordered stack ([`Layers`]): an inner-layer track is never measured against a track on
-//! the front, and a blind via only against the layers it reaches. The dielectric between them,
-//! the reference planes, differential pairs, length constraints and the fabrication process the
-//! project selects are in [`stack`], [`pairs`] and [`process`].
 pub mod link;
 pub mod pairs;
 pub mod process;
@@ -37,7 +25,6 @@ pub enum Rule {
     RequiredPin,
     ConflictingDrivers,
     Short,
-    /// One island of touching copper carrying more than one net, whatever the names are.
     CrossNetShort,
     Open,
     Clearance,
@@ -45,17 +32,11 @@ pub enum Rule {
     Drill,
     AnnularRing,
     Edge,
-    /// Two mask openings closer than the process can keep a web of solder mask between.
     Mask,
-    /// A net's routed length outside its length constraint.
     Length,
-    /// The two nets of a differential pair differing in length by more than their skew allows.
     Skew,
-    /// The two nets of a differential pair closer than their gap allows.
     DiffPairGap,
-    /// More of a differential pair run apart than its uncoupled length allows.
     DiffPairUncoupled,
-    /// A track of a differential pair with no reference plane beside it.
     Reference,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,7 +63,6 @@ pub struct Finding {
     pub location: Point,
     pub measured_nm: Option<f64>,
     pub limit_nm: Option<i64>,
-    /// The net names an island carries, for [`Rule::CrossNetShort`]; empty for every other rule.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nets: Vec<String>,
     pub waiver: Option<String>,
@@ -126,12 +106,10 @@ impl Report {
         Ok(())
     }
 }
-/// The findings of `doc` against `limits` on a two-layer board.
 pub fn check(doc: &Document, limits: Limits, waivers: &[Waiver]) -> Result<Report> {
     check_on(doc, limits, waivers, &Layers::two_sided())
 }
 
-/// Where each object of a finding stands on the board.
 fn locate(design: &Design, object: Object) -> Option<Point> {
     match object {
         Object::Pin(pin) => design.select(pin).map(|s| s.board_at),
@@ -139,9 +117,6 @@ fn locate(design: &Design, object: Object) -> Option<Point> {
     }
 }
 
-/// The shorts across differently named nets: an island of touching copper whose pieces claim
-/// more than one net. The finding names both net names and every touching object, and is
-/// reached without reading a net attribute until the islands are already built.
 pub fn cross_net_shorts(islands: &[Island], design: &Design) -> Vec<Finding> {
     let mut findings = Vec::new();
     for island in islands.iter().filter(|i| i.nets.len() > 1) {
@@ -167,7 +142,6 @@ pub fn cross_net_shorts(islands: &[Island], design: &Design) -> Vec<Finding> {
     findings
 }
 
-/// The findings of `doc` against `limits` on the copper stack `layers`.
 pub fn check_on(
     doc: &Document,
     limits: Limits,
@@ -179,7 +153,6 @@ pub fn check_on(
     Ok(report)
 }
 
-/// The findings of `doc` against `limits` on `layers`, unwaived, with the copper they measured.
 fn findings(doc: &Document, limits: Limits, layers: &Layers) -> Result<(Report, Vec<Shaped>)> {
     if [
         limits.clearance,
@@ -211,7 +184,6 @@ fn findings(doc: &Document, limits: Limits, layers: &Layers) -> Result<(Report, 
     Ok((report, lands))
 }
 
-/// Sorts the findings and marks each one a current waiver names.
 fn waive(report: &mut Report, doc: &Document, waivers: &[Waiver]) {
     report
         .findings
@@ -234,24 +206,17 @@ fn waive(report: &mut Report, doc: &Document, waivers: &[Waiver]) {
         }
     }
 }
-/// A piece of copper with the exact board polygon of a land that is not round. An empty
-/// outline means the round-ended segment in `land` already is the exact copper.
 struct Shaped {
     land: Land,
     outline: Vec<Point>,
-    /// The copper layers it occupies, from the top face down ([`Layers`]).
     span: (usize, usize),
-    /// Whether the solder mask is opened over it on the front and on the back: a pad's mask
-    /// layers. Tracks, vias and regions stay covered.
     mask: [bool; 2],
 }
 
-/// Whether two layer spans share a copper layer.
 fn meet(a: (usize, usize), b: (usize, usize)) -> bool {
     a.0 <= b.1 && b.0 <= a.1
 }
 
-/// The faces whose solder mask a pad's layer set opens.
 fn mask_faces(set: &LayerSet) -> [bool; 2] {
     let has = |name: &str| set.mask.iter().any(|m| m == name || m == "*.Mask");
     [has("F.Mask"), has("B.Mask")]
@@ -395,8 +360,6 @@ fn electrical(design: &Design, layers: &Layers, report: &mut Report) -> Result<V
     }
     Ok(lands)
 }
-/// The physical rules. The R-tree stays the broad phase: it indexes each piece by the box of
-/// its real copper, so a corner is never dropped before the exact measure runs.
 fn physical(design: &Design, lands: &[Shaped], report: &mut Report) -> Result<()> {
     let limits = report.limits;
     let tree = RTree::bulk_load(

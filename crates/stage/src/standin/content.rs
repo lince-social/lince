@@ -1,24 +1,3 @@
-//! Stand-in for the Content thread.
-//!
-//! The real Content thread runs components, layout and text. This stand-in does the part the
-//! Stage can observe, the way the design says the real one will (`02a` §1.2 "Content loop",
-//! `02d` §8.2 "Encoding" and "Publication", `04c` C2.3, C3 "Summary chunk"):
-//!
-//! - it blocks on its mailbox and runs in turns, input first;
-//! - on Summary demand it builds a summary chunk — one frame `Rect` under the item's identity
-//!   inner node and the title as glyph prims under a `SCREEN_SIZED` inner node — shaping the
-//!   title once and caching the shape;
-//! - it encodes prims straight into its mapped arena block, into ranges no chunk references
-//!   yet, and publishes them with a transaction that states the newest input it covers;
-//! - it allocates its own arena ranges and inner slots and gets them back through the free
-//!   ring once the frames that drew them have completed;
-//! - work that is not input (building summaries on demand) runs in deferred units of at most
-//!   0.5 ms, with a check for pending input between units.
-//!
-//! A key event appends a character to the focused item's title and re-encodes that one label:
-//! the typing path of the proof. A press on an item (its summary carries one region over its box)
-//! toggles its frame's colour, a pressed look, and re-encodes its summary: the press path.
-
 use crate::geom::Rect;
 use crate::gpu::ArenaWriter;
 #[cfg(feature = "measure")]
@@ -40,45 +19,27 @@ use lince_wire::{ContentEnds, ContentGrants};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-/// Longest deferred unit (02a §1.2 step 8).
 const UNIT_NS: u64 = 500_000;
 
-/// What the stand-in knows about an item before the first event.
 #[derive(Clone, Debug)]
 pub struct ItemSeed {
     pub item: ItemId,
     pub title: String,
-    /// Fill of the frame, premultiplied literal.
     pub frame_colour: u32,
 }
 
-/// Look of the summary level.
 #[derive(Clone, Copy, Debug)]
 pub struct SummaryLook {
-    /// UI label size in logical px.
     pub label_px: f32,
-    /// Label origin from the box's top-left, in logical px.
     pub label_pad: [f32; 2],
     pub text_colour: u32,
     pub border_colour: u32,
-    /// Corner radius and border width of the frame, in item-local units.
     pub radius: f32,
     pub border: f32,
-    /// Drop shadow under the frame: offset x, offset y, sigma, spread in item-local units, and
-    /// its colour. Off by default: the Summary level of the design has none.
     pub shadow: Option<([f32; 4], u32)>,
-    /// Lines of body text under the title, clipped by the box: a text-dense scene for the text
-    /// measurements (none in the design's Summary level).
     pub body_lines: u32,
-    /// Distance between lines, logical px.
     pub line_px: f32,
-    /// Every card shows a picture under its title: (distinct pictures, side in px). Card `k`
-    /// shows picture `k mod distinct`, each sent once (`ShellRequest::Image`) when a card first
-    /// needs it: the many-images scenario. None in the design's Summary level.
     pub pictures: Option<(u32, u32)>,
-    /// The title and body drawn as Live text is: scaled with the view under an ordinary inner
-    /// node, not `SCREEN_SIZED` (the measurement of Live text's paths, render's DR-50). None in the
-    /// design's Summary level.
     pub live_text: bool,
 }
 
@@ -101,7 +62,6 @@ impl Default for SummaryLook {
     }
 }
 
-/// Everything the Content thread is started with.
 #[derive(Debug)]
 pub struct ContentInit {
     pub grants: ContentGrants,
@@ -110,10 +70,8 @@ pub struct ContentInit {
     pub fonts: Arc<FontDb>,
 }
 
-/// The Content thread's ends of its rings.
 pub type ContentLinks = ContentEnds;
 
-/// What the thread returns when it stops.
 #[derive(Debug)]
 pub struct ContentReport {
     #[cfg(feature = "measure")]
@@ -131,16 +89,11 @@ struct Item {
     frame_colour: u32,
     size: [f32; 2],
     demand: Lod,
-    /// Slots allocated at the first build: identity inner node, label inner node, and the clip
-    /// that confines the label to the box.
     inner: Option<(u32, u32, u32)>,
     shape: ShapedLine,
     shape_valid: bool,
-    /// The body line, shaped once (only with `body_lines`).
     body: ShapedLine,
     has_summary: bool,
-    /// With `live_text`: the item has a Live chunk (the summary's prims again, so the Stage
-    /// ensures its text at the view's exact context, not the label's: render's DR-75).
     has_live: bool,
     queued: bool,
 }
@@ -162,10 +115,7 @@ struct Content {
     inner_free: Vec<u32>,
     clip_next: u32,
     clip_free: Vec<u32>,
-    /// Items whose summary is to be built in deferred units.
     deferred: VecDeque<ItemId>,
-    /// Emptied transactions returned by the Stage. The boxes themselves are what is recycled:
-    /// a transaction travels through the rings as a `Box<Txn>`.
     #[allow(clippy::vec_box, reason = "the boxes themselves are what is recycled")]
     txn_pool: Vec<Box<Txn>>,
     txn: Box<Txn>,
@@ -182,12 +132,10 @@ struct Content {
     summaries_built: u64,
     prims_encoded: u64,
     bytes_written: u64,
-    /// Pictures already sent, by index (with `look.pictures`).
     pictures_sent: Vec<bool>,
     stop: bool,
 }
 
-/// Runs the Content stand-in until `UiEvent::Stop`.
 pub fn run(
     init: ContentInit,
     links: ContentLinks,
@@ -342,7 +290,6 @@ impl Content {
         self.links.heartbeat.end();
     }
 
-    /// One turn (02a §1.2): input first, then encode, then commit, then deferred units.
     fn turn(&mut self) {
         self.turn += 1;
         #[cfg(feature = "measure")]
@@ -473,7 +420,6 @@ impl Content {
         }
     }
 
-    /// One deferred unit: summaries of queued items until 0.5 ms have passed.
     fn unit(&mut self) {
         let t0 = now_ns();
         #[cfg(feature = "measure")]
@@ -501,9 +447,6 @@ impl Content {
         })
     }
 
-    /// Builds (or rebuilds) the summary chunk of an item (C3): the frame under the item's
-    /// identity inner node and the title, shaped once at the UI label size on one line, as
-    /// glyph prims under a `SCREEN_SIZED` inner node. Returns `false` when the arena is full.
     fn build_summary(&mut self, item: ItemId) -> bool {
         let look = self.look;
         let Ok(font_inst) = self.font_insts.get(&self.fonts, 0, look.label_px) else {
@@ -725,7 +668,6 @@ impl Content {
         true
     }
 
-    /// Adds the item's update to the open transaction.
     fn publish(
         &mut self,
         item: ItemId,
@@ -802,7 +744,6 @@ impl Content {
         });
     }
 
-    /// Pushes the open transaction if it holds anything.
     fn commit(&mut self) {
         if self.txn.is_empty() && self.covers_input <= self.published_input {
             return;
@@ -818,8 +759,6 @@ impl Content {
     }
 }
 
-/// Picture `k` of the many-images scenario: a soft radial gradient in its own hue with fine
-/// diagonal stripes, so that minification has detail to filter. Opaque sRGB8 RGBA rows.
 fn picture(k: u32, side: u32) -> Arc<[u8]> {
     let side = side.max(1);
     let hue = (k as f32 * 0.618_034).fract();

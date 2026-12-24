@@ -1,5 +1,3 @@
-//! Live document sessions for the Showoff inspector. Only the editor controls
-//! publish operations. Pointer samples and the choice of view never touch the journal.
 mod client;
 mod host;
 mod panel;
@@ -100,8 +98,6 @@ enum Action {
     Stop,
 }
 
-/// The host sends no placement ids outside the checked projection. Only the
-/// two assembly occurrences are interactive in the B45 workload.
 fn brackets(doc: &Document) -> Result<[SlotId; 2]> {
     let mut slots = doc.placements.iter().filter_map(|(id, p)| {
         let def = doc.definitions.get(&p.definition)?;
@@ -157,8 +153,6 @@ impl Ui {
     }
 }
 
-/// Keep only a bounded interpolation history. Use a frame cadence while a
-/// sample interpolates and the heartbeat cadence once the pointer is still.
 #[derive(Default)]
 struct Pointers {
     publisher: Publisher,

@@ -1,25 +1,3 @@
-//! 02-interfaces, box 1: **Define connector** and **Try replacement** at a selected occurrence.
-//!
-//! A host and a head are placed, and each design gets its connector: mating frame, numbered
-//! contacts, roles, limits and evidence in one edit, with the head plugged into the host. Four
-//! candidate designs are then tried in the head's place: one with its contacts in reverse order,
-//! one with no return, one drawing 2.10 A from a 2.00 A supply and one whose draw is not rated.
-//! Each failed condition names both endpoints. A trial is kept as a proposal without fitting it,
-//! undone, redone, saved and reopened.
-//!
-//! Every expected verdict, contact and number is written here from the contacts the test types:
-//! 2.10 A − 2.00 A is 0.10 A. What the archive carries is read with `zip` and `serde_json`.
-//!
-//! 02-interfaces, "Describe the boundary of a module": `describe_the_boundary_of_a_module` and
-//! `a_connectors_file_from_before_the_boundary_reads_and_writes_back_unchanged` below.
-//!
-//! 02-interfaces, matching every stated condition and the host's shared budgets:
-//! `a_trial_matches_each_stated_condition_and_adds_up_shared_budgets` below.
-//!
-//! 02-interfaces, the comparison at the selected slot, the dependent functions lost and an
-//! adapter as a part of its own: `a_comparison_names_the_functions_lost_and_an_adapter_is_a_part`
-//! below.
-
 use std::io::Read;
 
 use lince_ailuros_package::Limits;
@@ -87,7 +65,6 @@ fn set(session: &Session) -> Connectors {
     Connectors::read_or_empty(session.bytes_of(connectors::PATH)).expect("the connectors read")
 }
 
-/// The conditions of a trial as `(what, verdict, host contact, candidate contact)`.
 fn verdicts(trial: &connectors::Trial) -> Vec<Row> {
     trial
         .conditions
@@ -347,8 +324,6 @@ fn define_connector_and_try_replacement_at_an_occurrence() {
     assert_eq!(retried.conditions, trial_hungry.conditions);
 }
 
-/// The scene of a project with `names` designed and placed once each, and their designs and
-/// placements in that order.
 fn placed(session: &mut Session, names: &[&str]) -> (Vec<RevisionId>, Vec<SlotId>) {
     let designs: Vec<RevisionId> = names.iter().map(|_| RevisionId::generate()).collect();
     let slots: Vec<SlotId> = names.iter().map(|_| SlotId::generate()).collect();
@@ -375,19 +350,10 @@ fn placed(session: &mut Session, names: &[&str]) -> (Vec<RevisionId>, Vec<SlotId
     (designs, slots)
 }
 
-/// `[x, y, z]` from `(mantissa, scale)` pairs.
 fn at(v: [(i128, u8); 3]) -> [Exact; 3] {
     v.map(|(mantissa, scale)| exact(mantissa, scale))
 }
 
-/// 02-interfaces, "Describe the boundary of a module": mating frame, keying, fastening points,
-/// occupied and removal volumes, load directions, permitted motion and contact order, each
-/// limit with its unit, source, range and revision, and a purchased module's measured envelope
-/// with its interior unknown. Typed as the `Define connector` and `Describe envelope` fields
-/// take them, kept as one guarded edit each, refused by name when wrong, saved and reopened.
-///
-/// Every expected number is the one typed here, and every expected sentence is written out by
-/// hand from it. The archive is read with `zip` and `serde_json`, without the session.
 #[test]
 fn describe_the_boundary_of_a_module() {
     let (mut session, _) = Session::new_project("Camera", Seed::Sheet).expect("a project");
@@ -636,9 +602,6 @@ fn describe_the_boundary_of_a_module() {
     assert_eq!(set(&reopened), saved);
 }
 
-/// A connectors file written before the boundary was described, as that build wrote it by hand
-/// here: it reads, shows its limit's range as not stated and its boundary as not described,
-/// writes back byte for byte, and a redefinition of it must state the range.
 #[test]
 fn a_connectors_file_from_before_the_boundary_reads_and_writes_back_unchanged() {
     let earlier = "{
@@ -720,11 +683,8 @@ fn a_connectors_file_from_before_the_boundary_reads_and_writes_back_unchanged() 
     assert!(why.contains("connector P1: contact 1's current states no range"), "{why}");
 }
 
-/// What a whole connector states beyond its contacts, as typed: its conditions, what it offers
-/// and what it requires.
 type Typed<'a> = (&'a str, &'a str, &'a str);
 
-/// A connector of `design` with `contacts` and the `terms` typed as the fields take them.
 fn typed_connector(
     design: RevisionId,
     name: &str,
@@ -742,7 +702,6 @@ fn typed_connector(
     }
 }
 
-/// The conditions of a trial as `(what, verdict, layer)`.
 fn layered(trial: &connectors::Trial) -> Vec<(String, Verdict, Option<Layer>)> {
     trial
         .conditions
@@ -751,7 +710,6 @@ fn layered(trial: &connectors::Trial) -> Vec<(String, Verdict, Option<Layer>)> {
         .collect()
 }
 
-/// The one condition of `trial` that is not met.
 fn not_met(trial: &connectors::Trial) -> &connectors::Condition {
     let found: Vec<&connectors::Condition> = trial
         .conditions
@@ -781,17 +739,6 @@ const CAMERA_TERMS: Typed<'static> = (
     "i2c-controller, camera-frames",
 );
 
-/// 02-interfaces, "Match supply and return, current demand, allowable temperature, direction,
-/// signal levels, protocol revisions, timing, bandwidth and required capabilities. Distinguish
-/// physical connections from messages. Check the combined load of all occupants against the
-/// host's shared budgets."
-///
-/// A camera head is tried in a carrier's socket: every condition either side states is matched,
-/// each marked as a physical connection or a message. Eight candidates each change one thing and
-/// fail exactly that condition. Then three loads share a rail's 2.00 A: their draws add up, an
-/// unrated one leaves the total unknown, and a trial adds the candidate's draw in place of the
-/// occupant it replaces. Every expected number is worked here from the values typed: 0.80 A +
-/// 0.90 A + 0.40 A is 2.10 A, 0.10 A more than 2.00 A; 0.80 A + 0.90 A + 310 mA is 2.010 A.
 #[test]
 fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
     let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
@@ -1243,11 +1190,6 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
     assert_eq!(again.conditions, compatible.conditions);
 }
 
-/// 02-interfaces, line 8: `replacement_preview` with the three loads of the Record. A synthetic
-/// rail limited to 2.00 A carries 0.80 A and 0.90 A loads together; a 0.40 A fan tried in place of
-/// an idle occupant is 0.10 A short (0.80 + 0.90 + 0.40 = 2.10 A); with the fan's rating removed
-/// the total is unverified, never zero. The rename and the redrawn symbol are
-/// `renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding` in `endpoints.rs`.
 #[test]
 fn replacement_preview() {
     let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
@@ -1355,19 +1297,6 @@ fn replacement_preview() {
     );
 }
 
-/// 02-interfaces, line 17: "Offer a comparison at the selected slot. List the conditions met,
-/// violated and still unverified. Highlight both endpoints of a mismatch and identify the
-/// dependent functions lost. Model an adapter as another part with its own space, mass, losses,
-/// delay and failure modes."
-///
-/// A carrier on a base hosts a camera. Three carriers are tried in its place: each one's own fit
-/// to the base is met, and the camera plugged into it is compared with the candidate as its new
-/// host. A 12 Mbit/s stream takes the camera's FRAMES (24 Mbit/s); 0.20 A for a 0.30 A camera,
-/// and a carrier with no J2 at all, take all of it. Then a head is tried through a riser adapter
-/// with its own envelope, mass, a 0.20 to 0.30 V drop, 0.020 A of its own, a 1 to 2 µs delay and
-/// two failure modes: direct, the head allows 4.75 to 5.25 V against the bench's 4.95 to 5.05 V;
-/// through the riser the bench must supply 5.05 to 5.45 V, so 4.95 V is below it and the head's
-/// supply is lost. Kept as a proposal, saved and reopened.
 #[test]
 fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
     let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");

@@ -1,5 +1,3 @@
-//! One detector per sending device. Echo cancellation and source selection
-//! happen upstream. Capture never waits for inference or a network reply.
 use super::{Input, Output, People, mpsc, watch};
 use crate::adapter::fiote::{Event, acoustic::Gate};
 use cell::fiote_communication::speech::{self, segment, wake};

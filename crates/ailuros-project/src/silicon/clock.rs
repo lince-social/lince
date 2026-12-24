@@ -1,5 +1,3 @@
-//! Only generated commands cross the worker boundary. SDC is editable
-//! numeric data in the project. This reader never evaluates Tcl.
 use super::*;
 #[derive(Copy, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -8,7 +6,6 @@ pub struct Clock {
     pub uncertainty_ns: f64,
     pub input_ns: f64,
     pub output_ns: f64,
-    /// External receiver load bound. Minimum load for hold is zero.
     pub output_load_ff: f64,
 }
 impl Default for Clock {

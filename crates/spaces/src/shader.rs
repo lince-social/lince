@@ -1,5 +1,3 @@
-//! Record-scoped shader authoring. A Castle owns its unsaved documents independently
-//! of the live extension and keeps up to eight Record drafts with its placement.
 use lince_components::editor::{self, Doc, Syntax};
 use lince_content::{
     bus::{RecordId, SubDemand, SubId},
@@ -30,8 +28,6 @@ pub use readings::{READINGS, Readings, current as current_readings};
 
 pub const LOOKUP: &str = "spaces.shader.lookup ";
 pub const PUBLISH: &str = "spaces.shader.publish ";
-/// Emitted by "Protein": the Program opens the Protein Castle as the editor of the query of this
-/// Castle's Area (its first Record is the one edited). Payload: the Castle's `ItemId`.
 pub const EDIT_QUERY: &str = "edit-query";
 const MAX_CATALOG: usize = 196_608;
 const MAX_SOURCE: usize = 65_536;
@@ -85,14 +81,11 @@ struct Saved {
     #[serde(default)]
     organ: String,
     slug: String,
-    /// The Area's Protein as JSON text: the Record by its slug, or what the Protein Castle ran.
     #[serde(default)]
     query: String,
     drafts: VecDeque<Draft>,
 }
 
-/// The query of the Area that finds the Record (as the old Castle's): one Record by its UID or
-/// its slug. An empty slug finds none, and "Protein" still edits it.
 fn record_query(slug: &str) -> String {
     let uid = slug.len() == 28
         && slug.starts_with("r_")
@@ -110,7 +103,6 @@ struct Document {
     seen: u64,
 }
 
-/// The renderer owns the concrete mesh plan and the view that presents it.
 #[derive(Clone)]
 pub enum Embedded {
     Stage(lince_content::effect_preview::Adapted),
@@ -139,11 +131,8 @@ pub struct Host {
 pub struct Castle {
     host: Host,
     item: ItemId,
-    /// The Area's subscription: its Protein finds the Record.
     area: SubId,
-    /// The Area's query was set again ("Open").
     query: Signal<()>,
-    /// The Record the Area found, as `#<its id>` (the lookup's token).
     target: Signal<Arc<str>>,
     sub: SubId,
     slug: Signal<Arc<str>>,

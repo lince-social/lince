@@ -1,5 +1,3 @@
-//! Exact Fact quantities, causal metadata, and compatible SHA-256 chain records.
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -22,7 +20,6 @@ pub enum CauseKind {
 }
 
 impl CauseKind {
-    /// Returns the stable wire spelling of a cause kind.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::UserEdit => "user_edit",
@@ -38,7 +35,6 @@ impl CauseKind {
         }
     }
 
-    /// Parses a persisted cause kind.
     pub fn parse(s: &str) -> Option<Self> {
         Some(match s {
             "user_edit" => Self::UserEdit,
@@ -56,7 +52,6 @@ impl CauseKind {
     }
 }
 
-/// Identifies why a Fact was recorded.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cause {
     pub kind: CauseKind,
@@ -64,7 +59,6 @@ pub struct Cause {
 }
 
 impl Cause {
-    /// Creates the cause of a direct edit.
     pub fn user_edit() -> Self {
         Self {
             kind: CauseKind::UserEdit,
@@ -72,7 +66,6 @@ impl Cause {
         }
     }
 
-    /// Creates a cause referencing the rule that ran.
     pub fn rule(uid: impl Into<String>) -> Self {
         Self {
             kind: CauseKind::Rule,
@@ -80,7 +73,6 @@ impl Cause {
         }
     }
 
-    /// Creates a cause referencing the settlement.
     pub fn settlement(uid: impl Into<String>) -> Self {
         Self {
             kind: CauseKind::Settlement,
@@ -88,7 +80,6 @@ impl Cause {
         }
     }
 
-    /// Creates a cause referencing the observed Signal.
     pub fn signal(uid: impl Into<String>) -> Self {
         Self {
             kind: CauseKind::Signal,
@@ -97,7 +88,6 @@ impl Cause {
     }
 }
 
-/// The inputs supplied before assigning chain metadata to a Fact.
 #[derive(Debug, Clone)]
 pub struct NewFact {
     pub uid: Option<String>,
@@ -110,7 +100,6 @@ pub struct NewFact {
 }
 
 impl NewFact {
-    /// Creates an unsealed change with an exact quantity.
     pub fn quantity(record_uid: impl Into<String>, delta: DecimalValue, cause: Cause) -> Self {
         Self {
             uid: None,
@@ -123,23 +112,19 @@ impl NewFact {
         }
     }
 
-    /// Creates an unsealed change using the legacy floating-point quantity conversion.
     pub fn quantity_f64(record_uid: impl Into<String>, delta: f64, cause: Cause) -> Self {
         Self::quantity(record_uid, decimal_from_f64(delta), cause)
     }
 }
 
-/// Converts a legacy numeric input, using a scale-zero delta when conversion fails.
 pub fn decimal_from_f64(value: f64) -> DecimalValue {
     DecimalValue::from_f64_lossy(value).unwrap_or(zero_delta())
 }
 
-/// Creates an exact zero delta at scale zero.
 pub fn zero_delta() -> DecimalValue {
     DecimalValue::from_integer(0)
 }
 
-/// A confirmed, hash-linked change to a Record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fact {
     pub uid: String,
@@ -169,7 +154,6 @@ fn canonical(f: &Fact) -> String {
     )
 }
 
-/// Assigns a Fact's identity and timestamp defaults, then seals its chain hash.
 pub fn seal(new: NewFact, prev_hash: &str, now: DateTime<Utc>) -> Fact {
     let mut fact = Fact {
         uid: new.uid.unwrap_or_else(|| new_uid("f")),
@@ -187,7 +171,6 @@ pub fn seal(new: NewFact, prev_hash: &str, now: DateTime<Utc>) -> Fact {
     fact
 }
 
-/// Verifies the stored hash against the Fact and its recorded predecessor hash.
 pub fn verify_chain_step(fact: &Fact) -> bool {
     chain_hash(fact) == fact.hash
 }
@@ -199,7 +182,6 @@ fn chain_hash(fact: &Fact) -> String {
     lowercase_hex(&hasher.finalize())
 }
 
-/// Returns the lowercase SHA-256 digest of the supplied bytes.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     lowercase_hex(&Sha256::digest(bytes))
 }

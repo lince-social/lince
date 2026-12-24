@@ -1,41 +1,15 @@
-//! Compute threads for speech that exist only around their use (the owner's decision of 27
-//! November: no idle threads the desktop does not need at rest).
-//!
-//! A recognizer used to build its rayon pool when it was made: four `fiote-recognition` threads
-//! and four `fiote-speech` threads at every Cell open, for a Cell that may never hear a word.
-//! [`Threads`] builds the pool on its first use and drops it again:
-//!
-//! - when the recognizer unloads ([`Threads::release`]);
-//! - after [`IDLE`] without a use, by a one-shot timer armed when a use ends. At most one timer is
-//!   pending, and it goes on only while there is a pool to watch, so nothing is timed at rest.
-//!
-//! Only the threads go. A loaded model stays loaded: its own unloading is unchanged (it is a
-//! separate choice, since the next use would pay the cold load again), and a model does not
-//! depend on which threads run it. The next use builds new threads, which costs about what
-//! starting four threads costs, against a recognition of hundreds of milliseconds.
-//!
-//! A pool in use is never dropped. A [`Lease`] holds the pool for as long as work runs on it;
-//! what the timer and `release` drop is the recognizer's own handle, and rayon ends a pool's
-//! threads when its last handle is gone and their current work is done.
-
 use std::{
     ops::Deref,
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
-/// How long a pool's threads stay after their last use.
 const IDLE: Duration = Duration::from_secs(30);
 
-/// A rayon pool that is built when first used and dropped when idle.
 #[derive(Clone)]
 pub(super) struct Threads {
     count: usize,
     name: &'static str,
-    /// The runtime the recognizer was made on, to time the idle period when a use ends on a
-    /// thread that belongs to no runtime (a rayon thread). `None` when it was made outside a
-    /// runtime: a use that also ends outside one arms no timer, and the pool then stays until
-    /// [`Threads::release`], as it did before.
     timer: Option<tokio::runtime::Handle>,
     slot: Arc<Mutex<Slot>>,
 }
@@ -43,21 +17,16 @@ pub(super) struct Threads {
 #[derive(Default)]
 struct Slot {
     pool: Option<Arc<rayon::ThreadPool>>,
-    /// When a use last began or ended.
     used: Option<Instant>,
-    /// Whether an idle timer is pending.
     armed: bool,
 }
 
-/// Nothing runs under this lock but the few lines of this file, so a poisoned lock still holds a
-/// whole value.
 fn lock(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
     slot.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Threads {
-    /// `count` threads named `{name}-{index}`, none of them started yet.
     pub(super) fn new(count: usize, name: &'static str) -> Self {
         Self {
             count,
@@ -67,8 +36,6 @@ impl Threads {
         }
     }
 
-    /// The pool for one use, built now when there is none. It fails only when the system refuses
-    /// a thread.
     pub(super) fn lease(&self) -> Result<Lease, String> {
         let mut slot = lock(&self.slot);
         let pool = match &slot.pool {
@@ -94,13 +61,10 @@ impl Threads {
         })
     }
 
-    /// Drops the pool now. Its threads end when the work they run is done (a [`Lease`] in use
-    /// keeps them until then), and the next use builds new ones.
     pub(super) fn release(&self) {
         lock(&self.slot).pool = None;
     }
 
-    /// A use ended: the idle period starts again, and its timer is armed unless one is pending.
     fn used(&self) {
         let handle = tokio::runtime::Handle::try_current()
             .ok()
@@ -129,8 +93,6 @@ impl Threads {
     }
 }
 
-/// The idle timer's look at the pool: how long to wait before the next look, or `None` when the
-/// timer is done (the pool was dropped here or elsewhere), in which case it is no longer armed.
 fn idle_check(slot: &Mutex<Slot>) -> Option<Duration> {
     let mut slot = lock(slot);
     let Some(pool) = &slot.pool else {
@@ -149,7 +111,6 @@ fn idle_check(slot: &Mutex<Slot>) -> Option<Duration> {
     None
 }
 
-/// A pool held for one use. Dropping it ends the use.
 pub(super) struct Lease {
     pool: Arc<rayon::ThreadPool>,
     threads: Threads,

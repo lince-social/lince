@@ -34,8 +34,6 @@ pub(super) fn finish(t: Trace) -> Result<Trace, String> {
     }
 }
 
-/// A schedule already sampled the fields that triggered this decision.
-/// Carry them through admission with their original freshness budget.
 pub(super) struct Observation {
     pub epoch: u64,
     pub at: i64,
@@ -429,9 +427,6 @@ impl Context<'_> {
         self.resume_delivery(h,trace).await
     }
 
-    /// Retry only the selected unacknowledged delivery, with the original keys,
-    /// guards, authorization, payload and expiry. The operator attests that the
-    /// owner has no effect for the interrupted attempt. No model runs here.
     pub(super) async fn redeliver(
         &self, binding: Revision, ticket: String, evidence: String,
     ) -> Result<Value,String> {
@@ -505,9 +500,6 @@ impl Context<'_> {
         self.store.save(&h)
     }
 
-    /// Publish the attempt before the effect, then check the live owner
-    /// and absolute deadline again. A slow disk can consume the remaining
-    /// lifetime. Until we call the owner this attempt is known to be unsent.
     pub(super) async fn begin_dispatch(&self, h: &Head, t: &mut Trace, index: usize, direct_event: bool) -> Result<(), String> {
         let prior = std::mem::replace(&mut t.status, "dispatching".into());
         if let Some(child) = t.children.get_mut(index) {

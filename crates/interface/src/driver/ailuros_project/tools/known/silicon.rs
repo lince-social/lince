@@ -1,5 +1,3 @@
-//! Independent one-buffer fixtures for the two optional local programs.
-//! No customer kit, project data or foundry licence is needed.
 use super::*;
 
 const LIB: &str = r#"library (probe) {

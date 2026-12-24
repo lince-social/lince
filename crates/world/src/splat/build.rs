@@ -1,14 +1,3 @@
-//! Import: Gaussians → an octree of chunks with coarser merged levels → quantised blocks → the
-//! bytes of a cloud file (`02e` §11.2, C9.4: `area_unit` computed here; C9.5: the height order
-//! computed here, once per cloud version).
-//!
-//! The tree splits a cube by octants until a node holds at most [`BuildOptions::leaf_max`]
-//! splats. Every inner node then gets its own, coarser representation: its children's splats
-//! clustered on a voxel grid sized for about a quarter of their count, each cluster merged by
-//! moment matching (weighted mean and covariance, colour by weight, opacity that keeps the
-//! covered area's opacity). A node's `error` is its grid's cell size: the cut refines it when that
-//! size would show as more than a pixel (DECISIONS.md W-43).
-
 use super::format::{
     BlockHeader, ChunkRecord, Header, MAGIC, NONE, VERSION, encode_rotation, pack_11_10_11,
     sh_records_per_splat,
@@ -20,9 +9,7 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BuildOptions {
-    /// Most splats in a chunk (≤ 65,536, `02e` §11.1).
     pub leaf_max: usize,
-    /// Deepest split; below it a crowded node is cut into chunks by count.
     pub max_depth: u32,
 }
 
@@ -46,8 +33,6 @@ struct Node {
     error: f32,
 }
 
-/// Builds a cloud file from Gaussians in the cloud's own coordinates (z up). Invalid Gaussians
-/// are dropped.
 pub fn build(mut gaussians: Vec<Gaussian>, opts: &BuildOptions) -> Vec<u8> {
     gaussians.retain(Gaussian::is_valid);
     for g in &mut gaussians {
@@ -188,7 +173,6 @@ pub fn build(mut gaussians: Vec<Gaussian>, opts: &BuildOptions) -> Vec<u8> {
     write(nodes, root_lo, half, sh_degree)
 }
 
-/// Reduce one regional level with the same membership rule on both sides of the merge.
 pub fn reduce_masked(input: &[Gaussian], keep: impl Fn(Vec3) -> bool) -> Vec<Gaussian> {
     let selected: Vec<_> = input
         .iter()
@@ -210,8 +194,6 @@ pub fn reduce_masked(input: &[Gaussian], keep: impl Fn(Vec3) -> bool) -> Vec<Gau
     merged
 }
 
-/// Clusters `input` on a voxel grid over the cube `lo`, `half` so that about `target` cells are
-/// occupied, and merges each cell. Returns the merged splats and the cell size.
 fn merge(input: &[Gaussian], lo: [f32; 3], half: f32, target: usize) -> (Vec<Gaussian>, f32) {
     let side = 2.0 * half;
     let mut g = (target as f32).sqrt().ceil().max(1.0);
@@ -374,8 +356,6 @@ impl Acc {
     }
 }
 
-/// Eigen-decomposition of a symmetric 3 × 3 matrix by cyclic Jacobi rotations: eigenvalues, and
-/// eigenvectors as the columns of the returned matrix (`v[row][column]`).
 pub fn eigen_sym3(a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
     let mut a = a;
     let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -426,8 +406,6 @@ fn spread10(v: u32) -> u32 {
     x
 }
 
-/// Quantises one chunk's splats (Morton-ordered so blocks are compact) into block headers and
-/// splats.
 fn quantise(splats: &mut [Gaussian]) -> (Vec<SplatGpu>, u32) {
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
     for s in splats.iter() {
@@ -503,8 +481,6 @@ fn quantise(splats: &mut [Gaussian]) -> (Vec<SplatGpu>, u32) {
     (headers, blocks as u32)
 }
 
-/// The colour-by-direction records of one chunk (splats already in their final order): per block
-/// a scale record, then per splat the coefficients as signed bytes.
 fn quantise_sh(splats: &[Gaussian], degree: u8) -> Vec<SplatGpu> {
     let n = ShCoeffs::count(degree);
     let per = sh_records_per_splat(degree as u32) as usize;
@@ -644,8 +620,6 @@ fn write(mut nodes: Vec<Node>, root_lo: Vec3, half: f32, sh_degree: u8) -> Vec<u
     out
 }
 
-/// Writes a cloud file as the memory map expects it: a new file beside the destination, flushed,
-/// then renamed over it — a mapped cloud is never modified in place (`SplatCloud::open`).
 pub fn write_cloud(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
@@ -657,7 +631,6 @@ pub fn write_cloud(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> 
     std::fs::rename(&tmp, path)
 }
 
-/// An `f32` as a `u32` that sorts in the same order.
 #[inline]
 pub fn sortable(v: f32) -> u32 {
     let b = v.to_bits();

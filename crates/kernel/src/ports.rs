@@ -1,33 +1,3 @@
-//! Typed ports and the connection check (Workspace stage 014: D04.5, M6.R1, task 04.T07).
-//!
-//! A **port** is a localized interface of a device with a stable identity: a number its
-//! interface declares, independent of any symbol or mesh that draws it. It states its direction,
-//! its kind (a signal, a data stream, or a terminal of one of M6's physical domains), the
-//! quantity it carries with its unit, the conversions it accepts and whether it is required.
-//!
-//! **Sign convention.** A terminal carries one across and one through quantity
-//! ([`Domain::ports`]). Terminals joined by connections form a node. The across values of a
-//! node's terminals are equal. Each terminal's through value is positive when it flows from the
-//! node into the terminal's device, so the through values at a node sum to zero. A signal port is
-//! the case with no through quantity: its value goes one way, from the one port that writes it to
-//! the ports that read it.
-//!
-//! **The check.** [`Bench::check`] says, before anything is accepted, whether two ports may be
-//! joined, and when they may not, which endpoints are at fault ([`Refused::endpoints`]):
-//!
-//! - a terminal joins only a terminal of the same domain; a signal never becomes a terminal or a
-//!   stream, and no conversion is guessed;
-//! - a signal goes from an output to an input, an input has one writer, and units of the same
-//!   dimension convert only when the reading port accepts scaling ([`Mapping::Scale`]);
-//! - a signal connection with no delay that would close a loop through the devices' feedthrough
-//!   is a forbidden cycle, named port by port. Loops of terminals are allowed: closing them is
-//!   the domain solver's business (R0167).
-//!
-//! [`Bench::query`] is the shared query path: the native connection editor and any other client
-//! read the same rows ([`Row`]) for direction, quantity, units and accepted mappings.
-//!
-//! [`b42`] is the bench of fixture B42 used by the stage's proofs.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::sync::Arc;
@@ -37,14 +7,10 @@ use lince_wire::stepping::Time;
 
 use crate::units::unit;
 
-/// Which way a port's value goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Direction {
-    /// A value the device reads.
     In,
-    /// A value the device writes.
     Out,
-    /// A physical terminal: no direction; its through value follows the sign convention.
     Terminal,
 }
 
@@ -58,19 +24,14 @@ impl fmt::Display for Direction {
     }
 }
 
-/// What a signal's value is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Data {
-    /// A truth value.
     Bool,
-    /// A whole number.
     Int,
-    /// A quantity written in a unit symbol the kernel reads ([`unit`]).
     Real(String),
 }
 
 impl Data {
-    /// A quantity in `symbol`.
     pub fn real(symbol: &str) -> Data {
         Data::Real(symbol.to_string())
     }
@@ -86,20 +47,14 @@ impl fmt::Display for Data {
     }
 }
 
-/// What a port is: a signal, a data stream or a physical terminal. They are distinct kinds and
-/// none becomes another.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// A directed signal: an across value and no through value.
     Signal(Data),
-    /// A directed stream of frames in a named format (an image stream, a data stream).
     Stream(String),
-    /// A terminal of one of M6's physical domains (never [`Domain::Signal`]).
     Terminal(Domain),
 }
 
 impl Kind {
-    /// How the kind is said: "signal", "data stream", "electrical terminal".
     pub fn name(&self) -> String {
         match self {
             Kind::Signal(_) => "signal".to_string(),
@@ -109,12 +64,9 @@ impl Kind {
     }
 }
 
-/// The conversions a reading port accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mapping {
-    /// Only a value in its own unit or format.
     Exact,
-    /// Also a quantity of the same dimension in another unit, scaled by the ratio of the units.
     Scale,
 }
 
@@ -127,10 +79,8 @@ impl fmt::Display for Mapping {
     }
 }
 
-/// A port of a device interface.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Port {
-    /// Its stable number in the interface.
     pub id: u16,
     pub name: String,
     pub direction: Direction,
@@ -151,44 +101,36 @@ impl Port {
         }
     }
 
-    /// A signal the device reads.
     pub fn input(id: u16, name: &str, data: Data) -> Port {
         Port::new(id, name, Direction::In, Kind::Signal(data))
     }
 
-    /// A signal the device writes.
     pub fn output(id: u16, name: &str, data: Data) -> Port {
         Port::new(id, name, Direction::Out, Kind::Signal(data))
     }
 
-    /// A stream of frames in `format` the device reads.
     pub fn stream_in(id: u16, name: &str, format: &str) -> Port {
         Port::new(id, name, Direction::In, Kind::Stream(format.to_string()))
     }
 
-    /// A stream of frames in `format` the device writes.
     pub fn stream_out(id: u16, name: &str, format: &str) -> Port {
         Port::new(id, name, Direction::Out, Kind::Stream(format.to_string()))
     }
 
-    /// A terminal of `domain`.
     pub fn terminal(id: u16, name: &str, domain: Domain) -> Port {
         Port::new(id, name, Direction::Terminal, Kind::Terminal(domain))
     }
 
-    /// The same port, required.
     pub fn required(mut self) -> Port {
         self.required = true;
         self
     }
 
-    /// The same port, accepting a quantity in another unit of its dimension.
     pub fn scaled(mut self) -> Port {
         self.mapping = Mapping::Scale;
         self
     }
 
-    /// The across quantity with its unit: "Voltage (V)", "Signal value (truth value)".
     pub fn across(&self) -> String {
         match &self.kind {
             Kind::Signal(data) => format!("Signal value ({data})"),
@@ -197,7 +139,6 @@ impl Port {
         }
     }
 
-    /// The through quantity with its unit; none for a signal or a stream.
     pub fn through(&self) -> Option<&'static str> {
         match &self.kind {
             Kind::Terminal(domain) => domain.ports().through,
@@ -205,7 +146,6 @@ impl Port {
         }
     }
 
-    /// What the port carries, as a conversion is said: "truth value", "m", "rgba8".
     fn carries(&self) -> String {
         match &self.kind {
             Kind::Signal(Data::Real(symbol)) => symbol.clone(),
@@ -216,19 +156,14 @@ impl Port {
     }
 }
 
-/// A device interface: its ports, and which inputs reach which outputs at the same instant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Interface {
     pub name: String,
     pub ports: Vec<Port>,
-    /// (input, output) port numbers: a value arriving at the input can change the output with
-    /// no delay.
     pub feedthrough: Vec<(u16, u16)>,
 }
 
 impl Interface {
-    /// An interface, checked: distinct port numbers and names, terminals of a physical domain
-    /// only, units the kernel reads, feedthrough from an input to an output.
     pub fn new(name: &str, ports: Vec<Port>, feedthrough: &[(u16, u16)]) -> Result<Self, Refused> {
         let invalid = |why: String| Refused::Interface {
             name: name.to_string(),
@@ -287,108 +222,82 @@ impl Interface {
         })
     }
 
-    /// The port numbered `id`.
     pub fn port(&self, id: u16) -> Option<&Port> {
         self.ports.iter().find(|p| p.id == id)
     }
 
-    /// The port named `name`.
     pub fn find(&self, name: &str) -> Option<&Port> {
         self.ports.iter().find(|p| p.name == name)
     }
 }
 
-/// A device on a bench: an occurrence of an interface, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DeviceId(pub u32);
 
-/// A port of a device on a bench.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct End {
     pub device: DeviceId,
     pub port: u16,
 }
 
-/// An accepted connection's number. Numbers are not reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ConnectionId(pub u32);
 
-/// A device on a bench.
 #[derive(Clone, Debug)]
 pub struct Device {
     pub name: String,
     pub interface: Arc<Interface>,
 }
 
-/// What a connection does to the value it carries.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Conversion {
-    /// The value arrives as it was written.
     Same,
-    /// The value arrives multiplied by this factor (the ratio of the two units).
     Scale(f64),
-    /// Two terminals share a node: across equal, through summing to zero.
     Node,
 }
 
-/// A connection between two ports: from the writer to the reader for a signal or a stream; for
-/// two terminals, in the order they were picked.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Connection {
     pub from: End,
     pub to: End,
-    /// A signal's delay in nanoseconds; always 0 for terminals.
     pub delay: Time,
     pub conversion: Conversion,
 }
 
-/// A connection the check allowed, not yet accepted.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Proposal {
     pub connection: Connection,
-    /// The bench revision it was checked against.
     pub revision: u64,
-    /// What it joins and how: "Sensor A.distance → Actuator.target · m to mm, ×1000".
     pub summary: String,
-    /// The sign convention of what it joins.
     pub convention: String,
 }
 
-/// Why two ports may not be joined, or an interface or a device not admitted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// An interface that does not hold together, or a device name already taken.
     Interface {
         name: String,
         why: String,
     },
-    /// No device of this name.
     UnknownDevice(String),
-    /// A port that is not there (removed, or never declared).
     UnknownEnd(String),
-    /// A port picked twice.
     SameEnd(String),
-    /// Two outputs, or two inputs.
     Direction {
         a: String,
         b: String,
         why: &'static str,
     },
-    /// Ports of different kinds: a signal and a terminal, a signal and a stream.
     Kinds {
         a: String,
         a_kind: String,
         b: String,
         b_kind: String,
     },
-    /// Terminals of different domains.
     Domains {
         a: String,
         a_domain: &'static str,
         b: String,
         b_domain: &'static str,
     },
-    /// A conversion the reading port does not accept, or none exists.
     Conversion {
         from: String,
         from_unit: String,
@@ -396,32 +305,26 @@ pub enum Refused {
         to_unit: String,
         why: String,
     },
-    /// An input that already has a writer.
     Writer {
         to: String,
         writer: String,
     },
-    /// The two ports are already connected.
     Duplicate {
         a: String,
         b: String,
     },
-    /// A loop with no delay, port by port, its first port repeated at its end.
     Cycle {
         path: Vec<String>,
     },
-    /// The bench changed since the proposal was checked.
     Stale {
         expected: u64,
         found: u64,
     },
     UnknownConnection(u32),
-    /// No more numbers for devices or connections.
     Full,
 }
 
 impl Refused {
-    /// The endpoints at fault, by name, each once, in the order the refusal says them.
     pub fn endpoints(&self) -> Vec<String> {
         let named: Vec<&String> = match self {
             Refused::UnknownEnd(end) | Refused::SameEnd(end) | Refused::UnknownDevice(end) => {
@@ -503,18 +406,13 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// Terminals joined into one node.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
     pub domain: Domain,
-    /// Its terminals, in order.
     pub ends: Vec<End>,
 }
 
 impl Node {
-    /// Whether values at the node keep the convention: every terminal's across value equal and
-    /// the through values (positive into each device) summing to zero, both within `tolerance`.
-    /// `values` gives (across, through) by terminal; a terminal without a value fails.
     pub fn holds(&self, values: &BTreeMap<End, (f64, f64)>, tolerance: f64) -> bool {
         let mut across: Option<f64> = None;
         let mut sum = 0.0_f64;
@@ -535,40 +433,28 @@ impl Node {
     }
 }
 
-/// Which ports a query asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Select {
     All,
-    /// The ports of the device of this name.
     Device(String),
-    /// One port.
     End(End),
-    /// Terminals of a physical domain, or signals for [`Domain::Signal`].
     Domain(Domain),
 }
 
-/// A port as the shared query path returns it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub end: End,
-    /// "Sensor A.detected".
     pub name: String,
     pub direction: Direction,
-    /// "signal", "electrical terminal".
     pub kind: String,
-    /// The across quantity with its unit.
     pub across: String,
-    /// The through quantity with its unit; none for a signal or a stream.
     pub through: Option<&'static str>,
     pub mapping: Mapping,
     pub required: bool,
-    /// How many accepted connections it has.
     pub connections: usize,
 }
 
 impl Row {
-    /// The row as one line: "Sensor A.detected · signal out · across Signal value (truth value)
-    /// · no through quantity".
     pub fn line(&self) -> String {
         let kind = match self.direction {
             Direction::Terminal => self.kind.clone(),
@@ -592,7 +478,6 @@ impl Row {
     }
 }
 
-/// Devices and the connections between their ports.
 #[derive(Clone, Debug, Default)]
 pub struct Bench {
     devices: BTreeMap<DeviceId, Device>,
@@ -607,7 +492,6 @@ impl Bench {
         Bench::default()
     }
 
-    /// Increases with every accepted change.
     pub fn revision(&self) -> u64 {
         self.revision
     }
@@ -616,7 +500,6 @@ impl Bench {
         self.revision = self.revision.saturating_add(1);
     }
 
-    /// Adds a device called `name`; names are distinct.
     pub fn add(&mut self, name: &str, interface: Arc<Interface>) -> Result<DeviceId, Refused> {
         if name.is_empty() || self.device(name).is_some() {
             return Err(Refused::Interface {
@@ -638,12 +521,10 @@ impl Bench {
         Ok(id)
     }
 
-    /// The devices, in the order they were added.
     pub fn devices(&self) -> impl Iterator<Item = (DeviceId, &Device)> {
         self.devices.iter().map(|(&id, d)| (id, d))
     }
 
-    /// The device called `name`.
     pub fn device(&self, name: &str) -> Option<DeviceId> {
         self.devices
             .iter()
@@ -651,7 +532,6 @@ impl Bench {
             .map(|(&id, _)| id)
     }
 
-    /// Port `port` of the device called `device`.
     pub fn end(&self, device: &str, port: &str) -> Result<End, Refused> {
         let id = self
             .device(device)
@@ -667,7 +547,6 @@ impl Bench {
         })
     }
 
-    /// A port's name, "Sensor A.detected"; a port that is not there by its numbers.
     pub fn name(&self, end: End) -> String {
         match self.devices.get(&end.device) {
             Some(device) => match device.interface.port(end.port) {
@@ -685,12 +564,10 @@ impl Bench {
             .ok_or_else(|| Refused::UnknownEnd(self.name(end)))
     }
 
-    /// The accepted connections, in the order they were accepted.
     pub fn connections(&self) -> impl Iterator<Item = (ConnectionId, &Connection)> {
         self.connections.iter().map(|(&id, c)| (id, c))
     }
 
-    /// What a connection joins and how, as one line.
     pub fn summary(&self, connection: &Connection) -> String {
         let (from, to) = (self.name(connection.from), self.name(connection.to));
         let mut line = match connection.conversion {
@@ -722,8 +599,6 @@ impl Bench {
         line
     }
 
-    /// Whether `a` and `b` may be joined, checked against the bench as it is, before anything is
-    /// accepted. A signal or stream's `delay` is in nanoseconds; terminals take none.
     pub fn check(&self, a: End, b: End, delay: Time) -> Result<Proposal, Refused> {
         let (pa, pb) = (self.port(a)?, self.port(b)?);
         if a == b {
@@ -832,7 +707,6 @@ impl Bench {
         })
     }
 
-    /// The conversion from `pf` (at `from`) to `pt` (at `to`), both signals or both streams.
     fn convert(&self, from: End, pf: &Port, to: End, pt: &Port) -> Result<Conversion, Refused> {
         let refuse = |why: String| Refused::Conversion {
             from: self.name(from),
@@ -877,8 +751,6 @@ impl Bench {
         }
     }
 
-    /// The ports a value at `end` reaches with no delay: an input's outputs by feedthrough, an
-    /// output's readers by connections with no delay.
     fn reaches(&self, end: End) -> Vec<End> {
         let Some(device) = self.devices.get(&end.device) else {
             return Vec::new();
@@ -904,8 +776,6 @@ impl Bench {
         }
     }
 
-    /// The loop a connection with no delay from `from` to `to` would close, port by port from
-    /// `from` back to it, if it closes one.
     fn closes_loop(&self, from: End, to: End) -> Option<Vec<String>> {
         let mut came_from = BTreeMap::new();
         let mut seen = BTreeSet::from([to]);
@@ -934,7 +804,6 @@ impl Bench {
         None
     }
 
-    /// Accepts a proposal checked against this revision of the bench.
     pub fn accept(&mut self, proposal: &Proposal) -> Result<ConnectionId, Refused> {
         if proposal.revision != self.revision {
             return Err(Refused::Stale {
@@ -952,13 +821,11 @@ impl Bench {
         Ok(id)
     }
 
-    /// Checks and accepts in one step.
     pub fn connect(&mut self, a: End, b: End, delay: Time) -> Result<ConnectionId, Refused> {
         let proposal = self.check(a, b, delay)?;
         self.accept(&proposal)
     }
 
-    /// Removes an accepted connection and returns it.
     pub fn disconnect(&mut self, id: ConnectionId) -> Result<Connection, Refused> {
         let removed = self
             .connections
@@ -968,7 +835,6 @@ impl Bench {
         Ok(removed)
     }
 
-    /// The nodes the terminals form, each with its domain, in the order of their first terminal.
     pub fn nodes(&self) -> Vec<Node> {
         let mut joined: BTreeMap<End, Vec<End>> = BTreeMap::new();
         for c in self.connections.values() {
@@ -1008,13 +874,11 @@ impl Bench {
         nodes
     }
 
-    /// A node as one line: "Electrical node: Supply.+, Lamp.+".
     pub fn node_line(&self, node: &Node) -> String {
         let names: Vec<String> = node.ends.iter().map(|&e| self.name(e)).collect();
         format!("{} node: {}", node.domain.ports().name, names.join(", "))
     }
 
-    /// What the bench lacks: each required port with no connection.
     pub fn diagnose(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for (&id, device) in &self.devices {
@@ -1035,7 +899,6 @@ impl Bench {
         lines
     }
 
-    /// The shared query path: the ports `select` names, as rows.
     pub fn query(&self, select: &Select) -> Vec<Row> {
         let mut rows = Vec::new();
         for (&id, device) in &self.devices {
@@ -1079,7 +942,6 @@ impl Bench {
     }
 }
 
-/// The sign convention of terminals of `domain`.
 pub fn convention(domain: Domain) -> String {
     let ports = domain.ports();
     match ports.through {
@@ -1092,7 +954,6 @@ pub fn convention(domain: Domain) -> String {
     }
 }
 
-/// "a signal", "an electrical terminal".
 fn article(noun: &str) -> String {
     let vowel = noun
         .chars()
@@ -1105,7 +966,6 @@ fn article(noun: &str) -> String {
     }
 }
 
-/// A factor as few digits as say it: 1000, 0.001, 2.5.
 fn number(x: f64) -> String {
     let fixed = format!("{x:.6}");
     let trimmed = fixed.trim_end_matches('0').trim_end_matches('.');
@@ -1116,7 +976,6 @@ fn number(x: f64) -> String {
     }
 }
 
-/// A delay in the largest unit that says it whole.
 fn duration(ns: Time) -> String {
     if ns % 1_000_000 == 0 {
         format!("{} ms", ns / 1_000_000)
@@ -1127,7 +986,6 @@ fn duration(ns: Time) -> String {
     }
 }
 
-/// Port numbers of fixture B42's interfaces.
 pub mod b42_ports {
     pub const SUPPLY_AVAILABLE: u16 = 1;
     pub const SUPPLY_PLUS: u16 = 2;
@@ -1141,20 +999,6 @@ pub mod b42_ports {
     pub const GATE_OUT: u16 = 3;
 }
 
-/// Fixture B42's bench: a supply, two occurrences of one sensor interface, an either-or gate, a
-/// functional lamp, an unconditional light, a camera with a monitor, and a sliding actuator.
-/// Nothing is connected.
-///
-/// | Device | Ports |
-/// | --- | --- |
-/// | Supply | `available` (truth value, out); `+`, `-` (electrical) |
-/// | Sensor A, Sensor B | `supply` (truth value, in, required); `enable` (truth value, in); `detected` (truth value, out); `distance` (m, out). `supply` and `enable` reach `detected` at once |
-/// | Gate | `a` (truth value, in, required), `b` (truth value, in); `out` (truth value, out). Both inputs reach `out` at once |
-/// | Lamp | `on` (truth value, in, required); `+`, `-` (electrical); `case` (thermal) |
-/// | Light | `+`, `-` (electrical) |
-/// | Camera | `trigger` (truth value, in); `focus` (mm, in, its own unit only); `frames` (rgba8 stream, out) |
-/// | Monitor | `view` (rgba8 stream, in) |
-/// | Actuator | `target` (mm, in, scaled); `reached` (truth value, out); `carriage` (translation) |
 pub fn b42() -> Result<Bench, Refused> {
     use b42_ports::*;
     let truth = || Data::Bool;
@@ -1252,7 +1096,6 @@ mod tests {
         bench.connect(a, b, 0)
     }
 
-    /// The signal wiring of check 1: the sensor powered and seen by the lamp through the gate.
     fn wired() -> Bench {
         let mut bench = b42().expect("fixture B42 is admitted");
         join(&mut bench, ("Supply", "available"), ("Sensor A", "supply")).expect("supply");

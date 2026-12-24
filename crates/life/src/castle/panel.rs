@@ -1,7 +1,3 @@
-//! The Time Castle's controls (TC66–TC92): a panel over the whole clock with the tabs "Clock",
-//! "Agenda", "Stopwatch" and "Sound". Built while open, released when closed; every field's text,
-//! draft and the stopwatch are kept with the clock (TC66).
-
 use super::entries::{self, Category, Entry};
 use super::geometry::{Cursor, Mode};
 use super::{Cards, Ctx, MAX_APERTURE_MS, SoundMode, Tab};
@@ -15,8 +11,6 @@ use lince_controls::theme::Token;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The panel, over the whole clock (10 px inset, 18 px padding, 12 between its parts, 20 px
-/// corners, "Panel background", no edge: the old panel).
 pub(crate) fn panel(w: &mut World, host: NodeIdx, cx: &Rc<Ctx>) {
     let card = w.node(
         host,
@@ -134,17 +128,13 @@ pub(crate) fn panel(w: &mut World, host: NodeIdx, cx: &Rc<Ctx>) {
     });
 }
 
-/// The close button's side.
 const CLOSE: f32 = 28.0;
-/// "Clock track", and the tints of the tabs and the cursor's choices (the old panel's: the open
-/// tab "Clock events" at 20 %, the others "Clock track" at 25 %; the chosen cursor 25 % and 15 %).
 const TRACK: u32 = look::token(Token::ClockTrack);
 const TAB_ON: u32 = look::faded(look::token(Token::ClockEvent), 51);
 const TAB_OFF: u32 = look::faded(TRACK, 64);
 const CHOICE_ON: u32 = look::faded(look::token(Token::ClockEvent), 64);
 const CHOICE_OFF: u32 = look::faded(TRACK, 38);
 
-/// The look of the panel's buttons: no edge, 8 px corners, `fill` behind (the old panel's).
 fn chip(fill: u32) -> Visual {
     Visual {
         fill,
@@ -153,8 +143,6 @@ fn chip(fill: u32) -> Visual {
     }
 }
 
-/// A button of the panel (the old panel's: "Panel background", no edge, 8 px corners, padding 8 ×
-/// 5, at least 30 high, a 14 px label); its accessible name and tooltip are its label.
 fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let n = w.label(
         parent,
@@ -172,7 +160,6 @@ fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'sta
     n
 }
 
-/// A panel button whose label a computation keeps current (its name is its label).
 fn toggle(
     w: &mut World,
     parent: NodeIdx,
@@ -194,12 +181,10 @@ fn toggle(
     n
 }
 
-/// A captioned field of the panel: a 13 px caption, then the editor the width of the panel.
 fn field(w: &mut World, parent: NodeIdx, caption: &str, value: &str, max_chars: usize) -> NodeIdx {
     look::field(w, parent, caption, value, max_chars)
 }
 
-/// "Now {MM-DD HH:MM:SS ±HH:MM}" (TC73), and the same form for agenda times (TC62, TC64).
 pub fn stamp(ms: i64, offset_ms: i64) -> String {
     let (_, mo, d) = civil::civil_from_days((ms + offset_ms).div_euclid(DAY));
     let o = offset_ms / MINUTE;
@@ -212,8 +197,6 @@ pub fn stamp(ms: i64, offset_ms: i64) -> String {
     )
 }
 
-/// What "Apply settings" accepts (TC71): minutes from one second to 366 days less 10 minutes, and an
-/// exact IANA zone the Program's database knows.
 pub fn parse_aperture(text: &str) -> Option<i64> {
     let m: f64 = text.trim().parse().ok()?;
     let ms = (m * MINUTE as f64).round();
@@ -435,16 +418,12 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     });
 }
 
-/// An agenda row (TC76): a heading, or an entry.
 #[derive(Clone, Debug, PartialEq)]
 enum Line {
     Heading(&'static str),
     Entry(Entry),
 }
 
-/// The agenda's lines (TC76, TC79): without a selection, the overdue and all-day entries of the
-/// window and the timed entries overlapping the next aperture, under their headings; with one, only
-/// the selected entry.
 fn agenda(
     es: &[Entry],
     now: i64,
@@ -491,8 +470,6 @@ fn agenda(
     out
 }
 
-/// An entry's agenda text (TC77): its category, its headline (56 characters, then "…") and its
-/// time label; a projection preview says so.
 fn agenda_text(e: &Entry, now: i64, offset: i64, aperture: i64) -> String {
     let cat = match e.category {
         Category::Timed => "Scheduled · ",
@@ -511,13 +488,8 @@ fn agenda_text(e: &Entry, now: i64, offset: i64, aperture: i64) -> String {
     )
 }
 
-/// The agenda's page size (the old agenda's).
 const AGENDA_PAGE: usize = 20;
 
-/// The agenda (TC75–TC79), as the old one: "All scheduled work" with "Previous" and "Next" when
-/// there are several pages, "{n} occurrence(s) · page {p} / {P}", then twenty entries a page, each
-/// run of one category under its heading, each entry a full-width button with "Try another date"
-/// under it, or its origin when it is the selection.
 fn agenda_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     let page = w.signal(0usize);
     let c = cx.clone();
@@ -646,7 +618,6 @@ fn agenda_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     });
 }
 
-/// The sound's line (TC81): "{mode · }volume {N}% · {voice}", the voice by its id.
 pub fn sound_line(s: &super::SoundDef) -> String {
     let voice = if s.voice.is_empty() {
         "system voice"
@@ -656,7 +627,6 @@ pub fn sound_line(s: &super::SoundDef) -> String {
     sound_line_named(s, voice)
 }
 
-/// The sound's line with the voice's name.
 fn sound_line_named(s: &super::SoundDef, voice: &str) -> String {
     let mode = match s.mode {
         SoundMode::Off => "Sound off · ",

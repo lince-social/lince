@@ -1,5 +1,3 @@
-//! Physical acceptance. The only way to start an interval is an explicit
-//! local action. Archives contain plans and completed operator observations.
 pub mod component;
 pub mod correction;
 pub mod dossier;
@@ -91,8 +89,6 @@ impl Build {
             .map(|(k, u)| (k.as_str(), u))
             .ok_or_else(|| format!("Fit unit {name} to this configuration first."))
     }
-    /// The observed serial must still occupy the same installation interval.
-    /// A removal and refit of the same serial starts a different interval.
     pub fn fitted(&self, s: &Session, serial: &str) -> Result<&str, String> {
         let (place, observed) = self.unit(serial)?;
         let slot = s.scene().installed_at(serial)
@@ -527,7 +523,6 @@ pub fn ids<'a>(s: &'a Session, root: &'a str) -> impl Iterator<Item = &'a str> {
 pub struct Decision {
     pub status: Status,
     pub interval: Option<[f64; 2]>,
-    /// Samples setting the lower and upper endpoints of the derived interval.
     pub indices: Option<[usize; 2]>,
 }
 impl Decision {
@@ -582,7 +577,6 @@ pub fn decide(p: &Plan, run: Option<&Run>) -> Decision {
     }
 }
 
-/// Plans and evidence are append-only even through the generic source API.
 pub(crate) fn reserved(path: &str) -> bool {
     crate::study::measurement::trial::reserved(path) || [
         crate::study::portable::attempt::ROOT,
@@ -718,8 +712,6 @@ pub(crate) fn admit(s: &Session, path: &str, bytes: &[u8], role: Role) -> Result
     Ok(())
 }
 
-/// A handoff is recomputed on demand. Neither the plan nor a physical
-/// observation contains a writable pass flag.
 #[derive(Default)]
 pub struct Review {
     pub claims: BTreeMap<Mode, Vec<String>>,
@@ -771,9 +763,6 @@ pub fn independence(s: &Session, review: &mut Review) {
         }
     }
 }
-/// Review every active criterion, including those still awaiting a trial.
-/// A successor replaces the comparison only. The earlier evidence remains
-/// visible under its original ID even if the new comparison is unrun.
 pub fn review(s: &Session) -> Result<Review, String> {
     let mut out = Review::default();
     independence(s, &mut out);
@@ -839,7 +828,6 @@ pub fn review(s: &Session) -> Result<Review, String> {
     Ok(out)
 }
 
-/// A retrospective comparison never qualifies a new trial.
 pub fn reconsider(s: &Session, id: &str, run: &str) -> Result<String, String> {
     let (current, _) = plan(s, id)?;
     let (r, prior) = observation(s, run)?;

@@ -1,34 +1,3 @@
-//! **Run on the project's circuit**: the selected controller's program on its own pin map and the
-//! project's own sheet (`institute/trails/final/ailuros/14-firmware.lingua`, "Move the reusable
-//! execution … Connect the selected terminals through `lince-mixed-signal` … on one timeline …
-//! Replaying a checkpoint must restore the CPU and circuit together").
-//!
-//! **The selected terminals.** Every signal of the controller's pin map (Inspector, `Map pin`:
-//! signal → GPIO → net) is coupled to its net of the project's checked circuit
-//! ([`crate::driver::experiment::checked::Checked`], compiled from the session's own sheet with the
-//! builder's reference net) through [`lince_ailuros::project::coupled`], which attaches them to
-//! the network as a `lince-mixed-signal` part. The builder names the reference and the
-//! controller's supply net; a part with no model, a net the circuit does not hold or a signal
-//! with no net is refused by name before anything runs.
-//!
-//! **The program.** The controller's own program built for the RV32I subset
-//! (`firmware/<folder>/build/emulation.elf`, `Build for emulation`) when the project holds one,
-//! else its target image (`build/head.elf`), else the bench program; each is checked against the
-//! RV32I subset first, and a C3 RV32IMC build is refused with the instruction it cannot run.
-//!
-//! **One timeline in the shared selection.** Each entry that names a net is a row of that net's
-//! sheet pin, and an entry with no net names the controller's placement: choosing a row selects
-//! it in every view ([`super::super::object_row`], [`Shared::select`]). A selection made anywhere
-//! marks the entries on its net, or of its controller, with `◆`.
-//!
-//! **Contention and I²C.** Two drivers fighting over a net are a named contention row. `Watch
-//! I²C` names the SCL and SDA signals (input or open-drain, so read back); the levels their
-//! receivers read are then decoded on the timeline. `Wait` lets device time pass while the
-//! program waits at `wfi`, so a builder can step a bus by hand with the stimulus buttons.
-//!
-//! **Checkpoints** keep the CPU and the circuit together; restoring puts both back, with the
-//! timeline. Everything here is a simulation at the Laboratory quantum.
-
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -53,19 +22,14 @@ use super::{current, target_and_pins};
 use crate::driver::experiment::checked::Checked;
 use crate::driver::experiment::selected::Sheet;
 
-/// How many of the latest entries the timeline shows.
 const SHOWN: usize = 24;
 
-/// The project's circuit as the run reads it: the coupling's wiring, and what names its nets.
 struct Circuit {
     wiring: Wiring,
     sheet: Sheet,
     checked: Checked,
 }
 
-/// Compiles the session's own sheet with `reference` as node 0, and names the node of every net
-/// the pin map and the supply use. Refused when a part has no model, since the circuit would then
-/// not be the one drawn.
 fn circuit(
     session: &Session,
     pins: &PinBindings,
@@ -119,7 +83,6 @@ fn circuit(
     })
 }
 
-/// One run: the coupled controller, its circuit, and what it is of.
 struct Run {
     project: ProjectId,
     controller: ObjectRef,
@@ -130,7 +93,6 @@ struct Run {
 }
 
 impl Run {
-    /// The object an entry names: the sheet pin of its net, or the controller's placement.
     fn object_of(&self, entry: &Entry) -> ObjectRef {
         let net = entry.what.net().map(str::to_owned).or_else(|| {
             let signal = entry.what.signal()?;
@@ -157,7 +119,6 @@ impl Run {
             .unwrap_or_else(|| self.controller.clone())
     }
 
-    /// Whether `selected` is this entry's object, or a pin on the entry's net.
     fn marks(&self, entry: &Entry, selected: &ObjectRef) -> bool {
         let object = self.object_of(entry);
         if &object == selected {
@@ -177,8 +138,6 @@ impl Run {
 
 type Controller = lince_ailuros::firmware::Controller;
 
-/// A project simulation belongs to one controller occurrence, even if the
-/// firmware sources were copied. A fresh session has no running CPUs.
 #[derive(Default)]
 pub(in crate::driver::ailuros_project) struct Runs {
     selected: Option<ObjectRef>,
@@ -186,8 +145,6 @@ pub(in crate::driver::ailuros_project) struct Runs {
 }
 
 impl Runs {
-    /// Selecting a timeline net leaves its controller active. Selecting
-    /// another placement must never dispatch an event to the earlier CPU.
     pub(in crate::driver::ailuros_project) fn select(&mut self, object: &ObjectRef) {
         if matches!(object.key, ObjectKey::Placement(_)) {
             self.selected = self.devices.contains_key(object).then(|| object.clone());
@@ -209,8 +166,6 @@ impl Runs {
     }
 }
 
-/// Prefer a built emulator program. A stale build is a reason to rebuild,
-/// never a reason to silently fall back to a different image.
 fn program<'a>(
     session: &'a Session,
     controller: &Controller,
@@ -306,7 +261,6 @@ impl Device {
     }
 }
 
-/// `Run on project circuit`: the selected controller's program coupled to the project's circuit.
 fn start(shared: &Shared, reference: &str, supply: &str) -> Result<(Device, String), String> {
     let (_, controller) = current(shared)?;
     let (_, object) = super::super::devices::placement(shared)?;
@@ -339,7 +293,6 @@ fn start(shared: &Shared, reference: &str, supply: &str) -> Result<(Device, Stri
     ))
 }
 
-/// One timeline entry as a row says it.
 fn entry_text(entry: &Entry) -> String {
     let level = |level: &Option<bool>| match level {
         Some(true) => "high",
@@ -415,7 +368,6 @@ fn entry_text(entry: &Entry) -> String {
     format!("{} ns · {what}", entry.ns)
 }
 
-/// The run on the project's circuit, mounted with the firmware controls.
 pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Run on project circuit (simulation)");
     let row = look::wrap_row(w, section);
@@ -625,7 +577,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// Runs `act` on this window's run of the open project, or says why there is none.
 fn with_run(
     w: &mut World,
     view: &Rc<Castle>,
@@ -654,8 +605,6 @@ mod tests {
     use lince_ailuros_package::Limits;
     use lince_ailuros_package::read::Archive;
 
-    /// The divider the plan publishes, opened as a builder opens it: VIN, R1 1 kΩ, SENSE, R2 1 kΩ,
-    /// RET.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
@@ -781,14 +730,6 @@ mod tests {
         assert!(error.contains("Stale result") && error.contains(&emulated), "{error}");
     }
 
-    /// The builder's route below the button: the project's own sheet compiled with RET as the
-    /// reference, the controller's 3.3 V on VIN, and the `sensor` signal mapped to SENSE.
-    /// Independent answer: two equal resistors halve 3.3 V, so SENSE is 1.65 V. A test source
-    /// driving SENSE high through 1 Ω against the divider's 500 Ω Thevenin resistance leaves
-    /// 3.3 − 1.65 / 501 V on it, and the bench program reports round(V × 4095 / 3.3) counts as
-    /// sequence 1. Every timeline entry that names SENSE selects SENSE's own sheet pin, and a
-    /// selection of R2's SENSE pin marks those entries. A net that is not on the sheet is refused
-    /// by name, before anything runs.
     #[test]
     fn firmware_runs_on_the_projects_own_circuit_and_its_timeline_selects_the_net() {
         let session = session();

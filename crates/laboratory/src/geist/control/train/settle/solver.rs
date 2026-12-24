@@ -14,7 +14,6 @@ type State = [f64; 2];
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     pub start: State,
-    /// External angular impulse in N·m·s at a physics boundary, before sensing.
     pub disturbance: Option<(usize, f64)>,
 }
 
@@ -38,8 +37,6 @@ fn teacher(speed: f64) -> f64 {
     (-speed).clamp(-TORQUE, TORQUE)
 }
 
-/// Unit mass and radius give I = 1 kg·m². Integrate nonlinear gravity with
-/// velocity Verlet. No solver damping or controller access to pose/velocity.
 fn advance([q, w]: State, torque: f64) -> State {
     let mid = w + DT * 0.5 * (torque - 9.81 * q.sin());
     let angle = q + DT * mid;
@@ -75,8 +72,6 @@ pub struct Failure {
     pub text_request_nm: f64,
 }
 
-/// One decision interval. None is an unactuated passive baseline, whereas
-/// Some(0.) is an explicit zero request, still subject to the owner's grant.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Interval {

@@ -1,27 +1,3 @@
-//! An activity's agenda: every pending event and armed timer in one binary heap, ordered by its
-//! [`Key`] — time, microstep, an external input before the scheduled edges of that microstep,
-//! source id (M5.R1) — and then by the order they were made in, which is itself the same on every
-//! run. A timer re-armed or cancelled leaves its old entry behind with an old generation; the
-//! activity drops such entries from the head, so the head is always real work and the next
-//! wake-up is always a due event (M5.R3: a heap, so nothing ticks while nothing is due; arming,
-//! cancelling and finding the next due time cost O(log n) or less).
-//!
-//! # The order at one instant (EVT.T01, D03.7)
-//!
-//! At one nanosecond and one microstep an **external** input ([`Rank::External`]: the stamp's
-//! source is [`SOURCE_INPUT`]) is settled before every **scheduled** edge of that microstep. A
-//! known future input queued for the instant a timer is due therefore reaches its node first and
-//! may retire that timer's generation, so the edge never fires. The order never depends on an
-//! address, a hash seed or a thread: every part of [`Key`] is an integer.
-//!
-//! # Generations are reported, not hidden
-//!
-//! Timers are generational: [`Agenda::retire`] marks a generation cancelled instead of dropping
-//! its edge silently, and [`Agenda::generations`] reports [`Generations::live`] apart from
-//! [`Generations::cancelled`] — a cancelled generation is never counted as a live timer.
-//! Retiring leaves the entry in the heap, so it costs no more than arming; the activity drops the
-//! entry when it reaches the head.
-
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BinaryHeap};
 
@@ -29,47 +5,31 @@ use lince_wire::stepping::{Microstep, PortId, SOURCE_INPUT, SourceId, Stamp, Tim
 
 use crate::form::TimerIx;
 
-/// What a pending entry does when its time comes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Job {
-    /// The node's start reactions.
     Start,
-    /// A value arrives at an input of the node.
     Deliver { port: PortId, value: Value },
-    /// A timer of the node fires, if it was not armed again or cancelled since.
     Fire { timer: TimerIx, generation: u32 },
 }
 
-/// Where an entry stands among the entries of one microstep: an input from outside the activity
-/// is settled before anything the activity itself scheduled for that microstep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rank {
-    /// From outside: the stamp's source is [`SOURCE_INPUT`].
     External,
-    /// Scheduled by a node of the activity: a timer edge or a delivery over a connection.
     Scheduled,
 }
 
-/// The whole order of the agenda, as one comparable key: nanosecond, microstep, external before
-/// scheduled, source id, then the order the entry was made in.
-///
-/// `rank` is implied by `source` — only [`SOURCE_INPUT`] is [`Rank::External`], and it is the
-/// smallest source id — so the key states the rule the kernel relies on without changing the
-/// order the stamps alone already give.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key {
     pub time: Time,
     pub micro: Microstep,
     pub rank: Rank,
     pub source: SourceId,
-    /// Made in this order; the last key of the order.
     pub id: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pending {
     pub stamp: Stamp,
-    /// Made in this order; the last key of the order, and the event's id in the trace.
     pub id: u64,
     pub node: u32,
     pub job: Job,
@@ -77,7 +37,6 @@ pub struct Pending {
 }
 
 impl Pending {
-    /// Whether the entry came from outside the activity.
     pub fn rank(&self) -> Rank {
         if self.stamp.source == SOURCE_INPUT {
             Rank::External
@@ -86,7 +45,6 @@ impl Pending {
         }
     }
 
-    /// The entry's place in the one order.
     pub fn key(&self) -> Key {
         Key {
             time: self.stamp.time,
@@ -118,21 +76,12 @@ impl Ord for Pending {
     }
 }
 
-/// Live timers and cancelled generations, counted apart (Blink: "count cancelled generations
-/// separately from live timers").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Generations {
-    /// Timers whose current generation has an edge still pending. An edge superseded by arming
-    /// the timer again, and an edge whose generation was retired, is not one of them.
     pub live: u64,
-    /// Edges [`Agenda::retire`] and [`Agenda::retire_timer`] have cancelled since the agenda
-    /// began. A cancelled generation never returns to `live`; arming the timer again issues a
-    /// fresh generation, which does.
     pub cancelled: u64,
 }
 
-/// The latest generation of one timer the agenda has seen, how many of its edges are pending, and
-/// whether that generation was cancelled.
 #[derive(Clone, Copy, Debug)]
 struct Edge {
     generation: u32,
@@ -144,15 +93,12 @@ struct Edge {
 pub struct Agenda {
     heap: BinaryHeap<Reverse<Pending>>,
     next_id: u64,
-    /// Per (node, timer): what [`Generations`] counts. Kept beside the heap, which a binary heap
-    /// cannot be asked about.
     timers: BTreeMap<(u32, TimerIx), Edge>,
     live: u64,
     cancelled: u64,
 }
 
 impl Agenda {
-    /// Adds an entry; returns its id.
     pub fn push(&mut self, stamp: Stamp, node: u32, job: Job, cause: Option<u64>) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
@@ -201,7 +147,6 @@ impl Agenda {
         Some(entry)
     }
 
-    /// One pending edge left the heap: no longer live, and not cancelled either.
     fn took(&mut self, node: u32, timer: TimerIx, generation: u32) {
         if let Some(edge) = self.timers.get_mut(&(node, timer))
             && edge.generation == generation
@@ -221,9 +166,6 @@ impl Agenda {
         self.heap.is_empty()
     }
 
-    /// Discard superseded and cancelled timer edges without consuming ids,
-    /// running jobs, or changing the order or accounting of any live entry.
-    /// A caller that records stale deliveries may instead drain them normally.
     pub fn compact_retired(&mut self) -> usize {
         let before = self.heap.len();
         self.heap.retain(|Reverse(p)| match p.job {
@@ -236,12 +178,10 @@ impl Agenda {
         before - self.heap.len()
     }
 
-    /// The id the next entry will take.
     pub fn next_id(&self) -> u64 {
         self.next_id
     }
 
-    /// Live timers and cancelled generations, counted apart.
     pub fn generations(&self) -> Generations {
         Generations {
             live: self.live,
@@ -249,8 +189,6 @@ impl Agenda {
         }
     }
 
-    /// Cancels generation `generation` of every timer of `node`; the pending edges it retired.
-    /// They leave the live count at once and the heap when the activity reaches them.
     pub fn retire(&mut self, node: u32, generation: u64) -> usize {
         let Ok(generation) = u32::try_from(generation) else {
             return 0;
@@ -267,8 +205,6 @@ impl Agenda {
             .sum()
     }
 
-    /// Cancels one generation of one timer; the pending edges it retired. Naming the timer is
-    /// what [`Agenda::retire`] cannot do: two timers of one node number their generations apart.
     pub fn retire_timer(&mut self, node: u32, timer: TimerIx, generation: u32) -> usize {
         let Some(edge) = self.timers.get_mut(&(node, timer)) else {
             return 0;
@@ -284,10 +220,6 @@ impl Agenda {
         retired as usize
     }
 
-    /// Forget the timer slots owned by discarded nodes. Their indices may be
-    /// reused starting at generation one, so remove both the generation
-    /// records and *all* their pending edges, including retired generations.
-    /// Other jobs, ids and the history of cancellations remain untouched.
     pub fn discard_timers_from(&mut self, first: u32) {
         self.heap.retain(|Reverse(p)| {
             p.node < first || !matches!(p.job, Job::Fire { .. })
@@ -299,9 +231,6 @@ impl Agenda {
         }
     }
 
-    /// Takes the entry made with id `id` out of the agenda, if it is still pending; whether it
-    /// was there. For a known future input withdrawn before its instant: one pass over the
-    /// entries, which is what a binary heap costs to amend anywhere but at its head.
     pub fn withdraw(&mut self, id: u64) -> bool {
         let Some(found) = self.heap.iter().find(|r| r.0.id == id).map(|r| r.0) else {
             return false;
@@ -313,14 +242,10 @@ impl Agenda {
         true
     }
 
-    /// Entries still to process through the given instant, including retired
-    /// generations that must be taken off the heap. Counting the backlog
-    /// needs neither a second queue nor an ordering of the entries.
     pub fn pending_through(&self, time: Time) -> usize {
         self.heap.iter().filter(|entry| entry.0.stamp.time <= time).count()
     }
 
-    /// The entries in their order, for hashing a state.
     pub fn sorted(&self) -> Vec<Pending> {
         let mut v: Vec<Pending> = self.heap.iter().map(|r| r.0).collect();
         v.sort_unstable();

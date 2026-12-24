@@ -1,5 +1,3 @@
-//! Ailuros 13 and Fidelity: the sampled receiver and driven switch, the boundary an equivalent
-//! covers, and a functional binding that names everything crossing it.
 use lince_ecad::{
     Document,
     equivalent::{Equivalent, Terminals, identify_at},
@@ -8,8 +6,6 @@ use lince_ecad::{
 };
 use lince_network_solver::{Element, Model, groups};
 
-/// `sampled_gate`: five 1 ms samples through declared thresholds, a finite-resistance switch
-/// driven on the next microstep, and no guessed level when the controller is unpowered.
 #[test]
 fn sampled_gate() {
     let mut receiver = Receiver::new(1.5, 3.0, false).expect("declared thresholds");
@@ -93,8 +89,6 @@ fn sampled_gate() {
     assert!(!gate_state(true, 1.5));
 }
 
-/// An equivalent states which terminals, conditions, loads and studies it covers, and refuses a
-/// request outside that boundary instead of extrapolating.
 #[test]
 fn an_equivalent_states_what_it_covers_and_what_it_refuses() {
     let fitted = Equivalent::identify().expect("the B44 port");
@@ -133,8 +127,6 @@ fn an_equivalent_states_what_it_covers_and_what_it_refuses() {
     );
 }
 
-/// A functional binding is general: any model name over any declared ports, with every output
-/// crossing the boundary named, and the B43 movement contact kept as the regression.
 #[test]
 fn a_bound_model_names_its_outputs() {
     let mut d = Document::reopen(include_bytes!("fixtures/b43.json")).unwrap();

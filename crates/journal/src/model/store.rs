@@ -1,35 +1,3 @@
-//! A model document on the one store (M1.R1, M1.R2, D02.1, D02.9): one append-only log of
-//! checksummed records, content-addressed snapshots, recovery from the newest snapshot plus the
-//! log after it.
-//!
-//! An [`Edit`] is applied to the store's copy of the document, framed as one record (its log
-//! position, the edit, the revision it produced) and appended: one record, one frame, so a
-//! crash leaves an edit whole or absent. [`ModelStore::commit`] makes everything appended
-//! durable with one sync and acknowledges it: edits submitted together share that sync (group
-//! commit). The record is the edit's receipt; the request-id index is rebuilt in memory at
-//! open, and a retry of an acknowledged request returns its receipt and writes nothing.
-//!
-//! A snapshot writes the chunks of the document's tree that are not stored yet, a chunk of the
-//! receipts, and a small root file naming both, last. The log segments a kept snapshot covers
-//! are then removed. Chunks are never removed here (collection from pinned roots is M1.R9).
-//!
-//! Layout of the store's directory: the journal's segments, snapshot roots and lock
-//! ([`DirStorage`]) and a `chunks` directory ([`DirChunks`]).
-//!
-//! **Acceptance** (stage 005d, [`super::accept`]): the store keeps the log position that last
-//! wrote each field. An edit submitted with a [`Guard`] applies only when no field it read was
-//! written after it read it, or, in the coarse form, when the whole document is still at the
-//! revision it names; otherwise it is refused as a conflict and nothing is written. Each
-//! acknowledged edit then publishes one [`ChangeSet`] to the subscribers. Field versions are
-//! kept in memory and rebuilt at open from the log after the snapshot recovery starts from: a
-//! field not written since then has that snapshot's position as its version.
-//!
-//! **Source roots** (Ailuros Authoring, [`super::sources`]): an edit accepted with
-//! [`ModelStore::accept_sourced`] stores the bytes of every source file it changes as immutable
-//! blobs and a root naming every file the revision holds, then names that root in its own log
-//! record. Every later edit names the same root until another source edit, so each receipt says
-//! which scene revision and which exact files go together ([`ModelStore::sources_at`]).
-
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::io;
@@ -51,40 +19,26 @@ use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 use crate::frame::{self, Frames, Step};
 use crate::storage::{DirStorage, Storage};
 
-/// Acknowledged edits since the last snapshot after which [`ModelStore::snapshot_due`] says so.
 pub const SNAPSHOT_EVERY: u64 = 1_024;
-/// Snapshots kept, newest first: recovery falls back to the older one.
 pub const KEEP_SNAPSHOTS: usize = 2;
-/// The longest request id, in bytes.
 pub const MAX_REQUEST: usize = 128;
-/// The longest detail a client records beside an edit for its receipt, in bytes.
 pub const MAX_DETAIL: usize = 4_096;
 
 const ROOT_MAGIC: [u8; 8] = *b"LINCEMDL";
 const ROOT_FORMAT: u32 = 1;
-/// Magic, format, log position, revision, receipts chunk, checksum.
 const ROOT_LEN: usize = 8 + 4 + 8 + 32 + 32 + 4;
 
-/// The receipt of an acknowledged edit: what its log record says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipt {
     pub request: Text,
     pub actor: Option<Pid>,
-    /// The edit's position in the log.
     pub seq: u64,
-    /// The revision the edit produced.
     pub revision: Revision,
-    /// The digest of the edit: a retry must be the same edit.
     pub digest: Hash,
-    /// What the client recorded beside the edit, given back with its receipt (02.T13: the
-    /// Scene document's receipt of a command, with its actor's provenance and its effect).
     pub detail: Option<Text>,
-    /// The source root the edit left ([`super::sources`]): the files that go with `revision`.
-    /// `None` until a first source edit.
     pub sources: Option<Hash>,
 }
 
-/// A receipt as a snapshot of stage 005b kept it: no detail.
 fn receipt_v1(r: &mut Reader<'_>) -> Decoded<Receipt> {
     Ok(Receipt {
         request: r.text()?,
@@ -97,7 +51,6 @@ fn receipt_v1(r: &mut Reader<'_>) -> Decoded<Receipt> {
     })
 }
 
-/// A receipt as a snapshot of 02.T13 kept it: a detail, no source root.
 fn receipt_v2(r: &mut Reader<'_>) -> Decoded<Receipt> {
     let mut receipt = receipt_v1(r)?;
     receipt.detail = r.get()?;
@@ -121,45 +74,30 @@ impl Codec for Receipt {
     }
 }
 
-/// What submitting an edit did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Submitted {
-    /// Applied and appended as entry `seq`, `bytes` long with its frame; acknowledged by the
-    /// next commit.
     Appended { seq: u64, bytes: usize },
-    /// The same request is appended already and waits for the next commit.
     Waiting { seq: u64 },
-    /// The request was acknowledged before: its receipt, and nothing was written.
     Replayed(Receipt),
 }
 
-/// An acknowledged edit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accepted {
     pub receipt: Receipt,
-    /// A retry: the receipt was recorded before, and nothing was written now.
     pub replayed: bool,
-    /// Bytes appended to the log for it, with the frame.
     pub bytes: usize,
 }
 
-/// Why an edit was not taken. The document is unchanged.
 #[derive(Debug)]
 pub enum Refusal {
-    /// The request id is empty, longer than [`MAX_REQUEST`] or not plain text.
     Request,
-    /// The request id belongs to another edit or actor, entry `seq`.
     Reused { seq: u64 },
-    /// Op `index` of the edit was refused.
     Op { index: usize, error: DocError },
-    /// Fields the edit read were written after it read them (stage 005d).
     Conflict { changed: Vec<Changed> },
-    /// The coarse form: the whole document is no longer at the revision the edit expects.
     Stale {
         expected: Revision,
         current: Revision,
     },
-    /// The disk refused the write.
     Disk(io::Error),
 }
 
@@ -205,52 +143,36 @@ impl std::error::Error for Refusal {
     }
 }
 
-/// What recovery found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Opened {
-    /// The log position of the snapshot recovery started from.
     pub snapshot: u64,
-    /// Edits applied after it.
     pub replayed: u64,
-    /// The newest log segment ends in a record cut short, which was dropped.
     pub torn_tail: bool,
-    /// Bytes of that record.
     pub dropped_bytes: usize,
-    /// What was damaged or skipped, in words. Empty after an ordinary crash.
     pub notices: Vec<String>,
 }
 
-/// An edit applied to the store's copy and framed, not yet appended.
 struct Staged {
     bytes: Vec<u8>,
     receipt: Receipt,
     inverses: Vec<DocOp>,
     previous: Revision,
-    /// The versions its writes replaced, to put back if the disk refuses it.
     versions: Vec<(Field, Option<u64>)>,
-    /// The source root before it.
     previous_sources: Option<Hash>,
     change: Shared,
 }
 
-/// A model document on the one store.
 pub struct ModelStore<S: Storage = DirStorage, C: Chunks = DirChunks> {
     storage: S,
     chunks: C,
     doc: Document,
     tree: Tree,
     revision: Revision,
-    /// The source root the newest edit left ([`super::sources`]).
     sources: Option<Hash>,
-    /// Acknowledged edits by request id.
     receipts: HashMap<Text, Receipt>,
-    /// Appended edits waiting for the next commit, in log order, with their change sets.
     pending: Vec<(Receipt, Shared)>,
-    /// The log position that last wrote each field written since `floor`.
     versions: HashMap<Field, u64>,
-    /// The version of a field not in `versions`: the snapshot recovery started from.
     floor: u64,
-    /// Where change sets go.
     subscribers: Vec<mpsc::Sender<Shared>>,
     next_seq: u64,
     snapshots: Vec<u64>,
@@ -285,7 +207,6 @@ fn root_bytes(seq: u64, revision: &Revision, receipts: &Hash) -> Vec<u8> {
     out
 }
 
-/// The log position, revision and receipts chunk a snapshot root names, if it is whole.
 fn read_root(bytes: &[u8]) -> Option<(u64, Revision, Hash)> {
     if bytes.len() != ROOT_LEN || bytes[..8] != ROOT_MAGIC {
         return None;
@@ -335,7 +256,6 @@ fn load_receipts(get: GetChunk<'_>, hash: &Hash) -> Result<HashMap<Text, Receipt
         .collect())
 }
 
-/// What a snapshot holds: the document, its tree and revision, and the receipts.
 type Loaded = (Document, Tree, Revision, HashMap<Text, Receipt>);
 
 fn load_snapshot(storage: &dyn Storage, get: GetChunk<'_>, seq: u64) -> Result<Loaded, String> {
@@ -353,7 +273,6 @@ fn valid_request(request: &str) -> bool {
 }
 
 impl ModelStore<DirStorage, DirChunks> {
-    /// A new store in the directory `dir`, which holds no store yet, starting from `doc`.
     pub fn create_dir(dir: &Path, doc: Document) -> io::Result<Self> {
         Self::create(
             DirStorage::open(dir)?,
@@ -362,7 +281,6 @@ impl ModelStore<DirStorage, DirChunks> {
         )
     }
 
-    /// Opens the store in the directory `dir` and recovers its document.
     pub fn open_dir(dir: &Path) -> io::Result<(Self, Opened)> {
         Self::open(
             DirStorage::open(dir)?,
@@ -372,8 +290,6 @@ impl ModelStore<DirStorage, DirChunks> {
 }
 
 impl<S: Storage, C: Chunks> ModelStore<S, C> {
-    /// A new store starting from `doc`, written as the snapshot at log position 0: how a
-    /// document imported from the first format, or generated, comes to the one store.
     pub fn create(storage: S, chunks: C, doc: Document) -> io::Result<Self> {
         let listing = storage.list()?;
         if !listing.snapshots.is_empty() || !listing.segments.is_empty() {
@@ -408,9 +324,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         Ok(store)
     }
 
-    /// Recovers the document: the newest snapshot that reads back whole, then every edit the
-    /// log holds after it. A record cut short at the end of the log is dropped; nothing of it
-    /// applies. New edits go to a fresh segment.
     pub fn open(storage: S, chunks: C) -> io::Result<(Self, Opened)> {
         let listing = storage.list()?;
         let mut opened = Opened::default();
@@ -588,33 +501,26 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         Ok((store, opened))
     }
 
-    /// The store's copy of the document, with every edit submitted so far.
     pub fn document(&self) -> &Document {
         &self.doc
     }
 
-    /// The revision of [`ModelStore::document`].
     pub fn revision(&self) -> Revision {
         self.revision
     }
 
-    /// The log position the next edit takes.
     pub fn next_seq(&self) -> u64 {
         self.next_seq
     }
 
-    /// The receipt of an acknowledged request.
     pub fn receipt(&self, request: &str) -> Option<&Receipt> {
         self.receipts.get(request)
     }
 
-    /// Every acknowledged receipt, in no particular order.
     pub fn receipts(&self) -> impl Iterator<Item = &Receipt> {
         self.receipts.values()
     }
 
-    /// The receipt of the edit at log position `seq`, acknowledged or waiting for the next
-    /// commit, if this store still knows it.
     pub fn receipt_at(&self, seq: u64) -> Option<&Receipt> {
         self.pending
             .iter()
@@ -623,27 +529,20 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             .or_else(|| self.receipts.values().find(|r| r.seq == seq))
     }
 
-    /// The log position of the newest edit applied: what an edit read now reads at.
     pub fn seen(&self) -> u64 {
         self.next_seq - 1
     }
 
-    /// The version of `field`: the log position of the edit that last wrote it (for a field
-    /// not written since recovery's snapshot, that snapshot's position).
     pub fn version(&self, field: &Field) -> u64 {
         self.versions.get(field).copied().unwrap_or(self.floor)
     }
 
-    /// A receiver of the change set of every edit acknowledged from now on, in log order.
-    /// Dropping it unsubscribes.
     pub fn subscribe(&mut self) -> mpsc::Receiver<Shared> {
         let (tx, rx) = mpsc::channel();
         self.subscribers.push(tx);
         rx
     }
 
-    /// Checks `guard` against the document as it is now: every field read unchanged since it
-    /// was read, and the revision, if one is named, the current one.
     pub fn check(&self, guard: &Guard) -> Result<(), Refusal> {
         if let Some(expected) = guard.revision
             && expected != self.revision
@@ -672,29 +571,18 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         }
     }
 
-    /// Whether enough edits were acknowledged since the last snapshot to write another.
     pub fn snapshot_due(&self) -> bool {
         self.since_snapshot >= SNAPSHOT_EVERY
     }
 
-    /// Applies `edit` and appends its record, without waiting for the disk; the next
-    /// [`ModelStore::commit`] acknowledges it. A request acknowledged before is not applied
-    /// again: its receipt comes back and nothing is written.
     pub fn submit(&mut self, edit: &Edit) -> Result<Submitted, Refusal> {
         self.submit_guarded(edit, &Guard::default())
     }
 
-    /// [`ModelStore::submit`] for an edit that stands on `guard`: applied only when no field it
-    /// read changed since it read it (and the document is at the revision it names, if it names
-    /// one); otherwise refused as a conflict, and nothing is written. A retry of an acknowledged
-    /// request returns its receipt whatever changed since.
     pub fn submit_guarded(&mut self, edit: &Edit, guard: &Guard) -> Result<Submitted, Refusal> {
         self.submit_detailed(edit, guard, None)
     }
 
-    /// [`ModelStore::submit_guarded`] with `detail` recorded beside the edit, in the same
-    /// record, and given back with its receipt (at most [`MAX_DETAIL`] bytes). A retry returns
-    /// the receipt with the detail first recorded.
     pub fn submit_detailed(
         &mut self,
         edit: &Edit,
@@ -738,8 +626,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         })
     }
 
-    /// Makes every appended edit durable with one sync, and acknowledges them: their receipts,
-    /// in log order. On an error nothing new is acknowledged; a later commit syncs again.
     pub fn commit(&mut self) -> io::Result<Vec<Receipt>> {
         if self.pending.is_empty() {
             return Ok(Vec::new());
@@ -758,18 +644,14 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         Ok(receipts)
     }
 
-    /// Submits `edit` and commits: its receipt once it is durable.
     pub fn accept(&mut self, edit: &Edit) -> Result<Accepted, Refusal> {
         self.accept_guarded(edit, &Guard::default())
     }
 
-    /// Submits `edit` on `guard` and commits: its receipt once it is durable.
     pub fn accept_guarded(&mut self, edit: &Edit, guard: &Guard) -> Result<Accepted, Refusal> {
         self.accept_detailed(edit, guard, None)
     }
 
-    /// [`ModelStore::accept_guarded`] with `detail` recorded beside the edit
-    /// ([`ModelStore::submit_detailed`]).
     pub fn accept_detailed(
         &mut self,
         edit: &Edit,
@@ -800,11 +682,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         })
     }
 
-    /// [`ModelStore::accept_guarded`] with the source files the edit changes: each changed file's
-    /// bytes are stored as an immutable blob, a new source root naming every file of the
-    /// revision is stored, and both are durable before the log record that names the root is
-    /// appended. The edit's receipt then names the scene revision and that root together. A
-    /// change of `None` removes the file from the root; no change keeps the current root.
     pub fn accept_sourced(
         &mut self,
         edit: &Edit,
@@ -827,10 +704,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         })
     }
 
-    /// Publish a guarded edit and the affected files, omitting unchanged
-    /// files. Read and check the current root once for both operations.
-    /// No cached root or preview survives the exclusive store borrow.
-    /// The affected paths are the sorted keys of the editor's change set.
     pub fn accept_members(
         &mut self,
         edit: &Edit,
@@ -916,17 +789,14 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         })
     }
 
-    /// The source root the newest edit left; `None` before any source edit.
     pub fn sources(&self) -> Option<Hash> {
         self.sources
     }
 
-    /// The files the newest edit left: path to blob hash.
     pub fn source_files(&self) -> io::Result<SourceRoot> {
         self.files_of(self.sources.as_ref())
     }
 
-    /// The files a source root names; none for `None`.
     pub fn files_of(&self, root: Option<&Hash>) -> io::Result<SourceRoot> {
         match root {
             None => Ok(SourceRoot::new()),
@@ -937,14 +807,10 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         }
     }
 
-    /// Stores `bytes` as an immutable source blob outside any edit, durably, and names it: for a
-    /// member a client keeps beside the journal (a saved revision's derived cache, say) that no
-    /// source root names. Equal bytes share one blob.
     pub fn put_blob(&mut self, bytes: &[u8]) -> io::Result<Hash> {
         Ok(self.put_blobs([bytes])?[0])
     }
 
-    /// [`ModelStore::put_blob`] for several files, with one sync for all of them.
     pub fn put_blobs<'a>(
         &mut self,
         all: impl IntoIterator<Item = &'a [u8]>,
@@ -959,14 +825,11 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         Ok(hashes)
     }
 
-    /// The bytes of one source blob, checked against its name.
     pub fn blob(&self, hash: &Hash) -> io::Result<Vec<u8>> {
         let get = |h: &Hash| self.chunks.get(h);
         sources::read_blob(&get, hash).map_err(invalid)
     }
 
-    /// Every source file, with its bytes, as the edit at log position `seq` left them: what goes
-    /// with that edit's scene revision. `None` for a position no receipt names.
     pub fn sources_at(&self, seq: u64) -> io::Result<Option<BTreeMap<Text, Vec<u8>>>> {
         let Some(receipt) = self.receipt_at(seq) else {
             return Ok(None);
@@ -979,9 +842,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         Ok(Some(out))
     }
 
-    /// Applies `edit`, appends the first half of its record and ends the writer with no sync:
-    /// what a crash in the middle of a write leaves (the laboratory's interrupted save). Returns
-    /// the bytes that reached the log; nothing is acknowledged.
     pub fn interrupt(mut self, edit: &Edit) -> Result<usize, Refusal> {
         if !valid_request(&edit.request) {
             return Err(Refusal::Request);
@@ -994,9 +854,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         Ok(half)
     }
 
-    /// Writes a snapshot of the document after every acknowledged edit (committing first),
-    /// starts a new log segment, and removes the snapshots and segments no longer kept. Returns
-    /// the log position it covers.
     pub fn snapshot(&mut self) -> io::Result<u64> {
         self.commit()?;
         let seq = self.next_seq - 1;
@@ -1071,7 +928,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         })
     }
 
-    /// Takes back a staged edit the disk refused.
     fn unstage(&mut self, staged: &Staged) {
         let _ = doc::apply_all(&mut self.doc, &staged.inverses);
         for op in &staged.inverses {
@@ -1123,8 +979,6 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
             .write(seq, &root_bytes(seq, &revision, &receipts))
     }
 
-    /// Removes the snapshots beyond the kept number, and the segments whose every entry the
-    /// oldest kept snapshot covers. A file that cannot be removed now is removed later.
     fn clean_up(&mut self) {
         let excess = self.snapshots.len().saturating_sub(KEEP_SNAPSHOTS);
         let dropped: Vec<u64> = self.snapshots.drain(..excess).collect();

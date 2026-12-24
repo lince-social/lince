@@ -1,5 +1,3 @@
-//! Freeze one result when the builder asks to export. A folder grant
-//! applies to this view and attachment, and each member is create-only.
 use super::super::{Ask, Castle, pick};
 use lince_content::{bus::SaveOutcome, reactive::RtExt, world::World};
 use std::{rc::Rc, sync::Arc};

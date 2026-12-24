@@ -1,7 +1,3 @@
-//! A directed SI wire with an explicit sign, sample-and-hold, and
-//! transport delay. A change arriving at a sample instant follows that
-//! instant's internal deadline. It first crosses at the *next* sample.
-//! With no sampling, every change crosses after the stated delay.
 use lince_wire::stepping::{
     Advanced, Clock, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time, Ty, Value,
 };
@@ -44,7 +40,6 @@ pub struct Exchange {
     state: Saved,
 }
 impl Exchange {
-    /// The unwritten value of a stream differs from a valid frame at zero.
     pub fn idle(mut self, value: Value) -> Result<Self, &'static str> {
         if !value.fits(self.state.shape.ty) || value.as_real().is_some_and(|x| !x.is_finite()) {
             return Err("Wrong initial exchange value.");

@@ -1,15 +1,8 @@
-//! Pictures for faces. A Fiote's picture is the one chosen on its page: this Cell keeps a copy
-//! in its own Fiote folder, never in a synced Record. A person's picture is the avatar of their
-//! published profile when this Cell already holds it; it is written once to the same folder so
-//! the interface reads every picture as a local file.
-
 use super::*;
 use std::collections::BTreeMap;
 
-/// The largest picture a Fiote may have.
 const MOST: u64 = 2 * 1024 * 1024;
 
-/// Which file holds each Fiote's picture, by Fiote.
 #[derive(Default, Serialize, Deserialize)]
 struct Pictures {
     #[serde(default)]
@@ -34,7 +27,6 @@ impl Host {
         }
     }
 
-    /// Every Fiote picture, by Fiote, as absolute paths to files that exist.
     pub(super) fn fiote_pictures(&self) -> BTreeMap<String, String> {
         let folder = self.pictures_folder();
         self.pictures()
@@ -49,13 +41,10 @@ impl Host {
             .collect()
     }
 
-    /// Fiote `record`'s picture, as an absolute path, when it has one.
     pub(super) fn fiote_picture(&self, record: &str) -> Option<String> {
         self.fiote_pictures().remove(record)
     }
 
-    /// Keeps a copy of the picture at `picture` as Fiote `record`'s, or clears it with `None`.
-    /// The picture must be a PNG, JPEG or WebP file of at most 2 MiB that decodes.
     pub(super) async fn set_picture(
         &self,
         record: &str,
@@ -83,8 +72,6 @@ impl Host {
         Ok(())
     }
 
-    /// Copies a checked picture into the Fiote folder under a name of its content, so a changed
-    /// picture is a new file. Returns the file's name.
     async fn copy_picture(&self, record: &str, path: PathBuf) -> Result<String, String> {
         if !path.is_absolute() {
             return Err("Choose the picture's file.".into());
@@ -123,8 +110,6 @@ impl Host {
         Ok(name)
     }
 
-    /// The avatar of person `person`'s published profile, as an absolute path, when this Cell
-    /// holds it.
     pub(super) async fn person_picture(&self, person: &str) -> Option<String> {
         if !nucleus::valid_uid(person, "r") {
             return None;
@@ -163,7 +148,6 @@ impl Host {
     }
 }
 
-/// Writes `bytes` to `path` whole: a reader sees the old file or the new one.
 fn save_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let directory = path.parent().ok_or("The pictures folder is missing.")?;
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;

@@ -1,5 +1,3 @@
-//! Validated civil-time values and calendar fields.
-
 use std::{collections::BTreeSet, fmt};
 
 use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike, Weekday};
@@ -57,11 +55,6 @@ impl CivilDateTime {
         self.0
     }
 
-    /// Drops submillisecond precision.
-    ///
-    /// # Errors
-    ///
-    /// Rejects years outside `0000..=9999`.
     pub fn from_naive(value: NaiveDateTime) -> Result<Self, KarmaBoundaryError> {
         Self::new(
             value.year(),

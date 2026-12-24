@@ -1,18 +1,3 @@
-//! Desktop automation for external helpers: the transport of `lince_park_control_v1` (X-11).
-//!
-//! The protocol and its limits are the product's (`crates/host/src/control.rs`): a helper whose connection was granted `WINDOW_LIST` may read the
-//! desktop's state in bounded pages and subscribe to its changes; one granted `DESKTOP_CONTROL`
-//! may invoke registered commands against a captured context. Every reply is a sealed memory file
-//! of at most 48 KiB of JSON; every reply and change carries a serial and an unguessable token
-//! the helper must acknowledge, so a helper that does not read cannot make the compositor queue
-//! without bound.
-//!
-//! What is here is the connection's side only — who may bind, the rate, the flow, the request
-//! identifiers, the size limits, the failures those give, revoking — on the Stage thread, with no
-//! thread and no timer of its own. What a snapshot holds and what a command does is the caller's:
-//! it gets [`Event::AutomationSnapshot`] and [`Event::AutomationInvoke`] and answers each with
-//! [`crate::Compositor::automation_reply`] (P-03: no JSON schema crosses the API, only text).
-
 use std::collections::{BTreeMap, VecDeque};
 use std::io::Write;
 use std::os::fd::AsFd;
@@ -28,7 +13,6 @@ use crate::event::Event;
 use crate::state::{State, caps_of};
 use crate::types::{Automation, AutomationRequest, AutomationStatus};
 
-/// Server bindings of `lince_park_control_v1`.
 #[allow(
     missing_docs,
     non_upper_case_globals,
@@ -52,19 +36,15 @@ pub(crate) mod protocol {
 
 use protocol::lince_park_control_v1::{LinceParkControlV1 as Manager, Request};
 
-/// The contract's limits (`crates/host/src/control.rs`).
 pub const ARGUMENT_LIMIT: usize = 16 * 1024;
 pub const IN_FLIGHT_LIMIT: usize = 16;
 pub const EVENT_LIMIT: usize = 256;
 pub const REQUESTS_PER_SECOND: u32 = 64;
 pub const REQUEST_BURST: u32 = 32;
 pub const RESPONSE_LIMIT: usize = 48 * 1024;
-/// The change scope that tells a subscriber to read everything again.
 pub const CHANGE_RESYNC: u32 = 32;
-/// Bindings at most, and requests in flight over all of them.
 const MAX_BINDINGS: usize = 64;
 const MAX_IN_FLIGHT: usize = 128;
-/// A request not answered for this long is cancelled.
 const DEADLINE: Duration = Duration::from_secs(10);
 
 const RESPONSE_SEALS: SealFlags = SealFlags::SEAL
@@ -72,7 +52,6 @@ const RESPONSE_SEALS: SealFlags = SealFlags::SEAL
     .union(SealFlags::GROW)
     .union(SealFlags::WRITE);
 
-/// A reply as a sealed regular file read from offset zero.
 fn response_file(bytes: &[u8]) -> std::io::Result<std::fs::File> {
     if bytes.len() > RESPONSE_LIMIT {
         return Err(std::io::Error::new(
@@ -89,8 +68,6 @@ fn response_file(bytes: &[u8]) -> std::io::Result<std::fs::File> {
     Ok(file)
 }
 
-/// The JSON of a failed reply (the contract's `Response::Failed`): `code` is one of the contract's
-/// kebab-case error names, `message` plain text.
 pub fn failed_json(code: &str, message: &str) -> String {
     let mut out = String::with_capacity(64 + message.len());
     out.push_str("{\"kind\":\"failed\",\"failure\":{\"code\":\"");
@@ -109,15 +86,12 @@ pub fn failed_json(code: &str, message: &str) -> String {
     out
 }
 
-/// A decimal `u64` as the protocol's strings carry it.
 fn integer(value: &str) -> Option<u64> {
     (!value.is_empty() && value.len() <= 20 && value.bytes().all(|b| b.is_ascii_digit()))
         .then(|| value.parse().ok())
         .flatten()
 }
 
-/// The request rate of one binding: a bucket of [`REQUEST_BURST`] refilled at
-/// [`REQUESTS_PER_SECOND`].
 struct Rate {
     credits: u128,
     last: Instant,
@@ -149,7 +123,6 @@ impl Rate {
     }
 }
 
-/// The events sent and not yet acknowledged.
 #[derive(Default)]
 struct Flow {
     serial: u64,
@@ -204,26 +177,20 @@ impl Flow {
     }
 }
 
-/// One helper's binding.
 struct Binding {
     manager: Manager,
     grants: Automation,
     alive: bool,
-    /// Requests the caller has not answered: the helper's id, the ticket the caller answers by,
-    /// and when it was asked.
     pending: BTreeMap<u32, (AutomationRequest, Instant)>,
     rate: Rate,
     flow: Flow,
     subscribed: bool,
-    /// Change scopes not yet told, how many changes they gather, and the serial of the change
-    /// event the helper has not acknowledged yet (one at a time).
     dirty: u32,
     changes: usize,
     last_change: Option<u64>,
 }
 
 impl Binding {
-    /// A protocol error: the helper's connection ends.
     fn fatal(&mut self, reason: &str) {
         self.alive = false;
         self.manager.post_error(0u32, reason);
@@ -246,8 +213,6 @@ impl Binding {
         self.reply(id, &failed_json(code, message));
     }
 
-    /// Whether request `id` may be taken at all: a nonzero id not in flight, within the rate,
-    /// with room for its reply.
     fn admission(&mut self, id: u32, now: Instant) -> bool {
         if id == 0 {
             self.failed(
@@ -276,7 +241,6 @@ impl Binding {
         true
     }
 
-    /// Tells a subscriber what changed, once it acknowledged the change told before.
     fn changed(&mut self, revision: u64) {
         if !self.subscribed
             || self.dirty == 0
@@ -303,12 +267,10 @@ impl Binding {
     }
 }
 
-/// Every helper's binding, and the revision last told.
 pub(crate) struct Control {
     bindings: Vec<Binding>,
     next_ticket: u64,
     revision: u64,
-    /// The status last reported with [`Event::AutomationStatusChanged`].
     reported: AutomationStatus,
 }
 
@@ -530,16 +492,11 @@ impl Dispatch<Manager, ()> for State {
 }
 
 impl State {
-    /// A program's popup holds a grab, or the input method holds the keyboard: a command now
-    /// would act under the user's hands.
     fn automation_input_owned(&self) -> bool {
         use smithay::wayland::input_method::InputMethodSeat;
         self.popup_grab.is_some() || self.seat.input_method().keyboard_grabbed()
     }
 
-    /// Drops the bindings that ended, cancels the requests that waited past their deadline, tells
-    /// subscribers what changed, and reports the status when it changed. Called after every
-    /// request and by the caller's calls; O(bindings), nothing while no helper is bound.
     pub(crate) fn automation_refresh(&mut self) {
         if !self.control.bindings.is_empty() {
             let now = Instant::now();
@@ -571,9 +528,6 @@ impl State {
         }
     }
 
-    /// The caller's answer to a request: `json` is the whole reply (the contract's `Response`).
-    /// One that is too large, or a request no longer waiting (its helper left, it was cancelled),
-    /// is dropped — a helper whose reply cannot be given is told it failed.
     pub(crate) fn automation_reply(&mut self, request: AutomationRequest, json: &str) {
         for b in &mut self.control.bindings {
             let Some(id) = b
@@ -602,8 +556,6 @@ impl State {
         self.automation_refresh();
     }
 
-    /// The desktop's state changed in `scope` (the contract's change bits) and is now at
-    /// `revision`: subscribers are told, each when it has acknowledged the change before.
     pub(crate) fn automation_changed(&mut self, revision: u64, scope: u32) {
         self.control.revision = revision;
         for b in &mut self.control.bindings {
@@ -615,8 +567,6 @@ impl State {
         self.automation_refresh();
     }
 
-    /// The session's owner revokes desktop automation: every helper's binding ends with a
-    /// protocol error, its requests unanswered.
     pub(crate) fn automation_revoke(&mut self) {
         for b in &mut self.control.bindings {
             b.fatal("The session owner revoked desktop automation access");

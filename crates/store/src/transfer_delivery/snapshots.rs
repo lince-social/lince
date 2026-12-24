@@ -1,5 +1,3 @@
-//! Admission and storage of hosted and replicated recipient snapshots.
-
 use chrono::{DateTime, Utc};
 use nucleus::transfer_delivery::{
     TransferDeliveryMode::{self, Hosted, Replicated},
@@ -14,19 +12,12 @@ use super::{
 };
 use crate::{StoreError, transfer_outcomes::remember_on};
 
-/// A newly materialized snapshot or the current reference after a replay.
 #[derive(Debug, Clone)]
 pub enum ReplicaCommit {
     Applied(RemoteReferenceRow),
     Replayed(RemoteReferenceRow),
 }
 
-/// Stores a replicated envelope and applies it when its cursor advances.
-///
-/// # Errors
-///
-/// Returns an error for an invalid envelope, a policy mismatch, conflicting
-/// envelope or cursor history, or a failed write.
 pub async fn accept_replica_envelope(
     pool: &SqlitePool,
     reference_uid: &str,
@@ -36,12 +27,6 @@ pub async fn accept_replica_envelope(
     accept_snapshot(pool, reference_uid, envelope, now, Replicated).await
 }
 
-/// Applies a hosted snapshot when its cursor advances.
-///
-/// # Errors
-///
-/// Returns an error for an invalid envelope, a policy mismatch, changed
-/// contents at the current cursor, or a failed write.
 pub async fn accept_hosted_snapshot(
     pool: &SqlitePool,
     reference_uid: &str,

@@ -1,5 +1,3 @@
-//! Redact one Promise or occurrence and preserve its public cancellation actions.
-
 use serde_json::{Value, json};
 
 use super::{ItemAccess, hide, hide_blocker_details, object_field};

@@ -1,14 +1,3 @@
-//! The Lince parts sample, as regression input only: the case driver places it in a case's own
-//! HOME before the program starts (a `library` line of the case's head), where the case grants its
-//! folder through the file picker like any library a person keeps. Nothing in Lince opens it on
-//! its own: the Workspace opens what a person grants.
-//!
-//! The files are the ones `lince-ecad`'s tests read (`crates/ecad/fixtures/parts/`): a KiCad
-//! database library over SQL rows, with its profile, symbol and footprint libraries, 3D models
-//! and SPICE models. The upstream release (`crates/ecad/fixtures/parts-upstream/`) is the same
-//! library with its LED at revision 2: the LED's pins renamed, its `Sim.Pins` swapped, a new
-//! forward voltage and datasheet.
-
 use std::path::Path;
 
 use lince_ecad::catalogue::mirror;
@@ -19,10 +8,8 @@ macro_rules! sample {
     };
 }
 
-/// The file that names the sample library in its folder.
 pub(crate) const FILE: &str = "parts.kicad_dbl";
 
-/// The sample's files, by their path below its folder.
 const FILES: &[(&str, &str)] = sample!["parts":
     "parts.kicad_dbl",
     "lince-profile.json",
@@ -39,14 +26,11 @@ const FILES: &[(&str, &str)] = sample!["parts":
     "spice/OpAmp_Dual.lib",
 ];
 
-/// The sample's rows, as SQL.
 const SQL: &str = include_str!("../../../../ecad/fixtures/parts/parts.sql");
 
-/// The files the upstream release replaces.
 const UPSTREAM_FILES: &[(&str, &str)] =
     sample!["parts-upstream": "symbols/Lince_Passive.kicad_sym"];
 
-/// The upstream release's row update.
 const UPSTREAM_SQL: &str = include_str!("../../../../ecad/fixtures/parts-upstream/rows.sql");
 
 fn write(dir: &Path, files: &[(&str, &str)]) -> Result<(), String> {
@@ -60,8 +44,6 @@ fn write(dir: &Path, files: &[(&str, &str)]) -> Result<(), String> {
     Ok(())
 }
 
-/// Places the sample library in `dir` (made when absent), its SQLite file written from its rows;
-/// with `upstream`, as its upstream release. Blocks its thread.
 pub(crate) fn place(dir: &Path, upstream: bool) -> Result<(), String> {
     if dir.join(FILE).exists() {
         return Err(format!("{} already holds a library", dir.display()));
@@ -84,8 +66,6 @@ pub(crate) fn place(dir: &Path, upstream: bool) -> Result<(), String> {
     })
 }
 
-/// Inputs to the placed library, including the generated SQLite bytes. Only
-/// fixture names enter the report. A replacement has the upstream digest.
 pub(crate) fn manifest(dir: &Path, upstream: bool) -> Result<Vec<(String, String)>, String> {
     use crate::driver::verification::{file_sha256, sha256};
     let mut files = std::collections::BTreeMap::from_iter(FILES.iter().copied());
@@ -101,8 +81,6 @@ pub(crate) fn manifest(dir: &Path, upstream: bool) -> Result<Vec<(String, String
     Ok(read)
 }
 
-/// The sample placed in a scratch directory and opened as a library copy, as the Workspace keeps
-/// one: for the tests of the showcases that read the libraries a person opened.
 #[cfg(test)]
 pub(crate) fn copy(upstream: bool) -> Result<super::LibraryCopy, String> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;

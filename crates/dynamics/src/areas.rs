@@ -1,10 +1,3 @@
-//! Areas of Influence on the physics thread (`05z` §2–5, R44–R47).
-//!
-//! An Area is compiled once when it changes: its frame, its shape prepared for tests, R (half
-//! its smaller side), its default target, its boxes in the world. The set of Areas keeps a
-//! grid over those boxes so that a body finds the few Areas near it, and a table of which
-//! Area centres lie inside which shields (immunity needs it for every pull).
-
 pub mod membership;
 
 use crate::geom::{Aabb, Frame, ShapeGeom, V2, add, len, scale, sub};
@@ -13,18 +6,13 @@ use lince_wire::{
     RecordKey, Row,
 };
 
-/// Units between two sorted items (R46).
 pub const SORT_GAP: f64 = 16.0;
-/// Limits of an item's scale (R46).
 pub const SCALE_MIN: f64 = 0.05;
 pub const SCALE_MAX: f64 = 20.0;
-/// Within this distance of its target a pull is zero, so items come to rest (R45).
 pub const ZERO_RADIUS: f64 = 0.5;
 
-/// Which effect an Area would have, for the "which items does it affect" rule (R44).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Attract or repel: needs a filter or rules.
     Force,
     Sort,
     Scale,
@@ -32,38 +20,27 @@ pub enum Effect {
     Layout,
 }
 
-/// What an Area needs to know about a body.
 #[derive(Clone, Copy, Debug)]
 pub struct Who<'a> {
     pub row: Row,
     pub record: Option<RecordKey>,
-    /// Never affected by Areas (R44).
     pub exempt: bool,
-    /// The drawn shapes that contain it, sorted by id.
     pub inside: &'a [AreaId],
 }
 
-/// One Area, compiled.
 #[derive(Clone, Debug)]
 pub struct AreaRt {
     pub id: AreaId,
     pub spec: AreaSpec,
     pub frame: Frame,
     pub geom: ShapeGeom,
-    /// Half the smaller side of the shape (R45).
     pub r: f64,
-    /// Default target in the frame.
     pub target_local: V2,
     pub shape_box: Aabb,
-    /// `None`: unlimited.
     pub reach_box: Option<Aabb>,
-    /// Bodies whose centre is within reach, sorted.
     pub reach_members: Vec<Row>,
-    /// Sorted places, by row (world coordinates).
     pub sort_places: Vec<(Row, V2)>,
-    /// The sorted row must be recomputed.
     pub sort_dirty: bool,
-    /// Paused by the triggers (repeated crossings): forces stop as well, until resumed (R42).
     pub paused: bool,
 }
 
@@ -112,13 +89,11 @@ impl AreaRt {
         }
     }
 
-    /// Enabled, not paused by the user nor by the triggers.
     #[inline]
     pub fn is_active(&self) -> bool {
         self.spec.active && !self.paused
     }
 
-    /// Spatial worlds: within the Area's depth of its plane (DECISIONS.md D-14).
     #[inline]
     fn in_depth(&self, z: f64) -> bool {
         (z - self.spec.plane).abs() <= self.spec.depth.max(1.0)
@@ -134,8 +109,6 @@ impl AreaRt {
             && self.in_shape(point, false)
     }
 
-    /// A Kanban volume extends inward from its oriented face. Test the
-    /// authored aperture in owner units after undoing the full placement pose.
     pub fn contains_card_point(&self, frame: lince_wire::Pose, point: [f64; 3]) -> bool {
         if !frame.scale.is_finite() || frame.scale <= 0.0 {
             return false;
@@ -149,7 +122,6 @@ impl AreaRt {
         local[2] >= -self.spec.depth - epsilon && local[2] <= epsilon && self.in_shape(local, false)
     }
 
-    /// Is the point inside the drawn shape? (Membership, triggers, scale, immunity.)
     pub fn in_shape(&self, p: [f64; 3], spatial: bool) -> bool {
         let q = [p[0], p[1]];
         self.shape_box.contains(q)
@@ -159,7 +131,6 @@ impl AreaRt {
                 .inside(self.frame.to_local(q), self.spec.exclude_right_edge)
     }
 
-    /// Is the point within reach? (Forces and sorting.)
     pub fn in_reach(&self, p: [f64; 3], spatial: bool) -> bool {
         let q = [p[0], p[1]];
         match self.spec.reach {
@@ -177,12 +148,10 @@ impl AreaRt {
         }
     }
 
-    /// The default target in the world.
     pub fn target(&self) -> V2 {
         self.frame.to_world(self.target_local)
     }
 
-    /// A force's target in the world: its own offset from the centre, or the default target.
     pub fn force_target(&self, f: &Force) -> V2 {
         match f.target {
             Some(off) => self.frame.to_world(off),
@@ -190,7 +159,6 @@ impl AreaRt {
         }
     }
 
-    /// The item's sorted place, if it has one.
     pub fn place_of(&self, row: Row) -> Option<V2> {
         self.sort_places
             .binary_search_by_key(&row, |e| e.0)
@@ -198,7 +166,6 @@ impl AreaRt {
             .map(|i| self.sort_places[i].1)
     }
 
-    /// Length of an axis-aligned box along the Area's sort axis.
     pub fn length_along_axis(&self, half: V2, axis: Axis) -> f64 {
         let (c, s) = (self.frame.cos.abs(), self.frame.sin.abs());
         match axis {
@@ -207,9 +174,6 @@ impl AreaRt {
         }
     }
 
-    /// Lays out the sorted row (R46): the items in order along the axis, centred on the
-    /// Area's centre, each with its own length and 16 units between; a row longer than the Area
-    /// is compressed to the Area's length. The other coordinate is the centre's.
     pub fn set_sort_places(&mut self, items: &mut [SortItem]) {
         self.sort_places.clear();
         self.sort_dirty = false;
@@ -247,17 +211,13 @@ impl AreaRt {
     }
 }
 
-/// One item of a sorted row.
 #[derive(Clone, Copy, Debug)]
 pub struct SortItem {
     pub row: Row,
-    /// The query's order when the Area has a filter, otherwise the Record id; items without a
-    /// Record last, by row.
     pub key: (u8, u64, Row),
     pub len: f64,
 }
 
-/// Acceleration of one force on a body at `p` toward or away from `target` (R45).
 pub fn force_acc(kind: ForceKind, law: ForceLaw, strength: f64, p: V2, target: V2, r: f64) -> V2 {
     let d_vec = sub(target, p);
     let d = len(d_vec);
@@ -279,8 +239,6 @@ pub fn force_acc(kind: ForceKind, law: ForceLaw, strength: f64, p: V2, target: V
     }
 }
 
-/// Does the Area affect the body for this effect? (R44.) A body immune to the Area never; one of
-/// its members always, as if its selector allowed the body's Record (Workspace stage 021).
 pub fn affects(a: &AreaRt, who: &Who, effect: Effect) -> bool {
     if who.exempt || a.spec.immune.binary_search(&who.row).is_ok() {
         return false;
@@ -294,14 +252,12 @@ pub fn affects(a: &AreaRt, who: &Who, effect: Effect) -> bool {
     }
 }
 
-/// A grid over boxes: which of them may contain a point.
 #[derive(Clone, Debug, Default)]
 struct Grid {
     origin: V2,
     inv_cell: f64,
     n: [usize; 2],
     cells: Vec<Vec<u16>>,
-    /// Unbounded entries: every query returns them.
     always: Vec<u16>,
 }
 
@@ -345,7 +301,6 @@ impl Grid {
         g
     }
 
-    /// Cell of a point, clamped to the grid.
     fn cell_of(&self, p: V2) -> [usize; 2] {
         let f = |v: f64, o: f64, n: usize| {
             (((v - o) * self.inv_cell).floor().max(0.0) as usize).min(n - 1)
@@ -356,7 +311,6 @@ impl Grid {
         ]
     }
 
-    /// Candidates for `p`, ascending.
     fn query(&self, p: V2, out: &mut Vec<u16>) {
         out.clear();
         let mut cell: &[u16] = &[];
@@ -393,14 +347,10 @@ impl Grid {
     }
 }
 
-/// The Areas of one world.
 #[derive(Clone, Debug, Default)]
 pub struct Areas {
-    /// Sorted by id.
     pub list: Vec<AreaRt>,
-    /// Indices of Areas with an immunity mode.
     shields: Vec<usize>,
-    /// `centre_in[s · n + a]`: Area a's centre lies inside Area s's drawn shape.
     centre_in: Vec<bool>,
     shape_grid: Grid,
     reach_grid: Grid,
@@ -427,8 +377,6 @@ impl Areas {
         self.list.is_empty()
     }
 
-    /// Adds or replaces an Area. Returns the previous spec. The member lists are kept; the
-    /// caller re-evaluates membership.
     pub fn upsert(&mut self, id: AreaId, spec: AreaSpec) -> Option<AreaSpec> {
         let old = match self.list.binary_search_by_key(&id, |a| a.id) {
             Ok(i) => {
@@ -482,7 +430,6 @@ impl Areas {
         }
     }
 
-    /// The drawn shapes that contain `p` and the Areas whose reach does, both sorted by id.
     pub fn membership(
         &self,
         p: [f64; 3],
@@ -510,8 +457,6 @@ impl Areas {
         }
     }
 
-    /// The shield that stops Area `ai`'s effect on the body, if any (R47). `forces`: the effect
-    /// is a force (containment stops forces only).
     pub fn shield_of(&self, ai: usize, who: &Who, forces: bool) -> Option<AreaId> {
         let n = self.list.len();
         for &s in &self.shields {
@@ -539,8 +484,6 @@ impl Areas {
         None
     }
 
-    /// The body's scale: the product of the factors of the active Areas whose drawn shape
-    /// contains it, that affect it and do not shield it, within 0.05–20 (R46).
     pub fn scale_of(&self, who: &Who, rules_paused: bool) -> f64 {
         if who.exempt || rules_paused {
             return 1.0;
@@ -560,7 +503,6 @@ impl Areas {
         s.clamp(SCALE_MIN, SCALE_MAX)
     }
 
-    /// Physical fields use the drawn membership even when layout reach is unlimited.
     pub fn physical_acc(&self, who: &Who, ids: &[AreaId]) -> V2 {
         let mut total = [0.0; 2];
         for id in ids {
@@ -584,8 +526,6 @@ impl Areas {
         total
     }
 
-    /// Acceleration of the Areas' forces and sorting on a body at `p`, from the Areas whose
-    /// reach contains it (`reach`, sorted), in id order (`05z` §3).
     pub fn area_acc(&self, who: &Who, reach: &[AreaId], p: V2, rules_paused: bool) -> V2 {
         let mut acc = [0.0, 0.0];
         if who.exempt || rules_paused {
@@ -635,7 +575,6 @@ impl Areas {
         acc
     }
 
-    /// The influence report of one body (`05z` §3): per Area, in the product's order of checks.
     pub fn explain(
         &self,
         who: &Who,
@@ -781,9 +720,6 @@ mod tests {
         );
     }
 
-    /// Workspace stage 021: a member is affected with or without a Record the filter allows; an
-    /// immune body never, whatever the filter or the members say; with neither list the old rule
-    /// stands.
     #[test]
     fn members_are_affected_and_immune_bodies_never() {
         let mut spec = AreaSpec::rect([0.0, 0.0], [200.0, 200.0]);

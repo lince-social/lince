@@ -1,5 +1,3 @@
-//! Bounded context and spoken addresses for admission decisions.
-
 use nucleus::json::encoded_len;
 use serde::{Deserialize, Serialize};
 use serde_json::{from_str, to_string};
@@ -11,29 +9,22 @@ const MAX_CONTEXT_BYTES: usize = 4_096;
 const MAX_NAME_BYTES: usize = 256;
 const MAX_NAMES: usize = 32;
 
-/// Known spoken addresses and the optional preceding exchange.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Context {
-    /// Names authorized to address an assistant directly.
     pub assistant_names: Vec<String>,
-    /// Previous request and reply for follow-up speech.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialogue: Option<Dialogue>,
 }
 
-/// Text of the preceding exchange used for follow-up admission.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dialogue {
-    /// The user's preceding request.
     pub request: String,
-    /// The assistant's reply to that request.
     pub reply: String,
 }
 
 impl Dialogue {
-    /// Keeps the last complete UTF-8 characters that fit each field's byte limit.
     pub fn bounded(request: &str, reply: &str) -> Self {
         fn tail(text: &str) -> String {
             let start = text.ceil_char_boundary(text.len().saturating_sub(MAX_DIALOGUE_BYTES));
@@ -47,10 +38,6 @@ impl Dialogue {
 }
 
 impl Context {
-    /// Encodes validated context as compact JSON.
-    ///
-    /// # Errors
-    /// Reports invalid names, context over a byte limit, or a serialization error.
     pub fn encode(&self) -> Result<String, String> {
         self.validate_fields()?;
         let text = to_string(self).map_err(|error| error.to_string())?;
@@ -98,18 +85,10 @@ fn after_prefix<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
 }
 
 impl Input {
-    /// Reads the preceding exchange when context contains decodable JSON.
-    ///
-    /// # Errors
-    /// Reports a validation error when decoded context exceeds its bounds.
     pub fn dialogue(&self) -> Result<Option<Dialogue>, String> {
         Ok(Context::decode(&self.context)?.and_then(|context| context.dialogue))
     }
 
-    /// Normalizes the longest authorized leading address for the admission model.
-    ///
-    /// # Errors
-    /// Reports a validation error when decoded context exceeds its bounds.
     pub fn admission_text(&self) -> Result<String, String> {
         let Some(context) = Context::decode(&self.context)? else {
             return Ok(self.text.clone());

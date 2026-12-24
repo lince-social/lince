@@ -14,9 +14,6 @@ fn put(settings: &mut Vec<(Text, Value)>, key: &str, value: Value) {
     settings.retain(|(k, _)| k.as_ref() != key);
     settings.push((key.into(), value));
 }
-/// A single-placement duplicate cannot include its detail. Keep a visible
-/// disconnected link until a new recipient is chosen. Group copies use the
-/// full Castle id mapping instead.
 pub(super) fn duplicate_sand(s: &Scene, source: Pid, copy: Pid, changes: &mut Changes) {
     let Some(p) = s.placements.get(&source) else {
         return;

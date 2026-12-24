@@ -1,6 +1,3 @@
-//! Stage 041's completion check and the 07.P03 / 07.T08 cases a unit test can make, with a
-//! scripted Actor: no test contacts a model provider.
-
 use lince_scene::doc::{Coordinate, Occurrence};
 use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
@@ -28,8 +25,6 @@ struct Fixture {
     session: Session,
 }
 
-/// The furnished room on a new store, furnished by Fiote for the local operator, with the
-/// operator's grant over the room and its catalogue for Fiote's context.
 fn fixture(budget: u32) -> Fixture {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("store");
@@ -60,7 +55,6 @@ fn fixture(budget: u32) -> Fixture {
     }
 }
 
-/// The room, the rug in it and the hall beside it: what the operator selected.
 fn selection(ids: &RoomFixture) -> Vec<Occurrence> {
     vec![
         Occurrence::top(ids.room),
@@ -73,8 +67,6 @@ fn at(x: i128, z: i128) -> [Coordinate; 3] {
     [tenths(x), tenths(0), tenths(z)]
 }
 
-/// Fiote's scripted answer: the permitted asset its brief names, from the offer alone, placed in
-/// the frame the offer lets it place in, at `at`.
 fn furnisher(at: [Coordinate; 3]) -> impl FnMut(&Ask) -> Result<Operation, Text> {
     move |ask: &Ask| -> Result<Operation, Text> {
         let brief = ask.brief.as_deref().ok_or("no brief")?.to_lowercase();
@@ -123,9 +115,6 @@ fn x(store: &ModelStore, slot: SlotId) -> f64 {
     store.document().placements[&slot].pose.metres()[0]
 }
 
-/// The card's check: Fiote places furniture from the room's permitted assets, a request still
-/// outstanding is cancelled, the operator moves one piece Fiote created by hand, and the result
-/// reopens with its receipts, identities and room.
 #[test]
 fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by_hand() {
     let mut f = fixture(8);
@@ -277,9 +266,6 @@ fn fiote_furnishes_the_room_a_request_is_cancelled_and_the_operator_continues_by
     assert!((x(&store, table_slot) - 2.0).abs() < 1e-12);
 }
 
-/// 07.P03: an answer outside the room, an asset not permitted, an edit of the room itself and a
-/// frame outside the room are refused and change nothing; the provider absent, the native
-/// controls place and move in the room.
 #[test]
 fn answers_outside_the_room_or_its_assets_change_nothing_and_native_use_goes_on() {
     let mut f = fixture(8);
@@ -380,8 +366,6 @@ fn answers_outside_the_room_or_its_assets_change_nothing_and_native_use_goes_on(
         .expect("the operator may move the room itself");
 }
 
-/// 07.T08: requests wait side by side up to the bound; two rooms furnished at once keep their
-/// targets and results apart; a request asked the 012 way still supersedes.
 #[test]
 fn concurrent_requests_keep_their_rooms_and_results_apart() {
     let mut f = fixture(16);
@@ -460,7 +444,6 @@ fn concurrent_requests_keep_their_rooms_and_results_apart() {
     ));
 }
 
-/// A delegation file of format 1 (stage 012) still opens, with no rooms.
 #[test]
 fn a_format_one_desk_opens_without_rooms() {
     let f = fixture(2);

@@ -1,16 +1,3 @@
-//! The GPU layer: Vulkan 1.3 through `ash`. One device, one queue (design: `04c` C1, C2).
-//!
-//! **Every `unsafe` block of the crate is in this module tree**, and each carries its safety
-//! argument. The rest of the crate sees only the safe types exported here.
-//!
-//! Ownership model: every GPU object is owned by a Rust value whose `Drop` destroys it, and every
-//! such value holds an `Arc<DeviceShared>`, so the device outlives everything created from it.
-//! Persistently mapped memory (arena blocks, the staging ring, append-only tables) is reference
-//! counted separately, so a writer on another thread keeps its mapping alive by itself.
-//!
-//! Frame-path rule: nothing in `frame`, `staging`, `arena` or `tables` panics on a fallible
-//! Vulkan call. They return [`GpuError`] and the caller skips the frame.
-
 pub mod arena;
 pub mod backdrop;
 pub mod bindings;
@@ -56,18 +43,12 @@ pub use staging::{StagingRing, StagingSlice};
 pub use target::{OffscreenTarget, TargetImage};
 pub use textures::{IMAGE_FORMAT, ImageTexture, MAX_TEXTURES, TexKind, TextureSet, UploadBuffer};
 
-/// Error of the GPU layer.
 #[derive(Debug)]
 pub enum GpuError {
-    /// A Vulkan call failed; the string names the call.
     Vk(vk::Result, &'static str),
-    /// The device lacks something the design requires.
     Missing(String),
-    /// Shader translation or validation failed.
     Shader(String),
-    /// A fixed-size resource is exhausted (staging ring, frame slots, arena blocks, table capacity).
     Exhausted(&'static str),
-    /// The loader or a window-system object could not be obtained.
     Platform(String),
 }
 
@@ -98,7 +79,6 @@ impl From<lince_wire::MappedError> for GpuError {
 
 pub type GpuResult<T> = Result<T, GpuError>;
 
-/// Attaches the name of the failing call to a `VkResult`.
 pub(crate) trait VkCtx<T> {
     fn ctx(self, what: &'static str) -> GpuResult<T>;
 }

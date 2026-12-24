@@ -1,6 +1,3 @@
-//! Characterized devices (Ailuros 13: transistor, regulator and sensor behavior), checked
-//! against closed-form equations written here. The comparison with an independent evaluator,
-//! ngspice, is `lince-mixed-signal`'s `ngspice_reference` test.
 use lince_network_solver::{
     Element, Error, Group, Model,
     devices::{Bipolar, Conditions, Placement, Polarity, Thermistor, zener},
@@ -25,7 +22,6 @@ fn element(id: u64, a: u64, b: u64, model: Model) -> Element {
 fn group(parts: &[Element]) -> Group {
     groups(80, 1, parts, &[0]).unwrap().remove(0)
 }
-/// kT/q at 300.15 K from the SI constants: 25.865 mV.
 fn thermal() -> f64 {
     1.380_649e-23 * 300.15 / 1.602_176_634e-19
 }
@@ -51,8 +47,6 @@ fn transistor(polarity: Polarity) -> Vec<Element> {
     .to_vec()
 }
 
-/// The transistor with its base–emitter and collector–emitter voltages imposed; returns the
-/// collector and base currents flowing into the device.
 fn biased(polarity: Polarity, vbe: f64, vce: f64) -> (f64, f64) {
     let mut parts = transistor(polarity);
     parts.push(element(VBE, BASE, EMITTER, Model::Voltage { volts: vbe }));
@@ -66,7 +60,6 @@ fn biased(polarity: Polarity, vbe: f64, vce: f64) -> (f64, f64) {
     (-g.amps(VCE).unwrap(), -g.amps(VBE).unwrap())
 }
 
-/// Gummel–Poon at its defaults, which is Ebers–Moll transport: IC and IB of an NPN.
 fn gummel_poon(vbe: f64, vce: f64) -> (f64, f64) {
     let (is, bf, br, vt) = (1e-14, 100., 1., thermal());
     let vbc = vbe - vce;
@@ -242,7 +235,6 @@ fn a_zener_conducts_forward_and_past_its_breakdown_voltage() {
     );
 }
 
-/// Vin through 1 kΩ to a 5.1 V zener at the base of an NPN follower, the load on the emitter.
 fn regulator(vin: f64, load_ohms: f64) -> Group {
     let mut parts = Q
         .elements(

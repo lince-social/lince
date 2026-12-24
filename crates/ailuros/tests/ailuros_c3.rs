@@ -1,11 +1,5 @@
 // non-lean-yet
 
-//! `firmware_target` and `bench_firmware` from Ailuros 14.
-//!
-//! No test here opens a port, probes a chip, flashes an image or reads a
-//! device. Every refusal is decided from the project files alone, which is the
-//! point: a stale image must be rejected before any device write.
-
 #![cfg(test)]
 
 use std::{collections::BTreeMap, fs, path::Path};
@@ -41,21 +35,12 @@ fn partition_table() -> Vec<u8> {
     table
 }
 
-/// The three images a merged flash image holds, by the bytes this fixture puts in it. The boot
-/// loader begins with the ESP image magic, as a real one does.
 fn bootloader() -> Vec<u8> {
     [&[c3::IMAGE_MAGIC][..], &[0x11; 63]].concat()
 }
 
 const APPLICATION_BYTES: [u8; 256] = [0x22; 256];
 
-/// One merged flash image, the way `espflash save-image --merge --skip-padding` writes it: each
-/// segment at its real flash offset, the gaps filled with the erase pattern, and nothing after the
-/// application.
-///
-/// The span between the partition table and the application — `0x9000` to `0x10000` — is the
-/// retained configuration and identity storage, and it is erase pattern here exactly as espflash
-/// leaves it. `adopt_build` drops that span rather than installing it.
 fn merged() -> Vec<u8> {
     let mut image = vec![c3::ERASED; c3::APPLICATION_OFFSET as usize];
     let table = partition_table();
@@ -66,20 +51,14 @@ fn merged() -> Vec<u8> {
     image
 }
 
-/// What an isolated job returns, by the one name [`c3::OUTPUTS`] admits.
 fn outputs() -> BTreeMap<String, Vec<u8>> {
     BTreeMap::from([(c3::MERGED.to_owned(), merged())])
 }
 
-/// The compiler line rustc 1.93.0 writes into an ELF's `.comment` section.
 const COMPILER: &str = "rustc version 1.93.0 (254b59607 2026-01-19)";
 
-/// Where [`APPLICATION_BYTES`]' image header says the application enters (bytes 4..8).
 const APPLICATION_ENTRY: u32 = 0x2222_2222;
 
-/// A minimal 32-bit little-endian ELF the way a linked build leaves one, reduced to what an
-/// artifact reads from it: the machine, the entry address, a `.comment` section naming the
-/// compiler and a `.debug_info` section.
 fn elf_with(machine: u16, entry: u32, comment: &str, debug: bool) -> Vec<u8> {
     let names = b"\0.shstrtab\0.comment\0.debug_info\0";
     let comment = [b"Linker: LLD 21.1.2\0".as_slice(), comment.as_bytes(), b"\0"].concat();
@@ -116,7 +95,6 @@ fn elf_with(machine: u16, entry: u32, comment: &str, debug: bool) -> Vec<u8> {
     elf
 }
 
-/// The debug ELF of the fixture application.
 fn debug_elf() -> Vec<u8> {
     elf_with(243, APPLICATION_ENTRY, COMPILER, true)
 }
@@ -391,7 +369,6 @@ fn installation_requires_a_device_grant_and_never_a_port_alone() {
     assert!(project::authorize(&other, &other.public_key).is_err());
 }
 
-/// What a confined Cargo build is handed: the project as a tree, and nothing beside it.
 #[test]
 fn a_staged_tree_carries_the_project_and_nothing_beside_it() {
     let folder = tempfile::tempdir().unwrap();
@@ -499,8 +476,6 @@ fn the_shared_controller_separates_its_clocked_update_from_the_board_driver() {
     assert!(sources["src/lib.rs"].contains("#![no_std]"));
 }
 
-/// The generated entry point is a real bare-metal program, not a placeholder: it is what the ELF
-/// the image step reads comes from.
 #[test]
 fn the_generated_entry_point_is_a_real_bare_metal_program_over_the_library() {
     let sources: BTreeMap<&str, &str> = c3::source_files().into_iter().collect();
@@ -551,12 +526,8 @@ fn the_generated_entry_point_is_a_real_bare_metal_program_over_the_library() {
     assert!(lib["src/control.rs"].contains("pub fn update"));
 }
 
-/// The pad's high level, from the circuit of `lince_mixed_signal::firmware_pin::Pin`: a 3.3 V
-/// push-pull stage with 20 Ω on-resistance into a 100 kΩ load.
 const PAD_HIGH_VOLTS: f64 = 3.3 * 100_000. / 100_020.;
 
-/// Within a microvolt (or a microampere): the solvers are iterative, and the pad's driver keeps
-/// a 1 TΩ off-resistance, so a low pad is nanovolts above 0 V.
 fn close(actual: f64, expected: f64) {
     assert!(
         (actual - expected).abs() < 1e-6,
@@ -564,7 +535,6 @@ fn close(actual: f64, expected: f64) {
     );
 }
 
-/// The program on the bench, at one third and then two thirds of travel.
 #[test]
 fn bench_firmware() {
     let requirements = lince_firmware_build::inspect(counter::ELF).unwrap();
@@ -703,8 +673,6 @@ fn bench_firmware() {
     );
 }
 
-/// Detach the wiper: the reading is unavailable, nothing is encoded and the sequence does not
-/// advance, until an explicit bias model determines the input.
 #[test]
 fn bench_firmware_marks_a_detached_wiper_unavailable_unless_a_bias_determines_it() {
     let mut bench = counter::Bench::new().unwrap();
@@ -747,8 +715,6 @@ fn bench_firmware_marks_a_detached_wiper_unavailable_unless_a_bias_determines_it
     close(bench.request().unwrap().volts.unwrap(), 2.2);
 }
 
-/// A checkpoint holds the device and the circuit together, and replaying from it repeats the
-/// run exactly. A second device from the same image keeps its own memory and history.
 #[test]
 fn a_checkpoint_restores_the_device_and_the_circuit_together() {
     let mut bench = counter::Bench::new().unwrap();
@@ -787,8 +753,6 @@ fn a_checkpoint_restores_the_device_and_the_circuit_together() {
     assert!(other.mcu().resets().is_empty());
 }
 
-/// The checked-in image is what its Rust source builds to. Needs the target:
-/// `rustup target add riscv32i-unknown-none-elf` for the repository toolchain.
 #[test]
 #[ignore = "needs rustup's riscv32i-unknown-none-elf target for the repository toolchain"]
 fn bench_firmware_rebuilds_from_its_rust_source() {
@@ -834,8 +798,6 @@ fn bench_firmware_rebuilds_from_its_rust_source() {
     assert_eq!(fs::read(&output).unwrap(), counter::ELF);
 }
 
-/// The S3's ESP-IDF worker never takes a C3 request, and the C3's Cargo chain never takes an S3
-/// project. A C3 image has no emulator, and that leaves its sources and its host test usable.
 #[test]
 fn a_c3_request_cannot_silently_use_the_s3_worker() {
     let folder = tempfile::tempdir().unwrap();
@@ -1013,8 +975,6 @@ fn the_image_set_an_isolated_job_returns_is_validated_against_the_project() {
     );
 }
 
-/// The whole chain from sources to images, described in order and started by nothing here:
-/// fetch the locked dependencies, compile offline against them, turn the ELF into an image.
 #[test]
 fn the_three_steps_run_in_order_and_the_image_step_reads_what_the_build_leaves() {
     let folder = tempfile::tempdir().unwrap();
@@ -1109,8 +1069,6 @@ fn the_three_steps_run_in_order_and_the_image_step_reads_what_the_build_leaves()
 }
 
 
-/// A board revision record as a builder writes it for the board they hold. Every value is a
-/// fixture literal, not a claim about a real revision.
 fn revision_record() -> Revision {
     let pad = |gpio: u8, package_pin: u16, name: &str, domain: &str, connector: Option<&str>| Pad {
         gpio,
@@ -1161,7 +1119,6 @@ fn write_revision(root: &Path, record: &Revision) {
     .unwrap();
 }
 
-/// The starter pin map with a net from 10 on every signal: a wired build.
 fn wired_pins() -> PinBindings {
     let mut pins = c3::starter_bindings();
     for (signal, net) in [
@@ -1174,7 +1131,6 @@ fn wired_pins() -> PinBindings {
     pins
 }
 
-/// A C3 project bound to [`revision_record`] with [`wired_pins`], built and adopted.
 fn wired_project(folder: &Path) -> Artifact {
     c3::export(folder, profile::C3_BOARD).unwrap();
     c3::write_bindings(folder, &wired_pins()).unwrap();
@@ -1182,8 +1138,6 @@ fn wired_project(folder: &Path) -> Artifact {
     c3::adopt_build(folder, &outputs(), &debug_elf()).unwrap()
 }
 
-/// The conflict `build_request` explains for a project whose revision record is `record` and
-/// whose pin map is `pins`.
 fn conflict(record: Option<&Revision>, pins: &PinBindings) -> String {
     let folder = tempfile::tempdir().unwrap();
     c3::export(folder.path(), profile::C3_BOARD).unwrap();
@@ -1363,8 +1317,6 @@ fn an_artifact_records_its_build_inputs_compiler_debug_elf_and_board_revision() 
     );
 }
 
-/// A controller for [`project::install_on`] that keeps its flash in memory and records what it
-/// was asked to do. Its faults are switched on one at a time.
 #[derive(Default)]
 struct Fake {
     chip: String,
@@ -1375,7 +1327,6 @@ struct Fake {
     writes: usize,
     corrupt: bool,
     mac_after_write: Option<String>,
-    /// The cable is lost after this many images of a write.
     interrupt_after: Option<usize>,
     on_identify: Option<Box<dyn FnMut()>>,
     console: String,
@@ -1383,8 +1334,6 @@ struct Fake {
 
 const MAC: &str = "12:34:56:78:9a:bc";
 
-/// What the ESP32-C3 boot ROM and boot loader print while starting an application, with the
-/// boot loader's own colour codes.
 const BOOT: &str = "ESP-ROM:esp32c3-api1-20210207\r\nBuild:Feb  7 2021\r\nrst:0x1 (POWERON),boot:0xc (SPI_FAST_FLASH_BOOT)\r\n\u{1b}[0;32mI (31) boot: ESP-IDF v5.1-beta1 2nd stage bootloader\u{1b}[0m\r\n\u{1b}[0;32mI (45) boot: Loaded app from partition at offset 0x10000\u{1b}[0m\r\n";
 
 impl Fake {
@@ -1490,11 +1439,6 @@ fn a_changed_merged_image_is_refused_before_opening_the_device() {
     assert!(wrong.verify(folder.path()).unwrap_err().contains("pin bindings"));
 }
 
-/// Ailuros 14, recovery after interruption: a write cut off part-way records nothing and says how
-/// to recover over the cable; the same installation run again goes through every check from the
-/// start and leaves the verified running image. Its record is physical evidence for the board
-/// revision it was made on: after moving to a Custom revision, with the Rust sources unchanged,
-/// it no longer counts, and the bench image is refused before any device.
 #[test]
 fn an_interrupted_write_records_nothing_and_recovers_by_installing_again() {
     let folder = tempfile::tempdir().unwrap();
@@ -1655,8 +1599,6 @@ fn installation_checks_the_device_again_and_records_only_a_verified_running_imag
     assert_eq!(untouched.identified, 0);
 }
 
-/// The actual peripheral fields in all three entry points must follow the
-/// selected GPIO. Preserve a builder's unrelated references to the old pad.
 #[test]
 fn the_inspector_rebinds_every_c3_adapter_without_rewriting_user_code() {
     use lince_ailuros::firmware::{Application, Controller};

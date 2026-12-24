@@ -1,83 +1,3 @@
-//! Connectors of an occurrence and replacement trials against them (02): `assembly/connectors.json`
-//! as `ailuros.connectors/1`.
-//!
-//! **A connector belongs to a design.** It is defined at a selected occurrence and stored against
-//! that occurrence's design revision, so every placement of the design carries it: two identical
-//! drive pods have the same plug. It holds its mating frame, its numbered contacts with their
-//! roles, and each contact's limits, every limit with its unit and its evidence (the source that
-//! states it and that source's revision). The four are edited together, as one guarded edit.
-//!
-//! **A mating belongs to a placement.** Which host connector an occurrence's connector is plugged
-//! into is a fact of this configuration ([`Mating`]), not of the design.
-//!
-//! **A trial fits nothing.** [`trial`] compares a candidate design's connector against the host
-//! connector the replaced occurrence is mated to, and answers every condition met, violated or
-//! still unverified, each naming both endpoints: the host's contact and the candidate's. An
-//! absent rating is unverified, never a zero. A [`Proposal`] keeps a trial in the project without
-//! fitting it: no placement, unit or mating changes.
-//!
-//! **A controller is told apart by its contacts.** An occurrence whose design has a programmable
-//! contact ([`Role::Gpio`]) is a controller ([`is_controller`]); one with only fixed signals,
-//! supplies and terminals is not.
-//!
-//! **The boundary of a module** (02, "Describe the boundary of a module"). Beside its frame, key
-//! and contacts a connector describes, in its own mating frame, the points that fasten the mated
-//! pair, the volume the pair occupies and the volume it sweeps when removed, the loads it carries
-//! along each direction and the motion it permits about its mated position ([`Mechanics`]). Each
-//! contact may state when it makes on mating ([`Contact::order`]: 1 makes first and breaks last).
-//! Every limit, of a contact or of a load, states its unit, the range its source gives it over,
-//! the source and the source's revision. A design may expose a measured envelope while its
-//! interior stays unknown ([`Envelope`], [`Interior::Unknown`]): what is inside is never
-//! assumed.
-//!
-//! **A trial matches what each side states** (02, the line after the boundary). Supply and
-//! return, the direction of every contact, the current each draws against what the host rates,
-//! the voltage levels and temperature the host applies against the window the candidate allows,
-//! the protocol revisions both speak, timing and bandwidth, and the capabilities the candidate
-//! requires against those the host offers ([`matching`]). Every condition says whether it is
-//! about a physical connection or a message ([`Layer`]). A host may share a budget among all its
-//! occupants ([`Budget`]): the draws of every occupant on the contacts that carry the budget's
-//! port add up against it, and one occupant not rated leaves the total unknown, not zero
-//! ([`shared_budgets`]).
-//!
-//! **A trial names what it takes away** (02, the comparison at the selected slot). Every occupant
-//! plugged into the replaced occurrence is compared with the candidate as its new host, and the
-//! functions the unmet conditions take away are listed ([`Lost`]): a contact that carries
-//! messages, or all of a connector when its mating, a supply, the return or a shared budget
-//! fails. **An adapter is a part of its own** ([`Adapter`]): a design with two connectors, its
-//! envelope for its space, its mass, its losses, its delay and its failure modes. A candidate
-//! tried through an adapter placement ([`trial_through`]) reaches the host with the adapter's
-//! drop, own current and delay applied, mates the adapter as metal, and leaves the adapter's
-//! failure modes unverified.
-//!
-//! **A replacement keeps what it replaced** (02, "Replace one part"). Adopting a replacement
-//! ([`Change::Replace`], composed by [`crate::replacement`]) unplugs every mating that named the
-//! replaced placement, makes the candidate's in their place and keeps a [`Replacement`]: the
-//! matings as they stood, the matings made, the placement key and mount that moved, the explicit
-//! contact mapping, the binding records renamed and released. The replaced placement stays in the
-//! design, plugged into nothing, so the previous configuration stays available:
-//! [`Change::Restore`] puts it back while every mating the replacement made still stands.
-//!
-//! | Member | Contents |
-//! | --- | --- |
-//! | `connectors` | `{ design, name, gender, keyed, frame: { origin: [3 metres], turn: [3 degrees] }, contacts, mechanics?, terms? }` |
-//! | `contacts[]` | `{ number, port, role, order?, protocol?: { name, first, last }, limits: [{ quantity, value, unit, range?: { min, max }, evidence: { source, revision } }] }` |
-//! | `mechanics` | `{ fastenings?: [{ name, at, axis }], occupied?: [{ min, max }], removal?: [{ min, max }], loads?: [{ along, limit }], motion?: [{ freedom, axis, range }] }`, metres and degrees in the mating frame |
-//! | `terms` | `{ limits?: [limit], offers?: [capability], requires?: [capability] }`: the whole connector's conditions |
-//! | `matings` | `{ occurrence, connector, host, host_connector }`: placement slots and connector names |
-//! | `proposals` | `{ replaces, candidate, candidate_design, conditions, through?, lost?: [{ occurrence, connector, port?, verdict, because }] }`: a kept trial; a condition carries its `layer?` |
-//! | `envelopes?` | `{ design, min: [3 metres], max: [3 metres], interior, evidence }`: by design |
-//! | `budgets?` | `{ design, port, limit }`: a host design's budget shared by every occupant on that port |
-//! | `adapters?` | `{ design, host_side, candidate_side, mass, losses?: [limit], delay?, failure_modes? }`: by design |
-//! | `replacements?` | `{ replaced, candidate, through?, previous: [mating], made: [mating], key?, mount?, mapping?: [{ from, to? }], renamed?: [{ from, to }], released?: [binding] }`: by replaced, then candidate |
-//!
-//! A member marked `?` is left out when it is absent or empty, so a file written before it was
-//! described reads and writes back byte for byte. A limit read without a range stays as it was
-//! read; a connector defined or redefined now states a range for every limit.
-//!
-//! Every decimal is exact text; every id is the scene's `8-4-4-4-12` form. Unknown members are
-//! refused, and a file of a newer schema stays read-only, kept as it arrived.
-
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -93,22 +13,14 @@ pub mod matching;
 
 pub use matching::{BudgetCheck, Layer, Rule, Share, in_base, rule, shared_budgets};
 
-/// The schema every connectors file declares.
 pub const SCHEMA: &str = "ailuros.connectors/1";
-/// Where the project keeps its connectors.
 pub const PATH: &str = "assembly/connectors.json";
-/// The most contacts one connector holds.
 pub const MAX_CONTACTS: usize = 256;
-/// The most limits one contact states.
 pub const MAX_LIMITS: usize = 8;
-/// The longest name, port, quantity, unit or source, in bytes.
 pub const MAX_TEXT: usize = 128;
-/// The most fastening points, occupied or removal blocks, loads or motions one connector states.
 pub const MAX_MECHANICS: usize = 16;
-/// The most capabilities one connector offers or requires.
 pub const MAX_CAPABILITIES: usize = 32;
 
-/// Which half of a mating pair a connector is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Gender {
@@ -117,7 +29,6 @@ pub enum Gender {
 }
 
 impl Gender {
-    /// Its name, in lower case.
     pub fn word(self) -> &'static str {
         match self {
             Gender::Plug => "plug",
@@ -125,7 +36,6 @@ impl Gender {
         }
     }
 
-    /// `plug` or `socket`.
     pub fn parse(text: &str) -> Option<Gender> {
         match text {
             "plug" => Some(Gender::Plug),
@@ -135,34 +45,22 @@ impl Gender {
     }
 }
 
-/// What a contact does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Role {
-    /// A supply rail: the host offers current on it and the occupant draws it.
     Supply,
-    /// The return of the supply.
     Return,
-    /// A directed signal into this side.
     SignalIn,
-    /// A directed signal out of this side.
     SignalOut,
-    /// A physical terminal with no direction of its own.
     Terminal,
-    /// A carried stream into this side.
     StreamIn,
-    /// A carried stream out of this side.
     StreamOut,
-    /// A programmable pin: firmware decides its direction. What makes a controller.
     Gpio,
-    /// A shield or chassis contact.
     Shield,
-    /// Present and unconnected.
     Unused,
 }
 
 impl Role {
-    /// Every role, in the order the editor lists them.
     pub const ALL: [Role; 10] = [
         Role::Supply,
         Role::Return,
@@ -176,7 +74,6 @@ impl Role {
         Role::Unused,
     ];
 
-    /// Its name as typed and stored: `signal-out`.
     pub fn word(self) -> &'static str {
         match self {
             Role::Supply => "supply",
@@ -192,13 +89,10 @@ impl Role {
         }
     }
 
-    /// The role a word names.
     pub fn parse(text: &str) -> Option<Role> {
         Role::ALL.into_iter().find(|role| role.word() == text)
     }
 
-    /// Whether a host contact of this role takes a candidate contact of role `candidate`. A
-    /// candidate contact left unused needs nothing; a host contact left unused offers nothing.
     pub fn takes(self, candidate: Role) -> bool {
         use Role::*;
         matches!(
@@ -218,7 +112,6 @@ impl Role {
     }
 }
 
-/// An exact decimal, stored as its text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Exact(pub Decimal);
 
@@ -237,7 +130,6 @@ impl<'de> Deserialize<'de> for Exact {
     }
 }
 
-/// Scene ids as their `8-4-4-4-12` text.
 mod slot_text {
     use lince_scene::ids::SlotId;
     use serde::{Deserialize, Deserializer, Serializer};
@@ -254,7 +146,6 @@ mod slot_text {
     }
 }
 
-/// An optional placement, as text; absent when there is none.
 mod slot_option {
     use lince_scene::ids::SlotId;
     use serde::{Deserialize, Deserializer, Serializer};
@@ -274,7 +165,6 @@ mod slot_option {
     }
 }
 
-/// See [`slot_text`].
 mod revision_text {
     use lince_scene::ids::RevisionId;
     use serde::{Deserialize, Deserializer, Serializer};
@@ -291,17 +181,13 @@ mod revision_text {
     }
 }
 
-/// Who states a limit, and which revision of that source.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Evidence {
-    /// "supplier datasheet 7a", "bench measurement 2026-11-04".
     pub source: String,
-    /// The revision of that source, from 1.
     pub revision: u32,
 }
 
-/// The range a source states a limit over, in the limit's unit: `min` to `max`, both included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Range {
@@ -310,7 +196,6 @@ pub struct Range {
 }
 
 impl Range {
-    /// `min..max` as typed: `0..2.00`, `-5..5`. Either bound may be negative.
     pub fn parse(text: &str) -> Option<Range> {
         let (min, max) = text.split_once("..")?;
         Some(Range {
@@ -319,34 +204,22 @@ impl Range {
         })
     }
 
-    /// Whether `value` lies within it, bounds included.
     pub fn holds(&self, value: Decimal) -> bool {
         compare(self.min.0, value) != Ordering::Greater
             && compare(value, self.max.0) != Ordering::Greater
     }
 
-    /// Whether it runs upwards: `min` at most `max`.
     pub fn ordered(&self) -> bool {
         compare(self.min.0, self.max.0) != Ordering::Greater
     }
 }
 
-/// One limit of a contact or a load: a quantity, its exact value and unit, the range its source
-/// states it over, and its evidence.
-///
-/// On a host contact it is what the host offers (the current a supply can deliver, the level a
-/// signal is driven at); on a candidate it is what the candidate needs or tolerates (the current
-/// it draws, the highest level it takes).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limit {
-    /// "current", "voltage", "force".
     pub quantity: String,
     pub value: Exact,
-    /// "A", "V", "N".
     pub unit: String,
-    /// The range the source states, in `unit`, holding `value`. Absent only in a limit written
-    /// before ranges were described; [`Change::Define`] refuses a limit without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<Range>,
     pub evidence: Evidence,
@@ -371,38 +244,29 @@ impl fmt::Display for Limit {
     }
 }
 
-/// One numbered contact.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Contact {
-    /// From 1; a connector's contacts are numbered 1 to n.
     pub number: u32,
-    /// The stable port name the contact carries: "V5", "GND", "SENSE".
     pub port: String,
     pub role: Role,
-    /// When it makes on mating, from 1: contacts of order 1 make first and break last. Either
-    /// every contact of a connector states it or none does; absent, the order is not described.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
-    /// The protocol the contact carries and the revisions it speaks, when it carries messages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<Protocol>,
     #[serde(default)]
     pub limits: Vec<Limit>,
 }
 
-/// A protocol a contact speaks, revisions `first` to `last`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Protocol {
-    /// "i2c", "mipi-csi2", "lince.frame".
     pub name: String,
     pub first: u32,
     pub last: u32,
 }
 
 impl Protocol {
-    /// `<name>/<first>..<last>` or `<name>/<revision>`, as typed: `i2c/3..6`, `lince.frame/1`.
     pub fn parse(text: &str) -> Option<Protocol> {
         let (name, revisions) = text.rsplit_once('/')?;
         let (first, last) = match revisions.split_once("..") {
@@ -419,7 +283,6 @@ impl Protocol {
         })
     }
 
-    /// `i2c revisions 3 to 6`, `lince.frame revision 1`.
     pub fn describe(&self) -> String {
         if self.first == self.last {
             format!("{} revision {}", self.name, self.first)
@@ -429,29 +292,22 @@ impl Protocol {
     }
 }
 
-/// What a whole connector states beyond its contacts: its conditions (the temperature at a host's
-/// slot, the temperature a module allows) and the capabilities it offers or requires.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Terms {
-    /// On a host what the slot applies; on a candidate what it allows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limits: Vec<Limit>,
-    /// What a host provides through this connector: "i2c-controller", "pwm", "camera-frames".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub offers: Vec<String>,
-    /// What a candidate needs from the host it is plugged into.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
 }
 
 impl Terms {
-    /// Whether it states nothing.
     pub fn is_empty(&self) -> bool {
         self.limits.is_empty() && self.offers.is_empty() && self.requires.is_empty()
     }
 
-    /// What it states, part by part, or nothing when it states nothing.
     pub fn describe(&self) -> String {
         let mut parts = Vec::new();
         if !self.limits.is_empty() {
@@ -468,41 +324,29 @@ impl Terms {
     }
 }
 
-/// A budget a host design shares among every occupant plugged into it: the draws of all of them
-/// on the host contacts that carry `port`, on any of the design's connectors, add up against
-/// `limit`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Budget {
     #[serde(with = "revision_text")]
     pub design: RevisionId,
-    /// The host port the budget is on: "V5".
     pub port: String,
-    /// What the host can share, of a quantity occupants add up ([`Rule::Demand`]).
     pub limit: Limit,
 }
 
 impl Budget {
-    /// The budget as a builder reads it.
     pub fn describe(&self) -> String {
         format!("shared {} budget on {}: {}", self.limit.quantity, self.port, self.limit)
     }
 }
 
-/// A point that holds the mated pair together: a screw, a latch, a clip.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fastening {
-    /// "M2 screw", "latch".
     pub name: String,
-    /// Where it stands, metres in the mating frame.
     pub at: [Exact; 3],
-    /// The direction it holds along in the mating frame: a screw's axis, a latch's pull. Any
-    /// length but zero.
     pub axis: [Exact; 3],
 }
 
-/// A box with its faces on the axes of the mating frame, metres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Block {
@@ -511,39 +355,30 @@ pub struct Block {
 }
 
 impl Block {
-    /// Whether it grows along every axis: `min` below `max`, so it holds a volume.
     pub fn solid(&self) -> bool {
         (0..3).all(|i| compare(self.min[i].0, self.max[i].0) == Ordering::Less)
     }
 
-    /// The block in words: `(x, y, z) to (x, y, z) m`.
     pub fn describe(&self) -> String {
         format!("{} to {} m", point(&self.min), point(&self.max))
     }
 }
 
-/// A load the mating carries along one direction, with the limit its source states.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Load {
-    /// The direction the load acts along, in the mating frame. Any length but zero.
     pub along: [Exact; 3],
-    /// "force 20 N, range 0 to 20 N", "moment 0.05 N·m, range 0 to 0.05 N·m".
     pub limit: Limit,
 }
 
-/// How a mated pair may move about its mated position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Freedom {
-    /// Along an axis, metres.
     Slide,
-    /// About an axis, degrees.
     Turn,
 }
 
 impl Freedom {
-    /// Its name, as typed and stored.
     pub fn word(self) -> &'static str {
         match self {
             Freedom::Slide => "slide",
@@ -551,7 +386,6 @@ impl Freedom {
         }
     }
 
-    /// `slide` or `turn`.
     pub fn parse(text: &str) -> Option<Freedom> {
         match text {
             "slide" => Some(Freedom::Slide),
@@ -560,7 +394,6 @@ impl Freedom {
         }
     }
 
-    /// The unit its range is in.
     pub fn unit(self) -> &'static str {
         match self {
             Freedom::Slide => "m",
@@ -569,41 +402,30 @@ impl Freedom {
     }
 }
 
-/// A motion the mated pair permits: a slide along or a turn about `axis`, over `range` (metres or
-/// degrees from the mated position, which is 0 and lies within it).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Motion {
     pub freedom: Freedom,
-    /// In the mating frame. Any length but zero.
     pub axis: [Exact; 3],
     pub range: Range,
 }
 
-/// The mechanical boundary of a connector, in its mating frame. An empty list is not described,
-/// never "none": a connector whose motion is not described is not thereby rigid.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mechanics {
-    /// The points that fasten the mated pair.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fastenings: Vec<Fastening>,
-    /// The volume the mated pair occupies.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupied: Vec<Block>,
-    /// The volume that must stay clear for the pair to be unmated and taken out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removal: Vec<Block>,
-    /// The loads the mating carries, each along its direction.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub loads: Vec<Load>,
-    /// The motion it permits about its mated position.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub motion: Vec<Motion>,
 }
 
 impl Mechanics {
-    /// Whether nothing of it is described.
     pub fn is_empty(&self) -> bool {
         self.fastenings.is_empty()
             && self.occupied.is_empty()
@@ -612,7 +434,6 @@ impl Mechanics {
             && self.motion.is_empty()
     }
 
-    /// Each of its five parts in words, or that it is not described.
     pub fn describe(&self) -> String {
         let list = |items: Vec<String>| -> String {
             if items.is_empty() {
@@ -662,18 +483,14 @@ impl Mechanics {
     }
 }
 
-/// What is known of a module's inside.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Interior {
-    /// Only the outside was measured: nothing inside the envelope is assumed.
     Unknown,
-    /// The design's own solids describe its inside; the envelope bounds them.
     Modelled,
 }
 
 impl Interior {
-    /// Its name, as typed and stored.
     pub fn word(self) -> &'static str {
         match self {
             Interior::Unknown => "unknown",
@@ -681,7 +498,6 @@ impl Interior {
         }
     }
 
-    /// `unknown` or `modelled`.
     pub fn parse(text: &str) -> Option<Interior> {
         match text {
             "unknown" => Some(Interior::Unknown),
@@ -691,8 +507,6 @@ impl Interior {
     }
 }
 
-/// The outside of a design: the box it fits in, metres in its own frame, as its evidence
-/// measured it, and whether its inside is known.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Envelope {
@@ -701,12 +515,10 @@ pub struct Envelope {
     pub min: [Exact; 3],
     pub max: [Exact; 3],
     pub interior: Interior,
-    /// The measurement or drawing that gives it.
     pub evidence: Evidence,
 }
 
 impl Envelope {
-    /// The envelope as a builder reads it.
     pub fn describe(&self) -> String {
         format!(
             "envelope {} to {} m ({}, revision {}) · interior {}",
@@ -719,53 +531,39 @@ impl Envelope {
     }
 }
 
-/// `(x, y, z)`, as typed.
 fn point(v: &[Exact; 3]) -> String {
     format!("({}, {}, {})", v[0].0, v[1].0, v[2].0)
 }
 
-/// The mating frame: where the connector's mating face stands in the occurrence's own frame, as
-/// typed. `turn` is turned about x, then y, then z.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
-    /// Metres.
     pub origin: [Exact; 3],
-    /// Degrees.
     pub turn: [Exact; 3],
 }
 
-/// A connector of a design.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Connector {
-    /// The design revision that carries it.
     #[serde(with = "revision_text")]
     pub design: RevisionId,
-    /// Its designator on the design: "J1", "P1".
     pub name: String,
     pub gender: Gender,
-    /// Whether a key admits it one way round only.
     pub keyed: bool,
     pub frame: Frame,
-    /// Numbered 1 to n, in order.
     pub contacts: Vec<Contact>,
-    /// Its fastening points, occupied and removal volumes, loads and permitted motion.
     #[serde(default, skip_serializing_if = "Mechanics::is_empty")]
     pub mechanics: Mechanics,
-    /// Its conditions and the capabilities it offers or requires.
     #[serde(default, skip_serializing_if = "Terms::is_empty")]
     pub terms: Terms,
 }
 
 impl Connector {
-    /// Contact `number`, if it has one.
     pub fn contact(&self, number: u32) -> Option<&Contact> {
         let index = usize::try_from(number).ok()?.checked_sub(1)?;
         self.contacts.get(index).filter(|c| c.number == number)
     }
 
-    /// The connector as a builder reads it.
     pub fn describe(&self) -> String {
         let [x, y, z] = self.frame.origin.map(|e| e.0);
         let [a, b, c] = self.frame.turn.map(|e| e.0);
@@ -814,7 +612,6 @@ impl Connector {
     }
 }
 
-/// Which host connector an occurrence's connector is plugged into, in this configuration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mating {
@@ -826,18 +623,15 @@ pub struct Mating {
     pub host_connector: String,
 }
 
-/// Whether a condition holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Verdict {
     Met,
     Violated,
-    /// What would decide it is not stated: unknown, never assumed.
     Unverified,
 }
 
 impl Verdict {
-    /// Its name, in lower case.
     pub fn word(self) -> &'static str {
         match self {
             Verdict::Met => "met",
@@ -847,8 +641,6 @@ impl Verdict {
     }
 }
 
-/// One endpoint of a condition: a connector of an occurrence and, when the condition is about
-/// one, the contact, with the port and role it had when the trial ran.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct End {
@@ -875,7 +667,6 @@ impl End {
         }
     }
 
-    /// The endpoint in words, naming its occurrence with `name`.
     pub fn describe(&self, name: &dyn Fn(SlotId) -> String) -> String {
         let mut out = format!("{} {}", name(self.occurrence), self.connector);
         if let Some(number) = self.contact {
@@ -888,25 +679,19 @@ impl End {
     }
 }
 
-/// One condition of a trial, with both of its endpoints.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
-    /// What is compared: "gender", "contact 2", "missing return", "current on contact 1".
     pub what: String,
     pub verdict: Verdict,
     pub host: End,
     pub candidate: End,
-    /// Why, in a builder's words, with every number and its evidence.
     pub detail: String,
-    /// Whether it is about a physical connection or a message. Absent only in a condition kept
-    /// before the two were told apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<Layer>,
 }
 
 impl Condition {
-    /// The condition in words, naming occurrences with `name`.
     pub fn describe(&self, name: &dyn Fn(SlotId) -> String) -> String {
         let layer = self
             .layer
@@ -922,48 +707,35 @@ impl Condition {
     }
 }
 
-/// A replacement trial kept in the project without fitting it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Proposal {
-    /// The occurrence the candidate would replace.
     #[serde(with = "slot_text")]
     pub replaces: SlotId,
-    /// A placement of the candidate design.
     #[serde(with = "slot_text")]
     pub candidate: SlotId,
     #[serde(with = "revision_text")]
     pub candidate_design: RevisionId,
-    /// The conditions as the trial answered them.
     pub conditions: Vec<Condition>,
-    /// The adapter placement the candidate was tried through, if any.
     #[serde(default, skip_serializing_if = "Option::is_none", with = "slot_option")]
     pub through: Option<SlotId>,
-    /// The functions the replacement would take away or leave unestablished.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lost: Vec<Lost>,
 }
 
-/// A function a replacement takes away (violated) or leaves unestablished (unverified): a
-/// contact that carries messages of an occurrence's connector, or the whole connector when what
-/// failed powers, holds or returns all of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lost {
     #[serde(with = "slot_text")]
     pub occurrence: SlotId,
     pub connector: String,
-    /// The contact's port; absent when every function through the connector is lost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<String>,
-    /// Violated when it is lost, unverified when it cannot be established.
     pub verdict: Verdict,
-    /// The conditions it depends on that are not met.
     pub because: Vec<String>,
 }
 
 impl Lost {
-    /// The function in words, naming its occurrence with `name`.
     pub fn describe(&self, name: &dyn Fn(SlotId) -> String) -> String {
         format!(
             "{} {} {} ({}: {})",
@@ -982,8 +754,6 @@ impl Lost {
     }
 }
 
-/// One contact mapped explicitly in a replacement: a port of the replaced design, onto a port of
-/// the candidate (`to`) or onto none, released.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mapped {
@@ -992,63 +762,39 @@ pub struct Mapped {
     pub to: Option<String>,
 }
 
-/// A replacement adopted as a design change: what it changed and what it replaced, so the
-/// previous configuration stays available ([`Change::Restore`]). Nothing physical moved: the
-/// units installed at either placement are the scene's, and stay where they are.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Replacement {
-    /// The placement replaced: it stays in the design, plugged into nothing.
     #[serde(with = "slot_text")]
     pub replaced: SlotId,
-    /// The placement fitted in its place.
     #[serde(with = "slot_text")]
     pub candidate: SlotId,
-    /// The adapter placement the candidate was fitted through, if any.
     #[serde(default, skip_serializing_if = "Option::is_none", with = "slot_option")]
     pub through: Option<SlotId>,
-    /// Every mating that named the replaced placement, as it stood.
     pub previous: Vec<Mating>,
-    /// Every mating the replacement made.
     pub made: Vec<Mating>,
-    /// The placement key that moved from the replaced placement to the candidate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    /// Whether the replaced placement's mount moved to the candidate.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mount: bool,
-    /// The contacts the builder mapped explicitly.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mapping: Vec<Mapped>,
-    /// The binding records renamed under the key, each from its old port to its new one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renamed: Vec<Mapped>,
-    /// The binding records whose sheet and layout identities were released, as they stood.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub released: Vec<crate::bindings::Binding>,
 }
 
-/// A replacement trial: what fitting `candidate`'s design in place of `replaces` would meet,
-/// violate and leave unverified, and the functions it would take away. Nothing is fitted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trial {
     pub replaces: SlotId,
     pub candidate: SlotId,
     pub candidate_design: RevisionId,
-    /// The adapter placement the candidate is tried through, if any.
     pub through: Option<SlotId>,
     pub conditions: Vec<Condition>,
-    /// The candidate's functions and its dependants' that the replacement takes away or leaves
-    /// unestablished, in the order the conditions found them.
     pub lost: Vec<Lost>,
 }
 
-/// An adapter: a part of its own, placed between a host connector and a candidate. It plugs into
-/// the host with `host_side` and takes the candidate on `candidate_side`, carrying each contact
-/// through to the candidate's contact of the same port. Its space is its design's envelope; it
-/// has its own mass, its own losses (`drop` in volts on every supply it carries, `current` it
-/// draws itself on every supply, `power` it dissipates), its own `delay` added to every timing it
-/// carries, and the ways it can fail.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Adapter {
@@ -1056,24 +802,18 @@ pub struct Adapter {
     pub design: RevisionId,
     pub host_side: String,
     pub candidate_side: String,
-    /// Quantity `mass`.
     pub mass: Limit,
-    /// Quantities `drop`, `current` and `power`, each at most once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub losses: Vec<Limit>,
-    /// Quantity `delay`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay: Option<Limit>,
-    /// "contact wear", "open circuit when bent".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failure_modes: Vec<String>,
 }
 
-/// The quantities an adapter's losses may state.
 pub const ADAPTER_LOSSES: [&str; 3] = ["drop", "current", "power"];
 
 impl Adapter {
-    /// The adapter as a builder reads it.
     pub fn describe(&self) -> String {
         let losses: Vec<String> = self.losses.iter().map(ToString::to_string).collect();
         format!(
@@ -1097,14 +837,12 @@ impl Adapter {
         )
     }
 
-    /// Its loss of `quantity`, if it states one.
     pub fn loss(&self, quantity: &str) -> Option<&Limit> {
         self.losses.iter().find(|l| l.quantity == quantity)
     }
 }
 
 impl Trial {
-    /// How many conditions are met, violated and unverified.
     pub fn counts(&self) -> (usize, usize, usize) {
         let count = |v: Verdict| self.conditions.iter().filter(|c| c.verdict == v).count();
         (
@@ -1114,14 +852,12 @@ impl Trial {
         )
     }
 
-    /// The conditions that failed, in the order they were checked.
     pub fn violated(&self) -> impl Iterator<Item = &Condition> {
         self.conditions
             .iter()
             .filter(|c| c.verdict == Verdict::Violated)
     }
 
-    /// The trial as a proposal to keep.
     pub fn proposal(&self) -> Proposal {
         Proposal {
             replaces: self.replaces,
@@ -1134,26 +870,17 @@ impl Trial {
     }
 }
 
-/// Everything `assembly/connectors.json` holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Connectors {
-    /// By design, then name.
     pub connectors: Vec<Connector>,
-    /// By occurrence, then connector.
     pub matings: Vec<Mating>,
-    /// By replaced occurrence, then candidate.
     pub proposals: Vec<Proposal>,
-    /// By design, one each.
     pub envelopes: Vec<Envelope>,
-    /// By design, port and quantity.
     pub budgets: Vec<Budget>,
-    /// By design, one each.
     pub adapters: Vec<Adapter>,
-    /// By replaced placement, then candidate; one per candidate.
     pub replacements: Vec<Replacement>,
 }
 
-/// The file as stored.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -1171,48 +898,28 @@ struct File {
     replacements: Vec<Replacement>,
 }
 
-/// A change to the connectors, published as one guarded edit
-/// ([`crate::session::Edit::Connector`]).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    /// Define or redefine a connector of a design: its frame, contacts, roles, limits and evidence
-    /// together.
     Define(Connector),
-    /// Remove a design's connector, and every mating that plugs into or from it.
     Remove { design: RevisionId, name: String },
-    /// Plug an occurrence's connector into a host connector, replacing what it was plugged into.
     Mate(Mating),
-    /// Unplug an occurrence's connector.
     Unmate { occurrence: SlotId, connector: String },
-    /// Keep a trial without fitting it, replacing an earlier one for the same pair.
     Propose(Proposal),
-    /// Describe a design's envelope, replacing the one it had.
     Envelope(Envelope),
-    /// Remove a design's envelope.
     ClearEnvelope { design: RevisionId },
-    /// Share a budget among a host design's occupants, replacing the one of the same port and
-    /// quantity.
     Budget(Budget),
-    /// Remove a host design's budget of `quantity` on `port`.
     RemoveBudget {
         design: RevisionId,
         port: String,
         quantity: String,
     },
-    /// Make a design an adapter, replacing what it stated before.
     Adapter(Adapter),
-    /// Make a design no longer an adapter.
     RemoveAdapter { design: RevisionId },
-    /// Adopt a replacement: unplug every mating in `previous`, which must be every mating naming
-    /// the replaced placement as it stands, make every mating in `made`, and keep the record.
     Replace(Replacement),
-    /// Put back the configuration a replacement replaced: unplug every mating it made, which must
-    /// all still stand, plug its `previous` matings back in and forget the record.
     Restore { replaced: SlotId, candidate: SlotId },
 }
 
 impl Connectors {
-    /// What `bytes` holds; an absent file is an empty set.
     pub fn read_or_empty(bytes: Option<&[u8]>) -> Result<Connectors, Error> {
         match bytes {
             Some(bytes) => Connectors::read(bytes),
@@ -1220,7 +927,6 @@ impl Connectors {
         }
     }
 
-    /// Reads and validates a connectors file.
     pub fn read(bytes: &[u8]) -> Result<Connectors, Error> {
         let value: serde_json::Value = serde_json::from_slice(bytes)
             .map_err(|why| bad(format!("is not JSON: {why}")))?;
@@ -1248,7 +954,6 @@ impl Connectors {
         Ok(set)
     }
 
-    /// The file's bytes: pretty JSON and a final newline.
     pub fn write(&self) -> Result<Vec<u8>, Error> {
         self.validate()?;
         let file = File {
@@ -1266,7 +971,6 @@ impl Connectors {
         Ok(bytes)
     }
 
-    /// The connectors of design `design`, by name.
     pub fn of(&self, design: RevisionId) -> Vec<&Connector> {
         self.connectors
             .iter()
@@ -1274,34 +978,28 @@ impl Connectors {
             .collect()
     }
 
-    /// Design `design`'s connector `name`.
     pub fn connector(&self, design: RevisionId, name: &str) -> Option<&Connector> {
         self.connectors
             .iter()
             .find(|c| c.design == design && c.name == name)
     }
 
-    /// The budgets design `design` shares among its occupants.
     pub fn budgets_of(&self, design: RevisionId) -> Vec<&Budget> {
         self.budgets.iter().filter(|b| b.design == design).collect()
     }
 
-    /// Design `design`'s envelope, if it has one.
     pub fn envelope(&self, design: RevisionId) -> Option<&Envelope> {
         self.envelopes.iter().find(|e| e.design == design)
     }
 
-    /// What design `design` states as an adapter, if it is one.
     pub fn adapter_of(&self, design: RevisionId) -> Option<&Adapter> {
         self.adapters.iter().find(|a| a.design == design)
     }
 
-    /// The replacement that fitted placement `candidate`, if one did and is kept.
     pub fn replacement_of(&self, candidate: SlotId) -> Option<&Replacement> {
         self.replacements.iter().find(|r| r.candidate == candidate)
     }
 
-    /// The matings of `occurrence`'s connectors.
     pub fn matings_of(&self, occurrence: SlotId) -> Vec<&Mating> {
         self.matings
             .iter()
@@ -1309,8 +1007,6 @@ impl Connectors {
             .collect()
     }
 
-    /// Checks the whole set: well formed, contacts numbered 1 to n, one connector per design and
-    /// name, one mating per occurrence connector, one proposal per pair, one envelope per design.
     pub fn validate(&self) -> Result<(), Error> {
         for (i, adapter) in self.adapters.iter().enumerate() {
             let of = |why: String| bad(format!("the adapter of design {}: {why}", adapter.design));
@@ -1454,8 +1150,6 @@ impl Connectors {
         Ok(())
     }
 
-    /// Applies `change` against the design `doc`, which must hold every design and placement it
-    /// names. The set is unchanged when the change is refused.
     pub fn apply(&mut self, change: &Change, doc: &Document) -> Result<(), Error> {
         let mut next = self.clone();
         match change {
@@ -1678,7 +1372,6 @@ impl Connectors {
         Ok(())
     }
 
-    /// Why `mating` cannot stand in `doc`, if it cannot.
     fn mating_problem(&self, mating: &Mating, doc: &Document) -> Option<String> {
         let design = |slot: SlotId| doc.placements.get(&slot).map(|p| p.definition);
         let Some(own) = design(mating.occurrence) else {
@@ -1713,7 +1406,6 @@ impl Connectors {
         None
     }
 
-    /// [`Change::Replace`] on this set, which is a copy the caller drops on a refusal.
     fn replace(&mut self, r: &Replacement, doc: &Document) -> Result<(), Error> {
         for slot in [r.replaced, r.candidate].into_iter().chain(r.through) {
             if !doc.placements.contains_key(&slot) {
@@ -1787,7 +1479,6 @@ impl Connectors {
         Ok(())
     }
 
-    /// [`Change::Restore`] on this set, which is a copy the caller drops on a refusal.
     fn restore(
         &mut self,
         replaced: SlotId,
@@ -1835,7 +1526,6 @@ impl Connectors {
     }
 }
 
-/// Whether placement `slot` is a controller: its design carries a programmable contact.
 pub fn is_controller(doc: &Document, set: &Connectors, slot: SlotId) -> bool {
     doc.placements.get(&slot).is_some_and(|placement| {
         set.of(placement.definition)
@@ -1844,7 +1534,6 @@ pub fn is_controller(doc: &Document, set: &Connectors, slot: SlotId) -> bool {
     })
 }
 
-/// Every controller placement of `doc`, by slot.
 pub fn controllers(doc: &Document, set: &Connectors) -> Vec<SlotId> {
     doc.placements
         .keys()
@@ -1853,8 +1542,6 @@ pub fn controllers(doc: &Document, set: &Connectors) -> Vec<SlotId> {
         .collect()
 }
 
-/// The connector of `offered` that takes the place of one named `name`: the one of that name, or
-/// the only one.
 pub(crate) fn chosen<'a>(offered: &[&'a Connector], name: &str) -> Option<&'a Connector> {
     offered
         .iter()
@@ -1863,12 +1550,6 @@ pub(crate) fn chosen<'a>(offered: &[&'a Connector], name: &str) -> Option<&'a Co
         .copied()
 }
 
-/// Tries fitting placement `candidate`'s design in place of `replaces`: every host connector
-/// `replaces` is plugged into is compared with the candidate's connector of the same name (or
-/// its only connector), and every budget those hosts share is added up again with the
-/// candidate's draws in place of the replaced occupant's. Every occupant plugged into `replaces`
-/// is compared with the candidate's connector of the same name, as its new host. The functions
-/// the unmet conditions take away are listed ([`Lost`]). Nothing is fitted and nothing changes.
 pub fn trial(
     doc: &Document,
     set: &Connectors,
@@ -1878,11 +1559,6 @@ pub fn trial(
     trial_with(doc, set, replaces, candidate, None)
 }
 
-/// [`trial`], with the candidate plugged into each host through placement `adapter`, an
-/// occurrence of an adapter design ([`Adapter`]): the host meets the adapter's host side carrying
-/// the candidate's contacts with the adapter's drop, own current and delay applied; the adapter's
-/// candidate side meets the candidate's connector as a physical mating; the adapter's draw adds
-/// to every shared budget; and its failure modes stay unverified.
 pub fn trial_through(
     doc: &Document,
     set: &Connectors,
@@ -2108,12 +1784,10 @@ fn trial_with(
     })
 }
 
-/// The entries of a typed list: separated by `;`, blank ones skipped.
 fn entries(text: &str) -> impl Iterator<Item = &str> {
     text.split(';').map(str::trim).filter(|e| !e.is_empty())
 }
 
-/// Three exact numbers, as typed.
 fn triple(tokens: &[&str]) -> Option<[Exact; 3]> {
     let [x, y, z] = tokens else {
         return None;
@@ -2125,8 +1799,6 @@ fn triple(tokens: &[&str]) -> Option<[Exact; 3]> {
     ])
 }
 
-/// One typed limit, `<quantity>=<value> <unit> range=<min>..<max>`, starting at `stated` and
-/// taking its unit and range from `tokens`; stated by `evidence`.
 fn parse_limit<'a, I: Iterator<Item = &'a str>>(
     stated: &str,
     tokens: &mut std::iter::Peekable<I>,
@@ -2167,11 +1839,6 @@ fn parse_limit<'a, I: Iterator<Item = &'a str>>(
     })
 }
 
-/// Reads the contacts a builder types: entries separated by `;`, each
-/// `<number> <port> <role> [order=<n>] [<quantity>=<value> <unit> range=<min>..<max>]…`, every
-/// limit stated by `evidence`. `order` is when the contact makes on mating, from 1.
-///
-/// `1 V5 supply order=2 current=2.00 A range=0..2.00; 2 GND return order=1; 3 SENSE signal-out order=3`
 pub fn parse_contacts(text: &str, evidence: &Evidence) -> Result<Vec<Contact>, Error> {
     let mut contacts = Vec::new();
     for entry in entries(text) {
@@ -2232,10 +1899,6 @@ pub fn parse_contacts(text: &str, evidence: &Evidence) -> Result<Vec<Contact>, E
     Ok(contacts)
 }
 
-/// Reads typed conditions of a whole connector: limits separated by spaces, each
-/// `<quantity>=<value> <unit> range=<min>..<max>`, stated by `evidence`.
-///
-/// `temperature=40 °C range=0..40`
 pub fn parse_limits(text: &str, evidence: &Evidence) -> Result<Vec<Limit>, Error> {
     let mut tokens = text.split_whitespace().peekable();
     let mut limits = Vec::new();
@@ -2248,9 +1911,6 @@ pub fn parse_limits(text: &str, evidence: &Evidence) -> Result<Vec<Limit>, Error
     Ok(limits)
 }
 
-/// Reads typed capabilities: names separated by `,`.
-///
-/// `i2c-controller, pwm`
 pub fn parse_capabilities(text: &str) -> Vec<String> {
     text.split(',')
         .map(str::trim)
@@ -2259,10 +1919,6 @@ pub fn parse_capabilities(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Reads typed fastening points: entries separated by `;`, each
-/// `<name> at <x> <y> <z> along <dx> <dy> <dz>`, metres in the mating frame.
-///
-/// `M2 screw at 0.004 0 0 along 0 0 1; latch at -0.004 0 0 along 0 0 -1`
 pub fn parse_fastenings(text: &str) -> Result<Vec<Fastening>, Error> {
     entries(text)
         .map(|entry| {
@@ -2285,10 +1941,6 @@ pub fn parse_fastenings(text: &str) -> Result<Vec<Fastening>, Error> {
         .collect()
 }
 
-/// Reads typed boxes: entries separated by `;`, each `<x> <y> <z> to <x> <y> <z>`, the lowest
-/// corner then the highest, metres.
-///
-/// `-0.005 -0.002 0 to 0.005 0.002 0.008`
 pub fn parse_blocks(text: &str) -> Result<Vec<Block>, Error> {
     entries(text)
         .map(|entry| {
@@ -2310,11 +1962,6 @@ pub fn parse_blocks(text: &str) -> Result<Vec<Block>, Error> {
         .collect()
 }
 
-/// Reads typed loads: entries separated by `;`, each
-/// `<dx> <dy> <dz> <quantity>=<value> <unit> range=<min>..<max>`, a direction in the mating frame
-/// and the limit along it, stated by `evidence`.
-///
-/// `0 0 -1 force=20 N range=0..20; 1 0 0 force=5 N range=0..5`
 pub fn parse_loads(text: &str, evidence: &Evidence) -> Result<Vec<Load>, Error> {
     entries(text)
         .map(|entry| {
@@ -2338,11 +1985,6 @@ pub fn parse_loads(text: &str, evidence: &Evidence) -> Result<Vec<Load>, Error> 
         .collect()
 }
 
-/// Reads typed permitted motion: entries separated by `;`, each
-/// `<slide|turn> <dx> <dy> <dz> <min>..<max>`, metres for a slide and degrees for a turn, from the
-/// mated position.
-///
-/// `slide 0 0 1 0..0.006; turn 0 0 1 -5..5`
 pub fn parse_motion(text: &str) -> Result<Vec<Motion>, Error> {
     entries(text)
         .map(|entry| {
@@ -2365,7 +2007,6 @@ pub fn parse_motion(text: &str) -> Result<Vec<Motion>, Error> {
         .collect()
 }
 
-/// The first limit of `connector` that states no range, in words.
 fn unranged(connector: &Connector) -> Option<String> {
     for contact in &connector.contacts {
         if let Some(limit) = contact.limits.iter().find(|l| l.range.is_none()) {
@@ -2383,8 +2024,6 @@ fn unranged(connector: &Connector) -> Option<String> {
         .map(|l| format!("the {} load along {}", l.limit.quantity, point(&l.along)))
 }
 
-/// What is wrong with `budget`, if anything.
-/// What is wrong with an adapter as stated, if anything.
 fn adapter_problem(adapter: &Adapter) -> Option<String> {
     if !valid_text(&adapter.host_side) || !valid_text(&adapter.candidate_side) {
         return Some("it names the connector it plugs into the host with and the one it takes the \
@@ -2458,7 +2097,6 @@ fn budget_problem(budget: &Budget) -> Option<String> {
     None
 }
 
-/// What is wrong with a connector's terms, if anything.
 fn terms_problem(terms: &Terms) -> Option<String> {
     if terms.limits.len() > MAX_LIMITS {
         return Some("a connector states at most eight conditions of its own".to_owned());
@@ -2490,12 +2128,10 @@ fn terms_problem(terms: &Terms) -> Option<String> {
     None
 }
 
-/// Whether a direction has a length.
 fn nonzero(v: &[Exact; 3]) -> bool {
     v.iter().any(|e| e.0.mantissa != 0)
 }
 
-/// What is wrong with `limit`, if anything.
 fn limit_problem(limit: &Limit) -> Option<String> {
     if !valid_text(&limit.quantity)
         || !valid_text(&limit.unit)
@@ -2530,7 +2166,6 @@ fn limit_problem(limit: &Limit) -> Option<String> {
     None
 }
 
-/// What is wrong with a connector's mechanical boundary, if anything.
 fn mechanics_problem(m: &Mechanics) -> Option<String> {
     for (what, len) in [
         ("fastening points", m.fastenings.len()),
@@ -2625,7 +2260,6 @@ fn mechanics_problem(m: &Mechanics) -> Option<String> {
     None
 }
 
-/// What is wrong with `envelope`, if anything.
 fn envelope_problem(envelope: &Envelope) -> Option<String> {
     let block = Block {
         min: envelope.min,
@@ -2742,7 +2376,6 @@ fn bad(why: String) -> Error {
     }
 }
 
-/// A file-level problem met while applying a change: refused, not unsupported.
 fn refusal(error: Error) -> Error {
     match error {
         Error::Unsupported { reason, .. } => Error::Refused(reason),

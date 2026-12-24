@@ -1,13 +1,5 @@
-//! Which CRTC and planes drive which connector.
-//!
-//! Rules: built-in panels first, then the other connectors by id; a connector keeps the CRTC that
-//! drives it already when that CRTC is free (no needless reroute on start or resume); otherwise
-//! the lowest free CRTC its encoders can use. Each CRTC gets the primary plane that can drive it
-//! (preferring the one attached to it now) and, when there is one, a cursor plane.
-
 use super::model::{KmsSnapshot, PlaneKind, is_internal_kind};
 
-/// The objects of one output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Assignment {
     pub connector: u32,
@@ -17,7 +9,6 @@ pub struct Assignment {
     pub cursor: Option<u32>,
 }
 
-/// The connected connectors in the order they are enabled: built-in panels first, then by id.
 pub fn connector_order(snap: &KmsSnapshot) -> Vec<u32> {
     let mut ids: Vec<(bool, u32)> = snap
         .connectors
@@ -29,10 +20,6 @@ pub fn connector_order(snap: &KmsSnapshot) -> Vec<u32> {
     ids.into_iter().map(|(_, id)| id).collect()
 }
 
-/// Assigns objects to `connectors`, in order. `keep` are assignments of outputs that stay as they
-/// are (live outputs during a hot-plug): their CRTCs and planes are not given to anyone else, and
-/// a connector that appears in `keep` gets its old assignment back. A connector that cannot get a
-/// CRTC and a primary plane gets `None`.
 pub fn assign(
     snap: &KmsSnapshot,
     connectors: &[u32],
@@ -165,7 +152,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// Three CRTCs; an HDMI connector (id 10) and an eDP (id 20) and a DP that is unplugged.
     pub(crate) fn three_pipes() -> KmsSnapshot {
         KmsSnapshot {
             driver: "test".into(),

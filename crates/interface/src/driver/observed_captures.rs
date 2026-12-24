@@ -1,24 +1,14 @@
-//! The Laboratory's observed captures (Workspace stage 098): the registered views stage 098's
-//! "Refresh an observed layer" castle reads on its schedule, written into a folder the person
-//! names as two cameras would deliver them. Each press writes `manifest.json` again with the
-//! current time and the views' images (16 × 16 px of one grey): the front camera at 60 and the
-//! side camera at 120, then the front changed to 200, then the side changed to 30, then the side
-//! camera lost. A further button replays a day of minute updates through the layer's history.
-
 use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The field naming the folder the captures are written into.
 pub const FOLDER: &str = "Capture folder";
-/// The buttons, in the order a run presses them.
 pub const WRITE: &str = "Write observed captures";
 pub const CHANGE_FRONT: &str = "Change the front view";
 pub const CHANGE_SIDE: &str = "Change the side view";
 pub const LOSE_SIDE: &str = "Lose the side view";
 pub const DAY: &str = "Compact a day of minute updates";
 
-/// The grey levels of the front and side views for each button (`None`: the camera is lost).
 pub fn levels(button: &str) -> (u8, Option<u8>) {
     match button {
         CHANGE_FRONT => (200, Some(120)),
@@ -45,7 +35,6 @@ fn png(level: u8) -> Result<Vec<u8>, String> {
     Ok(out.into_inner())
 }
 
-/// Writes the views for `button` into `folder`: the status line.
 pub fn write(folder: &str, button: &str) -> String {
     match write_views(Path::new(folder), button) {
         Ok(text) => text,

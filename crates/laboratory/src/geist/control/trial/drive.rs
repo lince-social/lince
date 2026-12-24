@@ -1,5 +1,3 @@
-//! Run a service-backed controller or a user-entered force through the same
-//! solver, membership, authority limits and diagnostics used for learning.
 use super::{
     Command, Comparison, Controller, Decision, Feature, Mode, Problem, Simulation, World,
     run_episode,
@@ -112,8 +110,6 @@ impl Driver for Constant<'_> {
     }
 }
 
-/// Reassert the continuous drive at each decision, and apply any impulses
-/// once only at the start. Units and ports are those of the motion snapshot.
 pub fn constant(
     p: &Problem,
     commands: &[Command],

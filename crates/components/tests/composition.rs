@@ -1,7 +1,3 @@
-//! User-authored compositions through the stage double (`05e` §9–§10, E7): a document checked on
-//! a worker and built as real rows; a composition that listens to the calendar's "Date selected"
-//! and drives another; a button whose action goes to the backend; hostile documents rejected.
-
 use lince_boards::calendar::CalendarDef;
 use lince_boards::date::days_from_civil;
 use lince_boards::{Boards, Kind as Board};
@@ -39,7 +35,6 @@ fn setup() -> (StageDouble, Components, Boards) {
     (d, components, boards)
 }
 
-/// "Habit tracker": hears the calendar's date, shows it, and tells the counter.
 const TRACKER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Habit tracker","parts":[
   {"id":"title","size":[260,24],"component":{"kind":"text","text":"Pick a day"},
    "settings":{"text":"=day == \"\" ? \"Pick a day\" : \"Habits on \" + day"},
@@ -49,7 +44,6 @@ const TRACKER: &str = r#"{"format":"lince.custom_component","composition":{"name
    ]}
 ]}}"#;
 
-/// "Day counter": driven by the tracker; its button is an ordinary Action on the counter's Record.
 const COUNTER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[
   {"id":"count","size":[200,24],"component":{"kind":"text","text":""},
    "settings":{"text":"=\"Days chosen: \" + num(days)","record":7},
@@ -161,8 +155,6 @@ fn a_hostile_composition_shows_why_it_is_rejected_and_builds_nothing() {
     assert!(text_of(&d, 3).join(" ").contains("256 KiB"));
 }
 
-/// A part of a kind another crate's component provides is built by the component the Program registered: a
-/// calendar part inside a composition, heard by the composition's own text part.
 #[test]
 fn a_calendar_part_is_built_by_the_component_the_program_registered() {
     let (mut d, components, boards) = setup();
@@ -197,9 +189,6 @@ fn a_calendar_part_is_built_by_the_component_the_program_registered() {
     );
 }
 
-/// A Record part resolves its reference (a Record UID) through a query of its own and shows the
-/// Record card; until the backend answers it shows the reference. A binding's ordinary Action
-/// that names no Record takes the part's Record as its argument (CC16).
 #[test]
 fn a_record_part_resolves_its_reference_and_shows_the_record_card() {
     let (mut d, components, _boards) = setup();
@@ -265,8 +254,6 @@ fn a_record_part_resolves_its_reference_and_shows_the_record_card() {
     );
 }
 
-/// A placed composition lives in an Area of its own over its whole box: nothing crosses its
-/// boundary, it attracts nothing and has no rules (CC11); a resize declares it again.
 #[test]
 fn a_composition_lives_in_an_isolating_area_of_its_own() {
     let (mut d, components, _boards) = setup();
@@ -290,10 +277,6 @@ fn a_composition_lives_in_an_isolating_area_of_its_own() {
     );
 }
 
-/// One document shown by many items is checked once on a worker and compiled into one template
-/// (CC14, C-116): every item is an instance of it. A composition's values belong to its item and
-/// outlive its rows: released and built again, the count stays. A text that reads `event` shows
-/// the payload of the last event it acted on.
 #[test]
 fn items_of_one_document_share_its_check_and_template_and_keep_their_values() {
     let (mut d, components, _boards) = setup();

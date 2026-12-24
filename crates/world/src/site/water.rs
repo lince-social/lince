@@ -1,20 +1,15 @@
 use super::HeightGrid;
 use std::{cmp::Ordering, collections::BinaryHeap};
 
-/// A geometric estimate under uniform rain and no infiltration.
 pub struct Water {
-    /// Downstream cell index. Boundary cells without a downhill neighbour drain off-plot.
     pub downstream: Vec<Option<usize>>,
-    /// Contributing area in grid cells, including the cell itself.
     pub accumulation: Vec<usize>,
-    /// Water depth at the lowest spill elevation, metres.
     pub fill_depth_m: Vec<f64>,
 }
 
 impl Water {
     pub const ASSUMPTIONS: &'static str = "Geometric estimate, uniform rain and no infiltration";
 
-    /// Channel cells for a caller-selected minimum contributing area.
     pub fn channels(&self, minimum_cells: usize) -> impl Iterator<Item = usize> + '_ {
         self.accumulation
             .iter()

@@ -71,13 +71,11 @@ fn unsupported_or_ambiguous_input_never_becomes_a_partial_circuit() {
     assert_eq!(elements[1].model, Model::Resistor { ohms: 1e6 });
 }
 
-/// The Record's `divider.sub`, verbatim (13 Circuits, "A model for the current Lince solver").
 const DIVIDER_SUB: &str = ".SUBCKT DIVIDER VIN SENSE RET\n\
                            R1 VIN SENSE 1k\n\
                            R2 SENSE RET 1k\n\
                            .ENDS DIVIDER\n";
 
-/// The Record's complete `divider.cir`, with its source and its control section.
 const DIVIDER_CIR: &str = "Divider operating point\n\
                            Vtest VIN 0 DC 5\n\
                            R1 VIN SENSE 1k\n\

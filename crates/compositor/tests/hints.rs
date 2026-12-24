@@ -1,6 +1,3 @@
-//! Presentation hints that reach the Stage with each commit: tearing control (a fullscreen game
-//! accepts tearing) and content type (video, game), both double-buffered with the commit.
-
 mod common;
 
 use common::*;

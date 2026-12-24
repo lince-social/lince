@@ -1,18 +1,3 @@
-//! Splat clouds (`02e` §11.2, C9.4–C9.5): import into an octree of chunks with coarser merged
-//! levels, written once in a memory-mappable file; per view a cut by projected size for a budget,
-//! a radix sort by view depth on a worker, and the predicted fragment count that lets the governor
-//! know the `over` pass's cost before it is recorded.
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`format`] | the cloud file: header, chunk table, 16-byte splats in blocks, the height order |
-//! | [`build`] | Gaussians → octree → merged levels → quantised blocks → file bytes |
-//! | [`import`] | Gaussian PLY and the product's `.gcloud` |
-//! | [`cut`] | the cut for a budget, counts per tier, the sort trigger |
-//! | [`sort`] | radix sort of the cut by view depth: the order the GPU draws |
-//! | [`resident`] | which chunks are on the GPU, uploads under the budget, eviction |
-//! | [`flat`] | the flat view's cached image: cut, stored height order, tiles |
-
 pub mod build;
 pub mod cut;
 pub mod flat;
@@ -23,25 +8,18 @@ pub mod sort;
 
 use crate::math::{Quat, Vec3};
 
-/// What the worker hands back for one spatial view (C9.1 `SplatFrame`): the cut, its order far to
-/// near as GPU keys, the counts every tier's prediction needs, and the chunks to upload next.
 #[derive(Clone, Debug)]
 pub struct SplatFrame {
     pub cut: Vec<u32>,
     pub order: Vec<u32>,
     pub n: u32,
-    /// Of this frame's cut, at tier 0's device resolution (multiply by `(s · over_scale)²`).
     pub pred_fragments: f32,
     pub per_tier: [cut::TierSplats; crate::cull::TIERS],
     pub missing: Vec<u32>,
-    /// The camera it was sorted for.
     pub camera: Option<crate::camera::Camera>,
-    /// The distance the next sort trigger compares moves with.
     pub depth_ref: f32,
 }
 
-/// The worker job of C9.2: the cut for the tier's budget, then the sort. `resident` and `slot_of`
-/// come from the splats' residency as it stood when the job started.
 pub fn splat_frame(
     cloud: &format::SplatCloud,
     pose: &crate::world::Pose,
@@ -75,13 +53,8 @@ pub fn splat_frame(
     }
 }
 
-/// Spherical-harmonic coefficients of degrees 1–3 per splat: view-dependent colour, as the
-/// product renders it (DECISIONS.md W-41).
 pub const SH_REST: usize = 45;
 
-/// Degrees 1–3 of a splat's colour, quantised: coefficient `j = (k − 1) · 3 + channel` for
-/// k = 1..15 is `q[j] / 127 · scale`. In the source file's own axes (Y up): evaluated with the
-/// view direction mapped back to them (W-42).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShCoeffs {
     pub degree: u8,
@@ -96,13 +69,11 @@ impl ShCoeffs {
         q: [0; SH_REST],
     };
 
-    /// Coefficients a degree uses, all channels: 9, 24 or 45.
     pub fn count(degree: u8) -> usize {
         let d = degree.min(3) as usize;
         3 * ((d + 1) * (d + 1) - 1)
     }
 
-    /// Quantises `v` (the first [`ShCoeffs::count`] values matter). All zero → no coefficients.
     pub fn from_f32(degree: u8, v: &[f32; SH_REST]) -> ShCoeffs {
         let n = ShCoeffs::count(degree);
         let max = v[..n].iter().fold(0.0f32, |m, x| m.max(x.abs()));
@@ -134,22 +105,16 @@ impl ShCoeffs {
     }
 }
 
-/// One Gaussian, in the cloud's own coordinates (z up: DECISIONS.md W-42).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gaussian {
     pub pos: Vec3,
     pub rot: Quat,
-    /// Standard deviations along the Gaussian's own axes, units.
     pub scale: Vec3,
-    /// Colour as trained (display-referred), 0–1: the degree-0 term.
     pub colour: [f32; 3],
     pub opacity: f32,
-    /// Degrees 1–3, if the source has them.
     pub sh: ShCoeffs,
 }
 
-/// The degree-1–3 basis of 3D Gaussian splatting at unit direction `d` (in the source's axes),
-/// in the order of [`ShCoeffs`] (per coefficient, before the channel).
 pub fn sh_basis(d: Vec3) -> [f32; 15] {
     let (x, y, z) = (d.x, d.y, d.z);
     let (xx, yy, zz, xy, yz, xz) = (x * x, y * y, z * z, x * y, y * z, x * z);
@@ -190,7 +155,6 @@ pub fn sh_basis(d: Vec3) -> [f32; 15] {
 }
 
 impl Gaussian {
-    /// The colour seen along unit direction `d` (camera → splat, in the cloud's z-up axes).
     pub fn colour_towards(&self, d: Vec3) -> [f32; 3] {
         let mut c = self.colour;
         if self.sh.degree > 0 {
@@ -207,7 +171,6 @@ impl Gaussian {
 }
 
 impl Gaussian {
-    /// Whether every number is usable.
     pub fn is_valid(&self) -> bool {
         self.pos.is_finite()
             && self.scale.is_finite()
@@ -219,17 +182,12 @@ impl Gaussian {
             && self.rot.length() > 0.0
     }
 
-    /// Mean projected area of the quad drawn for it, at unit distance, in units² (C9.3
-    /// `area_unit`): the oriented quad spans ±3σ along the projected ellipse's axes, so its area is
-    /// 36 σ₁σ₂, and the mean of σ₁σ₂ over view directions is about (ab + bc + ca) / 3.
     pub fn area_unit(&self) -> f32 {
         let (a, b, c) = (self.scale.x, self.scale.y, self.scale.z);
         12.0 * (a * b + b * c + c * a)
     }
 }
 
-/// The product's axes (Y up, as Bevy and glTF) to the world's (z up): `(x, y, z) ↦ (x, z, y)`.
-/// A reflection, so rotations change sense: `q ↦ (−q.x, −q.z, −q.y, q.w)`.
 pub fn y_up_to_z_up(g: Gaussian) -> Gaussian {
     Gaussian {
         pos: Vec3::new(g.pos.x, g.pos.z, g.pos.y),
@@ -244,7 +202,6 @@ pub fn y_up_to_z_up(g: Gaussian) -> Gaussian {
     }
 }
 
-/// The covariance `R S² Rᵀ` as `[xx, xy, xz, yy, yz, zz]`.
 pub fn covariance(rot: Quat, scale: Vec3) -> [f32; 6] {
     let [c0, c1, c2] = rot.normalize().to_basis();
     let (s0, s1, s2) = (scale.x * scale.x, scale.y * scale.y, scale.z * scale.z);

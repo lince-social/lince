@@ -1,5 +1,3 @@
-//! Local, operator-only call controls. These are intentionally absent from
-//! the remotely controllable media commands and declarative Start payload.
 use super::{Arc, LayoutStyle, NodeIdx, Panel, Rc, RtExt, Signal, World, look};
 use serde::{Deserialize, Serialize};
 
@@ -34,7 +32,6 @@ pub enum Recognizer {
     Small,
 }
 
-/// Remember models and phrases. Invitations and sharing grants expire on leave.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Profile {

@@ -36,7 +36,6 @@ impl Write for BoundedWriter {
     }
 }
 
-/// Writes extension JSON without authoring validation or sync logging.
 pub async fn set_extension_raw(
     pool: &SqlitePool,
     record_uid: &str,
@@ -56,7 +55,6 @@ pub async fn set_extension_raw(
     Ok(())
 }
 
-/// Authors a validated extension and commits its field-level sync changes.
 pub async fn set_extension(
     pool: &SqlitePool,
     record_uid: &str,
@@ -184,12 +182,6 @@ async fn log_extension_diff_on(
     Ok(())
 }
 
-/// Authors an extension in the caller's transaction and returns its stored
-/// version if fields remain.
-///
-/// # Errors
-/// Rejects invalid fields, inactive Records, changes that require a reviewed
-/// action, invalid stored values, and failed database or sync writes.
 pub async fn set_extension_on(
     tx: &mut Transaction<'_, Sqlite>,
     record_uid: &str,
@@ -200,7 +192,6 @@ pub async fn set_extension_on(
     write_extension_on(tx, record_uid, namespace, fds).await
 }
 
-/// Writes a reviewed audience plan in the caller's transaction.
 pub async fn set_audience_plan_on(
     tx: &mut Transaction<'_, Sqlite>,
     record: &str,
@@ -289,7 +280,6 @@ async fn write_extension_on(
     Ok(Some(next_version))
 }
 
-/// Deletes a removable extension and commits its field tombstones.
 pub async fn delete_extension(
     pool: &SqlitePool,
     record_uid: &str,
@@ -300,11 +290,6 @@ pub async fn delete_extension(
     tx.commit().await
 }
 
-/// Removes an eligible extension and logs field tombstones. Returns false if absent.
-///
-/// # Errors
-/// Rejects protected extensions, inactive Records, invalid stored values,
-/// and failed database or sync writes.
 pub async fn delete_extension_on(
     tx: &mut Transaction<'_, Sqlite>,
     record_uid: &str,

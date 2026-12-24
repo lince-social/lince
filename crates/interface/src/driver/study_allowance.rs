@@ -1,9 +1,3 @@
-//! The worker allowance bench: one worker of a kind of study held from the Laboratory, as a long
-//! run would hold it, until it is released. A study of that kind asked for while its allowance is
-//! full is refused with the reason; released, it is admitted again. The kinds: the science studies
-//! (164–167, 172–176: two runs at once), the specialist studies (168–171: one) and the scalar
-//! studies (178, 180–182: two).
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -14,9 +8,7 @@ use lince_content::world::World;
 use lince_controls::look;
 use lince_worker::Lease;
 
-/// What takes one worker of a kind.
 type Hold = fn() -> Result<Lease, String>;
-/// Each kind, the button that holds one of its workers, and what takes one.
 const KINDS: [(&str, &str, Hold); 3] = [
     (
         "science",

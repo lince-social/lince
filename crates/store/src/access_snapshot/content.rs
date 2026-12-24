@@ -66,12 +66,6 @@ async fn reference_exists_on(
         .is_some())
 }
 
-/// Reads complete content for the selected Records, including soft-deleted Records.
-/// Use the same transaction for metadata and content to keep their snapshots consistent.
-///
-/// # Errors
-/// Returns an error for a duplicate or missing target, excessive row or byte
-/// usage, invalid stored content or references, or a failed SQLite read.
 pub async fn content_on(
     connection: &mut SqliteConnection,
     target_uids: &[String],

@@ -1,8 +1,3 @@
-//! Version admission and the explicit passive SPICE exchange subset.
-//! Imported definitions contain a single .SUBCKT. R, C and L take SI values
-//! (optionally a SPICE scale suffix), with zero initial storage. Includes,
-//! expressions, nested definitions, global nodes and control cards are outside
-//! this dialect. The original text is retained for a separately run reference.
 use lince_network_solver::{Element, ElementId, Model, Node};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,8 +41,6 @@ struct Device {
 pub struct PassiveModel<'a> {
     name: String,
     ports: Vec<String>,
-    /// Every node by its index as first written: the ports in header order, then each internal
-    /// node in the order an element first names it.
     node_names: Vec<String>,
     node_count: usize,
     devices: Vec<Device>,
@@ -83,9 +76,6 @@ fn scaled_value(text: &str) -> Option<f64> {
 }
 
 impl<'a> PassiveModel<'a> {
-    /// The terminal order comes independently from the schematic-to-model map.
-    /// Port matching is case-insensitive as in SPICE. All nodes of an instance,
-    /// including its return, must be connected explicitly by the host.
     pub fn parse(
         profile: Profile,
         source: &'a str,
@@ -237,12 +227,9 @@ impl<'a> PassiveModel<'a> {
     pub fn internal_nodes(&self) -> usize {
         self.node_count - self.ports.len()
     }
-    /// The internal nodes by name, as first written, in index order.
     pub fn internal_node_names(&self) -> &[String] {
         &self.node_names[self.ports.len()..]
     }
-    /// Every element as read: its label, its two nodes by name (a port or an internal node, as
-    /// first written) and the model the reader took, in [`PassiveModel::device_names`] order.
     pub fn elements(&self) -> impl Iterator<Item = (&str, [&str; 2], Model)> {
         self.devices.iter().map(|device| {
             (
@@ -253,9 +240,6 @@ impl<'a> PassiveModel<'a> {
         })
     }
 
-    /// Lower one occurrence into solver elements. The caller allocates disjoint
-    /// internal-node and device ID ranges across occurrences. Shorted external
-    /// pins are allowed. Names from device_names() follow the same element order.
     pub fn instantiate(
         &self,
         external_nodes: &[Node],

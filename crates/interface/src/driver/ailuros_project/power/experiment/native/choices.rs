@@ -1,5 +1,3 @@
-//! The same named Assembly clock can be replayed with one different
-//! electrical owner. A new variant does not rewrite the detailed study.
 use super::{
     Castle, Config, Field, Inputs, Job, Key, Native, Session, Shared, Study, forms,
     models::{Model, Plan},

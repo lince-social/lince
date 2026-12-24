@@ -1,25 +1,3 @@
-//! Inspection (IN1–IN46): the five toggles on the edit panel's General page and what they show of
-//! the inspected element.
-//!
-//! Each canvas has its own toggles, off at every start and never saved (IN2). With "Click: on" the
-//! element selected on the canvas is the inspected one (IN6, IN35: the Stage's selection is the
-//! click's choice, and the keyboard's too); leaving edit mode or turning "Click" off lets it go
-//! (IN3, IN7). With "Hover: on" and nothing inspected by click, the element whose control the
-//! pointer is over (or the keyboard is on) is inspected while it is (IN5) — as far as Content
-//! hears it: the Stage tells of controls with help text, never of the element's bare body; the
-//! panel that shows the toggles is never inspected by hovering it (IN6).
-//! Its wiring — each control with what triggers it, and its tooltips (IN21, IN29–IN32)
-//! — is listed under the toggles, read once when the element or a toggle changes: an idle canvas
-//! costs nothing.
-//!
-//! The marks over the canvas itself (IN11–IN28) are drawn by the Stage from what [`marks`] asks
-//! (`World::set_overlay`): the inspected element's outline, each wired control's outline with a
-//! leader to a label that names its connection, every element's outline with "Groups", every
-//! element's wiring with "Events", and the outline of each element that does not show with
-//! "Hidden". They are sent when a toggle, the inspected element or edit mode changes. The Stage
-//! draws them only behind its gate of unvalidated GPU paths (`World::overlay_drawn`); the panel
-//! says so otherwise.
-
 use crate::selection::Selection;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::NodeKind;
@@ -33,7 +11,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The toggles, in order (IN1).
 pub const LABELS: [&str; 5] = ["Click", "Hover", "Groups", "Events", "Hidden"];
 const CLICK: usize = 0;
 const HOVER: usize = 1;
@@ -44,21 +21,14 @@ const HIDDEN: usize = 4;
 pub const CHOOSE: &str = "Select an element on the canvas to inspect it.";
 pub const CHOOSE_HOVER: &str = "Move the pointer over a control of an element to inspect it.";
 pub const NO_MARKS: &str = "Outlines and connection lines over the canvas are not available yet.";
-/// The most connections listed for one element.
 pub const SHOWN: usize = 24;
-/// The most connections marked over one canvas ("Events" marks every element's).
 pub const MARKED: usize = 192;
-/// How far beside its control a connection's label starts, in the element's units: the length of
-/// the leader between them.
 const LEADER: f32 = 18.0;
 
-/// What Inspection keeps apart from the panel's rows.
 pub struct State {
     scope: ScopeId,
     selection: Rc<Selection>,
-    /// Each canvas's toggles, by the Stage's workspace.
     toggles: RefCell<HashMap<u8, Signal<[bool; 5]>>>,
-    /// The elements that show the toggles now (the edit panel): hovering them inspects nothing.
     hosts: RefCell<Vec<ItemId>>,
 }
 
@@ -72,7 +42,6 @@ impl State {
         }
     }
 
-    /// The toggles of `workspace`'s canvas: all off the first time they are asked for (IN2).
     pub fn toggles(&self, w: &mut World, workspace: u8) -> Signal<[bool; 5]> {
         if let Some(t) = self.toggles.borrow().get(&workspace) {
             return *t;
@@ -82,9 +51,6 @@ impl State {
         t
     }
 
-    /// The inspected element of `workspace`'s canvas, tracked, while edit mode is on (IN3): the
-    /// selected element with "Click" on (IN6, IN7); else, with "Hover" on, the element whose
-    /// control the pointer is over (IN5).
     pub fn inspected(&self, w: &mut World, workspace: u8) -> Option<ItemId> {
         let t = self.toggles(w, workspace);
         let on = w.get(t);
@@ -104,17 +70,12 @@ impl State {
     }
 }
 
-/// One connection of an element's wiring: what it says, and the box of the control it belongs
-/// to, in the element's own units from its top-left corner (x, y, width, height; a scroller's
-/// offset is the Stage's and is not in it).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wire {
     pub text: Arc<str>,
     pub rect: [f32; 4],
 }
 
-/// The wiring of `item` (IN21, IN29–IN32): each control with what triggers it, and each tooltip,
-/// in tree order, at most `most`. Read from its rows as they are now; nothing runs.
 pub fn wires(w: &World, item: ItemId, most: usize) -> Vec<Wire> {
     let mut out: Vec<Wire> = Vec::new();
     let Some(root) = w.items.get(&item).map(|i| i.root).filter(|r| *r != NIL) else {
@@ -167,7 +128,6 @@ pub fn wires(w: &World, item: ItemId, most: usize) -> Vec<Wire> {
     out
 }
 
-/// The wiring of `item` as the panel lists it: each connection's text, at most [`SHOWN`].
 pub fn connections(w: &World, item: ItemId) -> Vec<Arc<str>> {
     wires(w, item, SHOWN)
         .into_iter()
@@ -175,9 +135,6 @@ pub fn connections(w: &World, item: ItemId) -> Vec<Arc<str>> {
         .collect()
 }
 
-/// The marks of `item`'s wiring (IN14–IN24): each wired control outlined, with a leader to a label
-/// beside it that names the connection; several connections of one control are listed under each
-/// other. At most `left` connections, which it counts down.
 fn wiring_marks(w: &World, item: ItemId, left: &mut usize, shapes: &mut Vec<OverlayShape>) {
     let mut last: Option<[f32; 4]> = None;
     let mut same = 0u32;
@@ -215,10 +172,6 @@ fn wiring_marks(w: &World, item: ItemId, left: &mut usize, shapes: &mut Vec<Over
     }
 }
 
-/// The marks over `workspace`'s canvas (IN11–IN28) for the toggles and the inspected element as
-/// they are now, tracked as [`State::inspected`] is; the rows are read as they are, untracked.
-/// Nothing outside edit mode (IN3). The Stage leaves out a shape whose element is not on that
-/// canvas, so "Events" may name every element Content holds.
 pub fn marks(w: &mut World, st: &State, workspace: u8) -> Vec<OverlayShape> {
     let t = st.toggles(w, workspace);
     let on = w.get(t);
@@ -273,7 +226,6 @@ pub fn marks(w: &mut World, st: &State, workspace: u8) -> Vec<OverlayShape> {
     shapes
 }
 
-/// Builds the five toggles under `row` for `workspace`'s canvas, and under them what they show.
 pub fn toggles(w: &mut World, st: &Rc<State>, row: NodeIdx, workspace: u8) {
     let t = st.toggles(w, workspace);
     let host = w.rows.item[row as usize];

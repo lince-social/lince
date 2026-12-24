@@ -1,4 +1,3 @@
-//! Reviewed Organ root recognition and its retained signed history.
 use crate::{
     StoreError,
     action_intents::link_pending_fact,
@@ -31,26 +30,16 @@ fn invalid(error: impl ToString) -> StoreError {
     StoreError::Protocol(error.to_string())
 }
 
-/// Root recognition and the original Fact bound to the decision.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Saved {
-    /// Record containing the recognition.
     pub record: String,
-    /// Person who approved the recognition.
     pub owner: String,
-    /// Organ’s recognition revision.
     pub revision: u64,
-    /// Original reviewed decision.
     pub review: Review,
-    /// Original signed approval Fact.
     pub fact: Fact,
-    /// Whether the Record is live and still has the expected kind.
     pub active: bool,
 }
 
-/// Reads a recognition and verifies its original decision and approval Fact.
-/// # Errors
-/// Returns an error if the decision or original Fact is unavailable, unreadable, or inconsistent.
 pub async fn get_on(connection: &mut SqliteConnection, record: &str) -> Result<Saved, StoreError> {
     let (organ, revision, owner, key, hash, payload, fact, active): RecognitionRow = query_as("SELECT a.organ_uid,a.revision,a.owner_person_uid,a.public_key,a.review_hash,a.review_json,a.fact_uid,r.deleted_at IS NULL AND r.kind='plain' FROM organ_root_recognition a JOIN record r ON r.uid=a.record_uid WHERE a.record_uid=?")
         .bind(record)
@@ -85,9 +74,6 @@ pub async fn get_on(connection: &mut SqliteConnection, record: &str) -> Result<S
     })
 }
 
-/// Reads the highest recognition revision for this Organ.
-/// # Errors
-/// Returns an error if the recognition index or its latest decision cannot be read.
 pub async fn current_on(
     connection: &mut SqliteConnection,
     organ: &str,
@@ -102,9 +88,6 @@ pub async fn current_on(
     }
 }
 
-/// Resolves the original and current roots with their stored revocation status.
-/// # Errors
-/// Returns an error if the identity, latest recognition, or revocations cannot be read.
 pub async fn state_on(connection: &mut SqliteConnection, organ: &str) -> Result<State, StoreError> {
     let original: Option<String> = query_scalar(
         "SELECT public_key FROM identity_key WHERE actor_uid=? AND key_id='ed25519:root:v1'",
@@ -144,9 +127,6 @@ pub async fn state_on(connection: &mut SqliteConnection, organ: &str) -> Result<
     })
 }
 
-/// Lists verified recognitions in revision order.
-/// # Errors
-/// Returns an error if the bounded history or a recognition cannot be read.
 pub async fn history_on(
     connection: &mut SqliteConnection,
     organ: &str,
@@ -172,9 +152,6 @@ fn request_json(person: &str, request: &Value) -> Result<String, StoreError> {
     String::from_utf8(bytes).map_err(invalid)
 }
 
-/// Reads the original recognition for an identical request by the same Person.
-/// # Errors
-/// Returns an error if the request conflicts or the original decision cannot be read.
 pub async fn replay_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -196,17 +173,11 @@ pub async fn replay_on(
     Ok(None)
 }
 
-/// Reviewed recognition and the original request to persist.
 pub struct Input {
-    /// New recognition Record identity.
     pub record: String,
-    /// Identity used to find the original request.
     pub request_id: String,
-    /// Original request used for replay comparison.
     pub request: Value,
-    /// Reviewed key and the expected previous root state.
     pub review: Review,
-    /// Verified pending Action intent if a client authorized the decision.
     pub authorization_intent: Option<String>,
 }
 impl Debug for Input {
@@ -218,9 +189,6 @@ impl Debug for Input {
     }
 }
 
-/// Appends an authorized private recognition and returns the transaction for commit.
-/// # Errors
-/// Returns an error if the reviewed state, authority, request, or required write fails validation.
 pub async fn save<F>(
     mut tx: Transaction<'static, Sqlite>,
     input: Input,

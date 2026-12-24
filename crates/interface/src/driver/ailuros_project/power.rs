@@ -1,56 +1,3 @@
-//! Stage 12 in the Inspector: **Trace supply and return** from a load (Ailuros 12, the first Rust
-//! implementation checkbox).
-//!
-//! **The bench states what is traced.** `State supply`, `State load` and `Set contact resistance`
-//! write `bench/power.json` ([`record`]): the supply's two leads and voltage, each load's pins,
-//! demand and least rail voltage, and each contact's resistance with its basis and source. The
-//! path itself comes from the layout and the contact table ([`route`]); nothing is read from the
-//! sheet and nothing is assumed for a contact with no stated resistance.
-//!
-//! **A trace is a round trip.** `Trace supply and return`, with a load's pin or contact selected,
-//! follows the supply out and the return back, solves the loop with every simultaneous consumer
-//! drawing at once ([`lince_ailuros_project::power::trace`]) and shows the round trip, the
-//! consumers, the worst margin and the verdict. The protoboard draws the same round trip over its
-//! holes from [`overlay`]. A closed round trip is kept as a derived member for 13 to select as an
-//! experiment's parasitics ([`saved`]); an open one keeps the prior prediction and gives no fresh
-//! verdict.
-//!
-//! **A changed contact moves the losses, and the view says where.** `Set contact resistance` on a
-//! selected contact retraces the round trip it is on and lists each contact's loss before and
-//! after.
-//!
-//! **Measured jumpers and cables first, then the board's copper** ([`compile_in`]). `Set …
-//! conductor resistance` states a jumper's wire or a cable carrying a supply lead. On a bench the
-//! contacts, jumpers and cables are compiled in the order the current meets them; when the board
-//! places the load, its cables come first and then the routed copper of 11. `Elements` shows each
-//! modelled segment with its location, resistance, basis, length and revision, and each supplies
-//! one resistance to the solver. `Replace estimate with measurement` states the measured value of
-//! one traced element and says what left the voltage drop and the heat sum.
-//!
-//! **An experiment keeps its timing limits and source schedule** ([`schedule`]): beside its recipe,
-//! with each link's rise against its limit and the schedule's energy.
-//!
-//! **Every supply and return is accounted for** ([`account_in`]). `State removable battery`
-//! makes the source a battery; `Set … source limits` states its current limit and usable energy;
-//! `State … converter` states a regulator or switching module between the source and its loads;
-//! `Set … load draws` states the selected load's idle draw and startup peak. Each figure carries
-//! its basis and source, and the temperature factors typed beside it, with their own source.
-//! `Account for every supply and return`, at the typed ambient, follows power from the source
-//! through every converter, connector and conductor to each load; `Power tree`, `Energy and
-//! losses`, `Limits` and `Unknown` show the result, an unknown limit said as unknown.
-//!
-//! **A board's copper is a path calculation** ([`paths`]). The account follows power through the
-//! copper of every board that places a part, each net split at its junctions into one element
-//! per track piece and via barrel, at the board's copper thickness and material and the typed
-//! ambient; `Account elements` names each with the routes and returns it covers and its revision,
-//! and `Losses by location` says where each loss is. The account is kept as a derived member for
-//! 07 and 13 ([`lince_ailuros_project::power::network`]).
-//!
-//! **The designer's timeline** ([`timeline`]): `State phase`, `State load range`, `State capacity
-//! range` and `State degraded pack` write the timeline into `bench/power.json`; `Report timeline`
-//! solves it on the same network over every corner and shows `Timeline`, `Runtime` and `Dominant
-//! assumptions`.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -91,24 +38,16 @@ mod paths;
 pub(super) mod timeline;
 mod wireless;
 
-/// One traced load of one project, with the prediction it keeps.
 pub(crate) struct Traced {
     pub(crate) project: ProjectId,
-    /// The round trip as last compiled: its elements, consumers and, on a bench, its holes.
     pub(crate) compiled: Compiled,
     pub(crate) path: Path,
-    /// What the last retrace said when the round trip did not close.
     pub(crate) open: Option<String>,
-    /// How the losses moved at the last change of a contact on the route: each contact, before
-    /// and after, watts.
     pub(crate) moved: Vec<(ObjectRef, Option<f64>, Option<f64>)>,
-    /// The digest of each member the last compile read, by path: what makes the trace stale.
     pub(crate) read: BTreeMap<String, String>,
 }
 
 impl Traced {
-    /// The members the trace read that `session` no longer holds as they were: while any has
-    /// changed, the trace gives no fresh verdict until it is traced again.
     pub(crate) fn changed(&self, session: &Session) -> Vec<String> {
         self.read
             .iter()
@@ -120,7 +59,6 @@ impl Traced {
     }
 }
 
-/// The digest of each of `compiled`'s inputs, as `session` holds them now.
 fn digests(session: &Session, compiled: &Compiled) -> BTreeMap<String, String> {
     compiled
         .inputs
@@ -132,7 +70,6 @@ fn digests(session: &Session, compiled: &Compiled) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The traces of this window, one per project.
 #[derive(Default)]
 struct Traces(RefCell<Vec<Traced>>);
 
@@ -145,15 +82,12 @@ fn traces(w: &mut World) -> Rc<Traces> {
     t
 }
 
-/// Which side of a round trip a hole is on, for the protoboard's overlay.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Side {
     Supply,
     Return,
 }
 
-/// The holes of `project`'s traced round trip, with the side each is on and what the overlay
-/// says there: the contact, its resistance and its loss. Empty when nothing is traced.
 pub(crate) fn overlay(w: &mut World, project: &ProjectId) -> BTreeMap<String, (Side, String)> {
     let traces = traces(w);
     let all = traces.0.borrow();
@@ -162,8 +96,6 @@ pub(crate) fn overlay(w: &mut World, project: &ProjectId) -> BTreeMap<String, (S
         .map_or_else(BTreeMap::new, |t| overlay_of(project, t))
 }
 
-/// The overlay of the traced round trip `t` of `project`: each hole of its route, with its side
-/// and the contact's loss when the prediction states one.
 pub(crate) fn overlay_of(project: &ProjectId, t: &Traced) -> BTreeMap<String, (Side, String)> {
     let losses: BTreeMap<ObjectRef, f64> = t
         .path
@@ -193,7 +125,6 @@ pub(crate) fn overlay_of(project: &ProjectId, t: &Traced) -> BTreeMap<String, (S
         .collect()
 }
 
-/// Writes `bytes` to `path` as one guarded, undoable edit.
 pub(crate) fn stage(
     session: &mut Session,
     path: &str,
@@ -231,7 +162,6 @@ fn number(text: &str, name: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("{name}: {text:?} is not a number"))
 }
 
-/// The terminal a selection names: a sheet pin by its label, or the lead a contact holds.
 fn selected_pin(session: &Session, key: &ObjectKey) -> Result<Pin, String> {
     match key {
         ObjectKey::Contact { hole } => {
@@ -290,7 +220,6 @@ fn selected_pin(session: &Session, key: &ObjectKey) -> Result<Pin, String> {
     }
 }
 
-/// States an external supply: its leads and voltage, with where the voltage was read.
 pub(crate) fn state_supply(
     session: &mut Session,
     plus: &str,
@@ -301,8 +230,6 @@ pub(crate) fn state_supply(
     state_source(session, SourceKind::External, plus, minus, volts, source)
 }
 
-/// States the source, an external supply or a removable battery: its leads and voltage, with
-/// where the voltage was read.
 pub(crate) fn state_source(
     session: &mut Session,
     kind: SourceKind,
@@ -337,7 +264,6 @@ pub(crate) fn state_source(
     Ok(said)
 }
 
-/// States a load: its supply and return pins, its demand and least rail voltage.
 pub(crate) fn state_load(
     session: &mut Session,
     supply: Pin,
@@ -367,7 +293,6 @@ pub(crate) fn state_load(
     Ok(said)
 }
 
-/// States the source's current limit and a battery's usable energy; `None` keeps what is stated.
 pub(crate) fn set_source_limits_in(
     session: &mut Session,
     max_amps: Option<Figure>,
@@ -398,7 +323,6 @@ pub(crate) fn set_source_limits_in(
     Ok(said)
 }
 
-/// States a converter between the source and its loads.
 pub(crate) fn state_converter_in(
     session: &mut Session,
     converter: Converter,
@@ -426,7 +350,6 @@ pub(crate) fn state_converter_in(
     Ok(said)
 }
 
-/// States `part`'s idle draw and startup peak; `None` keeps what is stated.
 pub(crate) fn set_load_draws_in(
     session: &mut Session,
     part: &str,
@@ -454,8 +377,6 @@ pub(crate) fn set_load_draws_in(
     Ok(said)
 }
 
-/// Every supply and return of `session`, followed from its source over its bench and through the
-/// copper of each board placing a part, with each figure read at `ambient_c` °C when one is given.
 pub(crate) fn account_in(session: &Session, ambient_c: Option<f64>) -> Result<Account, String> {
     let power = power_of(session)?;
     let bench = circuit::bench(session)?;
@@ -471,9 +392,6 @@ pub(crate) fn account_in(session: &Session, ambient_c: Option<f64>) -> Result<Ac
     .map_err(|e| e.to_string())
 }
 
-/// [`account_in`], kept in `session` as the derived network 07 and 13 read
-/// ([`lince_ailuros_project::power::network`]), made from the power record, the bench and the
-/// boards it followed.
 pub(crate) fn account_kept_in(
     session: &mut Session,
     ambient_c: Option<f64>,
@@ -491,7 +409,6 @@ pub(crate) fn account_kept_in(
     Ok(a)
 }
 
-/// A temperature table typed beside a figure, or none when its factors are left empty.
 fn thermal_of(factors: &str, source: &str) -> Result<Option<Thermal>, String> {
     if factors.trim().is_empty() {
         return Ok(None);
@@ -501,7 +418,6 @@ fn thermal_of(factors: &str, source: &str) -> Result<Option<Thermal>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// A typed figure times `scale`, with its evidence and temperature table; none when left empty.
 fn figure_of(
     text: &str,
     name: &str,
@@ -519,7 +435,6 @@ fn figure_of(
     )))
 }
 
-/// The ambient typed for the account, or none when left empty.
 fn ambient_of(text: &str) -> Result<Option<f64>, String> {
     if text.trim().is_empty() {
         return Ok(None);
@@ -527,8 +442,6 @@ fn ambient_of(text: &str) -> Result<Option<f64>, String> {
     number(text, "Ambient (°C)").map(Some)
 }
 
-/// The board `session` holds, when it places `part`: its member path, parsed file and revision.
-/// `None` when the project has no board or its board does not place `part`.
 type Placing = Option<(String, BoardFile, RevisionId)>;
 
 fn board_placing(session: &Session, part: &str) -> Result<Placing, String> {
@@ -541,9 +454,6 @@ fn board_placing(session: &Session, part: &str) -> Result<Placing, String> {
     Ok(found)
 }
 
-/// `part`'s round trip as `session` states it now: on the board when the board places it, its
-/// cables first and then the board's routed copper; otherwise on the bench, its contacts,
-/// jumpers and cables.
 pub(crate) fn compile_in(session: &Session, part: &str) -> Result<Compiled, String> {
     let power = power_of(session)?;
     let project = session.project().clone();
@@ -560,8 +470,6 @@ pub(crate) fn compile_in(session: &Session, part: &str) -> Result<Compiled, Stri
     route::compile(&project, &layout, &contacts, &power, part).map_err(|e| e.to_string())
 }
 
-/// Traces `part`'s supply and return in `session`: the round trip, solved, and kept as a derived
-/// member when it closes.
 pub(crate) fn trace_in(session: &mut Session, part: &str) -> Result<Traced, String> {
     let compiled = compile_in(session, part)?;
     let mut traced = Traced {
@@ -576,8 +484,6 @@ pub(crate) fn trace_in(session: &mut Session, part: &str) -> Result<Traced, Stri
     Ok(traced)
 }
 
-/// Retraces `traced` from the bench or board as `session` states it now, keeping the prior
-/// prediction when the round trip does not close and recording how the losses moved.
 pub(crate) fn retrace_in(session: &mut Session, traced: &mut Traced) -> Result<(), String> {
     let compiled = compile_in(session, &traced.compiled.load)?;
     traced.path.graph = compiled.graph.clone();
@@ -586,7 +492,6 @@ pub(crate) fn retrace_in(session: &mut Session, traced: &mut Traced) -> Result<(
     settle(session, traced)
 }
 
-/// Solves `traced`'s path again, records how the losses moved, and keeps a closed round trip.
 fn settle(session: &mut Session, traced: &mut Traced) -> Result<(), String> {
     let before = traced.path.prior().cloned();
     let load = traced.compiled.load.clone();
@@ -624,8 +529,6 @@ fn settle(session: &mut Session, traced: &mut Traced) -> Result<(), String> {
     Ok(())
 }
 
-/// States the resistance of the jumper or cable `part`: a cable when it carries `lead`, a
-/// jumper between two contacts otherwise. Answers what it replaced.
 pub(crate) fn set_conductor_in(
     session: &mut Session,
     part: &str,
@@ -647,10 +550,6 @@ pub(crate) fn set_conductor_in(
     Ok(before)
 }
 
-/// Replaces the estimate of the traced element named `element` (a hole, a jumper or cable, or a
-/// track's or via's identity) with a measured `ohms`: the measurement is stated in
-/// `bench/power.json`, the round trip is compiled again, and the answer says what left the
-/// voltage drop and the heat sum and what took its place.
 pub(crate) fn replace_estimate_in(
     session: &mut Session,
     traced: &mut Traced,
@@ -723,8 +622,6 @@ pub(crate) fn replace_estimate_in(
     ))
 }
 
-/// The `Elements` line of `traced`: every modelled segment with its location, resistance,
-/// basis, length and revision, supply side first.
 pub(crate) fn elements_line(traced: &Traced) -> String {
     if traced.compiled.elements.is_empty() {
         return "no elements: the round trip does not close".to_owned();
@@ -741,7 +638,6 @@ pub(crate) fn elements_line(traced: &Traced) -> String {
         .join(" | ")
 }
 
-/// States the resistance of the contact in `hole`. Answers what it replaced.
 pub(crate) fn set_contact(
     session: &mut Session,
     hole: &str,
@@ -789,8 +685,6 @@ fn hole_of(at: &ObjectRef) -> String {
     }
 }
 
-/// `line` of `traced`, said as stale while a member it read has changed: no fresh verdict is
-/// given until it is traced again.
 pub(crate) fn stale_or(session: &Session, traced: &Traced, line: fn(&Traced) -> String) -> String {
     let mut changed = traced.changed(session);
     for path in traced.read.keys().filter(|p| p.ends_with(".kicad_pcb")) {
@@ -812,7 +706,6 @@ pub(crate) fn stale_or(session: &Session, traced: &Traced, line: fn(&Traced) -> 
     )
 }
 
-/// The `Round trip` line of `traced`.
 pub(crate) fn round_line(traced: &Traced) -> String {
     let prior = traced.path.prior().map(ohms_of);
     match (&traced.open, prior) {
@@ -828,7 +721,6 @@ pub(crate) fn round_line(traced: &Traced) -> String {
     }
 }
 
-/// The `Simultaneous consumers` line of `traced`.
 pub(crate) fn consumers_line(traced: &Traced) -> String {
     let at_node = traced
         .path
@@ -854,7 +746,6 @@ pub(crate) fn consumers_line(traced: &Traced) -> String {
     line
 }
 
-/// The `Worst margin` line of `traced`.
 pub(crate) fn margin_line(traced: &Traced) -> String {
     let verdict = match traced.path.verdict() {
         Status::Passed => "pass",
@@ -875,7 +766,6 @@ pub(crate) fn margin_line(traced: &Traced) -> String {
     }
 }
 
-/// The `Losses moved` line of `traced`.
 pub(crate) fn moved_line(traced: &Traced) -> String {
     if traced.moved.is_empty() {
         return "nothing changed since the trace".to_owned();
@@ -895,7 +785,6 @@ pub(crate) fn moved_line(traced: &Traced) -> String {
         .join(" · ")
 }
 
-/// States `limit` for `experiment`, beside its recipe.
 pub(crate) fn set_timing_in(
     session: &mut Session,
     experiment: &str,
@@ -908,7 +797,6 @@ pub(crate) fn set_timing_in(
     Ok(line)
 }
 
-/// Removes the rise limit of `link` in `experiment`: its margin becomes unknown.
 pub(crate) fn remove_timing_in(
     session: &mut Session,
     experiment: &str,
@@ -919,7 +807,6 @@ pub(crate) fn remove_timing_in(
     keep(session, &kept, "Remove timing limit")
 }
 
-/// States `experiment`'s source schedule, typed as `2 W 15 min, 6 W 45 min`.
 pub(crate) fn set_schedule_in(
     session: &mut Session,
     experiment: &str,
@@ -953,7 +840,6 @@ fn keep(session: &mut Session, kept: &ExperimentPower, what: &str) -> Result<(),
     stage(session, &schedule::path(&kept.experiment), bytes, what)
 }
 
-/// The `Experiment timing and schedule` line of `experiment`.
 pub(crate) fn experiment_line(session: &Session, experiment: &str) -> String {
     match kept_of(session, experiment) {
         Ok(kept) => {
@@ -968,7 +854,6 @@ pub(crate) fn experiment_line(session: &Session, experiment: &str) -> String {
     }
 }
 
-/// A captioned one-line field.
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
     let column = look::column(w, row, 2.);
     caption(w, column, name);
@@ -982,7 +867,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// The Power controls and answers, mounted in the Inspector group.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Power");
 
@@ -1387,8 +1271,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     timeline::controls(w, section, view, ambient);
 }
 
-/// `Set … source limits` from the typed current limit, usable energy, source and temperature
-/// table.
 fn limits_here(
     shared: &Shared,
     basis: Stated,
@@ -1404,7 +1286,6 @@ fn limits_here(
     set_source_limits_in(&mut shared.session.borrow_mut(), max_amps, usable)
 }
 
-/// `State … converter` from the typed part, pins, voltage, efficiency, figures and evidence.
 fn converter_here(shared: &Shared, basis: Stated, typed: &[String; 13]) -> Result<String, String> {
     let [part, input, input_return, output, output_return, volts, efficiency, idle, startup, max, source, factors, thermal] =
         typed;
@@ -1434,7 +1315,6 @@ fn converter_here(shared: &Shared, basis: Stated, typed: &[String; 13]) -> Resul
     state_converter_in(&mut shared.session.borrow_mut(), converter)
 }
 
-/// `Set … load draws` at the selected pin, from the typed idle draw, startup peak and evidence.
 fn draws_here(
     shared: &Shared,
     basis: Stated,
@@ -1454,8 +1334,6 @@ fn draws_here(
     set_load_draws_in(&mut shared.session.borrow_mut(), &part, idle, startup)
 }
 
-/// `State load` at the selected pin, from the typed return pin, demand, least rail voltage and
-/// source.
 fn load_here(shared: &Shared, [ret, amps, least, source]: &[String; 4]) -> Result<String, String> {
     let selected = shared
         .selected()
@@ -1470,8 +1348,6 @@ fn load_here(shared: &Shared, [ret, amps, least, source]: &[String; 4]) -> Resul
     state_load(&mut shared.session.borrow_mut(), supply, ret, amps, least, source)
 }
 
-/// `Set … contact resistance` at the selected contact, then the round trip it is on traced again
-/// with the losses that moved.
 fn contact_here(
     shared: &Shared,
     traces: &Traces,
@@ -1505,8 +1381,6 @@ fn contact_here(
     Ok(said)
 }
 
-/// `Set … conductor resistance` from the typed part, carried lead, resistance and source, then
-/// the traced round trip compiled again with the losses that moved.
 fn conductor_here(
     shared: &Shared,
     traces: &Traces,
@@ -1546,7 +1420,6 @@ fn conductor_here(
     Ok(said)
 }
 
-/// `Replace estimate with measurement` on the traced round trip of this project.
 fn replace_here(
     shared: &Shared,
     traces: &Traces,
@@ -1567,7 +1440,6 @@ fn replace_here(
     )
 }
 
-/// `Trace supply and return` from the load whose pin or contact is selected.
 fn trace_here(shared: &Shared, traces: &Traces) -> Result<String, String> {
     let selected = shared
         .selected()
@@ -1588,7 +1460,6 @@ fn trace_here(shared: &Shared, traces: &Traces) -> Result<String, String> {
     Ok(said)
 }
 
-/// `Set timing limit` from the typed experiment, link, pull-up, capacitance and rise limit.
 fn timing_here(
     shared: &Shared,
     [experiment, link, pull_up, farads, limit]: &[String; 5],
@@ -1606,7 +1477,6 @@ fn timing_here(
     set_timing_in(&mut shared.session.borrow_mut(), experiment, t)
 }
 
-/// Says `said` and, when it is an answer, has every view read the project again.
 fn done(w: &mut World, view: &Castle, shared: &Shared, said: Result<String, String>) {
     match said {
         Ok(said) => {
@@ -1619,15 +1489,8 @@ fn done(w: &mut World, view: &Castle, shared: &Shared, said: Result<String, Stri
     }
 }
 
-/// The synthetic availability threshold of the drive's ideal terminal observer (17).
 const DRIVE_THRESHOLD_V: f64 = 4.65;
 
-/// `Drive stand` (17, "Repeat the slower case with the replacement conductor of 0.10 Ω"): the
-/// Record's synthetic DC motor held at `radians_per_s` on a speed-controlled stand, its winding
-/// solved in the same electrical group as the supply and return loop. The loop is `typed` when
-/// given, else the traced round trip's loop when it is closed and fresh — so a replaced conductor
-/// reaches the motor — else the Record's 0.20 Ω. The current is solved again from the whole loop,
-/// never reused from a constant-load prediction.
 pub(crate) fn drive_stand_text(
     radians_per_s: f64,
     typed: Option<f64>,
@@ -1694,10 +1557,6 @@ pub(crate) fn drive_stand_text(
     ))
 }
 
-/// `Reduced drive` (17, "Test `drive_detail`"): the same drive replaced by its algebraic current,
-/// torque and loss relations, with no winding solver at all, on the same loop as
-/// [`drive_stand_text`]. It must reproduce the resolved stand's rail, current and observer within
-/// 1 mV, 1 mA and the same verdict, and it refuses a startup transient by name.
 pub(crate) fn reduced_drive_text(
     radians_per_s: f64,
     typed: Option<f64>,
@@ -1756,8 +1615,6 @@ pub(crate) fn reduced_drive_text(
     ))
 }
 
-/// The loop resistance of `project`'s traced round trip, when it is closed and nothing it read
-/// has changed since.
 fn traced_loop(w: &mut World, shared: &Shared) -> Option<f64> {
     let traces = traces(w);
     let all = traces.0.borrow();
@@ -1774,9 +1631,6 @@ mod tests {
     use lince_ailuros_project::bench::{JumperDoc, LayoutDoc};
     use lince_ailuros_project::session::Seed;
 
-    /// 17 line 52: at 50 rad/s the Record's 0.20 Ω loop leaves the observer unavailable at
-    /// 4.60 V; the 0.10 Ω replacement, from the trace or typed, gives `4 / 1.90` A, about
-    /// 4.78947 V and restored availability — not the 4.80 V a constant 2 A load would predict.
     #[test]
     fn the_replacement_conductor_reaches_the_drive_and_restores_availability() {
         let before = drive_stand_text(50., None, None).unwrap();
@@ -1794,8 +1648,6 @@ mod tests {
         assert!(drive_stand_text(50., Some(-1.), None).is_err());
     }
 
-    /// 17 line 59: the reduced drive owns no solver, agrees with the resolved stand at both
-    /// steady speeds and after the 0.10 Ω change, and refuses a startup transient.
     #[test]
     fn the_reduced_drive_agrees_with_the_stand_and_refuses_a_startup() {
         for (speed, rail) in [(100., "rail 4.70000 V"), (50., "rail 4.60000 V")] {
@@ -1808,8 +1660,6 @@ mod tests {
         assert!(changed.contains("rail 4.78947 V") && changed.contains("observer available"));
     }
 
-    /// J1 supplies 5 V from A1 and takes its return at A6; W1 joins strip 1 to strip 3 and W2
-    /// strip 5 to strip 6; the load U1 sits across strips 3 and 5.
     const CONTACTS: &str = "part,pin,socket\nJ1,1,A1\nJ1,2,A6\nW1,1,B1\nW1,2,B3\nU1,1,C3\n\
                             U1,2,C5\nW2,1,B5\nW2,2,B6\n";
 
@@ -1821,13 +1671,10 @@ mod tests {
 
     const MEASURED: (Stated, &str) = (Stated::Measured, "four-wire meter");
 
-    /// A project of the builder's own with the six-strip bench of [`CONTACTS`] staged, and the
-    /// supply stated at J1.1 and J1.2.
     fn bench_project() -> Session {
         bench_project_with(CONTACTS)
     }
 
-    /// As [`bench_project`], with the contact table `table`.
     fn bench_project_with(table: &str) -> Session {
         let (mut session, _) =
             Session::new_project("Divider", Seed::Experiment).expect("a project");
@@ -1851,23 +1698,6 @@ mod tests {
         session
     }
 
-    /// 12, "After 02 and 10, choose **Trace supply and return** from a load. Overlay the round
-    /// trip, simultaneous consumers and worst margin. Change a contact resistance in the Inspector
-    /// and show where the predicted losses move. Add timing limits and a source schedule to the
-    /// saved experiment."
-    ///
-    /// The builder's route, control by control, on a project of their own: State supply, a
-    /// measured resistance for each contact, State load at the selected contact C3, Trace supply
-    /// and return from the selected contact C5, then Set measured contact resistance at A1, then
-    /// Set timing limit, Remove timing limit and Set source schedule on the saved experiment.
-    ///
-    /// The answers are the page's synthetic values, worked by hand: a 0.20 Ω round trip (seven
-    /// contacts and two jumper wires of 10 mΩ, A1 at 110 mΩ) at 5 V and 2 A leaves
-    /// 5 − 2·0.20 = 4.60 V and 2²·0.20 = 0.80 W, below the trial 4.70 V; A1 from 110 mΩ to 10 mΩ
-    /// makes it 0.10 Ω, 4.80 V and 0.40 W, and A1's own loss is the one that moves,
-    /// 2²·0.11 = 0.44 W to 2²·0.01 = 0.04 W. 1 kΩ·100 pF·ln(7/3) = 84.73 ns passes a
-    /// 120 ns limit, 200 pF's 169.46 ns fails it, no limit is unknown; 2 W·900 s + 6 W·2700 s =
-    /// 18 000 J = 5 Wh.
     #[test]
     fn trace_supply_and_return_from_a_load_and_keep_the_experiment_limits() {
         let mut session = bench_project();
@@ -1944,23 +1774,6 @@ mod tests {
         assert_eq!(again.schedule.len(), 2);
     }
 
-    /// 12, "Extend `crates/ecad/src/routing.rs` so the project can compile measured jumper and
-    /// cable paths first, then use layer and via data from 11. Give every element a location,
-    /// source revision and units. Supply a single resistance per modeled segment to
-    /// `lince-network-solver`. Replacing an estimate must remove it from both the voltage and heat
-    /// calculations."
-    ///
-    /// The builder's route twice. On their own bench: Set measured conductor resistance for a
-    /// 30 mΩ cable carrying J1.1 and for W2's wire, Set estimated conductor resistance of 90 mΩ
-    /// for W1's, Trace supply and return, then Replace estimate with measurement at W1 with
-    /// 10 mΩ. On the published divider card, whose board places the load: a 30 mΩ cable carrying
-    /// J1.1, Trace supply and return from R1 (in at R1.1, out at R2.2), then Replace estimate with
-    /// measurement at the RET track with 10 mΩ.
-    ///
-    /// Worked by hand. The bench loop is 8 × 10 + 90 + 10 + 30 mΩ = 0.21 Ω; replacing W1's 90 mΩ
-    /// with 10 mΩ leaves 0.13 Ω, so at 2 A the load sees 5 − 2·0.13 = 4.74 V and the loop takes
-    /// 2²·0.13 = 0.52 W. The card's VIN and RET are single 0.25 mm tracks of one-ounce copper,
-    /// 11 mm and 20 mm long (the board file), so each is ρ·L/(w·t) with ρ = 1.724e-8 Ω·m.
     #[test]
     fn measured_jumpers_and_cables_compile_first_then_the_cards_copper_and_an_estimate_is_replaced()
     {
@@ -2047,18 +1860,6 @@ mod tests {
         assert!(kept.iter().any(|(path, _)| path == "bench/paths/R1.trace.json"));
     }
 
-    /// 12, "Test `power_path` with the two loop resistances below. Verify 4.60 V becomes 4.80 V
-    /// and 0.80 W becomes 0.40 W. Remove the return and require an incomplete circuit. Preserve
-    /// the prior prediction and withhold a fresh verdict until repaired."
-    ///
-    /// The builder's route on their own bench: Trace supply and return from U1 with a 0.20 Ω
-    /// round trip (seven contacts and two jumper wires of 10 mΩ, A1 at 110 mΩ), Set measured
-    /// contact resistance at A1 to 10 mΩ for the 0.10 Ω row, then the Workbench's Lift lead at
-    /// A6 takes the supply's return lead off the board, Trace supply and return runs again, and
-    /// Undo puts the lead back before a last trace.
-    ///
-    /// Worked by hand from the table: 5 − 2·0.20 = 4.60 V and 2²·0.20 = 0.80 W, below the trial
-    /// 4.70 V; 5 − 2·0.10 = 4.80 V and 2²·0.10 = 0.40 W, above it.
     #[test]
     fn power_path() {
         use lince_ailuros_project::check::Status;
@@ -2129,22 +1930,6 @@ mod tests {
         assert!(round_line(&traced).contains("4.8000 V at the load"));
     }
 
-    /// 12, "Follow power from an external supply or removable battery through converters,
-    /// connectors, conductors and return paths to each load. Capture usable energy, conversion
-    /// losses, idle draw, startup peaks, temperature dependence and source limits with their
-    /// evidence. Keep unknown limits visible."
-    ///
-    /// The builder's route on their own bench: State supply, then State removable battery at the
-    /// same leads; Set measured source limits with a temperature table; a measured resistance
-    /// for each contact and jumper; State load at U1 and U3; State measured converter U2, a
-    /// switching module of 90 % efficiency and 2 mA idle draw; Set measured load draws at U1;
-    /// then Account for every supply and return at 25 °C.
-    ///
-    /// Worked by hand with Kirchhoff's laws (every contact and jumper 10 mΩ, the battery 5 V, U1
-    /// 0.5 A, U3 0.2 A at U2's 3.3 V). U2's input current x and voltage meet where
-    /// `V = 4.962 − 0.1·x` (the shared supply A1, B1, W1, B3 and return B5, W2, B6, A6 carry
-    /// 0.5 + x; D3 carries x; D5 carries x − 0.2) and `x = 3.3·0.2 / (0.9·V) + 0.002`: the
-    /// smaller root of `0.1·x² − 4.9622·x + (0.009924 + 0.66/0.9) = 0`.
     #[test]
     fn follow_power_from_a_battery_through_a_converter_to_each_load() {
         let table = format!("{CONTACTS}U2,1,D3\nU2,2,D5\nU2,3,D4\nU3,1,E4\nU3,2,E5\n");

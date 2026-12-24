@@ -1,6 +1,3 @@
-//! Supply a private folder and a single selected bracket to the native
-//! owner. Each application must finish in the actual document worker.
-//! Keep only a digest of the receipt and resulting inspector view.
 use super::*;
 use crate::scene_doc::private_inputs::Inputs;
 use lince_content::vocab::Lod;

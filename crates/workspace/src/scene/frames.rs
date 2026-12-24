@@ -1,22 +1,3 @@
-//! "Distant frames" of the Scene document inspector (stage 007's laboratory showcase): fixture
-//! B13 on the one store — a sparse parent of 1 km units carrying, 1 AU out, two close-ups 8,000
-//! km apart, one in micrometres with a 7 µm gauge, one in nanometres with a 0.25 nm gap. Every
-//! frame declares its unit; the list shows each with its parent and its pose in the parent's
-//! unit, and a selected frame's unit is declared again by typing it.
-//!
-//! Two cameras, one in each close-up, read both features through the model in their own frames
-//! and, where they draw them, as drawn in their own render units. "Move the carrier frame" moves
-//! the close-ups' parent by a million kilometres and turns it, as one edit at a tick of the
-//! frames' clock: every reading stays as it was. The canvas calibration (the metres of a canvas
-//! unit and the magnification) changes where the gauge falls on the canvas, never its size.
-//! "Chain sixteen nested frames" adds sixteen frames, each a tenth of its parent's unit, and
-//! measures a step through all of them against the stated error budget; measuring it in the
-//! root frame, a seventeenth level, reports the limit instead of an answer. Every change is one
-//! edit, undone and redone like any other; the store reopens with every frame where it was.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx, MAX_FIELD};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -64,75 +45,56 @@ pub const CHAINED_ALREADY: &str = "The sixteen nested frames are there already."
 pub const NO_CHAIN: &str = "Chain sixteen nested frames first.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// "Reopened the distant close-ups: {n} frames kept their units."
 pub fn reopened(frames: usize) -> String {
     format!("Reopened the distant close-ups: {frames} frames kept their units.")
 }
 
-/// "Not answered: the step is {levels} levels from the root frame, past the limit of {max}."
 pub fn beyond_limit(levels: usize, max: usize) -> String {
     format!(
         "Not answered: the step is {levels} levels from the root frame, past the limit of {max}."
     )
 }
 
-/// The close-ups' store.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub frames: usize,
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
 }
 
-/// One frame, as the list shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Row {
-    /// "Inspection A".
     pub name: Arc<str>,
-    /// Its placement's identity.
     pub key: Arc<str>,
     pub selected: bool,
-    /// "1 µm (0.000001 m)".
     pub unit: Arc<str>,
-    /// Its unit's exact metres, as typed: "0.000001".
     pub metres: Arc<str>,
-    /// Its frame parent's name, or "the root".
     pub parent: Arc<str>,
-    /// Its pose in its parent's unit: "(4000000000.25, 1000, -250) m".
     pub pose: Arc<str>,
 }
 
-/// The canvas calibration, as typed, and what it does to the gauge.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Calibration {
-    /// "1 canvas unit = 0.01 m, shown at magnification 1".
     pub line: Arc<str>,
     pub canvas: Arc<str>,
     pub magnification: Arc<str>,
-    /// "Gauge A on the canvas: 0.0007 canvas units; in its frame: 7 µm".
     pub gauge: Arc<str>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub rows: Vec<Row>,
-    /// Each camera's view and readings, a line each.
     pub readings: Vec<Arc<str>>,
-    /// The last move's stamps on the frames' clock.
     pub clock: Vec<Arc<str>>,
     pub calibration: Option<Calibration>,
-    /// The chain's lines; empty until it is added.
     pub chain: Vec<Arc<str>>,
     pub can_undo: bool,
     pub can_redo: bool,
-    /// Why the close-ups could not be opened.
     pub note: Option<Arc<str>>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -140,33 +102,32 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store holding fixture B13, in place of the one there.
+    #[schemars(description = "A new store holding fixture B13, in place of the one there.")]
     Open,
-    /// Opens the store again, reading nothing but it.
+    #[schemars(description = "Opens the store again, reading nothing but it.")]
     Reopen,
     Select {
         key: Arc<str>,
     },
-    /// The selected frame declares the unit of `metres` metres, as typed.
+    #[schemars(description = "The selected frame declares the unit of `metres` metres, as typed.")]
     Declare {
         metres: String,
     },
-    /// The carrier frame moves and turns, as one edit at the next tick.
+    #[schemars(description = "The carrier frame moves and turns, as one edit at the next tick.")]
     MoveParent,
-    /// The canvas calibration, as typed.
+    #[schemars(description = "The canvas calibration, as typed.")]
     Calibrate {
         canvas: String,
         magnification: String,
     },
-    /// Adds the chain of sixteen nested frames.
+    #[schemars(description = "Adds the chain of sixteen nested frames.")]
     Chain,
-    /// Measures the chain's step in the root frame: a seventeenth level.
+    #[schemars(description = "Measures the chain's step in the root frame: a seventeenth level.")]
     MeasureRoot,
     Undo,
     Redo,
 }
 
-/// "Distant close-ups: {frames} frames · revision {r}".
 pub fn store_line(s: &Store) -> String {
     format!(
         "Distant close-ups: {} frames · revision {}",
@@ -174,7 +135,6 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// A frame's button: "Selected frame {name}" or "Frame {name}".
 pub fn row_caption(r: &Row) -> String {
     format!(
         "{} {}",
@@ -187,17 +147,14 @@ pub fn row_caption(r: &Row) -> String {
     )
 }
 
-/// What a frame's row says: "{name} in {parent}: unit {unit}, at {pose}".
 pub fn row_line(r: &Row) -> String {
     format!("{} in {}: unit {}, at {}", r.name, r.parent, r.unit, r.pose)
 }
 
-/// The selected frame's unit field: "Unit of {name} (m)".
 pub fn unit_label(r: &Row) -> String {
     format!("Unit of {} (m)", r.name)
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

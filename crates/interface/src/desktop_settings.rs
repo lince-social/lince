@@ -1,36 +1,3 @@
-//! The desktop settings editors (`lince-desktop-settings`) in the program: installed once in
-//! Content, offered to the edit panel's Customization page through
-//! `lince_component_hosts::DesktopSettings`, and each change an editor makes saved and applied here.
-//!
-//! **Which file holds what.** Two files in lince-interface's data directory, never the owner's
-//! `~/.config/lince`:
-//!
-//! | Setting | File | Key | Applied |
-//! | --- | --- | --- | --- |
-//! | window focus | `interface.lingua` | `focus` | at once (`Stage::set_focus_policy`) |
-//! | keyboard | `interface.lingua` | `keyboard` | at once (`Stage::set_keyboard_settings`) |
-//! | Overview's hover delay | `interface.lingua` | `overview.hover_delay_ms` | at once |
-//! | Overview's edge scroll speed | `interface.lingua` | `overview.edge_scroll` | at once (`overview::set_edge_speed`, Content's) |
-//! | desktop gestures | `interface.lingua` | `gestures` | at once (`Stage::set_gesture_settings`) |
-//! | touch and tablets | `interface.lingua` | `absolute` (a list) | at once (`Stage::set_absolute_preferences`) |
-//! | pointer and touchpad | `park.json` | `pointer` | at the next start (the host's input configuration) |
-//! | external commands | `park.json` | `external` | at once (`desktop::replace`) |
-//! | session programs | `park.json` | `terminal`, `launcher`, `lock`, `ready` | at once |
-//! | displays | `park.json` | `outputs.<name>.{scale, position, adaptive_sync}` | at once on the displays themselves ([`StageSide::place`]) and at start ([`apply_displays`]) |
-//! | display magnification | `park.json` | `outputs.<name>.magnification` | at once and at start ([`StageSide::magnify`]) |
-//!
-//! A file is read and written on a thread of its own, never on the Content thread; what the
-//! Stage keeps is given to it on its own thread ([`StageSide`], `adding::Adder::desktop`), which
-//! also says which outputs there are. Then Content shows what the files hold now and the
-//! section's status line says what happened. Nothing is applied that was not saved first, and a
-//! value that breaks a rule of the wire or of `desktop` is refused before anything is written.
-//!
-//! **What is never saved.** A display's mode, a display turned off and a picture turned are
-//! only tried: the Stage shows them with a deadline that puts everything back unless the user
-//! keeps it (stage DS-126, DS-133), nothing of them is written to a file, and none is given to
-//! a host at start. "Identify displays" and an arrangement tested, previewed, kept or put back
-//! are in [`arrangement`].
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -54,27 +21,20 @@ use crate::input_settings::InputSettings;
 pub(crate) mod arrangement;
 mod rules;
 
-/// The scale of a display for which none is chosen ("the display's own"): what the displays'
-/// host takes when its configuration names none.
 const OWN_SCALE: f32 = 1.0;
 
-/// A settings file's keys.
 type Doc = Map<String, Value>;
-/// A change to a settings file's keys.
 type Edit = Box<dyn FnOnce(&mut Doc) + Send>;
 
-/// An output as the Stage describes it now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Output {
     pub name: String,
-    /// Device pixels.
     pub width: u32,
     pub height: u32,
     pub refresh_mhz: u32,
     pub scale: f32,
 }
 
-/// What the settings do on the Stage thread.
 pub trait StageSide {
     fn watch_kanban_column(
         &mut self,
@@ -82,42 +42,26 @@ pub trait StageSide {
         board: lince_scene::Pid,
         observer: Option<lince_stage::stage::KanbanObserver>,
     );
-    /// Gives the Stage what it keeps of the settings (the focus policy, the size step, the hover
-    /// delay, the keyboard and, through it, the host's touch and tablet preferences); what was
-    /// refused, in words.
     fn apply(&mut self, s: &InputSettings) -> Vec<String>;
-    /// Gives the Stage an item's layout rules (`containers`; stage DS-123).
     fn layout_rules(
         &mut self,
         item: lince_wire::ItemId,
         rules: Option<lince_wire::container::LayoutRules>,
     );
-    /// Puts an item inside another (`None`: takes it out); why not, when the Stage refuses.
     fn layout_parent(
         &mut self,
         item: lince_wire::ItemId,
         container: Option<lince_wire::ItemId>,
     ) -> Result<(), &'static str>;
-    /// The element under `item`'s centre that it could be put inside.
     fn item_under(&self, item: lince_wire::ItemId) -> Option<lince_wire::ItemId>;
-    /// An item's persistent id, when its placement is saved.
     fn saved_id(&self, item: lince_wire::ItemId) -> Option<lince_scene::Pid>;
-    /// The outputs now.
     fn outputs(&self) -> Vec<Output>;
-    /// Shows the display named `output` magnified by `factor` (1: not magnified; stage DS-125);
-    /// why not, when the Stage or its host refuses.
     fn magnify(&mut self, output: &str, factor: f32) -> Result<(), String>;
-    /// One step of the desktop's magnification commands on the display the pointer is on: its
-    /// name and the factor it shows now.
     fn adjust_magnification(
         &mut self,
         adjustment: lince_wire::magnify::Adjustment,
     ) -> Result<(String, f32), String>;
-    /// The modes the display named `output` offers, with the one it shows (stage DS-126); none
-    /// from a host that sets no mode.
     fn modes(&self, output: &str) -> Result<Vec<lince_stage::host::OutputMode>, String>;
-    /// Shows a mode of `output` for the Stage's trial time (the size, at the nearest rate or
-    /// the fastest): the mode shown. The Stage puts the mode before back unless it is kept.
     fn try_mode(
         &mut self,
         output: &str,
@@ -125,43 +69,21 @@ pub trait StageSide {
         height: u32,
         refresh_mhz: Option<u32>,
     ) -> Result<lince_stage::host::OutputMode, String>;
-    /// Keeps the mode being tried; whether one was.
     fn keep_mode(&mut self) -> bool;
     fn confirmable_mode(&self) -> Option<(usize,u64,u64)>;
-    /// Puts the mode before the trial back now; whether one was being tried.
     fn revert_mode(&mut self) -> Result<bool, String>;
-    /// The displays that are on, as "Identify displays" labels them: each one's number, name,
-    /// mode, scale and the workspace it shows.
     fn identified(&self) -> Vec<lince_desktop_settings::identify::Identified>;
-    /// Gives the display named `output` its saved scale, place and adaptive sync while the host
-    /// runs (stage DS-133); what the host refused, in words. Nothing for a display that is not
-    /// connected or a host that changes no display (a window): the saved choice waits for the
-    /// desktop session's start.
     fn place(&mut self, output: &str, choice: &model::DisplayChoice) -> Vec<String>;
-    /// "Test arrangement" (`preview` false: whether it could be shown, nothing changes) or
-    /// "Preview arrangement" (shown on every display at once, with the Stage's one deadline
-    /// that puts all of them back unless it is kept): how many changes it makes.
     fn arrangement(&mut self, heads: &[model::Head], preview: bool) -> Result<usize, String>;
-    /// Keeps the arrangement being previewed; whether one was.
     fn keep_arrangement(&mut self) -> bool;
-    /// Present only during the exact preview that can still be kept.
     fn confirmable_arrangement(&self) -> Option<(u64,u64)>;
     fn display_state(&self, output: usize) -> Option<lince_stage::host::OutputState>;
-    /// Puts every display back as it was before the preview, now; whether one was previewed.
     fn revert_arrangement(&mut self) -> Result<bool, String>;
-    /// The touch screens and tablets the host reads now; `None` where the host reads none of its
-    /// own (a window host: they are its parent desktop's).
     fn devices(&self) -> Option<Vec<model::Device>>;
-    /// Gives the Stage the user's one tiling window gap, logical px (`theme`, the Customization
-    /// page's; stage DS-120).
     fn take_tiling_gap(&mut self, px: u16);
-    /// Gives the Stage the user's window and canvas appearance (`appearance`, the edit panel's
-    /// shadow radius, blur radius and appearance fade; stage DR-91). Values come inside the
-    /// Stage's ranges, so a refusal is not expected and changes nothing.
     fn take_appearance(&mut self, appearance: lince_stage::stage::appearance::AppearanceSettings);
 }
 
-/// What runs on the Stage thread for the settings (`adding::Adder::desktop`).
 pub type StageJob = Box<dyn FnOnce(&mut dyn StageSide) + Send>;
 
 impl<H: Host> StageSide for Stage<H> {
@@ -415,19 +337,12 @@ impl<H: Host> StageSide for Stage<H> {
     }
 }
 
-/// What the program keeps of the desktop settings in Content (`World::ext`).
 pub struct Installed {
     component: Component,
-    /// None in a run with no Stage thread to ask.
     adder: Option<Adder>,
     data: PathBuf,
-    /// Lince is the desktop on the displays themselves.
     physical: bool,
-    /// The interface document's settings as last read: a touch or tablet preference is saved
-    /// with the others.
     input: RefCell<InputSettings>,
-    /// The arrangement being previewed, as the editor asked for it: "Keep arrangement" saves
-    /// each display's choice from it (`arrangement`).
     previewed: RefCell<Vec<model::Head>>,
 }
 
@@ -438,42 +353,29 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Both files as the editors show them.
 struct Read {
     input: InputSettings,
     edge_scroll: u32,
     gestures: model::Gestures,
     park: crate::desktop::Settings,
     displays: Vec<(String, model::DisplayChoice)>,
-    /// Why a file, or a field of one, was not read.
     problems: Vec<String>,
 }
 
-/// What a file is asked before it is read again.
 enum Write {
     Nothing,
-    /// `interface.lingua`; what the Stage keeps of it is applied once it is written.
     Interface(Edit),
-    /// `park.json`; the session programs and external commands it names are Content's at once.
     Park(Edit),
-    /// `park.json`'s choices for one display: once written, the display of this name takes
-    /// them while it runs — its magnification, its scale, its place and adaptive sync.
     Display(Edit, String, model::DisplayChoice),
 }
 
-/// What is said once the files were read again.
 #[derive(Clone, Copy)]
 enum Answer {
-    /// The first read: nothing.
     Quiet,
-    /// A section's reload: what did not read, as notices.
     Reloaded,
-    /// A save: the section's status line.
     Saved(Section, &'static str),
 }
 
-/// Installs the editors in Content and reads the settings; `adder` reaches the Stage thread,
-/// `data` is lince-interface's data directory, `physical`: Lince is the desktop on the displays.
 pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool) {
     let component = Component::install(w, Rc::new(carry_out));
     crate::geist::preferences::install(w,&component);
@@ -500,13 +402,10 @@ pub(crate) fn validate_rule(rule:&lince_desktop_settings::opening::model::Rule,b
     rules::stored(rule,revision)?.validate()
 }
 
-/// The opening-rule Records changed, or their order did (`crate::opening`): the list shows them.
 pub fn opening_changed(w: &mut World) {
     rules::refresh(w);
 }
 
-/// The Stage thread's answer to "which rule matches the selected application" (`Adder::opening_probe`);
-/// `None` with no compositor.
 pub fn opening_probed(w: &mut World, found: Option<Vec<crate::opening::Probe>>) {
     rules::probed(w, found);
 }
@@ -522,7 +421,6 @@ fn park(edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
 const NEXT_START: &str = "Saved. Applies at the next start of the desktop session.";
 const DISPLAY_SAID: &str = "Saved. Applies now on the displays themselves; in a window, from the next start of the desktop session.";
 
-/// A change to one display's choices in `park.json`, with the choices it then takes.
 fn display(
     name: String,
     choice: model::DisplayChoice,
@@ -531,8 +429,6 @@ fn display(
     Write::Display(Box::new(edit), name, choice)
 }
 
-/// Saves and applies what an editor changed; a value that breaks a rule is refused in the
-/// section's status line and nothing is written.
 fn carry_out(w: &mut World, change: Change) {
     let Some(me) = w.ext::<Installed>() else {
         return;
@@ -784,7 +680,6 @@ fn tablets_said(physical: bool) -> &'static str {
     }
 }
 
-/// Sets `key` of `doc` to `value`, or takes it away.
 fn set(doc: &mut Doc, key: &str, value: Option<Value>) {
     match value {
         Some(value) => drop(doc.insert(key.into(), value)),
@@ -792,7 +687,6 @@ fn set(doc: &mut Doc, key: &str, value: Option<Value>) {
     }
 }
 
-/// Sets `key` of `doc` to the keys of `value`, or takes it away when there are none.
 fn put(doc: &mut Doc, key: &str, value: Doc) {
     set(
         doc,
@@ -801,7 +695,6 @@ fn put(doc: &mut Doc, key: &str, value: Doc) {
     );
 }
 
-/// The keyboard as the interface document holds it: names that are empty are left out.
 fn keyboard_json(k: &KeyboardSettings) -> Value {
     let mut keyboard = Doc::new();
     for (key, name) in [
@@ -818,9 +711,6 @@ fn keyboard_json(k: &KeyboardSettings) -> Value {
     Value::Object(keyboard)
 }
 
-/// The touch and tablet preferences as the interface document holds them: a list, because a
-/// device's identity is no Lingua key — `[{ device, output, calibration, buttons: [{ from, to }] }]`,
-/// the calibration as its six numbers in one text (`input_settings::decode` reads this form).
 fn put_absolute(doc: &mut Doc, all: &AbsolutePreferences) {
     let list: Vec<Value> = all
         .iter()
@@ -857,8 +747,6 @@ fn put_absolute(doc: &mut Doc, all: &AbsolutePreferences) {
     );
 }
 
-/// A command's program, literal arguments and working directory in a `desktop::Description`'s
-/// keys; its other keys stay.
 fn put_command(entry: &mut Doc, c: &model::Command) {
     entry.insert("program".into(), Value::String(c.program.clone()));
     entry.insert(
@@ -872,7 +760,6 @@ fn put_command(entry: &mut Doc, c: &model::Command) {
     );
 }
 
-/// An action's key in the settings file ("volume-up").
 fn action_key(action: Action) -> String {
     match serde_json::to_value(action) {
         Ok(Value::String(key)) => key,
@@ -880,7 +767,6 @@ fn action_key(action: Action) -> String {
     }
 }
 
-/// A session program's key in the settings file.
 fn program_key(program: Program) -> &'static str {
     match program {
         Program::Terminal => "terminal",
@@ -903,9 +789,6 @@ fn command_of(d: &crate::desktop::Description, allow_when_locked: bool) -> model
     }
 }
 
-/// The displays' saved choices in a data directory's `park.json` (`outputs`, in Park's shape:
-/// `scale`, `position`, `adaptive_sync`, `magnification`; its other keys are not read). None with no file, or
-/// with one that does not read.
 pub fn display_choices(data: &Path) -> Vec<(String, model::DisplayChoice)> {
     let Ok(doc) = crate::desktop::document(data) else {
         return Vec::new();
@@ -949,7 +832,6 @@ pub fn display_choices(data: &Path) -> Vec<(String, model::DisplayChoice)> {
         .collect()
 }
 
-/// A mode in words: "1920×1080 at 59.940 Hz".
 fn mode_words(m: &lince_stage::host::OutputMode) -> String {
     format!(
         "{}×{} at {}.{:03} Hz",
@@ -960,10 +842,6 @@ fn mode_words(m: &lince_stage::host::OutputMode) -> String {
     )
 }
 
-/// What the display editor asks about the mode of the display named `name` (stage DS-126):
-/// its modes listed, one tried, the tried one kept or put back. The Stage owns the deadline
-/// that puts the mode before back; nothing is written, and no mode is saved for the next start.
-/// The answer is the Displays section's status line.
 fn mode_asked(w: &mut World, me: &Rc<Installed>, name: &str, ask: model::ModeAsk) {
     const NO_HOST: &str = "A display's mode needs a running display host.";
     let Some(adder) = me.adder.clone() else {
@@ -1037,7 +915,6 @@ fn mode_asked(w: &mut World, me: &Rc<Installed>, name: &str, ask: model::ModeAsk
     }
 }
 
-/// The displays with a saved magnification above 1, and the factor of each.
 pub fn magnifications(choices: &[(String, model::DisplayChoice)]) -> Vec<(String, f32)> {
     choices
         .iter()
@@ -1050,9 +927,6 @@ pub fn magnifications(choices: &[(String, model::DisplayChoice)]) -> Vec<(String
         .collect()
 }
 
-/// At start, once the Stage runs: each display is shown at its saved magnification. A display
-/// that is not connected, or a host that cannot magnify, is a line on standard error; the saved
-/// value stays.
 pub fn magnify_at_start(adder: &Adder, saved: Vec<(String, f32)>) {
     if saved.is_empty() {
         return;
@@ -1067,7 +941,6 @@ pub fn magnify_at_start(adder: &Adder, saved: Vec<(String, f32)>) {
     let _ = adder.desktop(job);
 }
 
-/// The step a magnification command of the table asks for.
 fn magnification_step(id: &str) -> Option<lince_wire::magnify::Adjustment> {
     use lince_wire::magnify::Adjustment;
     match id {
@@ -1078,13 +951,10 @@ fn magnification_step(id: &str) -> Option<lince_wire::magnify::Adjustment> {
     }
 }
 
-/// Whether `id` is one of the table's magnification commands.
 pub fn is_magnification(id: &str) -> bool {
     magnification_step(id).is_some()
 }
 
-/// Sets a display's magnification among its saved choices (`outputs.<name>.magnification`); 1
-/// takes the key away, and the display's entry with it when nothing else is chosen.
 fn put_magnification(doc: &mut Doc, name: &str, factor: f32) {
     let mut outputs = doc
         .get("outputs")
@@ -1109,10 +979,6 @@ fn put_magnification(doc: &mut Doc, name: &str, factor: f32) {
     put(doc, "outputs", outputs);
 }
 
-/// Runs a magnification command of the table (increase, decrease, reset): the display the
-/// pointer is on changes by one step at once, then the factor is saved among that display's
-/// choices, off the Stage thread, and the editors show it. What stops it is said in a notice.
-/// False for any other command.
 pub fn magnification_command(w: &mut World, id: &str) -> bool {
     let Some(step) = magnification_step(id) else {
         return false;
@@ -1159,9 +1025,6 @@ pub fn magnification_command(w: &mut World, id: &str) -> bool {
     true
 }
 
-/// Sets what the user chose for each display in the displays' configuration, at start: its
-/// scale, its place and adaptive sync. What is not chosen stays as it was (the environment's,
-/// else the host's default). Never a mode, a rotation, or a display turned off.
 pub fn apply_displays(
     choices: &[(String, model::DisplayChoice)],
     cfg: &mut lince_host_drm::DrmConfig,
@@ -1188,7 +1051,6 @@ pub fn apply_displays(
     }
 }
 
-/// A whole number of a document's object, inside `low..=high`; else `default`.
 fn whole(o: Option<&Doc>, key: &str, low: u32, high: u32, default: u32) -> u32 {
     o.and_then(|o| o.get(key))
         .and_then(Value::as_u64)
@@ -1197,8 +1059,6 @@ fn whole(o: Option<&Doc>, key: &str, low: u32, high: u32, default: u32) -> u32 {
         .unwrap_or(default)
 }
 
-/// Both files of a data directory. A file that is missing is the defaults; one that does not
-/// read is the defaults with the reason.
 fn read(data: &Path) -> Read {
     let mut problems = Vec::new();
     let path = crate::commands::bindings_path(data);
@@ -1247,9 +1107,6 @@ fn read(data: &Path) -> Read {
     }
 }
 
-/// Writes what `write` asks on a thread of its own, reads both files again, has the Stage
-/// thread take what it keeps (after a write to the interface document) and name its outputs,
-/// and shows it all in Content with `answer`.
 fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
     let (data, adder, poster) = (me.data.clone(), me.adder.clone(), w.poster());
     let spawned = std::thread::Builder::new()
@@ -1323,8 +1180,6 @@ fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
     }
 }
 
-/// On the Content thread: the editors show what the files hold, the session programs and
-/// external commands just saved are Content's, and `answer` is said.
 #[allow(
     clippy::too_many_arguments,
     reason = "what one read of the files and one turn of the Stage thread found, shown in one step"
@@ -1374,7 +1229,6 @@ fn shown(
 }
 
 impl Installed {
-    /// Gives the editors what the files hold and which outputs there are.
     fn show(&self, w: &mut World, read: &Read, outputs: &[Output]) {
         let sh = self.component.shared().clone();
         let focus = read.input.focus;

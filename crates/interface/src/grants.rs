@@ -1,19 +1,3 @@
-//! File grants by gesture (stage DS-42, `05u` #40): what the user chose in the interface's own
-//! picker becomes a grant the Program mints and answers; no component names a path.
-//!
-//! The Stage records each honoured choice (`Stage::take_file_gestures`); the Program's Stage
-//! extension takes them after the turn that recorded them and hands them here, because minting
-//! reads the file system (`engine::file_grants::FileGrants::mint` canonicalises and checks the
-//! path) and the Stage thread never waits on a file. This thread mints each path — the gesture's
-//! mode and scope for a picked file, reading only for a dropped one — and answers through the
-//! extension (`Adder::granted`, `Adder::refused`), which calls `Stage::file_granted` or
-//! `file_refused` on the Stage thread; Content hears them in order. A gesture made before the
-//! Cell opens waits here for its grants. The thread sleeps until asked.
-//!
-//! A pinned requester that asked to keep its grant keeps it across restarts (P-39): the grant is
-//! stored in [`KEPT_FILE`] in the data directory, never in the saved scene, and put back under its
-//! own token when the Cell opens again, while its requester is still a pinned placement.
-
 use std::collections::HashSet;
 use std::io::{self, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -28,23 +12,17 @@ use lince_wire::files::{FileGrant, FileMode, FileScope};
 use crate::adding::Adder;
 
 enum Msg {
-    /// The engine's grants, once the Cell is open.
     Engine(FileGrants),
     Gestures(Vec<Asked>),
-    /// A create-only grant's file was made (the engine's first save through it).
     Created(GrantToken),
 }
 
-/// A gesture to mint, with its requester's persistent id when the grant is to be kept (P-39).
 #[derive(Clone, Debug)]
 pub struct Asked {
     pub gesture: FileGesture,
-    /// Where the kept grant is stored against; `None` (an unsaved requester): kept for this run
-    /// only.
     pub requester: Option<Pid>,
 }
 
-/// The way to the grants thread.
 #[derive(Clone, Debug)]
 pub struct Grants {
     tx: mpsc::Sender<Msg>,
@@ -60,7 +38,6 @@ impl std::fmt::Debug for Msg {
     }
 }
 
-/// The display name of a granted path: its own name, none of the folders above it.
 fn display_name(path: &Path) -> Box<str> {
     path.file_name().map_or_else(
         || path.to_string_lossy().into(),
@@ -68,9 +45,6 @@ fn display_name(path: &Path) -> Box<str> {
     )
 }
 
-/// Mints one gesture's grants, each with its token: every path, or the reason the first one
-/// failed. A picked path takes the gesture's mode and scope; a dropped one is granted for reading
-/// only, as the file or the folder it is.
 pub fn mint(
     grants: &FileGrants,
     g: &FileGesture,
@@ -115,18 +89,13 @@ pub fn mint(
         .collect()
 }
 
-/// The kept grants' file in the data directory (P-39). Never part of the saved scene: a custom
-/// Castle copies its items' settings, and no path may leave this machine with one.
 pub const KEPT_FILE: &str = "file-grants.kept";
-/// The most grants kept; past it the oldest are let go (not restored after the next restart).
 const MAX_KEPT: usize = 256;
 
-/// A grant kept across restarts: its token, the placement that asked for it, and the grant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     pub token: GrantToken,
     pub requester: Pid,
-    /// Canonical when it was granted.
     pub path: PathBuf,
     pub mode: Mode,
     pub scope: Scope,
@@ -147,8 +116,6 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// The kept grants as the file holds them: a JSON list, the path as its bytes in hexadecimal (a
-/// path need not be UTF-8), the requester's id as 32 hexadecimal digits.
 pub fn encode(kept: &[Kept]) -> Vec<u8> {
     let rows: Vec<serde_json::Value> = kept
         .iter()
@@ -166,7 +133,6 @@ pub fn encode(kept: &[Kept]) -> Vec<u8> {
     serde_json::to_vec_pretty(&rows).unwrap_or_default()
 }
 
-/// The kept grants of a file's bytes; a record that does not read whole is left out.
 pub fn decode(bytes: &[u8]) -> Vec<Kept> {
     let Ok(serde_json::Value::Array(rows)) = serde_json::from_slice::<serde_json::Value>(bytes)
     else {
@@ -205,28 +171,24 @@ pub fn decode(bytes: &[u8]) -> Vec<Kept> {
         .collect()
 }
 
-/// Where the kept grants are stored.
 #[derive(Clone, Debug)]
 pub struct KeptStore {
     file: PathBuf,
 }
 
 impl KeptStore {
-    /// The store of the data directory `data`.
     pub fn new(data: &Path) -> KeptStore {
         KeptStore {
             file: data.join(KEPT_FILE),
         }
     }
 
-    /// What is stored; nothing when there is no file or it does not read.
     pub fn load(&self) -> Vec<Kept> {
         std::fs::read(&self.file)
             .map(|b| decode(&b))
             .unwrap_or_default()
     }
 
-    /// Replaces what is stored, whole: written beside, flushed, renamed over, the folder flushed.
     pub fn save(&self, kept: &[Kept]) -> io::Result<()> {
         let dir = self
             .file
@@ -243,16 +205,12 @@ impl KeptStore {
     }
 }
 
-/// What the grants thread keeps across restarts: where, and which requesters may keep a grant
-/// (the placements pinned in the saved scene the program started from).
 #[derive(Clone, Debug)]
 pub struct Keeping {
     pub store: KeptStore,
     pub pinned: HashSet<Pid>,
 }
 
-/// Puts back the kept grants whose requester is still pinned, under their own tokens; returns
-/// those that came back (a file removed since, or no longer what its scope says, is let go).
 pub fn restore(grants: &FileGrants, kept: Vec<Kept>, pinned: &HashSet<Pid>) -> Vec<Kept> {
     kept.into_iter()
         .filter(|k| {
@@ -264,15 +222,12 @@ pub fn restore(grants: &FileGrants, kept: Vec<Kept>, pinned: &HashSet<Pid>) -> V
         .collect()
 }
 
-/// The thread's grants: what is restored at the Cell's opening and added by kept gestures.
 struct KeptGrants {
     keeping: Keeping,
     kept: Vec<Kept>,
 }
 
 impl KeptGrants {
-    /// The engine's table is new (the Cell opened): put back what may come back; store again if
-    /// anything was let go.
     fn opened(&mut self, grants: &FileGrants) {
         let stored = self.keeping.store.load();
         let n = stored.len();
@@ -284,9 +239,6 @@ impl KeptGrants {
         }
     }
 
-    /// A kept create-only grant's file was made: the engine's grant is read-write for that file
-    /// from now on, and so is the kept record, so the next start restores it (a "create" grant is
-    /// refused once its file exists).
     fn created(&mut self, token: GrantToken) {
         let Some(k) = self
             .kept
@@ -301,7 +253,6 @@ impl KeptGrants {
         }
     }
 
-    /// Grants minted for a pinned requester that asked to keep them.
     fn add(&mut self, grants: &FileGrants, requester: Pid, minted: &[(GrantToken, FileGrant)]) {
         for (token, _) in minted {
             if let Some(g) = grants.grant(*token) {
@@ -326,8 +277,6 @@ impl KeptGrants {
 }
 
 impl Grants {
-    /// Starts the thread; it answers through `adder`. `start` runs first on it (its priority).
-    /// With `keeping`, kept grants are stored and put back when the Cell opens (P-39).
     pub fn spawn(
         adder: Adder,
         start: Box<dyn FnOnce() + Send>,
@@ -389,13 +338,10 @@ impl Grants {
         Ok(Grants { tx })
     }
 
-    /// The engine's grants: the Cell is open.
     pub fn engine_ready(&self, grants: FileGrants) {
         let _ = self.tx.send(Msg::Engine(grants));
     }
 
-    /// Gestures the Stage recorded, each with its requester's persistent id when its grant is to
-    /// be kept.
     pub fn gestures(&self, gestures: Vec<Asked>) {
         if !gestures.is_empty() {
             let _ = self.tx.send(Msg::Gestures(gestures));
@@ -531,8 +477,6 @@ mod tests {
         assert_eq!(&*folder[0].1.name, &*display_name(dir.path()));
     }
 
-    /// The kept grants' file reads back what was written, a path that is not UTF-8 included, and
-    /// leaves out a record that does not read whole.
     #[test]
     fn kept_grants_are_stored_and_read_back() {
         let dir = tempfile::tempdir().expect("temp dir");
@@ -574,11 +518,6 @@ mod tests {
         );
     }
 
-    /// When the Cell opens, the kept grants of requesters still pinned come back under their own
-    /// tokens; one whose requester is no longer pinned, or whose file went, does not.
-    /// A kept create-only grant is kept read-write once its file is made (what the engine's
-    /// `set_on_created` reports after its first save, which the engine's own test covers), so a
-    /// restart restores it with the file; another kept record stays as it was.
     #[test]
     fn a_kept_create_grant_is_kept_read_write_once_its_file_is_made() {
         let dir = tempfile::tempdir().expect("temp dir");
@@ -682,7 +621,6 @@ mod tests {
         assert!(after.grant(kept[1].token).is_none() && after.grant(kept[2].token).is_none());
     }
 
-    /// The picker lists the test's folder only.
     struct OneFolder(PathBuf);
 
     impl lince_workspace::picker::Folders for OneFolder {
@@ -698,14 +636,6 @@ mod tests {
         }
     }
 
-    /// The whole flow on the real Stage (null host, 800 × 480) with Content and the workspace
-    /// components' picker (`05u` #40, stage DS-42, P-38, P-39): a component pinned to the screen asks
-    /// for a file to keep; the picker lists the folder; Down and Return choose its file (the
-    /// Stage's gesture); the Program's extension takes the gesture with the requester's persistent
-    /// id; the grants thread mints it and stores it as kept; the component hears
-    /// `FileGranted` with a `file:` source that names no path. After a restart (a new engine
-    /// table) the grant is back under the same token while the requester is pinned, and let go
-    /// once it is not.
     #[test]
     fn a_picked_file_reaches_the_component_as_a_grant_kept_across_restarts() {
         use lince_content::reactive::RtExt as _;

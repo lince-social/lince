@@ -1,7 +1,3 @@
-//! A caller picks the exact fields to expose. This same private feature
-//! works with local, learned and service controllers, recordings and the
-//! training UI. Quantities involving conservation are read-only. The owner
-//! applies material and terrain changes through reservation-backed steps.
 use super::{Component, Digest, Geometry, World, digest, identity};
 use crate::geist::control::{
     Channel, Command, Controller, Decision, Deployment, Feature, Mode, Schema, store::Snapshot,
@@ -29,8 +25,6 @@ pub enum Quantity {
 pub struct Field {
     pub quantity: Quantity,
     pub name: String,
-    /// None grants observation only. Commands are absolute, in the
-    /// observation's units. The output order skips read-only fields.
     pub write: Option<[f64; 2]>,
 }
 
@@ -58,9 +52,6 @@ pub struct Trial {
     pub changed: Vec<u64>,
 }
 
-/// A sparse editable copy. Only selected values cross the feature boundary.
-/// Effects persist in this design copy after release. A host must call
-/// review() against the same source to turn the result into an Edit.
 #[derive(Clone)]
 pub struct Surface {
     fields: Vec<Field>,
@@ -283,8 +274,6 @@ impl Surface {
         self.review_pinned(world, digest(world)?)
     }
 
-    /// A comparison can evaluate many controllers on the same immutable
-    /// snapshot. Hash the source once for that group.
     pub(super) fn review_pinned(
         &self,
         world: &World,

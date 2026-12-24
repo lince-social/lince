@@ -1,4 +1,3 @@
-//! Private references and source credentials live only inside the mounted panel.
 use super::*;
 use serde_json::json;
 #[derive(Clone)]

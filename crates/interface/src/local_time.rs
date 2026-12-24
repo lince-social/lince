@@ -1,18 +1,9 @@
-//! The device's local time zone for Content (`World::set_local_time`): Content has no time-zone
-//! database, so what shows a clock time (the Command Castle's runs) reads the offset the Program
-//! gives. Given at start, and again when the zone may have changed — the device's zone set anew,
-//! or its offset now changed (a daylight saving change) —, checked once a minute while a
-//! computation reads the offset. A one-off read always uses the system zone directly.
-
 use std::rc::Rc;
 
 use lince_content::world::World;
 
-/// How often the zone is looked at: what a change of the device's zone waits at most.
 const CHECK_NS: u64 = 60_000_000_000;
 
-/// The local offset from UTC at instant `ms` (ms since 1970), in seconds east of UTC, from the
-/// system's zone (`chrono::Local`: `TZ`, else `/etc/localtime`); 0 for an instant out of range.
 pub fn offset_at(ms: i64) -> i32 {
     use chrono::TimeZone;
     chrono::Local
@@ -21,7 +12,6 @@ pub fn offset_at(ms: i64) -> i32 {
         .map_or(0, |t| t.offset().local_minus_utc())
 }
 
-/// What tells a change of zone: the device's zone and its offset now.
 fn mark() -> (Option<String>, i32) {
     (
         crate::life::device_zone(),
@@ -29,7 +19,6 @@ fn mark() -> (Option<String>, i32) {
     )
 }
 
-/// Gives Content the local zone and keeps it current.
 pub fn install(w: &mut World) {
     w.set_local_time(Rc::new(offset_at));
     keep(w, mark());

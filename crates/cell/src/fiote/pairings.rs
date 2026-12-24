@@ -1,5 +1,3 @@
-//! Local operator settings. Pairing secrets never enter Records, provider
-//! profiles, thread snapshots or the Fiote request catalogue.
 use super::{Engine, Host, Secret, credentials};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -335,8 +333,6 @@ fn configuration(saved: &Saved, toml: bool) -> Result<Secret, String> {
 }
 
 impl Host {
-    /// Only the local Fiote settings adapter handles this operation. It is
-    /// deliberately absent from the model, remote and speech request APIs.
     pub async fn external_agents(&self, input: Value) -> Result<(Value, Option<Secret>), String> {
         let request = serde_json::from_value(input).map_err(|_| "Invalid MCP settings request.")?;
         let mut pairings = self.pairings.lock().await;

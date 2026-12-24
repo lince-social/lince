@@ -1,15 +1,3 @@
-//! What every attached view of a project shows beside `Project revision`: `Selected source` and
-//! `Save state` (01-project, the native authoring route).
-//!
-//! Both are read from the one shared session and from what the destination's write grant said
-//! ([`lince_ailuros_project::session::Published`]), and both follow the session's `turn`, so a
-//! selection made in one view, an edit in another and a write the Program accepts are shown at
-//! once by every view attached to the session. No view keeps an answer of its own.
-//!
-//! The answers themselves are typed in the session (`Session::selected_source`,
-//! `Session::save_state`); this module only renders them, so a test of the session is a test of
-//! what every view reads.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -21,7 +9,6 @@ use lince_controls::look;
 
 use super::{Castle, NO_PROJECT};
 
-/// `Selected source` and `Save state`, one labelled status each, under `Project revision`.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
@@ -37,8 +24,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// Where the working draft stands beside the last exported revision (`Session::head`): what a
-/// recovered draft holds beyond its archive.
 fn head_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);
@@ -47,7 +32,6 @@ fn head_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     Arc::from(head_line(&shared.session.borrow().head()))
 }
 
-/// `head` in words: the exported revision, the edits since it and the sources they changed.
 fn head_line(head: &Head) -> String {
     let edits = head.journal.saturating_sub(head.exported_at.unwrap_or(0));
     let sources = if head.unsaved.is_empty() {
@@ -61,8 +45,6 @@ fn head_line(head: &Head) -> String {
     }
 }
 
-/// The source that holds the shared selection, or the entry when nothing is selected, with the
-/// project's display name. Never a path of the machine and never a grant handle.
 fn source_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);
@@ -77,8 +59,6 @@ fn source_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     ))
 }
 
-/// Whether the draft is safely written, judged against what the Program said of the last write
-/// through the destination's grant.
 fn save_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);

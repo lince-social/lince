@@ -49,7 +49,6 @@ impl Entry {
 }
 
 impl Registry {
-    /// Freeze the effective grant and the turn policy together before dispatch.
     pub fn for_thread_project(project: &crate::config::Project) -> Result<Self, String> {
         let access = project.effective_access();
         let mut active = Self::default();
@@ -66,7 +65,6 @@ impl Registry {
         self.register_project(directory, true, true)
     }
 
-    /// Construct the file and shell tools permitted for this turn.
     pub fn register_project(
         &mut self,
         directory: &Path,

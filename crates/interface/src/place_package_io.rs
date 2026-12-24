@@ -1,4 +1,3 @@
-//! Verified, offline input and atomic, non-overwriting publication of small place packages.
 use crate::offline_package::OneStore;
 use lince_world::package::{
     Blobs,

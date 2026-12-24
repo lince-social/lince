@@ -1,6 +1,3 @@
-//! Independent comparisons of the expanded asymmetric unit to the source file's
-//! formula sum, formula units Z and reference density. Missing reference fields
-//! produce absent results. Bounds and observations use the same physical units.
 use super::Crystal;
 use crate::{Result, element};
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,9 +17,7 @@ impl Comparison {
 
 #[derive(Debug, Clone)]
 pub struct References {
-    /// Occupancy-weighted atoms per conventional unit cell, by atomic number.
     pub formula: Option<BTreeMap<u8, Comparison>>,
-    /// Mass per volume in g/cm³.
     pub density: Option<Comparison>,
 }
 
@@ -63,9 +58,6 @@ fn unit_content(formula: &str, z: f64) -> Result<BTreeMap<u8, f64>> {
     Ok(counts)
 }
 
-/// Check the flat element/count formula subset and reported density against
-/// independently expanded sites. The caller supplies isotope-appropriate molar
-/// masses in g/mol and absolute tolerances in atoms per cell and g/cm³.
 pub fn compare(
     crystal: &Crystal<'_>,
     mass: impl Fn(u8) -> Option<f64>,

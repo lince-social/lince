@@ -1,18 +1,3 @@
-//! "Fiote context" of the Scene document inspector (stage 017's laboratory showcase): the
-//! bounded, revisioned context of a selection that Fiote is given, read on the serving side under
-//! a participant's grant. The room is fixture B34/B36's (three overlapping sources), kept on the
-//! one store. The display corner (16 occurrences from the three sources) or 10,000 hidden
-//! annotations are selected; the context is asked for as the host or as the visitor, and its
-//! lines show its members on this page, the local frame and units, the bounds, the fields its
-//! grant withholds, the selected occurrences it does not deliver, what waits for later pages and
-//! the bytes it took under its cap. "Next page of the context" follows the continuation, which
-//! expires once a selected object is moved by hand; "Ask for what changed since" is answered with
-//! a delta. "Ask Fiote with this context" captures a delegated request for Fiote (stage 012)
-//! carrying the context, read under the reader's grant.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::one_store::grouped;
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
@@ -46,7 +31,6 @@ pub const TOO_WIDE: &str =
     "Fiote's delegation covers at most 256 placements: select the display corner.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// Whose grant the context is read under.
 #[derive(
     Clone,
     Copy,
@@ -59,6 +43,7 @@ pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
     serde::Deserialize,
     schemars::JsonSchema,
 )]
+#[schemars(description = "Whose grant the context is read under.")]
 #[serde(rename_all = "kebab-case")]
 pub enum Reader {
     #[default]
@@ -69,7 +54,6 @@ pub enum Reader {
 impl Reader {
     pub const ALL: [Reader; 2] = [Reader::Host, Reader::Visitor];
 
-    /// The principal's name on the serving side.
     pub fn name(self) -> &'static str {
         match self {
             Reader::Host => "host",
@@ -77,7 +61,6 @@ impl Reader {
         }
     }
 
-    /// "Read as host", "Reading as host" for the one reading.
     pub fn caption(self, reading: bool) -> String {
         format!(
             "{} as {}",
@@ -87,45 +70,37 @@ impl Reader {
     }
 }
 
-/// What is selected.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[schemars(description = "What is selected.")]
 #[serde(rename_all = "kebab-case")]
 pub enum Chosen {
     Corner,
     Many,
 }
 
-/// The selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Selection {
     pub chosen: Chosen,
     pub occurrences: usize,
-    /// The byte cap its contexts are asked under.
     pub cap: usize,
 }
 
-/// What the last context leaves out.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Omitted {
-    /// The withheld fields, as one line ("none" when nothing is withheld).
     pub fields: Arc<str>,
     pub unavailable: u64,
     pub members: u64,
     pub nearby: u64,
 }
 
-/// The last context given, a whole page or a delta.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Shown {
-    /// A delta: the members changed and removed since the revision it starts from.
     pub delta: Option<(usize, usize)>,
-    /// The members delivered in all, and this page's (positions from 1; 0 when none).
     pub total: u64,
     pub first: u64,
     pub last: u64,
-    /// The local frame: "root", or the name of the placement it is.
     pub frame: Option<Arc<str>>,
     pub bounds: Option<Arc<str>>,
     pub nearby: usize,
@@ -136,30 +111,25 @@ pub struct Shown {
     pub more: bool,
 }
 
-/// The request captured for Fiote, with the context it carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Handed {
-    /// A delta (changed, removed), or the whole context.
     pub delta: Option<(usize, usize)>,
     pub total: u64,
     pub unavailable: u64,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
-    /// The room's placements, once loaded.
     pub room: Option<usize>,
     pub reader: Reader,
     pub selection: Option<Selection>,
     pub shown: Option<Shown>,
-    /// The reader's session served a context before: a delta can be asked for.
     pub since: bool,
     pub handed: Option<Handed>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -167,32 +137,34 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// Starts a new store of the B34/B36 room and grants its participants.
+    #[schemars(description = "Starts a new store of the B34/B36 room and grants its participants.")]
     Load,
-    /// Reads as this participant.
+    #[schemars(description = "Reads as this participant.")]
     ReadAs(Reader),
-    /// Selects the display corner, or 10,000 hidden annotations (added as one edit the first
-    /// time).
+    #[schemars(
+        description = "Selects the display corner, or 10,000 hidden annotations (added as one edit the first\ntime)."
+    )]
     Select(Chosen),
-    /// The whole context of the selection, its first page.
+    #[schemars(description = "The whole context of the selection, its first page.")]
     Whole,
-    /// What changed since the context the reader was given last.
+    #[schemars(description = "What changed since the context the reader was given last.")]
     Since,
-    /// The page after the last one.
+    #[schemars(description = "The page after the last one.")]
     Next,
-    /// Moves the last selected placement 0.25 m along X through the native controls.
+    #[schemars(
+        description = "Moves the last selected placement 0.25 m along X through the native controls."
+    )]
     Move,
-    /// Captures a delegated request for Fiote carrying the selection's context.
+    #[schemars(
+        description = "Captures a delegated request for Fiote carrying the selection's context."
+    )]
     Hand,
 }
 
-/// "Moved {name} 0.25 m along X by hand."
 pub fn moved(name: &str) -> String {
     format!("Moved {name} 0.25 m along X by hand.")
 }
 
-/// "Gave the {reader} the whole context: {total} members." or "Gave the {reader} a delta: {c}
-/// changed, {r} removed."
 pub fn gave(reader: Reader, s: &Shown) -> String {
     match s.delta {
         None => format!(
@@ -207,7 +179,6 @@ pub fn gave(reader: Reader, s: &Shown) -> String {
     }
 }
 
-/// "Asked Fiote with the whole context: {total} members." or "Asked Fiote with a delta: …".
 pub fn asked(h: &Handed) -> String {
     match h.delta {
         None => format!(
@@ -220,12 +191,10 @@ pub fn asked(h: &Handed) -> String {
     }
 }
 
-/// "Context room: {n} placements".
 pub fn room_line(placements: usize) -> String {
     format!("Context room: {} placements", grouped(placements))
 }
 
-/// "Selection: the display corner · 16 occurrences".
 pub fn selection_line(s: &Selection) -> String {
     format!(
         "Selection: {} · {} occurrences",
@@ -237,8 +206,6 @@ pub fn selection_line(s: &Selection) -> String {
     )
 }
 
-/// "Context: whole · {total} members · page {first} to {last} · revision {r}" or "Context: delta ·
-/// {c} changed, {r} removed of {total} members · revision {r}".
 pub fn context_line(s: &Shown) -> String {
     let total = grouped(usize::try_from(s.total).unwrap_or(usize::MAX));
     match s.delta {
@@ -260,7 +227,6 @@ pub fn context_line(s: &Shown) -> String {
     }
 }
 
-/// "Frame: root · units m" or "Frame: not given · units m".
 pub fn frame_line(s: &Shown) -> String {
     format!(
         "Frame: {} · units m",
@@ -268,17 +234,14 @@ pub fn frame_line(s: &Shown) -> String {
     )
 }
 
-/// "Bounds: {bounds}" or "Bounds: not given".
 pub fn bounds_line(s: &Shown) -> String {
     format!("Bounds: {}", s.bounds.as_deref().unwrap_or("not given"))
 }
 
-/// "Withheld fields: {fields}".
 pub fn withheld_line(s: &Shown) -> String {
     format!("Withheld fields: {}", s.omitted.fields)
 }
 
-/// "Unavailable: {n} of {selected} selected".
 pub fn unavailable_line(s: &Shown, selected: usize) -> String {
     format!(
         "Unavailable: {} of {} selected",
@@ -287,8 +250,6 @@ pub fn unavailable_line(s: &Shown, selected: usize) -> String {
     )
 }
 
-/// "Nearby: {given} permitted items given · later pages: {members} members · nearby not given:
-/// {nearby}".
 pub fn rest_line(s: &Shown) -> String {
     format!(
         "Nearby: {} permitted items given · later pages: {} members · nearby not given: {}",
@@ -298,7 +259,6 @@ pub fn rest_line(s: &Shown) -> String {
     )
 }
 
-/// "Within the byte cap of {cap}: {bytes} bytes" (or "Over the byte cap of …").
 pub fn bytes_line(s: &Shown) -> String {
     format!(
         "{} the byte cap of {}: {} bytes",
@@ -308,8 +268,6 @@ pub fn bytes_line(s: &Shown) -> String {
     )
 }
 
-/// "Fiote's request carries the whole context: {total} members, {unavailable} unavailable" or
-/// "Fiote's request carries a delta: {c} changed, {r} removed".
 pub fn handed_line(h: &Handed) -> String {
     match h.delta {
         None => format!(
@@ -323,7 +281,6 @@ pub fn handed_line(h: &Handed) -> String {
     }
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

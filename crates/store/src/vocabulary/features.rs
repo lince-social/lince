@@ -1,5 +1,3 @@
-//! Built-in feature bindings and the assertion shapes they accept.
-
 use std::collections::HashSet;
 
 use nucleus::vocabulary::{FeatureBinding, parse_meaning_set};
@@ -15,7 +13,6 @@ use crate::{
 
 const MAX_FEATURE_MEANINGS: usize = 128;
 
-/// Built-in feature names in display order.
 pub const FEATURES: [&str; 21] = [
     "assignment",
     "containment",
@@ -40,10 +37,6 @@ pub const FEATURES: [&str; 21] = [
     "transcript",
 ];
 
-/// Reads one feature's revision, accepted concepts, and write concept.
-///
-/// # Errors
-/// Returns an error for an unknown feature or failed binding read.
 pub async fn feature_binding_on(
     connection: &mut SqliteConnection,
     feature: &str,
@@ -64,10 +57,6 @@ pub async fn feature_binding_on(
     })
 }
 
-/// Reads one feature binding from the pool.
-///
-/// # Errors
-/// Returns an error for an unknown feature or failed binding read.
 pub async fn feature_binding(
     pool: &SqlitePool,
     feature: &str,
@@ -76,10 +65,6 @@ pub async fn feature_binding(
     feature_binding_on(&mut connection, feature).await
 }
 
-/// Reads all built-in bindings in feature order.
-///
-/// # Errors
-/// Returns an error if any binding is missing or unreadable.
 pub async fn feature_bindings(pool: &SqlitePool) -> Result<Vec<FeatureBinding>, StoreError> {
     let mut connection = pool.acquire().await?;
     let mut bindings = Vec::with_capacity(FEATURES.len());
@@ -89,18 +74,10 @@ pub async fn feature_bindings(pool: &SqlitePool) -> Result<Vec<FeatureBinding>, 
     Ok(bindings)
 }
 
-/// Returns the current write concept for a built-in feature.
-///
-/// # Errors
-/// Returns an error for an unknown feature or failed binding read.
 pub async fn feature_write(pool: &SqlitePool, feature: &str) -> Result<String, StoreError> {
     Ok(feature_binding(pool, feature).await?.write_concept_uid)
 }
 
-/// Resolves a feature to its write concept.
-///
-/// # Errors
-/// Returns an error for an unknown feature or failed binding read.
 pub async fn feature_resolve(
     pool: &SqlitePool,
     feature: &str,
@@ -108,19 +85,11 @@ pub async fn feature_resolve(
     feature_write(pool, feature).await.map(Some)
 }
 
-/// Validates a feature and returns its explicit read selector.
-///
-/// # Errors
-/// Returns an error for an unknown feature or failed binding read.
 pub async fn feature_read(pool: &SqlitePool, feature: &str) -> Result<Option<String>, StoreError> {
     feature_binding(pool, feature).await?;
     Ok(Some(format!("feature:{feature}")))
 }
 
-/// Returns the feature's write concept on the caller's connection.
-///
-/// # Errors
-/// Returns an error for an unknown feature or failed binding read.
 pub async fn feature_write_on(
     connection: &mut SqliteConnection,
     feature: &str,
@@ -130,10 +99,6 @@ pub async fn feature_write_on(
         .write_concept_uid)
 }
 
-/// Checks whether the concept is accepted by the feature.
-///
-/// # Errors
-/// Returns an error if the membership cannot be read.
 pub async fn is_feature_on(
     connection: &mut SqliteConnection,
     feature: &str,
@@ -143,10 +108,6 @@ pub async fn is_feature_on(
         .bind(feature).bind(concept).fetch_one(connection).await
 }
 
-/// Validates the assertion against feature shapes that accept its predicate.
-///
-/// # Errors
-/// Returns an error for an incompatible assertion or failed feature lookup.
 pub async fn validate_feature_assertion_on(
     connection: &mut SqliteConnection,
     assertion: &NewAssertion<'_>,
@@ -181,10 +142,6 @@ pub async fn validate_feature_assertion_on(
     Ok(())
 }
 
-/// Expands an explicit meaning set, feature selector, or concept hierarchy.
-///
-/// # Errors
-/// Returns an error for invalid or unavailable selections, or failed reads.
 pub async fn meaning_family(
     pool: &SqlitePool,
     token: &str,
@@ -213,10 +170,6 @@ pub async fn meaning_family(
     }
 }
 
-/// Previews a concept addition or removal and reports incompatible active assertions.
-///
-/// # Errors
-/// Returns an error for an unknown definition, invalid write selection, or failed reads.
 pub async fn feature_preview_on(
     connection: &mut SqliteConnection,
     feature: &str,
@@ -293,10 +246,6 @@ async fn preview_counts_on(
     .await
 }
 
-/// Replaces a feature binding in the caller's write transaction.
-///
-/// # Errors
-/// Returns an error for stale bindings, incompatible assertions, invalid concepts, or failed writes.
 pub async fn bind_feature_on(
     connection: &mut SqliteConnection,
     binding: &FeatureBinding,

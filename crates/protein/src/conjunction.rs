@@ -1,5 +1,3 @@
-//! Flattens conjunctions for sources that consume a list of leaf predicates.
-
 use std::borrow::Cow;
 
 use nucleus::performance::{Span, add};

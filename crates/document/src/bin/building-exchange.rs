@@ -1,4 +1,3 @@
-//! Inspect IFC quantities and the elements referenced by a BCF archive.
 use lince_document::building::{Exchange, issues};
 use std::{env, fs::File, io::Read};
 fn read(path: &str) -> Result<Vec<u8>, String> {

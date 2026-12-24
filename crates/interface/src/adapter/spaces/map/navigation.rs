@@ -1,4 +1,3 @@
-//! The provider is shared by the Cell so all its maps respect one rate limit.
 use super::{Cancel, Maps, Outcome, Progress, Reply, RunCtx};
 use engine::file_grants::{Grant, GrantToken, Mode, Scope};
 use lince_map::navigation::{Geocoder, Provider, Router, Settings};

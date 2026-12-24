@@ -1,6 +1,3 @@
-//! Re-read the bounded observations on every admission. Frozen labels
-//! describe a past decision. Only current study fields and operator samples
-//! can support a new observation.
 use super::*;
 use crate::session::Staged;
 

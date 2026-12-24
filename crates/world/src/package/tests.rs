@@ -1,5 +1,3 @@
-//! Stage 020's completion checks and the package's refusals (B15's hostile-file subset).
-
 use std::io;
 use std::path::Path;
 
@@ -17,7 +15,6 @@ use super::scenario::{self, Showcase};
 use super::transfer::{Cut, Garbled, INDEX_FILE, Outcome, transfer};
 use super::{Blobs, CHUNK, DocumentForm, Hash, Rights, digest, from_hex, hex};
 
-/// The one store's tree, as the Program passes it in.
 struct OneStore;
 
 impl DocumentForm for OneStore {
@@ -208,7 +205,6 @@ fn reachable_definitions_follow_slots_and_the_grant_bounds_the_export() {
     );
 }
 
-/// Completion check 1, first part: inspect the package and open the supplied scene offline.
 #[test]
 fn both_forms_hold_the_same_package_and_reopen_offline_with_no_request() {
     let w = written();
@@ -261,7 +257,6 @@ fn both_forms_hold_the_same_package_and_reopen_offline_with_no_request() {
     assert_eq!(counted.reads(), 0, "no request reached the peer");
 }
 
-/// Completion check 1, second part: remove a required payload and see an actionable result.
 #[test]
 fn a_missing_required_payload_is_reported_with_what_to_do() {
     let w = written();
@@ -332,7 +327,6 @@ fn a_missing_required_payload_is_reported_with_what_to_do() {
     );
 }
 
-/// Completion check 2, first part: one range read locates a payload in the packed form.
 #[test]
 fn one_range_read_locates_a_payload() {
     let w = written();
@@ -366,8 +360,6 @@ fn staging_opens(staging: &Path, fixture: &Supplied) {
     assert_eq!(opened.scene(), Some(scene_of(fixture)));
 }
 
-/// Completion check 2, second part: interrupt a transfer and resume it; chunks verify by hash
-/// and nothing is fetched twice.
 #[test]
 fn an_interrupted_transfer_resumes_without_fetching_anything_twice() {
     let w = written();
@@ -449,8 +441,6 @@ fn an_offline_transfer_sends_nothing() {
     assert_eq!(gate.asked(), 1);
 }
 
-/// Rewrites the table digest after a change to the table, so the change itself is what the
-/// reader meets.
 fn reseal(bytes: &mut [u8]) {
     let count = u32::from_le_bytes(bytes[12..16].try_into().expect("four bytes")) as usize;
     let end = HEADER + count * pack::ENTRY;

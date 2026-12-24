@@ -1,7 +1,3 @@
-//! Two damped hinges and a board under one Master. The policy is authorized
-//! to read the two axes and entry events, and to act on the left and the
-//! driver only. The right axis receives only the external event stream.
-
 mod goal;
 mod lamp;
 
@@ -38,7 +34,6 @@ pub enum Event {
         duration_ns: u64,
     },
     FirmwarePeriod(u64),
-    /// The local operator takes the driver, canceling any active pattern.
     ManualDriver {
         high: bool,
         duration_ns: u64,
@@ -132,10 +127,7 @@ pub struct Visit {
     pub plan: VisitPlan,
     pub will: Will,
     pub evaluations: u32,
-    /// The immediate handoff on a manual unplug is a separate observation
-    /// at the same instant as the last committed sample.
     pub released: Option<Sample>,
-    /// At zero an unplug may precede the initial communication point.
     #[serde(default)]
     pub release_before_start: bool,
 }
@@ -155,12 +147,10 @@ impl Visit {
         access(self.will).rights
     }
 
-    /// Recompute feedback from the same external inputs, with no controller.
     pub fn ordinary(&self) -> Result<Room, &'static str> {
         VisitTrial::with_plan(Will::Ordinary, self.plan.clone())?.finish()
     }
 
-    /// Replay the accepted decisions independently of the original policy.
     pub fn replay(&self) -> Result<Room, &'static str> {
         if self.log.len() > CAPACITY || self.log.windows(2).any(|r| r[0].at_ns > r[1].at_ns) {
             return Err("incomplete or out-of-order capture");
@@ -742,16 +732,12 @@ impl VisitTrial {
         self.record()
     }
 
-    /// A display reads the latest completed solver step. No rounding is
-    /// applied to policy deadlines, timer edges or physical durations.
     pub fn display_at(&mut self, requested_ns: u64) -> Result<Sample, &'static str> {
         let point = requested_ns.min(self.memory.trace.plan.end_ns) / MS * MS;
         self.advance_to(point)?;
         Ok(self.sample())
     }
 
-    /// Advancing to a display time never adds a decision or sample. All
-    /// boundaries are fixed by the plan, controller cadence and domain timers.
     pub fn advance_to(&mut self, at_ns: u64) -> Result<(), &'static str> {
         if at_ns < self.now() || at_ns > self.memory.trace.plan.end_ns || !at_ns.is_multiple_of(MS)
         {
@@ -817,8 +803,6 @@ impl VisitTrial {
         Ok(())
     }
 
-    /// Restore only a measured prefix. Running the recorded decisions does
-    /// not call the policy, recreate pending jobs or grant new authority.
     fn prefix(
         trace: &Visit,
         at: u64,

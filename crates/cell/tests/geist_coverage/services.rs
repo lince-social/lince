@@ -1,6 +1,3 @@
-//! Use the service owner attached to a private command Cell. Observe typed
-//! replies, subscription state and native events without connecting peers,
-//! starting a provider or accessing the owner’s shell.
 use super::*;
 use management::Receipts;
 use nucleus::geist::{Call,Revision};

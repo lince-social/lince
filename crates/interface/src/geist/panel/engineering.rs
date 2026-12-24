@@ -1,5 +1,3 @@
-//! All entries use the registered study operation. A subsequent edit is
-//! prepared from the exact private document the worker returned.
 use super::*;
 use lince_laboratory::geist::engineering::{document::METHOD, examples};
 

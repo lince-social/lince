@@ -1,6 +1,3 @@
-//! One serial owner and one outstanding offer per activated role. A reply
-//! names a decision. It cannot replace the host's reads, grant or budget.
-
 use super::{Decision, MS};
 use crate::geist::Digest;
 use lince_kernel::{SECOND, Stamp};
@@ -12,15 +9,10 @@ pub const RECENT: usize = 64;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Command {
-    /// Positive about the local joint axis. N·m·s.
     Impulse(f64),
-    /// Positive about the local joint axis. N·m on [start, expiry).
     Torque { nm: f64, duration_ns: u64 },
-    /// Resolve a four-pulse sequence at the driver.
     Greet,
-    /// Vertical force, N, in the trial's world frame.
     Lift { newtons: f64, duration_ns: u64 },
-    /// Appearance only. Does not energize a driver.
     Glow { duration_ns: u64 },
 }
 
@@ -64,8 +56,6 @@ impl Command {
     }
 }
 
-/// Resolve by intersection on activation. State and action permissions are
-/// separate. A grant covering an entire actor never widens the current offer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rights(u8);
 
@@ -180,8 +170,6 @@ impl Limits {
     }
 }
 
-/// Stable identifiers and the revision closure of the fields actually used.
-/// The owner re-resolves them immediately before commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Access {
     pub trial: u128,
@@ -208,8 +196,6 @@ pub struct Ticket {
     pub sequence: u64,
 }
 
-/// Elapsed wall time belongs to the job host. Simulated expiry is exclusive.
-/// Offline trials can wait at a boundary without extending the wall budget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Window {
@@ -260,8 +246,6 @@ pub struct Reply {
 }
 
 impl Reply {
-    /// The authenticated transport identifies the sender separately. Never
-    /// accept a grant or costs supplied by the responder.
     pub fn from_message(bytes: &[u8]) -> Result<Self, Reason> {
         if bytes.len() > 2048 {
             return Err(Reason::Budget);
@@ -319,7 +303,6 @@ pub struct Effect {
     pub natural: f64,
     pub effective: f64,
     pub work_j: f64,
-    /// A pending physical response is distinct from a measured zero.
     pub measurement: Option<f64>,
 }
 
@@ -367,9 +350,6 @@ fn payload(decision: Decision<Command>) -> Digest {
     *hash.finalize().as_bytes()
 }
 
-/// Capacity is reserved when activated, including a lane for cancellation.
-/// A pending slot reserves one of the remaining actions. There is no way to
-/// spend that reservation through a second outstanding request.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Host {
     access: Access,
@@ -576,16 +556,11 @@ impl Host {
         self.retire(now, Reason::Expired)
     }
 
-    /// Revoke, exit, deletion and explicit unplug all retire the live slot.
-    /// The owner also removes the activation's leases at this boundary.
     pub fn release(&mut self, now: u64) -> Option<Receipt> {
         self.active = false;
         self.retire(now, Reason::Released)
     }
 
-    /// Only the local owner can mint a replacement grant. The actor and
-    /// ticket namespace rotate. Cooldown and charges belong to this trial,
-    /// so changing the selected controller cannot reset either one.
     pub(super) fn change_role(&mut self, access: Access, now: u64) -> Result<(), Reason> {
         if !access.valid()
             || access.trial == self.access.trial
@@ -604,8 +579,6 @@ impl Host {
         Ok(())
     }
 
-    /// A new epoch invalidates even a reply surviving a fork at exactly the
-    /// same simulated time. Identity and authority must be re-resolved first.
     pub fn reissue(&mut self, access: Access, now: u64) -> Result<(), Reason> {
         if !access.valid()
             || !self.access.valid()
@@ -627,9 +600,6 @@ impl Host {
         Ok(())
     }
 
-    /// Consume on the serial owner. sender is supplied by the authenticated
-    /// transport. Invalid candidates cannot steal another role's pending slot.
-    /// The owner callback commits a checked operation or leaves the world intact.
     pub fn answer(
         &mut self,
         reply: Reply,

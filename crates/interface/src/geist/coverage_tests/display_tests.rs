@@ -1,5 +1,3 @@
-//! Real Stage arrangement transactions with two opt-in virtual connectors.
-//! No GPU, physical display, or user preferences participate in these checks.
 use super::*;
 use crate::desktop_settings::StageSide;
 use lince_stage::harness::{NullStageConfig, spawn_null};

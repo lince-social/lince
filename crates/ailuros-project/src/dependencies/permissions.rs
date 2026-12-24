@@ -1,4 +1,3 @@
-//! A local decision to use a dependency and the three possible deliveries.
 use super::{Blocked, Review, Use};
 use serde::{Deserialize, Serialize};
 
@@ -54,7 +53,6 @@ impl Review {
     pub fn permissions(&self, id: &str) -> Permissions {
         self.permissions.get(id).copied().unwrap_or_default()
     }
-    /// Approved acts describe permissions. Presence and tested independence are separate.
     pub fn approved(&self, id: &str, purpose: Purpose) -> bool {
         let Some(entry) = self.entry_of(id) else {
             return false;

@@ -1,16 +1,3 @@
-//! The Sync Castle's "Sources" section (SV5, SV6, SV37–SV55): the Source view's component with what
-//! writes — a preview of what importing a source would create or reuse, its inputs and optional
-//! parts, "Add to Cell", updates, the reviewed Karma, and the folder actions (audit, extract,
-//! export).
-//!
-//! It is hosted: [`section`] builds it under a parent the Sync Castle gives, at the place it gives
-//! "Sync activity" (`lince_component_hosts::SyncActivity`; the Program builds both there). What it
-//! keeps — the address acted on, the selection, the input values, the chosen Record, the shown
-//! answer — lives in the scope it is built in and is never saved (SV82). Every action is one run
-//! (`runs::InsightRun::OpenSource` to read, `runs::SourceCommand` for the rest); a new one
-//! replaces an unanswered one (SV18). The outline is the Source view's (`outline::lines`), one
-//! virtual list.
-
 use crate::outline::{self, Line, Preview};
 use crate::runs::{InsightRun, SourceAnswer, SourceCommand};
 use crate::source::{self, OPEN_LINK, OPEN_RECORD_UID, OPEN_RESOURCE, OPEN_SOURCE};
@@ -30,22 +17,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 pub const HEADING: &str = "Sources";
-/// The old section heading's size (the Sync Castle's sections are 18 px).
 const SECTION: f32 = 18.0;
 pub const FOLDER: &str = "Export or ZIP extraction folder";
 pub const PREVIEW_FIRST: &str = "Preview the source before adding it to the Cell.";
 pub const KARMA_FIRST: &str = "Add the reviewed source before enabling its Karma.";
-/// The outline's height in the section, px (SV5 gave it 120; the list needs room for a preview).
 pub const OUTLINE_HEIGHT: f32 = 260.0;
-/// The longest input value (SV81's limit for a saved one).
 pub const MAX_INPUT_CHARS: usize = 256;
 
-/// Emitted by a Source view that browses a source (SV52, "Import through Sync"): the payload is
-/// the address it last opened (`Arc<str>`). The Program hands it to [`Handed`] and adds a Sync
-/// Castle, whose Sources section opens it.
 pub const IMPORT_THROUGH_SYNC: &str = "import-through-sync";
 
-/// An address waiting for the next Sources section that is built (SV52).
 #[derive(Default)]
 pub struct Handed {
     address: RefCell<Option<Arc<str>>>,
@@ -60,7 +40,6 @@ impl std::fmt::Debug for Handed {
 }
 
 impl Handed {
-    /// The next Sources section built opens `address`.
     pub fn give(&self, address: Arc<str>) {
         *self.address.borrow_mut() = Some(address);
     }
@@ -70,51 +49,33 @@ impl Handed {
     }
 }
 
-/// What one section keeps, in the scope it is built in.
 struct Kept {
     item: ItemId,
     scope: ScopeId,
-    /// The address field and the folder field.
     field: NodeIdx,
     folder: NodeIdx,
-    /// The address last acted on: another one forgets everything below (SV17).
     address: Signal<Arc<str>>,
     status: Signal<Arc<str>>,
-    /// The answer shown: a browsed source, a folder, a preview or an audit.
     data: Signal<Option<Rc<J>>>,
     outline: Signal<Rc<outline::State>>,
-    /// "Rules and vocabulary" is open (SV43).
     details: Signal<bool>,
-    /// The optional parts and files chosen (SV36, SV41).
     selected: Signal<Rc<Vec<String>>>,
-    /// The input values chosen (SV38–SV40), and the fields that show them, by input name.
     bindings: RefCell<BTreeMap<String, String>>,
     inputs: RefCell<Vec<(String, NodeIdx)>>,
-    /// The chosen Record (SV45) and the reviewed source's binding Record (SV51).
     current: Signal<Option<Arc<str>>>,
     binding: Signal<Option<Arc<str>>>,
-    /// The request that is out: an older one's answer is ignored (SV18).
     run: Cell<Option<MutationId>>,
-    /// "Add to Cell" is waiting for its preview (SV48).
     pulling: Cell<bool>,
-    /// The shown preview is not of the address and inputs as they are now (SV40).
     stale: Cell<bool>,
 }
 
-/// What an action of the section asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
-    /// "Open source": browse it (SV7).
     Read,
-    /// "Preview import", "Check for updates" (SV47).
     Preview,
-    /// Import the shown preview; `true`: "Accept source updates" (SV46, SV49).
     Import(bool),
-    /// "Export source references"; `true`: "Export source with media" (SV55).
     Export(bool),
-    /// "Audit folder links" (SV53).
     Audit,
-    /// "Extract ZIP" (SV54).
     Extract,
 }
 
@@ -131,22 +92,18 @@ fn shown(w: &mut World, k: &Kept) -> Option<Rc<J>> {
     w.peek(k.data).flatten()
 }
 
-/// Whether every listed Record is in the Cell as the source has it (SV46).
 fn complete(data: &J) -> bool {
     data["records"]
         .as_array()
         .is_some_and(|records| !records.is_empty() && records.iter().all(|r| r["state"] == "reuse"))
 }
 
-/// Whether a listed Record has an update to accept (SV46).
 fn updates(data: &J) -> bool {
     data["records"]
         .as_array()
         .is_some_and(|records| records.iter().any(|r| r["state"] == "update_available"))
 }
 
-/// Whether the answer is a preview (or a folder, an audit), not a browsed source: the import
-/// controls show for it (SV6, SV46).
 fn previewed(data: &J) -> bool {
     data["records"].is_array() && data["browsing"] != true
 }
@@ -155,7 +112,6 @@ fn declares(data: &J, key: &str) -> bool {
     data[key].as_array().is_some_and(|list| !list.is_empty())
 }
 
-/// What a proposed rule would do, one line (SV44).
 pub fn consequence_label(consequence: &J) -> String {
     let pretty = |v: &J| serde_json::to_string_pretty(v).unwrap_or_else(|_| v.to_string());
     if consequence["kind"] == "run-action" {
@@ -209,7 +165,6 @@ pub fn consequence_label(consequence: &J) -> String {
     pretty(consequence)
 }
 
-/// The lines "Rules and vocabulary" shows (SV43, SV44).
 pub fn detail_lines(data: &J) -> Vec<String> {
     let mut out = Vec::new();
     for concept in data["vocabulary"].as_array().into_iter().flatten() {
@@ -241,7 +196,6 @@ pub fn detail_lines(data: &J) -> Vec<String> {
     out
 }
 
-/// What an audit found (SV53): the count line, then one line per issue and per unchecked link.
 pub fn audit_lines(data: &J) -> Vec<String> {
     let audit = &data["audit"];
     if !audit.is_object() {
@@ -262,10 +216,6 @@ pub fn audit_lines(data: &J) -> Vec<String> {
     out
 }
 
-/// The field's address and the typed input values become what the next action uses (SV17, SV40):
-/// another address forgets the selection, the inputs, the chosen Record, the content and the
-/// outline state; a changed input value is kept, an emptied one removed, and either makes the
-/// shown preview stale.
 fn capture(w: &mut World, k: &Kept) {
     let typed: Arc<str> = look::field_text(w, k.field).into();
     let old = w.peek(k.address).unwrap_or_else(|| Arc::from(""));
@@ -301,7 +251,6 @@ fn capture(w: &mut World, k: &Kept) {
     }
 }
 
-/// Does `what` with the address in the field (SV47–SV55).
 fn act(w: &mut World, k: &Rc<Kept>, what: Act) {
     capture(w, k);
     let uri = w.peek(k.address).unwrap_or_else(|| Arc::from(""));
@@ -383,8 +332,6 @@ fn send(w: &mut World, k: &Rc<Kept>, run: InsightRun) {
     });
 }
 
-/// "Add to Cell" (SV48): imports the shown preview when it is ready; otherwise previews, and
-/// imports as soon as the preview is ready with no conflicts. Nothing while a request is out.
 fn pull(w: &mut World, k: &Rc<Kept>) {
     capture(w, k);
     if k.pulling.get() || k.run.get().is_some() {
@@ -398,7 +345,6 @@ fn pull(w: &mut World, k: &Rc<Kept>) {
     }
 }
 
-/// What an answer says of the reviewed binding and the chosen Record (SV45, SV51).
 fn review(w: &mut World, k: &Kept, data: &J) {
     if data["browsing"] == true {
         w.set(k.current, None);
@@ -429,8 +375,6 @@ fn review(w: &mut World, k: &Kept, data: &J) {
     }
 }
 
-/// What the backend answered: something another component shows (SV10, SV12), or a source, a folder,
-/// a preview, an audit, an import, an export, an extraction or an activation.
 fn answered(w: &mut World, k: &Rc<Kept>, data: &J) {
     if let Some(uid) = data["local_record"].as_str() {
         k.pulling.set(false);
@@ -507,7 +451,6 @@ fn answered(w: &mut World, k: &Rc<Kept>, data: &J) {
     say(w, k, source::READY);
 }
 
-/// Adds an optional part or a file to the selection, or removes it, then previews (SV36, SV41).
 fn select(w: &mut World, k: &Rc<Kept>, uri: &str) {
     capture(w, k);
     let mut selected = w.peek(k.selected).map(|s| (*s).clone()).unwrap_or_default();
@@ -523,7 +466,6 @@ fn select(w: &mut World, k: &Rc<Kept>, uri: &str) {
     act(w, k, Act::Preview);
 }
 
-/// Opens `uri` in this section (SV33, SV36): another source, so what was chosen goes (SV17).
 fn browse(w: &mut World, k: &Rc<Kept>, uri: &str) {
     w.set_field_text(k.field, uri);
     act(w, k, Act::Read);
@@ -535,7 +477,6 @@ fn change(w: &mut World, k: &Kept, f: impl FnOnce(&mut outline::State)) {
     w.set(k.outline, Rc::new(state));
 }
 
-/// One line's rows under `row`.
 fn line_rows(w: &mut World, row: NodeIdx, k: &Rc<Kept>, line: Line) {
     match line {
         Line::Doc {
@@ -660,8 +601,6 @@ fn line_rows(w: &mut World, row: NodeIdx, k: &Rc<Kept>, line: Line) {
     }
 }
 
-/// The import controls, the count line with the outline's toggles, and the conflicts (SV20,
-/// SV42, SV46), for the shown answer.
 fn controls(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, data: &J) {
     if previewed(data) {
         let row = look::row(w, parent, 8.0);
@@ -731,8 +670,6 @@ fn controls(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, data: &J) {
     }
 }
 
-/// The declared inputs (SV38, SV39): a field per input, holding the chosen value, and under it
-/// one button per person who may be chosen.
 fn inputs(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, data: &J) {
     let Some(parameters) = data["parameters"].as_object() else {
         return;
@@ -785,7 +722,6 @@ fn inputs(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, data: &J) {
     }
 }
 
-/// The optional parts as checkboxes (SV41); required ones are not shown.
 fn options(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, data: &J, selected: &[String]) {
     if data["options"].as_array().is_some_and(|parts| {
         parts.iter().any(|o| {
@@ -833,8 +769,6 @@ fn options(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, data: &J, selected: &[S
     }
 }
 
-/// Builds the Sources section under `parent` (SV5). `handed`: an address a Source view gave for
-/// the next section built, which opens it (SV52).
 pub fn section(w: &mut World, handed: &Handed, parent: NodeIdx) {
     let item = w.rows.item[parent as usize];
     let scope = w.current_scope();

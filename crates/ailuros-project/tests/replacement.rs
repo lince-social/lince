@@ -1,21 +1,3 @@
-//! 02-interfaces, "Replace one part", the first box: "Preview detaching a head, releasing its
-//! occupied resources, fitting a candidate and restoring compatible bindings. Show changes to the
-//! assembly, wiring, software, calibration and service steps together. Keep the previous
-//! configuration available. Require explicit mapping when a contact was split or reassigned."
-//!
-//! A host carries a head on J1 and a lamp on J3, sharing 2.00 A on V5; a probe is plugged into
-//! the head's J2. The head is keyed `head-test`, its unit HS-1 is fitted and calibrated, the
-//! lamp's unit L-7 too, and five of the head's ports are bound to pins of one sheet symbol. Head B
-//! is tried in its place: it carries SENSE's contact as OUT (reassigned), AUX on two contacts
-//! (split: T1 and T2) and no LED (absent). The preview is read area by area; it refuses adoption until SENSE
-//! and AUX are mapped; adopted, the head stays in the design plugged into nothing, the bindings
-//! follow the key, LED is released, and everything is saved, reopened and restored.
-//!
-//! Every expected line is written out here from the contacts, pins and draws the test types:
-//! 0.80 A + 0.60 A = 1.40 A before and 0.90 A + 0.60 A = 1.50 A after, of 2.00 A; the contact
-//! order the host states (GND 1, V5 2, SENSE and EN 3) makes 2, then 1, then 3 and 4. The archive
-//! is read with `zip` and `serde_json`, not with the code under test.
-
 use std::collections::BTreeMap;
 use std::io::Read;
 
@@ -82,7 +64,6 @@ fn records(session: &Session) -> Bindings {
     bindings::of_project(session.sources()).expect("the bindings read")
 }
 
-/// The pin `port` is bound to under the key, if any.
 fn pin(session: &Session, port: &str) -> Option<String> {
     records(session).get(KEY, port).and_then(|b| b.pin.clone())
 }

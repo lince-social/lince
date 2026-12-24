@@ -1,6 +1,3 @@
-//! Query cards in an authored layout are real child placements. Update the
-//! family once per publication; the ordinary solver owns placement, scrolling
-//! and the cut used by drawing and hit testing.
 use super::*;
 use std::collections::HashSet;
 
@@ -18,8 +15,6 @@ impl<H: Host> Stage<H> {
         self.holds_kanban_plane(item) && self.kanban_layout_owner(item).is_some()
     }
 
-    /// The pointer released its row. Reapply the source's current solved slot,
-    /// including any scroll or content-size change since pickup.
     pub(crate) fn release_kanban_layout(&mut self, item: ItemId) {
         if let Some(owner) = self.kanban_layout_owner(item) {
             self.layout_solve(owner);

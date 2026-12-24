@@ -1,5 +1,3 @@
-//! Index receipt references and resolve the evidence needed by selected events.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
@@ -22,11 +20,6 @@ pub struct Reference {
     pub issuer: String,
 }
 
-/// Index the events in a valid fragment in event identifier order.
-///
-/// # Errors
-///
-/// The fragment violates its scope or publication policy, or cannot be encoded.
 pub fn references(publication: &Publication) -> Result<Vec<Reference>, String> {
     publication.validate_fragment(publication.evidence_time())?;
     let scope = publication.scope.id()?;
@@ -108,14 +101,6 @@ struct Pending {
     remaining: usize,
 }
 
-/// Assemble the ancestry and Need proofs of the selected events.
-///
-/// The results are in identifier order. Missing evidence and invalid branches are
-/// reported with the events they affect. Unrelated evidence does not participate.
-///
-/// # Errors
-///
-/// The assembly exceeds its budget, the scope is invalid, or evidence cannot be encoded.
 pub fn resolve(
     scope: &Scope,
     events: &BTreeMap<CanonicalHash, Event>,
@@ -132,7 +117,6 @@ pub fn resolve(
     )
 }
 
-/// Resolve a proof index with the scope ID already checked during grouping.
 pub(crate) fn resolve_all<'a>(
     scope: &Scope,
     scope_id: &CanonicalHash,

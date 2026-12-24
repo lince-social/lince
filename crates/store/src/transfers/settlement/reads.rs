@@ -6,7 +6,6 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use super::source_groups::facts_for_settlement;
 use crate::StoreError;
 
-/// An immutable settlement and the private application made for it.
 #[derive(Clone)]
 pub struct OccurrenceSettlementSliceRow {
     pub uid: String,
@@ -43,7 +42,6 @@ impl fmt::Debug for OccurrenceSettlementSliceRow {
     }
 }
 
-/// Public quantities and slices. Private compensation does not reverse settlement.
 #[derive(Debug, Clone)]
 pub struct OccurrenceSettlementProgress {
     pub occurrence_uid: String,
@@ -58,7 +56,6 @@ pub struct OccurrenceSettlementProgress {
     pub slices: Vec<OccurrenceSettlementSliceRow>,
 }
 
-/// The settlement and private application facts alongside current public progress.
 #[derive(Debug, Clone)]
 pub struct OccurrenceSettlementOutcome {
     pub transfer_uid: String,
@@ -105,11 +102,6 @@ pub(super) fn map_occurrence_settlement_slice(
     })
 }
 
-/// Reads the occurrence's slices ordered by time and UID.
-///
-/// # Errors
-///
-/// Returns an error if a slice cannot be loaded or has an invalid policy.
 pub async fn occurrence_settlement_slices(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -126,11 +118,6 @@ pub async fn occurrence_settlement_slices(
     .collect()
 }
 
-/// Reads a settlement slice by its UID.
-///
-/// # Errors
-///
-/// Returns an error if the slice cannot be loaded or has an invalid policy.
 pub async fn occurrence_settlement_slice(
     pool: &SqlitePool,
     settlement_uid: &str,
@@ -143,11 +130,6 @@ pub async fn occurrence_settlement_slice(
         .transpose()
 }
 
-/// Finds a slice by its request key, ignoring surrounding whitespace.
-///
-/// # Errors
-///
-/// Returns an error if the slice cannot be loaded or has an invalid policy.
 pub async fn occurrence_settlement_slice_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -160,11 +142,6 @@ pub async fn occurrence_settlement_slice_for_request(
         .transpose()
 }
 
-/// Reads public progress, including cancellations and allocated quantities.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or a quantity cannot be represented.
 pub async fn occurrence_settlement_progress(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -201,11 +178,6 @@ pub async fn occurrence_settlement_progress(
     }))
 }
 
-/// Reads the request's facts alongside the current progress and source-group result.
-///
-/// # Errors
-///
-/// Returns an error if the slice or any of its related evidence cannot be read.
 pub async fn occurrence_settlement_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -233,11 +205,6 @@ pub async fn occurrence_settlement_for_request(
     }))
 }
 
-/// Finds the slice that produced a local application fact.
-///
-/// # Errors
-///
-/// Returns an error if the slice cannot be loaded or has an invalid policy.
 pub async fn occurrence_settlement_for_application_fact(
     pool: &SqlitePool,
     fact_uid: &str,

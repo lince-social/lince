@@ -1,6 +1,3 @@
-//! Permissions (Fiote.md "Permissions"): what Fiotes may touch right now, each revocable at
-//! once: workspace grants, outside connections to a thread's tools; and one voice action allowed
-//! for Geist to take, once.
 use super::Panel;
 use super::parts::{
     Row, action, array, ask, closed_with, empty, head, in_list, list, row, scroll, status, text,

@@ -1,5 +1,3 @@
-//! Demeter Castle drafts, exact quantities and plan edits. A rejected entry
-//! remains editable without replacing the last valid plan configuration.
 use super::{Command, DemeterCastle, Operation, Reply, catalog};
 use engine::demeter::OfferDraft;
 use nucleus::{

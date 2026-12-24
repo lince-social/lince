@@ -1,5 +1,3 @@
-//! Stand an actual assembly on one clock. The bindings, model choices,
-//! retained frames and timeline are separate, reviewable project inputs.
 mod choices;
 pub(crate) use choices::controls as coupled_detail;
 mod models;
@@ -140,8 +138,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// Read a signed output at its declared boundary on the native clock.
-/// A cumulative energy port is differentiated between recorded changes.
 pub(in crate::driver::ailuros_project) fn duty(
     s: &Session, spec: &str, inputs: &mut Inputs,
 ) -> Result<Vec<(f64, f64)>, String> {

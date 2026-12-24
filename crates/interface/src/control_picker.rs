@@ -1,4 +1,3 @@
-//! Surface control picking on the model's existing orthographic picture, through its full-detail BVH.
 use crate::{measured_registration::evaluate, model_picture};
 use lince_content::{
     image::{ImageFit, ImageKey},

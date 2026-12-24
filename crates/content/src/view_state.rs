@@ -1,9 +1,3 @@
-//! View state kept apart from rows (`05ah` step 2: "kept apart from its rows, so it survives the
-//! component being released and rebuilt"): per item, in a scope under the item's kept scope
-//! ([`World::kept_scope`]), so it goes when the item is removed. A component finds or makes its state
-//! in its builder; the Program reads what to save from it and gives it back as the component's
-//! settings.
-
 use crate::reactive::{RtExt, ScopeId};
 use crate::world::World;
 use lince_wire::ItemId;
@@ -11,7 +5,6 @@ use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// One component's state per item.
 pub struct PerItem<T> {
     items: RefCell<FxHashMap<ItemId, (ScopeId, Rc<T>)>>,
 }
@@ -33,9 +26,6 @@ impl<T> std::fmt::Debug for PerItem<T> {
 }
 
 impl<T: 'static> PerItem<T> {
-    /// The state of `item`, made by `make` the first time (and again if the item was removed
-    /// meanwhile). What `make` creates (signals, memos, effects) lives outside the item's rows
-    /// until [`PerItem::forget`] or [`World::remove_item`].
     pub fn get_or_make(
         &self,
         w: &mut World,
@@ -54,8 +44,6 @@ impl<T: 'static> PerItem<T> {
         t
     }
 
-    /// Runs `f` in the scope of `item`'s state, so what it makes lives as long as that state;
-    /// `None` if the item has none.
     pub fn within<R>(
         &self,
         w: &mut World,
@@ -71,7 +59,6 @@ impl<T: 'static> PerItem<T> {
         Some(w.within(scope, f))
     }
 
-    /// The state of `item`, if it has any.
     pub fn get(&self, w: &World, item: ItemId) -> Option<Rc<T>> {
         self.items
             .borrow()
@@ -80,7 +67,6 @@ impl<T: 'static> PerItem<T> {
             .map(|(_, t)| t.clone())
     }
 
-    /// The item was closed: its state goes, and everything made in its scope.
     pub fn forget(&self, w: &mut World, item: ItemId) {
         let gone = self.items.borrow_mut().remove(&item);
         if let Some((scope, _)) = gone {
@@ -88,7 +74,6 @@ impl<T: 'static> PerItem<T> {
         }
     }
 
-    /// The items that have state, ascending.
     pub fn items(&self) -> Vec<ItemId> {
         let mut v: Vec<ItemId> = self.items.borrow().keys().copied().collect();
         v.sort_unstable();

@@ -1,6 +1,3 @@
-//! A named winding replaces a single stated constant load. Every run
-//! recompiles the selected supply and return, retaining the dependencies
-//! of that particular path, and keeps other simultaneous currents active.
 pub(in crate::driver::ailuros_project) mod powered;
 use super::super::{
     assembly::model,

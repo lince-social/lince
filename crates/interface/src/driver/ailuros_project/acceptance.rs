@@ -1,4 +1,3 @@
-//! Configuration-bound operator trials. No device acquisition or motion API.
 mod capability;
 mod components;
 use super::{
@@ -509,8 +508,6 @@ fn samples(text: &str) -> Result<Vec<Sample>, String> {
         })
         .collect()
 }
-/// Pin both the members present at measurement and the complete fitted
-/// configuration. An added module is also a change.
 fn same_configuration(s: &Session, p: &Plan) -> Result<(), String> {
     let now = build(s, p.build.configuration.clone())?;
     if now.units != p.build.units

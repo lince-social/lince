@@ -1,4 +1,3 @@
-//! Opt-in Area adapter. The scenario sees member roles and private room input only.
 use super::{Areas, Entry};
 use crate::kamalie_room::{GOAL, Room, call_panel, draw};
 use lince_content::{

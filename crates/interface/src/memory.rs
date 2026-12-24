@@ -1,19 +1,3 @@
-//! The process's memory by what holds it (the memory audit, P-57), and freed heap memory given
-//! back to the system after a burst of releases (P-58).
-//!
-//! [`audit`] (`--features measure`) samples from inside the process: the kernel's totals (`/proc/self/status`), resident
-//! memory by mapping (`/proc/self/smaps`: the binary, the GPU driver, the other libraries, font
-//! files, the allocator's main heap and its thread arenas, thread stacks, GPU buffers mapped,
-//! shared memory, other anonymous mappings), the allocator's own count (glibc's `mallinfo2`: what
-//! live allocations hold and what it keeps free in its arenas), the GPU memory by owner (the
-//! Stage's ledger, render's DR-66) and by DRM client, what Content holds, and with
-//! `--features heap-audit` the live heap by the thread that allocated it ([`crate::heap_audit`]).
-//!
-//! [`Trimmer`] is a thread that sleeps until told that a burst of memory was released (Content let
-//! go of a hidden workspace's built items), waits for the burst to end, and asks the allocator to
-//! give its free pages back to the system (`malloc_trim`): without it, what Content frees stays
-//! resident in the allocator's arenas for reuse (P-56).
-
 #[cfg(feature = "measure")]
 mod audit;
 
@@ -38,13 +22,9 @@ pub use audit::{audit, brief, code_residency, rss_kib};
     reason = "glibc's allocator, declared for its one call below (07 §3: FFI)"
 )]
 unsafe extern "C" {
-    /// glibc: gives the free memory of every arena back to the system (the top of each heap, and
-    /// the whole free pages inside it); 1 if it gave any.
     fn malloc_trim(pad: usize) -> i32;
 }
 
-/// One trim: when (ns since the epoch of `lince_wire::now_ns`), how long it took, resident memory
-/// before and after (KiB).
 #[cfg(feature = "measure")]
 #[derive(Clone, Copy, Debug)]
 pub struct Trim {
@@ -67,7 +47,6 @@ impl Trim {
     }
 }
 
-/// Asks the allocator to give its free pages back to the system, on the calling thread.
 #[allow(
     unsafe_code,
     reason = "a plain FFI call into glibc's allocator (07 §3: unsafe only in the GPU layer and FFI)"
@@ -78,7 +57,6 @@ fn give_back() {
     let _ = unsafe { malloc_trim(0) };
 }
 
-/// [`give_back`] on the calling thread, timed, with resident memory before and after.
 #[cfg(feature = "measure")]
 pub fn trim_now() -> Trim {
     let at_ns = lince_wire::now_ns();
@@ -94,20 +72,12 @@ pub fn trim_now() -> Trim {
     }
 }
 
-/// How long the pokes must have stopped before the trim runs: a few switches in a row (the user
-/// flipping through workspaces) give one trim, which walks every arena once for all of them.
 const QUIET: Duration = Duration::from_millis(250);
 
-/// When Content's releases are checked after the canvas shows another workspace: once the items
-/// it hid have outlived Content's grace (`RELEASE_GRACE_NS`) and been released.
 const CHECK_AFTER_NS: u64 = lince_content::content::RELEASE_GRACE_NS + 300_000_000;
 
-/// Items Content released since the last trim that make a burst worth a trim: a hidden
-/// workspace's built items go by the dozen, while scrolling releases one card at a time.
 pub const RELEASE_BURST: u64 = 16;
 
-/// The trim thread: it sleeps until poked, waits until the pokes have stopped for [`QUIET`], then
-/// trims once (P-58).
 #[derive(Clone)]
 pub struct Trimmer {
     tx: mpsc::Sender<()>,
@@ -118,8 +88,6 @@ pub struct Trimmer {
 }
 
 impl Trimmer {
-    /// Starts the thread; `lower` runs first on it (file and background work never compete with
-    /// the frontend, `05n` §7).
     pub fn spawn(lower: Box<dyn FnOnce() + Send>) -> std::io::Result<Trimmer> {
         let (tx, rx) = mpsc::channel::<()>();
         #[cfg(feature = "measure")]
@@ -158,36 +126,25 @@ impl Trimmer {
         })
     }
 
-    /// A burst of memory was released: trim once it has ended.
     pub fn poke(&self) {
         #[cfg(feature = "measure")]
         self.pokes.fetch_add(1, Ordering::Relaxed);
         let _ = self.tx.send(());
     }
 
-    /// The trims so far.
     #[cfg(feature = "measure")]
     pub fn log(&self) -> Vec<Trim> {
         self.log.lock().map(|l| l.clone()).unwrap_or_default()
     }
 
-    /// How many times it was poked.
     #[cfg(feature = "measure")]
     pub fn pokes(&self) -> u64 {
         self.pokes.load(Ordering::Relaxed)
     }
 }
 
-/// When the start-up's own garbage is given back: once the saved scene is shown, the Cell has
-/// answered and the layout has settled (about 3 s on the development scene), with room to spare.
 const START_TRIM_NS: u64 = 8_000_000_000;
 
-/// Pokes `trimmer` once after the start-up ([`START_TRIM_NS`]) and whenever [`RELEASE_BURST`]
-/// items or more were released since the last poke (a hidden workspace's built items, P-56). The
-/// releases are checked [`CHECK_AFTER_NS`] after the canvas shows another workspace (Content's
-/// release turn may run no component code, so no turn-end hook sees it) and after a turn of component code
-/// that released items (items removed) — always later, never in the turn itself: a trim during the
-/// rebuild that follows a switch back made a frame late (P-58).
 pub fn watch_releases(w: &mut World, trimmer: Trimmer) {
     let started = trimmer.clone();
     w.after(START_TRIM_NS, move |_: &mut World| started.poke());

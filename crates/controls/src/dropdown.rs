@@ -1,18 +1,3 @@
-//! The dropdown (parity DD): a toggle showing the chosen entry, and a menu of choices that opens
-//! as a popup above everything it overlaps (`05am` §3 steps 4–12).
-//!
-//! The toggle is a button named after the dropdown; its caption is the chosen entry's text, or the
-//! placeholder. Activating it (a press, Enter, Space) opens or closes the menu; while the menu is
-//! open, Tab or Down moves into it, Up and Down move between choices, Escape closes it and gives
-//! the keyboard back to the toggle, and choosing an entry closes it, gives the keyboard back and
-//! runs the dropdown's action. The menu's choices exist only while it is open, so they are never
-//! in the Tab order while it is closed.
-//!
-//! A page built again while a menu is open (an answer that changed what the page shows) keeps the
-//! menu open: the dropdown of the same name the new page makes in the same item takes it over,
-//! with the new choices and the keyboard on the choice (or the toggle) it was on
-//! (`Handover`).
-
 use crate::look::{self, BODY, INK, MUTED};
 use crate::popup::{self, PopupDef};
 use lince_content::reactive::{Memo, RtExt, Signal};
@@ -25,26 +10,17 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Minimum height of a choice in the menu.
 pub const ROW_H: f32 = 32.0;
-/// Choices shown before the menu scrolls.
 pub const MAX_ROWS: usize = 8;
-/// The menu is at least this wide, or as wide as its toggle.
 pub const MIN_WIDTH: f32 = 160.0;
-/// The marker after the caption.
 pub const MARKER: &str = "▾";
-/// What an empty menu says.
 pub const NO_CHOICES: &str = "No choices";
-/// Past this many choices the menu is a virtual list: only the rows in view exist, and the
-/// keyboard stays on the list, moving a highlight (a menu of thousands opens as fast as one of
-/// tens).
 pub const LONG_MENU: usize = 64;
 
 const FRAME_PAD: f32 = 4.0;
 const ROW_GAP: f32 = 2.0;
 const ROW_PAD: f32 = look::CHOICE_PAD[1] - look::LINE;
 
-/// Size virtual rows and their popup from the same local text and spacing scales.
 pub fn row_height(w: &World, item: ItemId) -> f32 {
     let theme = w.theme_of(item);
     ROW_H.max(
@@ -53,7 +29,6 @@ pub fn row_height(w: &World, item: ItemId) -> f32 {
     )
 }
 
-/// Shared inset and alignment for a choice, including searchable pickers.
 fn choice_layout() -> LayoutStyle {
     LayoutStyle::row()
         .w(Sizing::Fill(1.0))
@@ -62,16 +37,12 @@ fn choice_layout() -> LayoutStyle {
         .align(Align::Start, Align::Centre)
 }
 
-/// How a dropdown is named and what it shows with nothing chosen.
 #[derive(Clone, Copy, Debug)]
 pub struct DropdownDef<'a> {
-    /// The toggle's accessible name ("Condition", "Selected Area").
     pub name: &'a str,
-    /// The caption while nothing is chosen ("Choose…", "No active outputs").
     pub placeholder: &'a str,
 }
 
-/// What a dropdown does with the index of the entry chosen.
 pub type OnChoose = Rc<dyn Fn(&mut World, usize)>;
 
 pub type PreviewChoice = Rc<dyn Fn(&mut World, Option<usize>)>;
@@ -82,25 +53,18 @@ struct State {
     preview: Option<PreviewChoice>,
     toggle: Cell<NodeIdx>,
     open: Cell<Option<ItemId>>,
-    /// Whether the menu is open, for the computation that follows the keyboard while it is.
     is_open: Signal<bool>,
     choices: Memo<Choices>,
     selected: Memo<Option<usize>>,
-    /// The popup owns this copy. It can outlive the toggle for one handover turn.
     current: Cell<Option<Signal<Option<usize>>>>,
     on_choose: OnChoose,
-    /// The open menu's choice rows, in order.
     rows: RefCell<Vec<NodeIdx>>,
-    /// A long menu's list and its highlighted choice, while it is open.
     long: Cell<Option<(NodeIdx, Signal<usize>)>>,
     title: Arc<str>,
-    /// The item the toggle is in.
     item: Cell<ItemId>,
-    /// The open menu's choices, as it shows them.
     shown: RefCell<Choices>,
 }
 
-/// Where the keyboard was in a menu handed over.
 #[derive(Clone, Debug, PartialEq)]
 enum Kept {
     Toggle,
@@ -108,9 +72,6 @@ enum Kept {
     Elsewhere,
 }
 
-/// A menu that was open when its dropdown went with the page that held it: the popup, still
-/// shown, for the dropdown of the same name the page makes again in the same item. Taken within
-/// the turn that made it; one not taken closes in the next turn.
 struct Handover {
     item: ItemId,
     name: Arc<str>,
@@ -122,7 +83,6 @@ thread_local! {
     static HANDOVER: RefCell<Vec<Handover>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The menu handed over to a dropdown named `name` in `item`, if one waits.
 fn take_handover(item: ItemId, name: &str) -> Option<Handover> {
     HANDOVER.with(|h| {
         let mut h = h.borrow_mut();
@@ -131,7 +91,6 @@ fn take_handover(item: ItemId, name: &str) -> Option<Handover> {
     })
 }
 
-/// Where the keyboard is in dropdown `st`'s open menu.
 fn kept(w: &World, st: &State) -> Kept {
     let Some(n) = w.focus.map(|f| f.1) else {
         return Kept::Elsewhere;
@@ -152,9 +111,6 @@ fn kept(w: &World, st: &State) -> Kept {
     }
 }
 
-/// A dropdown under `parent`, filling its width: `choices` and `selected` are read in
-/// computations (tracked); `on_choose` runs with the index of the entry chosen. Returns the
-/// toggle.
 pub fn dropdown(
     w: &mut World,
     parent: NodeIdx,
@@ -166,7 +122,6 @@ pub fn dropdown(
     with_preview(w, parent, def, choices, selected, on_choose, None)
 }
 
-/// A pointer preview follows the actual choice, including recycled list rows.
 pub fn with_preview(
     w: &mut World,
     parent: NodeIdx,
@@ -334,9 +289,6 @@ pub fn with_preview(
     toggle
 }
 
-/// Dropdown `st` takes over menu `h` from the one its page replaced: its own menu opens with its
-/// choices, the keyboard back on the choice it was on (or the toggle), and `h`'s popup closes.
-/// Nothing opens when that menu closed meanwhile (a choice made in it, Escape, a press outside).
 fn take_over(w: &mut World, st: &Rc<State>, h: Handover) {
     if !popup::is_open(h.popup) {
         return;
@@ -372,7 +324,6 @@ fn focus_choice(w: &mut World, st: &State, i: usize) -> bool {
     true
 }
 
-/// A dropdown over a fixed list of `options` whose chosen index is `value`.
 pub fn select(
     w: &mut World,
     parent: NodeIdx,
@@ -440,8 +391,6 @@ fn open(w: &mut World, st: &Rc<State>) {
     set_expanded(w, toggle, true);
 }
 
-/// Give regular dropdowns and custom search pickers the same accessible
-/// name, current value and expansion state. The caption and value share a memo.
 pub fn bind_combo_box(w: &mut World, toggle: NodeIdx, name: &str, shown: Memo<Arc<str>>) {
     w.semantics(
         toggle,
@@ -461,7 +410,6 @@ pub fn bind_combo_box(w: &mut World, toggle: NodeIdx, name: &str, shown: Memo<Ar
     });
 }
 
-/// The toggle reports collapsed or expanded (DD4).
 pub fn set_expanded(w: &mut World, toggle: NodeIdx, open: bool) {
     if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
         sem.expanded = Some(open);
@@ -482,7 +430,6 @@ fn choose(w: &mut World, st: &Rc<State>, i: usize) {
     (st.on_choose)(w, i);
 }
 
-/// The menu's rows, built in the popup's item.
 fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>, row_h: f32) {
     let all = w.untrack(|w| w.read(st.choices));
     let chosen = w.untrack(|w| w.read(st.selected));
@@ -598,8 +545,6 @@ fn virtual_row(w: &mut World, list: NodeIdx, row_h: f32) -> NodeIdx {
     )
 }
 
-/// A focusable result in a searchable picker. The full row is the target.
-/// When a list recycles it, the name, tooltip and saved state move together.
 pub fn picker_row(
     w: &mut World,
     list: NodeIdx,
@@ -629,9 +574,6 @@ pub fn picker_row(
     row
 }
 
-/// A long menu (more than [`LONG_MENU`] choices): a virtual list whose rows exist only in view.
-/// The keyboard stays on the list and moves a highlight (Up, Down, Home, End, Page Up and Page
-/// Down; Return or Space chooses it; Escape closes). Only mounted rows follow the cursor.
 fn long_menu(
     w: &mut World,
     frame: NodeIdx,

@@ -1,5 +1,3 @@
-//! Reusing a private request identity makes retry after an interrupted send idempotent. The
-//! persisted format is the same as the old Assistant entry and contains no text or attachments.
 use super::{super::runs::Outcome, setup::Job};
 use crate::bus::Reply;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -54,8 +52,6 @@ impl Entries {
         gates.insert(key.to_owned(), Arc::downgrade(&gate));
         Ok(gate)
     }
-    /// Persist a receipt reported by the local listening service. An uncertain admission stays
-    /// inspectable by its original identity even if the user closes the view.
     pub(super) async fn remember(
         &self,
         view: &str,

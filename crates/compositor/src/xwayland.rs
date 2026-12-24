@@ -1,16 +1,3 @@
-//! X11 programs through Xwayland, as ordinary windows (`02d` §9.2).
-//!
-//! Smithay spawns Xwayland (rootless, on a socket pair) and runs its X11 window manager on the
-//! Stage thread, inside this crate's small calloop loop whose fd sits in the compositor's epoll
-//! set. An X11 window is announced once Xwayland has associated it with a `wl_surface` and it
-//! asked to be mapped: a managed window as a toplevel, an override-redirect window (menu,
-//! tooltip) as a popup of its parent. Both are named by their `wl_surface`, so commits, buffers,
-//! frame callbacks and presentation take the same path as for Wayland windows.
-//!
-//! Positions: X11 windows keep the position they asked for in X's root coordinates; only their
-//! size is ours. An override-redirect window is placed relative to the window it is transient
-//! for, or to the X11 window the pointer or keyboard was last on.
-
 use std::borrow::Cow;
 
 use smithay::input::Seat;
@@ -31,7 +18,6 @@ use crate::event::Event;
 use crate::state::{SelectionOwner, State};
 use crate::types::*;
 
-/// Keyboard focus: a Wayland surface, or an X11 window, which also needs X input focus.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum KbFocus {
     Surface(WlSurface),
@@ -107,11 +93,9 @@ impl KeyboardTarget<State> for KbFocus {
     }
 }
 
-/// What the compositor knows of one X11 window.
 pub(crate) struct X11Rec {
     pub window: X11Surface,
     pub surface: Option<SurfaceId>,
-    /// Mapping was asked for and granted.
     pub granted: bool,
     pub announced: bool,
 }
@@ -133,7 +117,6 @@ impl State {
         self.x11.get(wid)
     }
 
-    /// The keyboard focus object for a surface: X11 windows also get X input focus.
     pub(crate) fn kb_focus_for(&self, id: SurfaceId) -> Option<KbFocus> {
         if let Some(rec) = self.x11_rec_of_surface(id)
             && !rec.window.is_override_redirect()
@@ -147,7 +130,6 @@ impl State {
         self.x11_by_surface.contains_key(&id)
     }
 
-    /// The caller's configure, applied to an X11 window: its size and states.
     pub(crate) fn configure_x11(&mut self, id: SurfaceId, cfg: &ToplevelConfigure) -> bool {
         let Some(rec) = self.x11_rec_of_surface(id) else {
             return false;
@@ -178,7 +160,6 @@ impl State {
         }
     }
 
-    /// The X11 window an override-redirect window belongs to.
     fn x11_parent_of(&self, window: &X11Surface) -> Option<SurfaceId> {
         if let Some(parent) = window.is_transient_for()
             && let Some(rec) = self.x11.get(&parent)
@@ -194,7 +175,6 @@ impl State {
             })
     }
 
-    /// Announces an X11 window once it is mapped and has a surface.
     fn x11_try_announce(&mut self, wid: u32) {
         let Some(rec) = self.x11.get(&wid) else {
             return;
@@ -278,11 +258,6 @@ impl State {
             .insert(self.window_root_of(id).unwrap_or(id));
     }
 
-    /// An X11 window leaves the canvas: unmapped on the X side, destroyed, or its surface went
-    /// away (Xwayland makes a new surface each time a window is mapped). It ends like a Wayland
-    /// window, and a later map announces it afresh with its new surface.
-    /// Pings an X11 window's program (`_NET_WM_PING`); false when the window does not take part
-    /// in the protocol. One ping is timed per window until it is answered.
     pub(crate) fn x11_ping(&mut self, id: SurfaceId) -> bool {
         let Some(rec) = self.x11_by_surface.get(&id).and_then(|w| self.x11.get(w)) else {
             return false;
@@ -298,7 +273,6 @@ impl State {
         true
     }
 
-    /// The program of an X11 window, from `_NET_WM_PID` (to end one that stopped answering).
     pub(crate) fn x11_pid(&self, id: SurfaceId) -> Option<u32> {
         self.x11_by_surface
             .get(&id)
@@ -306,10 +280,6 @@ impl State {
             .and_then(|r| r.window.pid())
     }
 
-    /// The process of an X11 window's program as the X server knows it (XRes: the peer of its
-    /// connection), not the `_NET_WM_PID` the program claims. One round trip to Xwayland, which
-    /// answers whatever its clients do; asked only when the user ends a program that stopped
-    /// answering.
     pub(crate) fn x11_client_pid(&self, id: SurfaceId) -> Option<u32> {
         let rec = self.x11_by_surface.get(&id).and_then(|w| self.x11.get(w))?;
         rec.window.get_client_pid().ok().filter(|p| *p > 0)
@@ -350,14 +320,12 @@ impl State {
         }
     }
 
-    /// A surface is being destroyed; if it was an X11 window's, that window leaves the canvas.
     pub(crate) fn x11_surface_destroyed(&mut self, id: SurfaceId) {
         if let Some(wid) = self.x11_by_surface.get(&id).copied() {
             self.x11_withdraw(wid);
         }
     }
 
-    /// The Wayland selection a program set, offered to X11 programs too.
     pub(crate) fn x11_offer_selection(
         &mut self,
         kind: SelectionKind,

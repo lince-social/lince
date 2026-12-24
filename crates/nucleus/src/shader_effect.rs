@@ -1,4 +1,3 @@
-//! Shader effects, exact numeric inputs, and program selection.
 // non-lean-yet
 
 use std::collections::BTreeMap;

@@ -1,17 +1,3 @@
-//! Hosts one real Wayland program on a compositor socket of its own, shows its window inside the
-//! running compositor (Niri) and logs every commit.
-//!
-//! ```text
-//! compositor-demo [--no-window] [--] PROGRAM [ARGS…]      default program: foot
-//! ```
-//!
-//! The demo plays the Stage's part in the smallest way: it answers configure requests with the
-//! size Niri gives its window, copies the program's damaged shared-memory rows through
-//! `ShmDesc::copy_rect` into a frame of its own, shows that frame in a Niri window (written into
-//! Niri's pool with `pwrite`), releases each program buffer as soon as it is copied, reports
-//! presentation at Niri's frame callbacks, and forwards Niri's keyboard and pointer input in
-//! surface-local coordinates. Only shared-memory programs are shown; GPU buffers are logged.
-
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
@@ -38,7 +24,6 @@ macro_rules! log {
     };
 }
 
-/// A CPU copy of one hosted surface's buffer (premultiplied ARGB or XRGB, 4 bytes a pixel).
 struct Image {
     width: i32,
     height: i32,
@@ -46,16 +31,13 @@ struct Image {
     data: Vec<u8>,
 }
 
-/// The composed window: every surface of the hosted tree, in paint order.
 struct Frame {
     width: i32,
     height: i32,
-    /// Where the root surface's origin lies in the frame.
     origin: [i32; 2],
     data: Vec<u8>,
 }
 
-/// Buffers in a pool of Niri's, written with `pwrite`.
 struct NiriBuffers {
     pool_fd: OwnedFd,
     _pool: wl_shm_pool::WlShmPool,
@@ -65,7 +47,6 @@ struct NiriBuffers {
     generation: u32,
 }
 
-/// Niri's dmabuf feedback, as it arrives.
 #[derive(Default)]
 struct Feedback {
     main_device: Option<u64>,
@@ -74,14 +55,12 @@ struct Feedback {
     done: bool,
 }
 
-/// Which kind of content the window shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Shm,
     Dmabuf,
 }
 
-/// Tag of a Niri buffer made from one of the program's dmabufs.
 struct Passthrough(BufferId);
 
 #[derive(Default)]
@@ -130,7 +109,6 @@ struct App {
 }
 
 impl App {
-    /// Handles what the hosted program did.
     fn handle_compositor_events(&mut self) {
         let mut events = Vec::new();
         self.comp.take_events(&mut events);
@@ -301,8 +279,6 @@ impl App {
         }
     }
 
-    /// Makes (once per buffer) a Niri buffer from the program's dmabuf planes and queues it.
-    /// The program's hold is kept until Niri releases the buffer.
     fn pass_dmabuf(&mut self, b: &Buffer) -> bool {
         let BufferContent::Dmabuf(d) = &b.content else {
             return false;
@@ -358,7 +334,6 @@ impl App {
         true
     }
 
-    /// Copies the damaged rows of a program buffer into the surface's image.
     fn copy_from(&mut self, surface: SurfaceId, shm: &ShmDesc, w: i32, h: i32, rects: &[[i32; 4]]) {
         let opaque = shm.fourcc == u32::from_le_bytes(*b"XR24");
         let resized = self
@@ -392,7 +367,6 @@ impl App {
         self.dirty = true;
     }
 
-    /// Composes the hosted tree into one frame ("over", premultiplied).
     fn compose(&mut self) {
         let Some(root) = self.hosted else { return };
         let entries: Vec<TreeEntry> = self.comp.tree(root).map(|t| t.to_vec()).unwrap_or_default();
@@ -459,7 +433,6 @@ impl App {
         }
     }
 
-    /// Shows the frame in the Niri window when Niri is ready for one.
     fn present(&mut self) {
         if !self.window || !self.configured || self.frame_pending {
             return;
@@ -583,7 +556,6 @@ impl App {
         })
     }
 
-    /// Niri showed our frame: tell the program its content was presented.
     fn on_niri_frame(&mut self, time_ms: u32) {
         self.frame_pending = false;
         self.frames_shown += 1;
@@ -615,7 +587,6 @@ impl App {
         }
     }
 
-    /// Without a Niri window: every frame is "presented" at once.
     fn present_headless(&mut self) {
         if self.dirty {
             self.compose();
@@ -636,7 +607,6 @@ impl App {
     }
 }
 
-/// US-layout evdev code of a character, and whether it needs Shift.
 fn us_key(c: char) -> Option<(u32, bool)> {
     const LETTERS: &[u32] = &[
         30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17,
@@ -665,7 +635,6 @@ fn us_key(c: char) -> Option<(u32, bool)> {
     })
 }
 
-/// Key presses and releases that type `text`, starting at `start`, 25 ms apart.
 fn typing_script(text: &str, start: Instant) -> Vec<(Instant, u32, bool)> {
     const SHIFT: u32 = 42;
     let mut out = Vec::new();

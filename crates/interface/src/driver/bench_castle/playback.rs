@@ -1,6 +1,3 @@
-//! Draw only the sealed samples returned from the worker. Seeking and
-//! replaying them never calls a controller, issues another impulse, or edits
-//! the model. A replacement, release or closed Castle invalidates the timer.
 use super::{Arc, AtomicBool, Cell, NodeIdx, NodeKind, Ordering, Rc, RefCell, RtExt, Signal, World, look};
 use lince_content::style::{Dir, LayoutStyle, Visual, rgba};
 use lince_laboratory::geist::control::scene::motion::Sample;
@@ -178,8 +175,6 @@ impl Player {
         )));
     }
 
-    /// Returns only the frame actually shown on this mounted item. This
-    /// reading cannot be mistaken for a committed scene coordinate.
     pub fn read(&self, candidate: &str) -> Result<Value,String> {
         let active = self.clip.borrow();
         let (clip,_) = active.as_ref().filter(|(clip,_)| clip.candidate == candidate

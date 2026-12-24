@@ -1,22 +1,3 @@
-//! The Time Castle's floating cards (TC39–TC46): every band within the next aperture has a card
-//! beside the face — its title and its time — joined to its band by a string.
-//!
-//! **Who does what** (stage DS-93, DECISIONS LF-30). The cards are items of their own that the
-//! Stage places: the clock names a point of its dial for each (`World::card_anchors`), the Stage
-//! puts the card beside that point, clear of the face and of the other cards, draws the string
-//! and carries the cards along when the clock moves or the user drags one aside. The clock never
-//! knows where a card is, and nothing runs for the cards at rest.
-//!
-//! Each point lives in the same rotating frame as its band. The dial carries points at absolute
-//! times and the cursor carries queued work, past points and bands that fill the aperture.
-//! The Stage turns those nodes, so a second passing sends no new card positions.
-//!
-//! **"Cards: on hover"** (TC44, both faces): no card floats. Each band is covered by regions that
-//! hear the pointer come and go — the Stage says when, never per motion — and the band under the
-//! pointer shows its card below it, on the tooltip layer, until 250 ms after the pointer has left
-//! the band. The regions of the dial's bands live in the dial's node, so a turned dial carries
-//! them; they are made again only when a band has moved four pixels.
-
 use super::entries::{self, Band, Entry};
 use super::face::{self, Look};
 use super::geometry::{Cursor, Mode};
@@ -34,73 +15,49 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The most cards one clock floats.
 pub const MAX_CARDS: usize = 64;
-/// A card's text wraps at about this width (TC39).
 pub const WRAP: f32 = 200.0;
-/// A card's text: 87.5 % of the text size (TC39).
 pub const TEXT: f32 = look::BODY * 0.875;
-/// A card's box before its text is laid out.
 pub const SIZE: [f32; 2] = [160.0, 48.0];
-/// How far a card keeps from the face, from its point and from the other cards (TC40; the last is
-/// "Clock event spacing").
 pub const CLEARANCE: f32 = 18.0;
 pub const REACH: f32 = 30.0;
 pub const GAP: f32 = 8.0;
-/// A band is hovered within this distance of it (TC44): half the side of a hover region.
 pub const NEAR: f32 = 12.0;
-/// The hover regions of a band are this far apart along it.
 pub const STEP: f32 = 16.0;
-/// A hover card stays this long after the pointer has left its band (TC44).
 pub const LINGER_NS: u64 = 250_000_000;
-/// Hover regions are made again when one has moved this far.
 const MOVED: f32 = 4.0;
 
-/// What a card shows (TC39).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
     pub key: RowKey,
     pub record: RecordId,
-    /// The entry's first non-blank line.
     pub title: Arc<str>,
-    /// Its time label, " · projected" for a projection preview, " · past" for a past point.
     pub when: Arc<str>,
-    /// Its band's colour: the bar on its left.
     pub colour: u32,
 }
 
 impl Card {
-    /// A card's accessible name (TC43).
     pub fn name(&self) -> Arc<str> {
         format!("{} {}", self.title, self.when).into()
     }
 }
 
-/// What a press on a card does, while the clock is built.
 type Select = Rc<dyn Fn(&mut World, RowKey)>;
 
-/// The hover regions of the bands drawn in one layer: each band's entry and a region's centre.
 pub(crate) type Regions = Rc<Vec<(RowKey, [f32; 2])>>;
 
-/// The hover card shown.
 struct Hovered {
     key: RowKey,
     popup: ItemId,
-    /// Armed when the pointer has left its band: the card goes when it fires.
     leaving: Option<TimerId>,
 }
 
-/// What a clock keeps for its cards, apart from any build of it.
 pub(crate) struct Kept {
-    /// What each card shows; the cards' own builders read it.
     pub list: Signal<Rc<Vec<Card>>>,
-    /// The cards placed, by entry key.
     placed: RefCell<Vec<RowKey>>,
-    /// The arrangement and the points the Stage has.
     arranged: Cell<Option<AnchoredLayout>>,
     points: RefCell<Vec<CardPoint>>,
     select: RefCell<Option<Select>>,
-    /// "Cards: on hover": the regions over each layer's bands, and the card shown.
     regions: [Signal<Regions>; 3],
     hovered: RefCell<Option<Hovered>>,
 }
@@ -119,9 +76,6 @@ impl Kept {
         }
     }
 
-    /// The bands drawn in `layer`, each with the points along it:
-    /// with "Cards: on hover" (`on`) their hover regions follow, made again only when one has
-    /// come, gone or moved four pixels.
     pub fn set_regions(
         &self,
         w: &mut World,
@@ -141,7 +95,6 @@ impl Kept {
         }
     }
 
-    /// The clock's cards go (the mode or the setting changed, or the clock closed).
     pub fn clear(&self, w: &mut World, item: ItemId) {
         let gone = std::mem::take(&mut *self.placed.borrow_mut());
         w.despawn(item, gone);
@@ -149,7 +102,6 @@ impl Kept {
         self.arranged.set(None);
     }
 
-    /// The hover card goes, and what waited to close it.
     pub fn unhover(&self, w: &mut World) {
         let Some(h) = self.hovered.borrow_mut().take() else {
             return;
@@ -161,9 +113,6 @@ impl Kept {
     }
 }
 
-/// The hover regions that cover bands (TC44): for each band, with the points along it, a
-/// region's centre at its end and every [`STEP`] px back along it — counted from the end, which
-/// rests while a running band shortens.
 pub fn regions(hits: &[(RowKey, Vec<[f32; 2]>)]) -> Vec<(RowKey, [f32; 2])> {
     let mut out = Vec::new();
     for (key, pts) in hits {
@@ -186,7 +135,6 @@ pub fn regions(hits: &[(RowKey, Vec<[f32; 2]>)]) -> Vec<(RowKey, [f32; 2])> {
     out
 }
 
-/// The card of a band (TC39), `colour` its band's.
 pub fn card(e: &Entry, b: &Band, now: i64, offset_ms: i64, aperture_ms: i64, colour: u32) -> Card {
     let mut when = entries::time_label(e, now, offset_ms, aperture_ms);
     if e.preview {
@@ -204,15 +152,6 @@ pub fn card(e: &Entry, b: &Band, now: i64, offset_ms: i64, aperture_ms: i64, col
     }
 }
 
-/// Where a band's string starts: an instant on the dial, and whether that instant goes with the
-/// cursor. `at` is the moment the dial is drawn for, `now` the moment of the seam; `b` is the
-/// band at `now`.
-///
-/// A band that rests on the dial is held at its middle. Running work is held at its end and work
-/// that reaches past the aperture at its start — the end of each that is not clipped, so the
-/// point stays put while the band shortens or grows. A past point and queued work are where the
-/// cursor puts them, and a band that fills the whole dial is held half an aperture ahead: these
-/// three go with the cursor.
 pub fn anchor(e: &Entry, b: &Band, at: i64, now: i64, aperture_ms: i64) -> (i64, bool) {
     if b.past {
         return (now, true);
@@ -231,18 +170,14 @@ pub fn anchor(e: &Entry, b: &Band, at: i64, now: i64, aperture_ms: i64) -> (i64,
     }
 }
 
-/// Whether a band and its card are attached to the cursor rather than civil time.
 pub(super) fn follows_cursor(e: &Entry, b: &Band, at: i64, aperture_ms: i64) -> bool {
     anchor(e, b, at, at, aperture_ms).1
 }
 
-/// Whether the clock floats its cards (TC39, TC45): the coiled face with "Cards: floating".
 fn floats(mode: Mode, cards: Cards) -> bool {
     mode == Mode::Coiled && cards == Cards::Floating
 }
 
-/// The cards of the clock being built: who they are and what they say (when the dial is drawn
-/// again), and where their strings start. Each point rides its dial or cursor node.
 pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx, cursor: NodeIdx) {
     let c = cx.clone();
     let select: Select = Rc::new(move |w: &mut World, key| {
@@ -349,8 +284,6 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx, 
     });
 }
 
-/// Brings the placed cards to `list`: the arrangement when it changed, the cards that left, the
-/// new ones, and what each says.
 fn place(w: &mut World, cx: &Rc<Ctx>, list: Vec<Card>, layout: AnchoredLayout) {
     let k = &cx.k.floating;
     if k.arranged.get() != Some(layout) {
@@ -388,8 +321,6 @@ fn place(w: &mut World, cx: &Rc<Ctx>, list: Vec<Card>, layout: AnchoredLayout) {
     }
 }
 
-/// A card's rows (TC39) under `root`: a bar in its band's colour, then its title over its time,
-/// each wrapped at about 200 px; face-coloured, 6 px corners. Gives the card's body.
 fn rows(
     w: &mut World,
     root: NodeIdx,
@@ -445,9 +376,6 @@ fn rows(
     body
 }
 
-/// A floating card's own rows; as wide and as tall as its text. It reads what it says from the
-/// clock's kept list, so it outlives a rebuild of the clock, and a change of another card
-/// re-encodes nothing of it.
 fn builder(k: Rc<super::Kept>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let owner = w.items.get(&item).and_then(|i| i.owner);
@@ -494,8 +422,6 @@ fn builder(k: Rc<super::Kept>) -> Builder {
     })
 }
 
-/// "Cards: on hover" (TC44): regions travel with the bands in their own nodes and show each
-/// band's card while the pointer is over it. A press on one selects its band (TC57).
 pub(super) fn hovering(w: &mut World, cx: &Rc<Ctx>, layers: [NodeIdx; 3]) {
     let free = LayoutStyle {
         dir: lince_content::style::Dir::Free,
@@ -543,7 +469,6 @@ pub(super) fn hovering(w: &mut World, cx: &Rc<Ctx>, layers: [NodeIdx; 3]) {
     w.on_cleanup(move |w| k.floating.unhover(w));
 }
 
-/// The pointer came over a region of band `key` (`on`), or left it.
 fn hover(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx, on: bool) {
     let k = &cx.k.floating;
     let shown = k.hovered.borrow().as_ref().map(|h| (h.key, h.leaving));
@@ -584,7 +509,6 @@ fn hover(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx, on: bool) {
     }
 }
 
-/// Shows band `key`'s card below the region the pointer is over (TC44).
 fn show(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx) {
     if !popup::open_popups().is_empty() {
         return;

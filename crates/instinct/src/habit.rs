@@ -1,13 +1,3 @@
-//! The daily habit helper "Daily Cleaning Room" (I44–I62), on the reader's "Karma" page: a
-//! preview of the daily task, its Frequency and its reset Rule, their import, and the task's
-//! completion.
-//!
-//! Changed from the earlier helper (I58–I60): the task's quantity is followed only while the helper is
-//! shown; "Cleaning Room completed" shows "☑" at once and goes back with the reason if the Cell
-//! refuses; there is no single-request lock — the form, the toggles and "Open Karma" stay usable,
-//! a newer preview drops an older answer, and an answer for an older form is marked out of date
-//! (I53). The form outlives the helper's rows (I48).
-
 use crate::import::plain;
 use crate::runs::{
     Fold, Gap, HabitForm, HabitImported, HabitPreview, HabitTask, InstinctRun, is_zero,
@@ -32,8 +22,6 @@ pub const OUT_OF_DATE: &str = "The preview is out of date. Preview again before 
 pub const PREVIEW_FIRST: &str = "Preview the current settings before importing";
 pub const IMPORT_FIRST: &str = "Import the daily task first";
 
-/// Whether a zone's name is written as an IANA name is (I49): parts separated by "/", each
-/// non-empty, of letters, digits, "_", "-" and "+", not starting with "-"; at most 255 bytes.
 pub fn zone_written_well(zone: &str) -> bool {
     !zone.is_empty()
         && zone.len() <= 255
@@ -46,30 +34,22 @@ pub fn zone_written_well(zone: &str) -> bool {
         })
 }
 
-/// What is under way.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Op {
     Preview,
     Import,
 }
 
-/// What a reader keeps of the helper apart from its rows (I48).
 pub(crate) struct Kept {
-    /// The two fields' texts, kept while the helper is not built.
     time: RefCell<Arc<str>>,
     zone: RefCell<Arc<str>>,
     gap: Signal<Gap>,
     fold: Signal<Fold>,
-    /// The last preview, with the form it was asked for.
     preview: Signal<Option<Rc<(HabitForm, HabitPreview)>>>,
-    /// The task's quantity changed since the preview (I53).
     stale: Signal<bool>,
-    /// The task's Record, by uid, once known.
     record: Signal<Option<Arc<str>>>,
     quantity: Signal<Option<Arc<str>>>,
-    /// The preview or import under way.
     run: Signal<Option<(MutationId, Op)>>,
-    /// "☑" shown before the Cell confirmed the completion (I59 changed).
     completing: Signal<bool>,
     notice: Signal<Arc<str>>,
 }
@@ -93,7 +73,6 @@ impl Kept {
     }
 }
 
-/// The helper's status text (I51–I53, I57, I58): the preview's lines, the quantity, the notice.
 fn status_text(
     form: &HabitForm,
     preview: Option<&(HabitForm, HabitPreview)>,
@@ -146,8 +125,6 @@ fn status_text(
     lines.join("\n")
 }
 
-/// One of the helper's editors (the old helper's: the editor's frame, no padding, the editors'
-/// large text, at least 30 high), the width of the helper.
 fn editor(w: &mut World, parent: NodeIdx, name: &str, initial: &str, max_chars: usize) -> NodeIdx {
     let l = LayoutStyle {
         min: [0.0, 30.0],
@@ -178,7 +155,6 @@ fn editor(w: &mut World, parent: NodeIdx, name: &str, initial: &str, max_chars: 
     f
 }
 
-/// The helper under `parent` (I44–I47).
 pub(crate) fn panel(w: &mut World, parent: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) {
     let col = look::column(w, parent, 8.0);
     look::label(w, col, look::SECTION, look::INK, TITLE);
@@ -380,7 +356,6 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, item: ItemId, scope: ScopeId
     });
 }
 
-/// "Preview daily task" (I49–I52). A newer preview drops an older answer (I60 changed).
 fn preview(w: &mut World, item: ItemId, k: &Rc<Kept>, form: HabitForm) {
     if !zone_written_well(&form.zone) {
         return w.set(k.notice, Arc::from(BAD_ZONE));
@@ -424,7 +399,6 @@ fn preview(w: &mut World, item: ItemId, k: &Rc<Kept>, form: HabitForm) {
     });
 }
 
-/// "Import daily task" (I54–I57): exactly the preview of the form as it stands.
 fn import(w: &mut World, item: ItemId, k: &Rc<Kept>, form: HabitForm) {
     if w.peek(k.run).flatten().is_some() {
         return;
@@ -479,7 +453,6 @@ fn import(w: &mut World, item: ItemId, k: &Rc<Kept>, form: HabitForm) {
     });
 }
 
-/// "Cleaning Room completed" (I59 changed): "☑" at once; back to "☐" with the reason if refused.
 fn complete(w: &mut World, item: ItemId, k: &Rc<Kept>) {
     let Some(record) = w.peek(k.record).flatten() else {
         return w.set(k.notice, Arc::from(IMPORT_FIRST));

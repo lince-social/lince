@@ -1,5 +1,3 @@
-//! A private ACP peer and its terminal are both this test executable. It
-//! recognizes only initialization and one synthetic line of terminal input.
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::io::{BufRead, Write};

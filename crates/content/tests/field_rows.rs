@@ -1,9 +1,3 @@
-//! A multi-line field's paragraphs as rows, through the stage double (C-131): only the
-//! paragraphs near what can be seen have rows; a key lays out and draws the paragraph it is in;
-//! a caret that moves draws nothing; the rows follow the scroll container that holds the field,
-//! and the caret is brought into view; undo, the input method and assistive technology see the
-//! field as before.
-
 use lince_content::bus::{FieldCatalogue, Patch, Value};
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -45,8 +39,6 @@ fn body(paragraphs: usize) -> String {
         .collect()
 }
 
-/// An editor as a Record view's description has it: a scroll container 280 px tall holding a
-/// multi-line field as tall as its text. Returns the field.
 fn editor(d: &mut StageDouble, text: &str, binding: FieldBinding) -> NodeIdx {
     let field = Rc::new(Cell::new(0));
     let (f2, text) = (field.clone(), text.to_string());
@@ -96,7 +88,6 @@ fn editor(d: &mut StageDouble, text: &str, binding: FieldBinding) -> NodeIdx {
     field.get()
 }
 
-/// The paragraphs that have rows.
 fn rows(d: &StageDouble, f: NodeIdx) -> (u32, u32) {
     d.c.w.fields[&f]
         .rows
@@ -116,9 +107,6 @@ fn key(d: &mut StageDouble, ks: u32, mods: u32) {
     d.pump();
 }
 
-/// Only the paragraphs near the scroll container's viewport have rows; a key lays out and draws
-/// its own paragraph and nothing else; an arrow key draws no text at all; a line break moves the
-/// rows below it without drawing them again.
 #[test]
 fn a_key_lays_out_and_draws_the_paragraph_it_is_in() {
     let mut d = double();
@@ -201,8 +189,6 @@ fn a_key_lays_out_and_draws_the_paragraph_it_is_in() {
     assert!(d.glyph_count(1) > 300, "{}", d.glyph_count(1));
 }
 
-/// The rows follow the scroll container: the wheel brings the paragraphs it shows into existence
-/// and lets the far ones go; the caret moved to the text's end brings itself into view.
 #[test]
 fn rows_follow_the_scroll_container_and_the_caret_is_brought_into_view() {
     let mut d = double();
@@ -258,8 +244,6 @@ fn rows_follow_the_scroll_container_and_the_caret_is_brought_into_view() {
     );
 }
 
-/// A field on a text session: its edits are the session's operations, another replica's edit
-/// lands in its paragraph, and Ctrl+Z undoes across a line break.
 #[test]
 fn a_session_field_edits_undoes_and_takes_remote_operations_by_paragraph() {
     let mut d = double();
@@ -329,8 +313,6 @@ fn a_session_field_edits_undoes_and_takes_remote_operations_by_paragraph() {
     );
 }
 
-/// The input method composes inside a paragraph: the preedit is shown underlined in that
-/// paragraph's row and is no text until it is committed.
 #[test]
 fn the_input_method_composes_in_a_paragraph() {
     let mut d = double();
@@ -381,8 +363,6 @@ fn the_input_method_composes_in_a_paragraph() {
     );
 }
 
-/// Assistive technology gets the runs of the paragraphs that have rows, the caret among them; a
-/// key sends its paragraph's runs again and no other's; SetTextSelection moves the caret.
 #[test]
 fn a_screen_reader_reads_the_rows_and_follows_the_caret() {
     let mut d = double();

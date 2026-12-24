@@ -1,20 +1,3 @@
-//! Saved placements added while the program runs (P-36): an item of the store's kind
-//! (`Op::AddItem`), a custom Castle's items (CC12), a component from the Organ library.
-//!
-//! What to add is decided on the Content thread or a worker of the Program ([`Request`]) and
-//! handed to the Stage thread through the Program's Stage extension ([`Ext`]): a request goes into
-//! a channel and one byte onto a socket pair whose other end is among the extension's sources, so
-//! the Stage's loop wakes and dispatches it at step 4 (`StageExtension::sources` and `dispatch`,
-//! the Stage's own extension API; no change to the Stage). On the Stage thread each new placement
-//! becomes an item of the canvas workspace at the centre of the view plus its offset, with its
-//! persistent id, so that the Stage saves the user's later changes to it (J-21); pinned, filling,
-//! layered and shown by its rule like a restored element. The batch that adds them is one undo
-//! group and goes into the journal through the Stage's own sink ([`SharedSink`]: one lane, so it
-//! is ahead of any batch the Stage pushes after it). Then Content runs the request's `done` with
-//! the new items, through its poster, and declares their builders.
-//!
-//! At rest nothing here runs: the Stage sleeps on the socket with its other sources.
-
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, BorrowedFd};
@@ -38,43 +21,26 @@ use lince_wire::ItemId;
 use crate::programs::Programs;
 mod floating;
 
-/// One placement to add.
 #[derive(Clone, Debug)]
 pub struct NewItem {
-    /// The saved placement, with a fresh id. Its `pos` is an offset from where the request puts
-    /// its items (x and y from the view's centre, z its elevation); its workspace is the canvas's,
-    /// set where it is placed. A placement pinned to the screen keeps its pin.
     pub placement: Placement,
-    /// Its Area record, when its content is an Area.
     pub area: Option<Area>,
     pub settings: Vec<(Text, Value)>,
 }
 
-/// What the Content thread runs once the Stage has placed a request's items: their item ids, in
-/// the request's order (`None` where the Stage could not place one).
 pub type Done = Box<dyn FnOnce(&mut World, &[Option<ItemId>]) + Send>;
 
-/// The 3D records a request's items bring with them (a custom Castle's, P-83): the materials their
-/// slabs show, added to the workspace the items go to, and the items' own records — a light's, a
-/// terrain effect's, a model's — by the placements' ids.
 #[derive(Clone, Debug, Default)]
 pub struct World3d {
     pub materials: Vec<lince_scene::spatial::MaterialSpec>,
     pub records: Vec<(Pid, lince_scene::spatial::Spatial)>,
 }
 
-/// Placements to add as one user action (one undo group).
 pub struct Request {
-    /// Bottom to top. An item that names another of the request (a member's owner, a reveal's
-    /// trigger) comes after it.
     pub items: Vec<NewItem>,
-    /// Groups the items name, added first.
     pub groups: Vec<Group>,
-    /// The items' 3D records, saved in the same batch.
     pub world: World3d,
-    /// The view whose centre the offsets start from.
     pub view: u32,
-    /// Content's poster: `done` runs through it.
     pub poster: Poster,
     pub done: Done,
 }
@@ -89,22 +55,14 @@ impl std::fmt::Debug for Request {
     }
 }
 
-/// What the Stage thread hands on once it has looked up items' persistent ids.
 pub type Pids = Box<dyn FnOnce(Vec<Option<Pid>>) + Send>;
 
-/// What the Content thread runs once the Stage has placed a saved workspace (P-44): what it placed,
-/// or `None` when the Stage holds as many workspaces as it can.
 pub type SpaceDone = Box<dyn FnOnce(&mut World, Option<crate::spaces::Placed>) + Send>;
 
-/// What the Content thread runs with what each saved workspace the Stage holds shows (Overview,
-/// P-46).
 pub type HeldDone = Box<dyn FnOnce(&mut World, Vec<crate::overview::Held>) + Send>;
 
-/// What runs on the Content thread once a workspace turned to 3D or flat: whether it changed.
 pub type SpatialDone = Box<dyn FnOnce(&mut World, bool) + Send>;
 
-/// How the Stage holds one item's placement: its Stage workspace, whether it is hidden, what
-/// moves it, and whether its pose changed within the last second.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Standing {
     pub workspace: u8,
@@ -113,8 +71,6 @@ pub struct Standing {
     pub moving: bool,
 }
 
-/// What the Stage thread hands on once it has looked up how it holds items (`None`: no placement
-/// shows that item).
 pub type Standings = Box<dyn FnOnce(Vec<Option<Standing>>) + Send>;
 
 type UndoReply = mpsc::Sender<Option<(usize,usize)>>;
@@ -125,11 +81,7 @@ struct UndoReview {
     reply:UndoReply,
 }
 
-/// What the Stage thread does for the Program.
 enum Job {
-    /// Where a control is on an output (the driver, `driver::run`): its box there in logical px
-    /// (`Stage::control_on_screen`) and whether the Stage hides its item; `None` when no view
-    /// shows it on that output.
     Locate {
         output: usize,
         item: ItemId,
@@ -137,39 +89,27 @@ enum Job {
         rect: [f32; 4],
         reply: mpsc::Sender<Option<([f32; 4], bool)>>,
     },
-    /// How the Stage holds these items' placements (the Laboratory's resource table,
-    /// `driver::resources`), handed to the closure on the Stage thread (it only sends them on).
     Standing {
         items: Vec<ItemId>,
         then: Standings,
     },
-    /// A request, and where its items' offsets start from when not the centre of its view (a
-    /// drop's point in the canvas's world).
     Add(Request, Option<[f64; 2]>),
-    /// A request whose items' offsets start from the centre of an item (the centre of its view
-    /// when no placement shows that item).
     AddNear(Request, ItemId),
-    /// The store's gallery (`gallery`): its items placed in a new Stage workspace no canvas
-    /// shows, never saved; `done` runs on Content's thread with the workspace and the items.
     Gallery {
         items: Vec<NewItem>,
         poster: Poster,
         done: crate::gallery::Done,
     },
-    /// A component opens another placement in its own currently shown workspace.
     AddFrom {
         request: Request,
         owner: ItemId,
         workspace: Pid,
         beside: bool,
     },
-    /// The persistent ids of these items' placements (`None`: not saved), handed to the closure on
-    /// the Stage thread (it only sends them on).
     Pids {
         items: Vec<ItemId>,
         then: Pids,
     },
-    /// The grants minted for a component's file gesture (DS-42), or why there are none.
     Granted {
         requester: ItemId,
         grants: Vec<lince_wire::files::FileGrant>,
@@ -178,40 +118,23 @@ enum Job {
         requester: ItemId,
         reason: Box<str>,
     },
-    /// What a scene document's command reads of the canvas (`scene_doc::bridge`): the selected
-    /// elements with their persistent ids, the element of placement `want`, and the saved rows
-    /// of those (and of the Showoff's bracket in workspace `showoff`) on their way from the
-    /// journal, which takes them where it keeps the scene: no copy of the scene is made.
     SceneFacts {
         want: Option<Pid>,
         showoff: Option<Pid>,
         then: crate::scene_doc::bridge::Facts,
     },
-    /// Scene operations of the Program's that the Stage must show too (a scene document moved
-    /// its linked item): replayed onto the Stage, then saved as one batch of the Program's
-    /// undo range.
     Carry(Vec<SceneOp>),
-    /// Scene operations of one user action of the Program's (the workspace model's, P-41): one
-    /// batch of its undo range, through the Stage's own sink lane.
     Save(Vec<SceneOp>),
-    /// What the canvas shows (its workspace, the selection), answered once every undo asked for
-    /// before it has been applied: a scene read after it sees the undo.
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
-    /// A person chose Show on canvas in the Fiote access menu.
     ShowSketch(Pid, ItemId, Vec<Pid>),
     Sketch(u64, Vec<Pid>, mpsc::Sender<([u32; 2], Vec<u8>)>),
     EndSketch(u64),
-    /// An undo (`redo`: a redo) asked for by a component (the Topology Castle's buttons), as the
-    /// Stage's command asks one; `told` hears when it has been applied and replayed.
     UndoAndTell {
         redo: bool,
         told: Option<mpsc::Sender<()>>,
         review: Option<UndoReview>,
     },
     PhysicalBoards(crate::canvas_host::physical::board::Read),
-    /// The flat and volume effects a projector shows a picture of (stage DR-114; gated): the
-    /// Stage draws each small and copies it out, effects asked for before and not listed end,
-    /// and the pictures read so far are sent back.
     ProjectedEffects(
         Vec<crate::canvas_host::physical::ProjectedEffect>,
         mpsc::Sender<Vec<(ItemId, Arc<lince_stage::stage::spatial::EffectPixels>)>>,
@@ -221,122 +144,78 @@ enum Job {
     CanvasParts(Pid, mpsc::Sender<Vec<nucleus::canvas::authoring::PartInfo>>),
     CanvasEdits(Vec<SceneOp>, Vec<NewItem>),
     CanvasSpaces(Vec<crate::workspace::Saved>, Vec<crate::spaces::Load>),
-    /// Key chords bound to Stage commands, or unbound (`Stage::set_binding`): mods as the wire's
-    /// bits, the keysym, the command.
     Bind(Vec<(u32, u32, Option<u32>)>),
-    /// The exact size the Layout panel asks for an element (`workspace::layout_panel`): its
-    /// placement resized from its top-left corner, the size saved as one action.
     Size {
         item: ItemId,
         size: [f32; 2],
     },
-    /// Element `follower` takes `leader`'s box, saved outside every undo group
-    /// (`Stage::follow_box`: a Command Castle's Area of influence following its resize).
     Follow {
         leader: ItemId,
         follower: ItemId,
     },
-    /// Show a saved workspace on the first output's canvas, then focus an item of it (P-44).
     Show {
         workspace: Pid,
         item: Option<ItemId>,
     },
-    /// The user's order of the saved workspaces not in the trash.
     Order(Vec<Pid>),
-    /// A new saved workspace: its scene operations saved as one batch of the Program's range, then
-    /// the workspace placed; `done` runs on Content's thread with what was placed.
     Create {
         load: crate::spaces::Load,
         ops: Vec<SceneOp>,
         poster: Poster,
         done: SpaceDone,
     },
-    /// A workspace back from the trash that the Stage does not hold yet (trashed before this run):
-    /// placed, then `done` as for `Create`.
     Restore {
         workspace: Pid,
         poster: Poster,
         done: SpaceDone,
     },
-    /// Save the camera of a saved workspace the canvas left, if it moved (not an undoable action).
     SaveCamera(Pid),
     WorkspaceDynamics(Pid, lince_wire::WorldSettings),
-    /// Scene operations that are no user action (an output's record, P-45): one batch of group 0,
-    /// never undone.
     Record(Vec<SceneOp>),
-    /// What each saved workspace the Stage holds shows, for Overview (P-46).
     Held {
         poster: Poster,
         done: HeldDone,
     },
-    /// Turn a saved workspace to 3D or flat (P-55): saved as one batch of the Program's range, then
-    /// `done`, through its poster, with whether it changed.
     Spatial {
         workspace: Pid,
         spatial: bool,
         done: Option<(Poster, SpatialDone)>,
     },
-    /// A move to another workspace the user asked for (stage DS-78), checked against the saved
-    /// scene off this thread (J-25): carried out and saved, or refused with the reason.
     Moved {
         m: lince_stage::shell::moves::WorkspaceMove,
         verdict: Result<(), String>,
     },
-    /// Content's poster, for what this thread tells Content of its own accord: Overview's items
-    /// after a move was carried out (stage DS-81).
     Content(Poster),
-    /// Effects shown on items or taken away (F5, P-73), on every canvas view; a mesh effect on
-    /// the material its item's placement names (P-85).
     Effects(Vec<crate::effects::Change>),
-    /// Items' task readings (`None`: none any more), for the lights attached to their placements
-    /// (the old light drivers, `effects::LightReadings`).
     LightReadings(Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)>),
     Floating(crate::effects::floating::Update),
-    /// Mesh effects' geometry for their items' bodies in 3D views, or `None` for the box again
-    /// (`effects::mesh`, stage DR-104; gated).
     Bodies(Vec<(ItemId, Option<Arc<lince_world::effect::mesh::Geometry>>)>),
-    /// What the mesh effects show and where the Stage has the materials asked for (the tests').
     #[cfg(test)]
     MeshProbe {
         materials: Vec<(u8, Pid)>,
         reply: mpsc::Sender<MeshProbe>,
     },
-    /// The journal's answer to an undo (`redo`: a redo) asked for on the Stage's lane (P-71).
     Undone {
         undone: Option<lince_scene::Undone>,
         redo: bool,
         reply:Option<UndoReply>,
     },
-    /// What the desktop settings do on the Stage thread (`desktop_settings`): give the Stage
-    /// what it keeps of a saved setting, name the outputs.
     Desktop(crate::desktop_settings::StageJob),
-    /// The tray's, a second launch's or the run's own word for the window's decision (`tray`):
-    /// show it, quit, the tray came or left, the run's facts.
     Window(crate::tray::Message),
     Capture(crate::media::capture::Job),
     Hand(crate::media::hand::Job),
     CaptureSource(ItemId, Option<u32>),
-    /// The theme's canvas (`None`) or a workspace's own changed (P-89): shown at once.
     Canvas(Option<Pid>, crate::background::Canvas),
-    /// The theme's accent: the colour of the selection's outlines (`Stage::set_outline_colour`).
     Outline(u32),
-    /// Content's flag for the session lock (P-88): kept current with the Compositor's.
     Locked(Arc<std::sync::atomic::AtomicBool>),
-    /// The opening rules in the user's order, for the glue (P-90).
     Opening(crate::opening::Catalog),
-    /// "Reapply opening rules" for the selected program windows (P-90): what was done comes back
-    /// through the poster as lines; `command` names the command for a move the Stage refuses.
     ReapplyOpening {
         command: u32,
         poster: Poster,
     },
-    /// What the opening rules decide now for the selected program windows (the opening rules'
-    /// list, chunk 5d): answered through the poster; nothing is applied.
     OpeningProbe(Poster),
 }
 
-/// The way into the Stage thread's additions, for the Content thread and the Program's workers.
-/// Sending never blocks.
 #[derive(Clone, Debug)]
 pub struct Adder {
     tx: mpsc::Sender<Job>,
@@ -376,10 +255,6 @@ impl Adder {
         true
     }
 
-    /// Asks the Stage thread where a control's box (`World::region_of`: its item, inner slot and
-    /// box) is on `output`, in logical px, and whether its item is hidden: the driver's clicks and
-    /// expectations. Waits for the answer; `None` when no view shows it there, or the Stage
-    /// stopped.
     pub fn locate(
         &self,
         output: usize,
@@ -403,14 +278,10 @@ impl Adder {
             .flatten()
     }
 
-    /// Asks the Stage how it holds `items`' placements; `then` runs on the Stage thread with one
-    /// answer per item. False when the Stage has stopped.
     pub fn standing(&self, items: Vec<ItemId>, then: Standings) -> bool {
         self.job(Job::Standing { items, then })
     }
 
-    /// Places the store's gallery on the Stage thread (`gallery::place`), then runs `done` through
-    /// `poster`; false when the Stage has stopped.
     pub(crate) fn gallery(
         &self,
         items: Vec<NewItem>,
@@ -424,48 +295,34 @@ impl Adder {
         })
     }
 
-    /// Hands `request` to the Stage thread; false when the Stage has stopped.
     pub fn send(&self, request: Request) -> bool {
         self.job(Job::Add(request, None))
     }
 
-    /// [`Adder::send`], with the items' offsets starting from `at` of the canvas's world (where
-    /// something was dropped) instead of the centre of the request's view.
     pub fn send_at(&self, at: Option<[f64; 2]>, request: Request) -> bool {
         self.job(Job::Add(request, at))
     }
 
-    /// [`Adder::send`], with the items' offsets starting from the centre of item `near` (a
-    /// component's Castle opening another beside it) instead of the centre of the request's view;
-    /// from the view's centre when no placement shows `near`.
     pub fn send_near(&self, near: ItemId, request: Request) -> bool {
         self.job(Job::AddNear(request, near))
     }
 
-    /// Where another program's drag was just dropped on the bare canvas, for the Content side to
-    /// place what comes of it there (`sands::outside_drop_at`).
     pub fn drop_point(poster: &Poster, at: [f64; 2]) {
         poster.post(move |w: &mut World| crate::sands::outside_drop_at(w, at));
     }
 
-    /// Looks up the persistent ids of `items` on the Stage thread and hands them to `then` there.
     pub fn pids(&self, items: Vec<ItemId>, then: Pids) -> bool {
         self.job(Job::Pids { items, then })
     }
 
-    /// Answers a file gesture with its grants (`Stage::file_granted` on the Stage thread).
     pub fn granted(&self, requester: ItemId, grants: Vec<lince_wire::files::FileGrant>) -> bool {
         self.job(Job::Granted { requester, grants })
     }
 
-    /// Answers a file gesture with why nothing was granted (`Stage::file_refused`).
     pub fn refused(&self, requester: ItemId, reason: Box<str>) -> bool {
         self.job(Job::Refused { requester, reason })
     }
 
-    /// Hands `then`, on the Stage thread, what a scene document's command reads of the canvas:
-    /// the selection, the element of placement `want`, and the saved rows of those (and of the
-    /// Showoff's bracket, for `showoff`) on their way from the journal.
     pub fn scene_facts(
         &self,
         want: Option<Pid>,
@@ -479,14 +336,10 @@ impl Adder {
         })
     }
 
-    /// Carries scene operations out on the Stage and saves them as one batch of the Program's
-    /// undo range (a scene document's linked item, moved to where the document says).
     pub fn carry(&self, ops: Vec<SceneOp>) -> bool {
         !ops.is_empty() && self.job(Job::Carry(ops))
     }
 
-    /// Saves scene operations as one batch of the Program's undo range, ordered with the Stage's
-    /// own batches.
     pub fn save(&self, ops: Vec<SceneOp>) -> bool {
         !ops.is_empty() && self.job(Job::Save(ops))
     }
@@ -499,9 +352,6 @@ impl Adder {
         self.job(Job::PhysicalBoards(read))
     }
 
-    /// Asks the Stage for the pictures of these effects, for a projector (stage DR-114): the
-    /// answer holds the pixels read so far, each with the report of the program that drew it.
-    /// `None` when the Stage has stopped.
     pub(crate) fn projected_effects(
         &self,
         wants: Vec<crate::canvas_host::physical::ProjectedEffect>,
@@ -543,15 +393,11 @@ impl Adder {
         self.job(Job::CanvasView(reply)).then_some(answer)
     }
 
-    /// Undoes (`redo`: redoes) the newest user action as the Stage's command does; the answer
-    /// comes when it has been applied and replayed.
     pub(crate) fn undo_and_tell(&self, redo: bool) -> Option<mpsc::Receiver<()>> {
         let (told, answer) = mpsc::channel();
         self.job(Job::UndoAndTell { redo, told:Some(told), review:None }).then_some(answer)
     }
 
-    /// A reviewed Topology undo is pinned to the active workspace and
-    /// checked on the journal lane immediately before applying history.
     pub(crate) fn undo_at(&self,redo:bool,version:u64,workspace:Pid,expires_at_ms:i64)
         ->Option<mpsc::Receiver<Option<(usize,usize)>>> {
         let (reply,answer)=mpsc::channel();
@@ -571,29 +417,22 @@ impl Adder {
         self.job(Job::CanvasEdits(ops, refresh))
     }
 
-    /// Runs a desktop-settings job on the Stage thread; false when the Stage has stopped.
     pub fn desktop(&self, job: crate::desktop_settings::StageJob) -> bool {
         self.job(Job::Desktop(job))
     }
 
-    /// Tells the window's decision on the Stage thread (`tray::Window`); false when the Stage
-    /// has stopped.
     pub fn window(&self, message: crate::tray::Message) -> bool {
         self.job(Job::Window(message))
     }
 
-    /// Binds or unbinds the Stage's key chords (the shortcut editor's saved bindings).
     pub fn bind(&self, chords: Vec<(u32, u32, Option<u32>)>) -> bool {
         !chords.is_empty() && self.job(Job::Bind(chords))
     }
 
-    /// Gives an element the exact size the Layout panel asks; false when the Stage has stopped.
     pub fn resize(&self, item: ItemId, size: [f32; 2]) -> bool {
         self.job(Job::Size { item, size })
     }
 
-    /// Gives element `follower` the box of element `leader` (`Stage::follow_box`); false when the
-    /// Stage has stopped.
     pub fn follow(&self, leader: ItemId, follower: ItemId) -> bool {
         self.job(Job::Follow { leader, follower })
     }
@@ -602,17 +441,14 @@ impl Adder {
         self.job(Job::WorkspaceDynamics(workspace, settings))
     }
 
-    /// Shows saved workspace `workspace` on the first output's canvas, then focuses `item` there.
     pub fn show(&self, workspace: Pid, item: Option<ItemId>) -> bool {
         self.job(Job::Show { workspace, item })
     }
 
-    /// Gives the Stage the user's order of the saved workspaces not in the trash.
     pub fn order(&self, order: Vec<Pid>) -> bool {
         self.job(Job::Order(order))
     }
 
-    /// Saves a new workspace's scene operations and places it; `done` runs through `poster`.
     pub fn create(
         &self,
         load: crate::spaces::Load,
@@ -628,7 +464,6 @@ impl Adder {
         })
     }
 
-    /// Places a workspace back from the trash, if the Stage does not hold it yet.
     pub fn restore(&self, workspace: Pid, poster: Poster, done: SpaceDone) -> bool {
         self.job(Job::Restore {
             workspace,
@@ -637,23 +472,18 @@ impl Adder {
         })
     }
 
-    /// Saves the camera of a workspace the canvas left, if it moved.
     pub fn save_camera(&self, workspace: Pid) -> bool {
         self.job(Job::SaveCamera(workspace))
     }
 
-    /// Saves scene operations that are no user action (never undone), ordered with the Stage's
-    /// batches.
     pub fn record(&self, ops: Vec<SceneOp>) -> bool {
         !ops.is_empty() && self.job(Job::Record(ops))
     }
 
-    /// Hands what each saved workspace the Stage holds shows to `done`, through `poster`.
     pub fn held(&self, poster: Poster, done: HeldDone) -> bool {
         self.job(Job::Held { poster, done })
     }
 
-    /// Turns saved workspace `workspace` to 3D or flat, then `done` through its poster.
     pub fn spatial(
         &self,
         workspace: Pid,
@@ -667,46 +497,34 @@ impl Adder {
         })
     }
 
-    /// Gives the Stage thread Content's poster, for what it tells Content of its own accord.
     pub fn content(&self, poster: Poster) -> bool {
         self.job(Job::Content(poster))
     }
 
-    /// Hands the glue the opening rules in the user's order (P-90).
     pub fn opening(&self, catalog: crate::opening::Catalog) -> bool {
         self.job(Job::Opening(catalog))
     }
 
-    /// Applies the opening rules again to the selected program windows (P-90); the lines that
-    /// say what was done are said through `poster`.
     pub fn reapply_opening(&self, command: u32, poster: Poster) -> bool {
         self.job(Job::ReapplyOpening { command, poster })
     }
 
-    /// Asks which opening rule matches each selected program window; the desktop settings'
-    /// list hears the answer through `poster`.
     pub fn opening_probe(&self, poster: Poster) -> bool {
         self.job(Job::OpeningProbe(poster))
     }
 
-    /// Gives the Stage thread the flag that says whether the session is locked (P-88): it sets
-    /// it from the Compositor's session lock after each of the programs' turns.
     pub fn locked(&self, flag: Arc<std::sync::atomic::AtomicBool>) -> bool {
         self.job(Job::Locked(flag))
     }
 
-    /// Shows the theme's canvas background (`workspace` `None`) or a workspace's own (P-89).
     pub fn canvas(&self, workspace: Option<Pid>, canvas: crate::background::Canvas) -> bool {
         self.job(Job::Canvas(workspace, canvas))
     }
 
-    /// Gives the Stage the theme's accent for the selection's outlines and the live rectangle,
-    /// as the old interface drew them (premultiplied RGBA8).
     pub fn outline(&self, colour: u32) -> bool {
         self.job(Job::Outline(colour))
     }
 
-    /// Shows effects on items, or takes them away (F5).
     pub(crate) fn floating(&self, changes: crate::effects::floating::Update) -> bool {
         self.job(Job::Floating(changes))
     }
@@ -715,7 +533,6 @@ impl Adder {
         !changes.is_empty() && self.job(Job::Effects(changes))
     }
 
-    /// Items' task readings changed: the lights attached to their placements follow them.
     pub fn light_readings(
         &self,
         readings: Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)>,
@@ -723,8 +540,6 @@ impl Adder {
         !readings.is_empty() && self.job(Job::LightReadings(readings))
     }
 
-    /// Gives items the geometry of their mesh effects for a body in 3D views, or the box again
-    /// (`effects::mesh`, stage DR-104).
     pub fn bodies(
         &self,
         bodies: Vec<(ItemId, Option<Arc<lince_world::effect::mesh::Geometry>>)>,
@@ -732,8 +547,6 @@ impl Adder {
         !bodies.is_empty() && self.job(Job::Bodies(bodies))
     }
 
-    /// Asks the Stage thread what the mesh effects show, and for the World and slot of each
-    /// `(Stage workspace, material)` given.
     #[cfg(test)]
     pub fn mesh_probe(&self, materials: Vec<(u8, Pid)>) -> Option<MeshProbe> {
         let (reply, answer) = mpsc::channel();
@@ -742,8 +555,6 @@ impl Adder {
     }
 }
 
-/// An effect as the Stage is given it: the program it checks and the report that names the
-/// user's text.
 type Shown = (Arc<str>, (u64, u64), bool);
 
 fn effect_cadence(frozen: bool) -> lince_stage::stage::spatial::Cadence {
@@ -755,43 +566,25 @@ fn effect_cadence(frozen: bool) -> lince_stage::stage::spatial::Cadence {
     }
 }
 
-/// The mesh effects the Program shows (F5's albedo rule, P-85). A mesh effect goes onto the
-/// material its item's placement names (`3d.material`) while the item's workspace shows in 3D
-/// and its World has that material; otherwise onto the item, as a surface effect does.
 #[derive(Default)]
 struct MeshEffects {
-    /// Every item with a mesh effect.
     wanted: BTreeMap<ItemId, Shown>,
-    /// Those shown as a material, by World and slot: for which item, and which material (its
-    /// record's id: the World gives a removed material's slot to the next one).
     on_material: HashMap<(usize, u16), (ItemId, Pid, Shown)>,
-    /// Those shown on their item, having no material to go to.
     on_item: HashMap<ItemId, Shown>,
-    /// `Spaces::world_rev` when they were last matched to the Worlds.
     seen: u64,
-    /// The geometry of the items whose mesh effect has one (`effects::mesh`, stage DR-104).
     bodies: HashMap<ItemId, Arc<lince_world::effect::mesh::Geometry>>,
-    /// Those the Stage has as a body: in which Stage workspace's World, for which placement.
     bodies_set: HashMap<ItemId, (u8, Pid, Arc<lince_world::effect::mesh::Geometry>)>,
 }
 
-/// What the mesh effects show (the tests').
 #[cfg(test)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct MeshProbe {
-    /// Effects shown as materials: World, slot, the material and the item, in order.
     pub on_material: Vec<(usize, u16, Pid, ItemId)>,
-    /// Mesh effects shown on their items, in order.
     pub on_item: Vec<ItemId>,
-    /// Every effect view the Stage holds.
     pub views: usize,
-    /// `Stage::world_material` of each `(Stage workspace, material)` asked for.
     pub slots: Vec<Option<(usize, u16)>>,
 }
 
-/// The journal's sender as the Stage's sink and the extension's, both on the Stage thread: one
-/// lane, so a batch the extension adds goes before every batch the Stage pushes after it. The
-/// lock is never contended (one thread).
 #[derive(Clone)]
 pub struct SharedSink(Arc<Mutex<Box<dyn BatchSink>>>);
 
@@ -839,8 +632,6 @@ impl BatchSink for SharedSink {
     }
 }
 
-/// The scene operations of a checked move: each saved placement at the top of the destination,
-/// bottom to top, so they keep their order there (J-25).
 fn move_ops(m: &lince_stage::shell::moves::WorkspaceMove, to: Pid) -> Vec<SceneOp> {
     m.placements
         .iter()
@@ -860,7 +651,6 @@ fn move_ops(m: &lince_stage::shell::moves::WorkspaceMove, to: Pid) -> Vec<SceneO
         .collect()
 }
 
-/// What the user reads when a move is refused (`Scene::can_move`'s reason as a sentence).
 fn refusal(e: &lince_scene::ApplyError) -> String {
     match e {
         lince_scene::ApplyError::InUse(_) => {
@@ -876,8 +666,6 @@ fn refusal(e: &lince_scene::ApplyError) -> String {
     }
 }
 
-/// A fresh undo group of the Program's own range: the top bit set, so it never meets the Stage's
-/// (its counter starts from the wall clock's milliseconds shifted by 16 and counts up).
 fn first_group() -> UndoGroup {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -886,55 +674,32 @@ fn first_group() -> UndoGroup {
     (1 << 63) | ((ms & ((1 << 47) - 1)) << 16)
 }
 
-/// The Program's Stage extension: the Compositor when it runs, and the additions.
 pub struct Ext {
     pub programs: Option<Programs>,
     rx: mpsc::Receiver<Job>,
-    /// The socket's reading end, non-blocking.
     wake: UnixStream,
-    /// The saved workspaces the Stage holds (P-44): where additions go (the one the canvas shows).
     spaces: crate::spaces::Spaces,
     sink: Option<SharedSink>,
     next_group: UndoGroup,
-    /// Where file gestures are minted (DS-42), and the list they are taken into.
     grants: Option<crate::grants::Grants>,
     gestures: Vec<lince_stage::shell::files::FileGesture>,
-    /// The data directory's asset folder, for a World installed when a flat workspace turns
-    /// spatial (P-55).
     assets: std::path::PathBuf,
-    /// Its own queue, for the threads that check a move against the saved scene (P-61).
     me: Adder,
-    /// Content's poster, once Content runs.
     content: Option<Poster>,
-    /// Workspace moves being checked off this thread, and the undos held behind them (an undo
-    /// must follow the action it undoes, shell's DS-84).
     moves_checking: usize,
     undos_held: Vec<bool>,
-    /// Undos asked of the journal and not yet answered, and what waits for them all: canvas
-    /// views (a scene read that follows an undo sees it) and components told when theirs is in.
     undos_in_flight: usize,
     held_views: Vec<mpsc::Sender<crate::canvas_host::View>>,
     after_undos: Vec<mpsc::Sender<()>>,
-    /// F5's mesh effects, each on its material or on its item (P-85).
     mesh: MeshEffects,
     floating: floating::Placed,
-    /// The canvas backgrounds: the theme's and each workspace's own (P-89).
     canvas: crate::background::Looks,
-    /// The window closed to the tray, shown again, or the run ended by a close (`tray`).
     window: crate::tray::Window,
-    /// Whether the session is locked, for Content's commands (P-88), once Content gave its flag.
     locked: Option<Arc<std::sync::atomic::AtomicBool>>,
-    /// The glue's count of mapped windows when their saved placements were last looked at (P-91).
     mapped_seen: u64,
 }
 
 impl Ext {
-    /// A move to another workspace the user asked for (stage DS-78, P-61). With nothing saved to
-    /// move (no persistent ids, an unsaved destination) or no journal, the Stage moves it for this
-    /// run at once. Otherwise a thread of its own checks every saved placement with
-    /// `Scene::can_move` on a copy of the saved scene the journal makes (never on this thread),
-    /// and the verdict comes back as a job: refused with the first reason, or saved as one batch
-    /// of the Program's undo range and carried out.
     fn workspace_move<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -968,9 +733,6 @@ impl Ext {
         }
     }
 
-    /// An undo (`redo`: a redo) the Stage's command asked for: asked of the journal on the Stage's
-    /// own lane (so it follows every batch saved before it), answered on a thread of its own, held
-    /// while a workspace move is still being checked.
     fn undo<H: Host>(&mut self, _stage: &mut Stage<H>, redo: bool) {
         if self.moves_checking > 0 {
             self.undos_held.push(redo);
@@ -1016,13 +778,10 @@ impl Ext {
         }
     }
 
-    /// Whether an undo is asked for and not yet applied and replayed: held behind a move's
-    /// check, or with the journal.
     fn undos_pending(&self) -> bool {
         self.undos_in_flight > 0 || !self.undos_held.is_empty()
     }
 
-    /// What the canvas shows now: its active workspace, the selection and the lock.
     fn canvas_view_now<H: Host>(&self, stage: &mut Stage<H>) -> crate::canvas_host::View {
         let active = stage.canvas_view(0).and_then(|v| {
             self.spaces
@@ -1044,7 +803,6 @@ impl Ext {
         }
     }
 
-    /// Every undo in: the views and the components that waited for them are answered.
     fn undos_settled<H: Host>(&mut self, stage: &mut Stage<H>) {
         if self.undos_pending() {
             return;
@@ -1060,7 +818,6 @@ impl Ext {
         }
     }
 
-    /// The journal's answer to an undo: replayed onto the Stage, then carried on by Content.
     fn undone<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -1088,7 +845,6 @@ impl Ext {
         self.undos_settled(stage);
     }
 
-    /// Consume requests on an isolated test Stage before any real placements are made.
     #[cfg(test)]
     pub(crate) fn queued_additions(&mut self) -> Vec<Request> {
         self.rx.try_iter().map(|job| match job {
@@ -1097,8 +853,6 @@ impl Ext {
         }).collect()
     }
 
-    /// The extension and the handle that feeds it. `sink` is the journal's sender the Stage was
-    /// also given (`None`: nothing is saved).
     pub fn new(
         programs: Option<Programs>,
         canvas: u8,
@@ -1142,11 +896,6 @@ impl Ext {
         ))
     }
 
-    /// A move was carried out: Overview's items and live previews from what each saved workspace
-    /// shows now, for Content (stage DS-81: the moved item's button shows in its new card, and
-    /// Overview focuses it, OV29). One pass over the placement table; moves are rare, so every
-    /// carried-out move refreshes them — while Overview is closed nothing shows them, and opening
-    /// it asks again.
     fn moved<H: Host>(&self, stage: &Stage<H>) {
         if let Some(p) = &self.content {
             let held = crate::overview::held(stage, &self.spaces.stages());
@@ -1154,24 +903,19 @@ impl Ext {
         }
     }
 
-    /// The saved workspaces the Stage holds, to register the others placed at start.
     pub fn spaces_mut(&mut self) -> &mut crate::spaces::Spaces {
         &mut self.spaces
     }
 
-    /// Where a World installed for a workspace turned spatial finds its models (P-55).
     pub fn set_assets(&mut self, assets: std::path::PathBuf) {
         self.assets = assets;
     }
 
-    /// The canvas backgrounds the scene held at start (P-89): every workspace the Stage holds
-    /// shows its own from the first frame.
     pub fn set_canvas<H: Host>(&mut self, stage: &mut Stage<H>, looks: crate::background::Looks) {
         self.canvas = looks;
         self.paint(stage, None);
     }
 
-    /// Gives the Stage the background of saved workspace `only`, or of every one it holds.
     fn paint<H: Host>(&self, stage: &mut Stage<H>, only: Option<Pid>) {
         for ws in self.spaces.stages() {
             if let Some(pid) = self
@@ -1184,10 +928,6 @@ impl Ext {
         }
     }
 
-    /// The other saved workspaces at start (P-44): each placed as a Stage workspace (at most
-    /// [`crate::spaces::MAX_PLACED`] in all), its programs' windows going to its saved Program
-    /// placements (P-45); those in the trash, and those past the limit, held until restored; then
-    /// the user's order. What was placed, for Content to declare at each one's first showing.
     pub fn place_saved<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -1217,10 +957,6 @@ impl Ext {
         placed
     }
 
-    /// Each output's canvas shows its saved workspace (P-45; `saved`: the outputs' records by
-    /// name, `None` to leave every canvas as it is): the one it showed last, else the latest of
-    /// its earlier ones the Stage holds (not in the trash). Each output's name and the Stage
-    /// workspace its canvas shows, by the Stage's output number.
     pub fn show_saved_outputs<H: Host>(
         &self,
         stage: &mut Stage<H>,
@@ -1253,7 +989,6 @@ impl Ext {
             .collect()
     }
 
-    /// Saves the camera of every saved workspace that moved (at the end of a run).
     pub fn save_cameras<H: Host>(&mut self, stage: &Stage<H>) {
         let ops = self.spaces.camera_ops(stage);
         if let Some(sink) = self.sink.as_mut().filter(|_| !ops.is_empty()) {
@@ -1267,12 +1002,10 @@ impl Ext {
         }
     }
 
-    /// Where the file gestures the Stage records go to be minted.
     pub fn set_grants(&mut self, grants: crate::grants::Grants) {
         self.grants = Some(grants);
     }
 
-    /// Carries out the requests that came since the last time.
     fn take_requests<H: Host>(&mut self, stage: &mut Stage<H>) {
         let mut buf = [0u8; 64];
         while matches!(self.wake.read(&mut buf), Ok(n) if n > 0) {}
@@ -2005,23 +1738,6 @@ impl Ext {
         }
     }
 
-    /// Matches every mesh effect to where it goes now (F5's albedo rule, P-85): the material its
-    /// item's placement names, while that workspace shows in 3D and its World has the material;
-    /// else the item itself.
-    /// - It runs when an effect changes, and in the same extension turn as any change of a
-    ///   World's records, of a workspace's World or of its mode (`Spaces::world_rev`), whoever
-    ///   made the change (an addition, an undo, a load), so no frame is composed in between.
-    /// - What no longer goes where it shows is hidden first: an effect never stays on a slot
-    ///   whose material is gone, nor shows on the material that took the slot.
-    /// - Two items that name one material: the first by item id has the material, the other
-    ///   shows its effect on itself.
-    ///
-    /// (The notes above are `match_mesh_effects`'s, below; it runs this function first.)
-    /// Matches every mesh effect's geometry to the body it is now (stage DR-104): the card of its
-    /// item in the World of the item's workspace, while that workspace has one. A body whose
-    /// item, workspace, placement or geometry changed gives the box back first. The Stage takes
-    /// none without its gate (`mesh-effect`): nothing is then kept as set, and nothing asked
-    /// again until something changes.
     fn match_mesh_bodies<H: Host>(&mut self, stage: &mut Stage<H>) {
         if self.mesh.bodies.is_empty() && self.mesh.bodies_set.is_empty() {
             return;
@@ -2066,8 +1782,6 @@ impl Ext {
         }
     }
 
-    /// Matches every mesh effect to where it goes now: see the notes above
-    /// [`Ext::match_mesh_bodies`], which this runs first.
     fn match_mesh_effects<H: Host>(&mut self, stage: &mut Stage<H>) {
         self.match_mesh_bodies(stage);
         self.mesh.seen = self.spaces.world_rev();
@@ -2149,8 +1863,6 @@ impl Ext {
         }
     }
 
-    /// Adds `request`'s items at `at` (else at its view's centre): the item ids in order, `None`
-    /// where the Stage made none.
     fn carry_out<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -2282,7 +1994,6 @@ impl Ext {
     }
 }
 
-/// Resolve live sketch placements again after edits, moves and undo.
 fn sketch_items<'a, H: Host>(
     stage: &'a Stage<H>,
     ids: &'a [Pid],
@@ -2301,9 +2012,6 @@ enum Reveal {
     FioteSketch,
 }
 
-/// Show on canvas is an explicit request to see the sketch beside the conversation.
-/// On smaller screens a pan alone can put Settings and the threads off the left edge.
-/// Keep a distant sketch readable instead of shrinking the whole workspace to fit it.
 fn frame_items(
     reveal: Reveal,
     zoom: f64,
@@ -2324,7 +2032,6 @@ fn frame_items(
     }
 }
 
-/// Pan by the least that shows the items. Ordinary placement leaves the zoom alone.
 fn bring_into_view<H: Host>(
     stage: &mut Stage<H>,
     view: u32,
@@ -2400,8 +2107,6 @@ fn bring_into_view<H: Host>(
     }
 }
 
-/// [`place_in`] on a flat workspace (the tests': an addition asks whether its workspace has a
-/// World, P-83).
 #[cfg(test)]
 pub fn place<H: Host>(
     stage: &mut Stage<H>,
@@ -2412,12 +2117,6 @@ pub fn place<H: Host>(
     place_in(stage, canvas, centre, items, false)
 }
 
-/// Places `items` on the Stage, each an item of canvas workspace `canvas` with its persistent id:
-/// at `centre` plus its offset, or pinned to the screen; filling, layered and shown by its rule; a
-/// reveal whose trigger is not among them is shown always; a member is bound to its owner among
-/// them (its row's card is this item). The item ids in order, `None` where the Stage made none.
-/// In a `spatial` workspace each item that is not pinned stands at its 3D pose (its elevation and
-/// orientation) with its slab's depth (`half_ext[2] = depth / 2`, P-47).
 pub fn place_in<H: Host>(
     stage: &mut Stage<H>,
     canvas: u8,
@@ -2428,9 +2127,6 @@ pub fn place_in<H: Host>(
     place_with(stage, canvas, centre, items, spatial, &HashMap::new())
 }
 
-/// [`place_in`], with the items placed before it (`placed`: the workspace's default elements, by
-/// persistent id): a reveal may name one of them as its trigger (the bell, revealed by the corner
-/// mark, P-69).
 pub fn place_with<H: Host>(
     stage: &mut Stage<H>,
     canvas: u8,
@@ -2499,8 +2195,6 @@ pub fn place_with<H: Host>(
     ids
 }
 
-/// The saved groups of `workspace` (`05al` §7, stage DS-50): each group's scene id with the
-/// placements that name it, in the scene's order.
 pub fn saved_groups(scene: &Scene, workspace: Pid) -> Vec<(Pid, Vec<Pid>)> {
     let mut by: BTreeMap<Pid, Vec<Pid>> = BTreeMap::new();
     for p in scene
@@ -2515,10 +2209,6 @@ pub fn saved_groups(scene: &Scene, workspace: Pid) -> Vec<(Pid, Vec<Pid>)> {
     by.into_iter().collect()
 }
 
-/// Saved groups come back as groups (DS-50): the rows of each group's placed members form one
-/// group with its scene id, so they are selected whole and move together; the Stage saves the
-/// user's later Group, Ungroup and Detach itself. A group with fewer than two members placed is
-/// left alone (one member is no group). Nothing is saved.
 pub fn regroup<H: Host>(
     stage: &mut Stage<H>,
     groups: &[(Pid, Vec<Pid>)],
@@ -2648,10 +2338,6 @@ impl<H: Host> StageExtension<H> for Ext {
         }
     }
 
-    /// Choices from the interface's picker go to the grants thread to be minted (DS-42): never on
-    /// this thread, which does not wait on files. Without one they are refused at once. A grant to
-    /// be kept goes with its requester's persistent id (P-39); an unsaved requester keeps it for
-    /// this run only.
     fn file_gestures(&mut self, stage: &mut Stage<H>) {
         self.floating.sync(
             stage,
@@ -2698,8 +2384,6 @@ impl<H: Host> StageExtension<H> for Ext {
     }
 }
 
-/// A fresh placement of `content` for a request: offset `offset` from where the request puts its
-/// items, `natural` units, titled `title`, with no colour of its own until Content draws it.
 pub fn new_placement(
     content: Content,
     offset: [f64; 2],
@@ -2747,8 +2431,6 @@ mod tests {
         assert_eq!(frame_items(sketch, 1., room, card, far), (1., card));
     }
 
-    /// A checked move's ops keep the placements' order on top of the destination; unsaved ones
-    /// add none; refusals read as sentences (P-61).
     #[test]
     fn a_moves_ops_and_its_refusals() {
         use lince_stage::shell::moves::{Moved, MovedPlacement, WorkspaceMove};
@@ -2851,10 +2533,6 @@ mod tests {
         assert!(stage_side.pump());
     }
 
-    /// A group survives a restart (stage DS-50): two saved cards grouped by the user's GROUP are
-    /// saved in one batch (the group, both memberships); placed again from the saved scene and
-    /// regrouped ([`regroup`]), a drag of one card while nothing is selected moves the other by the
-    /// same distance, and a Ctrl + right click on one selects both.
     #[test]
     fn a_group_survives_a_restart() {
         use lince_scene::{NewWorkspace, PlacementValue, Workspace as SavedWorkspace};

@@ -4,8 +4,6 @@ use lince_ailuros_package::Role;
 use lince_ecad::kicad::{board::BoardFile, sheet::SheetFile};
 use std::collections::BTreeMap;
 
-/// An asset is separately distributable. A symbol used inside a sheet and the
-/// symbol library a builder might distribute are two different candidates.
 pub(super) fn asset_kind(path: &str) -> Option<(&'static str, &'static str)> {
     let lower = path.to_ascii_lowercase();
     let ext = lower.rsplit('.').next()?;

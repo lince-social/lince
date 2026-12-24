@@ -1,23 +1,3 @@
-//! The Resting stone: the Laboratory's showcase of a collision proxy replaced under a resting
-//! object (Workspace stage 032; 08.T03, D07.5, D08.5, R0333). A block 40 cm wide and 20 cm tall
-//! at one-centimetre samples ([`lince_world::field`]), a stone 10 cm square and 8 cm tall asleep
-//! on it in a Dynamics world on the kernel's stepping interface
-//! ([`lince_dynamics::stepping::DynamicsDomain`]). Placed from the Laboratory's panel ("Resting
-//! stone") or the store.
-//!
-//! - **Products.** Every change extracts again the bricks it reached; each brick's render mesh and
-//!   collision proxy are published apart ([`lince_world::support::Published`]), stamped with the
-//!   source revision (the block's edit count). The render product is taken at once; the collision
-//!   proxy is staged and handed to the stone's world only at the next step boundary, as a
-//!   `WorldCmd::SetSupport` with its revision.
-//! - **Its rows**: the heading and "Remove"; the side view (the block's top along the stone's row
-//!   from the render products, and the stone); "Carve under the stone" (a 16 cm square hollow 5 cm
-//!   deep under it: the stone wakes and comes to rest on the new floor), "Shave under the stone"
-//!   (its support lowered by 0.2 mm, less than the contact tolerance: the stone stays asleep where
-//!   it is), "Send a late proxy" (the proxies the last change replaced, sent again: refused by the
-//!   products and at the step; none becomes active); the status lines.
-//! - **Its handlers**: every change is a job off the Content thread, one at a time.
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -45,9 +25,7 @@ use lince_world::support::{Offer, Published};
 
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "laboratory.stone";
-/// The workspace setting of its seeding (it has no default elements).
 pub const SEEDED: &str = "laboratory.stone.seeded";
 pub const TITLE: &str = "Resting stone";
 pub const STATUS: &str = "Resting stone status";
@@ -61,33 +39,24 @@ pub const LATE: &str = "Send a late proxy";
 const REMOVE: &str = "Remove this Castle from the workspace";
 const BUSY: &str = "Busy: the last change is still being made.";
 
-/// World units a metre: the stone's world measures in centimetres.
 const UNITS: f64 = 100.0;
-/// The block: 40 cm wide, 20 cm tall, one-centimetre samples (metres).
 const WIDTH: f32 = 0.40;
 const HEIGHT: f32 = 0.20;
 const SAMPLE: f32 = 0.01;
-/// The stone's row in its world, its side and its depth (units).
 const STONE: u32 = 1;
 const STONE_SIDE: f64 = 10.0;
 const STONE_DEPTH: f64 = 8.0;
-/// Half the hollow's side and its depth (units): the stone falls into it without touching a wall.
 const HOLLOW: f64 = 8.0;
 const CARVE_DEPTH: f64 = 5.0;
-/// How far a shave lowers the support (units): 0.2 mm, under the contact tolerance.
 const SHAVE_BY: f64 = 0.02;
-/// The stone touches its support within this, units.
 const CONTACT: f64 = SUPPORT_TOLERANCE;
-/// Kernel time a change is given to come to rest after its swap, ns: ten seconds.
 const SETTLE_NS: u64 = 10_000_000_000;
 const SECOND_NS: u64 = 1_000_000_000;
-/// The side view: pixels a centimetre; 40 cm across and 40 cm up.
 const PX: f32 = 6.0;
 const COLUMNS: usize = 40;
 const VIEW_SIZE: f32 = 240.0;
 const CLAY: u32 = rgba(158, 107, 77, 255);
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
@@ -96,7 +65,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Resting stone on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -123,7 +91,6 @@ pub fn starting_settings(_kind: &str) -> Vec<(Text, Value)> {
     Vec::new()
 }
 
-/// The Laboratory's "Resting stone": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices
@@ -131,39 +98,29 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// One brick's products: its render mesh and its collision proxy (`None`: it has none).
 type BrickProducts = Published<Option<Arc<MeshData>>, Option<Arc<StaticShape>>>;
 
-/// The block, its products by brick and the stone's world.
 struct Bench {
     field: DistanceField,
     products: Products,
-    /// The source revision: changes of the block accepted.
     revision: u64,
     published: BTreeMap<BrickKey, BrickProducts>,
     domain: DynamicsDomain,
-    /// The collision proxies the last swap replaced, each with the revision it was made from:
-    /// what a bake finishing late would send.
     replaced: Vec<(BrickKey, u64, Option<Arc<StaticShape>>)>,
-    /// The last swap in words.
     said: String,
 }
 
-/// A swap at a step boundary.
 struct Swapped {
     tick: u64,
     reports: Vec<SupportReport>,
 }
 
-/// The side view: the block's top along the stone's row (cm, 0 where none) and the stone (its
-/// centre across, its bottom, asleep).
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Profile {
     tops: Vec<f32>,
     stone: Option<(f32, f32, bool)>,
 }
 
-/// What a job does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
     Shape,
@@ -172,7 +129,6 @@ enum Act {
     Late,
 }
 
-/// What a job hands back.
 struct Done {
     bench: Box<Bench>,
     status: String,
@@ -182,7 +138,6 @@ struct Done {
     profile: Profile,
 }
 
-/// One stone's state, kept for its item.
 struct Stone {
     item: ItemId,
     bench: RefCell<Option<Box<Bench>>>,
@@ -195,17 +150,14 @@ struct Stone {
     profile: Signal<Arc<Profile>>,
 }
 
-/// The stones declared.
 #[derive(Default)]
 struct Stones(RefCell<Vec<Rc<Stone>>>);
 
-/// A brick's static id in the stone's world.
 fn static_id(k: BrickKey) -> u64 {
     let [x, y, z] = k.0;
     u64::from(x as u16) | (u64::from(y as u16) << 16) | (u64::from(z as u16) << 32)
 }
 
-/// A brick's collision proxy: its triangles in world units.
 fn proxy(mesh: &MeshData) -> Option<Arc<StaticShape>> {
     let triangles: Vec<[u32; 3]> = mesh.indices.as_chunks::<3>().0.to_vec();
     if triangles.is_empty() {
@@ -223,7 +175,6 @@ fn proxy(mesh: &MeshData) -> Option<Arc<StaticShape>> {
     }))
 }
 
-/// A field point from world units.
 fn metres(x: f64, y: f64, z: f64) -> Vec3 {
     Vec3::new((x / UNITS) as f32, (y / UNITS) as f32, (z / UNITS) as f32)
 }
@@ -238,7 +189,6 @@ fn settings() -> WorldSettings {
 }
 
 impl Bench {
-    /// A new block, nothing extracted yet, and an empty world.
     fn new() -> Bench {
         let mut field = DistanceField::new(Frame::default(), SAMPLE);
         field.apply(Edit {
@@ -259,13 +209,11 @@ impl Bench {
         }
     }
 
-    /// The stone's pose and whether it sleeps.
     fn stone(&self) -> Option<(Pose, bool)> {
         let w = self.domain.world();
         Some((w.pose(STONE)?, w.is_sleeping(STONE)?))
     }
 
-    /// The top of the render products under a stone centred at `(x, y)`, units.
     fn support_top(&self, x: f64, y: f64) -> Option<f64> {
         let half = STONE_SIDE * 0.5;
         let mut top: Option<f64> = None;
@@ -287,8 +235,6 @@ impl Bench {
         top
     }
 
-    /// The products the last extraction made, published apart: the render product taken at
-    /// once, the collision proxy staged for the next step boundary. The bricks published.
     fn publish(&mut self) -> usize {
         let revision = self.revision;
         let swaps = self.products.take_swaps();
@@ -308,8 +254,6 @@ impl Bench {
         n
     }
 
-    /// The step boundary: the staged collision proxies committed and sent to the stone's world,
-    /// applied before its next step; then the world runs until it rests (at most ten seconds).
     fn boundary(&mut self, published: usize) -> Option<Swapped> {
         let mut replaced = Vec::new();
         for (key, p) in self.published.iter_mut() {
@@ -350,8 +294,6 @@ impl Bench {
         Some(swapped)
     }
 
-    /// An edit of the block: applied, the bricks it reached extracted again and published, the
-    /// collision proxies swapped at the next step boundary.
     fn change(&mut self, edit: Edit) -> Option<Swapped> {
         self.field.apply(edit);
         self.revision += 1;
@@ -360,7 +302,6 @@ impl Bench {
         self.boundary(n)
     }
 
-    /// The block's first products, and the stone dropped onto it.
     fn shape(&mut self) -> String {
         self.products.rebuild(&mut self.field);
         self.revision = 1;
@@ -392,7 +333,6 @@ impl Bench {
         }
     }
 
-    /// Whether the stone sleeps in contact with its support (`None`: no stone).
     fn resting(&self) -> Option<bool> {
         let (pose, asleep) = self.stone()?;
         let gap = self
@@ -401,7 +341,6 @@ impl Bench {
         Some(asleep && gap.is_some_and(|g| g.abs() < CONTACT))
     }
 
-    /// The stone's position and the support top under it, for an edit there.
     fn under_stone(&self) -> Option<(Pose, f64)> {
         let (pose, _) = self.stone()?;
         let top = self
@@ -410,8 +349,6 @@ impl Bench {
         Some((pose, top))
     }
 
-    /// A square hollow under the stone: its support goes, it wakes and comes to rest on the
-    /// hollow's floor.
     fn carve(&mut self) -> String {
         let Some((before, top)) = self.under_stone() else {
             return "There is no stone.".to_string();
@@ -448,8 +385,6 @@ impl Bench {
         }
     }
 
-    /// The support under the stone lowered by 0.2 mm: less than the contact tolerance, so the
-    /// stone stays asleep where it is.
     fn shave(&mut self) -> String {
         let Some((before, top)) = self.under_stone() else {
             return "There is no stone.".to_string();
@@ -486,8 +421,6 @@ impl Bench {
         }
     }
 
-    /// The proxies the last swap replaced, sent again as a bake finishing late would: refused by
-    /// the products and at the step; none becomes active and the stone does not move.
     fn late(&mut self) -> String {
         if self.replaced.is_empty() {
             return "No earlier proxy yet: carve or shave first.".to_string();
@@ -544,7 +477,6 @@ impl Bench {
         }
     }
 
-    /// The stone in words.
     fn body(&self) -> String {
         let Some((pose, asleep)) = self.stone() else {
             return "No stone.".to_string();
@@ -561,7 +493,6 @@ impl Bench {
         }
     }
 
-    /// The side view's columns along the stone's row, from the render products.
     fn profile(&self) -> Profile {
         let stone = self.stone();
         let y = stone.map_or(f64::from(WIDTH) * UNITS * 0.5, |(p, _)| p.pos[1]);
@@ -604,7 +535,6 @@ impl Bench {
     }
 }
 
-/// A job's work: the act on the bench (a new one to shape).
 fn work(bench: Option<Box<Bench>>, act: Act) -> Done {
     let mut b = bench.unwrap_or_else(|| Box::new(Bench::new()));
     let check = match act {
@@ -623,7 +553,6 @@ fn work(bench: Option<Box<Bench>>, act: Act) -> Done {
     }
 }
 
-/// Starts `act` as a job, unless one is running.
 fn run(w: &mut World, stone: &Rc<Stone>, act: Act) {
     if stone.inert {
         return;
@@ -646,7 +575,6 @@ fn run(w: &mut World, stone: &Rc<Stone>, act: Act) {
     );
 }
 
-/// A job's result taken in, on the Content thread.
 fn settle(w: &mut World, stone: &Rc<Stone>, done: Done) {
     *stone.bench.borrow_mut() = Some(done.bench);
     stone.busy.set(false);
@@ -657,7 +585,6 @@ fn settle(w: &mut World, stone: &Rc<Stone>, done: Done) {
     w.set(stone.profile, Arc::new(done.profile));
 }
 
-/// Declares item `item` as a Resting stone; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -703,7 +630,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: their stones go.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(s) = w.ext::<Stones>() {
         s.0.borrow_mut()
@@ -711,7 +637,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// The builder of a Resting stone.
 fn builder(stone: Rc<Stone>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(
@@ -848,7 +773,6 @@ fn builder(stone: Rc<Stone>) -> Builder {
 mod tests {
     use super::*;
 
-    /// A shaped bench: the stone asleep on the block's top.
     fn shaped() -> Bench {
         let mut b = Bench::new();
         assert_eq!(b.shape(), "The stone fell onto the block and sleeps on it");

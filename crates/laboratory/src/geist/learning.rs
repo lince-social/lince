@@ -1,5 +1,3 @@
-//! Numerical studies run in the Laboratory worker. A result contains *proposals*
-//! and immutable evidence. Loading a result never starts a controller.
 use serde::{Deserialize, Serialize};
 
 pub mod feedback;
@@ -44,8 +42,6 @@ pub enum Study {
 }
 
 impl Study {
-    /// Resolve the seed before sealing an experiment. Reading an optimizer
-    /// checkpoint or policy envelope cannot activate the model or run a trial.
     pub fn seed(&self) -> Result<u64, String> {
         const DEFAULT_SEED: u64 = 7;
         match self {

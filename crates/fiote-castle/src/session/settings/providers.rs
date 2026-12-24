@@ -1,5 +1,3 @@
-//! Providers (Fiote.md "Providers"): every account in one list, each with its state in the
-//! shared words and at most one button, the next step; Connect a provider; one account's page.
 use super::parts::{
     Row, action, array, ask, back, buttons, clock, closed_named, confirm, empty, field, head,
     hinted, hinted_with, in_list, line, list_keys, main_buttons, note, only_when, primary, row,
@@ -50,7 +48,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     });
 }
 
-/// An account's state in the shared words.
 fn state(a: &Value) -> String {
     match text(a, "state") {
         "found" => "Found here".into(),
@@ -76,7 +73,6 @@ fn state(a: &Value) -> String {
     }
 }
 
-/// The Fiotes that use an account, by name.
 fn users(p: &Panel, w: &mut World, a: &Value) -> Vec<String> {
     let names = names(p, w);
     array(&a["used_by"])
@@ -86,8 +82,6 @@ fn users(p: &Panel, w: &mut World, a: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Send an account's requests through a Fiote that saved it. A connected
-/// account may no longer be anyone's default.
 fn owner(p: &Panel, w: &mut World, a: &Value) -> String {
     if let Some(record) = a["connection_record"].as_str() {
         return record.to_owned();
@@ -120,7 +114,6 @@ fn detail(p: &Panel, w: &mut World, a: &Value) -> String {
     parts.join(" · ")
 }
 
-/// The one button an account row has: its next step, none when it is healthy.
 fn step(p: &Rc<Panel>, w: &mut World, slot: NodeIdx, a: &Value) {
     let a = a.clone();
     let panel = p.clone();
@@ -163,9 +156,6 @@ fn step(p: &Rc<Panel>, w: &mut World, slot: NodeIdx, a: &Value) {
     }
 }
 
-/// The page's head is built once: Add stays the same button while the accounts arrive, so a
-/// press on it is never lost to a rebuild. Only the rows follow the answer, and only when it
-/// changes.
 fn list(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let top = head(w, body);
     let line = title_line(w, top, "Providers");
@@ -244,7 +234,6 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
     }
 }
 
-/// "Use it": the Fiote in use takes this account and a model it offers.
 fn use_account(p: &Rc<Panel>, w: &mut World, a: &Value) {
     let record = target(p, w);
     let note = p.settings.note;
@@ -287,7 +276,6 @@ fn cancel(p: &Rc<Panel>, w: &mut World, record: &str) {
     );
 }
 
-/// Open and copy are available on the page where sign-in started, including repairs.
 fn pending_actions(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let panel = p.clone();
     w.effect(move |w| {
@@ -348,7 +336,6 @@ fn sign_in(p: &Rc<Panel>, w: &mut World, a: &Value) {
     browser(p, w, "Reauthenticate", json!({"account":text(a, "id")}));
 }
 
-/// The Cell identifies a model account by its credential slot.
 pub(super) fn model_account(s: &Value) -> String {
     format!(
         "{}:{}:{}:{}",
@@ -359,8 +346,6 @@ pub(super) fn model_account(s: &Value) -> String {
     )
 }
 
-/// The account a saved connection uses, as the Cell joins accounts: the credential slot of a
-/// model, the executable of an agent program.
 fn account_of(connection: &Value) -> String {
     match text(connection, "route") {
         "model" => model_account(&connection["settings"]),
@@ -369,8 +354,6 @@ fn account_of(connection: &Value) -> String {
     }
 }
 
-/// Finds the saved connection of account `a` in the Fiote that uses it, then hands `then` that
-/// Fiote, the connection's id and whether it is the Fiote's connection now.
 fn saved(
     p: &Rc<Panel>,
     w: &mut World,
@@ -412,8 +395,6 @@ fn saved(
     );
 }
 
-/// Check, test, log out or remove: on the account's saved connection. Removing the connection a
-/// Fiote uses disconnects that Fiote first.
 fn operation(p: &Rc<Panel>, w: &mut World, a: &Value, op: &'static str) {
     let note = p.settings.note;
     let panel = p.clone();
@@ -455,7 +436,6 @@ fn operation(p: &Rc<Panel>, w: &mut World, a: &Value, op: &'static str) {
     });
 }
 
-/// Sends `op` on saved connection `id` of Fiote `record` and says what it answered.
 fn on_connection(
     p: &Rc<Panel>,
     w: &mut World,
@@ -499,8 +479,6 @@ fn on_connection(
     );
 }
 
-/// Replace key: the account's saved connection takes a new key. An empty key keeps the saved
-/// one.
 fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let keyed = w.memo(move |w| {
         let a = w.read(acct);
@@ -633,8 +611,6 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
     );
 }
 
-/// Opening an account only observes the program. Check launches it and
-/// supplies the sign-in methods and settings from that same connection.
 fn agent_program(
     p: &Rc<Panel>,
     w: &mut World,
@@ -691,7 +667,6 @@ fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
     }
 }
 
-/// What a model is known to do.
 fn facts(m: &Value) -> String {
     if m["manual"] == true {
         return "Entered manually · availability unverified".into();
@@ -898,7 +873,6 @@ fn model_rows(p: &Rc<Panel>, w: &mut World, list: NodeIdx, a: &Value, query: &st
     }
 }
 
-/// Marks a model of an account as a favorite, or as the one new Fiotes use.
 fn mark(
     p: &Rc<Panel>,
     w: &mut World,
@@ -926,8 +900,6 @@ fn mark(
     );
 }
 
-/// Only the fields used by the buttons, their targets and the affected Fiotes.
-/// In particular a changed owner must invalidate a pending press.
 fn management_inputs(a: &Value) -> Value {
     if a.is_null() {
         return Value::Null;
@@ -983,7 +955,6 @@ fn checking_an_account_keeps_its_actions_until_the_target_changes() {
     assert_ne!(management_inputs(&account), idle);
 }
 
-/// Test, sign in again, log out, remove: each names the Fiotes it affects first.
 fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
     if a.is_null() {
         return;
@@ -1066,7 +1037,6 @@ fn program_fields(
     });
 }
 
-/// Connect a provider: what was found here first, then ChatGPT, then a key, then more ways.
 fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let top = head(w, body);
     let panel = p.clone();
@@ -1173,7 +1143,6 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx, choosing: Memo<bool>) {
     });
 }
 
-/// A service that takes a key (or needs none): every provider but ChatGPT's browser sign-in.
 fn searchable(d: &Value) -> bool {
     text(d, "id") != "chatgpt"
         && array(&d["auth_methods"])
@@ -1181,11 +1150,8 @@ fn searchable(d: &Value) -> bool {
             .any(|m| text(m, "kind") != "browser")
 }
 
-/// The most services a search shows at once.
 const SHOWN: usize = 8;
 
-/// Services with a key and local models in one search field. Nothing is listed until something is
-/// typed; choosing one asks only what it needs.
 fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<Value>>) {
     let s = section(w, body, "Services and local models");
     let accounts = p.settings.accounts;
@@ -1357,9 +1323,6 @@ fn services(p: &Rc<Panel>, w: &mut World, body: NodeIdx, chosen: Signal<Option<V
     });
 }
 
-/// Connects a provider for the Fiote in use in one request: the Cell keeps the account, lists
-/// its models and gives the Fiote one it offers, keeping its On or Off. "Saved…" is connected;
-/// other words say why it has no model yet (the account is kept).
 fn connect_with(
     p: &Rc<Panel>,
     w: &mut World,
@@ -1394,8 +1357,6 @@ fn connect_with(
     );
 }
 
-/// Refresh the shared accounts even if the person has moved on. Only the
-/// form that made this request can show its result or leave the page.
 fn connection_result(p: &Rc<Panel>, w: &mut World, action: u64, reply: super::parts::Reply) {
     if let Ok(s) = &reply {
         super::update_accounts(p, w, &s.visible["accounts"]);
@@ -1424,8 +1385,6 @@ pub(super) fn back_to_more(p: &Panel, w: &mut World) {
     p.settings.open_provider(w, Providers::More);
 }
 
-/// Each section belongs directly to the scroller. Nesting the agent form and
-/// all the programs in one disclosure left Save below the last scroll position.
 fn more(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let top = head(w, body);
     let panel = p.clone();

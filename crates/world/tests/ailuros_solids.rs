@@ -1,28 +1,8 @@
-//! Ailuros 04 · `editable_carrier`: "Test `editable_carrier` by sketching the plate below without
-//! opening the example. Widen it with its left edge held. Verify the bore in local and assembly
-//! frames after reopen. Remove the referenced edge, require a repair choice, undo and recover the
-//! original feature identities."
-//!
-//! The carrier plate is sketched from a blank part through the Part editor's own changes
-//! ([`edit::preview`], each accepted only when acceptable) — 80 × 40 × 8 mm with a 10 mm through
-//! bore — without opening the packaged example. Expected values are quoted from
-//! `institute/trails/final/ailuros/04-solids.lingua`, never read back from the code under test:
-//!
-//! - `exact_mm3` = (3200 − 25π) × 8 ≈ 24,971.6815 mm³, `centroid_z` = 4 mm;
-//! - widening 80 → 100 mm increases the volume by 6,400 mm³;
-//! - the local bore centre stays at x = 0 while its assembly position moves from x = 40 to 50 mm;
-//! - absolute limits of 0.001 mm for coordinates and diameters and 0.01 mm³ for volume;
-//! - a 40 mm bore consumes the entire depth: it is rejected and the previous solid retained.
-//!
-//! The same route through the installed controls is `crates/interface/cases/ailuros-new-part.case`
-//! and `ailuros-new-part-reopen.case`, where the undo is the project's own `Undo`.
-
 use lince_world::cad::edit::{self, Change};
 use lince_world::cad::history::{
     self as cad, FeatureKind, Parameter, Reference, Repair, RepairChoice,
 };
 
-/// 04's absolute limits for this analytic plate.
 const LENGTH_MM: f64 = 0.001;
 const VOLUME_MM3: f64 = 0.01;
 
@@ -39,12 +19,10 @@ fn mm(value: f64, text: &str) -> Parameter {
     Parameter::new(value, "mm", text).expect("a dimension with its unit")
 }
 
-/// A length as a builder types it into a millimetre field.
 fn typed(text: &str) -> Parameter {
     Parameter::typed(text, "mm").expect("a length with its unit")
 }
 
-/// Previews `change` as the Part editor does, requires it to be acceptable and accepts it.
 fn accept(history: &mut cad::History, change: Change) -> edit::Preview {
     let preview = edit::preview(history, &change).expect("a change the part can take");
     assert!(preview.acceptable(), "{preview}");

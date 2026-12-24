@@ -1,5 +1,3 @@
-//! Only a live Record row with an effective Castle or Record override gains a
-//! floating presentation. A Sand's authored surface remains on the Sand.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,8 +89,6 @@ impl Floating {
             (send.0)(out);
         }
     }
-    /// The floating face of `id` for a projector's picture of it (stage DR-114): the report
-    /// that names its text, its program, whether it is one image, whether it is a mesh effect.
     pub(super) fn projection(&self, id: ItemId) -> Option<((u64, u64), Arc<str>, bool, bool)> {
         self.sent
             .borrow()

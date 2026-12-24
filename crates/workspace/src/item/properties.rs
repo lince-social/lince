@@ -1,11 +1,3 @@
-//! The "Record properties" page of Item controls (EL-62): a Record attached to any element or program window by its UID, its properties shown
-//! under the page and kept live, and its full view one press away.
-//!
-//! The components keep no Record data and know no backend: which Record is attached to what, and the
-//! Record's values, are the Program's, reached through `lince_component_hosts::ItemRecords`. The page
-//! builds the field, the buttons and the status; the hosted part builds the values under it, and
-//! its query lives while those rows do. Without the key the page says so.
-
 use super::ItemControls;
 use lince_component_hosts::ItemRecords;
 use lince_content::reactive::{RtExt, Signal};
@@ -17,29 +9,22 @@ use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The product adds its behavior editor to the selected presentation.
 pub struct Behaviors(pub fn(&mut World, NodeIdx, Placed));
 
-/// The field's label and accessible name.
 pub const UID: &str = "Record UID";
 pub const ATTACH: &str = "Attach Record properties";
 pub const DETACH: &str = "Detach Record properties";
 pub const OPEN: &str = "Open attached Record";
-/// Said without the Program's part.
 pub const UNAVAILABLE: &str = "Record properties are not available yet.";
 pub const NEEDS_UID: &str = "Type a Record UID first.";
 pub const NOT_ATTACHED: &str =
     "No Record is attached. Type a Record UID and attach it to show its properties here.";
-/// A Record UID's longest length in the field.
 pub const MAX_UID: usize = 128;
 
-/// The heading over an attached Record's values.
 pub fn heading(uid: &str) -> String {
     format!("Record properties: {uid}")
 }
 
-/// What `target` is, said above the field: an element or a program window, with its number (a
-/// window's metadata is its title, which the line above it already shows).
 pub fn kind_line(target: Placed) -> String {
     match target {
         Placed::Item(item) => format!("Element {item}"),
@@ -66,7 +51,6 @@ fn attach(
     w.set(status, said);
 }
 
-/// Builds the page for `target` under `page`.
 pub fn page(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     let m = t.model.clone();
     look::value_label(

@@ -18,11 +18,8 @@ pub(crate) use read::{extension_rows, map_extensions};
 use super::{protocol, require_active_on};
 use crate::StoreError;
 
-/// Maximum encoded byte length of a Record extension.
 pub const MAX_EXTENSION_BYTES: usize = 1024 * 1024;
-/// Maximum number of top-level fields in a Record extension.
 pub const MAX_EXTENSION_KEYS: usize = 4096;
-/// Maximum byte length of an extension namespace or field name.
 pub const MAX_EXTENSION_NAME_BYTES: usize = 200;
 
 const SQLITE_BYTE_LIMIT: i64 = MAX_EXTENSION_BYTES as i64;

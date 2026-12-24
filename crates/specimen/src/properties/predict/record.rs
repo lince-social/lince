@@ -1,11 +1,8 @@
-//! Original inputs for a cubic specimen and a separate uniaxial coupon.
 use super::{Stiffness, elastic};
 use crate::properties::material::{Property, Source};
 use crate::Result;
 use serde::{Deserialize, Serialize};
 
-/// The increments are between two points in the elastic range. The reported
-/// uncertainty is the combined standard uncertainty of the measured modulus.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "study", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ElasticRecord {
@@ -27,7 +24,6 @@ pub enum ElasticRecord {
     },
 }
 
-/// The original C11, C12, C44 followed by their unit, in GPa or Pa.
 pub fn crystal(text: &str) -> Result<Stiffness> {
     let t = text.trim();
     let (numbers, unit) = if let Some(n) = t.strip_suffix("GPa") {
@@ -84,7 +80,6 @@ impl ElasticRecord {
         Ok(())
     }
 
-    /// A recorded source supports only the property it actually produced.
     pub fn confirms(&self, property: &Property) -> Result<bool> {
         let path = property.source.evidence();
         match self {
@@ -97,7 +92,6 @@ impl ElasticRecord {
         }
     }
 
-    /// Recover E = (ΔF/A)/(ΔL/L) in Pa from the saved independent observations.
     pub fn property(&self, path: &str, revision: &str) -> Result<Property> {
         let Self::Tension {
             sample, calibration, temperature_k, gauge_mm, width_mm, thickness_mm,

@@ -1,10 +1,5 @@
-//! Schemars disambiguates identically named types in one document with
-//! suffixes. Capture the target's actual source fields or variants. Neither
-//! the spelling of a suffix nor the order of $defs identifies an owner.
 use super::*;
 
-/// Keep the native payloads for the source audit. The public signature
-/// never includes a private picker, credential, export path or live view.
 pub(super) fn mounted(rows:&mut serde_json::Map<String,Value>) {
     for family in ["space-configuration","space-map","space-navigation","space-view",
         "simulation-native","simulation-command","fiote-voice"] {

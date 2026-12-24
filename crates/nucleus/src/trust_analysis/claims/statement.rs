@@ -1,5 +1,3 @@
-//! Signed claim statements and the reporting scope they describe.
-
 use chrono::DateTime;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -63,11 +61,6 @@ impl Descriptor {
         Ok(())
     }
 
-    /// Pin the reporting scope while keeping the reader's source policy.
-    ///
-    /// # Errors
-    ///
-    /// The descriptor or resulting policy violates its input limits.
     pub fn checking_query(&self, sources: &Query, as_of: i64) -> Result<Query, String> {
         self.validate()?;
         let until = as_of.saturating_add(1);

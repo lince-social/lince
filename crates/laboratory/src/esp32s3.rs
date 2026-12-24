@@ -1,6 +1,3 @@
-//! ESP32-S3 worker protocol. The host pins both inputs and sends their bytes
-//! sealed. Checkpoints replay the input schedule to reconstruct both cores,
-//! chip memory and peripherals without serializing emulator internals.
 use serde::{Deserialize, Serialize};
 use std::{io::Read, path::Path};
 

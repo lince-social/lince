@@ -1,4 +1,3 @@
-//! Converts permitted Transfer projections into private simulation drafts.
 use ::simulation::assumptions::TransferSource;
 use lince_component_hosts::TransferSimulationRequest as Request;
 use lince_spaces::simulation::Draft;

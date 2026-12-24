@@ -1,15 +1,8 @@
-//! Civil time without a time-zone database (`05x`: Content has none): UTC instants as day counts
-//! and clock fields, and the product's countdown text. A zone's offset comes from the Program's
-//! database (`lince_controls::schedule::Zones`).
-
-/// Milliseconds in a second, a minute, an hour, a day.
 pub const SECOND: i64 = 1000;
 pub const MINUTE: i64 = 60 * SECOND;
 pub const HOUR: i64 = 60 * MINUTE;
 pub const DAY: i64 = 24 * HOUR;
 
-/// The time left until an instant, as the product writes it: "1h 02m 03s", "2m 03s", "45s",
-/// rounded up to the second and never negative (TC countdown).
 pub fn countdown(ms: i64) -> String {
     let s = ms.max(0).saturating_add(999) / 1000;
     if s >= 3600 {
@@ -21,29 +14,24 @@ pub fn countdown(ms: i64) -> String {
     }
 }
 
-/// (year, month, day) of a day count since 1970-01-01 (proleptic Gregorian).
 pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
     lince_controls::schedule::civil_from_days(z)
 }
 
-/// Days since 1970-01-01 of a civil date.
 pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     lince_controls::schedule::days_from_civil(y, m, d)
 }
 
-/// Hours, minutes and seconds of the day of a UTC instant shifted by `offset_ms`.
 pub fn hms(ms: i64, offset_ms: i64) -> (u32, u32, u32) {
     let t = (ms + offset_ms).rem_euclid(DAY) / SECOND;
     ((t / 3600) as u32, (t / 60 % 60) as u32, (t % 60) as u32)
 }
 
-/// "HH:MM" of an instant shifted by `offset_ms`.
 pub fn hh_mm(ms: i64, offset_ms: i64) -> String {
     let (h, m, _) = hms(ms, offset_ms);
     format!("{h:02}:{m:02}")
 }
 
-/// "HH:MM:SS" of an instant shifted by `offset_ms`.
 pub fn hh_mm_ss(ms: i64, offset_ms: i64) -> String {
     let (h, m, s) = hms(ms, offset_ms);
     format!("{h:02}:{m:02}:{s:02}")

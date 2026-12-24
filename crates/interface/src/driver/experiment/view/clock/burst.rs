@@ -1,6 +1,3 @@
-//! Performance, meter response. Drive the same track and load as the visible
-//! trial, faster than the display can redraw. Wall time here is controlled.
-//! This is evidence of event ordering under load, never of GPU latency.
 use super::super::live::tests::{apply as edit, divider, sense, values};
 use super::*;
 use lince_ailuros_project::session::{Edit, Session, sha256_hex};

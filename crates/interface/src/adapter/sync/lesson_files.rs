@@ -1,5 +1,3 @@
-//! Reconciles the practice Cell's own note through its real Markdown exporter
-//! and compares the resulting file or Record before issuing the lesson receipt.
 use super::*;
 use std::io::{Read, Seek, Write};
 use std::os::unix::fs::MetadataExt;

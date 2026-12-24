@@ -1,5 +1,3 @@
-//! Resolve examples under the original actor and Fiote scope. Only the
-//! selected numeric rows, split assignments and class masks leave this Cell.
 use super::*;
 use nucleus::geist::Expr;
 

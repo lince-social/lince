@@ -15,7 +15,6 @@ const MAX_VALUES_BYTES: usize = 65_536;
 const INVALID_DOCUMENT: &str =
     "Document Sync needs an outgoing direction, extension and directory/filename text fields";
 
-/// Checks the plugin identifier syntax. Identifiers are ASCII and start with a letter or digit.
 pub fn valid_id(value: &str) -> bool {
     let [first, rest @ ..] = value.as_bytes() else {
         return false;
@@ -32,12 +31,6 @@ fn valid_text(value: &str, max_bytes: usize) -> bool {
 }
 
 impl Manifest {
-    /// Validates the manifest envelope, compatibility metadata, and declared contributions.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid declarations, duplicate identifiers or namespaces, or
-    /// invalid field defaults.
     pub fn validate(&self) -> Result<(), String> {
         let compatibility = &self.compatibility;
         if compatibility.publisher.len() > MAX_NAME_BYTES
@@ -173,7 +166,6 @@ fn validate_fields(fields: &[Field]) -> Result<(), &'static str> {
 }
 
 impl Field {
-    /// Checks a JSON value against this field's declared type and text length limit.
     pub fn accepts(&self, value: &Value) -> bool {
         match self.kind {
             FieldType::Text => value
@@ -186,11 +178,6 @@ impl Field {
     }
 }
 
-/// Validates a JSON object of plugin settings or action arguments.
-///
-/// # Errors
-///
-/// Returns an error for oversized, unknown, missing required, or wrongly typed values.
 pub fn validate_values(fields: &[Field], value: &Value) -> Result<(), String> {
     let object = value.as_object().ok_or("Plugin fields must be an object")?;
     if encoded_len(value).map_err(|error| error.to_string())? > MAX_VALUES_BYTES

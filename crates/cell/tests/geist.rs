@@ -1,5 +1,3 @@
-//! Public Cell entry points only. Exercise two native owners and one owner
-//! unknown to the Cell at compile time. No fixtures share the operator's data.
 #[path = "geist/lifecycle.rs"]
 mod lifecycle;
 #[path = "geist/selection.rs"]

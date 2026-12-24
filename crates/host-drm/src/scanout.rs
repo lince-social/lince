@@ -1,14 +1,3 @@
-//! Scan-out buffers: the images an output's frames are rendered into and its primary plane
-//! shows (design: `04c` C4 steps 10–11; B5). A ring per output; each buffer has a framebuffer on
-//! the KMS device made once, when the ring is made.
-//!
-//! [`ScanoutAllocator`] is the seam:
-//! - [`GpuScanout`]: images on the Stage's Vulkan device (Stage · render's `ScanoutImage`),
-//!   exported as dmabufs with a modifier the primary plane accepts. The real one.
-//! - [`DumbScanout`]: linear CPU buffers on the KMS device, for frames painted without the
-//!   Stage (no user of it remains since the TTY check was removed).
-//! - tests use a recording allocator.
-
 use crate::kms::device::{DumbBuffer, KmsDevice, import_dmabuf_fb};
 use crate::kms::formats::{MOD_INVALID, MOD_LINEAR, XRGB8888};
 use lince_stage::gpu::scanout::ScanoutImage;
@@ -17,55 +6,40 @@ use lince_stage::gpu::{Gpu, TargetImage};
 use std::collections::HashMap;
 use std::io;
 
-/// A ring to make.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RingRequest {
     pub width: u32,
     pub height: u32,
     pub fourcc: u32,
-    /// The modifiers allowed, best first (the allocator or its driver picks among them).
     pub modifiers: Vec<u64>,
     pub count: usize,
 }
 
-/// One buffer of a ring: its framebuffer, and the allocator's key for the image behind it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ScanoutBuffer {
     pub fb: u32,
     pub key: u64,
     pub width: u32,
     pub height: u32,
-    /// The modifier the buffer got.
     pub modifier: u64,
 }
 
-/// Makes scan-out rings.
 pub trait ScanoutAllocator {
     fn name(&self) -> &'static str;
-    /// The colour formats its targets use (`Host::target_formats`).
     fn target_formats(&self) -> Vec<TargetFormat>;
-    /// Of `candidates` (the primary plane's modifiers for `fourcc`), those it can make, with their
-    /// memory-plane counts, best first.
     fn modifiers(&self, fourcc: u32, candidates: &[u64]) -> Vec<(u64, u32)>;
-    /// `count` buffers, each with a framebuffer on `dev`.
     fn allocate(
         &mut self,
         dev: &dyn KmsDevice,
         req: &RingRequest,
     ) -> io::Result<Vec<ScanoutBuffer>>;
-    /// The target a frame renders buffer `buf` into: `index` its place in the ring, `age` frames
-    /// since it last held a complete frame (0: redraw everything).
     fn target(&self, buf: &ScanoutBuffer, index: u32, age: u8) -> TargetImage;
-    /// Removes the framebuffer and frees the buffer. Called only once the display no longer
-    /// shows it and no frame renders into it.
     fn release(&mut self, dev: &dyn KmsDevice, buf: ScanoutBuffer);
-    /// CPU access to the pixels (`bytes`, `pitch`), for allocators that have it.
     fn pixels(&mut self, _buf: &ScanoutBuffer) -> Option<(&mut [u8], u32)> {
         None
     }
 }
 
-/// Scan-out images on the Stage's GPU.
 pub struct GpuScanout {
     gpu: Gpu,
     images: HashMap<u64, ScanoutImage>,
@@ -82,8 +56,6 @@ impl std::fmt::Debug for GpuScanout {
 }
 
 impl GpuScanout {
-    /// `gpu` must be the device of the GPU that drives the displays (`DeviceConfig` selects it
-    /// by the KMS device's node).
     pub fn new(gpu: Gpu) -> GpuScanout {
         GpuScanout {
             gpu,
@@ -165,7 +137,6 @@ impl ScanoutAllocator for GpuScanout {
     }
 }
 
-/// Linear CPU buffers on the KMS device (frames painted on the CPU).
 #[derive(Debug, Default)]
 pub struct DumbScanout {
     bufs: HashMap<u64, DumbBuffer>,
@@ -263,9 +234,6 @@ impl ScanoutAllocator for DumbScanout {
     }
 }
 
-/// The modifier tiers tried in turn when a commit with the buffers fails its test: everything
-/// the plane and the allocator share (compressed first), then single-plane modifiers only, then
-/// linear (DECISIONS.md H-07).
 pub fn modifier_tiers(supported: &[(u64, u32)]) -> Vec<Vec<u64>> {
     let all: Vec<u64> = supported.iter().map(|m| m.0).collect();
     let single: Vec<u64> = supported.iter().filter(|m| m.1 <= 1).map(|m| m.0).collect();

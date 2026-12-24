@@ -1,5 +1,3 @@
-//! Selects and counts Records within a caller-supplied readable snapshot.
-
 use crate::{Protein, authority::GraphSnapshot};
 
 mod budget;
@@ -21,13 +19,6 @@ pub use types::{
     RecordField, RecordProjection, RecordScalarRow,
 };
 
-/// Selects readable Records using a validated snapshot and explicit resource limits.
-///
-/// # Errors
-///
-/// Rejects invalid or oversized input, unsupported features, inaccessible operands,
-/// and cycles in the relation graphs that the query traverses. Error messages omit
-/// data from the snapshot.
 pub fn select_records(
     query: &Protein,
     graph: &GraphSnapshot,

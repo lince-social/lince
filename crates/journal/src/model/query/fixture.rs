@@ -1,18 +1,3 @@
-//! Fixtures B34 and B36 as stage 016 replays them: one room of a hosted document whose objects come from three overlapping
-//! sources, and the three participants who query it.
-//!
-//! | Source | Objects | Who sees it |
-//! | --- | --- | --- |
-//! | the published public closure (`fixture-public`) | 48 public parts on the floor, 4 display cases | host, editor, visitor |
-//! | the identified editor's restricted interior (`restricted-interior`) | 32 interior parts a metre up, and the module inside each display case | host, editor |
-//! | the host's private annotations (`host-private`, this document's own) | 16 annotations with Records bound | host |
-//!
-//! Every source overlaps the others in one region ([`REGION`]). The host holds every source and
-//! field; the editor (an identified participant) the public closure and the interior, without
-//! the host's Records; the visitor (a public guest) the public closure, with poses and names
-//! only. Narrowed during paging ([`narrowed`]), the editor loses the interior source and the
-//! visitor loses names (B36: a narrow viewer loses a field grant).
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{
@@ -26,35 +11,27 @@ use super::{Bounds, Fields, Grant, Server, Source};
 pub const HOST: &str = "host";
 pub const EDITOR: &str = "editor";
 pub const VISITOR: &str = "visitor";
-/// The three participants, as B34 names them.
 pub const PRINCIPALS: [&str; 3] = [HOST, EDITOR, VISITOR];
 
 pub const PUBLIC_PARTS: usize = 48;
 pub const CASES: usize = 4;
 pub const INTERIOR_PARTS: usize = 32;
 pub const ANNOTATIONS: usize = 16;
-/// The objects the completion check adds where the editor and the visitor query.
 pub const HIDDEN: usize = 10_000;
 
-/// The name of the host's annotation definition: what [`hidden`] places.
 pub const ANNOTATION: &str = "Host annotation";
 
-/// The edge of a cell of the spatial index, in metres.
 pub const EDGE: f64 = 1.0;
 
-/// The room every source overlaps in.
 pub const REGION: Bounds = Bounds {
     min: [0.0, -1.0, 0.0],
     max: [8.0, 3.0, 8.0],
 };
 
-/// The fixture's document and the identities its grants name.
 #[derive(Clone, Debug)]
 pub struct Fixture {
     pub doc: Document,
-    /// The document publishing the public closure.
     pub public: DocumentId,
-    /// The document publishing the editor's restricted interior.
     pub interior: DocumentId,
     pub public_part: RevisionId,
     pub case: RevisionId,
@@ -83,7 +60,6 @@ fn at(x: f64, y: f64, z: f64) -> Pose {
     ])
 }
 
-/// The document of B34/B36 for stage 016.
 pub fn b34() -> Fixture {
     let public = DocumentId::generate();
     let interior = DocumentId::generate();
@@ -154,7 +130,6 @@ pub fn b34() -> Fixture {
     }
 }
 
-/// Each participant's grant.
 pub fn grant(f: &Fixture, principal: &str) -> Option<Grant> {
     let public = Source::Published(f.public);
     let interior = Source::Published(f.interior);
@@ -169,8 +144,6 @@ pub fn grant(f: &Fixture, principal: &str) -> Option<Grant> {
     }
 }
 
-/// Each participant's grant narrowed during paging: the editor loses the interior, the visitor
-/// loses names. The host's is not narrowed.
 pub fn narrowed(f: &Fixture, principal: &str) -> Option<Grant> {
     let public = Source::Published(f.public);
     match principal {
@@ -180,7 +153,6 @@ pub fn narrowed(f: &Fixture, principal: &str) -> Option<Grant> {
     }
 }
 
-/// A server over `doc` with every participant's grant, at epoch 1.
 pub fn server(f: &Fixture, doc: &Document) -> Server {
     let mut server = Server::new(EDGE);
     for principal in PRINCIPALS {
@@ -191,9 +163,6 @@ pub fn server(f: &Fixture, doc: &Document) -> Server {
     server
 }
 
-/// `count` placements of the host's annotation, spread through [`REGION`] where every other
-/// source stands: objects the editor and the visitor may not see. `None` when `doc` holds no
-/// annotation definition.
 pub fn hidden(doc: &Document, count: usize) -> Option<Vec<DocOp>> {
     let annotation = doc
         .definitions

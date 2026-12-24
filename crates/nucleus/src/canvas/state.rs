@@ -30,18 +30,12 @@ struct SavedReceipt {
     receipt: Receipt,
     before: Arc<Snapshot>,
     after: Arc<Snapshot>,
-    /// Recovered from a host's compact record ([`KeptReceipt`]): a retry finds it, but the
-    /// states it undoes were not kept, so it cannot be undone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     restored: bool,
     #[serde(skip)]
     encoded_bytes: Option<usize>,
 }
 
-/// A retained receipt as a host keeps it durably: the request, its digest and its receipt,
-/// without the canvas states before and after it (stage 005d). The host records the canvas
-/// change itself as operations with their inverses; these let a retry after a restart find the
-/// original receipt.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptReceipt {
@@ -49,8 +43,6 @@ pub struct KeptReceipt {
     pub receipt: Receipt,
 }
 
-/// What a host keeps durably of the history besides its receipts: the revision and the next
-/// workspace identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Head {
@@ -75,11 +67,9 @@ impl SavedReceipt {
     }
 }
 
-/// Current canvas, component registry, and bounded history of mutation receipts.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct State {
-    /// Current complete snapshot shared with readers and retained receipts.
     pub snapshot: Arc<Snapshot>,
     next_workspace_id: u64,
     registry: Arc<Vec<Descriptor>>,
@@ -87,11 +77,6 @@ pub struct State {
 }
 
 impl State {
-    /// Creates state from a complete snapshot and a compatible component registry.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an incomplete or invalid snapshot, an invalid registry, or exhausted workspace IDs.
     pub fn new(
         mut snapshot: Snapshot,
         registry: impl Into<Arc<Vec<Descriptor>>>,
@@ -115,15 +100,6 @@ impl State {
         })
     }
 
-    /// Restores a state from a host's compact record: the current canvas `snapshot`, the
-    /// recorded `head` and the retained receipts. The revision moves one past the recorded one,
-    /// since the canvas may have changed while nothing recorded it, so an edit captured before
-    /// must inspect again; a retry of a recorded request still finds its receipt. Restored
-    /// receipts cannot be undone through this state.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid snapshot or registry, or exhausted counters.
     pub fn restore(
         snapshot: Snapshot,
         registry: impl Into<Arc<Vec<Descriptor>>>,
@@ -163,7 +139,6 @@ impl State {
         Ok(state)
     }
 
-    /// The head a host keeps durably: the revision and the next workspace identity.
     pub fn head(&self) -> Head {
         Head {
             revision: self.snapshot.revision,
@@ -171,8 +146,6 @@ impl State {
         }
     }
 
-    /// The retained receipts as a host keeps them durably, oldest first: without the canvas
-    /// states before and after them.
     pub fn kept_receipts(&self) -> Vec<KeptReceipt> {
         self.receipts
             .iter()
@@ -183,11 +156,6 @@ impl State {
             .collect()
     }
 
-    /// Adopts a normalized snapshot at the current revision and updates its retained receipt.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the normalized snapshot or its components fail validation.
     pub fn normalize_applied_snapshot(&mut self, mut snapshot: Snapshot) -> Result<(), String> {
         self.prepare_snapshot(&mut snapshot)?;
         self.snapshot = Arc::new(snapshot);
@@ -199,11 +167,6 @@ impl State {
         Ok(())
     }
 
-    /// Replaces the registry after checking every existing component against it.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the registry or a component in the current snapshot fails validation.
     pub fn refresh_registry(
         &mut self,
         registry: impl Into<Arc<Vec<Descriptor>>>,
@@ -215,11 +178,6 @@ impl State {
         Ok(())
     }
 
-    /// Adopts a validated snapshot and advances the revision only if its content changed.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid snapshot data or exhausted revision or workspace counters.
     pub fn synchronize(&mut self, mut snapshot: Snapshot) -> Result<(), String> {
         self.prepare_snapshot(&mut snapshot)?;
         if snapshot != *self.snapshot {
@@ -233,11 +191,6 @@ impl State {
         Ok(())
     }
 
-    /// Advances workspace allocation past an identifier from another snapshot.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the supplied identifier has no successor.
     pub fn reserve_workspace_id(&mut self, id: u64) -> Result<(), String> {
         self.next_workspace_id = self
             .next_workspace_id
@@ -245,16 +198,10 @@ impl State {
         Ok(())
     }
 
-    /// Returns the next workspace identifier this state will allocate.
     pub fn next_workspace_id(&self) -> u64 {
         self.next_workspace_id
     }
 
-    /// Checks recovery data, including the registry, counters, and retained history.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid data, inconsistent history, or exceeded recovery limits.
     pub fn validate(&self) -> Result<(), String> {
         self.snapshot.validate_full()?;
         if self
@@ -288,12 +235,6 @@ impl State {
         Ok(())
     }
 
-    /// Handles an inspection, export, receipt lookup, or revision-checked mutation.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if validation fails, an identifier is unavailable, or the request
-    /// conflicts with retained history or the current revision.
     pub fn handle(&mut self, request: &Request) -> Result<Response, String> {
         request.validate()?;
         match request {
@@ -435,7 +376,6 @@ impl State {
         validate_components(snapshot, &self.registry)
     }
 
-    /// Marks every retained receipt through the given revision as durable.
     pub fn mark_saved_through(&mut self, revision: u64) {
         for receipt in &mut self.receipts {
             if receipt.receipt.revision <= revision {
@@ -444,11 +384,6 @@ impl State {
         }
     }
 
-    /// Marks one retained receipt as durable.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the request has no retained receipt.
     pub fn mark_saved(&mut self, request_id: &str) -> Result<(), String> {
         let receipt = self
             .receipts

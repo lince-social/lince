@@ -1,5 +1,3 @@
-//! Selection of displayed vocabulary terms and source labels.
-
 use std::collections::{HashMap, HashSet};
 
 use nucleus::performance::{Span, add};
@@ -21,10 +19,6 @@ struct SourceName {
     original_language: String,
 }
 
-/// Selects display labels for all concepts using the optional person's terminology and language.
-///
-/// # Errors
-/// Returns an error if the terms, definitions, or preferences cannot be read or decoded.
 pub async fn display_names(
     pool: &SqlitePool,
     person: Option<&str>,

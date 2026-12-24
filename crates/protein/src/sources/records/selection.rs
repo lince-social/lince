@@ -10,11 +10,6 @@ use store::{
 
 use crate::{Predicate, Protein, ProteinError, record_order, record_predicates, record_schema};
 
-/// Finds readable Records matching the query, with their full bodies.
-///
-/// # Errors
-///
-/// Returns an error when the query uses an unsupported predicate or a read fails.
 pub async fn matching_records(
     store: &Store,
     protein: &Protein,
@@ -66,11 +61,6 @@ pub(crate) async fn matching_records_for<Body: RecordBody>(
     Ok(rows)
 }
 
-/// Finds the matching Record UIDs within the supplied set.
-///
-/// # Errors
-///
-/// Returns an error when predicate preparation, matching, or storage fails.
 pub async fn matching_among(
     store: &Store,
     protein: &Protein,
@@ -92,11 +82,6 @@ pub async fn matching_among(
     .collect())
 }
 
-/// Selects complete Records in query order and applies the page cursor and limit.
-///
-/// # Errors
-///
-/// Returns an error if matching or ordering fails, or if the page cursor is stale.
 pub async fn select_records(
     store: &Store,
     protein: &Protein,

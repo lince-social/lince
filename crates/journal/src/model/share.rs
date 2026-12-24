@@ -1,70 +1,3 @@
-//! A tiny model document hosted for other people (stage 010; D05.8, D04.7, architecture
-//! SH.R1 to SH.R3, task 02.T06).
-//!
-//! **Who is admitted.** The host's [`Policy`] is the tiny-document form of a hosted workspace's
-//! policy (`engine::workspace_sync::Policy`): identified viewers, editors and managers by actor,
-//! a ceiling of the placements editors may change, and restricted visitors, which are off until
-//! the host turns them on. An identified person joins through an invitation naming them; a
-//! visitor through a visitor invitation, only while visitors are on. A [`Principal`] is what the
-//! transport authenticated, never what a request says about itself, and no remote principal
-//! reaches the trusted local authority (`Edit::actor == None`): every edit a session makes is
-//! recorded with its own actor.
-//!
-//! **What a grant allows.** A [`Grant`] compiles once per principal, schema and policy epoch
-//! (SH.R3, D04.7) into a field mask to read and one to write. A visitor reads the public
-//! projection (definitions, placements, poses, frame parents and overrides; never Record
-//! bindings, behavior selections or the canvas link) and writes nothing; an editor reads
-//! everything and writes poses, parents, overrides, Records and behavior selections of the
-//! placements under the ceiling. Every request is checked against the grant of the principal
-//! as the policy stands when it is served: a request sent before a revocation and delivered
-//! after it is refused.
-//!
-//! **What travels** (D05.8, SH.R1, SH.R2). One reliable stream carries asks and answers
-//! ([`Ask`], [`Answer`]). The host sends a session the operations it missed, projected through
-//! its grant, and the hashes of the chunks of its projection's tree that the revision it holds
-//! lacks ([`super::tree::missing`]); the peer applies the operations, makes the chunks they
-//! produce itself, and fetches by hash only those it still lacks. Each fetched chunk is checked
-//! against its BLAKE3 hash on arrival and the revision is checked again as a whole tree, so the
-//! bytes on the wire follow the difference between two revisions, not the size of the document.
-//! A chunk is the unit of a verified range here: a tiny document's chunks are a few kilobytes.
-//!
-//! **Interest** (D04.7). A session names its interest as ranges of cell ids
-//! ([`Interest`], [`cell_of`]): an edit is pushed to a session at once only when it touches a
-//! cell in its interest, or is not spatial (a definition, the canvas link). An edit outside the
-//! interest is not lost: the next push or sync carries it with the rest of the difference.
-//!
-//! **What entering costs** (stage 011; D05.8, H3, task 02.T07). Before joining, a peer asks
-//! for a bounded entry description ([`Ask::Preflight`], [`Description`]): for each profile it
-//! may enter with (its grant's whole projection, and the smaller public projection when that
-//! differs, [`Profile`]), the projection's revision, its published size, the chunk manifest of
-//! what the revision the peer holds lacks (each chunk's hash and size), the exact bytes of the
-//! welcome a join would get now, the rows its replica decodes and the pushes measured so far;
-//! and how many bytes the host's caps still allow the principal. The description is served
-//! only to a principal the policy admits or one holding a valid invitation, and redeems
-//! nothing. The peer turns it into a cost card per profile with what it holds already
-//! ([`cost::Card`]) and decides against its declared budgets ([`cost::decide`]): admission,
-//! a lower profile, entry without live updates, or refusal. The card's entry download is
-//! computed from the same manifest the welcome then carries, so it agrees with the bytes the
-//! join moves. A join carries [`Terms`]: its request id (a join sent again after its welcome
-//! was lost opens, redeems and reserves nothing twice), the profile, whether the session is
-//! live, and the most chunk bytes the joiner agreed to; the host reserves the entry's chunk
-//! bytes against its caps before answering, and charges each chunk to a principal once.
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`host`] | The host: policy, invitations, grants, projections, sessions, caps, the serving side |
-//! | [`peer`] | A peer: its replica of a projection, what it asks and how it checks what comes |
-//! | [`cost`] | What entering costs: cost cards, declared budgets and the admission decision |
-//! | [`presence`] | Shared presence: pointers, selections and avatars on datagrams, through frame identity |
-//!
-//! **Who else is here** (stage 015; D03.6, SH.R2, task 03.T05). Beside the reliable stream, a
-//! session may share an opted-in cursor, selection or lightweight avatar as unreliable
-//! datagrams ([`presence::Datagram`], each under 64 bytes): a frame of the document (a
-//! placement's slot id) and a fixed-point position local to it, a sequence number, and a 1 Hz
-//! heartbeat. The host relays it to the other sessions under a handle of its own and drops it
-//! three heartbeats after it was last heard; every viewer shows it from its own view
-//! ([`presence::apparent`]), interpolated. Presence is never part of the document.
-
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -93,33 +26,21 @@ pub use host::{Account, Caps, Host, Participant};
 pub use peer::{Assessment, Next, Peer, PeerError};
 pub use presence::{Datagram, Others, Presence, Publisher, Relay, Sample, Seen, Shape, Viewpoint};
 
-/// The version of the asks and answers this crate speaks: 2 since joins carry [`Terms`] and
-/// a peer may ask for a [`Description`] first (stage 011).
 pub const SCHEMA: u32 = 2;
-/// The most ranges an interest holds.
 pub const MAX_RANGES: usize = 64;
-/// The side of a cell of [`cell_of`], in metres.
 pub const CELL_METRES: f64 = 1.0;
 
-/// Who a request comes from, as the transport authenticated it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Principal {
-    /// An identified person: their actor.
     Identified(Pid),
-    /// A restricted visitor: the connection's own identity, with no person behind it.
     Visitor(Pid),
 }
 
-/// What the policy lets a principal do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Role {
-    /// Reads the public projection; writes nothing.
     Visitor,
-    /// Reads everything; writes nothing.
     Viewer,
-    /// Reads everything; writes the placements under the ceiling.
     Editor,
-    /// Reads and writes everything.
     Manager,
 }
 
@@ -154,9 +75,6 @@ impl Codec for Role {
     }
 }
 
-/// How much of its projection a session holds (stage 011): the whole projection its grant
-/// reads, or the public projection, which is smaller and read-only: the lower profile an
-/// identified person may enter with when the whole one does not fit their budget.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Profile {
     #[default]
@@ -172,7 +90,6 @@ impl Profile {
         }
     }
 
-    /// What a session of this profile reads of what its grant reads.
     pub fn narrow(self, read: Kinds) -> Kinds {
         match self {
             Profile::Full => read,
@@ -218,22 +135,15 @@ fn get_limit(r: &mut Reader<'_>) -> Decoded<Option<u64>> {
     }
 }
 
-/// What a join asks for beside admission (stage 011).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Terms {
-    /// The join's request id: the same join sent again (its welcome lost) is answered for the
-    /// same session, or opens one in its place, and redeems, reserves and counts nothing again.
     pub request: Option<Text>,
     pub profile: Profile,
-    /// The session hears of edits at once; otherwise it is brought forward when it asks.
     pub live: bool,
-    /// The most chunk bytes the joiner agreed to download for this entry: an entry that needs
-    /// more now than when it was estimated is refused, and nothing changes.
     pub limit: Option<u64>,
 }
 
 impl Default for Terms {
-    /// No request id, the whole projection, live, no limit: stage 010's join.
     fn default() -> Terms {
         Terms {
             request: None,
@@ -244,8 +154,6 @@ impl Default for Terms {
     }
 }
 
-/// A join's limit at a fixed width: the join ask is as long whatever budget it carries, so the
-/// cost card a peer computes for it does not depend on the budget it is judged against.
 fn put_fixed_limit(w: &mut Writer<'_>, v: Option<u64>) {
     match v {
         None => w.u8(0),
@@ -286,30 +194,20 @@ impl Codec for Terms {
     }
 }
 
-/// What entering with one profile costs, as the host describes it before a join (stage 011).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
     pub profile: Profile,
-    /// The projection's revision now.
     pub to: Revision,
-    /// Every chunk of the projection: how many, and their bytes (the published size).
     pub chunks: u64,
     pub chunk_bytes: u64,
-    /// The chunks of `to` the revision the peer holds lacks, each with its size, as the
-    /// welcome would list them; `None` past [`host::MAX_MANIFEST`] chunks.
     pub missing: Option<Vec<(Hash, u32)>>,
-    /// How many chunks are missing, their bytes and the largest of them, listed or not.
     pub missing_count: u64,
     pub missing_bytes: u64,
     pub largest: u64,
-    /// The bytes of the welcome a join would be answered with now, without its frame.
     pub welcome: u64,
-    /// The welcome would carry the operations that bring the held revision to `to`.
     pub ops: bool,
-    /// What the replica decodes: placements and definitions.
     pub placements: u64,
     pub definitions: u64,
-    /// Updates pushed so far to sessions of this projection, and their bytes: measured.
     pub pushes: u64,
     pub push_bytes: u64,
 }
@@ -383,19 +281,12 @@ fn get_offer(r: &mut Reader<'_>) -> Decoded<Offer> {
     })
 }
 
-/// The bounded entry description a peer asks for before joining (stage 011, R0248): what
-/// each profile it may enter with costs, and what the host's caps still allow it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Description {
-    /// The log position the projections stand at.
     pub seq: u64,
-    /// The policy epoch a join now would be welcomed at.
     pub epoch: u64,
-    /// The role a join now would have.
     pub role: Role,
-    /// The grant's whole projection first, then the public one when it differs.
     pub offers: Vec<Offer>,
-    /// Chunk bytes the host's caps still allow this principal; `None`: no cap.
     pub left: Option<u64>,
 }
 
@@ -429,7 +320,6 @@ impl Codec for Description {
     }
 }
 
-/// A set of kinds of [`Field`]: one bit each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Kinds(pub u16);
 
@@ -443,40 +333,21 @@ impl Kinds {
     pub const OVERRIDE: Kinds = Kinds(1 << 5);
     pub const LINK: Kinds = Kinds(1 << 6);
     pub const BEHAVIOR: Kinds = Kinds(1 << 7);
-    /// The unit a placement's frame declares (stage 007).
     pub const UNIT: Kinds = Kinds(1 << 8);
-    /// The document's canvas calibration (stage 007).
     pub const CALIBRATION: Kinds = Kinds(1 << 9);
-    /// The occurrences a placement hides (stage 076): per-occurrence edits like overrides,
-    /// readable wherever the placement is and written by editors within their ceiling.
     pub const HIDDEN: Kinds = Kinds(1 << 10);
-    /// A placement's support and the named selections on it (stage 013): readable wherever the
-    /// placement is, and written by editors within their ceiling. A mount (stage 022) is no kind
-    /// of its own: it is where the placement stands, a pose ([`Kinds::POSE`]).
     pub const SUPPORT: Kinds = Kinds(1 << 11);
-    /// The serialized physical unit fitted at a placement and its interval (stage 01): evidence
-    /// about real hardware, not a design change. It is neither public nor an editor's to write:
-    /// fitting a unit is a manager's act, as binding a Record to a real thing is.
     pub const INSTALLATION: Kinds = Kinds(1 << 12);
-    /// Every kind.
     pub const ALL: Kinds = Kinds(0x1FFF);
-    /// What a visitor may read: everything but Record bindings, behavior selections, the canvas
-    /// link and installations (frame units, the calibration, mounts, hidden occurrences,
-    /// supports, mates and harnesses are geometry, and public).
     pub const PUBLIC: Kinds = Kinds(0x1FFF & !((1 << 4) | (1 << 6) | (1 << 7) | (1 << 12)));
-    /// What an editor may write, under the ceiling: frame units, mounts (as poses), hidden
-    /// occurrences, supports, mates and harnesses included; the document's calibration and the
-    /// physical unit installed at a placement not.
     pub const EDITABLE: Kinds = Kinds(
         (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10) | (1 << 11),
     );
 
-    /// Whether every kind of `other` is in this set.
     pub fn has(self, other: Kinds) -> bool {
         self.0 & other.0 == other.0
     }
 
-    /// The kind of `field`.
     pub fn of(field: &Field) -> Kinds {
         match field {
             Field::Definition(_) => Kinds::DEFINITION,
@@ -503,24 +374,18 @@ impl Kinds {
     }
 }
 
-/// What one principal may read and write, compiled once per principal, schema and policy epoch
-/// (SH.R3, D04.7).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     pub principal: Principal,
     pub role: Role,
     pub schema: u32,
     pub epoch: u64,
-    /// The kinds of field it reads.
     pub read: Kinds,
-    /// The kinds of field it writes.
     pub write: Kinds,
-    /// The placements it may write; `None`: every placement.
     pub ceiling: Option<BTreeSet<SlotId>>,
 }
 
 impl Grant {
-    /// The grant of `role` at policy `epoch`; `ceiling` bounds an editor's writes.
     pub fn compile(
         principal: &Principal,
         role: Role,
@@ -561,7 +426,6 @@ impl Grant {
     }
 }
 
-/// A placement with the fields `read` does not cover cleared.
 fn strip(placement: &mut Placement, read: Kinds) {
     if !read.has(Kinds::RECORD) {
         placement.record = None;
@@ -579,9 +443,6 @@ fn strip(placement: &mut Placement, read: Kinds) {
     }
 }
 
-/// The projection of `doc` a reader of `read` sees: the same document with what it may not
-/// read cleared. Definitions and placements keep their keys, so the projection's tree shares
-/// every chunk whose rows it does not change.
 pub fn project(doc: &Document, read: Kinds) -> Document {
     let mut out = doc.clone();
     if !read.has(Kinds::LINK) {
@@ -595,9 +456,6 @@ pub fn project(doc: &Document, read: Kinds) -> Document {
     out
 }
 
-/// The op a reader of `read` is sent for `op`, if any: an op that writes only what it may not
-/// read is not sent, and a placement placed or removed is sent stripped as the projection
-/// holds it.
 pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
     let readable = |k: Kinds| read.has(k).then(|| op.clone());
     match op {
@@ -636,22 +494,18 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
     }
 }
 
-/// A session's interest: ranges of cell ids, inclusive, ascending and apart (D04.7).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Interest {
     ranges: Vec<(u64, u64)>,
 }
 
 impl Interest {
-    /// Every cell.
     pub fn all() -> Interest {
         Interest {
             ranges: vec![(0, u64::MAX)],
         }
     }
 
-    /// The interest of `ranges`, merged where they touch; `None` for no range, more than
-    /// [`MAX_RANGES`] or a range that ends before it starts.
     pub fn of(mut ranges: Vec<(u64, u64)>) -> Option<Interest> {
         if ranges.is_empty() || ranges.len() > MAX_RANGES || ranges.iter().any(|(a, b)| a > b) {
             return None;
@@ -667,7 +521,6 @@ impl Interest {
         Some(Interest { ranges: out })
     }
 
-    /// The interest of one cell.
     pub fn cell(cell: u64) -> Interest {
         Interest {
             ranges: vec![(cell, cell)],
@@ -704,11 +557,8 @@ impl Codec for Interest {
     }
 }
 
-/// Half the cells along one axis: positions within about a million metres of the origin have
-/// cells of their own, farther ones share the outermost.
 const HALF_AXIS: i64 = 1 << 20;
 
-/// Spreads the low 21 bits of `v` to every third bit.
 fn spread3(v: u64) -> u64 {
     let mut x = v & 0x1F_FFFF;
     x = (x | (x << 32)) & 0x001F_0000_0000_FFFF;
@@ -719,8 +569,6 @@ fn spread3(v: u64) -> u64 {
     x
 }
 
-/// The cell id of a pose: its position in its frame on a grid of [`CELL_METRES`], along a
-/// Z-order curve, so a box of nearby cells is a few ranges.
 pub fn cell_of(pose: &Pose) -> u64 {
     let m = pose.metres();
     let axis = |v: f64| -> u64 {
@@ -735,24 +583,18 @@ pub fn cell_of(pose: &Pose) -> u64 {
     spread3(axis(m[0])) | (spread3(axis(m[1])) << 1) | (spread3(axis(m[2])) << 2)
 }
 
-/// The host's policy for the tiny document: who is admitted, and how far editors reach.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Policy {
-    /// Moves on every change, so a grant compiled before it is never used after it.
     pub epoch: u64,
     pub viewers: BTreeSet<Pid>,
     pub editors: BTreeSet<Pid>,
     pub managers: BTreeSet<Pid>,
-    /// The placements editors may change; `None`: every placement.
     pub ceiling: Option<BTreeSet<SlotId>>,
-    /// Restricted visitors may be invited and admitted: off unless the host chooses it.
     pub visitors: bool,
-    /// Visitors admitted by a redeemed invitation.
     pub admitted: BTreeSet<Pid>,
 }
 
 impl Policy {
-    /// The role the policy gives `principal` now, if it admits it.
     pub fn role(&self, principal: &Principal) -> Option<Role> {
         match principal {
             Principal::Visitor(v) => {
@@ -766,7 +608,6 @@ impl Policy {
     }
 }
 
-/// What an invitee holds: 32 secret bytes. The host keeps only their digest.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Token(pub Hash);
 
@@ -776,45 +617,25 @@ impl fmt::Debug for Token {
     }
 }
 
-/// Why the host refused a request. Nothing changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// The request could not be read.
     Malformed,
-    /// The client speaks another version.
     Schema,
-    /// No invitation has this token.
     Unknown,
-    /// The invitation expired.
     Expired,
-    /// The invitation was used as many times as it allows.
     Used,
-    /// The invitation is for someone else, or for another kind of principal.
     NotYours,
-    /// An invitation other than a visitor's names the person it is for.
     Unnamed,
-    /// Restricted visitors are off.
     VisitorsOff,
-    /// The policy does not admit the principal.
     NotAdmitted,
-    /// The principal's access was revoked.
     Revoked,
-    /// No such session, or not the principal's.
     Session,
-    /// A visitor or a viewer asked to change the document.
     ReadOnly,
-    /// The grant does not allow this field.
     NotAllowed(Field),
-    /// A chunk asked for was not offered to this session.
     NotAnnounced,
-    /// The host no longer has what was asked for.
     Unavailable,
-    /// Too many sessions or invitations.
     Full,
-    /// The store refused the edit, in words.
     Edit(Text),
-    /// The entry needs `needed` chunk bytes and the host's caps or the joiner's own limit
-    /// allow `left` (stage 011). Nothing was redeemed, reserved or charged.
     Budget { needed: u64, left: u64 },
 }
 
@@ -917,17 +738,11 @@ impl Codec for Refused {
     }
 }
 
-/// What the host sends a session to bring it to its projection's current revision.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Update {
-    /// The log position the revision stands at.
     pub seq: u64,
-    /// The projection's revision.
     pub to: Revision,
-    /// The projected ops of each log position after the revision the session holds, when the
-    /// host still has every one of them; positions whose ops it may not read are left out.
     pub ops: Option<Vec<(u64, Vec<DocOp>)>>,
-    /// The chunks of `to` that the revision the session holds lacks, parents first.
     pub missing: Vec<Hash>,
 }
 
@@ -1015,11 +830,8 @@ impl Codec for Update {
     }
 }
 
-/// What a peer asks the host, on the reliable stream.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
-    /// Opens a session, redeeming an invitation first when it brings one; `held` is the
-    /// revision of the projection the peer already has, from an earlier session.
     Join {
         token: Option<Hash>,
         held: Option<(u64, Revision)>,
@@ -1027,28 +839,22 @@ pub enum Ask {
         schema: u32,
         terms: Terms,
     },
-    /// Asks what joining would cost now, redeeming nothing (stage 011): answered with a
-    /// [`Description`] for a principal the policy admits or `token` would admit.
     Preflight {
         token: Option<Hash>,
         held: Option<(u64, Revision)>,
         schema: u32,
     },
-    /// Brings the session from `held` to the current revision.
     Sync {
         session: Pid,
         held: Option<(u64, Revision)>,
     },
-    /// The bytes of chunks the host offered this session.
     Fetch { session: Pid, hashes: Vec<Hash> },
-    /// An edit of the document, read at log position `seen`.
     Edit {
         session: Pid,
         request: Text,
         seen: u64,
         ops: Vec<DocOp>,
     },
-    /// Ends the session.
     Leave { session: Pid },
 }
 
@@ -1180,31 +986,23 @@ impl Codec for Ask {
     }
 }
 
-/// What the host answers, or pushes, on the reliable stream.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
-    /// A session opened, with what brings the peer to its projection.
     Welcome {
         session: Pid,
         role: Role,
         epoch: u64,
         update: Update,
     },
-    /// What brings the peer to the projection's current revision.
     Update(Update),
-    /// Chunks asked for, each with its hash.
     Chunks(Vec<(Hash, Vec<u8>)>),
-    /// An edit was accepted at log position `seq`; `replayed`: it had been accepted before
-    /// (its first receipt was lost) and nothing was applied now.
     Receipt {
         request: Text,
         seq: u64,
         replayed: bool,
     },
-    /// The session ended.
     Left,
     Refused(Refused),
-    /// What joining would cost now (stage 011).
     Described(Description),
 }
 

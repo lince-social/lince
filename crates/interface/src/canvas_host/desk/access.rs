@@ -1,5 +1,3 @@
-//! Operator decisions live only on the Content thread. A request may wait for a
-//! human without occupying the journal worker or holding the canvas lock.
 use super::*;
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -79,8 +77,6 @@ pub(crate) fn stop(w: &mut World, target: Option<(&str, &str)>) {
     }
 }
 
-/// Freeze the user's selection at Send, before the first provider round trip.
-/// This is context for a local decision only, never permission in itself.
 pub(crate) fn turn(w: &mut World, key: Key, stop: bool, source: Option<ItemId>) {
     let s = state(w);
     if stop {
@@ -120,7 +116,6 @@ pub(crate) fn turn(w: &mut World, key: Key, stop: bool, source: Option<ItemId>) 
     }
 }
 
-/// Called on the Content thread on an actual primary workspace change.
 pub(crate) fn switched(w: &mut World) {
     let Some(s) = w.ext::<Access>() else { return };
     let current = crate::workspace::active(w);
@@ -145,8 +140,6 @@ pub(super) fn subject(w: &mut World, key: &Key) -> Option<TurnContext> {
     state(w).subjects.borrow().get(&key.1).cloned()
 }
 
-/// A sketch grant cannot silently place a native Castle. Only this local
-/// decision can supply the conversation PID, never a tool argument.
 pub(super) fn offer_placement(
     w: &mut World,
     mut work: Work,
@@ -333,7 +326,6 @@ fn allow(w: &mut World, key: &Key, order: u64, choice: Option<&Candidate>) {
     bump(w, &s);
 }
 
-/// The sidebar can signal a request even while another conversation is open.
 pub(crate) fn pending(w: &mut World, item: lince_content::vocab::ItemId) -> Vec<(String, String)> {
     if w.cell_source(item).is_some() {
         return Vec::new();
@@ -352,8 +344,6 @@ pub(crate) fn pending(w: &mut World, item: lince_content::vocab::ItemId) -> Vec<
         .collect()
 }
 
-/// The workspace access Fiotes hold on this computer now, for Fiote Settings → Permissions and
-/// a thread's access mark: a tracked read. A Castle of another Cell holds none here.
 pub(crate) fn grants(
     w: &mut World,
     item: lince_content::vocab::ItemId,
@@ -377,16 +367,12 @@ pub(crate) fn grants(
         .collect()
 }
 
-/// Use the current placements, including edits and undo since the button was drawn.
 pub(crate) fn show_sketch(w: &mut World, near: ItemId, key: &str) {
     if let Some((record, thread)) = key.split_once('\u{1f}') {
         reveal(w, near, &(record.to_owned(), thread.to_owned()));
     }
 }
 
-/// Add copy can put a saved sketch beyond the right edge of the screen.
-/// The person can use this after reopening, without a live conversation.
-/// Frame the new pieces locally. No grant or image is involved.
 pub(crate) fn show_copy(w: &mut World, ws: Pid, original: Pid, items: &[crate::adding::NewItem]) {
     if w.gated()
         || crate::workspace::active(w) != Some(ws)
@@ -430,7 +416,6 @@ fn reveal(w: &mut World, near: ItemId, key: &Key) -> bool {
             .is_some_and(|adder| adder.show_sketch(b.grant.ws, near, b.sketch.clone()))
 }
 
-/// Revokes the grant [`grants`] named `key`.
 pub(crate) fn revoke(w: &mut World, key: &str) {
     if let Some((record, thread)) = key.split_once('\u{1f}') {
         remove(
@@ -441,9 +426,6 @@ pub(crate) fn revoke(w: &mut World, key: &str) {
     }
 }
 
-/// A Castle reserves the composer strip for outstanding requests. Once
-/// approved, sharing and revocation live under the title. A Record's thread
-/// has only one slot for both.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Controls {
     Requests,

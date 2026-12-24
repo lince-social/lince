@@ -1,5 +1,3 @@
-//! Disposable Cells attached to Instinct workspaces. Their adapters, files, identity and session
-//! stay independent of the user's Cell for the whole lifetime of a sample, including after Keep.
 mod audio;
 pub(crate) mod components;
 mod persistence;
@@ -34,7 +32,6 @@ enum Command {
         poster: Poster,
     },
     Keep(Source, Poster, Done),
-    /// Stop what the sample does by itself (a lesson was closed).
     Quiet(Source, Poster, Done),
     Discard(Source),
     Request(Source, Request),
@@ -383,9 +380,6 @@ async fn close(s: Sample, discard: bool, poster: &Poster) {
     }
 }
 
-/// Stops what a sample Cell does by itself, leaving the Cell open for Keep: its Karma runtime, its
-/// folder sync, its recurring rules and its active Frequencies (the old `practice/cleanup.rs`).
-/// Commands under way, peers and the assistant end when the Cell is closed ([`close`]).
 async fn quiet_cell(runtime: &cell::CellRuntime) -> Result<(), String> {
     use engine::actions::Action;
     let act = |action: Action| async move {
@@ -432,8 +426,6 @@ async fn quiet_cell(runtime: &cell::CellRuntime) -> Result<(), String> {
     Ok(())
 }
 
-/// Stops what the sample Cell of workspace `pid` does by itself (a lesson was closed): `done`
-/// hears whether it stopped. A workspace without a sample Cell has nothing to stop.
 pub fn quiet(w: &mut World, pid: Pid, done: Done) {
     let Some(local) = w.ext::<Local>() else {
         done(w, Ok(()));
@@ -566,7 +558,6 @@ pub fn prepare(w: &mut World, adder: &Adder, pid: Pid, subject: &'static str) {
     }
 }
 
-/// Opens one of the Cell's prepared examples using the same Record view as an ordinary Record.
 pub fn open_record(w: &mut World, pid: Pid) -> bool {
     use lince_content::reactive::RtExt;
     let Some(local) = w.ext::<Local>() else {
@@ -635,8 +626,6 @@ pub fn item_source(w: &World, workspace: Pid, settings: &[(Text, Value)]) -> Opt
     item_source_of(settings).or_else(|| source(w, workspace))
 }
 
-/// The practice Cell an item's own settings name. Another Organ's Record is no practice Cell's
-/// (an earlier save named its Organ so).
 pub(crate) fn item_source_of(settings: &[(Text, Value)]) -> Option<Source> {
     settings.iter().find_map(|(key, v)| match v {
         Value::Text(s) if &**key == KEY && !s.starts_with("organ/") => Some(s.clone()),

@@ -1,12 +1,9 @@
-//! Logical rectangles and transforms between canvas and surface coordinates.
-
 use super::{ItemId, OutputId};
 use std::array::from_fn;
 
 mod viewport;
 pub use viewport::OutputViewport;
 
-/// Finite logical bounds with positive width and height.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rectangle {
     origin: [f64; 2],
@@ -14,7 +11,6 @@ pub struct Rectangle {
 }
 
 impl Rectangle {
-    /// Intersects the two rectangles, returning `None` for an empty overlap.
     pub fn intersection(self, other: Self) -> Option<Self> {
         let low = from_fn(|axis| self.origin[axis].max(other.origin[axis]));
         let high: [f64; 2] = from_fn(|axis| {
@@ -23,7 +19,6 @@ impl Rectangle {
         Self::new(low, from_fn(|axis| high[axis] - low[axis]))
     }
 
-    /// Rejects non-finite bounds or non-positive dimensions.
     pub fn new(origin: [f64; 2], size: [f64; 2]) -> Option<Self> {
         origin
             .iter()
@@ -40,7 +35,6 @@ impl Rectangle {
         self.size
     }
 
-    /// Tests containment with inclusive low edges and exclusive high edges.
     pub fn contains(self, point: [f64; 2]) -> bool {
         (0..2).all(|axis| {
             point[axis] >= self.origin[axis] && point[axis] < self.origin[axis] + self.size[axis]
@@ -48,7 +42,6 @@ impl Rectangle {
     }
 }
 
-/// Converts coordinates between a rendered surface and its canvas placement.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ContentMapping {
     pub canvas: Rectangle,
@@ -56,7 +49,6 @@ pub struct ContentMapping {
     pub corners: Option<[[f64; 2]; 4]>,
 }
 
-/// Caches a transform for multiple points on the same surface.
 #[derive(Clone, Copy, Debug)]
 pub struct CanvasProjection {
     canvas: Rectangle,
@@ -83,7 +75,6 @@ impl CanvasProjection {
 }
 
 impl ContentMapping {
-    /// Maps a canvas point only if it lands inside the rendered surface.
     pub fn surface_point(self, canvas_point: [f64; 2]) -> Option<[f64; 2]> {
         if !self.canvas.contains(canvas_point) {
             return None;
@@ -92,7 +83,6 @@ impl ContentMapping {
         self.surface.contains(point).then_some(point)
     }
 
-    /// Maps a canvas point without clipping it to the surface bounds.
     pub fn surface_point_unbounded(self, point: [f64; 2]) -> Option<[f64; 2]> {
         let uv = if let Some(corners) = self.corners {
             project(inverse(homography(corners)?)?, point)?
@@ -172,14 +162,12 @@ fn inverse(matrix: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     )
 }
 
-/// Placement and input geometry for one item on an output.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemGeometry {
     pub id: ItemId,
     pub output: OutputId,
     pub mapping: ContentMapping,
     pub floating: bool,
-    /// When present, input must fall within at least one convex clip polygon.
     pub clip: Option<Vec<Vec<[f64; 2]>>>,
 }
 
@@ -204,7 +192,6 @@ impl ItemGeometry {
     }
 }
 
-/// Output and item geometry published together under one revision.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GeometrySnapshot {
     pub revision: u64,

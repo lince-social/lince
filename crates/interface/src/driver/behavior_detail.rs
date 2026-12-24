@@ -1,4 +1,3 @@
-//! Per-occurrence behavior policy and its Laboratory inspector on the native event kernel.
 use super::spatial_sample::{Scene, cube, shade};
 use lince_content::reactive::Signal;
 use lince_content::{reactive::RtExt, rows::NodeIdx, style::LayoutStyle, world::World};
@@ -188,8 +187,6 @@ pub(super) fn controls(w: &mut World, parent: NodeIdx) {
 const CAMERA: [u32; 2] = [320, 240];
 const PERIOD_NS: u64 = 66_666_667;
 
-/// Coalesce changes while a frame is pending. One consumer owns one slot
-/// and one optional timer. The rate limit survives rapid close and reopen.
 fn consumer(
     w: &mut World,
     parent: NodeIdx,

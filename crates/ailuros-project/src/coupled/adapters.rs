@@ -1,7 +1,3 @@
-//! Resolve local Stepping ports against the compiler's physical solver
-//! groups. Terminal potential and flow are internal unknowns of one solver.
-//! Directed ports carry SI values. A stream port carries an integer stamp.
-
 use super::*;
 use lince_kernel::{Ty, ports::Data};
 
@@ -182,9 +178,6 @@ pub(super) fn install(
     (domains, ports)
 }
 
-/// Stepping values already use SI units. The document's display conversion
-/// never multiplies the solver value a second time. Master::connect checks
-/// both the dimensional exponents and the frame on each wire.
 pub(super) fn connect(
     authority: &mut Authority,
     ports: &BTreeMap<End, (DomainId, PortId)>,

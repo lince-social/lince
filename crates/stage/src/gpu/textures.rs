@@ -1,23 +1,3 @@
-//! Sampled textures other than the glyph atlas (design: `04c` C7, `02d` §9.1 `TextureTable`):
-//! other programs' buffers imported from dmabufs, the Stage's own copies of shared-memory
-//! windows, and Content's images.
-//!
-//! All of them are sampled through one array binding of the scene set
-//! (`Binding::SurfaceTex`), by index. Index 0 is an empty texture and every unused element names
-//! it, so the array is always fully valid; a surface record whose texture is 0 draws nothing.
-//! A new texture marks the set stale (the next frame writes a fresh set, D-04); a dropped one is
-//! retired with the set that named it, past the last frame that could sample it (G5).
-//!
-//! Two kinds:
-//! - **Foreign** (an imported dmabuf). The producer owns it between frames: every frame that
-//!   samples it takes it from the foreign queue family before the pass and gives it back after
-//!   (`FrameEncoder::acquire_foreign`, `release_foreign`). The import is cached per buffer.
-//! - **Owned** (shared-memory windows, Content's images). Written only by copy commands from an
-//!   [`UploadBuffer`] that a worker filled; sampled once its first copy has been recorded.
-//!   Content's pictures are [`ImageTexture`]s: sRGB-encoded with a full mip chain, created on the
-//!   image worker (any thread), placed into the array on the Stage thread, filled over several
-//!   frames, and named by a surface record only once their last copy is recorded.
-
 use super::device::DeviceShared;
 use super::ledger::{Counted, Owner};
 use super::memory::{Backing, Buffer, Image, MemoryKind};
@@ -29,25 +9,18 @@ use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::ptr::NonNull;
 use std::sync::Arc;
 
-/// Elements of the texture array binding: program buffers, shared-memory windows and Content's
-/// images together. DECISIONS.md DR-2.
 pub const MAX_TEXTURES: u32 = 4096;
 
-/// Format of Content's pictures: premultiplied, sRGB-encoded RGBA8, filtered in linear light
-/// (the fragment stage encodes the sample again, as the scene blends in encoded space).
 pub const IMAGE_FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
 
-/// Mip levels of a full chain for a `width × height` image.
 pub fn full_levels(width: u32, height: u32) -> u32 {
     32 - width.max(height).max(1).leading_zeros()
 }
 
-/// Size of mip level `level` of a `width × height` image.
 pub fn level_size(width: u32, height: u32, level: u32) -> [u32; 2] {
     [(width >> level).max(1), (height >> level).max(1)]
 }
 
-/// Bytes of an RGBA8 image with `levels` mip levels, tightly packed level after level.
 pub fn image_bytes(width: u32, height: u32, levels: u32) -> u64 {
     (0..levels)
         .map(|l| level_size(width, height, l))
@@ -55,8 +28,6 @@ pub fn image_bytes(width: u32, height: u32, levels: u32) -> u64 {
         .sum()
 }
 
-/// One of Content's pictures before it is placed into the texture array: made on the image
-/// worker, so the allocation never runs on the Stage thread.
 pub struct ImageTexture {
     image: Image,
 }
@@ -72,7 +43,6 @@ impl std::fmt::Debug for ImageTexture {
 }
 
 impl ImageTexture {
-    /// An sRGB image of `levels` mip levels, written only by copies.
     pub fn new(gpu: &Gpu, width: u32, height: u32, levels: u32) -> GpuResult<ImageTexture> {
         let image = Image::with_levels(
             gpu,
@@ -86,13 +56,6 @@ impl ImageTexture {
         Ok(ImageTexture { image })
     }
 
-    /// A picture the image worker writes itself (render's DR-81): every mip level from `data`
-    /// (tightly packed, level after level, as `build_levels` lays them out), through the driver's
-    /// host image copy, into an image in the layout frames sample. No upload buffer, no copy
-    /// command and no barrier in any frame: the next submission makes the writes visible. A
-    /// host-written image carries none of the driver's compression (on ANV: 4 KiB alignment
-    /// instead of 64 KiB, and no private buffer object per image). Called on a fresh image only:
-    /// nothing reads it yet.
     pub fn written(
         gpu: &Gpu,
         width: u32,
@@ -180,16 +143,11 @@ impl ImageTexture {
         self.image.levels
     }
 
-    /// The view of every level, for a picture sampled outside the texture array (a world
-    /// material's texture slot, the gated path `material-texture`): only of one written whole,
-    /// which is shader-readable from the start.
     pub(crate) fn view(&self) -> vk::ImageView {
         self.image.view
     }
 }
 
-/// The Vulkan format a DRM fourcc is sampled as, and whether its alpha channel is ignored (the
-/// view then reads alpha as one).
 pub fn vk_format(fourcc: u32) -> Option<(vk::Format, bool)> {
     match fourcc {
         drm_format::ARGB8888 => Some((vk::Format::B8G8R8A8_UNORM, false)),
@@ -200,23 +158,18 @@ pub fn vk_format(fourcc: u32) -> Option<(vk::Format, bool)> {
     }
 }
 
-/// One verified (format, modifier) pair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VerifiedModifier {
     pub modifier: u64,
-    /// Memory planes a buffer with this modifier has (an aux plane counts).
     pub planes: u32,
     pub max_extent: [u32; 2],
 }
 
-/// `makedev` of glibc: the `dev_t` of a device node from its major and minor numbers.
 pub fn make_dev(major: i64, minor: i64) -> u64 {
     let (ma, mi) = (major as u64, minor as u64);
     ((ma & 0xffff_f000) << 32) | ((ma & 0xfff) << 8) | ((mi & 0xffff_ff00) << 12) | (mi & 0xff)
 }
 
-/// The formats and modifiers that import as dmabufs and sample on this device (C7 point 4: only
-/// these are advertised). Empty without the dmabuf extensions.
 pub(crate) fn verify_formats(shared: &DeviceShared) -> BTreeMap<u32, Vec<VerifiedModifier>> {
     let mut out = BTreeMap::new();
     if !shared.info.dmabuf_import {
@@ -297,11 +250,6 @@ pub(crate) fn verify_formats(shared: &DeviceShared) -> BTreeMap<u32, Vec<Verifie
     out
 }
 
-/// Imports a dmabuf as a single-level image with `usage` (sampling for program windows, colour
-/// attachment for capture targets): the image, its memory, a view and the import's place in the
-/// ledger (render's DR-66: the program's memory, which the kernel counts to this device too). The plane fds are
-/// duplicated; the descriptor keeps its own. The caller checked format, modifier, planes and size
-/// against what was verified at start-up. Destroys whatever it made on failure.
 pub(crate) fn import_dmabuf_image(
     shared: &DeviceShared,
     mem_fd: &ash::khr::external_memory_fd::Device,
@@ -436,15 +384,10 @@ pub(crate) fn import_dmabuf_image(
     }
 }
 
-/// What a texture is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TexKind {
-    /// An imported program buffer, owned by its producer between frames.
     Foreign,
-    /// Written by the Stage's copies.
     Owned,
-    /// A view of an image another owner keeps (a world layer): sampled here, never destroyed
-    /// here.
     External,
 }
 
@@ -452,15 +395,11 @@ struct Texture {
     shared: Arc<DeviceShared>,
     image: vk::Image,
     view: vk::ImageView,
-    /// Its memory: imported or its own, a range of a shared block (DR-69), none for an external view.
     backing: Backing,
     kind: TexKind,
     size: [u32; 2],
     levels: u32,
-    /// Owned: a copy has been recorded (the image left UNDEFINED). Foreign: it was acquired once
-    /// (later acquisitions come from GENERAL).
     initialised: bool,
-    /// The memory in the ledger (render's DR-66); none for an external view.
     _counted: Option<Counted>,
 }
 
@@ -480,17 +419,13 @@ impl Drop for Texture {
     }
 }
 
-/// The textures of the array binding.
 pub struct TextureSet {
     shared: Arc<DeviceShared>,
     slots: Vec<Option<Texture>>,
     free: Vec<u32>,
     retired: Vec<(u64, Texture)>,
-    /// Index 0, and every unused element.
     empty: Image,
-    /// The empty texture has not been cleared yet; the next frame does it.
     pub(crate) empty_fresh: bool,
-    /// A texture was added since the scene set was last written.
     pub(crate) changed: bool,
     mem_fd: Option<ash::khr::external_memory_fd::Device>,
     formats: BTreeMap<u32, Vec<VerifiedModifier>>,
@@ -538,7 +473,6 @@ impl TextureSet {
         })
     }
 
-    /// The verified formats, as linux-dmabuf feedback describes them.
     pub fn dmabuf_formats(&self) -> DmabufFormats {
         let info = &self.shared.info;
         let main_device = info
@@ -555,7 +489,6 @@ impl TextureSet {
         }
     }
 
-    /// The image view of every element, in order: the empty texture where there is none.
     pub(crate) fn views(&self) -> Vec<vk::ImageView> {
         self.slots
             .iter()
@@ -588,9 +521,6 @@ impl TextureSet {
         self.slots.get(tex as usize)?.as_ref().map(|t| t.levels)
     }
 
-    /// Places a view of an image another owner keeps (a world layer's colour or depth) into the
-    /// array: its index, or `None` when every element is taken. The owner keeps the image alive
-    /// past the last frame that samples it, and calls [`TextureSet::drop_texture`] first.
     pub fn place_external(&mut self, view: vk::ImageView, size: [u32; 2]) -> Option<u32> {
         let slot = self.free.pop()?;
         Some(self.place(
@@ -609,13 +539,10 @@ impl TextureSet {
         ))
     }
 
-    /// The view of the empty texture (index 0), for arrays that must name something everywhere.
     pub fn empty_view(&self) -> vk::ImageView {
         self.empty.view
     }
 
-    /// Places one of Content's pictures into the array; its index, or the picture back when every
-    /// element is taken.
     pub fn place_image(&mut self, img: ImageTexture) -> Result<u32, ImageTexture> {
         let Some(slot) = self.free.pop() else {
             return Err(img);
@@ -650,8 +577,6 @@ impl TextureSet {
         slot
     }
 
-    /// Imports a program's dmabuf as a sampled image (02d §9.2 "Program surfaces"). The plane
-    /// fds are duplicated; the descriptor keeps its own.
     pub fn import_dmabuf(&mut self, desc: &DmabufDesc) -> Result<u32, ImportError> {
         let (format, opaque) = vk_format(desc.fourcc).ok_or(ImportError::Unsupported {
             fourcc: desc.fourcc,
@@ -726,7 +651,6 @@ impl TextureSet {
         }
     }
 
-    /// A texture the Stage writes by copies: a shared-memory window or one of Content's images.
     pub fn create_owned(
         &mut self,
         gpu: &Gpu,
@@ -806,9 +730,6 @@ impl TextureSet {
         ))
     }
 
-    /// Drops texture `tex` once frame `last_submitted` (the newest that may sample it) has
-    /// completed. Its index may be reused at once: frames in flight keep the set they were
-    /// recorded with, which names the old texture, and the next frame gets a fresh set.
     pub fn drop_texture(&mut self, tex: u32, last_submitted: u64) {
         if tex == 0 {
             return;
@@ -820,7 +741,6 @@ impl TextureSet {
         }
     }
 
-    /// Every frame up to `completed` has finished: retired textures go.
     pub fn reclaim(&mut self, completed: u64) {
         self.retired.retain(|(serial, _)| *serial > completed);
     }
@@ -830,10 +750,6 @@ impl TextureSet {
     }
 }
 
-/// Host memory a worker fills and a frame's copy command reads (02d §9.2: "a worker copies the
-/// damaged rows from the pool mapping into mapped staging"). Exclusive by ownership: the Stage
-/// moves it to the worker and back, and hands it out again only after the frame that copied
-/// out of it has completed.
 pub struct UploadBuffer {
     buffer: Buffer,
     base: NonNull<u8>,
@@ -853,8 +769,6 @@ impl std::fmt::Debug for UploadBuffer {
 unsafe impl Send for UploadBuffer {}
 
 impl UploadBuffer {
-    /// A mapped buffer of `len` bytes, counted in the ledger under `owner` (pictures' or windows'
-    /// uploads).
     pub fn new(gpu: &Gpu, len: usize, owner: Owner) -> GpuResult<UploadBuffer> {
         let buffer = Buffer::with_owner(
             gpu,
@@ -877,7 +791,6 @@ impl UploadBuffer {
         self.len == 0
     }
 
-    /// The whole mapping, for the owner to fill.
     pub fn bytes_mut(&mut self) -> &mut [u8] {
         // SAFETY: the mapping is `len` bytes long and lives as long as `buffer`. `&mut self`
         // makes this the only access from the CPU; the GPU reads the buffer only in copy

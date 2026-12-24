@@ -1,5 +1,3 @@
-//! Requests for exact numeric Record fields.
-
 use super::ValidationError;
 use nucleus::{
     performance::{Span, add},
@@ -15,10 +13,6 @@ pub struct Request {
     pub field: NumericField,
 }
 
-/// Checks the request count and each Record UID and numeric field path.
-///
-/// # Errors
-/// Returns a validation error for an oversized batch or malformed request.
 pub fn validate(requests: &[Request]) -> Result<(), ValidationError> {
     let _validation = Span::new("numeric-projection-validation");
     if requests.len() > 128 {

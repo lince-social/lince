@@ -1,46 +1,3 @@
-//! **The manufacturing delivery** (19, "Choose Prepare handoff on the selected board, assembly or
-//! kit … Present the parts list, materials, tolerances, inspection steps, readback and unresolved
-//! dependencies together. Offer a recipient preview before writing any delivery.").
-//!
-//! [`prepare`] builds one [`Delivery`] of the project as it stands, for one target:
-//!
-//! - **What.** `Deliver` names it (`board`, `mount`, `kit` or `programmed-unit`); left empty, the
-//!   selection does: a board pad, copper item or board file is that board, a mechanical source is
-//!   the mount, a firmware source a programmed unit, an assembly placement the kit, and with
-//!   nothing selected the project's one board. A programmed unit is the kit with its firmware (14).
-//! - **Readback.** Each board is exported as IPC-2581 revision C (`lince_ecad::fabrication`) and
-//!   read back by the independent reader ([`release::Ipc2581`]) from those exact bytes. The verdict
-//!   compares that reconstruction with the one this module makes from the accepted `.kicad_pcb`
-//!   ([`accepted`]): copper islands, pad centres with their faces, and drill spans, in one frame.
-//!   A footprint whose pads come back on the other face is a mirrored placement.
-//! - **Parts.** Counted from occurrences ([`release::resolve_quantities`]): the board's
-//!   placements by footprint and value, the assembly's occurrences by design.
-//! - **Materials.** Each region from 04 the delivery carries, a part `mechanical/<part>.json`,
-//!   with the revision 06 assigned it, read through [`assigned`]. A mount, kit or programmed unit
-//!   carries the assembly's mechanical occurrences, or every part of the project when it has no
-//!   assembly. A part with no material says so and blocks release. A bare board is no 04 region:
-//!   its laminate and copper are its stack (11), so it lists no 06 material.
-//! - **Tolerances.** The housing opening's fit (05: the plug within the opening) and every mate's
-//!   linear and angular play.
-//! - **Inspection.** One step per check the recipient performs (continuity, faces, drills, fit,
-//!   firmware). `Record inspection` keeps what a step observed as evidence and the step holds only
-//!   while that observation meets its acceptance on the reviewed sources ([`inspection`]); until
-//!   then it blocks publication, and editing stays available.
-//! - **Dependencies.** The verified review's release blocks for the revision.
-//! - **Drawings.** Each part's dimensioned sheet from its accepted feature history, under the
-//!   ISO 2768-1 class typed in `Tolerance class`, and the assembly's ([`drawing`]). A part that
-//!   cannot be drawn, toleranced or measured for its stock blocks release by name. Each sheet
-//!   travels as `release/<part>.svg`, and a mount, kit or unit's assembly as
-//!   [`drawing::ASSEMBLY_SVG`] with the plug drawn within its opening: every length with endpoints
-//!   in Manufacturing drawing's canonical dimensioned line, the rest as numbered notes. They are
-//!   derived members of the one set accepting stages (`release-drawing`).
-//!
-//! Preparing writes nothing: the prepared delivery is kept in this process ([`keep`]) and its
-//! status lines re-read the project each turn, so a source changed after preparation shows as
-//! changed, and a part turned onto the other face since review shows as a reflected placement.
-//! `Publish delivery` writes the reviewed delivery under `release/` only when nothing blocks it,
-//! and `Restore delivery` brings the last accepted one back ([`accepted`]).
-
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -85,57 +42,39 @@ mod production;
 const ELECTRONICS: &str = "electronics/";
 const MECHANICAL: &str = "mechanical/";
 const FIRMWARE: &str = "firmware/";
-/// Where a recorded inspection observation is staged, per step id.
 pub(crate) const INSPECTION: &str = "evidence/inspection/";
-/// The housing opening 05 keeps.
 const OPENING: &str = "mechanical/opening.json";
-/// The producer every generated board file records.
 const PRODUCER: &str = "lince-ecad fabrication::export_ipc2581 revision C, mm";
 
-/// One prepared delivery and what was read to make it.
 #[derive(Clone, Debug)]
 pub(crate) struct Prepared {
-    /// The delivery, its sources as inspected at preparation.
     pub(crate) delivery: Delivery,
-    /// What was delivered, in a builder's words.
     pub(crate) target: String,
-    /// The readback verdict: every difference between the accepted layout and the delivery.
     pub(crate) findings: Vec<Finding>,
-    /// Why a board was not read back, per board, when it could not be.
     pub(crate) unread: Vec<String>,
-    /// Each region with its 06 assignment, or none.
     pub(crate) materials: Vec<(String, Option<MaterialUse>)>,
-    /// The reference designators of each footprint UUID, for the parts list.
     pub(crate) references: BTreeMap<(String, String), String>,
     population_notes: Vec<String>,
     layouts: Vec<String>,
     fabrication: Vec<String>,
     candidates: BTreeSet<String>,
-    /// What each inspection step's observation is judged against, from the accepted layout.
     pub(crate) expected: inspection::Expected,
-    /// The dimensioned drawings of the accepted parts and of the assembly ([`drawing`]).
     pub(crate) drawings: drawing::Drawings,
 }
 
 thread_local! {
-    /// The last delivery prepared per project in this process. Nothing of it is written.
     static PREPARED: RefCell<BTreeMap<String, Prepared>> = const { RefCell::new(BTreeMap::new()) };
 }
 
-/// Keep `prepared` as the project's current delivery preview, in place of any accepted delivery
-/// the panel was showing.
 pub(crate) fn keep(project: &ProjectId, prepared: Prepared) {
     PREPARED.with(|held| held.borrow_mut().insert(project.0.clone(), prepared));
     accepted::show(project, false);
 }
 
-/// The project's last prepared delivery, if any.
 pub(crate) fn last(project: &ProjectId) -> Option<Prepared> {
     PREPARED.with(|held| held.borrow().get(&project.0).cloned())
 }
 
-/// Records an approved exception on the project's prepared delivery ([`Delivery::approve`]).
-/// Answers how many it carries.
 pub(crate) fn approve(project: &ProjectId, exception: release::Exception) -> Result<usize, String> {
     PREPARED.with(|held| {
         let mut held = held.borrow_mut();
@@ -150,25 +89,18 @@ pub(crate) fn approve(project: &ProjectId, exception: release::Exception) -> Res
     })
 }
 
-/// The revision the project's sources make now.
 pub(crate) fn revision(session: &Session) -> RevisionId {
     revision_of(session.project(), session.entry(), session.sources())
 }
 
-/// The 06 material assignment of `region` (a part, `mechanical/<part>.json`), read through this
-/// one function: the revision `materials/library.json` assigns it now (`06-materials.lingua`,
-/// "Assign a revision to a region from 04"), or `None` when it has none.
 pub(crate) fn assigned(session: &Session, region: &str) -> Option<MaterialUse> {
     super::part::materials::material_of(session, region)
 }
 
-/// Whether `path` is a part, a region from 04 (`mechanical/<part>.json`), and not the housing
-/// opening 05 keeps beside the parts.
 fn is_part(path: &str) -> bool {
     path != OPENING && lince_specimen::properties::library::valid_region(path)
 }
 
-/// The project's boards, by package path.
 fn boards(session: &Session) -> Vec<String> {
     session
         .sources()
@@ -178,7 +110,6 @@ fn boards(session: &Session) -> Vec<String> {
         .collect()
 }
 
-/// The firmware folders the project keeps, by folder name.
 fn firmware_folders(session: &Session) -> BTreeSet<String> {
     session
         .sources()
@@ -188,7 +119,6 @@ fn firmware_folders(session: &Session) -> BTreeSet<String> {
         .collect()
 }
 
-/// What is delivered: its kind and, for one board, which.
 pub(crate) fn target(
     session: &Session,
     typed: &str,
@@ -248,7 +178,6 @@ pub(crate) fn target(
     }
 }
 
-/// The face a KiCad placement sits on, as the delivery names it.
 fn face(side: lince_ecad::kicad::Side) -> Side {
     match side {
         lince_ecad::kicad::Side::Front => Side::Top,
@@ -256,7 +185,6 @@ fn face(side: lince_ecad::kicad::Side) -> Side {
     }
 }
 
-/// A drill's finished diameter in millimetres; a slot by its narrower side.
 fn drill_mm(hole: &DrillHole) -> f64 {
     let nm = match hole {
         DrillHole::Circle(d) => *d,
@@ -265,7 +193,6 @@ fn drill_mm(hole: &DrillHole) -> f64 {
     release::millimetres(nm)
 }
 
-/// A plated or unplated drill through the whole stack.
 fn through(diameter_mm: f64, plated: bool) -> Drill {
     Drill {
         from_layer: Side::Top.layer().to_owned(),
@@ -275,9 +202,6 @@ fn through(diameter_mm: f64, plated: bool) -> Drill {
     }
 }
 
-/// What the accepted layout must read back, reconstructed from the `.kicad_pcb` alone: one
-/// placement per referenced footprint, each pad's centre on its placement's face in the board
-/// frame, every drill, and the copper islands by `refDes.pin`.
 pub(crate) fn accepted(board: &BoardFile) -> Result<ReadbackResult, String> {
     let mut references: BTreeMap<&str, &str> = BTreeMap::new();
     let mut pads = BTreeMap::new();
@@ -362,10 +286,8 @@ pub(crate) fn accepted(board: &BoardFile) -> Result<ReadbackResult, String> {
     })
 }
 
-/// One board's IPC-2581C bytes and their independent readback against the accepted layout.
 struct Board {
     bytes: Vec<u8>,
-    /// What the accepted `.kicad_pcb` reconstructs to on its own.
     expected: ReadbackResult,
     observed: ReadbackResult,
     findings: Vec<Finding>,
@@ -374,7 +296,6 @@ struct Board {
     unpopulated: BTreeSet<String>,
 }
 
-/// Export `board` and read it back, comparing in one frame.
 fn read_board(session:&Session, name: &str, board: &BoardFile, omit:&BTreeSet<String>) -> Result<Board, String> {
     let physical = Finished::read(board, [0,0])?;
     let expected = accepted(board)?;
@@ -427,8 +348,6 @@ fn read_board(session:&Session, name: &str, board: &BoardFile, omit:&BTreeSet<St
     })
 }
 
-/// Compare in each board's own frame before combining counts. Names carry
-/// the same board prefix in the copper, placements and inspection sheet.
 fn include_board(
     delivery: &mut Delivery,
     expected: &mut inspection::Expected,
@@ -465,10 +384,8 @@ fn include_board(
     }
 }
 
-/// The assembly's occurrences, each with the design it places.
 type Members = Vec<(SlotId, String)>;
 
-/// The assembly placement and its occurrences with their designs, when the project has one.
 fn assembly(doc: &Document) -> Option<(SlotId, Members)> {
     let slot = super::assembly::model::assembly(doc).ok().flatten()?;
     let members = super::assembly::model::members(doc, slot)
@@ -478,8 +395,6 @@ fn assembly(doc: &Document) -> Option<(SlotId, Members)> {
     Some((slot, members))
 }
 
-/// One inspection step. Its evidence is judged once the whole delivery is known
-/// ([`inspection::held`]).
 fn step(id: &str, what: &str, method: &str, acceptance: String) -> InspectionStep {
     InspectionStep {
         id: id.to_owned(),
@@ -490,8 +405,6 @@ fn step(id: &str, what: &str, method: &str, acceptance: String) -> InspectionSte
     }
 }
 
-/// The installation record of the project's first firmware folder, when it saw the unit start the
-/// image (14): the firmware step's evidence. A record with no boot line holds nothing.
 pub(crate) fn started(session: &Session) -> Result<ObjectRef, String> {
     let Some(folder) = firmware_folders(session).into_iter().next() else {
         return Err("the project keeps no firmware".to_owned());
@@ -515,8 +428,6 @@ pub(crate) fn started(session: &Session) -> Result<ObjectRef, String> {
     }
 }
 
-/// Where each referenced part sits now, read from the current bytes of every board the delivery
-/// inspected.
 fn faces_now(session: &Session, layouts: &[String]) -> BTreeMap<String, Side> {
     let mut faces = BTreeMap::new();
     for (index, path) in layouts.iter().enumerate() {
@@ -550,9 +461,6 @@ fn candidates(session: &Session, kind: DeliveryKind) -> BTreeSet<String> {
     }).cloned().collect()
 }
 
-/// Build the delivery of `typed` (or of the selection) from the project as it stands, its parts
-/// drawn under the ISO 2768-1 general tolerance `class` (`f`, `m`, `c` or `v`). Nothing is
-/// written.
 pub(crate) fn prepare(
     session: &Session,
     typed: &str,
@@ -1012,8 +920,6 @@ pub(crate) fn prepare(
     })
 }
 
-/// The firmware the project's first firmware folder delivers, with its installation record when
-/// one is kept.
 fn firmware(session: &Session, project: &ProjectId) -> Result<Option<Firmware>, String> {
     let Some(folder) = firmware_folders(session).into_iter().next() else {
         return Ok(None);
@@ -1060,9 +966,6 @@ fn firmware(session: &Session, project: &ProjectId) -> Result<Option<Firmware>, 
     }))
 }
 
-/// The delivery as the project holds it now: each inspected source's digest, each part that has
-/// been turned onto the other face since review marked as a reflected placement, and each
-/// inspection step holding only on an observation that is current and meets its acceptance.
 pub(crate) fn current(session: &Session, prepared: &Prepared) -> Delivery {
     let mut delivery = prepared.delivery.clone();
     for check in &mut delivery.sources {
@@ -1091,9 +994,6 @@ pub(crate) fn current(session: &Session, prepared: &Prepared) -> Delivery {
     delivery
 }
 
-/// Every reason the delivery may not be published now: the delivery's own, each region with no
-/// material, each readback finding and each board that could not be read back. Editing stays
-/// available whatever is listed.
 pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
     let delivery = current(session, prepared);
     let review = session.verified_review();
@@ -1152,7 +1052,6 @@ pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
     reasons
 }
 
-/// The status lines, each `(name, text)`, for the prepared delivery as the project holds it now.
 pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str, String)> {
     let delivery = current(session, prepared);
     let none = |list: Vec<String>| {
@@ -1339,7 +1238,6 @@ pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str
     ]
 }
 
-/// What Prepare handoff says about the delivery it prepared.
 pub(crate) fn summary(session: &Session, prepared: &Prepared) -> String {
     let reasons = blocking(session, prepared).len();
     format!(
@@ -1352,7 +1250,6 @@ pub(crate) fn summary(session: &Session, prepared: &Prepared) -> String {
     )
 }
 
-/// The section names of the Delivery group, in the order [`lines`] states them.
 pub(crate) const SECTIONS: [&str; 12] = [
     "Delivery target",
     "Delivery parts",
@@ -1368,7 +1265,6 @@ pub(crate) const SECTIONS: [&str; 12] = [
     "Delivery blocked",
 ];
 
-/// A typed field with its caption above it.
 fn field(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
     let column = look::column(w, row, 2.);
     caption(w, column, name);
@@ -1382,9 +1278,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
     )
 }
 
-/// The `Delivery` group: one status line per section of the prepared delivery, or of the accepted
-/// delivery once it is published or restored; the accepted delivery's own line; `Record
-/// inspection`, `Publish delivery` and `Restore delivery`.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Delivery");
     shop::controls(w,section,view);

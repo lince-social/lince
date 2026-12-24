@@ -1,25 +1,13 @@
-//! Mermaid diagrams (DE53–DE56): a diagram's source rendered to a picture, off the Content
-//! thread. Pure functions: the caller runs [`render`] in a job (`World::job`) and shows the
-//! picture it gives. Nothing here draws: the renderer makes an SVG, which is rasterised on the
-//! CPU and handed to Content as a PNG, like any other picture.
-//!
-//! Its longest side is at most 1,600 px and at most 1.5 × its natural size; labels are in Lato;
-//! pictures a diagram references are not loaded; the colours are the renderer's (DE55).
-
 use std::sync::{Arc, OnceLock};
 
-/// The largest source rendered (DE56).
 pub const MAX_BYTES: usize = 16_384;
 pub const MAX_LINES: usize = 256;
 pub const TOO_LARGE: &str = "Diagram is too large to render (256 lines / 16 KB).";
-/// What a renderer crash is reported as (DE56).
 pub const CRASHED: &str = "Diagram syntax could not be rendered.";
 pub const RENDERING: &str = "Rendering diagram…";
 
-/// A rendered diagram: its PNG, or why not.
 pub type Rendered = Result<Arc<[u8]>, Arc<str>>;
 
-/// What a failure reads as (DE56): the reason, a blank line, then the diagram's source.
 pub fn failure(source: &str, reason: &str) -> String {
     format!("Diagram could not be rendered: {reason}\n\n{source}")
 }
@@ -38,7 +26,6 @@ fn fonts() -> &'static Arc<resvg::usvg::fontdb::Database> {
     })
 }
 
-/// The diagram as straight-alpha RGBA pixels with their size.
 fn rasterize(source: &str) -> Result<(u32, u32, Vec<u8>), String> {
     if source.len() > MAX_BYTES || source.lines().count() > MAX_LINES {
         return Err(TOO_LARGE.into());
@@ -78,8 +65,6 @@ fn rasterize(source: &str) -> Result<(u32, u32, Vec<u8>), String> {
     Ok((width, height, pixels))
 }
 
-/// Renders `source` to a PNG. A crash of the renderer is a failure of this diagram, not of the
-/// program.
 pub fn render(source: &str) -> Rendered {
     let pixels =
         std::panic::catch_unwind(|| rasterize(source)).unwrap_or_else(|_| Err(CRASHED.into()));

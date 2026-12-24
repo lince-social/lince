@@ -1,6 +1,3 @@
-//! The `ailuros.behavior/1` regression checks of Behavior.lingua and the
-//! canonical `linear-track.json` of Potentiometer.lingua: the numbers a second
-//! builder must be able to predict with the same executable.
 use lince_mixed_signal::behavior::{
     Analysis, ControlSpec, Definition, Dimension, Error, Expansion, Initial, Inputs, Limits,
     OccurrenceKey, Origin, Setting, Supplied, Table, admit, aggregate_check, aggregate_check_with,
@@ -9,7 +6,6 @@ use lince_mixed_signal::behavior::{
 use lince_mixed_signal::dialect::{EVALUATOR, NATIVE_DIALECT, Profile, SPICE_DIALECT};
 use lince_network_solver::{Element, ElementId, Model, Node};
 
-/// The document of Potentiometer.lingua, "What the builder saves", verbatim.
 const LINEAR_TRACK: &str = r#"{
   "schema": "ailuros.behavior/1",
   "id": "linear-track",
@@ -34,8 +30,6 @@ const LINEAR_TRACK: &str = r#"{
   "provenance": {"origin": "synthetic Ailuros test", "validation": "analytic only"}
 }"#;
 
-/// The same family with the nodes and elements of one variant substituted, so a
-/// refusal case differs from the canonical document only where it means to.
 fn document(nodes: &str, elements: &str) -> String {
     format!(
         r#"{{"schema":"ailuros.behavior/1","id":"linear-track","revision":"1",
@@ -59,16 +53,12 @@ fn track() -> Definition {
     parse(LINEAR_TRACK.as_bytes()).expect("the canonical document parses")
 }
 
-/// One revision of the inputs: the track from the sheet's value field and the
-/// position from a timed control event.
 fn knob(definition: &Definition, ohms: f64, position: f64) -> Inputs {
     Inputs::new(definition, 1, Analysis::Dc)
         .with("track", Supplied::number(ohms, Origin::Component))
         .with("position", Supplied::number(position, Origin::Stimulus))
 }
 
-/// VIN, SENSE and RET on nodes 1, 2 and 0, with private nodes from 10 and
-/// element identifiers from 100.
 fn occurrence(name: &str, first_node: Node, first_element: ElementId) -> OccurrenceKey {
     OccurrenceKey {
         occurrence: name.to_string(),
@@ -98,7 +88,6 @@ fn ohms(expansion: &Expansion, model_id: &str) -> f64 {
     }
 }
 
-/// A chain of `count` resistors between fresh nodes, for the aggregate budget.
 fn chain(count: usize) -> Vec<Element> {
     (0..count)
         .map(|i| Element {
@@ -1097,11 +1086,6 @@ fn the_three_source_profiles_stay_distinct() {
     );
 }
 
-/// Behavior, "Preserve unsupported versions for inspection": a document naming an
-/// evaluator this installation does not run, or a later schema version with a field
-/// this reader has never seen, is still refused by `parse`, and its header reads
-/// back exactly as written for the builder to inspect. Only bytes that are not a
-/// JSON object, or more bytes than the cap, have no header.
 #[test]
 fn an_unsupported_version_is_refused_and_still_inspectable() {
     let foreign = LINEAR_TRACK.replace("lince-network-solver/0.1.0", "ngspice/42");
@@ -1201,11 +1185,6 @@ fn units_and_dimensions_are_inferred_through_an_expression() {
     );
 }
 
-/// `diode_curve` (Behavior.lingua): the native diode against `I = Is × (exp(V / Vt) − 1)` with
-/// the synthetic Is = 1 nA and Vt = 25 mV, at −0.10, 0 and +0.10 V across anode and cathode,
-/// signed current within 1 pA, then with the orientation reversed. By hand: e^4 = 54.598150,
-/// so +0.10 V carries 53.598150 nA and −0.10 V carries (e^−4 − 1) nA = −0.981684 nA. Optical
-/// output, reverse breakdown and self-heating are outside this claim and the model says so.
 #[test]
 fn diode_curve() {
     use lince_mixed_signal::behavior::curve;

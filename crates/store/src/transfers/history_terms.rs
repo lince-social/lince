@@ -4,11 +4,6 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::StoreError;
 
-/// Reads the public-history terms, when present.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the terms are malformed.
 pub async fn read(pool: &SqlitePool, transfer: &str) -> Result<Option<Terms>, StoreError> {
     let mut tx = pool.begin().await?;
     read_on(&mut tx, transfer).await

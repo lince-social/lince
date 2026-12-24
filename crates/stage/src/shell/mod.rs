@@ -1,9 +1,3 @@
-//! The Stage-owned world model: placements, workspaces, views (design: `02a` Part 2, `04c` C3).
-//!
-//! Three levels stay apart: content (identity and state, Content thread), presentation (a
-//! placement with a size, here), and view (a camera on a workspace; any number, they own
-//! nothing).
-
 pub(crate) mod area_bodies;
 pub mod arrange;
 pub mod clipboard;
@@ -44,28 +38,21 @@ use crate::scene::types::StyleId;
 use placements::{Authority, Placements, Pose, Row};
 use view::{FlatCamera, View};
 
-/// A relation arrow or force arrow between two placements (C3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EdgeRec {
     pub a: Row,
     pub b: Row,
     pub style: StyleId,
-    /// Premultiplied literal.
     pub colour: u32,
-    /// `prim_flags::ARROW_A | ARROW_B`.
     pub flags: u32,
 }
 
-/// One Stage-encoded stream: an arena range of `ROOT_DIRECT` prims, re-encoded only when its
-/// inputs change (C3 table: proxies, edges, marks).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stream {
     pub range: ArenaRange,
-    /// The inputs changed since the range was encoded.
     pub dirty: bool,
 }
 
-/// Simulation state of a workspace's dynamics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum DynState {
     #[default]
@@ -74,22 +61,12 @@ pub enum DynState {
     Awake,
 }
 
-/// The canvas background of a workspace: a procedural grid, colours as literals.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Background {
-    /// Grid spacing in world units, doubled while a cell would be under 16 logical px on the
-    /// screen (the old canvas's steps, `stage/compose.rs`).
     pub spacing: f64,
-    /// Line thickness in logical px, the same at every zoom (the old `GridThickness`); never drawn
-    /// thinner than one device px.
     pub thickness: f32,
-    /// Opaque background colour, RGBA in [0, 1].
     pub bg: [f32; 4],
-    /// Line colour, premultiplied RGBA.
     pub line: [f32; 4],
-    /// How much of the grid shows, 0 (none) to 1 (the old `CanvasPattern` token ÷ 100): how much
-    /// of each cell's edge is drawn around every crossing — 1 the full lines, less the crosses of
-    /// the old Comfy Pink (0.25) and Moss (0.4), 0 no grid (`stage/compose.rs`, `grid.wgsl`).
     pub strength: f32,
 }
 
@@ -105,62 +82,34 @@ impl Default for Background {
     }
 }
 
-/// What the Stage marks on a workspace (`05al` §2, §4; DS-49): a 1 px outline in the accent colour
-/// ([`crate::shell::select::OUTLINE_COLOUR`]) around each selected row of the workspace, drawn
-/// through the row's placement record so it follows the row with nothing re-encoded, and around
-/// the live rectangle while one is drawn. The shell keeps it and sets `marks.dirty` when the
-/// selection changes, a selected row is resized, or the rectangle moves; the damage of a change is
-/// the shell's too (a row's box, the rectangle's border).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct MarksSrc {
-    /// The selected rows of this workspace, in the order selected.
     pub outlines: Vec<Row>,
-    /// The live rectangle, world units of this workspace (x0, y0, x1, y1).
     pub rect: Option<[f64; 4]>,
 }
 
-/// A workspace: a stacking order over some rows of the placement table, plus its streams.
 #[derive(Debug, Default)]
 pub struct Workspace {
     pub view3d: lince_scene::View3d,
-    /// Bottom → top. `z_rank` is its inverse (invariant W2).
     pub z_list: Vec<Row>,
-    /// Bitmap over rows: member of this workspace.
     pub members: Vec<u64>,
-    /// Every edge drawn in the workspace: the concatenation of `edge_sets`.
     pub edges: Vec<EdgeRec>,
-    /// Edge sets by owner: `None` for the Stage's own, `Some(item)` for a relation view's.
     pub edge_sets: Vec<(Option<u32>, Vec<EdgeRec>)>,
-    /// Incidence of the edge list: (row, row at the other end), sorted by the first row. An
-    /// `Edge` prim needs no CPU work when an end moves, but the arrow's old and new extent
-    /// must still be damaged; this index finds the arrows of a row. Rebuilt with the edge set.
     pub incident: Vec<(Row, Row)>,
-    /// Offsets in `incident` starting at its lowest row, plus a sentinel.
-    /// Sparse workspaces keep only the sorted pairs.
     incident_offsets: Vec<usize>,
     pub proxies: Stream,
     pub edge_stream: Stream,
     pub marks: Stream,
-    /// What the marks stream shows (`05al` §2, DS-49): render's `encode_streams` writes `marks`
-    /// from it when `marks.dirty` is set, and its cull reads it.
     pub(crate) marks_src: MarksSrc,
-    /// What items asked the Stage to draw around this workspace's items (render's DR-101: arrow
-    /// labels, Inspection's marks), with its two streams. Render's, as the streams above.
     pub overlay: crate::scene::overlay::Overlay,
     pub dynamics: DynState,
     pub background: Background,
-    /// Views currently looking at it.
     pub shown_by: Vec<u32>,
-    /// The flat camera a view takes when it comes to this workspace while no canvas shows it: the
-    /// one it was last seen with, or the saved one the Program gave (`05m` §1; DS-54).
     pub(crate) camera: Option<FlatCamera>,
-    /// While the workspace shows in 3D: its World and the 3D camera a view takes when it comes to
-    /// it — the one it was last seen with, or the saved one the Program gave (DS-63).
     pub(crate) spatial: Option<workspaces::SpatialEntry>,
 }
 
 impl Workspace {
-    /// The edge list and its incidence, from the sets.
     fn rebuild_edges(&mut self) {
         self.edges.clear();
         for (_, set) in &self.edge_sets {
@@ -192,8 +141,6 @@ impl Workspace {
         self.edge_stream.dirty = true;
     }
 
-    /// Moving a row asks twice, for old and new damage. Dense graphs have
-    /// a direct slice. Sparse graphs use the sorted incidence list.
     #[inline]
     pub fn incident_of(&self, row: Row) -> &[(Row, Row)] {
         if !self.incident_offsets.is_empty() {
@@ -209,57 +156,31 @@ impl Workspace {
     }
 }
 
-/// Placements, workspaces and views.
 #[derive(Debug, Default)]
 pub struct Shell {
     pub placements: Placements,
     pub workspaces: Vec<Workspace>,
     pub views: Vec<View>,
-    /// The groups of placements (`05al` §7, DS-50).
     pub(crate) groups: select::Groups,
-    /// The user's order of workspaces, what each output's canvas was last reported to show, and
-    /// the three-finger slide (DS-54, DS-55).
     pub(crate) switching: workspaces::Switching,
-    /// Rows of elements removed or despawned, with their item, given back at the next input tick
-    /// (DS-60).
     pub(crate) recycle: Vec<(Row, u32)>,
-    /// Rows of Dynamics bodies whose cards went, with their item, given back once Dynamics says no
-    /// snapshot names them any more (`DynEvent::Removed`, DS-67).
     pub(crate) awaiting_removal: Vec<(Row, u32)>,
-    /// Live previews of workspaces in elements' rectangles, and the views kept for them (DS-76).
     pub(crate) previews: previews::Previews,
-    /// Workspace holes: Areas that show the workspace behind theirs, and the views kept for them
-    /// (render's DR-110).
     pub(crate) holes: holes::Holes,
-    /// Moves to another workspace the user asked for, waiting for the Program (DS-78).
     pub(crate) moves: Vec<moves::WorkspaceMove>,
-    /// Undos and redos the user asked for, waiting for the Program (DS-84).
     pub(crate) undo: Vec<undo::UndoRequest>,
-    /// Each workspace's arrangement: Free or tiled (DS-85).
     pub(crate) tiling: tiling::Tiling,
-    /// Who holds the clipboard and the primary selection, and what waits on them (DS-90).
     pub(crate) clipboard: clipboard::Clipboard,
-    /// The scratch items: parked, or called (DS-88).
     pub(crate) scratch: scratch::Scratch,
-    /// The order in which rows last had the keyboard, and the switcher's session (DS-89).
     pub(crate) recent: switcher::Recent,
-    /// The sizes asked of programs, and the layouts that wait for them (DS-91).
     pub(crate) sizing: sizing::Sizing,
-    /// The nodes the Stage turns at a constant rate (DS-94).
     pub(crate) spins: spin::Spins,
-    /// The focus policy and what it waits for (DS-113).
     pub(crate) focus: focus::FocusRules,
-    /// The placements sliding to their places (DS-122).
     pub(crate) slides: slides::RowSlides,
-    /// The containers of authored placements: rules, membership, the members' places (DS-123).
     pub(crate) layouts: containers::Layouts,
-    /// The elements drawn Areas made bodies of their workspace's world (DS-130).
     pub(crate) area_bodies: area_bodies::AreaBodies,
-    /// The nodes the Stage eases to their places (DS-131).
     pub(crate) eases: ease::Eases,
-    /// The element whose placement Content follows, and what it was told of it.
     pub(crate) subject: placing::Subject,
-    /// The drawn Areas bound to the camera, and their offsets.
     pub(crate) camera_bound: placing::CameraBound,
 }
 
@@ -279,7 +200,6 @@ impl Shell {
         id
     }
 
-    /// Adds a placement on top of its workspace's stacking order.
     pub fn add_placement(
         &mut self,
         workspace: u8,
@@ -305,8 +225,6 @@ impl Shell {
         Some(row)
     }
 
-    /// Moves a row to index `at` of its workspace's stacking order (0: the bottom), renumbering
-    /// the span between; O(n) with a 4-byte element, on shell requests only.
     pub fn place_in_stack(&mut self, row: Row, at: usize) {
         let wsi = self.placements.workspace[row as usize];
         let Some(ws) = self.workspaces.get_mut(wsi as usize) else {
@@ -326,8 +244,6 @@ impl Shell {
         self.mark_placements_changed(wsi);
     }
 
-    /// Insert a just-appended batch above the owner and its contiguous children.
-    /// Keep the order within both spans and update their inverse ranks once.
     pub(crate) fn stack_appended_children(
         &mut self,
         owner: Row,
@@ -356,9 +272,6 @@ impl Shell {
         self.mark_placements_changed(wsi);
     }
 
-    /// Raises a row to the top of its workspace: remove and insert in `z_list`, renumber the
-    /// affected span, mirror in the proxy stream (02a §2.2 "Stacking"). O(n) with a 4-byte
-    /// element; happens on selection, never per frame.
     pub fn raise(&mut self, row: Row) {
         let wsi = self.placements.workspace[row as usize];
         let Some(ws) = self.workspaces.get_mut(wsi as usize) else {
@@ -377,9 +290,6 @@ impl Shell {
         self.mark_placements_changed(wsi);
     }
 
-    /// Moves a row to the top of another workspace's stacking order (an element pinned to the
-    /// screen or let go of it, a declared element placed anew). Returns whether it moved. O(n)
-    /// in the two stacking orders, on requests and gestures only.
     pub fn move_to_workspace(&mut self, row: Row, to: u8) -> bool {
         let Some(&from) = self.placements.workspace.get(row as usize) else {
             return false;
@@ -417,8 +327,6 @@ impl Shell {
         true
     }
 
-    /// Takes row `row` out of its workspace's stacking order, membership and marks, and gives it
-    /// back to the table (DS-60). O(n) in the stacking order, once per recycled row.
     pub(crate) fn free_row(&mut self, row: Row) {
         let Some(&wsi) = self.placements.workspace.get(row as usize) else {
             return;
@@ -453,7 +361,6 @@ impl Shell {
         self.placements.give_back(row);
     }
 
-    /// Replaces the whole edge list of a workspace with one Stage-owned set.
     pub fn set_edges(&mut self, workspace: u8, edges: Vec<EdgeRec>) {
         if let Some(ws) = self.workspaces.get_mut(workspace as usize) {
             ws.edge_sets.clear();
@@ -461,8 +368,6 @@ impl Shell {
         self.set_edge_set(workspace, None, edges);
     }
 
-    /// Replaces the edge set of one owner (`ShellRequest::SetEdges`); the workspace draws the
-    /// union of its sets. An empty set removes the owner's entry.
     pub fn set_edge_set(&mut self, workspace: u8, owner: Option<u32>, edges: Vec<EdgeRec>) {
         let Some(ws) = self.workspaces.get_mut(workspace as usize) else {
             return;
@@ -478,8 +383,6 @@ impl Shell {
         ws.rebuild_edges();
     }
 
-    /// Row `row` was removed (DS-36): the arrows that end at it leave every edge set of its
-    /// workspace. Returns whether any did.
     pub fn forget_edges_of(&mut self, row: Row) -> bool {
         let Some(&w) = self.placements.workspace.get(row as usize) else {
             return false;
@@ -498,8 +401,6 @@ impl Shell {
         true
     }
 
-    /// A placement of `workspace` moved, resized or was reordered: its views must re-check
-    /// visibility at their next frame.
     #[inline]
     pub fn mark_placements_changed(&mut self, workspace: u8) {
         if let Some(ws) = self.workspaces.get(workspace as usize) {

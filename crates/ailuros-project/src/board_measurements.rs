@@ -1,7 +1,3 @@
-//! Board measurements for the assembly (05). The future PCB member path is the design key
-//! even before layout. Coordinates are millimetres in the board-top frame, x right, y up.
-//! A physical height belongs to one footprint UUID and the part fitted there.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_package::{PackagePath, manifest::Role};
@@ -28,8 +24,6 @@ pub struct Height {
     pub footprint: String,
     pub value: Option<String>,
     pub mm: f64,
-    /// Optional measured footprint-local [minimum, maximum], viewed from the board top
-    /// with the footprint rotation removed. A side change invalidates these bounds.
     pub bounds_mm: Option<[[f64; 2]; 2]>,
     pub mirrored: bool,
     pub source: String,

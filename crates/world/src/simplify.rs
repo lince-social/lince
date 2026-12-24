@@ -1,19 +1,6 @@
-//! Detail chains for meshes (`02e` §11.2 "optimise meshes"; C9.2 "mesh LOD by projected error").
-//!
-//! Quadric error metrics with half-edge collapses: a vertex is only ever moved onto one of its
-//! neighbours, so every level indexes the same vertices and the whole chain costs one vertex range
-//! plus an index list per level. Collapses that would flip a triangle are refused; boundary edges
-//! carry a perpendicular plane so open borders keep their outline; vertices shared by an attribute
-//! seam (the same position with another normal or uv) stay put. Collapses stop when a vertex's
-//! root-mean-square distance to the planes it accumulated would pass the allowed error. Each
-//! level's error is then measured: the largest distance from its triangles' centres to the full
-//! mesh (a one-sided Hausdorff distance, sampled), so the detail rule compares a true distance.
-
 use crate::math::Vec3;
 use std::collections::{BinaryHeap, HashMap};
 
-/// A symmetric 4 × 4 quadric `[a², ab, ac, ad, b², bc, bd, c², cd, d²]` and the sum of its planes'
-/// weights.
 #[derive(Clone, Copy, Debug, Default)]
 struct Quadric([f64; 10], f64);
 
@@ -44,7 +31,6 @@ impl Quadric {
         self.1 += o.1;
     }
 
-    /// Root-mean-square distance of `p` to the planes.
     fn rms(&self, p: Vec3) -> f64 {
         (self.eval(p).max(0.0) / self.1.max(1e-30)).sqrt()
     }
@@ -65,7 +51,6 @@ impl Quadric {
     }
 }
 
-/// One level of a chain: its indices and error.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Level {
     pub indices: Vec<u32>,
@@ -80,15 +65,10 @@ struct Candidate {
     version: u32,
 }
 
-/// Simplifies `indices` over `positions` towards each of `targets` (triangle counts, decreasing),
-/// returning one level per target reached. Stops early if `max_error` would be exceeded.
 pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: f32) -> Vec<Level> {
     protected_chain(positions, indices, targets, max_error, &[], false, None)
 }
 
-/// [`chain`] with vertices that must stay where they are: `pinned[i]` true keeps vertex `i` (a
-/// field brick's border, shared with its neighbours; the rim of a protected opening). A vertex
-/// past the end of `pinned` is free. Collapses onto a pinned vertex are still allowed.
 pub fn chain_locked(
     positions: &[Vec3],
     indices: &[u32],
@@ -102,8 +82,6 @@ pub fn chain_locked(
     protected_chain(positions, indices, targets, max_error, &pins, false, None)
 }
 
-/// Adds exact vertex locks (for mounts and landmarks), optionally freezes every open border,
-/// and tracks the original triangle IDs of surviving faces in every snapshot.
 pub fn protected_chain(
     positions: &[Vec3],
     indices: &[u32],
@@ -362,8 +340,6 @@ pub fn protected_chain(
     levels
 }
 
-/// The usual chain: full detail, then halves down to `min_triangles`, at most `max_levels` levels
-/// in all (the first is the input). Errors are in the units of `positions`.
 pub fn lod_chain(
     positions: &[Vec3],
     indices: &[u32],
@@ -427,8 +403,6 @@ pub fn lod_chain(
 pub(crate) mod tests {
     use super::*;
 
-    /// A closed sphere: `rings − 1` rings of `segments` vertices and one vertex at each pole, all
-    /// shared; front faces outward by the winding rule.
     pub(crate) fn sphere(rings: u32, segments: u32, r: f32) -> (Vec<Vec3>, Vec<u32>) {
         let mut p = vec![Vec3::new(0.0, 0.0, r)];
         for i in 1..rings {

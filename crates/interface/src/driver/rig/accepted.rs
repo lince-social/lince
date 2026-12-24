@@ -1,13 +1,3 @@
-//! Accepted rig and bind revisions kept together on the one store (stage 038, architecture M1;
-//! `lince_journal::model`).
-//!
-//! Accepting writes both payloads (their text forms, named by revision) beside the store, then
-//! one edit: the rig revision as a definition (unless the store holds it), the bind revision as
-//! a definition that requires that exact rig definition, and the character's one placement moved
-//! to the new bind. The store refuses to remove a rig revision a bind requires, so the pair stays
-//! together; earlier pairs stay as history. Reloading reads the placed bind, the rig it requires
-//! and both payloads, and checks each payload against the revision its definition names.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
@@ -24,18 +14,14 @@ const PAYLOADS: &str = "payloads";
 const RIG: &str = "rig ";
 const BIND: &str = "bind ";
 
-/// An accepted pair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pair {
     pub rig: Revision,
     pub bind: Revision,
-    /// The store entry that accepted it; `None`: it was the accepted pair already.
     pub seq: Option<u64>,
-    /// Bind revisions the store keeps.
     pub kept: usize,
 }
 
-/// A pair read back.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Loaded {
     pub rig: Rig,
@@ -51,7 +37,6 @@ fn bind_name(bind: Revision, rig: Revision) -> String {
     format!("{BIND}{bind} of rig {rig}")
 }
 
-/// The revisions a bind definition's name gives.
 fn parse_bind_name(name: &str) -> Option<(Revision, Revision)> {
     let rest = name.strip_prefix(BIND)?;
     let (bind, rig) = rest.split_once(" of rig ")?;
@@ -62,7 +47,6 @@ fn payload(dir: &Path, kind: &str, revision: Revision) -> PathBuf {
     dir.join(PAYLOADS).join(format!("{kind}-{revision}.txt"))
 }
 
-/// Writes `text` to `path` durably (a temporary file, synced, then renamed).
 fn write_payload(path: &Path, text: &str) -> Result<(), String> {
     let dir = path.parent().ok_or("a payload needs a folder")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -78,7 +62,6 @@ fn has_store(dir: &Path) -> bool {
     dir.join(STORE).join("chunks").is_dir()
 }
 
-/// The placed bind: its slot, its placement and its definition key.
 fn placed(doc: &Document) -> Option<(SlotId, &Placement, RevisionId)> {
     doc.placements.iter().find_map(|(slot, p)| {
         let d = doc.definitions.get(&p.definition)?;
@@ -105,8 +88,6 @@ fn definition(part: ObjectId, name: &str, requires: Vec<RevisionId>) -> Definiti
     }
 }
 
-/// Accepts `rig` and `bind` together into the store in `dir` (made on first use). Refuses a
-/// bind that is not valid for this exact rig revision.
 pub fn accept(dir: &Path, rig: &Rig, bind: &Bind) -> Result<Pair, String> {
     let rig_text = text::rig(rig);
     let bind_text = text::bind(bind);
@@ -210,7 +191,6 @@ pub fn accept(dir: &Path, rig: &Rig, bind: &Bind) -> Result<Pair, String> {
     })
 }
 
-/// Reads back the accepted pair from the store in `dir`.
 pub fn reload(dir: &Path) -> Result<Loaded, String> {
     if !has_store(dir) {
         return Err("Nothing accepted yet.".into());

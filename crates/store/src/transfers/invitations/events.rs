@@ -5,7 +5,6 @@ use sqlx::{Row, Sqlite, SqlitePool, Transaction, sqlite::SqliteRow};
 use super::{TransferInvitationStatus, invitation, lifecycle::InvitationCommitOutcome};
 use crate::{StoreError, transfers::revision_fact};
 
-/// The immutable event recorded for one invitation attempt.
 #[derive(Debug, Clone)]
 pub struct TransferInvitationEventRow {
     pub uid: String,
@@ -37,11 +36,6 @@ fn map_invitation_event(row: SqliteRow) -> TransferInvitationEventRow {
     }
 }
 
-/// Reads an invitation's history by attempt, time, and UID.
-///
-/// # Errors
-///
-/// Returns a storage error if the history cannot be read.
 pub async fn invitation_events(
     pool: &SqlitePool,
     invitation_uid: &str,
@@ -58,11 +52,6 @@ pub async fn invitation_events(
     .collect())
 }
 
-/// Finds an event by request key, ignoring surrounding whitespace.
-///
-/// # Errors
-///
-/// Returns a storage error if the event cannot be read.
 pub async fn invitation_event_for_request(
     pool: &SqlitePool,
     request_id: &str,

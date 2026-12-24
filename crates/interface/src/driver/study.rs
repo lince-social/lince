@@ -1,27 +1,3 @@
-//! The Protein study: the Laboratory's showcase of an experiment on a standalone specimen (stage
-//! 135, contract 17's D17.4 and D17.6, [`lince_laboratory`]). A protein opened as a root of its
-//! own from a bounded PDBx/mmCIF file, and a bounded protocol run on it in a worker: a structure
-//! measurement against a known reference, and elastic-network normal modes of the alpha
-//! carbons compared with the file's B-factors, at a control cutoff and a changed one. Placed from
-//! the Laboratory's shelf ("Protein study") or the store. It is not the Protein Castle, which
-//! finds Records.
-//!
-//! - **Its data**: the specimen (the bundled one, or a file named in "Specimen file"); the
-//!   conditions; the retained result: the worker's answer, its BLAKE3 hash and the worker's
-//!   identity. The placement saves the file name, the conditions and the retained result; a
-//!   reopened study shows the retained result again after checking its hash.
-//! - **Its rows**: the heading and "Remove"; "Specimen file" and "Open specimen"; "Cutoff",
-//!   "Modes" and "Replicas" (the conditions; the control's cutoff is fixed at 15 Å); "Run study",
-//!   "Cancel", "Reopen retained result" and "Export results"; the B-factor profile as one
-//!   picture; the status lines: the run, the specimen, the measurement, the control, the
-//!   condition, the comparison, the modes, the replicas, the worker and the retained result.
-//!   "Share observation" and "Revoke observation" (stage 138's read grant), and a participant on
-//!   the same host that holds only that grant: "Connect observer", "Disconnect observer", its
-//!   denied requests to start or cancel, and what it reads ("Study observer").
-//! - **Its handlers**: a run starts a bounded worker from this program on a thread of its own
-//!   (`lince_laboratory::bounded`), one at a time per study; "Cancel" ends it, and the retained
-//!   result stays as it was. Opening and exporting run as jobs off the Content thread.
-
 mod deposit;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -47,9 +23,7 @@ use lince_workspace::model::StoreGroup;
 
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "laboratory.study";
-/// The workspace setting of its seeding (it has no default elements).
 pub const SEEDED: &str = "laboratory.study.seeded";
 pub const TITLE: &str = "Protein study";
 pub const STATUS: &str = "Protein study status";
@@ -64,12 +38,10 @@ pub const WORKER: &str = "Protein study worker";
 pub const RETAINED: &str = "Protein study retained";
 pub const OBSERVER: &str = "Study observer";
 pub const OBSERVER_REQUESTS: &str = "Study observer requests";
-/// The picture's group.
 pub const PROFILE: &str = "B-factor profile";
 pub const SOURCE_FIELD: &str = "Specimen file";
 const REMOVE: &str = "Remove this Castle from the workspace";
 
-/// The settings the placement saves.
 const SOURCE_KEY: &str = "study.source";
 const CUTOFF_KEY: &str = "study.cutoff";
 const MODES_KEY: &str = "study.modes";
@@ -80,14 +52,11 @@ const ANSWER_KEY: &str = "study.answer";
 const HASH_KEY: &str = "study.answer-hash";
 const WORKER_KEY: &str = "study.worker";
 
-/// The most bytes a specimen file may hold (stage 049's reader caps a source at 256 MiB).
 const MAX_SOURCE: u64 = 256 * 1024 * 1024;
-/// The condition's cutoff a new study has: 10 Å.
 const CUTOFF: usize = 1;
 const MODE_COUNT: usize = 1;
 const NOTHING: &str = "Nothing yet.";
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
@@ -96,7 +65,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Protein study on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -123,7 +91,6 @@ pub fn starting_settings(_kind: &str) -> Vec<(Text, Value)> {
     Vec::new()
 }
 
-/// The Laboratory shelf's "Protein study": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices
@@ -131,14 +98,12 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// A specimen opened: its bytes (the worker's input) and what was read.
 struct Opened {
     name: String,
     bytes: Arc<[u8]>,
     specimen: Specimen,
 }
 
-/// The retained result: the worker's answer, its hash and the worker that computed it.
 #[derive(Clone)]
 struct Retained {
     answer: Arc<[u8]>,
@@ -146,31 +111,25 @@ struct Retained {
     worker: String,
 }
 
-/// One study's state, kept for its item.
 struct Study {
     placement: Pid,
     feed: super::study_observer::Feed,
     sharing: RefCell<Option<super::study_observer::Sharing>>,
-    /// The participant on the same host polling the shared endpoint, while connected.
     observer: RefCell<Option<super::study_observer::Participant>>,
     observed: Signal<Arc<str>>,
-    /// The answer to the participant's last request to start or cancel.
     requests: Signal<Arc<str>>,
     item: ItemId,
     inert: bool,
     gone: Cell<bool>,
-    /// The specimen file's path as typed; empty for the bundled specimen.
     source: RefCell<String>,
     field: Cell<Option<NodeIdx>>,
     opened: RefCell<Option<Arc<Opened>>>,
-    /// The run in flight (its serial), or 0.
     running: Cell<u64>,
     serial: Cell<u64>,
     cancel: RefCell<Option<Arc<Cancel>>>,
     retained: RefCell<Option<Retained>>,
     reference: RefCell<Option<deposit::Reference>>,
     evidence: Signal<Arc<str>>,
-    /// The results shown (the last run's, or the retained ones reopened).
     shown: RefCell<Option<Arc<Results>>>,
     key: Cell<Option<ImageKey>>,
     latest: RefCell<Option<Arc<[u8]>>>,
@@ -203,7 +162,6 @@ fn remember_counts(w: &mut World, study: &Study) {
     ));
 }
 
-/// The studies declared.
 #[derive(Default)]
 struct Studies(RefCell<Vec<Rc<Study>>>);
 
@@ -225,7 +183,6 @@ fn text_setting(settings: &[(Text, Value)], key: &str) -> Option<String> {
     }
 }
 
-/// The retained result in saved settings, when its bytes have the saved hash.
 fn retained_setting(settings: &[(Text, Value)]) -> Option<Retained> {
     let Some(Value::Bytes(answer)) = setting(settings, ANSWER_KEY) else {
         return None;
@@ -243,7 +200,6 @@ fn short(hash: &str) -> &str {
     &hash[..hash.len().min(16)]
 }
 
-/// The conditions the study's choices make.
 fn conditions(w: &mut World, study: &Study) -> Conditions {
     let cutoff = w
         .peek(study.cutoff)
@@ -266,7 +222,6 @@ fn conditions(w: &mut World, study: &Study) -> Conditions {
     }
 }
 
-/// Declares item `item` as a Protein study; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -356,7 +311,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: their studies go, and a run in flight is cancelled.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(s) = w.ext::<Studies>() {
         s.0.borrow_mut().retain(|study| {
@@ -380,7 +334,6 @@ fn find(w: &World, item: ItemId) -> Option<Rc<Study>> {
     found
 }
 
-/// The settings the placement saves, as of now.
 fn saved(w: &mut World, study: &Study) -> Vec<(Text, Value)> {
     let mut out = vec![
         (
@@ -423,7 +376,6 @@ fn saved(w: &mut World, study: &Study) -> Vec<(Text, Value)> {
     out
 }
 
-/// Reads the specimen named in the field (the bundled one when empty) as a job.
 fn open(w: &mut World, study: &Rc<Study>) {
     if study.inert {
         return;
@@ -498,8 +450,6 @@ fn open(w: &mut World, study: &Rc<Study>) {
     );
 }
 
-/// "Run study": the protocol in a bounded worker started from this program, on a thread of its
-/// own that outlives the worker.
 fn run(w: &mut World, study: &Rc<Study>) {
     if study.inert {
         return;
@@ -587,7 +537,6 @@ fn run(w: &mut World, study: &Rc<Study>) {
     }
 }
 
-/// The plot's pixels and, encoded as PNG, its first picture.
 fn drawn(results: &Results) -> (Arc<[u8]>, Option<Arc<[u8]>>) {
     let pixels: Arc<[u8]> = report::plot(results).into();
     (pixels.clone(), png(&pixels))
@@ -602,7 +551,6 @@ fn png(pixels: &[u8]) -> Option<Arc<[u8]>> {
     Some(out.into_inner().into())
 }
 
-/// Run `serial` of the study of `item` ended, on the Content thread.
 fn finished(
     w: &mut World,
     item: ItemId,
@@ -688,7 +636,6 @@ fn finished(
     }
 }
 
-/// "Worker: laboratory.normal-modes 0.8.0 · confined · 98 MiB, 1 core, 60 s · 412.0 ms".
 fn worker_line(bounded: &Bounded) -> String {
     let peak = bounded
         .report
@@ -703,7 +650,6 @@ fn worker_line(bounded: &Bounded) -> String {
     )
 }
 
-/// Shows `results`: the lines and the plot (`picture` when it was drawn already).
 fn show(
     w: &mut World,
     study: &Study,
@@ -760,7 +706,6 @@ fn show(
     *study.shown.borrow_mut() = Some(results);
 }
 
-/// "Cancel": the run in flight ends; the retained result stays.
 fn cancel(w: &mut World, study: &Study) {
     match study.cancel.borrow().as_ref() {
         Some(cancel) => {
@@ -771,8 +716,6 @@ fn cancel(w: &mut World, study: &Study) {
     }
 }
 
-/// "Reopen retained result": the retained answer read again, its hash checked, with its source
-/// and worker.
 fn reopen(w: &mut World, study: &Rc<Study>) {
     let Some(retained) = study.retained.borrow().clone() else {
         w.set(study.retained_line, Arc::from("Nothing retained yet."));
@@ -820,8 +763,6 @@ fn reopen(w: &mut World, study: &Rc<Study>) {
     );
 }
 
-/// "Export results": the results shown, as JSON (with the worker and the retained hash) and as
-/// a CSV table, in the temporary directory, written off the Content thread.
 fn export(w: &mut World, study: &Rc<Study>) {
     let Some(results) = study.shown.borrow().clone() else {
         w.set(
@@ -868,7 +809,6 @@ fn export(w: &mut World, study: &Rc<Study>) {
     );
 }
 
-/// The builder of a Protein study.
 fn builder(study: Rc<Study>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(

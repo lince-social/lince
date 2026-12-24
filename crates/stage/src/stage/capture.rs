@@ -1,25 +1,3 @@
-//! Capture of outputs and windows (design: `04c` C7 point 5, C4 step 10, `05c` §12, `01b` R5;
-//! the Compositor's DECISIONS.md C-01–C-03; this crate's DR-7–DR-10).
-//!
-//! ```text
-//! capture(frame, session, target, dst, damage, cursor, immediate)
-//!     │  checked: the source exists and is allowed, the buffer fits it (size, 8-bit RGB format)
-//!     ▼
-//! queued        immediate: its carrier output composes at its next vblank, damage or not;
-//!     │         otherwise an output's next frame with damage, or a window's next change
-//!     ▼
-//! the carrier's frame records a scene pass of its own after the output pass, with the view's
-//!     │         CAPTURE flag (every root without CAPTURE_OK culled), into the client's dmabuf, or
-//!     │         into the Stage's image for a shared-memory client (copied into a mapped buffer)
-//!     ▼
-//! frame completes   dmabuf: CaptureEvent::Done; shared memory: a worker writes the damaged
-//!                   rectangles into the client's pool, then Done
-//! ```
-//!
-//! A window is captured alone, unrotated, unfaded, at the scale its buffer asks for: its surfaces
-//! are drawn through a root of the Stage's own, above the placement rows, at the origin, so its
-//! placement's pose and whether any output shows it do not matter.
-
 use super::compose::ViewFrame;
 use super::{OutputState, Stage};
 use crate::geom::{IRect, split_cell};
@@ -44,14 +22,10 @@ use crate::time::Ns;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-/// The root window captures draw through: the first slot above the placement rows (C2.4).
 const CAPTURE_ROOT: u32 = crate::shell::placements::ROW_CAPACITY;
-/// Damage rectangles a session keeps; more collapse to their bounding box.
 const MAX_SESSION_RECTS: usize = 16;
-/// Rectangles one shared-memory write takes; more collapse to their bounding box.
 const MAX_WRITES: usize = 8;
 
-/// What a capture is copied into.
 #[derive(Clone)]
 enum Dst {
     Dmabuf(Arc<CaptureImage>),
@@ -71,7 +45,6 @@ impl Dst {
     }
 }
 
-/// A window capture's pass, prepared before the frame that carries it is recorded.
 #[derive(Clone, Copy, Debug)]
 struct WindowPass {
     view: ViewGpu,
@@ -79,25 +52,18 @@ struct WindowPass {
     chunk: ArenaRange,
 }
 
-/// A capture frame not yet recorded.
 struct Request {
     frame: u64,
     session: u64,
     target: CaptureTarget,
     dst: Dst,
-    /// What the client says its buffer needs rewritten at least (buffer px).
     client_damage: Vec<[i32; 4]>,
-    /// Record at the carrier's next frame, damage or not.
     ready: bool,
-    /// The output whose frames carry it.
     carrier: usize,
     window: Option<WindowPass>,
-    /// An operator-approved one-shot sketch. Never draw shared streams,
-    /// background, unrelated placements or program windows into this image.
     sketch: Option<std::collections::BTreeSet<u32>>,
 }
 
-/// A capture recorded in a frame, waiting for the frame to complete.
 struct Recorded {
     serial: u64,
     frame: u64,
@@ -105,31 +71,23 @@ struct Recorded {
     dst: Dst,
     image: Option<Arc<CaptureImage>>,
     damage: Vec<[i32; 4]>,
-    /// Shared memory: the rectangles to write.
     writes: Vec<[i32; 4]>,
     time_ns: Ns,
     cancelled: bool,
     chunk: ArenaRange,
-    /// The request, to queue again if the frame is abandoned.
     request: Option<Request>,
 }
 
-/// Per capture session.
 #[derive(Default)]
 struct Session {
-    /// A frame of this session was filled before (a session's first frame reports full damage).
     started: bool,
-    /// Output damage (device px) since the session's last frame.
     damage: Vec<IRect>,
     full: bool,
-    /// The output it captures, for its damage.
     output: Option<usize>,
-    /// Shared memory: the Stage's image, and whether a frame of it is in flight or being written.
     offscreen: Option<(Arc<CaptureImage>, u32)>,
     busy: bool,
 }
 
-/// One job for the capture worker: write a finished picture into a client's pool.
 struct WriteJob {
     frame: u64,
     session: u64,
@@ -205,21 +163,16 @@ fn worker_main(wake: Arc<Wake>, mut rx: Receiver<WriteJob>, mut tx: Sender<Write
     }
 }
 
-/// Capture state of the Stage.
 #[derive(Default)]
 pub(crate) struct Captures {
-    /// Capture clients' dmabufs by buffer id.
     buffers: HashMap<u64, Arc<CaptureImage>>,
     sessions: HashMap<u64, Session>,
     queued: Vec<Request>,
-    /// Recorded by the frame being recorded: committed once it is submitted.
     recording: Vec<Recorded>,
     in_flight: Vec<Recorded>,
-    /// Images a frame in flight may still write: (last frame, image).
     retire: VecDeque<(u64, Arc<CaptureImage>)>,
     pub(crate) events: Vec<CaptureEvent>,
     worker: Option<Worker>,
-    /// The capture root's record has been written.
     root_written: bool,
 }
 
@@ -233,20 +186,16 @@ impl std::fmt::Debug for Captures {
 }
 
 impl Captures {
-    /// The worker finished writes the Stage has not taken yet (see `Images::has_mail`).
     pub(crate) fn has_mail(&self) -> bool {
         self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
     }
 
-    /// Whether output `o` must compose for a capture, damage or not.
     pub(crate) fn wants_frame(&self, o: usize) -> bool {
         self.queued
             .iter()
             .any(|r| r.ready && r.carrier == o && !self.shm_busy(r))
     }
 
-    /// Whether a capture of output `o` itself runs: it reads the composed image, so nothing of
-    /// that output goes on an overlay plane meanwhile (P-11).
     pub(crate) fn captures_output(&self, o: usize) -> bool {
         self.sessions.values().any(|s| s.output == Some(o))
     }
@@ -255,9 +204,6 @@ impl Captures {
         matches!(r.dst, Dst::Shm { .. }) && self.sessions.get(&r.session).is_some_and(|s| s.busy)
     }
 
-    /// This frame of output `o` changed `current` (device px): every session on `o` remembers it.
-    /// Whether a frame of output `o` has nothing to do here: no capture request it carries and no
-    /// session that keeps its damage (render's DR-58: the fast path records no capture step).
     pub(crate) fn idle_for(&self, o: usize) -> bool {
         !self.queued.iter().any(|r| r.carrier == o)
             && !self
@@ -295,8 +241,6 @@ impl Captures {
         }
     }
 
-    /// The requests output `o`'s frame records: those it carries that are ready, or wait for an
-    /// output frame with damage (`changed`), and whose shared-memory image is free.
     fn take_due(&mut self, o: usize, changed: bool) -> Vec<Request> {
         let mut due = Vec::new();
         let mut k = 0;
@@ -317,8 +261,6 @@ impl Captures {
         due
     }
 
-    /// Damage to report for session `session` of a capture of `area` (device px) into a buffer
-    /// `full`; resets the session's damage.
     fn take_session_damage(
         &mut self,
         session: u64,
@@ -350,7 +292,6 @@ impl Captures {
         damage
     }
 
-    /// The frame being recorded carries `r`, drawn into `image`.
     fn note_recorded(
         &mut self,
         r: Request,
@@ -412,8 +353,6 @@ fn rect_of(d: [i32; 4]) -> IRect {
     )
 }
 
-/// The device rectangle of an output capture: the whole output, or its logical `region` at the
-/// output's scale, clipped to it.
 fn output_rect(out: &OutputState, region: Option<[i32; 4]>) -> IRect {
     let full = IRect::from_size(out.desc.width, out.desc.height);
     match region {
@@ -431,8 +370,6 @@ fn output_rect(out: &OutputState, region: Option<[i32; 4]>) -> IRect {
     }
 }
 
-/// The view that maps `rect` (window space, logical px; the capture root's origin at its
-/// top-left) onto a `w × h` buffer.
 fn window_view(rect: [f32; 4], w: u32, h: u32) -> ViewGpu {
     let s = w as f32 / rect[2].max(1e-3);
     let (cx, ox) = split_cell(rect[2] as f64 * 0.5);
@@ -457,9 +394,6 @@ fn window_view(rect: [f32; 4], w: u32, h: u32) -> ViewGpu {
     }
 }
 
-/// Records the capture passes output `o`'s frame carries, after its output pass (C4 step 10).
-/// `current`: what this frame changed (device px); `views`: the output's views as this frame drew
-/// them; `time_ns`: when the frame is to be shown.
 #[allow(
     clippy::too_many_arguments,
     reason = "the parts of one frame a capture pass reads"
@@ -600,8 +534,6 @@ pub(super) fn record_captures(
     Ok(())
 }
 
-/// With no GPU: the captures that are due are "recorded" (no picture is drawn); they complete
-/// with their frame.
 pub(super) fn record_captures_null(
     caps: &mut Captures,
     outputs: &[OutputState],
@@ -627,8 +559,6 @@ impl<H: Host> Stage<H> {
         &mut self.surfaces.captures
     }
 
-    /// The dmabuf formats and modifiers a capture client's buffer may have: those that render as
-    /// colour attachments here (the capture constraints to advertise).
     pub fn capture_dmabuf_formats(&self) -> DmabufFormats {
         match &self.gfx {
             super::gfx::Gfx::Vulkan(v) => v.bindings.captures.formats(),
@@ -645,8 +575,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Imports a capture client's dmabuf as buffer `buffer` (the Compositor's id; `first` in its
-    /// capture frame). Kept until [`Stage::destroy_buffer`].
     pub fn import_capture_dmabuf(
         &mut self,
         buffer: u64,
@@ -676,8 +604,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// Forgets a capture client's dmabuf (its `wl_buffer` was destroyed). Frames that still write
-    /// it keep it until they complete; queued frames into it fail.
     pub(crate) fn forget_capture_buffer(&mut self, buffer: u64) {
         let Some(img) = self.surfaces.captures.buffers.remove(&buffer) else {
             return;
@@ -699,7 +625,6 @@ impl<H: Host> Stage<H> {
         self.surfaces.captures.retire.push_back((last, img));
     }
 
-    /// Allows or forbids capture of a placement (`CAPTURE_OK`, clear by default: R5, `05u` #14).
     pub fn set_capture_allowed(&mut self, row: Row, allowed: bool) {
         let Some(f) = self.shell.placements.flags.get_mut(row as usize) else {
             return;
@@ -748,15 +673,12 @@ impl<H: Host> Stage<H> {
         self.damage_row(row, &bounds);
     }
 
-    /// Allows or forbids capture of a program window.
     pub fn set_window_capture_allowed(&mut self, window: u32, allowed: bool) {
         if let Some(row) = self.window_row(window) {
             self.set_capture_allowed(row, allowed);
         }
     }
 
-    /// The window whose tree has `root` as its root surface: (its rectangle in window space,
-    /// the window's id).
     fn window_of_root(&self, root: u64) -> Option<([f32; 4], u32)> {
         let w = self.surfaces.window_of(root)?;
         let win = self.surfaces.windows.get(w as usize).filter(|w| w.mapped)?;
@@ -764,7 +686,6 @@ impl<H: Host> Stage<H> {
         Some(([t.offset[0], t.offset[1], t.size[0], t.size[1]], w))
     }
 
-    /// The output whose frames carry captures of window `w`: one that shows it, else the first.
     fn window_carrier(&self, w: u32) -> usize {
         let views = self.surfaces.windows.get(w as usize).map_or(0, |w| w.views);
         (0..self.outputs.len())
@@ -777,8 +698,6 @@ impl<H: Host> Stage<H> {
             .unwrap_or(0)
     }
 
-    /// Fails every queued frame of the window whose root surface is `root`; with `guests` false,
-    /// only those of capture clients (a guest grant does not depend on the local capture grant).
     fn stop_window_captures(&mut self, root: u64, guests: bool) {
         let caps = &mut self.surfaces.captures;
         let mut k = 0;
@@ -797,10 +716,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A capture frame (C7 point 5): fill `dst` with `target` — at once (`immediate`: at the
-    /// carrier's next vblank), or at the source's next change. `damage`: what the client says its
-    /// buffer needs rewritten at least, buffer px. Answered by `CaptureEvent::Done` or `Failed`.
-    /// The cursor is not drawn into pictures: the Stage draws no cursor of its own yet.
     #[allow(
         clippy::too_many_arguments,
         reason = "the fields of one capture frame, as the protocols give them"
@@ -905,8 +820,6 @@ impl<H: Host> Stage<H> {
         self.arm_dirty(crate::time::now_ns());
     }
 
-    /// Render only the native pieces covered by a local sketch grant. The
-    /// caller ends this session after delivery, including on timeout.
     pub fn capture_sketch(
         &mut self,
         frame: u64,
@@ -950,7 +863,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The client let go of capture frame `frame`: it is never filled, and no event follows.
     pub fn cancel_capture(&mut self, frame: u64) {
         let caps = self.captures();
         caps.queued.retain(|r| r.frame != frame);
@@ -961,8 +873,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A capture session ended: its state (its image, for shared memory) goes once no frame
-    /// writes it.
     pub fn end_capture_session(&mut self, session: u64) {
         let last = self.gfx.last_submitted();
         let caps = self.captures();
@@ -974,8 +884,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Window `window` changed (a buffer latched, its tree changed): its captures waiting for a
-    /// change become due.
     pub(crate) fn capture_window_changed(&mut self, window: u32) {
         if self.surfaces.captures.queued.is_empty() {
             return;
@@ -1003,13 +911,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The window whose root surface is `root` went away: its queued captures stop.
     pub(crate) fn capture_window_gone(&mut self, root: u64) {
         self.stop_window_captures(root, true);
     }
 
-    /// Before output `o` records its frame: the window captures it carries get their pass (the
-    /// capture root's record, a chunk of the window's surfaces, the view).
     pub(super) fn prepare_window_captures(&mut self, o: usize) {
         let due: Vec<usize> = (0..self.surfaces.captures.queued.len())
             .filter(|&k| {
@@ -1091,7 +996,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The frame `serial` that recorded this turn's capture passes was submitted.
     pub(crate) fn captures_committed(&mut self, serial: u64) {
         let caps = &mut self.surfaces.captures;
         for mut r in caps.recording.drain(..) {
@@ -1101,7 +1005,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The frame that recorded capture passes was abandoned: they are queued again.
     pub(crate) fn captures_rolled_back(&mut self) {
         let caps = &mut self.surfaces.captures;
         for r in caps.recording.drain(..).rev() {
@@ -1116,8 +1019,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Frame `serial` completed: its captures are done (a shared-memory one once its rows are
-    /// written by the worker); images it was the last to write go.
     pub(crate) fn captures_completed(&mut self, serial: u64) {
         while self
             .surfaces
@@ -1209,8 +1110,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The worker wrote pictures into clients' pools: their frames are done. Returns whether
-    /// anything arrived.
     pub(crate) fn on_capture_results(&mut self) -> bool {
         let mut done = Vec::new();
         if let Some(w) = self.surfaces.captures.worker.as_mut() {

@@ -1,15 +1,3 @@
-//! Accessibility (`02f` Part 16, `05h` §8).
-//!
-//! The tree is a projection of the same rows that are laid out and drawn (X1): there is no
-//! second model to keep in step. With no client attached the only cost is the dirty marks the
-//! rows already carry (X2). Attached, the first turn builds the whole tree from Live rows and
-//! stored titles; later turns send only the nodes whose semantics changed, with their parent.
-//! Node ids are stable: a hash of the item, the path of the row inside it and, inside a virtual
-//! list, the row index rather than the recycled row's position (R17).
-//!
-//! A test session also keeps an index from (role, name) to rows, so `find` is a lookup.
-
-/// The notice for the accessibility library used by the native interface.
 pub const ACCESSKIT_NOTICE: &str = include_str!("../licenses/accesskit-MIT.txt");
 
 use crate::rows::{NIL, NodeIdx, Role};
@@ -23,8 +11,6 @@ use std::sync::Arc;
 
 const ROOT: NodeId = NodeId(1);
 
-/// Text runs' ids (C-110): the top two bits set; an item's id has the top bit only (and fits 33
-/// bits), a row's hash has it clear.
 const RUN_BASE: u64 = 0xC000_0000_0000_0000;
 
 fn ak_role(r: Role) -> accesskit::Role {
@@ -46,41 +32,25 @@ fn ak_role(r: Role) -> accesskit::Role {
     }
 }
 
-/// The accessibility tree of the Content thread, while a client or a test is attached.
 #[derive(Debug, Default)]
 pub struct Access {
-    /// Keep the (role, name) index for the test protocol.
     pub test: bool,
-    /// Give texts their runs (C-110, C-117) — what a screen reader reads by character and word.
-    /// Every client does; the test protocol only when a test asks ([`Access::attach_reader`]),
-    /// so a measurement taken with the protocol attached is not charged for them (C-130).
     pub runs: bool,
     index: FxHashMap<(Role, Arc<str>), SmallVec<[NodeIdx; 2]>>,
     named: FxHashMap<NodeIdx, (Role, Arc<str>)>,
-    /// The version (`Rows::ver`) of each named row when it was named: a row freed and its slot
-    /// used again in the same turn is live but another row, and leaves the index.
     named_ver: FxHashMap<NodeIdx, u32>,
-    /// Updates for the adapter (its own thread), oldest first.
     pub updates: Vec<TreeUpdate>,
     built: bool,
     pub nodes_sent: u64,
-    /// Values of nodes with a value, for `Wait::Value` and tests: a field's text (while the test
-    /// protocol is attached), a slider's text, a combo box's choice, a label's text.
     pub values: FxHashMap<NodeIdx, Arc<str>>,
-    /// AccessKit node id → row and its version, for actions from assistive technology.
     by_id: FxHashMap<u64, (NodeIdx, u32)>,
-    /// `Rows::frees` when gone rows were last swept.
     swept_frees: u64,
-    /// The last text run id given out.
     run_seq: u64,
-    /// `World::items_gen` when the root's children were last sent, and the items they named.
     items_gen: u64,
     tree_items: FxHashSet<ItemId>,
 }
 
 impl Access {
-    /// Attaches a client (with texts' runs), or the test protocol (`test`: the name index, no
-    /// runs).
     pub fn attach(test: bool) -> Access {
         Access {
             test,
@@ -89,7 +59,6 @@ impl Access {
         }
     }
 
-    /// The test protocol attached as a screen reader is: the name index and texts' runs.
     pub fn attach_reader() -> Access {
         Access {
             test: true,
@@ -98,7 +67,6 @@ impl Access {
         }
     }
 
-    /// Rows with the role and name, newest first.
     pub fn find(&self, role: Role, name: &str) -> Option<NodeIdx> {
         self.index
             .get(&(role, Arc::from(name)))
@@ -112,13 +80,10 @@ impl Access {
             .unwrap_or_default()
     }
 
-    /// The row an AccessKit node id stands for (a placement's id stands for its item's root).
     pub fn resolve(&self, id: NodeId) -> Option<NodeIdx> {
         self.by_id.get(&id.0).map(|e| e.0)
     }
 
-    /// The id a row is known by in the tree, if it is in it (tests, and whatever speaks for an
-    /// assistive technology).
     pub fn id_of(&self, n: NodeIdx) -> Option<NodeId> {
         self.by_id
             .iter()
@@ -126,12 +91,10 @@ impl Access {
             .map(|(k, _)| NodeId(*k))
     }
 
-    /// The role and name a row is known by.
     pub fn name_of(&self, n: NodeIdx) -> Option<&(Role, Arc<str>)> {
         self.named.get(&n)
     }
 
-    /// One turn's update: the whole tree the first time, then the changed rows.
     pub fn update(&mut self, w: &mut World) {
         let dirty: Vec<NodeIdx> = w.sem_dirty.drain().collect();
         if w.rows.frees != self.swept_frees {
@@ -229,8 +192,6 @@ impl Access {
         }
     }
 
-    /// The items the root names, ascending: every item but the presentational ones (they are
-    /// remembered as the tree's).
     fn root_items(&mut self, w: &World) -> Vec<ItemId> {
         let mut items: Vec<ItemId> = w
             .items
@@ -258,9 +219,6 @@ impl Access {
         }
     }
 
-    /// Row `n`'s node, and a text's runs with it (C-110): a screen reader reads a field's or a
-    /// label's characters, words and lines, and follows a field's caret. A secret field shows
-    /// nothing of its text.
     fn push_node(&mut self, w: &mut World, n: NodeIdx, out: &mut Vec<(NodeId, Node)>) {
         let id = node_id(w, n);
         let mut node = self.node(w, n);
@@ -304,9 +262,6 @@ impl Access {
         out.push((id, node));
     }
 
-    /// A read-only text's runs (C-110): a label's text as it is laid out — a paragraph, a
-    /// Markdown block, a code line on its cells — as `TextRun` children of its node. Their ids
-    /// follow from the label's and their place, so a label sent again keeps them.
     fn push_label_runs(
         &mut self,
         w: &mut World,
@@ -367,7 +322,6 @@ impl Access {
         out.extend(update.nodes);
     }
 
-    /// The placement node: named from the stored title, so a dormant item is present too.
     fn item_node(&mut self, w: &World, item: ItemId, root: NodeIdx) -> Node {
         if root != NIL {
             self.by_id
@@ -513,7 +467,6 @@ fn is_semantic(w: &World, n: NodeIdx) -> bool {
     w.rows.semantics.contains_key(&n)
 }
 
-/// The nearest semantic rows below `n`.
 fn semantic_children(w: &World, n: NodeIdx) -> Vec<NodeIdx> {
     let mut out = Vec::new();
     let mut stack: Vec<NodeIdx> = w.rows.children(n).collect();
@@ -541,8 +494,6 @@ fn semantic_parent(w: &World, n: NodeIdx) -> Option<NodeIdx> {
     None
 }
 
-/// The id of a label's `k`-th text run: Content's run space (the top two bits), from the label's
-/// id and the run's place.
 fn run_id(label: NodeId, k: u64) -> u64 {
     let mut h = FxHasher::default();
     label.0.hash(&mut h);
@@ -554,7 +505,6 @@ fn item_id(item: ItemId) -> NodeId {
     NodeId(0x8000_0000_0000_0000 | item as u64)
 }
 
-/// A stable id: the item, then the row's path (inside a list, the row index).
 fn node_id(w: &World, n: NodeIdx) -> NodeId {
     let mut h = FxHasher::default();
     w.rows.item[n as usize].hash(&mut h);

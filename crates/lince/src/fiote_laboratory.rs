@@ -3,11 +3,6 @@
 use cell::fiote::laboratory::{HELLO, Options, Preparation, Report};
 use std::io::{self, Write};
 
-/// One greeting through the user's own assistant, as the Laboratory's panel sends it in the
-/// running interface: the backend prepares a test thread with the chosen connection, the
-/// greeting goes in as any message of the user's does, and the backend waits for the finished
-/// reply and reads it back from storage. A connection that is not set up is reported as blocked
-/// with the backend's own line. Ctrl+C ends the wait; the conversation is retained either way.
 async fn conversation(
     engine: &engine::Engine,
     host: &cell::fiote::Host,

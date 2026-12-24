@@ -1,4 +1,3 @@
-//! Inspect the licensed local pack, its eligibility and the user's explicit choice.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

@@ -1,5 +1,3 @@
-//! Native fields and buttons call exactly the same preview and adoption
-//! operations as the supervisor. Socket paths originate only in local input.
 use super::{Arc, AtomicBool, Bench, Path, control, preview};
 use lince_journal::model::ModelStore;
 use lince_laboratory::geist::control::{

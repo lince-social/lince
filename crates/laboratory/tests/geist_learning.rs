@@ -1,5 +1,3 @@
-//! Exercise the registered worker protocol, private branch products and
-//! offline replay. Process confinement is a separate launcher concern.
 use ::geist::{Config, Transition, WorldModel};
 use lince_laboratory::geist::{
     adoption::{Branch, Product},
@@ -99,8 +97,6 @@ fn result(capture: &Capture) -> &learning::Report {
     report
 }
 
-/// Drop the writer lease before opening the branch again. The policy must
-/// survive independently of the checkpoint and the archived experiment.
 fn keep(capture: &Capture, product: Product) -> Vec<u8> {
     let dir = tempfile::tempdir().unwrap();
     let actor = digest(b"local-test-author");
@@ -729,9 +725,6 @@ fn particle_forecast_matches_the_full_reference() {
     check_forecast(2_000);
 }
 
-/// Reconstruct the unseen starts and all 19 action sequences directly with
-/// the pendulum. The reference samples every millisecond, including extrema
-/// hidden between the ranker's decision boundaries.
 fn check_bell_calibration(data: &Value) {
     let stats = &data["event_calibration"];
     let mut radius = 0.0_f64;

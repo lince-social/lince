@@ -1,6 +1,3 @@
-//! Cancellation through the same admission and launcher as a saved study.
-//! A dispatch notice proves the job was sent to a ready worker. It cannot
-//! establish which instruction the child was executing when Stop arrived.
 use crate::measurement::SEED;
 use lince_laboratory::geist::{
     goals::Session,

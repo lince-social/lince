@@ -1,10 +1,3 @@
-//! Explicit synchronization (`linux-drm-syncobj-v1`). A commit's acquire and release timeline
-//! points reach the Stage as plain file descriptors with their point values: the Stage waits on
-//! the acquire point before it samples the buffer and signals the release point when it no longer
-//! reads it (it owns the DRM device). The compositor checks the protocol's rules and makes sure
-//! a release point is never lost: a synchronised subsurface's cached commit that is replaced
-//! before it applies hands its release point over as unused.
-
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::{Arc, Mutex};
 
@@ -24,35 +17,28 @@ use smithay::wayland::dmabuf::get_dmabuf;
 use crate::state::State;
 use crate::types::*;
 
-/// Global data of `wp_linux_drm_syncobj_manager_v1`.
 pub(crate) struct SyncobjGlobal;
 
-/// An imported timeline: the client's syncobj file descriptor.
 pub(crate) struct TimelineData(Arc<OwnedFd>);
 
-/// The surface a `wp_linux_drm_syncobj_surface_v1` extends, and its pre-commit check.
 pub(crate) struct SyncSurfaceData {
     surface: Weak<WlSurface>,
     hook: Mutex<Option<HookId>>,
 }
 
-/// Marks a surface as extended (at most one object per surface).
 #[derive(Default)]
 pub(crate) struct SyncSurfaceCell(Mutex<Option<WpLinuxDrmSyncobjSurfaceV1>>);
 
-/// A timeline point with the object it was set through (to tell identical timelines apart).
 #[derive(Clone)]
 struct Point {
     point: SyncPoint,
     timeline: ObjectId,
 }
 
-/// The double-buffered points of a surface, applied with its commits.
 #[derive(Default)]
 pub(crate) struct SyncCached {
     acquire: Option<Point>,
     release: Option<Point>,
-    /// Release points of cached commits replaced before they applied: never read, release now.
     unused: Vec<SyncPoint>,
 }
 
@@ -74,7 +60,6 @@ impl Cacheable for SyncCached {
 }
 
 impl SyncCached {
-    /// Takes what the commit that just applied carries for the Stage.
     pub(crate) fn take_delivery(&mut self) -> (Option<ExplicitSync>, Vec<SyncPoint>) {
         let sync = match (self.acquire.take(), self.release.take()) {
             (Some(a), Some(r)) => Some(ExplicitSync {
@@ -87,13 +72,11 @@ impl SyncCached {
     }
 }
 
-/// Whether a file descriptor is a DRM syncobj (the kernel names their files `syncobj_file`).
 fn is_syncobj(fd: &OwnedFd) -> bool {
     std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd()))
         .is_ok_and(|p| p.as_os_str() == "anon_inode:syncobj_file")
 }
 
-/// The protocol's rules, checked when the surface commits (before the state applies).
 fn check_commit(_: &mut State, _: &DisplayHandle, surface: &WlSurface) {
     compositor::with_states(surface, |states| {
         let Some(sync_surface) = states

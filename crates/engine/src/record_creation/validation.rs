@@ -14,7 +14,6 @@ const MAX_FIELD_BYTES: usize = 128;
 const MAX_URI_BYTES: usize = 8_192;
 const MAX_ASSERTIONS: usize = 40;
 
-/// Borrowed draft fields shared by interactive and file-backed Record creation.
 pub(crate) struct DraftFields<'a, A> {
     pub uid: &'a str,
     pub head: &'a str,
@@ -37,8 +36,6 @@ impl<'a, A: ExactSizeIterator<Item = AssertionFields<'a>>> DraftFields<'a, A> {
         self.validate_with_limit(MAX_ASSERTIONS)
     }
 
-    /// A Lingua declaration describes a whole record. The interactive
-    /// editor's batch size would reject valid Institute reference lists.
     pub(crate) fn validate_file(self) -> Result<DecimalValue, EngineError> {
         self.validate_with_limit(4096)
     }

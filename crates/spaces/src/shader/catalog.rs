@@ -1,4 +1,3 @@
-//! Structured catalog controls edit the same draft as the source editor.
 use super::*;
 use serde_json::json;
 

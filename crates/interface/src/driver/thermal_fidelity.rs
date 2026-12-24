@@ -116,7 +116,6 @@ fn describe(text: &str) -> Result<String, String> {
         law.biot()
     ))
 }
-/// The slab's model, its one field.
 fn fields_of(doc: &str) -> Vec<Option<String>> {
     state(doc).map_or_else(|_| Vec::new(), |s| vec![Some(s.model)])
 }

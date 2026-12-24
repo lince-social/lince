@@ -1,44 +1,18 @@
-//! GIF pictures in motion: the product's "GIF video" (`05l` §2: at most 1920 × 1080 and 600
-//! frames; a file of at most 32 MiB; frame delays of 20 ms or more; it plays once).
-//!
-//! ```text
-//! open    one pass over the frames' headers, no pixel decoded: the timeline (when each frame
-//!         begins, the duration) and the limits, checked before anything is allocated
-//! advance the next frame composed onto the canvas: what the frame before asked for its
-//!         rectangle (keep, clear, restore), then this frame's opaque pixels; the rectangle that
-//!         changed is its damage
-//! rewind  back to the first frame (a seek backwards)
-//! release the canvas and the scratch go; the timeline stays
-//! ```
-//!
-//! Nothing is decoded ahead and only one picture is ever held: the canvas, premultiplied RGBA8
-//! (a GIF's pixels are opaque or absent). The file is read in order through the decoder's own
-//! buffer, never held whole. DECISIONS.md MD-8.
-
 use crate::error::Error;
 use crate::exchange::{Layout, MediaNs, PixelFormat, union};
 use std::io::{Read, Seek, SeekFrom};
 use std::num::NonZeroU64;
 
-/// The largest file read as a GIF.
 pub const MAX_FILE_BYTES: u64 = 32 << 20;
-/// The largest picture shown.
 pub const MAX_SIZE: [u32; 2] = [1920, 1080];
-/// The most frames played.
 pub const MAX_FRAMES: usize = 600;
-/// The shortest time a frame is shown.
 pub const MIN_DELAY_NS: MediaNs = 20_000_000;
-/// The most indexed pixels of one frame held while it is drawn. A frame may reach past the
-/// picture (it is cut to it); one far larger than any picture is refused.
 const MAX_FRAME_PIXELS: usize = 16 << 20;
 
-/// When each frame of a GIF is shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Timeline {
     pub size: [u32; 2],
-    /// When each frame begins, from 0.
     pub starts: Vec<MediaNs>,
-    /// When the last frame ends.
     pub duration: MediaNs,
 }
 
@@ -47,23 +21,19 @@ impl Timeline {
         self.starts.len()
     }
 
-    /// The frame shown at `at`: the last one that began at or before it (the first before 0).
     pub fn frame_at(&self, at: MediaNs) -> usize {
         self.starts.partition_point(|&s| s <= at).saturating_sub(1)
     }
 
-    /// When frame `index` ends: the next one's beginning, or the duration.
     pub fn end(&self, index: usize) -> MediaNs {
         self.starts.get(index + 1).copied().unwrap_or(self.duration)
     }
 
-    /// The layout of the canvas.
     pub fn layout(&self) -> Option<Layout> {
         Layout::new(self.size[0], self.size[1], PixelFormat::Rgba8)
     }
 }
 
-/// What the frame drawn last asked to be done with its rectangle before the next is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Dispose {
     Keep,
@@ -71,35 +41,25 @@ enum Dispose {
     Restore([u32; 4]),
 }
 
-/// One frame composed onto the canvas.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Composed {
     pub index: usize,
-    /// The rectangle of the canvas that may differ from the frame before (`[x, y, w, h]`);
-    /// empty when nothing changed.
     pub damage: [u32; 4],
 }
 
 enum Input<R: Read> {
     Reader(R),
     Decoder(Box<gif::Decoder<R>>),
-    /// Mid-change, or lost to an error.
     None,
 }
 
-/// A GIF being played: its timeline, and the canvas with the frames composed so far.
 pub struct Gif<R: Read + Seek> {
     input: Input<R>,
     timeline: Timeline,
-    /// One word a texel, its bytes R, G, B, A in memory (premultiplied RGBA8), `size[0] ×
-    /// size[1]`; empty until the first frame and after `release`.
     canvas: Vec<u32>,
     dispose: Dispose,
-    /// The canvas under the frame drawn last, when it asked to be restored.
     saved: Vec<u32>,
-    /// The frame being drawn, as palette indices.
     indices: Vec<u8>,
-    /// The frame `advance` composes next.
     next: usize,
 }
 
@@ -126,14 +86,11 @@ fn decode_error(e: gif::DecodingError) -> Error {
     Error::Decode(e.to_string())
 }
 
-/// How long a frame is shown: its delay in hundredths of a second, never under the minimum.
 fn delay_ns(frame: &gif::Frame<'_>) -> MediaNs {
     (MediaNs::from(frame.delay) * 10_000_000).max(MIN_DELAY_NS)
 }
 
 impl<R: Read + Seek> Gif<R> {
-    /// Reads the frames' headers (no pixel is decoded) and checks the product's limits, before
-    /// anything is allocated for a picture. The reader is left at its start.
     pub fn open(reader: R) -> Result<Gif<R>, Error> {
         let mut decoder = options().read_info(reader).map_err(|_| Error::NotGif)?;
         let size = [u32::from(decoder.width()), u32::from(decoder.height())];
@@ -176,18 +133,14 @@ impl<R: Read + Seek> Gif<R> {
         &self.timeline
     }
 
-    /// The frame [`Gif::advance`] composes next.
     pub fn next_index(&self) -> usize {
         self.next
     }
 
-    /// The picture with every frame so far composed onto it: premultiplied RGBA8 rows. Empty
-    /// before the first frame and after [`Gif::release`].
     pub fn canvas(&self) -> &[u8] {
         bytemuck::cast_slice(&self.canvas)
     }
 
-    /// Back to before the first frame.
     pub fn rewind(&mut self) -> Result<(), Error> {
         let mut reader = match std::mem::replace(&mut self.input, Input::None) {
             Input::Reader(r) => r,
@@ -208,8 +161,6 @@ impl<R: Read + Seek> Gif<R> {
         Ok(())
     }
 
-    /// Frees the canvas and the scratch memory. The next frame composed must be the first: call
-    /// [`Gif::rewind`] before [`Gif::advance`].
     pub fn release(&mut self) {
         self.canvas = Vec::new();
         self.saved = Vec::new();
@@ -217,7 +168,6 @@ impl<R: Read + Seek> Gif<R> {
         self.next = self.timeline.frames();
     }
 
-    /// Composes the next frame onto the canvas. `None` after the last one.
     pub fn advance(&mut self) -> Result<Option<Composed>, Error> {
         if self.next >= self.timeline.frames() {
             return Ok(None);
@@ -334,10 +284,8 @@ impl<R: Read + Seek> Gif<R> {
     }
 }
 
-/// A GIF file as the media thread drives it.
 pub(crate) struct GifEngine {
     gif: Gif<std::fs::File>,
-    /// The next frame follows a jump: it is whole.
     fresh: bool,
 }
 
@@ -350,7 +298,6 @@ impl std::fmt::Debug for GifEngine {
 }
 
 impl GifEngine {
-    /// Opens the file at `path`: its size is checked before a byte is read.
     pub fn open(path: &std::path::Path) -> Result<GifEngine, Error> {
         let file = std::fs::File::open(path).map_err(|e| Error::Open(e.to_string()))?;
         let len = file
@@ -444,22 +391,18 @@ impl crate::source::Engine for GifEngine {
     }
 }
 
-/// A canvas of at least one texel within the product's limit always has a layout.
 fn unreachable_layout() -> Layout {
     Layout::new(1, 1, PixelFormat::Rgba8).expect("one texel is a layout")
 }
 
 #[cfg(test)]
 pub(crate) mod testing {
-    //! GIF files made in memory for tests.
 
-    /// A palette of eight colours: black, red, green, blue, yellow, magenta, cyan, white.
     pub const PALETTE: [u8; 24] = [
         0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0, 255, 0, 255, 0, 255, 255, 255, 255,
         255,
     ];
 
-    /// One frame of a test GIF: a rectangle of one palette index (or of the pixels given).
     #[derive(Clone, Debug)]
     pub struct TestFrame {
         pub rect: [u16; 4],
@@ -471,8 +414,6 @@ pub(crate) mod testing {
     }
 
     impl TestFrame {
-        /// A rectangle `[x, y, w, h]` filled with palette index `index`, shown for `delay_cs`
-        /// hundredths of a second.
         pub fn solid(rect: [u16; 4], index: u8, delay_cs: u16) -> TestFrame {
             TestFrame {
                 rect,
@@ -506,7 +447,6 @@ pub(crate) mod testing {
         }
     }
 
-    /// The bytes of a GIF of `size` with these frames.
     pub fn gif_bytes(size: [u16; 2], frames: &[TestFrame]) -> Vec<u8> {
         let mut out = Vec::new();
         {
@@ -532,7 +472,6 @@ pub(crate) mod testing {
         out
     }
 
-    /// The colour of palette index `index` as a premultiplied RGBA8 texel.
     pub fn colour(index: u8) -> [u8; 4] {
         let at = usize::from(index) * 3;
         [PALETTE[at], PALETTE[at + 1], PALETTE[at + 2], 255]
@@ -558,7 +497,6 @@ mod tests {
         [c[at], c[at + 1], c[at + 2], c[at + 3]]
     }
 
-    /// Every frame as the `image` crate composes it (the decoder the product used).
     fn reference(bytes: &[u8]) -> Vec<Vec<u8>> {
         use image::AnimationDecoder;
         let decoder =

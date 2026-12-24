@@ -1,9 +1,3 @@
-//! The Laboratory's "Workers" (stage 058a): two of fixture B53's jobs, started from this program
-//! as bounded workers (`<this program> bounded-worker`, `lince_worker`), each stopped at its limit
-//! with its reason. "Greedy worker" allocates past a 64 MiB cap; "Endless guest" is a
-//! WebAssembly loop without end, stopped at its fuel limit. Nothing of the user's is read: the
-//! workers' staging folders are in the temporary directory and removed with them.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -16,7 +10,6 @@ use lince_worker::{
 };
 use lince_worker::{JobResult, Outcome};
 
-/// A job the Workers page starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Showcase {
     Greedy,
@@ -24,14 +17,11 @@ pub enum Showcase {
     Glb,
 }
 
-/// The page's jobs, in order.
 pub const SHOWCASES: [Showcase; 2] = [Showcase::Greedy, Showcase::Endless];
 
-/// The endless guest's fuel: a few tenths of a second of the in-tree runner.
 const FUEL: u64 = 20_000_000;
 
 impl Showcase {
-    /// The button's label, and the start of the status line.
     pub fn label(self) -> &'static str {
         match self {
             Showcase::Greedy => "Greedy worker",
@@ -41,8 +31,6 @@ impl Showcase {
     }
 }
 
-/// Runs `which` to its end on the calling thread, which must outlive the worker: the status line
-/// ("Greedy worker: stopped at its memory limit") and the report's other lines.
 pub fn run(which: Showcase) -> (String, Vec<String>) {
     let scratch =
         std::env::temp_dir().join(format!("lince-laboratory-workers-{}", std::process::id()));

@@ -1,5 +1,3 @@
-//! Location invitations, source settings, and the public location session view.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -10,15 +8,10 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
-/// Default duration of a location session, in seconds.
 pub const DEFAULT_DURATION_SECONDS: u32 = 3_600;
-/// Maximum duration of a location session, in seconds.
 pub const MAX_DURATION_SECONDS: u32 = 86_400;
-/// Maximum number of explicit recipients for a location source.
 pub const MAX_RECIPIENTS: usize = 32;
-/// Maximum number of simultaneous location sessions.
 pub const MAX_SESSIONS: usize = 64;
-/// Age at which a location fix becomes unavailable, in milliseconds.
 pub const MAX_FIX_AGE_MS: i64 = 60_000;
 
 const STALE_AFTER_MS: u64 = 15_000;
@@ -145,7 +138,6 @@ pub enum Command {
 }
 
 impl Command {
-    /// Borrows the Person whose authority this command uses.
     pub fn person(&self) -> &str {
         match self {
             Self::Configure { settings } | Self::Handover { settings, .. } => {
@@ -202,7 +194,6 @@ pub struct View {
 }
 
 impl View {
-    /// Advances the displayed lease and fix ages, applying expiry before freshness.
     pub fn elapse(&mut self, millis: u64) {
         if let Some(remaining) = &mut self.remaining_millis {
             *remaining = remaining.saturating_sub(millis);

@@ -1,6 +1,3 @@
-//! A private registered Canvas answers Engine requests with its real State.
-//! Compare each Geist read with the native read and each accepted change
-//! with both the retained receipt and a fresh snapshot after the change.
 use super::*;
 use management::Receipts;
 use nucleus::canvas::{

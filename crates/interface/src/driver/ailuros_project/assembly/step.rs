@@ -1,19 +1,3 @@
-//! The assembly's placements as STEP AP242 (ISO 10303-242), derived from the assembly
-//! definition: `Export assembly STEP` stages `assembly/assembly.stp` as a derived member whose only
-//! input is `assembly/scene.json`.
-//!
-//! **What it holds.** The product structure and where each occurrence stands, nothing more: one
-//! `PRODUCT` per design (the assembly, each subassembly, each leaf design), one
-//! `NEXT_ASSEMBLY_USAGE_OCCURRENCE` per occurrence, and its placement as an
-//! `ITEM_DEFINED_TRANSFORMATION` from the child's origin to an `AXIS2_PLACEMENT_3D` in the
-//! parent's shape representation, in millimetres. The assembly's own occurrences stand where the
-//! mates solve them with every joint at zero ([`super::model::poses`]); a subassembly's where it
-//! holds them. A leaf's shape representation holds its origin only: its solid is the part's own
-//! STEP export (04), which this file does not repeat. An exploded view never reaches it.
-//!
-//! **Deterministic.** The same definition writes the same bytes: products in the order they are
-//! first met, occurrences in slot order, reals to the nanometre and no time stamp.
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::{Document, Occurrence, Pose, rotate};
@@ -21,14 +5,10 @@ use lince_scene::ids::{RevisionId, SlotId};
 
 use super::model::{self, Travel, V3};
 
-/// Where the derived file stands in the package.
 pub(crate) const PATH: &str = "assembly/assembly.stp";
-/// What made it, as its derived record names the producer.
 pub(crate) const PRODUCER: &str = "lince assembly placements, STEP AP242 (ISO 10303-242) writer 1";
-/// The schema the file declares.
 pub(crate) const SCHEMA: &str = "AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF { 1 0 10303 442 1 1 4 }";
 
-/// What a written file holds, for its readout.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Written {
     pub(crate) bytes: Vec<u8>,
@@ -36,8 +16,6 @@ pub(crate) struct Written {
     pub(crate) occurrences: usize,
 }
 
-/// A STEP real: always with a point, never an exponent, to the nanometre (or 1e-9 of a unit
-/// direction), and no negative zero.
 fn real(v: f64) -> String {
     let rounded = (v * 1e9).round() / 1e9;
     let rounded = if rounded == 0.0 { 0.0 } else { rounded };
@@ -46,8 +24,6 @@ fn real(v: f64) -> String {
     text.to_owned()
 }
 
-/// A STEP string: quotes doubled, a backslash doubled, anything outside printable ASCII written
-/// as a `\X2\` hexadecimal run (characters past U+FFFF as `?`).
 fn string(text: &str) -> String {
     let mut out = String::from("'");
     for c in text.chars() {
@@ -63,7 +39,6 @@ fn string(text: &str) -> String {
     out
 }
 
-/// The entities as they are written: `#n=…;` in order.
 struct Out {
     lines: Vec<String>,
 }
@@ -75,16 +50,13 @@ impl Out {
     }
 }
 
-/// One product: its definition and its shape representation's own origin.
 struct Product {
     definition: usize,
     origin: usize,
-    /// The items of its shape representation: its origin, then one placement per occurrence.
     items: Vec<usize>,
     name: String,
 }
 
-/// An occurrence still to be written: the parent and child products and the child's pose.
 struct Usage {
     parent: RevisionId,
     child: RevisionId,
@@ -103,8 +75,6 @@ fn axis(out: &mut Out, pose: &Pose) -> usize {
     out.add(format!("AXIS2_PLACEMENT_3D('',#{point},#{dz},#{dx})"))
 }
 
-/// The assembly `placement` of `doc` as STEP AP242 placements, the assembly's product named
-/// `name`.
 pub(crate) fn write(doc: &Document, placement: SlotId, name: &str) -> Result<Written, String> {
     let held = doc
         .placements
@@ -290,7 +260,6 @@ pub(crate) fn write(doc: &Document, placement: SlotId, name: &str) -> Result<Wri
     })
 }
 
-/// The inverse of a rigid pose.
 fn inverse(pose: &Pose) -> Pose {
     let q = pose.rotation;
     let back = [-q[0], -q[1], -q[2], q[3]];

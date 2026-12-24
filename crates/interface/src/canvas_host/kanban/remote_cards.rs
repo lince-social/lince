@@ -1,19 +1,3 @@
-//! A board reading another Organ shows that Organ's Records as the same Record cards its local
-//! Records are, read and edited through the Organ connection (the old board's `RemoteRecord`
-//! rows, `protein_area/rows.rs` at `51684cbe`). Each published row is kept in Content's store
-//! under a Record id of its own, reserved in the shared interner as a secondary Cell's are, so
-//! the card reads it as any Record. What Content sends for those ids never reaches this Cell: a
-//! property's text goes back to the Organ (`EditBoardField`, with the row's baseline) once the
-//! typing pauses, and the Organ's answer is its receipt; what the Organ cannot do for a published
-//! Record is refused.
-//!
-//! The editors of a published Record follow that Organ live, as the old ones did (the old effect
-//! editor and Record view each subscribed to the Record in its Organ; the old Extension Editor read
-//! it again every 3 s): a Record view (`record {id}`) is answered from the board's own feed, which
-//! already keeps the Record's cells; the effect editor and the Extension Editor read what the feed
-//! does not carry (the Record's `lince.wgsl` extension, its extension values), so each follows
-//! that one Record in its Organ while it is open (`FollowProtein`, a subscription the Organ answers
-//! only when the Record changes; never polled).
 use lince_components::card;
 use lince_content::{
     bus::{
@@ -38,7 +22,6 @@ use std::{
     sync::Arc,
 };
 
-/// The properties an Organ changes on a Record it published (`EditBoardField`).
 const EDITABLE: [&str; 7] = [
     "head",
     "body",
@@ -48,7 +31,6 @@ const EDITABLE: [&str; 7] = [
     "due_date",
     "estimate_min",
 ];
-/// Properties naming other Records of that Organ: not this Cell's Records, so not shown as ids.
 const LINKS: [&str; 8] = [
     "uid",
     "source_record",
@@ -59,26 +41,18 @@ const LINKS: [&str; 8] = [
     "links",
     "assignees",
 ];
-/// A run of typing ends at this pause; then its text goes to the Organ.
 const PAUSE_NS: u64 = 500_000_000;
-/// After an accepted edit, the next waits for the Organ's new publication (its new baseline), at
-/// most this long.
 const REPUBLISH_NS: u64 = 3_000_000_000;
 const NOT_HERE: &str = "Not available for a Record of another Organ";
 
-/// A published Record: the board item whose feed published it, its Organ, publication and uid,
-/// and its row as published.
 struct Remote {
     owner: ItemId,
     host: String,
     lease: String,
     uid: String,
     row: Json,
-    /// In the newest publication of its board (false once the Organ withdrew it).
     shown: bool,
 }
-/// A property's text on its way to the Organ: the pause's timer, the newest operation seen, the
-/// newest one the Organ has (or is being sent), and whether its new publication is awaited.
 #[derive(Default)]
 struct Edit {
     timer: Option<TimerId>,
@@ -92,43 +66,21 @@ struct Edit {
 struct Mirror {
     records: RefCell<HashMap<RecordId, Remote>>,
     edits: RefCell<HashMap<(RecordId, FieldId), Edit>>,
-    /// Requests for these Records, taken from Content's way out, handled at its next turn.
     queue: RefCell<Vec<Request>>,
     rev: Cell<u64>,
-    /// The route installed in front of the Program's, while it is the World's.
     route: RefCell<Option<Rc<CellRoute>>>,
-    /// What the Organ holds of a published Record's shader effect, for the effect editor ("WGSL
-    /// effect…" on its card): followed live while an editor reads it.
     effects: RefCell<HashMap<RecordId, lince_content::reactive::Signal<crate::effects::Held>>>,
-    /// Who asks the Organ about a Record no board published (an effect editor restored before a
-    /// board read that Organ): that editor's item.
     askers: RefCell<HashMap<RecordId, ItemId>>,
-    /// The live reads of a Record's effect in its Organ: one per (Record, item that reads it),
-    /// ended with that item.
     follows: RefCell<HashMap<(RecordId, ItemId), MutationId>>,
-    /// Record views of another Organ's Records (`record {id}` subscriptions), answered from the
-    /// boards' feeds: the Record, the fields asked, and whether the last answer held it.
     views: RefCell<HashMap<SubId, (RecordId, Arc<[FieldId]>, Option<bool>)>>,
-    /// Extension Editors of another Organ's Records: each subscription's live read of the Record's
-    /// extension values in its Organ, on whose changes the Program reads its schemas again.
     extensions: RefCell<HashMap<SubId, Option<MutationId>>>,
-    /// The adapter's map of Records, to tell another Organ's Record from this Cell's.
     ids: RefCell<Option<Rc<crate::canvas_host::balloon::LocalIds>>>,
 }
 
-/// Whether Content's action is the effect editor's save of one program ("save-effect"): the
-/// Program saves it in the Record's Organ, through the Organ connection (`adapter::effects`).
 fn saves_effect(action: &str) -> bool {
     serde_json::from_str::<Json>(action).is_ok_and(|a| a["action"] == "save-effect")
 }
 
-/// What Organ `host` holds of published Record `record`'s shader effect (its `lince.wgsl`
-/// extension) for the effect editor, tracked; `None` for a Record of this Cell. Followed live
-/// through the Organ connection for `asker` (the editor's item; else the board that published
-/// it) while that item exists: waiting until the Organ answers, then each change it publishes; a
-/// read that fails before any answer leaves an effect that does not read (the editor says so and
-/// edits nothing). Another Organ's Record no board published yet (an editor saved with its Organ,
-/// opened again in a later run) is asked about by `asker`.
 pub(crate) fn effect(
     w: &mut World,
     record: RecordId,
@@ -175,8 +127,6 @@ pub(crate) fn effect(
     Some(w.get(held))
 }
 
-/// The effect of published Record `record` was saved in its Organ: its live reads bring the
-/// change; one that had ended (the Organ connection lost) starts again.
 pub(crate) fn effect_saved(w: &mut World, record: RecordId) {
     let Some(m) = w.ext::<Mirror>() else { return };
     let readers: Vec<ItemId> = m
@@ -193,7 +143,6 @@ pub(crate) fn effect_saved(w: &mut World, record: RecordId) {
     }
 }
 
-/// Another Organ's Record as the adapter's map names it: its Organ and uid.
 fn organ_record(w: &World, record: RecordId) -> Option<(String, String)> {
     let ids = w.ext::<crate::canvas_host::balloon::LocalIds>()?;
     let ids = ids
@@ -204,8 +153,6 @@ fn organ_record(w: &World, record: RecordId) -> Option<(String, String)> {
     Some((host, ids.uid(record)?.to_string()))
 }
 
-/// Another Organ's Record `record` as published rows hold it, or as the adapter's map names it:
-/// its Organ and uid.
 fn organ_of(w: &World, m: &Mirror, record: RecordId) -> Option<(String, String)> {
     let published = m
         .records
@@ -215,7 +162,6 @@ fn organ_of(w: &World, m: &Mirror, record: RecordId) -> Option<(String, String)>
     published.or_else(|| organ_record(w, record))
 }
 
-/// What a read of one Record's effect holds: its `lince.wgsl` extension and quantity.
 fn held_of(rows: &Json) -> crate::effects::Held {
     let row = rows
         .as_array()
@@ -240,9 +186,6 @@ fn held_of(rows: &Json) -> crate::effects::Held {
     }
 }
 
-/// Follows Record `record`'s `lince.wgsl` extension and quantity in its Organ for item `reader`
-/// (the old effect editor's own subscription of the Record), unless that read is under way: one
-/// subscription the Organ answers when the Record changes, ended with `reader`.
 fn follow_effect(w: &mut World, m: &Rc<Mirror>, record: RecordId, reader: ItemId) {
     let following = m.follows.borrow().get(&(record, reader)).copied();
     if following.is_some_and(|id| w.run_state(id).is_some_and(|s| s.running())) {
@@ -337,9 +280,6 @@ fn mirror(w: &mut World) -> Rc<Mirror> {
     m
 }
 
-/// Puts the remote cards' route in front of the Program's: a Record view or an Extension Editor
-/// of another Organ's Record, saved and declared again in a later run, is answered here before
-/// any board reads that Organ.
 pub(crate) fn watch(w: &mut World) {
     let _ = mirror(w);
 }
@@ -348,8 +288,6 @@ fn apply(w: &mut World, body: Body) {
     w.apply_envelope(&Envelope { stamp: 0, body });
 }
 
-/// A published value as Content's: text stays the Organ's text (its dates, its decimals), so the
-/// card's editors show and send back what the Organ has.
 fn value(v: &Json) -> Value {
     match v {
         Json::Null => Value::None,
@@ -362,10 +300,6 @@ fn value(v: &Json) -> Value {
     }
 }
 
-/// Keeps the rows of publication `lease` of Organ `host` (read by board item `owner`) in the store
-/// and returns their Record ids, in order (0 for a row without a valid uid). A property whose card
-/// editor holds no unsent text shows the published text; an edit waiting for this publication
-/// goes on.
 pub(super) fn publish(
     w: &mut World,
     owner: ItemId,
@@ -477,7 +411,6 @@ pub(super) fn publish(
 }
 
 impl Mirror {
-    /// Takes a request for a published Record off Content's way out (`None`), or passes it on.
     fn claim(&self, r: Request, poster: &Poster) -> Option<Request> {
         let r = match self.subscriptions(r, poster) {
             Some(r) => r,
@@ -532,7 +465,6 @@ impl Mirror {
         None
     }
 
-    /// Whether `record` is another Organ's: published by a board, or so named in the adapter's map.
     fn remote(&self, record: RecordId) -> bool {
         self.records.borrow().contains_key(&record)
             || self.ids.borrow().as_ref().is_some_and(|ids| {
@@ -544,9 +476,6 @@ impl Mirror {
             })
     }
 
-    /// A Record view's subscription of another Organ's Record is answered here, from the boards'
-    /// feeds (`None`); an Extension Editor's goes on to the Program, which reads the schemas in
-    /// that Organ, and is also followed here.
     fn subscriptions(&self, r: Request, poster: &Poster) -> Option<Request> {
         use lince_records::queries::{RecordQuery, parse};
         match &r {
@@ -587,10 +516,6 @@ impl Mirror {
         }
     }
 
-    /// Answers Record view `sub` from the boards' feeds: its Record with the fields it asks for, or
-    /// none once the Organ withdrew it; nothing before any board published it (loading). With
-    /// `always` false, only when that changed since the last answer (the cells themselves follow
-    /// each publication).
     fn answer_view(&self, w: &mut World, sub: SubId, always: bool) {
         let Some((record, fields, last)) = self.views.borrow().get(&sub).cloned() else {
             return;
@@ -640,11 +565,6 @@ impl Mirror {
         );
     }
 
-    /// Follows the extension values of Record `record` in its Organ for Extension Editor
-    /// subscription `sub` (the old editor read them again every 3 s): one subscription the Organ
-    /// answers when they change, each change after the first asking the Program to read the
-    /// schemas again (`Resync`, `adapter::records::Computed::RemoteExtensions`); ended with the
-    /// subscription's item.
     fn follow_values(self: &Rc<Self>, w: &mut World, sub: SubId, record: RecordId) {
         if !self.extensions.borrow().contains_key(&sub) {
             return;
@@ -700,7 +620,6 @@ impl Mirror {
         }
     }
 
-    /// The requests taken since the last turn.
     fn drain(self: &Rc<Self>, w: &mut World) {
         let queue = std::mem::take(&mut *self.queue.borrow_mut());
         for r in queue {
@@ -789,8 +708,6 @@ impl Mirror {
         }
     }
 
-    /// Sends the text of `field` of `record` to its Organ, unless it is on its way, its typing
-    /// goes on or the Organ's new publication is awaited (each sends it again when it ends).
     fn commit(self: &Rc<Self>, w: &mut World, record: RecordId, field: FieldId) {
         let Some(s) = w.store.sessions.get(&(record, field)) else {
             return;
@@ -859,7 +776,6 @@ impl Mirror {
         });
     }
 
-    /// Asks the Organ to set `field` of published Record `record` to `value`; `done` gets its answer.
     fn send(
         &self,
         w: &mut World,
@@ -929,9 +845,6 @@ fn receipt(w: &mut World, id: MutationId, result: Result<MutationOk, Arc<str>>) 
     apply(w, Body::Receipt(Receipt::Mutation { id, result }));
 }
 
-/// The Record card of a published Record: the local board's card (`record_card_builder`) with the
-/// old remote card's "Record actions", "WGSL effect…" and "Extensions…" (the Program opens their
-/// editors on this Record, which read and save it in its Organ).
 fn builder(views: Rc<card::ViewStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         w.set_layout(
@@ -946,9 +859,6 @@ fn builder(views: Rc<card::ViewStore>) -> Builder {
     })
 }
 
-/// The Record cards of Area `owner` of a board reading another Organ: `rows` gives the published
-/// Records it holds, in the board's order, with their titles; cards come, go and move as the local
-/// board's do (`live::declare_region`), placed as `mode` says.
 pub(super) fn place(
     w: &mut World,
     owner: ItemId,
@@ -1008,10 +918,8 @@ mod tests {
 
     const UID: &str = "r_01JQ7Z8X9Y0ABCDEFGHJKMNPQR";
 
-    /// What the board asked of the Organ connection: the run, and the edit.
     type Asked = Rc<RefCell<Vec<(MutationId, String, String, String, String, Json, String)>>>;
 
-    /// What the board read of the Organ: the run, the host and the query.
     type Read = Rc<RefCell<Vec<(MutationId, String, Json)>>>;
 
     fn double() -> (StageDouble, Asked, Read) {
@@ -1053,7 +961,6 @@ mod tests {
         (d, asked, read)
     }
 
-    /// The Organ's publication `value` on followed read `id` (`FollowProtein`).
     fn publish_on(d: &mut StageDouble, id: MutationId, value: Json) {
         let progress = lince_content::bus::Progress {
             partial: Some(Reply::new(ui::Data(Arc::new(value)))),
@@ -1066,9 +973,6 @@ mod tests {
         d.pump();
     }
 
-    /// The old remote card's "Record actions": "WGSL effect…" and "Extensions…" (no "Simulate");
-    /// the effect editor reads the Record's effect from its Organ and its save goes on to the
-    /// Program (which saves it in that Organ), while the card's other actions stay refused.
     #[test]
     fn a_remote_card_offers_its_organs_effect_and_extensions() {
         let (mut d, _, read) = double();
@@ -1173,8 +1077,6 @@ mod tests {
         ));
     }
 
-    /// An effect editor saved with another Organ's Record, opened again in a later run before any
-    /// board read that Organ: it reads that Organ's Record, asked for by the editor's item.
     #[test]
     fn a_restored_effect_editor_reads_its_organs_record_before_any_board_publishes_it() {
         let (mut d, _, read) = double();
@@ -1244,12 +1146,6 @@ mod tests {
         assert_eq!(read.borrow().len(), 2, "the next editor follows it again");
     }
 
-    /// The old Record view and Extension Editor of another Organ's Record followed it live: a
-    /// Record view here is answered from the board's feed (never this Cell) and follows each
-    /// publication, withdrawal included; an Extension Editor's subscription goes on to the Program
-    /// (which reads the schemas in the Organ) and its Record's extension values are followed in
-    /// the Organ, a change there having the Program read the schemas again; both end with their
-    /// item.
     #[test]
     fn a_remote_records_view_and_extension_editor_follow_its_organ() {
         let (mut d, _, read) = double();
@@ -1392,7 +1288,6 @@ mod tests {
         );
     }
 
-    /// Content's way out, as its loop sends it: through the route; what passes reaches this Cell.
     fn send_out(d: &mut StageDouble) -> Vec<Request> {
         let out = std::mem::take(&mut d.w().store.out);
         let route = d
@@ -1402,9 +1297,6 @@ mod tests {
         out.into_iter().filter_map(|r| (route.0)(None, r)).collect()
     }
 
-    /// A column of a board reading Organ "organ-b" shows its published Record as the Record card;
-    /// the card's title edited goes back to that Organ with the row's baseline, none of it reaches
-    /// this Cell, the Organ's answer saves it, and its next publication shows in the card.
     #[test]
     fn a_remote_organs_rows_are_record_cards_and_their_edits_go_back_to_it() {
         let (mut d, asked, _) = double();

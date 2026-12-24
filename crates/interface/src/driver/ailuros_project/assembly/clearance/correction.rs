@@ -1,6 +1,3 @@
-//! Follow an obstruction to its board pad. Compare a housing edit or a board move on a
-//! private copy, then submit just that owner's edit if the same inputs are still current.
-
 use super::super::super::board;
 use super::*;
 use lince_ailuros_project::{
@@ -17,8 +14,6 @@ fn layout(session: &Session, plug: &Plug) -> Result<BoardFile, String> {
     BoardFile::parse(&plug.board[ELECTRONICS.len()..], bytes)
 }
 
-/// Resolve the pad by identity, even if the reference was renamed. Do not pick an arbitrary
-/// pad when the saved binding has gone stale.
 pub(super) fn select_plug(session: &Session) -> Result<ObjectRef, String> {
     let opening = opening_of(session)?;
     let plug = plug_of(session, &opening)?;
@@ -102,7 +97,6 @@ impl Proposal {
     }
 }
 
-/// Compare physical groups by footprint UUID and pad number, not by printed reference.
 fn partition(file: &BoardFile) -> Result<BTreeSet<(BTreeSet<PadRef>, BTreeSet<String>)>, String> {
     Ok(file
         .islands()?

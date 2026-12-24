@@ -1,5 +1,3 @@
-//! Store entry points for promises, effects, signals, and decisions.
-
 mod decisions;
 mod effects;
 mod promises;

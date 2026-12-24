@@ -1,6 +1,3 @@
-//! Piecewise-constant power at the DC bus. A supplier serves coincident
-//! demand first. Only surplus crosses the charging converter. A deficit
-//! uses the discharge converter or expires at the end of this interval.
 use super::*;
 #[derive(Clone, Copy)]
 enum Event {
@@ -116,8 +113,6 @@ fn credit(d: &mut Demand, dt: f64, wanted: f64, served: f64) {
         d.missed_s += dt
     }
 }
-/// The next exact crossing. No fixed integration step can move an outage or
-/// a one-second demand to the wrong side of a storage boundary.
 fn segment(
     d: &Day,
     a: &Active,

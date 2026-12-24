@@ -6,7 +6,6 @@ use crate::{
     FrequencyParameterDefinition, MissedPolicy, PositiveIntegerBinding, Slug,
 };
 
-/// Writes a Frequency in canonical DSL order.
 pub fn format_frequency(frequency: &FrequencyAst) -> String {
     render(|output| write_frequency(output, frequency))
 }

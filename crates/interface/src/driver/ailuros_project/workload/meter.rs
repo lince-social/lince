@@ -1,5 +1,3 @@
-//! Samples come from the control owner and the frame that presented its answer.
-//! Only a measured interval retains them. Summarize after closing the interval.
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,8 +7,6 @@ use crate::driver::trials::Version;
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static METER: Mutex<Vec<Reading>> = Mutex::new(Vec::new());
 
-/// State of the actual solved reading, captured before the presentation request.
-/// The voltage belongs to this reading even if the clock advances before the flip.
 #[derive(Clone, Copy)]
 pub(crate) struct Answer {
     pub volts: f64,
@@ -18,7 +14,6 @@ pub(crate) struct Answer {
     pub steps: u64,
     pub control_solves: u64,
     pub backlog_ns: u64,
-    /// The wall instant represented by the simulated sample, if the run is paced.
     pub due_ns: Option<u64>,
 }
 
@@ -74,7 +69,6 @@ pub(super) fn finish() -> Value {
     summarize(&samples)
 }
 
-/// Read only the foreground circuit. The optional Blink room has its own clock.
 fn foreground(
     w: &mut lince_content::world::World,
 ) -> Option<std::rc::Rc<crate::driver::experiment::view::Bench>> {
@@ -93,8 +87,6 @@ pub(crate) fn simulation_ns(w: &mut lince_content::world::World) -> Option<u64> 
     Some(foreground(w)?.simulation_ns())
 }
 
-/// Read the clock before copying the display series. Both exist even with
-/// the workload counters off. No per-frame sampling is needed.
 pub(crate) fn displayed(
     w: &mut lince_content::world::World,
 ) -> Option<(u64, Vec<u64>, Option<String>)> {
@@ -104,8 +96,6 @@ pub(crate) fn displayed(
     Some((now, samples, refusal))
 }
 
-/// Verify the audit against the values behind the on-screen verdict. In
-/// the non-audited build the display alone provides the latency series.
 pub(crate) fn compare_display(row: &mut Value, latencies: &[u64], refusal: Option<String>) {
     let ms: Vec<_> = latencies.iter().map(|&n| n as f64 / 1e6).collect();
     let p95 = crate::driver::trials::rank95(&ms);
@@ -131,9 +121,6 @@ fn expected_volts(index: usize) -> f64 {
     if index.is_multiple_of(2) { 20. / 19. } else { 60. / 19. }
 }
 
-/// Check the evidence returned by each child process, including the baseline.
-/// Recompute rank 95 from the display's integer times. Allow less than half
-/// a nanosecond of rounding when reading the millisecond fields back from JSON.
 pub(super) fn verify(row: &Value, instrumented: bool, version: Version) -> Result<(), &'static str> {
     let meter = &row["meter"];
     let matches_ns = |ms: &Value, ns: u64| {

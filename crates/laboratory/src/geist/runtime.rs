@@ -1,7 +1,3 @@
-//! Decision boundary shared by native, delegated and learned controllers.
-//! Time is always kernel nanoseconds. Every change to the durable document
-//! remains a separate, guarded operation.
-
 mod area;
 mod authority;
 mod hinge;
@@ -21,13 +17,9 @@ use serde::{Deserialize, Serialize};
 pub enum Decision<A> {
     Pass,
     Apply(A),
-    /// Relinquish this activation's current effects. Ordinary decisions
-    /// may continue. Host::release separately revokes the activation.
     Release,
 }
 
-/// For synchronous decisions. The host owns accepted-action counters and the
-/// cooldown. The policy can update private memory even when it chooses Pass.
 pub trait Policy<O, A> {
     type Memory;
     type Error;

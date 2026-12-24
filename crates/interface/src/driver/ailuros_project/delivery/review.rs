@@ -1,6 +1,3 @@
-//! A pre-publication set can travel to another workshop for inspection.
-//! All bytes live in one derived member, separate from the accepted release.
-//! The recipient can reproduce the set without the sender's session or tools.
 use super::super::studies::{Generated, Inputs, Key};
 use super::{Castle, DeliveryKind, ObjectKey, Prepared, Session, caption, value};
 use base64::{Engine as _, engine::general_purpose::STANDARD};

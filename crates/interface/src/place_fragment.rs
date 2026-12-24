@@ -132,12 +132,10 @@ fn place(
     dst.validate().map_err(|e| format!("{e:?}"))?;
     Ok(parts)
 }
-/// The supplied bracket scene (the Offline package's), as its package reopens.
 fn bundled() -> (Catalogue, Profile) {
     let f = supplied();
     (f.catalogue, f.profile)
 }
-/// An empty world under the bracket scene's grant: no documents but its own scene, no payloads.
 fn fictional_world() -> (Catalogue, Profile) {
     let document = Document::new();
     let profile = Profile {
@@ -169,7 +167,6 @@ fn package(
         catalogue(&crate::place_form::path(text))
     }
 }
-/// A scene as a line: its placements and its definitions by name.
 fn inspect(name: &str, doc: &Document) -> String {
     let mut names: BTreeMap<String, usize> = BTreeMap::new();
     for d in doc.definitions.values() {
@@ -192,9 +189,6 @@ fn inspect(name: &str, doc: &Document) -> String {
         list.join(", ")
     )
 }
-/// The editable copy of the source fragment in the destination edited: each definition the
-/// fragment does not hold (the copy's own revisions) renamed. The shared instance keeps the
-/// fragment's revisions, so it must come out equal to them; the result is a new package.
 fn edit_copy(v: &[String]) -> Result<(Vec<String>, String), String> {
     let (fragment, fp) = package(&v[0], bundled)?;
     let reference = &fragment
@@ -236,8 +230,6 @@ fn edit_copy(v: &[String]) -> Result<(Vec<String>, String), String> {
         ),
     ))
 }
-/// A mesh can do double duty as drawing and collision geometry. The manifest
-/// pairs its credits by item name, so disambiguate names before exporting.
 fn merge_payload(
     cat: &mut Catalogue,
     mut payload: SourcePayload,
@@ -277,8 +269,6 @@ fn merge_payload(
     Ok(())
 }
 
-/// Preserve source ownership and rights. A second package joins in the same
-/// metric frame. Both sources must already be available for offline reading.
 fn overlap(cat: &mut Catalogue, profile: &Profile, path: &str) -> Result<(), String> {
     let (mut second, p) = catalogue(&crate::place_form::path(path))?;
     if p.grant > profile.grant
@@ -319,8 +309,6 @@ fn overlap(cat: &mut Catalogue, profile: &Profile, path: &str) -> Result<(), Str
     Ok(())
 }
 
-/// Test triangles against all six planes. Whole crossed objects are retained,
-/// with the boundary reported in the preview instead of silently cutting UVs.
 fn selection(
     cat: &Catalogue,
     doc: &Document,

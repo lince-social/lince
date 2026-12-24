@@ -1,5 +1,3 @@
-//! A clocked sample is separate from its storage. Only a small description
-//! crosses the control channel. Producers own storage until every reader retires.
 pub mod replies;
 use super::Fields;
 use schemars::JsonSchema;
@@ -83,8 +81,8 @@ impl Reference {
     }
 }
 
-/// All endpoints must have been converted into this clock before joining.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "All endpoints must have been converted into this clock before joining.")]
 #[serde(deny_unknown_fields)]
 pub struct Interval {
     #[serde(with = "super::graph::counter")]
@@ -122,8 +120,6 @@ impl Interval {
     }
 }
 
-/// floor(index * numerator / denominator). Always start at the epoch to
-/// avoid a fractional frame's accumulated drift.
 pub fn boundary(index: u64, numerator: u64, denominator: u64) -> Option<u64> {
     if numerator == 0 { return None; }
     u64::try_from((u128::from(index) * u128::from(numerator))
@@ -174,9 +170,10 @@ pub struct Counts {
     pub peak_depth: u32,
 }
 
-/// Video cadence in frames per second. Derive both clocks from the same index.
-/// In particular, never round a video timestamp before finding its audio sample.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "Video cadence in frames per second. Derive both clocks from the same index.\nIn particular, never round a video timestamp before finding its audio sample."
+)]
 #[serde(deny_unknown_fields)]
 pub struct Cadence {
     pub numerator: u32,
@@ -203,8 +200,6 @@ impl Cadence {
     }
 }
 
-/// A calibrated relation between two monotonic clocks. Convert both boundaries
-/// outward and round up the uncertainty instead of truncating away a late sample.
 #[derive(Clone, Copy, Debug)]
 pub struct ClockMap {
     pub source_epoch: u64,
@@ -250,8 +245,6 @@ pub enum WindowState {
     Expired,
 }
 
-/// Coverage of an ordered, half-open sample range. Keep an incomplete reduction
-/// unavailable until every required block has arrived. A gap is terminal.
 #[derive(Debug)]
 pub struct Window {
     remaining: Range<u64>,
@@ -297,8 +290,6 @@ impl Window {
 
 struct Storage(Vec<u8>);
 
-/// Owned by the reader and every clone of one queued or checked-out sample.
-/// A reader cannot evade its quota by taking a frame before its fence retires.
 struct Permit {
     access: Weak<()>,
 }
@@ -319,8 +310,6 @@ impl Lease {
         (self.permit.access.strong_count() != 0).then_some(self.data.0.as_slice())
     }
 
-    /// A returned descriptor is a correlation value. It cannot be used to look
-    /// up storage without the original host-issued lease for this consumer.
     pub fn resolve(&self, requested: &Reference, epoch: u64, now: u64, deadline: u64) -> Option<&[u8]> {
         if now >= deadline || requested != self.description()
             || !requested.interval.current(epoch, now, u64::MAX, u64::MAX, true)
@@ -358,8 +347,6 @@ pub enum Receive {
     Revoked,
 }
 
-/// A pool serves one producer, layout, activation and calibration. All payload
-/// allocation and admission precede publication. No overruns grow the pool.
 pub struct Pool {
     stream: String,
     format: Format,

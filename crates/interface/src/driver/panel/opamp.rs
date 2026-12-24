@@ -1,8 +1,3 @@
-//! Import the licensed 113 model into a revision-pinned external worker and compare DC outputs.
-//!
-//! The op amp is `Amplifiers`/`OPA2-DIP8` at revision 2 of the newest parts library a person
-//! opened in Ailuros Project that holds it ([`crate::driver::parts::copies`]); Lince ships no
-//! sample library, so with none opened the reference says what to open.
 use lince_ecad::{
     Document, Pin,
     catalogue::{self, ArtifactKind},
@@ -27,7 +22,6 @@ const DRIVES: [(&str, &str, f64); 6] = [
     ("perf.A2", "bb.J1", 5.),
 ];
 
-/// The op amp of the newest opened library that holds it.
 async fn opened_opamp() -> Result<catalogue::Package, String> {
     for copy in crate::driver::parts::copies().iter().rev() {
         let mut library = copy.open().await?;
@@ -100,8 +94,6 @@ pub(super) fn load() -> Result<(Document, Prototype), String> {
     Ok((doc, p))
 }
 
-/// Route the two stimuli to opposite contact rows via free holes, leaving the
-/// original jumpers and package identities intact. Publish both edits together.
 pub(super) fn wire(doc: &Document, p: &mut Prototype, swapped: bool) -> Result<(), String> {
     let mut next = p.clone();
     let holes = if swapped {

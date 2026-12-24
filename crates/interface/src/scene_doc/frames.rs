@@ -1,22 +1,3 @@
-//! The Showoff's distant close-ups on the one store (stage 007; the workspace components'
-//! `scene::frames`): the Program's part.
-//!
-//! "Open the distant close-ups" starts a new store in the Program's data directory holding
-//! `lince_scene::doc::distant_closeups` (fixture B13): a sparse parent of 1 km units, a carrier
-//! 1 AU out, and two inspection frames 8,000 km apart under it, one of 1 µm with a 7 µm gauge
-//! and one of 1 nm with a 0.25 nm gap. Every frame declares its unit in the document; declaring
-//! another, moving the carrier, calibrating the canvas and chaining sixteen nested frames are
-//! each one edit accepted by the store through the same path as every other edit, and undone by
-//! accepting its inverse as a new edit (D02.8).
-//!
-//! What the section reads is computed from the document each time: `lince_world`'s
-//! `scale::closeup` builds the document's frame forest, roots each camera's view at its
-//! close-up's frame (its render unit from that frame) and measures each feature in its own frame
-//! through the nearest common ancestor, with the error stated per level. Moving the carrier is
-//! stamped on the frames' clock — integer ticks at a declared rate, same-instant order by
-//! microstep (D03.7, the kernel's `Clock` and `Stamp`): the move at microstep 0, each camera's
-//! reading after it.
-
 use std::path::Path;
 
 use lince_journal::model::{Edit, ModelStore};
@@ -35,29 +16,20 @@ use lince_world::scale::unit::{length, trim};
 
 use super::behavior::decimal;
 
-/// The undo steps the close-ups keep.
 const UNDO_STEPS: usize = 16;
-/// The frames' clock: integer ticks of a millisecond (D03.7).
 const CLOCK: Clock = Clock::fixed(SECOND / 1_000);
-/// How far one move takes the carrier, in its parent's unit (km): a million kilometres.
 const CARRIER_STEP_KM: i128 = 1_000_000;
-/// How far one move turns the carrier about z, degrees.
 const CARRIER_TURN: f64 = 15.0;
-/// The definitions of the chain, which the frame list leaves out.
 const CHAIN_PARTS: [&str; 3] = ["Nested frame", "Step start", "Step end"];
 
-/// What a session keeps of the distant close-ups.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
     selected: Option<SlotId>,
-    /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
-    /// Ticks of the frames' clock so far, and the last move's stamps.
     tick: u64,
     stamps: Vec<String>,
-    /// Why the close-ups could not be opened.
     note: Option<String>,
 }
 
@@ -68,7 +40,6 @@ fn document(s: &State) -> Result<&Document, String> {
         .ok_or_else(|| view::NO_CLOSEUPS.to_string())
 }
 
-/// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(view::NO_CLOSEUPS)?;
     store
@@ -84,7 +55,6 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// Accepts `ops` as one user edit: its inverse becomes the newest undo step.
 fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let inverse = doc::inverses(&ops);
     accept(s, ops)?;
@@ -96,12 +66,10 @@ fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// A positive decimal as typed.
 fn positive(text: &str) -> Option<Decimal> {
     decimal(text).filter(|d| d.mantissa > 0)
 }
 
-/// Whether placement `slot` belongs to the chain of nested frames.
 fn in_chain(doc: &Document, slot: SlotId) -> bool {
     doc.placements
         .get(&slot)
@@ -109,7 +77,6 @@ fn in_chain(doc: &Document, slot: SlotId) -> bool {
         .is_some_and(|d| CHAIN_PARTS.contains(&&*d.name))
 }
 
-/// Levels of frame parents above placement `slot`.
 fn depth(doc: &Document, slot: SlotId) -> usize {
     let mut n = 0;
     let mut at = doc.placements.get(&slot).and_then(|p| p.parent);
@@ -123,7 +90,6 @@ fn depth(doc: &Document, slot: SlotId) -> usize {
     n
 }
 
-/// A placement's name: its definition's.
 fn name(doc: &Document, slot: SlotId) -> String {
     doc.placements
         .get(&slot)
@@ -132,7 +98,6 @@ fn name(doc: &Document, slot: SlotId) -> String {
         .unwrap_or_else(|| slot.to_string())
 }
 
-/// The carrier's next pose: a million kilometres farther along x, turned 15° more about z.
 fn carrier_moved(from: doc::Pose) -> doc::Pose {
     let [x, y, z] = from.coordinates();
     let x = match x.typed {
@@ -155,7 +120,6 @@ fn carrier_moved(from: doc::Pose) -> doc::Pose {
     ))
 }
 
-/// A new store of the distant close-ups in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     *s = State::default();
     let opened = (|| {
@@ -315,7 +279,6 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
     }
 }
 
-/// A coordinate as typed, else its binary value.
 fn coordinate(c: &Coordinate) -> String {
     match c.typed {
         Some(d) => d.to_string(),
@@ -346,12 +309,10 @@ fn row(doc: &Document, slot: SlotId, selected: bool) -> Option<view::Row> {
     })
 }
 
-/// "{error} m" in scientific notation, for stated errors far below the features.
 fn tiny(m: f64) -> String {
     format!("{m:.1e} m")
 }
 
-/// Each camera's view and what it reads of both features, and the gauge on the canvas.
 fn readings(doc: &Document, ids: &DistantCloseups) -> (Vec<String>, Option<f64>) {
     let features = closeup::b13_features(ids);
     let cameras = closeup::b13_cameras(ids, DVec3::ZERO);
@@ -407,7 +368,6 @@ fn readings(doc: &Document, ids: &DistantCloseups) -> (Vec<String>, Option<f64>)
     (lines, gauge)
 }
 
-/// The chain's lines: the step in its own frame, through sixteen levels against the budget.
 fn chain_lines(doc: &Document, chain: &NestedChain) -> Vec<String> {
     let Some(r) = closeup::read_chain(doc, chain) else {
         return Vec::new();
@@ -520,10 +480,6 @@ mod tests {
         lines.iter().any(|l| l.contains(text))
     }
 
-    /// Stage 007's showcase through the Program's part: the close-ups read the same from both
-    /// cameras before and after the carrier moves, a unit is declared and undone, the canvas is
-    /// calibrated, the chain answers within its budget and a seventeenth level reports the
-    /// limit; the store reopens with every unit and the calibration.
     #[test]
     fn the_close_ups_keep_their_measurements_through_a_move_a_calibration_and_a_reopen() {
         let dir = scratch("closeups");

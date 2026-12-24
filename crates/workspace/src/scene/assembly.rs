@@ -1,15 +1,3 @@
-//! "Bracket assembly" of the Scene document inspector (stage 005c's laboratory showcase): an
-//! assembly that is a definition, on the one store. "Try the bracket example" opens it beside
-//! the example's draft: a bracket holding a turned screw, placed twice. Each occurrence is listed
-//! by its slot path; the selected one's turn is edited in degrees, as a local override when the
-//! occurrence is inside a placement, and undone; the store reopens with every occurrence found
-//! again by its path. A placement links to the selected Room member, and selecting either
-//! selects the other; the line under the link counts the copies of the desktop scene made since
-//! the link, which stays at zero.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx, MAX_FIELD, bridge};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -51,69 +39,51 @@ pub const LINKED: &str =
 pub const NOT_A_TURN: &str = "Type each turn as a number of degrees.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// "Reopened the bracket assembly: {n} occurrences resolved by their slot paths."
 pub fn reopened(occurrences: usize) -> String {
     format!(
         "Reopened the bracket assembly: {occurrences} occurrences resolved by their slot paths."
     )
 }
 
-/// "Desktop-scene copies since the link: {n}".
 pub fn copies_line(copies: u64) -> String {
     format!("Desktop-scene copies since the link: {copies}")
 }
 
-/// The assembly's store.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
     pub occurrences: usize,
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
 }
 
-/// One occurrence, as the list shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Row {
-    /// Its placement and the names of the slots below it: "Bracket assembly 1 / Screw".
     pub path: Arc<str>,
-    /// Its identity: the placement's and the slots' ids.
     pub key: Arc<str>,
     pub selected: bool,
-    /// Its pose is a local override.
     pub overridden: bool,
 }
 
-/// How the selected placement stands to the canvas.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub enum Link {
-    /// It is linked to this canvas item.
     Linked { placement: Arc<str> },
-    /// Nothing is linked: it can be.
     Free,
-    /// Another placement is linked.
     Elsewhere,
 }
 
-/// The selected occurrence.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Selected {
     pub path: Arc<str>,
     pub definition: Arc<str>,
     pub key: Arc<str>,
-    /// Its frame parent: a placement or a slot, or the root.
     pub parent: Arc<str>,
-    /// Metres in the document's root frame.
     pub metres: [Arc<str>; 3],
-    /// Degrees about X, Y and Z of its own pose.
     pub turn: [Arc<str>; 3],
     pub scale: Arc<str>,
     pub overridden: bool,
-    /// For a placement: how it stands to the canvas.
     pub link: Option<Link>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
@@ -121,16 +91,13 @@ pub struct View {
     pub selected: Option<Selected>,
     pub can_undo: bool,
     pub can_redo: bool,
-    /// Copies of the desktop scene made since the link, once linked.
     pub copies: Option<u64>,
-    /// Whether the linked canvas item is the canvas selection, once linked.
     pub canvas_selected: Option<bool>,
-    /// Why the assembly could not be opened with the example.
     pub note: Option<Arc<str>>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -138,24 +105,27 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store holding the bracket assembly, in place of the one there.
+    #[schemars(
+        description = "A new store holding the bracket assembly, in place of the one there."
+    )]
     Open,
     Select {
         key: Arc<str>,
     },
-    /// The selected occurrence's turn, in degrees about X, Y and Z.
+    #[schemars(description = "The selected occurrence's turn, in degrees about X, Y and Z.")]
     Turn {
         degrees: [String; 3],
     },
     Undo,
     Redo,
-    /// Opens the store again and resolves every occurrence.
+    #[schemars(description = "Opens the store again and resolves every occurrence.")]
     Reopen,
-    /// Links the selected placement to the one selected canvas item, a Room member.
+    #[schemars(
+        description = "Links the selected placement to the one selected canvas item, a Room member."
+    )]
     Link,
 }
 
-/// "Bracket assembly: {placements} placements · {occurrences} occurrences · revision {r}".
 pub fn store_line(s: &Store) -> String {
     format!(
         "Bracket assembly: {} placements · {} occurrences · revision {}",
@@ -163,7 +133,6 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// An occurrence's button: "Selected occurrence {path}" or "Occurrence {path}".
 pub fn row_caption(r: &Row) -> String {
     format!(
         "{} {}",
@@ -176,7 +145,6 @@ pub fn row_caption(r: &Row) -> String {
     )
 }
 
-/// The selected occurrence's details.
 pub fn details(s: &Selected) -> String {
     let mut out = format!(
         "Definition {}\nSlot path {}\nFrame parent {}\nIn the root frame (m) {}, {}, {}\nScale {}",
@@ -188,7 +156,6 @@ pub fn details(s: &Selected) -> String {
     out
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

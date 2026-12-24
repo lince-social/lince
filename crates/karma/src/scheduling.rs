@@ -1,5 +1,3 @@
-//! Cadences, clocks, occurrence identity, and deadline planning.
-
 pub mod cadence;
 pub mod calendar;
 pub mod calendar_runtime;

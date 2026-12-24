@@ -1,7 +1,3 @@
-//! Nonlinear teaching fixture. Positive angles are measured from vertical
-//! down, angular momentum in N·m·s and torque in N·m. Observation and decision
-//! intervals are exact multiples of the integrator step.
-
 use lince_kernel::{
     Advanced, Clock, Dim, DomainId, Master, Port, PortId, SECOND, Snapshot, StepError, Stepping,
     Time, Ty, Value,
@@ -77,9 +73,6 @@ impl Pendulum {
         Ok(work)
     }
 
-    /// One RK4 substep and the integral of absolute applied power by the same
-    /// quadrature. For a wind trial call SwingClock::advance_with to meter the
-    /// intervention alone.
     #[inline]
     pub fn step(
         &self,
@@ -90,8 +83,6 @@ impl Pendulum {
         self.step_metered(state, torque_nm, torque_nm, step_ns)
     }
 
-    /// Integrate total generalized torque while charging the controller only
-    /// for its own contribution. Both use exactly the same RK4 stage rates.
     #[inline]
     pub(crate) fn step_metered(
         &self,
@@ -348,7 +339,6 @@ impl Stepping for HingeDomain {
     }
 }
 
-/// Small port handle. The actual motion belongs to the master's domain.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Axis(DomainId);
 
@@ -418,8 +408,6 @@ impl Axis {
     }
 }
 
-/// Closed, single-axis clock with no cross-domain feeds. No per-decision
-/// allocation, no rounding between decision time and the solver clock.
 #[derive(Debug)]
 pub struct SwingClock {
     master: Master,
@@ -525,8 +513,6 @@ impl SwingClock {
     }
 }
 
-/// Vertical centre-of-mass dynamics in the world frame. Electrical power and
-/// logical connections do not supply a mechanical restraint.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Board {
     pub mass_kg: f64,

@@ -1,7 +1,3 @@
-//! Typed Karma programs, exact evaluation, and schedule planning.
-//!
-//! These operations use their supplied inputs and need no Lince runtime or database.
-
 mod model;
 mod program;
 mod scheduling;

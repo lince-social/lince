@@ -1,23 +1,3 @@
-//! A workspace's World from the saved scene's typed 3D records (J-24, `lince_scene::spatial`;
-//! DECISIONS.md W-67): each record converted to the World's own type, and [`WorldSync`], which keeps
-//! a World in step with them one change at a time — a light's change rewrites that light, a
-//! material's that material, a terrain effect's the field (and the Stage the tiles it reaches).
-//!
-//! Pure, like the rest of the crate. The Stage owns the World and calls this on its thread:
-//! - it resolves each placement from its own rows ([`Placed`]: where it stands; the Program maps
-//!   saved placements to rows by their pids) and reports their moves ([`WorldSync::moved`]);
-//! - it builds each card's slab from its row ([`WorldSync::slab`]);
-//! - it imports the assets this asks for on a worker ([`WorldSync::take_wanted`]) and hands each
-//!   model back ([`WorldSync::model_ready`]); a splat cloud's frame object is made here
-//!   ([`WorldSync::cloud_frame`]) and its cloud given to the Stage's splat pass by the Stage;
-//! - a material's texture from an asset (`<assets>/<id>/source.{png,jpg,webp}`) is asked for the
-//!   same way once the Stage allows it ([`WorldSync::enable_textures`], the gated path
-//!   `material-texture`): the Stage decodes it on its worker, names it by one of the World's
-//!   texture slots and hands the slot back ([`WorldSync::texture_ready`]); a texture no material
-//!   names any more gives its slot back ([`WorldSync::take_freed_textures`]);
-//! - an attached light's driver (`3d.light-drive`, [`RecordChange::LightDrive`]) scales its
-//!   intensity by the task reading the Program gives for it ([`WorldSync::set_light_reading`]).
-
 use crate::camera::Camera;
 use crate::collide::Colliders;
 use crate::gpu::MAX_LIGHTS;
@@ -37,68 +17,47 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// A spatial workspace's records as saved, for `Stage::world_install`.
 #[derive(Clone, Debug, Default)]
 pub struct WorkspaceRecords {
-    /// Its lighting (`Lighting::default()` without one).
     pub lighting: Lighting,
-    /// Its materials.
     pub materials: Vec<MaterialSpec>,
-    /// Each placement's 3D record with the placement's content, keyed by the placement's pid.
     pub records: Vec<(Pid, Content, Spatial)>,
-    /// The material each card's slab shows (its `3d.material` setting), by placement pid.
     pub slab_materials: Vec<(Pid, Pid)>,
-    /// The data directory's asset folder: `<assets>/<32-hex id>/source.{gltf,glb,gcloud,ply}`.
     pub assets: PathBuf,
 }
 
-/// One applied operation of the saved scene that touches a spatial workspace's World, for
-/// `Stage::world_change`.
 #[derive(Clone, Debug)]
 pub enum RecordChange {
-    /// `SetMaterial`: added or replaced.
     Material(MaterialSpec),
-    /// `RemoveMaterial`.
     MaterialRemoved(Pid),
-    /// `SetSpatial`: a placement's record replaced (`Some`) or cleared, with its content.
     Spatial {
         placement: Pid,
         content: Content,
         record: Option<Spatial>,
     },
-    /// `SetLighting`.
     Lighting(Lighting),
-    /// A placement that carries a 3D record changed its content (a model's source).
     Content { placement: Pid, content: Content },
-    /// A card's `3d.material` setting changed (`None`: removed).
     SlabMaterial {
         placement: Pid,
         material: Option<Pid>,
     },
-    /// A light placement's `3d.light-drive` setting (`LightDrive::Constant`: removed).
     LightDrive { placement: Pid, drive: LightDrive },
 }
 
-/// Where a placement stands, as the Stage resolves it from its row.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placed {
     pub pos: DVec3,
     pub rot: Quat,
-    /// The scale of the Area it is in (1 outside any).
     pub area_scale: f32,
 }
 
-/// What kind of asset an instance shows, or a material's texture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AssetKind {
     Model,
     Splats,
-    /// A material's picture (`Texture::Asset`), decoded at most 1,024 px a side.
     Texture,
 }
 
-/// An asset to import, for the Stage's worker: the folder `<assets>/<id>`, which holds
-/// `source.{gltf,glb}` (a model) or `source.{gcloud,ply}` (a cloud).
 #[derive(Clone, Debug, PartialEq)]
 pub struct AssetWanted {
     pub id: String,
@@ -106,7 +65,6 @@ pub struct AssetWanted {
     pub dir: PathBuf,
 }
 
-/// The source file of an asset in its folder, if there is one of its kind.
 pub fn asset_source(dir: &Path, kind: AssetKind) -> Option<PathBuf> {
     let names: &[&str] = match kind {
         AssetKind::Model => &["source.glb", "source.gltf"],
@@ -116,9 +74,6 @@ pub fn asset_source(dir: &Path, kind: AssetKind) -> Option<PathBuf> {
     names.iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
-/// A material record as the World's material (W-11). An asset texture is not sampled here: the
-/// colour stands in until [`WorldSync`] names the texture's slot (the Stage's gated path
-/// `material-texture`; without it, W-50's interim).
 pub fn material(s: &MaterialSpec) -> Material {
     let pattern = match &s.texture {
         Texture::Plain | Texture::Asset(_) => Pattern::None,
@@ -142,8 +97,6 @@ pub fn material(s: &MaterialSpec) -> Material {
     }
 }
 
-/// A light record at its placement's position as the World's light (W-13, W-14). A direction of
-/// zero (which the record refuses for a spot or directional light) shines down.
 pub fn light(s: &LightSpec, pos: DVec3) -> Light {
     let dir = Vec3::new(s.dir[0], s.dir[1], s.dir[2]);
     let dir = if dir.length() > 0.0 {
@@ -170,9 +123,6 @@ pub fn light(s: &LightSpec, pos: DVec3) -> Light {
     }
 }
 
-/// A terrain effect record centred at its placement's canvas position as the World's effect
-/// (W-33). A formula arrives as text and is not compiled yet (W-34: the backend's): until it is,
-/// the effect is flat.
 pub fn effect(s: &TerrainEffectSpec, centre: [f64; 2]) -> Effect {
     let preset = match s.preset {
         TerrainPreset::Hill => Preset::Hill,
@@ -193,12 +143,10 @@ pub fn effect(s: &TerrainEffectSpec, centre: [f64; 2]) -> Effect {
     }
 }
 
-/// A workspace's lighting as the World's ambient light and exposure (W-14).
 pub fn lighting(l: &Lighting) -> ([f32; 3], Exposure) {
     (l.ambient, Exposure::ev100(l.exposure_ev100))
 }
 
-/// A saved position in world units (`lince_scene::WorldPos`: cells of 2²⁰ units).
 pub fn position(p: &WorldPos) -> DVec3 {
     let c = lince_scene::CELL_UNITS;
     DVec3::new(
@@ -208,7 +156,6 @@ pub fn position(p: &WorldPos) -> DVec3 {
     )
 }
 
-/// A saved orientation (x, y, z, w) as the World's; a zero quaternion is the identity.
 pub fn orientation(q: &lince_scene::Quat) -> Quat {
     let r = Quat {
         x: q[0],
@@ -229,7 +176,6 @@ pub fn orientation(q: &lince_scene::Quat) -> Quat {
     }
 }
 
-/// The saved 3D camera as the World's (the same axes, W-03), for a target of `aspect`.
 pub fn camera(c: &SpatialCamera, aspect: f32) -> Camera {
     Camera {
         pos: position(&c.pos),
@@ -240,7 +186,6 @@ pub fn camera(c: &SpatialCamera, aspect: f32) -> Camera {
     }
 }
 
-/// The World's camera as the scene saves it.
 pub fn camera_record(c: &Camera) -> SpatialCamera {
     SpatialCamera {
         pos: WorldPos::from_units([c.pos.x, c.pos.y, c.pos.z]),
@@ -250,8 +195,6 @@ pub fn camera_record(c: &Camera) -> SpatialCamera {
     }
 }
 
-/// An instance's pose: its placement's position and orientation, its record's units per metre
-/// times the Area's scale (W-51).
 pub fn instance_pose(s: &InstanceSpec, at: &Placed) -> Pose {
     let k = s.scale * at.area_scale;
     Pose {
@@ -261,25 +204,20 @@ pub fn instance_pose(s: &InstanceSpec, at: &Placed) -> Pose {
     }
 }
 
-/// A card's body as the Stage gives it from its row: the face's centre and orientation (the
-/// face's normal is the orientation's z), half extents (x, y and the slab's depth), its colour.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SlabFace {
     pub centre: DVec3,
     pub rot: Quat,
     pub half: [f32; 3],
-    /// sRGB8 tint (red in the low byte), `u32::MAX` none.
     pub tint: u32,
 }
 
-/// What a placement's record made in the World.
 #[derive(Clone, Debug)]
 enum Made {
     Light {
         slot: usize,
     },
     Terrain,
-    /// An instance whose asset is not in the World yet (imported, or not found).
     Waiting,
     Model {
         objects: Vec<ObjectId>,
@@ -297,12 +235,9 @@ struct Held {
     made: Made,
 }
 
-/// Changes a [`WorldSync`] call made that the Stage acts on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Synced {
-    /// The terrain field changed: tiles built from the old one are stale.
     pub terrain: bool,
-    /// Static geometry changed (slabs, models, terrain): the colliders are stale.
     pub statics: bool,
 }
 
@@ -315,38 +250,23 @@ impl Synced {
     }
 }
 
-/// A World kept in step with its workspace's records: what each record made, by its pid.
 #[derive(Debug, Default)]
 pub struct WorldSync {
-    /// Material slots by the material's pid, and the slots of removed materials.
     materials: HashMap<Pid, u16>,
     free_materials: Vec<u16>,
-    /// The slab material: the default, tinted per slab with its card's colour.
     slab_material: u16,
-    /// The material a card's slab shows, by its pid.
     slab_materials: HashMap<Pid, Pid>,
-    /// The mesh a card's body is in place of the box, by its pid: a mesh effect's geometry
-    /// ([`WorldSync::set_slab_mesh`]).
     slab_meshes: HashMap<Pid, MeshId>,
     unit_box: MeshId,
-    /// Light slots by their placement.
     lights: [Option<Pid>; MAX_LIGHTS],
     held: HashMap<Pid, Held>,
-    /// Slabs by the Stage's key for their row, with the placement pid whose material they show.
     slabs: HashMap<u32, (ObjectId, Option<Pid>)>,
-    /// Models in the World (their meshes and material rows, shared by their instances), by id.
     entered: HashMap<String, (Arc<ModelAsset>, Entered)>,
     assets: PathBuf,
     wanted: Vec<AssetWanted>,
-    /// Asked for and not back yet.
     asked: HashMap<String, AssetKind>,
-    /// Light placements' drivers (`3d.light-drive`, the constant one absent) and the task readings
-    /// the Program gave for them.
     drives: HashMap<Pid, LightDrive>,
     readings: HashMap<Pid, TaskReading>,
-    /// Asset textures: whether the Stage decodes them (its gate `material-texture`), the asset each
-    /// material names, the World's texture slot of each that landed, those asked for, those that
-    /// failed (with why), and the slots of those no material names any more, for the Stage to free.
     textures_on: bool,
     material_assets: HashMap<Pid, String>,
     textures: HashMap<String, u32>,
@@ -356,9 +276,6 @@ pub struct WorldSync {
 }
 
 impl WorldSync {
-    /// Brings an empty World (`World::new()`) to `records`; `resolve` says where each placement
-    /// stands. Records whose placement the Stage does not show are kept and made when it does
-    /// ([`WorldSync::moved`]).
     pub fn install(
         records: &WorkspaceRecords,
         world: &mut World,
@@ -394,8 +311,6 @@ impl WorldSync {
         (s, synced)
     }
 
-    /// Applies one change. `resolve` says where a placement stands; `serial` is the newest frame
-    /// that may still read what is removed.
     pub fn apply(
         &mut self,
         change: &RecordChange,
@@ -481,9 +396,6 @@ impl WorldSync {
         }
     }
 
-    /// The task reading of the element light placement `placement` is attached to (`None`: it has
-    /// none, a driven light is dark), from the Program: a driven light's intensity follows it.
-    /// Whether a light in the World changed.
     pub fn set_light_reading(
         &mut self,
         placement: Pid,
@@ -504,13 +416,10 @@ impl WorldSync {
             && self.relight(placement, world)
     }
 
-    /// The driver of light placement `placement`.
     pub fn light_drive(&self, placement: Pid) -> LightDrive {
         self.drives.get(&placement).copied().unwrap_or_default()
     }
 
-    /// Light record `spec` of `placement` at `pos` as the World's light, its intensity times its
-    /// driver's strength.
     fn shine(&self, placement: Pid, spec: &LightSpec, pos: DVec3) -> Light {
         let mut l = light(spec, pos);
         l.intensity *= self
@@ -519,8 +428,6 @@ impl WorldSync {
         l
     }
 
-    /// Light placement `placement` written again (its driver or reading changed); whether it is in
-    /// the World.
     fn relight(&self, placement: Pid, world: &mut World) -> bool {
         if let Some(Held {
             record: Spatial::Light(spec),
@@ -535,8 +442,6 @@ impl WorldSync {
         false
     }
 
-    /// The Stage decodes asset textures (its gate allows them): every material that names one asks
-    /// for it now, and later ones as they come.
     pub fn enable_textures(&mut self) {
         if self.textures_on {
             return;
@@ -548,13 +453,10 @@ impl WorldSync {
         }
     }
 
-    /// Whether texture `id` is asked for and not landed (or failed).
     pub fn waits_for_texture(&self, id: &str) -> bool {
         self.textures_asked.contains(id)
     }
 
-    /// Texture `id` landed in the World's texture slot `slot`: every material that names it
-    /// samples it. `false` when no material names it any more (the Stage frees the slot again).
     pub fn texture_ready(&mut self, id: &str, slot: u32, world: &mut World) -> bool {
         self.textures_asked.remove(id);
         if !self.material_assets.values().any(|a| a == id) {
@@ -571,25 +473,19 @@ impl WorldSync {
         true
     }
 
-    /// Texture `id` could not be decoded or placed: its materials keep their colour, until the
-    /// material is written again (the old "Retry missing texture").
     pub fn texture_failed(&mut self, id: &str, why: &str) {
         self.textures_asked.remove(id);
         self.textures_failed.insert(id.to_string(), why.to_string());
     }
 
-    /// Why texture `id` failed, if it did.
     pub fn texture_failure(&self, id: &str) -> Option<&str> {
         self.textures_failed.get(id).map(String::as_str)
     }
 
-    /// The World's texture slot of texture `id`, once it landed.
     pub fn texture_slot(&self, id: &str) -> Option<u32> {
         self.textures.get(id).copied()
     }
 
-    /// The textures no material names any more, with their slots, taken once: the Stage names
-    /// nothing by those slots again and lets their images go.
     pub fn take_freed_textures(&mut self) -> Vec<(String, u32)> {
         std::mem::take(&mut self.textures_freed)
     }
@@ -611,8 +507,6 @@ impl WorldSync {
         });
     }
 
-    /// Material `pid` names asset texture `id` now (or none): the texture asked for, and one no
-    /// material names any more freed.
     fn name_texture(&mut self, pid: Pid, id: Option<&str>) {
         let old = match id {
             Some(id) => self.material_assets.insert(pid, id.to_string()),
@@ -632,7 +526,6 @@ impl WorldSync {
         }
     }
 
-    /// A placement with a record stands somewhere new (or for the first time).
     pub fn moved(
         &mut self,
         placement: Pid,
@@ -689,24 +582,18 @@ impl WorldSync {
         }
     }
 
-    /// The World's slot of material `material` (its record's pid), while the workspace has it
-    /// (F5's albedo rule: an effect shown as the material a card's placement names).
     pub fn material_slot(&self, material: Pid) -> Option<u16> {
         self.materials.get(&material).copied()
     }
 
-    /// The placements whose records this holds: the rows the Stage follows.
     pub fn placements(&self) -> impl Iterator<Item = Pid> + '_ {
         self.held.keys().copied()
     }
 
-    /// Where a placement with a record stood when last made.
     pub fn placed(&self, placement: Pid) -> Option<Placed> {
         self.held.get(&placement).map(|h| h.at)
     }
 
-    /// The placements whose records made a splat cloud's frame object, with that object (the
-    /// Stage shows each cloud in its workspace's flat views at its placement, C9.5).
     pub fn cloud_placements(&self) -> impl Iterator<Item = (Pid, ObjectId)> + '_ {
         self.held.iter().filter_map(|(p, h)| match h.made {
             Made::Splats { object } => Some((*p, object)),
@@ -714,7 +601,6 @@ impl WorldSync {
         })
     }
 
-    /// The terrain field: the sum of the enabled effects.
     pub fn field(&self) -> Field {
         let mut effects: BTreeMap<Pid, Effect> = BTreeMap::new();
         for (pid, h) in &self.held {
@@ -730,12 +616,10 @@ impl WorldSync {
         }
     }
 
-    /// Imports to run, taken once each: models, clouds and (once enabled) textures.
     pub fn take_wanted(&mut self) -> Vec<AssetWanted> {
         std::mem::take(&mut self.wanted)
     }
 
-    /// A model asset came back from its import: every instance of it waiting is made.
     pub fn model_ready(
         &mut self,
         id: &str,
@@ -769,9 +653,6 @@ impl WorldSync {
         synced
     }
 
-    /// A splat cloud's import came back (or failed): the placements waiting for it, each with the
-    /// frame object made for it (`ObjectKind::Splats`, at its instance pose), for the Stage to
-    /// hand the cloud to its splat pass.
     pub fn cloud_frame(
         &mut self,
         id: &str,
@@ -814,23 +695,18 @@ impl WorldSync {
         out
     }
 
-    /// An import failed: the placements waiting for it stay empty (the Stage reports it once).
     pub fn import_failed(&mut self, id: &str) {
         self.asked.remove(id);
     }
 
-    /// Whether an instance waits for asset `id` (asked for and not landed).
     pub fn waits_for(&self, id: &str) -> bool {
         self.asked.contains_key(id)
     }
 
-    /// Whether a model the records place is still being imported: until it lands it has no
-    /// collision shape, so the camera does not fly (`05g` §15).
     pub fn models_pending(&self) -> bool {
         self.asked.values().any(|k| *k == AssetKind::Model)
     }
 
-    /// A card's slab, by the Stage's key for its row: made, or moved and retinted.
     pub fn slab(
         &mut self,
         key: u32,
@@ -888,7 +764,6 @@ impl WorldSync {
         }
     }
 
-    /// A card's slab goes (its row went, or lost its depth).
     pub fn remove_slab(&mut self, key: u32, world: &mut World, serial: u64) -> Synced {
         match self.slabs.remove(&key) {
             Some((id, _)) => {
@@ -902,16 +777,10 @@ impl WorldSync {
         }
     }
 
-    /// The keys of the slabs made.
     pub fn slab_keys(&self) -> impl Iterator<Item = u32> + '_ {
         self.slabs.keys().copied()
     }
 
-    /// The mesh the body of `placement`'s card is, in place of the box (a mesh effect's geometry,
-    /// within the unit cube: the card's box stretches it as it does the box); `None` gives the box
-    /// back. The mesh enters the arena like any other and the one it replaces leaves it by
-    /// `serial`, after the slabs that showed it show the new one. The body still collides as its
-    /// box. (The Stage calls this only behind its gate of unvalidated GPU paths, `mesh-effect`.)
     pub fn set_slab_mesh(
         &mut self,
         placement: Pid,
@@ -947,18 +816,14 @@ impl WorldSync {
         Synced::default()
     }
 
-    /// Whether `placement`'s card has a mesh of its own for a body.
     pub fn has_slab_mesh(&self, placement: Pid) -> bool {
         self.slab_meshes.contains_key(&placement)
     }
 
-    /// The mesh of its own `placement`'s card has for a body, if any.
     pub fn slab_mesh(&self, placement: Pid) -> Option<MeshId> {
         self.slab_meshes.get(&placement).copied()
     }
 
-    /// The static geometry for the camera and Dynamics (W-53): slabs as boxes, each model instance
-    /// through its asset's BVH under its pose, the ground (the canvas plane lifted by the field).
     pub fn colliders(&self, world: &World, meshes: &Meshes, version: u64) -> Colliders {
         let mut c = Colliders::from_world(world, meshes, Some(self.field()));
         for (pid, h) in &self.held {
@@ -1027,7 +892,6 @@ impl WorldSync {
         self.slab_material_of(placement) != self.slab_material
     }
 
-    /// Slabs whose material changed (a `3d.material` setting, a material removed) show the new one.
     fn retint_slabs(&mut self, world: &mut World, meshes: &Meshes) {
         let slabs: Vec<(u32, ObjectId, Option<Pid>)> = self
             .slabs
@@ -1046,7 +910,6 @@ impl WorldSync {
         }
     }
 
-    /// Replaces (or clears) a placement's record and what it made.
     #[expect(
         clippy::too_many_arguments,
         reason = "a record, its placement, and the World it changes"
@@ -1104,7 +967,6 @@ impl WorldSync {
         synced
     }
 
-    /// Makes a waiting instance from its asset in the World, or asks for its import.
     fn make_instance(&mut self, pid: Pid, world: &mut World, meshes: &mut Meshes) -> Synced {
         let Some((id, kind)) = self.held.get(&pid).and_then(|h| source_of(&h.content)) else {
             return Synced::default();
@@ -1145,7 +1007,6 @@ impl WorldSync {
         }
     }
 
-    /// Takes away what a placement's record made.
     fn unmake(&mut self, pid: Pid, world: &mut World, meshes: &mut Meshes, serial: u64) -> Synced {
         let Some(h) = self.held.remove(&pid) else {
             return Synced::default();
@@ -1202,9 +1063,6 @@ impl WorldSync {
 }
 
 impl WorldSync {
-    /// A model no placement shows any more leaves the World (W-68): its meshes are released at frame
-    /// `serial` (their ranges reused once it has completed), its material rows' slots go back to the
-    /// free list, reset to the default, and its asset is no longer held here.
     fn leave_if_unused(&mut self, id: &str, world: &mut World, meshes: &mut Meshes, serial: u64) {
         if self.held.values().any(|h| {
             matches!(h.made, Made::Model { .. })
@@ -1224,15 +1082,10 @@ impl WorldSync {
         }
     }
 
-    /// The models in the World (entered and shared by their instances), by asset id.
     pub fn models_entered(&self) -> usize {
         self.entered.len()
     }
 
-    /// Each entered model mesh's arena id and its collider's arcs (the Stage seeds its static
-    /// colliders from them, DW-15), at the level the largest scale among the model's instances asks
-    /// for (DW-16: within 2 world units; the instances share the mesh): the default scale's level
-    /// was made at import, another is made once (main's one-off for World, 27 November).
     pub fn model_collision(
         &self,
     ) -> impl Iterator<Item = (MeshId, crate::mesh::CollisionArcs)> + '_ {
@@ -1246,8 +1099,6 @@ impl WorldSync {
         })
     }
 
-    /// The largest scale among the instances of model `id` held here: an instance spec's units a
-    /// metre times its Area's scale (`instance_pose`); the default spec's without one.
     fn largest_scale(&self, id: &str) -> f32 {
         self.held
             .values()
@@ -1262,7 +1113,6 @@ impl WorldSync {
     }
 }
 
-/// The asset an instance's content shows: its id and kind.
 fn source_of(c: &Content) -> Option<(String, AssetKind)> {
     match c {
         Content::Model { source } => Some((source.to_string(), AssetKind::Model)),
@@ -1556,9 +1406,6 @@ mod tests {
         assert_eq!(sync.colliders(&world, &meshes, 7).version, 7);
     }
 
-    /// DW-16 (main's one-off for World, 27 November): physics takes the level of a model's meshes
-    /// that its largest instance asks for — within 2 world units after the instance's scale; its
-    /// instances share the mesh.
     #[test]
     fn a_models_collision_follows_its_largest_instance_scale() {
         let mut world = World::new();
@@ -1626,8 +1473,6 @@ mod tests {
         assert_eq!(seeded(&sync), vec![for_scale(50.0)]);
     }
 
-    /// W-68: the last instance of a model takes the model out of the World — its meshes once the
-    /// frame that removed it has completed, its material slots at once, for the next to reuse.
     #[test]
     fn a_models_last_instance_takes_its_meshes_and_materials_with_it() {
         let mut world = World::new();

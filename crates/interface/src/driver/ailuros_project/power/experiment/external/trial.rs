@@ -1,5 +1,3 @@
-//! Only the operator's Run action can construct the worker job. The DTO
-//! for a result contains neither the library nor a worker-local handle.
 mod evidence;
 use super::*;
 use crate::driver::experiment::fmi as bridge;

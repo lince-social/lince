@@ -1,14 +1,3 @@
-//! User-authored compositions (`05e` §9–§10, `05s` E7).
-//!
-//! A saved composition document — parts, their settings, their event bindings — is decoded,
-//! validated and compiled on a worker ([`World::job`]), never in a Content turn: a document from a
-//! contact is untrusted, and every limit is checked before anything is built. What comes back is
-//! a [`Compiled`] composition: parts with their settings as literals or small stack programs,
-//! bindings as ordinary actions. Its builder makes real rows, like any component: a text part's text
-//! follows the composition's values; a binding listens for its event in the item's scope; a
-//! button runs its action. Actions are composition-local (`composition.set`, `composition.emit`)
-//! or go to the backend as ordinary Actions, where permissions are decided.
-
 use crate::card;
 use lince_content::bus::{RecordId, SubDemand, SubId};
 use lince_content::place::AreaDef;
@@ -27,19 +16,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The document's format.
 pub const FORMAT: &str = "lince.custom_component";
-/// The most bytes a document has.
 pub const MAX_BYTES: usize = 256 * 1024;
 pub const MAX_PARTS: usize = 256;
 pub const MAX_DEPTH: usize = 8;
 pub const MAX_SETTINGS: usize = 32;
 pub const MAX_BINDINGS: usize = 32;
-/// The most steps an expression runs.
 pub const MAX_STEPS: usize = 4096;
-/// The most characters a text (a setting, an expression's result) has.
 pub const MAX_TEXT: usize = 4096;
-/// The most operations an expression compiles to.
 pub const MAX_OPS: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -124,7 +108,6 @@ pub enum Immunity {
     Isolation,
 }
 
-/// What a part is (CC8).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Component {
@@ -167,7 +150,6 @@ pub enum Component {
     },
 }
 
-/// A value an expression works with.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Val {
     Num(f64),
@@ -175,14 +157,11 @@ pub enum Val {
     Bool(bool),
 }
 
-/// Longer than [`MAX_TEXT`] characters (a text's bytes are never fewer than its characters,
-/// so a short one is not counted).
 fn too_long(t: &str) -> bool {
     t.len() > MAX_TEXT && t.chars().count() > MAX_TEXT
 }
 
 impl Val {
-    /// Writes the value as text at the end of `out`, as [`Val::text`] makes it.
     fn push_text(&self, out: &mut String) {
         use std::fmt::Write;
         match self {
@@ -263,28 +242,20 @@ enum Op {
     Le,
     Gt,
     Ge,
-    /// Forward only: skip this many operations.
     Jump(u16),
-    /// Pops; forward if false.
     JumpIfFalse(u16),
-    /// Peeks; forward if false (keeps the value: `&&`).
     JumpIfFalseKeep(u16),
-    /// Peeks; forward if true (keeps the value: `||`).
     JumpIfTrueKeep(u16),
     Pop,
     Call(Func, u8),
 }
 
-/// A compiled expression: a stack program that only jumps forward, so it runs at most as many
-/// steps as it has operations, and at most [`MAX_STEPS`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     ops: Vec<Op>,
-    /// The input slots it reads, ascending: what a computation running it depends on.
     used: Vec<u16>,
 }
 
-/// The names an expression may read, as slots: what the composition gives it at run time.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Inputs {
     names: Vec<Arc<str>>,
@@ -358,7 +329,6 @@ impl Parser<'_> {
         Ok(())
     }
 
-    /// expr := or ('?' expr ':' expr)?
     fn expr(&mut self) -> Result<(), String> {
         self.depth += 1;
         if self.depth > 64 {
@@ -609,7 +579,6 @@ impl Parser<'_> {
     }
 }
 
-/// Compiles an expression (without its leading `=`). `known` says which names it may read.
 pub fn compile(
     src: &str,
     known: &dyn Fn(&str) -> bool,
@@ -641,12 +610,9 @@ pub fn compile(
     Ok(Program { ops: p.ops, used })
 }
 
-/// An expression's stack: on the thread's stack for the usual depth, no allocation.
 type Stack = smallvec::SmallVec<[Val; 8]>;
 
 impl Program {
-    /// Runs the program over `inputs` (by slot). At most [`MAX_STEPS`] steps; texts of at most
-    /// [`MAX_TEXT`] characters.
     pub fn run(&self, inputs: &[Val]) -> Result<Val, String> {
         self.run_with(|i| {
             inputs
@@ -656,8 +622,6 @@ impl Program {
         })
     }
 
-    /// Runs the program, asking `load` for an input slot each time it reads one: a computation
-    /// running it depends on what this run read, no more.
     pub fn run_with(&self, mut load: impl FnMut(u16) -> Val) -> Result<Val, String> {
         let mut stack = Stack::new();
         let mut pc = 0usize;
@@ -798,7 +762,6 @@ impl Program {
             .ok_or_else(|| "An expression gave no value".into())
     }
 
-    /// Operations it compiled to.
     pub fn len(&self) -> usize {
         self.ops.len()
     }
@@ -808,67 +771,52 @@ impl Program {
     }
 }
 
-/// A setting: a literal, or an expression over the composition's inputs.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Setting {
     Literal(Val),
     Expr(Program),
 }
 
-/// What a binding or a button does (CC16).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
-    /// A composition value takes the setting's value.
     Set { value: Arc<str>, to: Setting },
-    /// A named event, heard by any listener in scope, with a text payload.
     Emit {
         event: Arc<str>,
         payload: Option<Setting>,
     },
-    /// An ordinary Action for the backend: its JSON, with the part's Record as its argument.
     Backend { json: Arc<str>, record: Option<u64> },
 }
 
-/// A part, compiled.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CPart {
     pub id: Arc<str>,
     pub position: [f32; 2],
     pub size: [f32; 2],
     pub kind: CKind,
-    /// (event, what it does)
     pub bindings: Vec<(Arc<str>, Act)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum CKind {
-    /// Text shown, from its `text` setting or its own text.
     Text(Setting),
     Button {
         label: Setting,
         act: Option<Act>,
     },
-    /// A Record shown by reference, a Record UID: the Record card (full), its body
-    /// (description) or a call placeholder once the reference resolves to a Record of the store.
     Record {
         record: Arc<str>,
         mode: RecordMode,
     },
-    /// A component this crate does not build (a calendar, Karma, an Area): its frame and name.
     Placeholder(&'static str),
     Nested(Box<Compiled>),
 }
 
-/// A composition, validated and compiled: what its builder instantiates.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Compiled {
     pub name: Arc<str>,
     pub parts: Vec<CPart>,
-    /// The names its expressions read, by slot: `event`, its values, other parts' settings.
     pub inputs: Inputs,
-    /// Literal settings other parts' expressions read (`part.setting`), by input name.
     pub constants: Vec<(Arc<str>, Val)>,
-    /// Its values (`composition.set` names), in order.
     pub values: Vec<Arc<str>>,
 }
 
@@ -876,7 +824,6 @@ fn bad(s: &str) -> bool {
     s.chars().any(char::is_control)
 }
 
-/// Decodes, validates and compiles a document (CC1–CC8, CC14–CC17). Pure: run it on a worker.
 pub fn decode(body: &str) -> Result<Compiled, String> {
     if body.len() > MAX_BYTES {
         return Err("Composition exceeds 256 KiB".into());
@@ -1034,7 +981,6 @@ fn check(c: &Composition, depth: usize, total: &mut usize) -> Result<(), String>
     Ok(())
 }
 
-/// The values bindings set, and the literal settings expressions may read (`part.setting`).
 fn collect(c: &Composition, values: &mut BTreeSet<String>, constants: &mut BTreeMap<String, Val>) {
     for p in &c.parts {
         for (k, v) in &p.settings {
@@ -1188,7 +1134,6 @@ fn compile_parts(
     Ok(out)
 }
 
-/// The payload of a named event as a value: a text, a number, a Record id.
 fn payload_val(p: &dyn std::any::Any) -> Val {
     if let Some(s) = p.downcast_ref::<Arc<str>>() {
         Val::Text(s.clone())
@@ -1220,18 +1165,13 @@ fn empty() -> Val {
     Val::Text(Arc::from(""))
 }
 
-/// What an action does once compiled into a template: names resolved to locals and interned
-/// event names, so running it looks nothing up by name.
 #[derive(Clone, Debug)]
 enum Do {
-    /// A value (its local, if the composition has it) takes the setting's value.
     Set { local: Option<u16>, to: Setting },
     Emit {
         event: EventName,
         payload: Option<Setting>,
     },
-    /// An ordinary Action; `part` is the Record part (by its place among them) whose Record is
-    /// the argument when the Action names none.
     Backend {
         json: Arc<str>,
         record: Option<u64>,
@@ -1239,58 +1179,38 @@ enum Do {
     },
 }
 
-/// A part the logic builds when its template is instanced.
 #[derive(Clone, Debug)]
 enum Built {
-    /// A Record part, by its place among the composition's Record parts (its query's key).
     Record {
         uid: Arc<str>,
         mode: RecordMode,
         ordinal: u32,
     },
-    /// A component of another crate, or its frame and name when nobody registered it.
     Kind(&'static str),
 }
 
-/// What a composition item keeps apart from its rows (`05ah` step 2), so it outlives a release
-/// and a rebuild: the document it shows (an item of the Program's) and its values.
 #[derive(Default)]
 struct ItemState {
     doc: RefCell<Option<Rc<Doc>>>,
-    /// Which logic made them, and the signals.
     values: RefCell<Option<(u64, Rc<[SignalId]>)>>,
 }
 
-/// The composition items' kept state.
 type Kept = PerItem<ItemState>;
 
-/// A composition compiled for the content core's template path (`05e` §9, CC14): what its
-/// computed texts, buttons, bindings and built parts do, shared by every instance of its
-/// document. An instance holds only its rows, function-pointer bindings and listeners, and its
-/// values (C-116).
 struct Logic {
-    /// Tells this logic's kept values from another document's for the same item.
     id: u64,
     compiled: Arc<Compiled>,
     kinds: Parts,
     kept: Rc<Kept>,
-    /// Computed text `k`: the expression it runs.
     texts: Vec<Setting>,
-    /// Logic click `k`: what a button does.
     clicks: Vec<Do>,
-    /// Listener `k`: what a binding does.
     events: Vec<Do>,
-    /// Part `k`, built by the logic.
     parts: Vec<Built>,
-    /// The local holding the last event's payload, made only when a text reads `event`.
     event_local: Option<u16>,
-    /// The locals of the values start here (after the event's).
     value_base: u16,
 }
 
 impl Logic {
-    /// Input slot `slot` of an expression run for instance `inst`: the event's payload (given,
-    /// or the last one kept), a value (tracked), or a literal setting of another part.
     fn input(&self, w: &mut World, inst: u32, slot: u16, payload: Option<&Val>) -> Val {
         if slot == 0 {
             if let Some(p) = payload {
@@ -1324,7 +1244,6 @@ impl Logic {
         }
     }
 
-    /// The Record a Record part of instance `inst` resolved to, if it has.
     fn part_record(&self, w: &mut World, inst: u32, ordinal: u32) -> Option<RecordId> {
         let item = w.instance_item(inst)?;
         let sub = *self.kinds.record_subs.borrow().get(&(item, ordinal))?;
@@ -1334,7 +1253,6 @@ impl Logic {
         })
     }
 
-    /// Runs an action of instance `inst` with the event's payload (CC16).
     fn run(&self, w: &mut World, inst: u32, what: &Do, payload: Val) {
         if let Some(s) = self.event_local.and_then(|l| w.local::<Val>(inst, l)) {
             w.set(s, payload.clone());
@@ -1431,9 +1349,6 @@ impl TemplateLogic for Logic {
     }
 }
 
-/// Compiles a checked composition into a template of the content core (CC14): its rows once,
-/// with its logic; every instance is then made as a built-in card's is. Run once per document
-/// on the Content thread (it interns the rows' styles); `id` tells its kept values apart.
 fn compile_template(
     w: &mut World,
     compiled: &Arc<Compiled>,
@@ -1488,7 +1403,6 @@ fn compile_template(
     t.compile()
 }
 
-/// What an action does, resolved against the composition (its values' locals, the event names).
 fn resolve(t: &mut TemplateDef<'_>, logic: &Logic, a: &Act, part: Option<u32>) -> Do {
     match a {
         Act::Set { value, to } => Do::Set {
@@ -1512,7 +1426,6 @@ fn resolve(t: &mut TemplateDef<'_>, logic: &Logic, a: &Act, part: Option<u32>) -
     }
 }
 
-/// The parts' rows, in order, under template row `parent` (CC5, CC8).
 fn template_parts(
     t: &mut TemplateDef<'_>,
     logic: &mut Logic,
@@ -1607,9 +1520,6 @@ fn template_parts(
     }
 }
 
-/// The builder of a compiled composition: one instance of its template, compiled at its first
-/// build (the Program's items go through [`composition_in`], which shares one template per
-/// document).
 pub fn composition(compiled: Arc<Compiled>) -> Builder {
     let kinds = Parts::default();
     let kept: Rc<Kept> = Rc::default();
@@ -1627,16 +1537,10 @@ pub fn composition(compiled: Arc<Compiled>) -> Builder {
     })
 }
 
-/// Builders of the part kinds other crates' components provide (a calendar from the boards), by the
-/// kind's name in the document (`calendar`, `karma`, `frequency`, `transfer`, `area`). The Program
-/// registers them; a part of a kind nobody registered shows its frame and name.
 #[derive(Clone, Default)]
 pub struct Parts {
     builders: Rc<RefCell<FxHashMap<Arc<str>, Builder>>>,
-    /// The Record cards' per-Record view state (the components' `ViewStore`), for Record parts.
     views: Rc<RefCell<Option<Rc<card::ViewStore>>>>,
-    /// The query of each Record part, by (item, its place among the item's Record parts): one id
-    /// per part for the item's life, so a rebuild reopens the same query.
     record_subs: Rc<RefCell<FxHashMap<(ItemId, u32), SubId>>>,
 }
 
@@ -1649,7 +1553,6 @@ impl std::fmt::Debug for Parts {
 }
 
 impl Parts {
-    /// Parts of `kind` are built by `builder`, under the part's node, in the composition's item.
     pub fn register(&self, kind: &str, builder: Builder) {
         self.builders.borrow_mut().insert(Arc::from(kind), builder);
     }
@@ -1658,7 +1561,6 @@ impl Parts {
         self.builders.borrow().get(kind).cloned()
     }
 
-    /// The Record cards' view state Record parts share with the Record card.
     pub fn set_views(&self, views: Rc<card::ViewStore>) {
         *self.views.borrow_mut() = Some(views);
     }
@@ -1671,16 +1573,11 @@ impl Parts {
             .or_insert_with(|| w.own_sub())
     }
 
-    /// Forgets an item's Record parts' queries (the item is gone).
     pub fn forget(&self, item: ItemId) {
         self.record_subs.borrow_mut().retain(|(i, _), _| *i != item);
     }
 }
 
-/// A Record part (CC8): its reference, a Record UID, resolves through a query of its own
-/// (`uid_eq`; the backend's adapter turns the UID into the store's Record id), and the part then
-/// shows the Record card (full), its body (description) or a call placeholder under `b`; until
-/// then, the reference.
 fn record_part(
     w: &mut World,
     b: NodeIdx,
@@ -1741,38 +1638,24 @@ fn record_part(
     });
 }
 
-/// What a composition item shows (plain data): its saved document.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CompositionDef {
     pub body: Arc<str>,
 }
 
-/// Where a composition item's document stands: being checked on a worker, compiled, or
-/// rejected with its reason.
 pub type Checked = Option<Result<Arc<Compiled>, Arc<str>>>;
 
-/// One document, shared by every item that shows it: checked once on a worker, compiled into a
-/// template once.
 struct Doc {
     body: Arc<str>,
-    /// Where its check stands (in the root scope: it outlives any one item).
     checked: Signal<Checked>,
-    /// Its template, once compiled.
     tpl: std::cell::Cell<Option<u32>>,
 }
 
-/// The compositions' state, kept apart from their rows: each distinct document is checked and
-/// compiled once, whatever the number of items showing it, and an item's values outlive its
-/// rows.
 #[derive(Default)]
 pub struct CompositionStore {
-    /// The documents, by a hash of their text.
     docs: RefCell<FxHashMap<u64, Vec<Rc<Doc>>>>,
-    /// Each item's document and values.
     kept: Rc<Kept>,
-    /// The next template logic's id (0 is [`composition`]'s).
     next_logic: std::cell::Cell<u64>,
-    /// The part kinds other components provide.
     pub parts: Parts,
 }
 
@@ -1785,7 +1668,6 @@ impl std::fmt::Debug for CompositionStore {
 }
 
 impl CompositionStore {
-    /// Where item `item`'s document stands.
     pub fn checked(&self, w: &mut World, item: ItemId) -> Checked {
         let doc = self.kept.get(w, item)?.doc.borrow().clone()?;
         w.peek(doc.checked).flatten()
@@ -1796,7 +1678,6 @@ impl CompositionStore {
         self.parts.forget(item);
     }
 
-    /// The document with this text: found, or started on a worker (CC14, CC17).
     fn doc(&self, w: &mut World, body: &Arc<str>) -> Rc<Doc> {
         let key = {
             use std::hash::{Hash, Hasher};
@@ -1832,7 +1713,6 @@ impl CompositionStore {
         d
     }
 
-    /// The template of a checked document, compiled at its first use.
     fn template(&self, w: &mut World, doc: &Doc, compiled: &Arc<Compiled>) -> u32 {
         if let Some(t) = doc.tpl.get() {
             return t;
@@ -1845,8 +1725,6 @@ impl CompositionStore {
     }
 }
 
-/// A composition's own Area (CC11): a shield over its whole box that nothing crosses, attracting
-/// nothing, with no rules; declared again when the box changes size (a binding: no closure).
 fn own_area(w: &mut World, [item, ..]: [u32; 4]) {
     let [width, height] = w.item_size(item);
     if width > 0.0 && height > 0.0 {
@@ -1862,10 +1740,6 @@ fn own_area(w: &mut World, [item, ..]: [u32; 4]) {
     }
 }
 
-/// The builder of a composition item: its document is decoded, validated and compiled on a worker
-/// once for every item that shows it (CC14, CC17), then into a template once; every build is one
-/// instance of it, as a built-in card's is. Until the check lands the item shows nothing; a
-/// rejected document shows its reason.
 pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let st = store.kept.get_or_make(w, item, |w| {

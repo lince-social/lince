@@ -1,17 +1,3 @@
-//! The derived-product cache (INC.T02, M4.R2, R0172 to R0176).
-//!
-//! A heavy derivation is an [`Operator`] run on stored inputs with parameters. Its key is the
-//! BLAKE3 hash of the operator's name and version, the input hashes in order and the parameters
-//! ([`product_key`]): a new operator version never reuses an old result (R0174). Its result is
-//! content in the store, under the plain BLAKE3 hash of its bytes (M1.R7).
-//!
-//! [`Products`] looks a key up before it dispatches, lets an identical request join the one in
-//! flight instead of running twice, and records each product with its own grant, which a reader
-//! must present to fetch it by key. Its records and blobs are files in one directory, so another
-//! process opening the same directory is served without recomputing anything. [`Heads`] keeps
-//! which product is current for a target: an output computed from a superseded generation of
-//! its source is kept as an older result and never becomes current (R0176).
-
 use std::collections::HashMap;
 use std::fs;
 use std::io;
@@ -22,27 +8,19 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use crate::digest::{Content, ContentHasher, Digest};
 use crate::mesh::Mesh;
 
-/// The domain of product keys.
 const KEY_DOMAIN: &str = "lince-incremental 2026-12-05 product key";
 
-/// A versioned computation over stored inputs (R0172).
 pub trait Operator {
-    /// The operator's stable name.
     const NAME: &'static str;
-    /// Raised whenever the output for the same inputs and parameters may differ.
     const VERSION: u32;
-    /// Every setting that affects the output.
     type Params: Content;
 
-    /// Computes the output bytes from the input bytes.
     fn run(&self, inputs: &[&[u8]], params: &Self::Params) -> io::Result<Vec<u8>>;
 }
 
-/// The key of a product: the hash of what made it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct ProductKey(pub Digest);
 
-/// The key of `O` run on inputs with the content hashes `inputs`, in order, with `params`.
 pub fn product_key<O: Operator>(inputs: &[Digest], params: &O::Params) -> ProductKey {
     let mut hasher = ContentHasher::new(KEY_DOMAIN);
     hasher.str(O::NAME).u32(O::VERSION).u64(inputs.len() as u64);
@@ -53,17 +31,14 @@ pub fn product_key<O: Operator>(inputs: &[Digest], params: &O::Params) -> Produc
     ProductKey(hasher.finish())
 }
 
-/// A grant a reader presents to fetch a product.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Grant(pub u128);
 
-/// Blobs in a directory, each named by the plain BLAKE3 hash of its bytes.
 #[derive(Clone, Debug)]
 pub struct DirStore {
     root: PathBuf,
 }
 
-/// Writes `bytes` to `path` whole or not at all.
 fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(format!(".{}.partial", std::process::id()));
@@ -83,7 +58,6 @@ impl DirStore {
         self.root.join("blobs").join(digest.to_hex())
     }
 
-    /// Stores `bytes`; returns their hash.
     pub fn put(&self, bytes: &[u8]) -> io::Result<Digest> {
         let digest = Digest::of_bytes(bytes);
         let path = self.path(&digest);
@@ -93,7 +67,6 @@ impl DirStore {
         Ok(digest)
     }
 
-    /// The bytes with this hash, verified; `None` when the store has none.
     pub fn get(&self, digest: &Digest) -> io::Result<Option<Vec<u8>>> {
         match fs::read(self.path(digest)) {
             Ok(bytes) if Digest::of_bytes(&bytes) == *digest => Ok(Some(bytes)),
@@ -107,7 +80,6 @@ impl DirStore {
     }
 }
 
-/// What the cache records for a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Record {
     pub content: Digest,
@@ -132,18 +104,13 @@ impl Record {
     }
 }
 
-/// Where a product came from.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Source {
-    /// Found by key: nothing ran.
     Cache,
-    /// An identical request was running; this one waited for it.
     Joined,
-    /// This request ran the operator.
     Computed,
 }
 
-/// A product as a request returns it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Product {
     pub key: ProductKey,
@@ -152,10 +119,8 @@ pub struct Product {
     pub source: Source,
 }
 
-/// Why a product was not served.
 #[derive(Debug)]
 pub enum ServeError {
-    /// The reader did not present the product's grant.
     Denied,
     Io(io::Error),
 }
@@ -166,22 +131,17 @@ impl From<io::Error> for ServeError {
     }
 }
 
-/// A request in flight: its result, once there, and the waiters' signal.
 #[derive(Default)]
 struct Flight {
     done: Mutex<Option<Result<Digest, String>>>,
     ready: Condvar,
 }
 
-/// What a request does about a key nobody has made yet.
 enum Turn {
-    /// Wait for the identical request in flight.
     Join(Arc<Flight>),
-    /// Run the operator, publishing to this flight.
     Run(Arc<Flight>),
 }
 
-/// The cache of derived products over one directory.
 pub struct Products {
     store: DirStore,
     records: PathBuf,
@@ -191,7 +151,6 @@ pub struct Products {
 }
 
 impl Products {
-    /// Opens (or makes) the cache in `root`; another process may open the same directory.
     pub fn open(root: impl Into<PathBuf>) -> io::Result<Products> {
         let root = root.into();
         let records = root.join("products");
@@ -209,17 +168,14 @@ impl Products {
         &self.store
     }
 
-    /// How many times this process ran an operator.
     pub fn computed(&self) -> u64 {
         self.computed.load(Ordering::SeqCst)
     }
 
-    /// How many requests of this process waited for an identical one in flight.
     pub fn joined(&self) -> u64 {
         self.joined.load(Ordering::SeqCst)
     }
 
-    /// The record of a key, if the product was made.
     pub fn record(&self, key: &ProductKey) -> io::Result<Option<Record>> {
         match fs::read(self.records.join(key.0.to_hex())) {
             Ok(bytes) => Record::decode(&bytes).map(Some).ok_or_else(|| {
@@ -230,8 +186,6 @@ impl Products {
         }
     }
 
-    /// The product of `operator` on `inputs` with `params`: looked up by key first, joined if an
-    /// identical request is running, computed otherwise and recorded under `grant`.
     pub fn produce<O: Operator>(
         &self,
         operator: &O,
@@ -314,8 +268,6 @@ impl Products {
         })
     }
 
-    /// Serves a product by key to a reader presenting `grants`: the product's own grant must be
-    /// among them. `Ok(None)` when no such product was made. Nothing is computed.
     pub fn fetch(&self, key: &ProductKey, grants: &[Grant]) -> Result<Option<Vec<u8>>, ServeError> {
         let Some(record) = self.record(key)? else {
             return Ok(None);
@@ -327,16 +279,12 @@ impl Products {
     }
 }
 
-/// Where an offered product went.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Placed {
     Current,
-    /// Computed from a superseded generation: kept, never current.
     Older,
 }
 
-/// For each target (a representation of a source), its source's generation, its current product
-/// and the older ones.
 #[derive(Debug)]
 pub struct Heads<T> {
     generations: HashMap<T, u64>,
@@ -359,20 +307,16 @@ impl<T: Copy + Eq + std::hash::Hash> Heads<T> {
         Heads::default()
     }
 
-    /// The generation of `target`'s source, which a job captures when it starts.
     pub fn generation(&self, target: T) -> u64 {
         self.generations.get(&target).copied().unwrap_or(0)
     }
 
-    /// The source changed: returns its new generation.
     pub fn advance(&mut self, target: T) -> u64 {
         let generation = self.generations.entry(target).or_insert(0);
         *generation += 1;
         *generation
     }
 
-    /// A finished job offers its product, made from generation `captured`. It becomes current only
-    /// if that is still the source's generation.
     pub fn offer(&mut self, target: T, captured: u64, key: ProductKey) -> Placed {
         if captured != self.generation(target) {
             self.older.entry(target).or_default().push((captured, key));
@@ -407,10 +351,8 @@ fn mesh_input(inputs: &[&[u8]]) -> io::Result<Mesh> {
     }
 }
 
-/// A mesh's bounds and counts: six numbers, then the vertex and face counts, little-endian.
 pub struct BoundsSummary;
 
-/// What [`BoundsSummary`] stores.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Summary {
     pub min: [f64; 3],
@@ -453,15 +395,11 @@ impl Operator for BoundsSummary {
     }
 }
 
-/// A coarse proxy by vertex clustering: the mesh's bounds cut into `cells` per axis, each cell's
-/// vertices merged at their mean, triangles that collapse dropped. Deterministic: cells are
-/// numbered in the order their first vertex appears.
 pub struct CoarseProxy;
 
 impl Operator for CoarseProxy {
     const NAME: &'static str = "coarse-proxy";
     const VERSION: u32 = 1;
-    /// Cells per axis.
     type Params = u32;
 
     fn run(&self, inputs: &[&[u8]], cells: &u32) -> io::Result<Vec<u8>> {

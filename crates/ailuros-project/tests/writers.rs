@@ -1,8 +1,3 @@
-//! Package.lingua: every supported source family is registered against the one writer that
-//! writes it. A writable family round-trips through that writer — saved, reopened by a fresh
-//! session, validated by its own reader and carrying the change — and a family with no writer is
-//! refused for writing by name.
-
 #[path = "../../ecad/tests/support/parts.rs"]
 mod fixture;
 #[path = "support/campaign.rs"]
@@ -32,7 +27,6 @@ use lince_ecad::kicad::symbol::{ElectricalType, PinDraft, SymbolDraft, SymbolLib
 use lince_ecad::kicad::sheet::SheetFile;
 use tempfile::tempdir;
 
-/// One camera bound at placement `p1`, in the form `lince_ailuros::bench::Bindings` writes it.
 const BENCH_DEVICES: &str = r#"{
   "schema": "lince.bench-devices/1",
   "bindings": [
@@ -46,7 +40,6 @@ const BENCH_DEVICES: &str = r#"{
 }
 "#;
 
-/// One installation from `firmware/head/`, as `lince_ailuros::firmware::origin` writes it.
 const FIRMWARE_INSTALLATION: &str = r#"{
   "schema": "ailuros.firmware-installation/1",
   "project": "Divider",
@@ -65,7 +58,6 @@ const FIRMWARE_INSTALLATION: &str = r#"{
 }
 "#;
 
-/// One enrollment from `firmware/head/`, as `lince_ailuros::firmware::origin` writes it.
 const FIRMWARE_ENROLLMENT: &str = r#"{
   "schema": "ailuros.firmware-enrollment/1",
   "project": "Divider",
@@ -82,7 +74,6 @@ const FIRMWARE_ENROLLMENT: &str = r#"{
 }
 "#;
 
-/// A supplier solid as it arrives: STEP AP214 text.
 const BRACKET_STEP: &str = "ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('a supplier bracket'),'2;1');
@@ -95,7 +86,6 @@ ENDSEC;
 END-ISO-10303-21;
 ";
 
-/// The same import with one more point: a new revision of the foreign solid.
 const BRACKET_STEP_2: &str = "ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('a supplier bracket'),'2;1');
@@ -109,7 +99,6 @@ ENDSEC;
 END-ISO-10303-21;
 ";
 
-/// An accepted solid's AP242 export.
 const PLATE_AP242: &str = "ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('the divider plate'),'2;1');
@@ -127,9 +116,6 @@ const CARD: &str = concat!(
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
-/// A JSON writer for the disciplines whose editors live outside this crate: it sets the
-/// `revision` field of the document an [`Edit::Material`] names and writes it back, so the test
-/// proves the registry plumbing with bytes the family's own reader must still accept.
 fn json_writer(
     edit: &Edit,
     staged: &BTreeMap<String, Staged>,
@@ -150,7 +136,6 @@ fn json_writer(
     Ok(BTreeMap::from([(path, text.into_bytes())]))
 }
 
-/// A new two-pad footprint, named as its file is, so KiCad finds it in `Ailuros.pretty`.
 const C_TEST_FOOTPRINT: &str = r#"(footprint "C_Test" (version 20260206) (generator "lince")
   (layer "F.Cu")
   (property "Reference" "REF**" (at 0 2 0) (layer "F.SilkS")
@@ -162,11 +147,8 @@ const C_TEST_FOOTPRINT: &str = r#"(footprint "C_Test" (version 20260206) (genera
   (pad "2" smd rect (at 0 -2.54) (size 1.2 1.2) (layers "F.Cu" "F.Paste" "F.Mask")))
 "#;
 
-/// The folder the parts fixture's red LED is kept in.
 const KEPT: &str = "electronics/parts/Diodes/LED-RED-0603/";
 
-/// The parts fixture's red LED, fetched from a catalogue built in a scratch directory and packed
-/// as the closure a project keeps.
 fn kept_led() -> lince_ecad::catalogue::Package {
     use lince_ecad::catalogue::Catalogue;
     let dir = tempdir().expect("a scratch directory");
@@ -871,8 +853,6 @@ fn set_value(session: &Session, reference: &str, value: &str) -> Edit {
     })
 }
 
-/// 01-project: each discipline publishes its own change against the same selected revision, and
-/// a change spanning disciplines is adopted all or nothing.
 #[test]
 fn each_discipline_publishes_alone_and_a_cross_discipline_change_is_all_or_nothing() {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
@@ -1029,9 +1009,6 @@ fn each_discipline_publishes_alone_and_a_cross_discipline_change_is_all_or_nothi
     );
 }
 
-/// 04 line 20: a foreign STEP solid is a source kept byte for byte and versioned by its SHA-256;
-/// the AP242 export is derived, staged only with the mechanical source it was made from, never
-/// typed, and made stale by a new import.
 #[test]
 fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     const IMPORT: &str = "mechanical/imports/bracket.step";

@@ -1,5 +1,3 @@
-//! Hosted workspace operations are evaluated against the chosen host. Drafts
-//! stay local, including the host and base revision they were authored against.
 use super::*;
 use serde_json::json;
 mod replica;
@@ -47,15 +45,11 @@ pub enum Command {
         host: String,
         query: Value,
     },
-    /// A change to another Organ's components from the Organ library (`organ::RemoteAsk::Act`):
-    /// a new component, a component's name or document, its deletion; the adapter refuses the rest.
     Component {
         host: String,
         action: Value,
     },
 }
-/// What the Organ Castle's "Shared workspaces" does: the Program places a Sync Castle opened on
-/// that Organ's shared workspaces (the old `workspace_sync::open_organ`).
 pub struct OpenSharedWorkspaces(pub Rc<dyn Fn(&mut W, &str)>);
 pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     section(w, root, "Shared workspaces");

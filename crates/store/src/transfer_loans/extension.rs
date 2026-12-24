@@ -1,5 +1,3 @@
-//! Signed proposals to extend previously agreed lending intervals.
-
 use chrono::{DateTime, Utc};
 use nucleus::{Fact, transfer::disclosure::TransferItem};
 use serde::{Deserialize, Serialize};
@@ -10,39 +8,23 @@ use crate::StoreError;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-/// A request to propose a later loan end.
 pub struct Extension {
-    /// Transfer holding the accepted loan.
     pub transfer: String,
-    /// Exchange whose end is being extended.
     pub exchange: String,
-    /// Proposed RFC 3339 end date.
     pub until: String,
-    /// Transfer revision the caller reviewed.
     pub expected_revision: u64,
-    /// Participant proposing the extension.
     pub person: String,
-    /// Idempotency key for the signed request.
     pub request_id: String,
     #[serde(skip)]
-    /// Pending authorization to link to the resulting Fact.
     pub authorization_intent_uid: Option<String>,
 }
 
-/// Saved proposal or replay of an earlier request.
 #[derive(Debug)]
 pub struct Outcome {
-    /// Identifier of the saved revision Fact.
     pub uid: String,
-    /// New Fact when this request created a proposal.
     pub fact: Option<Fact>,
 }
 
-/// Create a signed extension proposal or replay the previous request.
-///
-/// # Errors
-///
-/// Returns an error when the request is invalid, stale, unauthorized, or storage fails.
 pub async fn extend<F>(
     pool: &SqlitePool,
     input: Extension,

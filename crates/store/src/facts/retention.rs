@@ -7,10 +7,6 @@ use sqlx::{Row, SqlitePool, query, query_as};
 use super::{instant, rows::map_fact};
 use crate::{StoreError, write_tx};
 
-/// Sets the fact retention horizon for a record kind.
-///
-/// # Errors
-/// Returns an error if the policy write fails.
 pub async fn set_retention(
     pool: &SqlitePool,
     kind: &str,
@@ -27,20 +23,12 @@ pub async fn set_retention(
     Ok(())
 }
 
-/// Lists configured record kinds and their retention horizons in seconds.
-///
-/// # Errors
-/// Returns an error if the policy query fails.
 pub async fn retention_policies(pool: &SqlitePool) -> Result<Vec<(String, i64)>, StoreError> {
     query_as("SELECT kind, horizon_seconds FROM retention_policy")
         .fetch_all(pool)
         .await
 }
 
-/// Reads the record's latest checkpoint and its local database position.
-///
-/// # Errors
-/// Returns an error if the query or checkpoint decoding fails.
 pub async fn last_checkpoint(
     pool: &SqlitePool,
     record_uid: &str,
@@ -56,10 +44,6 @@ pub async fn last_checkpoint(
     .await
 }
 
-/// Lists facts strictly older than both the checkpoint position and cutoff time.
-///
-/// # Errors
-/// Returns an error if the query or fact decoding fails.
 pub async fn archivable_before(
     pool: &SqlitePool,
     record_uid: &str,
@@ -79,10 +63,6 @@ pub async fn archivable_before(
     .await
 }
 
-/// Deletes the specified local facts in a single write transaction.
-///
-/// # Errors
-/// Returns an error if a delete or transaction operation fails.
 pub async fn delete_by_uids(pool: &SqlitePool, uids: &[String]) -> Result<u64, StoreError> {
     let mut tx = write_tx(pool).await?;
     let mut deleted = 0;

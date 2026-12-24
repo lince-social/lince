@@ -1,18 +1,3 @@
-//! Implicit axial conduction. Half-capacity end nodes carry combined film and radiation
-//! to the same enclosure on both ends. Other slab faces are insulated.
-//!
-//! ## Bounded runs and the single-temperature projection (Ailuros 07, Fidelity.lingua)
-//!
-//! [`run`] advances a slab for a fixed number of steps inside a study's element and wall-clock
-//! budget, and reports the heat stored over the whole run. [`project`] reduces a temperature
-//! profile to one temperature: it keeps the mean and the stored heat, and it **rejects** the
-//! reduction when the local deviation from that mean exceeds the limit the study declared, or when
-//! the Biot number exceeds the strict [`BIOT_LIMIT`]. A rejected projection still carries its
-//! numbers, so the mean and the stored heat stay inspectable while the approximation does not.
-//!
-//! [`Slab::admits`] is the geometry precondition of [`crate::steady_heat::admits`]: a rod is not a
-//! slab. It gates [`run`], not [`Slab::advance`], whose existing callers declare their own domain.
-
 use crate::study::{Error as StudyError, StudySettings};
 use crate::steady_heat::{SlabGeometry, Violation, admits};
 use std::time::Instant;
@@ -28,36 +13,27 @@ pub struct Slab {
     pub film: f64,
     pub emissivity: f64,
 }
-/// Implicit evolution for slabs connected by finite thermal contacts.
 pub fn run_connected(network: &crate::connected_heat::Network, dt: f64, steps: usize, settings: &StudySettings)
     -> Result<crate::connected_heat::Trace, String> {
     crate::connected_heat::solve(network, Some((dt,steps)), settings)
 }
 
-/// The strict limit on the Biot number for reducing a field to one temperature. The classical
-/// lumped-capacitance limit is 0.1; this one is half of it, so 0.05 is admitted and 0.1 is not.
 pub const BIOT_LIMIT: f64 = 0.05;
 
-/// A temperature field reduced to one temperature.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reduction {
     pub mean_k: f64,
-    /// The heat the capacity holds at that mean, joules.
     pub stored_j: f64,
-    /// The greatest local departure from the mean, kelvin.
     pub deviation_k: f64,
     pub biot: f64,
 }
 
 impl Reduction {
-    /// Whether the original field can be recovered from this one temperature, or must be
-    /// recomputed. Only a uniform field can be recovered.
     pub fn recoverable(&self) -> bool {
         self.deviation_k == 0.
     }
 }
 
-/// What the projection decided. A rejection keeps the numbers it measured.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Projection {
     Accepted(Reduction),
@@ -77,10 +53,6 @@ impl Projection {
     }
 }
 
-/// Projects a temperature profile onto one temperature, with the stored heat its capacity holds.
-///
-/// `rise_k` is the profile across the thickness, end nodes included; its mean is taken with the
-/// same half-weight ends [`Slab::mean`] uses, so a linear profile reduces to its midpoint.
 pub fn project(
     capacity_j_per_k: f64,
     rise_k: &[f64],
@@ -128,22 +100,16 @@ pub fn project(
     Ok(Projection::Accepted(reduction))
 }
 
-/// A bounded transient run: `steps` implicit steps of `dt`, with the heat stored over the whole
-/// run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub temperature: Vec<f64>,
-    /// The rise of the mean temperature over the run, kelvin.
     pub rise_k: f64,
-    /// The heat the body's capacity holds more of, joules.
     pub stored_j: f64,
     pub absorbed_j: f64,
     pub lost_j: f64,
     pub steps: usize,
 }
 
-/// Advances `slab` from `start` for `steps` steps of `dt`, inside the study's budget and only on a
-/// geometry the 1-D model applies to.
 pub fn run(
     slab: Slab,
     start: &[f64],
@@ -154,9 +120,6 @@ pub fn run(
     run_with_faces(slab, start, dt, steps, [0.; 2], settings)
 }
 
-/// As in run, with prescribed total powers spread uniformly across the
-/// lower and upper faces. Positive values heat the solid. The surface node
-/// owns half a cell of heat capacity but receives the full boundary flux.
 pub fn run_with_faces(
     slab: Slab, start: &[f64], dt: f64, steps: usize,
     face_w: [f64; 2], settings: &StudySettings,
@@ -217,7 +180,6 @@ pub struct Step {
     pub imbalance_j: f64,
 }
 impl Slab {
-    /// The geometry this slab stands for.
     pub fn geometry(self) -> SlabGeometry {
         SlabGeometry {
             length_m: self.length,
@@ -225,7 +187,6 @@ impl Slab {
         }
     }
 
-    /// Whether the 1-D slab model applies to this body at all, naming the violated condition.
     pub fn admits(self) -> Result<(), Violation> {
         admits(self.geometry())
     }

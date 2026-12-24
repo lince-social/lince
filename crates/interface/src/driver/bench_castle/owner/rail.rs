@@ -1,6 +1,3 @@
-//! A translation drive is an author-side capability on one occurrence.
-//! A Rule supplies position and hold time. It cannot choose gains, effort,
-//! body, initial state or stops, or silently edit a placement on failure.
 use super::{Bench, Pid, Value, control, json, preview};
 use lince_journal::model::ModelStore;
 use lince_laboratory::geist::control::scene::{
@@ -24,8 +21,6 @@ pub(super) struct Target {
     pub duration_ns: u64,
 }
 
-/// Replacing this object creates an entirely new review identity, even if
-/// the author entered the same numbers. Removing the motor revokes it.
 pub(in crate::driver::bench_castle) struct Motor {
     pub(super) id: String,
     axis: usize,

@@ -1,5 +1,3 @@
-//! The inspector's own replica over authenticated local iroh endpoints.
-//! Keep the document clock deterministic and the transport real.
 use super::*;
 use engine::wire::{IncomingDocument, Reach, node_secret};
 use lince_journal::model::{

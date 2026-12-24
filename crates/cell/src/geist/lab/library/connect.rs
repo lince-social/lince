@@ -1,6 +1,3 @@
-//! Build an editable, inert behavior from a verified model card. Field order
-//! is only a property of the kernel. Public edges stay named and typed. No
-//! project rows, example events, destinations or permissions are installed.
 use super::{Card,Mapping,Private,archive,digest,error};
 use lince_laboratory::geist::control::{Channel,Decode,Kind,Observation,Route,Sense};
 use nucleus::geist::{

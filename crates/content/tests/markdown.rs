@@ -1,8 +1,3 @@
-//! Markdown blocks through the stage double (`05b` §6, C-85): a body's blocks as rows (text with
-//! colour spans, list markers, a task's checkbox, a code block's monospace lines, a table row's
-//! cells); a long body as a measured virtual list in which only the blocks near the viewport
-//! have rows, and an edit rebuilds only the blocks it changed.
-
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::markdown::{Block, MdLook, TaskFn, parse};
 use lince_content::reactive::RtExt;
@@ -58,7 +53,6 @@ fn double() -> StageDouble {
     StageDouble::new(c, block, [1600.0, 1000.0])
 }
 
-/// Every text a subtree shows, in tree order.
 fn texts(d: &StageDouble, item: u32) -> Vec<String> {
     let Some(root) = d.c.w.items.get(&item).map(|i| i.root) else {
         return Vec::new();
@@ -134,8 +128,6 @@ fn a_body_is_shown_as_block_rows() {
     assert!(d.glyph_count(1) > 50);
 }
 
-/// A long body: a measured list in which only the blocks near the viewport have rows; an edit of
-/// one block rebuilds that block's row only.
 #[test]
 fn a_long_body_builds_only_what_shows_and_an_edit_rebuilds_one_block() {
     let mut d = double();
@@ -206,8 +198,6 @@ fn a_long_body_builds_only_what_shows_and_an_edit_rebuilds_one_block() {
     );
 }
 
-/// Strong text is set in the family's bold face and emphasised text in its italic one (C-101);
-/// a heading is bold throughout.
 #[test]
 fn strong_and_emphasis_are_set_in_their_faces() {
     let dir = concat!(
@@ -274,10 +264,6 @@ fn strong_and_emphasis_are_set_in_their_faces() {
     );
 }
 
-/// C-128 (Boards' streamed replies, `05aa`): a block that only grew — the same kind, nesting,
-/// number and task state — is shown in the rows made for it before: its label takes the new
-/// text, styles and name, and nothing is made again; in a row of its own chunk, only that chunk
-/// is encoded again. Another shape is refused, to be made again.
 #[test]
 fn a_growing_block_is_updated_in_place_in_a_chunk_of_its_own() {
     let mut d = double();

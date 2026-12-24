@@ -1,5 +1,3 @@
-//! Records private effect Facts and reverses their quantities.
-
 use std::borrow::Cow;
 
 use chrono::{DateTime, Utc};

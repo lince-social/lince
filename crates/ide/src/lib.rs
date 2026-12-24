@@ -1,24 +1,3 @@
-//! The IDE on the content core (the port of the product's IDE Castle): files in tabs on the code editor, a project's folders and the search through
-//! them, saving and what changed on disk, and the language tools (a language server, a formatter
-//! and a linter the user installed).
-//!
-//! The IDE holds no text: a tab shows the code editor's document of its file
-//! (`lince_components::editor`), shared with every other editor of that file. It depends on
-//! `lince-content`, the editor in `lince-components` and the shared controls only (`05x`).
-//!
-//! **No component names a path** (`05u` #40): a file or a folder is reached through a grant the user
-//! made in the interface's picker, and a place is that grant's source and a path inside it.
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`runs`] | the typed contract with the Program's adapter: listings, the project search, watching, the language tools |
-//! | `state` | what an IDE keeps apart from its rows, and what its controls do |
-//! | `project` | the folders' tree and the search through their files |
-//! | `lang` | the language tools |
-//! | `view` | the rows |
-//!
-//! The Program installs the component once ([`Ide::install`]).
-
 mod credits;
 pub mod firmware;
 mod lang;
@@ -35,33 +14,25 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The size a new IDE opens at (the product's).
 pub const SIZE: [f32; 2] = [1120.0, 800.0];
-/// Tabs per IDE, and project folders.
 pub const MAX_TABS: usize = 16;
 pub const MAX_ROOTS: usize = 16;
-/// The named operations the tutorial may forbid or wait for.
 pub const OP_SAVE: &str = "save a file";
 pub const OP_TOOLS: &str = "inspect the language tools";
-/// What the "Info" panel says.
 pub const INFO: &str = include_str!("info.txt");
 
-/// A project folder: its grant's source and its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Root {
     pub source: Arc<str>,
     pub name: Arc<str>,
 }
 
-/// A file in a tab: its source (a grant's, or a place inside a granted folder) and its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tab {
     pub source: Arc<str>,
     pub name: Arc<str>,
 }
 
-/// The installed programs of one language, each a command: the executable, then its arguments.
-/// An empty command is disabled.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LangTools {
     pub server: Vec<Arc<str>>,
@@ -70,7 +41,6 @@ pub struct LangTools {
 }
 
 impl LangTools {
-    /// Within the limits a command is kept under.
     pub fn valid(&self) -> bool {
         [&self.server, &self.formatter, &self.linter]
             .into_iter()
@@ -81,7 +51,6 @@ impl LangTools {
             })
     }
 
-    /// The usual programs of `language` (the fields start with them; nothing is installed).
     pub fn for_language(language: &str) -> LangTools {
         let (server, formatter, linter): (&[&str], &[&str], &[&str]) = match language {
             "rust" => (&["rust-analyzer"], &["rustfmt", "--emit", "stdout"], &[]),
@@ -111,8 +80,6 @@ impl LangTools {
     }
 }
 
-/// The language of a file of this name, as the language servers name it; `None` for a file the
-/// language tools do not take.
 pub fn language_of(name: &str) -> Option<&'static str> {
     Some(match name.rsplit_once('.')?.1 {
         "rs" => "rust",
@@ -129,9 +96,6 @@ pub fn language_of(name: &str) -> Option<&'static str> {
     })
 }
 
-/// What an IDE is saved as (plain data): its folders, its tabs and which one shows, whether
-/// ignored files are listed, autosave's seconds (0, 2 or 5), each language's commands, and the
-/// monospace face its text is set in, and the embedded Explorer's width (0: the old 270 px).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct IdeDef {
     pub roots: Vec<Root>,
@@ -146,18 +110,12 @@ pub struct IdeDef {
 
 struct Shared {
     kept: PerItem<state::Kept>,
-    /// The code editor's documents.
     docs: Rc<DocStore>,
-    /// The embedded File Explorers' kept state, by IDE.
     explorers: Rc<lince_files::explorer::Store>,
 }
 
-/// What the workspace hears when an IDE shows a tab ([`state::activate`]): the IDE's item and the
-/// tab's source. A World extension the interface sets; a project member's tab selects that member
-/// in its project's one selection.
 pub struct TabShown(pub Rc<dyn Fn(&mut World, ItemId, &str)>);
 
-/// The installed component and the state it keeps apart from its rows.
 #[derive(Clone)]
 pub struct Ide {
     shared: Rc<Shared>,
@@ -172,8 +130,6 @@ impl std::fmt::Debug for Ide {
 }
 
 impl Ide {
-    /// Installs the component; `docs` is the code editor's documents (`Components::docs`), so a file shown
-    /// in a tab and in an editor of its own is one text.
     pub fn install(_w: &mut World, docs: Rc<DocStore>) -> Ide {
         Ide {
             shared: Rc::new(Shared {
@@ -184,7 +140,6 @@ impl Ide {
         }
     }
 
-    /// The builder of an IDE that starts as `def`.
     pub fn builder(&self, def: IdeDef) -> Builder {
         let shared = self.shared.clone();
         Rc::new(move |w: &mut World, item: ItemId, root| {
@@ -200,19 +155,14 @@ impl Ide {
         })
     }
 
-    /// What IDE `item` saves with the workspace, once it was built.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<IdeDef> {
         self.shared.kept.get(w, item).map(|k| k.def(w))
     }
 
-    /// A number that moves when what IDE `item` saves changes (a cheap check before
-    /// [`Ide::settings`]); `None` before it was built.
     pub fn revision(&self, w: &World, item: ItemId) -> Option<u64> {
         self.shared.kept.get(w, item).map(|k| k.revision.get())
     }
 
-    /// A file or a folder was moved or renamed (the file explorer's "source-moved", which the
-    /// Program passes on): every IDE's tabs at or under `from` follow to `to`.
     pub fn moved(&self, w: &mut World, from: &str, to: &str) {
         for item in self.shared.kept.items() {
             if let Some(k) = self.shared.kept.get(w, item) {
@@ -221,8 +171,6 @@ impl Ide {
         }
     }
 
-    /// Opens `source` (a granted file, or a project member's key) as a tab of IDE `item` and shows
-    /// it; false when `item` is not a built IDE.
     pub fn open_tab(
         &self,
         w: &mut World,
@@ -237,13 +185,10 @@ impl Ide {
         true
     }
 
-    /// The IDEs built now.
     pub fn items(&self) -> Vec<ItemId> {
         self.shared.kept.items()
     }
 
-    /// Every IDE with a tab of `source` shows it, without taking the keyboard: a selection made in
-    /// another view is followed.
     pub fn follow(&self, w: &mut World, source: &str) {
         for item in self.shared.kept.items() {
             if let Some(k) = self.shared.kept.get(w, item) {
@@ -252,8 +197,6 @@ impl Ide {
         }
     }
 
-    /// An item was closed: its tabs leave their documents and its kept state goes. The Program
-    /// then removes the item (its runs stop with it).
     pub fn close(&self, w: &mut World, item: ItemId) {
         if let Some(k) = self.shared.kept.get(w, item) {
             k.release(w);

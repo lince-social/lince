@@ -1,5 +1,3 @@
-//! Native message streams keep the agent's generated text separate from human edits.
-
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use engine::{
     actions::Action,

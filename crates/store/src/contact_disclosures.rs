@@ -1,5 +1,3 @@
-//! Private storage and exact replay for signed contact disclosures.
-
 use std::fmt::{self, Debug, Formatter};
 
 use chrono::{DateTime, Utc};
@@ -47,16 +45,11 @@ fn request_json(
     String::from_utf8(bytes).map_err(invalid)
 }
 
-/// Immutable disclosure and the Fact that records its approval.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Saved {
-    /// Record containing the disclosure.
     pub record: String,
-    /// Person who stored the disclosure.
     pub owner: String,
-    /// Original signed contact document.
     pub document: Document,
-    /// Original zero-quantity Fact bound to the document.
     pub fact: Fact,
 }
 
@@ -78,9 +71,6 @@ struct Stored {
     fact: String,
 }
 
-/// Reads a disclosure and checks it against its original signed evidence.
-/// # Errors
-/// Returns an error if the disclosure or original Fact is absent, unreadable, or inconsistent.
 pub async fn get_on(connection: &mut SqliteConnection, record: &str) -> Result<Saved, StoreError> {
     let row: Stored = query_as(
         "SELECT owner_person_uid AS owner,relation_hash AS relation,statement_hash AS statement,document_hash AS hash,issuer_kind,issuer_uid AS issuer,contact_kind,contact_uid AS contact,revision,issued_at,expires_at,withdrawn,document_json AS payload,fact_uid AS fact FROM contact_disclosure_record WHERE record_uid=?",
@@ -123,16 +113,10 @@ pub async fn get_on(connection: &mut SqliteConnection, record: &str) -> Result<S
     })
 }
 
-/// Reads a verified disclosure using a connection from the pool.
-/// # Errors
-/// Returns an error if a connection cannot be acquired or the disclosure cannot be verified.
 pub async fn get(pool: &SqlitePool, record: &str) -> Result<Saved, StoreError> {
     get_on(&mut *pool.acquire().await?, record).await
 }
 
-/// Replays an identical request by the original Person.
-/// # Errors
-/// Returns an error if the request ID conflicts or its original disclosure cannot be verified.
 pub async fn replay_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -169,9 +153,6 @@ async fn replay_request<T: AsRef<str>>(
     Ok(None)
 }
 
-/// Finds the Person’s original copy of the exact signed document.
-/// # Errors
-/// Returns an error if the document or stored disclosure cannot be verified.
 pub async fn find_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -190,9 +171,6 @@ pub async fn find_on(
     }
 }
 
-/// Reads the highest revision for the owner, relation, and issuer.
-/// # Errors
-/// Returns an error if the relation or stored revision cannot be read.
 pub async fn latest_revision_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -210,9 +188,6 @@ pub async fn latest_revision_on(
     u64::try_from(revision).map_err(invalid)
 }
 
-/// Lists current disclosure identities using a connection from the pool.
-/// # Errors
-/// Returns an error if the connection or disclosure index cannot be read.
 pub async fn current_candidates(
     pool: &SqlitePool,
     person: &str,
@@ -220,9 +195,6 @@ pub async fn current_candidates(
     current_candidates_on(&mut *pool.acquire().await?, person).await
 }
 
-/// Lists the latest candidates per relation and issuer in stable index order.
-/// # Errors
-/// Returns an error if the disclosure index cannot be read.
 pub async fn current_candidates_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -235,29 +207,18 @@ pub async fn current_candidates_on(
         .await
 }
 
-/// Data needed to store an original contact disclosure.
 pub struct Input {
-    /// Identity of the proposed disclosure Record.
     pub record: String,
-    /// Person authorizing the disclosure.
     pub person: String,
-    /// Identity used for exact request replay.
     pub request_id: String,
-    /// Original request bound into replay validation.
     pub request: Value,
-    /// Signed contact document to store.
     pub document: Document,
-    /// Observed revision if the change requires a revision check.
     pub expected_revision: Option<u64>,
-    /// Verified pending Action intent when supplied by the client.
     pub authorization_intent: Option<String>,
 }
 
-/// Outcome of a disclosure write or replay.
 pub struct Commit {
-    /// Original disclosure and its approval Fact.
     pub saved: Saved,
-    /// Whether this operation created the disclosure.
     pub created: bool,
 }
 
@@ -281,9 +242,6 @@ impl Debug for Commit {
     }
 }
 
-/// Stores authorized disclosure evidence or replays the original result.
-/// # Errors
-/// Returns an error if authority, revision, term, request, or a required write fails validation.
 pub async fn save<F>(
     mut tx: Transaction<'static, Sqlite>,
     input: Input,

@@ -1,28 +1,18 @@
-//! What a worker may use, and what the kernel actually held.
-
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-/// One mebibyte.
 pub const MIB: u64 = 1024 * 1024;
 
-/// A worker's limits: resident memory, a share of cores, tasks (processes and threads) and wall
-/// time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// Bytes of memory (cgroup `memory.max`; no swap).
     pub memory: u64,
-    /// Whole cores (cgroup `cpu.max`).
     pub cores: u32,
-    /// Tasks: the worker, its threads and what it starts (cgroup `pids.max`).
     pub processes: u32,
-    /// Wall time from dispatch to the answer.
     pub wall: Duration,
 }
 
 impl Limits {
-    /// Record the requested resource ceiling separately from observed use.
     pub fn summary(&self) -> String {
         format!(
             "Worker limits · {} core(s) · {} MiB · {} tasks · {} s wall",
@@ -33,73 +23,54 @@ impl Limits {
         )
     }
 
-    /// The ceilings of the architecture's "Worker ceilings" table, by cluster. They are estimates:
-    /// the first stage of each cluster replaces its ceiling with a measured cap; raising one is an
-    /// owner decision. Task counts and wall times are this crate's starting values.
-    ///
-    /// One circuit solve group (071–075, 117–121).
     pub const CIRCUIT: Limits = Limits {
         memory: 16 * MIB,
         cores: 1,
         processes: 4,
         wall: Duration::from_secs(60),
     };
-    /// A microcontroller emulator (122–123).
     pub const EMULATOR: Limits = Limits {
         memory: 64 * MIB,
         cores: 1,
         processes: 4,
         wall: Duration::from_secs(600),
     };
-    /// The importer of one foreign file (058a, 076, 113); its guest also has a fuel limit.
     pub const IMPORTER: Limits = Limits {
         memory: 256 * MIB,
         cores: 1,
         processes: 4,
         wall: Duration::from_secs(30),
     };
-    /// A CAD kernel worker (059–065).
     pub const CAD_KERNEL: Limits = Limits {
         memory: 512 * MIB,
         cores: 1,
         processes: 8,
         wall: Duration::from_secs(120),
     };
-    /// Vision inference (095–098).
     pub const VISION: Limits = Limits {
         memory: 512 * MIB,
         cores: 1,
         processes: 8,
         wall: Duration::from_secs(60),
     };
-    /// A laboratory method (135, 149–153).
     pub const LABORATORY: Limits = Limits {
         memory: 1024 * MIB,
         cores: 2,
         processes: 8,
         wall: Duration::from_secs(600),
     };
-    /// One confined firmware build (`cargo.build`, Ailuros 14): Cargo, every `rustc` it starts
-    /// and every build script, together. Measured on the generated ESP32-C3 project (esp-hal
-    /// 1.0.0, release, LTO): with two jobs it peaked at 922 MiB and 30 tasks, and where no CPU
-    /// share can be delegated Cargo starts one job per core, which peaked at 1.33 GiB and 107
-    /// tasks on twelve. Both counts include the target directory's files, which a staging tree on
-    /// tmpfs charges to the job. [`Limits::LABORATORY`] (1 GiB, 8 tasks) ends such a build on its
-    /// first thread.
     pub const FIRMWARE_BUILD: Limits = Limits {
         memory: 4096 * MIB,
         cores: 2,
         processes: 256,
         wall: Duration::from_secs(1800),
     };
-    /// Reconstruction on the laptop (090, 099).
     pub const RECONSTRUCTION: Limits = Limits {
         memory: 2048 * MIB,
         cores: 2,
         processes: 8,
         wall: Duration::from_secs(1800),
     };
-    /// A continuum study (145–148, 154–161).
     pub const CONTINUUM: Limits = Limits {
         memory: 2048 * MIB,
         cores: 2,
@@ -108,14 +79,10 @@ impl Limits {
     };
 }
 
-/// Whether one limit is held, and by what.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Hold {
-    /// Held by the kernel mechanism named.
     Kernel(String),
-    /// Held by a weaker mechanism (a resource limit of the process): named, with what it misses.
     Fallback(String),
-    /// Not held, and why.
     Missing(String),
 }
 
@@ -128,7 +95,6 @@ impl Hold {
         matches!(self, Hold::Kernel(_))
     }
 
-    /// The mechanism or the reason, in words.
     pub fn words(&self) -> &str {
         match self {
             Hold::Kernel(s) | Hold::Fallback(s) | Hold::Missing(s) => s,
@@ -136,28 +102,14 @@ impl Hold {
     }
 }
 
-/// Whether this job's own staging folder was executable as well as writable.
-///
-/// It is **not a hold**: nothing is missing when a staging tree is executable, and nothing is
-/// gained when it is not. It is a property of the grant the job declared, recorded here so that a
-/// reader of an [`Enforcement`] sees it without reading the adapter, the launcher or the shim.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Staging {
-    /// Writable and **not** executable: what every worker and every other tool gets. A program
-    /// written here cannot be run from here.
     #[default]
     NoExecute,
-    /// Writable **and** executable, because the capability named declared
-    /// [`runs_what_it_writes`](crate::tool::Adapter::runs_what_it_writes): a compiler that builds
-    /// a program into its staging folder and then runs it, which is what a Cargo build script is.
-    /// The tree is made fresh for the job and removed when it ends, and every other limit is
-    /// unchanged — no network, the same memory, CPU, process and descriptor ceilings, and no path
-    /// outside this tree and the job's declared read-only inputs.
     Executable { declared_by: String },
 }
 
 impl Staging {
-    /// What a reviewer is shown, in words they can act on.
     pub fn words(&self) -> String {
         match self {
             Staging::NoExecute => "not executable".into(),
@@ -172,31 +124,14 @@ impl Staging {
     }
 }
 
-/// Whether this job's tool could reach a network at all.
-///
-/// It is **not a hold** either, and for the same reason [`Staging`] is not one: nothing is missing
-/// when a job has no interfaces, and nothing failed when one was given them. It is a property of
-/// the grant the capability declared ([`crate::tool::NEEDS_NETWORK`]), recorded here so that a
-/// reader of an [`Enforcement`] sees it without reading the adapter, the launcher or the shim.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Interfaces {
-    /// A network namespace of its own with no interfaces: what every worker and every other tool
-    /// gets. There is nothing to connect to, so a dependency that is not already present is named
-    /// rather than fetched.
     #[default]
     None,
-    /// The job kept this program's network namespace, because the capability named declared
-    /// [`needs_network`](crate::tool::Adapter::needs_network): a dependency fetch, which has
-    /// nothing to fetch from without one. The same capability declares the other half of the
-    /// grant, the filter's socket exception, which [`Enforcement::system_calls`] names. The user
-    /// namespace is still unshared and every other limit is unchanged — the same memory, CPU,
-    /// process and descriptor ceilings, a staging tree it alone may write, the declared read-only
-    /// paths, no `$HOME` and no credential.
     Declared { declared_by: String },
 }
 
 impl Interfaces {
-    /// What a reviewer is shown, in words they can act on.
     pub fn words(&self) -> String {
         match self {
             Interfaces::None => "none: its own namespace has no interfaces".into(),
@@ -211,7 +146,6 @@ impl Interfaces {
     }
 }
 
-/// What the kernel held for one worker.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Enforcement {
     pub memory: Hold,
@@ -220,21 +154,11 @@ pub struct Enforcement {
     pub files: Hold,
     pub system_calls: Hold,
     pub network: Hold,
-    /// Whether the staging tree this job wrote was executable too. A declared property, never a
-    /// hold: it is outside [`Enforcement::entries`] on purpose, so that
-    /// [`Enforcement::missing`] keeps meaning exactly what it meant before — the limits the
-    /// kernel did not hold — and no declared grant can ever read as a failure or hide one.
     pub staging: Staging,
-    /// Whether this job's tool could reach a network. A declared property like `staging`, never a
-    /// hold: it is outside [`Enforcement::entries`] on purpose. Where it is
-    /// [`Interfaces::Declared`] the `network` hold above is honest about what the kernel did —
-    /// no namespace was made for this job — and [`Enforcement::missing`] does not count it,
-    /// because a grant the capability declared is not a limit that slipped.
     pub interfaces: Interfaces,
 }
 
 impl Enforcement {
-    /// Each limit by name.
     pub fn entries(&self) -> [(&'static str, &Hold); 6] {
         [
             ("memory", &self.memory),
@@ -246,14 +170,6 @@ impl Enforcement {
         ]
     }
 
-    /// The limits not held.
-    ///
-    /// The **network** entry is the one thing this skips, and only for a job whose capability
-    /// declared that its tool must reach the network ([`Interfaces::Declared`],
-    /// [`crate::tool::NEEDS_NETWORK`]): such a job has no namespace of its own because it asked
-    /// for none, which is a declared grant and not a limit that slipped. A job that did not
-    /// declare it is counted exactly as it always was, and no other entry is ever skipped — so a
-    /// grant can neither read as a failure nor hide one.
     pub fn missing(&self) -> Vec<&'static str> {
         self.entries()
             .iter()
@@ -264,20 +180,6 @@ impl Enforcement {
             .collect()
     }
 
-    /// Confined when every limit is held; otherwise trusted, with what is missing visible.
-    ///
-    /// Neither declared grant changes that decision — each is a grant, not a missing limit — but
-    /// each changes which **kind** of confinement this is, so it reaches the reader through
-    /// [`Trust::ConfinedExecutableStaging`] or [`Trust::ConfinedWithNetwork`] rather than being
-    /// dropped.
-    ///
-    /// The two grants are disjoint by declaration: a dependency fetch compiles nothing and a
-    /// build has no network, which a test asserts over
-    /// [`RUNS_WHAT_IT_WRITES`](crate::tool::RUNS_WHAT_IT_WRITES) and
-    /// [`NEEDS_NETWORK`](crate::tool::NEEDS_NETWORK). The arms below still answer for an
-    /// enforcement that carries both — the network grant is the louder of the two, so it is the
-    /// one named — and [`Enforcement::lines`] prints both whatever this says, so neither is ever
-    /// hidden.
     pub fn trust(&self) -> Trust {
         let missing = self.missing();
         if !missing.is_empty() {
@@ -296,13 +198,6 @@ impl Enforcement {
         }
     }
 
-    /// One line per limit: "memory: cgroup v2 memory.max 64 MiB", then the two declared grants,
-    /// which are grants and not limits: "interfaces: reachable, as `cargo.vendor` declares" and
-    /// "staging: executable, as `cargo.build` declares".
-    ///
-    /// The network line reads "granted" rather than "not held" where the capability declared the
-    /// grant: the hold's own words still say what the kernel did, and the state word says why
-    /// nothing is missing. Every other line is exactly what it always was.
     pub fn lines(&self) -> Vec<String> {
         let mut lines: Vec<String> = self
             .entries()
@@ -324,31 +219,15 @@ impl Enforcement {
     }
 }
 
-/// How far a worker can be trusted (R0517: "use the platform's actual restrictions or label a
-/// worker trusted with its capabilities visible").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trust {
-    /// Every limit held.
     Confined,
-    /// Every limit held, over a staging tree that was executable as well as writable, because the
-    /// capability named declared that it compiles a program and then runs it. The same confinement
-    /// in every other respect; the difference is stated rather than left for a reader to find.
     ConfinedExecutableStaging { declared_by: String },
-    /// Every limit held, in a job that kept this program's network namespace because the
-    /// capability named declared that its tool must reach the network — a dependency fetch, which
-    /// has nothing to fetch from without one. The same confinement in every other respect: the
-    /// user namespace, the ceilings, the staging tree, the declared read-only paths and the
-    /// system-call filter are unchanged. The difference is stated rather than left for a reader
-    /// to find.
     ConfinedWithNetwork { declared_by: String },
-    /// Run as trusted code: these limits were not held.
     Trusted { missing: Vec<&'static str> },
 }
 
 impl Trust {
-    /// Whether every limit was held — the question this type was made to answer. True for every
-    /// confined shape: an executable staging tree and a declared network are grants, not limits
-    /// that slipped.
     pub fn is_confined(&self) -> bool {
         !matches!(self, Trust::Trusted { .. })
     }
@@ -367,12 +246,9 @@ impl Trust {
     }
 }
 
-/// What a caller requires before a job runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Requirement {
-    /// Every limit held, or the job is refused.
     Confined,
-    /// Run, and label the worker trusted when a limit is not held.
     #[default]
     LabelTrusted,
 }
@@ -394,8 +270,6 @@ mod tests {
         }
     }
 
-    /// The second declared grant, carried exactly like the first: not a missing hold, printed in
-    /// the lines, named by the trust.
     #[test]
     fn a_declared_network_is_reported_and_is_never_a_missing_hold() {
         let plain = all(Hold::Kernel("k".into()));

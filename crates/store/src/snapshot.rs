@@ -1,5 +1,3 @@
-//! Physical SQLite backups and canonical snapshots of Store contents.
-
 mod backup;
 mod cache;
 mod hashing;
@@ -15,7 +13,6 @@ use sqlx::{
 
 use crate::{Store, StoreError};
 
-/// A SQLite value in the stable logical snapshot format.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -24,45 +21,26 @@ use crate::{Store, StoreError};
     deny_unknown_fields
 )]
 pub enum Value {
-    /// SQL NULL.
     Null,
-    /// A signed SQLite INTEGER.
     Integer(i64),
-    /// A SQLite REAL represented by its exact IEEE 754 bits.
     RealBits(u64),
-    /// A SQLite TEXT value.
     Text(String),
-    /// The bytes of a SQLite BLOB.
     Blob(Vec<u8>),
 }
 
-/// A logical snapshot table with columns in schema order and rows in canonical order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Table {
-    /// Table name as stored in the SQLite schema.
     pub name: String,
-    /// Column names from SQLite's table metadata.
     pub columns: Vec<String>,
-    /// Rows ordered by the JSON encoding of their values.
     pub rows: Vec<Vec<Value>>,
 }
 
 impl Store {
-    /// Copies a consistent SQLite snapshot to a new file.
-    /// # Errors
-    /// Returns an error if the destination already exists, the path is invalid,
-    /// or SQLite cannot complete the backup.
     pub async fn snapshot_into(&self, path: &Path) -> Result<(), StoreError> {
         backup::snapshot(&self.pool, path).await
     }
 
-    /// Reads a consistent logical snapshot in canonical table and row order.
-    ///
-    /// Includes `sqlite_sequence` and excludes other SQLite internals,
-    /// SQLx metadata, and derived projection tables.
-    /// # Errors
-    /// Returns an error if data cannot be read, decoded, or encoded for ordering.
     pub async fn logical_snapshot(&self) -> Result<Vec<Table>, StoreError> {
         let mut tx = self.pool.begin().await?;
         let names: Vec<String> = query_scalar("SELECT name FROM sqlite_schema WHERE type = 'table' AND (substr(name, 1, 7) <> 'sqlite_' OR name = 'sqlite_sequence') AND substr(name, 1, 5) <> '_sqlx' AND substr(name, 1, 11) <> 'projection_' ORDER BY name")

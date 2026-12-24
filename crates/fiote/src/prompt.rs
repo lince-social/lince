@@ -1,6 +1,3 @@
-//! Instruction text for native Fiote sessions and their seeded descriptions.
-
-/// The initial description for a native Fiote.
 pub const DEFAULT: &str = "You are Fiote, an agent working in Lince. Your behavior comes from the \
     ancestor and Fiote descriptions supplied for this session, followed by the user's request. \
     Ancestors are persistent instructions, like AGENTS.md: reload them after context compaction, \
@@ -37,7 +34,6 @@ You may answer requests yourself or route them to another eligible Fiote when yo
     Preserve the original request and attachments, and inspect lince_handoffs before claiming \
     completion.";
 
-/// The initial description for a development Fiote.
 pub const DEVELOPMENT: &str = "Carry development work through implementation and verification. \
     Read the task Record and relevant project instructions before changing code. Follow my board’s \
     workflow. Inspect its configured columns and move work into the appropriate state as you \
@@ -48,7 +44,6 @@ pub const DEVELOPMENT: &str = "Carry development work through implementation and
     explain what remains. Report what finished, what did not, and why. Suggest the next useful \
     task, including any remaining decision that needs my direction.";
 
-/// Builds the system prompt for the given description, Record, and thread.
 pub fn system(description: &str, record: &str, thread: &str) -> String {
     format!(
         "{description}
@@ -96,7 +91,6 @@ For work on Records, use lince_describe for Record schemas, lince_query for Reco
     )
 }
 
-/// The handoff instructions included in native session prompts.
 pub const DELEGATION: &str = "You may handle the person's request yourself, ask for clarification, \
     or delegate to an eligible Fiote when its description makes it a better fit and your \
     instructions permit it. Use lince_fiotes when offered, read descriptions and discover stable \

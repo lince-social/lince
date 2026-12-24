@@ -1,7 +1,3 @@
-//! Ailuros 13 and 14: `lince bounded-tool` is the confining shim of a reviewed tool — the program
-//! the reference ngspice run and the firmware chain start again — never Lince itself. Started
-//! without the channel only the worker launcher gives it, the shim's own refusal must answer.
-
 #![cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
 
 use std::process::{Command, Stdio};

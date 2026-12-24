@@ -1,6 +1,3 @@
-//! Stage 010's completion checks with loopback peers: a host and its peers in one process,
-//! joined by the bytes each ask and answer is, counted as a reliable stream carries them.
-
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -18,11 +15,9 @@ use crate::model::codec::{Edit, Hash};
 use crate::model::store::ModelStore;
 use crate::testkit::{MemDisk, MemStorage};
 
-/// The caller's clock, in milliseconds.
 pub(super) const NOW: u64 = 1_000;
 pub(super) const HOUR: u64 = 3_600_000;
 
-/// Chunks in memory.
 #[derive(Clone, Default)]
 pub(super) struct MemChunks {
     map: Arc<Mutex<HashMap<Hash, Vec<u8>>>>,
@@ -62,7 +57,6 @@ pub(super) fn hosted(doc: Document, policy: Policy) -> MemHost {
     Host::new(store, policy)
 }
 
-/// Bytes each way on the loopback stream: every frame with a four-byte length before it.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Wire {
     pub(super) up: usize,
@@ -75,8 +69,6 @@ impl Wire {
     }
 }
 
-/// Sends `ask` from `peer` as `who`, then every ask the answers lead to, until the peer has
-/// nothing more to ask.
 pub(super) fn send(
     host: &mut MemHost,
     who: &Principal,
@@ -96,7 +88,6 @@ pub(super) fn send(
     }
 }
 
-/// Delivers what the host pushed to `peer`, and whatever it leads the peer to ask.
 pub(super) fn deliver(
     host: &mut MemHost,
     who: &Principal,
@@ -122,7 +113,6 @@ pub(super) fn refused(result: Result<Next, PeerError>) -> Refused {
     }
 }
 
-/// A move of the placement in `slot` to `x_mm` millimetres along X, from where `doc` has it.
 pub(super) fn moved(doc: &Document, slot: SlotId, x_mm: i128) -> DocOp {
     let from = doc.placements[&slot].pose;
     let mut metres = from.coordinates();
@@ -137,7 +127,6 @@ pub(super) fn moved(doc: &Document, slot: SlotId, x_mm: i128) -> DocOp {
     }
 }
 
-/// An edit of the host's own operator.
 pub(super) fn local(ops: Vec<DocOp>, request: &str) -> Edit {
     Edit {
         request: Text::from(request),
@@ -146,8 +135,6 @@ pub(super) fn local(ops: Vec<DocOp>, request: &str) -> Edit {
     }
 }
 
-/// Completion check 1: the editor changes the allowed object, the visitor inspects its public
-/// projection; after revocation, delayed requests neither expose nor change anything.
 #[test]
 fn an_editor_changes_the_allowed_object_and_revoked_requests_expose_and_change_nothing() {
     let (doc, ids) = doc::bracket_assembly();
@@ -414,9 +401,6 @@ fn failed_or_expired_invitations_never_widen_access() {
     );
 }
 
-/// A visitor joins the generated document of 10,000 placements, leaves, and comes back after
-/// `edits` moves by the host. What joining moved, what coming back moved, and what the peer
-/// received coming back.
 fn come_back_after(edits: usize, window: usize) -> (usize, usize, Received) {
     let mut host = hosted(doc::grid(10_000, 100), Policy::default()).with_window(window);
     host.set_visitors(true);
@@ -474,8 +458,6 @@ fn come_back_after(edits: usize, window: usize) -> (usize, usize, Received) {
     )
 }
 
-/// Completion check 2: reconnecting after ten edits sends only the missing operations and
-/// chunks; the bytes follow the difference, not the document.
 #[test]
 fn a_visitor_coming_back_after_ten_edits_is_sent_only_the_difference() {
     let (whole, back, received) = come_back_after(10, WINDOW);

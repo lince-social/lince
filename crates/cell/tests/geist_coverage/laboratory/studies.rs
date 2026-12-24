@@ -1,6 +1,3 @@
-//! Exercise each registered Laboratory worker with a sealed specimen. A
-//! successful dispatch must return the requested method and one adopted
-//! payload with the expected bytes, digest and method-specific result.
 use super::*;
 use lince_laboratory::{self as lab, geist, scalar_study::Study};
 use lince_worker::{Budget, Cancel, ContentDir, Input, Job, JobResult, Launcher, Outcome,

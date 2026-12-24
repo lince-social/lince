@@ -1,4 +1,3 @@
-//! Per-placement ownership of Demeter's fields, Cell replies, journal state and solve polling.
 use super::{
     Command, Control, DemeterCastle, Operation, Page, Reply, Value, controller, editor, navigation,
     pages, persistence, transport,

@@ -1,21 +1,3 @@
-//! One view's picture in its render unit: the root frame chosen from the camera, the camera in
-//! the root's units, and the draw list of everything visible, found by walking the frame forest
-//! outward from the root (M3.R6: culling uses the view's own frame; nothing is converted to one
-//! absolute origin).
-//!
-//! The walk visits the root's subtree, then each ancestor in turn with its other children's
-//! subtrees, composing one similarity per step ([`Rel`]). A frame whose reach is outside the
-//! frustum or smaller than a pixel is skipped with everything under it, so the work follows what
-//! is visible: empty extent costs nothing, however wide. An ellipsoid is drawn from its formula
-//! as cube-face patches refined to one pixel of projected error ([`crate::cull::TOLERANCE_PX`],
-//! D05.13), its own small representation tree.
-//!
-//! A view projects in perspective (the scene's [`Camera`]) or orthographically (the flat view's
-//! [`OrthoCamera`], stage 008): [`Lens::projection`]. Both share the walk and the draw list; an
-//! orthographic view's pixel size does not fall with distance, and its depth is a slab in front of
-//! the camera's plane. Two views rooted at the same frame draw the same entries bit for bit —
-//! one instance list — and differ only in their origin and projection (D03.3).
-
 use super::frame::{ElementKey, FrameId, Frames, Rel, Shape};
 use super::unit::{NEAR_UNITS, RenderUnit, far_factor};
 use crate::camera::{Camera, OrthoCamera};
@@ -24,32 +6,19 @@ use crate::cull::TOLERANCE_PX;
 use crate::math::{DVec3, Quat, Vec3, mat4_mul_vec4};
 use std::collections::HashMap;
 
-/// Segments on each side of an ellipsoid patch.
 pub const GRID: u32 = 16;
-/// The deepest patch level (patch indices stay within 28 bits).
 pub const MAX_LEVEL: u8 = 22;
-/// A patch's payload as stage 018 packs it: 17 × 17 vertices of 12 bytes and 16 × 16 × 2
-/// triangles of 16-bit indices.
 pub const PATCH_BYTES: usize = 17 * 17 * 12 + 16 * 16 * 6 * 2;
-/// The `patch` of an entry that is not an ellipsoid patch.
 pub const NOT_A_PATCH: u64 = u64::MAX;
-/// A camera enters a child frame inside this fraction of its reach and leaves it past its whole
-/// reach, so the root does not flicker at a boundary.
 pub const ENTER: f64 = 0.9;
 
-/// How a view projects its picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Projection {
-    /// The scene's perspective camera, [`Lens::fov_y`] high.
     #[default]
     Perspective,
-    /// Orthographic: `half_height` units of the camera's frame from the view's centre to its top
-    /// edge. The near plane matches the perspective camera. The far plane lies `depth`
-    /// camera-frame units in front of the camera.
     Orthographic { half_height: f64, depth: f64 },
 }
 
-/// The view's lens and target.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lens {
     pub fov_y: f32,
@@ -69,7 +38,6 @@ impl Default for Lens {
     }
 }
 
-/// A camera kept in a frame: position in that frame's units, view direction and up in its axes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CameraPose {
     pub frame: FrameId,
@@ -78,8 +46,6 @@ pub struct CameraPose {
     pub up: DVec3,
 }
 
-/// One entry of a view's draw list: what the GPU gets for an element or a patch, in the view's
-/// render units — its centre as (cell, offset), its rotation and its scale from its own units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drawn {
     pub element: ElementKey,
@@ -88,20 +54,16 @@ pub struct Drawn {
     pub off: [f32; 3],
     pub rot: [f32; 4],
     pub scale: f32,
-    /// Drawn at [`super::unit::FAR_UNITS`] instead of its true distance.
     pub far: bool,
 }
 
 impl Drawn {
-    /// What the vertex stage computes for a local vector of the element (its own units, from its
-    /// centre): the camera-relative position, in single precision.
     pub fn gpu_point(&self, view: ([i32; 3], [f32; 3]), local: Vec3) -> Vec3 {
         coords::rel(self.cell, self.off, view.0, view.1)
             + Quat::from_array(self.rot).rotate(local * self.scale)
     }
 }
 
-/// What a view's frame did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FrameStats {
     pub frames_visited: u32,
@@ -110,36 +72,26 @@ pub struct FrameStats {
     pub drawn: u32,
     pub patches: u32,
     pub far: u32,
-    /// Frames, elements and patches skipped as smaller than a pixel.
     pub small: u32,
-    /// … and as outside the frustum.
     pub outside: u32,
-    /// The draw list's bytes and the drawn patches' payloads.
     pub bytes: u64,
 }
 
 impl FrameStats {
-    /// Active rows: the frames visited and the entries drawn.
     pub fn rows(&self) -> u32 {
         self.frames_visited + self.drawn
     }
 }
 
-/// A view's picture for one frame.
 #[derive(Clone, Debug)]
 pub struct Picture {
     pub root: FrameId,
     pub unit: RenderUnit,
-    /// The camera in the root's units (its position relative to the root's origin). An
-    /// orthographic view keeps its centre and orientation here too.
     pub camera: Camera,
-    /// An orthographic view's camera, in the root's units; `None` in perspective.
     pub ortho: Option<OrthoCamera>,
-    /// The camera as (cell, offset): the origin of every entry's `rel`.
     pub view: ([i32; 3], [f32; 3]),
     pub drawn: Vec<Drawn>,
     pub stats: FrameStats,
-    /// Whether the camera's frame relates to the root.
     pub ok: bool,
 }
 
@@ -157,14 +109,10 @@ impl Picture {
         }
     }
 
-    /// Where an entry's centre lands on the target, pixels from its centre; `None` behind the
-    /// near plane.
     pub fn pixel(&self, d: &Drawn, lens: Lens) -> Option<[f32; 2]> {
         self.project(coords::rel(d.cell, d.off, self.view.0, self.view.1), lens)
     }
 
-    /// Where a point `rel` render units from the view's origin lands on the target, pixels from
-    /// its centre, through the view's projection; `None` behind a perspective view's near plane.
     pub fn project(&self, rel: Vec3, lens: Lens) -> Option<[f32; 2]> {
         let ndc = match &self.ortho {
             Some(o) => {
@@ -182,7 +130,6 @@ impl Picture {
         ])
     }
 
-    /// A digest of the draw list, bit for bit.
     pub fn digest(&self) -> u64 {
         let mut h = Fnv::default();
         h.u64(self.unit.metres.to_bits());
@@ -201,7 +148,6 @@ impl Picture {
         h.0
     }
 
-    /// The entry of an element (not a patch), if drawn.
     pub fn entry(&self, key: ElementKey) -> Option<&Drawn> {
         self.drawn
             .iter()
@@ -209,7 +155,6 @@ impl Picture {
     }
 }
 
-/// FNV-1a over 64-bit words.
 struct Fnv(u64);
 
 impl Default for Fnv {
@@ -227,15 +172,12 @@ impl Fnv {
     }
 }
 
-/// A view's reusable buffers.
 #[derive(Clone, Debug, Default)]
 pub struct Scratch {
     stack: Vec<(FrameId, Rel)>,
     patches: Vec<u64>,
 }
 
-/// The orientation of a camera looking along `forward` with `up` above it (camera axes right,
-/// down, toward the viewer, as [`crate::camera`]).
 pub fn look_orient(forward: DVec3, up: DVec3) -> Quat {
     let f = forward.normalize_or_zero();
     let mut right = up.normalize_or_zero().cross(f);
@@ -251,9 +193,6 @@ pub fn look_orient(forward: DVec3, up: DVec3) -> Quat {
     super::frame::DQuat::from_basis(right, down, back).as_quat()
 }
 
-/// The deepest frame whose reach holds the camera, starting from the previous root: out while the
-/// camera is past the root's reach, then into a child while it is within [`ENTER`] of the child's.
-/// A forest root is always a candidate, whatever its reach.
 pub fn choose_root(frames: &Frames, prev: FrameId, cam: &CameraPose) -> FrameId {
     let inside = |f: FrameId, k: f64| {
         frames
@@ -283,12 +222,10 @@ pub fn choose_root(frames: &Frames, prev: FrameId, cam: &CameraPose) -> FrameId 
     r
 }
 
-/// What the walk shares.
 struct Ctx {
     pos: DVec3,
     frustum: crate::camera::Frustum,
     focal_px: f64,
-    /// An orthographic view's pixels per root unit, whatever the distance.
     ortho_px: Option<f64>,
 }
 
@@ -300,7 +237,6 @@ enum Vis {
 }
 
 impl Ctx {
-    /// Pixels a length `size` (root units) covers `dist` root units from the camera.
     fn px(&self, size: f64, dist: f64) -> f64 {
         match self.ortho_px {
             Some(k) => size * k,
@@ -308,7 +244,6 @@ impl Ctx {
         }
     }
 
-    /// A sphere (root units) against the frustum and the pixel.
     fn sphere(&self, centre: DVec3, r: f64) -> Vis {
         let v = centre - self.pos;
         let d = v.length();
@@ -325,7 +260,6 @@ impl Ctx {
         }
     }
 
-    /// Puts an entry at `p` (root units), far content at [`super::unit::FAR_UNITS`].
     fn place(
         &self,
         p: DVec3,
@@ -356,7 +290,6 @@ impl Ctx {
     }
 }
 
-/// Draws the view of `cam` rooted at `root` into `out`.
 pub fn draw(
     frames: &Frames,
     cam: &CameraPose,
@@ -431,8 +364,6 @@ pub fn draw(
     }
 }
 
-/// Visits the subtrees on the stack: a frame whose reach is hidden or below a pixel is skipped
-/// with everything under it.
 fn walk(frames: &Frames, ctx: &Ctx, scratch: &mut Scratch, out: &mut Picture) {
     while let Some((f, t)) = scratch.stack.pop() {
         out.stats.frames_visited += 1;
@@ -455,7 +386,6 @@ fn walk(frames: &Frames, ctx: &Ctx, scratch: &mut Scratch, out: &mut Picture) {
     }
 }
 
-/// Draws a frame's elements; `t` takes the frame's units into the root's.
 fn elements(
     frames: &Frames,
     f: FrameId,
@@ -483,7 +413,6 @@ fn elements(
     }
 }
 
-/// The cube's faces: the axis a face is on and the two axes across it.
 const FACES: [(DVec3, DVec3, DVec3); 6] = [
     (
         DVec3::new(1.0, 0.0, 0.0),
@@ -517,19 +446,15 @@ const FACES: [(DVec3, DVec3, DVec3); 6] = [
     ),
 ];
 
-/// The point of the ellipsoid with semi-axes `radii` over cube-face coordinates `(s, t)` in
-/// `[-1, 1]²`: the cube's point pushed onto the unit sphere and stretched by the radii.
 pub fn surface(radii: DVec3, face: usize, s: f64, t: f64) -> DVec3 {
     let (n, u, v) = FACES[face % 6];
     (n + u * s + v * t).normalize_or_zero().mul_elem(radii)
 }
 
-/// A patch's code: face, level and indices.
 pub fn patch_code(face: u8, level: u8, i: u32, j: u32) -> u64 {
     (face as u64) << 61 | (level as u64) << 56 | (i as u64) << 28 | j as u64
 }
 
-/// The parts of a patch's code.
 pub fn patch_parts(code: u64) -> (u8, u8, u32, u32) {
     (
         (code >> 61) as u8,
@@ -539,9 +464,6 @@ pub fn patch_parts(code: u64) -> (u8, u8, u32, u32) {
     )
 }
 
-/// A patch's centre (from the ellipsoid's centre), bounding radius and geometric error, own
-/// units. The error is the sagitta of one segment at the largest curvature radius `a² / b`; a
-/// cube face's segment spans at most `2 / (2^level · GRID)` radians.
 pub fn patch_bounds(radii: DVec3, code: u64) -> (DVec3, f64, f64) {
     let (face, level, i, j) = patch_parts(code);
     let n = (1u64 << level) as f64;
@@ -566,7 +488,6 @@ pub fn patch_bounds(radii: DVec3, code: u64) -> (DVec3, f64, f64) {
     (centre, r * 1.1 + error, error)
 }
 
-/// The camera's height over an ellipsoid along its radius, own units (negative inside).
 fn height_over(radii: DVec3, p: DVec3) -> f64 {
     let d = p.length();
     if d <= 0.0 {
@@ -577,9 +498,6 @@ fn height_over(radii: DVec3, p: DVec3) -> f64 {
     d - 1.0 / k.sqrt()
 }
 
-/// Draws an ellipsoid as patches refined until their projected error is below a pixel. The
-/// distance that projects a patch's error is at least the camera's height over the surface, so
-/// the patches under the camera stop where the ground's own error does.
 fn ellipsoid(
     radii: DVec3,
     centre_e: DVec3,
@@ -621,9 +539,6 @@ fn ellipsoid(
     }
 }
 
-/// The largest error, render units, of an element's probes as the GPU places them, against their
-/// positions through the nearest common ancestor in double precision; `None` when the element is
-/// not drawn or drawn far.
 pub fn probe_error(frames: &Frames, pic: &Picture, key: ElementKey) -> Option<f64> {
     let d = pic.entry(key).filter(|d| !d.far)?;
     let (fid, e) = frames.element(key)?;
@@ -637,8 +552,6 @@ pub fn probe_error(frames: &Frames, pic: &Picture, key: ElementKey) -> Option<f6
     Some(worst)
 }
 
-/// How far the entries both pictures draw move between them, pixels, and how many there are:
-/// the same frame drawn with two roots.
 pub fn shift_px(a: &Picture, b: &Picture, lens: Lens) -> (f32, u32) {
     let mut at: HashMap<(ElementKey, u64), [f32; 2]> = HashMap::with_capacity(a.drawn.len());
     for d in &a.drawn {

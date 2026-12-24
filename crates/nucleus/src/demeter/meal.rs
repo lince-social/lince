@@ -1,4 +1,3 @@
-//! Compiles Demeter meals and their supply constraints into a model.
 // non-lean-yet
 
 use std::collections::{BTreeMap, BTreeSet};

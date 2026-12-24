@@ -1,20 +1,3 @@
-//! A Record's properties attached to any element or program window: the Program's part of the workspace components' "Record properties" page
-//! (`lince_component_hosts::ItemRecords`, looked up by `lince_workspace::item::properties`).
-//!
-//! The Program keeps which Record is attached to what, by the Record's uid, and shows the
-//! Record's values through the adapter's ordinary watched path: the Record components' query
-//! `record {id}` (`RecordQuery::Record`), opened by the page's item with one subscription of
-//! Content's own range, so the values follow the Record like any view's and the query pauses
-//! with the page. A uid is interned when it is attached (`adapter::rows::Interner`), so the
-//! adapter can name the Record; a uid that names no Record shows it unavailable.
-//!
-//! **An element's attachment is kept** as its placement's setting [`KEY`] (the old Sands kept
-//! their Record properties with them): restored when the element is declared ([`declared`]),
-//! saved as it changes, and named to the Stage as the element's Record, so the Areas the user
-//! draws move it when their filter allows that Record (R44, stage DS-130), as the old Areas'
-//! matching rules moved a Sand by its properties. A program window's attachment lives for the
-//! run (it needs the window profile Record, `crates/interface/HANDOFF.md`).
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -34,7 +17,6 @@ use lince_workspace::item::properties::MAX_UID;
 use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
 
-/// The fields shown, in order, each with what the page calls it.
 pub const SHOWN: [(&str, &str); 9] = [
     ("head", "Title"),
     ("slug", "Slug"),
@@ -46,26 +28,20 @@ pub const SHOWN: [(&str, &str); 9] = [
     ("spent_seconds", "Time spent (seconds)"),
     ("body", "Description"),
 ];
-/// Refused: a uid is one word.
 pub const NOT_A_UID: &str = "A Record UID has no spaces.";
 pub const LOADING: &str = "Loading the Record…";
 pub const MISSING: &str = "Record unavailable: no Record has this UID, or you may not see it.";
 
-/// A placement's setting that holds the uid of the Record attached to its element.
 pub const KEY: &str = "record-properties.uid";
 
-/// What is attached: the Record's id in this run and its uid.
 type Attached = HashMap<Placed, (u64, Arc<str>)>;
 
-/// The attachments and each declared element's placement, a World extension.
 struct Kept {
     attached: Signal<Attached>,
     uids: Arc<Mutex<Interner>>,
     pids: RefCell<HashMap<ItemId, Pid>>,
 }
 
-/// An attachment of `target` changed to `uid` (`None`: detached): an element's is saved with its
-/// placement and named to the Stage as its Record.
 fn attached_changed(w: &mut World, target: Placed, record: Option<(u64, &str)>) {
     let Placed::Item(item) = target else { return };
     w.item_record(item, record.map(|(id, _)| id));
@@ -85,7 +61,6 @@ fn attached_changed(w: &mut World, target: Placed, record: Option<(u64, &str)>) 
     }
 }
 
-/// An element was declared: the Record its placement keeps attached comes back with it.
 pub fn declared(w: &mut World, item: ItemId, pid: Pid, settings: &[(Text, Value)]) {
     let Some(kept) = w.ext::<Kept>() else { return };
     kept.pids.borrow_mut().insert(item, pid);
@@ -115,7 +90,6 @@ pub fn declared(w: &mut World, item: ItemId, pid: Pid, settings: &[(Text, Value)
     w.item_record(item, Some(id));
 }
 
-/// Installs the attachments and the page's part in Content; `uids` is the adapter's map.
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
     let root = w.rt.root();
     let attached: Signal<Attached> = w.within(root, |w| w.signal(Attached::new()));
@@ -190,8 +164,6 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
     }));
 }
 
-/// The values of Record `record` under `parent`, live: one row per field of [`SHOWN`] that holds
-/// something, and the Record's state while it has not arrived or is not there.
 fn properties(w: &mut World, parent: NodeIdx, record: u64, sub: &Cell<Option<SubId>>) {
     let item = w.rows.item[parent as usize];
     let sub = match sub.get() {

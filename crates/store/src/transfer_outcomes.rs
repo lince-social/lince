@@ -1,5 +1,3 @@
-//! Received outcomes used by Transfer dependencies.
-
 use chrono::{DateTime, FixedOffset, Utc};
 use nucleus::transfer_delivery::TransferEnvelopeV1;
 use serde_json::{Value, from_str, json};
@@ -7,11 +5,9 @@ use sqlx::{Row, SqliteConnection, SqlitePool};
 
 use crate::StoreError;
 
-/// The maximum accepted age of an upstream outcome.
 pub const MAX_REMOTE_AGE_SECONDS: i64 = 120;
 const MAX_FUTURE_SKEW_SECONDS: i64 = 30;
 
-/// Checks the origin timestamp against the freshness window.
 pub fn fresh(created: &str, now: DateTime<Utc>) -> bool {
     DateTime::parse_from_rfc3339(created).is_ok_and(|created| fresh_at(created, now))
 }
@@ -21,7 +17,6 @@ fn fresh_at(created: DateTime<FixedOffset>, now: DateTime<Utc>) -> bool {
         .contains(&now.signed_duration_since(created).num_seconds())
 }
 
-/// The disclosed agreement and settlement status, or an unavailability reason.
 #[derive(Debug)]
 pub struct Outcome {
     pub agreed: bool,
@@ -31,7 +26,6 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    /// Represents an outcome that cannot be established from current evidence.
     pub fn unavailable(reason: &'static str) -> Self {
         Self {
             agreed: false,
@@ -115,11 +109,6 @@ pub(crate) async fn source_on(
     ))
 }
 
-/// Evaluates a dependency using its latest authorized and fresh received outcome.
-///
-/// # Errors
-///
-/// Returns an error if the query fails or the saved envelope is malformed.
 pub async fn remote_on(
     connection: &mut SqliteConnection,
     dependency: &str,
@@ -185,11 +174,6 @@ pub async fn remote_on(
     })
 }
 
-/// Lists distinct upstream kinds and UIDs from the signed revision history.
-///
-/// # Errors
-///
-/// Returns an error if the history query or decoding fails.
 pub async fn history_upstreams(
     pool: &SqlitePool,
     transfer: &str,

@@ -1,66 +1,27 @@
-//! A whole display arrangement tried at once, and a display's saved choices taken while the
-//! Stage runs (DS-133; the old display page's Test, Preview, Keep and Revert).
-//!
-//! **Nothing changes what a display shows without a deadline.** A display turned off or on, a
-//! display's mode, its picture turned, and any arrangement of several displays change only
-//! inside a trial: [`Stage::try_arrangement`] arms one deadline for all of it *before* the host
-//! is asked for the first change, and the Stage's own tick puts every display back as it was
-//! unless [`Stage::keep_arrangement`] came in time — whatever the displays then show or fail to
-//! show, and whether or not the page that asked is still reachable. A change that the host
-//! refuses in the middle puts back at once what was changed before it. One trial at a time, a
-//! single display's mode trial (DS-126) included.
-//!
-//! **Never the last display.** An arrangement that leaves no display on is refused before
-//! anything is asked ([`plan`]); a display is turned on before any other change is made and
-//! turned off after every other, so no step in between leaves none on either.
-//!
-//! **What needs no trial.** A display's scale, its place among the displays and adaptive sync
-//! are the user's saved choices: the host takes each without setting a mode — it relays out,
-//! or checks the change with the display hardware first and leaves everything as it was when
-//! that refuses — so [`Stage::set_output_saved`] gives them to the host directly. Inside an
-//! arrangement they are part of the trial like the rest and go back with it.
-//!
-//! A host that changes no display (a window in another desktop) answers
-//! [`Host::output_state`] with nothing, and every call here says so.
-
 use crate::host::magnify::QuarterTurn;
 use crate::host::{Host, OutputChange, OutputMode, OutputState};
 use crate::stage::Stage;
 use crate::stage::input::MODE_TRIAL_NS;
 use crate::time::{NS_PER_SEC, Ns, now_ns};
 
-/// How long a previewed arrangement is shown before every display goes back by itself: the time
-/// of a single mode's trial.
 pub const ARRANGEMENT_TRIAL_NS: u64 = MODE_TRIAL_NS;
 
-/// What a host that changes no display is told.
 const NO_HOST: &str = "This display host changes no display: the displays belong to the desktop that shows this window.";
-/// What a second trial is told.
 const BUSY: &str = "A display change is being tried: keep it or revert it first.";
 
-/// What one display is asked to show in an arrangement (the old display page's
-/// `OutputSettings`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OutputAsk {
     pub output: usize,
-    /// On, or turned off. What else is asked of a display that is off is not looked at.
     pub enabled: bool,
-    /// Width and height in device px and the rate in mHz (`None`: the fastest at that size);
-    /// `None`: the mode it shows.
     pub mode: Option<(u32, u32, Option<u32>)>,
-    /// Device px per logical px, 0.5 to 4.
     pub scale: f32,
-    /// Its top-left corner among the displays, logical px; `None`: side by side.
     pub position: Option<[i32; 2]>,
-    /// `None`: on where the display can.
     pub adaptive_sync: Option<bool>,
     pub rotation: QuarterTurn,
 }
 
-/// One change asked of the host: a step of an arrangement, or of putting one back.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Step {
-    /// Width, height, refresh in mHz.
     Mode {
         output: usize,
         mode: [u32; 3],
@@ -71,23 +32,14 @@ pub(crate) enum Step {
     },
 }
 
-/// An arrangement being tried.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ArrangementTrial {
-    /// What puts each change back, in the order the changes were made: undone from the end.
     pub undo: Vec<Step>,
-    /// A retry after a partial rollback must never be accepted as a preview.
     reverting: bool,
-    /// Distinct even for two identical trials in one virtual clock tick.
     generation: u64,
-    /// When everything goes back unless kept.
     pub deadline: Ns,
 }
 
-/// The steps that show `asks`, each with the step that puts it back: displays turned on first,
-/// then modes, scales, places, adaptive sync and turns, displays turned off last. `states` is
-/// every output's state by its index (`None`: the host changes none), `modes` an output's
-/// offered modes. `Err` says which rule the arrangement breaks; nothing was asked of the host.
 pub(crate) fn plan(
     asks: &[OutputAsk],
     states: &[Option<OutputState>],
@@ -223,13 +175,10 @@ pub(crate) fn plan(
 }
 
 impl<H: Host> Stage<H> {
-    /// What output `o` shows beyond its description (`Host::output_state`); `None` from a host
-    /// that changes no display.
     pub fn output_state(&self, o: usize) -> Option<OutputState> {
         self.host.output_state(o)
     }
 
-    /// The steps of an arrangement against what the host says now.
     fn plan_arrangement(&self, asks: &[OutputAsk]) -> Result<Vec<(Step, Step)>, String> {
         let states: Vec<Option<OutputState>> = (0..self.host.outputs().len())
             .map(|o| self.host.output_state(o))
@@ -237,7 +186,6 @@ impl<H: Host> Stage<H> {
         plan(asks, &states, |o| self.host.output_modes(o))
     }
 
-    /// One step, asked of the host.
     fn display_step(&mut self, step: Step) -> Result<(), String> {
         match step {
             Step::Mode {
@@ -250,17 +198,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// "Test": whether `asks` could be shown — the checks a preview makes before it asks the
-    /// host anything — and how many changes it would make. No display changes.
     pub fn test_arrangement(&self, asks: &[OutputAsk]) -> Result<usize, String> {
         self.plan_arrangement(asks).map(|steps| steps.len())
     }
 
-    /// "Preview": shows `asks` on every display at once for [`ARRANGEMENT_TRIAL_NS`], then puts
-    /// every display back as it was unless [`Stage::keep_arrangement`] came first. The deadline
-    /// is armed before the host is asked for the first change. A change the host refuses puts
-    /// back at once what was changed before it, and its reason is the answer. How many changes
-    /// were made.
     pub fn try_arrangement(&mut self, asks: &[OutputAsk]) -> Result<usize, String> {
         if self.seat.mode_trial.is_some() || self.seat.arrangement_trial.is_some() {
             return Err(BUSY.into());
@@ -292,13 +233,10 @@ impl<H: Host> Stage<H> {
         Ok(steps.len())
     }
 
-    /// When the arrangement being tried goes back, if one is.
     pub fn arrangement_trial(&self) -> Option<Ns> {
         self.seat.arrangement_trial.as_ref().map(|t| t.deadline)
     }
 
-    /// "Keep": the deadline is disarmed and the displays stay as they are. Whether an
-    /// arrangement was being tried.
     pub fn keep_arrangement(&mut self) -> bool {
         self.arrangement_trial_tick(now_ns());
         if self.seat.arrangement_trial.as_ref().is_some_and(|t| t.reverting) {
@@ -307,16 +245,12 @@ impl<H: Host> Stage<H> {
         self.seat.arrangement_trial.take().is_some()
     }
 
-    /// Only a complete and unexpired preview can receive confirmation.
     pub fn confirmable_arrangement(&self) -> Option<(u64,Ns)> {
         self.seat.arrangement_trial.as_ref()
             .filter(|t| !t.reverting && now_ns() < t.deadline)
             .map(|t| (t.generation,t.deadline))
     }
 
-    /// "Revert": puts every display back as it was before the trial, now, newest change first.
-    /// `Ok(false)`: no arrangement was being tried. Every step is asked; those the host refuses
-    /// stay in the trial and are asked again a second later, until all are back.
     pub fn revert_arrangement(&mut self) -> Result<bool, String> {
         let Some(mut trial) = self.seat.arrangement_trial.take() else {
             return Ok(false);
@@ -345,8 +279,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// An arrangement tried past its deadline goes back (DS-133). One comparison a turn while
-    /// none is tried.
     pub(crate) fn arrangement_trial_tick(&mut self, now: Ns) {
         if self
             .seat
@@ -358,10 +290,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Gives the host a saved choice of output `o` while it runs: its scale, its place among
-    /// the displays, or adaptive sync. A display turned off or on and a turned picture are
-    /// refused here: they change only inside a trial ([`Stage::try_arrangement`]). Refused
-    /// while a trial is on, whose end would put an older value back over this one.
     pub fn set_output_saved(&mut self, o: usize, change: OutputChange) -> Result<(), String> {
         if change.needs_trial() {
             return Err("A display is turned off or on, and its picture is turned, only in a previewed arrangement.".into());

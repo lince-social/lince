@@ -193,8 +193,6 @@ mod program_tests {
     }
 }
 
-/// Sends an agent request for Fiote `record`; the settings line says what it answered. What a
-/// save of the program said (when it applies) also shows beside its fields.
 fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
     let note = p.settings.note();
     let saving = name == "AgentConfigure";
@@ -237,8 +235,6 @@ fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
     });
 }
 
-/// The private login terminal, in place while the agent program signs in through one: its keys
-/// go straight to the Cell that opened it, never into a thread.
 pub(super) fn terminal(w: &mut World, parent: NodeIdx, program: Signal<Arc<Value>>) {
     let login = w.memo(move |w| {
         let s = w.get(program);
@@ -336,7 +332,6 @@ pub(super) fn new_program(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &
     );
 }
 
-/// The required fields and actions stay together even in a short Castle.
 pub(super) fn program(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, current: &Value) {
     let body = operator_group(w, page);
     for (key, label) in [("command", "Agent executable"), ("directory", "Folder")] {
@@ -420,7 +415,6 @@ pub(super) fn program(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str,
     extra_fields(p, w, page, current);
 }
 
-/// What an agent program says about itself: its sign-in, its check, its choices.
 pub(super) fn info(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, s: &Value) {
     let body = operator_group(w, body);
     let agent = &s["agent_info"];
@@ -583,8 +577,6 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
     }
 }
 
-/// The folders an agent program's session of the shown thread may read beside its working folder,
-/// with Browse and Remove (a line deleted), when the agent takes them (Thread details: Folders).
 pub(super) fn folders(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
     let session = &s["agent_session"];
     let thread = text(session, "thread");

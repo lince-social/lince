@@ -1,7 +1,3 @@
-//! A firmware output and an exclusive selector integrated as one domain.
-//! Publishing only the resolved output prevents a same-time firmware edge
-//! from escaping between two writes.
-
 use super::MS;
 use lince_kernel::{
     Advanced, Clock, Dim, Port, PortId, SECOND, Snapshot, StepError, Stepping, Time, Ty, Value,
@@ -31,7 +27,6 @@ const WIDTH: Time = 100 * MS;
 pub enum Handover {
     #[default]
     Immediate,
-    /// Reveal firmware at its next low, or after one pulse width at most.
     Low,
 }
 

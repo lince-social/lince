@@ -1,20 +1,3 @@
-//! Clips: named, bounded sets of channels, each channel the authored curve of one shared pose
-//! coordinate (a joint's turn about one axis of its rest frame, the coordinate
-//! [`Pose::set_bend`] and [`Pose::bend`] use). A clip is document source; the run-time product is
-//! a [`Sampled`] clip with a stated error bound against the authored curves (D11.3).
-//!
-//! **Pose from coordinates.** A joint's rotation is its X, then its Y, then its Z channel, each
-//! about the axis of the joint's rest frame as already turned by the ones before (`qx · qy · qz`).
-//! A joint without channels stays at rest.
-//!
-//! **The error bound.** A sampled clip keeps every channel's value at a uniform grid of the
-//! kernel's clock *and at every key time*, so each interval between two samples lies inside one
-//! segment of every curve. There a curve is a cubic (or a line), its second derivative is linear,
-//! and linear interpolation between the samples is off by at most `h²/8 · max|f''|` over the
-//! interval, the maximum being at one of its ends. The stated error is the largest such bound
-//! plus what storing the samples as `f32` can add. It is a bound, not an estimate:
-//! [`Sampled::measure`] checks it against the authored curves.
-
 use std::fmt;
 
 use lince_wire::stepping::{Clock, SECOND, Time};
@@ -23,20 +6,13 @@ use super::curve::{Curve, Interp, Key, MAX_KEYS, seconds};
 use crate::math::{Quat, Vec3};
 use crate::skin::rig::{Pose, Rig, valid_name};
 
-/// The most channels a clip holds: three per joint of the largest rig.
 pub const MAX_CHANNELS: usize = crate::skin::rig::MAX_JOINTS * 3;
-/// The longest clip.
 pub const MAX_DURATION: Time = 600 * SECOND;
-/// The largest key value, in degrees (four turns).
 pub const MAX_DEGREES: f64 = 1_440.0;
-/// The sampling rates a bake tries, lowest first, in hertz.
 pub const RATES: [u64; 4] = [30, 60, 120, 240];
-/// The most samples one sampled clip keeps.
 pub const MAX_SAMPLES: usize = 1 << 20;
-/// A millisecond on the kernel's clock.
 pub const MILLISECOND: Time = 1_000_000;
 
-/// An axis of a joint's rest frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Axis {
     X,
@@ -45,7 +21,6 @@ pub enum Axis {
 }
 
 impl Axis {
-    /// The order a joint's rotations compose in.
     pub const ALL: [Axis; 3] = [Axis::X, Axis::Y, Axis::Z];
 
     pub fn vector(self) -> Vec3 {
@@ -65,7 +40,6 @@ impl Axis {
     }
 }
 
-/// One channel: the curve of joint `joint`'s turn about `axis`, in degrees.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Channel {
     pub joint: u16,
@@ -73,19 +47,15 @@ pub struct Channel {
     pub curve: Curve,
 }
 
-/// An authored clip.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clip {
     pub name: String,
     pub duration: Time,
-    /// A looping clip starts again at its end; every curve ends where it starts.
     pub looping: bool,
     pub channels: Vec<Channel>,
-    /// Where it came from: each retarget adds "Name on rig XXXXXXXX".
     pub lineage: Vec<String>,
 }
 
-/// Why a clip cannot be used or sampled.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClipError {
     Name,
@@ -154,8 +124,6 @@ impl fmt::Display for ClipError {
 
 impl std::error::Error for ClipError {}
 
-/// The time inside a clip of `duration` at `t` from its start: wrapped when it loops, held at its
-/// end otherwise.
 pub fn local(duration: Time, looping: bool, t: Time) -> Time {
     if looping {
         t.checked_rem(duration).unwrap_or(0)
@@ -164,7 +132,6 @@ pub fn local(duration: Time, looping: bool, t: Time) -> Time {
     }
 }
 
-/// The pose of `joints` joints whose coordinates `coords` take the values `value(i)` (degrees).
 pub fn compose(joints: usize, coords: &[(u16, Axis)], value: impl Fn(usize) -> f64) -> Pose {
     let mut pose = Pose::rest(joints);
     for axis in Axis::ALL {
@@ -182,7 +149,6 @@ pub fn compose(joints: usize, coords: &[(u16, Axis)], value: impl Fn(usize) -> f
 }
 
 impl Clip {
-    /// Every bound and order checked against the rig it drives.
     pub fn validate(&self, rig: &Rig) -> Result<(), ClipError> {
         if !valid_name(&self.name) {
             return Err(ClipError::Name);
@@ -237,24 +203,20 @@ impl Clip {
         Ok(())
     }
 
-    /// The period of its curves' slopes: the duration when it loops.
     pub fn period(&self) -> Option<Time> {
         self.looping.then_some(self.duration)
     }
 
-    /// Its channels' coordinates, in order.
     pub fn coords(&self) -> Vec<(u16, Axis)> {
         self.channels.iter().map(|c| (c.joint, c.axis)).collect()
     }
 
-    /// The channel of `joint` about `axis`.
     pub fn channel(&self, joint: u16, axis: Axis) -> Option<usize> {
         self.channels
             .iter()
             .position(|c| c.joint == joint && c.axis == axis)
     }
 
-    /// Channel `channel`'s authored value at `t` from the clip's start, degrees.
     pub fn value(&self, channel: usize, t: Time) -> f64 {
         let lt = local(self.duration, self.looping, t);
         self.channels
@@ -262,40 +224,29 @@ impl Clip {
             .map_or(0.0, |c| c.curve.value(lt, self.period()))
     }
 
-    /// The authored pose at `t` from the clip's start.
     pub fn pose(&self, joints: usize, t: Time) -> Pose {
         compose(joints, &self.coords(), |c| self.value(c, t))
     }
 
-    /// Keys over every channel.
     pub fn key_count(&self) -> usize {
         self.channels.iter().map(|c| c.curve.keys.len()).sum()
     }
 }
 
-/// The run-time product of a clip: its channels sampled on the kernel's clock, with the error
-/// bound stated against the authored curves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sampled {
     pub name: String,
     pub duration: Time,
     pub looping: bool,
-    /// The grid's rate, hertz (key times are samples too).
     pub rate: u64,
     pub coords: Vec<(u16, Axis)>,
-    /// The sample times, ascending, from 0 to the duration.
     pub times: Vec<Time>,
-    /// Sample-major: `values[sample * channels + channel]`, degrees.
     pub values: Vec<f32>,
-    /// The stated error bound per channel, degrees.
     pub per_channel: Vec<f64>,
-    /// The stated error bound of the clip: the largest of its channels', degrees.
     pub error: f64,
 }
 
 impl Sampled {
-    /// `clip` sampled at the lowest rate of [`RATES`] whose stated error is within `tolerance`
-    /// degrees. The clip should be valid for its rig ([`Clip::validate`]).
     pub fn bake(clip: &Clip, tolerance: f64) -> Result<Sampled, ClipError> {
         if !tolerance.is_finite() || tolerance <= 0.0 {
             return Err(ClipError::BadTolerance);
@@ -314,7 +265,6 @@ impl Sampled {
         })
     }
 
-    /// `clip` sampled on a grid of `rate` hertz plus every key time, with its stated error.
     pub fn at_rate(clip: &Clip, rate: u64) -> Sampled {
         let rate = rate.clamp(1, 1_000);
         let clock = Clock::fixed(SECOND / rate);
@@ -392,7 +342,6 @@ impl Sampled {
         self.coords.len()
     }
 
-    /// Bytes of the samples and their times.
     pub fn bytes(&self) -> usize {
         self.times
             .len()
@@ -400,7 +349,6 @@ impl Sampled {
             .saturating_add(self.values.len().saturating_mul(4))
     }
 
-    /// Channel `channel`'s sampled value at `t` from the clip's start: linear between samples.
     pub fn value(&self, channel: usize, t: Time) -> f64 {
         let n = self.coords.len();
         let at = |i: usize| {
@@ -426,21 +374,16 @@ impl Sampled {
         va + (vb - va) * u
     }
 
-    /// The sampled pose at `t` from the clip's start.
     pub fn pose(&self, joints: usize, t: Time) -> Pose {
         compose(joints, &self.coords, |c| self.value(c, t))
     }
 
-    /// The largest difference from the authored curves of `clip` (the clip it was sampled from),
-    /// degrees, over every channel: every `step` of the clip and the middle of every interval
-    /// between samples.
     pub fn measure(&self, clip: &Clip, step: Time) -> f64 {
         (0..self.channels())
             .map(|c| self.measure_channel(clip, c, step))
             .fold(0.0, f64::max)
     }
 
-    /// [`Sampled::measure`] for one channel.
     pub fn measure_channel(&self, clip: &Clip, channel: usize, step: Time) -> f64 {
         let step = step.max(1);
         let mut most = 0.0f64;
@@ -460,29 +403,21 @@ impl Sampled {
     }
 }
 
-/// One joint curve as an inspector shows it: its keys, the authored curve, the samples and the
-/// errors.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CurveView {
     pub clip: String,
     pub joint: String,
     pub axis: Axis,
     pub keys: Vec<Key>,
-    /// The authored curve at evenly spaced times.
     pub authored: Vec<(Time, f64)>,
-    /// The samples of the channel.
     pub samples: Vec<(Time, f64)>,
     pub duration: Time,
     pub rate: u64,
-    /// The stated bound for this channel, degrees.
     pub stated: f64,
-    /// The largest difference found, every millisecond and between samples.
     pub measured: f64,
 }
 
 impl CurveView {
-    /// "Walk · Elbow Z: 5 smooth keys from 15.0° to 40.0° · sampled at 60 Hz · stated error
-    /// 0.0694° · measured 0.0521°".
     pub fn line(&self) -> String {
         let shape = match self.keys.first().map(|k| k.interp) {
             Some(first) if self.keys.iter().all(|k| k.interp == first) => first.name(),
@@ -503,13 +438,11 @@ impl CurveView {
         )
     }
 
-    /// The shape of the keys, for a picture's legend.
     pub fn interps(&self) -> Vec<Interp> {
         self.keys.iter().map(|k| k.interp).collect()
     }
 }
 
-/// Channel `channel` of `clip` and its samples for an inspector, with `points` authored points.
 pub fn inspect(
     clip: &Clip,
     sampled: &Sampled,

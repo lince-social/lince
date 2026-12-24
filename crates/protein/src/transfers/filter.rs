@@ -1,5 +1,3 @@
-//! Prepares Transfer filters and evaluates them against the viewer’s disclosed data.
-
 use super::{projection::RecordIndex, transfer_predicate_name, transfer_query_error};
 use crate::{Predicate, ProteinError};
 use chrono::{DateTime, FixedOffset};

@@ -1,5 +1,3 @@
-//! Read application effects, ledger corrections, and simulated effects.
-
 use nucleus::DecimalValue;
 use sqlx::{Row, SqliteConnection};
 

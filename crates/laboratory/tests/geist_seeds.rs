@@ -1,6 +1,3 @@
-//! A predeclared comparison, independent of the interactive matrix capacity.
-//! One checkpointed block per epoch gives both methods the same simulation
-//! ceiling. Charge actual steps, including regenerated demonstrations.
 mod measurement;
 
 use lince_laboratory::geist::{

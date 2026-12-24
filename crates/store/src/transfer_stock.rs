@@ -1,5 +1,3 @@
-//! Signed hard stock limits and their enforcement for local and imported writes.
-
 use std::fmt::Display;
 
 use chrono::{DateTime, Utc};
@@ -25,31 +23,20 @@ fn invalid(message: impl Display) -> StoreError {
     StoreError::Protocol(message.to_string())
 }
 
-/// A signed request to set or remove a Record's hard stock limit.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Input {
-    /// Resource Record whose available surplus is protected.
     pub record: String,
-    /// Local Person signing the change.
     pub person: String,
-    /// Minimum required surplus, or no minimum to remove the limit.
     pub minimum: Option<DecimalValue>,
-    /// Number of signed changes already reviewed for the Record.
     pub expected_version: u64,
-    /// Idempotency key for this request and its serialized payload.
     pub request_id: String,
 }
 
-/// The active hard stock limit for a Record.
 #[derive(Clone, Debug, Serialize)]
 pub struct Limit {
-    /// Resource Record protected by the limit.
     pub record: String,
-    /// Cell with exclusive authority over the protected stock.
     pub writer: String,
-    /// Minimum surplus after current commitments.
     pub minimum: DecimalValue,
-    /// Revision at which this limit was set.
     pub version: u64,
 }
 
@@ -66,11 +53,6 @@ async fn limit_on(
     .await
 }
 
-/// Read the active limit, if the Record has one.
-///
-/// # Errors
-///
-/// Returns an error if the limit cannot be read or its minimum cannot be decoded.
 pub async fn get(pool: &SqlitePool, record: &str) -> Result<Option<Limit>, StoreError> {
     limit_on(&mut *pool.acquire().await?, record)
         .await?
@@ -92,23 +74,12 @@ async fn version_on(connection: &mut SqliteConnection, record: &str) -> Result<i
         .await
 }
 
-/// Count the Record's signed limit changes, including removals.
-///
-/// # Errors
-///
-/// Returns an error if the event count cannot be read.
 pub async fn version(pool: &SqlitePool, record: &str) -> Result<u64, StoreError> {
     Ok(version_on(&mut *pool.acquire().await?, record)
         .await?
         .cast_unsigned())
 }
 
-/// Commit a signed limit change or return the event ID for an exact replay.
-///
-/// # Errors
-///
-/// Returns an error for invalid input, a conflicting request or stale revision,
-/// missing ownership, write authority or signature, a stock shortfall, or failed storage.
 pub async fn set<F>(
     pool: &SqlitePool,
     input: Input,

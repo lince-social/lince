@@ -1,63 +1,28 @@
-//! Effects (F5; `04c` C8, `05g` §16): the check a user's shader passes before it may ever run, and
-//! the bound on what one tile of it can cost.
-//!
-//! A user writes WGSL functions; the engine's own entry points call them, only ever inside an
-//! effect slice that writes an effect image (or a deform job that writes a private vertex buffer),
-//! never inside a scene, world or output pass. Before a program runs it passes this check, off the
-//! frame path (Prep), with diagnostics for the editor:
-//! - naga parses and validates it;
-//! - the subset: no loop statement (WGSL has no recursion), at most 64 KiB of source, 2,048 lines
-//!   and 64 functions; no entry point and no global resource (the engine gives the inputs);
-//! - `shade` (and `deform`, if the program has one) with the signature of its mode;
-//! - the expression bound: `ops(f)` = the expressions `f` evaluates, plus at each call site its
-//!   callee's `ops`, the two arms of a branch counting as the larger one (the call graph is acyclic:
-//!   one bottom-up pass); `ops_bound = ops(shade) + ops(deform)`, rejected past 4,096.
-//!
-//! Since there are no loops, data can only make a program cheaper than its bound, never dearer: the
-//! worst case of a tile is known before its first run ([`tile_px`], [`worst_ns`]).
-
 use naga::{Arena, Block, Expression, Function, Handle, Module, Statement, Type, TypeInner};
 
-/// The volume mode's tile program: called by the Stage only behind its gate of unvalidated GPU
-/// paths (the Stage's DR-93); [`program`] below still refuses a volume.
 pub mod volume;
 
-/// A user's function evaluated on the CPU, and the mesh mode's geometry made with it (the
-/// Stage's DR-104): no GPU code; the Program calls them only behind the gate `mesh-effect`.
 pub mod eval;
 pub mod mesh;
 
-/// A tile program whose `shade` takes the effect's numeric readings (the Stage's DR-113):
-/// called by the Stage only behind its gate of unvalidated GPU paths; [`check`] and [`program`]
-/// below still refuse such a `shade`.
 pub mod inputs;
 pub mod trail;
 
-/// The subset's limits (`04c` C8).
 pub const MAX_SOURCE_BYTES: usize = 64 << 10;
 pub const MAX_LINES: usize = 2048;
 pub const MAX_FUNCTIONS: usize = 64;
-/// The expression bound a program may have at most.
 pub const MAX_OPS: u32 = 4096;
-/// One slice's worst case, ns, and a tile's largest area, px (`04c` C8).
 pub const SLICE_WORST_NS: f64 = 2.0e6;
 pub const TILE_MAX_PX: u64 = 256 * 256;
 
-/// Where the user's function runs (`04c` C8, `05g` §16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectMode {
-    /// Per pixel of the effect's image: `fn shade(uv: vec2<f32>, t: f32) -> vec4<f32>`.
     Flat,
-    /// In a mesh's texture space, as its base colour and glow:
-    /// `fn shade(uv: vec2<f32>, t: f32) -> vec4<f32>`.
     Albedo,
-    /// Once per step of the engine's march (16, 32 or 64): `fn shade(p: vec3<f32>, t: f32) ->
-    /// vec4<f32>`, colour and density at a point of the volume.
     Volume { steps: u32 },
 }
 
 impl EffectMode {
-    /// Evaluations of `shade` per pixel.
     pub fn steps(self) -> u32 {
         match self {
             EffectMode::Volume { steps } => steps.clamp(1, 64),
@@ -66,7 +31,6 @@ impl EffectMode {
     }
 }
 
-/// A finding of the check, for the editor: its line and column in the source (from 1) when known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
     pub line: Option<u32>,
@@ -93,32 +57,22 @@ impl Diagnostic {
     }
 }
 
-/// A program that passed the check.
 #[derive(Debug)]
 pub struct Checked {
     pub module: Module,
     pub info: naga::valid::ModuleInfo,
     pub mode: EffectMode,
-    /// `ops(shade) + ops(deform)`.
     pub ops_bound: u32,
     pub shade: Handle<Function>,
     pub deform: Option<Handle<Function>>,
-    /// Whether `shade` reads its time argument: a program that does not draws the same image at any
-    /// time, so the Stage draws it once (no work at rest).
     pub uses_time: bool,
-    /// Whether `shade` takes the numeric readings after its point and time (`inputs`): only ever
-    /// true from [`inputs::check`].
     pub takes_inputs: bool,
 }
 
-/// Checks `source` for `mode` (`04c` C8 "check (Prep)"). Every finding is reported, not only the
-/// first, where the source parses.
 pub fn check(source: &str, mode: EffectMode) -> Result<Checked, Vec<Diagnostic>> {
     check_shade(source, mode, false)
 }
 
-/// [`check`], and with `inputs_allowed` a `shade` that takes the numeric readings after its
-/// point and time passes too ([`inputs::SIGNATURE_FLAT`]).
 fn check_shade(
     source: &str,
     mode: EffectMode,
@@ -296,14 +250,12 @@ fn check_shade(
     }
 }
 
-/// The shape of an argument or a result.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shape {
     Scalar,
     Vec(u8),
 }
 
-/// Whether `f` takes `args` and returns `ret`, all of `f32`.
 fn signature(types: &naga::UniqueArena<Type>, f: &Function, args: &[Shape], ret: Shape) -> bool {
     let shape = |ty: Handle<Type>| match types[ty].inner {
         TypeInner::Scalar(s) if s == naga::Scalar::F32 => Some(Shape::Scalar),
@@ -320,7 +272,6 @@ fn signature(types: &naga::UniqueArena<Type>, f: &Function, args: &[Shape], ret:
         && f.result.as_ref().is_some_and(|r| shape(r.ty) == Some(ret))
 }
 
-/// The functions `block` calls, at any depth of its statements.
 fn callees(block: &Block) -> Vec<Handle<Function>> {
     let mut out = Vec::new();
     for stmt in block.iter() {
@@ -346,8 +297,6 @@ fn callees(block: &Block) -> Vec<Handle<Function>> {
     out
 }
 
-/// Expressions a function holds that no `Emit` statement evaluates (constants, arguments, local
-/// variables' pointers, call results): counted once each, wherever they are used.
 fn unemitted(exprs: &Arena<Expression>) -> u32 {
     exprs
         .iter()
@@ -367,9 +316,6 @@ fn unemitted(exprs: &Arena<Expression>) -> u32 {
         .count() as u32
 }
 
-/// The expressions `block` evaluates at most: each `Emit`'s range, at each call its callee's bound
-/// (`ops`, by function index) and one for the call, the larger arm of each branch. Loops are
-/// recorded in `loops` (their spans).
 fn block_ops(block: &Block, ops: &[u32], loops: &mut Vec<naga::Span>) -> u32 {
     let mut n = 0u32;
     for (stmt, span) in block.span_iter() {
@@ -401,23 +347,14 @@ fn block_ops(block: &Block, ops: &[u32], loops: &mut Vec<naga::Span>) -> u32 {
     n
 }
 
-/// The engine's inputs to one tile of an effect slice (`04c` C8), pushed as immediates (16 bytes):
-/// the effect image's size and the time. Its WGSL twin is `LinceTile` in [`TILE_WGSL`].
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct EffectTileGpu {
-    /// The effect image's size, px.
     pub image: [f32; 2],
-    /// Seconds since the effect view started, wrapped by the Stage.
     pub t: f32,
     pub _pad: f32,
 }
 
-/// The engine's part of a flat or albedo program, after the user's functions: a full-image
-/// triangle (the Stage's scissor keeps a tile's pixels) and a fragment entry that calls `shade` at
-/// the pixel's centre in the image's 0–1 coordinates, replaces a NaN by 0, clamps to 0–1 and writes
-/// the colour premultiplied. Its names start with `lince_`/`Lince` (a user's that collide are
-/// reported by [`program`]).
 pub const TILE_WGSL: &str = r#"
 // ── the engine's (04c C8): one tile of an effect slice ──
 struct LinceTile {
@@ -443,28 +380,17 @@ fn lince_fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// The engine's entry points of a tile program ([`TILE_WGSL`]).
 pub const TILE_VERTEX: &str = "lince_vs";
 pub const TILE_FRAGMENT: &str = "lince_fs";
 
-/// A program the engine runs (W-77): the WGSL for the Stage's naga to translate, the user's
-/// functions followed by the engine's entry points; its expression bound; whether `shade` reads
-/// its time.
 #[derive(Clone, Debug)]
 pub struct Program {
     pub wgsl: String,
     pub ops_bound: u32,
     pub uses_time: bool,
-    /// Whether its tile's immediates are the 80 bytes of [`inputs::EffectInputsTileGpu`] (its
-    /// `shade` takes the numeric readings) instead of [`EffectTileGpu`]'s 16.
     pub inputs: bool,
 }
 
-/// The program the engine runs for `source` in `mode`, as WGSL for the Stage's naga to translate:
-/// the user's functions, checked ([`check`]), then the engine's entry points ([`TILE_WGSL`]),
-/// validated whole with immediates (the Stage's capability). Diagnostics as `check`'s; the user's
-/// lines keep their numbers (the engine's come after them). Flat and albedo only: a volume is
-/// marched by the engine against the world layer's depth, not built yet.
 pub fn program(source: &str, mode: EffectMode) -> Result<Program, Vec<Diagnostic>> {
     if matches!(mode, EffectMode::Volume { .. }) {
         return Err(vec![Diagnostic::plain(
@@ -505,25 +431,16 @@ pub fn program(source: &str, mode: EffectMode) -> Result<Program, Vec<Diagnostic
     })
 }
 
-/// What the parts of an effect slice cost at most on a device, at its lowest clock (`04c` C8; the
-/// Stage's DW-28): `ns_per_op` per evaluated expression and pixel (U13); `ns_per_px` that every
-/// pixel pays whatever its program (rasterising and writing it); `ns_per_tile` per tile (its
-/// scissor and draw); `ns_per_draw` per image a slice draws into (its start and finish and one
-/// rendering instance). From the device's calibration.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TileCost {
     pub ns_per_op: f64,
     pub ns_per_px: f64,
     pub ns_per_tile: f64,
     pub ns_per_draw: f64,
-    /// A tile counts as at least this many pixels: one with fewer leaves the GPU's units idle and
-    /// takes about as long (an image's thin edge tiles took longer than their pixels' share).
     pub min_px: f64,
 }
 
 impl TileCost {
-    /// A device never calibrated: this GPU's figures at its lowest clock ([`TileCost::INTEL_TGL_GT2`])
-    /// half again, a small integrated GPU's worst being what is known.
     pub const UNCALIBRATED: TileCost = TileCost {
         ns_per_op: 1.6e-2,
         ns_per_px: 1.3,
@@ -532,10 +449,6 @@ impl TileCost {
         min_px: 16_384.0,
     };
 
-    /// Intel Iris Xe (TGL GT2) at its lowest clock, 100 MHz (the Stage's DW-28, 26 November: the
-    /// worst of three runs of renders after the GPU idled, rounded up): U13 1.05 × 10⁻² ns (measured
-    /// 6.9–10.2 × 10⁻³), a pixel 0.85 ns (0.80), a tile 3 µs (2.0–3.0), an image in a slice 65 µs
-    /// (59–62); a tile at least 8,192 pixels (96 units × 7 threads × 8 lanes in flight, rounded up).
     pub const INTEL_TGL_GT2: TileCost = TileCost {
         ns_per_op: 1.05e-2,
         ns_per_px: 0.85,
@@ -544,46 +457,30 @@ impl TileCost {
         min_px: 8_192.0,
     };
 
-    /// One pixel of a program of `ops_bound` in `mode` at most, ns.
     pub fn per_px(self, ops_bound: u32, mode: EffectMode) -> f64 {
         self.ns_per_px.max(0.0)
             + mode.steps() as f64 * ops_bound.max(1) as f64 * self.ns_per_op.max(1e-6)
     }
 }
 
-/// A tile's largest area for a program of `ops_bound` in `mode`, px: as large as fits one slice's
-/// worst case (2 ms) alone — the image's start and finish, the tile's own cost and its pixels — at
-/// `cost`, at most 256 × 256, at least one pixel.
 pub fn tile_px(ops_bound: u32, mode: EffectMode, cost: TileCost) -> u64 {
     let left = SLICE_WORST_NS - cost.ns_per_draw.max(0.0) - cost.ns_per_tile.max(0.0);
     ((left.max(0.0) / cost.per_px(ops_bound, mode)) as u64).clamp(1, TILE_MAX_PX)
 }
 
-/// A tile's worst case, ns: its own cost and its pixels — at least `min_px` — × what a pixel costs
-/// at most (`04c` C8: the steps × the bound × U13, plus the pixel's own write). A slice adds
-/// `ns_per_draw` per image.
 pub fn worst_ns(px: u64, ops_bound: u32, mode: EffectMode, cost: TileCost) -> f64 {
     cost.ns_per_tile.max(0.0)
         + (px as f64).max(cost.min_px.clamp(0.0, TILE_MAX_PX as f64)) * cost.per_px(ops_bound, mode)
 }
 
-/// Whether a program of `ops_bound` in `mode` can run within one slice's worst case at all on a
-/// device of `cost`: its smallest slice — an image's fixed part and one tile of `min_px` — fits 2 ms.
-/// A flat or albedo program within [`MAX_OPS`] always does on the devices known; the Stage refuses
-/// one that does not (a volume's steps × operations will need their own bound).
 pub fn fits(ops_bound: u32, mode: EffectMode, cost: TileCost) -> bool {
     cost.ns_per_draw.max(0.0) + worst_ns(1, ops_bound, mode, cost) <= SLICE_WORST_NS
 }
 
-/// The side of the square tiles a program whose tiles may hold `tile_px` pixels is drawn in: the
-/// largest whole side whose square fits, at least 1, at most 256.
 pub fn tile_side(tile_px: u64) -> u32 {
     ((tile_px.min(TILE_MAX_PX) as f64).sqrt().floor() as u32).clamp(1, 256)
 }
 
-/// The tiles of an image of `size` for tiles of at most `side` a side, balanced — as many columns
-/// and rows as `side` needs, the image shared evenly among them, so no tile is a thin edge strip:
-/// `(columns, rows, tile width, tile height)` (each at most `side`).
 pub fn tile_grid(size: [u32; 2], side: u32) -> (u32, u32, u32, u32) {
     let side = side.max(1);
     let (cols, rows) = (size[0].div_ceil(side), size[1].div_ceil(side));
@@ -592,9 +489,6 @@ pub fn tile_grid(size: [u32; 2], side: u32) -> (u32, u32, u32, u32) {
     (cols, rows, tw, th)
 }
 
-/// Tile `i` of an image of `size` cut into the balanced tiles of [`tile_grid`] in rows, `[x, y, w,
-/// h]` (the last column and row at most a few pixels narrower); `None` past the last tile. The
-/// count is [`tile_count`].
 pub fn tile_at(size: [u32; 2], side: u32, i: u32) -> Option<[u32; 4]> {
     let (cols, rows, tw, th) = tile_grid(size, side);
     let (cx, cy) = (i.checked_rem(cols)?, i.checked_div(cols)?);
@@ -608,7 +502,6 @@ pub fn tile_at(size: [u32; 2], side: u32, i: u32) -> Option<[u32; 4]> {
     Some([x, y, tw.min(size[0] - x), th.min(size[1] - y)])
 }
 
-/// How many tiles an image of `size` has for tiles of at most `side` a side.
 pub fn tile_count(size: [u32; 2], side: u32) -> u32 {
     let (cols, rows, _, _) = tile_grid(size, side);
     cols.saturating_mul(rows)

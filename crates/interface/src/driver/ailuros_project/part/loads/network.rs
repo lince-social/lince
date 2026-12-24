@@ -1,4 +1,3 @@
-//! Named thermal regions with explicit face couplings and inspectable powers.
 mod detail;
 pub(crate) mod winding;
 use super::super::super::studies::{

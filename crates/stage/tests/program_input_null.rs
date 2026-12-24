@@ -1,8 +1,3 @@
-//! Pointer input for program windows on a Stage with no GPU (the owner: programs keep native
-//! performance, with mice of 1,000–8,000 Hz). Every motion over a window reaches its program as it
-//! comes, whatever the canvas holds, and the work per event does not grow with the canvas. The
-//! measurement of the cost per event is ignored and built with `--features measure` only.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null, spawn_null_with};
 use lince_stage::host::null::NullHost;
 use lince_stage::shell::placements::{Authority, Pose};
@@ -15,22 +10,14 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Zoom of the canvas: every card of the grid is in view.
 const ZOOM: f64 = 0.065;
 
-/// `cards` cards of 280 × 112 on H1's grid (40 columns, pitch 292 × 262) around the origin, at a
-/// zoom that shows them all on the 800 × 480 output, and a program window of 4,000 × 3,000 units
-/// (260 × 195 px) mapped on top of them at the centre.
 fn start(cards: usize) -> (StageHandle, WindowId) {
     start_with(cards, |_| {})
 }
 
-/// As [`start`], with `setup` run on the Stage before the window is mapped (after the canvas and
-/// its cards are made).
 fn start_with(
     cards: usize,
     setup: impl FnOnce(&mut Stage<NullHost>) + Send + 'static,
@@ -45,7 +32,6 @@ fn start_with(
     map_window(stage)
 }
 
-/// The canvas workspace 0, its view at [`ZOOM`], and `cards` cards on H1's grid.
 fn canvas(s: &mut Stage<NullHost>, cards: usize) {
     let ws = s.add_workspace();
     let v = s.add_view(0, ws);
@@ -69,7 +55,6 @@ fn canvas(s: &mut Stage<NullHost>, cards: usize) {
     }
 }
 
-/// Maps the program window of [`start`] and waits for the Stage to rest.
 fn map_window(mut stage: StageHandle) -> (StageHandle, WindowId) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::MapWindow {
@@ -88,16 +73,12 @@ fn map_window(mut stage: StageHandle) -> (StageHandle, WindowId) {
     (stage, window)
 }
 
-/// Waits until the Stage has handled everything sent before (its control ring is handled in
-/// order).
 fn barrier(stage: &mut StageHandle) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
     rx.recv_timeout(PATIENCE).expect("the Stage answers");
 }
 
-/// `n` motions on a small circle around the output's centre (inside the window), in bursts the
-/// control ring holds.
 fn motions(stage: &mut StageHandle, n: usize) {
     for k in 0..n {
         let a = k as f64 * 0.37;
@@ -113,8 +94,6 @@ fn motions(stage: &mut StageHandle, n: usize) {
     barrier(stage);
 }
 
-/// The motion events `window` got, once `done` holds for them (the Stage hands program input
-/// over at the end of its turn, after the probe of a barrier is answered); then forgotten.
 fn take_motions_when(
     stage: &StageHandle,
     window: WindowId,
@@ -149,12 +128,10 @@ fn take_motions_when(
     }
 }
 
-/// The first `n` motion events `window` gets (waiting for them), then forgotten.
 fn take_motions(stage: &StageHandle, window: WindowId, n: usize) -> Vec<[f32; 2]> {
     take_motions_when(stage, window, |m| m.len() >= n)
 }
 
-/// CPU time the Stage thread has used, ns (`/proc/self/task/<tid>/schedstat`).
 #[cfg(feature = "measure")]
 fn stage_cpu_ns(stage: &StageHandle) -> u64 {
     let tid = stage.stats.tid.load(std::sync::atomic::Ordering::Relaxed);
@@ -278,7 +255,6 @@ fn a_window_that_locks_the_pointer_gets_relative_motion_and_the_cursor_stays() {
     stage.stop().expect("clean stop");
 }
 
-/// Every event `window` got so far, in order, once `done` holds for them; then forgotten.
 fn take_events_when(
     stage: &StageHandle,
     window: WindowId,
@@ -688,11 +664,6 @@ fn a_confined_window_keeps_the_pointer_where_native_content_covers_it() {
     stage.stop().expect("clean stop");
 }
 
-/// A locked window keeps the pointer where native content covers it (DS-73, main's one-off for
-/// the Compositor, round 5): this Stage's pointer went onto a card pinned over the window before
-/// it heard of the lock (in the batch that activated it), yet once the lock is known the press,
-/// its release and the wheel at the held point are the window's, and it hears no leave; the lock
-/// over, the card takes the pointer again.
 #[test]
 fn a_locked_window_keeps_the_pointer_where_native_content_covers_it() {
     use lince_wire::screen::ScreenPin;
@@ -757,9 +728,6 @@ fn a_locked_window_keeps_the_pointer_where_native_content_covers_it() {
     stage.stop().expect("clean stop");
 }
 
-/// A protocol front end that runs closures on the Stage thread, in its dispatch step, when its
-/// eventfd fires — as the Compositor's dispatch activates a constraint — and keeps the program
-/// input handed to it.
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
 struct CallExt {
@@ -914,9 +882,6 @@ fn a_constraint_activated_in_the_turn_of_a_motion_keeps_that_motion_from_the_pro
     stage.stop().expect("clean stop");
 }
 
-/// A popup that opens past its window's edge (Workspace stage 026: a menu near the panel's
-/// border) takes the pointer where it is drawn outside the window's box, as inside it; past the
-/// box where no surface of the window is, the pointer is the canvas's.
 #[test]
 fn a_popup_past_its_windows_edge_takes_the_pointer_there() {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");

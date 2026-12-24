@@ -1,11 +1,3 @@
-//! The Exact takeoff page (stage 063, Workspace 11.T05, D11.7, D10.9): fixture B50's door set
-//! taken off on the incremental engine, its exact parts measured by stage 062's kernel
-//! (`lince_world::exact_finish`) through the same rows as stage 030a's counts. Each line shows
-//! its count, length, area and volume with their units and where they come from; the summary
-//! names the revision, the earlier takeoff kept and what changed between them. "Add a panel"
-//! places one more door panel through an ordinary document op; "Make one panel 45 mm" gives one
-//! panel another history, so the panel's measure is ambiguous and named for repair until
-//! "Repair the panel".
 use std::{cell::RefCell, rc::Rc};
 
 use lince_content::{
@@ -26,7 +18,6 @@ use super::quantities::{count_text, quantity_text};
 
 pub const TITLE: &str = "Exact takeoff";
 
-/// The kernel: stage 062's exact adapter, its area, volume and overall size.
 pub fn kernel(shape: &Shape) -> Result<ExactSolid, String> {
     lince_world::exact_finish::evaluate(&shape.features)
         .map(|solid| ExactSolid {
@@ -41,9 +32,7 @@ pub struct Bench {
     set: DoorSet,
     takeoff: Takeoff,
     kept: Revisions,
-    /// The panels added, newest last, with the inverse of each placement.
     added: Vec<(SlotId, DocOp)>,
-    /// The inverse of the edit that made one panel 45 mm thick, while it stands.
     odd: Option<DocOp>,
     kernel_calls: u64,
     status: String,
@@ -79,7 +68,6 @@ impl Bench {
             .map_or_else(|| "Unknown definition".into(), |d| d.name.to_string())
     }
 
-    /// Takes the door set off again and keeps the takeoff by its revision.
     fn resync(&mut self) {
         match self
             .takeoff
@@ -170,7 +158,6 @@ impl Bench {
         self.resync();
     }
 
-    /// The summary: the revision, the lines, the kernel's calls and the earlier takeoff kept.
     fn summary(&self) -> String {
         let Some(latest) = self.kept.latest() else {
             return format!("{TITLE} · nothing taken off");
@@ -188,7 +175,6 @@ impl Bench {
         text
     }
 
-    /// What changed from the earlier takeoff to the latest, one phrase a line.
     fn changes(&self) -> Option<String> {
         let (earlier, latest) = (self.kept.previous()?, self.kept.latest()?);
         let phrases: Vec<String> = exact::compare(earlier, latest)
@@ -232,7 +218,6 @@ impl Bench {
     }
 }
 
-/// A line: the definition's name, count, length, area, volume and where they come from.
 fn row_text(name: &str, row: &Row) -> String {
     format!(
         "{name} · {} · length {} · area {} · volume {} · {}",
@@ -312,9 +297,6 @@ mod tests {
         row_text(&b.name(key), row)
     }
 
-    /// The completion check on the page: one panel added, the count and the exact measures
-    /// change, the earlier takeoff stays readable; one panel given another history stays listed
-    /// and is named for repair.
     #[test]
     fn adding_a_panel_keeps_the_earlier_takeoff_and_an_odd_panel_asks_repair() {
         let mut b = Bench::default();
@@ -367,7 +349,6 @@ mod tests {
         assert!(line(&b, panel).starts_with("Door panel · 4 ea"));
     }
 
-    /// The kernel is stage 062's adapter: its measures match the faces added up by hand.
     #[test]
     fn the_kernel_measures_the_fixture_exactly() {
         let panel = kernel(&exact::panel_shape()).expect("a panel");

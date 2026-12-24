@@ -1,39 +1,3 @@
-//! The `Parts` group: search the project's personal, project and supplier libraries, pick a part
-//! by dragging it onto a hole or by keyboard, pose it, preview every lead on the Protoboard view,
-//! and insert it (Workbench, the third "Start with a blank bench" checkbox).
-//!
-//! Controls: the fields `Search family`, `Search value`, `Search package` and `Search
-//! simulation` with `Search libraries`; one `Part …` button per result; the field `First hole`;
-//! `Rotate`, `Flip`, `Insert part` and `Cancel placement`; the field `Sheet reference` with `Seat
-//! sheet part`. Labels: `Library search`, `Part inspection`, `Placement preview`, `Placement
-//! status`, `Terminal leads` and `Strip and net`.
-//!
-//! - **Pick by drag or by keyboard.** Pressing a result stages it; dragging it onto a hole stages
-//!   it with that hole first and previews it while it moves. By keyboard: focus a result and
-//!   press Enter, then type the hole into `First hole` and press Enter, or press a hole of the
-//!   Protoboard view.
-//! - **Nothing is written before `Insert part`.** Every lead is drawn on its hole as it would sit:
-//!   pin 1 with a square mark, a blocked or incompatible hole marked and named. A blocked or
-//!   incompatible pose refuses `Insert part` with the reason for each lead.
-//! - **A part the sheet already draws is seated, not inserted.** Type its reference into `Sheet
-//!   reference` and press Enter to stage it; pose and preview it as above; `Seat sheet part`
-//!   writes its leads and port bindings and no symbol ([`seat::seating`]). A reference the sheet
-//!   does not hold, or one already seated, is refused by name.
-//! - **A ready pose is held on the bench's prototype** ([`guarded`]): the same placement staged
-//!   there as `Provisional` (`lince_ailuros_project::bench::stage`), a library part over the sheet
-//!   as its insertion would draw it, and `Placement preview` names the holes accepting it fills,
-//!   or why that guard would refuse it. `Insert part` and `Seat sheet part` accept it as a
-//!   guarded `Seat` that names the occurrence by symbol UUID.
-//! - **Escape cancels the entire placement** from any staging control, the holes of the
-//!   Protoboard view included, and so does `Cancel placement`: the held placement is cancelled on
-//!   the prototype (`Cancel`). A cancelled placement wrote nothing, so there is nothing to undo.
-//! - **The selected terminal's leads are boxed.** When the selection is a sheet pin or a board
-//!   pad, the holes its leads sit in are drawn boxed and named in `Terminal leads`.
-//! - **Its actual strip and intended net are marked apart.** When the selection is a sheet pin,
-//!   an occurrence port or a contact a lead is in, the holes joined to its lead and the lead holes
-//!   of the rest of its net are drawn with two distinct marks, a lead hole in only one of them as
-//!   a disagreement, and all of it said in `Strip and net` ([`super::marks`]).
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -55,33 +19,22 @@ use super::libraries::{self, Candidate, Libraries, Query, Source};
 use super::seat::{self, Pose, Seat};
 use crate::driver::ailuros_project::{Castle, Shared, apply_edit, caption, group, value};
 
-/// A candidate's identity across searches: its library kind, library and name.
 type Key = (Source, String, String);
 
 fn key_of(c: &Candidate) -> Key {
     (c.source, c.library.clone(), c.name.clone())
 }
 
-/// What the Protoboard view draws over one hole.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Mark {
-    /// A staged lead would sit here, free; `first` for pin 1.
     Lead { first: bool, text: String },
-    /// A staged lead would sit here, but another lead holds the hole.
     Blocked(String),
-    /// A staged lead cannot sit here.
     Incompatible(String),
-    /// A lead of the selected terminal sits here.
     Boxed(String),
-    /// On the selected terminal's actual strip: joined to its lead ([`super::marks`]).
     Strip(String),
-    /// A lead on the selected terminal's intended net, on its actual strip as well.
     Net(String),
-    /// A lead in only one of the two sets: the board and the sheet disagree here.
     Disagrees(String),
-    /// On the supply side of the traced round trip (12, Trace supply and return).
     Supply(String),
-    /// On the return side of the traced round trip.
     Return(String),
 }
 
@@ -101,8 +54,6 @@ impl Mark {
     }
 }
 
-/// The traced round trip over the board ([`power::overlay`]): each hole marked with the side it
-/// is on and what the trace says there.
 pub(crate) fn power_marks(
     overlay: BTreeMap<String, (Side, String)>,
 ) -> impl Iterator<Item = (String, Mark)> {
@@ -115,16 +66,13 @@ pub(crate) fn power_marks(
     })
 }
 
-/// What is staged: a library part to insert, or a part the sheet already draws to seat.
 #[derive(Clone, Debug, PartialEq)]
 enum Pick {
     Library(Key),
-    /// A sheet reference: J1, R1, …
     Sheet(String),
 }
 
 impl Pick {
-    /// The staged part's name: the library part's, or the sheet reference.
     fn name(&self) -> &str {
         match self {
             Pick::Library(key) => &key.2,
@@ -133,7 +81,6 @@ impl Pick {
     }
 }
 
-/// The placement being staged: which part, its first hole when chosen, and its pose.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stage {
     pick: Pick,
@@ -142,21 +89,14 @@ pub(crate) struct Stage {
     flipped: bool,
 }
 
-/// What the Parts group shares with the Protoboard view.
 #[derive(Clone)]
 pub(crate) struct Overlay {
-    /// The marks the view draws over its holes, by hole name.
     pub(crate) marks: Signal<Arc<BTreeMap<String, Mark>>>,
-    /// The hole controls the view drew last, for a drop to find the hole under it.
     pub(crate) holes: Rc<RefCell<Vec<(NodeIdx, String)>>>,
-    /// The placement being staged, if any.
     stage: Signal<Option<Stage>>,
-    /// The same placement held on the bench's prototype ([`guarded`]), and the projection it
-    /// is held over: what Escape cancels there.
     held: Rc<RefCell<Option<Staging>>>,
 }
 
-/// A placement staged on the bench's prototype, with the projection it was staged over.
 type Staging = (bench::Placement, Projection);
 
 impl Overlay {
@@ -169,7 +109,6 @@ impl Overlay {
         }
     }
 
-    /// Escape on `n` cancels the placement being staged; other keys go on as before.
     pub(crate) fn escape(&self, w: &mut World, n: NodeIdx) {
         let stage = self.stage;
         look::on_key(w, n, move |w, _, ks, _| {
@@ -182,8 +121,6 @@ impl Overlay {
     }
 }
 
-/// The hole whose drawn box is nearest `drop`, within one box of it: where a dragged part lands.
-/// Each hole is its name and its box, `[x, y, w, h]`, in the same space as `drop`.
 pub(crate) fn hole_at(drop: [f32; 2], holes: &[(String, [f32; 4])]) -> Option<String> {
     holes
         .iter()
@@ -197,8 +134,6 @@ pub(crate) fn hole_at(drop: [f32; 2], holes: &[(String, [f32; 4])]) -> Option<St
         .map(|(_, _, name)| name.clone())
 }
 
-/// The hole under a drag that began at `point` of `control` and moved `travel`: only holes in the
-/// same item and slot as the control are compared.
 fn hole_under(
     w: &World,
     control: NodeIdx,
@@ -218,14 +153,12 @@ fn hole_under(
     hole_at(drop, &boxes)
 }
 
-/// The libraries of the session as it stands, and the candidate `key` names in them.
 fn find(shared: &Shared, key: &Key) -> (Libraries, Option<Candidate>) {
     let libraries = libraries::collect(&shared.session.borrow());
     let found = libraries.parts.iter().find(|c| key_of(c) == *key).cloned();
     (libraries, found)
 }
 
-/// Stage `pick`, its first hole the selected contact when one is selected.
 fn begin(w: &mut World, shared: &Shared, stage: Signal<Option<Stage>>, pick: Pick) {
     let first = super::selected_contact(shared);
     w.set(
@@ -252,7 +185,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// The staged part's title and its package: the library candidate's, or the sheet part's.
 fn staged_part(shared: &Shared, pick: &Pick) -> Result<(String, lince_ecad::Part), String> {
     match pick {
         Pick::Library(key) => {
@@ -283,8 +215,6 @@ fn staged_part(shared: &Shared, pick: &Pick) -> Result<(String, lince_ecad::Part
     }
 }
 
-/// The preview of `stage` on the session's board with the staged part's title, or why there is
-/// none.
 fn previewed(shared: &Shared, stage: &Stage) -> Result<(String, seat::Preview), String> {
     let (title, part) = staged_part(shared, &stage.pick)?;
     let first = stage.first.clone().ok_or_else(|| {
@@ -311,10 +241,6 @@ fn previewed(shared: &Shared, stage: &Stage) -> Result<(String, seat::Preview), 
     Ok((title, preview))
 }
 
-/// `stage` held on the bench's prototype through its guarded staging
-/// ([`lince_ailuros_project::bench::stage`], a `Provisional` placement): a part the sheet draws
-/// over the sheet as it is, a library part over the sheet as its insertion would draw it, so
-/// the guard that accepts the insertion is the one that previews it. Nothing is written.
 fn guarded(shared: &Shared, stage: &Stage) -> Result<Staging, String> {
     let first = stage.first.clone().ok_or("no first hole yet")?;
     let pose = Pose {
@@ -377,7 +303,6 @@ fn guarded(shared: &Shared, stage: &Stage) -> Result<Staging, String> {
     Ok((placement, projection))
 }
 
-/// The guarded staging in words: where accepting it puts each lead, or why the guard refuses.
 fn guarded_text(held: &Result<Staging, String>) -> String {
     match held {
         Ok((placement, _)) => {
@@ -398,7 +323,6 @@ fn guarded_text(held: &Result<Staging, String>) -> String {
     }
 }
 
-/// The preview in words: each lead, the polarity, any short and what stops the insertion.
 fn preview_text(stage: &Stage, title: &str, preview: &seat::Preview) -> String {
     let mut lines = vec![format!(
         "{title} · first hole {} · {} quarter turn(s){}",
@@ -437,7 +361,6 @@ fn preview_text(stage: &Stage, title: &str, preview: &seat::Preview) -> String {
     lines.join("\n")
 }
 
-/// The marks of a preview, by hole.
 fn preview_marks(preview: &seat::Preview, out: &mut BTreeMap<String, Mark>) {
     for lead in &preview.leads {
         let Some(hole) = &lead.hole else {
@@ -460,7 +383,6 @@ fn preview_marks(preview: &seat::Preview, out: &mut BTreeMap<String, Mark>) {
     }
 }
 
-/// The Parts group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay: &Overlay) {
     let section = group(w, body, "Parts");
     let stage = overlay.stage;
@@ -1074,10 +996,6 @@ mod tests {
         assert_eq!(hole_at([100.0, 100.0], &holes), None);
     }
 
-    /// 12, "Overlay the round trip": a traced divider's supply holes and return holes are two
-    /// marks of their own. J1 supplies 5 V from A1 and takes the return at A6; W1 joins strip 1
-    /// to 3, W2 strip 5 to 6, and the load U1 sits across C3 and C5. The supply runs A1, B1, B3,
-    /// C3 and the return C5, B5, B6, A6.
     #[test]
     fn a_traced_divider_marks_its_supply_and_return_holes() {
         use lince_ailuros_project::bench::{JumperDoc, LayoutDoc};

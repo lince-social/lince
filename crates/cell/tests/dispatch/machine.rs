@@ -1,5 +1,3 @@
-//! The command, provider and model graph share this attached native owner.
-//! Standalone numerical clocks call the same owner through Feature.
 use super::*;
 use engine::geist::{Intent,Owner};
 use lince_laboratory::geist::control::Channel;

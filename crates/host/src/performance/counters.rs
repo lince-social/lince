@@ -1,7 +1,4 @@
-//! Published counter labels in report order.
-
 catalog! {
-    /// Counts numeric events without capturing their payloads.
     #[derive(Clone, Copy)]
     Count, pub(super), {
         ActionQueryInvalidations => "action-query-invalidations",

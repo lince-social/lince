@@ -1,40 +1,3 @@
-//! The lesson engine, first slice (P-50; Elements' spec "lesson", PARITY TU1–TU40; HANDOFF's
-//! approved design).
-//!
-//! Lessons come from the external handbook's practice declaration and run on the reviewed runner of
-//! `lince-practice` (`practice::Runner`), driven on the Content thread. The card is Elements'
-//! (`lince-workspace::tutorial`): it shows what the Program sets in `Model::lesson` and hands back
-//! what the user chose (`Op::Tutorial`). Content does no I/O for lessons: a worker reads the handbook
-//! and the saved progress at start ([`install`]), then stays as the progress's writer (the newest
-//! progress, replaced atomically, after every card command).
-//!
-//! A lesson starts with `TutorialOp::Start { page, mode }`: the palette's practice rows and the card's
-//! "Start another page" (TU11) list `Model::lesson_pages`, the pages a lesson starts from, which the
-//! Program sets once the handbook is read. A page names an authored start, a lesson's subject (its
-//! first step) or a step (that step). Starting while a lesson runs discards that one first (TU2).
-//! Starting remembers
-//! the workspace shown and edit mode, creates the workspace "Instinct practice" and shows it (TU3).
-//! Reading steps advance. Close shows the summary. Keep goes back and keeps the practice
-//! workspace. Discard goes back and trashes it for good: purged at the next start, listed nowhere at
-//! once. A step that waits for the user names its control (`instinct::target`): the card finds it,
-//! the Stage cuts it out, and Assisted gates the rest (TU13–TU15, TU26–TU28). Close asks the
-//! sample Cell to stop what it does by itself, and the summary says how that stands (I68).
-//!
-//! **A step's operation** (the second slice, P-81). Components report what the user did as named
-//! operations (`World::report_operation`: Boards' B-46, the Todo's); [`performs`] maps each name
-//! to the practice operation it performs. The reports are taken at the end of every Content turn,
-//! lesson or not, so the list never grows.
-//! - TU17: the user may do the operation in the practice workspace and then press Next; its
-//!   result was seen, so the step is Practiced without doing it again. Doing it without pressing
-//!   Next does not advance.
-//! - TU18: otherwise Next (or Perform, TU19) performs it where a sample can be made here — the
-//!   sample notice is shown and dismissed through the notice log — or waits for a component to confirm
-//!   it; with no result within 30 s the failure line shows and Retry is offered.
-//! - TU20: off the practice workspace nothing counts, and Next says to return.
-//! - An operation no component reports and no sample exists for stays as in the first slice: Next says
-//!   so, and Skip records it Unavailable. The samples that change Records wait for the sample Cell
-//!   (TU4), so that practising never touches personal Records.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io::Write;
@@ -55,60 +18,37 @@ use utils::diagnostics::Diagnostics;
 
 use crate::adding::Adder;
 
-/// The practice workspace's name (TU3).
 pub const WORKSPACE_NAME: &str = "Instinct practice";
-/// The saved progress, in the data directory (TU36: the product's name and format).
 pub const PROGRESS_FILE: &str = "instinct-progress.json";
-/// How long a performed operation may take to confirm (TU18).
 const TIMEOUT_MS: u64 = 30_000;
-/// The most a progress file may hold.
 const PROGRESS_LIMIT: u64 = 1 << 20;
 
-/// TU9.
 pub const NO_INSTRUCTION: &str =
     "This instruction is unavailable. Skip, choose another page or Close.";
-/// A ready reading step.
 pub const READY_READING: &str = "Use Next to continue. Skip leaves it unchanged.";
-/// A ready step that names an operation.
 pub const READY_OPERATION: &str = "Use Next to perform it. Skip leaves it unchanged.";
-/// A ready step whose operation a component confirms (TU22, without the highlight yet).
 pub const READY_TRY: &str =
     "Try the action in this workspace, or use Next to perform it. Skip leaves it unchanged.";
-/// The same step once the user did it (TU17).
 pub const READY_SEEN: &str =
     "Its result was seen. Use Next to confirm it; Skip leaves it unchanged.";
-/// Next or Perform on an operation no component reports and no sample exists for yet.
 pub const NOT_YET: &str = "This sample action is not available yet. Skip records it as unavailable; Close is always available.";
-/// TU18's wait.
 pub const WAITING: &str =
     "Waiting for the feature to confirm the result. Skip, Free and Close remain available.";
-/// TU20.
 pub const RETURN: &str = "Return to the practice workspace, switch to Free or Close.";
-/// Dismissing the sample notice before it was shown.
 pub const NO_SAMPLE_NOTICE: &str = "Open the sample feedback first, or Skip.";
-/// The sample notice's message; its source is "Instinct practice {session}".
 pub const SAMPLE_NOTICE: &str = "The prepared sample action was confirmed.";
-/// TU21.
 pub const FINISHED: &str =
     "This page is finished. Choose another page or Close to review the practice samples.";
-/// TU29.
 const STOPPED: &str = "Practice stopped.";
-/// I68: the closed lesson's sample automation, while it stops and once it stopped.
 pub const QUIETING: &str =
     "Stopping sample automation. Interaction is already restored. Discard remains available.";
 pub const QUIET: &str = "Sample automation is stopped.";
-/// TU3.
 pub const NO_WORKSPACE: &str = "Could not create a practice workspace. Reading remains available.";
-/// TU32, without a sample Cell in this slice.
 pub const KEPT: &str = "Kept the practice workspace.";
-/// TU31, without a sample Cell in this slice.
 pub const DISCARDED: &str = "Discarded the practice workspace. Personal Records were untouched.";
 
-/// The handbook's source was set up for this process ([`set_up_source`]): nothing loads it before.
 static SOURCE_SET_UP: OnceLock<()> = OnceLock::new();
 
-/// Whether `value` may be the handbook's source (`LINCE_CONTENT`): empty (no handbook), or an
-/// absolute local path that exists outside `owner`, the owner's Lince directory.
 pub fn check_content(value: &str, owner: Option<&Path>) -> Result<(), String> {
     if value.is_empty() {
         return Ok(());
@@ -133,10 +73,6 @@ pub fn check_content(value: &str, owner: Option<&Path>) -> Result<(), String> {
     Ok(())
 }
 
-/// Sets up where the handbook comes from and where its library keeps its catalogue, before anything
-/// loads it (P-51): `LINCE_CONTENT` must pass [`check_content`], and the library's root is
-/// `library_root`, in the development data directory, so loading never reads or writes the owner's
-/// configuration (without it `lince-practice` keeps its catalogue under `~/.config/lince`).
 pub fn set_up_source(library_root: PathBuf, owner: Option<&Path>) -> Result<(), String> {
     let value = std::env::var("LINCE_CONTENT").map_err(|_| "LINCE_CONTENT is not set, so the handbook would be looked for in the owner's configuration".to_string())?;
     check_content(&value, owner)?;
@@ -150,18 +86,10 @@ pub fn set_up_source(library_root: PathBuf, owner: Option<&Path>) -> Result<(), 
     Ok(())
 }
 
-/// The product's handbook, for the product's run (`product`): its source is the product's own
-/// (`LINCE_CONTENT` as the user or the package set it, else Lince's default), and the library
-/// keeps its catalogue where Lince keeps it, in the product's configuration. Nothing is set;
-/// this only says the choice was made, so the handbook may be loaded.
 pub fn use_product_source() {
     let _ = SOURCE_SET_UP.set(());
 }
 
-/// The practice operation a component's named operation performs (`World::report_operation`): Boards'
-/// (B-46: the notifications, the calendar, the threads, the assertion editor, the ontology) and
-/// the Todo's (`05ah` #35). A step that names the operation is confirmed when a component reports one
-/// of its names.
 pub fn performs(name: &str) -> Option<Operation> {
     use lince_boards::{assertions, calendar, notifications, ontology, threads};
     use lince_components::todo;
@@ -194,8 +122,6 @@ pub fn performs(name: &str) -> Option<Operation> {
         .or_else(|| crate::instinct::performs(name))
 }
 
-/// The practice operations some component's named operation performs: those a step can be confirmed
-/// for by the user doing it.
 fn confirmable(operation: Operation) -> bool {
     if matches!(operation, Operation::StartTimer | Operation::StopTimer) {
         return true;
@@ -217,7 +143,6 @@ fn confirmable(operation: Operation) -> bool {
     ) || crate::instinct::confirmable(operation)
 }
 
-/// A page's text as a lesson shows it: without the triple quotes a long body is written in.
 fn teaching_text(body: &str) -> &str {
     let body = body.trim();
     body.strip_prefix("\"\"\"")
@@ -225,15 +150,10 @@ fn teaching_text(body: &str) -> &str {
         .map_or(body, str::trim)
 }
 
-/// The handbook as lessons read it.
 pub struct Handbook {
-    /// The practice lessons, then the reading ones: a subject is looked up in that order.
     lessons: Vec<&'static Lesson>,
-    /// Each page's title and text, by slug.
     texts: HashMap<&'static str, (&'static str, &'static str)>,
-    /// The pages in the handbook's order, each with the page it refers to.
     pages: Vec<(&'static str, Option<&'static str>)>,
-    /// The authored starts: a page's lesson subject and step.
     starts: HashMap<&'static str, (&'static str, usize)>,
 }
 
@@ -252,9 +172,6 @@ impl Handbook {
         }
     }
 
-    /// The external handbook (`lince-practice`), once its source is set up; `None` when there is
-    /// none or its practice declaration leaves no lessons (TU37). Reads files: never on the Content
-    /// thread.
     pub fn load() -> Result<Option<Handbook>, String> {
         if SOURCE_SET_UP.get().is_none() {
             return Err("the handbook's source is not set up".into());
@@ -299,8 +216,6 @@ impl Handbook {
         Ok(Some(Handbook::new(lessons, texts, pages, starts)))
     }
 
-    /// The lesson and step page `page` starts: its authored start, else the lesson of that subject
-    /// (its first step), else the lesson with that step.
     pub fn resolve(&self, page: &str) -> Option<(&'static Lesson, usize)> {
         let of_subject = |subject: &str, step: usize| {
             self.lessons
@@ -320,17 +235,14 @@ impl Handbook {
         })
     }
 
-    /// A page's title, else its slug.
     fn title(&self, slug: &'static str) -> &'static str {
         self.texts.get(slug).map_or(slug, |t| t.0)
     }
 
-    /// A page's text, if it has one.
     fn text(&self, slug: &str) -> Option<&'static str> {
         self.texts.get(slug).map(|t| t.1).filter(|t| !t.is_empty())
     }
 
-    /// The first page after `subject`'s that starts a lesson (TU10's Continue).
     fn next_page(&self, subject: &str) -> Option<&'static str> {
         let at = self
             .pages
@@ -342,8 +254,6 @@ impl Handbook {
             .find(|p| self.resolve(p).is_some())
     }
 
-    /// The pages a lesson starts from: those of the handbook in its order, then the lessons'
-    /// subjects no page names.
     pub fn starting_pages(&self) -> Vec<&'static str> {
         let mut out: Vec<&'static str> = self
             .pages
@@ -360,8 +270,6 @@ impl Handbook {
     }
 }
 
-/// TU35: a lesson is Practiced when every step is; otherwise Unavailable, Skipped or Visited, in
-/// that order of precedence.
 pub fn lesson_state(lesson: &Lesson, p: &LearningProgress) -> Progress {
     let any = |want: Progress| lesson.steps.iter().any(|s| p.0.get(s.slug) == Some(&want));
     if lesson
@@ -379,7 +287,6 @@ pub fn lesson_state(lesson: &Lesson, p: &LearningProgress) -> Progress {
     }
 }
 
-/// The saved progress (empty when there is none or it does not read).
 pub fn read_progress(path: &Path) -> LearningProgress {
     let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= PROGRESS_LIMIT);
     small
@@ -389,8 +296,6 @@ pub fn read_progress(path: &Path) -> LearningProgress {
         .unwrap_or_default()
 }
 
-/// Writes the progress file in place of the old one, atomically: a file beside it, synced, renamed
-/// over it, the directory synced.
 pub fn write_progress(path: &Path, p: &LearningProgress) -> std::io::Result<()> {
     let bytes = serde_json::to_vec(p).map_err(std::io::Error::other)?;
     let dir = path
@@ -407,50 +312,34 @@ pub fn write_progress(path: &Path, p: &LearningProgress) -> std::io::Result<()> 
     std::fs::File::open(dir)?.sync_all()
 }
 
-/// Where the handbook comes from.
 pub enum Source {
-    /// The external handbook (`lince-practice`), loaded on the worker.
     External,
-    /// This handbook (tests).
     #[cfg(test)]
     Given(Handbook),
 }
 
-/// The handbook's state on the Content thread.
 enum Book {
     Loading,
     Ready(Rc<Handbook>),
     Missing(Arc<str>),
 }
 
-/// A lesson that runs.
 struct Running {
     runner: Runner,
-    /// Where the user was: the workspace shown and whether edit mode was on.
     left: Pid,
     edit: bool,
-    /// The practice workspace (`None`: it could not be made) and its Stage workspace once placed.
     practice: Option<Pid>,
     stage: Option<u8>,
-    /// Close was chosen: the summary with Keep and Discard (TU30).
     closed: bool,
-    /// The step whose operation a component reported while it was the current one (TU17): its result
-    /// was seen.
     seen: Option<usize>,
-    /// The sample notice this lesson reported (its id in the notice log), until it is dismissed.
     notice: Option<u64>,
 }
 
 impl Running {
-    /// Whether the practice workspace is the one the canvas shows (TU20).
     fn on_practice(&self, canvas: Option<u8>) -> bool {
         self.stage.is_some() && self.stage == canvas
     }
 
-    /// What Next (or Perform) observes of the current step (TU17–TU20): a reading step viewed; an
-    /// operation whose result was seen, complete; one a sample exists for here, performed through
-    /// `log` (the sample notice shown, or dismissed); one a component confirms, waited for; off the
-    /// practice workspace, the line that says to return; any other, not available yet.
     fn observe(&mut self, canvas: Option<u8>, log: &Diagnostics) -> Observation {
         let Some(operation) = self.runner.current().and_then(|s| s.operation) else {
             return Observation::Viewed;
@@ -487,10 +376,6 @@ impl Running {
         }
     }
 
-    /// Components reported `done` in this turn: one that performs the current step's operation, on the
-    /// practice workspace, is its result seen. A step waiting for it (or whose wait ran out) is
-    /// done at once; a ready one at its next Next (TU17). `None` when no report concerns the step;
-    /// else whether the step was done.
     fn reported(&mut self, canvas: Option<u8>, done: &[(ItemId, Arc<str>)]) -> Option<bool> {
         if self.closed || !self.on_practice(canvas) {
             return None;
@@ -516,7 +401,6 @@ impl Running {
         }
     }
 
-    /// The lesson ends or gives way: its sample notice goes (TU29).
     fn clean(&mut self, log: &Diagnostics) {
         if let Some(id) = self.notice.take() {
             log.dismiss(id);
@@ -524,32 +408,21 @@ impl Running {
     }
 }
 
-/// The lesson engine's state on the Content thread (a World extension).
 pub struct Lessons {
     components: Workspace,
     book: RefCell<Book>,
     progress: RefCell<LearningProgress>,
     running: RefCell<Option<Running>>,
     sessions: Cell<u64>,
-    /// The Stage workspace the first output's canvas shows.
     canvas: Cell<Option<u8>>,
-    /// The progress's writer (the worker).
     saver: Option<mpsc::Sender<LearningProgress>>,
-    /// The Content thread's time in the last start, in ns (the start's own work; the card is
-    /// built in the turn's flush after it).
     #[cfg(feature = "measure")]
     pub last_start_ns: Cell<u64>,
-    /// The Stage's thread, for the practice workspace's placement (kept for the next slice's
-    /// samples).
     adder: Adder,
-    /// The notice log the sample notice is reported to: the process's own.
     log: Diagnostics,
-    /// Whether the closed lesson's sample automation stopped (the old `practice/cleanup.rs`): the
-    /// lesson's session, and the answer once it came.
     quiet: RefCell<Option<(u64, Option<Result<(), String>>)>>,
 }
 
-/// A running lesson's workspace keeps its settings in memory until it is kept.
 pub fn temporary_workspace(w: &World, pid: Pid) -> bool {
     w.ext::<Lessons>().is_some_and(|ls| {
         ls.running
@@ -606,7 +479,6 @@ pub fn practice_failed(w: &mut World, source: &str, detail: String) {
     set_card(w, &ls);
 }
 
-/// The wall clock in Unix ms.
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -627,9 +499,6 @@ fn run_mode(m: CardMode) -> RunMode {
     }
 }
 
-/// Installs the lesson engine on the Content thread: the worker reads the saved progress (in
-/// `data`) and the handbook, hands them over, then writes the progress whenever asked (`lower`
-/// lowers its priority first: file work never competes with the frontend, `05n` §7).
 pub fn install(
     w: &mut World,
     components: &Workspace,
@@ -771,7 +640,6 @@ pub fn install(
     );
 }
 
-/// The Karma Castles that reported pausing a rule among `done` open its history.
 fn open_paused_histories(w: &mut World, done: &[(ItemId, Arc<str>)]) {
     let Some(life) = w.ext::<crate::life::Installed>() else {
         return;
@@ -783,8 +651,6 @@ fn open_paused_histories(w: &mut World, done: &[(ItemId, Arc<str>)]) {
     }
 }
 
-/// The worker's handbook and progress, on the Content thread: the pages a lesson starts from are
-/// listed (the palette's practice rows, the card's "Start another page").
 fn loaded(w: &mut World, handbook: Result<Option<Handbook>, String>, progress: LearningProgress) {
     let Some(ls) = w.ext::<Lessons>() else { return };
     crate::instinct::progress(w, &progress);
@@ -811,14 +677,12 @@ fn loaded(w: &mut World, handbook: Result<Option<Handbook>, String>, progress: L
     *ls.book.borrow_mut() = book;
 }
 
-/// Whether the handbook has been read (with lessons or without).
 #[cfg(test)]
 pub fn ready(w: &World) -> bool {
     w.ext::<Lessons>()
         .is_some_and(|ls| !matches!(*ls.book.borrow(), Book::Loading))
 }
 
-/// Starts the lesson at handbook page `page` in `mode` (the interim command, Continue).
 pub fn start(w: &mut World, page: &str, mode: RunMode) {
     #[cfg(feature = "measure")]
     let t0 = lince_wire::now_ns();
@@ -902,8 +766,6 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
         .set(lince_wire::now_ns().saturating_sub(t0));
 }
 
-/// The practice workspace of lesson `session` placed by the Stage (or not: `None`): shown, unless
-/// that lesson ended meanwhile (its workspace was discarded with it).
 fn placed(w: &mut World, session: u64, stage: Option<u8>) {
     let Some(ls) = w.ext::<Lessons>() else { return };
     let show = {
@@ -929,8 +791,6 @@ fn placed(w: &mut World, session: u64, stage: Option<u8>) {
     set_card(w, &ls);
 }
 
-/// What the user chose: a page to start (the palette, the card's "Start another page"), or a card
-/// command.
 pub fn tutorial(w: &mut World, op: TutorialOp) {
     let Some(ls) = w.ext::<Lessons>() else { return };
     if let TutorialOp::Start { page, mode } = &op {
@@ -1074,22 +934,14 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
     }
 }
 
-/// What a card command leads to beyond the runner.
 enum Then {
-    /// The lesson was closed: its sample Cell's own activity stops (the lesson's session, its
-    /// practice workspace).
     Quiet(u64, Pid),
     Prepare(Pid, &'static str),
-    /// The lesson ends: discarded, or kept.
     End(bool),
-    /// The next page's lesson, in the same mode (TU11).
     Continue(&'static str, RunMode),
-    /// The step waits for a component to confirm its operation (TU18): the lesson's session.
     Wait(u64),
 }
 
-/// The lesson ends (Keep, Discard, the release): back to the workspace left with its edit mode;
-/// discarded, its practice workspace goes for good.
 fn end(w: &mut World, ls: &Lessons, discard: bool) {
     save_progress(ls);
     let Some(mut run) = ls.running.borrow_mut().take() else {
@@ -1112,8 +964,6 @@ fn end(w: &mut World, ls: &Lessons, discard: bool) {
     w.set(ls.components.model().lesson, None);
 }
 
-/// Saved workspace `pid` went to the trash some other way (the panel): a lesson whose practice
-/// workspace it is ends (TU34), leaving it in the trash as the user put it.
 pub fn trashed(w: &mut World, pid: Pid) {
     let Some(ls) = w.ext::<Lessons>() else { return };
     let ends = ls
@@ -1135,7 +985,6 @@ pub fn trashed(w: &mut World, pid: Pid) {
     }
 }
 
-/// Saves the running lesson's progress, its lesson's state under its subject (TU35), on the worker.
 fn save_progress(ls: &Lessons) {
     let r = ls.running.borrow();
     let Some(run) = r.as_ref() else { return };
@@ -1173,7 +1022,6 @@ fn prepare_components(w: &mut World, ls: &Lessons) -> bool {
     )
 }
 
-/// Sets the card from the running lesson.
 fn set_card(w: &mut World, ls: &Lessons) {
     prepare_components(w, ls);
     let card = {
@@ -1212,8 +1060,6 @@ fn set_card(w: &mut World, ls: &Lessons) {
     crate::instinct::progress(w, &ls.progress.borrow());
 }
 
-/// What the card shows for `run`; `canvas`: the Stage workspace the canvas shows, `sands`: the
-/// canvas objects of the practice workspace.
 fn card(h: &Handbook, run: &Running, canvas: Option<u8>, sands: usize) -> Card {
     let r = &run.runner;
     let subject = r.lesson.subject;
@@ -1265,9 +1111,6 @@ mod tests {
     use super::*;
     use lince_practice::practice::{Operation, Step};
 
-    /// Two lessons and a reading one: "first" (a reading step, then one that names an operation),
-    /// "second" (one reading step) and the reading lesson "first" would shadow; an authored start
-    /// "first-later" at the first lesson's second step.
     pub(crate) fn handbook() -> Handbook {
         static FIRST: [Step; 2] = [
             Step {
@@ -1382,10 +1225,6 @@ mod tests {
         );
     }
 
-    /// The card through a lesson: the first step's text with the subject's introduction, the status
-    /// by phase, Perform offered for a step's operation, Next on it unavailable in this slice and
-    /// Retry offered, Skip recording it so, the next page offered when finished, the summary after
-    /// Close.
     #[test]
     fn the_card_follows_the_runner() {
         let h = handbook();
@@ -1468,8 +1307,6 @@ mod tests {
         );
     }
 
-    /// A lesson of operations the components confirm: showing and dismissing the sample notice, and
-    /// completing a task.
     fn practice_handbook() -> Handbook {
         static STEPS: [Step; 3] = [
             Step {
@@ -1583,9 +1420,6 @@ mod tests {
         assert!(confirmable(Operation::OpenEdit), "the Program reports it");
     }
 
-    /// TU18 and TU20 on the runner (P-81): off the practice workspace nothing counts and Next says
-    /// to return; on it, Next shows the sample notice through the notice log and then dismisses
-    /// it, each step Practiced; an operation with no sample here waits until a component reports it.
     #[test]
     fn next_performs_a_sample_or_waits_for_a_component_to_confirm() {
         use lince_boards::notifications;
@@ -1644,10 +1478,6 @@ mod tests {
         assert!(matches!(run.runner.phase, Phase::Complete));
     }
 
-    /// TU17: done by the user before Next, the result is seen, the step does not advance, and Next
-    /// confirms it without doing it again. A wait that ran out is still confirmed by a late
-    /// report. Dismissing the sample notice before it was shown says to show it first. A lesson
-    /// that ends takes its sample notice with it (TU29).
     #[test]
     fn an_operation_done_before_next_is_confirmed_by_next() {
         use lince_components::todo;
@@ -1768,7 +1598,6 @@ mod tests {
     }
 }
 
-/// The lesson engine on the null Stage with Content, as the window runs it (P-50).
 #[cfg(test)]
 mod null_stage {
     use super::*;
@@ -1795,7 +1624,6 @@ mod null_stage {
         }
     }
 
-    /// The Content thread's turns as (handlers, publish) times (`--features measure`).
     #[cfg(feature = "measure")]
     fn turn_times(c: &lince_content::content::Content) -> Vec<(u64, u64)> {
         c.records
@@ -1809,7 +1637,6 @@ mod null_stage {
         Vec::new()
     }
 
-    /// Runs `f` on the Content thread and hands back what it returns.
     fn ask<T: Send + 'static>(go: &Go, f: impl FnOnce(&mut World) -> T + Send + 'static) -> T {
         let (rtx, rrx) = mpsc::channel();
         go.send(Box::new(move |w: &mut World| {
@@ -1826,18 +1653,14 @@ mod null_stage {
             .model()
     }
 
-    /// What the card shows now.
     fn card_now(go: &Go) -> Option<Card> {
         ask(go, |w| w.peek(model(w).lesson).flatten())
     }
 
-    /// The user's choice, as the components hand it over.
     fn op(go: &Go, o: Op) {
         ask(go, move |w| model(w).push(o));
     }
 
-    /// Waits until the card is as `want` says and hands it back: an op is carried out at the end of
-    /// the turn it came in, after the answer to the post that handed it over.
     fn card_when(go: &Go, what: &str, want: &dyn Fn(Option<&Card>) -> bool) -> Option<Card> {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -1858,7 +1681,6 @@ mod null_stage {
         }
     }
 
-    /// The shown workspace, whether the card says it is the practice one, and edit mode.
     fn shown(go: &Go) -> (Option<Pid>, Option<bool>, bool) {
         ask(go, |w| {
             let edit = w
@@ -1874,15 +1696,6 @@ mod null_stage {
         })
     }
 
-    /// A lesson runs on its practice workspace and ends discarded or kept: the pages a lesson starts
-    /// from are listed; starting one saves and shows "Instinct practice" (one batch of the
-    /// Program's range) and the card follows the runner (Next on a reading step, Perform on a step's
-    /// operation unavailable in this slice, Skip recording it, the next page offered when finished);
-    /// the progress is saved after every card command; Close then Discard goes back to the workspace
-    /// left with its edit mode, the practice workspace trashed for good (listed nowhere, purged at the
-    /// next start); a start while a lesson runs discards that one first (TU2); Close then Keep goes
-    /// back and keeps the practice workspace in the list. Also the start's cost on the Content thread
-    /// (printed).
     #[test]
     fn a_lesson_runs_on_its_practice_workspace_and_ends_discarded_or_kept() {
         let mut scene = Scene::new();

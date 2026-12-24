@@ -1,6 +1,3 @@
-//! Route a measured fingertip through the same placement hit test and
-//! revision-checked drag as the physical adapter. Only the gesture crosses
-//! this boundary. The camera frame remains with the capture worker.
 use super::*;
 use crate::media::hand::{Authority, Observation};
 use lince_stage::stage::input::HandMotion;

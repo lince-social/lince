@@ -1,10 +1,3 @@
-//! This computer's provider accounts, joined across every Fiote that saved one.
-//!
-//! Connections are stored per Fiote and credentials per provider, sign-in method, endpoint and
-//! account. The Providers page lists each account once, and another Fiote can use one without
-//! signing in again. Starred models and each account's default stay in `accounts.json`, on this
-//! computer only, beside the credentials and never in a Record.
-
 use super::*;
 use fiote::{
     communication::{
@@ -17,14 +10,10 @@ use fiote::{
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, time::SystemTime};
 
-/// Where starred models and defaults are kept, beside the Fiotes' settings.
 const PREFERENCES: &str = "accounts.json";
-/// The most models one account keeps starred.
 const MAX_FAVORITES: usize = 256;
-/// The most connections one Fiote keeps, as [`Profiles::validate`] allows.
 const MAX_PROFILES: usize = 16;
 
-/// Starred models and the default of each account, by [`Account::id`].
 #[derive(Default, Serialize, Deserialize)]
 struct Preferences {
     #[serde(default)]
@@ -41,29 +30,19 @@ struct Choices {
     favorites: Vec<String>,
     #[serde(default)]
     default_model: Option<String>,
-    /// Only an ID entered by hand can be offered without a provider catalog.
     #[serde(default)]
     typed_default: bool,
 }
 
-/// One account while the list is gathered.
 struct Gathered {
     account: Account,
-    /// A connection another Fiote can copy to use the account.
     connection: Connection,
-    /// The identifier and name of the saved connection it came from.
     profile: Option<(String, String)>,
-    /// The newest check of it, with when it was made.
     checked: Option<(SystemTime, Check)>,
-    /// A browser sign-in for it waits to finish.
     pending: bool,
-    /// Found on this computer and used by no Fiote yet.
     found: bool,
 }
 
-/// The account a connection uses: its credential slot for a model, its executable for an agent
-/// program. Neither holds a secret: a slot is the provider, sign-in method, endpoint and account
-/// identifier, and a valid endpoint carries no credentials.
 pub(super) fn account_id(connection: &Connection) -> String {
     match connection {
         Connection::Model { settings } => credentials::slot(settings),
@@ -72,7 +51,6 @@ pub(super) fn account_id(connection: &Connection) -> String {
     }
 }
 
-/// The connection a Fiote's own configuration uses, when it has one.
 fn configured(config: &Configuration) -> Option<Connection> {
     match &config.agent {
         Some(agent) => Some(Connection::Harness {
@@ -85,8 +63,6 @@ fn configured(config: &Configuration) -> Option<Connection> {
     }
 }
 
-/// A catalog model as the Providers page and the model picker show it. No catalog says yet
-/// whether a model can use the workspace, so that stays unknown.
 pub(super) fn model_choice(model: fiote::provider::Model) -> ModelChoice {
     ModelChoice {
         id: model.id,
@@ -98,18 +74,12 @@ pub(super) fn model_choice(model: fiote::provider::Model) -> ModelChoice {
     }
 }
 
-/// The models a check listed, when it listed any.
 fn listed(check: &Check) -> Vec<ModelChoice> {
     serde_json::from_value::<Vec<fiote::provider::Model>>(check.settings["models"].clone())
         .map(|models| models.into_iter().map(model_choice).collect())
         .unwrap_or_default()
 }
 
-/// Fits `settings`' thinking, speed and context to `model`, keeping each where the model takes
-/// it. Thinking it does not list becomes Automatic; a model that lists none says nothing about
-/// thinking. Fast mode becomes Normal only when a `native` catalog says the model lacks it, as
-/// other catalogs do not report it. A context limit beyond the model's becomes the model's, and
-/// an unset one takes the model's. Returns what changed, in words.
 pub(super) fn fit_model(settings: &mut Settings, model: &ModelChoice, native: bool) -> Vec<String> {
     let mut notes = Vec::new();
     let name = if model.name.is_empty() {
@@ -147,8 +117,6 @@ pub(super) fn fit_model(settings: &mut Settings, model: &ModelChoice, native: bo
     notes
 }
 
-/// A hint of an account that is safe to show: an email keeps its first letter and its domain,
-/// anything else only its last four characters.
 fn masked(value: &str) -> String {
     match value.rsplit_once('@') {
         Some((name, domain)) if !name.is_empty() && !domain.is_empty() => {
@@ -167,9 +135,6 @@ fn masked(value: &str) -> String {
     }
 }
 
-/// The host of an endpoint, with its port when it names one, which tells two services of one
-/// provider apart. Anything before an `@` is left out: a saved endpoint carries no credentials,
-/// and none is ever shown.
 fn host(endpoint: &str) -> String {
     endpoint
         .split_once("://")
@@ -183,7 +148,6 @@ fn host(endpoint: &str) -> String {
         .to_owned()
 }
 
-/// Keep the service people picked when they enter their own Ollama address.
 fn custom_label(provider: &str, endpoint: &str) -> String {
     let service = if provider == "ollama" {
         "Ollama"
@@ -193,7 +157,6 @@ fn custom_label(provider: &str, endpoint: &str) -> String {
     format!("{service} · {}", host(endpoint))
 }
 
-/// The name of an agent program's executable.
 fn file_name(command: &Path) -> String {
     command
         .file_name()
@@ -201,7 +164,6 @@ fn file_name(command: &Path) -> String {
         .unwrap_or_else(|| command.display().to_string())
 }
 
-/// A connection name of 1–80 characters.
 fn profile_name(name: &str) -> String {
     let name: String = name
         .chars()
@@ -215,8 +177,6 @@ fn profile_name(name: &str) -> String {
     }
 }
 
-/// An identifier no connection of `profiles` has: `preferred` when it is free, else one derived
-/// from the account.
 pub(super) fn free_id(profiles: &Profiles, preferred: Option<&str>, account: &str) -> String {
     let hash: String = Sha256::digest(account.as_bytes())
         .iter()
@@ -235,8 +195,6 @@ pub(super) fn free_id(profiles: &Profiles, preferred: Option<&str>, account: &st
 }
 
 impl Host {
-    /// Fiote `fiote`'s own account, model, thinking and speed now, as a thread keeps them from
-    /// its start. `None` when it has no connection yet: the thread then follows what it gets.
     pub(super) fn own_choice(&self, fiote: &str) -> Result<Option<ThreadChoice>, String> {
         let Some(config) = self.load(fiote)? else {
             return Ok(None);
@@ -263,7 +221,6 @@ impl Host {
         }))
     }
 
-    /// Starred models and defaults. A missing or unreadable file has none.
     fn preferences(&self) -> Preferences {
         std::fs::read(self.directory.join(PREFERENCES))
             .ok()
@@ -272,7 +229,6 @@ impl Host {
             .unwrap_or_default()
     }
 
-    /// The model the person made the default of account `id`, if any.
     pub(super) fn default_model(&self, id: &str) -> Option<String> {
         self.preferences()
             .accounts
@@ -280,7 +236,6 @@ impl Host {
             .and_then(|choices| choices.default_model)
     }
 
-    /// An account for `connection`, named `name` when it is an agent program or outside app.
     fn gathered(&self, connection: Connection, name: &str) -> Gathered {
         let mut account = Account {
             id: account_id(&connection),
@@ -336,7 +291,6 @@ impl Host {
         }
     }
 
-    /// The accounts every Fiote saved or uses, with who uses each and its newest check.
     async fn saved_accounts(&self) -> Result<BTreeMap<String, Gathered>, String> {
         let mut found: BTreeMap<String, Gathered> = BTreeMap::new();
         for choice in self.fiote_choices().await? {
@@ -393,8 +347,6 @@ impl Host {
         Ok(found)
     }
 
-    /// Every account: those the Fiotes saved or use, one whose browser sign-in waits, and agent
-    /// programs found on this computer.
     async fn gather(&self) -> Result<BTreeMap<String, Gathered>, String> {
         let mut found = self.saved_accounts().await?;
         let pending = self
@@ -435,9 +387,6 @@ impl Host {
         Ok(found)
     }
 
-    /// The account as the Providers page shows it: its state from its credential, a browser
-    /// sign-in still waiting and its newest check; a safe hint; its models and the person's
-    /// choices among them.
     async fn describe(&self, gathered: &Gathered, preferences: &Preferences) -> Account {
         let mut account = gathered.account.clone();
         let mut saved_at = None;
@@ -563,7 +512,6 @@ impl Host {
         account
     }
 
-    /// The models account `id` listed at its newest check, when one did.
     pub(super) async fn account_models(&self, id: &str) -> Vec<ModelChoice> {
         match self.saved_accounts().await {
             Ok(mut found) => found
@@ -575,8 +523,6 @@ impl Host {
         }
     }
 
-    /// A failed refresh and a test message are observations about connectivity.
-    /// Neither may delete a successful catalog or make an old list look fresh.
     pub(super) async fn retain_catalog(
         &self,
         account: &str,
@@ -640,8 +586,6 @@ impl Host {
         save(&self.directory.join(PREFERENCES), &preferences)
     }
 
-    /// Resolve the clicked row on the host. A different Fiote's current selection
-    /// and the Castle's cached editor state have no bearing on reauthentication.
     pub(super) async fn saved_model_account(&self, id: &str) -> Result<(String, Settings), String> {
         let entry = self
             .saved_accounts()
@@ -676,7 +620,6 @@ impl Host {
         Ok((record, settings))
     }
 
-    /// Probe only a saved model provider. Never launch a program or send a message.
     pub(super) async fn refresh_models(&self, id: &str) -> Result<Check, String> {
         let (record, settings) = self.saved_model_account(id).await?;
         let (mut profile, previous) = {
@@ -750,7 +693,6 @@ impl Host {
         Ok(check)
     }
 
-    /// Compare only verified provider subjects, never masked addresses.
     pub(super) async fn reject_duplicate_login(
         &self,
         slot: &str,
@@ -777,7 +719,6 @@ impl Host {
         Ok(())
     }
 
-    /// Every account on this computer, those in use first and those only found last.
     pub(super) async fn accounts(&self) -> Result<Vec<Account>, String> {
         let preferences = self.preferences();
         let mut accounts = Vec::new();
@@ -816,12 +757,6 @@ impl Host {
         Ok(accounts)
     }
 
-    /// Gives `record` an account another Fiote already uses, without signing in again: the
-    /// credential belongs to the account, not to a Fiote. The connection is copied into this
-    /// Fiote's connections when missing and selected. An empty `model` keeps this Fiote's model
-    /// when the account offers it, else takes the account's default or its first listed model.
-    /// An unchecked connection can still supply its configured model. This Fiote keeps its
-    /// folder and enabled setting. A Fiote with no previous connection starts on.
     pub(super) async fn use_account(
         &self,
         record: &str,
@@ -957,12 +892,6 @@ impl Host {
         Ok(words)
     }
 
-    /// Connects an account to Fiote `record`, as Settings → Providers → Add does. No model is
-    /// needed: the key, when one is given, is saved for the account; the account becomes one of
-    /// the Fiote's saved connections, so it can be checked and used; its models are listed at
-    /// once; and the Fiote takes one it offers, as [`Self::use_account`] chooses, keeping its On
-    /// or Off. Returns what was saved, in words starting with "Saved". When the account lists no
-    /// model, it stays saved, the Fiote keeps what it had, and the words say why.
     pub(super) async fn connect_account(
         &self,
         record: &str,
@@ -1063,8 +992,6 @@ impl Host {
         self.use_account(record, &account, "").await
     }
 
-    /// Stars or unstars a model of an account, or makes it the account's default for new
-    /// Fiotes. `default` false leaves the default as it is.
     pub(super) async fn account_model(
         &self,
         account: &str,

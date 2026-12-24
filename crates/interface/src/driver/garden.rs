@@ -1,25 +1,3 @@
-//! The Cell garden: the Laboratory's showcase of a cellular automaton as an ordinary activity
-//! (stage 046a, AUT.T02, [`lince_automata`]). A field of cells following a rule on the one
-//! stencil kernel, advanced by the one master of the time and event kernel; placed from the
-//! Laboratory's shelf ("Cell garden") or the store.
-//!
-//! - **Its data**: the master with the garden's activity in it, kept for the item; the seed (the
-//!   cells at generation 0, what Reset goes back to); an undo list of states. The placement saves
-//!   the rule, the region, the speed, the seed and the state with its generation; a reopened
-//!   garden builds the seed and restores the state over it.
-//! - **Its rows**: the heading and "Remove"; "Garden", the field drawn as a picture (one texture,
-//!   256 px for the region, at 512 px) — a press or a drag through it paints cells with the
-//!   brush; "Run", "Pause", "Step", "Reset" (the master's shared controls) and "Undo"; "Rule"
-//!   (Life-like or Two species), "Paint" (the state the brush paints), "Region" (64, 128 or 256
-//!   cells a side) and "Speed" (generations a second); "Scatter seed", "Clear" and "Check a
-//!   mismatched rule"; the status lines: the mode, the generation and the live cells; the last
-//!   generation's time; the rule; the checks.
-//! - **Its handlers**: generations run as jobs off the Content thread, one at a time. While it
-//!   runs, a timer of the Content loop asks for the next generation at the speed set; paused, or
-//!   at rest (the last generation changed nothing), no timer is set and nothing wakes. A cell
-//!   painted at generation 0 changes the seed; painted later, it changes the state only. Picking
-//!   a rule, a region or a scatter starts fresh. Clear checkpoints the old seed as well as the generation.
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -42,22 +20,17 @@ use lince_workspace::model::StoreGroup;
 
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "laboratory.garden";
-/// The workspace setting of its seeding (it has no default elements).
 pub const SEEDED: &str = "laboratory.garden.seeded";
 pub const TITLE: &str = "Cell garden";
-/// The painting area's name.
 pub const PAD: &str = "Garden";
 pub const STATUS: &str = "Cell garden status";
 pub const TIMING: &str = "Cell garden timing";
 pub const RULE_LINE: &str = "Cell garden rule";
 pub const CHECK: &str = "Cell garden check";
-/// The button that tries the mismatched rule.
 pub const MISMATCHED: &str = "Check a mismatched rule";
 const REMOVE: &str = "Remove this Castle from the workspace";
 
-/// The settings the placement saves.
 const RULE_KEY: &str = "garden.rule";
 const REGION_KEY: &str = "garden.region";
 const SPEED_KEY: &str = "garden.speed";
@@ -65,22 +38,15 @@ const SEED_KEY: &str = "garden.seed";
 const STATE_KEY: &str = "garden.state";
 const GENERATION_KEY: &str = "garden.generation";
 
-/// Cells a side of the regions offered.
 const REGIONS: [u32; 3] = [64, 128, 256];
-/// The region a new garden has: B52's 256 × 256.
 const REGION: usize = 2;
-/// Generations a second.
 const SPEEDS: [u64; 4] = [5, 10, 30, 60];
 const SPEED: usize = 1;
-/// The picture's side, px, whatever the region.
 const PICTURE: u32 = 256;
-/// The painting area's side, logical px.
 const PAD_PX: f32 = 512.0;
-/// States a person can undo back through.
 const UNDO: usize = 64;
 const SOIL: u32 = rgba(34, 40, 30, 255);
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
@@ -89,7 +55,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Cell garden on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -116,7 +81,6 @@ pub fn starting_settings(_kind: &str) -> Vec<(Text, Value)> {
     Vec::new()
 }
 
-/// The Laboratory shelf's "Cell garden": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices
@@ -124,7 +88,6 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// The master with the garden's activity in it.
 struct Sim {
     master: Master,
     id: DomainId,
@@ -132,8 +95,6 @@ struct Sim {
 }
 
 impl Sim {
-    /// A master holding a garden of `rule` seeded with `seed` (what Reset goes back to), paused,
-    /// with `state` restored over it when it is past generation 0.
     fn new(rule: Arc<CellRule>, seed: &Pattern, state: Option<GardenState>) -> Sim {
         let mut master = Master::new();
         let id = master.add(Box::new(Field::new(TITLE, rule.clone(), seed)));
@@ -144,13 +105,11 @@ impl Sim {
         Sim { master, id, rule }
     }
 
-    /// The garden's state now.
     fn state(&self) -> Option<GardenState> {
         let snapshot = self.master.domain(self.id)?.get_state();
         snapshot.state.downcast::<GardenState>().ok().map(|s| *s)
     }
 
-    /// Whether the last generation changed no cell (nothing is due, running or not).
     fn at_rest(&self) -> bool {
         self.master
             .domain(self.id)
@@ -167,19 +126,13 @@ impl Sim {
     }
 }
 
-/// What a generation job does with the master.
 enum Work {
-    /// Runs the next due generation (Run's loop).
     Tick,
-    /// The master's Step.
     Step,
-    /// The master's Reset: the seed.
     Reset,
-    /// Undo past generation 0.
     Restore(GardenState),
 }
 
-/// A job: a new master from a seed, or work on the one there is.
 enum Job {
     Build {
         rule: Arc<CellRule>,
@@ -189,39 +142,31 @@ enum Job {
     On(Box<Sim>, Work),
 }
 
-/// What a job hands back.
 struct Done {
     sim: Box<Sim>,
     state: GardenState,
     pixels: Arc<[u8]>,
-    /// The first picture, encoded, when the garden has none yet.
     png: Option<Arc<[u8]>>,
-    /// The seed's text and hash, after a build.
     seed: Option<(String, u64)>,
     state_text: String,
     hash: u64,
     at_rest: bool,
-    /// Generations run, and the time they took.
     work: u32,
     took: f64,
     what: &'static str,
 }
 
-/// One garden's state, kept for its item.
 struct Plot {
     item: ItemId,
     inert: bool,
     gone: Cell<bool>,
     sim: RefCell<Option<Box<Sim>>>,
     busy: Cell<bool>,
-    /// The next timer, and the scheduled time of the most recent generation.
     timer: Cell<Option<TimerId>>,
     deadline: Cell<Option<u64>>,
-    /// What a person asked for while a job ran: done when it ends (the last ask wins).
     queued: RefCell<Option<Ask>>,
     pending: RefCell<Vec<[i64; 3]>>,
     undo: RefCell<Vec<Checkpoint>>,
-    /// The cell a stroke painted last.
     last: Cell<Option<[i64; 2]>>,
     seed_no: Cell<u64>,
     seed_text: RefCell<String>,
@@ -241,14 +186,12 @@ struct Plot {
     check: Signal<Arc<str>>,
 }
 
-/// What a person asked for while a job ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
     Step,
     Reset,
 }
 
-/// The gardens declared.
 #[derive(Default)]
 struct Plots(RefCell<Vec<Rc<Plot>>>);
 
@@ -270,8 +213,6 @@ fn text_setting(settings: &[(Text, Value)], key: &str) -> Option<Pattern> {
     }
 }
 
-/// A new garden's seed: a glider near the top-left corner and a pulsar (period 3) in the
-/// middle — 53 cells.
 fn first_seed(side: u32) -> Pattern {
     let mut p = Pattern::new(side, side);
     p.place([4, 4], &[[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]], 1);
@@ -287,13 +228,11 @@ fn first_seed(side: u32) -> Pattern {
     p
 }
 
-/// The rule of preset `preset`, checked by the event kernel.
 fn preset_rule(preset: usize) -> Result<Arc<CellRule>, String> {
     let def = PRESETS[preset.min(PRESETS.len() - 1)]();
     compile(&def).map(Arc::new).map_err(|e| e.to_string())
 }
 
-/// The colours of the states, opaque.
 fn palette(states: usize) -> [[u8; 4]; 4] {
     let soil = [34, 40, 30, 255];
     if states <= 2 {
@@ -309,7 +248,6 @@ fn palette(states: usize) -> [[u8; 4]; 4] {
     }
 }
 
-/// The picture of a state: `PICTURE` px a side, a cell a block of pixels.
 fn pixels(state: &GardenState, states: usize) -> Arc<[u8]> {
     let p = &state.pattern;
     let side = PICTURE as usize;
@@ -325,7 +263,6 @@ fn pixels(state: &GardenState, states: usize) -> Arc<[u8]> {
     out.into()
 }
 
-/// A picture encoded as PNG, for the first time it is shown.
 fn png(pixels: &[u8]) -> Option<Arc<[u8]>> {
     let img = image::RgbaImage::from_raw(PICTURE, PICTURE, pixels.to_vec())?;
     let mut out = std::io::Cursor::new(Vec::new());
@@ -335,7 +272,6 @@ fn png(pixels: &[u8]) -> Option<Arc<[u8]>> {
     Some(out.into_inner().into())
 }
 
-/// The status line: the mode, the generation and the live cells.
 fn said(state: &GardenState, running: bool, at_rest: bool) -> String {
     let mode = match (running, at_rest) {
         (false, _) => "Paused",
@@ -349,7 +285,6 @@ fn said(state: &GardenState, running: bool, at_rest: bool) -> String {
     )
 }
 
-/// The rule line.
 fn rule_said(rule: &CellRule) -> String {
     format!(
         "{} · {} · {} states · checked by the event kernel",
@@ -359,7 +294,6 @@ fn rule_said(rule: &CellRule) -> String {
     )
 }
 
-/// Declares item `item` as a Cell garden; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -448,7 +382,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: their gardens go, and their loops stop.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(p) = w.ext::<Plots>() {
         p.0.borrow_mut().retain(|plot| {
@@ -462,7 +395,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// A new master from `seed` (and `state` over it), as a job.
 fn build(w: &mut World, plot: &Rc<Plot>, seed: Pattern, state: Option<GardenState>) {
     let preset = w.peek(plot.preset).unwrap_or(0);
     let rule = match preset_rule(preset) {
@@ -477,7 +409,6 @@ fn build(w: &mut World, plot: &Rc<Plot>, seed: Pattern, state: Option<GardenStat
     start(w, plot, Job::Build { rule, seed, state });
 }
 
-/// Runs `job` off the Content thread; the garden is busy until it ends.
 fn start(w: &mut World, plot: &Rc<Plot>, job: Job) {
     plot.busy.set(true);
     let first = plot.key.get().is_none();
@@ -541,7 +472,6 @@ fn start(w: &mut World, plot: &Rc<Plot>, job: Job) {
     );
 }
 
-/// A job's result taken in, on the Content thread.
 fn settle(w: &mut World, plot: &Rc<Plot>, done: Done) {
     plot.busy.set(false);
     if plot.gone.get() {
@@ -637,7 +567,6 @@ fn settle(w: &mut World, plot: &Rc<Plot>, done: Done) {
     }
 }
 
-/// The settings the placement saves, as of now.
 fn save(w: &mut World, plot: &Plot, state: &GardenState, state_text: String) {
     let preset = w.peek(plot.preset).unwrap_or(0);
     let region = w.peek(plot.region).unwrap_or(REGION);
@@ -659,8 +588,6 @@ fn save(w: &mut World, plot: &Plot, state: &GardenState, state_text: String) {
     ];
 }
 
-/// Keep the selected cadence across worker and image preparation time. If a
-/// job spans several intervals, skip elapsed deadlines without a burst of jobs.
 fn next_deadline(previous: Option<u64>, now: u64, speed: u64) -> u64 {
     let period = SECOND.div_ceil(speed);
     let last = previous.unwrap_or(now);
@@ -692,7 +619,6 @@ fn schedule(w: &mut World, plot: &Rc<Plot>) {
     plot.timer.set(Some(timer));
 }
 
-/// Run's loop: one generation as a job, unless paused, gone or at rest.
 fn tick(w: &mut World, plot: &Rc<Plot>) {
     let running = w.peek(plot.running).unwrap_or(false);
     if plot.gone.get() || !running || plot.busy.get() {
@@ -704,7 +630,6 @@ fn tick(w: &mut World, plot: &Rc<Plot>) {
     start(w, plot, Job::On(sim, Work::Tick));
 }
 
-/// The garden's state now, when no job holds it.
 fn state_now(plot: &Plot) -> Option<GardenState> {
     plot.sim.borrow().as_ref().and_then(|s| s.state())
 }
@@ -714,7 +639,6 @@ struct Checkpoint {
     seed: Option<Pattern>,
 }
 
-/// Remembers the state now for Undo.
 fn remember(plot: &Plot) {
     if let Some(state) = state_now(plot) {
         checkpoint(plot, state, None);
@@ -729,7 +653,6 @@ fn checkpoint(plot: &Plot, state: GardenState, seed: Option<Pattern>) {
     undo.push(Checkpoint { state, seed });
 }
 
-/// Work on the master as a job; asked again when the running job ends if one runs.
 fn work(w: &mut World, plot: &Rc<Plot>, work: Work, ask: Ask) {
     if plot.inert {
         return;
@@ -791,8 +714,6 @@ fn reset(w: &mut World, plot: &Rc<Plot>) {
     work(w, plot, Work::Reset, Ask::Reset);
 }
 
-/// Undo: the state before the last paint, step, reset or clear. At generation 0 that is a seed, which
-/// Reset then goes back to.
 fn undo(w: &mut World, plot: &Rc<Plot>) {
     if plot.inert || plot.busy.get() {
         return;
@@ -810,7 +731,6 @@ fn undo(w: &mut World, plot: &Rc<Plot>) {
     }
 }
 
-/// A new seed from `pattern`: Undo starts again.
 fn reseed(w: &mut World, plot: &Rc<Plot>, pattern: Pattern) {
     if plot.inert || plot.busy.get() {
         return;
@@ -819,13 +739,11 @@ fn reseed(w: &mut World, plot: &Rc<Plot>, pattern: Pattern) {
     build(w, plot, pattern, None);
 }
 
-/// The cells now, or an empty region of the side chosen.
 fn cells_now(w: &mut World, plot: &Plot) -> Pattern {
     let side = REGIONS[w.peek(plot.region).unwrap_or(REGION).min(REGIONS.len() - 1)];
     state_now(plot).map_or_else(|| Pattern::new(side, side), |s| s.pattern)
 }
 
-/// The picture and the status line from the state now (after a paint).
 fn show_now(w: &mut World, plot: &Plot) {
     let (state, states, at_rest) = {
         let sim = plot.sim.borrow();
@@ -846,14 +764,12 @@ fn show_now(w: &mut World, plot: &Plot) {
     w.set(plot.status, Arc::from(said(&state, running, at_rest)));
 }
 
-/// The cell under fraction `f` of the painting area (x right, y down).
 fn cell_of(f: [f32; 2], side: u32) -> [i64; 2] {
     let n = side as f32;
     let at = |v: f32| ((v.clamp(0.0, 1.0) * n) as i64).min(i64::from(side) - 1);
     [at(f[0]), at(f[1])]
 }
 
-/// The cells of a line from `a` to `b`, both ends included.
 fn line(a: [i64; 2], b: [i64; 2]) -> Vec<[i64; 2]> {
     let (dx, dy) = ((b[0] - a[0]).abs(), -(b[1] - a[1]).abs());
     let (sx, sy) = (
@@ -879,7 +795,6 @@ fn line(a: [i64; 2], b: [i64; 2]) -> Vec<[i64; 2]> {
     }
 }
 
-/// A press or a drag through the painting area: the cells along it painted with the brush.
 fn paint(w: &mut World, plot: &Rc<Plot>, f: [f32; 2], phase: ValuePhase) {
     if plot.inert {
         return;
@@ -938,7 +853,6 @@ fn paint(w: &mut World, plot: &Rc<Plot>, f: [f32; 2], phase: ValuePhase) {
     }
 }
 
-/// The builder of a Cell garden.
 fn builder(plot: Rc<Plot>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(

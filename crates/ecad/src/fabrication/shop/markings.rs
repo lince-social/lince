@@ -1,5 +1,3 @@
-//! Single-stroke workshop lettering. A polyline uses a 5 × 7 grid,
-//! each pair of digits is x,y and a space lifts the pen.
 use super::*;
 use crate::kicad::board::Placement;
 

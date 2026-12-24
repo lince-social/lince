@@ -1,25 +1,3 @@
-//! The IDE (`lince-ide`) in the program, on the component seam (P-69, `store::COMPONENTS`): added
-//! from the store, and saved with its project folders, its tabs and which one shows, autosave,
-//! whether ignored files are listed, and each language's commands.
-//!
-//! **A folder and a tab are saved as their grant's source and their name** (`file:<token>`, or a
-//! place inside a granted folder, which says nothing of the path), as the code editor saves a
-//! picked file and the file explorer its roots. The grant itself lives in the backend: after a
-//! restart it is there again only where the Program keeps grants (`grants`, P-39); any other tab
-//! says its grant is gone, and the user closes it and opens the file again.
-//!
-//! **A tab may instead be a member of an open Ailuros project** (`ailuros:<project>/<path>`, "Edit
-//! in IDE"): it has no grant, is read from and saved to the project's session, and after a restart
-//! shows its text again once that project is open ([`open_tab`], [`follow`]).
-//!
-//! **The component is installed at its first item** (it needs the code editor's documents, which the
-//! Program's components hold): a tab and an editor of its own on one file are one text.
-//!
-//! **A moved file keeps its tab**: the Program's "source-moved" (the file explorer moved or
-//! renamed something) re-points the tabs at or under the old place.
-//!
-//! The IDE has no default elements.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -34,29 +12,19 @@ use lince_scene::{Pid, SceneOp, Text, Value};
 
 use crate::saving::Settings;
 
-/// The saved scene's kind of an IDE (`Content::Native`).
 pub const KIND: &str = "ide.castle";
-/// The workspace setting that says the IDE has seen it (it has no default elements).
 pub const SEEDED: &str = "ide.seeded";
 
-/// The settings of an IDE.
 pub mod key {
-    /// The project folders and the tabs, as JSON (`[{"source","name"}]`, at most 16 each).
     pub const ROOTS: &str = "ide.roots";
     pub const TABS: &str = "ide.tabs";
-    /// The source of the tab that shows.
     pub const ACTIVE: &str = "ide.active";
     pub const IGNORED: &str = "ide.ignored";
-    /// Autosave's seconds: 0, 2 or 5.
     pub const AUTOSAVE: &str = "ide.autosave";
-    /// Each language's commands, as JSON (`{"rust":{"server":[..],"formatter":[..],"linter":[..]}}`).
-    /// A saved key, kept as written ("tools" here are the language tools): saved workspaces hold it.
     pub const TOOLS: &str = "ide.tools";
-    /// The embedded Explorer's width in px (its divider dragged; 180 to 600).
     pub const SIDEBAR: &str = "ide.sidebar";
 }
 
-/// The longest name kept.
 const MAX_NAME_BYTES: usize = 255;
 
 pub fn is_kind(kind: &str) -> bool {
@@ -71,16 +39,12 @@ pub fn seed_ops(_workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     Vec::new()
 }
 
-/// A new IDE starts with no folders and no tabs.
 pub fn starting_settings(_kind: &str) -> Settings {
     Vec::new()
 }
 
-/// What the program keeps of the IDE in Content (`World::ext`).
 pub struct Installed {
     pub ide: Ide,
-    /// What each IDE last saved, with the revision of its state it was read at: the reader runs
-    /// at every turn's end, and builds its settings again only when the state moved.
     read: RefCell<HashMap<ItemId, (u64, Settings)>>,
 }
 
@@ -90,8 +54,6 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Opens `source` (a project member's key, or a granted file) as a tab of the first IDE, or of a
-/// new IDE Castle placed for it when there is none: the "Edit in IDE" route.
 pub(crate) fn open_tab(w: &mut World, source: &str, name: &str) {
     let Some(i) = installed(w) else {
         return w
@@ -130,15 +92,12 @@ pub(crate) fn open_tab(w: &mut World, source: &str, name: &str) {
     );
 }
 
-/// Every IDE showing a tab of `source` shows it: a selection made in another view is followed.
 pub(crate) fn follow(w: &mut World, source: &str) {
     if let Some(i) = w.ext::<Installed>() {
         i.ide.follow(w, source);
     }
 }
 
-/// The installed component, installed now if this is its first item; `None` before the Program's
-/// components are (their documents are the IDE's).
 fn installed(w: &mut World) -> Option<Rc<Installed>> {
     if let Some(i) = w.ext::<Installed>() {
         return Some(i);
@@ -180,9 +139,6 @@ fn text<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
         })
 }
 
-/// The `{"source","name"}` pairs of JSON `text`: one that does not read as a place with a name is
-/// left out. A tab may also be a member of an Ailuros project (`ailuros:<project>/<path>`), read
-/// from its session again when the project opens.
 fn pairs(text: Option<&str>, folder: bool) -> Vec<(Arc<str>, Arc<str>)> {
     text.and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
         .and_then(|v| v.as_array().cloned())
@@ -214,8 +170,6 @@ fn command(v: Option<&serde_json::Value>) -> Vec<Arc<str>> {
         .unwrap_or_default()
 }
 
-/// An IDE from its saved settings, its text in monospace face `face`: what does not read is left
-/// out, and the limits hold.
 pub fn ide_def(settings: &[(Text, Value)], face: u16) -> IdeDef {
     let roots: Vec<Root> = pairs(text(settings, key::ROOTS), true)
         .into_iter()
@@ -290,7 +244,6 @@ fn json_text(v: &serde_json::Value) -> Value {
     Value::Text(Text::from(v.to_string().as_str()))
 }
 
-/// The settings that save an IDE.
 pub fn ide_settings(d: &IdeDef) -> Settings {
     let pair = |source: &str, name: &str| serde_json::json!({ "source": source, "name": name });
     let roots: Vec<serde_json::Value> = d.roots.iter().map(|r| pair(&r.source, &r.name)).collect();
@@ -328,9 +281,6 @@ pub fn ide_settings(d: &IdeDef) -> Settings {
     s
 }
 
-/// Declares item `item` of the IDE's kind, the placement `pid` with `settings`: its builder from
-/// its settings, its state watched for saving; false for another kind (or before the Program's
-/// components are installed).
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -375,7 +325,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: what the IDE kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(i) = w.ext::<Installed>() else {
         return;

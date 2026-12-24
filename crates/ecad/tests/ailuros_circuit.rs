@@ -1,9 +1,3 @@
-//! Ailuros 10: the project's sheet read as the intended graph, a bench's conductive groups read
-//! as the actual one, and the two compared by persistent pin identity.
-//!
-//! The sheet is the reference package's `electronics/divider.kicad_sch` (10-schematics: J1, R1
-//! and R2 on the nets VIN, SENSE and RET). The actual groups are written here by hand, as the
-//! bench states them, so nothing below is derived from the sheet it is compared with.
 use lince_ecad::kicad::circuit::{ProjectSheet, Projection, compare};
 use lince_ecad::kicad::edit;
 use lince_ecad::kicad::sexpr::Source;
@@ -11,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::PathBuf;
 
-/// Every `electronics/` member of the reference package, by its name inside the KiCad project.
 fn electronics() -> BTreeMap<String, Vec<u8>> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");
@@ -117,8 +110,6 @@ fn a_project_with_no_sheet_or_two_roots_is_refused_by_name() {
     );
 }
 
-/// The projection's nets as `REF.PIN` sets by net name, read back through its own instances and
-/// parts: what a board, prototype or wiring reader of the [`lince_ecad::Document`] sees.
 fn projected_nets(p: &Projection) -> BTreeMap<String, BTreeSet<String>> {
     let design = p.document.design();
     design
@@ -139,7 +130,6 @@ fn projected_nets(p: &Projection) -> BTreeMap<String, BTreeSet<String>> {
         .collect()
 }
 
-/// The sheet's own groups as `REF.PIN` sets by net name.
 fn sheet_nets(sheet: &ProjectSheet) -> BTreeMap<String, BTreeSet<String>> {
     let graph = sheet.graph();
     graph
@@ -157,11 +147,6 @@ fn sheet_nets(sheet: &ProjectSheet) -> BTreeMap<String, BTreeSet<String>> {
         .collect()
 }
 
-/// The Divider's sheet, projected as a `Document`, has exactly the sheet's nets and terminals:
-/// J1, R1 and R2 imported from the project's own `Ailuros.kicad_sym` and `Ailuros.pretty`, every
-/// terminal mapped to the pad of its number, and each projected pin naming the sheet pin it came
-/// from. Detaching the SENSE wire at J1.2 through the KiCad writer changes the projection the
-/// same way it changes the sheet: J1.2 leaves SENSE and belongs to no net.
 #[test]
 fn the_sheet_projects_as_a_document_and_follows_a_kicad_edit() {
     let mut files = electronics();
@@ -256,8 +241,6 @@ fn the_sheet_projects_as_a_document_and_follows_a_kicad_edit() {
     );
 }
 
-/// A symbol whose footprint the project's tables cannot name is refused by reference, and the
-/// projection is never made partly.
 #[test]
 fn a_symbol_with_no_reachable_footprint_is_refused_by_name() {
     let mut files = electronics();
@@ -267,9 +250,6 @@ fn a_symbol_with_no_reachable_footprint_is_refused_by_name() {
     assert_eq!(err, "J1: the project has no fp-lib-table");
 }
 
-/// Board use, 09 `local_part`: a contact added to the project's J1 footprint with no pin keeps
-/// the whole circuit from projecting onto a board, and the refusal names the occurrence, the pad
-/// and its line. Removing the contact again projects as before.
 #[test]
 fn an_unmapped_contact_keeps_the_part_off_the_board() {
     let mut files = electronics();

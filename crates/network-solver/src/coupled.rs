@@ -1,11 +1,7 @@
-//! Algebraic source stamps for two named across variables within one small M6 group.
-//! The ordinary group initializer, SDIRK controller, LU and checkpoint handle both domains.
 use crate::{Error, Group, Node, State, linear::System, step};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Law {
-    /// Current from the electrical node to ground; the thermal node receives V*I.
     Joule { ohms: f64, alpha: f64 },
-    /// Inject gain times the first node's across variable into the second node.
     Transfer { gain: f64 },
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,7 +80,6 @@ impl Coupling {
     }
 }
 impl Group {
-    /// Install a bounded set in one revision. A failed projection leaves the old state live.
     pub fn set_couplings(&mut self, revision: u64, links: &[Coupling]) -> Result<(), Error> {
         if revision != self.revision() {
             return Err(Error::Stale);
@@ -105,9 +100,6 @@ impl Group {
     }
 }
 
-/// Construct a single group with its laws already in the initial solve.
-/// A current-driven Joule element can be the only return path. Projecting
-/// that network without the law first would leave its driver floating.
 pub fn group(
     authority: u64,
     revision: u64,

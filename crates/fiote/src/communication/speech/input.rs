@@ -1,8 +1,5 @@
-//! Microphone quality checks and startup buffering before transcription.
-
 use std::{fmt, mem::take};
 
-/// Detects sustained clipping and bias over half-second windows.
 #[derive(Default)]
 pub struct Quality {
     samples: usize,
@@ -20,10 +17,6 @@ impl fmt::Debug for Quality {
 }
 
 impl Quality {
-    /// Checks another block at the capture's sample rate.
-    ///
-    /// # Errors
-    /// Returns a diagnostic when a complete window is both biased and clipped.
     pub fn push(&mut self, rate: u32, samples: &[f32]) -> Result<(), String> {
         if self.distorted(rate, samples) {
             return Err("Microphone input is badly distorted. Choose another microphone or check its input level and routing. This capture was refused before transcription; your draft is unchanged.".into());
@@ -51,7 +44,6 @@ impl Quality {
     }
 }
 
-/// Buffers microphone samples until a clean startup interval is available.
 #[derive(Default)]
 pub struct Startup {
     rate: Option<u32>,
@@ -70,10 +62,6 @@ impl fmt::Debug for Startup {
 }
 
 impl Startup {
-    /// Returns the retained clean samples and the rest of this block once ready.
-    ///
-    /// # Errors
-    /// Rejects unsupported or changing sample rates, oversized blocks, and invalid samples.
     pub fn push(&mut self, rate: u32, samples: &[f32]) -> Result<Option<Vec<f32>>, String> {
         const INVALID_AUDIO: &str = "Microphone startup received invalid audio.";
         let sample_rate = usize::try_from(rate).map_err(|_| INVALID_AUDIO)?;

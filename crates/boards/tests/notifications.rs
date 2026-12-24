@@ -1,6 +1,3 @@
-//! Notifications through the stage double and the test protocol (parity N1–N65). The backend's
-//! notice log is fed as the rows of its live query, as the Program's adapter will send them.
-
 mod common;
 
 use common::{ops, patch, row, snapshot};
@@ -35,8 +32,6 @@ fn notice(key: u64, source: &str, message: &str, occurrences: i64) -> Row {
     )
 }
 
-/// The bell in the corner toolbar, the panel at the top right, the toasts at the bottom left
-/// (N1, N7, N23), on a 1920 × 1080 output.
 fn place_all(d: &mut StageDouble, b: &Boards) {
     let def = NoticesDef { sub: SUB };
     d.w().add_item(
@@ -67,7 +62,6 @@ fn count(d: &StageDouble, role: Role, name: &str) -> usize {
         .map_or(0, |a| a.find_all(role, name).len())
 }
 
-/// The visible control of that role and name nearest the top (several cards share names).
 fn topmost(d: &StageDouble, role: Role, name: &str) -> NodeIdx {
     let all =
         d.c.access
@@ -80,7 +74,6 @@ fn topmost(d: &StageDouble, role: Role, name: &str) -> NodeIdx {
         .unwrap_or_else(|| panic!("no visible {role:?} {name:?}"))
 }
 
-/// A click at the centre of a node, through the hit test.
 fn click_node(d: &mut StageDouble, n: NodeIdx) {
     let r = d.node_rect(n).expect("a box");
     assert!(
@@ -96,8 +89,6 @@ fn top(d: &StageDouble, role: Role, name: &str) -> f32 {
     d.node_rect(n).expect("a box")[1]
 }
 
-/// A repeat of the notice at `from` as the backend sends it: moved to the newest end, its count
-/// patched (N36).
 fn repeat(d: &mut StageDouble, base: u64, total: u32, from: u32, key: u64, occurrences: i64) {
     let p = Patch {
         record: key,

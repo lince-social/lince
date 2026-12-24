@@ -1,16 +1,10 @@
-//! Stage 028's walls: a measured opening seen from both sides, a length change that keeps the
-//! untouched faces and re-triangulates inside the frame, exact typed lengths, the solid blocks
-//! and appearance.
-
 use super::*;
 use crate::doc::surface::{Chart, Fate, same_faces};
 
-/// The east part of stage 023's dividing wall: 3.4 m long, 2.6 m high, 0.3 m thick.
 fn dividing() -> Wall {
     Wall::new(Length::mm(3_400), Length::mm(2_600), Length::mm(300)).expect("wall")
 }
 
-/// The dividing wall with a 1.2 × 1.2 m opening 1 m from its start, its sill 0.9 m up.
 fn with_window() -> (Wall, FeatureId) {
     dividing()
         .with_opening(
@@ -26,7 +20,6 @@ fn corners(s: &Surface, t: &Triangle) -> [[f64; 3]; 3] {
     t.corners.map(|i| s.vertices[i as usize])
 }
 
-/// The area of face `face`'s triangles and their summed normal (area-weighted).
 fn area(s: &Surface, face: FaceId) -> (f64, [f64; 3]) {
     let mut sum = [0.0; 3];
     let mut total = 0.0;
@@ -41,7 +34,6 @@ fn area(s: &Surface, face: FaceId) -> (f64, [f64; 3]) {
     (total, sum)
 }
 
-/// The corners of face `face`'s triangles, in order.
 fn face_triangles(s: &Surface, face: FaceId) -> Vec<[[f64; 3]; 3]> {
     s.triangles
         .iter()
@@ -52,7 +44,6 @@ fn face_triangles(s: &Surface, face: FaceId) -> Vec<[[f64; 3]; 3]> {
 
 const FRONT: Role = Role::Front;
 
-/// Two charts within a picometre: a chart does not depend on the triangulation.
 fn same_chart(a: Chart, b: Chart) -> bool {
     let a = a.origin.into_iter().chain(a.u).chain(a.v);
     let b = b.origin.into_iter().chain(b.u).chain(b.v);

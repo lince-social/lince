@@ -1,21 +1,3 @@
-//! The Laboratory's camera feeds (Workspace stage 094: Camera feeds CFE.T01 to CFE.T04, CV.W01's
-//! part, DCV.1, DCV.4, DCV.5 and DCV.8), on `lince_av::feed` and the one store.
-//!
-//! A room is a placement of a model document on the one store, in a scratch directory; the doorway
-//! camera is a placement posed in the room's frame. Two providers are attached to the room through
-//! one descriptor and frame interface: the ESP camera's actual wire (fed by a synthetic device
-//! over an in-memory connection, so no network is opened) and an in-process plugin producer.
-//! Then: the 1080p doorway feed is decoded into one shared surface three viewers read in place;
-//! the room is moved by an accepted edit and the doorway camera's view volume follows it; the
-//! producer changes its format; the doorway stalls; the visitor and the owner are revoked; a
-//! restricted observer gets metadata alone; the place and the descriptors are saved, reopened and
-//! audited for any frame, endpoint or credential. Nothing is kept: the directory goes with the
-//! run.
-//!
-//! What is real and what is modelled: the wire, the descriptors, the leases, the pool and the
-//! store are real; the GPU's VA-API decode is modelled by `SurfaceDouble`, a CPU double that
-//! writes NV12 surfaces as a VA surface exported as a dmabuf is laid out.
-
 pub(crate) mod live;
 
 use std::path::Path;
@@ -34,7 +16,6 @@ use lince_scene::doc::{
 use lince_scene::ids::{ObjectId, RevisionId, SlotId};
 use lince_scene::model::Text;
 
-/// The panel's button.
 pub const TITLE: &str = "Camera feeds";
 pub const WORKING: &str = "Camera feeds: attaching two cameras to the room…";
 pub const NO_THREAD: &str = "Camera feeds: no thread could be started for the run";
@@ -78,7 +59,6 @@ fn part(name: &str) -> Definition {
     }
 }
 
-/// Every file under `dir`, with its bytes.
 fn files(dir: &Path, out: &mut Vec<Vec<u8>>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
@@ -110,7 +90,6 @@ fn described(d: &Descriptor) -> String {
     line
 }
 
-/// "Camera feeds": the status line and the lines under it.
 pub fn showcase() -> (String, Vec<String>) {
     match run() {
         Ok(out) => out,

@@ -1,5 +1,3 @@
-//! Work only with frozen data off the content thread. Keep admission bounded
-//! across views. The exact input hashes are checked again at publication.
 use super::super::{Castle, Shared, project, view_of};
 use super::Generated;
 use lince_content::{reactive::RtExt, world::World};
@@ -51,8 +49,6 @@ pub(crate) fn submit(
     submit_if(w,view,shared,title,max_wall_ms,job,||true)
 }
 
-/// The final admission check runs on the content thread, including when
-/// cancellation arrives between worker completion and delivery of the reply.
 pub(crate) fn submit_if(
     w: &mut World,
     view: &Rc<Castle>,

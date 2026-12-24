@@ -1,5 +1,3 @@
-//! Optional Open CASCADE reference. Only the confined method can create a
-//! modelling session. Shape ownership and exception handling stay in C++.
 use lince_laboratory::bracket::{
     history::History,
     kernels::{self, KernelAdapter, Operation, OperationResult, ResultKind, Trial},

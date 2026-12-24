@@ -1,5 +1,3 @@
-//! A sampled trail of supplied mesh instances. Lifetime and sampling use the
-//! caller's clock. Render rows retire through the World's normal frame fence.
 use crate::{
     math::DVec3,
     mesh::{MeshId, Meshes},
@@ -60,7 +58,6 @@ impl Trail {
             }
         }
     }
-    /// Applies a captured value to this occurrence only. Missing samples are never backfilled.
     pub fn sample(
         &mut self,
         now: u64,
@@ -108,7 +105,6 @@ impl Trail {
         *budget -= 1;
         Outcome::Emitted
     }
-    /// Call when detaching the occurrence or changing to an inactive representation.
     pub fn cancel(&mut self, world: &mut World, serial: u64) {
         for (_, id) in self.rows.drain(..) {
             world.remove(id, serial);

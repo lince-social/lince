@@ -1,5 +1,3 @@
-//! Scheduling is separate from dispatch and stock management. No live
-//! delegate exists on this path.
 use super::*;
 use crate::driver::ailuros_project::{project, shared_of};
 use lince_ailuros_project::ledger::{

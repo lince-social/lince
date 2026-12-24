@@ -1,6 +1,3 @@
-//! Prepare the files in the caller. Only the fresh child opens them through
-//! the real owner grant and accounts for decoder, pipeline and allocator RSS.
-//! The virtual sample clock exercises all windows without timing the CPU.
 use super::{Request, Source, Spec};
 use crate::geist::media::{AUDIO_RATE, Activation, WINDOW};
 use image::{Delay, Frame, Rgba, RgbaImage, codecs::gif::GifEncoder};

@@ -1,15 +1,3 @@
-//! Remote call guests' grants on a Stage with no GPU (stage 026; R0284, H9): media and input
-//! are granted per program window, separately, and never by sharing alone.
-//!
-//! - with no grant, nothing is published and a guest's events are refused and counted;
-//! - a media grant publishes that window's pictures only, from the Stage's own capture, and does
-//!   not make the window capturable by capture clients (the local grant stays apart);
-//! - an input grant applies one guest's events to that window only, while it holds the host's
-//!   focus and the host is not using its own input; they never move the focus;
-//! - revoking media stops the pictures at once, revoking input refuses later events, and the
-//!   host's own input keeps working;
-//! - the session lock withdraws both, and nothing is granted again by itself.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::guests::{
@@ -27,13 +15,9 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use xkbcommon::xkb;
 
-/// The ceiling of every wait on a condition; a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
-/// The root surfaces of the two windows.
 const ROOT_A: u64 = 4;
 const ROOT_B: u64 = 5;
-/// Window A: 100 × 100 centred at world (300, 0), device (650, 190)–(750, 290). Window B:
-/// 200 × 50 centred at world (-250, 0), device (50, 215)–(250, 265).
 const AT_A: [f64; 2] = [700.0, 240.0];
 const AT_B: [f64; 2] = [150.0, 240.0];
 const KEY_A: u32 = 30;
@@ -71,7 +55,6 @@ fn map(stage: &mut StageHandle, root: u64, x: f64, size: [f32; 2]) -> WindowId {
     rx.recv_timeout(PATIENCE).expect("reply").expect("window")
 }
 
-/// An item at the origin and the two windows, the US keymap.
 fn start() -> (StageHandle, WindowId, WindowId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
@@ -173,7 +156,6 @@ fn key(keysym: u32, mods: u32, pressed: bool) -> GuestEvent {
     }
 }
 
-/// The program input window `window` got, then forgotten.
 fn take_input(stage: &StageHandle, window: WindowId) -> Vec<ProgramEv> {
     let mut p = stage.status.program_input.lock().expect("input");
     let got = p
@@ -185,7 +167,6 @@ fn take_input(stage: &StageHandle, window: WindowId) -> Vec<ProgramEv> {
     got
 }
 
-/// The program input window `window` got, once `done` holds for it.
 fn input_when(
     stage: &StageHandle,
     window: WindowId,
@@ -227,8 +208,6 @@ fn click(stage: &mut StageHandle, pos: [f64; 2]) {
     }
 }
 
-/// The host clicks window `window` at `pos`, which takes the keyboard focus; then the host's
-/// own input is older than [`HOST_WINS`].
 fn focus(stage: &mut StageHandle, window: WindowId, pos: [f64; 2]) {
     take_input(stage, window);
     click(stage, pos);
@@ -240,7 +219,6 @@ fn focus(stage: &mut StageHandle, window: WindowId, pos: [f64; 2]) {
     take_input(stage, window);
 }
 
-/// Commits a fresh buffer to `root` (a change of its window), as large as window A.
 fn commit(stage: &mut StageHandle, root: u64, buffer: u64, serial: u64) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Surface(SurfaceCtl::ImportShm {

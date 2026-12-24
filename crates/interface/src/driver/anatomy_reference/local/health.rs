@@ -1,6 +1,3 @@
-//! An observation belongs to one local reference revision, just like a private
-//! annotation. Only the opaque revision hash is retained in the placement.
-//! Never send observation text to the lesson, the public source or the context.
 use super::*;
 use lince_content::reactive::Signal;
 use serde::{Deserialize, Serialize};
@@ -108,8 +105,6 @@ impl Observation {
         Ok(())
     }
 
-    /// Explicit R4 subset. The private note and unrelated observations never
-    /// accompany the one result the owner chooses to copy.
     fn fhir(&self, pack: &str) -> Result<Json, String> {
         self.validate()?;
         let mut value = json!({

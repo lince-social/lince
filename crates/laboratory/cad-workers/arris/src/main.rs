@@ -1,4 +1,3 @@
-//! Optional confined Arris comparison worker. All dimensions are millimetres.
 use arris::{
     Control,
     geom::{Profile, ProfileLoop, ProfileSegment, Surface},

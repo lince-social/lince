@@ -1,5 +1,3 @@
-//! Private Transfer policies, effective formulas, quantities, and corrections.
-
 use std::fmt::Display;
 
 use crate::StoreError;

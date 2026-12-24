@@ -1,5 +1,3 @@
-//! Two live service streams share a private document. Verify event delivery,
-//! journal admission and completion independently from the local command.
 use super::*;
 use base64::{Engine as _,engine::general_purpose::STANDARD};
 use engine::record_change::{Mutation,Request as Edit};

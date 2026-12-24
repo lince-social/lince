@@ -1,5 +1,3 @@
-//! Signed remote command identity, replay, and Fact linkage.
-
 use chrono::{DateTime, Utc};
 use nucleus::{Fact, transfer_delivery::TransferRemoteCommandV1};
 use serde_json::{from_str, to_string};
@@ -18,7 +16,6 @@ pub use queue::{
     remote_commands_due,
 };
 
-/// A remote command, its original signed payload, and current delivery state.
 #[derive(Debug, Clone)]
 pub struct RemoteCommandRow {
     pub command_uid: String,
@@ -40,7 +37,6 @@ pub struct RemoteCommandRow {
     pub authoritative_revision: Option<u64>,
 }
 
-/// A newly stored command or the current row after an exact replay.
 #[derive(Debug, Clone)]
 pub enum RemoteCommandCommit {
     Applied(RemoteCommandRow),
@@ -73,12 +69,6 @@ fn map_remote_command(row: SqliteRow) -> Result<RemoteCommandRow, StoreError> {
     })
 }
 
-/// Links a Fact to an incoming pending command with the same actor.
-///
-/// # Errors
-///
-/// Returns an error if the command is missing or ineligible, the actor differs,
-/// or the Fact link cannot be recorded.
 pub async fn link_pending_remote_command_fact(
     tx: &mut Transaction<'_, Sqlite>,
     command_uid: &str,
@@ -107,11 +97,6 @@ pub async fn link_pending_remote_command_fact(
     Ok(())
 }
 
-/// Reads a stored command linked to the given Fact.
-///
-/// # Errors
-///
-/// Returns an error if the query or row decoding fails.
 pub async fn remote_command_for_fact(
     pool: &SqlitePool,
     fact_uid: &str,
@@ -126,12 +111,6 @@ pub async fn remote_command_for_fact(
     .await
 }
 
-/// Stores a signed command or returns its exact replay.
-///
-/// # Errors
-///
-/// Returns an error for an invalid direction or command shape, conflicting
-/// replay, or a failed write.
 pub async fn persist_remote_command(
     pool: &SqlitePool,
     direction: &str,
@@ -141,12 +120,6 @@ pub async fn persist_remote_command(
     persist_remote_command_with_karma(pool, direction, command, now, None).await
 }
 
-/// Stores a signed command with its optional local Rule origin.
-///
-/// # Errors
-///
-/// Returns an error for invalid inputs, an ineligible Rule, a conflicting
-/// command or origin on replay, or a failed write.
 pub async fn persist_remote_command_with_karma(
     pool: &SqlitePool,
     direction: &str,
@@ -231,11 +204,6 @@ pub async fn persist_remote_command_with_karma(
     Ok(RemoteCommandCommit::Applied(row))
 }
 
-/// Looks up a stored remote command by UID.
-///
-/// # Errors
-///
-/// Returns an error if the query or row decoding fails.
 pub async fn remote_command(
     pool: &SqlitePool,
     command_uid: &str,

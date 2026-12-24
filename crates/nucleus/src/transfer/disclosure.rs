@@ -1,5 +1,3 @@
-//! Audience rules and the public projection of a Transfer.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
@@ -61,9 +59,6 @@ fn decode_items(row: &Value) -> Option<Vec<(usize, TransferItem)>> {
     Some(items)
 }
 
-/// Apply the viewer's disclosure permissions to a Transfer projection in place.
-///
-/// A malformed Promise or item yields only the Transfer identifier and disclosure error.
 pub fn project_transfer(row: &mut Value, viewer: Option<&str>, privileged: bool) {
     let Some(items) = decode_items(row) else {
         *row = json!({"kind":"transfer","uid":row["uid"],"disclosure_error":"invalid_item"});

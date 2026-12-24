@@ -1,14 +1,7 @@
-//! Effect diagnostics for the editor (F5, `04c` C8 "check (Prep)"; the 3D workstream's W-76;
-//! DECISIONS.md DS-83): the findings of the check a user's effect program passed or failed reach
-//! Content as `UiEvent::EffectChecked`, keyed by the effect as the Program names it (its record) and
-//! the source revision checked, so the code editor marks the lines of the text it shows and drops a
-//! report for an older revision. Nothing runs while no check finishes.
-
 use crate::host::Host;
 use crate::stage::Stage;
 use lince_wire::{EffectDiagnostic, UiEvent};
 
-/// The check's findings as the wire carries them.
 pub fn effect_diagnostics(found: &[lince_world::effect::Diagnostic]) -> Vec<EffectDiagnostic> {
     found
         .iter()
@@ -21,9 +14,6 @@ pub fn effect_diagnostics(found: &[lince_world::effect::Diagnostic]) -> Vec<Effe
 }
 
 impl<H: Host> Stage<H> {
-    /// The check of effect `effect`'s program at source revision `revision` finished with `found`
-    /// (empty: it passed): Content hears `UiEvent::EffectChecked` and hands it to the components (DS-83).
-    /// For whoever learns the result: the Program, which names the effect and its revision.
     pub fn effect_checked(
         &mut self,
         effect: u64,

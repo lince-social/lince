@@ -1,5 +1,3 @@
-//! Recurrence rules and their occurrences within a query window.
-
 use std::collections::HashSet;
 
 use chrono::{DateTime, Duration, Utc};

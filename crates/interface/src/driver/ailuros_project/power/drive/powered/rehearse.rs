@@ -1,6 +1,3 @@
-//! Checkpoint and compare a fully simulated powered start. Virtual event
-//! order, wall costs and experimental errors are three different records.
-//! Reopening a variant checks all source hashes before a checkpoint is used.
 use super::refine::{self, Body};
 use super::*;
 use lince_ailuros_project::session::sha256_hex;

@@ -97,5 +97,4 @@ pub enum Request {
 }
 
 pub const PREFIX: &str = "spaces.visibility ";
-/// Evaluate a draft with the same visibility rules the Cell uses for saving.
 pub type Preview = fn(&Context, &Policy) -> Result<Vec<String>, String>;

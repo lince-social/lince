@@ -1,6 +1,3 @@
-//! Both editors project a Describe or Discover reply into editable calls. This
-//! is not a grant. A chosen template still has to pass the owner's offer.
-//! Never derive commands from arbitrary model output or a receipt.
 use super::{Call, Request};
 use serde_json::{Value, json};
 
@@ -171,7 +168,6 @@ impl Catalogue {
         }
     }
 
-    /// Validate a member of a native or extension catalogue without granting access.
     pub fn address(owner: &str, version: u64, entry: &Value) -> Option<Call> {
         let v = entry.get("call").unwrap_or(entry);
         if v.get("owner").is_some_and(|name| name != owner) {
@@ -200,8 +196,6 @@ impl Catalogue {
         Some(call)
     }
 
-    /// Some extensions enumerate native IDs independently of operation
-    /// templates. A new subject cannot inherit another owner's arguments.
     pub fn select_subject(previous: &str, choice: &Value) -> Value {
         if choice.get("member").is_none()
             && choice["subject"].is_string()

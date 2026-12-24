@@ -14,8 +14,6 @@ impl Host {
             .map_err(words)
     }
 
-    /// Settles finished activations and starts queued ones; whether any is running or was started
-    /// (activations only waiting for a connection are not work: configuring one wakes the worker).
     async fn activation_tick_inner(&self) -> Result<bool, String> {
         let _dispatch = self.activation_dispatch.lock().await;
         let completed: Vec<(String, String)> = store::sqlx::query_as("SELECT DISTINCT fiote_uid, thread_uid FROM fiote_activation WHERE state = 'running' AND thread_uid IS NOT NULL").fetch_all(&self.engine.store.pool).await.map_err(|e| e.to_string())?;

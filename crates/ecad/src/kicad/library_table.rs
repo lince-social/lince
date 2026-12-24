@@ -1,40 +1,28 @@
-//! `sym-lib-table` and `fp-lib-table`: the project's library nicknames.
-//!
-//! Entries are typed; the URI is resolved against the project directory and a URI
-//! that is absolute, uses a drive prefix, or escapes the project is refused rather
-//! than followed. A project library therefore cannot reach outside the package.
 use crate::Result;
 use crate::kicad::LIB_TABLE_VERSION;
 use crate::kicad::sexpr::{Atom, Node, Rewrite, Source};
 use std::path::{Component, Path, PathBuf};
 
-/// Maximum number of nicknames in one table.
 pub const MAX_ENTRIES: usize = 1024;
 
-/// Which of the two tables this is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TableKind {
-    /// `sym-lib-table`, symbols for the schematic editor.
     Symbol,
-    /// `fp-lib-table`, footprints for the board editor.
     Footprint,
 }
 impl TableKind {
-    /// The root head symbol of this table.
     pub fn head(self) -> &'static str {
         match self {
             Self::Symbol => "sym_lib_table",
             Self::Footprint => "fp_lib_table",
         }
     }
-    /// The conventional file name of this table.
     pub fn file(self) -> &'static str {
         match self {
             Self::Symbol => "sym-lib-table",
             Self::Footprint => "fp-lib-table",
         }
     }
-    /// The project-relative library a `lince`-authored project registers.
     pub fn ailuros_uri(self) -> &'static str {
         match self {
             Self::Symbol => "${KIPRJMOD}/Ailuros.kicad_sym",
@@ -50,25 +38,16 @@ impl TableKind {
     }
 }
 
-/// One nickname.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryEntry {
-    /// Nickname used by `lib_id` references, for example `Ailuros`.
     pub name: String,
-    /// Plugin type, for example `KiCad`.
     pub kind: String,
-    /// Library URI, usually `${KIPRJMOD}`-relative.
     pub uri: String,
-    /// Plugin options, often empty.
     pub options: String,
-    /// Free description, often empty.
     pub descr: String,
-    /// Pre-order index of the `(lib ...)` node this came from, or `None` when the
-    /// entry was built in memory.
     pub node: Option<usize>,
 }
 impl LibraryEntry {
-    /// A project-local entry for the `Ailuros` nickname.
     pub fn ailuros(kind: TableKind) -> Self {
         Self {
             name: "Ailuros".into(),
@@ -79,7 +58,6 @@ impl LibraryEntry {
             node: None,
         }
     }
-    /// The `(lib ...)` node for this entry.
     pub fn node(&self) -> Node {
         let field =
             |head: &str, value: &str| Node::list(head, vec![Node::Atom(Atom::string(value))]);
@@ -96,7 +74,6 @@ impl LibraryEntry {
     }
 }
 
-/// A parsed library table.
 #[derive(Clone, Debug)]
 pub struct LibraryTable {
     source: Source,
@@ -107,7 +84,6 @@ pub struct LibraryTable {
 }
 
 impl LibraryTable {
-    /// Parse a library table.
     pub fn parse(file: &str, bytes: &[u8]) -> Result<Self> {
         let source = Source::parse(file, bytes)?;
         let kind = TableKind::of(source.kind()).ok_or_else(|| {
@@ -201,8 +177,6 @@ impl LibraryTable {
         })
     }
 
-    /// A project-local table registering only the `Ailuros` nickname, written in
-    /// the formatting the reference project uses.
     pub fn blank(kind: TableKind) -> Self {
         let entry = LibraryEntry::ailuros(kind);
         let text = format!(
@@ -224,38 +198,28 @@ impl LibraryTable {
         }
     }
 
-    /// Which table this is.
     pub fn kind(&self) -> TableKind {
         self.kind
     }
-    /// Table format version.
     pub fn version(&self) -> u32 {
         self.version
     }
-    /// False when the table is newer than this codec and must stay read-only.
     pub fn writable(&self) -> bool {
         self.writable
     }
-    /// The parsed source, for span-level questions.
     pub fn source(&self) -> &Source {
         &self.source
     }
-    /// The bytes to save. Unchanged after parsing.
     pub fn bytes(&self) -> &[u8] {
         self.source.bytes()
     }
-    /// Every nickname.
     pub fn entries(&self) -> &[LibraryEntry] {
         &self.entries
     }
-    /// One nickname.
     pub fn entry(&self, nickname: &str) -> Option<&LibraryEntry> {
         self.entries.iter().find(|e| e.name == nickname)
     }
 
-    /// Resolve an entry's URI to a path inside `project_dir`. Refuses an absolute
-    /// URI, a remote scheme, a drive prefix, a backslash, and any path that leaves
-    /// the project directory.
     pub fn resolve(&self, entry: &LibraryEntry, project_dir: &Path) -> Result<PathBuf> {
         let at = entry
             .node
@@ -314,8 +278,6 @@ impl LibraryTable {
         Ok(out)
     }
 
-    /// Register a nickname, appending it when it is absent and refusing a second,
-    /// different definition of the same nickname.
     pub fn register(&mut self, entry: &LibraryEntry) -> Result<()> {
         if !self.writable {
             return Err(format!(
@@ -352,14 +314,11 @@ impl LibraryTable {
         Ok(())
     }
 
-    /// Register the `Ailuros` project library in this table.
     pub fn register_ailuros(&mut self) -> Result<()> {
         let entry = LibraryEntry::ailuros(self.kind);
         self.register(&entry)
     }
 
-    /// Whether this codec can write the table, which it cannot once the file
-    /// declares a version it does not know.
     pub fn supported(&self) -> bool {
         self.version <= LIB_TABLE_VERSION
     }

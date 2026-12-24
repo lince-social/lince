@@ -1,5 +1,3 @@
-//! Keep large packages, request traces and optimizer moments out of the
-//! display tree. The original result remains available for later actions.
 use super::*;
 
 fn number(v:&Value)->String {

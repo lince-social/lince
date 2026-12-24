@@ -1,11 +1,3 @@
-//! The old Organ Castle's social answers, each as its own view (`organ_castle/social.rs::result`
-//! and `organ_castle/social/*` at `51684cbe`): a retained Message's delivery, saved searches,
-//! reports, hidden targets and removed listings, the service's health, contact search, gossip,
-//! remembered servers, an inspected server, private requests, a source's draft, My posts with the
-//! service's roles, a publication preview, a saved announcement, search results, a prepared image,
-//! a public image and a fetched public profile. Each shows the old lines and the old forms with
-//! their answers under them; a form the old greyed out where the answer said this device cannot
-//! act (`can_edit`, `can_manage_services`) does nothing.
 use super::discovery::{compose, profile};
 use super::forms::{F, Kind, Then, boolean, form_then, line};
 use super::*;
@@ -22,7 +14,6 @@ pub(super) fn field(path: &'static str, caption: &str, kind: Kind, value: Value)
     F(path, caption.into(), kind, value)
 }
 
-/// A social form (the old `form`): its answer shows as its own view.
 pub(super) fn form(
     p: &Rc<Panel>,
     w: &mut W,
@@ -35,7 +26,6 @@ pub(super) fn form(
     gated(p, w, parent, caption, payload, fields, confirm, true);
 }
 
-/// [`form`], doing nothing unless `enabled` (the old `disable_edit_form`).
 #[expect(
     clippy::too_many_arguments,
     reason = "the old form's arguments and whether it can act"
@@ -63,21 +53,17 @@ pub(super) fn gated(
     );
 }
 
-/// What a social answer shows under its form.
 fn then(p: &Rc<Panel>) -> Then {
     let p = p.clone();
     Rc::new(move |w, out, v| view(&p, w, out, v))
 }
 
-/// A time in seconds as the old answers showed it, `unknown` without one.
 fn at(v: &Value, unknown: &str) -> String {
     v.as_i64()
         .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
         .map_or_else(|| unknown.to_owned(), |t| t.to_rfc3339())
 }
 
-/// The endpoints of the remembered servers offered for `role` (the old `chosen_servers`): those of
-/// the newest "servers" answer.
 fn chosen(p: &Panel, role: &str) -> Value {
     let key = match role {
         "query" => "query",
@@ -94,7 +80,6 @@ fn chosen(p: &Panel, role: &str) -> Value {
     )
 }
 
-/// The old `delivery_label`: a Message's delivery stage in words.
 fn delivery(stage: &str, destinations: &Value) -> String {
     match stage {
         "recipient-durable" => "The recipient saved this Message".into(),
@@ -118,7 +103,6 @@ fn delivery(stage: &str, destinations: &Value) -> String {
     }
 }
 
-/// A Rust-style name of a snake_case value (the old captions printed the enums with `{:?}`).
 fn debug(v: &Value) -> String {
     v.as_str()
         .unwrap_or_default()
@@ -132,7 +116,6 @@ fn debug(v: &Value) -> String {
         .collect()
 }
 
-/// The old `profile_claims::caption` of a signed claim snapshot.
 pub(super) fn claim_caption(doc: &Value) -> String {
     let s = &doc["statement"];
     let category = match s["category"].as_str() {
@@ -159,7 +142,6 @@ pub(super) fn claim_caption(doc: &Value) -> String {
     )
 }
 
-/// The old `profile_claims::confirmation` line of a claim snapshot about to be signed.
 pub(super) fn claim_confirmation(doc: &Value) -> String {
     let s = &doc["statement"];
     let d = &s["descriptor"];
@@ -176,14 +158,12 @@ pub(super) fn claim_confirmation(doc: &Value) -> String {
     )
 }
 
-/// Opens the Trust Castle focused on `opening` (the old Trust controls on a claim or an Organ).
 fn trust(w: &mut W, parent: Node, caption: &str, opening: lince_trust::Opening) {
     button(w, parent, caption, move |w| {
         crate::transfer::open_trust_for(w, &opening)
     });
 }
 
-/// The old `social::result`: the answer's own view.
 pub(super) fn view(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) {
     let manage = v["can_manage_services"] == true;
     if let Some(d) = v.get("private_delivery") {
@@ -325,7 +305,6 @@ pub(super) fn view(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) {
     }
 }
 
-/// The old `resend::view`: a retained private Message's delivery, resend or resume.
 fn resend(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, can_edit: bool) {
     line(w, out, "Retained private Message delivery");
     line(
@@ -413,7 +392,6 @@ fn resend(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, can_edit: bool) {
     }
 }
 
-/// The old `subscriptions::editor`: a saved search's settings.
 fn subscription_editor(p: &Rc<Panel>, w: &mut W, out: Node, f: &Value, can_edit: bool) {
     let q = &f["query"];
     gated(
@@ -513,7 +491,6 @@ fn subscription_editor(p: &Rc<Panel>, w: &mut W, out: Node, f: &Value, can_edit:
     );
 }
 
-/// The old `subscriptions::view`: the private saved searches.
 fn subscriptions(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) -> bool {
     let Some(filters) = v["saved_searches"].as_array() else {
         return false;
@@ -612,8 +589,6 @@ fn subscriptions(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) -> bool {
     true
 }
 
-/// The old `reports::view`: a report to review before sending, my report work, or this operator's
-/// report inbox.
 fn reports(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) -> bool {
     let manage = v["can_manage_services"] == true;
     let status = v["status"].as_str().unwrap_or_default();
@@ -756,7 +731,6 @@ fn reports(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) -> bool {
     false
 }
 
-/// The old `moderation::view`: hidden announcements and authors, or this host's removed listings.
 fn moderation(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) -> bool {
     let manage = v["can_manage_services"] == true;
     let status = v["status"].as_str().unwrap_or_default();
@@ -845,7 +819,6 @@ fn moderation(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) -> bool {
     false
 }
 
-/// The old `operator::view`: the social service's health, as text only.
 fn operator(w: &mut W, out: Node, h: &Value) {
     let number = |v: &Value| {
         v.as_i64()
@@ -1064,7 +1037,6 @@ fn operator(w: &mut W, out: Node, h: &Value) {
     );
 }
 
-/// The old `ask::view`: contact search participation, each contact's consent, its questions.
 fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
     line(
         w,
@@ -1268,7 +1240,6 @@ fn ask(p: &Rc<Panel>, w: &mut W, out: Node, asks: &Value, can_edit: bool) {
     );
 }
 
-/// The old `gossip_view`: this device's gossip participation and each contact's consent.
 fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
     line(
         w,
@@ -1374,7 +1345,6 @@ fn gossip(p: &Rc<Panel>, w: &mut W, out: Node, g: &Value, can_edit: bool) {
     }
 }
 
-/// The old `server_form`: a remembered server's roles.
 fn server_form(p: &Rc<Panel>, w: &mut W, out: Node, choice: &Value, can_edit: bool) {
     let mut choice = choice.clone();
     if choice.get("organ").is_none() {
@@ -1435,8 +1405,6 @@ fn server_form(p: &Rc<Panel>, w: &mut W, out: Node, choice: &Value, can_edit: bo
     );
 }
 
-/// The old `servers_view`: a new remembered server, the optional Institute helper, each
-/// remembered server, browsing and searching the chosen ones, and a new announcement.
 fn servers(p: &Rc<Panel>, w: &mut W, out: Node, list: &Value, can_edit: bool) {
     line(
         w,
@@ -1572,8 +1540,6 @@ fn servers(p: &Rc<Panel>, w: &mut W, out: Node, list: &Value, can_edit: bool) {
     }
 }
 
-/// The old private requests answer: unreadable copies, each conversation with its messages and
-/// decisions, blocked identities, the next page.
 fn private_requests(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, requests: &[Value]) {
     let can_edit = v["can_edit"] != false;
     line(w, out, v["status"].as_str().unwrap_or("Private requests"));
@@ -1861,8 +1827,6 @@ fn private_requests(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, requests: &[
     }
 }
 
-/// The old `service_settings`: the moderation, report and saved-search pages, health and index,
-/// and this device's hosting roles.
 fn service_settings(
     p: &Rc<Panel>,
     w: &mut W,
@@ -2038,8 +2002,6 @@ fn service_settings(
     );
 }
 
-/// The old My posts answer: the service's roles, each saved announcement with its state and its
-/// publication forms, the next page, the profile, the publication jobs.
 fn my_posts(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, posts: &[Value]) {
     service_settings(
         p,
@@ -2224,7 +2186,6 @@ fn my_posts(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, posts: &[Value]) {
     }
 }
 
-/// The old publication preview: the fields about to be published, "Publish this exact preview".
 fn preview(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) {
     let doc = &v["document"];
     line(
@@ -2309,9 +2270,6 @@ fn preview(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value) {
     );
 }
 
-/// The old search results: the ranking and the hidden conflicts, each announcement with its
-/// moderation, report, introduction and profile forms and where it was cached, the failures, the
-/// next page.
 fn search_results(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, results: &[Value]) {
     let manage = v["can_manage_services"] == true;
     if let Some(ranking) = v["ranking"].as_str() {
@@ -2547,7 +2505,6 @@ fn search_results(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, results: &[Val
     }
 }
 
-/// "View public approximate route" of a transport announcement (the old Map's public route).
 fn route(w: &mut W, out: Node, doc: &Value) {
     let (t, Some(expiry)) = (&doc["transport"], doc["expires_at"].as_i64()) else {
         return;
@@ -2569,8 +2526,6 @@ fn route(w: &mut W, out: Node, doc: &Value) {
     }
 }
 
-/// The old public image: its bytes checked against their hash, then shown at most 512 px wide at
-/// its own proportions (decoded on Content's image workers).
 fn image(w: &mut W, out: Node, v: &Value) {
     use base64::Engine as _;
     use sha2::Digest as _;
@@ -2615,8 +2570,6 @@ fn image(w: &mut W, out: Node, v: &Value) {
     }
 }
 
-/// The old fetched public profile: its state, fields, images, claim snapshots and the Trust
-/// Castle on its Organ.
 fn fetched_profile(p: &Rc<Panel>, w: &mut W, out: Node, v: &Value, profile: &Value) {
     if v["state"] == "revoked" {
         line(

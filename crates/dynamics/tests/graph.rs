@@ -1,5 +1,3 @@
-//! The relation view's graph layout through a world (`04c` C13, `05g` §6, R24–R27, R49).
-
 mod common;
 
 use common::*;
@@ -398,7 +396,6 @@ fn a_local_cause_warms_only_the_cards_around_it_and_a_global_one_all() {
     assert_eq!(w.heats().next().map(|h| h.2), Some(10));
 }
 
-/// Pairs of the given rows whose colliders overlap by more than `slop`.
 fn overlapping(w: &World, rows: &[u32], slop: f64) -> Vec<(u32, u32, f64)> {
     let mut v = Vec::new();
     for (i, &a) in rows.iter().enumerate() {

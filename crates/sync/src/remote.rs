@@ -1,5 +1,3 @@
-//! A remote Protein keeps its authenticated feed until the panel closes or the
-//! user changes hosts. Losing the session immediately removes its private rows.
 use super::*;
 use workspace::Command;
 
@@ -97,8 +95,6 @@ pub fn mount(w: &mut World, parent: Node, draft: &Value) {
     });
 }
 
-/// The host comes from the saved Area's source. Credentials and its live rows
-/// stay within the Cell's mounted panel and signed Organ connection.
 pub fn connection(
     w: &mut W,
     parent: Node,
@@ -171,8 +167,6 @@ pub fn connection(
     look::status(w, parent, "Organ", move |w| w.get(status));
 }
 
-/// The server validates the signed action. A completion receipt and a new live
-/// publication are independent; only the publication changes the displayed row.
 pub fn record(
     w: &mut W,
     parent: Node,

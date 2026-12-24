@@ -1,22 +1,3 @@
-//! The app side of FMI 3 Co-Simulation (FMI, "Add a bounded metadata reader to the project adapter
-//! and a distinct Co-Simulation job to `crates/worker`. Keep the FMU binary and its state handles
-//! inside the worker. Bridge messages to `lince_wire::stepping::Stepping` …").
-//!
-//! Three parts meet here and nowhere else:
-//!
-//! | Part | Crate | What it is |
-//! | --- | --- | --- |
-//! | The metadata | `lince_ailuros_project::fmi::read_fmu` | The archive's description and platforms, read bounded; nothing runs |
-//! | The worker | `lince_worker::launcher::Session` | One confined FMI host per model: the binary and every state handle live there |
-//! | The domain | `lince_ailuros_project::fmi::FmuDomain` | The model on the master, through the [`Host`] this file implements over the session |
-//!
-//! The Coupled experiment calls [`open`] after a separate inspection,
-//! typed connection and explicit approval of the selected archive.
-//!
-//! **Confined or not at all.** The session is asked for [`Requirement::Confined`]: a model is
-//! foreign code, so a kernel that does not hold every limit gets no FMU, and the experiment says
-//! the external model is unavailable rather than running it with less.
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,8 +11,6 @@ use lince_worker::{
     Budget, Cancel, Input, Job, Launcher, Limits, MIB, Request, Requirement, SealedBlob,
 };
 
-/// What one FMU worker may hold: half a gibibyte, one core, eight processes, 90 seconds of wall time
-/// for the whole session.
 pub const LIMITS: Limits = Limits {
     memory: 512 * MIB,
     cores: 1,
@@ -39,7 +18,6 @@ pub const LIMITS: Limits = Limits {
     wall: Duration::from_secs(90),
 };
 
-/// The project's [`Host`] over one confined worker session.
 pub struct WorkerHost {
     session: Option<Session>,
     cancel: Arc<Cancel>,
@@ -64,8 +42,6 @@ fn host_error(error: CallError) -> HostError {
 }
 
 impl WorkerHost {
-    /// Starts a confined worker for `fmu`, packed in `archive`, and instantiates it there.
-    /// `early_return` asks the model for early returns, which the master's checked path accepts.
     fn start(
         launcher: &Launcher,
         fmu: &Fmu,
@@ -143,7 +119,6 @@ impl WorkerHost {
     }
 }
 
-/// A reply of the wrong kind is the host breaking the protocol: refused, and said.
 fn unexpected(call: &Call, reply: &Reply) -> HostError {
     HostError::Refused(format!("the host answered {reply:?} to {call:?}"))
 }
@@ -252,9 +227,6 @@ pub(crate) struct Execution {
     pub messages: Arc<Mutex<Vec<String>>>,
 }
 
-/// Opens `archive` as a domain of the master: reads its metadata bounded, starts its confined
-/// worker, records the binary and platform the worker actually loaded, and negotiates rollback.
-/// Each execution owns its scratch directory. No model text chooses a file path.
 pub(crate) fn open(
     launcher: &Launcher,
     archive: &[u8],

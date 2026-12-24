@@ -1,16 +1,9 @@
-//! Reads recorded private effects and their correction evidence.
-
 use nucleus::Fact;
 use serde_json::{Value, json};
 use sqlx::{Row, SqlitePool, sqlite::SqliteExecutor};
 
 use crate::{StoreError, exact::read_decimal, facts::map_fact_with_origin};
 
-/// Reads the review hash saved for an applied effect group.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn reviewed_hash(pool: &SqlitePool, primary: &str) -> Result<Option<String>, StoreError> {
     reviewed_hash_on(pool, primary).await
 }
@@ -27,11 +20,6 @@ pub(crate) async fn reviewed_hash_on<'e>(
     .await
 }
 
-/// Lists the secondary Facts in ledger order, retaining their origin representation.
-///
-/// # Errors
-///
-/// Returns an error if the query or Fact decoding fails.
 pub async fn facts(pool: &SqlitePool, primary: &str) -> Result<Vec<Fact>, StoreError> {
     sqlx::query(
         "SELECT f.*, origin.payload AS origin_payload FROM transfer_private_effect e
@@ -44,11 +32,6 @@ pub async fn facts(pool: &SqlitePool, primary: &str) -> Result<Vec<Fact>, StoreE
     .await
 }
 
-/// Lists the Records touched by the primary Fact and saved private effects.
-///
-/// # Errors
-///
-/// Returns an error if the query fails.
 pub async fn records(pool: &SqlitePool, primary: &str) -> Result<Vec<String>, StoreError> {
     sqlx::query_scalar(
         "SELECT record_uid FROM fact WHERE uid = ?1
@@ -59,11 +42,6 @@ pub async fn records(pool: &SqlitePool, primary: &str) -> Result<Vec<String>, St
     .await
 }
 
-/// Lists the saved effect projections in ledger order.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or a saved quantity cannot be decoded.
 pub async fn recorded(pool: &SqlitePool, primary: &str) -> Result<Vec<Value>, StoreError> {
     sqlx::query(
         "SELECT e.fact_uid, e.record_uid, e.mode, e.unit_uid, e.formula,
@@ -86,11 +64,6 @@ pub async fn recorded(pool: &SqlitePool, primary: &str) -> Result<Vec<Value>, St
     .await
 }
 
-/// Lists the compensation Facts for secondary effects in ledger order.
-///
-/// # Errors
-///
-/// Returns an error if the query or Fact decoding fails.
 pub async fn correction_facts(pool: &SqlitePool, primary: &str) -> Result<Vec<Fact>, StoreError> {
     sqlx::query(
         "SELECT f.*, origin.payload AS origin_payload FROM transfer_private_effect e
@@ -104,11 +77,6 @@ pub async fn correction_facts(pool: &SqlitePool, primary: &str) -> Result<Vec<Fa
     .await
 }
 
-/// Checks whether a Fact belongs to an application or its signed correction.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn protected(pool: &SqlitePool, fact: &str) -> Result<bool, StoreError> {
     sqlx::query_scalar(
         "SELECT EXISTS(

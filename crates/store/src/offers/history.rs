@@ -6,27 +6,17 @@ use sqlx::{Row, SqlitePool, query, query_scalar, sqlite::SqliteRow};
 use super::OfferKind;
 use crate::StoreError;
 
-/// Length of the refusal window in days.
 pub const REFUSAL_WINDOW_DAYS: i64 = 30;
 
-/// A locally recorded refusal and its expiry.
 #[derive(Debug, Clone)]
 pub struct Refusal {
-    /// Stored offer category.
     pub kind: String,
-    /// Subject of the refused offer.
     pub subject_uid: String,
-    /// Peer or addressee that made the offer.
     pub other_party: String,
-    /// RFC 3339 time of the most recent refusal.
     pub at: String,
-    /// RFC 3339 expiry of the refusal window.
     pub until: String,
 }
 
-/// Stores a refusal or renews the existing window for the same offer and party.
-/// # Errors
-/// Returns an error if the expiry cannot be represented or the refusal cannot be saved.
 pub async fn refuse(
     pool: &SqlitePool,
     kind: OfferKind,
@@ -55,9 +45,6 @@ pub async fn refuse(
     Ok(())
 }
 
-/// Reports whether the exact offer and party have a current refusal.
-/// # Errors
-/// Returns an error if the refusal cannot be read.
 pub async fn standing_refusal(
     pool: &SqlitePool,
     kind: OfferKind,
@@ -77,9 +64,6 @@ pub async fn standing_refusal(
         .is_some_and(|until| DateTime::parse_from_rfc3339(&until).is_ok_and(|when| when > now())))
 }
 
-/// Reports whether any offer of this category from the party has a current refusal.
-/// # Errors
-/// Returns an error if the refusal rows cannot be read.
 pub async fn refused_by_party(
     pool: &SqlitePool,
     kind: OfferKind,
@@ -97,9 +81,6 @@ pub async fn refused_by_party(
         .any(|until| DateTime::parse_from_rfc3339(until).is_ok_and(|when| when > now)))
 }
 
-/// Lists locally recorded refusals, including expired entries.
-/// # Errors
-/// Returns an error if the refusal rows cannot be read or decoded.
 pub async fn refusals(pool: &SqlitePool) -> Result<Vec<Refusal>, StoreError> {
     query(
         "SELECT kind, subject_uid, other_party, at, until FROM offer_refusal
@@ -118,9 +99,6 @@ pub async fn refusals(pool: &SqlitePool) -> Result<Vec<Refusal>, StoreError> {
     .await
 }
 
-/// Clears the refusal for the exact offer and party.
-/// # Errors
-/// Returns an error if the refusal cannot be deleted.
 pub async fn forget_refusal(
     pool: &SqlitePool,
     kind: OfferKind,
@@ -139,9 +117,6 @@ pub async fn forget_refusal(
     Ok(())
 }
 
-/// Saves the latest local outcome for the offer and party.
-/// # Errors
-/// Returns an error if the outcome cannot be saved.
 pub async fn remember_outcome(
     pool: &SqlitePool,
     kind: OfferKind,
@@ -160,9 +135,6 @@ pub async fn remember_outcome(
     Ok(())
 }
 
-/// Returns up to 100 local outcomes in descending timestamp order.
-/// # Errors
-/// Returns an error if the outcomes cannot be read or decoded.
 pub async fn local_outcomes(pool: &SqlitePool) -> Result<Vec<Value>, StoreError> {
     query("SELECT * FROM offer_local_outcome ORDER BY at DESC LIMIT 100")
         .try_map(|row: SqliteRow| {

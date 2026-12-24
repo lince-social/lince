@@ -1,5 +1,3 @@
-//! Stored Record queries and mutations.
-
 mod extensions;
 mod lifecycle;
 mod quantity;

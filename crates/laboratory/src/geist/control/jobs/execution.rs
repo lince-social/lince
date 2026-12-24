@@ -6,8 +6,6 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 impl Job {
-    /// An exclusive per-job worker lease survives independently of metadata
-    /// writes. Hold the short metadata lease only while claiming or committing.
     pub fn advance(
         &self,
         op: &Operation,

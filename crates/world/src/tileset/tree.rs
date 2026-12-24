@@ -1,35 +1,14 @@
-//! The representation tree (D05.1, RP.R1): an implicit tiling with a geometric error per node and
-//! availability bitstreams, shaped like 3D Tiles 1.1's implicit tiling.
-//!
-//! A [`Tileset`] names its subdivision (`subdivisionScheme`), its refinement (`refine`), the
-//! root's box (`boundingVolume.box`, here axis-aligned in the layer's frame), the root's
-//! `geometricError`, `subtreeLevels` and `availableLevels`. Which tiles exist is stored as
-//! [`Subtree`]s, each with the three bitstreams of a 3D Tiles subtree in its bit order (tile,
-//! content and child-subtree availability; bit `i` is bit `i % 8` of byte `i / 8`; tiles ordered
-//! by level, then Morton index). A node's geometric error is the root's halved at each level, as
-//! implicit tiling defines it, unless a per-node value was stored (the `TILE_GEOMETRIC_ERROR`
-//! metadata semantic).
-//!
-//! Supported subset: axis-aligned boxes only (no region or sphere volumes), one content per tile,
-//! no metadata other than the geometric error, and no tileset JSON reader yet — the fields above are
-//! the ones such a reader fills.
-
 use super::id::{Subdivision, TileId};
 use crate::math::{DVec3, Vec3};
 use std::collections::HashMap;
 
-/// How a node's children relate to it when the view asks for more detail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Refine {
-    /// The children replace the node (terrain): while some children are missing the node is drawn
-    /// with the quadrants they would cover masked.
     Replace,
-    /// The children are drawn beside the node (buildings added to a ground).
     Add,
 }
 
 impl Refine {
-    /// The word 3D Tiles uses.
     pub const fn word(self) -> &'static str {
         match self {
             Refine::Replace => "REPLACE",
@@ -38,7 +17,6 @@ impl Refine {
     }
 }
 
-/// An axis-aligned box in a layer's frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Aabb {
     pub min: DVec3,
@@ -61,17 +39,14 @@ impl Aabb {
         self.max - self.min
     }
 
-    /// Half the diagonal: the radius of the sphere around the box.
     pub fn radius(&self) -> f64 {
         self.size().length() * 0.5
     }
 
-    /// The point of the box nearest to `p`.
     pub fn nearest(&self, p: DVec3) -> DVec3 {
         p.max(self.min).min(self.max)
     }
 
-    /// The distance from `p` to the box (0 inside).
     pub fn distance(&self, p: DVec3) -> f64 {
         (self.nearest(p) - p).length()
     }
@@ -85,8 +60,6 @@ impl Aabb {
             && o.min.z <= self.max.z
     }
 
-    /// Whether `p` is inside, counting the low faces and not the high ones (so that a point on a
-    /// shared face belongs to one tile only), except on the root's own high faces (`closed`).
     pub fn holds(&self, p: Vec3, closed: [bool; 3]) -> bool {
         let p = p.as_dvec3();
         let axis =
@@ -96,7 +69,6 @@ impl Aabb {
             && axis(p.z, self.min.z, self.max.z, closed[2])
     }
 
-    /// The box grown to hold `o`.
     pub fn union(&self, o: &Aabb) -> Aabb {
         Aabb {
             min: self.min.min(o.min),
@@ -105,7 +77,6 @@ impl Aabb {
     }
 }
 
-/// A bitstream in 3D Tiles order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Bits {
     bytes: Vec<u8>,
@@ -113,7 +84,6 @@ pub struct Bits {
 }
 
 impl Bits {
-    /// `len` bits, all clear.
     pub fn zeros(len: usize) -> Bits {
         Bits {
             bytes: vec![0; len.div_ceil(8)],
@@ -121,7 +91,6 @@ impl Bits {
         }
     }
 
-    /// `len` bits read from `bytes`; `None` when `bytes` is too short.
     pub fn from_bytes(bytes: &[u8], len: usize) -> Option<Bits> {
         let need = len.div_ceil(8);
         (bytes.len() >= need).then(|| Bits {
@@ -154,18 +123,15 @@ impl Bits {
         }
     }
 
-    /// Set bits.
     pub fn count(&self) -> usize {
         self.bytes.iter().map(|b| b.count_ones() as usize).sum()
     }
 
-    /// The bitstream as stored in a subtree's buffer.
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
     }
 }
 
-/// What reading a subtree refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeError(pub String);
 
@@ -177,8 +143,6 @@ impl std::fmt::Display for TreeError {
 
 impl std::error::Error for TreeError {}
 
-/// One subtree: `subtree_levels` levels below (and including) its root, with its three
-/// availability bitstreams.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Subtree {
     pub root: TileId,
@@ -187,14 +151,12 @@ pub struct Subtree {
     pub children: Bits,
 }
 
-/// Tiles in a subtree of `levels` levels: `(N^levels − 1) / (N − 1)`.
 pub fn subtree_tiles(sub: Subdivision, levels: u8) -> usize {
     let n = sub.branching() as usize;
     (n.pow(levels as u32) - 1) / (n - 1)
 }
 
 impl Subtree {
-    /// An empty subtree rooted at `root`.
     pub fn empty(root: TileId, levels: u8) -> Subtree {
         let sub = root.subdivision();
         Subtree {
@@ -205,7 +167,6 @@ impl Subtree {
         }
     }
 
-    /// A subtree read from 3D Tiles bitstreams (each at least as long as the subtree needs).
     pub fn from_bitstreams(
         root: TileId,
         levels: u8,
@@ -233,18 +194,13 @@ impl Subtree {
     }
 }
 
-/// An implicit tiling and what is available of it.
 #[derive(Clone, Debug)]
 pub struct Tileset {
     pub subdivision: Subdivision,
     pub refine: Refine,
-    /// The root's box in the layer's frame.
     pub bounds: Aabb,
-    /// The root's geometric error, in the layer's units.
     pub geometric_error: f64,
-    /// Levels per subtree.
     pub subtree_levels: u8,
-    /// Levels that may be available.
     pub available_levels: u8,
     subtrees: HashMap<TileId, Subtree>,
     errors: HashMap<TileId, f32>,
@@ -252,8 +208,6 @@ pub struct Tileset {
 }
 
 impl Tileset {
-    /// A tiling with nothing available. `subtree_levels` is clamped to 1–8 (quadtree) or 1–5
-    /// (octree), `available_levels` to the ids' range.
     pub fn new(
         subdivision: Subdivision,
         refine: Refine,
@@ -283,7 +237,6 @@ impl Tileset {
         TileId::root(self.subdivision)
     }
 
-    /// The subtree holding `id`, and `id`'s bit within it.
     fn place(&self, id: TileId) -> (TileId, usize) {
         let levels = self.subtree_levels;
         let base = id.level() / levels * levels;
@@ -295,7 +248,6 @@ impl Tileset {
         (root, (n.pow(local as u32) - 1) / (n - 1) + morton)
     }
 
-    /// Adds a subtree read from bitstreams (replacing one with the same root).
     pub fn insert_subtree(&mut self, s: Subtree) -> Result<(), TreeError> {
         if s.root.subdivision() != self.subdivision || s.root.level() % self.subtree_levels != 0 {
             return Err(TreeError(
@@ -316,8 +268,6 @@ impl Tileset {
         Ok(())
     }
 
-    /// Makes `id` available (and its ancestors, as implicit tiling requires), with content or
-    /// not, and optionally its own geometric error.
     pub fn mark(&mut self, id: TileId, content: bool, error: Option<f32>) {
         if id.subdivision() != self.subdivision || id.level() >= self.available_levels {
             return;
@@ -366,7 +316,6 @@ impl Tileset {
         }
     }
 
-    /// Stores a node's own geometric error (after a source change re-measured it).
     pub fn set_error(&mut self, id: TileId, error: f32) {
         self.errors.insert(id, error.max(0.0));
     }
@@ -387,17 +336,14 @@ impl Tileset {
         self.subtrees.get(&root).is_some_and(|s| s.content.get(bit))
     }
 
-    /// Available tiles.
     pub fn count(&self) -> usize {
         self.available
     }
 
-    /// The subtrees, by root.
     pub fn subtrees(&self) -> impl Iterator<Item = &Subtree> {
         self.subtrees.values()
     }
 
-    /// A node's geometric error: its own, or the root's halved at each level.
     pub fn geometric_error(&self, id: TileId) -> f64 {
         match self.errors.get(&id) {
             Some(&e) => e as f64,
@@ -405,7 +351,6 @@ impl Tileset {
         }
     }
 
-    /// A node's box: the root's divided along x and y (quadtree) or x, y and z (octree).
     pub fn bounds_of(&self, id: TileId) -> Aabb {
         let side = (1u64 << id.level()) as f64;
         let c = id.coords();
@@ -425,7 +370,6 @@ impl Tileset {
         }
     }
 
-    /// Which of a node's faces are the root's own high faces (points on them belong to the node).
     pub fn closed_faces(&self, id: TileId) -> [bool; 3] {
         let last = (1u64 << id.level()) - 1;
         let c = id.coords();
@@ -436,17 +380,14 @@ impl Tileset {
         ]
     }
 
-    /// A node's available children, in Morton order.
     pub fn available_children(&self, id: TileId) -> impl Iterator<Item = TileId> + '_ {
         id.children().filter(move |c| self.available(*c))
     }
 
-    /// Whether a node has an available child.
     pub fn has_children(&self, id: TileId) -> bool {
         self.available_children(id).next().is_some()
     }
 
-    /// The available tiles whose boxes meet `b`, coarsest first.
     pub fn touching(&self, b: &Aabb) -> Vec<TileId> {
         let mut out = Vec::new();
         let mut stack = vec![self.root()];

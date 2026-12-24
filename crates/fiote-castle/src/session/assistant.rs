@@ -1,5 +1,3 @@
-//! The entry can target a Fiote or use the hierarchy. The Program owns idempotence,
-//! local classification and file reads. A placement holds its draft while changing tabs.
 use super::*;
 use lince_content::{
     vocab::{FileMode, FileScope},

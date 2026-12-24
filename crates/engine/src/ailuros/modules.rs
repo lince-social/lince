@@ -1,4 +1,3 @@
-//! Writer admission for the installed Cell and reconnecting module sessions.
 use crate::{Engine, EngineError};
 pub use ailuros_protocol::modules::{Requirement, identifier, validate};
 use chrono::{DateTime, Utc};
@@ -26,7 +25,6 @@ impl Engine {
         }
         Ok(())
     }
-    /// A delayed edit retains its issuing ticket through transport retries.
     pub async fn append_from_module(
         &self,
         origin: &Ticket,
@@ -61,7 +59,6 @@ pub struct Device {
     pub capabilities: BTreeSet<String>,
     pub drivers: BTreeSet<String>,
     pub kbps: Option<u64>,
-    /// Functions observed running, never inferred from the intended assignment.
     pub running: BTreeSet<String>,
 }
 fn words(list: &BTreeSet<String>) -> String {
@@ -112,8 +109,6 @@ impl Inventory {
             lines.join(" | ")
         }
     }
-    /// Match identity and endpoint together. Even a genuine device on the
-    /// wrong port needs deliberate reconciliation. Never pick the first of two.
     pub fn reconcile(&self, wanted: &[Requirement]) -> Result<Reconciliation, String> {
         validate(wanted)?;
         if self.devices.len() > 4096 {
@@ -192,8 +187,6 @@ impl Inventory {
     }
 }
 
-/// Only the authenticated ingress updates this cache. No address or previous
-/// save is evidence that the device is currently on a link.
 #[derive(Default, Debug)]
 pub(crate) struct Seen(Mutex<BTreeMap<String, Contact>>);
 #[derive(Debug, Clone)]

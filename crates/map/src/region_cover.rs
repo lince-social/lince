@@ -1,5 +1,3 @@
-//! Conservative cube coverage. A lat/lon box lies inside a cap of radius Δlat/2 + Δlon/2.
-//! Normalising a cube-face vector has derivative norm ≤1, bounding a cell by its half-diagonal.
 use crate::Bounds;
 use serde::Serialize;
 use std::collections::BTreeMap;

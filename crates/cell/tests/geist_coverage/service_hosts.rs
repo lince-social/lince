@@ -1,5 +1,3 @@
-//! Real private hosts. Nothing sends content to a provider, opens a
-//! microphone, starts a scheduler or binds an external peer socket.
 use super::*;
 
 pub(super) async fn presentation(engine: &Engine, owner: &dyn Owner, out: &mut Receipts, uid: &str) {

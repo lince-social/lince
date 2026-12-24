@@ -1,7 +1,3 @@
-//! The marks stream on a Stage with no GPU (render's DR-56 on shell's DS-49): each selected row's
-//! outline is a `Rect` drawn through the row's own root, the live rectangle's through a root of the
-//! Stage's placed at its corner, all in one command of the ring form. The test plays Content.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::scene::streams::{OUTLINE_STYLE, RECT_ROOT_BASE};
 use lince_stage::scene::types::{
@@ -17,14 +13,10 @@ use lince_wire::{
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait: generous, because the machine is loaded; a passing run never waits
-/// for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 const KEY_ESC: u32 = 1;
 
-/// View 0 on the origin at zoom 1 (device = world + (400, 240)): card A (row 0) of 200 × 100 at
-/// world (−150, 0), device 150–350 × 190–290, and card B (row 1) at (150, 0), device 450–650.
 fn start() -> (StageHandle, ContentEnds, [ItemId; 2], u8) {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -110,8 +102,6 @@ fn selection(content: &mut ContentEnds) -> Vec<ItemId> {
     }
 }
 
-/// The ring-form commands of view 0's list and the outline prims it draws, once the Stage has
-/// handled everything sent before and composed a frame after it.
 fn rings(
     stage: &mut StageHandle,
 ) -> (

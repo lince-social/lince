@@ -1,4 +1,3 @@
-//! Media requests run in the Cell that owns the placement, including its recording library.
 pub(crate) mod library;
 mod resource;
 pub(crate) use library::valid_path;
@@ -151,8 +150,6 @@ impl Drop for Playing {
     }
 }
 
-/// The same output mixes local and sample clips. Only the library that supplied the bytes
-/// depends on the Cell. Acquire no input device while playing a clip.
 async fn play_clip(clip: lince_av::audio::Clip, gain: f32, ctx: &RunCtx) -> Outcome {
     use lince_media_components::practice::{PlaybackStarted, PlaybackStopped};
     let audio = devices::audio()?;

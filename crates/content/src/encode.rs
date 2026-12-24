@@ -1,14 +1,3 @@
-//! Encoding and publication (`02d` §8.2 "Encoding", "Publication"; `04c` C2.1–C2.3, C3
-//! "Summary chunk", C12.3; `05a` §3).
-//!
-//! Rows become 32-byte primitives written straight into the arena blocks the Stage granted, in
-//! ranges no chunk references yet (G1). Each chunk owner (an item root, a list row, a field, a
-//! scroll container's content) is one chunk, in the coordinates of its own inner node, so moving
-//! it is a transform write and never a re-encode. The transaction then names the new ranges, the
-//! inner nodes and clips, the hit map that matches the chunks (N1), and the binding generations
-//! a press must still match (C12.3). Old ranges and slots come back from the Stage only after the
-//! last frame that drew them (G5).
-
 use crate::layout::text_layout;
 use crate::rows::{NIL, NodeIdx, NodeKind};
 use crate::style::{Overflow, Visual};
@@ -25,14 +14,11 @@ use rustc_hash::FxHashMap;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// Size classes of small ranges: powers of two from `2^MIN_CLASS` to `2^MAX_CLASS` prims.
 const MIN_CLASS: u32 = 4;
 const MAX_CLASS: u32 = 13;
 const CLASSES: usize = (MAX_CLASS - MIN_CLASS + 1) as usize;
-/// The prims a class carves at once when its list is empty (at least one slot).
 const SLAB_PRIMS: u32 = 16_384;
 
-/// The size class of a range of `count` prims, `None` above the largest class.
 #[inline]
 fn class_of(count: u32) -> Option<usize> {
     if count > 1 << MAX_CLASS {
@@ -47,21 +33,11 @@ fn class_size(c: usize) -> u32 {
     1 << (c as u32 + MIN_CLASS)
 }
 
-/// Allocator of prim ranges in Content's blocks (stage D-06: the bookkeeping lives on the CPU,
-/// never in the write-only mapped memory). A chunk is written anew at every change and its old
-/// range comes back a frame later, so ranges are taken and given back all the time (a terminal
-/// flood: one per row per frame): ranges up to 8,192 prims take a slot of their size class,
-/// rounded up to a power of two, from a free list (constant time each way; a class with no free
-/// slot carves a slab from the map); larger ranges are best fit from a map by size, merged with
-/// their neighbours when they come back. When the map has no room, the free slots go back into
-/// it, merged, before another block is asked for (C-85).
 #[derive(Debug, Default)]
 pub struct RangeAlloc {
     by_addr: BTreeMap<(u16, u32), u32>,
     by_size: BTreeSet<(u32, u16, u32)>,
-    /// Free slots of each size class.
     classes: [Vec<(u16, u32)>; CLASSES],
-    /// Prims in the map and in free slots.
     free_prims: u64,
 }
 
@@ -74,7 +50,6 @@ impl RangeAlloc {
         self.free_prims
     }
 
-    /// The prims a range of `count` holds while it is out: its class's slot, or itself.
     pub fn held(count: u32) -> u32 {
         match (count, class_of(count)) {
             (0, _) => 0,
@@ -135,7 +110,6 @@ impl RangeAlloc {
         })
     }
 
-    /// Best fit from the map, exactly `count` prims.
     fn alloc_exact(&mut self, count: u32) -> Option<ArenaRange> {
         let &(len, block, first) = self.by_size.range((count, 0, 0)..).next()?;
         self.remove(block, first, len);
@@ -149,7 +123,6 @@ impl RangeAlloc {
         })
     }
 
-    /// Every free slot goes back into the map, merged with its neighbours.
     fn reclaim(&mut self) {
         for c in 0..CLASSES {
             let size = class_size(c);
@@ -164,7 +137,6 @@ impl RangeAlloc {
         }
     }
 
-    /// Returns a range the Stage gave back (G5).
     pub fn free(&mut self, r: ArenaRange) {
         if r.count == 0 {
             return;
@@ -178,7 +150,6 @@ impl RangeAlloc {
         }
     }
 
-    /// Gives `r` back to the map, merged with free neighbours.
     fn free_exact(&mut self, r: ArenaRange) {
         let (mut first, mut count) = (r.first, r.count);
         if let Some((&(b, f), &c)) = self.by_addr.range(..(r.block, r.first)).next_back()
@@ -197,17 +168,14 @@ impl RangeAlloc {
     }
 }
 
-/// A clip a node with `overflow: Clip` or a scroll viewport owns.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClipRec {
     pub slot: u32,
     pub node: u32,
     pub rect: [f32; 4],
-    /// The clip around it, which the Stage cuts it by too (0: none).
     pub parent: u32,
 }
 
-/// Counters.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EncodeStats {
     pub chunks: u64,
@@ -216,7 +184,6 @@ pub struct EncodeStats {
     pub blocks_requested: u64,
 }
 
-/// Content's writer of GPU memory and allocator of slots.
 #[derive(Debug)]
 pub struct Encoder {
     pub arena: ArenaWriter,
@@ -235,7 +202,6 @@ pub struct Encoder {
 }
 
 impl Encoder {
-    /// An encoder over the block the Stage granted at start.
     pub fn new(index: u16, grant: BlockGrant) -> Self {
         let mut arena = ArenaWriter::new();
         let cap = grant.capacity();
@@ -259,14 +225,11 @@ impl Encoder {
         }
     }
 
-    /// An encoder over one block of plain memory (no GPU), with the reader the harness checks
-    /// published content through.
     pub fn headless() -> (Encoder, Arc<PlainBlock>) {
         let (block, grant) = PlainBlock::new(BLOCK_PRIMS);
         (Encoder::new(0, grant), block)
     }
 
-    /// A further block from the Stage (`UiEvent::Block`).
     pub fn add_block(&mut self, index: u16, grant: BlockGrant) {
         let cap = grant.capacity();
         self.arena.attach(index, grant);
@@ -281,12 +244,10 @@ impl Encoder {
         })
     }
 
-    /// A slot that was allocated but never sent: reusable at once.
     pub fn unused_inner(&mut self, slot: u32) {
         self.inner_free.push(slot);
     }
 
-    /// A slot the Stage gave back (G5).
     pub fn free_inner(&mut self, slot: u32) {
         self.inner_free.push(slot);
     }
@@ -302,8 +263,6 @@ impl Encoder {
         self.clip_free.push(slot);
     }
 
-    /// Writes `prims` into a fresh range. `None` when no block has room: the Stage is asked for
-    /// one (once) and the owner stays dirty.
     fn write(&mut self, shell: &mut Vec<ShellRequest>, prims: &[Prim]) -> Option<ArenaRange> {
         let Some(r) = self.alloc.alloc(prims.len() as u32) else {
             if !self.block_requested {
@@ -324,8 +283,6 @@ impl Encoder {
     }
 }
 
-/// Resume a blocked publication, including owners that have received no
-/// new events since the failed allocation. A recycled row is a different owner.
 pub(crate) fn grant_block(w: &mut World, index: u16, grant: BlockGrant) {
     w.enc.add_block(index, grant);
     for (node, slot) in w.enc.waiting.drain() {
@@ -341,8 +298,6 @@ pub(crate) fn grant_block(w: &mut World, index: u16, grant: BlockGrant) {
     }
 }
 
-/// Text may be several boxes below a selected row. Stop at the first
-/// painted background, without guessing a contrast over an image or wash.
 pub(crate) fn backdrop(w: &World, mut n: NodeIdx) -> u32 {
     while n != NIL {
         let i = n as usize;
@@ -358,12 +313,9 @@ pub(crate) fn backdrop(w: &World, mut n: NodeIdx) -> u32 {
     0
 }
 
-/// Selection highlight and caret colours of fields: the theme's accent (references, resolved
-/// where a prim takes them).
 const SELECTION: u32 = crate::theme::faded(crate::theme::colour(crate::theme::slot::ACCENT), 90);
 pub(crate) const CARET: u32 = crate::theme::colour(crate::theme::slot::ACCENT);
 
-/// The glyph list of a chunk, grouped by font instance (C6.5).
 fn glyph_uses(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
     if uses.is_empty() {
         return None;
@@ -371,8 +323,6 @@ fn glyph_uses(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
     glyph_uses_sorted(uses)
 }
 
-/// The glyph list of a chunk whose glyphs were listed once each (a terminal row): grouped by font
-/// instance in the order first used, without sorting (most rows use one font instance).
 fn glyph_uses_unique(uses: &[(u32, u32)]) -> Option<GlyphUses> {
     let first = uses.first()?.0;
     if uses.iter().all(|u| u.0 == first) {
@@ -412,32 +362,25 @@ fn glyph_uses_sorted(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
 struct Emit {
     prims: Vec<Prim>,
     uses: Vec<(u32, u32)>,
-    /// Each glyph is listed once in `uses` (a terminal row's).
     uses_unique: bool,
     bounds: Rect,
     has_text: bool,
     largest_font: f32,
-    /// No prim is a picture (a terminal row's): the chunk's flags need no look at its prims.
     no_images: bool,
-    /// Device px per logical px of the item: boxes and baselines land on whole device px.
     snap: f32,
 }
 
-/// `v` on the nearest whole device px, `s` device px per logical px (0: as it is).
 #[inline]
 fn snap(v: f32, s: f32) -> f32 {
     if s > 0.0 { (v * s).round() / s } else { v }
 }
 
-/// A box at `pos`, `b` wide and high, with its edges on whole device px: each edge rounded on
-/// its own, so boxes that touch still touch (the old layout's rounding).
 #[inline]
 fn snap_box(pos: [f32; 2], w: f32, h: f32, s: f32) -> ([f32; 2], f32, f32) {
     let (x0, y0) = (snap(pos[0], s), snap(pos[1], s));
     ([x0, y0], snap(pos[0] + w, s) - x0, snap(pos[1] + h, s) - y0)
 }
 
-/// Device px per logical px of `item`.
 fn snap_of(w: &World, item: ItemId) -> f32 {
     w.items.get(&item).map_or(1.0, |it| it.px_per_logical)
 }
@@ -449,7 +392,6 @@ impl Emit {
     }
 }
 
-/// Prims of one node at `pos` in the space of inner node `slot`, clipped by `clip`.
 fn emit_node(
     w: &mut World,
     n: NodeIdx,
@@ -1044,9 +986,6 @@ fn emit_node(
     }
 }
 
-/// The clip slot a node with `overflow: Clip` applies to its descendants (its box, in its owner's
-/// space, cut by `parent`, the clip around the node), made or moved as needed; a new clip around
-/// it only re-parents the record.
 fn node_clip(
     w: &mut World,
     n: NodeIdx,
@@ -1091,8 +1030,6 @@ fn node_clip(
     }
 }
 
-/// Encodes one chunk owner: its own box (unless it is a scroll container, whose box belongs to
-/// the chunk around it) and its descendants, stopping at nested owners.
 fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
     let item = w.rows.item[owner as usize];
     let mut out = Emit {
@@ -1169,7 +1106,6 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
     out
 }
 
-/// Owners of an item in paint order: an owner's chunk comes before those nested in it.
 fn owner_order(w: &World, root: NodeIdx) -> Vec<NodeIdx> {
     let mut out = Vec::new();
     let mut stack = vec![root];
@@ -1184,8 +1120,6 @@ fn owner_order(w: &World, root: NodeIdx) -> Vec<NodeIdx> {
     out
 }
 
-/// Inner-node props of an owner that is new or moved: its parent slot, its translation, and for
-/// a scroll container its Stage-owned scroll node and viewport clip.
 fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<PropPatch>) {
     let root = w.items.get(&item).map_or(NIL, |i| i.root);
     let space = if owner == root {
@@ -1324,9 +1258,6 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     w.owners.insert(owner, o2);
 }
 
-/// The clip a nested owner inherits: the nearest one above it, a scroll container's viewport or
-/// a box that clips what it holds (`overflow: Clip`, its clip made when its owner's chunk was
-/// encoded, before this one's).
 fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
     let mut n = w.rows.parent[owner as usize];
     while n != NIL {
@@ -1344,8 +1275,6 @@ fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
     0
 }
 
-/// Builds the hit map of an item (`02e` §10.1): one region per node with handlers, in paint
-/// order, in the space of its owner's inner node, with the node's binding generation.
 fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
     let mut regions: Vec<HitRegion> = Vec::new();
     let mut values: Vec<lince_wire::ValueTrack> = Vec::new();
@@ -1514,8 +1443,6 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
     HitMap::new(regions)
 }
 
-/// Whether a node's handlers make its region take the pointer (a root with key handlers only
-/// keeps the body's region, C-42).
 fn takes_pointer(h: &crate::rows::Handlers) -> bool {
     h.context.is_some()
         || h.click.is_some()
@@ -1530,15 +1457,11 @@ fn takes_pointer(h: &crate::rows::Handlers) -> bool {
         || h.drag_out.is_some()
 }
 
-/// The colour word of a picker prim (Stage 198a621a): opaque alpha in bits 24–31 and, for the
-/// saturation–value square, the hue in turns × 65535 in bits 0–15.
 fn picker_word(hue_degrees: Option<f32>) -> u32 {
     let turns = hue_degrees.map_or(0.0, |h| h.rem_euclid(360.0) / 360.0);
     0xFF00_0000 | ((turns * 65535.0).round() as u32 & 0xFFFF)
 }
 
-/// A chunk's flags: text, and images, which the Stage indexes to damage the chunks that show a
-/// slot when its texture lands, is replaced or is dropped.
 fn flags_of(prims: &[Prim], has_text: bool) -> u32 {
     let mut f = if has_text { chunk_flags::HAS_TEXT } else { 0 };
     if prims.iter().any(|p| p.kind_bits() == Kind::Image as u32) {
@@ -1547,29 +1470,17 @@ fn flags_of(prims: &[Prim], has_text: bool) -> u32 {
     f
 }
 
-/// The summary frame's border and corner radius: the old canvas item's frame ("Sand border
-/// thickness", "Sand roundness"), as the item's theme gives them.
 const SUMMARY_BORDER: f32 = crate::theme::length(crate::theme::slot::BORDER_WIDTH);
 const SUMMARY_RADIUS: f32 = crate::theme::length(crate::theme::slot::ROUNDNESS);
-/// The band behind a picture card's summary title: its height on the screen (the title's line
-/// and padding, in logical px), and its colour: the Sand background, two thirds opaque.
 const SUMMARY_BAND_H: f32 = 17.0;
 const SUMMARY_BAND: u32 = crate::theme::faded(
     crate::theme::colour(crate::theme::slot::SAND_BACKGROUND),
     170,
 );
-/// A summary card's frame, border and title: the old canvas item's ("Sand background", "Sand
-/// border", "Sand text").
 const SUMMARY_FILL: u32 = crate::theme::colour(crate::theme::slot::SAND_BACKGROUND);
 const SUMMARY_EDGE: u32 = crate::theme::colour(crate::theme::slot::SAND_BORDER);
 const SUMMARY_INK: u32 = crate::theme::colour(crate::theme::slot::SAND_INK);
 
-/// Summary chunk of an item (`04c` C3): one frame `Rect` under the item's identity node and the
-/// title as glyph prims under a `SCREEN_SIZED` node, clipped by the box. A picture card's summary
-/// shows its picture inside the frame (C-107) — its Live version while one is at hand, else its
-/// thumbnail, over its average colour until either has come — with a band of constant height on
-/// the screen behind the title, so the title reads on any picture; its clip is then rounded as
-/// the frame is.
 fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     let Some(it) = w.items.get(&item) else {
         return;
@@ -1749,8 +1660,6 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
 }
 
-/// A value control's track: the thumb travels the control's padding box; its translations at
-/// fraction 0 and 1 are in the thumb's parent's space, as its transform node holds them.
 fn value_track(w: &World, n: NodeIdx, spec: &crate::rows::ValueSpec) -> lince_wire::ValueTrack {
     let mut t = lince_wire::ValueTrack {
         target: NodeRef(n),
@@ -1789,9 +1698,6 @@ fn value_track(w: &World, n: NodeIdx, spec: &crate::rows::ValueSpec) -> lince_wi
     t
 }
 
-/// The font instance of each glyph's own face at one size: a fallback face (CJK in a Latin
-/// label) has its own units per em, which the instance carries. Remembers the last face, so a
-/// run of glyphs of one face costs one lookup.
 pub(crate) struct FontInsts {
     size: f32,
     last: Option<(lince_wire::FaceId, u32)>,
@@ -1814,7 +1720,6 @@ impl FontInsts {
     }
 }
 
-/// Walks a layout's colour runs alongside its glyphs (in order): the colour of glyph `k`.
 pub(crate) struct ColourRuns<'a> {
     runs: &'a [(u32, u32, u32)],
     at: usize,
@@ -1837,8 +1742,6 @@ impl<'a> ColourRuns<'a> {
     }
 }
 
-/// Publishes everything that changed into `txn`: per item, chunk swaps, props, the hit map, the
-/// size serial and the natural size (`05e` §1 steps 6–7).
 pub fn publish(w: &mut World, txn: &mut Txn) {
     txn.items.append(&mut w.gone);
     let mut items: Vec<ItemId> = Vec::new();
@@ -1898,10 +1801,6 @@ pub fn publish(w: &mut World, txn: &mut Txn) {
     w.hit_dirty.clear();
 }
 
-/// Compute this once from Content's immutable primitives. The Stage can then
-/// recheck the moving node and its viewport without reading the GPU arena.
-/// Text layout boxes are estimates. Include the outlines above and below
-/// every actual pen, even for fallback faces and combining marks.
 fn chunk_band(slot: u32, range: ArenaRange, prims: &[Prim], reach: f32) -> Option<ChunkBand> {
     let first = prims.first()?;
     if first.clip == 0 || prims.len() < 16 {
@@ -2228,8 +2127,6 @@ mod tests {
         assert_eq!(a.by_addr.len(), 2, "merged back into one range per block");
     }
 
-    /// Small ranges come from their class's free list, constant time; a range given back is the
-    /// next one of its class handed out.
     #[test]
     fn small_ranges_reuse_their_class() {
         let mut a = RangeAlloc::default();
@@ -2254,7 +2151,6 @@ mod tests {
         assert_eq!(RangeAlloc::held(10_000), 10_000);
     }
 
-    /// When the map has no room, the free slots go back into it, merged, and the range fits.
     #[test]
     fn free_slots_are_reclaimed_before_failing() {
         let mut a = RangeAlloc::default();

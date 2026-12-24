@@ -1,7 +1,3 @@
-//! The Organ component library (CC13) through the stage double: its query of Sand Records, a
-//! component inspected on a worker, added to the canvas through the Program, deleted, and a
-//! composition saved into the Organ with the allowlisted action.
-
 use lince_components::organ::{OrganDef, OrganOp, QUERY};
 use lince_components::{Components, Kind};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Request, Row, Snapshot, Value};
@@ -107,8 +103,6 @@ fn the_organ_lists_inspects_adds_deletes_and_saves() {
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Action { id: i, record: None, action } if *i == id && action.contains("\"kind\":\"sand\"") && action.contains("create-record"))));
 }
 
-/// A contact's packages (CC13): the catalogue, one package shown with what it asks for, its
-/// licences and credits, and received only once that has been shown.
 #[test]
 fn a_contacts_package_shows_what_it_asks_for_before_it_is_received() {
     use lince_components::organ::{PACKAGES, asks_for, package_query, receive_action};
@@ -221,9 +215,6 @@ fn a_contacts_package_shows_what_it_asks_for_before_it_is_received() {
     assert_eq!(asks_for("[]"), "It asks for no permissions.");
 }
 
-/// Another Organ's library is changed there (through the Program's connection, `RemoteOrgan`):
-/// a component renamed, the selection saved as a new one, a component deleted, each a change of
-/// that Organ's components, then its list asked for again.
 #[test]
 fn another_organs_components_are_renamed_saved_and_deleted_there() {
     use lince_components::organ::{RemoteAsk, RemoteOrgan};

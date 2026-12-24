@@ -1,5 +1,3 @@
-//! Private, append-only scenario postings. All quantities are grams, all clocks
-//! are monotone scenario seconds. No simulated transfer reaches a live Organ.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -15,8 +13,6 @@ pub enum Component {
     Rubber,
     Glass,
     Stone,
-    /// The key points to a persistent component definition in the scenario.
-    /// The grams of each new component close independently.
     Custom(u64),
 }
 
@@ -73,8 +69,6 @@ pub struct Lot {
     pub name: String,
     pub at: u64,
     pub grams: BTreeMap<Component, u64>,
-    /// Absolute measurement bound at issuance. For the remaining fraction
-    /// use Ledger::portion_uncertainty_g, independently of spend order.
     pub uncertainty_g: u64,
 }
 
@@ -104,7 +98,6 @@ impl Lot {
     }
 }
 
-/// A whole-gram edge. Multiple edges per product preserve exact source fractions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Portion {
     pub lot: u64,
@@ -142,8 +135,6 @@ pub enum Boundary {
     Export {
         shipment: u64,
     },
-    /// An explicit exception in a fictional scenario. The owner must re-derive
-    /// mass and inertia on adoption using the referenced geometry revision.
     Create {
         permit: u64,
     },
@@ -171,8 +162,6 @@ pub struct Receipt {
     pub revision: u64,
 }
 
-/// Per-component quantities, including transfers across the simulation
-/// boundary. Reserved grams are part of the closing balance until consumed.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Balance {
     #[serde(with = "total")]
@@ -191,8 +180,6 @@ pub struct Balance {
     pub reserved_g: u128,
 }
 
-/// A cumulative flow can exceed one lot's u64 range. Keep such totals
-/// lossless through both serde_json::Value and the native read envelope.
 mod total {
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(value: &u128, writer: S) -> Result<S::Ok, S::Error> {
@@ -219,10 +206,7 @@ mod total {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Book {
-    /// Spent lots retain their identity with an empty composition.
     lots: BTreeMap<u64, Lot>,
-    /// Original nominal masses of uncertain lots. Reconstruct from immutable
-    /// opening balances and first receipts. Never trust an imported cache.
     #[serde(skip)]
     issued_g: BTreeMap<u64,u64>,
     used: BTreeMap<u64, u64>,
@@ -245,8 +229,6 @@ mod snapshot {
     }
 }
 
-/// A fork may inherit receipts from differently authorized branches without
-/// inheriting the right to make the same boundary changes again.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Segment {
@@ -345,8 +327,6 @@ fn sum(parts: &[Portion]) -> Result<Amounts, String> {
 
 pub(super) const MATERIAL_LIMIT: &str = "material budget exhausted";
 
-/// One account per active alternative. Replaying a completed book and
-/// admitting its next posting must use the same definition of consumption.
 #[derive(Default)]
 pub(super) struct Draw {
     total: u64,
@@ -437,7 +417,6 @@ impl Ledger {
         })
     }
 
-    /// Set by the branch owner at opening only. A branch fork does not carry this grant.
     pub fn authorize(
         &mut self,
         imports: bool,
@@ -574,8 +553,6 @@ impl Ledger {
         &self.opening
     }
 
-    /// A historical inventory contains balances only. It cannot commit a
-    /// reservation or acquire a parent's branch permissions.
     pub fn stock_at(&self, at_s: u64) -> Result<BTreeMap<u64, Lot>, String> {
         let mut inventory: BTreeMap<_, _> =
             self.opening.iter().map(|l| (l.id, l.clone())).collect();
@@ -631,9 +608,6 @@ impl Ledger {
             .fold(total, |n, p| n.saturating_sub(p.grams))
     }
 
-    /// A partial draw changes stock, not the denominator of its original
-    /// measurement. Otherwise committing one reservation could invalidate
-    /// an independent reservation for the very same remaining grams.
     pub(super) fn portion_uncertainty_g(&self,lot:&Lot,grams:u64)->Result<u64,String> {
         if lot.uncertainty_g==0 {
             return Ok(0);
@@ -643,9 +617,6 @@ impl Ledger {
         u64::try_from(weight.div_ceil(u128::from(original))).map_err(|_|"uncertainty overflow".into())
     }
 
-    /// The measured mass error follows all components in proportion to
-    /// their nominal source mass. Sum absolute bounds across inputs, rounding
-    /// each outwards. Unlike quantities these bounds do not represent stock.
     pub fn uncertainty_g(&self, sources: &[Portion]) -> Result<u64, String> {
         sources.iter().try_fold(0u64, |total, source| {
             let lot = self
@@ -741,8 +712,6 @@ impl Ledger {
         Ok(())
     }
 
-    /// Reserve only positive net storage per transaction. A pending departure
-    /// cannot be relied upon to make room for a different pending arrival.
     fn check_capacity(&self, change: &Change) -> Result<(), String> {
         let mut used = self.book.used.clone();
         let mut reserved = Amounts::new();
@@ -857,7 +826,6 @@ impl Ledger {
         Ok(())
     }
 
-    /// Called by the serial branch owner under its current geometry guard.
     pub fn commit(&mut self, c: &Change, geometry: u64, now_s: u64) -> Result<Receipt, String> {
         if let Some(&i) = self.book.transactions.get(&c.transaction) {
             let r = &self.book.postings[i];
@@ -948,7 +916,6 @@ impl Ledger {
         self.origins_of([lot])
     }
 
-    /// Shared ancestors of a multi-lot posting are visited just once.
     pub(super) fn origins_of(&self, lots: impl IntoIterator<Item = u64>) -> Vec<u64> {
         self.walk(lots, true)
     }
@@ -957,8 +924,6 @@ impl Ledger {
         self.walk([lot], false)
     }
 
-    /// Charge opening stock once as it first enters work and charge all imports.
-    /// Subsequent moves and splits keep their mass but add no new material.
     pub fn drawn_g(&self) -> Result<u64, String> {
         let mut draw = Draw::default();
         for receipt in self.postings() {
@@ -967,9 +932,6 @@ impl Ledger {
         Ok(draw.total)
     }
 
-    /// Check every persisted edge, custodian, destination, receipt and historical
-    /// grant by rebuilding a new book from the opening lots. Reservations can be
-    /// interleaved, so receipt revisions need not advance by exactly two.
     pub fn audit(&self) -> Result<(), String> {
         if self.history.len() > 64 || self.leases.len() > 256 {
             return Err("stock history limit".into());
@@ -1040,7 +1002,6 @@ impl Ledger {
         self.balance()
     }
 
-    /// A separate fold of boundary components used at each trusted step.
     pub(super) fn balance(&self) -> Result<(), String> {
         let mut balance = BTreeMap::<Component, i128>::new();
         let mut used = BTreeMap::new();
@@ -1087,7 +1048,6 @@ impl Ledger {
     }
 }
 
-/// Allocate indivisible minor units by largest fractional remainder and stable lot ID.
 pub fn allocate(total: u64, weights: &[(u64, u64)]) -> Result<BTreeMap<u64, u64>, String> {
     let denominator = weights
         .iter()

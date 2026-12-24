@@ -1,6 +1,3 @@
-//! Manufacturing follows every path through the active assembly definition.
-//! A slot inside a repeated subassembly has one definition but several uses.
-//! Hiding it in a particular view does not change population.
 use super::*;
 use crate::driver::ailuros_project::assembly::model;
 
@@ -63,8 +60,6 @@ pub(super) fn leaves(doc: &Document) -> Result<Vec<Leaf>, String> {
     Ok(rows)
 }
 
-/// For a standalone layout the board itself is the root. In a kit, repeat
-/// its population for each assembled instance, keeping one fabrication file.
 pub(super) fn copies(leaves: &[Leaf], design: &str) -> Vec<Vec<SlotId>> {
     let mut locations = leaves
         .iter()

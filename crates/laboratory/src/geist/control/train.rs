@@ -1,10 +1,3 @@
-//! General numerical policy fitting for the bounded Laboratory worker.
-//!
-//! Supervised labels are in the model's output coordinates. A reward search
-//! scores the actual deployment model through the caller's resettable simulator.
-//! Neither route owns a binding or has any way to issue Workspace operations.
-//! Only the selected model is needed for inference. Checkpoints remain private
-//! training data and must be paired with the original rows or frozen simulator.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -42,15 +35,12 @@ pub enum Split {
 pub enum Loss {
     #[default]
     Mse,
-    /// The label is a distribution over the legal classes in output order.
-    /// Inference produces linear logits, with the first class winning ties.
     CrossEntropy,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Example {
-    /// Recoveries and augmentations share the original trajectory's ID.
     pub episode: u64,
     pub input: Vec<f64>,
     pub target: Vec<f64>,
@@ -60,26 +50,16 @@ pub struct Example {
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub seed: u64,
-    /// A separate seed keeps examples and simulator starts comparable when
-    /// repeating an experiment with different optimizer seeds.
     pub split_seed: u64,
     pub epochs: u32,
-    /// Empty for a linear readout. Otherwise each hidden layer uses tanh.
     pub hidden: Vec<usize>,
     pub batch: usize,
     pub learning_rate: f64,
     pub loss: Loss,
-    /// Optional legal-choice mask per demonstration. False labels must carry
-    /// no mass. A refused action must never be recorded as an intentional pass.
     pub masks: Vec<Vec<bool>>,
-    /// Optional complete assignment, e.g. to freeze an existing exam cohort
-    /// while adding recoveries, or to provide real stress episodes.
     pub splits: BTreeMap<u64, Split>,
-    /// Even number of paired perturbations evaluated per search generation.
     pub population: usize,
-    /// Rollouts per search candidate and per evaluation partition.
     pub episodes: usize,
-    /// Perturbation magnitude in parameter coordinates.
     pub noise: f64,
 }
 
@@ -128,14 +108,10 @@ impl Config {
         Ok(())
     }
 
-    /// External trainers consume the same validated examples but need not
-    /// use the CPU trainer's dense topology or parameter budget.
     pub(super) fn validate_examples(&self, rows: &[Example]) -> Result<(), String> {
         Dataset::new(rows, self).map(|_| ())
     }
 
-    /// Count examples processed, including baseline, validation and final
-    /// evaluation, before allocating optimizer buffers or dispatching a worker.
     pub fn fit_steps(
         &self,
         rows: &[Example],
@@ -163,8 +139,6 @@ impl Config {
         Layout::new(inputs, outputs, &self.hidden)?.admit(count)
     }
 
-    /// Count whole rollouts. The caller converts this to solver steps using
-    /// its fixed horizon and reserves that cost before worker dispatch.
     pub fn search_steps(&self, resume: Option<&Checkpoint>, epochs: u32) -> Result<u64, String> {
         Schedule::search(self)?.reserve(self, resume, epochs)
     }
@@ -176,7 +150,6 @@ pub struct Score {
     pub rows: usize,
     pub loss: f64,
     pub accuracy: Option<f64>,
-    /// ID of the trajectory containing the largest individual loss.
     pub worst_episode: u64,
 }
 
@@ -194,8 +167,6 @@ pub struct Assessment {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Report {
-    /// Best frozen model seen so far, with normalization already folded in.
-    /// On a stop before baseline evaluation this is the unscored initializer.
     pub model: Model,
     pub checkpoint: Checkpoint,
     pub complete: bool,
@@ -203,24 +174,17 @@ pub struct Report {
     pub epochs: u32,
     pub best_epoch: u32,
     pub training: f64,
-    /// Falls back to training loss when no validation episode exists.
-    /// Never claim held-out performance unless has_validation is true.
     pub validation: f64,
     pub has_validation: bool,
     pub test: Option<f64>,
     pub stress: Option<f64>,
-    /// Row evaluations or complete simulator rollouts in this dispatch.
     pub steps: u64,
-    /// Sizes in Train, Validation, Test, Stress order.
     pub split_counts: [usize; 4],
     pub synthetic_stress: bool,
     pub class_histogram: Vec<usize>,
     pub summary: String,
 }
 
-/// Run up to `epochs` additional epochs, including the remainder of any
-/// interrupted epoch. A supplied initial model starts a fresh Adam optimizer.
-/// Resume restores the exact optimizer, partial scores and deterministic order.
 pub fn fit(
     rows: &[Example],
     config: &Config,
@@ -241,10 +205,6 @@ pub fn fit(
     job.run(&mut data, initial, resume, epochs)
 }
 
-/// Maximize return with paired, two-sided parameter perturbations. `task`
-/// identifies the frozen binding, evaluation contract and simulator revision.
-/// Every callback must reset to the supplied seed. It receives an inert model
-/// and a named split, never a live controller or mutable training state.
 #[expect(
     clippy::too_many_arguments,
     reason = "The worker supplies a frozen task, its two dimensions, run state and callbacks independently"

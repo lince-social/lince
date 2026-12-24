@@ -1,68 +1,27 @@
-//! The typed records of a workspace's 3D world (J-24): what the 3D workstream's World is built from
-//! (its field lists, `crates/world/HANDOFF.md` "For the Program: typed scene additions"; its types
-//! `Material`, `Light`, `terrain::Effect`; W-11, W-13, W-14, W-33, W-51), with the product's
-//! ranges. Pure data: the Stage builds the World from them.
-//!
-//! - A **material** belongs to a workspace (at most [`MAX_MATERIALS`] each, at most
-//!   [`MAX_TEXTURE_ASSETS`] of them with an asset texture); [`SceneOp::SetMaterial`] adds or
-//!   replaces one, [`SceneOp::RemoveMaterial`] removes it. Its id is its own.
-//! - A placement's **3D record** ([`Spatial`]) is keyed by the placement's id like an Area's: a
-//!   light's ([`Content::Light`], at most [`MAX_LIGHTS`] a workspace, [`MAX_SHADOWED`] with a
-//!   shadow), a terrain effect's (a native placement of kind [`TERRAIN_KIND`]: its centre is the
-//!   placement's position), a model's or splat cloud's ([`Content::Model`], [`Content::Splat`]:
-//!   its asset is the content's source, its pose the placement's position and orientation).
-//!   Replaced whole or cleared by [`SceneOp::SetSpatial`]; removed with its placement.
-//! - A workspace's **lighting** beside its lights (ambient, exposure) is
-//!   [`SceneOp::SetLighting`]; a workspace without one has [`Lighting::default`].
-//!
-//! [`SceneOp::SetMaterial`]: crate::SceneOp::SetMaterial
-//! [`SceneOp::RemoveMaterial`]: crate::SceneOp::RemoveMaterial
-//! [`SceneOp::SetSpatial`]: crate::SceneOp::SetSpatial
-//! [`SceneOp::SetLighting`]: crate::SceneOp::SetLighting
-//! [`Content::Light`]: crate::Content::Light
-//! [`Content::Model`]: crate::Content::Model
-//! [`Content::Splat`]: crate::Content::Splat
-
 use crate::model::Text;
 use crate::pid::Pid;
 
-/// The setting by which a placement names the material its slab shows in 3D: one of its
-/// workspace's materials, as a [`crate::Value::Pid`] (agreed with the 3D workstream; P-47). Any
-/// other value is refused.
 pub const MATERIAL_KEY: &str = "3d.material";
 
-/// The setting by which a light placement's intensity follows the task state of the element it
-/// is attached to (its group's other member: the old "Next light driver"), as a
-/// [`crate::Value::Text`] naming a [`LightDrive`] other than the constant one; absent: constant.
-/// Any other value is refused.
 pub const LIGHT_DRIVE_KEY: &str = "3d.light-drive";
 
-/// What drives an attached light's intensity (the old `LightDrive`): its own intensity always, or
-/// its intensity times the element's Record's task reading, through the element's shader task
-/// and progress mapping.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LightDrive {
     #[default]
     Constant,
-    /// Lit while the task is pending.
     Pending,
-    /// Lit once the task is completed.
     Completed,
-    /// As bright as the task's progress (0–1).
     Progress,
 }
 
-/// A Record's task as a light driver reads it (the shader effect's resolved task and progress).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TaskReading {
     pub pending: bool,
     pub completed: bool,
-    /// 0–1, when the mapping has one.
     pub progress: Option<f32>,
 }
 
 impl LightDrive {
-    /// The old names, as the old status showed them.
     pub fn name(self) -> &'static str {
         match self {
             LightDrive::Constant => "Constant",
@@ -72,7 +31,6 @@ impl LightDrive {
         }
     }
 
-    /// The old order: Constant, Pending, Completed, Progress, and round again.
     pub fn next(self) -> LightDrive {
         match self {
             LightDrive::Constant => LightDrive::Pending,
@@ -82,7 +40,6 @@ impl LightDrive {
         }
     }
 
-    /// The [`LIGHT_DRIVE_KEY`] setting's value: none for the constant driver.
     pub fn value(self) -> Option<crate::Value> {
         let word = match self {
             LightDrive::Constant => return None,
@@ -93,8 +50,6 @@ impl LightDrive {
         Some(crate::Value::Text(word.into()))
     }
 
-    /// The driver a [`LIGHT_DRIVE_KEY`] setting names (`None`, or a value it does not name:
-    /// constant).
     pub fn of(value: Option<&crate::Value>) -> LightDrive {
         match value {
             Some(crate::Value::Text(t)) => match &**t {
@@ -107,9 +62,6 @@ impl LightDrive {
         }
     }
 
-    /// The factor of the light's intensity (the old `strength`): 1 for the constant driver;
-    /// otherwise from the element's task reading, and 0 while it has none (an element without a
-    /// Record or a shader effect, or one whose effect is off).
     pub fn strength(self, reading: Option<TaskReading>) -> f32 {
         if self == LightDrive::Constant {
             return 1.0;
@@ -130,45 +82,31 @@ impl LightDrive {
     }
 }
 
-/// The most materials a workspace keeps.
 pub const MAX_MATERIALS: usize = 64;
-/// The most materials of a workspace with an asset texture (each at most 1,024 px).
 pub const MAX_TEXTURE_ASSETS: usize = 16;
-/// The most lights a workspace keeps, and the most of them that cast a shadow.
 pub const MAX_LIGHTS: usize = 8;
 pub const MAX_SHADOWED: usize = 2;
-/// The native kind of a terrain effect's placement.
 pub const TERRAIN_KIND: &str = "terrain-effect";
-/// The longest formula text a terrain effect keeps (the backend compiles it, W-34).
 pub const MAX_FORMULA: usize = 4_096;
 
-/// A surface's material (the World's `Material`, W-11).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MaterialSpec {
     pub pid: Pid,
     pub workspace: Pid,
     pub lit: bool,
-    /// sRGB 0–1 with alpha.
     pub colour: [f32; 4],
     pub texture: Texture,
-    /// sRGB 0–1 with alpha: the marks of grain and tiles.
     pub pattern_colour: [f32; 4],
-    /// 0.25–64, both axes.
     pub repeat: f32,
-    /// 0.089–1.
     pub roughness: f32,
-    /// 0–1.
     pub metallic: f32,
-    /// 0–32, times the colour.
     pub emissive: f32,
     pub cast_shadows: bool,
     pub receive_shadows: bool,
-    /// Alpha below ½ discarded.
     pub cutout: bool,
 }
 
 impl MaterialSpec {
-    /// The World's defaults.
     pub fn new(pid: Pid, workspace: Pid) -> MaterialSpec {
         MaterialSpec {
             pid,
@@ -187,7 +125,6 @@ impl MaterialSpec {
         }
     }
 
-    /// Why the values are outside the product's ranges, if they are.
     pub fn invalid(&self) -> Option<&'static str> {
         let unit = |c: &[f32]| c.iter().all(|v| (0.0..=1.0).contains(v));
         if !unit(&self.colour) || !unit(&self.pattern_colour) {
@@ -214,33 +151,24 @@ impl MaterialSpec {
     }
 }
 
-/// A material's texture.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Texture {
     Plain,
     Grain,
-    /// Grout 0–0.5.
     Tiles {
         grout: f32,
     },
     Brushed,
-    /// An asset (its 32-hex id), at most 1,024 px.
     Asset(Text),
 }
 
-/// A light's record (the World's `Light`, W-13); its position is its placement's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LightSpec {
     pub kind: LightKind,
-    /// Directional and spot: where it shines (normalised when the World is built).
     pub dir: [f32; 3],
-    /// sRGB 0–1.
     pub colour: [f32; 3],
-    /// Lumens for a point or spot light, lux for a directional one.
     pub intensity: f32,
-    /// Point and spot: units, 1–100,000.
     pub range: f32,
-    /// Its shadow map's side (256, 512 or 1,024), if it casts one.
     pub shadow: Option<u32>,
     pub enabled: bool,
 }
@@ -288,11 +216,9 @@ impl LightSpec {
     }
 }
 
-/// What kind of light.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LightKind {
     Point,
-    /// Radians, 0 < inner ≤ outer ≤ 1.5.
     Spot {
         inner: f32,
         outer: f32,
@@ -300,20 +226,14 @@ pub enum LightKind {
     Directional,
 }
 
-/// A terrain effect's record (the World's `terrain::Effect`, W-33); its centre is its placement's
-/// canvas position.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TerrainEffectSpec {
     pub name: Text,
     pub enabled: bool,
     pub preset: TerrainPreset,
-    /// |a| ≤ 100,000.
     pub amplitude: f64,
-    /// 32–100,000 each.
     pub radii: [f64; 2],
-    /// Radians.
     pub rotation: f64,
-    /// 2–16.
     pub falloff: f64,
 }
 
@@ -337,24 +257,18 @@ impl TerrainEffectSpec {
     }
 }
 
-/// A terrain effect's shape.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TerrainPreset {
     Hill,
     Valley,
     Slope,
     Ring,
-    /// A formula the backend compiles (W-34).
     Formula(Text),
 }
 
-/// A model's or splat cloud's record (W-51); its asset is its content's source, its pose the
-/// placement's position and orientation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InstanceSpec {
-    /// Units per metre, (0, 100,000]; times an Area's scale.
     pub scale: f32,
-    /// A splat cloud's drawn-splat budget, instead of the tier's (200,000 at tier 0, C9.4).
     pub budget: Option<u32>,
 }
 
@@ -379,7 +293,6 @@ impl InstanceSpec {
     }
 }
 
-/// A placement's 3D record.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Spatial {
     Light(LightSpec),
@@ -396,7 +309,6 @@ impl Spatial {
         }
     }
 
-    /// Bytes it holds, roughly, for undo accounting.
     pub fn weight(&self) -> usize {
         match self {
             Spatial::Terrain(t) => {
@@ -412,10 +324,8 @@ impl Spatial {
     }
 }
 
-/// A workspace's lighting beside its lights (W-14).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lighting {
-    /// Linear RGB.
     pub ambient: [f32; 3],
     pub exposure_ev100: f32,
 }
@@ -440,7 +350,6 @@ impl Lighting {
     }
 }
 
-/// Whether `id` is an asset's id: 32 hexadecimal digits.
 pub fn is_asset_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -451,8 +360,6 @@ use crate::op::{ApplyError, Entity, Expect, Guarded, SceneOp};
 type Inverse = Result<Vec<Guarded>, ApplyError>;
 
 impl Spatial {
-    /// Whether it fits a placement of content `c`: a light's a light, a model's a model or splat
-    /// cloud, a terrain effect's a native placement of [`TERRAIN_KIND`].
     pub fn fits(&self, c: &Content) -> bool {
         match self {
             Spatial::Light(_) => *c == Content::Light,
@@ -463,7 +370,6 @@ impl Spatial {
 }
 
 impl Scene {
-    /// The lights of workspace `ws`: each light placement's id and record.
     pub fn lights_of(&self, ws: Pid) -> impl Iterator<Item = (Pid, &LightSpec)> + '_ {
         self.spatial.iter().filter_map(move |(pid, s)| match s {
             Spatial::Light(l) if self.placements.get(pid).is_some_and(|p| p.workspace == ws) => {
@@ -473,7 +379,6 @@ impl Scene {
         })
     }
 
-    /// The materials of workspace `ws`.
     pub fn materials_of(&self, ws: Pid) -> impl Iterator<Item = &MaterialSpec> + '_ {
         self.materials.values().filter(move |m| m.workspace == ws)
     }
@@ -608,7 +513,6 @@ impl Scene {
         }])
     }
 
-    /// Takes placement `pid`'s 3D record as the placement goes: the op that puts it back.
     pub(crate) fn take_spatial(&mut self, pid: Pid) -> Option<Guarded> {
         let s = self.spatial.remove(&pid)?;
         Some(Guarded {
@@ -620,7 +524,6 @@ impl Scene {
         })
     }
 
-    /// Takes workspace `ws`'s materials and lighting as it goes: the ops that put them back.
     pub(crate) fn take_world(&mut self, ws: Pid) -> Vec<Guarded> {
         let mut back: Vec<Guarded> = self
             .lighting
@@ -652,8 +555,6 @@ impl Scene {
         back
     }
 
-    /// The 3D records' consistency: each material's and lighting's workspace exists, each record's
-    /// placement exists and fits it, the limits hold.
     pub(crate) fn check_world(&self) -> Result<(), String> {
         for (pid, m) in &self.materials {
             if m.pid != *pid || !self.workspaces.contains_key(&m.workspace) {
@@ -737,8 +638,6 @@ mod tests {
         })
     }
 
-    /// Records fit their placements, keep the product's ranges and limits, come back with an undo,
-    /// and go with their placement or workspace (and come back with its undo).
     #[test]
     fn records_fit_keep_their_limits_and_undo() {
         let mut contents = vec![Content::Light; 9];
@@ -894,7 +793,6 @@ mod tests {
         s.check().expect("consistent");
     }
 
-    /// The old drivers in the old order, and the old strengths: none without a reading.
     #[test]
     fn a_light_driver_steps_in_the_old_order_and_reads_the_task() {
         let mut d = LightDrive::Constant;

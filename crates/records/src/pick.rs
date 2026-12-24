@@ -1,13 +1,3 @@
-//! The picker (RX66–RX68): a button that opens a list of Records or concepts found by name, and
-//! hands the one picked to its host — the Extension Editor's "Browse Records", a preset's "Choose
-//! assertion concept", "Choose object Record" and "Choose unit concept".
-//!
-//! Its results are a windowed query re-issued as the text changes (`RecordQuery::Pick`, RX66–RX67
-//! changed: no "Search" button, no timeout; the results shown stay until the newer answer lands),
-//! owned by the picker and ended when it closes. It is a popup of the shared controls: the filter
-//! takes the keyboard; a press on a result, or Enter for the first one, picks it and closes the
-//! picker; Escape, a press outside, or its button again close it, the keyboard back on its button.
-
 use crate::kit;
 use crate::queries::{PICKS, Pick, RecordQuery};
 use lince_content::bus::{FieldId, RecordId, SubDemand};
@@ -22,17 +12,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The picker's box.
 pub const SIZE: [f32; 2] = [340.0, 360.0];
 const ROW_H: f32 = 28.0;
-/// The filter's longest text, in characters.
 const FILTER_MAX: usize = 256;
 
 pub const LOADING: &str = "Loading choices…";
 pub const NO_MATCHES: &str = "No matches";
 pub const CAPPED: &str = "Showing the first 100 results. Type to narrow the list.";
 
-/// What hears a pick: the Record (or concept) picked, and the name it was listed under.
 pub type OnPick = Rc<dyn Fn(&mut World, RecordId, Arc<str>)>;
 
 struct State {
@@ -51,8 +38,6 @@ impl State {
     }
 }
 
-/// A button `label` under `parent` that opens a picker of `what`; `on_pick` hears what was
-/// picked. Returns the button.
 pub fn button(w: &mut World, parent: NodeIdx, label: &str, what: Pick, on_pick: OnPick) -> NodeIdx {
     let st = Rc::new(State {
         what,
@@ -101,8 +86,6 @@ fn open(w: &mut World, st: &Rc<State>) {
     st.open.set(p);
 }
 
-/// The name a result is listed under: a concept's name; a Record's title, else "@slug", else
-/// "Untitled" (RX66: its name, title or id).
 fn name_of(
     w: &mut World,
     what: Pick,
@@ -125,7 +108,6 @@ fn name_of(
     }
 }
 
-/// The picker's rows (RX66–RX68).
 fn rows(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<State>) {
     let col = w.node(
         root,

@@ -1,23 +1,3 @@
-//! The one worker method a part's solids are evaluated under (Ailuros 04, "Build solids by
-//! extrusion, revolution, Boolean operations, drilling, rounding, shelling and patterns…").
-//!
-//! A part's feature history lowers itself into a kernel-neutral [`Program`]
-//! (`lince_world::cad::history::Built::program`). [`evaluate`] sends it, sealed, to the released
-//! kernel's worker program beside the application ([`kernels::RELEASED_DRIVER`],
-//! [`kernels::worker_path`]) under [`METHOD`], confined and bounded exactly as every kernel trial
-//! runs ([`kernels`]' `dispatch` with `Limits::CAD_KERNEL`), and checks the [`Evaluation`] it
-//! answers against the program before anyone reads it.
-//!
-//! The worker side is [`solids_method`]: it reads and checks the program, hands it to a
-//! [`SolidKernel`] and checks its answer the same way. Changing the kernel is implementing that
-//! trait in another worker and naming it in [`kernels::RELEASED_DRIVER`]; the part, the program
-//! and the answer stay as they are.
-//!
-//! Exchange (Ailuros 04, "Exchange accepted solids as STEP AP242 files…") runs in the same worker
-//! under two more methods, the same way: [`import`] reads a STEP file under [`IMPORT_METHOD`] and
-//! [`export`] writes a part's AP242 file and 3MF build under [`EXPORT_METHOD`]. Their worker sides
-//! ([`import_method`], [`export_method`]) check what goes in and what comes out exactly as
-//! [`solids_method`] does, around an [`ExchangeKernel`].
 use std::path::Path;
 
 use lince_worker::{Cancel, Launcher};
@@ -32,18 +12,14 @@ use super::kernels;
 pub use lince_world::cad::exchange::{EXPORT_METHOD, IMPORT_METHOD};
 pub use lince_world::cad::solid::METHOD;
 
-/// The largest program a worker accepts, bytes.
 pub const MAX_PROGRAM_BYTES: usize = 16 * 1024 * 1024;
 
-/// Evaluates `program` with the released kernel installed beside the running application.
 pub fn evaluate(program: &Program, cancel: &Cancel) -> Result<Evaluation, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let root = exe.parent().ok_or("application directory unavailable")?;
     evaluate_in(root, program, cancel)
 }
 
-/// [`evaluate`] with the released kernel's worker looked for in `workers`: what a check of a
-/// released worker runs.
 pub fn evaluate_in(
     workers: &Path,
     program: &Program,
@@ -65,8 +41,6 @@ pub fn evaluate_in(
     Evaluation::from_json(&answer, program)
 }
 
-/// Runs `method` in the released kernel's worker found in `workers`, confined and bounded as
-/// every kernel trial runs.
 fn run_released(
     workers: &Path,
     method: &str,
@@ -86,7 +60,6 @@ fn run_released(
     kernels::dispatch(&launcher, method, input, parameters, cancel)
 }
 
-/// The directory the running application is installed in, where its workers stand.
 fn installed() -> Result<std::path::PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     exe.parent()
@@ -94,14 +67,10 @@ fn installed() -> Result<std::path::PathBuf, String> {
         .ok_or_else(|| "application directory unavailable".to_owned())
 }
 
-/// Reads the STEP file kept at `file` (`mechanical/imports/<name>.step`) whose bytes are `bytes`
-/// with the released kernel installed beside the running application: what it imports, or why
-/// it imports nothing.
 pub fn import(file: &str, bytes: &[u8], cancel: &Cancel) -> Result<ImportReport, String> {
     import_in(&installed()?, file, bytes, cancel)
 }
 
-/// [`import`] with the released kernel's worker looked for in `workers`.
 pub fn import_in(
     workers: &Path,
     file: &str,
@@ -122,13 +91,10 @@ pub fn import_in(
     Ok(report)
 }
 
-/// Exports a part with the released kernel installed beside the running application. Every
-/// import of its program must be attached ([`Program::attach`]).
 pub fn export(request: &ExportRequest, cancel: &Cancel) -> Result<ExportAnswer, String> {
     export_in(&installed()?, request, cancel)
 }
 
-/// [`export`] with the released kernel's worker looked for in `workers`.
 pub fn export_in(
     workers: &Path,
     request: &ExportRequest,
@@ -146,20 +112,12 @@ pub fn export_in(
     ExportAnswer::from_json(&answer, request)
 }
 
-/// A kernel that reads and writes exchange files inside a worker.
 pub trait ExchangeKernel {
-    /// The kernel's name and version, as its answers state them.
     fn identity(&self) -> (String, String);
-    /// Reads `text`, the STEP file `request` names: the solid it imports, or every unsupported
-    /// and missing piece of geometry by name.
     fn import(&mut self, request: &ImportRequest, text: &str) -> Result<ImportReport, String>;
-    /// Builds the request's program and writes what it asks for, each file read back.
     fn export(&mut self, request: &ExportRequest) -> Result<ExportAnswer, String>;
 }
 
-/// The worker side of [`IMPORT_METHOD`]: `input` is the file's bytes and `parameters` an
-/// [`ImportRequest`]. The bytes must be the version the request names, and the report is checked
-/// against the request before it leaves the worker.
 pub fn import_method(
     kernel: &mut dyn ExchangeKernel,
     input: &[u8],
@@ -191,9 +149,6 @@ pub fn import_method(
     Ok(report.to_json())
 }
 
-/// The worker side of [`EXPORT_METHOD`]: `input` is an [`ExportRequest`] and `parameters` must be
-/// empty. The answer is checked against the request, and refused by its size when it would not
-/// fit one answer.
 pub fn export_method(
     kernel: &mut dyn ExchangeKernel,
     input: &[u8],
@@ -220,18 +175,11 @@ pub fn export_method(
     Ok(bytes)
 }
 
-/// A kernel that evaluates a [`Program`] inside a worker.
 pub trait SolidKernel {
-    /// The kernel's name and version, as the answer states them.
     fn identity(&self) -> (String, String);
-    /// Runs every step in order and measures every body the program leaves and every section of
-    /// it. A step the kernel cannot do is refused by its number and kind, never skipped.
     fn run(&mut self, program: &Program) -> Result<Evaluation, String>;
 }
 
-/// The worker side of [`METHOD`]: `input` is the program's JSON and `parameters` must be empty.
-/// The program is checked before the kernel sees it and the answer after, so a worker never
-/// answers for another program, a body it did not measure or a section it left out.
 pub fn solids_method(
     kernel: &mut dyn SolidKernel,
     input: &[u8],
@@ -258,7 +206,6 @@ mod tests {
         BodyMeasure, Frame, Region, SCHEMA, SectionMeasure, SectionPlane, Step,
     };
 
-    /// A stand-in that measures a prism by its closed form, to test the method's own checks.
     struct Prism {
         drop_section: bool,
     }
@@ -300,8 +247,6 @@ mod tests {
         }
     }
 
-    /// The method answers only for the program it was given: a section left out, a stray
-    /// parameter or a malformed program is refused.
     #[test]
     fn the_solid_method_checks_the_program_and_the_answer() {
         let program = Program {
@@ -342,7 +287,6 @@ mod tests {
         );
     }
 
-    /// With no worker installed the evaluation is refused by name, never answered.
     #[test]
     fn an_absent_evaluator_is_named() {
         let empty = tempfile::tempdir().expect("a folder");

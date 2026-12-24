@@ -1,21 +1,3 @@
-//! The description (DE): a Record's body, written in Markdown, shown and edited inside another
-//! component's view (DE1) — the full Record view first (RV32).
-//!
-//! Three modes in one group, the current one selected (DE5–DE10 changed, X3): "Raw" (the editor),
-//! "Pretty" (the rendered body), "Side by side". The editor edits the Record's body through its
-//! text session (DE12–DE13: typing shows at once in every view of the Record, other replicas'
-//! operations merge in, the draft outlives the view). The rendered body is the body cut into
-//! blocks with stable ids (`content::markdown`): a short body as a column of blocks, a long one as
-//! a measured virtual list, so only the blocks near the view are laid out (DE20 changed). The body
-//! is cut again only while the rendered body shows (DE14) and only around an edit (Content's
-//! `markdown::recut`; the first cut of a long body, and a large change, on a worker), and an edit
-//! rebuilds only the blocks it changed (DE75–DE77 changed). A task item's box ticks it with one
-//! text operation on the body (`05ai` §3; DECISIONS RE-6).
-//!
-//! What the body holds beyond text — links that open, embedded Records, pictures by their kind
-//! of source, diagrams — and the "Transclude…" panel are [`crate::body`]'s, through Content's
-//! Markdown hooks. "Draw…" opens the native drawing editor for the current description.
-
 use crate::kit;
 use lince_content::bus::{FieldId, RecordId};
 use lince_content::markdown::{self, Block, MdLook};
@@ -27,24 +9,16 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The fill of the mode shown: a light accent, as the chosen button of a set is marked elsewhere
-/// (the Space Castles' `parts::visual`), a theme reference.
 pub const CHOSEN: u32 = lince_controls::look::faded(kit::ACCENT, 72);
 
-/// The longest body the editor holds, in characters (DE12).
 pub const BODY_MAX: usize = 65_536;
-/// A body of at most this many blocks is rendered as a column in its host; a longer one as a
-/// measured virtual list of [`LONG_HEIGHT`].
 pub const SHORT_BLOCKS: usize = 64;
-/// The rendered height of a long body.
 pub const LONG_HEIGHT: f32 = 480.0;
 
-/// A mode button's look: the buttons' frame, filled with [`CHOSEN`] while its mode shows.
 pub fn mode_visual(on: bool) -> Visual {
     kit::button_visual(if on { CHOSEN } else { 0 })
 }
 
-/// The three modes (DE5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Raw,
@@ -72,22 +46,14 @@ impl Mode {
     }
 }
 
-/// How a host shows a description.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DescDef {
     pub record: RecordId,
-    /// Whether the body can be edited here (DE2, DE3).
     pub editable: bool,
-    /// The editor's height (DE2: 280 in a full view; DE4: 480 in the Shader Castle).
     pub editor_h: f32,
-    /// A save-state line above the modes (DE16).
     pub save_state: bool,
 }
 
-/// How a body's Markdown looks in a Record view (DE21–DE28).
-/// The old description's look (`description/markup.rs`): paragraphs 16 px (headings from it),
-/// every run in the card's text colour — bold and italic by face, not by colour —, links in
-/// "Accent and focus", inline code on a faint grey, a quote's bar in the accent; code 14 px.
 pub fn look(w: &World) -> MdLook {
     MdLook {
         body: kit::text(kit::LEAD, kit::SAND_INK),
@@ -114,11 +80,8 @@ pub fn look(w: &World) -> MdLook {
     }
 }
 
-/// A change of at most this many bytes is cut again here and now; a larger one on a worker.
 const INLINE_CHANGE_BYTES: usize = markdown::INLINE_PARSE_BYTES;
 
-/// How many bytes two texts differ by: what the longer one holds between their common start and
-/// their common end (compared 64 bytes at a time, then byte by byte).
 fn changed_bytes(a: &str, b: &str) -> usize {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     let n = a.len().min(b.len());
@@ -141,14 +104,8 @@ fn changed_bytes(a: &str, b: &str) -> usize {
     a.len().max(b.len()) - start - end
 }
 
-/// A cut that landed: the text, and its blocks.
 type Cut = (Arc<str>, Arc<[Block]>);
 
-/// The blocks of `record`'s body, cut while `wanted` reads true. The first cut is of the whole
-/// body: here and now when it is short, on a worker when it is long. After it, an edit is cut
-/// again only around its change (`markdown::recut`, Content's C-126: blocks outside the change keep
-/// their ids, so only the changed blocks get new rows): here and now when the change is small, on
-/// the worker when it is large. One job at a time; the newest text wins.
 fn blocks(
     w: &mut World,
     record: RecordId,
@@ -200,8 +157,6 @@ fn blocks(
     out
 }
 
-/// A description of `def.record` under `parent`, in the mode `mode` holds (view state the host
-/// keeps). Returns its column.
 pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mode>) -> NodeIdx {
     let col = w.node(
         parent,

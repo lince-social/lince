@@ -1,6 +1,3 @@
-//! Route local desktop calls to the actual placed bench. A weak registry
-//! cannot keep a Castle alive, reopen its journal, bypass the native worker
-//! slot, or apply an old preview to a replacement instance.
 mod group;
 pub(super) use group::Registry as Groups;
 mod preview;

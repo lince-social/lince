@@ -1,5 +1,3 @@
-//! A bounded ridge comparator on exactly the same observed inputs and splits
-//! as the learned model. Never fit, normalize or choose parameters on an exam.
 use super::{BTreeMap, Dataset, Split};
 
 pub(super) struct Linear {

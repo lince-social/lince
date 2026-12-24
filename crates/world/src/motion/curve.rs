@@ -1,19 +1,7 @@
-//! Authored curves: the keys of one pose coordinate over a clip's time, and the curve they
-//! define. A key holds a time on the kernel's clock (nanoseconds from the clip's start) and a
-//! value in degrees; its interpolation shapes the segment after it. `Smooth` is a cubic Hermite
-//! segment with Catmull–Rom slopes (wrapped across the end of a looping clip, flat at the ends of
-//! one that plays once), so the curve is continuous with a continuous slope; `Linear` is a
-//! straight segment.
-//!
-//! The curve's second derivative is linear inside each segment, which is what makes the sampled
-//! clip's error bound exact ([`super::clip::Sampled`]).
-
 use lince_wire::stepping::{SECOND, Time};
 
-/// The most keys one curve holds.
 pub const MAX_KEYS: usize = 1_024;
 
-/// How a key's segment (to the next key) is shaped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Interp {
     Linear,
@@ -29,7 +17,6 @@ impl Interp {
     }
 }
 
-/// One key: a time from the clip's start, a value in degrees and the shape of the segment after it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Key {
     pub at: Time,
@@ -55,12 +42,10 @@ impl Key {
     }
 }
 
-/// Seconds of a time, for slopes in degrees per second.
 pub fn seconds(t: Time) -> f64 {
     t as f64 / SECOND as f64
 }
 
-/// The keys of one coordinate, in time order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Curve {
     pub keys: Vec<Key>,
@@ -71,9 +56,6 @@ impl Curve {
         Curve { keys }
     }
 
-    /// The segment holding `t`: the index of the key that starts it. `None` before the first
-    /// key, after the last, or with fewer than two keys. A time on a key belongs to the segment
-    /// after it, except the last key's, which ends the last segment.
     pub fn segment(&self, t: Time) -> Option<usize> {
         let n = self.keys.len();
         if n < 2 {
@@ -87,11 +69,6 @@ impl Curve {
         Some(after.saturating_sub(1).min(n - 2))
     }
 
-    /// The slope at key `i`, in degrees per second: Catmull–Rom from its neighbours. At the ends
-    /// of a looping curve (`period` is the clip's duration) the neighbours wrap: the key before
-    /// the first is the one before the last, a period earlier, and the key after the last is the
-    /// second, a period later, so both ends share one slope. At the ends of a curve that plays
-    /// once the slope is flat.
     pub fn slope(&self, i: usize, period: Option<Time>) -> f64 {
         let n = self.keys.len();
         if n < 2 || i >= n {
@@ -119,7 +96,6 @@ impl Curve {
         if dt > 0.0 { (v1 - v0) / dt } else { 0.0 }
     }
 
-    /// The value at `t` (degrees): the first key's value before it, the last key's after it.
     pub fn value(&self, t: Time, period: Option<Time>) -> f64 {
         let (Some(first), Some(last)) = (self.keys.first(), self.keys.last()) else {
             return 0.0;
@@ -136,8 +112,6 @@ impl Curve {
         }
     }
 
-    /// The value and the second derivative (degrees per second²) at `t` on segment `i`, with `t`
-    /// clamped to the segment.
     pub fn on_segment(&self, i: usize, t: Time, period: Option<Time>) -> (f64, f64) {
         let (Some(a), Some(b)) = (self.keys.get(i), self.keys.get(i + 1)) else {
             return (self.keys.last().map_or(0.0, |k| k.value), 0.0);
@@ -166,7 +140,6 @@ impl Curve {
         }
     }
 
-    /// The least and greatest key values; `(0, 0)` without keys.
     pub fn range(&self) -> (f64, f64) {
         if self.keys.is_empty() {
             return (0.0, 0.0);

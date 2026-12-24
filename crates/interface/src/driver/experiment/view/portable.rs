@@ -1,6 +1,3 @@
-//! Rebuild a bench experiment from project sources and explicit electrical
-//! boundary conditions. A repeat uses its own clock and never moves a control
-//! or attaches another load to the live groups.
 use super::{
     Bench, Terminal, Value, Which,
     clock::{Control, Resistance, Run},

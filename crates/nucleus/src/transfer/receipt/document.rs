@@ -1,5 +1,3 @@
-//! Wire documents for receipt authority, review, publication, and proof fragments.
-
 use std::collections::BTreeSet;
 
 use schemars::JsonSchema;

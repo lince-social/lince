@@ -1,5 +1,3 @@
-//! A native simulator can teach a predictor before any policy exists.
-//! The forecast worker accepts the very same Dataset as owner or log imports.
 use super::{Dataset, Digest, Model, Source, Split, Transition, World, fingerprint};
 use crate::geist::control::{
     Controller, Decision, Feature, Mode,
@@ -11,7 +9,6 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct Capture {
     pub problem: Problem,
-    /// None leaves the ordinary owner behavior in effect.
     pub teacher: Option<Model>,
     pub episodes: u32,
     pub seed: u64,

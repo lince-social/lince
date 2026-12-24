@@ -1,8 +1,3 @@
-//! Fixture B48's proofs: units rounded once, render units from root frames, relative poses
-//! within 16 levels, measurements in their own frames, both routes travelled both ways without a
-//! break and with stable selection, features drawn within a thousandth of their size, a second
-//! view that changes nothing of the first, and no cost from empty extent.
-
 use super::fixture::{self, NODE_HALF, NODE_LEVELS};
 use super::frame::{Decimal, ElementKey, FrameKey, FramePose, Frames, PathError, Unit};
 use super::route::{Report, ScaleRoute, WIDEN};
@@ -16,7 +11,6 @@ fn close(a: f64, b: f64, tol: f64) {
     assert!((a - b).abs() <= tol, "{a} against {b} (tolerance {tol})");
 }
 
-/// Whether `want` appears in `got` in order (other names may lie between).
 fn in_order(got: &[&str], want: &[&str]) -> bool {
     let mut it = got.iter();
     want.iter().all(|w| it.any(|g| g == w))
@@ -26,7 +20,6 @@ fn names(r: &Report) -> Vec<&str> {
     r.views[0].units.iter().map(|(n, _)| n.as_str()).collect()
 }
 
-/// What every travelled step must show.
 fn travelled_well(r: &Report) {
     let v = &r.views[0];
     assert_eq!(r.limits, 0, "{}", r.text());
@@ -190,8 +183,6 @@ fn ellipsoid_patches_bound_their_surface() {
     }
 }
 
-/// The completion check's first part: both routes, inward and outward, with stable selection;
-/// the render unit follows the frame the camera is in; features within a thousandth of their size.
 #[test]
 fn both_routes_both_ways_keep_selection_precision_and_continuity() {
     let mut r = ScaleRoute::open();
@@ -265,8 +256,6 @@ fn both_routes_both_ways_keep_selection_precision_and_continuity() {
     assert!(out.text().starts_with("Outward: 180 frames"));
 }
 
-/// The completion check's second part (its timing is the showcase's): widening the empty outer
-/// extent a thousand times changes no active row, byte or draw list in any frame.
 #[test]
 fn widening_the_empty_extent_a_thousand_times_changes_no_row_byte_or_draw() {
     let c = ScaleRoute::compare_extents();
@@ -281,8 +270,6 @@ fn widening_the_empty_extent_a_thousand_times_changes_no_row_byte_or_draw() {
     );
 }
 
-/// The completion check's third part: a second view at the far structure keeps its own render
-/// unit and near plane, and neither changes the other's picture.
 #[test]
 fn a_second_view_keeps_its_own_unit_and_changes_nothing_of_the_first() {
     let mut r = ScaleRoute::open();
@@ -328,7 +315,6 @@ fn a_second_view_keeps_its_own_unit_and_changes_nothing_of_the_first() {
     );
 }
 
-/// A view whose camera relates to no frame of its root draws nothing rather than guessing.
 #[test]
 fn a_root_unrelated_to_the_camera_draws_nothing() {
     let (mut frames, fx) = fixture::build(1.0);
@@ -360,8 +346,6 @@ fn a_root_unrelated_to_the_camera_draws_nothing() {
     assert_eq!(view::choose_root(&frames, lone, &cam), fx.ball);
 }
 
-/// Seen from the far cube, the structure's root cube is about 10¹² render units away: it is drawn
-/// at the far distance, in its own direction and with its own angular size.
 #[test]
 fn far_content_keeps_its_direction_and_angular_size() {
     let (frames, fx) = fixture::build(1.0);

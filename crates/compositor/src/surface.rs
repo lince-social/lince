@@ -1,11 +1,3 @@
-//! Surfaces: creation, commits, buffers, frame callbacks, presentation feedback, subsurface trees.
-//!
-//! A commit becomes one [`SurfaceCommit`]: the state that became current, with the buffer
-//! described and held, damage in both spaces, and the callbacks it asked for queued under its
-//! serial. Smithay applies a synchronised subsurface's state together with its parent's and
-//! calls the commit handler for each surface of that transaction, children first; those
-//! commits are gathered and reported as one [`Commit`].
-
 use std::sync::{Mutex, MutexGuard};
 
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
@@ -81,7 +73,6 @@ pub(crate) fn role_from_name(name: Option<&'static str>) -> Option<Role> {
     })
 }
 
-/// What a commit read out of the surface's current state, before buffers are resolved.
 struct Raw {
     assignment: Option<BufferAssignment>,
     delta: [i32; 2],
@@ -235,9 +226,6 @@ fn read_current(
 }
 
 impl State {
-    /// Turns the surface's newly current state into a [`SurfaceCommit`], and says whether the
-    /// commit changed what its window's tree reports (a buffer appeared or went away, a new
-    /// size, a new window geometry). An ordinary new frame changes none of these.
     fn build_commit(
         &mut self,
         id: SurfaceId,
@@ -392,7 +380,6 @@ impl State {
         ))
     }
 
-    /// Reports the group gathered so far as one [`Commit`].
     pub(crate) fn close_group(&mut self) {
         if !self.pending_group.is_empty() {
             let surfaces = std::mem::take(&mut self.pending_group);
@@ -408,8 +395,6 @@ impl State {
         }
     }
 
-    /// Recomputes the flattened tree of a root and reports it when it changed.
-    /// Runs at every commit that closes a group, so it allocates only when the tree changed.
     pub(crate) fn refresh_tree(&mut self, root: SurfaceId) {
         let Some(wl) = self.wl(root) else {
             self.trees.remove(&root);
@@ -427,7 +412,6 @@ impl State {
         self.tree_scratch = scratch;
     }
 
-    /// Mapped or unmapped, for the roles that map.
     pub(crate) fn update_mapping(&mut self, id: SurfaceId) {
         let Some(rec) = self.surfaces.get(&id) else {
             return;
@@ -456,7 +440,6 @@ impl State {
         }
     }
 
-    /// Sends `wl_callback.done` for every waiting frame callback of a surface.
     pub(crate) fn frame_done(&mut self, id: SurfaceId, time_ms: u32) {
         if let Some(rec) = self.surfaces.get_mut(&id) {
             for (_, cb) in rec.frame_callbacks.drain(..) {
@@ -465,8 +448,6 @@ impl State {
         }
     }
 
-    /// Content up to `through` was shown: frame callbacks of those commits are done, their
-    /// feedback presented (the newest) or discarded (superseded ones).
     pub(crate) fn presented(&mut self, id: SurfaceId, through: CommitSerial, info: &PresentInfo) {
         let output = self.outputs.get(&info.output).map(|o| o.output.clone());
         let Some(rec) = self.surfaces.get_mut(&id) else {
@@ -533,7 +514,6 @@ impl State {
         rec.feedbacks = kept;
     }
 
-    /// Content up to `through` will never be shown: its feedback is discarded.
     pub(crate) fn discarded(&mut self, id: SurfaceId, through: CommitSerial) {
         let Some(rec) = self.surfaces.get_mut(&id) else {
             return;
@@ -550,10 +530,6 @@ impl State {
         });
     }
 
-    /// Creates the dmabuf global, or replaces its default feedback.
-    /// Per-surface feedback (`get_surface_feedback`): `tranches` go first, before the default
-    /// ones (a plane's formats flagged scan-out while the surface could be scanned out
-    /// directly); `None` returns the surface to the default feedback.
     pub(crate) fn set_surface_dmabuf_feedback(
         &mut self,
         id: SurfaceId,
@@ -605,8 +581,6 @@ impl State {
         Ok(())
     }
 
-    /// Tells a surface (and its subsurfaces) its preferred scale: fractional where bound,
-    /// integer (`wl_surface.preferred_buffer_scale`, rounded up) otherwise.
     pub(crate) fn send_scale(&mut self, id: SurfaceId, scale: f64) {
         let Some(wl) = self.wl(id) else { return };
         let mut ids = Vec::new();
@@ -635,7 +609,6 @@ impl State {
         }
     }
 
-    /// The scale a new surface is told before its first configure.
     pub(crate) fn initial_scale(&self, id: SurfaceId) -> f64 {
         self.surfaces
             .get(&id)
@@ -644,8 +617,6 @@ impl State {
     }
 }
 
-/// Every surface of a subsurface tree in paint order with its offset from the root, appended
-/// to `out`.
 pub(crate) fn flatten_tree_into(root: &WlSurface, out: &mut Vec<TreeEntry>) {
     let root_id = root.id();
     compositor::with_surface_tree_upward(

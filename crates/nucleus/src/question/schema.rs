@@ -5,11 +5,6 @@ use serde_json::Value;
 use super::{MAX_CHOICES, MAX_FORM_BYTES, MAX_PATTERN_BYTES, choices::choice_refs};
 use crate::json::encoded_len;
 
-/// Validates a bounded flat question form and its supported constraints.
-///
-/// # Errors
-///
-/// Returns the first form, field or choice validation diagnostic.
 #[expect(
     clippy::map_err_ignore,
     reason = "preserves the public invalid-pattern diagnostic"

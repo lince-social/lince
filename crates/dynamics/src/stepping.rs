@@ -1,22 +1,3 @@
-//! A Dynamics world on the stepping interface of the time and event kernel (Workspace M5.R6,
-//! EVT.T04), beside the physics thread ([`crate::thread`]), which keeps its own 120 Hz loop and
-//! parks when every world rests.
-//!
-//! - **Clock.** The fixed 1/120 s step: step `k` ends at exactly `k × TICK_NS` of the domain's
-//!   time ([`lince_wire::stepping::DYNAMICS`]). The world steps only while it moves or a command
-//!   waits, as on the thread: at rest it is not due ([`Stepping::next_due`] is `None`), and its
-//!   time moves on without steps.
-//! - **Commands.** [`DynamicsDomain::push`] queues a command; it is applied at the next step
-//!   boundary, before the step, and logged with the world's tick (the thread's order).
-//! - **State** (M5.R7, M5.R8). A world is a function of its settings and its `(tick, command)`
-//!   log (Y2), so its snapshot is that log with the commands still queued, and setting it replays
-//!   the log ([`crate::thread::replay`]). A native capture of the engine's state, to restore
-//!   without replaying, is left to a later stage.
-//! - **Ports.** Input `wake` (a truth value; true wakes every body), output `awake bodies`
-//!   (a whole number), which follows the step and so feeds nothing through at the same time.
-//!   Events the world sends the Stage and Content are not carried here; batches belong to the
-//!   thread.
-
 use lince_wire::stepping::{
     Advanced, Clock, DYNAMICS, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time, Ty,
     Value,
@@ -26,12 +7,9 @@ use lince_wire::{Pose, Row, TICK_NS, Vel, WorldId, WorldSettings};
 use crate::thread::{WorldLog, replay};
 use crate::world::{Outbox, World, WorldCmd};
 
-/// The input that wakes every body when it turns true.
 pub const WAKE: PortId = 0;
-/// The output that counts the bodies awake.
 pub const AWAKE: PortId = 1;
 
-/// A world advanced by the kernel's master.
 #[derive(Debug)]
 pub struct DynamicsDomain {
     name: String,
@@ -49,7 +27,6 @@ pub struct DynamicsDomain {
     changed: Vec<(Row, Pose, Vel)>,
 }
 
-/// A domain's state, inside a [`Snapshot`].
 #[derive(Clone, Debug)]
 struct Saved {
     id: WorldId,
@@ -62,7 +39,6 @@ struct Saved {
 }
 
 impl DynamicsDomain {
-    /// A new, empty world `id` with `settings`, at time 0.
     pub fn new(name: &str, id: WorldId, settings: WorldSettings) -> DynamicsDomain {
         DynamicsDomain {
             name: name.to_string(),
@@ -84,7 +60,6 @@ impl DynamicsDomain {
         }
     }
 
-    /// Queues `cmd` for the next step boundary.
     pub fn push(&mut self, cmd: WorldCmd) {
         self.pending.push(cmd);
     }
@@ -93,13 +68,10 @@ impl DynamicsDomain {
         &self.world
     }
 
-    /// Committed Area boundary changes observed on the live Stage outbox.
     pub fn crossings(&self) -> u64 {
         self.crossings
     }
 
-    /// At most `steps` steps per advance; the rest at the next one (the domain falls behind
-    /// rather than holding its master).
     pub fn set_max_steps(&mut self, steps: u32) {
         self.max_steps = steps.max(1);
     }
@@ -108,13 +80,10 @@ impl DynamicsDomain {
         self.pending.is_empty() && self.world.at_rest()
     }
 
-    /// The end of the next step.
     fn next_step(&self) -> Time {
         DYNAMICS.next_after(self.now).unwrap_or(self.now)
     }
 
-    /// The queued commands at this tick, then one step (or, with physics off, the commands'
-    /// effects without a step, as the thread does).
     fn step_once(&mut self) {
         let tick = self.world.tick();
         for cmd in self.pending.drain(..) {

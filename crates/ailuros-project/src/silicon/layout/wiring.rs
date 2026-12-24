@@ -1,6 +1,3 @@
-//! Orthogonal DEF routes in integer nanometres. A named single-cut via
-//! expands to its cut and both landings. Reject unrepresented shapes and
-//! routing conventions instead of leaving them out of the connectivity.
 use super::*;
 use crate::silicon::{
     geometry::{
@@ -13,8 +10,6 @@ use crate::silicon::{
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Element {
     pub shape: Shape,
-    /// The rectangular sheet model is local. A distributed network or
-    /// equivalent circuit must be used for an end-to-end resistance.
     pub ohm: f64,
     pub ff: f64,
 }
@@ -277,9 +272,6 @@ impl Survey {
         }
         Ok(hits)
     }
-    /// Net names play no role while discovering connectivity. Compare the
-    /// resulting partition with the DEF and intended master connections
-    /// only after discovering the physical islands.
     pub fn extract(&mut self, t: &Technology, die: Rect) -> Result<(), String> {
         let n = self.pieces.len();
         if n == 0 || n > 100_000 {

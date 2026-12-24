@@ -1,22 +1,3 @@
-//! What the Program says to the user in a line (P-79): nothing to undo, a workspace limit, a save
-//! of the shortcuts that failed, an undo that touched a workspace no output shows.
-//!
-//! Content keeps such lines in `World::notices` ("messages for a status line"); only the Program
-//! and the code editor push them, and nothing showed them before. At the end of each Content turn
-//! in which component code ran, the lines pushed since are taken — each is said once — and said through
-//! the workspace components' transient notice (`refused::say`, an ordinary element pinned at the bottom
-//! centre, gone by itself ten seconds after its newest message, or at Dismiss):
-//!
-//! - **In order, never lost.** The lines of one turn are said together, one under the other.
-//!   What the notice still shows — earlier lines, or a refused command's reason — stays above
-//!   them while it is there, up to [`KEPT_LINES`] earlier lines; a turn's own lines all show.
-//! - **Nothing at rest, nothing when there are none.** A turn with no line pays one emptiness
-//!   test.
-//! - **Heard.** The notice's text is a polite live region: a screen reader says it when it is
-//!   free.
-//! - **One action.** A line may offer an action ([`offer`]: "Show" opens the workspace an undo
-//!   touched); its button stays while its line shows.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -26,18 +7,12 @@ use lince_content::world::World;
 use lince_workspace::Workspace;
 use lince_workspace::refused::{self, NoticeAction};
 
-/// The most earlier lines kept above a turn's own.
 pub const KEPT_LINES: usize = 3;
 
-/// The lines the notice shows, on Content's thread (a World extension).
 pub struct Notices {
     components: Workspace,
-    /// The lines the notice shows now, oldest first, and the text they made: while the notice
-    /// shows that text, they are still on screen.
     lines: RefCell<Vec<Arc<str>>>,
     text: RefCell<Arc<str>>,
-    /// The line that offers an action, with it: offered again with each message while that line
-    /// still shows.
     action: RefCell<Option<(Arc<str>, NoticeAction)>>,
 }
 
@@ -49,7 +24,6 @@ impl std::fmt::Debug for Notices {
     }
 }
 
-/// Says what component code pushed into `World::notices`, at the end of the turn that pushed it.
 pub fn install(w: &mut World, components: &Workspace) {
     let notices = Rc::new(Notices {
         components: components.clone(),
@@ -67,9 +41,6 @@ pub fn install(w: &mut World, components: &Workspace) {
     }));
 }
 
-/// Says `line` with an action, a button named `label` that runs `run` and closes the notice. The
-/// lines pushed before it in this turn are said first, above it. Without the notices installed
-/// the line is pushed like any other.
 pub fn offer(w: &mut World, line: Arc<str>, label: &str, run: Rc<dyn Fn(&mut World)>) {
     let Some(notices) = w.ext::<Notices>() else {
         w.notices.push(line);
@@ -90,8 +61,6 @@ pub fn offer(w: &mut World, line: Arc<str>, label: &str, run: Rc<dyn Fn(&mut Wor
     );
 }
 
-/// What the notice shows once `new` lines are said: what it still shows (`shown`: its earlier
-/// lines, oldest first) trimmed to [`KEPT_LINES`], then every new line.
 pub fn lines_after(shown: &[Arc<str>], new: &[Arc<str>]) -> Vec<Arc<str>> {
     let kept = &shown[shown.len().saturating_sub(KEPT_LINES)..];
     kept.iter().chain(new).cloned().collect()
@@ -147,9 +116,6 @@ mod tests {
         );
     }
 
-    /// On the stage double with the workspace components: lines pushed in one turn are said once, in
-    /// order, in one notice; a later line goes under them while the notice is there; an offered
-    /// action's button runs it and closes the notice; a turn without lines says nothing.
     #[test]
     fn lines_are_said_once_in_order_and_an_action_stays_with_its_line() {
         use lince_content::harness::{StageDouble, headless_content};

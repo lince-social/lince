@@ -1,9 +1,3 @@
-//! Dynamics comes to rest while no view shows the workspace whose bodies moved: the program's
-//! "awake" state clears when Dynamics says so (`DynEvent::Settled`), with no frame drawn for it.
-//! Before, only a frame that sampled the settled snapshot cleared it, and no frame samples a
-//! workspace no view shows, so it stayed set until that workspace was shown again (a rest watch
-//! then waited forever with nothing on the output moving).
-
 use lince_stage::harness::{NullStageConfig, spawn_null};
 use lince_stage::scene::types::premul_rgba8;
 use lince_stage::shell::DynState;
@@ -12,8 +6,6 @@ use lince_wire::{DynEvent, Vel};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait: generous, because the machine is loaded; a passing run never waits
-/// for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 #[test]

@@ -1,31 +1,11 @@
-//! Display magnification and rotation as rules: a display shown enlarged around a point, and
-//! the mapping between an output's logical space, its picture and what the display shows.
-//!
-//! The rules are the product's (`crates/host/src/magnification.rs` and `mapping.rs`, engine-free
-//! there too), restated on this core's terms:
-//!
-//! - **Logical** px: what the Stage lays out in, per output, from its top-left corner.
-//! - The **picture**: the output's composed image, `scale` device px per logical px.
-//! - **Physical** px: the display's own, after the quarter turn and the magnification.
-//!
-//! A magnified display shows a part of the picture ([`source`]), `1 / factor` of each side, kept
-//! around the pointer and inside the picture. The Stage composes the picture as ever; the host
-//! shows the part (a display plane's source rectangle on the physical session, stage DS-125).
-//! Nothing here touches a device: hosts and tests share the arithmetic.
-
-/// The least factor: nothing enlarged.
 pub const MINIMUM: f32 = 1.0;
-/// The greatest factor.
 pub const MAXIMUM: f32 = 4.0;
-/// One step of "increase" and "decrease".
 pub const STEP: f32 = 0.25;
 
-/// Whether `factor` is one a display can be asked for.
 pub fn valid(factor: f32) -> bool {
     factor.is_finite() && (MINIMUM..=MAXIMUM).contains(&factor)
 }
 
-/// A change of the factor from the desktop's commands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Adjustment {
     Increase,
@@ -34,7 +14,6 @@ pub enum Adjustment {
 }
 
 impl Adjustment {
-    /// The factor after this change of `current`, inside the range.
     pub fn factor(self, current: f32) -> f32 {
         let current = if valid(current) { current } else { MINIMUM };
         match self {
@@ -45,7 +24,6 @@ impl Adjustment {
     }
 }
 
-/// A display turned by quarter turns.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum QuarterTurn {
     #[default]
@@ -56,12 +34,10 @@ pub enum QuarterTurn {
 }
 
 impl QuarterTurn {
-    /// Whether width and height change places.
     pub fn swaps_axes(self) -> bool {
         matches!(self, QuarterTurn::Clockwise90 | QuarterTurn::Clockwise270)
     }
 
-    /// The picture's size for a display of `physical` px.
     pub fn source_size(self, physical: [u32; 2]) -> [u32; 2] {
         if self.swaps_axes() {
             [physical[1], physical[0]]
@@ -70,7 +46,6 @@ impl QuarterTurn {
         }
     }
 
-    /// The turn that undoes this one.
     pub fn inverse(self) -> QuarterTurn {
         match self {
             QuarterTurn::Clockwise90 => QuarterTurn::Clockwise270,
@@ -79,8 +54,6 @@ impl QuarterTurn {
         }
     }
 
-    /// `point` of a rectangle of `size`, turned; `None` for a point that is not finite or a
-    /// rectangle with no area.
     pub fn point(self, point: [f64; 2], size: [u32; 2]) -> Option<[f64; 2]> {
         if point.iter().any(|v| !v.is_finite()) || size.contains(&0) {
             return None;
@@ -96,10 +69,6 @@ impl QuarterTurn {
     }
 }
 
-/// The part of a picture of `size` px that a display magnified by `factor` shows: x, y, width,
-/// height in the picture's px. It is `1 / factor` of each side (at least one px), centred on
-/// `anchor` (the pointer, in the picture's px) and moved inside the picture. A factor outside
-/// the range, or an anchor that is not finite, shows the whole picture.
 pub fn source(size: [u32; 2], factor: f32, anchor: [f64; 2]) -> [u32; 4] {
     if !valid(factor)
         || factor <= MINIMUM
@@ -121,8 +90,6 @@ pub fn source(size: [u32; 2], factor: f32, anchor: [f64; 2]) -> [u32; 4] {
     out
 }
 
-/// Where a point of the picture is on a display that shows `source` of a picture of `size` px,
-/// in the display's px before any turn: the part is stretched over the whole display.
 pub fn displayed(point: [f64; 2], source: [u32; 4], size: [u32; 2]) -> [f64; 2] {
     std::array::from_fn(|axis| {
         let shown = f64::from(source[axis + 2].max(1));
@@ -130,8 +97,6 @@ pub fn displayed(point: [f64; 2], source: [u32; 4], size: [u32; 2]) -> [f64; 2] 
     })
 }
 
-/// The point of the picture that a display shows at `point` (its px before any turn): the
-/// inverse of [`displayed`], for a touch on a magnified display.
 pub fn pictured(point: [f64; 2], source: [u32; 4], size: [u32; 2]) -> [f64; 2] {
     std::array::from_fn(|axis| {
         let side = f64::from(size[axis].max(1));
@@ -139,8 +104,6 @@ pub fn pictured(point: [f64; 2], source: [u32; 4], size: [u32; 2]) -> [f64; 2] {
     })
 }
 
-/// One output's whole mapping: logical px to the display's physical px and back, through its
-/// scale, its magnification around an anchor and its quarter turn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mapping {
     physical_size: [u32; 2],
@@ -153,9 +116,6 @@ pub struct Mapping {
 }
 
 impl Mapping {
-    /// The mapping of a display of `physical_size` px showing a picture of `scale` device px per
-    /// logical px, turned by `rotation` and magnified by `magnification` around `anchor`
-    /// (logical px).
     pub fn new(
         physical_size: [u32; 2],
         scale: f32,
@@ -210,7 +170,6 @@ impl Mapping {
         self.physical_size
     }
 
-    /// The picture's size: the display's, with its sides exchanged by a quarter turn.
     pub fn picture_size(&self) -> [u32; 2] {
         self.rotation.source_size(self.physical_size)
     }
@@ -223,12 +182,10 @@ impl Mapping {
         self.magnification
     }
 
-    /// The part of the picture shown: x, y, width, height in its px.
     pub fn source(&self) -> [u32; 4] {
         self.source
     }
 
-    /// The device px of the picture per logical px.
     pub fn scale(&self) -> f64 {
         self.scale
     }
@@ -241,12 +198,10 @@ impl Mapping {
         point_in(self.inverse, point)
     }
 
-    /// The box around a logical rectangle (x, y, width, height) on the display.
     pub fn physical_rectangle(&self, rectangle: [f64; 4]) -> Option<[f64; 4]> {
         rectangle_in(self.forward, rectangle)
     }
 
-    /// The box around a rectangle of the display in logical px.
     pub fn logical_rectangle(&self, rectangle: [f64; 4]) -> Option<[f64; 4]> {
         rectangle_in(self.inverse, rectangle)
     }

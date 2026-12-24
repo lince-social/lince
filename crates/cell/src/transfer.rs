@@ -467,9 +467,6 @@ pub fn spawn_worker(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     })
 }
 
-/// Whether the worker has anything it could act on: an active reference (pulled every minute), or
-/// a delivery, command, pull or attestation queued or failed (retried at its time). On a failed
-/// read it behaves as before.
 async fn transfers_pending(state: &CellRuntime) -> bool {
     store::sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(SELECT 1 FROM transfer_remote_reference WHERE state = 'active')

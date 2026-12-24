@@ -1,5 +1,3 @@
-//! A visual edit changes a complete data document. Keep its original expressions,
-//! including fields the palette leaves alone. Only an admitted graph can run.
 use super::{Definition, Dimension, Limits, MAX_DOCUMENT_BYTES, SCHEMA, name, parse, primitive};
 use serde_json::{Value, json};
 
@@ -10,7 +8,6 @@ pub struct Draft(Value);
 pub enum Term {
     Constant(f64),
     Input(String),
-    /// Multiply an SI value by a ratio, optionally the complementary fraction.
     Scale {
         value: String,
         ratio: String,
@@ -90,7 +87,6 @@ pub enum Edit {
         units: [String; 2],
         points: Vec<[f64; 2]>,
     },
-    /// Explicitly revise the human-readable scope inherited from a source model.
     Limit { key: String, statement: String },
     AddNode(String),
     Element {

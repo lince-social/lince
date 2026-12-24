@@ -5,7 +5,6 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 use super::{log_set_on, protocol, require_active_on, validate_slug};
 use crate::{StoreError, write_tx};
 
-/// Assigns the file origin of a live Record that has none.
 pub async fn set_file_origin_on(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -26,7 +25,6 @@ pub async fn set_file_origin_on(
     Ok(())
 }
 
-/// Updates stored text locally without logging authoring sync operations.
 pub async fn set_text(
     pool: &SqlitePool,
     uid: &str,
@@ -53,7 +51,6 @@ pub async fn set_text(
     Ok(())
 }
 
-/// Updates supplied text fields and records the authoring sync operations.
 pub async fn set_authoring_text(
     pool: &SqlitePool,
     uid: &str,
@@ -65,7 +62,6 @@ pub async fn set_authoring_text(
     tx.commit().await
 }
 
-/// Updates supplied text fields and logs them in the caller's transaction.
 pub async fn set_authoring_text_on(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -99,14 +95,12 @@ pub async fn set_authoring_text_on(
     Ok(())
 }
 
-/// Sets or clears a live Record's slug and logs the change.
 pub async fn set_slug(pool: &SqlitePool, uid: &str, slug: Option<&str>) -> Result<(), StoreError> {
     let mut tx = write_tx(pool).await?;
     set_slug_on(&mut tx, uid, slug).await?;
     tx.commit().await
 }
 
-/// Sets or clears a live Record's slug inside the caller's transaction.
 pub async fn set_slug_on(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -130,7 +124,6 @@ pub async fn set_slug_on(
     log_set_on(tx, uid, "slug", json!(slug)).await
 }
 
-/// Updates the owning Organ locally without logging a sync operation.
 pub async fn set_organ_origin(
     pool: &SqlitePool,
     uid: &str,
@@ -149,7 +142,6 @@ pub async fn set_organ_origin(
     Ok(())
 }
 
-/// Sets or clears a live Record's unit and logs the change.
 pub async fn set_unit(
     pool: &SqlitePool,
     uid: &str,
@@ -188,7 +180,6 @@ impl Reference {
     }
 }
 
-/// Sets or clears a live Record's unit inside the caller's transaction.
 pub async fn set_unit_on(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -214,7 +205,6 @@ pub async fn set_unit_on(
     log_set_on(tx, uid, "unit_uid", json!(unit_uid)).await
 }
 
-/// Sets or clears a live Record's place and logs the change.
 pub async fn set_place(
     pool: &SqlitePool,
     uid: &str,
@@ -225,7 +215,6 @@ pub async fn set_place(
     tx.commit().await
 }
 
-/// Sets or clears a live Record's place inside the caller's transaction.
 pub async fn set_place_on(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,

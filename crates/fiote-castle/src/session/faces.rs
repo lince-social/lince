@@ -1,7 +1,3 @@
-//! Faces (Fiote.md, Faces and activity): initials on one of six tints of the theme, a circle for
-//! a person and a rounded square for a Fiote, stacked with a ring of the ground between them, and
-//! what each one is doing as a mark on its face. Motion is one face's square at a time, at most
-//! ten writes a second and eight moving faces, and none with reduced motion.
 use super::*;
 use lince_content::image::ImageFit;
 use lince_content::style::{Align, Dir};
@@ -9,8 +5,6 @@ use lince_content::world::{Spin, Stroke};
 use lince_controls::theme::Token;
 use std::collections::HashMap;
 
-/// The six tints a face takes, mixed from the theme so every theme keeps them apart: a third of
-/// the way from the Sand background, so initials keep 4.5:1 on each in every preset (`tests`).
 const TINTS: [u32; 6] = [
     look::mixed(Token::SandBackground, Token::Accent, 5),
     look::mixed(Token::SandBackground, Token::Warning, 5),
@@ -19,8 +13,6 @@ const TINTS: [u32; 6] = [
     look::mixed(Token::SandBackground, Token::ClockEvent, 5),
     look::mixed(Token::SandBackground, Token::ClockOverlap, 5),
 ];
-/// The same tints, lighter, for faces under [`SMALL_FACE`] px: their few-pixel initials have
-/// thin strokes that never reach full ink, so the ground keeps more distance from it.
 const SMALL_TINTS: [u32; 6] = [
     look::mixed(Token::SandBackground, Token::Accent, 3),
     look::mixed(Token::SandBackground, Token::Warning, 3),
@@ -29,24 +21,15 @@ const SMALL_TINTS: [u32; 6] = [
     look::mixed(Token::SandBackground, Token::ClockEvent, 3),
     look::mixed(Token::SandBackground, Token::ClockOverlap, 3),
 ];
-/// Below this side, in px (To's and the pickers' 20 px faces), a face takes [`SMALL_TINTS`] and
-/// initials half its side.
 const SMALL_FACE: f32 = 24.;
-/// The most faces moving at once in a Castle.
 const MOVING: u32 = 8;
-/// One turn of the working arc.
 const TURN_S: f64 = 1.6;
-/// Stage measures travel in device pixels. Keep the same angular step when
-/// zoomed in or on a high-density display, with at least 6 px between writes.
 fn arc_step(radius: f32, scale: f32) -> f32 {
     let rate = std::f32::consts::TAU / TURN_S as f32;
     (radius * scale * rate / 10.).max(6.)
 }
-/// The writing dots light in turn, three times a second.
 const DOTS_NS: u64 = 333_000_000;
 
-/// The first byte of the SHA-256 of `data` (FIPS 180-4): what `fiote::config::face` takes a
-/// face's tint and hex initials from, so a face made here looks as the Cell's.
 fn sha256_first(data: &[u8]) -> u8 {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
@@ -111,13 +94,9 @@ fn sha256_first(data: &[u8]) -> u8 {
     h[0].to_be_bytes()[0]
 }
 
-/// Each known Fiote's tint (Fiote.md, Faces: one of six, chosen by the hash): in the order the
-/// Cell lists the Fiotes, root first, each keeps its hash's tint unless an earlier one has it,
-/// then takes the next free one, so up to six Fiotes never share a tint.
 #[derive(Default)]
 struct FioteTints(RefCell<HashMap<String, u8>>);
 
-/// Takes the Fiotes a status lists (`fiotes[].record`): their tints from now on.
 pub(super) fn know_fiotes(w: &mut World, status: &Value) {
     let fiotes = array(&status["fiotes"]);
     if fiotes.is_empty() {
@@ -149,9 +128,6 @@ pub(super) fn know_fiotes(w: &mut World, status: &Value) {
     }
 }
 
-/// Initials and a tint for a face the Cell did not describe, as `fiote::config::face` makes
-/// them: the first letters of two words, or two letters of one, else two hex digits of the
-/// SHA-256 of `id`, whose first byte also chooses the tint.
 fn local(id: &str, name: &str) -> (String, u8) {
     let hash = sha256_first(id.as_bytes());
     let words: Vec<Vec<char>> = name
@@ -175,13 +151,10 @@ fn local(id: &str, name: &str) -> (String, u8) {
     (initials, hash % 6)
 }
 
-/// The corner of a Fiote's face: 6 at 24 px.
 fn corner(fiote: bool, size: f32) -> f32 {
     if fiote { size * 6. / 24. } else { size / 2. }
 }
 
-/// One face, `size` px: `initials` on tint `tint` (the Cell's; with none, made from `id` and
-/// `name`), a rounded square for a Fiote and a circle for a person, named `name`.
 #[expect(
     clippy::too_many_arguments,
     reason = "a face's parts as the Cell reports them"
@@ -199,7 +172,6 @@ pub(super) fn face(
     draw(w, parent, id, name, initials, tint, fiote, size, None)
 }
 
-/// A participant's face, `size` px: their picture when they have one, over their initials.
 pub(super) fn of(w: &mut World, parent: NodeIdx, person: &Person, size: f32) -> NodeIdx {
     draw(
         w,
@@ -214,11 +186,8 @@ pub(super) fn of(w: &mut World, parent: NodeIdx, person: &Person, size: f32) -> 
     )
 }
 
-/// Pictures read whole at most this large.
 const PICTURE_BYTES: u64 = 1 << 20;
 
-/// [`face`], with the picture at `picture` over the initials: clipped to the face's shape, and
-/// the initials show where it is still on its way or failed to load.
 #[expect(
     clippy::too_many_arguments,
     reason = "a face's parts as the Cell reports them"
@@ -338,8 +307,6 @@ fn draw(
     n
 }
 
-/// Up to three faces, each `step` px after the last with a 2 px ring of `ground` between them,
-/// then "+N" for the rest; each with the mark of what it is doing.
 pub(super) fn stack(
     p: &Rc<Panel>,
     w: &mut World,
@@ -418,8 +385,6 @@ pub(super) fn stack(
     n
 }
 
-/// The ring around each face of stack `stack` ([`stack`]) in `ground`: the fill of the row under
-/// it, so a row under the pointer shows no halo around its faces.
 pub(super) fn reground(w: &mut World, stack: NodeIdx, ground: u32) {
     let edges: Vec<NodeIdx> = w
         .rows
@@ -438,7 +403,6 @@ pub(super) fn reground(w: &mut World, stack: NodeIdx, ground: u32) {
     }
 }
 
-/// Whether faces keep still: Appearance's reduced motion, or the Fiote character's.
 fn still(w: &mut World) -> bool {
     let appearance = w.ext::<ReducedMotion>().is_some_and(|r| (r.0)(w));
     let character = w
@@ -447,7 +411,6 @@ fn still(w: &mut World) -> bool {
     appearance || character
 }
 
-/// Takes one of the Castle's moving faces until the scope ends; `false` when eight move.
 fn take_motion(p: &Rc<Panel>, w: &mut World) -> bool {
     if p.moving.get() >= MOVING || still(w) {
         return false;
@@ -458,9 +421,6 @@ fn take_motion(p: &Rc<Panel>, w: &mut World) -> bool {
     true
 }
 
-/// What a face's owner is doing, over its square: working is an accent arc going round once in
-/// 1.6 s, writing three dots lighting in turn, waiting a still accent ring, and a mention, a
-/// question or a failure a filled badge with @, ? or !.
 fn mark(p: &Rc<Panel>, w: &mut World, square: NodeIdx, activity: &str, fiote: bool, size: f32) {
     match activity {
         "working" => working(p, w, square, size),
@@ -516,7 +476,6 @@ fn mark(p: &Rc<Panel>, w: &mut World, square: NodeIdx, activity: &str, fiote: bo
     }
 }
 
-/// The working arc: a quarter turn of accent round the face, turned by the Stage.
 fn working(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
     let side = size + 4.;
     let arc = w.owner_node(
@@ -570,7 +529,6 @@ fn working(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
     }
 }
 
-/// The writing dots, under the face's corner, lit one after another.
 fn writing(p: &Rc<Panel>, w: &mut World, square: NodeIdx, size: f32) {
     let row = w.node(
         square,
@@ -638,8 +596,6 @@ fn light(w: &mut World, dots: Rc<[NodeIdx]>, i: usize, alive: Rc<Cell<bool>>) {
     w.after(DOTS_NS, move |w| light(w, dots, (i + 1) % 3, alive));
 }
 
-/// A message author's face in the shown thread: the participant the thread reports by that name,
-/// or one made from the name.
 pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, size: f32) {
     let slot = w.node(
         parent,
@@ -706,7 +662,6 @@ mod tests {
         }
     }
 
-    /// Relative luminance of an sRGB colour (WCAG).
     fn luminance([r, g, b]: [u8; 3]) -> f64 {
         let linear = |c: u8| {
             let c = f64::from(c) / 255.0;
@@ -719,18 +674,11 @@ mod tests {
         0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
     }
 
-    /// The contrast ratio of two colours (1 to 21).
     fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
         let (la, lb) = (luminance(a), luminance(b));
         (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
     }
 
-    /// Fiote.md, Activity at a glance: in each preset theme, as a Fiote Castle draws it (its Ink
-    /// is its Sand text), initials keep 4.5:1 on all six tints, a row's bold title and its words
-    /// keep 4.5:1 on the sidebar and the words on the page, and the activity badges and their
-    /// signs, the waiting ring and the working arc (the accent), the unread dot, the chosen row's
-    /// bar and the writing dots keep 3:1 on what they are drawn on. Every pair below its line is
-    /// named at once, with its measure; `--nocapture` prints them all.
     #[test]
     fn faces_and_thread_rows_keep_their_contrast_in_every_preset() {
         let placeholder = crate::session::settings::parts::PLACEHOLDER;
@@ -834,8 +782,6 @@ mod tests {
         assert!(low.is_empty(), "below the line:\n{}", low.join("\n"));
     }
 
-    /// A face made here takes the tint and hex initials the Cell's `fiote::config::face` gives
-    /// the same id: the first byte of its SHA-256.
     #[test]
     fn local_faces_hash_as_the_cell_does() {
         assert_eq!(super::sha256_first(b"abc"), 0xba);

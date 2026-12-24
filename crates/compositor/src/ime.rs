@@ -1,15 +1,3 @@
-//! Text entry: `zwp_text_input_v3` for programs, `zwp_input_method_v2` for the input method, and
-//! native fields as a third party — the Stage plays the text-input side for Content's fields
-//! (`02e` §10.2), so one input method serves programs and native fields alike.
-//!
-//! Served here rather than by Smithay: Smithay routes every input-method request to a program's
-//! text-input object and keeps the input-method object private, so a native field could neither
-//! activate the input method nor receive its text.
-//!
-//! The input method's keyboard grab receives the keys typed while a text field is active; keys it
-//! passes back through `zwp_virtual_keyboard_v1` go to the focused program, or to the native field
-//! as [`Event::NativeImeKey`].
-
 use std::collections::HashMap;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Mutex;
@@ -44,7 +32,6 @@ use crate::state::{State, caps_of};
 use crate::surface::lock;
 use crate::types::*;
 
-/// What a program's text input carries, double-buffered.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Fields {
     enabled: bool,
@@ -54,7 +41,6 @@ pub(crate) struct Fields {
     cursor_rect: Option<Rect>,
 }
 
-/// User data of a `zwp_text_input_v3`.
 #[derive(Default)]
 pub(crate) struct TextInputData {
     pending: Mutex<Fields>,
@@ -62,17 +48,14 @@ pub(crate) struct TextInputData {
     commits: Mutex<u32>,
 }
 
-/// Global data of the privileged managers.
 pub(crate) struct Privileged;
 
-/// Which text field the input method serves.
 #[derive(Clone, Debug, PartialEq)]
 enum Target {
     Program(ZwpTextInputV3),
     Native,
 }
 
-/// What the input method asked for since its last commit.
 #[derive(Default)]
 struct ImPending {
     commit: Option<String>,
@@ -80,7 +63,6 @@ struct ImPending {
     delete: Option<(u32, u32)>,
 }
 
-/// A virtual keyboard's keymap and state.
 struct Virtual {
     keymap: Option<(xkb::Keymap, xkb::State)>,
 }
@@ -88,11 +70,9 @@ struct Virtual {
 #[derive(Default)]
 pub(crate) struct Ime {
     text_inputs: Vec<ZwpTextInputV3>,
-    /// The surface whose program's text inputs were told `enter`.
     entered: Option<WlSurface>,
     active: Option<Target>,
     im: Option<ZwpInputMethodV2>,
-    /// `done` events sent to the input method.
     dones: u32,
     pending: ImPending,
     pub(crate) grab: Option<ZwpInputMethodKeyboardGrabV2>,
@@ -106,13 +86,10 @@ fn same_client(a: &impl Resource, b: &impl Resource) -> bool {
 }
 
 impl State {
-    /// The input method holds the keyboard for an active text field: keys for it go through
-    /// [`State::forward_key`].
     pub(crate) fn ime_grabs_keys(&self) -> bool {
         self.ime.grab.is_some() && self.ime.active.is_some()
     }
 
-    /// Sends a key to the input method's grab when it holds the keyboard; `false` otherwise.
     pub(crate) fn ime_take_key(&mut self, ev: &KeyEvent, time_ms: u32) -> bool {
         if !self.ime_grabs_keys() {
             return false;
@@ -139,7 +116,6 @@ impl State {
         true
     }
 
-    /// The keyboard went to `focus` (a program surface, or nothing — a native item or no one).
     pub(crate) fn ime_focus_changed(&mut self, focus: Option<WlSurface>) {
         if self.ime.entered == focus {
             return;
@@ -167,7 +143,6 @@ impl State {
         self.ime.entered = focus;
     }
 
-    /// A native field gained or lost the text focus, or changed (the Stage plays text-input).
     pub(crate) fn set_native_text_field(&mut self, field: Option<TextFieldState>) {
         match field {
             Some(f) => {
@@ -215,8 +190,6 @@ impl State {
         }
     }
 
-    /// Tells the input method the field's state, then `done`. `old` is what it was told before
-    /// (`None`: it was just activated); a secret field sends no surrounding text (R10).
     fn ime_send_state(
         &mut self,
         old: Option<Option<(&str, u32, u32)>>,
@@ -253,7 +226,6 @@ impl State {
         }
     }
 
-    /// A program's text input committed its state.
     fn text_input_committed(&mut self, ti: &ZwpTextInputV3) {
         let Some(data) = ti.data::<TextInputData>() else {
             return;
@@ -309,7 +281,6 @@ impl State {
         }
     }
 
-    /// The input method committed: its update goes to the active field.
     fn input_method_committed(&mut self, serial: u32) {
         let pending = std::mem::take(&mut self.ime.pending);
         if serial != self.ime.dones {
@@ -343,7 +314,6 @@ impl State {
         }
     }
 
-    /// A key the input method passed back through its virtual keyboard.
     fn virtual_key(&mut self, vk: &ZwpVirtualKeyboardV1, time: u32, key: u32, pressed: bool) {
         let native = self.ime.active == Some(Target::Native);
         if native {
@@ -401,7 +371,6 @@ impl State {
         kb.input_forward(self, Keycode::new(key + 8), state, serial, time, true);
     }
 
-    /// The keymap the input method's grab receives: the seat's layout, compiled once more.
     pub(crate) fn send_grab_keymap(&self, grab: &ZwpInputMethodKeyboardGrabV2) {
         let kb = &self.config.keyboard;
         let text = match &self.keymap_string {

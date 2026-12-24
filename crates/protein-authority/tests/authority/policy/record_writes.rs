@@ -79,8 +79,6 @@ fn authority_policy_creation_requires_complete_candidate_and_explicit_properties
     );
 }
 
-/// Role read rules select taggable Records, so they do not hide the Organ a Record is created
-/// in; the create grant, the visibility ceiling and the Organ property still decide.
 #[test]
 fn authority_policy_creation_in_an_organ_the_read_rules_do_not_select() {
     let before = fixture();

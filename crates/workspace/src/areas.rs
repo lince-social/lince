@@ -1,22 +1,3 @@
-//! Areas of influence the user draws (`01` §3.3, `01b` R44–R47).
-//!
-//! An Area is an ordinary element of the canvas: its box is the Stage's, so it is selected,
-//! moved, resized and deleted like any other, and saved with the workspace. What makes it an Area
-//! is its [`Spec`] — the drawn outline, the reach, the force and its target, sorting, the size
-//! multiplier, immunity, the depth and the Records its force moves. The Program keeps one
-//! [`Entry`] per Area in [`Areas`] (a World extension), declares what the physics thread needs of
-//! it and saves it; the components here show and change it:
-//!
-//! - [`view`]: the Area on the canvas — its outline, the label of its effects, the force arrows,
-//!   the reach preview and the behaviour summary, and the target's handle while it is dragged;
-//! - [`page`]: the Areas tab of the edit panel.
-//!
-//! Drawing a new Area with the pointer is the Program's (`crates/interface/src/area_draw.rs`): it
-//! takes the tool in hand from [`Areas::tool`] and asks for the Area like the page does.
-//!
-//! Nothing here knows a canvas position: a new Area is asked for as an offset from the view's
-//! centre ([`Host::create`]), and an Area's parts are laid out inside its own box.
-
 pub mod changes;
 pub mod creation;
 mod game;
@@ -31,43 +12,25 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Areas per canvas (`01` §3.3).
 pub const MAX_AREAS: usize = 256;
-/// Points of a drawn outline.
 pub const MAX_POINTS: usize = 128;
-/// The longest Area name.
 pub const MAX_NAME: usize = 80;
-/// A box side, in workspace units.
 pub const SIDE: std::ops::RangeInclusive<f32> = 1.0..=100_000.0;
-/// The reach radius beyond the boundary.
 pub const RADIUS: std::ops::RangeInclusive<f32> = 0.0..=100_000.0;
-/// The depth behind the Area's plane.
 pub const DEPTH: std::ops::RangeInclusive<f32> = 1.0..=100_000.0;
-/// A force's or the sorting's strength.
 pub const STRENGTH: std::ops::RangeInclusive<f32> = 0.0..=1_000_000.0;
-/// The size multiplier (R46).
 pub const SCALE: std::ops::RangeInclusive<f32> = 0.05..=20.0;
-/// The side of an Area made from the panel without drawing (the old "Add square" / "Add circle":
-/// 320 × 320).
 pub const NEW_SIDE: f32 = 320.0;
-/// A drawn box smaller than this on either side, in screen px, is a slip of the hand: nothing is made.
 pub const MIN_DRAWN_PX: f32 = 8.0;
-/// The strength a force starts with when it is turned on.
 pub const NEW_STRENGTH: f32 = 800.0;
-/// The name an Area has until the user names it.
 pub const UNNAMED: &str = "Area of influence";
-/// What the "Selected objects" controls say with no object selected (Workspace stage 021).
 pub const SELECT_OBJECTS: &str =
     "Select objects on the canvas first. The Area stays chosen in the list above.";
-/// What "Target follows: Selected object" says with no object selected.
 pub const SELECT_ANCHOR: &str = "Select the object the target follows on the canvas first.";
-/// What it says when a list would grow past [`MAX_OBJECTS`].
 pub const TOO_MANY_OBJECTS: &str = "Not saved. An Area names at most 256 objects in each list.";
 
-/// A fresh item id while the Stage has granted Content none (the Program's drawing layer).
 pub use lince_controls::screen::next_item as spare_item;
 
-/// What the user draws an Area with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tool {
     Square,
@@ -87,15 +50,10 @@ impl Tool {
     }
 }
 
-/// An Area's drawn outline inside its box.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outline {
-    /// The box itself.
     Square,
-    /// The ellipse inscribed in the box.
     Circle,
-    /// A closed outline of 3 to [`MAX_POINTS`] points that does not cross itself, each a fraction
-    /// of the box from its centre (−0.5 to 0.5 on both axes), so it is resized with the box.
     Drawn(Arc<[[f32; 2]]>),
 }
 
@@ -108,8 +66,6 @@ impl Outline {
         }
     }
 
-    /// The outline as a closed line in a box of `size`, from the box's top-left corner: the
-    /// first point is not repeated at the end. A circle is 64 segments.
     pub fn points(&self, size: [f32; 2]) -> Vec<[f32; 2]> {
         let at = |p: [f32; 2]| [(p[0] + 0.5) * size[0], (p[1] + 0.5) * size[1]];
         match self {
@@ -130,13 +86,10 @@ impl Outline {
     }
 }
 
-/// Where an Area's force and sorting act (R45). Entry, size and immunity always use the outline.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reach {
     Unlimited,
-    /// A square around the Area, each side moved out by the radius.
     Square(f32),
-    /// The outline grown by the radius.
     Shape(f32),
 }
 
@@ -148,7 +101,6 @@ impl Reach {
         }
     }
 
-    /// The reach preview's line (the selected Area's).
     pub fn label(self) -> String {
         match self {
             Reach::Unlimited => "Force range · Unlimited".to_string(),
@@ -158,17 +110,13 @@ impl Reach {
     }
 }
 
-/// An Area's attraction or repulsion (R45). A strength of zero is no force: `Spec::pull` is
-/// `None` then.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pull {
     pub repel: bool,
-    /// The Newtonian law; else the simple one.
     pub newtonian: bool,
     pub strength: f32,
 }
 
-/// An Area's sorting (R46).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sorting {
     pub vertical: bool,
@@ -176,7 +124,6 @@ pub struct Sorting {
     pub strength: f32,
 }
 
-/// The immunity modes in the order the panel offers them, with their names.
 pub const IMMUNITIES: [(Immunity, &str); 6] = [
     (Immunity::None, "Off"),
     (Immunity::Isolation, "Isolation"),
@@ -193,89 +140,55 @@ pub fn immunity_name(i: Immunity) -> &'static str {
         .map_or("Off", |(_, n)| n)
 }
 
-/// Elements an Area may name as its members, and as immune to it (each list).
 pub const MAX_OBJECTS: usize = 256;
 
-/// What an Area's force target follows (Workspace stage 021): its point, plus the binding's
-/// offset, is the target while the Area is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {
-    /// The pointer, while it is over the canvas that shows the Area.
     Cursor,
-    /// The centre of the camera of that canvas.
     Camera,
-    /// The centre of another element of the Area's workspace.
     Item(ItemId),
 }
 
-/// A force target bound to an anchor, `offset` workspace units from the anchor's point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Binding {
     pub anchor: Anchor,
     pub offset: [f32; 2],
 }
 
-/// The choices of the "Target follows" dropdown, in its order.
 pub const FOLLOWS: [&str; 4] = ["Nothing", "Cursor", "Camera", "Selected object"];
 
-/// One Area as the user set it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
     pub name: Arc<str>,
     pub outline: Outline,
     pub reach: Reach,
-    /// In the 3D view, how far behind its plane the Area acts. `None`: its smaller side.
     pub depth: Option<f32>,
-    /// Off: kept and drawn, doing nothing.
     pub enabled: bool,
     pub pull: Option<Pull>,
-    /// The force's target as an offset from the Area's centre, in workspace units. `None`: the
-    /// centre.
     pub target: Option<[f32; 2]>,
     pub navigation: lince_content::vocab::AreaNavigation,
     pub sort: Option<Sorting>,
     pub scale: f32,
     pub immunity: Immunity,
-    /// Older files only shielded Area effects. New Isolation also fences UI delivery.
     pub isolate_ui: bool,
-    /// The Protein query of the Records the force moves (R44). Empty: no filter — the force
-    /// moves nothing, while sorting, the size multiplier and immunity take every item.
     pub filter: Arc<str>,
-    /// What a matching Record's quantity, Assertions and people become when one of its Sands
-    /// crosses the outline (R40–R43; [`changes`]).
     pub changes: changes::Changes,
-    /// Off: the Record changes are kept and do nothing.
     pub changes_on: bool,
-    /// What a new Record made inside the Area starts with ([`creation`]).
     pub creation: creation::Defaults,
-    /// The Area's background: straight-alpha sRGB, its alpha the opacity; the outline takes the
-    /// colour opaque. `None`: the theme's accent, lightly.
     pub background: Option<[u8; 4]>,
-    /// A hole to the workspace before this one: that workspace's background and items show
-    /// through the Area ([`hole_part`]; stage DR-110). Only while the Area is on.
     pub hole: bool,
-    /// The graph layout of the matching Sands within reach and the links between them (the old
-    /// "Graph layout" section): `None` while off.
     pub graph: Option<GraphLayout>,
-    /// What the force's target follows (Workspace stage 021): `None`, it stays at
-    /// [`Spec::target`]. An anchor that cannot be found leaves the target where it last was.
     pub binding: Option<Binding>,
-    /// Elements added to the Area (Workspace stage 021): its effects take them whatever its filter
-    /// says, with or without a Record. At most [`MAX_OBJECTS`].
     pub members: Arc<[ItemId]>,
-    /// Elements immune to the Area (Workspace stage 021): it never affects them, whatever its
-    /// filter or its members say. At most [`MAX_OBJECTS`].
     pub immune: Arc<[ItemId]>,
 }
 
-/// The ranges of a graph layout's five settings (the old `graph_layout::Settings::valid`).
 pub const CENTRE_PULL: std::ops::RangeInclusive<f64> = 0.0..=100.0;
 pub const REPULSION: std::ops::RangeInclusive<f64> = 0.0..=100_000.0;
 pub const LINK_SPACING: std::ops::RangeInclusive<f64> = 0.0..=10_000.0;
 pub const CLEARANCE: std::ops::RangeInclusive<f64> = 0.0..=10_000.0;
 pub const COOLING: std::ops::RangeInclusive<f64> = 0.1..=10.0;
 
-/// Whether every setting of graph layout `g` is in its range.
 pub fn graph_ok(g: &GraphLayout) -> bool {
     let ok = |v: f64, r: &std::ops::RangeInclusive<f64>| v.is_finite() && r.contains(&v);
     ok(g.centre_pull, &CENTRE_PULL)
@@ -316,8 +229,6 @@ impl Spec {
         }
     }
 
-    /// The selected objects' standing in the Area: how many are members and how many immune, in
-    /// words ("Selected objects" status; Workspace stage 021).
     pub fn objects(&self) -> String {
         match (self.members.len(), self.immune.len()) {
             (0, 0) => {
@@ -330,7 +241,6 @@ impl Spec {
         }
     }
 
-    /// What the force's target follows, in words ("Target follows" status).
     pub fn follows(&self) -> String {
         let Some(b) = self.binding else {
             return "Target follows nothing: it stays where it is set.".to_string();
@@ -347,8 +257,6 @@ impl Spec {
         )
     }
 
-    /// The label of the Area's effects, as it shows on the canvas beside its name: the force,
-    /// then sorting, immunity and the size multiplier when it has them.
     pub fn effects(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         parts.push(match self.pull {
@@ -389,7 +297,6 @@ impl Spec {
         parts.join(" · ")
     }
 
-    /// Why the force moves nothing, if it does not (the panel's line under the force controls).
     pub fn force_note(&self) -> &'static str {
         match (self.enabled, self.pull, self.filter.trim().is_empty()) {
             (false, _, _) => "The Area is off. Turn it on to apply its force.",
@@ -403,7 +310,6 @@ impl Spec {
         }
     }
 
-    /// Whether every number is in its range and the outline is one the physics accepts.
     pub fn valid(&self) -> bool {
         let finite = |v: f32, r: &std::ops::RangeInclusive<f32>| v.is_finite() && r.contains(&v);
         let name = self.name.trim();
@@ -436,7 +342,6 @@ impl Spec {
     }
 }
 
-/// The arrow of a sorting direction.
 pub fn sort_arrow(s: Sorting) -> &'static str {
     match (s.vertical, s.reversed) {
         (false, false) => "→",
@@ -446,7 +351,6 @@ pub fn sort_arrow(s: Sorting) -> &'static str {
     }
 }
 
-/// A number as the labels and fields show it: no trailing zeros, at most two decimals.
 pub fn number(v: f32) -> String {
     let s = format!("{v:.2}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
@@ -457,7 +361,6 @@ pub fn number(v: f32) -> String {
     }
 }
 
-/// A number typed in a field, in `range`.
 pub fn parse(text: &str, range: &std::ops::RangeInclusive<f32>) -> Option<f32> {
     text.trim()
         .parse::<f32>()
@@ -469,7 +372,6 @@ fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 }
 
-/// Whether segments ab and cd cross or touch.
 fn segments_meet(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]) -> bool {
     let (d1, d2, d3, d4) = (
         cross(c, d, a),
@@ -494,8 +396,6 @@ fn segments_meet(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]) -> bool {
         || (d4 == 0.0 && on(a, b, d))
 }
 
-/// Whether a closed outline is one an Area may have: 3 to [`MAX_POINTS`] finite points, some
-/// area, and no two sides that cross or touch (neighbours share their corner only).
 pub fn outline_ok(points: &[[f32; 2]]) -> bool {
     let n = points.len();
     if !(3..=MAX_POINTS).contains(&n)
@@ -529,9 +429,6 @@ pub fn outline_ok(points: &[[f32; 2]]) -> bool {
     true
 }
 
-/// Adds a sample to a freehand line being drawn: skipped when it is nearer than `min` to the
-/// last one; when the line is full every other point is dropped, so a long stroke keeps its
-/// whole course at half the detail (never more than [`MAX_POINTS`] points).
 pub fn sample(points: &mut Vec<[f32; 2]>, p: [f32; 2], min: f32) {
     if points
         .last()
@@ -550,9 +447,6 @@ pub fn sample(points: &mut Vec<[f32; 2]>, p: [f32; 2], min: f32) {
     points.push(p);
 }
 
-/// A freehand line as an Area: its bounding box (centre and size, in the line's own units) and
-/// the outline inside it. `None` when the box is thinner than `min_side` or the line crosses
-/// itself.
 pub fn drawn(points: &[[f32; 2]], min_side: f32) -> Option<([f32; 2], [f32; 2], Outline)> {
     let (mut lo, mut hi) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
     for p in points {
@@ -573,8 +467,6 @@ pub fn drawn(points: &[[f32; 2]], min_side: f32) -> Option<([f32; 2], [f32; 2], 
     outline_ok(&fractions).then(|| (centre, size, Outline::Drawn(fractions.into())))
 }
 
-/// A Square or a Circle dragged from `start` to `end`: its centre and its side. Both sides are
-/// the longer of the drag's two, so the shape is regular and one corner stays at `start`.
 pub fn regular(start: [f32; 2], end: [f32; 2]) -> ([f32; 2], f32) {
     let d = [end[0] - start[0], end[1] - start[1]];
     let side = d[0].abs().max(d[1].abs());
@@ -588,10 +480,8 @@ pub fn regular(start: [f32; 2], end: [f32; 2]) -> ([f32; 2], f32) {
     )
 }
 
-/// Cells a side of the grid a drawn outline's opening is searched on.
 const HOLE_GRID: usize = 16;
 
-/// Whether point `p` is inside the closed outline `points` (the even–odd rule).
 fn inside_outline(points: &[[f32; 2]], p: [f32; 2]) -> bool {
     let n = points.len();
     let mut within = false;
@@ -606,11 +496,6 @@ fn inside_outline(points: &[[f32; 2]], p: [f32; 2]) -> bool {
     within
 }
 
-/// The part of an Area's box that its hole opens (stage DR-110), as x, y, w, h in fractions of
-/// the box. The Stage shows a hole in an upright rectangle, so this is the box itself for a
-/// Square, the square inscribed in the ellipse for a Circle, and for a drawn outline the
-/// largest rectangle of a 16 × 16 grid over the box whose cells lie inside the outline (a cell
-/// does when its four corners and its centre do). `None`: a drawn outline too thin for a cell.
 pub fn hole_part(outline: &Outline) -> Option<[f32; 4]> {
     const N: usize = HOLE_GRID;
     match outline {
@@ -661,43 +546,26 @@ pub fn hole_part(outline: &Outline) -> Option<[f32; 4]> {
     }
 }
 
-/// One Area the Program declared.
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub item: ItemId,
-    /// The Stage workspace it is in.
     pub workspace: u8,
     pub spec: Signal<Spec>,
-    /// What the Program says of it: how many Records its filter matches, or why none.
     pub status: Signal<Arc<str>>,
-    /// The exact authorized key set used for this Area's existing selector.
-    /// A missing set is distinct from a query with no matches.
     pub selector: Signal<Option<Arc<RecordSet>>>,
-    /// Preview scope never changes the existing Area effects or grants.
     pub preview: Signal<PreviewScope>,
-    /// Where its Record changes stand: enabled, or the reason they are inactive
-    /// ([`changes::follow`]).
     pub standing: Signal<changes::Standing>,
-    /// The fields of its "Record changes" section that hold a text that was not accepted, one
-    /// bit each: the changes stay inactive while there is one.
     pub bad_drafts: Signal<u16>,
-    /// The name of the workspace its hole shows, as the Program says it; empty while there is
-    /// none to show (the Area is on the first workspace) or the hole is closed.
     pub hole_shows: Signal<Arc<str>>,
 }
 
-/// A new Area the components ask the Program for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewArea {
     pub spec: Spec,
-    /// Its centre as an offset from the centre of the view, in workspace units.
     pub at: [f64; 2],
-    /// Its box, in workspace units.
     pub size: [f32; 2],
 }
 
-/// Read-only combinations of explicit members, Protein matches and the
-/// settled physics boundary.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PreviewScope {
     Listed,
@@ -720,12 +588,8 @@ impl PreviewScope {
     }
 }
 
-/// The Program's side: it places a new Area, declares it and saves it. What the user changes of
-/// an Area afterwards is the entry's signal, which the Program follows.
 pub trait Host {
-    /// `false`: nothing can be added now (no saved scene to add to).
     fn create(&self, w: &mut World, area: NewArea) -> bool;
-    /// The Program resolves placement identities and any live data restrictions.
     fn membership_preview(
         &self,
         _w: &mut World,
@@ -735,44 +599,26 @@ pub trait Host {
     ) -> Arc<str> {
         Arc::from("Membership preview is unavailable here.")
     }
-    /// An Assertion of an Area's creation defaults in words, from the entry the draft assertion
-    /// editor gave ([`creation::Defaults::assertions`]). The entry itself when the host says
-    /// nothing better.
     fn assertion_label(&self, entry: &str) -> String {
         entry.to_string()
     }
 }
 
-/// The Areas, a World extension ([`Areas::of`]).
 pub struct Areas {
     entries: RefCell<Vec<Entry>>,
-    /// Changed when an Area comes or goes.
     pub generation: Signal<u32>,
-    /// The Area the page edits when the selection names none.
     pub chosen: Signal<Option<ItemId>>,
-    /// The drawing tool in hand: the Program's drawing layer shows while there is one.
     pub tool: Signal<Option<Tool>>,
-    /// The Area whose target handle is being placed on the canvas ([`view`]).
     pub targeting: Signal<Option<ItemId>>,
-    /// The page's status line: what the last action did, or why it did nothing.
     pub notice: Signal<Arc<str>>,
-    /// Elements a target followed that were removed (Workspace stage 021): the target stays where
-    /// it last was, and the page says so.
     pub lost: Signal<Vec<ItemId>>,
-    /// The Stage's selection and edit mode, as the shell says them.
     pub selection: Signal<Vec<ItemId>>,
     pub edit: Signal<bool>,
     host: RefCell<Option<Rc<dyn Host>>>,
-    /// The zoom of the canvas each Stage workspace shows, and the workspace the first output
-    /// shows, as the shell says them.
     zooms: RefCell<Vec<(u8, f64)>>,
     shown: Cell<u8>,
-    /// The target the Area had when its target tool was taken: Escape puts it back.
     target_before: Cell<Option<[f32; 2]>>,
-    /// The next Area declared is selected (the old "Add square" / "Add circle" selected theirs).
     select_new: Cell<bool>,
-    /// The Areas each element is inside, as the physics thread reported its settled crossings
-    /// (an element it does not move is in none).
     inside: RefCell<rustc_hash::FxHashMap<ItemId, Vec<AreaId>>>,
     occupants: RefCell<rustc_hash::FxHashMap<AreaId, std::collections::BTreeSet<ItemId>>>,
     membership_revision: Signal<u32>,
@@ -788,8 +634,6 @@ impl std::fmt::Debug for Areas {
 }
 
 impl Areas {
-    /// The program's Areas; made at the first call, in a scope of its own under the root, so
-    /// its signals outlive every item's rows.
     pub fn of(w: &mut World) -> Rc<Areas> {
         if let Some(a) = w.ext::<Areas>() {
             return a;
@@ -894,7 +738,6 @@ impl Areas {
         a
     }
 
-    /// The zoom of the canvas the first output shows (1 until the shell says one).
     pub fn zoom(&self) -> f64 {
         let ws = self.shown.get();
         self.zooms
@@ -905,7 +748,6 @@ impl Areas {
             .max(1e-6)
     }
 
-    /// The Stage workspace the first output shows.
     pub fn shown(&self) -> u8 {
         self.shown.get()
     }
@@ -914,7 +756,6 @@ impl Areas {
         *self.host.borrow_mut() = Some(host);
     }
 
-    /// Asks the Program for a new Area; says in the page's status line why there is none.
     pub fn create(&self, w: &mut World, area: NewArea) -> bool {
         if self.entries.borrow().len() >= MAX_AREAS {
             w.set(self.notice, Arc::from("This canvas already has 256 Areas."));
@@ -940,8 +781,6 @@ impl Areas {
         made
     }
 
-    /// The Program declared an Area: its entry, made once per item (an item declared again keeps
-    /// its signals and takes the new values).
     pub fn insert(&self, w: &mut World, item: ItemId, workspace: u8, spec: Spec) -> Entry {
         if let Some(e) = self.entry(item) {
             w.set(e.spec, spec);
@@ -966,8 +805,6 @@ impl Areas {
         e
     }
 
-    /// [`Areas::create`], the Area selected once it is declared (the old "Add square" and "Add
-    /// circle").
     pub fn create_selected(&self, w: &mut World, area: NewArea) -> bool {
         self.select_new.set(true);
         let made = self.create(w, area);
@@ -977,8 +814,6 @@ impl Areas {
         made
     }
 
-    /// Items removed: their Areas go, and no Area names them as a member or as immune any more.
-    /// A target that followed one stays where it last was ([`Areas::lost`]).
     pub fn forget(&self, w: &mut World, items: &[ItemId]) {
         let gone = |l: &[ItemId]| l.iter().any(|i| items.contains(i));
         for e in self.all() {
@@ -1063,8 +898,6 @@ impl Areas {
         }
     }
 
-    /// The selected elements that are not Areas: what the "Selected objects" controls act on
-    /// (Workspace stage 021).
     pub fn selected_objects(&self, w: &mut World) -> Vec<ItemId> {
         let selection = w.peek(self.selection).unwrap_or_default();
         let entries = self.entries.borrow();
@@ -1074,9 +907,6 @@ impl Areas {
             .collect()
     }
 
-    /// The selected objects become members of Area `item` (`immune` false) or immune to it
-    /// (`immune` true), and leave the other list. Says in the page's status line what it did, or
-    /// why nothing changed.
     pub fn apply_to_selected(&self, w: &mut World, item: ItemId, immune: bool) -> bool {
         let chosen = self.selected_objects(w);
         if chosen.is_empty() {
@@ -1115,7 +945,6 @@ impl Areas {
         done
     }
 
-    /// The selected objects are neither members of Area `item` nor immune to it any more.
     pub fn remove_selected(&self, w: &mut World, item: ItemId) -> bool {
         let chosen = self.selected_objects(w);
         if chosen.is_empty() {
@@ -1145,9 +974,6 @@ impl Areas {
         done
     }
 
-    /// What Area `item`'s force target follows, by its place in [`FOLLOWS`]: nothing, the cursor,
-    /// the camera, or the first selected object (refused, with a word in the status line, when
-    /// none is selected). The offset is kept across anchors.
     pub fn follow(&self, w: &mut World, item: ItemId, choice: usize) -> bool {
         let anchor = match choice {
             0 => None,
@@ -1175,7 +1001,6 @@ impl Areas {
         done
     }
 
-    /// Takes the target tool for Area `item`: its handle shows on the canvas ([`view`]).
     pub fn place_target(&self, w: &mut World, item: ItemId) {
         let Some(e) = self.entry(item) else { return };
         self.target_before
@@ -1188,8 +1013,6 @@ impl Areas {
         );
     }
 
-    /// Escape while a target is placed: the target the Area had when the tool was taken comes
-    /// back, and the tool is put down. `false`: no target was being placed.
     pub fn cancel_target(&self, w: &mut World) -> bool {
         let Some(item) = w.peek(self.targeting).flatten() else {
             return false;
@@ -1201,8 +1024,6 @@ impl Areas {
         true
     }
 
-    /// Compare both endpoints, not just their nearest containing Area. Two outlines
-    /// can overlap without either being a parent of the other.
     fn allows_event(w: &World, from: Option<ItemId>, to: Option<ItemId>) -> bool {
         let Some(areas) = w.ext::<Self>() else {
             return true;
@@ -1231,7 +1052,6 @@ impl Areas {
             .cloned()
     }
 
-    /// The Areas of Stage workspace `workspace`, in the order they came.
     pub fn in_workspace(&self, workspace: u8) -> Vec<Entry> {
         self.entries
             .borrow()
@@ -1245,24 +1065,19 @@ impl Areas {
         self.entries.borrow().len()
     }
 
-    /// Every Area, in the order they came.
     pub fn all(&self) -> Vec<Entry> {
         self.entries.borrow().clone()
     }
 
-    /// The Areas element `item` is inside, as the physics thread reported them.
     pub fn inside(&self, item: ItemId) -> Vec<AreaId> {
         self.inside.borrow().get(&item).cloned().unwrap_or_default()
     }
 
-    /// An Assertion of an Area's creation defaults in words ([`Host::assertion_label`]).
     pub fn assertion_label(&self, entry: &str) -> String {
         let host = self.host.borrow().clone();
         host.map_or_else(|| entry.to_string(), |h| h.assertion_label(entry))
     }
 
-    /// Changes an Area: `f` edits a copy of its spec, which replaces it when it is valid and
-    /// different. `false`: no such Area, or the change is out of range (nothing is changed).
     pub fn edit(&self, w: &mut World, item: ItemId, f: impl FnOnce(&mut Spec)) -> bool {
         let Some(e) = self.entry(item) else {
             return false;
@@ -1281,9 +1096,6 @@ impl Areas {
     }
 }
 
-/// Says what a change to Area `item` did, by the names a lesson's step waits for
-/// (`World::report_operation`): a force that attracts or repels, a size multiplier, the Area
-/// turned off, and a filter of the Records it matches.
 fn report(w: &mut World, item: ItemId, before: &Spec, now: &Spec) {
     if now.filter != before.filter && !now.filter.is_empty() {
         w.report_operation(item, "match a Record with an Area");
@@ -1309,7 +1121,6 @@ fn report(w: &mut World, item: ItemId, before: &Spec, now: &Spec) {
     }
 }
 
-/// Bumps a generation signal.
 trait Generation {
     fn update_generation(&mut self, s: Signal<u32>);
 }
@@ -1437,8 +1248,6 @@ mod tests {
         assert!(!s.valid(), "a size multiplier out of its range");
     }
 
-    /// Workspace stage 021: the selected objects' standing and the target's binding in words, and
-    /// their limits.
     #[test]
     fn ar_objects_and_a_bound_target_are_said_and_bounded() {
         let mut s = Spec::new(Outline::Circle);

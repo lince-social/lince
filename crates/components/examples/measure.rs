@@ -1,13 +1,3 @@
-//! Round 2 measurements (no GPU, Content's time only; the stage double's work is excluded):
-//!
-//! 1. Building the 1,000-card relation view: a 1,000-row snapshot taken in, 1,000 placements
-//!    spawned (no pages), the links among members published as edges, and the cards large enough
-//!    to read built (view scale 0.45, C3).
-//! 2. A typed edit reaching every card that shows the same field: a field bound to a Record's
-//!    title while 1, 10 or 100 cards show the same title; Content's time per key.
-//!
-//! `cargo run -p lince-components --profile fast --features measure --example measure`
-
 use lince_components::card::{CardDef, Property};
 use lince_components::protein::{ProteinDef, View};
 use lince_components::{Components, Kind};

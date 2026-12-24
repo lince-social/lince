@@ -1,24 +1,3 @@
-//! **Add Rust firmware** on the selected controller, its target and pin map in the Inspector, and
-//! its five results shown apart (`institute/trails/final/ailuros/14-firmware.lingua`, the first Rust
-//! implementation checkbox).
-//!
-//! **The project is the `.ailuros`.** `Add Rust firmware` stages a `no_std` Cargo project for the
-//! ESP32-C3 under `firmware/<folder>/` ([`lince_ailuros::firmware::members`]) as editable sources,
-//! and records which placement it belongs to in `firmware/controllers.json`. Only a controller
-//! takes one: a placement whose design carries a connector with a `gpio` contact (Ailuros 02,
-//! [`lince_ailuros_project::connectors::is_controller`]). Nothing already there is overwritten, and
-//! nothing is compiled, run, installed or enrolled.
-//!
-//! **Target and pins.** `Select target` rewrites `target.json` and `board.json` for a catalogue
-//! board; an S3 profile is listed with the reason it keeps its ESP-IDF path. `Wired build` and
-//! `Radio build` set the transport. `Map pin` edits the selected signal in `pins.json` and `src/main.rs` together. A conflict is
-//! explained by its signal before anything is staged. A wired build must name an actual net of the
-//! project's sheet for every pin (`Wired build check`).
-//!
-//! **Five results, apart.** `Host tests`, `Target build`, `Simulation`, `Installation` and
-//! `Enrollment` each show their own result against the firmware sources as they stand now: not
-//! run, passed, failed, or stale once a source changed after it ran.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -41,8 +20,6 @@ use super::{Castle, Shared, caption, describe, group, row_button};
 
 mod board;
 
-/// Validate the physical assignment and keep every board input that the
-/// paired controller uses, even though only firmware is sent to Cargo.
 pub(super) fn verified_wiring<'a>(
     session: &'a Session,
     controller: &Controller,
@@ -51,9 +28,6 @@ pub(super) fn verified_wiring<'a>(
     Ok(board::wiring_inputs(session, controller))
 }
 
-/// A logic port may use a controller only after following the assignment
-/// all the way to the fitted part. Keep the same dependencies for routing,
-/// a later adoption review and an inspection of the saved connections.
 pub(super) fn wired_signals(
     session: &Session,
     controller: &Controller,
@@ -84,8 +58,6 @@ pub(super) mod knob;
 pub(super) mod on_circuit;
 pub(crate) mod origin;
 
-/// The results this window holds for each firmware project, by project and folder. The jobs
-/// that produce them record here; the Inspector only reads.
 #[derive(Default)]
 struct Firmware {
     results: RefCell<Vec<(ProjectId, String, Results)>>,
@@ -100,12 +72,10 @@ fn firmware(w: &mut World) -> Rc<Firmware> {
     made
 }
 
-/// The firmware projects of the open project.
 fn controllers(session: &Session) -> Result<Controllers, String> {
     Controllers::read(session.bytes_of(fw::PATH))
 }
 
-/// The selected controller and its firmware project: `Err` says what to show instead.
 fn current(shared: &Shared) -> Result<(String, Controller), String> {
     let (id, object) = super::devices::placement(shared)?;
     let session = shared.session.borrow();
@@ -118,7 +88,6 @@ fn current(shared: &Shared) -> Result<(String, Controller), String> {
     }
 }
 
-/// The bytes of `file` in `controller`'s firmware project.
 fn member(session: &Session, controller: &Controller, file: &str) -> Result<Vec<u8>, String> {
     let path = controller.path(file);
     session
@@ -127,7 +96,6 @@ fn member(session: &Session, controller: &Controller, file: &str) -> Result<Vec<
         .ok_or_else(|| format!("{path} is missing from the project"))
 }
 
-/// Stages `files` as editable sources and lists them in Project contents.
 fn stage(shared: &Shared, files: Vec<(String, Vec<u8>)>, what: &str) -> Result<(), String> {
     {
         let mut session = shared.session.borrow_mut();
@@ -146,10 +114,6 @@ fn stage_in(session: &mut Session, files: Vec<(String, Vec<u8>)>, what: &str) ->
     Ok(())
 }
 
-/// Gives placement `slot`, named `id` and described as `described`, a new Rust firmware project in
-/// `session`: the whole of what `Add Rust firmware` does to the project. Refused, with nothing
-/// staged, when the placement is not a controller (its design carries no connector with a `gpio`
-/// contact, Ailuros 02), already has a project, or any of its files already exists.
 fn add_in(
     session: &mut Session,
     slot: lince_scene::ids::SlotId,
@@ -184,9 +148,6 @@ fn add_application(
     Ok(controller)
 }
 
-/// The digest of `controller`'s firmware sources as they stand. What a build kept under `build/`
-/// is its output, not a source, so staging it leaves its own result current; so are the device
-/// records Karma gives back ([`fw::origin::is_device_record`]).
 fn sources_now(session: &Session, controller: &Controller) -> String {
     let prefix = controller.path("");
     let outputs = controller.path(fw::record::BUILD);
@@ -200,7 +161,6 @@ fn sources_now(session: &Session, controller: &Controller) -> String {
     )
 }
 
-/// The target and pin map of `controller`, read and validated.
 pub(super) fn target_and_pins(
     session: &Session,
     controller: &Controller,
@@ -211,7 +171,6 @@ pub(super) fn target_and_pins(
     Ok((target, chip, pins))
 }
 
-/// The firmware controls and answers, mounted in the Inspector.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Rust firmware");
     let row = look::wrap_row(w, section);
@@ -341,7 +300,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     on_circuit::controls(w, body, view);
 }
 
-/// `Wired build` and `Radio build`: the transport of the selected controller's target.
 fn set_transport(shared: &Shared, transport: &str) -> String {
     let (_, controller) = match current(shared) {
         Ok(found) => found,
@@ -371,7 +329,6 @@ fn set_transport(shared: &Shared, transport: &str) -> String {
     }
 }
 
-/// The catalogue's boards, each selectable as the target or listed with why it is not one.
 fn targets(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Firmware targets");
     let host = look::column(w, section, 2.);
@@ -418,7 +375,6 @@ fn targets(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// `Select target`: the selected controller's firmware builds for catalogue board `board`.
 fn select_target(shared: &Shared, board: &str) -> String {
     let (_, controller) = match current(shared) {
         Ok(found) => found,
@@ -447,7 +403,6 @@ fn select_target(shared: &Shared, board: &str) -> String {
     }
 }
 
-/// `Map pin` with its four fields, the pin map and the wired-build check.
 fn pin_map(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Pin map");
     let row = look::wrap_row(w, section);
@@ -545,7 +500,6 @@ fn pin_map(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// `Map pin`: one signal of the selected controller's pin map, conflicts explained first.
 fn map_pin(shared: &Shared, signal: &str, gpio: &str, role: &str, net: &str) -> String {
     let (_, controller) = match current(shared) {
         Ok(found) => found,
@@ -570,7 +524,6 @@ fn map_pin(shared: &Shared, signal: &str, gpio: &str, role: &str, net: &str) -> 
     format!("Mapped {signal} to GPIO{number}. Results from before this change are stale.")
 }
 
-/// One edit, including undo and redo. A refused assignment changes neither file.
 fn apply_pins(session: &mut Session, controller: &Controller, bytes: Vec<u8>) -> Result<(), String> {
     use lince_ailuros_project::session::Edit;
     let (_, chip, old) = target_and_pins(session, controller)?;
@@ -586,10 +539,6 @@ fn apply_pins(session: &mut Session, controller: &Controller, bytes: Vec<u8>) ->
     Ok(())
 }
 
-/// The installation or enrollment Karma gave back to the project ([`origin`]), as evidence for the
-/// board revision the project describes now ([`fw::origin::standing`]): passed on that very
-/// revision, stale on any other, moving to Custom included, even when the same source builds.
-/// `None` when no such record is kept, or for another stage.
 fn device_evidence(session: &Session, controller: &Controller, stage: Stage) -> Option<String> {
     let file = match stage {
         Stage::Installation => fw::origin::INSTALLATION_FILE,
@@ -614,7 +563,6 @@ fn device_evidence(session: &Session, controller: &Controller, stage: Stage) -> 
     })
 }
 
-/// The five results of the selected controller's firmware, each on its own line.
 fn results(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Firmware results");
     for stage in Stage::ALL {
@@ -657,10 +605,6 @@ fn results(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// What the Simulation line adds when no emulator speaks for the target image (Ailuros 14,
-/// existing projects: "A missing emulator must leave source editing and host tests available"):
-/// the chip, the reason, and that host tests, the target build and the IDE never wait on one.
-/// `None` when an emulator does, or when the target does not read.
 fn emulator_note(session: &Session, controller: &Controller) -> Option<String> {
     let (target, _, _) = target_and_pins(session, controller).ok()?;
     let why = lince_ailuros::project::c3::emulation::emulator_for(&target.chip).err()?;
@@ -680,8 +624,6 @@ mod tests {
     use lince_ailuros_project::session::{SaveOutcome, Seed};
     use lince_scene::ids::SlotId;
 
-    /// Two real placements of one part design, through `placements::place_in` (`Place in
-    /// Workspace`), and their slots.
     fn two_placements(session: &mut Session) -> (lince_scene::ids::RevisionId, [SlotId; 2]) {
         let project = session.project().clone();
         let (design, placed) =
@@ -697,8 +639,6 @@ mod tests {
         (design, [slot(&placed[0]), slot(&placed[1])])
     }
 
-    /// `Define connector` on `design`, as Ailuros 02 records it: J1 with a GPIO contact, which
-    /// makes every placement of the design a controller.
     fn give_gpio(session: &mut Session, design: lince_scene::ids::RevisionId) {
         use lince_ailuros_project::connectors::{Change, Connector, Evidence, Exact, Frame, Gender};
         let zero = Exact(lince_scene::doc::Decimal {
@@ -727,12 +667,6 @@ mod tests {
         session.apply(preview).expect("the connector is defined");
     }
 
-    /// Ailuros 14, Add Rust firmware on a controller placement: a placement whose design has no
-    /// GPIO contact is refused with nothing staged; once its design has one (02, `Define
-    /// connector`) the Cargo project is staged under `firmware/head/` as editable sources, a
-    /// second add and an existing folder are refused with nothing staged, the target and pin edits
-    /// stage only what they change, and the whole project saves and reopens byte for byte with its
-    /// controller record.
     #[test]
     fn firmware_add_rust_project() {
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
@@ -819,10 +753,6 @@ mod tests {
         assert_eq!(member(&reopened, &controller, "pins.json").unwrap(), mapped);
     }
 
-    /// 14, existing projects: "A missing emulator must leave source editing and host tests
-    /// available." No emulator speaks for the builder's C3 image. The Simulation line says so for
-    /// the target it reads, and an IDE save, the host tests and the target build go on, each asked
-    /// of the edited source. Emulation alone waits on an emulator.
     #[test]
     fn a_missing_emulator_leaves_editing_host_tests_and_the_target_build() {
         use lince_ailuros::project::c3::emulation;

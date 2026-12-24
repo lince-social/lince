@@ -1,70 +1,33 @@
-//! Pictures (`02c` §7.3 "images → Image with a Demand", 01 §7.5): decoded on Content's workers
-//! at the size the views need, sent to the Stage's image slots, sent again sharper when the
-//! picture is shown larger, dropped when nothing shows it.
-//!
-//! A component shows a picture with [`World::image`]: a node laid out like a box (a fixed size, or
-//! the picture's aspect at the width it gets) and drawn as an `Image` prim over a placeholder of
-//! the picture's average colour; the Stage draws nothing for the slot until its texture landed.
-//! Decoding (PNG, JPEG, GIF's first frame, WebP; EXIF orientation applied) runs on two worker
-//! threads in the real loop and inline under the stage double, so tests stay deterministic. A
-//! version is resampled to the device pixels the node covers, rounded up to a power of two and
-//! at most `slots::MAX_IMAGE_SIDE` (and never above the picture's own size); a slot keeps its
-//! number while sharper versions replace each other (the Stage swaps atomically).
-//!
-//! A picture card's summary shows its picture too (C-107): an item whose root shows a picture
-//! filling it, or one a component named ([`World::summary_picture`]), draws that picture inside its
-//! summary's frame. The summary uses the Live version while one is at hand; where none will be
-//! (an item never built, or let go 2 s after its Live demand ended) a thumbnail is decoded at the
-//! summary's largest drawn size — the box at the Live threshold, at most [`THUMB_MAX_SIDE`] —
-//! and kept while a summary shows it. A picture by source is fetched for a summary only then.
-
 use crate::rows::NodeIdx;
 use lince_wire::slots;
 use rustc_hash::FxHashMap;
 use std::sync::{Arc, Mutex, mpsc};
 
-/// A picture Content knows, by number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ImageKey(pub u64);
 
-/// What a picture shows before anything of it is known (its bytes on their way).
 pub const PENDING: u32 = crate::theme::colour(crate::theme::slot::SURFACE);
 
-/// How a picture fills its node's box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ImageFit {
-    /// The whole picture, as large as fits, centred; the rest of the box shows the placeholder.
     #[default]
     Contain,
-    /// Stretched to the box.
     Fill,
 }
 
-/// A decoded version, premultiplied sRGB RGBA8.
 #[derive(Clone, Debug)]
 pub struct Decoded {
-    /// The picture's own size, after orientation.
     pub natural: [u32; 2],
     pub size: [u32; 2],
     pub pixels: Arc<[u8]>,
-    /// Premultiplied average colour, for the placeholder.
     pub average: u32,
 }
 
-/// The content scale below which the Stage draws an item as its summary (its `LIVE_SCALE`): a
-/// summary is never drawn larger than its box at this scale, so neither is a thumbnail made.
 pub const THUMB_LIVE_SCALE: f32 = 0.45;
-/// A summary's thumbnail has at most this many device pixels on its longer side.
 pub const THUMB_MAX_SIDE: u32 = 128;
 
-/// A picture shown smaller than its version for this long gets a smaller version, its memory
-/// given back (`02d` "Images"; render's round 12 under main's one-off). Never sooner, so a pan or a
-/// zoom that passes by decodes nothing again; a larger version is asked for at once, as before.
 pub const DOWN_AFTER_NS: u64 = 5_000_000_000;
 
-/// The pixel size of a thumbnail for a summary needing `target` device pixels: the picture
-/// fitted within it exactly (a summary does not grow with the zoom), at most the picture's own
-/// size and [`THUMB_MAX_SIDE`] on its longer side.
 pub fn thumb_size(natural: [u32; 2], target: [u32; 2]) -> [u32; 2] {
     let (nw, nh) = (natural[0].max(1) as f64, natural[1].max(1) as f64);
     let k = (target[0].max(1) as f64 / nw)
@@ -77,21 +40,14 @@ pub fn thumb_size(natural: [u32; 2], target: [u32; 2]) -> [u32; 2] {
     ]
 }
 
-/// Decodes `bytes` and resamples to fit within `target` device pixels (never above the
-/// picture's size, never above `slots::MAX_IMAGE_SIDE`).
 pub fn decode(bytes: &[u8], target: [u32; 2]) -> Result<Decoded, Arc<str>> {
     decode_as(bytes, target, false)
 }
 
-/// Decodes a summary's thumbnail of `bytes` for `target` device pixels ([`thumb_size`]): the
-/// workers' job for a picture card's summary.
 pub fn decode_thumb(bytes: &[u8], target: [u32; 2]) -> Result<Decoded, Arc<str>> {
     decode_as(bytes, target, true)
 }
 
-/// A summary's thumbnail for `target` device pixels ([`thumb_size`]) made from a Live version's
-/// pixels — already decoded and premultiplied, so a linear filter is right — in place of a second
-/// decode of the bytes; `None` when the version is smaller than the thumbnail would be (C-111).
 pub fn thumb_from(live: &Decoded, target: [u32; 2]) -> Option<Decoded> {
     let size = thumb_size(live.natural, target);
     if size[0] > live.size[0] || size[1] > live.size[1] {
@@ -123,7 +79,6 @@ pub fn thumb_from(live: &Decoded, target: [u32; 2]) -> Option<Decoded> {
     })
 }
 
-/// As [`decode`], at [`thumb_size`] when `thumb`.
 fn decode_as(bytes: &[u8], target: [u32; 2], thumb: bool) -> Result<Decoded, Arc<str>> {
     let (img, natural) = match decode_jpeg_scaled(bytes, target, thumb) {
         Some(scaled) => scaled,
@@ -180,12 +135,6 @@ fn decode_as(bytes: &[u8], target: [u32; 2], thumb: bool) -> Result<Decoded, Arc
     })
 }
 
-/// A JPEG decoded at the smallest of 1/8, 1/4 and 1/2 of its size that still covers the version
-/// `target` asks for (02d "Images": the DCT does that part of the scaling, for a fraction of a full
-/// decode's work and memory), with its EXIF orientation applied, and the picture's own size after
-/// it. `None` for anything else, for a JPEG the version needs at more than half its size (the
-/// general decoder is faster at full size), or one this path does not take (CMYK, 16-bit): the
-/// general path decodes those (render's round 12 under main's one-off).
 fn decode_jpeg_scaled(
     bytes: &[u8],
     target: [u32; 2],
@@ -240,9 +189,6 @@ fn decode_jpeg_scaled(
     Some((img, natural))
 }
 
-/// The pixel size of a version: the picture fitted within `target`, rounded up to a power of
-/// two on its longer side so a slowly growing view is not sent a new version every step, and at
-/// most the picture's own size and `slots::MAX_IMAGE_SIDE`.
 pub fn fit_size(natural: [u32; 2], target: [u32; 2]) -> [u32; 2] {
     let (nw, nh) = (natural[0].max(1) as f64, natural[1].max(1) as f64);
     let long_target = (target[0].max(target[1]).max(1) as f64).min(slots::MAX_IMAGE_SIDE as f64);
@@ -258,69 +204,42 @@ pub fn fit_size(natural: [u32; 2], target: [u32; 2]) -> [u32; 2] {
     ]
 }
 
-/// One picture.
 #[derive(Debug, Default)]
 pub struct Entry {
     pub bytes: Option<Arc<[u8]>>,
-    /// A live pixel producer owns this image until its last node is released.
     pub canvas: bool,
-    /// Known at creation for canvases and after the first decode for files.
     pub natural: Option<[u32; 2]>,
     pub average: u32,
-    /// The Stage's slot for it, once a version was sent.
     pub slot: Option<u32>,
-    /// The version the slot holds (or is getting).
     pub sent: Option<[u32; 2]>,
-    /// Since when the views have needed a smaller version than the one sent (render's round 12
-    /// under main's one-off): after [`DOWN_AFTER_NS`] a smaller one takes its place.
     pub smaller_since: Option<u64>,
-    /// The largest pixel size a node asked for.
     pub want: [u32; 2],
-    /// A decode in flight, for this size.
     pub pending: Option<[u32; 2]>,
-    /// The nodes showing it.
     pub users: u32,
-    /// Why it cannot be shown.
     pub error: Option<Arc<str>>,
-    /// The Stage refused a version: the next one is at most half its size.
     pub refused: Option<[u32; 2]>,
-    /// Where its bytes come from ([`crate::world::World::image_source`]), and the fetch on its way.
     pub source: Option<Arc<str>>,
     pub fetch: Option<crate::bus::FetchId>,
-    /// The most bytes a fetch of its source may bring.
     pub max_bytes: u64,
-    /// The thumbnail summaries show where no Live version is at hand (C-107): its slot and size.
     pub thumb: Option<(u32, [u32; 2])>,
-    /// The largest thumbnail a summary asks for, and a thumbnail decode in flight.
     pub thumb_want: [u32; 2],
     pub thumb_pending: Option<[u32; 2]>,
-    /// The items whose summaries show it.
     pub thumb_users: u32,
-    /// A thumbnail made with a Live version (C-111), kept until a summary needs it: sent then in
-    /// place of a decode of the bytes; dropped when no summary shows the picture.
     pub thumb_ready: Option<Decoded>,
 }
 
-/// A node that shows a picture.
 #[derive(Clone, Copy, Debug)]
 pub struct ImageNode {
     pub key: ImageKey,
     pub fit: ImageFit,
-    /// A glyph's colour (a literal or a theme reference, resolved against the item's theme when
-    /// drawn): the picture's pixels are multiplied by it, and no placeholder is drawn under it
-    /// ([`crate::world::World::glyph_image`]). `None`: a picture, drawn as it is.
     pub tint: Option<u32>,
 }
 
-/// A decode job, and its result.
 struct Job {
     key: ImageKey,
     bytes: Arc<[u8]>,
     target: [u32; 2],
-    /// A summary's thumbnail, not a Live version.
     thumb: bool,
-    /// With a Live version, a summary's thumbnail for this many device pixels too, made from its
-    /// pixels (C-111).
     also: Option<[u32; 2]>,
 }
 
@@ -329,12 +248,10 @@ pub(crate) struct Done {
     pub target: [u32; 2],
     pub thumb: bool,
     pub result: Result<Decoded, Arc<str>>,
-    /// The thumbnail made with the Live version, when the job asked for one.
     pub also: Option<Decoded>,
 }
 
 impl Job {
-    /// Decodes it: the version, and a thumbnail from its pixels when asked.
     fn run(&self) -> Done {
         let result = decode_as(&self.bytes, self.target, self.thumb);
         let also = self
@@ -350,48 +267,30 @@ impl Job {
     }
 }
 
-/// Where decoding runs.
 enum Decoder {
-    /// On the caller's thread, at once (the stage double).
     Inline { done: Vec<Done> },
-    /// On worker threads; results come back through a ring that wakes Content.
     Workers {
         jobs: mpsc::Sender<Job>,
         done: Vec<lince_wire::Receiver<Done>>,
     },
 }
 
-/// Content's pictures.
 pub struct Images {
     pub entries: FxHashMap<ImageKey, Entry>,
     pub nodes: FxHashMap<NodeIdx, ImageNode>,
-    /// Pictures by source ([`crate::world::World::image_source`]): one fetch per source, shared by its
-    /// nodes.
     pub sources: FxHashMap<Arc<str>, ImageKey>,
-    /// The picture each item's summary shows, and how it fills the frame (C-107).
     pub summaries: FxHashMap<lince_wire::ItemId, (ImageKey, ImageFit)>,
-    /// Fetches on their way: the picture each is for.
     fetching: FxHashMap<crate::bus::FetchId, ImageKey>,
     pub stats: ImageStats,
-    /// Something that decides which versions pictures want changed (a node made or gone, a size,
-    /// a scale, a version or bytes landed, a refusal): `images_ask` looks only then, so a turn
-    /// that touched no picture costs nothing here.
     pub(crate) ask: bool,
     next: u64,
-    /// Free slots below the highest handed out; `next_slot` above.
     free_slots: Vec<u32>,
     next_slot: u32,
     decoder: Decoder,
-    /// Results decoded inline before the workers started.
     inline_left: Vec<Done>,
-    /// Bytes of the versions the Stage holds (with mips, about 4/3 of w·h·4).
     pub resident: u64,
-    /// When the earliest picture shown smaller than its version is due for a smaller one
-    /// ([`DOWN_AFTER_NS`]): Content's loop wakes then and looks again.
     pub down_at: Option<u64>,
-    /// The resident bytes Content keeps (256 MiB).
     pub budget: u64,
-    /// Picture nodes whose own size a component follows ([`crate::world::World::image_natural`]).
     sized: FxHashMap<NodeIdx, crate::reactive::Signal<Option<[u32; 2]>>>,
 }
 
@@ -428,25 +327,21 @@ impl Default for Images {
     }
 }
 
-/// Counters of pictures by source.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ImageStats {
     pub fetches: u64,
     pub landed: u64,
     pub cancelled: u64,
     pub forgotten: u64,
-    /// Summaries' thumbnails decoded from bytes, and made with a Live version (C-111).
     pub thumbs_decoded: u64,
     pub thumbs_from_live: u64,
 }
 
-/// Resident bytes of a version: the texture and its mips.
 pub fn resident_bytes(size: [u32; 2]) -> u64 {
     size[0] as u64 * size[1] as u64 * 4 * 4 / 3
 }
 
 impl Images {
-    /// A picture from bytes Content has.
     pub fn add_bytes(&mut self, bytes: Arc<[u8]>) -> ImageKey {
         let key = ImageKey(self.next);
         self.next += 1;
@@ -460,7 +355,6 @@ impl Images {
         key
     }
 
-    /// Decoding moves to two worker threads that wake Content's loop through `wake`.
     pub fn start_workers(&mut self, wake: &Arc<lince_wire::Wake>) {
         if matches!(self.decoder, Decoder::Workers { .. }) {
             return;
@@ -491,8 +385,6 @@ impl Images {
         }
     }
 
-    /// Asks for a version of `key` that fits `target` device pixels, and a summary's thumbnail
-    /// for `also` device pixels made from it (C-111).
     pub(crate) fn request(&mut self, key: ImageKey, target: [u32; 2], also: Option<[u32; 2]>) {
         let Some(e) = self.entries.get_mut(&key) else {
             return;
@@ -517,7 +409,6 @@ impl Images {
         });
     }
 
-    /// Asks for a summary's thumbnail of `key` for `target` device pixels (C-107).
     pub(crate) fn request_thumb(&mut self, key: ImageKey, target: [u32; 2]) {
         let Some(e) = self.entries.get_mut(&key) else {
             return;
@@ -536,7 +427,6 @@ impl Images {
         });
     }
 
-    /// Decodes inline under the stage double, else on the workers.
     fn decode_job(&mut self, job: Job) {
         match &mut self.decoder {
             Decoder::Inline { done } => done.push(job.run()),
@@ -546,7 +436,6 @@ impl Images {
         }
     }
 
-    /// Decoded versions that came back.
     pub(crate) fn take_done(&mut self) -> Vec<Done> {
         let mut out = std::mem::take(&mut self.inline_left);
         match &mut self.decoder {
@@ -562,7 +451,6 @@ impl Images {
         out
     }
 
-    /// Whether decoded versions wait to be taken.
     pub(crate) fn has_done(&self) -> bool {
         !self.inline_left.is_empty()
             || match &self.decoder {
@@ -580,7 +468,6 @@ impl Images {
         s
     }
 
-    /// The Stage gave back a slot (`FreeMsg::Surface`).
     pub(crate) fn free_slot(&mut self, slot: u32) {
         if (slots::SURFACE..slots::SURFACE_END).contains(&slot) && !self.free_slots.contains(&slot)
         {
@@ -590,15 +477,10 @@ impl Images {
 }
 
 impl crate::world::World {
-    /// A picture from bytes Content has (a pasted image, a test).
     pub fn image_from_bytes(&mut self, bytes: Arc<[u8]>) -> ImageKey {
         self.images.add_bytes(bytes)
     }
 
-    /// A fixed-size drawing, attached with [`Self::image`] in the same turn
-    /// and filled by [`Self::set_image_pixels`]. The first drawing can arrive
-    /// before layout. A decode can never overwrite a later drawing or zoom.
-    /// Its key and slot live until the last node goes away.
     pub fn image_canvas(&mut self, size: [u32; 2]) -> ImageKey {
         assert!(
             size.into_iter()
@@ -620,11 +502,6 @@ impl crate::world::World {
         key
     }
 
-    /// A node showing the picture at `source` (a stored file or blob a Record names, a URL):
-    /// fetched once per source however many nodes show it (`Request::Fetch`, at most
-    /// `max_bytes`), a placeholder until its bytes land, then decoded on the image workers like
-    /// [`World::image`]. The bytes are kept while a node shows it; when none does, a fetch on its
-    /// way is cancelled and the bytes are let go (the decoded pixels go as for any picture).
     pub fn image_source(
         &mut self,
         parent: NodeIdx,
@@ -639,10 +516,6 @@ impl crate::world::World {
         self.image(parent, l, v, key, fit)
     }
 
-    /// Item `item`'s summary shows the picture at `source` inside its frame (C-107), as `fit`
-    /// says: an item drawn as a summary before it was ever built (zoomed out from the start)
-    /// still shows its picture. Fetched only when a summary needs it, at most `max_bytes`. An
-    /// item whose root shows a picture filling it does this by itself.
     pub fn summary_picture(
         &mut self,
         item: lince_wire::ItemId,
@@ -654,8 +527,6 @@ impl crate::world::World {
         self.set_summary_picture(item, Some((key, fit)));
     }
 
-    /// As [`World::summary_picture`], for a picture Content holds the bytes of
-    /// ([`World::image_from_bytes`]); `None`: the summary shows no picture.
     pub fn summary_picture_key(
         &mut self,
         item: lince_wire::ItemId,
@@ -664,7 +535,6 @@ impl crate::world::World {
         self.set_summary_picture(item, pic);
     }
 
-    /// The picture by source `source`, known or new (not fetched yet).
     fn source_entry(&mut self, source: &str, max_bytes: u64) -> ImageKey {
         if let Some(&k) = self.images.sources.get(source) {
             return k;
@@ -684,7 +554,6 @@ impl crate::world::World {
         key
     }
 
-    /// Fetches a picture by source whose bytes are neither here nor on their way.
     fn ensure_fetch(&mut self, key: ImageKey) {
         let Some(e) = self.images.entries.get(&key) else {
             return;
@@ -703,7 +572,6 @@ impl crate::world::World {
         self.images.stats.fetches += 1;
     }
 
-    /// The picture item `item`'s summary shows, if any: summaries showing it are drawn again.
     fn set_summary_picture(&mut self, item: lince_wire::ItemId, pic: Option<(ImageKey, ImageFit)>) {
         let old = self.images.summaries.get(&item).copied();
         if old == pic {
@@ -729,7 +597,6 @@ impl crate::world::World {
         self.redraw_summary(item);
     }
 
-    /// Item `item`'s summary is encoded again, if it has one.
     fn redraw_summary(&mut self, item: lince_wire::ItemId) {
         if let Some(it) = self.items.get_mut(&item)
             && it.summary.is_some()
@@ -739,8 +606,6 @@ impl crate::world::World {
         }
     }
 
-    /// The summaries that show picture `key` are encoded again (a version or a thumbnail came or
-    /// went).
     fn redraw_summaries_of(&mut self, key: ImageKey) {
         let items: Vec<lince_wire::ItemId> = self
             .images
@@ -754,15 +619,10 @@ impl crate::world::World {
         }
     }
 
-    /// Item `item` went: its summary shows nothing any more.
     pub(crate) fn summary_picture_gone(&mut self, item: lince_wire::ItemId) {
         self.set_summary_picture(item, None);
     }
 
-    /// A node showing picture `key`: laid out like a box (a fixed size, or the picture's aspect
-    /// at the width it gets, with `Sizing::Fit` height), drawn over a placeholder of the
-    /// picture's average colour. Give it a name for assistive technology with
-    /// `Semantics { role: Role::Image, name: Some(alt) }`.
     pub fn image(
         &mut self,
         parent: NodeIdx,
@@ -801,11 +661,6 @@ impl crate::world::World {
         n
     }
 
-    /// New pixels for picture `key` while it is shown (premultiplied sRGB RGBA8 of `size`, at most
-    /// its own size): sent to the slot it has, which the Stage swaps as it does a sharper version
-    /// — a picture that changes by itself (a mesh's picture that moves with the time) keeps its
-    /// slot, with no decode. A picture not shown (no slot) is left as it is: its next version is
-    /// decoded from its bytes. Sent more often than every [`DOWN_AFTER_NS`], it keeps its size.
     pub fn set_image_pixels(&mut self, key: ImageKey, size: [u32; 2], pixels: Arc<[u8]>) {
         let Some(e) = self.images.entries.get_mut(&key) else {
             return;
@@ -835,10 +690,6 @@ impl crate::world::World {
         });
     }
 
-    /// A node showing picture `key` as a glyph: fitted in (`ImageFit::Contain`), its pixels
-    /// multiplied by `tint` (a colour or a theme reference, such as an icon's Ink: a change of
-    /// theme draws it in the new colour, as any style), with no placeholder under it. For
-    /// pictures that are white with alpha, such as the shared icons (`lince_controls::icon`).
     pub fn glyph_image(
         &mut self,
         parent: NodeIdx,
@@ -860,7 +711,6 @@ impl crate::world::World {
         n
     }
 
-    /// Changes the colour of glyph `n` ([`World::glyph_image`]).
     pub fn set_glyph_tint(&mut self, n: NodeIdx, tint: u32) {
         if let Some(im) = self.images.nodes.get_mut(&n)
             && im.tint != Some(tint)
@@ -870,7 +720,6 @@ impl crate::world::World {
         }
     }
 
-    /// The node `n` went (its scope was disposed).
     pub(crate) fn image_node_released(&mut self, n: NodeIdx) {
         self.images.sized.remove(&n);
         if let Some(im) = self.images.nodes.remove(&n) {
@@ -881,9 +730,6 @@ impl crate::world::World {
         }
     }
 
-    /// The own size (after orientation) of the picture node `n` shows, as a signal of the
-    /// caller's scope: `None` until its bytes are decoded, then set as each decode lands (an
-    /// Image Sand's "W × H"). Costs a map entry per followed node, nothing per turn.
     pub fn image_natural(&mut self, n: NodeIdx) -> crate::reactive::Signal<Option<[u32; 2]>> {
         let now = self
             .images
@@ -896,7 +742,6 @@ impl crate::world::World {
         s
     }
 
-    /// Height over width of the picture a node shows, once known.
     pub(crate) fn image_aspect(&self, n: NodeIdx) -> Option<f32> {
         if !self.media.nodes.is_empty() && self.media.nodes.contains_key(&n) {
             return self.media_aspect(n);
@@ -906,7 +751,6 @@ impl crate::world::World {
         Some(nat[1] as f32 / nat[0].max(1) as f32)
     }
 
-    /// The picture's own width in logical px, once known.
     pub(crate) fn image_width(&self, n: NodeIdx) -> Option<f32> {
         if !self.media.nodes.is_empty() && self.media.nodes.contains_key(&n) {
             return self.media_width(n);
@@ -915,8 +759,6 @@ impl crate::world::World {
         Some(self.images.entries.get(&im.key)?.natural?[0] as f32)
     }
 
-    /// Decoded versions that came back go to the Stage, and the nodes showing them are laid out
-    /// (a newly known aspect) and drawn again. Before layout, once per turn.
     pub(crate) fn images_landed(&mut self) {
         if !self.store.landed.is_empty() {
             self.images.ask = true;
@@ -1026,7 +868,6 @@ impl crate::world::World {
         }
     }
 
-    /// A summary's thumbnail came back: sent to a slot of its own while a summary shows it.
     fn thumb_landed(&mut self, d: Done) {
         let Some(e) = self.images.entries.get_mut(&d.key) else {
             return;
@@ -1051,8 +892,6 @@ impl crate::world::World {
         self.redraw_summaries_of(d.key);
     }
 
-    /// Sends picture `key`'s thumbnail to its slot (the one it had, else a new one), in place of
-    /// a thumbnail made with a Live version that had not been needed.
     fn send_thumb(&mut self, key: ImageKey, dec: Decoded) {
         let Some(e) = self.images.entries.get_mut(&key) else {
             return;
@@ -1079,8 +918,6 @@ impl crate::world::World {
         });
     }
 
-    /// Pictures shown larger than the version they have ask for a sharper one; pictures nothing
-    /// shows give their slot back. After layout, once per turn.
     pub(crate) fn images_ask(&mut self) {
         if !std::mem::take(&mut self.images.ask) {
             return;
@@ -1223,9 +1060,6 @@ impl crate::world::World {
         }
     }
 
-    /// Thumbnails for the summaries that show a picture where no Live version will be at hand —
-    /// an item not built, or let go 2 s after its Live demand ended — at the summary's largest
-    /// drawn size; a picture by source is fetched for them only now (C-107).
     fn thumbs_ask(&mut self) {
         let want = self.thumb_targets(false);
         if want.is_empty() {
@@ -1282,9 +1116,6 @@ impl crate::world::World {
         }
     }
 
-    /// The device pixels each summary picture's thumbnail needs: the largest box at the Live
-    /// threshold among the items whose summaries show it — every one (`live_too`), or only those
-    /// that need it now, an item not built or let go.
     fn thumb_targets(&self, live_too: bool) -> FxHashMap<ImageKey, [u32; 2]> {
         let mut want: FxHashMap<ImageKey, [u32; 2]> = FxHashMap::default();
         for (&item, &(key, _)) in &self.images.summaries {
@@ -1308,7 +1139,6 @@ impl crate::world::World {
         want
     }
 
-    /// The Stage refused a version (`UiEvent::ImageFailed`): the next is at most half its size.
     pub(crate) fn image_failed(&mut self, slot: u32) {
         self.images.ask = true;
         let Some(e) = self
@@ -1324,7 +1154,6 @@ impl crate::world::World {
         self.images.resident = self.images.resident.saturating_sub(bytes);
     }
 
-    /// Prims of an image node: the placeholder, then the picture fitted into the box.
     pub(crate) fn image_prims(
         &self,
         n: NodeIdx,
@@ -1426,9 +1255,6 @@ mod tests {
         out.into_inner()
     }
 
-    /// A JPEG shown at a quarter of its size or less is decoded at a DCT scale (render's round 12
-    /// under main's one-off): the same version, within the codec's error, as the full decode
-    /// resampled; one needed at more than half its size takes the general decoder.
     #[test]
     fn a_jpeg_shown_small_is_decoded_at_a_dct_scale_into_the_same_version() {
         let bytes = jpeg(1600, 1200);

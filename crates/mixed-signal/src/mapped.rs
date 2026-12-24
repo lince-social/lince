@@ -1,34 +1,3 @@
-//! A digital part attached to arbitrary terminals of one native network.
-//!
-//! [`Circuit`](crate::Circuit) is one bus line. A part has many pins, and a drawn sheet connects
-//! each of them to whatever node it likes: an input behind a resistor and a capacitor, two
-//! outputs on one node, a converter on a divider tap. Here every terminal names its own node of a
-//! single network, and the network is solved once for all of them.
-//!
-//! - **Inputs** are Schmitt receivers. A reading becomes High at or above `high_volts`, Low at or
-//!   below `low_volts`, and keeps its last value between them. A level that has never reached
-//!   either threshold reads X. Crossings are located by the solver to the nanosecond.
-//! - **Outputs** add a path from their node to the supply and one to the reference, as
-//!   [`Driver`](crate::Driver) does. Push-pull drives both ways; open-drain releases on High;
-//!   Z releases both paths, leaving pull-ups and loads to set the level. Two outputs on one node
-//!   contend through their own resistances, and the receiver reads what the network gives;
-//!   [`Mapped::contention`] names every pair driving one node to opposite rails.
-//! - **Pull-ups** and every other load are elements of the network itself, a sheet's resistors
-//!   among them: a released open-drain line rises only as fast as its pull-up charges it.
-//! - **Clocks** are a schedule of timed inputs on an output terminal.
-//! - **Converters** sample their node's voltage at the instant a conversion starts and deliver
-//!   the code `delay_ns` later. What the node does in between does not reach the code.
-//!
-//! Timed inputs ([`Mapped::drive`], [`Mapped::clock`], [`Mapped::convert`]) and the sampled
-//! outputs ([`Mapped::run_to`]) are what firmware and coupled simulations exchange with it. An
-//! input change is applied at its own instant, as one revision of the network.
-//!
-//! A bus transaction is decoded from what the receivers read, never from what was commanded:
-//! [`i2c_samples`] turns the readings of a clock and a data input into the samples
-//! [`crate::i2c::decode`] reads.
-//!
-//! The part is also a [`lince_kernel::Stepping`] domain (`stepping`), so a coupled simulation
-//! (17) binds the same timed inputs and sampled outputs to its ports.
 use crate::{Logic, OutputStage, i2c};
 use lince_kernel::Port;
 use lince_network_solver::{
@@ -38,23 +7,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod stepping;
 
-/// Pins one part may map.
 pub const MAX_TERMINALS: usize = 64;
-/// Timed inputs one part may hold.
 pub const MAX_PENDING: usize = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pin {
-    /// A Schmitt receiver.
     Input { low_volts: f64, high_volts: f64 },
-    /// An output stage with an `on_ohms` path to the active rail and `off_ohms` to the other.
     Output {
         stage: OutputStage,
         on_ohms: f64,
         off_ohms: f64,
         initial: Logic,
     },
-    /// A converter: `bits` of `full_scale_volts`, delivered `delay_ns` after the sample.
     Converter {
         bits: u8,
         full_scale_volts: f64,
@@ -62,7 +26,6 @@ pub enum Pin {
     },
 }
 
-/// One pin of the part and the node of the network it is connected to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Terminal {
     pub name: String,
@@ -70,30 +33,24 @@ pub struct Terminal {
     pub pin: Pin,
 }
 
-/// Why a mapping or a timed input was refused, naming the terminal at fault.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Refusal {
-    /// The node is not a node of the network.
     UnknownNode {
         terminal: String,
         node: Node,
     },
     DuplicateTerminal(String),
-    /// A threshold pair, a resistance, a bit count or a full scale that cannot be used.
     InvalidPin {
         terminal: String,
         reason: &'static str,
     },
     TooManyTerminals(usize),
-    /// The network is not one connected group on the reference.
     NotOneGroup(usize),
     UnknownTerminal(String),
-    /// The terminal exists but is not of the kind the request needs.
     WrongKind {
         terminal: String,
         needs: &'static str,
     },
-    /// A timed input before the part's present time.
     Past {
         at_ns: u64,
         now_ns: u64,
@@ -107,22 +64,16 @@ impl From<NumericError> for Refusal {
     }
 }
 
-/// Two outputs on one node driving it towards opposite rails.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contention {
     pub node: Node,
-    /// The terminal driving towards the supply.
     pub high: String,
-    /// The terminal driving towards the reference.
     pub low: String,
 }
 
-/// What a terminal reported, and when.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reading {
-    /// An input's new logic level.
     Level(Logic),
-    /// A finished conversion: the code, and when its sample was taken.
     Code { code: u32, sampled_ns: u64 },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,7 +99,6 @@ enum Event {
     },
 }
 
-/// The part, its network and everything due, as one restorable value.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Checkpoint {
     state: State,
@@ -166,23 +116,15 @@ pub struct Mapped {
     reference: Node,
     supply: Node,
     terminals: Vec<Terminal>,
-    /// The two driver elements of each output terminal: to the reference, to the supply.
     paths: BTreeMap<usize, [ElementId; 2]>,
-    /// Inputs: the present reading. Others: unused.
     levels: Vec<Logic>,
-    /// Outputs: the present command. Others: unused.
     commands: Vec<Logic>,
-    /// Timed inputs, by instant and then by the order they were given.
     queue: BTreeMap<(u64, u64), Event>,
     sequence: u64,
-    /// Converters: the last code delivered. Others: unused.
     codes: Vec<Option<u32>>,
-    /// The domain's ports and what each one is ([`stepping`]).
     ports: Vec<Port>,
     bindings: Vec<stepping::Binding>,
-    /// The next input crossing a coupled master must stop at, located ahead of time.
     forecast: Option<u64>,
-    /// What stopped the part as a coupled domain.
     fault: Option<Refusal>,
 }
 
@@ -191,7 +133,6 @@ fn positive(value: f64) -> bool {
 }
 
 impl Mapped {
-    /// Attach `terminals` to `elements`. `supply` is the rail an output's High path goes to.
     pub fn new(
         authority: u64,
         revision: u64,
@@ -312,7 +253,6 @@ impl Mapped {
         Ok(mapped)
     }
 
-    /// The resistance of the path to `rail` for a pin commanded to `command`.
     fn path(pin: Pin, command: Logic, rail: Logic) -> Model {
         let Pin::Output {
             stage,
@@ -344,31 +284,24 @@ impl Mapped {
     pub fn supply(&self) -> Node {
         self.supply
     }
-    /// The terminal's index, by name.
     pub fn terminal(&self, name: &str) -> Result<usize, Refusal> {
         self.terminals
             .iter()
             .position(|t| t.name == name)
             .ok_or_else(|| Refusal::UnknownTerminal(name.to_owned()))
     }
-    /// The voltage at the terminal's node, above the reference.
     pub fn volts(&self, name: &str) -> Result<f64, Refusal> {
         let t = self.terminal(name)?;
         Ok(self.group.volts(self.terminals[t].node)?)
     }
-    /// An input's present reading.
     pub fn level(&self, name: &str) -> Result<Logic, Refusal> {
         let t = self.kind(name, "an input")?;
         Ok(self.levels[t])
     }
-    /// The network, for inspection.
     pub fn group(&self) -> &Group {
         &self.group
     }
 
-    /// Every pair of outputs on one node commanded towards opposite rails as they now stand: a
-    /// push-pull High against any Low. A released open-drain or a Z drives nothing, so it never
-    /// contends. The network still resolves the level; this names who is fighting over it.
     pub fn contention(&self) -> Vec<Contention> {
         let driving = |i: usize| match self.terminals[i].pin {
             Pin::Output { stage, .. } => match (stage, self.commands[i]) {
@@ -427,7 +360,6 @@ impl Mapped {
         Ok(())
     }
 
-    /// A timed input: the output terminal takes `level` at `at_ns`.
     pub fn drive(&mut self, at_ns: u64, name: &str, level: Logic) -> Result<(), Refusal> {
         let terminal = self.kind(name, "an output")?;
         if level == Logic::X {
@@ -439,8 +371,6 @@ impl Mapped {
         self.enqueue(at_ns, Event::Drive { terminal, level })
     }
 
-    /// A clock on an output terminal: High at `start_ns + k·period_ns`, Low `high_ns` later, for
-    /// `cycles` periods. Refused whole when any edge would be refused.
     pub fn clock(
         &mut self,
         name: &str,
@@ -481,14 +411,11 @@ impl Mapped {
         Ok(())
     }
 
-    /// Start a conversion at `at_ns`: the node is sampled then, and the code arrives after the
-    /// converter's delay.
     pub fn convert(&mut self, at_ns: u64, name: &str) -> Result<(), Refusal> {
         let terminal = self.kind(name, "a converter")?;
         self.enqueue(at_ns, Event::Start { terminal })
     }
 
-    /// The input monitors for the present readings, and which input each belongs to.
     fn monitors(&self) -> (Vec<Monitor>, Vec<usize>) {
         let mut monitors = Vec::new();
         let mut owners = Vec::new();
@@ -511,7 +438,6 @@ impl Mapped {
         (monitors, owners)
     }
 
-    /// Re-read every input against the network as it now stands, after an instantaneous change.
     fn read_levels(&mut self, log: Option<&mut Vec<Sampled>>) -> Result<(), Refusal> {
         let mut changed = Vec::new();
         for (i, t) in self.terminals.iter().enumerate() {
@@ -563,9 +489,6 @@ impl Mapped {
         Ok(scaled.clamp(0., top as f64) as u32)
     }
 
-    /// Run to `until_ns`, applying every timed input on the way, and return what the terminals
-    /// reported, in order. Inputs given for the same instant are applied together, as one
-    /// revision, before any input is read again.
     pub fn run_to(&mut self, until_ns: u64) -> Result<Vec<Sampled>, Refusal> {
         if until_ns < self.now() {
             return Err(Refusal::Past {
@@ -608,7 +531,6 @@ impl Mapped {
         Ok(log)
     }
 
-    /// Apply everything due now: drives as one revision, then conversions sampled on the result.
     fn apply_due(&mut self, log: &mut Vec<Sampled>) -> Result<(), Refusal> {
         let now = self.now();
         let mut events = Vec::new();
@@ -680,7 +602,6 @@ impl Mapped {
             fault: self.fault.clone(),
         }
     }
-    /// Return to a checkpoint of this part; one of another network is refused.
     pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<(), Refusal> {
         if checkpoint.levels.len() != self.terminals.len() {
             return Err(Refusal::Numeric(NumericError::IncompatibleState));
@@ -697,10 +618,6 @@ impl Mapped {
     }
 }
 
-/// The I²C samples the receivers `scl` and `sda` read: one at `start_ns` with their levels then
-/// (`start`, as [`Mapped::level`] gave them before the run), then one at every instant either
-/// reading changed in `log`. Changes at one instant are one sample, so a single revision that
-/// moves both lines is never read as an edge of one before the other.
 pub fn i2c_samples(
     start_ns: u64,
     start: (Logic, Logic),

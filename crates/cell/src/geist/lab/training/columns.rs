@@ -1,6 +1,3 @@
-//! Replay the same typed conversions at the observation boundary. The target,
-//! proposal and ensuing effect are deliberately absent from this frame. This
-//! path has neither a provider registry nor an authority to fetch media.
 use super::*;
 use nucleus::geist::graph::{Prepared,Processor};
 use std::collections::BTreeMap;

@@ -1,5 +1,3 @@
-//! Value types, literals, and exact decimals for Karma Programs.
-
 use serde::{Deserialize, Serialize};
 
 mod decimal;

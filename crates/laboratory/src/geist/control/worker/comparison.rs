@@ -1,5 +1,3 @@
-//! Find the exact decision boundary where two policies diverge, including
-//! differences hidden by the decimated trajectories in a long comparison.
 use super::{Config, Data, Model};
 use crate::geist::control::{
     Controller, Decision, Feature, Mode,
@@ -31,8 +29,6 @@ pub struct Difference {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PairReport {
     pub first_output: Option<Difference>,
-    /// For classification, compare the winning legal class. For a simulator,
-    /// compare decisions and effective levels after clipping and hold.
     pub first_action: Option<Difference>,
 }
 

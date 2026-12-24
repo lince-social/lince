@@ -1,21 +1,3 @@
-//! The Cave overhang: the Laboratory's showcase of a cave carved in a field of bricks (Workspace
-//! stage 033; 08.T01, D08.1, D08.2, D08.5, [`lince_world::field::cave`]). A block 1.2 m long at
-//! one-centimetre samples with a floor, a chamber under a roof, an overhang free on three sides and
-//! a protected passage through a cliff. Placed from the Laboratory's panel ("Cave overhang") or
-//! the store.
-//!
-//! - **Its data**: the cave (its field, products, setting and published support), kept for the
-//!   item. The edit log is the source: the placement saves it ("cave.log") and a reopened cave
-//!   replays it.
-//! - **Its rows**: the heading and "Remove"; the side view (the support's surfaces along the
-//!   figure's line, the figure's path); "Walk the cave", "Fill the passage" (an addition over the
-//!   protected passage: it stays open), "Extend the overhang"; "Undo cave edit", "Reopen the cave"
-//!   (the log written as text, read back and replayed), "Simplify the cave" (full, reduced,
-//!   coarsest detail); the status lines: the cave, the walk, the clearance against the authored
-//!   dimensions, the passage and the walkability, the last change.
-//! - **Its handlers**: every change is a job off the Content thread, one at a time; after each,
-//!   the figure surveys the cave on the collision products in use.
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -36,12 +18,9 @@ use lince_world::field::cave::{
 
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "laboratory.cave";
-/// The workspace setting of its seeding (it has no default elements).
 pub const SEEDED: &str = "laboratory.cave.seeded";
 pub const TITLE: &str = "Cave overhang";
-/// The setting that holds the edit log.
 pub const LOG: &str = "cave.log";
 pub const STATUS: &str = "Cave overhang status";
 pub const WALK: &str = "Cave overhang walk";
@@ -58,7 +37,6 @@ pub const DETAIL: &str = "Simplify the cave";
 const REMOVE: &str = "Remove this Castle from the workspace";
 const BUSY: &str = "Busy: the last change is still being made.";
 
-/// The side view: columns along the figure's line, pixels a metre, its size.
 const COLUMNS: usize = 60;
 const PX: f32 = 400.0;
 const VIEW_W: f32 = 480.0;
@@ -66,7 +44,6 @@ const VIEW_H: f32 = 240.0;
 const CLAY: u32 = rgba(158, 107, 77, 255);
 const FIGURE_FILL: u32 = rgba(96, 104, 120, 255);
 
-/// The store's entry.
 pub const ENTRY: Entry = Entry {
     kind: KIND,
     name: TITLE,
@@ -75,7 +52,6 @@ pub const ENTRY: Entry = Entry {
     group: StoreGroup::Castles,
 };
 
-/// The Cave overhang on the component seam.
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
     is_kind,
     is_default,
@@ -102,7 +78,6 @@ pub fn starting_settings(_kind: &str) -> Vec<(Text, Value)> {
     Vec::new()
 }
 
-/// The Laboratory's "Cave overhang": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices
@@ -110,18 +85,14 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// The side view: per column along the figure's line, the material's runs bottom up (metres),
-/// and the figure's feet along its walk (x, z).
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Profile {
     solid: Vec<Vec<[f32; 2]>>,
     feet: Vec<[f32; 2]>,
 }
 
-/// What a job does.
 #[derive(Clone, Debug, PartialEq)]
 enum Act {
-    /// The cave from its saved log (or the authored one).
     Shape(Option<Log>),
     Walk,
     Fill,
@@ -131,7 +102,6 @@ enum Act {
     Detail,
 }
 
-/// What a job hands back.
 struct Done {
     cave: Box<Cave>,
     status: String,
@@ -144,7 +114,6 @@ struct Done {
     log: Text,
 }
 
-/// One cave's state, kept for its item.
 struct Grotto {
     item: ItemId,
     cave: RefCell<Option<Box<Cave>>>,
@@ -160,7 +129,6 @@ struct Grotto {
     profile: Signal<Arc<Profile>>,
 }
 
-/// The caves declared.
 #[derive(Default)]
 struct Grottoes(RefCell<Vec<Rc<Grotto>>>);
 
@@ -171,12 +139,10 @@ fn saved_log(settings: &[(Text, Value)]) -> Option<Log> {
     })
 }
 
-/// The detail button's label.
 fn detail_label(cave: &Cave) -> String {
     format!("Detail: {}", cave.detail().word())
 }
 
-/// The walk in words.
 fn walk_line(s: &Survey) -> String {
     let Some(last) = s.walk.path.last() else {
         return format!(
@@ -201,7 +167,6 @@ fn walk_line(s: &Survey) -> String {
     }
 }
 
-/// The clearance against the authored dimensions, in words.
 fn clearance_line(s: &Survey) -> String {
     let Some([w, h]) = s.passage else {
         return "The passage's walls were not found on the collision product".to_string();
@@ -226,7 +191,6 @@ fn clearance_line(s: &Survey) -> String {
     )
 }
 
-/// The passage and the walkability, with the setting, in words.
 fn support_line(c: &Cave, s: &Survey) -> String {
     let passage = if s.passage_open() {
         "Passage open".to_string()
@@ -250,7 +214,6 @@ fn support_line(c: &Cave, s: &Survey) -> String {
     )
 }
 
-/// The side view from the support in use and the walk.
 fn profile(c: &Cave, s: &Survey) -> Profile {
     let width = BLOCK.x / COLUMNS as f32;
     let solid = (0..COLUMNS)
@@ -278,7 +241,6 @@ fn profile(c: &Cave, s: &Survey) -> Profile {
     Profile { solid, feet }
 }
 
-/// A job's work: the act on the cave (a new one to shape).
 fn work(cave: Option<Box<Cave>>, act: Act) -> Done {
     let started = Instant::now();
     let (c, change) = match (cave, act) {
@@ -383,7 +345,6 @@ fn work(cave: Option<Box<Cave>>, act: Act) -> Done {
     }
 }
 
-/// Starts `act` as a job, unless one is running.
 fn run(w: &mut World, grotto: &Rc<Grotto>, act: Act) {
     if grotto.inert {
         return;
@@ -405,7 +366,6 @@ fn run(w: &mut World, grotto: &Rc<Grotto>, act: Act) {
     );
 }
 
-/// A job's result taken in, on the Content thread.
 fn settle(w: &mut World, grotto: &Rc<Grotto>, done: Done) {
     *grotto.cave.borrow_mut() = Some(done.cave);
     *grotto.log.borrow_mut() = done.log;
@@ -419,7 +379,6 @@ fn settle(w: &mut World, grotto: &Rc<Grotto>, done: Done) {
     w.set(grotto.change, Arc::from(done.change));
 }
 
-/// Declares item `item` as a Cave overhang; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -487,7 +446,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: their caves go.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(g) = w.ext::<Grottoes>() {
         g.0.borrow_mut()
@@ -495,7 +453,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// The builder of a Cave overhang.
 fn builder(grotto: Rc<Grotto>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(
@@ -667,8 +624,6 @@ mod tests {
         );
     }
 
-    /// The Castle's flow: carved, filled, reopened and simplified to the coarsest setting, the
-    /// lines the case expects after each.
     #[test]
     fn the_castle_walks_edits_reopens_and_simplifies_its_cave() {
         let walked = "Walked under the overhang and through the protected passage";

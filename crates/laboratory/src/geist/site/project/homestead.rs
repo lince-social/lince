@@ -1,6 +1,3 @@
-//! Project the specialized timber solver back into the ordinary project
-//! editor. Retain individual tree masks, panel and member stock, step timing
-//! and the original terrain evidence when promoting a branch.
 use super::{
     Digest, Fidelity, Layer, Operation, Origin, Part, Request, StockRef, Terrain, Track, World,
     digest, identity,
@@ -27,7 +24,6 @@ pub struct OptionSummary {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Construction {
     pub source: Digest,
-    /// Local timber number → durable object in the surveyed camera layer.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub source_tracks: BTreeMap<u64, u64>,
     pub alternatives: Vec<OptionSummary>,

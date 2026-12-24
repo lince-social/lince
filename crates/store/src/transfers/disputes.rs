@@ -5,19 +5,15 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use super::{ensure_phase4_request_unused, occurrence, validate_request_key};
 use crate::StoreError;
 
-/// A participant's request to assert or clear their dispute.
 #[derive(Debug, Clone)]
 pub struct OccurrenceDisputeInput {
     pub occurrence_uid: String,
-    /// The request key. Reuse requires the same occurrence, participant, and decision.
     pub idempotency_key: String,
     pub actor_person_uid: String,
     pub disputed: bool,
-    /// Verified Action intent used when the fact is unsigned.
     pub authorization_intent_uid: Option<String>,
 }
 
-/// One immutable decision in an occurrence's dispute history.
 #[derive(Debug, Clone)]
 pub struct OccurrenceDisputeEventRow {
     pub uid: String,
@@ -30,16 +26,13 @@ pub struct OccurrenceDisputeEventRow {
     pub created_at: String,
 }
 
-/// The recorded decision and the occurrence's current dispute state.
 #[derive(Debug, Clone)]
 pub struct OccurrenceDisputeOutcome {
     pub event: OccurrenceDisputeEventRow,
     pub fact: Fact,
-    /// Includes other participants' decisions and any system dispute.
     pub current_disputed: bool,
 }
 
-/// Whether the operation wrote a new decision or found an existing one.
 #[derive(Debug, Clone)]
 pub enum OccurrenceDisputeCommit {
     Committed(OccurrenceDisputeOutcome),
@@ -59,11 +52,6 @@ fn map_occurrence_dispute_event(row: SqliteRow) -> OccurrenceDisputeEventRow {
     }
 }
 
-/// Returns the decision history in insertion order.
-///
-/// # Errors
-///
-/// Returns a storage error if the history cannot be read.
 pub async fn occurrence_dispute_events(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -80,12 +68,6 @@ pub async fn occurrence_dispute_events(
     .collect())
 }
 
-/// Finds a recorded decision by its request key, ignoring surrounding whitespace.
-///
-/// # Errors
-///
-/// Returns a storage error if the decision or its related fact or occurrence
-/// cannot be read.
 pub async fn occurrence_dispute_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -113,13 +95,6 @@ pub async fn occurrence_dispute_for_request(
     }))
 }
 
-/// Records a participant decision and updates the occurrence in one transaction.
-///
-/// # Errors
-///
-/// Returns an error for an invalid or conflicting request, a missing occurrence,
-/// a caller outside the occurrence's participants, missing authorization, or a
-/// storage failure.
 pub async fn set_occurrence_dispute<F>(
     pool: &SqlitePool,
     input: OccurrenceDisputeInput,

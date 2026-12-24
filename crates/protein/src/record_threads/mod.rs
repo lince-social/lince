@@ -1,5 +1,3 @@
-//! Record-linked threads and their message pages.
-
 mod messages;
 mod metadata;
 

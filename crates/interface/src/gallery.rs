@@ -1,25 +1,3 @@
-//! The store's gallery: what the edit panel's store rows show in their miniatures, as the old
-//! store showed a scaled live copy of each component (`sand_store::preview` at `51684cbe`).
-//!
-//! The first time the store shows (`Op::OpenGallery`), the Program places one copy of each kind
-//! the store offers, in its default size and starting settings, in a new Stage workspace that no
-//! canvas shows and nothing saves (no persistent ids, no scene operations, not in the user's
-//! order of workspaces). Each copy is declared like the store's own placement, but inert
-//! (`World::set_inert`): left out of the accessibility tree, never focused, its component told so that
-//! it starts nothing, and nothing saved of it. The copies lie far apart, so a miniature's view
-//! never reaches a neighbour. The store's rows ask the Stage for a live preview of their kind's
-//! part of it (`World::preview_part`), which builds what it shows: only the rows in view have a
-//! preview (the Stage shows at most eight on an output and takes off those scrolled away), so
-//! only their copies are built, and Content releases a copy 2 s after its row leaves. The
-//! copies are ordinary items: they follow the theme, and nothing is drawn while nothing changes.
-//!
-//! The Kanban and the Relation Castle, which the store places as Areas of influence (a Kanban's
-//! columns, a Relation's circle) that would act on the gallery's workspace, have a still picture
-//! of their look there instead ([`look`]): no Area, no query, no force — the Kanban's seven
-//! headers over its purple columns, the Relation's circle. Each at the size the store places it
-//! (the owner's choice of 2 December 2026: the old Relation miniature was a 320 × 120 card for a 1,200 × 1,200
-//! circle).
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -35,27 +13,17 @@ use lince_workspace::model::Gallery;
 use crate::adding::{self, NewItem};
 use crate::store::{self, Entry, Placing};
 
-/// What runs on Content's thread once the gallery is placed: its Stage workspace and its items,
-/// in the order asked (`None` where the Stage made none).
 pub type Done = Box<dyn FnOnce(&mut World, u8, Vec<Option<ItemId>>) + Send>;
 
-/// Between two copies' centres, world units: a miniature's view of its copy (fitted to the copy,
-/// widened to the box's proportions, then the Stage's visible set reaching 25 % further) stays
-/// clear of every neighbour for any copy up to 6,000 units a side.
 pub const CELL: f64 = 16_000.0;
-/// Copies to a row of the gallery.
 pub const COLUMNS: usize = 8;
 
-/// Marks that the gallery was asked for (once a run).
 struct Asked;
 
-/// Whether the store's kind `e` is shown in the gallery as a still picture of its look ([`look`]).
 fn pictured(e: &Entry) -> bool {
     e.kind == "kanban" || e.kind == crate::records::RELATION
 }
 
-/// The copy of kind `e` at gallery place `k`: the store's own placement of it, centred there (a
-/// pictured kind too: the miniature shows what the store places, at its real size).
 fn copy(e: &Entry, k: usize) -> NewItem {
     let at = [(k % COLUMNS) as f64 * CELL, (k / COLUMNS) as f64 * CELL];
     let size = if e.kind == crate::records::RELATION {
@@ -77,10 +45,6 @@ fn copy(e: &Entry, k: usize) -> NewItem {
     }
 }
 
-/// The still picture of a pictured kind: the Kanban's seven columns, each its header (the
-/// Surface, as the old header Sands) over its column (the old Area's default colour); the
-/// Relation Castle's circle Area as it is placed, in the Area's default colour and edge, its
-/// caption on a plate at the top.
 fn look(kind: &str) -> lince_content::world::Builder {
     use lince_content::rows::NodeKind;
     use lince_content::style::{LayoutStyle, Sizing, Visual};
@@ -145,7 +109,6 @@ fn look(kind: &str) -> lince_content::world::Builder {
     })
 }
 
-/// The world rectangle (x, y, w, h) item `n` covers in the gallery.
 fn part(n: &NewItem) -> [f32; 4] {
     let at = n.placement.pos.to_units();
     let [w, h] = n.placement.natural;
@@ -157,8 +120,6 @@ fn part(n: &NewItem) -> [f32; 4] {
     ]
 }
 
-/// `Op::OpenGallery`: the gallery is placed on the Stage thread, once a run; then each copy is
-/// declared inert and the store's model learns of it ([`lince_workspace::model::Model::gallery`]).
 pub fn open(w: &mut World) {
     if w.ext::<Asked>().is_some() {
         return;
@@ -203,8 +164,6 @@ pub fn open(w: &mut World) {
     );
 }
 
-/// On the Stage thread: a new workspace, never saved and in no canvas's order, with `items` at
-/// their places (flat, authored, no persistent id). Its index and the items, in order.
 pub fn place<H: Host>(stage: &mut Stage<H>, items: &[NewItem]) -> (u8, Vec<Option<ItemId>>) {
     let ws = stage.add_workspace();
     let ids = items

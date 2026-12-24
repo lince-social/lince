@@ -1,5 +1,3 @@
-//! Immutable v2 connection table shared by the editor, Cell and local drivers.
-//! Ports are named on disk. A prepared schedule resolves all dependencies once.
 use super::{Domain, Draft, Expr, Fields, Frame, numeric, stream::{Capacity, Delivery, Interval}};
 use crate::DecimalValue;
 pub use super::migration::{Migration,migrate};
@@ -13,7 +11,6 @@ use std::collections::BTreeSet;
 
 pub const FORMAT: &str = "geist.binding.v2";
 
-/// Lossless for clients whose JSON number type cannot represent 64-bit ticks.
 pub mod counter {
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(n: &u64, s: S) -> Result<S::Ok, S::Error> {
@@ -89,7 +86,7 @@ pub struct Input {
     pub timing: Option<Timing>,
     #[serde(default)]
     pub queue: Option<Capacity>,
-    /// Explicit disclosure to the runtime named by this node.
+    #[schemars(description = "Explicit disclosure to the runtime named by this node.")]
     #[serde(default)]
     pub disclose: bool,
 }
@@ -97,7 +94,7 @@ pub struct Input {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag="kind",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Processor {
-    /// Expressions see only the named inputs, under /event.
+    #[schemars(description = "Expressions see only the named inputs, under /event.")]
     Compute { fields: Fields<Expr> },
     Convert { conversion: Conversion },
     Model { artifact: String, inputs: Vec<String>, outputs: Vec<String> },
@@ -105,7 +102,7 @@ pub enum Processor {
         name: String, persistent: bool, revision: String,
         #[serde(default)]
         read_only: bool,
-        /// Maximum cost for this call in millionths of a US dollar.
+        #[schemars(description = "Maximum cost for this call in millionths of a US dollar.")]
         #[serde(default)]
         max_microusd: u32,
     },
@@ -122,7 +119,9 @@ pub enum Conversion {
     JsonText,
     Decimal { numerator: i64, denominator: i64, scale: u8, rounding: Option<Rounding> },
     Real { scale: f64, offset: f64 },
-    /// Apply the signed change of convention, returning [lower, lower + period).
+    #[schemars(
+        description = "Apply the signed change of convention, returning [lower, lower + period)."
+    )]
     Wrap { scale: f64, offset: f64, period: f64, lower: f64 },
     Count,
     Norm,
@@ -142,7 +141,9 @@ pub struct Node {
     pub processor: Processor,
     pub inputs: Fields<Input>,
     pub outputs: Fields<Field>,
-    /// A false guard skips the invocation, including every unneeded upstream call.
+    #[schemars(
+        description = "A false guard skips the invocation, including every unneeded upstream call."
+    )]
     #[serde(default)]
     pub guard: Option<Source>,
 }
@@ -171,18 +172,20 @@ pub struct Limits {
 pub struct Graph {
     pub format: String,
     pub nodes: Fields<Node>,
-    /// Named fields available to the draft's ordinary slots, memory and result.
+    #[schemars(
+        description = "Named fields available to the draft's ordinary slots, memory and result."
+    )]
     pub exports: Fields<Port>,
     pub limits: Limits,
     #[serde(default)]
     pub retain: bool,
-    /// Expose only these outputs as independent Signal producers.
+    #[schemars(description = "Expose only these outputs as independent Signal producers.")]
     #[serde(default)]
     pub signals: Fields<crate::karma::GeistSignal>,
-    /// Stable owner event key. None accepts explicit invocations.
+    #[schemars(description = "Stable owner event key. None accepts explicit invocations.")]
     #[serde(default)]
     pub trigger: Option<Trigger>,
-    /// Deliver an occurrence without disclosing the observed payload.
+    #[schemars(description = "Deliver an occurrence without disclosing the observed payload.")]
     #[serde(default)]
     pub channel: Option<Channel>,
     #[serde(default)]
@@ -511,8 +514,6 @@ fn validate_expression(expr:&Expr, declared:&impl Fn(&str)->bool) -> Result<(),S
     }
 }
 
-/// Bounds are checked against the actual selected value at invocation. Narrower
-/// receiver limits are legitimate, silently changing units or wire types is not.
 pub(super) fn direct_domain(from:&Domain, to:&Domain, unit:Option<&str>) -> bool {
     use Domain::*;
     match (from, to) {
@@ -677,8 +678,6 @@ impl Conversion {
     }
 }
 
-/// Deserialize before constructing a map so repeated fields cannot silently
-/// replace permissions, arguments or parts of a provider response.
 pub fn decode(bytes: &[u8]) -> Result<Value, String> {
     if bytes.len() > 8 << 20 { return Err("Oversized control payload".into()); }
     struct Strict(Value);
@@ -731,9 +730,6 @@ impl Processor {
     }
 }
 
-/// A fixed-size summary of every contributing sample, including through
-/// calculations and guards. The oldest end governs freshness. Skew compares
-/// different samples only, including both uncertainties exactly once.
 #[derive(Clone, Copy)]
 struct Window {
     epoch: u64,
@@ -813,7 +809,6 @@ impl Prepared {
 }
 
 impl Evaluation<'_> {
-    /// A downstream conversion or slow provider never refreshes its input.
     pub fn expires_ns(&self) -> Option<u64> { self.expires_ns }
     pub fn bytes_used(&self) -> usize { self.graph.limits.bytes as usize - self.bytes }
     pub fn advance(&mut self, now_ns:u64)->Result<(),String> {
@@ -843,8 +838,6 @@ impl Evaluation<'_> {
         Ok(())
     }
 
-    /// Request only the nodes reachable through true guards. Multiple roots
-    /// can depend on one computation. Each node completes at most once.
     pub fn next_call(&mut self) -> Result<Option<(usize, Fields<Value>)>, String> {
         if self.awaiting.is_some() { return Err("Resolve the pending call first".into()); }
         while let Some(&index) = self.pending.last() {
@@ -989,9 +982,10 @@ impl Evaluation<'_> {
     }
 }
 
-/// Run entirely on a caller-supplied snapshot. Missing recorded results are
-/// explicit. A rehearsal cannot fall back to an actual owner or provider.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "Run entirely on a caller-supplied snapshot. Missing recorded results are\nexplicit. A rehearsal cannot fall back to an actual owner or provider."
+)]
 #[serde(default, deny_unknown_fields)]
 pub struct Snapshot {
     pub reads: Fields<Value>,
@@ -1109,8 +1103,6 @@ pub fn explain(draft:&Draft) -> Result<Value,String> {
 }
 
 impl Graph {
-    /// A direct connection still has one explicit result and a named entry.
-    /// Keeping the surrounding Draft preserves action predicates and ordering.
     pub fn direct() -> Self {
         let ready = Field { domain:Domain::Boolean, meaning:"Eligible".into(),
             unit:None, frame:None, delivery:Delivery::Value };

@@ -1,6 +1,3 @@
-//! One mounted bench. An editable Square, Karma and the audio adapter use
-//! the same private action on the same selected occurrence. All readback
-//! comes from committed Cell receipts produced by the native owner.
 use super::*;
 use crate::driver::{bench_castle, joint};
 use engine::{Engine, actions::Action, geist::NativeEvent};

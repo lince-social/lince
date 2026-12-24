@@ -1,28 +1,16 @@
-//! A compressed bitmap over 32-bit stable element ids (M2.R4, D04.3).
-//!
-//! The ids are split by their high 16 bits; each group holds its low halves as a sorted array
-//! while it has at most 4,096 of them and as 1,024 words of bits above that, the layout of a
-//! Roaring bitmap. A group is an array exactly when it has at most 4,096 ids, so two bitmaps of
-//! the same set are equal field by field.
-
 use crate::digest::{Content, ContentHasher};
 
-/// The most ids a group keeps as an array.
 const ARRAY_MAX: usize = 4096;
 
-/// A set of 32-bit element ids.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct Bitmap {
-    /// High halves, ascending, one per group.
     keys: Vec<u16>,
     groups: Vec<Group>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum Group {
-    /// Sorted low halves, at most [`ARRAY_MAX`].
     Array(Vec<u16>),
-    /// One bit per low half, more than [`ARRAY_MAX`] set.
     Bits(Box<[u64; 1024]>),
 }
 
@@ -122,7 +110,6 @@ impl Bitmap {
         }
     }
 
-    /// Adds `id`; `false` when it was there already.
     pub fn insert(&mut self, id: u32) -> bool {
         let (high, low) = Bitmap::split(id);
         match self.keys.binary_search(&high) {
@@ -135,7 +122,6 @@ impl Bitmap {
         }
     }
 
-    /// Takes `id` out; `false` when it was not there.
     pub fn remove(&mut self, id: u32) -> bool {
         let (high, low) = Bitmap::split(id);
         let Ok(at) = self.keys.binary_search(&high) else {
@@ -157,7 +143,6 @@ impl Bitmap {
         self.keys.is_empty()
     }
 
-    /// The ids in ascending order.
     pub fn iter(&self) -> impl Iterator<Item = u32> + '_ {
         self.keys
             .iter()
@@ -168,7 +153,6 @@ impl Bitmap {
             })
     }
 
-    /// Adds every id of `other`.
     pub fn union_with(&mut self, other: &Bitmap) {
         for id in other.iter() {
             self.insert(id);
@@ -193,7 +177,6 @@ impl Extend<u32> for Bitmap {
 }
 
 impl Content for Bitmap {
-    /// The ids in order, whatever the layout of their groups.
     fn feed(&self, hasher: &mut ContentHasher) {
         hasher.u64(self.len() as u64);
         for id in self.iter() {

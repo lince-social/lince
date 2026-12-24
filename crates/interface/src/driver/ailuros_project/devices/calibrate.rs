@@ -1,55 +1,3 @@
-//! **Calibrate sensor** on a bound camera head (Ailuros 16 "A Workspace on the table":
-//! `institute/trails/final/ailuros/16-sensing.lingua`, the first Rust implementation checkbox).
-//!
-//! `Calibrate sensor` opens on the selected placement once 03's `Bind device` has bound a camera
-//! there, and on nothing else: a placement with no binding, or a scalar head, which sees no
-//! reference point, is refused with why. It calibrates that unit in that session only: a rebind
-//! starts a new session and ends the calibration, so a replacement never inherits its
-//! predecessor's reference points.
-//!
-//! **The mounting frame is 05's** ([`mounting`]): the placement's pose in the root frame of
-//! `assembly/scene.json`, through the support it is mounted on (`Document::frame`), composed with
-//! the measured pose calibration of the installation standing there when one is recorded. The
-//! head's own frame is its camera's optical frame (+Z forward, +X right, +Y down the picture).
-//!
-//! **Reference points are captured from the feed** ([`capture`]). A press on the live preview
-//! marks the pixel (every session paints the whole frame into the preview, so a press at a
-//! fraction of its size is that fraction of the frame) or `Reference pixel` takes it typed;
-//! `Reference at` takes where the point was surveyed, millimetres in the base frame. `Capture
-//! reference point` takes it from the newest frame of this view's running live session of the
-//! unit, and refuses a frame that is refused as an observation of the unit or stale by its whole
-//! age interval. `Lens` gives the camera's focal lengths, principal point, the frame size they
-//! hold for and k1, k2.
-//!
-//! **Next to the feed** the panel shows the newest frame's clock uncertainty (its capture bound,
-//! and the device clock's offset and drift on the receiver's clock where the Cell's receiver
-//! placed it), its freshness against the placement's limit, every captured point and the pose
-//! error: how far the mounting frame misses each point, in pixels and in millimetres across the
-//! line of sight ([`lince_av::feed::calibrate::pose_error`]).
-//!
-//! **The lens stays with its camera; the mounting pose with the installation** (Ailuros 16).
-//! `Keep lens` keeps the typed lens with the bound camera's unit in `bench/devices.json`
-//! ([`keep_lens_in`]): it goes wherever that camera is installed, a replacement never inherits
-//! it, and another lens on the same camera is its next revision. `Fit transform` fits with that
-//! kept lens, and `Select fitted transform` records, beside the transform it writes into
-//! `assembly/scene.json`, the installation, the lens revision and the mounting frame from 05 it
-//! was measured against ([`select_pose_in`]). The pose holds only while all three stand
-//! ([`selected_pose`]): an exchanged camera, a changed lens or a moved mount invalidates it,
-//! naming what it invalidated (`lince_av`'s `invalidate_on`).
-//!
-//! **No spatial observation before the pose is verified** ([`camera_to_base`]). `Verify pose`
-//! checks the selected pose at reference points captured after it was selected, so none of
-//! those it was fitted to, each within [`VERIFY_TOLERANCE_MM`] ([`verify_in`]); until then, and
-//! after every exchange, lens change or moved mount, `Grant hand input` is refused with why.
-//!
-//! **Projection is a separate, stationary mode.** Calibrate sensor never drives a projector and
-//! its line says so; the projected view is offered only on a stationary registered assembly
-//! (16, Stationary projection), never from here.
-//!
-//! **The local stop is in this ordinary panel.** `Stop calibration capture` ends this view's
-//! capture through the live session's own local stop. It reads no projected view, so it is
-//! there and works whether or not a projected view is shown.
-
 pub(in crate::driver::ailuros_project) mod desk;
 
 use std::cell::RefCell;
@@ -80,14 +28,11 @@ use super::observed::{self, Measure, Observed};
 use super::{bench, bindings, hand, placement, stage, stop_placement, watching};
 use crate::driver::camera_feeds::live;
 
-/// The most reference points one calibration keeps.
 pub(crate) const MAX_POINTS: usize = 32;
 
-/// The calibrations of this window's views, one per view at most.
 #[derive(Default)]
 struct Calibrations(RefCell<Vec<Calibration>>);
 
-/// One view's calibration of one bound camera under one session.
 #[derive(Clone)]
 struct Calibration {
     item: ItemId,
@@ -97,7 +42,6 @@ struct Calibration {
     unit: String,
     session: u32,
     points: Vec<Captured>,
-    /// The camera-to-base pose `Fit transform` fitted to the points, with the lens it used.
     fit: Option<(lens_check::Fit, Intrinsics)>,
 }
 
@@ -110,21 +54,15 @@ fn calibrations(w: &mut World) -> Rc<Calibrations> {
     made
 }
 
-/// One reference point as it was captured: the sighting and the frame it was marked in.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Captured {
     pub(crate) sighting: Sighting,
     pub(crate) sequence: u64,
     pub(crate) age_ms: u64,
-    /// The bound on the frame's capture time, when its source states one.
     pub(crate) bound_ms: Option<u64>,
-    /// The calibration revision the frame was taken under.
     pub(crate) revision: String,
 }
 
-/// The calibration revision the unit at placement `object` is observed under now: its unit, the
-/// instant its installation began and the pose calibration selected for it
-/// ([`lince_ailuros::sensing::revision`]).
 pub(crate) fn revision_of(doc: &Document, object: &ObjectRef) -> String {
     let ObjectKey::Placement(slot) = &object.key else {
         return "no placement · no calibration".to_owned();
@@ -139,7 +77,6 @@ pub(crate) fn revision_of(doc: &Document, object: &ObjectRef) -> String {
     }
 }
 
-/// Whether a transform is selected for the installation standing at placement `object`.
 fn selected(doc: &Document, object: &ObjectRef) -> bool {
     let ObjectKey::Placement(slot) = &object.key else {
         return false;
@@ -150,9 +87,6 @@ fn selected(doc: &Document, object: &ObjectRef) -> bool {
         .is_some_and(|installed| installed.calibration.is_some())
 }
 
-/// `Select fitted transform`: records `fitted`, a camera-to-base pose, as the pose calibration
-/// of the installation at placement `object`, read in the placement's own frame, as one guarded
-/// scene edit saved in `assembly/scene.json`. Answers the calibration revision it makes.
 pub(crate) fn select_in(
     session: &mut Session,
     object: &ObjectRef,
@@ -184,8 +118,6 @@ pub(crate) fn select_in(
     Ok(revision_of(session.scene(), object))
 }
 
-/// The record `Keep calibration` keeps: the points with their misses against the mounting frame,
-/// the lens, the pose error and the fitted transform when it was fitted with this lens.
 fn record(
     head: &Head,
     revision: &str,
@@ -239,9 +171,6 @@ fn record(
     }
 }
 
-/// Whether every point in `points` was captured under `current`, the revision the unit is
-/// observed under now: points of an earlier unit, installation or transform check nothing about
-/// this one.
 pub(crate) fn under(points: &[Captured], current: &str) -> Result<(), String> {
     match points.iter().find(|p| p.revision != current) {
         None => Ok(()),
@@ -253,12 +182,8 @@ pub(crate) fn under(points: &[Captured], current: &str) -> Result<(), String> {
     }
 }
 
-/// How far a selected camera-to-base pose may miss an independent reference point, across the
-/// line of sight, and still be verified: 5 mm, the bench's agreed limit (the same the
-/// Laboratory's mount check holds a camera to).
 pub(crate) const VERIFY_TOLERANCE_MM: f64 = 5.0;
 
-/// The lens as `bench/devices.json` keeps it with its camera.
 fn kept_lens(lens: &Intrinsics) -> sensing::Lens {
     sensing::Lens {
         focal: lens.focal,
@@ -268,7 +193,6 @@ fn kept_lens(lens: &Intrinsics) -> sensing::Lens {
     }
 }
 
-/// A kept lens as the camera model reads it.
 fn intrinsics(lens: &sensing::Lens) -> Intrinsics {
     Intrinsics {
         focal: lens.focal,
@@ -278,7 +202,6 @@ fn intrinsics(lens: &sensing::Lens) -> Intrinsics {
     }
 }
 
-/// The lens kept with camera `unit` in `session`, its revision and the lens, or why none is.
 pub(crate) fn lens_kept(session: &Session, unit: &str) -> Result<(u32, Intrinsics), String> {
     let all = Bindings::read(session.bytes_of(lince_ailuros::bench::PATH))?;
     all.lens_of(unit)
@@ -291,22 +214,15 @@ pub(crate) fn lens_kept(session: &Session, unit: &str) -> Result<(u32, Intrinsic
         })
 }
 
-/// The transforms `change` invalidates, in words.
 fn invalidated(change: Change) -> String {
     observation::invalidate_on(change).join(", ")
 }
 
-/// Whether two rigid poses are the same: within a micrometre and a microradian.
 fn same_pose(a: &sensing::Pose, b: &CameraPose) -> bool {
     let dot: f64 = (0..4).map(|i| a.rotation[i] * b.rotation[i]).sum();
     (0..3).all(|i| (a.at_m[i] - b.at[i]).abs() <= 1e-6) && dot.abs() >= 1.0 - 1e-12
 }
 
-/// The camera-to-base pose selected for the installation standing at placement `id`
-/// (`object`), when it still holds (Ailuros 16): the same unit in the same installation, the
-/// lens kept with that unit still the one it was fitted with, the placement's mounting frame
-/// from 05 where it stood, and the installation's pose calibration in `assembly/scene.json`
-/// still the pose selected. Otherwise why not, naming the transforms the change invalidated.
 pub(crate) fn selected_pose<'a>(
     doc: &Document,
     all: &'a Bindings,
@@ -389,10 +305,6 @@ pub(crate) fn selected_pose<'a>(
     Ok(pose)
 }
 
-/// The camera-to-base pose of the installation at placement `id` (`object`), when spatial
-/// observations may be supplied through it (Ailuros 16 "Verify the new camera-to-base pose
-/// before supplying spatial observations"): it still holds ([`selected_pose`]) and it was
-/// verified at independent reference points ([`verify_in`]).
 pub(crate) fn camera_to_base<'a>(
     doc: &Document,
     all: &'a Bindings,
@@ -413,9 +325,6 @@ pub(crate) fn camera_to_base<'a>(
     Ok(pose)
 }
 
-/// `Keep lens`: keeps `lens` with the camera of `head`, by its unit (Ailuros 16 "Keep lens
-/// calibration with its camera"), as one staged change of `bench/devices.json`. Answers the kept
-/// lens and whether it is a new revision.
 pub(crate) fn keep_lens_in(
     session: &mut Session,
     head: &Head,
@@ -432,10 +341,6 @@ pub(crate) fn keep_lens_in(
     Ok((kept, changed))
 }
 
-/// Records `fitted`, fitted with lens revision `lens_revision` of the camera of `head`, as the
-/// camera-to-base pose selected for the installation at placement `object`, unverified, beside
-/// the mounting frame from 05 it was measured against. Called with [`select_in`], which writes
-/// the transform itself into `assembly/scene.json`.
 pub(crate) fn select_pose_in(
     session: &mut Session,
     head: &Head,
@@ -479,7 +384,6 @@ pub(crate) fn select_pose_in(
     stage(session, &all, "Select fitted transform")
 }
 
-/// `camera`, camera-to-base, as a row-major rigid transform in metres.
 fn matrix(camera: &CameraPose) -> [[f64; 4]; 4] {
     let columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
         .map(|axis| rotate(camera.rotation, axis));
@@ -494,16 +398,6 @@ fn matrix(camera: &CameraPose) -> [[f64; 4]; 4] {
     })
 }
 
-/// `Verify pose` (Ailuros 16 "Check independent reference points after each exchange ... Verify
-/// the new camera-to-base pose before supplying spatial observations"): checks the pose selected
-/// for the camera of `head` at placement `object`, which must still hold, at `points`.
-///
-/// The points must all be of the revision the unit is observed under now, so captured after the
-/// pose was selected and none of them a point it was fitted to. Each marked pixel's line of
-/// sight, through the kept lens, is carried to the surveyed point's depth in the camera frame
-/// and through the camera-to-base pose into the base frame (`lince_av`'s [`MountPose`]): at
-/// least three non-collinear points must each land within [`VERIFY_TOLERANCE_MM`] of their
-/// survey. The verification is staged in `bench/devices.json`; a failed one records nothing.
 pub(crate) fn verify_in(
     session: &mut Session,
     head: &Head,
@@ -544,11 +438,6 @@ pub(crate) fn verify_in(
     Ok(verified)
 }
 
-/// `Keep calibration`: stages the calibration observations of `head` at placement `object` as
-/// evidence of the placement's session, only where its retention permits
-/// ([`sensing::Calibration::evidence`]) and only while every point is of the revision the unit
-/// is observed under now, numbered after the ones kept already. Evidence is never replaced.
-/// Answers the path.
 pub(crate) fn keep_in(
     session: &mut Session,
     head: &Head,
@@ -579,8 +468,6 @@ pub(crate) fn keep_in(
     Ok(path)
 }
 
-/// The camera a calibration is about: its placement, binding, expected interface and mounting
-/// frame.
 #[derive(Clone, Debug)]
 pub(crate) struct Head {
     pub(crate) placement: String,
@@ -589,7 +476,6 @@ pub(crate) struct Head {
     pub(crate) mounting: Mounting,
 }
 
-/// The camera's mounting frame from 05, camera-to-base, and where it comes from in words.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Mounting {
     pub(crate) camera: CameraPose,
@@ -597,7 +483,6 @@ pub(crate) struct Mounting {
 }
 
 impl Mounting {
-    /// The frame in a builder's words: where the camera stands, millimetres, its turn, and why.
     pub(crate) fn line(&self) -> String {
         let [x, y, z] = self.camera.at.map(|m| m * 1000.0);
         let [qx, qy, qz, qw] = self.camera.rotation;
@@ -609,8 +494,6 @@ impl Mounting {
     }
 }
 
-/// The head standing at placement `id` (`object`) of `session` for `Calibrate sensor`, or why
-/// none can be calibrated there.
 pub(crate) fn head(
     session: &Session,
     bound: &Bindings,
@@ -651,9 +534,6 @@ pub(crate) fn head(
     })
 }
 
-/// Whether 15's computing inventory holds the head bound at placement `id` as a sensing module
-/// of this placement: a module there whose binding is this camera unit, in this session. A head
-/// the inventory does not hold, or holds as another unit, session or kind, is refused.
 pub(crate) fn sensing_module(
     session: &Session,
     id: &str,
@@ -690,9 +570,6 @@ pub(crate) fn sensing_module(
     Ok(())
 }
 
-/// The mounting frame of the camera `unit` installed at `slot`: the placement's pose in the root
-/// frame (through its mount while attached), composed with the installation's measured pose
-/// calibration when one is recorded.
 pub(crate) fn mounting(doc: &Document, slot: SlotId, unit: &str) -> Result<Mounting, String> {
     let Some(placed) = doc.placements.get(&slot) else {
         return Err(format!(
@@ -750,24 +627,18 @@ pub(crate) fn mounting(doc: &Document, slot: SlotId, unit: &str) -> Result<Mount
     })
 }
 
-/// The newest frame of a running live session, as a reference point is captured from it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Newest {
     pub(crate) sequence: u64,
     pub(crate) size: [u32; 2],
     pub(crate) age_ns: u64,
-    /// The bound on its capture time, when its source states one.
     pub(crate) bound_ns: Option<u64>,
-    /// The device clock's offset into the receiver's monotonic clock and its drift bound, when
-    /// the Cell's receiver placed the capture.
     pub(crate) mapping: Option<(i64, f64)>,
     pub(crate) limit_ms: u64,
-    /// Why the frame is no observation of the bound unit, if it is not.
     pub(crate) refused: Option<String>,
 }
 
 impl Newest {
-    /// A camera board's newest frame as the live view took it through the Cell's receiver.
     pub(crate) fn from_seen(seen: &live::Seen, limit_ms: u64, now: u64) -> Result<Newest, String> {
         let Some(size) = observed::jpeg_size(&seen.bytes) else {
             return Err(format!(
@@ -796,7 +667,6 @@ impl Newest {
         })
     }
 
-    /// A USB camera's newest frame as its session posted it beside the viewer.
     pub(crate) fn from_observed(o: &Observed, binding: &Binding, now: u64) -> Result<Newest, String> {
         let Measure::Frame(size) = o.measure else {
             return Err("the newest observation is not a frame".to_owned());
@@ -821,7 +691,6 @@ impl Newest {
         })
     }
 
-    /// Its clock uncertainty, in words.
     pub(crate) fn clock(&self) -> String {
         let bound = match self.bound_ns {
             Some(b) => format!("capture time ± {:.1} ms", b as f64 / 1e6),
@@ -843,12 +712,10 @@ impl Newest {
         }
     }
 
-    /// The oldest it can be: its age plus its whole bound.
     fn oldest_ns(&self) -> u64 {
         self.age_ns.saturating_add(self.bound_ns.unwrap_or(u64::MAX))
     }
 
-    /// Its freshness against the placement's limit, in words.
     pub(crate) fn freshness(&self) -> String {
         let age = self.age_ns as f64 / 1e6;
         let verdict = match self.unusable() {
@@ -865,7 +732,6 @@ impl Newest {
         }
     }
 
-    /// Why no reference point can be captured from it, or `None` when one can.
     pub(crate) fn unusable(&self) -> Option<String> {
         if let Some(why) = &self.refused {
             return Some(format!(
@@ -888,7 +754,6 @@ impl Newest {
     }
 }
 
-/// Three numbers or two, separated by commas, spaces, `x` or `×`.
 fn numbers<const N: usize>(text: &str, what: &str) -> Result<[f64; N], String> {
     let parts: Vec<&str> = text
         .split(|c: char| c == ',' || c == '×' || c == 'x' || c.is_whitespace())
@@ -912,8 +777,6 @@ fn numbers<const N: usize>(text: &str, what: &str) -> Result<[f64; N], String> {
     Ok(out)
 }
 
-/// The lens the person gave: focal lengths and principal point in pixels, the frame size they
-/// hold for, and the radial distortion k1, k2.
 pub(crate) fn lens(
     focal: &str,
     centre: &str,
@@ -944,19 +807,14 @@ pub(crate) fn lens(
     }
 }
 
-/// Reads a surveyed place typed in millimetres, as metres.
 pub(crate) fn surveyed(text: &str) -> Result<[f64; 3], String> {
     Ok(numbers::<3>(text, "Reference at (mm)")?.map(|mm| mm / 1000.0))
 }
 
-/// Reads a typed pixel.
 pub(crate) fn pixel(text: &str) -> Result<[f64; 2], String> {
     numbers::<2>(text, "Reference pixel (px)")
 }
 
-/// Adds the reference point surveyed at `base` (metres) and marked at `pixel` in `frame` to
-/// `points`, or says why it cannot be: the frame is refused or stale, the pixel lies outside it,
-/// the point was captured already, or the calibration is full.
 pub(crate) fn capture(
     points: &mut Vec<Captured>,
     frame: &Newest,
@@ -1001,7 +859,6 @@ pub(crate) fn capture(
     Ok(points.len())
 }
 
-/// The pose error of `mounting` with `lens` at `points`, or why there is none yet.
 pub(crate) fn pose_error(
     mounting: &Mounting,
     lens: &Intrinsics,
@@ -1011,7 +868,6 @@ pub(crate) fn pose_error(
     lens_check::pose_error(&mounting.camera, lens, &sightings)
 }
 
-/// The `Pose error` line.
 pub(crate) fn pose_line(head: &Head, lens: Result<Intrinsics, String>, points: &[Captured]) -> String {
     let lens = match lens {
         Ok(lens) => lens,
@@ -1032,8 +888,6 @@ pub(crate) fn pose_line(head: &Head, lens: Result<Intrinsics, String>, points: &
     }
 }
 
-/// The `Reference points` line: each point, the frame it was marked in and, once a pose error
-/// can be computed, its own miss.
 pub(crate) fn points_line(head: &Head, lens: Option<&Intrinsics>, points: &[Captured]) -> String {
     if points.is_empty() {
         return "none captured · mark a point in the preview, type where it was surveyed and \
@@ -1075,7 +929,6 @@ pub(crate) fn points_line(head: &Head, lens: Option<&Intrinsics>, points: &[Capt
         .join(" · ")
 }
 
-/// This view's calibration and the head it is about now, or why there is none to show.
 fn active(w: &mut World, view: &Castle, shared: &Shared) -> Result<(Calibration, Head), String> {
     let found = calibrations(w)
         .0
@@ -1095,8 +948,6 @@ fn active(w: &mut World, view: &Castle, shared: &Shared) -> Result<(Calibration,
     Ok((cal, head))
 }
 
-/// Whether `cal` still belongs to the unit and session bound at its placement now: a rebind
-/// starts a new session, and a new unit or session starts uncalibrated.
 fn carries(cal: &Calibration, head: &Head) -> Result<(), String> {
     if head.binding.session == cal.session && head.binding.unit == cal.unit {
         return Ok(());
@@ -1112,8 +963,6 @@ fn carries(cal: &Calibration, head: &Head) -> Result<(), String> {
     ))
 }
 
-/// The newest frame of this view's running live session of the head, read through `peek` or
-/// `get` as `track` says, or why there is none.
 fn newest(
     w: &mut World,
     view: &Castle,
@@ -1156,7 +1005,6 @@ fn newest(
     }
 }
 
-/// The lens typed in this view's fields.
 fn typed_lens(w: &World, fields: &[NodeIdx; 4]) -> Result<Intrinsics, String> {
     let [focal, centre, frame, distortion] = fields.map(|f| look::field_text(w, f));
     lens(&focal, &centre, &frame, &distortion)
@@ -1174,8 +1022,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// `Calibrate sensor`, its fields, its local stop and its lines, mounted right under the live
-/// preview so they stand next to the feed.
 pub(crate) fn controls(
     w: &mut World,
     section: NodeIdx,
@@ -1387,8 +1233,6 @@ pub(crate) fn controls(
     });
 }
 
-/// `Fit transform`, `Select fitted transform`, `Keep calibration` and the hand input grant, with
-/// their lines.
 fn transform_controls(
     w: &mut World,
     section: NodeIdx,
@@ -1786,9 +1630,6 @@ fn transform_controls(
     }
 }
 
-/// Whether the surface mapping a grant stands on still holds: the camera-to-base pose of its
-/// installation is still selected, verified and true to the mount, lens and camera there, and the
-/// calibration revision is the one the grant named.
 fn mapping_holds(shared: &Shared, mapping: &hand::Mapping, granted: &str) -> Result<(), String> {
     let all = bindings(shared)?;
     let session = shared.session.borrow();
@@ -1802,8 +1643,6 @@ fn mapping_holds(shared: &Shared, mapping: &hand::Mapping, granted: &str) -> Res
     Ok(())
 }
 
-/// A fitted transform in a builder's words: where it puts the camera, how far it moved and
-/// turned it from the mounting frame, and how far it still misses the points.
 pub(crate) fn fit_line(fitted: &lens_check::Fit) -> String {
     let [x, y, z] = fitted.camera.at.map(|m| m * 1000.0);
     format!(
@@ -1818,14 +1657,10 @@ pub(crate) fn fit_line(fitted: &lens_check::Fit) -> String {
     )
 }
 
-/// Ends every live session of view `item` through its local stop: what `Stop calibration
-/// capture` does, reading no projected view. Returns how many it stopped.
 fn stop_capture(w: &mut World, item: ItemId) -> usize {
     super::leases::stop_source(w, item)
 }
 
-/// The lines next to the feed: the head, its mounting frame, the newest frame's clock
-/// uncertainty and freshness, the reference points, the pose error, the mode and the local stop.
 fn lines(
     w: &mut World,
     section: NodeIdx,
@@ -1942,9 +1777,6 @@ fn lines(
     }
 }
 
-/// A press on the live preview marks the pixel under it in the newest frame: the preview shows
-/// the whole frame scaled into it, so the press's fraction of the preview is the pixel's
-/// fraction of the frame.
 fn mark_on_preview(
     w: &mut World,
     view: &Rc<Castle>,
@@ -2012,10 +1844,8 @@ mod tests {
     use lince_ailuros_project::session::{SaveOutcome, Seed};
     use lince_scene::doc::DocOp;
 
-    /// The revision the bound camera is observed under in these tests.
     const REV: &str = "U-1 installed from 1 · no pose calibration";
 
-    /// Applies one scene edit to `session`, as a view's guarded edit does.
     fn scene_edit(session: &mut Session, ops: Vec<DocOp>) {
         let preview = session.preview(&Edit::Scene(ops)).expect("the edit previews");
         if let Some(conflict) = preview.conflicts.first() {
@@ -2031,9 +1861,6 @@ mod tests {
         *slot
     }
 
-    /// Moves `object` to stand 1 m above the base origin looking straight down: half a turn about
-    /// +X, so the camera's +Z (forward) is the base's −Z and its +Y (down the picture) the base's
-    /// −Y.
     fn overhead(session: &mut Session, object: &ObjectRef) {
         let slot = slot_of(object);
         let from = session.scene().placements[&slot].pose;
@@ -2041,7 +1868,6 @@ mod tests {
         scene_edit(session, vec![DocOp::Move { slot, from, to }]);
     }
 
-    /// A JPEG frame header stating 640×480, all `jpeg_size` reads.
     fn jpeg_640x480() -> Arc<[u8]> {
         Arc::from(
             &[
@@ -2050,8 +1876,6 @@ mod tests {
         )
     }
 
-    /// A camera board's frame as the live view takes it through the Cell's receiver, `age_ms`
-    /// old with a capture bound of `bound_ms`.
     fn seen(sequence: u64, age_ms: u64, bound_ms: u64) -> live::Seen {
         live::Seen {
             sequence,
@@ -2108,18 +1932,6 @@ mod tests {
         assert_eq!(capture(&mut points, &read(&posted, now), "lens", [0., 0., 1.], [320., 240.]), Ok(1));
     }
 
-    /// Ailuros 16, `Calibrate sensor` on a bound camera head, through the functions its buttons
-    /// call. A USB camera bound by 03 stands 1 m above the base looking straight down (its 05
-    /// frame); the lens is fx = fy = 800 px, centre (320, 240) at 640×480.
-    ///
-    /// The independent answers, by hand: base (0.1, 0, 0) m is 1 m in front and 0.1 m right, so
-    /// u = 320 + 800 × 0.1 = 400; (0, 0.1, 0) is 0.1 m up the picture, v = 240 − 80 = 160.
-    /// Marked 8 px right of 400, the miss is 8 px and 8 / 800 × 1 m = 10 mm. With the
-    /// installation's measured calibration lifting the camera 0.1 m (−0.1 m along its own +Z),
-    /// the point is 1.1 m deep and predicted at u = 320 + 80 / 1.1 = 392.73 px.
-    ///
-    /// The freshness numbers are 16's: at the 100 ms limit a camera board frame 90 ± 5 ms old
-    /// gives a reference point and one 98 ± 5 ms old is refused, up to 103 ms old.
     #[test]
     fn calibrate_sensor_reports_pose_error_against_the_mounting_frame() {
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
@@ -2263,15 +2075,6 @@ mod tests {
         assert!(ended.contains("do not carry over"), "{ended}");
     }
 
-    /// Ailuros 16, the second box: a calibration's observations are kept under `evidence/` only
-    /// where the session permits, and the selected transform goes to `assembly/scene.json`.
-    ///
-    /// The camera really stands 10 mm along +X from its 05 mounting frame (1 m over the base,
-    /// looking down: base +X is image +u, base +Y is image −v). With fx = fy = 800 px and the
-    /// centre at (320, 240), a point (x, y, 0) is seen at u = 320 + 800 (x − 0.01),
-    /// v = 240 − 800 y, so the four corners of a 100 mm square are at 312 and 392 px across,
-    /// 240 and 160 px down. The fit moves the camera 10 mm; in the placement's own frame (a half
-    /// turn about X, which leaves X alone) the transform is 10 mm along X with no turn.
     #[test]
     fn calibration_keeps_evidence_and_selects_the_transform_into_assembly() {
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
@@ -2357,15 +2160,6 @@ mod tests {
         assert!(old.contains("Clear reference points"), "{old}");
     }
 
-    /// Ailuros 16, "Keep lens calibration with its camera and mounting pose with the observed
-    /// installation. Check independent reference points after each exchange. Invalidate the
-    /// affected transforms on a moved mount or changed lens. Verify the new camera-to-base pose
-    /// before supplying spatial observations."
-    ///
-    /// The camera hangs 1 m above the base origin looking straight down, with an 800 px lens
-    /// centred at (320, 240) in 640×480; the fit puts it 10 mm along +X. A base point (x, y, 0)
-    /// therefore falls at u = 320 + 800 (x − 0.01), v = 240 − 800 y, worked by hand for each
-    /// independent point below; 8 px at 1 m is 10 mm, past the 5 mm limit.
     #[test]
     fn the_lens_stays_with_its_camera_and_a_pose_supplies_nothing_until_verified() {
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");

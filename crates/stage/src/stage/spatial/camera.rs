@@ -1,29 +1,3 @@
-//! The 3D camera's controller (design: `05g` §15, `02e` §11 "Camera control", C9.6; the shell
-//! gathers its input, DS-68; this workstream's DW-18).
-//!
-//! At the start of each frame of a spatial view the controller takes what the shell gathered for
-//! it ([`Stage::take_camera_input`]) and moves the camera:
-//! - **turn**: a look drag at 0.005 rad per logical px, the turn commands at 1.5 rad/s; the pitch
-//!   stays within ±1.5 rad (a camera already beyond it, like the default one looking straight
-//!   down, only comes back towards it — no jump at the first key);
-//! - **fly**: the fly commands combined and normalised in the camera's own axes, 400 units/s, pitch
-//!   included; the wheel dollies along the view, the distance to what lies ahead × 1.2 a step (the
-//!   flat zoom's step), towards it for steps away from the user;
-//! - integrated over dt = this frame's presentation time − the last take, capped at 50 ms: the
-//!   camera shown is where it is when the frame is seen, and a steady hold moves it by the same
-//!   step every frame;
-//! - **collision** in normal mode when not following: the 8-unit sphere slides along the static
-//!   geometry (`lince_world::collide`); a camera that starts inside is pushed out, else goes back
-//!   to its last clear position, else to the first free of C9.6's 32 candidates; when none is free
-//!   it stays, and edit mode opens with the product's message (once per blocked start);
-//! - while the workspace's models are being imported the camera does not fly (it could enter one
-//!   that is not solid yet); it still turns;
-//! - **follow** (a focus that follows, in 3D): the camera docks in front of the item's face —
-//!   looking along its normal with its up, the face filling 80 % of the view — on springs of the
-//!   flat slide's ω, and tracks the item; any fly, turn, look or wheel input lets it go.
-//!
-//! Cost: at rest, one take of the shell's input; flying, a few µs (the slide's sphere queries).
-
 use super::Spatial;
 use crate::host::Host;
 use crate::input::camera::{SLIDE_OMEGA, Spring, WHEEL_STEP};
@@ -38,26 +12,16 @@ use lince_world::camera::{Camera, yaw_pitch_orient};
 use lince_world::collide::{CAMERA_RADIUS, Colliders, NO_CLEAR_POSITION};
 use lince_world::math::{DVec3, Quat, Vec3};
 
-/// Flight speed, units per second (the product's).
 pub const FLY_UNITS_PER_S: f64 = 400.0;
-/// Turn rate of the turn commands, radians per second (the product's).
 pub const TURN_RAD_PER_S: f32 = 1.5;
-/// Look rate of a drag on the background, radians per logical px (the product's).
 pub const LOOK_RAD_PER_PX: f32 = 0.005;
-/// The pitch stays within ± this many radians (about 86°; the product's).
 pub const PITCH_LIMIT: f32 = 1.5;
-/// The longest step one frame integrates (`05g` §15).
 pub const MAX_STEP_NS: Ns = 50_000_000;
-/// The wheel's step: the distance to what lies ahead changes by this factor a step.
 pub const DOLLY_STEP: f64 = WHEEL_STEP;
-/// How far the wheel looks for what lies ahead, and the distance it assumes when nothing does.
 pub(crate) const DOLLY_REACH: f64 = 100_000.0;
 pub(crate) const DOLLY_DEFAULT: f64 = 1_000.0;
-/// Wheel steps one frame takes at most (a flood of steps moves the camera at most this far).
 const DOLLY_MAX_STEPS: f32 = 16.0;
-/// A docked camera shows its face at this share of the view's width or height.
 const DOCK_FILL: f64 = 0.8;
-/// Controller times kept for measurements.
 const SAMPLES: usize = 8192;
 
 const fn bit(cmd: u32) -> u16 {
@@ -93,27 +57,16 @@ pub(super) struct AreaJump {
 }
 const FLY: u16 = FORWARD | BACK | LEFT | RIGHT | DOWN | UP;
 
-/// A spatial view's camera controller.
 #[derive(Debug, Default)]
 pub(crate) struct Controller {
-    /// Where the camera's sphere was last clear (the product's fallback for a blocked start).
     last_clear: Option<DVec3>,
-    /// Where the last slide ended known clear, against which colliders' version: a move from
-    /// there skips the start's query.
     clear_at: Option<(DVec3, u64)>,
-    /// A blocked start opened edit mode; not again until the camera moves once more.
     blocked: bool,
     follow: Option<Follow>,
-    /// Velocity added to the regular movement keys by the last Area crossing.
     linear: DVec3,
-    /// World axes, degrees per second.
     angular: DVec3,
     flight_since: Ns,
-    /// Rolls introduced by manual flight or an Area ease back toward the horizon.
     level_roll: bool,
-    /// Measurements: the controller's time in each frame that had input or a follow (ns, the
-    /// last [`SAMPLES`]), the frames that moved the camera, those whose motion collision changed,
-    /// the blocked starts.
     samples: Vec<u32>,
     next: usize,
     calls: u64,
@@ -141,15 +94,12 @@ impl Controller {
     }
 }
 
-/// A camera docking in front of a face and tracking it.
 #[derive(Clone, Copy, Debug)]
 struct Follow {
     row: Row,
-    /// The pose it moves to, as last found, and its distance from the face.
     to: (DVec3, Quat),
     depth: f64,
     pos: [Spring; 3],
-    /// The turn from `from` to `to.1`, 0 → 1.
     turn: Spring,
     from: Quat,
     landed: bool,
@@ -181,7 +131,6 @@ impl Follow {
         }
     }
 
-    /// The pose at `t`.
     fn at(&self, t: Ns) -> (DVec3, Quat) {
         let p = DVec3::new(
             self.pos[0].at(t).0,
@@ -198,8 +147,6 @@ impl Follow {
         )
     }
 
-    /// Towards a new pose from `t`, continuous in position and velocity; the turn starts again
-    /// from the orientation shown at `t`.
     fn retarget(&mut self, t: Ns, to: (DVec3, Quat)) {
         let (_, shown) = self.at(t);
         for (s, v) in self.pos.iter_mut().zip([to.0.x, to.0.y, to.0.z]) {
@@ -218,7 +165,6 @@ impl Follow {
     }
 }
 
-/// Normalised linear interpolation along the shorter arc.
 fn nlerp(a: Quat, b: Quat, t: f32) -> Quat {
     let d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     let b = if d < 0.0 {
@@ -235,7 +181,6 @@ fn nlerp(a: Quat, b: Quat, t: f32) -> Quat {
     .normalize()
 }
 
-/// Heading and elevation from the look direction, independent of the roll.
 pub(crate) fn yaw_pitch(cam: &Camera) -> (f32, f32) {
     let f = cam.forward();
     let yaw = if f.x.hypot(f.y) > 1e-5 {
@@ -283,19 +228,13 @@ fn bounded_velocity(v: DVec3, max: f64) -> DVec3 {
     }
 }
 
-/// What one frame of input asks of a camera, before collision.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Step {
-    /// The camera's orientation after the turn (unchanged when it did not turn).
     pub orient: Quat,
-    /// The flight, units.
     pub fly: DVec3,
-    /// Wheel steps to dolly by (positive away from what lies ahead), clamped.
     pub dolly: f32,
 }
 
-/// The turn and flight `input` asks of `cam` over `dt_s` seconds; a look drag in device px, at
-/// `px_per_logical` device px a logical px.
 pub(crate) fn step(cam: &Camera, input: &CameraInput, dt_s: f32, px_per_logical: f32) -> Step {
     let held = input.held;
     let on = |b: u16| if held & b != 0 { 1.0f32 } else { 0.0 };
@@ -328,14 +267,10 @@ pub(crate) fn step(cam: &Camera, input: &CameraInput, dt_s: f32, px_per_logical:
     Step { orient, fly, dolly }
 }
 
-/// The motion along `forward` a dolly of `steps` makes when what lies ahead is `distance` away:
-/// the distance becomes `distance · 1.2^steps`.
 pub(crate) fn dolly(distance: f64, steps: f32) -> f64 {
     distance - distance * DOLLY_STEP.powf(steps as f64)
 }
 
-/// Where a move may start: the camera itself when its sphere is clear; else pushed out; else its
-/// last clear position; else the first free of C9.6's 32 candidates. `None`: nothing is free.
 pub(crate) fn clear_start(
     c: &Colliders,
     pos: DVec3,
@@ -350,27 +285,18 @@ pub(crate) fn clear_start(
         .or_else(|| c.clear_spot(pos, forward, CAMERA_RADIUS))
 }
 
-/// What the controller of a spatial view has done (tests and measurements;
-/// `WorldCtl::Camera`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CameraProbe {
     pub camera: Option<Camera>,
     pub following: bool,
-    /// Frames the controller ran in, frames it had input or a follow, frames it moved the camera,
-    /// frames collision changed the motion, blocked starts.
     pub calls: u64,
     pub worked: u64,
     pub moved: u64,
     pub slid: u64,
     pub blocked_starts: u64,
-    /// The controller's time in a frame with input or a follow, ns: the median, the 99th
-    /// percentile and the longest of the last 8,192 such frames, and the longest ever (0
-    /// without the `measure` feature).
     pub ns_p50: u32,
     pub ns_p99: u32,
     pub ns_max: u64,
-    /// Picks in 3D across the Stage (DW-19): how many, and the last, the mean and the longest, ns
-    /// (the times 0 without the `measure` feature).
     pub picks: u64,
     pub pick_ns_last: u64,
     pub pick_ns_mean: u64,
@@ -378,9 +304,6 @@ pub struct CameraProbe {
 }
 
 impl<H: Host> Stage<H> {
-    /// The controller of spatial view `vi` (the `k`-th spatial view) at the start of one of its
-    /// frames, before its cull (DW-18): the input taken at the frame's presentation time
-    /// `t_present`, the camera turned and moved, or a follow advanced. `now` stamps a move.
     pub(super) fn camera_frame(
         &mut self,
         k: usize,
@@ -580,7 +503,6 @@ impl<H: Host> Stage<H> {
         self.spatial.views[k].ctl.note(ns);
     }
 
-    /// Switch after the frame that found the crossing, when no render pass holds the old view.
     pub(crate) fn player_area_jumps_due(&mut self) -> bool {
         let jumps = std::mem::take(&mut self.spatial.area_jumps);
         let mut changed = false;
@@ -629,14 +551,6 @@ impl<H: Host> Stage<H> {
         changed
     }
 
-    /// C9.6 before edit mode ends (shell's `set_edit_mode(false)` asks first): each spatial view's
-    /// camera sphere is tested against its World's colliders, and a camera inside geometry moves
-    /// to the first free of C9.6's candidates (backwards along the view and upwards, at most 32
-    /// sphere queries, `Colliders::clear_spot`). When some camera has none free, edit mode stays:
-    /// Content hears the product's message once (`UiEvent::CommandRefused` with
-    /// `NO_CLEAR_POSITION`; leaving edit mode has no command of its own in the screen table, so
-    /// the command is 0) and this returns false. The camera therefore never starts normal
-    /// navigation inside geometry (before, its next move found that out, DW-18).
     pub(crate) fn spatial_may_leave_edit(&mut self) -> bool {
         let now = now_ns();
         let mut stuck = false;
@@ -674,8 +588,6 @@ impl<H: Host> Stage<H> {
         !stuck
     }
 
-    /// A focus that follows (`Stage::set_focus` with follow) on spatial view `view`: its camera
-    /// docks in front of row `row`'s face and tracks it until input lets it go (`05g` §15).
     pub(crate) fn follow_row_3d(&mut self, view: u32, row: Row) {
         let now = now_ns();
         let Some(sv) = self.spatial.view_mut(view) else {
@@ -691,9 +603,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The pose in front of row `row`'s face for a camera like `cam`: on its normal, looking at its
-    /// centre with its up, far enough that the face fills 80 % of the view; and that distance.
-    /// `None` for a row the workspace does not show.
     fn dock(&self, workspace: u8, row: Row, cam: &Camera) -> Option<((DVec3, Quat), f64)> {
         let pl = &self.shell.placements;
         let i = row as usize;
@@ -720,8 +629,6 @@ impl<H: Host> Stage<H> {
         ))
     }
 
-    /// A following camera's frame: towards the face it docks at (found again, so a moved item is
-    /// tracked); landed once within half a pixel and a thousandth of its turn.
     fn follow_frame(&mut self, k: usize, t: Ns, now: Ns, height_px: f32) {
         let (vi, cam) = (self.spatial.views[k].view, self.spatial.views[k].camera);
         let Some(mut f) = self.spatial.views[k].ctl.follow else {
@@ -754,7 +661,6 @@ impl<H: Host> Stage<H> {
         self.spatial.views[k].ctl.follow = Some(f);
     }
 
-    /// Spatial view `view`'s controller's measurements start again (a scenario's next phase).
     pub fn camera_probe_reset(&mut self, view: u32) {
         if let Some(sv) = self.spatial.view_mut(view) {
             let c = &mut sv.ctl;
@@ -771,7 +677,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// What spatial view `view`'s controller has done (`WorldCtl::Camera`).
     pub fn camera_probe(&self, view: u32) -> CameraProbe {
         let Some(sv) = self.spatial.view(view) else {
             return CameraProbe::default();

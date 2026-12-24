@@ -1,5 +1,3 @@
-//! Model preparation, closed-loop evaluation, teacher capture and fitting
-//! share the Laboratory worker registry and the experiment admission pool.
 use super::{
     Deployment, Digest,
     model::{self, Model},
@@ -73,8 +71,6 @@ pub enum Task {
         state: Vec<f64>,
     },
     Profile(Box<Deployment>, Snapshot),
-    /// A typed graph was lowered by the installer. Verify its exact feature
-    /// identity again against the simulation owner in the confined worker.
     Controller {
         deployment: Box<Deployment>,
         world: Box<super::trial::World>,
@@ -117,7 +113,6 @@ pub enum Task {
 }
 
 impl Task {
-    /// Source types of the positional arguments accepted by this worker.
     pub fn owner_arguments(named: serde_json::Value) -> serde_json::Value {
         crate::geist_owner_arguments!(tuple Task {
             "Campaign" => Campaign(request:Box<campaign::Request>),
@@ -152,8 +147,6 @@ pub enum ResultData {
     Policy {
         model: Model,
         description: String,
-        /// A verified program can reserve its host lanes before preparing
-        /// them. Older verification replies and imports have no admission data.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         requirements: Option<model::Requirements>,
     },
@@ -462,8 +455,6 @@ pub struct Answer {
     pub usage: Usage,
 }
 
-/// Bridge an owner's local lifetime and release flag to the child
-/// launcher's independent interrupt channel. Call from a background job.
 pub fn supervised(task: Task, stop: &dyn Fn() -> bool) -> Result<Answer, String> {
     use std::{sync::mpsc, time::Duration};
     if stop() {

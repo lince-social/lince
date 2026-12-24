@@ -1,5 +1,3 @@
-//! All decision state is local to one stone. The facilitator knows the
-//! bank geometry, which radios can reach each other and the delivery clock.
 use super::{
     Brief, Claim, EPS, LAST_SIGNAL_TICK, MAX_CONTACTS, Offer, RADIUS_M, Stream, Survey, cover,
     distance,
@@ -59,8 +57,6 @@ struct Message {
     payload: [u8; 16],
 }
 
-/// The four nearest contacts must agree on the link. A popular transmitter
-/// cannot acquire an unbounded number of listeners by being on their lists.
 fn contacts(stream: &Stream) -> BTreeMap<u64, Vec<u64>> {
     let mut neighbors = BTreeMap::new();
     for s in &stream.stones {

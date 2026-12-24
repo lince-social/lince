@@ -1,5 +1,3 @@
-//! Diagonalize the symmetric inertia about the body's centre. The quaternion
-//! turns principal-frame vectors into the chosen study frame.
 use lince_scene::doc::{multiply, normalized, rotate};
 
 #[derive(Clone, Copy, Debug)]

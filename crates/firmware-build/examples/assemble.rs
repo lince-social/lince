@@ -1,4 +1,3 @@
-//! Read a bounded source document on stdin and write its firmware ELF to stdout.
 use std::io::{Read, Write};
 fn main() -> Result<(), String> {
     let mut source = String::new();

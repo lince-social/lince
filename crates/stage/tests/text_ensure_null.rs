@@ -1,10 +1,3 @@
-//! The Stage's text ensure per transaction (C6.5): a transaction that replaces chunks of an item
-//! makes the Stage ask for the glyphs those chunks use, and only those (DR-49). Measured as the
-//! Stage thread's CPU per transaction for a Markdown document (paragraph chunks, each listing its
-//! glyphs) and a terminal's take (60 row chunks; the glyphs listed by one chunk of the view as
-//! Content's C-95 does, or by every row as before it). The measurement is ignored and built with
-//! `--features measure` only.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_wire::{
@@ -17,7 +10,6 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_secs(30);
 const FONT: u32 = 1;
 
-/// A document of `chunks` chunks; chunk `k` uses `glyphs(k)` (glyph slots), none when empty.
 struct Doc {
     chunks: u32,
     glyphs: fn(u32) -> Vec<u32>,
@@ -31,7 +23,6 @@ fn chunk_bounds(k: u32) -> Rect {
     Rect::from_xywh(0.0, k as f32 * 16.0, 600.0, 16.0)
 }
 
-/// A Stage with one item of 640 × 1,000 in view, and Content's ends.
 fn start() -> (StageHandle, ContentEnds, ItemId) {
     let (ends, content, _dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(_dynamics);
@@ -80,7 +71,6 @@ fn wait_applied(stage: &StageHandle, content: &mut ContentEnds, n: u64) {
     }
 }
 
-/// The Stage thread's time on a CPU so far, ns (`/proc/self/task/<tid>/schedstat`).
 fn stage_cpu_ns(stage: &StageHandle) -> u64 {
     let tid = stage.stats.tid.load(Ordering::Relaxed);
     std::fs::read_to_string(format!("/proc/self/task/{tid}/schedstat"))
@@ -89,8 +79,6 @@ fn stage_cpu_ns(stage: &StageHandle) -> u64 {
         .unwrap_or(0)
 }
 
-/// The document's first content, its glyphs defined, then `per_txn` chunks replaced by each of
-/// `txns` transactions (round robin). Returns the Stage's CPU µs per transaction.
 fn run(doc: &Doc, per_txn: u32, txns: u32) -> f64 {
     let (stage, mut content, item) = start();
     let mut turn = 1u64;
@@ -188,18 +176,15 @@ fn run(doc: &Doc, per_txn: u32, txns: u32) -> f64 {
     cpu as f64 / f64::from(txns) / 1_000.0
 }
 
-/// A paragraph of 100 glyphs from a pool of 90 (Markdown: each chunk lists its own).
 fn paragraph(k: u32) -> Vec<u32> {
     (0..100).map(|i| 1 + (k * 7 + i * 13) % 90).collect()
 }
 
-/// A terminal row of 60 glyphs listing its own (before Content's C-95).
 #[cfg(feature = "measure")]
 fn row_listing(k: u32) -> Vec<u32> {
     (0..60).map(|i| 1 + (k * 5 + i * 11) % 95).collect()
 }
 
-/// Rows that list nothing and one chunk after them listing the view's 95 glyphs (C-95).
 #[cfg(feature = "measure")]
 fn row_or_table(k: u32) -> Vec<u32> {
     if k == 60 {
@@ -209,8 +194,6 @@ fn row_or_table(k: u32) -> Vec<u32> {
     }
 }
 
-/// A document whose transactions replace chunks in place is applied whole, every transaction,
-/// and the Stage comes to rest after them (the replaced chunks' text ensured once each, DR-49).
 #[test]
 fn replaced_chunks_are_applied_and_the_stage_rests() {
     let us = run(
@@ -224,9 +207,6 @@ fn replaced_chunks_are_applied_and_the_stage_rests() {
     assert!(us > 0.0, "the Stage worked");
 }
 
-/// At a steady scale the view's exact context is set (DR-50): a replaced chunk's new glyph is
-/// asked for at the view's scale, and a replaced chunk whose glyphs are all present asks for
-/// nothing, however many other chunks the item has (DR-49).
 #[test]
 fn a_replaced_chunk_asks_for_its_new_glyphs_and_nothing_else() {
     let (stage, mut content, item) = start();

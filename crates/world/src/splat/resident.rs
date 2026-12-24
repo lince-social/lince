@@ -1,41 +1,20 @@
-//! Which chunks are on the GPU (`02e` §11.2: "chunks become resident by demand and are evicted
-//! least-recently-used under the GPU budget"; C7: uploads under the per-frame budget).
-//!
-//! The Stage owns the splat arena (a storage buffer of 16-byte records) and the chunk-slot table.
-//! This is the bookkeeping: a slot (≤ 65,535, the high half of an order key) and a record range
-//! per resident chunk, the uploads to make this frame within a byte budget, and eviction of the
-//! least recently used chunks when the arena is full. A chunk is usable by cuts from the frame
-//! whose staged copies carry its records (G3); freed ranges are reused only after the frame that
-//! last drew them has completed (G5).
-
 use super::format::SplatCloud;
 use crate::gpu::SplatChunkGpu;
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 
-/// What a residency keeps on the GPU.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stream {
-    /// The chunks' splats, in the splat arena; each resident chunk has a slot.
     Splats,
-    /// The chunks' view-dependent colour, in the SH arena: only for chunks whose splats are
-    /// resident, only at tier 0 and in rest refinement (DECISIONS.md W-41).
     Colour,
 }
 
-/// One chunk to upload this frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChunkUpload {
     pub chunk: u32,
-    /// Splats: the chunk's new slot. Colour: unused (the slot is the splats' residency's).
     pub slot: u32,
-    /// Bytes of the cloud file to copy ([`SplatCloud::chunk_byte_range`] or
-    /// [`SplatCloud::chunk_sh_byte_range`]).
     pub src: Range<usize>,
-    /// Destination in the arena, in 16-byte records.
     pub dst_record: u32,
-    /// Splats: the slot table row to write. Colour: write `sh_base = dst_record` and `sh_degree`
-    /// into the chunk's row instead ([`Residency::colour_patch`]).
     pub row: SplatChunkGpu,
 }
 
@@ -46,7 +25,6 @@ struct Entry {
     last_used: u64,
 }
 
-/// The residency of one cloud's chunks in a shared arena.
 #[derive(Clone, Debug)]
 pub struct Residency {
     stream: Stream,
@@ -63,8 +41,6 @@ pub struct Residency {
 }
 
 impl Default for Residency {
-    /// A residency holding nothing, over an empty arena: what a released cloud keeps (the Stage's
-    /// DW-13).
     fn default() -> Residency {
         Residency {
             stream: Stream::Splats,
@@ -83,13 +59,10 @@ impl Default for Residency {
 }
 
 impl Residency {
-    /// A residency over an arena of `capacity` records, for the cloud drawn through object slot
-    /// `object`. The root chunk is never evicted.
     pub fn new(cloud: &SplatCloud, capacity_records: u32, object: u32) -> Residency {
         Residency::of(Stream::Splats, cloud, capacity_records, object)
     }
 
-    /// The residency of the chunks' view-dependent colour.
     pub fn colour(cloud: &SplatCloud, capacity_records: u32, object: u32) -> Residency {
         Residency::of(Stream::Colour, cloud, capacity_records, object)
     }
@@ -114,8 +87,6 @@ impl Residency {
         }
     }
 
-    /// For a colour upload: the chunk's slot (from the splats' residency) and the fields to write
-    /// into its row.
     pub fn colour_patch(
         splats: &Residency,
         up: &ChunkUpload,
@@ -128,8 +99,6 @@ impl Residency {
         ))
     }
 
-    /// Chunks evicted since the last call. For colour: their rows' `sh_base` must be reset to
-    /// `NO_SH` in this frame's table update.
     pub fn take_evicted(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.evicted)
     }
@@ -146,7 +115,6 @@ impl Residency {
         self.resident.len()
     }
 
-    /// Records in use.
     pub fn used_records(&self) -> u32 {
         self.resident
             .values()
@@ -154,7 +122,6 @@ impl Residency {
             .sum()
     }
 
-    /// The chunks of a cut were drawn at `frame`: they are recently used.
     pub fn touch(&mut self, chunks: &[u32], frame: u64) {
         for c in chunks {
             if let Some(e) = self.resident.get_mut(c) {
@@ -163,7 +130,6 @@ impl Residency {
         }
     }
 
-    /// Asks for chunks to be made resident, most wanted first.
     pub fn request(&mut self, chunks: &[u32]) {
         for &c in chunks {
             if !self.resident.contains_key(&c) && !self.wanted.contains(&c) {
@@ -172,8 +138,6 @@ impl Residency {
         }
     }
 
-    /// The uploads of frame `frame`, at most `budget` bytes (the root always fits first). Evicts
-    /// chunks unused for `keep_frames` frames when the arena is full.
     pub fn plan(
         &mut self,
         cloud: &SplatCloud,
@@ -288,8 +252,6 @@ impl Residency {
         }
     }
 
-    /// Drops `chunk` now (its splats left the GPU, so its colour goes too): its slot and range are
-    /// reusable once frame `frame` has completed. Not the pinned root.
     pub fn forget(&mut self, chunk: u32, frame: u64) {
         if chunk == self.pinned {
             return;
@@ -302,7 +264,6 @@ impl Residency {
         self.wanted.retain(|&c| c != chunk);
     }
 
-    /// Frames up to `serial` have completed: evicted chunks' slots and ranges are reusable.
     pub fn frames_completed(&mut self, serial: u64) {
         let mut done = Vec::new();
         self.retiring.retain(|(s, slot, r)| {
@@ -319,7 +280,6 @@ impl Residency {
         }
     }
 
-    /// Chunks waiting for upload.
     pub fn waiting(&self) -> usize {
         self.wanted.len()
     }

@@ -1,6 +1,3 @@
-//! Resolve the builder's variant from real occurrences before quoting.
-//! Reopening always re-reads the design. Stock numbers here are estimates,
-//! kept apart from confirmed material movements.
 pub(super) mod process;
 mod work;
 use super::*;

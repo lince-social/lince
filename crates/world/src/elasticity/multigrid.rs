@@ -1,5 +1,3 @@
-//! Additive geometric multigrid preconditioning. Transpose restriction and
-//! trilinear prolongation keep the preconditioner symmetric for CG.
 use super::grid::{Factor, Grid};
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(a, b)| a * b).sum()

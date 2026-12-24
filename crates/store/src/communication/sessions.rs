@@ -12,11 +12,9 @@ use crate::{
     vocabulary::feature_read,
 };
 
-/// Persisted recording state of a Call Session.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RecordingState {
     #[serde(default = "idle")]
-    /// Recording lifecycle state.
     pub state: String,
 }
 
@@ -26,28 +24,19 @@ impl Default for RecordingState {
     }
 }
 
-/// Persisted Call Session timing and media state.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SessionSidecar {
-    /// Session start timestamp.
     pub started_at: String,
     #[serde(default)]
-    /// Session end timestamp, when closed.
     pub ended_at: Option<String>,
     #[serde(default = "media_audio")]
-    /// Media selected for this Session.
     pub media: String,
     #[serde(default)]
-    /// Largest recorded participant count.
     pub peak_participants: i64,
     #[serde(default)]
-    /// Recording state for this Session.
     pub recording: RecordingState,
 }
 
-/// Reads the Call Session sidecar when present and decodable.
-/// # Errors
-/// Returns an error if the Record extension cannot be read.
 pub async fn get_session(
     pool: &SqlitePool,
     session_uid: &str,
@@ -57,9 +46,6 @@ pub async fn get_session(
         .and_then(|fds| from_value(fds).ok()))
 }
 
-/// Creates a Call Session, links it to the Conversation, and marks the room active.
-/// # Errors
-/// Returns an error if any of the Record, sidecar, relation, or room updates fail.
 pub async fn open_session(
     pool: &SqlitePool,
     conversation_uid: &str,
@@ -98,9 +84,6 @@ pub async fn open_session(
     Ok(session)
 }
 
-/// Updates the available Session sidecar and resets the Conversation room.
-/// # Errors
-/// Returns an error if reading or writing a sidecar or room extension fails.
 pub async fn close_session(
     pool: &SqlitePool,
     conversation_uid: &str,
@@ -122,9 +105,6 @@ pub async fn close_session(
     Ok(())
 }
 
-/// Lists Call Sessions linked to the Conversation by the active Vocabulary relation.
-/// # Errors
-/// Returns an error if the relation or Call Session Records cannot be read.
 pub async fn sessions_of(
     pool: &SqlitePool,
     conversation_uid: &str,

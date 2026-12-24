@@ -1,4 +1,3 @@
-//! Package studies and the independent sign-off boundary.
 use super::*;
 use chip::{
     package::Bonds,

@@ -1,6 +1,3 @@
-//! Wired bench I/O. A live port has a forward clock and no checkpoint.
-//! The only host-to-device messages are a disconnected-fixture query
-//! and simulated feedback. A capture has no I/O handle or port address.
 use super::{Cancellation, PortLease, lease, ports};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};

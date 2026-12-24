@@ -25,12 +25,8 @@ pub mod coupled;
 pub mod iroh;
 pub mod port;
 pub mod revision;
-/// The portable sample encoding of Ailuros 14, compiled here from the same file the C3 project
-/// and the `bench_firmware` program compile, so its `sample_boundaries` test runs on the host.
 #[path = "../firmware/c3/src/sample.rs"]
 pub mod sample;
-/// The signing payloads of the ESP-IDF project ported to Rust ([`port`]), compiled here from the
-/// same file a port carries, so its tests, the C project's own cases, run on the host.
 #[path = "../firmware/c3/src/signing.rs"]
 pub mod signing;
 
@@ -194,8 +190,6 @@ pub fn export(destination: &Path) -> Result<()> {
     export_for_board(destination, crate::profile::DEFAULT_BOARD)
 }
 
-/// Create the editable ESP-IDF C project. It is the ESP32-S3 path; the
-/// ESP32-C3 has its own Rust project in [`c3::export`].
 pub fn export_for_board(destination: &Path, board_id: &str) -> Result<()> {
     let profile = crate::profile::builtin(board_id)?;
     if profile.chip()? != Chip::Esp32S3 {
@@ -308,15 +302,10 @@ fn source_digest(root: &Path) -> Result<String> {
     source_digest_matching(root, |_| true)
 }
 
-/// The digest of a project's sources as [`install`] compares it with an artifact's
-/// `source_sha384`: every file outside `build/`, `target/` and `vendor/`.
 pub fn source_sha384(root: &Path) -> Result<String> {
     source_digest(root)
 }
 
-/// Every source file of `root` as [`source_sha384`] digests it, read once, by its path inside
-/// the project, with that digest. Nothing is written. A link, a non-file entry and the budgets
-/// [`source_sha384`] keeps refuse the folder the same way.
 pub fn read_sources(root: &Path) -> Result<(Vec<(String, Vec<u8>)>, String)> {
     let mut hash = Sha384::new();
     let mut total = 0_usize;
@@ -340,7 +329,6 @@ pub fn read_sources(root: &Path) -> Result<(Vec<(String, Vec<u8>)>, String)> {
     ))
 }
 
-/// One file's part of a source digest: its path and its bytes, each after its length.
 fn hash_source(hash: &mut Sha384, name: &str, bytes: &[u8]) {
     hash.update((name.len() as u64).to_le_bytes());
     hash.update(name.as_bytes());
@@ -370,8 +358,6 @@ fn source_digest_matching(root: &Path, include: impl Fn(&Path) -> bool) -> Resul
         .collect())
 }
 
-/// The source files of `root`, sorted, by their paths inside it: everything outside the build
-/// outputs, the vendored registry and `.git`.
 fn source_paths(root: &Path) -> Result<Vec<PathBuf>> {
     fn visit(
         root: &Path,
@@ -433,16 +419,6 @@ pub struct Image {
     pub sha384: String,
 }
 
-/// A compiled firmware image set bound to one project and board.
-///
-/// `idf` names the pinned platform SDK of whichever chip produced the image:
-/// ESP-IDF for the ESP32-S3, the pinned board layer for the ESP32-C3.
-///
-/// `bindings_sha384` and `target` were added for the C3 and are the migration
-/// path for artifacts written before them: both default to the empty string,
-/// are omitted from the serialized document when empty, and an empty `target`
-/// resolves from `chip`. An ESP32-S3 artifact therefore still reads, still
-/// serializes byte for byte and keeps the same fingerprint.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Artifact {
@@ -457,31 +433,19 @@ pub struct Artifact {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub target: String,
     pub images: Vec<Image>,
-    /// What a Cargo build recorded beside its images. The ESP-IDF and iroh providers leave it
-    /// `None`, which is omitted from the document, so their artifacts and fingerprints are
-    /// unchanged; a C3 artifact must carry it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<Built>,
 }
 
-/// The record of one Cargo build (Ailuros 14, "Capture features, compiler version, build inputs,
-/// debug ELF ... Link them to the exact project and board revision"). The project itself is
-/// linked by [`Artifact::source_sha384`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Built {
-    /// The locked inputs: toolchain, target, lockfile digest, profile and enabled features.
     pub locked: Locked,
-    /// The compiler as the ELF names itself in `.comment`, such as
-    /// `rustc version 1.93.0 (254b59607 2026-01-19)`.
     pub compiler: String,
     pub debug_elf: DebugElf,
-    /// The verified board revision the occurrence was bound to. `None` for a bench exercise,
-    /// which no installation accepts.
     pub revision: Option<revision::Bound>,
 }
 
-/// The linked program with its debug sections, under `build/`, never installed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DebugElf {
@@ -505,8 +469,6 @@ impl Artifact {
         ))
     }
 
-    /// The Rust target this image was built for. An artifact written before
-    /// the field existed resolves it from `chip`.
     pub fn target(&self) -> Result<&'static str> {
         if self.target.is_empty() {
             return Ok(crate::profile::architecture(Chip::parse(&self.chip)?).target);
@@ -615,8 +577,6 @@ impl Artifact {
 }
 
 impl Built {
-    /// The build record still describes the project: the same locked inputs, the debug ELF
-    /// unchanged under `build/`, and the same board revision record.
     fn verify(&self, root: &Path, build: &Path) -> Result<()> {
         self.locked.locked_matches(&locked(root)?)?;
         if self.debug_elf.path != c3::DEBUG_ELF
@@ -628,7 +588,6 @@ impl Built {
         self.revision_matches(root)
     }
 
-    /// The project still records the board revision this build was bound to.
     fn revision_matches(&self, root: &Path) -> Result<()> {
         let current = revision::read(root)?
             .map(|record| record.bound())
@@ -707,12 +666,6 @@ fn validate_partitions(table: &[u8], app_bytes: usize, flash_bytes: u32) -> Resu
     Ok(())
 }
 
-/// The flash offsets an installation may write. Every other offset is
-/// refused: the configuration and identity storage between them is retained
-/// across installations, so an image can never reach it.
-///
-/// The two chips share these offsets today. They are listed per chip so a
-/// future C3 layout change cannot silently move the S3's.
 pub fn installable_offsets(chip: Chip) -> &'static [u32] {
     match chip {
         Chip::Esp32S3 => &[0, 0x8000, 0x10000],
@@ -720,8 +673,6 @@ pub fn installable_offsets(chip: Chip) -> &'static [u32] {
     }
 }
 
-/// `(offset, length)` of the storage an installation must never overwrite:
-/// the non-volatile settings and identity, and the radio calibration.
 pub fn protected_storage(chip: Chip) -> &'static [(u32, u32)] {
     match chip {
         Chip::Esp32S3 => &[(0x9000, 0x6000), (0xf000, 0x1000)],
@@ -729,7 +680,6 @@ pub fn protected_storage(chip: Chip) -> &'static [(u32, u32)] {
     }
 }
 
-/// How many bytes may be written at an installable offset.
 fn image_capacity(chip: Chip, offset: u32, flash_bytes: u32) -> Result<usize> {
     if !installable_offsets(chip).contains(&offset) {
         return Err("Artifact would overwrite protected configuration/identity storage".into());
@@ -742,7 +692,6 @@ fn image_capacity(chip: Chip, offset: u32, flash_bytes: u32) -> Result<usize> {
     }
 }
 
-/// Why an image may not be installed. Checked BEFORE any device write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stale {
     PinsChanged { expected: String, found: String },
@@ -754,7 +703,6 @@ pub enum Stale {
 }
 
 impl Stale {
-    /// The project input that moved.
     pub fn field(&self) -> &'static str {
         match self {
             Self::PinsChanged { .. } => "pin bindings",
@@ -803,11 +751,6 @@ impl std::fmt::Display for Stale {
     }
 }
 
-/// Whether an artifact may be installed on the selected board.
-///
-/// Call this before the port, the device probe and every write. The checks run
-/// chip first, so an image built for the other controller is refused as a
-/// wrong chip rather than as a changed source.
 pub fn admits(
     artifact: &Artifact,
     profile: &BoardProfile,
@@ -863,24 +806,14 @@ pub fn admits(
     Ok(())
 }
 
-/// How a board that will not start is brought back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RecoveryMode {
-    /// The mask ROM download mode entered by holding a strapping pin.
     RomBootloader { strap: String },
-    /// A serial download path with no strapping pin to hold.
     SerialDownload,
-    /// No recovery path is described for this board.
     None,
 }
 
-/// The documented recovery path for a board.
-///
-/// `evidence` stays `None` until a trial is recorded: the physical recovery
-/// test happens on an identified board with a person holding it and is not
-/// automated here. Nothing in this crate enters download mode, resets a board
-/// or writes to one while producing this value.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recovery {
@@ -914,13 +847,6 @@ pub fn recovery(profile: &BoardProfile) -> Recovery {
 }
 
 
-/// Permission to write an image to one device.
-///
-/// The fields are private and there is no public constructor other than
-/// [`authorize`], so an installation cannot be started from a port name alone.
-/// The value carries no key material: only the public key the device reported,
-/// the hardware address confirmed on it and the artifact fingerprint reviewed
-/// for it.
 #[derive(Clone, Debug)]
 pub struct InstallAuthorization {
     device: Option<String>,
@@ -929,8 +855,6 @@ pub struct InstallAuthorization {
     fingerprint: String,
 }
 
-/// The authorized device adapter's grant: the device reported an identity and
-/// it is the one expected.
 pub fn authorize(device: &Identity, expected_public_key: &str) -> Result<InstallAuthorization> {
     let chip = Chip::parse(&device.chip)?;
     if device.protocol != 1
@@ -961,9 +885,6 @@ pub fn authorize(device: &Identity, expected_public_key: &str) -> Result<Install
 }
 
 impl InstallAuthorization {
-    /// The grant for a device that has not enrolled an identity yet: the
-    /// hardware address confirmed on the board is the only grant available.
-    /// This is the compatibility path the deprecated [`flash`] wrapper uses.
     pub(crate) fn confirmed_hardware(
         chip: Chip,
         expected_mac: &str,
@@ -978,9 +899,6 @@ impl InstallAuthorization {
         .confirm(expected_mac, expected_fingerprint)
     }
 
-    /// Bind the grant to the confirmed hardware address and the reviewed
-    /// artifact. Installation requires both, so a grant cannot be reused for
-    /// another board or another image.
     pub fn confirm(mut self, expected_mac: &str, expected_fingerprint: &str) -> Result<Self> {
         let mac = expected_mac.to_lowercase();
         if mac.len() != 17
@@ -1002,7 +920,6 @@ impl InstallAuthorization {
         Ok(self)
     }
 
-    /// The enrolled device identity, when the device reported one.
     pub fn device(&self) -> Option<&str> {
         self.device.as_deref()
     }
@@ -1032,9 +949,6 @@ pub struct ChipProbe {
     pub flash_bytes: u32,
 }
 
-/// [`parse_probe_for`] with the chip the tests use, so a case that is about the parsing and not
-/// about the chip does not restate it. The product never takes a default chip: every caller comes
-/// through [`probe`], which is given the selected one.
 #[cfg(test)]
 fn parse_probe(output: &str) -> Result<ChipProbe> {
     parse_probe_for(output, Chip::Esp32S3)
@@ -1115,8 +1029,6 @@ pub fn probe(port: &str, toolchain: Toolchain, cancellation: &Cancellation) -> R
     probe_chip(port, Chip::Esp32S3, toolchain, cancellation)
 }
 
-/// Identify the controller on a port. Reading an identity is not a write: a
-/// probe never changes the flash.
 pub fn probe_chip(
     port: &str,
     chip: Chip,
@@ -1384,38 +1296,22 @@ pub fn board(root: &Path) -> Result<BoardProfile> {
     Ok(profile)
 }
 
-/// What an installation needs from the connected controller. [`install`] drives it through
-/// esptool on a serial port; a test drives a fake one, so every decision [`install_on`] makes
-/// runs without a board.
 pub trait Device {
-    /// Identify the controller: its chip, hardware address and flash capacity. Never writes.
     fn identify(&mut self, chip: Chip) -> Result<ChipProbe>;
-    /// Write each image at its offset.
     fn write(&mut self, chip: Chip, images: &[(u32, &[u8])]) -> Result<()>;
-    /// Read `length` bytes of flash from `offset`.
     fn read(&mut self, chip: Chip, offset: u32, length: usize) -> Result<Vec<u8>>;
-    /// Reset into the installed program and return what the controller printed while starting.
     fn restart(&mut self, cancellation: &Cancellation) -> Result<String>;
 }
 
-/// A verified installation, and the only value that means success: the images were written,
-/// read back unchanged from the same device, and — on the C3 — seen starting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Installation {
     pub chip: String,
     pub mac: String,
     pub fingerprint: String,
-    /// Each image's offset and the digest of what the device held there after the write.
     pub images: Vec<(u32, String)>,
-    /// The boot line that shows the boot loader started the application. `None` on the S3,
-    /// whose ESP-IDF boot loader logs warnings only, so its start is not observable here.
     pub started: Option<String>,
 }
 
-/// Install an image on the device the adapter authorized, through esptool on `port`.
-///
-/// Every refusal that can be decided from the project is decided before the port is opened
-/// ([`install_on`]). Success is returned only for a verified [`Installation`].
 pub fn install(
     root: &Path,
     artifact: &Artifact,
@@ -1427,9 +1323,6 @@ pub fn install(
     install_verified(root, artifact, authorization, port, toolchain, cancellation).map(|_| ())
 }
 
-/// [`install`], answering the verified [`Installation`] itself: the only value a caller may
-/// record as success, because it exists only once the images were read back unchanged and, on
-/// the C3, the application was seen starting.
 pub fn install_verified(
     root: &Path,
     artifact: &Artifact,
@@ -1452,19 +1345,6 @@ pub fn install_verified(
     })
 }
 
-/// The installation decisions, over any [`Device`]. `connect` is called only after every check
-/// the project alone can decide has passed, so a refused image never reaches a port.
-///
-/// 1. The artifact must match the project: chip, target, pins, source, reviewed fingerprint, the
-///    board revision it was bound to ([`Stale`]), and its images on disk ([`Artifact::verify`]).
-///    A C3 image must have been bound to a verified board revision.
-/// 2. Immediately before the write the device is identified and the image is verified again: a
-///    swapped device, another chip, too little flash or an image changed meanwhile is refused.
-/// 3. After the write every image is read back and compared with its recorded digest, and the
-///    device is identified again, so a write that did not land or a device swapped mid-way is
-///    never recorded.
-/// 4. On the C3 the device is restarted and must boot from flash once, load the application at
-///    `0x10000` and report no error or crash while starting.
 pub fn install_on<D: Device>(
     root: &Path,
     artifact: &Artifact,
@@ -1570,9 +1450,6 @@ pub fn install_on<D: Device>(
     })
 }
 
-/// The boot line that shows the installed application started, read from what the controller
-/// printed after its reset: the boot ROM booted from flash exactly once, the boot loader loaded
-/// the application at `0x10000`, and nothing reported an error or a crash.
 fn started(log: &str) -> Result<String> {
     let lines: Vec<String> = log.lines().map(plain).collect();
     let resets = lines.iter().filter(|line| line.contains("rst:")).count();
@@ -1603,7 +1480,6 @@ fn started(log: &str) -> Result<String> {
         .ok_or_else(|| "The boot loader did not start the application at 0x10000".into())
 }
 
-/// A console line without its colour escapes.
 fn plain(line: &str) -> String {
     let mut text = String::with_capacity(line.len());
     let mut chars = line.chars();
@@ -1621,7 +1497,6 @@ fn plain(line: &str) -> String {
     text
 }
 
-/// The esptool-backed [`Device`], holding the port's lease for the whole installation.
 struct Esptool<'a> {
     port: &'a str,
     toolchain: Toolchain,
@@ -1675,8 +1550,6 @@ impl Device for Esptool<'_> {
         regular_bytes(&path, length as u64)
     }
 
-    /// Pulse the reset line the way esptool's hard reset does (RTS drives EN low while DTR keeps
-    /// the boot strap released) and read the console for three seconds.
     fn restart(&mut self, cancellation: &Cancellation) -> Result<String> {
         let mut port = serialport::new(self.port, 115_200)
             .dtr_on_open(false)
@@ -1704,12 +1577,6 @@ impl Device for Esptool<'_> {
     }
 }
 
-/// Deprecated: the pre-enrollment compatibility path, kept so the existing
-/// ESP32-S3 callers keep working unchanged. It builds an
-/// [`InstallAuthorization`] from the hardware address already confirmed on the
-/// board and the artifact fingerprint already reviewed, then calls
-/// [`install`]. New callers should authorize the device through
-/// [`authorize`] and call [`install`] directly.
 pub fn flash(
     root: &Path,
     artifact: &Artifact,
@@ -1731,7 +1598,6 @@ pub fn flash(
     .map(|_| ())
 }
 
-/// [`flash`], answering the verified [`Installation`]: what Karma records, and nothing less.
 pub fn flash_verified(
     root: &Path,
     artifact: &Artifact,

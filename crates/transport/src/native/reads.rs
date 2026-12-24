@@ -1,5 +1,3 @@
-//! Fiote Record queries and connection-local collaborative read snapshots.
-
 use std::{collections::BTreeMap, mem::take, sync::Arc};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};

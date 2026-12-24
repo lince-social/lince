@@ -1,18 +1,3 @@
-//! Edit mode's panel (`05ac` §1, parity EM; the owner's requirement `edit-panel-geometry`).
-//!
-//! The panel is an item of the screen layer that covers the output's usable rectangle and that the
-//! Stage shows exactly while edit mode is on (`Visible::EditMode`, `Workspace::defaults`): it appears in
-//! the frame the mode flips, in place, and its rows are kept for 2 s after the mode ends. Content
-//! lays it out against that rectangle: a frame flush against its left edge, 420 px wide or the
-//! rectangle's width where that is narrower, from its top to [`GAP`] px above the Edit toggle of the
-//! workspace toolbar ([`crate::toolbar`]), which stays visible and usable below it. The rest of the
-//! item lets input through to the canvas. Inside the frame, the tabs, then the chosen tab's page in a
-//! scroll view, so every control is reachable on a narrow output.
-//!
-//! The first tab shown is General (`05ac` §1). A page is built when its tab is chosen; what it holds
-//! that the user typed (the store's filter, a workspace's name) is kept apart from its rows, so
-//! switching tabs loses nothing (DECISIONS.md EL-11).
-
 use crate::model::{Inspect, Model, Op, Setting, StoreGroup};
 use crate::toolbar;
 use lince_content::reactive::{RtExt, Signal};
@@ -27,55 +12,32 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The panel's standard width (`05am` §6: "a little wider than the current panel").
 pub const WIDTH: f32 = 420.0;
-/// Between the panel's bottom and the top of the Edit toggle: as the old panel shows at scale 1,
-/// its bottom border 8 px above the toolbar's controls (release rolling-271-1: the border on row
-/// 1027, the controls from row 1036).
 pub const GAP: f32 = 8.0;
-/// The panel frame's padding and the space between its rows (the old panel's).
 pub const FRAME_PAD: f32 = 16.0;
 pub const FRAME_GAP: f32 = 10.0;
-/// What the old scrolling panel kept free at its right for its scroll bar, always: the bar's 6
-/// px and 4 px beside it (`scroll_sand`: padding right = padding + 6 + 4).
 pub const BAR_ROOM: f32 = 10.0;
-/// What the usable rectangle keeps free below the panel: the gap and the toolbar's control with
-/// the row's bottom padding.
 pub const RESERVE: f32 = GAP + toolbar::CONTROL_H + toolbar::PAD;
-/// The longest workspace name (EM51).
 pub const MAX_NAME: usize = 80;
-/// The longest store filter (EM68).
 pub const MAX_FILTER: usize = 200;
-/// Store names are cut at this many characters (EM70).
 pub const NAME_CHARS: usize = 22;
-/// A store entry's miniature, and the sizes of its name and description (the old entry's).
 pub const PREVIEW: [f32; 2] = [72.0, 64.0];
-/// The miniature's room inside that box: 2 px free each side (the old `preview::fit`).
 pub const MINIATURE: [f32; 2] = [68.0, 60.0];
 pub const ENTRY_TITLE: f32 = 16.0;
 pub const ENTRY_TEXT: f32 = 13.0;
-/// Space between edit tabs, including wrapped rows.
 pub const TAB_GAP: f32 = 8.0;
-/// A page's heading, a group's heading within it ("Sands", "Castles") and a field's caption.
 pub const PAGE_HEADING: f32 = 22.0;
 pub const GROUP_HEADING: f32 = 18.0;
-/// The selected items the General tab names before "and N more".
 pub const SHOWN: usize = 6;
-/// The button that deletes the selection, through the deletion confirmation (CF2).
 pub const DELETE_SELECTION: &str = "Delete selection";
-/// The selection's group buttons (stage DS-50).
 pub const GROUP: &str = "Group";
 pub const UNGROUP: &str = "Ungroup";
 pub const DETACH: &str = "Detach from group";
-/// The influence report's heading on the General page (IR1), and what its section says while
-/// no report is installed or nothing is its subject (IR6).
 pub const INFLUENCE: &str = "Rules affecting a Sand";
 pub const NO_SUBJECT: &str = "Select a Sand to inspect its evaluated rules.";
-/// What the selection section says with nothing selected.
 pub const NOTHING_SELECTED: &str = "Nothing selected. Click a Sand in edit mode to select it.";
 const INTERFACE_SECTION: &str = "interface";
 
-/// The panel's tabs, in order (EM37).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
     General,
@@ -102,7 +64,6 @@ impl Tab {
         Tab::Licenses,
     ];
 
-    /// The tab's accessible name.
     pub fn name(self) -> &'static str {
         match self {
             Tab::General => look::tr(look::Tr::General),
@@ -117,7 +78,6 @@ impl Tab {
         }
     }
 
-    /// The tab's icon (the old `edit_mode::control`'s).
     pub fn icon(self) -> Icon {
         match self {
             Tab::General => Icon::General,
@@ -132,7 +92,6 @@ impl Tab {
         }
     }
 
-    /// A short name of the tab, where it is written out.
     pub fn caption(self) -> &'static str {
         match self {
             Tab::Store => "Store",
@@ -142,7 +101,6 @@ impl Tab {
         }
     }
 
-    /// The page's heading (EM41).
     pub fn heading(self) -> &'static str {
         match self {
             Tab::Workspaces => look::tr(look::Tr::Workspace),
@@ -152,32 +110,19 @@ impl Tab {
     }
 }
 
-/// What the panel keeps apart from its rows (per output; it outlives the rows the Stage releases
-/// 2 s after edit mode ends).
 pub struct PanelState {
     pub tab: Signal<Tab>,
-    /// The store's filter, kept while its page is not shown.
     pub filter: RefCell<String>,
-    /// The workspace whose removal is being asked (EM54).
     pub removing: Signal<Option<u32>>,
-    /// The tab buttons while the panel has rows.
     tabs: RefCell<Vec<(Tab, NodeIdx)>>,
-    /// The panel's frame while it has rows.
     pub frame: Cell<NodeIdx>,
-    /// The panel's item.
     pub item: Cell<ItemId>,
-    /// The shortcut editor's draft and state (the Shortcuts page).
     pub editor: Rc<crate::shortcuts::EditorState>,
-    /// Asks the deletion confirmation about these items (set by `Workspace::install`).
     pub asker: RefCell<Option<Asker>>,
-    /// The Sand whose text page the panel shows in place of its tab's page ("Edit text in …" in
-    /// the store's list, the old `EditSand`), until a tab is pressed.
     pub text_of: Signal<Option<ItemId>>,
-    /// Rebuilds the Customization scroll view at the top when opened from a Sand.
     customization_visit: Signal<u64>,
 }
 
-/// What asks the deletion confirmation about items (the panel's Remove, CF2).
 pub type Asker = Rc<dyn Fn(&mut World, Vec<ItemId>)>;
 
 impl PanelState {
@@ -205,8 +150,6 @@ impl PanelState {
         w.set(self.customization_visit, visit.wrapping_add(1));
     }
 
-    /// Asks the deletion confirmation about `items` (CF2: the store's Remove), as the Stage's
-    /// gathered selection does.
     pub fn ask_delete(&self, w: &mut World, items: Vec<ItemId>) {
         let ask = self.asker.borrow().clone();
         if let Some(ask) = ask {
@@ -214,7 +157,6 @@ impl PanelState {
         }
     }
 
-    /// The button of `tab` while the panel has rows.
     pub fn tab_button(&self, tab: Tab) -> Option<NodeIdx> {
         self.tabs
             .borrow()
@@ -224,8 +166,6 @@ impl PanelState {
     }
 }
 
-/// The edit panel's builder, for the panel of Stage workspace `workspace` (its General page's
-/// view entry turns that workspace).
 pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace: u8) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -458,22 +398,13 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
     })
 }
 
-/// The keypad's Delete.
 pub const KP_DELETE: u32 = 0xff9f;
 
-/// `Delete` or the keypad's, with no modifier but the locks: the default binding of the Stage's
-/// `DELETE_SELECTION`.
 pub fn is_delete(ks: u32, mods: Mods) -> bool {
     (ks == keysym::DELETE || ks == KP_DELETE)
         && mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER) == 0
 }
 
-/// The panel's keys, on its root: the keys its controls leave and every key while none of them has
-/// the keyboard (Content's C-94). While the shortcut editor captures, every key is its candidate
-/// (SK31: the Stage gives the panel every key then; the combination button takes them first, and
-/// the root catches those another control leaves). Otherwise `Delete` deletes the selection
-/// through the Stage's `DELETE_SELECTION`, as the key does on the canvas: in edit mode the panel
-/// holds the keyboard (EM9), and the Stage's own binding acts only while no element has it (EL-38).
 fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, repeat: bool) -> bool {
     if crate::shortcuts::capture_key(w, &st.editor, m, ks, mods, repeat) {
         return true;
@@ -487,9 +418,6 @@ fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, rep
     false
 }
 
-/// The panel's height (its usable rectangle) from which the Shortcuts page is fixed with its list
-/// filling it: the frame's head and tabs, the page's other rows (the file's status and the
-/// views' tabs among them), and two command rows.
 pub const SHORTCUTS_FIXED_H: f32 = 800.0;
 
 fn build_page(
@@ -613,7 +541,6 @@ fn on_off(on: bool) -> &'static str {
     if on { "On" } else { "Off" }
 }
 
-/// A toggle over one setting: its caption from the settings, a press asking for the opposite.
 fn setting_toggle(
     w: &mut World,
     parent: NodeIdx,
@@ -633,8 +560,6 @@ fn setting_toggle(
     );
 }
 
-/// A field that takes a number in a range: applied on Enter, the previous value kept with a
-/// message when the text is not one; Escape puts the applied value back (EM46).
 fn number_field(
     w: &mut World,
     parent: NodeIdx,
@@ -689,11 +614,9 @@ fn number_field(
     });
 }
 
-/// The General page's view entry while the workspace is flat, and while it shows in 3D.
 pub const VIEW_FLAT: &str = "View: Flat";
 pub const VIEW_3D: &str = "View: 3D";
 
-/// "Always show controls" (the old `edit_mode::controls_settings`).
 fn always_controls(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     setting_toggle(
         w,
@@ -704,8 +627,6 @@ fn always_controls(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     );
 }
 
-/// The open workspace's settings file: "Physics", its switch and its reload, and its error (EM43;
-/// the old `workspace_config::controls`).
 fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     look::label(w, page, BODY, INK, "Physics");
     let row = look::wrap_row(w, page);
@@ -756,7 +677,6 @@ fn workspace_settings(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     );
 }
 
-/// The open workspace's tiling switch (the old `layout::desktop::controls`).
 fn tiling(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     setting_toggle(
         w,
@@ -773,10 +693,6 @@ fn tiling(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     );
 }
 
-/// Inspection (EM45, IN1; the old `inspection::controls`): the Inspection component's own toggles when
-/// the Program installed them (`lince_component_hosts`, EL-57) — what they choose is that component's view
-/// state, per canvas —, else the panel's five over the Program's settings, in the old panels'
-/// wrapping row.
 fn inspection(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
     let row = look::wrap_row(w, page);
     match w.ext::<lince_component_hosts::InspectionToggles>() {
@@ -809,7 +725,6 @@ fn inspection(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
     }
 }
 
-/// Shader effects and appearance (EM46; the old `shader_effects::controls`).
 fn shader(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     setting_toggle(
         w,
@@ -880,12 +795,6 @@ fn shader(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     );
 }
 
-/// The old "Workspace, canvas and interface" accordion's inner ones after the theme
-/// (`customization::sections::render` at 51684cbe), each closed at first and kept open by its
-/// key: "Window layout and spacing" (the tiling gap, then the window layout's summary and its
-/// editor), "Workspace behavior" (the workspace's settings file, then tiling) and "Interface
-/// controls and effects" (always showing controls, inspection, shader effects and appearance) —
-/// the General page's controls again, as the old page had them.
 pub fn interface_sections(
     w: &mut World,
     body: NodeIdx,
@@ -923,9 +832,6 @@ pub fn interface_sections(
     );
 }
 
-/// "Window layout" 20 px, the active values 14 px, and "Edit window layout" (the old
-/// `shortcuts::widths::panel`): it opens the window layout's editor, the Shortcuts page's
-/// "Window layout" view.
 fn window_layout(w: &mut World, parent: NodeIdx, st: &Rc<PanelState>) {
     let layout = crate::shortcuts::file::Interface::of(w).layout;
     look::label(w, parent, look::TITLE, INK, crate::shortcuts::layout::TITLE);
@@ -1403,7 +1309,6 @@ fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) 
     });
 }
 
-/// `s` cut at `n` characters with "…".
 pub fn cut(s: &str, n: usize) -> String {
     if s.chars().count() <= n {
         s.to_string()

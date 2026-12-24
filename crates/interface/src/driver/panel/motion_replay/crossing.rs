@@ -1,6 +1,3 @@
-//! Inert selected outputs for a single horizontal row. Recording the observed
-//! position, coverage and membership as inputs keeps this copy free of World,
-//! trigger callbacks and output dispatchers, even when seeking backwards.
 use lince_dynamics::TICK_NS;
 use lince_wire::stepping::{
     Advanced, Clock, DYNAMICS, Dim, Port, PortId, Snapshot, StateBytes, StateHasher, StepError,

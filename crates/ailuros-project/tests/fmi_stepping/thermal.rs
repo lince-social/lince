@@ -1,5 +1,3 @@
-//! Deterministic protocol peer, typed ports and the actual network solver.
-//! No compiler, shared object or model service is involved in this case.
 use super::*;
 use lince_ailuros_package::{Limits, Role, read::Archive};
 use lince_ailuros_project::{
@@ -326,8 +324,6 @@ fn direct_or_unknown_return_paths_stop_before_solving_a_reviewed_joint_group() {
     assert!(Reviewed::new(&fmu, &map, &series.iter().collect::<Vec<_>>(), alpha).is_err());
 }
 
-/// A local execution grant permits a thermal experiment, never adoption
-/// of an unreviewed model. Verify the two exports with a fresh reader.
 #[test]
 fn an_external_fmu_exports_for_review_and_only_the_reviewed_revision_is_adopted() {
     use lince_ailuros_package::Inventory;

@@ -1,5 +1,3 @@
-//! The journal against a disk that crashes, in simulated time.
-
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,13 +12,10 @@ use lince_scene::pid::Pid;
 
 const MS: u64 = 1_000_000;
 
-/// The journal's threads, simulated: ticks run when due, sync tasks end after a random delay
-/// of up to `max_sync_ms`, snapshots end at some later step.
 struct Sim {
     core: JournalCore<MemStorage>,
     disk: Arc<Mutex<MemDisk>>,
     writer: Box<dyn SnapshotWriter>,
-    /// Sync tasks in flight: when they end, when they started.
     syncs: VecDeque<(Nanos, Nanos, SyncTask)>,
     snapshot: Option<SnapshotJob>,
     now: Nanos,
@@ -65,7 +60,6 @@ impl Sim {
         }
     }
 
-    /// Runs everything that falls due up to `to`, in time order.
     fn advance(&mut self, to: Nanos, rng: &mut Rng) {
         loop {
             let due = self.core.due();
@@ -96,7 +90,6 @@ impl Sim {
         }
     }
 
-    /// Ends every task as if the threads had time to finish.
     fn settle(&mut self, rng: &mut Rng) {
         while !self.syncs.is_empty()
             || self.snapshot.is_some()
@@ -112,7 +105,6 @@ impl Sim {
         self.core.sync_now(&|| now).expect("sync");
     }
 
-    /// Writes a snapshot job and reports it, removing what it made unnecessary.
     fn finish(&mut self, job: SnapshotJob) {
         self.writer
             .write(job.seq, &job.encode())
@@ -131,7 +123,6 @@ impl Sim {
     }
 }
 
-/// A batch that always writes something: a new workspace, applied to `live`.
 fn first_batch(live: &mut Scene) -> Batch {
     let pid = Pid(live.workspaces.len() as u128 + 1);
     let op = SceneOp::AddWorkspace(Box::new(NewWorkspace {
@@ -149,11 +140,6 @@ fn config() -> Config {
     }
 }
 
-/// The main crash-injection test: crashes of the machine at random moments, across three lives
-/// of the journal per trial, with syncs that take up to 20 ms and snapshots written,
-/// half-written and pruned. Every recovered scene must be the scene after some prefix of the
-/// batches, must include every batch handed over at least 50 ms before the crash, and an
-/// ordinary crash must not raise a notice. A crash of the process alone loses nothing.
 #[test]
 fn a_crash_loses_at_most_50ms_and_recovers_a_prefix() {
     let mut worst_loss_ms = 0.0f64;
@@ -247,8 +233,6 @@ fn a_crash_loses_at_most_50ms_and_recovers_a_prefix() {
     );
 }
 
-/// Without a crash, a replayed copy equals the live scene, however many snapshots were taken,
-/// and old files are pruned.
 #[test]
 fn replay_equals_the_live_scene() {
     let mut rng = Rng::new(42);
@@ -277,8 +261,6 @@ fn replay_equals_the_live_scene() {
     assert_eq!(sim.core.scene(), &live);
 }
 
-/// Damaged bytes anywhere: recovery never panics, always yields a consistent scene, and names
-/// what it skipped.
 #[test]
 fn damage_is_survived_and_reported() {
     let mut reported = 0;
@@ -317,8 +299,6 @@ fn damage_is_survived_and_reported() {
     );
 }
 
-/// The newest snapshot unreadable: recovery takes the one before it and the journal since,
-/// and loses nothing.
 #[test]
 fn an_unreadable_snapshot_falls_back_to_the_previous_one() {
     let mut rng = Rng::new(5);
@@ -371,8 +351,6 @@ fn an_unreadable_snapshot_falls_back_to_the_previous_one() {
     );
 }
 
-/// A failed rotation must not leave the journal waiting on a sync it never
-/// handed to the helper, whether explicitly requested or due with autosave.
 #[test]
 fn failed_segment_rotation_keeps_the_old_segment_due_for_sync() {
     use crate::storage::DirStorage;
@@ -433,7 +411,6 @@ fn failed_segment_rotation_keeps_the_old_segment_due_for_sync() {
     }
 }
 
-/// A snapshot whose write fails costs nothing: the journal keeps everything and tries again.
 #[test]
 fn a_failed_snapshot_is_retried_and_loses_nothing() {
     let mut rng = Rng::new(9);
@@ -464,7 +441,6 @@ fn a_failed_snapshot_is_retried_and_loses_nothing() {
     );
 }
 
-/// A snapshot that takes longer than its deadline is reported once.
 #[test]
 fn a_slow_snapshot_is_reported_once() {
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
@@ -482,8 +458,6 @@ fn a_slow_snapshot_is_reported_once() {
     sim.finish(job);
 }
 
-/// Appends never wait for a sync: while one is in flight, batches keep reaching the disk, and the
-/// next sync starts when the first ends.
 #[test]
 fn appends_go_on_while_a_sync_runs() {
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
@@ -538,7 +512,6 @@ fn handing_off_a_due_sync_preserves_the_age_of_the_rest_of_the_drain() {
     assert!(sim.core.begin_due_sync(28 * MS).unwrap().is_some());
 }
 
-/// The slowest sync and the longest durability wait can be different jobs.
 #[test]
 fn a_batch_waiting_for_a_slow_sync_is_handed_off_as_soon_as_it_ends() {
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
@@ -597,7 +570,6 @@ fn a_batch_waiting_for_a_slow_sync_is_handed_off_as_soon_as_it_ends() {
     }
 }
 
-/// Entries of a kind this version does not know are skipped with a notice; the rest applies.
 #[test]
 fn an_unknown_op_is_skipped_with_a_notice() {
     let mut storage = MemStorage::new(MemDisk::default());
@@ -639,7 +611,6 @@ fn an_unknown_op_is_skipped_with_a_notice() {
     assert_eq!(recovered.next_seq, 4);
 }
 
-/// Syncs that take long shorten the wait before the next one, so entries stay within 50 ms.
 #[test]
 fn slow_syncs_shorten_the_commit_delay() {
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);

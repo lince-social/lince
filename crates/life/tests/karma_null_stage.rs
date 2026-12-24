@@ -1,9 +1,3 @@
-//! The Karma Castle's Simulation through the real Stage on its null host: real keys routed by the
-//! Stage reach the panel, a run and its Stop; frames are composed only when something changed (`04`
-//! principle 6) — a run under way composes nothing while nothing arrives, a progress report
-//! composes its own frame, and Stop shows before the Program has answered. Content runs its real
-//! loop on its own thread; the rules and the run's answers come through the live bus.
-
 mod common;
 
 use lince_content::bus::{Body, BusEnds, Envelope, Progress, Receipt, Request, Snapshot, Value};
@@ -35,7 +29,6 @@ fn wait(mut pred: impl FnMut() -> bool) -> bool {
     false
 }
 
-/// What Content's thread reports when it stops: the result's line, and where the keyboard is.
 #[derive(Debug)]
 struct Facts {
     result: Option<String>,
@@ -51,7 +44,6 @@ struct Rig {
     _dynamics: lince_wire::DynamicsEnds,
 }
 
-/// A 980 × 620 castle filling a 1,000 × 640 output (world = device).
 fn start() -> Rig {
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
@@ -164,7 +156,6 @@ impl Rig {
         }
     }
 
-    /// Asserts nothing is composed for a while.
     fn rests(&self, why: &str) {
         let f = self.frames();
         std::thread::sleep(Duration::from_millis(400));

@@ -1,19 +1,13 @@
-//! Which mode an output runs: the configured one when it exists, else the connector's preferred
-//! mode (B5: "preferred unless configured").
-
 use super::model::Mode;
 
-/// A mode asked for by configuration: a size and, optionally, a refresh rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModeRequest {
     pub width: u16,
     pub height: u16,
-    /// In mHz; `None`: the best rate at that size.
     pub refresh_mhz: Option<u32>,
 }
 
 impl ModeRequest {
-    /// Parses "1920x1080", "1920x1080@60" or "1920x1080@59.94".
     pub fn parse(s: &str) -> Option<ModeRequest> {
         let (size, rate) = match s.split_once('@') {
             Some((a, b)) => (a, Some(b)),
@@ -43,26 +37,18 @@ impl ModeRequest {
     }
 }
 
-/// Why a mode was chosen, for the host's report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModeChoice {
-    /// The configured size (and rate, when given) exists.
     Configured,
-    /// The configured size does not exist: the default rule applied.
     ConfiguredMissing,
-    /// The connector's preferred mode.
     Preferred,
-    /// No mode is marked preferred: the largest, then the fastest.
     Largest,
 }
 
-/// Progressive modes before interlaced or double-scanned ones.
 fn progressive(m: &Mode) -> bool {
     !m.is_interlaced() && !m.is_doublescan()
 }
 
-/// The default rule: the first preferred progressive mode; else the largest progressive mode,
-/// then the highest refresh; interlaced modes only when nothing else exists.
 fn default_mode(modes: &[Mode]) -> Option<(usize, ModeChoice)> {
     if let Some(i) = modes
         .iter()
@@ -89,8 +75,6 @@ fn default_mode(modes: &[Mode]) -> Option<(usize, ModeChoice)> {
         .map(|i| (i, ModeChoice::Largest))
 }
 
-/// Picks a mode of `modes` (a connector's list, in the kernel's order). `None` only when the list
-/// is empty.
 pub fn select_mode(modes: &[Mode], request: Option<&ModeRequest>) -> Option<(usize, ModeChoice)> {
     if let Some(req) = request {
         let same_size: Vec<usize> = modes

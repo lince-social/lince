@@ -8,10 +8,6 @@ use crate::StoreError;
 
 const BATCH_SIZE: usize = 512;
 
-/// Adds a parent edge if it does not form a cycle.
-///
-/// # Errors
-/// Returns an error for cycles, missing concepts, or failed storage operations.
 pub async fn add_parent(
     pool: &SqlitePool,
     concept_uid: &str,
@@ -38,10 +34,6 @@ pub async fn add_parent(
     Ok(())
 }
 
-/// Removes a direct parent edge, returning whether it existed.
-///
-/// # Errors
-/// Returns an error if the write fails.
 pub async fn remove_parent(
     pool: &SqlitePool,
     concept_uid: &str,
@@ -58,10 +50,6 @@ pub async fn remove_parent(
     )
 }
 
-/// Lists the supplied identity and its descendants in breadth-first order.
-///
-/// # Errors
-/// Returns an error if the hierarchy cannot be read.
 pub async fn descendants_including(
     pool: &SqlitePool,
     root_uid: &str,
@@ -74,10 +62,6 @@ pub async fn descendants_including(
     .await
 }
 
-/// Lists the supplied identity and its ancestors in breadth-first order.
-///
-/// # Errors
-/// Returns an error if the hierarchy cannot be read.
 pub async fn ancestors_including(
     pool: &SqlitePool,
     concept_uid: &str,
@@ -149,10 +133,6 @@ async fn hierarchy_on(
     Ok(out)
 }
 
-/// Finds the first known ancestor in breadth-first order, including the concept itself.
-///
-/// # Errors
-/// Returns an error if the hierarchy cannot be read.
 pub async fn nearest_ancestor_in(
     pool: &SqlitePool,
     concept_uid: &str,

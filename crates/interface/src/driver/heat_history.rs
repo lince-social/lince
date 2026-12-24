@@ -146,7 +146,6 @@ fn describe(s: &str) -> Result<String, String> {
     }
     Ok(r)
 }
-/// The history's source, joined as its four fields.
 fn fields_of(doc: &str) -> Vec<Option<String>> {
     read(doc).map_or_else(|_| Vec::new(), |h| lab_form::joined::<4>(&h.source, '|'))
 }

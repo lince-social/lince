@@ -1,10 +1,3 @@
-//! New thread (Fiote.md, Pages): the caret is in the message and everything above it is filled
-//! in, so the path is + → type → Enter. **In** is the Record the Castle came from, else a Fiote's
-//! own threads; one line per Fiote in To with its model and thinking for this thread, or "Lince
-//! picks who answers" in their place while Automatic is chosen; then To, with faces and names,
-//! which opens the picker; then the message, between + and Send, as in a conversation.
-//! Enter creates the thread and sends the text once. If Automatic first needs an account,
-//! it opens the same provider setup as the inline button. Leaving keeps the draft.
 use super::*;
 use lince_content::{
     bus::{FieldId, SubDemand, SubId},
@@ -15,14 +8,9 @@ use lince_content::{
 };
 use lince_controls::icon::Icon;
 
-/// Keypad Enter.
 const KP_ENTER: u32 = 0xff8d;
-/// The recipient that lets Lince's hierarchy choose who answers, inside the thread.
 const AUTOMATIC: &str = "automatic";
 
-/// To (and, when the person keeps the last model, each Fiote's choice) from the person's
-/// defaults in Settings → Threads, once per draft: who they last wrote to here, a fixed list,
-/// or nobody.
 fn fill(p: &Panel, w: &World) {
     let mut fresh = p.fresh.borrow_mut();
     if fresh.ready {
@@ -75,7 +63,6 @@ fn fill(p: &Panel, w: &World) {
     }
 }
 
-/// What a sent new thread leaves in the defaults: who it went to here, and the choices made.
 fn remember(p: &Panel, w: &mut World, fresh: &Fresh) {
     let mut d = w.peek(p.defaults).unwrap_or(Value::Null);
     if !d.is_object() {
@@ -99,7 +86,6 @@ fn remember(p: &Panel, w: &mut World, fresh: &Fresh) {
     w.set(p.defaults, d);
 }
 
-/// The Fiotes this Castle knows: (record, name).
 fn fiotes(s: &Value) -> Vec<(String, String)> {
     array(&s["fiotes"])
         .iter()
@@ -108,8 +94,6 @@ fn fiotes(s: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Whether Fiote `id` can answer now, as the status says (`dashboard.ready`); `None` while it
-/// does not say.
 fn ready(s: &Value, id: &str) -> Option<bool> {
     array(&s["fiotes"])
         .iter()
@@ -117,8 +101,6 @@ fn ready(s: &Value, id: &str) -> Option<bool> {
         .and_then(|f| f["dashboard"]["ready"].as_bool())
 }
 
-/// Keeps every Fiote's dashboard while New thread is open: whether each can answer, and its
-/// model. Of the Fiote in use, or of the first one the Cell names.
 pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
     let first = p.record.borrow().clone();
     let root = w.signal(first);
@@ -141,7 +123,6 @@ pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
     });
 }
 
-/// The New thread page under `body`.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
     fill(p, w);
     p.ask_accounts(w);
@@ -200,7 +181,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     });
 }
 
-/// **In**: the Record the thread goes in.
 fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let line = captioned(w, parent, "In");
     let mut places: Vec<(Option<String>, String)> = vec![(None, own_threads(p))];
@@ -269,7 +249,6 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     quiet_combo(w, combo);
 }
 
-/// With no explicit Record the Cell uses the first Fiote in To.
 fn own_threads(p: &Panel) -> String {
     let fresh = p.fresh.borrow();
     p.data
@@ -294,7 +273,6 @@ fn own_threads(p: &Panel) -> String {
         )
 }
 
-/// Asks for Record `uid`'s title (its head) while the page lives: the subscription and the field.
 fn head_of(p: &Panel, w: &mut World, uid: &str) -> Option<(SubId, FieldId)> {
     let head = w.schema.id("head")?;
     let sub = w.own_sub();
@@ -315,7 +293,6 @@ fn head_of(p: &Panel, w: &mut World, uid: &str) -> Option<(SubId, FieldId)> {
     Some((sub, head))
 }
 
-/// The title [`head_of`] asked for, once it arrived and is not blank; tracked.
 fn head_text(w: &mut World, sub: SubId, head: FieldId) -> Option<Arc<str>> {
     let keys = w.sub_keys(sub);
     let record = w.sub_record(sub, *keys.first()?)?;
@@ -323,7 +300,6 @@ fn head_text(w: &mut World, sub: SubId, head: FieldId) -> Option<Arc<str>> {
     (!title.trim().is_empty()).then_some(title)
 }
 
-/// Who the new thread addresses: Automatic, or the Fiotes chosen (record, name), or nobody.
 fn addressed(p: &Panel, roster: &[(String, String)]) -> (bool, Vec<(String, String)>) {
     let fresh = p.fresh.borrow();
     let chosen = roster
@@ -334,8 +310,6 @@ fn addressed(p: &Panel, roster: &[(String, String)]) -> (bool, Vec<(String, Stri
     (fresh.automatic, chosen)
 }
 
-/// **To**, directly above the message: who the first message addresses, with their faces and
-/// names. It opens the picker of who answers.
 fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let line = picker_line(w, parent);
     w.part_key(line, "geist-authority");
@@ -399,8 +373,6 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
 
 const CHOICE_HEIGHT: f32 = 34.;
 
-/// The picker of who answers the new thread: Automatic, then each Fiote, on or off; a Fiote that
-/// cannot answer says so. Automatic alone, or any Fiotes.
 fn picker(
     p: &Rc<Panel>,
     w: &mut World,
@@ -483,8 +455,6 @@ fn picker(
     popover(w, anchor, "To", [width, height], build, Some(closed))
 }
 
-/// One choice of the picker: a check while it is on, the face, the name and what it says; the
-/// whole line is the target.
 fn choice(
     p: &Rc<Panel>,
     w: &mut World,
@@ -616,9 +586,6 @@ enum Repair {
     },
 }
 
-/// Only the visible advice and the record it acts on matter while Automatic
-/// is selected. Other changes to the roster must leave a press in progress
-/// on the same button until the person releases it.
 fn automatic_repair(p: &Panel, w: &mut World) -> Option<Repair> {
     let accounts = w.get(p.accounts);
     let no_account = accounts.as_array()?.is_empty();
@@ -667,10 +634,6 @@ fn automatic_repair(p: &Panel, w: &mut World) -> Option<Repair> {
         })
 }
 
-/// Above To: one line per Fiote in To with its model and thinking in this thread, another model
-/// from the accounts, and "Use for {name} from now on" once one is chosen; a Fiote that cannot
-/// answer is marked with its repair. With Automatic, "Lince picks who answers" in their place
-/// (or "A local model picks who answers" when one decides).
 fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, narrow: Memo<bool>) {
     let item = p.item;
     let stacked = w.memo(move |w| {
@@ -868,8 +831,6 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>, n
     });
 }
 
-/// Fiote `id` cannot answer yet: what is missing, in Settings' words and secondary ink, and the
-/// buttons that repair it ([`Lacks::repairs`]).
 fn cannot_answer(
     p: &Rc<Panel>,
     w: &mut World,
@@ -906,9 +867,6 @@ fn cannot_answer(
     lacks.repairs(p, w, line, id, name, false);
 }
 
-/// With Automatic, no Fiote can answer yet: what is missing and its repair, Connect a provider
-/// when this computer has no account, else the first Fiote's page (`first`), where its model is
-/// chosen.
 fn nobody_answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, first: &str, no_account: bool) {
     let line = w.node(
         parent,
@@ -952,7 +910,6 @@ fn nobody_answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, first: &str, no
     w.part_key(b, "geist-authority");
 }
 
-/// The message grows between Add and Send. Enter sends and Shift+Enter adds a line.
 fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) {
     let row = w.node(
         parent,
@@ -1061,8 +1018,6 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
     }
 }
 
-/// **+** beside the message, as in a thread's composer: it opens and closes the panel of what can
-/// go with the message ([`add_panel`]).
 fn plus(w: &mut World, row: NodeIdx, adding: Signal<bool>) {
     let plus = icon_plain(w, row, Icon::Plus, ADD, move |w| {
         let open = w.peek(adding).unwrap_or(false);
@@ -1087,9 +1042,6 @@ fn plus(w: &mut World, row: NodeIdx, adding: Signal<bool>) {
     });
 }
 
-/// The + panel, "Add to message", above To while + is open: what can go with the first message
-/// before its thread exists, as in a conversation's + panel: dictation into the message and a
-/// voice conversation. Files, steps and questions join the thread's own + once it starts.
 fn add_panel(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) {
     let slot = w.node(
         parent,
@@ -1153,7 +1105,6 @@ fn add_panel(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>
     });
 }
 
-/// The name of **+** under a message.
 const ADD: &str = "Add to message";
 
 #[derive(Debug, PartialEq)]
@@ -1163,8 +1114,6 @@ enum FirstMessage {
     Send,
 }
 
-/// People and standalone agents need no provider. A group may include
-/// both. A missing dashboard is not an answer about a single Fiote.
 fn first_message(fresh: &Fresh, accounts: &Value, dashboard: Option<&Value>) -> FirstMessage {
     if (!fresh.automatic && fresh.to.len() != 1)
         || accounts.as_array().is_some_and(|a| !a.is_empty())
@@ -1190,8 +1139,6 @@ fn first_message(fresh: &Fresh, accounts: &Value, dashboard: Option<&Value>) -> 
     FirstMessage::Connect(id.to_owned())
 }
 
-/// Include only speakers who are still selected. An absent model lets
-/// the Cell keep the Fiote's own settings when the thread starts.
 fn thread_choices(fresh: &Fresh) -> Vec<Value> {
     fresh
         .to
@@ -1208,8 +1155,6 @@ fn thread_choices(fresh: &Fresh) -> Vec<Value> {
         .collect()
 }
 
-/// Creates the thread with its recipients and choices, then shows it; its first message goes
-/// from its composer, once.
 fn send(
     p: &Rc<Panel>,
     w: &mut World,

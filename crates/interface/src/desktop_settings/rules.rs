@@ -1,24 +1,3 @@
-//! The opening rules' list and editor (`lince_desktop_settings::opening`; the old
-//! `layout/desktop/opening/ui*`) in the program. The rules themselves are `crate::opening`'s
-//! (P-90): Records with the product's extension, in the order the interface document names,
-//! decided by the glue. Here is what the list and the editor ask:
-//!
-//! - **What they show:** the rule Records Content holds ([`refresh`], whenever `crate::opening`
-//!   reads them again), the saved workspaces a rule can name and the properties a condition can
-//!   ([`choices`]), and what the rules decide now for the selected program windows ([`probed`],
-//!   the Stage thread's answer).
-//! - **The order** is the interface document's `opening_rules`: written on a thread of its own
-//!   with the document's other fields kept, read back, and handed to `crate::opening`, which
-//!   hands the glue the rules in the new order.
-//! - **A rule** is stored with `crate::opening::save` (the action `save-opening`), at the
-//!   revision after the one its editor started from, so a Record changed meanwhile refuses the
-//!   save. A new rule is a plain Record first (`create-record`), then its rule, then its uid at
-//!   the end of the saved order.
-//!
-//! A rule's properties are named to the editor by their place in the product's list
-//! (`Property::ALL`); every rule is checked by the product's own `Rule::validate` before it is
-//! sent.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -48,7 +27,6 @@ fn dimension_of(d: page::Dimension) -> Dimension {
     }
 }
 
-/// What a rule asks for, as the editor holds it.
 fn preferences(p: &Properties) -> page::Preferences {
     page::Preferences {
         workspace: p.workspace,
@@ -73,7 +51,6 @@ fn properties(p: &page::Preferences) -> Properties {
     }
 }
 
-/// A property's place in the product's list.
 fn place(property: Property) -> u8 {
     Property::ALL
         .iter()
@@ -82,7 +59,6 @@ fn place(property: Property) -> u8 {
         .unwrap_or(0)
 }
 
-/// A rule as the list and the editor hold it.
 fn shown(rule: &Rule) -> page::Rule {
     page::Rule {
         enabled: rule.enabled,
@@ -99,8 +75,6 @@ fn shown(rule: &Rule) -> page::Rule {
     }
 }
 
-/// The editor's rule as the product's, at `revision`; a property the product does not list is
-/// refused.
 pub(super) fn stored(rule: &page::Rule, revision: u64) -> Result<Rule, String> {
     let conditions = rule
         .conditions
@@ -124,7 +98,6 @@ pub(super) fn stored(rule: &page::Rule, revision: u64) -> Result<Rule, String> {
     })
 }
 
-/// A rule Record as the list shows it.
 fn row(l: &Listed) -> page::RuleRow {
     let state = match &l.rule {
         Ok(rule) => page::RuleState::Rule {
@@ -145,8 +118,6 @@ fn say(w: &mut World, me: &Installed, text: &str) {
     me.component.say(w, Section::Opening, text);
 }
 
-/// Gives the list the rule Records Content holds now: those of the saved order, in order, and
-/// the others.
 pub(super) fn refresh(w: &mut World) {
     let Some(me) = w.ext::<Installed>() else {
         return;
@@ -161,9 +132,6 @@ pub(super) fn refresh(w: &mut World) {
     );
 }
 
-/// Gives the editor what it chooses among: the properties a condition can name, and the saved
-/// workspaces a rule can name — a rule names a workspace by a number, so those whose id is one
-/// (the product's workspaces; `Stage::workspace_of_pid`, P-90).
 pub(super) fn choices(w: &mut World, me: &Installed) {
     let properties: Vec<Arc<str>> = Property::ALL.iter().map(|p| Arc::from(p.name())).collect();
     let workspaces: Vec<(u64, Arc<str>)> = crate::workspace::named(w)
@@ -180,7 +148,6 @@ pub(super) fn choices(w: &mut World, me: &Installed) {
     );
 }
 
-/// The Stage thread's answer: what the rules decide now for each selected program window.
 pub(super) fn probed(w: &mut World, found: Option<Vec<opening::Probe>>) {
     let Some(me) = w.ext::<Installed>() else {
         return;
@@ -206,7 +173,6 @@ pub(super) fn probed(w: &mut World, found: Option<Vec<opening::Probe>>) {
     me.component.set_opening_matched(w, matched);
 }
 
-/// Carries out what the list or the editor asks.
 pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, ask: page::Ask) {
     use page::Ask;
     match ask {
@@ -243,8 +209,6 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, ask: page::Ask) {
     }
 }
 
-/// A Record's full view, by its uid: the Record components' own event ("open-record" takes Content's
-/// id of the Record).
 fn open_record(w: &mut World, uid: &str) {
     let Some(record) = opening::record_of(w, uid) else {
         return;
@@ -256,9 +220,6 @@ fn open_record(w: &mut World, uid: &str) {
     w.emit(root, name, Rc::new(record));
 }
 
-/// The order: written first when `save` names one, then read from the file again, handed to the
-/// rules (the glue follows) and shown; the list's status line says what happened. The file is
-/// read and written on a thread of its own.
 fn order(w: &mut World, me: &Rc<Installed>, save: Option<Vec<Arc<str>>>) {
     if let Some(uids) = &save
         && (uids.len() > opening::MAX_RULES || uids.iter().any(|uid| !nucleus::valid_uid(uid, "r")))
@@ -318,12 +279,9 @@ fn order(w: &mut World, me: &Rc<Installed>, save: Option<Vec<Arc<str>>>) {
     }
 }
 
-/// Who hears what became of a stored rule.
 #[derive(Clone, Copy)]
 enum Then {
-    /// The list's status line (a rule enabled or disabled from its row).
     List,
-    /// The editor; `link`: the rule's Record was just made, and joins the end of the saved order.
     Editor { link: bool },
 }
 
@@ -339,7 +297,6 @@ fn answer(w: &mut World, me: &Installed, then: Then, result: Result<(Arc<str>, u
     }
 }
 
-/// Stores `rule` on the Record `uid` names and answers `then` with its receipt.
 fn store(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, rule: Rule, then: Then) {
     let sent = opening::record_of(w, &uid)
         .ok_or_else(|| "The opening rules are not available in this run.".to_string())
@@ -364,7 +321,6 @@ fn store(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, rule: Rule, then: The
     });
 }
 
-/// A rule Record just made joins the end of the saved order, unless the order is full.
 fn link(w: &mut World, me: &Rc<Installed>, uid: Arc<str>) {
     let mut uids: Vec<Arc<str>> = opening::rows(w)
         .catalog
@@ -386,7 +342,6 @@ fn link(w: &mut World, me: &Rc<Installed>, uid: Arc<str>) {
     order(w, me, Some(uids));
 }
 
-/// A row's "Enable" or "Disable": the rule as it is, enabled or not, at its next revision.
 fn enable(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, enabled: bool) {
     let rows = opening::rows(w);
     let found = rows
@@ -411,8 +366,6 @@ fn enable(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, enabled: bool) {
     store(w, me, uid, rule, Then::List);
 }
 
-/// The editor's "Save opening preferences": the rule at the revision after `base`, on the Record
-/// `uid` names, or on a new plain Record titled `name`.
 fn save(
     w: &mut World,
     me: &Rc<Installed>,

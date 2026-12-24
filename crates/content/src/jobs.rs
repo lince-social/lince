@@ -1,10 +1,3 @@
-//! Work off the Content thread (`05n`, `05b` §7: "syntax colours are re-parsed on a worker from a
-//! snapshot; the new colours arrive a frame later"). A component hands a pure function and its inputs
-//! (a rope's snapshot, bytes) to a worker and gets the result back on the Content thread in a
-//! later turn: nothing on the typing path waits for it. Two workers in the real loop, woken
-//! results wake Content; under the stage double the work runs inline and its result lands in the
-//! next turn, so tests are deterministic.
-
 use crate::world::World;
 use rustc_hash::FxHashMap;
 use std::any::Any;
@@ -12,7 +5,6 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
-/// A job's id: cancel it with [`World::cancel_job`].
 pub type JobId = u64;
 
 type Output = Box<dyn Any + Send>;
@@ -24,7 +16,6 @@ type Work = Box<dyn FnOnce(Dispatch) -> Output + Send>;
 type Done = Box<dyn FnOnce(&mut World, Output)>;
 
 enum Runner {
-    /// Run when started; results land in the next turn (the stage double, tests).
     Inline { done: VecDeque<(JobId, Output)> },
     Workers {
         work: mpsc::Sender<(JobId, Work)>,
@@ -32,32 +23,23 @@ enum Runner {
     },
 }
 
-/// Counters.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct JobStats {
     pub started: u64,
     pub finished: u64,
     pub cancelled: u64,
-    /// Closures other threads posted that ran ([`World::poster`]).
     pub posted: u64,
 }
 
-/// What another thread runs on the Content thread.
 type Posted = Box<dyn FnOnce(&mut World) + Send>;
 
 #[derive(Default)]
 struct PostBox {
     queue: Mutex<Vec<Posted>>,
-    /// Something waits: set by a post, cleared by the turn that runs it; a post wakes Content
-    /// only when it was clear.
     any: AtomicBool,
     wake: OnceLock<Arc<lince_wire::Wake>>,
 }
 
-/// A handle through which another thread hands the Content thread work to run in its next turn,
-/// after the backend's messages and before dependents run, waking it (the Program's answers: a
-/// Castle saved, a list of files read). `Send + Sync + Clone`; the closures it carries are the
-/// sender's code, so they touch the World only through its API, like a component.
 #[derive(Clone)]
 pub struct Poster(Arc<PostBox>);
 
@@ -68,7 +50,6 @@ impl std::fmt::Debug for Poster {
 }
 
 impl Poster {
-    /// Runs `f` on the Content thread in its next turn.
     pub fn post(&self, f: impl FnOnce(&mut World) + Send + 'static) {
         if let Ok(mut q) = self.0.queue.lock() {
             q.push(Box::new(f));
@@ -81,14 +62,11 @@ impl Poster {
     }
 }
 
-/// The jobs of one Content thread.
 pub struct Jobs {
     next: JobId,
     pending: FxHashMap<JobId, Done>,
     runner: Runner,
-    /// Results of jobs run inline before the workers started.
     left: VecDeque<(JobId, Output)>,
-    /// What other threads posted ([`World::poster`]).
     posts: Arc<PostBox>,
     pub stats: JobStats,
 }
@@ -118,7 +96,6 @@ impl std::fmt::Debug for Jobs {
 }
 
 impl Jobs {
-    /// Two workers whose results wake the Content thread (the real loop calls this once).
     pub fn start_workers(&mut self, wake: &Arc<lince_wire::Wake>) {
         let _ = self.posts.wake.set(wake.clone());
         if matches!(self.runner, Runner::Workers { .. }) {
@@ -150,7 +127,6 @@ impl Jobs {
         }
     }
 
-    /// Whether results wait to be taken.
     pub fn has_done(&self) -> bool {
         if !self.left.is_empty() || self.posts.any.load(Ordering::Acquire) {
             return true;
@@ -161,7 +137,6 @@ impl Jobs {
         }
     }
 
-    /// Jobs started and not yet landed.
     pub fn in_flight(&self) -> usize {
         self.pending.len()
     }
@@ -183,9 +158,6 @@ impl Jobs {
 }
 
 impl World {
-    /// Runs `work` on a worker and then `done` with its result on the Content thread, in a later
-    /// turn. `work` gets only what it captures (a snapshot, bytes): never the World. Returns the
-    /// job, which [`World::cancel_job`] cancels (its result is then dropped when it comes).
     pub fn job<T: Send + 'static>(
         &mut self,
         work: impl FnOnce() -> T + Send + 'static,
@@ -195,9 +167,6 @@ impl World {
         self.try_job((), move |()| work(), done).unwrap_or(id)
     }
 
-    /// Transfer an owned input to a worker. When the queue is disconnected,
-    /// recover that same input without running the work or its completion.
-    /// This lets an editor keep its current store and retry safely.
     pub fn try_job<I: Send + 'static, T: Send + 'static>(
         &mut self,
         input: I,
@@ -232,15 +201,12 @@ impl World {
         Ok(id)
     }
 
-    /// The job's result is no longer wanted: it is dropped when it comes.
     pub fn cancel_job(&mut self, id: JobId) {
         if self.jobs.pending.remove(&id).is_some() {
             self.jobs.stats.cancelled += 1;
         }
     }
 
-    /// Results that came back: each job's `done`, in the order they finished; then what other
-    /// threads posted, in the order they posted it.
     pub(crate) fn jobs_landed(&mut self) {
         for (id, out) in self.jobs.take_done() {
             if let Some(done) = self.jobs.pending.remove(&id) {
@@ -263,16 +229,11 @@ impl World {
         }
     }
 
-    /// A handle another thread posts work to this Content thread through ([`Poster`]).
     pub fn poster(&self) -> Poster {
         Poster(self.jobs.posts.clone())
     }
 }
 
-/// A worker's next piece of work. While results wait on the worker's side for room in the ring
-/// to Content (Content was slow to take them), it waits at most 2 ms and retries them, so the
-/// last results never stay behind; otherwise it sleeps until work comes. `Err` once the queue is
-/// gone.
 pub(crate) fn next_work<J, R>(
     rx: &std::sync::Mutex<std::sync::mpsc::Receiver<J>>,
     tx: &mut lince_wire::Sender<R>,
@@ -364,8 +325,6 @@ mod tests {
         assert!(!w.jobs.has_done());
     }
 
-    /// A job's result comes back on the Content thread after the turn that started it; a
-    /// cancelled job's result is dropped.
     #[test]
     fn a_result_lands_in_a_later_turn_and_a_cancelled_one_never() {
         let mut w = crate::world::tests::world();
@@ -396,7 +355,6 @@ mod tests {
         assert_eq!(w.jobs.in_flight(), 0);
     }
 
-    /// What another thread posts runs on the Content thread in its next turn, in order.
     #[test]
     fn posted_work_runs_in_the_next_turn() {
         let mut w = crate::world::tests::world();

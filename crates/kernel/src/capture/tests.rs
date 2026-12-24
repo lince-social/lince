@@ -17,7 +17,6 @@ fn mechanism() -> Articulation {
     .expect("the mechanism maps")
 }
 
-/// A fresh scratch folder for one test.
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("lince-capture-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
@@ -37,8 +36,6 @@ fn plan() -> Plan {
     }
 }
 
-/// `steps` steps of a one-hertz swing, its targets sent through the capture before each step;
-/// the motors take over at step `switch_at`.
 fn drive(cap: &mut Capture, a: &mut Articulation, steps: u32, switch_at: Option<u32>) {
     for step in 0..steps {
         if switch_at == Some(step) {
@@ -62,8 +59,6 @@ fn drive(cap: &mut Capture, a: &mut Articulation, steps: u32, switch_at: Option<
     }
 }
 
-/// The completion checks' second box: replay the recorded commands from the first snapshot and
-/// reach the recorded final hash.
 #[test]
 fn a_short_capture_replays_to_its_final_hash() {
     let dir = scratch("complete");
@@ -120,7 +115,6 @@ fn a_short_capture_replays_to_its_final_hash() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// The completion checks' first box: interrupt a capture and reopen the partial artifact.
 #[test]
 fn an_interrupted_capture_reopens_as_a_partial_recording() {
     let dir = scratch("interrupted");

@@ -1,9 +1,6 @@
-//! Compare every assignment of one accepted revision and adopt the exact proposed
-//! library and layups together. A comparison never changes inventory or evidence.
 use super::*;
 use lince_specimen::properties::material::{Answer, query, to_si};
 
-/// A uniform path supplied by the builder, never inferred from a part's volume.
 #[derive(Clone, Copy)]
 struct Path {
     length_m: f64,

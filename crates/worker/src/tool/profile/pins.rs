@@ -1,5 +1,3 @@
-//! Local identities for the executable, Cargo's compiler and Icarus's helpers.
-//! Measured only on explicit verification or execution, never during discovery.
 use std::{fs, io::Read, path::Path};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +69,6 @@ impl Pins {
         }
         Ok(())
     }
-    /// The local executable identity captured during explicit admission.
     pub fn program(&self) -> &str {
         &self.program
     }

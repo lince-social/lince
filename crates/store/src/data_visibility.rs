@@ -1,5 +1,3 @@
-//! Stored visibility policy, audience decisions, and Organ proximity.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use nucleus::{
@@ -46,10 +44,6 @@ fn extend_budget(bytes: usize, added: usize) -> Option<usize> {
         .filter(|bytes| *bytes <= MAX_AUDIENCE_BYTES)
 }
 
-/// Returns records denied to a person by their stored record audience policies.
-///
-/// # Errors
-/// Returns an error if the local Organ is missing or the bounded audience snapshot cannot be read.
 pub async fn denied_for_person_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -84,10 +78,6 @@ pub async fn denied_for_person_on(
     Ok(denied)
 }
 
-/// Reads the person's decisions for all stored policies of the requested data kind.
-///
-/// # Errors
-/// Returns an error if the local Organ is missing or the bounded snapshot cannot be read.
 pub async fn decisions_for_person(
     pool: &SqlitePool,
     person: &str,
@@ -96,10 +86,6 @@ pub async fn decisions_for_person(
     decisions_for_person_on(&mut *pool.acquire().await?, person, data).await
 }
 
-/// Computes person audience decisions using the caller's connection.
-///
-/// # Errors
-/// Returns an error if the local Organ is missing or the bounded snapshot cannot be read.
 pub async fn decisions_for_person_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -132,10 +118,6 @@ pub async fn decisions_for_person_on(
     Ok(decisions)
 }
 
-/// Returns place identities the person may read at exact precision on the selected records.
-///
-/// # Errors
-/// Returns an error if the decisions, selected records, or places cannot be read.
 pub async fn exact_places_for_person_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -156,10 +138,6 @@ pub async fn exact_places_for_person_on(
         .collect())
 }
 
-/// Reads and validates one stored visibility policy if it exists.
-///
-/// # Errors
-/// Returns an error for a failed read or malformed policy or revision.
 pub async fn policy(
     pool: &SqlitePool,
     record: &str,
@@ -179,10 +157,6 @@ pub async fn policy(
     .transpose()
 }
 
-/// Saves an edited visibility policy only if its controller and revision still match.
-///
-/// # Errors
-/// Returns an error for invalid policies, stale edits, conflicting controllers, or failed writes.
 pub async fn save_on(
     connection: &mut SqliteConnection,
     record: &str,
@@ -222,10 +196,6 @@ pub async fn save_on(
     Ok(revision)
 }
 
-/// Lists the local Organ and its contacts with trust and proximity information.
-///
-/// # Errors
-/// Returns an error if the local Organ or its contacts cannot be read.
 pub async fn organs(pool: &SqlitePool) -> Result<Vec<Organ>, StoreError> {
     let mut choices = Vec::new();
     if let Some(local) = organ_store::local(pool).await? {
@@ -250,10 +220,6 @@ pub async fn organs(pool: &SqlitePool) -> Result<Vec<Organ>, StoreError> {
     Ok(choices)
 }
 
-/// Reads the proximity of a known contact, using zero for the local Organ.
-///
-/// # Errors
-/// Returns an error if the Organ or contact lookup fails.
 pub async fn proximity(pool: &SqlitePool, organ: &str) -> Result<Option<u32>, StoreError> {
     if organ.is_empty() {
         return Ok(None);
@@ -270,10 +236,6 @@ pub async fn proximity(pool: &SqlitePool, organ: &str) -> Result<Option<u32>, St
         .map(|contact| contact.proximity))
 }
 
-/// Returns records and precise places blocked from an Organ by stored policies and defaults.
-///
-/// # Errors
-/// Returns an error if Organ trust, place data, or stored policies cannot be read.
 pub async fn denied_records(pool: &SqlitePool, organ: &str) -> Result<HashSet<String>, StoreError> {
     if organ_store::local(pool)
         .await?
@@ -309,10 +271,6 @@ pub async fn denied_records(pool: &SqlitePool, organ: &str) -> Result<HashSet<St
     Ok(denied)
 }
 
-/// Inserts a private policy for the given data kind if one is absent.
-///
-/// # Errors
-/// Returns an error if the policy cannot be validated, encoded, or saved.
 pub async fn ensure_private_on(
     connection: &mut SqliteConnection,
     record: &str,
@@ -323,10 +281,6 @@ pub async fn ensure_private_on(
         .is_some())
 }
 
-/// Inserts a private policy granting access to the optional active person when supplied.
-///
-/// # Errors
-/// Returns an error if person lookup, policy validation, encoding, or insertion fails.
 pub async fn ensure_private_for_person_on(
     connection: &mut SqliteConnection,
     record: &str,
@@ -353,10 +307,6 @@ pub async fn ensure_private_for_person_on(
     }))
 }
 
-/// Imports an Organ-owned synchronized policy and invalidates cached share cursors.
-///
-/// # Errors
-/// Returns an error for an invalid policy or revision, or a failed write.
 pub async fn import(
     pool: &SqlitePool,
     record: &str,

@@ -1,5 +1,3 @@
-//! Acceptance for a locally opened model. The Canvas broker supplies the live caller and
-//! Fiote provenance. The host owns the open directory and its unsaved draft.
 use nucleus::{
     canvas::scene::{
         DocumentId, Scene,

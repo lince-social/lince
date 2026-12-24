@@ -1,6 +1,4 @@
 
-/// Invoked by the isolated native driver with Stage and Content wake counters.
-/// No polling during the wall-clock interval, including in the control.
 pub fn display_idle(control: bool, seconds: u64, read: impl Fn() -> [u64;3]) -> serde_json::Value {
     let mut bank = (!control).then(||Bank::arm(ADMISSION_LIMIT).unwrap());
     let initial = bank.as_ref().map_or(0, |b| b.clock.wakes());

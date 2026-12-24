@@ -1,15 +1,8 @@
-//! Device templates, compiled to the one typed form: the Timer and the Counter of the
-//! Laboratory's events bench (stage 044a). Functional devices (stage 045 onwards) add templates
-//! here, on the same form and the same checker, with no clock or evaluator of their own (D07.6).
-
 use lince_wire::stepping::{Port, Ty, Value};
 
 use crate::form::{Checked, Effect, Form, Op, Quantity, Trigger, check};
 use crate::refusal::Refusal;
 
-/// A Timer: fires once at `at` after it starts, then every `every` when given. Its output
-/// `fired` counts its firings. An `at` or `every` that is not a duration is refused by the
-/// checker, as from any other editor.
 pub fn timer(at: Quantity, every: Option<Quantity>) -> Result<Checked, Refusal> {
     let mut f = Form::new("Timer");
     let fired = f.port(Port::output("fired", Ty::Int));
@@ -46,8 +39,6 @@ pub fn timer(at: Quantity, every: Option<Quantity>) -> Result<Checked, Refusal> 
     check(f)
 }
 
-/// A Counter: each value arriving at `count` adds one; `value` says the total at once (an input
-/// that feeds its output with no delay, which is what makes wiring it to itself a loop).
 pub fn counter() -> Result<Checked, Refusal> {
     let mut f = Form::new("Counter");
     let count = f.port(Port::input("count", Ty::Int));

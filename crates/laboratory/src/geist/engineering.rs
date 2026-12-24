@@ -1,5 +1,3 @@
-//! Owner-specific edit and verification adapters. The evidence names the approximation.
-//! A schematic can never act as a die layout and an animation cannot certify a load.
 pub mod document;
 pub mod examples;
 pub mod insertion;
@@ -15,8 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::runtime::{Motion, Pendulum, SwingClock};
 
-/// The moving pin trial and two independent shoulder payloads each run
-/// 100 one-millisecond integration steps.
 pub(super) const STEPS: u64 = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,7 +119,6 @@ pub fn coverage() -> Vec<Capability> {
     .collect()
 }
 
-/// Off-centre force converted once to an equivalent centre wrench in the same frame.
 pub fn moment(r: [f64; 3], f: [f64; 3]) -> Result<[f64; 3], String> {
     let t = [
         r[1] * f[2] - r[2] * f[1],
@@ -155,8 +150,6 @@ impl Body {
             .sum()
     }
 
-    /// Fixed principal axes, conserving total angular momentum about the world origin.
-    /// Return the energy the external material operation must exchange.
     pub fn replace(
         &self,
         mass_kg: f64,
@@ -191,9 +184,6 @@ impl Body {
     }
 }
 
-/// Insert a pin halfway along the massless rod without losing the original endpoint.
-/// The added point mass arrives already co-moving. Its momentum and energy travel with it.
-/// Coordinates are absolute angles from gravity so the resulting links can rotate independently.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TwoLink {
     pub links: [Motion; 2],
@@ -221,8 +211,6 @@ impl TwoLink {
         })
     }
 
-    /// Recover the original endpoint in the fixed gravity frame. This remains
-    /// an observation of the bob when an extra joint deflects the lower link.
     pub fn observed(&self) -> Result<Motion, String> {
         Self::observe(self.links)
     }
@@ -305,7 +293,6 @@ pub struct Bolt {
 }
 
 impl Bolt {
-    /// Functionally replace just this occurrence. A split must carry an explicit witness.
     pub fn rebuild(
         &self,
         history: &[BTreeMap<Face, BTreeSet<Face>>],
@@ -383,8 +370,6 @@ pub struct Strip {
 }
 
 impl Strip {
-    /// A rectangular strip between two edge contacts. This process requires whole grid
-    /// coordinates, a two-cell minimum width and one contact on each end, at mid-width.
     pub fn extract(&self) -> Result<f64, String> {
         Ok(layout::Layout {
             resistor: *self,
@@ -405,8 +390,6 @@ pub struct BoardChange {
     pub bytes: Vec<u8>,
 }
 
-/// Variant of the B43 teaching board. A passive load uses the two existing lands of D1.
-/// Move its footprint, extend the return path and re-extract both affected nets.
 pub fn board(dx_nm: i64) -> Result<BoardChange, String> {
     use routing::{Route, Stackup, Step};
     if !(-30_000_000..=30_000_000).contains(&dx_nm) {
@@ -504,8 +487,6 @@ pub fn board(dx_nm: i64) -> Result<BoardChange, String> {
     })
 }
 
-/// A resource-limited seeded cellular automaton. Double buffering keeps neighborhood
-/// reads simultaneous. One nutrient unit becomes one living cell and returns on death.
 pub fn grow(seed: u64, generations: u16) -> (u64, u32) {
     let mut state = seed;
     let mut free = 64 - state.count_ones();
@@ -557,8 +538,6 @@ pub struct Inspection {
     pub capabilities: Vec<Capability>,
 }
 
-/// Horizontal rail at radius r, carrying a point payload. A geometric
-/// shoulder solution alone does not guarantee the requested acceleration.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Reach {
     pub radius_m: f64,
@@ -566,7 +545,6 @@ pub struct Reach {
     pub acceleration_rad_s2: f64,
     pub limit_nm: f64,
     pub required_nm: f64,
-    /// Measured shoulder state after 100 ms with a torque-limited actuator.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed: Option<Motion>,
     pub feasible: bool,

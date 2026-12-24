@@ -1,13 +1,3 @@
-//! The sort (`02e` §11.2, C9.4): the splats of a cut ordered by view depth, far to near, as the
-//! keys the GPU draws (`slot << 16 | index`). A worker job, never awaited by the frame (`04d` §2.1:
-//! 1.5–2.3 ms for 150,000 splats).
-//!
-//! Depth per splat is one affine function of its three position codes, set up once per block of
-//! 256 (the block's quantisation folded into the camera's forward axis), so no splat is decoded.
-//! Keys are the depth's float bits above the near plane, shifted to 22 bits: positive floats sort
-//! by their bits, and the bits are close to a logarithm, so the key keeps a relative precision of
-//! about 5 × 10⁻⁶ at every distance. Two passes of an 11-bit radix sort.
-
 use super::format::{SplatCloud, unpack_11_10_11};
 use crate::camera::Camera;
 use crate::gpu::{BLOCK_HEADER_RECORDS, SPLAT_BLOCK};
@@ -18,23 +8,18 @@ const KEY_BITS: u32 = 22;
 const KEY_MAX: u32 = (1 << KEY_BITS) - 1;
 const DIGIT: u32 = 11;
 
-/// Reusable buffers of the sort: entries `key << 32 | value`, and the second buffer of each pass.
 #[derive(Clone, Debug, Default)]
 pub struct SortScratch {
     a: Vec<u64>,
     b: Vec<u64>,
 }
 
-/// What a sort did.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SortStats {
-    /// Splats in the order.
     pub n: u32,
-    /// Splats of the cut dropped for lying behind the near plane.
     pub behind: u32,
 }
 
-/// Orders the splats of `chunks` far to near for `cam`. `slot_of` maps a chunk to its GPU slot.
 pub fn sort(
     cloud: &SplatCloud,
     pose: &Pose,

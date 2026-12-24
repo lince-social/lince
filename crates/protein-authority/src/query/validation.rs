@@ -1,5 +1,3 @@
-//! Query admission before any source is read.
-
 use std::{error::Error, fmt};
 
 use super::{DateComparison, Order, Predicate, Protein, Source, shader_inputs};
@@ -8,12 +6,10 @@ use nucleus::{execution::now, sync::valid_file_origin};
 
 const MAX_FILTER_INDENT: usize = 10;
 
-/// A query operand or combination rejected before execution.
 #[derive(Debug)]
 pub struct ValidationError(pub(super) String);
 
 impl ValidationError {
-    /// Returns the reason without the protocol diagnostic prefix.
     pub fn into_reason(self) -> String {
         self.0
     }
@@ -31,11 +27,6 @@ impl fmt::Display for ValidationError {
 
 impl Error for ValidationError {}
 
-/// Checks which filters and includes the read executor can accept for a query.
-///
-/// # Errors
-///
-/// Returns a validation error for unsupported combinations or invalid operands.
 pub fn validate(protein: &Protein) -> Result<(), ValidationError> {
     let Protein {
         source,

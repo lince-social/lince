@@ -1,37 +1,20 @@
-//! Where an instant sits on the Time Castle's face (TC3–TC6, TC10, TC32–TC33): on a coiled face, a
-//! dial whose one turn covers the aperture (the horizon always equals it, TC71), bands in lanes
-//! outside its rim; on a straight face, a timeline across the face, bands in lanes below it. Pure
-//! arithmetic over the face's size, the moment the face is drawn for, and the settings.
-//!
-//! Angles start at twelve o'clock and run clockwise. With the moving cursor, "now" sits at the
-//! angle its local time takes within the aperture (with a one-hour aperture the cursor moves like a
-//! minute hand), so an instant keeps its angle as time passes; with the fixed cursor, "now" stays
-//! at twelve o'clock and the face turns under it (TC4).
-
 use crate::civil::SECOND;
 use std::f64::consts::TAU;
 
-/// The face's shape (TC2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
-    /// A dial: one turn per aperture.
     #[default]
     Coiled,
-    /// A timeline over the same span.
     Straight,
 }
 
-/// Where "now" is drawn (TC4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cursor {
-    /// The cursor moves; the face stands still.
     #[default]
     Moving,
-    /// The cursor stays at the top; the face turns under it.
     Fixed,
 }
 
-/// The angle of "now" for the cursor: the local time within the aperture, or zero when fixed.
 pub fn phase(cursor: Cursor, now_ms: i64, offset_ms: i64, aperture_ms: i64) -> f64 {
     match cursor {
         Cursor::Fixed => 0.0,
@@ -39,54 +22,41 @@ pub fn phase(cursor: Cursor, now_ms: i64, offset_ms: i64, aperture_ms: i64) -> f
     }
 }
 
-/// The local time of `at` within the aperture, as an angle.
 pub fn local_phase(at: i64, offset_ms: i64, aperture_ms: i64) -> f64 {
     TAU * (at + offset_ms).rem_euclid(aperture_ms.max(1)) as f64 / aperture_ms.max(1) as f64
 }
 
-/// The face's geometry at one moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geometry {
     pub mode: Mode,
-    /// The face's box, logical px.
     pub size: [f32; 2],
-    /// The moment drawn as "now", ms since the Unix epoch.
     pub now_ms: i64,
-    /// The time one turn (or the timeline) covers, ms.
     pub aperture_ms: i64,
-    /// The angle of "now", radians from twelve o'clock (zero with the fixed cursor).
     pub phase: f64,
 }
 
 impl Geometry {
-    /// The centre of the face.
     pub fn centre(&self) -> [f32; 2] {
         [self.size[0] * 0.5, self.size[1] * 0.5]
     }
 
-    /// The track's radius: 40 % of the face's shorter side (TC3).
     pub fn radius(&self) -> f32 {
         self.size[0].min(self.size[1]).max(1.0) * 0.40
     }
 
-    /// The straight timeline's ends: 90 % of the width, centred, through the middle (TC10).
     pub fn track(&self) -> ([f32; 2], [f32; 2]) {
         let y = self.size[1] * 0.5;
         ([self.size[0] * 0.05, y], [self.size[0] * 0.95, y])
     }
 
-    /// The fraction of the aperture from now to `at`, within [0, 1].
     fn fraction(&self, at: i64) -> f64 {
         (at.saturating_sub(self.now_ms).max(0) as f64 / self.aperture_ms.max(1) as f64).min(1.0)
     }
 
-    /// The angle of instant `at`, radians from twelve o'clock.
     pub fn angle(&self, at: i64) -> f64 {
         self.phase + TAU * self.fraction(at)
     }
 
-    /// The point of instant `at`, `offset` px off the track: outwards on a dial, downwards on a
-    /// timeline (where the lanes of bands stack, TC32–TC33).
     pub fn point(&self, at: i64, offset: f32) -> [f32; 2] {
         match self.mode {
             Mode::Coiled => self.polar(self.angle(at), self.radius() + offset),
@@ -100,15 +70,11 @@ impl Geometry {
         }
     }
 
-    /// The point at `angle` and radius `r` from the centre.
     pub fn polar(&self, angle: f64, r: f32) -> [f32; 2] {
         let c = self.centre();
         [c[0] + r * angle.sin() as f32, c[1] - r * angle.cos() as f32]
     }
 
-    /// Points along the track from `from` to `until`, `offset` px off it, close enough that a
-    /// polyline through them turns at most `crate::draw::MAX_TURN` at a joint (a timeline: its two
-    /// ends). An instant (an empty span) is one point.
     pub fn samples(&self, from: i64, until: i64, offset: f32, out: &mut Vec<[f32; 2]>) {
         let from = from.max(self.now_ms);
         if until <= from {
@@ -131,10 +97,6 @@ impl Geometry {
         }
     }
 
-    /// How often a face that slides is redrawn as time passes, ms: a timeline moves its width per
-    /// aperture and is redrawn when it has moved half a pixel (`05ab` §3), at least a second
-    /// apart. `i64::MAX` for a dial, which is never redrawn for the time alone: with the moving
-    /// cursor it stands still, and with the fixed cursor the Stage turns it ([`Geometry::turn`]).
     pub fn face_every_ms(&self) -> i64 {
         match self.mode {
             Mode::Straight => every((self.size[0] * 0.9) as f64 / self.aperture_ms.max(1) as f64),
@@ -142,8 +104,6 @@ impl Geometry {
         }
     }
 
-    /// How often the seam's clipped ranges are redrawn, ms, when the rim has moved half a pixel
-    /// under the hand, at least a second apart. A timeline has no seam: `i64::MAX`.
     pub fn seam_every_ms(&self) -> i64 {
         match self.mode {
             Mode::Coiled => every(TAU * f64::from(self.radius()) / self.aperture_ms.max(1) as f64),
@@ -151,16 +111,10 @@ impl Geometry {
         }
     }
 
-    /// The turn of a fixed cursor's dial, radians per second: one turn back per aperture, so the
-    /// instant drawn at the top is always now (positive is clockwise on the screen).
     pub fn turn(&self) -> f64 {
         -TAU * 1000.0 / self.aperture_ms.max(1) as f64
     }
 
-    /// The angle of instant `at` in the dial's own space, radians from twelve o'clock, not
-    /// clipped to the aperture: its local time with the moving cursor; with the fixed cursor, the
-    /// place it was drawn at when the dial was drawn for [`Geometry::now_ms`] (the Stage's turn
-    /// brings it to the top as its time comes).
     pub fn dial_angle(&self, cursor: Cursor, at: i64, offset_ms: i64) -> f64 {
         match cursor {
             Cursor::Moving => local_phase(at, offset_ms, self.aperture_ms),

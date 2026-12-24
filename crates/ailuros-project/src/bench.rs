@@ -1,55 +1,3 @@
-//! The native circuit bench: `bench/layout.json`, `bench/contacts.csv`, As wired vs As drawn.
-//!
-//! This module sits **on top of** [`lince_ecad::prototype`] and [`lince_ecad::wiring`], which
-//! already own the ideal contact topology, the guarded accept/undo path and the As-wired
-//! against As-drawn comparison. What it adds is the project's own portable sources and the
-//! selection of which graph a run uses.
-//!
-//! **Two sources, two owners.** [`LayoutDoc`] (`bench/layout.json`) owns the board identity, the
-//! hole positions, the conductive groups, the pitch, and each jumper's bends **by jumper ID**.
-//! [`Contacts`] (`bench/contacts.csv`) owns which socket is occupied and where each jumper's two
-//! ends are. A pointer to a contact in an experiment cannot change the wiring.
-//!
-//! **Colour is not connectivity.** A rail's printed colour is appearance. Nothing here infers an
-//! electrical connection from a jumper's `rgb` or a rail's name: a hole belongs to a conductive
-//! group only because the layout says so, and strips join only because a jumper's two ends sit in
-//! them.
-//!
-//! **Contacts decide membership.** [`groups`] reads the layout and the contact table and nothing
-//! else. It derives net membership even when the sheet disagrees, and it excludes jumper ends
-//! when it reports component terminals: a jumper is a conductor, not a terminal of the circuit.
-//!
-//! **Acceptance only draws wires.** [`Proposal::accept`] wires each board group between the pin
-//! anchors of a sheet that already carries every part, skips terminals the sheet already joins,
-//! leaves open terminals open and never places, moves or relabels anything. It stages the wires
-//! on a scratch copy through [`lince_ecad::kicad::edit::apply`], which **reopens and re-parses the
-//! bytes**, and reads the sheet's groups back: a wire that would merge two board groups or leave
-//! one split is a refusal, and nothing is written. Every fresh object takes its UUID from the
-//! codec's one generator ([`lince_ecad::kicad::Identities`]); this module mints none. A symbol is
-//! written only where the resolver has said which library symbol the part is placed from
-//! ([`SymbolChoice`]), never from a reference, a prefix or a value, and a sheet rotation that is
-//! not a quarter turn is refused rather than rounded.
-//!
-//! **An acceptance is undone as one batch.** [`Proposal::accept_undoable`] answers the edits it
-//! converted together with the [`SheetEdit`]s that remove exactly the objects it minted, so undo
-//! is one edit and the placements, jumper endpoints and the physical discrepancy survive it.
-//!
-//! **The selected source is labelled, always.** [`Selected`] carries which graph, at which
-//! revision, with which probe loading and which assumptions. [`compile`] uses the authored
-//! conductive groups **including mistakes** for [`Which::AsWired`] and never falls back to the
-//! intended netlist: substituting As drawn would make a failed bench run appear successful.
-//!
-//! **A virtual build is marked.** [`Virtual::verified_by_continuity`] separates a layout that
-//! was only drawn from a physical build whose strips were measured. [`Virtual::mismatch`] reports
-//! a short, an open or a stranded lead whether or not a solve is available.
-//!
-//! **Two value dialects, both shown.** [`parse_quantity`] is the Lince value field: `1 MΩ` is one
-//! megohm, because `M` is the SI mega prefix. [`spice_passive_quantity`] is the existing
-//! `spice-passive/1` reader of `lince_mixed_signal`: `1M` is one *milli*ohm, because SPICE
-//! spells mega `Meg` and is case-insensitive. The two disagree by nine orders of magnitude on the
-//! same three characters, so both are exported and [`import_preview`] shows both readings side by
-//! side rather than guessing.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ecad::kicad::sheet::{PinId, SheetFile, SheetGraph};
@@ -60,15 +8,10 @@ use crate::RevisionId;
 use crate::check::{Finding, Severity};
 use crate::objects::{ObjectKey, ObjectRef, Quantity};
 
-/// The schema every version 1 bench layout carries.
 pub const LAYOUT_SCHEMA: &str = "ailuros.bench-layout/1";
-/// The most holes one bench layout describes.
 pub const MAX_HOLES: usize = 8192;
-/// The most rows one contact table holds.
 pub const MAX_CONTACTS: usize = 4096;
 
-/// What a hole is drilled into. Mirrors [`lince_ecad::prototype::Surface`], which carries no
-/// serde derives of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Surface {
@@ -79,7 +22,6 @@ pub enum Surface {
 }
 
 impl Surface {
-    /// The ECAD surface this one is.
     pub fn to_ecad(self) -> lince_ecad::prototype::Surface {
         use lince_ecad::prototype::Surface as S;
         match self {
@@ -90,7 +32,6 @@ impl Surface {
         }
     }
 
-    /// This surface, from the ECAD one.
     pub fn from_ecad(surface: lince_ecad::prototype::Surface) -> Surface {
         use lince_ecad::prototype::Surface as S;
         match surface {
@@ -102,53 +43,36 @@ impl Surface {
     }
 }
 
-/// One hole: the conductive group it belongs to, where it is on the board and what it is in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HoleDoc {
-    /// The conductive group. Every hole of one group touches every other hole of it.
     pub group: String,
-    /// Board position in integer nanometres.
     pub at: [i64; 2],
     pub surface: Surface,
 }
 
-/// One jumper's appearance, by its jumper ID. Its two ends live in the contact table.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JumperDoc {
-    /// The part reference the contact table uses for this jumper's two rows.
     pub part: String,
-    /// Interior control points in board nanometres. Appearance only: a bend touches nothing.
     #[serde(default)]
     pub bends: Vec<[i64; 2]>,
-    /// Insulation colour. Appearance only: never a connection.
     pub rgb: [u8; 3],
 }
 
-/// `bench/layout.json`: the board a prototype is built on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LayoutDoc {
-    /// Always [`LAYOUT_SCHEMA`].
     pub schema: String,
-    /// The board's own identity. Not a file name: a particular bench board needs its own
-    /// verified strip pattern, and this is what names it.
     pub board: String,
-    /// The hole-to-hole spacing in nanometres.
     pub pitch_nm: i64,
-    /// Every hole by name.
     pub holes: BTreeMap<String, HoleDoc>,
-    /// Every jumper's bends and colour, by jumper ID.
     pub jumpers: BTreeMap<u64, JumperDoc>,
-    /// Solder bridges between adjacent perfboard lands, each pair in name order. Omitted when
-    /// there is none, so a layout written before bridges were kept reads and writes unchanged.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub bridges: BTreeSet<[String; 2]>,
 }
 
 impl LayoutDoc {
-    /// An empty board a builder fills in.
     pub fn new(board: &str, pitch_nm: i64) -> LayoutDoc {
         LayoutDoc {
             schema: LAYOUT_SCHEMA.to_string(),
@@ -160,9 +84,6 @@ impl LayoutDoc {
         }
     }
 
-    /// A solderless protoboard: `letters` form one strip per numbered row, and rows are isolated.
-    /// This is the Commodity fixture's pattern, and nothing about it is built in: a builder can
-    /// define any other pattern, pitch and conductive grouping with [`LayoutDoc::define_hole`].
     pub fn strips(
         board: &str,
         rows: u32,
@@ -183,7 +104,6 @@ impl LayoutDoc {
         Ok(doc)
     }
 
-    /// Add one hole to the board. A hole name is used once.
     pub fn define_hole(
         &mut self,
         name: &str,
@@ -224,7 +144,6 @@ impl LayoutDoc {
         Ok(())
     }
 
-    /// Declare a jumper's identity, bends and colour. Its two ends are rows of the contact table.
     pub fn define_jumper(&mut self, id: u64, jumper: JumperDoc) -> Result<(), Error> {
         if jumper.part.trim().is_empty() {
             return Err(Error::Refused(
@@ -243,14 +162,10 @@ impl LayoutDoc {
         Ok(())
     }
 
-    /// The part references this layout declares as jumpers.
     pub fn jumper_parts(&self) -> BTreeSet<&str> {
         self.jumpers.values().map(|j| j.part.as_str()).collect()
     }
 
-    /// Conductor of each hole. Solder bridges join the lands permanently.
-    /// With a contact table, also join the strips connected by both ends
-    /// of each attached jumper. Loose ends and bends make no connection.
     pub fn conductors(&self, contacts: Option<&Contacts>) -> BTreeMap<&str, &str> {
         let mut parent: BTreeMap<&str, &str> = self.holes.values()
             .map(|h| (h.group.as_str(), h.group.as_str())).collect();
@@ -270,7 +185,6 @@ impl LayoutDoc {
         }).collect()
     }
 
-    /// Connected lands, before placing any jumpers.
     pub fn conductive_groups(&self) -> BTreeMap<&str, BTreeSet<&str>> {
         let mut groups: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         for (name, group) in self.conductors(None) {
@@ -279,7 +193,6 @@ impl LayoutDoc {
         groups
     }
 
-    /// Read the versioned document, refusing an unknown member or a different schema.
     pub fn read(bytes: &[u8]) -> Result<LayoutDoc, Error> {
         let doc: LayoutDoc = serde_json::from_slice(bytes)
             .map_err(|e| Error::Package(format!("bench/layout.json: {e}")))?;
@@ -287,7 +200,6 @@ impl LayoutDoc {
         Ok(doc)
     }
 
-    /// Write the document as UTF-8 JSON with a trailing newline.
     pub fn write(&self) -> Result<Vec<u8>, Error> {
         self.validate()?;
         let mut bytes = serde_json::to_vec_pretty(self)
@@ -296,7 +208,6 @@ impl LayoutDoc {
         Ok(bytes)
     }
 
-    /// Refuse a document that does not hold together.
     pub fn validate(&self) -> Result<(), Error> {
         if self.schema != LAYOUT_SCHEMA {
             return Err(Error::Unsupported {
@@ -348,8 +259,6 @@ impl LayoutDoc {
         Ok(())
     }
 
-    /// This layout, read off an ECAD bench layout. The board identity and pitch come from the
-    /// project; the holes, groups and surfaces come from [`lince_ecad::prototype::Layout`].
     pub fn from_layout(
         board: &str,
         pitch_nm: i64,
@@ -378,12 +287,6 @@ impl LayoutDoc {
         }
     }
 
-    /// The ECAD bench layout this document describes: every hole in
-    /// [`lince_ecad::prototype::Hole`] form, by name.
-    ///
-    /// [`lince_ecad::prototype::Layout`] keeps its hole map private and is built inside that
-    /// crate, so this is the exact value a project-defined `Layout` holds; `lince_ecad` adopts it
-    /// through its own constructor.
     pub fn to_holes(&self) -> BTreeMap<String, lince_ecad::prototype::Hole> {
         self.holes
             .iter()
@@ -400,8 +303,6 @@ impl LayoutDoc {
             .collect()
     }
 
-    /// The jumper geometry this document describes, in [`lince_ecad::prototype::Jumper`] form,
-    /// with each jumper's two ends taken from the contact table that owns them.
     pub fn to_jumpers(
         &self,
         contacts: &Contacts,
@@ -422,29 +323,20 @@ impl LayoutDoc {
     }
 }
 
-/// One row of `bench/contacts.csv`: a displayed part and pin, and the socket it occupies.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Contact {
-    /// The reference as written in the file, for readability.
     pub part: String,
-    /// The pin number as written in the file.
     pub pin: String,
-    /// The hole it is in. The contact table owns which socket is occupied.
     pub socket: String,
-    /// The stable sheet identity the displayed part and pin were resolved to at import. `None`
-    /// until the sheet exists; the row is still readable and the socket still occupied.
     pub object: Option<ObjectRef>,
 }
 
 impl Contact {
-    /// Its terminal label, "J1.2": the display form the comparison and the Record's net table
-    /// use. Not an identity.
     pub fn label(&self) -> String {
         format!("{}.{}", self.part, self.pin)
     }
 }
 
-/// `bench/contacts.csv`: which socket each lead and each jumper end occupies.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Contacts {
     rows: Vec<Contact>,
@@ -467,12 +359,6 @@ impl Contacts {
         self.rows.is_empty()
     }
 
-    /// Read `part,pin,socket` rows. The header is required and exact.
-    ///
-    /// The displayed part and pin are kept as written and resolved to the stable sheet identity
-    /// separately ([`Contacts::resolve`]); until then the association is by label, which is what
-    /// the Commodity fixture gives. Ambiguity is refused, not guessed: a repeated `(part, pin)`,
-    /// two leads in one socket, a missing field or a row count past [`MAX_CONTACTS`].
     pub fn read(bytes: &[u8]) -> Result<Contacts, Error> {
         let text = std::str::from_utf8(bytes)
             .map_err(|e| Error::Package(format!("bench/contacts.csv is not UTF-8: {e}")))?;
@@ -534,21 +420,12 @@ impl Contacts {
         Ok(Contacts { rows })
     }
 
-    /// Resolve each displayed part and pin to the stable sheet identity, once, at import. A row
-    /// the sheet cannot answer keeps its label and no identity: the socket stays occupied and the
-    /// open connection stays visible.
     pub fn resolve(&mut self, sheet: &dyn Fn(&str, &str) -> Option<ObjectRef>) {
         for row in &mut self.rows {
             row.object = sheet(&row.part, &row.pin);
         }
     }
 
-    /// Write the table back, regenerating the displayed label of every resolved row from the
-    /// project's current names, so a reference rename changes the text and nothing else. An
-    /// unresolved row keeps the label it was imported with.
-    ///
-    /// `names` answers the part reference of an object; the pin comes from the object's key
-    /// ([`ObjectKey::SheetPin`]) or, failing that, from the imported row.
     pub fn write(&self, names: &dyn Fn(&ObjectRef) -> String) -> Vec<u8> {
         let mut out = String::from("part,pin,socket\n");
         for row in &self.rows {
@@ -567,7 +444,6 @@ impl Contacts {
         out.into_bytes()
     }
 
-    /// The socket a part's pin occupies.
     pub fn socket_of(&self, part: &str, pin: &str) -> Option<&str> {
         self.rows
             .iter()
@@ -575,8 +451,6 @@ impl Contacts {
             .map(|r| r.socket.as_str())
     }
 
-    /// The two sockets a jumper's ends occupy, in pin order. Refused when the table does not give
-    /// exactly two ends: a jumper with one end or three is an ambiguous reference.
     pub fn ends_of(&self, part: &str) -> Result<[String; 2], Error> {
         let mut ends: Vec<&Contact> = self.rows.iter().filter(|r| r.part == part).collect();
         ends.sort_by(|a, b| a.pin.cmp(&b.pin));
@@ -589,9 +463,6 @@ impl Contacts {
         }
     }
 
-    /// Occupy a socket with a part's pin. Refused when that lead is already placed or the socket
-    /// already holds another: the table owns which socket is occupied, and an ambiguous
-    /// reference is never resolved by guessing.
     pub fn occupy(&mut self, part: &str, pin: &str, socket: &str) -> Result<(), Error> {
         if part.trim().is_empty() || pin.trim().is_empty() || socket.trim().is_empty() {
             return Err(Error::Refused(
@@ -623,7 +494,6 @@ impl Contacts {
         Ok(())
     }
 
-    /// Free the socket a part's pin occupies, keeping its resolved identity out of the table.
     pub fn vacate(&mut self, part: &str, pin: &str) -> Result<String, Error> {
         let index = self
             .rows
@@ -633,8 +503,6 @@ impl Contacts {
         Ok(self.rows.remove(index).socket)
     }
 
-    /// Move one end of a lead or jumper to another hole, answering the socket it left. The
-    /// resolved identity of the row is kept: moving a wire does not rebind a terminal.
     pub fn reconnect(&mut self, part: &str, pin: &str, socket: &str) -> Result<String, Error> {
         let index = self
             .rows
@@ -661,7 +529,6 @@ impl Contacts {
         ))
     }
 
-    /// Every socket this table occupies, by the label that occupies it.
     pub fn occupied(&self) -> BTreeMap<&str, String> {
         self.rows
             .iter()
@@ -670,16 +537,6 @@ impl Contacts {
     }
 }
 
-/// The conductive sets of a build, as the component terminals in each.
-///
-/// Each strip of the layout is combined with the strips its jumpers join. Jumper ends are left
-/// out of the result: they are the conductor, not a terminal of the circuit. Membership comes
-/// from the layout and the contact table only — never from the sheet, so a disagreement with the
-/// drawing is visible rather than hidden.
-///
-/// On the Commodity fixture this gives exactly `{J1.1, R1.1}`, `{J1.2, R1.2, R2.1}` and
-/// `{J1.3, R2.2}`. Sets with no component terminal — an empty row, or a row holding only a
-/// jumper end — are left out.
 pub fn groups(layout: &LayoutDoc, contacts: &Contacts) -> Vec<BTreeSet<String>> {
     let hole_group = layout.conductors(Some(contacts));
     let jumpers = layout.jumper_parts();
@@ -714,26 +571,16 @@ fn join<'a>(parent: &mut BTreeMap<&'a str, &'a str>, a: &'a str, b: &'a str) {
     }
 }
 
-/// Which graph a run uses.
-///
-/// The one type for this choice. The session resolves it and the interface's bench, sheet and
-/// experiment views share it, so the solve and the partition a builder sees can never disagree
-/// about which implementation is running. Its names are the Castle's button names, so a trace
-/// can always say what it ran (Ailuros Workbench, "Choose what runs").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Which {
-    /// The intended circuit, from the sheet.
     #[default]
     AsDrawn,
-    /// What actually touches, from the layout and contact table — mistakes included.
     AsWired,
-    /// What the copper realizes, from an extraction model over the board.
     AsRouted,
 }
 
 impl Which {
-    /// How it is said on a trace, and the Castle's button name for it.
     pub fn name(self) -> &'static str {
         match self {
             Which::AsDrawn => "As drawn",
@@ -742,7 +589,6 @@ impl Which {
         }
     }
 
-    /// How it is said on a trace. The same words as [`Which::name`].
     pub fn label(self) -> &'static str {
         self.name()
     }
@@ -754,19 +600,15 @@ impl std::fmt::Display for Which {
     }
 }
 
-/// What a trace is labelled with: the selected source, its revision, the probe loading in effect
-/// and the assumptions behind the reading.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Selected {
     pub which: Which,
     pub revision: RevisionId,
-    /// The input resistance of the attached meter, ohms; `None` for ideal observation.
     pub probe_loading: Option<f64>,
     pub assumptions: Vec<String>,
 }
 
 impl Selected {
-    /// One line naming everything a reading depends on.
     pub fn line(&self) -> String {
         let loading = match self.probe_loading {
             Some(ohms) => format!("{ohms} Ω probe"),
@@ -785,45 +627,29 @@ impl Selected {
     }
 }
 
-/// A partition of terminal labels: one source's answer to what is connected to what.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Partitions {
     pub revision: RevisionId,
     pub groups: Vec<BTreeSet<String>>,
 }
 
-/// A compiled bench run: the selected graph, its solver nodes and elements, and what could not
-/// be compiled, reported at its terminals.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Compiled {
     pub selected: Selected,
-    /// The conductive sets the run uses, as component terminal labels.
     pub groups: Vec<BTreeSet<String>>,
-    /// Terminal label to solver node. Node 0 is the reference when one is named.
     pub nodes: BTreeMap<String, lince_network_solver::Node>,
-    /// The reference node, when the selection named one.
     pub reference: Option<lince_network_solver::Node>,
-    /// One element per modelled two-terminal part.
     pub elements: Vec<lince_network_solver::Element>,
-    /// What had no model, each at its own terminals.
     pub unresolved: Vec<Finding>,
     next_element: lince_network_solver::ElementId,
     loaded: BTreeSet<[String; 2]>,
 }
 
 impl Compiled {
-    /// The node a terminal sits on.
     pub fn node_of(&self, terminal: &str) -> Option<lince_network_solver::Node> {
         self.nodes.get(terminal).copied()
     }
 
-    /// Attach an instrument's electrical load to the compiled circuit, once.
-    ///
-    /// A loaded meter changes the circuit **once**: a second attachment of the same two contacts
-    /// is refused, so resizing a view or opening a second display cannot duplicate the load. An
-    /// ideal instrument adds nothing and returns `None`. A terminal the compiled graph does not
-    /// have leaves the probe unbound ([`Instrument::unbound`]) rather than silently dropped.
-    /// Answers the id of the element added, or `None` for an ideal instrument.
     pub fn attach(
         &mut self,
         instrument: &Instrument,
@@ -863,15 +689,6 @@ impl Compiled {
     }
 }
 
-/// Compile the selected graph into solver nodes and elements.
-///
-/// [`Which::AsWired`] uses the authored conductive groups, including mistakes: it never falls
-/// back to `drawn`, because substituting the intended netlist would make a failed bench run
-/// appear successful. [`Which::AsRouted`] needs an extraction model; without one the operation is
-/// unavailable rather than approximated.
-///
-/// `values` gives each two-terminal part's resistance by its part reference. A part the project
-/// has no model for produces a finding at its own terminals and no element.
 pub fn compile(
     which: Which,
     layout: &LayoutDoc,
@@ -1009,133 +826,61 @@ fn contact_object(contacts: &Contacts, label: &str) -> Option<ObjectRef> {
         .and_then(|r| r.object.clone())
 }
 
-/// One write to a KiCad sheet, as a proposal describes it before it is accepted.
-///
-/// This is the typed intermediate: a preview holds these, and [`SheetEdit::to_kicad`] turns each
-/// into the codec's own [`lince_ecad::kicad::edit::Edit`] when a builder accepts. Nothing here
-/// writes a file, and a newly authored wire, junction or label takes its UUID from the codec's
-/// one generator ([`lince_ecad::kicad::Identities`]) rather than from anything this module mints.
-///
-/// **Each of these is written, and each names what it needs.** The codec writes
-/// [`lince_ecad::kicad::edit::Change::AddSymbol`] and
-/// [`lince_ecad::kicad::edit::Change::AddLabel`] as well as the
-/// [`lince_ecad::kicad::edit::Change::MovePlacement`] and
-/// [`lince_ecad::kicad::edit::Change::RenameLabel`] of objects that already exist. A new symbol
-/// still needs a library symbol to be placed from, and a contact table holds part references and
-/// sockets only, so a `PlaceSymbol` with no [`SymbolChoice`] is refused naming the part and the
-/// resolver that has to supply it — not because the codec cannot write it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SheetEdit {
-    /// Put a symbol instance at a sheet position, in nanometres.
     PlaceSymbol {
-        /// The project-relative sheet file.
         file: String,
-        /// The reference the proposal staged. It is the reference designator a new instance is
-        /// written with, and the codec refuses one that is already placed, by name.
         part: String,
-        /// The existing symbol instance's UUID. `Some` moves that instance; `None` adds one.
         symbol: Option<String>,
-        /// The library symbol a new instance is placed from. `None` means the resolver has not
-        /// said which one this part uses, and an added symbol is refused rather than guessed.
-        /// Ignored when `symbol` names an instance: moving a part does not re-choose its symbol.
         choice: Option<SymbolChoice>,
         at: [i64; 2],
-        /// Sheet rotation in millidegrees. The sheet format allows quarter turns only.
         rotation_mdeg: i32,
     },
-    /// Draw a wire between two sheet positions.
     Wire {
-        /// The project-relative sheet file.
         file: String,
         from: [i64; 2],
         to: [i64; 2],
     },
-    /// Place a junction dot.
-    ///
-    /// **A dot marks a node where three or more conductors meet.** Two wire ends joining need
-    /// none — the join is the connection — and a crossing left without a dot does not connect.
-    /// That is what keeps a crossing, a junction, a label, a bus, an intentional open pin and a
-    /// dangling end distinguishable on the generated sheet: a reader can tell a real three-way
-    /// node from a plain end-to-end join only because a dot is never written for the second.
     Junction {
-        /// The project-relative sheet file.
         file: String,
         at: [i64; 2],
     },
-    /// Carry an intended net name on a global label.
-    ///
-    /// **A global label joins by text.** Every global label spelling `VIN` is one net, so the
-    /// exact names the Record authors — `VIN`, `SENSE` and `RET` — are written as they are given
-    /// and never normalised, shortened or case-folded: changing a letter changes which terminals
-    /// are one net.
     GlobalLabel {
-        /// The project-relative sheet file.
         file: String,
         name: String,
-        /// The existing label's UUID. `Some` renames that label in place; `None` adds one.
         label: Option<String>,
         at: [i64; 2],
-        /// Sheet rotation in millidegrees, so a label can face the wire it sits on. Zero is
-        /// unturned, and the sheet format allows quarter turns only.
         rotation_mdeg: i32,
     },
-    /// Remove a placed symbol, which is how an accepted placement is undone.
     RemoveSymbol {
-        /// The project-relative sheet file.
         file: String,
-        /// The instance to remove.
         uuid: String,
     },
-    /// Remove a label, which is how an accepted net name is undone.
     RemoveLabel {
-        /// The project-relative sheet file.
         file: String,
-        /// The label to remove.
         uuid: String,
     },
-    /// Remove a wire.
     RemoveWire {
-        /// The project-relative sheet file.
         file: String,
-        /// The wire to remove.
         uuid: String,
     },
-    /// Remove a junction dot.
     RemoveJunction {
-        /// The project-relative sheet file.
         file: String,
-        /// The junction to remove.
         uuid: String,
     },
 }
 
-/// The library symbol a part is placed from: everything
-/// [`lince_ecad::kicad::edit::Change::AddSymbol`] needs that a position does not give.
-///
-/// **The resolver supplies this.** A bench proposal reads the board and the contact table, and a
-/// contact table holds part references and sockets — it has no library symbol in it. So nothing
-/// here derives a `lib_id` from a reference, a designator prefix or a value: a part the resolver
-/// has not answered for has no library symbol chosen, and the proposal says so by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolChoice {
-    /// `Nickname:Name` of the library symbol. When the sheet's own `lib_symbols` lacks it,
-    /// `AddSymbol` copies the definition there from the project symbol library the nickname
-    /// names, so the placement has its pin anchors; a symbol neither defines is refused, because
-    /// the partition would silently lose its terminals.
     pub lib_id: String,
-    /// The selected package, when the bench resolved one.
     pub footprint: Option<String>,
-    /// The `Value` property the placement carries.
     pub value: String,
-    /// Which unit of a multi-unit symbol. At least one: the codec refuses zero by name.
     pub unit: u8,
 }
 
-/// A sheet rotation this codec writes: the sheet format allows quarter turns.
 pub const QUARTER_TURN_MDEG: i32 = 90_000;
 
 impl SheetEdit {
-    /// The project-relative file this edit addresses.
     pub fn file(&self) -> &str {
         match self {
             SheetEdit::PlaceSymbol { file, .. }
@@ -1149,12 +894,6 @@ impl SheetEdit {
         }
     }
 
-    /// The KiCad writer's edit for this proposal. A fresh object is given a fresh UUID here,
-    /// never reusing an existing one.
-    ///
-    /// Refused, by name and with the reason, when: the file is not a schematic sheet, a
-    /// coordinate leaves the sheet, a rotation is not a quarter turn, or a symbol would be added
-    /// for a part the resolver has chosen no library symbol for.
     pub fn to_kicad(
         &self,
         identities: &mut lince_ecad::kicad::Identities,
@@ -1294,19 +1033,6 @@ impl SheetEdit {
         }
     }
 
-    /// The edit that undoes this one, given the edit [`SheetEdit::to_kicad`] wrote for it.
-    ///
-    /// **The written edit is what names a fresh identity.** A new symbol, wire, junction or label
-    /// takes its UUID from the codec's generator during the conversion, so the undo of an
-    /// addition can only be stated once that conversion has happened; `written` carries it and
-    /// nothing here mints a second one. [`to_kicad_undoable`] pairs the two for a whole proposal.
-    ///
-    /// `None` is a stated absence, not an oversight:
-    ///
-    /// - a **move** and a **rename** are not inverted, because the position, rotation or text the
-    ///   object had is the sheet's and the proposal never read it;
-    /// - a **removal** is not inverted, because the codec deletes the construct and the proposal
-    ///   does not carry the bytes it held.
     pub fn inverse(&self, written: &lince_ecad::kicad::edit::Edit) -> Option<SheetEdit> {
         use lince_ecad::kicad::edit::Change;
 
@@ -1329,7 +1055,6 @@ impl SheetEdit {
         }
     }
 
-    /// Every sheet coordinate this edit names.
     fn points(&self) -> Vec<[i64; 2]> {
         match self {
             SheetEdit::PlaceSymbol { at, .. }
@@ -1344,7 +1069,6 @@ impl SheetEdit {
     }
 }
 
-/// Refuse a rotation the sheet format cannot carry, naming the object rather than rounding it.
 fn quarter_turn(rotation_mdeg: i32, what: &str) -> Result<(), Error> {
     if rotation_mdeg % QUARTER_TURN_MDEG != 0 {
         return Err(Error::Refused(format!(
@@ -1355,15 +1079,6 @@ fn quarter_turn(rotation_mdeg: i32, what: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// The writer's edits for a whole proposal, in order, from one identity generator.
-///
-/// All or nothing: the first refusal stops the conversion and no edit is returned, so a proposal
-/// that is partly writable is never half written. Bounded by the codec's own
-/// [`lince_ecad::kicad::edit::MAX_EDITS`].
-///
-/// **Apply these once.** Each result is exactly a `crate::session::Edit::Sheet` payload, and the
-/// session stages and compares them as one guarded journal edit; applying them again would draw
-/// the same change set twice.
 pub fn to_kicad(
     edits: &[SheetEdit],
     identities: &mut lince_ecad::kicad::Identities,
@@ -1378,16 +1093,6 @@ pub fn to_kicad(
     edits.iter().map(|edit| edit.to_kicad(identities)).collect()
 }
 
-/// The writer's edits for a whole proposal, with the batch that undoes them.
-///
-/// The second list is in reverse order: the last object written is the first one removed, so a
-/// junction is taken off a wire before the wire goes, and a symbol's placement outlives the wires
-/// that reach it for exactly as long as it takes to remove them. Applied as one
-/// [`crate::session::Edit::Batch`], it is one undo.
-///
-/// All or nothing, like [`to_kicad`]: the first refusal stops the conversion and neither list is
-/// returned. An edit the codec has no reverse for is left out of the undo batch and named by
-/// [`SheetEdit::inverse`], which states why.
 pub fn to_kicad_undoable(
     edits: &[SheetEdit],
     identities: &mut lince_ecad::kicad::Identities,
@@ -1402,46 +1107,20 @@ pub fn to_kicad_undoable(
     Ok((written, undo))
 }
 
-/// A sheet proposed from a wired board: the board's partition and the parts it seats. Nothing is
-/// written until [`Proposal::accept`] is called, and acceptance only draws wires.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Proposal {
-    /// The board's conductive sets of two or more component terminals, as terminal labels.
     pub groups: Vec<BTreeSet<String>>,
-    /// The parts the board seats, by reference, each with a suggested sheet column for a part a
-    /// builder still has to draw. Acceptance never places or moves a symbol: a part the sheet does
-    /// not carry is refused by name.
     pub symbols: BTreeMap<String, [i64; 2]>,
-    /// Terminals the board leaves alone: alone on a strip, or a lead seated in no hole. They are
-    /// never wired and never marked unconnected, so a partly wired prototype stays savable and
-    /// these stay unresolved.
     pub open: Vec<String>,
 }
 
 impl Proposal {
-    /// The board's whole partition: every group, and each open terminal as a group of its own.
     pub fn partition(&self) -> Vec<BTreeSet<String>> {
         let mut parts = self.groups.clone();
         parts.extend(self.open.iter().map(|t| BTreeSet::from([t.clone()])));
         parts
     }
 
-    /// Explicit acceptance, and only explicit acceptance, produces the sheet writes: wires between
-    /// pin anchors on `sheet`, whose parsed contents are `file`.
-    ///
-    /// - **Wires only, between pin anchors.** Each group is one run: every terminal the sheet does
-    ///   not already join to an earlier one of the group is wired from the last anchor drawn to
-    ///   its own anchor ([`SheetFile::terminal_at`]). A terminal the sheet already joins is
-    ///   skipped, so accepting twice draws nothing the second time.
-    /// - **Nothing moves.** No symbol is placed, moved or chosen, and no label is added, moved or
-    ///   renamed: the builder's layout and names are theirs.
-    /// - **Open stays open.** A terminal alone on a strip or seated in no hole is never wired.
-    /// - **Every part must be on the sheet.** A part the board seats and the sheet does not carry
-    ///   is refused by name; no library symbol is guessed.
-    /// - **Checked before it is answered.** A sheet that already joins what the board keeps apart
-    ///   is refused. The wires are then staged on a scratch copy and the sheet read back: the
-    ///   acceptance is refused when it would merge two board groups (a wire crossing another pin)
-    ///   or leave one split.
     pub fn accept(&self, sheet: &str, file: &SheetFile) -> Result<Vec<SheetEdit>, Error> {
         let missing: Vec<&str> = self
             .symbols
@@ -1540,13 +1219,6 @@ impl Proposal {
         Ok(edits)
     }
 
-    /// Accept, and answer the writer's edits together with the batch that undoes them.
-    ///
-    /// This is the undoable acceptance: [`to_kicad_undoable`] mints every fresh identity from the
-    /// codec's one generator and names those identities in the reverse batch, so an acceptance is
-    /// undone as one edit and nothing has to be re-derived from the board to do it. The
-    /// placements, jumper endpoints and the physical discrepancy are the board's and the contact
-    /// table's, so undoing the sheet writes leaves all three exactly as they were.
     pub fn accept_undoable(
         &self,
         sheet: &str,
@@ -1557,10 +1229,8 @@ impl Proposal {
     }
 }
 
-/// The sheet column spacing a proposal suggests for parts still to be drawn, nanometres (10 mm).
 pub const PROPOSED_ROW_NM: i64 = 10_000_000;
 
-/// A terminal label's part and pin: `R1.2` is `("R1", "2")`.
 fn terminal_name(label: &str) -> Result<(&str, &str), Error> {
     label
         .split_once('.')
@@ -1568,7 +1238,6 @@ fn terminal_name(label: &str) -> Result<(&str, &str), Error> {
         .ok_or_else(|| Error::Refused(format!("{label} is not a PART.PIN terminal")))
 }
 
-/// The root-sheet pin a terminal label names, on whichever unit of the part draws that pin.
 fn pin_of(file: &SheetFile, label: &str) -> Result<PinId, Error> {
     let (reference, number) = terminal_name(label)?;
     for symbol in file.symbols().iter().filter(|s| s.reference == reference) {
@@ -1583,7 +1252,6 @@ fn pin_of(file: &SheetFile, label: &str) -> Result<PinId, Error> {
     )))
 }
 
-/// The first two terminals of different board groups that one sheet group joins.
 fn merged(
     file: &SheetFile,
     graph: &SheetGraph,
@@ -1609,11 +1277,6 @@ fn merged(
     Ok(None)
 }
 
-/// Propose a sheet from a wired board. Preview only: the board's groups, the parts it seats and
-/// the terminals it leaves open.
-///
-/// [`groups`] answers a terminal alone on its strip as a set of one; here that terminal is open,
-/// beside every lead the contact table seats in no hole. A jumper is a conductor, never a part.
 pub fn propose_sheet(layout: &LayoutDoc, contacts: &Contacts) -> Proposal {
     let (sets, alone): (Vec<_>, Vec<_>) = groups(layout, contacts)
         .into_iter()
@@ -1650,41 +1313,27 @@ pub fn propose_sheet(layout: &LayoutDoc, contacts: &Contacts) -> Proposal {
     }
 }
 
-/// Whether a build is only drawn or was measured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Virtual {
-    /// `false` marks a virtual layout: the strips were authored, never measured. `true` marks a
-    /// physical build whose conductive groups were confirmed by continuity measurements.
     pub verified_by_continuity: bool,
 }
 
-/// What kind of disagreement a build has with its drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MismatchKind {
-    /// Terminals of different intended nets share one conductor.
     Short,
-    /// Terminals of one intended net sit on different conductors.
     Open,
-    /// A terminal the board connects to nothing.
     Stranded,
 }
 
-/// One disagreement between what is wired and what is drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mismatch {
     pub kind: MismatchKind,
-    /// The terminals involved, so a view can highlight both ends.
     pub terminals: Vec<String>,
-    /// Whether the wired side was confirmed by measurement.
     pub verified_by_continuity: bool,
     pub text: String,
 }
 
 impl Virtual {
-    /// Compare what is wired with what is drawn.
-    ///
-    /// Reported whether or not a solve is available: a short that makes two observation points
-    /// share a conductor is shown even when the numbers can still be computed.
     pub fn mismatch(
         &self,
         wired: &[BTreeSet<String>],
@@ -1761,17 +1410,13 @@ impl Virtual {
     }
 }
 
-/// How an instrument observes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Loading {
-    /// Ideal observation: no current taken, nothing added to the circuit.
     Ideal,
-    /// A stated input resistance, ohms. This is a real element of the circuit.
     Input { ohms: f64 },
 }
 
 impl Loading {
-    /// The input resistance, when there is one.
     pub fn ohms(self) -> Option<f64> {
         match self {
             Loading::Ideal => None,
@@ -1780,7 +1425,6 @@ impl Loading {
     }
 }
 
-/// One scope channel: where it sits and how it observes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Channel {
     pub name: String,
@@ -1789,22 +1433,17 @@ pub struct Channel {
     pub loading: Loading,
 }
 
-/// A virtual instrument on the bench.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Instrument {
-    /// Two leads on actual contacts, reading across them.
     Meter {
         plus: String,
         minus: String,
         loading: Loading,
     },
-    /// Channels over a time window in nanoseconds.
     Scope {
         channels: Vec<Channel>,
         window_ns: (u64, u64),
     },
-    /// A virtual supply with its reference, open-circuit voltage, series resistance and the
-    /// current at which it warns. A warning threshold is not a modelled current limit.
     Supply {
         plus: String,
         minus: String,
@@ -1814,16 +1453,12 @@ pub enum Instrument {
     },
 }
 
-/// What an instrument keeps in the circuit when its display is closed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Retained {
-    /// The contacts that stay visibly connected.
     pub connections: Vec<String>,
-    /// The load that stays part of the topology, if any.
     pub load: Option<lince_network_solver::Element>,
 }
 
-/// A probe whose contact is gone.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unbound {
     pub instrument: String,
@@ -1832,7 +1467,6 @@ pub struct Unbound {
 }
 
 impl Instrument {
-    /// The contacts it is attached to.
     pub fn terminals(&self) -> Vec<&str> {
         match self {
             Instrument::Meter { plus, minus, .. } | Instrument::Supply { plus, minus, .. } => {
@@ -1845,7 +1479,6 @@ impl Instrument {
         }
     }
 
-    /// How it is said on a trace.
     pub fn name(&self) -> &'static str {
         match self {
             Instrument::Meter { .. } => "meter",
@@ -1854,13 +1487,6 @@ impl Instrument {
         }
     }
 
-    /// The one element this instrument adds to the circuit, with **relative** nodes: node 0 is
-    /// its first contact and node 1 its second. [`Compiled::attach`] renumbers them onto the
-    /// group's nodes, and it refuses a second attachment of the same pair, so a loaded meter
-    /// changes the circuit once however many displays show it.
-    ///
-    /// An ideal meter and an ideal scope channel add nothing and answer `None`. A supply is
-    /// always an element: it is a source, not an observation.
     pub fn loads(&self) -> Option<lince_network_solver::Element> {
         match self {
             Instrument::Meter { loading, .. } => {
@@ -1889,13 +1515,6 @@ impl Instrument {
         }
     }
 
-    /// A supply's series resistance as its own element, between its internal node 1 and its
-    /// positive contact.
-    ///
-    /// It is a second element, not folded into [`Instrument::loads`]: one resistance per modelled
-    /// segment is what the solver is given, and an ideal source shorted by a jumper has to be
-    /// refusable on its own terms. A source with no series resistance answers `None`, and so does
-    /// every instrument that is not a supply.
     pub fn series(&self) -> Option<lince_network_solver::Element> {
         match self {
             Instrument::Supply { series_ohms, .. } if *series_ohms > 0.0 => {
@@ -1910,9 +1529,6 @@ impl Instrument {
         }
     }
 
-    /// The current at which the supply warns, when it states one. **A warning threshold is not a
-    /// modelled current limit**: nothing here changes conduction, and a breach is reported as a
-    /// rating breach, never as a prediction of physical damage.
     pub fn warn_above_a(&self) -> Option<f64> {
         match self {
             Instrument::Supply { warn_above_a, .. } => *warn_above_a,
@@ -1920,11 +1536,6 @@ impl Instrument {
         }
     }
 
-    /// What stays in the circuit when the display is closed.
-    ///
-    /// **The rule.** Closing a display is not disconnecting. The instrument keeps its visible
-    /// connections and its electrical load until the builder disconnects it; only disconnecting
-    /// changes the topology.
     pub fn retained_when_closed(&self) -> Retained {
         Retained {
             connections: self.terminals().iter().map(|t| (*t).to_string()).collect(),
@@ -1932,10 +1543,6 @@ impl Instrument {
         }
     }
 
-    /// The probes whose contact is no longer in `present`.
-    ///
-    /// A vanished terminal marks its probe **unbound** until the builder reconnects it. It is
-    /// never silently dropped and never moved to a neighbouring contact.
     pub fn unbound(&self, present: &BTreeSet<String>) -> Vec<Unbound> {
         self.terminals()
             .into_iter()
@@ -1950,13 +1557,6 @@ impl Instrument {
     }
 }
 
-/// The SI prefixes the Lince value field reads. Case matters: `M` is mega, `m` is milli.
-/// Each prefix as its **decimal exponent**, not as a factor.
-///
-/// An SI prefix is an exact power of ten, and saying so lets the written value be parsed once, in
-/// decimal, instead of being multiplied by a rounded factor afterwards: `10 µF` read as `10e-6`
-/// is the double nearest 1e-5, while `10.0 * 1e-6` is one unit below it. The scaling must not
-/// move a value the builder typed exactly.
 const SI_PREFIXES: [(char, i32); 11] = [
     ('T', 12),
     ('G', 9),
@@ -1971,7 +1571,6 @@ const SI_PREFIXES: [(char, i32); 11] = [
     ('f', -15),
 ];
 
-/// The units the Lince value field reads, longest spelling first.
 const UNITS: [(&str, &str); 13] = [
     ("ohm", "Ω"),
     ("Ohm", "Ω"),
@@ -1988,9 +1587,6 @@ const UNITS: [(&str, &str); 13] = [
     ("s", "s"),
 ];
 
-/// Read a decimal with an additional power of ten in one rounding, shared by
-/// typed quantities and the KiCad sheet value field. The text can itself
-/// include an exponent, as in `2.2e-3 kΩ`.
 pub fn scaled_decimal(text: &str, scale: i32) -> Option<f64> {
     let value = if scale == 0 {
         text.parse::<f64>().ok()?
@@ -2004,11 +1600,6 @@ pub fn scaled_decimal(text: &str, scale: i32) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
-/// Parse a typed value as the Lince value field reads it: a number, an optional SI prefix and a
-/// unit. **`1 MΩ` is one megohm.**
-///
-/// The prefix is case-sensitive SI: `M` mega, `m` milli, `k` and `K` kilo, `u` and `µ` micro.
-/// Whitespace between the number, prefix and unit is optional.
 pub fn parse_quantity(text: &str) -> Result<Quantity, Error> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -2055,8 +1646,6 @@ pub fn parse_quantity(text: &str) -> Result<Quantity, Error> {
     })
 }
 
-/// The scale suffixes the `spice-passive/1` dialect reads, longest first, case-insensitive.
-/// This is the table `lince_mixed_signal::dialect` already uses.
 const SPICE_SUFFIXES: [(&str, f64); 9] = [
     ("meg", 1e6),
     ("t", 1e12),
@@ -2069,12 +1658,6 @@ const SPICE_SUFFIXES: [(&str, f64); 9] = [
     ("f", 1e-15),
 ];
 
-/// Parse a passive value as the existing SPICE reader does: a number and a case-insensitive
-/// scale suffix. **`1M` is one milliohm**, because SPICE spells mega `Meg`.
-///
-/// The dialect's values are bare numbers whose unit comes from the element letter, so the
-/// returned unit is empty and the caller stamps it. Use [`parse_quantity`] for a typed Lince
-/// value and [`import_preview`] to show the two readings together.
 pub fn spice_passive_quantity(text: &str) -> Result<Quantity, Error> {
     let trimmed = text.trim();
     let lower = trimmed.to_ascii_lowercase();
@@ -2098,8 +1681,6 @@ pub fn spice_passive_quantity(text: &str) -> Result<Quantity, Error> {
     })
 }
 
-/// Both readings of the same text, for the import preview. The Lince reading comes first; a
-/// reading the other dialect cannot make is left out, and when the two agree only one is shown.
 pub fn import_preview(text: &str, unit: &str) -> Vec<Quantity> {
     let mut out = Vec::new();
     if let Ok(lince) = parse_quantity(&format!("{}{unit}", text.trim())) {
@@ -2118,8 +1699,6 @@ pub fn import_preview(text: &str, unit: &str) -> Vec<Quantity> {
     out
 }
 
-/// Which end of a jumper a reconnect moves. Mirrors [`lince_ecad::prototype::Tip`], which
-/// carries no `PartialEq` of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tip {
     Start,
@@ -2127,7 +1706,6 @@ pub enum Tip {
 }
 
 impl Tip {
-    /// The ECAD tip this one is.
     pub fn to_ecad(self) -> lince_ecad::prototype::Tip {
         match self {
             Tip::Start => lince_ecad::prototype::Tip::Start,
@@ -2136,22 +1714,14 @@ impl Tip {
     }
 }
 
-/// The sheet occurrence a seat or a staged placement names, by an identity that adding,
-/// removing or renaming a symbol never shifts. The ECAD projection numbers its instances by
-/// position, so a stored or batched command never carries that number: the writer resolves this
-/// against the projection the sources give at the point of the batch it is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Occurrence {
-    /// The UUID of one of its symbols (any unit): what a new or renamed symbol never changes.
     Symbol(String),
-    /// One copy of a reusable sheet. Symbols within copies share their UUID.
     At { sheet_path: String, symbol: String },
-    /// Its reference, accepted only where exactly one occurrence of the sheet carries it.
     Reference(String),
 }
 
 impl Occurrence {
-    /// The projected instance this occurrence is, or why it names none or more than one.
     pub fn resolve(
         &self,
         projection: &lince_ecad::kicad::circuit::Projection,
@@ -2192,8 +1762,6 @@ impl std::fmt::Display for Occurrence {
     }
 }
 
-/// `occurrence` posed with its pin `anchor_pin` in `anchor_hole`, turned `quarter_turns`: the
-/// projected instance and the ECAD seat.
 fn pose_of(
     projection: &lince_ecad::kicad::circuit::Projection,
     occurrence: &Occurrence,
@@ -2224,79 +1792,56 @@ fn pose_of(
     ))
 }
 
-/// What an editor can change about a bench build.
-///
-/// The geometry variants mirror [`lince_ecad::prototype::Command`] and convert to it with
-/// [`Command::to_prototype`], so every seat, jumper and bridge still goes through that crate's
-/// guarded `preview`/`accept`/`undo` path. They are mirrored rather than wrapped because this
-/// enum is compared and journalled as a value and the ECAD command is not `PartialEq`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Seat a part, anchoring its pin `anchor_pin` in a hole.
     Seat {
         occurrence: Occurrence,
         anchor_pin: String,
         anchor_hole: String,
         quarter_turns: u8,
     },
-    /// Lift a seated part off the board.
     Unseat { occurrence: Occurrence },
-    /// Stage a placement without accepting it: previewed by [`stage`], never written.
     Provisional {
         occurrence: Occurrence,
         anchor_pin: String,
         anchor_hole: String,
         quarter_turns: u8,
     },
-    /// Escape: the staged placement goes entirely ([`Placement::cancel`]). Never written.
     Cancel { occurrence: Occurrence },
-    /// Attach a jumper between two holes.
     Attach {
         id: lince_ecad::Id,
         ends: [String; 2],
         bends: Vec<[i64; 2]>,
         rgb: [u8; 3],
     },
-    /// Remove a jumper.
     Detach { id: lince_ecad::Id },
-    /// Move one end of a jumper to another hole.
     Reconnect {
         id: lince_ecad::Id,
         tip: Tip,
         hole: String,
     },
-    /// Change a jumper's bends and colour. Appearance only.
     Reshape {
         id: lince_ecad::Id,
         bends: Vec<[i64; 2]>,
         rgb: [u8; 3],
     },
-    /// Make or break a solder bridge between two holes.
     Solder { ends: [String; 2], connected: bool },
-    /// Occupy a socket with a part's pin, in the contact table.
     Occupy {
         part: String,
         pin: String,
         socket: String,
     },
-    /// Free the socket a part's pin occupies.
     Vacate { part: String, pin: String },
-    /// Define a hole in the project's own layout.
     DefineHole {
         name: String,
         group: String,
         at: [i64; 2],
         surface: Surface,
     },
-    /// Declare a jumper identity, its bends and its colour.
     DefineJumper { id: u64, jumper: JumperDoc },
 }
 
 impl Command {
-    /// The ECAD prototype command this one is over `projection`, for the variants that change
-    /// geometry: an occurrence is resolved to the instance the projection numbers it by. The
-    /// contact-table and layout-document variants answer `None`: they are the project's own
-    /// sources, written through [`Contacts`] and [`LayoutDoc`].
     pub fn to_prototype(
         &self,
         projection: &lince_ecad::kicad::circuit::Projection,
@@ -2364,8 +1909,6 @@ impl Command {
         }))
     }
 
-    /// The guarded Seat that accepts a staged placement as it was staged; `None` for any other
-    /// command.
     pub fn accepting(&self) -> Option<Command> {
         match self {
             Command::Provisional {
@@ -2384,28 +1927,10 @@ impl Command {
     }
 }
 
-/// `bench/layout.json` and `bench/contacts.csv`, the paths this discipline's writer owns.
 pub const LAYOUT_PATH: &str = "bench/layout.json";
-/// See [`LAYOUT_PATH`].
 pub const CONTACTS_PATH: &str = "bench/contacts.csv";
-/// The hole spacing a layout starts with when the project carries none: 0.1 in.
 pub const DEFAULT_PITCH_NM: i64 = 2_540_000;
 
-/// The bench discipline's writer, for [`crate::session::Session::install_writer`]: every
-/// [`crate::session::Edit::Bench`] command that changes the project's own bench sources, written
-/// through [`Contacts`] and [`LayoutDoc`].
-///
-/// **Seat, Attach, Reconnect, Reshape and Solder run through the ECAD prototype.** Each derives
-/// the [`lince_ecad::prototype::Prototype`] the two bench files state over the project's sheet
-/// ([`derive_prototype`]), accepts the command on it with `Prototype::accept`, which is the guard
-/// (an occupied hole, a lead with no hole under it, a bridge between lands that are not adjacent
-/// perfboard, an unknown jumper), and writes what changed back to `bench/contacts.csv` and
-/// `bench/layout.json` in the same edit. A refusal by the prototype, or by the contact table (a
-/// hole a row the prototype cannot seat still holds), writes nothing. The commands of one batch
-/// apply in order, each over what the ones before it left. Unseat and Detach are refused by name:
-/// Vacate frees a part's or a jumper's rows.
-///
-/// A layout an earlier build seeded with no holes is replaced by a typed one.
 pub fn writer(
     edit: &crate::session::Edit,
     staged: &BTreeMap<String, crate::session::Staged>,
@@ -2514,10 +2039,8 @@ pub fn writer(
     Ok(out)
 }
 
-/// The projected document's identity in the bench writer. It is never saved.
 const PROJECTED: lince_ecad::Id = 1;
 
-/// The project's KiCad sheet, projected as the ECAD document a prototype is built over.
 fn project_sheet(
     staged: &BTreeMap<String, crate::session::Staged>,
 ) -> Result<lince_ecad::kicad::circuit::Projection, Error> {
@@ -2543,9 +2066,6 @@ fn project_sheet(
         .map_err(|why| refuse(format!("does not project: {why}")))
 }
 
-/// The jumpers the bench states: each declared jumper whose ends the contact table holds. A
-/// declared jumper with no row is not attached yet; one with one end or three is refused, naming
-/// it.
 fn attached_jumpers(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -2567,12 +2087,6 @@ fn attached_jumpers(
     Ok(out)
 }
 
-/// The [`lince_ecad::prototype::Prototype`] the two bench files state over `projection`: the
-/// layout's holes, every attached jumper, every kept solder bridge, and every part whose leads
-/// sit as one rigid seat (an anchor lead in its hole and the rest where the footprint puts them,
-/// in one of four quarter turns). A part whose leads are bent to other holes, or not all in the
-/// contact table, is not seated and is named in the second value: its rows stay the contact
-/// table's, and a hole they hold is still refused to anything else when a result is written.
 pub fn derive_prototype(
     projection: &lince_ecad::kicad::circuit::Projection,
     layout: &LayoutDoc,
@@ -2654,22 +2168,14 @@ pub fn derive_prototype(
     Ok((built, bent))
 }
 
-/// A placement staged on the bench's prototype and not accepted ([`Command::Provisional`]): the
-/// prototype holding it, which its topology does not see, and the preview of accepting it.
 pub struct Placement {
-    /// The staging command, by occurrence identity.
     pub command: Command,
-    /// The projected instance it resolved to.
     pub instance: lince_ecad::Id,
-    /// The bench's prototype with the placement staged.
     pub prototype: lince_ecad::prototype::Prototype,
-    /// What accepting it would do: every lead's hole and every binding that changes.
     pub preview: lince_ecad::prototype::Preview,
 }
 
 impl Placement {
-    /// Escape: the staged placement goes entirely ([`Command::Cancel`]); the prototype answered
-    /// is the bench as it was before staging.
     pub fn cancel(
         mut self,
         projection: &lince_ecad::kicad::circuit::Projection,
@@ -2687,16 +2193,11 @@ impl Placement {
         Ok(self.prototype)
     }
 
-    /// The guarded Seat that accepts it as staged.
     pub fn seat(&self) -> Option<Command> {
         self.command.accepting()
     }
 }
 
-/// Stage `command`, a [`Command::Provisional`], on the prototype the bench files state over
-/// `projection`: the placement is held, not accepted, and previewed as the Seat that would accept
-/// it. A placement the guard refuses (an occupied hole, a lead with no hole) is refused here,
-/// before anything is written. Nothing is written either way.
 pub fn stage(
     projection: &lince_ecad::kicad::circuit::Projection,
     layout: &LayoutDoc,
@@ -2733,18 +2234,6 @@ pub fn stage(
     })
 }
 
-/// `bench/contacts.csv` as a change set that renames sheet references must leave it, or `None`
-/// when it renames no part the table seats (02, "Rename J1, save and reopen. Resolve the same
-/// contact").
-///
-/// A row's part is a display label; its identity is the sheet pin its label resolves to before
-/// the change, by symbol UUID ([`Contacts::resolve`]). Written back against the sheet after the
-/// change ([`Contacts::write`]), a renamed symbol's rows carry its new reference and keep their
-/// sockets, so J1 renamed J5 keeps A2. A row the sheet before the change cannot answer (a jumper,
-/// a reference drawn at two sheet instances, a symbol the change deletes) keeps its label.
-///
-/// `staged` is the sources before the change set, `out` what it writes. Refused when a renamed
-/// label would meet another row's label, so a lead never silently takes another part's socket.
 pub fn follow_renames(
     staged: &BTreeMap<String, crate::session::Staged>,
     out: &BTreeMap<String, crate::session::Staged>,
@@ -2852,8 +2341,6 @@ pub fn follow_renames(
     Ok(Some(bytes))
 }
 
-/// The project's sheet as the KiCad change set `kicad` would leave it, projected: what a part
-/// staged together with its new symbol is staged over. Nothing is written.
 pub fn project_with(
     staged: &BTreeMap<String, crate::session::Staged>,
     kicad: &[lince_ecad::kicad::edit::Edit],
@@ -2909,9 +2396,6 @@ pub fn project_with(
     project_sheet(&staged)
 }
 
-/// Accept one geometry command on the prototype the bench files state, then write what it
-/// changed back to them: a seated part's contact rows, a jumper's end rows, bends and colour, a
-/// bridge. A row keeps the sheet identity it was resolved to when only its hole moves.
 fn accept(
     projection: &lince_ecad::kicad::circuit::Projection,
     layout: &mut LayoutDoc,
@@ -3042,7 +2526,6 @@ fn accept(
     Ok(())
 }
 
-/// A command as a refusal names it.
 fn describe(command: &Command) -> String {
     match command {
         Command::Seat {

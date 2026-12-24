@@ -1,5 +1,3 @@
-//! Scenario workers receive a sealed snapshot. Publication and live editor
-//! access remain in the owner process after reply verification.
 use super::{INPUT_LIMIT, OUTPUT_LIMIT, Reply, Request, execute, fingerprint};
 use crate::geist::{digest, encode, worker::admission};
 use lince_worker::{

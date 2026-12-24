@@ -1,21 +1,15 @@
-//! Instance, physical device selection and the one logical device with its one queue.
-
 use super::{GpuError, GpuResult, VkCtx};
 use ash::vk;
 use serde::Serialize;
 use std::ffi::CStr;
 use std::sync::{Arc, Mutex};
 
-/// What the caller needs from the device beyond the core requirements.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DeviceConfig {
-    /// Enable the window-system extensions (surface, Wayland surface, swapchain).
     pub wsi: bool,
-    /// Enable the Khronos validation layer when it is installed.
     pub validation: bool,
 }
 
-/// Facts about the device, for the proof's output and for start-up checks.
 #[derive(Clone, Debug, Serialize)]
 pub struct DeviceInfo {
     pub name: String,
@@ -31,45 +25,25 @@ pub struct DeviceInfo {
     pub max_storage_buffer_range: u32,
     pub min_uniform_buffer_offset_alignment: u64,
     pub max_push_constants_size: u32,
-    /// Longest side of a 2D image (pictures are refused above `min(this, MAX_IMAGE_SIDE)`).
     pub max_image_dimension_2d: u32,
-    /// Sampled images one stage may see: bounds the texture array (`textures::MAX_TEXTURES`).
     pub max_per_stage_descriptor_sampled_images: u32,
     pub incremental_present: bool,
     pub validation: bool,
     pub memory_types: Vec<String>,
-    /// Fragment-shader invocation counts per frame (`pipelineStatisticsQuery`), for measurements.
     pub pipeline_statistics: bool,
-    /// Import of other programs' buffers: dmabuf with DRM format modifiers, and the extensions
-    /// it needs (C7).
     pub dmabuf_import: bool,
-    /// Sampled images indexed per prim in the fragment stage (images and program surfaces).
     pub sampled_image_non_uniform: bool,
-    /// A timeline semaphore can be exported as an opaque file descriptor (a DRM syncobj on Mesa's
-    /// drivers): how a frame's completion reaches `epoll` without a sync file per frame (render's
-    /// DR-60).
     pub timeline_export: bool,
-    /// DRM primary and render node of the device as (major, minor), when the driver reports them.
     pub drm_primary: Option<(i64, i64)>,
     pub drm_render: Option<(i64, i64)>,
-    /// The device can create queues with a global priority (`VK_KHR/EXT_global_priority`).
     pub global_priority: bool,
-    /// The priority the Stage's queue was granted: "realtime", "high", "medium" or "default"
-    /// (D-83: a program that saturates the GPU delays a queue of equal priority).
     pub queue_priority: String,
-    /// How the driver was loaded (render's DR-67): `direct <library>` (the GPU's driver alone)
-    /// or `loader (<why>)` (every driver the loader finds).
     pub driver_loading: String,
-    /// The driver's pipeline cache UUID: with the vendor, device and driver version, what the
-    /// persisted pipeline cache is keyed by (render's DR-74).
     pub pipeline_cache_uuid: [u8; 16],
-    /// The device writes images from the host (`VK_EXT_host_image_copy`) in the pictures' format
-    /// and the layout they are sampled in: the image worker writes pictures itself (render's DR-81).
     pub host_image_copy: bool,
 }
 
 impl DeviceInfo {
-    /// What a Stage with no GPU reports (the null host).
     pub fn none() -> DeviceInfo {
         DeviceInfo {
             name: "none (null host)".into(),
@@ -105,34 +79,23 @@ impl DeviceInfo {
     }
 }
 
-/// The device and everything that must outlive every GPU object. Shared by reference count;
-/// destroyed when the last GPU object and the last writer of mapped memory are gone.
 pub struct DeviceShared {
     pub(crate) _entry: ash::Entry,
     pub(crate) instance: ash::Instance,
     pub(crate) pdev: vk::PhysicalDevice,
     pub(crate) device: ash::Device,
-    /// The one queue. Vulkan requires external synchronisation of queue access; the nested
-    /// host's present thread is the only other user (DECISIONS.md D-21). Uncontended otherwise.
     pub(crate) queue: Mutex<vk::Queue>,
     pub(crate) queue_family: u32,
     pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
     pub(crate) fence_fd: ash::khr::external_fence_fd::Device,
-    /// Present when `info.timeline_export` (render's DR-60).
     pub(crate) semaphore_fd: Option<ash::khr::external_semaphore_fd::Device>,
-    /// Present when `info.host_image_copy` (render's DR-81).
     pub(crate) host_copy: Option<ash::ext::host_image_copy::Device>,
     pub(crate) surface_ext: Option<ash::khr::surface::Instance>,
     pub(crate) wayland_ext: Option<ash::khr::wayland_surface::Instance>,
     pub(crate) swapchain_ext: Option<ash::khr::swapchain::Device>,
     pub info: DeviceInfo,
-    /// Render targets destroyed so far (swapchain images, scan-out buffers, off-screen images): a
-    /// command buffer recorded for a target is reused only while this is unchanged, since a new
-    /// image may get a destroyed one's handle (render's DR-58).
     pub(crate) targets_gone: std::sync::atomic::AtomicU64,
-    /// The drivers the Stage loaded itself (DR-67): unloaded after the instance is destroyed.
     pub(crate) _drivers: Option<super::loader::DirectDrivers>,
-    /// The shared blocks small buffers and images take their ranges from (render's DR-69).
     pub(crate) heaps: Mutex<super::heap::Heaps>,
 }
 
@@ -145,14 +108,11 @@ impl std::fmt::Debug for DeviceShared {
 }
 
 impl DeviceShared {
-    /// A render target is being destroyed: recorded command buffers that name one are stale.
     pub(crate) fn target_gone(&self) {
         self.targets_gone
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// Gives an object's memory back: frees its own allocation, or returns its range to its
-    /// shared block (DR-69). The object is destroyed and no submitted frame uses it (G5).
     pub(crate) fn release(&self, backing: super::memory::Backing) {
         match backing {
             super::memory::Backing::Own(memory) => {
@@ -168,7 +128,6 @@ impl DeviceShared {
         }
     }
 
-    /// Blocks until the queue has drained. Shutdown, start-up and tests only.
     pub(crate) fn wait_idle(&self) {
         let _q = self.queue.lock().unwrap_or_else(|p| p.into_inner());
         // SAFETY: the queue lock is held, so no other thread uses the queue during the wait.
@@ -195,7 +154,6 @@ impl Drop for DeviceShared {
     }
 }
 
-/// Handle to the GPU layer: a reference to the shared device plus creation helpers.
 #[derive(Clone, Debug)]
 pub struct Gpu {
     pub(crate) shared: Arc<DeviceShared>,
@@ -207,17 +165,10 @@ fn cstr_to_string(c: Result<&CStr, core::ffi::FromBytesUntilNulError>) -> String
 }
 
 impl Gpu {
-    /// Loads Vulkan, selects a physical device that satisfies the design's requirements and
-    /// creates the one device with its one queue.
     pub fn new(cfg: DeviceConfig) -> GpuResult<Gpu> {
         Self::new_on_node(cfg, None)
     }
 
-    /// As [`Gpu::new`], on the physical device whose DRM primary or render node is `drm_node`
-    /// (major, minor): the GPU that drives the displays (a KMS host). `None`: any suitable device.
-    ///
-    /// Only the GPU's driver is loaded when it can be found (render's DR-67, `gpu::loader`); when it
-    /// cannot, or it gives no device, every driver the loader finds is tried, as before.
     pub fn new_on_node(cfg: DeviceConfig, drm_node: Option<(i64, i64)>) -> GpuResult<Gpu> {
         #[cfg(feature = "measure")]
         super::ledger::report_from_env();
@@ -254,8 +205,6 @@ impl Gpu {
         }
     }
 
-    /// Creates the instance and the device, the instance with only `direct`'s drivers when given
-    /// (DR-67), else with every driver the loader finds (`why_loader` says why).
     fn create(
         entry: ash::Entry,
         cfg: DeviceConfig,
@@ -495,7 +444,6 @@ impl Gpu {
         &self.shared.info
     }
 
-    /// Blocks until the queue is idle. Start-up, shutdown and tests only; never on the frame path.
     pub fn wait_idle(&self) -> GpuResult<()> {
         let _q = self.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
         // SAFETY: the queue lock is held, so no other thread submits while the device waits.
@@ -510,8 +458,6 @@ struct Picked {
     info: DeviceInfo,
 }
 
-/// Selects the first physical device that meets every requirement, preferring real GPUs over
-/// software rasterisers.
 fn pick_device(
     instance: &ash::Instance,
     cfg: DeviceConfig,
@@ -547,7 +493,6 @@ fn pick_device(
     })
 }
 
-/// Device extensions the import of program buffers needs: dmabuf with DRM format modifiers.
 const DMABUF_EXTENSIONS: [&CStr; 4] = [
     ash::khr::external_memory_fd::NAME,
     ash::ext::external_memory_dma_buf::NAME,

@@ -9,7 +9,6 @@ use crate::{
     records::{METADATA_COLUMNS, RecordBody, RecordRow, map_row},
 };
 
-/// Lists live subjects pointing to a Record through a predicate or feature.
 pub async fn subjects_pointing_to(
     pool: &SqlitePool,
     predicate_uid: &str,
@@ -35,7 +34,6 @@ pub async fn subjects_pointing_to(
     .collect()
 }
 
-/// Batches incoming links and groups their live subjects by target.
 pub async fn subjects_pointing_to_many(
     pool: &SqlitePool,
     predicate_uid: &str,
@@ -73,7 +71,6 @@ pub async fn subjects_pointing_to_many(
     Ok(subjects)
 }
 
-/// Lists the most recent live positive-quantity messages in a thread.
 pub async fn recent_messages(
     pool: &SqlitePool,
     predicate_uid: &str,
@@ -83,7 +80,6 @@ pub async fn recent_messages(
     messages_before(pool, predicate_uid, thread, limit, None).await
 }
 
-/// Reads a thread page strictly before a timestamp and UID cursor, newest first.
 pub async fn messages_before(
     pool: &SqlitePool,
     predicate_uid: &str,
@@ -170,7 +166,6 @@ fn related_record_query(
     query
 }
 
-/// Checks whether a predicate links the subject to a live Record target.
 pub async fn object_exists(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -189,7 +184,6 @@ pub async fn object_exists(
     query.build_query_scalar::<bool>().fetch_one(pool).await
 }
 
-/// Checks whether the specified live subject points to the target.
 pub async fn subject_exists(
     pool: &SqlitePool,
     predicate_uid: &str,
@@ -208,7 +202,6 @@ pub async fn subject_exists(
     query.build_query_scalar::<bool>().fetch_one(pool).await
 }
 
-/// Lists distinct live Record targets in link creation order.
 pub async fn active_object_uids(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -226,7 +219,6 @@ pub async fn active_object_uids(
     query.build_query_scalar::<String>().fetch_all(pool).await
 }
 
-/// Lists live Record targets and their kinds up to the requested limit.
 pub async fn active_object_kinds(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -250,7 +242,6 @@ pub async fn active_object_kinds(
         .await
 }
 
-/// Lists distinct titles of live subjects pointing to the target.
 pub async fn subject_heads(
     pool: &SqlitePool,
     predicate_uid: &str,
@@ -267,7 +258,6 @@ pub async fn subject_heads(
     query.build_query_scalar::<String>().fetch_all(pool).await
 }
 
-/// Loads live Record targets and their bodies for one subject.
 pub async fn objects_from_subject(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -281,7 +271,6 @@ pub async fn objects_from_subject(
     )
 }
 
-/// Groups live Record targets by subject, optionally projecting their bodies.
 pub async fn objects_from_subjects<Body: RecordBody>(
     pool: &SqlitePool,
     subject_uids: &[&str],
@@ -318,7 +307,6 @@ pub async fn objects_from_subjects<Body: RecordBody>(
     Ok(objects)
 }
 
-/// Groups the distinct live Record targets of the supplied subjects.
 pub async fn active_object_uids_from_subjects(
     pool: &SqlitePool,
     subject_uids: &[&str],
@@ -348,7 +336,6 @@ pub async fn active_object_uids_from_subjects(
     Ok(objects)
 }
 
-/// Lists current link targets, including targets whose Records are deleted.
 pub async fn object_uids_from_subject(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -362,7 +349,6 @@ pub async fn object_uids_from_subject(
     )
 }
 
-/// Groups link targets, including targets whose Records are deleted.
 pub async fn object_uids_from_subjects(
     pool: &SqlitePool,
     subject_uids: &[&str],

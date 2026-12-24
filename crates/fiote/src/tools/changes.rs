@@ -33,7 +33,6 @@ impl fmt::Write for Patch {
     }
 }
 
-/// Returns a bounded unified patch. An absent side represents a missing file.
 #[must_use]
 pub fn file_diff(path: &str, before: Option<&str>, after: Option<&str>) -> Option<String> {
     if before == after {

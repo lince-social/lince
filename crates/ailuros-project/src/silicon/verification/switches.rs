@@ -1,6 +1,3 @@
-//! Ideal switch-level checks. Bodies have already been checked against
-//! the rails. Floating nodes may retain their previous value between
-//! phases of a latch. A checked output must have a conducting driver.
 use super::*;
 use crate::silicon::{
     geometry::check::Islands,

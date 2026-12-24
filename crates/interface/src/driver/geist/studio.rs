@@ -188,9 +188,6 @@ struct Suggestion {
     edits: Vec<goals::Edit>,
 }
 
-/// Limit the offered house sites without replacing the survey, the tree
-/// population or the authority to draw stock. The whole four-metre pad
-/// must fit inside the chosen rectangle.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Plots {
@@ -482,8 +479,6 @@ impl Studio {
         })
     }
 
-    /// The live provider and scripted offline replies share the same grant
-    /// and cancellation checks. Parsing cannot grant new operations.
     fn receive_suggestion(&mut self, revision:u64, text:&str, stop:&Stop) -> Result<String,String> {
         let withdrawn = || stop.cancel.is_cancelled() || *stop.provider.borrow();
         if revision != self.edit_revision || withdrawn() {

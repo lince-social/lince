@@ -1,30 +1,16 @@
-//! The system's audio devices, through `cpal` (the `device` feature; MD-21). Never opened by a
-//! test or a measurement: those use [`super::device::Null`].
-//!
-//! An output is asked for the mixer's own format (stereo `f32` at 48 kHz) where the device
-//! offers it; otherwise the device's default is taken and the mix is converted on the way out:
-//! channels mapped (one: the two mixed; more than two: the first two), the rate changed by linear
-//! interpolation, samples converted. An input's channels are mixed into one at the device's rate.
-//! Both conversions run in the device's callback on memory made when the stream opened.
-
 use super::device::{Backend, CaptureFn, FailFn, RenderFn, Stream};
 use super::mixer::AudioError;
 use super::{CHANNELS, RATE, sane};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use lince_wire::time::{Ns, now_ns};
 
-/// Mixed frames asked for at a time while converting.
 const BLOCK: usize = 512;
-/// Devices listed in a chooser at most.
 const LISTED: usize = 32;
 
-/// The system's audio devices.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct System;
 
-/// An open `cpal` stream.
 struct Open {
-    /// Kept for its life: dropped, the stream closes.
     _stream: cpal::Stream,
     rate: u32,
     name: String,
@@ -48,7 +34,6 @@ fn named(device: &cpal::Device) -> Option<String> {
     device.description().ok().map(|d| d.name().to_owned())
 }
 
-/// The buffer asked of a device: about 10 ms where it says what it takes, else its default.
 fn stream_config(supported: &cpal::SupportedStreamConfig) -> cpal::StreamConfig {
     let mut config = supported.config();
     if let cpal::SupportedBufferSize::Range { min, max } = supported.buffer_size()
@@ -60,8 +45,6 @@ fn stream_config(supported: &cpal::SupportedStreamConfig) -> cpal::StreamConfig 
     config
 }
 
-/// The output format to ask of `device`: the mixer's own where it is offered, else the
-/// device's default.
 fn output_format(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, AudioError> {
     if let Ok(ranges) = device.supported_output_configs() {
         let stereo: Vec<_> = ranges
@@ -78,19 +61,13 @@ fn output_format(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, A
     device.default_output_config().map_err(device_error)
 }
 
-/// The mix on its way to a device of another shape.
 struct Feed {
     render: RenderFn,
-    /// The device's channels and rate.
     channels: usize,
     rate: u32,
-    /// Mixed frames a device frame.
     step: f64,
-    /// Mixed frames, interleaved stereo: the last frame of the block before, then a block.
     block: Vec<f32>,
-    /// Frames valid in `block`.
     len: usize,
-    /// Where the next device frame reads, in frames of `block`.
     at: f64,
 }
 
@@ -107,7 +84,6 @@ impl Feed {
         }
     }
 
-    /// Fills a device buffer; `sounds_at`: when its first frame is heard.
     fn fill<T>(&mut self, data: &mut [T], sounds_at: Ns)
     where
         T: cpal::SizedSample + cpal::FromSample<f32>,
@@ -156,8 +132,6 @@ impl Feed {
     }
 }
 
-/// One mixed frame into one device frame: one channel takes both mixed, more than two take the
-/// first two.
 fn put<T>(out: &mut [T], left: f32, right: f32)
 where
     T: cpal::SizedSample + cpal::FromSample<f32>,
@@ -235,7 +209,6 @@ where
         .map_err(device_error)
 }
 
-/// Builds a stream for whatever sample type the device takes.
 macro_rules! for_format {
     ($format:expr, $build:ident, $($args:expr),+) => {
         match $format {
@@ -367,13 +340,10 @@ impl Backend for System {
 mod tests {
     use super::*;
 
-    /// A feed whose mix counts its frames: frame n is (n, −n) scaled, so the output shows which
-    /// mixed frames it was made from. No device is opened.
     fn counting(channels: usize, rate: u32) -> Feed {
         counting_by(channels, rate, 1_000.0)
     }
 
-    /// A mix whose frame `n` is `n / per` on the left and its negative on the right.
     fn counting_by(channels: usize, rate: u32, per: f32) -> Feed {
         let mut n = 0.0f32;
         Feed::new(

@@ -14,12 +14,6 @@ mod record;
 
 use self::{intents::replay_assertion_intents, record::authorize_prepared_record_change};
 
-/// Evaluates a single implied Record change without a declared footprint.
-///
-/// # Errors
-///
-/// Returns an error if the change lacks authority or the snapshots, ceilings,
-/// or policy cannot be validated within the limits.
 pub fn authorize_record_change(
     policy: Option<&RolePolicy>,
     current: &GraphSnapshot,
@@ -45,12 +39,6 @@ pub fn authorize_record_change(
     .ok_or(AuthorityError::InvalidMutation)
 }
 
-/// Evaluates the entire batch against the current and proposed authorization views.
-///
-/// # Errors
-///
-/// Returns an error if any change falls outside its declared targets or lacks
-/// authority, or if graph and policy validation or the evaluation fails.
 pub fn authorize_record_changes(
     policy: Option<&RolePolicy>,
     current: &GraphSnapshot,
@@ -70,12 +58,6 @@ pub fn authorize_record_changes(
     )
 }
 
-/// Evaluates a batch and validates the declared sequence of assertion edits.
-///
-/// # Errors
-///
-/// Returns an error if the edits cannot be replayed to the proposed snapshot,
-/// any change lacks authority, or validation or evaluation exceeds the limits.
 #[expect(
     clippy::too_many_arguments,
     reason = "Keep declared assertions and authorization context separate at the public boundary"

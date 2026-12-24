@@ -1,6 +1,3 @@
-//! Only a successful producer can supply files. The transfer area is outside
-//! both scratch installations. Independent readers see the same immutable bytes
-//! even if an earlier recipient edits its own copy.
 use std::{
     fs,
     io::{Read, Write},

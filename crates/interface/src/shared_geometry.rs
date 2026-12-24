@@ -1,22 +1,3 @@
-//! The "Shared geometry" section of the edit panel's Workspaces tab: Workspace stage 019's exhibit
-//! in the Laboratory's Showoff workspace (and every other workspace).
-//!
-//! "Show the population in two views" makes the stage's fixture (`lince_world::population`): a
-//! definition with four detail levels and 1,000 occurrences of it in one World instance table,
-//! with no object record and no Stage row per occurrence, and runs two views over it for a
-//! second at 60 Hz. Each view culls the table over its hierarchy and draws one indirect draw per
-//! mesh and level; the definition's draw product is made once and shared by both views. "Edit one
-//! source" makes a new revision of the definition and moves one occurrence: the new product is
-//! made once, the old one is released after both views let go and their last frame completed,
-//! and only the moved occurrence's row is uploaded. "Close the views" lets everything go and
-//! reports the peak and what was released. "Show 100,000 occurrences" repeats the views with a
-//! hundred times the fixture.
-//!
-//! Each step runs in a thread of its own; when it ends its report replaces the status. Nothing is
-//! saved: the fixture is made again by each "Show".
-//!
-//! The section is hosted by the edit panel through `lince_component_hosts::SharedGeometryPage`.
-
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
@@ -48,7 +29,6 @@ enum Step {
 }
 
 impl Step {
-    /// What the status says while the step runs.
     fn working(self) -> &'static str {
         match self {
             Step::Show => "Showing the population in two views…",
@@ -58,7 +38,6 @@ impl Step {
         }
     }
 
-    /// The first words of its report.
     fn done(self) -> &'static str {
         match self {
             Step::Show => "Showed the population in two views",
@@ -69,7 +48,6 @@ impl Step {
     }
 }
 
-/// What the section keeps across its builds.
 struct Kept {
     status: Signal<Arc<str>>,
     shown: Signal<bool>,
@@ -77,7 +55,6 @@ struct Kept {
     busy: Arc<AtomicBool>,
 }
 
-/// Installs the section's builder for the edit panel's Workspaces tab.
 pub fn install(w: &mut World) {
     let root = w.rt.root();
     let (status, shown) = w.within(root, |w| {
@@ -94,7 +71,6 @@ pub fn install(w: &mut World) {
     ))));
 }
 
-/// Collapsed, one button; open, the steps and the status.
 fn section(w: &mut World, parent: NodeIdx, kept: &Rc<Kept>) {
     let holder = look::column(w, parent, 6.0);
     let kept = kept.clone();
@@ -129,7 +105,6 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
-/// Starts a step in a thread of its own; its report comes back as the status.
 fn run(w: &mut World, kept: &Kept, step: Step) {
     if kept.busy.swap(true, Ordering::AcqRel) {
         w.set(kept.status, Arc::from(BUSY));
@@ -155,7 +130,6 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     }
 }
 
-/// Runs a step in real time and says what it did.
 fn perform(population: &Mutex<Option<Population>>, step: Step) -> String {
     let mut guard = population.lock().unwrap_or_else(PoisonError::into_inner);
     match step {

@@ -1,52 +1,3 @@
-//! An activity: a network of nodes (instances of checked forms) on one clock of events, its state
-//! in arrays (M5.R5), its agenda, its causal trace, and the stepping interface (M5.R6).
-//!
-//! # What "the same time" means (EVT.T01)
-//!
-//! - **Timers.** A timer due at `t` fires at `(t, 0, owner)`: before anything its firing causes,
-//!   and among the timers of the same instant in the order of their owners' source ids.
-//! - **Outputs.** An output a node emits while handling an event at `(t, µ)` is delivered over a
-//!   connection with no delay at `(t, µ + 1, emitter)`, and after `d` ns at `(t + d, 0,
-//!   emitter)`. A master reads an output at `t` once the activity has handled every event at or
-//!   before `t`.
-//! - **Inputs.** An input from outside that arrives while the activity stands at `t` takes `(t,
-//!   0, 0)` when nothing at `t` has been handled yet, else the microstep after the last one
-//!   handled: it is never ordered before an event already handled, and source 0 puts it before
-//!   every node's event of its microstep.
-//! - **Known future inputs.** [`Activity::set_input`] can only ever say "now", so it cannot
-//!   deliver an input at an instant the activity has not reached. [`Activity::queue_input`] does:
-//!   it takes a [`QueuedInput`] at a future instant, bounded at [`MAX_QUEUED_INPUTS`] per
-//!   activity, and refuses an instant at or before the present one rather than applying it late.
-//!   A queued input at microstep 0 of the instant a timer is due is settled **before** that edge
-//!   (`crate::agenda::Rank::External`), so it can retire the timer's generation and the edge
-//!   never fires.
-//!
-//! # Loops (M5.R2)
-//!
-//! A connection with no delay that would close a loop with no delay is refused when it is made:
-//! the ports and connections form a graph — a connection with no delay is an edge from an output
-//! to an input, a node's feedthrough an edge from an input to an output — whose strongly connected
-//! components (Tarjan's algorithm) must each be a single port. The refusal names the loop, port
-//! by port. The run-time cap on microsteps per instant ([`Budget::per_instant`]) stays only as a
-//! guard for loops through timers armed with no delay.
-//!
-//! # Run, Pause, Step, Reset and the budget (EVT.T03)
-//!
-//! An activity wakes only for a due event or an input. [`Activity::run_to`] handles every event
-//! due up to a time, at most [`Budget::per_advance`] of them (the rest at the next advance: the
-//! activity falls behind rather than holding its thread); [`Activity::step`] handles the next
-//! instant alone; [`Activity::reset`] goes back to time 0 with every node as it started. Pausing
-//! is the master's ([`crate::master::Master::pause`]): a paused activity's clock does not move.
-//! [`Activity::processed`] counts the events handled, so a test can require that between two
-//! deadlines, with its inputs unchanged, a timed activity handles **none**.
-//!
-//! # Cancelling an edge (Blink)
-//!
-//! Cutting a timed activity's power cancels its next edge and darkens its output;
-//! [`crate::form::Effect::Cancel`] retires that generation in the agenda, so
-//! [`Activity::generations`] counts it as cancelled and no longer as live. Enabling the activity
-//! again arms the timer afresh, at a full interval rather than the remainder of the one it lost.
-
 use std::sync::Arc;
 
 use lince_wire::stepping::{
@@ -59,17 +10,14 @@ use crate::form::{Checked, Effect, Trigger, duration};
 use crate::refusal::Refusal;
 use crate::trace::{Entry, TraceRing, What};
 
-/// A node of an activity, by index.
 pub type NodeId = u32;
 
-/// A port of a node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct End {
     pub node: NodeId,
     pub port: PortId,
 }
 
-/// A connection from an output to an input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Link {
     pub from: End,
@@ -77,37 +25,22 @@ pub struct Link {
     pub delay: Time,
 }
 
-/// The outside channel a queued input belongs to: a stable id its caller keeps across runs (a
-/// panel's field, a recorded input history, a case). The kernel stamps every external input with
-/// [`SOURCE_INPUT`], which is what puts it before the scheduled edges of its microstep; this id
-/// only tells two queued inputs apart, so that one channel cannot queue the same input twice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Source(pub SourceId);
 
-/// An external input known in advance, delivered at a future instant.
-///
-/// Bounded: an activity holds at most [`MAX_QUEUED_INPUTS`] of them, and a queued input at or
-/// before the present instant is refused rather than applied late.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QueuedInput {
-    /// When it is delivered. Its nanosecond must be after the activity's present one; its
-    /// microstep is the caller's, and microstep 0 precedes every edge scheduled for that instant.
     pub at: Stamp,
-    /// The activity's own port, as [`Activity::expose`] numbered it.
     pub port: PortId,
     pub value: Value,
     pub source: Source,
 }
 
-/// Queued inputs one activity may hold at once.
 pub const MAX_QUEUED_INPUTS: usize = 64;
 
-/// How much an activity may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
-    /// Microsteps at one instant before the guard stops that instant's events.
     pub per_instant: u32,
-    /// Events handled by one advance.
     pub per_advance: u32,
 }
 
@@ -125,32 +58,25 @@ struct Node {
     form: Arc<Checked>,
     name: String,
     source: SourceId,
-    /// Where its slots, ports and timer generations start in the activity's arrays.
     state: usize,
     ports: usize,
     timers: usize,
 }
 
-/// Everything that changes as an activity runs: what a snapshot holds.
 #[derive(Clone, Debug, Default)]
 struct Run {
     now: Time,
-    /// The last event handled.
     last: Option<Stamp>,
     state: Vec<Value>,
     ports: Vec<Value>,
     generations: Vec<u32>,
     agenda: Agenda,
     guard_trips: u64,
-    /// Events handled since the activity began or was reset.
     processed: u64,
-    /// Known future inputs not yet delivered, oldest first, and the agenda ids that carry them.
-    /// The two run together: `queued_ids[i]` delivers `queued[i]`.
     queued: Vec<QueuedInput>,
     queued_ids: Vec<u64>,
 }
 
-/// An activity's state, inside a [`Snapshot`].
 #[derive(Clone, Debug)]
 struct Saved {
     run: Run,
@@ -158,9 +84,6 @@ struct Saved {
     topology: Arc<Topology>,
 }
 
-/// Equal vector lengths alone cannot establish that two activities have
-/// compatible reactions, wiring or exposed ports. Share the immutable layout
-/// across all snapshots until the next structural edit.
 #[derive(Debug, PartialEq)]
 struct Topology {
     nodes: Vec<Node>,
@@ -176,9 +99,7 @@ pub struct Activity {
     name: String,
     nodes: Vec<Node>,
     links: Vec<Link>,
-    /// Per port of the activity (all nodes' ports in a row): the connections leaving it.
     fanout: Vec<Vec<u32>>,
-    /// The ports the activity shows its master, and the node ports behind them.
     exposed: Vec<Port>,
     behind: Vec<End>,
     run: Run,
@@ -189,7 +110,6 @@ pub struct Activity {
 }
 
 impl Activity {
-    /// An empty activity whose trace keeps `trace` entries.
     pub fn new(name: &str, trace: usize) -> Activity {
         Activity {
             name: name.to_string(),
@@ -215,8 +135,6 @@ impl Activity {
         self.budget
     }
 
-    /// Adds a node of form `form`, named `name`, whose events carry source id `source` (unique in
-    /// the activity, never [`SOURCE_INPUT`]). Its start reactions run at the activity's time.
     pub fn add(
         &mut self,
         name: &str,
@@ -264,7 +182,6 @@ impl Activity {
         }
     }
 
-    /// The stamp of something arriving now from `source` (see the module's "the same time").
     fn arrival(&self, source: SourceId) -> Stamp {
         match self.run.last {
             Some(l) if l.time == self.run.now => {
@@ -278,7 +195,6 @@ impl Activity {
         &self.name
     }
 
-    /// The node called `name`.
     pub fn node(&self, name: &str) -> Option<NodeId> {
         self.nodes
             .iter()
@@ -290,7 +206,6 @@ impl Activity {
         self.nodes.get(node as usize).map(|n| n.name.as_str())
     }
 
-    /// Port `port` of node `node`, by name.
     pub fn end(&self, node: NodeId, port: &str) -> Result<End, Refusal> {
         let n = self
             .nodes
@@ -311,7 +226,6 @@ impl Activity {
             .ok_or(Refusal::UnknownPort { port: end.port })
     }
 
-    /// "Node.port".
     pub fn end_name(&self, end: End) -> String {
         match (self.nodes.get(end.node as usize), self.port_of(end)) {
             (Some(n), Ok(p)) => format!("{}.{}", n.name, p.name),
@@ -323,8 +237,6 @@ impl Activity {
         self.nodes[end.node as usize].ports + end.port as usize
     }
 
-    /// Connects output `from` to input `to`, delivering after `delay` ns. Refused: an end that is
-    /// not an output or not an input, different types or units, a loop with no delay.
     pub fn connect(&mut self, from: End, to: End, delay: Time) -> Result<(), Refusal> {
         let (out, inp) = (self.port_of(from)?.clone(), self.port_of(to)?.clone());
         if out.causality != Causality::Output {
@@ -355,7 +267,6 @@ impl Activity {
         Ok(())
     }
 
-    /// Removes the connections from `from` to `to`; whether there were any.
     pub fn disconnect(&mut self, from: End, to: End) -> bool {
         let _ = self.topology.take();
         let before = self.links.len();
@@ -374,7 +285,6 @@ impl Activity {
         &self.links
     }
 
-    /// The edges with no delay between the activity's ports, with `extra` as if it were made.
     fn zero_delay_graph(&self, extra: Option<Link>) -> Vec<Vec<u32>> {
         let mut adj: Vec<Vec<u32>> = vec![Vec::new(); self.run.ports.len()];
         for node in &self.nodes {
@@ -390,8 +300,6 @@ impl Activity {
         adj
     }
 
-    /// A loop with no delay, if the connections (with `extra`) hold one: its ports by name, the
-    /// first repeated at the end; the loop through `extra` when there is one.
     fn zero_delay_loop(&self, extra: Option<Link>) -> Option<Vec<String>> {
         let adj = self.zero_delay_graph(extra);
         let comps = strongly_connected(&adj);
@@ -426,7 +334,6 @@ impl Activity {
         Some(path.into_iter().map(|g| self.end_name(owner(g))).collect())
     }
 
-    /// Shows port `end` to the activity's master as port `name`, of the same type and causality.
     pub fn expose(&mut self, end: End, name: &str) -> Result<PortId, Refusal> {
         let port = self.port_of(end)?.clone();
         let _ = self.topology.take();
@@ -442,14 +349,11 @@ impl Activity {
         &self.trace
     }
 
-    /// A port's last value.
     pub fn value(&self, end: End) -> Option<Value> {
         self.port_of(end).ok()?;
         self.run.ports.get(self.global(end)).copied()
     }
 
-    /// A parameter is fixed for the duration of a run. It can be initialized
-    /// before the first event, including after Reset, and never by set_input.
     pub fn initialize_parameter(&mut self, end: End, value: Value) -> Result<(), String> {
         let port = self.port_of(end).map_err(|e| e.to_string())?;
         if self.now() != 0 || self.run.last.is_some() || self.trace.written() != 0
@@ -462,7 +366,6 @@ impl Activity {
         Ok(())
     }
 
-    /// A node's state slots.
     pub fn state_of(&self, node: NodeId) -> &[Value] {
         match self.nodes.get(node as usize) {
             Some(n) => &self.run.state[n.state..n.state + n.form.form().state.len()],
@@ -474,32 +377,22 @@ impl Activity {
         self.run.now
     }
 
-    /// The time of the next due event; `None` when nothing is due.
     pub fn next_due(&self) -> Option<Time> {
         self.run.agenda.peek().map(|p| p.stamp.time)
     }
 
-    /// Times the guard stopped an instant's events.
     pub fn guard_trips(&self) -> u64 {
         self.run.guard_trips
     }
 
-    /// Events handled since the activity began or was reset. Between two deadlines, with its
-    /// inputs unchanged, a timed activity adds nothing to it.
     pub fn processed(&self) -> u64 {
         self.run.processed
     }
 
-    /// Live timers and cancelled generations of the agenda, counted apart.
     pub fn generations(&self) -> Generations {
         self.run.agenda.generations()
     }
 
-    /// Queues a known future input; its id, which [`Activity::cancel_queued`] takes.
-    ///
-    /// Refused: an instant at or before the present one (it would be applied late), a full queue,
-    /// a duplicate of a queued input's instant, port and source, a port that is not an input of
-    /// this activity, and a value of the wrong kind.
     pub fn queue_input(&mut self, input: QueuedInput) -> Result<u64, Refusal> {
         if input.at.time <= self.run.now {
             return Err(Refusal::Past {
@@ -553,7 +446,6 @@ impl Activity {
         Ok(id)
     }
 
-    /// Withdraws the queued input `id` before its instant; whether it was still queued.
     pub fn cancel_queued(&mut self, id: u64) -> bool {
         let Some(i) = self.run.queued_ids.iter().position(|&q| q == id) else {
             return false;
@@ -563,12 +455,10 @@ impl Activity {
         self.run.agenda.withdraw(id)
     }
 
-    /// The known future inputs still to be delivered, in the order they were queued.
     pub fn queued(&self) -> &[QueuedInput] {
         &self.run.queued
     }
 
-    /// One queued input was delivered: it is no longer to come.
     fn delivered_queued(&mut self, id: u64) {
         if let Some(i) = self.run.queued_ids.iter().position(|&q| q == id) {
             self.run.queued.remove(i);
@@ -576,15 +466,10 @@ impl Activity {
         }
     }
 
-    /// Handles every event due up to and including `t`, within the budget.
     pub fn run_to(&mut self, t: Time) -> Advanced {
         self.process::<false>(t, false)
     }
 
-    /// For a private proposal that will be discarded on refusal. The normal
-    /// machine deliberately wraps integer arithmetic. A numerical decision
-    /// cannot accept such a wrap, division by zero or a hidden non-finite
-    /// intermediate, even if it is overwritten later in the same run.
     pub fn try_run_to(&mut self, t: Time) -> Result<Advanced, String> {
         let result = self.process::<true>(t, false);
         if self.guard_trips() != 0 {
@@ -593,7 +478,6 @@ impl Activity {
         Ok(result)
     }
 
-    /// Handles the events of the next due instant alone (Step).
     pub fn step(&mut self) -> Advanced {
         match self.next_due() {
             Some(t) => self.process::<false>(t, true),
@@ -604,8 +488,6 @@ impl Activity {
         }
     }
 
-    /// Back to time 0 with every node as it started; the connections stay, the trace is
-    /// cleared.
     pub fn reset(&mut self) {
         let mut run = Run::default();
         for node in &self.nodes {
@@ -622,7 +504,6 @@ impl Activity {
         }
     }
 
-    /// One line of the trace strip: "1.000000000 s · µ1 · Counter: count ← 1 from Timer A".
     pub fn describe(&self, e: &Entry) -> String {
         let name = self.node_name(e.node).unwrap_or("?");
         let what = match e.what {
@@ -703,8 +584,6 @@ impl Activity {
         }
     }
 
-    /// Drops timer entries that were armed again or cancelled from the head of the agenda, so
-    /// that the head is real work.
     fn purge(&mut self) {
         while let Some(head) = self.run.agenda.peek() {
             let Job::Fire { timer, generation } = head.job else {
@@ -718,7 +597,6 @@ impl Activity {
         }
     }
 
-    /// Handles one event; false for a timer entry that went stale.
     fn dispatch<const STRICT: bool>(&mut self, p: Pending) -> bool {
         let ni = p.node as usize;
         let (form, source, sb, pb, tb) = {
@@ -869,7 +747,6 @@ impl Activity {
     }
 }
 
-/// Whether an output of type `out` may feed an input of type `inp`.
 pub(crate) fn compatible(out: Ty, inp: Ty) -> Result<(), Refusal> {
     match (out, inp) {
         (Ty::Real { dim: a, .. }, Ty::Real { dim: b, .. }) if a != b => {
@@ -895,7 +772,6 @@ pub(crate) fn compatible(out: Ty, inp: Ty) -> Result<(), Refusal> {
     }
 }
 
-/// Tarjan's strongly connected components, without recursion.
 pub(crate) fn strongly_connected(adj: &[Vec<u32>]) -> Vec<Vec<u32>> {
     const UNSEEN: u32 = u32::MAX;
     let n = adj.len();
@@ -957,8 +833,6 @@ pub(crate) fn strongly_connected(adj: &[Vec<u32>]) -> Vec<Vec<u32>> {
     comps
 }
 
-/// A cycle from `start` back to it inside `start`'s component, by breadth-first search: the
-/// vertices in order, `start` repeated at the end.
 pub(crate) fn cycle_through(adj: &[Vec<u32>], comp: &[u32], start: usize) -> Option<Vec<usize>> {
     let mut parent = vec![usize::MAX; adj.len()];
     let mut queue = std::collections::VecDeque::new();

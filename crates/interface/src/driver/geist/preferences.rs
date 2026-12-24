@@ -1,6 +1,3 @@
-//! Blind, local judgments of synchronized wind trials. The operator sees the
-//! same physical samples for A and B. Labels, design and scores stay out of
-//! the comparison until the vote has been recorded.
 use lince_laboratory::geist::{
     Digest, digest,
     learning::feedback::{Candidate, Comparisons, Judge, Preference, Presentation},
@@ -13,8 +10,6 @@ const DURATION_NS: u64 = 10_000_000_000;
 const RUBRIC: &str = "Which motion do you prefer during the gust and recovery?";
 const SAMPLES: [usize; 6] = [19, 38, 44, 54, 64, 94];
 
-/// Wind's reference clip has one sample per 100 ms. The two held gusts
-/// still constrain the admissible results even though they are never shown.
 type MotionClip = [(f64, f64); SAMPLES.len()];
 
 pub(super) struct Review {
@@ -225,7 +220,6 @@ impl Review {
         Ok((text, selection))
     }
 
-    /// Private branch evidence. A pending prompt is never a judgment.
     pub(super) fn records(&self) -> Result<Vec<u8>, String> {
         let candidates: Vec<_> = self
             .candidates

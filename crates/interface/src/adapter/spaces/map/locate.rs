@@ -1,5 +1,3 @@
-//! A fresh, private portal connection for a single user-initiated fix. Closing
-//! the run drops the connection and the portal session owned by its unique name.
 use futures::StreamExt;
 use lince_map::Coordinate;
 use std::collections::HashMap;

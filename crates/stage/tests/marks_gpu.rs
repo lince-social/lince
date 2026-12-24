@@ -1,8 +1,3 @@
-//! The selection's outlines on the GPU (render's DR-56): a hairline of one device px in the accent
-//! colour just inside each selected card, at any zoom, with nothing drawn inside it; the live
-//! rectangle the same. The test plays Content. Needs a Vulkan device; without one it reports that
-//! and passes.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -16,9 +11,7 @@ use std::time::Duration;
 
 const W: u32 = 400;
 const H: u32 = 240;
-/// `shell::select::OUTLINE_COLOUR`: opaque (99, 102, 241), Lince Dark's accent.
 const ACCENT: [u8; 3] = [99, 102, 241];
-/// The card's own colour.
 const CARD: [u8; 3] = [32, 32, 32];
 
 fn px(img: &[u8], x: u32, y: u32) -> [u8; 3] {
@@ -38,8 +31,6 @@ fn frame(stage: &mut DeviceStage) -> Vec<u8> {
     stage.snapshot(0).expect("an image")
 }
 
-/// The ring of the box `[x0, x1) × [y0, y1)` (device px): its outermost px are the accent; the px
-/// one further in, and the centre, are what `inside` says was there without it.
 fn assert_ring(
     img: &[u8],
     [x0, y0, x1, y1]: [u32; 4],

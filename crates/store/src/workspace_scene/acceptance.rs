@@ -1,11 +1,3 @@
-//! Accepted edits of a scene on the one store (stage 004's flow, moved onto the store by task
-//! 02.T13). An operation of the canvas API or of the inspector becomes one edit of the scene's
-//! store, and its receipt (the command, the Fiote provenance, the placement and the effect, and
-//! what the placement was before, for its undo) is recorded beside the edit in the same log
-//! record: a scene and its exact receipt are published together or not at all. A retry of the
-//! request returns the recorded receipt and writes nothing, after a restart too. The receipts
-//! of a folder of the first format are still read.
-
 use super::*;
 use lince_journal::model::{Edit as StoreEdit, Guard, Receipt as StoreReceipt};
 use nucleus::{
@@ -20,7 +12,6 @@ use std::sync::Arc;
 #[cfg(feature = "measure")]
 use std::time::{Duration, Instant};
 
-/// What a store records beside an accepted edit for its receipt.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Detail {
@@ -28,13 +19,9 @@ struct Detail {
     fiote: Option<Origin>,
     handle: Handle,
     effect: Effect,
-    /// The placement as it was before the edit, which an undo puts back (`None`: there was
-    /// none).
     before: Option<Slot>,
 }
 
-/// The receipt the store recorded for `r`, with the placement before it; `None` for an edit
-/// recorded without one (a save).
 fn detail_of(r: &StoreReceipt) -> io::Result<Option<(Receipt, Option<Slot>)>> {
     let Some(text) = &r.detail else {
         return Ok(None);
@@ -52,7 +39,6 @@ fn detail_of(r: &StoreReceipt) -> io::Result<Option<(Receipt, Option<Slot>)>> {
     )))
 }
 
-/// The receipt of the newest accepted edit of `store`.
 pub(super) fn last(store: &ModelStore) -> io::Result<Option<Receipt>> {
     match store
         .receipts()
@@ -71,8 +57,6 @@ fn not_found() -> io::Error {
     )
 }
 
-/// The receipt of request `request_id` (the newest accepted one for `None`) of the scene
-/// published in `dir`.
 pub fn receipt(dir: &Path, document: &DocumentId, request_id: Option<&str>) -> io::Result<Receipt> {
     if is_first_format(dir) {
         return legacy::receipt(dir, document, request_id);
@@ -98,7 +82,6 @@ pub fn receipt(dir: &Path, document: &DocumentId, request_id: Option<&str>) -> i
     }
 }
 
-/// Bytes an accepted edit wrote.
 #[cfg(feature = "measure")]
 #[derive(Debug, Default)]
 pub struct WriteMetrics {
@@ -117,7 +100,6 @@ pub struct Accepted {
     pub processing: Duration,
 }
 
-/// Puts the placement of `handle` back as `before` was: removed when there was none.
 fn restore(scene: &mut Scene, handle: &Handle, before: Option<Slot>) -> io::Result<()> {
     if handle.root != scene.root {
         return Err(invalid("Undo source belongs to another scene."));
@@ -135,8 +117,6 @@ fn restore(scene: &mut Scene, handle: &Handle, before: Option<Slot>) -> io::Resu
     Ok(())
 }
 
-/// The guard rechecks projection eligibility and authority immediately before publishing.
-/// A retry reads the original receipt while returning the current scene, even after other edits.
 pub fn accept(
     dir: &Path,
     edit: &Edit,

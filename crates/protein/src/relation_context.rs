@@ -1,5 +1,3 @@
-//! Adds visible incident assertions and family names to Record results.
-
 use crate::ProteinError;
 use nucleus::performance::{Span, add};
 pub use protein_authority::query::relation_context::Include;

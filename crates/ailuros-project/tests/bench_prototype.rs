@@ -1,12 +1,3 @@
-//! Workbench: a seat, a jumper's attachment, a moved end, a reshape and a solder bridge are
-//! accepted through `lince_ecad::prototype::Prototype::accept` over the project's own sheet, and
-//! written back to `bench/contacts.csv` and `bench/layout.json` as one guarded edit; a refusal
-//! by the prototype or by the contact table writes nothing.
-//!
-//! The project is the published divider card: J1, R1 and R2 on its sheet, and its contact table
-//! (J1 in A1 to A3, R1 in B1 and B6, R2 in D2 and D7, jumpers W1 C2–C6 and W2 C3–C7). The
-//! layout is the Commodity strip board (A to E across, rows 1 to 7) plus two perfboard lands.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -29,8 +20,6 @@ const CARD: &str = concat!(
 );
 const PITCH: i64 = 2_540_000;
 
-/// The strip board the card's contact table names, its two jumpers and a third not yet attached,
-/// and two adjacent perfboard lands to the right of it.
 fn layout() -> LayoutDoc {
     let mut layout =
         LayoutDoc::strips("divider-board", 7, "ABCDE", PITCH).expect("the strips are well formed");
@@ -54,7 +43,6 @@ fn layout() -> LayoutDoc {
     layout
 }
 
-/// The card, opened with the bench writer and the layout above.
 fn card() -> Session {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
@@ -75,7 +63,6 @@ fn card() -> Session {
     session
 }
 
-/// The session's sheet, projected as the prototype sees it.
 fn projection(session: &Session) -> Projection {
     let files: BTreeMap<String, Vec<u8>> = session
         .sources()
@@ -90,14 +77,12 @@ fn projection(session: &Session) -> Projection {
         .unwrap_or_else(|why| panic!("the card's sheet projects: {why}"))
 }
 
-/// The projected instance number of `reference`: positional, so never stored in a command.
 fn instance(projection: &Projection, reference: &str) -> lince_ecad::Id {
     projection
         .instance_named(reference)
         .unwrap_or_else(|| panic!("{reference} is on the sheet"))
 }
 
-/// The seat of `reference` with pin 1 in `hole`, unturned.
 fn seat(reference: &str, hole: &str) -> Command {
     Command::Seat {
         occurrence: Occurrence::Reference(reference.to_owned()),
@@ -115,7 +100,6 @@ fn layout_of(session: &Session) -> LayoutDoc {
     LayoutDoc::read(session.bytes_of(bench::LAYOUT_PATH).expect("the layout")).expect("it reads")
 }
 
-/// Preview and apply one command, answering the sources it restaged.
 fn apply(session: &mut Session, command: Command) -> Vec<String> {
     let preview = session
         .preview(&Edit::Bench(command.clone()))
@@ -125,7 +109,6 @@ fn apply(session: &mut Session, command: Command) -> Vec<String> {
     sources
 }
 
-/// A refused command changes neither file, and says why.
 fn refused(session: &Session, command: Command) -> String {
     let before = (
         session.bytes_of(bench::CONTACTS_PATH).map(<[u8]>::to_vec),
@@ -298,9 +281,6 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     assert_eq!(built.jumpers()[&3].ends, ["B3".to_owned(), "B5".to_owned()]);
 }
 
-/// A seat names its occurrence by symbol UUID, so a symbol added in the same batch, which shifts
-/// the projection's positional numbering, still seats the part it means. J0 sorts before J1, so
-/// once it is drawn it takes the number J1 had: a seat carrying that number would have moved J1.
 #[test]
 fn a_new_symbol_that_shifts_the_numbering_seats_the_part_it_names() {
     let mut session = card();
@@ -410,8 +390,6 @@ fn a_new_symbol_that_shifts_the_numbering_seats_the_part_it_names() {
     }
 }
 
-/// The card's sheet with each `(from, to)` rewritten as KiCad writes a rename: the Reference
-/// field and the instance's reference together, each written once.
 fn renamed_sheet(session: &Session, renames: &[(&str, &str)]) -> Vec<u8> {
     let sheet = "electronics/divider.kicad_sch";
     let mut text = String::from_utf8(session.bytes_of(sheet).expect("the sheet").to_vec())
@@ -445,10 +423,6 @@ fn renamed_sheet(session: &Session, renames: &[(&str, &str)]) -> Vec<u8> {
     text.into_bytes()
 }
 
-/// 02, "Rename J1, save and reopen. Resolve the same contact": a rename rewrites the contact
-/// table's labels in the same edit, by symbol UUID, so J5 keeps the sockets J1 held, through a
-/// save and a reopen. A swap moves both parts' labels; a rename onto a reference another seated
-/// part already carries is refused whole.
 #[test]
 fn a_renamed_reference_keeps_its_sockets_in_the_same_edit() {
     let mut session = card();

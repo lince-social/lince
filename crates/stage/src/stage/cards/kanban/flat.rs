@@ -1,5 +1,3 @@
-//! Ordinary Kanban columns publish their Areas in world XY. The resolved
-//! owner face supplies the pick plane for a spatial pointer gesture.
 use super::*;
 
 impl<H: Host> Stage<H> {

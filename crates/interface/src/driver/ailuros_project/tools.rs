@@ -1,44 +1,3 @@
-//! The **Tools** view and the composed [`Jobs`] runner.
-//!
-//! Each requested capability is shown with its compatible versions, the local provider that was
-//! detected, the rights review, the last self-test and, when it cannot run, the reason. For an
-//! external job a builder selects a local installation, verifies it against a reference and reruns
-//! after an upgrade.
-//!
-//! **The installation is picked, never typed.** `Select local installation` opens the file picker,
-//! which grants the one chosen file for reading; the selection is that grant (`Ask::Installation`),
-//! and Lince never searches `PATH` or any folder for a tool. Picking again, after an upgrade or for
-//! another build, replaces the selection whole: its verification and self-test start over.
-//!
-//! **Executable paths and trust decisions stay local.** Nothing in [`Providers`] is written to the
-//! settings this Castle saves: a reopened view starts with no provider selected and no trust
-//! decision carried over, so a shared project can never arrive carrying somebody else's idea of
-//! which binary to run.
-//!
-//! **Bundled evaluators work on a clean installation.** The same composition reports
-//! capabilities to the session and Tools. External jobs still need a selected and
-//! verified provider. Each unavailable kind explains its own missing requirement.
-//!
-//! **Install guidance is on demand.** A capability that is unavailable here, and that this build
-//! has a reviewed adapter for, shows what to install on the detected system (Arch Linux or
-//! NixOS), the literal line to copy and what still works without it. A capability that is
-//! available, and every kind the bundled native evaluators serve, shows none of it: Commodity
-//! needs no external tool, and an absent provider is an unverified comparison, never a failure.
-//! Nothing here runs a package manager; the builder copies the line and runs it themselves. See
-//! [`install_guidance`] and `institute/trails/final/ailuros/Tools.md`.
-//!
-//! **Verification executes nothing.** `Verify provider` reads the selected installation's bytes
-//! through its grant and compares their digest with the reference a builder states. Running a tool
-//! is a separate, explicit dispatch against immutable staged inputs; no command, plugin, build
-//! script or model runs on open.
-//!
-//! **The self-test runs the program.** `Run self-test`, pressed only after a verification, reviews
-//! the stated version against the adapters that run the tool and then executes the granted
-//! program confined through `lince-worker` on a tiny input with a known answer and compares the
-//! answer ([`known`]): a program that runs but answers wrong fails. Its time and result are shown until the selection changes. Every external tool
-//! this build offers has one: ngspice, Icarus, kicad-cli, cargo, espflash and esptool. A tool
-//! without one cannot pass.
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -68,9 +27,6 @@ mod known;
 mod external;
 pub(super) use external::External;
 
-/// Reviewed programs no job kind or firmware chain names, selected here like any tool: `vvp` runs
-/// what `iverilog` compiled, so Icarus is selected, verified and self-tested as both; `esptool`
-/// writes the application image an ESP32 boot ROM loads (`esptool.elf2image`).
 const RUNTIMES: [(&str, &str); 6] = [
     ("openroad", "openroad.flow · placement, routing and extraction"),
     ("sta", "opensta.timing · static timing at one operating point"),
@@ -83,10 +39,8 @@ const RUNTIMES: [(&str, &str); 6] = [
     ),
 ];
 
-/// The last self-test of a selection: when it ran, whether it passed, and what it found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LastTest {
-    /// Local wall-clock time, to the second.
     pub(crate) at: String,
     pub(crate) passed: bool,
     pub(crate) detail: String,
@@ -102,38 +56,23 @@ impl LastTest {
     }
 }
 
-/// One external tool as this installation knows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Provider {
-    /// What the builder selected, as a grant source the file picker minted. Never a path, never
-    /// typed, and never persisted.
     pub(crate) source: Option<String>,
-    /// The selected file's name, as the picker granted it: what the view shows.
     pub(crate) name: Option<String>,
-    /// The digest of the selected bytes, once they have been read.
     pub(crate) digest: Option<String>,
     pub(crate) pins: Option<Pins>,
-    /// The reference digest the builder stated to compare against.
     pub(crate) reference: Option<String>,
-    /// Whether the comparison agreed.
     pub(crate) verified: bool,
-    /// Whether the self-test has passed since the last change to the selection.
     pub(crate) self_tested: bool,
-    /// The last self-test of this selection, passed or not. A new selection starts with none.
     pub(crate) last_test: Option<LastTest>,
-    /// What the rights review decided, as a builder recorded it.
     pub(crate) rights: Option<String>,
-    /// The version the builder stated with the selection. A reviewed adapter runs only a version
-    /// it was reviewed against; a changed selection takes the version stated with it.
     pub(crate) version: Option<String>,
 }
 
-/// The local tool registry, a World extension. Local only: never saved, never shared.
 #[derive(Default)]
 pub(crate) struct Providers {
     tools: RefCell<BTreeMap<&'static str, Provider>>,
-    /// The version stated when the picker was asked for each tool's installation, until the
-    /// picker answers ([`selected`]).
     asked: RefCell<BTreeMap<&'static str, Option<String>>>,
 }
 
@@ -155,8 +94,6 @@ impl Providers {
         self.tools.borrow_mut().insert(tool, provider);
     }
 
-    /// The picker granted `source` (named `name`) for `tool`: it becomes the selection, with the
-    /// version stated when the picker was asked, unverified and never self-tested.
     fn picked(&self, tool: &'static str, source: &str, name: &str) {
         let version = self.asked.borrow_mut().remove(tool).flatten();
         self.set(
@@ -190,7 +127,6 @@ impl Providers {
         Some(key)
     }
 
-    /// Whether the external tool may be dispatched here.
     fn admits(&self, tool: &'static str) -> Result<(), String> {
         let provider = self.get(tool);
         match (&provider.source, provider.verified, provider.self_tested) {
@@ -208,14 +144,6 @@ impl Providers {
     }
 }
 
-/// Whether the evaluators bundled in this Castle answer `kind`.
-///
-/// [`JobKind::native`] says which kinds need no external tool; it does not say which ones this
-/// Castle can solve. Here they are the circuit kinds only: the operating point and the sampled
-/// run of the mounted experiment view, its As wired against As drawn comparison, and the lamp's
-/// time-domain solve (`lamps`). Mesh, heat, elasticity and motion have solvers in other crates
-/// but no evaluator in this Castle, so the Tools view reports them as not answered rather than
-/// as bundled.
 pub(crate) fn bundled(kind: JobKind) -> bool {
     matches!(
         kind,
@@ -223,7 +151,6 @@ pub(crate) fn bundled(kind: JobKind) -> bool {
     )
 }
 
-/// What a kind needs that no tool supplies: why the bundled evaluators do not answer it.
 fn unanswered(kind: JobKind) -> String {
     format!(
         "no provider · the bundled evaluator does not answer {} yet",
@@ -231,7 +158,6 @@ fn unanswered(kind: JobKind) -> String {
     )
 }
 
-/// The availability a row of the Tools view states for `kind`.
 fn state(kind: JobKind, providers: &Providers) -> String {
     match kind.tool() {
         None if bundled(kind) => "bundled with Lince · native · self-test not required".to_owned(),
@@ -262,7 +188,6 @@ fn state(kind: JobKind, providers: &Providers) -> String {
     }
 }
 
-/// The versions of `tool` the adapters that run it were reviewed against: the compatible ones.
 fn versions_of(tool: &str) -> String {
     let mut versions: Vec<&'static str> = Vec::new();
     for adapter in lince_worker::tool::adapters().iter().filter(|a| a.program == tool) {
@@ -279,8 +204,6 @@ fn versions_of(tool: &str) -> String {
     }
 }
 
-/// The rights review of `tool`, as the adapters that run it record it: its licence and whether
-/// its bytes may travel with a project.
 fn rights_of(tool: &str) -> String {
     match lince_worker::tool::adapters().iter().find(|a| a.program == tool) {
         Some(adapter) => format!(
@@ -292,13 +215,10 @@ fn rights_of(tool: &str) -> String {
     }
 }
 
-/// Always offer the native jobs, even before the first external tool is configured.
 pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
     runner_with_fetch(w, lince_ailuros::project::c3::chain::Fetch::Never)
 }
 
-/// One local button may authorize the networked vendor step. A stored
-/// recipe, a retry and the general job runner have no such grant.
 pub(super) fn runner_with_fetch(
     w: &mut World,
     fetch: lince_ailuros::project::c3::chain::Fetch,
@@ -327,24 +247,16 @@ pub(super) fn runner_with_fetch(
     })
 }
 
-/// The composed runner: the bundled native evaluators, and each reviewed external adapter once its
-/// provider has been selected, verified and self-tested here.
 struct Composed {
     selected: BTreeMap<JobKind, String>,
     providers: Rc<Providers>,
-    /// Where a run's reply is posted: the Content thread.
     poster: Option<Poster>,
-    /// The ngspice installation the reference run uses, or why there is none.
     ngspice: Result<experiment_worker::Installation, String>,
-    /// The kicad-cli installation the independent KiCad check uses, or why there is none.
     kicad: Result<check::Installation, String>,
-    /// The firmware chain a C3 build runs with, or why there is none.
     cargo: Result<super::firmware::build::Chain, String>,
 }
 
 impl Composed {
-    /// Whether `kind`'s reviewed adapter can run here, beyond the provider's own trust: today the
-    /// reference ngspice run, which also needs its program and a reviewed version.
     fn ready(&self, kind: JobKind) -> Result<(), String> {
         let tool = kind.tool().ok_or("no reviewed adapter is registered for this job")?;
         self.providers.admits(tool)?;
@@ -454,7 +366,6 @@ impl Jobs for Composed {
     }
 }
 
-/// The Tools panel.
 pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let section = group(w, parent, "Tools");
     let row = look::wrap_row(w, section);
@@ -672,13 +583,10 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
     section
 }
 
-/// What each project's last KiCad check said, and the checks still out, by run id: the session
-/// they were asked in and the job they froze. A World extension, local to this program.
 #[derive(Default)]
 struct Checks {
     asked: RefCell<BTreeMap<u64, (Rc<super::Shared>, JobSpec)>>,
     said: RefCell<BTreeMap<lince_ailuros_project::ProjectId, String>>,
-    /// The verdict each current KiCad result gave, so a reuse can say it again.
     verdicts: RefCell<BTreeMap<ObjectRef, String>>,
 }
 
@@ -693,7 +601,6 @@ impl Checks {
     }
 }
 
-/// `Check with KiCad` and its answer. The one way this job starts: the builder asks.
 fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     for (label, kind) in [
@@ -766,8 +673,6 @@ fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// A KiCad check's reply, on the Content thread: access rechecked at publication, delivered
-/// against the inputs it froze, and compared with exactly those bytes.
 fn kicad_landed(w: &mut World, reply: Reply) {
     check::landed(reply.running.id);
     let checks = Checks::of(w);
@@ -820,15 +725,10 @@ fn kicad_landed(w: &mut World, reply: Reply) {
     shared.changed(w);
 }
 
-/// Every check holds at its start, or the held ones go: a driven case's `ailuros-hold-run` and
-/// `ailuros-release-run`.
 pub(crate) fn hold_checks(on: bool) {
     check::hold(on);
 }
 
-/// `run` was started again by `Resume stopped work`: a KiCad check is followed to its answer
-/// like one `Check with KiCad` started, compared with exactly the bytes it froze. Any other kind
-/// is left to the view that runs it. Whether it is followed here.
 pub(crate) fn resumed(w: &mut World, shared: &Rc<super::Shared>, run: &Running) -> bool {
     if run.kind == JobKind::Ngspice {
         return replay::resume(w, shared, run);
@@ -852,8 +752,6 @@ pub(crate) fn resumed(w: &mut World, shared: &Rc<super::Shared>, run: &Running) 
     true
 }
 
-/// `run` was stopped at the selection: its answer, if one still comes, is followed by nothing,
-/// and the KiCad check says how to start it again.
 pub(crate) fn stopped(w: &mut World, shared: &Rc<super::Shared>, run: &Running) {
     if run.kind == JobKind::Ngspice {
         replay::stopped(shared,run);
@@ -872,17 +770,6 @@ pub(crate) fn stopped(w: &mut World, shared: &Rc<super::Shared>, run: &Running) 
     );
 }
 
-/// Install guidance, built **on demand**: these controls exist only while the selected
-/// capability is unavailable here *and* this build has a reviewed adapter whose program a
-/// builder could install.
-///
-/// A capability that is available, and every kind the bundled native evaluators serve, builds
-/// none of them: a builder who stays in Commodity is never shown a thing to install, because
-/// Commodity asks for no external tool. An absent provider stays an unverified comparison, never
-/// a failure, so each entry also says what still works without it.
-///
-/// Nothing here runs a package manager. `Install command` holds the literal line as text for the
-/// builder to select, copy and run themselves.
 fn install_guidance(w: &mut World, section: NodeIdx, view: &Rc<Castle>, chosen: Signal<Arc<str>>) {
     let host = look::column(w, section, 2.);
     let system = std::fs::read_to_string("/etc/os-release")
@@ -942,8 +829,6 @@ fn install_guidance(w: &mut World, section: NodeIdx, view: &Rc<Castle>, chosen: 
     );
 }
 
-/// The literal line for the detected system, with its packages and the one thing to know about
-/// it. An unrecognised system gets both lines and is told so, rather than being guessed into one.
 fn command_text(entry: &'static Install, system: System) -> String {
     match entry.recipe(system) {
         Some(recipe) => format!(
@@ -965,12 +850,6 @@ fn command_text(entry: &'static Install, system: System) -> String {
     }
 }
 
-/// The install guidance for the tool a capability row named, when this build has a reviewed
-/// adapter for it.
-///
-/// `native` is the bundled path and asks for nothing. `fmi` has no reviewed
-/// adapter in this build, so there is no program to name: the view says nothing for them rather
-/// than inventing one.
 fn guidance(tool: &str) -> Option<&'static Install> {
     let capability = match tool {
         "kicad-cli" => "kicad.sch.erc",
@@ -988,8 +867,6 @@ fn guidance(tool: &str) -> Option<&'static Install> {
     install::install(capability)
 }
 
-/// Check the local grant and the list of compatible versions without executing anything.
-/// Only a confined self-test can establish what the program reports and what it computes.
 fn review_installation(tool: &str, program: &Path, version: Option<&str>) -> Result<String, String> {
     let version = version
         .map(str::trim)
@@ -1024,9 +901,6 @@ fn review_installation(tool: &str, program: &Path, version: Option<&str>) -> Res
     Ok(adapters.iter().map(|adapter| adapter.id).collect::<Vec<_>>().join(", "))
 }
 
-/// Installation grants are shared across this World. Stop every affected
-/// dispatch, including work whose starting view has since been closed.
-/// Session::deliver independently rechecks access at publication.
 fn withdraw(w: &mut World, tool: &'static str) {
     crate::firmware_tools::withdraw(tool);
     let current = runner(w);
@@ -1049,9 +923,6 @@ fn withdraw(w: &mut World, tool: &'static str) {
     }
 }
 
-/// The file picker granted `source` (named `name`) as the local installation of `tool`: it is
-/// selected with the version stated when the picker was asked. A changed selection drops the
-/// earlier verification and self-test: trust is not inherited by a different installation.
 pub(crate) fn selected(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str, name: &str) {
     Providers::of(w).picked(tool, source, name);
     withdraw(w, tool);
@@ -1064,10 +935,6 @@ pub(crate) fn selected(w: &mut World, view: &Rc<Castle>, tool: &'static str, sou
     );
 }
 
-/// `Run self-test`: the stated version is reviewed against the adapters that run `tool`, then,
-/// where this build has a known-answer run for it ([`known`]), the granted program is executed
-/// confined on that input on a thread of its own and its answer compared. A tool without one is
-/// reviewed only, and the result says so.
 fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
     let providers = Providers::of(w);
     let provider = providers.get(tool);
@@ -1218,9 +1085,6 @@ fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
     }
 }
 
-/// A self-test of the selection `source` of `tool` ended: its result is recorded with the time,
-/// and the tool is admitted only when it passed. A result for a selection that changed while it
-/// ran is dropped.
 fn tested(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1270,7 +1134,6 @@ fn tested(
     );
 }
 
-/// The tool a capability row named, as a static name the registry is keyed by.
 fn tool_named(text: &str) -> &'static str {
     KINDS
         .into_iter()
@@ -1281,8 +1144,6 @@ fn tool_named(text: &str) -> &'static str {
         .unwrap_or("native")
 }
 
-/// Reads the selected installation's bytes through its grant and compares their digest with the
-/// reference. Nothing is executed.
 fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
     let before = Providers::of(w).get(tool);
     if before.source.as_deref() != Some(source) {
@@ -1351,9 +1212,6 @@ fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
     });
 }
 
-/// The digest of an installation's bytes: BLAKE3, 64 hexadecimal characters, as this program
-/// hashes local bytes elsewhere. It identifies the binary a builder selected; it establishes
-/// nothing about its publisher, which needs separate evidence.
 fn digest_of(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
 }
@@ -1362,13 +1220,6 @@ fn digest_of(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    /// Authoring, "Keep device access outside simulation and compilation workers": no reviewed
-    /// worker invocation can reach a device. Each may read and execute only the loader and its
-    /// declared runtime paths, and none of those is a device node, a device's sysfs or udev entry
-    /// or a bus, `/dev/null` (empty, read only) excepted. No argument is a free path, so no port
-    /// can be named: every argument is a fixed word, a staged input, a declared output or a
-    /// choice from a closed set, and no fixed word or choice names a port or a device. Installing
-    /// an image on a device is Karma's own action, outside every worker.
     #[test]
     fn no_worker_invocation_can_reach_a_device() {
         use lince_worker::tool::{Arg, adapters, declared_readable};
@@ -1409,9 +1260,6 @@ mod tests {
         assert!(names_a_device("--port") && reaches_a_device("/dev/ttyACM0"));
     }
 
-    /// The Tools rows tell the truth about the bundled evaluator: the three circuit kinds the
-    /// Castle solves are bundled, the native kinds it has no evaluator for say so, and an external
-    /// kind names its tool and why it is unavailable.
     #[test]
     fn the_tools_rows_name_only_what_the_bundled_evaluator_answers() {
         let providers = Providers::default();
@@ -1467,8 +1315,6 @@ mod tests {
         }
     }
 
-    /// Each row states the compatible versions and the rights review from the reviewed adapters,
-    /// and the last self-test with its time and result.
     #[test]
     fn a_row_states_versions_rights_and_the_last_self_test_with_its_time() {
         assert_eq!(versions_of("ngspice"), "44, 44.2, 45, 45.2");
@@ -1515,9 +1361,6 @@ mod tests {
         }
     }
 
-    /// A picked installation is the grant the picker minted, with the version stated when it was
-    /// asked; it replaces the earlier one whole, so a verification and a self-test are never
-    /// inherited, and the tool stays unavailable until both are done again.
     #[test]
     fn a_picked_installation_is_a_grant_that_starts_unverified() {
         let providers = Providers::default();
@@ -1546,7 +1389,6 @@ mod tests {
         assert!(providers.admits("ngspice").is_err());
     }
 
-    /// This review checks the stated version without running the granted program.
     #[test]
     fn installation_review_rejects_unlisted_versions_before_execution() {
         let dir = tempfile::tempdir().expect("a folder");

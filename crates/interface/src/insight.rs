@@ -1,19 +1,3 @@
-//! The Insight components (`lince-insight`) in the program (P-69's seam, as `life`): installed
-//! once in Content, their pages given to the edit panel through the shared keys
-//! (`lince_component_hosts`, EL-57) — the Information page, Inspection's toggles and the influence
-//! report — and the Source view placed when a component emits "open-source", saved with its address.
-//!
-//! What the components ask of the program by events is heard here too: a web page a source names
-//! ("open-link") goes to the file components' chooser as a dropped link does; a media file
-//! ("open-resource") opens in the component that shows it, as far as that component exists; "Save and
-//! restart" ("restart-for-update") ends the run once the user's work is saved, and the main thread
-//! starts the new program file ([`Restart`]); the Laboratory ("open-laboratory") runs the driver's
-//! interface suite in a process and on a Cell of its own and says its result
-//! (`driver::laboratory`).
-//!
-//! Insight has no default elements and no store entry (SV1: references open a Source view); its
-//! seeding only marks a workspace as seen.
-
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
@@ -34,14 +18,9 @@ use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
 use crate::saving::Settings;
 
-/// The saved scene's kind of a Source view (`Content::Native`).
 pub const SOURCE: &str = "insight.source";
-/// The workspace setting that says Insight has seen it (it has no default elements).
 pub const SEEDED: &str = "insight.seeded";
 
-/// A Source view's settings (SV81): its address, and whether it opens it when first built — set
-/// for a view placed by a reference and cleared at the first save, so a restored view waits for
-/// "Open source" (SV83).
 const ADDRESS: &str = "source.address";
 const OPEN: &str = "source.open";
 
@@ -53,7 +32,6 @@ pub fn is_default(_kind: &str) -> bool {
     false
 }
 
-/// Insight has no default elements: the marker alone.
 pub fn seed_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     vec![SceneOp::Setting {
         pid: workspace,
@@ -66,7 +44,6 @@ pub fn starting_settings(_kind: &str) -> Settings {
     Vec::new()
 }
 
-/// What the program keeps of Insight in Content (`World::ext`).
 pub struct Installed {
     pub insight: Insight,
 }
@@ -77,10 +54,6 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs Insight in Content, gives the edit panel its pages and hears the events that open a
-/// Source view or a Record a source names. `session`: the program runs as the desktop session, so
-/// an installed update waits for the user to log out (IF16, IF20); `uids` is the adapter's map.
-/// The field catalogue must name `lince_insight::FIELDS` already (`fields::FIELDS` does).
 pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let insight = Insight::install(w);
     insight.set_park_session(w, session);
@@ -179,12 +152,10 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     installed
 }
 
-/// Adds a Source view for `address` at the centre of the view, as one user action.
 fn add_source(w: &mut World, address: &Arc<str>) {
     place_source(w, address, true);
 }
 
-/// Adds a Source view for `address`; `open`: it opens the address when first built.
 fn place_source(w: &mut World, address: &str, open: bool) {
     if address.len() > source::MAX_SAVED_BYTES {
         return;
@@ -213,14 +184,10 @@ fn place_source(w: &mut World, address: &str, open: bool) {
 
 pub const NO_RESOURCE: &str = "This reference names no address to open.";
 
-/// Where a resource a source names opens (SV56–SV58), by its media type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Opens {
-    /// A Lingua document: a new Source view, filled in and not opened (SV56).
     Source,
-    /// Audio, video, a picture or a model (SV56, SV57): the media components'.
     Media,
-    /// A PDF, an EPUB and anything else (SV58): the document viewer.
     Document,
 }
 
@@ -244,8 +211,6 @@ fn opens(media_type: &str) -> Opens {
     }
 }
 
-/// Opens the resource of an "open-resource" event — the backend's resource as JSON text, with
-/// its `uri` and `media_type` — at the centre of the view, as one user action.
 fn open_resource_in(w: &mut World, resource: &str) {
     let data: serde_json::Value = serde_json::from_str(resource).unwrap_or_default();
     let (Some(uri), media_type) = (
@@ -286,13 +251,9 @@ fn open_resource_in(w: &mut World, resource: &str) {
     }
 }
 
-/// The program's way out for a restart after an update (IF18–IF21): asked for on the Content
-/// thread once the user's work is saved, done by the main thread after its normal exit, so what
-/// is saved is saved. **Written and compiled, never run.**
 #[derive(Clone, Debug)]
 pub struct Restart {
     wanted: Arc<AtomicBool>,
-    /// Ends the main thread's wait, as a logout does.
     end: mpsc::Sender<()>,
 }
 
@@ -304,7 +265,6 @@ impl Restart {
         }
     }
 
-    /// The restart was asked for: after its normal exit the program starts its new file.
     pub fn wanted(&self) -> bool {
         self.wanted.load(Ordering::Acquire)
     }
@@ -315,13 +275,10 @@ impl Restart {
     }
 }
 
-/// How often the restart looks again while text is still being saved, and for how long.
 const RESTART_RETRY_NS: u64 = 250_000_000;
 const RESTART_TRIES: u32 = 240;
 pub const RESTART_WAITS: &str = "The restart is still waiting for text to be saved. Look at the fields that report an error, then choose \"Save and restart\" again.";
 
-/// The user's work is saved (IF19): no text field is composing, no change waits for the backend's
-/// answer, and every Record text is on disk (saved, or saved here and still syncing).
 pub(crate) fn work_saved(w: &World) -> bool {
     w.fields.values().all(|f| !f.field.is_composing())
         && w.store.pending_mutations() == 0
@@ -331,10 +288,6 @@ pub(crate) fn work_saved(w: &World) -> bool {
             .all(|s| matches!(s.status, SaveStatus::Clean | SaveStatus::Journaled))
 }
 
-/// Hears "Save and restart" (IF18): once the user's work is saved the run ends and the main
-/// thread starts the program again from its new file. In a Park session nothing restarts: the new
-/// version runs after logging out (IF20). While text is still being saved it looks again four
-/// times a second, for a minute; then it says so and waits for the user.
 pub fn hear_restart(w: &mut World, session: bool, restart: Restart) {
     let root = w.rt.root();
     let name = w.rt.event_name(information::RESTART_FOR_UPDATE);
@@ -363,9 +316,6 @@ fn restart_when_saved(w: &mut World, restart: Restart, waiting: Rc<Cell<bool>>, 
     });
 }
 
-/// Starts the program again from `program` with this run's arguments, in this process's place
-/// (IF19). Called by the main thread after everything has stopped and saved; it returns only when
-/// the new file could not be started, with why.
 pub fn start_again(program: &Path) -> std::io::Error {
     use std::os::unix::process::CommandExt;
     std::process::Command::new(program)
@@ -373,8 +323,6 @@ pub fn start_again(program: &Path) -> std::io::Error {
         .exec()
 }
 
-/// A Source view's settings as the saved scene holds them: a view that was saved never opens by
-/// itself again.
 pub fn source_settings(d: &SourceDef) -> Settings {
     vec![
         (Text::from(ADDRESS), Value::Text(Text::from(&*d.address))),
@@ -382,7 +330,6 @@ pub fn source_settings(d: &SourceDef) -> Settings {
     ]
 }
 
-/// A Source view from its saved settings: an address over its limit comes back empty (SV81).
 pub fn source_def(settings: &[(Text, Value)]) -> SourceDef {
     let find = |key: &str| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v);
     let address = match find(ADDRESS) {
@@ -397,9 +344,6 @@ pub fn source_def(settings: &[(Text, Value)]) -> SourceDef {
     }
 }
 
-/// Declares item `item` of an Insight kind, the placement `pid` with `settings`: its builder from
-/// its settings, its settings watched for saving; false for another kind (or before Insight is
-/// installed).
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -436,7 +380,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: what Insight kept for them goes (SV85).
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(i) = w.ext::<Installed>() else {
         return;

@@ -1,11 +1,3 @@
-//! A save split in two: [`Session::prepare_revision`] writes and validates the snapshot and
-//! adopts nothing, and [`Session::adopt_prepared`] adopts it once the place it is published to
-//! has accepted exactly those bytes.
-//!
-//! This is what lets the interface keep a draft whole when the destination refuses the bytes it
-//! staged: the base, the exported revision and every unsaved source stay as they were. The
-//! expected states are the ones a refused write must leave, stated here before anything runs.
-
 use lince_ailuros_package::Limits;
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::read::Archive;

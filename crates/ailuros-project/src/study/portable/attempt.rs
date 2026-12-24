@@ -1,5 +1,3 @@
-//! Journal attempts separately from the discardable field. A crash after
-//! dispatch, a failed repeat and a competing run must all survive reopening.
 use super::{Identity, Session};
 use lince_ailuros_package::Role;
 use serde::{Deserialize, Serialize};
@@ -147,8 +145,6 @@ impl Attempt {
     }
 }
 
-/// A filtered suffix could make an older successful run look current.
-/// Omit the whole history with its field and receipt, or keep it intact.
 pub(super) fn check_projection(s: &Session, members: &super::Members) -> Result<(), String> {
     for (path, file) in s
         .sources()

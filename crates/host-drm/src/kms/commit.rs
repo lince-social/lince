@@ -1,42 +1,22 @@
-//! Atomic commits as data (design: `04c` C4 step 11, "atomic commit { primary FB, IN_FENCE_FD,
-//! FB_DAMAGE_CLIPS, cursor }"; C7 "cursor-only commit on an idle output"; C10 mode sets).
-//!
-//! A request is a list of (object, property, value). The builders below write the properties of
-//! one output's objects by id, resolved once from the snapshot by name; the device only turns the
-//! list into the ioctl. So every rule about what a commit carries is tested without a device.
-
 use super::model::{Connector, Crtc, Plane, Props};
 
-/// `DRM_MODE_PAGE_FLIP_EVENT`.
 pub const FLAG_PAGE_FLIP_EVENT: u32 = 0x0001;
-/// `DRM_MODE_ATOMIC_TEST_ONLY`.
 pub const FLAG_TEST_ONLY: u32 = 0x0100;
-/// `DRM_MODE_ATOMIC_NONBLOCK`.
 pub const FLAG_NONBLOCK: u32 = 0x0200;
-/// `DRM_MODE_ATOMIC_ALLOW_MODESET`.
 pub const FLAG_ALLOW_MODESET: u32 = 0x0400;
 
-/// `DRM_MODE_PAGE_FLIP_ASYNC`: flip at once, not at the vblank (tearing).
 pub const FLAG_PAGE_FLIP_ASYNC: u32 = 0x02;
 
-/// How a request is committed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CommitFlags {
-    /// Ask for a page-flip event per CRTC in the commit.
     pub event: bool,
-    /// Return at once; the event says when it took effect.
     pub nonblock: bool,
-    /// The commit may change modes and routing.
     pub allow_modeset: bool,
-    /// Only check it.
     pub test_only: bool,
-    /// Take effect at once instead of at the next vblank (`DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP`): a
-    /// program that accepts tearing, scanned out directly.
     pub async_flip: bool,
 }
 
 impl CommitFlags {
-    /// A frame or a cursor move: non-blocking, with an event. Never blocks the Stage.
     pub const FLIP: CommitFlags = CommitFlags {
         event: true,
         nonblock: true,
@@ -44,7 +24,6 @@ impl CommitFlags {
         test_only: false,
         async_flip: false,
     };
-    /// A direct buffer's flip for a program that accepts tearing: at once, with an event.
     pub const FLIP_ASYNC: CommitFlags = CommitFlags {
         event: true,
         nonblock: true,
@@ -52,7 +31,6 @@ impl CommitFlags {
         test_only: false,
         async_flip: true,
     };
-    /// A mode set on the helper thread: blocking, with an event that gives the first vblank.
     pub const MODESET: CommitFlags = CommitFlags {
         event: true,
         nonblock: false,
@@ -60,7 +38,6 @@ impl CommitFlags {
         test_only: false,
         async_flip: false,
     };
-    /// A check of a mode set.
     pub const TEST_MODESET: CommitFlags = CommitFlags {
         event: false,
         nonblock: false,
@@ -69,7 +46,6 @@ impl CommitFlags {
         async_flip: false,
     };
 
-    /// The ioctl's flags. The kernel refuses an event on a test commit, so a test drops it.
     pub fn bits(self) -> u32 {
         let mut b = 0;
         if self.event && !self.test_only {
@@ -91,7 +67,6 @@ impl CommitFlags {
     }
 }
 
-/// A property a commit needs is missing on an object.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MissingProp {
     pub object: u32,
@@ -108,7 +83,6 @@ fn need(props: &Props, object: u32, name: &'static str) -> Result<u32, MissingPr
     props.id(name).ok_or(MissingProp { object, name })
 }
 
-/// Property ids of a plane.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlaneProps {
     pub id: u32,
@@ -118,13 +92,9 @@ pub struct PlaneProps {
     pub crtc_rect: [u32; 4],
     pub in_fence_fd: Option<u32>,
     pub fb_damage_clips: Option<u32>,
-    /// `rotation` and the value of "rotate-0".
     pub rotation: Option<(u32, u64)>,
-    /// `alpha` (opaque is 0xffff).
     pub alpha: Option<u32>,
-    /// `pixel blend mode` and the value of "Pre-multiplied".
     pub blend: Option<(u32, u64)>,
-    /// The value of "None" of `pixel blend mode`: the plane ignores its buffer's alpha (H-25).
     pub blend_none: Option<u64>,
 }
 
@@ -152,25 +122,20 @@ impl PlaneProps {
         })
     }
 
-    /// The plane can show a buffer with its alpha channel ignored (`pixel blend mode` "None").
     pub fn ignores_alpha(&self) -> bool {
         self.blend.is_some() && self.blend_none.is_some()
     }
 }
 
-/// Property ids of the objects of one output, resolved once from the snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutputProps {
     pub connector: u32,
     pub conn_crtc_id: u32,
-    /// `link-status` and the value of "Good": set back to good on every mode set.
     pub conn_link_status: Option<(u32, u64)>,
     pub crtc: u32,
     pub crtc_mode_id: u32,
     pub crtc_active: u32,
     pub crtc_vrr_enabled: Option<u32>,
-    /// Colour management left by a previous master is cleared on every mode set (C10: "re-apply
-    /// … gamma and colour properties").
     pub crtc_gamma_lut: Option<u32>,
     pub crtc_degamma_lut: Option<u32>,
     pub crtc_ctm: Option<u32>,
@@ -205,10 +170,8 @@ impl OutputProps {
     }
 }
 
-/// Where the cursor plane goes in a commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorPlane {
-    /// Show `fb` (`size` px) with its top-left corner at `pos` (device px; may be negative).
     Show {
         fb: u32,
         pos: [i32; 2],
@@ -217,13 +180,11 @@ pub enum CursorPlane {
     Hide,
 }
 
-/// One atomic request: (object, property, value), each pair at most once.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AtomicRequest {
     entries: Vec<(u32, u32, u64)>,
 }
 
-/// A request in the ioctl's layout: objects sorted, each with its count of properties.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct IoctlArrays {
     pub objects: Vec<u32>,
@@ -232,7 +193,6 @@ pub struct IoctlArrays {
     pub values: Vec<u64>,
 }
 
-/// A signed property value (CRTC_X, CRTC_Y): the kernel reads the 64 bits as `i64`.
 fn signed(v: i32) -> u64 {
     i64::from(v) as u64
 }
@@ -250,7 +210,6 @@ impl AtomicRequest {
         self.entries.len()
     }
 
-    /// Sets a property; a later value for the same pair replaces the earlier one.
     pub fn set(&mut self, object: u32, prop: u32, value: u64) {
         match self
             .entries
@@ -273,19 +232,16 @@ impl AtomicRequest {
         &self.entries
     }
 
-    /// Whether the request touches `object` at all.
     pub fn touches(&self, object: u32) -> bool {
         self.entries.iter().any(|(o, _, _)| *o == object)
     }
 
-    /// Adds every entry of `other` (a later value wins).
     pub fn merge(&mut self, other: &AtomicRequest) {
         for &(o, p, v) in &other.entries {
             self.set(o, p, v);
         }
     }
 
-    /// The ioctl's arrays.
     pub fn arrays(&self) -> IoctlArrays {
         let mut sorted = self.entries.clone();
         sorted.sort_unstable_by_key(|&(o, p, _)| (o, p));
@@ -304,7 +260,6 @@ impl AtomicRequest {
         a
     }
 
-    /// Shows `fb` (`size`) on `plane` over the whole of `crtc`, unscaled.
     pub fn plane_show(&mut self, plane: &PlaneProps, crtc: u32, fb: u32, size: (u32, u32)) {
         let (w, h) = size;
         self.set(plane.id, plane.fb_id, u64::from(fb));
@@ -325,8 +280,6 @@ impl AtomicRequest {
         }
     }
 
-    /// Shows `src` (buffer px: x, y, w, h) of `fb` on `plane` at `dst` (CRTC px: x, y, w, h),
-    /// scaled when the sizes differ.
     pub fn plane_rect(
         &mut self,
         plane: &PlaneProps,
@@ -350,19 +303,12 @@ impl AtomicRequest {
         }
     }
 
-    /// The part of its framebuffer a plane shows (`src`: x, y, w, h in buffer px), alone: the
-    /// framebuffer and the rectangle on the CRTC stay as the plane has them, so a part smaller
-    /// than that rectangle is shown enlarged by the display hardware (H-27, magnification).
     pub fn plane_source(&mut self, plane: &PlaneProps, src: [u32; 4]) {
         for (prop, v) in plane.src.iter().zip(src.map(|x| u64::from(x) << 16)) {
             self.set(plane.id, *prop, v);
         }
     }
 
-    /// How a plane mixes the buffer it shows with what lies below (H-25): an opaque buffer's alpha
-    /// is ignored ("None": an ARGB buffer with an opaque region shows as XRGB would, whatever its
-    /// alpha holds), a translucent one is blended pre-multiplied (Wayland's buffers are). Nothing
-    /// on a plane without the property, which blends pre-multiplied.
     pub fn plane_blend(&mut self, plane: &PlaneProps, opaque: bool) {
         if let Some((prop, premultiplied)) = plane.blend {
             self.set(
@@ -376,15 +322,11 @@ impl AtomicRequest {
         }
     }
 
-    /// Detaches a plane.
     pub fn plane_off(&mut self, plane_id: u32, fb_prop: u32, crtc_prop: u32) {
         self.set(plane_id, fb_prop, 0);
         self.set(plane_id, crtc_prop, 0);
     }
 
-    /// The full state of an enabled output: routing, mode, active, VRR, cleared colour
-    /// management, the primary plane over the whole mode with a reset rotation, alpha and blend.
-    /// The cursor plane is left to [`AtomicRequest::cursor`]. Commit with `allow_modeset`.
     pub fn enable_output(
         &mut self,
         o: &OutputProps,
@@ -424,7 +366,6 @@ impl AtomicRequest {
         }
     }
 
-    /// Turns an output off: no route, no mode, its planes detached. Commit with `allow_modeset`.
     pub fn disable_output(&mut self, o: &OutputProps) {
         self.set(o.connector, o.conn_crtc_id, 0);
         self.set(o.crtc, o.crtc_active, 0);
@@ -438,9 +379,6 @@ impl AtomicRequest {
         }
     }
 
-    /// A frame: the new framebuffer on the primary plane, the render-finished fence as
-    /// `IN_FENCE_FD` (the kernel waits for it; the Stage never does) and the damage clips blob
-    /// (0 or absent: everything changed).
     pub fn flip(
         &mut self,
         o: &OutputProps,
@@ -458,8 +396,6 @@ impl AtomicRequest {
         }
     }
 
-    /// The cursor plane: shown at a position, or hidden. Nothing when the output has no cursor
-    /// plane.
     pub fn cursor(&mut self, o: &OutputProps, c: CursorPlane) {
         let Some(cp) = &o.cursor else {
             return;
@@ -489,9 +425,6 @@ impl AtomicRequest {
     }
 }
 
-/// The payload of an `FB_DAMAGE_CLIPS` blob: `struct drm_mode_rect { i32 x1, y1, x2, y2 }` per
-/// rectangle, in framebuffer coordinates, clipped to the framebuffer. Empty rectangles are left
-/// out; `None` when nothing is left (the commit then says "everything").
 pub fn damage_clips(rects: &[[i32; 4]], size: (u32, u32)) -> Option<Vec<u8>> {
     let (w, h) = (size.0 as i32, size.1 as i32);
     let mut b = Vec::with_capacity(rects.len() * 16);
@@ -568,7 +501,6 @@ pub(crate) mod tests {
         Props(v)
     }
 
-    /// An output whose objects carry every property the builders know.
     pub(crate) fn output_props() -> OutputProps {
         let conn = Connector {
             id: 10,

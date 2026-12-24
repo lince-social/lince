@@ -1,17 +1,3 @@
-//! The assembly's model against numbers worked by hand.
-//!
-//! The assembly used throughout, millimetres:
-//!   - A, a plate 80 × 40 × 8 centred on its own (0, 0, 4): x −40 to 40, y −20 to 20, z 0 to 8.
-//!   - B, a block 20 × 10 × 5 centred on its own (0, 0, 2.5), authored at (100, 50, 0) turned 30°.
-//!   - Mating A's top (first) to B's bottom (second) seats B's bottom centre on A's top centre,
-//!     both frames square, so B stands at (0, 0, 8): x −10 to 10, y −5 to 5, z 8 to 13.
-//!   - A prismatic joint pulls B straight off A: travel 30 mm puts B at z 38.
-//!   - C, a cube of 10 centred on its own (0, 0, 5), at (35, 0, 8): x 30 to 40, z 8 to 18.
-//!     B carried along +x first touches it when its right face, x = 10, reaches x = 30: after
-//!     20 mm, both witnesses at x = 30. B lies on A all the way, touching, which is no collision.
-//!   - C turned 45° about z instead: its nearest corner is at x = 35 − 5√2 = 27.9289, on y = 0,
-//!     inside B's y span, so B touches it after 17.9289 mm.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_project::scene::parse_decimal;
@@ -90,7 +76,6 @@ fn root_mm(doc: &Document, slot: SlotId) -> V3 {
     pose.metres().map(|m| m * 1e3)
 }
 
-/// The A-and-B assembly with A's top mated to B's bottom as `kind`.
 fn mated(kind: MateKind, limits: Option<(&str, &str)>) -> (Document, SlotId) {
     let mut doc = Document::new();
     add(&mut doc, A, ["0", "0", "0"], "0");
@@ -117,9 +102,6 @@ fn mated(kind: MateKind, limits: Option<(&str, &str)>) -> (Document, SlotId) {
     (doc, b)
 }
 
-/// Each `Add occurrence` is one assembly: one placement whose design's slots are the
-/// occurrences, numbered in the order they were added, each where it was typed. A design used
-/// twice is defined once, and the assembly's earlier revision is not left behind.
 #[test]
 fn occurrences_make_one_assembly_numbered_in_order() {
     let mut doc = Document::new();
@@ -141,8 +123,6 @@ fn occurrences_make_one_assembly_numbered_in_order() {
     assert!(model::add_occurrence(&doc, A, ["1000000", "0", "0"].map(d), d("0")).is_err());
 }
 
-/// A part is boxed by its closed form's extent in its assembly frame (its left face, the datum,
-/// at x = 0). The contact solver refines it using the saved bore.
 #[test]
 fn a_part_is_boxed_by_its_extent_and_refined_at_its_bore() {
     let bytes = plate(80.0, 40.0, 8.0, 10.0).expect("the plate").to_json();
@@ -179,9 +159,6 @@ const BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
     (layer "Edge.Cuts") (uuid "3c1f0e22-0000-4000-8000-000000000530")))
 "#;
 
-/// A board is its outline, 1.6 mm assumed thick below its top face, and a body over each
-/// placement's pads. The file's y runs down the page; the assembly's runs up. U1's pads at
-/// (9, 10) and (11, 10) mm, 1 mm square, span x 8.5 to 11.5 and file y 9.5 to 10.5.
 #[test]
 fn a_board_is_its_outline_and_a_body_over_each_placement() {
     let design =
@@ -214,9 +191,6 @@ fn rotated_board_slot_keeps_its_axis_and_rounded_ends() {
     assert!((tip[0] - 25.).abs() < 1e-9 && (tip[1] + 12.).abs() < 1e-9);
 }
 
-/// A board drawn as 11's accepted frame reads it (Electronics 11#7): a 30 × 20 mm outline with
-/// one corner rounded by an arc, a round cutout at (6, 14), the mounting hole H1 at (25, 15), a
-/// via left inside the cutout, and U1 turned 90° at (12, 6). `@LEFT@` is the left side.
 const DRAWN: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
   (general (thickness 1.6)) (paper "A4")
   (layers
@@ -253,18 +227,6 @@ const DRAWN: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
 const LEFT: &str = r#"(gr_line (start 0 0) (end 0 20) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
     (uuid "7d4e1a50-0000-4000-8000-000000000405"))"#;
 
-/// Electronics 11#7: a board is boxed over the frame 11 accepts, not over its raw `Edge.Cuts`
-/// points. By hand, in the assembly frame (the file's y turned up):
-/// - the outline spans x 0 to 30 and y −20 to 0, the rounded corner inside it: the board block is
-///   centred on (15, −10, −0.8) with half sizes (15, 10, 0.8);
-/// - U1 is turned 90°: its pads at file (−1, 0) and (1, 0) land at file (12, 7) and (12, 5), so
-///   its body is centred on (12, −6, 1.25), 3 × 1 mm in its own turned frame, turned 90° about z;
-/// - H1 has no body (its one hole is unplated) and is an axis at (25, −15), Ø3.2 mm;
-/// - the via sits inside the cutout, so it is named and is no axis;
-/// - an outline left open is refused as 11 refuses it.
-/// A second board stacked by a fixed mate of H1's axis, taken on its bottom face, to the first's
-/// H1 axis on its top face stands 1.6 mm up, its holes over the first's: its block centre moves
-/// from (115, −10, −0.8) to (15, −10, 0.8).
 #[test]
 fn a_board_is_boxed_over_its_accepted_frame_and_its_holes_are_axes() {
     let key = "electronics/drawn.kicad_pcb";
@@ -351,7 +313,6 @@ fn a_board_is_boxed_over_its_accepted_frame_and_its_holes_are_axes() {
     assert!(close3(after[2].axes[0], [1.0, 0.0, 0.0]), "{:?}", after[2]);
 }
 
-/// A ray meets the nearest face: straight down onto A's top, straight up onto B's bottom.
 #[test]
 fn a_ray_picks_the_nearest_face_where_it_meets_it() {
     let mut doc = Document::new();
@@ -369,8 +330,6 @@ fn a_ray_picks_the_nearest_face_where_it_meets_it() {
     assert!(model::pick(&all, [500.0, 500.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Face).is_none());
 }
 
-/// The point under the 3D camera's pixel is where its ray meets: A's top centre projected and
-/// picked back is A's top at (0, 0, 8).
 #[test]
 fn the_3d_view_picks_the_face_under_the_pixel_it_drew() {
     let mut doc = Document::new();
@@ -388,8 +347,6 @@ fn the_3d_view_picks_the_face_under_the_pixel_it_drew() {
     assert_ne!(&drawn[i..i + 3], &[24, 27, 31], "A's top is drawn there");
 }
 
-/// Mating A's top to B's bottom seats B on A, square, and writes where it stands; the prismatic
-/// joint then travels within its limits only.
 #[test]
 fn a_mate_seats_the_second_face_on_the_first_and_its_joint_holds_its_limits() {
     let (doc, b) = mated(MateKind::Prismatic, Some(("0", "30")));
@@ -424,8 +381,6 @@ fn a_mate_seats_the_second_face_on_the_first_and_its_joint_holds_its_limits() {
     assert!(model::poses(&doc, p, &Travel::from([(joint.key, 0.04)])).is_err());
 }
 
-/// What a mate cannot be is refused by name: one occurrence on both sides, a joint without its
-/// limits, limits on a mate that does not travel, limits that leave out where it is mated.
 #[test]
 fn a_mate_that_cannot_be_is_refused() {
     let mut doc = Document::new();
@@ -468,8 +423,6 @@ fn a_mate_that_cannot_be_is_refused() {
     assert!(away.unwrap_err().contains("stands at 0"));
 }
 
-/// The first collision along a removal path, exact for a block turned about z, with a witness on
-/// each occurrence; sliding along a face it rests on is not a collision.
 #[test]
 fn removal_finds_the_first_collision_with_witnesses_on_both_occurrences() {
     for (turn, contact) in [("0", 20.0), ("45", 10.0 + (35.0 - 5.0 * 2f64.sqrt()) - 20.0)] {
@@ -523,8 +476,6 @@ fn a_tilted_block_is_checked_in_its_own_frame() {
     assert!(near(r.first.unwrap().travel_mm, 20., 0.001));
 }
 
-/// Removal steps are taken in order: lifted 10 mm clear of C's top (z 18) first, B then passes
-/// over C touching nothing; travel and contact count along the whole path.
 #[test]
 fn removal_steps_are_taken_in_order() {
     let (mut doc, _) = mated(MateKind::Fixed, None);
@@ -548,7 +499,6 @@ fn removal_steps_are_taken_in_order() {
 }
 
 
-/// Every design of `doc`: the three parts and each subassembly expanded from them.
 fn with_subassemblies(doc: &Document) -> BTreeMap<String, Design> {
     let mut all = designs();
     let keys: Vec<String> = doc
@@ -590,9 +540,6 @@ fn group(doc: &mut Document, name: &str, numbers: &[usize]) -> SlotId {
     slot
 }
 
-/// Making a subassembly moves nothing: B and C stand where they stood, now inside occurrence 2,
-/// and a second occurrence of it at (0, −100, 0) holds them 100 mm down y. B keeps its 30° turn.
-/// A repeated name, a missing occurrence and an empty list are refused.
 #[test]
 fn a_subassembly_holds_its_occurrences_where_they_stood_and_is_placed_again() {
     let mut doc = Document::new();
@@ -642,9 +589,6 @@ fn a_subassembly_holds_its_occurrences_where_they_stood_and_is_placed_again() {
     ));
 }
 
-/// A mate from an occurrence to one outside is carried into the subassembly: the pair still
-/// stands where the mate put B (on A's top, z 8 to 13), and its prismatic joint still pulls it
-/// up, 30 mm to z 38. A joint between two occurrences inside is refused: a subassembly is rigid.
 #[test]
 fn a_mate_is_carried_into_the_subassembly_and_a_joint_inside_is_refused() {
     let (mut doc, _) = mated(MateKind::Prismatic, Some(("0", "30")));
@@ -667,10 +611,6 @@ fn a_mate_is_carried_into_the_subassembly_and_a_joint_inside_is_refused() {
     );
 }
 
-/// A hinge on two picked edges. A's top-left edge (x −40, z 8, along y) and B's bottom-right edge
-/// (B's own x 10, z 0, along y) meet with B's bottom against the plane of A's top: B lies out to
-/// the left, x −60 to −40, z 8 to 13, centre (−50, 0, 10.5). Turned 90° about the hinge, B stands
-/// up over the edge: centre (−40 + 2.5, 0, 8 + 10) = (−37.5, 0, 18).
 #[test]
 fn a_hinge_on_two_picked_edges_turns_about_them() {
     let mut doc = Document::new();
@@ -731,8 +671,6 @@ fn a_hinge_on_two_picked_edges_turns_about_them() {
     assert!(model::kind("slide").is_ok_and(|k| k == MateKind::Prismatic));
 }
 
-/// Two picked frames, fixed: B's origin and axes on A's, so B turned 30° at (100, 50, 0) stands
-/// unturned at the origin, its box centred on (0, 0, 2.5).
 #[test]
 fn two_picked_frames_fix_the_origins_together() {
     let mut doc = Document::new();
@@ -766,9 +704,6 @@ fn two_picked_frames_fix_the_origins_together() {
     assert!(model::PickMode::of("vertex").is_err());
 }
 
-/// A conflict is traced to its mates. B and C are both fixed at A's origin by their frames
-/// (mates 1 and 2); seating C's bottom on B's top (z 5) would put C 5 mm from where mate 2 holds
-/// it, so the new mate is refused, naming all three.
 #[test]
 fn a_conflict_is_traced_to_every_mate_of_its_loop() {
     let mut doc = Document::new();
@@ -835,9 +770,6 @@ fn a_conflict_is_traced_to_every_mate_of_its_loop() {
     }
 }
 
-/// The solved poses as shown, and an exploded view that leaves them alone. A at the origin and
-/// C at (35, 0, 8): their middles (0, 0, 4) and (35, 0, 13) average (17.5, 0, 8.5), so exploded
-/// 10 mm A goes (−17.5, 0, −4.5) / 18.0693 × 10 = (−9.68493, 0, −2.49041) from where it was.
 #[test]
 fn solved_poses_are_shown_and_an_exploded_view_leaves_them_alone() {
     let mut doc = Document::new();
@@ -860,10 +792,6 @@ fn solved_poses_are_shown_and_an_exploded_view_leaves_them_alone() {
     assert_eq!(doc, before);
 }
 
-/// The STEP AP242 placements, read back by following the file's own references from each
-/// usage to its placement: A at the origin, the pair at the origin and at (0, −100, 0), and
-/// inside the pair B at (100, 50, 0) turned 30° and C at (35, 0, 8). Five products (the
-/// assembly, A, the pair, B, C) and five usages, every reference resolving, the same bytes twice.
 #[test]
 fn the_step_placements_are_the_definitions() {
     let mut doc = Document::new();
@@ -1039,8 +967,6 @@ fn released() -> lince_ailuros_project::removals::Release {
     }
 }
 
-/// The release's tool, fingers, plug and leaving part are each carried along their own path past
-/// what still stands: clear with the bridge away, blocked at the screw under it.
 #[test]
 fn release_checks_the_tool_fingers_plug_and_leaving_part_at_each_step() {
     use lince_ailuros_project::removals::Act;

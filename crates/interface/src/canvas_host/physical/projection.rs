@@ -1,5 +1,3 @@
-//! Bounded previews of the calibrated projector coordinates. Every corner and
-//! pointer has passed through the same homography used to target input.
 use super::*;
 use image::{Rgb, RgbImage};
 use std::io::Cursor;
@@ -27,10 +25,6 @@ pub(super) struct Surface {
 }
 
 impl Surface {
-    /// Whether `other` shows the same pictures and card captions as this, counting a later
-    /// image of a live effect as the same picture (`mesh::Tile::same_grant`): what a projector
-    /// may go on showing while the other is drawn. With no live picture this is equality of
-    /// the pictures and the parts' owners, captions and pictures.
     pub(super) fn same_pictures(&self, other: &Self) -> bool {
         self.images.len() == other.images.len()
             && self
@@ -46,8 +40,6 @@ impl Surface {
             })
     }
 
-    /// Whether `other` is this scene but for later images of its live effects: everything
-    /// else equal. With no live picture this is equality.
     pub(super) fn same_but_live(&self, other: &Self) -> bool {
         self.quad == other.quad
             && self.bounds == other.bounds

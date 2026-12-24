@@ -1,5 +1,3 @@
-//! The serialized Protein read contract, independent of storage and execution.
-
 mod decimal_operand;
 mod expression;
 mod include;

@@ -1,45 +1,3 @@
-//! Lince's interface.
-//!
-//! The program wires the core's parts into one process (`05n` §1): the Stage, Content and
-//! Dynamics threads, the journal of the saved scene, workers, and the backend in process with an
-//! adapter that turns its whole-row results into row changes. Decisions are in `DECISIONS.md`
-//! (P-12 lists the threads).
-//!
-//! This library has two faces:
-//!
-//! - [`product`]: what Lince itself (`crates/lince`) starts — the window, Park nested and Park as
-//!   the session — on the product's own data directory and the Cell the product opened;
-//! - [`development`]: the `lince-interface` binary's commands (`src/main.rs` is only its `main`), on a
-//!   development data directory that is never the owner's, and the driver's cases, each on a
-//!   temporary Cell (the product's `lince drive` runs them through here too).
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`product`] | The product's entry points: the interface on the product's data and Cell |
-//! | [`config`] | Commands, options, the development data directory and its guard |
-//! | [`backend`] | The Cell in process |
-//! | [`adapter`] | Whole-row results into snapshots and deltas, on the Cell's runtime |
-//! | [`bus`] | What the adapter sends Content (interim copy of Content's input types) |
-//! | [`fields`] | Field ids of Record rows |
-//! | [`mirror`] | A stand-in for Content's store, for checks |
-//! | [`fixtures`] | The workloads' Records and scenes |
-//! | [`headless`] | The headless run and its record |
-//! | [`e2e`] | Backend, adapter, Content and the Stage on its null host, together |
-//! | [`window`] | The first window: the same inside the host compositor (measured with `--features measure`) |
-//! | [`elements`] | The workspace's default elements: seeded once, restored, declared |
-//! | [`adding`] | Saved placements added while the program runs, through the Stage's extension |
-//! | [`store`] | The store's kinds, the Organ's Add, and declaring added or restored placements |
-//! | [`castles`] | Custom Castles: capture, files, and adding them again |
-//! | [`grants`] | File grants by gesture: minted off the Stage thread, answered through it |
-//! | [`folders`] | The folder listing behind the interface's file picker |
-//! | [`priority`] | Thread priorities: the frontend above the backend |
-//! | [`lesson`] | The lesson engine: the handbook's lessons on the practice workspace |
-//! | [`memory`] | The memory audit (`--features measure`), and freed memory given back after a burst of releases |
-//! | [`heap_audit`] | The live heap by allocating thread (`--features heap-audit`) |
-//! | [`launch`] | Programs launched onto the Stage's socket, without the Stage's driver settings, at the base priority |
-//! | [`caps`] | `CAP_SYS_NICE` used at start and never passed on to launched programs |
-//! | [`driver`] | Cases driven by the names of controls, each on a temporary Cell of its own |
-
 #![deny(unsafe_code)]
 #![recursion_limit = "256"]
 
@@ -185,14 +143,10 @@ compile_error!(
     "the features `jemalloc` and `heap-audit` each set the global allocator: build with one"
 );
 
-/// The environment variable jemalloc reads its options from (the sys crate's `_rjem_` prefix).
 const JEMALLOC_CONF: &str = "_RJEM_MALLOC_CONF";
 
 use config::Command;
 
-/// The handbook's source for this run (P-51): `LINCE_CONTENT` as inherited when it is usable
-/// (empty, or a local path outside the owner's Lince directory `owner`), else the repository's
-/// handbook, else none.
 fn content_source(owner: Option<&std::path::Path>) -> String {
     if let Ok(v) = std::env::var("LINCE_CONTENT") {
         match lesson::check_content(&v, owner) {
@@ -222,8 +176,6 @@ fn fail(message: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// The methods this program gives its bounded workers (Workspace M8): the Laboratory's study
-/// (stage 135) and the glTF importer that keeps every element (stage 076, D09.6).
 pub const WORKER_METHODS: &[lince_worker::Method] = &[
     lince_worker::Method {
         name: lince_laboratory::study::METHOD,
@@ -235,14 +187,6 @@ pub const WORKER_METHODS: &[lince_worker::Method] = &[
     },
 ];
 
-/// The `lince-interface` binary's whole run on `args` (the arguments after the program's name): its
-/// development commands on the development data directory, which is never the owner's Lince
-/// directory, and `drive`, whose cases each get a temporary Cell. Call it first thing in `main`,
-/// while the process has one thread.
-///
-/// The product runs its `drive` command through here as well (`product::drive`): the restart
-/// below starts the calling program again with the same arguments, so that program must route
-/// them here again.
 pub fn development(args: Vec<String>) -> ExitCode {
     if args.first().map(String::as_str) == Some(lince_worker::CHILD_COMMAND) {
         return crate::product::bounded_worker();

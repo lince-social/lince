@@ -1,18 +1,3 @@
-//! Ailuros: device access for external Signals (K108–K116). Each device may update only its
-//! granted Signal; access starts disabled.
-//!
-//! The devices are a live list ([`DEVICES`], K116 changed): read while the panel is open. Saving,
-//! enabling and disabling are changes answered by their own receipts (K115 changed). Issuing a
-//! token is a question, because its answer is a secret: the token is kept only while the castle
-//! exists, never in a row, never saved (K113).
-//!
-//! **Add to an Ailuros project** (Ailuros 03, the shortest usable path): an enrolled device, or a
-//! purchased USB camera of the computer running the Workspace, is added from here to a placement
-//! of an Ailuros project open in this window, under the device profile the person selects. The
-//! projects are reached through [`BenchProjects`], which the project side sets when a project
-//! opens; the binding is staged there, present and inactive. Adding enables nothing, issues
-//! nothing and keeps no camera index or path.
-
 pub mod drive;
 pub mod service;
 
@@ -32,20 +17,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The live list of devices: one row per device, whose `life_data` is `{"name", "revision", "uid",
-/// "public_key", "signal_uid", "enabled": bool, "expired": bool, "credential_epoch",
-/// "cooldown_seconds", "minimum", "maximum", "expires_at" (RFC 3339), "last_sequence",
-/// "last_received" (RFC 3339, or null)}`. One more row, without a name, carries `{"audience": the
-/// server's identity, "streams": [{"signal_uid", "revision", "value_type", "source_url"}]}`.
 pub const DEVICES: &str = "karma.devices";
-/// Saves a device's access, sent on the device it edits (none: an enrolment): `{"revision": n or
-/// null, "name", "public_key", "signal_slug", "enabled": bool, "cooldown_seconds": n, "minimum",
-/// "maximum", "expires_at"}` (K112).
 pub const SAVE: &str = "karma.save-device";
-/// Enables or disables the device it is sent on: `{"revision", "enabled": bool}` (K113).
 pub const ENABLE: &str = "karma.enable-device";
-/// A new access token for the device it is asked on: the form is `{"revision"}`; the answer is
-/// `{"token"}` (K113).
 pub const ISSUE: &str = "karma.issue-token";
 
 const NOTE: &str = "Each device can update only its granted Signal. Access starts disabled. Use an access token or signed requests; private keys stay on the device.";
@@ -61,26 +35,20 @@ const CAPTIONS: [&str; 7] = [
     "Access expiry · RFC3339 date and time",
 ];
 const SIGNAL: usize = 2;
-/// Ninety days, in ms: a new device's access term (K111).
 pub(super) const TERM_MS: i64 = 90 * civil::DAY;
 
-/// An instant as RFC 3339 in UTC, to the second.
 pub fn rfc3339_utc(ms: i64) -> String {
     let (y, mo, d) = civil::civil_from_days(ms.div_euclid(civil::DAY));
     format!("{y:04}-{mo:02}-{d:02}T{}+00:00", civil::hh_mm_ss(ms, 0))
 }
 
-/// A unit Karma Castle adds to an Ailuros project.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Adding {
-    /// An enrolled device of the live list: a microcontroller publishing to its Signal.
     Device(Choice),
-    /// A purchased USB camera, by the name the computer running the Workspace lists it under.
     Camera(String),
 }
 
 impl Adding {
-    /// Its name, as Karma or the computer gives it.
     pub fn name(&self) -> &str {
         match self {
             Adding::Device(choice) => &choice.name,
@@ -89,51 +57,34 @@ impl Adding {
     }
 }
 
-/// A placement of an open Ailuros project that a unit can be added to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
-    /// The project's identity.
     pub project: String,
-    /// The placement, as the project's `bench/devices.json` names it.
     pub placement: String,
-    /// The line the choice shows: project, placement, the unit installed there and its binding.
     pub line: String,
 }
 
-/// A device profile the person selects.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProfileChoice {
     pub id: String,
     pub line: String,
 }
 
-/// The camera list's answer: the names, or why there are none.
 pub type Cameras = Box<dyn FnOnce(&mut World, Result<Vec<String>, String>)>;
 
-/// The Ailuros projects open in this window, reached from Karma Castle. Set by the project side.
 pub struct BenchProjects {
-    /// Every device profile, in the order the choice offers them.
     pub profiles: fn() -> Vec<ProfileChoice>,
-    /// Every placement of every open project.
     pub targets: fn(&mut World) -> Vec<Target>,
-    /// Lists the cameras of the computer running the Workspace for the castle `item`.
     pub cameras: fn(&mut World, lince_content::vocab::ItemId, Cameras),
-    /// Binds the unit to the target under the profile id; answers what the person is told.
     pub bind: fn(&mut World, &Target, &str, &Adding) -> Result<String, String>,
 }
 
-/// What Add to an Ailuros project holds while the panel shows it.
 pub(super) struct Add {
-    /// The unit being added; `None` closes the choice.
     unit: Signal<Option<Adding>>,
-    /// The profile id selected for it.
     profile: Signal<Option<Arc<str>>>,
-    /// The placements of the open projects, read when the choice opens or is refreshed.
     targets: Signal<Arc<[Target]>>,
-    /// The cameras the computer listed, and what the last listing said.
     cameras: Signal<Arc<[String]>>,
     listed: Signal<Arc<str>>,
-    /// What the last binding said.
     said: Signal<Arc<str>>,
 }
 
@@ -154,14 +105,10 @@ pub(super) struct Kept {
     pub(super) open: Signal<bool>,
     pub(super) sub: SubId,
     editing: Signal<bool>,
-    /// The device the editor edits: its Record, revision and whether it is enabled.
     target: Cell<Option<(RecordId, i64, bool)>>,
     texts: Rc<Texts>,
-    /// The token issued for a device while this castle exists (K113).
     token: RefCell<Option<(RecordId, Arc<str>)>>,
-    /// Counts issued tokens, for the rows that offer to copy one.
     issued: Signal<u32>,
-    /// Add to an Ailuros project.
     add: Add,
 }
 
@@ -180,7 +127,6 @@ impl Kept {
     }
 }
 
-/// A device's line (K110): "{name} · disabled (or expired, or enabled) · {n}s cooldown · {min} to {max}".
 pub fn device_line(r: &form::Row) -> String {
     let d = &r.data;
     let state = if !form::jbool(d, "enabled") {
@@ -199,7 +145,6 @@ pub fn device_line(r: &form::Row) -> String {
     )
 }
 
-/// A device's two detail lines (K110).
 pub fn device_details(d: &J) -> [String; 2] {
     [
         format!(
@@ -217,7 +162,6 @@ pub fn device_details(d: &J) -> [String; 2] {
     ]
 }
 
-/// The setup a device's firmware needs (K114), as JSON text.
 pub fn setup_json(audience: &str, d: &J) -> String {
     let signal = form::jstr(d, "signal_uid");
     json!({
@@ -233,8 +177,6 @@ pub fn setup_json(audience: &str, d: &J) -> String {
     .to_string()
 }
 
-/// One enrolled device as a placement's device choice offers it (Ailuros 03 **Bind device**): its
-/// row, its identity, its access state and the stream Karma lists for its Signal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub record: RecordId,
@@ -242,15 +184,12 @@ pub struct Choice {
     pub name: String,
     pub uid: String,
     pub signal: String,
-    /// The stream configured for the Signal, as `(value_type, reads an upstream URL)`; `None`
-    /// when the list carries none for it.
     pub stream: Option<(String, bool)>,
     pub enabled: bool,
     pub expired: bool,
 }
 
 impl Choice {
-    /// The line the device choice shows: the device's own line, then what its Signal streams.
     pub fn line(&self, row: &form::Row) -> String {
         let stream = match &self.stream {
             Some((kind, false)) => format!("streams {kind}"),
@@ -261,8 +200,6 @@ impl Choice {
     }
 }
 
-/// The devices of the live list ([`DEVICES`]) a placement can choose from, each with the stream
-/// its Signal is configured as. The nameless row carries the streams and is not a device.
 pub fn choices(rows: &[form::Row]) -> Vec<Choice> {
     let streams: Vec<&J> = rows
         .iter()
@@ -297,8 +234,6 @@ pub fn choices(rows: &[form::Row]) -> Vec<Choice> {
         .collect()
 }
 
-/// Sends a change of a device's access (K115 changed): it says it waits, then that Lince
-/// confirmed, or the refusal; `done` runs when it is accepted.
 pub(super) fn send(
     w: &mut World,
     k: &Rc<Castle>,
@@ -323,7 +258,6 @@ pub(super) fn send(
     });
 }
 
-/// The panel (K108–K109), built while it is open.
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let k = cx.k.clone();
     let (sub, item) = (k.ailuros.sub, cx.item);
@@ -423,7 +357,6 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     });
 }
 
-/// One device (K110) with its buttons.
 fn device(
     w: &mut World,
     list: NodeIdx,
@@ -554,7 +487,6 @@ fn device(
     }
 }
 
-/// Opens Add to an Ailuros project for `unit`, reading the open projects' placements.
 fn open_add(w: &mut World, k: &Rc<Castle>, unit: Adding) {
     let a = &k.ailuros.add;
     let Some(projects) = w.ext::<BenchProjects>() else {
@@ -579,7 +511,6 @@ fn open_add(w: &mut World, k: &Rc<Castle>, unit: Adding) {
     w.set(a.unit, Some(unit));
 }
 
-/// Asks the computer running the Workspace for its cameras.
 fn list_cameras(w: &mut World, k: &Rc<Castle>, item: lince_content::vocab::ItemId) {
     let Some(projects) = w.ext::<BenchProjects>() else {
         return say(
@@ -621,7 +552,6 @@ fn list_cameras(w: &mut World, k: &Rc<Castle>, item: lince_content::vocab::ItemI
     );
 }
 
-/// The cameras of the computer running the Workspace, once listed, each offered to a project.
 fn cameras(w: &mut World, parent: NodeIdx, k: &Rc<Castle>) {
     let a = &k.ailuros.add;
     let listed = a.listed;
@@ -645,7 +575,6 @@ fn cameras(w: &mut World, parent: NodeIdx, k: &Rc<Castle>) {
     );
 }
 
-/// Add to an Ailuros project, while a unit is being added: its profile, then its placement.
 fn adding(w: &mut World, parent: NodeIdx, k: &Rc<Castle>, unit: &Adding) {
     let a = &k.ailuros.add;
     let col = form::section(w, parent, "Add to an Ailuros project");
@@ -717,7 +646,6 @@ fn adding(w: &mut World, parent: NodeIdx, k: &Rc<Castle>, unit: &Adding) {
     look::status(w, col, "Added", move |w| w.get(said));
 }
 
-/// Binds the unit being added to `target` under the selected profile.
 fn bind_here(w: &mut World, k: &Rc<Castle>, target: &Target) {
     let a = &k.ailuros.add;
     let Some(projects) = w.ext::<BenchProjects>() else {
@@ -742,7 +670,6 @@ fn bind_here(w: &mut World, k: &Rc<Castle>, target: &Target) {
     say(w, k, said);
 }
 
-/// The access editor (K111–K112).
 fn editor(w: &mut World, parent: NodeIdx, k: &Rc<Castle>) {
     let a = &k.ailuros;
     let col = form::section(w, parent, "Device access");

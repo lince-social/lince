@@ -1,4 +1,3 @@
-//! Original notices for the character and its optional providers, speech and decision models.
 pub const ENTRIES: &[(&str, &str, &str)] = &[
     (
         "Fiote lynx character",

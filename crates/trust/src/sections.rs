@@ -1,6 +1,3 @@
-//! The sections of the Trust Castle: the controls of each. What the Cell answers shows below the
-//! section (`crate::results`); asking around keeps its own replies (`crate::remote`).
-
 use crate::form::{F, Scope, T};
 use crate::runs::What;
 use crate::state::{REVIEW_CLAIM, REVIEW_CONTACT, REVIEW_RECIPE};
@@ -14,7 +11,6 @@ use lince_controls::look;
 use serde_json::Value as J;
 use std::sync::Arc;
 
-/// Builds section `section` (its place in `state::SECTIONS`).
 pub fn build(w: &mut World, p: NodeIdx, st: &St, section: usize) {
     match section {
         0 => contacts(w, p, st),
@@ -29,7 +25,6 @@ pub fn build(w: &mut World, p: NodeIdx, st: &St, section: usize) {
     }
 }
 
-/// An identity as "kind:uid".
 pub fn identity(v: &J) -> String {
     format!("{}:{}", text(&v["kind"], ""), text(&v["uid"], ""))
 }
@@ -292,7 +287,6 @@ fn paths(w: &mut World, p: NodeIdx, st: &St) {
     );
 }
 
-/// An exact activity definition, as the Cell wrote it.
 pub fn measurement_caption(m: &J) -> String {
     let unit = &m["unit"];
     let unit = if unit.is_object() {
@@ -523,7 +517,6 @@ fn analysis(w: &mut World, p: NodeIdx, st: &St) {
     ask_button(w, p, st, "My saved queries", What::ListQueries, J::Null);
 }
 
-/// "Open full trust analysis", under a section's title while the castle shows it alone.
 fn full_analysis(w: &mut World, p: NodeIdx, st: &St) {
     let (s, s2) = (st.clone(), st.clone());
     part(
@@ -812,7 +805,6 @@ fn custody(w: &mut World, p: NodeIdx, st: &St) {
 
 pub const CATEGORIES: [&str; 3] = ["Experience claim", "Credential", "Activity recommendation"];
 
-/// What a claim's publisher declares about how it was made.
 pub fn provenance(authorship: &J) -> String {
     let generated = authorship;
     if generated["kind"] != "generated" {
@@ -827,7 +819,6 @@ pub fn provenance(authorship: &J) -> String {
     )
 }
 
-/// A claim statement in one line: who publishes what about whom.
 pub fn statement_line(statement: &J) -> String {
     let d = &statement["descriptor"];
     format!(
@@ -839,7 +830,6 @@ pub fn statement_line(statement: &J) -> String {
     )
 }
 
-/// The profile claim being inspected, with the two questions about it and the check kept of it.
 fn profile(w: &mut World, p: NodeIdx, st: &St) {
     let (s, s2) = (st.clone(), st.clone());
     part(

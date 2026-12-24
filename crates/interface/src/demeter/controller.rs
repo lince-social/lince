@@ -1,5 +1,3 @@
-//! Local Demeter editor actions. The host delivers requests to the Castle's
-//! Cell and matches replies to its current editor session.
 use super::{DemeterCastle, Operation, Reply, Tab, editor};
 use engine::demeter::Command;
 use nucleus::demeter::{self, Acquisition, Bounds, FoodBound, FoodChoice, Period};
@@ -54,8 +52,6 @@ fn inspect(plan: String) -> Effect {
     )
 }
 
-/// What the page reads from the Cell when it opens: the selected food's composition on Foods /
-/// prices, the plan's shopping list on Results.
 fn page(s: &DemeterCastle) -> Option<Effect> {
     match s.tab.page() {
         Tab::Foods => {

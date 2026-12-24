@@ -1,7 +1,3 @@
-//! The window's clipboard on its parent's seat. Wayland needs the serial of a
-//! real user input on this connection. Keep the offer live while focus moves to
-//! the browser. Only an explicit paste reads data from another application.
-
 use super::{SeatReader, SeatState};
 use crate::host::ClipboardEvent;
 use crate::shell::clipboard::{PASTE_LIMIT, PIPE_IDLE, PIPE_TOTAL, TEXT_MIMES, read_within};

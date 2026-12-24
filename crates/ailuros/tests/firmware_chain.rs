@@ -1,40 +1,3 @@
-//! The ESP32-C3 firmware chain, run for real (Ailuros 14, "Test `firmware_target`").
-//!
-//! Three results, never one:
-//!
-//! 1. the host test: the plan's `sample.rs`, as the generated project carries it, compiled with
-//!    `--test` by the pinned toolchain's own `rustc` and run;
-//! 2. the RISC-V library build of the same source, by the same compiler, for the C3's target;
-//! 3. the separately linked board image: a freshly exported C3 project through the product chain,
-//!    `c3::chain::build` — `cargo.vendor`, `cargo.build` and `espflash.save-image`, each its own
-//!    confined job through the worker's reviewed adapters and the bounded-worker shim — adopted
-//!    with `c3::adopt_build`.
-//!
-//! Then a pin moves after compilation and the image is stale, and an S3 artifact is fed to the C3
-//! selection: both are refused by the installation path itself before it connects to any device.
-//! The project's Cargo, its build scripts and espflash only ever run inside the chain's jobs; this
-//! file starts `rustc` for the plan's two scratch commands, `--version` queries, and the host test
-//! it built.
-//!
-//! The shim is the worker crate's `lince-bounded-worker`: build it first
-//! (`cargo build -p lince-worker --bin lince-bounded-worker`), or name it in
-//! `LINCE_BOUNDED_WORKER`.
-//!
-//! It needs what a builder needs, so it is ignored by default:
-//!
-//! - the network, for the one `cargo.vendor` job;
-//! - the pinned toolchain, `rustup toolchain install 1.93.0 --profile minimal --target
-//!   riscv32imc-unknown-none-elf`, found in `$RUSTUP_HOME` (default `~/.rustup`) or at
-//!   `LINCE_C3_TOOLCHAIN` (the toolchain's root, holding `bin/cargo`);
-//! - espflash 3.3.0, at `LINCE_ESPFLASH` or else on `PATH`. The 4.x releases the adapter also
-//!   reviewed refuse an `esp-hal` program that carries no ESP-IDF app descriptor, and this project
-//!   carries none. The confined adapter grants the dynamic loader under `/lib`, `/lib64` and
-//!   `/usr/lib` only, so an espflash whose interpreter lives in `/nix/store` cannot start inside
-//!   it.
-//!
-//! Every expected value below is a literal from the plan or the boot ROM's image format, never a
-//! value the code under test computed.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -50,11 +13,8 @@ use lince_worker::tool::cargo;
 use lince_worker::tool::profile::Profile;
 use lince_worker::{Budget, Cancel, ContentDir, Limits};
 
-/// A hardware address the installation is authorized for. No device answers to it: every
-/// installation below must be refused before one is reached.
 const MAC: &str = "12:34:56:78:9a:bc";
 
-/// The device side of an installation. Reaching any of it is the failure under test.
 struct NoDevice;
 
 impl project::Device for NoDevice {
@@ -72,8 +32,6 @@ impl project::Device for NoDevice {
     }
 }
 
-/// Installs `artifact` on the C3 at `root` with an authorization reviewed for it, and says why it
-/// was refused; panics if the installation path reached for a device first.
 fn refused_before_any_device(root: &Path, artifact: &Artifact, chip: &str) -> String {
     let identity = Identity {
         protocol: 1,
@@ -98,8 +56,6 @@ fn refused_before_any_device(root: &Path, artifact: &Artifact, chip: &str) -> St
     refused
 }
 
-/// The plan's two scratch commands with `rustc`: the host test, built and run, and the same source
-/// as a library for the C3's target. Neither starts a device. Says what the host test reported.
 fn host_test_and_risc_v_library(rustc: &Path, scratch: &Path) -> String {
     let generated = c3::controller_source()
         .into_iter()
@@ -148,17 +104,11 @@ fn host_test_and_risc_v_library(rustc: &Path, scratch: &Path) -> String {
     report
 }
 
-/// The toolchain the C3 project pins, as the plan's project generator writes it.
 const PINNED: &str = "1.93.0";
-/// `EM_RISCV`, the ELF machine number of a RISC-V object.
 const EM_RISCV: u16 = 243;
-/// The first byte of every ESP image, the boot ROM's own magic.
 const ESP_IMAGE_MAGIC: u8 = 0xE9;
-/// The first two bytes of an ESP-IDF partition table entry (`0x50AA`, little-endian).
 const PARTITION_MAGIC: [u8; 2] = [0xAA, 0x50];
 
-/// The worker crate's `lince-bounded-worker`, which answers `bounded-tool`: `LINCE_BOUNDED_WORKER`,
-/// or the one Cargo built beside this test's own target folder.
 fn shim() -> PathBuf {
     if let Some(path) = std::env::var_os("LINCE_BOUNDED_WORKER") {
         return path.into();
@@ -177,7 +127,6 @@ fn shim() -> PathBuf {
     beside
 }
 
-/// The pinned toolchain's root: `LINCE_C3_TOOLCHAIN`, or rustup's own toolchain folder.
 fn toolchain_root() -> PathBuf {
     if let Some(root) = std::env::var_os("LINCE_C3_TOOLCHAIN") {
         return root.into();
@@ -190,9 +139,6 @@ fn toolchain_root() -> PathBuf {
     rustup.join("toolchains").join(format!("{PINNED}-{host}"))
 }
 
-/// The espflash a builder selected: `LINCE_ESPFLASH`, or the first one on `PATH` — in
-/// `nix develop .#ailuros-tools`, that shell's espflash 3.3.0 from `/nix/store`, whose loader and
-/// libraries the worker grants from its own ELF.
 fn espflash_program() -> PathBuf {
     if let Some(path) = std::env::var_os("LINCE_ESPFLASH") {
         return path.into();
@@ -204,7 +150,6 @@ fn espflash_program() -> PathBuf {
         .expect("espflash is on PATH or at LINCE_ESPFLASH")
 }
 
-/// What `<program> --version` prints, first line, trimmed.
 fn version_line(program: &Path, flag: &str) -> String {
     let out = Command::new(program)
         .arg(flag)
@@ -220,7 +165,6 @@ fn version_line(program: &Path, flag: &str) -> String {
         .to_string()
 }
 
-/// The second word of a `<name> <version> …` line.
 fn second_word(line: &str) -> String {
     line.split_whitespace()
         .nth(1)

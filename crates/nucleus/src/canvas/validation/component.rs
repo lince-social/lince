@@ -23,7 +23,6 @@ enum Mode {
 }
 
 impl Setting {
-    /// Checks a value against the declared setting type and bounds.
     pub fn accepts(&self, value: &Value) -> bool {
         match self {
             Self::Boolean { .. } => value.is_boolean(),
@@ -62,11 +61,6 @@ impl Setting {
 }
 
 impl Descriptor {
-    /// Checks the native kind identifier, capability limits, and setting defaults.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the descriptor cannot be advertised by the Canvas registry.
     pub fn validate(&self) -> Result<(), String> {
         if self.kind.is_empty()
             || self.kind.len() > 80
@@ -95,11 +89,6 @@ impl Descriptor {
 }
 
 impl Component {
-    /// Validates a component for placement or configuration in the current registry.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an unsupported operation, an invalid component or an exceeded limit.
     pub fn validate(&self, registry: &[Descriptor], configuring: bool) -> Result<(), String> {
         let mode = if configuring {
             Mode::Configure
@@ -110,11 +99,6 @@ impl Component {
         bounded(self)
     }
 
-    /// Validates stored content even if the current registry disallows new placements.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for missing descriptors, invalid content, or exceeded limits.
     pub fn validate_snapshot(&self, registry: &[Descriptor]) -> Result<(), String> {
         self.validate_tree(registry, Mode::Snapshot, 0, &mut 0)?;
         bounded(self)
@@ -236,14 +220,8 @@ impl Component {
     }
 }
 
-/// The most descriptors a component registry holds.
 pub const MAX_REGISTRY: usize = 512;
 
-/// Checks registry limits, unique native kinds, and all descriptors.
-///
-/// # Errors
-///
-/// Returns an error if the registry has too many entries, duplicate kinds, or invalid descriptors.
 pub fn validate_registry(components: &[Descriptor]) -> Result<(), String> {
     if components.len() > MAX_REGISTRY {
         return Err(format!(

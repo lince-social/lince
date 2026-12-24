@@ -1,19 +1,3 @@
-//! The controller's own tests, run on this host (Ailuros 14, "Separate pure Rust tests … Reproduce
-//! a known sample sequence on a host").
-//!
-//! **What runs.** The controller's portable half carries its own tests: `driver.rs` runs the
-//! clocked update on a recorded board and expects `01 00 55 05` then `02 00 aa 0a`, the known
-//! sequence. The firmware crate itself cannot be compiled for a host, because its board layer
-//! (`esp-hal`) is a dependency of the whole package. [`package`] therefore wraps exactly the
-//! project's portable sources ([`PORTABLE`], byte for byte) in a generated library with no
-//! dependency, and [`run`] hands it to the reviewed `cargo.test`: one confined job,
-//! offline and `--locked`, `--lib` only, so the only tests that run are the ones those files
-//! declare. Nothing is fetched, nothing reaches a device, and it runs only when a person asks.
-//!
-//! **What it says.** Each test's full name and whether it passed, from the harness's own report
-//! ([`lince_worker::tool::cargo::test_results`]). A host test is its own result: it is not a
-//! target build, an emulation, an installation or an enrollment.
-
 use std::collections::BTreeMap;
 
 use lince_worker::Closure;
@@ -47,7 +31,6 @@ version = "0.1.0"
 
 const CARGO_CONFIG: &str = "[net]\noffline = true\n";
 
-/// The generated library root: the controller's portable modules, and nothing else.
 pub const LIB_RS: &str = r#"//! The controller's portable half, for its own host tests.
 //! Generated; the builder edits `sample.rs`, `control.rs` and `driver.rs`.
 pub mod control;
@@ -55,9 +38,6 @@ pub mod driver;
 pub mod sample;
 "#;
 
-/// The generated package for `project`, the controller's firmware files by their path inside its
-/// folder: every member by its path in the package. Refused when a portable source or the
-/// toolchain pin is missing.
 pub fn package(project: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, Vec<u8>>> {
     let take = |path: &str| {
         project.get(path).ok_or_else(|| {
@@ -92,9 +72,6 @@ pub fn package(project: &BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, V
     Ok(package)
 }
 
-/// Runs `project`'s own tests on this host with the selected `cargo`, confined: each test's full
-/// name and whether it passed, and the job as it ran. A failing test is an answer; a package that
-/// does not compile, a report cut short or a project with no test is an error.
 pub fn run(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<(String, bool)>, Ran)> {
     let Jobs {
         tools,
@@ -180,8 +157,6 @@ pub fn run(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<(Stri
 mod tests {
     use super::*;
 
-    /// The package carries the controller's portable sources byte for byte under a generated
-    /// library with no dependency, so only their own tests can run and nothing is fetched.
     #[test]
     fn the_host_test_package_is_the_controllers_own_portable_half() {
         let project: BTreeMap<String, Vec<u8>> = super::super::source_files()

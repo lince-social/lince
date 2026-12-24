@@ -1,6 +1,3 @@
-//! Stage 040's completion check on the fixture pack, generated in code over stage 038's fixture
-//! arm: no anatomical dataset is read.
-
 use super::*;
 use crate::skin::fixture::{self, BEND_AXIS, ELBOW, SHOULDER, WRIST};
 
@@ -18,9 +15,6 @@ fn joint_world(rig: &Rig, pose: &Pose, joint: u16) -> Xform {
     rig.world(pose)[usize::from(joint)]
 }
 
-/// The card's check: the structure found in two views; annotations attached to a structure, to
-/// an ambiguous point once a candidate is chosen, and to the uncovered hand with its coverage
-/// missing; the detail hidden while the annotations follow the pose; reopened and recovered.
 #[test]
 fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
     let rig = fixture::rig();
@@ -224,8 +218,6 @@ fn a_structure_is_found_in_two_views_annotated_hidden_and_recovered() {
     assert_eq!(reopened.recover(&longer, &biceps), Recovery::RigChanged);
 }
 
-/// The pack pins its detail: a changed shape is refused when the detail is read; the mapping to
-/// rig controls is explicit, partial and many-to-many; bad texts are refused at their line.
 #[test]
 fn the_pack_pins_its_detail_and_maps_structures_to_controls() {
     let text = pack_text();

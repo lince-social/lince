@@ -1,7 +1,3 @@
-//! Ailuros 09 and Behavior: `family_update`. An upstream model change arrives while a local
-//! package and tolerance correction stands; every affected placement and verdict is listed before
-//! adoption; one update is rejected and another adopted in the same review; the previously built
-//! revision stays reproducible; and a revoked library connection leaves the pinned copy readable.
 #[path = "support/parts.rs"]
 mod fixture;
 
@@ -65,8 +61,6 @@ fn field(name: &str) -> Key {
     Key::Field(name.into())
 }
 
-/// Pin K becomes 3 in the supplier's actual symbol, pad and database row.
-/// Matching the text K must never move an existing wire to the new number.
 #[tokio::test]
 async fn a_renumbered_pin_needs_a_decision_and_cannot_take_the_old_connection() {
     let dir = tempfile::tempdir().unwrap();
@@ -134,7 +128,6 @@ async fn a_renumbered_pin_needs_a_decision_and_cannot_take_the_old_connection() 
     assert_eq!(fork.pin().revision, "1");
 }
 
-/// `family_update`: the whole refresh, from the local correction to the adopted merge.
 #[tokio::test]
 async fn family_update() {
     let dir = tempfile::tempdir().unwrap();

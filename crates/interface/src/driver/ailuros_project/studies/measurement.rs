@@ -1,5 +1,3 @@
-//! The operator freezes the specimen and the acceptance band before entering
-//! a reading. Only the study owner resolves the corresponding field sample.
 use super::{Attempt, Inputs, Key, Selection, Session, records};
 use crate::driver::ailuros_project::{Castle, assembly::motion, caption, part::loads::network};
 use lince_ailuros_project::{

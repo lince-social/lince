@@ -6,12 +6,9 @@ use sqlx::SqlitePool;
 use super::OpRow;
 use crate::{StoreError, concepts::resolve};
 
-/// Prefix for an Assertion link selector.
 pub const LINK_PREFIX: &str = "link:";
-/// Scope selector for all Assertion links.
 pub const LINK_ALL: &str = "link:*";
 
-/// The resolved Assertion predicates a scope admits.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LinkScope {
     pub all: bool,
@@ -19,7 +16,6 @@ pub struct LinkScope {
 }
 
 impl LinkScope {
-    /// Reports whether the scope includes any Assertion links.
     pub fn wanted(&self) -> bool {
         self.all || !self.predicates.is_empty()
     }
@@ -44,18 +40,14 @@ fn named_links(scope: &[String]) -> impl Iterator<Item = &str> {
         .filter(|name| *name != "*")
 }
 
-/// Lists explicit predicate names from a scope, excluding the all-links selector.
 pub fn link_names(scope: &[String]) -> Vec<String> {
     named_links(scope).map(str::to_owned).collect()
 }
 
-/// Checks whether the scope contains an Assertion link selector.
 pub fn names_links(scope: &[String]) -> bool {
     scope.iter().any(|entry| entry.starts_with(LINK_PREFIX))
 }
 
-/// Resolves named link selectors against the Concept catalog. Absent scope
-/// allows all links.
 pub async fn resolve_link_scope(
     pool: &SqlitePool,
     scope: Option<&[String]>,
@@ -78,7 +70,6 @@ pub async fn resolve_link_scope(
     Ok(resolved)
 }
 
-/// Filters operations by field and predicate while preserving their order.
 pub fn narrow_ops_to_scope(
     ops: Vec<OpRow>,
     scope: Option<&[String]>,
@@ -101,8 +92,6 @@ pub fn narrow_ops_to_scope(
         .collect()
 }
 
-/// Checks scope at the operation-class level, for example when queuing tips.
-/// Use the link-aware check when a predicate payload is available.
 pub fn op_in_scope(tbl: &str, kind: &str, field: &str, scope: Option<&[String]>) -> bool {
     let Some(scope) = scope else {
         return true;
@@ -114,7 +103,6 @@ pub fn op_in_scope(tbl: &str, kind: &str, field: &str, scope: Option<&[String]>)
     op_in_scope_with_links(tbl, kind, field, Some(scope), None, &links)
 }
 
-/// Checks both the property scope and resolved Assertion predicate selection.
 pub fn op_in_scope_with_links(
     tbl: &str,
     kind: &str,

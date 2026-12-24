@@ -1,42 +1,3 @@
-//! A case carried out in the running program: each step through the Stage's own input lane, each
-//! wait and expectation polled against what Content and the Stage say.
-//!
-//! **A wait that cannot succeed ends early.** A wait polls up to the case's `timeout`, but a wait
-//! on a control (`wait for`, `expect`, `wait gone`, and the look for the control a press, a hover,
-//! a drag or a wheel acts on) fails at once, with the reason it would have given at the timeout,
-//! when one of two rules says that waiting longer cannot change its outcome:
-//! - **off the output**: scrolling leaves a control off the output, or a label clipped during
-//!   a painted check, at the same place [`OFF_TRIES`] times over at least [`OFF_FOR`];
-//! - **no progress**: nothing in the program changed for the case's `patience` (5 s by default):
-//!   not the accessible tree (its controls, names, values, states and boxes), not the jobs (none
-//!   in flight, none started or landed), not the Stage's transactions from Content, not where the
-//!   Stage places the awaited control; and the program is not busy elsewhere: no child process
-//!   (a bounded worker), less than half a core spent ([`COMPUTING`]), the Stage's layout asleep.
-//!
-//! **A case goes on after a failed step.** Each failure is recorded (its line, step and reason,
-//! the accessible tree, the output's picture on a host that gives one) and the next step runs, so
-//! one run reports every failure a case meets; each later failure is marked as coming after the
-//! first (`after_failure`, `first_failure_line`) and whether the screen changed between the two
-//! (`screen_changed`), to tell root causes from their consequences ([`Failures`]). The case fails
-//! when any step failed. A case-wide time limit ([`Reach::limit`]) ends it, the steps left
-//! counted as a failure; each failure is also written to the case's journal as it happens, so a
-//! crash loses none ([`Reach::journal`]).
-//!
-//! The expectations themselves are as strict as ever: a rule only stops a poll whose last look
-//! failed, with that look's reason. Waits on a state that is still changing keep their whole
-//! timeout: `moving`, `wait rest`, `settle` and the placing of every store kind are not watched,
-//! and anything that moves or computes counts as a change. `patience 0` in a case (or
-//! `drive --patient`) turns both rules off.
-//!
-//! **What a journey's steps may and may not touch.** `advance` moves only the clock the program
-//! reads ([`Run::advance`]); `wait committed` and every `number` expectation read the program's own
-//! labels through the Content thread ([`super::find::ask`]), never the document; `interrupt` is a
-//! fault put to the root scope as an event, so the step writes nothing itself ([`Run::interrupt`]);
-//! and `relaunch` only *checks* identity — it tells a new process over the project's data
-//! directory from a second window of the same process, which proves neither a reopen nor a
-//! transfer ([`Run::relaunch`]). Counters stay read-only: a case that wants a different count
-//! must make the program produce it.
-
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -57,8 +18,6 @@ use super::case::{Case, Line, Payload, State, Step, Target};
 use super::find::{self, Found};
 use super::input;
 
-/// A rejected composition also has a label. Require the checked document
-/// and its own live text, even if a board added other items in the meantime.
 fn starter_labels(
     w: &mut World,
     store: &lince_components::composition::CompositionStore,
@@ -79,36 +38,23 @@ fn starter_labels(
     (labels > 0).then_some(labels).ok_or_else(|| format!("item {item} checked but no live text"))
 }
 
-/// What the window run lends a case: the Stage's control lane and status, Content's poster, the
-/// way onto the Stage thread, and the first output.
 pub struct Reach<'a> {
     pub ctl: &'a mut lince_wire::Sender<StageCtl>,
     pub status: &'a StageStatus,
     pub poster: Option<Poster>,
     pub adder: crate::adding::Adder,
-    /// The first output: device px and scale.
     pub output: ([u32; 2], f32),
-    /// Whether the host gives its picture back (`painted`, `snapshot`).
     pub picture: bool,
-    /// Where pictures and crops are written.
     pub out_dir: PathBuf,
-    /// Where each failure is written as it happens, a JSON line (the case's journal): the
-    /// failures known before a crash, for the `drive` command.
     pub journal: Option<PathBuf>,
-    /// The case's time limit from its first step: the steps left then are not run (a failure).
     pub limit: Option<Duration>,
 }
 
-/// A control Content has, where the Stage shows it.
 #[derive(Clone, Debug)]
 struct Seen {
     found: Found,
-    /// Its box on the first output, logical px; `None`: no view shows it there.
     at: Option<[f32; 4]>,
-    /// The part left for a pointer after clipping to every scroll viewport.
     visible: Option<[f32; 4]>,
-    /// Where the Stage places it, logical px, on the output or off it; `None`: hidden, or no view
-    /// places it.
     placed: Option<[f32; 4]>,
     hidden: bool,
 }
@@ -124,7 +70,6 @@ impl Seen {
         })
     }
 
-    /// Rebuilding a row at the same position can replace the handler.
     fn same_target(&self, other: &Self) -> bool {
         self.found.item == other.found.item
             && self.found.node == other.found.node
@@ -143,8 +88,6 @@ impl Seen {
         })
     }
 
-    /// A scroll intent uses logical coordinates, but the Stage snaps the viewport edges to
-    /// pixels. Leave a little room at the fold without making a tall label exceed its panel.
     fn label_margin(&self) -> f32 {
         self.found
             .viewports
@@ -155,20 +98,11 @@ impl Seen {
     }
 }
 
-/// How many tries to scroll a control into view, at least, before the off-output rule ends its
-/// wait.
 const OFF_TRIES: u32 = 3;
-/// How long, at least, a control stays at one place off the output before that rule ends its wait.
 const OFF_FOR: Duration = Duration::from_millis(500);
-/// How often the no-progress rule looks at the program.
 const SAMPLE: Duration = Duration::from_millis(250);
-/// The share of one core the program spends, between two looks of the no-progress rule, from
-/// which it counts as computing (a change): a solve on a thread of its own that shows nothing
-/// until it ends.
 const COMPUTING: f64 = 0.5;
 
-/// Whether this process has a child process (a bounded worker, a converter): the program waits
-/// on work done elsewhere, which counts as a change for the no-progress rule.
 fn children_running() -> bool {
     std::fs::read_dir("/proc/self/task").is_ok_and(|tasks| {
         tasks.flatten().any(|task| {
@@ -178,8 +112,6 @@ fn children_running() -> bool {
     })
 }
 
-/// Whether the program spent at least [`COMPUTING`] of a core since the last look (`last`: when,
-/// and its CPU time then, ms), which this look replaces.
 fn computing(last: &mut Option<(Instant, f64)>, now: Instant, cpu_ms: f64) -> bool {
     let busy = last.is_some_and(|(then, cpu)| {
         let wall = now.duration_since(then).as_secs_f64() * 1e3;
@@ -189,8 +121,6 @@ fn computing(last: &mut Option<(Instant, f64)>, now: Instant, cpu_ms: f64) -> bo
     busy
 }
 
-/// The off-output rule: a control that is there, off the output, and stays at the same place
-/// through the tries to scroll it into view.
 #[derive(Clone, Copy, Debug, Default)]
 struct OffOutput {
     node: Option<NodeIdx>,
@@ -200,7 +130,6 @@ struct OffOutput {
 }
 
 impl OffOutput {
-    /// A moving clip or a new label at the same position is progress too.
     fn stuck_label(&mut self, last: Option<&Seen>, seen: &Seen, now: Instant) -> bool {
         if last.is_none_or(|s| !s.same_target(seen) || s.found.value != seen.found.value) {
             *self = Self::default();
@@ -209,9 +138,6 @@ impl OffOutput {
             .is_some_and(|at| self.stuck(seen.found.node, at, now))
     }
 
-    /// Notes a try at `now` to scroll control `node`, placed at `at` off the output, into view:
-    /// whether it has stayed at that place through [`OFF_TRIES`] tries over [`OFF_FOR`]. Another
-    /// control or another place starts the count again.
     fn stuck(&mut self, node: NodeIdx, at: [f32; 4], now: Instant) -> bool {
         let same =
             self.node == Some(node) && self.at.iter().zip(&at).all(|(a, b)| (a - b).abs() <= 0.5);
@@ -232,7 +158,6 @@ impl OffOutput {
     }
 }
 
-/// The no-progress rule: what the program showed at each look, and since when it is the same.
 #[derive(Clone, Copy, Debug)]
 struct Stillness {
     patience: Duration,
@@ -249,8 +174,6 @@ impl Stillness {
         }
     }
 
-    /// Notes a look at `now` (`None`: the program is busy or could not be asked, which counts as
-    /// a change): whether it has shown the same for the whole patience.
     fn still(&mut self, sample: Option<u64>, now: Instant) -> bool {
         if sample.is_none() || sample != self.last {
             self.last = sample;
@@ -261,12 +184,8 @@ impl Stillness {
     }
 }
 
-/// What a step says about itself in the record.
 type Told = Result<Option<serde_json::Value>, String>;
 
-/// Read both boundaries without posting a request to Content or waking Stage.
-/// Image landings count textures committed to a frame. Presentation callbacks
-/// count whole frames and can arrive later than their submissions.
 struct Sample {
     started: Instant,
     deadlines: lince_stage::stage::presentation_meter::Deadlines,
@@ -331,7 +250,6 @@ impl Sample {
     }
 }
 
-/// Equal time for each segment, including the exact last point.
 fn along(points: &[[f64; 2]], fraction: f64) -> [f64; 2] {
     let step = fraction * (points.len() - 1) as f64;
     let i = step as usize;
@@ -344,60 +262,31 @@ fn along(points: &[[f64; 2]], fraction: f64) -> [f64; 2] {
 struct Run<'a> {
     r: Reach<'a>,
     timeout: Duration,
-    /// The no-progress rule's patience; `None`: every wait polls its whole timeout (both rules
-    /// off).
     patience: Option<Duration>,
-    /// The step being carried out, as the case writes it: what a wait that ends early names.
     awaited: String,
-    /// The off-output rule's count in the poll under way.
     off: OffOutput,
-    /// The no-progress rule's last look at the program's CPU time: when, and the time then (ms).
     cpu_seen: Option<(Instant, f64)>,
-    /// Why the poll under way gives up now (the off-output rule).
     give_up: Option<String>,
-    /// The usable rectangle the case set, logical px.
     usable: Option<[f32; 4]>,
-    /// An immediately following snapshot keeps the exact frame checked for readable text.
     painted_frame: Option<SnapshotImage>,
-    /// The case's time limit: no wait polls past it.
     case_deadline: Option<Instant>,
-    /// The clock `advance` moves, installed on this thread and on the Content thread; `None`
-    /// without `clock virtual`, when the program reads the real clock and `advance` is refused.
     clock: Option<Arc<lince_wire::time::test_clock::VirtualClock>>,
     clock_ready: bool,
-    /// What the process before left over this case's project ([`LAUNCH`]); `None`: this is the
-    /// first process over it, or the case keeps no `data "…"` folder.
     launch: Option<serde_json::Value>,
-    /// What the project's folder held before this process prepared it ([`ORIGIN`]): the
-    /// originating journal a reopen in the same installation recovers from, and a transfer must
-    /// not have.
     origin: Option<serde_json::Value>,
-    /// `recipient`: the case runs on a clean installation of its own.
     recipient: bool,
-    /// The places `revoke` withdrew write permission from, with what they had.
     revoked: Revoked,
-    /// The mixed trial placed a separate Castle before the first foreground action.
     mixed: bool,
-    /// The Ailuros workloads begun and not yet ended, by identifier.
     remembered: std::collections::BTreeMap<String, String>,
     workloads: std::collections::BTreeMap<String, crate::driver::ailuros_project::workload::Begun>,
-    /// The places `detach` moved out of reach, to be put back.
     detached: Detached,
-    /// Inputs the case expects at relaunch, resolved inside the run's scratch HOME.
     grants: Vec<(super::case::GrantMode, PathBuf)>,
 }
 
-/// The file in a case's project folder naming the process that last opened it: how `relaunch`
-/// tells a new process over the same data directory from a second window of the same process.
 pub(super) const LAUNCH: &str = "launch.json";
 
-/// The file in a case's project folder recording what the folder held before this process
-/// prepared it: the originating journal, the Cell and scene a case before it wrote there. Written
-/// by `suite` before the case's Cell is opened, so this process's own writes are never counted.
 pub(super) const ORIGIN: &str = "origin.json";
 
-/// Places a case's `revoke` steps made read-only, with the permissions each had: restored when
-/// the case ends ([`Revoked::restore`], and on drop), last revoked first.
 #[derive(Default)]
 struct Revoked(Vec<(PathBuf, std::fs::Permissions)>);
 
@@ -415,8 +304,6 @@ impl Drop for Revoked {
     }
 }
 
-/// Places a case's `detach` steps moved out of reach, each with where it went: put back when the
-/// case ends ([`Detached::restore`], and on drop), last detached first.
 #[derive(Default)]
 struct Detached(Vec<(PathBuf, PathBuf)>);
 
@@ -434,9 +321,6 @@ impl Drop for Detached {
     }
 }
 
-/// Moves `path` out of reach, as an unplugged device takes its files: renamed to a hidden sibling
-/// on the same file system, so nothing is copied or lost. The place must be there, must not be a
-/// link, and its hidden sibling must not exist yet. Where it went.
 fn detach_at(path: &Path, detached: &mut Detached) -> Result<PathBuf, String> {
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("{} is not there to detach ({e})", path.display()))?;
@@ -461,8 +345,6 @@ fn detach_at(path: &Path, detached: &mut Detached) -> Result<PathBuf, String> {
     Ok(away)
 }
 
-/// Replaces the first `old` in the file `path` with `new`, as another program editing it would.
-/// The file must be there, must be a file and must not be a link, and must hold `old`.
 fn rewrite_at(path: &Path, old: &str, new: &str) -> Result<(), String> {
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("{} is not there to rewrite ({e})", path.display()))?;
@@ -477,8 +359,6 @@ fn rewrite_at(path: &Path, old: &str, new: &str) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Appends one line to the file `path`, as another program saving there would. The file must be
-/// there, must be a file and must not be a link. Its size before and after.
 fn alter_at(path: &Path) -> Result<(u64, u64), String> {
     use std::io::Write;
     let meta = std::fs::symlink_metadata(path)
@@ -502,9 +382,6 @@ fn alter_at(path: &Path) -> Result<(u64, u64), String> {
     Ok((meta.len(), after))
 }
 
-/// Withdraws write permission from `path`: a folder becomes `0o555`, a file `0o444`. The place
-/// must be there and must not be a link; its permissions are kept in `revoked` to be restored.
-/// The mode set.
 fn revoke_at(path: &Path, revoked: &mut Revoked) -> Result<u32, String> {
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("{} is not there to revoke ({e})", path.display()))?;
@@ -530,22 +407,14 @@ fn revoke_at(path: &Path, revoked: &mut Revoked) -> Result<u32, String> {
     Ok(mode)
 }
 
-/// What the folder held before this process ([`ORIGIN`]); `None` for a case without a `data "…"`
-/// folder.
 fn read_origin(case: &Case) -> Option<serde_json::Value> {
     let home = std::env::var_os("HOME").map(PathBuf::from)?;
     let text = std::fs::read_to_string(home.join(case.data.as_ref()?).join(ORIGIN)).ok()?;
     serde_json::from_str(&text).ok()
 }
 
-/// The event a case's `interrupt` puts to the root scope: a fault the Castle's writer honours at
-/// the named point. The step itself writes nothing of the document.
 pub(super) const INTERRUPT_EVENT: &str = "drive-interrupt";
 
-/// The number a readable value states: its first figure, its thousands' commas removed and its
-/// unit and the words around it ignored, so `30,720 changes`, `2.500 V` and `−1.667 V` all read as
-/// the figure the specification states. No exponent is read: a case asks for the figure a person
-/// sees. `None` when the value states none (`unsaved draft`).
 pub(super) fn reading(text: &str) -> Option<f64> {
     let chars: Vec<char> = text
         .chars()
@@ -584,9 +453,6 @@ pub(super) fn reading(text: &str) -> Option<f64> {
     None
 }
 
-/// The mark this process leaves over a case's project, and the one it found there: the project
-/// folder is the case's `data "…"` folder of the run's scratch HOME, the one a later process
-/// reopens. A case without such a folder leaves no mark and finds none.
 fn mark_launch(case: &Case) -> Option<serde_json::Value> {
     let home = std::env::var_os("HOME").map(PathBuf::from)?;
     let path = home.join(case.data.as_ref()?).join(LAUNCH);
@@ -604,9 +470,6 @@ fn mark_launch(case: &Case) -> Option<serde_json::Value> {
     found
 }
 
-/// Whether a `relaunch` step is satisfied, and what it records ([`Run::relaunch`] for why):
-/// `mark` is what the project's folder holds, `me` this process's id, `recipient` whether the case
-/// is a clean installation, and `missing` the granted places that are not there.
 fn relaunched(
     mark: Option<&serde_json::Value>,
     origin: Option<&serde_json::Value>,
@@ -681,7 +544,6 @@ fn relaunched(
     }))
 }
 
-/// The case's granted places, resolved inside the run's scratch HOME (the only HOME a case has).
 fn granted(case: &Case) -> Vec<(super::case::GrantMode, PathBuf)> {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
@@ -700,8 +562,6 @@ fn meets(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
 }
 
-/// Of every control the target names, the one on the output: the last of several unless `#N`
-/// chose.
 fn pick(t: &Target, all: &[Seen]) -> Result<Seen, String> {
     let owner = t.within.as_ref().and_then(|_| {
         all.iter().rev().find(|s| !s.hidden).map(|s| s.found.item)
@@ -718,9 +578,6 @@ fn pick(t: &Target, all: &[Seen]) -> Result<Seen, String> {
     })
 }
 
-/// Whether item `item`'s page has finished rebuilding: no reactive work waits for a flush
-/// (a press's handler set a signal whose effects rebuild the page), and the item neither waits
-/// for its build nor for its layout.
 fn page_settled(w: &World, item: u32) -> bool {
     !w.rt.pending() && !w.layout_dirty.contains(&item) && !w.wants_build.contains(&item)
 }
@@ -729,7 +586,6 @@ fn boxed(b: [f32; 4]) -> String {
     format!("[{:.1} {:.1} {:.1} {:.1}]", b[0], b[1], b[2], b[3])
 }
 
-/// Relative luminance of an sRGB colour (WCAG).
 fn luminance(rgb: [u8; 3]) -> f64 {
     let lin = |c: u8| {
         let c = f64::from(c) / 255.0;
@@ -742,14 +598,11 @@ fn luminance(rgb: [u8; 3]) -> f64 {
     0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
 }
 
-/// The contrast ratio of two colours (1 to 21).
 pub(super) fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
     let (la, lb) = (luminance(a), luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-/// Of a crop's pixels (RGB): its background (the most frequent colour, in steps of 8 a channel)
-/// and how many pixels stand out from it with a contrast of at least 3 (`05am` §4, §5).
 pub(super) fn ink(pixels: &[[u8; 3]]) -> ([u8; 3], usize) {
     let mut counts: std::collections::HashMap<[u8; 3], usize> = std::collections::HashMap::new();
     for p in pixels {
@@ -770,8 +623,6 @@ pub(super) fn ink(pixels: &[[u8; 3]]) -> ([u8; 3], usize) {
     )
 }
 
-/// A long first line cannot supply the contrast evidence for a missing last line.
-/// Use the actual wrapped lines from Content, including the label's top padding.
 fn line_ink(
     crop: &[[u8; 3]],
     width: usize,
@@ -828,7 +679,6 @@ impl Run<'_> {
         self.r.status.frames[0].load(Ordering::Relaxed)
     }
 
-    /// The first output in logical px.
     fn output(&self) -> [f32; 4] {
         let s = self.r.output.1.max(1e-3);
         [
@@ -839,14 +689,10 @@ impl Run<'_> {
         ]
     }
 
-    /// Polls `f` until it succeeds or the case's timeout passes; the last reason then. For a
-    /// state that may still be changing: neither rule of the module's doc ends it early.
     fn until<T>(&mut self, f: impl FnMut(&mut Self) -> Result<T, String>) -> Result<T, String> {
         self.poll(None, f)
     }
 
-    /// [`Run::until`] for a wait on control `t`: it also ends, failed with the last reason, when
-    /// the off-output or the no-progress rule says waiting longer cannot change its outcome.
     fn watched<T>(
         &mut self,
         t: &Target,
@@ -914,12 +760,6 @@ impl Run<'_> {
         }
     }
 
-    /// What the program shows now, as one number, for the no-progress rule: the accessible tree
-    /// (controls, names, values, states, boxes), the jobs' counts, the Stage's transactions, the
-    /// frames it drew other than a clock hand's steps, and where it places the controls `t` names. `None` when the program is busy (a job in flight,
-    /// a child process, a bench's thread at work, half a core or more spent since the last look,
-    /// the Stage's layout awake)
-    /// or the Content thread did not answer: each counts as a change.
     fn sample(&mut self, t: &Target) -> Option<u64> {
         use std::hash::{Hash, Hasher};
         let busy = computing(&mut self.cpu_seen, Instant::now(), cpu_ms());
@@ -955,7 +795,6 @@ impl Run<'_> {
         Some(h.finish())
     }
 
-    /// Every control the target names, each with where the Stage shows it.
     fn see(&mut self, t: &Target) -> Result<Vec<Seen>, String> {
         let target = t.clone();
         let found = find::ask(self.poster()?, move |w: &mut World| find::look(w, &target))?;
@@ -987,18 +826,11 @@ impl Run<'_> {
             .collect())
     }
 
-    /// The control the target names, on the output: the last of several unless `#N` chose.
     fn one(&mut self, t: &Target) -> Result<Seen, String> {
         let all = self.see(t)?;
         pick(t, &all)
     }
 
-    /// [`Run::one`] for a step that looks for a control as a person does: one that is there but
-    /// off the output (below a panel's fold, scrolled away in its list) is scrolled to before the
-    /// next look ([`Run::reveal`]). The presses and the waits and expectations that a control
-    /// shows go through it; the ones that it does not show (`gone`, `showing N`) do not, so they
-    /// never scroll a panel to find what they test is away. A control the Stage places off the
-    /// output that the scrolling leaves where it was is the off-output rule's (the module's doc).
     fn sought(&mut self, t: &Target) -> Result<Seen, String> {
         let all = self.see(t)?;
         match pick(t, &all) {
@@ -1036,10 +868,6 @@ impl Run<'_> {
         }
     }
 
-    /// Scrolls the containers that hold control `node` until it shows, as a person scrolls to a
-    /// control before pressing it (`World::scroll_into_view`: nothing moves when it shows
-    /// already), then has the Stage draw a frame with the move: a control below a panel's fold is
-    /// otherwise pressed where the panel clips it, on nothing.
     fn reveal(&mut self, node: NodeIdx) -> Result<(), String> {
         self.reveal_with_margin(node, 0.0)
     }
@@ -1057,7 +885,6 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// The middle of what shows of a control, device px.
     fn middle(&self, s: &Seen) -> [f64; 2] {
         let b = s.visible.unwrap_or([0.0; 4]);
         let scale = f64::from(self.r.output.1);
@@ -1080,8 +907,6 @@ impl Run<'_> {
         });
     }
 
-    /// The pointer over the control, once it stands still: a control that moved since it was
-    /// found is found again, so a press never lands where the control was.
     fn point_at(&mut self, t: &Target) -> Result<(Seen, [f64; 2]), String> {
         self.stage_caught_up()?;
         let mut missed = None;
@@ -1158,9 +983,6 @@ impl Run<'_> {
         Ok((probe.maps.first().map(|(turn, _)| *turn), shown))
     }
 
-    /// Keys go to the focused control: before they are sent, the input before them (the press
-    /// that focused it) has reached the Content thread and the reactive work it started has run,
-    /// so the focus and the page it rebuilt are in place.
     fn keys_ready(&mut self) -> Result<(), String> {
         self.stage_caught_up()?;
         self.until(|r| {
@@ -1172,7 +994,6 @@ impl Run<'_> {
         })
     }
 
-    /// Waits for the Stage to answer a probe of view 0: everything sent to it before is taken.
     fn stage_caught_up(&mut self) -> Result<(), String> {
         let (tx, rx) = std::sync::mpsc::channel();
         self.send(StageCtl::Probe { view: 0, reply: tx });
@@ -1196,9 +1017,6 @@ impl Run<'_> {
         Ok(Some(json!({ "at": [p[0], p[1]] })))
     }
 
-    /// `drag`: the left button pressed at `from` (the control's centre by default), the pointer
-    /// moved through `path` about every 8 device px, a frame's time apart, then released at the
-    /// last point. Points are logical px from the control's top-left corner.
     fn drag(
         &mut self,
         t: &Target,
@@ -1292,7 +1110,6 @@ impl Run<'_> {
         self.key_edges(chord, &[true, false])
     }
 
-    /// The key's edges in this order: pressed (`true`), released (`false`).
     fn key_edges(&mut self, chord: &str, edges: &[bool]) -> Told {
         let key = input::chord(chord)?;
         self.keys_ready()?;
@@ -1338,7 +1155,6 @@ impl Run<'_> {
         Ok(None)
     }
 
-    /// `settle`: `rest` for at most `seconds`; whether it came to rest goes into the record.
     fn settle(&mut self, seconds: f64) -> Told {
         Ok(Some(
             match self.rest_within(Duration::from_secs_f64(seconds)) {
@@ -1352,13 +1168,6 @@ impl Run<'_> {
         self.rest_within(self.timeout.max(Duration::from_secs(40)))
     }
 
-    /// At rest: the output idle, no raster work, the Dynamics world asleep, and no frame for
-    /// 250 ms but those that only moved a clock's hand. A clock that turns (the Time Castle's dial
-    /// and cursor, `lince_life::castle`) writes its node as often as its hand travels its step and
-    /// draws a frame each time, about ten a second for an hour's face on the Showoff, by design;
-    /// those frames are the Stage's spin writes, and a turn whose frames number no more than its
-    /// spin writes moved nothing else. Anything else that draws (a Content change, a glide, a
-    /// camera flight, a body moving) adds frames beyond them and restarts the 250 ms.
     fn rest_within(&mut self, limit: Duration) -> Told {
         let deadline = Instant::now() + limit;
         let mut last = (self.frames(), Instant::now());
@@ -1399,7 +1208,6 @@ impl Run<'_> {
         }
     }
 
-    /// The first output's picture as the Stage composes it now.
     fn picture(&mut self) -> Result<lince_stage::stage::SnapshotImage, String> {
         if !self.r.picture {
             return Err("this host gives no picture".into());
@@ -1440,9 +1248,6 @@ impl Run<'_> {
         Ok(path)
     }
 
-    /// A value can appear while its label is still growing or partially below the fold.
-    /// Reveal the whole row, wait for the displayed layout, then check the same label again
-    /// after readback. A replaced row or a moving scroll offset needs another frame.
     fn label_frame(&mut self, t: &Target) -> Result<(Seen, SnapshotImage, Vec<LineInfo>), String> {
         let mut previous: Option<Seen> = None;
         let mut clipped = OffOutput::default();
@@ -1504,9 +1309,6 @@ impl Run<'_> {
         })
     }
 
-    /// A control's text on the frame (`05am` §5): inside its box, pixels that stand out from the
-    /// box's background with a contrast of 3, three for each character of its name at least. A
-    /// failed check keeps the crop.
     fn painted(&mut self, t: &Target) -> Told {
         if !self.r.picture {
             self.watched(t, |r| r.sought(t))?;
@@ -1809,21 +1611,6 @@ impl Run<'_> {
         })
     }
 
-    /// `advance SECONDS`: the virtual clock moved forward, then the program given its whole
-    /// timeout to deliver the edges that fell due.
-    ///
-    /// Only the clock moves. A timer armed under a virtual clock keeps its distance from the real
-    /// one (`lince_wire::time::timer_ns`), so while the clock stands still a timer fires, finds
-    /// nothing due and is armed again; once the clock jumps past its deadline the same timer finds
-    /// it due at once, and each edge it delivers schedules the next inside the interval already
-    /// passed. A minute of a lamp's schedule is therefore drained here, in order, without a minute
-    /// of waiting and without the driver touching a single event.
-    ///
-    /// The step refuses rather than pretending: if the program's own time is not this clock, the
-    /// case is told so by name instead of passing on edges that never happened. `lince-wire`'s own
-    /// `test-clock` is never enabled in the product, so the driver's clock is an off-by-default
-    /// feature of this crate (`test-clock`, which passes it through) and a case that advances
-    /// simulated time names the build it needs. Refusing is the contract, not a workaround.
     fn advance(&mut self, seconds: f64) -> Told {
         use lince_wire::time::test_clock;
         let Some(clock) = self.clock.clone() else {
@@ -1858,13 +1645,6 @@ impl Run<'_> {
         })))
     }
 
-    /// `wait committed "Name"`: the named live counter or status commits once more.
-    ///
-    /// The step reads the control's value, then polls until it reads something else *and* the
-    /// program has nothing left in flight — no job and no reactive work pending — so what the case
-    /// reached is the committed event and not the first frame on the way to it. It replaces a
-    /// `sleep` of about the length the event should take, which passes whether or not the event
-    /// happened.
     fn committed(&mut self, name: &str, expected: Option<(f64, f64)>) -> Told {
         let t = Target {
             role: None,
@@ -1911,15 +1691,6 @@ impl Run<'_> {
         Ok(Some(json!({ "was": was, "committed": now })))
     }
 
-    /// `interrupt "point"`: the fault put to the root scope as an event the Castle's package
-    /// writer honours at that point ([`INTERRUPT_EVENT`]).
-    ///
-    /// Injection stays outside the edit path on purpose: the step writes no source, stages no
-    /// bytes and moves no revision, so an interrupted save can never be mistaken for an edit the
-    /// case made. What the writer then does — keep the whole old snapshot or the whole new one —
-    /// is the case's next expectation to check, not this step's business.
-    /// `revoke "place"`: write permission withdrawn from one place of the run's scratch HOME
-    /// ([`revoke_at`]); restored when the case ends.
     fn revoke(&mut self, place: &str) -> Told {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -1929,8 +1700,6 @@ impl Run<'_> {
         Ok(Some(json!({ "place": place, "mode": format!("{mode:o}") })))
     }
 
-    /// `alter "file"`: a concurrent external edit of one file of the run's scratch HOME
-    /// ([`alter_at`]). It stays: another program's save is not undone.
     fn alter(&mut self, file: &str) -> Told {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -1940,7 +1709,6 @@ impl Run<'_> {
         Ok(Some(json!({ "file": file, "bytes_before": before, "bytes_after": after })))
     }
 
-    /// `rewrite "file" replace "old" with "new"`: the outside edit [`rewrite_at`] makes. It stays.
     fn rewrite(&mut self, file: &str, old: &str, new: &str) -> Told {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -1950,8 +1718,6 @@ impl Run<'_> {
         Ok(Some(json!({ "file": file, "replaced": old, "with": new })))
     }
 
-    /// `archive "file" [holds "member" value "…"]`: the archive read by the driver's own reader
-    /// ([`super::archive::read`]), outside the edit path.
     fn archive(&mut self, file: &str, member: Option<&(String, String)>, absent: Option<&str>) -> Told {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -1983,8 +1749,6 @@ impl Run<'_> {
         })))
     }
 
-    /// `detach "place"`: one place of the run's scratch HOME moved out of reach ([`detach_at`]);
-    /// put back when the case ends.
     fn detach(&mut self, place: &str) -> Told {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -1994,8 +1758,6 @@ impl Run<'_> {
         Ok(Some(json!({ "place": place, "detached": true })))
     }
 
-    /// `digest "path"`: the BLAKE3 digest of a file of the run's scratch HOME, typed into the
-    /// focused field as a builder types the reference they were given.
     fn digest(&mut self, file: &str) -> Told {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -2012,25 +1774,6 @@ impl Run<'_> {
         Ok(Some(json!({ "event": INTERRUPT_EVENT, "point": point })))
     }
 
-    /// `relaunch`: this program must be a new process over the project's data directory.
-    ///
-    /// **A second window is not a relaunch.** The mark in the project's folder ([`LAUNCH`]) names
-    /// the process that opened it before this one: the case before it over the same `data "…"`
-    /// folder, or the `drive` command that started this program. A second window of *this*
-    /// process would find its own process id there, and the step fails — reopening in another
-    /// window shares the session, the caches and the journal, so it proves neither a reopen from
-    /// the archive nor a transfer to another installation.
-    ///
-    /// **A recipient is the other shape.** A `recipient` case is a clean installation: its HOME
-    /// and XDG folders are its own and empty, so there is no mark to find and no journal of the
-    /// sender to recover from. The step then requires exactly that — nothing left over — and that
-    /// every place the case was granted is there, which is all it was given.
-    ///
-    /// **Transfer and recovery are told apart by the originating journal** ([`ORIGIN`]): the Cell
-    /// and scene files a process before this one wrote into the project's folder, surveyed before
-    /// this process opened its own Cell. A recovery (a relaunch in the same installation) requires
-    /// that journal to be there; a transfer (a recipient) requires that there is none. The record
-    /// names which of the two this was.
     fn relaunch(&mut self) -> Told {
         let missing: Vec<String> = self
             .grants
@@ -2049,7 +1792,6 @@ impl Run<'_> {
         .map(Some)
     }
 
-    /// The store's kind a name stands for: its store name or its kind.
     fn kind(name: &str) -> Result<&'static crate::store::Entry, String> {
         crate::store::KINDS
             .iter()
@@ -2057,7 +1799,6 @@ impl Run<'_> {
             .ok_or_else(|| format!("the store offers no “{name}”"))
     }
 
-    /// Places the background Castle of a mixed measurement under its own title.
     fn background_room(&mut self) -> Told {
         match find::ask(self.poster()?, |w: &mut World| {
             crate::driver::ailuros_project::place_background(w)
@@ -2103,9 +1844,6 @@ impl Run<'_> {
         Ok(None)
     }
 
-    /// The Record some live result shows under the title `from` gets the title `to`: an edit of
-    /// its title's text, as a field bound to it makes one. Every view of the Record follows it;
-    /// the backend gets it as it gets typing.
     fn retitle(&mut self, from: &str, to: &str) -> Told {
         let (from, to) = (from.to_string(), to.to_string());
         find::ask(self.poster()?, move |w: &mut World| -> Result<(), String> {
@@ -2136,7 +1874,6 @@ impl Run<'_> {
         Ok(None)
     }
 
-    /// A plain Record made now, through Content's store as any component's creation goes.
     fn create(&mut self, title: &str, body: &str, quantity: Option<f64>) -> Told {
         let (title, body) = (title.to_string(), body.to_string());
         find::ask(self.poster()?, move |w: &mut World| -> Result<(), String> {
@@ -2181,7 +1918,6 @@ impl Run<'_> {
         }
     }
 
-    /// Data dropped on the bare canvas from another program, as the Stage's side posts it.
     fn drop_data(&mut self, mime: &str, data: &str) -> Told {
         let (mime, data) = (mime.to_string(), data.to_string());
         find::ask(self.poster()?, move |w: &mut World| {
@@ -2200,8 +1936,6 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// The time a whole redraw of the first output takes, over `samples` forced frames: the mean
-    /// and the longest, ms.
     fn frame_ms(&mut self, samples: usize) -> Result<(f64, f64), String> {
         let (mut total, mut worst) = (0.0, 0.0f64);
         for _ in 0..samples {
@@ -2220,8 +1954,6 @@ impl Run<'_> {
         Ok((total / samples.max(1) as f64, worst))
     }
 
-    /// Items of one kind added, doubling, until a frame takes longer than the budget or the limit
-    /// is reached: how many the program held within the budget.
     fn stress(&mut self, name: &str, budget_ms: f64, limit: usize) -> Told {
         let kind = Self::kind(name)?.kind;
         let (mut placed, mut batch, mut within) = (0usize, 1usize, 0usize);
@@ -2250,8 +1982,6 @@ impl Run<'_> {
         ))
     }
 
-    /// Every kind of the store placed in turn; each must come up as an item that shows controls
-    /// or text.
     fn components(&mut self) -> Told {
         let mut silent = Vec::new();
         let mut shown = Vec::new();
@@ -2627,50 +2357,31 @@ impl Run<'_> {
     }
 }
 
-/// Process CPU across all threads, in ms. A /proc tick (10 ms) can
-/// cover several edits, so take the process clock at interval boundaries.
 pub(super) fn cpu_ms() -> f64 {
     let t = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
     t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
 }
 
-/// What a case's run is shown of the program where a step failed: the accessible tree (`None`:
-/// the Content thread did not answer) and the picture of the output it kept (`None`: a host
-/// without pictures).
 #[derive(Clone, Debug, Default)]
 struct Look {
     tree: Option<String>,
     picture: Option<PathBuf>,
 }
 
-/// What carries a case's steps out: the running program ([`Run`]), or a test's stand-in.
 trait Carrier {
-    /// Carries out one step: what it told, and its record so far (its line, its text, the
-    /// frames meanwhile).
     fn carry(&mut self, line: &Line, deadline: Option<Instant>) -> (Told, serde_json::Value);
-    /// The program where step `line` failed.
     fn look(&mut self, line: usize) -> Look;
-    /// A failure as soon as it is known, kept outside the process (the case's journal): what
-    /// the run leaves when the program crashes before its record is written.
     fn note(&mut self, failure: &serde_json::Value);
 }
 
-/// Every failure of a case, each marked against the case's first: a later one may only follow
-/// from it (`after_failure`, `first_failure_line`), more likely when the screen did not change
-/// between the two (`screen_changed: false`).
 #[derive(Debug, Default)]
 pub(super) struct Failures {
-    /// The first failure's line and the screen then (a hash of the accessible tree).
     first: Option<(usize, Option<u64>)>,
-    /// The last failure that carried the tree, and that tree's hash: a later one with the same
-    /// tree names it instead of repeating it.
     tree_at: Option<(usize, u64)>,
     pub(super) list: Vec<serde_json::Value>,
 }
 
 impl Failures {
-    /// Records a failure at `line` of step `step`, for `reason`, with the program as it was then;
-    /// returns the record.
     pub(super) fn add(
         &mut self,
         line: usize,
@@ -2715,7 +2426,6 @@ impl Failures {
     }
 }
 
-/// A failure's record without its tree: what the journal keeps (a line each, small).
 fn without_tree(failure: &serde_json::Value) -> serde_json::Value {
     let mut lean = failure.clone();
     if let Some(record) = lean.as_object_mut() {
@@ -2724,10 +2434,6 @@ fn without_tree(failure: &serde_json::Value) -> serde_json::Value {
     lean
 }
 
-/// Carries out every step of a case in order. A failed step is recorded (its line, its reason,
-/// the tree and the picture then, how it stands to the first failure) and the next step runs:
-/// a case reports every failure it meets, and fails when any step failed. Once `deadline` (the
-/// case's time limit) passes, the steps left are not run and that is a failure too.
 fn carry_out(case: &Case, deadline: Option<Instant>, c: &mut impl Carrier) -> serde_json::Value {
     let started = Instant::now();
     let mut steps = Vec::new();
@@ -2860,11 +2566,6 @@ impl Carrier for Run<'_> {
     }
 }
 
-/// Carries out a case's steps in order, every one of them whatever failed before it (until the
-/// case's time limit, [`Reach::limit`]); the record names each step with its line, the frames the
-/// Stage drew (with `--features measure`, how long it took and the process's CPU time meanwhile),
-/// every failure with its line, reason and tree and how it stands to the first failure
-/// ([`Failures`]), and the first failure (`failure`) with its file.
 pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     use lince_wire::time::test_clock;
     let deadline = reach.limit.map(|limit| Instant::now() + limit);
@@ -2910,8 +2611,6 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     record
 }
 
-/// What a `type` step types: each `{home}` in the text is the case's scratch HOME (the folder a
-/// person would type the path of), so a case can name a new file there.
 fn home_typed(text: &str) -> std::borrow::Cow<'_, str> {
     match std::env::var("HOME") {
         Ok(home) if text.contains("{home}") => text.replace("{home}", &home).into(),
@@ -3035,9 +2734,6 @@ mod tests {
         assert_eq!(shown(&stage), rebound.button_target());
     }
 
-    /// A press handled and not yet answered: its handler set a signal whose effect rebuilds the
-    /// page, and the rebuilt item waits for its layout. Until the Content thread's turn has run
-    /// both, the page is not settled, and a press issued then would land on rows about to go.
     #[test]
     fn a_page_mid_rebuild_is_not_settled_until_its_turn_has_run() {
         use lince_content::harness::{StageDouble, headless_content};
@@ -3347,8 +3043,6 @@ mod tests {
         );
     }
 
-    /// A stand-in for the running program: steps that fail at given lines, and the screen (the
-    /// tree) as it is from given lines on.
     struct Fake {
         fail: Vec<(usize, &'static str)>,
         screens: Vec<(usize, &'static str)>,

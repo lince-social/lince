@@ -1,26 +1,3 @@
-//! The Rust firmware of a project's controllers, kept inside the `.ailuros` project (Ailuros 14,
-//! the first checkbox).
-//!
-//! **Add Rust firmware on the controller.** [`Controllers::add`] records which placement a firmware
-//! project belongs to in [`PATH`], and [`members`] is that project's files under
-//! `firmware/<folder>/`: the generated `no_std` Cargo project of [`c3::starter`], its
-//! `target.json`, the board profile and the starter pin map. Nothing here touches a disk, runs a
-//! compiler or reaches a device. A folder is never overwritten.
-//!
-//! **Select a target and map pins.** [`retarget`] rewrites `target.json` and `board.json` for a
-//! catalogue board and a transport; a board whose chip keeps the ESP-IDF path is refused with that
-//! reason. [`map_pin`] edits one signal of `pins.json` and explains a conflict (a missing or
-//! reserved GPIO, two signals on one pin, an analog read off the converter) before any build.
-//!
-//! **Reference actual nets for a wired build.** [`wired`] requires every pin of a wired target to
-//! name a net of the project's sheet, given as the set of its actual nets. Without that set a wired
-//! build is refused, never assumed.
-//!
-//! **Separate results.** [`Stage`] names the five results a firmware project shows apart: host
-//! tests, target build, simulation, installation and enrollment. A [`Record`] is kept with the
-//! digest of the sources it ran over ([`sources`]), so an edit makes it stale rather than leaving
-//! an old pass on show; [`Results::line`] says which.
-
 pub mod origin;
 pub mod record;
 pub mod stepping;
@@ -34,24 +11,18 @@ use crate::Result;
 use crate::profile::{self, Chip};
 use crate::project::c3::{self, Pin, PinBindings, PinRole, TargetDescriptor};
 
-/// Which placement each firmware project belongs to.
 pub const PATH: &str = "firmware/controllers.json";
 pub const SCHEMA: &str = "lince.firmware-controllers/1";
-/// Where every firmware project of an `.ailuros` lives.
 pub const ROOT: &str = "firmware/";
 
-/// One controller placement and the folder of its firmware project.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Controller {
-    /// The placement, as the project's scene names it.
     pub placement: String,
-    /// The folder under `firmware/`.
     pub folder: String,
 }
 
 impl Controller {
-    /// The project path of `file` inside this controller's firmware project.
     pub fn path(&self, file: &str) -> String {
         format!("{ROOT}{}/{file}", self.folder)
     }
@@ -64,14 +35,11 @@ struct File {
     controllers: Vec<Controller>,
 }
 
-/// Every controller of one project that carries Rust firmware.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Controllers {
     list: Vec<Controller>,
 }
 
-/// Whether `folder` is a folder name a firmware project may take: lowercase ASCII letters, digits
-/// and `-`, starting with a letter, at most 48 bytes.
 fn folder_name(folder: &str) -> Result<()> {
     let ok = !folder.is_empty()
         && folder.len() <= 48
@@ -90,7 +58,6 @@ fn folder_name(folder: &str) -> Result<()> {
 }
 
 impl Controllers {
-    /// Reads [`PATH`]; a project without one has no firmware yet.
     pub fn read(bytes: Option<&[u8]>) -> Result<Controllers> {
         let Some(bytes) = bytes else {
             return Ok(Controllers::default());
@@ -127,7 +94,6 @@ impl Controllers {
         Ok(Controllers { list })
     }
 
-    /// The record's bytes, pretty-printed with a final newline.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         let mut bytes = serde_json::to_vec_pretty(&File {
             schema: SCHEMA.into(),
@@ -142,14 +108,10 @@ impl Controllers {
         &self.list
     }
 
-    /// The firmware project of `placement`.
     pub fn of(&self, placement: &str) -> Option<&Controller> {
         self.list.iter().find(|c| c.placement == placement)
     }
 
-    /// Gives `placement` a firmware project in a new folder named after `described`, the
-    /// placement as the builder knows it. A placement holds one firmware project; a second
-    /// controller with the same name takes the next free folder.
     pub fn add(&mut self, placement: &str, described: &str) -> Result<&Controller> {
         if placement.trim().is_empty() {
             return Err("Select the controller the firmware runs on".into());
@@ -197,8 +159,6 @@ impl Controllers {
     }
 }
 
-/// Every file of `controller`'s new firmware project for `board`, by its project path: the
-/// generated Cargo project, `target.json`, `board.json` and `pins.json`.
 pub fn members(controller: &Controller, board: &str) -> Result<Vec<(String, Vec<u8>)>> {
     let (_, files) = c3::starter(board)?;
     Ok(files
@@ -207,8 +167,6 @@ pub fn members(controller: &Controller, board: &str) -> Result<Vec<(String, Vec<
         .collect())
 }
 
-/// Board applications share the C3 project, pin checks, vendor lock and
-/// installation gate. A choice is made when a new controller is created.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Application { Sensor, Isolated, Paired }
 pub const UNCONFIGURED:&str="pub const PROFILE: Option<lince_head_firmware::local::Config> = None;\n";
@@ -256,8 +214,6 @@ impl Application {
     }
 }
 
-/// The boards the catalogue offers as a Rust firmware target, each with why it cannot be one when
-/// it cannot: the S3 profiles keep their ESP-IDF path.
 pub fn targets() -> Vec<(&'static str, Result<Chip>)> {
     profile::catalog()
         .into_iter()
@@ -275,8 +231,6 @@ pub fn targets() -> Vec<(&'static str, Result<Chip>)> {
         .collect()
 }
 
-/// The new `target.json` and `board.json` for catalogue board `board` over `transport`, keeping
-/// whatever else `current` says. Refused for a board that is no Rust firmware target.
 pub fn retarget(current: &[u8], board: &str, transport: &str) -> Result<(Vec<u8>, Vec<u8>)> {
     let mut descriptor = TargetDescriptor::read(current)?;
     let chip = match targets().into_iter().find(|(id, _)| *id == board) {
@@ -297,7 +251,6 @@ pub fn retarget(current: &[u8], board: &str, transport: &str) -> Result<(Vec<u8>
     Ok((target, board))
 }
 
-/// A pin role by the word the Inspector shows.
 pub fn role(word: &str) -> Result<PinRole> {
     Ok(match word.trim() {
         "input" => PinRole::Input,
@@ -314,7 +267,6 @@ pub fn role(word: &str) -> Result<PinRole> {
     })
 }
 
-/// The word the Inspector shows for a pin role.
 pub fn role_word(role: PinRole) -> &'static str {
     match role {
         PinRole::Input => "input",
@@ -326,8 +278,6 @@ pub fn role_word(role: PinRole) -> &'static str {
     }
 }
 
-/// `pins.json` with `signal` mapped to `gpio` as `role` on `net`, for `chip`. Every conflict is
-/// explained by the signal it concerns before anything is written.
 pub fn map_pin(
     pins: &[u8],
     chip: Chip,
@@ -344,9 +294,6 @@ pub fn map_pin(
     bindings.bytes(chip)
 }
 
-/// Whether `target` over `pins` may be built: a wired target needs every pin on an actual net of
-/// the project's sheet, `nets`; `None` means the project offers no net list, and a wired build is
-/// refused for that reason. A radio target is not held to the sheet.
 pub fn wired(target: &TargetDescriptor, pins: &PinBindings, nets: Option<&BTreeSet<String>>) -> Result<()> {
     if target.transport != "wired" {
         return Ok(());
@@ -361,7 +308,6 @@ pub fn wired(target: &TargetDescriptor, pins: &PinBindings, nets: Option<&BTreeS
     pins.wired(nets)
 }
 
-/// The five results a firmware project shows apart. None stands in for another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
     HostTests,
@@ -380,7 +326,6 @@ impl Stage {
         Stage::Enrollment,
     ];
 
-    /// Its label in the Inspector.
     pub fn name(self) -> &'static str {
         match self {
             Stage::HostTests => "Host tests",
@@ -391,7 +336,6 @@ impl Stage {
         }
     }
 
-    /// What produces it, and what it never proves.
     pub fn produced_by(self) -> &'static str {
         match self {
             Stage::HostTests => {
@@ -413,8 +357,6 @@ impl Stage {
     }
 }
 
-/// One result as it was produced. `Unavailable` is not a failure: a provider or a device was
-/// absent, which leaves the question open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Passed(String),
@@ -428,22 +370,18 @@ impl Outcome {
     }
 }
 
-/// A result and the sources it ran over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub outcome: Outcome,
-    /// [`sources`] of the firmware project when it ran.
     pub sources: String,
 }
 
-/// The results of one firmware project, by stage.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Results {
     by_stage: BTreeMap<Stage, Record>,
 }
 
 impl Results {
-    /// Keeps `record` as `stage`'s result, replacing the one before.
     pub fn record(&mut self, stage: Stage, record: Record) {
         self.by_stage.insert(stage, record);
     }
@@ -452,8 +390,6 @@ impl Results {
         self.by_stage.get(&stage)
     }
 
-    /// `stage`'s result as the Inspector shows it, against the project's sources now: not run,
-    /// passed, failed, or stale when the sources changed since it ran.
     pub fn line(&self, stage: Stage, sources_now: &str) -> String {
         match self.by_stage.get(&stage) {
             None => format!("not run · {}", stage.produced_by()),
@@ -481,8 +417,6 @@ impl Results {
     }
 }
 
-/// The digest of a firmware project's files, by path and bytes, in path order: what a result is
-/// kept against.
 pub fn sources<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> String {
     let mut sorted: Vec<(&str, &[u8])> = files.into_iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(b.0));
@@ -512,9 +446,6 @@ mod tests {
             .1
     }
 
-    /// 14, the first checkbox: a controller gets a Cargo project under `firmware/`, its target
-    /// and pins are edited with conflicts explained, a wired build needs actual nets, and the five
-    /// results stay apart and go stale with the sources.
     #[test]
     fn a_controller_gets_a_rust_project_whose_target_pins_and_results_stay_apart() {
         let mut controllers = Controllers::default();

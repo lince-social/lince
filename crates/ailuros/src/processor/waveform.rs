@@ -1,5 +1,3 @@
-//! One settled sample per rising edge. Include ready/valid and writeback
-//! enables, so a delayed request cannot look like multiple memory effects.
 use super::*;
 use lince_mixed_signal::hdl::{
     capture,

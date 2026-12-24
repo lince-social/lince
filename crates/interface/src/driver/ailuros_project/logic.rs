@@ -1,5 +1,3 @@
-//! An experimental implementation runs alongside the purchased module.
-//! Editing a design never replaces the installed source or programs a part.
 mod clock;
 mod editor;
 mod external;

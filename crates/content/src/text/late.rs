@@ -1,50 +1,25 @@
-//! The face that comes while running (`lince_wire::fonts`, "One face may come while running"):
-//! the CJK face, for Han, Kana and Hangul text.
-//!
-//! The face is 16 MB, so nothing reads it at start. The Program names a loader
-//! ([`TextSys::set_late_loader`]); the first text laid out that holds a character the face is
-//! for ([`needs_late_face`]: text without one returns at its first pass over the bytes) marks
-//! the face wanted; the World runs the loader on a worker (`crate::late_face`), which sets the
-//! face in the shared [`FontDb`](super::FontDb); in the turn the answer lands,
-//! [`TextSys::take_late_face`] registers it with Parley as the fallback of its scripts and
-//! forgets what was shaped without it, and the World lays the texts that hold such characters
-//! out again. Until then they show the faces' missing-glyph boxes, as text no face covers does.
-//!
-//! At rest and for text in Latin letters this costs one test of a flag per word shaped for the
-//! first time, and nothing per frame.
-
 use super::{CellTable, FALLBACK_FAMILIES, Face, TextSys};
 use parley::FontStyle;
 use parley::fontique::Blob;
 
 pub use lince_wire::fonts::{LATE_SCRIPTS, is_late_char, needs_late_face};
 
-/// Reads the late face. Run once, on a worker, the first time a text needs the face; `None`
-/// when it cannot be read (the loader says why itself): the texts keep their boxes.
 pub type LateLoader = Box<dyn FnOnce() -> Option<Face> + Send>;
 
-/// What the Content thread keeps for the late face.
 #[derive(Default)]
 pub(super) struct Late {
-    /// Reads the face; taken by the World when the first text needs it.
     loader: Option<LateLoader>,
-    /// A text that needs the face was laid out, and the loader was not taken yet.
     wanted: bool,
-    /// The face was taken from the database (registered, or refused: not tried again).
     taken: bool,
 }
 
 impl TextSys {
-    /// Names what reads the late face. Without one, text the start's faces lack stays as it is.
-    /// A face that is already set, or was taken, needs none: the loader is dropped.
     pub fn set_late_loader(&mut self, loader: LateLoader) {
         if !self.late.taken && self.db.late().is_none() {
             self.late.loader = Some(loader);
         }
     }
 
-    /// Notes a text that is being laid out: the face is wanted once one holds its characters.
-    /// One test of a flag when no loader waits (none named, or taken already).
     #[inline]
     pub(crate) fn note_late(&mut self, text: &str) {
         if self.late.loader.is_some() && !self.late.wanted && needs_late_face(text) {
@@ -52,8 +27,6 @@ impl TextSys {
         }
     }
 
-    /// The loader, once, when a text laid out so far needs the face: the caller runs it off the
-    /// Content thread and sets what it returns in the database.
     pub fn take_late_want(&mut self) -> Option<LateLoader> {
         if self.late.wanted {
             self.late.loader.take()
@@ -62,16 +35,10 @@ impl TextSys {
         }
     }
 
-    /// Whether the late face is registered here: glyphs may name its id.
     pub fn late_face_taken(&self) -> bool {
         self.late.taken && self.families.len() > self.db.late_id() as usize
     }
 
-    /// Takes the late face once the database holds it: registers it with Parley under the id
-    /// after the start's faces, names its family as the fallback of its scripts (after the
-    /// start's fallbacks, as [`TextSys::new`] would have), and forgets the words and cells shaped
-    /// without it. `true` the one time it registered the face: the texts that hold its characters
-    /// must then be laid out again (`World::late_face_arrived`).
     pub fn take_late_face(&mut self) -> bool {
         if self.late.taken {
             return false;
@@ -124,8 +91,6 @@ impl TextSys {
 }
 
 impl CellTable {
-    /// Forgets the characters and clusters the late face is for, looked up before it came: a
-    /// terminal's cells take them from the face at their next drawing. ASCII is untouched.
     pub fn forget_late(&mut self) {
         self.other.retain(|(c, _), _| !is_late_char(*c));
         self.clusters.retain(|(text, _), _| !needs_late_face(text));
@@ -139,7 +104,6 @@ mod tests {
     use crate::text::tests::text_sys;
     use std::sync::Arc;
 
-    /// A face with symbols Lato lacks, standing in for the CJK face (16 MB, not read by a test).
     const SYMBOLS: &[u8] = include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/assets/fonts/DejaVuSans/DejaVuSans.ttf"

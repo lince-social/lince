@@ -1,5 +1,3 @@
-//! Exact free planar motion of a fixed-joint assembly, with compound disc contact geometry.
-//! Units are kg, metres, seconds and radians. Inertia is about each body's centre.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Link {
     pub id: u64,
@@ -42,8 +40,6 @@ fn rotate(a: [f64; 2], angle: f64) -> [f64; 2] {
     let (s, c) = angle.sin_cos();
     [c * a[0] - s * a[1], s * a[0] + c * a[1]]
 }
-/// Residual against the best rigid velocity field at the current tick.
-/// Track translation and spin separately so refinement has meaningful units.
 pub(crate) fn velocity_error(links: &[Link], r: Rigid) -> [f64; 2] {
     let mut worst = [0_f64; 2];
     for l in links {
@@ -140,8 +136,6 @@ impl Assembly {
             })
             .collect()
     }
-    /// Dwell comes from measured joint velocity. An unlocked joint or incompatible fine
-    /// state resets the dwell. No relative motion can be reconstructed from the aggregate.
     pub fn sample(
         &mut self,
         revision: u64,
@@ -213,8 +207,6 @@ impl Assembly {
         self.quiet
     }
 
-    /// Accept only measurements from the detailed solver. Discrete constraint
-    /// stabilization permits a small radial residual at a step boundary.
     pub(crate) fn measured(
         &mut self,
         links: [Link; 2],

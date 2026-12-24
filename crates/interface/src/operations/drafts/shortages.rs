@@ -1,5 +1,3 @@
-//! Need and Contribution drafts for a quoted batch. Each amount stays
-//! linked to one work source and unit. An offer is never a stock receipt.
 use super::{Kind, Q, signed};
 use crate::operations::plan::Proposals;
 use serde::{Deserialize, Serialize};

@@ -1,6 +1,3 @@
-//! Private, content-addressed mappings. A single weight artifact may serve
-//! several jobs with different units or conventions. Never replace one
-//! mapping with another just because their weight bytes are identical.
 use super::*;
 use lince_laboratory::geist::control::{Binding, Schema, forecast, project::Project};
 use serde::{Deserialize, Serialize};

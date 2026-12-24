@@ -1,14 +1,3 @@
-//! What a moving camera shows (the owner's report of 29 November: "some elements disappear when
-//! I move my camera and appear when I move it back"). Elements of several kinds and sizes lie
-//! over an area many times the view; the camera pans in small and large steps, zooms in and out
-//! and comes back. After every step, in motion and at rest, every element whose box meets the
-//! view is in the view's visible set at a level that draws it and has prims in the draw list,
-//! and none lies wholly outside the view grown by the fat margin twice over; at rest, at a zoom
-//! where elements are read, every element the view meets is asked of Content at Live (else it is
-//! drawn as its summary or its proxy: to the user, gone).
-//!
-//! Runs the real Stage loop on the null harness (no GPU), on a test's virtual clock.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::shell::placements::{Authority, Pose, Row};
@@ -18,13 +7,10 @@ use lince_wire::{ContentEnds, ItemId, Lod, UiEvent};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// 60 Hz.
 const PERIOD: u64 = 16_666_667;
 const W: f64 = 800.0;
 const H: f64 = 480.0;
 
-/// Kinds of element by their box (logical px): a card, a small control, a Castle, a Sand, a
-/// Protein Area, a tall column and a wide strip.
 const KINDS: [[f32; 2]; 7] = [
     [240.0, 140.0],
     [44.0, 22.0],
@@ -38,20 +24,14 @@ const KINDS: [[f32; 2]; 7] = [
 struct Scene {
     stage: StageHandle,
     content: ContentEnds,
-    /// Each element's item, row and world box `[x0, y0, x1, y1]`.
     boxes: Vec<(ItemId, Row, [f64; 4])>,
-    /// What the Stage last asked of Content for each item.
     demand: HashMap<ItemId, Lod>,
 }
 
-/// The scattered scene: seventy elements of every kind over 8,000 × 6,000.
 fn start(clock: &Arc<VirtualClock>) -> Scene {
     start_with(clock, false)
 }
 
-/// With `grid`, a 40 × 30 grid of 70 × 40 cards every 90 × 50 around the origin instead: closer
-/// than the band between the core and the fat bounds (an eighth of the view: 100 × 60), so an
-/// element lies in that band on every side wherever the camera is.
 fn start_with(clock: &Arc<VirtualClock>, grid: bool) -> Scene {
     let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
     let mut next = || {
@@ -80,7 +60,6 @@ fn start_with(clock: &Arc<VirtualClock>, grid: bool) -> Scene {
     start_layout(clock, layout)
 }
 
-/// Elements of the given sizes (logical px) centred at the given world points.
 fn start_layout(clock: &Arc<VirtualClock>, layout: Vec<([f32; 2], f64, f64)>) -> Scene {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -127,7 +106,6 @@ fn start_layout(clock: &Arc<VirtualClock>, layout: Vec<([f32; 2], f64, f64)>) ->
     }
 }
 
-/// The world rectangle a camera at `centre` and `zoom` shows on the 800 × 480 output.
 fn view_rect(centre: [f64; 2], zoom: f64) -> [f64; 4] {
     let (hw, hh) = (W * 0.5 / zoom, H * 0.5 / zoom);
     [
@@ -142,7 +120,6 @@ fn meets(a: &[f64; 4], b: &[f64; 4]) -> bool {
     a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 }
 
-/// Checks what the view shows with the camera at `centre`, `zoom`; `when` names the step.
 fn check(scene: &mut Scene, centre: [f64; 2], zoom: f64, rest: bool, when: &str) {
     let p = scene.stage.probe(0).expect("the Stage answers");
     while let Some(e) = scene.content.ui_rx.recv() {
@@ -232,8 +209,6 @@ fn check(scene: &mut Scene, centre: [f64; 2], zoom: f64, rest: bool, when: &str)
     }
 }
 
-/// Sends the camera, lets one frame be composed (the view still in motion) and checks; with
-/// `rest`, lets it settle and checks again.
 fn step(scene: &mut Scene, centre: [f64; 2], zoom: f64, rest: bool, when: &str) {
     scene.stage.send(StageCtl::Camera {
         view: 0,
@@ -310,10 +285,6 @@ fn every_element_the_view_meets_is_drawn_while_the_camera_pans_zooms_and_comes_b
     scene.stage.stop().expect("clean stop");
 }
 
-/// A pan that stops short of the fat margin's edge: the view is not classified again, and the
-/// cards it brought into view — seen at the last classification in the margin, outside the core —
-/// must still be asked for at Live once the camera rests on them. Every distance up to the margin
-/// in each direction, at rest after each, and back.
 #[test]
 fn cards_a_short_pan_brings_into_view_are_asked_for_at_live_at_rest() {
     let clock = VirtualClock::new();
@@ -345,13 +316,6 @@ fn cards_a_short_pan_brings_into_view_are_asked_for_at_live_at_rest() {
     scene.stage.stop().expect("clean stop");
 }
 
-/// A board like the Kanban Castle's (the parity capture of 29 November): seventeen columns side by
-/// side under one header strip, scaled to the 800 × 480 output as the board is to 1920 × 1080.
-/// The capture's steps — overview at 0.48, back to 1, out to 0.4 — bring columns into view at a
-/// zoom between the Live threshold and its hysteresis that the view has never classified: they
-/// were drawn as their summaries (black boxes) beside the columns seen before, still Live. Then a
-/// zoom out and in by small steps that stops just past the Live threshold, within the 3 % that
-/// classifies again: the columns must be Live at rest. And a pan at 0.4 over columns not yet seen.
 #[test]
 fn columns_a_zoom_brings_into_view_are_drawn_at_the_level_their_scale_calls_for() {
     let clock = VirtualClock::new();

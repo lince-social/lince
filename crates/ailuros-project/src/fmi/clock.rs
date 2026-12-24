@@ -1,6 +1,3 @@
-//! Lince times are absolute integer nanoseconds. Translate relative to
-//! the experiment origin *before* converting to a floating-point clock.
-//! Refuse a timeline whose adjacent ticks collapse in FMI seconds.
 use super::{
     Binding, Capabilities, Fmu, Step, TIME_TOLERANCE_S, thermal::MAX_POINTS, to_fmi_seconds,
 };
@@ -93,8 +90,6 @@ pub(super) fn validate(
 }
 
 impl Binding {
-    /// Validate before launching a worker, and again at the domain boundary
-    /// for hand-built bindings and non-worker host implementations.
     pub fn communication_points(&self, model: &Fmu) -> Result<Vec<Time>, Error> {
         let origin = Time::try_from(self.origin_ns).map_err(|_| {
             Error::Refused(format!(
@@ -106,8 +101,6 @@ impl Binding {
     }
 }
 
-/// Check the *actual* result before publishing time, output or an event.
-/// Reject fractional early instants that cannot be replayed on the master.
 pub(super) fn returned(
     from: Time,
     target: Time,

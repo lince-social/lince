@@ -1,8 +1,3 @@
-//! Stage 017's completion checks that a unit test can make: the same selection asked under two
-//! grants of fixture B34/B36, each context stating what it omits, and an expired continuation
-//! refused after the target changes; a selection of 10,000 items kept under the byte cap, and a
-//! delta after one edit. Also the hand-over to a delegated Actor (stage 012).
-
 use lince_scene::doc::{Coordinate, DocOp, Document, Occurrence, grid};
 
 use super::*;
@@ -11,7 +6,6 @@ use crate::model::ModelStore;
 use crate::model::query::fixture::{self, HOST, VISITOR};
 use crate::model::query::{Grant, Server, Source};
 
-/// The cap the B34/B36 checks ask under: the host's 16 members do not fit it, the visitor's 8 do.
 const SMALL: usize = 2_048;
 
 fn whole(served: Served) -> Context {
@@ -30,7 +24,6 @@ fn ask(selection: &[Occurrence], cap: usize, since: Option<Hash>) -> Request<'_>
     }
 }
 
-/// Moves placement `slot` of `doc` `dx` metres along X and tells the server.
 fn shift(server: &mut Server, doc: &mut Document, slot: SlotId, dx: f64) {
     let from = doc.placements[&slot].pose;
     let mut at = from.coordinates();
@@ -44,8 +37,6 @@ fn shift(server: &mut Server, doc: &mut Document, slot: SlotId, dx: f64) {
     server.note(doc, std::slice::from_ref(&op));
 }
 
-/// The completion check's first box: the same selection from two permissions gives two
-/// contexts, each stating its omitted coverage; a continuation expires when the target changes.
 #[test]
 fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuation() {
     let f = fixture::b34();
@@ -159,8 +150,6 @@ fn two_permissions_give_two_contexts_and_a_changed_target_expires_the_continuati
     assert_ne!(moved.revision, v.revision, "the visitor sees the shelf too");
 }
 
-/// The completion check's second box: 10,000 selected items stay under the cap, page after
-/// page; after one edit a second request is answered with a delta, not the whole context.
 #[test]
 fn ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta() {
     let mut doc = grid(10_000, 4);
@@ -271,9 +260,6 @@ fn caps_and_grants_are_checked() {
     assert_eq!(s.resume(&server, &f.doc, &unknown), Err(Refused::Expired));
 }
 
-/// The delegated Actor of stage 012 is asked with the context: read under its delegator's
-/// grant, members outside the delegation's scope counted as unavailable, a delta the second
-/// time.
 #[test]
 fn a_delegated_actor_is_asked_with_the_context_of_its_selection() {
     let f = fixture::b34();

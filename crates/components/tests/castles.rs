@@ -1,7 +1,3 @@
-//! Custom Castles (CC12) through the stage double: the library lists what the Program answered,
-//! asks the Program to add or delete a Castle, saves the selection under a name it checked, and
-//! shows the Program's answer, posted from another thread.
-
 use lince_components::castles::{CastleEntry, CastleOp, Castles, selection};
 use std::rc::Rc;
 use lince_components::{Components, Kind};

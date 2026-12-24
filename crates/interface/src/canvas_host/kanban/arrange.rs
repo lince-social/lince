@@ -1,15 +1,3 @@
-//! A store board's columns laid side by side again, and the board's data source switched, on the
-//! scene worker: both read the saved scene and change it as one undo group.
-//!
-//! - **Arrange** (the old board's `arrange` at `51684cbe`, run whenever a column changed): the
-//!   columns stand side by side from the first column's left edge, each at the first's height;
-//!   each header Sand is centred over its column (as wide, its bottom on the column's top); the
-//!   source Area holds them all, the headers' band included. The Program asks after a column's
-//!   width changes (a resize from either edge).
-//! - **Source** (the old Area panel's "Data source", Local or Organ): the board's Protein reads
-//!   this Cell's Records or another Organ's. The eight Areas are declared for that Organ, as a
-//!   board authored for it on the Canvas is: the source Area's Protein names the Organ, every Area
-//!   and the board's item carry it, and each is declared again.
 use super::*;
 use lince_content::{
     jobs::Poster,
@@ -19,7 +7,6 @@ use lince_content::{
 
 pub(crate) enum Op {
     Arrange,
-    /// `None`: this Cell; `Some(uid)`: the Organ Record `uid` (empty while none is chosen).
     Source(Option<String>),
 }
 pub(crate) struct Request {
@@ -34,8 +21,6 @@ pub(in crate::canvas_host) fn install(w: &mut World, tx: tokio::sync::mpsc::Send
     w.set_ext(std::rc::Rc::new(Service(tx)));
 }
 
-/// Asks the scene worker to carry `op` out on board `board` (its item's persistent id); what goes
-/// wrong is written to `status`, when given.
 pub(crate) fn send(w: &mut World, board: Pid, op: Op, status: Option<Signal<Arc<str>>>) {
     let Some(service) = w.ext::<Service>() else {
         return;
@@ -85,8 +70,6 @@ pub(in crate::canvas_host) fn plan(
     }
 }
 
-/// The header Sands of board `host` by the column they head: the board's own item heads the first
-/// when its headers are items of their own.
 fn headers(s: &Scene, host: Pid) -> BTreeMap<usize, Pid> {
     let mut out: BTreeMap<usize, Pid> = header_items(s, host)
         .into_iter()
@@ -101,8 +84,6 @@ fn headers(s: &Scene, host: Pid) -> BTreeMap<usize, Pid> {
     out
 }
 
-/// The moves and resizes that lay board `host` out as the old board did; none for a board whose
-/// parts stand in 3D, are pinned or turned (its own pose is kept there).
 fn arrange(s: &Scene, host: Pid) -> Vec<SceneOp> {
     let parts = children(s, host);
     let flat = |p: &Placement| {
@@ -178,8 +159,6 @@ fn arrange(s: &Scene, host: Pid) -> Vec<SceneOp> {
     ops
 }
 
-/// Board `host` switched to `organ` (`None`: this Cell): the settings that declare its Areas for
-/// it, and the items declared again with them.
 fn source(
     s: &Scene,
     host: Pid,
@@ -264,7 +243,6 @@ mod tests {
     use super::*;
     use lince_scene::{NewWorkspace, Workspace, ZAt};
 
-    /// A store board saved in a fresh scene: its host, then its parts by slot.
     fn board() -> (Scene, Pid, BTreeMap<usize, Pid>, BTreeMap<usize, Pid>) {
         let mut s = Scene::new();
         let ws = Pid::generate();
@@ -303,7 +281,6 @@ mod tests {
         }
     }
 
-    /// A board as the store places it is laid out already: nothing to do.
     #[test]
     fn a_fresh_board_is_left_as_it_is() {
         let (s, host, parts, heads) = board();
@@ -311,9 +288,6 @@ mod tests {
         assert!(arrange(&s, host).is_empty());
     }
 
-    /// The third column widened by 100 from its left edge: it stands right of the second again,
-    /// the columns after it move 100 to the right, its header is centred over it and as wide, and
-    /// the source Area holds the wider board.
     #[test]
     fn a_column_resized_from_its_left_edge_is_laid_back_beside_the_others() {
         let (mut s, host, parts, heads) = board();
@@ -356,7 +330,6 @@ mod tests {
         assert!(arrange(&s, host).is_empty(), "laid out once");
     }
 
-    /// Switching a board to another Organ declares each Area and the board's item for it, and back.
     #[test]
     fn a_board_switched_to_an_organ_declares_its_areas_for_it() {
         let (mut s, host, parts, _) = board();

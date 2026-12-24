@@ -1,4 +1,3 @@
-//! Read one "fit|check x y z X Y Z sigma" control per line, target in metres.
 use lince_world::registration::{Control, Point, Scale, register};
 use std::io::{self, BufRead};
 fn main() -> Result<(), Box<dyn std::error::Error>> {

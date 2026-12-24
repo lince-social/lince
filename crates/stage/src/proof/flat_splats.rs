@@ -1,11 +1,3 @@
-//! `flat-splats`: a splat cloud in the flat view (C9.5, the workload suite's scenario; the 3D
-//! workstream's DW-3). The H2 fixture's grove of 1.5 million splats in a flat view on the reference
-//! output E: the cached image's first refresh, a pan at 500 device px per second over it (nothing
-//! is re-rendered while the view stays inside the image's region), then one zoom step and the
-//! refresh that replaces the stale image, tile by tile.
-//!
-//! With `LINCE_PROOF_SCENE=effects`: cards with animated effects instead (F5, DW-28; `run_effects`).
-
 use super::scenarios::{Options, frame_stats, round};
 use crate::stage::proto::StageCtl;
 use crate::time::{Ns, now_ns};
@@ -19,7 +11,6 @@ use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// Device px per unit at which the grove (about 4,400 × 3,400 units) fills the 1920 px output.
 const ZOOM: f64 = 0.42;
 
 pub fn run(opts: &Options) -> Result<Value, String> {
@@ -160,7 +151,6 @@ pub fn run(opts: &Options) -> Result<Value, String> {
     }))
 }
 
-/// A number from the environment, or `default`.
 fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
     std::env::var(name)
         .ok()
@@ -168,8 +158,6 @@ fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
         .unwrap_or(default)
 }
 
-/// An animated effect of about `ops` operations a pixel (F5's measurements, DW-28): a chain of
-/// steps on a running colour, each about eight expressions, moving with the time.
 pub(crate) fn effect_source(ops: u32) -> String {
     let mut s = String::from(
         "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    var c = vec4<f32>(uv, fract(t * 0.25), 1.0);\n",
@@ -186,7 +174,6 @@ pub(crate) fn effect_source(ops: u32) -> String {
     s
 }
 
-/// What the effects did between two probes, and what each showed (F5's measurements).
 pub(crate) fn effects_delta(
     a: &crate::stage::spatial::EffectsProbe,
     b: &crate::stage::spatial::EffectsProbe,
@@ -214,11 +201,6 @@ pub(crate) fn effects_delta(
     })
 }
 
-/// `flat-splats` with `LINCE_PROOF_SCENE=effects` (F5 in a flat view, DW-28): `LINCE_PROOF_EFFECTS`
-/// cards (4) of 480 × 270 units at zoom 1 on the reference output E, each showing an animated effect
-/// of about `LINCE_PROOF_EFFECT_OPS` operations a pixel (200); the view still for `--seconds`, then
-/// panned at 500 px/s as long. Reports the frames of each phase (on time, late, the longest run of
-/// misses), the effects' slices, their GPU time against their worst case, the images each drew.
 fn run_effects(opts: &Options) -> Result<Value, String> {
     use crate::proof::device::spawn_headless;
     use crate::shell::placements::{Authority, Pose};

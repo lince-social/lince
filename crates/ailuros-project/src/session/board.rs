@@ -1,38 +1,3 @@
-//! **Add board from sheet**: a KiCad board authored from the accepted sheet, as one proposal.
-//!
-//! The board is written through the ECAD edit codec, never assembled as text here: a blank board
-//! with the chosen copper stack and outline, then one `PlaceLibraryFootprint` per symbol. That
-//! change copies the library footprint whole (pads, graphics, the courtyard reserved in 09 and its
-//! hidden properties) onto the planned face, and gives every pad the net the sheet gives its pin.
-//! The codec reopens and compares what it wrote, so a footprint or a net it cannot write refuses
-//! the proposal instead of being left out.
-//!
-//! The builder chooses the copper stack, the outline, any footprint other than the one a symbol
-//! names, and where each footprint goes ([`BoardPlan`]). A chosen footprint is refused unless every
-//! pin of the symbol still lands on a pad of it and every pad on a pin, and so is the footprint a
-//! symbol names ([`local_part`]): a pad with no pin would otherwise reach the board with no net.
-//! A plan typed as text ([`BoardPlan::typed`]) leaves placement to the starting row: front side,
-//! unturned, in reference order, [`ROW_GAP`] apart across the middle of the outline, and a part
-//! that does not fit is refused by name. The proposal is refused while the Custom dependency
-//! review blocks adoption, naming each blocked item.
-//!
-//! **The sheet is the whole hierarchy.** Parts are the occurrences [`ProjectSheet::parts`] reads
-//! from the root the `.kicad_pro` names down through every child sheet, each placed once with the
-//! instance path KiCad cross-probes through. A pad's net is the projection's net of its pin
-//! ([`ProjectSheet::project`]): a labelled group by its label, any other `Net-<group>`, the names
-//! the board view gives them.
-//!
-//! **Every layout binding follows the new board in the same edit.** The board's footprints and
-//! pads get fresh UUIDs, so a binding record (`assembly/bindings.json`, `assembly/bindings/`)
-//! that named a footprint and pads of an earlier board would point at nothing. Each record bound
-//! to a sheet symbol and pin is rebound to the footprint placed for that symbol and the pads
-//! numbered as that pin ([`rebind`]); one that cannot be found keeps its sheet binding, loses
-//! its layout fields and is reported by name, never left stale.
-//!
-//! Tracks and vias are not invented. Routing is the builder's next edit ([`Edit::Sheet`] with
-//! `AddSegment` and `AddVia`), and the islands the routed copper actually forms are what the
-//! board review compares against the sheet.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -56,48 +21,31 @@ use crate::dependencies;
 use crate::objects::{Discipline, ObjectKey, ObjectRef, directory};
 use crate::session::{Change as FieldChange, Edit};
 
-/// The most placements one proposal authors.
 pub const MAX_PLACEMENTS: usize = 512;
 
-/// Where one symbol's footprint goes on the new board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlannedPlacement {
-    /// The footprint anchor in board nanometres: x right, y down, as KiCad stores it.
     pub at: Point,
-    /// The placement angle KiCad writes, in thousandths of a degree.
     pub rotation_mdeg: i32,
-    /// The face it is mounted on. A back placement is mirrored onto the back as KiCad stores it.
     pub side: Side,
 }
 
-/// What becomes of a symbol the plan gives no placement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unplaced {
-    /// Refused by name: the builder places every part.
     Refuse,
-    /// Laid in the starting row across the middle of the outline, front side, unturned, in
-    /// reference order, [`ROW_GAP`] apart; a part that does not fit is refused by name.
     Row,
 }
 
-/// What a builder chooses when adding the board: the copper stack, the outline, the footprints
-/// and where each one goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardPlan {
-    /// Copper layers from the front face down: `F.Cu`, any `In<n>.Cu`, then `B.Cu`.
     pub copper: Vec<String>,
-    /// The rectangular outline's far corner in nanometres; the near corner is the origin.
     pub outline: Point,
-    /// Each symbol's placement, by reference designator.
     pub placements: BTreeMap<String, PlannedPlacement>,
-    /// A footprint other than the one the symbol names, by reference: `Nickname:Name`.
     pub footprints: BTreeMap<String, String>,
-    /// What becomes of a symbol [`BoardPlan::placements`] does not name.
     pub unplaced: Unplaced,
 }
 
 impl BoardPlan {
-    /// A two-layer board whose every part the builder places.
     pub fn two_sided(outline: Point) -> BoardPlan {
         BoardPlan {
             copper: vec!["F.Cu".to_owned(), "B.Cu".to_owned()],
@@ -108,10 +56,6 @@ impl BoardPlan {
         }
     }
 
-    /// A plan from the typed fields of **Add board from sheet**: the stack (`2` or `4`, optionally
-    /// followed by `layers`), the outline's width and height in mm, and `REF=Nickname:Name`
-    /// footprint choices separated by commas (empty for none). Read by the ECAD plan reader, so
-    /// the field rules are the board view's own. Every part starts in the row.
     pub fn typed(
         stack: &str,
         width: &str,
@@ -139,30 +83,22 @@ impl BoardPlan {
     }
 }
 
-/// The accepted KiCad project: its files by their name inside it, and its flattened sheets.
 struct Accepted {
     files: BTreeMap<String, Vec<u8>>,
     sheet: ProjectSheet,
 }
 
-/// One symbol the board must carry: its identity, the footprint it names and its pad nets.
 struct Wanted {
     reference: String,
     value: String,
     path: String,
     lib_id: String,
-    /// The library footprint's whole `.kicad_mod` text, copied onto the board.
     text: String,
     pads: Vec<Pad>,
     nets: BTreeMap<String, String>,
 }
 
 impl Session {
-    /// Add the board to the existing project from the accepted sheet, with a starting layout: a
-    /// two-layer board with every footprint on the front in one row, left to right by reference.
-    ///
-    /// The layout is a proposal to edit, not a placement decision; [`Session::add_board_from_sheet_with`]
-    /// takes the builder's own stack, outline and placements.
     pub fn add_board_from_sheet(&self) -> Result<Preview, Error> {
         let accepted = self.accepted_project()?;
         let references: BTreeSet<String> = accepted
@@ -194,13 +130,6 @@ impl Session {
         self.add_board_from_sheet_with(&plan)
     }
 
-    /// Add the board to the existing project from the accepted sheet, as the builder planned it.
-    ///
-    /// The proposal stays editable until it is applied, and applying it is one guarded edit that
-    /// adds `electronics/<sheet>.kicad_pcb` and nothing else: the bench contact map is retained as
-    /// the earlier physical implementation, and a displaced lead stays visible after the board
-    /// exists. Refused while the Custom dependency review blocks adoption (11, "After 09–10 and
-    /// the Custom dependency review"), naming each blocked item.
     pub fn add_board_from_sheet_with(&self, plan: &BoardPlan) -> Result<Preview, Error> {
         let refuse = |reason: String| Error::Unsupported {
             what: "add board from sheet".to_owned(),
@@ -381,8 +310,6 @@ impl Session {
         })
     }
 
-    /// The accepted KiCad project: its files by their name inside it, and its sheets read and
-    /// flattened from the root the `.kicad_pro` names, every child sheet included.
     fn accepted_project(&self) -> Result<Accepted, Error> {
         let refuse = |reason: String| Error::Unsupported {
             what: "add board from sheet".to_owned(),
@@ -406,10 +333,6 @@ impl Session {
         Ok(Accepted { files, sheet })
     }
 
-    /// Every symbol the board must carry, with the pads of its footprint (the plan's choice, else
-    /// the one the symbol names) and the net of each pin, refusing by name a symbol with no
-    /// placement the plan requires, no footprint, a footprint this snapshot does not hold, or a
-    /// footprint some pin of the symbol does not land on or some pad of which no pin reaches.
     fn wanted_placements(
         &self,
         accepted: &Accepted,
@@ -552,10 +475,6 @@ impl Session {
     }
 }
 
-/// Where every wanted part goes: the plan's placement, else the starting row. The row runs across
-/// the middle of the outline from its left edge, front side, unturned, in reference order, each
-/// footprint's lands [`ROW_GAP`] from the last and from the outline; a part that does not fit is
-/// refused by name.
 fn resolve_placements(
     plan: &BoardPlan,
     wanted: &[Wanted],
@@ -603,9 +522,6 @@ fn resolve_placements(
     Ok(out)
 }
 
-/// The lands' bounding box in footprint coordinates, `[min, max]`: each pad reaches half its
-/// larger side from its centre. `None` for a footprint with no pads or one beyond the board's
-/// coordinate range.
 fn extent(pads: &[Pad]) -> Option<[Point; 2]> {
     let mut out: Option<[Point; 2]> = None;
     for pad in pads {
@@ -626,8 +542,6 @@ fn extent(pads: &[Pad]) -> Option<[Point; 2]> {
     out
 }
 
-/// A board with the planned copper stack, the usual technical layers and a rectangular outline,
-/// and nothing placed on it.
 fn blank_board(plan: &BoardPlan, ids: &mut Identities) -> Result<String, Error> {
     let refuse = |reason: String| Error::Unsupported {
         what: "add board from sheet".to_owned(),
@@ -725,14 +639,6 @@ fn blank_board(plan: &BoardPlan, ids: &mut Identities) -> Result<String, Error> 
     Ok(out)
 }
 
-/// `record` bound to the footprint `board` places for its sheet symbol and to the pads numbered
-/// as its pin: `Ok(None)` for a record with no sheet binding and no layout fields (nothing to
-/// follow), `Err` with why for one whose symbol or pin the board does not carry.
-///
-/// The footprint is the one whose instance path is the record's sheet path and symbol, else the
-/// only footprint placed for that symbol UUID: the flattened root sheet is `/`, while a record
-/// written against KiCad's instance path names the root sheet's own UUID. Several placements of
-/// one symbol, none at the record's path, are ambiguous and reported, never guessed.
 fn rebind(
     board: &BoardFile,
     board_name: &str,

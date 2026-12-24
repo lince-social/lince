@@ -1,12 +1,3 @@
-//! `mesh-motion` (render's DR-117): a mesh effect that moves with the time drawn again by the GPU
-//! through a headless Stage with the gate open — its picture in one of Content's image slots, and
-//! its body in a records World, each moving from frame to frame with only its time changed, and
-//! nothing drawn for a body the camera does not see.
-//!
-//! The gate is opened for the process (`LINCE_UNVALIDATED_GPU=1`) before anything reads it. Needs
-//! a Vulkan device; without one each test reports that and passes. Lavapipe with validation and
-//! GPU-assisted validation first, then the GPU, one test at a time.
-
 use lince_scene::{Lighting, Pid};
 use lince_stage::host::headless::{HeadlessHost, HeadlessOutput};
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
@@ -47,7 +38,6 @@ const PRELUDE: &[(&str, &str)] = &[
         "struct MeshPoint { local_position: vec3<f32>, world_position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };",
     ),
 ];
-/// The Showoff Square's deformation and colour (`driver/showoff.rs`): bands that move with the time.
 const DEFORM: &str = "fn deform_vertex(vertex: MeshVertex, inputs: ShaderInputs) -> MeshVertex { let amount = clamp(inputs.quantity * f32(inputs.quantity_present) * 0.02, -0.2, 0.2); let wave = 0.04 * sin(vertex.position.y * 12.0 + inputs.time * 2.0) * f32(inputs.motion_allowed); return MeshVertex(vertex.position + vertex.normal * (amount + wave), vertex.normal, vertex.uv); }";
 const SHADE: &str = "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { let bands = 0.5 + 0.5 * sin(point.local_position.y * 22.0 + inputs.time * f32(inputs.motion_allowed) * 4.0); let color = mix(vec3<f32>(0.08, 0.55, 0.9), vec3<f32>(0.7, 0.25, 0.95), bands); return vec4<f32>(color, 1.0); }";
 
@@ -192,8 +182,6 @@ fn stop(stage: DeviceStage) {
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// A picture's recipe for a box of `size` px, through the old preview's camera (from
-/// `(1.4, 0.9, 1.7)` at five times the mesh's extent, a vertical field of view of 45°).
 fn picture(size: [f32; 2]) -> String {
     let d = 5.0 * 0.74 / (1.4f32 * 1.4 + 0.81 + 1.7 * 1.7).sqrt();
     let fy = 1.0 / (std::f32::consts::PI / 8.0).tan();
@@ -212,9 +200,6 @@ fn picture(size: [f32; 2]) -> String {
     )
 }
 
-/// A moving mesh's picture in one of Content's image slots: drawn over the placeholder where the
-/// mesh is (the placeholder shows around it), and drawn again with the time — two frames half a
-/// second apart differ inside the slot and not outside it.
 #[test]
 fn a_moving_mesh_picture_shows_in_its_slot_and_moves() {
     let Some((mut stage, mut content, item)) = start(&["picture"], |s| {
@@ -312,9 +297,6 @@ fn a_moving_mesh_picture_shows_in_its_slot_and_moves() {
     stop(stage);
 }
 
-/// A moving body in a records World: drawn again at a moving mesh's rate by the view that sees it
-/// (two frames half a second apart differ, the stats count frames that drew it), and never for the
-/// world whose camera looks away from its own body.
 #[test]
 fn a_moving_body_is_drawn_again_only_where_it_is_seen() {
     let dir = std::env::temp_dir().join(format!("lince-mesh-motion-gpu-{}", std::process::id()));

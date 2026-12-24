@@ -1,5 +1,3 @@
-//! Each sandbox has a seeded in-memory Cell, its own ephemeral key directory
-//! and an unadvertised loopback endpoint. No global Cell options are changed.
 use super::*;
 use nucleus::execution::Execution;
 use tokio::task::JoinHandle;

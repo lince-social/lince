@@ -1,26 +1,12 @@
-//! Products made from a layer for one tile: the work a build job does on the pool.
-//!
-//! - **Height tiles**: a 33 × 33 grid of the layer's height over the tile, two triangles a quad,
-//!   ordered by the child quadrant each lies in (so a parent can be drawn with quadrants left
-//!   out), normals from the layer, and two 32 × 32 textures: the ground's colour by height and
-//!   slope as BC7 and the normal's x and y as BC5.
-//! - **Mesh tiles**: the triangles whose centres lie in the tile, simplified as far as the tile's
-//!   geometric error allows (leaves are exact), the vertices they share with other tiles kept in
-//!   place so neighbouring tiles of one level meet, ordered by the child octant each lies in.
-
 use super::id::TileId;
 use super::payload::{PackedVertex, Product, QuantBox, oct8};
 use super::source::{Data, HEIGHT_GRID, Layer, MeshSource, height_samples};
 use super::texture::{encode_bc5, encode_bc7};
 use crate::math::{DVec3, Vec3, linear_to_srgb};
 
-/// Texels along each side of a height tile's textures.
 pub const TEXTURE_SIDE: u32 = 32;
-/// The smallest triangle count a mesh tile is simplified towards.
 const MIN_TRIANGLES: usize = 16;
 
-/// The product of `tile` from `layer` as the layer is now; `None` for a tile the layer does not
-/// have.
 pub fn build(layer: &Layer, tile: TileId) -> Option<Product> {
     if !layer.tileset.available(tile) {
         return None;
@@ -97,7 +83,6 @@ fn height_product(layer: &Layer, tile: TileId) -> Product {
     }
 }
 
-/// The ground's colour by height and slope (BC7) and its normal's x and y (BC5) over box `b`.
 fn height_textures(layer: &Layer, b: &super::tree::Aabb) -> Vec<super::texture::Texture> {
     let side = TEXTURE_SIDE as usize;
     let (lo, hi) = (layer.tileset.bounds.min.z, layer.tileset.bounds.max.z);

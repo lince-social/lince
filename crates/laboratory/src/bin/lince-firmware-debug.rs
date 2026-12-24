@@ -1,5 +1,3 @@
-//! GDB pipe transport: target remote | lince-firmware-debug IMAGE.elf BLAKE3
-//! GPIO3 defaults low. Pass "high" as the third argument to drive it high.
 use lince_laboratory::firmware_mcu::{self as m, Request};
 use std::io::{self, Read, Write};
 use std::process::ExitCode;

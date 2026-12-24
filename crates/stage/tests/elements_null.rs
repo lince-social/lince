@@ -1,7 +1,3 @@
-//! Properties any element can take (`05u` #38): pinned to the screen, filling the usable
-//! rectangle, a stacking layer, revealed on hover, focus given back on dismiss — on a Stage with no
-//! GPU. The test plays Content.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
@@ -14,13 +10,8 @@ use lince_wire::{
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// One canvas workspace on an 800 × 480 output, camera at the origin, zoom 1, and three canvas
-/// elements, each opaque through one region: a card of 200 × 100 (row 0), a toolbar of 300 × 40
-/// (row 1) and a corner of 22 × 22 (row 2). No screen layer exists until something is pinned.
 fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -118,7 +109,6 @@ fn wait(what: &str, mut pred: impl FnMut() -> bool) {
     panic!("timed out: {what}");
 }
 
-/// Waits until `item`'s box is `want`, naming the last box seen if it never is.
 fn wait_box(stage: &mut StageHandle, item: ItemId, want: ([f64; 2], [f32; 2]), what: &str) {
     let deadline = Instant::now() + PATIENCE;
     let mut last = None;
@@ -132,7 +122,6 @@ fn wait_box(stage: &mut StageHandle, item: ItemId, want: ([f64; 2], [f32; 2]), w
     panic!("timed out: {what}: the box is {last:?}, not {want:?}");
 }
 
-/// Waits until view `view` shows `rows`, naming what it shows if it never does.
 fn wait_shown(stage: &mut StageHandle, view: u32, mut ok: impl FnMut(&[u32]) -> bool, what: &str) {
     let deadline = Instant::now() + PATIENCE;
     let mut last = Vec::new();
@@ -152,7 +141,6 @@ fn item_box(stage: &mut StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2]
     rx.recv_timeout(PATIENCE).expect("reply")
 }
 
-/// The rows view `view` shows, bottom to top.
 fn shown(stage: &mut StageHandle, view: u32) -> Vec<u32> {
     stage.send(StageCtl::Redraw { output: 0 });
     stage
@@ -378,9 +366,6 @@ fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode
     stage.stop().expect("clean stop");
 }
 
-/// Elements revealed by one trigger keep each other shown (the Program's toolbar and the bell
-/// beside it, P-69; main's one-off): the pointer on one keeps the other past the delay, the
-/// keyboard on one keeps the other, and leaving both hides them together after the delay.
 #[test]
 fn elements_revealed_by_one_trigger_keep_each_other_shown() {
     let (mut stage, mut content, [bell, toolbar, corner]) = start();
@@ -844,7 +829,6 @@ fn a_tooltip_region_tells_content_on_hover_and_its_tooltip_sits_above_the_contro
     stage.stop().expect("clean stop");
 }
 
-/// The sizes of the boxes of the tutorial's dim colour that view `view` draws, sorted.
 fn dims(stage: &mut StageHandle, view: u32) -> Vec<[f32; 2]> {
     stage.send(StageCtl::Redraw { output: 0 });
     let mut v: Vec<[f32; 2]> = stage
@@ -869,7 +853,6 @@ fn dims(stage: &mut StageHandle, view: u32) -> Vec<[f32; 2]> {
     v
 }
 
-/// Waits until view `view` draws dim boxes of these sizes (sorted).
 fn wait_dims(stage: &mut StageHandle, view: u32, want: &[[f32; 2]], what: &str) {
     let deadline = Instant::now() + PATIENCE;
     let mut last = Vec::new();
@@ -1635,9 +1618,6 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
     stage.stop().expect("clean stop");
 }
 
-/// A `HOVER` region (main's one-off for Content's hover highlight): Content hears the pointer
-/// enter it and leave it, once each — nothing for motion inside it, nothing for motion over the
-/// item's other regions — and a leave when the pointer leaves the output.
 #[test]
 fn a_hover_region_tells_content_when_the_pointer_enters_and_leaves_and_nothing_between() {
     let (mut stage, mut content, [card, _toolbar, _tip]) = start();

@@ -1,5 +1,3 @@
-//! A closed-loop fault is credited only when the original controller
-//! samples cover the full exercise, including the recovery probe.
 use super::{Deserialize, Serialize};
 use crate::motion::{RoutePoint, Tick, core::Reason};
 

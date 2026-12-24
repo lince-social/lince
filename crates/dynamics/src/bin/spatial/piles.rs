@@ -1,41 +1,3 @@
-//! The spatial piles bench's machinery (HANDOFF next steps; `04d` §8 #7 kept rapier for spatial
-//! worlds), shared by `dynamics-spatial` (the bench's room, `src/bin/spatial.rs`) and
-//! `dynamics-rooms` (the product's room, the `lince-dynamics-rooms` package, which includes this
-//! file): N cards of the product's sizes (160–320 × 80–200, the world's slab of 16 deep) dropped in
-//! layers at random orientations into a room of static colliders sent as the Stage sends World's
-//! model (`StaticShape`, `WorldCmd::SetStatic`, D-35), settling under gravity.
-//!
-//! World-only (the default): the world stepped as fast as it goes, deterministic. Timed per
-//! step: `World::step`, and the snapshot (`drain_changed`, sorted, merged for a reader at 60 Hz
-//! as in `dynamics-h1`). Reported: when the world rests (simulated time), the steps until then
-//! (mean, p50, p99, max), the cards awake over time (`series`, every `--every` seconds), when
-//! half and 95 % of them sleep, the share of a core at 120 Hz while settling. `--diag`: once a
-//! second, the cards still moving faster than the sleep test allows, and where they are.
-//! `--drag S`: once the world rests, the card nearest the room's centre is held and dragged
-//! 1,000 units along x through the pile over S seconds, then dropped; reported: the steps
-//! during the drag and until the world rests again, and how many cards woke.
-//!
-//! `--thread`: the same commands to the real thread, in real time, snapshots read at 60 Hz;
-//! reported: when the settled snapshot arrives, the thread's CPU until then, and its CPU over
-//! the `--after` seconds after it (per second: zero when nothing works at rest).
-//!
-//! Options: `[--bodies N] [--max S] [--gravity G] [--damping C] [--sleep-speed V] [--slab D]
-//! [--iterations I] [--friction F] [--no-lone] [--wake-speed V] [--every S] [--diag] [--drag S]
-//! [--thread [--after S]] [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground]
-//! [--mover-reach R] [--corrective V] [--seed S] [--still-time S] [--sleep-under-load]
-//! [--contact-hz F] [--static-hz F] [--settle-time S] [--no-ccd]
-//! [--arrive N [--every-ticks T]]
-//! [--json]` (the world's settings and the spatial
-//! tuning of D-49: friction, whether a card at
-//! rest sleeps on its own, and how fast a card must move to wake the sleepers it reaches;
-//! `--without`: the room without those kinds of static collider; D-51's tolerance of height
-//! grids met at a coarser resolution, 0 for the full grids; D-52's ground off).
-//!
-//! Every run counts the cards that left the world (fell 200 units below every static
-//! collider's box: `fallen`); `--diag` also prints, once a second, rapier's narrow phase by what
-//! the cards touch (`World::census`: pairs, convex tests, tests that touch, contact points) and,
-//! for each card that leaves the world, its height and vertical speed over its last half second.
-
 use lince_dynamics::engine::{Census, Phases};
 use lince_dynamics::{
     BodyKind, BodySpec, Config, DynCmd, Outbox, Pose, StaticShape, Tuning, World, WorldCmd,
@@ -44,20 +6,14 @@ use lince_dynamics::{
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// A room to drop the cards into.
 pub struct Room {
-    /// For the reports: `bench` or `h2`.
     pub name: &'static str,
-    /// Its static colliders, with their ids.
     pub statics: Vec<(u64, Arc<StaticShape>)>,
     pub drop: Drop,
-    /// The part of the room a point is in, for `--diag`.
     pub region: fn([f64; 3]) -> &'static str,
 }
 
-/// Where the cards are dropped: grids of places, each layer 340 above the last from `z0`.
 pub struct Drop {
-    /// (first place's x, y, columns, rows, spacing) of each grid.
     pub grids: Vec<(f64, f64, u32, u32, f64)>,
     pub z0: f64,
 }
@@ -67,7 +23,6 @@ impl Drop {
         self.grids.iter().map(|g| g.2 * g.3).sum()
     }
 
-    /// The `i`-th card's place before its jitter.
     fn place(&self, i: u32) -> [f64; 3] {
         let per = self.per_layer();
         let (layer, mut k) = (i / per, i % per);
@@ -114,7 +69,6 @@ fn quantile(sorted: &[u64], q: f64) -> f64 {
     sorted[lo] as f64 * (1.0 - (pos - lo as f64)) + sorted[hi] as f64 * (pos - lo as f64)
 }
 
-/// A random unit quaternion (x, y, z, w), uniform over orientations.
 fn random_rotation(rng: &mut Lcg) -> [f32; 4] {
     let (u1, u2, u3) = (
         rng.f(),
@@ -130,15 +84,12 @@ fn random_rotation(rng: &mut Lcg) -> [f32; 4] {
     ]
 }
 
-/// What the bench runs: the world's settings and tuning, the room and the cards.
 struct Scene {
     settings: WorldSettings,
     tuning: Tuning,
     statics: Vec<(u64, Arc<StaticShape>)>,
     bodies: Vec<(u32, BodySpec)>,
-    /// Each card's farthest point from its centre (half the diagonal of its collider).
     reach: Vec<f64>,
-    /// The part of the room a point is in.
     region: fn([f64; 3]) -> &'static str,
 }
 
@@ -192,7 +143,6 @@ fn scene(n: u32, settings: WorldSettings, tuning: Tuning, room: Room, seed: u64)
     }
 }
 
-/// How fast a card's farthest point moves, units/s: the speed rapier's sleep test reads.
 fn point_speed(w: &World, row: u32, reach: f64) -> f64 {
     let Some(v) = w.vel(row) else { return 0.0 };
     let l = v
@@ -210,7 +160,6 @@ fn point_speed(w: &World, row: u32, reach: f64) -> f64 {
     l + a * reach
 }
 
-/// Parses the options and runs the bench in `room`.
 pub fn run(room: Room) {
     let n: u32 = arg("--bodies").and_then(|v| v.parse().ok()).unwrap_or(500);
     let gravity: f64 = arg("--gravity")
@@ -319,11 +268,8 @@ pub fn run(room: Room) {
     }
 }
 
-/// One interval of `--every` seconds: its end, awake bodies at its last step, asleep, mean and
-/// largest step (ms), contacts, lone sleep's movers per step, woken and slept in it.
 type Interval = (f64, u32, u32, f64, f64, usize, f64, u64, u64);
 
-/// The world stepped as fast as it goes until it rests or `--max` seconds of simulated time.
 fn world_only(sc: Scene, label: &str) {
     let max_s: f64 = arg("--max").and_then(|v| v.parse().ok()).unwrap_or(30.0);
     let every: f64 = arg("--every").and_then(|v| v.parse().ok()).unwrap_or(0.5);
@@ -668,7 +614,6 @@ fn world_only(sc: Scene, label: &str) {
     }
 }
 
-/// The next `group` cards of a staggered drop (`--arrive`).
 fn arrive(
     w: &mut World,
     out: &mut Outbox,
@@ -680,7 +625,6 @@ fn arrive(
     }
 }
 
-/// What a drag through the rested pile cost.
 struct Drag {
     held_steps: usize,
     held_mean_ms: f64,
@@ -708,8 +652,6 @@ impl Drag {
     }
 }
 
-/// `--drag S`: the card nearest the room's centre held and dragged 1,000 units along x at its
-/// height over `s` seconds, then dropped; the world stepped until it rests again (at most 30 s).
 fn drag_through(w: &mut World, n: u32, s: f64) -> Drag {
     let mut out = Outbox::default();
     let row = (0..n).min_by(|&a, &b| {
@@ -768,8 +710,6 @@ fn drag_through(w: &mut World, n: u32, s: f64) -> Drag {
     }
 }
 
-/// `--diag`: the cards that move faster than the sleep test allows, by part of the room, and
-/// the fastest five.
 fn diagnose(
     w: &World,
     n: u32,
@@ -828,8 +768,6 @@ fn diagnose(
     }
 }
 
-/// `--diag`: the cards whose centre went more than 2 units in the last tenth of a second (lone
-/// sleep's movers go at least that far), by part of the room, and the farthest five.
 fn going(w: &World, n: u32, before: &[[f64; 3]], region: fn([f64; 3]) -> &'static str) {
     let mut by: std::collections::BTreeMap<&'static str, u32> = std::collections::BTreeMap::new();
     let mut far: Vec<(f64, u32)> = Vec::new();
@@ -868,7 +806,6 @@ fn going(w: &World, n: u32, before: &[[f64; 3]], region: fn([f64; 3]) -> &'stati
     }
 }
 
-/// This process's thread named `name`: its time on a CPU, nanoseconds (the kernel's schedstat).
 fn thread_cpu_ns(name: &str) -> Option<u64> {
     for e in std::fs::read_dir("/proc/self/task").ok()?.flatten() {
         let comm = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default();
@@ -881,8 +818,6 @@ fn thread_cpu_ns(name: &str) -> Option<u64> {
     None
 }
 
-/// `--thread`: the real thread in real time; when the settled snapshot arrives, and what the
-/// thread spends after it.
 fn threaded(sc: Scene, label: &str) {
     let max_s: f64 = arg("--max").and_then(|v| v.parse().ok()).unwrap_or(60.0);
     let after_s: f64 = arg("--after").and_then(|v| v.parse().ok()).unwrap_or(3.0);
@@ -976,7 +911,6 @@ fn threaded(sc: Scene, label: &str) {
     }
 }
 
-/// The thread's merge of a skipped snapshot into the next (`lince_wire::merge_unread`).
 fn lince_wire_merge(
     poses: &mut Vec<(u32, Pose, lince_dynamics::Vel)>,
     unread: &[(u32, Pose, lince_dynamics::Vel)],
@@ -1000,7 +934,6 @@ fn add_phases(sum: &mut Phases, p: &Phases) {
     sum.points += p.points;
 }
 
-/// Phases summed over `n` steps, as their mean, ms (the solver's manifolds and points: per step).
 fn phases_json(p: &Phases, n: u32) -> String {
     let d = f64::from(n.max(1));
     format!(

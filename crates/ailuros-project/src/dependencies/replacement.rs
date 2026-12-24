@@ -1,5 +1,3 @@
-//! A local procedure for replacing a hosted divider model. One service can
-//! qualify exactly this operation. A generic citation cannot stand in for it.
 use super::{Change, Review};
 use crate::{
     objects::ObjectRef,
@@ -45,7 +43,6 @@ pub struct Trial {
     pub model: Procedure,
     service_pin: String,
     solver: String,
-    /// This reference describes the source revision before the test and decision.
     based_on: Option<String>,
     inputs: BTreeMap<String, String>,
     pub arms_ohm: [f64; 2],
@@ -75,8 +72,6 @@ pub fn path(id: &str) -> String {
     )
 }
 
-/// Only accept a complete two-arm sheet with distinct supply, tap and return.
-/// Connections come from the editable graph. A value alone cannot establish topology.
 pub(crate) fn divider_arms(
     s: &Session,
     sheet: &str,

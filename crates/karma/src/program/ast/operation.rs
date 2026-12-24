@@ -1,5 +1,3 @@
-//! Node operations and their input and trigger sources.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

@@ -1,19 +1,3 @@
-//! The Laboratory's place package writer: the workspace packages the place castles take as input
-//! (stage 089's "Publish a public place copy", stage 093's "Review a regenerated scene"), written
-//! from the supplied bracket scene (`lince_world::package::fixture`) into a folder the person
-//! names. No other control makes such a package, and those castles open one by its path.
-//!
-//! - `host-public.workspace`: the host's own package (granted to its owner, so the private
-//!   workshop notes and drilling jig are inside) whose scene and mandatory payloads the host has
-//!   authorized for the public.
-//! - `host-denied.workspace`: the same with the bracket and screw surfaces still only shared: a
-//!   public copy must be refused.
-//! - `host-missing.workspace`: the public one with a mandatory payload's chunk taken out.
-//! - `generator-previous.workspace`, `generator-new.workspace`, `edited.workspace`: one scene as
-//!   the generator made it, as it regenerated it (the first assembly moved to 9 m and the second
-//!   to 5 m) and as the person edited it (the first moved by hand to 7 m). The two placements
-//!   have the fixed slots [`FIRST`] and [`SECOND`], so a case can name a pose conflict.
-
 use std::path::Path;
 
 use lince_scene::doc::{Coordinate, Pose};
@@ -26,17 +10,11 @@ use lince_world::package::fixture::{Supplied, supplied};
 use crate::offline_package::OneStore;
 use crate::place_package_io::write_new;
 
-/// The panel's button.
 pub const TITLE: &str = "Write place packages";
-/// The field naming the folder the packages are written into.
 pub const FOLDER: &str = "Place package folder";
-/// The first assembly's slot in the regeneration packages.
 pub const FIRST: SlotId = SlotId(Pid(0x0000_0000_0000_7000_8000_0000_0000_0091));
-/// The second assembly's slot in the regeneration packages.
 pub const SECOND: SlotId = SlotId(Pid(0x0000_0000_0000_7000_8000_0000_0000_0092));
 
-/// Writes every package into `folder` (which must exist; no package is overwritten): the status
-/// line and a line per package.
 pub fn write(folder: &str) -> (String, Vec<String>) {
     let mut lines = Vec::new();
     match write_all(Path::new(folder), &mut lines) {

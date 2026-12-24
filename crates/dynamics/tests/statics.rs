@@ -1,6 +1,3 @@
-//! Static colliders of spatial worlds from World's model (DECISIONS.md D-35): room proxies and
-//! slabs as boxes, models as meshes, terrain as height grids.
-
 mod common;
 
 use common::{add, apply, steps};
@@ -20,7 +17,6 @@ fn spatial() -> World {
     )
 }
 
-/// A card lying flat at `(x, y, z)`; its slab is 16 deep, so it rests 8 above a surface.
 fn drop_card(w: &mut World, row: u32, x: f64, y: f64, z: f64, size: [f64; 2]) {
     add(
         w,

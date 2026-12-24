@@ -1,19 +1,3 @@
-//! The Item controls panel (parity EM86–EM88, CG19–CG22; EL-60): in edit mode, with something
-//! selected, a panel pinned at the right of the usable rectangle, 12 px in. It is an ordinary
-//! element: its card is its body, so in edit mode a press on its title (or anywhere between
-//! its controls) moves it, and the Stage keeps where the user put it while the panel lasts. It
-//! is hidden, not removed, when nothing is selected, so its place, its page and whether it is
-//! minimised stay until Lince closes (EM86).
-//!
-//! The pages offer **Controls** — the old Item controls' rows first (follow slope, the W × H × D
-//! readout, depth, the size, depth, move and turn steps, material and attached light:
-//! [`super::spatial`]), then the subject's name, pinning and stacking,
-//! the compact group, scratch items, and a Sand's own settings when the Program installed them
-//! (`lince_component_hosts::SandSettings`), **Record properties** ([`super::properties`])
-//! and **Behavior** when the shared editor is installed. What
-//! a button asks is a Stage command on the selection; the Stage answers a refusal with its
-//! reason, which the panel shows for the group commands and the notice for the others.
-
 use super::{ItemControls, chooser, properties};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
@@ -25,47 +9,32 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The element's stored title and the panel's heading.
 pub const TITLE: &str = "Item controls";
-/// The panel's width (EM86) and the height it is declared with: taller than any output, so the
-/// Stage keeps the pinned element as tall as the usable rectangle (it clamps a pinned element to
-/// it) and the panel follows the output's height. Its card fits its content up to the old panel's
-/// bottom, 8 px above the toolbar's controls ([`crate::edit::RESERVE`], as the edit panel's), and
-/// its page scrolls inside it beyond that; only the card takes presses (below it the canvas shows
-/// and is pressed).
 pub const SIZE: [f32; 2] = [300.0, 100_000.0];
-/// Its inset from the right and the top of the usable rectangle (EM86).
 pub const INSET: f32 = 12.0;
-/// Where it is pinned.
 pub const PIN: ScreenPin = ScreenPin {
     anchor: [1.0, 0.0],
     offset: [-INSET, INSET],
     scale: 1.0,
 };
-/// The minimise button's names (EM86).
 pub const MINIMIZE: &str = "Minimize item controls";
 pub const RESTORE: &str = "Restore item controls";
-/// The compact-group section (CG19–CG22).
 pub const COMPACT: &str = "Compact group";
 pub const SINGLE: &str = "Single item · compact grouping";
 pub const COMPACT_NOTE: &str = "Compact controls become available for managed items in tiling.";
 pub const CREATE_GROUP: &str = "Create a compact group";
 pub const ADD_MEMBERS: &str = "Add compact members";
-/// The scratch section.
 pub const SCRATCH: &str = "Scratch item";
 pub const SCRATCH_MARK: &str = "Mark as scratch / Unmark and restore home";
 pub const SCRATCH_SHOW: &str = "Show a scratch item here";
 pub const SCRATCH_HIDE: &str = "Show or hide the scratch item parked longest";
-/// Whether the subject is a scratch item, as the Stage tells (`ShellEvent::Scratch`).
 pub const SCRATCH_MARKED: &str = "Scratch item · parked until it is called";
 pub const SCRATCH_ORDINARY: &str = "Ordinary item · scratch is optional";
 
-/// "Compact group · member {i} of {n}" (CG19), `i` counted from 1.
 pub fn member_line(i: usize, n: usize) -> String {
     format!("Compact group · member {i} of {n}")
 }
 
-/// The panel's pages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Page {
     Controls,
@@ -85,21 +54,14 @@ impl Page {
     }
 }
 
-/// What the panel keeps apart from its rows.
 pub struct ControlsState {
-    /// The panel while it exists (hidden while nothing is selected).
     pub item: Cell<Option<ItemId>>,
     workspace: Cell<u8>,
     shown: Cell<bool>,
     pub page: Signal<Page>,
     pub minimized: Signal<bool>,
-    /// What the newest action of the panel said (a chooser that could not open).
     pub status: Signal<Arc<str>>,
-    /// Marked at every change of a compact group (`ShellEvent::TileGroup`).
     pub groups: Signal<u32>,
-    /// The elements and windows marked as scratch, in the order they are called, as the Stage
-    /// tells them (`ShellEvent::Scratch`: marked here, by a key binding, an undo or a load), and
-    /// the signal marked when that list changes.
     pub scratch: RefCell<Vec<Placed>>,
     pub scratch_rev: Signal<u32>,
 }
@@ -119,20 +81,16 @@ impl ControlsState {
         }
     }
 
-    /// Whether the panel is shown (tests).
     pub fn is_shown(&self) -> bool {
         self.shown.get()
     }
 }
 
-/// Marks `signal` (a counter read by the rows that follow it).
 pub fn mark(w: &mut World, signal: Signal<u32>) {
     let n = w.peek(signal).unwrap_or(0).wrapping_add(1);
     w.set(signal, n);
 }
 
-/// Shows the panel (made if it is not there, in the workspace the first output shows) or hides
-/// it.
 pub fn show(w: &mut World, t: &Rc<ItemControls>, on: bool) {
     let st = &t.controls;
     if !on {
@@ -182,7 +140,6 @@ pub fn show(w: &mut World, t: &Rc<ItemControls>, on: bool) {
     }
 }
 
-/// Shows `page`, restoring a minimised panel (the bar's "Layout" and "Record properties").
 pub fn open_page(w: &mut World, t: &Rc<ItemControls>, page: Page) {
     let st = &t.controls;
     w.set(st.page, page);
@@ -190,8 +147,6 @@ pub fn open_page(w: &mut World, t: &Rc<ItemControls>, page: Page) {
     show(w, t, t.subject(w).is_some());
 }
 
-/// Keyboard, command search and Record properties resolve the same live
-/// subject as the edit panel. Opening it grants no authority to a model.
 pub fn open_behavior(w: &mut World) -> Result<(), &'static str> {
     let unavailable = "Choose an item or a program window in Edit mode.";
     let t = w.ext::<ItemControls>().ok_or(unavailable)?;
@@ -205,13 +160,10 @@ pub fn open_behavior(w: &mut World) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// A text button of the panel that runs a Stage command on the selection.
 fn command_button(w: &mut World, parent: NodeIdx, name: &str, cmd: u32) -> NodeIdx {
     look::button(w, parent, name, move |w| w.stage_command(cmd))
 }
 
-/// The panel's builder: the title with the minimise button, the page buttons, and the page,
-/// built again when the subject, the page or the minimised state changes (EM88).
 fn builder(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -423,8 +375,6 @@ fn controls(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) 
     }
 }
 
-/// The group `target` is a member of, as the tab strips know it (tracked through the group's
-/// members): its place counted from 0 and the number of members.
 fn membership(w: &mut World, t: &ItemControls, target: Placed) -> Option<(usize, usize)> {
     t.tabs.strips().into_iter().find_map(|(group, _, _)| {
         let s = t.tabs.state_of(group)?;
@@ -437,8 +387,6 @@ fn membership(w: &mut World, t: &ItemControls, target: Placed) -> Option<(usize,
     })
 }
 
-/// The compact-group section (CG19–CG22): the subject's membership and what can be done with
-/// it. The Stage checks each command and says why it refuses (the notice shows it).
 fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     look::label(w, page, BODY, INK, COMPACT);
     let holder = look::column(w, page, 4.0);
@@ -479,7 +427,6 @@ fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     });
 }
 
-/// The scratch section: marking the subject, and calling a marked item here.
 fn scratch(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     look::label(w, page, BODY, INK, SCRATCH);
     let (marks, state) = (t.controls.scratch_rev, t.clone());

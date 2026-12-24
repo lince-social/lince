@@ -1,5 +1,3 @@
-//! Bounded UTC range, successor, and predecessor queries.
-
 use std::{collections::BTreeSet, vec::IntoIter};
 
 use chrono::{DateTime, Duration, NaiveDateTime, Utc};
@@ -10,11 +8,6 @@ use super::{
 };
 
 impl Cadence {
-    /// Derives up to 512 distinct instants in the half-open window.
-    ///
-    /// # Errors
-    ///
-    /// Rejects an invalid step or occurrence bound.
     pub fn between(
         &self,
         anchor: DateTime<Utc>,
@@ -150,7 +143,6 @@ impl Cadence {
         })
     }
 
-    /// Returns whether the visitor stopped the scan or the scan reached its budget.
     fn scan_forward(
         &self,
         recurrence: &Recurrence<'_>,

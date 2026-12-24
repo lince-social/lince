@@ -1,5 +1,3 @@
-//! Edits create a draft. A trial is always a separate action on that draft.
-//! Replies can supply a teacher or a transfer package without a path or an ID.
 use super::*;
 mod preference;
 use lince_laboratory::geist::{

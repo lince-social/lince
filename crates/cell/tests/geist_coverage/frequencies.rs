@@ -1,5 +1,3 @@
-//! Replay the typed schedule lifecycle against an in-memory engine. Use
-//! the revision and activation returned by that engine for each next step.
 use super::*;
 use management::Receipts;
 use nucleus::karma::{

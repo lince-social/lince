@@ -1,6 +1,3 @@
-//! Fit a treatment-specific growth trajectory to the 1988 Sitka observations.
-//! Entire trees are held out. Only the first measurement of a held-out tree
-//! is disclosed to the predictor; its later sizes are comparison data.
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -30,7 +27,6 @@ crate::study_profile!(
     study
 );
 
-/// Interpolate change from the initial size within the observed time interval.
 fn growth(tree: &Tree, day: u16) -> f64 {
     let j = DAYS.windows(2).position(|v| day <= v[1]).unwrap_or(3);
     let f = f64::from(day - DAYS[j]) / f64::from(DAYS[j + 1] - DAYS[j]);

@@ -1,4 +1,3 @@
-//! Replay captured triggers on two timed lamps, compare their traces and adopt one change.
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{
     reactive::{RtExt, Signal},

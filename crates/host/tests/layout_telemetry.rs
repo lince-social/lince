@@ -1,5 +1,3 @@
-//! Checks that layout emits through the observer used by the backend.
-
 #![cfg(feature = "layout-telemetry")]
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};

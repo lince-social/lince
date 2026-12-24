@@ -1,5 +1,3 @@
-//! B54 fixtures use the across/through convention of M6. The solver's voltage
-//! slot carries the across quantity and its branch-current slot carries flow.
 use crate::{Element, Error, Group, Model, groups};
 
 #[derive(Clone, Copy, Debug)]
@@ -107,8 +105,6 @@ pub fn rc(ns: u64) -> Result<Vec<Reading>, Error> {
     )])
 }
 
-/// m=1 kg, b=4 N s/m, k=4 N/m, x(0)=1 m, v(0)=0.
-/// Force balance in the mobility analogy uses parallel branches for m, b and k.
 pub fn spring(ns: u64) -> Result<Vec<Reading>, Error> {
     let g = run(
         &[
@@ -140,8 +136,6 @@ pub fn spring(ns: u64) -> Result<Vec<Reading>, Error> {
     ])
 }
 
-/// Equal tanks with hydraulic capacitance 0.001 m³/Pa connected through
-/// 2000 Pa s/m³. Pressure difference decays with time constant R*C/2 = 1 s.
 pub fn tanks(ns: u64) -> Result<Vec<Reading>, Error> {
     let g = run(
         &[

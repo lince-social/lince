@@ -1,5 +1,3 @@
-//! Store-backed credentials, role definitions, and Person access.
-
 mod credentials;
 mod identity;
 mod person_access;

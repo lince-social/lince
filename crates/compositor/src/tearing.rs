@@ -1,10 +1,3 @@
-//! Presentation hints of a surface's content for the Stage and the display host:
-//! `wp_tearing_control_v1` (a fullscreen game accepts tearing for less latency) here, and
-//! `wp_content_type_v1` (photo, video, game) through Smithay. Both are double-buffered with the
-//! commit and reach the Stage in [`crate::SurfaceCommit`]; nothing is decided here. The physical
-//! host honours an asynchronous hint with an asynchronous flip while the surface is scanned out
-//! directly; everywhere else it is a hint only (DECISIONS.md P-04).
-
 use std::sync::Mutex;
 
 use smithay::reexports::wayland_protocols::wp::content_type::v1::server::wp_content_type_v1;
@@ -23,17 +16,13 @@ use smithay::wayland::content_type::ContentTypeSurfaceCachedState;
 use crate::state::State;
 use crate::types::{ContentType, PresentationHint};
 
-/// Global data of `wp_tearing_control_manager_v1`.
 pub(crate) struct TearingGlobal;
 
-/// The surface a tearing-control object extends.
 pub(crate) struct TearingData(Weak<WlSurface>);
 
-/// At most one tearing-control object per surface.
 #[derive(Default)]
 struct TearingCell(Mutex<Option<WpTearingControlV1>>);
 
-/// The hint, double-buffered with the surface's commits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct TearingCached(pub PresentationHint);
 
@@ -47,8 +36,6 @@ impl Cacheable for TearingCached {
     }
 }
 
-/// The hints of the state that just became current. A surface that never used either protocol
-/// costs two lookups, and gets no cached state of their kinds.
 pub(crate) fn current_hints(states: &SurfaceData) -> (PresentationHint, ContentType) {
     let hint = match states.cached_state.has::<TearingCached>() {
         true => states.cached_state.get::<TearingCached>().current().0,

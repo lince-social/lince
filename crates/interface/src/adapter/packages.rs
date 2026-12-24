@@ -1,34 +1,14 @@
-//! Sand packages, as the Organ's component library reads them: this Organ's catalogue or a
-//! contact's published one, and one package's manifest. The adapter computes them from the
-//! engine's `SandPackage` operations and feeds them like Boards' queries (windows,
-//! acknowledgements and resynchronisation as for any subscription); receiving one is an
-//! allowlisted action (`actions`).
-//!
-//! | Query | Rows |
-//! | --- | --- |
-//! | `{"source":"sand-packages","organ":<uid or null>,"offset":0}` | one per package, a page of at most 32: `name`, `kind`, `author`, `execution`, `public`, `origin_verified`, `origin`, `version` |
-//! | `{"source":"sand-package","package":<row id>}` | the package, one row: the same, with `permissions`, `licenses` (`[{"name","text"}]`), `credits` (`["…"]`) as JSON text, and `payload` (its composition document) |
-//!
-//! A package row's id stands for the package where it was listed: its Organ (`null`, this one)
-//! and its identity (origin, id, version). Content names a package by that id alone — to inspect
-//! it, or to receive it (`{"action":"sand-package","operation":"receive","package":<row id>}`) —
-//! and never builds an identity itself.
-
 use nucleus::sand_package::{Command, Entry, Identity, Manifest, Response};
 use serde_json::{Value as J, json};
 
 use crate::bus::RecordId;
 
-/// A package query, as Content's subscription names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Query {
-    /// A page of the catalogue of `organ` (`None`: this Organ's library) from `offset`.
     List { organ: Option<String>, offset: u32 },
-    /// The package a catalogue row stands for.
     Inspect { package: RecordId },
 }
 
-/// A query resolved for the engine: a page, or the package's place and identity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Resolved {
     List {
@@ -41,7 +21,6 @@ pub enum Resolved {
     },
 }
 
-/// The package query `text` names, or why it cannot be read; `None` when it is not one.
 pub fn parse(text: &str) -> Option<Result<Query, String>> {
     let value: J = serde_json::from_str(text).ok()?;
     let object = value.as_object()?;
@@ -76,7 +55,6 @@ pub fn parse(text: &str) -> Option<Result<Query, String>> {
     }
 }
 
-/// The uid a package row stands for: where it was listed and its identity.
 pub fn uid(organ: Option<&str>, identity: &Identity) -> String {
     format!(
         "sand-package\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
@@ -87,7 +65,6 @@ pub fn uid(organ: Option<&str>, identity: &Identity) -> String {
     )
 }
 
-/// Where a package row was listed and its identity, from its uid.
 pub fn place(uid: &str) -> Option<(Option<String>, Identity)> {
     let mut parts = uid.strip_prefix("sand-package\u{1f}")?.split('\u{1f}');
     let organ = parts.next()?;
@@ -140,7 +117,6 @@ fn manifest_row(
     })
 }
 
-/// The engine's command for a resolved query.
 pub fn command(query: &Resolved) -> Command {
     match query {
         Resolved::List { organ, offset } => Command::List {
@@ -154,9 +130,6 @@ pub fn command(query: &Resolved) -> Command {
     }
 }
 
-/// Sand packages as a computed subscription (`super::computed`). A contact's catalogue or
-/// package is fetched once per subscription: nothing here tells when the contact changes it, so
-/// only this Organ's own follows its data.
 impl super::computed::Query for Resolved {
     fn concerns(
         &self,
@@ -172,7 +145,6 @@ impl super::computed::Query for Resolved {
     }
 }
 
-/// The rows of a resolved query, each with its `uid` and the catalogue's field names.
 pub async fn rows(engine: &engine::Engine, query: &Resolved) -> Result<Vec<J>, String> {
     let action = engine::actions::Action::SandPackage {
         request: command(query),

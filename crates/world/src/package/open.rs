@@ -1,17 +1,3 @@
-//! Reopening a package (06.M01, 06.W01): every blob is taken from the package first; only a blob
-//! the package does not hold is asked of the network, through a [`Gate`]. With the network off
-//! the gate refuses before anything is sent, so an offline open makes no remote request: the
-//! gate counts what it was asked and what it sent, and the peer behind it counts what reached
-//! it.
-//!
-//! A dependency the package does not hold, or holds damaged, is a [`Missing`] entry saying what
-//! it is, how large, whether the scene needs it, why it is not there and what to do. A required
-//! one leaves the package unusable ([`Opened::usable`]); an optional one leaves it partial, as
-//! coverage that is visibly missing rather than silently fetched. Documents are read back through
-//! the one store's tree ([`DocumentForm::load`]), so they open at the revision they were
-//! exported at; tile payloads go through their checked decoder (stage 018's B15 rules) before
-//! they count as opened.
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -24,28 +10,21 @@ use super::manifest::{Format, Manifest, ManifestError, PayloadEntry, Role};
 use super::pack::{Index, RangeSource};
 use super::{Blobs, CHUNK, DocumentForm, Hash, bytes_text, digest, short};
 
-/// Whether the workspace may use the network.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Online,
     Offline,
 }
 
-/// A peer that serves blobs by digest.
 pub trait Remote {
     fn fetch(&self, hash: &Hash) -> io::Result<Vec<u8>>;
 }
 
-/// Why the gate gave no blob.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// The network is off: nothing was sent.
     Offline,
-    /// There is no peer to ask.
     NoPeer,
-    /// The peer could not give it.
     Failed(String),
-    /// The peer's bytes are not what the digest names.
     Damaged,
 }
 
@@ -60,7 +39,6 @@ impl fmt::Display for Refused {
     }
 }
 
-/// The one way a package reaches the network: refused while offline, counted always.
 pub struct Gate<'a> {
     access: Access,
     peer: Option<&'a dyn Remote>,
@@ -78,7 +56,6 @@ impl<'a> Gate<'a> {
         }
     }
 
-    /// The network off, no peer.
     pub fn offline() -> Gate<'static> {
         Gate::new(Access::Offline, None)
     }
@@ -87,17 +64,14 @@ impl<'a> Gate<'a> {
         self.access
     }
 
-    /// Requests the gate was asked to make.
     pub fn asked(&self) -> u64 {
         self.asked.get()
     }
 
-    /// Requests the gate sent.
     pub fn sent(&self) -> u64 {
         self.sent.get()
     }
 
-    /// Admits one request: counted, refused while offline.
     pub fn admit(&self) -> Result<(), Refused> {
         self.asked.set(self.asked.get() + 1);
         if self.access == Access::Offline {
@@ -107,7 +81,6 @@ impl<'a> Gate<'a> {
         Ok(())
     }
 
-    /// A blob from the peer, checked against its digest.
     pub fn fetch(&self, hash: &Hash) -> Result<Vec<u8>, Refused> {
         if self.access == Access::Online && self.peer.is_none() {
             self.asked.set(self.asked.get() + 1);
@@ -124,7 +97,6 @@ impl<'a> Gate<'a> {
         Ok(bytes)
     }
 
-    /// A range from `source`, admitted by the gate.
     pub fn range(
         &self,
         source: &dyn RangeSource,
@@ -138,7 +110,6 @@ impl<'a> Gate<'a> {
     }
 }
 
-/// A peer's pack read by ranges: its index once, then one range read a blob.
 pub struct RemotePack<'a> {
     source: &'a dyn RangeSource,
     index: RefCell<Option<Index>>,
@@ -169,7 +140,6 @@ impl Remote for RemotePack<'_> {
     }
 }
 
-/// One document opened.
 #[derive(Clone, Debug)]
 pub struct OpenedDocument {
     pub id: DocumentId,
@@ -179,26 +149,20 @@ pub struct OpenedDocument {
     pub document: Document,
 }
 
-/// One payload opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenedPayload {
     pub name: String,
     pub level: u8,
     pub required: bool,
     pub len: u64,
-    /// What reading it found ("1,089 vertices, 2,048 triangles", "checked").
     pub detail: String,
-    /// Whether any chunk of it came through the gate.
     pub fetched: bool,
 }
 
-/// A dependency the package could not supply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Missing {
     pub what: String,
-    /// Its digest (a payload's, or a document's revision).
     pub hash: Hash,
-    /// Its size, when the manifest says.
     pub bytes: Option<u64>,
     pub required: bool,
     pub why: String,
@@ -206,7 +170,6 @@ pub struct Missing {
 }
 
 impl Missing {
-    /// One line: what, how large, why, what to do.
     pub fn line(&self) -> String {
         let size = self
             .bytes
@@ -227,7 +190,6 @@ impl Missing {
     }
 }
 
-/// What reopening found.
 #[derive(Clone, Debug)]
 pub struct Opened {
     pub root: Hash,
@@ -235,14 +197,11 @@ pub struct Opened {
     pub documents: Vec<OpenedDocument>,
     pub payloads: Vec<OpenedPayload>,
     pub missing: Vec<Missing>,
-    /// Requests the gate was asked to make while opening.
     pub asked: u64,
-    /// Requests it sent.
     pub sent: u64,
 }
 
 impl Opened {
-    /// The scene document and every required dependency are there.
     pub fn usable(&self) -> bool {
         self.scene().is_some() && self.missing.iter().all(|m| !m.required)
     }
@@ -255,12 +214,9 @@ impl Opened {
     }
 }
 
-/// Why a package could not be opened at all.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpenError {
-    /// The manifest is not in the package (and could not be fetched).
     NoManifest { root: Hash, why: String },
-    /// The manifest was refused.
     Manifest(ManifestError),
 }
 
@@ -279,7 +235,6 @@ impl fmt::Display for OpenError {
 
 impl std::error::Error for OpenError {}
 
-/// What to do about a dependency the gate did not give.
 fn action(refused: &Refused) -> String {
     match refused {
         Refused::Offline => "Turn the network on and open the package again to fetch it from the peer that shared it, or ask for a package exported with it".into(),
@@ -288,7 +243,6 @@ fn action(refused: &Refused) -> String {
     }
 }
 
-/// Opens the package in `blobs`, asking `gate` only for what it does not hold.
 pub fn open(blobs: &dyn Blobs, gate: &Gate, form: &dyn DocumentForm) -> Result<Opened, OpenError> {
     let (asked0, sent0) = (gate.asked(), gate.sent());
     let fetched: RefCell<BTreeMap<Hash, Vec<u8>>> = RefCell::new(BTreeMap::new());
@@ -387,7 +341,6 @@ pub fn open(blobs: &dyn Blobs, gate: &Gate, form: &dyn DocumentForm) -> Result<O
     Ok(opened)
 }
 
-/// Takes, joins, checks and reads one payload; on failure why and what to do.
 fn payload(
     p: &PayloadEntry,
     take: &dyn Fn(&Hash) -> Result<(Vec<u8>, bool), Refused>,

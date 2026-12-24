@@ -13,15 +13,10 @@ use super::{
 };
 use crate::{StoreError, write_tx};
 
-/// Legacy snapshot read result.
 pub struct RecordDocRow {
-    /// Canonical record identity.
     pub record_uid: String,
-    /// Stored document bytes.
     pub snapshot: Vec<u8>,
-    /// Highest journal sequence included in the snapshot.
     pub through_seq: i64,
-    /// Snapshot update time in RFC 3339 form.
     pub updated_at: String,
 }
 
@@ -36,12 +31,9 @@ impl fmt::Debug for RecordDocRow {
     }
 }
 
-/// Validated metadata and the corresponding bounded snapshot bytes, when present.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RecordDocSnapshot {
-    /// Validated record and snapshot metadata.
     pub metadata: RecordDocMetadata,
-    /// Stored snapshot bytes, when present.
     pub snapshot: Option<Vec<u8>>,
 }
 
@@ -61,10 +53,6 @@ fn validate_snapshot(snapshot: &[u8]) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Reads a validated snapshot in the caller's transaction, bounded by the byte limit.
-///
-/// # Errors
-/// Returns an error for invalid record metadata, malformed bytes, or a failed read.
 pub async fn snapshot_on(
     tx: &mut Transaction<'_, Sqlite>,
     record_uid: &str,
@@ -105,10 +93,6 @@ pub async fn snapshot_on(
     })
 }
 
-/// Reads a stored snapshot and its journal position through the legacy API.
-///
-/// # Errors
-/// Returns an error if the record or snapshot is invalid or the read fails.
 pub async fn get(pool: &SqlitePool, record_uid: &str) -> Result<Option<RecordDocRow>, StoreError> {
     let mut tx = pool.begin().await?;
     let RecordDocSnapshot { metadata, snapshot } = snapshot_on(&mut tx, record_uid).await?;
@@ -157,10 +141,6 @@ async fn advance_generation_on(
     Ok(next)
 }
 
-/// Writes a snapshot if both the retained generation and record revision match.
-///
-/// # Errors
-/// Returns an error for invalid data, a generation or revision conflict, or a failed write.
 pub async fn put_qualified_on(
     tx: &mut Transaction<'_, Sqlite>,
     record_uid: &str,
@@ -214,10 +194,6 @@ async fn retire_on(tx: &mut Transaction<'_, Sqlite>, record_uid: &str) -> Result
     Ok(())
 }
 
-/// Advances the retained generation and removes the prior snapshot in the caller's transaction.
-///
-/// # Errors
-/// Returns an error for an invalid or mismatched generation, or a failed update or delete.
 pub async fn reset_on(
     tx: &mut Transaction<'_, Sqlite>,
     record_uid: &str,
@@ -229,10 +205,6 @@ pub async fn reset_on(
     Ok(next)
 }
 
-/// Writes an unqualified legacy snapshot in a new transaction.
-///
-/// # Errors
-/// Returns an error for invalid data, an exhausted generation, or a failed write.
 pub async fn put(
     pool: &SqlitePool,
     record_uid: &str,
@@ -244,10 +216,6 @@ pub async fn put(
     tx.commit().await
 }
 
-/// Advances the retained generation and writes an unqualified legacy snapshot.
-///
-/// # Errors
-/// Returns an error for invalid data, an exhausted generation, or a failed write.
 pub async fn put_on(
     tx: &mut Transaction<'_, Sqlite>,
     record_uid: &str,
@@ -272,10 +240,6 @@ pub async fn put_on(
     Ok(())
 }
 
-/// Advances the retained generation and removes the snapshot.
-///
-/// # Errors
-/// Returns an error for an invalid record, an exhausted generation, or a failed write.
 pub async fn delete(pool: &SqlitePool, record_uid: &str) -> Result<(), StoreError> {
     let mut tx = write_tx(pool).await?;
     advance_generation_on(&mut tx, record_uid, None).await?;

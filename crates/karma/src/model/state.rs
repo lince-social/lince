@@ -1,8 +1,5 @@
-//! Lifecycle states and stable labels used by Karma records and actions.
-
 use serde::{Deserialize, Serialize};
 
-/// The lifecycle state of a definition revision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DefinitionStatus {
@@ -16,7 +13,6 @@ pub enum DefinitionStatus {
 }
 
 impl DefinitionStatus {
-    /// Returns the stored status label.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Draft => "draft",
@@ -29,7 +25,6 @@ impl DefinitionStatus {
         }
     }
 
-    /// Parses a stored status label, preserving unknown labels as absence.
     pub fn parse(value: &str) -> Option<Self> {
         use DefinitionStatus::*;
         Some(match value {

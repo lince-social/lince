@@ -1,5 +1,3 @@
-//! Receive the real coordinator messages without launching a service,
-//! training a model, or calling a provider from a coverage test.
 use super::*;
 use crate::driver::geist::studio::Studio;
 

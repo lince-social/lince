@@ -1,5 +1,3 @@
-//! Claim history, eligibility, and review rows for a selected occurrence.
-
 use crate::ProteinError;
 use nucleus::transfer::{
     OccurrenceClaimRole::{Delivery, Receipt},

@@ -1,5 +1,3 @@
-//! Per-placement replay checkpoints. No image bytes, ROM paths or guest
-//! console contents enter the journal or a provider request.
 use super::{Arc, NodeIdx, Rc, RefCell, RtExt, Text, World, look};
 use lince_laboratory::esp32s3::{self, Observation, Schedule, Slice};
 use lince_worker::Cancel;

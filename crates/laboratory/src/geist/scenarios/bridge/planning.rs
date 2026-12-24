@@ -1,7 +1,3 @@
-//! One-pass placement from a survey of the bank and the payload brief.
-//! Neither planner can consult a reference layout or the traversal result.
-//! The mechanics here are a conservative screen. The owner independently
-//! integrates the actual moving wheel loads, drift, clearance and flow.
 use super::{G, Policy, Stone, Stream, discharge, distance};
 
 const RADIUS_M: f64 = 3.;
@@ -32,8 +28,6 @@ impl Brief {
     }
 }
 
-/// Readings in the stone's local frame. No peer coordinates or catalogue
-/// of usable parts are passed to the neighbour controller.
 #[derive(Clone, Copy)]
 struct Survey {
     toward_bank: f64,
@@ -150,10 +144,6 @@ pub(super) struct Plan {
     pub unresolved: usize,
 }
 
-/// Sort by width, then stable identity. Use the smallest number of whole
-/// strips that spans the requested track. On a shortage, reserve missing
-/// strips of the widest available pitch. Partial decks stay aligned with
-/// the intended layout instead of giving the last two stones new positions.
 fn cover(widths: impl Iterator<Item = f64>, target: f64) -> (usize, f64) {
     let mut count = 0;
     let mut sum = 0.;
@@ -193,9 +183,6 @@ fn cost(order: &[Offer], target: f64) -> f64 {
     total
 }
 
-/// A greatest-width seed certifies coverage whenever the assessed stock
-/// can cover the track. Improve transport by exchanges with both deployed
-/// and spare strips. Bound work even for a dense 64-stone bank.
 fn central(mut offers: Vec<Offer>, brief: Brief) -> Vec<Claim> {
     offers.sort_by(|a, b| {
         b.width_m

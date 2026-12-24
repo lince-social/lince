@@ -1,9 +1,3 @@
-//! Ailuros 14 through Authoring: `firmware/<folder>/installation.json` and `enrollment.json` are
-//! source families of their own, read by the rules of
-//! `lince_ailuros::firmware::origin::ProjectRecord::read`, and a record never enables anything.
-//! The records are the ones that module's own test writes; each broken copy changes one thing,
-//! and every refusal names the file.
-
 use lince_ailuros_project::firmware_records::{read_enrollment, read_installation};
 use serde_json::{Value, json};
 
@@ -50,7 +44,6 @@ fn bytes(value: &Value) -> Vec<u8> {
     serde_json::to_vec_pretty(value).expect("JSON")
 }
 
-/// Refused at `path`, naming it, with `why` in the reason.
 fn refused(result: Result<(), lince_ailuros_project::Error>, path: &str, why: &str) {
     let text = result.expect_err("refused").to_string();
     assert!(

@@ -1,9 +1,3 @@
-//! A user-authored composition on the real Stage (its null host), `05e` §9–§10: a click on the
-//! calendar (a built-in component of the boards) emits "Date selected"; the "Habit tracker"
-//! composition hears it, shows the day and emits "Habit day"; the "Day counter" composition hears
-//! that and counts; its button sends an ordinary Action to the backend. Content runs its real loop
-//! on its own thread; the click is routed by the Stage's hit test.
-
 use lince_boards::calendar::CalendarDef;
 use lince_boards::date::days_from_civil;
 use lince_boards::{Boards, Kind as Board};
@@ -50,8 +44,6 @@ fn catalogue() -> FieldCatalogue {
     ])
 }
 
-/// Where a calendar day's button is in the calendar item (item-local px), from the same layout
-/// on the stage double with the same fonts.
 fn day_rect(fonts: &Arc<lince_wire::FontDb>, day: &str) -> [f32; 4] {
     let (c, block) = headless_content(fonts.clone()).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
@@ -72,7 +64,6 @@ fn day_rect(fonts: &Arc<lince_wire::FontDb>, day: &str) -> [f32; 4] {
     d.node_rect(n).expect("its box")
 }
 
-/// What Content's thread reports when it stops.
 #[derive(Debug)]
 struct Facts {
     tracker: Vec<String>,
@@ -83,7 +74,6 @@ struct Facts {
     content_ns: u64,
 }
 
-/// A click at a device point: motion, press and release, routed by the Stage.
 fn click(stage: &mut lince_stage::harness::StageHandle, pos: [f64; 2]) {
     for kind in [
         PointerCtl::Motion,

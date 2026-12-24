@@ -1,5 +1,3 @@
-//! RGBA8 pixel buffers and the checked offset arithmetic used to cut them.
-
 use lince_resources::Locator;
 
 use crate::{
@@ -10,18 +8,13 @@ use crate::{
 const RGBA_BYTES_PER_PIXEL: usize = 4;
 const INVALID_DIMENSIONS: &str = "Invalid image dimensions";
 
-/// Rendered RGBA8 pixel buffer for a tile or cropped excerpt.
 #[derive(Clone, Debug)]
 pub struct Tile {
-    /// Image width in pixels.
     pub width: u32,
-    /// Image height in pixels.
     pub height: u32,
-    /// Tightly packed row-major RGBA8 bytes (`width * height * 4`).
     pub rgba: Vec<u8>,
 }
 
-/// A pixel rectangle inside a [`Tile`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PixelRect {
     pub(crate) left: u32,
@@ -31,15 +24,6 @@ pub(crate) struct PixelRect {
 }
 
 impl Tile {
-    /// Crops the tile to a normalized `[left, top, width, height]` region.
-    ///
-    /// The region's origin rounds down and its size rounds up, so every
-    /// partially covered pixel is kept. The pixel buffer is reused.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if `region` fails [`Locator::validate`], if the tile
-    /// has zero dimensions, or if `rgba.len()` is not `width * height * 4`.
     pub fn crop(self, region: [f32; 4]) -> Result<Self> {
         Locator {
             region: Some(region),
@@ -65,10 +49,6 @@ impl Tile {
             .ok_or_else(|| INVALID_DIMENSIONS.into())
     }
 
-    /// Keeps only `rect`, compacting its rows to the front of the existing buffer.
-    ///
-    /// Returns `None` if the buffer length does not match the dimensions or
-    /// `rect` reaches outside them.
     pub(crate) fn into_rect(mut self, rect: PixelRect) -> Option<Self> {
         let stride = rgba_bytes(self.width)?;
         if stride.checked_mul(to_usize(self.height)?)? != self.rgba.len()
@@ -98,7 +78,6 @@ impl Tile {
         })
     }
 
-    /// Copies rows `top..top + height` of a `width`-pixel-wide RGBA buffer.
     pub(crate) fn from_rows(pixels: &[u8], width: u32, top: u32, height: u32) -> Option<Self> {
         let stride = rgba_bytes(width)?;
         let start = to_usize(top)?.checked_mul(stride)?;
@@ -111,7 +90,6 @@ impl Tile {
     }
 }
 
-/// Returns the length of a `width` by `height` RGBA8 buffer, or `None` on overflow.
 pub(crate) fn rgba_byte_len(width: u32, height: u32) -> Option<usize> {
     rgba_bytes(width)?.checked_mul(to_usize(height)?)
 }

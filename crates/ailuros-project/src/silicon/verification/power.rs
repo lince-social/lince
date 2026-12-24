@@ -1,6 +1,3 @@
-//! Replay a repeated tile at one pair per clock after pipeline fill.
-//! Dynamic energy charges each rising capacitance once. This includes
-//! input drivers and output loads and excludes unmodelled glitch energy.
 use super::*;
 use crate::silicon::{gates::Function, layout::End, models::Models};
 use lince_mixed_signal::hdl::sv::pixels::Vector;

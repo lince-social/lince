@@ -1,10 +1,5 @@
-//! Experiments over existing Lince subjects. Only the host owns grants, the clock and Keep.
-//! A worker receives an immutable, bounded specimen and can only return a candidate.
 use std::io::{self, Write};
 
-/// Publish the named fields of a native method. Destructuring every field
-/// without a rest pattern forces changes to the owner type to be reflected
-/// here. These are Rust signatures. JSON acceptance is checked separately.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! geist_owner_arguments {

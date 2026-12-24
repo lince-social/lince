@@ -1,6 +1,3 @@
-//! Bound protobuf structure before allocating repeated messages. A file cap
-//! alone would still permit millions of two-byte empty nodes or attributes.
-
 use super::{MAX_NODES, MAX_ONNX, ModelProto};
 use prost::Message;
 use prost::encoding::{DecodeContext, WireType, decode_key, decode_varint, skip_field};

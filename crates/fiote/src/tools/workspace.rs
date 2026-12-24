@@ -28,8 +28,6 @@ struct FileTool {
     operation: Operation,
 }
 
-/// Read only the regular, root-level instructions in the chosen project.
-/// Opening relative to the capability keeps even a replaced path inside it.
 pub fn project_guidance(root: &Path) -> Result<Option<String>, String> {
     const LIMIT: u64 = 32 * 1024;
     let dir = cap_std::fs::Dir::open_ambient_dir(root, cap_std::ambient_authority())

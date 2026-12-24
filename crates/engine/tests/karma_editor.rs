@@ -37,8 +37,6 @@ async fn fields(engine: &Engine, rule: &str) -> Vec<store::karma_fields::Field> 
         .unwrap()
 }
 
-/// Hides a local Record from one Person. A local Record without a narrowing
-/// visibility rule is readable by every Role holding `record:read`.
 async fn hide(engine: &Engine, person: &str, target: &str) {
     store::sqlx::query(
         "INSERT INTO visibility_rule (uid, subject_kind, subject_uid, target_uid, grant_level)

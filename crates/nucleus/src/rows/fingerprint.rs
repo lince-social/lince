@@ -1,16 +1,7 @@
-//! Content fingerprints of JSON rows.
-
 use std::hash::{DefaultHasher, Hasher};
 
 use serde_json::Value;
 
-/// A 128-bit fingerprint of a JSON value. Object members are combined without
-/// regard to their order, so two equal objects have equal fingerprints whatever
-/// order their members were inserted in.
-///
-/// Fingerprints never leave the process; they decide whether a row changed
-/// without comparing it field by field. Two different rows share a fingerprint
-/// with probability about 2⁻¹²⁸.
 pub(crate) fn fingerprint(value: &Value) -> u128 {
     let mut pair = Pair::new();
     pair.value(value);

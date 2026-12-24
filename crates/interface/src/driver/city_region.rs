@@ -1,16 +1,3 @@
-//! The Laboratory's city region download (Workspace stage 086): the regional acquisition of the
-//! map's Navigation panel (`lince_map::region::prepare`) on a bounded real-city definition, with
-//! its tiles served from a local map source in a scratch directory, so that the interruption and
-//! the resume land on the same tiles every run and no tile server is contacted.
-//!
-//! The centre of Florianópolis is acquired from zoom 0 to 14. Some of the finest source tiles
-//! carry only buildings, which the map leaves out: their detail is unknown. The acquisition is
-//! interrupted after a few tiles, one of its verified checkpoints is damaged on disk, and it is
-//! retried with the same choices: only the tiles without a sound checkpoint are fetched again.
-//! The completed directory is published under its own name, outside the evictable cache, with
-//! its coverage as ranges of cube-face cells and a cost card of bytes per square kilometre for
-//! each level; it is then opened as an offline pack.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -19,11 +6,8 @@ use lince_map::region::{Definition, Progress, prepare};
 use lince_map::region_cover::{cost_card, cover};
 use lince_map::{Bounds, Settings, Tile, TileStore};
 
-/// The panel's button.
 pub const BENCH: &str = "City region download";
-/// The status while the run is under way.
 pub const WORKING: &str = "City region download: acquiring the centre of Florianópolis…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "City region download: the run could not start.";
 
 const INTERRUPT_AFTER: u64 = 6;
@@ -51,7 +35,6 @@ fn definition() -> Definition {
     }
 }
 
-/// A vector tile with one empty layer of this name.
 fn tile_bytes(layer: &str) -> Vec<u8> {
     let mut body = vec![0x0a, layer.len() as u8];
     body.extend_from_slice(layer.as_bytes());
@@ -61,13 +44,10 @@ fn tile_bytes(layer: &str) -> Vec<u8> {
     out
 }
 
-/// Whether the source holds only buildings for this tile (its detail unknown to the map).
 fn buildings_only(t: Tile) -> bool {
     t.z == 14 && (t.x + t.y) % 2 == 1
 }
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()

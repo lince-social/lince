@@ -1,5 +1,3 @@
-//! BodyParts3D 4.0 left-arm subset. Only the bundled OBJ dialect is read.
-//! See institute/assets/bodyparts3d/ATTRIBUTION.txt for source and rights.
 use super::super::{Saved, Scene};
 use super::{Arm, Segment, Vec3, anatomy, encode};
 use lince_wire::scale::ScaleMesh;
@@ -109,9 +107,6 @@ fn registered(version: u32) -> Result<(Arm, String), String> {
     Ok((arm, hash.finalize().to_hex().to_string()))
 }
 
-/// Atlas millimetres to one joint-local frame in metres. Bone end bands
-/// approximate the axis. The same rigid alignment and uniform scale apply
-/// to every point in a region, including muscles spanning the elbow.
 fn register(parts: &mut [Segment], region: &str, length: f32, version: u32) -> Result<(), String> {
     let bones = parts
         .iter()
@@ -178,8 +173,6 @@ pub(in super::super) fn pin() -> Result<Saved, String> {
     })
 }
 
-/// Load triangles only for an explicit comparison. Refuse to overlay a
-/// changed registration or source revision on an older set of annotations.
 pub(in super::super) fn show(
     saved: &Saved,
     rig: &Rig,

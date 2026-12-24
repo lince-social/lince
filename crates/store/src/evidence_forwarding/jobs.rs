@@ -6,40 +6,23 @@ use sqlx::{Row, Sqlite, Transaction, query, query_scalar, sqlite::SqliteRow};
 use super::invalid;
 use crate::StoreError;
 
-/// A queued forwarding job and its current delivery status.
 #[derive(Debug, Clone, Serialize)]
 pub struct Job {
-    /// Queue sequence used for ordering and pagination.
     pub sequence: i64,
-    /// Record that authorized the forwarding.
     pub record: String,
-    /// Operator who reviewed the forwarding.
     pub owner: String,
-    /// Record containing or identifying the source evidence.
     pub source: String,
-    /// How the artifact becomes available locally.
     pub mode: SourceMode,
-    /// Forwarding policy revision accepted by the review.
     pub policy_version: u64,
-    /// Reviewed delivery offer.
     pub offer: Offer,
-    /// Pinned destination used for delivery.
     pub endpoint: String,
-    /// Stored queue state.
     pub state: String,
-    /// Number of claimed delivery attempts.
     pub attempts: u8,
-    /// Last observed byte progress for this attempt.
     pub sent_bytes: u32,
-    /// Bounded diagnostic describing the delivery state.
     pub error: Option<String>,
-    /// Receipt proving the custodian accepted the offer, if available.
     pub acknowledgment: Option<Acknowledgment>,
 }
 
-/// Reads the forwarding job stored under the control Record.
-/// # Errors
-/// Returns an error if the job is absent or cannot be read or decoded.
 pub async fn get_on(tx: &mut Transaction<'_, Sqlite>, record: &str) -> Result<Job, StoreError> {
     query("SELECT sequence,record_uid,owner_person_uid,source_record_uid,source_mode,policy_version,offer_json,endpoint,state,attempts,sent_bytes,error,acknowledgment_json FROM record_evidence_forwarding WHERE record_uid=?")
         .bind(record)
@@ -48,9 +31,6 @@ pub async fn get_on(tx: &mut Transaction<'_, Sqlite>, record: &str) -> Result<Jo
         .await
 }
 
-/// Lists up to four ready jobs, prioritizing control evidence and preserving queue order.
-/// # Errors
-/// Returns an error if the queue cannot be read.
 pub async fn pending_on(
     tx: &mut Transaction<'_, Sqlite>,
     now: i64,
@@ -61,9 +41,6 @@ pub async fn pending_on(
         .await
 }
 
-/// Lists up to 33 jobs for the operator, newest first before the optional sequence.
-/// # Errors
-/// Returns an error if the queue cannot be read, decoded, or encoded.
 pub async fn page_on(
     tx: &mut Transaction<'_, Sqlite>,
     owner: &str,

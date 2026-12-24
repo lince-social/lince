@@ -1,12 +1,3 @@
-//! The Laboratory's attached garment bench (Workspace stage 177): a knit panel hung from the B41
-//! mechanism's upper link (`lince_dynamics::garment`), first on the interactive XPBD tier within
-//! its frame budget, then on the validated implicit tier, both against the closed-form drape.
-//!
-//! The bench sweeps the interactive tier's substeps and compares the two tiers where shear makes
-//! the closed form inapplicable. It drops the panel onto a floor, swings the mapped link through
-//! the stage-142 articulation, reopens the saved garment and replays it, cancels a run, and
-//! refuses a frame over its projection budget.
-
 use lince_dynamics::articulation::{Articulation, MECHANISM_MAP, mechanism_chain, mechanism_rig};
 use lince_dynamics::garment::{
     Collider, Garment, METHOD, PENALTY, Quota, Refusal, Sim, Stop, Tier, panel,
@@ -15,7 +6,6 @@ use lince_dynamics::{DT, TICK_NS};
 use lince_wire::stepping::Stepping;
 use std::cell::Cell;
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Attached garment";
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -202,7 +192,6 @@ fn lines() -> Result<(String, Vec<String>), String> {
     Ok((status, out))
 }
 
-/// "Attached garment": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     match lines() {
         Ok(shown) => shown,

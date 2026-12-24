@@ -1,24 +1,3 @@
-//! The Protein Area's own controls: one section another component's view hosts (the Area's settings
-//! window, the edit panel's Areas tab), built under a parent for one Area.
-//!
-//! - **Its data**: the Area's live definition and status ([`Areas`]); the first Record of its
-//!   result, for the preview of a presentation.
-//! - **Its view state**: the message under the controls, the presentation being previewed, the
-//!   control the keyboard returns to once the section is built again.
-//! - **Its rows**: for an Area with no Protein, "Make this a Protein Area"; else the status,
-//!   "Stop Protein" / "Start Protein", the data source, the match-only filter, the listener, the
-//!   arrows, the date order, then the row template — "Record Castle", "Record effects", the
-//!   card's width, the columns and the gap, each property with its shape, its mode, its place,
-//!   its width, height and wrapping, "Add property", the delete button — and "Change
-//!   presentation": "Present as" with its preview, "Apply presentation", "Undo presentation".
-//! - **Its handlers**: each button and each number entered changes the definition at once
-//!   ([`Areas::edit`]); the Area's cards are placed again for it.
-//! - **Its bindings to the outside**: [`super::MADE`] and [`super::REMOVED`] tell the Program an
-//!   Area was made a Protein Area in place, or stopped being one.
-//!
-//! The section is built again whenever the definition changes; the keyboard stays on the
-//! control that changed it.
-
 use super::{Areas, COLUMNS, GAP, Presentation, ProteinDef, SIDE, View, WIDTH};
 use crate::card::{self, Fit, Mode, Property, Show};
 use crate::look;
@@ -53,8 +32,6 @@ pub const UNDO: &str = "Undo presentation";
 
 const WARNING: u32 = lince_content::theme::colour(lince_content::theme::slot::WARNING);
 
-/// Makes the Area whose item is `area` a Protein Area in place: every Record as cards, until the
-/// user configures its Protein. An Area that is one already keeps what it has.
 pub fn make(w: &mut World, area: ItemId) {
     if Areas::def(w, area).is_some() {
         return;
@@ -71,7 +48,6 @@ pub fn make(w: &mut World, area: ItemId) {
     w.report_operation(area, "create a Protein Area");
 }
 
-/// Takes the Protein from the Area whose item is `area`: its cards go and its query ends.
 pub fn remove(w: &mut World, area: ItemId) {
     if Areas::def(w, area).is_none() {
         return;
@@ -81,12 +57,9 @@ pub fn remove(w: &mut World, area: ItemId) {
     w.emit(root, name, Rc::new(area));
 }
 
-/// What one build of the section shares with its controls.
 struct Cx {
     area: ItemId,
     message: Signal<Arc<str>>,
-    /// The control the keyboard returns to once the section is built again: its place in the
-    /// build order.
     refocus: Rc<Cell<Option<u32>>>,
     next: Cell<u32>,
     wanted: Option<u32>,
@@ -94,8 +67,6 @@ struct Cx {
 }
 
 impl Cx {
-    /// Counts control `n` in the build order; the keyboard returns to it if it is the one
-    /// wanted.
     fn control(&self, n: NodeIdx) -> u32 {
         let i = self.next.get();
         self.next.set(i + 1);
@@ -111,7 +82,6 @@ impl Cx {
         }
     }
 
-    /// Changes the Area's definition from control `control`, which keeps the keyboard.
     fn edit(&self, w: &mut World, control: u32, f: impl FnOnce(&mut ProteinDef)) {
         self.say(w, "");
         if Areas::edit(w, self.area, f) {
@@ -195,8 +165,6 @@ fn field_visual() -> Visual {
     look::field_visual()
 }
 
-/// A button that is not one of the section's counted controls (built later, by a part that
-/// follows its own state).
 fn plain_button(
     w: &mut World,
     parent: NodeIdx,
@@ -222,8 +190,6 @@ fn plain_button(
     b
 }
 
-/// A button of the section: `label` is what it shows, `name` what it is called (its tooltip
-/// when the two differ); `f` gets the build's context and the button's place in it.
 fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -259,7 +225,6 @@ fn button(
     b
 }
 
-/// A button whose press changes the Area's definition.
 fn set_button(
     w: &mut World,
     parent: NodeIdx,
@@ -271,7 +236,6 @@ fn set_button(
     button(w, parent, cx, label, name, move |w, c, i| c.edit(w, i, &f))
 }
 
-/// A number as its field shows it: whole numbers without a fraction.
 fn shown(v: f32) -> String {
     if v.fract() == 0.0 {
         format!("{v:.0}")
@@ -280,8 +244,6 @@ fn shown(v: f32) -> String {
     }
 }
 
-/// A captioned number field named `name`: Enter sets the number when it is one within `range`,
-/// else says why not and changes nothing.
 #[expect(clippy::too_many_arguments, reason = "the parts of one number control")]
 fn number(
     w: &mut World,
@@ -340,8 +302,6 @@ fn number(
     f
 }
 
-/// The Protein controls of the Area whose item is `area`, under `parent`. `drawn`: the Area is
-/// one the user drew, so it can be made a Protein Area in place and stop being one.
 pub fn section(w: &mut World, parent: NodeIdx, area: ItemId, drawn: bool) {
     let col = column(w, parent, 4.0);
     w.semantics(
@@ -379,7 +339,6 @@ pub fn section(w: &mut World, parent: NodeIdx, area: ItemId, drawn: bool) {
     });
 }
 
-/// An Area with no Protein: "Make this a Protein Area" for one the user drew.
 fn unbound(w: &mut World, col: NodeIdx, area: ItemId, drawn: bool) {
     heading(w, col, HEADING);
     if drawn {
@@ -407,7 +366,6 @@ fn on_off(on: bool) -> &'static str {
     if on { "on" } else { "off" }
 }
 
-/// An Area with a Protein: its controls for definition `def`.
 fn bound(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef, drawn: bool) {
     let area = cx.area;
     let matching = def.view == View::MatchOnly;
@@ -543,7 +501,6 @@ fn bound(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef, drawn: bool
     message_line(w, col, cx);
 }
 
-/// The message under the controls: why a number was not taken, why a property was not added.
 fn message_line(w: &mut World, col: NodeIdx, cx: &Rc<Cx>) {
     let message = cx.message;
     let line = w.bound_label(
@@ -563,7 +520,6 @@ fn message_line(w: &mut World, col: NodeIdx, cx: &Rc<Cx>) {
     );
 }
 
-/// The template's properties, each with its controls, and "Add property".
 fn properties(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) {
     for (i, p) in def.card.properties.iter().enumerate() {
         let field = p.field.clone();
@@ -798,7 +754,6 @@ fn properties(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) {
     );
 }
 
-/// A card of presentation `p` for `record`, as the Area would show it.
 fn preview_card(w: &mut World, parent: NodeIdx, record: u64, p: &Presentation) {
     let holder = w.node(
         parent,
@@ -830,8 +785,6 @@ fn preview_card(w: &mut World, parent: NodeIdx, record: u64, p: &Presentation) {
     }
 }
 
-/// "Change presentation": the presentations offered, the preview of the one chosen with "Apply
-/// presentation" and "Cancel", and "Undo presentation" while there is one to go back to.
 fn presentation(w: &mut World, col: NodeIdx, cx: &Rc<Cx>) {
     let area = cx.area;
     heading(w, col, "Change presentation");

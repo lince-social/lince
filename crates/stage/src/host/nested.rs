@@ -1,39 +1,3 @@
-//! The nested host: one window per output in the running Wayland compositor, each with a
-//! Vulkan swapchain (design: `02` §4 "Ordinary-window host", `02a` §1.1 `WindowHost`).
-//!
-//! The Stage runs on the thread that owns the window toolkit's event loop. It is the one reader of
-//! the parent connection (render's DR-59): it holds the connection's read guard only while it is
-//! blocked in `epoll_wait` (`Host::before_block`, `Host::after_wake`), reads the socket when it
-//! wakes readable, and dispatches the tap's and the seat's queues and pumps the toolkit in
-//! `poll` — one wake per batch of parent events, where a reader thread for the tap, one for the
-//! seat and the toolkit's own descriptor each woke before. Each window has a present thread that
-//! owns the swapchain (acquire and present never run on the Stage); the image it acquires ahead
-//! wakes the Stage only while the Stage waits for one. The host compositor's protocol events give
-//! the two instants the Stage needs:
-//!
-//! - the *frame callback* of a commit: the host compositor has taken the frame. This is the
-//!   nested host's vblank: it re-arms the frame clock.
-//! - the *presentation feedback*: the frame reached the screen, with the host output's vblank
-//!   timestamp and refresh period. This gives the clock its phase and the records their
-//!   presentation time.
-//!
-//! While frames follow each other, a frame composed for the host's vblank V is taken by the
-//! host compositor at V and shown one host period later: `present_latency_ns` is that period.
-//! Without a usable presentation clock the frame callback is the only observation and
-//! counts as presentation, with zero additional latency.
-//! Only the display-plane host shows a frame at the vblank it was composed for. A host
-//! compositor with nothing pending, however, repaints as soon as a commit arrives, so the
-//! first frame after idle is composed at once (`shows_at_once_when_idle`, DECISIONS.md D-48)
-//! and reaches the screen at the next host refresh the host compositor can still make.
-//!
-//! DECISIONS.md D-22: partial redraw relies on swapchain images keeping their contents
-//! between acquisitions, which Vulkan does not promise and Mesa's Wayland swapchain provides.
-//!
-//! Input comes from a seat of the host's own on the toolkit's connection ([`super::seat`]): the
-//! parent compositor's keymap, keys by evdev code with its modifier state and repeat settings,
-//! for the Stage's xkb state; the pointer with exact scroll frames. Should the parent have no
-//! seat, the toolkit's typed characters stand in for keys.
-
 use super::seat::{ParentConstraint, SeatEvent, SeatReader};
 use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
 use crate::gpu::swapchain::{PresentCmd, PresentEvt, PresentLinks, Swapchain, present_thread};
@@ -61,16 +25,8 @@ use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::platform::wayland::EventLoopBuilderExtWayland;
 use winit::window::{Fullscreen, Window, WindowId};
 
-/// A frame the host compositor has not acknowledged for this long is taken as never shown
-/// (the window is hidden): the clock must not wait for it forever.
 const LATCH_TIMEOUT_NS: u64 = NS_PER_SEC;
 
-/// Round trips with the parent between asking it to map the windows again and the first frame
-/// presented (DS-124). The parent answers the commit that asks with a configure, which the
-/// toolkit acknowledges when it is pumped; a buffer committed before that acknowledgement is a
-/// protocol error. The toolkit tells nobody that it acknowledged, so the host counts round trips
-/// instead: each is followed by a pump, and a parent sends that configure within one turn of its
-/// own loop (niri, wlroots and KWin from an idle or zero timer of the turn that read the commit).
 const REMAP_ROUND_TRIPS: u8 = 3;
 
 fn window_output(
@@ -94,10 +50,6 @@ fn window_output(
     }
 }
 
-/// Window `i`'s new scale from the parent compositor: its description takes it, and the Stage is
-/// told the output changed (it reads the description again, rescales its views and tells the
-/// programs). The new size in device pixels follows as a resize, once the swapchain is made
-/// again. Nothing for an unknown window, a scale that is not positive, or the scale it had.
 fn rescale(descs: &mut [OutputDesc], i: usize, scale: f64) -> Option<HostEvent> {
     let scale = scale as f32;
     let desc = descs.get_mut(i)?;
@@ -108,28 +60,20 @@ fn rescale(descs: &mut [OutputDesc], i: usize, scale: f64) -> Option<HostEvent> 
     Some(HostEvent::OutputChanged { output: i })
 }
 
-/// The title of window `i`.
 fn window_title(i: usize) -> String {
     format!("Lince Stage — output {i}")
 }
 
-/// Whether the windows are on the user's desktop (DS-124).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Visibility {
     Shown,
-    /// Asked to hide: the Stage is told that no output can present, then the windows are unmapped
-    /// once no present is on its way to the window system.
     Hiding,
-    /// Unmapped: no buffer attached, nothing presented.
     Hidden,
-    /// Asked to map again: this many round trips have come back.
     Remapping {
         round_trips: u8,
     },
 }
 
-/// Device px rectangles (x0, y0, x1, y1) as the window's surface-local logical px (x, y, w, h),
-/// rounded inwards so the parent never lets the pointer outside them; at least 1 × 1 each.
 fn logical_rects(rects: &[[f64; 4]], scale: f64) -> Vec<[i32; 4]> {
     rects
         .iter()
@@ -141,7 +85,6 @@ fn logical_rects(rects: &[[f64; 4]], scale: f64) -> Vec<[i32; 4]> {
         .collect()
 }
 
-/// The toolkit's name of a cursor shape.
 fn cursor_icon(shape: lince_wire::CursorShape) -> winit::window::CursorIcon {
     use lince_wire::CursorShape as S;
     use winit::window::CursorIcon as I;
@@ -166,8 +109,6 @@ fn cursor_icon(shape: lince_wire::CursorShape) -> winit::window::CursorIcon {
     }
 }
 
-/// A program's cursor image (premultiplied ARGB8888) as straight RGBA bytes, which the toolkit's
-/// custom cursor takes (it premultiplies them again for its `wl_shm` buffer, DR-47).
 fn straight_rgba(argb: &[u32]) -> Vec<u8> {
     let mut rgba = Vec::with_capacity(argb.len() * 4);
     for &p in argb {
@@ -182,8 +123,6 @@ fn straight_rgba(argb: &[u32]) -> Vec<u8> {
     rgba
 }
 
-/// The toolkit's custom cursor for a program's cursor image, its hotspot kept inside the image;
-/// `None` when the toolkit refuses it (larger than it takes).
 fn custom_cursor(image: &super::CursorImage) -> Option<winit::window::CustomCursorSource> {
     let (w, h) = (
         u16::try_from(image.width).ok()?,
@@ -201,19 +140,12 @@ fn custom_cursor(image: &super::CursorImage) -> Option<winit::window::CustomCurs
     .ok()
 }
 
-/// Options of the nested host.
 #[derive(Clone, Debug)]
 pub struct NestedOptions {
-    /// Number of windows (outputs).
     pub outputs: usize,
-    /// Ask the host compositor for fullscreen windows, one per monitor while monitors last.
     pub fullscreen: bool,
-    /// Requested size of the first window in device px.
     pub size: (u32, u32),
-    /// Requested size of further windows.
     pub other_size: (u32, u32),
-    /// Parent events a second made on purpose (`WaylandTap::noise`): measurements of the
-    /// connection's readers. 0: none.
     pub parent_noise_hz: u32,
 }
 
@@ -231,8 +163,6 @@ impl Default for NestedOptions {
 
 enum AppEvent {
     Resized(usize, u32, u32),
-    /// The parent compositor gave window `i` a new scale (its output's, or the window moved to
-    /// another output).
     Rescaled(usize, f64),
     Key(u32),
     Close,
@@ -312,30 +242,19 @@ struct Out {
     join: Option<JoinHandle<()>>,
     acquired: Option<(TargetImage, AcquireWait)>,
     generation: u32,
-    /// Frames presented so far, and for each swapchain image the count at which it was last
-    /// rendered (0 = never): buffer age is the difference.
     frame_no: u64,
     image_frame: Vec<u64>,
-    /// Frame handed to the window system whose frame callback has not arrived.
     pending: Option<Pending>,
-    /// Host vblank phase and period from presentation feedback.
     last_presented: Option<Ns>,
     period_ns: u64,
     stats: Arc<ThreadStats>,
     counts: OutCounts,
     acquire: Arc<crate::gpu::swapchain::AcquireStats>,
-    /// The Stage asked for a target and there was none: the next acquisition wakes it (DR-59).
     awaiting: bool,
-    /// Events of the present thread taken by `acquire` before `poll` could turn them into host
-    /// events.
     later: Vec<PresentEvt>,
-    /// A frame was handed to the present thread and its present call may not have been made yet:
-    /// cleared by the acquisition that follows a present, or by its refusal (DS-124).
     in_present: bool,
 }
 
-/// What the Stage read of the parent connection (DR-59): batches read when it woke, and the
-/// events of the tap's and the seat's queues among them.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 struct ParentCounts {
     reads: u64,
@@ -344,54 +263,37 @@ struct ParentCounts {
     seat_events: u64,
 }
 
-/// What the host compositor did with the frames of one window.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 struct OutCounts {
     presented_calls: u64,
-    /// Frame callbacks: the host compositor took the frame.
     latched: u64,
-    /// Presentation feedback: the frame reached the screen.
     shown: u64,
-    /// Presentation feedback: the frame was replaced or never shown.
     discarded: u64,
-    /// No frame callback within a second: the window was not being shown.
     latch_timeouts: u64,
     refused: u64,
 }
 
-/// Facts about the nested host, for reports.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct NestedInfo {
     pub present_mode: String,
     pub swapchain_images: u32,
     pub presentation_feedback: bool,
     pub fullscreen: bool,
-    /// Input comes from the host's own seat (else from the toolkit's typed characters).
     pub seat: bool,
 }
 
-/// Windows with swapchains in the running Wayland compositor.
 pub struct NestedHost {
     outs: Vec<Out>,
     seat: Option<SeatReader>,
-    /// Each window's surface on the toolkit's connection, for the parent's pointer lock.
     surface_taps: Vec<crate::gpu::wsi::SurfaceTap>,
-    /// Per window, whether a program's own cursor image is its cursor now (DR-47).
     custom_cursor: Vec<bool>,
-    /// The newest keymap from the seat, until the Stage takes it.
     keymap: Option<String>,
-    /// The tap's queue, dispatched on the Stage (DR-59).
     tap: WaylandTap,
-    /// The connection's read guard, held only while the Stage is blocked.
     read_guard: Option<wayland_client::backend::ReadEventsGuard>,
-    /// The seat's and the tap's events dispatched and not yet turned into host events.
     seat_events: Vec<SeatEvent>,
     wl_events: Vec<WlEvent>,
     parent: ParentCounts,
-    /// Wake of the Stage for the present threads' events it waits for (armed while it awaits a
-    /// target; fired always for a refused frame, a new swapchain, a lost surface).
     wake: Arc<Wake>,
-    /// One-shot timer for frames the host compositor never acknowledges.
     timer: OwnedFd,
     descs: Vec<OutputDesc>,
     format: TargetFormat,
@@ -399,20 +301,12 @@ pub struct NestedHost {
     pub helper_stats: Vec<(String, Arc<ThreadStats>)>,
     app: App,
     event_loop: EventLoop<()>,
-    /// The parent events made on purpose for measurements (`NestedOptions::parent_noise_hz`).
     noise: Option<(Arc<std::sync::atomic::AtomicBool>, JoinHandle<()>)>,
-    /// Whether the windows are on the user's desktop (DS-124).
     shown: Visibility,
-    /// `Hiding`: the Stage was told in an earlier `poll` that no output can present.
     hide_told: bool,
-    /// Events for the next `poll` that no source announces (`set_shown`'s, a frame refused while
-    /// hidden).
     queued: Vec<HostEvent>,
-    /// The activation token given with "show", used once the windows are mapped again.
     activation: Option<String>,
-    /// A present thread reported its surface gone: nothing can be hidden or shown any more.
     lost: bool,
-    /// A dead parent socket stays readable forever. Leave the Stage loop on this turn.
     disconnected: bool,
 }
 
@@ -439,8 +333,6 @@ fn pump_parent(event_loop: &mut EventLoop<()>, app: &mut App) -> GpuResult<()> {
 }
 
 impl NestedHost {
-    /// Opens the windows, creates their swapchains and starts their present threads. Must run
-    /// on the thread that will run the Stage.
     pub fn new(gpu: &Gpu, opts: NestedOptions) -> GpuResult<NestedHost> {
         let mut builder = EventLoop::builder();
         builder.with_wayland().with_any_thread(true);
@@ -629,8 +521,6 @@ impl NestedHost {
         (seat, tap)
     }
 
-    /// The present thread's events for output `o` (sent without a wake, DR-59): an acquired image
-    /// is taken here; the rest wait in `later` for `poll`. Returns whether an image was taken.
     fn take_present(&mut self, o: OutputId) -> bool {
         let Some(out) = self.outs.get_mut(o) else {
             return false;
@@ -655,8 +545,6 @@ impl NestedHost {
         took
     }
 
-    /// Outputs that wait for an image are woken by the next acquisition: armed, then looked at
-    /// again, so an image sent in between is not missed.
     fn await_targets(&mut self) {
         if !self.outs.iter().any(|o| o.awaiting && o.acquired.is_none()) {
             return;
@@ -689,8 +577,6 @@ impl NestedHost {
         let _ = timerfd_settime(&self.timer, TimerfdTimerFlags::ABSTIME, &spec);
     }
 
-    /// `Hiding`: unmaps every window once the Stage has been told and no present is on its way
-    /// (DS-124). Until then the present threads' next acquisitions wake the Stage (`awaiting`).
     fn unmap_when_drained(&mut self) {
         if self.shown != Visibility::Hiding || !self.hide_told {
             return;
@@ -707,9 +593,6 @@ impl NestedHost {
         self.shown = Visibility::Hidden;
     }
 
-    /// One more round trip came back while the windows are mapped again (DS-124): after
-    /// [`REMAP_ROUND_TRIPS`] of them the outputs can present, and the token given with "show"
-    /// asks the parent to bring the first window to the user.
     fn remap_round_trip(&mut self, events: &mut Vec<HostEvent>) {
         let Visibility::Remapping { round_trips } = self.shown else {
             return;
@@ -758,10 +641,6 @@ impl Host for NestedHost {
         &self.descs
     }
 
-    /// A program inside constrains the pointer on output `o`'s window: the parent's pointer is
-    /// constrained there too (`zwp_pointer_constraints_v1`) — locked, so its cursor stays and only
-    /// relative motion comes (DS-39), or confined to the program's region on the window, in the
-    /// window's logical px, rounded inwards (DS-40).
     fn set_pointer_constraint(
         &mut self,
         o: OutputId,
@@ -785,8 +664,6 @@ impl Host for NestedHost {
         seat.constrain(parent);
     }
 
-    /// The parent compositor draws this window's cursor: the shape, or none, through the window
-    /// toolkit (the cursor-shape protocol where the parent offers it, else the cursor theme).
     fn set_cursor_shape(&mut self, o: OutputId, shape: Option<lince_wire::CursorShape>) {
         let Some(window) = self.app.windows.get(o) else {
             return;
@@ -803,11 +680,6 @@ impl Host for NestedHost {
         }
     }
 
-    /// A program's own cursor image (DR-47) becomes the window's cursor through the toolkit's
-    /// custom cursor: a `wl_shm` buffer on the toolkit's cursor surface, set with
-    /// `wl_pointer.set_cursor`, the hotspot divided by the parent's scale (a viewport for a
-    /// fractional one). The toolkit stays the only party that sets this window's cursor, and
-    /// applies it again at each enter. `None`: nothing; the shape that follows replaces it.
     fn set_cursor_image(&mut self, o: OutputId, image: Option<&super::CursorImage>) {
         let (Some(window), Some(shown)) = (self.app.windows.get(o), self.custom_cursor.get_mut(o))
         else {
@@ -830,9 +702,6 @@ impl Host for NestedHost {
         }
     }
 
-    /// Before the Stage blocks (DR-59): events another reader of the connection (a present
-    /// thread's WSI) queued since the Stage's last read are dispatched, and handled at once if
-    /// there are any; otherwise the connection's read guard is held for the wait.
     fn before_block(&mut self) -> bool {
         let mut queued = !self.seat_events.is_empty() || !self.wl_events.is_empty();
         queued |= !self.queued.is_empty()
@@ -852,9 +721,6 @@ impl Host for NestedHost {
         }
     }
 
-    /// The Stage woke: the parent's socket is read if it is readable (bit 0, `sources`' first),
-    /// else the guard is dropped so that another reader may read. While the guard was held no
-    /// read could complete elsewhere, so what made the socket readable is all still there.
     fn after_wake(&mut self, ready: u32) {
         let Some(guard) = self.read_guard.take() else {
             return;
@@ -868,9 +734,6 @@ impl Host for NestedHost {
         }
     }
 
-    /// The parent connection's socket first (`after_wake` reads it when its bit is set), the
-    /// timeout timer, the present threads' wake and clipboard reads. The toolkit's own fd is absent:
-    /// the toolkit is pumped after each read (DR-59).
     fn sources(&self) -> Vec<BorrowedFd<'_>> {
         let mut fds = vec![self.tap.poll_fd(), self.timer.as_fd()];
         if let Some(fd) = self.wake.fd() {
@@ -959,17 +822,6 @@ impl Host for NestedHost {
 
     fn frame_completed(&mut self, _o: OutputId, _serial: u64, _t_done: Ns) {}
 
-    /// Closing to the tray and coming back (DS-124).
-    ///
-    /// With the gate of unvalidated GPU paths open (`window-unmap`): hiding tells the Stage that
-    /// no output can present, waits for the presents on their way and unmaps the windows (a
-    /// commit with no buffer; the swapchains stay); showing asks the parent to map them again and
-    /// lets the Stage present after [`REMAP_ROUND_TRIPS`] round trips.
-    ///
-    /// With the gate closed, the plain way: hiding asks the parent to minimise the windows (a
-    /// parent without minimised windows leaves them where they are) and the Stage goes on
-    /// presenting; showing passes the desktop's activation token on, or asks for the user's
-    /// attention where there is none.
     fn set_shown(&mut self, shown: bool, token: Option<&str>) -> super::Shown {
         if self.lost {
             return super::Shown::Unsupported;

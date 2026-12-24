@@ -1,6 +1,3 @@
-//! Insulated housing comparison driven by the Coupled experiment's own
-//! ideal source or retained recording. Loss is solved once, then replayed
-//! identically into independent thermal solvers with left-held power.
 pub mod feedback;
 
 use super::{Binding, Causality, Fmu, FmuDomain, Port, Sign};
@@ -55,7 +52,6 @@ pub struct Mapping {
 #[serde(deny_unknown_fields)]
 pub struct Point {
     pub at_ns: u64,
-    /// Power held from this instant to the next. No input follows the last point.
     pub watts: Option<f64>,
     pub dissipated_j: f64,
     pub native_k: f64,
@@ -78,7 +74,6 @@ fn number(domain: &dyn Stepping, port: u16) -> Result<f64, String> {
 }
 
 impl Settings {
-    /// Generate the native reference independently of FMU availability.
     pub fn reference(&self, s: &Session) -> Result<Trace, String> {
         let trace = self.source.input(s)?;
         let v = trace
@@ -207,8 +202,6 @@ impl Trace {
             })
             .collect()
     }
-    /// Recheck the entire retained trajectory. A matching endpoint must
-    /// not cover a missing edge, a later change of load or a second heat input.
     pub fn audit(&self) -> Result<(), String> {
         let times = self.schedule()?;
         let a = &self.settings;
@@ -378,8 +371,6 @@ impl Trace {
         Ok(binding)
     }
 
-    /// This one-way comparison uses a complete input recording, so the
-    /// native experiment never needs to roll back for a missing FMU.
     pub fn compare(
         mut self,
         domain: &mut FmuDomain,

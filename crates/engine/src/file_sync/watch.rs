@@ -1,6 +1,3 @@
-//! Periodic checks for configured folders. A notification marks work pending;
-//! it never starts another pass. A missed filesystem notification is recovered
-//! by the occasional full reconciliation.
 use super::*;
 use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
 use notify::{Config, EventKind, PollWatcher, RecursiveMode, Watcher};

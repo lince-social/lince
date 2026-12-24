@@ -1,8 +1,3 @@
-//! The Stage's summaries of dormant cards (render's DR-63 on shell's DS-59) on a Stage with no GPU:
-//! a card Content has built nothing for shows its stored title from the Stage's own glyphs — one
-//! command of its box and its glyphs at its stacking rank — until Content's summary replaces it.
-//! The test plays Content, and builds nothing unless it says so.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose, Row};
 use lince_stage::stage::proto::{StageCtl, ViewProbe};
@@ -14,18 +9,12 @@ use lince_wire::{
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait: generous, because the machine is loaded; a passing run never waits
-/// for it.
 const PATIENCE: Duration = Duration::from_secs(30);
-/// The Stage's `SCREEN_SIZED` prim flag (`scene::types::stage_prim_flags`).
 const SCREEN_SIZED: u32 = 32;
-/// The title on a dark card: opaque (226, 230, 238).
 const TEXT_LIGHT: u32 = 0xFFEE_E6E2;
-/// The first glyph slot and font instance of the Stage's own.
 const STAGE_GLYPH_SLOTS: u32 = 16_384;
 const STAGE_FONT_INSTS: u32 = 248;
 
-/// View 0 looks at the owner (800 × 600 from the world origin) at zoom 1.
 fn start() -> (StageHandle, ContentEnds, ContentGrants, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -46,7 +35,6 @@ fn start() -> (StageHandle, ContentEnds, ContentGrants, ItemId) {
     (stage, content, grants, owner)
 }
 
-/// Cards of 200 × 60 in a grid of two columns, dark, with these titles; their items in order.
 fn spawn(content: &mut ContentEnds, owner: ItemId, titles: &[&str]) -> Vec<ItemId> {
     let rows = titles
         .iter()
@@ -99,7 +87,6 @@ fn is_standin_glyph(p: &Prim, row: Row) -> bool {
         && p.node == row
 }
 
-/// The stand-in glyphs view 0 draws for `row`.
 fn glyphs_of(p: &ViewProbe, row: Row) -> Vec<Prim> {
     p.prims
         .iter()
@@ -108,7 +95,6 @@ fn glyphs_of(p: &ViewProbe, row: Row) -> Vec<Prim> {
         .collect()
 }
 
-/// View 0's probe once `pred` holds for it, redrawing until then.
 fn wait_probe(stage: &mut StageHandle, what: &str, pred: impl Fn(&ViewProbe) -> bool) -> ViewProbe {
     let deadline = Instant::now() + PATIENCE;
     loop {
@@ -308,17 +294,12 @@ fn a_summary_level_card_shows_its_title_too_and_a_resized_card_clips_it_to_its_n
 }
 
 #[cfg(feature = "measure")]
-/// What one measured run found.
 #[derive(Clone, Copy, Debug, Default)]
 struct Measured {
-    /// From the spawn sent to every stand-in drawn (titled), and to the Stage at rest.
     drawn_ms: f64,
     quiet_ms: f64,
-    /// The stand-in work's Stage time at start-up (ns), and the stand-ins then.
     start_ns: u64,
     standins: u64,
-    /// Over the sweep: the stand-in work's time (ns), the rebuilds that prepared, and the Stage
-    /// thread's CPU (ns).
     sweep_ns: u64,
     sweep_passes: u64,
     sweep_cpu_ns: u64,
@@ -326,7 +307,6 @@ struct Measured {
 }
 
 #[cfg(feature = "measure")]
-/// The Stage thread's time on a CPU so far, ns (`/proc/self/task/<tid>/schedstat`).
 fn stage_cpu_ns(stage: &StageHandle) -> u64 {
     let tid = stage.stats.tid.load(Ordering::Relaxed);
     std::fs::read_to_string(format!("/proc/self/task/{tid}/schedstat"))
@@ -336,11 +316,6 @@ fn stage_cpu_ns(stage: &StageHandle) -> u64 {
 }
 
 #[cfg(feature = "measure")]
-/// 1,000 cards of 200 × 60 in a grid of 25 columns, all in view at zoom 0.3 (60 × 18 px: Summary)
-/// on a 1920 × 1080 output; Content builds nothing. `titled`: distinct titles, so each shows its
-/// stand-in; otherwise empty ones, so each stays a proxy (the baseline). Then the view zooms to
-/// 0.45 (the cards Live, still with nothing of Content's) and sweeps across them for 2 s, so rows
-/// leave and enter its list.
 fn measure_run(titled: bool) -> Measured {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);

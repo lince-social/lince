@@ -1,45 +1,28 @@
-//! Render targets: what a host hands to `compose`, and the off-screen target of the headless host.
-
 use super::memory::{Buffer, Image, MemoryKind};
 use super::{Gpu, GpuResult, VkCtx};
 use ash::vk;
 
-/// Colour format of SDR targets: 8-bit, sRGB-encoded values, blended in encoded space.
 pub const SDR_FORMAT: vk::Format = vk::Format::B8G8R8A8_UNORM;
 
-/// Colour format of a host's targets, opaque outside the GPU layer. The pipeline set is
-/// created for the formats the hosts name, before the first frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TargetFormat(pub(crate) vk::Format);
 
-/// The format of off-screen SDR targets.
 pub const SDR_TARGET: TargetFormat = TargetFormat(SDR_FORMAT);
 
-/// The image one frame is composed into: a scan-out buffer, a swapchain image or an off-screen
-/// image. Plain handles; the host that produced it keeps the image alive.
 #[derive(Clone, Copy, Debug)]
 pub struct TargetImage {
     pub(crate) image: vk::Image,
     pub(crate) view: vk::ImageView,
     pub(crate) format: vk::Format,
-    /// Layout the image rests in between frames and is returned to after the pass.
     pub(crate) rest_layout: vk::ImageLayout,
     pub width: u32,
     pub height: u32,
-    /// How many frames ago this image last held a complete frame of this output; 0 = its
-    /// contents are undefined and the frame must redraw everything.
     pub age: u8,
-    /// Index of the image within its host (swapchain image index; 0 for a single image).
     pub index: u32,
-    /// A scan-out buffer the display owns between frames (`gpu::scanout`): each frame takes it
-    /// from the foreign queue family before its pass and gives it back after, as program
-    /// buffers are (D-68).
     pub(crate) foreign: bool,
 }
 
 impl TargetImage {
-    /// A target with no image behind it, for the null host: the Stage composes into it without
-    /// recording anything. `age` is what the host tracked, as for a real image.
     pub fn null(width: u32, height: u32, age: u8) -> TargetImage {
         TargetImage {
             image: vk::Image::null(),
@@ -55,7 +38,6 @@ impl TargetImage {
     }
 }
 
-/// An off-screen colour image the headless host renders into.
 #[derive(Debug)]
 pub struct OffscreenTarget {
     image: Image,
@@ -80,7 +62,6 @@ impl OffscreenTarget {
         (self.image.width, self.image.height)
     }
 
-    /// The target for the next frame. `age` is what the host tracked for this image.
     pub fn target(&self, age: u8) -> TargetImage {
         TargetImage {
             image: self.image.handle,
@@ -95,9 +76,6 @@ impl OffscreenTarget {
         }
     }
 
-    /// Reads the image back as tightly packed BGRA8 rows. Blocks until the GPU is done: tests
-    /// and image dumps only, never the frame path. The image must have been rendered at least
-    /// once (it is then in its rest layout).
     pub fn read_bgra(&self, gpu: &Gpu) -> GpuResult<Vec<u8>> {
         let shared = &gpu.shared;
         let dev = &shared.device;

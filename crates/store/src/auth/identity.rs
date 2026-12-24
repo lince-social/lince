@@ -5,7 +5,6 @@ use sqlx::{SqliteConnection, SqlitePool, query_as, query_scalar};
 use super::{person_access_on, protocol};
 use crate::{StoreError, people::is_active_on, person_roles::permissions_on};
 
-/// Lists active People with credentials in username order.
 pub async fn list_users(
     pool: &SqlitePool,
 ) -> Result<Vec<(String, String, String, String)>, StoreError> {
@@ -22,7 +21,6 @@ pub async fn list_users(
     .await
 }
 
-/// Lists the bounded catalogue of active People, including those without logins.
 pub async fn list_actors(
     pool: &SqlitePool,
 ) -> Result<Vec<(String, String, String, String)>, StoreError> {
@@ -34,7 +32,6 @@ pub async fn list_actors(
     Ok(rows)
 }
 
-/// A stored login and its effective role. Debug output redacts the password hash.
 #[derive(Clone, PartialEq)]
 pub struct AuthUser {
     pub uid: String,
@@ -61,13 +58,11 @@ impl Debug for AuthUser {
 }
 
 impl AuthUser {
-    /// Checks whether the user's permission keys include the supplied key.
     pub fn permits(&self, permission: &str) -> bool {
         self.permissions.iter().any(|key| key == permission)
     }
 }
 
-/// An active identity with an assigned Role and effective permissions.
 #[derive(Debug, Clone)]
 pub struct Principal {
     pub uid: String,
@@ -77,13 +72,11 @@ pub struct Principal {
 }
 
 impl Principal {
-    /// Checks whether the principal has the supplied permission key.
     pub fn permits(&self, permission: &str) -> bool {
         self.permissions.iter().any(|key| key == permission)
     }
 }
 
-/// Reads an active Person's principal from one read transaction.
 pub async fn principal(pool: &SqlitePool, person: &str) -> Result<Option<Principal>, StoreError> {
     let mut tx = pool.begin().await?;
     let result = principal_on(&mut tx, person).await?;
@@ -91,7 +84,6 @@ pub async fn principal(pool: &SqlitePool, person: &str) -> Result<Option<Princip
     Ok(result)
 }
 
-/// Looks up the principal of a Person with current active standing.
 pub async fn principal_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -102,7 +94,6 @@ pub async fn principal_on(
     assigned_role_on(connection, person).await
 }
 
-/// Reads the Person's assigned Role and effective permissions.
 pub async fn assigned_role_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -178,7 +169,6 @@ async fn credential_row(
     }))
 }
 
-/// Looks up the stored login of an active Person by username.
 pub async fn user_by_username(
     pool: &SqlitePool,
     username: &str,
@@ -186,7 +176,6 @@ pub async fn user_by_username(
     credential_row(pool, credential_select!("c.username"), username).await
 }
 
-/// Looks up the stored login of an active Person by Record UID.
 pub async fn user_by_uid(
     pool: &SqlitePool,
     person_uid: &str,

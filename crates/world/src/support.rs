@@ -1,41 +1,15 @@
-//! Purpose-specific products of one source, published apart (Workspace stage 032; 08.T03, R0333,
-//! R0887).
-//!
-//! A source (a field's bricks, a room, a model) gives a render product and a collision product.
-//! Each is published on its own [`Channel`], stamped with a [`Generation`]: the source revision it
-//! was made from and its place among that channel's products. The render channel commits at the
-//! next frame; the collision channel commits only at a physics step boundary, so the support
-//! under a body changes between two steps, never during one. [`products`](crate::products)
-//! shares what is made by source key; this module says which product of a purpose is current.
-//!
-//! Rules (R0333, R0887):
-//! - **A newer source revision** ([`Channel::revise`]) retires a staged product of an older one;
-//!   the active product stays usable until its replacement commits.
-//! - **An obsolete product is refused** ([`Channel::offer`]): one made from a revision older than
-//!   the newest accepted, or not newer than the one active or staged. A bake that finishes late
-//!   for a superseded source can never become active.
-//! - **Commit** ([`Channel::commit`]) makes the staged product active and retires the one it
-//!   replaces; nothing is lost before the replacement is ready.
-
-/// A product's generation: the source revision it was made from, and its serial among the
-/// products its channel has staged (from 1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Generation {
     pub source: u64,
     pub serial: u64,
 }
 
-/// What became of an offered product.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Offer {
-    /// Staged: it becomes active at the channel's next commit.
     Staged(Generation),
-    /// Refused: made from source revision `source`, while the newest accepted is `newest` (or a
-    /// product of that revision is already active or staged).
     Obsolete { source: u64, newest: u64 },
 }
 
-/// One purpose's products of one source: the one active, the one staged for the next boundary.
 #[derive(Clone, Debug)]
 pub struct Channel<T> {
     newest: u64,
@@ -64,13 +38,10 @@ impl<T> Channel<T> {
         Channel::default()
     }
 
-    /// The newest source revision accepted.
     pub fn newest(&self) -> u64 {
         self.newest
     }
 
-    /// A newer source revision accepted: a staged product of an older revision is retired (the
-    /// active one stays until its replacement commits). False for a revision not newer.
     pub fn revise(&mut self, source: u64) -> bool {
         if source <= self.newest {
             return false;
@@ -83,8 +54,6 @@ impl<T> Channel<T> {
         true
     }
 
-    /// Offers a product made from source revision `source`: staged for the next commit, or
-    /// refused when obsolete. A revision newer than any accepted is accepted with it.
     pub fn offer(&mut self, source: u64, product: T) -> Offer {
         let held =
             |slot: &Option<(Generation, T)>| slot.as_ref().is_some_and(|(g, _)| g.source >= source);
@@ -107,8 +76,6 @@ impl<T> Channel<T> {
         Offer::Staged(generation)
     }
 
-    /// The boundary: the staged product becomes active and the one it replaces is retired. The
-    /// new active generation, or `None` when nothing was staged.
     pub fn commit(&mut self) -> Option<Generation> {
         let (generation, product) = self.staged.take()?;
         if self.active.replace((generation, product)).is_some() {
@@ -117,28 +84,23 @@ impl<T> Channel<T> {
         Some(generation)
     }
 
-    /// The product in use and its generation.
     pub fn active(&self) -> Option<(Generation, &T)> {
         self.active.as_ref().map(|(g, p)| (*g, p))
     }
 
-    /// The staged product's generation.
     pub fn staged(&self) -> Option<Generation> {
         self.staged.as_ref().map(|(g, _)| *g)
     }
 
-    /// Products retired: replaced at a commit, or staged and superseded before one.
     pub fn retired(&self) -> u64 {
         self.retired
     }
 
-    /// Products refused as obsolete.
     pub fn refused(&self) -> u64 {
         self.refused
     }
 }
 
-/// A source's render and collision products, each on its own channel.
 #[derive(Clone, Debug)]
 pub struct Published<R, C> {
     pub render: Channel<R>,
@@ -159,7 +121,6 @@ impl<R, C> Published<R, C> {
         Published::default()
     }
 
-    /// A newer source revision accepted, on both channels.
     pub fn revise(&mut self, source: u64) {
         self.render.revise(source);
         self.collision.revise(source);

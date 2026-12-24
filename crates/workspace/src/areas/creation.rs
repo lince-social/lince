@@ -1,21 +1,3 @@
-//! An Area's creation defaults for new Records (parity AR100–AR106): the file origin and the
-//! Assertions a Record starts with when it is made inside the Area.
-//!
-//! - **The model** ([`Defaults`]) is part of the Area's [`Spec`], saved with it. An Assertion is
-//!   kept as the entry the draft assertion editor gives (`lince_component_hosts::AssertionDraftHandle`:
-//!   plain JSON text), which is also what a creation form takes; the Program says each in words
-//!   ([`super::Host::assertion_label`]).
-//! - **The panel's section** ([`section`]): "File origin for new Records", the saved Assertions
-//!   each with "Remove", the draft assertion editor another component builds
-//!   (`lince_component_hosts::AssertionDraft`) for the ones to add, "Save creation defaults", and
-//!   whether the defaults apply to every Record made in the workspace.
-//! - **Applying them** ([`for_form`]): a creation form asks, through the Program
-//!   (`lince_component_hosts::CreationDefaults`), for the defaults of the Areas it is in. The Areas
-//!   an element is inside are the ones the physics thread reported it entering
-//!   ([`super::Areas::inside`]); an Area set to "every new Record in this workspace" counts for
-//!   every form of the workspace on show. Areas with different file origins refuse the creation,
-//!   in words.
-
 use super::{Areas, Entry};
 use lince_component_hosts::AssertionDraftHandle;
 use lince_content::reactive::RtExt;
@@ -28,11 +10,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The longest file origin, in bytes (the backend's limit).
 pub const MAX_ORIGIN: usize = 64;
-/// Assertions an Area's defaults hold at most.
 pub const MAX_ASSERTIONS: usize = 128;
-/// The longest saved Assertion entry, in bytes.
 pub const MAX_ENTRY: usize = 20_000;
 pub const HEADING: &str = "Record creation";
 pub const ORIGIN: &str = "File origin for new Records";
@@ -40,12 +19,9 @@ pub const ORIGIN_HELP: &str = "Enter the origin shown in Sync Castle. Use person
 pub const SAVE: &str = "Save creation defaults";
 pub const SAVED: &str = "Creation defaults saved";
 pub const REFUSED: &str = "Use a file origin from Sync Castle and valid Assertions";
-/// What a creation says when the Areas it is in disagree.
 pub const DIFFERENT_ORIGINS: &str = "This Record is inside Areas with different file origins. Move it into one of those Areas to create it.";
 pub const NO_EDITOR: &str = "Adding Assertions is not available in this run.";
 
-/// Whether `origin` is a file origin as the backend writes them: a lower-case letter, then
-/// lower-case letters, digits and hyphens, at most [`MAX_ORIGIN`] bytes.
 pub fn origin_ok(origin: &str) -> bool {
     let mut bytes = origin.bytes();
     origin.len() <= MAX_ORIGIN
@@ -53,14 +29,10 @@ pub fn origin_ok(origin: &str) -> bool {
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// What a new Record made inside an Area starts with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Defaults {
-    /// The file origin; empty: none (the Record takes another Area's, or the backend's).
     pub origin: Arc<str>,
-    /// The Assertions, each an entry of the draft assertion editor.
     pub assertions: Vec<Arc<str>>,
-    /// The defaults apply to every Record made in the Area's workspace, wherever its form stands.
     pub everywhere: bool,
 }
 
@@ -78,8 +50,6 @@ impl Defaults {
                 .all(|a| !a.trim().is_empty() && a.len() <= MAX_ENTRY)
     }
 
-    /// Adds another Area's defaults to these: its Assertions that are not here yet, and its file
-    /// origin, which must be the one already taken.
     pub fn merge(&mut self, other: &Defaults) -> Result<(), &'static str> {
         if !other.origin.is_empty() {
             if self.origin.is_empty() {
@@ -96,7 +66,6 @@ impl Defaults {
         Ok(())
     }
 
-    /// The defaults in one line, for the Area's behaviour summary; empty when there are none.
     pub fn describe(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         if !self.origin.is_empty() {
@@ -114,9 +83,6 @@ impl Defaults {
     }
 }
 
-/// The creation defaults of the Areas element `form` is in: every Area that is on and has
-/// defaults, in the order the Areas came, when the physics thread reported `form` inside it or
-/// when it is set to every new Record of the workspace on show.
 pub fn for_form(w: &mut World, areas: &Areas, form: ItemId) -> Result<Defaults, &'static str> {
     let inside = areas.inside(form);
     let shown = areas.shown();
@@ -134,8 +100,6 @@ pub fn for_form(w: &mut World, areas: &Areas, form: ItemId) -> Result<Defaults, 
     Ok(out)
 }
 
-/// The body of the "Record creation" section of the Area of `e` (what its new Records start
-/// with), under `parent` (the Areas tab's collapsible section).
 pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     look::paragraph(
         w,

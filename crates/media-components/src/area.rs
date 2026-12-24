@@ -1,4 +1,3 @@
-//! Choosing the recordings an Area plays at its boundary.
 use crate::practice::{self, PlaybackStarted, Ticket};
 use crate::{Library, Request, request};
 use lince_content::{
@@ -115,8 +114,6 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Soun
     );
 }
 
-/// The old Castle button (`castle_feed::button`): padding 8 × 4, at least 30 high, the 14 px
-/// label from its left; its label kept current by `label`, its accessible name `name`.
 fn castle_button(
     w: &mut World,
     parent: NodeIdx,
@@ -137,7 +134,6 @@ fn castle_button(
     b
 }
 
-/// What an enabled sound area offers: the paths for entering and leaving, and the volume.
 fn sounds(
     w: &mut World,
     parent: NodeIdx,

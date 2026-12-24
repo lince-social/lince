@@ -1,5 +1,3 @@
-//! Beginning a physical inventory requires a separate measured mass for
-//! every counted item. Image scale and a class label never authorize stock.
 use super::{Digest, Fidelity, Ledger, Material, Origin, StockRef, World};
 use crate::geist::site::{
     stock::{Location, Lot},
@@ -14,7 +12,6 @@ pub struct MeasuredItem {
     pub part: u64,
     pub revision: u64,
     pub capture: Digest,
-    /// Digest of the independent scale or survey report, including units.
     pub evidence: Digest,
     pub lot: Lot,
 }
@@ -42,8 +39,6 @@ pub struct Weighing {
     pub extent_m: [f64; 3],
     pub centre_m: [f64; 3],
     pub sigma_m: f64,
-    /// Reconfirmation appends evidence. It never changes the opening mass
-    /// or creates another lot for the same observed occurrence.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub confirmations: Vec<Confirmation>,
 }
@@ -269,8 +264,6 @@ impl World {
         Ok(())
     }
 
-    /// Return every source's recorded weighing, even after the original
-    /// geometry has been cut or consumed.
     pub fn trace_mass(&self, lot: u64) -> Result<Vec<&Weighing>, String> {
         let inventory = self.ledger.as_ref().ok_or("No stock")?;
         let mut keys = inventory.origins(lot);

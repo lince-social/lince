@@ -1,16 +1,3 @@
-//! Versioned offline evidence. Conditions use Kelvin and pressure in Pa. A
-//! choice copies the accepted evidence so importing a new pack cannot retarget it.
-//!
-//! [`Property::Conductivity`] describes heat flow, in W/(m K). Electrical conduction is a separate
-//! kind: [`Property::ElectricalConductivity`] in S/m and [`Property::Resistivity`] in Ω·m, so a
-//! thermal value can never be mistaken for an electrical one. For a uniform isotropic conductor at
-//! DC, [`resistivity_ohm_m`] gives ρ = 1/σ and [`resistance_ohm`] gives R = ρL/A; an insulator, a
-//! tensor or a frequency-dependent response needs a model of its own and is refused here.
-//!
-//! A pack may also state, per material, the [`Grade`] and lot its rows were supplied as
-//! (`grades`), and per row whether the value was `measured` on that lot or is an `estimated`
-//! typical value (`basis`; absent, an estimate). Both are optional, so a pack written before them
-//! reads and saves exactly as before.
 use super::elastic::Stiffness;
 use super::grade::Grade;
 use crate::Result;
@@ -27,15 +14,10 @@ pub struct Candidate {
     pub license: String,
     pub retrieved: String,
     pub method: String,
-    /// Nominal data with undocumented conditions is inspectable only.
     #[serde(default)]
     pub conditions_unknown: bool,
-    /// The absolute uncertainty of `value`, in the same unit. Absent in a pack that states none,
-    /// which is why such a row cannot be imported as an accepted property (Ailuros 06).
     #[serde(default)]
     pub uncertainty: Option<f64>,
-    /// `measured` when the supplier measured this value on the lot, `estimated` for a typical
-    /// value; absent, an estimate. A supplier's row is never an assumption.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basis: Option<String>,
     pub kelvin: [f64; 2],
@@ -52,12 +34,10 @@ pub enum Property {
         value: f64,
         unit: String,
     },
-    /// Electrical conductivity σ, in S/m or MS/m. Never W/(m K).
     ElectricalConductivity {
         value: f64,
         unit: String,
     },
-    /// Electrical resistivity ρ, in Ω·m or µΩ·cm.
     Resistivity {
         value: f64,
         unit: String,
@@ -146,7 +126,6 @@ pub struct Pack {
     schema: u16,
     pub revision: String,
     entries: Vec<Candidate>,
-    /// The grade and lot each material's rows were supplied as, by material.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     grades: BTreeMap<String, Grade>,
 }
@@ -217,7 +196,6 @@ impl Pack {
     pub fn inspect(&self) -> &[Candidate] {
         &self.entries
     }
-    /// The grade and lot `material`'s rows were supplied as, when the pack states one.
     pub fn grade(&self, material: &str) -> Option<&Grade> {
         self.grades.get(material)
     }
@@ -274,8 +252,6 @@ impl Pack {
     }
 }
 
-/// The conductivity in S/m behind an accepted electrical property. A thermal conductivity is
-/// refused: W/(m K) is not an electrical unit, however close the words are.
 pub fn electrical_conductivity_s_per_m(p: &Property) -> Result<f64> {
     match p {
         Property::ElectricalConductivity { .. } => Ok(p.si()?[0]),
@@ -294,8 +270,6 @@ pub fn electrical_conductivity_s_per_m(p: &Property) -> Result<f64> {
     }
 }
 
-/// ρ = 1/σ for a uniform isotropic conductor at DC, Ω·m. Zero or invalid conductivity is refused:
-/// an insulator is a model of its own, not an infinite resistivity.
 pub fn resistivity_ohm_m(conductivity_s_per_m: f64) -> Result<f64> {
     if !conductivity_s_per_m.is_finite() || conductivity_s_per_m <= 0. {
         return Err(format!(
@@ -309,8 +283,6 @@ pub fn resistivity_ohm_m(conductivity_s_per_m: f64) -> Result<f64> {
     Ok(rho)
 }
 
-/// R = ρL/A for a uniform isotropic conductor at DC, ohms, from the conductivity in S/m, the
-/// length in metres and the cross-section in m².
 pub fn resistance_ohm(conductivity_s_per_m: f64, length_m: f64, area_m2: f64) -> Result<f64> {
     let rho = resistivity_ohm_m(conductivity_s_per_m)?;
     if ![length_m, area_m2].iter().all(|v| v.is_finite() && *v > 0.) {
@@ -325,7 +297,6 @@ pub fn resistance_ohm(conductivity_s_per_m: f64, length_m: f64, area_m2: f64) ->
     Ok(r)
 }
 
-/// A portable offline decision, including the exact candidate set from which it was selected.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Decision {

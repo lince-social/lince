@@ -2,8 +2,6 @@ use super::{Command, Document, Property, Scene, Target, doc, fields};
 use doc::{Decimal, DocOp, finish::Feature as ShapeOp, relation, wall};
 use lince_world::exact_finish;
 
-/// Persist the shortest round-tripping decimal for each new device value.
-/// The owner compares its exact mantissa and scale against the declared range.
 fn decimal(value: f64) -> Result<Decimal, String> {
     let text = value.to_string();
     let scale = text.split_once('.').map_or(0, |(_, f)| f.len());
@@ -20,16 +18,11 @@ fn decimal(value: f64) -> Result<Decimal, String> {
     Ok(d)
 }
 
-/// Model predictions are continuous. Project onto the owner's exact grid
-/// once, before validating the whole wall. Review, examples and the next
-/// observation use the actual dimension, never a fractional micrometre.
 fn length(metres: f64) -> wall::Length {
     wall::Length((metres * 1e6).round() as i64)
 }
 
 impl Target {
-    /// Build one coherent edit for the entire part. Bounds and cross-field
-    /// constraints are evaluated on the final values, independent of route order.
     fn plan(
         &self,
         doc: &Document,

@@ -1,23 +1,3 @@
-//! The elements of an imported model (Workspace stage 076, D09.1): the glTF importer rebuilt so
-//! that every node and every triangle primitive keeps an identity of its own, its place in the
-//! hierarchy and its material's base colour texture. [`super::import`] still flattens the
-//! hierarchy and merges primitives per material for the Stage's models; an imported base that is
-//! edited as a layer ([`crate::imported`]) comes from here.
-//!
-//! - **A pinned source** ([`Source`]): the file's BLAKE3 digest, its nodes (glTF index, name,
-//!   parent, children, frame) and primitives (node, mesh, index in the mesh, material, geometry),
-//!   its materials, textures and images. An image is kept by its own digest and media type: no
-//!   pixels are decoded and no image codec is linked.
-//! - **Frames**: a node whose frame in the model is rigid with a uniform scale keeps it as a
-//!   [`Pose`] in metres, z up; a sheared, mirrored or unevenly scaled node keeps the model's frame
-//!   and its geometry is baked into it. Either way a primitive's points in the model are its
-//!   node's pose applied to its own points ([`Source::points`]).
-//! - **Bounded** (D09.6, architecture M8): [`import_source`] reads bytes only — a GLB, or a glTF
-//!   whose buffers and images are data URIs — and never a file, so it runs inside a bounded
-//!   worker as the registered method [`METHOD`] ([`method`]). Its answer is [`encode`]d and read
-//!   back with [`decode`], which checks every count against the bytes left; the host checks the
-//!   digest against the one it computed itself.
-
 use std::collections::BTreeSet;
 
 use lince_scene::doc::{MAX_SCALE_FACTOR, MIN_SCALE, Pose, normalized, rotate};
@@ -29,54 +9,39 @@ use crate::math::{Vec3, linear_to_srgb, mat4_mul_d, oct_encode, pack_rgba8};
 use crate::mesh::smooth_normals;
 use crate::world::Material;
 
-/// The name of the importer as a worker's registered method (`lince_worker::Method`).
 pub const METHOD: &str = "world.import-gltf";
-/// The most nodes and primitives one source keeps.
 pub const MAX_ELEMENTS: usize = 8_192;
-/// The most vertices one source keeps.
 pub const MAX_VERTICES: usize = 1 << 22;
-/// The deepest node hierarchy read.
 const MAX_DEPTH: u32 = 64;
-/// The longest name, media type or URI kept, in bytes.
 const MAX_TEXT: usize = 1_024;
-/// The layout of an encoded source.
 const FORMAT: u8 = 1;
 
-/// A BLAKE3 digest.
 pub type Digest = [u8; 32];
 
-/// The BLAKE3 digest of `bytes`.
 pub fn digest(bytes: &[u8]) -> Digest {
     *blake3::hash(bytes).as_bytes()
 }
 
-/// A digest in hexadecimal.
 pub fn hex(digest: &Digest) -> String {
     blake3::Hash::from(*digest).to_hex().to_string()
 }
 
-/// Which element of a source: a node by its glTF index, or a primitive by its node and its index
-/// in the node's mesh. A mesh shared by two nodes gives each node primitives of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ElementKey {
     Node(u32),
     Primitive { node: u32, primitive: u32 },
 }
 
-/// An image of the source, kept by its digest.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image {
     pub index: u32,
     pub name: Option<String>,
     pub mime: Option<String>,
-    /// A file the image names beside the model; `None` when its bytes are inside it.
     pub uri: Option<String>,
-    /// Its encoded bytes' length and digest, when they are inside the model.
     pub bytes: u64,
     pub digest: Option<Digest>,
 }
 
-/// A texture of the source: an image (and the sampler the file gives it, not kept).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Texture {
     pub index: u32,
@@ -84,19 +49,16 @@ pub struct Texture {
     pub image: u32,
 }
 
-/// A material's base colour texture and the texture coordinate set it reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TextureRef {
     pub texture: u32,
     pub tex_coord: u32,
 }
 
-/// A material of the source.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SourceMaterial {
     pub index: u32,
     pub name: Option<String>,
-    /// sRGB, with linear alpha.
     pub colour: [f32; 4],
     pub roughness: f32,
     pub metallic: f32,
@@ -104,11 +66,8 @@ pub struct SourceMaterial {
     pub base_texture: Option<TextureRef>,
 }
 
-/// A triangle primitive of a node: its geometry in the node's frame (metres, z up, the world's
-/// winding).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Primitive {
-    /// Its index in its mesh.
     pub index: u32,
     pub mesh: u32,
     pub mesh_name: Option<String>,
@@ -119,34 +78,26 @@ pub struct Primitive {
     pub indices: Vec<u32>,
 }
 
-/// A node of the source's scene.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub index: u32,
     pub name: Option<String>,
     pub parent: Option<u32>,
     pub children: Vec<u32>,
-    /// Its frame in the model's frame; the identity when its frame is not rigid.
     pub pose: Pose,
-    /// Its frame in the model is rigid with a uniform scale (else its geometry is baked).
     pub rigid: bool,
     pub primitives: Vec<Primitive>,
 }
 
-/// An imported model with the identity of every element, pinned by the digest of its bytes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Source {
     pub digest: Digest,
-    /// The file's length.
     pub bytes: u64,
-    /// The scene's root nodes, in order.
     pub roots: Vec<u32>,
-    /// The scene's nodes, each before its children.
     pub nodes: Vec<Node>,
     pub materials: Vec<SourceMaterial>,
     pub textures: Vec<Texture>,
     pub images: Vec<Image>,
-    /// Primitives not kept: not triangles, or without positions or a whole triangle.
     pub skipped: u32,
 }
 
@@ -162,12 +113,10 @@ impl Source {
             .find(|p| p.index == primitive)
     }
 
-    /// Primitives kept.
     pub fn primitives(&self) -> usize {
         self.nodes.iter().map(|n| n.primitives.len()).sum()
     }
 
-    /// Every element: each node, then its primitives, in the nodes' order.
     pub fn elements(&self) -> Vec<ElementKey> {
         let mut out = Vec::new();
         for node in &self.nodes {
@@ -187,7 +136,6 @@ impl Source {
         self.materials.iter().find(|m| m.index == index)
     }
 
-    /// The base colour texture a primitive shows, and its image.
     pub fn texture_of(&self, primitive: &Primitive) -> Option<(&Texture, &Image)> {
         let r = self.material_of(primitive)?.base_texture?;
         let texture = self.textures.iter().find(|t| t.index == r.texture)?;
@@ -195,7 +143,6 @@ impl Source {
         Some((texture, image))
     }
 
-    /// A primitive's points in the model's frame.
     pub fn points(node: &Node, primitive: &Primitive) -> Vec<[f64; 3]> {
         primitive
             .positions
@@ -204,8 +151,6 @@ impl Source {
             .collect()
     }
 
-    /// The source as a model for the arena, one mesh per primitive (not merged per material),
-    /// with the element each mesh is.
     pub fn asset(&self) -> (ModelAsset, Vec<ElementKey>) {
         let mut materials: Vec<Material> = self
             .materials
@@ -257,7 +202,6 @@ impl Source {
     }
 }
 
-/// The inverse of a rigid pose with a uniform scale.
 pub fn inverse(pose: &Pose) -> Pose {
     let turn = conjugate(pose.rotation);
     let scale = 1.0 / pose.scale;
@@ -306,12 +250,10 @@ fn unit(a: [f64; 3]) -> [f64; 3] {
     }
 }
 
-/// glTF's y up to the world's z up.
 fn yz(v: [f64; 3]) -> [f64; 3] {
     [v[0], v[2], v[1]]
 }
 
-/// The rotation matrix `r(row, column)` as a unit quaternion `[x, y, z, w]`.
 fn quaternion(r: impl Fn(usize, usize) -> f64) -> [f64; 4] {
     let trace = r(0, 0) + r(1, 1) + r(2, 2);
     let q = if trace > 0.0 {
@@ -350,9 +292,6 @@ fn quaternion(r: impl Fn(usize, usize) -> f64) -> [f64; 4] {
     normalized(q)
 }
 
-/// A node's frame in the model, z up, when its glTF matrix `m` (column-major, y up) is rigid with
-/// a uniform positive scale: the axis swap is a reflection on both sides, so it keeps the
-/// rotation proper.
 fn frame(m: &[[f64; 4]; 4]) -> Option<Pose> {
     let column = |j: usize| yz([m[j][0], m[j][1], m[j][2]]);
     let c = [column(0), column(2), column(1)];
@@ -390,7 +329,6 @@ fn index(i: usize) -> Result<u32, ImportError> {
     u32::try_from(i).map_err(|_| ImportError("The model has too many elements".into()))
 }
 
-/// At most `max` bytes of `s`, cut at a character.
 fn clip(s: &str, max: usize) -> String {
     let mut end = s.len().min(max);
     while !s.is_char_boundary(end) {
@@ -403,7 +341,6 @@ fn text(s: Option<&str>) -> Option<String> {
     s.map(|s| clip(s, MAX_TEXT))
 }
 
-/// The bytes of a `data:` URI; `None` for a URI that names a file.
 fn data_uri(uri: &str) -> Result<Option<Vec<u8>>, ImportError> {
     let Some(rest) = uri.strip_prefix("data:") else {
         return Ok(None);
@@ -509,7 +446,6 @@ fn read_material(m: &gltf::Material<'_>, at: usize) -> Result<SourceMaterial, Im
     })
 }
 
-/// What reading the nodes counts against the bounds.
 #[derive(Default)]
 struct Tally {
     vertices: usize,
@@ -517,9 +453,6 @@ struct Tally {
     skipped: u32,
 }
 
-/// The triangle primitives of `mesh` on a node whose glTF matrix is `m` and whose frame is
-/// `pose`: each baked into the model's frame as the importer always did, then brought into the
-/// node's frame.
 fn read_mesh(
     mesh: &gltf::Mesh<'_>,
     m: &[[f64; 4]; 4],
@@ -640,7 +573,6 @@ const IDENTITY4: [[f64; 4]; 4] = [
     [0.0, 0.0, 0.0, 1.0],
 ];
 
-/// Imports a glTF or GLB document from its bytes alone, keeping every element (see the module).
 pub fn import_source(bytes: &[u8]) -> Result<Source, ImportError> {
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(ImportError("Import file exceeds 128 MiB".into()));
@@ -742,8 +674,6 @@ pub fn import_source(bytes: &[u8]) -> Result<Source, ImportError> {
     })
 }
 
-/// The importer as a worker's registered method: the model's bytes in, its encoded [`Source`]
-/// out. It needs no file, socket or other process.
 pub fn method(input: &[u8], _parameters: &[u8]) -> Result<Vec<u8>, String> {
     let source = import_source(input).map_err(|e| e.0)?;
     Ok(encode(&source))
@@ -803,7 +733,6 @@ impl Out {
     }
 }
 
-/// The source in the worker's answer.
 pub fn encode(source: &Source) -> Vec<u8> {
     let mut w = Out(Vec::new());
     w.u8(FORMAT);
@@ -936,7 +865,6 @@ impl<'a> In<'a> {
             _ => Err("the answer has a bad flag".into()),
         }
     }
-    /// A count of items of at least `item` bytes each, which the bytes left can hold.
     fn count(&mut self, item: usize) -> Result<usize, String> {
         let n = self.u32()? as usize;
         if n.saturating_mul(item.max(1)) > self.bytes.len().saturating_sub(self.at) {
@@ -983,8 +911,6 @@ impl<'a> In<'a> {
     }
 }
 
-/// Reads a worker's answer back, refusing one cut short, padded, or whose geometry does not hold
-/// together.
 pub fn decode(answer: &[u8]) -> Result<Source, String> {
     let mut r = In {
         bytes: answer,
@@ -1151,10 +1077,8 @@ pub fn decode(answer: &[u8]) -> Result<Source, String> {
     })
 }
 
-/// The file name of the bundled fixture.
 pub const FIXTURE_NAME: &str = "kiosk.gltf";
 
-/// Two 1 × 1 PNG images (70 bytes each: 96 base64 characters, two of them padding), as base64.
 const TILES_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const SIGN_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -1176,11 +1100,6 @@ fn base64_encode(bytes: &[u8]) -> String {
     s
 }
 
-/// The bundled fixture, generated here (no asset is downloaded): a kiosk of five nodes — Kiosk,
-/// and below it Roof (two primitives: Tiles, textured, and Painted wood), Counter, Sign (turned a
-/// quarter about glTF's up axis, textured with a second image) and, below Roof, Lamp (scaled
-/// unevenly, so its geometry is baked). Counter and Lamp share one mesh. Every primitive is the
-/// same unit quad, placed by its node. The bytes are the same on every call.
 pub fn fixture() -> Vec<u8> {
     let mut buffer = Vec::with_capacity(140);
     for v in [
@@ -1237,9 +1156,6 @@ mod tests {
         a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5)
     }
 
-    /// Completion check 2 of stage 076, on the importer: every node and primitive of the fixture
-    /// keeps an element of its own, with its material's texture; a mesh two nodes share gives each
-    /// its own primitive; the identities are the same on a second import.
     #[test]
     fn every_node_and_primitive_keeps_its_own_element_and_texture() {
         let bytes = fixture();
@@ -1295,8 +1211,6 @@ mod tests {
         assert_eq!(tiles.uvs.len(), tiles.positions.len());
     }
 
-    /// The frames: a primitive's points in the model are those of the flattening importer, z up;
-    /// the turned sign's frame is rigid and its points keep their place.
     #[test]
     fn points_in_the_model_match_the_baked_geometry() {
         let source = import_source(&fixture()).expect("imported");

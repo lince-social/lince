@@ -1,8 +1,3 @@
-//! Social drafts, publication and private messaging wire contracts.
-//!
-//! [Command] classifies host permissions, [PublicRequest] defines relayed messages,
-//! and [PostDraft] carries announcement editor input.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -18,26 +13,16 @@ mod validation;
 
 pub use validation::text;
 
-/// The owner-local namespace for private social data.
 pub const PRIVATE_NAMESPACE: &str = "lince.social.private";
-/// The namespace for announcement publication state.
 pub const PUBLICATION_NAMESPACE: &str = "lince.social.publication";
-/// The namespace for profile state.
 pub const PROFILE_NAMESPACE: &str = "lince.social.profile";
-/// The maximum serialized announcement size in bytes.
 pub const MAX_SNIPPET_BYTES: usize = 6 * 1024;
-/// The maximum serialized profile size in bytes.
 pub const MAX_PROFILE_BYTES: usize = 16 * 1024;
-/// The ordinary relay frame limit in bytes.
 pub const MAX_FRAME_BYTES: usize = 256 * 1024;
-/// The relay frame limit when carrying private attachment envelopes.
 pub const MAX_PRIVATE_FRAME_BYTES: usize = requests::MAX_ATTACHMENT_ENVELOPE_BYTES + 64 * 1024;
-/// The maximum announcement lifetime in seconds.
 pub const MAX_LIFETIME: i64 = 7 * 86_400;
-/// The synchronization vector prefix for the owner’s conversations.
 pub const CONVERSATION_VECTOR_PREFIX: &str = "lince.own-conversation/";
 
-/// Marks fields that belong in the owner’s private synchronization stream.
 pub fn private_sync_field(table: &str, field: &str) -> bool {
     match table {
         "data_visibility" => true,
@@ -478,7 +463,6 @@ pub enum Command {
 }
 
 impl Command {
-    /// Returns the host permission required for this social command.
     pub fn permission(&self) -> &'static str {
         match self {
             Self::Requests { .. }
@@ -571,7 +555,6 @@ pub enum ServerPreset {
 }
 
 impl ServerChoice {
-    /// Builds the optional Institute discovery preset.
     pub fn institute_helper() -> Self {
         Self {
             label: "Optional Institute discovery helper".into(),
@@ -743,7 +726,6 @@ pub enum PublicRequest {
 }
 
 impl PublicRequest {
-    /// Returns the maximum serialized request size in bytes.
     pub fn frame_limit(&self) -> usize {
         match self {
             Self::DeliverPrivate { .. }

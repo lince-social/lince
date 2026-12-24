@@ -1,8 +1,3 @@
-//! Static, embedded f32 ONNX inference. Flatten tensor ports in graph order
-//! and row-major element order. The host owns preprocessing and decoding.
-//! Operators are admitted before tract sees an independently re-encoded model.
-//! A prepared plan uses only immutable weights and one private f32 arena.
-
 use super::{Example, Model, Requirements, width};
 use prost::Message;
 use serde::{Deserialize, Serialize};
@@ -50,8 +45,6 @@ impl OnnxInfo {
 }
 
 impl Model {
-    /// Parse tensor names, shapes, resource limits and operator support.
-    /// No optimizer or executable model is started during inspection.
     pub fn inspect_onnx(bytes: &[u8]) -> Result<OnnxInfo, String> {
         let model = admit::decode(bytes)?;
         let mut info = graph::lower(&model)?.info;
@@ -163,8 +156,6 @@ pub(super) fn prepare(
     Ok(vm)
 }
 
-/// The three independent probes include both signs and expose swapped
-/// coordinates. A training-domain-specific artifact can supply its own.
 fn probes(inputs: usize, outputs: usize) -> Vec<Example> {
     (0..3)
         .map(|probe| {

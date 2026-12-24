@@ -1,6 +1,3 @@
-//! Whole-episode splits, supervised fitting and clipped policy updates.
-//! A checkpoint can be regenerated at a batch boundary without serializing
-//! 192,000 observations or changing their order.
 use super::network::{Adam, Network, Schema, distribution};
 use super::swing::{self, Conditions, Episode, Observation, Pulse, Split, Start, TARGETS};
 use super::{Random, Report, package};
@@ -42,13 +39,10 @@ fn reservation(remaining: u8, reinforcement: bool, cursor: usize, one_epoch: boo
     episodes as u64 * SOLVER_STEPS + u64::from(count) * VALIDATION_STEPS + exam
 }
 
-/// Solver-step ceiling for a new training dispatch, before model allocation.
 pub fn reservation_steps(epochs: u8, reinforcement: bool, one_epoch: bool) -> u64 {
     reservation(epochs, reinforcement, 0, one_epoch)
 }
 
-/// Same starts for every candidate and every optimizer seed. The seed in
-/// each record is sufficient to regenerate that episode independently.
 pub fn starts(split: Split) -> Vec<Start> {
     let mut generator = Random(DATA_SEED);
     let mut seen = BTreeSet::new();
@@ -85,10 +79,6 @@ pub fn starts(split: Split) -> Vec<Start> {
     out
 }
 
-/// A new training horizon gets a new frozen exam. Keep matched starts across
-/// optimization seeds and methods for the same horizon. The one-eighth
-/// offset excludes training, validation, stress, regression and every earlier
-/// exam on the full, half, quarter and three-quarter grids.
 pub fn final_starts(epochs: u8) -> Result<Vec<Start>, String> {
     if !(1..=20).contains(&epochs) {
         return Err("choose 1 to 20 epochs".into());
@@ -261,8 +251,6 @@ fn supervised(
     Ok(loss)
 }
 
-/// Fine tuning deliberately starts a new optimizer. A caller can include
-/// recorded recoveries here without changing immutable evaluation episodes.
 pub fn fine_tune(
     mut policy: Network,
     demonstrations: &[Episode],
@@ -302,9 +290,7 @@ pub fn fine_tune(
 #[serde(deny_unknown_fields)]
 pub struct Rollout {
     pub version: u32,
-    /// Seed used to construct the starting motion.
     pub seed: u64,
-    /// Independent stream for the sampled actions of this episode.
     pub sampling_seed: u64,
     pub at_ns: u64,
     pub x: [f32; 6],
@@ -320,12 +306,6 @@ pub struct Rollout {
     pub advantage: f32,
 }
 
-/// The critic starts from the discounted cost of maintaining the current
-/// energy error until the scored horizon. This is action independent. The
-/// coefficients learn from actual rewards, including work and failures.
-/// With only linear angle and signed rate features, equal and opposite rates
-/// would cancel and a stationary pendulum could have the same estimated value
-/// as a successful swing.
 fn critic_features(x: &[f32; 6], decision: usize) -> [f32; 5] {
     let target = x[3] * std::f32::consts::FRAC_PI_6;
     let gap = (9.81 * (x[1] - target.cos()) - 2.0 * x[2].powi(2)).abs();
@@ -368,8 +348,6 @@ fn sample(
     last.ok_or_else(|| "no available swing control".into())
 }
 
-/// Collect complete trajectories under a frozen policy before any update.
-/// Generalized advantage estimation never crosses an episode or segment.
 pub fn rollout(
     actor: &Network,
     critic: &[f32; 5],
@@ -464,9 +442,6 @@ struct Snapshot<T> {
 }
 
 impl Trainer {
-    /// Upper bound on new work. An interrupted validation or final comparison
-    /// restarts from the saved policy. Completed PPO batches are never debited
-    /// twice. Settlement refunds any early physical terminations.
     pub fn reservation_steps(&self, one_epoch: bool) -> u64 {
         reservation(
             self.epochs.saturating_sub(self.history.len() as u8),
@@ -553,8 +528,6 @@ impl Trainer {
         Ok(bytes)
     }
 
-    /// A PPO batch is transactional. A stop during collection or an update
-    /// discards just this batch and its random stream can be reconstructed.
     fn reinforce(
         &mut self,
         starts: &[Start],
@@ -672,13 +645,6 @@ impl Trainer {
         self.run_epochs(count, stop)
     }
 
-    /// Complete at most `count` additional epochs, counting a partially trained
-    /// epoch when its validation finishes. Intermediate reports have a checkpoint
-    /// and no artifact. Only the final block opens the test and stress splits.
-    ///
-    /// Both entry points charge the dispatch for all actual solver
-    /// steps, including regenerated labels and discarded work on interruption.
-    /// Logical cumulative work and replay costs are in evidence.block_cost.
     pub fn run_epochs(mut self, count: u8, stop: &impl Fn() -> bool) -> Result<Report, String> {
         if count == 0 {
             return Err("a training block needs at least one epoch".into());

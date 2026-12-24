@@ -1,42 +1,3 @@
-//! **Drawings of the accepted parts** (19, "Produce dimensioned views, sections, tolerances,
-//! material and finish callouts, inspection points, cut lists and process-specific geometry from
-//! the accepted parts. Include harness lengths, contact assignments, fastening order, tool
-//! access, assembly views and the reverse service sequence from 05.").
-//!
-//! [`draw`] reads each part the delivery carries, a 04 feature history `mechanical/<part>.json`
-//! as the project holds it (what `Accept change` published, never a pending preview), rebuilds it
-//! and draws one sheet of it ([`PartSheet`]):
-//!
-//! - **Dimensions.** Every parameter the rebuild resolved for a live feature is a dimension:
-//!   a sketch's width and depth, an extrusion's height, a cut's size and place, a hole's diameter,
-//!   place and depth, a round's radius, a chamfer, a wall, a pattern's spacing and direction, a
-//!   mirror plane, a section's offset, a sheet's stock and flanges with their bends, each
-//!   distance, radius and angle a constrained drawing states, the extent of an imported solid.
-//!   A dimension driven by a named dimension takes that dimension's value. Where the feature
-//!   fixes the geometry, a length is drawn between its two endpoints on its view ([`Length`]):
-//!   `plan` looks down on the part's base plane, `front` along its depth, `section A-A` cuts
-//!   through hole depths and walls, `flat pattern` lays a sheet out, `view on <face>` faces a
-//!   hole or cut made in a face that is not level.
-//! - **Tolerances.** Every dimension carries the general tolerance of the class chosen at
-//!   Prepare handoff, by ISO 2768-1 ([`Class`]): Table 1 for lengths, Table 2 for radii and
-//!   chamfer heights, Table 3 for angles by the shorter leg. A dimension the class does not cover
-//!   (below 0.5 mm, past 4000 mm, class `v` below 3 mm, class `f` past 2000 mm) is unresolved and
-//!   blocks release, by name.
-//! - **Callouts.** The material 06 assigns the part, or that it has none.
-//! - **Inspection points.** One numbered point per dimension, with how it is measured.
-//! - **Cut list.** Each part with its quantity from occurrences, material and stock: the plain
-//!   plate's own extent, a sheet's flat blank, or the extent the solid kernel measured for the
-//!   part's current revision (`mechanical/<part>.solid.json`, 04's Export STEP); a part with none
-//!   of them is unresolved.
-//! - **Process-specific geometry.** The drill table (each hole, pattern copy and mirror with its
-//!   diameter, centre, face and depth), each sheet's flat pattern with its bend lines, allowances
-//!   and blank, a pocket's wall, a taper.
-//!
-//! [`assembly`] draws the assembly of a mount, kit or programmed unit: each occurrence where the
-//! mates solve it, every mate's play and the opening's fit as its dimensions, the contacts each
-//! mating joins contact by contact (02), each harness's conductors cavity to cavity with its length
-//! (05), and each removal path 05 saved.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::connectors::{self, Connectors};
@@ -49,7 +10,6 @@ use lince_world::cad::exchange as x;
 use lince_world::cad::history::{self as cad, Built, Feature, FeatureId, FeatureKind, History};
 use lince_world::cad::sketch::{Curve, Rule};
 
-/// An ISO 2768-1 general tolerance class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Class {
     Fine,
@@ -58,11 +18,9 @@ pub(crate) enum Class {
     VeryCoarse,
 }
 
-/// The upper bound of each range of ISO 2768-1 Table 1, mm; the first range starts at 0.5 mm.
 const LINEAR_RANGES: [f64; 8] = [3., 6., 30., 120., 400., 1000., 2000., 4000.];
 
 impl Class {
-    /// `f`, `m`, `c` or `v`, alone or as `ISO 2768-m`.
     pub(crate) fn parse(text: &str) -> Result<Class, String> {
         let t = text.trim().to_ascii_lowercase();
         let letter = t
@@ -82,7 +40,6 @@ impl Class {
         }
     }
 
-    /// The class's letter.
     pub(crate) fn letter(self) -> char {
         match self {
             Class::Fine => 'f',
@@ -92,12 +49,10 @@ impl Class {
         }
     }
 
-    /// The class as a drawing states it.
     pub(crate) fn name(self) -> String {
         format!("ISO 2768-{}", self.letter())
     }
 
-    /// The permissible deviation, ± mm, of a length of `nominal` mm (ISO 2768-1 Table 1).
     pub(crate) fn linear(self, nominal: f64) -> Result<f64, String> {
         let row: [Option<f64>; 8] = match self {
             Class::Fine => [
@@ -144,8 +99,6 @@ impl Class {
         })
     }
 
-    /// The permissible deviation, ± mm, of an external radius or chamfer height of `nominal` mm
-    /// (ISO 2768-1 Table 2).
     pub(crate) fn radius(self, nominal: f64) -> Result<f64, String> {
         if nominal < 0.5 {
             return Err(format!(
@@ -164,8 +117,6 @@ impl Class {
         })
     }
 
-    /// The permissible deviation, ± degrees, of an angle whose shorter leg is `leg` mm (ISO
-    /// 2768-1 Table 3). With no leg known, the closest row (past 400 mm) is taken.
     pub(crate) fn angular(self, leg: Option<f64>) -> f64 {
         let minutes: [f64; 5] = match self {
             Class::Fine | Class::Medium => [60., 30., 20., 10., 5.],
@@ -183,72 +134,46 @@ impl Class {
     }
 }
 
-/// A value for a drawing, without float noise.
 pub(crate) fn round(value: f64) -> f64 {
     let r = (value * 1e6).round() / 1e6;
     if r == 0. { 0. } else { r }
 }
 
-/// How a dimension is toleranced.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
-    /// Table 1.
     Linear,
-    /// Table 2.
     Radius,
-    /// Table 3, by the shorter leg when it is known.
     Angle(Option<f64>),
 }
 
-/// One dimension of a sheet: its view, what it is, its nominal and limits, where it is drawn and
-/// how it is inspected.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Length {
-    /// Its source feature as the canonical drawing names it, `<part>.<feature>.<what>@<part
-    /// revision>`: `carrier.2.width_mm@1f0c…`, the first twelve digits of the history's revision.
     pub(crate) id: String,
-    /// The view it is drawn on.
     pub(crate) view: String,
-    /// What it measures, by feature: `feature 3 sketch width`.
     pub(crate) label: String,
-    /// The nominal and the limits the general tolerance gives it.
     pub(crate) note: ToleranceNote,
-    /// The edge it spans on its view, mm: `[x1, y1, x2, y2]`; `None` for a radius, an angle or a
-    /// length the feature does not place.
     pub(crate) endpoints: Option<[f64; 4]>,
-    /// How the recipient measures it.
     pub(crate) method: &'static str,
 }
 
-/// The drawing of one part.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PartSheet {
-    /// The part, `mechanical/<part>.json`.
     pub(crate) part: String,
-    /// Its views, dimensions and notes.
     pub(crate) drawing: Drawing,
-    /// Its dimensions with their views and endpoints, in the order of `drawing.dimensions`.
     pub(crate) lengths: Vec<Length>,
     pub(crate) views: Vec<lince_ailuros_project::release::sheet::View>,
-    /// Its line of the cut list.
     pub(crate) cut: String,
 }
 
-/// Every drawing of a delivery.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Drawings {
-    /// The general tolerance class every part dimension carries.
     pub(crate) class: Class,
-    /// One sheet per part that could be drawn.
     pub(crate) sheets: Vec<PartSheet>,
-    /// The assembly's sheet, for a mount, kit or programmed unit with an assembly.
     pub(crate) assembly: Option<Drawing>,
-    /// What could not be drawn, each blocking release by name.
     pub(crate) unresolved: Vec<String>,
 }
 
 impl Drawings {
-    /// No drawing: a delivery with no part.
     pub(crate) fn empty(class: Class) -> Drawings {
         Drawings {
             class,
@@ -258,21 +183,17 @@ impl Drawings {
         }
     }
 
-    /// The cut list, one line per part.
     pub(crate) fn cut_list(&self) -> Vec<String> {
         self.sheets.iter().map(|s| s.cut.clone()).collect()
     }
 }
 
-/// A part's sheet name: its file stem.
 pub(crate) fn sheet_name(part: &str) -> &str {
     part.strip_prefix("mechanical/")
         .and_then(|rest| rest.strip_suffix(".json"))
         .unwrap_or(part)
 }
 
-/// Draw every part of `regions`, each with the material 06 assigned it and its quantity from
-/// occurrences (1 for a part no occurrence places).
 pub(crate) fn draw(
     session: &Session,
     regions: &[(String, Option<MaterialUse>)],
@@ -295,7 +216,6 @@ pub(crate) fn draw(
     drawings
 }
 
-/// What one feature's parameters are, resolved.
 struct Resolved<'a> {
     built: &'a Built,
     id: FeatureId,
@@ -309,7 +229,6 @@ impl Resolved<'_> {
             .map(|p| p.value)
     }
 
-    /// Every parameter of the feature, by name, with its unit.
     fn all(&self) -> Vec<(String, f64, String)> {
         let prefix = format!("{}/", self.id.0);
         self.built
@@ -323,22 +242,15 @@ impl Resolved<'_> {
     }
 }
 
-/// What earlier features fixed, for placing a later one.
 #[derive(Default)]
 struct Context {
-    /// The height of each level plane.
     level: BTreeMap<FeatureId, f64>,
-    /// Each rectangular profile: width, depth and the height of its plane.
     profiles: BTreeMap<FeatureId, (f64, f64, f64)>,
-    /// The last extruded body: width, depth, base and top height.
     body: Option<(f64, f64, f64, f64)>,
-    /// Each hole's centre on its face, and its diameter.
     holes: BTreeMap<FeatureId, ([f64; 2], f64)>,
-    /// Each sheet or flange's straight length, for the legs of the next bend.
     flanges: BTreeMap<FeatureId, f64>,
 }
 
-/// The view a feature made in the face `reference` is drawn on.
 fn face_view(built: &Built, feature: &Feature) -> String {
     match feature.inputs.first() {
         Some(face) => match built.frames.get(face) {
@@ -349,7 +261,6 @@ fn face_view(built: &Built, feature: &Feature) -> String {
     }
 }
 
-/// The view and endpoints of parameter `name` of `feature`, and its tolerance kind.
 fn place(
     feature: &Feature,
     name: &str,
@@ -474,12 +385,10 @@ fn place(
     }
 }
 
-/// The view a section feature draws, by its number.
 fn section_view(feature: &Feature) -> String {
     format!("section {}", feature.id.0)
 }
 
-/// What a builder reads a feature as: `feature 3 sketch`, or its name.
 fn feature_label(history: &History, feature: &Feature) -> String {
     match history.names.get(&feature.id) {
         Some(name) => format!("{name} ({})", feature.kind.word()),
@@ -487,7 +396,6 @@ fn feature_label(history: &History, feature: &Feature) -> String {
     }
 }
 
-/// How a dimension is measured.
 fn method(feature: FeatureKind, name: &str, kind: Kind) -> &'static str {
     match (feature, name, kind) {
         (_, _, Kind::Angle(_)) => "protractor",
@@ -499,7 +407,6 @@ fn method(feature: FeatureKind, name: &str, kind: Kind) -> &'static str {
     }
 }
 
-/// One dimension, toleranced by `class`, or why it cannot be.
 #[allow(clippy::too_many_arguments)]
 fn length(
     part: &ObjectRef,
@@ -540,7 +447,6 @@ fn length(
     })
 }
 
-/// A constrained drawing's parameter, by the named dimension that drives it when one does.
 fn value_of(history: &History, parameter: &cad::Parameter) -> f64 {
     match parameter.drives() {
         Some(name) => history
@@ -551,7 +457,6 @@ fn value_of(history: &History, parameter: &cad::Parameter) -> f64 {
     }
 }
 
-/// One part's sheet and what of it could not be toleranced, or why it cannot be drawn at all.
 fn sheet(
     session: &Session,
     part: &str,
@@ -991,9 +896,6 @@ fn sheet(
     ))
 }
 
-/// The assembly sheet of `delivery`: its dimensions are the delivery's own (the opening's fit
-/// and every mate's play), its notes each occurrence where the mates solve it, the contacts each
-/// mating joins, each harness's conductors and length, and each saved removal path.
 pub(crate) fn assembly(session: &Session, delivery: &Delivery, slot: SlotId) -> Drawing {
     let doc = session.scene();
     let mut sheet = delivery.drawing("assembly", &["assembly"]);
@@ -1022,8 +924,6 @@ pub(crate) fn assembly(session: &Session, delivery: &Delivery, slot: SlotId) -> 
     sheet
 }
 
-/// Each mating's contacts, contact by contact (02): the occurrence's contact, its port and role,
-/// and the host contact it meets.
 fn contacts(session: &Session) -> Vec<String> {
     let doc = session.scene();
     let name = |slot: SlotId| super::super::placements::name_of(doc, slot);
@@ -1073,7 +973,6 @@ fn contacts(session: &Session) -> Vec<String> {
     out
 }
 
-/// Each harness a placement carries (05): its length and its conductors, cavity to cavity.
 fn harnesses(session: &Session) -> Vec<String> {
     let doc = session.scene();
     doc.placements
@@ -1101,7 +1000,6 @@ fn harnesses(session: &Session) -> Vec<String> {
         .collect()
 }
 
-/// Each removal path 05 saved, step by step.
 fn removal_paths(session: &Session) -> Vec<String> {
     let saved = match Removals::read_or_empty(session.bytes_of(removals::PATH)) {
         Ok(saved) => saved,
@@ -1137,8 +1035,6 @@ fn removal_paths(session: &Session) -> Vec<String> {
         .collect()
 }
 
-/// The `Delivery drawing` line: the class, each part's sheet with its views and dimensions, the
-/// cut list, the assembly sheet and what could not be drawn.
 pub(crate) fn text(drawings: &Drawings) -> String {
     let mut parts: Vec<String> = Vec::new();
     for sheet in &drawings.sheets {
@@ -1210,16 +1106,11 @@ pub(crate) fn text(drawings: &Drawings) -> String {
     format!("general tolerances {} · {}", drawings.class.name(), parts.join(" | "))
 }
 
-/// The schema a delivery drawing declares (`release-drawing`, [`svg`]).
 pub(crate) const SVG_SCHEMA: &str = "ailuros.drawing/1";
-/// The tool every delivery drawing records.
 pub(crate) const SVG_PRODUCER: &str =
     "lince-interface shop_drawing canonical SVG (ailuros.drawing/1)";
-/// Where the assembly's sheet is published. A part's name holds no dot, so no part's
-/// `release/<part>.svg` can take this path.
 pub(crate) const ASSEMBLY_SVG: &str = "release/assembly.sheet.svg";
 
-/// Text for an SVG attribute or element, on one line.
 fn escape(text: &str) -> String {
     text.replace(['\n', '\r'], " ")
         .replace('&', "&amp;")
@@ -1228,13 +1119,6 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// A sheet as the recipient opens it: an SVG of schema [`SVG_SCHEMA`], one line per element.
-///
-/// Each length with endpoints is drawn, grouped by its view (`<g data-view>`), as exactly the
-/// canonical dimensioned line Manufacturing drawing exchanges ([`super::super::super::shop_drawing::exchange`]):
-/// its source `<id> x1 y1 x2 y2 minus plus` in `<metadata>`, the edge, and its length with its
-/// deviations. Every other dimension (`listed`: a radius, an angle, a play whose nominal is 0) and
-/// every note follows as a numbered `<text data-note>` line.
 pub(crate) fn svg(
     sheet: &str,
     lengths: &[Length],
@@ -1298,9 +1182,6 @@ pub(crate) fn svg(
     lince_ailuros_project::release::sheet::compose(&out,geometry).map(String::into_bytes)
 }
 
-/// The plug within the housing opening (05) as a drawn length: the plug's width centred on the
-/// opening, `(c − w/2, 0)–(c + w/2, 0)` mm, nominal the plug's width, limits 0 to the opening's
-/// width.
 pub(crate) fn opening(session: &Session, path: &str) -> Option<Length> {
     let bytes = session.bytes_of(path)?;
     let opening = lince_ailuros_project::opening::read(bytes).ok()?;

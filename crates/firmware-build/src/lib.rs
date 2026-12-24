@@ -1,9 +1,3 @@
-//! In-process, data-only RV32I assembly for the firmware editor. The adapter
-//! has no filesystem, process, network, debugger or hardware privileges.
-//!
-//! [`mcu`] is the RV32I execution and the Laboratory peripherals as a domain
-//! library: the instruction set an image is checked against before emulation
-//! ([`inspect`]) is the one [`mcu::Mcu`] executes.
 pub mod mcu;
 
 use sha2::{Digest, Sha256};
@@ -62,7 +56,6 @@ fn instruction(line: &str) -> Option<u32> {
         _ => None,
     }
 }
-/// ELF32 little-endian executable with one read/execute load segment.
 pub fn compile(source: &str) -> Result<Image, Diagnostic> {
     let err = |line, reason: &str| Diagnostic {
         line,
@@ -138,9 +131,6 @@ impl Editor {
     pub fn build(&self) -> Result<(u64, Image), Diagnostic> {
         Ok((self.revision, compile(&self.source)?))
     }
-    /// Invoke the emulator's atomic load/reset operation after checking the
-    /// editor generation, source and pending domain events. A refused load
-    /// preserves the editor's last accepted image.
     pub fn load(
         &mut self,
         revision: u64,
@@ -184,16 +174,9 @@ mod tests {
     }
 }
 
-/// What this adapter is for, and nothing else: an in-process RV32I assembler
-/// for the firmware editor and the Laboratory emulator. It cannot certify a
-/// C3 image, its instruction set extensions or its peripherals.
 pub const ROLE: &str = "rv32i-assembler-and-emulation";
 
-/// The Laboratory extension page, deliberately outside the chip register map.
 pub const LAB_IO: u32 = mcu::LAB_IO;
-/// The Laboratory extension registers: two converter results, the timer
-/// interval, the tick counter, the PWM compare and the PWM level. The emulator
-/// also models GPIO, UART0 and the system timer ([`mcu::REGISTERS`]).
 pub const ADMITTED_REGISTERS: [u32; 6] = [
     LAB_IO,
     LAB_IO + 4,
@@ -202,20 +185,13 @@ pub const ADMITTED_REGISTERS: [u32; 6] = [
     LAB_IO + 16,
     LAB_IO + 20,
 ];
-/// The window an assembled image's own data may occupy.
 pub const DATA: core::ops::Range<u32> = TEXT..TEXT + 0x10000;
 
-/// Why an image is not offered emulation. Each reason names the object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unsupported {
-    /// Not a little-endian RV32I ELF32 executable the emulator can load.
     Format(&'static str),
-    /// An instruction outside the supported RV32I subset.
     Instruction { word: u32, address: u32 },
-    /// An access to an address that is neither the image's memory nor a
-    /// modelled register.
     Peripheral { address: u32 },
-    /// A chip this adapter cannot speak for.
     Target { chip: String },
 }
 
@@ -236,17 +212,11 @@ impl Unsupported {
     }
 }
 
-/// What an image needs before emulation is offered.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Requirements {
-    /// Instruction words in the executable segments.
     pub words: usize,
     pub instructions: std::collections::BTreeSet<&'static str>,
-    /// Modelled register addresses the image reaches, resolved statically.
     pub peripherals: std::collections::BTreeSet<u32>,
-    /// Loads and stores whose base register is not a known constant. They are
-    /// not a refusal: the emulator traps an unmapped access at run time, which
-    /// this adapter cannot decide in advance.
     pub unresolved: usize,
 }
 
@@ -274,18 +244,6 @@ fn reach(
     Ok(())
 }
 
-/// Check an image's instruction and peripheral requirements before offering
-/// emulation. A refused image names the first word or address that cannot be
-/// run, so the editor can point at it instead of reporting a generic failure.
-///
-/// Every word of every executable segment must be an instruction
-/// [`mcu::mnemonic`] names, which is exactly the set [`mcu::Mcu`] executes.
-/// Addresses are resolved by constant propagation over `lui`, `auipc` and
-/// `addi` within straight-line code: what is known is forgotten at every
-/// branch or jump target and after every jump. An access to a resolved address
-/// outside the image's memory and outside the modelled registers is refused
-/// with that address. An access whose base is unknown is counted as unresolved
-/// and left to the emulator, which traps an unmapped access at run time.
 pub fn inspect(elf: &[u8]) -> Result<Requirements, Unsupported> {
     let (_, segments) = mcu::load(elf).map_err(|fault| match fault {
         mcu::Fault::Image(detail) => Unsupported::Format(detail),
@@ -361,11 +319,6 @@ pub fn inspect(elf: &[u8]) -> Result<Requirements, Unsupported> {
     Ok(requirements)
 }
 
-/// Why a document named `name` is not this assembler's to compile, if it is not (Ailuros 14: "Keep
-/// the in-process assembler … limited to its RV32I role"). A Rust source, a Cargo manifest or
-/// lockfile, and a C or C++ source belong to a Cargo or ESP-IDF project, which is built by the
-/// Program as explicit isolated jobs and never assembled here. Anything else is offered to
-/// [`compile`], which decides it line by line.
 pub fn refuses(name: &str) -> Option<String> {
     let file = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let project = file == "Cargo.lock"
@@ -381,9 +334,6 @@ pub fn refuses(name: &str) -> Option<String> {
     })
 }
 
-/// Whether this adapter speaks for a chip at all. It certifies nothing about
-/// the C3: host tests and source editing stay available, but a C3 image and
-/// its peripherals are validated on the board, not here.
 pub fn certifies(chip: &str) -> Result<(), Unsupported> {
     match chip {
         "laboratory-rv32i" => Ok(()),

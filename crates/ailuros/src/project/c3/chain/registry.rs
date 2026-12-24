@@ -1,6 +1,3 @@
-//! Cargo's versioned, locked directory source. The editor builds in a
-//! different staging tree on every request, so its registry has a separate
-//! lifetime. Neither the registry nor permission to fetch enters a project.
 use super::{Path, Result, regular_bytes};
 use serde::Deserialize;
 use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex};
@@ -8,7 +5,6 @@ use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fetch {
     Never,
-    /// Only the explicit vendor job gets a network. The build stays offline.
     Missing,
 }
 
@@ -98,8 +94,6 @@ impl Registry {
         })
     }
 
-    /// A missing package in a retained tree is an error, never an automatic
-    /// network retry. Cargo checks each unpacked file against its manifest.
     pub fn ready(&self, fetch: Fetch) -> Result<bool> {
         let root = &self.directory;
         match fs::symlink_metadata(root) {

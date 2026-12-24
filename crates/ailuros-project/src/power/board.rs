@@ -1,27 +1,3 @@
-//! A load's supply and return on a routed board (Ailuros 12, **compile measured jumper and cable
-//! paths first, then use layer and via data from 11**, and **turn the estimates in
-//! `ecad::routing::inspect` into selectable path calculations**).
-//!
-//! **The board decides the path.** The supply's positive lead and the load's supply pin must be
-//! pads of one net, and so must the load's return pin and the supply's return lead. Each net is
-//! taken as its path calculation ([`super::copper`]): its copper extracted into elements, every
-//! branch split at its junctions, on the board's physical copper; or, while one is stated, its
-//! estimated paths. A net whose copper does not join the two pads is **open**, so the round trip
-//! does not close and no fresh verdict is given. A net that divides the load's current among its
-//! branches is refused by name: a trace is one route, and the account
-//! ([`super::account`]) solves such a net branch by branch.
-//!
-//! **Measured first, then copper.** Each side goes to [`lince_ecad::routing::compile_paths`]: the
-//! cables `bench/power.json` states for that supply lead first, each at its own revision; then
-//! every element of the net that carries the load's current, in the order it meets it, each at the
-//! board's revision and named by the identity the board stores for its track or via. Every
-//! element supplies one resistance to the solver.
-//!
-//! **Replacing an estimate.** A track or via whose resistance is stated in the record (measured,
-//! or extracted) takes that value in place of its geometry's estimate through
-//! [`lince_ecad::routing::replace_estimate`]: the path holds one element there, so the old value
-//! is gone from both the voltage drop and the `I²R` heat sum.
-
 use std::collections::BTreeSet;
 
 use lince_ecad::kicad::board::{BoardFile, Placement};
@@ -35,7 +11,6 @@ use super::{Consumer, Estimate, PathGraph};
 use crate::objects::{Discipline, ObjectKey, ObjectRef};
 use crate::{Error, ProjectId, RevisionId};
 
-/// The board a trace reads: its member path, its parsed file and the revision of its bytes.
 pub struct BoardInput<'a> {
     pub path: &'a str,
     pub file: &'a BoardFile,
@@ -43,8 +18,6 @@ pub struct BoardInput<'a> {
 }
 
 impl BoardInput<'_> {
-    /// Power models and release share the same outline, layer order,
-    /// placement transforms and pour freshness check.
     pub fn finished(&self) -> Result<lince_ecad::kicad::finished::Finished<'_>, String> {
         lince_ecad::kicad::finished::Finished::read(self.file, [0, 0])
     }
@@ -54,7 +27,6 @@ impl BoardInput<'_> {
     }
 }
 
-/// The routed track or via of a board, as a path names it.
 pub fn copper(project: &ProjectId, board: &str, uuid: &str) -> Result<ObjectRef, Error> {
     ObjectRef::new(
         project.clone(),
@@ -67,7 +39,6 @@ pub fn copper(project: &ProjectId, board: &str, uuid: &str) -> Result<ObjectRef,
     )
 }
 
-/// The revision a replaced track's or via's stated resistance is taken at.
 pub(crate) fn copper_revision(uuid: &str, n: u32) -> RevisionId {
     RevisionId(format!("{} copper {uuid} revision {n}", super::record::PATH))
 }
@@ -81,12 +52,10 @@ fn placement<'a>(file: &'a BoardFile, part: &str) -> Result<&'a Placement, Strin
     Ok(placed)
 }
 
-/// Whether the board places one or more footprints with this reference.
 pub fn places(file: &BoardFile, part: &str) -> bool {
     file.placements().iter().any(|p| p.reference() == Some(part))
 }
 
-/// Pad `pin` of `input`'s board, as a path names it.
 pub(crate) fn pad_ref(
     project: &ProjectId,
     input: &BoardInput<'_>,
@@ -105,7 +74,6 @@ pub(crate) fn pad_ref(
     )
 }
 
-/// The net `pin`'s pad is on, or why it has none.
 pub(crate) fn net_of(file: &BoardFile, pin: &Pin) -> Result<String, String> {
     let placed = placement(file, &pin.part)?;
     placed
@@ -115,8 +83,6 @@ pub(crate) fn net_of(file: &BoardFile, pin: &Pin) -> Result<String, String> {
         .ok_or_else(|| format!("pad {} is on no net of the board", pin.label()))
 }
 
-/// One side of the round trip, from `from` to `to`, with the cables carrying `lead` first: its
-/// elements, or why it is open.
 fn side(
     project: &ProjectId,
     input: &BoardInput<'_>,
@@ -270,9 +236,6 @@ fn side(
     Ok(Ok(elements))
 }
 
-/// The round trip of the load `part` on the board, compiled: each side's cables, then its
-/// path's copper elements; and every stated load whose two pads are on the traced load's two
-/// nets, standing at the pad its current enters by.
 pub fn compile(
     project: &ProjectId,
     input: &BoardInput<'_>,
@@ -380,8 +343,6 @@ mod tests {
         Pin::parse(label).unwrap()
     }
 
-    /// `ρ L / (w t)` of a 0.25 mm track of one-ounce copper, worked here from the board file's
-    /// own numbers rather than read back from the routing crate.
     fn track(length_mm: f64) -> f64 {
         1.724e-8 * (length_mm * 1e-3) / (0.25e-3 * 35e-6)
     }
@@ -390,15 +351,6 @@ mod tests {
         (a - b).abs() < 1e-9
     }
 
-    /// 12, "compile measured jumper and cable paths first, then use layer and via data from 11.
-    /// Give every element a location, source revision and units. … Replacing an estimate must
-    /// remove it from both the voltage and heat calculations."
-    ///
-    /// The published divider card's board: the supply at J1.1 (VIN) and J1.3 (RET), the divider
-    /// drawing 0.1 A in at R1.1 and out at R2.2. VIN is one 11 mm B.Cu track and RET one 20 mm
-    /// B.Cu track, both 0.25 mm wide; a measured 30 mΩ cable carries J1.1. The loop is
-    /// 30 mΩ + ρ·11 mm/(w·t) + ρ·20 mm/(w·t). Replacing the RET track's estimate with a measured
-    /// 10 mΩ takes its geometry's value out of both the drop and the heat.
     #[test]
     fn the_cable_compiles_first_then_the_cards_routed_copper() {
         let mut archive =
@@ -472,7 +424,6 @@ mod tests {
         assert_eq!(after.returns.len(), 1, "one element where the estimate was");
     }
 
-    /// A load the board does not join to the supply leaves its side open: no fresh verdict.
     #[test]
     fn a_side_on_another_net_is_open() {
         let mut archive =

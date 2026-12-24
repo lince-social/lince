@@ -1,6 +1,3 @@
-//! A compact ledger for every committed PPO batch and one complete,
-//! chronological episode from the most recent batch. No solver work is
-//! performed while loading a checkpoint or validating a report.
 use super::*;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -36,9 +33,6 @@ impl Batch {
     }
 }
 
-/// Frozen behavior policy and value baseline, independent of the selected
-/// deployment artifact. The start identifies the scene RNG. The sampling
-/// seed reproduces the stochastic decisions under this exact policy version.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RolloutEvidence {
@@ -123,8 +117,6 @@ impl RolloutEvidence {
         Ok(())
     }
 
-    /// Explicit, metered replay. Reproduce every sampled action, reward,
-    /// value, segment and ending, including early excursion failures.
     pub fn replay(&self) -> Result<u32, String> {
         self.validate()?;
         let (rows, steps) = rollout(

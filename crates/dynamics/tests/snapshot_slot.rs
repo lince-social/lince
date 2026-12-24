@@ -1,7 +1,3 @@
-//! The two properties of `lince_wire`'s snapshot slot the physics thread relies on (DECISIONS.md
-//! D-04): neither side ever waits, and with merging nothing that moved is lost — the settled
-//! snapshot is never overwritten while unread.
-
 use lince_wire::{Pose, PoseSnapshot, Row, Vel, merge_unread, snapshot_slot};
 
 fn entry(row: Row, x: f64) -> (Row, Pose, Vel) {

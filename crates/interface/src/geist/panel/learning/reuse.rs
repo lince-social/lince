@@ -1,5 +1,3 @@
-//! Import only after explicit selection. No activation, owner reads or
-//! transfer of the previous job's permissions occur during inspection.
 use super::*;
 
 pub(super) fn controls(w:&mut World,p:NodeIdx,e:Editor,snapshot:NodeIdx) {

@@ -1,5 +1,3 @@
-//! Recorded solver identities, replay journal and cross-run comparison.
-//! Everything in this module can be read with the FMU and tools absent.
 use super::{Capture, Deserialize, Report, Serialize, Verdict};
 use serde_json::{Value, json};
 

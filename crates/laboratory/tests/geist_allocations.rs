@@ -1,4 +1,3 @@
-//! The allocator belongs only to this instrumented test executable.
 mod measurement;
 #[path = "measurement/schedule.rs"]
 mod schedule;

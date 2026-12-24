@@ -1,4 +1,3 @@
-//! File exchanges are explicit, bounded, and never overwrite another file.
 use super::{FileAction, Import, Model, Stop, Task, Workshop, World, error, json};
 use lince_laboratory::geist::control::{project::Package, store::Snapshot};
 use std::{

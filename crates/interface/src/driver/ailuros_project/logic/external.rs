@@ -1,5 +1,3 @@
-//! Explicit project jobs. Each output and tool receipt remains available
-//! independently, even with no tools installed on the inspecting computer.
 use super::super::tools::External;
 use super::*;
 use lince_ailuros_project::session::sha256_hex;
@@ -249,8 +247,6 @@ fn comparison(
     ))
 }
 
-/// The same sealed source, compiled image, VCD and comparison are used in
-/// a saved Logic study and in the independent provider check.
 fn simulate(
     compiler: &External,
     runtime: &External,

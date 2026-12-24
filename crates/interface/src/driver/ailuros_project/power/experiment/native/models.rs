@@ -1,5 +1,3 @@
-//! Solver selection is by assembly key. A grouped electrical model uses
-//! the compiler's physical node IDs. No terminal is inferred from a label.
 use super::{Config, Inputs, Session};
 use lince_ailuros::{bench::KeptSample, firmware::stepping::Firmware, project::counter};
 use lince_ailuros_project::coupled::{
@@ -34,9 +32,6 @@ pub(super) enum Model {
 }
 
 impl Model {
-    /// A placement's definition alone does not identify its numerical
-    /// model. In particular equal interfaces may have different constants,
-    /// programs, time records or replacement schedules.
     fn revision(&self, ohms: f64, choice: Option<&super::choices::Choice>) -> String {
         let settings = match self {
             Self::Firmware(bytes, limit) => format!("firmware/{limit}/{}", sha256_hex(bytes)),
@@ -85,8 +80,6 @@ pub(super) fn endpoint(graph: &Graph, key: &str) -> Result<End, String> {
     Ok(end)
 }
 
-/// Read only the timing records into the numerical job. Payloads are
-/// verified in place and stay with their media/evidence owners.
 fn frames(
     s: &Session,
     inputs: &mut Inputs,

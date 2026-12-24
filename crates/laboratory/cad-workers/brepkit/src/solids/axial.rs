@@ -1,7 +1,3 @@
-//! A plane parallel to the generators of a prismatic or bored part.
-//! Intersect each *trimmed cap* with the plane. Between adjacent wall
-//! positions, parity along a generator gives the occupied height. This
-//! also handles a boss, several bores and a blind pocket on the same cut.
 use super::{
     Attempt, EdgeCurve, FaceSurface, SolidId, TOL, Topology, array, cross, dot, solid_faces,
 };
@@ -13,7 +9,6 @@ fn project(p: V, origin: V, direction: V) -> f64 {
     dot(std::array::from_fn(|i| p[i] - origin[i]), direction)
 }
 
-/// Return None for a cut that needs the general section operator.
 pub(super) fn area(m: &Topology, solid: SolidId, origin: V, normal: V) -> Attempt<Option<f64>> {
     let length = dot(normal, normal).sqrt();
     if !length.is_finite() || length == 0. {

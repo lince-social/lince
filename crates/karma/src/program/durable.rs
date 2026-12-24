@@ -1,5 +1,3 @@
-//! Durable evidence for Program and Frequency mutations.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{CanonicalHash, DefinitionStatus, TimestampMs};

@@ -1,4 +1,3 @@
-//! Export the committed digital trace on its original integer time base.
 pub mod capture;
 use super::*;
 use lince_kernel::What;
@@ -14,9 +13,6 @@ fn bit(v: Logic) -> char {
 }
 
 impl Circuit {
-    /// Write commands, resolved drive and receiver state. VCD uses the same
-    /// nanoseconds as the kernel. Equal-time changes retain kernel order.
-    /// A wrapped ring cannot reproduce the initial segment.
     pub fn write_vcd(&self, mut out: impl Write) -> io::Result<()> {
         if self.trace.wrapped() {
             return Err(io::Error::new(
@@ -87,9 +83,6 @@ impl Circuit {
     }
 }
 
-/// One digital value on a trace: a resolved scalar or a packed unsigned
-/// vector. Four-state vectors collapse to `X` when any bit is unknown, which
-/// is what a synthesizable comparison can act on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Value {
     Scalar(Logic),
@@ -97,7 +90,6 @@ pub enum Value {
 }
 
 impl Value {
-    /// The VCD rendering, which is also what a difference reports.
     pub fn render(self) -> String {
         match self {
             Self::Scalar(level) => bit(level).to_string(),
@@ -111,8 +103,6 @@ impl Value {
         }
     }
 
-    /// The unsigned value, for comparison against a Rust reference. A scalar
-    /// `X` or `Z` has no number.
     pub fn number(self) -> Option<u64> {
         match self {
             Self::Scalar(Logic::Low) => Some(0),
@@ -130,17 +120,12 @@ impl Value {
     }
 }
 
-/// A digital waveform: each signal's value changes on the integer nanosecond
-/// time base, in time order. Equal times are kept in insertion order so a
-/// microstep sequence stays readable.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Trace {
     pub signals: std::collections::BTreeMap<String, Vec<(u64, Value)>>,
 }
 
 impl Trace {
-    /// Record one change. Time may not move backwards on a signal, and a
-    /// change must keep the signal's width.
     pub fn push(&mut self, signal: &str, at_ns: u64, value: Value) -> Result<(), String> {
         if signal.is_empty()
             || signal.len() > 128
@@ -169,7 +154,6 @@ impl Trace {
         Ok(())
     }
 
-    /// The value a signal holds at a time: its last change at or before it.
     pub fn at(&self, signal: &str, at_ns: u64) -> Option<Value> {
         self.signals
             .get(signal)?
@@ -179,7 +163,6 @@ impl Trace {
             .map(|(_, value)| *value)
     }
 
-    /// Every time at which any signal changes, in order.
     pub fn times(&self) -> std::collections::BTreeSet<u64> {
         self.signals
             .values()
@@ -196,19 +179,10 @@ impl Trace {
     }
 }
 
-/// The identifier code a signal is written under. Printable ASCII without
-/// whitespace, so it round-trips through the reader below.
 fn code(index: usize) -> String {
     format!("s{index}")
 }
 
-/// Write the trace as VCD on its original nanosecond time base.
-///
-/// The hierarchy is a single `trace` scope. Signal order is the map's order,
-/// so two traces of the same design produce comparable documents. A trace with
-/// at most one change per signal per nanosecond reads back exactly; several
-/// changes at the same nanosecond are written in order, and the ones at the
-/// very first nanosecond collapse into `$dumpvars`.
 pub fn write_vcd(trace: &Trace, mut out: impl Write) -> io::Result<()> {
     writeln!(out, "$timescale 1ns $end")?;
     writeln!(out, "$scope module trace $end")?;
@@ -254,11 +228,6 @@ fn write_change(out: &mut impl Write, code: &str, value: Value) -> io::Result<()
     }
 }
 
-/// How much of a VCD document the reader will accept.
-///
-/// The defaults suit a bench waveform, not a long capture: 4 MiB of text, 256
-/// signals and 65,536 changes. A document that exceeds any one of them is
-/// refused by that limit, naming it, rather than being truncated silently.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VcdLimits {
     pub max_bytes: usize,
@@ -276,12 +245,6 @@ impl Default for VcdLimits {
     }
 }
 
-/// Read a bounded VCD document back into a trace.
-///
-/// Only the subset this writer produces is accepted: a 1 ns timescale, scalar
-/// and unsigned vector wires, `#time` markers and `$dumpvars`. Anything else
-/// is refused by name so a failing vector can be located in the waveform
-/// rather than guessed at.
 pub fn read_vcd(bytes: &[u8], limits: VcdLimits) -> Result<Trace, String> {
     if bytes.len() > limits.max_bytes {
         return Err(format!(

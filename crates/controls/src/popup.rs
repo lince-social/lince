@@ -1,16 +1,3 @@
-//! Popups: a menu or a picker opened from a control, shown as an item of its own pinned to the
-//! screen, above everything it overlaps (`05am` §3 steps 4 and 7: "a popup is published; it is a
-//! layer above the item"; `05k`: the Stage owns the popup's placement).
-//!
-//! Opening one declares its item (`World::declare`: the Stage makes its placement with no round
-//! trip) and builds it at once, in the handler that opens it, so the next key already finds its
-//! rows (`05d` §7); the Stage places it next to its control (`World::popup`) and keeps it there
-//! while the control moves. One chain of popups is open at a time: opening a
-//! popup from a control that is not inside an open popup closes the others; a popup opened from
-//! inside another (a nested picker) closes only what was above its parent. A popup closes with its
-//! control, on a press outside the chain (`ShellEvent::PopupDismissed`), and with Escape on any of
-//! its controls ([`escape_closes`]).
-
 use crate::screen;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{KeyHandler, NodeIdx};
@@ -19,12 +6,10 @@ use lince_content::world::{Builder, DeclareAt, ShellEvent, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// What runs when a popup closes, whatever closed it.
 pub type OnClose = Rc<dyn Fn(&mut World)>;
 
 struct Open {
     popup: ItemId,
-    /// The item of the control that opened it.
     anchor_item: ItemId,
     anchor: NodeIdx,
     binding: u32,
@@ -34,12 +19,9 @@ struct Open {
 thread_local! {
     static OPEN: RefCell<Vec<Open>> = const { RefCell::new(Vec::new()) };
     static LISTENING: Cell<bool> = const { Cell::new(false) };
-    /// Closed popups' ids, with the turn time they closed at: the Stage never recycles a
-    /// placement's row, so the next popup takes a closed one's id (not in the turn that closed it).
     static FREE: RefCell<Vec<(ItemId, u64)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// An id for a new popup: a closed popup's, else a fresh one from the Stage's blocks.
 fn take_id(w: &mut World) -> ItemId {
     let now = w.now_ns;
     let reused = FREE.with(|f| {
@@ -52,19 +34,14 @@ fn take_id(w: &mut World) -> ItemId {
         .unwrap_or_else(screen::next_item)
 }
 
-/// How a popup is shown.
 #[derive(Clone, Debug)]
 pub struct PopupDef {
-    /// The popup's stored title (the accessible name of its placement).
     pub title: String,
-    /// Its box, in logical px.
     pub size: [f32; 2],
     pub side: PopupSide,
-    /// Its layer (`vocab::layer`).
     pub layer: u8,
 }
 
-/// A press outside the chain closes it (once per Content thread, in the root scope).
 fn listen(w: &mut World) {
     if LISTENING.with(|l| l.replace(true)) {
         return;
@@ -79,9 +56,6 @@ fn listen(w: &mut World) {
     });
 }
 
-/// Opens a popup for control `anchor`: its item is declared and built now with `build`, and the
-/// Stage is asked to place it. `on_close` runs once when it closes, whatever closes it. `None`
-/// when the control is gone.
 pub fn open(
     w: &mut World,
     anchor: NodeIdx,
@@ -92,7 +66,6 @@ pub fn open(
     open_at(w, anchor, None, def, build, on_close)
 }
 
-/// Open against a point in the anchor's local coordinates, e.g. a context click.
 pub fn open_at(
     w: &mut World,
     anchor: NodeIdx,
@@ -164,7 +137,6 @@ pub fn open_at(
     Some(popup)
 }
 
-/// Bind the lifetime of a picker to its trigger, even in a recycled list.
 pub fn picker_trigger(w: &mut World, anchor: NodeIdx) {
     crate::dropdown::set_expanded(w, anchor, false);
     let binding = w.rows.ver[anchor as usize];
@@ -184,8 +156,6 @@ fn anchored(anchor: NodeIdx, binding: u32) -> Option<ItemId> {
     })
 }
 
-/// Toggle a picker, contain Tab, and return focus if dismissal left no
-/// other target. The caller can focus a particular editor during its build.
 pub fn picker(
     w: &mut World,
     anchor: NodeIdx,
@@ -232,9 +202,6 @@ pub fn picker(
     opened
 }
 
-/// A disposable dialog, anchored to its own button. The builder fills a
-/// scrolling body and may give an editor initial focus. Escape closes only
-/// the top panel. Removing the button retires all of its open descendants.
 pub fn panel_button(
     w: &mut World,
     parent: NodeIdx,
@@ -245,7 +212,6 @@ pub fn panel_button(
     panel_with_setup(w, parent, title, size, |_, _| {}, build)
 }
 
-/// Set up an item-local theme or state before the frame itself is built.
 pub fn panel_with_setup(
     w: &mut World,
     parent: NodeIdx,
@@ -329,50 +295,30 @@ pub fn panel_with_setup(
     trigger
 }
 
-/// Whether `popup` is open.
 pub fn is_open(popup: ItemId) -> bool {
     OPEN.with(|o| o.borrow().iter().any(|p| p.popup == popup))
 }
 
-/// The open popups, bottom first.
 pub fn open_popups() -> Vec<ItemId> {
     OPEN.with(|o| o.borrow().iter().map(|p| p.popup).collect())
 }
 
-/// Closes `popup` and every popup opened above it.
 pub fn close(w: &mut World, popup: ItemId) {
     if let Some(i) = OPEN.with(|o| o.borrow().iter().position(|p| p.popup == popup)) {
         close_from(w, i);
     }
 }
 
-/// Closes every open popup (Escape at the top level, a workspace switch).
 pub fn close_all(w: &mut World) {
     close_from(w, 0);
 }
 
-/// Closes the popups opened from controls of `item` (its rows went).
 pub fn close_for(w: &mut World, item: ItemId) {
     if let Some(i) = OPEN.with(|o| o.borrow().iter().position(|p| p.anchor_item == item)) {
         close_from(w, i);
     }
 }
 
-/// Makes `Escape` on any focusable control under `root` run `f` (close the popup and give the
-/// keyboard back), before the control's own keys; a control's other keys are untouched.
-///
-/// The controls that exist now get it on their own key handler. One made later — a list's row
-/// built as it comes into view, a part an effect builds again, a text field among them — gets it
-/// when the keyboard comes to it: a control takes keys only while it has the keyboard, and what
-/// a change of focus makes runs before the next key is handled. A text field needs that: it uses
-/// `Escape` itself (it gives the keyboard up), so the key never leaves it. The root of `root`'s
-/// item hears every key while the keyboard is in the item with nothing focused, and the keys a
-/// focused control leaves: `Escape` there runs `f` when the focused control is under `root`, or
-/// nothing in the item is focused.
-///
-/// One case is left to the control's own `Escape`: the key handled in the same batch as the
-/// Stage's own move of the keyboard into the item (`Tab` from another element), before anything
-/// ran in between. A second `Escape` then closes the popup.
 pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
     let wrapped: Wrapped = Rc::default();
     let mut stack = vec![root];
@@ -422,12 +368,8 @@ pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
     }));
 }
 
-/// The key handlers [`escape_closes`] gave, by control: a control that still carries the one made
-/// for it is not given another (a row index serves another control once its rows went).
 type Wrapped = Rc<RefCell<rustc_hash::FxHashMap<NodeIdx, KeyHandler>>>;
 
-/// Puts `Escape` → `f` before the own keys of control `n`, if it is focusable and does not carry
-/// it already.
 fn wrap(w: &mut World, n: NodeIdx, f: &Rc<dyn Fn(&mut World)>, wrapped: &Wrapped) {
     let Some(h) = w.rows.handlers.get_mut(&n) else {
         return;
@@ -461,7 +403,6 @@ fn wrap(w: &mut World, n: NodeIdx, f: &Rc<dyn Fn(&mut World)>, wrapped: &Wrapped
     wrapped.borrow_mut().insert(n, key);
 }
 
-/// Whether row `n` is `root` or under it.
 fn is_under(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
     loop {
         if n == root {

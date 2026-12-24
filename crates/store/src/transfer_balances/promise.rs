@@ -1,5 +1,3 @@
-//! Read local Promises and reconcile delivered revisions in projection order.
-
 use std::{collections::HashMap, mem::take, sync::Arc};
 
 use serde_json::{Value, from_str};

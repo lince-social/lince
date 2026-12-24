@@ -1,7 +1,3 @@
-//! The Workbench and 10-schematics bench cases: the contact table's groups and proposed sheet,
-//! `bench_wrong_row` and `bench_portability`, on the Record's own contact fixture, and
-//! Potentiometer.lingua's `shaft_binding` on the synthetic 270° knob.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::RevisionId;
@@ -15,8 +11,6 @@ use lince_ailuros_project::bench::{
 use lince_ailuros_project::objects::Quantity;
 use lince_ecad::kicad::sheet::{PinId, SheetFile};
 
-/// The Commodity fixture, quoted from 10-schematics: A through E in each numbered row form a
-/// strip, rows are isolated, two jumpers join strips and J1 is a three-contact header.
 const CONTACTS: &str = "part,pin,socket\n\
 J1,1,A1\n\
 J1,2,A2\n\
@@ -30,10 +24,8 @@ W1,2,C6\n\
 W2,1,C3\n\
 W2,2,C7\n";
 
-/// 2.54 mm, the fixture's pitch.
 const PITCH_NM: i64 = 2_540_000;
 
-/// The sheet the Record authors the divider on.
 const SHEET: &str = "electronics/divider.kicad_sch";
 
 fn fixture() -> (LayoutDoc, Contacts) {
@@ -67,8 +59,6 @@ fn set(labels: &[&str]) -> BTreeSet<String> {
     labels.iter().map(|l| (*l).to_string()).collect()
 }
 
-/// The three nets of 10-schematics, derived from the contact table alone: VIN is J1.1 and R1.1,
-/// SENSE is J1.2, R1.2 and R2.1, RET is J1.3 and R2.2. The jumper ends are excluded.
 #[test]
 fn contact_table_groups_and_proposal() {
     let (layout, contacts) = fixture();
@@ -218,9 +208,6 @@ fn contact_table_groups_and_proposal() {
     );
 }
 
-/// The resolver's answer for the three staged parts of the fixture: which library symbol each is
-/// placed from. A contact table cannot say this, so the test states it exactly as a session's
-/// library resolver would.
 fn chosen() -> [(&'static str, SymbolChoice); 3] {
     [
         (
@@ -253,13 +240,11 @@ fn chosen() -> [(&'static str, SymbolChoice); 3] {
     ]
 }
 
-/// The card the Record publishes: its sheet places J1, R1 and R2, the parts the fixture seats.
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
-/// The card's divider sheet as published: the three symbols, joined by wires and global labels.
 fn card_sheet() -> SheetFile {
     use lince_ailuros_package::read::{Archive, Source as _};
     use std::io::Read as _;
@@ -273,8 +258,6 @@ fn card_sheet() -> SheetFile {
     SheetFile::parse(SHEET, &bytes).expect("the card's sheet parses")
 }
 
-/// The card's sheet with every wire, label and junction taken out: the three symbols alone,
-/// where the builder put them.
 fn unwired_sheet() -> SheetFile {
     let card = card_sheet();
     let source = card.source();
@@ -292,7 +275,6 @@ fn unwired_sheet() -> SheetFile {
     SheetFile::parse(SHEET, &bytes).expect("the symbols alone still parse")
 }
 
-/// The sheet's own groups of two or more terminals, read back from its graph as `REF.PIN`.
 fn drawn_groups(file: &SheetFile) -> Vec<BTreeSet<String>> {
     let graph = file.graph().expect("the sheet's connectivity reads");
     let mut names: BTreeMap<PinId, String> = BTreeMap::new();
@@ -319,19 +301,12 @@ fn drawn_groups(file: &SheetFile) -> Vec<BTreeSet<String>> {
     out
 }
 
-/// `file` with the writer's edits applied, reopened and parsed again.
 fn applied(file: &SheetFile, written: &[lince_ecad::kicad::edit::Edit]) -> SheetFile {
     let mut sources = BTreeMap::from([(SHEET.to_string(), file.source().clone())]);
     let staged = lince_ecad::kicad::edit::apply(&mut sources, written).expect("the codec writes");
     SheetFile::parse(SHEET, &staged.bytes[SHEET]).expect("the written sheet reads back")
 }
 
-/// `10-schematics` authors the divider from the board: on a sheet that carries the three symbols
-/// and nothing else, the accepted proposal writes wires only, each between two pin anchors, and
-/// the sheet read back holds exactly the board's three groups. The symbols stay where the builder
-/// put them and no label is written or moved; accepting again draws nothing; a sheet whose
-/// symbols and labels already join the groups is left alone; and a part the board seats that the
-/// sheet does not carry is refused by name.
 #[test]
 fn accepted_proposal_writes_symbols_wires_and_labels() {
     use lince_ecad::kicad::edit::Change;
@@ -422,8 +397,6 @@ fn accepted_proposal_writes_symbols_wires_and_labels() {
     }
 }
 
-/// A part the resolver has not answered for is refused naming the part and the resolver. The
-/// codec writes new symbols, so the refusal never claims otherwise.
 #[test]
 fn a_part_with_no_library_symbol_names_the_resolver() {
     let unchosen = SheetEdit::PlaceSymbol {
@@ -449,8 +422,6 @@ fn a_part_with_no_library_symbol_names_the_resolver() {
     }
 }
 
-/// A binding that already exists is still what it always was: a placement moves and a label is
-/// renamed, keeping the terminals' identities.
 #[test]
 fn a_bound_symbol_moves_and_a_bound_label_is_renamed() {
     use lince_ecad::kicad::edit::{Change, Target};
@@ -502,8 +473,6 @@ fn a_bound_symbol_moves_and_a_bound_label_is_renamed() {
     );
 }
 
-/// A label faces the wire it sits on, and an angle the sheet format cannot carry is refused by
-/// name rather than rounded to one it can.
 #[test]
 fn a_label_turns_only_by_quarters() {
     use lince_ecad::kicad::edit::Change;
@@ -545,9 +514,6 @@ fn a_label_turns_only_by_quarters() {
     }
 }
 
-/// `Workbench.lingua` requires undoing an acceptance as one edit. The acceptance answers the
-/// batch that removes exactly the wires it minted, in the reverse order they were written, and
-/// applying it gives back the sheet's own groups.
 #[test]
 fn an_acceptance_is_undone_as_one_batch() {
     use lince_ecad::kicad::edit::{Change, Target};
@@ -617,9 +583,6 @@ fn an_acceptance_is_undone_as_one_batch() {
     );
 }
 
-/// A partly wired prototype with an isolated pin is savable and the open connection stays
-/// unresolved: removing W1 strands R1.2. It is open, never wired, and a sheet that still joins it
-/// to SENSE is refused by name.
 #[test]
 fn removing_w1_isolates_r1_2() {
     let (mut layout, mut contacts) = fixture();
@@ -678,9 +641,6 @@ fn removing_w1_isolates_r1_2() {
     }
 }
 
-/// `bench_wrong_row`: move W1 from C6 to E3. SENSE joins RET, R1.2 is stranded on the prototype
-/// only, J1.2 and J1.3 sit on the same conductor so their ideal potential difference is zero, the
-/// unedited sheet still gives 2.500 V, and undo restores the independent partitions.
 #[test]
 fn bench_wrong_row() {
     let (layout, mut contacts) = fixture();
@@ -830,8 +790,6 @@ fn bench_wrong_row() {
     assert_eq!(groups(&layout, &contacts), drawn, "undo restores the three nets");
 }
 
-/// A loaded meter changes the circuit once, however many displays show it, and a vanished
-/// terminal marks its probe unbound.
 #[test]
 fn loaded_meter_changes_the_circuit_once() {
     let (layout, contacts) = fixture();
@@ -901,8 +859,6 @@ fn loaded_meter_changes_the_circuit_once() {
     assert_eq!(unbound[0].terminal, "J1.3");
 }
 
-/// `bench_portability`: the layout and contact table round-trip through bytes, and a split rail,
-/// a wire crossing and a misplaced lead all survive.
 #[test]
 fn bench_portability() {
     let (mut layout, contacts) = fixture();
@@ -978,8 +934,6 @@ fn the_empty_bench_reads_back_before_a_sheet_has_any_seated_leads() {
     assert!(Contacts::read(b"part,pin,socket\nJ1,1,\n").is_err());
 }
 
-/// The two value dialects: `1 MΩ` is one megohm in the Lince field, `1M` is one milliohm in the
-/// passive SPICE reader, and the import preview shows both.
 #[test]
 fn both_quantity_parsers() {
     let lince = parse_quantity("1 MΩ").expect("1 MΩ parses");
@@ -1015,7 +969,6 @@ fn both_quantity_parsers() {
 }
 
 
-/// The Record's `experiments/models/linear-track.json`, quoted from Potentiometer.lingua.
 const LINEAR_TRACK: &str = r#"{
   "schema": "ailuros.behavior/1",
   "id": "linear-track",
@@ -1040,15 +993,10 @@ const LINEAR_TRACK: &str = r#"{
   "provenance": {"origin": "synthetic Ailuros test", "validation": "analytic only"}
 }"#;
 
-/// The synthetic knob of `shaft_binding`: 270° of travel between the two mechanical stops.
 const TRAVEL_DEG: f64 = 270.0;
-/// The nominal track of the Record's table.
 const TRACK_OHMS: f64 = 10_000.0;
-/// The meter the Record's loaded column uses.
 const METER_OHMS: f64 = 10_000.0;
 
-/// The knob's three contacts on a protoboard: J1 is the header, RU the track above the wiper and
-/// RL the track below it. Row 1 is VIN, row 2 is SENSE and row 3 is RET.
 const KNOB_CONTACTS: &str = "part,pin,socket\n\
 J1,1,A1\n\
 J1,2,A2\n\
@@ -1058,15 +1006,10 @@ RU,2,B2\n\
 RL,1,C2\n\
 RL,2,C3\n";
 
-/// The fraction one shaft angle commands: 0° at RET is a fraction of 0 and 270° at VIN is 1.
-///
-/// The mapping is mechanical. It is not clamped to the electrical model's admitted interval and
-/// it is not inverted by a reversed mate; both of those are separate, explicit decisions.
 fn fraction_at(degrees: f64) -> f64 {
     degrees / TRAVEL_DEG
 }
 
-/// The knob's board and contact table, before any mate is reversed.
 fn knob_fixture() -> (LayoutDoc, Contacts) {
     let layout = LayoutDoc::strips("knob-protoboard", 7, "ABCDE", PITCH_NM)
         .expect("the strip pattern is well formed");
@@ -1074,7 +1017,6 @@ fn knob_fixture() -> (LayoutDoc, Contacts) {
     (layout, contacts)
 }
 
-/// The three intended nets of the knob: VIN, SENSE and RET.
 fn knob_drawn() -> Vec<BTreeSet<String>> {
     vec![
         set(&["J1.1", "RU.1"]),
@@ -1083,8 +1025,6 @@ fn knob_drawn() -> Vec<BTreeSet<String>> {
     ]
 }
 
-/// One revision of the knob's inputs: the track from the sheet's value field and the position
-/// from a timed control event, which is what an explicit shaft binding supplies.
 fn bound_shaft(
     definition: &lince_mixed_signal::behavior::Definition,
     position: f64,
@@ -1095,7 +1035,6 @@ fn bound_shaft(
         .with("position", Supplied::number(position, Origin::Stimulus))
 }
 
-/// The resistance one lowered model element carries.
 fn ohms_of(models: &BTreeMap<String, Model>, id: &str) -> f64 {
     match models.get(id) {
         Some(Model::Resistor { ohms }) => *ohms,
@@ -1103,8 +1042,6 @@ fn ohms_of(models: &BTreeMap<String, Model>, id: &str) -> f64 {
     }
 }
 
-/// Compile the knob at the given two resistances and attach the ideal 5 V supply, optionally with
-/// the loaded meter. Answers the compiled bench, the supply's element id and the SENSE node.
 fn knob_circuit(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -1171,10 +1108,6 @@ fn knob_circuit(
     (compiled, supply, sense)
 }
 
-/// `shaft_binding`: a synthetic knob with 270° of travel, mapped 0 at RET and 1 at VIN, tested at
-/// 67.5°, 135° and 202.5° against the Record's table; a reversed mate that is shown rather than
-/// silently inverted; mechanical stops that stay reachable while the electrical model refuses the
-/// endpoints; and a cosmetic knob body that changes nothing until a shaft binding exists.
 #[test]
 fn shaft_binding() {
     let definition =

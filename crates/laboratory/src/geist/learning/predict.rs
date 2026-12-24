@@ -1,5 +1,3 @@
-//! Action-aligned trajectories and shadow prediction. Latent vectors never
-//! carry authority. The bell owner independently checks every chosen action.
 use super::{Report, swing::Episode};
 use crate::geist::control::{
     Channel,Schema,forecast::{Source,journal::{Boundary,Interval,Journal,Segment,Stamp}},
@@ -40,8 +38,6 @@ impl Applied {
     }
 }
 
-/// A revision boundary or a reset starts another trajectory. The actual
-/// resultant can be an earlier still-active hold after a refused proposal.
 pub fn transitions(rows: &[Applied], period_ns: u64) -> Result<Vec<Transition<2, 1>>, String> {
     if period_ns == 0 || rows.is_empty() || rows.len() > 100_000 {
         return Err("invalid trajectory budget".into());
@@ -96,8 +92,6 @@ fn advance([x, v]: [f32; 2], applied: f32) -> [f32; 2] {
     [x + 0.1 * v, v]
 }
 
-/// Unit mass on the vertical fixture axis. One force unit is one newton.
-/// The host owns saturation and refusal before inputs reach the recurrence.
 pub fn particle(
     id: u16,
     limit: f64,
@@ -189,8 +183,6 @@ pub fn particle(
     Ok((rows, receipts))
 }
 
-/// Ridge regression with a bias. The feature matrix for the readout is
-/// always fit on training trajectories, including the linear comparator.
 #[derive(Serialize)]
 pub(super) struct Readout([[f64; 2]; 9]);
 
@@ -275,9 +267,6 @@ fn mse<const N: usize>(a: [f32; N], b: [f32; N]) -> f64 {
         / N as f64
 }
 
-/// Capture the same replayable transition journal used by the model editor.
-/// Every decision keeps its proposal and owner receipt reference. The model
-/// only sees the effective action, never a rejected proposal or a future label.
 pub fn particle_journal(
     ids:std::ops::Range<u16>, limit:f64, excessive:LimitPolicy, stop:&impl Fn()->bool,
 ) -> Result<Journal,String> {

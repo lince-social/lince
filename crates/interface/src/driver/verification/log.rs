@@ -1,14 +1,10 @@
-//! Bind libtest output to the owning file. The table includes repeated
-//! function names in different modules and even different integration suites.
 use super::{Record, Test};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Tests {
     pub revision: Option<String>,
-    /// One key per exact file and function. An ignored declaration has no outcome.
     pub outcomes: BTreeMap<String, Vec<bool>>,
-    /// A terse stream without the cargo target heading can be ambiguous.
     pub unresolved: BTreeSet<String>,
 }
 
@@ -85,8 +81,6 @@ impl<'a> Owner<'a> {
     }
 }
 
-/// Read a revision header followed by cargo's target headings and libtest
-/// output. An explicit test crates/.../file.rs::function line is also accepted.
 pub fn tests(log: &str, record: &Record) -> Tests {
     let mut index = BTreeMap::<&str, BTreeMap<&str, Owner<'_>>>::new();
     for claim in record.items.iter().flat_map(|e| &e.claims) {

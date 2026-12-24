@@ -1,5 +1,3 @@
-//! A comparison names the full archive regardless of where the executable
-//! bytes live. Inclusion requires a separate decision at this exact digest.
 use super::{Fmu, FmuKind, ReadLimits, inventory_item, read_fmu};
 use crate::{
     Error, ProjectId,
@@ -63,8 +61,6 @@ fn operation(experiment: &str) -> String {
     format!("repeat FMI comparison {experiment}")
 }
 
-/// Create the excluded model declaration with the port map. Reconnecting
-/// another experiment to the same bytes preserves the review and its uses.
 pub fn register(s: &Session, model: &Fmu, experiment: &str) -> Result<Option<Edit>, String> {
     let hash = digest(model)?;
     if model.kind != FmuKind::CoSimulation || !model.runnable() {
@@ -93,8 +89,6 @@ pub fn register(s: &Session, model: &Fmu, experiment: &str) -> Result<Option<Edi
     Ok(Some(Edit::Dependency(Change::Add(Box::new(item)))))
 }
 
-/// This only checks identity and prior refusals. The operator still has
-/// to authorize each worker launch, including after a reopen.
 pub fn check_run(s: &Session, model: &Fmu, experiment: &str) -> Result<(), String> {
     let hash = digest(model)?;
     let item = current(s, hash)?.ok_or("Connect external ports to register this FMU")?;
@@ -127,8 +121,6 @@ fn accepted(s: &Session, hash: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Preserve the vendor ZIP verbatim. A different digest always has a
-/// different path, so adding a model cannot replace an existing archive.
 pub fn keep(s: &Session, model: &Fmu, bytes: &[u8]) -> Result<Edit, String> {
     let hash = digest(model)?;
     if sha256_hex(bytes) != hash {
@@ -163,8 +155,6 @@ pub fn kept<'a>(s: &'a Session, hash: &str) -> Result<&'a [u8], String> {
     Ok(&member.bytes)
 }
 
-/// Apply the same guard to raw whole-source edits and direct staging.
-/// An edit can declare inclusion, but cannot grant its own approval.
 pub(crate) fn admit(
     s: &Session,
     member: &str,
@@ -211,8 +201,6 @@ pub(crate) fn is_fmu(member: &str) -> bool {
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("fmu"))
 }
 
-/// Undeclared payloads are withheld even when a malformed inventory or
-/// a removed dependency means the generic review has no matching item.
 pub(crate) fn shareable(s: &Session, member: &str, file: &Staged) -> bool {
     member == path(&file.digest)
         && kept(s, &file.digest).is_ok()
@@ -222,8 +210,6 @@ pub(crate) fn shareable(s: &Session, member: &str, file: &Staged) -> bool {
             .is_some_and(|i| !i.is_unresolved() && i.redistribution == "permitted")
 }
 
-/// A recipient inventory describes that copy. The author's declaration
-/// and the bytes pinned by their earlier results remain unchanged.
 pub(crate) fn exclude_missing(
     s: &Session,
     members: &mut BTreeMap<String, Staged>,

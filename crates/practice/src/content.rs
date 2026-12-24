@@ -114,21 +114,9 @@ pub fn location() -> Option<String> {
         .map(|reference| reference.target)
 }
 
-/// The loaded content, once.
 static SOURCE: OnceLock<Result<Option<Publication>, String>> = OnceLock::new();
-/// Where the content library keeps its catalogue and cache, when a program chose it.
 static LIBRARY_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
-/// Sets the directory the content library keeps its catalogue and cache in (`<root>/files`,
-/// `<root>/cache`), in place of `$XDG_CONFIG_HOME/lince` (else `~/.config/lince`). Loading local
-/// content registers its text in that catalogue, so a program that keeps its own data apart from
-/// the owner's Lince (a development build) sets it once, before anything loads the content, and
-/// loading then never reads or writes the owner's configuration. Where the content itself comes
-/// from is still `LINCE_CONTENT` ([`location`]).
-///
-/// # Errors
-///
-/// Gives `root` back when a root was set already or the content was loaded before.
 pub fn set_library_root(root: PathBuf) -> Result<(), PathBuf> {
     if SOURCE.get().is_some() {
         return Err(root);

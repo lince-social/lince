@@ -370,9 +370,6 @@ fn deleted_workspace_identifiers_are_never_reassigned() {
     );
 }
 
-/// Stage 005d: a host keeps the history as receipts without canvas states. Restored, a retry of a
-/// recorded request finds its receipt, an edit captured before the restart must inspect again,
-/// and a restored receipt is not undone silently.
 #[test]
 fn a_state_restored_from_kept_receipts_finds_retries_and_refuses_their_undo() {
     let mut state = state();

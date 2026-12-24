@@ -1,9 +1,3 @@
-//! Scan-out images for a KMS host (DECISIONS.md DR-18): the device is found by its DRM node, the
-//! modifiers a plane offers are filtered to those that export as colour attachments, and an image
-//! made with them describes itself as a dmabuf with one plane per memory plane.
-//!
-//! Needs a Vulkan device with dmabuf export; without one the test reports that and passes.
-
 use lince_stage::gpu::{DeviceConfig, Gpu};
 use lince_stage::surfaces::drm_format;
 

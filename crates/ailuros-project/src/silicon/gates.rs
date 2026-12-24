@@ -1,6 +1,3 @@
-//! Technology mapping for the verified registered saturating adder.
-//! A functional identity is established by exhaustive comparison. The row
-//! plan and nominal arc delays are provisional until physical tool reports.
 use super::*;
 use clock::Clock;
 use lince_mixed_signal::hdl::sv::identifier;
@@ -18,12 +15,10 @@ pub enum Function {
 #[serde(deny_unknown_fields)]
 pub struct Cell {
     pub name: String,
-    /// For DFF, data then positive edge clock.
     pub inputs: [String; 2],
     pub output: String,
     pub width_nm: u32,
     pub height_nm: u32,
-    /// Combinational arc, or clock to Q at the nominal point.
     pub delay_ps: f64,
     pub setup_ps: f64,
     pub capacitance_ff: f64,
@@ -358,9 +353,6 @@ impl Plan {
         }
         Ok(rows.join("\n"))
     }
-    /// Parallel Boolean simulation over 64 stimuli per word. Input flops
-    /// capture at edge n, the mapped logic evaluates, and output flops
-    /// capture that data at n+1. No reset value is assumed.
     pub fn equivalence(&self) -> Result<usize, String> {
         self.library.check()?;
         if self.gates.len() > 4096 {
@@ -446,9 +438,6 @@ impl Plan {
 }
 
 impl Plan {
-    /// Preserve bit-level selection across the wrapper. An expression or
-    /// a source line can have several physical instances. Select one
-    /// explicitly to continue to the master and its device contacts.
     pub fn instances(&self, q: &str) -> Result<Vec<&Gate>, String> {
         let q = q.trim();
         if q.is_empty() || q == "critical" {
@@ -473,9 +462,6 @@ impl Plan {
         }
         Ok(out)
     }
-    /// Advance from the gate actually shown, including the default entry
-    /// for a critical path. Only explicit navigation can replace an instance
-    /// that no longer belongs to a changed query.
     pub fn next_instance(&self, q: &str, instance: &str) -> Result<&Gate, String> {
         let gates = self.instances(q)?;
         let current = if instance.is_empty() {

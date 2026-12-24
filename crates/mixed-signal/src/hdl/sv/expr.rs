@@ -95,8 +95,6 @@ impl Expr {
             }
         })
     }
-    /// Assignment width propagates through arithmetic. Concatenations,
-    /// literal slices and shift counts are self-determined.
     pub fn eval(&self, v: &[Word], context: u8) -> Word {
         let width = |a: &Self| a.width(v).unwrap_or(1);
         match self {

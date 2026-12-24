@@ -1,29 +1,3 @@
-//! Named selections resolved through the incremental engine (stage 013; D04.3, M4.R1, M4.R3,
-//! 04.T01, 04.T04, R0147 to R0149).
-//!
-//! A placement's support (`lince_scene::doc::Support`) keeps its source as edits over a base
-//! panel ([`panel`]). Replaying them ([`replay`]) gives the mesh as it stands, with stable face
-//! ids, and the map each edit's operator returned (`lince_incremental::mesh`): a reorder keeps
-//! every id, a split gives the face's pieces new ids. A named selection holds stable ids at the
-//! revision it last resolved at; resolving it ([`resolve`]) follows the maps composed from that
-//! revision, and the correspondence of each face is the change the map's shape says, with no
-//! nearest-face guess:
-//!
-//! - unchanged, modified or merged faces follow their image;
-//! - a split face is followed into every piece by a selector of any number of faces, and leaves
-//!   a one-face selector **unresolved**: which piece is the face cannot be said;
-//! - a removed, ambiguous or absent face leaves the selection unresolved.
-//!
-//! An unresolved selection is never remapped silently: the stored record keeps its faces and
-//! its last pose, and the resolution offers the candidates nearest that pose first. Repair is an
-//! explicit edit ([`repair`]).
-//!
-//! **Only affected selections recompute** (M4.R1): [`Selections`] keeps an engine whose inputs
-//! are each support's source edits and each named selection's record, fed from the store's
-//! change sets ([`Selections::follow`]). Resolving a selection reads its record and its
-//! support's replayed source, so a source edit marks that source and the selections on it, and
-//! nothing else; a resolution whose value did not change stops there.
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -42,29 +16,17 @@ use lince_scene::model::Text;
 use super::accept::ChangeSet;
 use crate::codec::encode;
 
-/// The base panel's cells across and up.
 const COLUMNS: u32 = 3;
 const ROWS: u32 = 2;
-/// A cell's side, in metres.
 const CELL: f64 = 0.4;
 
-/// Said when a placement has no support.
 pub const NO_SUPPORT: &str = "This placement has no source to select on.";
-/// Said when a pick names no triangle of the source as it stands.
 pub const NO_TRIANGLE: &str = "No triangle has that index in the source as it stands.";
-/// Said when a support has no named selection of that name.
 pub const NO_SELECTION: &str = "No named selection has that name here.";
-/// Said when a face id names no face of the source as it stands.
 pub const NO_FACE: &str = "The source has no face with that id now.";
-/// Said when a one-face selection is repaired onto several faces.
 pub const ONE_FACE: &str = "A one-face selection is repaired onto exactly one face.";
-/// Said when a source's stored edits do not replay.
 pub const STOPPED: &str = "The source's stored edits do not replay; it takes no further edit.";
 
-/// The base every support's source starts from: a flat panel 1.2 m wide and 0.8 m high in the
-/// XY plane of the support's frame, centred on its origin and facing +Z, cut into 3 × 2 cells
-/// of two triangles each. Its 12 faces have the stable ids 0 to 11, cell by cell from the
-/// bottom left, row by row.
 pub fn panel() -> Mesh {
     let corner = |i: u32, j: u32| {
         [
@@ -91,8 +53,6 @@ pub fn panel() -> Mesh {
     Mesh::new(positions, triangles)
 }
 
-/// Applies one source edit with its operator: the new mesh and the map from its old faces to
-/// its new ones. `None` when the edit names a face the mesh lacks.
 pub fn apply(mesh: &Mesh, edit: SourceEdit) -> Option<Mapped<Mesh>> {
     match edit {
         SourceEdit::Reorder { by } => {
@@ -105,37 +65,28 @@ pub fn apply(mesh: &Mesh, edit: SourceEdit) -> Option<Mapped<Mesh>> {
     }
 }
 
-/// A support's source as it stands, with the map of every edit it replayed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Source {
     pub mesh: Mesh,
-    /// `maps[k]` takes the faces of revision `k` to those of revision `k + 1`.
     pub maps: Vec<ElementMap>,
-    /// The edits replayed, in order.
     pub edits: Vec<SourceEdit>,
-    /// The first stored edit that did not replay, if one did not: nothing after it applies.
     pub stopped: Option<SourceEdit>,
 }
 
 impl Source {
-    /// The revision replayed: how many edits applied.
     pub fn revision(&self) -> u32 {
         u32::try_from(self.maps.len()).unwrap_or(u32::MAX)
     }
 
-    /// Where the face with stable id `face` is in the buffers now: a triangle index, which a
-    /// reorder changes and the id does not.
     pub fn triangle(&self, face: u32) -> Option<usize> {
         self.mesh.face(face)
     }
 
-    /// How many faces the source has now.
     pub fn faces(&self) -> usize {
         self.mesh.triangles.len()
     }
 }
 
-/// Replays `edits` over the base panel.
 pub fn replay(edits: &[SourceEdit]) -> Source {
     let mut mesh = panel();
     let mut maps = Vec::with_capacity(edits.len());
@@ -158,8 +109,6 @@ pub fn replay(edits: &[SourceEdit]) -> Source {
     }
 }
 
-/// The centroid of the corners of `faces`, in the support's frame; `None` when one is not in
-/// the mesh or there are none.
 pub fn centroid(mesh: &Mesh, faces: impl IntoIterator<Item = u32>) -> Option<[f64; 3]> {
     let mut sum = [0.0f64; 3];
     let mut corners = 0u32;
@@ -180,25 +129,17 @@ fn squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum()
 }
 
-/// A point of the support's frame as a pose that only translates.
 fn pose(point: [f64; 3]) -> Pose {
     Pose::at(point.map(Coordinate::binary))
 }
 
-/// Why a selection needs repair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Why {
-    /// The source has no such face at the selection's revision.
     Absent,
-    /// The face was removed.
     Removed,
-    /// The face split, and a one-face selector cannot choose among its pieces.
     SplitForOne,
-    /// The operator could not say which face succeeds it.
     Ambiguous,
-    /// The selection resolved at a revision the source has not replayed.
     Newer,
-    /// The selection's placement has no source.
     NoSource,
 }
 
@@ -214,7 +155,6 @@ impl Why {
         }
     }
 
-    /// What it says, after "needs repair: ".
     pub fn says(self) -> &'static str {
         match self {
             Why::Absent => "the source has no such face",
@@ -229,13 +169,9 @@ impl Why {
     }
 }
 
-/// What a named selection resolves to at its source's current revision.
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
-    /// Its faces now, by stable id: a bitmap.
     Resolved(Bitmap),
-    /// It needs repair. Its record keeps its faces and last pose; `candidates` are the faces
-    /// that might succeed `face`, nearest the last pose first: offered, never taken.
     Unresolved {
         face: u32,
         why: Why,
@@ -243,11 +179,9 @@ pub enum State {
     },
 }
 
-/// A named selection's resolution: its state, and what happened to each face it held.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolution {
     pub state: State,
-    /// Each stored face and its change through the composed map (`None`: absent).
     pub faces: Vec<(u32, Option<Change>)>,
 }
 
@@ -263,7 +197,6 @@ impl Resolution {
         }
     }
 
-    /// Its faces now, when it resolved.
     pub fn resolved(&self) -> Option<&Bitmap> {
         match &self.state {
             State::Resolved(faces) => Some(faces),
@@ -271,7 +204,6 @@ impl Resolution {
         }
     }
 
-    /// The faces offered for repair, nearest the last pose first.
     pub fn candidates(&self) -> &[u32] {
         match &self.state {
             State::Resolved(_) => &[],
@@ -280,7 +212,6 @@ impl Resolution {
     }
 }
 
-/// The name of a change, as the inspector shows it.
 pub fn change_name(change: Option<Change>) -> &'static str {
     match change {
         Some(Change::Unchanged) => "unchanged",
@@ -307,8 +238,6 @@ fn change_tag(change: Option<Change>) -> u8 {
     }
 }
 
-/// Resolves `selection` against `source`: through the maps composed from the revision it last
-/// resolved at to the source's current one.
 pub fn resolve(source: &Source, selection: &NamedSelection) -> Resolution {
     let from = usize::try_from(selection.revision).unwrap_or(usize::MAX);
     let Some(steps) = source.maps.get(from..) else {
@@ -365,33 +294,27 @@ pub fn resolve(source: &Source, selection: &NamedSelection) -> Resolution {
     Resolution { state, faces }
 }
 
-/// The engine's inputs: a support's source edits, and a named selection's record by its
-/// interned id.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Input {
     Source(SlotId),
     Named(u32),
 }
 
-/// The engine's queries: a support's replayed source, and a named selection's resolution.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Query {
     Source(SlotId),
     Resolve(u32),
 }
 
-/// A value of an input or a query.
 #[derive(Clone, Debug)]
 pub enum Value {
     Absent,
     Edits(Vec<SourceEdit>),
-    /// A named selection's record and the support it is on.
     Named(SlotId, Arc<NamedSelection>),
     Source(Arc<Source>),
     Resolution(Resolution),
 }
 
-/// Bytes with their length first, so two never run into each other.
 fn blob(hasher: &mut ContentHasher, bytes: &[u8]) {
     hasher.u64(bytes.len() as u64).bytes(bytes);
 }
@@ -447,7 +370,6 @@ impl Content for Value {
     }
 }
 
-/// How the queries are computed.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SupportRules;
 
@@ -475,15 +397,12 @@ impl Rules for SupportRules {
     }
 }
 
-/// The named selections of one document, resolved through the incremental engine.
 #[derive(Default)]
 pub struct Selections {
     engine: Engine<SupportRules>,
     rules: SupportRules,
-    /// Interned named selections: a support and a name, never reused.
     ids: HashMap<(SlotId, Text), u32>,
     names: Vec<(SlotId, Text)>,
-    /// The named selections each support holds now, in name order.
     held: BTreeMap<SlotId, Vec<u32>>,
 }
 
@@ -503,8 +422,6 @@ impl Selections {
         id
     }
 
-    /// Brings the inputs of the supports at `slots` up to date with `doc`. An input set to the
-    /// value it had marks nothing.
     pub fn feed(&mut self, doc: &Document, slots: impl IntoIterator<Item = SlotId>) {
         for slot in slots {
             let support = doc.placements.get(&slot).and_then(|p| p.support.as_ref());
@@ -540,7 +457,6 @@ impl Selections {
         }
     }
 
-    /// Brings every support of `doc` up to date, and forgets those it no longer has.
     pub fn feed_all(&mut self, doc: &Document) {
         let mut slots: Vec<SlotId> = doc
             .placements
@@ -554,7 +470,6 @@ impl Selections {
         self.feed(doc, slots);
     }
 
-    /// Follows one of the store's change sets: the supports it wrote.
     pub fn follow(&mut self, doc: &Document, change: &ChangeSet) {
         let slots: Vec<SlotId> = change
             .writes
@@ -567,7 +482,6 @@ impl Selections {
         self.feed(doc, slots);
     }
 
-    /// The resolution of the named selection `name` on the support at `slot`.
     pub fn resolve(&mut self, slot: SlotId, name: &str) -> Option<Resolution> {
         let id = *self.ids.get(&(slot, Text::from(name)))?;
         if !self.held.get(&slot).is_some_and(|held| held.contains(&id)) {
@@ -579,7 +493,6 @@ impl Selections {
         }
     }
 
-    /// Every named selection's resolution, support by support, in name order.
     pub fn resolve_all(&mut self) -> Vec<(SlotId, Text, Resolution)> {
         let ids: Vec<u32> = self.held.values().flatten().copied().collect();
         let mut out = Vec::with_capacity(ids.len());
@@ -595,7 +508,6 @@ impl Selections {
         out
     }
 
-    /// The support at `slot`'s source as it stands.
     pub fn source(&mut self, slot: SlotId) -> Option<Arc<Source>> {
         if !self.held.contains_key(&slot) {
             return None;
@@ -606,12 +518,10 @@ impl Selections {
         }
     }
 
-    /// The support and name of the interned named selection `id`.
     pub fn named(&self, id: u32) -> Option<&(SlotId, Text)> {
         self.names.get(usize::try_from(id).ok()?)
     }
 
-    /// The queries that ran, were reused or were recalled since the last call, in order.
     pub fn take_log(&mut self) -> Vec<Entry<Query>> {
         self.engine.take_log()
     }
@@ -621,7 +531,6 @@ impl Selections {
     }
 }
 
-/// What an outcome says in a "what recomputed" line.
 pub fn outcome_name(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::Ran => "ran",
@@ -646,10 +555,6 @@ fn support_op(slot: SlotId, from: &Support, to: Support) -> DocOp {
     }
 }
 
-/// The edit that names the faces at `triangles` of the support at `slot` (triangle indices into
-/// the buffers as they stand, as a pick gives them) `name`: the faces are kept by stable id,
-/// with the current revision and their centroid as the last pose. It replaces a selection of
-/// that name.
 pub fn name_faces(
     doc: &Document,
     slot: SlotId,
@@ -679,8 +584,6 @@ pub fn name_faces(
     Ok(support_op(slot, support, support.with(selection)))
 }
 
-/// The edit that applies `edit` to the source of the support at `slot`, after checking that it
-/// replays.
 pub fn revise(doc: &Document, slot: SlotId, edit: SourceEdit) -> Result<DocOp, &'static str> {
     let support = support_of(doc, slot)?;
     let source = replay(&support.edits);
@@ -691,9 +594,6 @@ pub fn revise(doc: &Document, slot: SlotId, edit: SourceEdit) -> Result<DocOp, &
     Ok(support_op(slot, support, support.edited(edit)))
 }
 
-/// The edit that repairs the named selection `name` on the support at `slot` onto `faces`
-/// (stable ids of the source as it stands), chosen explicitly: it resolves at the current
-/// revision, with their centroid as its last pose.
 pub fn repair(
     doc: &Document,
     slot: SlotId,
@@ -722,28 +622,20 @@ pub fn repair(
     Ok(support_op(slot, support, support.with(selection)))
 }
 
-/// The panels fixture's ids.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Panels {
     pub definition: RevisionId,
-    /// Panel A: its source holds "Upper band", the six faces of its top row.
     pub a: SlotId,
-    /// Panel B: its source holds "Back face", one face.
     pub b: SlotId,
 }
 
-/// The name of panel A's band of faces.
 pub const UPPER_BAND: &str = "Upper band";
-/// The name of panel B's one face.
 pub const BACK_FACE: &str = "Back face";
 
 fn typed(mantissa: i128, scale: u8) -> Coordinate {
     Coordinate::typed(Decimal { mantissa, scale })
 }
 
-/// Two placements of a panel part, each with a support at the base revision: panel A at
-/// (0, 1, −2) with "Upper band" (faces 6 to 11, any number), panel B at (1.5, 1, −2) with "Back
-/// face" (face 4, one face).
 pub fn panels() -> (Document, Panels) {
     let mut doc = Document::new();
     let definition = RevisionId::generate();

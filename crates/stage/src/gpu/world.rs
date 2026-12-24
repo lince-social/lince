@@ -1,16 +1,3 @@
-//! The 3D world on the Stage's one device (design: `04c` C9.1–C9.2; the World workstream's
-//! `lince_world::shaders` describes every pass, DECISIONS.md W-01): the world pipelines, made by
-//! Prep with the others (G6); the world's buffers and its descriptor set; one world layer per
-//! spatial view (colour, depth and `over`); a splat cloud's arena, chunk table and colour stream,
-//! and per view and cloud the order the worker sorted.
-//!
-//! What a spatial frame records, in order (C9.2): the staged copies of the world's tables, mesh
-//! uploads and splat chunks (G3); the opaque pass into the layer's colour and depth at scale `s`,
-//! the ground after it; the `over` pass of the splats into `over` at `s · over_scale`, each
-//! fragment tested against the layer's depth; then, in the output pass, WorldBlit, the faces
-//! through the spatial ubershader (each fragment tested against the layer's depth), OverBlit. Only
-//! a stale layer is redrawn: typing on a face in a still 3D view records no world pass.
-
 use super::device::DeviceShared;
 use super::frame::WorldRecorder;
 use super::memory::{Buffer, MemoryKind};
@@ -25,33 +12,17 @@ use std::sync::Arc;
 
 pub mod effect;
 pub mod flat;
-/// A mesh effect's body drawn again by the GPU each frame (render's DR-117; gated: `mesh-motion`).
 pub mod motion;
 
-/// Formats of the world layer (`lince_world::shaders::formats`).
 pub const LAYER_COLOUR: vk::Format = vk::Format::R8G8B8A8_SRGB;
-/// The same image read raw by WorldBlit: the scene blends in encoded space.
 pub const LAYER_COLOUR_RAW: vk::Format = vk::Format::R8G8B8A8_UNORM;
 pub const LAYER_DEPTH: vk::Format = vk::Format::D32_SFLOAT;
-/// `over`: premultiplied and display-referred, as splats were trained to blend (World W-44).
 pub const OVER_FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
-/// Side of a shadow map.
 pub const SHADOW_SIZE: u32 = 1024;
-/// Sky behind the world: premultiplied, encoded (the layer's sRGB attachment encodes the clear
-/// value, so this is given in linear light).
 pub const SKY: [f32; 4] = [0.010, 0.012, 0.018, 1.0];
-/// The largest `over_scale` of the tiers (C9.3): `over` is allocated at this share of the view.
 pub const OVER_ALLOC: f32 = 0.5;
-/// Rows of a cloud's chunk table: every slot a residency can hand out (an order key's high half).
 pub const CHUNK_SLOTS: u64 = 1 << 16;
 
-/// Which of a world's large allocations are made mapped (DW-26): on an integrated GPU or a CPU
-/// device (one memory) its buffers and images take a host-visible device-local type and are given
-/// their pages where they are made — on the 3D worker — instead of in the first submission that
-/// names them (render's DR-76; on i915 that submission allocates and clears every page of a new
-/// buffer object: 10–11 ms of a 3D workspace's first frame). A discrete GPU keeps device-only
-/// memory. `LINCE_STAGE_WORLD_MAPPED=off` maps neither, `=buffers` the buffers alone
-/// (before-and-after runs). `(buffers, images)`.
 pub(crate) fn world_mapped(gpu: &Gpu) -> (bool, bool) {
     static MODE: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
     let (buffers, images) =
@@ -69,9 +40,6 @@ pub(crate) fn world_mapped(gpu: &Gpu) -> (bool, bool) {
     (buffers && one_memory, images && one_memory)
 }
 
-/// A buffer of the 3D world: mapped where [`world_mapped`] says (render's `Buffer::new` then
-/// pre-faults it on the calling thread, DR-76), device-only otherwise or where no such memory type
-/// exists (a discrete GPU without a resizable BAR).
 #[track_caller]
 fn world_buffer(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags) -> GpuResult<Buffer> {
     if world_mapped(gpu).0 {
@@ -83,7 +51,6 @@ fn world_buffer(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags) -> GpuResult<
     Buffer::new(gpu, size, usage, MemoryKind::DeviceOnly)
 }
 
-/// SPIR-V of the world passes the Stage records today.
 #[derive(Clone, Debug)]
 pub struct WorldShaders {
     pub opaque_vs: Vec<u32>,
@@ -100,7 +67,6 @@ pub struct WorldShaders {
     pub flat_fs: Vec<u32>,
 }
 
-/// Translates the World workstream's WGSL with the Stage's naga and options. On the Prep thread.
 pub fn translate_world() -> GpuResult<WorldShaders> {
     use super::shaders::{check, to_spirv};
     let world = check(lince_world::shaders::WORLD_WGSL, "world.wgsl")?;
@@ -174,8 +140,6 @@ pub(crate) enum OpaquePass {
     Atoms,
 }
 
-/// The world pipelines and the layouts of their descriptor sets: `WORLD_SET` for the opaque pass
-/// and the ground, the splat pass's and the shadow pass's own.
 pub struct WorldPipelines {
     shared: Arc<DeviceShared>,
     pub(crate) set_layout: vk::DescriptorSetLayout,
@@ -211,7 +175,6 @@ fn descriptor_type(kind: BindingKind) -> vk::DescriptorType {
     }
 }
 
-/// A set layout and its pipeline layout from a World binding list.
 fn layouts(
     dev: &ash::Device,
     list: &[Binding],
@@ -256,8 +219,6 @@ fn layouts(
 }
 
 impl WorldPipelines {
-    /// Creates the set layouts and the opaque, ground, splat and shadow pipelines. On the Prep
-    /// thread.
     pub fn create(
         gpu: &Gpu,
         shaders: &WorldShaders,
@@ -424,7 +385,6 @@ impl Drop for WorldPipelines {
     }
 }
 
-/// One pipeline from a World pass description, for the target formats `(colour, depth)`.
 fn create_pass(
     dev: &ash::Device,
     cache: vk::PipelineCache,
@@ -563,14 +523,11 @@ fn create_pass(
     }
 }
 
-/// An image with one or two views, made here because the shared `Image` has no flags or depth.
 struct LayerImage {
     shared: Arc<DeviceShared>,
     image: vk::Image,
     memory: vk::DeviceMemory,
-    /// The view passes render into.
     attach: vk::ImageView,
-    /// The view frames sample (the same view for depth).
     sample: vk::ImageView,
 }
 
@@ -589,9 +546,6 @@ impl Drop for LayerImage {
     }
 }
 
-/// An image of `layers` layers with its memory and views. `mapped`: the memory is a host-visible
-/// device-local type where the image allows one, mapped once and given its pages here (one byte
-/// written per page, render's DR-76), then unmapped — the caller is the 3D worker (DW-26).
 #[allow(
     clippy::too_many_arguments,
     reason = "the fields of one image description and its memory"
@@ -752,22 +706,16 @@ fn layer_image(
     })
 }
 
-/// The world layer of one spatial view (C9.1): colour and depth at the view's full device size,
-/// rendered into a sub-rectangle of scale `s`; `over` at [`OVER_ALLOC`] of it, rendered into a
-/// sub-rectangle of scale `s · over_scale`.
 pub struct WorldLayerGpu {
     colour: LayerImage,
     depth: LayerImage,
     over: LayerImage,
     pub size: [u32; 2],
     pub over_size: [u32; 2],
-    /// Indices of the colour (raw), depth and `over` views in the scene's texture array.
     pub tex_colour: u32,
     pub tex_depth: u32,
     pub tex_over: u32,
-    /// The layer has been rendered once (its images left UNDEFINED).
     pub(crate) ready: bool,
-    /// `over` has been rendered once.
     pub(crate) over_ready: bool,
 }
 
@@ -782,8 +730,6 @@ impl std::fmt::Debug for WorldLayerGpu {
     }
 }
 
-/// The images of a spatial view's world layer (colour, depth, `over`), made on the 3D worker
-/// (DW-26); [`WorldLayerGpu::from_memory`] places them in the scene's texture array.
 pub struct LayerMemory {
     colour: LayerImage,
     depth: LayerImage,
@@ -801,7 +747,6 @@ impl std::fmt::Debug for LayerMemory {
 }
 
 impl LayerMemory {
-    /// The images of a `w × h` view's layer.
     pub fn new(gpu: &Gpu, w: u32, h: u32) -> GpuResult<LayerMemory> {
         let mapped = world_mapped(gpu).1;
         let colour = layer_image(
@@ -847,12 +792,10 @@ impl LayerMemory {
         })
     }
 
-    /// The view size the images were made for.
     pub fn size(&self) -> [u32; 2] {
         self.size
     }
 
-    /// Bytes of the three images, about (measurements).
     pub fn bytes(&self) -> u64 {
         let px = |s: [u32; 2]| s[0] as u64 * s[1] as u64 * 4;
         2 * px(self.size) + px(self.over_size)
@@ -860,8 +803,6 @@ impl LayerMemory {
 }
 
 impl WorldLayerGpu {
-    /// The layer whose images the 3D worker made (DW-26), its views placed in the scene's texture
-    /// array: on the Stage thread.
     pub fn from_memory(
         textures: &mut super::TextureSet,
         mem: LayerMemory,
@@ -899,7 +840,6 @@ impl WorldLayerGpu {
         })
     }
 
-    /// The sub-rectangle of `over` a pass at total scale `scale` (`s · over_scale`) renders.
     pub fn over_extent(&self, scale: f32) -> [u32; 2] {
         let e = |full: u32, alloc: u32| ((full as f32 * scale).round() as u32).clamp(1, alloc);
         [
@@ -925,11 +865,6 @@ impl WorldLayerGpu {
     }
 }
 
-/// The world's buffers and descriptor sets: the vertex and index arenas, the object and material
-/// tables, the ground holes, the shadow maps and the samplers. One copy each (G3): changed only by
-/// staged copies at the head of a frame. The four growable buffers and the two sets that name them
-/// are replaced together when the world outgrows them ([`WorldBuffers::grow_with`], DW-12); the shadow
-/// maps, the holes and the samplers stay.
 pub struct WorldBuffers {
     shared: Arc<DeviceShared>,
     pub(crate) vertices: Buffer,
@@ -937,27 +872,18 @@ pub struct WorldBuffers {
     pub(crate) objects: Buffer,
     pub(crate) materials: Buffer,
     pub(crate) holes: Buffer,
-    /// The instance list (binding 9, Workspace stage 019): the object rows of the occurrences a
-    /// view draws, written by a staged copy before its opaque pass. A fixed capacity.
     pub(crate) instances: Buffer,
     shadows: LayerImage,
     shadow_sampler: vk::Sampler,
     texture_sampler: vk::Sampler,
     pool: vk::DescriptorPool,
     pub(crate) set: vk::DescriptorSet,
-    /// The shadow pass's set (its view block in staging, the objects, the vertices) and one view
-    /// per layer of the shadow maps to render into.
     shadow_pool: vk::DescriptorPool,
     pub(crate) shadow_set: vk::DescriptorSet,
     shadow_views: Vec<vk::ImageView>,
-    /// The shadow maps have been cleared once (to "lit everywhere").
     pub(crate) shadows_ready: bool,
     pub(crate) shadow_image: vk::Image,
-    /// Which growable buffers these are (unique across worlds): a set made elsewhere over them (an
-    /// order buffer's, a flat refresh's) is made again when it changes (DW-12).
     pub(crate) arrays: u64,
-    /// The views the world set's texture slots name (binding 7; a null one names the empty view):
-    /// an albedo effect's two images (DW-31).
     textures: Vec<vk::ImageView>,
 }
 
@@ -970,13 +896,8 @@ impl std::fmt::Debug for WorldBuffers {
     }
 }
 
-/// What a grown world leaves (DW-12): its old buffers, which the growing frame copies into the new
-/// ones ([`copy_grown`]), and the pools of the sets that named them. Dropped past that frame.
 pub struct OldArrays {
     shared: Arc<DeviceShared>,
-    /// The buffers a growth replaced (vertices, indices, objects, materials); `None` for one it
-    /// kept (DW-20: only a buffer that must grow is made again, so its contents alone are copied
-    /// and only its memory is fresh).
     pub(crate) arrays: [Option<Buffer>; 4],
     pool: vk::DescriptorPool,
     shadow_pool: vk::DescriptorPool,
@@ -1009,8 +930,6 @@ impl Drop for OldArrays {
     }
 }
 
-/// What a world's shadow maps grew from (DW-24): the old image, its layer views and the pools of
-/// the sets that named it. Dropped past the last frame that used them.
 pub struct OldShadows {
     shared: Arc<DeviceShared>,
     image: Option<LayerImage>,
@@ -1048,8 +967,6 @@ impl Drop for OldShadows {
     }
 }
 
-/// One 2D depth view per layer of shadow-map image `image`, for the shadow pass to render into,
-/// appended to `out` (a view made before an error stays in `out` for its owner to destroy).
 fn layer_views(
     dev: &ash::Device,
     image: vk::Image,
@@ -1077,14 +994,11 @@ fn layer_views(
     Ok(())
 }
 
-/// A new identity for a world's growable buffers.
 fn next_arrays() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// The four growable buffers for `capacity` elements: vertices, indices, objects, materials. Each
-/// may be copied from when the world grows again (`TRANSFER_SRC`).
 fn world_arrays(gpu: &Gpu, capacity: [u64; 4]) -> GpuResult<[Buffer; 4]> {
     Ok([
         world_array(gpu, 0, capacity[0])?,
@@ -1094,7 +1008,6 @@ fn world_arrays(gpu: &Gpu, capacity: [u64; 4]) -> GpuResult<[Buffer; 4]> {
     ])
 }
 
-/// The growable buffer `i` (vertices, indices, objects, materials) for `n` elements.
 fn world_array(gpu: &Gpu, i: usize, n: u64) -> GpuResult<Buffer> {
     let usage = vk::BufferUsageFlags::STORAGE_BUFFER
         | vk::BufferUsageFlags::TRANSFER_DST
@@ -1108,9 +1021,6 @@ fn world_array(gpu: &Gpu, i: usize, n: u64) -> GpuResult<Buffer> {
     world_buffer(gpu, n.max(1).saturating_mul(size as u64).max(1024), usage)
 }
 
-/// The buffers a growth replaces (DW-12, DW-20): a new one for each growable buffer whose capacity
-/// `capacity` asks more of than `have` (vertices, indices, objects, materials), none for the
-/// others. On the 3D worker (DW-26); [`WorldBuffers::grow_with`] puts them in place.
 pub fn grow_arrays(
     gpu: &Gpu,
     have: [u64; 4],
@@ -1125,7 +1035,6 @@ pub fn grow_arrays(
     Ok(fresh)
 }
 
-/// The shadow-map image of a world (`layers` 1024² depth layers), made on the 3D worker (DW-26).
 pub struct ShadowImage {
     image: LayerImage,
     layers: u32,
@@ -1157,15 +1066,11 @@ impl ShadowImage {
         Ok(ShadowImage { image, layers })
     }
 
-    /// Bytes of the image, about (measurements).
     pub fn bytes(&self) -> u64 {
         SHADOW_SIZE as u64 * SHADOW_SIZE as u64 * 4 * self.layers as u64
     }
 }
 
-/// A world's first GPU memory, made on the 3D worker (DW-26): the four growable buffers, the
-/// ground holes and the shadow maps. [`WorldBuffers::from_memory`] makes its samplers and sets on
-/// the Stage thread.
 pub struct WorldMemory {
     arrays: [Buffer; 4],
     holes: Buffer,
@@ -1182,9 +1087,6 @@ impl std::fmt::Debug for WorldMemory {
 }
 
 impl WorldMemory {
-    /// Buffers for at most `capacity` vertices, indices, objects and materials; a window of holes
-    /// per spatial view (DW-24); the instance list (`INSTANCE_LIST_CAPACITY` rows); the shadow
-    /// maps' `MAX_SHADOWS` layers.
     pub fn new(gpu: &Gpu, capacity: [u64; 4]) -> GpuResult<WorldMemory> {
         let arrays = world_arrays(gpu, capacity)?;
         let holes = world_buffer(
@@ -1206,7 +1108,6 @@ impl WorldMemory {
         })
     }
 
-    /// Bytes of its buffers and maps (measurements).
     pub fn bytes(&self) -> u64 {
         self.arrays.iter().map(Buffer::size).sum::<u64>()
             + self.holes.size()
@@ -1215,7 +1116,6 @@ impl WorldMemory {
     }
 }
 
-/// What a world's two descriptor sets name besides the growable buffers.
 struct SetInputs<'a> {
     staging: vk::Buffer,
     empty: vk::ImageView,
@@ -1224,12 +1124,9 @@ struct SetInputs<'a> {
     shadow_sample: vk::ImageView,
     shadow_sampler: vk::Sampler,
     texture_sampler: vk::Sampler,
-    /// The views the texture slots name (a null one or none past the end: the empty view).
     textures: &'a [vk::ImageView],
 }
 
-/// The world pass's set and the shadow pass's set over `arrays` (vertices, indices, objects,
-/// materials), each in a pool of its own: `(pool, set, shadow_pool, shadow_set)`.
 fn world_sets(
     dev: &ash::Device,
     pipes: &WorldPipelines,
@@ -1398,10 +1295,6 @@ fn world_sets(
 }
 
 impl WorldBuffers {
-    /// The world's buffers from the memory the 3D worker made ([`WorldMemory`], DW-26): its
-    /// samplers and its two descriptor sets, made here on the Stage thread. `staging` is the frame
-    /// staging buffer the view block is read from (pinned, render's DR-70); `empty` names every
-    /// world texture (none are decoded yet: W-50).
     pub fn from_memory(
         gpu: &Gpu,
         pipes: &WorldPipelines,
@@ -1497,17 +1390,10 @@ impl WorldBuffers {
         Ok(this)
     }
 
-    /// Layers of the shadow-map image: `MAX_SHADOWS`, or more once two views of the world needed
-    /// maps of their own ([`WorldBuffers::grow_shadows_with`], DW-24).
     pub fn shadow_layers(&self) -> usize {
         self.shadow_views.len()
     }
 
-    /// Replaces the shadow-map image by `image` (DW-24: two spatial views whose maps do not agree
-    /// get maps of their own; the 3D worker made it, DW-26), its views, and the two sets (the
-    /// world's names the maps); what the maps held is gone (they are cleared once and redrawn as
-    /// plans ask). Returns the old image, views and pools, to retire past the last frame that used
-    /// them. On an error nothing changed.
     pub fn grow_shadows_with(
         &mut self,
         pipes: &WorldPipelines,
@@ -1577,7 +1463,6 @@ impl WorldBuffers {
         Ok(old)
     }
 
-    /// What the growable buffers hold at most, in elements: vertices, indices, objects, materials.
     pub fn capacity(&self) -> [u64; 4] {
         [
             self.vertices.size() / size_of::<Vertex>() as u64,
@@ -1587,11 +1472,6 @@ impl WorldBuffers {
         ]
     }
 
-    /// Replaces each growable buffer by its `Some` in `fresh` (the 3D worker made them, [`grow_arrays`],
-    /// DW-26; one no larger than the buffer is dropped), keeps the others (DW-20), and the two sets
-    /// by sets naming them (DW-12); the shadow maps, the holes and the samplers stay. Returns the
-    /// buffers it replaced, for the growing frame to copy from ([`copy_grown`]) and drop past it.
-    /// On the Stage thread. On an error nothing changed.
     pub fn grow_with(
         &mut self,
         pipes: &WorldPipelines,
@@ -1647,10 +1527,6 @@ impl WorldBuffers {
         Ok(old)
     }
 
-    /// The world set's texture slots name `textures` (slot `i` the view at `i`; null, or none past
-    /// the end: the empty view): the two sets made again over the same buffers and maps (DW-31: an
-    /// albedo effect's ring landed or went). Returns the old pools, to retire past the last frame
-    /// that used them. On an error nothing changed.
     pub fn set_textures(
         &mut self,
         pipes: &WorldPipelines,
@@ -1697,7 +1573,6 @@ impl WorldBuffers {
         Ok(old)
     }
 
-    /// Bytes of device memory these buffers and the shadow maps take (measurements).
     pub fn bytes(&self) -> u64 {
         let maps = SHADOW_SIZE as u64 * SHADOW_SIZE as u64 * self.shadow_views.len() as u64 * 4;
         self.vertices.size()
@@ -1731,9 +1606,6 @@ impl Drop for WorldBuffers {
     }
 }
 
-/// Copies what a grown world's old buffers hold into its new ones (DW-12): `bytes` of each
-/// (vertices, indices, objects, materials), after the earlier frames' copies into the old ones and
-/// before this frame's copies and passes. Outside any pass.
 pub(crate) fn copy_grown(
     rec: &WorldRecorder<'_>,
     old: &OldArrays,
@@ -1784,14 +1656,10 @@ pub(crate) fn copy_grown(
     }
 }
 
-/// One splat cloud on the GPU (C9.4, World W-41, W-47): the splat arena of 16-byte records (block
-/// headers, then splats, per resident chunk), the view-dependent colour stream, and the chunk table
-/// of [`CHUNK_SLOTS`] rows that an order key's high half indexes.
 pub struct SplatBuffers {
     pub(crate) arena: Buffer,
     pub(crate) sh: Buffer,
     pub(crate) chunks: Buffer,
-    /// The chunk table has been zeroed once: a row never written draws nothing.
     pub(crate) cleared: bool,
 }
 
@@ -1805,8 +1673,6 @@ impl std::fmt::Debug for SplatBuffers {
 }
 
 impl SplatBuffers {
-    /// Buffers for `records` 16-byte splat records and `sh_records` 16-byte colour records.
-    /// On the 3D worker (DW-26): mapped where [`world_mapped`] says.
     pub fn new(gpu: &Gpu, records: u64, sh_records: u64) -> GpuResult<SplatBuffers> {
         let storage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
         let arena = world_buffer(gpu, records.max(1).saturating_mul(16).max(1024), storage)?;
@@ -1824,22 +1690,17 @@ impl SplatBuffers {
         })
     }
 
-    /// Bytes of device memory these buffers take (measurements).
     pub fn bytes(&self) -> u64 {
         self.arena.size() + self.sh.size() + self.chunks.size()
     }
 }
 
-/// What one view draws of one cloud: the order buffer the worker's latest order is copied into
-/// (one copy, G3) and the descriptor set of its `over` pass.
 pub struct SplatDraw {
     shared: Arc<DeviceShared>,
     pub(crate) order: Buffer,
-    /// Keys the order buffer holds at most.
     pub(crate) capacity: u32,
     pool: vk::DescriptorPool,
     pub(crate) set: vk::DescriptorSet,
-    /// The world's growable buffers its set names ([`WorldBuffers::arrays`]).
     pub(crate) arrays: u64,
 }
 
@@ -1851,8 +1712,6 @@ impl std::fmt::Debug for SplatDraw {
     }
 }
 
-/// A view's order buffer of `capacity` keys (at least one) for one cloud: on the 3D worker
-/// (DW-26), mapped where [`world_mapped`] says.
 pub fn order_buffer(gpu: &Gpu, capacity: u32) -> GpuResult<Buffer> {
     world_buffer(
         gpu,
@@ -1862,9 +1721,6 @@ pub fn order_buffer(gpu: &Gpu, capacity: u32) -> GpuResult<Buffer> {
 }
 
 impl SplatDraw {
-    /// The draw over order buffer `order` (the 3D worker made it, [`order_buffer`], DW-26) with the
-    /// set naming the view block in `staging`, the world's objects, the cloud's buffers and the
-    /// layer's depth: the set alone is made here, on the Stage thread.
     pub fn with_order(
         gpu: &Gpu,
         pipes: &WorldPipelines,
@@ -1887,10 +1743,6 @@ impl SplatDraw {
         })
     }
 
-    /// A set naming the world's buffers as they are now and `layer`'s depth, over the same order
-    /// buffer (DW-12's growth, a resized layer; DW-26 keeps the order buffer rather than ask the
-    /// worker for a new one). Returns the old set's pool, to retire past the last frame that used
-    /// it. On an error nothing changed.
     pub fn rebind(
         &mut self,
         pipes: &WorldPipelines,
@@ -1916,14 +1768,11 @@ impl SplatDraw {
         })
     }
 
-    /// Bytes of device memory its order buffer takes (measurements).
     pub fn bytes(&self) -> u64 {
         self.order.size()
     }
 }
 
-/// The `over` pass's set of one view and cloud, in a pool of its own: the view block in
-/// `staging`, the world's objects, the cloud's buffers, `order` and the layer's depth.
 fn splat_set(
     dev: &ash::Device,
     pipes: &WorldPipelines,
@@ -2011,8 +1860,6 @@ fn splat_set(
     Ok((pool, set))
 }
 
-/// The pool of a set a [`SplatDraw`] no longer uses ([`SplatDraw::rebind`]): destroyed past the
-/// last frame that used it.
 pub struct OldSet {
     shared: Arc<DeviceShared>,
     pool: vk::DescriptorPool,
@@ -2038,8 +1885,6 @@ impl Drop for SplatDraw {
     }
 }
 
-/// One cloud's draw in an `over` pass: its set, the dynamic offset of its [`SplatViewGpu`] in
-/// staging, and the range of its order buffer to draw (`first + count ≤ capacity`).
 #[derive(Clone, Copy, Debug)]
 pub struct OverDraw {
     pub set: vk::DescriptorSet,
@@ -2049,8 +1894,6 @@ pub struct OverDraw {
     pub capacity: u32,
 }
 
-/// Zeroes a cloud's chunk table once, before any row is copied into it, so that a key naming a
-/// slot never written draws nothing (its count is 0).
 pub(crate) fn clear_chunks(rec: &WorldRecorder<'_>, cloud: &mut SplatBuffers) {
     if cloud.cleared {
         return;
@@ -2073,10 +1916,6 @@ pub(crate) fn clear_chunks(rec: &WorldRecorder<'_>, cloud: &mut SplatBuffers) {
     cloud.cleared = true;
 }
 
-/// The `over` pass of a spatial view (C9.2 OVER): every cloud's splats in its latest order into
-/// `over`, cleared to transparent, over `extent` (its sub-rectangle at `s · over_scale`). Each
-/// fragment tests the layer's depth itself, so the depth must be readable (the opaque pass leaves
-/// it so). A draw whose range is not inside its order buffer is skipped (DR-22).
 pub(crate) fn over_pass(
     rec: &WorldRecorder<'_>,
     layer: &mut WorldLayerGpu,
@@ -2192,8 +2031,6 @@ pub(crate) fn over_pass(
     layer.over_ready = true;
 }
 
-/// The shadow maps' first use: both layers cleared to "lit everywhere" (reversed Z: depth 0 is
-/// far) and left readable, so the opaque pass may sample a layer no shadow pass has drawn.
 pub(crate) fn shadow_maps_init(rec: &WorldRecorder<'_>, wb: &mut WorldBuffers) {
     if wb.shadows_ready {
         return;
@@ -2250,10 +2087,6 @@ pub(crate) fn shadow_maps_init(rec: &WorldRecorder<'_>, wb: &mut WorldBuffers) {
     wb.shadows_ready = true;
 }
 
-/// One shadow map (C9.2 SHADOW(i)): the light's caster list (`count` indexed indirect commands at
-/// `cmds_off` in staging) depth-only into layer `layer`, its view block at `view_off`; the layer
-/// is readable by the opaque pass afterwards. The maps must have been initialised
-/// ([`shadow_maps_init`]).
 pub(crate) fn shadow_pass(
     rec: &WorldRecorder<'_>,
     wb: &WorldBuffers,

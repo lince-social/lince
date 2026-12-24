@@ -1,18 +1,11 @@
-//! Per-thread counters from the kernel: an independent check on the wake-up counters the
-//! threads keep themselves.
-
 use serde::Serialize;
 
-/// What the kernel knows about one thread of this process.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct TaskStat {
     pub tid: u32,
     pub name: String,
-    /// Times the thread gave up the CPU by blocking.
     pub voluntary_switches: u64,
-    /// Times the thread was preempted.
     pub involuntary_switches: u64,
-    /// CPU time the thread has run, in nanoseconds.
     pub run_ns: u64,
 }
 
@@ -24,7 +17,6 @@ fn field(status: &str, key: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// Reads one thread.
 pub fn task(tid: u32) -> Option<TaskStat> {
     let base = format!("/proc/self/task/{tid}");
     let status = std::fs::read_to_string(format!("{base}/status")).ok()?;
@@ -45,7 +37,6 @@ pub fn task(tid: u32) -> Option<TaskStat> {
     })
 }
 
-/// Reads every thread of this process.
 pub fn tasks() -> Vec<TaskStat> {
     let Ok(dir) = std::fs::read_dir("/proc/self/task") else {
         return Vec::new();
@@ -59,20 +50,15 @@ pub fn tasks() -> Vec<TaskStat> {
     out
 }
 
-/// Resident memory of this process, from `/proc/self/status`, KiB.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct MemStat {
-    /// Resident now (`VmRSS`): anonymous, file-backed and shared pages, which include the
-    /// GPU's buffers this process has mapped (on an integrated GPU they are system memory).
     pub rss_kib: u64,
-    /// The largest resident size so far (`VmHWM`).
     pub peak_kib: u64,
     pub anon_kib: u64,
     pub file_kib: u64,
     pub shmem_kib: u64,
 }
 
-/// Reads this process's resident memory.
 pub fn memory() -> MemStat {
     let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
         return MemStat::default();
@@ -94,21 +80,15 @@ pub fn memory() -> MemStat {
     }
 }
 
-/// One DRM client (an open GPU device file) of this process, as the kernel accounts it in
-/// `/proc/self/fdinfo` (the DRM usage stats of `drm-usage-stats.rst`). A Vulkan device holds one.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct DrmClient {
     pub id: u64,
-    /// Time the render engine spent on this client's work since it was opened.
     pub render_ns: u64,
-    /// Memory of the buffers this client created or imported, and the part resident now, KiB
-    /// (all memory regions summed).
     pub total_kib: u64,
     pub resident_kib: u64,
     pub shared_kib: u64,
 }
 
-/// A memory size of an fdinfo line: a number and an optional unit (bytes without one).
 fn fdinfo_kib(v: &str) -> u64 {
     let mut it = v.split_whitespace();
     let n: u64 = it.next().and_then(|n| n.parse().ok()).unwrap_or(0);
@@ -120,7 +100,6 @@ fn fdinfo_kib(v: &str) -> u64 {
     }
 }
 
-/// Parses one fdinfo file; `None` when it is not a DRM client's.
 pub fn parse_drm_fdinfo(text: &str) -> Option<DrmClient> {
     let mut c = DrmClient::default();
     let mut is_drm = false;
@@ -149,8 +128,6 @@ pub fn parse_drm_fdinfo(text: &str) -> Option<DrmClient> {
     is_drm.then_some(c)
 }
 
-/// Every DRM client of this process, once each (a client's file may be open under several
-/// descriptors).
 pub fn drm_clients() -> Vec<DrmClient> {
     let Ok(dir) = std::fs::read_dir("/proc/self/fdinfo") else {
         return Vec::new();
@@ -170,10 +147,6 @@ pub fn drm_clients() -> Vec<DrmClient> {
     out
 }
 
-/// Resident memory by what is mapped (`/proc/self/smaps`), KiB per group: the program, the Vulkan
-/// driver and layers, LLVM, the rest of Mesa and the loader, libc, other libraries, fonts, the
-/// heap and anonymous mappings (the allocator's arenas and large blocks), thread stacks
-/// (render's memory audit, DR-66).
 pub fn resident_by_group() -> Vec<(&'static str, u64)> {
     let Ok(text) = std::fs::read_to_string("/proc/self/smaps") else {
         return Vec::new();
@@ -182,7 +155,6 @@ pub fn resident_by_group() -> Vec<(&'static str, u64)> {
     parse_smaps_groups(&text, exe.as_deref().and_then(|p| p.to_str()))
 }
 
-/// The group of one mapping by its path (empty for an anonymous mapping).
 fn mapping_group(path: &str, exe: Option<&str>) -> &'static str {
     if path.is_empty() || path.starts_with("[anon:") {
         return "anonymous";
@@ -242,7 +214,6 @@ fn mapping_group(path: &str, exe: Option<&str>) -> &'static str {
     }
 }
 
-/// Sums `Rss` of every mapping of an smaps text by group, largest first.
 pub fn parse_smaps_groups(text: &str, exe: Option<&str>) -> Vec<(&'static str, u64)> {
     let mut groups: Vec<(&'static str, u64)> = Vec::new();
     let mut current = "anonymous";
@@ -274,8 +245,6 @@ pub fn parse_smaps_groups(text: &str, exe: Option<&str>) -> Vec<(&'static str, u
     groups
 }
 
-/// The GPU's whole-device counters: milliseconds spent in its deepest idle state (RC6) since boot
-/// and its clock now (MHz), from the first DRM card that reports them. `None` without them.
 pub fn gpu_idle_ms_and_mhz() -> Option<(u64, u32)> {
     let dir = std::fs::read_dir("/sys/class/drm").ok()?;
     let mut cards: Vec<std::path::PathBuf> = dir

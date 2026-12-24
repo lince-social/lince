@@ -1,24 +1,3 @@
-//! The Protein Castle (PC1–PC90, `05k` "Protein Castle (a saved query)" and "Results as a table"):
-//! one Protein — a name, a slug and a query — as a form on the left, with that query's live
-//! results on the right. It runs, stops and saves the query as a named Protein, loads saved ones,
-//! hands its results to a Protein Area as cards, and is the query editor other components open for
-//! their own query ("edit-query").
-//!
-//! - **Its data**: the results come from a run ([`RecordsRun::Protein`], Content's C-122: a
-//!   preview the user can stop), which first reports the query with its meanings resolved, then
-//!   each result whole, shared by reference; the saved Proteins are one live query of the Cell's
-//!   Records of kind protein, open only while their list shows.
-//! - **Its view state**, apart from its rows ([`ProteinState`]): the draft ([`crate::query`]), the
-//!   status, the run and its newest result, the saved list, a save on its way. The Program saves
-//!   the name, the slug and the query as typed (PC79); nothing else.
-//! - **Its rows**: the header, the form in four parts that are built again one by one when the
-//!   draft's structure changes (PC12 changed) — a typed value changes the draft and nothing
-//!   else —, the results as one continuous list in which only the rows in view exist (PC52
-//!   changed).
-//! - **Its bindings to the outside**: the owner whose query it edits has its subscription issued
-//!   again with the query run ([`QUERY_RUN`]); "Change presentation…" asks the Program for a
-//!   Protein Area ([`PRESENT`]).
-
 use crate::actions::RecordAction;
 use crate::kit;
 use crate::query;
@@ -41,24 +20,18 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The castle's size when the store places it (PC1, PC83).
 pub const SIZE: [f32; 2] = [720.0, 680.0];
-/// "Name" and "Slug" take at most this many characters; every other field more (PC7, PC8).
 pub const NAME_MAX: usize = 256;
 pub const VALUE_MAX: usize = 4_096;
-/// A saved or placed Protein's name and slug may hold this many bytes (PC7, PC81).
 pub const STORED_MAX: usize = 1_024;
-/// A new Protein's name (PC6).
 pub const NAME: &str = "Protein";
 
-/// The header's buttons (PC2).
 pub const RUN: &str = "Run this query and keep results live";
 pub const STOP: &str = "Stop receiving results";
 pub const SAVED: &str = "Open saved Proteins";
 pub const SAVE: &str = "Save this query as a named Protein. An existing slug updates that Protein.";
 pub const REMOVE: &str = "Remove this Castle from the workspace";
 
-/// The statuses the castle sets itself (PC90).
 pub const DRAFT: &str = "Draft";
 pub const DRAFT_CHANGED: &str = "Draft · run to update results";
 pub const RESOLVING: &str = "Resolving selected meanings…";
@@ -77,26 +50,16 @@ pub const NEED_NAME: &str = "Name and slug are required to save a Protein";
 pub const NEED_RECORDS: &str = "Area filters need a Record query";
 pub const PRESENT_NEEDS: &str = "Presentations need a Record query without aggregation";
 
-/// Emitted by a component that wants its query edited (Boards' "Protein", an Area's "Configure
-/// Protein"; PC72 changed): the Program opens a castle as that item's editor. Payload: the
-/// owner's `ItemId`.
 pub const EDIT_QUERY: &str = "edit-query";
-/// Emitted when an editor runs its query (PC74 changed): the owner's subscription was issued
-/// again with it; the Program saves it as the owner's. Payload: [`QueryRun`].
 pub const QUERY_RUN: &str = "query-run";
-/// Emitted by "Change presentation…" (PC59–PC60 changed): the Program places a Protein Area
-/// showing the query as cards and answers with [`ProteinStore::presented`]. Payload: [`Present`].
 pub const PRESENT: &str = "present-protein";
 
-/// The payload of [`QUERY_RUN`]: the owner and the query its subscription now runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryRun {
     pub owner: ItemId,
     pub query: Arc<str>,
 }
 
-/// The payload of [`PRESENT`]: the castle, the Area's name (PC60: the Protein's, or "Protein
-/// presentation") and the query its cards show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Present {
     pub castle: ItemId,
@@ -104,35 +67,25 @@ pub struct Present {
     pub query: Arc<str>,
 }
 
-/// What a castle may edit (PC76).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Scope {
-    /// Every source and every part of the query.
     #[default]
     Full,
-    /// An Area filter: Records only; no Aggregate, Fields, Include or Limit.
     Filter,
-    /// A clock's schedule source: as a filter, and no property or relation sort.
     Clock,
 }
 
-/// A castle's settings: plain data the Program saves (PC79: the name, the slug and the query as
-/// typed, unfinished or invalid too).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProteinDef {
     pub name: Arc<str>,
     pub slug: Arc<str>,
-    /// The query as JSON text; one that cannot be kept (PC81) starts as a new Protein's.
     pub query: Arc<str>,
-    /// The subscription of its saved Proteins (PC63).
     pub saved: SubId,
-    /// The item whose query it edits (PC72); none: its own.
     pub owner: Option<ItemId>,
     pub scope: Scope,
 }
 
 impl ProteinDef {
-    /// A new Protein (PC6).
     pub fn new(saved: SubId) -> ProteinDef {
         ProteinDef {
             name: NAME.into(),
@@ -145,45 +98,32 @@ impl ProteinDef {
     }
 }
 
-/// The form's parts, each built again on its own.
 const TOP: usize = 0;
 const FILTERS: usize = 1;
 const SORTING: usize = 2;
 const REST: usize = 3;
 static ALL: [usize; 4] = [TOP, FILTERS, SORTING, REST];
 
-/// A control of the form, by the query path it edits and its name: where the keyboard returns
-/// after its part is built again.
 type Control = (String, String);
 
-/// What a castle keeps apart from its rows.
 pub struct ProteinState {
     pub name: Signal<Arc<str>>,
     pub slug: Signal<Arc<str>>,
     draft: RefCell<Value>,
-    /// The draft as JSON text, made when it is asked for and dropped at the next change.
     text: RefCell<Option<Arc<str>>>,
     shape: [Signal<u32>; 4],
     status: Signal<Arc<str>>,
     run: Signal<Option<MutationId>>,
-    /// The compiled query the run was started with; whether the run reported its resolved query.
     asked: RefCell<Option<Value>>,
     bound: Cell<bool>,
-    /// The run's newest report handled.
     seen: RefCell<Option<Reply>>,
-    /// The newest result, and the compiled query it answers.
     result: Signal<Option<Reply>>,
     answered: RefCell<Option<Value>>,
-    /// The results belong to the draft as it is (PC10, PC44).
     current: Signal<bool>,
-    /// The saved Proteins show in the form's place (PC63).
     library: Signal<bool>,
     saving: Cell<Option<MutationId>>,
-    /// Results are wanted live: a castle released while live runs again when it is built (PC42
-    /// changed).
     live: Cell<bool>,
     owner: Cell<Option<ItemId>>,
-    /// The Area "Change presentation…" made (PC60).
     presented: Cell<Option<ItemId>>,
     scope: Scope,
     refocus: RefCell<Option<Control>>,
@@ -228,7 +168,6 @@ impl ProteinState {
         }
     }
 
-    /// The draft as JSON text, as typed.
     pub fn query_text(&self) -> Arc<str> {
         if let Some(t) = self.text.borrow().as_ref() {
             return t.clone();
@@ -238,27 +177,21 @@ impl ProteinState {
         t
     }
 
-    /// The draft (for tests and the Program: "the editor's draft is checked directly", `05am` §3).
     pub fn draft(&self) -> Value {
         self.draft.borrow().clone()
     }
 
-    /// The status line's text.
     pub fn status(&self, w: &World) -> Arc<str> {
         w.peek(self.status).unwrap_or_else(|| Arc::from(DRAFT))
     }
 }
 
-/// A control the Program puts under a castle it opened on another component's draft (the old Access
-/// Control's "Use this selector in the policy"): its label, and what it does with the castle's
-/// draft compiled as a Record query.
 #[derive(Clone)]
 pub struct Accept {
     pub label: Arc<str>,
     pub apply: Rc<dyn Fn(&mut World, &Value)>,
 }
 
-/// The castles' state and settings, kept apart from their rows.
 #[derive(Default)]
 pub struct ProteinStore {
     items: PerItem<ProteinState>,
@@ -279,18 +212,14 @@ impl ProteinStore {
         st
     }
 
-    /// A castle's state, once it was built.
     pub fn get(&self, w: &World, item: ItemId) -> Option<Rc<ProteinState>> {
         self.items.get(w, item)
     }
 
-    /// Keep the declared query available for an action before its rows are demanded.
     pub fn declared(&self, item: ItemId, def: &ProteinDef) {
         self.defs.borrow_mut().insert(item, def.clone());
     }
 
-    /// Start the placed Castle's own Run immediately, including when the new
-    /// placement is outside the current view. Its builder shares this state.
     pub fn run_on_open(&self, w: &mut World, item: ItemId) {
         let Some(def) = self.defs.borrow().get(&item).cloned() else {
             return;
@@ -299,7 +228,6 @@ impl ProteinStore {
         run(w, &state, item, false);
     }
 
-    /// What a castle saves: its settings with the name, the slug and the query as typed (PC79).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<ProteinDef> {
         let def = self.defs.borrow().get(&item).cloned()?;
         let Some(st) = self.items.get(w, item) else {
@@ -314,9 +242,6 @@ impl ProteinStore {
         })
     }
 
-    /// The Program placed the Area `area` for castle `castle`'s "Change presentation…" (PC60): the
-    /// Area owns the subscription. Its editor keeps its existing preview run live so that
-    /// changing a Record updates both the row and the card without another subscription.
     pub fn presented(&self, w: &mut World, castle: ItemId, area: ItemId) {
         let Some(st) = self.items.get(w, castle) else {
             return;
@@ -326,7 +251,6 @@ impl ProteinStore {
         w.report_operation(castle, "create a Protein Area");
     }
 
-    /// Castle `item` shows `accept` under its form and results, from its next build.
     pub fn accept(&self, item: ItemId, accept: Accept) {
         self.accepts.borrow_mut().insert(item, accept);
     }
@@ -338,8 +262,6 @@ impl ProteinStore {
     }
 }
 
-/// The subscription `owner` owns whose query is a Protein, with that Protein and its
-/// arrangement (`"arrange"`, the Program's), for an editor opened on it (PC72).
 pub fn owner_query(w: &World, owner: ItemId) -> Option<(SubId, Value, Option<Value>)> {
     let mut found: Vec<(SubId, Value)> = w
         .store
@@ -372,8 +294,6 @@ fn bump(w: &mut World, s: Signal<u32>) {
     w.set(s, v.wrapping_add(1));
 }
 
-/// The draft changed (PC10): the results stay but are no longer current, and the status shows
-/// the draft's first problem or "Draft · run to update results".
 fn changed(w: &mut World, st: &ProteinState) {
     *st.text.borrow_mut() = None;
     w.set(st.current, false);
@@ -381,8 +301,6 @@ fn changed(w: &mut World, st: &ProteinState) {
     say(w, st, problem.as_deref().unwrap_or(DRAFT_CHANGED));
 }
 
-/// Replaces the draft whole (a saved Protein, the resolved query): every part of the form is
-/// built again.
 fn load(w: &mut World, st: &ProteinState, q: Value) {
     *st.draft.borrow_mut() = q;
     *st.text.borrow_mut() = None;
@@ -391,9 +309,6 @@ fn load(w: &mut World, st: &ProteinState, q: Value) {
     }
 }
 
-/// An edit a button or a choice makes (PC12 changed): refused with its reason, or when it would
-/// make the Protein too large (PC11); else the parts of the form it touches are built again and
-/// the keyboard returns to `focus`.
 fn act(
     w: &mut World,
     st: &ProteinState,
@@ -423,8 +338,6 @@ fn end_run(w: &mut World, st: &ProteinState) {
     }
 }
 
-/// "Run" (PC39–PC43): an invalid draft gives its problem; else the previous run ends and the
-/// query goes to the backend, which resolves its meanings first.
 fn run(w: &mut World, st: &ProteinState, item: ItemId, quiet: bool) {
     let compiled = match query::compile(&st.draft.borrow()) {
         Ok(q) => q,
@@ -452,8 +365,6 @@ fn run(w: &mut World, st: &ProteinState, item: ItemId, quiet: bool) {
     }
 }
 
-/// "Stop" (PC46, PC75): the live results end and the last ones stay; an owner's subscription is
-/// paused.
 fn stop(w: &mut World, st: &ProteinState) {
     end_run(w, st);
     st.live.set(false);
@@ -472,7 +383,6 @@ fn stop(w: &mut World, st: &ProteinState) {
     say(w, st, STOPPED);
 }
 
-/// Two queries that differ only in what means nothing: values that are none, false or empty.
 fn same_meaning(a: &Value, b: &Value) -> bool {
     fn bare(v: &Value) -> Value {
         match v {
@@ -505,7 +415,6 @@ fn same_meaning(a: &Value, b: &Value) -> bool {
     sorted(&bare(a)) == sorted(&bare(b))
 }
 
-/// Follows the castle's run for as long as the castle exists: only this run's progress wakes it.
 fn follow(w: &mut World, st: Rc<ProteinState>) {
     w.effect(move |w| {
         let Some(id) = w.get(st.run) else { return };
@@ -527,7 +436,6 @@ fn follow(w: &mut World, st: Rc<ProteinState>) {
     });
 }
 
-/// A report of the castle's run: the query with its meanings resolved, then each result.
 fn reported(w: &mut World, st: &ProteinState, reply: &Reply) {
     if st.seen.borrow().as_ref() == Some(reply) {
         return;
@@ -576,9 +484,6 @@ fn reported(w: &mut World, st: &ProteinState, reply: &Reply) {
     }
 }
 
-/// Issues `owner`'s Protein subscription again with `query`, its arrangement and demand kept,
-/// and says so ([`QUERY_RUN`]): an owner whose query is not a Protein of its own subscription
-/// (Boards' assertion view) takes it from the event.
 fn reissue(w: &mut World, owner: ItemId, query: &str) {
     let mut text: Arc<str> = Arc::from(query);
     if let Some((sub, _, arrange)) = owner_query(w, owner) {
@@ -594,7 +499,6 @@ fn reissue(w: &mut World, owner: ItemId, query: &str) {
     w.emit(root, name, Rc::new(QueryRun { owner, query: text }));
 }
 
-/// The builder of a Protein Castle.
 pub fn castle(def: ProteinDef, store: Rc<ProteinStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let st = store.state(w, item, &def);
@@ -603,13 +507,10 @@ pub fn castle(def: ProteinDef, store: Rc<ProteinStore>) -> Builder {
     })
 }
 
-/// A label of the castle, in the castle's text colour (the old castle's labels were all of it).
 fn caption(w: &mut World, parent: NodeIdx, s: &str, size: f32) -> NodeIdx {
     kit::label(w, parent, size, kit::SAND_INK, s)
 }
 
-/// A line of the castle's controls: wrapping, 6 px apart on a line, lines 4 px apart, centred on
-/// the line (the old castle's `row`).
 fn line_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -622,8 +523,6 @@ fn line_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// A group, a condition, a sort rule, a result row: a column 8 px in from a 1 px accent line on
-/// its left (the old castle's `column`).
 fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let line = w.node(
         parent,
@@ -794,10 +693,8 @@ fn build(
     });
 }
 
-/// What the builders of one part of the form share.
 struct Cx {
     st: Rc<ProteinState>,
-    /// The parts an edit made here builds again.
     sections: &'static [usize],
     controls: RefCell<FxHashMap<Control, NodeIdx>>,
 }
@@ -810,7 +707,6 @@ impl Cx {
     }
 }
 
-/// The form (PC6–PC35): four parts, each built again when the draft's structure changes there.
 fn form(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>) {
     for section in ALL {
         let holder = kit::column(w, parent, 6.0);
@@ -844,8 +740,6 @@ fn form(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>) {
     }
 }
 
-/// How a button of the form reads: its label, its accessible name, a tooltip other than its
-/// name, and the control the keyboard goes to after its press (none: itself).
 struct Press<'a> {
     label: &'a str,
     name: &'a str,
@@ -854,7 +748,6 @@ struct Press<'a> {
 }
 
 impl<'a> Press<'a> {
-    /// A button whose label is its name.
     fn named(name: &'a str) -> Press<'a> {
         Press {
             label: name,
@@ -865,9 +758,6 @@ impl<'a> Press<'a> {
     }
 }
 
-/// The icon the old castle drew for a button of the form, by the button's name (`protein_castle/ui.rs`:
-/// the ordering's arrows and close, the "Add" pluses and groups, include's check, a field's
-/// close); the other buttons were labelled.
 fn icon_of(name: &str) -> Option<lince_controls::icon::Icon> {
     use lince_controls::icon::Icon;
     Some(match name {
@@ -884,11 +774,9 @@ fn icon_of(name: &str) -> Option<lince_controls::icon::Icon> {
     })
 }
 
-/// An edit of the draft a choice makes, and the choices of a dropdown with theirs.
 type Edit = Box<dyn Fn(&mut Value)>;
 type Options = Vec<(String, Edit)>;
 
-/// A button whose press edits the draft.
 fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -920,7 +808,6 @@ fn button(
     n
 }
 
-/// A dropdown named `name` showing `selected`; choosing an entry edits the draft.
 fn select(
     w: &mut World,
     parent: NodeIdx,
@@ -971,7 +858,6 @@ fn set(path: &str, value: Value) -> Edit {
     })
 }
 
-/// A dropdown of fixed values at `path`, named after the path's last key (PC23).
 fn choices(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, selected: &str, values: &[&str]) {
     let name = query::title(path.rsplit('/').next().unwrap_or_default());
     let options = values
@@ -981,8 +867,6 @@ fn choices(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, selected: &str, 
     select(w, parent, cx, path, &name, &query::title(selected), options);
 }
 
-/// A one-line field of the form, named by its help text (PC7–PC9): typing changes the Protein at
-/// once (the committed text: never while an input method composes).
 fn input(
     w: &mut World,
     parent: NodeIdx,
@@ -1034,7 +918,6 @@ fn input(
     f
 }
 
-/// A field's text changed: the draft takes it, unless that makes the Protein too large (PC11).
 fn typed(
     w: &mut World,
     st: &ProteinState,
@@ -1073,12 +956,10 @@ fn typed(
     changed(w, st);
 }
 
-/// The first key of a one-key object: a condition, a group, a sort rule.
 fn first(v: &Value) -> Option<(&String, &Value)> {
     v.as_object().and_then(|o| o.iter().next())
 }
 
-/// Name, slug and source (PC7, PC13–PC14).
 fn top(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     let (name, slug) = (
         w.peek(cx.st.name).unwrap_or_default(),
@@ -1116,7 +997,6 @@ fn top(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     );
 }
 
-/// "Move earlier", "Move later" and "Remove" of item `index` of the list at `path` (PC18).
 fn ordering(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, index: usize) {
     let item = format!("{path}/{index}");
     for (label, name, forward) in [
@@ -1164,7 +1044,6 @@ fn ordering(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, index: usize) {
     );
 }
 
-/// "Filters" and the query's groups (PC15–PC25).
 fn filters(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     caption(w, parent, "Filters", 18.0);
     let source = draft["source"].as_str().unwrap_or("record");
@@ -1352,8 +1231,6 @@ fn filter(
     }
 }
 
-/// The controls of a value (PC23–PC24): each part captioned with its name; choices for fixed
-/// values, "On"/"Off" for yes or no, a comma-separated field for a list, else a text field.
 fn properties(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, value: &Value) {
     if let Some(object) = value.as_object() {
         for (key, value) in object {
@@ -1469,7 +1346,6 @@ fn properties(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, value: &Value
     }
 }
 
-/// "Sorting", on the sources that sort (PC26–PC29).
 fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     let source = draft["source"].as_str().unwrap_or("record");
     let offered = query::sorts(source);
@@ -1562,8 +1438,6 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     }
 }
 
-/// Aggregate, fields, included data and the limit (PC30–PC35): never in an Area filter's or a
-/// clock's editor (PC76).
 fn rest(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     if cx.st.scope != Scope::Full {
         return;
@@ -1657,7 +1531,6 @@ fn rest(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     }
 }
 
-/// "All properties" or the selected ones (PC31–PC32).
 fn fields(w: &mut World, parent: NodeIdx, cx: &Cx, value: &Value) {
     let line = line_row(w, parent);
     let all = value.is_null();
@@ -1748,15 +1621,12 @@ fn fields(w: &mut World, parent: NodeIdx, cx: &Cx, value: &Value) {
     );
 }
 
-/// The saved Proteins' query (PC64): the Cell's Records of kind protein with a quantity above 0,
-/// by title.
 pub fn saved_query() -> Arc<str> {
     Arc::from(json!({"source": "record", "where": [{"kind_eq": "protein"}, {"quantity_gt": "0"}], "fields": ["uid", "kind", "head", "slug", "body"], "order": [{"asc": "head"}]}).to_string())
 }
 
 const SAVED_ROW: f32 = 30.0;
 
-/// "Open saved Proteins" (PC63, PC66): shows the list, or closes it without loading.
 fn library(w: &mut World, st: &ProteinState, saved: SubId) {
     if w.peek(st.library).unwrap_or(false) {
         w.set(st.library, false);
@@ -1767,8 +1637,6 @@ fn library(w: &mut World, st: &ProteinState, saved: SubId) {
     say(w, st, LOADING_SAVED);
 }
 
-/// The saved Proteins in the form's place (PC63–PC65): one button per Protein, its title or
-/// "Protein", its slug as tooltip; the list is live.
 fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId, saved: SubId) {
     caption(w, parent, SAVED_PROTEINS, 18.0);
     let (head, slug, body) = (
@@ -1903,7 +1771,6 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
     );
 }
 
-/// Choosing a saved Protein replaces name, slug and query and closes the list (PC65).
 fn choose(w: &mut World, st: &ProteinState, saved: SubId, name: &str, slug: &str, stored: &str) {
     let q = match serde_json::from_str::<Value>(stored) {
         Ok(q) if query::storable(&q) => q,
@@ -1924,8 +1791,6 @@ fn choose(w: &mut World, st: &ProteinState, saved: SubId, name: &str, slug: &str
     changed(w, st);
 }
 
-/// "Save" (PC67–PC70): a valid draft with a name and a slug goes to the backend; "Saved", with
-/// the backend's warnings, or its refusal. The form takes the stored query.
 fn save(w: &mut World, st: &Rc<ProteinState>) {
     let compiled = match query::compile(&st.draft.borrow()) {
         Ok(q) => q,
@@ -1996,15 +1861,12 @@ fn save(w: &mut World, st: &Rc<ProteinState>) {
     });
 }
 
-/// What a result row shows: its position and, for each column it has, the column's title and the
-/// value, with the whole value when it was cut (PC53–PC56).
 #[derive(PartialEq)]
 struct Shown {
     position: u32,
     lines: Vec<Line>,
 }
 
-/// A property of a result row: its title, its value as shown, and the whole value when cut.
 type Line = (Arc<str>, Arc<str>, Option<Arc<str>>);
 
 fn shown(reply: Option<&Reply>, i: usize) -> Option<Rc<Shown>> {
@@ -2031,8 +1893,6 @@ fn shown(reply: Option<&Reply>, i: usize) -> Option<Rc<Shown>> {
 
 const LINE: f32 = 20.0;
 
-/// A result row's height before it is measured: its position, then each property's title and
-/// value one under the other, 4 px apart.
 fn row_height(reply: Option<&Reply>, i: u32) -> f32 {
     let properties = reply
         .and_then(|r| r.get::<ProteinRows>())
@@ -2043,8 +1903,6 @@ fn row_height(reply: Option<&Reply>, i: u32) -> f32 {
     LINE * lines + 4.0 * (lines - 1.0)
 }
 
-/// The results (PC51–PC58): the status, "N rows", the presentation buttons and one continuous
-/// list of the rows, of which only those in view exist.
 fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) {
     let status = st.status;
     let line = look::live_output(
@@ -2218,8 +2076,6 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
     });
 }
 
-/// "Change presentation…" (PC59–PC60 changed): the Program is asked for a Protein Area showing
-/// the query's Records as cards.
 fn present(w: &mut World, st: &ProteinState, item: ItemId) {
     let compiled = match query::compile(&st.draft.borrow()) {
         Ok(q) => q,
@@ -2246,8 +2102,6 @@ fn present(w: &mut World, st: &ProteinState, item: ItemId) {
     );
 }
 
-/// "Undo presentation" (PC61): the Area the presentation made goes, and the castle runs its
-/// query again.
 fn undo_presentation(w: &mut World, st: &ProteinState, item: ItemId) {
     let Some(area) = st.presented.take() else {
         return;

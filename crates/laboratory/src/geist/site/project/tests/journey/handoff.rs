@@ -1,6 +1,3 @@
-//! The mounted editor finishes before the lab process starts. Read the actual
-//! saved products back through normal archive validation, never an operator's
-//! session or a summary reconstructed from the console.
 use super::*;
 use crate::geist::site::Report;
 

@@ -1,6 +1,3 @@
-//! The Cell's newest result, below the section: built from the reply as it came, by its kind.
-//! Nothing of it is copied into state: a new reply, or another page of it, builds it again.
-
 use crate::form::{F, T};
 use crate::runs::What;
 use crate::sections::{identity, measurement_caption, provenance, statement_line};
@@ -43,7 +40,6 @@ pub fn build(w: &mut World, parent: NodeIdx, st: &St) {
     );
 }
 
-/// Whether the acting Person may revise what `issuer` published.
 fn own(st: &St, context: &J, issuer: &J) -> bool {
     (issuer["kind"] == "person" && issuer["uid"].as_str() == Some(&*st.person()))
         || (issuer["kind"] == "organ"
@@ -351,14 +347,12 @@ fn show_result(
     }
 }
 
-/// Shows page `at` of `text` (the last one when `at` is past it); the page shown.
 fn paged(w: &mut World, p: NodeIdx, text: &JsonText, at: usize) -> usize {
     let page = at.min(text.page_count() - 1);
     line(w, p, text.page(page));
     page
 }
 
-/// "Review minimal evidence sharing": the Sharing section, for this Record as one fixed document.
 fn serving_button(w: &mut World, p: NodeIdx, st: &St, record: &str, kind: usize) {
     let (s, record) = (st.clone(), record.to_string());
     look::button(w, p, "Review minimal evidence sharing", move |w| {
@@ -575,8 +569,6 @@ fn contact_paths(w: &mut World, p: NodeIdx, st: &St, result: &J, context: &J) {
     }
 }
 
-/// An analysis of evidence: groups, reports, protocol context and what is withheld, 64 of each
-/// per page. `pages` names the pager when the analysis has one.
 pub fn analysis(
     w: &mut World,
     p: NodeIdx,
@@ -896,7 +888,6 @@ fn claim_document(w: &mut World, p: NodeIdx, st: &St, result: &J, context: &J) {
     }
 }
 
-/// What a check of a claim against the reader's evidence found.
 pub fn claim_check(w: &mut World, p: NodeIdx, st: &St, result: &J, page: usize) {
     if result["kind"] == "credential_check" {
         line(

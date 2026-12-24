@@ -1,23 +1,3 @@
-//! A mesh effect's picture drawn by the GPU into an effect image (render's DR-117; gated:
-//! `mesh-motion`): the program `lince_world::effect::mesh::gpu` makes of a recipe (the user's
-//! stages, the engine's rules, a picture's entry points), made into a pipeline with a depth test,
-//! and what a slice records for its tiles.
-//!
-//! ```text
-//! per image a slice draws:   the ring's depth image UNDEFINED → DEPTH_ATTACHMENT (after the slice
-//!                            before it, the one queue), cleared over the tiles' box
-//! per tile:                  its pixels cleared transparent, then every triangle of the mesh
-//!                            (the program's vertices, unindexed, no vertex buffer), the scissor
-//!                            keeping the tile's pixels; nearest first (reversed Z, GREATER)
-//! ```
-//!
-//! The pipeline has no descriptor set: the mesh is made by its vertex stage from the vertex index,
-//! and its one immediate is the time (`LinceMesh`, 16 bytes, the vertex stage's). The image is
-//! the effect path's own (premultiplied RGBA8; the picture is opaque where the mesh is, clear
-//! elsewhere), its ring, scheduling, slot and swap as any effect view's.
-//!
-//! Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use.
-
 use super::super::{LAYER_DEPTH, OVER_FORMAT, create_pass, layer_image, world_mapped};
 use super::{EffectPipeline, EffectRing, LayerImage};
 use crate::gpu::{Gpu, GpuResult};
@@ -25,7 +5,6 @@ use ash::vk;
 use lince_world::effect::mesh::gpu::{PICTURE_FRAGMENT, PICTURE_VERTEX, Program};
 use lince_world::shaders::{Blend, Compare, Cull, PassDesc, Topology};
 
-/// The picture's immediates: the time, then padding (`LinceMesh`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct MeshTimeGpu {
@@ -41,7 +20,6 @@ const DEPTH: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     layer_count: 1,
 };
 
-/// A ring's depth image, `w × h`, made where its ring is (the effects worker).
 pub(super) fn depth_image(gpu: &Gpu, w: u32, h: u32) -> GpuResult<LayerImage> {
     layer_image(
         gpu,
@@ -56,9 +34,6 @@ pub(super) fn depth_image(gpu: &Gpu, w: u32, h: u32) -> GpuResult<LayerImage> {
 }
 
 impl EffectPipeline {
-    /// The pipeline of a mesh picture's `program` (`Target::Picture`): its vertex and fragment
-    /// entry points, the depth test of a ring made with a depth image, its immediates in the
-    /// vertex stage. Made off the Stage thread (the effects worker).
     pub fn mesh(gpu: &Gpu, program: &Program) -> GpuResult<EffectPipeline> {
         use crate::gpu::shaders::{check, to_spirv};
         let checked = check(&program.wgsl, "mesh effect")?;
@@ -111,12 +86,6 @@ impl EffectPipeline {
     }
 }
 
-/// Tiles of image `i` of `ring` (in `COLOR_ATTACHMENT_OPTIMAL`) drawn by mesh pipeline `pipe` at
-/// time `t`: one rendering instance over the tiles' box, the ring's depth image cleared over it;
-/// per tile its pixels cleared transparent, then the mesh's every triangle within its scissor.
-/// The image's other pixels are kept. A ring made without a depth image (a program that became a
-/// mesh after its ring was asked) has its tiles cleared and nothing drawn: its next ring has one.
-/// Outside any pass, into command buffer `cb`.
 pub(crate) fn mesh_tiles(
     dev: &ash::Device,
     cb: vk::CommandBuffer,
@@ -290,12 +259,8 @@ mod tests {
             "struct MeshPoint { local_position: vec3<f32>, world_position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };",
         ),
     ];
-    /// Red on the sphere's near half (+z, towards the viewer), blue on its far half; green the
-    /// time, a little.
     const SHADE: &str = "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { let near = select(0.0, 1.0, point.local_position.z > 0.0); return vec4<f32>(near, fract(inputs.time) * 0.5, 1.0 - near, 1.0); }";
 
-    /// The picture of `program` at time `t` drawn into image 1 of a ring of `size` with its depth
-    /// image, in four tiles, on a device of its own: the image's RGBA8 bytes.
     fn render(gpu: &Gpu, program: &Program, size: [u32; 2], t: f32) -> Vec<u8> {
         let shared = &gpu.shared;
         let dev = &shared.device;
@@ -377,11 +342,6 @@ mod tests {
         }
     }
 
-    /// A sphere's picture: covered and opaque within its outline in each of the four tiles, in
-    /// its near half's colour only (the depth test keeps the nearest surface whatever the order
-    /// of the triangles), clear outside it; at another time the colour stage reads that time
-    /// (its colour encoded for the picture). Lavapipe with validation and GPU-assisted validation first, then the GPU
-    /// under the hang watcher (`--ignored a_mesh_picture`).
     #[test]
     #[ignore = "needs a Vulkan device"]
     fn a_mesh_picture_is_drawn_nearest_first_into_its_image() {

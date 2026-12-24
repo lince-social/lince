@@ -1,32 +1,3 @@
-//! The reviewed dependency closure of a job, bounded by [`MAX_INPUTS`].
-//!
-//! A project of a hundred files does not become a hundred handles: only the files the job's
-//! declared closure names travel, and **no directory grant does**. That is the whole design.
-//!
-//! **There is no `from_dir`, and there never will be.** A [`Closure`] is built one explicit
-//! [`Closure::add`] at a time, from bytes the caller already holds. Nothing here walks a folder,
-//! expands a glob, follows an include or reads a sibling. An unrelated private file next to a
-//! sheet is therefore absent for a structural reason, not because a filter happened to exclude
-//! it: it was never named, so it does not exist as far as this module is concerned.
-//!
-//! **Excess is rejected before dispatch.** [`admit`] answers for a whole dispatch — excessive
-//! expansion, a missing dependency and an unavailable tool profile — and names which. A job that
-//! would be refused by the launcher for having too many handles is refused here instead, where
-//! the answer can say *which* bound was passed and by how much.
-//!
-//! **A tree keeps its shape.** Some tools do not read named handles at all: Cargo wants a
-//! `Cargo.toml` with its `Cargo.lock` and `src/` beside it. [`Closure::add_at`] adds a member at
-//! its project-relative path and [`Closure::stage_into`] writes the tree out, so the tool sees the
-//! project it expects. The members are still added one explicit call at a time — there is no
-//! directory walk in the tree form either, and an unrelated private sibling can no more travel in
-//! a tree than in a flat set.
-//!
-//! **Over the handle limit, bundle instead of dropping.** When a set has more members than
-//! handles but not more bytes than the total, [`Closure::bundle`] makes one archive member with
-//! the same reviewed contents, which the tool unpacks inside its own staging. One handle, the
-//! same bytes, nothing silently left behind. [`unbundle`] reads it back, so a test can prove the
-//! contents are the declared set and that the private sibling is still absent.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -39,38 +10,19 @@ use crate::sealed::SealedBlob;
 use crate::staging::plain_name;
 use crate::tool::profile::{Profile, native};
 
-/// The reviewed dependency closure of a job, bounded by [`MAX_INPUTS`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Closure {
     members: BTreeMap<String, Vec<u8>>,
-    /// Declaration order: the order the handles travel in, which is not name order.
     order: Vec<String>,
-    /// The tree form, keyed by project-relative path. Kept apart from `members` on purpose: a
-    /// handle name is one plain file name and a tree path is not, so nothing a bundle writes or
-    /// [`unbundle`] reads back can ever hold a separator.
     tree: BTreeMap<String, Vec<u8>>,
-    /// Declaration order of the tree members, which is the order they are staged in.
     tree_order: Vec<String>,
 }
 
-/// What a closure may hold. A caller may only tighten these: a member past
-/// [`Limitsx::DEFAULT`]`.max_file_bytes` is refused by [`Closure::add`] itself, because no
-/// tightening could ever admit it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limitsx {
-    /// The most members a set may hold. For the flat form it is also bounded by [`MAX_INPUTS`],
-    /// because every flat member travels as one descriptor; for the tree form it is the **whole**
-    /// bound, because a tree member travels as a file inside the invocation's own folder and
-    /// takes no handle at all. A caller that stages a project larger than the default raises this
-    /// and nothing else.
     pub max_files: usize,
-    /// The most bytes a whole dispatch may carry: the flat members and the tree together, so
-    /// neither form can be used to pass the other's ceiling.
     pub max_total_bytes: u64,
     pub max_file_bytes: u64,
-    /// The longest project-relative path a tree member may have, in bytes, separators included.
-    /// It bounds what [`Closure::stage_into`] can be asked to create and keeps every staged path
-    /// inside what a file system will accept; [`Closure::add_at`] refuses a longer one by name.
     pub max_path_len: usize,
 }
 
@@ -89,10 +41,8 @@ impl Default for Limitsx {
     }
 }
 
-/// Why a closure may not travel. Every one of these is answered before dispatch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Excess {
-    /// More members than handles. Bundle them, or reduce the closure.
     Files { limit: usize, found: usize },
     Total { limit: u64, found: u64 },
     File {
@@ -100,13 +50,8 @@ pub enum Excess {
         limit: u64,
         found: u64,
     },
-    /// A declared dependency is not a member — and, because a member must be one plain file name
-    /// added once, a name that could never be a member.
     Missing { name: String },
-    /// The capability has no usable local provider, with the reason the Tools view shows.
     Unavailable { profile: String },
-    /// A tree member's path cannot travel, or could not be written where it says. `why` names the
-    /// offence in words, so a refusal never leaves a reader guessing which rule was broken.
     Path { path: String, why: String },
 }
 
@@ -134,14 +79,6 @@ impl Closure {
         Closure::default()
     }
 
-    /// Add one reviewed member. The name must be one plain file name, added once, of printable
-    /// ASCII with no whitespace — the bundle header carries names on a line, and a name that
-    /// cannot be written there cannot be read back.
-    ///
-    /// Only the per-file ceiling is enforced here, because it is absolute. The file count and the
-    /// total are a property of the whole set and are decided by [`Closure::seal`],
-    /// [`Closure::bundle`] and [`admit`], so a set of 33 can be built and then bundled rather
-    /// than refused one member short of being bundleable.
     pub fn add(&mut self, name: &str, bytes: Vec<u8>) -> Result<(), Excess> {
         let usable = plain_name(name)
             && name.len() <= 255
@@ -164,7 +101,6 @@ impl Closure {
         Ok(())
     }
 
-    /// The members, in declaration order.
     pub fn names(&self) -> Vec<&str> {
         self.order.iter().map(String::as_str).collect()
     }
@@ -177,7 +113,6 @@ impl Closure {
         self.order.is_empty()
     }
 
-    /// One member's bytes.
     pub fn get(&self, name: &str) -> Option<&[u8]> {
         self.members.get(name).map(Vec::as_slice)
     }
@@ -186,9 +121,6 @@ impl Closure {
         self.members.values().map(|bytes| bytes.len() as u64).sum()
     }
 
-    /// Whether the whole set fits `limits`, naming the first bound it passes. The file count is
-    /// checked against the stricter of `limits.max_files` and [`MAX_INPUTS`]: a caller cannot
-    /// raise the launcher's own bound.
     pub fn check(&self, limits: &Limitsx) -> Result<(), Excess> {
         let handles = limits.max_files.min(MAX_INPUTS);
         if self.order.len() > handles {
@@ -217,8 +149,6 @@ impl Closure {
         Ok(())
     }
 
-    /// Seal every member as memory the tool can map read-only. Refuses before dispatch when the
-    /// set exceeds [`MAX_INPUTS`], naming the excess.
     pub fn seal(&self, limits: &Limitsx) -> Result<Vec<Input>, Excess> {
         self.check(limits)?;
         let mut inputs = Vec::with_capacity(self.order.len());
@@ -233,14 +163,6 @@ impl Closure {
         Ok(inputs)
     }
 
-    /// Bundle the set as one archive member when the file count would exceed the handle limit but
-    /// the bytes would not: one handle, the same reviewed contents, and the tool unpacks it
-    /// inside its own staging.
-    ///
-    /// The format is this crate's own, written here and read by [`unbundle`]: a magic line, a
-    /// member count, one `<length> <name>` line per member in declaration order, a blank line,
-    /// then the bytes end to end. It has no compression, no paths, no attributes and no
-    /// extraction logic to get wrong.
     pub fn bundle(&self, name: &str) -> Result<Input, Excess> {
         if !plain_name(name) {
             return Err(Excess::Missing { name: name.into() });
@@ -252,8 +174,6 @@ impl Closure {
         Ok(Input::Sealed(blob))
     }
 
-    /// The archive bytes [`Closure::bundle`] seals: the same reviewed contents, readable back
-    /// with [`unbundle`] and hashable by a caller that records what travelled.
     pub fn bundled(&self) -> Result<Vec<u8>, Excess> {
         let total = self.total_bytes();
         if total > Limitsx::DEFAULT.max_total_bytes {
@@ -281,18 +201,6 @@ impl Closure {
     }
 
 
-    /// Add one reviewed member **at its project-relative path**, so a tool that expects a tree —
-    /// a Cargo project with its manifest, lockfile and `src/` beside each other — sees one. The
-    /// members are still added explicitly, one at a time: there is no directory walk here, and an
-    /// unrelated private sibling can no more travel in a tree than in a flat set.
-    ///
-    /// The path must be relative, `/`-separated and plain: every rule below is checked here and
-    /// the offending one is named on refusal, because a path that is refused at staging time has
-    /// already been written somewhere.
-    ///
-    /// Only the per-file and per-path ceilings are enforced here, for the same reason
-    /// [`Closure::add`] enforces only its own: the count and the total are properties of the whole
-    /// set, which [`Closure::stage_into`] and [`admit`] decide.
     pub fn add_at(&mut self, path: &str, bytes: Vec<u8>) -> Result<(), Excess> {
         let refuse = |why: &str| {
             Err(Excess::Path {
@@ -361,7 +269,6 @@ impl Closure {
         Ok(())
     }
 
-    /// The tree members' paths, in declaration order.
     pub fn tree_names(&self) -> Vec<&str> {
         self.tree_order.iter().map(String::as_str).collect()
     }
@@ -370,7 +277,6 @@ impl Closure {
         self.tree_order.len()
     }
 
-    /// One tree member's bytes, by its project-relative path.
     pub fn tree_get(&self, path: &str) -> Option<&[u8]> {
         self.tree.get(path).map(Vec::as_slice)
     }
@@ -379,14 +285,6 @@ impl Closure {
         self.tree.values().map(|bytes| bytes.len() as u64).sum()
     }
 
-    /// Whether the tree fits `limits`, naming the first bound it passes.
-    ///
-    /// **[`MAX_INPUTS`] does not apply here, and that is the point.** A flat member travels as one
-    /// descriptor the launcher passes to the worker, so the handle limit bounds it; a tree member
-    /// travels as a file inside the invocation's own folder and takes no descriptor at all. The
-    /// tree is therefore bounded by `limits.max_files` on its own — raised by a caller that stages
-    /// a whole project — and by the bytes, which are counted **together with the flat members** so
-    /// that neither form is a way past the other's ceiling.
     pub fn check_tree(&self, limits: &Limitsx) -> Result<(), Excess> {
         if self.tree_order.len() > limits.max_files {
             return Err(Excess::Files {
@@ -424,17 +322,6 @@ impl Closure {
         Ok(())
     }
 
-    /// Write the tree into `root`, creating only directories the members name, and answer with
-    /// the files written in declaration order.
-    ///
-    /// **Nothing is written outside `root`, and no link is ever followed.** The path is not
-    /// trusted as a string: it was checked component by component by [`Closure::add_at`], it is
-    /// checked again here, and the target is built by joining those checked components onto
-    /// `root` one at a time — never by `root.join(path)` on the whole string. Each directory is
-    /// made with [`fs::DirBuilder`] and, when it already exists, re-read with
-    /// [`fs::symlink_metadata`] so a symlink that someone put there is refused instead of
-    /// followed. Each file is opened `O_NOFOLLOW` **and** `O_EXCL`, so an existing name of any
-    /// kind — a link above all — is a refusal and never a write through it.
     pub fn stage_into(&self, root: &Path, limits: &Limitsx) -> Result<Vec<PathBuf>, Excess> {
         self.check_tree(limits)?;
         let mut written = Vec::with_capacity(self.tree_order.len());
@@ -497,11 +384,8 @@ impl Closure {
     }
 }
 
-/// The first line of a bundle.
 pub const MAGIC: &str = "LINCE-CLOSURE-1";
 
-/// Reads a bundle back: the declared members in declaration order. Refuses anything that is not
-/// exactly what [`Closure::bundle`] writes.
 pub fn unbundle(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let header_end = bytes
         .windows(2)
@@ -557,20 +441,6 @@ pub fn unbundle(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     Ok(members)
 }
 
-/// Reject excessive expansion, missing dependencies and an unavailable tool profile **before**
-/// dispatch, in that order: the size answer does not depend on the profile, and a missing
-/// dependency is more useful to hear than a missing tool.
-///
-/// `required` is the adapter's declared input roles ([`crate::tool::Adapter::inputs`]): every one
-/// of them must be a member, so a check that silently covered less than it claimed — a schematic
-/// parity run with no sheet, a timing run with no corner — cannot be dispatched. For an adapter
-/// that stages a tree ([`crate::tool::STAGES_A_TREE`]) those roles are project-relative paths and
-/// the members are looked for in the tree, which is the same question asked of the other form.
-///
-/// **Both forms are bounded, by different bounds, and neither is left unbounded.** The flat set is
-/// bounded by the handle limit ([`Closure::check`]); the tree is bounded by the file count and the
-/// bytes ([`Closure::check_tree`]) because its members are files and not descriptors, so
-/// [`MAX_INPUTS`] has nothing to say about them. The byte total is counted over both together.
 pub fn admit(
     closure: &Closure,
     limits: &Limitsx,

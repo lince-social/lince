@@ -1,5 +1,3 @@
-//! Rebuild the confirmed cut history through Geist. Every issued gram must reach
-//! the product, a traceable reusable lot or waste. No forecast enters this path.
 use super::*;
 use lince_ailuros_project::stock::{Cut, PATH, Record};
 use lince_laboratory::geist::site::stock::{
@@ -7,8 +5,6 @@ use lince_laboratory::geist::site::stock::{
 };
 use std::collections::BTreeMap;
 
-/// Lot ids are stable in posting order. The fourth id in each group belongs to
-/// waste, which can never be selected as an input.
 fn ledger(record: &Record) -> Result<Ledger, String> {
     let mut lots = BTreeMap::new();
     let mut materials = BTreeMap::new();

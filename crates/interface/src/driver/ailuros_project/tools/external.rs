@@ -1,5 +1,3 @@
-//! Freeze the locally selected provider, then check its bytes again
-//! on the background worker before starting the confined invocation.
 use super::*;
 use lince_worker::tool::Adapter;
 use std::path::PathBuf;
@@ -129,8 +127,6 @@ impl External {
 }
 
 impl External {
-    /// The technology file set in the selected installation. File names,
-    /// lengths and bytes enter the digest in sorted order without host paths.
     pub fn ice40_library(&self) -> Result<String, String> {
         use std::{fs, io::Read};
         if self.adapter.id != "yosys.synthesize" {

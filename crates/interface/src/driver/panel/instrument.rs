@@ -1,5 +1,3 @@
-//! Shared lifecycle of a Laboratory instrument. Keep the last completed
-//! reading visible while another request runs or is refused.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

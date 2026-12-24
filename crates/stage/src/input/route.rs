@@ -1,27 +1,11 @@
-//! Which target an ordered input acts on, when the scene changes between an event and its
-//! handling (design: `04c` C12.2; `05d` §7). Pure logic: the Stage feeds it events and applied
-//! transactions; it says where each event goes, now or later.
-//!
-//! - **F1** every key, button and scroll has one sequence number and acts on exactly one target.
-//! - **F2** the target of an event is decided with every earlier event's focus effects applied:
-//!   keys Content passed on after handing focus away (`FocusChange::at_seq`) are re-sent to the
-//!   new target, in order, with their original times.
-//! - **The barrier**: while native input is unanswered (`in_flight`), an ordered event bound for a
-//!   target that is not native content waits in `hold`, in order, until the transaction that
-//!   covers it is applied — or 50 ms, with an overrun record. Native-bound events never wait unless
-//!   something is already waiting; pointer motion is not ordered and never waits.
-
 use lince_wire::{InputSeq, ItemId, Ns, WindowId};
 use std::collections::VecDeque;
 
-/// Who keyboard input goes to (C12.1 `FocusTarget`, the parts this package has).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Target {
     #[default]
     None,
-    /// A native item, a focus scope; which node inside it has focus is Content's state alone.
     Native(ItemId),
-    /// A program window.
     Program(WindowId),
 }
 
@@ -31,42 +15,30 @@ impl Target {
     }
 }
 
-/// An ordered event: a key, a button, a scroll.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ordered<E> {
     pub seq: InputSeq,
     pub time: Ns,
-    /// Where a pointer event lands, decided by hit testing when it happened; `None` for events
-    /// that follow the keyboard focus.
     pub at: Option<Target>,
     pub ev: E,
 }
 
-/// A routing decision.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Delivery<E> {
     pub to: Target,
     pub event: Ordered<E>,
-    /// Re-sent after Content handed focus away: it had gone to Content first, and Content will
-    /// not act on it (key repeats among these are dropped by the caller).
     pub redelivered: bool,
 }
 
-/// Most events `hold` keeps (C12.2: a bounded queue of 256).
 pub const HOLD_CAPACITY: usize = 256;
-/// How long the barrier waits for Content before it gives up (with an overrun record).
 pub const BARRIER_NS: Ns = 50_000_000;
 
-/// The routing state of a seat.
 #[derive(Debug)]
 pub struct Router<E> {
     focus: Target,
-    /// The target before the current native item took focus (`FocusRequest::Previous`).
     previous: Target,
-    /// Ordered events sent to Content and not yet covered by a transaction: (event, sent at).
     in_flight: VecDeque<(Ordered<E>, Ns)>,
     hold: VecDeque<Ordered<E>>,
-    /// The barrier gave up on Content this many times.
     pub overruns: u64,
 }
 
@@ -99,8 +71,6 @@ impl<E: Clone> Router<E> {
         self.hold.len()
     }
 
-    /// The Stage decides focus (a click, a binding, a workspace switch): it applies before the
-    /// next event is routed.
     pub fn set_focus(&mut self, to: Target) {
         if to == self.focus {
             return;
@@ -111,7 +81,6 @@ impl<E: Clone> Router<E> {
         self.focus = to;
     }
 
-    /// An ordered event arrives: delivered now, or held behind unanswered native input.
     pub fn route(&mut self, ev: Ordered<E>, now: Ns, out: &mut Vec<Delivery<E>>) {
         if !self.hold.is_empty() {
             if self.hold.len() >= HOLD_CAPACITY {
@@ -124,8 +93,6 @@ impl<E: Clone> Router<E> {
         self.dispatch(ev, now, out);
     }
 
-    /// Routes one event against the current state; `false` if it had to wait (it is then at
-    /// the back of `hold`).
     fn dispatch(&mut self, ev: Ordered<E>, now: Ns, out: &mut Vec<Delivery<E>>) {
         let to = ev.at.unwrap_or(self.focus);
         if to.is_native() {
@@ -146,9 +113,6 @@ impl<E: Clone> Router<E> {
         }
     }
 
-    /// A transaction was applied: it covers input up to `covers`, and may hand focus away from
-    /// native content (`change`: the new target and the last input Content handled under the
-    /// old focus). Re-sends what Content will not act on, then releases what waited.
     pub fn applied(
         &mut self,
         covers: InputSeq,
@@ -180,7 +144,6 @@ impl<E: Clone> Router<E> {
         self.release(now, out);
     }
 
-    /// Routes held events, in order, while nothing native is unanswered.
     fn release(&mut self, now: Ns, out: &mut Vec<Delivery<E>>) {
         while let Some(ev) = self.hold.pop_front() {
             let to = ev.at.unwrap_or(self.focus);
@@ -198,8 +161,6 @@ impl<E: Clone> Router<E> {
         self.release(now, out);
     }
 
-    /// Time passes: the barrier gives up 50 ms after the oldest unanswered native event was
-    /// sent. Returns whether it gave up.
     pub fn tick(&mut self, now: Ns, out: &mut Vec<Delivery<E>>) -> bool {
         match self.deadline() {
             Some(at) if now >= at => {
@@ -210,7 +171,6 @@ impl<E: Clone> Router<E> {
         }
     }
 
-    /// When `tick` must run next: only while something waits.
     pub fn deadline(&self) -> Option<Ns> {
         if self.hold.is_empty() {
             return None;
@@ -226,20 +186,13 @@ mod tests {
     const ITEM: Target = Target::Native(1);
     const PROGRAM: Target = Target::Program(9);
 
-    /// A step of the model: who acts next.
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Step {
-        /// The Stage receives the next raw key.
         Key,
-        /// Content handles the next native delivery in its queue.
         Content,
-        /// The Stage applies the next transaction Content sent.
         Txn,
     }
 
-    /// The model of `04c` C12.4, first case: keys k1, k2, k3; Content hands focus to a program
-    /// while handling k1 (at_seq = 1). Sequential truth: k1 acts on native content, k2 and k3 on
-    /// the program. Returns the target each key acted on.
     fn run(order: &[Step]) -> Vec<Vec<Target>> {
         let mut r: Router<u64> = Router::default();
         r.set_focus(ITEM);
@@ -302,7 +255,6 @@ mod tests {
         acted
     }
 
-    /// Every order of the three actors, with enough steps for everything to finish.
     fn orders(len: usize) -> Vec<Vec<Step>> {
         let mut all = vec![Vec::new()];
         for _ in 0..len {

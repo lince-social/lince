@@ -1,12 +1,3 @@
-//! The Content thread (`02a` §1.2 "Content loop", `05e` §1, `04c` C12).
-//!
-//! Content sleeps until something arrives, then runs one turn, always in this order: every
-//! waiting input through the next button press; dependents of changes; the backend (bounded, and it
-//! stops as soon as input arrives); dependents again; layout of what is marked, for items being
-//! shown; encoding of the changed chunks into GPU-mapped memory; one transaction, applied whole by
-//! the Stage. Then, while no input waits, one unit of deferred work at a time (building an item
-//! that is about to be shown), at most 0.5 ms each.
-
 use crate::bus::Envelope;
 use crate::encode::{Encoder, publish};
 use crate::reactive::RtExt;
@@ -28,20 +19,13 @@ use lince_wire::{
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-/// Longest deferred unit (`02a` §1.2 step 8).
 pub const UNIT_NS: u64 = 500_000;
-/// Deferred units gathered into one transaction, at most (`02a` §1.2 step 8).
 pub const UNITS_PER_TXN_NS: u64 = 4_000_000;
-/// How long Live demand lasts before the item is built (see [`Sched::promote_dwell_ns`]).
 pub const PROMOTE_DWELL_NS: u64 = 100_000_000;
-/// Budget for backend messages per turn (`02a` §1.2 step 3).
 pub const BUS_BUDGET_NS: u64 = 2_000_000;
-/// Live demand that ended this long ago releases the presentation (`02b` §4.2).
 pub const RELEASE_GRACE_NS: u64 = 2_000_000_000;
-/// MIME type of native text selections.
 pub const TEXT_MIME: &str = "text/plain;charset=utf-8";
 
-/// One Content turn, for the measurement records (`02f` Part 17).
 #[cfg(feature = "measure")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TurnRec {
@@ -57,15 +41,10 @@ pub struct TurnRec {
     pub chunks: u32,
 }
 
-/// How Content schedules the builds of items the views asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sched {
-    /// The newest demands first (in the Stage's order); otherwise first come, first built.
     pub newest_first: bool,
-    /// Deferred units gathered into one transaction, at most this long; 0: one per unit.
     pub units_per_txn_ns: u64,
-    /// An item is built once its Live demand has lasted this long: a card that only sweeps
-    /// through the view (a layout in motion, a fast pan) is never built (0: at once).
     pub promote_dwell_ns: u64,
 }
 
@@ -79,71 +58,47 @@ impl Default for Sched {
     }
 }
 
-/// What an Area of Influence is doing, as Content shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AreaStatus {
-    /// Its rules apply.
     Active,
-    /// A write was refused or conflicted: the Area stops until resumed (R22).
     Suspended(Conflict),
     Paused(PauseReason),
 }
 
-/// The Content thread's state.
 pub struct Content {
     pub w: World,
     pub turn: u64,
     covers_input: InputSeq,
     published_input: InputSeq,
-    /// Clicks of assistive technology run this turn (`Txn::access`, stage DS-47): filled only
-    /// here, from the accessibility bridge's requests, never through `World`.
     access_clicks: Vec<(ItemId, lince_wire::NodeRef)>,
-    /// `Tab` passed an item's last (first) control this turn (`Txn::tab_out`): the Stage moves the
-    /// keyboard to the next element in reading order (stage DS-58; the shell's one-off).
     tab_out: Option<lince_wire::TabOut>,
     #[allow(
         clippy::vec_box,
         reason = "transactions travel through the rings as boxes; the boxes are what is recycled"
     )]
     txn_pool: Vec<Box<Txn>>,
-    /// Items waiting to be built, nearest first (the Stage's demand order).
     pub deferred: VecDeque<ItemId>,
-    /// The items in `deferred`, so a burst of a thousand demands does not search the queue
-    /// a thousand times.
     queued: rustc_hash::FxHashSet<ItemId>,
-    /// Backend messages not yet applied (the Program fills it from the Bus).
     pub bus: VecDeque<Envelope>,
-    /// Presses dropped by the binding-generation rule: their releases are dropped too (C12.3).
     dropped_press: Vec<(ItemId, u32)>,
-    /// The newest turns' records (at most 8,192; older ones are dropped in halves).
     #[cfg(feature = "measure")]
     pub records: Vec<TurnRec>,
-    /// Over the whole run: turns, Content's busy time in them, transactions published.
     #[cfg(feature = "measure")]
     pub turns_total: u64,
     #[cfg(feature = "measure")]
     pub busy_ns: u64,
     #[cfg(feature = "measure")]
     pub txns_total: u64,
-    /// Where the next Live demand of this turn goes in the deferred queue: the newest demands
-    /// are built first, in the order the Stage sent them (nearest the view's centre first).
     front: usize,
-    /// How builds are scheduled (kept switchable to measure against the plain queue).
     pub sched: Sched,
-    /// Items whose Live demand ended and whose release grace runs: only these are looked at
-    /// each turn (a turn costs what changed, not the number of items).
     releasing: rustc_hash::FxHashSet<ItemId>,
     pub access: Option<crate::access::Access>,
-    /// Area writes waiting for their receipt: mutation → (world, Record).
     dyn_pending: rustc_hash::FxHashMap<crate::bus::MutationId, (WorldId, RecordKey)>,
     pub areas: rustc_hash::FxHashMap<AreaId, AreaStatus>,
     stop: bool,
-    /// Component code ran since the last turn (a handler, a backend message, a worker's result, a
-    /// build): the turn-end hooks run ([`World::on_turn_end`]).
     ran: bool,
 }
 
-/// The default text style of Content's own UI.
 pub fn default_text() -> TextStyle {
     TextStyle {
         face: 0,
@@ -154,7 +109,6 @@ pub fn default_text() -> TextStyle {
 }
 
 impl Content {
-    /// Content over the grants the Stage made and the font database shared with it.
     pub fn new(grants: ContentGrants, fonts: Arc<FontDb>) -> Result<Content, String> {
         let ContentGrants {
             block_index,
@@ -205,7 +159,6 @@ impl Content {
         self.stop
     }
 
-    /// Something the Stage gave back (G5).
     pub fn free(&mut self, msg: FreeMsg) {
         match msg {
             FreeMsg::Chunk {
@@ -226,8 +179,6 @@ impl Content {
         }
     }
 
-    /// Opens a step if none is open (C-123): the input of a turn and the turn are one step, and
-    /// list rows are built in it only while it stays within [`crate::list::STEP_NS`].
     fn open_step(&mut self) {
         if self.w.step_started == 0 {
             self.w.step_started = now_ns();
@@ -236,10 +187,6 @@ impl Content {
         }
     }
 
-    /// Handles one event from the Stage. After an input event, what its handler changed runs its
-    /// dependents before the next event is handled, so a key sees what the key before it made —
-    /// the editor an Enter opened, the draft a typed character updated (C-129; Life's LF-23 found
-    /// both with keys sent at once).
     pub fn handle(&mut self, ev: UiEvent) {
         let input = matches!(
             ev,
@@ -720,9 +667,6 @@ impl Content {
         }
     }
 
-    /// An event from Dynamics. An Area's write is an ordinary Record edit through the store
-    /// (shown at once, sent to the backend, confirmed by receipt); its receipt goes back to
-    /// Dynamics, so a refused write suspends the Area (R22).
     pub fn dynamics(&mut self, ev: DynContentEvent) {
         self.ran = true;
         match ev {
@@ -835,13 +779,11 @@ impl Content {
         Some(id)
     }
 
-    /// Resumes a suspended or paused Area ([`World::resume_area`]).
     pub fn resume_area(&mut self, area: AreaId) {
         self.areas.insert(area, AreaStatus::Active);
         self.w.resume_area(area);
     }
 
-    /// Receipts of Area writes go back to Dynamics.
     fn dyn_receipts(&mut self) {
         for (id, accepted) in self.w.store.receipts.drain(..) {
             if let Some((world, record)) = self.dyn_pending.remove(&id) {
@@ -864,7 +806,6 @@ impl Content {
         self.w.perform_action(a, n);
     }
 
-    /// A key, delivered to Content's own focus inside native content (C12.2).
     fn key(
         &mut self,
         seq: InputSeq,
@@ -980,9 +921,6 @@ impl Content {
         self.forward_undo(ks, mods);
     }
 
-    /// An undo chord no element used (a text field undoes its own text and keeps it) is the
-    /// Stage's command (stage DS-84, shell's one-off): `Ctrl+Z` undoes the scene's newest change,
-    /// `Ctrl+Shift+Z` and `Ctrl+Y` redo.
     fn forward_undo(&mut self, ks: u32, mods: Mods) {
         if !mods.has(Mods::CTRL) || mods.has(Mods::ALT) || mods.has(Mods::SUPER) {
             return;
@@ -997,9 +935,6 @@ impl Content {
         self.w.stage_command(command);
     }
 
-    /// The key handlers of `item`'s root, for a key nothing focused used (`focused`: the control
-    /// that left it, `NIL` when nothing in the item has focus; the root's handlers did not run
-    /// already as the focused control's). Whether the key was used.
     fn root_key(
         &mut self,
         item: ItemId,
@@ -1049,7 +984,6 @@ impl Content {
         ));
     }
 
-    /// Runs an edit on field `n` and carries out what it asks for.
     fn edit_field(
         &mut self,
         n: NodeIdx,
@@ -1144,9 +1078,6 @@ impl Content {
         false
     }
 
-    /// A pointer event on a control (C12.3): a press acts only on the control that was displayed
-    /// — the node must exist with the binding generation the Stage saw — or on nothing, and
-    /// then its release is dropped with it.
     fn pointer(
         &mut self,
         item: ItemId,
@@ -1325,7 +1256,6 @@ impl Content {
         }
     }
 
-    /// The input-method state of the focused field, when it changed (C12.2, R10).
     fn ime_state(&mut self) -> Option<Option<ImeState>> {
         if !self.w.ime_dirty {
             return None;
@@ -1366,9 +1296,6 @@ impl Content {
         }))
     }
 
-    /// Lays out every item marked for layout that is being shown, then brings list rows into
-    /// existence; repeats while that creates new work (rows built this turn are laid out this
-    /// turn).
     fn layout(&mut self) {
         if !self.w.area_fields.is_empty() {
             self.w.touch_owing_fields();
@@ -1440,8 +1367,6 @@ impl Content {
         }
     }
 
-    /// One turn after the input of this turn was handled (`05e` §1 steps 2–7). Returns the
-    /// transaction, if anything changed or input must be acknowledged.
     pub fn turn(&mut self) -> Option<Box<Txn>> {
         self.open_step();
         self.take_wanted();
@@ -1580,8 +1505,6 @@ impl Content {
         Some(txn)
     }
 
-    /// One unit of deferred work (step 8): builds waiting items until 0.5 ms have passed.
-    /// Returns whether more items wait.
     pub fn unit(&mut self) -> bool {
         self.take_wanted();
         let t0 = real_ns();
@@ -1608,8 +1531,6 @@ impl Content {
         self.items_due()
     }
 
-    /// Whether `item` should be built at `now`: `None` if it is no longer demanded Live,
-    /// `Some(false)` while its Live demand is younger than the promotion dwell.
     fn due(&self, item: ItemId, now: u64) -> Option<bool> {
         let it = self.w.items.get(&item).filter(|i| i.demand == Lod::Live)?;
         Some(
@@ -1618,7 +1539,6 @@ impl Content {
         )
     }
 
-    /// Whether some deferred item can be built (or dropped) now.
     fn items_due(&self) -> bool {
         let now = real_ns();
         self.deferred
@@ -1626,13 +1546,10 @@ impl Content {
             .any(|&i| self.due(i, now) != Some(false))
     }
 
-    /// Whether deferred work can be done now: an item to build, or list rows owed (C-123), which
-    /// the next turn builds.
     pub fn deferred_due(&self) -> bool {
         self.items_due() || self.w.lists_owe() || self.w.fields_owe()
     }
 
-    /// When the next waiting item's dwell ends on CLOCK_MONOTONIC.
     fn next_due(&self) -> Option<u64> {
         self.deferred
             .iter()
@@ -1646,7 +1563,6 @@ impl Content {
             .min()
     }
 
-    /// Whether deferred work waits.
     pub fn has_work(&self) -> bool {
         self.deferred_due()
             || !self.w.wants_build.is_empty()
@@ -1658,7 +1574,6 @@ impl Content {
             || self.w.next_timer().is_some_and(|t| t <= now_ns())
     }
 
-    /// Items declared with Live demand already given (C-44) wait for a build like any other.
     fn take_wanted(&mut self) {
         for id in std::mem::take(&mut self.w.wants_build) {
             if self.queued.insert(id) {
@@ -1667,7 +1582,6 @@ impl Content {
         }
     }
 
-    /// Runs the thread until `UiEvent::Stop` (the real loop over the wire rings and the bus).
     pub fn run(mut self, mut ends: ContentEnds, mut bus: Option<crate::bus::BusEnds>) -> Content {
         if bus.as_ref().is_some_and(|b| b.access.is_some()) && self.access.is_none() {
             self.attach_access();
@@ -1762,7 +1676,6 @@ impl Content {
         self
     }
 
-    /// Requests for the backend and commands for Dynamics leave after each turn.
     fn send_out(&mut self, ends: &mut ContentEnds, bus: &mut Option<crate::bus::BusEnds>) {
         for c in self.w.dyn_out.drain(..) {
             ends.dyn_tx.send(c);
@@ -1800,9 +1713,6 @@ impl Content {
         }
     }
 
-    /// An action from assistive technology, addressed to an AccessKit node id (the Program's
-    /// adapter thread): resolved to its row and run through the same handlers as input. A focus
-    /// change it makes reaches the Stage in the transaction as usual.
     pub fn access_request(&mut self, req: accesskit::ActionRequest) {
         let Some(n) = self
             .access
@@ -1887,8 +1797,6 @@ impl Content {
         }
     }
 
-    /// Attaches an assistive-technology client (the Program's AccessKit adapter thread): the
-    /// next turn builds the whole tree, later turns only what changed.
     pub fn attach_access(&mut self) {
         self.access = Some(crate::access::Access::attach(false));
         let all: Vec<NodeIdx> = (0..self.w.rows.live.len() as u32)
@@ -1897,7 +1805,6 @@ impl Content {
         self.w.sem_dirty.extend(all);
     }
 
-    /// The tree updates produced since the last call, oldest first, for the adapter.
     pub fn take_access_updates(&mut self) -> Vec<accesskit::TreeUpdate> {
         self.access
             .as_mut()
@@ -1905,7 +1812,6 @@ impl Content {
             .unwrap_or_default()
     }
 
-    /// The store, for the Program to drain requests from.
     pub fn store(&mut self) -> &mut Store {
         &mut self.w.store
     }

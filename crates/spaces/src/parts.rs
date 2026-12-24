@@ -1,6 +1,3 @@
-//! The few parts the Space Castles add to the shared panel kit (`lince_controls::look`): a
-//! button that shows it is the chosen one, the buttons a few Castles drew at their own size, and
-//! the libraries' credits.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},
@@ -9,10 +6,8 @@ use lince_content::{
 };
 use lince_controls::look;
 
-/// A panel's caption and label size.
 pub const CAPTION: f32 = look::SMALL;
 
-/// The kit's button; the chosen one of a set takes a light accent fill.
 pub fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -27,8 +22,6 @@ pub fn button(
     b
 }
 
-/// The kit's button with its own label size, padding (across, down) and least height (a few
-/// panels drew theirs at their own size).
 #[allow(clippy::too_many_arguments)]
 pub fn styled_button(
     w: &mut World,
@@ -53,7 +46,6 @@ pub fn styled_button(
     n
 }
 
-/// A Castle's button (the Castles' feeds and Simulation's): the kit's button, 8 × 4 padding.
 pub fn castle_button(
     w: &mut World,
     parent: NodeIdx,
@@ -72,7 +64,6 @@ pub fn castle_button(
     )
 }
 
-/// A button's look, chosen or not.
 pub fn visual(selected: bool) -> Visual {
     Visual {
         fill: if selected {
@@ -84,7 +75,6 @@ pub fn visual(selected: bool) -> Visual {
     }
 }
 
-/// The kit's captioned field; returns the input.
 pub fn field(
     w: &mut World,
     parent: NodeIdx,
@@ -95,8 +85,6 @@ pub fn field(
     look::field(w, parent, caption, value, max_chars)
 }
 
-/// The kit's panel frame for a Sand that had a Sand type (its outer frame takes the Sand's
-/// background, border and roundness); returns the body.
 pub fn sand_frame(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
     let body = look::frame(w, parent, title);
     let frame = w.rows.parent[body as usize];
@@ -104,22 +92,17 @@ pub fn sand_frame(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
     body
 }
 
-/// The kit's wrapping row.
 pub fn row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     look::wrap_row(w, parent)
 }
 
-/// "Licenses" in `controls`, which shows the libraries' credits under it in `parent`: up to 240
-/// high, scrolling, one card per library (its name; pressed, its authors and licence).
 pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: Credits) {
     let open = credits_button(w, controls);
     credits_area(w, parent, open, entries);
 }
 
-/// The libraries a Castle names: name, authors, licence.
 pub type Credits = &'static [(&'static str, &'static str, &'static str)];
 
-/// The "Licenses" button; its signal says whether the credits show.
 pub fn credits_button(w: &mut World, controls: NodeIdx) -> Signal<bool> {
     let open = w.signal(false);
     let toggle = look::button(w, controls, look::tr(look::Tr::Licenses), move |w| {
@@ -133,7 +116,6 @@ pub fn credits_button(w: &mut World, controls: NodeIdx) -> Signal<bool> {
     open
 }
 
-/// The credits, while `open`: built the first time they show.
 pub fn credits_area(w: &mut World, parent: NodeIdx, open: Signal<bool>, entries: Credits) {
     let mut l = LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(8.);
     l.max[1] = 240.;

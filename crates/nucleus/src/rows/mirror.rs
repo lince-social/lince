@@ -1,5 +1,3 @@
-//! The consumer's replica of one subscription.
-
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
@@ -9,22 +7,12 @@ use serde_json::Value;
 
 use super::{Axes, Delta, GroupCell, Row, RowKey, Snapshot, arrange::GroupState, diff::apply_list};
 
-/// A delta did not apply to the revision held. Apply nothing more until a
-/// fresh snapshot arrives: ask the Cell to resynchronise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gap {
-    /// The revision the mirror holds, if any.
     pub held: Option<u64>,
-    /// The revision the delta applies to.
     pub base: u64,
 }
 
-/// What a consumer keeps of one subscription: the revision, every key in
-/// order, the rows of its window in full, and each row's groups.
-///
-/// It is also the reference for how snapshots and deltas are applied: a delta
-/// applies only to the revision it names, and leaves the mirror holding exactly
-/// the rows of the delta's window.
 #[derive(Clone, Debug, Default)]
 pub struct Mirror {
     revision: Option<u64>,
@@ -39,12 +27,10 @@ impl Mirror {
         Self::default()
     }
 
-    /// The revision held; `None` before the first snapshot and after a gap.
     pub fn revision(&self) -> Option<u64> {
         self.revision
     }
 
-    /// Every key of the result, in order.
     pub fn keys(&self) -> &[RowKey] {
         &self.keys
     }
@@ -53,7 +39,6 @@ impl Mirror {
         self.keys.len()
     }
 
-    /// The positions held in full.
     pub fn window(&self) -> Range<u32> {
         self.window.clone()
     }
@@ -62,15 +47,12 @@ impl Mirror {
         self.rows.get(&key)
     }
 
-    /// The rows of the window, in order.
     pub fn rows(&self) -> impl Iterator<Item = &Row> {
         self.keys[self.window.start as usize..self.window.end as usize]
             .iter()
             .filter_map(|key| self.rows.get(key))
     }
 
-    /// Every row in order, as whole-row consumers expect them, when the
-    /// window covers the whole result.
     pub fn values(&self) -> Option<Vec<Value>> {
         (self.window.start == 0 && self.window.end as usize == self.keys.len()).then(|| {
             self.keys
@@ -81,17 +63,14 @@ impl Mirror {
         })
     }
 
-    /// The groups of the row with this key, when the result is grouped.
     pub fn group(&self, key: RowKey) -> Option<GroupCell> {
         self.groups.as_ref()?.cells.get(&key).copied()
     }
 
-    /// The group axes, in order, when the result is grouped.
     pub fn axes(&self) -> Option<&Axes> {
         self.groups.as_ref().map(|groups| &groups.axes)
     }
 
-    /// Replaces everything with the snapshot.
     pub fn apply_snapshot(&mut self, snapshot: &Snapshot) {
         self.revision = Some(snapshot.revision);
         self.keys = snapshot.keys.to_vec();
@@ -107,9 +86,6 @@ impl Mirror {
             .map(|groups| GroupState::from_groups(groups, &self.keys));
     }
 
-    /// Applies a delta, or reports a gap and applies nothing when it does not
-    /// follow the revision held. A delta that does not fit what is held is a
-    /// gap as well; the mirror then holds no revision until a snapshot.
     pub fn apply_delta(&mut self, delta: &Delta) -> Result<(), Gap> {
         let gap = Gap {
             held: self.revision,

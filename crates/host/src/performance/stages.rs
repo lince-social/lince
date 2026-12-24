@@ -1,9 +1,6 @@
-//! Published timing labels in report order.
-
 use serde::{Serialize, Serializer};
 
 catalog! {
-    /// Measures elapsed time for one named step.
     #[derive(Clone, Copy, Eq, PartialEq)]
     Stage, pub, {
         DesktopDispatch => "desktop-dispatch",

@@ -1,4 +1,3 @@
-//! Projects desktop layout into visible rectangles and scroll bounds.
 // non-lean-yet
 
 #[cfg(feature = "layout-telemetry")]

@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Synchronization, catch-up, and remote roster reconciliation.
-
 use std::collections::HashMap;
 
 use iroh::{EndpointAddr, EndpointId, endpoint::Connection};
@@ -25,7 +23,6 @@ impl Wire {
         self.run_sync(true).await
     }
 
-    /// Periodic catch-up honors each contact's interval; explicit sync can still force a pass.
     pub async fn scheduled_sync(&self) -> Result<usize, EngineError> {
         self.run_sync(false).await
     }
@@ -180,7 +177,6 @@ impl Wire {
         self.push_outbox_window(OutboxScope::All).await
     }
 
-    /// Deliver active document edits only to connected recipients with queued sharing rights.
     pub async fn push_live_edits(&self, records: &[String]) -> Result<usize, EngineError> {
         if records.is_empty() {
             return Ok(0);

@@ -1,23 +1,12 @@
-//! Checksummed frames: how entries and snapshot items are laid out in a file.
-//!
-//! A frame is `mark (4) · length (4) · CRC-32C of length and payload (4) · payload`. The mark lets a
-//! reader find the next frame after damage; the checksum decides whether a frame is whole. A
-//! damaged region followed by good frames is skipped and reported; damage that reaches the end of
-//! the file is a torn tail, what a crash in the middle of a write leaves, and ends the file.
-
-/// Marks the start of a frame: "LJN1" read as little-endian bytes.
 pub const MARK: [u8; 4] = *b"LJN1";
 
-/// Bytes before a frame's payload.
 pub const HEADER: usize = 12;
 
-/// Largest payload accepted; anything claiming more is damage.
 pub const MAX_PAYLOAD: usize = 64 << 20;
 
 const CASTAGNOLI: crc::Crc<u32, crc::Table<16>> =
     crc::Crc::<u32, crc::Table<16>>::new(&crc::CRC_32_ISCSI);
 
-/// CRC-32C over the concatenation of `parts`.
 pub fn crc32c(parts: &[&[u8]]) -> u32 {
     let mut digest = CASTAGNOLI.digest();
     for part in parts {
@@ -26,7 +15,6 @@ pub fn crc32c(parts: &[&[u8]]) -> u32 {
     digest.finalize()
 }
 
-/// Starts a frame at the end of `out`; the payload is appended next, then [`end`] closes it.
 pub fn begin(out: &mut Vec<u8>) -> usize {
     let start = out.len();
     out.extend_from_slice(&MARK);
@@ -34,7 +22,6 @@ pub fn begin(out: &mut Vec<u8>) -> usize {
     start
 }
 
-/// Fills in the length and checksum of the frame begun at `start`.
 pub fn end(out: &mut [u8], start: usize) {
     let len = (out.len() - start - HEADER) as u32;
     let len_bytes = len.to_le_bytes();
@@ -43,25 +30,19 @@ pub fn end(out: &mut [u8], start: usize) {
     out[start + 8..start + 12].copy_from_slice(&crc.to_le_bytes());
 }
 
-/// Appends a whole frame around `payload`.
 pub fn push(out: &mut Vec<u8>, payload: &[u8]) {
     let start = begin(out);
     out.extend_from_slice(payload);
     end(out, start);
 }
 
-/// What the reader found at its position.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Step<'a> {
-    /// A whole frame; its payload starts at `at` in the buffer.
     Frame { at: usize, payload: &'a [u8] },
-    /// Damage from `from` to `to`, after which the next good frame begins.
     Skipped { from: usize, to: usize },
-    /// Damage or an incomplete frame running to the end, starting at `at`.
     Torn { at: usize },
 }
 
-/// Iterates over the frames of `buf` from `start`.
 pub struct Frames<'a> {
     buf: &'a [u8],
     pos: usize,
@@ -75,7 +56,6 @@ impl<'a> Frames<'a> {
         }
     }
 
-    /// The whole frame at `at`, if there is one.
     fn frame_at(&self, at: usize) -> Option<(&'a [u8], usize)> {
         let rest = self.buf.get(at..)?;
         if rest.len() < HEADER || rest[..4] != MARK {
@@ -129,16 +109,11 @@ impl<'a> Iterator for Frames<'a> {
     }
 }
 
-/// Header of a journal segment file.
 pub const SEGMENT_MAGIC: [u8; 8] = *b"LINCEJNL";
-/// Header of a snapshot file.
 pub const SNAPSHOT_MAGIC: [u8; 8] = *b"LINCESNP";
-/// The file format version written by this code.
 pub const FORMAT: u32 = 1;
-/// Bytes in a segment header.
 pub const SEGMENT_HEADER: usize = 24;
 
-/// The header of a segment whose first entry has sequence number `base`.
 pub fn segment_header(base: u64) -> Vec<u8> {
     let mut out = Vec::with_capacity(SEGMENT_HEADER);
     out.extend_from_slice(&SEGMENT_MAGIC);
@@ -149,7 +124,6 @@ pub fn segment_header(base: u64) -> Vec<u8> {
     out
 }
 
-/// The base sequence number of a segment, if its header is whole and of a known format.
 pub fn read_segment_header(buf: &[u8]) -> Option<u64> {
     let head = buf.get(..SEGMENT_HEADER)?;
     let crc = u32::from_le_bytes(head[20..24].try_into().ok()?);

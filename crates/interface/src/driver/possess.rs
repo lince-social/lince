@@ -1,13 +1,3 @@
-//! The Laboratory's "Possess Bracket assembly 1" (Workspace stage 047, POS.T01 and POS.T02): one
-//! of the bracket assembly's two placements of one shared definition, possessed for placement
-//! (`crate::possession`).
-//!
-//! On first use a Content worker creates the bracket assembly store in a temporary folder.
-//! "Forward", "Turn left" and "Turn right" are the profile's intents, each held half a second
-//! and released; the lines show the accepted pose beside the proposed one and the other copy.
-//! "Cancel possession" drops the preview; "Commit placement" publishes the final pose as one
-//! edit; "Undo placement" applies its inverse; "Reopen store" reads the store back from disk.
-
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -21,12 +11,9 @@ use lince_scene::ids::SlotId;
 
 use crate::possession::{Committed, Possession, Profile, reopen, said};
 
-/// The button that possesses the first copy.
 pub const POSSESS: &str = "Possess Bracket assembly 1";
-/// How long a press holds its intent, in seconds.
 const PRESS: f64 = 0.5;
 
-/// How the panel shows a status line and the lines under it.
 pub type Show = Rc<dyn Fn(&mut World, &str, Vec<String>)>;
 
 struct Session {
@@ -37,7 +24,6 @@ struct Session {
     possession: Option<Possession>,
     committed: Option<Committed>,
     commits: u32,
-    /// Removed after the store is closed.
     _dir: tempfile::TempDir,
 }
 
@@ -128,9 +114,6 @@ const UNDOING: &str = "Undoing the placement… Waiting for the store receipt.";
 const REOPENING: &str = "Reopening the bracket store…";
 const UNAVAILABLE: &str = "The bracket store worker is unavailable. Try again.";
 
-/// Each panel owns one session. Opening or a durable edit gives a worker
-/// exclusive access until the result lands. Ignore intervening controls
-/// rather than replaying them against another revision.
 fn act(w: &mut World, s: &Shared, show: &Show, action: Action) {
     act_with(w, s, show, action, Session::open);
 }
@@ -285,7 +268,6 @@ fn reopen_store(s: &mut Session) -> Result<String, String> {
     ))
 }
 
-/// The possession controls, in a row of their own in `frame`.
 pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
     let session: Shared = Rc::new(RefCell::new(State::New));
     let row = look::wrap_row(w, frame);

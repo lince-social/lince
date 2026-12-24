@@ -1,5 +1,3 @@
-//! Compile the active granted IDE document. The emulator owner supplies the
-//! separately admitted, atomic load/reset operation for a specific source.
 use crate::state::{self, Kept};
 use lince_content::world::World;
 use lince_firmware_build::{Editor, Image, MAX_SOURCE, TOOLCHAIN, inspect, refuses};
@@ -8,8 +6,6 @@ use lince_life::karma::firmware::FIRMWARE;
 use lince_life::runs::{Ask, LifeRun};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 type Install = Rc<dyn Fn(&Image) -> Result<(), String>>;
-/// A provider registers the callback only after its device grants image-load
-/// permission. It must validate the write epoch and idle event boundary at call time.
 #[derive(Default)]
 pub struct Targets(RefCell<BTreeMap<Arc<str>, Install>>);
 impl Targets {
@@ -24,12 +20,9 @@ impl Targets {
         self.0.borrow_mut().remove(source);
     }
 }
-/// The documents that compiled an image, newest last (source, name): a device owner chooses the
-/// one it admits image loads from and connects a [`Targets`] callback for that source alone.
 #[derive(Default)]
 pub struct Offers(RefCell<Vec<(Arc<str>, Arc<str>)>>);
 impl Offers {
-    /// The document that compiled an image last.
     pub fn latest(&self) -> Option<(Arc<str>, Arc<str>)> {
         self.0.borrow().last().cloned()
     }
@@ -125,14 +118,10 @@ pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
     };
     state::say(w, k, &message);
 }
-/// The `karma.firmware` question that builds a Cargo or ESP-IDF document: `"op": "compile"` with
-/// the document's granted source and name. The Program resolves the project from the grant and
-/// runs the build as an explicit isolated job; no path is named here.
 pub fn compile_form(source: &str, name: &str) -> serde_json::Value {
     serde_json::json!({ "op": "compile", "source": source, "name": name })
 }
 
-/// Sends `tab` to the Program's build and says the answer on the IDE's status line.
 fn program_build(w: &mut World, k: &Rc<Kept>, tab: &crate::Tab, why: &str) {
     let spec = LifeRun::Ask(Ask::new(FIRMWARE, compile_form(&tab.source, &tab.name))).spec();
     let id = w.run(Some(k.item), None, &spec);

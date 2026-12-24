@@ -1,18 +1,3 @@
-//! The Karma Castle's Simulation panel (K86–K97): the unsaved rules — the new rule and every open
-//! edit — run on a copy of the Cell's data, with spans, limits, controlled inputs and checks.
-//! Nothing is saved.
-//!
-//! A Simulation is one run (`World::run`, Content's C-122; K90 changed): the button turns into
-//! "Stop", which shows "Stopping…" in the same turn and ends the work at its next check; progress
-//! costs its own text and its own bar; the report arrives as typed data ([`SimReport`]) and the
-//! panel writes its lines. Changing what a run under way captured ends it: its answer would be for
-//! rules that no longer exist, and a late answer is dropped by its id. A finished result stays,
-//! marked "Earlier draft or data" while the rules, the form or the Cell's data differ from what it
-//! ran on (K94).
-//!
-//! The panel is built only while it is open (K144 changed); its form is kept in the castle's state
-//! and saved with it (K135). Other components are reached through named events (K95, K96 changed).
-
 use super::{Kept as Castle, Rule, plain};
 use crate::civil::{self, DAY};
 use crate::runs::{
@@ -31,21 +16,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// "Open Simulation" (K96 changed): a named event with the castle's item; the Program opens a
-/// Simulation Castle on the current data.
 pub const OPEN_SIMULATION: &str = "open-simulation";
-/// "Use Simulation checks and limits" (K95 changed): a named event with a token (`u64`); a
-/// Simulation Castle in the boundary answers with [`SIMULATION_LIMITS`].
 pub const SIMULATION_LIMITS_WANTED: &str = "simulation-limits-wanted";
-/// A Simulation Castle's checks and limits (K95), as JSON text (`Arc<str>`): `for` (the token it
-/// answers), `span_ms`, `evaluations`, `wall_ms`, `checks`, `checks_start_ms`, `checking`, `steps`
-/// and `evidence_bytes`; or `for` and `error` when its scenario cannot be read.
 pub const SIMULATION_LIMITS: &str = "simulation-limits";
-/// The operation reported when a run is confirmed (K97): current, finished, with no broken
-/// restriction, full coverage and nothing unsupported.
 pub const OP_SIMULATE: &str = "simulate unsaved rules";
 
-/// The form's captions (K86), in order.
 pub const CAPTIONS: [&str; 6] = [
     "Simulated span (1d or 100y; a year is 365 days)",
     "Maximum Rule evaluations",
@@ -54,12 +29,9 @@ pub const CAPTIONS: [&str; 6] = [
     "Controlled inputs",
     "Saved check set ID (optional)",
 ];
-/// What a new castle's form holds (K86).
 pub const DEFAULTS: [&str; 6] = ["1d", "100000", "1m", "", "[]", ""];
-/// The longest one-line field, and the longest "Controlled inputs", in characters (K86).
 pub const MAX_LINE_CHARS: usize = 2_048;
 pub const MAX_INPUTS_CHARS: usize = 65_536;
-/// The index of "Controlled inputs" in the form.
 const INPUTS: usize = 4;
 
 const RUN: &str = "Run unsaved Rules";
@@ -77,11 +49,8 @@ const NO_SIMULATION_CASTLE: &str =
     "Open one Simulation Castle in this workspace to choose its checks and limits";
 const LIMITS_COPIED: &str = "Simulation checks and limits selected for this draft";
 const NOTE: &str = "The run uses copied data. Saving a Rule does not fire it: add an occurrence input or a quantity change when needed. Saving live edits is separate.";
-/// The progress bar's length.
 const BAR: f32 = 240.0;
 
-/// The Simulation form, saved with the castle (K135): its six texts as typed, and the checks and
-/// limits copied from a Simulation Castle (K95), as JSON.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SimForm {
     pub texts: [Arc<str>; 6],
@@ -97,7 +66,6 @@ impl Default for SimForm {
     }
 }
 
-/// A span in ms (K89): a whole number with ms, s, m, h, d, w or y (365 days), or plain ms.
 pub fn span_ms(text: &str) -> Option<u64> {
     let t = text.trim();
     for (suffix, by) in [
@@ -117,9 +85,6 @@ pub fn span_ms(text: &str) -> Option<u64> {
 }
 
 impl SimForm {
-    /// The request this form makes for the unsaved rules `proposals`, or why it cannot be sent
-    /// (K89): the spans, the limits, the inputs' JSON, 1 to 32 rules, evaluations 1–10,000,000, a
-    /// real span of at most 12 h, inputs inside the span. The backend checks all of it again.
     pub fn request(&self, proposals: Vec<Proposal>) -> Result<SimRequest, String> {
         let [span, evaluations, wall, records, inputs, saved] = &self.texts;
         let span = span_ms(span).ok_or(SPAN_REFUSAL)?;
@@ -170,13 +135,11 @@ impl SimForm {
     }
 }
 
-/// "YYYY-MM-DD HH:MM:SS UTC" of an instant.
 fn utc(ms: i64) -> String {
     let (y, mo, d) = civil::civil_from_days(ms.div_euclid(DAY));
     format!("{y:04}-{mo:02}-{d:02} {} UTC", civil::hh_mm_ss(ms, 0))
 }
 
-/// A report's first line (K91).
 pub fn headline(r: &SimReport) -> String {
     let reason = match r.stop {
         SimStop::End => "Reached the chosen end",
@@ -200,8 +163,6 @@ pub fn headline(r: &SimReport) -> String {
     )
 }
 
-/// A report's other lines (K92): the final values, the first broken restriction, cycles, and what
-/// the Simulation could not carry out.
 pub fn details(r: &SimReport) -> Vec<String> {
     let mut lines = Vec::with_capacity(r.values.len() + r.cycles.len() + r.unsupported.len() + 1);
     for v in &r.values {
@@ -263,7 +224,6 @@ pub fn details(r: &SimReport) -> Vec<String> {
     lines
 }
 
-/// How far a run got, as the panel writes it: "{done} of {total} evaluations", with the run's note.
 pub fn progress_text(p: &Progress) -> String {
     let counts = match (p.done, p.total) {
         (_, total) if total > 0 => format!("{} of {total} evaluations", p.done.min(total)),
@@ -277,34 +237,25 @@ pub fn progress_text(p: &Progress) -> String {
     }
 }
 
-/// What a run captured: its rules and form as they were, and the saved rules then.
 struct Captured {
     proposals: Vec<Proposal>,
     form: SimForm,
     rules: Rc<Vec<Rule>>,
 }
 
-/// A request for a Simulation Castle's limits under way (K95).
 struct Asked {
     token: u64,
     answers: u32,
-    /// The form before the first answer, put back when a second castle answers.
     before: SimForm,
 }
 
-/// The panel's state, kept with the castle's.
 pub(super) struct Kept {
-    /// The panel is open (not saved, K135).
     pub(super) open: Signal<bool>,
-    /// The form's texts as typed: kept while the panel is closed (K144), saved (K135).
     texts: RefCell<[Arc<str>; 6]>,
-    /// Counts the form's changes, for what follows the form.
     rev: Signal<u32>,
     copied: Signal<Option<Arc<str>>>,
-    /// The run shown: under way, or ended.
     run: Signal<Option<MutationId>>,
     captured: RefCell<Option<Captured>>,
-    /// The panel's own message (a refusal before sending, the copied limits).
     note: Signal<Arc<str>>,
     asked: RefCell<Option<Asked>>,
     asks: std::cell::Cell<u32>,
@@ -325,7 +276,6 @@ impl Kept {
         }
     }
 
-    /// The form as it is now.
     pub(super) fn form(&self, w: &World) -> SimForm {
         SimForm {
             texts: self.texts.borrow().clone(),
@@ -333,20 +283,16 @@ impl Kept {
         }
     }
 
-    /// The run shown and where it stands, untracked.
     fn state(&self, w: &mut World) -> Option<(MutationId, RunState)> {
         let id = w.peek(self.run).flatten()?;
         w.untrack(|w| w.run_state(id)).map(|s| (id, s))
     }
 }
 
-/// What the panel shares with the castle.
 pub(super) struct Ctx {
     pub(super) item: ItemId,
-    /// The castle's scope: its events are emitted from it.
     pub(super) scope: ScopeId,
     pub(super) k: Rc<Castle>,
-    /// The saved rules.
     pub(super) all: Memo<Rc<Vec<Rule>>>,
     open_simulation: EventName,
     limits_wanted: EventName,
@@ -373,7 +319,6 @@ impl Ctx {
     }
 }
 
-/// Whether the castle's unsaved rules or the form differ from what the shown run captured.
 fn differs(w: &mut World, k: &Castle) -> bool {
     let _ = w.get(k.sim.rev);
     let copied = w.get(k.sim.copied);
@@ -384,9 +329,6 @@ fn differs(w: &mut World, k: &Castle) -> bool {
     })
 }
 
-/// Follows what the shown run captured, whether or not the panel is open: a change of the rules or
-/// the form ends a run under way (K90 changed). The memo it gives says the shown result is of an
-/// earlier draft or of other saved rules (K94).
 pub(super) fn follow(w: &mut World, cx: &Rc<Ctx>) -> Memo<bool> {
     let c = cx.clone();
     let changed = w.memo(move |w| w.get(c.k.sim.run).is_some() && differs(w, &c.k));
@@ -423,7 +365,6 @@ pub(super) fn follow(w: &mut World, cx: &Rc<Ctx>) -> Memo<bool> {
     })
 }
 
-/// Where the shown run stands, as the panel's parts need it: a progress report changes none of it.
 #[derive(Clone, PartialEq)]
 enum Phase {
     Idle,
@@ -432,7 +373,6 @@ enum Phase {
     Ended(RunState),
 }
 
-/// The header's "Simulation" button (K2, K86): it opens and closes the panel.
 pub(super) fn button(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
     let k1 = k.clone();
     let b = super::button(w, row, "Simulation", move |w| {
@@ -454,8 +394,6 @@ pub(super) fn button(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
     });
 }
 
-/// The panel (K86–K87), built while it is open: the buttons and what the run says first, so they
-/// stay in view, then the form.
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, stale: Memo<bool>) {
     let k = cx.k.clone();
     let frame = w.node(
@@ -673,7 +611,6 @@ fn progress_row(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
     );
 }
 
-/// The lines of an ended run.
 fn result_rows(w: &mut World, out: NodeIdx, state: &RunState, earlier: bool) {
     let report = state.reply().and_then(|r| r.get::<SimReport>());
     let prefix = |line: String, r: &SimReport| {
@@ -709,7 +646,6 @@ fn result_rows(w: &mut World, out: NodeIdx, state: &RunState, earlier: bool) {
     }
 }
 
-/// The run button: starts a run, or stops the one under way.
 fn run_or_stop(w: &mut World, cx: &Rc<Ctx>) {
     let k = &cx.k;
     match k.sim.state(w) {
@@ -766,8 +702,6 @@ fn run_or_stop(w: &mut World, cx: &Rc<Ctx>) {
     });
 }
 
-/// "Use Simulation checks and limits" (K95 changed): asks the Simulation Castles in the boundary;
-/// with none, the message stays.
 fn ask_limits(w: &mut World, cx: &Rc<Ctx>) {
     let k = &cx.k;
     let n = k.sim.asks.get().wrapping_add(1);
@@ -782,9 +716,6 @@ fn ask_limits(w: &mut World, cx: &Rc<Ctx>) {
     w.emit(cx.scope, cx.limits_wanted, Rc::new(token));
 }
 
-/// A Simulation Castle answered: the first answer fills the span, the evaluations and the real span
-/// (as milliseconds) and keeps its checks and limits for the run; a second one means two castles
-/// are open, so the form goes back to what it was.
 fn limits_answer(w: &mut World, cx: &Rc<Ctx>, fields: &[NodeIdx; 6], text: &str) {
     let k = &cx.k;
     let Ok(v) = serde_json::from_str::<J>(text) else {

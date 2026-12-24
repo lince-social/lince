@@ -1,4 +1,3 @@
-//! Authoritative, append-only lot movements and indexed running balances.
 use nucleus::inventory::{Bucket, Lot, Movement, Operation, Posting};
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -22,7 +21,6 @@ pub struct Receipt {
     pub replay: bool,
 }
 
-/// The caller supplies the authenticated owner and origin Cell after transport verification.
 pub async fn accept(
     pool: &SqlitePool,
     owner: &str,
@@ -40,8 +38,6 @@ pub async fn accept(
     Ok(receipt)
 }
 
-/// Apply inside the caller's immediate transaction so access checks and balances share a snapshot.
-/// The caller must roll back on error.
 pub async fn accept_on(
     db: &mut SqliteConnection,
     owner: &str,

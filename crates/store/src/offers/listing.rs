@@ -3,9 +3,6 @@ use sqlx::{Row, SqlitePool, query};
 use super::{Direction, Offer, OfferKind, standing_refusal};
 use crate::{StoreError, invites, organs, record_move::offers::list, replica::OFFERED};
 
-/// Lists pending offers by creation timestamp and subject identity.
-/// # Errors
-/// Returns an error if any offer source or standing refusal cannot be read.
 pub async fn pending(pool: &SqlitePool) -> Result<Vec<Offer>, StoreError> {
     let mut out = Vec::new();
 

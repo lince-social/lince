@@ -1,5 +1,3 @@
-//! Deterministic branch search for the one-room timber study. The inputs describe
-//! observations and a brief. No known site assignment or expected result is an input.
 use super::earth::{self, Densities, Earthworks, Volumes};
 use super::stock::{
     Boundary, Change, Component, Draw, Ledger, Location, Lot, MATERIAL_LIMIT, Product,
@@ -108,7 +106,6 @@ pub struct Study {
     pub max_age_ns: u64,
     pub registration: Registration,
     pub trees: Vec<Tree>,
-    /// One-metre cells. Mineral surface, with topsoil thickness recorded separately.
     pub size: Cell,
     pub elevations_m: Vec<f64>,
     pub sites: Vec<Cell>,
@@ -126,8 +123,6 @@ pub struct Study {
 }
 
 impl Study {
-    /// Reprocess only the pinned window. A later observation must advance its
-    /// clock and source through refresh, without borrowing this one's grant.
     pub fn observe(&mut self, views: &[View], protected: &BTreeSet<u64>) -> Result<(), String> {
         if self.capture.digest != survey::fingerprint_views(views)? {
             return Err("survey differs from pinned window".into());
@@ -147,9 +142,6 @@ impl Study {
         self.observe_registered(survey.subjects, protected)
     }
 
-    /// Reuse the calibrated measurements retained by the project owner.
-    /// Reassociation, permission to cut and grade invalidation follow the
-    /// exact same rules as a survey supplied by the camera worker.
     pub(super) fn observe_registered(
         &mut self,
         subjects: Vec<survey::Subject>,
@@ -233,8 +225,6 @@ impl Study {
         Ok(())
     }
 
-    /// Install a newly timestamped capture only after its measurements,
-    /// identity links, footprint and registration have all been accepted.
     pub fn refresh(
         &mut self,
         pin: Capture,
@@ -471,10 +461,6 @@ pub struct GroveScore {
     pub worst_m: Option<f64>,
 }
 
-/// Score a completed survey against independently labelled visible bases in
-/// the same frame. Association uses distance alone. A wrong label cannot
-/// improve the result by steering the assignment. No observation means no
-/// positional claim even if a historical inventory entry is still present.
 pub fn score_trees(
     trees: &[Tree],
     reference: &BTreeMap<u64, [f64; 3]>,
@@ -546,8 +532,6 @@ pub fn score_trees(
     Ok(score)
 }
 
-/// The labelled truth belongs to the synthetic renderer and scorer only.
-/// Real captures supply their own surveyed references to score_trees.
 pub fn score_grove(study: &Study) -> Result<GroveScore, String> {
     let truth = GROVE_BASES
         .iter()
@@ -557,8 +541,6 @@ pub fn score_grove(study: &Study) -> Result<GroveScore, String> {
     score_trees(&study.trees, &truth, study.brief.max_position_error_m)
 }
 
-/// Generate calibrated detections, with the third crown hidden. No identities
-/// or lengths are handed to the estimator.
 pub fn synthetic_views() -> Vec<View> {
     let positions = GROVE_BASES;
     [(-3., 1u64), (21., 2)]
@@ -707,8 +689,6 @@ pub struct Plan {
     pub assumptions: Vec<String>,
 }
 
-/// Material dependencies are separate from crew order. Independent steps
-/// can supply a revised cut list, but their old times never authorize a commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Impact {
     pub invalid_steps: Vec<u64>,
@@ -717,9 +697,6 @@ pub struct Impact {
 }
 
 impl Plan {
-    /// A standing tree also participates in shade, site clearance and the
-    /// one-metre haul routes. A changed crown needs another final inspection,
-    /// without invalidating independent stock transformations.
     pub(super) fn revised_impact(
         &self,
         tree: u64,
@@ -941,8 +918,6 @@ fn blocked(study: &Study, at: Cell) -> bool {
     !study.inside(at) || study.drainage.contains(&at) || study.obstacles.contains(&at)
 }
 
-/// Four-neighbour routes preserve a full metre of access. The reconstruction
-/// is already in a local metric grid. No diagonal corner cutting is allowed.
 fn route(
     study: &Study,
     from: Cell,
@@ -1076,8 +1051,6 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
-    /// Each continuous member needs one unbroken billet. This template mills
-    /// one such billet per log and uses sound milling residue in the panels.
     fn assign(
         &mut self,
         accept: &mut dyn FnMut(&[usize]) -> Result<bool, String>,
@@ -1638,8 +1611,6 @@ struct Grade {
     garden_hours: f64,
 }
 
-/// Check changed drainage across the entire survey. A raised bed or
-/// stockpile can dam an outlet outside the edited cells.
 fn drainage_changes(
     study: &Study,
     before: &Water,
@@ -2115,9 +2086,6 @@ pub fn run(study: &Study, stop: impl Fn() -> bool) -> Result<Report, String> {
     run_budgeted(study, stop, u64::MAX)
 }
 
-/// The ceiling applies to each active candidate including candidates which
-/// will later fail a site constraint. The first overrun aborts the entire
-/// trial so a successful report always has the original replay ordering.
 pub fn run_budgeted(
     study: &Study,
     stop: impl Fn() -> bool,

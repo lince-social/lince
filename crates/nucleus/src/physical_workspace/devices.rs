@@ -20,11 +20,6 @@ impl Default for Runtime {
 }
 
 impl Runtime {
-    /// Starts a blanked runtime with a validated installation.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first installation validation diagnostic.
     pub fn new(configuration: Configuration) -> Result<Self, String> {
         configuration.validate()?;
         Ok(Self {
@@ -33,11 +28,6 @@ impl Runtime {
         })
     }
 
-    /// Applies a revised configuration and invalidates affected work.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first installation or calibration revision diagnostic.
     pub fn configure(&mut self, configuration: Configuration) -> Result<(), String> {
         configuration.validate()?;
         for surface in &configuration.surfaces {
@@ -109,11 +99,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Connects a device under a distinct session identity.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic for an unknown device, invalid session, or repeated session.
     pub fn connect(&mut self, device: &str, session: &str) -> Result<(), String> {
         if !valid_id(session) || !self.configuration.devices.iter().any(|d| d.id == device) {
             return Err("Unknown device or invalid session.".into());
@@ -138,11 +123,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Changes capture permission and releases capture state when disabled.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic if the camera is unknown or disconnected.
     pub fn capture(&mut self, device: &str, enabled: bool) -> Result<(), String> {
         if !self
             .configuration
@@ -176,7 +156,6 @@ impl Runtime {
         }
     }
 
-    /// Disconnects a device and releases state that depends on it.
     pub fn disconnect(&mut self, device: &str) {
         self.connections.remove(device);
         self.release_device(device);
@@ -196,11 +175,6 @@ impl Runtime {
         }
     }
 
-    /// Looks up a calibrated surface in the given workspace.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic when the surface is unavailable in that workspace.
     pub fn surface(&self, id: &str, workspace: u64) -> Result<&Surface, String> {
         self.configuration
             .surfaces

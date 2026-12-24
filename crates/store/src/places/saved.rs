@@ -6,10 +6,6 @@ use sqlx::{Row, SqlitePool, query};
 
 use crate::StoreError;
 
-/// Reads saved-location candidates and choices, restricted to visible source and target records.
-///
-/// # Errors
-/// Returns an error if a query or saved choice cannot be decoded.
 pub async fn saved_locations(
     pool: &SqlitePool,
     visible: Option<&HashSet<String>>,

@@ -1,5 +1,3 @@
-//! Tool descriptions and JSON schemas published to Fiote clients.
-
 use fiote::provider::ToolDefinition;
 use serde_json::json;
 

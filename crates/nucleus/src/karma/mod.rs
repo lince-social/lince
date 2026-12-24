@@ -1,5 +1,3 @@
-//! Karma's typed core and the Lince rule and consequence adapters.
-
 pub mod condition;
 pub mod consequence;
 mod geist;

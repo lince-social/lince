@@ -1,6 +1,3 @@
-//! Compare the same observed lamps without advancing the user's room. Only
-//! the snapshot is taken on the content thread. There is no worker, lease or
-//! subscription in this synchronous native path.
 use super::{Circuit, Lamps, SCOPE_INTERVALS, SCOPE_SAMPLES, TICK_NS, TRACE, cpu_ns};
 use crate::heap_audit;
 use lince_ailuros_project::jobs::{Budget, JobKind};
@@ -70,8 +67,6 @@ pub(crate) fn source(w: &mut World) -> Result<Circuit, String> {
     Err("The comparison needs the running room of 256 timed Blink lamps.".into())
 }
 
-/// Inspect the live room after each half minute. The per-lamp trace holds
-/// 64 entries, so the two windows cover every edge without growing it.
 pub(crate) fn observe(w: &mut World, count: u64, paused: bool) -> Result<Value, String> {
     let views = w.ext::<super::super::Sessions>().ok_or("No open room")?
         .views.borrow().clone();

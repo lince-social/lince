@@ -1,7 +1,3 @@
-//! The worker uses externally tagged serde requests and no JSON Schema
-//! derive. Publish the named arguments separately from command discovery.
-//! Matching the complete variant and moving each field to its declared
-//! type makes a protocol change a compile error at the owner boundary.
 use lince_laboratory::geist::control::{
     Deployment,forecast,jobs::{Lifetime,Method,Operation},model::Model,project::Project,
     train::{Config,Example},trial::Problem,worker::Task,

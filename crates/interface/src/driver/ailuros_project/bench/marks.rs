@@ -1,18 +1,3 @@
-//! The selected terminal's actual strip and intended net, drawn on the Protoboard view (routed from
-//! Electronics, Ailuros 10 box 1).
-//!
-//! While a terminal is selected (a sheet pin, an occurrence port or a contact a lead is in), the
-//! view draws two distinct marks from [`circuit::highlight`]:
-//!
-//! - **actual strip**: every hole electrically joined to the terminal's lead;
-//! - **intended net**: the lead hole of every other terminal the sheet puts on its net.
-//!
-//! A lead hole in only one of the two sets is a **disagreement** and is drawn as one: a lead the
-//! sheet joins that the board does not (on the intended net, off the strip), or a lead the board
-//! joins that the sheet does not (on the strip, off the intended net). An empty hole of the strip
-//! holds no lead, so it is strip only and nothing disagrees there. When the highlight cannot be
-//! read, nothing is drawn and the reason is said.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::objects::ObjectKey;
@@ -23,16 +8,12 @@ use lince_ecad::kicad::sheet::PinId;
 use super::parts::Mark;
 use crate::driver::ailuros_project::circuit::{self, Highlight, kicad_files};
 
-/// The marks of one selected terminal and the line that says them.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Marked {
     pub(crate) line: String,
     pub(crate) marks: BTreeMap<String, Mark>,
 }
 
-/// The selected terminal's marks: `Ok(None)` when the selection names no terminal (nothing is
-/// selected, it is not a terminal, or it is a contact no lead is in), `Err` with the reason when
-/// the terminal's highlight cannot be read.
 pub(crate) fn of(session: &Session, selected: &ObjectKey) -> Result<Option<Marked>, String> {
     let sheet = || ProjectSheet::read(&kicad_files(session));
     let pin = match selected {
@@ -84,7 +65,6 @@ pub(crate) fn of(session: &Session, selected: &ObjectKey) -> Result<Option<Marke
     Ok(Some(marks(&label, &highlight, &occupied)))
 }
 
-/// Use only this instance. An absolute KiCad path can include the root UUID.
 fn sheet_pin(
     sheet: &ProjectSheet,
     path: &str,
@@ -98,7 +78,6 @@ fn sheet_pin(
     }).cloned().ok_or_else(|| format!("the sheet has no pin {number} on symbol {symbol} at {path}"))
 }
 
-/// The marks of `label`'s highlight over the board's occupied holes (hole → lead label).
 fn marks(label: &str, highlight: &Highlight, occupied: &BTreeMap<String, String>) -> Marked {
     let strip: BTreeSet<&str> = highlight.strip.iter().map(String::as_str).collect();
     let net: BTreeMap<&str, &str> = highlight
@@ -177,9 +156,6 @@ mod tests {
         session.apply(preview).expect("it applies");
     }
 
-    /// Electronics' wrong-row setup (`circuit.rs`,
-    /// `the_strip_and_the_net_differ_at_a_lead_on_the_wrong_row`): R1.2 wired to R2.1 on the
-    /// sheet, R1.2's lead at A2, R2.1's lead at `r2_1`, on five-hole rows.
     fn marks_project(r2_1: &str) -> Session {
         let (mut session, _) = Session::new_project("Marks", Seed::Sheet).expect("a project");
         let library = LibraryFiles::resolve(

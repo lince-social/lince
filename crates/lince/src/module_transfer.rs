@@ -1,5 +1,3 @@
-//! Offline owner commands run before the normal Store opener. Keep working
-//! after either computer lost power, including when no window can open.
 use super::arg_value;
 use cell::module_transfer as exchange;
 use std::{

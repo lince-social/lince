@@ -1,10 +1,3 @@
-//! The 3D camera's input (DS-68, DS-75) on a Stage with no GPU: held fly and turn commands taken
-//! only while no text field has the keyboard (nothing has it, or an element `Tab` reached) and the
-//! pointer's output shows a canvas in 3D, released whatever the modifiers at the release; a drag
-//! on the background of a canvas in 3D as look, the wheel and the touchpad's pinch as wheel steps;
-//! added up until the controller takes them; a flat canvas as before. The test plays the
-//! controller with `Camera3dCtl::Take`.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::input::camera3d::{Camera3dCtl, CameraInput};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -24,7 +17,6 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Evdev codes and keysyms of the keys the test presses.
 const KEY_W: u32 = 17;
 const KEY_D: u32 = 32;
 const KEY_LEFT: u32 = 105;
@@ -33,7 +25,6 @@ const XK_W: u32 = 0x77;
 const XK_D: u32 = 0x64;
 const XK_LEFT: u32 = 0xff51;
 
-/// The held bit of a camera command.
 const fn bit(cmd: u32) -> u16 {
     match command::camera_bit(cmd) {
         Some(b) => b,
@@ -45,9 +36,6 @@ const FORWARD: u16 = bit(command::CAMERA_FORWARD);
 const RIGHT: u16 = bit(command::CAMERA_RIGHT);
 const TURN_LEFT: u16 = bit(command::CAMERA_TURN_LEFT);
 
-/// One output of 800 × 480; canvas view 0 shows workspace C in 3D over an empty World; workspace
-/// F is flat, with a card. `W`, `D` and the left arrow are bound to fly forward, right and turn
-/// left.
 fn start() -> (StageHandle, ContentEnds, u8, u8, u32) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -97,7 +85,6 @@ fn start() -> (StageHandle, ContentEnds, u8, u8, u32) {
     (stage, content, c, f, card)
 }
 
-/// What the controller takes now, and whether input was held before the take.
 fn take(stage: &mut StageHandle) -> (CameraInput, bool) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Camera3d(Camera3dCtl::Take { view: 0, reply: tx }));
@@ -157,8 +144,6 @@ fn held_commands_are_the_cameras_unless_a_field_has_the_keyboard_and_let_go_at_t
     stage.stop().expect("clean stop");
 }
 
-/// Content reports that a text field of `item` has the keyboard (`Txn::ime`: its input-method
-/// state), or that none has; returns once the Stage holds it.
 fn field_focused(stage: &mut StageHandle, content: &mut ContentEnds, item: u32, on: bool) {
     let ime = on.then(|| ImeState {
         item,
@@ -190,7 +175,6 @@ fn hit_probe(stage: &mut StageHandle, item: u32) -> HitProbe {
     rx.recv_timeout(PATIENCE).expect("probe")
 }
 
-/// Waits until Content heard the W key addressed to `item`.
 fn wait_heard_w(content: &mut ContentEnds, item: u32) {
     let deadline = Instant::now() + PATIENCE;
     let mut heard_w = false;
@@ -203,9 +187,6 @@ fn wait_heard_w(content: &mut ContentEnds, item: u32) {
     }
 }
 
-/// `Tab` reaches a card on a canvas in 3D and the camera docks at it (DS-58, DW-18): `W` flies,
-/// as the 3D agent found it did not (the card took it). A text field of the card focused keeps its
-/// `W`; once no field has the keyboard, `W` flies again (DS-75).
 #[test]
 fn after_tab_reaches_a_card_in_3d_w_flies_and_a_focused_field_keeps_its_w() {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");

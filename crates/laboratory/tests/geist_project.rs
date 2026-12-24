@@ -1,4 +1,3 @@
-//! One sealed scenario job, one durable owner and no live profile.
 use lince_laboratory::geist::{
     adoption::Branch,
     site::project::{METHOD, Operation, Outcome, Reply, Request, run},

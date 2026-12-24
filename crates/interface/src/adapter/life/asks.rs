@@ -1,9 +1,3 @@
-//! Life's questions (`lince_life::runs::Ask`) on the adapter's runs: a question is asked of
-//! the Cell in its own task and answered with plain JSON ([`Answer`]). One that follows the data
-//! is answered again after each change of the Cell's data — three changes at once, then one a
-//! second, as a Karma reading — and an unchanged answer sends nothing; nothing runs while the data
-//! rests. Stop aborts the task at its next await.
-
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -14,7 +8,6 @@ use super::super::runs::{Run, RunCtx, Work};
 use super::karma_runs::{due_after, hold};
 use crate::bus::{Progress, Reply};
 
-/// A question ready to be asked, about the Record whose uid is `record`.
 pub struct Asked {
     pub ask: Ask,
     pub record: Option<String>,
@@ -51,7 +44,6 @@ impl Run for Asked {
     }
 }
 
-/// The Cell's answer to question `what`: each component's file answers its own.
 async fn answer(
     engine: &engine::Engine,
     what: &str,

@@ -1,15 +1,3 @@
-//! 17, "Generalize Laboratory's device ports and motor examples to the selected assembly …
-//! Group connected physical terminals into solver nodes … Reject an open return. Keep closed
-//! physical circuits legal while refusing instantaneous cycles of directed signals."
-//!
-//! A sense head is mated to a bench host through P1 and J1. Every expected answer is written
-//! here from the ports and contacts the test types:
-//! - whole: V5 and GND join as two electrical nodes, SENSE runs from the head to the host, and
-//!   the experiment compiles with the head before the host;
-//! - the host's socket lacks GND: the head's supply is joined and its return is not, an open
-//!   return named at the head's GND;
-//! - a command back from the host to the head closes an instantaneous signal cycle, refused.
-
 use lince_ailuros_project::connectors::{
     self, Change, Connector, Evidence, Exact, Frame, Gender, Mating,
 };
@@ -21,7 +9,6 @@ use lince_scene::doc::{
 use lince_scene::ids::{ObjectId, PortId, RevisionId, SlotId};
 use lince_scene::model::Text;
 
-/// Ports in id order, as the interface keeps them.
 fn interface(ports: Vec<(&str, Option<(Direction, &str)>, Option<TerminalKind>)>) -> Interface {
     let mut ids: Vec<PortId> = ports.iter().map(|_| PortId::generate()).collect();
     ids.sort();
@@ -105,7 +92,6 @@ fn apply(session: &mut Session, edit: Edit) {
 
 type Ports<'a> = Vec<(&'a str, Option<(Direction, &'a str)>, Option<TerminalKind>)>;
 
-/// A host and a sense head, keyed, with J1 and P1 of the given contacts mated.
 fn rig(host_ports: Ports<'_>, head_ports: Ports<'_>, j1: &str, p1: &str) -> Session {
     let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
     let (host_design, head_design) = (RevisionId::generate(), RevisionId::generate());

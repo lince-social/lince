@@ -1,13 +1,3 @@
-//! The Laboratory's "What recomputed" bench (Workspace stage 012a, fixture B47): the incremental
-//! engine of `lince-incremental` over a scene of 10,000 placements of four definitions in chunks
-//! of 64, with its open views (the scene's bounds, its count, the "Brackets" named selection) and
-//! an inspector showing one placement's effective colour. Placement 4321 is moved: the short list
-//! of queries that ran is shown, under the recorded bound. Moved back, every entry is recalled
-//! without running. An inspector left unasked is only marked; closed, it is not even marked. A
-//! mesh's faces are reordered and one face split through operators that return the map from old
-//! elements to new: a named selection follows the map, and the split face reports the policy its
-//! selector declared.
-
 use lince_incremental::mesh::{Mesh, reorder_faces, split_face};
 use lince_incremental::placements::{
     EDIT_RUN_BOUND, Elem, Field, Pose, Prop, Query, SceneRules, SelId, Selector, Value,
@@ -15,7 +5,6 @@ use lince_incremental::placements::{
 use lince_incremental::query::{Engine, Entry, Outcome};
 use lince_incremental::{Bitmap, NamedSelection, OnSplit};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "What recomputed";
 
 const PLACEMENTS: u32 = 10_000;
@@ -56,7 +45,6 @@ fn scene() -> Engine<SceneRules> {
     engine
 }
 
-/// What the open views show: the scene's bounds, its count, the named selection.
 fn views(engine: &mut Engine<SceneRules>) -> Vec<Value> {
     [Query::SceneBounds, Query::Count, Query::Selection(BRACKETS)]
         .into_iter()
@@ -64,7 +52,6 @@ fn views(engine: &mut Engine<SceneRules>) -> Vec<Value> {
         .collect()
 }
 
-/// "Bounds(4321) ran, ChunkBounds(67) ran": the log as the view lists it.
 fn listed(log: &[Entry<Query>]) -> String {
     if log.is_empty() {
         return "nothing".to_owned();
@@ -97,7 +84,6 @@ fn ids(b: &Bitmap) -> String {
         .join(", ")
 }
 
-/// A 4 × 4 grid of squares, two triangles each: faces 0 to 31.
 fn grid() -> Mesh {
     let mut positions = Vec::new();
     for y in 0..5u32 {
@@ -265,7 +251,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     Ok((status.to_owned(), lines))
 }
 
-/// "What recomputed": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     run().unwrap_or_else(|e| (format!("What recomputed: {e}"), Vec::new()))
 }

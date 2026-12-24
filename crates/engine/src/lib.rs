@@ -160,7 +160,6 @@ pub struct Engine {
     pub(crate) meal_runtime: optimization::Runtime,
     pub(crate) knowledge: knowledge::Runtime,
     pub signal_streams: signal_streams::Runtime,
-    /// The `/ailuros/readings` receiver's clock and per-device mappings (Ailuros 16).
     pub ailuros_receiver: ailuros::receiver::Receiver,
     pub(crate) observed_modules: ailuros::modules::Seen,
     pub projection: projection::Controller,
@@ -172,8 +171,6 @@ pub struct Engine {
     thread_creation_lock: Mutex<()>,
     mailbox_delivery_lock: Mutex<()>,
     evidence_serving_slots: tokio::sync::Semaphore,
-    /// The wall time one served evidence request (a discovery page or a fetched chunk) may take,
-    /// in milliseconds; 3 s unless set ([`Engine::set_evidence_serving_time_limit`]).
     evidence_serving_time_ms: std::sync::atomic::AtomicU64,
     record_edit_work: record_edit::Work,
     pub(crate) trust_remote: trust_analysis::remote::Runtime,
@@ -230,8 +227,6 @@ pub struct Engine {
     pub(crate) joining: std::sync::atomic::AtomicBool,
     pub(crate) enroller: std::sync::Mutex<Option<std::sync::Weak<dyn enrolment::CellTransport>>>,
     pub(crate) stale_siblings: std::sync::Mutex<Vec<wire::StaleSibling>>,
-    /// The files the interface may reach (`05u` #40): Lince's `files/` and the grants the Stage
-    /// mints. A cheap handle the Program may clone for the Stage.
     pub file_grants: file_grants::FileGrants,
 }
 

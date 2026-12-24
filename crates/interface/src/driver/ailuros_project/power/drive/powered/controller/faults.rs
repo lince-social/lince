@@ -1,6 +1,3 @@
-//! Disturb one input to the same closed-loop plant and then restore
-//! the normal observations. A recovery probe offers a new request with
-//! a current timestamp, without issuing another local enable.
 use super::*;
 use lince_ailuros_project::acceptance::campaign::safety::simulated::{Outcome, Scenario};
 

@@ -1,5 +1,3 @@
-//! Candidate state and review actions.
-
 use nucleus::karma::CandidateStatus;
 use serde_json::{Value, json};
 use store::{karma::candidates, sqlx::SqlitePool};

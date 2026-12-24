@@ -1,5 +1,3 @@
-//! Match each worker's receipt to the submitted values. A different draft
-//! can supersede the running request. Submitting the same values twice cannot.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -105,8 +103,6 @@ impl StudyControls {
     }
 }
 
-/// Observe text, excluding caret moves from comparisons. Use the same
-/// trimming as the request sent to the worker.
 pub(crate) fn read(w: &mut World, field: NodeIdx) -> String {
     w.field_value(field)
         .map(|(value, _)| value.trim().to_owned())

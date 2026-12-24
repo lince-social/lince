@@ -1,5 +1,3 @@
-//! Projection of the current nearby peers supplied by the caller.
-
 use crate::{Protein, ProteinError};
 use nucleus::{
     nearby::NearbyPeer,

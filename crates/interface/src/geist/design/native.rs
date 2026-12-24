@@ -1,4 +1,3 @@
-//! Narrow boundary to the open Workspace and its native journal.
 use super::*;
 use lince_journal::model::query::{Bounds, Fields, Grant, Server, Source};
 use lince_laboratory::geist::site::context::{Host, Question};
@@ -28,8 +27,6 @@ fn selected(poster: &Poster) -> Result<SavedId, String> {
     Ok(identity)
 }
 
-/// Hold the native journal's writer lease until the import decision. A
-/// selection change invalidates the snapshot even if the folder survives.
 pub(super) struct Saved {
     identity: SavedId,
     store: ModelStore,
@@ -339,8 +336,6 @@ mod tests {
     }
 }
 
-/// One bounded picture per open editor. No live document, writer lease,
-/// file handle or general query index is retained by the presentation.
 pub(in crate::geist) struct WorkspacePreview {
     owner: std::sync::Weak<Engine>,
     saved: SavedId,

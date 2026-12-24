@@ -1,9 +1,3 @@
-//! The fixture's authored clips for the arm of [`crate::skin::fixture`] (a small B41 stand-in
-//! defined in code): "Idle", a slow two-second sway with the arm hanging, and "Walk", a
-//! one-second arm swing with the elbow and a wrist twist. Both loop. Also the rigs the retarget
-//! cases use: the arm with a longer forearm is compatible, the arm with its wrist's rest frame
-//! turned a quarter turn is not, and a renamed three-joint mechanism needs an explicit map.
-
 use lince_wire::stepping::{SECOND, Time};
 
 use super::clip::{Axis, Channel, Clip, ClipError, MILLISECOND, Sampled};
@@ -12,12 +6,9 @@ use crate::math::{Quat, Vec3};
 use crate::skin::fixture::{ELBOW, SHOULDER, WRIST};
 use crate::skin::rig::{Joint, Rig, Xform};
 
-/// The clips by index, as the fixture's domain holds them.
 pub const IDLE: usize = 0;
 pub const WALK: usize = 1;
-/// The error every fixture clip is sampled within, degrees.
 pub const TOLERANCE: f64 = 0.1;
-/// The fixture occurrences' transition length.
 pub const TRANSITION: Time = 400 * MILLISECOND;
 
 const MS: Time = MILLISECOND;
@@ -30,7 +21,6 @@ fn channel(joint: u16, axis: Axis, keys: Vec<Key>) -> Channel {
     }
 }
 
-/// "Idle": two seconds; the shoulder sways 4° and the elbow bends 4° more and back.
 pub fn idle() -> Clip {
     Clip {
         name: "Idle".to_string(),
@@ -60,8 +50,6 @@ pub fn idle() -> Clip {
     }
 }
 
-/// "Walk": one second (two steps); the shoulder swings 25° each way about hanging, the elbow
-/// bends twice, the wrist twists 12° and back on straight segments.
 pub fn walk() -> Clip {
     Clip {
         name: "Walk".to_string(),
@@ -102,12 +90,10 @@ pub fn walk() -> Clip {
     }
 }
 
-/// The fixture's clips, by [`IDLE`] and [`WALK`].
 pub fn clips() -> Vec<Clip> {
     vec![idle(), walk()]
 }
 
-/// The fixture's clips validated for `rig` and sampled within [`TOLERANCE`].
 pub fn sampled(rig: &Rig) -> Result<Vec<Sampled>, ClipError> {
     clips()
         .iter()
@@ -118,7 +104,6 @@ pub fn sampled(rig: &Rig) -> Result<Vec<Sampled>, ClipError> {
         .collect()
 }
 
-/// The arm with its wrist's rest frame turned a quarter turn about Z: same names, other axes.
 pub fn turned_wrist(rig: &Rig) -> Rig {
     let mut out = rig.clone();
     if let Some(w) = out.joints.get_mut(usize::from(WRIST)) {
@@ -127,7 +112,6 @@ pub fn turned_wrist(rig: &Rig) -> Rig {
     out
 }
 
-/// A three-joint mechanism shaped like the arm with other names: Base, Link, Tip.
 pub fn mechanism() -> Rig {
     let joint = |name: &str, parent: Option<u16>, x: f32| Joint {
         name: name.to_string(),

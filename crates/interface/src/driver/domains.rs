@@ -1,4 +1,3 @@
-//! The Laboratory's registered model table and its runnable Showoff benches.
 use std::{collections::BTreeSet, rc::Rc};
 
 use lince_content::{
@@ -53,8 +52,6 @@ fn models(w: &mut World) -> Rc<Models> {
     models
 }
 
-/// A newly installed provider can register or replace a descriptor even when
-/// the table is already open. Each World owns its catalogue.
 pub fn register(w: &mut World, descriptor: Descriptor) {
     let models = models(w);
     let mut registry = w.peek(models.0).expect("root catalogue");

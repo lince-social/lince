@@ -1,6 +1,3 @@
-//! Orthographic atom probes. The World target and image primitive are both
-//! 440 × 220 with integer origins. No UI controls overlap this single layer.
-//! The colour of a winning atom identifies the result of the depth test.
 use super::*;
 
 #[cfg(feature = "measure")]
@@ -10,9 +7,6 @@ mod orbit;
 const SIZE: [u32; 2] = [440, 220];
 const PITCH: f64 = 110.;
 
-/// Independent of the rasterizer: for each quantised grid coordinate, find
-/// the distance to its nearest sample on each axis. Bound the count at the
-/// silhouette by allowing for rounding in the f32 viewport transform.
 pub(super) fn grid_sample_bounds() -> (u32, u32) {
     let distance = |n: f64| {
         (0..1000u32)

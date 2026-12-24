@@ -1,8 +1,3 @@
-//! A drawn Area bound to the camera (the old Item controls' "Bind Area to camera" and "Detach
-//! Area binding"; `command::CAMERA_BIND`, `CAMERA_UNBIND`) on a Stage with no GPU: the test plays
-//! Content, which declares the Area and runs the commands, and reads what the Stage sends
-//! Dynamics.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
@@ -16,7 +11,6 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// An Area element of 200 × 200 at (300, 0) and a plain one at (−300, 0); the view at the origin.
 fn start() -> (StageHandle, ContentEnds, DynamicsEnds, ItemId, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     let (stage, _grants, (area, plain)) = spawn_null(NullStageConfig::default(), ends, |s| {
@@ -66,7 +60,6 @@ fn item_centre(stage: &mut StageHandle, item: ItemId) -> [f64; 2] {
         .0
 }
 
-/// Waits until `item`'s centre is `want` (a frame composes it), or fails with where it is.
 fn wait_centre(stage: &mut StageHandle, item: ItemId, want: [f64; 2]) {
     let deadline = Instant::now() + PATIENCE;
     let mut at = item_centre(stage, item);
@@ -80,7 +73,6 @@ fn wait_centre(stage: &mut StageHandle, item: ItemId, want: [f64; 2]) {
     panic!("item at {at:?}, not {want:?}");
 }
 
-/// The newest `SetArea` centre Dynamics got until now (waits a little for the Stage's turn).
 fn last_area_centre(dynamics: &mut DynamicsEnds) -> Option<[f64; 2]> {
     std::thread::sleep(Duration::from_millis(100));
     let mut last = None;

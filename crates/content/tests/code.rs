@@ -1,8 +1,3 @@
-//! The code view through the stage double (`05b` §7, `05ae` B): a 400,000-line file in a rope,
-//! of which only the lines in view exist; a keystroke inside a line reads and draws that line
-//! only; scrolling one line reads one new line; a jump is arithmetic; a long line is laid out
-//! only around the columns that show.
-
 use lince_content::code::{CodeDef, CodeMarks, LineFn};
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::rows::NodeIdx;
@@ -36,7 +31,6 @@ fn code_style() -> TextStyle {
     }
 }
 
-/// Line `i` of a rope, without its break.
 fn line_of(rope: &Rope, i: u32) -> Arc<str> {
     let l = rope.line(i as usize);
     let s: String = l.chars().filter(|c| *c != '\n' && *c != '\r').collect();
@@ -49,7 +43,6 @@ struct Editor {
     pressed: Rc<Cell<Option<(u32, u32)>>>,
 }
 
-/// A code view over `text` in item 1, placed 800 × 600.
 fn editor(d: &mut StageDouble, text: &str) -> Editor {
     let rope = Rc::new(RefCell::new(Rope::from_str(text)));
     let view = Rc::new(Cell::new(0));
@@ -106,7 +99,6 @@ fn big_file() -> String {
     s
 }
 
-/// The text of the row that shows line `i`, if one does.
 fn shown(d: &StageDouble, view: NodeIdx, i: u32) -> Option<Arc<str>> {
     let l = d.c.w.lists.get(&view)?;
     let row = l.rows.get(&i)?.root;

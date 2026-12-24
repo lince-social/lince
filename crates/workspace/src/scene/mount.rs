@@ -1,15 +1,3 @@
-//! "Surface mount" of the Scene document inspector (stage 022's laboratory showcase): a Sand
-//! placed against the plane chart of a wall's face, on the one store. "Open the wall and a Sand"
-//! starts a document holding a wall and a Sand standing just in front of it; the Sand is mounted
-//! on the nearest face, moved along the face, carried by the wall when the wall turns, kept at
-//! its place on the face when the wall is triangulated again, and left at its last pose, waiting
-//! for repair, when the wall is removed. The inspector shows the mount: the support and its face,
-//! the two coordinates on the face, the offset along the normal and the side, the turn, the
-//! surface revision the chart came from, and the Sand's pose in the root frame.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx, MAX_FIELD};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -68,96 +56,71 @@ pub const REOPENED_WAITING: &str =
 pub const NOT_MOUNTED_LINE: &str = "Mount: the Sand is not mounted";
 pub const ATTACHED_LINE: &str = "Mount: attached to the face";
 
-/// "Mounted the Sand on face {face} of {wall}."
 pub fn mounted(face: &str, wall: &str) -> String {
     format!("Mounted the Sand on face {face} of {wall}.")
 }
 
-/// "Re-triangulated the wall: {before} → {after} triangles. The Sand kept its place on face
-/// {face}."
 pub fn retriangulated(before: usize, after: usize, face: &str) -> String {
     format!(
         "Re-triangulated the wall: {before} → {after} triangles. The Sand kept its place on face {face}."
     )
 }
 
-/// Re-triangulated, and the Sand's face has no verified successor.
 pub fn retriangulated_lost(before: usize, after: usize, why: &str) -> String {
     format!(
         "Re-triangulated the wall: {before} → {after} triangles. The Sand's face has no verified successor ({why}); it keeps its last pose and waits for repair."
     )
 }
 
-/// Re-triangulated with the Sand not on this wall.
 pub fn retriangulated_free(before: usize, after: usize) -> String {
     format!("Re-triangulated the wall: {before} → {after} triangles.")
 }
 
-/// "Repaired the mount onto face {face} of {wall} from its retained pose."
 pub fn repaired(face: &str, wall: &str) -> String {
     format!("Repaired the mount onto face {face} of {wall} from its retained pose.")
 }
 
-/// "Reopened the surface mount: the Sand is attached to face {face} of {wall}."
 pub fn reopened_attached(face: &str, wall: &str) -> String {
     format!("Reopened the surface mount: the Sand is attached to face {face} of {wall}.")
 }
 
-/// The store and the wall's surface.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
-    /// Triangles of the wall's surface, and which triangulation it is.
     pub triangles: usize,
     pub triangulation: u64,
 }
 
-/// The Sand's mount, as the inspector shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Mounted {
-    /// The supporting wall's name, "removed" once it is gone.
     pub support: Arc<str>,
     pub face: Arc<str>,
-    /// Metres along the face's two axes.
     pub at: [Arc<str>; 2],
-    /// Metres along the normal.
     pub offset: Arc<str>,
-    /// "front" or "back".
     pub side: Arc<str>,
-    /// Degrees about the normal.
     pub turn: Arc<str>,
-    /// The surface revision its chart came from.
     pub revision: u64,
     pub attached: bool,
-    /// Why it is not attached.
     pub reason: Option<Arc<str>>,
-    /// Its last pose, metres in the root frame.
     pub retained: [Arc<str>; 3],
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub mount: Option<Mounted>,
-    /// The Sand's place in the root frame, metres.
     pub sand: Option<[Arc<str>; 3]>,
-    /// The Record the Sand shows.
     pub content: Option<Arc<str>>,
-    /// A wall is placed.
     pub wall: bool,
-    /// The wall's turn about Y, degrees.
     pub wall_turn: Arc<str>,
     pub can_undo: bool,
     pub can_redo: bool,
-    /// Why the store could not be opened.
     pub note: Option<Arc<str>>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -165,17 +128,19 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store holding the wall and the Sand, in place of the one there.
+    #[schemars(
+        description = "A new store holding the wall and the Sand, in place of the one there."
+    )]
     Open,
-    /// Mounts the Sand on the wall face nearest it, from where it stands.
+    #[schemars(description = "Mounts the Sand on the wall face nearest it, from where it stands.")]
     Mount,
-    /// The mount's coordinates on the face, offset and turn, as typed.
+    #[schemars(description = "The mount's coordinates on the face, offset and turn, as typed.")]
     Place {
         at: [String; 2],
         offset: String,
         turn: String,
     },
-    /// The wall's turn about Y, in degrees.
+    #[schemars(description = "The wall's turn about Y, in degrees.")]
     TurnWall {
         degrees: String,
     },
@@ -188,7 +153,6 @@ pub enum Action {
     Reopen,
 }
 
-/// "Surface mount: {placements} placements · revision {r}".
 pub fn store_line(s: &Store) -> String {
     format!(
         "Surface mount: {} placements · revision {}",
@@ -196,7 +160,6 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// "Wall surface: {triangles} triangles · triangulation {n}".
 pub fn surface_line(s: &Store) -> String {
     format!(
         "Wall surface: {} triangles · triangulation {}",
@@ -204,7 +167,6 @@ pub fn surface_line(s: &Store) -> String {
     )
 }
 
-/// "Mount: …": not mounted, attached, or unresolved and why.
 pub fn state_line(m: Option<&Mounted>) -> String {
     match m {
         None => NOT_MOUNTED_LINE.into(),
@@ -216,7 +178,6 @@ pub fn state_line(m: Option<&Mounted>) -> String {
     }
 }
 
-/// The lines of the mount's details, in order.
 pub fn mount_lines(m: &Mounted) -> Vec<String> {
     let mut out = vec![
         format!("Support {} · face {}", m.support, m.face),
@@ -234,17 +195,14 @@ pub fn mount_lines(m: &Mounted) -> Vec<String> {
     out
 }
 
-/// "In the root frame (m) x, y, z".
 pub fn root_line(at: &[Arc<str>; 3]) -> String {
     format!("In the root frame (m) {}, {}, {}", at[0], at[1], at[2])
 }
 
-/// "Content Record {uid}".
 pub fn content_line(uid: &str) -> String {
     format!("Content Record {uid}")
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

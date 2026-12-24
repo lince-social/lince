@@ -1,6 +1,3 @@
-//! One scalar extraction at a time. Keep the actual SPEF node pairs,
-//! separate ground and coupling capacitances, and preserve source lines.
-//! Endpoint locations are taken from DEF when SPEF has no coordinates.
 use super::{
     geometry::check::Islands,
     layout::{End, Layout},

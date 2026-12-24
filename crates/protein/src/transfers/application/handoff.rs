@@ -1,5 +1,3 @@
-//! Private application quotes and recorded effects for a delivery handoff.
-
 use super::{effect_amounts, visible_policy};
 use crate::ProteinError;
 use serde_json::{Value, json};

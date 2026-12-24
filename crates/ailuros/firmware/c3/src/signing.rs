@@ -1,55 +1,30 @@
-//! The signing payloads of the ESP-IDF project, ported to Rust (Ailuros 14, existing projects).
-//!
-//! A reviewed port of `components/lince_core/protocol.c` (`lince_reading_payload`,
-//! `lince_stream_payload`, `lince_json_positive_u64` and the checks they make) and of
-//! `lince_decimal_valid` from `components/lince_core/configuration.c`. The bytes a device signs
-//! are the bytes the C firmware signed and the Cell verifies: the same domain lines, fields and
-//! order. Nothing here signs: the key, its storage and the signer stay explicit gaps of the port
-//! (`port.json`), and so do the transport and every driver.
-//!
-//! One difference from C: a payload fills `out` exactly, with no terminating NUL, so it fits when
-//! `out` holds its bytes.
-
-/// Why a payload was not written: the `ESP_ERR_INVALID_ARG` and `ESP_ERR_INVALID_SIZE` of C.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// A field is not in its canonical form.
     InvalidArg,
-    /// `out` cannot hold the payload.
     InvalidSize,
 }
 
-/// One signed reading, as `lince_reading_payload` takes it.
 #[derive(Clone, Copy, Debug)]
 pub struct Reading<'a> {
-    /// The Cell's audience: 64 lowercase hexadecimal digits.
     pub audience: &'a str,
-    /// The enrolled device's record id.
     pub device: &'a str,
-    /// The key epoch: a positive decimal no larger than `i64::MAX`, with no leading zero.
     pub epoch: &'a str,
-    /// The Signal's record id.
     pub signal: &'a str,
-    /// From 1 to `i64::MAX`.
     pub sequence: u64,
     pub issued_at: i64,
-    /// A canonical decimal ([`decimal_valid`]).
     pub value: &'a str,
 }
 
-/// One stream proof, as `lince_stream_payload` takes it.
 #[derive(Clone, Copy, Debug)]
 pub struct Stream<'a> {
     pub audience: &'a str,
     pub device: &'a str,
     pub epoch: &'a str,
     pub signal: &'a str,
-    /// The Cell's challenge: 64 lowercase hexadecimal digits.
     pub challenge: &'a str,
 }
 
 impl Reading<'_> {
-    /// Writes the bytes to sign into `out` and returns how many.
     pub fn payload(&self, out: &mut [u8]) -> Result<usize, Refused> {
         if !hex(self.audience)
             || !uid(self.device)
@@ -80,7 +55,6 @@ impl Reading<'_> {
 }
 
 impl Stream<'_> {
-    /// Writes the bytes to sign into `out` and returns how many.
     pub fn payload(&self, out: &mut [u8]) -> Result<usize, Refused> {
         if !hex(self.audience)
             || !uid(self.device)
@@ -102,8 +76,6 @@ impl Stream<'_> {
     }
 }
 
-/// Whether `value` is a canonical decimal the Cell stores exactly: an optional `-`, digits with
-/// no leading zero, at most 18 fraction digits, and a magnitude within `i128`; never `-0`.
 pub fn decimal_valid(value: &str) -> bool {
     let b = value.as_bytes();
     if b.is_empty() || b.len() > 64 || value == "-0" {
@@ -158,9 +130,6 @@ pub fn decimal_valid(value: &str) -> bool {
     significant.len() < 39 || (significant.len() == 39 && significant <= maximum)
 }
 
-/// Whether the JSON text `json` gives `field` the positive integer `expected`, read in full
-/// precision: the first `"field"` is followed by `:`, a number with no leading zero, sign or
-/// exponent, and then `,` or `}`. Receipts and frame acknowledgements are checked this way.
 pub fn json_positive_u64(json: &str, field: &str, expected: u64) -> bool {
     if field.is_empty()
         || field.len() > 32
@@ -231,7 +200,6 @@ fn key_epoch(value: &str) -> bool {
         && (value.len() < 19 || value <= "9223372036854775807")
 }
 
-/// The payload as it is written, never past the end of `out`.
 struct Out<'a> {
     out: &'a mut [u8],
     at: usize,
@@ -268,9 +236,6 @@ impl Out<'_> {
     }
 }
 
-/// The cases of `components/lince_core/test/protocol_test.c` this port carries, under their C
-/// names. Its fifth case, the provisioned configuration, needs the configuration validation the
-/// port leaves as a gap.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,7 +270,6 @@ mod tests {
         core::str::from_utf8(&out[..length]).unwrap()
     }
 
-    /// "numeric canonical payload matches the Rust protocol fixture"
     #[test]
     fn numeric_canonical_payload_matches_the_rust_protocol_fixture() {
         let mut out = [0_u8; 512];
@@ -327,7 +291,6 @@ mod tests {
         assert_eq!(reading("1", 1, "0").payload(&mut [0_u8; 8]), Err(Refused::InvalidSize));
     }
 
-    /// "stream proof is domain separated and binds its challenge"
     #[test]
     fn stream_proof_is_domain_separated_and_binds_its_challenge() {
         let mut out = [0_u8; 512];
@@ -343,7 +306,6 @@ mod tests {
         assert_eq!(stream("1", "bad\nchallenge").payload(&mut out), Err(Refused::InvalidArg));
     }
 
-    /// "decimal normalization refuses ambiguous and injected values"
     #[test]
     fn decimal_normalization_refuses_ambiguous_and_injected_values() {
         for valid in ["0", "-1", "12.5", "0.01", "1.0", "0.00"] {
@@ -364,7 +326,6 @@ mod tests {
         }
     }
 
-    /// "receipt and frame acknowledgements preserve full integer precision"
     #[test]
     fn receipt_and_frame_acknowledgements_preserve_full_integer_precision() {
         let max = 9_223_372_036_854_775_807;

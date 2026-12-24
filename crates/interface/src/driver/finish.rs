@@ -1,14 +1,3 @@
-//! The Exact finish: the Laboratory's showcase of finishing an exact part inside an assembly
-//! (Workspace stage 062; 11.T01b, D10.7, D10.9, D11.6). Placed from the Laboratory's panel
-//! ("Exact finish") or the store.
-//!
-//! Its store holds stage 034's arm mechanism with the jointed arm made an exact part
-//! (`lince_world::exact_finish::finished_mechanism`): a 400 × 50 × 30 mm bar with 5 mm rounds,
-//! its shoulder anchored to the bottom face. Its rows: the arm's history and exact measures, the
-//! mate's face and a tolerance stack, the 200-part interference check, the store; then "Apply
-//! fillet" (the millimetres typed), "Apply an invalid fillet" (30 mm, wider than half the bar),
-//! "Reopen assembly" and "Check 200 parts".
-
 use std::path::{Path, PathBuf};
 
 use lince_content::vocab::ItemId;
@@ -29,7 +18,6 @@ use lince_world::interference;
 use super::bench_castle::{self, Bench, Spec};
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "workspace.finish";
 pub const TITLE: &str = "Exact finish";
 pub const PART: &str = "Exact finish part";
@@ -70,7 +58,6 @@ static SPEC: Spec = Spec {
     check: CHECK,
 };
 
-/// Declares item `item` as an Exact finish; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -87,7 +74,6 @@ pub fn declare(
     true
 }
 
-/// The Laboratory's "Exact finish": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices.push(std::sync::Arc::from(
@@ -96,7 +82,6 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// The mechanism's store, its arm and the last interference check.
 pub(crate) struct Finish {
     dir: PathBuf,
     store: Option<ModelStore>,
@@ -120,7 +105,6 @@ fn arm_of(doc: &Document) -> Result<SlotId, String> {
         .ok_or_else(|| "The store holds no exact part.".to_owned())
 }
 
-/// The part's measures in words.
 pub fn measures(solid: &Solid) -> String {
     let [l, w, h] = solid.size;
     let edge = match solid.edge {
@@ -168,7 +152,6 @@ impl Finish {
         evaluate(&shape.features).ok()
     }
 
-    /// Gives the arm a fillet of `radius`.
     fn fillet(&mut self, radius: f64) -> String {
         let mut shape = self
             .doc()
@@ -350,9 +333,6 @@ impl Bench for Finish {
 mod tests {
     use super::*;
 
-    /// Completion check 1 through the Castle: one finish edited and reopened, its dimension and
-    /// mate read back; the invalid fillet is named and the store is unchanged. Check 2: the 200
-    /// parts.
     #[test]
     fn a_finish_is_edited_reopened_and_a_failure_is_named() {
         let dir = tempfile::tempdir().expect("a scratch folder");

@@ -14,24 +14,19 @@ use crate::{
     karma_stages, write_tx,
 };
 
-/// The rule returned by a newly committed or previously recorded request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecurrenceCommit {
-    /// This request wrote a new rule state.
     Committed(Recurrence),
-    /// This request had already been applied, or the requested state already held.
     Replayed(Recurrence),
 }
 
 impl RecurrenceCommit {
-    /// Borrows the current rule returned by the request.
     pub fn rule(&self) -> &Recurrence {
         match self {
             Self::Committed(rule) | Self::Replayed(rule) => rule,
         }
     }
 
-    /// Reports whether the request returned an existing state.
     pub fn was_replayed(&self) -> bool {
         matches!(self, Self::Replayed(_))
     }
@@ -76,34 +71,21 @@ fn next_revision(current: &Recurrence) -> Result<i64, StoreError> {
         .ok_or_else(|| protocol("rule revision is out of range"))
 }
 
-/// Inputs for creating a recurring rule.
 #[expect(
     missing_debug_implementations,
     reason = "Creation inputs may contain private rule source and notes"
 )]
 pub struct NewRecurrence<'a> {
-    /// Record on which the rule acts.
     pub record_uid: &'a str,
-    /// Work the rule performs.
     pub consequences: Consequences,
-    /// Optional guard and reference bindings.
     pub condition: Option<RuleCondition>,
-    /// Author's optional note.
     pub note: Option<&'a str>,
-    /// Policy for deriving occurrence dates.
     pub cadence: Cadence,
-    /// Start timestamp, stored at millisecond precision.
     pub anchor_at: DateTime<Utc>,
-    /// Stable request identity used for replays.
     pub request_id: &'a str,
-    /// Actor to attribute the creation to, when known.
     pub actor_uid: Option<&'a str>,
 }
 
-/// Creates a recurring rule with a generated identity or replays the request.
-///
-/// # Errors
-/// Returns an error for invalid input or failed storage operations.
 pub async fn create(
     pool: &SqlitePool,
     input: NewRecurrence<'_>,
@@ -112,10 +94,6 @@ pub async fn create(
     create_identified(pool, input, None, now).await
 }
 
-/// Creates or imports a recurring rule with an optional caller-supplied identity.
-///
-/// # Errors
-/// Returns an error for invalid input, a conflicting replay, or failed storage operations.
 pub async fn create_identified(
     pool: &SqlitePool,
     input: NewRecurrence<'_>,
@@ -203,36 +181,22 @@ pub async fn create_identified(
         .ok_or_else(|| protocol("recurring rule vanished after insert"))
 }
 
-/// Replacement definition and revision guard for an existing rule.
 #[expect(
     missing_debug_implementations,
     reason = "Revision inputs may contain private rule source and notes"
 )]
 pub struct ReviseRecurrence<'a> {
-    /// Existing rule identity.
     pub recurrence_uid: &'a str,
-    /// Revision that must still be current.
     pub expected_revision: i64,
-    /// Work the revised rule performs.
     pub consequences: Consequences,
-    /// Optional guard for the revised rule.
     pub condition: Option<RuleCondition>,
-    /// Author's replacement note, if supplied.
     pub note: Option<&'a str>,
-    /// Replacement date derivation policy.
     pub cadence: Cadence,
-    /// Replacement anchor, stored at millisecond precision.
     pub anchor_at: DateTime<Utc>,
-    /// Stable request identity used for replays.
     pub request_id: &'a str,
-    /// Actor to attribute the revision to, when known.
     pub actor_uid: Option<&'a str>,
 }
 
-/// Replaces a rule's definition and reflects the edit in its schedules.
-///
-/// # Errors
-/// Returns an error for invalid input, a stale revision, or failed storage operations.
 pub async fn revise(
     pool: &SqlitePool,
     input: ReviseRecurrence<'_>,
@@ -322,10 +286,6 @@ pub async fn revise(
         .ok_or_else(|| protocol("recurring rule vanished after revision"))
 }
 
-/// Pauses or resumes a rule, recording the transition in its revision history.
-///
-/// # Errors
-/// Returns an error for an empty request, missing rule, stale revision, or failed write.
 pub async fn set_state(
     pool: &SqlitePool,
     recurrence_uid: &str,
@@ -453,10 +413,6 @@ async fn insert_revision(
     Ok(())
 }
 
-/// Deletes a rule and invalidates its dependent work, returning whether it existed.
-///
-/// # Errors
-/// Returns an error if dependent updates or deletion fail.
 pub async fn delete(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
     let mut tx = write_tx(pool).await?;
     karma_stages::invalidate_children_tx(&mut tx, uid, now()).await?;

@@ -1,6 +1,3 @@
-//! File input is an immutable, bounded pair of byte strings. Playback uses
-//! the same media deadlines and processor as live input. No player, decoder
-//! subprocess, file path, sound device or screen is required.
 use super::{AUDIO_RATE,Block,Pipeline,RATE,ResultFrame,Session,Spec,WINDOW};
 use lince_av::gif::{Gif,MAX_FILE_BYTES};
 use std::io::Cursor;
@@ -9,8 +6,6 @@ use hound::{SampleFormat,WavReader};
 type Bytes=Cursor<Vec<u8>>;
 pub(super) const MAX_WAVE:u64=24<<20;
 
-/// GIF frames hold for their declared duration. Optional WAV is 48 kHz PCM16
-/// or f32, mono or stereo. An omitted track is explicit black or silence.
 pub struct Recording {
     video:Option<Gif<Bytes>>,
     audio:Option<WavReader<Bytes>>,

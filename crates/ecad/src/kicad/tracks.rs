@@ -1,35 +1,3 @@
-//! Interactive routing on a KiCad board (Ailuros 11, "Route by selecting a net or pad. Snap,
-//! bend, drag, push aside, lock, remove and undo individual tracks or whole routes. Show remaining
-//! connections from actual copper contact after every edit").
-//!
-//! Every operation here reads the board as it is and answers with KiCad edits, which the project
-//! applies as one guarded edit and its Undo takes back whole. Nothing here trusts a net name
-//! written on copper to say what is joined: [`remaining`] reads the copper partition
-//! ([`BoardFile::islands`]) and, for every net, joins the pieces its pads land on by the shortest
-//! pad-to-pad connections (a minimum spanning tree), which is what is left to route.
-//!
-//! **Routing.** [`route_pad`] lays the connection from a selected pad to the nearest pad of its
-//! net that its copper does not reach yet; [`route_net`] lays every remaining connection of a
-//! net. A connection is tried as a straight track, then as two tracks with one 45° or one right
-//! angle bend, on each copper layer both pads reach; then through a through via where the pads
-//! share no clear layer. The first path that keeps the clearance from every other net, every
-//! unplated hole and slot, the board edge and every keepout that forbids it is laid; when none
-//! does, the shortest one that can be made clear by pushing free tracks aside is laid with those
-//! pushes, and otherwise the route is refused, naming what stands in the way.
-//!
-//! **Pushing aside.** A track of another net that comes within clearance is moved sideways,
-//! square to itself, until it keeps the clearance; its ends stay joined: a neighbouring track
-//! follows it, and an end on a pad or a via is joined to its new place by a short link. A locked
-//! track, a pad, a via, a hole, the edge or a keepout is never pushed: it refuses the edit by
-//! name, and so does a push that would bring the pushed copper within clearance of anything else.
-//!
-//! **Editing.** [`drag`] moves a track, a via or a whole route (every track and via of the piece
-//! of copper it belongs to, the ends on pads staying put) and keeps their joints;
-//! [`bend`] puts a corner into a track at a point; [`set_locked`] and [`remove`] lock, unlock or
-//! remove a track or a whole route; a locked item is never moved, pushed or removed. [`snap`]
-//! catches a typed point on a pad's land, a via or a track end, and otherwise on the grid.
-//! Every edit that changes copper is followed by the refill of the pours it leaves out of date
-//! ([`pour::with_refill`]).
 use crate::kicad::board::{BoardFile, ItemRef, PadRef, Piece, Segment, Shape};
 use crate::kicad::edit::{Change, Edit, Target};
 use crate::kicad::frame::{self, Contour};
@@ -39,29 +7,21 @@ use crate::kicad::{Identities, nm_to_mm, rotate};
 use crate::{Point, Result};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// How close a typed point must come to a pad, a via or a track end to be caught by it, nm.
 pub const SNAP_RADIUS: i64 = 250_000;
 
-/// The limits the router keeps, nm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
-    /// Copper to copper of another net, and copper to an unplated hole.
     pub clearance: i64,
-    /// Copper to the board edge or a cutout.
     pub edge: i64,
 }
 
-/// A track or a whole route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
-    /// The one track or via.
     Track,
-    /// Every track and via of the piece of copper it belongs to.
     Route,
 }
 
 impl Scope {
-    /// `track` or `route`.
     pub fn parse(text: &str) -> Result<Self> {
         match text.trim() {
             "track" | "" => Ok(Self::Track),
@@ -87,7 +47,6 @@ fn length(a: Point, b: Point) -> f64 {
     ((b[0] - a[0]) as f64).hypot((b[1] - a[1]) as f64)
 }
 
-/// `REF.PAD` of a pad.
 pub fn pad_label(board: &BoardFile, pad: &PadRef) -> String {
     let reference = board
         .placement(&pad.footprint)
@@ -96,8 +55,6 @@ pub fn pad_label(board: &BoardFile, pad: &PadRef) -> String {
     format!("{reference}.{}", pad.pad)
 }
 
-/// The centre of a pad's copper land on the board: its position, plus a drill offset turned
-/// with the pad.
 pub fn land_at(board: &BoardFile, pad: &PadRef) -> Option<Point> {
     let placement = board.placement(&pad.footprint)?;
     let p = placement.footprint.pad(&pad.pad)?;
@@ -105,17 +62,14 @@ pub fn land_at(board: &BoardFile, pad: &PadRef) -> Option<Point> {
     Some(add(placement.pad_at(p), offset))
 }
 
-/// One connection still to make: two pads of one net on different pieces of copper.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connection {
     pub net: String,
     pub from: PadRef,
     pub to: PadRef,
-    /// The two lands' centres.
     pub ends: [Point; 2],
 }
 
-/// Every pad that conducts and carries a net, with its land centre, by net.
 fn pads_by_net(board: &BoardFile) -> BTreeMap<String, Vec<(PadRef, Point)>> {
     let mut out: BTreeMap<String, Vec<(PadRef, Point)>> = BTreeMap::new();
     for placement in board.placements() {
@@ -138,9 +92,6 @@ fn pads_by_net(board: &BoardFile) -> BTreeMap<String, Vec<(PadRef, Point)>> {
     out
 }
 
-/// The connections every net still needs, read from copper contact alone: the pads of a net
-/// grouped by the piece of copper each lands on, joined by the shortest pad-to-pad connections
-/// that link every piece (Prim's minimum spanning tree over the pieces).
 pub fn remaining(board: &BoardFile) -> Result<Vec<Connection>> {
     let islands = board.islands()?;
     let mut island_of: BTreeMap<PadRef, usize> = BTreeMap::new();
@@ -200,8 +151,6 @@ pub fn remaining(board: &BoardFile) -> Result<Vec<Connection>> {
     Ok(out)
 }
 
-/// The remaining connections in words: `none: every net is joined in copper`, or how many are
-/// left and each with its net, pads and length.
 pub fn remaining_text(board: &BoardFile) -> String {
     match remaining(board) {
         Err(why) => format!("the copper cannot be read: {why}"),
@@ -224,17 +173,12 @@ pub fn remaining_text(board: &BoardFile) -> String {
     }
 }
 
-/// What a typed point was caught by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapped {
     pub at: Point,
-    /// `J1.2`, `the SENSE via`, `the end of a RET track` or `the 0.02 mm grid`.
     pub by: String,
 }
 
-/// `at` caught by the nearest pad land on `layer` (any copper layer when `None`) that covers
-/// it or whose centre lies within [`SNAP_RADIUS`], else by a via it falls on, else by a track
-/// end within that radius, else by the nearest point of the `grid` (nm).
 pub fn snap(board: &BoardFile, at: Point, layer: Option<&str>, grid: i64) -> Result<Snapped> {
     let copper = board.copper_layers();
     let on = |layers: &BTreeSet<String>| layer.is_none_or(|l| layers.contains(l));
@@ -302,8 +246,6 @@ pub fn snap(board: &BoardFile, at: Point, layer: Option<&str>, grid: i64) -> Res
     })
 }
 
-/// The copper item under `at`: a via whose land covers it, else a track or an arc's chord whose
-/// width covers it, on `layer` when one is named.
 pub fn copper_at(board: &BoardFile, at: Point, layer: Option<&str>) -> Result<ItemRef> {
     let probe = Shape::Disc {
         center: at,
@@ -354,7 +296,6 @@ fn capsule(s: &Segment) -> Shape {
     }
 }
 
-/// The item `uuid` names: its kind, net, whether it is locked, and the words for it.
 fn item_of(board: &BoardFile, uuid: &str) -> Result<(ItemRef, Option<String>, bool, String)> {
     if let Some(s) = board.segments().iter().find(|s| s.uuid == uuid) {
         return Ok((
@@ -399,13 +340,10 @@ fn item_of(board: &BoardFile, uuid: &str) -> Result<(ItemRef, Option<String>, bo
     Err(format!("the board has no track or via {uuid}"))
 }
 
-/// The words for the track, arc or via `uuid` (`the RET track from (10, 10.08) mm to (30, 10.08)
-/// mm on B.Cu`), or why the board has none.
 pub fn named(board: &BoardFile, uuid: &str) -> String {
     item_of(board, uuid).map_or_else(|why| why, |(.., words)| words)
 }
 
-/// The words for a copper item.
 fn describe(board: &BoardFile, item: &ItemRef) -> String {
     match item {
         ItemRef::Pad(pad) => format!("pad {}", pad_label(board, pad)),
@@ -416,8 +354,6 @@ fn describe(board: &BoardFile, item: &ItemRef) -> String {
     }
 }
 
-/// The items a scope takes from `uuid`: the one item, or every track, arc and via of the piece of
-/// copper it belongs to.
 fn scoped(board: &BoardFile, uuid: &str, scope: Scope) -> Result<Vec<ItemRef>> {
     let (item, ..) = item_of(board, uuid)?;
     match scope {
@@ -453,8 +389,6 @@ fn target_of(item: &ItemRef) -> Target {
     }
 }
 
-/// Lock or unlock the track, via or whole route `uuid` names on `board` (the KiCad file
-/// `file`): one edit per item whose lock changes, and how many changed. Refused when none does.
 pub fn set_locked(
     board: &BoardFile,
     file: &str,
@@ -483,8 +417,6 @@ pub fn set_locked(
     Ok(edits)
 }
 
-/// Remove the track, via or whole route `uuid` names, then refill the pours. A locked item is
-/// refused by name.
 pub fn remove(
     board: &BoardFile,
     file: &str,
@@ -512,15 +444,12 @@ pub fn remove(
     Ok((pour::with_refill(board, file, edits, rules.edge)?, count))
 }
 
-/// What stands in the way of new copper.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Blocker {
     name: String,
-    /// The free track of another net that may be pushed aside.
     push: Option<String>,
 }
 
-/// The board as obstacles for one operation.
 struct Scene<'a> {
     board: &'a BoardFile,
     copper: Vec<String>,
@@ -531,7 +460,6 @@ struct Scene<'a> {
     rules: Rules,
 }
 
-/// One piece of copper the operation lays or moves.
 #[derive(Clone, Debug)]
 struct Laid {
     shape: Shape,
@@ -558,8 +486,6 @@ impl<'a> Scene<'a> {
         self.outline.0.contains(p) && !self.outline.1.iter().any(|c| c.contains(p))
     }
 
-    /// Everything that keeps `laid` from standing where it is, skipping the items in `skip`
-    /// (copper the same operation moves). A pour's fill is no obstacle: the edit refills it.
     fn blockers(&self, laid: &Laid, skip: &BTreeSet<ItemRef>) -> Vec<Blocker> {
         let mut out = Vec::new();
         let named = |name: String| Blocker { name, push: None };
@@ -630,8 +556,6 @@ impl<'a> Scene<'a> {
         out
     }
 
-    /// Whether `p` on `layer` lies on copper of `net` that a track end must stay joined to: a
-    /// pad's land or a via.
     fn anchored(&self, p: Point, layer: &str, net: &str) -> bool {
         let probe = Shape::Disc {
             center: p,
@@ -645,7 +569,6 @@ impl<'a> Scene<'a> {
         })
     }
 
-    /// Whether `p` on `layer` lies on a pad's land of `net`.
     fn on_pad(&self, p: Point, layer: &str, net: &str) -> bool {
         let probe = Shape::Disc {
             center: p,
@@ -660,7 +583,6 @@ impl<'a> Scene<'a> {
     }
 }
 
-/// A new track.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct NewTrack {
     ends: [Point; 2],
@@ -669,20 +591,15 @@ struct NewTrack {
     net: String,
 }
 
-/// What one operation changes in copper.
 #[derive(Clone, Debug, Default)]
 struct Plan {
-    /// Segment identity → its new ends.
     moves: BTreeMap<String, [Point; 2]>,
-    /// Via identity → its new centre.
     via_moves: BTreeMap<String, Point>,
     tracks: Vec<NewTrack>,
-    /// New through vias of a net.
     vias: Vec<(Point, String)>,
 }
 
 impl Plan {
-    /// The copper the plan lays or moves, with the items whose old place it replaces.
     fn laid(&self, board: &BoardFile, copper: &[String]) -> (Vec<Laid>, BTreeSet<ItemRef>) {
         let mut out = Vec::new();
         let mut skip = BTreeSet::new();
@@ -802,7 +719,6 @@ impl Plan {
     }
 }
 
-/// The closest points of two segments that do not cross, and their distance.
 fn closest(a1: Point, b1: Point, a2: Point, b2: Point) -> (f64, [f64; 2], [f64; 2]) {
     let f = |p: Point| [p[0] as f64, p[1] as f64];
     let on = |p: [f64; 2], a: [f64; 2], b: [f64; 2]| {
@@ -833,7 +749,6 @@ fn closest(a1: Point, b1: Point, a2: Point, b2: Point) -> (f64, [f64; 2], [f64; 
     best
 }
 
-/// The ends and radius of a round shape: a disc is a capsule of one point.
 fn round(shape: &Shape) -> Option<(Point, Point, i64)> {
     match shape {
         Shape::Disc { center, radius } => Some((*center, *center, *radius)),
@@ -842,7 +757,6 @@ fn round(shape: &Shape) -> Option<(Point, Point, i64)> {
     }
 }
 
-/// How far, square to itself, track `s` must move to keep `gap` from `against`.
 fn shift_away(s: &Segment, against: &Shape, gap: i64, words: &str) -> Result<Point> {
     let (a, b, r) = round(against).ok_or_else(|| format!("{words} cannot be pushed off a polygon"))?;
     let (d, on_us, on_it) = closest(a, b, s.start, s.end);
@@ -888,8 +802,6 @@ fn shift_away(s: &Segment, against: &Shape, gap: i64, words: &str) -> Result<Poi
     Err(format!("{words} could not be pushed clear"))
 }
 
-/// Push aside every free track of another net that `plan`'s copper comes within clearance of,
-/// keeping each pushed track joined at its ends, and check that nothing ends up too close.
 fn push_aside(scene: &Scene, plan: &mut Plan) -> Result<Vec<String>> {
     let board = scene.board;
     let (ours, skip) = plan.laid(board, &scene.copper);
@@ -1018,8 +930,6 @@ fn push_aside(scene: &Scene, plan: &mut Plan) -> Result<Vec<String>> {
     Ok(said)
 }
 
-/// Check `plan` against the board, pushing aside what may be pushed, and turn it into edits
-/// followed by the refill of the pours.
 fn settle(
     scene: &Scene,
     file: &str,
@@ -1046,7 +956,6 @@ fn check_width(width: i64) -> Result<()> {
     }
 }
 
-/// The paths a connection from `a` to `b` is tried along: each as its corners, straight first.
 fn shapes_between(a: Point, b: Point) -> Vec<Vec<Point>> {
     let d = sub(b, a);
     let m = d[0].abs().min(d[1].abs());
@@ -1065,9 +974,6 @@ fn shapes_between(a: Point, b: Point) -> Vec<Vec<Point>> {
     out
 }
 
-/// The plan that lays `net` from land `a` (reaching `from_layers`) to land `b` (reaching
-/// `to_layers`), `width` wide, along the first path that is clear or can be made clear by
-/// pushing aside, and what it pushed.
 fn connect(
     scene: &Scene,
     net: &str,
@@ -1140,7 +1046,6 @@ fn connect(
     ))
 }
 
-/// The copper layers a pad reaches on this board.
 fn reaches(board: &BoardFile, pad: &PadRef, copper: &[String]) -> Vec<String> {
     board
         .placement(&pad.footprint)
@@ -1148,10 +1053,6 @@ fn reaches(board: &BoardFile, pad: &PadRef, copper: &[String]) -> Vec<String> {
         .map_or_else(Vec::new, |p| p.copper_layers(copper))
 }
 
-/// The edits that route the selected pad `pad` of `board` (the KiCad file `file`) to the nearest
-/// pad of its net that its copper does not reach yet, `width` wide, with the words for what was
-/// laid and pushed. Refused when the pad carries no net or its copper already reaches every pad
-/// of its net.
 pub fn route_pad(
     board: &BoardFile,
     file: &str,
@@ -1217,9 +1118,6 @@ fn said(words: &str, laid: &str, pushed: &[String]) -> String {
     }
 }
 
-/// The edits that lay every remaining connection of `net` on `board` (the KiCad file `file`),
-/// as one edit, with the words for each. Refused when the net is already joined, or naming the
-/// first connection no path can be cleared for.
 pub fn route_net(
     board: &BoardFile,
     file: &str,
@@ -1272,9 +1170,6 @@ pub fn route_net(
     Ok((edits, lines))
 }
 
-/// The edits that put a corner into track `uuid` at `at`: the track keeps its identity from its
-/// start to the corner and a new track of the same net, width and layer runs on to its end. What
-/// the new shape comes too close to is pushed aside or refuses it.
 pub fn bend(
     board: &BoardFile,
     file: &str,
@@ -1309,11 +1204,6 @@ pub fn bend(
     settle(&scene, file, plan, ids)
 }
 
-/// The edits that drag the track, via or whole route `uuid` names from `grab` to `to`, keeping
-/// every joint: a track's neighbours follow its ends and an end on a pad or a via is linked to
-/// its new place; a via takes the track ends on it along; a route moves every track and via of
-/// its piece of copper except the ends on its pads. Locked copper refuses it; what the moved
-/// copper comes too close to is pushed aside or refuses it.
 #[allow(clippy::too_many_arguments, reason = "a drag names its board, file, item, scope, two points, rules and identities")]
 pub fn drag(
     board: &BoardFile,
@@ -1440,9 +1330,6 @@ pub fn drag(
     settle(&scene, file, plan, ids)
 }
 
-/// The edits that push aside every free track of another net the track, via or whole route
-/// `uuid` names comes within clearance of. Refused when nothing is too close, or when what is
-/// too close cannot be pushed.
 pub fn push(
     board: &BoardFile,
     file: &str,

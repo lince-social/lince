@@ -1,25 +1,3 @@
-//! The Scene document's directories, on the one store (task 02.T13, architecture M1, D02.1).
-//!
-//! A scene directory is a model document's store (`lince_journal::model::ModelStore`): its log of
-//! edits, its content-addressed snapshots, and the receipts of the edits accepted into it. The
-//! inspector keeps its draft as a [`Scene`] (text ids at the edges of its controls and of the
-//! canvas API); [`model`] maps the draft onto the store's document and back without loss, so
-//! [`save`] writes only the operations that changed something, and [`open`] gives the same
-//! identities, exact decimals and pins back.
-//!
-//! The first format of stages 002 to 005 (a `HEAD` file and JSON pages) is still read
-//! ([`legacy`]): [`open`] and the Definition library ([`library::Catalog`]) read such a folder,
-//! and [`import`] turns it into a model document. It is never written: [`save`] refuses such a
-//! folder and asks for another.
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`acceptance`] | Accepted edits with their receipts, recorded in the store's log |
-//! | [`import`] | A folder of the first format as a model document |
-//! | [`legacy`] | The reader of the first format |
-//! | [`library`] | A source's published definitions, reviewed and imported |
-//! | [`measurement`] | One replaceable distance measurement beside the published revision |
-
 use lince_journal::model::{ModelStore, Refusal, Revision};
 use lince_scene::model::Text;
 use nucleus::{
@@ -40,14 +18,10 @@ use std::{
     path::Path,
 };
 
-/// The largest JSON file read: a page of the first format, a measurement.
 const LIMIT: usize = 65_536;
-/// The domain of the canvas API's revision of a scene: the digest of its store's revision.
 const REVISION: &str = "lince.workspace.store.revision.v1";
 
-/// Said when a save names a folder of the first format.
 pub const FIRST_FORMAT: &str = "This folder holds a scene of the first format, which is only read. Use Save to a new directory for another location.";
-/// Said when the folder's scene moved on since the draft read it.
 pub const CONFLICT: &str =
     "Scene revision conflict. Open the published version or save your draft to a new directory.";
 
@@ -56,7 +30,6 @@ pub struct Opened {
     pub last_receipt: Option<nucleus::canvas::scene::operation::Receipt>,
     pub scene: Scene,
     pub revision: CanonicalHash,
-    /// The folder holds the first format: it was read, and is never written.
     pub imported: bool,
 }
 
@@ -64,7 +37,6 @@ fn invalid(message: impl ToString) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.to_string())
 }
 
-/// What a refused edit of the store says, as an I/O error.
 fn refused(e: Refusal) -> io::Error {
     match e {
         Refusal::Disk(e) => e,
@@ -120,7 +92,6 @@ fn ensure_directory(dir: &Path) -> io::Result<()> {
     File::open(parent)?.sync_all()
 }
 
-/// A lock beside a scene for what is kept next to its store (the measurement).
 fn lock(dir: &Path) -> io::Result<File> {
     let lock = File::options()
         .read(true)
@@ -145,26 +116,20 @@ fn lock(dir: &Path) -> io::Result<File> {
     }
 }
 
-/// How long a scene's lock held elsewhere is waited for before saving is refused.
 const LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 const LOCK_STEP: std::time::Duration = std::time::Duration::from_millis(5);
-/// Whether `dir` holds a model document's store.
 pub fn is_store(dir: &Path) -> bool {
     dir.join("chunks").is_dir()
 }
 
-/// Whether `dir` holds a scene of the first format.
 pub fn is_first_format(dir: &Path) -> bool {
     !is_store(dir) && dir.join("HEAD").is_file() && dir.join("pages").is_dir()
 }
 
-/// The canvas API's revision of a scene whose store is at `revision`: one store revision, one
-/// canonical digest, whatever edit history led there.
 pub fn revision_of(revision: &Revision) -> io::Result<CanonicalHash> {
     canonical_hash(REVISION, &revision.to_string()).map_err(invalid)
 }
 
-/// The scene a store holds, with its revision and the receipt of its newest accepted edit.
 fn opened(store: &ModelStore) -> io::Result<Opened> {
     Ok(Opened {
         last_receipt: acceptance::last(store)?,
@@ -174,7 +139,6 @@ fn opened(store: &ModelStore) -> io::Result<Opened> {
     })
 }
 
-/// The scene published in `dir`: its store's document, or a folder of the first format, read.
 pub fn open(dir: &Path) -> io::Result<Opened> {
     if is_store(dir) {
         let (store, _) = ModelStore::open_dir(dir)?;
@@ -189,14 +153,10 @@ pub fn open(dir: &Path) -> io::Result<Opened> {
     ))
 }
 
-/// The revision of the scene published in `dir`.
 fn current(dir: &Path) -> io::Result<CanonicalHash> {
     open(dir).map(|o| o.revision)
 }
 
-/// Publishes `scene` in `dir`. A first publication expects nothing there and starts a store
-/// from the scene; a later one names the revision it edited, and writes the operations that
-/// take the store's document to the scene's as one edit (nothing when they are equal).
 pub fn save(
     dir: &Path,
     scene: &Scene,

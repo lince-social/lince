@@ -1,22 +1,3 @@
-//! "Second presentation" of the Scene document inspector (stage 009's laboratory showcase): one
-//! content on the one store, a parts board of four parts half a metre apart, shown by two
-//! presentations at once. The surface is anchored to Part 1 in the model and sized in metres; the
-//! HUD is pinned to a corner of the view and sized in logical pixels at the output's scale. Each
-//! has its own anchor, layout and focus (the part it selected); one of them owns typed input.
-//!
-//! A part's x typed while the surface owns input is one edit accepted by the store; the HUD reads
-//! the same accepted revision. Both lease one draw product of that revision: the second
-//! presentation reuses what the first made. Closing the HUD keeps the surface's lease; closing the
-//! surface too leaves no lease, and the product goes once its last frame completed. The board
-//! itself is never written by a presentation; what the presentations chose is kept beside it,
-//! apart from the content, and found again when the board is reopened.
-//!
-//! "Open a second view of 10,000 occurrences" shows the same for a population: a second view
-//! allocates no instance memory on the GPU, where copies per view would grow with the views.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 mod live;
 pub(super) use live::install;
 
@@ -52,22 +33,21 @@ pub const SELECT_FIRST: &str = "Select a part in the presentation that has input
 pub const NOT_A_NUMBER: &str = "Type the coordinate as a decimal number.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// A presentation of the board.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[schemars(description = "A presentation of the board.")]
 #[serde(rename_all = "kebab-case")]
 pub enum Which {
-    /// Anchored to Part 1 in the model.
+    #[schemars(description = "Anchored to Part 1 in the model.")]
     Surface,
-    /// Pinned to the view.
+    #[schemars(description = "Pinned to the view.")]
     Hud,
 }
 
 impl Which {
     pub const ALL: [Which; 2] = [Which::Surface, Which::Hud];
 
-    /// "Surface", "HUD".
     pub fn name(self) -> &'static str {
         match self {
             Which::Surface => "Surface",
@@ -75,7 +55,6 @@ impl Which {
         }
     }
 
-    /// "the surface", "the HUD".
     pub fn the(self) -> &'static str {
         match self {
             Which::Surface => "the surface",
@@ -83,7 +62,6 @@ impl Which {
         }
     }
 
-    /// The other presentation.
     pub fn other(self) -> Which {
         match self {
             Which::Surface => Which::Hud,
@@ -92,23 +70,18 @@ impl Which {
     }
 }
 
-/// "The surface selected Part 2."
 pub fn selected(which: Which, name: &str) -> String {
     format!("{} selected {name}.", capital(which.the()))
 }
 
-/// "Input goes to the surface."
 pub fn input_to(which: Which) -> String {
     format!("Input goes to {}.", which.the())
 }
 
-/// "Typed on the surface: Part 2 is at x = 0.75 m."
 pub fn typed(which: Which, name: &str, x: &str) -> String {
     format!("Typed on {}: {name} is at x = {x} m.", which.the())
 }
 
-/// "Closed the HUD. The surface keeps its lease." or, the last one, "Closed the surface. No
-/// presentation remains: its lease was released after its last frame; the content is untouched."
 pub fn closed(which: Which, remaining: Option<Which>) -> String {
     match remaining {
         Some(other) => format!(
@@ -123,7 +96,6 @@ pub fn closed(which: Which, remaining: Option<Which>) -> String {
     }
 }
 
-/// "Reopened the parts board: the surface and the HUD are open where they were."
 pub fn reopened(open: &[Which]) -> String {
     match open {
         [] => "Reopened the parts board: no presentation is open.".to_string(),
@@ -141,7 +113,6 @@ pub fn reopened(open: &[Which]) -> String {
     }
 }
 
-/// `text` with its first letter in capitals.
 fn capital(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
@@ -150,26 +121,19 @@ fn capital(text: &str) -> String {
     }
 }
 
-/// The board's store.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
-    /// The log position of the revision read.
     pub seen: u64,
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
 }
 
-/// A part the presentations select.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Occurrence {
-    /// "Part 2".
     pub name: Arc<str>,
-    /// Its placement's identity.
     pub key: Arc<str>,
 }
 
-/// One presentation, as the section shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Presented {
     pub anchor: Option<[f64; 3]>,
@@ -177,11 +141,9 @@ pub struct Presented {
     pub which: Which,
     pub open: bool,
     pub has_input: bool,
-    /// Its anchor and layout, its focus, the revision it reads and what it reads, a line each.
     pub lines: Vec<Arc<str>>,
 }
 
-/// Where typed input goes: the presentation, its focus, the focus's x in metres.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Target {
     pub which: Which,
@@ -189,7 +151,6 @@ pub struct Target {
     pub x: Arc<str>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     #[serde(skip)]
@@ -199,16 +160,13 @@ pub struct View {
     pub presentations: Vec<Presented>,
     pub input: Option<Which>,
     pub target: Option<Target>,
-    /// The leases and the draw products, a line each.
     pub leases: Vec<Arc<str>>,
-    /// The second view of 10,000 occurrences, once opened.
     pub population: Vec<Arc<str>>,
-    /// Why the board could not be opened.
     pub note: Option<Arc<str>>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -216,36 +174,41 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store holding the board, presented on the surface, in place of the one there.
+    #[schemars(
+        description = "A new store holding the board, presented on the surface, in place of the one there."
+    )]
     Open,
-    /// Opens the store again, reading nothing but it and what the presentations chose.
+    #[schemars(
+        description = "Opens the store again, reading nothing but it and what the presentations chose."
+    )]
     Reopen,
-    /// Opens presentation `which` where it belongs.
+    #[schemars(description = "Opens presentation `which` where it belongs.")]
     Present {
         which: Which,
     },
     Close {
         which: Which,
     },
-    /// Presentation `which` selects the part `key`: its own focus.
+    #[schemars(description = "Presentation `which` selects the part `key`: its own focus.")]
     Select {
         which: Which,
         key: Arc<str>,
     },
-    /// Typed input goes to `which`.
+    #[schemars(description = "Typed input goes to `which`.")]
     Input {
         which: Which,
     },
-    /// The x of the part selected by the presentation that has input, as typed, metres.
+    #[schemars(
+        description = "The x of the part selected by the presentation that has input, as typed, metres."
+    )]
     Type {
         x: String,
     },
-    /// A population of 10,000 occurrences in one view, then two.
+    #[schemars(description = "A population of 10,000 occurrences in one view, then two.")]
     Population,
     Cameras(usize),
 }
 
-/// "Parts board: 4 placements · revision 1 · 0123456789ab".
 pub fn store_line(s: &Store) -> String {
     format!(
         "Parts board: {} placements · revision {} · {}",
@@ -253,22 +216,18 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// "Surface: select Part 2".
 pub fn select_caption(which: Which, name: &str) -> String {
     format!("{}: select {name}", which.name())
 }
 
-/// "Give input to the HUD".
 pub fn input_caption(which: Which) -> String {
     format!("Give input to {}", which.the())
 }
 
-/// "Close the HUD".
 pub fn close_caption(which: Which) -> String {
     format!("Close {}", which.the())
 }
 
-/// "Place the surface", "Pin the HUD".
 pub fn present_caption(which: Which) -> &'static str {
     match which {
         Which::Surface => "Place the surface",
@@ -276,12 +235,10 @@ pub fn present_caption(which: Which) -> &'static str {
     }
 }
 
-/// The typed x's field: "X of Part 2 (m)".
 pub fn x_label(name: &str) -> String {
     format!("X of {name} (m)")
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

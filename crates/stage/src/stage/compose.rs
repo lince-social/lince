@@ -1,25 +1,3 @@
-//! One frame on one output (design: `04c` C4 `compose`).
-//!
-//! ```text
-//! compose(o, t_present):
-//!  1. apply every complete Txn                                                      O(updates)
-//!  2. sample dynamics at t_present − D → root shadows of moving items               O(moving)
-//!  3. step Stage animations (here: the camera sweep)                                O(active)
-//!  5. cameras: quantise at steady scale; update_view if needed; view uniforms
-//!  6. gather damage for o (early exit to "full")
-//!  7. no damage and nothing forced → clock Idle; return
-//!  8. governor: this frame's tier
-//!  9. flush tables into staging; copy each view's commands, or the damage-filtered
-//!     subset when the damage is under 25 % of the output                            O(changed) + O(commands)
-//! 10. record: table copies · output pass with scissor = damage: background, segments
-//! 11. submit; hand the frame to the host
-//! 12. gpu.free_at = max(now, gpu.free_at) + predicted GPU time of what was submitted
-//! ```
-//!
-//! What a frame may and may not do is the contract of `04d` §5: nothing here re-encodes a
-//! prim, rebuilds a list that is not dirty, or scans what a dirty flag covers. The frame path
-//! allocates nothing in steady state (scratch buffers are reused) and holds no lock across work.
-
 use super::gfx::{Gfx, VulkanGfx};
 use super::windows::OnOverlay;
 use super::{MAX_OUTPUTS, OutputState, Stage};
@@ -55,26 +33,14 @@ use crate::time::{NS_PER_SEC, Ns, now_ns};
 use bytemuck::Pod;
 use std::sync::atomic::Ordering;
 
-/// Backdrop blur (render's DR-111, DR-112; gated): a frame's blurred rows, the pass that draws
-/// their backdrop before the output pass, the blits that show it.
 mod backdrop;
 
-/// Views one output can show at once (main view, screen layer, the split's upper half, HUD, and
-/// the previews shown, `shell::previews::MAX_SHOWN`), not counting its workspace holes. With
-/// fewer the views past the limit were left out of the frame: Overview's upper half, listed after
-/// its previews, drew nothing once two previews showed.
 const BASE_VIEWS_PER_OUTPUT: usize = 4 + crate::shell::previews::MAX_SHOWN;
-/// The same with the workspace holes below its canvas (render's DR-110): each hole is one more
-/// view, and an output without holes draws as many views as before.
 const MAX_VIEWS_PER_OUTPUT: usize =
     BASE_VIEWS_PER_OUTPUT + crate::shell::holes::MAX_HOLES_PER_OUTPUT;
-/// Windows offered for one output's overlay planes (P-11): display engines have a few.
 const MAX_OVERLAYS: usize = 4;
-/// The staging ring of a session with a 3D world (render's DR-70): D-05's 16 MiB, kept once the
-/// world's descriptor sets name it.
 pub(crate) const WORLD_STAGING_BYTES: u64 = 16 << 20;
 
-/// A view's part of a frame, kept between the build and the record steps.
 #[derive(Clone, Copy)]
 pub(super) struct ViewFrame {
     pub(super) id: u32,
@@ -83,7 +49,6 @@ pub(super) struct ViewFrame {
     pub(super) target: IRect,
 }
 
-/// What `record` produced.
 struct Recorded {
     item_table_bytes: u64,
     surface_table_bytes: u64,
@@ -93,30 +58,24 @@ struct Recorded {
     commands: u32,
     #[cfg(feature = "measure")]
     prims: u64,
-    /// When recording ended and the submit call began.
     #[cfg(feature = "measure")]
     t_recorded: Ns,
 }
 
-/// Without the `measure` feature a frame's work counters are not kept.
 #[cfg(not(feature = "measure"))]
 struct FrameCounts;
 
-/// A frame's work counters, empty.
 #[cfg(feature = "measure")]
 fn frame_counts() -> FrameCounts {
     FrameCounts::default()
 }
 
-/// A frame's work counters: none kept.
 #[cfg(not(feature = "measure"))]
 #[inline(always)]
 fn frame_counts() -> FrameCounts {
     FrameCounts
 }
 
-/// Account for the whole composition, including any Content replies that
-/// land during the final mailbox drain. No extra clocks without measurement.
 #[derive(Clone, Copy)]
 struct FrameTiming {
     #[cfg(feature = "measure")]
@@ -136,7 +95,6 @@ impl FrameTiming {
     }
 }
 
-/// Damages the box of `row`, grown to its chunk bounds, on every output that shows it.
 pub(super) fn damage_row_in(
     shell: &Shell,
     outputs: &mut [OutputState],
@@ -160,10 +118,6 @@ pub(super) fn damage_row_in(
     }
 }
 
-/// Damages the arrows of `row` on the views that show it: for each edge, the box spanned by
-/// the two end centres (the arrow lies on the line between them), padded for its width and
-/// head. Called before and after a placement moves while the damage is still partial; `Edge`
-/// prims need no other CPU work when an end moves.
 pub(super) fn damage_edges_in(
     shell: &Shell,
     outputs: &mut [OutputState],
@@ -225,10 +179,6 @@ fn sampled_pose(
     sampler.sample(a, b)
 }
 
-/// Once the output is fully damaged, a contiguous run in its workspace needs
-/// only sampling and root writes. Stop before a new glide or any other workspace
-/// so the normal loop handles their side effects in the original order.
-/// Return the consumed prefix length and the number of changed poses.
 #[allow(
     clippy::too_many_arguments,
     reason = "the pose snapshots and destination of one workspace"
@@ -275,11 +225,6 @@ fn resolve_full_run(
     })
 }
 
-/// In a moving workspace the first thousands of rows can be offscreen.
-/// Try a bounded set of old boxes from the last visible list before walking
-/// their edges. The list only suggests rows. Check their current placement
-/// and the exact sampled pose, and use the normal damage limit. A partial
-/// result is thrown away so the usual damage order and ranks are preserved.
 fn old_boxes_fill_output(
     view: &View,
     pl: &Placements,
@@ -324,22 +269,15 @@ fn old_boxes_fill_output(
     false
 }
 
-/// A test's step of its virtual clock under way (`StageCtl::StepClock`, render's DR-78).
 #[derive(Debug)]
 pub(crate) struct ClockStep {
-    /// Where the step ends.
     until: Ns,
-    /// Answered once a turn at `until` is over.
     reply: std::sync::mpsc::Sender<()>,
-    /// Turns run at the same time for what was already due.
     again: u8,
 }
 
-/// Most turns a clock step runs at one time for what was already due, before it moves on anyway.
 const CLOCK_STEP_AGAIN: u8 = 4;
 
-/// A timer that becomes readable when the thread's clock reaches `at`: a simulated frame's
-/// stand-in for its sync file.
 fn simulated_fence(at: Ns) -> Option<std::os::fd::OwnedFd> {
     use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
     let fd = timerfd_create(
@@ -350,8 +288,6 @@ fn simulated_fence(at: Ns) -> Option<std::os::fd::OwnedFd> {
     arm_simulated_fence(&fd, at).then_some(fd)
 }
 
-/// Arms a simulated fence's timer for `at` on the thread's clock: at `at` itself, or under a
-/// test's virtual clock as far ahead of the real one (shell's DS-79). Whether it took.
 fn arm_simulated_fence(fd: &std::os::fd::OwnedFd, at: Ns) -> bool {
     use rustix::time::{Itimerspec, TimerfdTimerFlags, Timespec, timerfd_settime};
     let at = crate::time::timer_ns(at).max(1);
@@ -373,8 +309,6 @@ fn arm_simulated_fence(fd: &std::os::fd::OwnedFd, at: Ns) -> bool {
     .is_ok()
 }
 
-/// Whether single-view frames go through recorded command buffers (render's DR-58).
-/// `LINCE_STAGE_FAST_PATH=off` records every frame (before-and-after runs, tests).
 fn fast_path() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -384,8 +318,6 @@ fn fast_path() -> bool {
     })
 }
 
-/// With no GPU: stages a table's dirty ranges into memory that is dropped, so the table's
-/// bookkeeping (dirty ranges, counters) is the same as with one.
 fn flush_table_null<T: Pod>(
     sink: &mut crate::scene::table::VecSink,
     table: &mut Table<T>,
@@ -409,9 +341,6 @@ fn flush_table_null<T: Pod>(
     Ok(())
 }
 
-/// Stages a table's dirty ranges and records its copy (C2.3 `flush` and `record`); or, while no
-/// submitted frame can read its mapped buffer, writes them straight into it (render's DR-57: on an
-/// integrated GPU a small `vkCmdCopyBuffer` is a 3D blit with its state).
 fn flush_table<T: Pod>(
     enc: &mut FrameEncoder<'_>,
     table: &mut Table<T>,
@@ -472,16 +401,9 @@ fn flush_table<T: Pod>(
     Ok(regions.as_slice().iter().map(|r| u64::from(r.len)).sum())
 }
 
-/// At most this many opaque windows per view keep the background from being drawn (DR-40), the
-/// largest first.
 const MAX_HOLES: usize = 4;
-/// The most rectangles the background of one scissor rectangle is cut into around them.
 const MAX_PIECES: usize = 16;
 
-/// The grid's step in world units at `zoom` (logical px a unit), as the old canvas drew it:
-/// `spacing` doubled until a cell is at least 16 logical px on the screen, never less than
-/// `spacing`. Steps are powers of two of the spacing, so each holds through a zoom octave and the
-/// crossings of a coarser step are crossings of the finer one.
 fn grid_step(spacing: f64, zoom: f64) -> f64 {
     if !(zoom.is_finite() && zoom > 0.0) {
         return spacing;
@@ -489,10 +411,6 @@ fn grid_step(spacing: f64, zoom: f64) -> f64 {
     spacing * (16.0 / (spacing * zoom)).log2().ceil().max(0.0).exp2()
 }
 
-/// The device px of an axis-aligned world rectangle that a surface over it paints in `view`
-/// (unrotated): those whose centres it covers, as the rasteriser decides for a quad with hard edges
-/// (`MODE_TEXTURE` draws with full coverage), so a window at a fractional position paints exactly
-/// these and nothing else.
 pub(super) fn painted_box(view: &crate::shell::view::View, r: &crate::geom::DRect) -> IRect {
     let ppu = view.px_per_unit();
     let cx = view.target.x0 as f64 + view.target.width() as f64 * 0.5;
@@ -506,12 +424,6 @@ pub(super) fn painted_box(view: &crate::shell::view::View, r: &crate::geom::DRec
     }
 }
 
-/// The device px of `view` that opaque windows paint, the largest first, with each window's
-/// placement row (DR-40): whatever lies below them there is never seen. The px whose centres
-/// the window's root surface covers (`painted_box`: its quad has hard edges), so a window at a
-/// fractional position holds the damage of its own pixels exactly. The occlusion pass's rule
-/// (DR-32): a window's root surface while shown and opaque (`occluder`), its placement unrotated,
-/// fully opaque and not hidden, in an unrotated view. Returns how many.
 fn opaque_holes(
     view: &crate::shell::view::View,
     bit: u64,
@@ -573,7 +485,6 @@ fn opaque_holes(
     n
 }
 
-/// `s` without `h`: at most four rectangles (above, below, left, right of it).
 fn subtract(s: IRect, h: IRect, out: &mut [IRect]) -> usize {
     if !s.intersects(&h) {
         out[0] = s;
@@ -616,10 +527,6 @@ fn subtract(s: IRect, h: IRect, out: &mut [IRect]) -> usize {
     n
 }
 
-/// Where a view's commands start in a frame not filtered by damage: at the covering opaque window's
-/// first command when the scissor lies wholly inside the px it paints, nothing below it showing
-/// (DR-40 for whole frames: a fullscreen program on a host that cannot scan it out draws its quad
-/// alone, render's DR-58); else at the first.
 fn covered_from(
     list: &crate::scene::drawlist::DrawList,
     cover: Option<(IRect, Row)>,
@@ -638,9 +545,6 @@ fn covered_from(
     }
 }
 
-/// The indices of an output's first views in the order a frame takes their cameras: the workspace
-/// holes after every other view, each kind in the list's order (render's DR-110). `list`: at most
-/// [`MAX_VIEWS_PER_OUTPUT`] view ids.
 fn holes_last(list: &[u32], views: &[crate::shell::view::View]) -> [usize; MAX_VIEWS_PER_OUTPUT] {
     let mut order = [0usize; MAX_VIEWS_PER_OUTPUT];
     let mut n = 0;
@@ -655,8 +559,6 @@ fn holes_last(list: &[u32], views: &[crate::shell::view::View]) -> [usize; MAX_V
     order
 }
 
-/// `clip` without the holes, as at most [`MAX_PIECES`] rectangles (a hole that would cut it into
-/// more is left in: the background is drawn there, beneath the window, as before).
 fn pieces_around(clip: IRect, holes: &[(IRect, Row)], out: &mut [IRect; MAX_PIECES]) -> usize {
     out[0] = clip;
     let mut n = 1;
@@ -679,7 +581,6 @@ fn pieces_around(clip: IRect, holes: &[(IRect, Row)], out: &mut [IRect; MAX_PIEC
 }
 
 impl<H: Host> Stage<H> {
-    /// Composes output `o` for the vblank its clock is armed for.
     pub(crate) fn compose(&mut self, o: usize) {
         #[cfg(feature = "measure")]
         let cpu_start = thread_cpu_ns();
@@ -1302,17 +1203,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether output `o`'s cursor plane must be told something (P-6): a reason to arm its clock
-    /// with no damage. Never on a host without a cursor plane.
     pub(crate) fn cursor_wants_commit(&self, o: usize) -> bool {
         self.host.has_cursor_plane(o) && self.cursor_pending(o)
     }
 
-    /// The plane step (P-11; C4 "the plane step in `compose` remains as the hook", C7): what the
-    /// display's planes can show without composition. Built: direct scan-out — the topmost thing
-    /// output `o` shows is one program window whose one surface is an opaque dmabuf covering the
-    /// output 1:1, so the primary plane shows the program's own buffer and the Stage composes
-    /// nothing. O(views of the output) per frame. Returns whether the frame went out that way.
     #[allow(
         clippy::too_many_arguments,
         reason = "the frame's own values, passed down from compose"
@@ -1346,8 +1240,6 @@ impl<H: Host> Stage<H> {
         false
     }
 
-    /// Direct scan-out of `buffer` (see `plane_step`); `false`, with the plan cleared, when the
-    /// host does not take it now.
     #[allow(
         clippy::too_many_arguments,
         reason = "the frame's own values, passed down from compose"
@@ -1475,12 +1367,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The buffer output `o` could scan out directly, with its size (see `plane_step`): every
-    /// view of the output is flat; its bottom view draws one program window last; any other view
-    /// (a screen layer) draws nothing; the window has one surface, latched to an opaque dmabuf (a
-    /// format without alpha, or its opaque region over all of it), not y-inverted, fully opaque in
-    /// its placement, whose rectangle on the output is the whole output at one buffer pixel per
-    /// device pixel. No capture, picture band or glyph upload may be due.
     fn direct_candidate(
         &self,
         o: usize,
@@ -1501,11 +1387,6 @@ impl<H: Host> Stage<H> {
         Some((buffer, src, self.surfaces.tearing(ts.surface)))
     }
 
-    /// The root surface of the window that covers output `o` exactly: the one view's list ends with
-    /// the window and the other views are empty; the window has one surface, is unrotated, unscaled,
-    /// fully opaque in its placement and shown, and lands on the output's pixels. What may be
-    /// scanned out directly when its buffer allows (P-11). `Err` while a list is about to be rebuilt
-    /// (it says nothing yet of what the frame shows).
     fn covering_surface(
         &self,
         o: usize,
@@ -1588,10 +1469,6 @@ impl<H: Host> Stage<H> {
         })())
     }
 
-    /// The scan-out hint (P-11): the surface that covers output `o` exactly is told, through the
-    /// glue's dmabuf feedback, what the output's primary plane scans out, so it can allocate
-    /// buffers the plane takes; and told again when it stops covering it. Only on a host with
-    /// display planes. O(views) per frame; events only on a change.
     fn scanout_hint(&mut self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) {
         let Ok(now) = self
             .covering_surface(o, views)
@@ -1636,8 +1513,6 @@ impl<H: Host> Stage<H> {
         p[o] = on;
     }
 
-    /// Output `o` flipped: program buffers its planes no longer show go back to their programs
-    /// (P-11).
     pub(crate) fn planes_flipped(&mut self, o: usize) {
         let released = self.host.take_released(o);
         if !released.is_empty() {
@@ -1645,17 +1520,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The windows output `o` could show on overlay planes (P-11), bottom first, each with its
-    /// buffer's source rectangle: a mapped window one surface of which shows something, its root,
-    /// a video or a game or drawn at the display's rate (DR-86), in an opaque buffer
-    /// (`Surfaces::overlay_buffer`: without alpha, or with an opaque region over all of it, render's
-    /// DR-84), drawn by the output's bottom view (flat,
-    /// unrotated, not a screen layer), its placement unrotated, fully opaque and shown, its
-    /// rectangle on the output snapped to whole device px and inside the view; no command after
-    /// its own in that view's list and nothing in a screen layer meets that rectangle (the planes
-    /// show above the composed frame). None while a list is about to be rebuilt, or while a capture
-    /// of the output runs or is carried by its frames (they read the composed image). O(windows +
-    /// the commands above each candidate).
     fn overlay_candidates(
         &self,
         o: usize,
@@ -1805,9 +1669,6 @@ impl<H: Host> Stage<H> {
         out.extend(found[..n].iter().map(|f| (f.1, f.2)));
     }
 
-    /// Asks the host which of `cands` its overlay planes take for output `o`'s next commit. `None`,
-    /// with the plan cleared, when it would scan one out directly instead (a window that covers
-    /// the output belongs to `direct_step`) or no candidate can be offered.
     fn plan_overlay_candidates(
         &mut self,
         o: usize,
@@ -1850,10 +1711,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The overlay part of the plane step for a composed frame of output `o` (P-11): the host is
-    /// asked to take the overlay candidates; the windows it takes are left out of this frame and
-    /// their next buffers go out alone (`overlay_step`). A window that leaves its overlay, or moves
-    /// on it, is damaged where the plane showed it, so this frame draws what is there now.
     fn plan_overlays(&mut self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) {
         let planes = &mut self.surfaces.planes;
         if planes.overlays.len() <= o {
@@ -1920,11 +1777,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A wake of output `o` (DR-86): a window on one of its overlay planes only for its rate that
-    /// has latched nothing for `QUIET_NS` is damaged where the plane shows it, so the next frame
-    /// composes it and plans the planes without it — one atomic commit, no frame without it; one
-    /// still drawing is looked at again `QUIET_NS` after its last latch. Nothing for an output
-    /// without such a window, so nothing at rest.
     pub(crate) fn overlays_quiet(&mut self, o: usize, now: Ns) {
         let Some(v) = self
             .surfaces
@@ -1972,12 +1824,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// An overlay-only frame of output `o` (P-11): the windows on its overlay planes latched new
-    /// buffers and nothing else changed. The same windows must still qualify where they were and
-    /// the host must take them all; their buffers then go to the display with the primary plane
-    /// untouched: nothing is composed and the GPU does nothing. Otherwise their rectangles are
-    /// damaged and the frame is composed, which plans the overlays again. Returns whether the
-    /// frame went out.
     #[allow(
         clippy::too_many_arguments,
         reason = "the frame's own values, passed down from compose"
@@ -2115,9 +1961,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Composed frame `serial` of output `o` went to the host with its plan's overlays (P-11):
-    /// their buffers are held from now until the host gives them up. Those no earlier commit put on
-    /// a plane are remembered with the frame: if it is discarded, nothing showed them.
     fn overlays_presented(&mut self, o: usize, serial: u64) {
         let Some(v) = self
             .surfaces
@@ -2148,9 +1991,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Output `o`'s frame `serial` flipped, or was `discarded` (P-11): the overlay buffers that
-    /// frame first put on a plane are the host's to give back after a flip; after a discard the
-    /// display never showed them, so they go back now (or once nothing else holds them).
     pub(crate) fn overlays_flipped(&mut self, o: usize, serial: u64, discarded: bool) {
         if self.surfaces.planes.overlay_flight.is_empty() {
             return;
@@ -2170,7 +2010,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// No frame could be produced now: try again one period later.
     fn defer(&mut self, o: usize, now: Ns) {
         self.counters.frames_skipped += 1;
         self.status.skipped.fetch_add(1, Ordering::Relaxed);
@@ -2192,9 +2031,6 @@ impl<H: Host> Stage<H> {
         t.curves.mark_all_dirty();
     }
 
-    /// C10 "Dynamics sampling": writes the root shadows and bounds of every body whose
-    /// sampled pose changed, and damages old ∪ new. O(moving). Returns the number of poses
-    /// written.
     fn sample_dynamics(&mut self, o: usize, t_present: Ns, now: Ns) -> u32 {
         let mut fresh = false;
         if let Some(s) = self.links.snapshots.take() {
@@ -2384,8 +2220,6 @@ impl<H: Host> Stage<H> {
         moved
     }
 
-    /// Re-encodes the Stage's streams of a workspace if their inputs changed (C3 table).
-    /// Published prims are never modified: a new range is written and the old one retired (G1).
     fn encode_streams(&mut self, wsi: usize) {
         let (proxies_dirty, edges_dirty, marks_dirty) = {
             let ws = &self.shell.workspaces[wsi];
@@ -2445,8 +2279,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Writes `scratch_prims` into a fresh range of the Stage's arena block and retires `old`.
-    /// `None` when the arena has no room; the stream then stays dirty and is retried.
     pub(super) fn publish_stream(&mut self, old: Stream) -> Option<Stream> {
         if self.scratch_prims.len() > BLOCK_PRIMS as usize {
             return None;
@@ -2481,8 +2313,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// Before a frame: the exact contexts of every view of every output are the atlas's live ones
-    /// (DR-64); its retired sets whose frames have completed are free.
     fn atlas_begin_frame(&mut self) {
         let mut live = [crate::scene::types::NONE; 2 * super::MAX_OUTPUTS * MAX_VIEWS_PER_OUTPUT];
         let mut n = 0;
@@ -2499,7 +2329,6 @@ impl<H: Host> Stage<H> {
             .begin_frame(&live[..n], self.gfx.last_submitted(), self.last_completed);
     }
 
-    /// The atlas's live counters, in the shared status (measurements, DR-64).
     fn publish_atlas_stats(&self) {
         let m = self.text.memory();
         self.status
@@ -2516,8 +2345,6 @@ impl<H: Host> Stage<H> {
             .store(m.evictions, Ordering::Relaxed);
     }
 
-    /// Rebuilds the draw list of a view (only when its `list_dirty` flag is set) and asks for
-    /// the rasters its text chunks lack.
     fn rebuild_list(&mut self, vi: u32) {
         self.prepare_standins(vi);
         let view = &self.shell.views[vi as usize];
@@ -2571,10 +2398,6 @@ impl<H: Host> Stage<H> {
         self.shell.views[vi as usize].list_dirty = false;
     }
 
-    /// The packed-summary fallback (`04d` §8 item 5): replaces every run of consecutive
-    /// Summary commands of a view's list by one command over a Stage-owned copy of their prims.
-    /// Prims name their transform chain by absolute slots (G2), so they can be copied as they
-    /// are. O(prims of the visible Summary items), only when the list is rebuilt.
     fn pack_summaries(&mut self, vi: u32) {
         use crate::scene::drawlist::OWNER_MANY;
         use crate::scene::types::{BLOCK_SHIFT, Prim};
@@ -2689,8 +2512,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Steps 9–11 with no GPU (the null host): the same staging, region and command filtering,
-    /// into memory that is dropped at the next frame. The frame completes as it is "submitted".
     #[allow(clippy::too_many_arguments, reason = "the parts of one frame")]
     fn record_null(
         &mut self,
@@ -2844,17 +2665,11 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// The Stage's next serial, for a submission of its own outside a frame: an effect slice
-    /// (`FramePool::begin_slice`, render's DR-80). The frames after it are numbered above it, and
-    /// every release keyed by serial (staging, tables, sets) covers it.
     pub fn take_serial(&mut self) -> u64 {
         self.serial += 1;
         self.serial
     }
 
-    /// The null backend's frames take these GPU times from now on (ns): `script` in order, then
-    /// `steady` for every later frame; 0 completes a frame at once. Tests of the frame clock against
-    /// a slow or late GPU; ignored with a device.
     pub fn simulate_gpu_ns(&mut self, script: &[u64], steady: u64) {
         if let Gfx::Null(null) = &mut self.gfx {
             null.gpu = super::gfx::NullGpu {
@@ -2865,12 +2680,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Step 0 of a turn (render's DR-77, DR-78): `timers` and `fences` as their descriptors said,
-    /// with what the thread's clock has reached added. With no GPU, simulated frames complete by
-    /// it (`simulated_fences`). Under a test's virtual clock, whose time moves only when the test
-    /// moves it, an output's timer is due when its latch or wake is (its kernel timer counts real
-    /// time, as far ahead as it was armed: shell's DS-79). With a device and the real clock: as
-    /// they came.
     pub(crate) fn virtual_due(&mut self, mut timers: u32, fences: u32) -> (u32, u32) {
         let fences = self.simulated_fences(fences);
         if lince_wire::time::test_clock::current().is_none() {
@@ -2887,8 +2696,6 @@ impl<H: Host> Stage<H> {
         (timers, fences)
     }
 
-    /// `StageCtl::StepClock`: a test's virtual clock is to go `ns` on from now, between turns
-    /// (render's DR-78). A step still under way is answered at once.
     pub(crate) fn start_clock_step(&mut self, ns: Ns, reply: std::sync::mpsc::Sender<()>) {
         if let Some(old) = self.clock_step.take() {
             let _ = old.reply.send(());
@@ -2900,13 +2707,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// The end of a turn with a clock step under way (render's DR-78): the test's virtual clock
-    /// moves to the next thing due — the frame clocks' latches and wakes, the outputs' next
-    /// vblanks, the simulated frames' completions, the input deadline — or to the step's end, so
-    /// each is handled in a turn at its own time and time never moves inside a turn; a turn at the
-    /// step's end answers it. Something already due that the turn did not handle (the test moved
-    /// the clock itself during it) gets a turn at the same time first, up to `CLOCK_STEP_AGAIN`.
-    /// Without a virtual clock the step is answered at once.
     pub(crate) fn step_clock(&mut self) {
         let Some(until) = self.clock_step.as_ref().map(|s| s.until) else {
             return;
@@ -2939,8 +2739,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether something is due by `now` that no turn has handled: a simulated frame's
-    /// completion, a vblank the host flips at, a frame clock's latch or wake.
     fn due_now(&self, now: Ns) -> bool {
         let fence = match &self.gfx {
             Gfx::Null(null) => null.gpu.done_at.iter().any(|&at| at != 0 && at <= now),
@@ -2954,8 +2752,6 @@ impl<H: Host> Stage<H> {
             })
     }
 
-    /// The first time after `now` at which something of the Stage's is due: a frame clock's latch
-    /// or wake, an output's vblank, a simulated frame's completion, the input deadline.
     fn next_due(&self, now: Ns) -> Ns {
         let mut next = Ns::MAX;
         let mut take = |t: Ns| {
@@ -2989,12 +2785,6 @@ impl<H: Host> Stage<H> {
         next
     }
 
-    /// Step 0 of a turn with no GPU (render's DR-77): `fences` (a bit per readable sync file) with
-    /// the simulated frames the thread's clock has reached added, and without those whose timer
-    /// fired before it did — under a test's virtual clock (shell's DS-79), whose time moves only
-    /// when the test moves it, a simulated frame completes in the turn the clock reaches its time,
-    /// never earlier for real time passing, never later for the clock jumping. Such a timer is armed
-    /// again, as far ahead. With the real clock a timer fires at its frame's time: nothing changes.
     fn simulated_fences(&mut self, mut fences: u32) -> u32 {
         let Gfx::Null(null) = &mut self.gfx else {
             return fences;
@@ -3022,9 +2812,6 @@ impl<H: Host> Stage<H> {
         fences
     }
 
-    /// Keeps a quarter of the Stage's own arena free (render's DR-71): its first block is small,
-    /// and a whole block is added before the stand-ins, marks and window quads would run out. A
-    /// failed block leaves the allocations that do not fit to fail as before.
     pub(crate) fn ensure_stage_arena(&mut self) {
         if self.arena_alloc.free_prims() * 4 < self.arena_alloc.capacity() {
             let _ = self.grow_stage_arena();
@@ -3039,7 +2826,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// Steps 9–11: stage, record, submit.
     #[allow(clippy::too_many_arguments, reason = "the parts of one frame")]
     fn record(
         &mut self,

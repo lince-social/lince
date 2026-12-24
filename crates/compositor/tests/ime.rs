@@ -1,8 +1,3 @@
-//! Text entry through one input method for programs and native fields: activation with
-//! surrounding text and content type, preedit and commit relayed in order, the keyboard grab, the
-//! candidate popup's caret rectangle, keys passed back through the virtual keyboard, secret
-//! fields (R10).
-
 mod common;
 
 use std::os::fd::AsFd;

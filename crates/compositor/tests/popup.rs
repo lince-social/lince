@@ -1,6 +1,3 @@
-//! Popups: placement from the positioner inside the caller's constraint rectangle (flip, slide,
-//! nested chains), and explicit grabs (keyboard to the popup, dismissal on a press elsewhere).
-
 mod common;
 
 use common::*;
@@ -10,7 +7,6 @@ use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surfa
 
 const BTN_LEFT: u32 = 0x110;
 
-/// A mapped 400×300 window; returns its surfaces and the compositor's id.
 fn mapped_window(
     h: &mut Harness,
     c: &mut Client,
@@ -265,8 +261,6 @@ fn a_grab_with_a_stale_serial_is_refused() {
     );
 }
 
-/// Each window's tree holds its own popups only: one program's menu closing touches nothing of
-/// another's, and the Stage's hit test over a window looks only at that window.
 #[test]
 fn a_windows_tree_holds_only_its_own_popups() {
     use xdg_positioner::{Anchor, ConstraintAdjustment as Adj, Gravity};
@@ -328,8 +322,6 @@ fn a_windows_tree_holds_only_its_own_popups() {
     );
 }
 
-/// A window's new scale (another output, a zoom bucket) reaches its open menu too, not only the
-/// menus opened later (X-05).
 #[test]
 fn an_open_popup_follows_its_windows_scale() {
     use xdg_positioner::{Anchor, ConstraintAdjustment as Adj, Gravity};

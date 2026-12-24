@@ -1,4 +1,3 @@
-//! Fenced controller input and a single placement's private trial overlay.
 use lince_scene::{
     doc::{DocOp, Document, Placement, Pose},
     ids::{DocumentId, SlotId},
@@ -73,7 +72,6 @@ impl Trial {
         self.queue.push_back(axes);
         Ok(())
     }
-    /// Advance once at the caller's input boundary in the placement's parent frame.
     pub fn advance(&mut self, metres: f64) -> Result<Pose, Failure> {
         if self.fence.is_none() {
             return Err(Failure::Revoked);
@@ -105,13 +103,11 @@ impl Trial {
         self.pose = next;
         Ok(next)
     }
-    /// On blur, Escape, disconnect or revoke, release all held inputs and fence old events.
     pub fn release(&mut self) {
         self.fence = None;
         self.held = [0; 3];
         self.queue.clear();
     }
-    /// Re-acquire a trial only with a freshly issued controller generation.
     pub fn resume(&mut self, grant: Fence) -> Result<(), Failure> {
         if self.fence.is_some() || grant.0 <= self.last_fence.0 {
             return Err(Failure::Stale);
@@ -122,7 +118,6 @@ impl Trial {
         Ok(())
     }
     pub fn discard(self) {}
-    /// Return the ordinary guarded move for the caller's single accepted transaction.
     pub fn keep(
         self,
         doc: &Document,

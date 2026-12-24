@@ -1,11 +1,3 @@
-//! When programs hear they may draw (DR-37): a program's frame callback goes out with the frame
-//! that shows its commit — when that frame is submitted — not at the frame's flip, so its next
-//! commit has a whole refresh until the latch of the frame after, whatever the output's lead.
-//! Presentation feedback still waits for the flip.
-//!
-//! Runs the real Stage loop on the null host (no GPU), wrapped in a host that can hold back its
-//! flips: a callback that arrives while the frame's flip is held back was sent before the flip.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
 use lince_stage::host::{
@@ -28,11 +20,8 @@ use std::time::{Duration, Instant};
 const W: u32 = 640;
 const H: u32 = 400;
 const SURFACE: u64 = 9;
-/// The longest any wait here may take on a loaded machine (DS-37).
 const PATIENCE: Duration = Duration::from_secs(5);
 
-/// The null host whose flips (and the target-ready events that follow them) can be held back.
-/// Letting them go writes `release`, one of the host's sources, so the Stage polls it again.
 struct HeldFlips {
     inner: NullHost,
     hold: Arc<AtomicBool>,
@@ -131,7 +120,6 @@ impl Running {
         });
     }
 
-    /// A commit that only asks for a frame callback: no new buffer, nothing damaged.
     fn ask_frame(&mut self, serial: u64) {
         self.surface(SurfaceCtl::Commit {
             surface: SURFACE,
@@ -144,7 +132,6 @@ impl Running {
         });
     }
 
-    /// Lets the held flips go, and wakes the Stage to take them.
     fn let_go(&self) {
         self.hold.store(false, Ordering::Release);
         rustix::io::write(&*self.release, &1u64.to_ne_bytes()).expect("write eventfd");

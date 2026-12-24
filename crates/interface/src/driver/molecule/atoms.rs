@@ -1,5 +1,3 @@
-//! A single Å frame per specimen, with packed coordinates prepared once.
-//! Both the projection and pointer test use the quantised, submitted centres.
 use lince_content::{
     reactive::RtExt,
     rows::NodeIdx,
@@ -133,8 +131,6 @@ fn picture(mut atoms: AtomCloud, theta: f32) -> Arc<ScaleView> {
     })
 }
 
-/// Prepare only camera blocks and fresh receipts. The million packed rows
-/// stay in a single allocation for the entire orbit.
 fn sequence(view: &ScaleView, base: f32, start: Instant) -> Arc<ScaleRun> {
     let cameras = (1..=FRAMES)
         .map(|n| {
@@ -189,7 +185,6 @@ impl Orbit {
     }
 }
 
-/// The data callback is tracked; orbiting changes only a camera block.
 pub(crate) fn show(
     w: &mut World,
     parent: NodeIdx,

@@ -1,9 +1,3 @@
-//! Read-only comparison of a revisioned physical prototype with the source design.
-//!
-//! Three independent graphs are compared **by persistent pin identity**, never by net name: the
-//! intended one from the sheet, the realized one from the occupied holes and conductive paths,
-//! and, in Custom, a third extracted from copper ([`partitions`]). A selected discrepancy traces
-//! back to both of its sockets ([`Comparison::trace`]).
 use crate::routing::{Layers, islands};
 use crate::rules::Object;
 use crate::{Document, Id, Pin, Point, Result, prototype::Prototype};
@@ -97,8 +91,6 @@ impl Comparison {
             pins,
         })
     }
-    /// The sockets a finding reaches: one [`Location`] per pin it names, taken from this
-    /// comparison, so a short or an open traces to **both** ends.
     pub fn trace(&self, finding: &Finding) -> Vec<Location> {
         finding
             .locations
@@ -114,8 +106,6 @@ impl Comparison {
     }
 }
 
-/// The three partitions of the same terminals: as drawn, as wired and, where copper exists,
-/// as routed. Membership is by [`Pin`], so a rename changes nothing here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Partitions {
     pub intended: Vec<BTreeSet<Pin>>,
@@ -129,8 +119,6 @@ fn ordered(groups: impl IntoIterator<Item = BTreeSet<Pin>>) -> Vec<BTreeSet<Pin>
     out
 }
 
-/// The intended, realized and extracted partitions of `d` and `p`. Jumper ends are not
-/// component terminals and never appear; a hole with no lead in it contributes nothing.
 pub fn partitions(d: &Document, p: &Prototype) -> Result<Partitions> {
     let t = p.topology(d)?;
     let design = d.design();

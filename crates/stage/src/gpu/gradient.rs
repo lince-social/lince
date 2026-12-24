@@ -1,28 +1,6 @@
-//! `Kind::Gradient` in the ubershader (render's DR-89; the colour picker's channel tracks, CP4).
-//!
-//! **Gated** (`lince_wire::unvalidated`, path `gradient`): validate on lavapipe (validation and
-//! GPU-assisted validation) before first real-GPU use. With the gate off `prim.wgsl` is
-//! translated exactly as it is in the file, where a gradient prim is culled in the vertex stage.
-//!
-//! The gradient's code is not in `prim.wgsl`: it is spliced into the source here, at translation
-//! time, so a run with the gate off produces the same SPIR-V, byte for byte, as before this file
-//! existed. Each splice names a line of `prim.wgsl` by its exact text and the number of times it
-//! occurs; when any of them no longer matches, nothing is spliced and gradients stay culled
-//! ([`spliced`] is `None`), so an edit of the shader can turn the gradient off but never make a
-//! half-spliced source.
-//!
-//! What is drawn: a rectangle with the Rect's corners, clips and anti-aliasing whose colour goes
-//! from the prim's `colour` to its style's `colour2` along the style's angle (`params.x`,
-//! radians: 0 from left to right, π/2 from top to bottom), both premultiplied and mixed as
-//! encoded, as everything blends. The ends lie on the box's two corners farthest along the
-//! direction. A style's borders are not drawn on a gradient.
-
-/// The gradient kind's number (`lince_wire::Kind::Gradient`).
 pub const KIND_GRADIENT: u32 = 7;
-/// The fragment mode the splice adds (the file's modes end at 6, `MODE_PICKER`).
 pub const MODE_GRADIENT: u32 = 7;
 
-/// One splice: the exact text it finds, how many times that text must occur, and its replacement.
 struct Splice {
     find: &'static str,
     times: usize,
@@ -65,8 +43,6 @@ const SPLICES: &[Splice] = &[
     },
 ];
 
-/// `source` (`prim.wgsl`, before or after its constants are set) with the gradient spliced in;
-/// `None` when a line a splice names is not there the expected number of times.
 pub fn spliced(source: &str) -> Option<String> {
     let mut out = source.to_string();
     for s in SPLICES {
@@ -78,13 +54,11 @@ pub fn spliced(source: &str) -> Option<String> {
     Some(out)
 }
 
-/// Whether gradients are drawn in this run: the gate is open and the splice fits the shader.
 pub fn drawn() -> bool {
     lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT)
         && spliced(super::shaders::PRIM_WGSL).is_some()
 }
 
-/// `source` as this run translates it: with the gradient when [`drawn`], else unchanged.
 pub fn applied(source: String) -> String {
     if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT) {
         return source;
@@ -140,7 +114,6 @@ mod tests {
         assert!(spliced(&src).is_none());
     }
 
-    /// The spliced source passes naga's check and translates for both stages, flat and spatial.
     #[test]
     fn the_spliced_shader_translates() {
         for spatial in [false, true] {

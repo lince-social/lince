@@ -1,6 +1,3 @@
-//! Independent evidence for a symmetric free start. The powered result
-//! resolves both contacts and both windings at each exchange interval. Its
-//! reference has no contact iteration, thermal mesh or exchange interval.
 use super::*;
 use crate::driver::ailuros_project::part::loads::winding;
 use lince_ailuros_project::coupled::{recipe::Stimulus, replay};

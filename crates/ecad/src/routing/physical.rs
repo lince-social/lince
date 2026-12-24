@@ -1,22 +1,12 @@
-//! Exact contact between pieces of copper, independent of any net attribute.
-//!
-//! A piece is either a capsule — a round-ended segment, which covers a circular land, a track
-//! and a via barrel — or a simple polygon, which covers a rectangular, oval, rounded or custom
-//! land and a copper region. Two pieces touch when their closed areas meet **and** their layer
-//! spans overlap, so a crossing on two faces is not contact and a via that spans both is.
 use crate::rules::Object;
 use crate::{Id, Point};
 
-/// The area a piece of copper covers in the board plane.
 #[derive(Clone, Debug)]
 pub(crate) enum Form {
-    /// A segment of full width `width`; `a == b` is a disc of that diameter.
     Capsule { a: Point, b: Point, width: i64 },
-    /// A simple closed ring, at least three vertices.
     Polygon { points: Vec<Point> },
 }
 
-/// One piece of physical copper on an inclusive span of copper layer indices.
 #[derive(Clone, Debug)]
 pub(crate) struct Piece {
     pub object: Object,
@@ -26,7 +16,6 @@ pub(crate) struct Piece {
 }
 
 impl Form {
-    /// The axis-aligned bounds of the area, as floating point nanometres.
     pub(crate) fn bounds(&self) -> ([f64; 2], [f64; 2]) {
         match self {
             Form::Capsule { a, b, width } => {
@@ -47,7 +36,6 @@ impl Form {
             }
         }
     }
-    /// Whether the two closed areas meet.
     pub(crate) fn touches(&self, other: &Form) -> bool {
         match (self, other) {
             (
@@ -77,7 +65,6 @@ impl Form {
 }
 
 impl Piece {
-    /// Whether the pieces share copper: overlapping layer spans and meeting areas.
     pub(crate) fn touches(&self, other: &Piece) -> bool {
         if self.span.1 < other.span.0 || other.span.1 < self.span.0 {
             return false;
@@ -100,14 +87,12 @@ fn cross(a: Point, b: Point, c: Point) -> i128 {
         - i128::from(b[1] - a[1]) * i128::from(c[0] - a[0])
 }
 
-/// Whether the closed segments `ab` and `cd` have a common point.
 pub(crate) fn segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
     (0..2).all(|i| a[i].min(b[i]) <= c[i].max(d[i]) && c[i].min(d[i]) <= a[i].max(b[i]))
         && cross(a, b, c).signum() * cross(a, b, d).signum() <= 0
         && cross(c, d, a).signum() * cross(c, d, b).signum() <= 0
 }
 
-/// The distance between two closed segments, zero where they meet.
 pub(crate) fn segment_distance(a: Point, b: Point, c: Point, d: Point) -> f64 {
     if segments_cross(a, b, c, d) {
         return 0.;
@@ -122,7 +107,6 @@ pub(crate) fn segment_distance(a: Point, b: Point, c: Point, d: Point) -> f64 {
     .fold(f64::INFINITY, f64::min)
 }
 
-/// The distance from `p` to the closed segment `ab`.
 pub(crate) fn point_segment(p: Point, a: Point, b: Point) -> f64 {
     let (x, y) = ((p[0] - a[0]) as f64, (p[1] - a[1]) as f64);
     let (dx, dy) = ((b[0] - a[0]) as f64, (b[1] - a[1]) as f64);
@@ -134,7 +118,6 @@ pub(crate) fn point_segment(p: Point, a: Point, b: Point) -> f64 {
     (x - t * dx).hypot(y - t * dy)
 }
 
-/// Whether `p` lies inside or on the ring `points`, by crossing number.
 pub(crate) fn inside(points: &[Point], p: Point) -> bool {
     if points.len() < 3 {
         return false;

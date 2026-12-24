@@ -1,5 +1,3 @@
-//! Human and machine reports from the same revision. Unknown execution counts
-//! stay null until the isolated suite supplies actual owner receipts.
 use super::*;
 
 fn build_revision() -> Option<&'static str> {

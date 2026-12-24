@@ -1,5 +1,3 @@
-//! Tasks whose lifetime is tied to an open transport connection.
-
 use tokio::{spawn, task::JoinHandle};
 
 #[must_use = "dropping the task handle aborts its work"]

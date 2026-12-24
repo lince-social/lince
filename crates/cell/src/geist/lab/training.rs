@@ -467,8 +467,6 @@ impl Context<'_> {
     }
 }
 
-/// A completed job can be recovered between recording its terminal state and
-/// removing the durable running entry. The inbox deduplicates this exact key.
 async fn completion(engine:&Engine, store:&Private, actor:Option<&str>, grant:&Grant, job:&str)
     -> Result<(),String> {
     use nucleus::{geist::graph::Channel, karma::occurrence::EventKind};

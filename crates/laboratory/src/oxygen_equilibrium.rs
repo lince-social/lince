@@ -1,4 +1,3 @@
-//! Ideal gas, fixed T and p, oxygen atoms conserved. NASA7 high-temperature branches.
 use serde::Deserialize;
 use serde_json::{Value, json};
 #[derive(Deserialize)]

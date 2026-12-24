@@ -1,69 +1,3 @@
-//! The experiment's controls, mountable in the Ailuros Project Castle.
-//!
-//! The names are the Castle's accessible-control contract: the buttons `As drawn`, `As wired`,
-//! `As routed`, `Attach meter`, `Detach meter`, `Attach scope`, `Run simulation`, `Run`,
-//! `Start run` and `Stop`; the inputs `Probe load` and `Component value`; the labels `Meter
-//! reading`, `Supply current`, `Circuit findings`, `Circuit finding`, `Run status` and `Last valid
-//! result`.
-//!
-//! **The bench solves the session's own circuit** ([`live`], Ailuros Workbench "Compile the
-//! selected topology and part models into the native network groups"): the accepted sheet, the
-//! bench's contacts As wired, the board As routed, and every selected part model, compiled by 13's
-//! compiler into one `lince-network-instruments` bench per connected group. There is no fixture:
-//! with no project bound, or a project that does not compile, the readings say why.
-//!
-//! **One bench per session, however many views.** [`Bench`] is the session's: the compiled
-//! circuit, the one solve of each group, the run in flight and who owns it, all made once in the
-//! root scope when the session opens. [`view`] only draws controls over it and labels that read
-//! its committed samples, so opening another view of the session, or resizing one, adds no
-//! solve, no circuit and no load, and closing a view cancels nothing: a run belongs to the
-//! session, and the view that started it is its owner until the Castle hands it on (the owner
-//! cell [`Bench::new`] is given is the session's own).
-//!
-//! The rules the bench keeps, each visible in the code below:
-//!
-//! - **One solve per question.** The circuit is compiled again only when the topology, the
-//!   session's draft generation or the bench's typed values change; the meter is attached again
-//!   only when the observed terminal or its load changes. Anything else (another view, a resize,
-//!   a selection of something that is not a terminal) reads the committed sample. `solves`
-//!   counts every compile and every attachment, and nothing else.
-//! - **A wiring edit is carried when it is local** (Workbench, "Recompute connectivity on a wiring
-//!   edit"). Every edit compiles the circuit's connectivity again; when each solver group keeps
-//!   its nets, the groups already solving take the change through their own `Group::remove` and
-//!   `Group::insert` ([`live::Live::carry`]), and when a wire joins or separates groups they are
-//!   built again. `Circuit update` says which. The meter is rebound to the terminal it observed,
-//!   by identity, while the selection that named it stays.
-//! - **A reading that cannot be solved stays, stale.** A sample is kept across recompilations
-//!   ([`Kept`]): a powered input disconnected from its return leaves the meter and the supply
-//!   current at their last valid values, said stale, until the circuit is solvable again. Only a
-//!   new question (another implementation, terminal or load) drops a sample.
-//! - **A loaded meter changes the circuit once.** Attaching moves the one meter: the previous
-//!   probe's loading leaves its group before the new one enters ([`live::Live::observe`]).
-//! - **`Run` renders the plan; `Start run` starts it.** Pressing `Run` calls
-//!   [`lince_network_instruments::Experiment::check`] and shows the plan. Nothing runs until
-//!   `Start run`.
-//! - **A stale result is kept, not deleted.** `Run status` and `Last valid result` are two labels,
-//!   and the second never replaces the first. A trace stays readable when its inputs move.
-//! - **A cancelled run adopts nothing.** `Stop` advances a serial, so a reply that lands
-//!   afterwards is rejected and nothing is recorded for it.
-//! - **A run answers the circuit it started on.** `Start run` holds the read set and the circuit
-//!   it plans against. A run that lands after either moved is kept under what it started with,
-//!   and leaves `Last valid result` as it was.
-//! - **Controls run on the one clock** ([`clock`], Workbench "Schedule controls on the common
-//!   simulation clock"). The session's circuit is a domain of one `lince_kernel` clock authority,
-//!   and every control — the `Bench control` knob, a typed `Control setting`, `Toggle switch`,
-//!   `Momentary press` — is an input it stamps and journals (`Control journal`). A pointer
-//!   gesture on the knob is recorded with its samples (`Last gesture`) and `Adopt setting` makes
-//!   its final value one undoable sheet edit. A structural edit pauses the run (`Bench run`
-//!   previews the changed topology) until `Transfer state` or `Reset bench run`.
-//! - **Responsive under a costly solve** (Workbench, "Keep the UI responsive during costly
-//!   solves"). The run advances within a wall-time budget per turn and takes up the rest at its
-//!   next wake, never skipping an electrical event; `Bench timing` keeps wall time, simulation
-//!   time, solver steps and the shown reading's age apart, with the actual speed and backlog under
-//!   overload. `Bench latency` takes each accepted input to the vblank that presented its reading
-//!   ([`latency`]) and judges the 95th percentile against 100 ms over 100 changes; the timing
-//!   case `ailuros_bench_timing` is the benchmark, kept apart from the correctness tests.
-
 pub(crate) mod clock;
 mod behavior;
 mod portable;
@@ -97,24 +31,16 @@ use crate::driver::ailuros_project::Shared;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
 use live::{Live, Rewired};
 
-/// The longest a held run waits for its release before it goes on by itself, so a case that
-/// fails before releasing it never leaves a thread waiting for good.
 const HOLD_LIMIT: Duration = Duration::from_secs(60);
 
-/// The id of the study the bench's runs are kept under.
 const STUDY: &str = "bench";
 
-/// How many of the run's latest journal entries `Control journal` shows.
 const JOURNAL_LINES: usize = 16;
 
-/// The knob's range: a fraction of the chosen control's design value.
 fn knob_range() -> SliderDef {
     SliderDef::new(0.01, 2.0, 0.01, 2, " × design")
 }
 
-/// A run held at its start, an injected fault outside the edit path: a driven case arms it so a
-/// run is still in flight while the case closes views, then releases it. It changes nothing the
-/// run computes; it only delays the start.
 #[derive(Default)]
 struct Hold {
     released: Mutex<bool>,
@@ -135,95 +61,49 @@ impl Hold {
     }
 }
 
-/// What the circuit was compiled for: the topology, the draft generation and the typed values
-/// (as bits, so equal values are equal questions).
 type Compiled = (Which, u64, Arc<str>, Vec<(String, u64)>);
 
-/// What the meter was attached for: the observed terminal and its input resistance, as bits.
 type Observed = (Terminal, Option<u64>);
 
-/// The bench of one session: its compiled circuit, one solve per group, one run in flight and its
-/// owner.
-///
-/// Made once per session in the root scope ([`Bench::new`]), never per view. Every view's labels
-/// read these signals, and every view's controls act on this one circuit.
 pub struct Bench {
-    /// The session it reads, bound by the first view mounted over it. Weak: the session owns the
-    /// bench, not the other way round.
     shared: RefCell<Weak<Shared>>,
-    /// Advanced when the bench is bound, so the one solve runs again.
     bound: Signal<u64>,
-    /// The session's compiled circuit, or why there is none.
     live: RefCell<Result<Live, String>>,
     compiled_for: RefCell<Option<Compiled>>,
     input_study: Signal<Arc<str>>,
     observed_for: RefCell<Option<Observed>>,
-    /// Whether the meter is attached, and its input resistance (`None`: ideal).
     attached: Cell<bool>,
     load_ohms: Cell<Option<f64>>,
-    /// Whether the scope shows the meter's terminal in a run.
     scope: Cell<bool>,
-    /// The last committed sample of the meter and of the supply current, and what each answers.
     kept: RefCell<Kept>,
-    /// The selection the meter was last bound through, and the terminal it named then: while the
-    /// selection stays, a recompilation rebinds the meter to that terminal by its identity.
     bound_to: RefCell<Binding>,
-    /// What the last recompilation did to the solving groups.
     rewired: Signal<Arc<str>>,
-    /// The runs kept, with the recipe they answer.
     study: RefCell<Option<Study>>,
-    /// Advanced by `Start run` and `Stop`: a reply that lands under an older serial is rejected.
     serial: Rc<Cell<u64>>,
-    /// Which implementation runs, for the whole session.
     which: Signal<Which>,
     meter: Signal<Arc<str>>,
     supply: Signal<Arc<str>>,
     status: Signal<Arc<str>>,
     findings: Signal<Arc<str>>,
-    /// The same findings one per line, each its own named value (`Circuit finding`).
     each: Signal<Rc<Vec<String>>>,
     last: Signal<Arc<str>>,
-    /// How many times the session's circuit was compiled or had its meter attached. A read-only
-    /// counter: it is what shows that another view adds no solve.
     solves: Signal<u64>,
-    /// Whether a run is in flight now.
     running: Rc<Cell<bool>>,
-    /// The view that owns the session's continuing work, shared with the session itself: `Start
-    /// run` makes the pressing view the owner, and `None` while a run goes on is a run the session
-    /// owns after its last view closed.
     owner: Rc<Cell<Option<ItemId>>>,
-    /// The hold the next run waits on, when a case armed one.
     hold: RefCell<Option<Arc<Hold>>>,
-    /// The session's run on the one simulation clock: the circuit on it, its controls, their
-    /// journal and gestures (Workbench, "Schedule controls on the common simulation clock").
     run: RefCell<clock::Run>,
-    /// The next compilation builds fresh groups and starts a fresh run: `Reset bench run`.
     fresh: Cell<bool>,
-    /// The control the knob, the typed setting and the momentary press act on.
     chosen: RefCell<String>,
-    /// The shaft bound to a model's fraction control, once `Bind shaft` binds it.
     shaft: RefCell<Option<shaft::Shaft>>,
     body_degrees: Signal<f64>,
     shaft_note: Signal<Arc<str>>,
-    /// The knob, as a fraction of the chosen control's design value: one per session, so every
-    /// view's knob shows the same.
     scale: Signal<f64>,
-    /// The knob's last value applied, so a knob a view redraws applies nothing.
     last_scale: Cell<f64>,
-    /// The one wake-up the run asked for: its next scheduled input.
     wake: Cell<Option<TimerId>>,
-    /// The bench itself, for the run's wake-ups to find it.
     me: RefCell<Weak<Bench>>,
-    /// The item whose view last drew the bench: the Stage says when an output showing it
-    /// presents a frame, which is when a reading becomes visible.
     shown_in: Cell<Option<ItemId>>,
-    /// `Bench timing`: wall time, simulation time, solver steps and the shown reading's age, apart,
-    /// with the actual speed and backlog under overload.
     timing: Signal<Arc<str>>,
-    /// `Bench latency`: from each accepted input to its presented reading, and the verdict on the
-    /// 95th percentile.
     latency: Signal<Arc<str>>,
-    /// `Bench run`, `Controlled`, `Control result`, `Last gesture` and `Control journal`.
     clock: Signal<Arc<str>>,
     controlled: Signal<Arc<str>>,
     said: Signal<Arc<str>>,
@@ -232,21 +112,15 @@ pub struct Bench {
 }
 
 impl Bench {
-    /// The same circuit clock sampled by the presented meter readings.
     pub(crate) fn simulation_ns(&self) -> u64 {
         self.run.borrow().now()
     }
 
-    /// The samples behind the builder's Bench latency verdict. These exist
-    /// even when the separate workload counters are disabled.
     pub(crate) fn displayed_latencies(&self) -> (Vec<u64>, Option<String>) {
         let run = self.run.borrow();
         (run.latency.samples().to_vec(), run.latency.verdict().err())
     }
 
-    /// The session's bench, made in `root` so it outlives every view: its signals and the one
-    /// effect that solves the readings when the topology, the session, the typed values or an
-    /// instrument changes.
     pub fn new(w: &mut World, root: ScopeId, owner: Rc<Cell<Option<ItemId>>>) -> Rc<Bench> {
         let bench = w.within(root, |w| {
             Rc::new(Bench {
@@ -322,7 +196,6 @@ impl Bench {
         bench
     }
 
-    /// Bind the bench to its session, once: every later call is the same session.
     pub(crate) fn bind(&self, w: &mut World, shared: &Rc<Shared>) {
         if self.shared.borrow().upgrade().is_some() {
             return;
@@ -332,8 +205,6 @@ impl Bench {
         w.set(self.bound, n.wrapping_add(1));
     }
 
-    /// The one solve: compile when the question changed, attach the meter when its terminal or
-    /// load changed, and commit the samples every view reads.
     fn solve(&self, w: &mut World) {
         let choice = w.get(self.which);
         let _ = w.get(self.bound);
@@ -528,7 +399,6 @@ impl Bench {
         self.arm(w);
     }
 
-    /// Say where the run stands: `Bench run`, `Controlled`, `Last gesture`, `Control journal`.
     fn restate_run(&self, w: &mut World) {
         let (status, controlled, gesture, journal, timing, latency) = {
             let mut run = self.run.borrow_mut();
@@ -563,8 +433,6 @@ impl Bench {
         w.set(self.journal, Arc::from(journal));
     }
 
-    /// Ask for one wake-up at the run's next scheduled input, such as a momentary press's
-    /// release. A run with nothing scheduled, or paused, asks for none.
     fn arm(&self, w: &mut World) {
         if let Some(id) = self.wake.take() {
             w.cancel_timer(id);
@@ -587,9 +455,6 @@ impl Bench {
         self.wake.set(Some(id));
     }
 
-    /// The knob at `scale` × the chosen control's design value, from `source`. A step from the
-    /// keyboard is a gesture of one sample; the pointer's gesture is opened and closed by its
-    /// press and release.
     fn turn(&self, w: &mut World, scale: f64, source: &str) {
         self.last_scale.set(scale);
         let said = {
@@ -630,8 +495,6 @@ impl Bench {
         retouch(w, self.which);
     }
 
-    /// Choose the control the knob turns: the selected part's, or the supply's setpoint when
-    /// nothing is selected. The knob then shows where that control stands.
     fn choose(&self, w: &mut World, item: ItemId) -> String {
         let Some(castle) = crate::driver::ailuros_project::view_of(w, item) else {
             return "Choose control · this view belongs to no Ailuros Project".to_owned();
@@ -698,8 +561,6 @@ impl Bench {
         format!("The knob, the typed setting and the momentary press now act on {name}.")
     }
 
-    /// The chosen control and the value `text` gives it: a quantity in the control's unit, or
-    /// `closed` or `open` for a switch; with the value as the builder reads it.
     fn typed_setting(&self, text: &str) -> Result<(String, Value, String), String> {
         let name = self.chosen.borrow().clone();
         let run = self.run.borrow();
@@ -759,8 +620,6 @@ impl Bench {
         Ok((name, value, control.said(value)))
     }
 
-    /// The bench form may address one position. Never broadcast its default
-    /// to every occurrence that happens to declare an input of that name.
     pub(crate) fn position(&self,w:&mut World,position:f64)->String {
         let candidates:Vec<String>=self.run.borrow().controls().iter()
             .filter(|c| c.turn.is_some() && c.name.ends_with(" position") && matches!(c.rest,Value::Real(_)))
@@ -775,7 +634,6 @@ impl Bench {
         self.typed(w,name,Value::Real(position))
     }
 
-    /// A typed setting applied on the clock: a gesture of one sample.
     fn typed(&self, w: &mut World, name: &str, value: Value) -> String {
         let said = {
             let mut run = self.run.borrow_mut();
@@ -794,7 +652,6 @@ impl Bench {
         said
     }
 
-    /// `Bind shaft`: the shaft turns the chosen control, which must be a model's fraction.
     fn bind_shaft(&self, w:&mut World) -> String {
         let name = self.chosen.borrow().clone();
         let run = self.run.borrow();
@@ -816,8 +673,6 @@ impl Bench {
         }
     }
 
-    /// `Use measured taper`: the identified part's measured travel and taper replace the bound
-    /// shaft's virtual control (Potentiometer, Custom).
     fn measure_shaft(&self, part: &str, travel: &str, taper: &str) -> String {
         let mut shaft = self.shaft.borrow_mut();
         let Some(bound) = shaft.as_mut() else {
@@ -834,8 +689,6 @@ impl Bench {
         }
     }
 
-    /// `Compare held-out`: the held-out readings against the measured taper's predictions, the
-    /// track and supply typed as `10000 Ω, 5 V`, within 1 mV.
     fn compare_shaft(&self, observed: &str, track_and_supply: &str) -> String {
         let parsed = (|| -> Result<(Vec<shaft::Observation>, f64, f64), String> {
             let observations = shaft::observations(observed)?;
@@ -877,7 +730,6 @@ impl Bench {
         }
     }
 
-    /// `Reverse mating` and `Review direction` on the bound shaft.
     fn shaft_mating(&self, review: bool) -> String {
         match self.shaft.borrow_mut().as_mut() {
             None => "No shaft is bound: press Bind shaft first".to_owned(),
@@ -892,8 +744,6 @@ impl Bench {
         }
     }
 
-    /// `Shaft turn`: the bound shaft to `text` degrees, its fraction applied on the clock, or the
-    /// missing coverage shown at a stop the model cannot solve.
     fn turn_shaft(&self, w: &mut World, text: &str) -> String {
         let Some(bound) = self.shaft.borrow().clone() else {
             return "Shaft turn · no shaft is bound, so turning the knob body changes nothing \
@@ -935,7 +785,6 @@ impl Bench {
         }
     }
 
-    /// The knob shows where the chosen control now stands, without applying anything.
     fn follow_knob(&self, w: &mut World) {
         let name = self.chosen.borrow().clone();
         let scale = {
@@ -956,7 +805,6 @@ impl Bench {
         }
     }
 
-    /// `Toggle switch`: the chosen switch to its other state, on the clock.
     fn toggle(&self, w: &mut World) -> String {
         if let Err(why) = self.run.borrow_mut().catch_up() { return why; }
         let name = self.chosen.borrow().clone();
@@ -985,9 +833,6 @@ impl Bench {
         said
     }
 
-    /// `Momentary press`: the chosen control held for `duration` on the run's clock — a switch at
-    /// its other state, a value control at the typed `setting` — then released. Both edges are
-    /// inputs of the experiment; neither is a setting it keeps or a change of the design.
     fn momentary(&self, duration: &str, setting: &str) -> String {
         let hold = match lince_ailuros_project::bench::parse_quantity(duration) {
             Ok(q) if q.unit == "s" && q.value.is_finite() && q.value > 0. => {
@@ -1034,8 +879,6 @@ impl Bench {
         }
     }
 
-    /// `Transfer state`: resume a paused run in the compiled topology with the clock's own state,
-    /// where that is valid; the meter is attached again to the carried groups.
     fn transfer(&self) -> String {
         let said = {
             let mut live = self.live.borrow_mut();
@@ -1053,8 +896,6 @@ impl Bench {
         }
     }
 
-    /// Commit the meter's sample and say it: the value first, where it is, and what it is of. A
-    /// reading that fails keeps the last valid one, marked stale.
     fn commit_meter(&self, read: Result<f64, String>, live: &Live, choice: Which) -> String {
         let inputs = format!(
             "{} · {choice} · revision {} · probe {}",
@@ -1075,8 +916,6 @@ impl Bench {
         }
     }
 
-    /// The Castle's `Shaft angle`, the knob body's own: through the bound shaft when there is
-    /// one, and otherwise nothing electrical changes.
     pub(crate) fn knob_body(&self, w: &mut World, degrees: f64) -> String {
         if self.shaft.borrow().is_none() {
             if !(0.0..=shaft::TRAVEL_DEG).contains(&degrees){
@@ -1091,15 +930,10 @@ impl Bench {
         self.turn_shaft(w, &format!("{degrees}°"))
     }
 
-    /// Commit the supply current's sample and say it.
     fn commit_supply(&self, read: Result<f64, String>) -> String {
         said(self.kept.borrow_mut().supply(read), "A")
     }
 
-    /// Put the kept study's recipe onto the question the circuit now asks, keeping every trace.
-    /// A restatement that asks exactly the same question keeps its record, so staleness follows
-    /// the inputs, not how often a view redrew; a moved circuit leaves the earlier traces
-    /// readable and stale ([`Study::stale`]).
     fn restate(&self, live: &Live) {
         let mut study = self.study.borrow_mut();
         let Some(study) = study.as_mut() else {
@@ -1116,28 +950,22 @@ impl Bench {
         study.recipe.which = live.which;
     }
 
-    /// Which implementation the session runs: `As drawn`, `As wired` or `As routed`.
     pub fn which(&self) -> Signal<Which> {
         self.which
     }
 
-    /// The session's solve count, read so a label follows it.
     pub fn solves(&self, w: &mut World) -> u64 {
         w.get(self.solves)
     }
 
-    /// The run's status, read so a label follows it.
     pub fn status(&self, w: &mut World) -> Arc<str> {
         w.get(self.status)
     }
 
-    /// Whether a run is in flight.
     pub fn is_running(&self) -> bool {
         self.running.get()
     }
 
-    /// Stops the run in flight: a reply that lands afterwards finds a newer serial and adopts
-    /// nothing.
     pub fn stop(&self, w: &mut World) {
         self.serial.set(self.serial.get().wrapping_add(1));
         self.running.set(false);
@@ -1147,21 +975,16 @@ impl Bench {
         );
     }
 
-    /// Arms a hold: every run started from now waits at its start until [`Bench::release`].
     pub fn hold_runs(&self) {
         self.hold.borrow_mut().get_or_insert_with(Default::default);
     }
 
-    /// Releases the held runs, which then go on as if they had started now.
     pub fn release(&self) {
         if let Some(hold) = self.hold.borrow_mut().take() {
             hold.release();
         }
     }
 
-    /// Adopt a completed run that started on `held` and `circuit`: the trace is kept under the
-    /// read set it started with; it becomes the recipe's result only while the circuit it ran is
-    /// still the one in place.
     fn adopt(
         &self,
         held: &Started,
@@ -1201,18 +1024,10 @@ impl Bench {
     }
 }
 
-/// The selection the meter was last bound through, and the terminal it named then.
-///
-/// While that selection stays, the meter observes that terminal by its identity: a wiring edit
-/// that moves another part's lead into a selected hole does not move the meter onto it. A new
-/// selection is resolved again, and detaching clears the binding.
 #[derive(Default)]
 struct Binding(Option<(Option<ObjectRef>, Terminal)>);
 
 impl Binding {
-    /// The terminal the meter observes: the bound one while `selection` is the selection that
-    /// named it, else what `name` resolves `selection` to now, which is bound from then on. A
-    /// selection that names nothing observable clears the binding.
     fn observe(
         &mut self,
         selection: &Option<ObjectRef>,
@@ -1235,27 +1050,16 @@ impl Binding {
         }
     }
 
-    /// The meter is detached: nothing is bound.
     fn clear(&mut self) {
         self.0 = None;
     }
 }
 
-/// The last committed sample of the meter and of the supply current, and what each answers.
-///
-/// A sample is kept across a recompilation, so a reading that fails after a wiring edit is said
-/// as its last valid value, stale, until the circuit is solvable again ([`stale`]). It is dropped
-/// only when the question changes: another implementation, or another observed terminal or load
-/// for the meter. A sample of one question is never shown as the answer to another.
 struct Kept {
     meter: Reading,
     supply: Reading,
-    /// The implementation both samples answer.
     which: Option<Which>,
-    /// The terminal and load the meter's sample answers.
     asked: Option<Observed>,
-    /// The inputs the last valid meter sample answered: where, which implementation, the
-    /// circuit's revision and the probe. A stale value is said with them.
     inputs: Option<String>,
 }
 
@@ -1270,8 +1074,6 @@ impl Kept {
         }
     }
 
-    /// The bench now runs `which`: the samples of another implementation answered another
-    /// circuit, so they go.
     fn run(&mut self, which: Which) {
         if self.which != Some(which) {
             *self = Kept {
@@ -1281,7 +1083,6 @@ impl Kept {
         }
     }
 
-    /// The meter is asked about `question`: another terminal or load drops the old sample.
     fn ask(&mut self, question: &Observed) {
         if self.asked.as_ref() != Some(question) {
             self.meter = Reading::Unavailable;
@@ -1290,8 +1091,6 @@ impl Kept {
         }
     }
 
-    /// Commit the meter's reading: its value, or why not with the last valid value stale and
-    /// the inputs it answered.
     fn meter(&mut self, read: Result<f64, String>) -> Result<f64, String> {
         let committed = commit(&mut self.meter, read, "V");
         if let (Err(text), Some(inputs), Reading::Stale { .. }) =
@@ -1302,14 +1101,11 @@ impl Kept {
         committed
     }
 
-    /// Commit the supply current's reading, as [`Kept::meter`].
     fn supply(&mut self, read: Result<f64, String>) -> Result<f64, String> {
         commit(&mut self.supply, read, "A")
     }
 }
 
-/// Commit `read` over the sample `kept`: a value replaces it, a failure keeps its last valid value
-/// stale and says so.
 fn commit(kept: &mut Reading, read: Result<f64, String>, unit: &str) -> Result<f64, String> {
     match read {
         Ok(v) => {
@@ -1324,7 +1120,6 @@ fn commit(kept: &mut Reading, read: Result<f64, String>, unit: &str) -> Result<f
     }
 }
 
-/// A committed reading as it is said: the value in `unit`, or why not.
 fn said(read: Result<f64, String>, unit: &str) -> String {
     match read {
         Ok(v) => format!("{v:.6} {unit}"),
@@ -1332,8 +1127,6 @@ fn said(read: Result<f64, String>, unit: &str) -> String {
     }
 }
 
-/// A failed reading as it is said: why, and the last valid value kept stale, or unavailable when
-/// there never was one. The bench's groups stand at time 0: a sample is not aged.
 fn stale(before: Reading, why: String, unit: &str) -> (Reading, String) {
     match before {
         Reading::Valid(last) | Reading::Stale { last, .. } => (
@@ -1348,7 +1141,6 @@ fn stale(before: Reading, why: String, unit: &str) -> (Reading, String) {
     }
 }
 
-/// A typed input resistance: a positive quantity in ohms, with its unit (`1 kΩ`).
 fn input_resistance(text: &str) -> Result<f64, String> {
     let q = lince_ailuros_project::bench::parse_quantity(text)
         .map_err(|e| format!("Probe load {text:?}: {e}"))?;
@@ -1364,8 +1156,6 @@ fn input_resistance(text: &str) -> Result<f64, String> {
     Ok(q.value)
 }
 
-/// The experiment's controls over the session's `bench`. Nothing here solves or runs on its own:
-/// a second view of the session draws the same labels over the same signals.
 pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> NodeIdx {
     let castle = crate::driver::ailuros_project::view_of(w, item);
     if let Some(shared) = castle.as_ref().and_then(|c| c.shared(w)) {
@@ -1619,19 +1409,6 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     body
 }
 
-/// The controls on the clock (Workbench, "Schedule controls on the common simulation clock").
-///
-/// - `Choose control` points the knob, the typed setting and the momentary press at the selected
-///   part's control, or at the supply's setpoint with nothing selected.
-/// - `Bench control` is the knob: a fraction of the control's design value. A pointer gesture is
-///   one [`clock::Gesture`] from press to release, every sample it applied stamped on the clock;
-///   each keyboard step is a gesture of one sample.
-/// - `Control setting` takes a typed value with its unit: Enter shows the parsed quantity, Enter
-///   again with the same text applies it.
-/// - `Toggle switch` flips a switch's state; `Momentary press` holds the control for `Press
-///   duration` and releases it on the clock. A momentary input stays in the experiment.
-/// - `Adopt setting` makes the last gesture's final value one design change; `Transfer state` and
-///   `Reset bench run` resume a run a structural edit paused.
 fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>) {
     let which = bench.which;
     let said = bench.said;
@@ -1846,9 +1623,6 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
     });
 }
 
-/// `Adopt setting`: the last gesture's final value written to its part's sheet `Value` as one
-/// edit through the session's guarded edit path, which one Undo reverts. The experiment's own
-/// supply, a switch, and a gesture already adopted are refused ([`clock::Run::adoptable`]).
 fn adopt(w: &mut World, item: ItemId, bench: &Rc<Bench>) {
     let said = bench.said;
     let Some(castle) = crate::driver::ailuros_project::view_of(w, item) else {
@@ -1896,16 +1670,8 @@ fn adopt(w: &mut World, item: ItemId, bench: &Rc<Bench>) {
     bench.restate_run(w);
 }
 
-/// A component value shown before it is committed: the part, the text typed and the draft it was
-/// read against. Enter commits it only while all three are still the same.
 type Shown = (String, String, lince_ailuros_project::Generation);
 
-/// Set the value of the part the selection names, through the session's guarded edit: a design
-/// edit, which takes the next draft generation and leaves every earlier trace readable and stale.
-///
-/// **The parsed quantity is shown before it is committed.** The first Enter reads the typed value
-/// against the part's unit and shows the quantity and the sheet `Value` it would write; a second
-/// Enter with the same text, the same part and the same draft commits it.
 fn component_value(
     w: &mut World,
     item: ItemId,
@@ -2014,16 +1780,11 @@ fn component_value(
     );
 }
 
-/// Nudge the implementation signal so the solve runs again after an instrument change.
-///
-/// Setting a signal to its own value is a no-op, so the effect is re-run by writing the value
-/// through `set_always`: the inputs did not change, the instruments did.
 fn retouch(w: &mut World, which: Signal<Which>) {
     let choice = w.peek(which).unwrap_or_default();
     w.set_always(which, choice);
 }
 
-/// One accepted input of `control`, said: its value, accepted time and microstep.
 fn applied(control: &clock::Control, accepted: &lince_kernel::master::Accepted) -> String {
     format!(
         "{} set to {} at {} · µ{} · {}",
@@ -2039,9 +1800,6 @@ fn applied(control: &clock::Control, accepted: &lince_kernel::master::Accepted) 
 mod tests {
     use super::*;
 
-    /// Potentiometer line 70: a reversed port map, an unknown primitive or a refused setting
-    /// leaves no fresh result. The last valid value stays, marked stale, with why and with the
-    /// inputs it answered; a fresh valid value replaces both.
     #[test]
     fn a_failed_solve_keeps_the_last_result_with_its_inputs() {
         let mut kept = Kept::new();

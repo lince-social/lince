@@ -1,9 +1,3 @@
-//! The Karma editor’s rule fields and consequence text format.
-//!
-//! [RuleFieldKind] names the Condition, Threshold, and Consequence fields.
-//! [RuleFieldInput] holds user-authored text or a reference at a fixed revision.
-//! [RuleIdentity] supplies the name and slug stored with the fields.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{from_str, to_string};
 
@@ -28,12 +22,6 @@ pub struct RuleIdentity {
     pub slug: String,
 }
 
-/// Bounds the work of parsing an interactive condition. Operators and parentheses in strings
-/// do not count toward the complexity limits.
-///
-/// # Errors
-///
-/// Returns an editor message if the byte length, depth, or operator count is too large.
 pub fn check_condition_source(source: &str) -> Result<(), String> {
     if source.len() > MAX_CONDITION_BYTES {
         return Err("A condition can contain at most 4096 bytes".into());
@@ -72,10 +60,8 @@ pub enum RuleFieldKind {
 }
 
 impl RuleFieldKind {
-    /// The fields in evaluation order.
     pub const ALL: [Self; 3] = [Self::Condition, Self::Threshold, Self::Consequence];
 
-    /// Returns the stable wire spelling.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Condition => "condition",
@@ -92,21 +78,13 @@ pub enum RuleFieldInput {
     Reference { uid: String, revision: i64 },
 }
 
-/// A target Record and its ordered consequences.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RuleConsequence {
-    /// The target Record or Transfer reference.
     pub target: String,
-    /// The effects in execution order.
     pub consequences: Vec<Consequence>,
 }
 
 impl RuleConsequence {
-    /// Parses a compact `@record` expression or a JSON object for a list of effects.
-    ///
-    /// # Errors
-    ///
-    /// Returns an editor message for malformed input, an invalid target, or invalid consequences.
     pub fn parse(source: &str) -> Result<Self, String> {
         let source = source.trim();
         let result = if source.starts_with('{') {
@@ -138,7 +116,6 @@ impl RuleConsequence {
         Ok(result)
     }
 
-    /// Formats an editor expression where one is available, or JSON for the full list.
     pub fn as_text(&self) -> String {
         let target = &self.target;
         if let [effect] = self.consequences.as_slice()

@@ -1,5 +1,3 @@
-//! Conversation extensions, relation lookups, and Call Session state.
-
 mod listing;
 mod sessions;
 
@@ -21,22 +19,14 @@ use crate::{
     vocabulary::{feature_read, feature_write},
 };
 
-/// Extension namespace for Conversation room state.
 pub const NAMESPACE: &str = "communication.v1";
-/// Extension namespace for the Call Session sidecar.
 pub const SESSION_NAMESPACE: &str = "communication.session.v1";
 
-/// Stored Vocabulary key for linking a participant.
 pub const KIND_PARTICIPANT: &str = "participant";
-/// Stored Vocabulary key for the group relation.
 pub const KIND_GROUP_OF: &str = "group-of";
-/// Stored Vocabulary key for the Call Session relation.
 pub const KIND_CALL_SESSION_OF: &str = "call-session-of";
-/// Stored Vocabulary key for marking a Conversation with a tag.
 pub const KIND_TAGGED: &str = "tagged";
-/// Stored Vocabulary key for linking a call recording.
 pub const KIND_CALL_RECORDING: &str = "call-recording";
-/// Stored Vocabulary key for linking a call transcript.
 pub const KIND_CALL_TRANSCRIPT: &str = "call-transcript";
 
 fn provider_native() -> String {
@@ -52,20 +42,15 @@ fn recording_manual() -> String {
     "manual".to_string()
 }
 
-/// Persisted state of the Conversation room.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RoomState {
     #[serde(default = "idle")]
-    /// Room lifecycle state.
     pub state: String,
     #[serde(default = "media_audio")]
-    /// Current media selection.
     pub media: String,
     #[serde(default)]
-    /// People occupying the room.
     pub occupants: Vec<String>,
     #[serde(default)]
-    /// Record identity of the current Call Session.
     pub session_record_id: Option<String>,
 }
 
@@ -80,23 +65,17 @@ impl Default for RoomState {
     }
 }
 
-/// Persisted Communication extension for a Conversation.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CommunicationExt {
     #[serde(default = "provider_native")]
-    /// Configured media provider.
     pub provider: String,
     #[serde(default)]
-    /// Identifier recognized by the media provider.
     pub room_id: String,
     #[serde(default)]
-    /// Current room state.
     pub room: RoomState,
     #[serde(default)]
-    /// Sand controlling the Conversation, when set.
     pub controller_sand_uid: Option<String>,
     #[serde(default = "recording_manual")]
-    /// Configured recording policy.
     pub recording_policy: String,
 }
 
@@ -112,9 +91,6 @@ impl Default for CommunicationExt {
     }
 }
 
-/// Reads the Communication extension when present and decodable.
-/// # Errors
-/// Returns an error if the Record extension cannot be read.
 pub async fn get_ext(
     pool: &SqlitePool,
     record_uid: &str,
@@ -124,9 +100,6 @@ pub async fn get_ext(
         .and_then(|fds| from_value(fds).ok()))
 }
 
-/// Stores the Communication extension on a Record.
-/// # Errors
-/// Returns an error if the extension cannot be encoded or saved.
 pub async fn set_ext(
     pool: &SqlitePool,
     record_uid: &str,
@@ -137,9 +110,6 @@ pub async fn set_ext(
     records::set_extension(pool, record_uid, NAMESPACE, &fds).await
 }
 
-/// Resolves or creates the active Record used as a tag.
-/// # Errors
-/// Returns an error if the name cannot be resolved or the Record cannot be created.
 pub async fn ensure_tag_record(pool: &SqlitePool, slug: &str) -> Result<RecordRow, StoreError> {
     if let Some(existing) = records::resolve(pool, slug).await? {
         return Ok(existing);
@@ -157,9 +127,6 @@ pub async fn ensure_tag_record(pool: &SqlitePool, slug: &str) -> Result<RecordRo
     .await
 }
 
-/// Applies a tag to the Conversation through its active Vocabulary relation.
-/// # Errors
-/// Returns an error if the relation cannot be resolved or saved.
 pub async fn tag(
     pool: &SqlitePool,
     conversation_uid: &str,
@@ -168,9 +135,6 @@ pub async fn tag(
     assert_relation(pool, "tagging", conversation_uid, tag_uid).await
 }
 
-/// Adds the Person to the Conversation through its active Vocabulary relation.
-/// # Errors
-/// Returns an error if the relation cannot be resolved or saved.
 pub async fn add_participant(
     pool: &SqlitePool,
     conversation_uid: &str,
@@ -202,9 +166,6 @@ async fn assert_relation(
     Ok(())
 }
 
-/// Lists the participants using the active Vocabulary relation.
-/// # Errors
-/// Returns an error if the relation or participants cannot be read.
 pub async fn participants(
     pool: &SqlitePool,
     conversation_uid: &str,
@@ -215,9 +176,6 @@ pub async fn participants(
     }
 }
 
-/// Checks for an active Conversation participant relation to the Person.
-/// # Errors
-/// Returns an error if the relation or assertion cannot be read.
 pub async fn is_participant(
     pool: &SqlitePool,
     conversation_uid: &str,

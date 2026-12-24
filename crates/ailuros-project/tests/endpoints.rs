@@ -1,12 +1,3 @@
-//! 02, the cross-editor terminal identity: a placement's local key and its device's typed ports
-//! become `lince_kernel::ports` endpoints, travel in `assembly/scene.json`, survive every unit
-//! fitted at the placement, and resolve to the sheet pin, bench socket and board pad a binding
-//! names.
-//!
-//! The expected answers are written here, not asked of the code under test: the kernel numbers
-//! from the stated port order, the scene text of a file written before 02, and the Divider
-//! card's own symbol, socket and pad identities as its files carry them.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -32,7 +23,6 @@ use tempfile::tempdir;
 
 const KEY: &str = "head-test";
 
-/// Four port ids, ascending: the order the interface keeps and the kernel numbers by.
 fn port_ids() -> [PortId; 4] {
     let mut ids = [
         PortId::generate(),
@@ -44,8 +34,6 @@ fn port_ids() -> [PortId; 4] {
     ids
 }
 
-/// Kernel 0 `sense` (electrical terminal), 1 `presence` (signal out, a truth value), 2 `frames`
-/// (stream out) and 3 `setpoint` (signal in, in volts).
 fn head_interface(ids: [PortId; 4]) -> Interface {
     Interface {
         revision: 1,
@@ -98,7 +86,6 @@ fn keyed(definition: RevisionId, key: &str) -> Placement {
     }
 }
 
-/// One device definition placed once, keyed `head-test`.
 fn design() -> (Document, RevisionId, SlotId, [PortId; 4]) {
     let ids = port_ids();
     let key = RevisionId::generate();
@@ -150,7 +137,6 @@ fn refused(result: Result<impl std::fmt::Debug, Error>) -> String {
     }
 }
 
-/// A scene as stage 01 wrote it, in the writer's member order: no key, no device.
 #[test]
 fn a_scene_written_before_02_reads_and_writes_byte_for_byte() {
     let pose = json!({
@@ -494,15 +480,11 @@ const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
-/// The card's `assembly/bindings.json`: `head-test.sense` is J1 pin 2 on the root sheet, its pad 2
-/// on the board, and `bench/contacts.csv` puts J1.2 in socket A2.
 const ROOT: &str = "/9a510d2b-744a-40a6-aaeb-000000000001";
 const J1: &str = "9a510d2b-744a-40a6-aaeb-000000000002";
 const J1_FOOTPRINT: &str = "9a510d2b-744a-40a6-aaeb-000000000100";
 const J1_PAD_2: &str = "9a510d2b-744a-40a6-aaeb-000000000111";
 
-/// The Divider card with a device keyed `head-test` placed in its scene: the occurrence its
-/// `assembly/bindings.json` names, with the one terminal port `sense`.
 fn card_with_head() -> (Session, SlotId, PortId) {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
@@ -640,13 +622,8 @@ fn the_cards_binding_resolves_its_symbol_socket_and_pad() {
 }
 
 const SHEET: &str = "electronics/divider.kicad_sch";
-/// The symbol drawn again where J1 stood, with a fresh identity.
 const REDRAWN: &str = "9a510d2b-744a-40a6-aaeb-0000000009aa";
 
-/// 02's contact followed through the editors: J1 renamed to J5 through the sheet editor, its
-/// contact-table rows renamed in the same edit, saved and reopened, resolves to the same symbol,
-/// pin, socket and pad; deleted and drawn again under the old label, it resolves to nothing and
-/// requires explicit rebinding. The record is never rewritten.
 #[test]
 fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
     let (mut session, slot, sense) = card_with_head();

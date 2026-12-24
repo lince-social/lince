@@ -15,12 +15,6 @@ const WRITE_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 const FILE_CONNECTIONS: u32 = 4;
 static MIGRATIONS: Migrator = sqlx::migrate!("./migrations");
 
-/// Begins an immediate write transaction and advances its commit sequence.
-///
-/// # Errors
-///
-/// Returns an error if acquiring the connection, beginning the transaction, or
-/// advancing the sequence fails.
 pub async fn write_tx(pool: &SqlitePool) -> Result<Transaction<'static, Sqlite>, StoreError> {
     let connection = {
         let _acquire = Span::new("store-write-pool-acquire-await");
@@ -42,11 +36,6 @@ pub async fn write_tx(pool: &SqlitePool) -> Result<Transaction<'static, Sqlite>,
 }
 
 impl Store {
-    /// Opens a read-only snapshot and validates the applied migrations.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the file is missing, cannot be read, or has invalid migrations.
     pub async fn open_readonly(path: &Path) -> Result<Store, StoreError> {
         if !path.is_file() {
             return Err(StoreError::Protocol(format!(
@@ -84,42 +73,22 @@ impl Store {
         Ok(Store::from_pool(pool))
     }
 
-    /// Opens the Store and initializes migrations, Lingua, and the local identity.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the pool cannot be opened or initialization fails.
     pub async fn open(url: &str) -> Result<Store, StoreError> {
         let (pool, trim, writer) = connect_file(url, FileMode::Initialize).await?;
         Ok(initialize(pool).await?.trimmed_by(trim).fenced(writer))
     }
 
-    /// Opens or creates a durable file-backed Store and applies its migrations.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if a durable file connection or migration fails.
     pub async fn open_durable(url: &str) -> Result<Store, StoreError> {
         let (pool, trim, writer) = connect_file(url, FileMode::CreateDurable).await?;
         migrate(&pool).await?;
         Ok(Store::from_pool(pool).trimmed_by(trim).fenced(writer))
     }
 
-    /// Reopens an existing durable file-backed Store with its stored schema.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the existing file cannot be opened with durable settings.
     pub async fn open_existing_durable(url: &str) -> Result<Store, StoreError> {
         let (pool, trim, writer) = connect_file(url, FileMode::ReopenDurable).await?;
         Ok(Store::from_pool(pool).trimmed_by(trim).fenced(writer))
     }
 
-    /// Opens and initializes an in-memory Store on one retained connection.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the connection or initialization fails.
     pub async fn open_memory() -> Result<Store, StoreError> {
         let opts = SqliteConnectOptions::from_str("sqlite::memory:")?.foreign_keys(true);
         let pool = single_connection_pool().connect_with(opts).await?;
@@ -141,12 +110,6 @@ pub(crate) fn single_connection_pool() -> SqlitePoolOptions {
         .max_lifetime(None)
 }
 
-/// The pool of a Store opened by URL, and what keeps its idle-connection trimmer working (`trim`).
-///
-/// sqlx's own reaper is off for this pool: its idle connections are closed by the Store's
-/// trimmer, down to one that stays warm. An in-memory database (`open` takes one; the durable
-/// openers refuse it) gets no trimmer: it lives only while a connection to it is open, so its
-/// connections are left alone for as long as the pool lives.
 async fn connect_file(
     url: &str,
     mode: FileMode,
@@ -185,7 +148,6 @@ async fn connect_file(
     Ok((pool, trim, writer))
 }
 
-/// Whether the pool's database is a file: an in-memory or temporary database has no file name.
 async fn file_backed_pool(pool: &SqlitePool) -> Result<bool, StoreError> {
     let filename: String =
         query_scalar("SELECT file FROM pragma_database_list WHERE name = 'main'")

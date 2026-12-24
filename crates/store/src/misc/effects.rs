@@ -7,11 +7,6 @@ use nucleus::{
 use serde_json::Value;
 use sqlx::{Row, SqlitePool, query, query_scalar, sqlite::SqliteRow};
 
-/// Persists a queued effect and returns its generated UID.
-///
-/// # Errors
-///
-/// Returns an error if the queue insert fails.
 pub async fn queue_effect(
     pool: &SqlitePool,
     kind: &str,
@@ -33,46 +28,26 @@ pub async fn queue_effect(
     Ok(uid)
 }
 
-/// A persisted effect ready to be handled.
 #[derive(Debug, Clone)]
 pub struct EffectRow {
-    /// Effect UID.
     pub uid: String,
-    /// Effect type used for dispatch.
     pub kind: String,
-    /// Decoded effect details.
     pub payload: Value,
-    /// Originating Record UID, when recorded.
     pub origin_uid: Option<String>,
 }
 
-/// Reads the next queue page without filtering by lane.
-///
-/// # Errors
-///
-/// Returns an error if the queue read fails.
 pub async fn due_effects(pool: &SqlitePool) -> Result<Vec<EffectRow>, StoreError> {
     due_effects_for_lane(pool, None).await
 }
 
-/// Routes queued effects to their dispatcher.
 #[derive(Debug, Clone, Copy)]
 pub enum EffectLane {
-    /// Action effects.
     Actions,
-    /// Commands and signals subject to the normal command limit.
     Commands,
-    /// Saved commands explicitly exempt from the command limit.
     UnlimitedCommands,
-    /// Bounded model dispatches cannot occupy the ordinary action lane.
     Geist,
 }
 
-/// Reads due effects for a lane, deferring later effects of the same occurrence.
-///
-/// # Errors
-///
-/// Returns an error if the queue read fails.
 pub async fn due_effects_for_lane(
     pool: &SqlitePool,
     lane: Option<EffectLane>,
@@ -84,11 +59,6 @@ pub async fn due_effects_for_lane(
         .collect())
 }
 
-/// Reads the first decodable effect in the next queue page.
-///
-/// # Errors
-///
-/// Returns an error if the queue read fails.
 pub async fn first_due_effect(pool: &SqlitePool) -> Result<Option<EffectRow>, StoreError> {
     Ok(due_effect_rows(pool, None)
         .await?
@@ -144,22 +114,12 @@ fn effect_row(row: &SqliteRow) -> Option<EffectRow> {
     })
 }
 
-/// Moves a queued effect to running if its occurrence has no predecessor pending.
-///
-/// # Errors
-///
-/// Returns an error if the queue update fails.
 pub async fn claim_effect(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
     let claim = query("UPDATE effect_queue SET status = 'running' WHERE uid = ? AND status = 'queued' AND NOT EXISTS (SELECT 1 FROM effect_queue earlier WHERE earlier.rowid < effect_queue.rowid AND earlier.status IN ('queued', 'running') AND json_extract(earlier.payload, '$.rule') = json_extract(effect_queue.payload, '$.rule') AND json_extract(earlier.payload, '$.revision') = json_extract(effect_queue.payload, '$.revision') AND json_extract(earlier.payload, '$.occurrence.event_id') = json_extract(effect_queue.payload, '$.occurrence.event_id'))")
         .bind(uid).execute(pool).await?;
     Ok(claim.rows_affected() != 0)
 }
 
-/// Records an attempt and its outcome in one transaction.
-///
-/// # Errors
-///
-/// Returns an error if the status or outcome could not be committed.
 pub async fn finish_effect(
     pool: &SqlitePool,
     uid: &str,
@@ -182,11 +142,6 @@ pub async fn finish_effect(
     tx.commit().await
 }
 
-/// Counts completed notifications since a timestamp, excluding parked effects.
-///
-/// # Errors
-///
-/// Returns an error if the count query fails.
 pub async fn notifies_delivered_since(
     pool: &SqlitePool,
     since_rfc3339: &str,

@@ -142,7 +142,6 @@ impl TableStats {
     }
 }
 
-/// The count comes from preflight on the same connection and snapshot.
 pub(super) async fn checked_rows(
     connection: &mut SqliteConnection,
     sql: &'static str,

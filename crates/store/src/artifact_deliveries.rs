@@ -1,5 +1,3 @@
-//! Stored outgoing delivery audits and receipt inbox reads.
-
 use nucleus::{
     Fact,
     execution::now,

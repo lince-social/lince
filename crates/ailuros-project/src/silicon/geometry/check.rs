@@ -1,6 +1,3 @@
-//! Geometric and terminal checks on a small editable master. Only actual
-//! overlaps connect a cut to its landing layers. Missing enclosure is
-//! reported even when the remaining metal still conducts.
 use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -26,9 +23,7 @@ pub struct Finding {
 }
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Audit {
-    /// Every shape id maps to the first shape in its connected component.
     pub component: BTreeMap<String, String>,
-    /// Physical terminal -> component, before the comparison with intent.
     pub bindings: BTreeMap<String, String>,
     pub findings: Vec<Finding>,
     pub omitted: usize,

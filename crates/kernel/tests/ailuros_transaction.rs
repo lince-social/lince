@@ -1,23 +1,8 @@
-//! Ailuros · a model switch as a communication-point transaction (Fidelity order 3, "Switching a
-//! running object"; Blink `detail_transfer`).
-//!
-//! What it proves:
-//!
-//! - Due inputs settle in **one deterministic order** at an accepted time, before the swap, and
-//!   an event exactly at the switch is delivered **once** — not zero times, not twice.
-//! - Ownership transfers once; the previous owner is paused, so the jobs and timers it had
-//!   pending are retired, and a **late result** from it is refused by generation.
-//! - A cancellation **keeps the last valid owner** when there is one, and **pauses the affected
-//!   group** when there is not. The outcome is an enum, not a flag.
-//! - The state map crosses the switch byte for byte: the kernel carries it and never reads it.
-
 use std::sync::Arc;
 
 use lince_kernel::master::{Handover, Input, StateMap};
 use lince_kernel::{Activity, Master, Mode, Refusal, SECOND, Stamp, Value, devices};
 
-/// A domain that can be seen to receive an event exactly once: a Counter with its input and its
-/// total exposed. Port 0 is `count`, port 1 is `value`.
 fn counter(name: &str) -> Activity {
     let mut a = Activity::new(name, 16);
     let node = a
@@ -30,8 +15,6 @@ fn counter(name: &str) -> Activity {
     a
 }
 
-/// The two owners of one lamp's electrical work, standing at 1 s: the detailed circuit that holds
-/// it now and the timed light that is to take it over.
 fn group() -> (Master, u32, u32) {
     let mut m = Master::new();
     let detailed = m.add(Box::new(counter("detailed circuit")));

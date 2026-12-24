@@ -1,6 +1,3 @@
-//! A bounded GLB 2.0 mesh importer. The guest reads the container and
-//! reconstructs local-space triangles. The confined host decodes a bounded
-//! JSON directory and admits only accessors wholly contained in the BIN view.
 mod program;
 
 use lince_worker::guest::{GuestLimits, GuestOutcome, GuestRuntime, PAGE, runtime};

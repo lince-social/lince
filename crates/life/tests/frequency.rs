@@ -1,8 +1,3 @@
-//! The Frequency Castle on the stage double (parity F): rows from the live list, the filter, the
-//! countdown that ticks only for rows with a beat, creating and editing through the form, deleting
-//! after a question — a change shown at once and answered by its own receipt. Written in round 4
-//! and not yet run (the owner's order of 28 November).
-
 mod common;
 
 use common::{pass, receipt, row, setup, snapshot};

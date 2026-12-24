@@ -1,12 +1,8 @@
-//! The numeric evaluator never opens a Signal or performs implicit unit
-//! conversion. Check the already-bound expression using only declarations.
 use super::{BinOp, Condition, Expr, TokenKey, UnOp};
 use std::collections::BTreeMap;
 
 type Powers = BTreeMap<String, i32>;
 
-/// A bare numeral takes its unit from the other side of an addition or
-/// comparison. A boolean, ratio or count has an explicit dimensionless unit.
 #[derive(Default)]
 struct Quantity {
     literal: bool,
@@ -62,13 +58,6 @@ fn infer(e:&Expr, units:&impl Fn(&TokenKey)->Option<String>) -> Result<Quantity,
 }
 
 impl Condition {
-    /// Validate dimensions before enabling a Rule without demanding a sample.
-    /// If present, the outer destination option means Carry supplies a Record
-    /// quantity. A missing unit inside that option means dimensionless.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for incompatible arithmetic or a mismatched destination.
     pub fn check_projection_units(&self, unit:impl Fn(&TokenKey)->Option<String>,
         destination: Option<Option<String>>) -> Result<(),String> {
         let result = infer(&self.0.expr,&unit)?;

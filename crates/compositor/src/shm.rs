@@ -1,11 +1,3 @@
-//! `wl_shm`, served here rather than by Smithay so that the pool's file descriptor can be handed
-//! to the Stage (Smithay keeps it private).
-//!
-//! The compositor never maps a pool. The Stage either maps it itself for a zero-copy upload — safe
-//! when the client sealed the file against shrinking, see [`crate::ShmDesc::pool_sealed`] — or
-//! copies through [`crate::ShmDesc::copy_rect`], which reads with `pread` and therefore cannot
-//! fault however the client truncates its file (no SIGBUS handler is needed anywhere).
-
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -20,19 +12,16 @@ use smithay::reexports::wayland_server::{
 
 use crate::state::State;
 
-/// The `wl_shm` global's data: the formats offered, as DRM fourcc codes.
 pub(crate) struct ShmGlobalData {
     pub formats: Vec<u32>,
 }
 
-/// A client's pool.
 pub(crate) struct Pool {
     pub fd: Arc<OwnedFd>,
     pub size: AtomicI64,
     pub formats: Arc<Vec<u32>>,
 }
 
-/// User data of a shared-memory `wl_buffer`.
 pub(crate) struct ShmBufferData {
     pub pool_fd: Arc<OwnedFd>,
     pub pool_size: i64,
@@ -46,7 +35,6 @@ pub(crate) struct ShmBufferData {
 const FOURCC_AR24: u32 = u32::from_le_bytes(*b"AR24");
 const FOURCC_XR24: u32 = u32::from_le_bytes(*b"XR24");
 
-/// DRM fourcc of a `wl_shm` format code (the two legacy codes 0 and 1 are ARGB/XRGB8888).
 pub(crate) fn fourcc_of_wl(code: u32) -> u32 {
     match code {
         0 => FOURCC_AR24,
@@ -55,7 +43,6 @@ pub(crate) fn fourcc_of_wl(code: u32) -> u32 {
     }
 }
 
-/// `wl_shm` format code of a DRM fourcc.
 pub(crate) fn wl_of_fourcc(fourcc: u32) -> u32 {
     match fourcc {
         FOURCC_AR24 => 0,
@@ -64,7 +51,6 @@ pub(crate) fn wl_of_fourcc(fourcc: u32) -> u32 {
     }
 }
 
-/// Bytes per pixel of the single-plane formats this compositor can describe.
 pub fn bytes_per_pixel(fourcc: u32) -> Option<u32> {
     let code = fourcc.to_le_bytes();
     Some(match &code {

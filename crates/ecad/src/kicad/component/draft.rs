@@ -1,5 +1,3 @@
-//! An incomplete component can be kept before all its contacts are mapped.
-//! Check the input to every drawing operation before displaying such a file.
 use super::*;
 
 fn inside(n: i64) -> Result<String> {

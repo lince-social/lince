@@ -1,22 +1,3 @@
-//! The **Project** panel and the save family: step 3's left-hand answer and step 5 whole.
-//!
-//! Project shows the revision, the unpublished changes, the sources, the experiments, the evidence
-//! and the deliveries, each row a selectable labelled control that puts its object into the one
-//! shared selection. `Project contents` previews every member of the opened snapshot with its path,
-//! role, origin, digest and the capability it needs that is unavailable here, which is what
-//! `Package.lingua` requires of an inventory shown before anything is opened.
-//!
-//! **Saving.** `Save revision` opens the destination picker on first use, suggests the project name
-//! with `.ailuros` and shows exactly which sources and results travel. An unfinished design is
-//! saved with its findings visible: a finding is reported, never a refusal. Serialization and
-//! adoption are separate outcomes — [`SaveOutcome::Blocked`] is a save that *succeeded* with
-//! adoption blocked, and each blocked item is listed with the operations it affects.
-//!
-//! **No component names a path.** The snapshot is staged in this view's own scratch directory,
-//! validated there by the package's own reader, and then published to the destination the write
-//! grant names (`World::save_file`), guarded by the stamp of what was last read there, so a
-//! concurrent external edit is refused with a readable reason instead of being overwritten.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -36,29 +17,21 @@ use lince_controls::look;
 
 use super::{Ask, Castle, Shared, caption, describe, group, object_row, refusal, row_button};
 
-/// One member of the opened snapshot, as `Project contents` shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Content {
     pub(crate) path: String,
     pub(crate) role: Role,
-    /// Where the bytes came from: authored, an independent fixture, a recorded observation, or the
-    /// tool and the actual inputs that produced them.
     pub(crate) origin: String,
     pub(crate) digest: String,
-    /// Why this member is not editable here: no known source family claims its path, or its
-    /// family's reader only reads this version of it (an older or newer file). Either way it is
-    /// kept intact and opens read-only.
     pub(crate) unavailable: Option<String>,
 }
 
 impl Content {
-    /// The discipline that owns these bytes, when the path is under one of the eleven directories.
     fn discipline(&self) -> Option<Discipline> {
         lince_ailuros_project::objects::discipline_of(&self.path)
     }
 }
 
-/// How bytes of `role` arose, when no producing tool is declared.
 fn arose(role: Role) -> String {
     match role {
         Role::Source => "authored in this project".to_owned(),
@@ -68,12 +41,6 @@ fn arose(role: Role) -> String {
     }
 }
 
-/// Every member of an inspected snapshot, with its role, origin, digest and why it is read-only
-/// when no source family claims it.
-///
-/// This is the inventory of a snapshot as it was *opened*, which is what `Package.lingua` asks to
-/// be shown before anything is read further. [`staged_contents`] is the same view of the working
-/// draft, which is what the Project panel shows once a project is open.
 pub(crate) fn contents_of(
     inventory: &lince_ailuros_project::session::Inventory,
 ) -> Vec<Content> {
@@ -96,16 +63,12 @@ pub(crate) fn contents_of(
         .collect()
 }
 
-/// What a member with no source family is: kept byte-for-byte, and not edited here.
 fn read_only(family: Option<&'static str>) -> Option<String> {
     family
         .is_none()
         .then(|| "no known source family claims it · kept intact, read-only".to_owned())
 }
 
-/// Marks each member of a known family that `session` only reads (`read_only_members`) with its
-/// reason, e.g. a sheet that predates the supported KiCad generation. A member already marked
-/// keeps its reason.
 pub(crate) fn mark_read_only(contents: &mut [Content], session: &Session) {
     let reasons: std::collections::BTreeMap<String, String> =
         session.read_only_members().into_iter().collect();
@@ -118,14 +81,12 @@ pub(crate) fn mark_read_only(contents: &mut [Content], session: &Session) {
     }
 }
 
-/// Every source the session holds staged now, which includes a project that has never been saved.
 pub(crate) fn staged_contents(session: &Session) -> Vec<Content> {
     let mut contents = staged_only(session);
     mark_read_only(&mut contents, session);
     contents
 }
 
-/// [`staged_contents`] before the read-only marks of known families.
 fn staged_only(session: &Session) -> Vec<Content> {
     session
         .sources()
@@ -152,10 +113,6 @@ fn staged_only(session: &Session) -> Vec<Content> {
         .collect()
 }
 
-/// The dependency inventory of the opened snapshot, when it declares one.
-///
-/// An absent inventory is not an error: a project may have no declared dependency yet. A malformed
-/// one is reported, because an obligation this reader cannot type is one it must not drop.
 pub(crate) fn inventory_of(
     package: &Package,
     source: &mut dyn Source,
@@ -179,7 +136,6 @@ pub(crate) fn inventory_of(
         .map_err(|e| format!("{PATH} could not be typed: {e}"))
 }
 
-/// Read declarations after edits, invalidations and undo, including on a fresh project.
 pub(super) fn inventory(session: &Session) -> Result<Vec<Item>, String> {
     let mut files = session.sources().iter()
         .filter(|(p, _)| lince_ailuros_project::sources::DEPENDENCY_INVENTORY.claims(p).is_some());
@@ -190,7 +146,6 @@ pub(super) fn inventory(session: &Session) -> Result<Vec<Item>, String> {
     Inventory::from_json(&file.bytes).map(|inv| inv.items).map_err(|e|e.to_string())
 }
 
-/// The Project group: what the project holds, and the commands that save it.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Project");
     {
@@ -232,9 +187,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The four member lists and the implementation comparison share a session.
-/// Selection changes on their own need neither package inspection nor a
-/// fresh comparison of the board's copper with the sheet.
 #[derive(Default)]
 pub(crate) struct MemberPanels {
     inventory: std::cell::Cell<Option<u64>>,
@@ -269,8 +221,6 @@ fn refresh_contents(shared: &Shared) {
     shared.work.member_panels.refresh(&shared.session.borrow(), &shared.work.contents);
 }
 
-/// One line per implementation: `kind · source · passed`, or its differences, each naming the
-/// terminals involved.
 pub(crate) fn implementation_lines(
     all: &[lince_ailuros_project::session::Implementation],
 ) -> String {
@@ -290,7 +240,6 @@ pub(crate) fn implementation_lines(
         .join("\n")
 }
 
-/// The opened snapshot's unavailable capabilities in words: each member or dependency with why.
 pub(crate) fn unavailable_line(unavailable: &[String]) -> String {
     if unavailable.is_empty() {
         "nothing: every member and dependency is available here".to_owned()
@@ -299,7 +248,6 @@ pub(crate) fn unavailable_line(unavailable: &[String]) -> String {
     }
 }
 
-/// The sources, experiments, evidence and deliveries, each row selectable.
 fn lists(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     for (title, name, discipline) in [
         ("Sources", "Select source", None),
@@ -349,7 +297,6 @@ fn lists(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The member paths of one discipline, or every source when `discipline` is `None`.
 fn rows(w: &mut World, view: &Rc<Castle>, discipline: Option<Discipline>) -> Vec<String> {
     let Some(shared) = view.shared(w) else {
         return Vec::new();
@@ -369,8 +316,6 @@ fn rows(w: &mut World, view: &Rc<Castle>, discipline: Option<Discipline>) -> Vec
         .collect()
 }
 
-/// The reference one listed path names: an experiment recipe keeps its recipe identity, and every
-/// other member is named by its package path.
 fn reference(shared: &Rc<Shared>, path: &str) -> Option<ObjectRef> {
     if let Some(id) = path
         .strip_prefix("experiments/")
@@ -414,7 +359,6 @@ pub(crate) fn save_requested(w:&mut World,v:&Rc<Castle>,copy:bool){
     publish(w, v, &shared, copy);
 }
 
-/// `Save revision`, `Save a copy`, `Fork`, `Prepare handoff` and `Add board from sheet`.
 fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     for (label, copy) in [("Save revision", false), ("Save a copy", true)] {
@@ -599,7 +543,6 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The file name `Save revision` suggests.
 fn suggested(shared: &Rc<Shared>) -> String {
     shared
         .project
@@ -609,7 +552,6 @@ fn suggested(shared: &Rc<Shared>) -> String {
         .collect()
 }
 
-/// Exactly what travels in the next revision.
 fn travelling(shared: &Rc<Shared>) -> String {
     let session = shared.session.borrow();
     let stale = session.stale_derivations();
@@ -626,8 +568,6 @@ fn travelling(shared: &Rc<Shared>) -> String {
     )
 }
 
-/// The recipient the handoff is prepared for: the operations a second builder must be able to
-/// perform, with no vendor service, no local library of this machine and no access token.
 fn recipient(shared: &Rc<Shared>) -> Recipient {
     let operations = {
         let report = shared.work.report.borrow();
@@ -643,9 +583,6 @@ fn recipient(shared: &Rc<Shared>) -> Recipient {
     }
 }
 
-/// Every operation a recipient must be able to perform: each one the last check reported, and each
-/// one a declared dependency affects, so a withheld dependency is named by the operation it takes
-/// away even before anything was checked.
 pub(super) fn required_operations(
     report: Option<&lince_ailuros_project::check::Report>,
     review: &lince_ailuros_project::dependencies::Review,
@@ -659,8 +596,6 @@ pub(super) fn required_operations(
     operations.into_iter().collect()
 }
 
-/// The recipient review: which capabilities the recipient needs, which dependencies may not be
-/// redistributed, and which delivery would be sent.
 fn handoff(shared: &Rc<Shared>) -> String {
     let prepared = shared.session.borrow().prepare_handoff(&recipient(shared));
     match prepared {
@@ -708,13 +643,8 @@ fn handoff(shared: &Rc<Shared>) -> String {
     }
 }
 
-/// The identity the handoff is tracked under as a delivery (the project crate's own convention).
 const HANDOFF: &str = "release/handoff.json";
 
-/// Tracks the handoff and every release output as a delivery of what it carries: the staged
-/// files that travel and the current results of the session. A later change of any of them, or a
-/// result they consume going stale, makes the delivery stale. Says which deliveries had gone
-/// stale since they were last prepared, before tracking them again on today's inputs.
 fn track_deliveries(shared: &Rc<Shared>, handoff: &Handoff) -> String {
     let releases: Vec<String> = shared
         .work
@@ -728,8 +658,6 @@ fn track_deliveries(shared: &Rc<Shared>, handoff: &Handoff) -> String {
     deliveries_of(&mut session, &handoff.project, &handoff.include, releases)
 }
 
-/// [`track_deliveries`] on one session: the handoff under [`HANDOFF`] and each of `releases`,
-/// reading the staged files of `include` (release outputs aside) and the session's results.
 fn deliveries_of(
     session: &mut Session,
     project: &ProjectId,
@@ -793,7 +721,6 @@ fn deliveries_of(
     )
 }
 
-/// What a recipient would need, from what this session already knows.
 fn review(shared: &Rc<Shared>) -> String {
     let session = shared.session.borrow();
     let missing: Vec<String> = session
@@ -844,7 +771,6 @@ fn review(shared: &Rc<Shared>) -> String {
 pub(super) const WRITING: &str =
     "A revision is being written. Wait for the save receipt before changing its destination or saving again.";
 
-/// Stages the snapshot, validates it where it is staged, and publishes it through the write grant.
 pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, copy: bool) {
     if shared.publishing.get() {
         return view.say(w, WRITING);
@@ -955,14 +881,6 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
     view.say(w, said);
 }
 
-/// What an interrupted save left, said whole: where the writer stopped, the candidate it staged,
-/// what the destination still holds and that the draft is intact.
-///
-/// Before the replacement nothing reaches the destination: the candidate stays in this view's
-/// scratch directory and the destination keeps its last accepted revision whole. After the
-/// replacement the candidate is published through the grant, but its receipt is not recorded —
-/// `Check destination` then names what the destination holds. Either way the session's base,
-/// its exported revision and every staged edit stay as they were.
 fn stop(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1026,10 +944,6 @@ fn stop(
     }
 }
 
-/// `Check destination`: the destination's bytes are read through the grant, validated by the
-/// package's own reader beside whatever an interrupted save left staged, and the complete
-/// snapshot that survived is named by digest — against the receipt of the last accepted save
-/// and the receipt of the save that did not finish. Nothing is deleted or promoted.
 pub(crate) fn check_destination(w: &mut World, view: &Rc<Castle>) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project before checking where it was saved.");
@@ -1063,7 +977,6 @@ pub(crate) fn check_destination(w: &mut World, view: &Rc<Castle>) {
     });
 }
 
-/// Why no save may start yet: a recovered draft's save in progress, not yet reconciled.
 fn reconcile_first(shared: &Shared) -> Option<String> {
     if shared.publishing.get() {
         return Some(WRITING.to_owned());
@@ -1076,7 +989,6 @@ fn reconcile_first(shared: &Shared) -> Option<String> {
     })
 }
 
-/// What the destination's `bytes` hold, judged by the session's own reconciliation.
 fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
     if shared.staging.borrow().is_none() {
         match tempfile::TempDir::new() {
@@ -1164,9 +1076,6 @@ fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
     )
 }
 
-/// `Export revision`: one earlier revision this home saved or opened, written as its own archive
-/// and published through the write grant the builder chose for it. The session's own revision,
-/// base and draft do not move.
 pub(crate) fn export(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1211,8 +1120,6 @@ pub(crate) fn export(
     view.say(w, format!("{said} · writing through its grant…"));
 }
 
-/// Share only the recipient projection. The author's destination, stamp and receipt
-/// are deliberately outside this request.
 pub(super) fn share(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, destination: &str, bundle: bool) {
     if shared.destination.borrow().as_deref() == Some(destination) {
         return view.say(w, "Choose a separate file for the shared project.");
@@ -1245,7 +1152,6 @@ pub(super) fn share(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, desti
     view.say(w, "Writing the recipient copy through a separate grant…");
 }
 
-/// What became of the publish through the grant.
 fn written_text(
     w: &mut World,
     view: &Rc<Castle>,
@@ -1302,13 +1208,8 @@ fn showing_staged(notice: &str, receipt: Option<&str>, staged: &str) -> bool {
     receipt == Some(staged) && staged == notice
 }
 
-/// The way on from every save the destination did not accept.
 const ELSEWHERE: &str = "Press Choose destination to save the draft to another place.";
 
-/// What a save the destination did not accept says: why, that nothing there was overwritten and
-/// the draft is intact, and the way on ([`ELSEWHERE`]). Access is rechecked here, at publication:
-/// a grant withdrawn, a place gone with its device, or a file another program saved since it was
-/// read each refuses this write rather than overwriting or losing anything.
 fn not_written(written: &Written) -> String {
     match written {
         Written::Accepted { .. } => {
@@ -1329,7 +1230,6 @@ fn not_written(written: &Written) -> String {
     }
 }
 
-/// What adopting the accepted revision did, after `written` (what the destination accepted).
 fn adoption_text(
     written: String,
     adopted: Result<SaveOutcome, lince_ailuros_project::Error>,
@@ -1398,7 +1298,6 @@ fn missing_families(shared: &Shared) -> Vec<&'static str> {
         .collect()
 }
 
-/// A member can contain a row separator. Keep its actual package key through selection.
 fn selected_content(w: &mut World, view: &Castle) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from("No snapshot opened");
@@ -1437,7 +1336,6 @@ fn selected_content(w: &mut World, view: &Castle) -> Arc<str> {
     Arc::from(line)
 }
 
-/// The `Project contents` panel: path, role, origin, digest and missing capability per member.
 pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let section = group(w, parent, "Project contents");
     let v = view.clone();
@@ -1509,7 +1407,6 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
     section
 }
 
-/// The `Dependencies` panel: what must change before a design can be adopted in Custom.
 pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let section = group(w, parent, "Dependencies");
     let host = look::column(w, section, 2.);
@@ -1592,7 +1489,6 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
     section
 }
 
-/// The `History` panel: every local revision, each openable read-only.
 pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let section = group(w, parent, "History");
     super::studies::origins::controls(w, section, view);

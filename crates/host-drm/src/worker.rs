@@ -1,11 +1,3 @@
-//! The display helper thread: forced connector probes and mode sets, which the kernel can take
-//! 50–300 ms over (design: `05m` §6 "setting a mode is handed to a helper thread … the other
-//! outputs keep flipping meanwhile"; `02a` §1.2 "a mode-set is handed to a helper thread").
-//!
-//! The Stage thread sends a job and goes on; the result comes back through a channel, with an
-//! eventfd in the host's epoll set. Page-flip events of a mode set still arrive on the DRM fd,
-//! which only the Stage thread reads. In tests the worker runs jobs inline, in order.
-
 use crate::kms::commit::{AtomicRequest, CommitFlags};
 use crate::kms::device::KmsDevice;
 use crate::kms::model::KmsSnapshot;
@@ -17,12 +9,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
-/// A job for the helper.
 #[derive(Debug)]
 pub enum Job {
-    /// Read every resource; `force` re-detects connectors (EDID).
     Probe { id: u64, force: bool },
-    /// A blocking commit (a mode set).
     Commit {
         id: u64,
         req: AtomicRequest,
@@ -30,7 +19,6 @@ pub enum Job {
     },
 }
 
-/// What a job gave.
 #[derive(Debug)]
 pub enum Done {
     Probed {
@@ -76,7 +64,6 @@ enum Mode {
     },
 }
 
-/// The helper and its wake-up fd.
 pub struct Worker {
     mode: Mode,
     wake: Arc<OwnedFd>,
@@ -96,7 +83,6 @@ fn signal(fd: &OwnedFd) {
 }
 
 impl Worker {
-    /// A helper thread over `dev`.
     pub fn spawn(dev: Arc<dyn KmsDevice>) -> io::Result<Worker> {
         let wake = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
         let (tx, jobs) = channel::<Job>();
@@ -124,7 +110,6 @@ impl Worker {
         })
     }
 
-    /// Runs every job at once, in `send` (tests).
     pub fn inline(dev: Arc<dyn KmsDevice>) -> io::Result<Worker> {
         let wake = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
         Ok(Worker {
@@ -137,7 +122,6 @@ impl Worker {
         })
     }
 
-    /// A fresh job id.
     pub fn id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
@@ -169,7 +153,6 @@ impl Worker {
         self.wake.as_fd()
     }
 
-    /// Clears the wake-up count.
     pub fn drain_wake(&self) {
         let mut b = [0u8; 8];
         let _ = rustix::io::read(self.wake.as_ref(), &mut b);

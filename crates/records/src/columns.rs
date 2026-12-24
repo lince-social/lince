@@ -1,20 +1,3 @@
-//! Extension columns (RX3, RX4, RX70–RX72): a field of a Record extension schema shown under
-//! every card of an Area, for the card's Record.
-//!
-//! - **The Area's columns** are bindings, the backend's `schema:<schema uid>:<field id>`, kept in
-//!   Content's `columns::Columns` (one signal per Area), which the Area's cards read: at most
-//!   [`MAX`], none twice. "Add extension column…" ([`add_button`], the third of the Area's own
-//!   buttons) opens a panel listing every schema's fields that are not archived (RX27); a choice
-//!   adds the column and closes the panel (RX3). The panel also lists the Area's columns, each
-//!   with its removal. Every change is said with [`COLUMNS_CHANGED`], which the Program saves with
-//!   the Area and gives back with [`restore`].
-//! - **A column** ([`column`], `lince_component_hosts::ExtensionColumn`) is the Extension Editor's form
-//!   narrowed to one field (`ext::form`): the field's control, the preset preview and the apply
-//!   buttons, or "Read only" (RX70). Its data is the card's own query of its Record's schemas
-//!   (`RecordQuery::Extensions`), one per card whatever its columns, paused with the card; it is
-//!   never part of the Area's query (RX72). Its draft and its undo step live apart from the
-//!   card's rows, per card and binding, and go with the card.
-
 use crate::ext::{self, Cells, ExtState};
 use crate::kit;
 use crate::queries::RecordQuery;
@@ -32,38 +15,28 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The Area's button, and its panel's title (RX3).
 pub const ADD: &str = "Add extension column…";
 pub const TITLE: &str = "Add extension column";
-/// An Area has at most this many added columns (RX72).
 pub const MAX: usize = 32;
 pub const TOO_MANY: &str = "A template can have at most 32 columns";
 pub const AREA_CLOSED: &str = "Area closed";
-/// What a column says in place of its control (RX71).
 pub const UNAVAILABLE: &str = "Schema unavailable or not attached. Open Extensions to attach it.";
 pub const FIELD_UNAVAILABLE: &str = "Field unavailable";
-/// The panel's size.
 pub const SIZE: [f32; 2] = [420.0, 420.0];
 const ROW_H: f32 = 28.0;
 
-/// The event that says an Area's columns changed, emitted from the root scope: its payload is a
-/// [`ColumnsChanged`]. The Program saves them with the Area.
 pub const COLUMNS_CHANGED: &str = "extension-columns";
 
-/// What [`COLUMNS_CHANGED`] carries: the Area's item and its columns as [`to_json`] writes them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColumnsChanged {
     pub owner: ItemId,
     pub columns: Arc<str>,
 }
 
-/// The binding of field `field` of the schema whose Record is `schema` (the backend's
-/// `nucleus::record_extension::column`).
 pub fn binding(schema: &str, field: &str) -> String {
     format!("schema:{schema}:{field}")
 }
 
-/// The schema's identity and the field's id of a binding; none for text that is not one.
 pub fn parts(binding: &str) -> Option<(&str, &str)> {
     let (schema, field) = binding.strip_prefix("schema:")?.split_once(':')?;
     let plain = |s: &str| {
@@ -75,7 +48,6 @@ pub fn parts(binding: &str) -> Option<(&str, &str)> {
     (plain(schema) && plain(field)).then_some((schema, field))
 }
 
-/// An Area's columns as saved: a JSON list of bindings.
 pub fn to_json(columns: &[Arc<str>]) -> String {
     serde_json::Value::Array(
         columns
@@ -86,8 +58,6 @@ pub fn to_json(columns: &[Arc<str>]) -> String {
     .to_string()
 }
 
-/// The columns of saved text: its bindings in order, at most [`MAX`], none twice; anything else
-/// in it is left out.
 pub fn from_json(saved: &str) -> Vec<Arc<str>> {
     let mut out: Vec<Arc<str>> = Vec::new();
     let Ok(serde_json::Value::Array(list)) = serde_json::from_str(saved) else {
@@ -101,12 +71,10 @@ pub fn from_json(saved: &str) -> Vec<Arc<str>> {
     out
 }
 
-/// Gives the declared Area `area` its saved columns.
 pub fn restore(w: &mut World, area: ItemId, saved: &str) {
     Columns::set(w, area, from_json(saved));
 }
 
-/// Sets the Area's columns and says so.
 fn set(w: &mut World, area: ItemId, columns: Vec<Arc<str>>) {
     let saved: Arc<str> = to_json(&columns).into();
     Columns::set(w, area, columns);
@@ -121,7 +89,6 @@ fn set(w: &mut World, area: ItemId, columns: Vec<Arc<str>>) {
     );
 }
 
-/// Adds `binding` to the Area's columns: one already there changes nothing (RX72).
 fn add(w: &mut World, area: ItemId, binding: &str) -> Result<(), &'static str> {
     if !w.items.contains_key(&area) {
         return Err(AREA_CLOSED);
@@ -139,7 +106,6 @@ fn add(w: &mut World, area: ItemId, binding: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Removes `binding` from the Area's columns.
 fn remove(w: &mut World, area: ItemId, binding: &str) {
     let signal = Columns::of(w, area);
     let mut columns: Vec<Arc<str>> = w.peek(signal).map(|c| c.to_vec()).unwrap_or_default();
@@ -150,8 +116,6 @@ fn remove(w: &mut World, area: ItemId, binding: &str) {
     }
 }
 
-/// What a card's columns keep apart from its rows: the subscription of its Record's schema rows,
-/// and one editor state per binding.
 struct Card {
     scope: ScopeId,
     record: RecordId,
@@ -159,15 +123,12 @@ struct Card {
     states: RefCell<FxHashMap<Arc<str>, Rc<ExtState>>>,
 }
 
-/// The columns' state, per card.
 #[derive(Default)]
 pub struct ColumnStore {
     cards: RefCell<FxHashMap<ItemId, Rc<Card>>>,
 }
 
 impl ColumnStore {
-    /// The subscription of `card`'s schema rows and the state of its column `binding`, made the
-    /// first time under the card's kept scope: they go when the card does.
     fn state(
         self: &Rc<Self>,
         w: &mut World,
@@ -223,17 +184,13 @@ impl ColumnStore {
     }
 }
 
-/// What a column shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shown {
     Loading,
-    /// The schema is gone, may not be read, or is not attached to the Record (RX71).
     Unavailable,
-    /// The pair's row.
     Row(RecordId),
 }
 
-/// Builds the column `binding` of the card `card` for `record` under `cell` (RX70–RX72).
 pub fn column(
     w: &mut World,
     cell: NodeIdx,
@@ -326,11 +283,9 @@ pub fn column(
     kit::status(w, col, move |w| w.get(message).unwrap_or_default());
 }
 
-/// A field a column can show, as the panel lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Entry {
     binding: Arc<str>,
-    /// "<schema> · <field> · <type>".
     label: Arc<str>,
 }
 
@@ -348,8 +303,6 @@ impl Adder {
     }
 }
 
-/// "Add extension column…" under `parent`, for the Area whose item is `area` (RX3): it opens the
-/// panel, or closes the one it opened.
 pub fn add_button(w: &mut World, parent: NodeIdx, area: ItemId) -> NodeIdx {
     let st = Rc::new(Adder {
         area,
@@ -392,8 +345,6 @@ pub fn add_button(w: &mut World, parent: NodeIdx, area: ItemId) -> NodeIdx {
     b
 }
 
-/// The panel "Add extension column" (RX3, RX27): the Area's columns with their removal, a filter,
-/// and every field that is not archived of every schema, one continuous list.
 fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
     let area = st.area;
     let col = w.node(

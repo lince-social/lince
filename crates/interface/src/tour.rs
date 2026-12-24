@@ -1,48 +1,21 @@
-//! An opt-in observation tour (Workspace stage 111; Automatic exploration AUTO.T01 to AUTO.T03;
-//! DEX.5) over stage 044's exploration commands (`lince_world::scale::navigation`).
-//!
-//! **Route.** A selected list of subjects, a dwell and a transition time, and the reduced-motion
-//! preference. The tour visits each subject in turn by the same Enter and Surroundings commands a
-//! person uses, one scale transition at a time; the next target is chosen only among subjects the
-//! viewer may see now (the [`Views`] answer, at the moment of choosing), never the subject it is
-//! on, so a private, offline or revoked subject cannot become the next target and the tour never
-//! oscillates between two.
-//!
-//! **Interruption.** Taking control during a transition cancels the queued camera action: the
-//! navigation stays where the transition started, the tour pauses and its demand is released;
-//! it resumes only by an explicit Resume, never because the person is idle. Return goes back to
-//! the starting subject through the navigation history (repaired from the saved start if the
-//! history no longer holds it) and releases all tour-only demand.
-//!
-//! **Budgets** (DEX.5). The tour's only demand is its leases: the subject a transition goes to
-//! and at most two declared neighbours prefetched within a byte cap. It writes nothing: no
-//! authored transform, possession, model change or solver start exists on its path. Paused,
-//! stopped or done, it asks for no wake-up.
-
 use lince_world::scale::frame::FrameKey;
 use lince_world::scale::navigation::{Navigation, ViewId, Views};
 
-/// Who may see a subject.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Public,
-    /// Not granted to this viewer: never named or visited.
     Private,
-    /// Not available offline.
     Offline,
 }
 
-/// A subject with a declared view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub name: &'static str,
     pub parent: Option<u64>,
     pub access: Access,
-    /// What admitting its view costs, in bytes.
     pub bytes: u64,
 }
 
-/// The declared views a viewer has: the subjects, and the ones revoked since.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Atlas {
     pub places: Vec<Place>,
@@ -51,7 +24,6 @@ pub struct Atlas {
 
 const SUBJECT: FrameKey = FrameKey(111);
 
-/// The view of subject `i`.
 pub fn view(i: u64) -> ViewId {
     ViewId {
         subject: SUBJECT,
@@ -64,7 +36,6 @@ impl Atlas {
         usize::try_from(i).ok().and_then(|i| self.places.get(i))
     }
 
-    /// The subject's name for this viewer: a private one is not named.
     pub fn name(&self, i: u64) -> &'static str {
         match self.place(i) {
             Some(p) if p.access != Access::Private => p.name,
@@ -72,7 +43,6 @@ impl Atlas {
         }
     }
 
-    /// Whether `a` lies inside `b` (or is it).
     fn within(&self, a: u64, b: u64) -> bool {
         let mut at = Some(a);
         for _ in 0..=self.places.len() {
@@ -103,8 +73,6 @@ impl Views for Atlas {
     }
 }
 
-/// Fixture: the Showoff room with the bracket assembly and its screw, a lamp, a private safe and
-/// an archive shelf that is not available offline.
 pub fn showoff() -> Atlas {
     let place = |name, parent, access, bytes| Place {
         name,
@@ -125,23 +93,17 @@ pub fn showoff() -> Atlas {
     }
 }
 
-/// The tour's preferences.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
     pub route: Vec<u64>,
-    /// Seconds at each subject.
     pub dwell: f64,
-    /// Seconds a scale transition takes, unless motion is reduced.
     pub transition: f64,
     pub reduced_motion: bool,
-    /// The tour's demand cap, in bytes.
     pub cap: u64,
 }
 
-/// Where the tour is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase {
-    /// A scale transition to `hop` toward the target.
     Moving {
         hop: u64,
         enter: bool,
@@ -150,33 +112,26 @@ pub enum Phase {
     Dwelling {
         elapsed: f64,
     },
-    /// Taken over by the person; resumes only by Resume.
     Paused,
-    /// Every target visited or skipped.
     Done,
     Stopped,
 }
 
-/// A running tour.
 pub struct Tour {
     plan: Plan,
     nav: Navigation,
     start: u64,
-    /// The route index of the target, and the subject it targets.
     next: usize,
     target: Option<u64>,
     phase: Phase,
-    /// Tour-only demand: views and their bytes.
     leases: Vec<(ViewId, u64)>,
     visited: Vec<u64>,
     skipped: Vec<u64>,
-    /// Camera actions issued, and cancelled.
     issued: u32,
     cancelled: u32,
 }
 
 impl Tour {
-    /// Starts at subject `start`, which must be available.
     pub fn start(plan: Plan, start: u64, atlas: &Atlas) -> Result<Tour, String> {
         let nav = Navigation::new(view(start), atlas)
             .map_err(|_| "the starting subject is not available".to_string())?;
@@ -197,7 +152,6 @@ impl Tour {
         Ok(tour)
     }
 
-    /// Where the tour stands; the bench reads it in words through [`Tour::said`].
     #[cfg(test)]
     pub fn phase(&self) -> Phase {
         self.phase
@@ -219,7 +173,6 @@ impl Tour {
         &self.skipped
     }
 
-    /// Tour-only demand: leases and their bytes.
     pub fn demand(&self) -> (usize, u64) {
         (
             self.leases.len(),
@@ -229,12 +182,10 @@ impl Tour {
         )
     }
 
-    /// Camera actions issued and cancelled.
     pub fn actions(&self) -> (u32, u32) {
         (self.issued, self.cancelled)
     }
 
-    /// The tour's next wake-up, in seconds from now: none when it is not running.
     pub fn next_wake(&self) -> Option<f64> {
         match self.phase {
             Phase::Moving { elapsed, .. } => Some((self.plan.transition - elapsed).max(0.0)),
@@ -243,7 +194,6 @@ impl Tour {
         }
     }
 
-    /// Chooses the next target among the route's subjects available now, and starts toward it.
     fn choose(&mut self, atlas: &Atlas) {
         self.target = None;
         while let Some(&candidate) = self.plan.route.get(self.next) {
@@ -267,8 +217,6 @@ impl Tour {
         }
     }
 
-    /// Starts the next scale transition toward the target: Enter when the target lies inside the
-    /// current subject, else Surroundings.
     fn hop(&mut self, atlas: &Atlas) {
         let (Some(target), Some(at)) = (self.target, self.current()) else {
             self.phase = Phase::Done;
@@ -333,7 +281,6 @@ impl Tour {
         self.leases.clear();
     }
 
-    /// The transition completes: the navigation takes the step.
     fn arrive(&mut self, atlas: &Atlas) {
         let Phase::Moving { hop, enter, .. } = self.phase else {
             return;
@@ -354,7 +301,6 @@ impl Tour {
         self.hop(atlas);
     }
 
-    /// Advances the tour's clock by `seconds`.
     pub fn advance(&mut self, seconds: f64, atlas: &Atlas) {
         if !(seconds.is_finite() && seconds > 0.0) {
             return;
@@ -401,8 +347,6 @@ impl Tour {
         }
     }
 
-    /// The person takes control: a queued camera action is cancelled, the navigation stays
-    /// where it was, and the tour's demand is released.
     pub fn take_control(&mut self) {
         if let Phase::Moving { .. } = self.phase {
             self.cancelled = self.cancelled.saturating_add(1);
@@ -413,7 +357,6 @@ impl Tour {
         self.release();
     }
 
-    /// Resumes a paused tour toward its target, by explicit action only.
     pub fn resume(&mut self, atlas: &Atlas) {
         if self.phase != Phase::Paused {
             return;
@@ -424,7 +367,6 @@ impl Tour {
         }
     }
 
-    /// Returns to the starting subject and releases all tour demand.
     pub fn return_to_start(&mut self, atlas: &Atlas) -> Result<u64, String> {
         self.take_control();
         while self.current() != Some(self.start) {
@@ -441,7 +383,6 @@ impl Tour {
         Ok(self.start)
     }
 
-    /// The status of the tour, in words.
     pub fn said(&self, atlas: &Atlas) -> String {
         let at = self.current().map_or("nowhere", |c| atlas.name(c));
         match self.phase {
@@ -462,8 +403,6 @@ impl Tour {
     }
 }
 
-/// B57-style showcase plan: the screw, the private safe, the lamp, the archive and the assembly,
-/// two seconds at each, one-second transitions, a 4 KiB demand cap.
 pub fn showcase_plan(reduced_motion: bool) -> Plan {
     Plan {
         route: vec![2, 4, 3, 5, 1],

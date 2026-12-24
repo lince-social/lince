@@ -1,5 +1,3 @@
-//! Read local and delivered loan terms and validate linked promises.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use nucleus::{
@@ -13,28 +11,16 @@ use sqlx::{Row, SqliteConnection, SqlitePool};
 use super::{Accepted, invalid, positive};
 use crate::{StoreError, exact, transfer_accounting::amount};
 
-/// A local or delivered loan exchange and its settlement state.
 #[derive(Clone, Debug, Serialize)]
 pub struct Terms {
-    /// Organ that originated the Transfer.
     pub origin: String,
-    /// Transfer holding the exchange.
     pub transfer: String,
-    /// Reviewed item, route, and linked terms.
     pub item: TransferItem,
-    /// Latest accepted interval for the exchange.
     pub accepted: Option<Accepted>,
-    /// Canonical quantity settled for the exchange.
     pub settled: DecimalValue,
-    /// Whether delivery access has ended for these retained terms.
     pub retained: bool,
 }
 
-/// Read local and delivered loan terms, including revoked deliveries when requested.
-///
-/// # Errors
-///
-/// Returns an error if saved terms, settlements, or intervals cannot be read.
 pub async fn terms(pool: &SqlitePool, retained: bool) -> Result<Vec<Terms>, StoreError> {
     terms_on(&mut *pool.acquire().await?, retained).await
 }
@@ -165,11 +151,6 @@ pub(super) async fn terms_on(
     Ok(result.into_values().collect())
 }
 
-/// Check a linked return or future Need against the available accepted loan.
-///
-/// # Errors
-///
-/// Returns an error if the acting Person lacks access or the linked terms are invalid.
 pub async fn validate_link(
     pool: &SqlitePool,
     item: &TransferItem,
@@ -225,11 +206,6 @@ pub(super) fn reference_key(reference: &Reference) -> (&str, &str, &str) {
     (&reference.origin, &reference.transfer, &reference.exchange)
 }
 
-/// Summarize the accepted loan's settled, returned, and outstanding quantities.
-///
-/// # Errors
-///
-/// Returns an error if an exact quantity calculation overflows.
 pub fn status(source: &Terms, all: &[Terms], at_ms: i64) -> Result<Value, StoreError> {
     let (Some(loan), Some(route)) = (&source.accepted, &source.item.exchange) else {
         return Ok(Value::Null);

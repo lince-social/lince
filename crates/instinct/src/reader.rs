@@ -1,14 +1,3 @@
-//! The handbook reader (I1–I30): the chapter list, one page at a time, moving around, and the
-//! page's lesson started in Free or Assisted. Under it the handbook import (I31), and on the
-//! "Karma" page the daily habit helper (I19).
-//!
-//! Its view state — the open entry, the filter, the import's status, the habit form — is kept
-//! apart from its rows, per item (I22, I41, I48 changed): nothing the user sees is lost while the
-//! reader is not built. Only what changed is built again (I24 changed): opening an entry swaps
-//! the page (shown from its top) and moves the mark; the filter rebuilds the chapter list; the
-//! import's status leaves the page alone (a preview hides the chapter list and the page while it
-//! shows, without building them again).
-
 use crate::book::{self, Book, Target};
 use crate::{
     OPEN_RECORD, OPEN_REFERENCE, ReaderDef, START_LESSON, Shared, StartLesson, habit, import,
@@ -27,39 +16,26 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// I2.
 pub const TITLE: &str = "Instinct";
 pub const INTRODUCTION: &str = "Suggested basics: Welcome → Interface → Areas → Records → Protein. Start any page freely; the remaining chapters are optional.";
-/// Until the Program has read the handbook (I8 changed: it is read on the Program's worker).
 pub const READING: &str = "Reading the handbook…";
-/// I6.
 pub const NOT_LOADED: &str = "Instinct could not be loaded.";
-/// I7.
 pub const NO_HANDBOOK: &str = "No external handbook is installed. Open a content folder in the source reader, or place content beside Lince.";
 pub const NO_RECORDS: &str = "No Instinct Records are embedded.";
 
-/// A body of at most this many blocks is a column in the page; a longer one a measured virtual
-/// list of [`LONG_HEIGHT`], so only the blocks in view exist.
 const SHORT_BLOCKS: usize = 96;
 const LONG_HEIGHT: f32 = 420.0;
-/// A page's text up to this many bytes is cut into blocks at once; a longer one on a worker.
 const INLINE_BYTES: usize = markdown::INLINE_PARSE_BYTES * 4;
-/// The margin kept around what is brought into view (TU14's).
 const REVEAL: f32 = 6.0;
 
-/// What a reader keeps apart from its rows.
 pub(crate) struct Kept {
-    /// The open entry, by name; none: the first (I26).
     pub(crate) page: Signal<Option<Arc<str>>>,
-    /// The filter "Find" applied (I13).
     pub(crate) query: Signal<Arc<str>>,
-    /// The search field's text, kept while the reader is not built.
     typed: RefCell<Arc<str>>,
     pub(crate) import: Rc<import::Kept>,
     pub(crate) habit: Rc<habit::Kept>,
 }
 
-/// The readers' kept state, by item.
 #[derive(Default)]
 pub(crate) struct Store {
     kept: PerItem<Kept>,
@@ -98,7 +74,6 @@ impl Store {
     }
 }
 
-/// How a page's text looks.
 fn md_look(w: &World) -> MdLook {
     MdLook {
         body: look::text(look::BODY, look::INK),
@@ -118,16 +93,13 @@ fn md_look(w: &World) -> MdLook {
     }
 }
 
-/// What a reader's parts share while it is built.
 #[derive(Clone)]
 struct Ctx {
     item: ItemId,
-    /// The scope events are emitted from.
     scope: ScopeId,
     shared: Rc<Shared>,
     k: Rc<Kept>,
     book: Rc<Book>,
-    /// The open entry's index in the book.
     index: Memo<usize>,
 }
 
@@ -139,7 +111,6 @@ impl Ctx {
     }
 }
 
-/// The reader's builder.
 pub(crate) fn reader(shared: Rc<Shared>, def: ReaderDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = shared.readers.kept(w, item, &def);
@@ -243,8 +214,6 @@ fn build(
     });
 }
 
-/// The chapter list and the page's row: the body's height left by the other parts; none, and
-/// nothing of it drawn, while an import preview takes the body (`taken`).
 fn main_layout(taken: bool) -> LayoutStyle {
     let l = LayoutStyle::row().w(Sizing::Fill(1.0)).gap(16.0);
     if taken {
@@ -254,7 +223,6 @@ fn main_layout(taken: bool) -> LayoutStyle {
     }
 }
 
-/// I3, I13, I14 (changed: one line, Enter runs "Find").
 fn search_row(w: &mut World, body: NodeIdx, k: &Rc<Kept>) {
     let row = look::row(w, body, 8.0);
     let typed = k.typed.borrow().clone();
@@ -318,7 +286,6 @@ fn search_row(w: &mut World, body: NodeIdx, k: &Rc<Kept>) {
     });
 }
 
-/// A heading of the reader (the old reader's: bold, the line's full width).
 fn heading(w: &mut World, parent: NodeIdx, s: &str, size: f32) -> NodeIdx {
     let n = w.label(
         parent,
@@ -344,8 +311,6 @@ fn heading(w: &mut World, parent: NodeIdx, s: &str, size: f32) -> NodeIdx {
     n
 }
 
-/// I11–I13: a heading before each run of entries of one chapter, each entry a full-width button;
-/// the open one marked and brought into view.
 fn chapter_list(w: &mut World, main: NodeIdx, c: &Ctx) {
     let nav = w.node(
         main,
@@ -460,7 +425,6 @@ fn entry(w: &mut World, nav: NodeIdx, c: &Ctx, i: usize) {
     });
 }
 
-/// I15–I19: one entry's page, shown from its top.
 fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
     let Some(p) = c.book.pages.get(i) else { return };
     let pane = w.node(
@@ -567,7 +531,6 @@ fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
     scroll_keys(w, pane, text);
 }
 
-/// The page's text as rows: a column of blocks, or a virtual list for a long page.
 fn show_text(w: &mut World, parent: NodeIdx, blocks: &[markdown::Block], look: &MdLook) {
     if blocks.len() <= SHORT_BLOCKS {
         w.markdown(
@@ -592,7 +555,6 @@ fn show_text(w: &mut World, parent: NodeIdx, blocks: &[markdown::Block], look: &
     }
 }
 
-/// A button that opens entry `j`: `words` shown, the entry's title as its name and tooltip (I17).
 fn jump(w: &mut World, pane: NodeIdx, c: &Ctx, words: &str, j: usize) {
     let title = c.book.pages[j].title.clone();
     let c1 = c.clone();
@@ -608,8 +570,6 @@ fn jump(w: &mut World, pane: NodeIdx, c: &Ctx, words: &str, j: usize) {
     look::tip(w, b, &title, false);
 }
 
-/// One link of the text (I18): an entry opens here; another Record's full view and the source
-/// view are asked of the Program by a named event.
 fn link(w: &mut World, parent: NodeIdx, c: &Ctx, words: &str, destination: &str) {
     let shown = if words.is_empty() { destination } else { words };
     match book::target(&c.book, destination) {
@@ -636,9 +596,6 @@ fn link(w: &mut World, parent: NodeIdx, c: &Ctx, words: &str, destination: &str)
     }
 }
 
-/// I23: the page takes Tab focus; the arrows bring the next or the previous part of the page into
-/// view, Page Up and Page Down six parts, Home and End its ends. (The wheel is the scroll
-/// container's own.) The offset is the Stage's: a key asks for a part to be shown.
 fn scroll_keys(w: &mut World, pane: NodeIdx, text: NodeIdx) {
     let at = Cell::new(0usize);
     look::on_key(w, pane, move |w: &mut World, _, key, _| {
@@ -680,7 +637,6 @@ fn scroll_keys(w: &mut World, pane: NodeIdx, text: NodeIdx) {
     });
 }
 
-/// I5, I20: "‹", "{n} / {N}" and "›" over the whole book, whatever the filter.
 fn footer(w: &mut World, body: NodeIdx, c: &Ctx) {
     let row = w.node(
         body,

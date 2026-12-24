@@ -1,4 +1,3 @@
-//! Exercise the same arbitrary-document path used by Bench and Geist.
 use super::*;
 use crate::geist::control::trial;
 use serde_json::json;

@@ -1,29 +1,9 @@
-//! The one admitted pool of frame-adjacent jobs (M8.R3): decoding, building and staging uploads
-//! of representations share a fixed set of workers, admitted in the order of R0503.
-//!
-//! - **Classes**, strictly in order: direct edits and selection, support near active bodies,
-//!   visible coarse coverage, refinement, then science. The last worker is kept for the first two
-//!   classes, so a long refinement or study never makes an edit wait for a worker.
-//! - **Fair turns** inside a class: each kind of job (mesh, height, texture, upload, other) takes
-//!   its turn, so a burst of texture decodes cannot starve mesh decodes of the same class; within
-//!   a kind the highest priority goes first, then the oldest.
-//! - **Separate caps** (R0503): workers, queued jobs, decoded bytes in flight and upload bytes a
-//!   frame. An upload job is admitted only while its bytes fit what is left of the frame's upload
-//!   budget ([`Pool::begin_frame`] refills it).
-//! - **Work keys** (R0504) combine layer, tile, revision and purpose: an identical request is
-//!   coalesced (keeping the higher class and priority), a cancelled queued job is removed, and a
-//!   running one is marked so its result is dropped — a stale result never publishes.
-//!
-//! [`Pool`] is the admission alone (pure, for tests and for any runner); [`Workers`] runs it on
-//! threads — the only threads this crate starts — and [`shared`] is the process's one pool.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-/// Admission classes of R0503, most urgent first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Class {
     Edit,
@@ -46,13 +26,11 @@ impl Class {
         self as usize
     }
 
-    /// Whether the worker kept back may run it.
     const fn urgent(self) -> bool {
         matches!(self, Class::Edit | Class::Support)
     }
 }
 
-/// What a job does, for fair turns inside a class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {
     Mesh,
@@ -70,19 +48,14 @@ impl Kind {
     }
 }
 
-/// What a job is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Purpose {
-    /// A product made from its source.
     Build,
-    /// A product read from its byte form.
     Decode,
-    /// A product staged for the GPU.
     Upload,
     Other,
 }
 
-/// The identity of a piece of work: identical requests are one job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WorkKey {
     pub layer: u32,
@@ -91,21 +64,16 @@ pub struct WorkKey {
     pub purpose: Purpose,
 }
 
-/// A request for admission.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ticket {
     pub key: WorkKey,
     pub class: Class,
     pub kind: Kind,
-    /// Higher first within a class and kind (projected error in pixels, for refinement).
     pub priority: f32,
-    /// Bytes the job's result holds while it is in flight.
     pub decoded_bytes: usize,
-    /// Bytes it stages for upload (upload jobs).
     pub upload_bytes: usize,
 }
 
-/// The pool's caps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub workers: usize,
@@ -115,8 +83,6 @@ pub struct Limits {
 }
 
 impl Default for Limits {
-    /// Two workers (almost-free work beside the desktop), 512 queued jobs, 64 MiB decoded in
-    /// flight and 8 MiB of uploads a frame.
     fn default() -> Limits {
         Limits {
             workers: 2,
@@ -127,17 +93,13 @@ impl Default for Limits {
     }
 }
 
-/// What [`Pool::submit`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Submitted {
     Queued,
-    /// The same key was queued or running: one job serves both.
     Coalesced,
-    /// The queue is full.
     Refused,
 }
 
-/// Counters since the pool started.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PoolStats {
     pub submitted: u64,
@@ -145,14 +107,10 @@ pub struct PoolStats {
     pub refused: u64,
     pub admitted: u64,
     pub finished: u64,
-    /// Results dropped because their job was cancelled while it ran.
     pub dropped: u64,
     pub cancelled: u64,
-    /// Admitted per class, in [`Class::ALL`] order.
     pub by_class: [u64; 5],
-    /// Upload bytes admitted.
     pub upload_bytes: u64,
-    /// The most jobs running at once.
     pub peak_running: usize,
     pub peak_decoded_bytes: usize,
     pub peak_upload_bytes: usize,
@@ -173,7 +131,6 @@ struct Running {
     cancelled: bool,
 }
 
-/// An admitted job.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Admitted {
     pub key: WorkKey,
@@ -181,7 +138,6 @@ pub struct Admitted {
     pub kind: Kind,
 }
 
-/// Admission: queues per class and kind, the running set and the caps.
 #[derive(Clone, Debug)]
 pub struct Pool {
     limits: Limits,
@@ -222,7 +178,6 @@ impl Pool {
         class.index() * Kind::COUNT + kind.index()
     }
 
-    /// Asks for a job.
     pub fn submit(&mut self, ticket: Ticket) -> Submitted {
         self.stats.submitted += 1;
         if ticket.upload_bytes > self.limits.upload_bytes_per_frame {
@@ -264,7 +219,6 @@ impl Pool {
         Submitted::Queued
     }
 
-    /// Cancels a job: removed if queued, its result dropped if running. Whether it was known.
     pub fn cancel(&mut self, key: &WorkKey) -> bool {
         if let Some((class, kind)) = self.queued.remove(key) {
             self.queues[Pool::slot(class, kind)].retain(|e| e.ticket.key != *key);
@@ -281,7 +235,6 @@ impl Pool {
         false
     }
 
-    /// Cancels every queued or running job whose key `keep` refuses. How many.
     pub fn retain(&mut self, mut keep: impl FnMut(&WorkKey) -> bool) -> usize {
         let doomed: Vec<WorkKey> = self
             .queued
@@ -293,7 +246,6 @@ impl Pool {
         doomed.iter().filter(|k| self.cancel(k)).count()
     }
 
-    /// Refills the frame's upload budget.
     pub fn begin_frame(&mut self) {
         self.upload_left = self.limits.upload_bytes_per_frame;
     }
@@ -306,22 +258,18 @@ impl Pool {
         self.queued.len()
     }
 
-    /// Nothing queued and nothing running.
     pub fn idle(&self) -> bool {
         self.queued.is_empty() && self.running.is_empty()
     }
 
-    /// Whether `key` is queued or running (and not cancelled).
     pub fn pending(&self, key: &WorkKey) -> bool {
         self.queued.contains_key(key) || self.running.get(key).is_some_and(|r| !r.cancelled)
     }
 
-    /// Decoded bytes of the running jobs.
     pub fn in_flight_bytes(&self) -> usize {
         self.in_flight_bytes
     }
 
-    /// The next job to run, if a worker and the caps allow one.
     pub fn admit(&mut self) -> Option<Admitted> {
         let busy = self.running.len();
         if busy >= self.limits.workers {
@@ -377,7 +325,6 @@ impl Pool {
         None
     }
 
-    /// The highest priority, then oldest, entry of a queue.
     fn pick(&self, slot: usize) -> Option<usize> {
         let q = &self.queues[slot];
         let mut best: Option<(usize, f32, u64)> = None;
@@ -393,7 +340,6 @@ impl Pool {
         best.map(|b| b.0)
     }
 
-    /// A running job ended. Whether its result may publish (false once it was cancelled).
     pub fn finish(&mut self, key: &WorkKey) -> bool {
         let Some(r) = self.running.remove(key) else {
             return false;
@@ -407,7 +353,6 @@ impl Pool {
     }
 }
 
-/// A running job's view of its own cancellation.
 #[derive(Clone, Debug)]
 pub struct Job {
     pub key: WorkKey,
@@ -416,14 +361,11 @@ pub struct Job {
 }
 
 impl Job {
-    /// Whether the job was cancelled while it ran: it should stop early and send nothing.
     pub fn cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Acquire)
     }
 }
 
-/// The work of a job: it runs on a worker and delivers its own result (through a channel of the
-/// submitter's), unless [`Job::cancelled`] says not to.
 pub type Work = Box<dyn FnOnce(&Job) + Send>;
 
 struct State {
@@ -439,7 +381,6 @@ struct Shared {
     wake: Condvar,
 }
 
-/// The pool's workers.
 pub struct Workers {
     shared: Arc<Shared>,
     joins: Vec<JoinHandle<()>>,
@@ -454,8 +395,6 @@ impl std::fmt::Debug for Workers {
 }
 
 impl Workers {
-    /// Starts `limits.workers` threads named `lince-pool-N`. A thread that cannot start is
-    /// skipped; with none, jobs wait (and [`Workers::run_here`] runs them).
     pub fn start(limits: Limits) -> Workers {
         let pool = Pool::new(limits);
         let n = pool.limits().workers;
@@ -489,7 +428,6 @@ impl Workers {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Submits a job; its work is dropped unrun when coalesced or refused.
     pub fn submit(&self, ticket: Ticket, work: Work) -> Submitted {
         let mut st = self.lock();
         let r = st.pool.submit(ticket);
@@ -509,7 +447,6 @@ impl Workers {
         r
     }
 
-    /// Cancels a job (see [`Pool::cancel`]).
     pub fn cancel(&self, key: &WorkKey) -> bool {
         let mut st = self.lock();
         st.work.remove(key);
@@ -519,7 +456,6 @@ impl Workers {
         st.pool.cancel(key)
     }
 
-    /// Cancels every job whose key `keep` refuses. How many.
     pub fn retain(&self, keep: impl FnMut(&WorkKey) -> bool) -> usize {
         let mut st = self.lock();
         let n = st.pool.retain(keep);
@@ -535,18 +471,15 @@ impl Workers {
         n
     }
 
-    /// Refills the frame's upload budget and wakes workers waiting on it.
     pub fn begin_frame(&self) {
         self.lock().pool.begin_frame();
         self.shared.wake.notify_all();
     }
 
-    /// Whether `key` is queued or running.
     pub fn pending(&self, key: &WorkKey) -> bool {
         self.lock().pool.pending(key)
     }
 
-    /// Nothing queued and nothing running.
     pub fn idle(&self) -> bool {
         self.lock().pool.idle()
     }
@@ -559,17 +492,14 @@ impl Workers {
         self.lock().pool.limits()
     }
 
-    /// Worker threads running.
     pub fn threads(&self) -> usize {
         self.joins.len()
     }
 
-    /// Nanoseconds workers spent running jobs.
     pub fn busy_ns(&self) -> u64 {
         self.lock().busy_ns
     }
 
-    /// Runs admitted jobs on the calling thread until none is admitted (a pool without threads).
     pub fn run_here(&self) -> usize {
         let mut n = 0;
         while let Some((job, work)) = take(&self.shared, false) {
@@ -590,8 +520,6 @@ impl Drop for Workers {
     }
 }
 
-/// The next admitted job and its work; waits for one when `wait`. `None` once stopped (or, not
-/// waiting, when nothing is admitted).
 fn take(shared: &Shared, wait: bool) -> Option<(Job, Work)> {
     let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
     loop {
@@ -654,8 +582,6 @@ fn worker(shared: &Shared) {
     }
 }
 
-/// The process's one admitted pool, started on first use with [`Limits::default`] and at most one
-/// worker fewer than the machine's threads.
 pub fn shared() -> &'static Workers {
     static POOL: OnceLock<Workers> = OnceLock::new();
     POOL.get_or_init(|| {
@@ -668,8 +594,6 @@ pub fn shared() -> &'static Workers {
     })
 }
 
-/// Dispatch a Stage terrain or splat job from its mailbox thread. Only the
-/// mailbox waits. The Stage thread never runs the sort or waits on the pool.
 pub fn support<T: Send + 'static>(
     kind: Kind,
     bytes: usize,

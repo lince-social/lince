@@ -1,75 +1,45 @@
-//! The `.kicad_pro` project file. Unlike every other KiCad source it is JSON,
-//! not an s-expression.
-//!
-//! The model keeps member order, which `serde_json::Map` cannot: without the
-//! `preserve_order` feature its map is a `BTreeMap`, so a round trip would sort
-//! the keys and change the bytes. [`Json`] therefore stores objects as an ordered
-//! vector and numbers as their original text, and [`ProjectFile::write`] answers an
-//! untouched project with the bytes it was opened from. Unknown keys are carried
-//! verbatim because the whole document is retained; only named keys are written.
-//!
-//! [`ProjectFile::companions`] lists what an accepted revision must capture: the
-//! project, every referenced sheet, the optional board, the optional `.kicad_dru`
-//! custom rules, both library tables and the project libraries. It marks the
-//! per-user `.kicad_prl`, recovery and backup files and caches as excluded, which
-//! [`excluded`] decides.
 use crate::Result;
 use crate::kicad::Identities;
 use std::collections::BTreeSet;
 
-/// Maximum project file size.
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
-/// Maximum JSON nesting depth.
 pub const MAX_DEPTH: usize = 64;
-/// Maximum JSON value count.
 pub const MAX_VALUES: usize = 200_000;
 
-/// A JSON value that remembers how it was written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Json {
-    /// `null`.
     Null,
-    /// `true` or `false`.
     Bool(bool),
-    /// A number, kept as its original text so `1` never becomes `1.0`.
     Number(String),
-    /// A string, decoded.
     Text(String),
-    /// An array.
     Array(Vec<Json>),
-    /// An object, in source order.
     Object(Vec<(String, Json)>),
 }
 impl Json {
-    /// The member of an object.
     pub fn get(&self, key: &str) -> Option<&Json> {
         match self {
             Self::Object(members) => members.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
         }
     }
-    /// The elements of an array.
     pub fn array(&self) -> &[Json] {
         match self {
             Self::Array(items) => items,
             _ => &[],
         }
     }
-    /// The text of a string.
     pub fn text(&self) -> Option<&str> {
         match self {
             Self::Text(t) => Some(t),
             _ => None,
         }
     }
-    /// The numeric value of a number.
     pub fn as_f64(&self) -> Option<f64> {
         match self {
             Self::Number(t) => t.parse().ok(),
             _ => None,
         }
     }
-    /// Set or insert an object member, keeping the position of an existing key.
     pub fn set(&mut self, key: &str, value: Json) {
         if let Self::Object(members) = self {
             match members.iter_mut().find(|(k, _)| k == key) {
@@ -78,78 +48,49 @@ impl Json {
             }
         }
     }
-    /// A string value.
     pub fn string(text: impl Into<String>) -> Json {
         Json::Text(text.into())
     }
-    /// A number value holding exactly `text`.
     pub fn number(text: impl Into<String>) -> Json {
         Json::Number(text.into())
     }
 }
 
-/// One entry of the project's sheet list: the root sheet UUID and its page name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetRef {
-    /// Sheet UUID, matching the `(uuid ...)` of the `.kicad_sch` it names.
     pub uuid: String,
-    /// Page name shown in the sheet list.
     pub name: String,
 }
 
-/// Where the project expects to find its library tables, plus the pinned
-/// nicknames it records.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryRefs {
-    /// Project-relative symbol library table, always `sym-lib-table`.
     pub symbol_table: String,
-    /// Project-relative footprint library table, always `fp-lib-table`.
     pub footprint_table: String,
-    /// Pinned symbol library nicknames.
     pub pinned_symbol: Vec<String>,
-    /// Pinned footprint library nicknames.
     pub pinned_footprint: Vec<String>,
 }
 
-/// What a project-relative file is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CompanionRole {
-    /// The `.kicad_pro` itself.
     Project,
-    /// A `.kicad_sch` sheet.
     Sheet,
-    /// The optional `.kicad_pcb`.
     Board,
-    /// The optional `.kicad_dru`.
     CustomRules,
-    /// `sym-lib-table` or `fp-lib-table`.
     LibraryTable,
-    /// A `.kicad_sym` project library.
     SymbolLibrary,
-    /// A `.kicad_mod` footprint.
     FootprintLibrary,
-    /// A file that must never enter an accepted revision: `.kicad_prl`, a
-    /// recovery file, a backup or a cache.
     Excluded,
-    /// Anything else found beside the project.
     Other,
 }
 
-/// One file beside the project, with whether it belongs in a revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Companion {
-    /// Project-relative path.
     pub path: String,
-    /// What it is.
     pub role: CompanionRole,
-    /// Whether the project cannot open without it.
     pub required: bool,
-    /// Whether it belongs in an accepted revision.
     pub included: bool,
 }
 
-/// Whether a project-relative name is local state that must stay out of a
-/// revision: the per-user `.kicad_prl`, a recovery or backup file, or a cache.
 pub fn excluded(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let leaf = lower.rsplit('/').next().unwrap_or(&lower).to_string();
@@ -168,7 +109,6 @@ pub fn excluded(name: &str) -> bool {
         || leaf == "fp-info-cache"
 }
 
-/// A parsed `.kicad_pro`.
 #[derive(Clone, Debug)]
 pub struct ProjectFile {
     file: String,
@@ -179,7 +119,6 @@ pub struct ProjectFile {
 }
 
 impl ProjectFile {
-    /// Parse a project file.
     pub fn parse(file: &str, bytes: &[u8]) -> Result<Self> {
         if bytes.len() > MAX_BYTES {
             return Err(format!(
@@ -212,7 +151,6 @@ impl ProjectFile {
         })
     }
 
-    /// Author a blank but valid project naming one root sheet.
     pub fn blank(project: &str, root_sheet: &str) -> Self {
         let value = Json::Object(vec![
             (
@@ -250,26 +188,20 @@ impl ProjectFile {
         }
     }
 
-    /// Author a blank project with a fresh root sheet UUID. Returns the project
-    /// and the UUID it assigned, which the root `.kicad_sch` must carry too.
     pub fn blank_with(project: &str, ids: &mut Identities) -> (Self, String) {
         let root = ids.next();
         (Self::blank(project, &root), root)
     }
 
-    /// The file name this project was parsed from.
     pub fn file(&self) -> &str {
         &self.file
     }
-    /// The whole document, including every key this codec does not interpret.
     pub fn value(&self) -> &Json {
         &self.value
     }
-    /// True once a named key has been written.
     pub fn changed(&self) -> bool {
         self.dirty
     }
-    /// The bytes to save: the original ones when nothing was written.
     pub fn write(&self) -> Vec<u8> {
         if self.dirty {
             render(&self.value, self.pretty)
@@ -277,16 +209,13 @@ impl ProjectFile {
             self.bytes.clone()
         }
     }
-    /// The bytes this project was opened from.
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
 
-    /// `meta.filename`, which KiCad keeps in step with the file name on disk.
     pub fn meta_filename(&self) -> Option<&str> {
         self.value.get("meta")?.get("filename")?.text()
     }
-    /// `meta.version`.
     pub fn meta_version(&self) -> Option<u32> {
         self.value
             .get("meta")?
@@ -295,9 +224,6 @@ impl ProjectFile {
             .map(|v| v as u32)
     }
 
-    /// The sheet list. A project with no explicit list yields an empty vector,
-    /// which is how KiCad writes a single-sheet project it has never saved from
-    /// the sheet manager.
     pub fn sheets(&self) -> Result<Vec<SheetRef>> {
         let Some(list) = self.value.get("sheets") else {
             return Ok(Vec::new());
@@ -331,7 +257,6 @@ impl ProjectFile {
         Ok(out)
     }
 
-    /// Replace the sheet list.
     pub fn set_sheets(&mut self, sheets: &[SheetRef]) {
         let entries = sheets
             .iter()
@@ -346,7 +271,6 @@ impl ProjectFile {
         self.dirty = true;
     }
 
-    /// The library tables this project resolves against.
     pub fn libraries(&self) -> LibraryRefs {
         let names = |key: &str| {
             self.value
@@ -369,15 +293,6 @@ impl ProjectFile {
         }
     }
 
-    /// Every file this project carries, by project-relative path, together with
-    /// whether it belongs in an accepted revision. A board and a custom rules file
-    /// are optional and absent unless `present` names them; `.kicad_prl`, recovery
-    /// files and caches are listed as excluded so a caller can see they were
-    /// considered and left out rather than forgotten.
-    ///
-    /// `stem` is the project name without its extension; `sheet_files` are the
-    /// relative sheet paths the hierarchy reaches; `present` is the set of files
-    /// that actually exist on disk.
     pub fn companions(
         &self,
         stem: &str,
@@ -450,8 +365,6 @@ impl ProjectFile {
         out
     }
 
-    /// Write a named key, creating intermediate objects as needed. Every other
-    /// member keeps its place and its bytes.
     pub fn set(&mut self, path: &[&str], value: Json) -> Result<()> {
         if path.is_empty() {
             return Err(format!("{}: empty project key path", self.file));
@@ -483,7 +396,6 @@ impl ProjectFile {
     }
 }
 
-/// Serialize a document. Compact unless `pretty`, which uses two-space indent.
 pub fn render(value: &Json, pretty: bool) -> Vec<u8> {
     let mut out = String::new();
     render_into(value, pretty, 0, &mut out);

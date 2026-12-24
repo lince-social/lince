@@ -1,5 +1,3 @@
-//! Choose order independently of the owner's channel order. Preview uses the
-//! frozen feature schema. The worker verifies it against the selected world.
 use super::*;
 use lince_laboratory::geist::control::{Channel, Kind, store::Snapshot, trial};
 use nucleus::geist::graph::Graph;

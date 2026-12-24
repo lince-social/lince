@@ -232,8 +232,6 @@ pub struct Recognizer {
     root: PathBuf,
     model: RwLock<Arc<dyn Model>>,
     permit: Arc<tokio::sync::Semaphore>,
-    /// The compute threads `fiote-recognition-N` a recognition runs inside: built by the first
-    /// one, dropped by `unload` and after an idle period (`threads`).
     threads: Threads,
 }
 

@@ -1,6 +1,3 @@
-//! The owner's finite motion queue. All times are simulation nanoseconds.
-//! A path owns the pose exclusively. A target uses an explicitly configured
-//! feedback drive. Neither operation grants a model a document write.
 use super::{Body, Plant, Role, doc, fields, finite, nonnegative};
 use crate::geist::engineering::moment;
 use serde::{Deserialize, Serialize};
@@ -30,8 +27,9 @@ pub enum Interpolation {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
-    /// Translation may use an absolute point or a relative displacement.
-    /// Angle is always a signed turn *from* the starting orientation.
+    #[schemars(
+        description = "Translation may use an absolute point or a relative displacement.\nAngle is always a signed turn *from* the starting orientation."
+    )]
     MoveObject {
         coordinates_m: [f64; 3],
         axis: [f64; 3],
@@ -46,8 +44,9 @@ pub enum Operation {
         #[serde(default)]
         interpolation: Interpolation,
     },
-    /// The application point is an offset in metres from the *current*
-    /// centre of mass, in the same basis as the impulse.
+    #[schemars(
+        description = "The application point is an offset in metres from the *current*\ncentre of mass, in the same basis as the impulse."
+    )]
     AddMomentum {
         impulse_ns: [f64; 3],
         #[serde(default)]
@@ -73,8 +72,6 @@ impl Operation {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cue {
-    /// Increasing per occurrence within this activation. Never recycled
-    /// after a cancellation, a retry, or a membership change.
     pub id: u64,
     pub selection: usize,
     pub at_ns: u64,
@@ -97,16 +94,11 @@ pub struct Drive {
     pub max_effort: f64,
 }
 
-/// Obstacles are world-space expanded boxes for the occurrence origin.
-/// Include the moving body's extents and the desired clearance in each box.
-/// A plane uses a unilateral inelastic contact at the declared origin.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Program {
     pub cues: Vec<Cue>,
     pub drives: BTreeMap<usize, Drive>,
-    /// Optional physical stops on a driven rail. A valid target can
-    /// still prove unreachable, with that error visible in the report.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub stops_m: BTreeMap<usize, [f64; 2]>,
     pub obstacles: Vec<Bounds>,
@@ -403,8 +395,6 @@ impl Timeline {
         step
     }
 
-    /// Return true for a kinematic substep. For an impulse, fill the exact
-    /// centre wrench and bypass the ordinary force application lever.
     pub fn start(&mut self, i: usize, now: u64, included: bool) -> Option<Cue> {
         let state = &mut self.state[i];
         if state.live.is_none() && let Some(&cue) = self.queues[i].get(state.next)
@@ -578,8 +568,6 @@ impl State {
 }
 
 impl Program {
-    /// Expand an authored cycle at preparation. Each occurrence has a new
-    /// event id. Skipped interactive starts use submit_motion instead.
     pub fn repeat(&mut self, count: u32, cadence_ns: u64) -> Result<(), String> {
         if count == 0 || self.cues.is_empty() || self.cues.len().saturating_mul(count as usize) > 4096 {
             return Err("Choose an authored cycle and at most 4096 total cues".into());
@@ -623,15 +611,11 @@ pub struct Sample {
 }
 
 impl Plant {
-    /// Public immutable projection for playback, never a write capability.
-    /// A constrained coordinate is displayed separately from a solved pose.
     pub fn sample(&self, selection: usize, at_ns: u64, state: &[f64]) -> Result<Sample, String> {
         let axis = self.settings.program.drives.get(&selection).map_or(0, |d| d.axis);
         self.sample_axis(selection, axis, at_ns, state)
     }
 
-    /// A joint controller may address a coordinate other than the first
-    /// one. Do not plot another coordinate on that joint's behalf.
     pub fn sample_axis(&self, selection: usize, axis: usize, at_ns: u64,
                        state: &[f64]) -> Result<Sample, String> {
         let mut offset = 0;
@@ -669,9 +653,6 @@ pub struct Utterance {
     pub is_final: bool,
 }
 
-/// A final decision retires its id even when refused. A replay cannot turn
-/// a low score, revoked permission or missed deadline into a later action.
-/// Source sequence ids increase within an epoch. A restart needs a new gate.
 pub struct UtteranceGate {
     source_epoch: u64,
     threshold: f64,

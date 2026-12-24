@@ -1,7 +1,3 @@
-//! Atomic publication for private scenarios. All writers use this directory's lock.
-//! A private change is decided by a checksummed, durable root. For a
-//! joined scene change the model journal's receipt decides. Both paths
-//! repair HEAD before the scenario may be read or written again.
 mod preparation;
 #[cfg(test)]
 mod preparation_tests;
@@ -29,7 +25,6 @@ pub enum Product {
     Selection,
     Feedback,
     Matrix,
-    /// Undo of the first generation keeps an immutable history without an active product.
     Empty,
     Binding,
     Journal,
@@ -45,7 +40,6 @@ pub struct Manifest {
     pub transaction: Digest,
     pub source: Digest,
     pub products: BTreeMap<Product, Digest>,
-    /// Ordered, unique resource IDs and their pinned generations.
     pub reservations: BTreeMap<u64, u64>,
 }
 
@@ -138,19 +132,15 @@ struct Pending {
 }
 
 impl<'a> Branch<'a> {
-    /// The fault belongs to this scratch branch, never to other running jobs.
     #[cfg(test)]
     pub(crate) fn interrupt_at(&mut self, phase: Phase) {
         self.interrupt = Some(phase);
     }
 
-    /// Open in a host-owned directory. Never wait behind another writer on a UI thread.
     pub fn open(dir: &'a Path) -> Result<Self, String> {
         Self::recover(dir, |_| Err("reopen with the bound scene journal".into()))
     }
 
-    /// Supply the recovered, authoritative document journal. A missing
-    /// receipt after a clean reopen means the edit never committed.
     pub fn open_model<S: lince_journal::Storage, C: lince_journal::model::Chunks>(
         dir: &'a Path,
         store: &lince_journal::model::ModelStore<S, C>,
@@ -309,8 +299,6 @@ impl<'a> Branch<'a> {
         }
     }
 
-    /// Look up a prior decision within this owner's branch. A caller must
-    /// still verify the effect against the request it is acknowledging.
     pub fn published(&self, actor: Digest, transaction: Digest) -> Result<Option<Digest>, String> {
         self.head()?;
         if let Some(root) = self.receipt(transaction)? {
@@ -415,9 +403,6 @@ impl<'a> Branch<'a> {
         }
     }
 
-    /// A content address proves integrity, never publication. Until a
-    /// journal intent is reconciled, *all* public reads are barred. A
-    /// historical generation also needs its durable acknowledgement.
     pub fn manifest(&self, root: Digest) -> Result<Manifest, String> {
         let head = self.head()?;
         let manifest = self.prepared(root)?;
@@ -436,14 +421,11 @@ impl<'a> Branch<'a> {
         Ok(manifest)
     }
 
-    /// Pin once, then read all products using the same immutable root.
     pub fn product(&self, root: Digest, kind: Product) -> Result<Vec<u8>, String> {
         let m = self.manifest(root)?;
         self.blob(*m.products.get(&kind).ok_or("product absent")?, LIMIT)
     }
 
-    /// The host checks current authority, source, scope and resource generations under the
-    /// same lock immediately before the one durable decision. A lost answer is safe to retry.
     pub fn publish(
         &mut self,
         change: &Proposal,
@@ -466,8 +448,6 @@ impl<'a> Branch<'a> {
         self.sync()
     }
 
-    /// The scene journal is the only decision maker in this path. The
-    /// prepared content and intent are durable before its guarded write.
     pub(crate) fn join<S: lince_journal::Storage, C: lince_journal::model::Chunks>(
         &mut self,
         change: &Proposal,
@@ -597,7 +577,6 @@ impl<'a> Branch<'a> {
         Ok(root)
     }
 
-    /// Undo is a new transaction. A later writer invalidates the expected head.
     pub fn restore(
         &mut self,
         expected: Digest,
@@ -726,9 +705,6 @@ mod tests {
         }
     }
 
-    /// Report each phase separately. Preparation includes writing the products.
-    /// The acknowledgement here follows durability. Screen latency is measured
-    /// by the native harness independently.
     #[test]
     #[ignore = "100 cold and warm filesystem commits per workload in a scratch directory"]
     fn measure_durable_publication() {

@@ -1,16 +1,3 @@
-//! The inspector's draft as a model document of the one store, and back (02.T13).
-//!
-//! A [`Scene`] names everything by text ids (`doc_`, `root_`, `part_`, `slot_`, `r_`,
-//! `placement_` and 26 Crockford digits) and pins a definition by its source, part and content
-//! revision; a [`Document`] names everything by typed `Pid`s (M2.R1). The text ids are the ids'
-//! digits, so the mapping keeps every identity. A definition revision is keyed by its place in
-//! the draft's list of definitions (the key's high bits) and a digest of its pin (the low bits):
-//! keys sort as the list, and the same draft always gives the same document. Coordinates keep
-//! their exact decimals as provenance beside the binary values (D02.5).
-//!
-//! The inspector's drafts have no assemblies, frame parents, turns or overrides; a document that
-//! has them is not given back as a draft.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -32,7 +19,6 @@ use super::invalid;
 
 const KEY_DOMAIN: &[u8] = b"lince.workspace.one-store.definition-key.v1";
 
-/// The `Pid` a `prefix_ULID` id spells.
 pub fn pid(text: &str, prefix: &str) -> std::io::Result<Pid> {
     text.strip_prefix(prefix)
         .and_then(|rest| rest.strip_prefix('_'))
@@ -40,17 +26,14 @@ pub fn pid(text: &str, prefix: &str) -> std::io::Result<Pid> {
         .ok_or_else(|| invalid(format!("{text} is not a {prefix} identity")))
 }
 
-/// The text id `prefix_ULID` of a `Pid`.
 pub fn text(prefix: &str, pid: Pid) -> String {
     format!("{prefix}_{}", pid.ulid())
 }
 
-/// A text identity of the draft (its types keep their constructor), from its text.
 fn id<T: DeserializeOwned>(text: String) -> std::io::Result<T> {
     serde_json::from_value(serde_json::Value::String(text)).map_err(invalid)
 }
 
-/// The key of the definition revision at `index` in the draft's list, named by `pin`.
 pub fn key(index: usize, pin: &Pin) -> RevisionId {
     let mut hash = Sha256::new();
     for field in [
@@ -76,8 +59,6 @@ fn coordinate(d: DecimalValue) -> Coordinate {
     })
 }
 
-/// The draft's exact decimal for a coordinate: the one typed, without trailing zeros, or the
-/// shortest decimal that reads back as the binary value.
 fn decimal(c: &Coordinate) -> std::io::Result<DecimalValue> {
     let (mut scale, mut mantissa) = match c.typed {
         Some(d) => (d.scale, d.mantissa),
@@ -93,7 +74,6 @@ fn decimal(c: &Coordinate) -> std::io::Result<DecimalValue> {
     DecimalValue::from_mantissa(scale, mantissa).map_err(invalid)
 }
 
-/// The model document of a draft.
 pub fn to_document(scene: &Scene) -> std::io::Result<Document> {
     let owner = &scene.document;
     let pins = scene
@@ -178,7 +158,6 @@ pub fn to_document(scene: &Scene) -> std::io::Result<Document> {
     Ok(doc)
 }
 
-/// The draft's definition of the revision `key`, with its pin, made once per key.
 fn part_of(
     doc: &Document,
     owner: &nucleus::canvas::scene::DocumentId,
@@ -233,7 +212,6 @@ fn part_of(
     Ok(pin)
 }
 
-/// The draft of a model document: definitions in key order, placements in slot order.
 pub fn to_scene(doc: &Document) -> std::io::Result<Scene> {
     let document: nucleus::canvas::scene::DocumentId = id(text("doc", doc.id.0))?;
     let root: nucleus::canvas::scene::RootId = id(text("root", doc.root.0))?;
@@ -295,7 +273,6 @@ pub fn to_scene(doc: &Document) -> std::io::Result<Scene> {
     Ok(scene)
 }
 
-/// The keys of `doc`'s definitions, each after the definitions it requires or places.
 fn dependency_order(doc: &Document) -> Vec<RevisionId> {
     let mut out: Vec<RevisionId> = Vec::with_capacity(doc.definitions.len());
     let mut done: BTreeSet<RevisionId> = BTreeSet::new();
@@ -323,8 +300,6 @@ fn dependency_order(doc: &Document) -> Vec<RevisionId> {
     out
 }
 
-/// The ops that take everything of `held` down and put everything of `next` up, as one unit:
-/// for a change no op expresses in place (a definition used by others changed or went away).
 fn rebuild(held: &Document, next: &Document) -> Vec<DocOp> {
     let mut ops = Vec::new();
     if held.canvas.is_some() {
@@ -372,8 +347,6 @@ fn rebuild(held: &Document, next: &Document) -> Vec<DocOp> {
     ops
 }
 
-/// The ops, applied as one unit, that take the store's document `held` to `next`: the
-/// definitions added, the placements added, removed, moved and bound, and the canvas link.
 pub fn diff(held: &Document, next: &Document) -> std::io::Result<Vec<DocOp>> {
     if held.id != next.id || held.root != next.root {
         return Err(invalid("Scene identity differs from the published root."));

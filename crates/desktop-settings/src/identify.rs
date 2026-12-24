@@ -1,14 +1,3 @@
-//! "Identify displays": every connected display shows its number and its name for a few seconds,
-//! so the user can tell which row of the editor is which screen.
-//!
-//! Ordinary content, and no display host is asked anything: one small element per display, made
-//! in the workspace that display shows, pinned at the top centre of its screen, above the
-//! canvas, taking no input, gone by itself [`SHOW_NS`] later or when "Identify displays" is
-//! pressed again. A workspace two displays show at once places its pinned elements on the first
-//! of them (stage DS-18): both labels then stand on that display, one under the other.
-//!
-//! The time is Content's timer (`World::after`): one wake when it runs out, nothing before.
-
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing};
 use lince_content::vocab::{ItemId, Pose, ScreenPin, Visible, layer};
@@ -18,40 +7,28 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The elements' stored title.
 pub const TITLE: &str = "Display identification";
-/// A label's box as declared; its height follows its two lines.
 pub const SIZE: [f32; 2] = [320.0, 72.0];
-/// From the top of the usable rectangle to the first label, and from one label to the next where
-/// two displays show the same workspace.
 pub const TOP: f32 = 32.0;
-/// How long the labels stay.
 pub const SHOW_NS: u64 = 5_000_000_000;
-/// The size of a label's first line: the display's number and name.
 const NAME_SIZE: f32 = 24.0;
 
-/// A connected display as its label says it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Identified {
-    /// Counted from 1, in the order the display host names its displays.
     pub number: usize,
     pub name: Arc<str>,
-    /// Device px.
     pub width: u32,
     pub height: u32,
     pub refresh_mhz: u32,
     pub scale: f32,
-    /// The Stage workspace the display shows now.
     pub workspace: u8,
 }
 
 impl Identified {
-    /// "1 · eDP-1".
     pub fn heading(&self) -> String {
         format!("{} · {}", self.number, self.name)
     }
 
-    /// "1366 × 768 at 60.059 Hz · scale 1×".
     pub fn detail(&self) -> String {
         format!(
             "{} × {} at {}.{:03} Hz · scale {}×",
@@ -64,26 +41,19 @@ impl Identified {
     }
 }
 
-/// What the labels keep apart from their rows.
 #[derive(Default)]
 pub struct State {
-    /// The labels shown now, each with its workspace.
     shown: RefCell<Vec<(ItemId, u8)>>,
-    /// Closed labels' ids, each with the turn it closed in and its workspace: the next label in
-    /// the same workspace takes one (the Stage never recycles a placement's row).
     free: RefCell<Vec<(ItemId, u64, u8)>>,
-    /// The time that closes them.
     timer: Cell<Option<TimerId>>,
 }
 
 impl State {
-    /// How many labels show now.
     pub fn count(&self) -> usize {
         self.shown.borrow().len()
     }
 }
 
-/// Shows a label on each of `displays` for [`SHOW_NS`]; labels shown already are replaced.
 pub fn show(w: &mut World, st: &Rc<State>, displays: &[Identified]) {
     close(w, st);
     let now = w.now_ns;
@@ -135,7 +105,6 @@ pub fn show(w: &mut World, st: &Rc<State>, displays: &[Identified]) {
     st.timer.set(Some(id));
 }
 
-/// Takes the labels away now: their rows go, their ids serve the next ones.
 pub fn close(w: &mut World, st: &State) {
     if let Some(t) = st.timer.take() {
         w.cancel_timer(t);
@@ -149,8 +118,6 @@ pub fn close(w: &mut World, st: &State) {
     }
 }
 
-/// A label's builder: a card with the display's number and name, and its mode and scale under
-/// them. It takes no press: what is under it stays reachable.
 fn label(d: Identified) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {

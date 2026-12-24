@@ -1,52 +1,3 @@
-//! The one master (M5.R6): it advances the domains of a workspace — activities, Dynamics worlds,
-//! and later network solvers, emulators and external workers — through [`Stepping`] alone, and
-//! carries values along the wires between their ports.
-//!
-//! - **Communication points.** [`Master::advance_to`] goes from due time to due time: the
-//!   earliest [`Stepping::next_due`] of every running domain. At each point every running domain
-//!   is advanced to it, in the order they were added, and then every wire whose source changed
-//!   since it was wired or last delivered delivers its value; a domain an input woke is due at the same point and is advanced again.
-//!   With nothing due nothing runs: a driver that sleeps until [`Master::next_due`] (and parks
-//!   on `None`) makes no wake-ups (M5.R3).
-//! - **Loops.** A wire that would close a loop with no delay through the domains' feedthrough is
-//!   refused when it is made, as inside an activity (M5.R2). Rounds at one point are capped as a
-//!   guard only.
-//! - **Run, Pause, Step and Reset** per domain: a paused domain's clock stands still and it is
-//!   not due; Step advances it to its own next due time; Reset sets the state it had when added.
-//! - **Recording** (M5.R8): [`Master::snapshots`] and [`Master::restore`] are the periodic state
-//!   snapshots beside a command log.
-//!
-//! # One clock authority (Ailuros 17)
-//!
-//! [`Authority`] owns one master for a coupled run: inputs are scheduled at stamped instants
-//! (nanosecond, microstep, source) and journalled as delivered, and a checkpoint carries the
-//! model and assembly digests it was taken on, so a changed one refuses it (`clock.rs`). It goes
-//! point by point, records the outputs it is asked to watch with their stamps, and reports
-//! overruns, failed settles, how each domain's cycles map to time and where a timing comparison
-//! has no evidence.
-//!
-//! # Bounded batches and an honest clock (Fidelity, `detail_binding`)
-//!
-//! [`Master::advance_batched`] goes to an instant in batches of at most [`Batch::budget`] events.
-//! A batch that ends early — the budget spent, or a domain that fell behind its own
-//! [`crate::Budget::per_advance`] — resumes from the instant it actually reached and says how
-//! much is left in [`Advanced::backlog`].
-//!
-//! **The invariant it exists to keep: the clock is never reported past an undelivered event.**
-//! [`Master::advance_to`] moves [`Master::now`] only to a communication point whose events it has
-//! just processed, and [`Advanced::reached`] is that point — never the instant asked for while
-//! [`Advanced::backlog`] is not zero. Reporting the requested instant with events still queued is
-//! the exact bug this exists to prevent.
-//!
-//! # What wakes a master (Blink)
-//!
-//! [`Master::wake_sources`] counts the three, and only the three: an input arriving from outside,
-//! a deadline a domain declared through [`Stepping::next_due`], and an output change crossing a
-//! wire. A view, a camera, a frame rate, a window size or a redraw is **not** among them: a
-//! change of camera cannot schedule a solver job, and nothing a drawing does appears in these
-//! counts. Between two deadlines, with its inputs unchanged, a timed activity therefore processes
-//! zero events — [`Advanced::delivered`] and [`crate::Activity::processed`] say so.
-
 use lince_wire::stepping::{
     Advanced as DomainAdvanced, Causality, Port, PortId, SOURCE_INPUT, Snapshot, Stamp, StepError,
     Stepping, Time, Value,
@@ -70,7 +21,6 @@ pub use transaction::{
     Transaction,
 };
 
-/// A domain of the master, by index.
 pub type DomainId = u32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,18 +29,14 @@ pub enum Mode {
     Paused,
 }
 
-/// A wire from a domain's output to another's input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wire {
     pub from: (DomainId, PortId),
     pub to: (DomainId, PortId),
 }
 
-/// How much one bounded advance may deliver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Batch {
-    /// Events one call to [`Master::advance_batched`] may deliver. A budget of nothing is
-    /// refused: a batch that can do nothing could never make progress.
     pub budget: u32,
 }
 
@@ -100,42 +46,24 @@ impl Default for Batch {
     }
 }
 
-/// What one bounded advance did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Advanced {
-    /// The communication point the master's clock now stands at, which is the last point whose
-    /// events it delivered — never the instant asked for while `backlog` is not zero.
-    ///
-    /// It carries the master's own marks: `source` is [`SOURCE_INPUT`], because the master stands
-    /// outside every domain, and `micro` is the round at that nanosecond (0 for the first), so
-    /// that an event still due at a later microstep of the same nanosecond is plainly after it.
     pub reached: Stamp,
-    /// Events delivered: the work every running domain reported.
     pub delivered: u32,
-    /// Running domains that still have work due at or before the instant asked for. Zero is the
-    /// only state in which the clock may be reported at that instant.
     pub backlog: u32,
-    /// The budget was spent, a domain fell behind, or one point took more rounds than the guard
-    /// allows, before the instant asked for was reached.
     pub ended_early: bool,
 }
 
-/// What woke a master, counted by kind. A view, a camera, a frame rate or a redraw is not among
-/// them (see the module's "What wakes a master").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wakes {
-    /// Inputs delivered from outside: a person's edit, a panel's field, a queued input.
     pub inputs: u32,
-    /// Communication points run because a domain declared work due at them.
     pub deadlines: u32,
-    /// Values a wire carried because its source output changed.
     pub output_changes: u32,
 }
 
 struct Entry {
     domain: Box<dyn Stepping + Send>,
     mode: Mode,
-    /// Master time minus the domain's time.
     offset: Time,
     initial: Snapshot,
 }
@@ -143,25 +71,15 @@ struct Entry {
 pub struct Master {
     entries: Vec<Entry>,
     wires: Vec<Wire>,
-    /// The value each wire last delivered.
     delivered: Vec<Option<Value>>,
     now: Time,
     wakes: u64,
-    /// What woke it, by kind; see [`Master::wake_sources`].
     sources: Wakes,
-    /// Rounds at one point before the guard moves on.
     max_rounds: u32,
-    /// Where a domain overran its own budget on the checked path: it did work at a point and
-    /// still had work due there, so the point needed another round. At most [`MAX_BEHIND`] since
-    /// last taken ([`Master::take_behind`]).
     behind: Vec<(DomainId, Time)>,
-    /// Where a domain returned early on the checked path and the run agreed on that earlier
-    /// boundary (FMI 3 `earlyReturn`), master time. At most [`MAX_BEHIND`] since last taken
-    /// ([`Master::take_early`]).
     early: Vec<(DomainId, Time)>,
 }
 
-/// Budget overruns a master keeps until they are taken.
 pub const MAX_BEHIND: usize = 256;
 
 impl std::fmt::Debug for Master {
@@ -196,8 +114,6 @@ impl Master {
         }
     }
 
-    /// Adds a domain; its clock starts where the master stands. Its state now is what Reset goes
-    /// back to.
     pub fn add(&mut self, domain: Box<dyn Stepping + Send>) -> DomainId {
         let initial = domain.get_state();
         let offset = self.now.saturating_sub(domain.now());
@@ -214,28 +130,18 @@ impl Master {
         self.now
     }
 
-    /// Communication points the master has run: the wake-ups a real-time driver would make.
     pub fn wakes(&self) -> u64 {
         self.wakes
     }
 
-    /// Each domain and communication point at which the domain overran its own budget on the
-    /// checked path, in order, since last taken; then the list starts empty again. A domain that
-    /// is still behind when the rounds at a point run out fails the point instead
-    /// ([`SettleError::Behind`]).
     pub fn take_behind(&mut self) -> Vec<(DomainId, Time)> {
         std::mem::take(&mut self.behind)
     }
 
-    /// The early returns the checked path accepted since last asked: the domain and the earlier
-    /// boundary (master time) the run agreed on, each event once.
     pub fn take_early(&mut self) -> Vec<(DomainId, Time)> {
         std::mem::take(&mut self.early)
     }
 
-    /// What woke it, by kind. The three kinds are the whole list: an input, a deadline, an output
-    /// change. A view, a camera or a frame rate is not a wake source, so a change of camera
-    /// cannot schedule a solver job.
     pub fn wake_sources(&self) -> Wakes {
         self.sources
     }
@@ -262,7 +168,6 @@ impl Master {
         }
     }
 
-    /// Wires output `from` to input `to`.
     pub fn connect(
         &mut self,
         from: (DomainId, PortId),
@@ -294,7 +199,6 @@ impl Master {
         Ok(())
     }
 
-    /// The loop with no delay that `extra` would close, by port name.
     fn zero_delay_loop(&self, extra: Wire) -> Option<Vec<String>> {
         let mut base = Vec::with_capacity(self.entries.len());
         let mut n = 0usize;
@@ -335,7 +239,6 @@ impl Master {
         Some(path.into_iter().map(|v| self.port_name(owner(v))).collect())
     }
 
-    /// The master time of the earliest due work of a running domain; `None`: nothing is due.
     pub fn next_due(&self) -> Option<Time> {
         self.entries
             .iter()
@@ -348,8 +251,6 @@ impl Master {
         self.entries.iter().any(|e| e.domain.requires_checked_advance())
     }
 
-    /// Run through the last complete point. External domains always use
-    /// the checked coordinator. Use try_advance_to to see a refusal.
     pub fn advance_to(&mut self, t: Time) -> DomainAdvanced {
         if self.requires_checked_advance() {
             return self.try_advance_to(t).unwrap_or_else(|_| DomainAdvanced {
@@ -387,15 +288,6 @@ impl Master {
         }
     }
 
-    /// Advances to `to` in bounded batches. One call stops as soon as it has delivered
-    /// [`Batch::budget`] events; a communication point is never split, so the count may pass the
-    /// budget by the work of its last point, and a domain's own [`crate::Budget::per_advance`] is
-    /// the finer bound. A batch that ends early resumes from the instant it actually reached,
-    /// which [`Advanced::reached`] names, and says what is left in [`Advanced::backlog`]: call it
-    /// again with the same `to` to carry on. The event sequence is the same however it is split.
-    ///
-    /// The clock only ever moves to a point whose events were delivered, so it is never reported
-    /// past an undelivered event. Refused: a budget of nothing, and an instant already passed.
     pub fn advance_batched(&mut self, to: Stamp, batch: Batch) -> Result<Advanced, Refusal> {
         if batch.budget == 0 {
             return Err(Refusal::Full {
@@ -457,7 +349,6 @@ impl Master {
         })
     }
 
-    /// Running domains with work still due at or before `to`.
     fn backlog(&self, to: Time) -> u32 {
         let count = self
             .entries
@@ -472,7 +363,6 @@ impl Master {
         u32::try_from(count).unwrap_or(u32::MAX)
     }
 
-    /// Every running domain advanced to master time `t`, then the wires.
     fn point(&mut self, t: Time) -> u32 {
         let mut work = 0u32;
         for e in &mut self.entries {
@@ -485,7 +375,6 @@ impl Master {
         work
     }
 
-    /// Every wire whose source changed since it last delivered delivers its value.
     fn exchange(&mut self) {
         for (w, delivered) in self.wires.iter().zip(self.delivered.iter_mut()) {
             let Some(v) = self.entries[w.from.0 as usize].domain.output(w.from.1) else {
@@ -500,8 +389,6 @@ impl Master {
         }
     }
 
-    /// An input from outside arrives at domain `id` at the domain's own time, running or paused
-    /// (a person's edit, a panel's field); what it changes crosses the wires at once.
     pub fn set_input(&mut self, id: DomainId, port: PortId, value: Value) -> Result<(), StepError> {
         let Some(e) = self.entries.get_mut(id as usize) else {
             return Err(StepError::NoSuchPort(port));
@@ -512,14 +399,12 @@ impl Master {
         Ok(())
     }
 
-    /// Pause: the domain's clock stands still and it is not due.
     pub fn pause(&mut self, id: DomainId) {
         if let Some(e) = self.entries.get_mut(id as usize) {
             e.mode = Mode::Paused;
         }
     }
 
-    /// Run: the domain's clock goes on from where it stood.
     pub fn run(&mut self, id: DomainId) {
         let now = self.now;
         if let Some(e) = self.entries.get_mut(id as usize)
@@ -530,7 +415,6 @@ impl Master {
         }
     }
 
-    /// Step: the domain advances to its own next due time, running or paused; then the wires.
     pub fn step(&mut self, id: DomainId) -> DomainAdvanced {
         let Some(e) = self.entries.get_mut(id as usize) else {
             return DomainAdvanced::default();
@@ -562,8 +446,6 @@ impl Master {
         done
     }
 
-    /// Reset: the domain's state when it was added; its clock goes on from where the master
-    /// stands.
     pub fn reset(&mut self, id: DomainId) -> Result<(), StepError> {
         let now = self.now;
         let Some(e) = self.entries.get_mut(id as usize) else {
@@ -588,13 +470,10 @@ impl Master {
         Ok(())
     }
 
-    /// Every domain's state now, in the order they were added.
     pub fn snapshots(&self) -> Vec<Snapshot> {
         self.entries.iter().map(|e| e.domain.get_state()).collect()
     }
 
-    /// Sets every domain's state from [`Master::snapshots`]; the clocks go on from where the
-    /// master stands.
     pub fn restore(&mut self, snapshots: &[Snapshot]) -> Result<(), StepError> {
         if snapshots.len() != self.entries.len() {
             return Err(StepError::ForeignSnapshot);
@@ -622,14 +501,11 @@ impl Master {
         Ok(())
     }
 
-    /// The hashes of every domain's state.
     pub fn state_hashes(&self) -> Vec<u64> {
         self.entries.iter().map(|e| e.domain.state_hash()).collect()
     }
 }
 
-/// What a real-time driver does with a master: sleep until the next due time (park when there is
-/// none), advance to it, again, until `until`. Returns the wake-ups.
 pub fn drive(master: &mut Master, until: Time) -> u64 {
     let before = master.wakes();
     while let Some(due) = master.next_due() {
@@ -654,7 +530,6 @@ mod tests {
     use lince_wire::stepping::SECOND;
     use std::sync::Arc;
 
-    /// An activity of `n` Timers armed at `at`.
     fn timers(n: u32, at: f64) -> Activity {
         let mut a = Activity::new("timers", 16);
         let t = Arc::new(devices::timer(Quantity::seconds(at), None).expect("timer"));

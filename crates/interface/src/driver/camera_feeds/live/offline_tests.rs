@@ -1,5 +1,3 @@
-//! The Signal snapshots are local test inputs. Use real JPEG bytes and a CPU
-//! decoder here so these checks need neither a receiver nor a display driver.
 use super::*;
 use engine::signal_streams::{Metadata, Value};
 use lince_av::feed::{

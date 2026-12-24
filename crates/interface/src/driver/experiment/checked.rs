@@ -1,33 +1,3 @@
-//! One checked circuit from the session's own sheet, fed to both solvers (Ailuros 13, "Refactor
-//! `crates/interface/src/driver/experiment.rs` to build `lince-network-instruments` experiments
-//! from selected sources. Map stable terminal IDs to solver nodes and back. Feed
-//! `lince-network-solver` and `lince-mixed-signal` from the same checked circuit. Save the recipe
-//! separately from generated decks and traces. Report unsupported models at their pins. Use
-//! `lince-worker` for ngspice comparisons.").
-//!
-//! The selected source is the `.kicad_sch` staged in the session ([`Sheet::of`]), never a
-//! fixture. Everything downstream reads the one [`Checked`] circuit built from it:
-//!
-//! | Step | Where | What it gives |
-//! | --- | --- | --- |
-//! | Read the sheet | [`Checked::of`] | One element per modelled part, the reference as node 0, and every part with no model as an [`Unsupported`] at its own pins |
-//! | Terminals and nodes, both ways | [`Map`] | A terminal's node, every terminal on a node, a part's element and an element's part |
-//! | Check what will be solved | [`check`] | `lince-network-instruments`' design check on exactly the solved elements, every finding said at sheet terminals |
-//! | `lince-network-solver` | `selected::Setup::instrumented` | A `lince-network-instruments` [`Experiment`](lince_network_instruments::experiment::Experiment) on these elements, run through the solver |
-//! | `lince-mixed-signal` | [`Checked::feed`] | The same parts written as `spice-passive/1`, read back by `lince-mixed-signal`'s reviewed reader, and required to be the very same elements |
-//!
-//! **A node number is never an identity.** It is assigned here from the sheet's partition and is
-//! never saved; a recipe holds [`Terminal`]s, and [`Map`] is the only way between the two.
-//!
-//! **An unsupported model is never replaced.** A part whose symbol or value declares nothing the
-//! native solver has equations for stays out of the element list and is reported at its pins with
-//! the analyses it blocks.
-//!
-//! **One circuit, not two.** [`Checked::feed`] does not rebuild a netlist from the sheet: it
-//! writes the checked elements and reads them back. A part the passive dialect cannot carry is
-//! said ([`Fed::Cannot`]); a read-back that differs from the solved elements is an error, because
-//! the two solvers would then disagree about which circuit they are solving.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_mixed_signal::dialect::{EVALUATOR, PassiveModel, Profile, Provenance, SPICE_DIALECT};
@@ -43,27 +13,18 @@ use lince_mixed_signal::trigger::Bound;
 use super::model::{Characterized, Modelled, linked, modelled};
 use super::selected::{AUTHORITY, Sheet, Terminal};
 
-/// The passive dialect's own limits, checked before writing so that a circuit it cannot carry is
-/// said in words rather than refused as a malformed file.
 const MAX_PORTS: usize = 64;
 const MAX_DEVICES: usize = 256;
 
-/// The name of the subcircuit [`Checked::feed`] writes.
 pub const SUBCIRCUIT: &str = "LINCE_SHEET";
 
-/// A placed part the circuit models, as the builder reads it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
-    /// Its designator, such as `R2`, and the sheet it is placed on below the root, such as
-    /// `R3 on Stage B`.
     pub reference: String,
-    /// Its pins: the element's `a` end first, its `b` end second, any other pin after them.
     pub terminals: Vec<Terminal>,
-    /// A lamp's rated power, watts: its brightness is its power against this.
     pub rated_watts: Option<f64>,
 }
 
-/// The map between the sheet's stable terminals and the solver's nodes and elements.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Map {
     nodes: BTreeMap<Terminal, Node>,
@@ -72,13 +33,10 @@ pub struct Map {
 }
 
 impl Map {
-    /// The node a terminal compiled to.
     pub fn node_of(&self, terminal: &Terminal) -> Option<Node> {
         self.nodes.get(terminal).copied()
     }
 
-    /// Every terminal on a node, in identity order. A node is a group of terminals, so all of
-    /// them are returned rather than one guessed at.
     pub fn terminals_on(&self, node: Node) -> &[Terminal] {
         self.terminals
             .get(&node)
@@ -86,12 +44,10 @@ impl Map {
             .unwrap_or(&[])
     }
 
-    /// The part an element is.
     pub fn part_of(&self, element: ElementId) -> Option<&Part> {
         self.parts.get(&element)
     }
 
-    /// The element a terminal's part compiled to, when the part is modelled.
     #[cfg(test)]
     pub fn element_of(&self, terminal: &Terminal) -> Option<ElementId> {
         self.parts
@@ -100,12 +56,10 @@ impl Map {
             .map(|(&id, _)| id)
     }
 
-    /// Every node with its terminals, in node order.
     pub fn nodes(&self) -> impl Iterator<Item = (Node, &[Terminal])> {
         self.terminals.iter().map(|(&node, on)| (node, on.as_slice()))
     }
 
-    /// A node as the builder reads it: the terminals on it.
     pub fn at(&self, sheet: &Sheet, node: Node) -> String {
         let on = self.terminals_on(node);
         if on.is_empty() {
@@ -117,8 +71,6 @@ impl Map {
             .join(", ")
     }
 
-    /// A node's name in a generated deck: its number, then its first terminal, so a printed
-    /// vector reads back to the terminal. Always a plain identifier; never `0`.
     pub fn label(&self, sheet: &Sheet, node: Node) -> String {
         let tail = self
             .terminals_on(node)
@@ -134,24 +86,17 @@ impl Map {
     }
 }
 
-/// The dialect's longest identifier.
 const MAX_IDENTIFIER: usize = 64;
 
-/// A part the native solver has no equations for, at its own pins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unsupported {
-    /// Its designator.
     pub part: String,
-    /// What its symbol and value declare, in their own words.
     pub kind: String,
-    /// Its pins.
     pub at: Vec<Terminal>,
-    /// The analyses it blocks.
     pub analyses: Vec<&'static str>,
 }
 
 impl Unsupported {
-    /// The report, said at the pins.
     pub fn line(&self, sheet: &Sheet) -> String {
         let at = if self.at.is_empty() {
             "no pin".to_owned()
@@ -172,99 +117,50 @@ impl Unsupported {
     }
 }
 
-/// A characterized part as it is solved: the elements its model is made of, at the stated
-/// conditions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
-    /// The part as the builder reads it, such as `Q1 on Stage B`.
     pub part: String,
-    /// The device and its parameters.
     pub device: Characterized,
-    /// The model as the part supplies it, its parameters resolved.
     pub supplied: String,
-    /// Each of the device's own terminals (`C`, `B`, `E`) and its node.
     pub ends: Vec<(&'static str, Node)>,
-    /// Nodes of the device's own, on no sheet terminal: a zener's breakdown junction, a motor's
-    /// winding and its back EMF.
     pub inner: Vec<Node>,
-    /// The elements it was built from, in the order its model gives them.
     pub elements: Vec<ElementId>,
 }
 
-/// The sheet compiled once, with its chosen reference as node 0.
 pub struct Checked {
-    /// One element per modelled part, then whatever the experiment adds.
     pub elements: Vec<Element>,
-    /// Terminals and nodes, both ways.
     pub map: Map,
-    /// Every part with no native model, at its pins.
     pub unsupported: Vec<Unsupported>,
-    /// Every part the builder left out of simulation (`Sim.Enable` `0`).
     pub excluded: Vec<String>,
-    /// Every characterized part, solved at [`Checked::conditions`].
     pub devices: Vec<Device>,
-    /// The conditions the characterized parts were evaluated at; with none, each of them is an
-    /// [`Unsupported`] saying so.
     pub conditions: Option<Conditions>,
-    /// Every modelled part and the tolerance its `Tolerance` field states, or `None`: the
-    /// circuit is solved at each part's stated value, so a result is the nominal one.
     pub tolerances: Vec<(String, Option<String>)>,
-    /// Every trigger a linked behavior model declares ([`lince_mixed_signal::trigger`]), its
-    /// drive lowered among [`Checked::elements`] and its `occurrence` the part's designator. Its
-    /// drive changes at each crossing, so only a run that attaches it solves the part
-    /// ([`super::compiled::Compiled::run_framed`]); [`Checked::of`] reports it as unsupported.
     pub triggers: Vec<Bound>,
-    /// What each part modelled by a linked behavior model declares it leaves out (its model's
-    /// `limits`, such as an ideal drive with no driver losses), by designator.
     pub limits: BTreeMap<String, BTreeMap<String, String>>,
     pub(super) behaviors: BTreeMap<super::inputs::Address, super::inputs::Binding>,
     next_node: Node,
     next_element: ElementId,
 }
 
-/// A characterized part read from the sheet, waiting to be built.
 struct Pending {
     part: String,
     device: Characterized,
     supplied: String,
-    /// The node of each of the device's terminals, in its own order.
     nodes: Vec<Node>,
-    /// Its pins, the device's terminals first.
     terminals: Vec<Terminal>,
 }
 
 impl Checked {
-    /// Stable occurrences and the exact linked model revisions used for expansion.
     pub(crate) fn model_inputs(&self) -> Vec<(&str, &str, &str, &str)> {
         self.behaviors.iter().map(|((path, symbol), b)| {
             (path.as_str(), symbol.as_str(), b.file.as_str(), b.digest.as_str())
         }).collect()
     }
 
-    /// Compile the design's parts, the group holding `reference` as node 0.
-    ///
-    /// Every sheet instance of the hierarchy contributes its own occurrences, so a sheet placed
-    /// twice is two sets of elements. A part's model comes from [`modelled`]: KiCad's `Sim.*`
-    /// fields with its parameters resolved and its pins mapped, else its symbol and stated value
-    /// ([`super::circuit::declared`]): `R_Test` with `1k` is 1000 Ω, a connector is terminals
-    /// alone, and anything else — an unknown device, a missing or unreadable value, a parameter
-    /// nothing defines, a pin map that does not name both ends — is an [`Unsupported`] at its
-    /// pins.
-    ///
-    /// A characterized part ([`Characterized`]) has no value without stated conditions: here it
-    /// is an [`Unsupported`] that says so, and [`Checked::at`] solves it.
-    ///
-    /// A part whose model carries a trigger is an [`Unsupported`] here too ([`Checked::fixed`]):
-    /// everything that reads this circuit solves one fixed revision of it.
     pub fn of(sheet: &Sheet, reference: &Terminal) -> Result<Checked, String> {
         Checked::at(sheet, reference, None).map(Checked::fixed)
     }
 
-    /// The design as one fixed circuit, for an analysis that solves a single revision of it.
-    /// Each part whose model carries a trigger leaves the element list and is an
-    /// [`Unsupported`] at its pins: its drive switches at each crossing, and a fixed revision
-    /// would hold it at whatever level it stood, never at the circuit's own. Only a run that
-    /// attaches the trigger ([`super::compiled::Compiled::run_framed`]) solves it.
     pub fn fixed(mut self) -> Checked {
         for bound in std::mem::take(&mut self.triggers) {
             let part = bound.occurrence.clone();
@@ -300,8 +196,6 @@ impl Checked {
         self
     }
 
-    /// [`Checked::of`], with every characterized part built from the solver's own elements at
-    /// `conditions`.
     pub fn at(
         sheet: &Sheet,
         reference: &Terminal,
@@ -596,8 +490,6 @@ impl Checked {
         Ok(checked)
     }
 
-    /// The study's tolerances in words: every modelled part's stated tolerance, or "none stated",
-    /// and that the results are the nominal ones.
     pub fn tolerance_line(&self) -> String {
         let parts: Vec<String> = self
             .tolerances
@@ -617,7 +509,6 @@ impl Checked {
         )
     }
 
-    /// Build one characterized part, or say at its pins why it cannot be built.
     fn place(&mut self, placed: Pending, conditions: Conditions, controller: Option<ElementId>) {
         match self.expand(&placed, conditions, controller) {
             Ok((elements, inner)) => {
@@ -655,7 +546,6 @@ impl Checked {
         }
     }
 
-    /// The solver's elements for one characterized part at `conditions`, and its inner nodes.
     fn expand(
         &mut self,
         placed: &Pending,
@@ -780,7 +670,6 @@ impl Checked {
         Ok((ids, inner))
     }
 
-    /// An element with an id no part uses yet, not yet added.
     fn element(&mut self, a: Node, b: Node, model: Model) -> Element {
         Element {
             id: self.next_id(),
@@ -790,13 +679,10 @@ impl Checked {
         }
     }
 
-    /// The node a terminal compiled to.
     pub fn node(&self, terminal: &Terminal) -> Option<Node> {
         self.map.node_of(terminal)
     }
 
-    /// Replace all units covered by a selection together. Keep the model's
-    /// terminal order and the remaining pins of each unit for diagnostics.
     pub(super) fn model_part(
         &mut self,
         ordered: &[Terminal],
@@ -837,28 +723,24 @@ impl Checked {
         self.elements.extend(elements);
     }
 
-    /// A node no terminal is on, for a lead the experiment adds.
     pub(super) fn fresh_node(&mut self) -> Node {
         let node = self.next_node;
         self.next_node += 1;
         node
     }
 
-    /// An element id no part or instrument uses yet.
     pub(super) fn next_id(&mut self) -> ElementId {
         let id = self.next_element;
         self.next_element += 1;
         id
     }
 
-    /// Add an element of the experiment's own.
     pub(super) fn push(&mut self, a: Node, b: Node, model: Model) -> ElementId {
         let id = self.next_id();
         self.elements.push(Element { id, a, b, model });
         id
     }
 
-    /// The circuit in one line: every node with its terminals, and every part with its element.
     pub fn line(&self, sheet: &Sheet) -> String {
         let nodes = self
             .map
@@ -883,14 +765,6 @@ impl Checked {
         )
     }
 
-    /// Feed `lince-mixed-signal` the same parts the native solver is fed.
-    ///
-    /// `parts` (elements of this circuit, in order) are written as one `spice-passive/1`
-    /// subcircuit. Its ports are the reference and every node a connector is on; every other node
-    /// is internal. `lince-mixed-signal`'s reviewed reader parses it and lowers it back onto the
-    /// same external nodes, and each lowered element must be the checked one: same nodes, same
-    /// model, same order. Values are written as plain decimals, so no scale letter can be read
-    /// differently by the two dialects.
     pub fn feed(&self, sheet: &Sheet, parts: &[Element]) -> Result<Fed, String> {
         if parts.is_empty() {
             return Ok(Fed::Cannot("no modelled part reaches the reference".to_owned()));
@@ -979,7 +853,6 @@ impl Checked {
     }
 }
 
-/// The tolerance a part's fields state: its `Tolerance` field (any case, or `Tol`), as written.
 fn tolerance(fields: &BTreeMap<String, String>) -> Option<String> {
     fields
         .iter()
@@ -991,8 +864,6 @@ fn tolerance(fields: &BTreeMap<String, String>) -> Option<String> {
         .map(|(_, value)| value.trim().to_owned())
 }
 
-/// Whether a terminal belongs to a connector: a symbol that declares terminals and nothing to
-/// solve. Its nodes are where the outside meets the circuit, so they are the subcircuit's ports.
 fn connector(sheet: &Sheet, terminal: &Terminal) -> bool {
     sheet
         .hierarchy
@@ -1000,17 +871,13 @@ fn connector(sheet: &Sheet, terminal: &Terminal) -> bool {
         .is_some_and(|s| declared(&s.lib_id, Some(s.value.as_str())) == Declared::Terminals)
 }
 
-/// What `lince-mixed-signal` was fed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fed {
-    /// The parts, read back identical.
     Same(Feed),
-    /// Why the passive dialect cannot carry this circuit. The native run is not affected.
     Cannot(String),
 }
 
 impl Fed {
-    /// In one line.
     pub fn line(&self) -> String {
         match self {
             Fed::Same(feed) => format!(
@@ -1024,12 +891,9 @@ impl Fed {
     }
 }
 
-/// The parts as one `spice-passive/1` subcircuit, a generated deck.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Feed {
-    /// The subcircuit text.
     pub text: String,
-    /// Its ports in order: the reference first, then every connector node.
     pub ports: Vec<String>,
     port_nodes: Vec<Node>,
     parts: Vec<Element>,
@@ -1038,11 +902,6 @@ pub struct Feed {
 }
 
 impl Feed {
-    /// Read `text` through `lince-mixed-signal` onto the ports' nodes and require exactly the
-    /// checked parts.
-    ///
-    /// The reader numbers internal nodes from `first_internal` in order of first appearance, so
-    /// each is mapped back to the node it was written from before comparing.
     pub fn read_back(&self, text: &str) -> Result<(), String> {
         let profile = Profile::admit(EVALUATOR, SPICE_DIALECT)?;
         let order: Vec<&str> = self.ports.iter().map(String::as_str).collect();
@@ -1101,20 +960,12 @@ impl Feed {
     }
 }
 
-/// What the design check says about the elements that will be solved.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Findings {
-    /// Errors: nothing runs while one stands.
     pub refusals: Vec<String>,
-    /// Warnings: the run proceeds and says them.
     pub warnings: Vec<String>,
 }
 
-/// Run `lince-network-instruments`' design check on exactly `elements`, the reference as node 0,
-/// and say every finding at sheet terminals.
-///
-/// `added` names the elements the experiment put in (its source, its leads, its meter), which no
-/// sheet terminal names.
 pub fn check(
     sheet: &Sheet,
     map: &Map,
@@ -1165,13 +1016,11 @@ mod tests {
     use lince_ailuros_package::read::Archive;
     use lince_ailuros_project::session::Session;
 
-    /// The divider the plan publishes, opened as a builder opens it.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
     const SHEET: &str = "electronics/divider.kicad_sch";
-    /// R2's value field in that sheet, unique by its position.
     const R2_VALUE: &str = "(property \"Value\" \"1k\" (at 106.68 58.42 0)";
 
     fn sheet_bytes() -> Vec<u8> {
@@ -1194,8 +1043,6 @@ mod tests {
         sheet.resolve(text).expect("a terminal of the sheet")
     }
 
-    /// J1.3 (RET) is node 0 and every terminal maps to a node and back: J1.2 shares its node with
-    /// one end of R1 and one end of R2, and each resistor's element names its own pins.
     #[test]
     fn divider_maps_terminals_to_nodes_and_back() {
         let sheet = Sheet::parse(SHEET, &sheet_bytes()).expect("the sheet reads");
@@ -1248,8 +1095,6 @@ mod tests {
         assert!(line.contains("node 0 = ") && line.contains("J1.3 (RET)"), "{line}");
     }
 
-    /// The parts `lince-network-solver` solves are what `lince-mixed-signal` reads back, and a
-    /// subcircuit that differs by one value is caught.
     #[test]
     fn one_checked_circuit_feeds_both_solvers() {
         let sheet = with_r2_value("2k");
@@ -1273,8 +1118,6 @@ mod tests {
         assert!(feed.read_back(&reversed).is_err(), "a reversed element must not pass");
     }
 
-    /// A part with no native model is reported at its own pins, with what it blocks, and is not
-    /// solved as anything.
     #[test]
     fn unsupported_model_is_reported_at_its_pins() {
         let sheet = with_r2_value("TMP36");
@@ -1292,9 +1135,6 @@ mod tests {
         assert!(line.starts_with("R2 (") && line.contains("R2.1") && line.contains("R2.2"), "{line}");
     }
 
-    /// A part modelled from elsewhere takes the place of what it compiled to: R2's unsupported
-    /// `TMP36` is replaced by a 2 kΩ element registered as R2 on R2's own pins; modelled again
-    /// with nothing, it is gone and nothing stands in for it.
     #[test]
     fn a_part_modelled_from_elsewhere_replaces_what_it_compiled_to() {
         let sheet = with_r2_value("TMP36");
@@ -1325,8 +1165,6 @@ mod tests {
         assert!(c.map.part_of(id).is_none());
     }
 
-    /// The design check speaks at terminals: a 0 Ω resistor is outside its model's domain and is
-    /// refused at R2's own pins.
     #[test]
     fn design_check_findings_are_said_at_terminals() {
         let sheet = with_r2_value("0");

@@ -1,5 +1,3 @@
-//! Local Decision reads.
-
 use crate::{Protein, ProteinError};
 use nucleus::performance::Span;
 use serde_json::Value;

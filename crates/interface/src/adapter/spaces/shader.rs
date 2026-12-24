@@ -1,5 +1,3 @@
-//! One live Record per Shader Castle. The effect is published as a revisioned
-//! extension through the existing validator and Record action.
 use super::super::{
     computed,
     runs::{Run, RunCtx, Work},
@@ -14,8 +12,6 @@ pub(crate) mod readings;
 
 struct Lookup(String);
 
-/// The lookup of `spec`: a slug or UID, or `#<Record id>` (the Record an Area found, whose UID
-/// `uid_of` gives; the UID is not a field the Castle can read).
 pub fn query(
     spec: &str,
     uid_of: impl FnOnce(u64) -> Option<String>,
@@ -100,7 +96,6 @@ pub fn preset(energy: bool) -> Json {
     json!(Extension::single(0, effect))
 }
 
-/// The draft preview uses the same quantity rules as the material on the Record.
 #[cfg(test)]
 pub fn selected(catalog: &Json, effect: &str, quantity: &str) -> Result<String, String> {
     selected_with_readings(catalog, effect, quantity, &Default::default())
@@ -137,7 +132,6 @@ pub(crate) fn numeric_values(
     })
 }
 
-/// Use the same program and preview quantity as the material on the Record.
 pub fn embedded(
     catalog: &Json,
     id: &str,

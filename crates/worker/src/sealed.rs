@@ -1,19 +1,13 @@
-//! Inputs as sealed memory: a memory file written once by the content store and sealed against
-//! every change, then handed to a worker as a descriptor. The worker maps it read-only and reads
-//! it in place: 64 MiB reach it with no copy, and the frames carry only its number.
-
 use std::fs::File;
 use std::io::{self, Write};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use rustix::fs::{MemfdFlags, SealFlags};
 
-/// The seals that make a memory file immutable.
 fn immutable() -> SealFlags {
     SealFlags::SHRINK | SealFlags::GROW | SealFlags::WRITE | SealFlags::SEAL
 }
 
-/// Bytes in a sealed memory file.
 #[derive(Debug)]
 pub struct SealedBlob {
     fd: OwnedFd,
@@ -22,8 +16,6 @@ pub struct SealedBlob {
 }
 
 impl SealedBlob {
-    /// A sealed memory file holding `bytes` (the one write, by the store); `name` shows in
-    /// `/proc/<pid>/fd`.
     pub fn from_bytes(name: &str, bytes: &[u8]) -> io::Result<SealedBlob> {
         let fd = rustix::fs::memfd_create(name, MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)?;
         let mut file = File::from(fd);
@@ -45,12 +37,10 @@ impl SealedBlob {
         self.len == 0
     }
 
-    /// The BLAKE3 hash of its bytes.
     pub fn hash(&self) -> blake3::Hash {
         self.hash
     }
 
-    /// Whether the seals still hold (nothing can write, grow or shrink it).
     pub fn sealed(&self) -> bool {
         rustix::fs::fcntl_get_seals(&self.fd).is_ok_and(|s| s.contains(immutable()))
     }

@@ -1,5 +1,3 @@
-//! Keep the raw worker reports, projected die geometry, source inputs
-//! and circuit claims together for reopening and independent review.
 use super::*;
 use chip::verification::{Frozen, Report, power::Budget};
 

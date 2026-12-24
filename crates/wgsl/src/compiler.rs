@@ -1,5 +1,3 @@
-//! Compiles the restricted shader source used by Lince.
-
 use naga::{
     Block, Module, Statement, TypeInner,
     front::wgsl::parse_str,
@@ -47,11 +45,6 @@ fn charge(block: &Block, module: &Module, remaining: &mut usize) -> bool {
     })
 }
 
-/// Wraps a surface shader with Lince's uniform interface and fragment entry.
-///
-/// # Errors
-///
-/// Returns an error for invalid WGSL, unsupported features, or exceeded work limits.
 pub fn compile(source: &str) -> Result<String, String> {
     compile_with_budget(source, 1024)
 }

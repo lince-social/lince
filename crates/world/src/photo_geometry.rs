@@ -1,4 +1,3 @@
-//! Calibrated two-view structure from motion. Pixel coordinates refer to input pixel centres.
 use nalgebra::{Matrix3, SMatrix, SVector, Vector3};
 pub type P = [f64; 2];
 type V = Vector3<f64>;

@@ -1,36 +1,13 @@
-//! The CJK face (Han, Kana, Hangul), read the first time a text needs it.
-//!
-//! Noto Sans Mono CJK JP is 16 MB, so it is neither in the font database built at start
-//! (`window::font_db`) nor in the program's own bytes: it is a file, read on one of Content's
-//! job workers when the first label, field, code line or terminal cell holds a character it is
-//! for (`lince_content::late_face`), and set in the database's late slot
-//! (`lince_wire::fonts`), whose id — the one after the start's faces — Content and the raster
-//! worker both know from the start. A run that never shows such text never opens the file.
-//!
-//! Where the file is looked for, in order ([`candidates`]):
-//! 1. `LINCE_CJK_FONT`, a path to a font file (any face that covers these scripts);
-//! 2. the installation: `share/lince/fonts/NotoSansMonoCJK/` beside the program's `bin/`;
-//! 3. the repository the program was built from (`institute/assets/fonts/NotoSansMonoCJK/`).
-//!
-//! When none is a readable font, one line says so on standard error and such text keeps the
-//! missing-glyph boxes, as before this file existed.
-
 use lince_stage::text::font::{Face, face_from_bytes};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// A path to the font file to use instead of the bundled one.
 pub(crate) const ENV: &str = "LINCE_CJK_FONT";
 
-/// The bundled face's file, in its directory of the font assets.
 const FILE: &str = "NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf";
 
-/// The largest file read as the face: four times the bundled one. A path that names something
-/// else (a device, a huge file) is refused before a byte is read.
 const MAX_BYTES: u64 = 64 << 20;
 
-/// Where the face's file is looked for, in order: the variable's value, the installation's
-/// `share` directory beside `exe`'s `bin`, the repository.
 fn candidates(env: Option<PathBuf>, exe: Option<&Path>) -> Vec<PathBuf> {
     let mut out = Vec::with_capacity(3);
     if let Some(path) = env.filter(|p| !p.as_os_str().is_empty()) {
@@ -49,7 +26,6 @@ fn candidates(env: Option<PathBuf>, exe: Option<&Path>) -> Vec<PathBuf> {
     out
 }
 
-/// The face read from `path`: a regular file of at most [`MAX_BYTES`] that parses as a font.
 fn read(path: &Path) -> Result<Face, String> {
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if !meta.is_file() {
@@ -65,7 +41,6 @@ fn read(path: &Path) -> Result<Face, String> {
     face_from_bytes(Arc::new(bytes), 0)
 }
 
-/// The first of `paths` that is a readable font; the reasons the others were not, otherwise.
 fn load_from(paths: &[PathBuf]) -> Result<Face, String> {
     let mut why = String::new();
     for path in paths {
@@ -82,7 +57,6 @@ fn load_from(paths: &[PathBuf]) -> Result<Face, String> {
     Err(why)
 }
 
-/// Reads the face: Content's loader, run once on a worker.
 fn load() -> Option<Face> {
     let exe = std::env::current_exe().ok();
     match load_from(&candidates(
@@ -99,7 +73,6 @@ fn load() -> Option<Face> {
     }
 }
 
-/// Names the loader to Content: nothing is read until a text needs the face.
 pub(crate) fn install(w: &mut lince_content::world::World) {
     w.set_late_face_loader(Box::new(load));
 }

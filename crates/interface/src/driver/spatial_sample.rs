@@ -1,4 +1,3 @@
-//! Small metric scenes in Laboratory. All geometry is shared across snapshots.
 use lince_wire::scale::{ScaleInstance, ScaleMesh, ScaleView};
 use lince_world::{
     camera::Camera,
@@ -20,7 +19,6 @@ pub(super) fn cube() -> Arc<ScaleMesh> {
     .clone()
 }
 
-/// A closed shade with separate rim and cap normals. Same bounds at either detail.
 pub(super) fn shade(coarse: bool) -> Arc<ScaleMesh> {
     static SHADES: [OnceLock<Arc<ScaleMesh>>; 2] = [OnceLock::new(), OnceLock::new()];
     SHADES[usize::from(coarse)]
@@ -94,7 +92,6 @@ impl Scene {
         });
     }
 
-    /// A narrow solid segment keeps its width in metres as the camera moves.
     pub fn line(&mut self, a: [f64; 3], b: [f64; 3], width: f32, tint: u32) {
         let (a, b) = (DVec3::from_array(a), DVec3::from_array(b));
         let delta = (b - a).as_vec3();

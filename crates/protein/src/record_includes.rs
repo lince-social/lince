@@ -1,5 +1,3 @@
-//! Optional Record data loaded for the selected rows and then moved into their output.
-
 use std::collections::{HashMap, HashSet};
 
 use nucleus::performance::Span;

@@ -1,24 +1,3 @@
-//! Possession for placement (Workspace stage 047; Possession POS.T01 and POS.T02; DEX.2 and
-//! DEX.3): enter the selected occurrence's movement profile, move and turn it as it, and commit
-//! or cancel through the normal editing path of the one store.
-//!
-//! **Profile** ([`Profile`], DEX.3): typed data — top speed, acceleration, turn rate, the local
-//! axis it moves along, the millimetre snap of a committed position — compiled to the one typed
-//! form of the event kernel (`lince_kernel::form`) and evaluated by its one evaluator. The form
-//! takes the forward and turn intents (clamped to −1…1) and a time step, keeps the speed in its
-//! state slot, limits the change of speed by the acceleration, and gives the advance (metres) and
-//! the turn (radians) of the step. There is no second evaluator for control maps.
-//!
-//! **Movement** (DEX.2): authored, kinematic translation and rotation of the possessed
-//! occurrence in its parent's frame; no solver island is made and nothing collides.
-//!
-//! **Place** (POS.T02): entering captures the store's revision in a preview overlay. Steps move a
-//! proposed pose; the accepted pose is untouched and shown beside it. Cancel drops the preview.
-//! Commit snaps the position to typed millimetres and publishes the final pose as one guarded
-//! move: one receipt, one undoable edit. If another writer moved the target since it was
-//! captured, the move is kept as a conflict and nothing commits. Undo applies the guarded inverse
-//! as a new edit. The shared definition and every other occurrence stay as they were.
-
 use std::path::Path;
 
 use lince_journal::model::{Edit, Kind, ModelStore, Overlay, Receipt};
@@ -30,24 +9,17 @@ use lince_scene::doc::{
 use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
 
-/// A movement profile: what possessing an occurrence lets its controller do.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Profile {
     pub name: String,
-    /// Top speed, metres per second.
     pub max_speed: f64,
-    /// Largest change of speed, metres per second squared.
     pub accel: f64,
-    /// Turn rate at full intent, degrees per second, about the parent's up axis.
     pub turn_rate: f64,
-    /// The local axis it moves along at a forward intent.
     pub forward: [f64; 3],
-    /// A committed position is snapped to this many millimetres.
     pub snap_mm: i128,
 }
 
 impl Profile {
-    /// The generic authored profile for an ordinary unrigged occurrence.
     pub fn authored() -> Profile {
         Profile {
             name: "Authored move and turn".into(),
@@ -60,7 +32,6 @@ impl Profile {
     }
 }
 
-/// A profile compiled to the one typed form: the form and the nodes a step reads.
 #[derive(Debug)]
 pub struct Compiled {
     form: Checked,
@@ -70,7 +41,6 @@ pub struct Compiled {
     forward: [f64; 3],
 }
 
-/// Compiles `p` to the one typed form; the checker refuses mismatched units.
 pub fn compile(p: &Profile) -> Result<Compiled, Refusal> {
     let speed_dim = Dim::LENGTH.per(Dim::TIME);
     let accel_dim = speed_dim.per(Dim::TIME);
@@ -138,7 +108,6 @@ fn invalid(e: impl ToString) -> String {
     e.to_string()
 }
 
-/// A position snapped to `mm` millimetres, as typed decimals.
 fn snapped(metres: [f64; 3], mm: i128) -> Option<[Coordinate; 3]> {
     let mm = mm.max(1);
     let mut out = [Coordinate::binary(0.0); 3];
@@ -153,11 +122,9 @@ fn snapped(metres: [f64; 3], mm: i128) -> Option<[Coordinate; 3]> {
     Some(out)
 }
 
-/// An occurrence possessed for placement.
 #[derive(Debug)]
 pub struct Possession {
     target: SlotId,
-    /// The captured root, with nothing queued until commit.
     preview: Overlay,
     accepted: Pose,
     proposed: Pose,
@@ -168,7 +135,6 @@ pub struct Possession {
 }
 
 impl Possession {
-    /// Possesses placement `target` of `store`'s document with `profile`.
     pub fn enter(store: &ModelStore, target: SlotId, profile: &Profile) -> Result<Self, String> {
         let accepted = store
             .document()
@@ -197,13 +163,10 @@ impl Possession {
         self.proposed
     }
 
-    /// Steps taken since entering.
     pub fn steps(&self) -> u32 {
         self.steps
     }
 
-    /// One step of `seconds` with the forward and turn intents, through the compiled form: the
-    /// proposed pose turns about the parent's up axis, then moves along its local forward axis.
     pub fn step(&mut self, forward: f64, turn: f64, seconds: f64) -> Result<(), String> {
         if !(forward.is_finite() && turn.is_finite() && seconds.is_finite() && seconds > 0.0) {
             return Err("an intent or a step is not a finite number".into());
@@ -245,20 +208,15 @@ impl Possession {
         Ok(())
     }
 
-    /// A press of a control: the intent held for `seconds`, then released for as long, so the
-    /// profile slows the occurrence to rest.
     pub fn press(&mut self, forward: f64, turn: f64, seconds: f64) -> Result<(), String> {
         self.step(forward, turn, seconds)?;
         self.step(0.0, 0.0, seconds)
     }
 
-    /// Cancel: the preview is dropped; the accepted pose is as it was.
     pub fn cancel(self) -> Pose {
         self.accepted
     }
 
-    /// Publish the snapped pose as one guarded move. Keep the panel's
-    /// captured root and preview intact on refusal so it can retry.
     pub fn commit(
         &mut self,
         store: &mut ModelStore,
@@ -305,7 +263,6 @@ impl Possession {
     }
 }
 
-/// A committed placement and its receipt.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Committed {
     pub slot: SlotId,
@@ -315,7 +272,6 @@ pub struct Committed {
 }
 
 impl Committed {
-    /// Undo: the guarded inverse as a new edit.
     pub fn undo(&self, store: &mut ModelStore) -> Result<Receipt, String> {
         let edit = Edit {
             request: Text::from(format!("undo-{}", self.receipt.request)),
@@ -343,7 +299,6 @@ fn number(v: f64) -> String {
     }
 }
 
-/// "(0.854, 0, -0.354) m, turned 45°".
 pub fn said(p: &Pose) -> String {
     let m = p.metres();
     let yaw = to_degrees(p.rotation)[1];
@@ -356,7 +311,6 @@ pub fn said(p: &Pose) -> String {
     )
 }
 
-/// Reopens the store in `dir`: what a restart finds.
 pub fn reopen(dir: &Path) -> Result<ModelStore, String> {
     ModelStore::open_dir(dir)
         .map(|(store, _)| store)

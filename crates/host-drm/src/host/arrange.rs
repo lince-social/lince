@@ -1,48 +1,3 @@
-//! A display changed while the host runs (H-29; the Stage's DS-133): turned off or on, its
-//! scale, its place among the displays, adaptive sync, its picture turned half a turn.
-//!
-//! - **Off and on set no mode here.** The configuration's entry for the connector is changed
-//!   and a probe is started; `reconcile` then does what it always did for a connector turned off
-//!   by configuration (one commit that detaches it, the slot kept for the Stage's output index)
-//!   or for a connector that appears (rings, one blocking mode set on the helper thread). **The
-//!   last display that is on is never turned off**: another connected connector must stay
-//!   enabled.
-//! - **Scale and place commit nothing.** The slot's value changes, the outputs are described
-//!   and laid out again, and the Stage hears `OutputChanged`.
-//! - **Adaptive sync and a half turn are taken only after the kernel checked them**: a test-only
-//!   commit of the CRTC's `VRR_ENABLED`, or of the planes' `rotation`, without a mode set. A
-//!   driver that needs a mode set for it, or cannot do it, refuses there and nothing was
-//!   committed. Once taken, every commit of the output carries the properties ([`Asked`]), as a
-//!   magnified output's commits carry its part (H-27).
-//! - **A half turn** shows the same picture turned by 180°: the planes' `rotation`, the cursor
-//!   plane turned too and put at the mirrored place.
-//! - **A quarter turn** (H-30) shows a picture of the other shape, turned by the primary plane:
-//!   - **Checked first, with nothing changed:** a buffer of the other shape is made in each
-//!     modifier tier in turn, tested on the plane with its `rotation` (a test-only commit) and
-//!     freed again. A plane that cannot turn that far, or a driver that takes no such buffer
-//!     turned, refuses there.
-//!   - **Shown by the path a mode change takes** (H-28): the turn is noted on the slot
-//!     ([`Asked::quarter_next`]) and a probe is started; `reconcile` takes it
-//!     ([`Slot::adopt_quarter`]) and sets the output again — rings of the other shape, one
-//!     blocking mode set on the helper thread whose request names the turn and the picture's
-//!     size ([`Asked::enable_entries`]) — and the output is described again with its sides
-//!     exchanged when that is done. Upright again goes the same way back.
-//!   - **The cursor plane is not turned** (i915's turns by half turns only): its image is
-//!     written turned (`Cursor::set_turn`) and put where the turned picture shows it
-//!     ([`Asked::cursor`]).
-//!   - **A quarter turn and a half turn do not follow each other directly:** each is asked
-//!     from an upright picture, so what puts a change back is always a change this file makes.
-//! - No plane step while turned: a program's buffer on a plane of its own would not be turned
-//!   with the rest. Touch and tablet points are mapped back onto a turned picture
-//!   (`input::layout::LayoutOutput::turn`).
-//!
-//! **This host keeps no timer.** The Stage's arrangement trial is the only caller of off, on
-//! and the turn (`Stage::try_arrangement`): it arms the deadline that asks for what was there
-//! before, and only then calls here. Scale, place and adaptive sync are also the user's saved
-//! choices, given at start by the configuration and here while running.
-//!
-//! Never run: the owner's real Park session is its first run (`HANDOFF.md`, "Never run").
-
 use super::DrmHost;
 use super::slot::{Slot, SlotState};
 use crate::config::OutputConfig;
@@ -52,31 +7,22 @@ use lince_stage::host::magnify::QuarterTurn;
 use lince_stage::host::{HostEvent, OutputChange, OutputId, OutputState};
 use lince_stage::time::now_ns;
 
-/// A plane's `rotation` property with the values of "rotate-0" and "rotate-180".
 pub type TurnProp = (u32, u64, u64);
 
-/// A picture turned on its display.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Turn {
-    /// Turned half a turn; false: upright again.
     pub half: bool,
     pub primary: TurnProp,
-    /// The cursor plane's, when the output has a cursor plane.
     pub cursor: Option<TurnProp>,
 }
 
-/// A picture turned a quarter turn on its display (H-30).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quarter {
-    /// [`QuarterTurn::Clockwise90`] or [`QuarterTurn::Clockwise270`]: how the picture shows.
     pub turn: QuarterTurn,
-    /// The primary plane's `rotation` property and its value for this turn.
     pub prop: u32,
     pub value: u64,
 }
 
-/// The name of the `rotation` value that shows a picture turned by `turn`. The kernel counts a
-/// plane's rotation counter-clockwise, so a picture turned 90° clockwise is "rotate-270".
 pub fn rotation_name(turn: QuarterTurn) -> Option<&'static str> {
     match turn {
         QuarterTurn::Clockwise90 => Some("rotate-270"),
@@ -85,33 +31,23 @@ pub fn rotation_name(turn: QuarterTurn) -> Option<&'static str> {
     }
 }
 
-/// What an output was asked to show while running. Nothing until asked; then every commit of
-/// the output carries it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Asked {
-    /// Adaptive sync: the CRTC's `VRR_ENABLED` and its value.
     pub sync: Option<(u32, bool)>,
     pub turn: Option<Turn>,
-    /// The quarter turn the output shows (H-30): its rings and its description have the other
-    /// shape. Never together with a half turn.
     pub quarter: Option<Quarter>,
-    /// A quarter turn asked for (`Some(None)`: upright again) that the next probe's
-    /// `reconcile` takes: the mode set that shows it has not been started yet.
     pub quarter_next: Option<Option<Quarter>>,
 }
 
 impl Asked {
-    /// The picture shows turned half a turn.
     pub fn half_turn(&self) -> bool {
         self.turn.is_some_and(|t| t.half)
     }
 
-    /// The picture shows turned, by half a turn or a quarter turn.
     pub fn turned(&self) -> bool {
         self.half_turn() || self.quarter.is_some()
     }
 
-    /// How the picture shows now.
     pub fn shown(&self) -> QuarterTurn {
         match self.quarter {
             Some(q) => q.turn,
@@ -120,8 +56,6 @@ impl Asked {
         }
     }
 
-    /// How the picture shows once what was asked for is done: what a change is compared with,
-    /// and what the Stage is told the output shows.
     pub fn wanted(&self) -> QuarterTurn {
         match self.quarter_next {
             Some(Some(q)) => q.turn,
@@ -131,7 +65,6 @@ impl Asked {
         }
     }
 
-    /// The properties a commit of the output carries.
     pub fn entries(&self, props: &OutputProps, req: &mut AtomicRequest) {
         if let Some((prop, on)) = self.sync {
             req.set(props.crtc, prop, u64::from(on));
@@ -148,9 +81,6 @@ impl Asked {
         }
     }
 
-    /// What the request that sets the output again carries for a quarter turn (H-30), after
-    /// `AtomicRequest::enable_output` wrote the upright state: the whole picture (`picture`
-    /// px, the ring's size) as the plane's source, turned onto the mode's rectangle.
     pub fn enable_entries(
         &self,
         props: &OutputProps,
@@ -163,11 +93,6 @@ impl Asked {
         }
     }
 
-    /// Where the cursor plane goes on a display of `size` px, given where it would go on an
-    /// upright picture. Half a turn: the mirrored place (the plane turns its buffer about its
-    /// own middle). A quarter turn: where the turned picture shows the image's corner — the
-    /// plane is not turned and `image` (the upright image's width and height) was written into
-    /// its buffer already turned (`Cursor::set_turn`).
     pub fn cursor(&self, plane: CursorPlane, size: (u32, u32), image: [u32; 2]) -> CursorPlane {
         let inside = |v: i64| v.clamp(-1_073_741_824, 1_073_741_824) as i32;
         match (plane, self.quarter) {
@@ -219,10 +144,6 @@ impl Asked {
 }
 
 impl Slot {
-    /// Takes the quarter turn asked for (H-30), in `reconcile`. Whether the picture's shape
-    /// changes: the caller then sets the output again, which makes rings of that shape. The
-    /// cursor's image is written turned for the new picture here; the mode set's request hides
-    /// the cursor plane and the next commit shows it in its place.
     pub(super) fn adopt_quarter(&mut self) -> bool {
         let Some(next) = self.asked.quarter_next.take() else {
             return false;
@@ -238,7 +159,6 @@ impl Slot {
 }
 
 impl DrmHost {
-    /// The configuration's entry for the connector named `name`, made when it has none.
     fn configured(&mut self, name: &str) -> &mut OutputConfig {
         let at = match self.cfg.outputs.iter().position(|c| c.name == name) {
             Some(at) => at,
@@ -250,8 +170,6 @@ impl DrmHost {
         &mut self.cfg.outputs[at]
     }
 
-    /// The outputs described and laid out again after a slot's scale or adaptive sync changed:
-    /// the Stage hears of every description that differs.
     fn described_again(&mut self) {
         for output in self.rebuild_descs() {
             self.queue(HostEvent::OutputChanged { output });
@@ -260,7 +178,6 @@ impl DrmHost {
         self.update_cursors(now_ns());
     }
 
-    /// What output `o` shows beyond its description.
     pub(super) fn state_of(&self, o: OutputId) -> Option<OutputState> {
         let slot = self.slots.get(o)?;
         let capable = slot.props.crtc_vrr_enabled.is_some()
@@ -278,7 +195,6 @@ impl DrmHost {
         })
     }
 
-    /// Changes one thing about output `o`. `Err` says why not; nothing changed.
     pub(super) fn change(&mut self, o: OutputId, change: OutputChange) -> Result<(), String> {
         if !self.active {
             return Err("The displays belong to another virtual terminal now.".into());
@@ -314,7 +230,6 @@ impl DrmHost {
         }
     }
 
-    /// Adaptive sync on or off, once the kernel accepted it without a mode set.
     fn change_sync(&mut self, o: OutputId, name: &str, on: bool) -> Result<(), String> {
         let slot = &self.slots[o];
         if slot.vrr == on {
@@ -356,9 +271,6 @@ impl DrmHost {
         Ok(())
     }
 
-    /// The picture turned, or upright again. Half a turn is a property of the planes; a quarter
-    /// turn is a picture of the other shape (H-30). The two are asked from an upright picture
-    /// only, so every change made here can be put back by a change made here.
     fn change_turn(&mut self, o: OutputId, name: &str, turn: QuarterTurn) -> Result<(), String> {
         let slot = &self.slots[o];
         if slot.state == SlotState::Off {
@@ -409,9 +321,6 @@ impl DrmHost {
         }
     }
 
-    /// A quarter turn (H-30), from an upright picture or from the other quarter turn: once the
-    /// kernel accepted a buffer of the other shape turned on the plane ([`Self::test_quarter`]),
-    /// the turn is left to the next probe's `reconcile`, which sets the output again.
     fn change_quarter(&mut self, o: OutputId, name: &str, turn: QuarterTurn) -> Result<(), String> {
         let slot = &self.slots[o];
         let quarter = rotation_name(turn).and_then(|value| {
@@ -433,12 +342,6 @@ impl DrmHost {
         Ok(())
     }
 
-    /// Whether the kernel takes output `o`'s primary plane showing a buffer of the other shape
-    /// turned by `quarter`: in each modifier tier in turn (H-07's, as for a mode set), one
-    /// buffer is made, tested on the plane over the whole mode (a test-only commit that may
-    /// ask for a mode set, as the commit that shows it does) and freed. **Nothing is committed
-    /// and nothing is kept**: every buffer made here is freed before this returns, and no
-    /// frame ever rendered into one.
     fn test_quarter(&mut self, o: OutputId, name: &str, quarter: Quarter) -> Result<(), String> {
         let slot = &self.slots[o];
         let fourcc = self.cfg.format;
@@ -494,8 +397,6 @@ impl DrmHost {
         ))
     }
 
-    /// The picture turned half a turn or upright again, once the kernel accepted the planes'
-    /// rotation without a mode set.
     fn change_half(&mut self, o: OutputId, name: &str, half: bool) -> Result<(), String> {
         let slot = &self.slots[o];
         if slot.asked.half_turn() == half {
@@ -554,8 +455,6 @@ impl DrmHost {
         Ok(())
     }
 
-    /// The display turned off or on: the configuration's entry changes and a probe is started,
-    /// whose `reconcile` detaches the connector or brings it back.
     fn change_enabled(&mut self, o: OutputId, name: &str, on: bool) -> Result<(), String> {
         let slot = &self.slots[o];
         if matches!(slot.state, SlotState::Modesetting { .. }) {

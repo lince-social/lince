@@ -1,5 +1,3 @@
-//! Reduced, exact rates for schedule demand accounting.
-
 use std::{cmp::Ordering, num::NonZeroU64};
 
 use serde::{Deserialize, Serialize};

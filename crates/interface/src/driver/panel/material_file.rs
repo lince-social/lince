@@ -1,4 +1,3 @@
-//! Files imported by the inspector pass through the same bounded importer as pasted evidence.
 use lince_laboratory::material_import::METHOD;
 use lince_worker::{
     Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, Outcome, Request,

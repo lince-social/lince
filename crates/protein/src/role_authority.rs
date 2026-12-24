@@ -1,5 +1,3 @@
-//! Role policy composition and the Record read scope it grants.
-
 mod policies;
 
 pub use policies::policies_for_on;
@@ -24,10 +22,6 @@ use store::{
 
 const READ_PERMISSION: &str = "record:read";
 
-/// Resolves the Role policy for a Person and an optional mutation.
-///
-/// # Errors
-/// Returns an error if the Roles or their policies cannot be read.
 pub async fn policy_for(
     store: &Store,
     person: &str,
@@ -36,10 +30,6 @@ pub async fn policy_for(
     policy_for_on(&mut *store.pool.acquire().await?, person, operation).await
 }
 
-/// Resolves a Role policy on a caller-owned connection.
-///
-/// # Errors
-/// Returns an error if the Roles or their policies cannot be read.
 pub async fn policy_for_on(
     connection: &mut SqliteConnection,
     person: &str,
@@ -49,10 +39,6 @@ pub async fn policy_for_on(
     Ok(policy)
 }
 
-/// Returns Records admitted by any of the Person's Roles with read permission.
-///
-/// # Errors
-/// Returns an error if membership, visibility, or policy evaluation fails.
 pub async fn readable(store: &Store, person: &str) -> Result<HashSet<String>, ProteinError> {
     let pool = &store.pool;
     let mut result = HashSet::new();
@@ -99,12 +85,6 @@ pub async fn readable(store: &Store, person: &str) -> Result<HashSet<String>, Pr
     Ok(result)
 }
 
-/// Adds to admitted Records the threads attached to them and the messages in those threads,
-/// as far as each lies within the visibility ceiling. Read rules and personal read filters
-/// select taggable Records; a conversation is as visible as the Record it belongs to.
-///
-/// # Errors
-/// Returns an error if the conversation features or assertions cannot be read.
 pub(crate) async fn with_conversations(
     store: &Store,
     roots: &[String],
@@ -143,10 +123,6 @@ pub(crate) async fn with_conversations(
     .collect())
 }
 
-/// Lists the Record visibility targets of the Person's read-capable Roles.
-///
-/// # Errors
-/// Returns an error if membership, permissions, or visibility cannot be read.
 pub async fn visibility_ceiling(
     store: &Store,
     person: &str,
@@ -154,10 +130,6 @@ pub async fn visibility_ceiling(
     visibility_ceiling_on(&mut *store.pool.acquire().await?, person).await
 }
 
-/// Lists Role visibility targets on a caller-owned connection.
-///
-/// # Errors
-/// Returns an error if membership, permissions, or visibility cannot be read.
 pub async fn visibility_ceiling_on(
     connection: &mut SqliteConnection,
     person: &str,

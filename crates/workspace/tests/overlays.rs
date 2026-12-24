@@ -1,5 +1,3 @@
-//! The tutorial's card and Overview through the test protocol on the stage double (parity TU, OV).
-
 mod common;
 
 use common::Rig;
@@ -493,11 +491,6 @@ fn ov_cards_titles_items_and_the_keyboard() {
     assert_eq!(item_name(&"x".repeat(200)).chars().count(), 160);
 }
 
-/// Overview's live previews (EL-51; stage DS-76, DS-77): a backdrop made under Overview holds the
-/// cards' canvas and asks the Stage for each workspace's preview over its card, laid out node for
-/// node as Overview's own card; Overview's item buttons lie over the items where the Stage fits
-/// them, transparent, their names as tooltips (OV15); the two lists scroll as one, by the wheel
-/// and by the keyboard; closing hides both.
 #[test]
 fn ov_live_previews_lie_under_the_buttons_and_both_lists_scroll_as_one() {
     use lince_content::vocab::layer;
@@ -670,11 +663,6 @@ fn ov_live_previews_lie_under_the_buttons_and_both_lists_scroll_as_one() {
     assert!(!rig.shown(items.overview) && !rig.shown(bd));
 }
 
-/// The pointer over one of Overview's buttons highlights it (C-119's hover): an item button over
-/// its live preview takes a tint and the accent's border, a card's title a tint, and each goes
-/// back when the pointer leaves it; the Stage tells Content only when the pointer enters and
-/// leaves. The backdrop under Overview is no group of the accessibility tree: it has nothing to
-/// say, Overview says it all.
 #[test]
 fn ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_tree() {
     use lince_controls::look::HOVER_TINT;
@@ -769,11 +757,6 @@ fn ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_
     assert!(!backdrop, "the backdrop is not a group of the tree");
 }
 
-/// An item's button dragged onto another card's preview (OV24–OV32, stage DS-81): past 5 px the
-/// Stage is asked to take the drag, carrying the item, with the floating card made on demand; over
-/// a card its preview is outlined and the floating card says where the item goes; near the list's
-/// bottom the lists scroll; the end clears the outline and stops the scrolling; once the item
-/// shows in its new card (the Program's refresh), its button there has the keyboard.
 #[test]
 fn ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keyboard() {
     use lince_content::rows::NodeIdx;
@@ -992,9 +975,6 @@ fn ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keybo
     assert!(rig.shown(items.overview));
 }
 
-/// Edge scrolling (OV33–OV34) on the lists' shared offset: a drag's pointer near the bottom of the
-/// list scrolls both lists by themselves, faster the nearer the edge, by the time that passed
-/// (not by the steps taken); leaving the band stops it, and the end stops it.
 #[test]
 fn ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves() {
     use lince_content::scroll::edge_depth;

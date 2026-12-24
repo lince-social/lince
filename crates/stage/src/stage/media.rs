@@ -1,36 +1,3 @@
-//! Media streams on the Stage: moving pictures in an image slot (design: `05l` §2 and §11,
-//! `02d` §8.2 "Media and embedded content", `04c` C7 point 3; the contract is
-//! `lince_wire::media` and `ShellRequest::Stream`; written by the Media workstream, decisions in
-//! `crates/av/DECISIONS.md` from MD-15).
-//!
-//! ```text
-//! Stream { slot, source }        the stream's frames are what image slot `slot` shows, where
-//!         │                      `Image` prims name it (as they name a picture's slot)
-//!         ▼
-//! a frame is published           (the Stage's wake) its layout is seen: a texture, and upload
-//!         │                      memories granted; its time on the source's clock gives the
-//!         ▼                      vblank it belongs to: the output wakes one refresh before it
-//! compose, the views built       what shows the slot on this output (Live, on screen) is the
-//!         │                      producer's "shown"; the newest frame due at this frame's
-//!         ▼                      presentation time is latched, older ones go straight back
-//! record                         one buffer → image copy of the frame's damaged rectangle; the
-//!         │                      slot's record names the texture from its first copy on
-//!         ▼
-//! the frame completes            the memory goes back to the producer (G5)
-//! nothing shows it for 2 s       rest: the texture and every memory are released
-//! ```
-//!
-//! **The displayed size** (MD-30). What shows a slot also says how large its chunk is drawn, in
-//! device px; the producer is told with the first "shown" and again once the size has stayed the
-//! same for `SIZE_SETTLE_NS`, in steps, and decodes for it. When its frames change layout the
-//! stream has two textures for a moment: the slot's record keeps naming the one a frame was
-//! latched into last, whose queued frames are still shown at their times, until the first frame
-//! of the new layout is latched. A change of size never shows an empty slot.
-//!
-//! The Stage never waits on a producer: everything here is a ring pop, an atomic load or a
-//! table write, bounded by the three memories a stream has in circulation. With no stream
-//! attached every hook is one branch.
-
 use super::Stage;
 use super::windows::UploadMem;
 use crate::geom::Rect;
@@ -52,15 +19,11 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 
-/// The output whose clock carries a hidden stream's rest (no output shows it any more).
 const CARRIER: usize = 0;
 
-/// Upload memory a producer fills. Whatever thread drops it, the memory goes home through a
-/// channel and is released on the Stage thread.
 struct Mem {
     mem: Option<UploadMem>,
     home: mpsc::Sender<UploadMem>,
-    /// `StageStatus::stream_bytes`: frame memory made and not yet let go.
     bytes: Arc<AtomicU64>,
 }
 
@@ -90,22 +53,18 @@ impl Drop for Mem {
     }
 }
 
-/// A frame latched whose damaged rectangle waits to be copied into its texture.
 struct Copy {
     picture: Option<Picture>,
     mem: Box<Mem>,
     rect: [u32; 4],
-    /// The texture the frame goes into, and the frame's layout (the texture's).
     tex: u32,
     layout: Layout,
 }
 
-/// A memory a frame in flight reads.
 struct Busy {
     picture: Option<Picture>,
     serial: u64,
     mem: Box<Mem>,
-    /// The rectangle its copy read, and where it went.
     rect: [u32; 4],
     tex: u32,
     layout: Layout,
@@ -114,81 +73,50 @@ struct Busy {
 struct Stream {
     slot: u32,
     source: StreamSource,
-    /// The stream's newest layout.
     layout: Option<Layout>,
-    /// The texture of the newest layout (0: none: not made yet, at rest, or it could not be
-    /// made).
     tex: u32,
-    /// What the slot's record names: the texture a frame was latched into last (0: nothing),
-    /// and its layout. While a new layout has no frame yet, it is the texture of the one before.
     shown_tex: u32,
     shown_layout: Option<Layout>,
     shown_picture: Option<Picture>,
-    /// Bytes of each memory granted for the newest layout, and how many are in circulation.
     granted: usize,
     alive: usize,
     copy: Option<Copy>,
-    /// Memories frames in flight read.
     busy: VecDeque<Busy>,
-    /// Outputs that show the slot: a bit each.
     shown_on: u32,
-    /// The box the slot's chunk is drawn in on each output that shows it, in device px
-    /// (`[0, 0]`: not known there: a view in 3D).
     drawn_on: Vec<(u8, [u32; 2])>,
-    /// The largest of them; `None`: not known on one of them, or nothing shows it.
     drawn: Option<[u32; 2]>,
-    /// Since when `drawn` has been what it is.
     drawn_since: Ns,
-    /// The displayed size the producer was told.
     sent: Option<[u32; 2]>,
-    /// Since when nothing shows it; `None` while something does and once it is at rest.
     hidden_since: Option<Ns>,
-    /// The time of the queued frame the outputs' wakes were last armed for.
     armed_for: Option<Ns>,
     latched: u64,
     last_pts: Option<MediaNs>,
     wakes: u64,
 }
 
-/// What the Stage holds for a stream (`Stage::stream_probe`): tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamProbe {
     pub layout: Option<Layout>,
-    /// The texture of its newest layout; 0 for none.
     pub tex: u32,
-    /// The texture the slot's record names (0: nothing): `tex`, or the one of the layout before
-    /// until the first frame of the newest is latched.
     pub shown_tex: u32,
-    /// The box its chunk is drawn in, device px (the largest over what shows it), and the size
-    /// its producer was told.
     pub drawn: Option<[u32; 2]>,
     pub size: Option<[u32; 2]>,
-    /// Outputs that show its slot: a bit each.
     pub shown_on: u32,
     pub resting: bool,
-    /// Frames latched so far, and the time of the last one.
     pub latched: u64,
     pub last_pts: Option<MediaNs>,
-    /// Frames published and not yet latched.
     pub queued: usize,
-    /// Upload memories in circulation.
     pub memories: usize,
-    /// Wakes armed for frames not yet due.
     pub wakes: u64,
-    /// The producer's end is gone.
     pub ended: bool,
 }
 
-/// The media streams attached to image slots.
 pub(crate) struct Streams {
     list: Vec<Stream>,
     home_tx: mpsc::Sender<UploadMem>,
     home_rx: mpsc::Receiver<UploadMem>,
-    /// Scratch: the chunks that name a slot.
     places: Vec<(Row, Rect)>,
-    /// Scratch: memories a call handed back for release.
     unused: Vec<Memory>,
-    /// A frame's copy reported the device lost: every stream ends at the next turn.
     lost: bool,
 }
 
@@ -214,7 +142,6 @@ impl std::fmt::Debug for Streams {
     }
 }
 
-/// The DRM format a stream's texture is made as.
 fn fourcc(format: PixelFormat) -> u32 {
     match format {
         PixelFormat::Rgbx8 => drm_format::XBGR8888,
@@ -224,30 +151,23 @@ fn fourcc(format: PixelFormat) -> u32 {
     }
 }
 
-/// A latched frame's memory as the Stage made it; a memory of another make is dropped.
 fn own(mem: Memory) -> Option<Box<Mem>> {
     mem.into_any().downcast::<Mem>().ok()
 }
 
 impl Streams {
-    /// A producer sent something the Stage has not looked at. Part of the loop's re-check after
-    /// it arms its wake.
     pub(crate) fn has_mail(&self) -> bool {
         (self.lost && !self.list.is_empty()) || self.list.iter().any(|s| s.source.has_mail())
     }
 
-    /// The device is lost (a copy said so, or a test does): the streams end at the next turn.
     pub(crate) fn lose(&mut self) {
         self.lost = true;
     }
 
-    /// A latched frame waits for its copy.
     pub(crate) fn has_copies(&self) -> bool {
         self.list.iter().any(|s| s.copy.is_some())
     }
 
-    /// Records the copies of the frames latched: one rectangle each, from the frame's memory into
-    /// the stream's texture. The memory is busy until `serial` completes.
     pub(crate) fn record(&mut self, enc: &mut FrameEncoder<'_>, serial: u64) -> GpuResult<()> {
         for s in &mut self.list {
             let Some(copy) = s.copy.take() else {
@@ -291,7 +211,6 @@ impl Streams {
         Ok(())
     }
 
-    /// With no GPU the copies "happen" at once; the memories are busy until `serial`.
     pub(crate) fn record_null(&mut self, serial: u64) {
         for s in &mut self.list {
             if let Some(copy) = s.copy.take() {
@@ -307,8 +226,6 @@ impl Streams {
         }
     }
 
-    /// Frame `serial` was given up before it was submitted: its copies are recorded again by the
-    /// next frame.
     pub(crate) fn requeue(&mut self, serial: u64) {
         for s in &mut self.list {
             while s.busy.back().is_some_and(|b| b.serial == serial) {
@@ -343,15 +260,12 @@ impl Streams {
         }
     }
 
-    /// Releases the upload memories that came home.
     fn release_home(&mut self) {
         while self.home_rx.try_recv().is_ok() {}
     }
 }
 
 impl<H: Host> Stage<H> {
-    /// `ShellRequest::Stream`: image slot `slot` shows the frames of `source` from now on. A
-    /// stream already there is replaced; a picture in the slot is no longer shown.
     pub(crate) fn attach_stream(&mut self, slot: u32, mut source: StreamSource) {
         if !(slots::SURFACE..slots::SURFACE_END).contains(&slot) || self.surfaces.media.lost {
             self.counters.requests_ignored += 1;
@@ -391,8 +305,6 @@ impl<H: Host> Stage<H> {
         self.media_arm(now_ns());
     }
 
-    /// The stream of `slot`, if any, ends: its texture and memories go, the slot shows nothing,
-    /// and its producer learns that nobody holds the stream. `ShellRequest::DropImage`.
     pub(crate) fn detach_stream(&mut self, slot: u32) {
         let Some(i) = self.surfaces.media.list.iter().position(|s| s.slot == slot) else {
             return;
@@ -412,7 +324,6 @@ impl<H: Host> Stage<H> {
         self.surfaces.media.release_home();
     }
 
-    /// Every stream ends: the Stage stops, or its device is lost.
     pub(crate) fn stop_media(&mut self) {
         while let Some(slot) = self.surfaces.media.list.last().map(|s| s.slot) {
             self.detach_stream(slot);
@@ -420,7 +331,6 @@ impl<H: Host> Stage<H> {
         self.surfaces.media.release_home();
     }
 
-    /// What the Stage holds for the stream of `slot`: tests.
     pub fn stream_probe(&self, slot: u32) -> Option<StreamProbe> {
         let s = self.surfaces.media.list.iter().find(|s| s.slot == slot)?;
         Some(StreamProbe {
@@ -440,8 +350,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// Producers sent frames, layouts, seeks: taken with the other mail of a turn. Returns
-    /// whether anything arrived.
     pub(crate) fn on_media(&mut self) -> bool {
         if self.surfaces.media.list.is_empty() {
             return false;
@@ -464,8 +372,6 @@ impl<H: Host> Stage<H> {
         any
     }
 
-    /// Takes what stream `i`'s producer sent: frames into its queue, a new layout into a texture
-    /// and memories.
     fn stream_mail(&mut self, i: usize) {
         let media = &mut self.surfaces.media;
         let s = &mut media.list[i];
@@ -489,7 +395,6 @@ impl<H: Host> Stage<H> {
         self.stream_supply(i);
     }
 
-    /// A shown stream has its texture and its memories; one at rest, or not shown yet, has none.
     fn stream_supply(&mut self, i: usize) {
         let s = &mut self.surfaces.media.list[i];
         let Some(layout) = s.layout else {
@@ -521,12 +426,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether anything shows stream `i`'s slot on output `o`, and how large, judged with the
-    /// views as they are: a chunk that names the slot, in an item drawn Live by a view of that
-    /// output, with its box on screen; its size is the chunk's own box by the placement's scale
-    /// and the view's (it does not depend on where the item is). Tells the producer when the
-    /// answer over all outputs changes; the size it is told follows in `media_arm`, once it has
-    /// settled.
     fn stream_shown(&mut self, i: usize, o: usize) {
         let Stage {
             surfaces,
@@ -622,8 +521,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Compose, once this frame's views are built: what shows each stream on output `o`, and the
-    /// frames due when this frame is presented.
     pub(crate) fn media_frame(&mut self, o: usize, t_present: Ns) {
         if self.surfaces.media.list.is_empty() {
             return;
@@ -637,9 +534,6 @@ impl<H: Host> Stage<H> {
         self.media_arm(now_ns());
     }
 
-    /// Latches the newest frame of stream `i` that is due at `t_present`: it waits for its copy
-    /// into the texture of its layout, the slot's record names that texture, and the chunks that
-    /// name the slot are damaged.
     fn stream_latch(&mut self, i: usize, t_present: Ns) {
         let media = &mut self.surfaces.media;
         let s = &mut media.list[i];
@@ -708,8 +602,6 @@ impl<H: Host> Stage<H> {
         self.damage_image_slot(slot);
     }
 
-    /// Called only for a composed frame that reached the host. Keep this
-    /// separate from GPU completion, which only retires upload memory.
     pub(crate) fn media_submitted(&mut self, output: usize, serial: u64) {
         for stream in &mut self.surfaces.media.list {
             if !stream.source.wants_presentations() { continue; }
@@ -730,7 +622,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Frame `serial` completed: the memories its copies read go back to their producers.
     pub(crate) fn media_completed(&mut self, serial: u64) {
         for s in &mut self.surfaces.media.list {
             while s.busy.front().is_some_and(|b| b.serial <= serial) {
@@ -744,16 +635,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A wake fired on output `o` (a frame's time is near, or a hidden stream's rest is due).
     pub(crate) fn media_wake(&mut self, _o: usize, now: Ns) {
         if !self.surfaces.media.list.is_empty() {
             self.media_arm(now);
         }
     }
 
-    /// For every stream: its next queued frame makes the outputs that show it compose for the
-    /// vblank the frame belongs to (damaged now when that is the next one, a wake one refresh
-    /// before it otherwise); a stream nothing has shown for `REST_NS` is put to rest.
     fn media_arm(&mut self, now: Ns) {
         for i in 0..self.surfaces.media.list.len() {
             let media = &mut self.surfaces.media;
@@ -844,7 +731,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Output `o` wakes at `at` although nothing is damaged yet.
     fn media_wake_at(&mut self, o: usize, now: Ns, at: Ns) {
         if let Some(out) = self.outputs.get_mut(o) {
             let action = out.clock.request_wake(now, at);

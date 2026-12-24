@@ -1,41 +1,23 @@
-//! What the program is told to do, and where its data lives.
-//!
-//! The development data directory is separate from the owner's: the owner's Lince is running and
-//! holds the real one. The program computes where the owner's directory is (a path, nothing is
-//! opened) and refuses any data directory that is it, inside it, or contains it.
-
 use std::path::{Path, PathBuf};
 
-/// Environment variable that names the development data directory.
 pub const DATA_ENV: &str = "LINCE_INTERFACE_DATA";
 
-/// What to run.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Fill the development data directory with the fixture Records and scenes.
     Fixtures(FixtureOptions),
-    /// The backend, the adapter and its checks, without a window.
     Headless(HeadlessOptions),
-    /// The whole path without a window: backend, adapter, Content, the Stage on its null host.
     E2e(E2eOptions),
-    /// The first window: the relation view's cards in a window inside the host compositor.
     Window(WindowOptions),
-    /// Cases driven by the names of the program's controls, each on a temporary data directory
-    /// and Cell of its own (`driver`).
     Drive(crate::driver::suite::Options),
     Help,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FixtureOptions {
-    /// Records of the relation view (H1, H3).
     pub records: usize,
-    /// Links among them.
     pub links: usize,
-    /// Records behind the daily scene's Areas.
     pub daily_records: usize,
     pub seed: u64,
-    /// Rebuild the scene journal even if one exists.
     pub fresh_scene: bool,
 }
 
@@ -53,9 +35,7 @@ impl Default for FixtureOptions {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeadlessOptions {
-    /// Edits made through the backend while the query is live, to watch the row changes.
     pub edits: usize,
-    /// Write the run's record as JSON here.
     pub record: Option<PathBuf>,
 }
 
@@ -70,11 +50,8 @@ impl Default for HeadlessOptions {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct E2eOptions {
-    /// Edits made through the backend once the cards are drawn.
     pub edits: usize,
-    /// The camera's zoom; 1.0 shows cards large enough to be built.
     pub zoom: f64,
-    /// The camera's centre; the saved camera's when absent.
     pub centre: Option<[f64; 2]>,
     pub record: Option<PathBuf>,
 }
@@ -90,33 +67,21 @@ impl Default for E2eOptions {
     }
 }
 
-/// The Stage's host for `window` (`--host`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Host {
-    /// A window inside the running Wayland compositor.
     #[default]
     Nested,
-    /// The displays themselves as the desktop (park mode): KMS through `lince-host-drm`, from a
-    /// free virtual terminal.
     Drm,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowOptions {
-    /// Scripted pan, zoom and drag, each measured.
     #[cfg(feature = "measure")]
     pub script: bool,
-    /// H1's workload (`--physics`): the overview of the relation view while its graph layout
-    /// runs, one card held and carried while the canvas pans, then the layout settling. Without
-    /// it, H3's: pan, zoom and drag of built cards, and local echo.
     #[cfg(feature = "measure")]
     pub physics: bool,
-    /// Keep the window open this long after the script.
     pub seconds: u64,
-    /// Thread priorities (P-28): the frontend above the backend. Off with `--no-priorities`.
     pub priorities: bool,
-    /// Busy work for the backend while the script runs: this many tasks running the relation
-    /// view's query again and again (`--backend-load N`), to measure the frontend under it.
     #[cfg(feature = "measure")]
     pub backend_load: usize,
     pub zoom: f64,
@@ -126,104 +91,46 @@ pub struct WindowOptions {
     pub height: u32,
     #[cfg(feature = "measure")]
     pub record: Option<PathBuf>,
-    /// Collect per-display counters without entering the scripted fixture mode.
     #[cfg(feature = "measure")]
     pub park_trace: bool,
-    /// Other programs' windows: the Compositor runs in the Stage's loop (`--compositor`), and
-    /// these commands are started on its socket (`--program CMD`, repeatable).
     pub compositor: bool,
     pub programs: Vec<String>,
-    /// Helpers started with desktop-automation permissions (`--helper GRANTS=CMD`, repeatable;
-    /// implies the Compositor): each gets a connection of its own with exactly those grants.
     pub helpers: Vec<String>,
-    /// Xwayland for X11 programs (`--xwayland`; implies the Compositor).
     pub xwayland: bool,
-    /// A headless output at 1000 Hz instead of a window: frames back to back (`--back-to-back`).
     #[cfg(feature = "measure")]
     pub back_to_back: bool,
-    /// Content's accessibility tree goes to the AccessKit adapter thread (off: `--no-access`).
     pub access: bool,
-    /// The default elements' check (`--elements`, P-31): after the script, the toolbar (revealed
-    /// by the corner mark) is carried by the Stage's move to a new place on the screen (or back
-    /// to its default place when it was moved before), which the Stage saves; the next run
-    /// restores it there.
     #[cfg(feature = "measure")]
     pub elements: bool,
-    /// A terminal on the canvas (`--terminal`, unsaved): a shell in a pseudo-terminal through the
-    /// Backend's terminal module; after the script, a line typed into it and a flood of output
-    /// (`seq 1 100000`), measured.
     #[cfg(feature = "measure")]
     pub terminal: bool,
-    /// A code editor on the canvas (`--editor`, unsaved) over a generated 100,000-line Rust
-    /// document: after the script, scrolled with the wheel and typed into, measured (a text-heavy
-    /// view).
     #[cfg(feature = "measure")]
     pub editor: bool,
-    /// Pictures of the window (`--snapshot`): the first output as composed once the start-up is
-    /// over and at the end of the run, written beside the record as `.start.ppm` and `.end.ppm`,
-    /// where the host can read its output back (the headless host of `--back-to-back`; the nested
-    /// host gives none).
     #[cfg(feature = "measure")]
     pub snapshot: bool,
-    /// The canvas swept ±400 units at 400 units a second for this many seconds after the script
-    /// (`--pan-seconds N`), as the phase "pan": other programs' windows playing while it moves.
     #[cfg(feature = "measure")]
     pub pan_seconds: u64,
-    /// The default toolbar removed by the user's path (`--elements-remove`, P-31): revealed,
-    /// selected with Ctrl + right click, Delete, and the deletion dialog's Delete chosen from the
-    /// keyboard; the Stage saves the removal, and the next run does not bring it back.
     #[cfg(feature = "measure")]
     pub elements_remove: bool,
-    /// Pictures on the canvas (`--images N`, unsaved): N items in a grid, each showing
-    /// `files/pictures/pic-<i>.png` through Content's `image_source` (a Fetch the adapter answers);
-    /// after the script, the time until every picture has landed and a pan over them, measured.
     #[cfg(feature = "measure")]
     pub images: u32,
-    /// The spatial room (`--room`, P-47): the run starts on the fixture's Room workspace, shown in
-    /// 3D over its World, instead of the relation view, without the script; it holds for
-    /// `--seconds` and records its frames (the room's first frames: its uploads and imports).
     #[cfg(feature = "measure")]
     pub room: bool,
-    /// The memory of a hidden workspace (`--switch`, P-56, P-57): once the session rests (the
-    /// layout at rest, the pictures landed, the programs shown), the canvas goes to an empty
-    /// workspace for 4.5 s and back, the process's and the GPU's memory sampled around each
-    /// switch, and the whole memory audit at rest, after each switch and after a trim at the end.
     #[cfg(feature = "measure")]
     pub switch: bool,
-    /// Freed heap memory given back to the system after a burst of Content's releases (P-58); off
-    /// with `--no-trim`.
     pub trim: bool,
-    /// The Stage's host (`--host nested|drm`, P-68): a window inside the running compositor, or
-    /// the displays themselves as the desktop. `--back-to-back` takes the headless host instead.
     pub host: Host,
-    /// The desktop session (`--session`, P-82): no script, other programs' windows and Xwayland,
-    /// on the displays themselves unless a later `--host` says otherwise, and no end until "Log
-    /// out of Park" (or the Stage's own end); `--seconds` is not read.
     pub session: bool,
-    /// A case driven through this run (`driver`): no window, the case's own output on the null
-    /// host or the headless host, and its steps once the program is up.
     pub drive: Option<crate::driver::Drive>,
-    /// The run lasts until its window ends (the product's window, `product`): a close without a
-    /// tray icon, "Quit Lince", a restart or an owner backup asked for, or the Stage's own end.
-    /// `--seconds` is not read, and nothing of the workloads is waited for.
     pub until_end: bool,
-    /// What the run opens by itself once Content runs (the product's `--showoff` and
-    /// `--laboratory-fiote`).
     pub opens: Opens,
-    /// Programs started on the Compositor's socket with literal arguments, no shell (the
-    /// product's `-- PROGRAM ARGUMENTS`); `programs` are shell lines.
     pub applications: Vec<Vec<String>>,
-    /// The nested host's windows, one output each (the product's `--park-outputs N`).
     pub outputs: usize,
 }
 
-/// What a run opens by itself, as the user would from the store or the palette.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opens {
-    /// The Showoff workspace (`driver::showoff`): shown, and made first when there is none.
     pub showoff: bool,
-    /// The Laboratory's panel (`driver::laboratory`), where the real Fiote conversation test and
-    /// the interface cases are started.
     pub laboratory: bool,
 }
 
@@ -284,24 +191,15 @@ impl Default for WindowOptions {
     }
 }
 
-/// The program's configuration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
-    /// The data directory. In `lince-interface`, the development one: the Cell's data in `cell/`, the
-    /// scene journal in `scene/`. In the product, Lince's own data directory: the Cell's data is
-    /// the directory itself (`cell`), the scene journal in `scene/`, and the interface's other
-    /// files beside the Cell's (`interface.lingua`, `park.json`, `custom-castles/`, …).
     pub data_dir: PathBuf,
-    /// Where the Cell's data is when it is not `cell/` in the data directory.
     pub cell: Option<PathBuf>,
-    /// Worker threads of the backend's runtime.
     pub backend_threads: usize,
     pub command: Command,
 }
 
 impl Config {
-    /// The product's configuration: the interface on Lince's own data directory, whose Cell the
-    /// product opened (`product`). No command: the product says what runs.
     pub fn product(data_dir: PathBuf) -> Config {
         Config {
             cell: Some(data_dir.clone()),
@@ -322,7 +220,6 @@ impl Config {
     }
 }
 
-/// The default development data directory: `$XDG_DATA_HOME/lince-interface/dev`.
 pub fn default_data_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -335,8 +232,6 @@ fn same_or_nested(a: &Path, b: &Path) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 
-/// Refuses a data directory that is the owner's, inside it, or contains it. `owner` is where
-/// today's Lince keeps its data; it is compared as given and, when it exists, resolved.
 pub fn check_separate(data_dir: &Path, owner: Option<&Path>) -> Result<(), String> {
     if !data_dir.is_absolute() {
         return Err(format!(
@@ -356,7 +251,6 @@ pub fn check_separate(data_dir: &Path, owner: Option<&Path>) -> Result<(), Strin
     Ok(())
 }
 
-/// The usage text around the `window` command's own lines, which differ with `--features measure`.
 macro_rules! usage {
     ($window:literal) => {
         concat!(
@@ -437,7 +331,6 @@ fn number<T: std::str::FromStr>(flag: &str, value: Option<String>) -> Result<T, 
         .map_err(|_| format!("{flag}: not a number"))
 }
 
-/// Parses the arguments after the program name.
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
     let mut args = args.into_iter();
     let mut data_dir = std::env::var_os(DATA_ENV).map(PathBuf::from);
@@ -655,8 +548,6 @@ mod tests {
         );
     }
 
-    /// The product's layout: the Cell's data is the data directory itself, the scene `scene/` in
-    /// it; `lince-interface`'s keeps the Cell in `cell/`.
     #[test]
     fn the_products_cell_is_its_data_directory() {
         let product = Config::product(PathBuf::from("/home/someone/.config/lince"));
@@ -777,7 +668,6 @@ mod tests {
         assert!(USAGE.contains("--session"));
     }
 
-    /// Without `--features measure` the measured workloads' options are not known.
     #[cfg(not(feature = "measure"))]
     #[test]
     fn the_measured_options_need_the_measure_feature() {

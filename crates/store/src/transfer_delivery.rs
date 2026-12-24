@@ -1,5 +1,3 @@
-//! Storage for delivering Transfers between Organs.
-
 mod application;
 mod evidence;
 mod nonces;

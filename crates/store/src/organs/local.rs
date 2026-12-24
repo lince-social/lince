@@ -14,12 +14,10 @@ use crate::{
     write_tx,
 };
 
-/// The Record slug identifying the Organ hosted by this Cell.
 pub const LOCAL_ORGAN_SLUG: &str = "local-organ";
 
 const CELL_SURFACE_CONFIG: &str = "lince.cell.surface";
 
-/// The local Organ Record and its Cell surface configuration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OrganRecord {
     pub uid: String,
@@ -30,10 +28,6 @@ pub struct OrganRecord {
     pub local: bool,
 }
 
-/// Ensures the Cell has a local Organ and keeps its configured URL when omitted.
-///
-/// # Errors
-/// Propagates Organ, Cell, and vocabulary setup failures.
 pub async fn ensure_local(pool: &SqlitePool, base_url: &str) -> Result<OrganRecord, StoreError> {
     let mut base_url = Cow::Borrowed(normalize_base_url(base_url));
     if base_url.is_empty()
@@ -82,7 +76,6 @@ pub async fn ensure_local(pool: &SqlitePool, base_url: &str) -> Result<OrganReco
     local(pool).await?.ok_or(StoreError::RowNotFound)
 }
 
-/// Checks whether this Cell already holds Records or vocabulary that prevent joining.
 pub async fn holds_own_records(pool: &SqlitePool) -> Result<bool, StoreError> {
     let _presence = Span::new("organ-own-record-presence-await");
     let records: bool = query_scalar(
@@ -100,11 +93,6 @@ pub async fn holds_own_records(pool: &SqlitePool) -> Result<bool, StoreError> {
     Ok(records || meanings)
 }
 
-/// Adopts another Organ identity on a Cell with no independent records.
-///
-/// # Errors
-/// Refuses replacing an Organ with retained records or vocabulary and propagates
-/// transaction failures.
 pub async fn adopt_identity(
     pool: &SqlitePool,
     joined_organ_uid: &str,
@@ -211,7 +199,6 @@ macro_rules! local_select {
     };
 }
 
-/// Reads just the local Organ's title.
 pub async fn local_head(pool: &SqlitePool) -> Result<Option<String>, StoreError> {
     let _head = Span::new("organ-local-head-await");
     query_scalar(local_select!("r.head"))
@@ -221,7 +208,6 @@ pub async fn local_head(pool: &SqlitePool) -> Result<Option<String>, StoreError>
         .await
 }
 
-/// Reads the local Organ and its advertised surface, if one is configured.
 pub async fn local(pool: &SqlitePool) -> Result<Option<OrganRecord>, StoreError> {
     let Some((uid, slug, head, body)) = query_as(local_select!("r.uid, r.slug, r.head, r.body"))
         .bind(LOCAL_ORGAN_SLUG)

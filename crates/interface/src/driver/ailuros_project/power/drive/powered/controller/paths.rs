@@ -1,5 +1,3 @@
-//! Compare an integrated request, fused estimate and independent reference
-//! without treating simulated motion as a physical observation.
 use super::*;
 use crate::driver::ailuros_project::library::draw::Canvas;
 use lince_content::{

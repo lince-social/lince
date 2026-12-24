@@ -1,21 +1,3 @@
-//! The "Native component" inspector (the edit panel's "Edit native component"; EL-65): the parts
-//! of the selected element, one chosen and looked at, and the edits of an instance — its text,
-//! its layout, its tokens, removing, duplicating, undoing, saving it as a library component.
-//!
-//! **What it is built over.** An element exposes its parts as rows: every row
-//! of it with a role and a name is a part ([`parts`]: its role, name, text and laid-out size).
-//! The inspector lists them from Content's own rows, a page at a time, and shows the chosen
-//! one. That half needs nothing else and is always there.
-//!
-//! **Canvas authoring.** Changing a part belongs to the canvas host (authored
-//! edits with receipts, the component library), which the components reach through [`Host`] (a World
-//! extension). Each edit leaves as a [`Command`] and its answer is the status line. The desktop installs the same Canvas
-//! submitter for a manual edit and for a reviewed desktop command. A detached inspector
-//! still works for reading, and refuses an edit when it has no host.
-//!
-//! The panel is an ordinary element made when first asked for ([`open`], which the Program
-//! calls for `Op::EditComponent`), pinned to the screen; its state is kept apart from its rows.
-
 use crate::item::ItemControls;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -49,33 +31,27 @@ pub const NO_PARTS: &str =
     "This element shows no parts now. Bring it into view at a readable size, then refresh.";
 pub const GONE: &str = "The placement was removed.";
 pub const SELECT_PART: &str = "Select a part first.";
-/// Said for every edit while no canvas host is installed.
 pub const NOT_YET: &str = "Editing a native component's parts is not available yet. The parts shown are the ones the element exposes.";
-/// Parts listed at a time.
 pub const PAGE: usize = 12;
-/// The panel's box and where it is pinned: the bottom-right corner, 16 px in.
 pub const SIZE: [f32; 2] = [360.0, 560.0];
 pub const PIN: ScreenPin = ScreenPin {
     anchor: [1.0, 1.0],
     offset: [-16.0, -16.0],
     scale: 1.0,
 };
-/// The longest text a part's editor or a property's field takes.
 pub const MAX_TEXT: usize = 4096;
 
-/// A part of an element: one of its rows that has a role and a name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
     pub node: NodeIdx,
     pub role: Arc<str>,
     pub name: Arc<str>,
     pub text: Option<Arc<str>>,
-    /// Its laid-out size in logical px, once it was laid out.
     pub size: Option<[f32; 2]>,
 }
 
-/// A property of a part ("Part properties").
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "A property of a part (\"Part properties\").")]
 #[serde(
     tag = "op",
     content = "args",
@@ -83,26 +59,28 @@ pub struct Part {
     deny_unknown_fields
 )]
 pub enum Property {
-    /// Its children flow in a row (`true`) or a column.
+    #[schemars(description = "Its children flow in a row (`true`) or a column.")]
     Row(bool),
     Wrap(bool),
     Show(bool),
-    /// A token's value for this part; `None` inherits it again.
+    #[schemars(description = "A token's value for this part; `None` inherits it again.")]
     Token {
         token: String,
         value: Option<String>,
     },
-    /// Pixels or "auto".
+    #[schemars(description = "Pixels or \"auto\".")]
     Dimensions {
         width: String,
         height: String,
     },
-    /// "Add flow group inside this part".
+    #[schemars(description = "\"Add flow group inside this part\".")]
     AddFlowGroup,
 }
 
-/// An edit of the inspected element, for the canvas host; a part is named by its name.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(
+    description = "An edit of the inspected element, for the canvas host; a part is named by its name."
+)]
 #[serde(
     tag = "op",
     content = "args",
@@ -110,7 +88,7 @@ pub enum Property {
     deny_unknown_fields
 )]
 pub enum Command {
-    /// The chosen part's text as edited.
+    #[schemars(description = "The chosen part's text as edited.")]
     Apply {
         part: Arc<str>,
         text: String,
@@ -123,7 +101,7 @@ pub enum Command {
     },
     Duplicate,
     Undo,
-    /// Save the element as a library component of this name.
+    #[schemars(description = "Save the element as a library component of this name.")]
     Save {
         name: String,
     },
@@ -133,10 +111,8 @@ pub enum Command {
     },
 }
 
-/// Carries an edit of an element out and answers with the status line.
 pub type Run = dyn Fn(&mut World, ItemId, Command) -> Result<Arc<str>, Arc<str>>;
 
-/// The canvas host's part. With none installed every edit says it is not available yet.
 #[derive(Clone)]
 pub struct Host {
     pub run: Rc<Run>,
@@ -148,25 +124,18 @@ impl std::fmt::Debug for Host {
     }
 }
 
-/// What the inspector keeps apart from its rows (a World extension, made at first use).
 #[derive(Debug)]
 pub struct State {
-    /// The panel while it exists, and the Stage workspace it was made in.
     pub item: Cell<Option<ItemId>>,
     workspace: Cell<u8>,
-    /// The element inspected.
     pub target: Signal<Option<ItemId>>,
-    /// Marked by "Refresh" and after an edit: the parts are read again.
     pub rev: Signal<u32>,
-    /// The chosen part and the first part listed.
     pub selected: Signal<Option<NodeIdx>>,
     pub offset: Signal<usize>,
     pub status: Signal<Arc<str>>,
-    /// The chosen part's text editor, while it is built.
     editor: Cell<Option<NodeIdx>>,
 }
 
-/// The inspector's state, made under the root scope the first time it is asked for.
 pub fn state(w: &mut World) -> Rc<State> {
     if let Some(s) = w.ext::<State>() {
         return s;
@@ -188,8 +157,6 @@ pub fn state(w: &mut World) -> Rc<State> {
     s
 }
 
-/// The parts element `item` exposes now: its live rows with a role and a name (or a text), in
-/// the order they were made. An element that is not built has none.
 pub fn parts(w: &World, item: ItemId) -> Vec<Part> {
     let mut out: Vec<Part> = Vec::new();
     for (&n, s) in &w.rows.semantics {
@@ -214,12 +181,10 @@ pub fn parts(w: &World, item: ItemId) -> Vec<Part> {
     out
 }
 
-/// A part's line in the list: "{role} · {name}".
 pub fn part_line(p: &Part) -> String {
     format!("{} · {}", p.role, crate::edit::cut(&p.name, 40))
 }
 
-/// A part's details under the list.
 pub fn part_details(p: &Part) -> String {
     let size = match p.size {
         Some([w, h]) => format!("{w:.0} × {h:.0} px"),
@@ -228,8 +193,6 @@ pub fn part_details(p: &Part) -> String {
     format!("{}\nName {}\nSize {size}", p.role, p.name)
 }
 
-/// Opens the inspector on element `target` (the Program, for `Op::EditComponent`): the panel is
-/// made if it is not there, in the workspace the first output shows.
 pub fn open(w: &mut World, target: ItemId) {
     let st = state(w);
     if !w.items.contains_key(&target) {
@@ -276,7 +239,6 @@ pub fn open(w: &mut World, target: ItemId) {
     }
 }
 
-/// Hides the inspector; what was typed in it goes with its rows.
 pub fn close(w: &mut World) {
     let st = state(w);
     w.set(st.target, None);
@@ -290,8 +252,6 @@ fn refresh(w: &mut World, st: &State) {
     w.set(st.rev, n);
 }
 
-/// Sends an edit to the canvas host and says its answer; without a host, that it is not
-/// available yet.
 fn act(w: &mut World, st: &State, command: Command) {
     let Some(target) = w.peek(st.target).flatten() else {
         return;
@@ -305,7 +265,6 @@ fn act(w: &mut World, st: &State, command: Command) {
     w.set(st.status, said);
 }
 
-/// The chosen part's name, or the status line says to choose one.
 fn chosen(w: &mut World, st: &State) -> Option<Arc<str>> {
     let found = w
         .peek(st.target)
@@ -475,8 +434,6 @@ fn draw(w: &mut World, holder: NodeIdx, st: &Rc<State>, target: ItemId, offset: 
     });
 }
 
-/// "Part properties": the layout, a token, the dimensions and a new flow group of the chosen
-/// part, each an edit for the canvas host.
 fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {
     look::label(w, holder, BODY, INK, PROPERTIES);
     let set = |w: &mut World, parent: NodeIdx, caption: &str, property: Property| {

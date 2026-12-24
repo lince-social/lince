@@ -1,5 +1,3 @@
-//! Spatial editing for local workspaces. Every edit shares the scene worker's
-//! version check, journal undo group and existing World record-change path.
 pub(crate) mod behavior;
 mod bulk_material;
 mod controls;
@@ -49,9 +47,6 @@ pub(crate) fn install(w: &mut World, tx: tokio::sync::mpsc::Sender<Job>) {
     ))));
 }
 
-/// The toolbar's "Edit floor topology" for Stage workspace `ws`: its Topology Castle, whose Floor
-/// editor it holds, shown and given the keyboard, or placed at the view's centre when the
-/// workspace has none (the old button opened the floor editor in place of the edit panel).
 fn floor_editor(w: &mut World, ws: u8) {
     let space = crate::workspace::pid_of_stage(w, ws);
     let topology = w.ext::<Declared>().and_then(|p| {
@@ -67,7 +62,6 @@ fn floor_editor(w: &mut World, ws: u8) {
         }
     }
 }
-/// The Topology Castles declared, with their workspaces.
 #[derive(Default)]
 struct Declared(std::cell::RefCell<Vec<(ItemId, Pid)>>);
 pub(crate) fn declare(w: &mut World, item: ItemId, n: &NewItem) -> bool {
@@ -96,30 +90,22 @@ pub(crate) struct Request {
     poster: Poster,
     data: Signal<Option<Arc<Data>>>,
     status: Status,
-    /// Its number among the Castle's requests ([`Told::send`]).
     seq: u64,
 }
 
-/// What the Castle's status line has told since its requests began: how many requests it sent,
-/// and how many had been sent when the refusal (or notice) on show was made. An answer that
-/// brings no refusal clears the line only of what was on show before its request left — what the
-/// person saw when they pressed — never of a refusal made while it was on its way.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Told {
     sent: u64,
     shown_at: Option<u64>,
 }
 impl Told {
-    /// A request leaves: its number.
     fn send(&mut self) -> u64 {
         self.sent += 1;
         self.sent
     }
-    /// A refusal or a notice is put on the line now.
     fn say(&mut self) {
         self.shown_at = Some(self.sent);
     }
-    /// Request `seq` was answered with no refusal: whether the line is cleared.
     fn clears(&mut self, seq: u64) -> bool {
         if self.shown_at.is_some_and(|at| at >= seq) {
             return false;
@@ -129,7 +115,6 @@ impl Told {
     }
 }
 
-/// The Castle's status line ("Topology edit") and what it has told.
 #[derive(Clone, Copy)]
 struct Status {
     line: Signal<Arc<str>>,
@@ -145,22 +130,18 @@ impl Status {
     fn line(self, w: &mut World) -> Arc<str> {
         w.get(self.line)
     }
-    /// Puts a refusal or a notice on the line.
     fn say(self, w: &mut World, text: impl Into<Arc<str>>) {
         let mut t = w.peek(self.told).unwrap_or_default();
         t.say();
         w.set(self.told, t);
         w.set(self.line, text.into());
     }
-    /// A request leaves: its number.
     fn send(self, w: &mut World) -> u64 {
         let mut t = w.peek(self.told).unwrap_or_default();
         let seq = t.send();
         w.set(self.told, t);
         seq
     }
-    /// Request `seq` was answered: its refusal goes on the line; with none, the line is cleared
-    /// unless it holds something said after the request left.
     fn answered(self, w: &mut World, seq: u64, refusal: Option<String>) {
         match refusal {
             Some(e) => self.say(w, e),
@@ -174,8 +155,6 @@ impl Status {
         }
     }
 }
-/// The view an edit pressed now was made from (`shown`, the version the Castle shows), which the
-/// worker checks it against; none for a read or an undo, which act on the newest scene.
 fn made_from(op: &Op, shown: Option<u64>) -> Option<u64> {
     if matches!(op, Op::Read | Op::Undo(_)) {
         None
@@ -197,7 +176,6 @@ struct Data {
     bulk: std::collections::BTreeMap<Pid, lince_specimen::properties::bulk::Assignment>,
     materials: Vec<(Pid, MaterialSpec)>,
     model_sources: std::collections::BTreeMap<Pid, Text>,
-    /// Each model's package shown now (a variant once resized) and its size in thousandths.
     model_shown: std::collections::BTreeMap<Pid, (Text, u32, Option<u32>)>,
     derived: std::collections::BTreeMap<Pid, derived_density::Variant>,
     effective_density:
@@ -212,7 +190,6 @@ pub(super) enum Op {
         rgb: Option<u32>,
     },
     Read,
-    /// Undo (`true`: redo) the newest scene edit, then show the scene with it applied.
     Undo(bool),
     Doorway {
         wall: Pid,
@@ -364,7 +341,6 @@ fn model(scene: &Scene, view: &View, ws: Pid, version: u64) -> Result<Data, Stri
     })
 }
 
-/// The entity an edit's operation writes, when it writes one this editor makes.
 fn written(op: &SceneOp) -> Option<Pid> {
     Some(match op {
         SceneOp::AddPlacement(n) => n.placement.pid,
@@ -381,11 +357,6 @@ fn written(op: &SceneOp) -> Option<Pid> {
     })
 }
 
-/// Whether everything `ops` write reads the same in `then` (the scene the editor showed) as in
-/// `now`: each entity's workspace, placement, room, material, 3D record and settings (of a
-/// setting written, that setting alone). Another change in the meantime — a physics body in the
-/// same workspace saving where it came to rest, the object's colour applied while its measured
-/// material was on its way — does not make the edit stale.
 fn untouched(then: &Scene, now: &Scene, ops: &[SceneOp]) -> bool {
     fn settings(s: &Scene, pid: Pid, only: Option<&Text>) -> Vec<(Text, Value)> {
         s.settings
@@ -410,10 +381,8 @@ fn untouched(then: &Scene, now: &Scene, ops: &[SceneOp]) -> bool {
     })
 }
 
-/// How many of a Castle's latest views an edit may have been made from.
 pub(super) const SEEN: usize = 4;
 
-/// Keeps `scene` at `version` as the newest view shown, dropping the oldest beyond [`SEEN`].
 fn remember(views: &mut Vec<(u64, Scene)>, version: u64, scene: Scene) {
     views.retain(|(v, _)| *v != version);
     views.push((version, scene));
@@ -527,7 +496,6 @@ pub(super) fn handle(host: &mut Host, req: Request) {
     });
 }
 
-/// The ops of `op` in workspace `ws` (Item controls' room anchors use [`Op::Proxy`] too).
 pub(super) fn edit(s: &Scene, ws: Pid, op: Op) -> Result<Vec<SceneOp>, String> {
     let space = s.workspaces.get(&ws).ok_or("Unknown workspace.")?;
     let room = |id: Pid| {
@@ -962,7 +930,6 @@ mod tests {
         assert!(!untouched(&then, &now, &edit));
     }
 
-    /// A workspace in `s` holding one plain placement: (workspace, placement).
     fn rod(s: &mut Scene) -> (Pid, Pid) {
         let [ws, rod] = [Pid::generate(), Pid::generate()];
         s.workspaces
@@ -977,7 +944,6 @@ mod tests {
         (ws, rod)
     }
 
-    /// `op` committed to `s`, as the worker commits it.
     fn commit(s: &mut Scene, ws: Pid, op: Op) {
         for op in edit(s, ws, op).expect("an edit") {
             s.apply(&op).expect("valid scene operation");

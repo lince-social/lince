@@ -1,24 +1,17 @@
-//! Persisted per-contact limits for refusals and public evidence requests.
-
 use chrono::{DateTime, Duration, Utc};
 use nucleus::execution::now;
 use sqlx::{Row, SqlitePool, query, sqlite::SqliteRow};
 
 use crate::{StoreError, write_tx};
 
-/// Independent rate buckets for a contact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateKind {
-    /// Refused operations from the contact.
     Refusal,
-    /// Requests for the entire operation log.
     FullLogServe,
-    /// Requests to fetch evidence.
     EvidenceServe,
 }
 
 impl RateKind {
-    /// Returns the stable key stored for this rate bucket.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Refusal => "refusal",
@@ -64,20 +57,13 @@ impl RateKind {
     }
 }
 
-/// Stored counter and backoff details for one bucket.
 #[derive(Debug, Clone)]
 pub struct RateState {
-    /// Stored rate-bucket key.
     pub kind: String,
-    /// Operations counted in the stored window.
     pub count: i64,
-    /// Operations allowed before backoff.
     pub allowance: i64,
-    /// Start of the stored window.
     pub window_start: String,
-    /// Last stored backoff deadline, including a past deadline.
     pub backoff_until: Option<String>,
-    /// Last stored explanation for backoff.
     pub reason: Option<String>,
 }
 
@@ -87,9 +73,6 @@ fn parse_time(value: &str) -> Option<DateTime<Utc>> {
         .map(|stamp| stamp.to_utc())
 }
 
-/// Returns the reason for an active backoff.
-/// # Errors
-/// Returns an error if the contact’s rate data cannot be read or decoded.
 pub async fn backing_off(
     pool: &SqlitePool,
     from_organ: &str,
@@ -119,9 +102,6 @@ pub async fn backing_off(
     ))
 }
 
-/// Counts one operation and returns a reason if the allowance is exceeded.
-/// # Errors
-/// Returns an error if the counter cannot be incremented or the transaction fails.
 pub async fn spend(
     pool: &SqlitePool,
     from_organ: &str,
@@ -175,9 +155,6 @@ pub async fn spend(
     Ok(reason.map(str::to_owned))
 }
 
-/// Lists the contact’s stored bucket state in key order.
-/// # Errors
-/// Returns an error if the counters or backoff details cannot be read or decoded.
 pub async fn states(pool: &SqlitePool, from_organ: &str) -> Result<Vec<RateState>, StoreError> {
     query(
         "SELECT kind, window_start, count, backoff_until, reason FROM contact_rate
@@ -204,9 +181,6 @@ pub async fn states(pool: &SqlitePool, from_organ: &str) -> Result<Vec<RateState
     .await
 }
 
-/// Clears the contact’s stored rate buckets.
-/// # Errors
-/// Returns an error if the stored buckets cannot be deleted.
 pub async fn clear(pool: &SqlitePool, from_organ: &str) -> Result<(), StoreError> {
     query("DELETE FROM contact_rate WHERE from_organ = ?")
         .bind(from_organ)

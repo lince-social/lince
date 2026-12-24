@@ -1,5 +1,3 @@
-//! Read-only city index. Hilbert-packed point leaves and interior envelopes share an mmap with
-//! a minimized acyclic name dictionary. State counts convert lexical prefixes to posting ranges.
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
@@ -82,7 +80,6 @@ fn state(
     memo.insert(key, (offset, count));
     (offset, count)
 }
-/// Builder only; a query opens the resulting file without rebuilding either index.
 pub fn encode(mut features: Vec<Feature>, cancelled: impl Fn() -> bool) -> Result<Vec<u8>, String> {
     if features.len() > 250_000 {
         return Err("City feature limit exceeded".into());
@@ -241,8 +238,6 @@ impl City {
             ],
         })
     }
-    /// Materialize the table only for a local revision. Names in the compact
-    /// automaton are already case-folded. Each posting must name one unique row.
     pub fn features(&self) -> Result<Vec<Feature>, String> {
         let mut stack = vec![(self.root, Vec::new())];
         let mut rows = Vec::with_capacity(self.n);
@@ -299,7 +294,6 @@ impl City {
         Ok(rows)
     }
 
-    /// Render a table row by stable id from exactly the same revision as the searches.
     pub fn by_id(&self, id: u32) -> Result<Option<Hit>, String> {
         for i in 0..self.n {
             if word(&self.bytes, HEADER + 12 * i)? == id {

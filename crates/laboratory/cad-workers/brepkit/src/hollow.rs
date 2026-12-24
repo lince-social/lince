@@ -1,7 +1,3 @@
-//! A rectangular plate with a round through-bore has two rims when the
-//! builder opens its cap. The generic shell operator in brepkit 4.12 drops
-//! inner wires on the retained cap. Keep the actual outer faces and build
-//! the offset cavity with the kernel's own extrusion and bore Boolean.
 use super::{
     Attempt, FaceId, FaceSurface, SolidId, TOL, Topology, Z, boolean, measure, ops, primitives,
     solid_faces, validated,
@@ -77,7 +73,6 @@ fn plate(m: &Topology, body: SolidId, open: FaceId) -> Attempt<Option<Plate>> {
     }))
 }
 
-/// Reverse winding without duplicating the edges shared with the wall.
 fn oriented(m: &mut Topology, wire: WireId, reverse: bool) -> Attempt<WireId> {
     if !reverse {
         return Ok(wire);

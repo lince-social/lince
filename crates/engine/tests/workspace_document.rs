@@ -1,8 +1,3 @@
-//! Stage 010: the existing workspace policy decides who joins a workspace's tiny model
-//! document, and as what. An identified editor is admitted through the editors' audience and
-//! the person's permissions; a restricted visitor only when the policy turns visitors on; no
-//! principal reaches the trusted local authority; a policy change takes access away at once.
-
 #![cfg(test)]
 
 use engine::{

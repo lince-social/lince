@@ -1,28 +1,11 @@
-//! An exact part's feature history on its placement (Workspace 11.T01b, D10.7, D10.9, stage
-//! 062): the source of a jointed part's supported finishes, kept as a field of the placement so it
-//! is saved, reopened, accepted and undone like its pose and relations ([`DocOp::Shape`],
-//! [`super::Field::Shape`]).
-//!
-//! The history is a block followed by supported operations ([`Feature`]): a straight sweep of its
-//! section, an edge finish (fillet or chamfer of the four vertical edges), a shell open at the top
-//! and a linear pattern of through holes. Anchors tie a relation's port to a face of the block
-//! (faces 1 to 6: bottom, top, −x, +x, −y, +y), so a rebuild says whether each mate still has its
-//! face. This module keeps the data and its bounds; evaluating it (the adapter's exact quantities,
-//! face maps and failures) is `lince_world::exact_finish`.
-
 use super::{DocError, DocOp, valid_text};
 use crate::model::Text;
 
-/// The most features one history holds.
 pub const MAX_FEATURES: usize = 32;
-/// The most anchors one shape holds.
 pub const MAX_ANCHORS: usize = 16;
-/// The most holes one pattern makes.
 pub const MAX_PATTERN: u32 = 64;
-/// The largest length a feature takes, frame units.
 pub const MAX_LENGTH: f64 = 1e6;
 
-/// The faces of the block: what anchors name.
 pub const BOTTOM: u64 = 1;
 pub const TOP: u64 = 2;
 pub const MINUS_X: u64 = 3;
@@ -30,21 +13,13 @@ pub const PLUS_X: u64 = 4;
 pub const MINUS_Y: u64 = 5;
 pub const PLUS_Y: u64 = 6;
 
-/// One operation of an exact part's history, in frame units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Feature {
-    /// The base: a block of `size` (length along x, width along y, height along z), its origin at
-    /// the centre of its bottom face.
     Block { size: [f64; 3] },
-    /// The block's section swept straight on along +x by `length`.
     Sweep { length: f64 },
-    /// The four vertical edges rounded to `radius`.
     Fillet { radius: f64 },
-    /// The four vertical edges cut back by `distance` on each face.
     Chamfer { distance: f64 },
-    /// Hollowed to walls and a floor of `thickness`, open at the top.
     Shell { thickness: f64 },
-    /// `count` holes of `diameter` through the floor, along x at `pitch`, centred.
     Pattern {
         count: u32,
         pitch: f64,
@@ -53,7 +28,6 @@ pub enum Feature {
 }
 
 impl Feature {
-    /// Its name, in lower case.
     pub fn name(&self) -> &'static str {
         match self {
             Feature::Block { .. } => "block",
@@ -65,7 +39,6 @@ impl Feature {
         }
     }
 
-    /// Its lengths: positive and finite in a valid history.
     fn lengths(&self) -> Vec<f64> {
         match self {
             Feature::Block { size } => size.to_vec(),
@@ -80,15 +53,12 @@ impl Feature {
     }
 }
 
-/// A relation's port tied to a face of the block.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Anchor {
-    /// The relation of the part (stage 034) whose port stands on the face.
     pub relation: Text,
     pub face: u64,
 }
 
-/// An exact part's history and its anchors.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shape {
     pub features: Vec<Feature>,
@@ -96,9 +66,6 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// One block first and nowhere else, every length positive, finite and at most a million
-    /// units, a pattern of one to 64 holes, at most 32 features and 16 anchors on faces of the
-    /// block with valid, distinct relation names.
     pub fn valid(&self) -> bool {
         let block_first = matches!(self.features.first(), Some(Feature::Block { .. }))
             && !self
@@ -133,7 +100,6 @@ impl Shape {
     }
 }
 
-/// Checks a shape as [`DocOp::apply`] and [`super::Document::validate`] keep it.
 pub(super) fn check(shape: &Shape) -> Result<(), DocError> {
     if shape.valid() {
         Ok(())
@@ -144,7 +110,6 @@ pub(super) fn check(shape: &Shape) -> Result<(), DocError> {
     }
 }
 
-/// The op that gives the placement in `slot` the shape `to`, from `from` as it holds it.
 pub fn reshape(slot: crate::ids::SlotId, from: Option<Shape>, to: Option<Shape>) -> DocOp {
     DocOp::Shape { slot, from, to }
 }

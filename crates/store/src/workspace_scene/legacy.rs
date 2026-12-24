@@ -1,8 +1,3 @@
-//! The reader of the first scene format (stages 002 to 005, M1.R10): a `HEAD` file naming a
-//! manifest page, JSON pages named by their digests, an optional definition index and an
-//! optional index of accepted receipts. Everything here only reads: the format is never written
-//! again (02.T13).
-
 use super::*;
 use nucleus::canvas::scene::{
     CanvasBinding, DefinitionKind, DocumentId, MAX_PARTS, Part, Pin, RootId, Slot,
@@ -61,7 +56,6 @@ impl Head {
     }
 }
 
-/// One row of a definition index: a pin, and its name when it may leave the document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
@@ -259,8 +253,6 @@ fn head(dir: &Path) -> io::Result<Head> {
     read(&dir.join("HEAD"))
 }
 
-/// The scene published in a folder of the first format, with the receipt of its newest
-/// accepted edit.
 pub fn open(dir: &Path) -> io::Result<Opened> {
     let head = head(dir)?;
     let scene = load_revision(dir, head.revision())?;
@@ -279,8 +271,6 @@ pub fn open(dir: &Path) -> io::Result<Opened> {
     })
 }
 
-/// The receipt of request `request_id` (the newest accepted one for `None`) in a folder of
-/// the first format.
 pub fn receipt(dir: &Path, document: &DocumentId, request_id: Option<&str>) -> io::Result<Receipt> {
     let head = head(dir)?;
     if load_revision(dir, head.revision())?.document != *document {

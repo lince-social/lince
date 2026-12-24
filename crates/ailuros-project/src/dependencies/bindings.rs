@@ -1,5 +1,3 @@
-//! Link the inventory to the actual source and derivative closure of each output.
-//! An owner sticks to a payload when it moves, and to its path when the bytes change.
 use super::{Review, discovery::Catalog};
 use crate::session::Session;
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,7 +60,6 @@ impl Bindings {
             .map(String::as_str)
     }
 
-    /// Generated outputs can themselves be the inputs of a second drawing or job.
     pub fn output(
         &mut self,
         name: &str,

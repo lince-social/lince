@@ -1,4 +1,3 @@
-//! Inspect a bounded local pack without any network lookup.
 use lince_specimen::properties::pack::{Kind, Pack};
 use std::io::Read;
 fn main() -> Result<(), String> {

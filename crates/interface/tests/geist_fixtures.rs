@@ -1,5 +1,3 @@
-//! One pinned UTF-8 index, two readers. Data stays outside the runtime.
-//! Bind aliases only after every reference and content digest is admitted.
 use engine::{Engine, geist::{Intent, Owner}};
 use nucleus::geist::{graph::{self, Snapshot}, stream::{Format, Reference, boundary}};
 use serde_json::{Value, json};

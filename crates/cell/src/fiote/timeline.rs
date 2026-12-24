@@ -29,8 +29,6 @@ pub(super) struct Rejected {
     change: Change,
 }
 
-/// These keys live only while the reply is running. A different successful
-/// edit or save must never hide an unresolved failure.
 enum Change {
     Save { name: String, group: Option<String> },
     Wording(String),

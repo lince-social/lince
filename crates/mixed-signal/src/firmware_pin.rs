@@ -1,4 +1,3 @@
-//! One physical push-pull pad terminated by a 100 kΩ pulldown.
 use crate::{
     BusModel, Circuit, Driver, Logic, OutputStage, Strength,
     dialect::{EVALUATOR, NATIVE_DIALECT},
@@ -7,7 +6,6 @@ use lince_kernel::Stepping;
 use lince_network_solver::{Element, Model};
 pub struct Pin(Circuit);
 impl Pin {
-    /// Give the experiment clock ownership of the pad and its threshold events.
     pub fn into_circuit(self) -> Circuit { self.0 }
     pub fn time_ns(&self) -> u64 {
         self.0.now()

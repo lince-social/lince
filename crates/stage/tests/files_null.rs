@@ -1,7 +1,3 @@
-//! The interface's file picker, the Stage's side (`05u` #40, DS-42): a choice reaches the Program
-//! only after a gesture on the picker itself, and nothing covers the picker while it is open — on
-//! a Stage with no GPU. The test plays Content and the Program.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::files::{FileGesture, FileOrigin, FilesCtl};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -20,10 +16,6 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_secs(30);
 const RETURN: u32 = 0xff0d;
 
-/// An 800 × 480 output, the canvas at zoom 1: the requester, a card of 200 × 100 at the origin
-/// (device 300–500 × 190–290); the picker, 300 × 200 at (0, 150) on the canvas (device 250–550 ×
-/// 290–490, cut by the output at 480), with an Open button (PICK) at item (200, 160, 80 × 30) and
-/// an entry (no PICK) at (10, 10, 280 × 24); another element, 100 × 100 at (100, 200).
 fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -141,29 +133,24 @@ fn wait(what: &str, mut pred: impl FnMut() -> bool) {
     panic!("timed out: {what}");
 }
 
-/// Waits until the Stage has applied `n` transactions.
 fn applied(stage: &StageHandle, n: u64) {
     wait("transactions applied", || {
         stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= n
     });
 }
 
-/// The choices waiting for the Program, taken (the Stage answers in order: everything sent before
-/// is handled).
 fn gestures(stage: &mut StageHandle) -> Vec<FileGesture> {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Files(FilesCtl::Take { reply: tx }));
     rx.recv_timeout(PATIENCE).expect("reply")
 }
 
-/// Waits until the Stage has handled everything sent on its control ring before.
 fn barrier(stage: &mut StageHandle) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
     rx.recv_timeout(PATIENCE).expect("the Stage answers");
 }
 
-/// A click, handled before anything sent after it (a transaction comes on another ring).
 fn click(stage: &mut StageHandle, pos: [f64; 2]) {
     stage.send(StageCtl::Pointer {
         output: 0,

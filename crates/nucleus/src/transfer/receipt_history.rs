@@ -1,5 +1,3 @@
-//! Public receipt history projection, provenance, and merged views.
-
 mod projection;
 mod view;
 

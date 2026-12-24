@@ -1,6 +1,3 @@
-//! Inert, versioned controller packages. The worker checks model semantics,
-//! runs a known example under the independent importer, then prepares a
-//! bounded synchronous form. Every attachment starts in shadow mode.
 use super::Report;
 use super::karma::{self, Rule};
 use super::network::{Network, Schema};
@@ -23,11 +20,6 @@ pub(super) fn package_loads() -> usize { PACKAGE_LOADS.get() }
 mod onnx;
 pub use onnx::affine_example;
 
-/// Export a frozen swing policy as one static ONNX decision graph. No
-/// optimizer, teacher, critic, recordings or live grants enter the model.
-/// Masked decisions use one power-of-two scaling of the three scores, named
-/// in the output port. They cannot reconstruct a stochastic training policy.
-/// Importers must verify the returned vectors before admitting a controller.
 pub fn export_onnx(bytes: &[u8]) -> Result<(Manifest, Vec<u8>), String> {
     let body = unpack(bytes)?;
     let Body::Dense { ref network, .. } = body else {
@@ -100,7 +92,6 @@ pub struct Golden {
     pub observation: Observation,
     pub features: Vec<f32>,
     pub logits: [f32; 3],
-    /// Decoded in model coordinates before axis conversion.
     pub choice: Pulse,
 }
 
@@ -402,8 +393,6 @@ impl Prepared {
         })
     }
 
-    /// Reopen immutable candidate bytes without starting tract or any provider.
-    /// Validate the profile and reproduce the saved test vectors again.
     pub fn open(bytes: &[u8]) -> Result<Self, String> {
         let program = Self::from_body(unpack(bytes)?)?;
         PACKAGE_LOADS.set(PACKAGE_LOADS.get().saturating_add(1));
@@ -496,8 +485,6 @@ impl Instance {
         Ok(())
     }
 
-    /// The host routes Release at this boundary before activating another
-    /// instance. No generation or pending reply survives replacement.
     pub fn release(&mut self) -> Decision<Torque> {
         self.active = false;
         self.binding.grant = 0;
@@ -545,7 +532,6 @@ impl Instance {
         Ok(Some(request))
     }
 
-    /// Duration is explicit so impulses can never be reissued as holds.
     pub fn resolve(
         &mut self,
         request: Request,
@@ -583,9 +569,6 @@ impl Instance {
     }
 }
 
-/// Repeat independent ONNX verification for legacy artifacts imported by
-/// the general controller worker. Native preparation and reopening never
-/// initialize tract. The common package reader verifies the digest first.
 pub(crate) fn verify_import(bytes: &[u8]) -> Result<(), String> {
     if let Body::Imported { manifest, payload } = unpack(bytes)? {
         Prepared::external(&manifest, &payload, true)?;
@@ -663,8 +646,6 @@ pub(super) fn replay(bytes: &[u8], target: u8, stop: &impl Fn() -> bool) -> Resu
     })
 }
 
-/// Inspect the immutable envelope before choosing an evaluator. This never
-/// prepares, loads or activates the contained controller.
 pub fn is_wind(bytes: &[u8]) -> bool {
     matches!(unpack(bytes), Ok(Body::Karma(_)))
 }

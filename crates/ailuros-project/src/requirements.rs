@@ -1,32 +1,3 @@
-//! Requirements a person attaches to a project (01), traced both ways through parts, analyses,
-//! drawings and trials, and reviewed for unknowns and conflicts before a build is accepted.
-//!
-//! **One file.** `requirements/requirements.json` (`ailuros.requirements/1`) holds every
-//! requirement, edited only through [`crate::session::Edit::Requirement`]. A requirement states:
-//!
-//! | Field | What it says |
-//! | --- | --- |
-//! | `quantity`, `unit` | What is required and the unit symbol it is stated in: `supply voltage`, `V` |
-//! | `bound` | The tolerance it must hold: at most, at least, or a nominal with its minus and plus tolerances |
-//! | `conditions` | The operating conditions it holds under, each a quantity, a unit and a closed range |
-//! | `method` | How it is verified: analysis, simulation, inspection or test |
-//! | `evidence` | Measured intervals, each read from a member of the package, in a unit |
-//! | `traces` | The parts, analyses, drawings and trials it reaches, by their object references |
-//!
-//! Every value is an exact decimal as typed ([`Exact`]), so a bound of `2.00` stays `2.00`.
-//!
-//! **Both directions.** [`Requirements::forward`] lists what one requirement reaches, by kind;
-//! [`Requirements::backward`] lists the requirements that reach one object, so a part leads back
-//! to everything it must satisfy.
-//!
-//! **Unknowns and conflicts** ([`Requirements::review`]). An unknown is something not yet
-//! established: no evidence, an inconclusive measurement, no part, no analysis or trial for the
-//! chosen method, a trace or an evidence member the revision does not hold, or conditions in
-//! units that cannot be compared. A conflict is something established to be wrong: a measurement
-//! wholly outside its bound or stated in another unit, or two requirements on one quantity whose
-//! bounds cannot both hold under overlapping conditions, or that state it in different units.
-//! A build is accepted only with no conflict ([`Review::accepts`]); its unknowns are shown with it.
-
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::fmt;
@@ -41,20 +12,14 @@ use crate::connectors::Exact;
 use crate::objects::ObjectRef;
 use crate::scene::parse_decimal;
 
-/// The member every requirement lives in.
 pub const PATH: &str = "requirements/requirements.json";
-/// Its schema.
 pub const SCHEMA: &str = "ailuros.requirements/1";
 
-/// The bound a requirement sets on its quantity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Bound {
-    /// At most `value`.
     AtMost { value: Exact },
-    /// At least `value`.
     AtLeast { value: Exact },
-    /// `nominal`, at most `minus` below it and `plus` above it.
     Within {
         nominal: Exact,
         minus: Exact,
@@ -63,8 +28,6 @@ pub enum Bound {
 }
 
 impl Bound {
-    /// The bound as a person types it: `≤ 2`, `<= 2`, `≥ 3`, `>= 3`, `5 ± 0.25`, `5 +- 0.25`,
-    /// or `5 -0.1 +0.25`.
     pub fn parse(text: &str) -> Result<Bound, String> {
         let text = text.trim();
         let exact = |t: &str| {
@@ -107,7 +70,6 @@ impl Bound {
         ))
     }
 
-    /// The closed interval it admits; `None` is unbounded on that side.
     pub fn interval(&self) -> Result<(Option<Decimal>, Option<Decimal>), String> {
         Ok(match *self {
             Bound::AtMost { value } => (None, Some(value.0)),
@@ -147,7 +109,6 @@ impl fmt::Display for Bound {
     }
 }
 
-/// One operating condition: `quantity` between `low` and `high` `unit`, both included.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
@@ -158,7 +119,6 @@ pub struct Condition {
 }
 
 impl Condition {
-    /// Conditions as typed, separated by `;`: `ambient 0..40 °C; supply 4.5..5.5 V`.
     pub fn parse_list(text: &str) -> Result<Vec<Condition>, String> {
         text.split(';')
             .map(str::trim)
@@ -197,7 +157,6 @@ impl fmt::Display for Condition {
     }
 }
 
-/// One measurement: the closed interval `low..high` `unit`, read from package member `path`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Evidence {
@@ -208,7 +167,6 @@ pub struct Evidence {
 }
 
 impl Evidence {
-    /// A measurement as typed: `1.9..2.1`, `2.0 ± 0.1` or a single exact value.
     pub fn measured(path: &str, text: &str, unit: &str) -> Result<Evidence, String> {
         let text = text.trim();
         let exact = |t: &str| {
@@ -238,7 +196,6 @@ impl Evidence {
     }
 }
 
-/// What a trace reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TraceKind {
@@ -249,7 +206,6 @@ pub enum TraceKind {
 }
 
 impl TraceKind {
-    /// Every kind, in the order a trace is shown.
     pub const ALL: [TraceKind; 4] = [
         TraceKind::Part,
         TraceKind::Analysis,
@@ -257,7 +213,6 @@ impl TraceKind {
         TraceKind::Trial,
     ];
 
-    /// Its word.
     pub fn word(self) -> &'static str {
         match self {
             TraceKind::Part => "part",
@@ -267,7 +222,6 @@ impl TraceKind {
         }
     }
 
-    /// The kind a word names.
     pub fn from_word(word: &str) -> Option<TraceKind> {
         TraceKind::ALL
             .into_iter()
@@ -275,7 +229,6 @@ impl TraceKind {
     }
 }
 
-/// One trace from a requirement to an object.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trace {
@@ -284,16 +237,12 @@ pub struct Trace {
     pub object: ObjectRef,
 }
 
-/// One requirement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Requirement {
-    /// Its stable id.
     pub id: String,
-    /// What it asks, in words.
     pub statement: String,
     pub quantity: String,
-    /// The unit symbol the quantity is stated in.
     pub unit: String,
     pub bound: Bound,
     pub conditions: Vec<Condition>,
@@ -304,7 +253,6 @@ pub struct Requirement {
 }
 
 impl Requirement {
-    /// How it reads in a list: `R1 supply voltage 5 ± 0.25 V · ambient 0..40 °C · by test`.
     pub fn line(&self) -> String {
         let mut out = format!("{} {} {} {}", self.id, self.quantity, self.bound, self.unit);
         for condition in &self.conditions {
@@ -315,23 +263,17 @@ impl Requirement {
     }
 }
 
-/// What an editor can change.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    /// Attach a new requirement.
     Add(Requirement),
-    /// Trace a requirement to an object.
     Trace { requirement: String, trace: Trace },
-    /// Remove one trace.
     Untrace { requirement: String, trace: Trace },
-    /// Attach a measurement.
     Attach {
         requirement: String,
         evidence: Evidence,
     },
 }
 
-/// Every requirement of a project.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Requirements {
     pub requirements: Vec<Requirement>,
@@ -344,7 +286,6 @@ struct File {
     requirements: Vec<Requirement>,
 }
 
-/// One unknown or conflict, of one requirement.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Finding {
     pub requirement: String,
@@ -357,7 +298,6 @@ impl fmt::Display for Finding {
     }
 }
 
-/// What a build would be accepted with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Review {
     pub unknowns: Vec<Finding>,
@@ -365,7 +305,6 @@ pub struct Review {
 }
 
 impl Review {
-    /// A build is accepted only when nothing contradicts a requirement.
     pub fn accepts(&self) -> bool {
         self.conflicts.is_empty()
     }
@@ -394,7 +333,6 @@ impl fmt::Display for Review {
 }
 
 impl Requirements {
-    /// Reads the member, refusing anything not exactly version 1 or not well formed.
     pub fn read(bytes: &[u8]) -> Result<Requirements, Error> {
         let refuse = |reason: String| Error::Unsupported {
             what: PATH.to_owned(),
@@ -414,12 +352,10 @@ impl Requirements {
         Ok(read)
     }
 
-    /// The member, or no requirement when it does not exist yet.
     pub fn read_or_empty(bytes: Option<&[u8]>) -> Result<Requirements, Error> {
         bytes.map_or_else(|| Ok(Requirements::default()), Requirements::read)
     }
 
-    /// The member's bytes.
     pub fn write(&self) -> Result<Vec<u8>, Error> {
         self.validate().map_err(Error::Refused)?;
         let mut bytes = serde_json::to_vec_pretty(&File {
@@ -431,12 +367,10 @@ impl Requirements {
         Ok(bytes)
     }
 
-    /// One requirement by id.
     pub fn get(&self, id: &str) -> Option<&Requirement> {
         self.requirements.iter().find(|r| r.id == id)
     }
 
-    /// Applies one change, refused by name when it would leave the set ill formed.
     pub fn apply(&mut self, change: &Change) -> Result<(), Error> {
         let mut next = self.clone();
         let find = |set: &Requirements, id: &str| {
@@ -487,7 +421,6 @@ impl Requirements {
         Ok(())
     }
 
-    /// Every rule a well-formed set keeps.
     fn validate(&self) -> Result<(), String> {
         let mut ids = BTreeSet::new();
         for r in &self.requirements {
@@ -534,7 +467,6 @@ impl Requirements {
         Ok(())
     }
 
-    /// What requirement `id` reaches, in kind order: parts, analyses, drawings, trials.
     pub fn forward(&self, id: &str) -> Option<Vec<(TraceKind, &ObjectRef)>> {
         let r = self.get(id)?;
         let mut out: Vec<(TraceKind, &ObjectRef)> =
@@ -543,7 +475,6 @@ impl Requirements {
         Some(out)
     }
 
-    /// The requirements that reach `object`, and as what.
     pub fn backward(&self, object: &ObjectRef) -> Vec<(&Requirement, TraceKind)> {
         self.requirements
             .iter()
@@ -556,8 +487,6 @@ impl Requirements {
             .collect()
     }
 
-    /// The unknowns and conflicts of the set. `holds` says whether the revision holds an object;
-    /// `member` whether it holds a package member.
     pub fn review(
         &self,
         holds: impl Fn(&ObjectRef) -> bool,
@@ -697,7 +626,6 @@ impl Requirements {
     }
 }
 
-/// Whether two condition sets can hold at once: every quantity both condition overlaps.
 fn overlapping(a: &[Condition], b: &[Condition]) -> Result<bool, String> {
     for ca in a {
         for cb in b {
@@ -722,7 +650,6 @@ fn overlapping(a: &[Condition], b: &[Condition]) -> Result<bool, String> {
 
 type Interval = (Option<Decimal>, Option<Decimal>);
 
-/// Whether two closed intervals share no value.
 fn disjoint((la, ha): Interval, (lb, hb): Interval) -> bool {
     let before = |high: Option<Decimal>, low: Option<Decimal>| match (high, low) {
         (Some(high), Some(low)) => compare(high, low) == Ordering::Less,
@@ -735,7 +662,6 @@ fn negative(d: Decimal) -> bool {
     d.mantissa < 0
 }
 
-/// `a − b` when `subtract`, else `a + b`, exactly.
 fn add(a: Decimal, b: Decimal, subtract: bool) -> Option<Decimal> {
     let scale = a.scale.max(b.scale);
     let (a, b) = (a.rescale(scale)?, b.rescale(scale)?);
@@ -747,7 +673,6 @@ fn add(a: Decimal, b: Decimal, subtract: bool) -> Option<Decimal> {
     Some(Decimal { mantissa, scale })
 }
 
-/// An object reference as its text form.
 mod object_text {
     use serde::{Deserialize, Deserializer, Serializer};
 
@@ -763,7 +688,6 @@ mod object_text {
     }
 }
 
-/// A verification method as its label.
 mod method_text {
     use serde::{Deserialize, Deserializer, Serializer};
 
@@ -779,7 +703,6 @@ mod method_text {
     }
 }
 
-/// The method a word names: analysis, simulation, inspection or test.
 pub fn method(word: &str) -> Result<Method, String> {
     [
         Method::Analysis,

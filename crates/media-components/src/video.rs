@@ -24,8 +24,6 @@ pub struct Settings {
     pub muted: bool,
 }
 
-/// The old panel frame on a Sand (`sand_panel::frame`): the Sand's own frame (its background,
-/// border and roundness), padding 10, 8 between parts, a 20 px title; returns the body.
 pub fn sand_frame(w: &mut World, root: NodeIdx, title: &str) -> NodeIdx {
     use lince_content::rows::NodeKind;
     let f = w.node(
@@ -209,7 +207,6 @@ impl Panel {
         });
     }
 
-    /// Pauses a playing source, or plays a paused one.
     fn toggle_pause(self: &Rc<Self>, w: &mut World) {
         let s = self.settings;
         let mut saved = w.get(s);
@@ -241,7 +238,6 @@ impl Panel {
         w.set(s, saved);
     }
 
-    /// Moves to the position field `seek` names, in seconds.
     fn seek(&self, w: &mut World, seek: NodeIdx) {
         let Some(t) = w
             .field_text(seek)
@@ -260,7 +256,6 @@ impl Panel {
         w.set(s, saved);
     }
 
-    /// How playback stands, in `size` px Ink.
     fn status_line(&self, w: &mut World, parent: NodeIdx) {
         let (run, status) = (self.run, self.status);
         look::progress(w, parent, "Playback status", move |w| {
@@ -276,7 +271,6 @@ impl Panel {
         });
     }
 
-    /// The picture, while there is one: `l` gives its box.
     fn screen(&self, w: &mut World, host: NodeIdx, l: LayoutStyle) {
         let run = self.run;
         w.effect(move |w| {
@@ -439,7 +433,6 @@ impl Panel {
         w.on_cleanup(move |w| panel.stop(w));
     }
 
-    /// The calling component's preview scope owns playback and stops it immediately when closed.
     pub fn attachment(w: &mut World, item: ItemId, parent: NodeIdx, source: String) {
         let panel = Self::new(
             w,

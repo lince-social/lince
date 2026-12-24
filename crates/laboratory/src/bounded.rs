@@ -1,9 +1,3 @@
-//! A study run inside a bounded worker (Workspace M8, D17.6): the source travels as sealed
-//! memory, the conditions as the method's parameters; the worker reads the source in place,
-//! confined, and answers once; its answer is adopted by hash. The limits are sized to the
-//! specimen under the architecture's Laboratory ceiling (1 GiB, two cores): the dense solver's
-//! (3N)² matrices and the program's own pages, one core (the solver is serial), a few tasks.
-
 use std::time::Duration;
 
 use lince_worker::launcher::Report;
@@ -14,11 +8,8 @@ use lince_worker::{
 
 use crate::study::{self, Conditions, Parameters, Results};
 
-/// What a worker holds besides the solver's matrices: the program's pages, the source and the
-/// results.
 const BASE_MEMORY: u64 = 96 * MIB;
 
-/// The limits for a study of `residues` residues, never above the Laboratory ceiling.
 pub fn limits_for(residues: usize) -> Limits {
     let n = 3 * residues as u64;
     let matrix = n * n * 8;
@@ -36,21 +27,16 @@ pub fn limits_for(residues: usize) -> Limits {
     }
 }
 
-/// One bounded run's outcome.
 #[derive(Debug)]
 pub struct Bounded {
     pub report: Report,
     pub limits: Limits,
-    /// The decoded results, when the worker answered with them.
     pub results: Option<Results>,
-    /// The answer's bytes (JSON of the results) and their BLAKE3 hash, hex: the retained result.
     pub answer: Option<(Vec<u8>, String)>,
-    /// Which worker computed it, under what: the method, its version, the trust and the limits.
     pub worker: String,
 }
 
 impl Bounded {
-    /// The outcome in words: "completed", "cancelled", "stopped at its memory limit", …
     pub fn status(&self) -> String {
         match (&self.report.outcome, &self.results) {
             (Outcome::Completed(_), Some(_)) => "completed".into(),
@@ -60,7 +46,6 @@ impl Bounded {
     }
 }
 
-/// "laboratory.normal-modes 0.8.0 · confined · 96 MiB, 1 core, 60 s".
 pub fn worker_identity(report: &Report, limits: &Limits) -> String {
     format!(
         "{} {} · {} · {} MiB, {} core{}, {} s",
@@ -77,9 +62,6 @@ pub fn worker_identity(report: &Report, limits: &Limits) -> String {
     )
 }
 
-/// Runs the study of `bytes` (known as `name`, `residues` residues when opened) in a worker from
-/// `launcher`, on the calling thread, which must outlive the worker; `cancel` ends it from any
-/// thread; the answer is adopted into `store`.
 pub fn run(
     launcher: &Launcher,
     name: &str,

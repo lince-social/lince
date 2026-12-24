@@ -1,8 +1,3 @@
-//! Content-update timing: `commit-timing-v1` (the earliest time a commit may be shown) and
-//! `fifo-v1` (barriers that keep a program's frames in order, at most one per refresh). Both are
-//! kept with the commit they belong to (through a synchronised subsurface's cache too) and handed
-//! to the Stage, which decides when content is latched (S-02): nothing is held back here.
-
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -23,20 +18,16 @@ use smithay::wayland::compositor::{self, Cacheable};
 
 use crate::state::State;
 
-/// Global data of both managers.
 pub(crate) struct TimingGlobal;
 
-/// The surface a timer or a FIFO object belongs to.
 pub(crate) struct SurfaceRef(Weak<WlSurface>);
 
-/// At most one timer and one FIFO object per surface.
 #[derive(Default)]
 pub(crate) struct TimingCells {
     timer: Mutex<Option<WpCommitTimerV1>>,
     fifo: Mutex<Option<WpFifoV1>>,
 }
 
-/// The timing of a commit, double-buffered with it.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TimingCached {
     pub target: Option<Duration>,

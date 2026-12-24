@@ -1,10 +1,3 @@
-//! The session's own checks: `blank_project`, `ailuros_recovery`, `edit_impact`,
-//! `worker_failure`, `study_limits`, `independent_handoff`, and the promise that a valid
-//! unfamiliar source survives an unrelated edit byte for byte.
-//!
-//! Every test here runs headless: job dispatch arrives as a trait object, so a missing provider is
-//! a reported capability rather than a skipped test, and no process, device or network is touched.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_package::Limits;
@@ -22,7 +15,6 @@ use lince_ailuros_project::{Error, Generation, ProjectId};
 use tempfile::tempdir;
 
 
-/// A runner that serves exactly the kinds it is given and reports every other unavailable.
 struct Only {
     kinds: Vec<JobKind>,
     next: std::cell::Cell<u64>,
@@ -75,7 +67,6 @@ impl Jobs for Only {
     }
 }
 
-/// A runner whose provider is missing: it reports every kind unavailable and refuses to dispatch.
 struct NoProvider;
 
 impl Jobs for NoProvider {
@@ -93,8 +84,6 @@ impl Jobs for NoProvider {
 }
 
 
-/// Restage exactly the source an [`Edit::Material`] names, which is what a discipline's own editor
-/// does: it produces new bytes for its own file and nothing else.
 fn restage(
     edit: &Edit,
     staged: &BTreeMap<String, Staged>,
@@ -113,7 +102,6 @@ fn restage(
     Ok(BTreeMap::from([(path.to_owned(), bytes)]))
 }
 
-/// Install `restage` for every discipline, so a test can touch any one source.
 fn install_restage(session: &mut Session) {
     for discipline in lince_ailuros_project::objects::DISCIPLINES {
         session.install_writer(discipline, restage);
@@ -121,17 +109,13 @@ fn install_restage(session: &mut Session) {
 }
 
 
-/// A valid, empty local symbol library.
 const SYMBOLS: &[u8] = b"(kicad_symbol_lib (version 20251024) (generator \"lince\"))\n";
-/// The header `bench/contacts.csv` must carry.
 const CONTACTS: &[u8] = b"part,pin,socket\nR1,1,A1\n";
 
-/// A versioned, valid JSON source.
 fn json(schema: &str, list: &str) -> Vec<u8> {
     format!("{{\n  \"schema\": \"{schema}\",\n  \"{list}\": []\n}}\n").into_bytes()
 }
 
-/// Apply one edit that restages exactly `path`, through preview and apply.
 fn touch(session: &mut Session, path: &str, tag: &str) -> Applied {
     let project = session.project().clone();
     let region = ObjectRef::source(&project, path).expect("the source reference is complete");
@@ -148,7 +132,6 @@ fn touch(session: &mut Session, path: &str, tag: &str) -> Applied {
     session.apply(preview).expect("the preview applies")
 }
 
-/// The current digests of the named sources, as a frozen read set.
 fn read_of(session: &Session, paths: &[&str]) -> BTreeMap<String, String> {
     let all = session.read_set();
     paths
@@ -309,7 +292,6 @@ fn blank_project() {
     assert!(session.unsaved().is_empty(), "the recovered edit is saved");
 }
 
-/// Write access to one directory is withdrawn while this lives, and given back when it drops.
 struct Revoked {
     directory: std::path::PathBuf,
 }
@@ -337,8 +319,6 @@ impl Drop for Revoked {
     }
 }
 
-/// The session's entry is a KiCad project whose only sheet is an empty root sheet, read back by
-/// the shared KiCad codec rather than by counting file names.
 fn assert_blank_kicad_project(session: &Session) {
     use lince_ecad::kicad::project::ProjectFile;
     use lince_ecad::kicad::sheet::SheetFile;
@@ -375,7 +355,6 @@ fn assert_blank_kicad_project(session: &Session) {
     );
 }
 
-/// How many root sheets this session carries.
 fn sheets(session: &Session) -> usize {
     session
         .sources()
@@ -384,7 +363,6 @@ fn sheets(session: &Session) -> usize {
         .count()
 }
 
-/// How many boards this session carries.
 fn boards(session: &Session) -> usize {
     session
         .sources()
@@ -705,7 +683,6 @@ fn ailuros_recovery() {
     assert_eq!(session.views(), 0);
 }
 
-/// A completed reply carrying exactly the outputs its kind declares.
 fn completed(running: &Running) -> Reply {
     let outputs = running
         .kind
@@ -899,7 +876,6 @@ fn edit_impact() {
     }
 }
 
-/// Track every result in `graph` against the sources it reads, as they stand now.
 fn refreeze(session: &mut Session, graph: &[(&str, &[&str])]) -> BTreeMap<String, ObjectRef> {
     let mut out = BTreeMap::new();
     for (experiment, inputs) in graph {
@@ -1418,10 +1394,6 @@ fn independent_handoff() {
 }
 
 
-/// An export interrupted at any of the four points discards no local edit. Before the replacement
-/// the original survives and the session says the destination is older than what it staged; after
-/// the replacement the destination holds exactly the staged receipt. Either way the builder retries
-/// with the expectation that matches what survived, and the edit lands.
 #[test]
 fn package_recovery_an_interrupted_export_keeps_local_edits() {
     use lince_ailuros_package::write::{
@@ -1539,10 +1511,6 @@ fn package_recovery_an_interrupted_export_keeps_local_edits() {
     );
 }
 
-/// The published study, read as Project contents previews it before opening: every path with its
-/// role, digest, origin and family, the unfamiliar members named with the capability they lack,
-/// and the dependency inventory. An unfamiliar member stays read-only after opening, and an archive
-/// with one corrupt member is refused whole.
 #[test]
 fn package_recovery_project_contents_preview_and_no_partial_import() {
     use sha2::{Digest as _, Sha256};
@@ -1678,7 +1646,6 @@ fn package_recovery_project_contents_preview_and_no_partial_import() {
 }
 
 
-/// The published examples, which an earlier writer (the script in `Divider.lingua`) produced.
 const CARD_ARCHIVE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
@@ -1688,7 +1655,6 @@ const STUDY_ARCHIVE: &str = concat!(
     "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 );
 
-/// Every member of an archive, by path.
 fn members_of(path: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
     use lince_ailuros_package::read::{Package, Source as _};
     use std::io::Read as _;
@@ -1713,8 +1679,6 @@ fn members_of(path: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// Two archives with the same project and revision and different content are a conflict: when
-/// inspected beside the open session, and when a save would replace one with the other.
 #[test]
 fn a_same_identity_archive_with_other_content_is_a_conflict() {
     use lince_ailuros_package::read::Package;
@@ -1800,9 +1764,6 @@ fn a_same_identity_archive_with_other_content_is_a_conflict() {
     );
 }
 
-/// 01-project.lingua: "Opening a different archive with the same project and revision IDs but
-/// different content must surface a conflict." Also for a revision saved earlier in this home,
-/// not only the one last exported.
 #[test]
 fn an_earlier_saved_revision_with_other_content_is_a_conflict() {
     use lince_ailuros_package::read::Package;
@@ -1871,9 +1832,6 @@ fn an_earlier_saved_revision_with_other_content_is_a_conflict() {
     }
 }
 
-/// 01-project.lingua: "Preserve older projects and report unavailable capabilities when opening
-/// them." A sheet from a KiCad generation before the supported one is inspected with its editing
-/// reported unavailable and the reason, opens, and travels byte for byte through another save.
 #[test]
 fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
     use lince_ailuros_package::read::Package;
@@ -1941,11 +1899,6 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
     assert_eq!(reopened.bytes_of(&sheet), Some(original.as_slice()));
 }
 
-/// One container version admits a protoboard alone, a board alone and both, and a design an
-/// earlier writer saved survives being opened and saved by this one: the same member bytes, the
-/// same project and the same revision. What a project holds never moves its format version or
-/// its identity: one project saved with both, then without its bench map, then without its
-/// board, stays the same project at the same version, each save its own revision.
 #[test]
 fn one_package_version_admits_protoboard_board_and_both() {
     let scratch = tempdir().expect("a scratch directory");
@@ -2025,9 +1978,6 @@ fn one_package_version_admits_protoboard_board_and_both() {
     }
 }
 
-/// Open a chosen revision from its unpacked working directory, edit it there, save a new revision
-/// atomically, reopen the result with nothing else and name every dependency that must still be
-/// supplied. Nothing in the snapshot grants access to a device.
 #[test]
 fn an_unpacked_revision_is_edited_saved_and_reopened_offline() {
     use lince_ailuros_package::read::Directory;
@@ -2117,10 +2067,6 @@ fn an_unpacked_revision_is_edited_saved_and_reopened_offline() {
     );
 }
 
-/// 01-project.lingua line 36: the chosen revision is unpacked into a working directory at the
-/// same paths, opened and edited there, packed atomically as a new revision, and written back into
-/// the same directory, which stays editable: it reopens at the new revision, and a file no
-/// manifest names is untouched. A member changed outside Lince is refused by name, not overwritten.
 #[test]
 fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
     use lince_ailuros_package::read::Directory;
@@ -2228,9 +2174,6 @@ fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
     );
 }
 
-/// Package.lingua: in separate copies of the study, a changed pad and a changed resistor value
-/// each invalidate exactly the results that read what changed, and a copy still holding the old
-/// revision cannot replace newer work.
 #[test]
 fn package_recovery_a_changed_pad_and_a_changed_resistor_invalidate_their_results() {
     use lince_ecad::kicad::board::BoardFile;
@@ -2364,8 +2307,6 @@ fn package_recovery_a_changed_pad_and_a_changed_resistor_invalidate_their_result
     assert_eq!(std::fs::read(&destination).expect("reads"), before);
 }
 
-/// Workbench#11: two model links in one batch both survive, because the second builds on the
-/// first instead of on the staged file, and one undo takes both back.
 #[test]
 fn two_model_links_in_one_batch_both_survive_and_one_undo_removes_both() {
     use lince_ailuros_project::sources::{ModelSelection, read_model_selections};
@@ -2419,10 +2360,6 @@ fn two_model_links_in_one_batch_both_survive_and_one_undo_removes_both() {
     );
 }
 
-/// Behavior, "Use the manifest digest to pin the file": a model selection pins its file by the
-/// SHA-256 of the bytes, and after a save and a reopen from the archive alone the selection keeps
-/// that digest, which equals the digest the package manifest records for the member. A selection
-/// that pins nothing is refused before anything is written.
 #[test]
 fn a_reopened_model_selection_keeps_the_digest_the_manifest_records() {
     use lince_ailuros_project::session::sha256_hex;
@@ -2485,10 +2422,6 @@ fn a_reopened_model_selection_keeps_the_digest_the_manifest_records() {
     assert_eq!(read[0].digest, recorded, "the same digest the manifest records");
 }
 
-/// 01-project: changes on disk are detected against the opened base before export, and an
-/// external edit that conflicts shows both alternatives. Nothing is written until each conflict
-/// is chosen: Lince's version is kept only while the disk still holds what was shown, and the
-/// outside version is taken into the draft as one undoable edit.
 #[test]
 fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen() {
     use lince_ailuros_package::read::Directory;

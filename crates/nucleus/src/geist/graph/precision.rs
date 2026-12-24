@@ -1,12 +1,7 @@
-//! Normalize at declared precision boundaries. Decimal quantization applies
-//! the ratio first and rounds once, including for tiny exponential inputs.
 use super::{DecimalValue, Domain, Rounding, Value, json, numeric};
 use num_bigint::{BigInt, Sign};
 
 impl Domain {
-    /// Convert outputs of a strictly numerical runtime to their declared
-    /// wire types. Never round a fractional class index or recover integers
-    /// beyond the contiguous exact range of the runtime.
     pub fn numeric_output(&self, n: f64) -> Result<Value, String> {
         if !n.is_finite() {
             return Err("Non-finite numeric result".into());
@@ -90,9 +85,6 @@ pub(super) fn decimal(
     wide(&x.canonical(),numerator,denominator,scale,rounding)
 }
 
-/// Bounded slow path when the multiplication exceeds i128 before division
-/// or the incoming real has more than 18 fractional places. Only internal
-/// renderings of a finite f64 or canonical DecimalValue reach this point.
 fn wide(
     text:&str, numerator:i64, denominator:i64, scale:u8, rounding:Option<Rounding>,
 ) -> Result<DecimalValue,String> {

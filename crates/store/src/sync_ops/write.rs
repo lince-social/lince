@@ -36,11 +36,6 @@ const ENQUEUE: &str =
     ON CONFLICT(contact_organ, tbl, uid, field, kind)
     DO UPDATE SET seq = excluded.seq, queued_at = excluded.queued_at";
 
-/// Appends an incoming or locally stamped operation using the supplied routing context.
-/// Incoming duplicate identities return `None` and are never queued for forwarding.
-///
-/// # Errors
-/// Returns an error if local identity allocation is exhausted or a database write fails.
 #[expect(
     clippy::too_many_arguments,
     reason = "The public append API accepts the wire fields and routing context"
@@ -216,11 +211,6 @@ impl LocalOperation<'_> {
     }
 }
 
-/// Logs an operation with local identity and enqueues it for eligible peers.
-/// Store-backed callers that already hold a transaction use [`log_local_tx`].
-///
-/// # Errors
-/// Propagates database failures, malformed Assertion payloads, and stamp exhaustion.
 pub async fn log_local(
     pool: &SqlitePool,
     tbl: &str,
@@ -257,10 +247,6 @@ pub async fn log_local(
     Ok(())
 }
 
-/// Logs and queues a local operation in the caller's transaction.
-///
-/// # Errors
-/// Propagates database failures, malformed Assertion payloads, and stamp exhaustion.
 pub async fn log_local_tx(
     tx: &mut Transaction<'_, Sqlite>,
     tbl: &str,

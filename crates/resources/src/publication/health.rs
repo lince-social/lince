@@ -1,6 +1,3 @@
-//! A Medicine import usually follows the whole course (many lessons import
-//! their parent, which imports every sibling). Let Sources select smaller
-//! modules without altering the authored graph or silently losing links.
 use super::*;
 use lingua::grammar::grammar::{self as ast, Declaration};
 
@@ -29,8 +26,6 @@ fn defines(doc: &Document, uid: &str) -> bool {
     doc.project.records.iter().any(|record| record.uid == uid)
 }
 
-/// Restrict *ingestion*, after the existing loader has resolved the original
-/// documents and checked their hashes. An empty selection keeps the full import.
 pub(super) fn select(
     documents: &mut Vec<Document>,
     options: &mut Vec<Dependency>,

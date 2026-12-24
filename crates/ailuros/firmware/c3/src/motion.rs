@@ -1,6 +1,3 @@
-//! Common, allocation-free paired wheel controller. This module uses only
-//! core. A board adapter supplies the local clock and observations. There
-//! is deliberately no decoder, port, durable request or motor pin here.
 pub const REVISION: &str = "paired-pi/1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,8 +218,6 @@ impl Pair {
         self.integral = [0.; 2];
         self.previous
     }
-    /// Called by the local board at every poll, including when no update
-    /// or link message is due. Times are on the local monotonic clock.
     pub fn supervise(&mut self, now: u64) -> Option<Output> {
         let (start, end) = self.enabled?;
         let previous = self.last_ns.unwrap_or(start);
@@ -244,9 +239,6 @@ impl Pair {
         };
         Some(self.trip(now, reason))
     }
-    /// The board receives observations asynchronously between ticks.
-    /// Enforce sensor limits on receipt and include the actual acquisition
-    /// time in the independent deadline without advancing the PI loop.
     pub fn observe(&mut self, now: u64, s: Observation) -> Result<(), Reason> {
         self.inspect(now, s)?;
         self.last_sample = Some(s.captured_ns);

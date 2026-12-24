@@ -1,5 +1,3 @@
-//! Native scheduled observations. A worker-free image-space model produces one 8×8 luma layer.
-//! Source imagery stays in its owner's files; only derived cells, evidence and manual edits persist.
 use lince_content::{
     reactive::{RtExt, Signal},
     vocab::ItemId,
@@ -102,8 +100,6 @@ impl Saved {
         )
     }
 }
-/// A day of updates once a minute through the layer's own history (the first revision pinned,
-/// one manual cell): what the history keeps, as the Laboratory shows it.
 pub(crate) fn day_of_minute_updates() -> String {
     let mut s = Saved::default();
     s.edits.insert(4, 177);

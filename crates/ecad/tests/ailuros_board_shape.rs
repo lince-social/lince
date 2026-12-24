@@ -1,6 +1,3 @@
-//! Ailuros 11, "Draw outlines, cutouts and mounting holes. Place parts at arbitrary angles on
-//! either face": the board codec draws and removes `Edge.Cuts` graphics, places an unplated
-//! mounting hole, and turns a placement to any angle on either face with its pads and texts.
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::edit::{self, Change, EdgeShape, Edit, Target};
 use lince_ecad::kicad::footprint::{Drill, DrillHole, Pad, PadKind, PadShape};
@@ -8,8 +5,6 @@ use lince_ecad::kicad::sexpr::Source;
 use lince_ecad::kicad::{Side, frame, layout};
 use std::collections::BTreeMap;
 
-/// A two-part board on a 40 × 25 mm rectangle: J1, three through-hole pads on the front at
-/// (10, 5) mm, and R1, two surface pads on the back at (21, 5) mm, joined on VIN.
 const BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
   (general (thickness 1.6)) (paper "A4")
   (layers
@@ -49,7 +44,6 @@ fn mm(text: &str) -> i64 {
     lince_ecad::kicad::mm_to_nm(text, "test").expect("a length")
 }
 
-/// `changes`, each with its target, written to `bytes` as one guarded edit and read back.
 fn write(bytes: &[u8], changes: Vec<(Target, Change)>) -> Result<Vec<u8>, String> {
     let mut files = BTreeMap::from([(NAME.to_owned(), Source::parse(NAME, bytes)?)]);
     let edits: Vec<Edit> = changes
@@ -67,11 +61,6 @@ fn parse(bytes: &[u8]) -> BoardFile {
     BoardFile::parse(NAME, bytes).unwrap_or_else(|why| panic!("{why}"))
 }
 
-/// The outline is redrawn as a five-sided polygon in one edit that removes the rectangle and
-/// draws the polygon; a circular cutout and a polygon one are drawn inside it. The frame reads
-/// the new outline and both cutouts, the exact design reader refuses the board by naming the
-/// first cutout, and the copper reader still reads every part. Removing a cutout by its identity
-/// gives the outline back alone; a graphic that is not a board graphic is refused by name.
 #[test]
 fn an_outline_and_its_cutouts_are_drawn_read_and_removed() {
     let poly = vec![
@@ -185,9 +174,6 @@ fn an_outline_and_its_cutouts_are_drawn_read_and_removed() {
     assert!(flat.contains("encloses no area"), "{flat}");
 }
 
-/// A mounting hole is an unplated footprint, as KiCad's own are: one `np_thru_hole` pad without
-/// a number, its size its drill. The frame reads its hole, unplated; the exact design reader
-/// refuses it by name and the copper reader leaves it out with no copper of its own.
 #[test]
 fn a_mounting_hole_is_an_unplated_pad_the_frame_reads() {
     let hole = Pad {
@@ -239,10 +225,6 @@ fn a_mounting_hole_is_an_unplated_pad_the_frame_reads() {
         .all(|p| p.footprint != "5e7a0c11-0000-4000-8000-000000000301")));
 }
 
-/// J1 turned to 30° on the front turns its pads and its reference with it, so each pad's angle
-/// inside the footprint stays 0 and every pad lands where the turned anchor puts it. Moved onto
-/// the back at 30°, the flip mirrors the pad frame and keeps the same board angle; brought back
-/// to the front at 0° the pads read as first written.
 #[test]
 fn a_part_turns_to_any_angle_on_either_face_with_its_pads() {
     let turn = |bytes: &[u8], rotation_mdeg: i32, side: Side| {

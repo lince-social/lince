@@ -1,7 +1,3 @@
-//! Network adapters on the Workspace clock. Each connected electrical
-//! group is solved together. Its ports exchange SI quantities, never a
-//! separate same-instant voltage/current feedback loop.
-
 pub mod electrical;
 pub mod equivalent;
 use crate::{Element, Model, groups};
@@ -78,9 +74,6 @@ impl LoadState {
     }
 }
 
-/// Constant-current branch. A change of supply or required current
-/// re-solves the DC group at the communication point. Between changes
-/// the integrated power is exactly the power of that solved interval.
 pub struct IdealLoad {
     ports: Vec<Port>,
     state: LoadState,
@@ -205,9 +198,6 @@ impl Stepping for IdealLoad {
     }
 }
 
-/// Lumped, uniform slab with end films. Only the admitted projection can
-/// initialize it. Heat is positive into the slab. Cooling to ambient is
-/// integrated from the same balance, independently of render cadence.
 #[derive(Clone, Copy)]
 struct Slab {
     now: Time,

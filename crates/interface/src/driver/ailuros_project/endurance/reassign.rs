@@ -1,5 +1,3 @@
-//! Both computers are open, each with its own project and local grants.
-//! A handoff is an observation. Device enablement stays with Karma.
 use super::*;
 use crate::driver::ailuros_project::{devices, open_projects, project};
 use lince_ailuros::bench::{self, Bindings};
@@ -42,8 +40,6 @@ fn choices(w: &World, s: &Session) -> String {
         out.join("\n")
     }
 }
-/// A display name or an ordinal can change between visits. Resolve it once
-/// for review and copy the actual identities into the confirmation form.
 fn resolve(
     w: &World,
     from: &Session,

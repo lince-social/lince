@@ -1,6 +1,3 @@
-//! Runs through the stage double (C-122): long work with progress, a Stop that shows in the turn
-//! it is pressed, and data at its end (`02b` §5.1, `02f` §15, `05ag` §B).
-
 use lince_content::bus::{Body, Envelope, MutationId, Progress, Receipt, Reply, Request};
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::reactive::{RtExt, Signal};
@@ -35,7 +32,6 @@ fn ink() -> TextStyle {
     }
 }
 
-/// A simulation's report, as a component's contract with the Program would type it.
 #[derive(Debug, PartialEq)]
 struct Report {
     cases: u64,
@@ -83,10 +79,6 @@ fn send(d: &mut StageDouble, body: Body) {
     d.c.bus.push_back(Envelope { stamp: 1, body });
 }
 
-/// The panel of `05ag` §B: Start sends the run; progress shows latest-only; Stop shows
-/// "Stopping…" in the very turn it is pressed and asks the Program once; the end shows its data.
-/// The run is the item's: a release and a rebuild find it by its id in the item's kept state,
-/// and the item's removal stops nothing more (it ended) and forgets it.
 #[test]
 fn stop_shows_in_the_turn_it_is_pressed_and_the_run_outlives_a_rebuild() {
     let mut d = double();

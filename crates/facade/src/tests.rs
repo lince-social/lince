@@ -117,9 +117,6 @@ async fn user(state: &State, name: &str, write: bool) -> store::auth::AuthUser {
         .unwrap()
 }
 
-/// Since 989f5585b a Role holding `record:read` reads every local Record that no visibility
-/// rule narrows. Sharing a Record with the fixture administrator narrows it, so any other
-/// Person reads it only once it is shared with them as well.
 async fn restrict(state: &State, target: &str) {
     let admin = store::auth::user_by_username(&state.cell.store.pool, "fixture-admin")
         .await
@@ -130,9 +127,6 @@ async fn restrict(state: &State, target: &str) {
         .unwrap();
 }
 
-/// Saves a Role policy whose grants are the Role's only write allowance: since 989f5585b
-/// (`record_policy`), a Role with a saved policy, which tag read rules create, writes only
-/// what its matching grants allow, and the read rules keep those grants.
 async fn grant_writes(state: &State, role: &str, grants: Vec<protein::authority::MutationGrant>) {
     state
         .cell

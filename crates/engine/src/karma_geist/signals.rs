@@ -1,6 +1,3 @@
-//! A model-backed Signal has one pinned local producer. A numeric condition
-//! reads the last unexpired successful Fact and never waits for a provider.
-
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
@@ -19,14 +16,10 @@ pub struct Producer {
     pub unit: Option<String>,
     #[serde(default)]
     pub minimum_confidence_ppm: u32,
-    /// Optional, explicitly disclosed operands from the evaluated prefix.
-    /// Scheduled producers cannot rely on Rule-local inputs.
     #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")]
     pub arguments:std::collections::BTreeMap<String,nucleus::karma::GeistInput>,
 }
 
-/// One owner's selected numeric outputs. The enclosing invocation supplies
-/// the observation boundary. Every destination is checked again at commit.
 pub struct Projection<'a> {
     pub binding: &'a nucleus::geist::Revision,
     pub epoch: u64,

@@ -1,48 +1,3 @@
-//! Behavior-model descriptors and the occurrence-local choice of one (02.T11, 02.M06, stage 006).
-//!
-//! A device is a definition with a typed external interface ([`Interface`]): ports with stable
-//! identities and a revision that changes when a port is added, removed or retyped. A behavior
-//! model is another definition ([`BehaviorModel`]): it names the device object it describes, the
-//! interface revision it was written for, the evaluator contract it would need, its source
-//! version and provenance, and the parameters it takes with their units and ranges. Both are
-//! immutable revisions keyed like every definition, so a model's identity is its object
-//! ([`Definition::part`]) and its revision is its key.
-//!
-//! An occurrence of a device selects one model ([`Selection`]): the model's object, the exact
-//! revision and the parameter values, kept on the placement by the occurrence's slot path, as a
-//! local override is. Two occurrences of one device hold their own selections. The choice is one
-//! op ([`DocOp::Select`]) with its guarded inverse, and one field ([`super::Field::Behavior`]),
-//! so it is undone, saved, reopened and accepted field by field as any other edit.
-//!
-//! **Inert.** A model here is a descriptor: no evaluator exists in this crate, nothing reads a
-//! selection to run it, and selecting one starts nothing. Execution begins at the
-//! functional-device stage (07), which resolves the selected model through these types.
-//!
-//! **What a selection checks** (always, so an inverse can never be refused): the occurrence is a
-//! device's; the revision is in the document and is a behavior model of that device object,
-//! written for the interface revision the occurrence's device has; the model is not a restricted
-//! placeholder; each parameter is one the model takes, within its range, in name order,
-//! at most [`MAX_PARAMETERS`]; and every parameter the model requires is given. A newer revision
-//! of the selected model arriving from its source leaves the selection as it is and marks it
-//! stale ([`Status::Stale`]): the deliberate choice of the older revision is kept until someone
-//! selects the newer one.
-//!
-//! **Typed ports** (02.T11, stage 02): a port says what it is ([`PortKind`]). A signal goes one
-//! way, as every port did before this revision. A physical terminal ([`TerminalKind`]) is an
-//! electrical, thermal or mechanical connection with an across and a through quantity and **no
-//! direction of its own**. A stream carries a format in one direction. [`Port::direction`] stays
-//! as the field the store writes and is **derived from the kind**: a signal's or a stream's own
-//! way, and [`Direction::Input`] for a terminal, which nothing reads — ask
-//! [`Port::signal_direction`], which answers `None` for a terminal. A port decoded from an older
-//! store takes `PortKind::Signal(direction)` from the direction it already had, so every old
-//! project keeps exactly the interface it had.
-//!
-//! **A required input with no default** (Behavior, item 1): [`ParameterSpec::default`] is an
-//! option. A parameter with no default is required: [`BehaviorModel::defaults`] leaves it out, so
-//! a missing value stays unresolved rather than becoming zero, [`BehaviorModel::required`] lists
-//! what a selection must still give, and a selection that omits one is refused. An older store's
-//! parameter decodes with `default: Some(..)`: what it had.
-
 use std::cmp::Ordering;
 
 use super::{
@@ -54,40 +9,25 @@ use crate::model::Text;
 
 use super::nest::Occurrence;
 
-/// The most ports a device's interface has.
 pub const MAX_PORTS: usize = 32;
-/// The most parameters a behavior model takes, and a selection gives.
 pub const MAX_PARAMETERS: usize = 8;
-/// The most behavior selections one placement holds.
 pub const MAX_SELECTIONS: usize = 64;
-/// The version of the codec that bounds a placement's selections at [`MAX_SELECTIONS`]. A later
-/// codec that extends the bound takes version 2 and must test both versions and the migration
-/// between them; the bound is not extended here.
 pub const SELECTIONS_CODEC_VERSION: u32 = 1;
 
-/// Which way a port's signal goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Direction {
     Input,
     Output,
 }
 
-/// What a port is. A signal goes one way; a terminal does not, and a stream carries a format
-/// rather than a value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortKind {
-    /// A directed value, as every port was before this revision.
     Signal(Direction),
-    /// A physical terminal: an electrical, thermal or mechanical connection with an across and a
-    /// through quantity and no direction of its own.
     Terminal(TerminalKind),
-    /// A carried format, in one direction: "lince.frame/1", "nmea-0183".
     Stream { direction: Direction, format: Text },
 }
 
 impl PortKind {
-    /// The way [`Port::direction`] keeps for this kind: a signal's or a stream's own, and
-    /// [`Direction::Input`] for a terminal, which has no direction and whose field is not read.
     pub fn direction(&self) -> Direction {
         match self {
             PortKind::Signal(way) | PortKind::Stream { direction: way, .. } => *way,
@@ -95,7 +35,6 @@ impl PortKind {
         }
     }
 
-    /// Its name, in lower case: "signal", "terminal", "stream".
     pub fn word(&self) -> &'static str {
         match self {
             PortKind::Signal(_) => "signal",
@@ -105,8 +44,6 @@ impl PortKind {
     }
 }
 
-/// The physical domain a terminal belongs to, named as the network solver's domains are named
-/// (this crate depends on nothing, so the names are mirrored, not imported).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TerminalKind {
     Electrical,
@@ -117,7 +54,6 @@ pub enum TerminalKind {
 }
 
 impl TerminalKind {
-    /// Every domain, in tag order.
     pub const ALL: [TerminalKind; 5] = [
         TerminalKind::Electrical,
         TerminalKind::Thermal,
@@ -126,7 +62,6 @@ impl TerminalKind {
         TerminalKind::Hydraulic,
     ];
 
-    /// The quantity two joined terminals share: "voltage".
     pub fn across(self) -> &'static str {
         match self {
             TerminalKind::Electrical => "voltage",
@@ -137,7 +72,6 @@ impl TerminalKind {
         }
     }
 
-    /// The quantity that sums to zero where terminals meet: "current".
     pub fn through(self) -> &'static str {
         match self {
             TerminalKind::Electrical => "current",
@@ -148,7 +82,6 @@ impl TerminalKind {
         }
     }
 
-    /// Its name, in lower case.
     pub fn word(self) -> &'static str {
         match self {
             TerminalKind::Electrical => "electrical",
@@ -160,22 +93,16 @@ impl TerminalKind {
     }
 }
 
-/// One port of a device's interface.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Port {
     pub id: PortId,
     pub name: Text,
-    /// The way its signal goes, as the store has always written it: derived from `kind`, and
-    /// [`Direction::Input`] for a terminal, which has none. Read [`Port::signal_direction`].
     pub direction: Direction,
-    /// The kind of signal it carries: "supply available", "moving target", "presence".
     pub signal: Text,
-    /// What it is: a directed signal, a physical terminal or a stream (stage 02).
     pub kind: PortKind,
 }
 
 impl Port {
-    /// A directed signal, as every port was before stage 02.
     pub fn directed(id: PortId, name: Text, direction: Direction, signal: Text) -> Port {
         Port {
             id,
@@ -186,7 +113,6 @@ impl Port {
         }
     }
 
-    /// A physical terminal of `kind`, which has no direction.
     pub fn terminal(id: PortId, name: Text, kind: TerminalKind, signal: Text) -> Port {
         Port {
             id,
@@ -197,7 +123,6 @@ impl Port {
         }
     }
 
-    /// A stream of `format`, carried one way.
     pub fn stream(
         id: PortId,
         name: Text,
@@ -214,7 +139,6 @@ impl Port {
         }
     }
 
-    /// The way it goes; `None`: a physical terminal, which has no direction of its own.
     pub fn signal_direction(&self) -> Option<Direction> {
         match &self.kind {
             PortKind::Signal(way) | PortKind::Stream { direction: way, .. } => Some(*way),
@@ -222,7 +146,6 @@ impl Port {
         }
     }
 
-    /// Its domain, when it is a terminal.
     pub fn terminal_kind(&self) -> Option<TerminalKind> {
         match self.kind {
             PortKind::Terminal(kind) => Some(kind),
@@ -230,12 +153,10 @@ impl Port {
         }
     }
 
-    /// The quantities it carries, when it is a terminal: ("voltage", "current").
     pub fn quantities(&self) -> Option<(&'static str, &'static str)> {
         self.terminal_kind().map(|k| (k.across(), k.through()))
     }
 
-    /// The format it carries, when it is a stream.
     pub fn stream_format(&self) -> Option<&Text> {
         match &self.kind {
             PortKind::Stream { format, .. } => Some(format),
@@ -244,46 +165,31 @@ impl Port {
     }
 }
 
-/// A device's typed external interface: its ports by id, ascending, and its revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Interface {
-    /// Changes when a port is added, removed or retyped; from 1.
     pub revision: u32,
     pub ports: Vec<Port>,
 }
 
-/// Where a model's content comes from (R0152's distinctions): a completed computation is not
-/// experimental validation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Provenance {
-    /// Authored fiction or specification.
     Authored,
-    /// Imported data.
     Imported,
-    /// Empirical calibration.
     Calibrated,
-    /// An analytical reduction.
     Reduced,
-    /// A numerical derivation.
     Derived,
 }
 
-/// A parameter a model takes: its name, unit and range, and the value a new selection gives it.
-///
-/// A parameter with no default is required: a selection must give it, and a missing value stays
-/// unresolved rather than becoming zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParameterSpec {
     pub name: Text,
     pub unit: Text,
     pub min: Decimal,
     pub max: Decimal,
-    /// The value a new selection gives it; `None`: required, with no default.
     pub default: Option<Decimal>,
 }
 
 impl ParameterSpec {
-    /// A parameter a new selection may leave to its default.
     pub fn new(name: Text, unit: Text, min: Decimal, max: Decimal, default: Decimal) -> Self {
         ParameterSpec {
             name,
@@ -294,33 +200,23 @@ impl ParameterSpec {
         }
     }
 
-    /// It has no default: a selection must give it.
     pub fn required(&self) -> bool {
         self.default.is_none()
     }
 }
 
-/// An inert behavior-model descriptor: what an evaluator would need, never an evaluator.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BehaviorModel {
-    /// The device object it describes.
     pub device: ObjectId,
-    /// The revision of the device's interface it was written for.
     pub interface: u32,
-    /// The domain it serves: "functional".
     pub domain: Text,
-    /// The evaluator contract it names, which nothing here implements.
     pub evaluator: Text,
-    /// Its revision number in its source, from 1: a higher one is newer.
     pub version: u32,
     pub provenance: Provenance,
-    /// The parameters it takes, by name, ascending.
     pub parameters: Vec<ParameterSpec>,
 }
 
 impl BehaviorModel {
-    /// Every parameter that has a default, at it: what a new selection of the model gives. A
-    /// required parameter is left out, so its absence is never filled with a value nobody chose.
     pub fn defaults(&self) -> Vec<Parameter> {
         self.parameters
             .iter()
@@ -333,26 +229,21 @@ impl BehaviorModel {
             .collect()
     }
 
-    /// The parameters with no default: what a selection must still be given before it stands.
     pub fn required(&self) -> Vec<&ParameterSpec> {
         self.parameters.iter().filter(|p| p.required()).collect()
     }
 
-    /// The parameter named `name`.
     pub fn parameter(&self, name: &str) -> Option<&ParameterSpec> {
         self.parameters.iter().find(|p| &*p.name == name)
     }
 }
 
-/// A parameter value a selection gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameter {
     pub name: Text,
     pub value: Decimal,
 }
 
-/// What an occurrence selects: a model by its object, the exact revision, and its parameter
-/// values by name, ascending.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Behavior {
     pub model: ObjectId,
@@ -360,25 +251,19 @@ pub struct Behavior {
     pub parameters: Vec<Parameter>,
 }
 
-/// A placement's selection for the occurrence at `path` below it (empty: the placement itself).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection {
     pub path: SlotPath,
     pub behavior: Behavior,
 }
 
-/// How an occurrence's selection stands to the models the document holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
-    /// No model is selected.
     Unselected,
-    /// The selected revision is the newest of its model here.
     Current,
-    /// A newer revision of the selected model is here: the selection is kept, and stale.
     Stale { newer: RevisionId },
 }
 
-/// Compares two decimals exactly when both fit at the finer scale, else by their binary values.
 pub fn compare(a: Decimal, b: Decimal) -> Ordering {
     let scale = a.scale.max(b.scale);
     match (a.rescale(scale), b.rescale(scale)) {
@@ -388,7 +273,6 @@ pub fn compare(a: Decimal, b: Decimal) -> Ordering {
 }
 
 impl Definition {
-    /// Its interface, when it is a device.
     pub fn interface(&self) -> Option<&Interface> {
         match &self.kind {
             DefinitionKind::Device { interface } => Some(interface),
@@ -396,7 +280,6 @@ impl Definition {
         }
     }
 
-    /// Its descriptor, when it is a behavior model.
     pub fn behavior_model(&self) -> Option<&BehaviorModel> {
         match &self.kind {
             DefinitionKind::Behavior(model) => Some(&**model),
@@ -404,16 +287,11 @@ impl Definition {
         }
     }
 
-    /// A placeholder of a definition its source keeps restricted: imported as its identity and
-    /// provenance only, marked local-only; it cannot be selected.
     pub fn restricted(&self) -> bool {
         self.source.is_some() && self.local_only
     }
 }
 
-/// Checks the shape of a device's interface: its revision, at most [`MAX_PORTS`] ports by
-/// ascending id, each with an identity, a name and a signal. What each port's kind requires is
-/// [`check_ports`], which says why.
 pub(super) fn check_interface(interface: &Interface) -> bool {
     interface.revision >= 1
         && interface.ports.len() <= MAX_PORTS
@@ -424,10 +302,6 @@ pub(super) fn check_interface(interface: &Interface) -> bool {
             .all(|p| !p.id.is_nil() && valid_text(&p.name) && valid_text(&p.signal))
 }
 
-/// Checks what each port's kind requires (stage 02), always, so an inverse can never be refused:
-/// a terminal claims no direction and takes a name no other port of the interface takes; a
-/// stream names a format; and a signal's or a stream's `direction` field is the way its kind
-/// carries.
 pub(super) fn check_ports(interface: &Interface) -> Result<(), DocError> {
     for port in &interface.ports {
         let terminal = matches!(port.kind, PortKind::Terminal(_));
@@ -463,7 +337,6 @@ fn valid_decimal(d: Decimal) -> bool {
     d.scale <= MAX_SCALE
 }
 
-/// Checks a behavior model's descriptor.
 pub(super) fn check_model(model: &BehaviorModel) -> bool {
     !model.device.is_nil()
         && model.interface >= 1
@@ -485,7 +358,6 @@ pub(super) fn check_model(model: &BehaviorModel) -> bool {
         })
 }
 
-/// The definition the occurrence at `path` below `placement` shows.
 fn shown(doc: &Document, placement: &Placement, path: &[SlotId]) -> Option<RevisionId> {
     if path.is_empty() {
         Some(placement.definition)
@@ -494,9 +366,6 @@ fn shown(doc: &Document, placement: &Placement, path: &[SlotId]) -> Option<Revis
     }
 }
 
-/// Checks that `behavior` may be the selection of the occurrence at `path` below `placement`
-/// (see the module's notes). Every rule depends on immutable revisions alone, so a selection
-/// that held once holds while it stands.
 pub(super) fn check_selection(
     doc: &Document,
     placement: &Placement,
@@ -574,7 +443,6 @@ pub(super) fn check_selection(
     Ok(())
 }
 
-/// Checks a placement's selections: in path order, bounded, each valid.
 pub(super) fn check_selections(doc: &Document, placement: &Placement) -> Result<(), DocError> {
     if placement.behaviors.len() > MAX_SELECTIONS
         || placement
@@ -593,7 +461,6 @@ pub(super) fn check_selections(doc: &Document, placement: &Placement) -> Result<
 }
 
 impl Placement {
-    /// The behavior selected for the occurrence at `path` below this placement.
     pub fn behavior_of(&self, path: &[SlotId]) -> Option<&Behavior> {
         self.behaviors
             .binary_search_by(|s| s.path.as_slice().cmp(path))
@@ -603,18 +470,14 @@ impl Placement {
 }
 
 impl Document {
-    /// The definition occurrence `o` shows.
     pub fn shown(&self, o: &Occurrence) -> Option<RevisionId> {
         shown(self, self.placements.get(&o.placement)?, &o.path)
     }
 
-    /// The behavior occurrence `o` selects.
     pub fn behavior(&self, o: &Occurrence) -> Option<&Behavior> {
         self.placements.get(&o.placement)?.behavior_of(&o.path)
     }
 
-    /// The newest revision of model `model` in the document: the highest source version, the
-    /// larger key between equal ones.
     pub fn newest(&self, model: ObjectId) -> Option<RevisionId> {
         self.definitions
             .iter()
@@ -624,7 +487,6 @@ impl Document {
             .map(|(_, key)| key)
     }
 
-    /// The models that describe the device `device` shows, as their newest revisions, by name.
     pub fn models(&self, device: RevisionId) -> Vec<RevisionId> {
         let Some(object) = self.definitions.get(&device).map(|d| d.part) else {
             return Vec::new();
@@ -642,7 +504,6 @@ impl Document {
         out
     }
 
-    /// Whether occurrence `o` may select `behavior`: the rules [`super::DocOp::Select`] keeps.
     pub fn selectable(&self, o: &Occurrence, behavior: &Behavior) -> Result<(), DocError> {
         let placement = self
             .placements
@@ -651,8 +512,6 @@ impl Document {
         check_selection(self, placement, &o.path, behavior)
     }
 
-    /// How occurrence `o`'s selection stands: unselected, current, or stale once a newer
-    /// revision of its model came from the source.
     pub fn behavior_status(&self, o: &Occurrence) -> Status {
         let Some(selected) = self.behavior(o) else {
             return Status::Unselected;
@@ -675,7 +534,6 @@ impl Document {
         }
     }
 
-    /// Whether a placement's selection names the definition `key`.
     pub(super) fn selected(&self, key: RevisionId) -> bool {
         self.placements
             .values()
@@ -713,8 +571,6 @@ mod tests {
         }
     }
 
-    /// A copy of "Presence in volume" as another model object, for `device`'s interface
-    /// revision `interface`.
     fn model_of(
         doc: &Document,
         ids: &SensorDevices,
@@ -730,8 +586,6 @@ mod tests {
         d
     }
 
-    /// 02.P04 on the document: two occurrences of one device hold different inert models; one
-    /// binding is edited, switched and undone while the other stays as it was.
     #[test]
     fn two_occurrences_hold_their_own_models_and_one_binding_is_edited_and_undone() {
         let (mut doc, ids) = sensor_devices();
@@ -785,9 +639,6 @@ mod tests {
         assert!(mv.writes().iter().all(|f| !edit.reads().contains(f)));
     }
 
-    /// 02.P04's injected failures: a missing or restricted model, an incompatible interface
-    /// revision, another device's model, a parameter out of range, a revision of another model
-    /// and a part that is no device are refused, and leave the document as it was.
     #[test]
     fn missing_restricted_and_incompatible_models_are_refused() {
         let (mut doc, ids) = sensor_devices();
@@ -901,9 +752,6 @@ mod tests {
         );
     }
 
-    /// Updating the source marks the dependent selection stale: a newer revision of the first
-    /// occurrence's model arrives; its selection is kept as it was and reads stale, until the
-    /// newer revision is selected.
     #[test]
     fn a_newer_revision_from_the_source_marks_the_selection_stale() {
         let (mut doc, ids) = sensor_devices();

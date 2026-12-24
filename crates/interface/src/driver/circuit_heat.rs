@@ -1,22 +1,10 @@
-//! The Laboratory's circuit heat bench (Workspace stage 162): the bounded B44 device's losses
-//! mapped onto its lumped thermal ladder, solved in the circuit's own M6 group
-//! (`lince_network_solver::electrothermal`), beside the exact piecewise-exponential reference.
-//!
-//! The lamp load changes from 24 Ω to 12 Ω at 20 s of a 40 s run in 20 ms frames. The bench shows
-//! the device's temperature and heat against the reference at both loads, the electrical and the
-//! thermal energy balances, the published method card, an authored glow that adds no heat, a
-//! cancelled run, a run stopped by its step quota, a device stopped at its rated limit, and a
-//! replay to the same checkpoint.
-
 use lince_network_solver::electrothermal::{
     self, Device, Event, Glow, METHOD, Protocol, Quota, Run, Stop,
 };
 use std::cell::Cell;
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Circuit heat";
 
-/// When the load changes and when the run ends (ns).
 const STEP_NS: u64 = 20_000_000_000;
 const END_NS: u64 = 40_000_000_000;
 
@@ -191,7 +179,6 @@ fn lines() -> Result<(String, Vec<String>), String> {
     Ok((status, out))
 }
 
-/// "Circuit heat": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     match lines() {
         Ok(shown) => shown,

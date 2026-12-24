@@ -1,6 +1,3 @@
-//! Bring a selected, registered surface into an existing design. Initial
-//! registration is separate from earthwork. Subsequent changes must go
-//! through Grade and account for soil and water.
 use super::{Digest, Source, Terrain, World, digest, label};
 use crate::geist::site::survey::Capture;
 use serde::{Deserialize, Serialize};
@@ -10,8 +7,6 @@ use std::collections::BTreeSet;
 #[serde(deny_unknown_fields)]
 pub struct SiteSurvey {
     pub frame: String,
-    /// For ground samples supply the shape and protection map with no
-    /// elevations. For a raster supply the measured cell-average elevations.
     pub terrain: Terrain,
     pub elevations: Elevations,
 }
@@ -23,8 +18,6 @@ pub enum Elevations {
         report: Digest,
         sigma_m: f64,
     },
-    /// Registered returns in the design's metre frame, already segmented
-    /// by the caller. Every cell must have support inside the granted area.
     Ground {
         source: Box<Source>,
         pin: Capture,
@@ -43,9 +36,7 @@ pub struct SiteSource {
     pub sigma_m: f64,
     pub samples: usize,
     pub largest_spread_m: f64,
-    /// Hash of the opening surface. It remains fixed as earthwork proceeds.
     pub opening: Digest,
-    /// Spatial support and exclusions remain pinned independently of height.
     pub footprint: Digest,
 }
 

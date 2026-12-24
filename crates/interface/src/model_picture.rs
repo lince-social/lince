@@ -1,17 +1,3 @@
-//! A 3D model on a flat canvas, seen from above (the old flat canvas drew a model where it stood,
-//! looking down on it: the Showoff's sculpture showed as a cyan square with a violet diamond and a
-//! yellow centre in release rolling-271-1).
-//!
-//! - **The picture** is drawn once, on a worker, from the model's file in the asset folder, read by
-//!   the World's own importer (`lince_world::model::import`: the same triangles, materials and
-//!   axes as the model in 3D): every triangle seen straight down, the nearest on top, in its
-//!   material's colour (an unlit material as it is; a lit one lit from above), transparent around
-//!   the model. Its box is the model's bounds seen from above, at the placement's scale.
-//! - **Shown** as the model's element while its canvas is flat; in a 3D view the World draws the
-//!   model and the element shows nothing. Nothing runs per frame.
-//! - **The element's size**: a model placed from now on is as large as its picture
-//!   ([`footprint`]), as the old one stood on the canvas at its scale.
-
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -25,15 +11,11 @@ use lince_controls::look;
 use lince_world::math::{Vec3, oct_decode};
 use lince_world::model::ModelAsset;
 
-/// The longest side of a picture, px; the shortest drawn.
 pub const PICTURE_MAX: u32 = 1024;
 const PICTURE_MIN: u32 = 16;
-/// Where a lit material's light comes from (above, a little from the upper left), and how much
-/// of its colour shows in the dark.
 const LIGHT: [f32; 3] = [-0.3, -0.4, 0.87];
 const AMBIENT: f32 = 0.35;
 
-/// The model's box seen from above, x and y in the model's units: lowest and highest corners.
 pub(crate) fn bounds(model: &ModelAsset) -> Option<([f32; 2], [f32; 2])> {
     let (mut lo, mut hi) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
     for m in &model.meshes {
@@ -54,15 +36,12 @@ pub(crate) fn bounds(model: &ModelAsset) -> Option<([f32; 2], [f32; 2])> {
         .then_some((lo, hi))
 }
 
-/// A model's size seen from above, in canvas units at `scale`: what its element is placed at.
-/// `None` for bytes that do not import or hold no triangles.
 pub fn footprint(bytes: &[u8], scale: f32) -> Option<[f32; 2]> {
     let model = lince_world::model::import(bytes, None).ok()?;
     let (lo, hi) = bounds(&model)?;
     Some([(hi[0] - lo[0]) * scale, (hi[1] - lo[1]) * scale])
 }
 
-/// `model` seen from above as a PNG whose longest side is `longest` px (within [`PICTURE_MAX`]).
 pub fn draw(model: &ModelAsset, longest: f32) -> Result<Arc<[u8]>, String> {
     let (lo, hi) = bounds(model).ok_or("The model has no triangles to draw.")?;
     let size = [hi[0] - lo[0], hi[1] - lo[1]];
@@ -180,7 +159,6 @@ pub fn draw(model: &ModelAsset, longest: f32) -> Result<Arc<[u8]>, String> {
     Ok(png.into_inner().into())
 }
 
-/// The model file of asset `asset` in folder `assets`, as the asset folder keeps it.
 fn file(assets: &Path, asset: &str) -> Option<PathBuf> {
     if !lince_scene::spatial::is_asset_id(asset) {
         return None;
@@ -191,7 +169,6 @@ fn file(assets: &Path, asset: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Whether the canvas shows its workspace flat.
 fn flat(w: &mut World) -> bool {
     let Some(p) = w.ext::<crate::store::Placing>() else {
         return true;
@@ -203,9 +180,6 @@ fn flat(w: &mut World) -> bool {
         .unwrap_or(false)
 }
 
-/// Declares model `item` (asset `asset`, of folder `assets`, its element `size` units): its
-/// picture from above, drawn on a worker at about a px a unit, filling the element while the
-/// canvas is flat.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -273,9 +247,6 @@ pub fn declare(
 mod tests {
     use super::*;
 
-    /// The Showoff's sculpture from above: the cyan base fills the box, the violet diamond's
-    /// corner is at the middle of the base's edge, the yellow top at the centre, transparent past
-    /// the diamond's tips at the box's corners.
     #[test]
     fn the_sculpture_seen_from_above() {
         let bytes = include_bytes!("../fixtures/showoff.glb");

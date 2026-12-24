@@ -1,4 +1,3 @@
-//! Verified per-tile checkpoints. The old completed package and its manifest are never modified.
 use crate::{
     Tile,
     region::Definition,

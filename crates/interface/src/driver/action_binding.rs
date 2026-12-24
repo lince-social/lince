@@ -1,4 +1,3 @@
-//! Map a focused keyboard or numeric control to the lamp's public brightness action.
 pub(super) mod controller;
 mod delegated;
 use crate::store::{ComponentKinds, Entry};

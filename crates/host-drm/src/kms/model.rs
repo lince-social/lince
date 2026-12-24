@@ -1,18 +1,10 @@
-//! The KMS resources of one device as plain data: what the probe reads and every rule of the
-//! host works on. Nothing here touches a device, so the rules are tested on recorded snapshots
-//! (the reference laptop's is a fixture) and on hand-made ones.
-
 use super::formats::FormatModifiers;
 use serde::{Deserialize, Serialize};
 
-/// `DRM_MODE_TYPE_PREFERRED`.
 pub const MODE_TYPE_PREFERRED: u32 = 1 << 3;
-/// `DRM_MODE_FLAG_INTERLACE`.
 pub const MODE_FLAG_INTERLACE: u32 = 1 << 4;
-/// `DRM_MODE_FLAG_DBLSCAN`.
 pub const MODE_FLAG_DBLSCAN: u32 = 1 << 5;
 
-/// What kind of value a property holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PropKind {
     Range {
@@ -23,16 +15,13 @@ pub enum PropKind {
         min: i64,
         max: i64,
     },
-    /// Named values.
     Enum(Vec<(String, u64)>),
-    /// Named bit indices.
     Bitmask(Vec<(String, u64)>),
     Blob,
     Object,
     Unknown,
 }
 
-/// One property of an object, with its value when the snapshot was taken.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Prop {
     pub id: u32,
@@ -43,7 +32,6 @@ pub struct Prop {
     pub atomic: bool,
 }
 
-/// The properties of one object.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Props(pub Vec<Prop>);
 
@@ -52,18 +40,14 @@ impl Props {
         self.0.iter().find(|p| p.name == name)
     }
 
-    /// The property id of `name`.
     pub fn id(&self, name: &str) -> Option<u32> {
         self.get(name).map(|p| p.id)
     }
 
-    /// The value of `name` when the snapshot was taken.
     pub fn value(&self, name: &str) -> Option<u64> {
         self.get(name).map(|p| p.value)
     }
 
-    /// The raw value that selects `entry` of an enum property, or the bit of a bitmask property
-    /// (`1 << index`).
     pub fn enum_value(&self, name: &str, entry: &str) -> Option<u64> {
         match &self.get(name)?.kind {
             PropKind::Enum(e) => e.iter().find(|(n, _)| n == entry).map(|(_, v)| *v),
@@ -73,11 +57,9 @@ impl Props {
     }
 }
 
-/// A display mode (`struct drm_mode_modeinfo`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mode {
     pub name: String,
-    /// Pixel clock in kHz.
     pub clock: u32,
     pub hdisplay: u16,
     pub hsync_start: u16,
@@ -89,15 +71,12 @@ pub struct Mode {
     pub vsync_end: u16,
     pub vtotal: u16,
     pub vscan: u16,
-    /// Rounded refresh rate the kernel reports, in Hz.
     pub vrefresh: u32,
     pub flags: u32,
-    /// `DRM_MODE_TYPE_*` bits.
     pub kind: u32,
 }
 
 impl Mode {
-    /// Size of `struct drm_mode_modeinfo`, the payload of a `MODE_ID` blob.
     pub const BLOB_LEN: usize = 68;
 
     pub fn is_preferred(&self) -> bool {
@@ -116,8 +95,6 @@ impl Mode {
         (u32::from(self.hdisplay), u32::from(self.vdisplay))
     }
 
-    /// Pixels per frame period and the pixel rate, as the kernel's `drm_mode_vrefresh` counts
-    /// them (interlace doubles the field rate; double scan and vscan divide it).
     fn timing(&self) -> Option<(u128, u128)> {
         let mut num = u128::from(self.clock) * 1000;
         let mut den = u128::from(self.htotal) * u128::from(self.vtotal);
@@ -136,7 +113,6 @@ impl Mode {
         Some((num, den))
     }
 
-    /// The exact refresh rate in mHz, from the timings (not the rounded `vrefresh`).
     pub fn refresh_mhz(&self) -> u32 {
         match self.timing() {
             Some((num, den)) => ((num * 1000 + den / 2) / den) as u32,
@@ -144,8 +120,6 @@ impl Mode {
         }
     }
 
-    /// The exact frame period in ns, from the timings. A clock on the rounded rate drifts by
-    /// half a frame in a few seconds of idle.
     pub fn period_ns(&self) -> u64 {
         match self.timing() {
             Some((num, den)) => ((den * 1_000_000_000 + num / 2) / num) as u64,
@@ -153,7 +127,6 @@ impl Mode {
         }
     }
 
-    /// The `MODE_ID` blob payload (native endian, as the kernel reads it).
     pub fn to_blob(&self) -> [u8; Self::BLOB_LEN] {
         let mut b = [0u8; Self::BLOB_LEN];
         b[0..4].copy_from_slice(&self.clock.to_ne_bytes());
@@ -181,7 +154,6 @@ impl Mode {
         b
     }
 
-    /// Reads a `MODE_ID` blob payload back.
     pub fn from_blob(b: &[u8]) -> Option<Mode> {
         if b.len() < Self::BLOB_LEN {
             return None;
@@ -211,7 +183,6 @@ impl Mode {
         })
     }
 
-    /// "1920x1080@60.000".
     pub fn label(&self) -> String {
         let r = self.refresh_mhz();
         format!(
@@ -225,7 +196,6 @@ impl Mode {
     }
 }
 
-/// Whether a connector has something attached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Connection {
     Connected,
@@ -243,7 +213,6 @@ impl Connection {
     }
 }
 
-/// The kernel's name of a connector type (`drm_connector_enum_list`).
 pub fn connector_kind_name(kind: u32) -> &'static str {
     match kind {
         1 => "VGA",
@@ -270,7 +239,6 @@ pub fn connector_kind_name(kind: u32) -> &'static str {
     }
 }
 
-/// Whether a connector type is a built-in panel (it is enabled first and keeps the first slot).
 pub fn is_internal_kind(kind: u32) -> bool {
     matches!(kind, 7 | 14 | 16 | 17)
 }
@@ -278,17 +246,13 @@ pub fn is_internal_kind(kind: u32) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Connector {
     pub id: u32,
-    /// `DRM_MODE_CONNECTOR_*`.
     pub kind: u32,
     pub kind_id: u32,
-    /// "eDP-1", "HDMI-A-1": the name configuration refers to.
     pub name: String,
     pub connection: Connection,
-    /// Physical size in mm.
     pub mm: [u32; 2],
     pub modes: Vec<Mode>,
     pub encoders: Vec<u32>,
-    /// The encoder currently driving it (0: none).
     pub encoder: u32,
     pub props: Props,
 }
@@ -302,7 +266,6 @@ impl Connector {
         self.connection == Connection::Connected
     }
 
-    /// The connector reports adaptive sync (`vrr_capable`).
     pub fn vrr_capable(&self) -> bool {
         self.props.value("vrr_capable") == Some(1)
     }
@@ -312,19 +275,14 @@ impl Connector {
 pub struct Encoder {
     pub id: u32,
     pub kind: u32,
-    /// The CRTC it is bound to (0: none).
     pub crtc: u32,
-    /// Bit `i`: the CRTC at index `i` of the resources can drive it.
     pub possible_crtcs: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Crtc {
     pub id: u32,
-    /// Position in the resources' CRTC list: the bit in `possible_crtcs`, and the pipe of a
-    /// vblank query.
     pub index: usize,
-    /// The mode it scans out, if any.
     pub mode: Option<Mode>,
     pub props: Props,
 }
@@ -335,7 +293,6 @@ impl Crtc {
     }
 }
 
-/// `type` of a plane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlaneKind {
     Overlay,
@@ -358,19 +315,14 @@ pub struct Plane {
     pub id: u32,
     pub kind: PlaneKind,
     pub possible_crtcs: u32,
-    /// The CRTC it is attached to (0: none) and the framebuffer it shows (0: none).
     pub crtc: u32,
     pub fb: u32,
-    /// The legacy format list (no modifiers).
     pub formats: Vec<u32>,
-    /// `IN_FORMATS`, when the plane has it.
     pub in_formats: Vec<FormatModifiers>,
     pub props: Props,
 }
 
 impl Plane {
-    /// The modifiers this plane accepts for `fourcc`. A plane without `IN_FORMATS` accepts the
-    /// format with the implicit layout only (`MOD_INVALID`), if it lists it.
     pub fn modifiers_for(&self, fourcc: u32) -> Vec<u64> {
         if self.in_formats.is_empty() {
             return if self.formats.contains(&fourcc) {
@@ -391,7 +343,6 @@ impl Plane {
     }
 }
 
-/// Device capabilities the host depends on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps {
     pub cursor_width: u64,
@@ -401,11 +352,9 @@ pub struct Caps {
     pub async_page_flip: bool,
     pub atomic_async_page_flip: bool,
     pub crtc_in_vblank_event: bool,
-    /// `DRM_PRIME_CAP_IMPORT | DRM_PRIME_CAP_EXPORT` bits.
     pub prime: u64,
 }
 
-/// Everything the host reads from one KMS device.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KmsSnapshot {
     pub driver: String,
@@ -437,13 +386,11 @@ impl KmsSnapshot {
         self.planes.iter().find(|p| p.id == id)
     }
 
-    /// The CRTC currently driving a connector, through its encoder.
     pub fn current_crtc_of(&self, connector: &Connector) -> Option<u32> {
         let enc = self.encoder(connector.encoder)?;
         (enc.crtc != 0).then_some(enc.crtc)
     }
 
-    /// Bit mask of the CRTC indices any of the connector's encoders can use.
     pub fn possible_crtcs_of(&self, connector: &Connector) -> u32 {
         connector
             .encoders

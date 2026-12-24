@@ -1,8 +1,3 @@
-//! F5's effects on a Stage with no GPU (the 3D workstream's DW-28): a program is checked off the
-//! Stage thread and its findings reach whoever showed it, with their lines; an edited program that
-//! fails leaves the shown one running (R33); a program that never reads its time is known as one
-//! image; no slice runs without a device; a hidden effect goes.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
@@ -106,9 +101,6 @@ fn a_program_is_checked_off_the_stage_thread_and_a_failed_edit_leaves_the_shown_
     stage.stop().expect("stops");
 }
 
-/// The Program's (effect, revision) given with a program (shell's DS-83): Content hears each check
-/// — a failed one with its findings at their lines, a passing one with none — once per effect
-/// shown, two effects sharing one program each hearing it.
 #[test]
 fn content_hears_the_check_of_each_effect_the_program_named() {
     use lince_wire::UiEvent;

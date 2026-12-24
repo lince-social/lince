@@ -1,14 +1,3 @@
-//! A member of an open engineering project (Ailuros, "Edit in IDE") is an IDE tab with no file
-//! grant: its text comes from the project's owner, `Save` hands the text to that owner through
-//! the editors' `save-document`, closing waits for the owner's answer, and the tab is kept for a
-//! restart. Nothing is fetched or written as a file. A tab restored before its project opens shows
-//! nothing and saves nothing until the project gives its text. Showing a member's tab is told to
-//! the workspace (the project selects it there), and following a selection made elsewhere shows
-//! the tab without telling it back.
-//!
-//! The owner here is a double of the Ailuros Project Castle, which answers the same three seams
-//! (`OwnDocuments`, `save-document`, `TabShown`) from the open session.
-
 use lince_components::editor::{self, DocStore, OwnDocuments, SAVE_DOCUMENT, SaveDocument};
 use lince_content::bus::Request;
 use lince_content::harness::{StageDouble, headless_content};
@@ -38,7 +27,6 @@ fn setup() -> StageDouble {
     StageDouble::new(c, block, [1920.0, 1080.0])
 }
 
-/// What the project double holds and heard.
 #[derive(Default)]
 struct Project {
     text: RefCell<String>,
@@ -46,8 +34,6 @@ struct Project {
     shown: RefCell<Vec<String>>,
 }
 
-/// The project double: it gives `KEY`'s text when `open`, stages each save and answers it, and
-/// records each tab shown.
 fn owner(d: &mut StageDouble, docs: Rc<DocStore>, open: bool) -> Rc<Project> {
     let project = Rc::new(Project::default());
     *project.text.borrow_mut() = TEXT.to_owned();
@@ -79,7 +65,6 @@ fn owner(d: &mut StageDouble, docs: Rc<DocStore>, open: bool) -> Rc<Project> {
     project
 }
 
-/// An IDE restored with the member's tab showing.
 fn restored(open: bool) -> (StageDouble, Rc<DocStore>, Rc<Project>, Ide) {
     let mut d = setup();
     let docs = Rc::new(DocStore::default());
@@ -100,7 +85,6 @@ fn restored(open: bool) -> (StageDouble, Rc<DocStore>, Rc<Project>, Ide) {
     (d, docs, project, ide)
 }
 
-/// Whether anything was fetched or written as a file.
 fn touched_files(d: &StageDouble) -> bool {
     d.c.w
         .store

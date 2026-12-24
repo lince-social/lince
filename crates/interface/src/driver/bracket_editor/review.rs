@@ -1,4 +1,3 @@
-//! Keep each explicit repair tied to one adapter, source and comparison.
 use super::*;
 use lince_content::{reactive::Signal, rows::NodeIdx};
 use lince_laboratory::bracket::kernels::{Comparison, DRIVERS, Repair};

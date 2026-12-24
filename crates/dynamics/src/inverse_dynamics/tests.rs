@@ -1,7 +1,6 @@
 use super::*;
 use std::cell::Cell;
 
-/// Four seconds at 100 Hz.
 const SAMPLES: usize = 401;
 
 fn never() -> bool {

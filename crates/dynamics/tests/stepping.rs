@@ -1,7 +1,3 @@
-//! A Dynamics world on the kernel's stepping interface (stage 044a, EVT.T04, fixture B51): the
-//! same state and command log give the same state hash, and a world restored to a snapshot and
-//! stepped again reaches the hash recorded the first time.
-
 use lince_dynamics::stepping::{AWAKE, DynamicsDomain, WAKE};
 use lince_dynamics::{
     AreaSpec, BodySpec, Force, ForceKind, ForceLaw, Pose, RecordSet, TICK_NS, WorldCmd,
@@ -14,7 +10,6 @@ fn tick(k: u64) -> u64 {
     k * TICK_NS
 }
 
-/// Thirty cards around an attracting Area.
 fn scene(d: &mut DynamicsDomain) {
     let mut a = AreaSpec::rect([0.0, 0.0], [400.0, 400.0]);
     a.forces.push(Force {
@@ -37,7 +32,6 @@ fn scene(d: &mut DynamicsDomain) {
     }
 }
 
-/// From tick 120 to tick 360, with a card dragged at tick 200 and released at tick 240.
 fn second_half(d: &mut DynamicsDomain) {
     d.advance_to(tick(200));
     d.push(WorldCmd::Hold {

@@ -1,6 +1,3 @@
-//! A numerical wind teacher is independent of the discrete swing classifier.
-//! Its fixed tanh features and trained linear heads exist only in the study.
-//! Fit a compact rule to its own rollout, then compare the frozen policies.
 use super::{Example, Report, Rule, assess, distill};
 use crate::geist::learning::predict::Readout;
 use crate::geist::wind::{Design, Gust, simulate};
@@ -22,9 +19,6 @@ fn hidden(theta: f64, omega: f64) -> [f32; 8] {
     .map(|x| x.tanh() as f32)
 }
 
-/// The sole teacher input is one recorded reference trial. A saturated
-/// command is censored, so exclude it when fitting the unsaturated residual.
-/// Retain all commands for judging the subsequent compact approximation.
 fn fit(rows: &[Example]) -> Result<Readout, String> {
     let samples = rows.iter().filter_map(|e| {
         let action = e.teacher_nm?;
@@ -44,9 +38,6 @@ fn sense(design: Design, enabled: bool, q: f64, speed: f64) -> Option<f64> {
     enabled.then(|| design.force(speed) * design.model.length_m * q.cos())
 }
 
-/// Return an independently deployable Karma package, or explicit evidence
-/// when the gain grammar cannot match a teacher within 5 mN·m. The numeric
-/// teacher never sees a reversed or shifted gust before the rule is frozen.
 pub fn distill_trained(source: &Rule, stop: &impl Fn() -> bool) -> Result<Report, String> {
     if stop() {
         return Err("distillation cancelled".into());

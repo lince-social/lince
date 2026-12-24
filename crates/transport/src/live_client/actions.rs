@@ -1,5 +1,3 @@
-//! Signs outgoing Actions and restores the caller's reply IDs.
-
 use std::collections::BTreeMap;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};

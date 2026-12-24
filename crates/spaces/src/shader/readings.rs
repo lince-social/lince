@@ -1,4 +1,3 @@
-//! Draft bindings and their live readings are independent of publication.
 use super::catalog::field;
 use super::*;
 use lince_content::{bus::MutationId, runs::RunState};

@@ -1,4 +1,3 @@
-//! Review and publish a local place manifest together with its authored attachment layer.
 use crate::place_form::Form;
 use serde_json::{Map, Value, json};
 const FORM: Form = Form {

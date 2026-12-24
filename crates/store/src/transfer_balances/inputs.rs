@@ -1,5 +1,3 @@
-//! Load balance inputs once and select each Record's current Promise and Person pairs.
-
 use std::collections::{BTreeMap, HashMap};
 
 use nucleus::execution::now;

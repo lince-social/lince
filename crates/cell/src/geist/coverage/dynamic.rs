@@ -1,5 +1,3 @@
-//! Static extension declarations are administrative metadata. Normal callers
-//! discover authorized instances via the actual owner's Discover endpoint.
 use super::*;
 use serde::Deserialize;
 

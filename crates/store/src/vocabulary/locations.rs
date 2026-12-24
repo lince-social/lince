@@ -10,11 +10,6 @@ use std::collections::HashSet;
 
 const MAX_LOCATION_CONCEPTS: usize = 128;
 
-/// Reads the saved-location write Concept, revision, and accepted Concept set.
-///
-/// # Errors
-///
-/// Returns an error if either binding query fails.
 pub async fn location_bindings(
     pool: &SqlitePool,
 ) -> Result<(String, i64, HashSet<String>), StoreError> {
@@ -34,11 +29,6 @@ pub async fn location_bindings(
     Ok((write, revision, concepts))
 }
 
-/// Replaces saved-location bindings in a write transaction and advances their revision.
-///
-/// # Errors
-///
-/// Returns an error for invalid Concept bindings or a failed transaction.
 pub async fn apply_location_binding(
     pool: &SqlitePool,
     binding: &LocationBinding,

@@ -1,18 +1,3 @@
-//! The Trust Castle's runs (`lince_trust::runs`, Content's C-122) on the adapter's runs
-//! (`super::runs`, P-76).
-//!
-//! Every question of the castle is a run of its own task: the backend's request is built here
-//! from the form the user typed (what does not read is the run's error, in the user's words), the
-//! engine's action is awaited inside the task, so Stop — the task aborted — ends the wait at its
-//! next await, and the reply goes back as plain JSON with what the component cannot make without the
-//! backend's types: a patch of the form when a reply fills fields (a saved query, a claim or a
-//! recipe revised, custody settings), recorded numbers as text, an offer's hash, a signed
-//! original's canonical text.
-//!
-//! Asking around ([`What::RemoteStart`]) starts the reviewed questions and follows the Cell's
-//! transient job once a second, each state its partial result, until the job rests. A run that
-//! ends any other way (Stop, the castle closed, an error) makes the Cell forget the job.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -39,14 +24,12 @@ use serde_json::{Map, Value as J, json};
 use super::runs::{Run, RunCtx, Work};
 use crate::bus::{Progress, Reply};
 
-/// A typed value from the Cell's JSON, or why it does not read.
 macro_rules! decode {
     ($t:ty, $v:expr) => {
         serde_json::from_value::<$t>(($v).clone()).map_err(|e| e.to_string())
     };
 }
 
-/// Trust's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(
     spec: &str,
     _record: Option<&str>,
@@ -79,7 +62,6 @@ impl Run for Asked {
     }
 }
 
-/// How a question is answered: by the adapter alone, or by the engine.
 enum Plan {
     Answer(J),
     Act(Box<Action>),
@@ -107,7 +89,6 @@ fn identity(organ: bool, uid: &str) -> Identity {
     }
 }
 
-/// Typed identities: "person:r_…" or "organ:r_…", separated by commas or spaces.
 fn identities(value: &str) -> Result<Vec<Identity>, String> {
     let mut result = std::collections::BTreeSet::new();
     for token in value
@@ -162,7 +143,6 @@ fn condition(rule: &Rule) -> Result<Condition, String> {
     })
 }
 
-/// The form's conditions of one scope, as a filter.
 fn filter(form: &Form, scope: Scope) -> Result<Filter, String> {
     let mut filter = Filter::default();
     for rule in form.rules_of(scope) {
@@ -176,7 +156,6 @@ fn filter(form: &Form, scope: Scope) -> Result<Filter, String> {
     Ok(filter)
 }
 
-/// A filter as the form's conditions of `scope`.
 fn rules_of(scope: Scope, filter: &Filter, into: &mut Vec<Rule>) {
     for (exclusion, conditions) in [(false, &filter.include), (true, &filter.exclude)] {
         for condition in conditions {
@@ -237,7 +216,6 @@ fn issuer(form: &Form) -> Identity {
     }
 }
 
-/// The audience chosen: public, or the viewers typed with the acting Person among them.
 fn audience(form: &Form) -> Result<Audience, String> {
     if form.on(F::Public) {
         return Ok(Audience::Public);
@@ -289,7 +267,6 @@ const LEVELS: [EvidenceLevel; 3] = [
     EvidenceLevel::Giver,
 ];
 
-/// The analysis the form describes.
 fn query(form: &Form) -> Result<Query, String> {
     let mut query = Query::for_subject(identity(
         form.on(F::SubjectOrgan),
@@ -351,7 +328,6 @@ fn query(form: &Form) -> Result<Query, String> {
     Ok(query)
 }
 
-/// A patch of the form, gathered.
 #[derive(Default)]
 struct Patch {
     texts: Vec<(T, String)>,
@@ -383,7 +359,6 @@ impl Patch {
         J::Object(patch)
     }
 
-    /// An answer that is only this patch, with a line for the status.
     fn answer(self, notice: &str) -> J {
         json!({ "kind": "form", "form": self.into_json(), "notice": notice })
     }
@@ -395,8 +370,6 @@ fn rfc3339(time: Option<i64>) -> String {
         .unwrap_or_default()
 }
 
-/// A query loaded into the form: its fields, and its conditions in place of the form's query and
-/// path conditions (those of sharing and custody stay).
 fn load_query(form: &Form, query: Query, patch: &mut Patch) -> Result<(), String> {
     patch.text(T::Subject, query.subject.uid());
     patch.flag(F::SubjectOrgan, matches!(query.subject, Identity::Organ(_)));
@@ -500,7 +473,6 @@ fn load_query(form: &Form, query: Query, patch: &mut Patch) -> Result<(), String
     Ok(())
 }
 
-/// An audience as the form's two fields.
 fn load_audience(audience: Audience, patch: &mut Patch) {
     patch.flag(F::Public, matches!(audience, Audience::Public));
     patch.text(
@@ -616,7 +588,6 @@ fn snapshot(form: &Form) -> Result<claims::Document, String> {
     )
 }
 
-/// The remote questions the form describes.
 fn remote_selection(form: &Form) -> Result<remote::Draft, String> {
     let linked_claims = match &form.lists.snapshot {
         Some(document) => {
@@ -700,7 +671,6 @@ fn custody_policy(form: &Form) -> Result<custody::Policy, String> {
     Ok(policy)
 }
 
-/// The custody settings the Cell holds, as the form's.
 fn load_custody(form: &Form, state: &J) -> Result<J, String> {
     let policy = decode!(custody::Policy, state["policy"])?;
     let mut patch = Patch::default();
@@ -745,7 +715,6 @@ fn before(arg: &J) -> Option<String> {
     arg.as_str().map(str::to_string)
 }
 
-/// The review a "sign" question carries back: what was shown, and its hash.
 fn reviewed<R>(
     arg: &J,
     decode: impl FnOnce(&J) -> Result<R, String>,
@@ -768,7 +737,6 @@ fn root_subject(form: &Form) -> Result<String, String> {
     Ok(subject.into())
 }
 
-/// The key inside the disclosure in the import field.
 fn imported_key(form: &Form) -> Result<ident::PersonKey, String> {
     let document = contacts::Document::parse(form.t(T::Import).as_bytes())?;
     let Identity::Person(subject) = document.statement.issuer else {
@@ -781,7 +749,6 @@ fn imported_key(form: &Form) -> Result<ident::PersonKey, String> {
     })
 }
 
-/// The backend's request for a question, or the answer the adapter gives by itself.
 fn plan(what: What, arg: &J, form: &Form) -> Result<Plan, String> {
     let as_organ = form.on(F::AsOrgan);
     let act = |request: Backend| Ok(Plan::Act(Box::new(trust(form, request))));
@@ -1236,7 +1203,6 @@ fn plan(what: What, arg: &J, form: &Form) -> Result<Plan, String> {
     }
 }
 
-/// The engine's reply as the component reads it (`lince_trust::runs`).
 fn shape(what: What, form: &Form, data: Option<J>) -> Result<J, String> {
     let data = data.unwrap_or(J::Null);
     let mut result = if data["identity"].is_object() {
@@ -1290,14 +1256,12 @@ fn shape(what: What, form: &Form, data: Option<J>) -> Result<J, String> {
     Ok(result)
 }
 
-/// Names a delivery's offer by its hash, which cancelling it needs.
 fn offer_hash(row: &mut J) {
     if let Ok(hash) = decode!(custody::Offer, row["offer"]).and_then(|offer| offer.hash()) {
         row["offer_hash"] = json!(hash.as_str());
     }
 }
 
-/// Beside every recorded binary64 number, the number as text.
 fn recorded(value: &mut J) {
     match value {
         J::Array(items) => items.iter_mut().for_each(recorded),
@@ -1316,12 +1280,9 @@ fn recorded(value: &mut J) {
     }
 }
 
-/// How often a remote job is asked how far it is.
 const POLL_EVERY: Duration = Duration::from_secs(1);
-/// A remote job's work lasts at most this long.
 const REMOTE_MS: u64 = 15_000;
 
-/// Makes the Cell forget a remote job unless the run reached the job's rest.
 struct ForgetJob {
     engine: Arc<engine::Engine>,
     person: Option<String>,
@@ -1353,7 +1314,6 @@ impl Drop for ForgetJob {
     }
 }
 
-/// Asking around: the reviewed questions are started, and the job is followed until it rests.
 async fn ask_around(
     engine: Arc<engine::Engine>,
     ctx: RunCtx,

@@ -1,21 +1,3 @@
-//! The packed form of a package (D06.1, M1.R8): a header, a table of hash, offset and length
-//! sorted by hash, then the blobs in the table's order.
-//!
-//! ```text
-//! offset 0   magic "LNCPACK\0" (8) · version u32 · count u32 · root digest (32) · table digest (32)
-//! offset 80  count × [ digest (32) · offset u64 · length u64 ]   ascending by digest, no repeats
-//! then       the blobs, the first at the table's end, each right after the one before it
-//! ```
-//!
-//! Integers are little-endian. The layout is canonical: the same blobs give the same bytes, and a
-//! reader refuses anything else (a gap, an overlap, a blob past the end, bytes after the last
-//! blob, a table out of order or repeating a digest, a table whose digest is wrong, a count the
-//! file cannot hold). The file is memory-mapped ([`Pack::open`]): locating a blob is a binary
-//! search in the mapped table, and its bytes are a slice of the map. Read through ranges instead
-//! (a peer's pack, [`RangeSource`]), the header and the table come in two exact reads
-//! ([`Index::read`]) and every blob after that is exactly one range read. Each blob is checked against its digest
-//! whenever it is taken.
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -25,20 +7,13 @@ use std::path::Path;
 
 use super::{Blobs, Hash, digest, short};
 
-/// The first eight bytes of a pack.
 pub const MAGIC: [u8; 8] = *b"LNCPACK\0";
-/// The layout version written and read.
 pub const VERSION: u32 = 1;
-/// Bytes of the header.
 pub const HEADER: usize = 80;
-/// Bytes of one table entry.
 pub const ENTRY: usize = 48;
-/// The most entries a pack may declare (a 192 MiB table).
 pub const MAX_ENTRIES: u64 = 1 << 22;
-/// The largest blob a pack may hold.
 pub const MAX_BLOB: u64 = 64 << 20;
 
-/// Where a blob lies in a pack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub hash: Hash,
@@ -46,30 +21,18 @@ pub struct Entry {
     pub len: u64,
 }
 
-/// Why a pack was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PackError {
-    /// The file ends inside the header or the table.
     Short,
-    /// Not a pack.
     Magic,
-    /// A layout this version does not read.
     Version(u32),
-    /// More entries than a pack may declare, or than the file could hold.
     TooMany(u64),
-    /// The table is not what the header's table digest names.
     TableDigest,
-    /// The table is not in ascending order of digest.
     Unsorted(usize),
-    /// The table names one digest twice.
     Duplicate(Hash),
-    /// An entry's offset or length is not where the canonical layout puts it.
     Offset { index: usize, why: &'static str },
-    /// The root digest is not in the table.
     NoRoot,
-    /// A blob given to the writer is not what its digest names.
     Mismatch(Hash),
-    /// Reading or writing failed.
     Io(String),
 }
 
@@ -101,13 +64,11 @@ impl From<io::Error> for PackError {
     }
 }
 
-/// What a checked header and table say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
     pub root: Hash,
     pub count: usize,
     pub table_digest: Hash,
-    /// Where the blobs begin: the end of the table.
     pub data_start: u64,
     pub file_len: u64,
 }
@@ -130,7 +91,6 @@ fn hash_at(b: &[u8], at: usize) -> Hash {
     h
 }
 
-/// The entry `i` of a table.
 fn entry_at(table: &[u8], i: usize) -> Entry {
     let at = i * ENTRY;
     Entry {
@@ -140,7 +100,6 @@ fn entry_at(table: &[u8], i: usize) -> Entry {
     }
 }
 
-/// Binary search for `hash` in a checked table of `count` entries.
 fn find(table: &[u8], count: usize, hash: &Hash) -> Option<Entry> {
     let (mut lo, mut hi) = (0usize, count);
     while lo < hi {
@@ -155,14 +114,12 @@ fn find(table: &[u8], count: usize, hash: &Hash) -> Option<Entry> {
     None
 }
 
-/// The bytes the header and table take for `count` entries.
 fn table_end(count: u64) -> Option<u64> {
     count
         .checked_mul(ENTRY as u64)
         .and_then(|t| t.checked_add(HEADER as u64))
 }
 
-/// Reads the header at the start of `prefix`: the root, the count and the table digest.
 fn header(prefix: &[u8]) -> Result<(Hash, u64, Hash), PackError> {
     if prefix.len() < HEADER {
         return Err(PackError::Short);
@@ -181,8 +138,6 @@ fn header(prefix: &[u8]) -> Result<(Hash, u64, Hash), PackError> {
     Ok((hash_at(prefix, 16), count, hash_at(prefix, 48)))
 }
 
-/// Checks a header and its whole table (`prefix` holds at least both) against a file of
-/// `file_len` bytes, without reading a blob.
 pub fn validate(prefix: &[u8], file_len: u64) -> Result<Layout, PackError> {
     let (root, count, table_digest) = header(prefix)?;
     let data_start = table_end(count).ok_or(PackError::TooMany(count))?;
@@ -249,7 +204,6 @@ pub fn validate(prefix: &[u8], file_len: u64) -> Result<Layout, PackError> {
     })
 }
 
-/// The header and table of `blobs` with `root`, every digest checked.
 fn head(root: &Hash, blobs: &BTreeMap<Hash, Vec<u8>>) -> Result<Vec<u8>, PackError> {
     if !blobs.contains_key(root) {
         return Err(PackError::NoRoot);
@@ -280,7 +234,6 @@ fn head(root: &Hash, blobs: &BTreeMap<Hash, Vec<u8>>) -> Result<Vec<u8>, PackErr
     Ok(out)
 }
 
-/// The pack of `blobs` (ascending by digest, as the map holds them) with `root`, in memory.
 pub fn encode(root: &Hash, blobs: &BTreeMap<Hash, Vec<u8>>) -> Result<Vec<u8>, PackError> {
     let mut out = head(root, blobs)?;
     for bytes in blobs.values() {
@@ -289,8 +242,6 @@ pub fn encode(root: &Hash, blobs: &BTreeMap<Hash, Vec<u8>>) -> Result<Vec<u8>, P
     Ok(out)
 }
 
-/// Writes the pack of `blobs` with `root` to `path` whole or not at all (a temporary file,
-/// synced, then renamed), and returns its length.
 pub fn write(path: &Path, root: &Hash, blobs: &BTreeMap<Hash, Vec<u8>>) -> Result<u64, PackError> {
     let head = head(root, blobs)?;
     let temp = path.with_extension("tmp");
@@ -313,15 +264,11 @@ pub fn write(path: &Path, root: &Hash, blobs: &BTreeMap<Hash, Vec<u8>>) -> Resul
     Ok(len)
 }
 
-/// Bytes read by offset and length: a pack file, a peer's pack over the network.
 pub trait RangeSource {
-    /// The source's length in bytes.
     fn size(&self) -> io::Result<u64>;
-    /// `len` bytes from `offset`.
     fn read_range(&self, offset: u64, len: u64) -> io::Result<Vec<u8>>;
 }
 
-/// A file read by ranges.
 pub struct FileSource {
     file: RefCell<File>,
     len: u64,
@@ -358,7 +305,6 @@ impl RangeSource for FileSource {
     }
 }
 
-/// A source that counts what it delivers: how many range reads, how many bytes, and each range.
 pub struct Counted<'a> {
     inner: &'a dyn RangeSource,
     reads: Cell<u64>,
@@ -376,17 +322,14 @@ impl<'a> Counted<'a> {
         }
     }
 
-    /// Range reads delivered.
     pub fn reads(&self) -> u64 {
         self.reads.get()
     }
 
-    /// Bytes delivered.
     pub fn bytes(&self) -> u64 {
         self.bytes.get()
     }
 
-    /// Every range delivered, in order: (offset, length).
     pub fn ranges(&self) -> Vec<(u64, u64)> {
         self.ranges.borrow().clone()
     }
@@ -406,7 +349,6 @@ impl RangeSource for Counted<'_> {
     }
 }
 
-/// A pack's header and table, held apart from its blobs: what a reader by ranges keeps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Index {
     bytes: Vec<u8>,
@@ -414,16 +356,12 @@ pub struct Index {
 }
 
 impl Index {
-    /// Checks `bytes` (the header and the table, and possibly more, which is dropped) as the
-    /// start of a pack of `file_len` bytes.
     pub fn parse(mut bytes: Vec<u8>, file_len: u64) -> Result<Index, PackError> {
         let layout = validate(&bytes, file_len)?;
         bytes.truncate(layout.data_start as usize);
         Ok(Index { bytes, layout })
     }
 
-    /// Reads the header and table through `read` (offset, length): the header, then the table,
-    /// two exact ranges and not a byte of any blob.
     pub fn read_with(
         file_len: u64,
         read: &mut dyn FnMut(u64, u64) -> io::Result<Vec<u8>>,
@@ -442,7 +380,6 @@ impl Index {
         Index::parse(bytes, file_len)
     }
 
-    /// Reads the header and table from `source`.
     pub fn read(source: &dyn RangeSource) -> Result<Index, PackError> {
         let len = source.size()?;
         Index::read_with(len, &mut |offset, n| source.read_range(offset, n))
@@ -460,7 +397,6 @@ impl Index {
         self.layout.count
     }
 
-    /// The header and table as read.
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
@@ -469,12 +405,10 @@ impl Index {
         &self.bytes[HEADER..]
     }
 
-    /// Where the blob `hash` lies; a binary search of the table.
     pub fn locate(&self, hash: &Hash) -> Option<Entry> {
         find(self.table(), self.layout.count, hash)
     }
 
-    /// Every entry, ascending by digest.
     pub fn entries(&self) -> Vec<Entry> {
         (0..self.layout.count)
             .map(|i| entry_at(self.table(), i))
@@ -487,14 +421,12 @@ enum Backing {
     Owned(Vec<u8>),
 }
 
-/// A checked pack, memory-mapped or in memory.
 pub struct Pack {
     backing: Backing,
     layout: Layout,
 }
 
 impl Pack {
-    /// Maps the pack at `path` and checks its header and table.
     pub fn open(path: &Path) -> Result<Pack, PackError> {
         let file = File::open(path)?;
         if file.metadata()?.len() < HEADER as u64 {
@@ -507,7 +439,6 @@ impl Pack {
         Pack::from_backing(Backing::Mapped(map))
     }
 
-    /// A pack from bytes in memory.
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Pack, PackError> {
         Pack::from_backing(Backing::Owned(bytes))
     }
@@ -532,7 +463,6 @@ impl Pack {
         &self.bytes()[HEADER..self.layout.data_start as usize]
     }
 
-    /// Whether the pack is memory-mapped.
     pub fn mapped(&self) -> bool {
         matches!(self.backing, Backing::Mapped(_))
     }
@@ -541,29 +471,24 @@ impl Pack {
         self.layout
     }
 
-    /// Bytes of the header and table.
     pub fn index_bytes(&self) -> u64 {
         self.layout.data_start
     }
 
-    /// Where the blob `hash` lies: a binary search of the mapped table.
     pub fn locate(&self, hash: &Hash) -> Option<Entry> {
         find(self.table(), self.layout.count, hash)
     }
 
-    /// The bytes of an entry, as they lie in the pack (not checked).
     pub fn slice(&self, e: &Entry) -> &[u8] {
         &self.bytes()[e.offset as usize..(e.offset + e.len) as usize]
     }
 
-    /// Every entry, ascending by digest.
     pub fn entries(&self) -> Vec<Entry> {
         (0..self.layout.count)
             .map(|i| entry_at(self.table(), i))
             .collect()
     }
 
-    /// Checks every blob against its digest; the first that does not match.
     pub fn verify(&self) -> Result<(), Hash> {
         for e in self.entries() {
             if digest(self.slice(&e)) != e.hash {
@@ -573,7 +498,6 @@ impl Pack {
         Ok(())
     }
 
-    /// Every blob, by digest, checked.
     pub fn blobs(&self) -> Result<BTreeMap<Hash, Vec<u8>>, Hash> {
         let mut out = BTreeMap::new();
         for e in self.entries() {

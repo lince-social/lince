@@ -1,5 +1,3 @@
-//! Resolve the approved order beside each actual occurrence. Two parts may
-//! share a footprint and value without being the same purchase.
 use super::{ELECTRONICS, ratings};
 use lince_ailuros_project::session::Session;
 use lince_ecad::{

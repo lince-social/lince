@@ -1,6 +1,3 @@
-//! The selected contacts and constraints form one Rapier island graph. Only
-//! the private numerical state crosses the solver boundary. The final pose
-//! still has to satisfy the authoring owner's independent native checks.
 mod revision;
 use super::super::mechanism::{Setup, inverse, minus, norm, plus};
 use super::{Layers, Plant, Sample, Stats, Sweep, bound, doc, fields, moment, triple};

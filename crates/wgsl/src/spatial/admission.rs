@@ -1,4 +1,3 @@
-//! Validates spatial stage bounds and compiles their callback adapters.
 // non-lean-yet
 
 use super::{MESH_TYPES, MeshEntry, Mode};

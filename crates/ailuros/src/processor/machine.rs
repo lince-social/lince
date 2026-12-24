@@ -1,5 +1,3 @@
-//! Selected machine-level platform. Trap entry is a separate transaction,
-//! never a partial retirement. Only machine mode exists, so MPP reads 3.
 use super::{
     decode::{Decoded, Fault, ResultBus},
     *,

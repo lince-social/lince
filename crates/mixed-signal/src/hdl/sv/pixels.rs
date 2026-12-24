@@ -1,5 +1,3 @@
-//! Compare an elaborated pixel design, including every internal signal at
-//! each stimulus. Functional stimulus time is independent of target timing.
 use super::*;
 use crate::hdl::{PIXEL_PAIRS, saturating_reference};
 
@@ -61,7 +59,6 @@ impl Mismatch {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Track {
     pub signal: Signal,
-    /// Fixed-width columns. One bit per ASCII byte, including x and z.
     pub values: String,
 }
 impl Track {

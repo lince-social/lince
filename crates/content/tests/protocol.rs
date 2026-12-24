@@ -1,5 +1,3 @@
-//! Content through the test protocol and the stage double (`02f` §16.2, `05s` E2, E4, E6).
-
 use lince_content::harness::{StageDouble, Unreadable, Wait, headless_content};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::RtExt;
@@ -40,8 +38,6 @@ fn panel() -> Visual {
     }
 }
 
-/// A large scrolling project can run out of primitive space halfway
-/// through a turn. No input is needed to repaint it after the grant.
 #[test]
 fn a_block_grant_restores_every_section_in_its_original_slot() {
     let mut d = double();
@@ -82,9 +78,6 @@ fn a_block_grant_restores_every_section_in_its_original_slot() {
     d.w().enc.alloc.free(reserved);
 }
 
-/// A row freed and its slot used again in the same turn, by a row without semantics, is another
-/// row: the freed row's name leaves the test protocol's index (found by Boards, 27 November; the
-/// sweep looked only for rows that were not live).
 #[test]
 fn a_freed_rows_name_leaves_the_index_when_its_slot_is_used_again() {
     let mut d = double();
@@ -132,8 +125,6 @@ fn a_freed_rows_name_leaves_the_index_when_its_slot_is_used_again() {
     );
 }
 
-/// A component's timer runs once, in a turn, when it is due; a cancelled one never runs; what it
-/// changes goes out like any handler's change (C-109).
 #[test]
 fn a_timer_runs_once_when_due_and_a_cancelled_one_never() {
     let mut d = double();
@@ -178,8 +169,6 @@ fn a_timer_runs_once_when_due_and_a_cancelled_one_never() {
     assert_eq!(ran.get(), 1);
 }
 
-/// Even a tap whose press and release arrive in one batch paints the button
-/// before running the action. Cancellation removes exactly the same tint.
 #[test]
 fn a_queued_release_cannot_hide_pressed_button_feedback() {
     use lince_wire::ChunkPatch;
@@ -234,8 +223,6 @@ fn a_queued_release_cannot_hide_pressed_button_feedback() {
     }
 }
 
-/// A pointer on an ordinary button paints its pressed state only. Losing
-/// keyboard focus and opting into persistent rings still repaint the box.
 #[test]
 fn focus_changes_paint_and_erase_visible_rings() {
     use lince_content::text::keys::keysym;
@@ -280,8 +267,6 @@ fn focus_changes_paint_and_erase_visible_rings() {
     assert_eq!(count(&d), plain);
 }
 
-/// A press acts on the control that was displayed, or on nothing; its release goes with it
-/// (C12.3, the `05s` E4 check).
 #[test]
 fn a_press_on_replaced_content_acts_on_nothing() {
     let mut d = double();
@@ -382,7 +367,6 @@ fn a_press_on_replaced_content_acts_on_nothing() {
     assert_eq!(d.c.w.stats.presses_dropped, 2);
 }
 
-/// A recycled list row shows another row: a press aimed at its old content does not land on it.
 #[test]
 fn a_press_on_a_recycled_row_acts_on_nothing() {
     let mut d = double();
@@ -543,8 +527,6 @@ fn growing_a_measured_row_across_the_viewport_keeps_the_reading_position() {
     assert!((after - before).abs() < 0.5, "{before} → {after}");
 }
 
-/// Rows of a measured list turn out taller than estimated above the viewport: what the user
-/// reads does not move (`05e` §8, the `05s` E2 check: no anchor drift).
 #[test]
 fn measured_rows_above_the_viewport_do_not_move_what_is_read() {
     let mut d = double();
@@ -649,7 +631,6 @@ fn measured_rows_above_the_viewport_do_not_move_what_is_read() {
     );
 }
 
-/// The "readable" definition rejects missing, transparent, covered and clipped text by name.
 #[test]
 fn readable_rejects_the_named_failures() {
     let mut d = double();
@@ -784,8 +765,6 @@ fn readable_rejects_the_named_failures() {
     assert_eq!(check(&mut d, "Empty"), Err(Unreadable::Missing));
 }
 
-/// A user resize is a new size serial; content answers for it. A card whose title wraps asks for
-/// its natural size and gets it (`05e` §6).
 #[test]
 fn size_serials_and_natural_sizes() {
     let mut d = double();
@@ -854,8 +833,6 @@ fn size_serials_and_natural_sizes() {
     assert!(d.items[&1].size[1] < h2, "wider, so fewer lines");
 }
 
-/// Live demand that ends releases the presentation after its grace; everything it owned goes,
-/// and its slots and ranges come back through the free ring.
 #[test]
 fn releasing_an_item_returns_everything() {
     let mut d = double();
@@ -930,8 +907,6 @@ fn releasing_an_item_returns_everything() {
     let _ = Wait::Absent(Role::TextInput, "Name".into());
 }
 
-/// An Area's write is an ordinary Record edit: shown at once, sent as one edit, and its receipt
-/// goes back to Dynamics; a refused write is reverted and reported as not accepted (R22).
 #[test]
 fn area_writes_go_through_the_store_and_their_receipts_go_back() {
     use lince_content::bus::{Body, Envelope, MutationOk, Patch, Receipt, Request, Value};
@@ -1048,8 +1023,6 @@ fn area_writes_go_through_the_store_and_their_receipts_go_back() {
     ));
 }
 
-/// C3: a tracked read of a local field (a completion list, a live search) re-runs when its text
-/// or caret changes, and at no other time.
 #[test]
 fn a_tracked_field_read_follows_text_and_caret() {
     let mut d = double();
@@ -1104,8 +1077,6 @@ fn a_tracked_field_read_follows_text_and_caret() {
     assert_eq!(runs.get(), quiet, "nothing changed, nothing ran");
 }
 
-/// A text field's characters, caret and selection reach assistive technology as text runs
-/// (C-110); a screen reader's SetTextSelection moves the caret; a secret field shows nothing.
 #[test]
 fn a_fields_text_runs_and_caret_reach_assistive_technology() {
     use lince_content::world::FieldBinding;
@@ -1235,7 +1206,6 @@ fn a_fields_text_runs_and_caret_reach_assistive_technology() {
     assert_eq!(sel.map(|s| s.focus.character_index), Some(5));
 }
 
-/// C5: a status line announces its changes politely.
 #[test]
 fn a_live_status_line_is_announced_politely() {
     let mut d = double();
@@ -1267,8 +1237,6 @@ fn a_live_status_line_is_announced_politely() {
     assert!(live, "the status node is live: polite");
 }
 
-/// C6: a measured list emptied and refilled estimates its new rows as it estimated the first
-/// ones, so it builds only the rows near the viewport.
 #[test]
 fn a_refilled_list_builds_only_what_it_shows() {
     let mut d = double();
@@ -1325,10 +1293,6 @@ fn a_refilled_list_builds_only_what_it_shows() {
     );
 }
 
-/// C-123: rows that enter a list come over several steps within the step's budget — the rows in
-/// view first, top down, then the overscan — and every step builds at least one; the whole range
-/// is there once Content is quiet, with no blank frame (`05ai` §6: a long body's blocks in steps
-/// of at most 0.5 ms).
 #[test]
 fn a_long_lists_rows_come_in_steps_those_in_view_first() {
     let mut d = double();
@@ -1411,10 +1375,6 @@ fn a_long_lists_rows_come_in_steps_those_in_view_first() {
     assert_eq!(d.stats.blank_frames, 0);
 }
 
-/// C-125 (Records' RV56): a local field undoes its own text step by step — a run of typing is a
-/// step per word — and redoes it; Ctrl+Z again goes further back instead of toggling; nothing while
-/// the field's history is held; a reset from outside starts the history again, except a reset to
-/// the text before an undo (that undo refused), which gives the step back.
 #[test]
 fn a_local_field_undoes_and_redoes_its_own_text() {
     use lince_content::text::keys::keysym;
@@ -1484,9 +1444,6 @@ fn a_local_field_undoes_and_redoes_its_own_text() {
     assert_eq!(text(&d), "milk");
 }
 
-/// C-125: a field on a text session undoes through the session's history — an undo is an edit
-/// the backend gets like any other, recorded as no new step — so Ctrl+Z twice goes two steps
-/// back (it toggled before), and Ctrl+Shift+Z redoes.
 #[test]
 fn a_session_field_undoes_step_by_step_and_redoes() {
     use lince_content::bus::{Patch, Request, Value};
@@ -1556,9 +1513,6 @@ fn a_session_field_undoes_step_by_step_and_redoes() {
     );
 }
 
-/// C-127 (Boards' T49): a composer's field takes a pasted picture besides text — Ctrl+V asks the
-/// clipboard for its types first, then text; a picture goes to its handler, text into the field —
-/// and a "Paste image" button asks for a picture alone, told when the clipboard has none.
 #[test]
 fn a_field_takes_a_pasted_picture_and_a_button_asks_for_one() {
     use lince_content::text::keys::keysym;
@@ -1650,8 +1604,6 @@ fn a_field_takes_a_pasted_picture_and_a_button_asks_for_one() {
     );
 }
 
-/// C-129 (Life's LF-23): keys handled in one turn see what the keys before them made — an Enter
-/// that opens an editor through an effect, then the character typed into it, sent at once.
 #[test]
 fn a_key_sees_what_the_key_before_it_opened() {
     use lince_content::text::keys::keysym;
@@ -1702,7 +1654,6 @@ fn a_key_sees_what_the_key_before_it_opened() {
     );
 }
 
-/// C7: a plain scroll node (a stack of notices) stays at its end as its content grows.
 #[test]
 fn a_plain_scroll_node_sticks_to_its_end() {
     let mut d = double();
@@ -1752,8 +1703,6 @@ fn a_plain_scroll_node_sticks_to_its_end() {
     );
 }
 
-/// The wheel over a region that asked for it reaches the node's handler (a calendar's wheel
-/// moves months), with the binding generation checked like a press.
 #[test]
 fn the_wheel_reaches_a_nodes_handler() {
     let mut d = double();
@@ -1825,8 +1774,6 @@ fn the_wheel_reaches_a_nodes_handler() {
     );
 }
 
-/// A component hands the keyboard focus to another item (a notification opening its thread): the
-/// Stage's focus follows with the next transaction, and keys go there.
 #[test]
 fn a_component_hands_the_keyboard_focus_to_another_item() {
     let mut d = double();
@@ -1881,8 +1828,6 @@ fn a_component_hands_the_keyboard_focus_to_another_item() {
     .unwrap();
 }
 
-/// A command runs its handler in input order; what it builds (the palette) takes the
-/// keys queued behind the command, in the same pump.
 #[test]
 fn a_command_builds_the_palette_and_the_keys_behind_it_reach_it() {
     let mut d = double();
@@ -1941,8 +1886,6 @@ fn a_command_builds_the_palette_and_the_keys_behind_it_reach_it() {
     .unwrap();
 }
 
-/// Shell events reach listeners; keys with modifiers reach their handler
-/// first; a tracked focus read follows every focus change.
 #[test]
 fn shell_events_modifier_keys_and_the_tracked_focus() {
     let mut d = double();
@@ -2087,8 +2030,6 @@ fn shell_events_modifier_keys_and_the_tracked_focus() {
     )));
 }
 
-/// A slider, a combo box, tabs and a modal dialog state what they are; `Wait::Value`
-/// reads a non-text control's value.
 #[test]
 fn sliders_combo_boxes_tabs_and_dialogs_state_what_they_are() {
     let mut d = double();
@@ -2192,8 +2133,6 @@ fn sliders_combo_boxes_tabs_and_dialogs_state_what_they_are() {
     );
 }
 
-/// The focus ring shows around a control the keyboard focused and not after a
-/// press; a picker paint is drawn by the Stage's picker kinds.
 #[test]
 fn the_focus_ring_follows_the_keyboard_and_pickers_are_painted() {
     let mut d = double();
@@ -2274,8 +2213,6 @@ fn the_focus_ring_follows_the_keyboard_and_pickers_are_painted() {
     );
 }
 
-/// The focus ring stands clear of its control, as the old outline did: 2 px out, then its 2 px
-/// width; a control that asks for more (the old Square's 4 px) gets it.
 #[test]
 fn the_focus_ring_is_drawn_2_px_outside_the_control_or_the_controls_own_offset() {
     let mut d = double();
@@ -2349,9 +2286,6 @@ fn the_focus_ring_is_drawn_2_px_outside_the_control_or_the_controls_own_offset()
     }
 }
 
-/// Strokes over a node (`World::set_strokes`, a dial's track and hand): one `Line` prim each in
-/// the node's space, with its width; replacing them repaints, an empty list removes them, and
-/// nothing else in the item is re-encoded by a change of strokes alone.
 #[test]
 fn strokes_are_drawn_as_lines_over_their_node() {
     use lince_content::world::Stroke;
@@ -2424,8 +2358,6 @@ fn strokes_are_drawn_as_lines_over_their_node() {
     assert!(lines(&d).is_empty(), "an empty list removes them");
 }
 
-/// Camera dwell keeps running between virtual steps. The 256-lamp room
-/// must show its Pause control when the builder pans back to it.
 #[test]
 fn a_frozen_simulation_does_not_freeze_returning_controls() {
     use lince_wire::time::{real_ns, test_clock};
@@ -2462,10 +2394,6 @@ fn a_frozen_simulation_does_not_freeze_returning_controls() {
     assert_eq!(lince_wire::now_ns(), frozen);
 }
 
-/// The promotion dwell (C-61) is for cards that sweep through a view in motion (`Demand::moving`).
-/// A card shown while the view is still, and an element shown by request, are built as soon as
-/// they are asked for: one Content declared, pinned to the screen or opened as a popup, or one a
-/// component marked immediate (a toolbar shown by a reveal), even when the view moves.
 #[test]
 fn elements_shown_by_request_skip_the_promotion_dwell() {
     use lince_content::world::{Builder, DeclareAt};
@@ -2518,8 +2446,6 @@ fn elements_shown_by_request_skip_the_promotion_dwell() {
     }
 }
 
-/// A label with colour spans paints each glyph in its span's colour (syntax colours); a change
-/// of colours alone paints again without a new text.
 #[test]
 fn a_rich_label_paints_its_spans() {
     use lince_content::reactive::Signal;
@@ -2570,9 +2496,6 @@ fn a_rich_label_paints_its_spans() {
     );
 }
 
-/// A value control (a slider): its region asks the Stage to drag it and names the thumb the
-/// Stage moves, which travels the track's padding box; the Stage's fractions reach its handler,
-/// only while the control is the one the Stage saw (C12.3, DS-33).
 #[test]
 fn a_value_control_is_dragged_by_the_stage_and_its_fractions_reach_the_handler() {
     use lince_content::rows::{ValueHandler, ValueSpec};
@@ -2670,8 +2593,6 @@ fn a_value_control_is_dragged_by_the_stage_and_its_fractions_reach_the_handler()
     assert_eq!(got.get(), None);
 }
 
-/// A tooltip shows at once (no hover delay, TT10): the shell event names the control's text and
-/// whether it is anchored, and `show_tooltip` asks the Stage to place the tip over the control.
 #[test]
 fn a_tooltip_is_shown_at_once_over_its_control() {
     use lince_content::world::ShellEvent;
@@ -2759,8 +2680,6 @@ fn a_tooltip_is_shown_at_once_over_its_control() {
     );
 }
 
-/// The Program's turn-end hook runs once at the end of a turn in which component code ran (a click
-/// here), before that turn's transaction, and never at rest.
 #[test]
 fn a_turn_end_hook_runs_after_component_code_and_never_at_rest() {
     let mut d = double();
@@ -2814,8 +2733,6 @@ fn a_turn_end_hook_runs_after_component_code_and_never_at_rest() {
     assert_eq!(seen.borrow().len(), 1, "and not again at rest");
 }
 
-/// Removing elements frees their rows and tells the Stage in the same transaction
-/// (`ShellRequest::Remove`): a removal is never half done.
 #[test]
 fn removing_items_frees_their_rows_and_tells_the_stage_at_once() {
     let mut d = double();
@@ -2860,8 +2777,6 @@ fn removing_items_frees_their_rows_and_tells_the_stage_at_once() {
     );
 }
 
-/// The Stage's selection reaches components as a shell event, in the order selected (for the edit
-/// panel), and a Stage command goes out as a request.
 #[test]
 fn the_selection_reaches_components_and_a_stage_command_goes_out() {
     let mut d = double();
@@ -2890,9 +2805,6 @@ fn the_selection_reaches_components_and_a_stage_command_goes_out() {
     assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Command { command } if *command == lince_wire::screen::command::DELETE_SELECTION)));
 }
 
-/// A compact group's members and the switcher's session reach components as shell events, and a component
-/// names its tab strip and activates a placement through the World (stage DS-87, DS-89; Elements'
-/// tab strip and switcher list).
 #[test]
 fn tile_groups_and_the_switcher_reach_components_and_a_tab_strip_is_asked_for() {
     use lince_content::vocab::{Placed, SwitchEntry, SwitcherEvent};
@@ -2971,8 +2883,6 @@ fn tile_groups_and_the_switcher_reach_components_and_a_tab_strip_is_asked_for() 
     );
 }
 
-/// A frame marked as the element's body in edit mode carries `EDIT_BODY` in its region, beneath
-/// the controls drawn over it (stage DS-38).
 #[test]
 fn an_edit_body_frame_marks_its_region() {
     let mut d = double();
@@ -3029,9 +2939,6 @@ fn an_edit_body_frame_marks_its_region() {
     );
 }
 
-/// Keys nothing focused used go to the item's root: every key while nothing inside has focus
-/// (then Tab enters the item), and the keys a focused control leaves, before Escape gives the
-/// focus up. A root with key handlers only keeps the body's region.
 #[test]
 fn keys_left_by_controls_reach_the_item_root() {
     use lince_content::text::keys::keysym;
@@ -3103,10 +3010,6 @@ fn keys_left_by_controls_reach_the_item_root() {
     assert_eq!(heard.borrow().last(), Some(&u32::from(b'x')));
 }
 
-/// Undo is per feature (stage DS-84): an undo chord a focused element does not use — `Ctrl+Z`,
-/// `Ctrl+Shift+Z`, `Ctrl+Y` — goes to the Stage's command, which undoes the scene's change; a
-/// focused text field undoes its own text and keeps the key, and so does an element whose root
-/// takes it.
 #[test]
 fn an_undo_chord_no_element_uses_undoes_the_scenes_change() {
     use lince_content::text::keys::keysym;
@@ -3190,10 +3093,6 @@ fn an_undo_chord_no_element_uses_undoes_the_scenes_change() {
     assert_eq!(commands(&mut d), vec![REDO]);
 }
 
-/// A press on a control that can be dragged out becomes a drag after 5 px of travel: the offer is
-/// built then, once, and the Stage is asked (`ShellRequest::DragOut`); a shorter travel stays a
-/// click. Where it ended reaches the control, and a drop on the canvas reaches every component
-/// (stage DS-43).
 #[test]
 fn a_press_that_travels_5_px_drags_content_out() {
     use lince_content::drag::{DragEnd, DragOffer};
@@ -3356,10 +3255,6 @@ fn a_press_that_travels_5_px_drags_content_out() {
     assert_eq!(drops.borrow().len(), 1);
 }
 
-/// Released over a program window, a drag ends when the program finishes (stage DS-65): a move the
-/// offer allowed reaches the control as `Moved` (it removes what it offered), a move it did not
-/// allow is a copy, and a program that gave up is `Cancelled`. Each drag ends once; a finish for
-/// another item or with no drag under way changes nothing.
 #[test]
 fn a_program_that_finished_a_drop_says_whether_it_took_the_content_away() {
     use lince_content::drag::{DragEnd, DragOffer};
@@ -3478,10 +3373,6 @@ fn a_program_that_finished_a_drop_says_whether_it_took_the_content_away() {
     );
 }
 
-/// A control dragged onto a live preview (stage DS-81, Overview's item buttons): under 5 px it
-/// stays a click; past them what moves and the follower are asked for once and the Stage is asked
-/// to take the drag; the control hears where it is and its end, once; another item's events change
-/// nothing.
 #[test]
 fn a_press_that_travels_5_px_drags_an_element_onto_previews() {
     use lince_content::drag::{PreviewDragEvent, PreviewDragStart};
@@ -3639,9 +3530,6 @@ fn a_press_that_travels_5_px_drags_an_element_onto_previews() {
     );
 }
 
-/// `scroll_into_view` asks each scroll container that holds a node for the smallest move that
-/// shows it with a margin: the nearest for the node, the next one out for the nearer one's
-/// viewport.
 #[test]
 fn scroll_into_view_moves_every_container_that_holds_the_node() {
     let mut d = double();
@@ -3722,8 +3610,6 @@ fn scroll_into_view_moves_every_container_that_holds_the_node() {
     );
 }
 
-/// Program windows travel with the selection and the delete request (stage DS-48), and a component
-/// closes the confirmed ones with `World::close_windows`.
 #[test]
 fn windows_come_with_the_selection_and_are_closed_on_request() {
     use lince_content::world::ShellEvent;
@@ -3768,11 +3654,6 @@ fn windows_come_with_the_selection_and_are_closed_on_request() {
     assert_eq!(closes, vec![&vec![12]], "one request, none for no windows");
 }
 
-/// The tutorial's gate as Content keeps it (TU26; stage DS-52): the Stage is told what is listed,
-/// once per change; `Tab` inside an element visits only what the gate allows, the focus leaves the
-/// rest and cannot come back to it, a root listed by one control takes no keys, assistive
-/// technology clicks only what is allowed, a control that navigates stays usable, and a popup
-/// opened from the listed control is listed with it while it is open.
 #[test]
 fn the_tutorials_gate_lets_only_what_it_allows_act() {
     use lince_content::text::keys::keysym;
@@ -3935,9 +3816,6 @@ fn the_tutorials_gate_lets_only_what_it_allows_act() {
     );
 }
 
-/// A node's live preview is sent once its node is laid out and encoded — its slot, its box in
-/// that slot's space and the scroll viewport's clip — again only when one of them changes, and
-/// taken away with `None` or when the node goes (C-113, stage DS-76).
 #[test]
 fn previews_follow_their_nodes_and_go_with_them() {
     use lince_wire::ShellRequest;
@@ -4045,9 +3923,6 @@ fn previews_follow_their_nodes_and_go_with_them() {
     assert_eq!(d.w().preview_sent(1, 1), None);
 }
 
-/// A part's preview (the store's miniatures) is narrowed after each `Preview` sent for it; a key
-/// whose node was replaced by one that went before it was sent is still taken away, since the
-/// Stage holds what was sent for the earlier node (a filter typed twice in one turn).
 #[test]
 fn a_parts_preview_is_narrowed_and_a_replaced_key_is_still_taken_away() {
     use lince_wire::ShellRequest;
@@ -4113,9 +3988,6 @@ fn a_parts_preview_is_narrowed_and_a_replaced_key_is_still_taken_away() {
     );
 }
 
-/// Two elements' lists in one scroll group scroll as one: the wheel over either comes to Content,
-/// which sends both the same offset in the same transaction; the end clamps both alike, and
-/// scrolling a row of one into view moves the other with it (C-113).
 #[test]
 fn a_scroll_group_scrolls_two_elements_lists_as_one() {
     let mut d = double();
@@ -4186,9 +4058,6 @@ fn a_scroll_group_scrolls_two_elements_lists_as_one() {
     assert_eq!(d.scroll_offset(2, snb), Some(100.0));
 }
 
-/// A field's selected text, pressed and dragged 5 px, becomes a drag out that offers it as a move;
-/// a program that takes it away removes it from the field, one that copies it leaves it; a press
-/// on the selection that does not travel puts the caret there (C-114).
 #[test]
 fn a_fields_selected_text_drags_out_into_a_program_as_a_move() {
     use lince_content::world::FieldBinding;
@@ -4335,10 +4204,6 @@ fn a_fields_selected_text_drags_out_into_a_program_as_a_move() {
     );
 }
 
-/// A template's logic (C-116): every instance makes the same rows, its computed text follows a
-/// local the logic keeps for the item, an event reaches every instance's listener, a click runs
-/// the logic for its own instance only, and a part the logic builds is built in each; the local
-/// outlives a release and a rebuild, and a removed item's listener goes with it.
 #[test]
 fn a_templates_logic_computes_hears_and_clicks_for_each_instance() {
     use lince_content::reactive::{EventMsg, SignalId};
@@ -4513,10 +4378,6 @@ fn a_templates_logic_computes_hears_and_clicks_for_each_instance() {
     );
 }
 
-/// Read-only text reaches assistive technology as text runs (C-110): a label's characters with
-/// their positions and where its words start, a Markdown paragraph in its faces, a code line on
-/// its cells; nothing of it is computed while no client is attached, and a label sent again after
-/// a change keeps its runs' ids.
 #[test]
 fn read_only_text_and_code_lines_reach_assistive_technology_as_runs() {
     use lince_content::code::{CodeDef, LineFn};
@@ -4701,9 +4562,6 @@ fn read_only_text_and_code_lines_reach_assistive_technology_as_runs() {
     );
 }
 
-/// A control that shows the pointer over it (C-119): its region carries `HOVER` only while it
-/// has a hover handler; the handler hears the pointer enter and leave, once each, nothing for
-/// motion inside it, and a leave when the pointer moves straight onto another such control.
 #[test]
 fn a_hover_handler_hears_the_pointer_enter_and_leave_its_control() {
     let mut d = double();
@@ -4758,9 +4616,6 @@ fn a_hover_handler_hears_the_pointer_enter_and_leave_its_control() {
     );
 }
 
-/// Items made after a client attached join the tree: the root names them again and their
-/// controls are there (an element made on demand, a card spawned); an item marked presentational
-/// is left out (an element drawn under another that says it all, C-119).
 #[test]
 fn items_made_after_attaching_join_the_tree_and_a_presentational_one_stays_out() {
     let mut d = double();
@@ -4821,10 +4676,6 @@ fn items_made_after_attaching_join_the_tree_and_a_presentational_one_stays_out()
     );
 }
 
-/// A press on an item shown at another scale travels in the item's own units: Content measures
-/// its 5 px in px on the screen through the item's demand scale (a face in a 3D view sends the
-/// scale it is shown at, render's round 12): at scale 4, 1.1 × 5/4 item units start the drag and
-/// 0.9 × do not.
 #[test]
 fn a_press_on_an_item_shown_four_times_larger_drags_after_5_px_on_the_screen() {
     use lince_content::drag::DragOffer;
@@ -4930,11 +4781,6 @@ fn a_press_on_an_item_shown_four_times_larger_drags_after_5_px_on_the_screen() {
     );
 }
 
-/// A node the Stage turns (`World::spin`; stage DS-94, made by shell under main's one-off): the
-/// owner node is described once — its transform at the epoch, the pivot in its parent's space —
-/// and again only when it moves or its turn changes, never while it only turns; a turn that ends
-/// puts the node back with a `SetLocal`. And the calls of the anchored cards (stage DS-93): the
-/// slot of an owner node for the layout, the points as a shell request.
 #[test]
 fn a_node_the_stage_turns_is_described_once_and_again_only_when_it_moves_or_its_turn_changes() {
     use lince_content::place::CardPoint;
@@ -5058,10 +4904,6 @@ fn a_node_the_stage_turns_is_described_once_and_again_only_when_it_moves_or_its_
     );
 }
 
-/// Content that grows inside a scroll area after the area was placed — a panel built later under
-/// the rows, a row that grows deeper down — reaches the Stage's extent of the area: the wheel
-/// takes the view down to it and a press there lands on it, not on what is behind (found by
-/// Life: a panel opened under the Karma table could not be pressed).
 #[test]
 fn content_that_grows_inside_a_scroll_area_can_be_scrolled_to_and_pressed() {
     let mut d = double();
@@ -5175,12 +5017,6 @@ fn content_that_grows_inside_a_scroll_area_can_be_scrolled_to_and_pressed() {
     );
 }
 
-/// Every clip a chunk's prims name reaches the Stage in the same transaction as the chunk: a box
-/// that clips what it holds (a Castle's frame, `clip()`, around a scroll area and inside one) as
-/// well as a scroll area's viewport. A clipping box's clip used to go out a turn later, so the
-/// Stage drew what the box holds against a clip slot it did not have yet — nothing, or an old
-/// clip's rectangle — until something else made a turn (found by Records, Spaces, Files and
-/// Life: frames that drew empty, cut short or unclipped).
 #[test]
 fn every_clip_a_chunk_names_comes_in_the_same_transaction() {
     let mut d = double();
@@ -5279,9 +5115,6 @@ fn every_clip_a_chunk_names_comes_in_the_same_transaction() {
     check(&mut d);
 }
 
-/// A scroll area with an opaque fill of its own draws what it scrolls over that fill: the fill
-/// is drawn with the area's box in the chunk around it, before the area's own chunk (found by
-/// Records: the Extension Editor's scroll area showed an empty dark box).
 #[test]
 fn a_scroll_area_with_an_opaque_fill_shows_what_it_scrolls() {
     let mut d = double();
@@ -5328,12 +5161,6 @@ fn a_scroll_area_with_an_opaque_fill_shows_what_it_scrolls() {
     assert_eq!(d.readable(n).verdict, Ok(()));
 }
 
-/// A row with its own chunk inside a scroll area names the area's viewport clip; when the row
-/// goes, the clip stays the area's. It used to be removed with the row, so its slot came back and
-/// was handed out again — here to a small clipping box — while the area's rows still named it:
-/// they were drawn and hit through the other clip's rectangle (found by Life: a button in a panel
-/// under the Karma table was "covered by row 1"; Records, Spaces and Files saw scroll areas cut
-/// short, empty or unclipped).
 #[test]
 fn a_rows_going_leaves_its_scroll_areas_clip_in_place() {
     let mut d = double();
@@ -5428,10 +5255,6 @@ fn a_rows_going_leaves_its_scroll_areas_clip_in_place() {
     );
 }
 
-/// A row with its own chunk inside a plain box is placed again when the box moves, though its own
-/// place inside the box stays: a row opening above the box moves its owners' regions and drawing
-/// with it (found by Life: Karma's lines kept their old regions under a question row that opened
-/// above them, covering "Pause").
 #[test]
 fn owners_inside_a_box_that_moves_are_placed_again() {
     let mut d = double();
@@ -5521,10 +5344,6 @@ fn owners_inside_a_box_that_moves_are_placed_again() {
     assert_eq!(hits.get(), 1);
 }
 
-/// A label whose own effect folds it to no height when its text empties moves what is under it
-/// up; presses then land where those controls are drawn, a plain one and one with its own chunk
-/// (a field) alike (found by Records: the Extension Editor's status line emptied and the next
-/// press on "Find schema" landed on the body).
 #[test]
 fn controls_under_a_line_that_folds_take_presses_where_they_are_drawn() {
     use lince_content::world::FieldBinding;
@@ -5638,10 +5457,6 @@ fn controls_under_a_line_that_folds_take_presses_where_they_are_drawn() {
     );
 }
 
-/// A row with its own chunk (a glyph picture, a field) inside a box that clips takes the box's
-/// clip, and the new one when the box's clip changes: collapsed, the box hides its second line
-/// (found by the workspace agent: the edit panel's tab strip collapsed and its second line's
-/// glyphs still drew over the page heading).
 #[test]
 fn owners_inside_a_clipping_box_take_its_clip() {
     let mut d = double();
@@ -5726,8 +5541,6 @@ fn owners_inside_a_clipping_box_take_its_clip() {
     assert_eq!(verdict(&mut d, "Second line"), Ok(()), "and shows it again");
 }
 
-/// Boxes land on whole device px, each edge rounded on its own, so a 1 px border is one row of
-/// pixels and boxes that touch still touch; a row with its own chunk is placed on whole px too.
 #[test]
 fn boxes_and_owners_land_on_whole_device_pixels() {
     let mut d = double();
@@ -5812,10 +5625,6 @@ fn boxes_and_owners_land_on_whole_device_pixels() {
     );
 }
 
-/// A field inside boxes that clip (a Castle's frame, a scroll area, a panel built later) draws its
-/// border and its text: the clip it takes is the nearest box's that clips now — a box hidden at no
-/// height with `clip()` and shown by dropping it no longer clips (found by Records: the Record
-/// view's fields, in such a box, drew nothing).
 #[test]
 fn a_field_inside_clipping_boxes_draws_its_text_and_border() {
     use lince_content::world::FieldBinding;
@@ -5938,10 +5747,6 @@ fn a_field_inside_clipping_boxes_draws_its_text_and_border() {
     }
 }
 
-/// A box that clips inside a scroll area (a field's box, as on the Organ Castle's Local settings
-/// page) is cut by the area's viewport too: its clip names the viewport's as the clip around it, so
-/// scrolled half out of the area nothing it holds draws past the viewport. The Stage applied only
-/// the nearest clip, so a field half scrolled out drew over what lies below the area.
 #[test]
 fn a_clipping_box_scrolled_half_out_of_its_area_draws_nothing_past_it() {
     use lince_content::world::FieldBinding;
@@ -6063,8 +5868,6 @@ fn a_clipping_box_scrolled_half_out_of_its_area_draws_nothing_past_it() {
     assert!(shown > 0, "its part inside the viewport shows");
 }
 
-/// The schedule in a Logic study is wider than its editor. Only the visible part of
-/// the line can paint, and the part under the pointer must be the part being edited.
 #[test]
 fn a_long_line_stays_inside_its_field_and_tracks_the_caret() {
     use lince_content::text::keys::keysym;

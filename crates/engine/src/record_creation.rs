@@ -1,6 +1,3 @@
-//! A [Draft] supplies the fields for an atomic Record creation. Its UID also
-//! identifies retries. Each [Assertion] is saved with the Record.
-
 mod authority;
 mod persistence;
 mod validation;
@@ -55,11 +52,6 @@ fn invalid(message: impl Into<String>) -> EngineError {
 }
 
 impl Draft {
-    /// Checks draft fields and returns the exact quantity before any Store writes.
-    ///
-    /// # Errors
-    ///
-    /// Returns a validation error for malformed fields, work metadata, or quantity.
     pub fn validate(&self) -> Result<DecimalValue, EngineError> {
         DraftFields {
             uid: &self.uid,

@@ -1,4 +1,3 @@
-//! Named evidence for the same numeric inputs available to the controller.
 use super::Plant;
 use serde::Serialize;
 
@@ -27,12 +26,9 @@ pub struct FieldReading {
     pub field: String,
     pub active: bool,
     pub generation: u64,
-    /// End-of-boundary gain before force limits. A driven field stays at
-    /// zero on late entrants until they receive a fresh control decision.
     pub gain: f64,
 }
 
-/// Root coordinates, last integration step. Gravity and impulses are separate.
 #[derive(Debug, Serialize)]
 pub struct ForceReading {
     pub selection: usize,

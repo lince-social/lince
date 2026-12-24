@@ -1,5 +1,3 @@
-//! A turn-based Kamalie room drawn on the host's retained surface. Each Castle
-//! has its own seed, actor and scoped state; drawing and input use the host loop.
 use std::rc::Rc;
 
 use lince_content::reactive::RtExt;

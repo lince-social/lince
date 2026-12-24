@@ -1,5 +1,3 @@
-//! The Configuration Sand works against the Cell that owns the request. Reads,
-//! including storage accounting, run outside the adapter's request loop.
 use super::super::{Adapter, runs::Outcome};
 use crate::bus::{MutationId, Reply};
 use cell::{CellRuntime, configuration::Configuration};

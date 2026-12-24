@@ -1,25 +1,3 @@
-//! The boards (`lince-boards`) in the program (P-69): installed once in Content, their
-//! notification elements seeded into every workspace as ordinary pinned placements (`05u` #38,
-//! P-31's rule: once, so a removed one stays removed), their components added from the store and saved
-//! with their view state, today's date and the shown workspace's Protein Areas given to them.
-//!
-//! - **The notification elements**: the bell with its badge, revealed by the corner mark with the
-//!   toolbar and placed after the toolbar's controls (N1); the panel at the top right, 16 px from
-//!   the right and 12 px from the top (N7), above the toolbar and the edit panel; the toasts at
-//!   the bottom left, 16 px from the left and 64 px from the bottom (N23), under the edit panel
-//!   (N29). Each workspace has its own three, all sharing one notice log (N33). They are restored
-//!   and declared through the additions' path (`store::restorable`, `store::declare_in`) like any
-//!   saved placement of a native kind.
-//! - **The components the store adds**: the calendar (C72), the assertion view (A45) and the ontology
-//!   (O1). The calendar's settings (C74) and the assertion view's Protein and chosen assertion
-//!   (A41) are saved as settings of their placements (`saving`), and a saved one comes back with
-//!   them; settings that do not read come back as a new item's (C75, A42).
-//! - **Today** (`Boards::set_today`) at start and at local midnight, through one Content timer;
-//!   **the Areas a calendar links** (`Boards::set_areas`, C54): the Protein Areas declared in the
-//!   workspace the first output shows.
-//! - **Events between components** (`05ac` §4): opening edit mode closes the panel and opening the panel
-//!   closes edit mode (N6); "Open Information" opens edit mode at Information (N17).
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -40,41 +18,26 @@ use lince_scene::{
 
 use crate::saving::Settings;
 
-/// The saved scene's kinds of the boards' items (`Content::Native`).
 pub const BELL: &str = "boards.notification-bell";
 pub const PANEL: &str = "boards.notification-panel";
 pub const TOASTS: &str = "boards.notification-toasts";
 pub const CALENDAR: &str = "boards.calendar";
 pub const ASSERTIONS: &str = "boards.assertions";
 pub const ONTOLOGY: &str = "boards.ontology";
-/// The call window (Boards' B-51): opened by the threads' call bars (`open-call`).
 pub const CALL: &str = "boards.call-window";
 
-/// The workspace settings that say its notification elements, and its call window, were seeded.
 pub const SEEDED: &str = "notifications.seeded";
 pub const CALL_SEEDED: &str = "communication.seeded";
 
-/// The bell's box: its 40 px button and the badge on its top-right corner (N3).
 pub const BELL_SIZE: [f32; 2] = [48.0, 48.0];
-/// The panel's box: its width (N7) and a height that fits a 768 px output under the 12 px margin;
-/// the user resizes it like any element.
 pub const PANEL_SIZE: [f32; 2] = [notifications::PANEL_WIDTH, 640.0];
-/// The toasts' box: their width (N23) and about 60 % of a 768–1080 px output's height (they
-/// scroll past it).
 pub const TOASTS_SIZE: [f32; 2] = [notifications::TOAST_WIDTH, 480.0];
-/// The panel above the toolbar and the edit panel (N7), under tooltips.
 pub const PANEL_LAYER: u8 = lince_wire::screen::layer::MENU;
-/// The toasts above the corner controls and under the edit panel (N29).
 pub const TOASTS_LAYER: u8 = lince_wire::screen::layer::CORNER + 1;
-/// The call window: 500 px wide (B-51), as high as the notifications panel; it draws nothing while
-/// closed. In the panels' layer, under the notifications panel when both are open.
 pub const CALL_SIZE: [f32; 2] = [500.0, 640.0];
 pub const CALL_LAYER: u8 = lince_wire::screen::layer::PANEL;
-/// The bell's hide delay after the pointer leaves, the toolbar's (CC).
 const HIDE_MS: u32 = 1_000;
 
-/// The bell's pin: the bottom-left, 6 px after the toolbar's last control, its button level with
-/// the toolbar's controls (4 px above the bottom).
 pub fn bell_pin() -> Pin {
     use lince_workspace::toolbar::{GAP, PAD, SIZE};
     Pin {
@@ -84,7 +47,6 @@ pub fn bell_pin() -> Pin {
     }
 }
 
-/// The panel's pin: 16 px from the right, 12 px from the top (N7).
 pub fn panel_pin() -> Pin {
     Pin {
         anchor: [1.0, 0.0],
@@ -93,7 +55,6 @@ pub fn panel_pin() -> Pin {
     }
 }
 
-/// The toasts' pin: 16 px from the left, 64 px from the bottom (N23).
 pub fn toasts_pin() -> Pin {
     Pin {
         anchor: [0.0, 1.0],
@@ -102,22 +63,18 @@ pub fn toasts_pin() -> Pin {
     }
 }
 
-/// Whether `kind` is one of the boards' notification elements.
 pub fn is_default(kind: &str) -> bool {
     matches!(kind, BELL | PANEL | TOASTS)
 }
 
-/// Whether `kind` is the call window.
 pub fn is_call(kind: &str) -> bool {
     kind == CALL
 }
 
-/// Whether `kind` is a kind of the boards the Program builds (the call window included).
 pub fn is_kind(kind: &str) -> bool {
     is_default(kind) || matches!(kind, CALL | CALENDAR | ASSERTIONS | ONTOLOGY)
 }
 
-/// A default element of workspace `workspace`: pinned, layered, shown by its rule.
 fn element(
     workspace: Pid,
     kind: &str,
@@ -153,10 +110,6 @@ fn element(
     }))
 }
 
-/// The ops that give workspace `workspace` its notification elements, with the marker that says
-/// so: the bell revealed by `corner` (its corner mark; shown always without one), the panel and
-/// the toasts shown always — closed, the panel draws nothing and takes no input, and the toasts
-/// take input only on a toast.
 pub fn seed_ops(workspace: Pid, corner: Option<Pid>) -> Vec<SceneOp> {
     let bell = corner.map_or(Visibility::Always, |trigger| Visibility::Reveal {
         trigger,
@@ -198,8 +151,6 @@ pub fn seed_ops(workspace: Pid, corner: Option<Pid>) -> Vec<SceneOp> {
     ]
 }
 
-/// The ops that give workspace `workspace` its call window, with its marker: shown always (closed,
-/// it draws nothing and takes no input), pinned at the top right like the notifications panel.
 pub fn call_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     vec![
         element(
@@ -219,7 +170,6 @@ pub fn call_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     ]
 }
 
-/// The persistent id of workspace `workspace`'s bell, if it has one.
 pub fn bell_pid(scene: &Scene, workspace: Pid) -> Option<Pid> {
     let ws = scene.workspaces.get(&workspace)?;
     ws.z_order.iter().copied().find(|pid| {
@@ -230,25 +180,20 @@ pub fn bell_pid(scene: &Scene, workspace: Pid) -> Option<Pid> {
     })
 }
 
-/// The calendar's settings (C74).
 pub mod key {
     pub const YEAR: &str = "calendar.year";
     pub const MONTH: &str = "calendar.month";
     pub const START: &str = "calendar.start";
     pub const END: &str = "calendar.end";
     pub const SETTING_END: &str = "calendar.setting-end";
-    /// The linked Protein Area: its name and query.
     pub const AREA: &str = "calendar.area";
     pub const ZONE: &str = "calendar.zone";
-    /// The assertion view's Protein (A6) and its chosen assertion: concept id and name (A41).
     pub const QUERY: &str = "assertions.query";
     pub const CHOSEN: &str = "assertions.chosen";
 }
 
-/// The longest zone name and link part kept (C75: a link of 1–128 bytes).
 const ZONE_MAX: usize = 64;
 const LINK_MAX: usize = 128;
-/// The longest Protein and assertion part kept.
 const QUERY_MAX: usize = 64 * 1024;
 const PART_MAX: usize = 4_096;
 
@@ -270,7 +215,6 @@ fn text<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
     }
 }
 
-/// Two texts of a list setting, each within `max` bytes and not empty.
 fn pair(settings: &[(Text, Value)], key: &str, max: usize) -> Option<(Arc<str>, Arc<str>)> {
     let Some(Value::List(l)) = setting(settings, key) else {
         return None;
@@ -285,13 +229,10 @@ fn pair(settings: &[(Text, Value)], key: &str, max: usize) -> Option<(Arc<str>, 
     }
 }
 
-/// A day count a calendar can show: years 1–9999.
 fn day(v: i64) -> Option<i32> {
     (-719_162..=2_932_896).contains(&v).then_some(v as i32)
 }
 
-/// A calendar's definition from its saved settings (C74); what does not read is a new
-/// calendar's (C75: the current month, "UTC", no Area, no period).
 pub fn calendar_def(settings: &[(Text, Value)], sub: SubId) -> CalendarDef {
     let mut d = CalendarDef::new(sub);
     if let (Some(y), Some(m)) = (int(settings, key::YEAR), int(settings, key::MONTH))
@@ -313,7 +254,6 @@ pub fn calendar_def(settings: &[(Text, Value)], sub: SubId) -> CalendarDef {
     d
 }
 
-/// A calendar's settings to save (C74), keys in a fixed order.
 pub fn calendar_settings(d: &CalendarDef) -> Settings {
     let mut s = Vec::with_capacity(7);
     if let Some((y, m)) = d.month {
@@ -342,13 +282,10 @@ pub fn calendar_settings(d: &CalendarDef) -> Settings {
     s
 }
 
-/// A new assertion view's Protein (A6, "Assertion list"): every Record, no order, at most 100.
 pub fn assertion_query() -> Arc<str> {
     Arc::from(r#"{"source":"record","limit":100}"#)
 }
 
-/// An assertion view's definition from its saved settings (A41); without a Protein that reads,
-/// a new view's (A42).
 pub fn view_def(settings: &[(Text, Value)], sub: SubId) -> ViewDef {
     let query = text(settings, key::QUERY)
         .filter(|q| !q.is_empty() && q.len() <= QUERY_MAX)
@@ -360,7 +297,6 @@ pub fn view_def(settings: &[(Text, Value)], sub: SubId) -> ViewDef {
     }
 }
 
-/// An assertion view's settings to save (A41).
 pub fn view_settings(query: &str, chosen: Option<&(Arc<str>, Arc<str>)>) -> Settings {
     let mut s = vec![(Text::from(key::QUERY), Value::Text(Text::from(query)))];
     if let Some((id, name)) = chosen {
@@ -375,8 +311,6 @@ pub fn view_settings(query: &str, chosen: Option<&(Arc<str>, Arc<str>)>) -> Sett
     s
 }
 
-/// The settings a new item of a boards' store kind starts with: a new assertion view's Protein
-/// (the others start empty).
 pub fn starting_settings(kind: &str) -> Settings {
     match kind {
         ASSERTIONS => view_settings(&assertion_query(), None),
@@ -384,14 +318,9 @@ pub fn starting_settings(kind: &str) -> Settings {
     }
 }
 
-/// Days from 0001-01-01 to 1970-01-01 (proleptic Gregorian).
 const EPOCH_FROM_CE: i32 = 719_163;
-/// The longest wait between two looks at the date: the Content clock stops while the machine
-/// sleeps, so a midnight slept through is seen within this after waking.
 const DATE_CHECK_NS: u64 = 3_600_000_000_000;
 
-/// The local date as days since 1970-01-01, and how long until the next local midnight (at most
-/// [`DATE_CHECK_NS`]; a midnight that does not exist in the zone is looked for an hour later).
 pub fn local_today() -> (i32, u64) {
     use chrono::{Datelike, TimeZone};
     let now = chrono::Local::now();
@@ -407,24 +336,18 @@ pub fn local_today() -> (i32, u64) {
     (today.num_days_from_ce() - EPOCH_FROM_CE, wait)
 }
 
-/// Sets today and looks again at the next local midnight.
 fn keep_today(w: &mut World, boards: Boards) {
     let (today, wait) = local_today();
     boards.set_today(w, today);
     w.after(wait, move |w| keep_today(w, boards));
 }
 
-/// The boards as the Program installed them, a World extension.
 pub struct Installed {
     pub boards: Boards,
-    /// The notice log's subscription, shared by every bell, panel and toast stack (N33).
     pub notices: SubId,
-    /// Each bell declared: its Stage workspace and item ("Always show controls" sets its rule).
     bells: RefCell<Vec<(u8, ItemId)>>,
-    /// Each Protein Area declared: its Stage workspace, item and reference (C54).
     areas: RefCell<Vec<(u8, ItemId, Pid, AreaRef)>>,
     areas_changed: lince_content::reactive::Signal<()>,
-    /// The Stage workspace the first output shows.
     shown: Cell<u8>,
 }
 
@@ -437,9 +360,6 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs the boards in Content: today kept, the events between the boards and the workspace
-/// components wired; `shown` is the Stage workspace the first output shows. The field catalogue must
-/// name `lince_boards::FIELDS` already (`fields::FIELDS` does).
 pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     let boards = Boards::install(w);
     let notices = w.own_sub();
@@ -489,10 +409,6 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     installed
 }
 
-/// The assertion editor for the components that host it (`lince_component_hosts`, P-74): Boards' own
-/// functions in the hosts' shapes — the saved-mode editor of a Record (the Record card, the full
-/// Record view) and the draft-mode editor of a creation form, whose entries the host reads as
-/// plain JSON.
 fn install_hosts(w: &mut World, boards: &Boards) {
     use lince_boards::assertions::editor;
     use lince_component_hosts::{AssertionDraft, AssertionDraftHandle, AssertionEditor};
@@ -620,9 +536,6 @@ fn install_hosts(w: &mut World, boards: &Boards) {
     ))));
 }
 
-/// Declares item `item` of a boards' kind, the placement `pid` with `settings`, in Stage
-/// workspace `ws`: its builder from its kind and settings, its view state watched for saving;
-/// false for another kind (or before the boards are installed).
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -691,7 +604,6 @@ pub fn declare(
     true
 }
 
-/// The bell declared in Stage workspace `ws`, if any.
 pub fn bell_of(w: &World, ws: u8) -> Option<ItemId> {
     w.ext::<Installed>().and_then(|b| {
         b.bells
@@ -702,8 +614,6 @@ pub fn bell_of(w: &World, ws: u8) -> Option<ItemId> {
     })
 }
 
-/// A Protein Area declared in Stage workspace `ws` (item `item`, titled `title`, its query): a
-/// calendar there can link it (C54).
 pub fn note_area(w: &mut World, ws: u8, item: ItemId, pid: Pid, title: &str, query: &str) {
     let Some(b) = w.ext::<Installed>() else {
         return;
@@ -729,8 +639,6 @@ pub fn note_area(w: &mut World, ws: u8, item: ItemId, pid: Pid, title: &str, que
     }
 }
 
-/// The first output shows Stage workspace `ws` now: its Protein Areas are the ones a calendar
-/// links.
 pub fn shown(w: &mut World, ws: u8) {
     let Some(b) = w.ext::<Installed>() else {
         return;
@@ -769,7 +677,6 @@ fn set_areas(w: &mut World, b: &Installed) {
     b.boards.set_areas(w, areas);
 }
 
-/// Items removed: they are no bell or Area any more.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(b) = w.ext::<Installed>() else {
         return;
@@ -817,8 +724,6 @@ mod tests {
             .unwrap_or_else(|| panic!("{kind}"))
     }
 
-    /// A new workspace gets the bell, the panel and the toasts with its other defaults, in one
-    /// batch: pinned where the parity rows put them, layered, the bell revealed by the corner mark.
     #[test]
     fn a_new_workspace_is_seeded_with_the_notification_elements() {
         let (mut s, ws) = scene_with_workspace();
@@ -889,9 +794,6 @@ mod tests {
         );
     }
 
-    /// A workspace seeded before the boards were wired gets them once, its bell revealed by its own
-    /// corner mark; a removed bell stays removed; a workspace without a corner mark shows the bell
-    /// always.
     #[test]
     fn an_earlier_workspace_is_seeded_once_and_a_removed_bell_stays_removed() {
         let (mut s, ws) = scene_with_workspace();
@@ -1001,7 +903,6 @@ mod tests {
         assert_eq!(view_def(&[], 4).query, assertion_query());
     }
 
-    /// What the real Stage and Content make of a saved workspace, through the window's own path.
     mod real_stage {
         use super::*;
         use lince_content::bus::{
@@ -1018,10 +919,8 @@ mod tests {
         use std::sync::{Arc as SArc, Mutex};
         use std::time::Duration;
 
-        /// The laptop panel's logical size.
         const OUT: [u32; 2] = [1366, 768];
 
-        /// The batches the Stage and the extension save, for the test thread.
         struct ToTest(mpsc::Sender<Batch>);
 
         impl lince_scene::BatchSink for ToTest {
@@ -1033,12 +932,10 @@ mod tests {
             }
         }
 
-        /// What Content's thread reports when it stops.
         #[derive(Debug)]
         struct Facts {
             panel_open: bool,
             toasts: usize,
-            /// The settings of the calendar the test named, as its view state holds them.
             calendar: Option<CalendarDef>,
         }
 
@@ -1051,15 +948,10 @@ mod tests {
             requests: SArc<Mutex<Vec<Request>>>,
             go: mpsc::Sender<Post>,
             batches: mpsc::Receiver<Batch>,
-            /// Each restored placement's persistent id, kind and item.
             restored: Vec<(Pid, String, Option<ItemId>)>,
             _dynamics: lince_wire::DynamicsEnds,
         }
 
-        /// Saved workspace `ws` of `scene` on the null Stage (one 1366 × 768 output, the camera at
-        /// the origin) as `window::run_stage` places it — its elements, then what the additions'
-        /// path restores with the elements as triggers — and declared in Content as `window::run`
-        /// declares it; batches saved to `batches`; Content's bus here.
         fn start(scene: &Scene, ws: Pid) -> Rig {
             let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
             let (stage_ends, content_ends, dynamics) = lince_wire::channels().expect("rings");
@@ -1225,7 +1117,6 @@ mod tests {
                 }
             }
 
-            /// The notice log's subscription, once Content asked for it.
             fn notices(&self) -> u32 {
                 for _ in 0..500 {
                     let found =
@@ -1289,10 +1180,6 @@ mod tests {
             }
         }
 
-        /// The notification elements of a seeded workspace on the real Stage: pinned where the
-        /// parity rows put them from the first frame; the bell hidden until the corner mark is
-        /// pointed at, then a click on it opens the panel; a notice arriving after the start
-        /// toasts (N22); restoring saves nothing.
         #[test]
         fn the_bell_the_panel_and_the_toasts_are_placed_revealed_and_live() {
             let (mut s, ws) = scene_with_workspace();
@@ -1372,9 +1259,6 @@ mod tests {
             );
         }
 
-        /// A calendar from the store: placed at 840 × 680 and saved in one batch, its settings
-        /// saved at once as no undo step, a month changed saved the same way; after a restart it
-        /// comes back on that month, and restoring saves nothing (C72, C74).
         #[test]
         fn a_calendar_from_the_store_is_saved_with_its_view_state_and_restored() {
             let (mut s, ws) = scene_with_workspace();
@@ -1486,8 +1370,6 @@ mod tests {
         }
     }
 
-    /// P-74: the hosts find the assertion editor in both shapes once the boards are installed; the
-    /// draft hands its (empty) entries over as JSON.
     #[test]
     fn the_assertion_editor_is_installed_for_its_hosts() {
         use lince_content::harness::{StageDouble, headless_content};

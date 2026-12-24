@@ -1,6 +1,3 @@
-//! Recovery for powered-off module exchanges. Populate a fresh schema with
-//! the document/history tables only. No raw page from the source, including
-//! a free page or an old WAL frame, ever goes to the exchange medium.
 use crate::{Store, StoreError};
 use serde::{Deserialize, Serialize};
 use sqlx::{
@@ -225,8 +222,6 @@ pub async fn capture(exchange: &crate::writer::Exchange, dst: &Path) -> Result<C
     Ok(expected)
 }
 
-/// Collapse the rehearsal's private WAL before copying the main database.
-/// The source and destination databases are never opened by this operation.
 pub async fn seal_replay(path: &Path) -> Result<(), StoreError> {
     if path.file_name() != Some(std::ffi::OsStr::new("records.sqlite")) {
         return Err(invalid("Expected a private rehearsal"));

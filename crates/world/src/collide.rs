@@ -1,14 +1,3 @@
-//! Camera collision and picking rays against the world's static geometry (`05g` §15, C9.6, `02e`
-//! §10.2 and §11.2): slab bodies and room proxies as oriented boxes, models through their triangle
-//! BVHs, the ground (the canvas plane lifted by the terrain's effects).
-//!
-//! A [`Colliders`] value is an immutable snapshot, replaced when static geometry changes and
-//! shared with whoever moves the camera (the Stage, or Dynamics: `05g` §15 puts the sphere's slide
-//! on the physics thread). The camera is a sphere of [`CAMERA_RADIUS`] units that slides along
-//! what it meets (at most three corrections per sub-step); a camera that starts inside geometry is
-//! pushed out; failing that, [`Colliders::clear_spot`] searches 32 positions backwards and upwards
-//! (C9.6) and the caller keeps edit mode with the product's notice when none is free.
-
 use crate::bvh::TriBvh;
 use crate::math::{DVec3, Quat, Vec3};
 use crate::mesh::Meshes;
@@ -16,17 +5,12 @@ use crate::terrain::Field;
 use crate::world::{ObjectKind, Pose, World};
 use std::sync::Arc;
 
-/// The camera's collision sphere (the product's: 8 units).
 pub const CAMERA_RADIUS: f32 = 8.0;
-/// Corrections per sub-step of a slide (`02e` §11.2: ≤ 3 iterations).
 pub const SLIDE_ITERATIONS: usize = 3;
-/// Candidate positions tried when a camera cannot be pushed out (C9.6).
 pub const CLEAR_CANDIDATES: usize = 32;
-/// The notice when no clear position exists (the product's text, `05g` §15).
 pub const NO_CLEAR_POSITION: &str =
     "No clear flight position. Move out of the object before leaving edit mode.";
 
-/// An oriented box.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Obb {
     pub centre: DVec3,
@@ -34,65 +18,46 @@ pub struct Obb {
     pub half: Vec3,
 }
 
-/// A model's triangles under a pose (uniform scale: the largest of the pose's).
 #[derive(Clone, Debug)]
 pub struct MeshCollider {
     pub bvh: Arc<TriBvh>,
     pub pose: Pose,
-    /// Whose it is, for picking (a model placement's pid); `None` for an anonymous one.
     pub tag: Option<u128>,
     centre: DVec3,
     radius: f64,
 }
 
-/// What a ray meets first ([`Colliders::ray_hit`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RayHit {
-    /// Its distance along the ray.
     pub t: f64,
-    /// The tag of the model it met; `None` for a box, the ground or an anonymous model.
     pub tag: Option<u128>,
 }
 
-/// What a sphere touches most deeply.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
-    /// How far the sphere must move along `normal` to touch only.
     pub depth: f64,
     pub normal: Vec3,
 }
 
-/// The static geometry the camera collides with and picking rays stop at.
 #[derive(Clone, Debug, Default)]
 pub struct Colliders {
     pub boxes: Vec<Obb>,
     pub meshes: Vec<MeshCollider>,
-    /// The ground: the canvas plane plus the terrain's effects. `None`: no ground.
     pub ground: Option<Field>,
-    /// Bumped by the owner on every replacement.
     pub version: u64,
-    /// A tree over the boxes, made at the first query of a snapshot with many boxes (public only so
-    /// that `Colliders { .., ..Default::default() }` builds; nothing to set).
     pub tree: BoxTreeCache,
 }
 
-/// Boxes from which a snapshot's queries use a tree over the boxes' bounds rather than a scan (a
-/// dense room: 1,000 slabs cost a pick about 95 µs scanned, W-73).
 const TREE_MIN: usize = 32;
-/// Boxes in a leaf of that tree.
 const TREE_LEAF: usize = 4;
 
-/// The tree over a snapshot's boxes, made once at its first query (W-73).
 #[derive(Clone, Debug, Default)]
 pub struct BoxTreeCache(std::sync::OnceLock<BoxTree>);
 
-/// A bounding volume tree over the boxes' axis-aligned bounds: median splits on the longest axis of
-/// the centres, leaves of at most [`TREE_LEAF`] boxes.
 #[derive(Clone, Debug, Default)]
 pub struct BoxTree {
     nodes: Vec<BoxNode>,
     order: Vec<u32>,
-    /// The boxes it was made over (a snapshot changed since falls back to a scan).
     boxes: usize,
 }
 
@@ -100,14 +65,10 @@ pub struct BoxTree {
 struct BoxNode {
     lo: [f64; 3],
     hi: [f64; 3],
-    /// A leaf (`count > 0`): `order[first..first + count]`; an inner node: children `first` and
-    /// `first + 1`.
     first: u32,
     count: u32,
 }
 
-/// An oriented box's axis-aligned bounds, a hair larger than the rounding of its single-precision
-/// rotation and extents.
 fn obb_bounds(b: &Obb) -> ([f64; 3], [f64; 3]) {
     let [c0, c1, c2] = b.rot.to_basis();
     let (hx, hy, hz) = (b.half.x.abs(), b.half.y.abs(), b.half.z.abs());
@@ -169,8 +130,6 @@ impl BoxTree {
         }
     }
 
-    /// Calls `f` with each box whose leaf's bounds `overlaps` accepts (every inner node on the way
-    /// accepted too). No allocation: a fixed stack (the depth is about log₂ of the boxes).
     fn visit(&self, overlaps: impl Fn(&[f64; 3], &[f64; 3]) -> bool, mut f: impl FnMut(usize)) {
         let mut stack = [0u32; 64];
         let mut top = 1;
@@ -199,8 +158,6 @@ impl BoxTree {
 }
 
 impl Colliders {
-    /// The boxes of a world's slabs and room proxies (unit boxes under their poses), and the
-    /// ground.
     pub fn from_world(world: &World, meshes: &Meshes, ground: Option<Field>) -> Colliders {
         let mut c = Colliders {
             ground,
@@ -229,7 +186,6 @@ impl Colliders {
         self.add_mesh_tagged(bvh, pose, None);
     }
 
-    /// [`Colliders::add_mesh`] with whose it is, which [`Colliders::ray_hit`] reports.
     pub fn add_mesh_tagged(&mut self, bvh: Arc<TriBvh>, pose: Pose, tag: Option<u128>) {
         let (centre, radius) = match bvh.bounds() {
             Some((lo, hi)) => {
@@ -250,8 +206,6 @@ impl Colliders {
         });
     }
 
-    /// Calls `f` with the index of each box a query may touch: every box of a small snapshot; in a
-    /// large one those whose bounds `overlaps` accepts, through the tree (W-73).
     fn boxes_where(
         &self,
         overlaps: impl Fn(&[f64; 3], &[f64; 3]) -> bool,
@@ -267,7 +221,6 @@ impl Colliders {
         (0..self.boxes.len()).for_each(&mut f);
     }
 
-    /// The deepest contact of a sphere, if it touches anything.
     pub fn contact(&self, p: DVec3, r: f32) -> Option<Contact> {
         let mut best: Option<Contact> = None;
         let mut take = |c: Contact| {
@@ -340,12 +293,10 @@ impl Colliders {
         best
     }
 
-    /// Whether a sphere touches nothing.
     pub fn is_clear(&self, p: DVec3, r: f32) -> bool {
         self.contact(p, r).is_none()
     }
 
-    /// Pushes a sphere out of what it overlaps; `None` if it is still inside after eight tries.
     pub fn push_out(&self, p: DVec3, r: f32) -> Option<DVec3> {
         let mut p = p;
         for _ in 0..8 {
@@ -357,14 +308,10 @@ impl Colliders {
         self.is_clear(p, r).then_some(p)
     }
 
-    /// Moves a sphere by `motion`, sliding along what it meets: sub-steps of at most half the
-    /// radius, at most [`SLIDE_ITERATIONS`] corrections each, the motion into a contact removed.
     pub fn slide(&self, from: DVec3, motion: DVec3, r: f32) -> DVec3 {
         self.slide_clear(from, motion, r).0
     }
 
-    /// [`Colliders::slide`], and whether the sphere is known clear where it ends (its last
-    /// correction found no contact): the next move may then start there without a query.
     pub fn slide_clear(&self, from: DVec3, motion: DVec3, r: f32) -> (DVec3, bool) {
         let len = motion.length();
         let steps = (len / (r as f64 * 0.5)).ceil().clamp(1.0, 4096.0) as usize;
@@ -390,8 +337,6 @@ impl Colliders {
         (p, clear)
     }
 
-    /// C9.6: a free position for a camera that cannot be pushed out — candidates backwards along
-    /// the view and upwards, alternating, two radii apart.
     pub fn clear_spot(&self, p: DVec3, forward: Vec3, r: f32) -> Option<DVec3> {
         let back = (-forward).normalize_or_zero().as_dvec3();
         let up = DVec3::Z;
@@ -401,14 +346,10 @@ impl Colliders {
             .find(|c| self.is_clear(*c, r))
     }
 
-    /// The first static geometry along a ray (`dir` unit length) within `t_max`: picking rejects
-    /// a face behind it (`02e` §10.2).
     pub fn ray(&self, origin: DVec3, dir: Vec3, t_max: f64) -> Option<f64> {
         self.ray_hit(origin, dir, t_max).map(|h| h.t)
     }
 
-    /// [`Colliders::ray`], with the tag of the model met first, if it is one: picking selects that
-    /// model's placement.
     pub fn ray_hit(&self, origin: DVec3, dir: Vec3, t_max: f64) -> Option<RayHit> {
         let mut best = t_max;
         let mut hit = false;
@@ -472,7 +413,6 @@ impl Colliders {
     }
 }
 
-/// What a sphere touches of a box: its depth and the way out (from inside, by the nearest face).
 fn box_contact(b: &Obb, p: DVec3, r: f32) -> Option<Contact> {
     let reach = b.half.length() as f64 + r as f64;
     if (p - b.centre).length_squared() > reach * reach {
@@ -509,7 +449,6 @@ fn box_contact(b: &Obb, p: DVec3, r: f32) -> Option<Contact> {
     })
 }
 
-/// Where a ray (`dir` unit length) enters a box, if it does.
 fn box_ray(b: &Obb, origin: DVec3, dir: Vec3) -> Option<f64> {
     let inv = b.rot.conjugate();
     let o = inv.rotate((origin - b.centre).as_vec3());
@@ -518,7 +457,6 @@ fn box_ray(b: &Obb, origin: DVec3, dir: Vec3) -> Option<f64> {
     slab_entry(o, id, -b.half, b.half).map(|t| t as f64)
 }
 
-/// Entry distance of a ray into axis-aligned bounds, in double precision (0 if it starts inside).
 fn aabb_entry(o: [f64; 3], inv: [f64; 3], lo: &[f64; 3], hi: &[f64; 3]) -> Option<f64> {
     let (mut t0, mut t1) = (0.0f64, f64::MAX);
     for a in 0..3 {
@@ -541,7 +479,6 @@ fn aabb_entry(o: [f64; 3], inv: [f64; 3], lo: &[f64; 3], hi: &[f64; 3]) -> Optio
     Some(t0)
 }
 
-/// Entry distance of a ray into a box (0 if it starts inside).
 fn slab_entry(o: Vec3, inv: Vec3, lo: Vec3, hi: Vec3) -> Option<f32> {
     let mut t0 = 0.0f32;
     let mut t1 = f32::MAX;
@@ -581,8 +518,6 @@ mod tests {
         c
     }
 
-    /// W-73: with many boxes the tree finds what a scan finds — the same deepest contact and the
-    /// same nearest ray hit — for random rotated boxes, spheres and rays.
     #[test]
     fn the_box_tree_answers_as_a_scan() {
         let mut rng = crate::math::Rng::new(73);

@@ -1,5 +1,3 @@
-//! Original evidence artifacts, their audience, and canonical bytes.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -68,11 +66,6 @@ impl Artifact {
             Self::Claim(document) => Ok(document.statement.expires_at),
         }
     }
-    /// Validate an original document and its serving lifetime and budget.
-    ///
-    /// # Errors
-    ///
-    /// The artifact is invalid, private to its original review, expired, or oversized.
     pub fn validate(&self, now: i64) -> Result<(), String> {
         self.validated_bytes(now).map(drop)
     }

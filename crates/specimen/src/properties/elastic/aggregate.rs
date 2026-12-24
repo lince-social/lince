@@ -36,9 +36,6 @@ impl Moduli {
     }
 }
 
-/// Macroscopically isotropic aggregate of randomly oriented grains. The HS
-/// bounds delimit bulk and shear separately; Poisson and Young here are the
-/// isotropic conversions for each bound's K,G pair (K is exact for cubic grains).
 #[derive(Clone, Debug, Default)]
 pub struct Aggregate {
     pub voigt: Moduli,
@@ -129,8 +126,6 @@ impl Stiffness {
         self.aggregate(None, false)
     }
 
-    /// First-order standard uncertainties of every returned modulus under
-    /// the input covariance. Unspecified covariance produces an absent report.
     pub fn random_aggregate_std(&self) -> Result<Option<Aggregate>> {
         let Some(modes) = &self.modes else {
             return Ok(None);

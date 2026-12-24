@@ -1,6 +1,3 @@
-//! A local J1 edit in a populated assembly. Each slot has an independent
-//! board and cutout. Equal inputs share the same envelope mesh. Re-request
-//! every slot after repair so an unrelated cache miss cannot go unnoticed.
 use super::{BOARD, Clock, Measured, OWNER, divider, populated, slot};
 use crate::driver::ailuros_project::{
     assembly::clearance::{self, Wall, correction},

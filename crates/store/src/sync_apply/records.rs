@@ -19,7 +19,6 @@ macro_rules! record_field {
     };
 }
 
-/// Ensures a referenced Record exists with its original creation metadata.
 pub async fn ensure_record_stub(
     pool: &SqlitePool,
     uid: &str,
@@ -54,13 +53,6 @@ pub async fn ensure_record_stub(
     Ok(())
 }
 
-/// Applies a supported Record field unless a newer operation has superseded it.
-/// For a requested undelete, the same clock guard also applies to the deletion flag.
-/// A zero opening quantity only checks that the Record exists.
-///
-/// # Errors
-/// Returns an error on an invalid or overflowing quantity, an opening quantity
-/// on a guarded Record, or a failed database operation.
 pub async fn set_record_field(
     pool: &SqlitePool,
     uid: &str,
@@ -179,7 +171,6 @@ async fn apply_opening(
     Ok(hit)
 }
 
-/// Clears a Record's deletion flag unless superseded by a newer operation.
 pub async fn undelete_record(
     pool: &SqlitePool,
     uid: &str,
@@ -198,7 +189,6 @@ pub async fn undelete_record(
     Ok(())
 }
 
-/// Reports whether the stored Record is deleted, if it exists.
 pub async fn record_deleted(pool: &SqlitePool, uid: &str) -> Result<Option<bool>, StoreError> {
     query_scalar("SELECT deleted_at IS NOT NULL AS gone FROM record WHERE uid = ?")
         .bind(uid)
@@ -206,7 +196,6 @@ pub async fn record_deleted(pool: &SqlitePool, uid: &str) -> Result<Option<bool>
         .await
 }
 
-/// Stores CRDT-projected text without emitting a new operation.
 pub async fn set_record_text_raw(
     pool: &SqlitePool,
     uid: &str,
@@ -223,7 +212,6 @@ pub async fn set_record_text_raw(
     Ok(())
 }
 
-/// Marks a Record deleted and clears its slug unless superseded.
 pub async fn tombstone_record(
     pool: &SqlitePool,
     uid: &str,

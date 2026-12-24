@@ -242,9 +242,6 @@ async fn head(
 }
 
 impl Engine {
-    /// How long one served evidence request may take before it is refused with "work limit
-    /// exceeded" (3 s by default). The page and chunk sizes bound the work itself; this bounds
-    /// the wall time it takes on this machine, so a slow or busy host sets it higher.
     pub fn set_evidence_serving_time_limit(&self, limit: std::time::Duration) {
         let ms = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
         self.evidence_serving_time_ms

@@ -1,5 +1,3 @@
-//! Isolated owner calls through the real Cell. An independently generated
-//! index row, a valid Check and a completed owner action are separate facts.
 use engine::{Engine, actions::Action, geist::{Intent, Owner}};
 use nucleus::geist::{Request, extension::Declaration};
 use serde_json::{Value, json};

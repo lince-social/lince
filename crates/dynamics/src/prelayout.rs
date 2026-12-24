@@ -1,86 +1,33 @@
-//! A graph batch's pre-layout (DECISIONS.md D-45, D-46): before a batch's cards are settled
-//! physically, R49's forces lay them out on positions alone, first on coarser graphs.
-//!
-//! ```text
-//! levels: level 0 is the layout's members. A coarser level merges pairs of linked movable
-//!    nodes — each node, in index order, with the unmerged neighbour whose links to it weigh
-//!    most for the two nodes' weights — into one node standing for their cards: its box the
-//!    two children's boxes the clearance apart, stacked or side by side, whichever is squarer
-//!    (so a coarse layout without overlaps unfolds into a finer one without overlaps), its
-//!    links the sum of its children's. Nodes that cannot move (the world's own cards) are never
-//!    merged. Coarsening stops when a level would keep more than four fifths of its nodes, or
-//!    has few.
-//! each level, from the coarsest: R49's forces at the pre-layout's heat (full heat: the
-//!    proportions a later restart starts from) — another node
-//!    pushes as its cards would, a link pulls each end by its weight over the end's — plus
-//!    contacts as a stiff push between boxes that overlap (25 times the clearance push's
-//!    stiffness, whatever the heat): links pull clusters together harder than the clearance
-//!    push holds, and in R49's physics the cards' boxes carry that load (without contacts,
-//!    500 linked cards end up to 90 units deep in each other). Each movable node steps along
-//!    its force by a step of its own that grows by a fifth while the direction holds and
-//!    halves when it turns back (and shrinks a little when it wanders), until the mean step is
-//!    small, or the level's iterations run out (the cheaper the level, the more it may run)
-//! prolong: a merged node's two children where its box holds them
-//! level 0: R49's forces exactly, with the contacts; then what the contacts leave (about a
-//!    unit) is projected out — each pair of cards closer than a unit parted along its axis of
-//!    least overlap, half each when both move — so the physical steps have nothing to part
-//! ```
-//!
-//! Positions only: no inertia, no contacts. Deterministic: nodes, links and pairs in fixed
-//! orders, and the work is the same however the thread slices it.
-
 use crate::geom::V2;
 use crate::graph::{LayoutScratch, Neighbours, layout_acc, weighted_layout_acc};
 use lince_wire::{GraphLayout, Row};
 
-/// A level is not coarsened further when its coarser level would keep more than this share of
-/// its nodes (cards without links are never merged).
 const MIN_SHRINK: f64 = 0.8;
-/// No coarser level is made once a level has this few movable nodes.
 const MIN_NODES: usize = 24;
-/// A coarse level may run iterations worth this many force passes over level 0, but at least
-/// [`COARSE_MIN`] and at most [`COARSE_MAX`] (the default of [`crate::world::Tuning`]'s
-/// `prelayout_coarse_work`).
 pub const COARSE_WORK: f64 = 12.0;
 const COARSE_MIN: u32 = 20;
 const COARSE_MAX: u32 = 300;
-/// A level has converged when its mean step is below this share of its largest half-size
-/// (level 0: below [`DONE`] units); a node whose step is below it stays where it is.
 const COARSE_DONE: f64 = 0.02;
 const DONE: f64 = 1.0;
-/// The first step on a level, as a share of its largest half-size: the coarsest level starts
-/// from the seeds' centres; the others from their parents' places, near their balance.
 const FIRST_STEP: f64 = 0.25;
 const PROLONGED_STEP: f64 = 0.1;
-/// The pre-layout's contacts: a push per unit of overlap of two boxes, per second squared (25
-/// times the clearance push's stiffness, D-46). Stiffer (150 times) left less for the
-/// projection but a layout a later restart moved two and a half times as far.
 const CONTACT_STIFFNESS: f64 = 25.0 * crate::graph::CLEARANCE_STIFFNESS;
-/// The gap the overlap projection leaves between two cards, units: more than the planar
-/// engine's slop, so the cards are not even in contact.
 const PROJECTION_GAP: f64 = 1.0;
-/// The projection stops when no pair is closer than the gap by more than this, units, or after
-/// [`PROJECTION_PASSES`] passes.
 const PROJECTION_LEFT: f64 = 0.05;
 const PROJECTION_PASSES: u32 = 64;
 
 const NONE: u32 = u32::MAX;
 
-/// The pre-layout of one graph layout of a batch's scratch world.
 #[derive(Clone, Debug)]
 pub struct Prelayout {
     rows: Vec<Row>,
-    /// Level 0 first.
     levels: Vec<Level>,
-    /// The level being laid out, and its iterations so far.
     at: usize,
     iters: u32,
     done: bool,
     heat: Vec<f64>,
     acc: Vec<V2>,
-    /// Iterations run on each level, level 0 first (for benches and tests).
     pub ran: Vec<u32>,
-    /// The overlap projection: passes run, and the deepest approach within the gap in the last.
     pub projected: (u32, f64),
 }
 
@@ -88,17 +35,12 @@ pub struct Prelayout {
 struct Level {
     pos: Vec<V2>,
     half: Vec<V2>,
-    /// Cards each node stands for.
     weight: Vec<f64>,
     movable: Vec<bool>,
-    /// Pairs of nodes, `i < j`, sorted, each once, with the number of cards' links between them.
     links: Vec<(u32, u32)>,
     link_weight: Vec<f64>,
-    /// A coarse level: each node's children in the finer level (the second [`NONE`] for a node
-    /// carried over alone) and, when merged, where each sits from the node's centre.
     children: Vec<(u32, u32)>,
     offsets: Vec<(V2, V2)>,
-    /// Each node's step and its last direction.
     step: Vec<f64>,
     dir: Vec<V2>,
     largest: f64,
@@ -110,7 +52,6 @@ fn largest(half: &[V2]) -> f64 {
     half.iter().fold(1.0f64, |m, h| m.max(h[0]).max(h[1]))
 }
 
-/// A fixed direction for two nodes at the same place, from their indices.
 fn fallback_dir(a: usize, b: usize) -> V2 {
     let k = ((a as u64).wrapping_mul(2_654_435_761) ^ (b as u64).wrapping_mul(40_503)) % 3_600;
     let t = k as f64 * (std::f64::consts::TAU / 3_600.0);
@@ -118,11 +59,6 @@ fn fallback_dir(a: usize, b: usize) -> V2 {
 }
 
 impl Prelayout {
-    /// The hierarchy over the members of a layout: their rows, positions relative to the Area's
-    /// target, half-sizes, whether each may move, and the links as member indices (`i < j`,
-    /// sorted, each once), and the layout's clearance. `fine_cap`: level 0's iterations at most; `coarse_work`: what each
-    /// coarser level may run, in force passes over level 0 ([`COARSE_WORK`]); 0: no coarser
-    /// level (level 0 alone, D-45's scheme).
     #[expect(
         clippy::too_many_arguments,
         reason = "the members, their links, and the three settings of the hierarchy"
@@ -194,18 +130,14 @@ impl Prelayout {
         }
     }
 
-    /// The members' rows, as given.
     pub fn rows(&self) -> &[Row] {
         &self.rows
     }
 
-    /// The members' positions on level 0, relative to the Area's target. Laid out once
-    /// [`Self::done`]; while coarser levels run, the seeds.
     pub fn positions(&self) -> &[V2] {
         &self.levels[0].pos
     }
 
-    /// Whether each member may move.
     pub fn movable(&self) -> &[bool] {
         &self.levels[0].movable
     }
@@ -214,10 +146,6 @@ impl Prelayout {
         self.done
     }
 
-    /// A member's box changed while the pre-layout runs (Content measured a card's natural size
-    /// before its batch ended): level 0 takes it at once; a coarse level still running keeps
-    /// its boxes, which level 0's iterations and the projection correct. Returns whether the
-    /// row is a member.
     pub fn resize(&mut self, row: Row, half: V2) -> bool {
         let Some(k) = self.rows.iter().position(|&r| r == row) else {
             return false;
@@ -227,14 +155,10 @@ impl Prelayout {
         true
     }
 
-    /// Levels, level 0 included.
     pub fn levels(&self) -> usize {
         self.levels.len()
     }
 
-    /// One iteration of the level being laid out; once level 0's iterations end, the overlap
-    /// projection. `heat`: the heat whose proportions R49's forces are taken at. Returns whether
-    /// the pre-layout is done.
     pub fn iterate(&mut self, s: &GraphLayout, heat: f64, scr: &mut LayoutScratch) -> bool {
         if self.done {
             return true;
@@ -294,10 +218,6 @@ impl Prelayout {
 }
 
 impl Level {
-    /// Adds the contacts to the forces: each listed pair of nodes whose boxes overlap pushed
-    /// apart along the axis of least overlap, [`CONTACT_STIFFNESS`] per unit (on a coarse level
-    /// by the other node's weight, as its other forces). The list is the one the force pass
-    /// has just brought up to date.
     fn contacts(&self, acc: &mut [V2], weighted: bool) {
         for (i, j) in self.near.pairs() {
             let d = [
@@ -328,8 +248,6 @@ impl Level {
         }
     }
 
-    /// Each movable node steps along its force (D-45's per-node steps). Returns whether the
-    /// mean step is still at least `small`.
     fn advance(&mut self, acc: &[V2], small: f64) -> bool {
         let most = 2.0 * self.largest;
         let (mut total, mut movable) = (0.0f64, 0usize);
@@ -367,10 +285,6 @@ impl Level {
         total >= small * movable.max(1) as f64
     }
 
-    /// One pass of the overlap projection: every listed pair of cards closer than
-    /// [`PROJECTION_GAP`] parted along its axis of least overlap — half each when both move,
-    /// all of it for the one that moves — in the list's order. Returns the deepest approach
-    /// within the gap it met.
     fn project_pass(&mut self, clearance: f64, scr: &mut LayoutScratch) -> f64 {
         self.near
             .ensure(&self.pos, &self.half, clearance, &mut scr.keyed);
@@ -414,7 +328,6 @@ impl Level {
     }
 }
 
-/// The next coarser level, or `None` when it would not shrink enough.
 fn coarsen(fine: &Level, clearance: f64) -> Option<Level> {
     let n = fine.pos.len();
     let mut first = vec![0u32; n + 1];
@@ -522,8 +435,6 @@ fn coarsen(fine: &Level, clearance: f64) -> Option<Level> {
     Some(c)
 }
 
-/// The finer level's nodes from the coarser level's places: a node carried over alone takes its
-/// place; a merged node's children go where its box holds them.
 fn prolong(coarse: &Level, fine: &mut Level) {
     for (c, &(u, v)) in coarse.children.iter().enumerate() {
         let p = coarse.pos[c];
@@ -535,9 +446,6 @@ fn prolong(coarse: &Level, fine: &mut Level) {
     }
 }
 
-/// The projection, pass after pass, until no pair comes within [`PROJECTION_GAP`] by more than
-/// [`PROJECTION_LEFT`] or the passes run out. Returns the passes run and the deepest approach
-/// within the gap met in the last.
 fn project(lv: &mut Level, clearance: f64, scr: &mut LayoutScratch) -> (u32, f64) {
     let mut deepest = 0.0f64;
     for pass in 1..=PROJECTION_PASSES {
@@ -561,8 +469,6 @@ mod tests {
         (*seed >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// `n` cards of 280 × 112 at random in a box, clusters of 20 linked inside and a fifth of the
-    /// links between clusters.
     fn graph(n: usize, seed: u64) -> (Vec<V2>, Vec<V2>, Vec<(u32, u32)>) {
         let mut s = seed;
         let pos: Vec<V2> = (0..n)
@@ -771,8 +677,6 @@ mod tests {
         assert!(!p.levels[1].movable[fixed]);
     }
 
-    /// The Stage's seeds: a golden-angle spiral, each card owning three times its box with the
-    /// clearance (`graph_seeds`).
     fn spiral(n: usize) -> Vec<V2> {
         let c = (3.0 * 304.0 * 136.0 / std::f64::consts::PI).sqrt();
         (0..n)

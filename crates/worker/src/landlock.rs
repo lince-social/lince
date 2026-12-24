@@ -1,11 +1,3 @@
-//! Landlock for a worker's files: it reads only what it is given and writes only its staging
-//! folder. Its inputs are descriptors opened before the rule set, which Landlock does not
-//! restrict; every path is refused but those named here.
-//!
-//! The kernel's interface (`landlock_create_ruleset`, `landlock_add_rule`,
-//! `landlock_restrict_self`, Linux 5.13 and later) is called directly: the `landlock` crate is
-//! not in the tree. The access bits are the kernel's UAPI, by ABI version.
-
 use std::fs::OpenOptions;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -24,15 +16,10 @@ const REMOVE_DIR: u64 = 1 << 4;
 const REMOVE_FILE: u64 = 1 << 5;
 const MAKE_DIR: u64 = 1 << 7;
 const MAKE_REG: u64 = 1 << 8;
-/// ABI 2.
 const REFER: u64 = 1 << 13;
-/// ABI 3.
 const TRUNCATE: u64 = 1 << 14;
-/// ABI 5.
 const IOCTL_DEV: u64 = 1 << 15;
-/// Every access of ABI 1: bits 0 to 12.
 const ABI_1: u64 = (1 << 13) - 1;
-/// The accesses that apply to a file (the others need a folder).
 const FILE_ONLY: u64 = EXECUTE | WRITE_FILE | READ_FILE | TRUNCATE | IOCTL_DEV;
 
 #[repr(C)]
@@ -48,33 +35,14 @@ struct PathBeneathAttr {
     parent_fd: i32,
 }
 
-/// What a path may be used for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
-    /// Read files, list folders.
     Read,
-    /// Read, write, make and remove files and folders: the staging folder.
     ReadWrite,
-    /// Run a program (and read it).
     Execute,
-    /// Read, write **and execute** inside one tree: a toolchain that compiles a program and then
-    /// runs it. Granted only to an adapter that declares it
-    /// ([`Adapter::runs_what_it_writes`](crate::tool::Adapter::runs_what_it_writes)) and only over
-    /// that job's own staging folder, which is made fresh and removed when the job ends. Every
-    /// other limit is unchanged: no network, the same memory, CPU and process ceilings, and no
-    /// path outside the staging tree and the job's declared read-only inputs.
     ReadWriteExecute,
 }
 
-/// The staging folder's accesses without execution: write, make and remove, read back, and move a
-/// file from one of its folders to another.
-///
-/// `REFER` is that last one. Without it the kernel answers every rename or link across two
-/// folders with `EXDEV`, as if they were on different file systems, and `rustc` — which writes
-/// each crate's metadata in a temporary folder and renames it into `deps/` — fails on the first
-/// crate. It reaches nothing new: Landlock admits such a move only when **both** folders are
-/// beneath a rule that grants `REFER` and the file gains no access by moving, and the staging
-/// folder is the one place any tool is given it.
 const READ_WRITE: u64 = READ_FILE
     | READ_DIR
     | WRITE_FILE
@@ -86,8 +54,6 @@ const READ_WRITE: u64 = READ_FILE
     | TRUNCATE;
 
 impl Access {
-    /// Public so a test can assert the exact bits of each access: the one place where widening a
-    /// grant would be invisible otherwise.
     pub fn bits(self) -> u64 {
         match self {
             Access::Read => READ_FILE | READ_DIR,
@@ -98,11 +64,8 @@ impl Access {
     }
 }
 
-/// The one bit that tells [`Access::ReadWriteExecute`] from [`Access::ReadWrite`], so a test can
-/// name it rather than repeat a number.
 pub const EXECUTE_BIT: u64 = EXECUTE;
 
-/// The accesses ABI `abi` handles.
 fn handled(abi: u32) -> u64 {
     let mut access = ABI_1;
     if abi >= 2 {
@@ -121,7 +84,6 @@ fn failed(what: &str) -> String {
     format!("{what}: {}", io::Error::last_os_error())
 }
 
-/// The running kernel's Landlock ABI version.
 pub fn abi() -> Result<u32, String> {
     // SAFETY: the version query passes no attribute (a null pointer and a size of 0), as the
     // kernel's interface defines it.
@@ -139,8 +101,6 @@ pub fn abi() -> Result<u32, String> {
     u32::try_from(version).map_err(|_| "Landlock gave no version".to_string())
 }
 
-/// Restricts this thread, and every process it starts, to `rules`; returns the ABI version.
-/// Sets no_new_privs, which Landlock requires of an unprivileged process.
 pub fn restrict(rules: &[(&Path, Access)]) -> Result<u32, String> {
     let abi = abi()?;
     let handled = handled(abi);

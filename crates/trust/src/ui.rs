@@ -1,7 +1,3 @@
-//! The Trust Castle's panel: a status line, the acting Person, a row of sections of which one is
-//! built at a time, and the Cell's newest result below it. Every control is an ordinary row; what
-//! is typed and chosen lives in [`crate::state::State`], so a section built again starts from it.
-
 use crate::form::{F, Scope, T};
 use crate::runs::What;
 use crate::state::{Page, SECTIONS, State};
@@ -16,17 +12,14 @@ use std::sync::Arc;
 
 pub type St = Rc<State>;
 
-/// A wrapped line of plain text.
 pub fn line(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::paragraph(w, parent, CAPTION, INK, s)
 }
 
-/// A wrapped note in the quiet colour.
 pub fn note(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::paragraph(w, parent, CAPTION, INK, s)
 }
 
-/// A value as text: a string as it is, anything else as the Cell wrote it.
 pub fn show(v: &J) -> String {
     match v {
         J::String(s) => s.clone(),
@@ -38,7 +31,6 @@ pub fn text<'a>(v: &'a J, or: &'a str) -> &'a str {
     v.as_str().unwrap_or(or)
 }
 
-/// A button that asks the Cell `what` with `arg`.
 pub fn ask_button(
     w: &mut World,
     parent: NodeIdx,
@@ -51,14 +43,11 @@ pub fn ask_button(
     look::button(w, parent, caption, move |w| s.ask(w, what, arg.clone()))
 }
 
-/// A button that opens Record `uid`.
 pub fn record_button(w: &mut World, parent: NodeIdx, st: &St, caption: &str, uid: &str) -> NodeIdx {
     let (s, uid) = (st.clone(), Arc::<str>::from(uid));
     look::button(w, parent, caption, move |w| s.open_record(w, &uid))
 }
 
-/// A button that reads the caption of choice `f`'s state and moves to the next when pressed; a
-/// switch of two says which state it is in (X3). A change of the draft.
 pub fn choice(
     w: &mut World,
     parent: NodeIdx,
@@ -69,7 +58,6 @@ pub fn choice(
     choice_then(w, parent, st, f, captions, |_, _, _| {})
 }
 
-/// [`choice`], with what else a press changes (given the new state).
 pub fn choice_then(
     w: &mut World,
     parent: NodeIdx,
@@ -108,8 +96,6 @@ pub fn choice_then(
     b
 }
 
-/// A part of the panel that exists only while `shown` says so: `build` makes its rows, which go
-/// when what `shown` gives changes (and are made again from the kept state).
 pub fn part<K: PartialEq + Clone + 'static>(
     w: &mut World,
     parent: NodeIdx,
@@ -125,7 +111,6 @@ pub fn part<K: PartialEq + Clone + 'static>(
     slot
 }
 
-/// A part shown only to a Person who administers this Organ.
 pub fn admin_part(
     w: &mut World,
     parent: NodeIdx,
@@ -144,7 +129,6 @@ pub fn admin_part(
     );
 }
 
-/// "Previous" and "Next" for page `at` of `total`.
 pub fn pager(
     w: &mut World,
     parent: NodeIdx,
@@ -165,7 +149,6 @@ pub fn pager(
     }
 }
 
-/// Seconds since the Unix epoch as an RFC 3339 instant in UTC; "unavailable" for anything else.
 pub fn at(v: &J) -> String {
     let Some(secs) = v.as_i64() else {
         return "unavailable".into();
@@ -190,8 +173,6 @@ pub fn at(v: &J) -> String {
     )
 }
 
-/// The conditions of `scopes`, each with its controls; a condition's rows stay while others come
-/// and go, so what is typed in one keeps its caret.
 pub fn rules(w: &mut World, parent: NodeIdx, st: &St, scopes: &'static [Scope]) {
     let list = look::column(w, parent, 6.0);
     let (s, s2) = (st.clone(), st.clone());
@@ -321,7 +302,6 @@ fn rule(w: &mut World, parent: NodeIdx, st: &St, id: u32) -> NodeIdx {
     col
 }
 
-/// Buttons that add a condition of a scope, including or excluding.
 pub fn add_rules(w: &mut World, parent: NodeIdx, st: &St, buttons: &[(&str, Scope, bool)]) {
     for (caption, scope, exclusion) in buttons {
         let (s, scope, exclusion) = (st.clone(), *scope, *exclusion);
@@ -329,9 +309,6 @@ pub fn add_rules(w: &mut World, parent: NodeIdx, st: &St, buttons: &[(&str, Scop
     }
 }
 
-/// The castle's rows, as they were: the title, then one scrolling column: what contacts prove,
-/// the status, the acting Person and reader, then every part in turn (contacts, paths, analysis,
-/// asking around, Organ roots, sharing, custody, claims, recipes) and the Cell's newest result.
 pub fn build(w: &mut World, root: NodeIdx, st: &St) {
     let col = look::frame(w, root, "Trust Castle");
     let frame = w.rows.parent[col as usize];
@@ -386,11 +363,8 @@ pub fn build(w: &mut World, root: NodeIdx, st: &St) {
     st.bootstrap(w);
 }
 
-/// The panels' caption size.
 pub const CAPTION: f32 = look::SMALL;
 
-/// The question under way with its Stop, the identity choices, the reader and the two controls
-/// that concern every part.
 fn header(w: &mut World, col: NodeIdx, st: &St) {
     let head = look::column(w, col, 0.0);
     let (s, s2) = (st.clone(), st.clone());

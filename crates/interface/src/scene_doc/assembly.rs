@@ -1,25 +1,3 @@
-//! The Showoff's bracket assembly on the one store (stage 005c; the workspace components'
-//! `scene::assembly`): the Program's part.
-//!
-//! "Try the bracket example" (and "Open the bracket assembly") starts a new store in the
-//! Program's data directory holding `lince_scene::doc::bracket_assembly`: an assembly definition
-//! whose slots place a bracket and a screw turned a quarter, placed twice. Every edit is one edit
-//! accepted by the store; its inverse, known from its ops, is kept for undo and applied as a new
-//! edit (D02.8). Turning an occurrence inside a placement writes a local override of that
-//! occurrence (R0126); turning a placement moves it. "Reopen" opens the store again and resolves
-//! every occurrence by its slot path.
-//!
-//! A placement links to the one selected Room member: the document's link names the canvas row,
-//! and the canvas row is given the occurrence's identity as a setting
-//! ([`bridge::OCCURRENCE_KEY`]), so each holds the other's id. What the link reads of the canvas
-//! is the few rows the journal hands over ([`bridge::Rows`]). The copies of the whole desktop
-//! scene the journal made since the link on the Stage's lane, which every request of the link
-//! and of a drag goes through, are counted to show they stay at zero; the copies other parts of
-//! the Program ask for on their own lanes (an agent's canvas request, a Castle's capture) are not
-//! the link's. A drag of the linked item moves the placement, as a binary position that is not
-//! presented as exact (M3.R3). Canvas units and metres convert through the document's own canvas
-//! calibration (stage 007), one centimetre to the canvas unit unless it was changed.
-
 use std::path::Path;
 
 use lince_journal::model::{Edit, ModelStore};
@@ -34,29 +12,20 @@ use lince_workspace::scene::bridge::{ALREADY_BOUND, NO_CANVAS};
 
 use super::bridge;
 
-/// The undo steps the assembly keeps.
 const UNDO_STEPS: usize = 16;
 
-/// What a session keeps of the assembly.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
     selected: Option<Occurrence>,
-    /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
-    /// The journal's copies of the desktop scene for the Stage's lane when the link was made,
-    /// and when the canvas was last read since.
     copies_at_link: Option<u64>,
     copies_now: Option<u64>,
-    /// The linked canvas item is the canvas selection (the Program follows the Stage's).
     pub(super) canvas_selected: bool,
-    /// Why the example's assembly could not be opened.
     note: Option<String>,
 }
 
-/// What a command leaves for the canvas besides moves: the canvas placement to select, and the
-/// occurrence identity to give a canvas placement.
 #[derive(Default)]
 pub(super) struct Effects {
     pub(super) select: Option<Pid>,
@@ -70,7 +39,6 @@ fn document(s: &State) -> Result<&Document, String> {
         .ok_or_else(|| view::NO_ASSEMBLY.to_string())
 }
 
-/// The canvas placement the assembly is linked to.
 pub(super) fn linked(s: &State) -> Option<Pid> {
     s.store
         .as_ref()
@@ -78,7 +46,6 @@ pub(super) fn linked(s: &State) -> Option<Pid> {
         .map(|link| link.placement)
 }
 
-/// Selects the linked placement; whether the selection changed.
 pub(super) fn select_linked(s: &mut State) -> bool {
     let Some(link) = s.store.as_ref().and_then(|store| store.document().canvas) else {
         return false;
@@ -91,7 +58,6 @@ pub(super) fn select_linked(s: &mut State) -> bool {
     true
 }
 
-/// The text identity of an occurrence: its placement's id and its slots' ids (an API edge).
 fn key(o: &Occurrence) -> String {
     let mut out = o.placement.to_string();
     for slot in &o.path {
@@ -101,7 +67,6 @@ fn key(o: &Occurrence) -> String {
     out
 }
 
-/// Every occurrence of the document, placement by placement, depth first.
 fn all(doc: &Document) -> Result<Vec<Occurrence>, String> {
     let mut out = Vec::new();
     for slot in doc.placements.keys() {
@@ -110,7 +75,6 @@ fn all(doc: &Document) -> Result<Vec<Occurrence>, String> {
     Ok(out)
 }
 
-/// A number as the inspector shows it: at most six decimals, no trailing zeros.
 fn number(v: f64) -> String {
     let text = format!("{v:.6}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -121,7 +85,6 @@ fn number(v: f64) -> String {
     }
 }
 
-/// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(view::NO_ASSEMBLY)?;
     store
@@ -137,7 +100,6 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// Accepts `ops` as one user edit: its inverse becomes the newest undo step.
 fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let inverse = doc::inverses(&ops);
     accept(s, ops)?;
@@ -149,7 +111,6 @@ fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// A new store of the bracket assembly in `dir`, in place of the one there.
 pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     *s = State::default();
     let opened = (|| {
@@ -173,8 +134,6 @@ pub(super) fn open_example(s: &mut State, dir: &Path) -> Result<String, String> 
     }
 }
 
-/// Where the linked item stands now for the linked placement's pose: a move of the canvas item
-/// when the placement moved (undo, redo).
 fn follow(s: &State, canvas: Option<&bridge::Canvas>, moves: &mut Vec<bridge::Move>) {
     let (Ok(doc), Some(canvas)) = (document(s), canvas) else {
         return;
@@ -349,9 +308,6 @@ pub(super) fn run(
     }
 }
 
-/// Notes the desktop-scene copies the journal has made for the Stage's lane, as the canvas was
-/// read for this command: the count a link must leave unchanged. A store linked before this
-/// session (reopened) counts from the first read.
 fn observe(s: &mut State, canvas: Option<&bridge::Canvas>) {
     let Some(copies) = canvas.and_then(|c| c.copies) else {
         return;
@@ -365,8 +321,6 @@ fn observe(s: &mut State, canvas: Option<&bridge::Canvas>) {
     s.copies_now = Some(copies);
 }
 
-/// The linked item was moved on the canvas: the linked placement takes its new place on the
-/// axes that moved, as one edit. Whether it moved.
 pub(super) fn dragged(s: &mut State, canvas: &bridge::Canvas) -> Result<bool, String> {
     observe(s, Some(canvas));
     let Ok(doc) = document(s) else {
@@ -410,7 +364,6 @@ pub(super) fn dragged(s: &mut State, canvas: &bridge::Canvas) -> Result<bool, St
     Ok(true)
 }
 
-/// The name of a placement: its definition's and its ordinal among the document's placements.
 fn placement_name(doc: &Document, index: usize, p: &Placement) -> String {
     let name = doc
         .definitions
@@ -420,7 +373,6 @@ fn placement_name(doc: &Document, index: usize, p: &Placement) -> String {
     format!("{name} {}", index + 1)
 }
 
-/// "Bracket assembly 1 / Screw".
 fn path_name(doc: &Document, o: &Occurrence) -> String {
     let Some((index, top)) = doc
         .placements
@@ -453,7 +405,6 @@ fn path_name(doc: &Document, o: &Occurrence) -> String {
     out
 }
 
-/// What an occurrence's frame parent is called.
 fn parent_name(doc: &Document, o: &Occurrence) -> String {
     let Some(top) = doc.placements.get(&o.placement) else {
         return String::new();

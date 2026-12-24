@@ -1,5 +1,3 @@
-//! Canonical timezone artifacts, their revisions, and validated zone data.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize, de};

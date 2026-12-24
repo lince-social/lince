@@ -1,7 +1,3 @@
-//! One-dimensional slabs joined at named ends. The same equations govern a
-//! steady balance and implicit time steps. Positive link power runs from A
-//! to B, positive surface power leaves the body, and stored energy is relative
-//! to the initial temperature of each region.
 use crate::{study::StudySettings, transient_heat::Slab};
 use nalgebra::{DMatrix, DVector};
 use serde::{Deserialize, Serialize};
@@ -13,8 +9,6 @@ use std::{
 #[derive(Clone, Debug)]
 pub struct Region {
     pub name: String,
-    /// Geometry, density, heat capacity and conductivity only. End losses
-    /// and sources must be specified explicitly on the network.
     pub slab: Slab,
     pub start_k: f64,
     pub cells: usize,
@@ -37,9 +31,7 @@ pub struct Surface {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Heat {
-    /// Hierarchical owner such as board/R1. An aggregate covers its subtree.
     pub owner: String,
-    /// A region for uniform generation, or region.top or region.bottom.
     pub target: String,
     pub watts: f64,
 }

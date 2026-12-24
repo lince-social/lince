@@ -1,5 +1,3 @@
-//! Merge independently received approvals and event evidence for the same scope.
-
 use super::{Document, Review, view};
 use crate::performance::Span;
 

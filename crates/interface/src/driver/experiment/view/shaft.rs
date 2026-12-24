@@ -1,61 +1,26 @@
-//! Potentiometer `shaft_binding`: a mechanical shaft bound, explicitly, to a part model's fraction
-//! control on the clock.
-//!
-//! - **Nothing moves the model until a binding exists.** Turning the cosmetic knob body (the
-//!   Castle's `Shaft angle`) changes no electrical value; `Bind shaft` binds the shaft to the
-//!   chosen fraction control (a knob's `position`).
-//! - **The mapping is mechanical.** The synthetic knob has 270° of travel between its stops: 0° at
-//!   RET is a fraction of 0 and 270° at VIN is 1, so 67.5°, 135° and 202.5° are 0.25, 0.50 and
-//!   0.75. An angle beyond a stop is refused: the shaft cannot reach it.
-//! - **A reversed mating is reviewed, never inverted silently.** `Reverse mating` turns the
-//!   mapping around and holds every turn until `Review direction` accepts that 0° now sits at VIN.
-//! - **The stops are reachable where the model is not.** The ideal track admits 1%–99%; a turn
-//!   to a stop is a real shaft position whose fraction the model cannot solve. It is shown as the
-//!   missing coverage, never clamped into range.
-//! - **A measured part replaces the virtual control** (Potentiometer, Custom). `Use measured
-//!   taper` takes the identified part's measured travel and its taper, angle to fraction, in place
-//!   of the synthetic linear 270°. Between measured points the fraction is interpolated; outside
-//!   them the endpoint behaviour is unmeasured and refused, the stops stay the measured travel,
-//!   and a reversed mating is still reviewed. `Compare held-out` predicts each held-out
-//!   observation (angle, load, reading) from the taper and the track and states the worst error;
-//!   an observation at a taper point is refused as not held out. Contact noise, wear, power
-//!   capability and self-heating stay unverified: nothing here models them.
-
-/// The synthetic knob's travel between its two mechanical stops, degrees.
 pub(crate) const TRAVEL_DEG: f64 = 270.0;
 
-/// One shaft bound to one control.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Shaft {
-    /// Keep the placed terminals and model revision behind this display name.
     pub(crate) control: String,
     pub(crate) owner: String,
     pub(crate) travel_deg: f64,
-    /// The mating is turned around: 0° sits at VIN.
     pub(crate) reversed: bool,
-    /// A reversed direction was reviewed and accepted.
     pub(crate) reviewed: bool,
-    /// The identified part's measured taper, once it replaces the virtual control.
     pub(crate) taper: Option<Taper>,
 }
 
-/// What a measured shaft leaves unverified until each has its own model and evidence.
 pub(crate) const UNVERIFIED: &str =
     "contact noise, wear, power capability and self-heating unverified: no model or evidence";
 
-/// A taper measured on one identified part: its fraction at measured angles, angle strictly
-/// increasing, all within its measured travel.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Taper {
-    /// The part it was measured on, as identified.
     pub(crate) part: String,
     pub(crate) travel_deg: f64,
     pub(crate) points: Vec<(f64, f64)>,
 }
 
 impl Taper {
-    /// `angle:fraction` pairs separated by commas (`0:0, 135:0.42, 270:1`), with the part and its
-    /// measured travel. Fractions must stay within 0–1 and never decrease.
     pub(crate) fn parse(part: &str, travel_deg: f64, text: &str) -> Result<Taper, String> {
         if part.trim().is_empty() {
             return Err("a measured taper names the identified part it was measured on".into());
@@ -100,8 +65,6 @@ impl Taper {
         })
     }
 
-    /// The mechanical angle matching a typed fraction. A plateau has no
-    /// unique inverse, so retain the actual shaft angle in that case.
     fn inverse(&self, fraction:f64) -> Option<f64> {
         let mut answer=None;
         for pair in self.points.windows(2) {
@@ -115,8 +78,6 @@ impl Taper {
         answer
     }
 
-    /// The fraction at `degrees` from the shaft's 0° stop, interpolated between measured points;
-    /// `None` outside them, where nothing was measured.
     pub(crate) fn fraction(&self, degrees: f64) -> Option<f64> {
         self.points.windows(2).find_map(|p| {
             let ((a0, f0), (a1, f1)) = (p[0], p[1]);
@@ -127,8 +88,6 @@ impl Taper {
     }
 }
 
-/// One held-out observation of the identified part: shaft angle, meter load (`None` ideal) and
-/// the reading, volts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Observation {
     pub(crate) degrees: f64,
@@ -136,8 +95,6 @@ pub(crate) struct Observation {
     pub(crate) volts: f64,
 }
 
-/// The reading the Potentiometer page's reference predicts: `A = (1 − p) R`, `B = p R`,
-/// `D = B` or `B L / (B + L)`, `I = V / (A + D)`, reading `I D`.
 pub(crate) fn predicted(fraction: f64, track_ohms: f64, supply_v: f64, load: Option<f64>) -> f64 {
     let a = (1.0 - fraction) * track_ohms;
     let b = fraction * track_ohms;
@@ -145,7 +102,6 @@ pub(crate) fn predicted(fraction: f64, track_ohms: f64, supply_v: f64, load: Opt
     supply_v / (a + d) * d
 }
 
-/// How the held-out observations compare to the measured taper's predictions.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HeldOut {
     pub(crate) count: usize,
@@ -154,12 +110,9 @@ pub(crate) struct HeldOut {
 }
 
 
-/// What one turn of the shaft gives.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Turned {
-    /// The fraction to apply on the clock.
     Fraction(f64),
-    /// The shaft reaches this angle, but the model admits no such fraction.
     Uncovered { fraction: f64, min: f64, max: f64 },
 }
 
@@ -175,8 +128,6 @@ impl Shaft {
         }
     }
 
-    /// `Use measured taper`: the identified part's travel and taper replace the virtual control.
-    /// A reversed mating stays reversed and must be reviewed again.
     pub(crate) fn measure(&mut self, taper: Taper) {
         self.travel_deg = taper.travel_deg;
         self.taper = Some(taper);
@@ -185,9 +136,6 @@ impl Shaft {
         }
     }
 
-    /// `Compare held-out`: each observation predicted from the taper, the track and the supply.
-    /// Within `tolerance_v` passes. An observation at a taper point was not held out, and one
-    /// beyond the measured points cannot be predicted: both are refused.
     pub(crate) fn compare(
         &self,
         observations: &[Observation],
@@ -222,7 +170,6 @@ impl Shaft {
         })
     }
 
-    /// The mating is turned around; until reviewed, no turn is applied.
     pub(crate) fn reverse(&mut self) {
         self.reversed = !self.reversed;
         self.reviewed = !self.reversed;
@@ -241,7 +188,6 @@ impl Shaft {
         Some(if self.reversed {self.travel_deg-a} else {a})
     }
 
-    /// The fraction `degrees` commands, against the model's admitted `min`–`max`.
     pub(crate) fn turn(&self, degrees: f64, min: f64, max: f64) -> Result<Turned, String> {
         if !self.reviewed {
             return Err(format!(
@@ -278,7 +224,6 @@ impl Shaft {
         })
     }
 
-    /// `Shaft`: the binding as a builder reads it.
     pub(crate) fn text(&self) -> String {
         let direction = match (self.reversed, self.reviewed) {
             (false, _) => "0° at RET is 0, ".to_owned() + &format!("{}° at VIN is 1", self.travel_deg),
@@ -300,8 +245,6 @@ impl Shaft {
     }
 }
 
-/// Held-out observations as typed: `angle:load:volts` separated by commas, the load in ohms or
-/// `ideal` (`67.5:10000:1.0526, 202.5:ideal:3.75`).
 pub(crate) fn observations(text: &str) -> Result<Vec<Observation>, String> {
     text.split(',')
         .map(str::trim)
@@ -335,7 +278,6 @@ pub(crate) fn observations(text: &str) -> Result<Vec<Observation>, String> {
         .collect()
 }
 
-/// An angle as typed: `67.5°` or `67.5 deg`.
 pub(crate) fn angle(text: &str) -> Result<f64, String> {
     let text = text.trim();
     text.strip_suffix('°')
@@ -346,7 +288,6 @@ pub(crate) fn angle(text: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("{text:?} is not an angle: write degrees, such as 67.5°"))
 }
 
-/// What a turn the model cannot solve leaves uncovered.
 pub(crate) fn uncovered(degrees: f64, fraction: f64, min: f64, max: f64) -> String {
     format!(
         "the shaft reaches {degrees}°, a fraction of {fraction}, but the ideal model admits only \
@@ -358,8 +299,6 @@ pub(crate) fn uncovered(degrees: f64, fraction: f64, min: f64, max: f64) -> Stri
 mod tests {
     use super::*;
 
-    /// The Record's table angles, a stop, a reversed mating held until reviewed, and the cosmetic
-    /// angle typed without a binding refused by the parser's own words.
     #[test]
     fn the_bound_shaft_maps_the_table_and_shows_its_stops_uncovered() {
         let mut shaft = Shaft::bind("RV1 position", "track-1");
@@ -385,10 +324,6 @@ mod tests {
         assert!(angle("90").is_err());
     }
 
-    /// Potentiometer line 72: a measured travel and taper replace the virtual control. Between
-    /// its points the fraction is interpolated; beyond them, and past the stops, nothing is
-    /// applied. Held-out readings with and without a 10 kΩ meter are compared to the reference;
-    /// a fit point offered as held out is refused, and the unmodelled effects stay unverified.
     #[test]
     fn a_measured_taper_replaces_the_virtual_control_and_is_checked_on_held_out_readings() {
         let mut shaft = Shaft::bind("RV1 position", "track-1");

@@ -1,18 +1,9 @@
-//! The Laboratory from the running program (insight's IF4, "open-laboratory"): its panel
-//! ([`super::panel`]) placed in the workspace shown. The panel starts the driver's suites, each as
-//! a process of its own on a temporary Cell of its own, shows a run's progress and results, and
-//! can stop it; a finished run is said in a line too ([`said`], `World::notices`). The user's
-//! workspace and data are not touched and stay usable while a run goes on; one run at a time.
-
 use lince_content::world::World;
 
-/// Opens the Laboratory's panel, unless one is shown.
 pub fn open(w: &mut World) {
     super::panel::open(w);
 }
 
-/// One line for a report: how many cases passed, the first failure with its file, line and
-/// reason, and where the report is.
 pub(super) fn said(report: &serde_json::Value, path: &str) -> String {
     let count = |key: &str| {
         report

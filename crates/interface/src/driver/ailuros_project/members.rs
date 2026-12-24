@@ -1,19 +1,3 @@
-//! **Edit in IDE**: a member of the open project — a `firmware/…` file or any other text source —
-//! opened as a tab of the IDE Castle with no file grant (Devices 14, Authoring).
-//!
-//! The tab's document is keyed `ailuros:<project>/<path>` ([`key`]). Its text is read from the
-//! session's staged bytes ([`Session::bytes_of`]) when the tab opens, and again when the project
-//! opens after a restart restored the tab. Ctrl+S or the IDE's `Save` sends the editors'
-//! [`SAVE_DOCUMENT`](editor::SAVE_DOCUMENT); this module publishes the text as that member's new
-//! bytes through one guarded journal edit ([`Edit::Source`]), which Undo and Redo take back and
-//! forward like any other, and `Save revision` writes it with the rest of the project.
-//! Only a member staged as a source is written: evidence, references and derived files are
-//! refused by name. A project that is not open here saves nothing and says so.
-//!
-//! The IDE takes part in the session's one selection. Showing a member's tab selects that source
-//! in every view of the project, and selecting a source anywhere shows its tab in every IDE that
-//! has it open.
-
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -31,14 +15,11 @@ use lince_controls::look;
 
 use super::{Castle, Sessions, Shared, describe, group, project, refusal, shared_of};
 
-/// The document key of member `path` of `project`: the project's id with `%` and `/` escaped, so
-/// the first `/` after the scheme ends it.
 pub(crate) fn key(project: &ProjectId, path: &str) -> String {
     let id = project.0.replace('%', "%25").replace('/', "%2F");
     format!("{}{id}/{path}", editor::PROJECT_MEMBER)
 }
 
-/// The project and member path a document key names, when it names one.
 pub(crate) fn parse(key: &str) -> Option<(ProjectId, String)> {
     if !editor::is_project_member(key) {
         return None;
@@ -68,7 +49,6 @@ fn unescape(id: &str) -> String {
     out
 }
 
-/// The text of member `path`: its staged bytes as UTF-8, or why it has none.
 pub(crate) fn text_in(session: &Session, path: &str) -> Result<String, String> {
     let bytes = session
         .bytes_of(path)
@@ -76,10 +56,6 @@ pub(crate) fn text_in(session: &Session, path: &str) -> Result<String, String> {
     String::from_utf8(bytes.to_vec()).map_err(|_| format!("{path} is not UTF-8 text"))
 }
 
-/// Publishes `text` as the new bytes of member `path` through the session's one guarded journal
-/// edit ([`Edit::Source`]: previewed, then applied, so it joins Undo and Redo like every other
-/// edit): true when they changed, false when the member already holds them. Refused, with nothing
-/// written, for a path that is not a source member, bytes its family refuses and a conflict.
 pub(crate) fn stage_in(session: &mut Session, path: &str, text: &str) -> Result<bool, String> {
     match session.sources().get(path).map(|s| s.role == Role::Source) {
         None => return Err(format!("{path} is no longer in {}", session.display())),
@@ -112,17 +88,11 @@ pub(crate) fn stage_in(session: &mut Session, path: &str, text: &str) -> Result<
     Ok(true)
 }
 
-/// The member a selection names: a source by its path, an experiment by its recipe.
 fn member_of(shared: &Shared) -> Option<String> {
     let selected = shared.selected()?;
     holding(&shared.session.borrow(), &selected.key)
 }
 
-/// The member with text that holds `key`, so the IDE shows the source of whatever is selected in
-/// any view: a source itself; the recipe of an experiment or of its result; the board of a pad;
-/// the sheet that declares a pin's symbol (what the timeline and the circuit views select); the
-/// bench layout of a contact; the bindings of a port; the dependency inventory. A placement,
-/// definition or unit is a scene object with no source of its own, so the IDE keeps its tab.
 fn holding(session: &Session, key: &ObjectKey) -> Option<String> {
     let held = |path: String| session.bytes_of(&path).is_some().then_some(path);
     match key {
@@ -140,13 +110,11 @@ fn holding(session: &Session, key: &ObjectKey) -> Option<String> {
     }
 }
 
-/// The editors' document store, once the Program's components are installed.
 fn docs(w: &World) -> Option<Rc<DocStore>> {
     w.ext::<crate::store::Placing>()
         .map(|p| p.components.docs.clone())
 }
 
-/// What a member's document reads when it opens: `None` while its project is not open here.
 fn text_of(w: &World, key: &str) -> Option<Result<String, String>> {
     let (project, path) = parse(key)?;
     let shared = shared_of(w, &project)?;
@@ -154,8 +122,6 @@ fn text_of(w: &World, key: &str) -> Option<Result<String, String>> {
     Some(text)
 }
 
-/// Gives members their text, hears their saves and the IDE's shown tab. Once per World, with the
-/// sessions extension.
 pub(crate) fn install(w: &mut World) {
     w.set_ext(Rc::new(OwnDocuments(Rc::new(|w: &mut World, key: &str| {
         text_of(w, key)
@@ -175,8 +141,6 @@ pub(crate) fn install(w: &mut World) {
     });
 }
 
-/// Project `shared` opened here: a member tab restored before it reads its text now, and the IDE
-/// follows the project's selection from now on.
 pub(crate) fn opened(w: &mut World, shared: &Rc<Shared>) {
     if let Some(docs) = docs(w) {
         let prefix = key(&shared.project, "");
@@ -194,7 +158,6 @@ pub(crate) fn opened(w: &mut World, shared: &Rc<Shared>) {
     follow(w, Rc::downgrade(shared), shared.turn);
 }
 
-/// Every IDE showing a tab of the selected member shows it, once per new selection.
 fn follow(
     w: &mut World,
     weak: Weak<Shared>,
@@ -221,7 +184,6 @@ fn follow(
     });
 }
 
-/// An IDE showed tab `source`: a member's selects it in every view of its project.
 fn shown(w: &mut World, source: &str) {
     let Some((project, path)) = parse(source) else {
         return;
@@ -237,8 +199,6 @@ fn shown(w: &mut World, source: &str) {
     }
 }
 
-/// A member's document was saved: its text is staged, and the editors and the project's views
-/// say what happened.
 fn saved(w: &mut World, key: &str, text: &Arc<str>) {
     let result = stage(w, key, text);
     if let Some(docs) = docs(w) {
@@ -276,7 +236,6 @@ fn stage(w: &mut World, key: &str, text: &str) -> Result<bool, String> {
     Ok(changed)
 }
 
-/// Every view of `project` says `message`.
 fn say_to(w: &mut World, project: &ProjectId, message: String) {
     let Some(sessions) = w.ext::<Sessions>() else {
         return;
@@ -296,7 +255,6 @@ fn say_to(w: &mut World, project: &ProjectId, message: String) {
     }
 }
 
-/// The `Edit in IDE` group: the selected member opens as an IDE tab.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Edit in IDE");
     let row = look::wrap_row(w, section);
@@ -365,13 +323,6 @@ mod tests {
         assert_eq!(parse("ailuros:Head/"), None);
     }
 
-    /// The IDE reads a member's staged bytes, and its save publishes the new text as that member's
-    /// bytes, in the same session `Save revision` writes, as one edit Undo takes back and Redo
-    /// puts again. A save of the same text stages nothing, and a member that is no source, or no
-    /// longer there, is refused with nothing staged.
-    /// Whatever is selected in any view names the member the IDE shows: a pin the timeline or a
-    /// circuit view selects opens the sheet that declares its symbol, a contact the bench layout,
-    /// a result its recipe; a scene placement opens nothing.
     #[test]
     fn a_selection_in_any_view_names_the_source_the_ide_shows() {
         let example = super::super::validated(

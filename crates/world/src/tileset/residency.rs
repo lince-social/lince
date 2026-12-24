@@ -1,37 +1,23 @@
-//! Which decoded products a view keeps (R0490, R0491, R0502, R0504): products of tiles drawn, of
-//! their ancestors (so a parent is ready the moment the view backs away) and of pinned tiles (the
-//! covering roots) stay; a product unused for `grace_frames` becomes obsolete and is released.
-//! A result made from an older revision than its tile's current one is stale and never
-//! published; a resident product of an older revision stays drawable while its replacement is
-//! made, so an edit never leaves a hole.
-
 use super::id::TileId;
 use super::payload::Product;
 use super::select::Selection;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// One kept product.
 #[derive(Clone, Debug)]
 pub struct Resident {
     pub product: Arc<Product>,
-    /// The frame it was last drawn (or an ancestor of a drawn tile).
     pub last_used: u64,
 }
 
-/// What [`Products::insert`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Inserted {
     Added,
-    /// A product of an older revision was replaced.
     Replaced,
-    /// The result was older than its tile's current revision: dropped.
     Stale,
-    /// Over the byte capacity with nothing obsolete to release: dropped.
     Full,
 }
 
-/// Counters since the products were made.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ResidencyStats {
     pub added: u64,
@@ -43,14 +29,11 @@ pub struct ResidencyStats {
     pub peak_count: usize,
 }
 
-/// A view's kept products, within a fixed byte capacity.
 #[derive(Clone, Debug)]
 pub struct Products {
     resident: HashMap<TileId, Resident>,
     pinned: HashSet<TileId>,
-    /// Frames a product may go unused before it is obsolete.
     pub grace_frames: u64,
-    /// The capacity in decoded bytes.
     pub capacity: usize,
     bytes: usize,
     pub stats: ResidencyStats,
@@ -68,7 +51,6 @@ impl Products {
         }
     }
 
-    /// Keeps `tile` whatever the view does (a covering root).
     pub fn pin(&mut self, tile: TileId) {
         self.pinned.insert(tile);
     }
@@ -81,7 +63,6 @@ impl Products {
         self.resident.get(&tile)
     }
 
-    /// The revision of the kept product of `tile`.
     pub fn revision(&self, tile: TileId) -> Option<u64> {
         self.resident.get(&tile).map(|r| r.product.revision)
     }
@@ -94,17 +75,14 @@ impl Products {
         self.resident.is_empty()
     }
 
-    /// Decoded bytes kept.
     pub fn bytes(&self) -> usize {
         self.bytes
     }
 
-    /// The kept tiles.
     pub fn tiles(&self) -> impl Iterator<Item = TileId> + '_ {
         self.resident.keys().copied()
     }
 
-    /// Kept tiles per level, from level 0.
     pub fn by_level(&self) -> Vec<usize> {
         let mut out = Vec::new();
         for t in self.resident.keys() {
@@ -117,7 +95,6 @@ impl Products {
         out
     }
 
-    /// Marks what `sel` draws or keeps, and their ancestors, as used at `frame`.
     pub fn touch(&mut self, sel: &Selection, frame: u64) {
         let used = sel
             .draws
@@ -138,7 +115,6 @@ impl Products {
         }
     }
 
-    /// Keeps a finished product; `current` says whether its revision is still its tile's.
     pub fn insert(&mut self, product: Arc<Product>, current: bool, frame: u64) -> Inserted {
         if !current {
             self.stats.stale_dropped += 1;
@@ -180,7 +156,6 @@ impl Products {
         }
     }
 
-    /// Releases the products unused for more than `grace_frames` (pinned ones stay). Which.
     pub fn release_unused(&mut self, frame: u64) -> Vec<TileId> {
         let grace = self.grace_frames;
         let gone: Vec<TileId> = self
@@ -198,7 +173,6 @@ impl Products {
         gone
     }
 
-    /// Releases everything (the view closed).
     pub fn clear(&mut self) -> usize {
         let n = self.resident.len();
         self.stats.released += n as u64;

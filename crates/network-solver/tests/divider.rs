@@ -1,10 +1,3 @@
-//! The divider checks: `loaded_probe`, `divider_tolerance` and `bridge_from_blank`.
-//!
-//! **Sign convention.** [`Group::amps`] returns the branch current from terminal `a` to terminal
-//! `b` *inside* the element. For a source wired `a = VIN`, `b = RET`, that is the current into
-//! its positive terminal, which is negative while it delivers. The current delivered is its
-//! negation, so every expectation below states which of the two it means.
-
 use lince_network_solver::{Element, Group, Model, groups};
 
 const VIN: u64 = 1;
@@ -28,7 +21,6 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-/// The three board nets, VIN–SENSE–RET, with an ideal 5 V source across them.
 fn board(above: f64, below: f64) -> Group {
     groups(
         13,

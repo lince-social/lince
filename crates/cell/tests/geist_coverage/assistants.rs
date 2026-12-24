@@ -1,7 +1,3 @@
-//! Compare direct and reviewed deliveries at the local Transport service
-//! boundary. A private host records the typed input in memory in place of
-//! launching arbitrary programs, opening devices or contacting providers.
-//! The adjacent host and login cases also exercise the actual local hosts.
 use super::*;
 use std::sync::Mutex;
 use ::fiote::{config, speech};

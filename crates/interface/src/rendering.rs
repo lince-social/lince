@@ -1,19 +1,3 @@
-//! The "Rendering" diagnostics of the edit panel's Park tab (the old
-//! `topology/surface_budget/ui.rs`): what the interface holds of GPU memory, by what it is for —
-//! the offscreen textures (capture targets, pictures, window copies, the glyph atlas, the 3D
-//! world), the frames' own images and buffers, and the programs' buffers it imported.
-//!
-//! The numbers are the Stage's memory ledger (`lince_stage::gpu::ledger`, render's DR-66): counted
-//! where memory is allocated and freed, process-wide atomics any thread may read. Nothing is
-//! asked of the Stage thread and nothing is polled: the readout is worked out when the page is
-//! built and when its "Refresh" is pressed.
-//!
-//! The page is hosted by the edit panel through `lince_component_hosts::RenderingPage`.
-//!
-//! Not here, of the old readout: the capture targets' byte budget and "reduced targets" (the new
-//! core sizes a capture to its window, with no budget that shrinks it), and the device's extent
-//! limit (the Stage reads it at start and nothing refuses a size at run time).
-
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
@@ -22,10 +6,8 @@ use lince_stage::gpu::ledger::{self, Owner, OwnerUse};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Before the Stage's device has allocated anything.
 pub const PREPARING: &str = "Preparing rendering diagnostics…";
 
-/// Installs the page's builder for the edit panel's Park tab.
 pub fn install(w: &mut World) {
     w.set_ext(Rc::new(lince_component_hosts::RenderingPage(Rc::new(page))));
 }
@@ -34,7 +16,6 @@ fn now() -> Arc<str> {
     Arc::from(readout(&ledger::snapshot()).as_str())
 }
 
-/// The page: its heading, the readout and "Refresh".
 fn page(w: &mut World, parent: NodeIdx) {
     look::heading(w, parent, "Rendering");
     let shown = w.signal(now());
@@ -44,7 +25,6 @@ fn page(w: &mut World, parent: NodeIdx) {
     });
 }
 
-/// What `uses` (the ledger's owners) hold, in words.
 pub fn readout(uses: &[OwnerUse]) -> String {
     if uses.is_empty() {
         return PREPARING.into();

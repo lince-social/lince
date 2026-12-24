@@ -1,5 +1,3 @@
-//! Capability identifiers, their families, and ordered capability sets.
-
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};

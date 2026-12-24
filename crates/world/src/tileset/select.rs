@@ -1,27 +1,3 @@
-//! Refinement driven by the visible area (D05.4, R0486, R0501, R0502): which tiles a view draws
-//! and which it asks for.
-//!
-//! **The rule.** A tile is refined while its geometric error projects to more than the threshold:
-//! one pixel by default, the engine's [`TOLERANCE_PX`] (`e_px = e · f_px / d`, with `f_px` the
-//! focal length in pixels and `d` the distance from the eye to the tile's box, at least the near
-//! plane — R0501's formula with `f_px = H / (2 tan(fov_y / 2))`). For surface tilings a view-angle
-//! term scales the projected error by `GRAZING_FLOOR + (1 − GRAZING_FLOOR) · |v · up|`, `v` the
-//! direction from the eye to the tile: a tile seen at a grazing angle near the horizon counts at
-//! most a quarter, so it does not dominate Walk and oblique views. **Hysteresis**: a tile refined
-//! in the previous selection stays refined until its error falls below `(1 − HYSTERESIS)` of the
-//! threshold; an unrefined one refines above `(1 + HYSTERESIS)`.
-//!
-//! **Replacement** (terrain): a refined tile's visible, available children replace it once every
-//! one of them is usable; until then the tile is drawn with the regions of its usable children
-//! masked out and those children are drawn (and refined) in their place — a parent stays until its
-//! children can take over, and no region is drawn twice. **Addition** (buildings): a tile is
-//! drawn whenever it is usable and its usable children are drawn beside it. Only visible,
-//! available children are asked for: siblings outside the view and finer levels below an unusable
-//! tile are not. A refined tile whose box may be seen while none of its children's may (the
-//! conservative sphere test passes the parent at the frustum's edge and fails every child) draws
-//! nothing, but is kept: its parent asks for it while its box is seen, so releasing it would only
-//! have it asked for again.
-
 use super::id::TileId;
 use super::pool::Class;
 use super::tree::{Aabb, Refine, Tileset};
@@ -30,28 +6,19 @@ use crate::cull::TOLERANCE_PX;
 use crate::math::{DVec3, Vec3};
 use std::collections::HashSet;
 
-/// The least a grazing view-angle scales a surface tile's projected error by.
 pub const GRAZING_FLOOR: f32 = 0.25;
-/// The hysteresis band around the threshold, as a fraction of it.
 pub const HYSTERESIS: f32 = 0.2;
 
-/// A view as refinement sees it, in a layer's frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
-    /// The eye in the layer's frame.
     pub eye: DVec3,
-    /// Planes relative to the eye (rotation only, so valid in any translated frame).
     pub frustum: Frustum,
-    /// Pixels per unit at unit distance.
     pub focal_px: f32,
-    /// The least distance used for projected error.
     pub near: f32,
-    /// The threshold, pixels.
     pub tolerance_px: f32,
 }
 
 impl View {
-    /// A perspective camera rendering `height_px` rows, seen from a layer standing at `origin`.
     pub fn perspective(cam: &Camera, height_px: f32, origin: DVec3) -> View {
         View {
             eye: cam.pos - origin,
@@ -62,14 +29,11 @@ impl View {
         }
     }
 
-    /// Whether a box may be seen (its sphere against the frustum: conservative).
     pub fn sees(&self, b: &Aabb) -> bool {
         let c = (b.centre() - self.eye).as_vec3();
         self.frustum.sphere(c, b.radius() as f32)
     }
 
-    /// The projected error, in pixels, of `error` units on box `b`; `up` gives the surface's up
-    /// axis for the view-angle term.
     pub fn error_px(&self, error: f64, b: &Aabb, up: Option<Vec3>) -> f32 {
         let d = b.distance(self.eye).max(self.near as f64);
         let mut px = (error * self.focal_px as f64 / d) as f32;
@@ -87,14 +51,12 @@ impl View {
     }
 }
 
-/// A tile drawn, with the children whose regions it leaves out (bit `i`: child `i`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Draw {
     pub tile: TileId,
     pub mask: u8,
 }
 
-/// A tile asked for: its admission class and priority (projected error, larger first).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Want {
     pub tile: TileId,
@@ -102,19 +64,13 @@ pub struct Want {
     pub priority: f32,
 }
 
-/// What one selection found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Selection {
     pub draws: Vec<Draw>,
     pub wants: Vec<Want>,
-    /// Usable tiles kept though nothing of them is drawn: refined tiles whose children all fall
-    /// outside the view.
     pub keeps: Vec<TileId>,
-    /// Tiles whose boxes were tested.
     pub visited: u32,
-    /// Tiles outside the view.
     pub culled: u32,
-    /// The deepest level drawn.
     pub deepest: u8,
 }
 
@@ -133,7 +89,6 @@ impl Selection {
     }
 }
 
-/// A view's refinement state: which tiles it refined last time (the hysteresis).
 #[derive(Clone, Debug, Default)]
 pub struct Selector {
     refined: HashSet<TileId>,
@@ -145,13 +100,10 @@ impl Selector {
         Selector::default()
     }
 
-    /// Tiles refined by the last selection.
     pub fn refined(&self) -> usize {
         self.refined.len()
     }
 
-    /// Selects what `view` draws of `set`, given which tiles are `usable` (resident, possibly of an
-    /// older revision: still coverage while the current one is made).
     pub fn select(
         &mut self,
         set: &Tileset,
@@ -209,7 +161,6 @@ struct Cx<'a> {
 }
 
 impl Cx<'_> {
-    /// Visits a usable, visible tile.
     fn visit(&mut self, id: TileId, b: Aabb) {
         let e = self
             .view
@@ -277,7 +228,6 @@ mod tests {
     use super::*;
     use crate::tileset::id::Subdivision;
 
-    /// A full quadtree of four levels over 1024 × 1024 units, flat, root error 64.
     fn ground(refine: Refine) -> Tileset {
         let mut t = Tileset::new(
             Subdivision::Quadtree,

@@ -1,8 +1,3 @@
-//! Physical C3 target for two serial smart pods. The host cable can
-//! never carry pod feedback. The assembly needs an external drive inhibit
-//! chain with normally closed stop, hold-to-enable and pulse watchdog.
-//! Pod firmware must discard expired BRIDGE packets independently, report
-//! both unit identities and source its own encoder and thermal measurements.
 #![no_std]
 #![no_main]
 mod configured;

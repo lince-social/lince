@@ -1,21 +1,6 @@
-//! The encoded cache's admission (Workspace stage 019; contract 05 D05.5; architecture RP.R4):
-//! S3-FIFO, which admits by frequency as well as recency, so one fly-through of new places does
-//! not evict the home region.
-//!
-//! Three queues (Yang et al., SOSP 2023): new entries enter a small FIFO of a tenth of the
-//! capacity; an entry leaving it that was read again since it entered moves to the main FIFO,
-//! others leave and are remembered in a ghost queue (keys only), from which a re-insertion goes
-//! straight to main. Main is a FIFO with reinsertion: an entry at its tail that was read since it
-//! passed last goes round again with one read fewer (counts saturate at three). A scan of
-//! one-time reads passes through the small queue only.
-//!
-//! The policy holds the entries' values (here the encoded bytes of products); stage 020's package
-//! store backs them with files. Sizes are in bytes and the capacity is fixed.
-
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 
-/// Reads counted per entry at most.
 const MAX_FREQ: u8 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,23 +17,18 @@ struct Entry<V> {
     queue: Queue,
 }
 
-/// Counters since the cache was made.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CacheStats {
     pub hits: u64,
     pub misses: u64,
     pub inserted: u64,
-    /// Inserted straight into main because the ghost queue remembered the key.
     pub from_ghost: u64,
-    /// Moved from small to main.
     pub promoted: u64,
     pub evicted: u64,
     pub evicted_bytes: u64,
-    /// Entries larger than the whole capacity: not admitted.
     pub refused: u64,
 }
 
-/// An S3-FIFO cache of `V` by `K`, within a byte capacity.
 #[derive(Clone, Debug)]
 pub struct S3Fifo<K, V> {
     entries: HashMap<K, Entry<V>>,
@@ -81,7 +61,6 @@ impl<K: Copy + Eq + Hash, V> S3Fifo<K, V> {
         self.capacity
     }
 
-    /// Bytes held.
     pub fn bytes(&self) -> usize {
         self.small_bytes + self.main_bytes
     }
@@ -98,7 +77,6 @@ impl<K: Copy + Eq + Hash, V> S3Fifo<K, V> {
         self.entries.contains_key(key)
     }
 
-    /// Reads `key`: a hit counts towards keeping it.
     pub fn get(&mut self, key: &K) -> Option<&V> {
         match self.entries.get_mut(key) {
             Some(e) => {
@@ -113,13 +91,10 @@ impl<K: Copy + Eq + Hash, V> S3Fifo<K, V> {
         }
     }
 
-    /// Looks without counting a read.
     pub fn peek(&self, key: &K) -> Option<&V> {
         self.entries.get(key).map(|e| &e.value)
     }
 
-    /// Keeps `value` of `bytes` under `key` (replacing what it held), evicting as the policy says.
-    /// Whether it was admitted.
     pub fn insert(&mut self, key: K, value: V, bytes: usize) -> bool {
         if bytes > self.capacity {
             self.stats.refused += 1;
@@ -165,7 +140,6 @@ impl<K: Copy + Eq + Hash, V> S3Fifo<K, V> {
         true
     }
 
-    /// Removes `key` (its source was edited, say).
     pub fn remove(&mut self, key: &K) -> Option<V> {
         let e = self.entries.remove(key)?;
         match e.queue {
@@ -181,8 +155,6 @@ impl<K: Copy + Eq + Hash, V> S3Fifo<K, V> {
         Some(e.value)
     }
 
-    /// One eviction step: from small while it holds a tenth or more (or main is empty), else from
-    /// main. Whether anything moved or left.
     fn evict(&mut self) -> bool {
         if self.small_bytes >= self.capacity / 10 || self.main.is_empty() {
             self.evict_small()
@@ -235,7 +207,6 @@ impl<K: Copy + Eq + Hash, V> S3Fifo<K, V> {
         false
     }
 
-    /// Remembers an evicted key, keeping about as many ghosts as entries.
     fn remember(&mut self, key: K) {
         if self.ghost_set.insert(key) {
             self.ghost.push_back(key);

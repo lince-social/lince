@@ -1,6 +1,3 @@
-//! Local materialized Kanban cards can be grid placements without a physics
-//! body. Admit only the actual Stage grab, using the same live rows and named
-//! Areas that placed the card. Ordinary Dynamics and Cell receipts settle it.
 use super::*;
 use lince_content::{
     bus::{SubId, Value as Scalar},

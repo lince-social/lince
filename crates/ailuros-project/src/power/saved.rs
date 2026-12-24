@@ -1,13 +1,3 @@
-//! Traced supply and return paths kept in the project (Ailuros 12, **Trace supply and return**),
-//! for 13 to select as an experiment's physical parasitics ([`traced`]).
-//!
-//! Each closed round trip is kept as `bench/paths/<load>.trace.json`, a **derived** member made
-//! by [`PRODUCER`] from `bench/power.json` and the bench layout and contact table, or the board,
-//! it was traced on ([`super::route::Compiled::inputs`]): changing any of them makes it stale,
-//! never silently current. Every segment keeps its own location, its
-//! own resistance, its basis and the revision its resistance was stated at. A round trip that does
-//! not close is not kept, so the last closed one stays readable beside the open one.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Consumer, Estimate, PathGraph, Segment};
@@ -15,18 +5,11 @@ use crate::objects::ObjectRef;
 use crate::session::Session;
 use crate::{Error, RevisionId};
 
-/// Where traced paths are kept.
 pub const DIRECTORY: &str = "bench/paths/";
-/// How a kept path's name ends; no source family claims it, so a load named `power` or
-/// `layout` is kept as a path too.
 pub const SUFFIX: &str = ".trace.json";
-/// The schema of a kept path.
 pub const SCHEMA: &str = "lince.traced-path/1";
-/// What makes a kept path.
 pub const PRODUCER: &str = "lince-ailuros-project power::route";
 
-/// The package path `load`'s traced path is kept at. Refused for a part name that is not one
-/// path component of letters, digits, `-`, `_` and `+`.
 pub fn path(load: &str) -> Result<String, Error> {
     let fine = !load.is_empty()
         && load.len() <= 64
@@ -59,14 +42,11 @@ struct KeptConsumer {
     min_volts: Option<f64>,
 }
 
-/// One kept path.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SavedPath {
     schema: String,
-    /// The traced load's part.
     pub load: String,
-    /// The traced load's consumer, as [`ObjectRef::to_text`] writes it.
     load_at: String,
     source_volts: f64,
     supply: Vec<Kept>,
@@ -84,7 +64,6 @@ fn basis(label: &str) -> Result<Estimate, Error> {
 }
 
 impl SavedPath {
-    /// `graph`, traced from `load` standing at `load_at`. Refused when the round trip is open.
     pub fn of(load: &str, load_at: &ObjectRef, graph: &PathGraph) -> Result<SavedPath, Error> {
         if graph.supply.is_empty() || graph.returns.is_empty() {
             return Err(Error::Refused(format!(
@@ -126,7 +105,6 @@ impl SavedPath {
         })
     }
 
-    /// Its bytes.
     pub fn bytes(&self) -> Result<Vec<u8>, Error> {
         let mut out = serde_json::to_vec_pretty(self)
             .map_err(|e| Error::Refused(format!("a traced path cannot be written: {e}")))?;
@@ -134,7 +112,6 @@ impl SavedPath {
         Ok(out)
     }
 
-    /// A kept path read back.
     pub fn read(bytes: &[u8]) -> Result<SavedPath, Error> {
         let kept: SavedPath = serde_json::from_slice(bytes)
             .map_err(|e| Error::Refused(format!("a traced path does not read: {e}")))?;
@@ -148,12 +125,10 @@ impl SavedPath {
         Ok(kept)
     }
 
-    /// The traced load's consumer.
     pub fn load_at(&self) -> Result<ObjectRef, Error> {
         ObjectRef::from_text(&self.load_at)
     }
 
-    /// The path again, each segment with its own revision.
     pub fn graph(&self) -> Result<PathGraph, Error> {
         let segment = |k: &Kept| -> Result<Segment, Error> {
             Ok(Segment {
@@ -181,8 +156,6 @@ impl SavedPath {
     }
 }
 
-/// Every traced path `session` keeps, by its package path, each segment with its own revision.
-/// A member that does not read as one is left out.
 pub fn traced(session: &Session) -> Vec<(String, PathGraph)> {
     session
         .sources()

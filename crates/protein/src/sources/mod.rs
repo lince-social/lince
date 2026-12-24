@@ -1,5 +1,3 @@
-//! Read implementations grouped by the data they query.
-
 mod activity;
 mod auth;
 mod decisions;

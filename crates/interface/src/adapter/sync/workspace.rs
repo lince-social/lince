@@ -1,5 +1,3 @@
-//! Each authenticated Organ connection routes replies by request ID. Workspace
-//! and Protein subscriptions can coexist with edits, replies and other panels.
 use super::*;
 use cell::{ClientMessage, ServerMessage};
 use engine::workspace_sync::{self as ws, Client};
@@ -328,10 +326,6 @@ pub(super) async fn execute(
         }
     }
 }
-/// The Organ library's change to another Organ's components, over the connection to it: a new
-/// component (a Sand Record holding a composition), a component's name or document, its deletion.
-/// Nothing else, and a name, document or deletion only for one of that Organ's components; what
-/// that Organ allows its login is its own decision.
 async fn component(sessions: &Sessions, host: &str, a: Value) -> Answer {
     let format = lince_components::composition::FORMAT;
     let c = get(sessions, host).await?;
@@ -597,7 +591,6 @@ async fn capture(cell: &CellRuntime) -> Answer {
     serde_json::to_value(layout).map_err(strerr)
 }
 
-/// A publication lease belongs to a single signed connection and subscription.
 pub(super) async fn board_feed(
     sessions: &Sessions,
     host: String,

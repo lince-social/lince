@@ -1,17 +1,3 @@
-//! An interactive session with one confined worker: the FMI 3 host ([`crate::fmi`]).
-//!
-//! [`Launcher::open_fmi`] takes the first four of [`Launcher::run`]'s six steps unchanged — the
-//! lease and input checks, the staging folder and cgroup leaf, the start with its own network
-//! namespace and resource limits, the leaf joined before anything is said and the confinement
-//! report — and then, instead of one job and one answer, sends [`Job::Fmi`] and keeps the worker:
-//! every [`Session::call`] is one frame out and one [`Answer`] back, under the same deadline, the
-//! same process limit and the same cancellation as a run. [`Session::close`] is step 6.
-//!
-//! **A lost worker is an error, never a reached point.** A crash, a limit, the deadline, a
-//! cancellation or a broken channel during a call ends the worker at once and answers
-//! [`CallError::Lost`] with why, now and for every later call. Nothing a caller holds can turn
-//! that into a step that happened.
-
 use std::time::{Duration, Instant};
 
 use super::{
@@ -24,18 +10,11 @@ use crate::frame;
 use crate::limits::{Enforcement, Interfaces, Requirement, Staging};
 use crate::protocol::{Confinement, FromWorker, Job, ToWorker};
 
-/// The capability an FMI session's staging grant is recorded under: the host maps the model's
-/// library, unpacked into its own staging folder, as code.
 pub const FMI_CAPABILITY: &str = "fmi.cosimulate";
 
-/// Why one call did not answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CallError {
-    /// The host or the model refused this call. The session goes on; a model that answered
-    /// `fmi3Error` or `fmi3Fatal` refuses every later call by itself.
     Refused(String),
-    /// The worker is gone — it crashed, hit a limit, passed its deadline, was cancelled or broke
-    /// the protocol. Nothing was reached, and every later call answers the same.
     Lost(String),
 }
 
@@ -48,24 +27,18 @@ impl std::fmt::Display for CallError {
     }
 }
 
-/// What a session left behind once it ended (or could not open).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Closed {
-    /// What the kernel held (absent when the worker never confined itself).
     pub enforcement: Option<Enforcement>,
     pub counters: Counters,
     pub ending: Option<Ending>,
-    /// Why it ended, when it did not end with a clean `fmi3Terminate`.
     pub failure: Option<String>,
-    /// What the model logged over the whole session, bounded.
     pub log: Vec<String>,
     pub elapsed: Duration,
 }
 
-/// Log lines a session keeps.
 const MAX_SESSION_LOG: usize = 1024;
 
-/// One open FMI session: a confined worker holding one instantiated model.
 #[derive(Debug)]
 pub struct Session {
     worker: Worker,
@@ -92,15 +65,6 @@ impl std::fmt::Debug for Worker {
 mod transport;
 
 impl Launcher {
-    /// Opens an FMI session for `request`, whose job must be [`Job::Fmi`], on `lease`. The whole
-    /// session must fit in `request.limits.wall`; every call waits at most until then.
-    ///
-    /// Refused before anything starts, as [`Launcher::run`] refuses: a lease that does not cover
-    /// the limits, more than [`MAX_INPUTS`] inputs, an archive that is not one of them, a
-    /// cancellation already asked for. Then, with the worker started: a missing hold under
-    /// [`Requirement::Confined`], and — whatever the requirement — files or system calls not held,
-    /// because a model's library is foreign code with no degraded mode (the host refuses it too).
-    /// A model that cannot be unpacked, loaded or instantiated answers why, and the worker ends.
     pub fn open_fmi(
         &self,
         request: Request,
@@ -320,28 +284,22 @@ impl Launcher {
 }
 
 impl Session {
-    /// The binary, platform and state capture this session actually runs with.
     pub fn opened(&self) -> &Opened {
         &self.opened
     }
 
-    /// What the kernel holds for this worker.
     pub fn enforcement(&self) -> &Enforcement {
         &self.enforcement
     }
 
-    /// Why the worker was lost, once it was.
     pub fn lost(&self) -> Option<&str> {
         self.lost.as_deref()
     }
 
-    /// What the model has logged so far.
     pub fn log(&self) -> &[String] {
         &self.log
     }
 
-    /// One call, one answer. A [`Reply::Refused`] comes back as [`CallError::Refused`]; a worker
-    /// that is gone, or goes during the call, as [`CallError::Lost`].
     pub fn call(&mut self, call: &Call, cancel: &Cancel) -> Result<Reply, CallError> {
         if self.terminated {
             return Err(CallError::Refused("the session was terminated".into()));
@@ -349,7 +307,6 @@ impl Session {
         self.exchange(Some(call), cancel)
     }
 
-    /// Sends `call` (none: only listens, for the answer to opening) and reads its answer.
     fn exchange(&mut self, call: Option<&Call>, cancel: &Cancel) -> Result<Reply, CallError> {
         if let Some(why) = &self.lost {
             return Err(CallError::Lost(why.clone()));
@@ -392,8 +349,6 @@ impl Session {
         }
     }
 
-    /// Ends a worker that stopped answering, now, and keeps why: a crash is read from its exit
-    /// status and its cgroup's counters, as a run's would be.
     fn lose(&mut self, why: String) -> CallError {
         let status = self.worker.reap(Duration::from_millis(100));
         let stderr = self.worker.end();
@@ -411,8 +366,6 @@ impl Session {
         CallError::Lost(reason)
     }
 
-    /// Terminates the model when it can still be called, then ends the worker, removes its leaf
-    /// and staging folder and releases the lease (step 6, timed).
     pub fn close(mut self, cancel: &Cancel) -> Closed {
         let failure = if let Some(why) = self.lost.clone() {
             Some(why)
@@ -457,8 +410,6 @@ impl Session {
     }
 }
 
-/// Step 6 for a session: dispatch stops, the worker and what it started end, its leaf and
-/// staging folder go, the lease is released — each timed from `decided`.
 #[allow(clippy::too_many_arguments)]
 fn finish(
     mut worker: Worker,
@@ -503,7 +454,6 @@ fn finish(
     }
 }
 
-/// What a wait woke for, in words.
 fn woke(wake: &Wake) -> String {
     match wake {
         Wake::Frame(FromWorker::Ready(_)) => "it said it was ready".into(),

@@ -1,6 +1,3 @@
-//! A registered Desktop, running Canvas worker, private journal and null
-//! compositor. Check receipts against the journal readback, including the
-//! packaged assets and the scene recovered after closing its writer.
 use super::*;
 use crate::canvas_host;
 use engine::file_grants::{Mode, Origin, Scope};

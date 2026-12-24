@@ -1,5 +1,3 @@
-//! The Visibility Castle uses the Cell's permission checks and revision-checked
-//! saves. A preview uses exactly the same policy evaluator, entirely in memory.
 mod configuration;
 pub(in crate::adapter) mod drawing;
 pub(crate) mod map;

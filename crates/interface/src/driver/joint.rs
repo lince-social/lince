@@ -1,20 +1,3 @@
-//! The Constrained joint: the Laboratory's showcase of two parts assembled around a constrained
-//! joint (Workspace stage 034; 11.T01a, D10.5, D11.6). Placed from the Laboratory's panel
-//! ("Constrained joint") or the store.
-//!
-//! Its store holds fixture B41's small nonhuman chain (`lince_scene::doc::arm_mechanism`): a
-//! base, an arm on the revolute "Shoulder" (a quarter turn either way) and a carriage held on
-//! the arm's rail by three mates ("Rail", "Stop", "Key"). Its rows: the joint's coordinate,
-//! permitted motion, limits and writer; each part's free motions and residual; the store's
-//! revision; then
-//!
-//! - "Pose shoulder" (the degrees typed) and "Pose shoulder to its upper limit": one edit of the
-//!   relations and the pose they solve to, on the shared least-squares core;
-//! - "Reopen assembly": the store opened again from its folder;
-//! - "Close a loop" (a carriage tied to the base), "Add an incompatible relation" (a second
-//!   hinge whose limits do not hold together) and "Add one relation too many" (a pin on the
-//!   carriage): each refused before acceptance with its diagnostic, the store unchanged.
-
 mod behavior;
 use behavior::control::{DRIVE_MOTION, REVIEW_MOTION, SHARE_MOTION, TEACH_MOTION};
 use behavior::*;
@@ -35,7 +18,6 @@ use lince_workspace::model::StoreGroup;
 use super::bench_castle::{self, Bench, Spec};
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "workspace.joint";
 pub const TITLE: &str = "Constrained joint";
 pub const JOINTS: &str = "Constrained joint coordinates";
@@ -50,7 +32,6 @@ pub const REOPEN: &str = "Reopen assembly";
 pub const LOOP: &str = "Close a loop";
 pub const INCOMPATIBLE: &str = "Add an incompatible relation";
 pub const TOO_MANY: &str = "Add one relation too many";
-/// Said before a diagnostic: nothing was sent to the store.
 pub const REFUSED: &str = "Refused before acceptance · ";
 
 pub const ENTRY: Entry = Entry {
@@ -87,7 +68,6 @@ static SPEC: Spec = Spec {
     check: CHECK,
 };
 
-/// Declares item `item` as a Constrained joint; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -104,7 +84,6 @@ pub fn declare(
     true
 }
 
-/// The Laboratory's "Constrained joint": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices.push(std::sync::Arc::from(
@@ -113,12 +92,9 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// The mechanism's store and its parts.
 pub(crate) struct Joint {
     dir: PathBuf,
-    /// `None` only while it is reopened.
     store: Option<ModelStore>,
-    /// What [`Joint::doc`] reads while the store is closed.
     empty: Document,
     ids: ArmMechanism,
     requests: u64,
@@ -126,7 +102,6 @@ pub(crate) struct Joint {
     lifetime: bench_castle::Lifetime,
 }
 
-/// The placement whose definition is named `name`.
 fn named(doc: &Document, name: &str) -> Option<SlotId> {
     doc.placements
         .iter()
@@ -154,12 +129,10 @@ impl Joint {
             .map_or(&self.empty, ModelStore::document)
     }
 
-    /// The log position the next edit takes.
     fn seq(&self) -> u64 {
         self.store.as_ref().map_or(0, ModelStore::next_seq)
     }
 
-    /// Accepts `ops` as one edit.
     fn accept(&mut self, ops: Vec<DocOp>) -> Result<(), String> {
         self.ensure_open()?;
         self.requests = self.requests.saturating_add(1);
@@ -180,7 +153,6 @@ impl Joint {
         format!("{REFUSED}{}", d.describe(self.doc()))
     }
 
-    /// Poses the shoulder to `radians`.
     fn pose(&mut self, radians: f64) -> String {
         let arm = self.ids.arm;
         match relation::pose(self.doc(), arm, "Shoulder", radians, Writer::Author) {
@@ -249,7 +221,6 @@ impl Joint {
         )
     }
 
-    /// Proposes `relation` on the part in `slot`: refused with its diagnostic, or accepted.
     fn propose(&mut self, slot: SlotId, relation: Relation) -> String {
         match relation::add(self.doc(), slot, relation) {
             Err(d) => self.refused(&d),
@@ -269,7 +240,6 @@ fn shoulder(doc: &Document, arm: SlotId) -> Option<&Relation> {
         .find(|r| &*r.name == "Shoulder")
 }
 
-/// A length in metres, at most four decimals.
 fn short(v: f64) -> String {
     let text = format!("{v:.4}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -486,8 +456,6 @@ mod tests {
         assert_eq!(ModelStore::open_dir(&current).unwrap().0.seen(), 0);
     }
 
-    /// Completion check 1: posed to its upper limit, the shoulder stays there when the assembly
-    /// is reopened; a loop and an incompatible relation are named before acceptance.
     #[test]
     fn the_shoulder_posed_to_its_limit_reopens_there() {
         let (_dir, mut joint) = bench();
@@ -520,7 +488,6 @@ mod tests {
         assert_eq!(joint.seq(), seq, "nothing reached the store");
     }
 
-    /// Completion check 2: one relation too many names the smallest conflicting set.
     #[test]
     fn one_relation_too_many_names_the_smallest_set() {
         let (_dir, mut joint) = bench();

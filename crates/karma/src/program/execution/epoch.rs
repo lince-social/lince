@@ -1,5 +1,3 @@
-//! Program activation revisions frozen for an occurrence.
-
 use serde::{Deserialize, Serialize};
 
 use super::validate_program_uid;

@@ -1,5 +1,3 @@
-//! Structured edits and the JSON field share one draft. No public policy is
-//! changed until the caller submits that exact draft to the authority.
 use super::*;
 use serde_json::json;
 pub fn controls(w: &mut W, root: Node, raw: Node, workspace: bool, status: Signal<Arc<str>>) {

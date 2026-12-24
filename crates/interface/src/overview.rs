@@ -1,36 +1,18 @@
-//! Overview's items (P-46; Elements' spec, `overview_items`): when Overview opens, the Stage lists
-//! what each saved workspace it holds shows — its saved placements, bottom to top, with their
-//! boxes (an Area's cards are its result, not the user's placements, unless the user changed one);
-//! the Content thread names them and fits each workspace's boxes into its preview, keeping their
-//! proportions. Program windows are not listed yet: Overview opens an item by its item id.
-//!
-//! Overview's live previews (Elements' EL-51, P-62): with the boxes goes the rectangle the Stage
-//! fits into a workspace's preview (every shown row of it, its `workspace_content`, DS-76), read
-//! in the same pass on the Stage thread, so the item buttons lie over the items the preview draws.
-
 use lince_stage::host::Host;
 use lince_stage::shell::Shell;
 use lince_stage::shell::placements::{ContentRef, pl_flags};
 use lince_stage::stage::Stage;
 use lince_wire::ItemId;
 
-/// The components' preview of a workspace: 900 × `PREVIEW_H` px (`lince_workspace::overview`).
 const PREVIEW_W: f64 = 900.0;
 
-/// A Stage workspace as Overview shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     pub stage: u8,
-    /// Its saved placements, bottom to top, each with its box (x0, y0, x1, y1, world units).
     pub boxes: Vec<(ItemId, [f64; 4])>,
-    /// The world rectangle (x0, y0, x1, y1) every shown row of it covers, saved or not — what the
-    /// Stage fits into its preview; `None` when nothing shows.
     pub content: Option<[f64; 4]>,
 }
 
-/// On the Stage thread: what each of `stages` shows, in one pass over the placement table. A
-/// hidden or removed placement, one of no size and an item that is no saved placement are left
-/// out of the boxes.
 pub fn held<H: Host>(stage: &Stage<H>, stages: &[u8]) -> Vec<Held> {
     let shell = stage.shell();
     let pl = &shell.placements;
@@ -67,10 +49,6 @@ pub fn held<H: Host>(stage: &Stage<H>, stages: &[u8]) -> Vec<Held> {
         .collect()
 }
 
-/// The world rectangle every shown row of Stage workspace `ws` covers, as the Stage computes it
-/// for a preview (DS-76): each row of its stacking order neither hidden nor removed, whatever it
-/// shows (a saved placement or not, a program's window). `None` when none shows, or when a bound
-/// is not finite (the boxes' union then stands in). O(rows of `ws`).
 fn content(shell: &Shell, ws: u8) -> Option<[f64; 4]> {
     let pl = &shell.placements;
     let mut out: Option<[f64; 4]> = None;
@@ -94,8 +72,6 @@ fn content(shell: &Shell, ws: u8) -> Option<[f64; 4]> {
     out.filter(|c| c.iter().all(|v| v.is_finite()))
 }
 
-/// Each box as fractions of the preview (`preview_h` px high, 900 wide): the boxes' bounds fitted
-/// whole and centred, proportions kept.
 pub fn fit(boxes: &[[f64; 4]], preview_h: f64) -> Vec<[f32; 4]> {
     let (mut x0, mut y0, mut x1, mut y1) = (
         f64::INFINITY,
@@ -129,7 +105,6 @@ pub fn fit(boxes: &[[f64; 4]], preview_h: f64) -> Vec<[f32; 4]> {
 mod tests {
     use super::*;
 
-    /// A workspace's boxes fill its preview's height or width, centred, their proportions kept.
     #[test]
     fn boxes_fit_the_preview_whole_and_centred() {
         let close = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5);
@@ -146,9 +121,6 @@ mod tests {
         assert!(close(r[0], [0.0, 0.475, 1.0, 0.05]), "{:?}", r[0]);
     }
 
-    /// On the null Stage (P-62): the boxes are the saved placements that show, bottom to top; the
-    /// content is every row that shows, saved or not, as the Stage fits a preview (DS-76); a hidden
-    /// row is in neither, and a workspace where nothing shows has neither.
     #[test]
     fn the_content_covers_every_shown_row_and_the_boxes_the_saved_ones() {
         use lince_content::vocab::Visible;

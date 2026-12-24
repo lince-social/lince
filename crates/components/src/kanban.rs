@@ -1,13 +1,3 @@
-//! The Kanban board (`05e` §12).
-//!
-//! The board is a source Area that spawns the task cards, with seven column Areas inside it, owned
-//! by the Stage. Each column's entry rule sets its quantity and asserts its concept, its leaving
-//! rule sets quantity 0 and retracts the concept; Dynamics applies them when a card is dropped,
-//! and Content writes the result as one ordinary Record edit whose receipt goes back to Dynamics.
-//! Column counts are values derived from the query's membership: they change when a row moves
-//! between columns and at no other time. The query, the columns and their rules live as long as
-//! the board (C-50); its settings (which Protein feeds it) are kept per item and saved.
-
 use crate::card::{self, MUTED};
 use crate::protein::{ProteinDef, protein_area_parts};
 use lince_content::bus::{SubId, Value};
@@ -23,7 +13,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The seven columns: title, quantity, concept (`05e` §12).
 pub const COLUMNS: [(&str, i64, &str); 7] = [
     ("Backlog", 0, "backlog"),
     ("Todo", -1, "todo"),
@@ -34,18 +23,14 @@ pub const COLUMNS: [(&str, i64, &str); 7] = [
     ("Documented", 2, "documented"),
 ];
 
-/// The longest Protein reference the settings take, in bytes (as the Todo's, `05ah` #9).
 pub const MAX_QUERY_BYTES: usize = 1024;
 
-/// The Kanban's settings, saved with the workspace.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KanbanDef {
     pub sub: SubId,
-    /// The Protein that feeds the board.
     pub query: Arc<str>,
 }
 
-/// The entry and leaving rules of a column.
 pub fn column_rules(quantity: i64, concept: &str) -> AreaRules {
     AreaRules {
         entry: Some(Rule {
@@ -63,24 +48,19 @@ pub fn column_rules(quantity: i64, concept: &str) -> AreaRules {
     }
 }
 
-/// What a board keeps apart from its rows.
 struct Kept {
     sub: SubId,
-    /// The Protein the board shows.
     query: Signal<Arc<str>>,
-    /// Whether its settings are open, and their unapplied text.
     settings: Signal<bool>,
     draft: RefCell<Arc<str>>,
 }
 
-/// The boards' kept state, by item.
 #[derive(Default)]
 pub struct KanbanStore {
     kept: PerItem<Kept>,
 }
 
 impl KanbanStore {
-    /// The settings to save with the workspace.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<KanbanDef> {
         let k = self.kept.get(w, item)?;
         Some(KanbanDef {
@@ -89,24 +69,19 @@ impl KanbanStore {
         })
     }
 
-    /// The board was closed: its kept state goes with it.
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.kept.forget(w, item);
     }
 }
 
-/// The builder of a Kanban item, with its own kept state.
 pub fn kanban(def: KanbanDef) -> Builder {
     kanban_in(def, Rc::new(KanbanStore::default()))
 }
 
-/// The builder of a Kanban item whose kept state lives in `store`.
 pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
     kanban_parts(def, store).0
 }
 
-/// The columns' Areas and their rules, which go to Dynamics once the Stage has named the Areas
-/// and again only when they change (C-47): 680 × 640 each, side by side (`05e` §12).
 fn columns(w: &mut World, item: ItemId, blueprint: Option<&[AreaDef]>) -> Signal<bool> {
     let defs: Vec<AreaDef> = (0..COLUMNS.len())
         .map(|k| AreaDef {
@@ -150,10 +125,6 @@ fn columns(w: &mut World, item: ItemId, blueprint: Option<&[AreaDef]>) -> Signal
     enabled
 }
 
-/// The builder of a Kanban item and its binder: the binder makes the board's data binding (its
-/// cards' query and placements, the columns and their rules) once, when the board is declared
-/// (`World::add_bound_item`); the builder makes its rows, and the binding too if the binder never
-/// ran.
 pub fn kanban_parts(
     def: KanbanDef,
     store: Rc<KanbanStore>,
@@ -161,7 +132,6 @@ pub fn kanban_parts(
     blueprint_parts(def, store, None)
 }
 
-/// An authored board uses the checked region geometry supplied by its placement factory.
 pub fn blueprint_parts(
     def: KanbanDef,
     store: Rc<KanbanStore>,
@@ -388,7 +358,6 @@ pub fn blueprint_parts(
     (builder, binder)
 }
 
-/// A column whose rules Dynamics suspended or paused says so, with "Resume" (`05z` §6, R22).
 fn column_status(
     w: &mut World,
     col: lince_content::rows::NodeIdx,
@@ -456,8 +425,6 @@ fn column_status(
     });
 }
 
-/// The settings panel: the Protein reference, "Apply" (the board's query is issued again with
-/// it) and "Cancel".
 fn settings_panel(w: &mut World, panel: lince_content::rows::NodeIdx, k: &Rc<Kept>) {
     let row = w.node(
         panel,

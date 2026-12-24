@@ -1,10 +1,6 @@
-//! A configured keymap (RMLVO names) compiled to XKB text, which the Stage's xkb state takes
-//! (`HostEvent::Keymap`); the Stage's state is the only one that interprets keys.
-
 use crate::config::KeymapNames;
 use xkbcommon::xkb;
 
-/// The keymap of `names` as XKB text (v1), or `None` when it does not compile.
 pub fn compile(names: &KeymapNames) -> Option<String> {
     let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
     let km = xkb::Keymap::new_from_names(

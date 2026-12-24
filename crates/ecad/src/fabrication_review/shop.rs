@@ -1,4 +1,3 @@
-//! Independent decoding of the workshop subset, using the bounded XML scanner.
 use super::*;
 use crate::{
     Land as Primitive,
@@ -340,8 +339,6 @@ pub(crate) fn compare(
     Ok(())
 }
 
-/// Compare a received delivery without calling the exporter. Use the same
-/// occurrence omissions and shop profile that the released revision records.
 pub fn received(
     xml: &str,
     physical: &Finished<'_>,
@@ -351,7 +348,6 @@ pub fn received(
     received_with_constraints(xml, physical, process, &Default::default(), omit)
 }
 
-/// Also check any project-specific route, pair and impedance constraints.
 pub fn received_with_constraints(
     xml: &str,
     physical: &Finished<'_>,

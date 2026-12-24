@@ -1,35 +1,3 @@
-//! **Simulation detail**: the five independent controls, and what it costs to simplify a behavior
-//! (Fidelity).
-//!
-//! The five controls are five separate rows because they change five separate things: a glowing
-//! sphere can be drawn while a full circuit is probed, a PCB mesh can be released while its
-//! editable source stays in the project, and a timed light can sit beside a detailed hinge on one
-//! device. There is no single global quality number here, and there never may be.
-//!
-//! **The effective setting is shown before anything is entered or changed.** Each row says what is
-//! running, who consumes it, whether the setting is inherited or explicit, which model was
-//! requested, which is active and why — with the errors and the measured cost beside the
-//! assumptions.
-//!
-//! **A substitute is accepted with its basis.** `Use simpler behavior` previews the inputs, the
-//! retained outputs, the lost observations and the cost. `Accept for this use` records the choice
-//! as **assumed** when a builder takes it as given, and as **validated** only when it points at a
-//! comparison, a tolerance, a range and a source revision. A behavior that looks perfect is still
-//! assumed until that evidence exists, and neither is evidence about real hardware.
-//!
-//! **A pin is never silently lowered.** Asking for an internal probe on a pinned timer shows the
-//! conflict and offers `Run in detail` as a temporary explicit override; `Return` restores the pin
-//! when its conditions still hold.
-//!
-//! **Requests are not probes and not loads** (Fidelity, "A visible probe, an attached electrical
-//! load and a request for measurement are distinct"). Accepting the override records the copy's
-//! internal current request as a consumer ([`fidelity::Consumer`]); `Close probe display` ends its
-//! subscription while the meter the experiment attached stays in the circuit until `Detach
-//! meter`; `Add hidden assertion` keeps a requested current that no display shows. `Return`
-//! removes the inspection's own request and goes back to the timed light only when that
-//! substitute still supplies everything requested across its boundary ([`fidelity::replaceable`]);
-//! otherwise the copy stays in detail and says which consumer holds it.
-
 mod subscription;
 mod probe;
 pub(crate) use probe::Probe;
@@ -48,8 +16,6 @@ use lince_ailuros_project::fidelity::{self, Consumer};
 
 use super::{Castle, caption, describe, group};
 
-/// The timed light the room is pinned to, as `Blink.lingua`'s policy states it: what it supplies
-/// across the lamp's boundary is the light, and nothing electrical.
 const TIMED_LIGHT: &str = r#"{
   "schema": "ailuros.fidelity/1",
   "scope": ["home", "hall", "lamp-01"],
@@ -71,8 +37,6 @@ const TIMED_LIGHT: &str = r#"{
 }
 "#;
 
-/// The lamp's equivalent for its external terminals (Behavior, "an equivalent for its external
-/// terminals"): the same timer, supplying the light and the current at the supply's terminals.
 const TERMINAL_EQUIVALENT: &str = r#"{
   "schema": "ailuros.fidelity/1",
   "scope": ["home", "hall", "lamp-01"],
@@ -98,33 +62,26 @@ fn heat_id(index: usize) -> String {
     format!("copy {} heat study",index+1)
 }
 
-/// The id of copy `index`'s internal current request.
 fn request_id(index: usize) -> String {
     format!("copy {} internal current", index + 1)
 }
 
-/// The id of copy `index`'s hidden assertion.
 fn assertion_id(index: usize) -> String {
     format!("copy {} hidden assertion", index + 1)
 }
 
-/// The id of copy `index`'s connected battery study: another device that loads the copy.
 fn battery_id(index: usize) -> String {
     format!("copy {} battery study", index + 1)
 }
 
-/// The id of copy `index`'s offscreen light sensor.
 fn sensor_id(index: usize) -> String {
     format!("copy {} light sensor", index + 1)
 }
 
-/// The id of a saved experiment bound to copy `index`.
 fn experiment_id(index: usize, name: &str) -> String {
     format!("copy {} experiment {name}", index + 1)
 }
 
-/// Only the declared signal ports survive a functional replacement.
-/// A dimensionless quantity on an internal node is still an internal probe.
 fn experiment_outputs(bytes: &[u8]) -> Result<Vec<String>, String> {
     let experiment =
         lince_ailuros_project::study::Experiment::read(bytes).map_err(|e| e.to_string())?;
@@ -164,7 +121,6 @@ fn experiment_outputs(bytes: &[u8]) -> Result<Vec<String>, String> {
     Ok(outputs)
 }
 
-/// The outputs `probes` request, by unit.
 fn probe_outputs(probes: &[lince_ailuros_project::study::Probe]) -> Vec<String> {
     let mut outputs: Vec<String> = probes
         .iter()
@@ -181,7 +137,6 @@ fn probe_outputs(probes: &[lince_ailuros_project::study::Probe]) -> Vec<String> 
     outputs
 }
 
-/// Removes the consumer `id` of copy `index`, saying what it removed or that there was none.
 fn remove_consumer(consumers: &mut Vec<Consumer>, id: &str, what: &str, index: usize) -> String {
     let before = consumers.len();
     consumers.retain(|c| c.id() != id);
@@ -192,14 +147,10 @@ fn remove_consumer(consumers: &mut Vec<Consumer>, id: &str, what: &str, index: u
     }
 }
 
-/// The resolver's name for copy `index`.
 fn copy_object(index: usize) -> String {
     format!("copy {}", index + 1)
 }
 
-/// What copy `index`'s consumers require, resolved through its dependencies (Fidelity line 47):
-/// its supply current is read from the hall's power rail, so a request for current reaches the
-/// rail as well; one owner holds the copy's electrical domain.
 fn resolve(consumers: &[Consumer], index: usize) -> Result<fidelity::Resolved, String> {
     let object = copy_object(index);
     let prefix = format!("{object} ");
@@ -216,8 +167,6 @@ fn resolve(consumers: &[Consumer], index: usize) -> Result<fidelity::Resolved, S
     fidelity::resolve_demand(&tagged, &deps).map_err(|e| e.to_string())
 }
 
-/// Whether copy `index` may go back to the timed light: everything its active consumers still
-/// request crosses the substitute's boundary. Refused naming each missing output and who asks.
 fn may_return(consumers: &[Consumer], index: usize, equivalent: bool) -> Result<(), String> {
     let prefix = format!("copy {} ", index + 1);
     let own: Vec<Consumer> = consumers
@@ -256,7 +205,6 @@ fn may_return(consumers: &[Consumer], index: usize, equivalent: bool) -> Result<
     })
 }
 
-/// The five controls, in the order the Inspector shows them.
 pub(crate) const CONTROLS: [&str; 5] = [
     "Appearance",
     "Loaded structure",
@@ -265,7 +213,6 @@ pub(crate) const CONTROLS: [&str; 5] = [
     "Active scope and budget",
 ];
 
-/// What each control changes, for the row a builder reads.
 const CHANGES: [&str; 5] = [
     "shape, shading, labels and camera detail",
     "which source, internal geometry and inspection data are in memory",
@@ -274,14 +221,10 @@ const CHANGES: [&str; 5] = [
     "which objects must keep responding, and the allowed work, memory and transition peak",
 ];
 
-/// How one of the five controls is decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Policy {
-    /// No override: the scene's default reaches this occurrence through its assemblies.
     Inherit,
-    /// An explicit choice that nothing may lower.
     Pin,
-    /// The least costly qualified model that meets current needs, opt in.
     Automatic,
 }
 
@@ -295,23 +238,14 @@ impl Policy {
     }
 }
 
-/// The detail state of one session, shared by its views.
 pub(crate) struct Detail {
-    /// The policy of each of the five controls.
     policies: RefCell<[Policy; 5]>,
-    /// Which control `Pin`, `Automatic` and `Inherit` act on.
     focus: Cell<usize>,
-    /// The substitute previewed but not yet accepted.
     preview: RefCell<Option<String>>,
-    /// The recorded basis of the accepted substitute: assumed, or validated with its comparison.
     basis: RefCell<Option<String>>,
-    /// A temporary `Run in detail` override and the policy it suspended.
     temporary: RefCell<Option<(usize, Policy)>>,
-    /// The override `Run in detail` showed the conflict for, waiting for `Accept for this use`.
     requested: Cell<bool>,
-    /// The copy whose internals are open for inspection.
     entered: Cell<Option<usize>>,
-    /// Who requests what of each copy now: internal requests, open displays, hidden assertions.
     consumers: RefCell<Vec<Consumer>>,
     studies: RefCell<std::collections::BTreeMap<String,Request>>,
     study_hold: RefCell<Option<String>>,
@@ -333,7 +267,6 @@ impl Detail {
         }
     }
 
-    /// Apply the saved room policy without carrying inspection requests between rooms.
     pub(crate) fn restore_room(&self, timed: bool) {
         self.policies.borrow_mut()[BEHAVIOR] = if timed { Policy::Pin } else { Policy::Inherit };
         self.temporary.take();
@@ -362,10 +295,8 @@ impl Detail {
     }
 }
 
-/// The index of the behavior control among [`CONTROLS`]: the one the timed light pins.
 const BEHAVIOR: usize = 2;
 
-/// The Simulation detail group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Simulation detail");
     rows(w, section, view);
@@ -381,7 +312,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The five independent controls, one row each.
 fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     for (index, name) in CONTROLS.into_iter().enumerate() {
         let row = look::wrap_row(w, section);
@@ -426,7 +356,6 @@ fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// `Pin`, `Automatic` and `Inherit`, each acting on the selected control alone.
 fn policies(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     for (label, policy) in [
@@ -491,7 +420,6 @@ fn policies(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// `Use simpler behavior` and `Accept for this use`.
 fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     {
@@ -607,8 +535,6 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     lens(w, section, view);
 }
 
-/// Appearance belongs to the selected copy. With no selection the choice
-/// applies to future placements, including ones made after binding a sheet.
 fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     super::caption(w, row, "Lens shape");
@@ -677,7 +603,6 @@ fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// `Enter`, `Return` and `Run in detail`.
 fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     {
@@ -828,8 +753,6 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// `Close probe display`, `Add hidden assertion` and `Remove hidden assertion` on the entered
-/// copy: requests, not loads.
 fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let v = view.clone();
@@ -1021,7 +944,6 @@ fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// What is running, who consumes it, what is inherited and why.
 fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from("no project opened · no model is active and none is requested");
@@ -1136,9 +1058,6 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
 mod tests {
     use super::*;
 
-    /// Fidelity line 48: an open current request holds a copy in detail; closing its display
-    /// ends that subscription; a hidden assertion keeps the current requested and holds the copy
-    /// alone; with only light requested the timed light's boundary matches again.
     #[test]
     fn a_copy_returns_to_the_timed_light_only_when_its_boundary_still_matches() {
         let mut consumers = vec![Consumer::Meter {
@@ -1168,10 +1087,6 @@ mod tests {
         assert_eq!(may_return(&consumers, 0, false), Ok(()), "light crosses the boundary");
     }
 
-    /// Fidelity line 38: demand comes from every active consumer. An offscreen sensor asks only
-    /// for light, so the room may run the timed light; a connected battery study also needs the
-    /// copy as a load, and a saved experiment probing a current holds it in detail too. Each
-    /// refusal names the missing output and who asks for it.
     #[test]
     fn demand_comes_from_devices_sensors_and_saved_experiments_as_well() {
         use lince_ailuros_project::study::Probe;

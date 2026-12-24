@@ -1,5 +1,3 @@
-//! Editing helpers for the shared draft. All routes remain inspectable as
-//! owner calls. Only Save followed by Enable creates a live subscription.
 use super::*;
 mod mapping;
 #[cfg(test)]

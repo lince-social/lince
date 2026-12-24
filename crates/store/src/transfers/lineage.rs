@@ -1,10 +1,7 @@
-//! Lineage from corrections and replacement Promises.
-
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 
 use crate::StoreError;
 
-/// Source and quantity for a correction Transfer.
 #[derive(Debug, Clone)]
 pub struct NewTransferCorrectionLink {
     pub kind: String,
@@ -14,7 +11,6 @@ pub struct NewTransferCorrectionLink {
     pub canonical_quantity: f64,
 }
 
-/// A signed link between an occurrence and its correction Transfer.
 #[derive(Debug, Clone)]
 pub struct TransferCorrectionLinkRow {
     pub uid: String,
@@ -30,14 +26,12 @@ pub struct TransferCorrectionLinkRow {
     pub created_at: String,
 }
 
-/// The Promise to replace and its intended successor.
 #[derive(Debug, Clone)]
 pub struct PromiseSuccessorInput {
     pub predecessor_promise_uid: String,
     pub successor_promise_uid: String,
 }
 
-/// The stored replacement link and the evidence that established it.
 #[derive(Debug, Clone)]
 pub struct PromiseSuccessorRow {
     pub uid: String,
@@ -67,11 +61,6 @@ fn map_transfer_correction_link(row: SqliteRow) -> TransferCorrectionLinkRow {
     }
 }
 
-/// Looks up the correction link created by a request.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn correction_link_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -83,11 +72,6 @@ pub async fn correction_link_for_request(
         .await
 }
 
-/// Lists correction links where the Transfer is either the source or the correction.
-///
-/// # Errors
-///
-/// Returns an error if the query fails.
 pub async fn correction_links_for_transfer(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -117,11 +101,6 @@ fn map_promise_successor(row: SqliteRow) -> PromiseSuccessorRow {
     }
 }
 
-/// Looks up the Promise successor created by a request.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn promise_successor_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -133,11 +112,6 @@ pub async fn promise_successor_for_request(
         .await
 }
 
-/// Lists the Transfer's Promise successors in creation order.
-///
-/// # Errors
-///
-/// Returns an error if the query fails.
 pub async fn promise_successors_for_transfer(
     pool: &SqlitePool,
     transfer_uid: &str,

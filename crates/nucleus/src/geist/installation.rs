@@ -1,5 +1,3 @@
-//! A role constrains existing owner calls. The same declaration is used for a
-//! manual trial, a scheduled decision and a mounted native event.
 use super::{Call, Domain, Draft, Fields, graph::{self, Graph}};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -62,8 +60,9 @@ pub struct Group {
 #[serde(rename_all="kebab-case",deny_unknown_fields)]
 pub enum Lifetime {
     Once,
-    /// Private motion only. Release the current preview when the originating
-    /// button is released, loses focus, or is replaced.
+    #[schemars(
+        description = "Private motion only. Release the current preview when the originating\nbutton is released, loses focus, or is replaced."
+    )]
     Held,
     Sequence { duration_ms: u32 },
     Renew { max_age_ms: u32 },
@@ -195,8 +194,6 @@ impl Graph {
     }
 }
 
-/// Build the same inspectable graph that can be assembled by hand. The rail
-/// is an occurrence in the mounted document, never a placement to teleport.
 pub fn carriage(
     subject:String, selection:String, axis:u8, target_m:f64, duration_ns:u64,
     threshold:f64, rearm_below:f64,
@@ -260,9 +257,6 @@ pub fn carriage(
 
 
 impl Draft {
-    /// Assign every addressed read and action to a stable role. Preserve
-    /// existing user choices on extension. Repeated calls for the same owner
-    /// and subject follow that role when the installation is retargeted.
     pub fn assign_roles(&mut self) -> Result<(),String> {
         let super::Runtime::Graph(g)=&mut self.runtime else {
             return Err("Prepare a version 2 draft before assigning roles".into());
@@ -301,8 +295,6 @@ impl Draft {
         self.validate()
     }
 
-    /// Keep the addressed operation and its acknowledgement-dependent state
-    /// together. Crossing a transaction boundary needs an explicit regroup.
     pub fn swap_destinations(&mut self,a:usize,b:usize) -> Result<(),String> {
         if a>=self.actions.len() || b>=self.actions.len() {return Err("No adjacent action".into());}
         if let super::Runtime::Graph(g)=&mut self.runtime {

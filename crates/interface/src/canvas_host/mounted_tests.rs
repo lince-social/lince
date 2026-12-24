@@ -1,6 +1,3 @@
-//! Register a single synthetic workspace with the Engine. Scene requests
-//! are handled by the same open editor, cancellation and journal protocol
-//! as a live desktop. Only the surrounding canvas snapshot stays fixed.
 use super::*;
 use lince_content::jobs::Poster;
 

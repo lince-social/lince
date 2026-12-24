@@ -1,37 +1,11 @@
-//! The reactive core (`02b` §4.1–4.2 "Reactive runtime", "Event boundaries"; `05e` §3, §10).
-//!
-//! - **Values name their readers.** A [`Signal`] keeps the list of computations that read it
-//!   during their last run; a write marks exactly those.
-//! - **Computations**: memos (derived values, pulled, cut off when equal), effects (closures)
-//!   and bindings (a function pointer and four integers: no allocation, used by templates).
-//!   Listeners and clean-ups also come as a function pointer and integers, for the same reason.
-//! - **Turns.** [`RtExt::flush`] runs reactive turns until nothing is pending. In a turn every
-//!   marked computation runs at most once and sees one consistent set of values: writes made
-//!   while the turn propagates are deferred to the next turn (C2).
-//! - **Scopes** own signals, computations, child scopes, listeners, rows and clean-ups.
-//!   Disposing a scope disposes everything it owns, depth first (C5). A computation owns a
-//!   scope for what it creates while running; that scope is disposed before each re-run.
-//! - **Named events** are heard by every listener for the name in the emitter's event
-//!   boundary, found by walking up from the emitter. Delivery is queued after the turn's
-//!   propagation, never nested; a chain is cut after 16 hops (`05e` §10).
-//!
-//! The runtime is generic over the state it lives in (`W: Host`), so computations get
-//! `&mut W` and can touch rows, the Record store and the text system directly.
-
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use std::any::Any;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-/// Rounds of one flush before the rest is left for the next Content turn (a cycle through
-/// effects that write what they read would otherwise never end).
 pub const MAX_ROUNDS: u32 = 64;
-/// An event chain is cut after this many hops (`02b` §4.2).
 pub const MAX_HOPS: u8 = 16;
-/// Events queued between two quiet points. Listeners that re-emit the event they hear fan out
-/// exponentially well inside the hop limit (N listeners: N^16 events); the budget bounds that
-/// (DECISIONS.md C-05).
 pub const MAX_EVENTS_PER_FLUSH: u32 = 4096;
 
 macro_rules! id_type {
@@ -43,7 +17,6 @@ macro_rules! id_type {
             pub(crate) ver: u32,
         }
         impl $name {
-            /// Index of the slot (stable while the handle is live).
             pub fn index(self) -> u32 {
                 self.idx
             }
@@ -52,31 +25,24 @@ macro_rules! id_type {
 }
 
 id_type!(
-    /// A signal slot.
     SignalId
 );
 id_type!(
-    /// A computation slot.
     CompId
 );
 id_type!(
-    /// A scope slot.
     ScopeId
 );
 id_type!(
-    /// A listener slot.
     ListenerId
 );
 
-/// A typed signal handle. Copy; reading a disposed signal is a programming error.
 pub struct Signal<T> {
     pub id: SignalId,
     _t: PhantomData<fn() -> T>,
 }
 
 impl<T> Signal<T> {
-    /// The typed handle of a signal kept by id (a template instance's locals): reading it with
-    /// another type than it was made with panics, as any mistyped read does.
     pub(crate) fn from_id(id: SignalId) -> Self {
         Signal {
             id,
@@ -102,7 +68,6 @@ impl<T> PartialEq for Signal<T> {
     }
 }
 
-/// A typed memo handle.
 pub struct Memo<T> {
     pub id: CompId,
     _t: PhantomData<fn() -> T>,
@@ -120,17 +85,14 @@ impl<T> std::fmt::Debug for Memo<T> {
     }
 }
 
-/// An interned event name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EventName(pub u32);
 
-/// A queued event (`02b` §4.1 `EventMsg`).
 #[derive(Clone)]
 pub struct EventMsg {
     pub name: EventName,
     pub payload: Rc<dyn Any>,
     pub origin: ScopeId,
-    /// A point-to-point event never reaches a different placement.
     pub target: Option<u32>,
     pub hop: u8,
 }
@@ -145,7 +107,6 @@ impl std::fmt::Debug for EventMsg {
     }
 }
 
-/// Which names a scope is an event boundary for (`05e` §10: up to 64 names per item).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Boundary {
     All,
@@ -161,15 +122,12 @@ impl Boundary {
     }
 }
 
-/// The state the runtime lives in.
 pub trait Host: Sized + 'static {
     fn rt(&mut self) -> &mut Rt<Self>;
     fn rt_ref(&self) -> &Rt<Self>;
-    /// Hosts with spatial event boundaries recheck them at delivery time.
     fn allows_delivery(&self, _from: Option<u32>, _to: Option<u32>) -> bool {
         true
     }
-    /// A row owned by a scope that is being disposed (`02b` C5).
     fn release_node(&mut self, _node: u32) {}
 }
 
@@ -228,7 +186,6 @@ impl<T> Slab<T> {
     }
 }
 
-/// A source a computation read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Src {
     Signal(SignalId),
@@ -250,7 +207,6 @@ enum State {
 
 type EffectFn<W> = Box<dyn FnMut(&mut W)>;
 type MemoFn<W> = Box<dyn FnMut(&mut W, &mut Option<Box<dyn Any>>) -> bool>;
-/// A binding: a function pointer and four integers (no allocation).
 pub type BindFn<W> = fn(&mut W, [u32; 4]);
 
 enum Body<W> {
@@ -269,7 +225,6 @@ struct CompSlot<W> {
     state: State,
     deps: SmallVec<[Src; 4]>,
     scope: ScopeId,
-    /// Scope for what the computation creates while running; disposed before each re-run.
     owned: Option<ScopeId>,
     depth: u32,
     order: u64,
@@ -278,18 +233,15 @@ struct CompSlot<W> {
     running: bool,
 }
 
-/// What a scope owns besides signals, computations and child scopes.
 enum Owned<W> {
     Node(u32),
     Cleanup(Box<dyn FnOnce(&mut W)>),
-    /// A clean-up as a function pointer and an integer (no allocation).
     CleanupFn(fn(&mut W, u32), u32),
 }
 
 struct ScopeSlot<W> {
     item: Option<u32>,
     parent: Option<ScopeId>,
-    /// Where event-boundary walks continue (an item's group or workspace); `parent` if `None`.
     event_parent: Option<ScopeId>,
     depth: u32,
     children: Vec<ScopeId>,
@@ -301,11 +253,9 @@ struct ScopeSlot<W> {
 }
 
 type ListenFn<W> = Box<dyn FnMut(&mut W, &EventMsg)>;
-/// A listener as a function pointer and four integers (no allocation, used by templates).
 pub type ListenBindFn<W> = fn(&mut W, &EventMsg, [u32; 4]);
 
 enum Listen<W> {
-    /// Taken out while it runs.
     Fn(Option<ListenFn<W>>),
     Bind(ListenBindFn<W>, [u32; 4]),
 }
@@ -327,7 +277,6 @@ enum Deferred {
     Notify(SignalId),
 }
 
-/// Counters for tests and the per-turn records (`02a` §3.6: count computations per turn).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RtStats {
     pub turns: u64,
@@ -336,11 +285,9 @@ pub struct RtStats {
     pub events_delivered: u64,
     pub events_dropped: u64,
     pub rounds_overflowed: u64,
-    /// A computation was asked to run twice in one turn (must stay 0).
     pub double_runs: u64,
 }
 
-/// Counts of live slots: all zero after disposing the root (`02b` §4.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LiveCounts {
     pub signals: usize,
@@ -349,13 +296,11 @@ pub struct LiveCounts {
     pub listeners: usize,
 }
 
-/// The reactive runtime.
 pub struct Rt<W> {
     signals: Slab<SignalSlot>,
     comps: Slab<CompSlot<W>>,
     scopes: Slab<ScopeSlot<W>>,
     listeners: Slab<ListenerSlot<W>>,
-    /// Name → candidates. Resolve boundaries at delivery after a move or regroup.
     index: FxHashMap<EventName, SmallVec<[ListenerId; 2]>>,
     names: FxHashMap<Box<str>, EventName>,
     root: ScopeId,
@@ -364,16 +309,13 @@ pub struct Rt<W> {
     deferred: Vec<Deferred>,
     tracking: Option<Tracking>,
     owner: ScopeId,
-    /// The computation running, whose owned scope new things go into.
     owner_comp: Option<CompId>,
     propagating: bool,
     hop: u8,
-    /// Events queued since the last quiet point.
     emitted: u32,
     turn: u64,
     order: u64,
     pub stats: RtStats,
-    /// Called with (computation, turn) on every run; tests use it to count runs.
     pub on_run: Option<Box<dyn FnMut(CompId, u64)>>,
 }
 
@@ -423,17 +365,14 @@ impl<W: Host> Rt<W> {
         }
     }
 
-    /// The root scope: the canvas, a boundary for every name.
     pub fn root(&self) -> ScopeId {
         self.root
     }
 
-    /// The current turn number.
     pub fn turn(&self) -> u64 {
         self.turn
     }
 
-    /// Live slots of every kind.
     pub fn live(&self) -> LiveCounts {
         LiveCounts {
             signals: self.signals.live,
@@ -443,7 +382,6 @@ impl<W: Host> Rt<W> {
         }
     }
 
-    /// Scope that owns the executing callback. Reading it never creates a child scope.
     pub(crate) fn executing_scope(&self) -> ScopeId {
         self.owner_comp
             .and_then(|c| self.comps.get(c.idx, c.ver))
@@ -466,17 +404,14 @@ impl<W: Host> Rt<W> {
         self.comps.get(c.idx, c.ver).is_some()
     }
 
-    /// The computations that read `s` in their last run.
     pub fn readers(&self, s: SignalId) -> &[CompId] {
         self.signals.get(s.idx, s.ver).map_or(&[], |sl| &sl.subs)
     }
 
-    /// Whether anything is waiting for a flush.
     pub fn pending(&self) -> bool {
         !self.queue.is_empty() || !self.events.is_empty() || !self.deferred.is_empty()
     }
 
-    /// Interns an event name.
     pub fn event_name(&mut self, name: &str) -> EventName {
         if let Some(&n) = self.names.get(name) {
             return n;
@@ -486,7 +421,6 @@ impl<W: Host> Rt<W> {
         n
     }
 
-    /// The scope new things are created in.
     fn current_scope(&mut self) -> ScopeId {
         if let Some(c) = self.owner_comp {
             let Some(slot) = self.comps.get(c.idx, c.ver) else {
@@ -553,7 +487,6 @@ impl<W: Host> Rt<W> {
         }
     }
 
-    /// A source changed: its direct readers become Dirty (`02b` §4.2 `set`).
     fn mark_subs_dirty(&mut self, subs: &[CompId]) {
         for &c in subs {
             self.mark_dirty(c);
@@ -601,7 +534,6 @@ impl<W: Host> Rt<W> {
         }
     }
 
-    /// Applies one write now. Returns whether the value changed.
     fn apply_write(
         &mut self,
         s: SignalId,
@@ -621,7 +553,6 @@ impl<W: Host> Rt<W> {
         true
     }
 
-    /// Marks a signal's readers as if its value had changed.
     fn apply_notify(&mut self, s: SignalId) {
         let Some(slot) = self.signals.get_mut(s.idx, s.ver) else {
             return;
@@ -644,7 +575,6 @@ impl<W: Host> Rt<W> {
         }
     }
 
-    /// Replaces `c`'s dependencies with `new`, editing only the sources that changed.
     fn set_deps(&mut self, c: CompId, new: SmallVec<[Src; 4]>) {
         let Some(slot) = self.comps.get_mut(c.idx, c.ver) else {
             return;
@@ -683,9 +613,7 @@ fn never_eq(_: &dyn Any, _: &dyn Any) -> bool {
     false
 }
 
-/// The reactive operations, available on every host.
 pub trait RtExt: Host {
-    /// A new signal owned by the current scope.
     fn signal<T: 'static>(&mut self, v: T) -> Signal<T> {
         let rt = self.rt();
         let scope = rt.current_scope();
@@ -704,12 +632,10 @@ pub trait RtExt: Host {
         }
     }
 
-    /// Reads a signal, tracking it when a computation is running.
     fn get<T: Clone + 'static>(&mut self, s: Signal<T>) -> T {
         self.with(s, T::clone)
     }
 
-    /// Reads a signal by reference, tracking it.
     fn with<T: 'static, R>(&mut self, s: Signal<T>, f: impl FnOnce(&T) -> R) -> R {
         let rt = self.rt();
         rt.track(Src::Signal(s.id));
@@ -723,7 +649,6 @@ pub trait RtExt: Host {
             .expect("signal read with the wrong type"))
     }
 
-    /// Reads a signal without tracking it.
     fn peek<T: Clone + 'static>(&self, s: Signal<T>) -> Option<T> {
         self.rt_ref()
             .signals
@@ -731,8 +656,6 @@ pub trait RtExt: Host {
             .and_then(|sl| sl.value.downcast_ref::<T>().cloned())
     }
 
-    /// Writes a signal. An equal value changes nothing. During propagation the write is
-    /// deferred to the next turn, so this turn stays consistent (C2).
     fn set<T: PartialEq + 'static>(&mut self, s: Signal<T>, v: T) {
         let rt = self.rt();
         if rt.propagating {
@@ -743,7 +666,6 @@ pub trait RtExt: Host {
         }
     }
 
-    /// Writes a signal and always notifies its readers (for values without equality).
     fn set_always<T: 'static>(&mut self, s: Signal<T>, v: T) {
         let rt = self.rt();
         if rt.propagating {
@@ -754,7 +676,6 @@ pub trait RtExt: Host {
         }
     }
 
-    /// Marks a signal's readers as if it had changed (a store cell whose value lives outside).
     fn notify(&mut self, s: SignalId) {
         let rt = self.rt();
         if rt.propagating {
@@ -764,12 +685,10 @@ pub trait RtExt: Host {
         }
     }
 
-    /// Tracks a signal without reading its value.
     fn track_signal(&mut self, s: SignalId) {
         self.rt().track(Src::Signal(s));
     }
 
-    /// Runs `f` without tracking what it reads.
     fn untrack<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         let saved = self.rt().tracking.take();
         let r = f(self);
@@ -777,8 +696,6 @@ pub trait RtExt: Host {
         r
     }
 
-    /// A derived value: pulled when read, recomputed at most once per turn, and its readers
-    /// are not marked when the new value equals the old one.
     fn memo<T: PartialEq + 'static>(
         &mut self,
         mut f: impl FnMut(&mut Self) -> T + 'static,
@@ -821,7 +738,6 @@ pub trait RtExt: Host {
         }
     }
 
-    /// Reads a memo, bringing it up to date first, and tracks it.
     fn read<T: Clone + 'static>(&mut self, m: Memo<T>) -> T {
         update_if_necessary(self, m.id);
         let rt = self.rt();
@@ -838,21 +754,18 @@ pub trait RtExt: Host {
         }
     }
 
-    /// An effect: runs now, and again in the turn after anything it read changes.
     fn effect(&mut self, f: impl FnMut(&mut Self) + 'static) -> CompId {
         let id = create_comp(self, Body::Effect(Some(Box::new(f))));
         run_comp(self, id);
         id
     }
 
-    /// A binding: like an effect, as a function pointer with four integers (no allocation).
     fn bind(&mut self, f: BindFn<Self>, args: [u32; 4]) -> CompId {
         let id = create_comp(self, Body::Bind(f, args));
         run_comp(self, id);
         id
     }
 
-    /// Runs `f` inside a new child scope of the current scope.
     fn scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> (ScopeId, R) {
         let rt = self.rt();
         let parent = rt.current_scope();
@@ -861,12 +774,10 @@ pub trait RtExt: Host {
         (s, r)
     }
 
-    /// A new child scope of `parent`, empty.
     fn new_scope_in(&mut self, parent: ScopeId) -> ScopeId {
         self.rt().new_scope(parent)
     }
 
-    /// Runs `f` with `s` as the scope new things are created in.
     fn within<R>(&mut self, s: ScopeId, f: impl FnOnce(&mut Self) -> R) -> R {
         let rt = self.rt();
         let saved = (rt.owner, rt.owner_comp.take());
@@ -878,12 +789,10 @@ pub trait RtExt: Host {
         r
     }
 
-    /// The scope new things are created in.
     fn current_scope(&mut self) -> ScopeId {
         self.rt().current_scope()
     }
 
-    /// Records that `node` belongs to the current scope.
     fn own_node(&mut self, node: u32) {
         let rt = self.rt();
         let s = rt.current_scope();
@@ -892,14 +801,12 @@ pub trait RtExt: Host {
         }
     }
 
-    /// Records that `node` belongs to scope `s`.
     fn own_node_in(&mut self, s: ScopeId, node: u32) {
         if let Some(sl) = self.rt().scopes.get_mut(s.idx, s.ver) {
             sl.owned.push(Owned::Node(node));
         }
     }
 
-    /// Runs `f` when the current scope is disposed.
     fn on_cleanup(&mut self, f: impl FnOnce(&mut Self) + 'static) {
         let rt = self.rt();
         let s = rt.current_scope();
@@ -908,7 +815,6 @@ pub trait RtExt: Host {
         }
     }
 
-    /// Runs `f(arg)` when the current scope is disposed: a clean-up with no allocation.
     fn on_cleanup_fn(&mut self, f: fn(&mut Self, u32), arg: u32) {
         let rt = self.rt();
         let s = rt.current_scope();
@@ -917,32 +823,26 @@ pub trait RtExt: Host {
         }
     }
 
-    /// Disposes a scope and everything it owns, children first (C5).
     fn dispose(&mut self, s: ScopeId) {
         dispose_scope(self, s, true);
     }
 
-    /// Disposes what a scope owns but keeps the scope.
     fn clear_scope(&mut self, s: ScopeId) {
         dispose_scope(self, s, false);
     }
 
-    /// Makes `s` an event boundary for `b` (or for nothing).
     fn set_boundary(&mut self, s: ScopeId, b: Option<Boundary>) {
         if let Some(sl) = self.rt().scopes.get_mut(s.idx, s.ver) {
             sl.boundary = b;
         }
     }
 
-    /// Sets where event-boundary walks continue from `s` (its group or workspace).
     fn set_event_parent(&mut self, s: ScopeId, p: Option<ScopeId>) {
         if let Some(sl) = self.rt().scopes.get_mut(s.idx, s.ver) {
             sl.event_parent = p;
         }
     }
 
-    /// Listens for `name` in the event boundary of the current scope; removed when the current
-    /// scope is disposed.
     fn listen(
         &mut self,
         name: EventName,
@@ -951,7 +851,6 @@ pub trait RtExt: Host {
         add_listener(self, name, Listen::Fn(Some(Box::new(action))))
     }
 
-    /// Like [`RtExt::listen`], as a function pointer with four integers (no allocation).
     fn listen_bind(
         &mut self,
         name: EventName,
@@ -961,8 +860,6 @@ pub trait RtExt: Host {
         add_listener(self, name, Listen::Bind(f, args))
     }
 
-    /// Emits a named event from scope `from`. Delivered after the current turn's propagation,
-    /// to the listeners of the nearest boundary for `name`; never nested.
     fn emit(&mut self, from: ScopeId, name: EventName, payload: Rc<dyn Any>) {
         self.emit_to(from, name, payload, None);
     }
@@ -990,9 +887,6 @@ pub trait RtExt: Host {
         });
     }
 
-    /// Runs reactive turns until nothing is pending (`02b` §4.2 `flush`). Each turn: apply the
-    /// writes deferred by the previous turn, run every marked computation at most once in scope
-    /// order (parents first), then deliver the queued events.
     fn flush(&mut self) -> u64 {
         let runs0 = self.rt_ref().stats.runs;
         let mut round = 0u32;
@@ -1155,7 +1049,6 @@ fn create_comp<W: Host>(w: &mut W, body: Body<W>) -> CompId {
     id
 }
 
-/// Brings a computation up to date (`02b` §4.2 `update_if_necessary`).
 fn update_if_necessary<W: Host>(w: &mut W, c: CompId) {
     let rt = w.rt();
     let Some(slot) = rt.comps.get(c.idx, c.ver) else {
@@ -1188,7 +1081,6 @@ fn update_if_necessary<W: Host>(w: &mut W, c: CompId) {
     }
 }
 
-/// Runs a computation once, tracking what it reads.
 fn run_comp<W: Host>(w: &mut W, c: CompId) {
     let rt = w.rt();
     let turn = rt.turn;
@@ -1295,7 +1187,6 @@ fn run_comp<W: Host>(w: &mut W, c: CompId) {
     }
 }
 
-/// Disposes everything `s` owns, children first; removes the scope itself when `remove`.
 fn dispose_scope<W: Host>(w: &mut W, s: ScopeId, remove: bool) {
     let rt = w.rt();
     let Some(slot) = rt.scopes.get_mut(s.idx, s.ver) else {

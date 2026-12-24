@@ -1,6 +1,3 @@
-//! A reply of the Cell kept as it came, with its pretty text made once per part and cut in pages
-//! (the old `trust_castle/snapshot.rs`, as it was, without the backend's counters).
-
 use serde_json::Value;
 use std::{
     ops::Deref,
@@ -52,7 +49,6 @@ impl JsonText {
         self.characters
     }
 
-    /// How many pages the text has (at least one).
     pub fn page_count(&self) -> usize {
         self.pages.len().max(1)
     }
@@ -110,7 +106,6 @@ impl Deref for Snapshot {
     }
 }
 
-/// The same reply (not an equal one): what a signal compares, so a new reply always shows.
 impl PartialEq for Snapshot {
     fn eq(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {

@@ -1,61 +1,36 @@
-//! The timing limits and the source schedule of a saved experiment (Ailuros 12, **Trace supply
-//! and return**: "Add timing limits and a source schedule to the saved experiment").
-//!
-//! They are kept beside the experiment's recipe, as `experiments/<id>.power.json`, so the
-//! experiment carries them when it is saved and reopened, the way its instruments are kept as
-//! `experiments/<id>.instruments.json`.
-//!
-//! - **A timing limit** names a link, the pull-up its released line charges through, the
-//!   capacitance it charges and the longest 30 % to 70 % rise it may take. Its rise is
-//!   [`super::rise_30_70`]; removing the limit leaves the margin **unknown**, never met
-//!   ([`super::timing_margin`]).
-//! - **A source schedule** is the power the source delivers, interval by interval. Its energy is
-//!   [`super::energy`], so 2 W for 15 minutes then 6 W for 45 minutes is 18 kJ, 5 Wh.
-
 use serde::{Deserialize, Serialize};
 
 use super::Timing;
 use crate::Error;
 use crate::objects::Quantity;
 
-/// The schema this build reads and writes.
 pub const SCHEMA: &str = "lince.experiment-power/1";
 
-/// The most limits, and the most intervals, one experiment may state.
 const MAX_ROWS: usize = 1024;
 
-/// Where `experiment`'s timing limits and source schedule are kept.
 pub fn path(experiment: &str) -> String {
     format!("experiments/{experiment}.power.json")
 }
 
-/// One link's timing limit.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimingLimit {
-    /// The link, as the builder names it: `SDA`, `the head's alert line`.
     pub link: String,
-    /// The pull-up its released line charges through, ohms.
     pub pull_up_ohms: f64,
-    /// The capacitance the line charges, farads.
     pub load_farads: f64,
-    /// The longest 30 % to 70 % rise allowed, seconds; `None` when no specification is stated.
     #[serde(default)]
     pub max_rise_s: Option<f64>,
 }
 
 impl TimingLimit {
-    /// The line's 30 % to 70 % rise, seconds.
     pub fn rise_s(&self) -> f64 {
         super::rise_30_70(self.pull_up_ohms, self.load_farads)
     }
 
-    /// The rise against the limit.
     pub fn margin(&self) -> Timing {
         super::timing_margin(self.rise_s(), self.max_rise_s)
     }
 
-    /// The limit and its margin, in a builder's words.
     pub fn line(&self) -> String {
         let rise_ns = self.rise_s() * 1e9;
         let limit = self
@@ -75,7 +50,6 @@ impl TimingLimit {
     }
 }
 
-/// One interval of the source schedule.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Interval {
@@ -83,18 +57,15 @@ pub struct Interval {
     pub seconds: f64,
 }
 
-/// `experiments/<id>.power.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExperimentPower {
     pub schema: String,
-    /// The experiment these belong to, its recipe's id.
     pub experiment: String,
     #[serde(default)]
     pub timing: Vec<TimingLimit>,
     #[serde(default)]
     pub schedule: Vec<Interval>,
-    /// Measured totals over one declared interval, independent of the planned schedule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<crate::coupled::Budget>,
 }
@@ -104,7 +75,6 @@ fn refuse(experiment: &str, why: String) -> Error {
 }
 
 impl ExperimentPower {
-    /// What `experiment` keeps, or nothing yet.
     pub fn read(experiment: &str, bytes: Option<&[u8]>) -> Result<ExperimentPower, Error> {
         let Some(bytes) = bytes else {
             return Ok(ExperimentPower {
@@ -133,7 +103,6 @@ impl ExperimentPower {
         Ok(kept)
     }
 
-    /// Its bytes.
     pub fn bytes(&self) -> Result<Vec<u8>, Error> {
         self.validate()?;
         let mut out = serde_json::to_vec_pretty(self)
@@ -142,7 +111,6 @@ impl ExperimentPower {
         Ok(out)
     }
 
-    /// Every value finite and positive, each link limited once.
     pub fn validate(&self) -> Result<(), Error> {
         let bad = |why: String| Err(refuse(&self.experiment, why));
         if let Some(budget) = &self.budget {
@@ -178,7 +146,6 @@ impl ExperimentPower {
         Ok(())
     }
 
-    /// States `limit`, replacing the one for the same link.
     pub fn set_timing(&mut self, limit: TimingLimit) -> Result<(), Error> {
         let mut next = self.clone();
         next.timing.retain(|t| t.link.trim() != limit.link.trim());
@@ -192,7 +159,6 @@ impl ExperimentPower {
         Ok(())
     }
 
-    /// Removes `link`'s rise limit and keeps the link: its margin becomes unknown.
     pub fn remove_limit(&mut self, link: &str) -> Result<(), Error> {
         let t = self
             .timing
@@ -203,7 +169,6 @@ impl ExperimentPower {
         Ok(())
     }
 
-    /// Replaces the source schedule.
     pub fn set_schedule(&mut self, schedule: Vec<Interval>) -> Result<(), Error> {
         let mut next = self.clone();
         next.schedule = schedule;
@@ -212,7 +177,6 @@ impl ExperimentPower {
         Ok(())
     }
 
-    /// The energy the schedule delivers; `None` with no schedule.
     pub fn energy(&self) -> Option<Quantity> {
         if self.schedule.is_empty() {
             return None;
@@ -223,8 +187,6 @@ impl ExperimentPower {
     }
 }
 
-/// A schedule typed as `2 W 15 min, 6 W 45 min`: intervals separated by commas, each a power in
-/// W and a duration in s, min or h.
 pub fn parse_schedule(text: &str) -> Result<Vec<Interval>, String> {
     text.split(',')
         .filter(|part| !part.trim().is_empty())
@@ -262,10 +224,6 @@ mod tests {
         ExperimentPower::read("divider", None).unwrap()
     }
 
-    /// 12, "Add timing limits and a source schedule to the saved experiment." The page's values:
-    /// 1 kΩ with 100 pF rises in 84.73 ns and with 200 pF in 169.46 ns (R·C·ln(7/3), worked here
-    /// by hand); a trial 120 ns maximum passes then fails; removing it leaves the margin unknown.
-    /// 2 W for 15 min then 6 W for 45 min is 18 kJ, 5 Wh. Both survive their bytes.
     #[test]
     fn timing_limits_and_a_source_schedule_are_kept_with_the_experiment() {
         let mut power = kept();

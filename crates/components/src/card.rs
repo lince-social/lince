@@ -1,13 +1,3 @@
-//! The Record card (`05y` §6, `05a` §3).
-//!
-//! Two shapes. A **template card** is compiled once from a field list: each property is shown as
-//! a square or as text, displayed or editable, with its own size and one of five overflow modes
-//! (clip, scroll down, scroll right, grow down, grow right; growing stops at the card's width),
-//! and a local value shown when the Protein does not return the field ("show and fill locally":
-//! a value of the item, never of the Record). The **Record card** has its own shape: title with
-//! an accent border, identity, assertions, the filled properties, a toolbar, and an accordion of
-//! the unfilled properties in four groups, whose state is kept per Record apart from the rows.
-
 use lince_content::bus::{FieldId, RecordId, Value};
 use lince_content::markdown;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
@@ -20,21 +10,18 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// How a property is shown ("Switch between Square and text").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Show {
     Square,
     Text,
 }
 
-/// "Switch between display and editing the Record property".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Display,
     Edit,
 }
 
-/// "Cycle clipping, scrolling and growing".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fit {
     Clip,
@@ -44,22 +31,17 @@ pub enum Fit {
     GrowRight,
 }
 
-/// One property of a template card.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Property {
-    /// Field name in the Program's catalogue.
     pub field: Arc<str>,
     pub show: Show,
     pub mode: Mode,
-    /// Width and height, 24–4,000 logical px.
     pub size: [f32; 2],
     pub fit: Fit,
-    /// Shown when the Record has no value for the field (at most 4,096 characters).
     pub local: Option<Arc<str>>,
 }
 
 impl Property {
-    /// A property shown as text, displayed, 280 × 40 (100 high for the body), scrolling down.
     pub fn text(field: &str) -> Property {
         let h = if field == "body" { 100.0 } else { 40.0 };
         Property {
@@ -93,12 +75,10 @@ impl Property {
     }
 }
 
-/// A template card: its width (80–8,000) and properties (at most 32).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CardDef {
     pub width: f32,
     pub properties: Vec<Property>,
-    /// "Include a delete Record button in every row Castle".
     pub delete: bool,
 }
 
@@ -114,7 +94,6 @@ impl Default for CardDef {
 
 pub use crate::look::{ACCENT, INK, MUTED};
 
-/// A text style of the shared face at the old line height (1.2, Bevy's default).
 pub fn text(size: f32, colour: u32) -> TextStyle {
     TextStyle {
         face: 0,
@@ -124,18 +103,10 @@ pub fn text(size: f32, colour: u32) -> TextStyle {
     }
 }
 
-/// A Record card's frame: the old canvas item's ("Sand background", "Sand border" at "Sand border
-/// thickness", "Sand roundness"; no shadow).
 fn card_visual() -> Visual {
     crate::look::card_visual()
 }
 
-/// Compiles a template card; returns the template id. Properties the catalogue does not know
-/// show their local value only.
-/// A template card's natural size, without its data (Dynamics' round 3): its width × (its
-/// padding, its properties' heights, the gaps between its rows, and the delete label when it is
-/// built). Exact for Clip and Scroll properties; a Grow property counts its own height, an
-/// estimate, since text is not measured when a batch of 2,048 cards is spawned.
 pub fn natural_size(def: &CardDef, delete_label: bool) -> [f32; 2] {
     let width = def.width.clamp(80.0, 8000.0);
     let mut rows = 0usize;
@@ -158,13 +129,10 @@ pub fn compile(w: &mut World, def: &CardDef, delete: Option<u32>) -> u32 {
     compile_in(w, def, delete, true)
 }
 
-/// [`compile`] without the card's own frame: the properties only, in a column with the card's
-/// gaps, for a holder that is the frame (a Protein Area's card, whose actions are inside it).
 pub fn compile_bare(w: &mut World, def: &CardDef, delete: Option<u32>) -> u32 {
     compile_in(w, def, delete, false)
 }
 
-/// The frame of a card whose holder draws it ([`compile_bare`]): its layout and its look.
 pub fn frame_style(width: Option<f32>) -> (LayoutStyle, Visual) {
     let l = LayoutStyle::column()
         .w(width.map_or(Sizing::Fill(1.0), Sizing::Fixed))
@@ -305,9 +273,6 @@ fn compile_in(w: &mut World, def: &CardDef, delete: Option<u32>, framed: bool) -
     t.compile()
 }
 
-/// The accordion's groups and their properties, as the old Record card sorted them when it was
-/// open: the dates, the people assigned and the estimate in "Planning", the work logs and timer
-/// in "Work", the threads in "Discussion", and every other property in the first group.
 pub const GROUPS: [(&str, &[&str]); 4] = [
     (
         "Identity and description",
@@ -333,9 +298,7 @@ pub const GROUPS: [(&str, &[&str]); 4] = [
     ("Discussion", &["threads"]),
 ];
 
-/// The properties a closed card shows in its identity row whether or not they are filled.
 const IDENTITY: [&str; 2] = ["slug", "quantity"];
-/// The properties a closed card shows in its filled section when they are filled.
 const FILLED: [&str; 7] = [
     "assignees",
     "start_date",
@@ -346,7 +309,6 @@ const FILLED: [&str; 7] = [
     "spent_seconds",
 ];
 
-/// A property's title, as the Record schema names it.
 fn title_of(key: &str) -> &str {
     match key {
         "head" => "Title",
@@ -365,9 +327,6 @@ fn title_of(key: &str) -> &str {
     }
 }
 
-/// The old Record card's measures: its padding and gaps, a property's padding, its label's and
-/// its editor's type (the old text editor: 22 px, padded 6, the control border in the accent),
-/// the toolbar's least height and the arrow's size.
 pub(crate) const CARD_PAD: f32 = 12.0;
 pub(crate) const CARD_GAP: f32 = 8.0;
 const SECTION_GAP: f32 = 6.0;
@@ -376,10 +335,8 @@ const PROPERTY_MIN_W: f32 = 140.0;
 const LABEL: f32 = lince_controls::look::SMALL;
 const EDITOR: f32 = 22.0;
 const EDITOR_PAD: f32 = 6.0;
-/// A displayed property's text (the old 18 px).
 const DISPLAY: f32 = 18.0;
 const TITLE_MIN_H: f32 = 32.0;
-/// The old text editor's line height.
 const EDITOR_LINE: f32 = 1.25;
 const FIELD_TEXT: f32 = lince_controls::look::INPUT;
 const FIELD_PAD: f32 = lince_controls::look::INPUT_PAD;
@@ -390,14 +347,11 @@ const ARROW: f32 = 18.0;
 const BAR_ICON: f32 = 14.0;
 const GROUP_TITLE: f32 = 16.0;
 
-/// View state kept apart from the rows, per Record (`05y` §6: "the accordion's state, per Record,
-/// ... saved, so it survives the card being released and rebuilt").
 pub struct ViewStore {
     scope: ScopeId,
     per_record: RefCell<FxHashMap<RecordId, CardState>>,
 }
 
-/// A card's view state: (accordion open, filled properties shown).
 pub type CardState = (Signal<bool>, Signal<bool>);
 
 impl ViewStore {
@@ -410,7 +364,6 @@ impl ViewStore {
         }
     }
 
-    /// (accordion open, filled properties shown) of a Record's card.
     pub fn of(&self, w: &mut World, record: RecordId) -> (Signal<bool>, Signal<bool>) {
         if let Some(s) = self.per_record.borrow().get(&record) {
             return *s;
@@ -420,8 +373,6 @@ impl ViewStore {
         s
     }
 
-    /// The state to save: (Record, open, show filled), for cards whose state differs from the
-    /// default.
     pub fn snapshot(&self, w: &World) -> Vec<(RecordId, bool, bool)> {
         let mut v: Vec<(RecordId, bool, bool)> = self
             .per_record
@@ -436,7 +387,6 @@ impl ViewStore {
         v
     }
 
-    /// Restores saved state.
     pub fn restore(&self, w: &mut World, saved: &[(RecordId, bool, bool)]) {
         for &(r, o, f) in saved {
             let (so, sf) = self.of(w, r);
@@ -446,10 +396,6 @@ impl ViewStore {
     }
 }
 
-/// The old Record card's editor of a property: the Record's own cell through its text session,
-/// in the old text editor's look.
-/// The title is borderless at 22 px and wraps; the description is 14 px in a box 280 high; every
-/// other property is one line of 16 px, padded 4, in the accent border.
 fn editor(
     w: &mut World,
     parent: NodeIdx,
@@ -515,8 +461,6 @@ fn editor(
     f
 }
 
-/// A property as the old Record card showed it: its title over its editor, padded, at least
-/// 140 wide and growing to share its line.
 fn property_box(
     w: &mut World,
     parent: NodeIdx,
@@ -545,7 +489,6 @@ fn property_box(
     editor(w, b, key, record, field, false);
 }
 
-/// Whether a value counts as filled, as the old card counted it: a quantity of 0 does not.
 fn filled(key: &str, v: &Value) -> bool {
     match v {
         Value::None => false,
@@ -559,7 +502,6 @@ fn filled(key: &str, v: &Value) -> bool {
     }
 }
 
-/// A divider of the toolbar: a line of the accent, growing.
 fn divider(w: &mut World, parent: NodeIdx) {
     w.node(
         parent,
@@ -574,7 +516,6 @@ fn divider(w: &mut World, parent: NodeIdx) {
     );
 }
 
-/// A borderless button of the toolbar.
 fn bar_button(
     w: &mut World,
     parent: NodeIdx,
@@ -605,7 +546,6 @@ fn bar_button(
     b
 }
 
-/// The Record card (`05y` §6 "A Record card has a fixed shape of its own").
 pub fn record_card(views: Rc<ViewStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let Some(record) = w.items.get(&item).and_then(|i| i.record) else {
@@ -615,7 +555,6 @@ pub fn record_card(views: Rc<ViewStore>) -> Builder {
     })
 }
 
-/// A Record's body text as a paragraph (a composition's Record part in description mode).
 pub fn description(w: &mut World, parent: NodeIdx, record: RecordId) {
     let Some(body) = w.schema.id("body") else {
         return;
@@ -660,10 +599,8 @@ pub fn description(w: &mut World, parent: NodeIdx, record: RecordId) {
     });
 }
 
-/// The most blocks a card shows of a body.
 pub const CARD_BLOCKS: usize = 24;
 
-/// The first `max` bytes of `t`, cut at a line break when there is one (else at a character).
 fn cut(t: &str, max: usize) -> &str {
     if t.len() <= max {
         return t;
@@ -678,7 +615,6 @@ fn cut(t: &str, max: usize) -> &str {
     }
 }
 
-/// How a body's Markdown looks in a card.
 pub fn md_look(w: &World) -> markdown::MdLook {
     markdown::MdLook {
         body: text(13.0, INK),
@@ -698,9 +634,6 @@ pub fn md_look(w: &World) -> markdown::MdLook {
     }
 }
 
-/// A Record's whole body as a long document (a Record's own page, `05b` §6): cut into blocks on
-/// a worker when long, here when short; a measured virtual list of blocks, so only the blocks
-/// near the viewport have rows and an edit rebuilds only the blocks it changed.
 pub fn body_document(
     w: &mut World,
     parent: NodeIdx,
@@ -746,7 +679,6 @@ pub fn body_document(
     Some(w.markdown_list_with_copy(parent, l, Visual::NONE, blocks, look, Some(on_task), Some(copy)))
 }
 
-/// A card's text as a program takes it: its title, then its body after a blank line.
 pub fn card_text(
     w: &World,
     record: RecordId,
@@ -766,8 +698,6 @@ pub fn card_text(
     }
 }
 
-/// A Record to call (a composition's Record part in call mode): its title and what is not there
-/// yet (calls are not built yet).
 pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
     let frame = w.node(
         parent,
@@ -798,10 +728,6 @@ pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
     );
 }
 
-/// A relation view's Record card, as the old relation Castle's ("Title only", `hide_filled`, at
-/// `relation_castle.rs` of `51684cbe`): the card's frame and its title's editor alone, with no
-/// line under it; the old toolbar and actions did not show on a relation card. A colour rule's
-/// tint (`lince_content::tint::Tints`) colours its background, border and text.
 pub fn record_card_title(w: &mut World, root: NodeIdx, record: RecordId, area: ItemId) -> NodeIdx {
     let frame = w.node(
         root,
@@ -854,10 +780,6 @@ pub fn record_card_title(w: &mut World, root: NodeIdx, record: RecordId, area: I
     frame
 }
 
-/// The Record card's shape under `root`, for `record`: what [`record_card`] builds, and what a
-/// composition's Record part shows once its reference resolves.
-/// Returns the card's frame: a holder adds the Record's actions at its end, as the old card had
-/// them.
 pub fn record_card_body(
     w: &mut World,
     root: NodeIdx,
@@ -1187,9 +1109,6 @@ pub fn record_card_body(
 mod tests {
     use super::*;
 
-    /// The Program's relation card (`card_for(["head", "quantity", "kind"], [280, 112])`): three
-    /// clipped lines of 72 / 3 px, the old card's padding of 12 and gaps of 8, in a 280 px card
-    /// are 280 × 112.
     #[test]
     fn a_card_knows_its_natural_size_without_its_data() {
         let line = 72.0 / 3.0;

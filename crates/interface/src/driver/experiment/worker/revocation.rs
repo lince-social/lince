@@ -1,6 +1,3 @@
-//! Repeat the stop study through the project's grant boundary. A controlled
-//! process supplies reproducible readiness signals instead of relying on
-//! simulator speed. It runs under the real worker's mandatory confinement.
 use super::{NEXT, RUNS};
 use lince_ailuros_project::Error;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, Running};

@@ -1,10 +1,3 @@
-//! The `package_recovery` corpus.
-//!
-//! A test corpus from all three reference revisions, with one condition mutated per copy, compared
-//! between the archive reader and the unpacked reader wherever both can represent the condition.
-//! The writer is interrupted at the four points the Record names, and recovery identifies the
-//! complete surviving snapshot by digest.
-
 use lince_ailuros_package::dependencies::{Inventory, Item};
 use lince_ailuros_package::read::{Archive, Directory, Package, Source, inspect_version};
 use lince_ailuros_package::write::{
@@ -22,33 +15,25 @@ use tempfile::{TempDir, tempdir};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-/// The project identifier every reference revision shares.
 const PROJECT: &str = "ailuros-divider";
-/// The primary design every reference revision opens at.
 const ENTRY: &str = "electronics/divider.kicad_pro";
-/// A member in no format this crate knows, which must stay readable and unchanged.
 const UNFAMILIAR: &[u8] = b"\x00\x01vendor-blob\x7f\xf0 not json, not kicad\n";
-/// The two reference archives the Record publishes.
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
-/// The saved simulation, which carries derived entries and a dependency inventory.
 const STUDY: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 );
 
 
-/// The payload of one container: member paths with their exact bytes.
 type Payload = Vec<(String, Vec<u8>)>;
 
-/// A path that must be usable.
 fn path(text: &str) -> PackagePath {
     PackagePath::new(text).expect("a usable member path")
 }
 
-/// Lowercase hexadecimal SHA-256, the spelling a manifest uses.
 fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
@@ -56,12 +41,10 @@ fn digest(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Add one non-derived member.
 fn plain(members: &mut BTreeMap<PackagePath, Member>, name: &str, role: Role, bytes: &[u8]) {
     members.insert(path(name), Member::plain(role, bytes.to_vec()));
 }
 
-/// A dependency inventory with one item whose terms are still unverified.
 fn inventory() -> Inventory {
     Inventory::new(vec![Item {
         affects: vec!["repeat operating point".to_owned()],
@@ -80,13 +63,6 @@ fn inventory() -> Inventory {
     }])
 }
 
-/// One of the three reference revisions, built from the bytes the Record publishes.
-///
-/// `card-2` is [`CARD`] and `study-3` is [`STUDY`], read member for member. `bench-1` is not
-/// published as an archive, so it is derived from `card-2` exactly as the script in
-/// `Divider.lingua` derives it: the board, the plate and the opening are left out, and the
-/// binding loses the three fields that name the board. Any other label reuses the `card-2` contents
-/// under that label, for a test that needs a revision the corpus does not name.
 fn divider(revision: &str) -> Snapshot {
     let published = if revision.starts_with("study") {
         STUDY
@@ -127,7 +103,6 @@ fn divider(revision: &str) -> Snapshot {
     snapshot
 }
 
-/// The sheet bytes of the published card, which every reference revision must carry unchanged.
 fn published_sheet() -> Vec<u8> {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the reference archive opens");
     let mut bytes = Vec::new();
@@ -139,7 +114,6 @@ fn published_sheet() -> Vec<u8> {
     bytes
 }
 
-/// The manifest text and payload of one snapshot, ready to be mutated one condition at a time.
 fn parts(snapshot: &Snapshot) -> (String, Payload) {
     let text = snapshot
         .manifest()
@@ -153,7 +127,6 @@ fn parts(snapshot: &Snapshot) -> (String, Payload) {
     (text, members)
 }
 
-/// Pack one manifest text and a payload into archive bytes: Stored, manifest first.
 fn pack(manifest: &str, members: &[(String, Vec<u8>)]) -> Vec<u8> {
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Stored)
@@ -174,7 +147,6 @@ fn pack(manifest: &str, members: &[(String, Vec<u8>)]) -> Vec<u8> {
     writer.finish().expect("finish the archive").into_inner()
 }
 
-/// Write one manifest text and a payload into an unpacked working directory.
 fn unpack(root: &Path, manifest: &str, members: &[(String, Vec<u8>)]) {
     std::fs::write(root.join(MANIFEST_NAME), manifest).expect("write the manifest");
     for (name, bytes) in members {
@@ -186,21 +158,18 @@ fn unpack(root: &Path, manifest: &str, members: &[(String, Vec<u8>)]) {
     }
 }
 
-/// Validate archive bytes, reporting only the refusal.
 fn validate_bytes(bytes: Vec<u8>, limits: Limits) -> Result<(), Error> {
     let mut archive = Archive::from_bytes(bytes)?;
     Package::validate(&mut archive, limits)?;
     Ok(())
 }
 
-/// Validate an unpacked project, reporting only the refusal.
 fn validate_directory(root: &Path, limits: Limits) -> Result<(), Error> {
     let mut directory = Directory::new(root)?;
     Package::validate(&mut directory, limits)?;
     Ok(())
 }
 
-/// Validate the same mutation through both readers and require the same refusal.
 fn validate_both(
     manifest: &str,
     members: &[(String, Vec<u8>)],
@@ -213,7 +182,6 @@ fn validate_both(
     (packed, unpacked)
 }
 
-/// Validate through both readers, require them to agree, and report the one refusal.
 fn agreed(manifest: &str, members: &[(String, Vec<u8>)], limits: Limits) -> Result<(), Error> {
     let (packed, unpacked) = validate_both(manifest, members, limits);
     assert_eq!(
@@ -223,8 +191,6 @@ fn agreed(manifest: &str, members: &[(String, Vec<u8>)], limits: Limits) -> Resu
     packed
 }
 
-/// Rewrite one member name in place. Both names must be the same length, so every offset in the
-/// container stays exactly where it was.
 fn rename_member(bytes: &mut [u8], from: &str, to: &str) {
     assert_eq!(from.len(), to.len(), "renaming must not move any offset");
     let (from, to) = (from.as_bytes(), to.as_bytes());
@@ -235,7 +201,6 @@ fn rename_member(bytes: &mut [u8], from: &str, to: &str) {
     }
 }
 
-/// Claim a compression method this reader does not admit, in both the local and central headers.
 fn forge_method(bytes: &mut [u8], method: u16) {
     let method = method.to_le_bytes();
     for start in 0..bytes.len().saturating_sub(46) {
@@ -248,14 +213,12 @@ fn forge_method(bytes: &mut [u8], method: u16) {
     }
 }
 
-/// A destination inside a fresh scratch directory.
 fn destination() -> (TempDir, PathBuf) {
     let scratch = tempdir().expect("a scratch directory");
     let destination = scratch.path().join("Head.ailuros");
     (scratch, destination)
 }
 
-/// Every staging sibling currently beside a destination.
 fn staging(destination: &Path) -> Vec<PathBuf> {
     let name = destination
         .file_name()
@@ -277,7 +240,6 @@ fn staging(destination: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// The receipt of a completed write, or a panic naming what went wrong instead.
 fn publish(snapshot: &Snapshot, destination: &Path, expect: &Expectation) -> Receipt {
     write_snapshot(snapshot, destination, expect, Limits::DEFAULT).expect("the write completes")
 }
@@ -420,8 +382,6 @@ fn package_recovery_duplicate_file_entry_field() {
     assert_eq!(unpacked, packed);
 }
 
-/// One path declared twice with two different roles: the inventory cannot say how those bytes
-/// arose, so neither entry wins.
 #[test]
 fn package_recovery_conflicting_roles() {
     let (manifest, members) = parts(&divider("card-2"));
@@ -490,8 +450,6 @@ fn package_recovery_path_escape() {
     }
 }
 
-/// A path the writer creates is normalized to NFC; a path read from an archive is refused when it
-/// is not already NFC, because composing it would name a different file than the archive holds.
 #[test]
 fn package_recovery_path_is_not_normalized() {
     let decomposed = "mechanical/plac\u{0327}a.json";
@@ -514,8 +472,6 @@ fn package_recovery_path_is_not_normalized() {
     assert!(PackagePath::read(composed).is_ok());
 }
 
-/// `café` written decomposed composes, two members differing only in composition collide, and an
-/// ASCII path survives both doors byte for byte.
 #[test]
 fn package_recovery_nfc_composes_collides_and_leaves_ascii_alone() {
     let decomposed = "bench/cafe\u{0301}.csv";
@@ -543,14 +499,6 @@ fn package_recovery_nfc_composes_collides_and_leaves_ascii_alone() {
     }
 }
 
-/// A snapshot whose members differ only by case is refused **by the writer**, with the same error
-/// the reader gives, and nothing is written.
-///
-/// The two doors have to agree. A case-insensitive file system merges `CAFÉ.csv` and `café.csv`
-/// into one file, so an archive carrying both is refused on the way in; a writer that accepted
-/// the same pair would produce a package Lince itself could not reopen, which is exactly what the
-/// `.ailuros` format contract forbids. A `BTreeMap` key cannot catch it: the two paths are not
-/// equal, they only fold together.
 #[test]
 fn package_recovery_a_case_collision_is_refused_before_anything_is_written() {
     let home = tempfile::tempdir().expect("a destination");
@@ -620,8 +568,6 @@ fn package_recovery_bad_checksum() {
     assert_eq!(unpacked, expected);
 }
 
-/// One member corrupted inside the packed archive, its manifest entry left intact: the container's
-/// own checksum breaks while the member streams, and the refusal names that member.
 #[test]
 fn package_recovery_a_corrupt_member_is_named() {
     let (manifest, members) = parts(&divider("card-2"));
@@ -749,10 +695,6 @@ fn package_recovery_unsupported_version() {
     assert!(names.iter().any(|name| name == ENTRY));
 }
 
-/// A later contract may rename, add or drop fields. The declared version picks the reader before
-/// any entry is typed, so such a manifest is refused as the version it is, never as a malformed
-/// version 1 manifest, and its members stay listable. The same change under version 1 is refused
-/// by the version 1 reader as malformed: the dispatch, not a looser reader, decides.
 #[test]
 fn package_recovery_version_dispatch_precedes_typing() {
     let (manifest, members) = parts(&divider("bench-1"));
@@ -845,7 +787,6 @@ fn package_recovery_missing_manifest() {
 }
 
 
-/// A snapshot of `count` members, each `size` bytes, with the entry among them.
 fn sized(count: usize, size: usize, name_len: usize) -> Snapshot {
     let filling = vec![b'x'; size];
     let mut members = BTreeMap::new();
@@ -1338,16 +1279,11 @@ fn package_recovery_archive_and_directory_agree_on_a_valid_revision() {
 }
 
 
-/// Set in the child process only: the list of surviving archives it must reopen.
 const CHILD_LIST: &str = "AILUROS_PACKAGE_RECOVERY_CHILD_LIST";
-/// Set in the child process only: the scratch directory the parent wrote in, which must be gone.
 const CHILD_SCRATCH: &str = "AILUROS_PACKAGE_RECOVERY_CHILD_SCRATCH";
-/// This test's own name, so the parent can run exactly it again as the child.
 const FRESH_PROCESS_TEST: &str =
     "package_recovery";
 
-/// What one accepted result must hold when the child reopens it: the revision and every member
-/// digest, computed here from the bytes the parent asked to publish.
 struct Accepted {
     file: String,
     revision: String,
@@ -1367,7 +1303,6 @@ impl Accepted {
         }
     }
 
-    /// One line of the list: `file<TAB>revision<TAB>path=sha256 path=sha256 ...`.
     fn line(&self) -> String {
         let members: Vec<String> = self
             .members
@@ -1398,16 +1333,11 @@ impl Accepted {
     }
 }
 
-/// Copy the one complete surviving snapshot `recover` names into the fresh installation.
 fn keep_survivor(destination: &Path, installation: &Path, file: &str) {
     let recovery = recover(destination, Limits::DEFAULT).expect("one complete snapshot survives");
     std::fs::copy(&recovery.surviving_at, installation.join(file)).expect("copy only the archive");
 }
 
-/// The three reference revisions, a changed member, a missing input, an interrupted write and a
-/// second writer. Each accepted result is copied, alone, to a fresh installation; the parent's
-/// scratch directory, its staging leftovers included, is then deleted; and a separate process
-/// reopens every copy and requires the expected revision and every member digest together.
 #[test]
 fn package_recovery() {
     if let Some(list) = std::env::var_os(CHILD_LIST) {
@@ -1544,7 +1474,6 @@ fn package_recovery() {
     );
 }
 
-/// The child half: reopen each surviving archive with no access to anything the parent wrote.
 fn reopen_as_child(list: &Path) {
     let scratch = std::env::var_os(CHILD_SCRATCH).expect("the parent names its scratch directory");
     assert!(

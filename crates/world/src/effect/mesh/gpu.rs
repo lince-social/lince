@@ -1,36 +1,3 @@
-//! A mesh effect's stages as one GPU program (the Stage's DR-117; gated: `mesh-motion`): the
-//! user's `generate_vertex`, `deform_vertex` and colour at a point, the engine's rules around them
-//! as [`super::build`] applies them, and the engine's entry points — so that a mesh that moves
-//! with the time is drawn again by the GPU with only its time changed, never built again on the
-//! CPU.
-//!
-//! **The recipe** ([`recipe`]) is a text that names everything a mesh is made from — its shape,
-//! its stages' texts, their inputs as constants, what it is drawn for — and that any thread can
-//! turn into the program ([`program`]): the Program writes it, the Stage's workers make it into a
-//! pipeline. Two targets:
-//!
-//! | Target | Entry points | What the GPU does each time it draws |
-//! | --- | --- | --- |
-//! | [`Target::Picture`] | `lince_mesh_vs`, `lince_mesh_fs` | every triangle of the mesh, its corners evaluated by the stages at the time, seen by the CPU picture's camera (a perspective one at `eye`, looking at the mesh's centre, the vertical up), nearest first by a depth test, in its colour stage's colours encoded for the picture (an effect image of the Stage's) |
-//! | [`Target::Body`] | `lince_mesh_cs` | every vertex of the mesh evaluated at the time and written as the World's arena vertex ([`crate::gpu::Vertex`], 28 bytes) into a storage buffer, as [`super::mesh_data`] makes it |
-//!
-//! The time is the program's only immediate (`LinceMesh`, 16 bytes: the seconds, then padding);
-//! every other input is a constant of the text. A recipe whose stages do not read the time, or
-//! whose motion is not allowed, gives a program that never reads it ([`Program::uses_time`]).
-//!
-//! **What runs on the GPU** passes the effects' rules first: no loop in any function, no entry
-//! point or resource of the user's, at most [`MAX_FUNCTIONS`] functions, and a bound on what one
-//! vertex evaluates ([`MAX_VERTEX_OPS`]) — so a draw's cost is known before it runs. A recipe
-//! that does not pass, or whose stages do not fit in one module (two texts naming one thing, a
-//! signature the engine cannot call on the GPU), is refused, and the Program draws that mesh on
-//! the CPU as before ([`super::Prepared`]).
-//!
-//! **Not the CPU's geometry exactly:** a shape's triangles are not wound again after a
-//! deformation (the picture draws both sides; a body keeps the winding of its first build), and
-//! the GPU's `sin`, `pow` and rounding are its own. Everything else — the shape's vertices, the
-//! limits on a deformed or generated vertex, a result that is no number, the colours, the arena's
-//! transform and encodings — is the CPU's rule, written again here.
-
 use super::super::{
     Diagnostic, MAX_FUNCTIONS, MAX_LINES, MAX_OPS, MAX_SOURCE_BYTES, block_ops, callees, unemitted,
 };
@@ -39,63 +6,36 @@ use super::{
 };
 use naga::{Function, Module, ScalarKind, TypeInner};
 
-/// The first line of a recipe.
 pub const MARK: &str = "// lince mesh program 1\n";
-/// The picture's entry points and the body's.
 pub const PICTURE_VERTEX: &str = "lince_mesh_vs";
 pub const PICTURE_FRAGMENT: &str = "lince_mesh_fs";
 pub const BODY_COMPUTE: &str = "lince_mesh_cs";
-/// Invocations of a body's workgroup.
 pub const BODY_GROUP: u32 = 64;
-/// Words of one arena vertex the body writes (`Vertex`: position, normal, uv, colour).
 pub const BODY_WORDS: u32 = 7;
-/// What one vertex may evaluate at most in all its stages (each stage is within [`MAX_OPS`]).
 pub const MAX_VERTEX_OPS: u32 = 3 * MAX_OPS;
-/// The engine's own expressions around the stages, per vertex, at most (counted generously).
 const ENGINE_OPS: u32 = 192;
-/// A picture's fragment: its interpolated colour written.
 const FRAGMENT_OPS: u32 = 8;
-/// The pixels a tile of an effect image counts as at least on the devices known (`TileCost::
-/// min_px`): a picture's per-pixel bound spreads its vertices' work over them.
 const TILE_LEAST_PX: u64 = 8_192;
-/// The most expressions a body evaluates in one draw (its vertices × each one's bound): 0.2 ms at
-/// the slowest clock calibrated.
 const BODY_MOST_OPS: u64 = 16_000_000;
 
-/// What a mesh is drawn for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
-    /// A picture of it through a perspective camera at `eye` (mesh units) looking at the mesh's
-    /// centre with +y up ([`look`]), `focal` its clip units per unit of a point's lateral offset
-    /// over its distance, across and down (`1 / tan(fov / 2)`, across divided by the aspect).
-    /// Its near plane is at [`NEAR`].
     Picture { eye: [f32; 3], focal: [f32; 2] },
-    /// Its vertices as the World's arena holds them, for an item's body in 3D.
     Body,
 }
 
-/// A program made of a recipe: its WGSL (the user's texts, then the engine's), what it draws.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub wgsl: String,
     pub target: Target,
-    /// A picture: the vertices one draw takes (three per triangle, unindexed). A body: the mesh's
-    /// vertices, one invocation each (the CPU mesh's own count and order).
     pub vertices: u32,
-    /// What one vertex evaluates at most, all stages and the engine's part.
     pub vertex_ops: u32,
-    /// A picture's bound per pixel of a tile (`effect::tile_px`): its fragment, and its vertices'
-    /// work spread over the least pixels a tile counts as.
     pub ops_bound: u32,
-    /// Whether it reads its time: a stage that may read it, with motion allowed.
     pub uses_time: bool,
 }
 
-/// A picture camera's near plane, mesh units (Bevy's default, the old preview's camera).
 pub const NEAR: f32 = 0.1;
 
-/// The camera at `eye` looking at the origin with +y up: its right, up and forward directions
-/// (right-handed, as Bevy's `looking_at`; an eye on the vertical axis looks along -z's up).
 pub fn look(eye: [f32; 3]) -> [[f32; 3]; 3] {
     let norm = |v: [f32; 3]| {
         let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
@@ -121,19 +61,14 @@ pub fn look(eye: [f32; 3]) -> [[f32; 3]; 3] {
     [r, cross(r, f), f]
 }
 
-/// Whether `text` is a recipe.
 pub fn is_recipe(text: &str) -> bool {
     text.starts_with(MARK)
 }
 
-/// The cube a mesh of `recipe` stays in: half its side (0.5 and the displacement limit), as
-/// [`super::build`] gives it.
 pub fn extent(recipe: &Recipe<'_>) -> f32 {
     0.5 + recipe.deform.map_or(0.0, |(_, max)| displacement(max))
 }
 
-/// A float as the recipe and the WGSL write it: Rust's shortest exact form, a decimal point or an
-/// exponent always (a value that is no number is 0).
 fn float(v: f32) -> String {
     let v = if v.is_finite() { v } else { 0.0 };
     let s = format!("{v:?}");
@@ -152,9 +87,6 @@ fn shape_name(s: Shape) -> &'static str {
     }
 }
 
-/// The recipe of `recipe` with `inputs` (their time is not kept: the GPU gives it) drawn for
-/// `target`: its header, then each distinct text once — the stages' and the declarations of the
-/// prelude no stage makes itself — by its length in bytes.
 pub fn recipe(recipe: &Recipe<'_>, inputs: &Inputs, target: Target) -> String {
     fn index<'a>(t: &'a str, texts: &mut Vec<&'a str>) -> usize {
         match texts.iter().position(|x| *x == t) {
@@ -228,7 +160,6 @@ pub fn recipe(recipe: &Recipe<'_>, inputs: &Inputs, target: Target) -> String {
     out
 }
 
-/// A recipe read back.
 struct Parsed<'a> {
     shape: Shape,
     generate: Option<(u32, usize)>,
@@ -243,7 +174,6 @@ fn plain(message: impl Into<String>) -> Vec<Diagnostic> {
     vec![Diagnostic::plain(message)]
 }
 
-/// The next header line of `rest`, after its `// `.
 fn next_line<'a>(rest: &mut &'a str) -> Option<&'a str> {
     let end = rest.find('\n')?;
     let l = &rest[..end];
@@ -251,7 +181,6 @@ fn next_line<'a>(rest: &mut &'a str) -> Option<&'a str> {
     l.strip_prefix("// ")
 }
 
-/// `text` read as a recipe; `None` for anything that is not one exactly.
 fn parse(text: &str) -> Option<Parsed<'_>> {
     let mut rest = text.strip_prefix(MARK)?;
     let num = |s: Option<&str>| -> Option<f32> { s?.parse::<f32>().ok().filter(|v| v.is_finite()) };
@@ -330,7 +259,6 @@ fn parse(text: &str) -> Option<Parsed<'_>> {
     .then_some(p)
 }
 
-/// How the engine gives one argument of a stage, by its type (the CPU's rule, `arguments`).
 fn argument(
     module: &Module,
     ty: naga::Handle<naga::Type>,
@@ -375,7 +303,6 @@ fn argument(
     })
 }
 
-/// A call of `f` (named `name`) on vertex variable `v`.
 fn call(module: &Module, f: &Function, name: &str, v: &str) -> Result<String, String> {
     let mut unsigned = 0;
     let args = f
@@ -386,8 +313,6 @@ fn call(module: &Module, f: &Function, name: &str, v: &str) -> Result<String, St
     Ok(format!("{name}({})", args.join(", ")))
 }
 
-/// What a vertex stage returns: the product's `MeshVertex` (its first three members by name), or
-/// a position alone.
 enum Returned {
     Vertex([String; 3]),
     Position,
@@ -421,8 +346,6 @@ fn returned(module: &Module, f: &Function) -> Result<Returned, String> {
     }
 }
 
-/// `ShaderInputs` filled as the CPU fills it (`inputs_value`): the members the engine knows by
-/// their names and types, every other one zero.
 fn inputs_fn(module: &Module, i: &Inputs) -> String {
     let mut body = String::from("fn lince_inputs() -> ShaderInputs {\n    var s: ShaderInputs;\n");
     let members = module
@@ -486,9 +409,6 @@ fn inputs_fn(module: &Module, i: &Inputs) -> String {
     body
 }
 
-/// A shape's vertex `i` as [`super::shape`] makes it (grid order), and the grid vertex of corner
-/// `vi` of its triangles drawn unindexed (its index order, `a, a+1, a+row+1, a, a+row+1, a+row`):
-/// `(lince_base, lince_corner, vertices, corners)`.
 fn shape_wgsl(shape: Shape) -> (String, String, u32, u32) {
     let corner = |row: u32, cells_x: u32, per_face: u32| {
         format!(
@@ -544,7 +464,6 @@ fn shape_wgsl(shape: Shape) -> (String, String, u32, u32) {
     }
 }
 
-/// Each function's bound (by index), callees first; the loops found, by function name.
 fn bounds(module: &Module) -> (Vec<u32>, Vec<String>) {
     let n = module.functions.len();
     let mut ops: Vec<Option<u32>> = vec![None; n];
@@ -574,7 +493,6 @@ fn bounds(module: &Module) -> (Vec<u32>, Vec<String>) {
     )
 }
 
-/// The program of recipe `text`, or why it cannot run on the GPU.
 pub fn program(text: &str) -> Result<Program, Vec<Diagnostic>> {
     let p = parse(text).ok_or_else(|| plain("Not a mesh recipe."))?;
     if p.texts.iter().map(|t| t.len()).sum::<usize>() > 3 * MAX_SOURCE_BYTES
@@ -823,7 +741,6 @@ mod tests {
             "struct MeshPoint { local_position: vec3<f32>, world_position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };",
         ),
     ];
-    /// The Showoff's Square (`driver/showoff.rs`, the product's `GENERATED_SPHERE` and `DEFORM_SPHERE`).
     const GENERATE: &str = "fn generate_vertex(index: u32, vertex_count: u32, inputs: ShaderInputs) -> MeshVertex { let cell = index / 6u; let corner = index % 6u; let u = f32(cell % 32u + u32(corner == 1u || corner == 2u || corner == 4u)) / 32.0; let v = f32(cell / 32u + u32(corner == 2u || corner == 4u || corner == 5u)) / 20.0; let longitude = u * 6.2831853; let latitude = v * 3.1415927; let normal = vec3<f32>(sin(latitude) * cos(longitude), cos(latitude), sin(latitude) * sin(longitude)); return MeshVertex(normal * 0.5, normal, vec2<f32>(u, v)); }";
     const DEFORM: &str = "fn deform_vertex(vertex: MeshVertex, inputs: ShaderInputs) -> MeshVertex { let amount = clamp(inputs.quantity * f32(inputs.quantity_present) * 0.02, -0.2, 0.2); let wave = 0.04 * sin(vertex.position.y * 12.0 + inputs.time * 2.0) * f32(inputs.motion_allowed); return MeshVertex(vertex.position + vertex.normal * (amount + wave), vertex.normal, vertex.uv); }";
     const SHADE: &str = "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { let bands = 0.5 + 0.5 * sin(point.local_position.y * 22.0 + inputs.time * f32(inputs.motion_allowed)); let color = mix(vec3<f32>(0.08, 0.55, 0.9), vec3<f32>(0.7, 0.25, 0.95), bands); let light = 0.35 + 0.65 * max(dot(normalize(point.normal), normalize(vec3<f32>(0.5, 0.8, 1.0))), 0.0); return vec4<f32>(color * light, 1.0); }";
@@ -1025,9 +942,6 @@ mod tests {
         );
     }
 
-    /// The body's arena vertices at time 0 are those of the CPU's mesh (positions and colours; the
-    /// shader itself is checked on a device by the Stage's `mesh_motion_gpu`). Here: the program's
-    /// own words for the transform are the CPU's constants.
     #[test]
     fn a_bodys_transform_is_the_arenas() {
         let r = square();

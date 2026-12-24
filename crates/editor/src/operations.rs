@@ -75,8 +75,6 @@ impl Scope {
         })
     }
 
-    /// Capture the directory identity without opening or creating the leaf.
-    /// All later creates and moves remain exclusive, even after a successful check.
     pub fn vacant_identity(&self, path: &Path) -> Result<String> {
         let (parent, name) = self.parent_slot(path)?;
         match parent.symlink_metadata(&name) {
@@ -87,8 +85,6 @@ impl Scope {
         Ok(identity(&parent.metadata(".").map_err(|e| e.to_string())?))
     }
 
-    /// A delegated restore must match the path written by trash, including
-    /// the original grant. Never follow a substituted journal or slot.
     pub fn review_restore(&self, ticket: &TrashTicket) -> Result<Entry> {
         use std::io::Read;
         let invalid = "This deletion does not match its original location";
@@ -228,7 +224,6 @@ fn identity(metadata: &Metadata) -> String {
 }
 
 impl Entry {
-    /// Pin both the selected name's parent and the item an operator reviewed.
     pub fn review_identity(&self) -> Result<String> {
         let parent = self.parent.metadata(".").map_err(|e| e.to_string())?;
         Ok(format!("{}/{}", identity(&parent), identity(&self.metadata)))

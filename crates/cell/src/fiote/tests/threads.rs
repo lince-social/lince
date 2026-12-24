@@ -1,6 +1,3 @@
-//! Threads with several participants: standing recipients, one reply per addressed Fiote,
-//! waiting, stopping and asking again, the sidebar's list, new threads and writing.
-
 use super::*;
 use fiote::config::{
     Activity, Failure, ParticipantKind, Recipient, Repair, ThreadChoice, ThreadList, ThreadQuery,
@@ -14,7 +11,6 @@ pub(super) fn always(id: &str) -> Recipient {
     }
 }
 
-/// Another configured Fiote with the same connection as `base`.
 pub(super) async fn add_fiote(host: &Host, base: &str, head: &str) -> String {
     let record = host
         .handle(Request::Create { head: head.into() })
@@ -45,7 +41,6 @@ pub(super) async fn person(host: &Host, head: &str) -> String {
         .unwrap()
 }
 
-/// How many of the messages people wrote, given every Fiote in the thread.
 fn by_people(authors: &[String], fiotes: &[&str]) -> usize {
     authors
         .iter()
@@ -53,7 +48,6 @@ fn by_people(authors: &[String], fiotes: &[&str]) -> usize {
         .count()
 }
 
-/// The authors of the thread's messages, oldest first.
 async fn authors(host: &Host, thread: &str) -> Vec<String> {
     let mut authors = Vec::new();
     for row in rows(host, thread).await.into_iter().rev() {
@@ -71,8 +65,6 @@ fn count(authors: &[String], who: &str) -> usize {
     authors.iter().filter(|author| *author == who).count()
 }
 
-/// Waits until no reply runs and nothing waits, for long enough that a reply that just ended
-/// would have asked the Fiotes it mentions.
 pub(super) async fn settle(host: &Host) {
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
         let mut quiet = 0;
@@ -103,17 +95,13 @@ pub(super) fn row<'a>(rows: &'a [ThreadRow], thread: &str) -> &'a ThreadRow {
     rows.iter().find(|row| row.thread == thread).unwrap()
 }
 
-/// A provider that answers as each Fiote with its own text, holds the replies of the gated ones
-/// until their gate opens, and keeps what each was sent.
 struct Gate {
-    /// Each Fiote it answers as, and the reply.
     replies: Vec<(String, String)>,
     gates: Vec<(String, Arc<tokio::sync::Semaphore>)>,
     observed: std::sync::Mutex<Vec<(String, Vec<Message>)>>,
 }
 
 impl Gate {
-    /// Every Fiote in `records` answers "Done." once its gate opens.
     fn new(records: &[&str]) -> Arc<Self> {
         Self::talking(
             records
@@ -124,7 +112,6 @@ impl Gate {
         )
     }
 
-    /// Each Fiote answers with its text; those in `held` once their gate opens.
     fn talking(replies: Vec<(String, String)>, held: &[&str]) -> Arc<Self> {
         Arc::new(Self {
             replies,
@@ -829,9 +816,6 @@ async fn the_list_orders_pins_first_searches_titles_and_sources_and_marks_unread
     assert!(row(&rows, &thread).unread, "a new reply is unread again");
 }
 
-/// The sidebar's Protein and this-workspace filters keep the threads whose source Record the
-/// Protein selects, or that is placed in the workspace, or both; the list names the Proteins it
-/// can filter by.
 #[tokio::test]
 async fn the_list_keeps_the_threads_a_protein_or_the_workspace_selects() {
     let (host, _, _root, design, _) = fixture(false).await;
@@ -1444,7 +1428,6 @@ async fn a_side_thread_is_listed_under_the_thread_it_came_from() {
     assert_eq!(row(&rows, &thread).parent_thread, None);
 }
 
-/// Opens Fiote `record`'s tool connections in `thread`, and returns the ones it has.
 async fn open_tools(host: &Host, record: &str, thread: &str) -> Vec<fiote::config::ToolConnection> {
     host.handle(Request::OpenTools {
         record: record.into(),

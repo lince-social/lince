@@ -1,5 +1,3 @@
-//! A scrub owns a fresh domain. There is no publisher, event sink or master
-//! here. Only recorded inputs are delivered to the private domain.
 use super::{CHUNKS, CaptureError, Checkpoint, MANIFEST, Recording, StateBytes, Time};
 use std::{
     collections::BTreeSet,
@@ -17,7 +15,6 @@ pub struct Seek<D> {
 }
 
 impl Recording {
-    /// Size of the manifest plus the actual, unique chunk files in this recording.
     pub fn stored_bytes(&self) -> Result<u64, CaptureError> {
         let mut bytes = fs::metadata(self.dir.join(MANIFEST))?.len();
         let mut seen = BTreeSet::new();
@@ -41,8 +38,6 @@ impl Recording {
         Ok(self.stored_bytes()? as f64 / (super::seconds(to - from) * f64::from(self.bodies)))
     }
 
-    /// Return state after the step ending at target, before inputs for the
-    /// following step. A stopped recording includes its final pending inputs.
     pub fn seek<D: StateBytes>(
         &self,
         target: Time,
@@ -56,8 +51,6 @@ impl Recording {
         self.seek_from(checkpoint, target, fresh(), self.stride)
     }
 
-    /// Independent of nearest-snapshot selection. Use for explicit comparisons
-    /// or a measured stride, never as part of the bounded interactive seek.
     pub fn sequential<D: StateBytes>(
         &self,
         target: Time,

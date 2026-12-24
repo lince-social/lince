@@ -1,8 +1,3 @@
-//! Arrangement on the Stage (C2, DS-85) on a Stage with no GPU: scrolling columns and Free, the
-//! strip scrolled by focus, widths, tiles moved and resized by gestures, directional focus and
-//! move, the other layouts and the Tiled view, membership following the workspace, saving and
-//! loading. The test plays Content (commands, input) and the Program (calls on the Stage thread).
-
 use lince_scene::{
     Arrangement, Batch, BatchSink, HeightSpec, Pid, SceneOp, Tile, TileColumn, TileMode, WidthSpec,
     WorkspaceValue,
@@ -119,7 +114,6 @@ impl Rig {
         }
     }
 
-    /// The canvas camera, once it rests where `ok` says.
     fn wait_camera(&mut self, what: &str, ok: impl Fn([f64; 2], f64) -> bool) {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -149,7 +143,6 @@ impl Rig {
         self.batches.try_iter().collect()
     }
 
-    /// The arrangements saved since the last look.
     fn arrangements(&mut self) -> Vec<Arrangement> {
         self.saved()
             .into_iter()
@@ -186,9 +179,6 @@ impl Rig {
     }
 }
 
-/// The canvas (view 0, 800 × 480 at zoom 1 on the origin: device = world + (400, 240)) over
-/// workspace `WS`; A, B, C saved: A 200 × 100 at (−250, −100), B 120 × 80 at (0, 120), C 300 × 60 at
-/// (250, 0).
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -648,11 +638,6 @@ fn per_item_states_follow_their_flags_and_are_saved() {
     r.stage.stop().expect("clean stop");
 }
 
-/// Measures the arrangement on the null Stage at 60 Hz, 1920 × 1080 (build with `--features
-/// measure`, `-- --ignored --nocapture`): the Stage's time to turn tiling on and off and to resize every
-/// member at once (to a grid), for 30 and 300 elements; a column scroll's frames (each frame's
-/// Stage time from latch to submission; frames for consecutive vblanks); and nothing composed at
-/// rest after it. Three repetitions each.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement: build with --features measure"]

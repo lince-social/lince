@@ -1,5 +1,3 @@
-//! A language provider may name an offered skill. The host owns targets,
-//! deadlines, permissions, ancestry and the local fallback.
 use super::karma::{Controller, Sample};
 use super::swing::PERIOD_NS;
 use crate::geist::runtime::{
@@ -46,8 +44,6 @@ pub struct Invocation {
     pub until_ns: u64,
 }
 
-/// Local use requires a completed call. An in-flight or cancelled receipt
-/// is insufficient even when it contains the same arguments.
 pub struct Completed {
     receipt: Invocation,
     arrived_ns: u64,
@@ -69,7 +65,6 @@ impl Completed {
         Ok(())
     }
 
-    /// The native rule remains responsible for cooldown and event gating.
     pub fn welcome(self, reading: Reading) -> Result<Decision<AngularImpulse>, &'static str> {
         self.available(reading.at_ns)?;
         match self.receipt.call.skill {
@@ -81,8 +76,6 @@ impl Completed {
         }
     }
 
-    /// Produce one proposal for the ordinary host. The host still validates
-    /// target, observation, live grant and actuator limits when applying it.
     pub fn propose(
         self,
         at_ns: u64,
@@ -152,7 +145,6 @@ impl Completed {
     }
 }
 
-/// Typed local inputs, never fields accepted from the provider response.
 pub enum Senses<'a> {
     None,
     Visit(Reading),

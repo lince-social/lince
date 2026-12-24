@@ -1,20 +1,3 @@
-//! Persistently mapped memory that threads other than the Stage write: prim arena blocks and
-//! the append-only tables (design: `04c` C2.1, `02d` §8.2 "Publication without locks or tearing").
-//!
-//! The protocol that makes lock-free writing sound:
-//!
-//! - Each arena block has exactly one writer ([`BlockGrant`] is neither `Clone` nor `Copy`).
-//! - A writer writes only ranges its own allocator handed out, and only ranges that no chunk
-//!   references yet. The GPU reads a range only after the Stage has swapped it into a chunk, which
-//!   happens after the writer pushed the transaction that names it (invariant G1).
-//! - A freed range comes back to the writer only after the last frame that drew it has completed
-//!   (invariant G5).
-//!
-//! The first point is enforced by types (the grant and the writers are `lince-wire` types; this
-//! module implements their memory for mapped GPU buffers). The other two are logic invariants of
-//! the callers; breaking them tears a primitive on screen but cannot corrupt CPU memory, because
-//! the GPU's reads are not Rust accesses.
-
 use super::memory::{Buffer, MemoryKind};
 use super::{Gpu, GpuError, GpuResult};
 use crate::scene::types::{BLOCK_PRIMS, Prim};
@@ -25,28 +8,20 @@ use std::sync::Arc;
 
 pub use lince_wire::ArenaWriter;
 
-/// Bytes of a whole arena block: 4 MiB.
 pub const BLOCK_BYTES: u64 = BLOCK_PRIMS as u64 * size_of::<Prim>() as u64;
-/// Prims of the Stage's own first block (render's DR-71): 1 MiB, against the 4 MiB it had; the
-/// Stage adds whole blocks once three quarters are taken (`Stage::ensure_stage_arena`).
 pub const STAGE_FIRST_BLOCK_PRIMS: u32 = 32_768;
-/// Prims of Content's first block: 2 MiB; Content asks for whole ones when it fills (DR-71).
 pub const CONTENT_FIRST_BLOCK_PRIMS: u32 = 65_536;
 
-/// Prims a block buffer of `bytes` holds.
 fn capacity_of(buffer: &Buffer) -> u32 {
     (buffer.size() / size_of::<Prim>() as u64).min(BLOCK_PRIMS as u64) as u32
 }
 
-/// One block of the prim arena (4 MiB whole, smaller for the first ones), as the binding layer
-/// sees it.
 #[derive(Clone, Debug)]
 pub struct ArenaBlock {
     pub(crate) buffer: Arc<Buffer>,
 }
 
 impl ArenaBlock {
-    /// Copies transaction-published prims (packing, image slots, Summary glyph bounds).
     pub fn read(&self, first: u32, out: &mut [Prim]) -> GpuResult<()> {
         if first as u64 + out.len() as u64 > capacity_of(&self.buffer) as u64 {
             return Err(GpuError::Exhausted("arena read past the end of its block"));
@@ -65,7 +40,6 @@ impl ArenaBlock {
     }
 }
 
-/// The memory of an arena block behind its one [`BlockGrant`].
 struct GpuBlockMemory {
     buffer: Arc<Buffer>,
 }
@@ -97,14 +71,10 @@ impl BlockMemory for GpuBlockMemory {
 }
 
 impl Gpu {
-    /// Creates one whole arena block: a persistently mapped storage buffer of 131,072 prims, and
-    /// the exclusive right to write it.
     pub fn create_arena_block(&self) -> GpuResult<(ArenaBlock, BlockGrant)> {
         self.create_arena_block_of(BLOCK_PRIMS)
     }
 
-    /// An arena block of `prims` prims (at most a whole block's): its grant says so, and its
-    /// writer allocates within it (DR-71).
     pub fn create_arena_block_of(&self, prims: u32) -> GpuResult<(ArenaBlock, BlockGrant)> {
         let bytes = prims.clamp(1, BLOCK_PRIMS) as u64 * size_of::<Prim>() as u64;
         let buffer = Arc::new(Buffer::with_owner(
@@ -123,15 +93,12 @@ impl Gpu {
     }
 }
 
-/// An append-only table mapped directly (styles, font instances, glyph info): an entry is
-/// written once, before anything that refers to it is published.
 #[derive(Clone, Debug)]
 pub struct MappedTable {
     pub(crate) buffer: Arc<Buffer>,
     pub capacity: u32,
 }
 
-/// The memory of an append-only table behind its writers.
 struct GpuTableMemory {
     buffer: Arc<Buffer>,
     copy: Option<Arc<PlainTable>>,
@@ -165,8 +132,6 @@ impl TableMemory for GpuTableMemory {
 }
 
 impl Gpu {
-    /// Creates an append-only table of `capacity` entries of `T`, with the one writer for all of
-    /// it.
     pub fn create_mapped_table<T: Pod>(
         &self,
         capacity: u32,

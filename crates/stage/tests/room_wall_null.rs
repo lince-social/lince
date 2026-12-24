@@ -1,11 +1,3 @@
-//! Workspace stage 028 in stage 023's room, as pure tests (no Stage, no GPU): the east part of
-//! the dividing wall is the analytic wall of `lince_scene::doc::wall::room_wall`, its solid
-//! blocks the room's colliders in place of the box it was. A measured opening made in it is
-//! inspected from both rooms with stage 024's content router and sight lines: the second room's
-//! north panel, hidden behind the wall, reads through the opening from the first room; a sight
-//! line from the second room reaches the first through it; beside it the first room meets the
-//! wall's front and the second its back. Undoing the opening hides the panel again.
-
 use lince_scene::doc::DocOp;
 use lince_scene::doc::wall::{Length, Wall, room_wall};
 use lince_stage::stage::spatial::navigate::Room;
@@ -14,8 +6,6 @@ use lince_stage::stage::spatial::navigate::room::{BEFORE_WALL, BEHIND_WALL, with
 use lince_world::camera::Camera;
 use lince_world::math::{DVec3, Vec3};
 
-/// The opening of the case: 1 m wide and 1.2 m high, 2 m along the wall from its start (2.6 m
-/// east in the room), its sill 0.9 m up.
 fn with_opening(wall: &Wall) -> Wall {
     let mm = Length::mm;
     wall.with_opening(mm(2_000), mm(900), mm(1_000), mm(1_200))
@@ -23,7 +13,6 @@ fn with_opening(wall: &Wall) -> Wall {
         .0
 }
 
-/// What the north panel is from the first room.
 fn north_from_first(room: &Room) -> Reach {
     let mut c = Contents::new(panels());
     let cam = Camera::from_yaw_pitch(BEFORE_WALL, std::f32::consts::PI, 0.0, 1.0, 0.5, 1.5);
@@ -31,7 +20,6 @@ fn north_from_first(room: &Room) -> Reach {
     c.reach(0, NORTH_PANEL).expect("seen")
 }
 
-/// Units from `from` along `dir` to the first collider, within `reach`.
 fn sight(room: &Room, from: DVec3, dir: Vec3, reach: f64) -> Option<f64> {
     room.colliders.ray(from, dir, reach)
 }

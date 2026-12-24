@@ -1,4 +1,3 @@
-//! Cubic periodic argon, BAOAB Langevin / velocity Verlet. All dynamical quantities reduced.
 use serde::Deserialize;
 use serde_json::{Value, json};
 #[derive(Deserialize)]

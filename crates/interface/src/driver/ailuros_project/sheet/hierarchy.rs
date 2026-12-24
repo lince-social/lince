@@ -1,5 +1,3 @@
-//! Reusable sheets are authored and traced in the open project. Preview is
-//! scoped to the exact project turn and field values the person reviewed.
 use super::super::{apply_edit, studies::forms};
 use super::*;
 use lince_ecad::kicad::hierarchy::{self as codec, Action, Mount, Preview};

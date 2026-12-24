@@ -1,5 +1,3 @@
-//! Separate synthetic users on independent Cells. Interact only through the
-//! mounted editor and fetch the stored result after explicit Keep.
 use super::*;
 use fiote::{
     config::{Request, Settings},

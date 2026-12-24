@@ -1,7 +1,3 @@
-//! Observed replacements (02). A connector proposal changes the drawing. Only a person
-//! recording what happened at a placement advances this log. No step operates hardware.
-//! The log and any change to the installed interval land in the same guarded journal edit.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_package::manifest::Role;
@@ -17,7 +13,6 @@ use crate::{Error, ProjectId, units};
 pub const PATH: &str = "assembly/service.json";
 const SCHEMA: &str = "ailuros.service/1";
 
-/// Identification is a second reading of the serial after fitting, never the proposed identity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     PowerDown,
@@ -30,7 +25,6 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
-    /// First inventory of a previously unused placement and serial.
     Commissioned,
     PoweredDown,
     Removed,
@@ -69,7 +63,6 @@ impl Event {
         }
     }
 
-    /// The same rules apply when reading a saved sequence and when appending to it.
     fn check(&self, previous: Option<&Event>) -> Result<(), Error> {
         use Phase::*;
         if self.at == 0 || previous.is_some_and(|p| p.at > self.at) {
@@ -199,21 +192,15 @@ impl Log {
 }
 
 impl Session {
-    /// Once the project has observations, the scene and its service record must travel
-    /// together. Only the guarded edit path can check that the two still agree.
     pub(crate) fn protects_observation(&self, path: &str) -> bool {
         path == PATH || path == crate::stock::PATH || path == crate::scene::PATH
     }
 
-    /// A serial may come back to the same slot. Count closed intervals as well as
-    /// recording the start, since several observations can share a clock tick.
     pub fn installation_key(&self, slot: SlotId) -> Option<(u64, usize)> {
         let placed = self.scene().placements.get(&slot)?;
         Some((placed.installed()?.from, placed.service.earlier.len()))
     }
 
-    /// A stock receipt can only name the last observed removal of a free unit.
-    /// Match the ordinal too, since exchanges can share an observation time.
     pub fn confirmed_recovery(&self, serial: &str) -> Result<crate::ledger::Movement, Error> {
         crate::ledger::transfer::available(self, serial).map_err(Error::Refused)?;
         let doc = self.scene();
@@ -247,8 +234,6 @@ impl Session {
         })
     }
 
-    /// Check supported sources together before adopting an archive or a draft.
-    /// Future formats remain available for read-only inspection.
     pub(crate) fn check_observations(&self) -> Result<(), Error> {
         if let Some(bytes) = self.bytes_of(PATH)
             && self.registry().support(PATH, bytes).writable()
@@ -261,7 +246,6 @@ impl Session {
         Ok(())
     }
 
-    /// A project made before service observations has no open replacement.
     pub fn service_phase(&self, slot: SlotId) -> Result<Option<Phase>, Error> {
         let Some(bytes) = self.bytes_of(PATH) else {
             return Ok(None);

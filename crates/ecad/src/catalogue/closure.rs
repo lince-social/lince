@@ -1,7 +1,3 @@
-//! A fetched part's locally permitted closure: its row, inspection and manifest with every
-//! present file whose local use is allowed, each with its content hash and redistribution right.
-//! Files kept for local use are not therefore shareable. The package reopens offline, without
-//! the catalogue or the library roots, and imports its part again from the files it holds.
 use super::inspect::{ArtifactKind, Inspection, Permission, Presence};
 use super::{Entry, Fetched, hex};
 use crate::kicad::component::{LIBRARY, LibraryFiles};
@@ -15,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 const SCHEMA: u16 = 1;
-/// A saved package's size limit.
 const PACKAGE_LIMIT: usize = 32 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,29 +29,20 @@ pub struct Package {
     pub catalogue_revision: String,
     pub entry: Entry,
     pub inspection: Inspection,
-    /// The importer's manifest; absent when the part was not importable.
     pub manifest: Option<Manifest>,
     pub files: Vec<PackedFile>,
-    /// Artifacts left out of the closure, and why.
     pub withheld: Vec<String>,
 }
 
-/// What a project library keeps of a part ([`Package::library_edits`]).
 struct LibraryCopy<'a> {
     key: &'a str,
-    /// Its symbol's `(symbol ...)` text, from the kept symbol library.
     definition: String,
-    /// Its footprint's name.
     footprint: String,
-    /// `Ailuros:<footprint>`, as the copied symbol names it.
     footprint_id: String,
-    /// The kept footprint file.
     footprint_bytes: &'a [u8],
 }
 
 impl LibraryCopy<'_> {
-    /// The footprint added beside the symbol, unless the library already holds these very bytes
-    /// under its name (`held`); other bytes under that name are refused, never overwritten.
     fn footprint_edit(&self, files: &LibraryFiles, held: Option<&[u8]>) -> Result<Option<Edit>> {
         let path = files.footprint_file(&self.footprint);
         match held {
@@ -126,7 +112,6 @@ pub(super) fn package(f: &Fetched) -> Package {
 }
 
 impl Package {
-    /// The payload the persistence owner stores.
     pub fn save(&self) -> Result<Vec<u8>> {
         let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
         if bytes.len() > PACKAGE_LIMIT {
@@ -135,7 +120,6 @@ impl Package {
         Ok(bytes)
     }
 
-    /// Reopens a saved package offline; every file must match its hash.
     pub fn reopen(data: &[u8]) -> Result<Self> {
         if data.len() > PACKAGE_LIMIT {
             return Err("part package exceeds its decode limit".into());
@@ -148,7 +132,6 @@ impl Package {
         Ok(package)
     }
 
-    /// Checks every packed file against its hash.
     pub(super) fn verify(&self) -> Result<()> {
         for f in &self.files {
             if hex(&Sha256::digest(&f.bytes)) != f.sha256 {
@@ -173,7 +156,6 @@ impl Package {
         std::str::from_utf8(&file.bytes).map_err(|e| e.to_string())
     }
 
-    /// The part, imported again from the packed symbol and footprint.
     pub fn part(&self) -> Result<Part> {
         let manifest = self
             .manifest
@@ -189,12 +171,6 @@ impl Package {
         )
     }
 
-    /// The KiCad edits that land this part in a project's own library (`files`), so a sheet
-    /// places it like any part of the project: its symbol copied as `Ailuros:<key>`, one symbol
-    /// per kept row, naming its footprint `Ailuros:<footprint>`; the footprint as its own
-    /// `.kicad_mod`, unless the library already holds these very bytes (`held_footprint`, a
-    /// footprint several rows share); and the `Ailuros` nickname registered where a table lacks
-    /// it. A footprint of that name with other bytes is refused, never overwritten.
     pub fn library_edits(
         &self,
         files: &LibraryFiles,
@@ -227,13 +203,6 @@ impl Package {
         Ok(edits)
     }
 
-    /// The KiCad edits that carry an accepted update of this kept part (`self`, as it was kept)
-    /// to `newer` in the project's own library (`files`), so the offline copy agrees with the
-    /// accepted fork: its symbol replaced in place, guarded by the copy as it was kept; its
-    /// footprint replaced when its bytes changed, guarded by the bytes as they were kept, or
-    /// added beside it when the newer release names another one (`held_footprint`: what the
-    /// library holds under that newer name, as in [`Package::library_edits`]). Nothing that did
-    /// not change is written. A footprint other kept parts share is the caller's to guard.
     pub fn library_update(
         &self,
         newer: &Package,
@@ -282,8 +251,6 @@ impl Package {
         Ok(edits)
     }
 
-    /// What a project library keeps of this part: its symbol's definition, its footprint's
-    /// name and bytes.
     fn library_copy(&self) -> Result<LibraryCopy<'_>> {
         let key = &self.entry.key;
         let name_of = |reference: &str| {
@@ -314,14 +281,12 @@ impl Package {
         })
     }
 
-    /// The files whose redistribution is allowed.
     pub fn shareable(&self) -> impl Iterator<Item = &PackedFile> {
         self.files
             .iter()
             .filter(|f| f.redistribute == Permission::Allowed)
     }
 
-    /// The kept files that may not be passed on, and why.
     pub fn not_shareable(&self) -> Vec<String> {
         self.files
             .iter()

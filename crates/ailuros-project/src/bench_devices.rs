@@ -1,63 +1,15 @@
-//! `bench/devices.json`: which enrolled device stands in which placement of the bench (Ailuros
-//! 03 **Bind device**), read here so the file is a source family of its own (`bench-devices`) and
-//! the first binding can be written whole through `Edit::Source` and undone like any edit.
-//!
-//! The schemas are `lince.bench-devices/2` and the earlier `lince.bench-devices/1`, written by
-//! `lince_ailuros::bench::Bindings`. This crate cannot depend on that one, so this is an
-//! independent reader of the same rules, and the test feeds it the bytes the binder writes:
-//!
-//! - exactly the fields `schema`, `bindings` and an optional `interfaces`, and nothing else;
-//! - each binding names a placement and unit of plain text (not blank, no control character, at
-//!   most 256 bytes), a session counted from 1 and an optional retention of `nothing` or
-//!   `consented`;
-//! - a schema 2 binding names its profile: `usb-camera`, `esp32c3`, `esp32s3` or
-//!   `goouuu-esp32s3-cam-v1.5`; a schema 1 binding names none and is the
-//!   `goouuu-esp32s3-cam-v1.5` migration case;
-//! - the profile decides the rest: a `usb-camera` names its `camera` as the computer running the
-//!   Workspace lists it and no `device` or `signal`; every other profile names its Karma `device`
-//!   and `signal` and no `camera`; each named one is plain text;
-//! - the kind is the profile's: `camera` for `usb-camera` and `goouuu-esp32s3-cam-v1.5`, `scalar`
-//!   for `esp32c3` and `esp32s3`;
-//! - a placement is bound once, and a device stands in one placement (bindings without a device
-//!   are not compared);
-//! - each interface names a placement and a content type of plain text, a kind and an age bound
-//!   above zero, once per placement; a camera states its largest frame, of some size, and a
-//!   scalar states none;
-//! - every bound placement states the interface it expects, of the bound kind;
-//! - an interface may state what it measures (Ailuros 16): `frames` for a camera; `counts`,
-//!   `temperature`, `airflow` or `inertial` for a scalar head; temperature in `K` or `°C`, airflow
-//!   in `m³/s` or `L/min`, counts in any plain unit or none, frames and inertial in none;
-//! - a binding may carry the correction curve of its unit: a plain sent unit and at least two
-//!   finite `[sent, corrected]` points, the sent values strictly increasing, and only where the
-//!   placement measures counts, temperature or airflow;
-//! - a lens may be kept with a camera unit (Ailuros 16), once per unit: a revision from 1,
-//!   positive finite focal lengths, a finite principal point and distortion, a frame of some
-//!   size;
-//! - a camera-to-base pose may be selected for an installation, once per placement: its unit,
-//!   the installation's first instant and the lens revision, each from 1, the mounting frame and
-//!   the pose as finite rigid poses and, when verified, at least three finite points within a
-//!   positive tolerance.
-//!
-//! It names a unit and a Karma device, never a key, token or grant: access is decided locally.
-
 use serde::Deserialize;
 
 use crate::Error;
 
-/// Where a project keeps its bound devices.
 pub const PATH: &str = "bench/devices.json";
-/// The schema the binder writes, read with [`SCHEMA_V1`].
 pub const SCHEMA: &str = "lince.bench-devices/2";
-/// The schema written before bindings named a profile.
 pub const SCHEMA_V1: &str = "lince.bench-devices/1";
 
-/// What a bound device observes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
-    /// A camera: frames.
     Camera,
-    /// A sensor head: one decimal reading per observation.
     Scalar,
 }
 
@@ -70,25 +22,19 @@ impl Kind {
     }
 }
 
-/// The device profile a person selected when binding a unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Profile {
-    /// A purchased USB camera attached to the computer running the Workspace.
     #[serde(rename = "usb-camera")]
     UsbCamera,
-    /// The ESP32-C3 scalar head.
     #[serde(rename = "esp32c3")]
     Esp32C3,
-    /// The ESP32-S3 scalar board, a migration case.
     #[serde(rename = "esp32s3")]
     Esp32S3,
-    /// The ESP32-S3 camera board, a migration case and every schema 1 binding.
     #[serde(rename = "goouuu-esp32s3-cam-v1.5")]
     GoouuuEsp32S3Cam,
 }
 
 impl Profile {
-    /// The profile as the record names it.
     pub fn id(self) -> &'static str {
         match self {
             Profile::UsbCamera => "usb-camera",
@@ -98,7 +44,6 @@ impl Profile {
         }
     }
 
-    /// What a unit of this profile observes.
     pub fn kind(self) -> Kind {
         match self {
             Profile::UsbCamera | Profile::GoouuuEsp32S3Cam => Kind::Camera,
@@ -106,25 +51,19 @@ impl Profile {
         }
     }
 
-    /// Whether the unit is a camera of the computer running the Workspace, named by `camera`,
-    /// rather than a microcontroller named by its Karma `device` and `signal`.
     pub fn on_workspace(self) -> bool {
         self == Profile::UsbCamera
     }
 }
 
-/// Which observations of a session may be kept.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Retention {
-    /// Observations are shown and discarded.
     #[default]
     Nothing,
-    /// Consented samples are kept with their timing as evidence.
     Consented,
 }
 
-/// What a placement's observations measure (Ailuros 16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Quantity {
@@ -147,7 +86,6 @@ impl Quantity {
     }
 }
 
-/// The quantity a placement measures and the unit its readings are stated in.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Measure {
@@ -156,7 +94,6 @@ pub struct Measure {
     pub unit: Option<String>,
 }
 
-/// The curve that turns a unit's decimal, sent in `sent`, into the placement's unit.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Correction {
@@ -166,29 +103,21 @@ pub struct Correction {
 
 impl Eq for Correction {}
 
-/// One placement and the unit standing in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
     pub placement: String,
-    /// The selected profile; `goouuu-esp32s3-cam-v1.5` for a schema 1 binding.
     pub profile: Profile,
-    /// The Karma device a microcontroller was enrolled as.
     pub device: Option<String>,
-    /// The Signal the microcontroller publishes to.
     pub signal: Option<String>,
-    /// A USB camera's name, as the computer running the Workspace lists it.
     pub camera: Option<String>,
     pub unit: String,
-    /// Installation start and preceding interval count at this placement.
     pub installation: Option<(u64, usize)>,
     pub kind: Kind,
     pub session: u32,
     pub retention: Retention,
-    /// The unit's correction curve, when it sends in another unit than the placement's.
     pub correction: Option<Correction>,
 }
 
-/// A binding as either schema stores it: schema 1 names no profile.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stored {
@@ -212,7 +141,6 @@ struct Stored {
     correction: Option<Correction>,
 }
 
-/// What a placement expects of whatever unit stands in it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Interface {
@@ -220,10 +148,8 @@ pub struct Interface {
     pub kind: Kind,
     pub content_type: String,
     pub max_age_ms: u64,
-    /// The largest frame a camera may deliver, width and height in pixels; `None` for a scalar.
     #[serde(default)]
     pub max_frame: Option<[u32; 2]>,
-    /// What the placement measures, once stated.
     #[serde(default)]
     pub measure: Option<Measure>,
 }
@@ -243,7 +169,6 @@ struct File {
     poses: Vec<SelectedPose>,
 }
 
-/// The lens kept with a camera unit (Ailuros 16).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct KeptLens {
@@ -261,7 +186,6 @@ struct Lens {
     distortion: [f64; 2],
 }
 
-/// The camera-to-base pose selected for one installation (Ailuros 16).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SelectedPose {
@@ -291,7 +215,6 @@ struct Verified {
     tolerance_mm: f64,
 }
 
-/// Whether the kept lenses and selected poses are whole, each named once.
 fn sensing(lenses: &[KeptLens], poses: &[SelectedPose]) -> Result<(), String> {
     for (i, kept) in lenses.iter().enumerate() {
         plain("lens unit", &kept.unit)?;
@@ -343,7 +266,6 @@ fn sensing(lenses: &[KeptLens], poses: &[SelectedPose]) -> Result<(), String> {
     Ok(())
 }
 
-/// A valid `bench/devices.json`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Devices {
     pub bindings: Vec<Binding>,
@@ -357,7 +279,6 @@ fn plain(what: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads and validates `bytes` as `path`; every refusal names the file.
 pub fn read(path: &str, bytes: &[u8]) -> Result<Devices, Error> {
     check(bytes).map_err(|why| Error::Refused(format!("{path}: {why}")))
 }
@@ -478,7 +399,6 @@ fn check(bytes: &[u8]) -> Result<Devices, String> {
     })
 }
 
-/// Whether a placement of `kind` can measure `measure`, in a unit of its quantity.
 fn measured(kind: Kind, measure: &Measure) -> Result<(), String> {
     let camera = measure.quantity == Quantity::Frames;
     if camera != (kind == Kind::Camera) {
@@ -505,7 +425,6 @@ fn measured(kind: Kind, measure: &Measure) -> Result<(), String> {
     }
 }
 
-/// Whether a unit's correction curve can correct anything.
 fn curve(correction: &Correction) -> Result<(), String> {
     plain("sent unit", &correction.sent)?;
     if correction.curve.len() < 2
@@ -520,8 +439,6 @@ fn curve(correction: &Correction) -> Result<(), String> {
     Ok(())
 }
 
-/// The stored binding checked against its profile: a profile is required from schema 2 and absent
-/// from schema 1, where it is the camera board's migration case.
 fn checked(stored: Stored, schema_1: bool) -> Result<Binding, String> {
     let placement = stored.placement;
     plain("placement", &placement)?;

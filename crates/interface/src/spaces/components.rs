@@ -1,4 +1,3 @@
-//! Saved placements and entry points for the space components.
 use crate::adapter::rows::Interner;
 use crate::{
     adding::{NewItem, new_placement},

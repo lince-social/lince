@@ -1,22 +1,9 @@
-//! Guests (M8.R2, D09.6): importers of foreign files and user logic run as WebAssembly with a
-//! fuel limit and a memory cap, with no imports — no files, no network, nothing but their own
-//! memory.
-//!
-//! [`GuestRuntime`] is the seam. The runtime linked today, [`InTree`], is a small interpreter
-//! written here: modules of one memory and functions over `i32`, without calls, tables, globals
-//! or data segments. It counts one unit of fuel per instruction and refuses memory growth past the
-//! cap. A full runtime (`wasmtime` with fuel, the architecture's candidate) is not in the tree; it
-//! goes behind the same trait. Guests with input get a fixed writable prefix followed by
-//! the read-only descriptor mapping. The runtime has no knowledge of any file format.
-
 use serde::{Deserialize, Serialize};
 
 use crate::limits::MIB;
 
-/// A WebAssembly page.
 pub const PAGE: u64 = 65_536;
 
-/// A guest's fuel (instructions) and memory (bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuestLimits {
     pub fuel: u64,
@@ -24,14 +11,12 @@ pub struct GuestLimits {
 }
 
 impl GuestLimits {
-    /// An importer's guest: a starting value, replaced by the measured cap of stage 076.
     pub const IMPORTER: GuestLimits = GuestLimits {
         fuel: 1_000_000_000,
         memory: 192 * MIB,
     };
 }
 
-/// How a guest ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GuestOutcome {
     Finished {
@@ -40,17 +25,13 @@ pub enum GuestOutcome {
         memory: u64,
         refused_growth: u32,
     },
-    /// Stopped at its fuel limit.
     FuelExhausted {
         fuel_used: u64,
         memory: u64,
         refused_growth: u32,
     },
-    /// Its initial memory is larger than the cap: not started.
     MemoryCap { wanted: u64, cap: u64 },
-    /// It trapped (out-of-bounds access, `unreachable`, a malformed stack).
     Trapped { reason: String, fuel_used: u64 },
-    /// The module is not one this runtime runs.
     Rejected(String),
 }
 
@@ -81,14 +62,9 @@ impl GuestOutcome {
     }
 }
 
-/// A WebAssembly runtime with fuel and a memory cap.
 pub trait GuestRuntime {
     fn name(&self) -> &'static str;
-    /// Runs the export `entry` of `module`, which takes no parameters.
     fn run(&self, module: &[u8], entry: &str, limits: GuestLimits) -> GuestOutcome;
-    /// A page-aligned writable prefix followed by the sealed input, included
-    /// in the guest cap but never copied. Stores outside the prefix trap.
-    /// Copy results back only after a successful return.
     fn run_mapped(
         &self,
         module: &[u8],
@@ -99,12 +75,10 @@ pub trait GuestRuntime {
     ) -> GuestOutcome;
 }
 
-/// The runtime linked today.
 pub fn runtime() -> &'static dyn GuestRuntime {
     &InTree
 }
 
-/// The small interpreter written in the tree (see the module).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InTree;
 
@@ -134,9 +108,7 @@ impl GuestRuntime for InTree {
     }
 }
 
-/// Small modules for the tests and the Laboratory.
 pub mod modules {
-    /// `main` loops without end.
     pub const ENDLESS: &[u8] = &[
         0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
         0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
@@ -145,7 +117,6 @@ pub mod modules {
         0x0a, 0x09, 0x01, 0x07, 0x00, 0x03, 0x40, 0x0c, 0x00, 0x0b, 0x0b,
     ];
 
-    /// `main` returns 42.
     pub const FORTY_TWO: &[u8] = &[
         0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
         0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f,
@@ -154,7 +125,6 @@ pub mod modules {
         0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x2a, 0x0b,
     ];
 
-    /// `main` grows its memory by a page at a time without end.
     pub const GROWER: &[u8] = &[
         0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
         0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
@@ -257,7 +227,6 @@ fn value_type(r: &mut Reader<'_>) -> Result<(), String> {
     }
 }
 
-/// One instruction of the subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Op {
     Unreachable,
@@ -356,8 +325,6 @@ fn decode(code: &[u8]) -> Result<Vec<Op>, String> {
     Ok(ops)
 }
 
-/// For each `block` and `loop`, the index of its `end`; checks that blocks nest and that the
-/// function's own `end` comes last.
 fn structure(ops: &[Op]) -> Result<Vec<usize>, String> {
     let mut ends = vec![usize::MAX; ops.len()];
     let mut open: Vec<usize> = Vec::new();
@@ -384,13 +351,9 @@ struct Body {
     ends: Vec<usize>,
 }
 
-/// The parts of a module the subset runs.
 struct Module {
-    /// Parameter and result counts.
     types: Vec<(u32, u32)>,
-    /// Each function's type.
     functions: Vec<u32>,
-    /// Minimum and maximum pages.
     memory: Option<(u32, Option<u32>)>,
     exports: Vec<(String, u32)>,
     bodies: Vec<Body>,
@@ -598,11 +561,8 @@ impl Module {
 
 struct Label {
     is_loop: bool,
-    /// The index of its `block` or `loop`.
     start: usize,
-    /// The index of its `end`.
     end: usize,
-    /// The value stack's height when it began.
     height: usize,
 }
 
@@ -780,8 +740,6 @@ impl Machine<'_> {
     }
 }
 
-/// A branch to the label `depth` out: a loop starts again, a block is left. True when it leaves
-/// the function.
 fn branch(
     labels: &mut Vec<Label>,
     stack: &mut Vec<i32>,

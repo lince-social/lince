@@ -5,11 +5,6 @@ use sqlx::{Row, SqlitePool, query, query_scalar};
 
 const REASON_LIMIT: usize = 1024;
 
-/// Reads pending outgoing and quarantined operations with their total counts.
-///
-/// # Errors
-///
-/// Returns an error if the read transaction or queue decoding fails.
 pub async fn queues(pool: &SqlitePool) -> Result<(Vec<Pending>, u64, u64), StoreError> {
     let mut tx = pool.begin().await?;
     let outgoing: i64 = query_scalar("SELECT COUNT(*) FROM sync_outbox")

@@ -1,11 +1,8 @@
-//! Activation, occurrence claims, and application review evidence.
-
 use serde::{Deserialize, Serialize};
 
 use super::{TransferLocationSnapshot, receipt};
 use crate::fact::sha256_hex;
 
-/// Occurrence terms at activation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferOccurrenceSnapshot {
     pub uid: String,
@@ -29,7 +26,6 @@ pub struct TransferOccurrenceSnapshot {
     pub location: Option<TransferLocationSnapshot>,
 }
 
-/// Signed activation and the occurrences it created.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferActivationEvidence {
     pub action: String,
@@ -46,7 +42,6 @@ pub struct TransferActivationEvidence {
     pub occurrences: Vec<TransferOccurrenceSnapshot>,
 }
 
-/// Which side of the occurrence the acting Person attests to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OccurrenceClaimRole {
@@ -71,7 +66,6 @@ impl OccurrenceClaimRole {
     }
 }
 
-/// Signed addition or withdrawal of an occurrence claim.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferOccurrenceClaimEvidence {
     pub action: String,
@@ -83,7 +77,6 @@ pub struct TransferOccurrenceClaimEvidence {
     pub actor_person_uid: String,
 }
 
-/// Occurrence version and claim state bound by a bulk review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferBulkClaimReviewItem {
     pub occurrence_uid: String,
@@ -94,9 +87,6 @@ pub struct TransferBulkClaimReviewItem {
     pub receipt_claimed: bool,
 }
 
-/// Hash the actor and reviewed claims in canonical occurrence and role order.
-///
-/// Claims with the same occurrence and role retain their input order.
 pub fn transfer_bulk_claim_review_token(
     actor_person_uid: &str,
     items: &[TransferBulkClaimReviewItem],
@@ -112,7 +102,6 @@ pub fn transfer_bulk_claim_review_token(
     sha256_hex(&canonical)
 }
 
-/// Reviewed application formula and the Person applying it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferOccurrenceApplicationEvidence {
     pub action: String,
@@ -124,12 +113,10 @@ pub struct TransferOccurrenceApplicationEvidence {
     pub version: u64,
 }
 
-/// Hash the exact application formula bytes used by a review.
 pub fn occurrence_application_formula_hash(formula: &str) -> String {
     sha256_hex(formula.as_bytes())
 }
 
-/// Signed change to an occurrence’s disputed state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferOccurrenceDisputeEvidence {
     pub action: String,

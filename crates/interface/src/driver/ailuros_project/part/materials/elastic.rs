@@ -1,4 +1,3 @@
-//! Link the actual grain input and retain a separate tensile observation.
 use super::*;
 use crate::driver::ailuros_project::studies::records;
 use predict::record::ElasticRecord;

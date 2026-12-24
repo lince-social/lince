@@ -1,9 +1,3 @@
-//! The Protein Castle (PC) through the stage double and the test protocol: the owner's mandatory
-//! Protein case (`05am` §3) as far as the editor goes — "Add a condition", the "Condition"
-//! dropdown, "Kind", "Record kind", "Run this query and keep results live" — and the castle's own
-//! statuses. Written with the code and never run (the owner's order of 28 November). Each test
-//! names the parity lines it checks.
-
 mod common;
 
 use common::*;
@@ -27,7 +21,6 @@ fn pump(d: &mut StageDouble) {
     d.focus = Some(CASTLE);
 }
 
-/// A new castle from the store.
 fn opened() -> (StageDouble, Records) {
     let (mut d, r) = setup();
     d.w().add_item(
@@ -53,7 +46,6 @@ fn draft(d: &StageDouble, r: &Records) -> Value {
         .draft()
 }
 
-/// The runs asked for so far: (id, query).
 fn runs_sent(d: &StageDouble) -> Vec<(u64, Value)> {
     d.c.w
         .store
@@ -71,7 +63,6 @@ fn runs_sent(d: &StageDouble) -> Vec<(u64, Value)> {
         .collect()
 }
 
-/// The run reports `rows` for `query` (`loaded`: with its result).
 fn report(d: &mut StageDouble, stamp: u64, id: u64, query: &Value, loaded: bool, rows: Vec<Value>) {
     let columns: std::collections::BTreeSet<String> = rows
         .iter()

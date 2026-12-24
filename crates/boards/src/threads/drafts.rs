@@ -1,8 +1,3 @@
-//! Drafts (T30, T84, T85): each thread's unsent text, its mentions and its attached items, kept
-//! outside every item — switching threads, or a thread section released and built again, finds
-//! them — and saved by the Program beside the workspace, so a restart restores them. Sending
-//! clears a thread's draft. The design's "local draft" of the composer (`05aa` A).
-
 use super::mentions::Link;
 use super::parts::Part;
 use lince_content::bus::RecordId;
@@ -12,9 +7,7 @@ use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::sync::Arc;
 
-/// Drafts kept at most (T85).
 pub const MAX_DRAFTS: usize = 128;
-/// Bytes of a draft's text (T85).
 pub const MAX_TEXT: usize = 64 * 1024;
 pub const TOO_MANY: &str =
     "128 message drafts are already saved. Send or clear a draft before saving more.";
@@ -22,7 +15,6 @@ pub const TOO_LONG: &str = "Draft text exceeds 64 KiB.";
 pub const SAVED_TOO_LONG: &str = "Saved draft text exceeds its size limit.";
 pub const SAVED_TOO_BIG: &str = "Saved draft exceeds its size limit.";
 
-/// One thread's unsent message.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Draft {
     pub text: Arc<str>,
@@ -36,21 +28,16 @@ impl Draft {
     }
 }
 
-/// A draft as the Program saves it: plain data, its attached items as the JSON they are sent as.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedDraft {
     pub thread: RecordId,
     pub text: Arc<str>,
-    /// Each mention's byte range in the text and its Record.
     pub mentions: Vec<(u32, u32, RecordId)>,
-    /// The attached items, each the backend's `MessagePart` JSON.
     pub parts: Vec<String>,
 }
 
-/// Every thread's draft, kept outside every item.
 pub struct Drafts {
     map: RefCell<FxHashMap<RecordId, Draft>>,
-    /// Moves on every change: the Program saves the drafts when it moves.
     pub revision: Signal<u64>,
 }
 
@@ -62,13 +49,10 @@ impl Drafts {
         }
     }
 
-    /// The draft of `thread` (empty when there is none).
     pub fn get(&self, thread: RecordId) -> Draft {
         self.map.borrow().get(&thread).cloned().unwrap_or_default()
     }
 
-    /// Keeps `draft` as the draft of `thread`; an empty one is forgotten. Refused past 128 drafts
-    /// or with more than 64 KiB of text: the composer keeps the text, unsaved, and says why.
     pub fn put(&self, w: &mut World, thread: RecordId, draft: Draft) -> Result<(), &'static str> {
         {
             let mut map = self.map.borrow_mut();
@@ -98,7 +82,6 @@ impl Drafts {
         w.set(self.revision, r.wrapping_add(1));
     }
 
-    /// The drafts to save, by thread.
     pub fn saved(&self) -> Vec<SavedDraft> {
         let mut v: Vec<SavedDraft> = self
             .map
@@ -119,8 +102,6 @@ impl Drafts {
         v
     }
 
-    /// Restores saved drafts (at start). A draft over its limits is not restored; the reasons
-    /// are returned for the Program's notices.
     pub fn restore(&self, w: &mut World, saved: Vec<SavedDraft>) -> Vec<&'static str> {
         let mut refused = Vec::new();
         {
@@ -168,7 +149,6 @@ impl Drafts {
     }
 }
 
-/// A part from the JSON it is sent as (a saved draft's attached item).
 fn sent_part(s: &str) -> Option<Part> {
     use serde_json::Value;
     let v: Value = serde_json::from_str(s).ok()?;
@@ -190,7 +170,6 @@ fn sent_part(s: &str) -> Option<Part> {
     })
 }
 
-/// Standard Base64, padded.
 fn decode64(s: &str) -> Option<Vec<u8>> {
     let val = |c: u8| -> Option<u32> {
         Some(match c {

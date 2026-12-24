@@ -1,15 +1,3 @@
-//! The window layout (parity SK91–SK100): the width and row-height cycles, the default opening
-//! width, the movement and resize steps, the gaps, how new application windows open, and
-//! back-and-forth workspace switching. They are fields of `interface.lingua`, beside the
-//! bindings; the Program reads them, hands the Stage what it takes and sets
-//! [`Interface::layout`](super::file::Interface).
-//!
-//! [`summary`] says the active values; [`view`] edits them in a draft of its own. A draft is the
-//! text of each field, so a half-typed value stays as typed; its first problem shows at once and
-//! Save is refused while there is one. Like the bindings' draft it is reviewed against the file
-//! when the active values changed under it ([`super::review`]). The draft is view state: it
-//! outlives the page's rows ([`LayoutState`], a World extension).
-
 use super::file::Interface;
 use super::review::{self, Conflict, ReviewState, Session};
 use crate::model::Model;
@@ -24,7 +12,6 @@ use std::sync::Arc;
 
 pub const TITLE: &str = "Window layout";
 pub const HELP: &str = "Cycle in this order. Use 50% or 1/2; thirds stay exact as 1/3 and 2/3. Changes apply after Save.";
-/// What the Stage takes of the layout today.
 pub const APPLIES: &str = "The resize step applies as soon as it is saved. The width and row-height cycles, the default opening width, the movement step, the gaps, the opening state and back-and-forth switching are kept in the file; applying them is not available yet.";
 pub const BACK_NOTE: &str = "When enabled, selecting the current numbered workspace returns to the previous workspace selected in this view. Background activation stays unchanged. History is kept for this session only.";
 pub const HEIGHT_NOTE: &str = "A row shares its height. Saving this list leaves current windows unchanged; the row-height command applies the next preset.";
@@ -52,27 +39,19 @@ pub const BAD_MOVE: &str = "Use a whole movement step from 1 to 10000 canvas uni
 pub const BAD_RESIZE: &str = "Use a whole resize step from 1 to 10000 logical pixels.";
 pub const BAD_GAP: &str = "Use a whole gap from 0 to 256.";
 pub const BAD_DEFAULT: &str = "Choose a positive default width fraction no greater than one.";
-/// The most presets a cycle holds (SK96).
 pub const MAX_PRESETS: usize = 32;
-/// The most characters a field holds (SK96); the gaps field holds 3.
 pub const FIELD_CHARS: usize = 24;
 
-/// A fraction of the work width or height, reduced: numerator over denominator.
 pub type Ratio = [u16; 2];
 
-/// The window layout as the file holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Values {
     pub width_presets: Vec<Ratio>,
     pub height_presets: Vec<Ratio>,
     pub default_width: Ratio,
-    /// Canvas units, 1 to 10,000.
     pub move_step: u32,
-    /// Logical px, 1 to 10,000.
     pub resize_step: u32,
-    /// 0 to 256.
     pub gaps: u16,
-    /// New application windows open maximized.
     pub maximized: bool,
     pub back_and_forth: bool,
 }
@@ -110,7 +89,6 @@ fn cycle(presets: &[Ratio]) -> String {
 }
 
 impl Values {
-    /// The rules of SK96: the refusal of the first one broken.
     pub fn validate(&self) -> Result<(), String> {
         if self.gaps > 256 {
             return Err(BAD_GAP.into());
@@ -148,7 +126,6 @@ impl Values {
         Ok(())
     }
 
-    /// The summary line (SK91).
     pub fn summary(&self) -> String {
         format!(
             "Width cycle: {} · Row height cycle: {} · Resize step: {} px · Default width: {} · Gaps: {} · New applications: {} · Back-and-forth: {}",
@@ -171,8 +148,6 @@ fn on_off(on: bool) -> &'static str {
     if on { "On" } else { "Off" }
 }
 
-/// Reads a fraction (SK95): "1/3", "2 / 6", "50%", "12,5%", "0.5", ".25"; reduced; above 0 and
-/// at most 100 %; at most 6 decimals and 8 digits in each part.
 pub fn ratio(text: &str) -> Result<Ratio, String> {
     fn integer(text: &str) -> Option<u64> {
         if text.is_empty() || text.len() > 8 || !text.bytes().all(|b| b.is_ascii_digit()) {
@@ -231,7 +206,6 @@ pub fn ratio(text: &str) -> Result<Ratio, String> {
     ])
 }
 
-/// A fraction as shown (SK95): a whole percentage when that is exact, else the fraction.
 pub fn ratio_text(r: Ratio) -> String {
     let (n, d) = (u32::from(r[0]) * 100, u32::from(r[1]));
     if d != 0 && n % d == 0 {
@@ -241,7 +215,6 @@ pub fn ratio_text(r: Ratio) -> String {
     }
 }
 
-/// The draft: each field's text as typed, and the two toggles.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft {
     pub widths: Vec<String>,
@@ -268,7 +241,6 @@ impl Draft {
         }
     }
 
-    /// The values the draft says, or its first problem (SK95, SK96, SK99).
     pub fn candidate(&self) -> Result<Values, String> {
         let presets = |texts: &[String], prefix: &str| {
             texts
@@ -311,7 +283,6 @@ impl Draft {
     }
 }
 
-/// The two cycles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Width,
@@ -326,7 +297,6 @@ impl Kind {
         }
     }
 
-    /// As the accessible names say it (SK97).
     fn noun(self) -> &'static str {
         match self {
             Kind::Width => "width preset",
@@ -363,7 +333,6 @@ impl Kind {
     }
 }
 
-/// A text field of the draft.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Slot {
     Preset(Kind, usize),
@@ -381,18 +350,12 @@ fn maximized(d: &mut Draft) -> &mut bool {
     &mut d.maximized
 }
 
-/// The layout editor's state, kept apart from its rows (a World extension, [`LayoutState::of`]).
 pub struct LayoutState {
     draft: RefCell<Draft>,
-    /// The values the draft began from (a change underneath is shown, SK99).
     pub base: Signal<Values>,
-    /// Changed when the rows must be built again from the draft: a row added, removed or moved,
-    /// a reload, a review applied.
     generation: Signal<u32>,
-    /// Changed at every edit: the status and the toggles' captions follow.
     edits: Signal<u32>,
     pub message: Signal<Arc<str>>,
-    /// The field that takes the keyboard when the rows are built next (SK97).
     focus: Cell<Option<Slot>>,
     pub review: Rc<ReviewState>,
     started: Cell<bool>,
@@ -412,7 +375,6 @@ fn bump(w: &mut World, s: Signal<u32>) {
 }
 
 impl LayoutState {
-    /// The program's one; made at the first call, in a scope of its own under the root.
     pub fn of(w: &mut World) -> Rc<LayoutState> {
         if let Some(s) = w.ext::<LayoutState>() {
             return s;
@@ -435,12 +397,10 @@ impl LayoutState {
         s
     }
 
-    /// The draft as it stands.
     pub fn draft(&self) -> Draft {
         self.draft.borrow().clone()
     }
 
-    /// Starts the draft again from `active`.
     fn load(&self, w: &mut World, active: Values, message: &str) {
         *self.draft.borrow_mut() = Draft::of(&active);
         w.set(self.base, active);
@@ -448,13 +408,11 @@ impl LayoutState {
         w.set(self.message, Arc::from(message));
     }
 
-    /// An edit: the status follows, and the last message goes (SK99).
     fn edited(&self, w: &mut World) {
         bump(w, self.edits);
         w.set(self.message, Arc::from(""));
     }
 
-    /// The rows are built again, the keyboard going to `focus`.
     fn rebuilt(&self, w: &mut World, focus: Option<Slot>) {
         self.focus.set(focus);
         bump(w, self.generation);
@@ -462,8 +420,6 @@ impl LayoutState {
     }
 }
 
-/// The summary (SK91): the heading, the active values, and the width of the selected item while
-/// one is selected.
 pub fn summary(w: &mut World, parent: NodeIdx, m: &Rc<Model>) {
     let file = Interface::of(w);
     look::label(w, parent, BODY, INK, TITLE);
@@ -494,8 +450,6 @@ pub fn summary(w: &mut World, parent: NodeIdx, m: &Rc<Model>) {
     );
 }
 
-/// The editor under `page`: the summary, the draft's fields, its status, the review while one is
-/// open, and Save, Reload, Review, Cancel (SK92–SK94).
 pub fn view(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     let file = Interface::of(w);
     let st = LayoutState::of(w);
@@ -578,7 +532,6 @@ pub fn view(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     });
 }
 
-/// The draft's fields, built from the draft as it stands.
 fn rows(w: &mut World, body: NodeIdx, st: &Rc<LayoutState>) {
     let draft = st.draft();
     let focus = st.focus.take();
@@ -634,7 +587,6 @@ fn rows(w: &mut World, body: NodeIdx, st: &Rc<LayoutState>) {
     look::paragraph(w, body, SMALL, MUTED, OPENING_NOTE);
 }
 
-/// A toggle of the draft: "{caption}: {state}".
 fn flag(
     w: &mut World,
     parent: NodeIdx,
@@ -663,7 +615,6 @@ fn flag(
     );
 }
 
-/// The draft follows what is typed in `field`.
 fn follow(w: &mut World, st: &Rc<LayoutState>, field: NodeIdx, slot: Slot) {
     let s = st.clone();
     w.effect(move |w| {
@@ -687,7 +638,6 @@ fn follow(w: &mut World, st: &Rc<LayoutState>, field: NodeIdx, slot: Slot) {
     });
 }
 
-/// A field of its own under its caption; the gaps field holds 3 characters (SK96).
 fn single(
     w: &mut World,
     parent: NodeIdx,
@@ -713,8 +663,6 @@ fn single(
     }
 }
 
-/// A button of the draft's rows that changes the draft and has the rows built again, the
-/// keyboard going where `act` says; shown and announced as disabled when it cannot act (SK97).
 fn action(
     w: &mut World,
     row: NodeIdx,
@@ -743,7 +691,6 @@ fn action(
     }
 }
 
-/// One cycle (SK93, SK97): a row per preset with Up, Down and Remove, then Add and Reset.
 fn presets(
     w: &mut World,
     body: NodeIdx,
@@ -845,7 +792,6 @@ fn presets(
     );
 }
 
-/// The fields a review compares, as the review names them.
 const FIELDS: [&str; 8] = [
     "width presets",
     "row height presets",
@@ -883,8 +829,6 @@ fn copy_field(to: &mut Values, from: &Values, i: usize) {
     }
 }
 
-/// `mine` and `theirs` merged over `base`, field by field: the result with every conflict left
-/// at `mine`, and the conflicting fields.
 fn merge(base: &Values, mine: &Values, theirs: &Values) -> (Values, Vec<usize>) {
     let mut merged = mine.clone();
     let mut conflicts = Vec::new();
@@ -903,7 +847,6 @@ fn merge(base: &Values, mine: &Values, theirs: &Values) -> (Values, Vec<usize>) 
     (merged, conflicts)
 }
 
-/// The review of the layout draft against the active values, or the draft's problem.
 fn session(w: &mut World, st: &Rc<LayoutState>, layout: Signal<Values>) -> Result<Session, String> {
     let mine = st.draft.borrow().candidate()?;
     let base = w.peek(st.base).unwrap_or_default();

@@ -1,7 +1,3 @@
-//! Bind one complete sheet, including its battery, to a room definition.
-//! The analytic phase map only applies to the five-node circuit whose
-//! topology, polarity and component equations are checked here. Pin names,
-//! designators, part order and the numbering assigned by the solver can vary.
 use super::super::Castle;
 use super::{Circuit, LOWER, Lamps, RAIL, Shared};
 use crate::driver::experiment::{checked::Checked, selected::Sheet};
@@ -19,7 +15,6 @@ use std::sync::Arc;
 pub(crate) struct Source {
     pub path: String,
     pub digest: String,
-    /// Terminal identities and model inputs, independent of drawing coordinates.
     pub topology: String,
     pub which: Which,
     pub(super) contacts: Option<String>,
@@ -28,7 +23,6 @@ pub(crate) struct Source {
     pub circuit: Circuit,
     pub components: [String; 6],
     pub terminals: [String; 5],
-    /// Source-positive terminal followed by its return, in electrical order.
     pub supply: [crate::driver::experiment::selected::Terminal; 2],
     pub led: crate::driver::experiment::selected::Terminal,
     pub timing: crate::driver::experiment::selected::Terminal,

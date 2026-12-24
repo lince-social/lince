@@ -1,5 +1,3 @@
-//! Record coordinates and saved-location projections.
-
 mod projection;
 mod saved;
 
@@ -14,10 +12,6 @@ use crate::StoreError;
 pub use projection::{saved_locations_for_person, saved_locations_for_person_among};
 pub use saved::saved_locations;
 
-/// Stores the coordinates and optional address of a place.
-///
-/// # Errors
-/// Returns an error if the place cannot be written.
 pub async fn create(
     pool: &SqlitePool,
     lat: f64,
@@ -35,10 +29,6 @@ pub async fn create(
     Ok(uid)
 }
 
-/// Reads a place with both coordinates, when present.
-///
-/// # Errors
-/// Returns an error if the coordinates cannot be queried or decoded.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<Place>, StoreError> {
     point(pool, "SELECT lat, lon FROM place WHERE uid = ?", uid).await
 }
@@ -58,10 +48,6 @@ async fn point(
     }))
 }
 
-/// Assigns an existing place to a record.
-///
-/// # Errors
-/// Returns an error if the update fails.
 pub async fn set_record_place(
     pool: &SqlitePool,
     record_uid: &str,
@@ -75,18 +61,10 @@ pub async fn set_record_place(
     Ok(())
 }
 
-/// Reads the coordinates of a record's directly assigned place, when present.
-///
-/// # Errors
-/// Returns an error if the place cannot be queried or decoded.
 pub async fn of_record(pool: &SqlitePool, record_uid: &str) -> Result<Option<Place>, StoreError> {
     point(pool, "SELECT p.lat, p.lon FROM record r LEFT JOIN place p ON p.uid = r.place_uid WHERE r.uid = ?", record_uid).await
 }
 
-/// Requires a saved-location assertion to link distinct records without a quantity or unit.
-///
-/// # Errors
-/// Returns an error for an invalid saved-location assertion or a failed role lookup.
 pub async fn validate_location_assertion_on(
     connection: &mut SqliteConnection,
     predicate: &str,

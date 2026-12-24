@@ -1,6 +1,3 @@
-//! The shared second (DECISIONS LF-3): armed only while a built readout reads it, one label
-//! re-run per tick, nothing at all once nothing shows the time.
-
 mod common;
 
 use common::{pass, setup};

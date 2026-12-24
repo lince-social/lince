@@ -3,8 +3,6 @@ use lince_content::{vocab::ItemId, world::World};
 use lince_laboratory::{acoustic_duct::Method, scalar_study::Study};
 use lince_scene::{Pid, Text, Value};
 use lince_workspace::model::StoreGroup;
-/// The store kind: a canvas descriptor id takes letters, digits, '-' and '_' (the slug turns '.'
-/// into '--'), so the worker method's `/1` revision stays out of it.
 const KIND: &str = "science.acoustic_duct";
 pub(crate) const ENTRY: Entry = Entry {
     kind: KIND,

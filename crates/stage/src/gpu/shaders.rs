@@ -1,9 +1,3 @@
-//! Shader translation: WGSL → SPIR-V with `naga`, off the frame path (design: `02` §4, G6).
-//!
-//! The WGSL sources are compiled into the binary; translation runs once at start-up on the Prep
-//! thread, together with pipeline creation. Besides translating, this module checks that the
-//! WGSL structs have exactly the sizes of their `#[repr(C)]` mirrors in `scene::types`.
-
 use super::{GpuError, GpuResult};
 use crate::scene::types as t;
 use naga::back::spv;
@@ -13,31 +7,20 @@ pub const PRIM_WGSL: &str = include_str!("../../shaders/prim.wgsl");
 pub const GRID_WGSL: &str = include_str!("../../shaders/grid.wgsl");
 pub const BLIT_WGSL: &str = include_str!("../../shaders/blit.wgsl");
 
-/// Classes of prims a flat pipeline may be specialised to (`PRIM_CLASS` in `prim.wgsl`, DR-30).
 pub mod prim_class {
-    /// Every prim: the ubershader.
     pub const ALL: u32 = 0;
-    /// The edge stream's arrows.
     pub const EDGES: u32 = 1;
-    /// The proxy stream's boxes.
     pub const RECTS: u32 = 2;
 }
 
-/// The ubershader for flat views (`spatial == false`) or for spatial ones: `prim.wgsl` with its
-/// `SPATIAL` constant set (C5: "a pipeline specialisation"), for every prim.
 pub fn prim_source(spatial: bool) -> String {
     prim_source_for(spatial, prim_class::ALL)
 }
 
-/// `prim.wgsl` with its `SPATIAL` and `PRIM_CLASS` constants set, as this run translates it: with
-/// the gradient kind spliced in when the gate of unvalidated GPU paths is open (render's DR-89,
-/// `super::gradient`), else exactly the file.
 pub fn prim_source_for(spatial: bool, class: u32) -> String {
     super::gradient::applied(preview_lines(prim_source_for_file(spatial, class)))
 }
 
-/// The store miniatures' minimum line width (`PREVIEW_LINES` in `prim.wgsl`) switched on while its
-/// gate allows it (render's DR-89); the source as it is otherwise.
 fn preview_lines(src: String) -> String {
     let src = if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_LINES) {
         src.replacen(
@@ -68,14 +51,11 @@ fn preview_lines(src: String) -> String {
     }
 }
 
-/// `prim.wgsl` as it is in the file, with its `SPATIAL` and `PRIM_CLASS` constants set.
 pub fn prim_source_for_file(spatial: bool, class: u32) -> String {
     let weight = lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT);
     PRIM_WGSL.replacen("enable wgpu_binding_array;", &format!("enable wgpu_binding_array;\nconst SPATIAL: bool = {spatial};\nconst PRIM_CLASS: u32 = {class}u;\nconst GLYPH_WEIGHT: bool = {weight};"), 1)
 }
 
-/// SPIR-V of the pipelines the first frame needs: the flat ubershader and the background. The
-/// rest ([`LateShaders`]) is translated by the late Prep step while the first frames are drawn.
 #[derive(Clone, Debug)]
 pub struct ShaderSet {
     pub prim_vs: Vec<u32>,
@@ -84,33 +64,25 @@ pub struct ShaderSet {
     pub grid_fs: Vec<u32>,
 }
 
-/// SPIR-V of the pipelines no first frame needs: spatial views, world layers, blits, and the flat
-/// ubershader specialised to the edge stream and to the proxy stream (DR-30; until they exist the
-/// general one draws those too).
 #[derive(Clone, Debug)]
 pub struct LateShaders {
-    /// The ubershader of spatial views.
     pub spatial_vs: Vec<u32>,
     pub spatial_fs: Vec<u32>,
     pub edges_vs: Vec<u32>,
     pub edges_fs: Vec<u32>,
     pub rects_vs: Vec<u32>,
     pub rects_fs: Vec<u32>,
-    /// WorldBlit and OverBlit.
     pub blit_vs: Vec<u32>,
     pub blit_fs: Vec<u32>,
-    /// The World workstream's passes (`lince_world::shaders`); `None` when not asked for.
     pub world: Option<super::world::WorldShaders>,
 }
 
-/// A parsed and validated module.
 #[derive(Debug)]
 pub struct Checked {
     pub module: naga::Module,
     pub info: naga::valid::ModuleInfo,
 }
 
-/// Capabilities the engine's own shaders use.
 fn capabilities() -> Capabilities {
     Capabilities::STORAGE_BUFFER_BINDING_ARRAY
         | Capabilities::STORAGE_BUFFER_BINDING_ARRAY_NON_UNIFORM_INDEXING
@@ -119,7 +91,6 @@ fn capabilities() -> Capabilities {
         | Capabilities::IMMEDIATES
 }
 
-/// Parses and validates WGSL. Errors carry the source excerpt.
 pub fn check(source: &str, name: &str) -> GpuResult<Checked> {
     let module = naga::front::wgsl::parse_str(source)
         .map_err(|e| GpuError::Shader(e.emit_to_string_with_path(source, name)))?;
@@ -129,8 +100,6 @@ pub fn check(source: &str, name: &str) -> GpuResult<Checked> {
     Ok(Checked { module, info })
 }
 
-/// Writes one entry point as SPIR-V 1.5 (Vulkan 1.2+), Vulkan clip space (no Y flip: the
-/// shaders compute device coordinates with y down).
 pub fn to_spirv(checked: &Checked, stage: naga::ShaderStage, entry: &str) -> GpuResult<Vec<u32>> {
     let mut options = spv::Options {
         lang_version: (1, 5),
@@ -175,7 +144,6 @@ fn member_offset(module: &naga::Module, strukt: &str, member: &str) -> Option<u3
         })
 }
 
-/// Asserts that WGSL and Rust agree on every shared layout.
 pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> {
     let sizes: [(&str, usize); 9] = [
         ("Prim", size_of::<t::Prim>()),
@@ -240,8 +208,6 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
     Ok(())
 }
 
-/// What the first frame's SPIR-V depends on: the sources, naga's version and the Rust mirrors'
-/// sizes (`check_layouts` compares them), so a cached translation is one that passed the check.
 fn first_frame_key() -> u64 {
     let mut bytes = Vec::with_capacity(PRIM_WGSL.len() + GRID_WGSL.len() + 64);
     bytes.extend_from_slice(PRIM_WGSL.as_bytes());
@@ -278,11 +244,8 @@ fn first_frame_key() -> u64 {
     super::cache_file::fnv1a(&bytes)
 }
 
-/// Magic of the first frame's SPIR-V cache file.
 const SPIRV_MAGIC: &[u8; 8] = b"LNCSTSP1";
 
-/// The first frame's SPIR-V: four arrays of words, each its length first, after a magic and the
-/// key; then the sum of all of it.
 fn encode_spirv(key: u64, set: &ShaderSet) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(SPIRV_MAGIC);
@@ -298,7 +261,6 @@ fn encode_spirv(key: u64, set: &ShaderSet) -> Vec<u8> {
     out
 }
 
-/// The first frame's SPIR-V of a file written for `key`, when its sum and shape hold.
 fn decode_spirv(file: &[u8], key: u64) -> Option<ShaderSet> {
     let body = file.len().checked_sub(8).map(|n| &file[..n])?;
     if file.len() < 24
@@ -331,9 +293,6 @@ fn decode_spirv(file: &[u8], key: u64) -> Option<ShaderSet> {
     (at == body.len()).then_some(set)
 }
 
-/// Translates the shaders of the first frame, or reads them from their cache file (render's
-/// DR-74: naga took about 7 ms of every start). Runs on the Prep thread, before the first frame;
-/// `LINCE_STAGE_SHADER_CACHE=off` always translates.
 pub fn translate_first_frame() -> GpuResult<ShaderSet> {
     let t0 = std::time::Instant::now();
     let key = first_frame_key();
@@ -371,7 +330,6 @@ pub fn translate_first_frame() -> GpuResult<ShaderSet> {
     Ok(set)
 }
 
-/// Translates the shaders of the first frame with naga.
 fn translate_first_frame_uncached() -> GpuResult<ShaderSet> {
     let prim = check(&prim_source(false), "prim.wgsl")?;
     let grid = check(GRID_WGSL, "grid.wgsl")?;
@@ -385,14 +343,10 @@ fn translate_first_frame_uncached() -> GpuResult<ShaderSet> {
     Ok(set)
 }
 
-/// Translates the shaders no first frame needs. Runs on the late Prep step.
 pub fn translate_late() -> GpuResult<LateShaders> {
     translate_late_for(true, true, true)
 }
 
-/// The late SPIR-V a step needs (render's DR-82): the flat ubershader's edge and rect
-/// specialisations (`flat`), the spatial ubershader and the blit (`spatial`), the World's passes
-/// (`world`). What is not asked for is left empty.
 pub fn translate_late_for(flat: bool, spatial: bool, world: bool) -> GpuResult<LateShaders> {
     let pair = |src: &str, what: &str| -> GpuResult<(Vec<u32>, Vec<u32>)> {
         let m = check(src, what)?;

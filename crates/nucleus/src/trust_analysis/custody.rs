@@ -1,5 +1,3 @@
-//! Custody policy, signed custody agreements, and control commands.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

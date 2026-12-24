@@ -1,5 +1,3 @@
-//! An ephemeral Square presentation. Content handles starts, stops and
-//! completed decisions. The worker owns sample processing and Stage exchange.
 mod acquisition;
 mod channel;
 pub(crate) mod local;

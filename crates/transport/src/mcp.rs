@@ -174,11 +174,8 @@ async fn authorize(
     Ok(next.run(request).await)
 }
 
-/// A local MCP server and the credential issued for that connection.
 pub struct Connection {
-    /// Loopback URL for the MCP endpoint.
     pub url: String,
-    /// Bearer token that authorizes requests to this connection.
     pub token: Secret,
     closed: CancellationToken,
     server: JoinHandle<()>,
@@ -194,10 +191,6 @@ impl fmt::Debug for Connection {
 }
 
 impl Connection {
-    /// Starts a loopback MCP server for the supplied tool scope.
-    ///
-    /// # Errors
-    /// Returns a diagnostic if token generation fails or the listener cannot be opened.
     pub async fn open(native: NativeTools) -> Result<Self, String> {
         let token = new_token()?;
         let listener = TcpListener::bind("127.0.0.1:0")
@@ -252,12 +245,10 @@ impl Connection {
         })
     }
 
-    /// Reports whether this connection has stopped accepting tool calls.
     pub fn is_closed(&self) -> bool {
         self.closed.is_cancelled()
     }
 
-    /// Revokes tool access and stops pending native work for this connection.
     pub async fn close(&self) {
         self.closed.cancel();
         self.native.close().await;
@@ -265,7 +256,6 @@ impl Connection {
     }
 }
 
-/// Issue a fresh credential for one independent pairing or temporary thread.
 pub fn new_token() -> Result<Secret, String> {
     let mut secret = [0u8; 32];
     getrandom::fill(&mut secret).map_err(|_| "Cannot generate an agent connection token.")?;

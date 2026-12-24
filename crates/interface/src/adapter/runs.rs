@@ -1,24 +1,3 @@
-//! Runs (Content's C-122; the Program's P-76, `main`'s one-off in the adapter): long work a component
-//! asks of the backend — a simulation, an analysis, a preview — with progress, a quick Stop and
-//! data at its end.
-//!
-//! A component plugs its runs in like its computed queries (`computed.rs`): a parser in its adapter
-//! file, listed in [`RUNNERS`], reads its own run specs into a [`Run`]. [`Runs`] does the rest for
-//! every one alike:
-//!
-//! - **Each run is its own task** on the Cell's runtime, never awaited inside the request loop, so
-//!   a Stop is never queued behind it. At most four previews run at once (Life's Q4); a fifth
-//!   waits for a turn.
-//! - **Stop ends the work**, not only its display. The run's flag is set, and the run checks it at
-//!   most about 10 ms of work apart: blocking work runs on the runtime's blocking threads and
-//!   returns when it sees the flag. Its task is aborted at its next await. `Receipt::Stopped`, with
-//!   the newest partial result, goes out at once, and the run's end is never reported.
-//! - **Progress** is latest-only. A run's progress replaces what was not sent yet and wakes the
-//!   loop only when nothing was waiting. At most one message goes out per 16 ms per run; the
-//!   newest one not sent goes out before the run's receipt.
-//! - **The end** is `Receipt::Done` with the run's reply (data the component's crate types), or its
-//!   error.
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -30,12 +9,9 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::bus::{MutationId, Progress, Reply};
 
-/// Every run's asks of the Cell ([`RunCtx::asked`]) and progress reports ([`RunCtx::progress`]),
-/// counted for the program's life: what a case's `idle` step compares (`driver::run`).
 static ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static PROGRESSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// How often the runs asked the Cell, and reported progress, since the program started.
 pub fn activity() -> (u64, u64) {
     (
         ASKED.load(Ordering::Relaxed),
@@ -43,25 +19,17 @@ pub fn activity() -> (u64, u64) {
     )
 }
 
-/// What a run hands back at its end.
 pub type Outcome = Result<Option<Reply>, Arc<str>>;
-/// A run's work, as a future on the Cell's runtime.
 pub type Work = Pin<Box<dyn Future<Output = Outcome> + Send>>;
-/// One component's run parser: the run `spec` asks for (`record`: the Record it is about, as a uid;
-/// `uid`: any Record's uid from Content's id, for the Records a spec names) when the spec is this
-/// component's, or why it does not read; `None` for another component's spec.
 pub type Parse = fn(
     spec: &str,
     record: Option<&str>,
     uid: &dyn Fn(u64) -> Option<String>,
 ) -> Option<Result<Box<dyn Run>, String>>;
 
-/// At most this many previews run at once (Life's Q4).
 pub const PREVIEWS: usize = 4;
-/// Progress goes out at most this often per run.
 pub const PROGRESS_EVERY: Duration = Duration::from_millis(16);
 
-/// The components' run parsers, asked in order: each component's adapter file adds its line.
 pub const RUNNERS: &[Parse] = &[
     crate::demeter::run,
     super::instinct::run,
@@ -75,7 +43,6 @@ pub const RUNNERS: &[Parse] = &[
     super::ide::run,
 ];
 
-/// The run `spec` asks for, from the first component that reads it.
 pub fn parse(
     spec: &str,
     record: Option<&str>,
@@ -84,44 +51,32 @@ pub fn parse(
     RUNNERS.iter().find_map(|p| p(spec, record, uid))
 }
 
-/// One run of a component, ready to start.
 pub trait Run: Send + 'static {
-    /// Whether it is a preview (at most [`PREVIEWS`] at once).
     fn preview(&self) -> bool {
         false
     }
-    /// The work, on the Cell's runtime. Blocking work goes to `tokio::task::spawn_blocking` and
-    /// checks [`RunCtx::stopped`] at most about 10 ms apart.
     fn start(self: Box<Self>, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work;
 }
 
-/// What a run sees while it works: its Stop, where its progress goes, and the Cell's data
-/// changing.
 #[derive(Clone)]
 pub struct RunCtx {
     stop: Arc<AtomicBool>,
     progress: Arc<Mutex<Option<Progress>>>,
     wake: UnboundedSender<MutationId>,
     id: MutationId,
-    /// The data's version (bumped at each data event), and the one the run last saw.
     data: tokio::sync::watch::Receiver<u64>,
     seen: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl RunCtx {
-    /// Whether the user stopped the run.
     pub fn stopped(&self) -> bool {
         self.stop.load(Ordering::Acquire)
     }
 
-    /// Counts one ask of the Cell for what the run follows (a status read), for [`activity`]:
-    /// a run at rest asks nothing.
     pub fn asked(&self) {
         ASKED.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// How far the run got. It replaces the progress not sent yet, and wakes the adapter only
-    /// when none was waiting.
     pub fn progress(&self, p: Progress) {
         PROGRESSED.fetch_add(1, Ordering::Relaxed);
         let was_empty = self
@@ -134,10 +89,6 @@ impl RunCtx {
         }
     }
 
-    /// Resolves at the first data event (`computed::Event::data`: a fact, facts, a refresh) after
-    /// the version the run last saw, so a change between two evaluations is not lost; the first
-    /// call after the start waits for the next one. A reading that follows the data (Life's K48,
-    /// K50) waits here between its values.
     pub fn changed(&self) -> impl Future<Output = ()> + Send + 'static {
         let mut data = self.data.clone();
         let seen = Arc::clone(&self.seen);
@@ -155,21 +106,16 @@ impl RunCtx {
     }
 }
 
-/// A run under way.
 struct Running {
     stop: Arc<AtomicBool>,
     task: tokio::task::AbortHandle,
     progress: Arc<Mutex<Option<Progress>>>,
-    /// When its progress last went out.
     sent: Option<Instant>,
-    /// Progress waits for its 16 ms.
     held: bool,
-    /// The newest partial result sent.
     partial: Option<Reply>,
 }
 
 impl Running {
-    /// The progress waiting, taken, as sent `now`.
     fn take(&mut self, now: Instant) -> Option<Progress> {
         let p = self.progress.lock().ok()?.take()?;
         self.sent = Some(now);
@@ -180,15 +126,11 @@ impl Running {
     }
 }
 
-/// What the adapter's loop hears from its runs.
 pub struct Heard {
-    /// A run's end, with its outcome.
     pub ends: UnboundedReceiver<(MutationId, Outcome)>,
-    /// A run has progress waiting.
     pub wakes: UnboundedReceiver<MutationId>,
 }
 
-/// The adapter's runs.
 pub struct Runs {
     running: HashMap<MutationId, Running>,
     ends: UnboundedSender<(MutationId, Outcome)>,
@@ -217,15 +159,12 @@ impl Runs {
         )
     }
 
-    /// The Cell's data changed (a data event): the runs waiting in [`RunCtx::changed`] go on.
     pub fn data_changed(&self) {
         if !self.running.is_empty() {
             self.data.send_modify(|v| *v = v.wrapping_add(1));
         }
     }
 
-    /// Starts `work` as its own task on the current runtime; a `preview` waits for one of the
-    /// [`PREVIEWS`] turns first.
     pub fn start(
         &mut self,
         id: MutationId,
@@ -270,8 +209,6 @@ impl Runs {
         );
     }
 
-    /// Stops run `id`: its flag set and its task aborted. The newest partial result comes back, or
-    /// `None` when no such run is under way (it ended, or was stopped).
     pub fn stop(&mut self, id: MutationId) -> Option<Option<Reply>> {
         let r = self.running.remove(&id)?;
         r.stop.store(true, Ordering::Release);
@@ -285,8 +222,6 @@ impl Runs {
         Some(waiting.or(r.partial))
     }
 
-    /// Run `id` ended with `outcome`: its progress not sent yet and the outcome, or `None` when it
-    /// was stopped first.
     pub fn ended(
         &mut self,
         id: MutationId,
@@ -297,8 +232,6 @@ impl Runs {
         Some((last, outcome))
     }
 
-    /// Run `id` has progress waiting: it, when 16 ms passed since its last one went out; else it
-    /// waits for [`Runs::flush`].
     pub fn woke(&mut self, id: MutationId, now: Instant) -> Option<Progress> {
         let r = self.running.get_mut(&id)?;
         if r.sent
@@ -310,7 +243,6 @@ impl Runs {
         r.take(now)
     }
 
-    /// When the next progress that waits is due.
     pub fn next_flush(&self) -> Option<Instant> {
         self.running
             .values()
@@ -320,7 +252,6 @@ impl Runs {
             .min()
     }
 
-    /// The progress that waited and is due `now`.
     pub fn flush(&mut self, now: Instant) -> Vec<(MutationId, Progress)> {
         let mut out = Vec::new();
         for (id, r) in &mut self.running {
@@ -338,7 +269,6 @@ impl Runs {
     }
 }
 
-/// The adapter going stops every run's work.
 impl Drop for Runs {
     fn drop(&mut self) {
         for r in self.running.values() {
@@ -348,8 +278,6 @@ impl Drop for Runs {
     }
 }
 
-/// Exercise a finite owner operation on the same queue as a mounted panel.
-/// The fixture owns its Cell, its scratch directories, and the submitted ID.
 #[cfg(test)]
 pub(crate) async fn finish_for_test(
     id: MutationId, work: impl FnOnce(RunCtx) -> Work + Send + 'static,
@@ -394,8 +322,6 @@ mod tests {
         }
     }
 
-    /// `main`'s condition: a Stop ends the backend's work, not only its display. Blocking work
-    /// checking its flag returns, does nothing more, and its end is never reported.
     #[test]
     fn a_stopped_run_ends_its_work() {
         runtime().block_on(async {
@@ -448,8 +374,6 @@ mod tests {
         });
     }
 
-    /// Four previews run at once and a fifth waits its turn; each run ends with its data, after
-    /// its newest progress.
     #[test]
     fn previews_take_turns_and_a_run_ends_with_its_data() {
         runtime().block_on(async {
@@ -502,8 +426,6 @@ mod tests {
         });
     }
 
-    /// A reading that follows the data waits for the next data event, and one that came while it
-    /// evaluated is not lost.
     #[test]
     fn a_run_waits_for_the_data_to_change() {
         runtime().block_on(async {
@@ -539,8 +461,6 @@ mod tests {
         });
     }
 
-    /// At most one progress message per 16 ms per run, the newest; a run wakes the adapter only
-    /// when nothing was waiting.
     #[test]
     fn progress_is_the_newest_at_most_every_16_ms() {
         runtime().block_on(async {

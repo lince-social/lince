@@ -1,13 +1,3 @@
-//! Scaffolding of the proof (design: `04d` §7 P1): a rig that starts the Stage with its
-//! stand-in threads on a host, builds the synthetic scene, and lets a driver thread script it.
-//!
-//! The driver is the measurement harness. It is the only thread here that sleeps on a timer,
-//! and it is outside the design: its wake-ups are reported separately.
-//!
-//! The rig, the headless device Stage ([`device`]), the H2 scene ([`h2`]) and the waits of
-//! [`ready`] are always built (tests drive them); the scenarios, the H2 flight, the flat splats
-//! and the `/proc` readings are built only with the `measure` feature.
-
 pub mod device;
 #[cfg(feature = "measure")]
 pub mod flat_splats;
@@ -43,35 +33,23 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// Which host the Stage runs on.
 #[derive(Clone, Debug)]
 pub enum HostChoice {
-    /// Off-screen outputs with virtual vblanks: E (1920×1080) and, if asked, L (1366×768).
     Headless,
-    /// The same outputs with no GPU at all (DECISIONS.md D-60).
     Null,
-    /// Windows in the running Wayland compositor.
     Nested(NestedOptions),
 }
 
-/// The synthetic scene of H1 (`04d` §1): cards on a grid, linked by edges.
 #[derive(Clone, Debug)]
 pub struct SceneSpec {
-    /// Cards on the busy output's workspace.
     pub items: u32,
     pub cols: u32,
-    /// Grid pitch in world units.
     pub pitch: [f64; 2],
-    /// Half extents of a card: 280 × 112 units.
     pub half_ext: [f32; 3],
     pub edges: u32,
-    /// Static cards on the idle output's workspace.
     pub idle_items: u32,
-    /// Overview zoom: every card in view at Summary level.
     pub zoom: f64,
     pub look: SummaryLook,
-    /// The background grid's lines (off: the background is a flat fill; a measurement of what
-    /// the grid costs).
     pub grid: bool,
 }
 
@@ -91,16 +69,13 @@ impl Default for SceneSpec {
     }
 }
 
-/// Configuration of a rig.
 #[derive(Clone, Debug)]
 pub struct RigConfig {
     pub host: HostChoice,
     pub scene: SceneSpec,
     pub stage: StageConfig,
-    /// A second, idle output showing another workspace.
     pub second_output: bool,
     pub validation: bool,
-    /// Outputs of the headless host, instead of the reference pair E and L.
     pub headless_outputs: Option<Vec<HeadlessOutput>>,
 }
 
@@ -117,7 +92,6 @@ impl Default for RigConfig {
     }
 }
 
-/// Facts about a running rig.
 #[derive(Clone, Debug)]
 pub struct RigInfo {
     pub device: DeviceInfo,
@@ -125,30 +99,23 @@ pub struct RigInfo {
     pub items: u32,
     pub edges: u32,
     pub idle_items: u32,
-    /// An item near the middle of the busy view: the typing scenario's target.
     pub focus_item: ItemId,
     pub first_item: ItemId,
-    /// View of the busy output and its camera.
     pub view: u32,
     pub centre: [f64; 2],
     pub zoom: f64,
-    /// World extent of the layout along x.
     pub extent_x: [f64; 2],
     pub host_name: String,
-    /// Host-specific facts (present mode, swapchain images, ...).
     pub host_info: serde_json::Value,
-    /// Helper threads of the host.
     pub host_threads: Vec<(String, Arc<ThreadStats>)>,
 }
 
-/// A named thread of the rig with its counters.
 #[derive(Clone, Debug)]
 pub struct RigThread {
     pub name: String,
     pub stats: Arc<ThreadStats>,
 }
 
-/// Everything the threads report at the end.
 #[derive(Debug)]
 pub struct RigReport {
     pub stage: StageReport,
@@ -157,30 +124,21 @@ pub struct RigReport {
     pub raster: RasterReport,
 }
 
-/// How long the parts of a rig's start took, ns (the `startup` scenario).
 #[derive(Debug, Default)]
 pub struct StartupClock {
-    /// `Gpu::new`: the Vulkan instance and device.
     pub gpu_ns: std::sync::atomic::AtomicU64,
-    /// The host's outputs and targets.
     pub host_ns: std::sync::atomic::AtomicU64,
-    /// `Stage::new`: frame pool, tables, bindings and the Prep thread's shaders and pipelines.
     pub stage_ns: std::sync::atomic::AtomicU64,
-    /// The synthetic scene.
     pub scene_ns: std::sync::atomic::AtomicU64,
 }
 
-/// A running Stage with its stand-ins.
 pub struct Rig {
     ctl: Sender<StageCtl>,
     pub status: Arc<StageStatus>,
     pub threads: Vec<RigThread>,
     pub info: RigInfo,
-    /// The DRM clients (GPU device files) open when the Stage's device was made: the Stage's
-    /// own, told apart from those of synthetic programs made later.
     #[cfg(feature = "measure")]
     pub stage_drm: Vec<u64>,
-    /// How long the start took, by part.
     pub startup: Arc<StartupClock>,
     stage_join: JoinHandle<Result<StageReport, String>>,
     content_join: JoinHandle<Result<ContentReport, String>>,
@@ -202,7 +160,6 @@ struct Built {
     info: RigInfo,
 }
 
-/// A small deterministic generator, so that every run builds the same scene.
 #[derive(Debug)]
 pub struct Rng(pub u64);
 
@@ -214,7 +171,6 @@ impl Rng {
         (self.0 >> 32) as u32
     }
 
-    /// Uniform in `[0, 1)`.
     pub fn unit(&mut self) -> f32 {
         (self.next_u32() >> 8) as f32 / (1u32 << 24) as f32
     }
@@ -225,7 +181,6 @@ const WORDS: [&str; 16] = [
     "Kestrel", "Lumen", "Meridian", "Nimbus", "Orchid", "Quartz",
 ];
 
-/// Frame colours of the cards: a few muted hues.
 const CARD_COLOURS: [(u8, u8, u8); 6] = [
     (38, 44, 58),
     (44, 40, 60),
@@ -407,7 +362,6 @@ struct StageStart {
     startup: Arc<StartupClock>,
 }
 
-/// How the stage thread builds its Stage once a host exists.
 type BuildStage<H> = Box<
     dyn FnOnce(
         StageLinks,
@@ -417,8 +371,6 @@ type BuildStage<H> = Box<
     ) -> crate::gpu::GpuResult<(Stage<H>, lince_wire::ContentGrants)>,
 >;
 
-/// Body of the stage thread once a host exists: build the Stage and the scene, start the
-/// stand-ins, run, shut down.
 fn stage_main<H: Host>(
     build: BuildStage<H>,
     device: DeviceInfo,
@@ -502,7 +454,6 @@ fn check_stage(status: &StageStatus) -> Result<(), String> {
 }
 
 impl Rig {
-    /// Starts the Stage thread, the stand-in threads and builds the scene.
     pub fn start(cfg: RigConfig) -> Result<Rig, String> {
         let io = |e: std::io::Error| e.to_string();
         let status = Arc::new(StageStatus::default());
@@ -708,12 +659,10 @@ impl Rig {
         })
     }
 
-    /// Sends a control message to the Stage.
     pub fn send(&mut self, ctl: StageCtl) {
         self.ctl.send(ctl);
     }
 
-    /// Polls `pred` every millisecond until it holds or `timeout` passes.
     pub fn wait_until(&self, timeout: Duration, pred: impl Fn(&StageStatus) -> bool) -> bool {
         let deadline = Instant::now() + timeout;
         loop {
@@ -730,7 +679,6 @@ impl Rig {
         }
     }
 
-    /// Stops every thread and collects their reports.
     pub fn finish(mut self) -> Result<RigReport, String> {
         self.ctl.send(StageCtl::Stop);
         let stage = self

@@ -1,4 +1,3 @@
-//! An interrupted read must not discard the only connection to an in-memory Cell.
 use store::Store;
 
 #[tokio::test]

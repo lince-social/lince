@@ -1,33 +1,3 @@
-//! The offline **starting library** (Behavior, "Provide an offline starting library with
-//! editable resistor, capacitor, inductor, switch, linear potentiometer, diode, LED and connector
-//! examples, a virtual supply and measuring instruments. Declare exactly what each supports. Each
-//! part uses the public authoring path. A connector may specify only contact groups. Simulated
-//! light output may be limited to a current indicator.").
-//!
-//! **Offline.** Every example is built here, in the installed program, from the rows of
-//! [`PARTS`] and [`INSTRUMENTS`]: nothing is fetched, and a blank project on a machine with no
-//! network starts from them.
-//!
-//! **The public authoring path, and nothing else.** A part example is made exactly as a builder
-//! makes one in New component: a [`ComponentDraft`] drawn pin by pin (and pad by pad for the
-//! connector), its behavior written and read back by [`super::author`], linked through the
-//! variant's own terminal map by [`super::link`]. `Start from example` hands that draft and model
-//! to the editor as a local copy, so it is changed, published (`Publish revision`) and accepted
-//! into the project library (`Accept library edit`) with the same controls as any component.
-//!
-//! **Declared support.** [`declaration`] states, for each example, its model, analyses, elements,
-//! controls and every limit the model records, beside what the example itself declares: the
-//! connector only its contact groups (no behavior model; the sheet joins each group, and the
-//! bench compiles it as terminals), the LED only a current indicator, lit above 5 mA, with no
-//! luminous flux. The virtual supply and the measuring instruments are not parts: they belong to
-//! an experiment and are added on the bench, and each says which control adds it and what it
-//! does and does not model.
-//!
-//! **On the bench.** A part placed from the library carries `Ailuros Model` and `Ailuros Model
-//! Pins`; the bench's compiled circuit expands that model per occurrence
-//! ([`crate::driver::experiment::model::linked`]), so the diode and LED reach it as their own
-//! exponential junctions.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -40,30 +10,18 @@ use lince_mixed_signal::behavior::{self, ControlSpec};
 use super::super::super::Castle;
 use super::{Authored, Family, author, link};
 
-/// One part example: how it is drawn and the behavior it is given, as a builder would type it.
 pub(crate) struct Part {
-    /// What the builder types in `Starting example`.
     pub(crate) name: &'static str,
-    /// The component name the draft is drawn under.
     pub(crate) component: &'static str,
     pub(crate) reference: &'static str,
-    /// The behavior family and the `Model value` typed for it; `None` for the connector, which
-    /// has contact groups and no behavior.
     pub(crate) model: Option<(Family, &'static str)>,
-    /// Pin number and name, drawn on the left in this order.
     pub(crate) pins: &'static [(&'static str, &'static str)],
-    /// Pads beyond the pins' own, each joined to a pin's function: a contact group.
     pub(crate) joined: &'static [(&'static str, &'static str)],
-    /// The variant's terminal map.
     pub(crate) map: &'static str,
-    /// The leads of a leaded example, in a row from pin 1: their pitch and their thickness, mm.
-    /// `None` for the connector, whose contacts are its sketched pads.
     pub(crate) leads: Option<(&'static str, &'static str)>,
-    /// What the example declares beyond its model.
     pub(crate) declares: &'static str,
 }
 
-/// What every part example supports where it is placed.
 const PLACED: &str = "leaded: its leads are placed on the breadboard with no footprint; on the \
                       bench the compiled circuit expands its linked model";
 
@@ -176,10 +134,8 @@ pub(crate) const PARTS: [Part; 9] = [
     },
 ];
 
-/// A virtual supply or measuring instrument: an experiment's own, never a sheet part.
 pub(crate) struct Instrument {
     pub(crate) name: &'static str,
-    /// The bench control that adds it.
     pub(crate) control: &'static str,
     pub(crate) declares: &'static str,
 }
@@ -213,20 +169,15 @@ pub(crate) const INSTRUMENTS: [Instrument; 4] = [
     },
 ];
 
-/// What `Start from example` opens.
 #[derive(Clone, Debug)]
 pub(crate) enum Started {
-    /// A part: its draft and, but for the connector, its behavior, both ready to edit.
     Part {
         draft: Box<ComponentDraft>,
         model: Option<Box<Authored>>,
     },
-    /// An instrument: what it is and where it is added.
     Instrument(String),
 }
 
-/// The part example through the public authoring path: drawn, its behavior authored and read
-/// back, and linked through its own terminal map.
 pub(crate) fn build(part: &Part) -> Result<(ComponentDraft, Option<Authored>), String> {
     let mut draft = ComponentDraft::new(part.component, part.reference)?;
     draft.draw_body("5.08", if part.pins.len() > 3 { "12.7" } else { "10.16" })?;
@@ -264,7 +215,6 @@ pub(crate) fn build(part: &Part) -> Result<(ComponentDraft, Option<Authored>), S
     Ok((draft, authored))
 }
 
-/// The example a builder typed, refused by name when the library has none.
 pub(crate) fn start(name: &str) -> Result<Started, String> {
     let wanted = name.trim().to_ascii_lowercase();
     if let Some(part) = PARTS.iter().find(|p| p.name.to_ascii_lowercase() == wanted) {
@@ -295,7 +245,6 @@ pub(crate) fn start(name: &str) -> Result<Started, String> {
     ))
 }
 
-/// What one part example supports, stated from its own model and its declaration.
 pub(crate) fn declaration(part: &Part) -> String {
     let built = build(part);
     let (draft, authored) = match built {
@@ -359,7 +308,6 @@ pub(crate) fn declaration(part: &Part) -> String {
     )
 }
 
-/// The whole library in words: every part and every instrument with what it supports.
 pub(crate) fn catalogue() -> String {
     PARTS
         .iter()
@@ -374,8 +322,6 @@ pub(crate) fn catalogue() -> String {
         .join(" | ")
 }
 
-/// `Starting example` and `Start from example`, and the value `Starting library`: open any
-/// example as a local copy in the component editor.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     super::devices::controls(w, section, view);
     let row = look::wrap_row(w, section);
@@ -440,9 +386,6 @@ mod tests {
     use crate::driver::experiment::circuit::{Device, device};
     use crate::driver::experiment::selected::Sheet;
 
-    /// Every example is made through New component's own calls and says what it supports; the
-    /// connector carries contact groups and nothing else; the instruments say where they are
-    /// added; a name the library lacks is refused with the list.
     #[test]
     fn every_starting_example_is_authored_through_the_public_path_and_declares_its_support() {
         let shown = catalogue();
@@ -547,7 +490,6 @@ mod tests {
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
     const SHEET: &str = "electronics/divider.kicad_sch";
-    /// R2's value field in that sheet, unique by its position.
     const R2_VALUE: &str = "(property \"Value\" \"1k\" (at 106.68 58.42 0)";
 
     fn divider() -> String {
@@ -559,8 +501,6 @@ mod tests {
         text
     }
 
-    /// The divider with R2 replaced by a part linking `link` through `map` and pinning `digest`
-    /// (none when empty), and `models` as the project's model files.
     fn linked_r2(link: &str, map: &str, digest: &str, models: BTreeMap<String, Vec<u8>>) -> Sheet {
         let pin = if digest.is_empty() {
             String::new()
@@ -583,10 +523,6 @@ mod tests {
             .with_models(models)
     }
 
-    /// The starting LED, placed as R2 of the divider (5 V through R1 = 1 kΩ), reaches the
-    /// bench's compiled circuit as its own exponential junction, and the solved operating point
-    /// is the one a bisection of `5 − V = 1 kΩ × Is (exp(V / 0.1) − 1)` finds by hand: about
-    /// 3 mA, so the indicator is dark. A swapped map and a missing file are said at R2.
     #[test]
     fn a_starting_led_placed_on_the_sheet_reaches_the_bench_as_its_own_junction() {
         let Ok(Started::Part { model: Some(led), .. }) = start("LED") else {
@@ -676,11 +612,6 @@ mod tests {
         assert!(said.contains("is not in this project"), "{said}");
     }
 
-    /// Behavior, "Use the manifest digest to pin the file": the starting LED's link pins the
-    /// model's bytes by their SHA-256, worked out here with `sha2` apart from the editor. The
-    /// file edited by hand while it keeps revision 1 still reads and checks, but R2 is refused at
-    /// the link by digest and is not solved from the edited bytes; a link that pins nothing is
-    /// refused too. The unedited file links.
     #[test]
     fn a_model_edited_without_a_new_revision_is_refused_by_its_digest_at_link() {
         use sha2::{Digest as _, Sha256};

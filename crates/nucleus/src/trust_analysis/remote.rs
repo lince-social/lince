@@ -1,5 +1,3 @@
-//! Contracts for reviewed remote evidence queries and background jobs.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

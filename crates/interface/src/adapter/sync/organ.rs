@@ -70,8 +70,6 @@ const GROUPS: &[(&str, &[&str])] = &[
         ],
     ),
 ];
-/// The old Castle's general actions only for what its pages did with them: an Organ Record's text
-/// or deletion, an Organ's File Sync, this Cell's Karma runtime.
 async fn allowed(cell: &CellRuntime, payload: &Value) -> Result<(), String> {
     let organ = |uid: &str| {
         let uid = uid.to_owned();

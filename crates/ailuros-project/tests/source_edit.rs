@@ -1,14 +1,3 @@
-//! `Edit::Source`: the whole new text of one existing source member, as an editor of text saves
-//! it, published as one guarded journal edit: previewed, applied, undone, redone, saved and
-//! reopened. A missing member, a derived one, the scene's own file, a file its family refuses
-//! and an edit that changes no byte are refused by name, with nothing changed.
-//!
-//! A new member is created the same way only where a registered family claims its path and
-//! reads its bytes, and undo removes it again; an unclaimed path is refused.
-//!
-//! The expected bytes are the ones the test types; the archive is read back through a fresh
-//! session opened from the saved bytes.
-
 use lince_ailuros_package::Limits;
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::read::Archive;

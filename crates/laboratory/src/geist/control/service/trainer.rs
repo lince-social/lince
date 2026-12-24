@@ -1,6 +1,3 @@
-//! The host supplies an approved provider identity independently of the
-//! project. Recheck it on the same connection before sending any training
-//! records. The provider only ever sees the agreed training partition.
 use super::{
     Config, Deadline, Digest, Endpoint, Example, Incoming, MAX_ROWS, Model, Outgoing, Split,
     transport,
@@ -60,8 +57,6 @@ pub(super) struct Training {
     provider: Provider,
     task: Digest,
     epoch: u32,
-    /// Return an inert portable model (rules, composition, imported weights)
-    /// or all three dense arrays, never both. No host path or executable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<Model>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -120,10 +115,6 @@ impl Endpoint {
         describe(&mut transport::connect(&self.path)?, &deadline)
     }
 
-    /// Submit exactly one epoch. Only the selected endpoint receives the
-    /// opaque continuation and the approved training split. A refusal or
-    /// timeout never retries or switches providers implicitly. A returned
-    /// model is inert until Task::Verify completes in the registered worker.
     pub fn train(
         &self,
         provider: &Provider,

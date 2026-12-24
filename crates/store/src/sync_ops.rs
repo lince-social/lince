@@ -1,5 +1,3 @@
-//! The durable sync operation log and outgoing delivery queue.
-
 mod model;
 mod outbox;
 mod read;

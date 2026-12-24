@@ -1,4 +1,3 @@
-//! A local lamp recipe trial using the shared logical-time agenda and causal ring.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

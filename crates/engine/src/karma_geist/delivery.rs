@@ -1,6 +1,3 @@
-//! Run bounded work outside evaluation and database locks. Keep the owner's
-//! result and any projected sample atomic across restart and worker failure.
-
 use std::sync::Arc;
 use std::time::Duration;
 

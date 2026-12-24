@@ -1,6 +1,3 @@
-//! Layer-shell: a bar reserves its edge; the usable area follows mapping, output changes and the
-//! bar's end; only privileged clients see the global.
-
 mod common;
 
 use common::*;

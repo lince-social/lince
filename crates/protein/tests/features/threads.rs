@@ -170,8 +170,6 @@ async fn threads_include_resolves_sender_name_from_the_actor() {
     assert_eq!(messages[0]["created_by"].as_str(), Some(person.as_str()));
 }
 
-/// The owner's decision: starting a thread and posting to it create Records, so record:create and
-/// read on the subject suffice, while editing the subject still needs record:update.
 #[tokio::test]
 async fn a_create_only_role_converses_on_a_record_it_cannot_edit() {
     let e = engine().await;
@@ -242,8 +240,6 @@ async fn a_create_only_role_converses_on_a_record_it_cannot_edit() {
     assert_eq!(messages[0]["created_by"].as_str(), Some(person.as_str()));
 }
 
-/// Role read rules select taggable Records. A thread and its messages are as visible as the
-/// Record they belong to, within the visibility ceiling, exactly as under a personal read filter.
 #[tokio::test]
 async fn role_read_rules_admit_the_conversation_of_a_readable_record() {
     use protein::authority::RolePolicy;

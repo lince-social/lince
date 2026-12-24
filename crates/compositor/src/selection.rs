@@ -1,13 +1,3 @@
-//! Clipboard and primary selection as the caller sees them (`02e` §10.2); the clipboard and
-//! drag-and-drop protocol is served in `datadevice`, the primary selection by Smithay.
-//!
-//! Selections a program sets are reported with their MIME types; the compositor never reads
-//! their data itself. When the caller wants it, it hands over a pipe's write end with
-//! [`State::request_selection`] and a worker reads the other end, size-capped. The caller's own
-//! selection (a copy from a native field) is announced with [`State::set_selection`]; programs
-//! that ask for it produce [`Event::SelectionRequested`] with the fd to write into. Neither
-//! thread ever blocks on a pipe.
-
 use std::os::fd::OwnedFd;
 
 use smithay::input::Seat;
@@ -29,10 +19,8 @@ fn kind_of(t: SelectionTarget) -> SelectionKind {
     }
 }
 
-/// Why a selection could not be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectionError {
-    /// No program holds that selection, or it does not offer that type.
     Unavailable,
 }
 
@@ -59,7 +47,6 @@ impl State {
         }
     }
 
-    /// The caller reads a selection: a program's, or (clipboard) an X11 program's.
     pub(crate) fn request_selection(
         &mut self,
         kind: SelectionKind,

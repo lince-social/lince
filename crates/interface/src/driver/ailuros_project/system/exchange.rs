@@ -1,4 +1,3 @@
-//! The project names what can be requested. Actual authority remains in the Cell.
 use super::*;
 use std::collections::BTreeSet;
 use system::Requirement;

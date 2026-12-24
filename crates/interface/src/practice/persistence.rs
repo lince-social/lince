@@ -1,5 +1,3 @@
-//! Retained Instinct examples: a private Cell and a manifest per example, laid out as earlier
-//! Lince releases kept them, so an example kept then still opens.
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
@@ -138,7 +136,6 @@ impl Directory {
     }
 }
 
-/// Only kept directories are opened. Interrupted setups and unrecognised entries are preserved.
 pub fn retained(base: &Path) -> io::Result<Vec<String>> {
     let root = base.join(ROOT);
     match fs::symlink_metadata(&root) {

@@ -1,11 +1,3 @@
-//! The real session: libseat, which talks to seatd or to logind (whichever runs), gives DRM and
-//! evdev devices without root, takes DRM master for the session and gives it back on a virtual
-//! terminal switch (DECISIONS.md H-03).
-//!
-//! libseat calls its listener from inside `libseat_dispatch`; the listener only queues the event.
-//! The host stops using the devices first and then acknowledges a pause (`ack_pause` →
-//! `libseat_disable_seat`), as libseat asks.
-
 use super::{DeviceAccess, Session, SessionEvent};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -17,11 +9,9 @@ use std::time::{Duration, Instant};
 
 struct Shared {
     seat: ::libseat::Seat,
-    /// Devices opened on the seat, by fd number (libseat closes by device id).
     devices: HashMap<RawFd, ::libseat::Device>,
 }
 
-/// Opens devices through the seat.
 struct Access(Rc<RefCell<Shared>>);
 
 impl DeviceAccess for Access {
@@ -52,7 +42,6 @@ impl DeviceAccess for Access {
     }
 }
 
-/// The session's seat through libseat.
 pub struct LibSeat {
     shared: Rc<RefCell<Shared>>,
     events: Rc<RefCell<VecDeque<::libseat::SeatEvent>>>,
@@ -71,9 +60,6 @@ impl std::fmt::Debug for LibSeat {
 }
 
 impl LibSeat {
-    /// Opens the seat and waits up to `wait` for it to become active (the virtual terminal in
-    /// front). Fails when no seat manager accepts this process (another compositor controls
-    /// the session, or the process does not run on a seat's terminal).
     pub fn open(wait: Duration) -> io::Result<LibSeat> {
         let events: Rc<RefCell<VecDeque<::libseat::SeatEvent>>> =
             Rc::new(RefCell::new(VecDeque::new()));

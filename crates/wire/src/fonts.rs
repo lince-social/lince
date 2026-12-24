@@ -1,41 +1,17 @@
-//! Font data shared by every thread that needs outlines (design: `02c` §7.1 `FontDb`).
-//!
-//! Immutable after start-up and shared by `Arc`: Content shapes with it, the Stage's raster
-//! workers scale outlines from it, the Stage builds curve data from it. A face is known
-//! everywhere by its index, a [`FaceId`]: the Program builds one database and hands the same
-//! `Arc` to Content and to the Stage, so a face has the same index on both sides.
-//!
-//! **One face may come while running** (the CJK face, 16 MB: read the first time a text needs
-//! it, never at start). Its id is fixed from the start — the one after the start's faces,
-//! [`FontDb::late_id`] — and it is set once, from any thread, through the shared `Arc`
-//! ([`FontDb::set_late`]). [`FontDb::face`] answers it from then on with one atomic load and no
-//! lock, and every id handed out before stays what it was. Whoever shapes text (Content, the
-//! raster worker's title shaper) names the face in a glyph only after it saw the face set, so a
-//! glyph of the late face never reaches a thread that cannot find it.
-
 use crate::txn::FaceId;
 use std::sync::{Arc, OnceLock};
 
-/// One font face.
 #[derive(Clone, Debug)]
 pub struct Face {
-    /// The font file, shared by reference count.
     pub data: Arc<Vec<u8>>,
-    /// Index of the face in the file (0 for a single font).
     pub index: u32,
     pub units_per_em: u16,
 }
 
-/// The scripts the late face stands in for, as OpenType script tags: whoever shapes names its
-/// family as the fallback of each (the old theme's list for the CJK face).
 pub const LATE_SCRIPTS: &[[u8; 4]] = &[
     *b"Hani", *b"Hira", *b"Kana", *b"Hang", *b"Bopo", *b"Zyyy", *b"Zinh",
 ];
 
-/// Whether `c` is a character the late face is for: Hangul Jamo, the CJK blocks from the
-/// radicals to the unified ideographs (kana, bopomofo and CJK punctuation between them), Hangul
-/// syllables, the compatibility and full-width forms, and the supplementary planes' kana,
-/// enclosed ideographs and ideographs.
 #[inline]
 pub fn is_late_char(c: char) -> bool {
     matches!(
@@ -54,27 +30,18 @@ pub fn is_late_char(c: char) -> bool {
     )
 }
 
-/// Whether `text` holds a character the late face is for. Every such character is U+1100 or
-/// later, so its first byte is 0xE1 or more: text in Latin, Greek or Cyrillic letters, accented
-/// or not, returns after one pass over its bytes.
 #[inline]
 pub fn needs_late_face(text: &str) -> bool {
     text.as_bytes().iter().any(|&b| b >= 0xE1) && text.chars().any(is_late_char)
 }
 
-/// The faces known to the process, by [`FaceId`].
 #[derive(Clone, Debug, Default)]
 pub struct FontDb {
-    /// The start's faces: a face's id is its index here.
     pub faces: Vec<Face>,
-    /// The face that comes while running, once it came. Shared by every clone of the database
-    /// (the raster worker's title shaper holds one), so all of them see it set.
     late: Arc<OnceLock<Face>>,
 }
 
 impl FontDb {
-    /// Adds a face; returns its id. Only while the database is being built: the late face's id
-    /// is the one after the last face added.
     pub fn push(&mut self, face: Face) -> FaceId {
         debug_assert!(
             self.late.get().is_none(),
@@ -84,7 +51,6 @@ impl FontDb {
         (self.faces.len() - 1) as FaceId
     }
 
-    /// The face of `id`: one of the start's, or the late face once it is set.
     pub fn face(&self, id: FaceId) -> Option<&Face> {
         match self.faces.get(id as usize) {
             Some(face) => Some(face),
@@ -93,17 +59,14 @@ impl FontDb {
         }
     }
 
-    /// The id the late face has, set or not: the one after the start's faces.
     pub fn late_id(&self) -> FaceId {
         self.faces.len() as FaceId
     }
 
-    /// The late face, once set.
     pub fn late(&self) -> Option<&Face> {
         self.late.get()
     }
 
-    /// Sets the late face, from any thread; `false` when one was set before (the first stays).
     pub fn set_late(&self, face: Face) -> bool {
         self.late.set(face).is_ok()
     }

@@ -1,5 +1,3 @@
-//! Stage 022's completion checks through the section's actions, on a store in a scratch folder.
-
 use super::*;
 use lince_scene::Pid;
 
@@ -27,10 +25,6 @@ fn sand_at(s: &State) -> [String; 3] {
     std::array::from_fn(|i| at[i].to_string())
 }
 
-/// Completion check 1: the Sand mounted on the wall's face and moved along it, the wall turned
-/// (the Sand turned with it), the store reopened with the same local attachment; the wall
-/// removed (the Sand waits at its last pose, also after a reopen), a new wall put where it stood
-/// and the mount repaired from the retained pose, back at its place on the face.
 #[test]
 fn a_mounted_sand_turns_with_its_wall_reopens_and_is_repaired_from_its_retained_pose() {
     let dir = scratch("check-1");
@@ -175,8 +169,6 @@ fn a_mounted_sand_turns_with_its_wall_reopens_and_is_repaired_from_its_retained_
     std::fs::remove_dir_all(&dir).expect("removed");
 }
 
-/// Completion check 2: the wall triangulated again, twice: the mount keeps its place on the face
-/// and the Sand where it was, the source revision following the surface's.
 #[test]
 fn a_retriangulated_wall_keeps_the_sand_at_its_place_on_the_face() {
     let dir = scratch("check-2");

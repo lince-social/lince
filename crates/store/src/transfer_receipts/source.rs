@@ -1,5 +1,3 @@
-//! Local occurrence mappings for reviewed receipt scopes.
-
 use nucleus::{
     performance::Span,
     transfer::receipt::{Document, Scope, ScopeRequest, Source},

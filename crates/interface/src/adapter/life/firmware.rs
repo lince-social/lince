@@ -1,12 +1,3 @@
-//! The Karma Castle's firmware setup (`lince_life::karma::firmware`, K117–K131): each step
-//! of installing and connecting an ESP, run here for the component. Local hardware and project work
-//! (`lince_ailuros`: serial ports, the firmware project, compiling and flashing) runs on the
-//! runtime's blocking threads, one step per question, and ends at its next check when the
-//! question is stopped; the Cell's part (enrolling the device, preparing its Signal, enabling its
-//! access) is the engine's Signal endpoints. What a later step needs of an earlier one — the
-//! probed chip, the inspected firmware, the compiled artifact — travels with the component's form, as
-//! given here.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -20,7 +11,6 @@ use lince_ailuros::serial::{Cancellation, Session};
 use serde_json::{Value as J, json};
 use store::signal_endpoints::Endpoint;
 
-/// Stops the blocking work when the question's task goes (a Stop aborts it).
 struct CancelOnDrop(Cancellation);
 
 impl Drop for CancelOnDrop {
@@ -29,7 +19,6 @@ impl Drop for CancelOnDrop {
     }
 }
 
-/// Runs local work off the runtime's workers; it sees the cancellation at its next check.
 async fn local<T: Send + 'static>(
     work: impl FnOnce(&Cancellation) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -44,7 +33,6 @@ fn text<'a>(v: &'a J, key: &str) -> &'a str {
     v.get(key).and_then(J::as_str).unwrap_or("")
 }
 
-/// What an earlier step found, when the form still has it.
 fn kept(form: &J, key: &str) -> Option<J> {
     form.get(key).filter(|v| !v.is_null()).cloned()
 }
@@ -53,7 +41,6 @@ fn identity(form: &J) -> Option<lince_ailuros::serial::Identity> {
     kept(form, "identity").and_then(|v| serde_json::from_value(v).ok())
 }
 
-/// The selected device as the component's form gives it: its revision and row data.
 struct Device {
     uid: String,
     public_key: String,
@@ -77,7 +64,6 @@ fn device(form: &J) -> Option<Device> {
     })
 }
 
-/// The selected device, when the connected firmware is the one it was enrolled for (K128).
 fn selected(form: &J) -> Result<Device, String> {
     let device = device(form).ok_or("Enroll or select a device first")?;
     let identity = identity(form).ok_or("Inspect the connected firmware first")?;
@@ -87,9 +73,6 @@ fn selected(form: &J) -> Result<Device, String> {
     Ok(device)
 }
 
-/// One of the three device actions Karma keeps apart (Authoring 74): installing an image,
-/// enrolling a unit and enabling its access. Each answers its own record: the action, what
-/// authorized it and the evidence it left. No record names or implies another action.
 fn action(action: &str, authorized: String, evidence: String) -> J {
     json!({
         "action": action,
@@ -99,10 +82,6 @@ fn action(action: &str, authorized: String, evidence: String) -> J {
     })
 }
 
-/// The device record of the folder at `root` for its project, when that folder was exported from
-/// an Ailuros project ([`lince_ailuros::firmware::origin`]): `{"origin", "record"}` for Karma to
-/// hand to the open project, which stages it only when its id and placement match. A folder with
-/// no origin answers nothing; an unreadable origin answers why, and the record stays in Karma.
 async fn project_record(
     root: PathBuf,
     make: impl FnOnce(&origin::Origin, Option<Bound>) -> origin::ProjectRecord + Send + 'static,
@@ -125,7 +104,6 @@ async fn project_record(
     }
 }
 
-/// Whether the form's workflow sends pictures (a JPEG stream) or a plain value (K129).
 fn jpeg(values: &J) -> Result<bool, String> {
     match (text(values, "workflow"), text(values, "custom_output")) {
         ("camera", _) | ("custom", "jpeg") => Ok(true),
@@ -134,7 +112,6 @@ fn jpeg(values: &J) -> Result<bool, String> {
     }
 }
 
-/// What the device is given over USB (K130), from the form.
 fn configuration(form: &J, device: &Device, audience: &str) -> Result<Configuration, String> {
     let values = form.get("values").cloned().unwrap_or(J::Null);
     let number = |key: &str| {
@@ -195,7 +172,6 @@ fn configuration(form: &J, device: &Device, audience: &str) -> Result<Configurat
     Ok(configuration)
 }
 
-/// The Cell's device access now: the server's identity, the devices and the Signals' streams.
 async fn access(
     engine: &engine::Engine,
     request: Request,
@@ -213,7 +189,6 @@ async fn access(
     Ok((data, endpoints, streams))
 }
 
-/// "Prepare selected Signal" (K129): the Signal becomes a JPEG stream, or a plain value.
 async fn prepare(engine: &engine::Engine, form: &J, signal: &str) -> Result<&'static str, String> {
     let jpeg = jpeg(form.get("values").unwrap_or(&J::Null))?;
     let (_, _, streams) = access(engine, Request::Inspect).await?;
@@ -271,10 +246,6 @@ fn profile_pins(profile: &lince_ailuros::profile::BoardProfile) -> String {
         .unwrap_or_default()
 }
 
-/// The firmware project that encloses the document at `source` (`file:<token>/<path>`): the
-/// nearest folder holding `board.json`, from the document up to the granted folder and never
-/// above it. The grant must be a folder's and writable, since a build writes `build/`, `target/`
-/// and `vendor/` into the project; a link that leads out of the grant is refused.
 fn project_of(
     grants: &engine::file_grants::FileGrants,
     source: &str,
@@ -331,7 +302,6 @@ fn project_of(
     }
 }
 
-/// The program a Tools selection names: its grant must be one file's, and still held.
 fn granted_program(
     grants: &engine::file_grants::FileGrants,
     source: &str,
@@ -349,8 +319,6 @@ fn granted_program(
     Ok(grant.path)
 }
 
-/// Runs the C3 chain of `root` with `tools`, each step its own confined job started through this
-/// program's own `bounded-tool` shim, and ends it when the question is stopped.
 fn c3_chain(
     root: &std::path::Path,
     tools: &lince_worker::tool::profile::Profile,
@@ -376,7 +344,6 @@ fn c3_chain(
     })
 }
 
-/// One step of the firmware setup: what the form learns, or why the step was refused.
 pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
     let port = text(form, "port").to_string();
     let project = match text(form, "source") {
@@ -747,8 +714,6 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
     }
 }
 
-/// `Review Rust port`: the reviewed Rust port of the old project at `root`, which is read and
-/// never written. The answer gives the form the review and the old folder it was taken from.
 fn port_review(root: PathBuf) -> Result<J, String> {
     if root.as_os_str().is_empty() {
         return Err("Choose the old firmware project's folder first".into());
@@ -764,8 +729,6 @@ fn port_review(root: PathBuf) -> Result<J, String> {
     }))
 }
 
-/// `Write reviewed Rust port`: the port the form's review describes, into `destination`. The old
-/// project is read again, and nothing is written when its review changed.
 fn port_write(form: &J, destination: PathBuf) -> Result<J, String> {
     let port = kept(form, "port").ok_or("Review the Rust port of an old project first")?;
     let reviewed: project::port::Review = port
@@ -792,7 +755,6 @@ fn port_write(form: &J, destination: PathBuf) -> Result<J, String> {
     }))
 }
 
-/// The answer to the firmware question; `None`: another question.
 pub async fn answer(engine: &engine::Engine, what: &str, form: &J) -> Option<Result<J, Arc<str>>> {
     if what != lince_life::karma::firmware::FIRMWARE {
         return None;
@@ -804,8 +766,6 @@ pub async fn answer(engine: &engine::Engine, what: &str, form: &J) -> Option<Res
 mod tests {
     use super::*;
 
-    /// The IDE names a document by its grant: the project is the nearest `board.json` folder above
-    /// it inside that grant, and a single-file or read-only grant is refused before any build.
     #[test]
     fn a_document_grant_resolves_its_enclosing_firmware_project() {
         use engine::file_grants::{FileGrants, Mode, Origin, Scope};
@@ -844,9 +804,6 @@ mod tests {
         );
     }
 
-    /// Ailuros 14, existing projects, on Karma's route: `Review Rust port` on the old project's
-    /// folder, then `Write reviewed Rust port` with the project field on an empty folder and the
-    /// review the form kept. The old project's sources never move.
     #[test]
     fn an_old_project_is_reviewed_and_its_port_written_from_the_review_the_form_kept() {
         let scratch = tempfile::tempdir().unwrap();

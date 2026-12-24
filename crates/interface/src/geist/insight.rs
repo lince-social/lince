@@ -1,5 +1,3 @@
-//! Insight's record, history and update actions. Record and history work
-//! runs on the Cell runtime. Only the Information page owns update grants.
 use super::*;
 use crate::adapter::insight as adapter;
 use lince_insight::{actions::{Control,InsightAction},information::Control as Row};

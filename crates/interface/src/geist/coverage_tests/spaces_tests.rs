@@ -1,5 +1,3 @@
-//! Mount real panels. Check the exact typed outbox and review guard, then
-//! send safe requests to an isolated Cell. No real device or provider is used.
 use super::*;
 use lince_content::{
     bus::{Body, Envelope, Receipt, Reply, Request as Bus},

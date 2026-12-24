@@ -1,6 +1,3 @@
-//! Headless, opt-in timing case. One independently cancellable activity node
-//! per role. No frame loop, frontend, worker, device or remote provider.
-
 use super::{Decision, Policy, Reading, Welcome, greeting};
 use lince_kernel::{
     Activity, End, Form, Master, Port, PortId, Quantity, SECOND, Ty, Value, check,

@@ -1,5 +1,3 @@
-//! Free thermal strain at an explicit datum. A study never moves the accepted
-//! poses or changes a requirement's evidence. Each revision stores its choices.
 use super::super::super::{
     assembly::handoff,
     studies::{

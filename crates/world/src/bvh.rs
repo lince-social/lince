@@ -1,9 +1,3 @@
-//! A bounding-volume hierarchy over triangles (`02e` §11.1 `TriMeshBvh`): collision of the camera's
-//! sphere with models, and picking rays. Built once per model at import, immutable, shared.
-//!
-//! Binned surface-area heuristic over triangle centroids (12 bins per axis), leaves of at most 4
-//! triangles; nodes in one array, the second child following the first's subtree.
-
 use crate::math::Vec3;
 
 const LEAF: usize = 4;
@@ -13,27 +7,21 @@ const BINS: usize = 12;
 struct Node {
     lo: Vec3,
     hi: Vec3,
-    /// Leaf: first triangle. Inner: index of the second child (the first follows this node).
     index: u32,
-    /// Triangles in a leaf; 0 for an inner node.
     count: u32,
 }
 
-/// A triangle BVH in the model's coordinates.
 #[derive(Clone, Debug, Default)]
 pub struct TriBvh {
     nodes: Vec<Node>,
     tris: Vec<[Vec3; 3]>,
 }
 
-/// The nearest point of a surface to a query.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
     pub point: Vec3,
     pub distance: f32,
-    /// From the surface towards the query point (or the face normal when they coincide).
     pub normal: Vec3,
-    /// The front normal of the triangle touched (by the winding rule).
     pub face: Vec3,
 }
 
@@ -169,12 +157,10 @@ impl TriBvh {
         self.tris.len()
     }
 
-    /// The model's bounds, if it has triangles.
     pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
         self.nodes.first().map(|n| (n.lo, n.hi))
     }
 
-    /// The nearest surface point within `max_distance` of `p`.
     pub fn nearest(&self, p: Vec3, max_distance: f32) -> Option<Contact> {
         if self.nodes.is_empty() {
             return None;
@@ -220,7 +206,6 @@ impl TriBvh {
         best
     }
 
-    /// The first hit of a ray (`dir` unit length) within `t_max`: distance and face normal.
     pub fn ray(&self, origin: Vec3, dir: Vec3, t_max: f32) -> Option<(f32, Vec3)> {
         if self.nodes.is_empty() {
             return None;
@@ -252,7 +237,6 @@ impl TriBvh {
     }
 }
 
-/// Whether a ray meets a box before `t_max`.
 pub fn slab(origin: Vec3, inv: Vec3, lo: Vec3, hi: Vec3, t_max: f32) -> bool {
     let mut t0 = 0.0f32;
     let mut t1 = t_max;
@@ -277,7 +261,6 @@ pub fn slab(origin: Vec3, inv: Vec3, lo: Vec3, hi: Vec3, t_max: f32) -> bool {
     true
 }
 
-/// Möller–Trumbore, both sides.
 pub fn ray_triangle(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
     let e1 = t[1] - t[0];
     let e2 = t[2] - t[0];
@@ -301,7 +284,6 @@ pub fn ray_triangle(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
     (dist >= 0.0).then_some(dist)
 }
 
-/// The point of a triangle nearest to `p` (Ericson, Real-Time Collision Detection 5.1.5).
 pub fn closest_on_triangle(p: Vec3, t: &[Vec3; 3]) -> Vec3 {
     let (a, b, c) = (t[0], t[1], t[2]);
     let (ab, ac, ap) = (b - a, c - a, p - a);

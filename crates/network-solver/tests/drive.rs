@@ -1,9 +1,3 @@
-//! Following one load through the machine: `drive_rail` and `drive_detail`.
-//!
-//! The steady drive is solved in the *same* electrical group as its supply path — the winding
-//! resistance in series with the opposing back EMF — so the rail and the load settle together.
-//! The terminal voltage is never sent to a separate activity that feeds current straight back.
-
 use lince_network_solver::{
     Error,
     equivalent::Output,
@@ -12,8 +6,6 @@ use lince_network_solver::{
     transition::Fidelity,
 };
 
-/// At or above this synthetic threshold an ideal observer at the motor terminals reports the
-/// rail available.
 const THRESHOLD: f64 = 4.65;
 
 fn close(actual: f64, expected: f64, tolerance: f64) {
@@ -23,8 +15,6 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-/// The published row for one imposed speed: EMF, current, rail, loop heat, winding heat,
-/// mechanical output, source power and availability.
 struct Row {
     radians_per_s: f64,
     back_emf_v: f64,
@@ -62,8 +52,6 @@ const ROWS: [Row; 2] = [
     },
 ];
 
-/// Check one reading against a published row. 1 mA, 1 mV and 1 mW, with a power-balance
-/// residual no greater than 1 mW.
 fn check(reading: Reading, row: &Row) {
     close(reading.radians_per_s, row.radians_per_s, 1e-9);
     close(reading.back_emf_v, row.back_emf_v, 1e-3);

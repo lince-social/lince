@@ -1,5 +1,3 @@
-//! Karma's exact values, references, and canonical encoding.
-
 pub mod canonical;
 pub mod capability;
 pub mod exact;

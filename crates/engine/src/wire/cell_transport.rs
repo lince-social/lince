@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Engine-facing adapter for the Cell transport interface.
-
 use std::sync::Arc;
 
 use iroh::EndpointAddr;

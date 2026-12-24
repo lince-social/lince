@@ -1,5 +1,3 @@
-//! Transactional private effects for Transfer settlements.
-
 use nucleus::{DecimalValue, transfer::application::EffectMode};
 use serde::Serialize;
 
@@ -26,7 +24,6 @@ pub(crate) fn mode(value: EffectMode) -> &'static str {
     }
 }
 
-/// One reviewed private Record change and its cumulative quantities.
 #[derive(Clone, Debug, Serialize)]
 pub struct Effect {
     pub record: String,
@@ -42,7 +39,6 @@ pub struct Effect {
     pub cumulative_after: DecimalValue,
 }
 
-/// An ordered set of proposed changes and the hash of its review.
 #[derive(Clone, Debug, Serialize)]
 pub struct Group {
     pub transfer: String,

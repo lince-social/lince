@@ -5,11 +5,8 @@ use uuid::{Uuid, fmt::Hyphenated};
 
 use crate::json::encoded_len;
 
-/// Maximum number of files and directories in an offer.
 pub const MAX_ENTRIES: usize = 4096;
-/// Maximum total size of the offered files, one tebibyte.
 pub const MAX_BYTES: u64 = 1 << 40;
-/// Maximum encoded size of the complete offer envelope.
 pub const MAX_OFFER_BYTES: usize = 2 * 1024 * 1024;
 
 const OFFER_ENVELOPE_BYTES: usize = 128;
@@ -18,43 +15,26 @@ const MAX_PATH_BYTES: usize = 1024;
 const MAX_PATH_COMPONENTS: usize = 64;
 const MAX_COMPONENT_BYTES: usize = 240;
 
-/// A file or directory in an offered copy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
-    /// Portable path relative to the offer's root.
     pub path: String,
-    /// Hexadecimal blob hash for a file, absent for a directory.
     pub hash: Option<String>,
-    /// File size in bytes, zero for a directory.
     pub size: u64,
 }
 
-/// Identifies an offered copy and lists its contents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
-    /// Hyphenated UUID of the offer.
     pub id: String,
-    /// All files and directories, including parents of nested entries.
     pub entries: Vec<Entry>,
 }
 
 impl Manifest {
-    /// Returns the total listed size in bytes. Validate untrusted manifests first.
-    ///
-    /// # Panics
-    ///
-    /// May panic with overflow checks enabled if an unvalidated manifest exceeds [`u64::MAX`].
     pub fn bytes(&self) -> u64 {
         self.entries.iter().map(|entry| entry.size).sum()
     }
 
-    /// Checks portability and the file, directory, and envelope limits of this offer.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic for an invalid identifier, entry, directory tree, or envelope size.
     pub fn validate(&self) -> Result<(), String> {
         if self.id.len() != Hyphenated::LENGTH || Uuid::parse_str(&self.id).is_err() {
             return Err("Invalid Blob Sync offer identifier".into());
@@ -102,11 +82,6 @@ impl Manifest {
     }
 }
 
-/// Checks that a relative path is portable across supported filesystems.
-///
-/// # Errors
-///
-/// Returns a diagnostic for an invalid length, depth, or component name.
 pub fn validate_path(path: &str) -> Result<(), String> {
     let parts = path.split('/');
     if path.is_empty()
@@ -147,13 +122,9 @@ fn is_reserved_name(part: &str) -> bool {
         )
 }
 
-/// A peer that can receive an offered copy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Target {
-    /// Transport node identifier.
     pub node_id: String,
-    /// Display label for the peer.
     pub label: String,
-    /// Whether the peer was discovered nearby.
     pub nearby: bool,
 }

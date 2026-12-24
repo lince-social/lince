@@ -1,9 +1,3 @@
-//! A field as it was before C-131, kept for tests: Parley's `PlainEditor` over the whole text,
-//! laid out again whole at every edit, with the keys mapped to its operations as the field mapped
-//! them. It is the reference a field's paragraphs are compared with
-//! (`area::tests::paragraphs_agree_with_one_layout_of_the_whole_text`): the same inputs must give
-//! the same text, caret, selection and glyphs.
-
 use super::field::{Edit, Filter, Source, Splice};
 use super::keys::keysym;
 use super::session::diff;
@@ -12,16 +6,13 @@ use crate::style::TextStyle;
 use lince_wire::{ImeEvent, Mods};
 use parley::{FontFamily, LineHeight, PlainEditor, StyleProperty};
 
-/// A field over one layout of its whole text.
 pub(crate) struct Whole {
     pub editor: PlainEditor<u32>,
     pub style: TextStyle,
     pub multiline: bool,
     pub secret: bool,
-    /// Longest committed text, in characters.
     pub max_chars: usize,
     pub filter: Filter,
-    /// The committed text as last reported.
     committed: String,
     width: Option<f32>,
 }
@@ -52,7 +43,6 @@ impl Whole {
         }
     }
 
-    /// The committed text: the buffer without the input method's preedit.
     pub fn text(&self) -> &str {
         &self.committed
     }
@@ -61,7 +51,6 @@ impl Whole {
         self.editor.is_composing()
     }
 
-    /// Wrap width (multi-line fields) in logical px.
     pub fn set_width(&mut self, w: f32) {
         let w = if self.multiline {
             Some(w.max(1.0))
@@ -74,7 +63,6 @@ impl Whole {
         }
     }
 
-    /// Brings the editor's layout up to date and returns it as positioned glyphs.
     pub fn layout(&mut self, sys: &mut TextSys) -> TextLayout {
         self.editor.refresh_layout(&mut sys.fcx, &mut sys.lcx);
         let Some(l) = self.editor.try_layout() else {
@@ -91,14 +79,12 @@ impl Whole {
         out
     }
 
-    /// Caret rectangle (x0, y0, x1, y1) in field coordinates, when it is shown.
     pub fn caret(&self) -> Option<[f32; 4]> {
         self.editor
             .cursor_geometry(1.5)
             .map(|b| [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32])
     }
 
-    /// Selection rectangles in field coordinates.
     pub fn selection(&self) -> Vec<[f32; 4]> {
         if self.is_composing() {
             return Vec::new();
@@ -110,7 +96,6 @@ impl Whole {
             .collect()
     }
 
-    /// Rectangles of the preedit text, to underline.
     pub fn preedit(&self) -> Vec<[f32; 4]> {
         let mut out = Vec::new();
         if let Some(r) = self.editor.raw_compose().clone() {
@@ -121,7 +106,6 @@ impl Whole {
         out
     }
 
-    /// Caret and anchor as byte offsets of the committed text.
     pub fn selection_bytes(&self) -> (usize, usize) {
         let r = self.editor.raw_selection();
         let (a, f) = (r.anchor().index(), r.focus().index());
@@ -147,7 +131,6 @@ impl Whole {
         }
     }
 
-    /// Compares the committed text with the last report.
     fn settle(&mut self) -> Edit {
         let now = self.committed_now();
         if now == self.committed {
@@ -164,7 +147,6 @@ impl Whole {
         Edit::Text(sp)
     }
 
-    /// The one path text enters by (R9): the filter and the length limit apply here.
     pub fn insert_text(&mut self, sys: &mut TextSys, text: &str, _source: Source) -> Edit {
         let mut t: String = text.chars().filter(|c| self.accepts(*c)).collect();
         if t.is_empty() {
@@ -204,7 +186,6 @@ impl Whole {
         }
     }
 
-    /// A key press for this field (focus is resolved by the caller, C12.2).
     pub fn key(&mut self, sys: &mut TextSys, keysym: u32, mods: Mods, text: Option<&str>) -> Edit {
         let (ctrl, alt, shift) = (
             mods.has(Mods::CTRL),
@@ -316,7 +297,6 @@ impl Whole {
         self.settle()
     }
 
-    /// An input-method event (`02e` §10.2 "Input methods").
     pub fn ime(&mut self, sys: &mut TextSys, ev: &ImeEvent) -> Edit {
         match ev {
             ImeEvent::Preedit { text, cursor } => {
@@ -353,7 +333,6 @@ impl Whole {
         }
     }
 
-    /// A pointer press at field coordinates: places the caret; a double click selects a word.
     pub fn press(&mut self, sys: &mut TextSys, x: f32, y: f32, clicks: u8, shift: bool) -> Edit {
         let mut d = self.editor.driver(&mut sys.fcx, &mut sys.lcx);
         match (clicks, shift) {
@@ -365,8 +344,6 @@ impl Whole {
         Edit::View
     }
 
-    /// Replaces the text from outside (a remote change, a receipt that reverted a value),
-    /// keeping the caret at the same place relative to the change.
     pub fn replace_text(&mut self, sys: &mut TextSys, text: &str) {
         if text == self.committed {
             return;
@@ -397,7 +374,6 @@ impl Whole {
             .move_to_byte(c);
     }
 
-    /// Applies an undo edit (from the session) at byte offsets of the committed text.
     pub fn apply_splice(
         &mut self,
         sys: &mut TextSys,

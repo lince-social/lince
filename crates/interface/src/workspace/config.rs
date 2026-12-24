@@ -1,5 +1,3 @@
-//! Private, editable settings for one workspace. File operations are serialized
-//! off the Content thread. A failed read or save disables its Dynamics until reload.
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -304,8 +302,6 @@ fn finish(w: &mut World, pid: Pid, result: io::Result<Config>) {
     }
 }
 
-/// The rule controls use the same file as the physics switch. Each write changes only
-/// its own key, even when another request or a manual edit intervenes.
 #[derive(Debug)]
 struct Report {
     changed: lince_content::reactive::Signal<()>,

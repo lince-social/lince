@@ -1,28 +1,17 @@
-//! Licences and credits (Elements' spec, `licences`; EM82; P-49): a static list built into the
-//! binary — the fonts the interface draws with and the main libraries of the interface core — each with
-//! its authors and its licence's text, in the order the panel lists them. Like the product's
-//! credits, it names the main dependencies, not every crate they pull in.
-
 use std::sync::Arc;
 
 use lince_workspace::model::Licence;
 
-/// The Apache License 2.0, as the libraries ship it.
 const APACHE: &str = include_str!("../licenses/Apache-2.0.txt");
-/// The MIT licence's terms, after its copyright line.
 const MIT: &str = include_str!("../licenses/MIT.txt");
-/// The SIL Open Font License of Lato, as the font ships it.
 const LATO_OFL: &str = include_str!("../../../institute/assets/fonts/Lato/OFL.txt");
-/// The DejaVu fonts' licence (Bitstream Vera's, with the DejaVu changes in the public domain).
 const DEJAVU: &str = include_str!("../../../institute/assets/fonts/DejaVuSans/LICENSE");
 
-/// How an entry is licensed.
 #[derive(Clone, Copy)]
 enum Terms {
     Mit,
     Apache,
     MitOrApache,
-    /// Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (rustix).
     ApacheLlvmOrMit,
     Ofl,
     DejaVu,
@@ -30,7 +19,6 @@ enum Terms {
     NoticeOrApache(&'static str),
 }
 
-/// The entries: name, authors, terms.
 const ENTRIES: &[(&str, &str, Terms)] = &[
     ("Lato (font)", "Łukasz Dziedzic", Terms::Ofl),
     (
@@ -305,7 +293,6 @@ const ENTRIES: &[(&str, &str, Terms)] = &[
     ),
 ];
 
-/// An entry's licence as the panel shows it.
 fn text(authors: &str, terms: Terms) -> String {
     let mit = || format!("MIT License\n\nCopyright (c) {authors}\n\n{MIT}");
     match terms {
@@ -328,7 +315,6 @@ fn text(authors: &str, terms: Terms) -> String {
     }
 }
 
-/// The list the panel's "Licenses and credits" shows.
 pub fn list() -> Vec<Licence> {
     ENTRIES
         .iter()
@@ -354,7 +340,6 @@ pub fn list() -> Vec<Licence> {
 mod tests {
     use super::*;
 
-    /// Every entry names itself and its authors and carries its licence's text.
     #[test]
     fn every_entry_carries_its_licence() {
         let all = list();

@@ -1,5 +1,3 @@
-//! Recovery: the newest readable snapshot, then the journal entries after it (`02f` §15).
-
 use std::io;
 
 use crate::codec::Entry;
@@ -9,31 +7,19 @@ use crate::storage::{Listing, Storage};
 use lince_scene::model::Scene;
 use lince_scene::op::SceneOp;
 
-/// What recovery found and rebuilt.
 #[derive(Debug)]
 pub struct Recovered {
     pub scene: Scene,
-    /// The sequence number the next entry must take: above every entry found in any file, so a
-    /// number is never used twice even when entries of an interrupted batch were discarded.
     pub next_seq: u64,
-    /// The snapshot recovery started from, if any.
     pub snapshot_seq: Option<u64>,
-    /// Entries applied after the snapshot.
     pub replayed: u64,
-    /// Something was lost or damaged and the user should be told, in words. Empty after an
-    /// ordinary crash: an interrupted last write is expected and is not a notice.
     pub notices: Vec<String>,
-    /// The last write was cut short by a crash; entries of an unfinished batch were dropped.
     pub torn_tail: bool,
-    /// Entries of unfinished batches that were dropped.
     pub dropped_entries: u64,
-    /// The files as found, minus snapshots that could not be read.
     pub listing: Listing,
-    /// Snapshots that could not be read.
     pub unreadable_snapshots: Vec<u64>,
 }
 
-/// Rebuilds the saved scene from `storage`.
 pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
     let mut listing = storage.list()?;
     let mut notices = Vec::new();

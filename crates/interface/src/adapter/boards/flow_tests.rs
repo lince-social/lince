@@ -1,9 +1,3 @@
-//! Boards' answers through the adapter's own loop and a Cell: lince-interface's path from the boards'
-//! requests (the query texts, actions and field writes the boards make) to the bus messages Content
-//! applies. A thread's message sent and arriving in its list with its mention linked; a calendar's
-//! entry moving when its Record's date is written, and a timestamp keeping its time; an
-//! attachment's bytes fetched; a notice deleted.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -27,9 +21,7 @@ struct Flow {
     link: AdapterLink,
     interner: Arc<Mutex<Interner>>,
     rx: rtrb::Consumer<Envelope>,
-    /// Receipts and other messages not yet waited for.
     arrived: Vec<Body>,
-    /// What Content holds of each subscription: rows by Record, their fields' newest values.
     held: HashMap<SubId, HashMap<RecordId, HashMap<FieldId, Value>>>,
     _dir: tempfile::TempDir,
 }
@@ -39,7 +31,6 @@ impl Flow {
         Flow::open(false)
     }
 
-    /// A Flow whose Cell has its Fiote host, as the interface's own Cell does.
     fn open(with_fiote: bool) -> Flow {
         let dir = tempfile::tempdir().unwrap();
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -126,7 +117,6 @@ impl Flow {
         self.link.requests.send(req).unwrap();
     }
 
-    /// One request to the Cell's Fiote host.
     fn fiote(&self, request: fiote::config::Request) -> fiote::config::Status {
         use transport::fiote::Service as _;
         let host = self.fiote.as_ref().expect("a Flow with its Fiote host");
@@ -141,7 +131,6 @@ impl Flow {
         });
     }
 
-    /// Takes what arrived: results into what Content holds, the rest kept for waits.
     fn take(&mut self) {
         while let Ok(env) = self.rx.pop() {
             match env.body {
@@ -172,7 +161,6 @@ impl Flow {
         }
     }
 
-    /// Waits up to 20 s until what Content holds of `sub` passes `check`.
     fn until(
         &mut self,
         what: &str,
@@ -195,7 +183,6 @@ impl Flow {
         }
     }
 
-    /// The first message that matches, waiting up to 20 s.
     fn wait(&mut self, what: &str, want: impl Fn(&Body) -> bool) -> Body {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
@@ -279,8 +266,6 @@ fn a_message_sent_arrives_in_its_thread_with_its_mention_linked() {
     }
 }
 
-/// A person's message in a thread reaches the Fiote host, as the Cell's local session hands it
-/// over: here the one Fiote it addresses is off, and the message is kept with that warning.
 #[test]
 fn a_message_sent_in_a_fiote_thread_reaches_the_fiote_host() {
     let mut f = Flow::open(true);
@@ -436,9 +421,6 @@ fn a_notice_deleted_leaves_the_log() {
     );
 }
 
-/// Send → row and date write → calendar patch through the adapter's loop and a Cell: the time from a
-/// board's request to the bus message Content applies. A measurement:
-/// `cargo test -p lince-interface --features measure --lib -- adapter::boards::flow_tests::measure --ignored --nocapture`.
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "a measurement (`--features measure`)"]

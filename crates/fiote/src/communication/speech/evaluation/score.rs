@@ -1,23 +1,15 @@
-//! Word normalization and edit-distance scoring for speech transcripts.
-
 use serde::{Deserialize, Serialize};
 use std::{iter::from_fn, mem::replace};
 
-/// Aggregate word errors and exact matches across evaluated utterances.
 #[derive(Default, Debug, Serialize, Deserialize)]
 pub struct Score {
-    /// Number of normalized words in the reference transcripts.
     pub reference_words: usize,
-    /// Insertions, deletions, and substitutions needed to match the references.
     pub edits: usize,
-    /// Number of transcript pairs compared.
     pub utterances: usize,
-    /// Number of transcript pairs with identical normalized words.
     pub exact_utterances: usize,
 }
 
 impl Score {
-    /// Scores one reference and hypothesis after word normalization.
     pub fn compare(reference: &str, hypothesis: &str) -> Self {
         let reference = reference.to_lowercase();
         let hypothesis = hypothesis.to_lowercase();
@@ -44,7 +36,6 @@ impl Score {
         }
     }
 
-    /// Accumulates another score.
     pub fn merge(&mut self, other: &Self) {
         self.reference_words += other.reference_words;
         self.edits += other.edits;
@@ -52,13 +43,11 @@ impl Score {
         self.exact_utterances += other.exact_utterances;
     }
 
-    /// Returns the word error rate, using a denominator of one for empty references.
     pub fn wer(&self) -> f64 {
         self.edits as f64 / self.reference_words.max(1) as f64
     }
 }
 
-/// Lowercases text, splits punctuation and ASCII digit runs, and normalizes spoken numbers.
 pub fn words(text: &str) -> Vec<String> {
     normalized_words(&text.to_lowercase())
         .map(str::to_owned)

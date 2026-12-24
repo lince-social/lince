@@ -2,11 +2,6 @@ use super::HeightGrid;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// Geometric direction toward the sun, in local east, north, up coordinates.
-/// UTC Julian day, geodetic latitude and east longitude in degrees. Uses
-/// JPL's 1800–2050 Earth/Moon barycentre elements, solved for Kepler anomaly,
-/// mean ecliptic/equinox of date, and Greenwich mean sidereal rotation. Omits
-/// refraction, nutation and lunar displacement. See the stage handoff for errors.
 pub fn sun_direction(jd: f64, latitude: f64, longitude: f64) -> Result<[f64; 3], &'static str> {
     if !(2_378_496.5..2_470_172.5).contains(&jd)
         || !(-90.0..=90.0).contains(&latitude)
@@ -41,8 +36,6 @@ pub fn sun_direction(jd: f64, latitude: f64, longitude: f64) -> Result<[f64; 3],
     Ok([-cd * sh, cp * sd - sp * cd * ch, sp * sd + cp * cd * ch])
 }
 
-/// Opaque, axis-aligned building proxy. Grid-edge coordinates in cells
-/// (exclusive upper bounds), and absolute roof elevation in metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Proxy {
     pub min: [usize; 2],
@@ -52,12 +45,9 @@ pub struct Proxy {
 
 struct Sample {
     direction: [f64; 3],
-    /// One bit per receiver with direct sun before adding buildings.
     terrain_lit: Vec<u64>,
 }
 
-/// Cached hour counts at the centres of terrain cells. A building edit visits
-/// its old and new projected shadows; idle plots do no work.
 pub struct SunHours {
     grid: Arc<HeightGrid>,
     floor: f64,
@@ -70,8 +60,6 @@ pub struct SunHours {
 impl SunHours {
     pub const DESCRIPTION: &'static str = "Direct sun (h), geometric estimate";
 
-    /// Midpoint integration from the supplied UTC start, in whole 24 h days.
-    /// For a civil or local solar day the caller supplies its UTC beginning.
     pub fn compute(
         grid: Arc<HeightGrid>,
         latitude: f64,
@@ -114,13 +102,10 @@ impl SunHours {
         })
     }
 
-    /// Row-major hour field. No work is scheduled when a caller holds this layer.
     pub fn hours(&self) -> impl ExactSizeIterator<Item = f64> + '_ {
         self.lit_count.iter().map(|&n| n as f64 * self.step_hours)
     }
 
-    /// Insert, move, or remove one building. Returns the number of distinct
-    /// receivers whose visibility changed in one or more time samples.
     pub fn set_proxy(&mut self, id: u64, new: Option<Proxy>) -> Result<usize, &'static str> {
         if let Some(p) = new
             && (!p.roof_m.is_finite()

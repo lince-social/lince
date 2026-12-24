@@ -1,17 +1,3 @@
-//! A spatial workspace's World from its saved 3D records (J-24; the split agreed with the 3D
-//! workstream, its DW-9 and W-67; P-47).
-//!
-//! At load the Program places a spatial workspace's items (its 3D camera in use) with their slab
-//! depth (`half_ext[2] = depth / 2`) at their 3D poses, and the placements that carry a record —
-//! lights, models, splat clouds, terrain effects — as rows with their pids; then the Stage installs
-//! the World from the records (`Stage::world_install`) and follows the rows itself: slabs, imports
-//! of `<data>/assets/<id>/source.*` off its thread, terrain tiles, colliders. A J-24 operation the
-//! Program saves afterwards reaches the World as one change (`Stage::world_change`), worked out
-//! from what the Program keeps of each spatial workspace (`Index`). A card shows one of its
-//! workspace's materials through its setting `3d.material`; an attached light (a light placement
-//! in an element's group) follows the element's task through its setting `3d.light-drive`, the
-//! element's task reading given to it by the Program (`Spaces::light_readings`).
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -23,12 +9,10 @@ use lince_stage::stage::Stage;
 use lince_wire::ItemId;
 use lince_world::records::{RecordChange, WorkspaceRecords};
 
-/// The data directory's asset folder: `<data>/assets/<32-hex id>/source.{gltf,glb,gcloud,ply}`.
 pub fn assets_dir(data: &Path) -> PathBuf {
     data.join("assets")
 }
 
-/// Whether workspace `ws` is spatial: its 3D camera is the one in use.
 pub fn is_spatial(scene: &Scene, ws: Pid) -> bool {
     scene
         .workspaces
@@ -36,7 +20,6 @@ pub fn is_spatial(scene: &Scene, ws: Pid) -> bool {
         .is_some_and(|w| w.cameras.dim == Dim::Spatial)
 }
 
-/// The material placement `pid` names with its setting `3d.material`.
 fn material_of(scene: &Scene, pid: Pid) -> Option<Pid> {
     match scene
         .settings
@@ -47,7 +30,6 @@ fn material_of(scene: &Scene, pid: Pid) -> Option<Pid> {
     }
 }
 
-/// The driver light placement `pid` names with its setting `3d.light-drive`.
 fn drive_of(scene: &Scene, pid: Pid) -> LightDrive {
     LightDrive::of(
         scene
@@ -56,17 +38,13 @@ fn drive_of(scene: &Scene, pid: Pid) -> LightDrive {
     )
 }
 
-/// What the Stage needs of a spatial workspace beside its ordinary items: the placements that
-/// carry a record, and the records the World is installed from.
 #[derive(Clone, Debug)]
 pub struct SpatialLoad {
     pub carriers: Vec<Placement>,
     pub records: WorkspaceRecords,
-    /// Every placement's content, for later changes.
     pub index: Index,
 }
 
-/// Workspace `ws`'s spatial part, when it is spatial; `assets`: the data directory's asset folder.
 pub fn load(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
     if !is_spatial(scene, ws) {
         return None;
@@ -134,8 +112,6 @@ pub fn load(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
     })
 }
 
-/// A placement's pose in 3D: its position with its elevation, its orientation (upright without
-/// one).
 pub fn pose(p: &Placement) -> Pose {
     Pose {
         pos: p.pos.to_units(),
@@ -144,13 +120,10 @@ pub fn pose(p: &Placement) -> Pose {
     }
 }
 
-/// A placement's half extents in a spatial workspace: its natural size and its slab's depth.
 pub fn half_ext(p: &Placement) -> [f32; 3] {
     [p.natural[0] / 2.0, p.natural[1] / 2.0, p.depth / 2.0]
 }
 
-/// Places the record carriers on Stage workspace `ws` with their pids: rows the World follows
-/// (Content builds nothing for them). The items in order, `None` where the Stage made none.
 pub fn place_carriers<H: Host>(
     stage: &mut Stage<H>,
     ws: u8,
@@ -173,23 +146,17 @@ pub fn place_carriers<H: Host>(
         .collect()
 }
 
-/// What the Program keeps of a spatial workspace to turn a J-24 operation into the World's change:
-/// each placement's content, those that carry a record, the workspace's materials, and the
-/// material each card's slab shows (its `3d.material` setting).
 #[derive(Clone, Debug, Default)]
 pub struct Index {
     contents: HashMap<Pid, Content>,
     carriers: HashSet<Pid>,
     materials: HashSet<Pid>,
     slabs: HashMap<Pid, Pid>,
-    /// Each grouped placement's group, and the light placements' drivers other than the constant
-    /// one (`3d.light-drive`).
     groups: HashMap<Pid, Pid>,
     drives: HashMap<Pid, LightDrive>,
 }
 
 impl Index {
-    /// The light placements attached to placement `placement`: the lights in its group, but itself.
     pub fn attached_lights(&self, placement: Pid) -> Vec<Pid> {
         let Some(g) = self.groups.get(&placement) else {
             return Vec::new();
@@ -203,12 +170,10 @@ impl Index {
             .collect()
     }
 
-    /// Whether placement `placement` is in this workspace.
     pub fn holds(&self, placement: Pid) -> bool {
         self.contents.contains_key(&placement)
     }
 
-    /// The World's changes that give it the lights' drivers (after its install).
     pub fn drive_changes(&self) -> Vec<RecordChange> {
         self.drives
             .iter()
@@ -219,14 +184,10 @@ impl Index {
             .collect()
     }
 
-    /// The material placement `placement`'s slab shows, when it names one (F5's albedo rule,
-    /// P-85: where the placement's mesh effect goes).
     pub fn slab_material(&self, placement: Pid) -> Option<Pid> {
         self.slabs.get(&placement).copied()
     }
 
-    /// The World's change for `op`, when it touches this workspace's World (`ws`); the index
-    /// follows the operation.
     pub fn change(&mut self, ws: Pid, op: &SceneOp) -> Option<RecordChange> {
         match op {
             SceneOp::SetMaterial(m) if m.workspace == ws => {
@@ -362,7 +323,6 @@ mod tests {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
-    /// The fixture's room beside a flat Graph: its scene, the two workspaces and the lamp.
     fn room_scene() -> (Scene, Pid, Pid, Pid) {
         let mut s = Scene::new();
         let graph = Pid::generate();
@@ -385,8 +345,6 @@ mod tests {
         (s, graph, room, lamp)
     }
 
-    /// The room's records, its carriers and its slabs' material, as the Stage installs them; a
-    /// saved 3D operation becomes the World's change, a flat workspace's none.
     #[test]
     fn a_spatial_workspace_loads_its_records_and_turns_operations_into_changes() {
         let (s, graph, room, lamp) = room_scene();
@@ -451,7 +409,6 @@ mod tests {
         );
     }
 
-    /// A light grouped with a card is attached to it, and its driver setting is the World's change.
     #[test]
     fn an_attached_lights_driver_is_the_worlds_change() {
         use lince_scene::spatial::{LIGHT_DRIVE_KEY, LightDrive};
@@ -510,11 +467,6 @@ mod tests {
         assert!(l.index.attached_lights(card).is_empty(), "ungrouped");
     }
 
-    /// F5's albedo rule on the null Stage (P-85), with the room placed as at start. A mesh effect
-    /// of the card that names the room's material shows as that material. The material removed
-    /// while its effect shows, the effect is on the card itself, and the material that then takes
-    /// the freed slot never shows it, whether it comes in a later batch or in the same one. A
-    /// workspace shown flat gives no slot, nor does a flat workspace or an unknown material.
     #[test]
     fn a_mesh_effect_shows_as_its_cards_material_and_never_on_the_one_that_takes_its_slot() {
         use crate::adding::MeshProbe;
@@ -675,10 +627,6 @@ mod tests {
         stage.stop().expect("a clean stop");
     }
 
-    /// The room on the null Stage (P-47), as the Program places it at start: its cards with their
-    /// slabs, its lamp, model and hill as rows, its World installed from its records; the model
-    /// lands from the data directory's assets. Shown, it is in 3D (its hill's tiles are built as the
-    /// view looks); a saved 3D operation changes its World; back on Graph the canvas is flat.
     #[test]
     fn the_room_is_installed_shown_in_3d_and_follows_saved_operations() {
         const PATIENCE: Duration = Duration::from_secs(60);

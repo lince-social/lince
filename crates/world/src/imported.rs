@@ -1,28 +1,3 @@
-//! An imported model as an editable layer of a model document (Workspace stage 076, 09.T01):
-//! the pinned source stays as it was imported; copies of it are placements; every edit is a
-//! sparse, typed override of one copy, aimed at an explicit target.
-//!
-//! - **The base** ([`define`], [`ensure`]): one definition per node and per primitive of a
-//!   [`Source`], and one for the whole model, each with an identity derived from the source's
-//!   digest and the element's own key ([`revision`], [`object`], [`slot`]), so the same source
-//!   gives the same definitions in any document and a second import of it reuses them. A node's
-//!   definition holds its children and its primitives as slots, posed as the source poses them.
-//!   Every definition names the source as its publisher ([`source_id`]): the pin a reopened
-//!   document finds its bytes by ([`SourceStore::find`]).
-//! - **Copies** ([`place_copy`]): placements of the model's definition, one per copy. They share
-//!   every definition.
-//! - **Edits** ([`edit`]): a [`Target`] is the source or one element of one copy. The source is
-//!   pinned and takes no edit ([`LayerError::Pinned`]). An element of a copy is hidden or shown
-//!   again ([`DocOp::Hide`]), placed by an override of its pose ([`DocOp::Override`]), or given an
-//!   overlay: a definition of the document's own placed in the copy's frame where the element
-//!   stands. Each edit touches that copy's placement only: the definitions, the other copies and
-//!   the element's siblings stay shared.
-//! - **Inspection** ([`source_elements`], [`inspect`]): the source's elements with their
-//!   identities and textures; each copy's elements as that copy shows them — hidden or not,
-//!   edited or shared, where they stand.
-//! - **The source's bytes** ([`SourceStore`]): a folder of files named by their digest, checked
-//!   when read.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::fs;
@@ -39,8 +14,6 @@ use lince_scene::model::Text;
 
 use crate::model::elements::{Digest, ElementKey, Node, Primitive, Source, digest, hex, inverse};
 
-/// An identity derived from a source's digest: the first 128 bits of a BLAKE3 hash of the
-/// digest, what is named, and two numbers.
 fn derive(digest: &Digest, what: &[u8], a: u32, b: u32) -> Pid {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"lince.imported-element.1");
@@ -65,33 +38,26 @@ fn element(digest: &Digest, what: &[u8], key: ElementKey) -> Pid {
     }
 }
 
-/// The publisher every definition of the source names: its pin in the document.
 pub fn source_id(digest: &Digest) -> DocumentId {
     DocumentId(derive(digest, b"source", 0, 0))
 }
 
-/// The definition of the whole model.
 pub fn base(digest: &Digest) -> RevisionId {
     RevisionId(derive(digest, b"base.revision", 0, 0))
 }
 
-/// The definition of an element.
 pub fn revision(digest: &Digest, key: ElementKey) -> RevisionId {
     RevisionId(element(digest, b"revision", key))
 }
 
-/// The object an element is, across documents.
 pub fn object(digest: &Digest, key: ElementKey) -> ObjectId {
     ObjectId(element(digest, b"object", key))
 }
 
-/// The slot an element stands in, inside its parent's definition.
 pub fn slot(digest: &Digest, key: ElementKey) -> SlotId {
     SlotId(element(digest, b"slot", key))
 }
 
-/// A name a definition takes: control characters dropped, trimmed, at most [`MAX_NAME`] bytes;
-/// `fallback` when nothing is left.
 fn label(text: &str, fallback: &str) -> Text {
     let cleaned: String = text.chars().filter(|c| !c.is_control()).collect();
     let trimmed = cleaned.trim();
@@ -107,7 +73,6 @@ fn label(text: &str, fallback: &str) -> Text {
     Text::from(chosen[..end].trim_end())
 }
 
-/// A node's name: the file's, or "Node 3".
 pub fn node_name(node: &Node) -> Text {
     label(
         node.name.as_deref().unwrap_or(""),
@@ -115,7 +80,6 @@ pub fn node_name(node: &Node) -> Text {
     )
 }
 
-/// A primitive's name: its node's and its material's, "Roof · Tiles".
 pub fn primitive_name(source: &Source, node: &Node, primitive: &Primitive) -> Text {
     let what = source
         .material_of(primitive)
@@ -124,16 +88,11 @@ pub fn primitive_name(source: &Source, node: &Node, primitive: &Primitive) -> Te
     label(&format!("{} · {what}", node_name(node)), "Primitive")
 }
 
-/// Why an edit of an imported base was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LayerError {
-    /// The target is the source, which is pinned.
     Pinned,
-    /// The placement is not a copy of this source.
     NotACopy,
-    /// A hide aimed at a whole copy.
     WholeCopy,
-    /// The source does not hold together, or lacks the element.
     Source(&'static str),
     Doc(DocError),
 }
@@ -175,8 +134,6 @@ fn part(
     }
 }
 
-/// The ops that define the source's elements and the whole model, named `name`: the primitives,
-/// then the nodes with their children before them, then the model.
 pub fn define(source: &Source, name: &str) -> Result<Vec<DocOp>, LayerError> {
     let d = &source.digest;
     let pin = source_id(d);
@@ -270,8 +227,6 @@ pub fn define(source: &Source, name: &str) -> Result<Vec<DocOp>, LayerError> {
     Ok(ops)
 }
 
-/// [`define`], or nothing when the document defines the source already: its copies share one
-/// base.
 pub fn ensure(doc: &Document, source: &Source, name: &str) -> Result<Vec<DocOp>, LayerError> {
     if doc.definitions.contains_key(&base(&source.digest)) {
         Ok(Vec::new())
@@ -280,7 +235,6 @@ pub fn ensure(doc: &Document, source: &Source, name: &str) -> Result<Vec<DocOp>,
     }
 }
 
-/// The op that places a copy of the source in `slot` at `pose`, in the document's root frame.
 pub fn place_copy(source: &Source, slot: SlotId, pose: Pose) -> DocOp {
     DocOp::Place {
         slot,
@@ -288,7 +242,6 @@ pub fn place_copy(source: &Source, slot: SlotId, pose: Pose) -> DocOp {
     }
 }
 
-/// The slots from a copy down to an element.
 pub fn path_of(source: &Source, key: ElementKey) -> Option<SlotPath> {
     let d = &source.digest;
     let (mut at, mut path) = match key {
@@ -313,7 +266,6 @@ pub fn path_of(source: &Source, key: ElementKey) -> Option<SlotPath> {
     None
 }
 
-/// The element each definition of the source is.
 pub fn keys(source: &Source) -> HashMap<RevisionId, ElementKey> {
     source
         .elements()
@@ -322,33 +274,24 @@ pub fn keys(source: &Source) -> HashMap<RevisionId, ElementKey> {
         .collect()
 }
 
-/// The sources a document's definitions are pinned to.
 pub fn pins(doc: &Document) -> BTreeSet<DocumentId> {
     doc.definitions.values().filter_map(|d| d.source).collect()
 }
 
-/// What an edit is aimed at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// The pinned source itself: refused.
     Source,
-    /// A copy (`element` `None`) or one of its elements.
     Copy {
         placement: SlotId,
         element: Option<ElementKey>,
     },
 }
 
-/// An edit of a target.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Edit {
     Hide,
     Show,
-    /// An element's pose in its parent element's frame (an override); a copy's pose in the
-    /// document.
     Place(Pose),
-    /// A definition of the document's own placed in `slot`, posed by `pose` in the frame where
-    /// the target stands, its frame parent the copy.
     Overlay {
         slot: SlotId,
         definition: RevisionId,
@@ -356,7 +299,6 @@ pub enum Edit {
     },
 }
 
-/// The ops that apply `edit` to `target`, guarded by what the document holds now.
 pub fn edit(
     doc: &Document,
     source: &Source,
@@ -429,13 +371,11 @@ pub fn edit(
     }
 }
 
-/// An element of the source, as imported.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SourceElement {
     pub key: ElementKey,
     pub name: Text,
     pub object: ObjectId,
-    /// For a primitive with a texture: the texture's name and its image's digest.
     pub texture: Option<(Text, Option<Digest>)>,
 }
 
@@ -451,7 +391,6 @@ fn texture(source: &Source, primitive: &Primitive) -> Option<(Text, Option<Diges
     })
 }
 
-/// The source's elements, each node before its primitives.
 pub fn source_elements(source: &Source) -> Vec<SourceElement> {
     let d = &source.digest;
     let mut out = Vec::new();
@@ -479,41 +418,31 @@ pub fn source_elements(source: &Source) -> Vec<SourceElement> {
     out
 }
 
-/// A box: its least and greatest corners, in metres.
 pub type Bounds = ([f64; 3], [f64; 3]);
 
-/// An element as one copy shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ElementView {
     pub key: ElementKey,
     pub name: Text,
     pub path: SlotPath,
-    /// This copy hides this element itself.
     pub hid: bool,
-    /// This copy overrides this element's own pose.
     pub moved: bool,
-    /// Hidden, by its own hide or one above it.
     pub hidden: bool,
-    /// Its frame in the document.
     pub pose: Pose,
     pub texture: Option<(Text, Option<Digest>)>,
-    /// A primitive's points' box in the document's frame.
     pub bounds: Option<Bounds>,
 }
 
 impl ElementView {
-    /// Neither hidden nor posed by its copy: it shows the shared definition as it stands.
     pub fn shared(&self) -> bool {
         !self.hid && !self.moved
     }
 }
 
-/// One copy as inspected.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CopyView {
     pub placement: SlotId,
     pub elements: Vec<ElementView>,
-    /// Overlays in the copy's frame: their placements and names.
     pub overlays: Vec<(SlotId, Text)>,
 }
 
@@ -548,7 +477,6 @@ fn bounds(pose: &Pose, primitive: &Primitive) -> Option<Bounds> {
     }))
 }
 
-/// The copy in `placement`, element by element.
 pub fn inspect(doc: &Document, source: &Source, placement: SlotId) -> Result<CopyView, LayerError> {
     let held = doc
         .placements
@@ -610,15 +538,12 @@ pub fn inspect(doc: &Document, source: &Source, placement: SlotId) -> Result<Cop
     })
 }
 
-/// The bytes of pinned sources: one file per source in a folder, named by its digest in
-/// hexadecimal, written whole or not at all, and checked against its name when read.
 #[derive(Clone, Debug)]
 pub struct SourceStore {
     dir: PathBuf,
 }
 
 impl SourceStore {
-    /// Opens (creating it if needed) the folder `dir`.
     pub fn open(dir: &Path) -> io::Result<SourceStore> {
         fs::create_dir_all(dir)?;
         Ok(SourceStore {
@@ -630,7 +555,6 @@ impl SourceStore {
         self.dir.join(hex(d))
     }
 
-    /// Keeps `bytes`; their digest.
     pub fn put(&self, bytes: &[u8]) -> io::Result<Digest> {
         let d = digest(bytes);
         let path = self.path(&d);
@@ -642,7 +566,6 @@ impl SourceStore {
         Ok(d)
     }
 
-    /// The bytes of the source with digest `d`, refused if they changed.
     pub fn get(&self, d: &Digest) -> io::Result<Vec<u8>> {
         let bytes = fs::read(self.path(d))?;
         if digest(&bytes) != *d {
@@ -654,7 +577,6 @@ impl SourceStore {
         Ok(bytes)
     }
 
-    /// The digest of the kept source a document's definitions name as `pin`.
     pub fn find(&self, pin: DocumentId) -> io::Result<Option<Digest>> {
         for entry in fs::read_dir(&self.dir)? {
             let name = entry?.file_name();
@@ -723,9 +645,6 @@ mod tests {
             .expect(request);
     }
 
-    /// Completion check 1 of stage 076: two copies of one base in a local scene; part of one
-    /// hidden and another part raised; reopened from the one store, the source found by its pin;
-    /// the source, the untouched copy and the edited one inspected apart.
     #[test]
     fn two_copies_of_one_base_one_edited_reopened_and_inspected_apart() {
         let dir = tempfile::tempdir().expect("a scratch directory");
@@ -862,9 +781,6 @@ mod tests {
         }));
     }
 
-    /// Completion check 2 of stage 076, on the document: every node and primitive has an
-    /// identity of its own, with its texture; an override aimed at one element leaves its
-    /// siblings shared and the definitions untouched; an overlay goes in the copy's frame.
     #[test]
     fn an_override_aims_at_one_element_and_leaves_its_siblings_shared() {
         let source = import_source(&fixture()).expect("imported");

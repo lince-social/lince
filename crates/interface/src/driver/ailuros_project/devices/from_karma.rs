@@ -1,20 +1,3 @@
-//! Karma Castle's **Add to Ailuros project** (Ailuros 03, the shortest usable path): an existing
-//! device is added to a project from Karma Castle, under the profile the person selects, and bound
-//! to the unit installed at the placement they choose.
-//!
-//! - [`register`] sets [`BenchProjects`], Karma's way to the projects open in this window, when the
-//!   first Ailuros Project view mounts its bench device controls.
-//! - [`targets_in`] lists every placement of a project with the unit Physical units installed there
-//!   and what is bound to it now.
-//! - [`bind_target`] binds the chosen unit through the same [`super::bind_in`] as `Bind device`:
-//!   one `Edit::Source` of `bench/devices.json`, undoable, a new session that retains nothing,
-//!   present and inactive.
-//! - The cameras of the computer running the Workspace are listed through the media adapter's
-//!   own camera list ([`cameras`]); a camera is kept by the name that computer gives it, never by
-//!   its index or path.
-//!
-//! Adding enables nothing: an enrolled device's access stays Karma's own action.
-
 use std::rc::Rc;
 
 use lince_ailuros::bench::{Bindings, Candidate, LocalCamera, Profile};
@@ -30,7 +13,6 @@ use lince_media_components::{Request, request};
 use super::super::{Shared, describe};
 use super::{bench, bind_in, bound_anew, bound_words, device_of, file, id_of};
 
-/// Lets Karma Castle add units to the projects open here. Once per World.
 pub(super) fn register(w: &mut World) {
     if w.ext::<BenchProjects>().is_none() {
         w.set_ext(Rc::new(BenchProjects {
@@ -42,7 +24,6 @@ pub(super) fn register(w: &mut World) {
     }
 }
 
-/// Every device profile, the two to begin with first.
 fn profiles() -> Vec<ProfileChoice> {
     Profile::ALL
         .into_iter()
@@ -53,7 +34,6 @@ fn profiles() -> Vec<ProfileChoice> {
         .collect()
 }
 
-/// The projects open in this window, once each, through the views that show them.
 fn open(w: &mut World) -> Vec<Rc<Shared>> {
     let items: Vec<ItemId> = bench(w).views.borrow().clone();
     let mut found: Vec<Rc<Shared>> = Vec::new();
@@ -71,7 +51,6 @@ fn open(w: &mut World) -> Vec<Rc<Shared>> {
     found
 }
 
-/// Every placement of every open project.
 fn targets(w: &mut World) -> Vec<Target> {
     open(w)
         .iter()
@@ -85,7 +64,6 @@ fn targets(w: &mut World) -> Vec<Target> {
         .collect()
 }
 
-/// The placements of `session`'s scene, each with the unit installed there and its binding now.
 pub(super) fn targets_in(session: &Session) -> Vec<(Target, ObjectRef)> {
     let bound = Bindings::read(session.bytes_of(file::PATH));
     let scene = session.scene();
@@ -133,7 +111,6 @@ pub(super) fn targets_in(session: &Session) -> Vec<(Target, ObjectRef)> {
         .collect()
 }
 
-/// The source Karma's unit names.
 fn candidate_of(adding: &Adding) -> Candidate {
     match adding {
         Adding::Device(choice) => device_of(choice),
@@ -141,8 +118,6 @@ fn candidate_of(adding: &Adding) -> Candidate {
     }
 }
 
-/// Binds `adding`, selected as a unit of profile `profile`, to `placement` of `session`, and
-/// answers what the person is told. Refused whole, with nothing staged.
 pub(super) fn bind_target(
     session: &mut Session,
     placement: &str,
@@ -171,7 +146,6 @@ pub(super) fn bind_target(
     Ok((binding.placement, said))
 }
 
-/// Karma's `Bind here`: the unit bound in the open project `target` names.
 fn bind(w: &mut World, target: &Target, profile: &str, adding: &Adding) -> Result<String, String> {
     let shared = super::super::shared_of(w, &ProjectId(target.project.clone())).ok_or_else(|| {
         "that project is no longer open in this window; refresh the placements".to_owned()
@@ -186,8 +160,6 @@ fn bind(w: &mut World, target: &Target, profile: &str, adding: &Adding) -> Resul
     Ok(said)
 }
 
-/// Lists the cameras of the computer running the Workspace through the media adapter, which
-/// refuses where physical cameras are not allowed. Only the names come back.
 fn cameras(w: &mut World, item: ItemId, done: Cameras) {
     let id = request(w, item, Request::Cameras);
     w.on_run_end(id, move |w, end| {
@@ -213,14 +185,6 @@ mod tests {
     use lince_life::karma::ailuros as karma;
     use serde_json::json;
 
-    /// Ailuros 03, the shortest usable path, as Karma Castle drives it: the person adds a
-    /// purchased USB camera of this computer and the separate RISC-V scalar head T, each from
-    /// Karma, selects its profile and binds it to the unit installed at a placement listed for
-    /// the open project. The staged `bench/devices.json` is compared with the record written out
-    /// by hand. A Karma device is refused as a USB camera and a camera of the computer as a
-    /// microcontroller. Where an ESP32-S3 stood, its device is refused under the C3's profile,
-    /// and the C3 enrolled as its own device binds as the next session, told that the S3's pins,
-    /// images and access stayed with it.
     #[test]
     fn bench_add_device_from_karma() {
         let mut rows = karma_rows();

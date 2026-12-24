@@ -1,7 +1,3 @@
-//! Switching the workspace a view shows (DS-54), the touchpad's vertical swipes (DS-55) and the
-//! commands a binding runs (DS-56), from a flat view and from a view in 3D (DS-63), on a Stage with
-//! no GPU: the test plays Content.
-
 use lince_stage::geom::IRect;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::HostEvent;
@@ -20,36 +16,20 @@ use lince_world::records::WorkspaceRecords;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Evdev codes of the keys the tests press.
 const KEY_F1: u32 = 59;
 const KEY_F2: u32 = 60;
-/// Their keysyms.
 const XK_F1: u32 = 0xffbe;
 const XK_F2: u32 = 0xffbf;
 
-/// Rows, in the order the setup makes them.
 const ROW_A: u32 = 0;
 const ROW_T: u32 = 1;
 const ROW_B: u32 = 2;
 const ROW_P: u32 = 3;
-/// The output's screen layer (made when the toolbar is pinned) and the strip a slide makes.
 const OVERLAY: u32 = 1;
 const STRIP: u32 = 2;
 
-/// One output of 800 × 480 at 240 Hz and two canvas workspaces, in the order A, B:
-/// - A (shown by canvas view 0, camera at the origin, zoom 1: device = world + (400, 240)): card
-///   `a`, 200 × 100 at world (−150, 0), so device 150–350 × 190–290, with a button at device
-///   (160–180, 230–250); toolbar `t`, 100 × 30, pinned to the screen's top-left (A's screen layer
-///   is view 1);
-/// - B (camera saved at (1000, 0), zoom 1): card `b`, 200 × 100 at world (1000, 150), the lower
-///   part of what B's camera shows (it is in a strip that shows the bottom of B); panel `p`, 60 × 40,
-///   pinned to the screen's top-right.
-///
-/// `F1` is bound to `OPEN_OVERVIEW` (Content's command) and `F2` to `WORKSPACE_NEXT`.
 struct Rig {
     stage: StageHandle,
     content: ContentEnds,
@@ -221,8 +201,6 @@ fn drain(content: &mut ContentEnds) -> Vec<UiEvent> {
     out
 }
 
-/// Everything Content has heard once the Stage answers a probe sent now: the events of all the
-/// input sent before it, which the Stage handles in order.
 fn barrier(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
@@ -230,7 +208,6 @@ fn barrier(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
     drain(content)
 }
 
-/// Everything Content has heard once the Stage has applied more than `before` transactions.
 fn applied(stage: &mut StageHandle, content: &mut ContentEnds, before: u64) -> Vec<UiEvent> {
     let deadline = Instant::now() + PATIENCE;
     while stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) <= before {
@@ -244,9 +221,6 @@ fn txns(stage: &StageHandle) -> u64 {
     stage.status.txns.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Every event until one `pick` accepts, within the ceiling — with whatever came in the same
-/// batch after it (a loaded machine delivers the events of several turns at once; dropping the
-/// rest would lose them).
 fn until(
     content: &mut ContentEnds,
     what: &str,
@@ -324,9 +298,6 @@ fn key(stage: &mut StageHandle, code: u32) {
     });
 }
 
-/// A touchpad gesture at device time `t_dev`, as a host reports it: the fingers' speed is taken
-/// from the device's times, so how late a loaded machine lets the Stage handle the events cannot
-/// turn a slow swipe into a flick, or a flick into a slow swipe.
 fn gesture_at(stage: &mut StageHandle, g: PadGesture, t_dev: u64) {
     stage.send(StageCtl::Host(HostEvent::Pointer {
         output: 0,
@@ -336,20 +307,16 @@ fn gesture_at(stage: &mut StageHandle, g: PadGesture, t_dev: u64) {
     }));
 }
 
-/// A gesture whose speed does not matter, at the time it is sent.
 fn gesture(stage: &mut StageHandle, g: PadGesture) {
     gesture_at(stage, g, lince_wire::now_ns());
 }
 
-/// A device clock for a gesture's events: a second in the past, so every event of the gesture is
-/// stamped before the Stage handles it, as a device stamps it.
 fn device_clock() -> u64 {
     lince_wire::now_ns().saturating_sub(1_000_000_000)
 }
 
 const MS: u64 = 1_000_000;
 
-/// What `view` draws once a frame composed after everything sent before.
 fn probe(stage: &mut StageHandle, view: u32) -> ViewProbe {
     let frames = stage.probe(view).expect("probe").frames;
     stage.send(StageCtl::Redraw { output: 0 });
@@ -368,7 +335,6 @@ fn rows(p: &ViewProbe) -> Vec<u32> {
     p.visible.iter().map(|v| v.0).collect()
 }
 
-/// The newest level Content heard asked for `item`, if any.
 fn last_demand(heard: &[UiEvent], item: ItemId) -> Option<Lod> {
     heard.iter().rev().find_map(|e| match e {
         UiEvent::Demand { item: i, level, .. } if *i == item => Some(*level),
@@ -747,7 +713,6 @@ fn four_fingers_down_open_overview_and_up_close_it() {
     r.stage.stop().expect("clean stop");
 }
 
-/// A 3D camera looking north-down from `x` units east, with the null output's aspect.
 fn cam(x: f64) -> Camera {
     Camera::from_yaw_pitch(
         DVec3::new(x, 1500.0, 1800.0),
@@ -759,9 +724,6 @@ fn cam(x: f64) -> Camera {
     )
 }
 
-/// One output of 800 × 480 and two canvas workspaces in the order A, C: A flat (a card at world
-/// (−150, 0)); C spatial over an empty World (a card at the origin), shown by canvas view 0 in 3D
-/// through `cam(0)`, its saved 3D camera.
 struct Rig3d {
     stage: StageHandle,
     content: ContentEnds,
@@ -812,14 +774,12 @@ fn start_3d() -> Rig3d {
     }
 }
 
-/// What every view shows and every workspace keeps, once everything sent before is handled.
 fn ws_probe(stage: &mut StageHandle) -> WorkspacesProbe {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::Workspaces(WorkspacesCtl::Probe { reply: tx }));
     rx.recv_timeout(PATIENCE).expect("the Stage answers")
 }
 
-/// View `v`'s World and 3D camera position, while it is in 3D.
 fn in_3d(p: &WorkspacesProbe, v: u32) -> Option<(usize, DVec3)> {
     p.views[v as usize].2.map(|(w, c)| (w, c.pos))
 }

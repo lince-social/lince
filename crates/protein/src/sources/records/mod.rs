@@ -1,5 +1,3 @@
-//! Record selection, aggregation, and optional included data.
-
 mod aggregate;
 mod selection;
 

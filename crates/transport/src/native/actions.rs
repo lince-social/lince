@@ -1,5 +1,3 @@
-//! Fiote action authorization, previewing, and receipt handling.
-
 use std::sync::{Arc, atomic::Ordering};
 
 use engine::{

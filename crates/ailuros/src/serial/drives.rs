@@ -1,6 +1,3 @@
-//! One directly attached paired controller. Monitoring only queries state.
-//! Physical requests have no deserializer or durable queue. Each request
-//! is bound to the board time and epoch actually seen by its caller.
 use super::{PortLease, lease, ports};
 use crate::{
     Result,
@@ -371,8 +368,6 @@ pub struct Control {
     activation: Activation,
 }
 impl Control {
-    /// The board still needs a fresh physical enable edge while both
-    /// calibrated drives are at rest. This call carries no motion.
     pub fn arm(port: &str, config: Config, owner: Owner, window_ns: u64) -> Result<Self> {
         if !config.valid() || !(config.limits.period_ns..=config.activation_ns).contains(&window_ns)
         {

@@ -1,5 +1,3 @@
-//! Package inventory for repeatable experiments. The calculation record is
-//! distinct from both a generated field and any physical measurements.
 use super::{
     Key, Selection, Session,
     jobs::{self, Job},

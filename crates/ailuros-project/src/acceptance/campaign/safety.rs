@@ -1,5 +1,3 @@
-//! Prior evidence and operator arrangements for reviewing physical
-//! repetitions. This data cannot enable, dispatch, or resume motion.
 use super::*;
 
 pub mod measurement;
@@ -39,9 +37,7 @@ pub struct Safeguards {
     pub window: String,
     pub human_stop: String,
     pub stationary: String,
-    /// One successful simulated interruption and recovery per required fault.
     pub simulation: BTreeMap<String, String>,
-    /// Which faults were actually tried. Missing rows stay untested.
     pub physical: Vec<Stop>,
     pub pins: Pins,
 }
@@ -103,9 +99,6 @@ impl Safeguards {
         }
         Ok(())
     }
-    /// A simulated fault and a restrained response leave floor travel untested.
-    /// Report gaps for the configuration being inspected, without borrowing
-    /// observations from a different run or adding an activation requirement.
     pub fn unobserved_stops(&self) -> Vec<String> {
         let mut missing = Vec::new();
         for fault in FAULTS {

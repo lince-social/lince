@@ -1,11 +1,3 @@
-//! The Content round's headless example (no GPU, no Stage thread): a 200-card page built from
-//! one template, a 20,000-row virtual list, and an editable field with input-method
-//! composition, driven by the test protocol through the stage double; transactions are
-//! produced and applied. Built with `--features measure`, `--measure` prints the cost to build one
-//! card and the cost of one keystroke (median and spread of three runs).
-//!
-//! `cargo run -p lince-content --profile fast --example headless [--features measure -- --measure]`
-
 use lince_content::bus::{Body, Envelope, FieldId, Row, Snapshot, SubDemand, Value};
 use lince_content::content::Content;
 use lince_content::harness::{StageDouble, Wait, headless_content};
@@ -58,8 +50,6 @@ fn text(size: f32, colour: u32) -> TextStyle {
 const INK: u32 = rgba(28, 30, 36, 255);
 const MUTED: u32 = rgba(96, 102, 116, 255);
 
-/// The Protein card (`05e` §7): a frame, the title, five field rows of a label and a value, a
-/// done box bound to a rule on quantity, and a delete button — 20 rows, compiled once.
 fn card_template(w: &mut World, remove: u32) -> u32 {
     let mut t = w.template("Record card");
     let frame = t.node(
@@ -190,7 +180,6 @@ fn record(i: u32) -> Row {
     }
 }
 
-/// Builds the scene: the store's 200 Records, 200 card items, the list and the form.
 fn scene(fonts: Arc<FontDb>) -> StageDouble {
     let (c, block) = headless_content(fonts).expect("content");
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
@@ -398,9 +387,6 @@ fn pct(v: &mut [f64], p: f64) -> f64 {
     v[((v.len() as f64 - 1.0) * p).round() as usize]
 }
 
-/// Cost to build one card: all 200 cards built, laid out, encoded and published, divided by
-/// 200. Content's time only: its handlers, deferred units and turns (the double's work is
-/// excluded).
 #[cfg(feature = "measure")]
 fn measure_cards(fonts: &Arc<FontDb>) -> (f64, f64, usize) {
     let mut d = scene(fonts.clone());
@@ -418,9 +404,6 @@ fn measure_cards(fonts: &Arc<FontDb>) -> (f64, f64, usize) {
     )
 }
 
-/// Cost of one keystroke in the title field (which is also the title of card 1): the key
-/// event handled, the session's operation, the overlay marking both views, the field and the
-/// card re-laid and re-encoded, one transaction. Content's turn time per key.
 #[cfg(feature = "measure")]
 fn measure_keys(fonts: &Arc<FontDb>, n: usize) -> Vec<f64> {
     let mut d = scene(fonts.clone());

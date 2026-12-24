@@ -1,7 +1,3 @@
-//! The Fiote bubble's tail. The old one was a 14 px "Panel background" square turned 45°, 9 px
-//! out of the bubble's left side and 20 px above its bottom: outside the bubble, a point 11 px
-//! long and 20 px high. Content turns no box, so the point is a glyph (white with alpha, made
-//! once, tinted "Panel background" like an icon) in the 12 px between the portrait and the bubble.
 use lince_content::{
     image::ImageKey,
     rows::{NodeIdx, NodeKind},
@@ -11,12 +7,9 @@ use lince_content::{
 use lince_controls::look;
 use std::{rc::Rc, sync::Arc};
 
-/// The point's size, and its place: 1 px after the portrait, its bottom 18 px above the
-/// bubble's (the turned square's corner, 20 px above the bubble's inside, less its half diagonal).
 const SIZE: [f32; 2] = [11., 20.];
 const LEFT: f32 = 1.;
 const BOTTOM: f32 = 18.;
-/// Raster scale: the point is drawn 8 times its size, then fitted, for smooth edges.
 const SCALE: u32 = 8;
 
 struct Key(ImageKey);
@@ -47,11 +40,6 @@ pub(super) fn draw(w: &mut World, row: NodeIdx) {
     );
 }
 
-/// The bubble's line where the point joins it, covered as the old turned square covered it: a
-/// "Panel background" strip as high as the point's base, over the bubble's left line. It is the
-/// first child of `bubble` (a row on its bottom, its left padding less by the line's width: see
-/// [`BUBBLE_PAD`]), so it is drawn after the bubble's line and the bubble's contents follow it
-/// where they always began.
 pub(super) fn cover(w: &mut World, bubble: NodeIdx) {
     let holder = w.node(
         bubble,
@@ -76,13 +64,9 @@ pub(super) fn cover(w: &mut World, bubble: NodeIdx) {
     );
 }
 
-/// The bubble's line (the old 1 px accent border).
 pub(super) const LINE: f32 = 1.;
-/// The bubble's padding as a row holding [`cover`] and its contents: its left side starts on its
-/// line, where the strip goes.
 pub(super) const BUBBLE_PAD: [f32; 4] = [-LINE, 0., 0., 0.];
 
-/// A point toward the left: full height at the right edge, its tip at the middle of the left.
 fn png() -> Arc<[u8]> {
     let (wd, ht) = ((SIZE[0] as u32) * SCALE, (SIZE[1] as u32) * SCALE);
     let mut raw = Vec::with_capacity(((wd * 4 + 1) * ht) as usize);
@@ -116,7 +100,6 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc.to_be_bytes());
 }
 
-/// Zlib with stored (uncompressed) blocks: the picture is a few kilobytes, made once.
 fn zlib_stored(data: &[u8]) -> Vec<u8> {
     let mut out = vec![0x78, 0x01];
     let mut blocks = data.chunks(65535).peekable();
@@ -167,9 +150,6 @@ mod tests {
         "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
     ));
 
-    /// The point ends where the bubble begins; the strip, the bubble's first child, lies on the
-    /// bubble's left line as high as the point's base and as far above the bottom; the contents
-    /// begin inside the line, as before.
     #[test]
     fn the_point_covers_the_bubbles_line_where_it_joins() {
         let mut db = lince_content::text::FontDb::default();

@@ -1,9 +1,6 @@
-//! Bounded navigation between declared, permitted occurrence views. The host
-//! resolves saved view ids against its current source and permission revision.
 use super::frame::FrameKey;
 use std::collections::VecDeque;
 
-/// Registry key for one occurrence's saved relative framing and focus intent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ViewId {
     pub subject: FrameKey,
@@ -14,7 +11,6 @@ pub const HISTORY: usize = 16;
 pub const PREFETCH: usize = 2;
 
 pub trait Views {
-    /// A declaration may be absent, offline or currently private.
     fn available(&self, id: ViewId) -> bool;
     fn inside(&self, from: ViewId, target: ViewId) -> bool;
     fn surroundings(&self, from: ViewId) -> Option<ViewId>;
@@ -34,7 +30,6 @@ pub struct Change {
     pub immediate: bool,
 }
 
-/// One desktop view's navigation state; owns no source payload, camera or lease.
 pub struct Navigation {
     current: Option<ViewId>,
     history: VecDeque<ViewId>,
@@ -138,7 +133,6 @@ impl Navigation {
         }
         self.current
     }
-    /// At most two permitted declared neighbours, even if the caller supplies a large list.
     pub fn prefetch(&self, views: &impl Views, candidates: &[ViewId]) -> Vec<ViewId> {
         let mut ids = Vec::new();
         if let Some(from) = self.current.filter(|id| views.available(*id)) {

@@ -1,14 +1,8 @@
-//! Whole windows for the Stage: every surface of a toplevel or bar — its subsurface tree, then
-//! its popups with theirs — in paint order, with offsets from the root surface's origin and
-//! sizes. Reported as `Event::WindowTreeChanged` whenever any of it changes, so the Stage's
-//! window tree (`02d` §9.1, `WindowContent.surfaces`) is one call away.
-
 use crate::event::{Event, TreeEntry, WindowSurface};
 use crate::state::State;
 use crate::types::*;
 
 impl State {
-    /// The toplevel, bar or lock surface a surface belongs to (through subsurfaces and popups).
     pub(crate) fn window_root_of(&self, surface: SurfaceId) -> Option<SurfaceId> {
         let wl = self.wl(surface)?;
         let sub_root = State::id_of(&State::subsurface_root(&wl))?;
@@ -20,8 +14,6 @@ impl State {
         .then_some(root)
     }
 
-    /// Every visible surface of a window in paint order. Looks only at this window's own
-    /// surfaces and popups (`window_popups`), never at other windows'.
     pub(crate) fn window_tree(&self, root: SurfaceId) -> Vec<WindowSurface> {
         let mut out = Vec::new();
         self.push_subtree(root, [0, 0], &mut out);
@@ -82,8 +74,6 @@ impl State {
         }
     }
 
-    /// The window's surfaces as last reported, without recomputing them; recomputed only when
-    /// the window changed since the last dispatch (calls between dispatches can change it).
     pub(crate) fn window_entries(&self, root: SurfaceId) -> std::borrow::Cow<'_, [WindowSurface]> {
         match self.window_trees.get(&root) {
             Some(t) if !self.dirty_windows.contains(&root) => {
@@ -93,7 +83,6 @@ impl State {
         }
     }
 
-    /// Files a popup under its window root, once its parent is known.
     pub(crate) fn index_popup(&mut self, popup: SurfaceId) {
         let root = self.popup_root(popup);
         if root == popup || self.popup_roots.get(&popup) == Some(&root) {
@@ -108,7 +97,6 @@ impl State {
         self.dirty_windows.insert(root);
     }
 
-    /// Removes a popup from its window root's list.
     pub(crate) fn unindex_popup(&mut self, popup: SurfaceId) {
         let Some(root) = self.popup_roots.remove(&popup) else {
             return;
@@ -122,7 +110,6 @@ impl State {
         self.dirty_windows.insert(root);
     }
 
-    /// Reports the windows whose tree changed since they were last reported.
     pub(crate) fn refresh_windows(&mut self) {
         if self.dirty_windows.is_empty() {
             return;
@@ -149,7 +136,6 @@ impl State {
         }
     }
 
-    /// Which surface of a window takes input at a point in the root's coordinates.
     pub(crate) fn surface_under(
         &self,
         root: SurfaceId,

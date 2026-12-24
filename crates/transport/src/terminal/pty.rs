@@ -1,21 +1,3 @@
-//! A program on a pseudo-terminal, for a terminal in this process (the interface's sessions).
-//!
-//! [`Pty::spawn`] opens a pseudo-terminal and starts the program with `posix_spawn`: until the
-//! child executes the program it shares this process's memory (vfork semantics), so nothing of
-//! this process is copied. A fork — what `portable-pty` does, since it runs code in the child —
-//! copies the page tables of the whole process while holding its memory map lock, so every
-//! thread that faults meanwhile waits, and write-protects every page, so every thread that
-//! writes afterwards takes a fault per page: in an interface process of a gigabyte, a stall of
-//! milliseconds on the frame path. The child becomes a session leader (`POSIX_SPAWN_SETSID`) and
-//! opens the terminal by its path, which makes it its controlling terminal (job control works);
-//! its signal dispositions and mask start at their defaults and it inherits no descriptor but
-//! the terminal.
-//!
-//! Every descriptor is non-blocking and waited on with `poll`: the master (the program's output
-//! and input), the program's process descriptor (readable once it has ended) and a cancel
-//! descriptor, so a reader waiting on a quiet program wakes when its terminal goes. Nothing here
-//! wakes on a timer.
-
 use std::{
     ffi::{CStr, CString, OsStr, OsString},
     fs::OpenOptions,
@@ -29,27 +11,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What to start on a pseudo-terminal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PtyCommand {
-    /// The program: a path, or a name looked up in `PATH`.
     pub program: OsString,
-    /// Its arguments after its name.
     pub args: Vec<OsString>,
-    /// Where it starts; `None`: this process's working directory.
     pub cwd: Option<PathBuf>,
-    /// Variables set (`Some`) or removed (`None`) over this process's environment, in order (a
-    /// later change of a name wins).
     pub env: Vec<(OsString, Option<OsString>)>,
-    /// The terminal's size in cells.
     pub cols: u16,
     pub rows: u16,
 }
 
 impl PtyCommand {
-    /// `program` with no arguments, in this process's directory, with the terminal's variables:
-    /// an xterm with 24-bit colour; this process's prompt variables (another shell's syntax,
-    /// perhaps) and size variables (they would override the terminal's size) are not inherited.
     pub fn new(program: impl Into<OsString>, cols: u16, rows: u16) -> PtyCommand {
         let mut env: Vec<(OsString, Option<OsString>)> = vec![
             ("TERM".into(), Some("xterm-256color".into())),
@@ -68,7 +40,6 @@ impl PtyCommand {
         }
     }
 
-    /// The user's shell (`$SHELL`, else `/bin/sh`), in the home directory.
     pub fn shell(cols: u16, rows: u16) -> PtyCommand {
         let shell = std::env::var_os("SHELL")
             .filter(|s| !s.is_empty())
@@ -78,27 +49,22 @@ impl PtyCommand {
         command
     }
 
-    /// `command` run by the user's shell (`$SHELL -c command`), in the home directory.
     pub fn shell_command(command: &str, cols: u16, rows: u16) -> PtyCommand {
         let mut shell = PtyCommand::shell(cols, rows);
         shell.args = vec!["-c".into(), command.into()];
         shell
     }
 
-    /// Sets `name` to `value` for the program (over an earlier change of it).
     pub fn set_env(&mut self, name: impl Into<OsString>, value: impl Into<OsString>) {
         let name = name.into();
         self.env.retain(|(n, _)| *n != name);
         self.env.push((name, Some(value.into())));
     }
 
-    /// The program's environment: this process's, with the changes.
     fn environment(&self) -> Vec<OsString> {
         self.environment_over(std::env::vars_os())
     }
 
-    /// `base` with the changes. A program started in a directory of its own gets it as `PWD` too
-    /// (`base`'s would name another directory).
     fn environment_over(&self, base: impl Iterator<Item = (OsString, OsString)>) -> Vec<OsString> {
         let changed = |name: &OsStr| self.env.iter().any(|(n, _)| n == name);
         let pwd = self.cwd.as_ref().filter(|_| !changed(OsStr::new("PWD")));
@@ -127,35 +93,23 @@ fn assignment(name: &OsStr, value: &OsStr) -> OsString {
     s
 }
 
-/// What [`Pty::wait`] found.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ready {
-    /// Output can be read (or the terminal hung up: the read says so).
     pub output: bool,
-    /// The program has ended ([`Pty::try_wait`] reaps it).
     pub exited: bool,
-    /// [`Pty::cancel`] was called.
     pub cancelled: bool,
 }
 
-/// A program on a pseudo-terminal. Every method takes `&self`: a reader and a writer thread share
-/// it. Dropping it hangs up a program still running (killing it if it lingers) and reaps it.
 #[derive(Debug)]
 pub struct Pty {
     master: OwnedFd,
     process: OwnedFd,
     cancel: OwnedFd,
     pid: libc::pid_t,
-    /// The exit code once reaped (the pid is no longer ours to signal then).
     status: Mutex<Option<i32>>,
 }
 
 impl Pty {
-    /// Starts `command` on a new pseudo-terminal of its size.
-    ///
-    /// # Errors
-    /// The terminal could not be opened, or the program could not be started (not found, not
-    /// executable, its directory missing): nothing is left running.
     pub fn spawn(command: &PtyCommand) -> io::Result<Pty> {
         let master = open_master()?;
         let fd = master.as_raw_fd();
@@ -209,16 +163,10 @@ impl Pty {
         Ok(pty)
     }
 
-    /// The program's process id.
     pub fn pid(&self) -> i32 {
         self.pid
     }
 
-    /// Reads what the program wrote: `Ok(0)` once no process has the terminal open any more,
-    /// `WouldBlock` when nothing is waiting.
-    ///
-    /// # Errors
-    /// `WouldBlock`, or a failed read.
     pub fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
         loop {
             // SAFETY: the master is open while self lives; `buf` is valid for `buf.len()` bytes
@@ -237,11 +185,6 @@ impl Pty {
         }
     }
 
-    /// Writes the program's input: how much the terminal took, `WouldBlock` when it is full (the
-    /// program is not reading).
-    ///
-    /// # Errors
-    /// `WouldBlock`, or a failed write (the program is gone).
     pub fn write(&self, bytes: &[u8]) -> io::Result<usize> {
         loop {
             // SAFETY: the master is open while self lives; `bytes` is valid for `bytes.len()`
@@ -258,11 +201,6 @@ impl Pty {
         }
     }
 
-    /// Blocks until there is output to read (`output`: false leaves the terminal out — it hung
-    /// up), the program has ended, or [`Pty::cancel`] was called. Nothing wakes it otherwise.
-    ///
-    /// # Errors
-    /// A failed `poll`.
     pub fn wait(&self, output: bool) -> io::Result<Ready> {
         let mut fds = [
             libc::pollfd {
@@ -290,11 +228,6 @@ impl Pty {
         })
     }
 
-    /// Waits at most `timeout` for the terminal to take input again; whether it can (or hung up:
-    /// the write then says so).
-    ///
-    /// # Errors
-    /// A failed `poll`.
     pub fn wait_writable(&self, timeout: Duration) -> io::Result<bool> {
         let mut fds = [libc::pollfd {
             fd: self.master.as_raw_fd(),
@@ -305,7 +238,6 @@ impl Pty {
         Ok(fds[0].revents != 0)
     }
 
-    /// Wakes [`Pty::wait`] for good: every later wait returns `cancelled` at once.
     pub fn cancel(&self) {
         // SAFETY: the eventfd is open while self lives; the write adds 1 to its counter.
         unsafe {
@@ -313,23 +245,16 @@ impl Pty {
         }
     }
 
-    /// Tells the terminal its new size in cells; its foreground programs get `SIGWINCH`.
-    ///
-    /// # Errors
-    /// The terminal refused it.
     pub fn resize(&self, cols: u16, rows: u16) -> io::Result<()> {
         set_size(self.master.as_raw_fd(), cols, rows)
     }
 
-    /// What closing a terminal does: `SIGHUP` (then `SIGCONT`, so a stopped job sees it) to the
-    /// terminal's foreground jobs and to the program.
     pub fn hang_up(&self) {
         for signal in [libc::SIGHUP, libc::SIGCONT] {
             self.signal_all(signal);
         }
     }
 
-    /// `SIGKILL` to the terminal's foreground jobs and to the program.
     pub fn kill(&self) {
         self.signal_all(libc::SIGKILL);
     }
@@ -364,11 +289,6 @@ impl Pty {
         self.status.lock().map(|s| s.is_some()).unwrap_or(true)
     }
 
-    /// The program's exit code once it has ended, as a shell reports it (128 + the signal for a
-    /// program a signal ended; -1 when its status was lost), reaping it; `None` while it runs.
-    ///
-    /// # Errors
-    /// A failed `waitpid`.
     pub fn try_wait(&self) -> io::Result<Option<i32>> {
         let mut slot = self
             .status
@@ -397,10 +317,6 @@ impl Pty {
         Ok(Some(code))
     }
 
-    /// Waits at most `timeout` for the program to end; its exit code, reaped, or `None`.
-    ///
-    /// # Errors
-    /// A failed `poll` or `waitpid`.
     pub fn wait_exit(&self, timeout: Duration) -> io::Result<Option<i32>> {
         let deadline = Instant::now() + timeout;
         loop {
@@ -433,7 +349,6 @@ impl Drop for Pty {
     }
 }
 
-/// `poll`, again after a signal; `None` waits without a limit.
 fn poll(fds: &mut [libc::pollfd], timeout: Option<Duration>) -> io::Result<()> {
     let deadline = timeout.map(|t| Instant::now() + t);
     loop {
@@ -456,8 +371,6 @@ fn poll(fds: &mut [libc::pollfd], timeout: Option<Duration>) -> io::Result<()> {
     }
 }
 
-/// A new pseudo-terminal's master: non-blocking, close-on-exec, never this process's
-/// controlling terminal.
 fn open_master() -> io::Result<OwnedFd> {
     let master: OwnedFd = OpenOptions::new()
         .read(true)
@@ -476,7 +389,6 @@ fn open_master() -> io::Result<OwnedFd> {
     Ok(master)
 }
 
-/// The slave side's path (`/dev/pts/N`).
 fn slave_path(master: RawFd) -> io::Result<CString> {
     let mut buf = [0 as libc::c_char; 128];
     // SAFETY: ptsname_r writes at most `buf.len()` bytes, the NUL included, into `buf`.
@@ -488,8 +400,6 @@ fn slave_path(master: RawFd) -> io::Result<CString> {
     Ok(unsafe { CStr::from_ptr(buf.as_ptr()) }.to_owned())
 }
 
-/// The terminal's size in cells (at least one of each); set on the master, it applies to the
-/// slave side.
 fn set_size(master: RawFd, cols: u16, rows: u16) -> io::Result<()> {
     let size = libc::winsize {
         ws_row: rows.max(1),
@@ -504,7 +414,6 @@ fn set_size(master: RawFd, cols: u16, rows: u16) -> io::Result<()> {
     Ok(())
 }
 
-/// The line discipline counts UTF-8 characters (an erase removes a whole character). Best effort.
 fn set_utf8(master: RawFd) {
     // SAFETY: termios is plain integers and arrays: all zeros is a valid value, filled below.
     let mut modes: libc::termios = unsafe { std::mem::zeroed() };
@@ -519,7 +428,6 @@ fn set_utf8(master: RawFd) {
     }
 }
 
-/// `posix_spawn` file actions, destroyed when dropped.
 struct FileActions(libc::posix_spawn_file_actions_t);
 
 impl FileActions {
@@ -541,7 +449,6 @@ impl Drop for FileActions {
     }
 }
 
-/// `posix_spawn` attributes, destroyed when dropped.
 struct Attributes(libc::posix_spawnattr_t);
 
 impl Attributes {
@@ -563,7 +470,6 @@ impl Drop for Attributes {
     }
 }
 
-/// A `posix_spawn` family result (an error number, not `errno`).
 fn check(r: libc::c_int) -> io::Result<()> {
     if r == 0 {
         Ok(())
@@ -577,7 +483,6 @@ fn c_string(s: &OsStr) -> io::Result<CString> {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a NUL byte in the command"))
 }
 
-/// Starts the program on the terminal whose slave side is `slave`; its process id.
 fn spawn_on(slave: &CStr, command: &PtyCommand) -> io::Result<libc::pid_t> {
     let program = c_string(&command.program)?;
     let args = std::iter::once(command.program.as_os_str())
@@ -657,7 +562,6 @@ mod tests {
     use super::{Pty, PtyCommand};
     use std::time::{Duration, Instant};
 
-    /// Everything the program writes until the terminal hangs up (or 10 s).
     fn output_of(pty: &Pty) -> String {
         let mut out = Vec::new();
         let mut buf = [0u8; 4096];
@@ -747,7 +651,6 @@ mod tests {
         );
     }
 
-    /// What the program writes until `marker` appears (or 10 s).
     fn read_until(pty: &Pty, marker: &str) -> String {
         let mut out = Vec::new();
         let mut buf = [0u8; 4096];
@@ -854,10 +757,6 @@ mod tests {
         assert!(Pty::spawn(&command).is_err());
     }
 
-    /// The cost of starting a program from a big process, `posix_spawn` against `portable-pty`'s
-    /// fork: the call's duration and the longest stall of another thread that keeps writing to
-    /// its memory, with 1 GiB of this process touched. A measurement, built only with `measure`:
-    /// `cargo test -p transport --features terminal,measure --lib -- --ignored --nocapture spawn_cost`.
     #[cfg(feature = "measure")]
     #[test]
     #[ignore = "a measurement; build with --features measure"]

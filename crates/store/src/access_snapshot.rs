@@ -1,5 +1,3 @@
-//! Bounded SQLite snapshots consumed by the authorization evaluator.
-
 mod content;
 mod metadata;
 mod model;

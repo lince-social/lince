@@ -1,27 +1,3 @@
-//! Behavior from a permitted import (Behavior, "In **New component**, start from … a permitted
-//! import", and "Use a separate adapter for the existing `spice-passive/1` import subset. Record
-//! the supported subset for each backend. Never interpret arbitrary SPICE commands as
-//! expressions.").
-//!
-//! `Import source` names a passive SPICE subcircuit the project holds: a SPICE file member, or a
-//! kept part's `fork.json`, whose pinned closure packs the SPICE model local use allows
-//! ([`lince_ailuros_project::parts`]). `Import behavior` reads it against the ports the variant's
-//! own `Terminal map` gives, in that order:
-//!
-//! - **The import preview is shown before anything is committed.** The first press shows
-//!   [`spice_preview`] — whether the existing reader admits the subcircuit, the value it takes for
-//!   each element and both readings where a Lince value field would read the text otherwise —
-//!   with the `ailuros.behavior/1` model the adapter would write. Only the next press, with the
-//!   same source bytes, terminal map, evaluator and component, makes that model the component's
-//!   behavior; `Publish revision` then publishes it as any other model.
-//! - **The SPICE text is read once, by the existing reader** ([`PassiveModel::parse`]), and the
-//!   separate adapter ([`spice::document`]) writes what it admitted: R, C and L as registry
-//!   primitives with literal SI values. Nothing in the text becomes an expression.
-//! - **The pinned bytes and their terms travel with the model**: the member's digest, or the
-//!   packed file's hash, is the model's provenance digest, and the reuse terms say where the
-//!   bytes came from.
-//! - The supported subset of each backend is shown beside the control ([`spice::SUBSETS`]).
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -39,20 +15,13 @@ use super::super::super::Castle;
 use super::super::super::bench::values::spice_preview;
 use super::Authored;
 
-/// The SPICE text an import reads, with where it came from.
 pub(crate) struct Source {
     pub(crate) text: String,
-    /// What it is, as the builder named it, and the packed file for a kept part.
     pub(crate) origin: String,
-    /// The digest that pins these bytes.
     pub(crate) digest: String,
-    /// The terms the bytes may be used under.
     pub(crate) reuse_terms: String,
 }
 
-/// The SPICE source `path` names in the project: a member as it is, or a kept part's packed SPICE
-/// model. Refused by name when the project holds no such member, it is not text, or a kept part
-/// packs no SPICE model.
 pub(crate) fn source(session: &Session, path: &str) -> Result<Source, String> {
     let path = path.trim();
     let staged = session.require_current(path)?;
@@ -102,18 +71,13 @@ pub(crate) fn source(session: &Session, path: &str) -> Result<Source, String> {
     })
 }
 
-/// What an import would make: the preview lines, the model and its link to `draft`.
 pub(crate) struct Imported {
     pub(crate) preview: Vec<String>,
     pub(crate) authored: Authored,
     pub(crate) link: ModelLink,
-    /// The digest of the source bytes it was read from.
     pub(crate) digest: String,
 }
 
-/// Read the SPICE source `path` names against `draft`'s terminal map `map`, through the existing
-/// passive reader and the separate adapter, on `evaluator`. Nothing is kept: the caller shows the
-/// preview and commits the model only on the next press.
 pub(crate) fn import(
     session: &Session,
     path: &str,
@@ -166,11 +130,8 @@ pub(crate) fn import(
     })
 }
 
-/// What a press showed: the source, its digest, the terminal map, the evaluator and the component.
 type Shown = (String, String, String, String, String, String);
 
-/// `Import source` and `Import behavior` beside the Behavior controls, reading the variant's
-/// `Terminal map` and `Evaluator` fields; and the value `Import subsets`.
 pub(crate) fn controls(
     w: &mut World,
     section: NodeIdx,
@@ -263,9 +224,6 @@ mod tests {
     use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey};
     use lince_network_solver::Model;
 
-    /// The supplied package permits local use only. Replace the sample's
-    /// simulation member in a private library copy with a two-terminal
-    /// passive response before the catalogue takes any of its digests.
     #[test]
     fn a_supplier_model_requires_current_permission_and_a_reproducible_conversion() {
         use lince_ailuros_project::{
@@ -360,12 +318,9 @@ mod tests {
         assert!(supplier::custom(&s).is_err());
     }
 
-    /// An RC low-pass as a supplier ships it: `1k` is 1 kΩ and `1u` is 1 µF to the SPICE
-    /// reader, and `1M` is one milliohm (not a megohm).
     const RC: &str = "* a supplier's low-pass\n.subckt LOWPASS in out gnd\nR1 in mid 1k\nR2 mid \
                       out 1M\nC1 out gnd 1u\n.ends LOWPASS\n";
 
-    /// A drawn three-pin variant: pins 1, 2, 3.
     fn variant() -> ComponentDraft {
         let mut draft = ComponentDraft::new("LOWPASS", "U").expect("a draft");
         draft.draw_body("5.08", "10.16").expect("a body");
@@ -377,7 +332,6 @@ mod tests {
         draft
     }
 
-    /// A blank project holding `text` as a SPICE member.
     fn holding(text: &str) -> Session {
         let (mut session, _) = Session::new_project("Imports", Seed::Sheet).expect("a project");
         session
@@ -390,9 +344,6 @@ mod tests {
         session
     }
 
-    /// Behavior, the import route: the preview first, then the adapter's model, whose elements
-    /// carry the reader's values as literals. By hand from the SPICE suffix table: R1 = 1 k =
-    /// 1000 Ω, R2 = 1M = 0.001 Ω, C1 = 1u = 1e-6 F starting at 0 V.
     #[test]
     fn a_passive_spice_import_is_previewed_then_adapted_without_expressions() {
         let session = holding(RC);
@@ -449,8 +400,6 @@ mod tests {
         );
     }
 
-    /// A permuted terminal map, a `.param` expression and a source letter are refused by the
-    /// reader, never translated; an unknown member is refused by name.
     #[test]
     fn an_import_outside_the_subset_is_refused_by_name() {
         let draft = variant();

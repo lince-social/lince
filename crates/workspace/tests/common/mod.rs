@@ -1,8 +1,3 @@
-//! What every workspace-components test shares: a headless Content over the stage double, with the screen
-//! layer played by the double's one flat view at zoom 1 (1 logical px = 1 device
-//! px, origin at the top left), and the Stage's part of the elements' requests played here: popups
-//! placed by `lince_controls::screen::place_popup` next to their controls.
-
 #![allow(
     dead_code,
     reason = "each test binary uses a different part of the helpers"
@@ -25,7 +20,6 @@ pub const LATO: &[u8] = include_bytes!(concat!(
     "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
 ));
 
-/// The Program's interim field numbering (`crates/interface/src/fields.rs`).
 pub const FIELDS: [(&str, u32); 17] = [
     ("head", 1),
     ("body", 2),
@@ -54,89 +48,46 @@ pub fn field(name: &str) -> u32 {
         .expect("a known field")
 }
 
-/// A stage double and the Stage's part of the elements' requests.
 pub struct Rig {
     pub d: StageDouble,
-    /// The output's usable rectangle (x, y, w, h): the output less a 40 px bar at the top unless
-    /// a test says otherwise.
     pub usable: [f32; 4],
-    /// Device px per logical px of the output.
     pub scale: f32,
-    /// The Stage's edit mode.
     pub edit: bool,
-    /// Pinned elements covering a rectangle, and when they show.
     pub covers: Vec<(ItemId, Cover)>,
-    /// The installed components, told of mode changes as `ShellEvent::Mode` tells them.
     pub ws: Option<lince_workspace::Workspace>,
-    /// Camera actions the Stage was asked for.
     pub camera: Vec<lince_content::vocab::CameraOp>,
-    /// Items shown by request.
     pub shown: Vec<ItemId>,
-    /// Pinned elements covering the whole output rather than the usable rectangle.
     pub output_cover: Vec<ItemId>,
-    /// Elements pinned to the screen.
     pub pins: Vec<Pin>,
-    /// Modal items, oldest first.
     pub modal: Vec<ItemId>,
-    /// Items taking every key first.
     pub capture: Vec<ItemId>,
-    /// The item the tutorial highlights.
     pub highlight: Option<ItemId>,
-    /// The Stage's selection, in the order it was made (`select`), and its program windows
-    /// (`select_with`, stage DS-48).
     pub selection: Vec<ItemId>,
     pub selection_windows: Vec<lince_wire::WindowId>,
-    /// The program windows Content asked the Stage to close (`ShellRequest::CloseWindows`).
     pub closed_windows: Vec<lince_wire::WindowId>,
-    /// The tooltip shown, the control it names (item, node) and whether it is anchored, as the
-    /// Stage holds them.
     pub tip: Option<(ItemId, ItemId, u32, bool)>,
-    /// The Stage commands Content ran (`World::stage_command`).
     pub commands: Vec<u32>,
-    /// Open file-picker sessions (stage DS-42): (picker, requester).
     pub sessions: Vec<(ItemId, ItemId)>,
-    /// What pickers handed the Stage (`FilePicked`), in order.
     pub picked: Vec<(ItemId, Vec<std::path::PathBuf>)>,
-    /// The picker sessions that closed (`FilePickerClosed`), in order.
     pub picker_closed: Vec<ItemId>,
-    /// The tutorial's cut-out the Stage was last asked for (`ShellRequest::Highlight`).
     pub cut_out: Option<(ItemId, u32, [f32; 4])>,
-    /// `ShellRequest::HideTooltip` requests.
     pub tips_hidden: u32,
-    /// The tutorial's gate the Stage holds (`ShellRequest::Gate`, stage DS-52), and how many
-    /// times it was sent.
     pub gate: Option<Vec<(ItemId, Option<lince_wire::NodeRef>)>>,
     pub gates_sent: u32,
-    /// Elements Content declared (`ShellRequest::Declare`): item and workspace, in order.
     pub declares: Vec<(ItemId, u8)>,
-    /// Pins Content asked for (`ShellRequest::Pin`), in order.
     pub pin_requests: Vec<(ItemId, Option<lince_content::vocab::ScreenPin>)>,
-    /// The live previews the Stage holds (`ShellRequest::Preview`, stage DS-76), by element and
-    /// key: the slot, the box in its space, the clip and the workspace.
     pub previews: std::collections::BTreeMap<(ItemId, u32), Preview>,
-    /// Stacking layers Content asked for (`ShellRequest::Layer`), in order.
     pub layers: Vec<(ItemId, u8)>,
-    /// Elements pinned to program windows (`ShellRequest::PinToWindow`, stage DS-74): element,
-    /// window, anchor and offset, in order.
     pub window_pins: Vec<(ItemId, lince_wire::WindowId, [f32; 2], [f32; 2])>,
-    /// Drags onto live previews Content asked the Stage to take (`ShellRequest::PreviewDrag`,
-    /// stage DS-81): element, control, the element carried and the follower, in order.
     pub preview_drags: Vec<(ItemId, u32, ItemId, Option<ItemId>)>,
-    /// The bands the Stage keeps for tab strips (`ShellRequest::TabStrip`, stage DS-87): element,
-    /// group and height, in order.
     pub tab_strips: Vec<(ItemId, u32, f32)>,
-    /// Each compact group's tile on the rig's output (x, y, width), set with `resize_tile`; a
-    /// strip is placed in a band at its top. A group without one has [`TILE`].
     pub tiles: std::collections::BTreeMap<u32, [f32; 3]>,
-    /// What Content asked the Stage to show (`ShellRequest::Activate`, stage DS-89), in order.
     pub activated: Vec<lince_wire::Placed>,
 }
 
-/// The tile of a compact group the rig was told nothing about (x, y, width).
 pub const TILE: [f32; 3] = [100.0, 100.0, 400.0];
 
 impl Rig {
-    /// A stage double over one output of `size` logical px, with the field catalogue.
     pub fn new(size: [f32; 2]) -> Rig {
         let mut db = lince_content::text::FontDb::default();
         db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).expect("Lato loads"));
@@ -185,15 +136,12 @@ impl Rig {
         self.d.w()
     }
 
-    /// Declares item `id` built by `b` and places it at `pos` with `size`, Live.
     pub fn item(&mut self, id: ItemId, title: &str, pos: [f32; 2], size: [f32; 2], b: Builder) {
         self.d.w().add_item(id, title, b);
         self.d.place(id, pos, size, Lod::Live);
         self.pump();
     }
 
-    /// Runs Content to rest, playing the Stage's part of every request it made, until nothing
-    /// more happens.
     pub fn pump(&mut self) {
         for _ in 0..16 {
             self.d.pump();
@@ -207,7 +155,6 @@ impl Rig {
         }
     }
 
-    /// The Stage's side of one request.
     fn apply(&mut self, r: ShellRequest) {
         let out = [0.0, 0.0, self.d.output[0], self.d.output[1]];
         match r {
@@ -412,8 +359,6 @@ impl Rig {
         }
     }
 
-    /// Places `item` at `r` (x, y, w, h), keeping what the Stage already holds for it (its chunks
-    /// and hit maps, which may have arrived before the placement).
     fn put(&mut self, item: ItemId, r: [f32; 4]) {
         let known = self.d.items.get(&item).map(|i| (i.size, i.serial));
         match known {
@@ -450,9 +395,6 @@ impl Rig {
         }
     }
 
-    /// Seeds the default elements as a new workspace's saved scene would hold them (the Program's
-    /// part) and places them as the Stage does: each covers the usable rectangle and shows by its
-    /// rule; the tooltip is placed by its own requests.
     pub fn seed(&mut self, ws: &lince_workspace::Workspace) -> Seeded {
         use lince_workspace::{Kind, Show, Workspace};
         self.ws = Some(ws.clone());
@@ -505,8 +447,6 @@ impl Rig {
         }
     }
 
-    /// Places every covering item that should show now over the usable rectangle, and hides the
-    /// others (Live demand ends; Content keeps their rows for 2 s).
     fn show_covers(&mut self) {
         let u = self.usable;
         for (item, vis) in self.covers.clone() {
@@ -568,7 +508,6 @@ impl Rig {
         }
     }
 
-    /// The test protocol's `find`, failing the test when the control is not there.
     pub fn find(&self, role: Role, name: &str) -> NodeIdx {
         self.d
             .find(role, name)
@@ -579,7 +518,6 @@ impl Rig {
         self.d.find(role, name).is_some()
     }
 
-    /// Clicks the control by role and name through the hit test, then plays the Stage's part.
     pub fn click(&mut self, role: Role, name: &str) {
         if let Err(e) = self.d.click(role, name) {
             let n = self.d.find(role, name);
@@ -614,8 +552,6 @@ impl Rig {
         self.pump();
     }
 
-    /// A press and release of `clicks` clicks (2: a double click) at the centre of row `n`,
-    /// through the hit test.
     pub fn click_n(&mut self, n: NodeIdx, clicks: u8) {
         let r = self.d.node_rect(n).expect("the row has a box");
         let (item, node, bind_gen, local, _) = self
@@ -645,7 +581,6 @@ impl Rig {
         self.pump();
     }
 
-    /// Clicks row `n` at the centre of its box, through the hit test.
     pub fn click_node(&mut self, n: NodeIdx) {
         let r = self.d.node_rect(n).expect("the row has a box");
         assert!(
@@ -655,7 +590,6 @@ impl Rig {
         self.pump();
     }
 
-    /// Every row with the role and name, oldest first.
     pub fn find_all(&self, role: Role, name: &str) -> Vec<NodeIdx> {
         self.d
             .c
@@ -665,7 +599,6 @@ impl Rig {
             .unwrap_or_default()
     }
 
-    /// Replaces a field's text as an assistive technology does (select all, then the text).
     pub fn set_value(&mut self, role: Role, name: &str, text: &str) {
         let n = self.find(role, name);
         let item = self.d.c.w.rows.item[n as usize];
@@ -677,7 +610,6 @@ impl Rig {
         self.pump();
     }
 
-    /// Gives row `n` the keyboard, as a press on it would.
     pub fn focus(&mut self, n: NodeIdx) {
         let item = self.d.c.w.rows.item[n as usize];
         self.d.focus = Some(item);
@@ -685,7 +617,6 @@ impl Rig {
         self.pump();
     }
 
-    /// The wheel over row `n`, `steps` wheel steps down, through Content's wheel handlers.
     pub fn wheel_on(&mut self, n: NodeIdx, steps: f32) {
         let item = self.d.c.w.rows.item[n as usize];
         let bind_gen = self.d.c.w.rows.ver[n as usize];
@@ -707,7 +638,6 @@ impl Rig {
         self.pump();
     }
 
-    /// The value (text) of the named label or field.
     pub fn value(&self, role: Role, name: &str) -> String {
         let n = self.find(role, name);
         self.d
@@ -719,7 +649,6 @@ impl Rig {
             .unwrap_or_default()
     }
 
-    /// A key with no modifiers, to the focused item.
     pub fn press(&mut self, ks: u32) {
         self.d.press(ks);
         self.pump();
@@ -734,13 +663,11 @@ impl Rig {
         self.press(keysym::TAB);
     }
 
-    /// Types text through the input method's commit path.
     pub fn text(&mut self, s: &str) {
         self.d.text(s);
         self.pump();
     }
 
-    /// The node with keyboard focus inside native content.
     pub fn focused(&self) -> Option<NodeIdx> {
         self.d.c.w.focus.map(|f| f.1)
     }
@@ -755,7 +682,6 @@ impl Rig {
         self.d.wait(w, 8).unwrap_or_else(|e| panic!("{e}"));
     }
 
-    /// Whether the control's text is readable (`05am` §4); prints why not.
     pub fn readable(&mut self, role: Role, name: &str) -> bool {
         let n = self.find(role, name);
         let r = self.d.readable(n);
@@ -768,7 +694,6 @@ impl Rig {
         r.verdict.is_ok()
     }
 
-    /// The text of the first label under `n` (a dropdown's caption).
     pub fn text_of(&self, n: NodeIdx) -> String {
         self.d
             .c
@@ -778,12 +703,10 @@ impl Rig {
             .unwrap_or_default()
     }
 
-    /// Whether an item is placed and shown.
     pub fn shown(&self, item: ItemId) -> bool {
         self.d.items.get(&item).is_some_and(|i| i.pos[0] > -1e5)
     }
 
-    /// Popups open now (placed in the double).
     pub fn popups(&self) -> Vec<ItemId> {
         let mut v: Vec<ItemId> = self
             .d
@@ -796,7 +719,6 @@ impl Rig {
         v
     }
 
-    /// The device box of a placed item.
     pub fn item_box(&self, item: ItemId) -> Option<[f32; 4]> {
         self.d
             .items
@@ -804,12 +726,10 @@ impl Rig {
             .map(|i| [i.pos[0], i.pos[1], i.size[0], i.size[1]])
     }
 
-    /// The Stage's selection becomes `items` (`UiEvent::Selection`, stage DS-35).
     pub fn select(&mut self, items: &[ItemId]) {
         self.select_with(items, &[]);
     }
 
-    /// Selects items and program windows, as the Stage reports a selection (stage DS-48).
     pub fn select_with(&mut self, items: &[ItemId], windows: &[lince_wire::WindowId]) {
         self.selection = items.to_vec();
         self.selection_windows = windows.to_vec();
@@ -820,8 +740,6 @@ impl Rig {
         self.pump();
     }
 
-    /// The pointer enters control `n` (`on`) or leaves it, as the Stage tells Content of a control
-    /// with a tooltip; leaving hides the tooltip shown for it, as the Stage does.
     pub fn hover_tip(&mut self, n: NodeIdx, on: bool) {
         let item = self.d.c.w.rows.item[n as usize];
         let bind_gen = self.d.c.w.rows.ver[n as usize];
@@ -843,7 +761,6 @@ impl Rig {
         self.pump();
     }
 
-    /// A press anywhere: the Stage hides every tooltip and says so (stage DS-32).
     pub fn press_hides_tip(&mut self) {
         if let Some((tip, anchor, node, _)) = self.tip.take() {
             self.hide(tip);
@@ -858,8 +775,6 @@ impl Rig {
         }
     }
 
-    /// The Stage tells a compact group (`UiEvent::TileGroup`, stage DS-87): its members in order
-    /// and the index of the one shown.
     pub fn tile_group(
         &mut self,
         workspace: u8,
@@ -876,8 +791,6 @@ impl Rig {
         self.pump();
     }
 
-    /// Compact group `group` ended: the Stage says so, hides the strip in its band and dismisses
-    /// it.
     pub fn end_group(&mut self, workspace: u8, group: u32) {
         self.d.send(lince_wire::UiEvent::TileGroup {
             workspace,
@@ -894,7 +807,6 @@ impl Rig {
         self.pump();
     }
 
-    /// The Stage arranges group `group`'s tile at `tile` (x, y, width): its strip follows.
     pub fn resize_tile(&mut self, group: u32, tile: [f32; 3]) {
         self.tiles.insert(group, tile);
         if let Some(&(item, _, height)) = self.tab_strips.iter().find(|t| t.1 == group) {
@@ -903,14 +815,11 @@ impl Rig {
         self.pump();
     }
 
-    /// The Stage tells the switcher's session (`UiEvent::Switcher`, stage DS-89).
     pub fn switcher(&mut self, ev: lince_wire::SwitcherEvent) {
         self.d.send(lince_wire::UiEvent::Switcher(ev));
         self.pump();
     }
 
-    /// The Stage's drag of value control `n` (stage DS-33): the press at the first fraction, the
-    /// pointer through the others, the release at the last; Content runs to rest after each.
     pub fn drag_value(&mut self, n: NodeIdx, fractions: &[[f32; 2]]) {
         let item = self.d.c.w.rows.item[n as usize];
         let bind_gen = self.d.c.w.rows.ver[n as usize];
@@ -935,12 +844,8 @@ impl Rig {
     }
 }
 
-/// An element pinned to the screen: (item, pin, natural size).
 pub type Pin = (ItemId, lince_content::vocab::ScreenPin, [f32; 2]);
 
-/// When the Stage shows a pinned element that covers the usable rectangle (the rig's part of the
-/// placements the Program seeds; revealing by hover is not played: such an element shows).
-/// A live preview as the Stage holds it: the slot, the box in its space, the clip, the workspace.
 pub type Preview = (u32, [f32; 4], u32, u8);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -950,7 +855,6 @@ pub enum Cover {
     OnRequest,
 }
 
-/// The default elements' items, once seeded.
 #[derive(Clone, Copy, Debug)]
 pub struct Seeded {
     pub corner: ItemId,
@@ -963,7 +867,6 @@ pub struct Seeded {
     pub overview: ItemId,
 }
 
-/// A row of a Record with these named values.
 pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
     let mut v: SmallVec<[(u32, Value); 8]> =
         values.iter().map(|(n, x)| (field(n), x.clone())).collect();
@@ -976,7 +879,6 @@ pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
     }
 }
 
-/// The backend's first answer to subscription `sub`.
 pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
     let n = keys.len() as u32;
@@ -993,7 +895,6 @@ pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     });
 }
 
-/// The receipt of mutation `id`: accepted, or refused with `reason`.
 pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     let result = match reason {
         None => Ok(lince_content::bus::MutationOk {
@@ -1009,7 +910,6 @@ pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     });
 }
 
-/// The id of the newest field edit Content sent to the backend.
 pub fn last_mutation(rig: &Rig) -> u64 {
     rig.d
         .c
@@ -1025,7 +925,6 @@ pub fn last_mutation(rig: &Rig) -> u64 {
         .expect("an edit was sent")
 }
 
-/// Computations run while Content handles what is queued, to rest.
 pub fn runs(rig: &mut Rig) -> u64 {
     let r0 = rig.d.c.w.rt.stats.runs;
     rig.pump();

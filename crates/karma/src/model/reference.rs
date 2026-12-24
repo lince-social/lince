@@ -1,5 +1,3 @@
-//! Validated slugs, local names, typed IDs, and bindings for Karma programs.
-
 use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
@@ -52,7 +50,6 @@ pub enum ReferenceKind {
 }
 
 impl ReferenceKind {
-    /// Returns the stable abbreviation used in the Karma DSL.
     pub const fn short(self) -> &'static str {
         match self {
             Self::Record => "record",
@@ -122,11 +119,6 @@ pub struct TypedUid {
 }
 
 impl TypedUid {
-    /// Pairs a reference kind with a prefixed Crockford ULID.
-    ///
-    /// # Errors
-    ///
-    /// Returns an invalid input error if the prefix or ULID is malformed.
     pub fn new(kind: ReferenceKind, uid: impl Into<String>) -> Result<Self, KarmaBoundaryError> {
         let uid = uid.into();
         Self::validate(kind, &uid)?;
@@ -145,12 +137,10 @@ impl TypedUid {
         }
     }
 
-    /// Returns the domain kind attached to the identifier.
     pub const fn kind(&self) -> ReferenceKind {
         self.kind
     }
 
-    /// Borrows the UID, including its prefix.
     pub fn as_str(&self) -> &str {
         &self.uid
     }
@@ -202,11 +192,6 @@ impl<'de> Deserialize<'de> for TypedUid {
 pub struct Slug(String);
 
 impl Slug {
-    /// Validates a name against [`valid_slug`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an invalid input error if a segment is empty or contains invalid characters.
     pub fn new(value: impl Into<String>) -> Result<Self, KarmaBoundaryError> {
         let value = value.into();
         if valid_slug(&value) {
@@ -218,13 +203,11 @@ impl Slug {
         }
     }
 
-    /// Borrows the validated name.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
-/// Checks dot-separated ASCII segments that begin with a lowercase letter or digit.
 pub fn valid_slug(slug: &str) -> bool {
     let alphanumeric = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     slug.split('.').all(|segment| {
@@ -271,11 +254,6 @@ impl<'de> Deserialize<'de> for Slug {
 pub struct LocalId(String);
 
 impl LocalId {
-    /// Validates a local name beginning with an ASCII lowercase letter.
-    ///
-    /// # Errors
-    ///
-    /// Returns an invalid input error for an empty name or invalid characters.
     pub fn new(value: impl Into<String>) -> Result<Self, KarmaBoundaryError> {
         let value = value.into();
         let mut bytes = value.bytes();
@@ -290,7 +268,6 @@ impl LocalId {
         }
     }
 
-    /// Borrows the validated local name.
     pub fn as_str(&self) -> &str {
         &self.0
     }

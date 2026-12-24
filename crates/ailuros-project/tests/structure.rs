@@ -1,7 +1,3 @@
-//! `structure::of`: the root sheets, sub-sheets and boards of one revision, read from its staged
-//! bytes. The expected counts are stated from what the test stages, never read back from the
-//! module: a blank sheet project is one root sheet, no sub-sheet and no board.
-
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_project::session::{Seed, Session};
 use lince_ailuros_project::structure;

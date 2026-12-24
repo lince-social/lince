@@ -1,6 +1,3 @@
-//! Integer ns stimuli. Settle all inputs, sample all active edges, then
-//! commit simultaneously. Assertions are functional timing checks at
-//! observation points, independent of target-specific propagation delay.
 mod assertions;
 use super::*;
 use assertions::Monitor;

@@ -1,14 +1,8 @@
-//! Fixed design-only FPGA jobs. Circuit input is a read-only file. No
-//! scripts, programming operations, cables or device nodes are accepted.
 use super::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, no_diagnostics, supported};
 use crate::limits::{Limits, Requirement};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// The reviewed Yosys and nextpnr packages embed CPython, even for a
-/// script-free invocation. CPython imports encodings during startup. Locate
-/// only the standard library beside the libpython the ELF loader selected.
-/// Never search PATH, the builder's Python installation or an environment.
 pub(super) fn python_runtime(loaded: &[PathBuf]) -> Option<(PathBuf, PathBuf)> {
     loaded.iter().find_map(|file| {
         if file.file_name()? != "libpython3.13.so.1.0" {
@@ -67,7 +61,6 @@ pub const SYNTH: Adapter = Adapter {
     note: "Map lince_top to iCE40 cells using built-in LUT mapping. Timing and physical programming are separate.",
 };
 
-/// Count only actual top-level cell occurrences, excluding library definitions.
 pub fn resources(bytes: &[u8]) -> Result<BTreeMap<String, usize>, String> {
     if bytes.len() as u64 > SYNTH.max_output_bytes {
         return Err("Netlist exceeds 16 MiB.".into());
@@ -110,9 +103,6 @@ pub fn resources(bytes: &[u8]) -> Result<BTreeMap<String, usize>, String> {
     Ok(counts)
 }
 
-/// One pinned architecture, routing seed and thread count. Preserve a
-/// timing miss as evidence and gate acceptance independently of exit status.
-/// https://github.com/YosysHQ/nextpnr/blob/nextpnr-0.8/common/kernel/report.cc
 pub const FREQUENCIES: &[&str] = &["12", "24", "25", "48", "50", "100"];
 pub const TARGET: &str = "iCE40HX8K-CT256";
 pub const ROUTE: Adapter = Adapter {
@@ -159,7 +149,6 @@ pub const ROUTE: Adapter = Adapter {
     note: "Pack, place and route the constrained HX8K. A budget miss remains visible and blocks adoption.",
     ..SYNTH
 };
-/// IceStorm f31c39cc2eadd0ab7f29f34becba1348ae9f8721, file conversion only.
 pub const PACK: Adapter = Adapter {
     id: "icepack.bitstream",
     program: "icepack",

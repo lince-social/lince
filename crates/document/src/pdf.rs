@@ -12,7 +12,6 @@ use crate::{
 
 pub(crate) struct Pdf {
     document: hayro_syntax::Pdf,
-    /// The last rendered page, which serves every tile of that page.
     cached: Option<(usize, Layout, Pixmap)>,
 }
 

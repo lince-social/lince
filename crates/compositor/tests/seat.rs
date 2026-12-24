@@ -1,7 +1,3 @@
-//! The seat as the Stage drives it: keys interpreted by xkbcommon for every key and forwarded
-//! only on request, pointer and touch in surface-local coordinates, cursor shapes, pointer lock
-//! with relative motion, activation tokens, decorations, idle inhibition.
-
 mod common;
 
 use common::*;
@@ -190,9 +186,6 @@ fn cursor_shapes_and_cursor_surfaces_are_reported() {
     assert_eq!(h.comp.surface_role(cid), Some(Role::Cursor));
 }
 
-/// A lock holds the pointer on its surface (I-11): relative motion only, and a motion the caller
-/// routes elsewhere — stale, or its own pointer over native content covering the window — neither
-/// moves it nor ends the lock; the keyboard leaving does.
 #[test]
 fn a_locked_pointer_gets_relative_motion_until_the_keyboard_leaves() {
     let mut h = Harness::new();
@@ -254,8 +247,6 @@ fn a_locked_pointer_gets_relative_motion_until_the_keyboard_leaves() {
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
 }
 
-/// A lock whose surface loses its content (the window unmaps) ends: it never keeps the pointer on
-/// a window that went away.
 #[test]
 fn a_lock_ends_when_its_window_unmaps() {
     let mut h = Harness::new();
@@ -289,8 +280,6 @@ fn a_lock_ends_when_its_window_unmaps() {
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
 }
 
-/// What the glue sends for one button or scroll frame: the pointer put at the point it is routed
-/// to, then the button or the frame.
 fn click_as_the_glue_does(h: &mut Harness, id: SurfaceId, at: [f64; 2], time: u32) {
     h.comp.pointer_to(Some((id, at)), time);
     h.comp.pointer_button(BTN_LEFT, true, time);
@@ -315,9 +304,6 @@ fn wheel_as_the_glue_does(h: &mut Harness, id: SurfaceId, at: [f64; 2], time: u3
     );
 }
 
-/// A locked pointer stays where it is (I-11): clicks and the wheel reach the game, the motion
-/// the glue sends before each of them does not — a game reading absolute motion would see the
-/// cursor jump at every click — and relative motion arrives exactly.
 #[test]
 fn a_locked_pointer_hears_no_motion_across_clicks_and_the_wheel() {
     let mut h = Harness::new();
@@ -385,10 +371,6 @@ fn a_locked_pointer_hears_no_motion_across_clicks_and_the_wheel() {
     assert_eq!(&c.state.ptr_motion[motions..], &[(80.0, 20.0)]);
 }
 
-/// A lock that activates in the middle of one batch of input (I-11): the motion that brought
-/// the pointer onto the surface is delivered before `locked`, and nothing after it — the rest
-/// of the batch was routed before the caller heard of the lock. The same when the keyboard
-/// arriving activates it (a click: focus, then the press).
 #[test]
 fn a_lock_activated_within_a_batch_stops_the_rest_of_its_motion() {
     let mut h = Harness::new();
@@ -465,11 +447,6 @@ fn a_lock_activated_within_a_batch_stops_the_rest_of_its_motion() {
     assert_eq!(c.state.ptr_motion, vec![(41.0, 30.0)]);
 }
 
-/// A confinement that activates in the middle of one batch of input (I-11): the rest of the
-/// batch, routed before the caller heard of it, stays inside the region. Motion past the edge
-/// lands on the region's nearest point, once (pressing against the edge moves nothing); a leave
-/// over native content and a motion onto another window are dropped. The keyboard leaving frees
-/// the pointer.
 #[test]
 fn a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside() {
     let mut h = Harness::new();
@@ -548,10 +525,6 @@ fn a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside() 
     assert_eq!(other.state.ptr_enter.len(), 1);
 }
 
-/// A constraint that is not active hears nothing when the pointer leaves its surface (V-01
-/// item 6): a lock waiting for the keyboard is never told `unlocked` without having been
-/// `locked`, and one the keyboard ended is not told twice. Chromium and Firefox drop their
-/// pointer lock at `unlocked`.
 #[test]
 fn an_inactive_lock_hears_nothing_when_the_pointer_leaves() {
     let mut h = Harness::new();
@@ -589,8 +562,6 @@ fn an_inactive_lock_hears_nothing_when_the_pointer_leaves() {
     assert_eq!(c.state.locked_events, vec![true, false]);
 }
 
-/// A click where the pointer already is sends no motion (I-11), as a native compositor sends
-/// none: only a point the program would read as different is a motion.
 #[test]
 fn a_click_where_the_pointer_is_sends_no_motion() {
     let mut h = Harness::new();
@@ -614,9 +585,6 @@ fn a_click_where_the_pointer_is_sends_no_motion() {
     assert_eq!(c.state.ptr_motion, vec![(50.5, 50.0), (50.5, 50.0)]);
 }
 
-/// A constraint holds only while its window has the keyboard (I-04, as Mutter, KWin and sway
-/// do): a lock asked for over an unfocused window waits for the keyboard, and moving the
-/// keyboard away frees the pointer — the way out of a game that holds it.
 #[test]
 fn a_lock_follows_the_keyboard() {
     let mut h = Harness::new();
@@ -668,9 +636,6 @@ fn a_lock_follows_the_keyboard() {
     assert_eq!(c.state.locked_events, vec![true, false, true]);
 }
 
-/// A program that lets go of an active lock (a game opening its menu) destroys the object, of
-/// which Smithay says nothing: the end is still reported after the dispatch, or the Stage would
-/// hold the cursor for nobody.
 #[test]
 fn a_released_lock_is_reported() {
     let mut h = Harness::new();
@@ -723,7 +688,6 @@ fn a_released_lock_is_reported() {
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: true, .. } if *surface == id)));
 }
 
-/// A confinement's region reaches the Stage, and again when the program changes it.
 #[test]
 fn a_confinement_reports_its_region_and_its_changes() {
     let mut h = Harness::new();
@@ -779,7 +743,6 @@ fn a_confinement_reports_its_region_and_its_changes() {
     );
 }
 
-/// A window destroyed while it holds the pointer frees it.
 #[test]
 fn a_destroyed_surface_ends_its_lock() {
     let mut h = Harness::new();
@@ -998,7 +961,6 @@ fn touchpad_gestures_reach_the_program_under_the_pointer() {
     );
 }
 
-/// The Stage's host keymap as text, with two layouts so the group shows.
 fn two_layout_keymap() -> String {
     use smithay::input::keyboard::xkb;
     let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);

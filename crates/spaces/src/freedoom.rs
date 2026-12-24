@@ -1,4 +1,3 @@
-//! A game session lasts until Stop, restart or removal. Losing focus releases held keys.
 use lince_content::{
     image::ImageFit,
     media::MediaSource,

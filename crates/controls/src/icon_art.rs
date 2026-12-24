@@ -1,7 +1,3 @@
-//! The old interface's icons, as it drew them (`51684cbe:crates/interface/native_icon_art.rs`):
-//! 24 × 24 SVGs in `currentColor`, rasterised white with alpha and tinted when drawn
-//! ([`crate::icon`]). New icons follow the originals in [`crate::icon::Icon`] order.
-
 pub(crate) const COUNT: usize = 47;
 
 pub(crate) fn source(index: usize) -> &'static str {

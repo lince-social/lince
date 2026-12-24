@@ -1,5 +1,3 @@
-//! Family selection for Relation color context.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

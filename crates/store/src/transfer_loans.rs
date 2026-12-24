@@ -1,5 +1,3 @@
-//! Transfer loan agreements, linked terms, and projected Record availability.
-
 use std::fmt::Display;
 
 use crate::StoreError;

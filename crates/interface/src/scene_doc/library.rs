@@ -1,16 +1,3 @@
-//! The Definition library of a scene document (the workspace components' `scene::library`, parity
-//! EM65 and EM66): the Program's part.
-//!
-//! A source scene's published definitions are read from the folder the user chose
-//! (`store::workspace_scene::library::Catalog`), one is reviewed against the draft, and the
-//! reviewed set is imported into it; the draft's own definitions are inspected, placed, required
-//! by the selected placement and kept local or allowed out. All of it runs on the command's
-//! worker. A definition is named by its place in the list the components were given.
-//!
-//! In the Showoff the example parts library is browsed without the picker: the Program writes it
-//! once into its own data directory ([`parts_library`]) from `fixtures/showoff-parts.json` (the
-//! old Showoff's: two revisions of a Bracket on two steels, a coated bracket, the millimetre).
-
 use lince_workspace::scene::library as view;
 use nucleus::canvas::scene::{DefinitionKind, Pin, Scene};
 use store::workspace_scene::library::{Catalog, Review, Status};
@@ -19,7 +6,6 @@ use std::path::Path;
 
 use super::{Folder, NO_FOLDER, Session};
 
-/// Writes the Showoff's example parts library at `path`, unless a scene is there already.
 pub(super) fn parts_library(path: &Path) -> std::io::Result<()> {
     use nucleus::canvas::scene::{DocumentId, Part, RootId, Slot};
     #[derive(serde::Deserialize)]
@@ -47,8 +33,6 @@ pub(super) fn parts_library(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// What a session keeps of the library: the source browsed, the review made of one of its
-/// definitions and whether it was imported, and the document's definition being inspected.
 #[derive(Default)]
 pub(super) struct State {
     source: Option<Catalog>,
@@ -77,7 +61,6 @@ fn kind(k: &DefinitionKind) -> view::Kind {
     }
 }
 
-/// The document's definitions with their pins, in its order: what "Inspect" counts through.
 fn locals(scene: &Scene) -> Vec<(&str, Pin)> {
     scene
         .parts
@@ -86,7 +69,6 @@ fn locals(scene: &Scene) -> Vec<(&str, Pin)> {
         .collect()
 }
 
-/// The section as shown.
 pub(super) fn view(s: &Session) -> view::View {
     let Some(scene) = &s.scene else {
         return view::View::default();
@@ -169,7 +151,6 @@ fn forget_source(state: &mut State) {
     state.applied = false;
 }
 
-/// `parts`: where the Showoff's example parts library is kept, in the Showoff.
 pub(super) fn run(
     s: &mut Session,
     action: &view::Action,

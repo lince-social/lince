@@ -1,5 +1,3 @@
-//! Observe the committed Stage inputs, independently of the producer and of
-//! the resampling of the pictures into the UI.
 use super::*;
 use lince_stage::stage::proto::ScaleProbe;
 use lince_wire::scale::{AtomCloud, ScaleInstance, ScaleMesh, ScaleView};

@@ -1,5 +1,3 @@
-//! Host-only projection and request construction. A short reply is insufficient
-//! by itself. Region search also bounds the work behind the reply.
 use super::Digest;
 use lince_journal::Storage;
 use lince_journal::model::{
@@ -68,8 +66,6 @@ impl Region {
         Ok(())
     }
 
-    /// Derived results count only authorized rows, carry an exact read set and
-    /// require complete coverage to certify a nearest match or an empty result.
     pub fn nearest(
         &self,
         server: &Server,
@@ -135,8 +131,6 @@ pub enum Relation {
     Transformation,
 }
 
-/// Edges must come from the owner's projection under this same authorized
-/// scope. A missing dependency can be represented only by None.
 pub struct Dependencies {
     principal: String,
     stamp: (u64, u64),
@@ -184,8 +178,6 @@ impl Dependencies {
         })
     }
 
-    /// Expand up to 256 authorized edges. Keep the edge offset on the current
-    /// subject so a very large fan-out cannot monopolize a planning interval.
     pub fn advance(
         &mut self,
         server: &Server,
@@ -262,7 +254,6 @@ impl Dependencies {
 #[derive(Clone, Copy)]
 pub struct Question<'a> {
     pub task: Digest,
-    /// Mandatory goals, invariant clauses, balance, receipts and operation schemas.
     pub objectives: &'a str,
     pub tools: &'a [u8],
     pub images: &'a [u8],
@@ -302,9 +293,6 @@ pub struct Page {
     pub omitted: u64,
     pub revision: Digest,
     pub next: Option<Continuation>,
-    /// Finest positive separation of two delivered selected coordinates
-    /// along a local axis, converted to metres. This is neither an estimate
-    /// of object dimensions nor the resolution of omitted geometry.
     pub smallest_axis_gap_m: Option<f64>,
     task: Digest,
     principal: String,
@@ -609,8 +597,6 @@ impl Host {
         self.finish(server, question, Served::Whole(served), count, None)
     }
 
-    /// Use the Desk's own scope filtering on this path. Provider replies remain
-    /// host-side proposals. No offer or document is sent outside the envelope.
     pub fn queue<S: Storage, C: Chunks>(
         &mut self,
         desk: &mut Desk,
@@ -655,10 +641,6 @@ impl Host {
         })
     }
 
-    /// Replace a lost Fiote conversation while the journal owner is still
-    /// running. Retire the old request before generating fresh aliases and
-    /// current evidence. The existing delegation and its remaining edit
-    /// budget stay with the Desk. A changed grant needs a new request.
     pub fn restart<S: Storage, C: Chunks>(
         &mut self,
         desk: &mut Desk,
@@ -738,8 +720,6 @@ impl Host {
     }
 }
 
-/// An authorized host read of a document. Only the encoded page belongs in a
-/// provider request. Keep exact member revisions and projection identity local.
 pub struct SceneCapture {
     pub page: Page,
     pub read: Captured,
@@ -750,8 +730,6 @@ pub struct SceneCapture {
 }
 
 impl SceneCapture {
-    /// A live model read is bound to the exact journal root it came from.
-    /// A private document alone cannot answer this stronger question.
     pub fn current_for<S: Storage, C: Chunks>(
         &self,
         store: &ModelStore<S, C>,
@@ -764,8 +742,6 @@ impl SceneCapture {
             && self.current(server, principal, task)
     }
 
-    /// Delivered centres are points in the document root frame, in metres.
-    /// They say nothing about the subjects' extent or unobserved surfaces.
     pub fn centres<S: Storage, C: Chunks>(
         &self,
         store: &ModelStore<S, C>,
@@ -796,8 +772,6 @@ impl SceneCapture {
 }
 
 impl Host {
-    /// Capture an existing user model through an already-granted projection.
-    /// No default grant or access to the caller's other scenes is implied.
     pub fn capture_store<S: Storage, C: Chunks>(
         &mut self,
         server: &Server,
@@ -812,9 +786,6 @@ impl Host {
         Ok(result)
     }
 
-    /// First promote a complete region, then ask for a budgeted projection of it.
-    /// If incomplete, another call with the same bounds resumes the frontier.
-    /// Mutations must go through Server::note before querying the changed document.
     pub fn capture(
         &mut self,
         server: &Server,
@@ -849,8 +820,6 @@ impl Host {
     }
 }
 
-/// Repeatable measurements for the private survey supplied with a study.
-/// These attest to one bounded request, not a live grant or a model edit.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ContextEvidence {
     pub task: Digest,
@@ -864,7 +833,6 @@ pub struct ContextEvidence {
     pub nearby_cells: u64,
     pub slices: u16,
     pub page_bytes: usize,
-    /// This offline request uses a fixed one-token-per-byte tokenizer.
     pub byte_tokens: usize,
     pub omitted: u64,
     pub complete: bool,
@@ -872,9 +840,6 @@ pub struct ContextEvidence {
     pub cache_hits: u64,
 }
 
-/// A private document projects only the survey observations already authorized
-/// in the submitted study. Stable, camera-scoped identities are local to this
-/// branch. They confer no authority over similarly named live scene objects.
 pub(super) fn measure(study: &super::Study, task: Digest) -> Result<ContextEvidence, String> {
     use lince_journal::model::query::{Fields, Grant, Source};
     use lince_scene::{

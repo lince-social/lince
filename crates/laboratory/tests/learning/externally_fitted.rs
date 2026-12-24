@@ -1,5 +1,3 @@
-//! The producer is a separate process using only Python's standard library.
-//! It never sees any of the Rust ONNX construction routines or test labels.
 use super::*;
 use lince_laboratory::geist::control::{
     model::Model,

@@ -1,5 +1,3 @@
-//! Test support: a disk that crashes.
-
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -13,21 +11,16 @@ pub mod measure;
 #[derive(Clone, Debug, Default)]
 struct MemFile {
     data: Vec<u8>,
-    /// Bytes guaranteed to survive a crash.
     durable: usize,
-    /// Whether the file's name in the directory is durable; if not, a crash may lose the file.
     named: bool,
 }
 
-/// The files of a simulated disk.
 #[derive(Clone, Debug, Default)]
 pub struct MemDisk {
     files: BTreeMap<String, MemFile>,
 }
 
 impl MemDisk {
-    /// What survives a crash now: every file keeps its durable bytes and any prefix of the rest,
-    /// sometimes followed by garbage where a write was torn.
     pub fn crash(&self, rng: &mut Rng) -> MemDisk {
         let mut out = MemDisk::default();
         for (name, file) in &self.files {
@@ -53,7 +46,6 @@ impl MemDisk {
         out
     }
 
-    /// What survives when only the process dies: everything it wrote, synced or not.
     pub fn process_crash(&self) -> MemDisk {
         let mut out = self.clone();
         for f in out.files.values_mut() {
@@ -63,8 +55,6 @@ impl MemDisk {
         out
     }
 
-    /// Flips one random bit among the durable bytes of a random file whose name starts with
-    /// `prefix`; returns the file name.
     pub fn rot(&mut self, rng: &mut Rng, prefix: &str) -> Option<String> {
         let names: Vec<String> = self
             .files
@@ -88,7 +78,6 @@ impl MemDisk {
     }
 }
 
-/// [`Storage`] over a [`MemDisk`] shared with the test.
 #[derive(Clone, Debug)]
 pub struct MemStorage {
     pub disk: Arc<Mutex<MemDisk>>,
@@ -220,8 +209,6 @@ impl Storage for MemStorage {
     }
 }
 
-/// A sync of a simulated segment: what was appended before it was made becomes durable when it
-/// runs; a crash before that loses it.
 struct MemSync {
     disk: Arc<Mutex<MemDisk>>,
     name: String,

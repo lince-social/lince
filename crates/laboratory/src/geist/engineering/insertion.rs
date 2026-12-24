@@ -1,5 +1,3 @@
-//! The fixture inserts a co-moving pin on the one metre, one kilogram axis.
-//! Private trials only. An edit to the authored mechanism still needs Keep.
 use super::{Motion, TwoLink};
 use crate::geist::{
     Digest,
@@ -7,8 +5,6 @@ use crate::geist::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Resolved by the owner from the authorized experiment and live stock.
-/// The grant is never serialized as part of a transferable design.
 #[derive(Clone, Copy, Debug)]
 pub struct Boundary {
     pub source: Digest,
@@ -27,9 +23,7 @@ pub struct PreparedPin {
 pub struct Transfer {
     pub at_ns: u64,
     pub original: Motion,
-    /// Right and up in the gravity frame.
     pub incoming_kg_m_s: [f64; 2],
-    /// Zero is the midpoint's lowest position.
     pub incoming_potential_j: f64,
     pub endpoint_error_m: f64,
     pub speed_error_rad_s: f64,
@@ -62,8 +56,6 @@ impl PreparedPin {
         })
     }
 
-    /// Preparation does not cache a pose. The owner samples motion at the
-    /// agreed step and installs the complete replacement only on success.
     pub fn resolve(
         self,
         current: Boundary,

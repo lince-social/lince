@@ -1,8 +1,3 @@
-//! `fifo-v1` and `commit-timing-v1` in the Stage's latch (DR-34, S-10), on a Stage with no GPU:
-//! FIFO commits are shown one per refresh in order, none replaced; a timed commit is not shown
-//! before its time; held-back commits are dropped, discarded and released, when the surface
-//! detaches.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
@@ -15,7 +10,6 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const WIN: u64 = 7;
-/// The null harness's output: 240 Hz.
 const PERIOD: u64 = 4_166_667;
 
 fn eventfd() -> OwnedFd {
@@ -99,7 +93,6 @@ fn wait_for(stage: &StageHandle, what: &str, pred: impl Fn(&SurfaceEvent) -> boo
     panic!("no {what}; got {:?}", events(stage));
 }
 
-/// (commit serial through, presentation time) of the surface's presentation feedback.
 fn presented(stage: &StageHandle) -> Vec<(u64, u64)> {
     events(stage)
         .iter()

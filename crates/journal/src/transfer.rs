@@ -1,26 +1,12 @@
 // non-lean-yet
 
-//! Moving a session between hosts.
-//!
-//! Three rules hold at every point, including through an interruption: at most
-//! one authorized writer, no acknowledged edit lost, no retired write
-//! accepted.
-//!
-//! The record below is persisted independently of the portable design. It
-//! names no `.ailuros` path, carries no personal data, no live credential and
-//! no recovery medium, and has no field for any of them: a transfer record is
-//! an ownership decision, not a copy of the work.
-
 use serde::{Deserialize, Serialize};
 
 type Result<T> = std::result::Result<T, String>;
 
-/// Which writer generation a host belongs to. A generation is granted once,
-/// after retirement is verified, and never reused.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Generation(pub u64);
 
-/// A snapshot whose revision and digest were checked after restoring it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Verified {
@@ -48,26 +34,17 @@ impl Verified {
     }
 }
 
-/// Where a transfer stands. The record persists in each of these, so an
-/// interruption before or after retirement is resumed from what was written.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TransferState {
-    /// Proposed and not started. The original host still writes.
     Proposed,
-    /// A consistent snapshot exists. Writes are blocked on both copies.
     SnapshotTaken,
-    /// Retirement was started and may have been interrupted.
     WriterRetiring,
-    /// Retirement is durable. Ownership is uncertain until acceptance, so
-    /// both copies stay read-only.
     WriterRetired,
-    /// The next generation was granted. The destination host writes.
     Accepted,
     Failed(String),
 }
 
-/// One move of the writer role from one host to another.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transfer {
@@ -91,7 +68,6 @@ fn name(value: &str, what: &str) -> Result<()> {
 }
 
 impl Transfer {
-    /// Propose a move. The original host keeps writing until it retires.
     pub fn propose(id: &str, from: &str, to: &str, writer: Generation) -> Result<Self> {
         name(id, "id")?;
         name(from, "source host")?;
@@ -109,9 +85,6 @@ impl Transfer {
         })
     }
 
-    /// Exactly one host may accept edits, and in the middle of the move
-    /// neither may: while the snapshot is consistent and while ownership is
-    /// uncertain, both copies stay read-only.
     pub fn may_write(&self, host: &str) -> bool {
         match self.state {
             TransferState::Proposed => host == self.from,
@@ -123,7 +96,6 @@ impl Transfer {
         }
     }
 
-    /// The single host that may write now, if any.
     pub fn writer_host(&self) -> Option<&str> {
         match self.state {
             TransferState::Proposed => Some(&self.from),
@@ -132,8 +104,6 @@ impl Transfer {
         }
     }
 
-    /// Record a consistent backup. Writes stop here, before retirement, so the
-    /// snapshot cannot be overtaken by an edit it does not contain.
     pub fn snapshot(&mut self, verified: Verified) -> Result<()> {
         verified.validate()?;
         match self.state {
@@ -149,8 +119,6 @@ impl Transfer {
         }
     }
 
-    /// Begin retirement. Persisting this state is what makes an interruption
-    /// during retirement recoverable rather than ambiguous.
     pub fn begin_retirement(&mut self) -> Result<()> {
         match self.state {
             TransferState::SnapshotTaken | TransferState::WriterRetiring => {
@@ -164,8 +132,6 @@ impl Transfer {
         }
     }
 
-    /// Make retirement durable. After this no write from the original
-    /// generation is accepted, even after a reconnect.
     pub fn retire(&mut self) -> Result<()> {
         match self.state {
             TransferState::SnapshotTaken | TransferState::WriterRetiring => {
@@ -183,7 +149,6 @@ impl Transfer {
         }
     }
 
-    /// Grant the next generation, once, after verifying retirement.
     pub fn accept(&mut self, verified: Verified) -> Result<()> {
         verified.validate()?;
         if self.state != TransferState::WriterRetired {
@@ -206,9 +171,6 @@ impl Transfer {
         Ok(())
     }
 
-    /// Cancel before retirement and resume the original host. After
-    /// retirement this refuses: returning to the original host also requires a
-    /// new generation.
     pub fn cancel(&mut self, reason: &str) -> Result<()> {
         match self.state {
             TransferState::Proposed | TransferState::SnapshotTaken => {
@@ -226,12 +188,10 @@ impl Transfer {
         }
     }
 
-    /// Mark the transfer failed. Both copies stay read-only.
     pub fn fail(&mut self, reason: &str) {
         self.state = TransferState::Failed(reason.to_owned());
     }
 
-    /// A write from a retired host is rejected, naming the generation.
     pub fn admit_write(&self, host: &str, generation: Generation) -> Result<()> {
         if generation != self.writer {
             return Err(format!(
@@ -254,26 +214,18 @@ impl Transfer {
         Ok(())
     }
 
-    /// The last acknowledged save. It survives an interruption at every state
-    /// after the snapshot, so no acknowledged edit is lost.
     pub fn last_acknowledged(&self) -> Option<&Verified> {
         self.snapshot.as_ref()
     }
 
-    /// Always false. Reconnecting a host restores a record, never a service:
-    /// enabling services again needs fresh device identification, calibration
-    /// checks and explicit permission, which no reconnect can supply.
     pub fn reactivates(&self) -> bool {
         false
     }
 
-    /// The persisted record: the transfer id, the writer generation, the
-    /// verified snapshot and the retirement state, and nothing else.
     pub fn record(&self) -> Result<String> {
         serde_json::to_string_pretty(self).map_err(|e| e.to_string())
     }
 
-    /// Restore a persisted record after an interruption.
     pub fn restore(record: &str) -> Result<Self> {
         let transfer: Self = serde_json::from_str(record).map_err(|_| "Invalid transfer record")?;
         name(&transfer.id, "id")?;

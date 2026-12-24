@@ -32,20 +32,15 @@ struct PendingPermission {
 #[derive(Default)]
 pub(super) struct Agents {
     terminals: Mutex<HashMap<String, (String, Arc<acp::terminal::LoginTerminal>)>>,
-    /// Open agent sessions, by thread and Fiote.
     sessions: Arc<Mutex<HashMap<(String, String), Arc<Runtime>>>>,
     pub info: Arc<Mutex<HashMap<String, Value>>>,
     discovery: Mutex<HashMap<String, (acp::Config, Arc<acp::Connection>)>>,
     permissions: Arc<Mutex<HashMap<String, PendingPermission>>>,
-    /// What each agent is doing, by thread and Fiote: the Fiote and a title.
     activity: Arc<Mutex<HashMap<(String, String), (String, String)>>>,
     options: Mutex<HashMap<String, options::Preview>>,
-    /// Sessions whose Fiote's settings changed while they wrote a reply, by thread and Fiote:
-    /// each closes when its reply ends, and the next reply opens it again with what was saved.
     restart: Mutex<std::collections::HashSet<(String, String)>>,
 }
 
-/// A settings page follows one Fiote. A conversation follows everyone in one thread.
 #[derive(Clone, Copy)]
 pub(super) enum Scope<'a> {
     Record(&'a str),
@@ -62,7 +57,6 @@ impl Scope<'_> {
 }
 
 impl Agents {
-    /// Closes Fiote `fiote`'s agent session in `thread`. Other participants keep theirs.
     pub async fn close_thread(&self, thread: &str, fiote: &str) {
         let key = (thread.to_string(), fiote.to_string());
         self.restart.lock().await.remove(&key);
@@ -73,8 +67,6 @@ impl Agents {
         }
     }
 
-    /// The threads where an agent waits for the person: a permission or a question. With the
-    /// Fiote that asks.
     pub async fn asking(&self) -> Vec<(String, String)> {
         let mut asking: Vec<(String, String)> = self
             .permissions
@@ -104,8 +96,6 @@ impl Agents {
         self.info.lock().await.get(record).cloned()
     }
 
-    /// Hide choices and sign-in buttons from a program checked in a
-    /// previous folder. A pending login still needs its Cancel control.
     pub(super) async fn visible_info(
         &self,
         record: &str,
@@ -220,9 +210,6 @@ impl Agents {
         self.close_record_except(record, &[]).await;
     }
 
-    /// Closes Fiote `record`'s agent sessions, but those writing a reply now (`busy`, by thread
-    /// and Fiote): each of those finishes its reply as it started, with its questions and
-    /// permissions, and closes when it ends.
     pub async fn close_record_except(&self, record: &str, busy: &[(String, String)]) {
         if let Some((_, terminal)) = self.terminals.lock().await.remove(record) {
             terminal.close();
@@ -259,8 +246,6 @@ impl Agents {
             .retain(|(thread, _), (owner, _)| kept(thread, owner));
     }
 
-    /// Closes the session of a reply that just ended when its Fiote's settings changed while it
-    /// wrote, unless another reply of the same Fiote in the same thread already started.
     pub(super) async fn restart_ended(&self, key: &(String, String), running: &Runs) {
         if running.contains_key(key) || !self.restart.lock().await.remove(key) {
             return;

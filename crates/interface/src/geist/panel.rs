@@ -1,5 +1,3 @@
-//! A selection and Laboratory share the same editor. Responses return through
-//! Content with a generation check. A closed editor cannot receive a late reply.
 use super::*;
 use lince_content::{
     reactive::Signal,

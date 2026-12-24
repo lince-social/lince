@@ -1,5 +1,3 @@
-//! File operations use the root of an installed Explorer. Neither the native
-//! file token nor its absolute path appears in a binding or receipt.
 use super::*;
 use engine::file_grants::FileGrants;
 use lince_files::runs::{FileOp, OpDone, Ticket, place};

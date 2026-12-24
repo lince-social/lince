@@ -1,43 +1,3 @@
-//! **Behavior** for the component being drawn (09, "Use New component → Behavior to create a
-//! resistor value, a different package for that value and the variable resistor with a wiper").
-//!
-//! The editor writes a real `ailuros.behavior/1` document, read back through
-//! [`lince_mixed_signal::behavior`]'s own reader and checks before anything is kept:
-//!
-//! - **Resistor**: ports `A`, `B`, one resistor of the typed value. Its identity is the value, so
-//!   a second package of the same value selects the same model file, byte for byte.
-//! - **Linear potentiometer**, the variable resistor with a wiper: ports `VIN`, `SENSE`, `RET`,
-//!   the `track` parameter defaulting to the typed value and the `position` control from 1% to
-//!   99%, starting at 50%, exactly as `Potentiometer.lingua` states it.
-//! - **Diode**: ports `A`, `K`, the native diode of the typed saturation current and a thermal
-//!   voltage of 25 mV, its optical output, breakdown and self-heating declared unmodeled
-//!   (Behavior, `diode_curve`).
-//!
-//! - **Schmitt trigger**: ports `VCC`, `RET`, `SENSE`, `Q`, no primitive at all: the blinking
-//!   lamp's trigger as the separate mixed-signal capability of [`lince_mixed_signal::trigger`],
-//!   declared in the model's own `trigger` entry beside the (empty) electrical primitives. The
-//!   typed `Model value` says how its input is read: `continuous` for a crossing the solver
-//!   locates, or a sampling period such as `1 ms` for a sampled input; the two write different
-//!   model files. Its state, threshold order, drive and supply behavior are shown in words before
-//!   anything is kept, and its light is the synthetic LED read as a current indicator.
-//!
-//! - **Capacitor**, **Inductor**: ports `A`, `B`, one element of the typed value starting at rest.
-//! - **Switch**: ports `A`, `B`, the typed on resistance and 10¹² Ω off, by its `closed` control.
-//! - **LED**: ports `A`, `K`, the synthetic LED carrying the typed current at 2 V, its light a
-//!   current indicator only.
-//!
-//! The offline starting library of every family is [`starting`].
-//!
-//! **A two-port model shows its response before it is kept.** [`describe`] holds −0.10, 0 and
-//! +0.10 V across the two ports and states the current the native solver finds entering the
-//! first ([`lince_mixed_signal::behavior::curve`]).
-//!
-//! **Pin order is checked against the variant, not read from the model.** The variant's terminal
-//! map (`1=VIN,2=SENSE,3=RET`) is written on the component, read against its drawn pins in
-//! pin-number order, and compared with the model's declared ports by
-//! [`Definition::check_terminals`]. A swapped wiper is refused by name before the component
-//! links the model.
-
 #[cfg(test)]
 pub(crate) mod blink;
 mod bindings;
@@ -60,33 +20,19 @@ use lince_mixed_signal::behavior::{self, Definition, Limits};
 use lince_mixed_signal::trigger::{self, Input};
 use serde_json::json;
 
-/// What a component's behavior is a model of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Family {
-    /// A fixed resistor of one value.
     Resistor,
-    /// The variable resistor with a wiper: a linear track and its position.
     Potentiometer,
-    /// The native junction diode `I = Is × (exp(V / Vt) − 1)`, from anode to cathode, of a
-    /// typed saturation current and a thermal voltage of 25 mV.
     Diode,
-    /// The blinking lamp's inverting Schmitt trigger: a stateful mixed-signal capability, not a
-    /// primitive, its input read as a continuous crossing or sampled at a typed period.
     Trigger,
-    /// A capacitor of one value, starting discharged.
     Capacitor,
-    /// An inductor of one value, starting with no current.
     Inductor,
-    /// A switch of a typed on resistance and 10¹² Ω off, opened and closed by its `closed`
-    /// control, which starts open.
     Switch,
-    /// The synthetic LED: the exponential diode of thermal voltage 0.10 V carrying the typed
-    /// current at 2 V forward, its light a current indicator lit above 5 mA.
     Led,
 }
 
 impl Family {
-    /// The family a builder typed, refused by name when this editor has no model for it.
     pub(crate) fn parse(text: &str) -> Result<Family, String> {
         match text.trim().to_ascii_lowercase().as_str() {
             "resistor" => Ok(Family::Resistor),
@@ -106,7 +52,6 @@ impl Family {
         }
     }
 
-    /// The model's external ports, in the order the model declares them.
     pub(crate) fn ports(self) -> &'static [&'static str] {
         match self {
             Family::Resistor => &["A", "B"],
@@ -118,7 +63,6 @@ impl Family {
         }
     }
 
-    /// The unit its typed value is given in, and what that value is.
     fn value(self) -> (&'static str, &'static str) {
         match self {
             Family::Resistor => ("Ω", "resistance"),
@@ -133,7 +77,6 @@ impl Family {
     }
 }
 
-/// A unit symbol as a word, for a refusal.
 fn unit_word(unit: &str) -> &'static str {
     match unit {
         "Ω" => "ohms",
@@ -145,14 +88,10 @@ fn unit_word(unit: &str) -> &'static str {
     }
 }
 
-/// A switch's off resistance: 10¹² Ω, the open switch of 13's sampled receiver.
 const OFF_OHMS: f64 = 1e12;
 
-/// The forward voltage the LED family's typed current is stated at.
 const LED_VOLTS: f64 = 2.;
 
-/// How a trigger's input is read, from the typed `Model value`: `continuous` for a crossing the
-/// solver locates, or a sampling period in seconds such as `1 ms`.
 fn trigger_input(value: &str) -> Result<Input, String> {
     let text = value.trim();
     if matches!(
@@ -178,31 +117,21 @@ fn trigger_input(value: &str) -> Result<Input, String> {
     })
 }
 
-/// The thermal voltage of the diode family: the synthetic 25 mV of Behavior's `diode_curve`.
 const THERMAL_VOLTS: f64 = 0.025;
 
-/// The test stimulus a two-port model's response is shown against, volts from its first port
-/// to its second: Behavior's `diode_curve` points.
 const STIMULUS: [f64; 3] = [-0.10, 0., 0.10];
 
-/// A model written and read back: the document, its bytes and where the project keeps it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Authored {
     pub(crate) definition: Definition,
     pub(crate) bytes: Vec<u8>,
-    /// `experiments/<id>.json`, where a behavior model lives in a package.
     pub(crate) file: String,
 }
 
-/// A number as an identifier can carry it: `1000`, `4p7`.
 fn slug(ohms: f64) -> String {
     format!("{ohms}").replace('.', "p").replace('-', "m")
 }
 
-/// Write the behavior of `family` for the typed `value` (a resistance with its unit, such as
-/// `1 kΩ`) on `evaluator`, and read it back through the model reader and its checks. A value
-/// with another unit, a non-positive value, an evaluator this installation does not run, or a
-/// document the reader refuses is refused by name, and nothing is kept.
 pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Authored, String> {
     let input = match family {
         Family::Trigger => Some(trigger_input(value)?),
@@ -435,9 +364,6 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
     read_back(&id, &document)
 }
 
-/// A written behavior document `id` read back through the model reader and its checks, as
-/// `experiments/<id>.json`: refused by name when the reader or a check refuses it, or when it
-/// reads an input it does not declare.
 pub(crate) fn read_back(id: &str, document: &serde_json::Value) -> Result<Authored, String> {
     let mut bytes = serde_json::to_vec_pretty(document).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
@@ -459,11 +385,6 @@ pub(crate) fn read_back(id: &str, document: &serde_json::Value) -> Result<Author
     })
 }
 
-/// Link `authored` to the variant `draft` draws through the variant's own terminal map `map`
-/// (`pin=port,…`): every drawn pin onto one port, and the ports in pin-number order exactly the
-/// model's declared order. A swapped wiper or a missing pin is refused by name. The link pins the
-/// model file by the SHA-256 of its bytes, the digest the package manifest records for the same
-/// member, so a file edited while it keeps its revision is refused wherever the link is read.
 pub(crate) fn link(
     authored: &Authored,
     draft: &ComponentDraft,
@@ -483,10 +404,6 @@ pub(crate) fn link(
     })
 }
 
-/// Every behavior model the project keeps that this installation refuses, each with the header
-/// it states: an unsupported schema version or evaluator is preserved, never rewritten, and shown
-/// here for inspection. A document under `experiments/` whose schema is not a behavior schema is
-/// another reader's and is left out.
 pub(crate) fn kept_for_inspection<'a>(
     files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
 ) -> Vec<String> {
@@ -510,7 +427,6 @@ pub(crate) fn kept_for_inspection<'a>(
         .collect()
 }
 
-/// The `Kept models` status of the behavior controls: [`kept_for_inspection`] over the project.
 pub(crate) fn inspection_controls(
     w: &mut lince_content::world::World,
     section: lince_content::rows::NodeIdx,
@@ -537,12 +453,10 @@ pub(crate) fn inspection_controls(
     });
 }
 
-/// What the generated model exposes, for the builder to inspect before publishing.
 pub(crate) fn describe(authored: &Authored) -> String {
     description(authored, true)
 }
 
-/// Repainting a saved selection inspects the declared graph without solving it.
 pub(super) fn description(authored: &Authored, preview: bool) -> String {
     let d = &authored.definition;
     let parameters = d
@@ -599,8 +513,6 @@ pub(super) fn description(authored: &Authored, preview: bool) -> String {
         .unwrap_or_default()
 }
 
-/// A two-port model's response to [`STIMULUS`], solved by the native solver at its defaults:
-/// ` · response …`, or why there is none. A model of more ports shows none.
 fn response(d: &Definition) -> String {
     let [plus, minus] = d.ports.as_slice() else {
         return String::new();
@@ -625,7 +537,6 @@ mod tests {
     use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey, Origin, Supplied};
     use lince_network_solver::{Element, Model, groups};
 
-    /// A draft drawing `pins` (number, name) on the left of a body tall enough for them.
     fn drawn(name: &str, prefix: &str, pins: &[(&str, &str)]) -> ComponentDraft {
         let mut draft = ComponentDraft::new(name, prefix).expect("a draft");
         let height = 2.54 * (pins.len() + 1) as f64;
@@ -638,8 +549,6 @@ mod tests {
         draft
     }
 
-    /// The SENSE voltage of `definition` at `position` with 5 V across VIN and RET and,
-    /// when given, a meter of `load` ohms from SENSE to RET: the solver's own answer.
     fn sense(definition: &Definition, position: f64, load: Option<f64>) -> f64 {
         const RET: u64 = 0;
         const VIN: u64 = 1;
@@ -679,9 +588,6 @@ mod tests {
             .expect("SENSE is solved")
     }
 
-    /// A resistor value and a second package of the same value select one model, byte for byte;
-    /// the model reads back with one 1 kΩ resistor between its ports, and each package links it
-    /// through its own terminal map. A package whose map reverses the ports is refused.
     #[test]
     fn a_resistor_value_serves_two_packages_and_a_reversed_map_is_refused() {
         let first = author(Family::Resistor, "1 kΩ", behavior::EVALUATORS[0]).expect("authored");
@@ -725,9 +631,6 @@ mod tests {
         assert!(evaluator.contains("ngspice/42"), "{evaluator}");
     }
 
-    /// Behavior, "Preserve unsupported versions for inspection", in the behavior controls: a
-    /// project file naming an evaluator this installation does not run is listed with the header
-    /// it states, its bytes untouched; a supported model and another reader's document are not.
     #[test]
     fn an_unsupported_model_is_kept_and_shown_with_its_header() {
         let pot = author(Family::Potentiometer, "10 kΩ", behavior::EVALUATORS[0]).expect("pot");
@@ -751,10 +654,6 @@ mod tests {
         );
     }
 
-    /// The variable resistor with a wiper, from Potentiometer.lingua: a 10 kΩ track at 25% splits
-    /// into 7.5 kΩ above the wiper and 2.5 kΩ below. With 5 V across the track the solver gives
-    /// the page's own table: 1.250000 V ideal and 1.052632 V under a 10 kΩ meter, so a changed
-    /// load is a new solution. A variant whose map swaps the wiper is refused before linking.
     #[test]
     fn the_wiper_track_solves_to_the_pages_table_and_a_swapped_wiper_is_refused() {
         let pot = author(Family::Potentiometer, "10 kΩ", behavior::EVALUATORS[0]).expect("pot");
@@ -785,10 +684,6 @@ mod tests {
         assert!(describe(&pot).contains("position 0.5 1 (0.01–0.99)"), "{}", describe(&pot));
     }
 
-    /// `diode_curve` from the Behavior editor: a 1 nA diode authored as a builder types it,
-    /// linked through an anode-first map, its response at −0.10, 0 and +0.10 V shown before
-    /// publishing. By hand, with Vt = 25 mV: 1 nA × (e^4 − 1) = 53.598150 nA forward and
-    /// 1 nA × (e^−4 − 1) = −0.981684 nA reverse.
     #[test]
     fn a_diode_behavior_shows_its_curve_and_refuses_a_reversed_map() {
         let family = Family::parse("Diode").expect("a diode family");
@@ -823,10 +718,6 @@ mod tests {
         assert!(ohms.contains("in amperes"), "{ohms}");
     }
 
-    /// The lamp's trigger is authored apart from the primitives, and the editor tells a sampled
-    /// input from a continuous crossing: two model files, each read back with its own input, each
-    /// stating its state, threshold order, drive and supply. A resistance is no input mode, and a
-    /// map with SENSE and Q swapped is refused by name.
     #[test]
     fn a_trigger_behavior_tells_a_sampled_input_from_a_continuous_crossing() {
         let evaluator = behavior::EVALUATORS[0];
@@ -878,7 +769,6 @@ mod tests {
     }
 }
 
-/// Seed a placed symbol once. Each occurrence subsequently owns its own Value.
 pub(super) fn initial_value(draft: &mut ComponentDraft, model: &Authored) {
     draft.nominal = model.definition.parameters.values()
         .find(|p| p.field.as_deref() == Some("Value"))

@@ -1,49 +1,18 @@
-//! RV32I execution and the Laboratory peripherals, as a domain library.
-//!
-//! This is the instruction set, memory rules and register map that the Laboratory's ESP32-C3
-//! profile (`crates/laboratory/src/firmware_mcu.rs`) and the project bench both execute. What
-//! belongs to one caller stays with it: the worker invocation, the GPIO2 pin circuit and the I²C
-//! fixture. The caller owns the circuit. It sets what the converter sees ([`Mcu::set_adc`]) and
-//! the input levels ([`Mcu::set_inputs`]), and it reads back every peripheral access as an
-//! [`Event`] carrying the time, the instruction and its address, so a pad, a load or a bus can
-//! respond on the same timeline.
-//!
-//! What is simulated is labelled ([`LABELS`]): one retired instruction is one 25 ns Laboratory
-//! quantum, the converter is the Laboratory's own, and nothing here is C3 timing, the C3 SAR
-//! converter or a C3 pad. Every device is its own value: [`Mcu`] owns its memory and its reset
-//! history, and a clone is a checkpoint. A caller that keeps a device's [`State`] itself lends it
-//! to an [`Mcu`] for each access ([`Mcu::state_mut`], [`Mcu::step`]).
-
 use std::sync::Arc;
 
-/// One retired instruction advances the device clock by this much. A Laboratory quantum, not a
-/// C3 cycle count.
 pub const QUANTUM_NS: u64 = 25;
-/// The Laboratory extension page, deliberately outside the chip register map: two converter
-/// results, the timer interval, the tick counter, the PWM compare and the PWM level.
 pub const LAB_IO: u32 = 0x7ff0_0000;
-/// GPIO, at the C3's register addresses.
 pub const GPIO: u32 = 0x6000_4000;
-/// UART0's transmit FIFO, at the C3's register address.
 pub const UART: u32 = 0x6000_0000;
-/// The system timer's latch and value registers, at the C3's addresses.
 pub const SYSTIMER: u32 = 0x6002_3000;
-/// Everything from here up is peripheral space: no image segment may reach it.
 pub const PERIPHERALS: u32 = 0x6000_0000;
-/// The converter's full scale: `round(V × 4095 / 3.3)`.
 pub const ADC_FULL_SCALE: u32 = 4095;
-/// The converter's reference.
 pub const ADC_REFERENCE_VOLTS: f64 = 3.3;
-/// What a converter register reads when its input is not determined by the circuit. It is above
-/// any 12-bit count, so a program can never mistake it for a reading.
 pub const ADC_UNAVAILABLE: u32 = u32::MAX;
-/// The largest image and the largest total of loaded segments.
 pub const IMAGE_LIMIT: usize = 256 * 1024;
-/// The UART capture, and the event log a caller has not drained yet, are bounded.
 pub const UART_LIMIT: usize = 1024;
 pub const EVENT_LIMIT: usize = 65_536;
 
-/// What this run simulates, and what it does not claim.
 pub const LABELS: [&str; 5] = [
     "time: one retired instruction is one 25 ns Laboratory quantum, not C3 timing",
     "converter: the Laboratory's 12-bit round(V × 4095 / 3.3) at 0x7ff00000 and 0x7ff00004, not the C3 SAR converter",
@@ -52,8 +21,6 @@ pub const LABELS: [&str; 5] = [
     "no installation, physical output, board calibration or C3 timing belongs to this run",
 ];
 
-/// Every register address a program may read or write. Anything else in peripheral space is an
-/// unsupported peripheral, refused with its address.
 pub const REGISTERS: [u32; 17] = [
     LAB_IO,
     LAB_IO + 4,
@@ -74,32 +41,22 @@ pub const REGISTERS: [u32; 17] = [
     SYSTIMER + 0x44,
 ];
 
-/// Whether `address` is a register this emulator models.
 pub fn admitted(address: u32) -> bool {
     REGISTERS.contains(&address)
 }
 
-/// The converter's counts for an input voltage: `round(V × 4095 / 3.3)`.
 pub fn counts(volts: f64) -> u32 {
     (volts * ADC_FULL_SCALE as f64 / ADC_REFERENCE_VOLTS).round() as u32
 }
 
-/// Why a device stopped with an error. Each fault names its object.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
-    /// The image is not a little-endian RV32I ELF32 executable this emulator can load.
     Image(&'static str),
-    /// An instruction outside the supported RV32I subset.
     Instruction { word: u32, address: u32 },
-    /// An access to peripheral space that is not a modelled register.
     Peripheral { address: u32 },
-    /// A read or store outside every loaded segment, or a store into one that is not writable.
     Memory { address: u32 },
-    /// A misaligned access or jump target.
     Unaligned { address: u32 },
-    /// A value a register refuses, or a converter input outside its range.
     Value(&'static str),
-    /// A bounded capture is full.
     Limit(&'static str),
 }
 
@@ -122,7 +79,6 @@ impl std::fmt::Display for Fault {
     }
 }
 
-/// One loaded segment: its address, its bytes and its ELF permission flags (1 X, 2 W, 4 R).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Segment {
     pub address: u32,
@@ -149,16 +105,10 @@ fn header_word(bytes: &[u8], at: usize) -> Result<u32, Fault> {
         .ok_or(Fault::Image("truncated ELF header"))
 }
 
-/// Load an image: its entry point and its segments. The rules are the Laboratory's: one to
-/// sixteen load segments below peripheral space, none both writable and executable, none
-/// overlapping, and an aligned entry inside executable storage. Compressed (RVC) images are
-/// refused here, before anything runs.
 pub fn load(elf: &[u8]) -> Result<(u32, Vec<Segment>), Fault> {
     load_with(elf, true)
 }
 
-/// [`load`] without the RVC check, as the Laboratory has always loaded: it never read the ELF
-/// flags, so an RVC-flagged image loads and faults at its first compressed instruction instead.
 pub fn load_ignoring_flags(elf: &[u8]) -> Result<(u32, Vec<Segment>), Fault> {
     load_with(elf, false)
 }
@@ -237,9 +187,6 @@ fn load_with(elf: &[u8], refuse_compressed: bool) -> Result<(u32, Vec<Segment>),
     Ok((entry, segments))
 }
 
-/// The name of an instruction this emulator executes, or `None` for anything outside the
-/// supported RV32I subset (the M, A, F, C and Zicsr extensions, `ecall`, and every reserved
-/// encoding). [`Mcu`] refuses exactly the words this refuses.
 pub fn mnemonic(word: u32) -> Option<&'static str> {
     let funct3 = (word >> 12) & 7;
     let top = word >> 25;
@@ -307,17 +254,14 @@ fn sign(value: u32, bits: u32) -> u32 {
     (((value << (32 - bits)) as i32) >> (32 - bits)) as u32
 }
 
-/// The immediate of a load, an `addi`-class instruction or a `jalr`.
 pub fn i_immediate(word: u32) -> u32 {
     ((word as i32) >> 20) as u32
 }
 
-/// The immediate of a store.
 pub fn s_immediate(word: u32) -> u32 {
     sign(((word >> 25) << 5) | ((word >> 7) & 31), 12)
 }
 
-/// The offset of a conditional branch.
 pub fn b_offset(word: u32) -> u32 {
     sign(
         ((word >> 31) << 12)
@@ -328,7 +272,6 @@ pub fn b_offset(word: u32) -> u32 {
     )
 }
 
-/// The offset of a `jal`.
 pub fn j_offset(word: u32) -> u32 {
     sign(
         ((word >> 31) << 20)
@@ -339,8 +282,6 @@ pub fn j_offset(word: u32) -> u32 {
     )
 }
 
-/// What a peripheral access did. The converter reports the voltage it was given and the counts
-/// it returned; GPIO reports the registers after the write.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Access {
     Adc {
@@ -357,8 +298,6 @@ pub enum Access {
     },
 }
 
-/// One peripheral access: when, by which instruction, and what it did. An access a caller makes
-/// through [`Mcu::read`] or [`Mcu::write`] carries the current pc and the word fetched last.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub ns: u64,
@@ -367,55 +306,34 @@ pub struct Event {
     pub access: Access,
 }
 
-/// Why [`Mcu::run`] returned without a fault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
-    /// The program executed `wfi` and waits for the caller: a request, or the timer alarm
-    /// ([`Mcu::wake_at_alarm`]).
     Wait,
-    /// The program executed `ebreak`.
     Halt,
-    /// The instruction budget ran out.
     Budget,
 }
 
-/// A reset in a device's history.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reset {
-    /// Registers and peripherals return to their reset values; SRAM keeps its contents.
     Warm { ns: u64 },
-    /// Everything, SRAM included, returns to the image.
     Power { ns: u64 },
 }
 
-/// Everything a program changes: the registers, the device clock, the memory and the peripheral
-/// registers. What the circuit presents (the converter's voltages and the input levels) is not
-/// part of it. A caller that keeps this state itself lends it to an [`Mcu`] for each access
-/// ([`Mcu::state_mut`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pub pc: u32,
-    /// x0 to x31. The program never writes x0.
     pub r: [u32; 32],
-    /// The device clock: one [`QUANTUM_NS`] per retired instruction, plus the waits at `wfi`.
     pub ns: u64,
     pub memory: Vec<Segment>,
-    /// `GPIO_ENABLE` and `GPIO_OUT`.
     pub enable: u32,
     pub output: u32,
-    /// The system timer's latched value, while the latch is valid.
     pub timer_latch: Option<u64>,
-    /// The Laboratory timer: its next alarm, and its interval in ticks.
     pub alarm_ns: u64,
     pub period_ticks: u32,
-    /// The PWM compare, in ticks of the 4096-tick carrier.
     pub duty: u32,
-    /// What UART0 transmitted.
     pub uart: Vec<u8>,
 }
 
-/// One simulated device. It owns its state, what its circuit presents, its event log and its
-/// reset history; a clone is an independent checkpoint of all of them.
 #[derive(Clone, Debug)]
 pub struct Mcu {
     entry: u32,
@@ -430,9 +348,6 @@ pub struct Mcu {
 }
 
 impl Mcu {
-    /// Harvard laboratory board for instruction-by-instruction comparison.
-    /// This consumes raw little-endian words, without interpreting them as
-    /// an ELF or as an image for a purchased board.
     pub fn laboratory_words(rom: &[u32], ram_address: u32, ram: &[u8]) -> Result<Self, Fault> {
         if rom.is_empty() || rom.len() > IMAGE_LIMIT / 4 || ram.is_empty()
             || ram.len() > IMAGE_LIMIT - rom.len() * 4
@@ -447,13 +362,10 @@ impl Mcu {
         ])))
     }
 
-    /// Load an image into a new device at its reset state.
     pub fn boot(elf: &[u8]) -> Result<Self, Fault> {
         Ok(Self::loaded(load(elf)?))
     }
 
-    /// [`Mcu::boot`] through [`load_ignoring_flags`]: an RVC-flagged image boots, and faults at
-    /// its first compressed instruction.
     pub fn boot_ignoring_flags(elf: &[u8]) -> Result<Self, Fault> {
         Ok(Self::loaded(load_ignoring_flags(elf)?))
     }
@@ -488,27 +400,21 @@ impl Mcu {
         state.timer_latch = None;
     }
 
-    /// A warm reset: registers and peripherals return to reset, SRAM keeps its contents, and the
-    /// device clock keeps running.
     pub fn reset(&mut self) {
         self.reset_core();
         self.resets.push(Reset::Warm { ns: self.state.ns });
     }
 
-    /// A power cycle: SRAM returns to the image as well.
     pub fn power_cycle(&mut self) {
         self.reset_core();
         self.state.memory = self.image.to_vec();
         self.resets.push(Reset::Power { ns: self.state.ns });
     }
 
-    /// This device's resets, oldest first.
     pub fn resets(&self) -> &[Reset] {
         &self.resets
     }
 
-    /// What converter channel 0 or 1 sees: a voltage, or `None` when the circuit does not
-    /// determine one. The conversion itself happens when the program reads the register.
     pub fn set_adc(&mut self, channel: usize, volts: Option<f64>) -> Result<(), Fault> {
         let slot = self
             .adc
@@ -521,7 +427,6 @@ impl Mcu {
         Ok(())
     }
 
-    /// The levels `GPIO_IN` reads, one bit per pin, as the caller's circuit decides them.
     pub fn set_inputs(&mut self, levels: u32) {
         self.inputs = levels;
     }
@@ -529,9 +434,6 @@ impl Mcu {
     pub fn state(&self) -> &State {
         &self.state
     }
-    /// This device's state, to set as a debugger or a snapshot restore would, or to lend to this
-    /// device for one access. Nothing checks it here: a pc outside executable storage faults at
-    /// the next fetch.
     pub fn state_mut(&mut self) -> &mut State {
         &mut self.state
     }
@@ -547,24 +449,20 @@ impl Mcu {
     pub fn register(&self, index: usize) -> u32 {
         self.state.r.get(index).copied().unwrap_or(0)
     }
-    /// `GPIO_OUT` and `GPIO_ENABLE`.
     pub fn gpio(&self) -> (u32, u32) {
         (self.state.output, self.state.enable)
     }
     pub fn uart(&self) -> &[u8] {
         &self.state.uart
     }
-    /// Read a word of this device's memory, as a debugger would.
     pub fn peek(&self, address: u32) -> Result<u32, Fault> {
         self.memory_read(address, 4, false)
     }
 
-    /// Take the peripheral accesses since the last call, oldest first.
     pub fn take_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
     }
 
-    /// Run until `wfi`, `ebreak`, a fault, or `budget` retired instructions.
     pub fn run(&mut self, budget: u32) -> Result<Stop, Fault> {
         for _ in 0..budget {
             if let Some(stop) = self.step()? {
@@ -574,9 +472,6 @@ impl Mcu {
         Ok(Stop::Budget)
     }
 
-    /// Retire one instruction: advance the device clock one quantum, then execute it. `Some`
-    /// when the instruction stops the program: [`Stop::Wait`] past a `wfi`, [`Stop::Halt`] at an
-    /// `ebreak`. A fault leaves the pc and the memory as they were.
     pub fn step(&mut self) -> Result<Option<Stop>, Fault> {
         self.state.ns = self
             .state
@@ -587,8 +482,6 @@ impl Mcu {
         self.execute()
     }
 
-    /// The Laboratory's `wfi`: wait for the periodic timer compare. A missed alarm is serviced
-    /// at once, without iterating through the skipped periods.
     pub fn wake_at_alarm(&mut self) -> Result<(), Fault> {
         let state = &mut self.state;
         let period = u64::from(state.period_ticks) * QUANTUM_NS;
@@ -643,7 +536,6 @@ impl Mcu {
         Ok(counts)
     }
 
-    /// Fetch the instruction word at `address`, from executable storage.
     pub fn fetch(&self, address: u32) -> Result<u32, Fault> {
         if !address.is_multiple_of(4) {
             return Err(Fault::Unaligned { address });
@@ -651,9 +543,6 @@ impl Mcu {
         self.memory_read(address, 4, true)
     }
 
-    /// One read of `width` bytes (1, 2 or 4) as the program makes it, at the device's current
-    /// time: memory below [`PERIPHERALS`], a modelled register above. A converter read converts
-    /// and records an [`Event`].
     pub fn read(&mut self, address: u32, width: usize) -> Result<u32, Fault> {
         check_width(width)?;
         if !(address as usize).is_multiple_of(width) {
@@ -686,8 +575,6 @@ impl Mcu {
         })
     }
 
-    /// One store of `width` bytes (1, 2 or 4) as the program makes it. A GPIO or UART store
-    /// records an [`Event`].
     pub fn write(&mut self, address: u32, width: usize, value: u32) -> Result<(), Fault> {
         check_width(width)?;
         if !(address as usize).is_multiple_of(width) {
@@ -868,8 +755,6 @@ fn check_width(width: usize) -> Result<(), Fault> {
 mod tests {
     use super::*;
 
-    /// The Laboratory's own fixture (`firmware_mcu::fixture`): GPIO2 follows GPIO3 and UART0
-    /// receives 'A' or 'E'. The same words, at the same addresses.
     fn laboratory_fixture() -> Vec<u8> {
         elf(
             0x4200_0000,

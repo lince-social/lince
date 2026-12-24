@@ -1,4 +1,3 @@
-//! Local MCP clients belong to the Cell, independently of a thread, provider or model.
 use super::{
     Panel,
     parts::{

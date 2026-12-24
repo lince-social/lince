@@ -1,19 +1,3 @@
-//! "Flat and spatial views" of the Scene document inspector (stage 008's laboratory showcase): a
-//! microscopic specimen on the one store, seen in an orthographic (flat) and a perspective
-//! (spatial) view of the same model. The specimen's frame declares nanometres; it holds a point
-//! fixture one nanometre across and two probes whose x coordinates, as typed, differ by 20 fm.
-//!
-//! Each view is rooted at the specimen's frame and takes its render unit, GPU cell and near plane
-//! from it, so the point fixture is drawn at its true size; both read one instance list. Picking
-//! an occurrence in either view selects that occurrence — the same one in both — and the
-//! selection is found again after a reopen. Lengths are shown in nanometres, picometres,
-//! ångströms or metres by exact conversion of what was typed, beside what four decimals would
-//! show; a probe's x is typed in the unit shown, and the specimen's unit changes with every
-//! dimension kept. Every change is one edit, undone and redone like any other.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx, MAX_FIELD};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -54,17 +38,14 @@ pub const NOT_A_UNIT: &str = "Type the unit as a positive decimal number of metr
 pub const NO_UNIT: &str = "That display unit is unavailable.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// "Picked {name} in the {view, in lower case}."
 pub fn picked(name: &str, view: &str) -> String {
     format!("Picked {name} in the {}.", view.to_lowercase())
 }
 
-/// "Lengths are shown in {unit}, converted exactly."
 pub fn shown_in(unit: &str) -> String {
     format!("Lengths are shown in {unit}, converted exactly.")
 }
 
-/// "Reopened the specimen: {name} is still selected." or "Reopened the specimen."
 pub fn reopened(selected: Option<&str>) -> String {
     match selected {
         Some(name) => format!("Reopened the specimen: {name} is still selected."),
@@ -72,63 +53,46 @@ pub fn reopened(selected: Option<&str>) -> String {
     }
 }
 
-/// The specimen's store.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
 }
 
-/// One view, as the section shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct ViewLines {
     #[serde(skip)]
     pub picture: Arc<lince_content::media::ScaleView>,
-    /// Normalized point on the visible occurrence, in the space PickAt accepts.
-    /// Absent for hidden, clipped or occluded selections.
     pub selection_at: Option<[f32; 2]>,
-    /// "Orthographic view".
     pub name: Arc<str>,
-    /// Its root, render unit, what it draws and where it draws the selection, a line each.
     pub lines: Vec<Arc<str>>,
 }
 
-/// One occurrence the views draw and pick.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Occurrence {
-    /// "Probe B".
     pub name: Arc<str>,
-    /// Its placement's identity.
     pub key: Arc<str>,
     pub selected: bool,
-    /// "Probe B in Specimen: at (0.40002, 14, 0) nm", in the unit shown.
     pub line: Arc<str>,
-    /// Its x in the unit shown, exactly as typed: "0.40002".
     pub x: Arc<str>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub views: Vec<ViewLines>,
     pub occurrences: Vec<Occurrence>,
-    /// The display units by name, and the one lengths are shown in.
     pub units: Vec<Arc<str>>,
     pub unit: Arc<str>,
-    /// What the source keeps of the probes' x coordinates, a line each.
     pub source: Vec<Arc<str>>,
-    /// The specimen's unit, exact metres as typed: "0.000000001".
     pub specimen_unit: Arc<str>,
     pub can_undo: bool,
     pub can_redo: bool,
-    /// Why the specimen could not be opened.
     pub note: Option<Arc<str>>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -136,30 +100,35 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store holding the specimen, in place of the one there.
+    #[schemars(description = "A new store holding the specimen, in place of the one there.")]
     Open,
-    /// Opens the store again, reading nothing but it and the views' saved selection.
+    #[schemars(
+        description = "Opens the store again, reading nothing but it and the views' saved selection."
+    )]
     Reopen,
     PickAt {
         view: usize,
         at: [f32; 2],
         revision: Arc<str>,
     },
-    /// Picks where view `view` draws occurrence `key`: what is drawn there is selected.
+    #[schemars(
+        description = "Picks where view `view` draws occurrence `key`: what is drawn there is selected."
+    )]
     Pick {
         view: usize,
         key: Arc<str>,
     },
-    /// Shows lengths in the display unit named `unit`.
+    #[schemars(description = "Shows lengths in the display unit named `unit`.")]
     Show {
         unit: Arc<str>,
     },
-    /// The selected occurrence's x, as typed in the unit shown.
+    #[schemars(description = "The selected occurrence's x, as typed in the unit shown.")]
     Type {
         x: String,
     },
-    /// The specimen's frame declares the unit of `metres` metres, as typed, every child kept
-    /// where it is.
+    #[schemars(
+        description = "The specimen's frame declares the unit of `metres` metres, as typed, every child kept\nwhere it is."
+    )]
     Reexpress {
         metres: String,
     },
@@ -167,7 +136,6 @@ pub enum Action {
     Redo,
 }
 
-/// "Specimen: {placements} placements · revision {r}".
 pub fn store_line(s: &Store) -> String {
     format!(
         "Specimen: {} placements · revision {}",
@@ -175,27 +143,22 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// A pick button: "{view}: pick {name}".
 pub fn pick_caption(view: &str, name: &str) -> String {
     format!("{view}: pick {name}")
 }
 
-/// A display unit's button: "Show lengths in {unit}".
 pub fn unit_caption(unit: &str) -> String {
     format!("Show lengths in {unit}")
 }
 
-/// The selected occurrence's x field: "X of {name} ({unit})".
 pub fn x_label(name: &str, unit: &str) -> String {
     format!("X of {name} ({unit})")
 }
 
-/// "Selected occurrence: {name}".
 pub fn selected_line(name: &str) -> String {
     format!("Selected occurrence: {name}")
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

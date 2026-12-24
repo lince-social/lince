@@ -1,33 +1,14 @@
-//! A message's content parts (T15, T46–T53, T66–T72): what it carries beside its body, as the
-//! backend keeps it (`nucleus::message`): text, references, attachments, step lists and
-//! questions, at most 16 per message and 4 MiB in all.
-//!
-//! **Two forms.** The composer holds parts with their bytes and sends them as the backend's
-//! `MessagePart` JSON (an attachment's bytes in Base64, [`Part::sent`]). A stored message's row
-//! carries its parts as the backend stores them (`StoredPart`: an attachment by its size, digest
-//! and chunk count) in its `parts` field, a JSON array ([`parse_stored`]). Answering a question or
-//! changing a step's status writes that field whole (`World::mutate`): shown at once, reverted
-//! with its reason on refusal (T67, T69 changed); the Program's adapter maps the write to the
-//! message's content extension.
-
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// Parts in one message (T52).
 pub const MAX_PARTS: usize = 16;
-/// Content of one message, attachments counted decoded (T47, T52).
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
-/// Bytes in one text part (T52).
 pub const MAX_TEXT_PART: usize = 64 * 1024;
-/// Steps in a step list, and bytes in one step (T66).
 pub const MAX_STEPS: usize = 64;
 pub const MAX_STEP_BYTES: usize = 2048;
-/// Characters in the step list field (T66).
 pub const STEP_FIELD_MAX: usize = 8192;
-/// Bytes of a reference's name taken from what was typed (T51).
 pub const REFERENCE_NAME: usize = 512;
 
-/// A step's state (T67).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepState {
     Pending,
@@ -44,7 +25,6 @@ impl StepState {
         }
     }
 
-    /// How a step list row names it (T67).
     pub fn label(self) -> &'static str {
         match self {
             StepState::Pending => "Pending",
@@ -62,7 +42,6 @@ impl StepState {
         })
     }
 
-    /// "Change status" cycles Pending → InProgress → Completed → Pending (T67).
     pub fn next(self) -> StepState {
         match self {
             StepState::Pending => StepState::InProgress,
@@ -72,16 +51,13 @@ impl StepState {
     }
 }
 
-/// One step of a step list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub content: Arc<str>,
     pub state: StepState,
-    /// "low", "medium" or "high".
     pub priority: Arc<str>,
 }
 
-/// One content part.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Part {
     Text(Arc<str>),
@@ -89,7 +65,6 @@ pub enum Part {
         name: Arc<str>,
         uri: Arc<str>,
     },
-    /// An attachment: in the composer with its bytes; in a stored message with its size only.
     Attachment {
         name: Arc<str>,
         media_type: Arc<str>,
@@ -97,12 +72,9 @@ pub enum Part {
         bytes: Option<Arc<[u8]>>,
     },
     Steps(Vec<Step>),
-    /// A question (`nucleus::question::Question`): kept as its JSON object, its form a JSON
-    /// Schema the shared question form reads.
     Question(Value),
 }
 
-/// The media type of a file name, from its extension (T48).
 pub fn media_type(name: &str) -> &'static str {
     let ext = name
         .rsplit_once('.')
@@ -129,12 +101,10 @@ pub fn media_type(name: &str) -> &'static str {
     }
 }
 
-/// Whether an attachment's media type can be converted to text (T53).
 pub fn is_text(media_type: &str) -> bool {
     media_type.starts_with("text/") || media_type == "application/json"
 }
 
-/// Standard Base64 with padding.
 pub fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -159,7 +129,6 @@ pub fn base64(bytes: &[u8]) -> String {
 }
 
 impl Part {
-    /// The part as the backend's `MessagePart` JSON, to send.
     pub fn sent(&self) -> Value {
         match self {
             Part::Text(t) => json!({ "kind": "text", "text": &**t }),
@@ -181,7 +150,6 @@ impl Part {
         }
     }
 
-    /// Decoded bytes this part adds to a message.
     pub fn bytes(&self) -> usize {
         match self {
             Part::Text(t) => t.len(),
@@ -192,7 +160,6 @@ impl Part {
         }
     }
 
-    /// How the composer lists an attached item (T53).
     pub fn item_label(&self) -> String {
         match self {
             Part::Text(t) => t.to_string(),
@@ -221,8 +188,6 @@ fn step_json(s: &Step) -> Value {
     json!({ "content": &*s.content, "status": s.state.key(), "priority": &*s.priority })
 }
 
-/// A step list from the field's text (T66): each non-blank line a pending, medium step; 1–64
-/// steps of at most 2,048 bytes.
 pub fn steps_from(text: &str) -> Result<Vec<Step>, &'static str> {
     let steps: Vec<Step> = text
         .lines()
@@ -243,8 +208,6 @@ pub fn steps_from(text: &str) -> Result<Vec<Step>, &'static str> {
     Ok(steps)
 }
 
-/// A reference from what was typed in "Resource URL or Record UID" (T51): a Record id becomes
-/// `record:<id>`; the name is the first 512 characters.
 pub fn reference_from(typed: &str) -> Result<Part, &'static str> {
     let t = typed.trim();
     if t.is_empty() {
@@ -269,7 +232,6 @@ pub fn reference_from(typed: &str) -> Result<Part, &'static str> {
     })
 }
 
-/// A file name the backend accepts (T52): no directory, no control characters.
 pub fn valid_file_name(name: &str) -> bool {
     !name.is_empty()
         && !name.contains(['/', '\\'])
@@ -278,7 +240,6 @@ pub fn valid_file_name(name: &str) -> bool {
         && name != ".."
 }
 
-/// Checks a message's parts before sending (T52), with the backend's wording.
 pub fn check(parts: &[Part]) -> Result<(), &'static str> {
     if parts.len() > MAX_PARTS {
         return Err("Use at most 16 content parts per message.");
@@ -307,8 +268,6 @@ pub fn check(parts: &[Part]) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// A stored message's parts, from its `parts` field (a JSON array of `StoredPart`s); `None` when
-/// it cannot be read (T15: "Message contents are unavailable or use an unsupported format.").
 pub fn parse_stored(field: &str) -> Option<Vec<Part>> {
     if field.trim().is_empty() {
         return Some(Vec::new());
@@ -356,8 +315,6 @@ fn stored_part(v: &Value) -> Option<Part> {
     })
 }
 
-/// The `parts` field with step `step` of part `part` set to `state` (T67), or `None` when that
-/// part is no longer a step list.
 pub fn with_step_state(field: &str, part: usize, step: usize, state: StepState) -> Option<String> {
     let mut v: Value = serde_json::from_str(field).ok()?;
     let arr = if v.is_array() {
@@ -371,8 +328,6 @@ pub fn with_step_state(field: &str, part: usize, step: usize, state: StepState) 
     Some(v.to_string())
 }
 
-/// The `parts` field with question `part` answered, declined or cancelled (T69): `state` is
-/// "answered" (with `answers`), "declined" or "cancelled".
 pub fn with_question_state(
     field: &str,
     part: usize,
@@ -391,9 +346,6 @@ pub fn with_question_state(
     Some(v.to_string())
 }
 
-/// A new question for the draft (T68): a prompt, who answers ("me" means yourself) and the
-/// form's fields; `fields` are (label, type, choices, required), the type one of "Text",
-/// "Number", "Yes / no", "One choice", "Several choices".
 pub fn question(
     prompt: &str,
     responder: &str,

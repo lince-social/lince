@@ -1,5 +1,3 @@
-//! One optional playback consumer. Neither a stalled speaker nor revoking
-//! sound can drop a decision, pause video, or redirect audio to another device.
 use super::{AudioRoute,ResultFrame,WINDOW};
 use lince_av::audio::VoiceWriter;
 use lince_wire::{Wake,media::MediaClock,now_ns};

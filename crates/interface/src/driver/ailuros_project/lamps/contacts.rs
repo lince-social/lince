@@ -1,7 +1,3 @@
-//! The physical reference for a timed light. The graph the parts will see
-//! comes from the contact table, including the actual ends of each jumper.
-//! Keep a separate identity for the selected sockets, even if a change of
-//! hole on the same conductor happens to leave the partition unchanged.
 use super::super::circuit;
 use crate::driver::experiment::{selected::Sheet, view::live};
 use lince_ailuros_project::{
@@ -71,9 +67,6 @@ pub(super) fn wired(session: &Session, drawn: Sheet) -> Result<(Sheet, String), 
     ))
 }
 
-/// A clock can run for many frames between project edits. Re-read the
-/// electrical inputs once per edited generation, never once per edge.
-/// A failed read holds the old phase through repairs until a new review.
 #[derive(Default)]
 pub(super) struct Guard {
     generation: Option<u64>,

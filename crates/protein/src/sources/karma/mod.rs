@@ -1,5 +1,3 @@
-//! Karma queries combine typed definition, schedule, and execution history rows.
-
 use std::fmt::Display;
 
 use serde_json::Value;

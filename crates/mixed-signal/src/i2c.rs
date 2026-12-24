@@ -1,4 +1,3 @@
-//! Bounded capture of two settled digital receiver outputs on the kernel nanosecond axis.
 use super::{Circuit, Logic};
 use Logic::{High, Low};
 use std::collections::VecDeque;
@@ -83,8 +82,6 @@ impl Capture {
     pub fn samples(&self) -> impl Iterator<Item = Sample> + '_ {
         self.samples.iter().copied()
     }
-    /// Read the two-channel, 1 ns VCD profile produced by this recorder. Every
-    /// timestamp carries both settled lines. Missing coverage is never filled in.
     pub fn read_vcd(bytes: &[u8]) -> Result<Self, &'static str> {
         if bytes.len() > 2 * 1024 * 1024 {
             return Err("VCD byte limit");

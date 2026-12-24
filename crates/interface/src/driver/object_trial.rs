@@ -1,23 +1,10 @@
-//! The Laboratory's object trial bench (Workspace stage 048): play as a placement in a temporary
-//! trial (`lince_world::possession::Trial`) over the bracket assembly document, whose two
-//! placements are the shared assembly at the origin and 0.5 m along x. A trial drives the first
-//! with a held input, loses focus (held input released, later events refused) and is discarded:
-//! the accepted document and revision are unchanged and no operation is written. A second trial
-//! drives the other placement and keeps its pose as one guarded move, which is applied and
-//! undone. A third is revoked mid-trial: the held input clears, the old grant and a stale
-//! generation are refused, a fresh grant moves only on new input, and a keep after the document
-//! changed is refused as stale.
-
 use lince_scene::doc::{DocOp, Document, Pose, bracket_assembly};
 use lince_world::possession::{Failure, Fence, Trial};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Trial as an object";
 
-/// The accepted revision the bench's document is at.
 const REVISION: u64 = 2;
 
-/// "(0.5, 1, 0) m": a pose's place in metres.
 fn place(p: Pose) -> String {
     let [x, y, z] = p.metres().map(|v| (v * 1000.).round() / 1000.);
     format!("({x}, {y}, {z}) m")
@@ -141,7 +128,6 @@ fn run() -> Result<(String, Vec<String>), String> {
     Ok((status.to_owned(), lines))
 }
 
-/// "Trial as an object": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     run().unwrap_or_else(|e| (format!("Trial as an object: {e}"), Vec::new()))
 }

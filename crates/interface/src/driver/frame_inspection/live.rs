@@ -1,4 +1,3 @@
-//! The explicit grant is for a thumbnail of the selected doorway frame only.
 use super::*;
 use crate::driver::furnish_room::live::Setup;
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -21,7 +20,6 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-/// The only serialized camera payload, shared with the live camera operator.
 pub(crate) fn thumbnail(samples: &[u8]) -> Result<nucleus::message::MessagePart, String> {
     let [tw, th] = THUMB;
     if samples.len() != (tw * th) as usize {

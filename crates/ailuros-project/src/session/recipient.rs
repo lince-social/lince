@@ -1,5 +1,3 @@
-//! A recipient archive is a projection of a draft, with its own inventory.
-//! All edits here are to the copy. The author's sources and grants are untouched.
 mod components;
 pub(super) use components::component_restrictions;
 use super::{RecipientCopy, Session, Staged};
@@ -14,8 +12,6 @@ const NOTICES: &str = "requirements/notices.json";
 const NOTICE_SCHEMA: &str = "ailuros.notices/1";
 const DECISIONS: &str = "requirements/decisions.json";
 
-/// A source declaration cannot make an executable travel as a drawing.
-/// Unclaimed imported binaries and supplier material require their own review.
 pub(super) fn guard(
     path: &str,
     file: &Staged,
@@ -86,9 +82,6 @@ pub(super) fn guard(
 }
 
 impl RecipientCopy {
-    /// Omit the full closure of outputs that depended on an excluded or redacted input.
-    /// A broken original reference still prevents sharing. Merely omitting an optional
-    /// output does not prevent the recipient from opening the rest.
     fn propagate(&mut self, s: &Session) {
         let mut consumers: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (path, file) in &self.members {

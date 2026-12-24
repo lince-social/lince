@@ -1,9 +1,3 @@
-//! Workspace stage 023: Orbit, Fly and Walk switched in a standalone room, as pure controller
-//! tests (no Stage, no GPU). The room is `navigate::room`: two rooms joined by a doorway, an
-//! item in the first. The check sequence: orbit the item, fly to the doorway, walk through it,
-//! switch back; absent support, focus loss and the return to the previous viewpoint; the room's
-//! input settings within their bounds.
-
 use lince_stage::input::camera3d::CameraInput;
 use lince_stage::stage::spatial::navigate::{
     FOCUS_LOST, InputSettings, Mode, Navigator, Refusal, Room, SUPPORT_MISSING, room,
@@ -12,7 +6,6 @@ use lince_wire::screen::command;
 use lince_world::camera::Camera;
 use lince_world::math::{DVec3, Vec3};
 
-/// One frame at 60 Hz, ns.
 const FRAME_NS: u64 = 16_666_667;
 
 const fn bit(cmd: u32) -> u16 {
@@ -23,35 +16,29 @@ const fn bit(cmd: u32) -> u16 {
 }
 const FORWARD: u16 = bit(command::CAMERA_FORWARD);
 
-/// The default look rate, radians per logical px.
 const LOOK: f32 = 0.005;
 
-/// A camera at `pos` looking at `at`.
 fn looking_at(pos: DVec3, at: DVec3) -> Camera {
     let (yaw, pitch) = heading(pos, at);
     Camera::from_yaw_pitch(pos, yaw, pitch, 1.0, 0.5, 1.5)
 }
 
-/// The heading and elevation from `pos` towards `at`, as `Camera::from_yaw_pitch` counts them.
 fn heading(pos: DVec3, at: DVec3) -> (f32, f32) {
     let d = at - pos;
     let flat = (d.x * d.x + d.y * d.y).sqrt();
     (d.x.atan2(-d.y) as f32, d.z.atan2(flat) as f32)
 }
 
-/// A camera's heading and elevation.
 fn yaw_pitch(c: &Camera) -> (f32, f32) {
     let (r, f) = (c.right(), c.forward());
     (r.y.atan2(r.x), f.z.clamp(-1.0, 1.0).asin())
 }
 
-/// `a` − `b` as an angle within ±π.
 fn turn(a: f32, b: f32) -> f32 {
     let tau = std::f32::consts::TAU;
     (a - b + std::f32::consts::PI).rem_euclid(tau) - std::f32::consts::PI
 }
 
-/// One frame of `held` and `look` (device px at one px a logical px).
 fn frame(nav: &mut Navigator, room: &Room, held: u16, look: [f32; 2], t: &mut u64) -> bool {
     *t += FRAME_NS;
     let input = CameraInput {
@@ -63,7 +50,6 @@ fn frame(nav: &mut Navigator, room: &Room, held: u16, look: [f32; 2], t: &mut u6
     nav.frame(room, &input, *t, 1.0)
 }
 
-/// One frame of look that turns the camera towards `at` (level when `level`).
 fn face(nav: &mut Navigator, room: &Room, at: DVec3, level: bool, t: &mut u64) {
     let c = nav.camera();
     let (yaw, pitch) = heading(c.pos, at);
@@ -77,14 +63,11 @@ fn flat_distance(a: DVec3, b: DVec3) -> f64 {
     ((a.x - b.x).powi(2) + (a.y - b.y).powi(2)).sqrt()
 }
 
-/// The angle between the camera's view and the direction to `at`.
 fn off_target(c: &Camera, at: DVec3) -> f32 {
     let to = (at - c.pos).as_vec3().normalize_or_zero();
     c.forward().dot(to).clamp(-1.0, 1.0).acos()
 }
 
-/// Walks forward until the feet are past `y` metres or `frames` frames went; whether it got
-/// there, and every feet position.
 fn walk_to(
     nav: &mut Navigator,
     room: &Room,
@@ -104,8 +87,6 @@ fn walk_to(
     (false, path)
 }
 
-/// Completion check 1: orbit an item, fly to a doorway, walk through it and switch back; the
-/// selected subject is kept by every switch, and each switch keeps the pose but Walk's.
 #[test]
 fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
     let room = room::doorway_room(true);
@@ -218,7 +199,6 @@ fn orbit_an_item_fly_to_the_doorway_walk_through_it_and_switch_back() {
     assert_eq!(nav.previous().map(|p| p.0), Some(Mode::Orbit));
 }
 
-/// Absent support and other refusals: the mode, the pose and the subject stay, with the reason.
 #[test]
 fn walk_refuses_without_support_or_floor_and_pauses_when_support_goes() {
     let item = room::item();
@@ -273,8 +253,6 @@ fn walk_refuses_without_support_or_floor_and_pauses_when_support_goes() {
     }
 }
 
-/// Focus loss holds everything; the return to the previous viewpoint gives back the pose the
-/// switch left exactly.
 #[test]
 fn focus_loss_holds_the_pose_and_back_returns_to_the_previous_viewpoint() {
     let room = room::doorway_room(true);
@@ -324,7 +302,6 @@ fn focus_loss_holds_the_pose_and_back_returns_to_the_previous_viewpoint() {
     assert_eq!(lone.back(&room), Err(Refusal::NoPrevious));
 }
 
-/// The room's input settings: held within bounds, and flight at the declared speed.
 #[test]
 fn the_rooms_input_settings_are_bounded_and_used() {
     let wild = InputSettings {

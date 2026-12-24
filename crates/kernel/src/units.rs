@@ -1,13 +1,9 @@
-//! The unit symbols an editor may write after a number, as a dimension and a factor to SI base
-//! units.
-
 use lince_wire::stepping::Dim;
 
 const NEWTON: Dim = Dim::MASS.times(Dim::LENGTH).per(Dim::TIME).per(Dim::TIME);
 const JOULE: Dim = NEWTON.times(Dim::LENGTH);
 const WATT: Dim = JOULE.per(Dim::TIME);
 
-/// `symbol` as a dimension and the factor that takes a value in it to SI base units.
 pub fn unit(symbol: &str) -> Option<(Dim, f64)> {
     Some(match symbol {
         "1" => (Dim::NONE, 1.0),

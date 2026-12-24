@@ -10,7 +10,6 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use super::{ensure_phase4_request_unused, occurrence, validate_request_key};
 use crate::StoreError;
 
-/// A receiver's request to revise their private occurrence formula.
 #[derive(Clone)]
 pub struct OccurrenceApplicationFormulaInput {
     pub occurrence_uid: String,
@@ -30,7 +29,6 @@ impl fmt::Debug for OccurrenceApplicationFormulaInput {
     }
 }
 
-/// Public evidence for a private formula revision.
 #[derive(Debug, Clone)]
 pub struct OccurrenceApplicationEventRow {
     pub uid: String,
@@ -43,7 +41,6 @@ pub struct OccurrenceApplicationEventRow {
     pub created_at: String,
 }
 
-/// The receiver's current private formula and the event that authored it.
 #[derive(Clone)]
 pub struct OccurrenceApplicationPolicyRow {
     pub occurrence_uid: String,
@@ -65,7 +62,6 @@ impl fmt::Debug for OccurrenceApplicationPolicyRow {
     }
 }
 
-/// The request's event and fact, alongside the current policy.
 #[derive(Debug, Clone)]
 pub struct OccurrenceApplicationFormulaOutcome {
     pub transfer_uid: String,
@@ -74,7 +70,6 @@ pub struct OccurrenceApplicationFormulaOutcome {
     pub policy: OccurrenceApplicationPolicyRow,
 }
 
-/// Whether a formula was written or found by a previous request key.
 #[derive(Debug, Clone)]
 pub enum OccurrenceApplicationFormulaCommit {
     Committed(OccurrenceApplicationFormulaOutcome),
@@ -106,11 +101,6 @@ fn map_occurrence_application_policy(row: SqliteRow) -> OccurrenceApplicationPol
     }
 }
 
-/// Reads formula evidence in version order.
-///
-/// # Errors
-///
-/// Returns a storage error if the event history cannot be read.
 pub async fn occurrence_application_events(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -127,11 +117,6 @@ pub async fn occurrence_application_events(
     .collect())
 }
 
-/// Finds the event for a request key, ignoring surrounding whitespace.
-///
-/// # Errors
-///
-/// Returns a storage error if the event cannot be read.
 pub async fn occurrence_application_event_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -147,11 +132,6 @@ pub async fn occurrence_application_event_for_request(
     )
 }
 
-/// Reads the private formula for the given occurrence and receiver.
-///
-/// # Errors
-///
-/// Returns a storage error if the policy cannot be read.
 pub async fn occurrence_application_policy(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -168,11 +148,6 @@ pub async fn occurrence_application_policy(
     .map(map_occurrence_application_policy))
 }
 
-/// Reads the request's event and fact with the receiver's current formula.
-///
-/// # Errors
-///
-/// Returns a storage error if a recorded event or its related data cannot be read.
 pub async fn occurrence_application_formula_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -198,12 +173,6 @@ pub async fn occurrence_application_formula_for_request(
     }))
 }
 
-/// Records a new formula version and replaces the receiver's current policy.
-///
-/// # Errors
-///
-/// Returns an error for an invalid or conflicting request, missing authorization,
-/// a non-receiver actor, an exhausted version counter, or a storage failure.
 pub async fn set_occurrence_application_formula<F>(
     pool: &SqlitePool,
     input: OccurrenceApplicationFormulaInput,

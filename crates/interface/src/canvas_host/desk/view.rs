@@ -1,4 +1,3 @@
-//! A one-shot render of approved native roots on the first output.
 use super::*;
 use base64::{Engine, prelude::BASE64_STANDARD};
 
@@ -17,8 +16,6 @@ fn encode([width, height]: [u32; 2], rgba: Vec<u8>) -> Result<String, String> {
     Ok(BASE64_STANDARD.encode(out.into_inner()))
 }
 
-/// A tab switch and a draft keystroke do not necessarily change the journal.
-/// Check the mounted controls on either side of a subject capture as well.
 fn subject_state(host: &mut Host, ws: Pid, pid: Pid, poster: &Poster) -> Answer {
     let (send, receive) = std::sync::mpsc::channel();
     poster.post(move |w| {

@@ -1,113 +1,3 @@
-//! The **Board** editor (11): a board added from the project's sheet, seen on both faces, a net
-//! routed across layers, the cross-section, a pad picked on either face and a jump to its sheet
-//! pin.
-//!
-//! `Add board from sheet` takes the selected `Stack` (2 or 4 copper layers), the `Outline width`
-//! and `Outline height` in millimetres and any `Footprints` other than the ones the symbols name
-//! (`R1=Ailuros:R_Other`), and proposes `electronics/<project>.kicad_pcb` through the project's
-//! own writer: every part of the sheet placed once with its library footprint copied whole, every
-//! pad on the net of its sheet pin, read back by the board codec. The proposal is the project's
-//! one Board proposal, written as one guarded edit by `Accept board proposal`; `Board footprints`
-//! then lists each placement with its footprint, anchor and pad nets, read from the applied board.
-//! It waits on the project's dependency review: while the review blocks the Custom phase, nothing
-//! is proposed and each blocked item is named ([`add_board`]).
-//!
-//! `Route net` lays one net from pad to pad: a track on the `First layer`, a through via at `Via
-//! X`, `Via Y` when the route changes layer, and a track on the `Last layer`. A pad that is not on
-//! the net, or a track on a layer its pad does not reach, is refused by name. `Flip part` turns a
-//! part over onto the other face through the KiCad writer's own flip. `Move part` moves the `Part`
-//! to `Move X`, `Move Y` millimetres on its face, at the `Turn` in degrees when one is typed (any
-//! angle, on either face) and at the turn it has otherwise, one guarded edit; an anchor off the
-//! drawn outline or in a cutout is refused. Its pads and texts turn with it, and every track start
-//! on one of its pads moves to where that pad lands, keeping its identity, so a net routed to the
-//! part stays joined; the far end of each track stays, and `Board` says whether each net is still
-//! joined ([`pose_part`]).
-//!
-//! `Draw outline` replaces the board's outline with the `Shape` (two `x, y` corners of a
-//! rectangle, three or more points of a polygon, or `circle x, y, r`, in millimetres) and `Add
-//! cutout` cuts the `Shape` out of the board; `Remove cutout` removes the cutout at `Hole X`, `Hole
-//! Y`, and `Add mounting hole` places an unplated `Hole drill` hole there as KiCad's own
-//! `MountingHole` footprints are. Each is one guarded edit on `Edge.Cuts` or the placements, and is
-//! refused when it would leave a pad off the board or cut into copper ([`draw_outline`],
-//! [`add_cutout`], [`add_mounting_hole`]). The drawing, routing and `Copper check` read the drawn
-//! shape as it is.
-//!
-//! `Select process` writes the preset named in `Process` into the project's `.kicad_pro` as one
-//! guarded edit, under the keys KiCad's own rule check reads ([`select_process`]);
-//! `Fabrication process` states the selection, or the editor's default when there is none.
-//! `Stack and planes` states the cross-section and every track's reference planes and impedance
-//! ([`planes_text`]). `Board rules` checks the board on its own stack against the selected
-//! process, with the length and differential pair constraints the project's `.kicad_dru` states,
-//! and names what the process cannot make ([`rules_report`]); the delivery (19) will not release
-//! a board while any such thing is left ([`release_blocks`]). `Board fabrication` writes and reads
-//! back its delivery, both read exactly from the same staged board bytes the
-//! routing edits and stamped with the one revision they were read from ([`revision_of`]): the
-//! saved revision the draft is based on, the draft's generation and the board's digest. The shop
-//! reads the exact profile and unplated drills alongside the copper model. A writer restricted to
-//! a rectangular design cannot supply separate files for those shapes. The Laboratory's
-//! `Board rules` and `Board fabrication` benches stay on their B43 fixture as its tests.
-//!
-//! `Remove via` removes the via whose land covers `Via X`, `Via Y`, and `Add track` lays one track
-//! from `Track from X`, `Track from Y` to `Track to X`, `Track to Y` on the `First layer`, named
-//! `Net`, `Track width` wide: the two edits a builder breaks and bridges copper with, each one
-//! guarded edit the project's Undo reverts. `Copper check` compares the copper with the sheet by
-//! terminal identity and copper contact alone ([`copper_text`]): a net name written on a track
-//! decides nothing, so a missing via is an open that names the pieces each pad lands on
-//! (`J1.2 | R1.2, R2.1`), and a track named SENSE touching RET is a short whatever it is called.
-//! `Board bindings` follows each hardware binding to the pad its sheet pin answers to, and says
-//! whether the layout fields it stored still name that pad ([`bindings_text`]).
-//!
-//! **Routing by selection** (11, "Route by selecting a net or pad"). `Route selection` routes
-//! the picked pad to the nearest pad of its net its copper does not reach yet; with a track or
-//! via picked instead, or else the `Net` typed, it lays every remaining connection of that net
-//! ([`route_selection`], [`tracks`]): straight, then with one bend, then through a via, on the
-//! first path that keeps [`ROUTER`]'s clearance from other nets, unplated holes and slots, the
-//! edge and keepouts, pushing free tracks of other nets aside when that clears it. `Remaining
-//! connections` names, after every edit, what each net still needs, read from copper contact
-//! alone, and the drawing draws each as a straight green line. `Pick track` selects the track or
-//! via under `Track X`, `Track Y` (on `Track layer` when typed); `Lock track`, `Unlock track`,
-//! `Remove track`, `Bend track`, `Drag track` and `Push aside` act on it, or on its whole route
-//! when `Scope` is `route` ([`track_op`]); a locked track is never moved, pushed or removed. A
-//! typed end of `Add track`, a bend and a drag target is caught by a pad, a via or a track end,
-//! else by the `Snap grid` ([`snapped`]). Each is one guarded edit the project's Undo takes back whole.
-//!
-//! **Pours and keepouts.** `Add pour` pours the `Pour net` over the `Pour shape` on the `Pour
-//! layers`, filled clear of other nets and joined to its own pads by thermal spokes ([`pour`]);
-//! `Add keepout` forbids what `Forbid` lists inside the shape; `Remove zone` removes the one
-//! holding `Track X`, `Track Y`. Every edit that moves copper refills the pours it leaves out of
-//! date, `Refill pours` refills them by hand, and `Pours` says whether each fill matches.
-//!
-//! `Preview sheet changes` reads what the sheet now asks of the board and holds the proposal that
-//! brings the board to it ([`lince_ecad::kicad::update`]); `Sheet changes` names every addition,
-//! removal, rename, changed value, footprint and pad net, every net renamed with its tracks, the
-//! locked placements it keeps and what it leaves untouched. A placement is matched to its symbol
-//! by instance path, so a renamed part keeps its pose and its tracks. `Accept sheet changes`
-//! applies it as one guarded edit, unless the board or the sheet changed since it was read: then
-//! it is refused and each conflicting change is named ([`outdated`]). Where the board exchanged
-//! the nets of two equivalent pins, `Back-annotate swaps` carries the swap to the sheet instead.
-//!
-//! The `Board drawing` shows the board twice: on the left as seen from the front, on the right as
-//! seen from the back, mirrored as a person turning the board over sees it. A pad drawn filled is on
-//! that face; a through-hole land is ringed on both; a pad on the other face is not drawn; a track
-//! is a line and a via a ring with a dot. The selected terminal is boxed on every face it is on:
-//! every pad of the function the one selection names, whether that is a pad of the board or a
-//! sheet pin of a part placed on it, so a repeated ground or an exposed thermal pad shows with its
-//! pin, and a flipped part's pads show on the back. `Board terminal` names it. `Board` states
-//! the placements, their faces and whether each net is joined in copper, and `Cross-section` the
-//! stack from the front down with what lies on each copper layer. `Board frame` states the
-//! accepted outline, every hole through it and every placement with its face and angle, the one
-//! frame the assembly (05) and manufacturing (19) read ([`lince_ecad::kicad::frame`]), and names a
-//! hole off the board.
-//!
-//! `Pick pad` picks the pad under `Pick X`, `Pick Y` on the `Face` (`front` or `back`), so a
-//! surface pad of a flipped part is picked from the back alone; it becomes the one selection of
-//! the project. `Jump to sheet pin` follows the selected pad's placement path to the sheet pin it
-//! answers to and selects that.
-//!
-//! `Open 05 beside the board` places the project's board in the assembly (05) as one guarded edit,
-//! when it is not there yet, and says which occurrence it is, so fit is checked against the
-//! mechanical parts beside it ([`super::assembly::open_beside_board`]).
-
 use std::collections::BTreeMap;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -147,16 +37,13 @@ use lince_ecad::{Point, Side};
 use super::library::draw::{Canvas, Fit};
 use super::{Castle, Shared, caption, group};
 
-/// Where the KiCad project of a package lives.
 const ELECTRONICS: &str = "electronics/";
-/// The board drawing, pixels: the front on the left, the back on the right.
 pub(super) const DRAWING: [u32; 2] = [480, 200];
 
 const EDGE: [u8; 4] = [210, 210, 215, 255];
 const FRONT: [u8; 4] = [196, 140, 72, 255];
 const BACK: [u8; 4] = [90, 140, 200, 255];
 const PICKED: [u8; 4] = [236, 120, 110, 255];
-/// A remaining connection, drawn straight from pad to pad.
 const RATS: [u8; 4] = [150, 220, 150, 255];
 
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
@@ -172,13 +59,10 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// A length typed in millimetres.
 fn length(what: &str, text: &str) -> Result<i64, String> {
     mm_to_nm(text.trim().trim_end_matches("mm").trim(), what)
 }
 
-/// The project's board: its member path, its name in the KiCad project and its parsed file.
-/// `None` while the project has none.
 fn board_of(shared: &Shared) -> Option<Result<(String, String, Arc<BoardFile>), String>> {
     let session = shared.session.borrow();
     let selected = shared.selected().and_then(|object| match object.key {
@@ -194,7 +78,6 @@ fn board_of(shared: &Shared) -> Option<Result<(String, String, Arc<BoardFile>), 
     Some(session.board_file(path).map(|b| (path.clone(), name, b)))
 }
 
-/// The board, or why there is none to act on.
 fn the_board(shared: &Shared) -> Result<(String, String, Arc<BoardFile>), String> {
     board_of(shared).unwrap_or_else(|| {
         Err("this project has no board yet: press Add board from sheet first".to_owned())
@@ -209,7 +92,6 @@ fn face(side: Side) -> &'static str {
     }
 }
 
-/// The face a placement sits on, as the board file states it.
 fn placed(side: Placed) -> &'static str {
     match side {
         Placed::Front => "front",
@@ -217,8 +99,6 @@ fn placed(side: Placed) -> &'static str {
     }
 }
 
-/// What the board holds, in one line: its file, its copper, each placement with its face and
-/// anchor, and each net joined in copper or still open.
 pub(super) fn board_text(name: &str, board: &BoardFile) -> String {
     let copper = board.copper_layers();
     let mut parts = vec![format!(
@@ -263,8 +143,6 @@ pub(super) fn board_text(name: &str, board: &BoardFile) -> String {
     parts.join(" · ")
 }
 
-/// The board's accepted frame, the outline, holes and placements the assembly (05) and
-/// manufacturing (19) read ([`frame::frame`]), or why it cannot be accepted.
 pub(super) fn frame_text(board: &BoardFile) -> String {
     match frame::frame(board) {
         Ok(frame) => frame.text(),
@@ -272,8 +150,6 @@ pub(super) fn frame_text(board: &BoardFile) -> String {
     }
 }
 
-/// The stack from the front face down ([`layout::stack`]: the board's stated stackup, else the
-/// standard one for its copper), each copper layer with the tracks and vias on it by net.
 pub(super) fn section_text(board: &BoardFile) -> String {
     let copper = board.copper_layers();
     let stack = match layout::stack(board) {
@@ -327,7 +203,6 @@ pub(super) fn section_text(board: &BoardFile) -> String {
     out.join(" · ")
 }
 
-/// The pad picked at `at` on `side`: the placement's UUID, the pad and the part's reference.
 pub(super) fn pick_pad(
     board: &BoardFile,
     at: Point,
@@ -347,13 +222,6 @@ pub(super) fn pick_pad(
     Ok(Some((uuid, seen.footprint_pad, seen.package)))
 }
 
-/// The proposal `Add board from sheet` makes from the typed `Stack`, `Outline width`, `Outline
-/// height` and `Footprints`: the project's own writer
-/// ([`Session::add_board_from_sheet_with`]), which places every library footprint whole through
-/// the codec, each pad on its sheet net, in a row across the outline. Nothing is written until the
-/// proposal is accepted. Refused while the project's dependency review blocks the Custom phase
-/// (11, "After 09–10 and the Custom dependency review"), naming each blocked item, and refused by
-/// the writer when the revision already carries a board or a part has no footprint.
 pub(super) fn add_board(session: &Session, typed: &[String; 4]) -> Result<Preview, String> {
     if let Err(blocked) = session
         .verified_review()
@@ -372,9 +240,6 @@ pub(super) fn add_board(session: &Session, typed: &[String; 4]) -> Result<Previe
         .map_err(|e| super::refusal("Add board from sheet", &e))
 }
 
-/// Each placement of the applied board on one line: its reference, the footprint it carries, its
-/// anchor and every pad's net, read from the board file itself (`J1 Ailuros:J1_Test at (5.9,
-/// 7.46) mm: 1 VIN, 2 SENSE, 3 RET`).
 pub(super) fn placed_text(board: &BoardFile) -> String {
     let mut lines: Vec<String> = board
         .placements()
@@ -403,8 +268,6 @@ pub(super) fn placed_text(board: &BoardFile) -> String {
     lines.join("; ")
 }
 
-/// The sheet pin `pad` of `board` answers to, through its placement's path, with the name a
-/// builder reads it by (`J1.2`).
 pub(super) fn sheet_pin_of(
     session: &Session,
     board: &BoardFile,
@@ -423,7 +286,6 @@ pub(super) fn sheet_pin_of(
     Ok((pin, label))
 }
 
-/// The selected board pad, when the selection is a pad of `path`.
 fn selected_pad(shared: &Shared, path: &str) -> Option<PadRef> {
     match shared.selected()?.key {
         ObjectKey::BoardPad {
@@ -435,9 +297,6 @@ fn selected_pad(shared: &Shared, path: &str) -> Option<PadRef> {
     }
 }
 
-/// The selected terminal on `board`: every pad of the function the one selection names, a pad of
-/// this board (`path`) or a sheet pin of a part placed on it, with the line that states it.
-/// `Err` says why a selection that should name a terminal names none.
 pub(super) fn selected_terminal(
     files: &BTreeMap<String, Vec<u8>>,
     selected: Option<&ObjectKey>,
@@ -1494,8 +1353,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The edit that turns part `reference` of `board` (the KiCad file `name`) over onto the other
-/// face through the KiCad writer's own flip, and the face it lands on.
 pub(super) fn flip_part(
     board: &BoardFile,
     name: &str,
@@ -1522,9 +1379,6 @@ pub(super) fn flip_part(
     ))
 }
 
-/// The edit that removes the via whose land covers `at` on `board` (the KiCad file `name`), and
-/// the via it removes in words (`the SENSE via at (16, 7.54) mm`). Refused when no via covers
-/// `at`.
 pub(super) fn remove_via(
     board: &BoardFile,
     name: &str,
@@ -1566,11 +1420,6 @@ pub(super) fn remove_via(
     ))
 }
 
-/// The edit that lays one track on `board` (the KiCad file `name`) between its two `ends` on
-/// `layer`, written with the net name `net` and `width` nm wide. The name is what the file says,
-/// not what the copper joins: a track named SENSE laid onto RET is still a short in
-/// [`copper_text`]. Refused when its ends are one point, off the outline or in a cutout, its
-/// layer is not copper of this board, its width is out of range or it names no net.
 pub(super) fn add_track(
     board: &BoardFile,
     name: &str,
@@ -1626,18 +1475,13 @@ pub(super) fn add_track(
     })
 }
 
-/// The limits the board editor routes, pushes aside and pours by: [`LIMITS`]' clearance between
-/// nets and to an unplated hole, and its distance from the edge.
 pub(super) const ROUTER: tracks::Rules = tracks::Rules {
     clearance: LIMITS.clearance,
     edge: LIMITS.edge,
 };
 
-/// The snap grid a typed point falls on when no pad, via or track end catches it, mm: every
-/// coordinate of the divider (a 2.54 mm pitch) lies on it.
 const SNAP_GRID: &str = "0.02";
 
-/// The track or via the one selection names on board `path`, by its identity.
 fn selected_copper(shared: &Shared, path: &str) -> Option<String> {
     match shared.selected()?.key {
         ObjectKey::Copper { board, uuid } if board == path => Some(uuid),
@@ -1645,8 +1489,6 @@ fn selected_copper(shared: &Shared, path: &str) -> Option<String> {
     }
 }
 
-/// `at` as `snap` catches it on `layer` (any copper layer when blank) and the typed `grid` in mm
-/// ([`tracks::snap`]).
 pub(super) fn snapped(
     board: &BoardFile,
     at: Point,
@@ -1658,9 +1500,6 @@ pub(super) fn snapped(
     tracks::snap(board, at, (!layer.is_empty()).then_some(layer), grid)
 }
 
-/// `Route selection`: the selected pad routed to the nearest pad of its net its copper does not
-/// reach yet ([`tracks::route_pad`]); with a track or via selected, or else the typed `net`, every
-/// remaining connection of that net ([`tracks::route_net`]). The edits and what was laid.
 pub(super) fn route_selection(
     board: &BoardFile,
     name: &str,
@@ -1714,8 +1553,6 @@ pub(super) fn route_selection(
     Ok((edits, format!("Route {}", lines.join("; "))))
 }
 
-/// The track or via under `at` on `layer` (any copper layer when blank): its identity and what
-/// it is.
 pub(super) fn pick_track(
     board: &BoardFile,
     at: Point,
@@ -1733,7 +1570,6 @@ pub(super) fn pick_track(
     Ok((uuid, words))
 }
 
-/// What a track button does to the picked track, via or route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TrackOp {
     Lock,
@@ -1757,9 +1593,6 @@ impl TrackOp {
     }
 }
 
-/// The track row as typed: the point a track was picked at (`Track X`, `Track Y`), its `Track
-/// layer`, the `Scope` (`track` or `route`), the point it is bent or dragged to (`To X`, `To Y`)
-/// and the `Snap grid` in mm.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct TrackTyped {
     pub grab: [String; 2],
@@ -1769,10 +1602,6 @@ pub(super) struct TrackTyped {
     pub grid: String,
 }
 
-/// The edits one track button makes on the track or via `uuid` of `board` (the KiCad file
-/// `name`), and the words for them: lock or unlock it or its whole route, remove it or its route,
-/// bend it at the snapped `To` point, drag it, its via or its route from the `Track` point to the
-/// snapped `To` point, or push aside what comes within clearance of it ([`tracks`]).
 pub(super) fn track_op(
     op: TrackOp,
     board: &BoardFile,
@@ -1844,7 +1673,6 @@ pub(super) fn track_op(
     }
 }
 
-/// The copper layers a typed `Pour layers` names: `all`, or layer names separated by commas.
 fn zone_layers(board: &BoardFile, text: &str) -> Result<Vec<String>, String> {
     let copper = board.copper_layers();
     if text.trim() == "all" {
@@ -1867,8 +1695,6 @@ fn zone_layers(board: &BoardFile, text: &str) -> Result<Vec<String>, String> {
     Ok(named)
 }
 
-/// The outline of a typed shape as a zone takes it: a rectangle's four corners, a polygon's
-/// points, or a circle as 48 points on it.
 fn zone_outline(shape: &EdgeShape) -> Vec<Point> {
     match shape {
         EdgeShape::Rect { start, end } => {
@@ -1888,9 +1714,6 @@ fn zone_outline(shape: &EdgeShape) -> Vec<Point> {
     }
 }
 
-/// `Add pour`: a copper pour of `net` over the typed `Shape` on the typed layers, filled as KiCad
-/// fills it ([`pour`]), with every other pour refilled around it. Refused when no pad carries the
-/// net, a layer is not copper or the shape encloses nothing.
 pub(super) fn add_pour(
     board: &BoardFile,
     name: &str,
@@ -1925,9 +1748,6 @@ pub(super) fn add_pour(
     pour::with_refill(board, name, vec![edit], ROUTER.edge)
 }
 
-/// `Add keepout`: a rule area over the typed `Shape` on the typed layers that forbids what
-/// `Forbid` lists (`tracks`, `vias`, `pads`, `pours`, `footprints`, separated by commas), with
-/// every pour refilled clear of it.
 pub(super) fn add_keepout(
     board: &BoardFile,
     name: &str,
@@ -1973,8 +1793,6 @@ pub(super) fn add_keepout(
     pour::with_refill(board, name, vec![edit], ROUTER.edge)
 }
 
-/// `Remove zone`: the smallest pour or keepout whose outline holds `at`, with the pours
-/// refilled, and what it was. Refused when none holds it or it is locked.
 pub(super) fn remove_zone(
     board: &BoardFile,
     name: &str,
@@ -2017,8 +1835,6 @@ pub(super) fn remove_zone(
     Ok((pour::with_refill(board, name, vec![edit], ROUTER.edge)?, what))
 }
 
-/// `Refill pours`: every pour whose fill no longer matches its copper, filled afresh. Refused
-/// when every fill already matches.
 pub(super) fn refill_pours(
     board: &BoardFile,
     name: &str,
@@ -2042,7 +1858,6 @@ pub(super) fn refill_pours(
     Ok((edits, format!("Refill {}", said.join(", "))))
 }
 
-/// `pads` by the name a builder reads them by (`J1.2`), sorted and joined.
 fn pad_labels<'a>(board: &BoardFile, pads: impl IntoIterator<Item = &'a PadRef>) -> String {
     let mut labels: Vec<String> = pads
         .into_iter()
@@ -2058,11 +1873,6 @@ fn pad_labels<'a>(board: &BoardFile, pads: impl IntoIterator<Item = &'a PadRef>)
     labels.join(", ")
 }
 
-/// The board's copper against the sheet ([`BoardFile::compare_checked`]): every pad found by its
-/// sheet terminal's identity, every group found from what the copper touches, so no net name
-/// written on a track or a pad decides anything. Each open names the pieces of copper its pads
-/// land on (`J1.2 | R1.2, R2.1`); each short the pads one piece joins across sheet nets. With no
-/// difference, the groups the copper forms.
 pub(super) fn copper_text(sheet: &ProjectSheet, board: &BoardFile) -> String {
     let checked = (|| -> Result<_, String> {
         Ok((board.compare_project(sheet)?, board.islands()?))
@@ -2117,10 +1927,6 @@ pub(super) fn copper_text(sheet: &ProjectSheet, board: &BoardFile) -> String {
     format!("{} difference(s) from the sheet · {}", lines.len(), lines.join(" · "))
 }
 
-/// Where each hardware binding lands on `board` (the KiCad file `name`), found from its sheet
-/// terminal (symbol UUID and pin) alone, and whether the layout fields it stored still name that
-/// pad (`head-test.sense → J1.2 on the front · stored pad agrees`). A stored footprint or pad this
-/// board no longer carries is named, not silently followed.
 pub(super) fn bindings_text(session: &Session, bindings: &Bindings, name: &str, board: &BoardFile) -> String {
     let sheet = match super::circuit::sheet(session) {
         Ok(sheet) => sheet,
@@ -2180,18 +1986,14 @@ pub(super) fn bindings_text(session: &Session, bindings: &Bindings, name: &str, 
     }
 }
 
-/// A sheet-to-board proposal held between `Preview sheet changes` and `Accept sheet changes`,
-/// with the project revision it was read from: the board's and every sheet's digest.
 pub(super) struct Held {
     proposal: update::Proposal,
     board_path: String,
     board_digest: String,
     sheets: BTreeMap<String, String>,
-    /// Why it was refused as outdated, once it was.
     conflicts: Vec<String>,
 }
 
-/// The project's KiCad files by their name inside the KiCad project.
 fn kicad_files(session: &Session) -> BTreeMap<String, Vec<u8>> {
     session
         .sources()
@@ -2203,7 +2005,6 @@ fn kicad_files(session: &Session) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// Every sheet's digest, by member path.
 fn sheet_digests(session: &Session) -> BTreeMap<String, String> {
     session
         .sources()
@@ -2213,8 +2014,6 @@ fn sheet_digests(session: &Session) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// What bringing the project's board to its sheet would change ([`update::propose`]), read from
-/// the session's staged files, with the revision it was read from.
 pub(super) fn propose_update(session: &Session) -> Result<Held, String> {
     let (path, staged) = session
         .sources()
@@ -2234,8 +2033,6 @@ pub(super) fn propose_update(session: &Session) -> Result<Held, String> {
     })
 }
 
-/// A held proposal as `Sheet changes` states it: why it was refused if it was, every change,
-/// what it keeps, and each swap that can be carried back to the sheet instead.
 pub(super) fn update_text(held: &Held) -> String {
     let p = &held.proposal;
     let mut parts = Vec::new();
@@ -2265,8 +2062,6 @@ pub(super) fn update_text(held: &Held) -> String {
     parts.join(" · ")
 }
 
-/// Why `held` no longer applies to `session`, every conflicting edit named
-/// ([`update::Proposal::conflicts`]); `None` while the board and the sheets are the ones it read.
 pub(super) fn outdated(held: &Held, session: &Session) -> Option<Vec<String>> {
     let mut why = Vec::new();
     if sheet_digests(session) != held.sheets {
@@ -2295,7 +2090,6 @@ pub(super) fn outdated(held: &Held, session: &Session) -> Option<Vec<String>> {
     (!why.is_empty()).then_some(why)
 }
 
-/// The sheet edits that carry every swap of `held` back to the sheet ([`update::back_annotate`]).
 pub(super) fn back_annotation(
     session: &Session,
     held: &Held,
@@ -2311,9 +2105,6 @@ pub(super) fn back_annotation(
         .collect()
 }
 
-/// The rule limits the board editor checks against until a fabrication profile is selected (11,
-/// "Apply the selected fabrication limits"): 0.2 mm clearance and track, a 0.25 mm drill, a
-/// 0.1 mm annular ring and 0.3 mm from the edge, the limits the B43 Board rules bench checks.
 pub(super) const LIMITS: rules::Limits = rules::Limits {
     clearance: 200_000,
     min_width: 200_000,
@@ -2322,10 +2113,6 @@ pub(super) const LIMITS: rules::Limits = rules::Limits {
     edge: lince_ecad::kicad::finished::POUR_EDGE,
 };
 
-/// The one project revision the board's checks are read from: the saved revision the draft is
-/// based on (none for a draft never saved), the draft's generation and the digest of the board's
-/// staged bytes. Routing, the rule check and the delivery all read those bytes, so two results
-/// with one stamp are of one board.
 pub(super) fn revision_of(session: &Session, path: &str) -> String {
     let base = session
         .base()
@@ -2340,14 +2127,10 @@ pub(super) fn revision_of(session: &Session, path: &str) -> String {
     )
 }
 
-/// The process a project checks its board against when it selects none: the editor's own
-/// limits ([`LIMITS`]) are this preset's.
 pub(super) const DEFAULT_PROCESS: &str = "2-layer standard";
 
-/// The fabrication process the board is checked against, and whether the project selects it.
 pub(super) struct Chosen {
     pub(super) process: Process,
-    /// The `.kicad_pro` that selects it, or `None` when the editor's default stands in.
     pub(super) from: Option<String>,
 }
 
@@ -2363,7 +2146,6 @@ impl Chosen {
     }
 }
 
-/// The session's KiCad project file: its member path and parsed file.
 fn project_file(session: &Session) -> Option<Result<(String, ProjectFile), String>> {
     let (path, staged) = session
         .sources()
@@ -2372,8 +2154,6 @@ fn project_file(session: &Session) -> Option<Result<(String, ProjectFile), Strin
     Some(ProjectFile::parse(&path[ELECTRONICS.len()..], &staged.bytes).map(|f| (path.clone(), f)))
 }
 
-/// The process the project's `.kicad_pro` selects ([`process::selected`]), else
-/// [`DEFAULT_PROCESS`].
 pub(super) fn chosen(session: &Session) -> Result<Chosen, String> {
     if let Some(found) = project_file(session) {
         let (path, file) = found?;
@@ -2390,8 +2170,6 @@ pub(super) fn chosen(session: &Session) -> Result<Chosen, String> {
     })
 }
 
-/// `Select process`: the preset named `name` written into the project's `.kicad_pro`, under the
-/// keys KiCad's own rule check reads ([`process::select`]), as one guarded edit.
 pub(super) fn select_process(session: &Session, name: &str) -> Result<Edit, String> {
     let chosen = process::preset(name)?;
     let (path, mut file) = project_file(session)
@@ -2403,9 +2181,6 @@ pub(super) fn select_process(session: &Session, name: &str) -> Result<Edit, Stri
     })
 }
 
-/// The length and differential pair constraints the project's `.kicad_dru` states for `board`'s
-/// nets ([`Constraints::read`]); none when it has no such file, and the reason as an unread
-/// constraint when the file does not read.
 pub(super) fn constraints(session: &Session, board: &BoardFile) -> Constraints {
     let Some((path, staged)) = session
         .sources()
@@ -2432,8 +2207,6 @@ pub(super) fn constraints(session: &Session, board: &BoardFile) -> Constraints {
     }
 }
 
-/// The cross-section with its permittivities, then every track with the reference planes beside
-/// it and the impedance they set ([`lince_ecad::rules::stack::references`]).
 pub(super) fn planes_text(board: &BoardFile) -> String {
     let read = (|| -> Result<String, String> {
         let layout = layout::copper(board)?;
@@ -2471,8 +2244,6 @@ pub(super) fn planes_text(board: &BoardFile) -> String {
     read.unwrap_or_else(|why| format!("not read: {why}"))
 }
 
-/// What keeps `board` (the member `path`) from release to the chosen process ([`chosen`]): each
-/// thing the process cannot make, named. Read by the delivery (19) before it publishes.
 pub(crate) fn release_blocks(session: &Session, board: &BoardFile, path: &str) -> Vec<String> {
     let chosen = match chosen(session) {
         Ok(chosen) => chosen,
@@ -2489,8 +2260,6 @@ pub(crate) fn release_blocks(session: &Session, board: &BoardFile, path: &str) -
     }
 }
 
-/// `Board rules`: the rule check of `board` against the process the project selects, with the
-/// constraints its `.kicad_dru` states ([`rules_report`]).
 #[cfg(test)]
 fn session_rules(session: &Session, board: &BoardFile) -> String {
     match chosen(session) {
@@ -2499,9 +2268,6 @@ fn session_rules(session: &Session, board: &BoardFile) -> String {
     }
 }
 
-/// The editor also refreshes on selection and view changes. Recheck only
-/// when an input changes, and always render the current revision stamp.
-/// Publication and receipt independently check their own board bytes.
 #[derive(Default)]
 struct PanelReports {
     inputs: Vec<(String, String)>,
@@ -2535,8 +2301,6 @@ impl PanelReports {
     }
 }
 
-/// The rule check of `board` against [`DEFAULT_PROCESS`] with no stated constraints
-/// ([`rules_report`]): what `Board rules` states for a project that selects no process.
 #[cfg(test)]
 pub(super) fn rules_text(board: &BoardFile) -> String {
     match process::preset(DEFAULT_PROCESS) {
@@ -2552,8 +2316,6 @@ pub(super) fn rules_text(board: &BoardFile) -> String {
     }
 }
 
-/// Include the actual contour, holes and process limits used by the shop.
-/// A non-plated hole is a mechanical feature, never a copper terminal.
 fn omitted_parts(board: &BoardFile) -> std::collections::BTreeSet<String> {
     board.placements().iter()
         .filter(|p| !super::delivery::fitted(board, p))
@@ -2647,10 +2409,6 @@ pub(super) fn rules_report(board: &BoardFile, chosen: &Chosen, constraints: &Con
     )
 }
 
-/// Validate the shop output with the independent reader, including the
-/// delivered drill centres, plating, slot angles and Edge.Cuts. Keep the
-/// separate fabrication files and their review where they represent the
-/// board exactly. Never export a bounding rectangle in place of a profile.
 fn fabrication_report(board: &BoardFile, process: &Process, constraints: &Constraints) -> String {
     let delivered = (|| -> Result<String, String> {
         let physical = lince_ecad::kicad::finished::Finished::read(board, [0, 0])?;
@@ -2708,8 +2466,6 @@ fn fabrication_text(board: &BoardFile) -> String {
     fabrication_report(board, &process::preset(DEFAULT_PROCESS).unwrap(), &Constraints::default())
 }
 
-/// A closed shape typed in millimetres: two `x, y` corners separated by `;` for a rectangle, three
-/// or more for a polygon in drawing order, or `circle x, y, r`.
 pub(super) fn typed_shape(text: &str) -> Result<EdgeShape, String> {
     let text = text.trim();
     let point = |pair: &str| -> Result<Point, String> {
@@ -2746,8 +2502,6 @@ pub(super) fn typed_shape(text: &str) -> Result<EdgeShape, String> {
     }
 }
 
-/// The contour `shape` encloses, for testing what falls inside it: a rectangle's four corners, a
-/// polygon's points, or a circle as 72 points on it.
 fn contour_of(shape: &EdgeShape) -> frame::Contour {
     let points = match shape {
         EdgeShape::Rect { start, end } => {
@@ -2771,7 +2525,6 @@ fn contour_of(shape: &EdgeShape) -> frame::Contour {
     }
 }
 
-/// Every pad of `board` where it lands, named as a builder reads it (`J1.2`).
 fn pads_on(board: &BoardFile) -> Vec<(String, Point)> {
     board
         .placements()
@@ -2786,8 +2539,6 @@ fn pads_on(board: &BoardFile) -> Vec<(String, Point)> {
         .collect()
 }
 
-/// The removals of the board graphics that draw `contour`; refused when one is not a board
-/// graphic with an identity (a footprint's own outline, say), which this editor does not remove.
 fn removals(name: &str, contour: &frame::Contour) -> Result<Vec<kicad_edit::Edit>, String> {
     contour
         .items
@@ -2807,9 +2558,6 @@ fn removals(name: &str, contour: &frame::Contour) -> Result<Vec<kicad_edit::Edit
         .collect()
 }
 
-/// The edits that replace the outline of `board` (the KiCad file `name`) with `shape`: every
-/// board graphic of the old outline removed and the new one drawn on `Edge.Cuts`, one guarded
-/// edit. Refused when a pad or a cutout would fall outside the new outline.
 pub(super) fn draw_outline(
     board: &BoardFile,
     name: &str,
@@ -2847,9 +2595,6 @@ pub(super) fn draw_outline(
     Ok(edits)
 }
 
-/// The edit that cuts `shape` out of `board` (the KiCad file `name`). Refused when it is not
-/// wholly inside the outline, when it meets another cutout, or when a pad, a track end or a via
-/// would be cut away.
 pub(super) fn add_cutout(
     board: &BoardFile,
     name: &str,
@@ -2899,7 +2644,6 @@ pub(super) fn add_cutout(
     })
 }
 
-/// The edits that remove the cutout of `board` (the KiCad file `name`) that `at` lies in.
 pub(super) fn remove_cutout(
     board: &BoardFile,
     name: &str,
@@ -2916,10 +2660,6 @@ pub(super) fn remove_cutout(
     removals(name, cut).map_err(|why| format!("the cutout is not removed: {why}"))
 }
 
-/// The edit that places an unplated mounting hole of `diameter` at `at` on `board` (the KiCad
-/// file `name`), as KiCad's own `MountingHole` footprints are: one `np_thru_hole` pad, its size
-/// its drill, numbered `""`, under the next free reference `H1`, `H2`, ... Refused when it is not
-/// 0.5 to 10 mm across, not wholly on the board, or when it would cut into a pad or a via.
 pub(super) fn add_mounting_hole(
     board: &BoardFile,
     name: &str,
@@ -3016,8 +2756,6 @@ pub(super) fn add_mounting_hole(
     ))
 }
 
-/// The edits that move part `reference` of `board` (the KiCad file `name`) to `to`, on the face
-/// and at the turn it already has, with every track start on one of its pads ([`pose_part`]).
 pub(super) fn move_part(
     board: &BoardFile,
     name: &str,
@@ -3032,13 +2770,6 @@ pub(super) fn move_part(
     pose_part(board, name, reference, to, placement.rotation_mdeg)
 }
 
-/// The edits that set part `reference` of `board` (the KiCad file `name`) at `to`, turned to
-/// `rotation_mdeg` (any angle) on the face it is on, with every track start on one of its pads:
-/// a segment end that sits on a pad of the part, on a layer that pad reaches, moves to where that
-/// pad lands and keeps its identity, width, layer and net (Divider, "Move J1 to (11, 5) and move
-/// its three track starts with it"). The far end of each track stays where it is. The codec turns
-/// the part's pads and texts with it ([`Change::MoveFootprint`]). Refused when the board has no
-/// such part, or `to` is off the drawn outline or inside a cutout.
 pub(super) fn pose_part(
     board: &BoardFile,
     name: &str,
@@ -3121,11 +2852,6 @@ pub(super) fn pose_part(
     Ok(edits)
 }
 
-/// The board seen from the front (left) and from the back (right, mirrored left to right), with
-/// every `picked` pad boxed on each face it is on. The outline and every cutout are drawn as the
-/// frame chains them, and an unplated hole as a ring in the outline's colour on both faces. A
-/// pour's outline is drawn in its face's colour, a keepout's in the outline's, and each remaining
-/// connection as a straight green line from pad to pad.
 pub(super) fn draw(board: &BoardFile, picked: &[PadRef]) -> Arc<[u8]> {
     let mut canvas = Canvas::new(DRAWING);
     let Ok((contour, cutouts)) = frame::outline(board) else {
@@ -3214,7 +2940,6 @@ mod tests {
     use lince_ailuros_package::read::Archive;
     use lince_ailuros_project::session::Session;
 
-    /// The divider's KiCad project without its board, from the published package.
     fn sheet_only() -> BTreeMap<String, Vec<u8>> {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -3229,14 +2954,11 @@ mod tests {
         files
     }
 
-    /// Apply `edit` to `session` as one guarded edit.
     fn apply(session: &mut Session, edit: Edit) {
         let preview = session.preview(&edit).unwrap();
         session.apply(preview).unwrap();
     }
 
-    /// A blank project holding the published divider's library, with the divider drawn by the
-    /// sheet tools where the published sheet draws it and its three nets labelled.
     fn drawn_divider() -> Session {
         use lince_ailuros_project::session::Seed;
         use lince_ecad::kicad::component::LibraryFiles;
@@ -3309,8 +3031,6 @@ mod tests {
         session
     }
 
-    /// `Add board from sheet` on `session` with the typed fields, accepted as the Board proposal
-    /// is: the board's member path and its name in the KiCad project.
     fn add_and_accept(session: &mut Session, typed: [&str; 4]) -> (String, String) {
         let preview =
             add_board(session, &typed.map(str::to_owned)).unwrap_or_else(|e| panic!("{e}"));
@@ -3325,9 +3045,6 @@ mod tests {
         (path, name)
     }
 
-    /// The board view's words on a new two-layer divider board, worked out by hand: J1, R1 and R2
-    /// in a row on the front, nothing joined; then a pick on the back finds nothing until R2 is
-    /// flipped, and finds R2.1 once it is.
     #[test]
     fn the_board_view_states_faces_nets_and_section_and_picks_either_face() {
         let mut session = drawn_divider();
@@ -3450,13 +3167,6 @@ mod tests {
         );
     }
 
-    /// 11, "choose **Add board from sheet**. Select the stack, outline and footprints. Route a net
-    /// across layers in the board view, inspect a cross-section and jump to a selected pad's sheet
-    /// pin": a blank project takes the published divider's library, the sheet tools draw and name
-    /// its three nets, and the Board editor's own calls add the board (behind the Custom dependency
-    /// review), route SENSE from J1.2 on the back through a via to R1.2 on the front as one edit,
-    /// state both layers in the cross-section, pick J1.2 from the back and follow it to its sheet
-    /// pin. Undo takes the route back whole.
     #[test]
     fn a_board_from_the_sheet_is_routed_across_layers_and_jumps_to_its_pin() {
         let mut session = drawn_divider();
@@ -3526,17 +3236,12 @@ mod tests {
         assert!(read(&session).vias().is_empty());
     }
 
-    /// The saved card's board, in the project and in the KiCad project.
     const CARD_BOARD: &str = "electronics/divider.kicad_pcb";
     const CARD_NAME: &str = "divider.kicad_pcb";
 
-    /// The copper of the card's routed divider, as `Copper check` states it: the three groups of
-    /// Divider.lingua's net table, from copper contact alone.
     const ROUTED: &str = "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · \
                           J1.2, R1.2, R2.1 · J1.3, R2.2";
 
-    /// The saved card (`examples/Divider.ailuros`) as a session: its sheet, its bench map, J1.2's
-    /// binding and its routed board.
     fn card() -> Session {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -3601,12 +3306,6 @@ mod tests {
         bindings_text(session, &bindings, CARD_NAME, &board_in(session))
     }
 
-    /// 11, "Test `board_from_sheet` by routing the divider from the saved bench file": the card
-    /// without its board is the sheet and the bench map. The board editor adds the board, moves
-    /// and flips the parts to the Record's placements (J1 on the front at (10, 5) mm, R1 and R2 on
-    /// the back at (21, 5) and (30, 7.54) mm) and routes the three nets as the Record does, SENSE
-    /// through a via at (16, 7.54) mm. The copper then forms the same groups the published card's
-    /// copper forms, read by the same check from the card itself.
     #[test]
     fn the_saved_divider_is_routed_in_the_board_editor_into_the_cards_groups() {
         assert_eq!(copper_of(&card()), ROUTED, "the published card's own copper");
@@ -3679,12 +3378,6 @@ mod tests {
         assert_eq!(bindings_of(&session), "head-test.sense → J1.2 on the front · stored pad agrees");
     }
 
-    /// 11, "Delete the SENSE via and inspect the isolated contact. Restore it, bridge SENSE to RET
-    /// and require a short. Reopen after repair. Verify the original bench map, bottom-side
-    /// placement and J1.2 binding independently", on the saved card, with Divider.lingua's two
-    /// changes: remove the via at (16, 7.54) mm, then connect (21, 7.54) to (21, 10.08) mm with a
-    /// SENSE track on B.Cu. Every track keeps the net name it was written with, so each fault is
-    /// found from copper contact and terminal identity alone.
     #[test]
     fn a_removed_via_and_a_bridge_are_found_from_copper_and_the_repair_reopens() {
         let mut session = card();
@@ -3819,14 +3512,6 @@ mod tests {
         );
     }
 
-    /// 11, "Refactor Board routing, Board rules and Board fabrication to use one selected project
-    /// revision ... Draw outlines, cutouts and mounting holes", on the saved card. The rule check
-    /// and the delivery read the routed board exactly and carry the stamp of the one revision they
-    /// were read from. A 3.2 mm mounting hole at (36, 21) mm, a cutout at (24, 15)–(28, 19) mm
-    /// and a five-sided outline are drawn on it, each one guarded edit, and the copper stays the
-    /// card's three groups throughout. The native shop reader must recover the exact drills
-    /// and profile and reject a change to the plating. A cutout over a pad and an outline that leaves a
-    /// part off the board are refused by name.
     #[test]
     fn the_cards_board_is_holed_cut_and_reshaped_and_checked_on_one_revision() {
         let mut session = card();
@@ -3970,10 +3655,6 @@ mod tests {
         assert_ne!(draw(&reshaped, &[]), draw(&routed, &[]), "the drawing shows the new shape");
     }
 
-    /// 11, "Place parts at arbitrary angles on either face": R2, on the back of the card, is turned
-    /// to 30° where it stands. Its pads turn with it and the two tracks that start on them follow,
-    /// so the copper is still the card's three groups, and the rule check reads the turned part. An
-    /// anchor off the outline is refused.
     #[test]
     fn a_part_on_the_back_turns_to_thirty_degrees_with_its_tracks() {
         let mut session = card();
@@ -4008,12 +3689,6 @@ mod tests {
         );
     }
 
-    /// 11, "Preview additions, removals and changed nets when the schematic changes. Match by
-    /// identity across renames ... Reject an outdated proposal with its conflicting edits
-    /// visible", on the saved card. R2 renamed R3 on the sheet is previewed as one rename of the
-    /// same placement. Once R2 is moved on the board the proposal is outdated, and the move is
-    /// named; previewed again and accepted, the board carries R3 where R2 was moved, with its
-    /// tracks, and its copper still forms the card's three groups.
     #[test]
     fn a_sheet_rename_is_previewed_refused_when_outdated_and_accepted() {
         let mut session = card();
@@ -4075,9 +3750,6 @@ mod tests {
         ));
     }
 
-    /// 11, "Offer deliberate back-annotation for edits such as swapping equivalent pins": R1's
-    /// two pad nets exchanged on the card's board are offered as a swap, and carrying it back
-    /// turns R1 on the sheet, after which the board and the sheet agree.
     #[test]
     fn a_swap_on_the_board_is_carried_back_to_the_sheet() {
         let mut session = card();
@@ -4109,7 +3781,6 @@ mod tests {
         assert!(after.starts_with("the board agrees with the sheet"), "{after}");
     }
 
-    /// The edits a board operation made, applied as one guarded edit.
     fn apply_all(session: &mut Session, edits: Vec<kicad_edit::Edit>) {
         apply(session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
     }
@@ -4136,13 +3807,6 @@ mod tests {
         }
     }
 
-    /// 11, "Route by selecting a net or pad … Show remaining connections from actual copper contact
-    /// after every edit", on the saved card. With the SENSE via removed, copper contact leaves J1.2
-    /// on its own piece; by hand from Divider.lingua's coordinates the nearest pad of SENSE beyond
-    /// it is R1.2, 11 mm along y = 7.54 mm (R2.1 is 20 mm away), and B.Cu is the one layer both
-    /// reach (R1 is a surface part on the back). Picking J1.2 and routing the selection lays that
-    /// one track and the copper forms the card's three groups again. Removing the whole VIN route
-    /// and routing the net VIN by name does the same for J1.1 – R1.1, and Undo takes it back.
     #[test]
     fn a_selected_pad_or_net_is_routed_from_what_copper_contact_leaves() {
         let mut session = card();
@@ -4205,13 +3869,6 @@ mod tests {
         assert_eq!(remaining_of(&session), "1 left · VIN J1.1 – R1.1 11 mm");
     }
 
-    /// 11, "Snap, bend, drag, push aside, lock, remove and undo individual tracks or whole routes",
-    /// on the saved card. A free VIN track laid on F.Cu 0.30 mm (centre to centre) above the SENSE
-    /// track J1.2 – via comes within the 0.2 mm clearance: by hand the two 0.25 mm tracks need
-    /// 0.125 + 0.125 + 0.2 = 0.45 mm, so SENSE is pushed 0.15 mm further down, its ends linked to
-    /// J1.2 and the via so the card's groups stand. Locked, it refuses the push and its removal.
-    /// A bend at (20, 12) mm splits RET in two through that point, dragging the via takes both
-    /// SENSE tracks along, and dragging the RET route moves its corner while its pad ends stay.
     #[test]
     fn tracks_and_routes_are_snapped_locked_pushed_bent_dragged_and_undone() {
         let mut session = card();
@@ -4355,13 +4012,6 @@ mod tests {
         assert_eq!(ret_tracks(&session)[0][1], [20_000_000, 12_000_000]);
     }
 
-    /// 11, "Support … copper pours, thermal reliefs and keepouts", on the saved card. A RET pour
-    /// over the front keeps, by hand, 0.5 mm from J1.2's 0.9 mm land radius, 0.5 mm from the
-    /// SENSE track's 0.125 mm half width and from J1.1's 1.8 mm square land, and 0.3 mm from the
-    /// edge; it joins J1.3 through spokes across a 0.5 mm gap (copper at 0.25 mm out along x and
-    /// along y, none at 45°) without touching another net, so the card's groups stand. A keepout
-    /// forbidding pours empties its rectangle at once; one forbidding tracks refuses the RET
-    /// route by name until it is removed.
     #[test]
     fn a_pour_keeps_clear_joins_its_pads_by_spokes_and_keepouts_hold() {
         let mut session = card();
@@ -4467,13 +4117,6 @@ mod tests {
         );
     }
 
-    /// 11, "Extend the top and bottom geometry … to ordered copper and dielectric layers …
-    /// Apply the selected fabrication limits … Explain unsupported processes before release".
-    /// On the card, `Select process` writes the fine-line preset into divider.kicad_pro under
-    /// KiCad's own keys, `Board rules` checks against its limits, an unknown name is refused, and
-    /// Undo takes the selection back to the editor's default. A four-layer board from the sheet
-    /// is stated on its four-layer stack, and the basic two-layer process it falls back to cannot
-    /// make it: that is named as a release block until a four-layer process is selected.
     #[test]
     fn a_selected_process_sets_the_limits_and_names_what_it_cannot_make() {
         let mut session = card();

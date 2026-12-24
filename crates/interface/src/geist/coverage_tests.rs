@@ -1,6 +1,3 @@
-//! Exercise the same owner used by a mounted presentation. An acknowledged
-//! queue entry is the boundary for a desktop command. Consume the real
-//! Workspace outbox here, before any launch, logout or device operation.
 use super::*;
 use crate::{commands, store::{self, Placing}};
 use lince_content::harness::{StageDouble,headless_content};

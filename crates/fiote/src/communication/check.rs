@@ -32,15 +32,11 @@ pub async fn probe(profile: &Profile, catalog: &Catalog, credential: Option<&Sec
     check
 }
 
-/// An account page can use the program's advertised sign-in methods even
-/// when it would not open a session. A successful session owns its options.
 pub struct CheckedAgent {
     pub connection: std::sync::Arc<acp::Connection>,
     pub session: Option<acp::SessionOptions>,
 }
 
-/// A new account has no chosen model until we have the list. A missing
-/// selection is different from an existing model absent from the list.
 fn record_models(check: &mut Check, selected: &str, models: &[Model]) -> String {
     check.capabilities.settings = Support::Supported;
     let detail = if models.is_empty() {
@@ -91,7 +87,6 @@ async fn probe_program(
     Ok("The agent opened a session. Send a message in a thread to test it.".into())
 }
 
-/// The caller keeps the checked program for sign-in and choices, or closes it.
 pub async fn probe_account(
     profile: &Profile,
     catalog: &Catalog,
@@ -195,8 +190,6 @@ mod tests {
     use super::*;
     use crate::config::{ProviderKind, Settings};
 
-    /// A one-request endpoint on 127.0.0.1 that answers a model list request with `body`, after
-    /// `expect` has looked at the request's head.
     async fn model_list(
         path: &'static str,
         body: &'static str,
@@ -248,8 +241,6 @@ mod tests {
         server.await.unwrap();
     }
 
-    /// Plan F1: an account is connected first and its models are discovered after, so checking one
-    /// needs no model; the list keeps each model's human name, and falls back to its identifier.
     #[tokio::test]
     async fn an_account_is_checked_without_a_model_and_its_models_keep_their_names() {
         let root = tempfile::tempdir().unwrap();
@@ -314,8 +305,6 @@ mod tests {
         server.await.unwrap();
     }
 
-    /// Anthropic's list carries `display_name` and takes the key as `x-api-key`, never in the
-    /// address.
     #[tokio::test]
     async fn an_anthropic_list_keeps_display_names_and_sends_the_key_in_its_header() {
         let root = tempfile::tempdir().unwrap();

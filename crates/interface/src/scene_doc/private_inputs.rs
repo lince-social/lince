@@ -1,6 +1,3 @@
-//! Private inputs for the mounted document checks. Only the folder chooser
-//! and the external Stage snapshot are supplied here. The real UI queue,
-//! session, journal worker and completion callback are exercised unchanged.
 use super::*;
 use lince_scene::{Content, Placement, Room, RoomMember, RoomRole, WorldPos};
 

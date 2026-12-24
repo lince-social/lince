@@ -1,4 +1,3 @@
-//! Prepare a LAN without touching a live interface, routing table, or resolver.
 #![forbid(unsafe_code)]
 
 use std::{

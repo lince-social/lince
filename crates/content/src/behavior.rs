@@ -1,5 +1,3 @@
-//! Narrow native operation entry points shared by direct and delegated input.
-//! A Content thread never hands its callbacks to a caller.
 use crate::{
     rows::{Action, NIL, NodeIdx},
     text::field::{Edit, Source},
@@ -16,8 +14,6 @@ pub enum NativeEvent {
     Value([f32;2], lince_wire::ValuePhase),
 }
 
-/// Notification of accepted native gestures only. Delegated operation dispatch
-/// does not synthesize another source event.
 pub struct NativeEvents(pub fn(&World, NodeIdx, NativeEvent));
 
 impl World {
@@ -27,9 +23,6 @@ impl World {
         }
     }
 
-    /// Stop public control walks here, including descendants. The single
-    /// authorized Organ body may be inspected without revealing secret fields
-    /// or other operator-only subtrees inside it.
     pub fn private_control_root(&self, node: NodeIdx, organ: Option<NodeIdx>) -> bool {
         self.rows.semantics.get(&node).is_some_and(|s| s.secret)
             || self.fields.get(&node).is_some_and(|s| s.field.secret)
@@ -41,7 +34,6 @@ impl World {
                     .is_some_and(|key| key.as_ref() == "geist-authority"))
     }
 
-    /// For repeated controls, supply the stable native entity or part key.
     pub fn part_key(&mut self, n: NodeIdx, key: impl Into<Arc<str>>) {
         if self.rows.is_live(n) {
             self.rows.part_keys.insert(n, key.into());
@@ -113,7 +105,6 @@ impl World {
         inside_modal || !modal
     }
 
-    /// Preserve the text filter, length limit, undo and collaboration path.
     pub fn enter_field(&mut self, node: NodeIdx, text: &str, replace: bool) -> Result<(), String> {
         if !self.control_permitted(node) {
             return Err("Field unavailable".into());

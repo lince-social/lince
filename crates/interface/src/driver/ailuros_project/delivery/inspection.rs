@@ -1,31 +1,3 @@
-//! **What a delivery's inspection observed** (19, "Present … inspection steps"; "Compare measured
-//! fits and electrical continuity against the inspection plan").
-//!
-//! `Record inspection` appends evidence for a step of the prepared delivery, starting at
-//! `evidence/inspection/<step>.json`, with the digest of every source the delivery was reviewed
-//! from. The observation is judged against the step's acceptance each time the delivery is read
-//! ([`held`]), so a step holds only while
-//!
-//! - its observation was recorded against the sources as the project holds them now (a later
-//!   edit of the board makes it stale), and
-//! - what was observed meets the acceptance. An observation outside it is still kept, because a
-//!   failed inspection is evidence too, and it blocks publication by name.
-//!
-//! What each step takes, typed in `Inspection observed`:
-//!
-//! | Step | Observed | Accepted when |
-//! | --- | --- | --- |
-//! | `continuity` | continuous groups, unintended joins (`3, 0`) | the groups equal the delivery's copper islands and nothing else is joined |
-//! | `faces` | reference with face or DNP (`J1 top, R1 DNP, R2 bottom`) | exactly the fitted placements and the intentionally empty positions |
-//! | `drills` | each finished diameter in mm (`1, 1, 1, 0.4`) | one per drill, each within ±[`DRILL_TOLERANCE_MM`] of its own |
-//! | `fit` | the gap on each side of the plug in mm (`0.4, 0.6`) | at least two sides, every gap positive |
-//!
-//! The `firmware` step is never typed: it is held by the installation record of 14 that saw the
-//! unit start the image ([`super::started`]).
-//!
-//! An entry that is not a measurement of its step (no numbers, the wrong count of them, an
-//! unknown face) is refused and nothing is written.
-
 mod observations;
 pub(crate) use observations::describe;
 pub(super) use observations::unit;
@@ -41,49 +13,32 @@ use lince_ailuros_project::session::Session;
 
 use super::{INSPECTION, Prepared};
 
-/// The schema an observation is written in.
 pub(crate) const SCHEMA: &str = "ailuros.inspection/1";
-/// The step held by the installation record instead of a typed observation.
 pub(crate) const FIRMWARE: &str = "firmware";
-/// What a step with no observation says.
 pub(crate) const NOT_RECORDED: &str = "no recorded observation";
-/// How far a finished drill may be from its drilled diameter, in mm: the ±0.08 mm (about ±3 mil)
-/// finished-hole tolerance plated holes are commonly fabricated to. Stated in the step's
-/// acceptance, so the recipient judges by the same number.
 pub(crate) const DRILL_TOLERANCE_MM: Decimal = Decimal {
     mantissa: 8,
     scale: 2,
 };
 
-/// What a step's observation is judged against, reconstructed from the accepted layout.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Expected {
-    /// The copper islands of every delivered board: the groups a continuity test must find.
     pub(crate) groups: usize,
-    /// Each referenced part with the face it is accepted on.
     pub(crate) faces: BTreeSet<(String, Side)>,
-    /// These positions retain their lands, but must be visibly empty.
     pub(crate) unpopulated: BTreeSet<String>,
-    /// Every drill's finished diameter in mm, component holes and vias alike.
     pub(crate) drills: Vec<f64>,
 }
 
-/// An observation judged against its step.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Judged {
-    /// It meets the acceptance; what it established.
     Meets(String),
-    /// It does not; why.
     Fails(String),
 }
 
-/// Where the observation of step `id` is kept.
 pub(crate) fn path(id: &str) -> String {
     format!("{INSPECTION}{id}.json")
 }
 
-/// A drill or clearance may carry mm. Counts are unitless. Keep each
-/// observation as entered until the decision has been made.
 fn numbers(text: &str, mm: bool) -> Result<Vec<Decimal>, String> {
     text.split([',', ';'])
         .map(str::trim)
@@ -109,8 +64,6 @@ fn decimal(value: f64) -> Result<Decimal, String> {
     parse_amount(&value.to_string()).ok_or_else(|| "Measurement exceeds the decimal range.".into())
 }
 
-/// Acquisition records store a numerical uncertainty. Do not let a rounded
-/// or underflowed value clear a step when the typed interval would not.
 pub(super) fn read_setup(
     device: &str,
     config: &str,
@@ -128,9 +81,6 @@ pub(super) fn read_setup(
 
 const RANGE: &str = "The inspection exceeds the exact decimal range.";
 
-/// Use one common scale for the ordering, the signed distances to each
-/// intended diameter, and the entire uncertainty interval. The specification
-/// includes both endpoints of the finished-hole tolerance.
 fn drills(text: &str, expected: &Expected, radius: Decimal) -> Result<Judged, String> {
     let shape = "drills takes each finished diameter in mm, such as \"1, 1, 1, 0.4\"";
     let got = numbers(text, true).map_err(|why| format!("{why}: {shape}"))?;
@@ -200,7 +150,6 @@ fn drills(text: &str, expected: &Expected, radius: Decimal) -> Result<Judged, St
     })
 }
 
-/// The face a typed word names.
 fn face(word: &str) -> Option<Side> {
     match word.to_ascii_lowercase().as_str() {
         "top" | "front" => Some(Side::Top),
@@ -209,7 +158,6 @@ fn face(word: &str) -> Option<Side> {
     }
 }
 
-/// `reference face` pairs, listed.
 fn listed(faces: &BTreeSet<(String, Side)>) -> String {
     if faces.is_empty() {
         return "none".to_owned();
@@ -221,8 +169,6 @@ fn listed(faces: &BTreeSet<(String, Side)>) -> String {
         .join(", ")
 }
 
-/// Judge `observed` for step `id` against `expected`. `Err` when the entry is not a measurement of
-/// that step at all.
 pub(crate) fn judge(id: &str, observed: &str, expected: &Expected) -> Result<Judged, String> {
     match id {
         "continuity" => {
@@ -327,9 +273,6 @@ pub(crate) fn judge(id: &str, observed: &str, expected: &Expected) -> Result<Jud
     }
 }
 
-/// Record what step `id` of `prepared` observed, as evidence. Refused when the delivery has no
-/// such step, when the entry is not a measurement of it, or when a reviewed source changed since
-/// review; an observation outside the acceptance is kept and says it blocks.
 pub(crate) fn record(
     session: &mut Session,
     prepared: &Prepared,
@@ -414,8 +357,6 @@ pub(crate) fn record(
     })
 }
 
-/// The evidence that holds step `id` of a delivery reviewed from `sources`, or why there is none:
-/// [`NOT_RECORDED`], a stale observation, an unreadable one or one outside its acceptance.
 pub(crate) fn held(
     session: &Session,
     id: &str,

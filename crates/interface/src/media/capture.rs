@@ -1,11 +1,3 @@
-//! Privacy settings use the same Stage placement identity for inspect, comparison and save.
-//! A window also names its Wayland surface so a recycled Stage slot cannot acquire its grant.
-//!
-//! Below a program window's capture setting are its two guest grants (stage 026; R0284), apart
-//! from it and from each other: "Share with call guests" publishes this window alone as the
-//! call's screen source, and, while it is shared, "Let … operate this window" lets one call
-//! participant send it pointer and keys. Neither is saved: a lock, the call's end or the window
-//! going ends them, and nothing grants them again by itself.
 use crate::media::guests;
 use crate::{programs::Programs, store::Placing};
 use lince_content::{
@@ -30,17 +22,13 @@ pub struct Target {
     workspace: u8,
     allowed: bool,
     title: Arc<str>,
-    /// A program window's guest grants (`None` for an element).
     guests: Option<Guests>,
 }
 
-/// A window's guest grants as the Stage holds them, with the call's participants.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Guests {
     shared: bool,
-    /// What the grant admits and who operates the window, in words.
     line: Arc<str>,
-    /// Each participant of the call (key, name) and whether it may operate the window.
     people: Vec<(Arc<str>, Arc<str>, bool)>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,9 +42,7 @@ pub enum Change {
     Inspect,
     Set(Target, bool),
     Stop(Session),
-    /// Grant (`true`) or revoke a window's guest media.
     Share(Target, bool),
-    /// Grant (`true`) or revoke a participant's input on a shared window.
     Operate(Target, Arc<str>, bool),
 }
 pub struct Job {
@@ -70,8 +56,6 @@ struct View {
     sessions: Vec<Session>,
 }
 struct Live(Signal<Vec<Session>>);
-/// Only stopping an existing capture is callable by a behavior. Display and
-/// input grants remain with the operator in the sharing editor.
 pub(crate) struct Stop(pub Rc<dyn Fn(&mut World,Job)->Result<(),String>>);
 
 impl Stop {
@@ -251,15 +235,12 @@ fn page(w: &mut World, parent: NodeIdx) {
     );
 }
 
-/// Unix seconds now.
 fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
 }
 
-/// A window's guest grants in words: whether it is shared, at what rate, for how long, operated
-/// by whom.
 fn guest_line(share: Option<&GuestShare>, people: &[guests::Person], now: Ns) -> String {
     let Some(s) = share else {
         return if guests::people().is_some() {
@@ -411,8 +392,6 @@ pub fn apply<H: Host>(stage: &mut Stage<H>, programs: Option<&mut Programs>, job
     });
 }
 
-/// Grants (`on`) or revokes window `t`'s guest media: its pictures alone become the call's screen
-/// source. The local capture setting is not touched.
 fn share<H: Host>(
     stage: &mut Stage<H>,
     t: &Target,
@@ -458,7 +437,6 @@ fn share<H: Host>(
     }
 }
 
-/// Grants (`on`) or revokes call participant `guest`'s input on shared window `t`.
 fn operate<H: Host>(
     stage: &mut Stage<H>,
     t: &Target,

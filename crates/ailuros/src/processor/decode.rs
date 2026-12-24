@@ -1,5 +1,3 @@
-//! RV32I datapath. Decode directly from instruction fields independently
-//! of the firmware interpreter. All architectural side effects wait for commit.
 use super::*;
 #[derive(Clone, Copy)]
 pub(super) struct Decoded {

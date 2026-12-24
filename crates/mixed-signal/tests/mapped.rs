@@ -1,6 +1,3 @@
-//! A digital part on arbitrary terminals of one network (Ailuros 13: mixed signal). Every
-//! expected instant, level and code is worked out here from the circuit values, not read back
-//! from the part.
 use lince_mixed_signal::{
     Logic, OutputStage,
     i2c::{self, Event},
@@ -39,7 +36,6 @@ const SCHMITT: Pin = Pin::Input {
     high_volts: 3.0,
 };
 
-/// 5 V, an output on DRIVE, 1 kΩ from DRIVE to SENSE and 1 µF from SENSE to RET.
 fn rc_part(extra: Vec<Terminal>) -> Mapped {
     let mut terminals = vec![
         terminal("clk", DRIVE, push_pull(ON, Logic::Low)),
@@ -69,14 +65,12 @@ fn rc_part(extra: Vec<Terminal>) -> Mapped {
     .unwrap()
 }
 
-/// The Thevenin source the capacitor sees when the output is High or Low, and τ.
 fn thevenin() -> (f64, f64, f64) {
     let high = 5. * OFF / (ON + OFF);
     let low = 5. * ON / (ON + OFF);
     let tau = (1000. + ON * OFF / (ON + OFF)) * 1e-6;
     (high, low, tau)
 }
-/// When an exponential from `from` towards `target` reaches `level`, in seconds.
 fn reach(from: f64, target: f64, level: f64, tau: f64) -> f64 {
     tau * ((from - target) / (level - target)).ln()
 }
@@ -222,8 +216,6 @@ fn a_conversion_reports_the_sample_instant_after_its_delay() {
     ));
 }
 
-/// 3.3 V, a 4.7 kΩ pull-up to LINE, an open-drain and a push-pull output on LINE and a receiver
-/// reading it, on node numbers nothing about the part chose.
 fn bus() -> Mapped {
     Mapped::new(
         9,
@@ -260,7 +252,6 @@ fn bus() -> Mapped {
 }
 const LINE: Node = 7777;
 
-/// The line voltage from the conductances to the supply and to the reference.
 fn line(to_supply: &[f64], to_ret: &[f64]) -> f64 {
     let up: f64 = to_supply.iter().map(|r| 1. / r).sum();
     let down: f64 = to_ret.iter().map(|r| 1. / r).sum();
@@ -424,13 +415,9 @@ const SCL: Node = 2001;
 const SDA: Node = 2002;
 const BUS_VOLTS: f64 = 3.3;
 const LINE_FARADS: f64 = 100e-12;
-/// Receiver thresholds at 30 % and 70 % of the supply.
 const I2C_LOW: f64 = 0.3 * BUS_VOLTS;
 const I2C_HIGH: f64 = 0.7 * BUS_VOLTS;
 
-/// A controller and a sensor on SCL and SDA: 3.3 V, a `pull_ohms` pull-up and 100 pF on each
-/// line, the controller's open-drain clock and data, the sensor's open-drain data, and the
-/// controller's two receivers reading the lines.
 fn i2c_bus(pull_ohms: f64) -> Mapped {
     let open_drain = Pin::Output {
         stage: OutputStage::OpenDrain,
@@ -476,9 +463,6 @@ fn i2c_bus(pull_ohms: f64) -> Mapped {
     .unwrap()
 }
 
-/// The controller addresses `address` for a write at 100 kHz (10 µs a bit, SCL high for 5 µs,
-/// data set 2 µs before each rise), the sensor acknowledging when `ack`, then a stop. Every
-/// instant is a command; what the lines do is the network's.
 fn address_for_write(part: &mut Mapped, address: u8, ack: bool) {
     let mut at = |ns: u64, name: &str, level: Logic| part.drive(ns, name, level).unwrap();
     at(10_000, "sda_out", Logic::Low);
@@ -505,7 +489,6 @@ fn address_for_write(part: &mut Mapped, address: u8, ack: bool) {
     at(115_000, "sda_out", Logic::High);
 }
 
-/// Run the transaction and decode what the controller's receivers read.
 fn decoded(pull_ohms: f64, ack: bool) -> Vec<(u64, Event)> {
     let mut part = i2c_bus(pull_ohms);
     let start = (part.level("scl_in").unwrap(), part.level("sda_in").unwrap());
@@ -569,9 +552,6 @@ fn port(part: &Mapped, name: &str) -> PortId {
     PortId::try_from(at).unwrap()
 }
 
-/// The RC part as a coupled domain: a master that only advances to each due time sees both
-/// receiver edges at their analytic instants, a snapshot replays them, and the ports refuse what
-/// they do not take.
 #[test]
 fn the_part_is_a_coupled_domain_with_its_edges_at_their_instants() {
     use lince_kernel::{StepError, Stepping, Value};

@@ -1,5 +1,3 @@
-//! A measured physical surface is registered explicitly. Connections, evidence,
-//! bytes, Fiote turns and adapter secrets live only while its local owner is active.
 mod adapter;
 pub(crate) mod board;
 mod calibration;

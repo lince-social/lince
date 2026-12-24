@@ -1,22 +1,3 @@
-//! A scenario's future in the scene (stage 105a; Scenario views SCV.T01 and SCV.T02; D13.12 and
-//! D13.4), fixture B56.
-//!
-//! The accepted scene is a model document on the one store (`lince_journal::model`): a plot, a
-//! water tank and an old fence. The scenario is an [`Overlay`] of kind Scenario over the store's
-//! held root: unpublished edits, each dated by the calendar day it takes effect on stage 105's
-//! calendar. It plans a shed of five parts on three delivery dates, moves the tank and removes the
-//! fence. Shown at a date, the scenario's edits up to that day are applied to a copy of the
-//! accepted document and the copy is compared with it: an occurrence only in the copy is a ghost,
-//! one the copy lacks is removed, one at another pose is moved and shown at both places. The style
-//! is a flag on what is shown; the store is not touched. Scenario occurrences are not accepted
-//! objects: an accepted edit naming one is refused, and none carries a Record.
-//!
-//! **Keep** turns one part's edit into a proposal, a draft overlay holding that edit alone, and
-//! publishes it through the store's field-level acceptance: one receipt, and the part is an
-//! ordinary occurrence; the rest of the scenario is held again over the new revision. **Discard**
-//! drops the scenario's queue and leaves the accepted revision as it was. A principal who was
-//! not granted the scenario sees the accepted scene alone.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -31,16 +12,11 @@ use lince_scene::pid::Pid;
 use super::calendar::Calendar;
 use super::plan::b14;
 
-/// The scenario's name.
 pub const TITLE: &str = "Shed on the plot";
-/// The principal the scenario is granted to, and one it is not.
 pub const PLANNER: &str = "planner";
 pub const VISITOR: &str = "visitor";
-/// The part the showcase keeps.
 pub const KEPT_PART: &str = "Shed foundation";
 
-/// The shed's parts: name, position from the plot's origin in decimetres, and the calendar day
-/// each is delivered (Monday 14, Wednesday 16 and Friday 18 December).
 const PARTS: [(&str, [i128; 3], u32); 5] = [
     ("Shed foundation", [0, 0, 0], 7),
     ("Shed floor", [0, 3, 0], 7),
@@ -49,14 +25,10 @@ const PARTS: [(&str, [i128; 3], u32); 5] = [
     ("Shed roof", [0, 30, 0], 11),
 ];
 
-/// How an occurrence is drawn beside the accepted scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Style {
-    /// Only in the scenario: drawn ghosted.
     Ghost,
-    /// Moved by the scenario: drawn at both places.
     Moved,
-    /// Removed by the scenario: drawn marked.
     Removed,
     Accepted,
 }
@@ -72,14 +44,11 @@ impl Style {
     }
 }
 
-/// An occurrence as the scene shows it at a date.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
     pub style: Style,
     pub name: String,
-    /// Where it stands, in metres; for a removed one, where it stood.
     pub at: [f64; 3],
-    /// Where a moved one stood in the accepted scene.
     pub from: Option<[f64; 3]>,
 }
 
@@ -98,7 +67,6 @@ fn metres(p: [f64; 3]) -> String {
 }
 
 impl Shown {
-    /// "Ghost · Shed roof at (0, 3, 0) m", "Moved · Water tank from (6, 0, 2) m to (6, 0, 6) m".
     pub fn line(&self) -> String {
         match self.from {
             Some(from) => format!(
@@ -118,7 +86,6 @@ impl Shown {
     }
 }
 
-/// A pose at `dm` decimetres, each coordinate typed.
 fn pose(dm: [i128; 3]) -> Pose {
     Pose::at(dm.map(|v| {
         Coordinate::typed(Decimal {
@@ -145,30 +112,23 @@ fn define(doc: &mut Document, name: &str) -> RevisionId {
     key
 }
 
-/// The name of what placement `p` of `d` places.
 fn name_of(d: &Document, p: &Placement) -> String {
     d.definitions
         .get(&p.definition)
         .map_or_else(|| "?".to_string(), |def| def.name.to_string())
 }
 
-/// The accepted scene on its store, and the scenario over it.
 pub struct ScenarioScene {
     store: ModelStore,
     scenario: Overlay,
-    /// The calendar day each queued edit takes effect, in queue order.
     days: Vec<u32>,
     calendar: Calendar,
-    /// The principals the scenario is granted to.
     granted: Vec<String>,
     planner: Pid,
-    /// What became of an accepted edit naming a scenario occurrence.
     refusal: String,
 }
 
 impl ScenarioScene {
-    /// Fixture B56 in a new store in `dir`: the accepted plot, tank and fence, and the scenario
-    /// that plans the shed.
     pub fn plan(dir: &Path) -> Result<ScenarioScene, String> {
         let mut doc = Document::new();
         let plot = define(&mut doc, "Plot");
@@ -276,7 +236,6 @@ impl ScenarioScene {
         self.granted.iter().any(|g| g == principal)
     }
 
-    /// The calendar days the scenario's edits take effect on, each once, in order.
     pub fn dates(&self) -> Vec<u32> {
         let mut d = self.days.clone();
         d.sort_unstable();
@@ -284,7 +243,6 @@ impl ScenarioScene {
         d
     }
 
-    /// The scene for `principal` at `position`: 0 before any date, n up to the n-th date.
     pub fn view(&self, principal: &str, position: usize) -> Result<Vec<Shown>, String> {
         let accepted = self.store.document();
         let mut rows = Vec::new();
@@ -338,7 +296,6 @@ impl ScenarioScene {
         Ok(rows)
     }
 
-    /// The status line and the lines for `principal` at `position`.
     pub fn lines(&self, principal: &str, position: usize) -> Result<(String, Vec<String>), String> {
         let dates = self.dates();
         let position = position.min(dates.len());
@@ -396,9 +353,6 @@ impl ScenarioScene {
         Ok((status, out))
     }
 
-    /// Keeps the part named `part`: its edit alone becomes a proposal, published through the
-    /// store's acceptance with one receipt; the rest of the scenario is held again over the new
-    /// revision.
     pub fn keep(&mut self, part: &str) -> Result<String, String> {
         let planned = self.scenario.document();
         let at = self
@@ -457,7 +411,6 @@ impl ScenarioScene {
         ))
     }
 
-    /// Drops the rest of the scenario. The accepted revision is compared before and after.
     pub fn discard(&mut self) -> String {
         let before = self.store.revision();
         let dropped = self.scenario.queue().len();

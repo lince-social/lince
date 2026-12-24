@@ -2,9 +2,6 @@ use super::*;
 use crate::mesh::{Mesh, reorder_faces, split_face};
 use crate::products::tests::globe;
 
-/// INC.W01, third check: a mesh reordered, then one face split, through operators; a named
-/// selection follows the returned maps, and the split face reports the policy its selector
-/// declared.
 #[test]
 fn a_named_selection_follows_a_reorder_and_a_split() {
     let mesh = globe();
@@ -81,7 +78,6 @@ fn the_seven_changes_follow_from_the_map() {
     assert_eq!(map.change(9), None);
 }
 
-/// An absent or ambiguous image marks the selection for repair and keeps its last members.
 #[test]
 fn an_absent_or_ambiguous_image_blocks_and_keeps_the_last_members() {
     let members: Bitmap = [1u32, 2].into_iter().collect();

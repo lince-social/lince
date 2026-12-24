@@ -1,7 +1,3 @@
-//! The assertion editor (E1–E48) and the assertion view (A1–A45) through the stage double and the
-//! test protocol. Assertion rows and completions are fed as the backend's query answers; actions
-//! go through the boards' outbox, whose receipts the tests give (DECISIONS C1, C2).
-
 mod common;
 
 use common::{patch, row, snapshot};
@@ -86,7 +82,6 @@ fn editor(d: &mut StageDouble, b: &Boards, editable: bool) {
     d.pump();
 }
 
-/// Types `s` into the input through the input-method commit path and presses Enter.
 fn enter(d: &mut StageDouble, s: &str) {
     d.click(Role::TextInput, "Assertions").unwrap();
     d.text(s);
@@ -591,7 +586,6 @@ fn a_thousand_records_are_one_list_of_the_rows_in_view() {
     assert!(d.visible(first));
 }
 
-/// Moves the keyboard from the input to the last chip's "×" (Shift+Tab), where Ctrl+Z works.
 fn focus_last_chip(d: &mut StageDouble) {
     d.click(Role::TextInput, "Assertions").unwrap();
     d.press_key(

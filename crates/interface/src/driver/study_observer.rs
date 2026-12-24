@@ -1,7 +1,3 @@
-//! Opt-in loopback observation for the native study. Only the host placement can launch,
-//! cancel and spend its worker allowance. Guests receive a revocable read capability.
-//! [`Participant`] is the lightweight observer on the same host, as `observe_study` is: it polls
-//! the endpoint with the grant, one request line per connection, and reconnects with it alone.
 use lince_content::{
     jobs::Poster,
     reactive::{RtExt, Signal},
@@ -97,8 +93,6 @@ fn respond(
     }
 }
 
-/// One request line sent to the endpoint as a participant sends it, and the line answered (a
-/// snapshot, or `denied`).
 pub(super) fn ask(address: SocketAddr, line: &str) -> Result<String, String> {
     let mut stream =
         TcpStream::connect_timeout(&address, Duration::from_secs(2)).map_err(|e| e.to_string())?;
@@ -113,8 +107,6 @@ pub(super) fn ask(address: SocketAddr, line: &str) -> Result<String, String> {
     Ok(reply.trim().to_owned())
 }
 
-/// A reply as the participant reads it: the run, its state, whether the placement that holds the
-/// run is the one paying its worker, and the attributed result.
 pub(super) fn describe(reply: &str) -> String {
     if reply.is_empty() || reply == "denied" {
         return "denied".into();
@@ -144,8 +136,6 @@ fn field<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
     v.get(key).and_then(|t| t.as_str()).unwrap_or_default()
 }
 
-/// The observer polling the endpoint until it is dropped, denied or loses the endpoint; each
-/// changed reading is posted to `shown`.
 pub(super) struct Participant(Arc<AtomicBool>);
 impl Drop for Participant {
     fn drop(&mut self) {

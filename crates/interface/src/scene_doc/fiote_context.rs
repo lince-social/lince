@@ -1,21 +1,3 @@
-//! The Showoff's context of a selection for Fiote (stage 017; the workspace components'
-//! `scene::fiote_context`): the Program's part.
-//!
-//! "Load the context room" starts a new store, in the Program's data directory, of fixture
-//! B34/B36's room (`lince_journal::model::query::fixture`), and the serving side ([`Server`])
-//! grants its participants. A selection is the display corner (`context::display_corner`: 16
-//! occurrences from the three sources) or 10,000 hidden annotations, added as one edit on the
-//! store the first time. The context is read through one [`Session`] per participant, so each
-//! keeps its own aliases and the revisions it was given: "Ask for Fiote's whole context" gives the
-//! first page, "Next page of the context" follows its continuation (refused as expired once
-//! the selection changed), "Ask for what changed since" names the revision the session gave last
-//! and is answered with a delta. "Move a selected object by hand" moves the last selected
-//! placement through the native controls of stage 012's desk ([`Desk::native`]) and tells the
-//! serving side. "Ask Fiote with this context" delegates the selection's placements to Fiote
-//! under the reader's name and captures a request carrying the context
-//! ([`Desk::ask_in_context`]), read through a session of its own. All of it runs on the
-//! command's worker.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -30,29 +12,22 @@ use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
 use lince_workspace::scene::fiote_context as view;
 
-/// The byte cap the display corner's contexts are asked under: the host's 16 members take more
-/// than one page of it, the visitor's 8 fit.
 const CORNER_CAP: usize = 2_048;
-/// The edits Fiote's delegation grants.
 const BUDGET: u32 = 3;
 
-/// What a session keeps of the room.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
     fixture: Option<fixture::Fixture>,
     server: Option<Server>,
     reader: view::Reader,
-    /// Each reader's session, and Fiote's session under each reader's delegation.
     sessions: Vec<(view::Reader, Session)>,
     fiote: Vec<(view::Reader, Session)>,
     desk: Desk,
     delegations: Vec<(view::Reader, Text)>,
     chosen: Option<view::Chosen>,
     selection: Vec<Occurrence>,
-    /// The hidden annotations, once added.
     hidden: Vec<SlotId>,
-    /// The last page's continuation.
     continuation: Option<Continuation>,
     shown: Option<view::Shown>,
     handed: Option<view::Handed>,
@@ -65,7 +40,6 @@ fn cap_of(chosen: view::Chosen) -> usize {
     }
 }
 
-/// `reader`'s session in `list`, made the first time.
 fn session_of(list: &mut Vec<(view::Reader, Session)>, reader: view::Reader) -> &mut Session {
     let at = match list.iter().position(|(r, _)| *r == reader) {
         Some(at) => at,
@@ -77,7 +51,6 @@ fn session_of(list: &mut Vec<(view::Reader, Session)>, reader: view::Reader) -> 
     &mut list[at].1
 }
 
-/// The field names as one line: "pose, name"; "none" when there are none.
 fn fields_text(fields: Fields) -> Arc<str> {
     let names = fields.names();
     if names.is_empty() {
@@ -87,7 +60,6 @@ fn fields_text(fields: Fields) -> Arc<str> {
     }
 }
 
-/// "x 0.50 to 7.00 · y 0.00 to 1.50 · z 0.50 to 7.50 m".
 fn bounds_text(b: &Bounds) -> Arc<str> {
     Arc::from(format!(
         "x {:.2} to {:.2} · y {:.2} to {:.2} · z {:.2} to {:.2} m",
@@ -95,7 +67,6 @@ fn bounds_text(b: &Bounds) -> Arc<str> {
     ))
 }
 
-/// The first twelve hexadecimal digits of a revision.
 fn short(revision: &[u8; 32]) -> Arc<str> {
     Arc::from(
         revision
@@ -113,7 +84,6 @@ fn frame_of(served: &Served) -> Option<context::Frame> {
     }
 }
 
-/// The local frame by name: "root", or the name of the placement it is.
 fn frame_name(
     frame: Option<&context::Frame>,
     session: &Session,
@@ -201,7 +171,6 @@ pub(super) fn view(s: &State) -> view::View {
     }
 }
 
-/// Selects the display corner, or the hidden annotations (added as one edit the first time).
 fn select(s: &mut State, chosen: view::Chosen) -> Result<String, String> {
     let (Some(store), Some(f), Some(server)) =
         (s.store.as_mut(), s.fixture.as_ref(), s.server.as_mut())
@@ -240,8 +209,6 @@ fn select(s: &mut State, chosen: view::Chosen) -> Result<String, String> {
     .into())
 }
 
-/// The selection's context for the reader: the whole first page, or a delta since the
-/// revision its session gave last.
 fn ask(s: &mut State, since: bool) -> Result<String, String> {
     let (Some(store), Some(server)) = (s.store.as_ref(), s.server.as_ref()) else {
         return Err(view::NO_ROOM.into());
@@ -278,7 +245,6 @@ fn ask(s: &mut State, since: bool) -> Result<String, String> {
     Ok(said)
 }
 
-/// The page after the last one, while the selection is unchanged.
 fn next(s: &mut State) -> Result<String, String> {
     let (Some(store), Some(server)) = (s.store.as_ref(), s.server.as_ref()) else {
         return Err(view::NO_ROOM.into());
@@ -308,7 +274,6 @@ fn next(s: &mut State) -> Result<String, String> {
     }
 }
 
-/// Moves the last selected placement 0.25 m along X through the native controls.
 fn move_one(s: &mut State) -> Result<String, String> {
     let (Some(store), Some(server)) = (s.store.as_mut(), s.server.as_mut()) else {
         return Err(view::NO_ROOM.into());
@@ -339,8 +304,6 @@ fn move_one(s: &mut State) -> Result<String, String> {
     Ok(view::moved(&name))
 }
 
-/// Delegates the display corner's placements to Fiote in the reader's name (once a reader) and
-/// captures a request carrying the selection's context.
 fn hand(s: &mut State) -> Result<String, String> {
     let (Some(store), Some(server)) = (s.store.as_ref(), s.server.as_ref()) else {
         return Err(view::NO_ROOM.into());
@@ -383,7 +346,6 @@ fn hand(s: &mut State) -> Result<String, String> {
     Ok(view::asked(&handed))
 }
 
-/// Carries out `action`; `dir` is where the room's store is kept.
 pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<String, String> {
     match action {
         view::Action::Load => {

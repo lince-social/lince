@@ -1,10 +1,3 @@
-//! Projection cache inputs and outputs.
-//!
-//! A [`RollingWindow`] specifies local-day offsets around the current date. A concrete
-//! [`Window`] carries millisecond bounds and an IANA timezone. [`Span`] values cover
-//! intervals, [`Scheduled`] entries represent occurrences, and [`Status`] describes the
-//! availability of the result, including why an [`Incomplete`] projection stopped.
-
 mod window;
 
 use chrono_tz::Tz;
@@ -16,32 +9,21 @@ use crate::{
     simulation::{Cause, Quantity, RuleOccurrence},
 };
 
-/// Canonical fingerprint of the runtime inputs used to compute a projection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExecutionIdentity(CanonicalHash);
 
 impl ExecutionIdentity {
-    /// Validates the canonical SHA-256 fingerprint.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the value is not a lowercase SHA-256 fingerprint with a
-    /// `sha256:` prefix.
     pub fn parse(value: impl Into<String>) -> Result<Self, KarmaBoundaryError> {
         CanonicalHash::parse(value).map(Self)
     }
 
-    /// Borrows the canonical fingerprint, including its algorithm prefix.
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
 }
 
-/// Maximum number of spans or scheduled entries in a projection.
 pub const MAX_SPANS: usize = 50_000;
-/// Maximum encoded size of a cached projection.
 pub const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
-/// Maximum simulation steps used for a projection.
 pub const MAX_STEPS: u64 = 100_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -60,26 +42,17 @@ pub struct Window {
     pub timezone: String,
 }
 
-/// Local-date conversion for a timezone that has already been parsed.
 #[derive(Debug, Clone, Copy)]
 pub struct Dates(Tz);
 
-/// The requested window and actor scope for a projection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Context {
-    /// The time range requested by the caller.
     pub window: Window,
-    /// The actor whose projection is requested.
     pub actor: Option<String>,
 }
 
 impl Context {
-    /// Identifies the actor and runtime. Cache readers check window coverage separately.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the key inputs cannot be canonically encoded.
     pub fn key(&self, identity: &ExecutionIdentity) -> Result<CanonicalHash, KarmaBoundaryError> {
         canonical_hash(
             "lince.projection.v1",
@@ -113,15 +86,11 @@ pub struct Scheduled {
     pub preview: bool,
 }
 
-/// Locates the consequence that projected a Record occurrence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OccurrenceLink {
-    /// The Record produced by the consequence.
     pub record: TypedUid,
-    /// The rule occurrence that produced the Record.
     pub occurrence: RuleOccurrence,
-    /// The consequence index within that occurrence.
     pub consequence: u32,
 }
 

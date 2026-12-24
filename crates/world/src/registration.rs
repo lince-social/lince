@@ -1,5 +1,3 @@
-//! Weighted point registration in local double-precision frames. Target units
-//! are metres. Each isotropic sigma is a measured one-axis standard deviation.
 use nalgebra::{Matrix3, SMatrix, Vector3};
 pub type Point = Vector3<f64>;
 pub type Covariance = SMatrix<f64, 7, 7>;
@@ -22,7 +20,6 @@ pub struct Fit {
     pub scale: f64,
     pub centre: Point,
     pub target_centre_m: Point,
-    /// Translation, infinitesimal rotation and log-scale in target axes.
     pub covariance: Covariance,
 }
 
@@ -135,7 +132,6 @@ pub struct Report {
     pub estimate: Fit,
     pub fit_residual_m: Vec<f64>,
     pub withheld_residual_m: Vec<f64>,
-    /// A withheld point can leave the reduced fit underdetermined.
     pub leave_one_out_m: Vec<Result<f64, &'static str>>,
 }
 pub fn register(

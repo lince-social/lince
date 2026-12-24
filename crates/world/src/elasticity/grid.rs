@@ -1,5 +1,3 @@
-//! Structured node numbering for the bounded prismatic part. The reference
-//! mesh has published axes. Brick-tier cells come from sampled M7 occupancy.
 use super::element::Element;
 use crate::{
     field::{DistanceField, Edit, Frame, Op, Shape},

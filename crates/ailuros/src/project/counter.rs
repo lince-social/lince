@@ -1,27 +1,5 @@
 // non-lean-yet
 
-//! `bench_firmware` (Ailuros 14, "Turn a virtual knob and watch Rust respond").
-//!
-//! A separate simulated circuit: a 3.3 V supply across the 10 kΩ linear track of
-//! Potentiometer.lingua, expanded by `lince-mixed-signal` from the builder's `linear-track`
-//! document and solved by `lince-network-solver`. Its ideal, unloaded wiper is the Laboratory
-//! converter's channel 0. A small Rust program built for the RV32I subset
-//! ([`ELF`], from `firmware/bench/main.rs`, which compiles the same `sample.rs` as the C3
-//! project) runs on the shared emulator, [`lince_firmware_build::mcu`]. It waits for a request,
-//! reads the converter, calls `sample` and drives GPIO2 high for counts of at least 2048. GPIO2 is
-//! a `lince-mixed-signal` pad: a 20 Ω push-pull stage into a 100 kΩ load
-//! ([`lince_mixed_signal::firmware_pin::Pin`]), so the pad voltage and the load current are
-//! probed beside the register.
-//!
-//! Every input event, sampled voltage, conversion, instruction, output edge and circuit response
-//! lands on one [`Entry`] timeline in device nanoseconds. A [`Checkpoint`] holds the device and
-//! the circuit together, and [`Bench::restore`] puts both back.
-//!
-//! Everything here is a simulation. It starts no device, performs no installation, does no board
-//! calibration and makes no claim about C3 timing ([`lince_firmware_build::mcu::LABELS`]). The
-//! Laboratory RV32I loop cannot certify a C3 image or its peripherals; compare against the wired
-//! target separately.
-
 use lince_firmware_build::mcu::{self, Access, Mcu, Stop};
 use lince_mixed_signal::{
     behavior::{self, Analysis, Definition, Inputs, OccurrenceKey, Origin, Supplied},
@@ -31,13 +9,9 @@ use lince_network_solver::{Element, Model, Node};
 
 use crate::Result;
 
-/// The program, built for `riscv32i-unknown-none-elf` from [`SOURCE`] and [`LINKER_SCRIPT`]
-/// with [`BUILD`]. `bench_firmware_rebuilds_from_its_rust_source` rebuilds it and compares.
 pub const ELF: &[u8] = include_bytes!("../../firmware/bench/bench_firmware.elf");
 pub const SOURCE: &str = include_str!("../../firmware/bench/main.rs");
 pub const LINKER_SCRIPT: &str = include_str!("../../firmware/bench/link.x");
-/// The toolchain [`ELF`] was built with, and the arguments after `rustc`, run in
-/// `firmware/bench/` with `-o bench_firmware.elf main.rs` appended.
 pub const TOOLCHAIN: &str = "rustc 1.100.0";
 pub const BUILD: [&str; 22] = [
     "--edition",
@@ -64,7 +38,6 @@ pub const BUILD: [&str; 22] = [
     "<firmware/bench>=.",
 ];
 
-/// The `linear-track` document of Potentiometer.lingua, "What the builder saves", verbatim.
 pub const LINEAR_TRACK: &str = r#"{
   "schema": "ailuros.behavior/1",
   "id": "linear-track",
@@ -89,28 +62,16 @@ pub const LINEAR_TRACK: &str = r#"{
   "provenance": {"origin": "synthetic Ailuros test", "validation": "analytic only"}
 }"#;
 
-/// The bench supply and the track.
 pub const SUPPLY_VOLTS: f64 = 3.3;
 pub const TRACK_OHMS: f64 = 10_000.;
-/// GPIO2, the pad the program drives.
 pub const OUTPUT_PIN: u32 = 1 << 2;
-/// The pad's high threshold, as the Laboratory reads it back into `GPIO_IN`.
 pub const HIGH_VOLTS: f64 = 2.0;
-/// The pad's load, from [`Pin`].
 pub const LOAD_OHMS: f64 = 100_000.;
-/// Instructions one request may take before the bench calls the program stuck.
 pub const BUDGET: u32 = 10_000;
 
-/// What this run is not, as the emulator states it: Laboratory time, converter and peripherals,
-/// and no installation, physical output, board calibration or C3 timing.
 pub const LABELS: [&str; 5] = mcu::LABELS;
-/// The Laboratory time quantum: one retired instruction, in device nanoseconds.
 pub const QUANTUM_NS: u64 = mcu::QUANTUM_NS;
 
-/// Whether `elf` may be bound to the bench, decided before it runs: every word is an instruction
-/// of the supported RV32I subset and every register it reaches is one the Laboratory models. Says
-/// the image's instruction words, the instructions it uses and the registers it reaches; refuses
-/// with the instruction or the register's address.
 pub fn bindable(elf: &[u8]) -> Result<String> {
     let needs = lince_firmware_build::inspect(elf).map_err(|refused| refused.reason())?;
     if let Some(address) = needs.peripherals.iter().find(|a| !mcu::admitted(**a)) {
@@ -129,38 +90,31 @@ pub fn bindable(elf: &[u8]) -> Result<String> {
     ))
 }
 
-/// The circuit's own occurrence, apart from any project sheet.
 const OCCURRENCE: u64 = 14;
 const RET: Node = 0;
 const VIN: Node = 1;
 const SENSE: Node = 2;
-/// The converter terminal when the wiper is detached, and the bias source behind it.
 const DETACHED: Node = 3;
 const BIAS: Node = 4;
 
-/// The level the program put on GPIO2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
     Low,
     High,
 }
 
-/// What the converter reported. A detached wiper is not zero counts: it is not determined at all
-/// unless an explicit bias model says otherwise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reading {
     Counts(u16),
     Unavailable,
 }
 
-/// An explicit bias model for a detached converter input: a source of `volts` behind `ohms`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bias {
     pub volts: f64,
     pub ohms: f64,
 }
 
-/// One thing that happened, in device nanoseconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub ns: u64,
@@ -169,55 +123,40 @@ pub struct Entry {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
-    /// The knob moved to this fraction of travel.
     Input { position: f64 },
-    /// The wiper was detached or attached, with the bias model in force.
     Wiper { attached: bool, bias: Option<Bias> },
-    /// The bench asked the program for a sample.
     Request,
-    /// The instruction that read the converter, and the voltage at the converter's input.
     Sampled {
         pc: u32,
         instruction: &'static str,
         volts: Option<f64>,
     },
-    /// The converter's result: the register value, and the counts when it is a reading.
     Conversion { register: u32, counts: Option<u16> },
-    /// A byte the program wrote to UART0.
     Transmitted { pc: u32, byte: u8 },
-    /// An output edge: the instruction that changed GPIO2, and the level it set.
     Output {
         pc: u32,
         instruction: &'static str,
         level: Option<Level>,
     },
-    /// The circuit's response at the pad, at the circuit's own time.
     Pad { volts: f64, load_amps: f64 },
 }
 
-/// Everything observable from one request.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Step {
-    /// The voltage at the converter's input, or `None` when the circuit does not determine it.
     pub volts: Option<f64>,
     pub reading: Reading,
-    /// The four bytes the program transmitted, or `None` when it transmitted nothing.
     pub bytes: Option<[u8; 4]>,
-    /// GPIO2 as the program's register holds it.
     pub output: Level,
-    /// The pad and its load, from the circuit.
     pub pad_volts: f64,
     pub load_amps: f64,
 }
 
 impl Step {
-    /// The sequence number the program put in front of its counts.
     pub fn sequence(&self) -> Option<u16> {
         self.bytes.map(|b| u16::from_le_bytes([b[0], b[1]]))
     }
 }
 
-/// The device and the circuit, together.
 #[derive(Clone, Debug)]
 pub struct Checkpoint {
     mcu: Mcu,
@@ -228,7 +167,6 @@ pub struct Checkpoint {
     timeline: usize,
 }
 
-/// The virtual bench: the track, the converter, the program and the pad.
 pub struct Bench {
     mcu: Mcu,
     track: Definition,
@@ -247,13 +185,10 @@ fn level(on: bool) -> Level {
 }
 
 impl Bench {
-    /// Boot the program and run it to its first wait. The knob starts at the track's declared
-    /// initial position.
     pub fn new() -> Result<Self> {
         Self::with_image(ELF)
     }
 
-    /// The same bench around another image, which must speak the same registers.
     pub fn with_image(elf: &[u8]) -> Result<Self> {
         let track = behavior::parse(LINEAR_TRACK.as_bytes()).map_err(|e| format!("{e:?}"))?;
         let mut bench = Self {
@@ -281,11 +216,9 @@ impl Bench {
     pub fn position(&self) -> f64 {
         self.position
     }
-    /// Whether the wiper reaches the converter.
     pub fn attached(&self) -> bool {
         self.attached
     }
-    /// The bias model in force for a detached input, if one was declared.
     pub fn bias(&self) -> Option<Bias> {
         self.bias
     }
@@ -294,7 +227,6 @@ impl Bench {
         self.timeline.push(Entry { ns, what });
     }
 
-    /// Turn the knob. A position the track does not admit is refused, never clamped.
     pub fn turn(&mut self, position: f64) -> Result<()> {
         let previous = self.position;
         self.position = position;
@@ -306,8 +238,6 @@ impl Bench {
         Ok(())
     }
 
-    /// Detach the wiper from the converter. Its input is then undetermined unless a
-    /// [`Bench::bias_model`] says otherwise.
     pub fn detach_wiper(&mut self) {
         self.attached = false;
         self.note(
@@ -331,7 +261,6 @@ impl Bench {
         );
     }
 
-    /// Declare what a detached input settles to: a source behind a resistance.
     pub fn bias_model(&mut self, bias: Bias) -> Result<()> {
         if !bias.volts.is_finite() || !bias.ohms.is_finite() || bias.ohms <= 0. {
             return Err("A bias model needs a finite voltage and a positive resistance".into());
@@ -347,8 +276,6 @@ impl Bench {
         Ok(())
     }
 
-    /// Solve the separate circuit: the voltage at the converter's input, or `None` when nothing
-    /// connects that terminal to the reference.
     pub fn solve(&self) -> Result<Option<f64>> {
         let inputs = Inputs::new(&self.track, self.revision, Analysis::Dc)
             .with("track", Supplied::number(TRACK_OHMS, Origin::Component))
@@ -400,7 +327,6 @@ impl Bench {
         Ok(groups.iter().find_map(|group| group.volts(terminal).ok()))
     }
 
-    /// Ask the program for a sample and run it until it waits again.
     pub fn request(&mut self) -> Result<Step> {
         let volts = self.solve()?;
         self.mcu
@@ -435,7 +361,6 @@ impl Bench {
         })
     }
 
-    /// Run the program to its next wait and put what it did on the timeline.
     fn run(&mut self) -> Result<Vec<mcu::Event>> {
         let stop = self.mcu.run(BUDGET).map_err(|fault| fault.to_string())?;
         if stop != Stop::Wait {
@@ -498,7 +423,6 @@ impl Bench {
         Ok(events)
     }
 
-    /// The device and the circuit as they are now.
     pub fn checkpoint(&self) -> Checkpoint {
         Checkpoint {
             mcu: self.mcu.clone(),
@@ -510,9 +434,6 @@ impl Bench {
         }
     }
 
-    /// Put the device and the circuit back together. The pad circuit is rebuilt and driven with
-    /// the checkpoint's command at the checkpoint's time; the track is solved from the
-    /// checkpoint's knob and wiper; the timeline returns to the checkpoint.
     pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<()> {
         let mut pad = Pin::new(OCCURRENCE)?;
         let pad_volts = pad.set(checkpoint.mcu.ns(), checkpoint.pad_command)?;

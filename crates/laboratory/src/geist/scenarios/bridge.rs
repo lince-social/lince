@@ -1,6 +1,3 @@
-//! Thirty simulated stones. Planning is replaceable. The same moving-load
-//! scorer examines every placement and repeats it with assistance withdrawn.
-//! This simplified rectangular-section study is not a real bridge design.
 use crate::geist::site::stock::{Boundary, Change, Component, Ledger, Location, Lot, Product};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,7 +20,6 @@ fn is_original_approach(height: &f64) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stone {
     pub id: u64,
-    /// Metres. The long axis is initially parallel to the bank.
     pub size: [f64; 3],
     pub initial: [f64; 2],
     pub density_kg_m3: f64,
@@ -42,8 +38,6 @@ pub struct Stream {
     pub stones: Vec<Stone>,
     pub width_m: f64,
     pub bank_height_m: f64,
-    /// Approach surface above the supporting banks. Prior captures used
-    /// 160 mm and did not encode it. It is independent of the proposed slabs.
     #[serde(
         default = "original_approach",
         skip_serializing_if = "is_original_approach"
@@ -158,7 +152,6 @@ pub struct Placement {
     pub centre: [f64; 2],
     pub quarter_turn: bool,
     pub bottom_m: f64,
-    /// Temporary vertical restraint, released for the passive trial.
     pub held: bool,
 }
 
@@ -179,8 +172,6 @@ fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
-/// Use the standard centred and offset load cases. Editable experiments
-/// plan against their own requested offsets through the same owner.
 pub fn plan(stream: &Stream, policy: Policy) -> Result<Arrangement, String> {
     plan_for(stream, policy, &REFERENCE_OFFSETS_M)
 }
@@ -366,10 +357,6 @@ fn spans(stream: &Stream, placements: &[Placement], release: bool) -> Result<Vec
     Ok(spans)
 }
 
-/// The normal 20 ms integration grid can step over an entire channel or a
-/// gap between held stones. Split at the deck edges in travel coordinates.
-/// For each axle add one interior sample wherever no regular tick lies in
-/// an interval. These samples participate in the same load and drift solve.
 fn traversal_times(stream: &Stream, spans: &[Span]) -> Result<Vec<(f64, f64)>, String> {
     let travel = stream.width_m + stream.wheelbase_m;
     let duration = travel / stream.speed_m_s;
@@ -419,8 +406,6 @@ fn traversal_times(stream: &Stream, spans: &[Span]) -> Result<Vec<(f64, f64)>, S
 }
 
 impl Stream {
-    /// Exact, bounded observation grid in seconds, including interior
-    /// samples and the end of travel. This never runs the physical solver.
     pub fn traversal_times(&self, placements: &[Placement]) -> Result<Vec<f64>, String> {
         self.validate()?;
         let deck = spans(self, placements, false)?;
@@ -431,9 +416,6 @@ impl Stream {
     }
 }
 
-/// The cart is supported on flush bank approaches until each wheel enters
-/// the channel. Quasi-static bearing reactions and stresses are recomputed
-/// from individual wheel locations, including the two-bank transition.
 pub fn cross(
     stream: &Stream,
     placements: &[Placement],
@@ -583,7 +565,6 @@ pub struct Trial {
     pub centered: Crossing,
     pub offset: Crossing,
     pub released: Crossing,
-    /// Earlier captures have only the loss of a span on the central deck.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removal: Option<Removal>,
 }
@@ -591,22 +572,16 @@ pub struct Trial {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Removal {
     pub stone: u64,
-    /// Take a slab out of the completed deck without moving its neighbours.
     pub interrupted: Crossing,
-    /// Separately start from the original bank with that slab unavailable.
     pub replanned: Replan,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Replan {
-    /// No arrangement is possible if the bank has no remaining stones.
     pub arrangement: Option<Arrangement>,
-    /// Independently scored, unassisted traversals in the requested order.
     pub released: Vec<Crossing>,
 }
 
-/// Called after validating the removed placements. Erase the physical
-/// inventory before building radio links or allocating any lots to spans.
 pub(super) fn replan(
     stream: &Stream,
     policy: Policy,
@@ -646,8 +621,6 @@ pub(super) fn replan(
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Comparison {
-    /// A missing source identifies an older capture. Keep its original bytes
-    /// intact so reopening can check every product against the pinned branch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream: Option<Stream>,
     pub summary: String,
@@ -661,8 +634,6 @@ pub struct Comparison {
 }
 
 impl Comparison {
-    /// Old captures can display the explicitly labeled reference geometry.
-    /// The caller must never present that reconstruction as measured data.
     pub fn inspection_stream(&self) -> std::borrow::Cow<'_, Stream> {
         match &self.stream {
             Some(stream) => std::borrow::Cow::Borrowed(stream),
@@ -670,8 +641,6 @@ impl Comparison {
         }
     }
 
-    /// Compare an older report using its complete original set of trials.
-    /// Never borrow a score, step count or geometry from the saved output.
     pub(crate) fn replay_format(&mut self, saved: &Self) {
         if saved.trials.iter().all(|t| t.removal.is_none()) {
             self.simulated_steps = self.missing.steps + self.assisted.steps + self.withdrawn.steps;
@@ -853,8 +822,6 @@ mod tests {
     }
 }
 
-/// Author the geometry or supply a planner's actual placements. The same
-/// independent traversal runs with and without temporary restraints.
 pub fn inspect_crossing(
     stream: &Stream,
     policy: Option<Policy>,

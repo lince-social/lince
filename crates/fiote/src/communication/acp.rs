@@ -51,8 +51,6 @@ pub struct Config {
 }
 
 impl Config {
-    /// A session can offer a different model or additional folders without
-    /// changing the program responsible for sign-in.
     pub fn same_program(&self, other: &Self) -> bool {
         self.command == other.command
             && self.args == other.args
@@ -152,8 +150,6 @@ struct Buffer {
     denied: bool,
 }
 
-/// Keep a single path readable. If the request includes a diff, arguments
-/// or other locations, keep those visible for the person deciding.
 fn permission_details(mut details: Value) -> String {
     if let Some(fields) = details.as_object_mut() {
         fields.retain(|_, v| !v.is_null());
@@ -186,7 +182,6 @@ pub struct Connection {
     questions: questions::Questions,
     peer: ConnectionTo<Agent>,
     pub info: InitializeResponse,
-    /// Resolved at launch. The Fiote may inherit a different folder later.
     pub directory: PathBuf,
     events: Mutex<mpsc::Receiver<Event>>,
     task: Task,

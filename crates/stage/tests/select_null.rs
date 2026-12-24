@@ -1,6 +1,3 @@
-//! The selection (`05al`, DS-35) and removing elements (DS-36) on a Stage with no GPU: the test
-//! plays Content (and Dynamics where cards are bodies).
-
 use lince_scene::{Batch, BatchSink, Pid, PlacementValue, SceneOp, Visibility};
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -15,15 +12,12 @@ use lince_wire::{
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 const PA: Pid = Pid(0xA00);
 const PT: Pid = Pid(0xB00);
 const WS: Pid = Pid(0xC00);
 
-/// A sink the test reads: batches cross back on a channel.
 struct ChanSink(mpsc::Sender<Batch>);
 
 impl BatchSink for ChanSink {
@@ -35,11 +29,6 @@ impl BatchSink for ChanSink {
     }
 }
 
-/// Canvas view 0 on the origin at zoom 1 (device = world + (400, 240)): card A (row 0) of
-/// 200 × 100 centred at world (−150, 0), so device 150–350 × 190–290, and card B (row 1) centred at
-/// (150, 0), device 450–650. Each card has a body region that drags (not a control) and a button
-/// at device (160–180, 230–250) for A, (460–480, …) for B. Row 2 is a toolbar of 100 × 30 pinned
-/// to the screen's top-left, with a button over all of it. A and the toolbar are saved (pids).
 fn start() -> (StageHandle, ContentEnds, [ItemId; 3], mpsc::Receiver<Batch>) {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -165,9 +154,6 @@ fn drain(content: &mut ContentEnds) -> Vec<UiEvent> {
     out
 }
 
-/// Everything Content has heard once the Stage answers a probe sent now: the events of all the
-/// input sent before it, which the Stage handles in order. However slow the machine, nothing
-/// those inputs caused is still on its way.
 fn barrier(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
@@ -175,8 +161,6 @@ fn barrier(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
     drain(content)
 }
 
-/// Everything Content has heard once the Stage has applied more than `before` transactions: the
-/// events of the transactions sent before.
 fn applied(stage: &mut StageHandle, content: &mut ContentEnds, before: u64) -> Vec<UiEvent> {
     let deadline = Instant::now() + PATIENCE;
     while stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) <= before {
@@ -190,7 +174,6 @@ fn txns(stage: &StageHandle) -> u64 {
     stage.status.txns.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Every event until one `pick` accepts (included), within the ceiling.
 fn until(
     content: &mut ContentEnds,
     what: &str,
@@ -211,7 +194,6 @@ fn until(
     panic!("timed out waiting for {what}; heard {seen:?}");
 }
 
-/// The first event `pick` accepts, within the ceiling.
 fn wait_for<T>(
     content: &mut ContentEnds,
     what: &str,
@@ -254,7 +236,6 @@ fn click(stage: &mut StageHandle, btn: u32, pos: [f64; 2]) {
     });
 }
 
-/// A key by evdev code, pressed and released, through the Stage's keymap.
 fn key(stage: &mut StageHandle, code: u32) {
     stage.send(StageCtl::RawKey {
         code,
@@ -792,9 +773,6 @@ fn an_edit_body_region_grabs_an_element_between_its_controls_in_edit_mode_only()
     stage.stop().expect("clean stop");
 }
 
-/// The old interface's edit mode: a press anywhere on a canvas element selects it, even on a
-/// control of its content (a list, a field, a button), while outside edit mode the control takes
-/// it. An element with an edit-mode body of its own keeps its controls' presses (the test above).
 #[test]
 fn in_edit_mode_a_press_on_a_canvas_elements_control_selects_the_element() {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
@@ -1147,7 +1125,6 @@ fn the_marks_stream_outlines_the_selection_and_the_live_rectangle() {
     stage.stop().expect("clean stop");
 }
 
-/// Waits until the Stage has handled everything sent on its control ring before.
 fn barrier_only(stage: &mut StageHandle) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });

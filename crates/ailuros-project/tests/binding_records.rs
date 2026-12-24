@@ -1,13 +1,3 @@
-//! 02-interfaces.lingua and Package.lingua: the assembly's port bindings go through the journal.
-//!
-//! "Keep the single-contact `assembly/bindings.json` example readable. For several contacts, save
-//! additional binding records under `assembly/bindings/` with one record per occurrence and port.
-//! Resolve by that pair and reject duplicates or conflicting associations."
-//!
-//! The expected records are read back here with the version 1 readers, from the bytes the session
-//! staged and from a saved archive reopened from disk; the expected file names follow from the
-//! occurrence and port each record names.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_package::Limits;
@@ -42,7 +32,6 @@ fn bind_sheet(port: &str, pin: &str) -> Change {
     }
 }
 
-/// Preview and publish one edit; the sources it restaged.
 fn publish(session: &mut Session, edit: Edit) -> Vec<String> {
     let preview = session.preview(&edit).expect("the binding edit previews");
     let sources = preview.sources.clone();
@@ -50,8 +39,6 @@ fn publish(session: &mut Session, edit: Edit) -> Vec<String> {
     sources
 }
 
-/// Every record the session holds, read with the version 1 readers: the single file, then the
-/// directory, into one set that refuses a pair held twice.
 fn records(session: &Session) -> Bindings {
     let mut set = Bindings::read_one(session.bytes_of(ONE).expect("the single file"))
         .expect("the single file holds one record");

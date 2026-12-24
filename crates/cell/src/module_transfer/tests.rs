@@ -1,5 +1,3 @@
-//! No Park state, home directory or real device. A stopped pool and the
-//! replacement Cell actually try to commit, independently of the status text.
 use super::*;
 use crate::Cell;
 use engine::actions::Action;

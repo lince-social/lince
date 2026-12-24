@@ -1,54 +1,3 @@
-//! `lince-interface drive`: cases run one after another, each in a process of its own on a temporary
-//! data directory and Cell made for it.
-//!
-//! **Isolation.** The command's data directory is always a new directory under the system's
-//! temporary directory (`lince-drive-<pid>-<time>`), whatever `--data` or `LINCE_INTERFACE_DATA` say: a
-//! case never opens the user's Lince data, nor the development directory. The command itself
-//! opens no Cell; it starts this program again for each case (`--one DIR`, refused unless DIR is
-//! inside such a directory) with HOME and the XDG folders in that directory's `home/` (shared by
-//! the run's cases), which fills its Cell with what the case's `record` lines ask for,
-//! runs the window on the null host (no GPU) or the headless host (`--host headless`: pictures
-//! read back) and writes `result.json` there. The directories are removed when every case passed
-//! (kept with `--keep`, and when a case failed: its crops and pictures are in `report/`).
-//!
-//! **The suite** (`--suite all|protein|edit|input`): the bundled interface cases, the mandatory
-//! Protein case first in every selection, after the requirements of `Lince.lingua` were tied to
-//! their cases ([`super::requirements`]); any other word selects the bundled cases with that tag
-//! (`components`, `showoff`, `stress`, `resources`).
-//!
-//! **`--suite ailuros`** is a selection of its own, not a tag. A tag alone would skip the tie
-//! ([`select`]), so this path ties the whole fast interface suite first, then runs the mandatory
-//! Protein case, then the Ailuros fast cases in the order they are bundled, then the longer phase
-//! journeys once each. The journeys stay out of the fast run (`ailuros-journey`), and so
-//! does the room of lamps (`ailuros-scale`), which is measured on its own and needs a build with
-//! the driver's virtual clock and room to drain a simulated minute:
-//!
-//! ```text
-//! cargo run -p lince-interface --features test-clock -- drive --suite ailuros-scale --limit 900
-//! ```
-//!
-//! Use `--suite ailuros-painted --host headless --keep` on the release with a GPU.
-//! This runs the interface's picture checks, including both Edit panel widths,
-//! and completes every selected requirement's journey with the bundled cases.
-//!
-//! **`--suite ailuros-provider`** configures external tools the machine has installed outside
-//! Lince (ngspice and Icarus Verilog) through the Tools view: its case's `provider` lines copy them
-//! into the run's HOME and it stops by name where one is missing, so it is never part of `ailuros`
-//! or `all`. It also compares the native housing against a separately supplied
-//! insulated_body.fmu and reopens the traces without the model.
-//! `.github/ailuros-installed.sh` runs it in its `provided` mode. **`--suite
-//! ailuros-kicad`** does the same for the builder's own `kicad-cli` and then runs the independent
-//! KiCad check on the published Divider; it needs a reviewed KiCad 10 on PATH (the
-//! `ailuros-tools` nix shell has one).
-//!
-//! Every selection's report carries that invocation, and what the run does not measure, as
-//! `notes` ([`notes`]): a passing case never has to be read as more than it checked.
-//!
-//! **Waits that cannot succeed end early** (`super::run`'s doc): a case's `patience` (5 s by
-//! default) without any change in the program, or a control that scrolling leaves off the output,
-//! ends a wait at once with the reason it would have given at its timeout. `--patient` turns that
-//! off for every case of the run: each wait polls its whole timeout.
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -58,13 +7,10 @@ use super::case::{self, Case};
 use super::requirements;
 use crate::config::{Config, FixtureOptions, WindowOptions};
 
-/// The host a case's Stage runs on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DriveHost {
-    /// No GPU: frames complete as they are composed. Every wait and expectation but `painted`.
     #[default]
     Null,
-    /// The GPU's headless output: pictures are read back (`painted`, `snapshot`).
     Headless,
 }
 
@@ -77,66 +23,35 @@ impl DriveHost {
     }
 }
 
-/// `lince-interface drive`'s options.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
-    /// Case files, run in the order given (after the suite's, when one is selected).
     pub cases: Vec<PathBuf>,
-    /// A selection of the bundled cases.
     pub suite: Option<String>,
     pub host: DriveHost,
-    /// Write the report here as JSON.
     pub report: Option<PathBuf>,
-    /// Keep the temporary directories.
     pub keep: bool,
-    /// Name the selected cases and what they cover, and run nothing.
     pub list: bool,
-    /// Seconds one case's process may take.
     pub limit: u64,
-    /// This process runs one case, in this directory the command made for it.
     pub one: Option<PathBuf>,
-    /// The command's own temporary directory (made up when the options are read).
     pub root: PathBuf,
-    /// The run ends when this file appears (the Laboratory's "Stop"): the case that runs is
-    /// stopped, the cases after it are not started, and the report says so.
     pub stop: Option<PathBuf>,
-    /// `--pictures DIR`: a case's `snapshot "name"` goes to `DIR/<case>/name.png` instead of its
-    /// temporary `report/` (which is removed when it passes); `{case}` in DIR stands for the
-    /// case's name, and then no `<case>` is added (`DIR=new/{case}/before`). Absolute once read.
     pub pictures: Option<PathBuf>,
-    /// `--patient`: every wait of every case polls its whole timeout (as `patience 0`).
     pub patient: bool,
-    /// `--reference FILE`: the recorded reference installation (an `installation` object of an
-    /// earlier report, kept as a file) the cases' `cost` marks are credited against
-    /// (`super::cost::verdict`). Without it every cost figure is reported open.
     pub reference: Option<PathBuf>,
-    /// `--temperature cold|warm|mixed`: how each measured case starts ([`Temperature`]).
     pub temperature: Temperature,
-    /// `--baseline PROGRAM`: the other version's `lince-interface`. Each measured case then runs
-    /// in paired trials against it ([`super::trials`]), alternating which version runs first.
     pub baseline: Option<PathBuf>,
-    /// `--trials N`: paired trials per compared workload ([`super::trials::TRIALS`] unless set).
     pub trials: usize,
-    /// `--instrumentation on|off`: whether the Ailuros owners count their events and jobs. Off is
-    /// the cross-check: the same workload intervals, timed with no counter touched.
     pub instrumented: bool,
-    /// `--tests FILE`: a `cargo test` log whose first line is `revision ID`, counted with the
-    /// cases' results in the Ailuros verification tally ([`super::verification::tally`]).
     pub tests: Option<PathBuf>,
-    /// `--revision ID`: the revision this run verifies; a test log for another one is stale.
     pub revision: Option<String>,
-    /// `--needs a,b`: groups (e.g. logic, silicon, sensing, fmi) or exact checklist keys,
-    /// required even where the record calls their items optional.
     pub needs: Vec<String>,
 }
 
-/// The schema 1 design `schema1 "<file>"` places: B43, the fixture the retained reader is tested on.
 const B43: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../ecad/tests/fixtures/b43.json"
 ));
 
-/// The prefix of every directory the command makes.
 const PREFIX: &str = "lince-drive-";
 
 fn fresh_root() -> PathBuf {
@@ -146,13 +61,8 @@ fn fresh_root() -> PathBuf {
     std::env::temp_dir().join(format!("{PREFIX}{}-{nanos}", std::process::id()))
 }
 
-/// The backend worker threads a case's program runs with: [`spawn`] passes no
-/// `--backend-threads`, so the program's own default holds.
 const CASE_BACKEND_THREADS: usize = 2;
 
-/// What this run froze for the cases that took cost marks (`Performance.lingua`): each one's
-/// source digest, display size and scale and providers; the embedded assets they read; the
-/// workers; whether the profile is the driver's own; and the application caches each began with.
 fn frozen(
     cases: &[(PathBuf, Case)],
     results: &[serde_json::Value],
@@ -209,23 +119,17 @@ fn frozen(
     frozen
 }
 
-/// Whether a case takes cost marks: a measured case.
 fn measured(case: &Case) -> bool {
     case.steps
         .iter()
         .any(|l| matches!(l.step, case::Step::Cost(_)))
 }
 
-/// How a measured case starts (`drive --temperature`, `Performance.lingua`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Temperature {
-    /// A fresh process in a profile of its own, with empty application caches.
     #[default]
     Cold,
-    /// The same starting revision and state in a fresh case folder, after an unmeasured priming
-    /// run of the same case populated the profile's caches.
     Warm,
-    /// Warm, while the background Castle runs the 256 timed Blink lamps with an observer.
     Mixed,
 }
 
@@ -248,8 +152,6 @@ impl Temperature {
     }
 }
 
-/// The steps a mixed measurement runs before the case's own: the background Castle under its own
-/// title, a project of its own, 256 copies on the timed light, and its Edge count observing them.
 const BACKGROUND_PRELUDE: &str = r#"case background_room
 timeout 60
 background room
@@ -266,12 +168,6 @@ wait for label "Simulation detail" in "Ailuros Background Room" value "all 256 c
 wait for label "Edge count" in "Ailuros Background Room" other ""
 "#;
 
-/// The profile root a case's process runs in (its HOME is `home` under it):
-/// - a recipient's own clean installation, beside its case directory;
-/// - a measured case's own scratch profile, one per case name, which a warm run's priming run
-///   populates and its measured run then finds — unless it reads a producer's files from the
-///   run's shared HOME (`after`), where the cache state observed says what it started with;
-/// - otherwise the run's shared HOME.
 fn profile_root(case: &Case, dir: &Path, o: &Options) -> PathBuf {
     if case.recipient {
         installation(dir)
@@ -282,8 +178,6 @@ fn profile_root(case: &Case, dir: &Path, o: &Options) -> PathBuf {
     }
 }
 
-/// Only the product cache survives a priming run. The projects, ledger and
-/// destination still start afresh in the measured process.
 pub(super) fn mesh_cache() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").map(PathBuf::from)
         .filter(|h| made_here(&h.join("x")))
@@ -291,15 +185,12 @@ pub(super) fn mesh_cache() -> Result<PathBuf, String> {
     Ok(home.join(".cache/ailuros/meshes"))
 }
 
-/// What the application cache folder under `home` holds before a case starts.
 fn cache_state(home: &Path) -> &'static str {
     let populated = std::fs::read_dir(home.join(".cache"))
         .is_ok_and(|mut entries| entries.next().is_some());
     if populated { "populated" } else { "empty" }
 }
 
-/// Whether `dir` is inside a directory the command made: under the system's temporary directory,
-/// below a `lince-drive-…` directory.
 fn made_here(dir: &Path) -> bool {
     dir.is_absolute()
         && dir.strip_prefix(std::env::temp_dir()).is_ok_and(|rest| {
@@ -315,18 +206,15 @@ fn made_here(dir: &Path) -> bool {
 }
 
 impl Options {
-    /// The data directory of this process: the case's own, or the command's new one.
     pub fn data_dir(&self) -> PathBuf {
         self.one.clone().unwrap_or_else(|| self.root.clone())
     }
 
-    /// Whether the run was asked to stop (`--stop FILE`, and the file is there).
     fn stopped(&self) -> bool {
         self.stop.as_deref().is_some_and(Path::exists)
     }
 }
 
-/// Reads the options after `drive`.
 pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options, String> {
     let mut o = Options {
         cases: Vec::new(),
@@ -427,7 +315,6 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
     Ok(o)
 }
 
-/// The cases that come with the program.
 pub const BUNDLED: &[(&str, &str)] = &[
     (
         "protein-filter.case",
@@ -1228,17 +1115,11 @@ pub const BUNDLED: &[(&str, &str)] = &[
     ),
 ];
 
-/// The selections whose cases are the interface suite, tied to the requirements.
 const INTERFACE: [&str; 6] = ["all", "protein", "edit", "input", "transfers", "maps"];
 
-/// The selection that walks Ailuros through the installed controls: the fast interface suite tied
-/// first, then the Ailuros fast cases, then the longer phase journeys and installed studies
-/// ([`select`]).
 pub const AILUROS: &str = "ailuros";
 const AILUROS_PAINTED: &str = "ailuros-painted";
-/// The tag of the Ailuros fast cases, which are also part of the common interface run.
 const AILUROS_FAST: &str = "ailuros";
-/// The tag of the longer phase journeys, which are not.
 const AILUROS_JOURNEY: &str = "ailuros-journey";
 
 pub(crate) fn bundled() -> Result<Vec<Case>, String> {
@@ -1250,8 +1131,6 @@ pub(crate) fn bundled() -> Result<Vec<Case>, String> {
     Ok(all)
 }
 
-/// One name, one case: the tie names a case, the report keys on it and `--suite` keeps the first
-/// of each name, so two bundled cases sharing a name would silently hide one of them.
 fn unique_names(all: &[Case]) -> Result<(), String> {
     for (i, case) in all.iter().enumerate() {
         if let Some(first) = all[..i].iter().find(|c| c.name == case.name) {
@@ -1264,16 +1143,6 @@ fn unique_names(all: &[Case]) -> Result<(), String> {
     Ok(())
 }
 
-/// The bundled cases a selection names, in the order they run, and each one's requirements.
-/// - An interface selection: the mandatory Protein case first, then the interface cases with the
-///   selection's tag (`all`: every one); the requirements are tied over the whole interface
-///   suite, so a selection cannot hide a requirement without its case.
-/// - [`AILUROS`]: the whole fast interface suite is tied first, exactly as `all` ties it, and then
-///   the mandatory Protein case runs first, the Ailuros fast cases next and the two longer phase
-///   journeys last, once each. A free-form tag would skip the tie, which is why this is a
-///   selection and not a tag.
-/// - [`AILUROS_PAINTED`]: the picture checks and their recipients, with the same ties.
-/// - Any other word: the bundled cases with that tag.
 pub fn select(
     all: &[Case],
     selection: &str,
@@ -1361,9 +1230,6 @@ pub fn select(
     Ok((chosen, rules))
 }
 
-/// A user may run a local variant next to a bundled selection. Keep its own
-/// outcome, but only the matching recipe can discharge the bundled obligation.
-/// The child also verifies the bytes it reads against the preflight digest.
 fn check_recipes(
     cases: &[(PathBuf, Case)],
     results: &mut [serde_json::Value],
@@ -1379,9 +1245,6 @@ fn check_recipes(
     }
 }
 
-/// Each case result's reproduction record ([`super::verification::reproduce`]): the case by its
-/// digest, the fixtures it was given by theirs, this build, its providers, its place in the run,
-/// and its first divergence.
 fn reproduced(cases: &[(PathBuf, Case)], results: &[serde_json::Value]) -> Vec<serde_json::Value> {
     results
         .iter()
@@ -1401,8 +1264,6 @@ fn reproduced(cases: &[(PathBuf, Case)], results: &[serde_json::Value]) -> Vec<s
         .collect()
 }
 
-/// The verification record for the [`AILUROS`] selection, which has checked it already: its
-/// summary, and its claims counted against this run's `results` and the `--tests` log.
 fn verification_report(
     o: &Options,
     results: &[serde_json::Value],
@@ -1440,12 +1301,6 @@ fn verification_report(
     Ok(Some(report))
 }
 
-/// What a reader of the report needs besides the cases: how to run the ones that need a build or a
-/// time limit of their own, and what this run leaves unmeasured.
-///
-/// The notes are keyed on the cases actually chosen, so one never claims more than the selection
-/// covers, and the open ones are stated rather than left absent: a passing `blink_room` establishes
-/// the room's event and solver counts, and nothing about its cost.
 fn notes(cases: &[(PathBuf, Case)]) -> Vec<&'static str> {
     let any = |f: &dyn Fn(&Case) -> bool| cases.iter().any(|(_, c)| f(c));
     let mut notes = Vec::new();
@@ -1475,8 +1330,6 @@ fn notes(cases: &[(PathBuf, Case)]) -> Vec<&'static str> {
     notes
 }
 
-/// The Records a case asks for, made in its Cell before the program starts; with the fixture
-/// scene the window opens on.
 fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String> {
     use super::verification::sha256;
     let mut read = vec![("Divider.ailuros".to_owned(), sha256(super::ailuros_project::example_bytes()))];
@@ -1586,11 +1439,6 @@ fn prepare(config: &Config, case: &Case) -> Result<Vec<(String, String)>, String
     made.map(|()| read)
 }
 
-/// Each `provider` line's program, found on the driver's own `PATH` and copied into the run's
-/// scratch HOME under [`case::PROVIDERS`], executable, before the program starts. This is the
-/// builder's separate installation; the case then selects it in the Tools view through the file
-/// picker, states its digest and runs its self-test. A program that is not installed stops the
-/// case by name: a configured-provider case never passes on an absent tool.
 fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), String> {
     if case.providers.is_empty() {
         return Ok(());
@@ -1668,28 +1516,6 @@ fn place_providers(case: &Case, read: &mut Vec<(String, String)>) -> Result<(), 
     Ok(())
 }
 
-/// The bounded places a case's `grant` lines name, made ready and minted into its own Cell before
-/// the program starts; what was granted, for the record.
-///
-/// Each path is resolved inside the run's scratch HOME, so no grant can reach the user's files
-/// however the case spells it. `read` and `write` need the place to be there already — a case that
-/// would silently pass on whatever it happened to find is refused by name instead — and `create`
-/// needs it absent, with its folder made, which is how a case names the archive it is about to
-/// save. The mint itself runs the same checks the Stage's picker runs: the path is canonicalised
-/// (symbolic links included), a file must be a file and a folder a folder, and a `create` grant's
-/// name must not exist. A misleading path therefore stops the case before the window opens.
-///
-/// The token belongs to this Cell's engine: `engine::file_grants::FileGrants` keeps its grants in
-/// memory for one engine ("storing the kept ones comes with the Stage's picker", its own doc). No
-/// component reads the manifest: a case reaches its file the way a builder does, through the file
-/// picker the component opens (`Location`, `Name`, `Open`), and the grant line is what makes that
-/// file the case's own prepared input — there before a read, absent before a create.
-/// The cases a run carries out, in order, each with the cases it runs only to supply: every case
-/// named by an `after` line runs before the case that names it, in the same run, so a case never
-/// opens files left by an earlier run. A producer the selection already holds is moved before its
-/// dependent and stays selected (no supplies); one it lacks is taken from the bundled cases and
-/// marked with the dependents it supplies. Each case runs once. An unknown producer or a cycle
-/// stops the run before anything starts.
 fn supplied(all: &[Case], chosen: &[Case]) -> Result<Vec<(Case, Vec<String>)>, String> {
     let mut out: Vec<(Case, Vec<String>)> = Vec::new();
     for case in chosen {
@@ -1698,8 +1524,6 @@ fn supplied(all: &[Case], chosen: &[Case]) -> Result<Vec<(Case, Vec<String>)>, S
     Ok(out)
 }
 
-/// Places `case` after its producers; `dependent` is the case it is placed for when the selection
-/// does not hold it itself.
 fn place(
     all: &[Case],
     chosen: &[Case],
@@ -1741,8 +1565,6 @@ fn place(
     Ok(())
 }
 
-/// The producer of `case` that did not pass earlier in this run, if any: its input is then not
-/// verified, and the case is refused by name rather than run on whatever it would find.
 fn unverified<'a>(case: &'a Case, results: &[serde_json::Value]) -> Option<&'a str> {
     case.after
         .iter()
@@ -1754,7 +1576,6 @@ fn unverified<'a>(case: &'a Case, results: &[serde_json::Value]) -> Option<&'a s
         .map(String::as_str)
 }
 
-/// A bundled case's file, written into the run's `cases` folder.
 fn write_bundled(dir: &Path, case: &Case) -> Result<PathBuf, String> {
     let name = Path::new(&case.path)
         .file_name()
@@ -1850,8 +1671,6 @@ fn mint_grants(
     Ok(())
 }
 
-/// The engine's save of a case's rule or frequency, as the Karma and Frequency Castles' own saves
-/// make it; with what it is, for a refusal.
 fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, String), String> {
     use engine::actions::Action;
     use nucleus::karma::rule_field::{RuleFieldInput, RuleIdentity};
@@ -1900,9 +1719,6 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
     })
 }
 
-/// For `drive --one` on a case with `data "…"`: the Cell in that folder of HOME, the one
-/// [`data_config`] gives. The process sets its data directory override from its configuration
-/// before the case runs, and a Cell opened later must use the same directory.
 pub fn data_cell(o: &Options) -> Option<PathBuf> {
     o.one.as_ref()?;
     let case = case::read(o.cases.first()?).ok()?;
@@ -1910,8 +1726,6 @@ pub fn data_cell(o: &Options) -> Option<PathBuf> {
     Some(home.join(case.data?).join("cell"))
 }
 
-/// The configuration the case's program runs on: its own directory's, or for `data "…"` that
-/// folder of the run's scratch HOME, whose Cell and saved scene a later case reopens.
 fn data_config(config: &Config, case: &Case) -> Result<Config, String> {
     let Some(folder) = &case.data else {
         return Ok(config.clone());
@@ -1929,11 +1743,6 @@ fn data_config(config: &Config, case: &Case) -> Result<Config, String> {
     })
 }
 
-/// What the case's project folder holds before this process prepares it, written to
-/// [`super::run::ORIGIN`] there: the originating journal, the Cell and scene files a process
-/// before it wrote. `relaunch` reads it to tell a recovery (the journal is there) from a transfer
-/// (a recipient, which has none). A case without a `data "…"` folder has no project folder of its
-/// own and writes nothing.
 fn survey_origin(config: &Config, case: &Case) -> Result<(), String> {
     if case.data.is_none() {
         return Ok(());
@@ -1969,7 +1778,6 @@ fn survey_origin(config: &Config, case: &Case) -> Result<(), String> {
     .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// One case in this process, on its own directory: its record, written as `result.json` too.
 fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
     let file = o
         .cases
@@ -2080,19 +1888,12 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     Ok((result, passed))
 }
 
-/// The file in a case's directory where its run writes each failure as it happens, a JSON line.
 const JOURNAL: &str = "journal.jsonl";
 
-/// The time a case's steps may take, of the `limit` seconds its process may: what the program's
-/// start and end need is left over, so the case records that it ran out of time (and every
-/// failure before) before its process is stopped.
 fn case_limit(limit: u64) -> Duration {
     Duration::from_secs(limit.saturating_sub(20).max(10))
 }
 
-/// The record of a case whose process left none (it crashed, or was stopped at its limit): the
-/// failures its journal holds, then `reason`, marked as coming after the first of them when
-/// there was one.
 fn without_result(name: &str, file: &Path, journal: &str, reason: String) -> serde_json::Value {
     let mut failures: Vec<serde_json::Value> = journal
         .lines()
@@ -2115,8 +1916,6 @@ fn without_result(name: &str, file: &Path, journal: &str, reason: String) -> ser
     })
 }
 
-/// Where a case's pictures go under `--pictures DIR`: `{case}` in DIR replaced by its name, else
-/// `DIR/<name>`.
 fn pictures_dir(dir: &Path, case: &str) -> PathBuf {
     let text = dir.to_string_lossy();
     if text.contains("{case}") {
@@ -2126,13 +1925,6 @@ fn pictures_dir(dir: &Path, case: &str) -> PathBuf {
     }
 }
 
-/// The scratch profile every case of a run shares: HOME and the XDG folders inside the command's
-/// own directory, so a case's file picker, settings and caches never reach the user's, and a
-/// folder one case saves is there for the next case to open (a reopen in a new process).
-///
-/// A `recipient` case is given its own `root` — [`installation`], beside its case directory —
-/// instead, so its HOME and XDG folders are fresh and empty and hold only what the verified transfer
-/// copies there.
 fn profile(root: &Path) -> Vec<(&'static str, PathBuf)> {
     let home = root.join("home");
     let vars = vec![
@@ -2148,10 +1940,6 @@ fn profile(root: &Path) -> Vec<(&'static str, PathBuf)> {
     std::iter::once(("HOME", home)).chain(vars).collect()
 }
 
-/// Where a `recipient` case's installation lives: beside its case directory, never inside it. The
-/// case directory is the program's own data directory, and a HOME inside it would put the owner's
-/// Lince data (`$XDG_CONFIG_HOME/lince`) inside lince-interface's, which the program refuses to
-/// start over ([`crate::config::check_separate`]).
 fn installation(dir: &Path) -> PathBuf {
     let mut name = dir.file_name().unwrap_or_default().to_os_string();
     name.push("-installation");
@@ -2161,8 +1949,6 @@ fn installation(dir: &Path) -> PathBuf {
 mod inputs;
 mod offline;
 
-/// Starts this program again for one case and waits for it, at most `limit` seconds (the run's
-/// `--limit`, or the case's own `limit` when longer): the case's record.
 fn spawn(
     file: &Path,
     dir: &Path,
@@ -2180,8 +1966,6 @@ fn spawn(
     spawn_as(&exe, None, file, dir, case, o, temperature)
 }
 
-/// [`spawn`] with the program `exe` — this one, or the baseline of a paired trial — and, when
-/// given, the scratch profile `profile` in place of [`profile_root`]'s.
 fn spawn_as(
     exe: &Path,
     profile_at: Option<&Path>,
@@ -2320,7 +2104,6 @@ fn spawn_as(
     }
 }
 
-/// `lince-interface drive`: the report, and whether every case passed.
 pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
     if o.one.is_some() {
         return one(config, o);
@@ -2665,8 +2448,6 @@ mod tests {
         assert!(reads.iter().all(|r| r["sha256"].as_str().unwrap().len() == 64));
     }
 
-    /// A recipient's HOME is a clean installation beside its case directory. Inside it, the owner's
-    /// Lince data would sit inside lince-interface's own, and the program refuses to start.
     #[test]
     fn a_recipient_installation_lies_beside_its_case_and_outside_the_data_directory() {
         let run = std::env::temp_dir().join("lince-drive-1-2");

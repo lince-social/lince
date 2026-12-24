@@ -1,5 +1,3 @@
-//! Fact reads and exact quantity change summaries.
-
 use std::{
     borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},

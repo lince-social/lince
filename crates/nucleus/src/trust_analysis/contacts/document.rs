@@ -1,5 +1,3 @@
-//! Signed contact disclosure documents and signing input.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -30,11 +28,6 @@ impl Document {
         Ok(())
     }
 
-    /// Encode the statement and the signer as canonical signing input.
-    ///
-    /// # Errors
-    ///
-    /// The statement, signer identifier, public key, or encoding is invalid.
     pub fn signing_bytes(&self) -> Result<Vec<u8>, String> {
         self.statement.validate()?;
         if self.key_id.is_empty()

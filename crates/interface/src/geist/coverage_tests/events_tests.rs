@@ -1,5 +1,3 @@
-//! Run one authorized count change for each native source, then deliver
-//! the same payload against a stale incarnation through the actual Cell.
 use super::*;
 use engine::geist::Emitter;
 use lince_content::{NativeEvent,NativeEvents,vocab::Lod,world::ShellEvent};

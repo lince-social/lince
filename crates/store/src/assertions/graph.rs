@@ -9,7 +9,6 @@ use sqlx::{AssertSqlSafe, Row, SqlitePool, query};
 use super::binary_of_predicate;
 use crate::StoreError;
 
-/// Projects binary Assertions for a predicate or feature as graph edges.
 pub async fn edges_of_predicate(
     pool: &SqlitePool,
     predicate_uid: &str,
@@ -25,7 +24,6 @@ pub async fn edges_of_predicate(
         .collect())
 }
 
-/// Concatenates graph edges in caller-supplied predicate order.
 pub async fn edges_of_predicates(
     pool: &SqlitePool,
     predicate_uids: &[String],
@@ -37,11 +35,6 @@ pub async fn edges_of_predicates(
     Ok(out)
 }
 
-/// Visits distinct incoming relatives in breadth-first order. Optionally includes
-/// the root before its descendants.
-///
-/// # Errors
-/// Propagates database errors while reading the family links.
 pub async fn record_descendants(
     pool: &SqlitePool,
     root_uid: &str,

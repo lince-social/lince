@@ -1,15 +1,3 @@
-//! Moving a package between clients (D06.3, 06.M03): blobs are named by BLAKE3 and fetched
-//! with verified ranges, so a transfer is partial and resumable by construction.
-//!
-//! The receiver reads the sender's pack by ranges ([`RangeSource`]; over the network it is the
-//! blob path, and every request passes the [`Gate`]). It reads the header and table once and keeps
-//! them in its staging folder ([`INDEX_FILE`]); each blob is then one range read, checked against
-//! its digest and stored whole in the staging folder, which is the directory form of the package
-//! as far as it has come. A resumed transfer reads the kept index instead of the sender's, keeps
-//! every blob already stored (checked again), and asks only for the rest: nothing that arrived
-//! and verified is fetched twice. A range whose bytes do not match their digest is not stored
-//! and is asked for again on the next resume.
-
 use std::cell::Cell;
 use std::fs;
 use std::io;
@@ -20,37 +8,24 @@ use super::open::{Gate, Refused};
 use super::pack::{Index, RangeSource};
 use super::{Blobs, Hash, digest};
 
-/// The sender's header and table, kept in the staging folder until the transfer completes: its
-/// first eight bytes are the sender's pack length.
 pub const INDEX_FILE: &str = "transfer.index";
 
-/// How a transfer ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Every blob is in the staging folder, verified.
     Complete,
-    /// It stopped; resume to fetch the rest.
     Interrupted(String),
-    /// It did not start: the gate refused, or the staging folder holds another package.
     Refused(String),
 }
 
-/// What one run of a transfer did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transfer {
     pub root: Option<Hash>,
-    /// Whether the index came from the staging folder rather than the sender.
     pub index_kept: bool,
-    /// Bytes of index read from the sender.
     pub index_bytes: u64,
-    /// Blobs fetched and stored in this run, in order.
     pub fetched: Vec<Hash>,
     pub fetched_bytes: u64,
-    /// Blobs already in the staging folder, checked and kept.
     pub kept: usize,
-    /// Blobs whose bytes did not match their digest: not stored.
     pub rejected: Vec<Hash>,
-    /// Blobs the sender's pack holds.
     pub total: usize,
     pub outcome: Outcome,
 }
@@ -89,7 +64,6 @@ fn keep_index(staging: &Path, index: &Index) -> io::Result<()> {
     fs::rename(temp, staging.join(INDEX_FILE))
 }
 
-/// Fetches the pack `source` serves into the staging folder `staging`, through `gate`.
 pub fn transfer(source: &dyn RangeSource, staging: &Path, gate: &Gate) -> Transfer {
     let mut run = Transfer::new();
     if let Err(e) = fs::create_dir_all(staging) {
@@ -204,8 +178,6 @@ pub fn transfer(source: &dyn RangeSource, staging: &Path, gate: &Gate) -> Transf
     run
 }
 
-/// A sender that drops the connection once it has delivered `budget` bytes: every range that
-/// fits is delivered whole, the one that would cross the budget and every one after it fail.
 pub struct Cut<'a> {
     inner: &'a dyn RangeSource,
     left: Cell<u64>,
@@ -238,8 +210,6 @@ impl RangeSource for Cut<'_> {
     }
 }
 
-/// A sender that changes the last byte of every range starting at or after `from` (where the
-/// blobs begin): what a damaged path would deliver.
 pub struct Garbled<'a> {
     inner: &'a dyn RangeSource,
     from: u64,

@@ -1,35 +1,5 @@
 // non-lean-yet
 
-//! The ESP32-C3 RISC-V project: a `no_std` Cargo project under `firmware/`.
-//!
-//! Nothing in this module runs a compiler, a linker, a build script, an image
-//! tool or a device tool. It reads and writes project files and **describes**
-//! the three jobs that turn the sources into a flashable image, each of which
-//! `lince-worker` runs as its own explicit isolated job:
-//!
-//! 1. `cargo.vendor` fetches the locked dependency graph once, into `vendor/`
-//!    beside the project. It is the only job granted a network.
-//! 2. `cargo.build` compiles offline against that directory and leaves an ELF.
-//! 3. `espflash.save-image` turns that ELF into [`MERGED`]: **one** image
-//!    holding the whole flash map, because `--merge` writes espflash's own
-//!    bundled second stage boot loader and partition table into it beside the
-//!    application. That is the step that closes the hole — the boot loader and
-//!    the partition table are not derived from the ELF and nothing else in
-//!    this chain can produce them.
-//!
-//! [`steps`] is that chain in order; [`build_request`] carries the build and
-//! the image step together. Installation happens only through the authorized
-//! device adapter in the parent module — a produced image is not evidence
-//! that anything was installed.
-//!
-//! [`adopt_build`] takes the merged image apart again at the three offsets an
-//! installation writes ([`INSTALLED`]), which is reading the flash map rather
-//! than converting anything, and is what keeps the retained configuration and
-//! identity storage at `0x9000` out of every write.
-//!
-//! The target, toolchain and board restrictions here are local to this
-//! provider. The ESP-IDF C project and the iroh camera provider keep theirs.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -52,25 +22,11 @@ use super::{
     Artifact, Built, DebugElf, FirmwareMode, Image, digest, regular_bytes, source_digest,
 };
 
-/// The descriptor that identifies a build target, from 14.
 pub const TARGET_SCHEMA: &str = "ailuros.firmware-target/1";
-/// The versioned pin-binding document saved under `firmware/<name>/`.
 pub const PIN_BINDINGS_SCHEMA: &str = "lince.pin-bindings/1";
-/// The dependency and tool inventory saved with the project.
 pub const DEPENDENCIES_SCHEMA: &str = "ailuros.dependencies/1";
-/// The purchased development board from 14.
 pub const BOARD: &str = "esp32-c3-devkitm-1";
-/// The pinned Rust toolchain. Stable Rust carries the C3 target; no vendor
-/// fork is required for the RISC-V path.
 pub const RUST_TOOLCHAIN: &str = "1.93.0";
-/// Refuses `program`, selected for the C3 job `id`, when it belongs to the S3's ESP Rust toolchain
-/// (Ailuros 14, existing projects: "Verify that a C3 request cannot silently use it"). That
-/// toolchain is the S3's own worker: the Xtensa compiler fork `espup` installs as
-/// [`super::iroh::RUST_TOOLCHAIN`] (or as `esp`, its default name), on which the S3's known
-/// codegen regression is run. Its `cargo` reports a 1.93 version too, so a stated version cannot
-/// tell them apart; its toolchain folder does: its name, and the Xtensa targets under
-/// `lib/rustlib`, which no upstream toolchain carries. Nothing is executed. Both the path as
-/// selected and its resolved form are checked, so a link to it is refused too.
 pub fn own_toolchain(id: &str, program: &Path) -> Result<()> {
     let mut seen = vec![program.to_path_buf()];
     if let Ok(real) = program.canonicalize() {
@@ -101,8 +57,6 @@ pub fn own_toolchain(id: &str, program: &Path) -> Result<()> {
     Ok(())
 }
 
-/// All three C3 job paths use the same compiler release, even if the generic
-/// worker knows how to use other Cargo releases for unrelated projects.
 fn pinned_program(id: &str, provider: &lince_worker::tool::profile::Provider) -> Result<()> {
     own_toolchain(id, &provider.path)?;
     if id.starts_with("cargo.") && provider.version.as_deref() != Some(RUST_TOOLCHAIN) {
@@ -115,139 +69,47 @@ fn pinned_program(id: &str, provider: &lince_worker::tool::profile::Provider) ->
     Ok(())
 }
 
-/// The pinned bare-metal board layer. It stands in the artifact's `idf` field
-/// the way ESP-IDF does for the S3, so one field names the platform SDK of
-/// whichever chip produced the image.
 pub const BOARD_LAYER: &str = "esp-hal-1.0.0";
-/// The Cargo profile the locked build uses.
 pub const PROFILE: &str = "release";
-/// The vendored registry directory, beside the project. A confined build has no network and
-/// `--offline` is fixed, so every locked dependency must already be here; the `cargo.vendor`
-/// capability ([`Step::Vendor`]) fills it once as its own isolated job, and `.cargo/config.toml`
-/// replaces `crates-io` with it.
 pub const VENDOR: &str = "vendor";
-/// The files a confined build is given, by their project-relative path, before `src/**` and the
-/// pin bindings are added. Nothing else travels: no `LICENSE`, no dependency inventory, no
-/// `target.json`, no `board.json`.
 pub const TREE: [(&str, u64); 4] = [
     ("Cargo.toml", 65536),
     ("Cargo.lock", 4 * 1024 * 1024),
     ("rust-toolchain.toml", 8192),
     (".cargo/config.toml", 16384),
 ];
-/// The one image the chain produces: the **whole flash map**, from offset `0`, written by
-/// `espflash save-image --merge` ([`Step::Image`]).
-///
-/// It is one file because the boot loader and the partition table have no other producer. They
-/// are not derived from the ELF a build leaves, and `esptool elf2image` — the alternative route,
-/// [`ALTERNATE_IMAGE_CAPABILITY`] — converts the ELF and nothing else, so it can only finish a
-/// project where something already supplies those two (an ESP-IDF build does, which is what the
-/// iroh provider adopts). espflash carries a reviewed copy of each, per chip, inside its own
-/// binary, and `--merge` writes all three together. Nothing here reimplements a boot loader.
 pub const MERGED: &str = "firmware.bin";
 
-/// The second stage boot loader, installed at offset `0`: the first slice of [`MERGED`].
 pub const BOOTLOADER: &str = "bootloader.bin";
-/// The partition table, installed at offset `0x8000`: the second slice of [`MERGED`].
 pub const PARTITION_TABLE: &str = "partition-table.bin";
-/// The application image, installed at offset `0x10000`: the third slice of [`MERGED`], and the
-/// one part of it that is what the ELF became.
 pub const APPLICATION: &str = "head.bin";
-/// The linked program the build left, with its debug sections, kept beside the images under this
-/// name and recorded in the artifact by digest. It is never installed; it is what a debugger
-/// reads against the running application.
 pub const DEBUG_ELF: &str = "head.elf";
 
-/// Where each installable image sits in the flash map, which is also where it sits in [`MERGED`].
-/// These are `crate::project::installable_offsets` for the C3, named here because the slicing in
-/// [`adopt_build`] reads the merged image at exactly them.
 pub const BOOTLOADER_OFFSET: u32 = 0;
 pub const PARTITION_TABLE_OFFSET: u32 = 0x8000;
 pub const APPLICATION_OFFSET: u32 = 0x10000;
-/// How much of the flash map the partition table may fill. The same bound `image_capacity` in the
-/// parent module gives it, and where the retained configuration and identity storage begins
-/// (`PARTITION_TABLE_OFFSET + PARTITION_TABLE_BYTES` is `0x9000`).
 pub const PARTITION_TABLE_BYTES: u32 = 0x1000;
 
-/// The file names `adopt_build` accepts back from the isolated job: **one**, the merged image, at
-/// offset `0`.
-///
-/// It was three, and three was wrong for this chain: two of them had no producer in it. The image
-/// step ran `esptool elf2image`, which writes the application image and only that, so a build that
-/// completed still left `adopt_build` demanding a `bootloader.bin` and a `partition-table.bin`
-/// that nothing had written — the chain could not finish. One merged image has one producer, and
-/// the three installable images come out of it by [`INSTALLED`] rather than being asked for.
 pub const OUTPUTS: [(&str, u32); 1] = [(MERGED, BOOTLOADER_OFFSET)];
 
-/// The three images an installation writes, in installation order, taken out of [`MERGED`] by
-/// [`adopt_build`] and recorded in the artifact.
-///
-/// Taking the map apart instead of installing the merged file whole is not cosmetic. A merged
-/// image spans `0x9000`–`0x10000` as well, and that is the retained configuration and identity
-/// storage (`crate::project::protected_storage`): writing the merged file at offset `0` would
-/// erase it. Slicing at these three offsets drops that span, so an installation reaches only the
-/// offsets `crate::project::installable_offsets` admits, exactly as before.
 pub const INSTALLED: [(&str, u32); 3] = [
     (BOOTLOADER, BOOTLOADER_OFFSET),
     (PARTITION_TABLE, PARTITION_TABLE_OFFSET),
     (APPLICATION, APPLICATION_OFFSET),
 ];
 
-/// The byte flash is erased to, and therefore the byte `espflash save-image --merge` pads the gaps
-/// between segments with. A slice's trailing run of it is padding, not content, and
-/// [`adopt_build`] trims it so each recorded image is the bytes the tool actually wrote.
 pub const ERASED: u8 = 0xff;
 
-/// The first byte of an ESP image: the boot ROM's own magic. A merged image begins with the boot
-/// loader, so it begins with this byte, and [`adopt_build`] refuses one that does not.
 pub const IMAGE_MAGIC: u8 = 0xE9;
 
-/// The reviewed worker capabilities the three steps of a C3 image run as, by the identifier
-/// `lince-worker`'s registry gives them. They are strings here because this crate describes the
-/// job and never dispatches it: nothing in `crates/ailuros` links the worker, and nothing here
-/// spawns a process.
 pub const VENDOR_CAPABILITY: &str = "cargo.vendor";
 pub const BUILD_CAPABILITY: &str = "cargo.build";
-/// The image step this project names: `espflash save-image --chip <chip> --merge --skip-padding
-/// --flash-freq 80mhz`.
-/// It is preferred over [`ALTERNATE_IMAGE_CAPABILITY`] for one reason — it supplies the boot
-/// loader and the partition table, and nothing else in this chain does.
 pub const IMAGE_CAPABILITY: &str = "espflash.save-image";
-/// The other registered image route, kept and not used here: `esptool elf2image` converts the ELF
-/// into an application image and leaves the boot loader and the partition table to be supplied
-/// from somewhere else. That is right for an ESP-IDF build, which writes all three itself
-/// (`crates/ailuros/src/project/iroh.rs`), and not enough for a bare-metal Cargo project.
 pub const ALTERNATE_IMAGE_CAPABILITY: &str = "esptool.elf2image";
 
-/// The flash read mode and clock frequency written into the image header for the purchased
-/// ESP32-C3-DevKitM-1.
-///
-/// `dio` and `80m` are the conservative pair, and they are what this board is qualified with: the
-/// module's in-package flash is wired for it, the ROM loader reads a `dio` header on every C3
-/// module whatever the die carries, and a quad mode (`qio`) depends on which flash part a given
-/// batch was built with. The S3 camera board's own ESP-IDF configuration already fixes the same
-/// pair (`CONFIG_ESPTOOLPY_FLASHMODE="dio"`, `CONFIG_ESPTOOLPY_FLASHFREQ="80m"`), so one answer
-/// covers both boards and neither is a caller's choice.
-///
-/// **Both image routes write exactly this pair, and neither is a caller's choice.** `esptool
-/// elf2image` ([`ALTERNATE_IMAGE_CAPABILITY`]) writes them into the header as `--flash_mode` and
-/// `--flash_freq`, taking these very words, each matched against that adapter's own closed set
-/// first. The preferred `espflash save-image` route reaches the same header from the other
-/// direction: espflash's own default mode is already `dio`, so that one is left unspoken, and its
-/// default clock is 40 MHz, so the clock **is** spelled — `--flash-freq 80mhz`, which is this
-/// constant in espflash's own `clap` spelling. The two spellings differ (`80m` here for esptool's
-/// closed set, `80mhz` there for clap's) because the two programs accept different words for the
-/// one frequency; the frequency is the same, and it is the one this board is qualified with.
-///
-/// The spelling is tied to this constant by comment and by test rather than by type, because
-/// nothing links the two crates in either direction: see `crates/worker/src/tool/espflash.rs` for
-/// the adapter's argv and `crates/worker/tests/ailuros_tools.rs` for the assertion that it is
-/// the only flash-configuration flag that travels.
 pub const FLASH_MODE: &str = "dio";
 pub const FLASH_FREQ: &str = "80m";
 
-/// `firmware/head/target.json`. A verified board binding and installation map
-/// are separate requirements recorded in `board.json` and `pins.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TargetDescriptor {
@@ -309,14 +171,11 @@ impl TargetDescriptor {
     }
 }
 
-/// Read `target.json` from a Rust firmware project root.
 pub fn descriptor(root: &Path) -> Result<TargetDescriptor> {
     TargetDescriptor::read(&regular_bytes(&root.join("target.json"), 16384)?)
 }
 
 impl TargetDescriptor {
-    /// Reads and validates the bytes of a `target.json`, wherever they are kept: a project folder
-    /// on disk or a member of an `.ailuros` session.
     pub fn read(bytes: &[u8]) -> Result<TargetDescriptor> {
         if bytes.len() > 16384 {
             return Err("Firmware target document exceeds 16 KiB".into());
@@ -327,7 +186,6 @@ impl TargetDescriptor {
         Ok(document)
     }
 
-    /// The document's bytes, pretty-printed with a final newline.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         self.validate()?;
         let mut bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
@@ -336,7 +194,6 @@ impl TargetDescriptor {
     }
 }
 
-/// How a mapped signal reaches the board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PinRole {
@@ -348,8 +205,6 @@ pub enum PinRole {
     Reset,
 }
 
-/// One mapped pin. `net` references an actual net from 10 for a wired build
-/// and stays absent while the binding is still a bench exercise.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pin {
@@ -358,7 +213,6 @@ pub struct Pin {
     pub role: PinRole,
 }
 
-/// The pin map edited in the Inspector, by signal name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PinBindings {
@@ -372,8 +226,6 @@ struct PinDocument {
     by_signal: BTreeMap<String, Pin>,
 }
 
-/// GPIOs this board cannot offer: the in-package flash lines on the C3 and the
-/// flash/PSRAM and USB lines on the S3.
 fn reserved(chip: Chip) -> &'static [(u8, u8, &'static str)] {
     match chip {
         Chip::Esp32C3 => &[
@@ -402,8 +254,6 @@ impl PinBindings {
         self.by_signal.is_empty()
     }
 
-    /// Explain conflicts before compiling: an out-of-range pin, a reserved
-    /// pin, a duplicate pin or an unusable net is named with its signal.
     pub fn validate(&self, chip: Chip) -> Result<()> {
         if self.by_signal.len() > 64 {
             return Err("A pin map carries at most 64 signals".into());
@@ -456,7 +306,6 @@ impl PinBindings {
         Ok(())
     }
 
-    /// Reads and validates the bytes of a `pins.json` for `chip`, wherever they are kept.
     pub fn read(bytes: &[u8], chip: Chip) -> Result<PinBindings> {
         if bytes.len() > 65536 {
             return Err("Pin binding document exceeds 64 KiB".into());
@@ -475,8 +324,6 @@ impl PinBindings {
         Ok(bindings)
     }
 
-    /// The document's bytes for `chip`. Validation happens first, so an unusable map is never
-    /// written.
     pub fn bytes(&self, chip: Chip) -> Result<Vec<u8>> {
         self.validate(chip)?;
         let document = PinDocument {
@@ -486,9 +333,6 @@ impl PinBindings {
         serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())
     }
 
-    /// Whether this map can drive a wired build over `nets`, the actual nets of the project's
-    /// sheet (10): every signal must name one of them. Each signal without a net, and each net
-    /// the sheet does not have, is named.
     pub fn wired(&self, nets: &BTreeSet<String>) -> Result<()> {
         if self.by_signal.is_empty() {
             return Err("A wired build needs at least one mapped pin".into());
@@ -514,7 +358,6 @@ impl PinBindings {
         }
     }
 
-    /// The nets referenced from 10, for the wired-build cross-check.
     pub fn nets(&self) -> BTreeSet<&str> {
         self.by_signal
             .values()
@@ -523,9 +366,6 @@ impl PinBindings {
     }
 }
 
-/// The digest an artifact records so a pin change after compilation rejects
-/// the stale image. An empty map digests to the empty string, which is what an
-/// ESP-IDF project without a pin map carries, so S3 artifacts stay unchanged.
 pub fn bindings_sha384(bindings: &PinBindings) -> Result<String> {
     if bindings.is_empty() {
         return Ok(String::new());
@@ -539,7 +379,6 @@ pub fn bindings_sha384(bindings: &PinBindings) -> Result<String> {
     ))
 }
 
-/// Read `pins.json`. A project without one has no bindings, not an error.
 pub fn bindings(root: &Path) -> Result<PinBindings> {
     let path = root.join("pins.json");
     if !path.exists() {
@@ -548,15 +387,11 @@ pub fn bindings(root: &Path) -> Result<PinBindings> {
     PinBindings::read(&regular_bytes(&path, 65536)?, super::board(root)?.chip()?)
 }
 
-/// Save `pins.json`. Validation happens first so an unusable map never lands.
 pub fn write_bindings(root: &Path, bindings: &PinBindings) -> Result<()> {
     let bytes = bindings.bytes(super::board(root)?.chip()?)?;
     fs::write(root.join("pins.json"), bytes).map_err(|e| e.to_string())
 }
 
-/// The locked Cargo inputs the project carries: the pinned toolchain, the
-/// target, the dependency lock, the build profile and the enabled features.
-/// Two of these compared field by field tell a builder what moved.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Locked {
@@ -568,8 +403,6 @@ pub struct Locked {
 }
 
 impl Locked {
-    /// Name the first field that differs, so a changed build input is
-    /// reported as itself rather than as a failed compilation.
     pub fn locked_matches(&self, other: &Locked) -> Result<()> {
         for (field, mine, theirs) in [
             ("toolchain", &self.toolchain, &other.toolchain),
@@ -606,7 +439,6 @@ fn metadata_table(manifest: &toml::Value) -> Option<&toml::value::Table> {
         .as_table()
 }
 
-/// Read the locked Cargo inputs from a Rust firmware project.
 pub fn locked(root: &Path) -> Result<Locked> {
     let descriptor = descriptor(root)?;
     let manifest: toml::Value = toml::from_str(
@@ -685,9 +517,6 @@ pub fn locked(root: &Path) -> Result<Locked> {
     })
 }
 
-/// One Cargo build, described but never started. `lince-worker`'s `cargo.build`
-/// adapter runs it as an explicit isolated job with its own working directory
-/// and this environment, and returns the images to [`adopt_build`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BuildRequest {
@@ -695,79 +524,30 @@ pub struct BuildRequest {
     pub manifest: String,
     pub locked: Locked,
     pub env: BTreeMap<String, String>,
-    /// The vendored registry the isolated job resolves every locked dependency from, as a
-    /// declared read-only directory. The job grants it read and execute and never writes it;
-    /// without it the job is unavailable and names this field, because a confined build has no
-    /// network to fall back on.
     pub vendored: String,
-    /// What turns the ELF this build leaves into a flashable image. A build alone produces no
-    /// image: `cargo build` links a program, and an ESP32 boot ROM loads an image. This field is
-    /// the second half, described and never started.
     pub image: ImageRequest,
 }
 
-/// One `espflash save-image --merge` run, described but never started: the step between a linked
-/// program and an image a board can be written with.
-///
-/// **The chip is the only field that reaches `argv`**, and it is matched against the image
-/// capability's own closed set before it does, so nothing a caller wrote can become a word of it.
-/// The flash mode, frequency and capacity are carried as the board's recorded qualification: the
-/// preferred route takes espflash's documented defaults for all three (see [`FLASH_MODE`]), and
-/// the alternative `esptool` route writes them into the header from its own closed sets. Nothing
-/// in it names a port, a transport or a device: an image is a file, and installing one stays with
-/// the authorized device adapter.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImageRequest {
-    /// The reviewed worker capability this runs as ([`IMAGE_CAPABILITY`]).
     pub capability: String,
-    /// The chip the image header declares, as [`Chip::id`] writes it.
     pub chip: String,
-    /// The flash read mode, clock frequency and capacity the header declares. The first two come
-    /// from the board's own qualification ([`FLASH_MODE`], [`FLASH_FREQ`]); the capacity comes
-    /// from the selected profile's `minimum_flash_bytes` ([`flash_size`]), never from a literal.
     pub flash_mode: String,
     pub flash_freq: String,
     pub flash_size: String,
-    /// The linked program this reads, by the path it lands at **inside the build job's own
-    /// staging folder**: `target/<triple>/<profile>/<binary>`. The build job's
-    /// `CARGO_TARGET_DIR` is a `target` folder inside that staging tree, so this is where Cargo
-    /// writes and where the caller finds what to hand on.
     pub elf: String,
-    /// The image this writes, by the one name `adopt_build` admits ([`MERGED`]): the whole flash
-    /// map, from offset `0`, with the boot loader and the partition table in it.
     pub output: String,
 }
 
-/// One step of a C3 image, in the order the steps run. A caller dispatches each as its own
-/// isolated job — a separate reservation, a separate staging tree, a separate confinement — and
-/// **this crate starts nothing**: these are descriptions, and the worker's reviewed capabilities
-/// are what run them.
-///
-/// The order is the whole point, and each step exists because the next one cannot do its work
-/// without it:
-///
-/// 1. [`Step::Vendor`] fetches the locked dependency graph once, into a directory beside the
-///    project. It is the only step granted a network.
-/// 2. [`Step::Build`] compiles, offline, resolving every dependency from that directory. It
-///    leaves an ELF: a linked program, which no boot ROM can load.
-/// 3. [`Step::Image`] turns that ELF into [`MERGED`], the whole flash map: the application image,
-///    and beside it the second stage boot loader and the partition table, which espflash carries
-///    itself. Its output is the one file [`adopt_build`] validates.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Step {
-    /// `cargo.vendor`: the locked graph, fetched once into `into`.
-    ///
-    /// `into` must not exist when the job starts — a vendored registry is written whole and
-    /// merged into nothing — so a project that was vendored before has that directory removed
-    /// first, by whoever asks for the step. Nothing here removes a builder's files.
     Vendor {
         capability: String,
         manifest: String,
         into: String,
     },
-    /// `cargo.build`: the project compiled offline against `vendored`, leaving `elf`.
     Build {
         capability: String,
         manifest: String,
@@ -775,7 +555,6 @@ pub enum Step {
         vendored: String,
         elf: String,
     },
-    /// `espflash.save-image`: `elf` becomes `output`, the merged flash map.
     Image {
         capability: String,
         chip: String,
@@ -788,7 +567,6 @@ pub enum Step {
 }
 
 impl Step {
-    /// The reviewed worker capability this step runs as.
     pub fn capability(&self) -> &str {
         match self {
             Step::Vendor { capability, .. }
@@ -799,9 +577,6 @@ impl Step {
 }
 
 impl BuildRequest {
-    /// The exact argument vector the isolated job runs. `--locked` and
-    /// `--offline` together make an absent dependency name the missing package
-    /// before a build attempts any network access.
     pub fn arguments(&self) -> Vec<String> {
         let mut arguments = vec![
             "build".to_owned(),
@@ -823,9 +598,6 @@ impl BuildRequest {
     }
 }
 
-/// Describe the Cargo job for a chip. Nothing here executes a compiler, a
-/// linker or a build script; the parent module keeps `compile` and
-/// `compile_tests` as the current Nix ESP-IDF path for the S3.
 pub fn build_request(root: &Path, chip: Chip) -> Result<BuildRequest> {
     let descriptor = descriptor(root)?;
     if descriptor.chip != chip.id() {
@@ -871,12 +643,6 @@ pub fn build_request(root: &Path, chip: Chip) -> Result<BuildRequest> {
     })
 }
 
-/// The `--flash_size` word for a board, from its own `minimum_flash_bytes` and from nothing else.
-///
-/// The image capability accepts a closed set of capacities; a profile whose capacity is not one
-/// of them is refused here, while the project is still being described, rather than producing an
-/// image header no loader would read. `BoardProfile::validate` already keeps a profile to whole
-/// mebibytes its chip supports, so this is the second gate on the same fact.
 pub fn flash_size(profile: &BoardProfile) -> Result<&'static str> {
     match profile.minimum_flash_bytes {
         4_194_304 => Ok("4MB"),
@@ -890,7 +656,6 @@ pub fn flash_size(profile: &BoardProfile) -> Result<&'static str> {
     }
 }
 
-/// The package name the manifest declares, which is the name Cargo gives the binary it links.
 fn package_name(root: &Path) -> Result<String> {
     let manifest: toml::Value = toml::from_str(
         std::str::from_utf8(&regular_bytes(&root.join("Cargo.toml"), 65536)?)
@@ -913,33 +678,12 @@ fn package_name(root: &Path) -> Result<String> {
     Ok(name.to_owned())
 }
 
-/// Where the build leaves its linked program, by the path it lands at inside the build job's own
-/// staging folder: `target/<triple>/<profile>/<binary>`.
-///
-/// The build job's `CARGO_TARGET_DIR` is a `target` folder inside that staging tree, and the
-/// profile decides the directory under it, so this is the one path the image step reads. The
-/// binary's name is the package's, which is what Cargo names a `src/main.rs` target.
 fn elf_path(root: &Path, target: &str, profile: &str) -> Result<String> {
     let elf = format!("target/{target}/{profile}/{}", package_name(root)?);
     travels(&elf)?;
     Ok(elf)
 }
 
-/// The three steps that turn this project's sources into a flashable image, in the order they
-/// run: fetch the locked dependencies, compile offline against them, and turn the linked program
-/// into the merged flash map. Nothing here is started — see [`Step`].
-///
-/// Two things are checked here that only the whole chain can check, and both are refused while
-/// the project is still being described rather than at a compiler or a loader:
-///
-/// - **the project declares a binary target.** A library leaves no ELF, so there would be nothing
-///   for the image step to read. [`export`] writes `src/main.rs`, so a generated project has one;
-///   this is the check that a project someone edited still does. The entry point is `src/main.rs`
-///   or a `[[bin]]` section, and the refusal says so.
-/// - **the locked features are the project's default features.** The reviewed `cargo.build`
-///   capability passes no `--features` word — a feature list is caller text and never reaches
-///   `argv` — so the features a build enables are the manifest's defaults. A project whose
-///   locked set differs from its defaults would record features it had not built.
 pub fn steps(root: &Path, chip: Chip) -> Result<Vec<Step>> {
     let request = build_request(root, chip)?;
     if !root.join("src/main.rs").is_file() && !has_binary_section(root)? {
@@ -976,7 +720,6 @@ pub fn steps(root: &Path, chip: Chip) -> Result<Vec<Step>> {
     ])
 }
 
-/// Whether the manifest declares a `[[bin]]` section.
 fn has_binary_section(root: &Path) -> Result<bool> {
     let manifest: toml::Value = toml::from_str(
         std::str::from_utf8(&regular_bytes(&root.join("Cargo.toml"), 65536)?)
@@ -989,7 +732,6 @@ fn has_binary_section(root: &Path) -> Result<bool> {
         .is_some_and(|bins| !bins.is_empty()))
 }
 
-/// Refuses a project whose locked features are not its default features, naming both sets.
 fn default_features_are_locked(root: &Path, locked: &[String]) -> Result<()> {
     let manifest: toml::Value = toml::from_str(
         std::str::from_utf8(&regular_bytes(&root.join("Cargo.toml"), 65536)?)
@@ -1020,20 +762,6 @@ fn default_features_are_locked(root: &Path, locked: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Every file of the firmware project, by its project-relative path: `Cargo.toml`, `Cargo.lock`,
-/// `rust-toolchain.toml`, `.cargo/config.toml`, `src/**` and the pin bindings the board profile
-/// resolved. This is what a confined build is given; nothing else travels.
-///
-/// **Only `src/` is walked, for Rust sources.** Every other path is named here, read back as a
-/// bounded regular file and checked to be relative before it enters the map; under `src/` every
-/// regular `.rs` file travels, so a module the builder adds builds, within the bounds of
-/// `rust_sources`. `LICENSE`, `requirements/dependencies.json`, `target.json`, `board.json`,
-/// `build/`, `target/` and anything a builder left beside them are not named, so they cannot
-/// travel — the same reason a closure has no `from_dir`.
-///
-/// The project's own locked inputs are read first ([`locked`]), so a tree that would not have
-/// described a reproducible build is refused here rather than at the compiler. Nothing is
-/// spawned: this describes the job, it never runs it.
 pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
     if chip != Chip::Esp32C3 {
         return Err(
@@ -1086,18 +814,10 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
     Ok(tree)
 }
 
-/// The most files a firmware project's tree may hold, its sources and manifests together. The
-/// tree travels to the Cargo jobs as one input, so this is its whole bound
-/// ([`chain`]'s tree limits), not the launcher's handle count.
 pub const TREE_FILES: usize = 256;
 
-/// The most Rust sources a firmware project's `src/` may hold, how deep its folders may nest and
-/// how large one source may be.
 const SOURCES: (usize, usize, u64) = (TREE_FILES, 8, 1024 * 1024);
 
-/// Every Rust source under `root/src`, by its project-relative path: regular `.rs` files only,
-/// within [`SOURCES`]. A link is refused by name rather than followed, and anything that is not a
-/// Rust source (notes, keys, build output) stays behind.
 fn rust_sources(root: &Path) -> Result<Vec<(String, Vec<u8>)>> {
     let (most, deepest, largest) = SOURCES;
     let mut found = Vec::new();
@@ -1137,10 +857,6 @@ fn rust_sources(root: &Path) -> Result<Vec<(String, Vec<u8>)>> {
     Ok(found)
 }
 
-/// Whether a project-relative path may travel in a staged tree: relative, `/`-separated, with no
-/// empty, `.` or `..` component, no backslash and no drive letter. The worker enforces the same
-/// rules when it stages the tree; naming them here means a path that could never be staged is
-/// refused while the project is still being described.
 fn travels(path: &str) -> Result<()> {
     if path.is_empty() || path.starts_with('/') || path.ends_with('/') {
         return Err(format!("Firmware tree path `{path}` must be relative"));
@@ -1160,14 +876,6 @@ fn travels(path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Each installable image's span in a merged flash image: where it starts, and where the next
-/// thing starts.
-///
-/// The application runs to the end of the image, so its bound is the image's own length. The span
-/// between the partition table and the application — `0x9000` to `0x10000` — is the retained
-/// configuration and identity storage, and it is deliberately not one of these: dropping it is how
-/// a merged image becomes three installable images that reach only the offsets
-/// `crate::project::installable_offsets` admits.
 const SPANS: [(&str, u32, Option<u32>); 3] = [
     (BOOTLOADER, BOOTLOADER_OFFSET, Some(PARTITION_TABLE_OFFSET)),
     (
@@ -1178,13 +886,6 @@ const SPANS: [(&str, u32, Option<u32>); 3] = [
     (APPLICATION, APPLICATION_OFFSET, None),
 ];
 
-/// Take a merged flash image apart into the three images an installation writes.
-///
-/// This converts nothing. `espflash save-image --merge` writes each segment at its real flash
-/// address and fills the gaps with the erase pattern, so the merged image **is** the flash map and
-/// reading it at [`SPANS`] is reading that map. The trailing erase pattern of each span is
-/// padding the tool wrote and not content, so it is trimmed: what is recorded is the bytes the
-/// tool actually put there, and the digest of each image is a digest of those bytes.
 pub(crate) fn split(merged: &[u8]) -> Result<Vec<(&'static str, u32, Vec<u8>)>> {
     let length = merged.len();
     let mut images = Vec::with_capacity(SPANS.len());
@@ -1217,9 +918,6 @@ pub(crate) fn split(merged: &[u8]) -> Result<Vec<(&'static str, u32, Vec<u8>)>> 
     Ok(images)
 }
 
-/// The separate segments have already been compared with their recorded
-/// hashes. Read the kept map independently, including the gaps between
-/// writable regions, both on import and when rechecking an artifact.
 pub(crate) fn verify_map(merged: &[u8], images: &[Image]) -> Result<()> {
     let parts = split(merged)?;
     if images.len() != parts.len() {
@@ -1233,26 +931,6 @@ pub(crate) fn verify_map(merged: &[u8], images: &[Image]) -> Result<()> {
     Ok(())
 }
 
-/// Validate the merged image the chain returned, take it apart into the three
-/// images an installation writes, and record them as an artifact. They are
-/// written under `build/`, verified against the project and the selected
-/// board, and only then written to `build/lince-artifact.json`.
-///
-/// **One output, three images.** The chain returns [`MERGED`] and nothing else
-/// ([`OUTPUTS`]): the whole flash map, written by `espflash save-image
-/// --merge`, holding espflash's own boot loader and partition table beside the
-/// application the ELF became. That one file is what is validated here — a
-/// name this project admits, bytes that are there, a size the selected board's
-/// flash can hold, and the boot ROM's own magic byte first. The three images
-/// recorded in the artifact are its slices at [`INSTALLED`]'s offsets, by
-/// [`split`].
-///
-/// **The build record.** `elf` is the linked program the `cargo.build` job left at
-/// [`BuildRequest`]'s `image.elf`, kept as [`DEBUG_ELF`] beside the images and never installed.
-/// The artifact records it by digest with the locked inputs (toolchain, target, lockfile, profile,
-/// features), the exact compiler the ELF names in its own `.comment` section, and the verified
-/// board revision the occurrence was bound to. The ELF must be the application's: its entry
-/// address is the one the application image header carries.
 pub fn adopt_build(
     root: &Path,
     outputs: &BTreeMap<String, Vec<u8>>,
@@ -1361,13 +1039,8 @@ pub fn adopt_build(
     Ok(artifact)
 }
 
-/// Read the build's ELF for what an artifact records from it: that it is a 32-bit little-endian
-/// RISC-V program, the compiler that wrote it (rustc's own `.comment` entry, which must be the
-/// pinned `toolchain`) and that it kept its debug sections. Returns the compiler's entry and the
-/// program's entry address.
 pub fn debug_elf(elf: &[u8], toolchain: &str) -> Result<(String, u32)> {
     const SECTION_HEADER: usize = 40;
-    /// `EM_RISCV`, the ELF machine number of a RISC-V program.
     const EM_RISCV: usize = 243;
     let field = |at: usize, width: usize| -> Result<usize> {
         let bytes = at
@@ -1452,8 +1125,6 @@ pub mod sample;
 pub mod board;
 "#;
 
-/// The portable sample encoding, kept as a real file so the generated project and the RV32I
-/// bench program of `bench_firmware` (`firmware/bench/main.rs`) compile the same source.
 const SAMPLE_RS: &str = include_str!("../../firmware/c3/src/sample.rs");
 
 const CONTROL_RS: &str = r#"//! The clocked update, over samples and limits only.
@@ -1953,23 +1624,6 @@ overflow-checks = true
 panic = "abort"
 "#;
 
-/// The firmware project's resolved lockfile, generated once by `cargo generate-lockfile` against
-/// the manifest above and kept beside this crate as an asset.
-///
-/// It is **resolved, not hand-written**: 121 entries, every external one carrying the checksum
-/// crates.io publishes for it. It was resolved by cargo 1.93.0, the pinned toolchain, so every
-/// package in it builds with that compiler: newer `esp-metadata-generated`, `esp-rom-sys` and
-/// `esp32c3` releases require rustc 1.100 and a build with them stops before compiling. Resolution needs the registry index, which no confined job has, so
-/// it is done once here rather than asked of every builder — `cargo.vendor` fills `vendor/` from
-/// this lockfile and every build after that is `--locked` and offline. Regenerate it by running
-/// `cargo generate-lockfile` in an exported project and copying the result back.
-///
-/// **Every package in it comes from crates.io, and that is a requirement, not an observation.**
-/// `cargo.vendor` does not declare `git` as an executable path, so a graph carrying a git
-/// dependency would be refused rather than fetched; see that capability's own `needs` in
-/// `crates/worker/src/tool/cargo.rs` for why the boundary is drawn there. The manifest above is a
-/// fixed string naming one dependency, so nothing Lince generates can cross it, and
-/// [`the_firmware_graph_is_registry_only`] holds the lockfile to it.
 const CARGO_LOCK: &str = include_str!("../../firmware/c3/Cargo.lock");
 
 const RUST_TOOLCHAIN_TOML: &str = r#"[toolchain]
@@ -2073,11 +1727,6 @@ const DEPENDENCIES_JSON: &str = r#"{
 }
 "#;
 
-/// The shared `no_std` controller sources that go under `firmware/`.
-///
-/// The clocked update over samples and limits (`control.rs`) is separate from
-/// the board driver (`driver.rs`), so the same logic runs in host tests and in
-/// the target build.
 pub fn controller_source() -> Vec<(&'static str, &'static str)> {
     vec![
         ("src/lib.rs", LIB_RS),
@@ -2088,8 +1737,6 @@ pub fn controller_source() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
-/// Every file the generated C3 project carries, excluding `board.json` and
-/// `pins.json`, which `export` writes from the selected profile.
 pub fn source_files() -> Vec<(&'static str, &'static str)> {
     let mut files = vec![
         ("LICENSE", include_str!("../../../../LICENSE")),
@@ -2108,9 +1755,6 @@ fn target_json() -> Result<String> {
     serde_json::to_string_pretty(&TargetDescriptor::default()).map_err(|e| e.to_string())
 }
 
-/// The generated pin map for the wired bench head. Every signal the board
-/// entry point names appears here with no net yet: a wired build binds the
-/// actual nets from 10 in the Inspector.
 pub fn starter_bindings() -> PinBindings {
     PinBindings {
         by_signal: BTreeMap::from([
@@ -2142,11 +1786,6 @@ pub fn starter_bindings() -> PinBindings {
     }
 }
 
-/// Every file of the editable Rust firmware project for `board_id`, by its path inside the
-/// project, without touching a disk: the generated sources, `target.json`, the board profile as
-/// `board.json` and the starter pin map as `pins.json`. It carries no credentials, keys or
-/// enrollment state. [`export`] writes exactly these; an `.ailuros` session stages them under
-/// `firmware/<name>/`.
 pub fn starter(board_id: &str) -> Result<(BoardProfile, Vec<(String, Vec<u8>)>)> {
     let profile = crate::profile::builtin(board_id)?;
     if profile.chip()? != Chip::Esp32C3 {
@@ -2168,16 +1807,12 @@ pub fn starter(board_id: &str) -> Result<(BoardProfile, Vec<(String, Vec<u8>)>)>
     Ok((profile, files))
 }
 
-/// Create the editable Rust firmware project. It never overwrites existing
-/// work and contains no credentials, keys or enrollment state.
 pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
     let (profile, files) = starter(board_id)?;
     write_new(destination, files)?;
     Ok(profile)
 }
 
-/// Writes `files`, each by its path inside the project, into `destination`, which must be empty
-/// or absent and not a link. No file is replaced: each is created new.
 pub fn write_new(destination: &Path, files: Vec<(String, Vec<u8>)>) -> Result<()> {
     if destination.exists()
         && fs::read_dir(destination)
@@ -2266,11 +1901,6 @@ mod tests {
         assert!(export(folder.path(), crate::profile::DEFAULT_BOARD).is_err());
     }
 
-    /// `cargo.vendor` declares no `git` executable path, so the one graph Lince asks it to fetch
-    /// has to be reachable from the registry alone. The manifest is a fixed string naming one
-    /// crates.io dependency, and this holds the resolved lockfile to the same boundary: if a
-    /// regeneration ever pulls in a git source, this fails here — while the project is being
-    /// described — instead of at a confined fetch that cannot start the program it would need.
     #[test]
     fn the_firmware_graph_is_registry_only() {
         const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";

@@ -1,5 +1,3 @@
-//! A staged publication and its corresponding signed review. Editing a draft
-//! invalidates the approval before another stage can be enabled.
 use super::*;
 use serde_json::json;
 use transfer::Command;

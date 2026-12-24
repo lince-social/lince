@@ -1,5 +1,3 @@
-//! Collaborative document membership, deltas, and cursor delivery.
-
 use std::collections::{HashMap, HashSet};
 
 use engine::{EngineError, performance::Span};
@@ -134,7 +132,6 @@ impl Session {
         }
     }
 
-    /// Watches changes to live collaborative cursors.
     pub fn presence_changes(&self) -> Receiver<u64> {
         self.engine.presence.changes()
     }

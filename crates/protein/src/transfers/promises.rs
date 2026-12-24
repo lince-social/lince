@@ -1,5 +1,3 @@
-//! Promise rows, their agreement status, and controls available to the viewer.
-
 use super::{
     projection::{RecordIndex, attach_action_access, first_by_key},
     viewer::TransferViewer,

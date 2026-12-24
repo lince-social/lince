@@ -1,5 +1,3 @@
-//! Frequency definitions, activation metadata, and the next scheduled time.
-
 use std::collections::{HashMap, HashSet};
 
 use nucleus::karma::ScheduleCursorLifecycle;

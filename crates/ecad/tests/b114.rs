@@ -1,7 +1,3 @@
-//! Workspace stage 114: update a library part without losing local work. The Lince parts fixture
-//! (`tests/support/parts.rs`) is built in a scratch directory; its LED is fetched, pinned
-//! and forked, placed twice, one local mapping is changed, and the fixture's upstream update
-//! (revision 2: pins renamed, `Sim.Pins` swapped) is published and reviewed three-way.
 #[path = "support/parts.rs"]
 mod fixture;
 
@@ -63,7 +59,6 @@ fn pin(instance: u64, terminal: u64) -> Pin {
     Pin { instance, terminal }
 }
 
-/// Model pins of both instances' terminals 1 and 2.
 fn model_pins(doc: &Document) -> Vec<Option<String>> {
     [pin(1, 1), pin(1, 2), pin(2, 1), pin(2, 2)]
         .into_iter()
@@ -83,8 +78,6 @@ fn some(v: &str) -> Option<String> {
     Some(v.to_string())
 }
 
-/// The fixture built, the LED pinned and forked, placed as D1 and D2 with both cathodes on GND,
-/// pin 1 mapped locally to model pin K; then the upstream update published and fetched.
 async fn setup(dir: &Path) -> (Fork, Document, Package) {
     fixture::build(dir).await.unwrap();
     let pinned = led(dir).await;
@@ -155,9 +148,6 @@ async fn setup(dir: &Path) -> (Fork, Document, Package) {
     (fork, doc, upstream)
 }
 
-/// The completion check, resolved: the conflict is settled for the local mapping, the review
-/// refuses a merged mapping that maps one model pin twice, and the accept writes one revision that
-/// both instances see, with their connections kept by terminal identity.
 #[tokio::test]
 async fn a_conflicting_refresh_is_resolved_without_remapping_by_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -303,8 +293,6 @@ async fn a_conflicting_refresh_is_resolved_without_remapping_by_name() {
     assert!(again.problems().is_empty() && again.renamed.is_empty());
 }
 
-/// The completion check, undone: upstream's swapped mapping is chosen and accepted, then the
-/// accept is undone as a new revision that restores the local mapping and the pinned revision.
 #[tokio::test]
 async fn an_accepted_refresh_is_undone_as_a_new_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -344,8 +332,6 @@ async fn an_accepted_refresh_is_undone_as_a_new_revision() {
     assert_eq!(doc.design().select(pin(2, 1)).unwrap().net, Some(GND));
 }
 
-/// A review is an overlay over one document revision and one fork version: a later edit makes it
-/// stale, and an undo is refused once the part changed after the accept.
 #[tokio::test]
 async fn stale_reviews_and_undos_are_refused() {
     let dir = tempfile::tempdir().unwrap();

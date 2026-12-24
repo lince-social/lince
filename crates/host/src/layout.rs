@@ -1,32 +1,23 @@
-//! Layout rules for desktop placement and output assignment.
-
 use serde::{Deserialize, Serialize};
 
 pub mod desktop;
 pub mod outputs;
 
-/// Largest supported dimension in logical units.
 pub const LIMIT: f32 = 100_000.0;
 
-/// Source of the requested size along one axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sizing {
-    /// Use the configured size.
     Fixed,
-    /// Follow the measured content size.
     Fit,
-    /// Use the available space.
     Fill,
 }
 
-/// How to present content that exceeds its allocated space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Overflow {
     Clip,
     Scroll,
 }
 
-/// Sizing and overflow rules for a single axis.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Axis {
     pub sizing: Sizing,
@@ -37,7 +28,6 @@ pub struct Axis {
 }
 
 impl Axis {
-    /// Sets a fixed size with the default bounds and clipping.
     pub fn fixed(size: f32) -> Self {
         Self {
             sizing: Sizing::Fixed,
@@ -48,16 +38,10 @@ impl Axis {
         }
     }
 
-    /// Checks that the size and bounds are ordered and within the supported range.
     pub fn valid(self) -> bool {
         self.min >= 1.0 && self.max <= LIMIT && (self.min..=self.max).contains(&self.size)
     }
 
-    /// Selects the requested size and clamps it to the configured bounds.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the bounds are reversed or either bound is NaN.
     pub fn resolve(self, content: f32, available: f32) -> f32 {
         match self.sizing {
             Sizing::Fixed => self.size,
@@ -68,7 +52,6 @@ impl Axis {
     }
 }
 
-/// Placement policy for children in a shared container.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Arrangement {
     Free,
@@ -77,7 +60,6 @@ pub enum Arrangement {
     Grid,
 }
 
-/// Size and placement settings for a layout container.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rules {
     pub axes: [Axis; 2],
@@ -89,7 +71,6 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// Sets fixed width and height with the default free arrangement.
     pub fn fixed(size: impl Into<[f32; 2]>) -> Self {
         Self {
             axes: size.into().map(Axis::fixed),
@@ -101,7 +82,6 @@ impl Rules {
         }
     }
 
-    /// Checks both axes, spacing, and the allowed grid column count.
     pub fn valid(self) -> bool {
         self.axes.into_iter().all(Axis::valid)
             && (0.0..=10_000.0).contains(&self.padding)

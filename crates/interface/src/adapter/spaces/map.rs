@@ -1,4 +1,3 @@
-//! Each Cell owns its source revision, verified packs and tile cache.
 mod feed;
 mod locate;
 mod navigation;

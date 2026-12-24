@@ -1,5 +1,3 @@
-//! A client without the confined worker delegates only laboratory work over
-//! an operator-attached private channel. Model bytes stay on the worker host.
 use super::*;
 
 pub(super) use remote::client::Resources;

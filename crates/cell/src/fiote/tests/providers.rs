@@ -1,6 +1,3 @@
-//! Setup that holds: every field of a Fiote is saved whatever it is doing, read back before it
-//! says "Saved", and one account of this computer serves every Fiote without signing in again.
-
 use super::*;
 use fiote::config::{AccountState, ModelChoice};
 use fiote::connection::{Connection, Profile, Request as ConnectionRequest};
@@ -24,7 +21,6 @@ async fn connections(host: &Host, record: &str, request: ConnectionRequest) -> S
     .unwrap()
 }
 
-/// Saves the fixture's settings as the connection "work" and selects it.
 async fn select_work(host: &Host, record: &str) -> Settings {
     let settings = host.load(record).unwrap().unwrap().settings;
     connections(
@@ -447,9 +443,6 @@ fn another_model_keeps_the_thinking_speed_and_context_it_can_take() {
     assert_eq!(settings.context_budget_bytes, None);
 }
 
-/// An OpenAI-compatible endpoint on 127.0.0.1 that lists three models, two with human names, as
-/// the interface's scripted provider does, for as long as the test runs. Returns its address as
-/// a person types it, ending in `/v1/`.
 async fn named_endpoint() -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -495,7 +488,6 @@ async fn named_endpoint() -> String {
     format!("http://{address}/v1/")
 }
 
-/// What a custom endpoint's account is called: "Custom endpoint · 127.0.0.1:PORT".
 fn endpoint_label(endpoint: &str) -> String {
     format!(
         "Custom endpoint · {}",
@@ -745,10 +737,6 @@ async fn editing_a_connection_cannot_lend_one_server_anothers_catalog() {
     assert!(account.models.is_empty());
 }
 
-/// Plan F1: an account is connected first and its models are discovered after. Connecting needs
-/// no model, lists the account's models with their human names, gives the Fiote the first and
-/// never turns it off; the account is named by what it is and where, never by the protocol it
-/// speaks, and stays one of the Fiote's connections, so Check finds it.
 #[tokio::test]
 async fn connecting_an_endpoint_needs_no_model_and_keeps_the_fiote_on() {
     let (host, _, _root, record, _) = fixture(false).await;
@@ -969,8 +957,6 @@ async fn an_empty_ollama_lists_no_choices_and_does_not_replace_the_working_model
     assert_eq!(selected_model(&host, &record), before);
 }
 
-/// An endpoint that cannot list models is kept for the Fiote to use later; the Fiote keeps what
-/// it had, and the words say why, without starting with "Saved".
 #[tokio::test]
 async fn an_endpoint_that_lists_no_models_is_kept_and_the_fiote_keeps_its_model() {
     let (host, _, _root, record, _) = fixture(false).await;
@@ -1005,8 +991,6 @@ async fn an_endpoint_that_lists_no_models_is_kept_and_the_fiote_keeps_its_model(
     );
 }
 
-/// What a person reads never carries the engine's kind of error: "consequence: Enter a model
-/// name." showed after connecting. Logs keep the whole error.
 #[tokio::test]
 async fn refusals_read_without_the_engine_prefix() {
     let (host, _, _root, record, _) = fixture(false).await;
@@ -1041,8 +1025,6 @@ async fn refusals_read_without_the_engine_prefix() {
     );
 }
 
-/// The Fiotes list shows each child under its prompt parent and says truthfully whether each is
-/// on, from its saved setting.
 #[tokio::test]
 async fn the_fiotes_list_names_each_parent_and_whether_it_is_on() {
     let (host, _, _root, record, _) = fixture(false).await;

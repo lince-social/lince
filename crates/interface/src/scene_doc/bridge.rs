@@ -1,25 +1,3 @@
-//! The link between a scene document's placement and a canvas item in a Room (the workspace
-//! components' `scene::bridge`, parity EM61 and EM62): the Program's part.
-//!
-//! The scene's root uses one Room's frame: a placement's metres are the item's place in that
-//! frame, 100 canvas units to the metre, turned by the Room's home orientation around its home.
-//! A binding names the Room and the item by their persistent ids, written as the backend's
-//! placement identities (`placement_` and the id's 26 digits), so a binding saved here is one the
-//! backend accepts.
-//!
-//! Everything here is plain computation over a [`Canvas`]: the saved rows of the items a command
-//! needs (the selected ones, the linked one, their Rooms and two of their settings), what is
-//! selected, and the Records attached to those items. It is gathered once per command — the
-//! Stage thread gives the selection, and the journal takes the rows where it keeps the scene
-//! ([`ask_rows`], [`StageFacts`]) — and the command then runs on a worker with it. No copy of
-//! the desktop scene is made to bridge the two (stage 005c): a drag of the linked item costs a
-//! handful of rows. What must change on the canvas comes back as a [`Move`], which the Stage
-//! carries out and saves (`Adder::carry`).
-//!
-//! A drag of the linked item reaches the document through the batches the Stage saves
-//! ([`saw`], called where the Stage's sink takes a batch): a new position of a watched placement
-//! that this module did not ask for is told to Content, which records the scene edit.
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -34,26 +12,15 @@ use lince_workspace::scene::bridge as ui;
 use nucleus::canvas::scene::{CanvasBinding, Handle, Scene};
 use nucleus::karma::DecimalValue;
 
-/// What the Stage thread knows for a command: the selected elements with their persistent ids,
-/// the element of the placement asked about, and the saved rows of those on their way from the
-/// journal.
 pub struct StageFacts {
     pub selected: Vec<(ItemId, Option<Pid>)>,
     pub linked: Option<ItemId>,
     pub scene: Option<mpsc::Receiver<Rows>>,
-    /// The copies of the whole desktop scene the journal has made for the Stage's lane, which
-    /// this bridge's requests go through, when the facts were taken (`None`: no journal).
     pub copies: Option<u64>,
 }
 
-/// The setting of a canvas placement that shows a model occurrence: the model document's id and
-/// the occurrence's placement, as two ids (stage 005c). The canvas row holds the occurrence's
-/// identity; the document's link holds the canvas row's.
 pub const OCCURRENCE_KEY: &str = "scene-document.occurrence";
 
-/// The saved rows a command reads of the canvas: placements by id, the Rooms they are members
-/// of, and their Record attachment and occurrence settings. A handful of rows, taken where the
-/// journal keeps the scene; never a copy of it.
 #[derive(Clone, Debug, Default)]
 pub struct Rows {
     pub placements: BTreeMap<Pid, Placement>,
@@ -62,8 +29,6 @@ pub struct Rows {
 }
 
 impl From<lince_scene::Scene> for Rows {
-    /// Every row of a scene a caller already holds whole (an agent's request reads it for its
-    /// own checks), moved, not copied.
     fn from(scene: lince_scene::Scene) -> Rows {
         Rows {
             placements: scene.placements,
@@ -73,8 +38,6 @@ impl From<lince_scene::Scene> for Rows {
     }
 }
 
-/// The rows of placements `wanted` and, for the Showoff's workspace `showoff`, of its bracket and
-/// the Room of its model workbench, read from `scene` in place.
 pub fn extract(scene: &lince_scene::Scene, wanted: &[Pid], showoff: Option<Pid>) -> Rows {
     let mut rows = Rows::default();
     let take = |rows: &mut Rows, pid: Pid| {
@@ -117,8 +80,6 @@ pub fn extract(scene: &lince_scene::Scene, wanted: &[Pid], showoff: Option<Pid>)
     rows
 }
 
-/// Asks `sink`'s journal for the rows of `wanted` (and of the Showoff's bracket in `showoff`),
-/// taken on its thread; `None` for a sink that keeps no scene.
 pub fn ask_rows(
     sink: &mut dyn BatchSink,
     wanted: Vec<Pid>,
@@ -140,33 +101,23 @@ impl std::fmt::Debug for StageFacts {
     }
 }
 
-/// What the Stage thread hands its facts to, there (it only sends them on).
 pub type Facts = Box<dyn FnOnce(StageFacts) + Send>;
 
-/// What a command reads of the canvas.
 #[derive(Clone, Debug, Default)]
 pub struct Canvas {
-    /// The saved workspace the canvas shows.
     pub active: Option<Pid>,
-    /// The selected elements' persistent ids (`None`: an element that is not saved).
     pub selected: Vec<Option<Pid>>,
-    /// The saved rows of the items asked about (`None`: the journal did not answer).
     pub scene: Option<Rows>,
-    /// The Records attached to elements through Item controls, by placement.
     pub attached: Vec<(Pid, Arc<str>)>,
-    /// The copies of the whole desktop scene the journal had made for the Stage's lane (the
-    /// lane of this bridge's requests) when this was gathered: what a link must leave unchanged.
     pub copies: Option<u64>,
 }
 
-/// The linked item and its Room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Target {
     pub placement: Pid,
     pub room: Pid,
 }
 
-/// A linked item's new place on the canvas.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Move {
     pub placement: Pid,
@@ -176,7 +127,6 @@ pub struct Move {
 const DIGITS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const PREFIX: &str = "placement_";
 
-/// A persistent id as the backend's placement identity.
 pub fn uid(pid: Pid) -> String {
     let mut out = String::with_capacity(PREFIX.len() + 26);
     out.push_str(PREFIX);
@@ -186,7 +136,6 @@ pub fn uid(pid: Pid) -> String {
     out
 }
 
-/// The persistent id a placement identity written by [`uid`] names.
 pub fn pid_of(uid: &str) -> Option<Pid> {
     let body = uid.strip_prefix(PREFIX)?;
     if body.len() != 26 {
@@ -226,12 +175,10 @@ fn inverse(q: Quat) -> Quat {
     [-q[0], -q[1], -q[2], q[3]]
 }
 
-/// A decimal's value in canvas units.
 fn units(metres: DecimalValue) -> f64 {
     metres.mantissa() as f64 / 10_f64.powi(i32::from(metres.scale())) * ui::UNITS_PER_METRE
 }
 
-/// Canvas units as exact metres: the shortest decimal that reads back as the same number.
 fn metres(position: [f64; 3]) -> Result<[DecimalValue; 3], String> {
     let mut values = [DecimalValue::from_integer(0); 3];
     for (value, units) in values.iter_mut().zip(position) {
@@ -256,8 +203,6 @@ fn saved(canvas: &Canvas) -> Result<&Rows, String> {
         .ok_or_else(|| ui::NO_CANVAS.to_string())
 }
 
-/// The item and the Room a binding names, checked: both of the shown workspace, the item a
-/// member of that Room, in no group.
 pub fn resolve(canvas: &Canvas, b: &CanvasBinding) -> Result<Target, String> {
     let (Some(placement), Some(room)) = (pid_of(&b.placement), pid_of(&b.room)) else {
         return Err(ui::MISSING.into());
@@ -265,7 +210,6 @@ pub fn resolve(canvas: &Canvas, b: &CanvasBinding) -> Result<Target, String> {
     resolve_ids(canvas, placement, room)
 }
 
-/// The item `placement` and the Room `room`, checked as [`resolve`] checks a binding's.
 pub(super) fn resolve_ids(canvas: &Canvas, placement: Pid, room: Pid) -> Result<Target, String> {
     let scene = saved(canvas)?;
     let here = |workspace: Pid| canvas.active.is_none_or(|a| a == workspace);
@@ -288,8 +232,6 @@ pub(super) fn resolve_ids(canvas: &Canvas, placement: Pid, room: Pid) -> Result<
     Ok(Target { placement, room })
 }
 
-/// The Record the canvas item stands for: the one of the row it shows, or the one attached to
-/// it; two different ones are refused.
 fn record(canvas: &Canvas, placement: Pid) -> Result<Option<String>, String> {
     let scene = saved(canvas)?;
     let produced = match scene.placements.get(&placement).map(|p| &p.content) {
@@ -307,7 +249,6 @@ fn record(canvas: &Canvas, placement: Pid) -> Result<Option<String>, String> {
     Ok(attached.or(produced))
 }
 
-/// The item's place in its Room's frame, in canvas units.
 pub(super) fn local(canvas: &Canvas, t: Target) -> Result<[f64; 3], String> {
     let scene = saved(canvas)?;
     let (Some(p), Some(r)) = (scene.placements.get(&t.placement), scene.rooms.get(&t.room)) else {
@@ -322,7 +263,6 @@ pub(super) fn local(canvas: &Canvas, t: Target) -> Result<[f64; 3], String> {
     Ok(rotate(inverse(r.home_orient), offset))
 }
 
-/// The binding's target, with the Record of the canvas item equal to the linked placement's.
 fn target(canvas: &Canvas, scene: &Scene) -> Result<Target, String> {
     let b = scene.canvas.as_ref().ok_or("No canvas binding.")?;
     let t = resolve(canvas, b)?;
@@ -337,7 +277,6 @@ fn target(canvas: &Canvas, scene: &Scene) -> Result<Target, String> {
     Ok(t)
 }
 
-/// The one selected canvas item and its Room, checked: what a link takes.
 pub(super) fn selected_member(canvas: &Canvas) -> Result<Target, String> {
     let placement = match canvas.selected.as_slice() {
         [Some(pid)] => *pid,
@@ -353,8 +292,6 @@ pub(super) fn selected_member(canvas: &Canvas) -> Result<Target, String> {
     resolve_ids(canvas, placement, member.room)
 }
 
-/// Links the one selected canvas item to placement `handle` of `scene`: the placement takes the
-/// item's place in its Room and its Record.
 pub fn bind(canvas: &Canvas, scene: &mut Scene, handle: &Handle) -> Result<(), String> {
     if scene.canvas.is_some() {
         return Err(ui::ALREADY_BOUND.into());
@@ -389,9 +326,6 @@ pub fn bind(canvas: &Canvas, scene: &mut Scene, handle: &Handle) -> Result<(), S
     Ok(())
 }
 
-/// Where the linked item goes for `scene`'s coordinates: `None` without a binding or when the
-/// item stands there already, the reason when the binding does not hold. Everything is checked
-/// before anything moves.
 pub fn projection(canvas: Option<&Canvas>, scene: &Scene) -> Result<Option<Move>, String> {
     let Some(b) = &scene.canvas else {
         return Ok(None);
@@ -405,8 +339,6 @@ pub fn projection(canvas: Option<&Canvas>, scene: &Scene) -> Result<Option<Move>
     place(canvas, t, coordinates.map(units))
 }
 
-/// Where item `t` goes to stand at `at` (canvas units in its Room's frame): `None` when it
-/// stands there already.
 pub(super) fn place(canvas: &Canvas, t: Target, at: [f64; 3]) -> Result<Option<Move>, String> {
     let room = saved(canvas)?.rooms.get(&t.room).ok_or(ui::MISSING)?;
     let turned = rotate(room.home_orient, at);
@@ -435,17 +367,12 @@ pub(super) fn place(canvas: &Canvas, t: Target, at: [f64; 3]) -> Result<Option<M
     }))
 }
 
-/// The linked placement's persistent id, when `scene` has a binding written here.
 pub fn linked(scene: &Scene) -> Option<Pid> {
     scene.canvas.as_ref().and_then(|b| pid_of(&b.placement))
 }
 
-/// How far, in canvas units, the item may stand from its placement's coordinates and still be
-/// in place: below what a decimal read back from a position can differ by.
 pub(super) const IN_PLACE: f64 = 1e-6;
 
-/// The scene after the linked item was moved on the canvas: its placement takes the item's
-/// place on the axes that moved. `None` when the item stands where the placement says.
 pub fn dragged(canvas: &Canvas, scene: &Scene) -> Result<Option<Scene>, String> {
     let t = target(canvas, scene)?;
     let handle = scene
@@ -473,8 +400,6 @@ pub fn dragged(canvas: &Canvas, scene: &Scene) -> Result<Option<Scene>, String> 
     Ok((next != *scene).then_some(next))
 }
 
-/// The placements whose saved positions are watched, each with the position this module asked
-/// for last (its own move is not a drag), and Content's poster.
 struct Watching {
     poster: Poster,
     placements: Vec<(Pid, Option<[f64; 3]>)>,
@@ -482,7 +407,6 @@ struct Watching {
 
 static WATCH: Mutex<Option<Watching>> = Mutex::new(None);
 
-/// Watches exactly `placements` (the linked items of the open documents).
 pub fn watch(poster: Poster, placements: &[Pid]) {
     let Ok(mut guard) = WATCH.lock() else { return };
     if placements.is_empty() {
@@ -502,7 +426,6 @@ pub fn watch(poster: Poster, placements: &[Pid]) {
     *guard = Some(Watching { poster, placements });
 }
 
-/// The next saved position of `placement` equal to `pos` is this module's own.
 pub fn expect(placement: Pid, pos: WorldPos) {
     if let Ok(mut guard) = WATCH.lock()
         && let Some(entry) = guard
@@ -513,9 +436,6 @@ pub fn expect(placement: Pid, pos: WorldPos) {
     }
 }
 
-/// A batch the Stage saves (on the Stage thread, where its sink takes it): a watched
-/// placement's new position that was not asked for here is a drag, told to Content. Costs one
-/// uncontended lock while nothing is linked.
 pub fn saw(batch: &Batch) {
     let Ok(mut guard) = WATCH.lock() else { return };
     let Some(watching) = guard.as_mut() else {

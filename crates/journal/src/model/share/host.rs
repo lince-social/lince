@@ -1,26 +1,3 @@
-//! The host of a tiny model document (stage 010): its store, its policy and invitations, the
-//! grants compiled from them, one projection per kind of reader, and the sessions it serves.
-//!
-//! The host owns the [`ModelStore`]: its own operator's edits ([`Host::accept_local`]) and the
-//! sessions' edits ([`Ask::Edit`]) are accepted there, through field-level acceptance, and each
-//! accepted edit is folded into every projection, whose tree keeps its chunks content-addressed
-//! in one map shared by all projections. A projection whose rows an edit does not change keeps
-//! every chunk; one whose rows it changes rewrites the leaf and its branches.
-//!
-//! Every request is served against the grant the policy gives its principal when it is served,
-//! whatever the request says: a session closed by a revocation is unknown, a chunk is served
-//! only to a session it was offered to, and an edit is recorded with the session's own actor.
-//!
-//! **Entry and caps** (stage 011). [`Ask::Preflight`] is answered with a [`Description`] of
-//! each profile's cost, computed from the same projection and chunk manifest a join's welcome
-//! then carries, and redeems nothing. A join's chunk bytes are reserved against the host's
-//! [`Caps`] in the same step that admits it, so two joins cannot each spend the same capacity;
-//! a fetch draws on its session's reservation, and what a session did not use returns when it
-//! has entered or ends. Each principal's [`Account`] persists across its sessions: a chunk is
-//! charged to it once, so a reconnect neither resets a cap nor pays twice for a lost answer.
-//! A join with a request id the host has seen from the same principal is the same join: it is
-//! answered again, and redeems, reserves and counts nothing again.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io;
 use std::sync::Arc;
@@ -44,50 +21,31 @@ use crate::model::store::{Accepted, MAX_REQUEST, ModelStore, Refusal};
 use crate::model::tree::{self, Revision, Tree};
 use crate::storage::{DirStorage, Storage};
 
-/// Recent edits whose ops a session that comes back can be sent instead of chunks.
 pub const WINDOW: usize = 256;
-/// Revisions of each projection the host recognises as one a session may hold.
 pub const HISTORY: usize = 4_096;
-/// The most sessions at once.
 pub const MAX_SESSIONS: usize = 64;
-/// The most invitations outstanding.
 pub const MAX_INVITATIONS: usize = 64;
-/// The most chunks one fetch asks for.
 pub const MAX_FETCH: usize = 4_096;
-/// The most chunk bytes one answer carries; the peer asks again for the rest.
 pub const MAX_ANSWER: usize = 4 << 20;
-/// The most ops one edit carries.
 pub const MAX_EDIT_OPS: usize = 64;
-/// The most pushes waiting for one session; past it they are dropped and the session's next
-/// sync carries the difference instead.
 pub const MAX_OUTBOX: usize = 256;
-/// The most missing chunks a description lists one by one; past it only their count, bytes
-/// and largest are given.
 pub const MAX_MANIFEST: usize = MAX_FETCH;
-/// The join request ids remembered, oldest forgotten first.
 pub const MAX_JOINS: usize = 1_024;
 
-/// An invitation outstanding: the digest of its token and what it grants.
 struct Invitation {
     digest: Hash,
     role: Role,
-    /// The person it is for; a visitor's names no one.
     invitee: Option<Pid>,
-    /// When it stops being valid, on the caller's clock.
     expires: u64,
-    /// Redemptions left.
     uses: u32,
 }
 
-/// The document as one kind of reader sees it.
 struct View {
     read: Kinds,
     doc: Document,
     tree: Tree,
     revision: Revision,
-    /// The revisions it stood at, with the log position of each, oldest first.
     history: VecDeque<(u64, Revision)>,
-    /// Updates pushed to sessions reading it, and their bytes.
     pushes: u64,
     push_bytes: u64,
 }
@@ -96,17 +54,11 @@ struct Session {
     principal: Principal,
     grant: Arc<Grant>,
     interest: Interest,
-    /// The revision of its projection it holds (as far as the host knows), with its position.
     held: Option<(u64, Revision)>,
-    /// The chunks offered to it under its current grant: what it may fetch.
     announced: HashSet<Hash>,
-    /// Updates pushed and not yet taken by the transport.
     outbox: Vec<Vec<u8>>,
-    /// The whole projection or the public one.
     profile: Profile,
-    /// It is pushed edits at once.
     live: bool,
-    /// Chunk bytes reserved for its entry and not yet drawn.
     reserved: u64,
 }
 
@@ -116,7 +68,6 @@ impl Session {
     }
 }
 
-/// A session as the host's laboratory lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Participant {
     pub session: Pid,
@@ -125,41 +76,28 @@ pub struct Participant {
     pub held: Option<Revision>,
 }
 
-/// What the host lets its participants download (stage 011): chunk bytes, charged once per
-/// principal and chunk. `None`: no cap.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Caps {
-    /// The most chunk bytes one principal is charged, over all its sessions.
     pub per_principal: Option<u64>,
-    /// The most chunk bytes charged and reserved over every principal.
     pub total: Option<u64>,
 }
 
-/// What one principal was served and charged, over all its sessions (stage 011).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Account {
-    /// Chunk bytes charged against the caps: each chunk once.
     pub charged: u64,
-    /// Chunk bytes reserved by entries not finished.
     pub reserved: u64,
-    /// Chunk bytes served again (a lost answer, a reconnect): metered, not charged.
     pub resent: u64,
-    /// Every byte of every answer, with its frame: metered.
     pub served: u64,
-    /// Entries admitted: one per join request.
     pub entries: u64,
-    /// Edits accepted: one per request, however often it is sent.
     pub edits: u64,
 }
 
 #[derive(Default)]
 struct Ledger {
     account: Account,
-    /// The chunks charged.
     chunks: HashSet<Hash>,
 }
 
-/// The host of one tiny model document.
 pub struct Host<S: Storage = DirStorage, C: Chunks = DirChunks> {
     store: ModelStore<S, C>,
     policy: Policy,
@@ -171,21 +109,16 @@ pub struct Host<S: Storage = DirStorage, C: Chunks = DirChunks> {
     log: VecDeque<(u64, Vec<DocOp>)>,
     window: usize,
     sessions: BTreeMap<Pid, Session>,
-    /// The last workspace revision observed by the Cell transport.
     workspace_epoch: Option<u64>,
     caps: Caps,
     ledgers: HashMap<Principal, Ledger>,
     charged: u64,
     reserved: u64,
-    /// The session each join request opened, by principal and request id.
     joins: HashMap<(Principal, Text), Pid>,
     joined: VecDeque<(Principal, Text)>,
-    /// Who shares a presence, and the datagrams waiting to be sent (stage 015).
     relay: Relay,
 }
 
-/// The cells an edit touches, or `None` when it is not spatial (a definition, the canvas link)
-/// and every session hears of it.
 fn touched(ops: &[DocOp], doc: &Document) -> Option<Vec<u64>> {
     let mut cells = Vec::new();
     for op in ops {
@@ -228,12 +161,10 @@ fn touched(ops: &[DocOp], doc: &Document) -> Option<Vec<u64>> {
     Some(cells)
 }
 
-/// A request id the store would take: 1 to [`MAX_REQUEST`] bytes of plain text.
 fn valid_request(request: &str) -> bool {
     !request.is_empty() && request.len() <= MAX_REQUEST && !request.chars().any(char::is_control)
 }
 
-/// Gives `principal` the role of an invitation in `policy`.
 fn admit(policy: &mut Policy, role: Role, principal: &Principal) {
     match (role, principal) {
         (_, Principal::Visitor(v)) => {
@@ -256,7 +187,6 @@ fn len(bytes: usize) -> u64 {
 }
 
 impl<S: Storage, C: Chunks> Host<S, C> {
-    /// Hosts the document of `store` under `policy`.
     pub fn new(store: ModelStore<S, C>, policy: Policy) -> Self {
         Host {
             store,
@@ -280,13 +210,11 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// The same host keeping the ops of only the last `window` edits.
     pub fn with_window(mut self, window: usize) -> Self {
         self.window = window;
         self
     }
 
-    /// The same host under `caps`.
     pub fn with_caps(mut self, caps: Caps) -> Self {
         self.caps = caps;
         self
@@ -304,17 +232,14 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         self.caps
     }
 
-    /// Sets the caps; what was charged and reserved so far stays.
     pub fn set_caps(&mut self, caps: Caps) {
         self.caps = caps;
     }
 
-    /// What `principal` was served and charged, once it has entered.
     pub fn account(&self, principal: &Principal) -> Option<Account> {
         self.ledgers.get(principal).map(|l| l.account)
     }
 
-    /// Chunk bytes the caps still allow `principal`; `None`: no cap.
     pub fn left(&self, principal: &Principal) -> Option<u64> {
         let mine = self.caps.per_principal.map(|cap| {
             let spent = self
@@ -333,12 +258,10 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// Grants compiled so far: one per principal, schema and epoch asked about.
     pub fn compiled(&self) -> usize {
         self.compiled
     }
 
-    /// The open sessions.
     pub fn participants(&self) -> Vec<Participant> {
         self.sessions
             .iter()
@@ -351,22 +274,18 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             .collect()
     }
 
-    /// The current revision of the projection a principal of `role` reads.
     pub fn projection(&mut self, role: Role) -> Revision {
         let read = Grant::compile(&Principal::Visitor(Pid::NIL), role, 0, None).read;
         let at = self.view(read);
         self.views[at].revision
     }
 
-    /// The bytes of every chunk of the projection a principal of `role` reads: what joining
-    /// with nothing would fetch.
     pub fn whole(&mut self, role: Role) -> usize {
         let to = self.projection(role);
         let (_, bytes) = self.size(&to);
         usize::try_from(bytes).unwrap_or(usize::MAX)
     }
 
-    /// How many chunks the revision `to` has, and their bytes.
     fn size(&self, to: &Revision) -> (u64, u64) {
         let chunks = &self.chunks;
         let get = |h: &Hash| {
@@ -386,7 +305,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             .unwrap_or((0, 0))
     }
 
-    /// Turns restricted visitors on or off. Off, every visitor admitted so far loses access.
     pub fn set_visitors(&mut self, on: bool) {
         if self.policy.visitors == on {
             return;
@@ -399,14 +317,11 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         self.bump();
     }
 
-    /// Sets the placements editors may change.
     pub fn set_ceiling(&mut self, ceiling: Option<BTreeSet<SlotId>>) {
         self.policy.ceiling = ceiling;
         self.bump();
     }
 
-    /// Invites `invitee` as `role` (a visitor's invitation names no one), valid from `now` for
-    /// `lifetime` on the caller's clock and redeemable `uses` times.
     pub fn invite(
         &mut self,
         role: Role,
@@ -444,9 +359,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         Ok(token)
     }
 
-    /// Reconcile an authenticated principal with the current workspace policy.
-    /// An existing grant changes in place. A first join still needs an invitation
-    /// whose role exactly matches the independently resolved workspace role.
     pub fn refresh_workspace_role(
         &mut self,
         principal: &Principal,
@@ -477,8 +389,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         Ok(())
     }
 
-    /// Takes every role from `principal` and closes its sessions; its outstanding invitations
-    /// are cancelled. Returns the sessions closed.
     pub fn revoke(&mut self, principal: &Principal) -> usize {
         match principal {
             Principal::Visitor(v) => {
@@ -496,14 +406,10 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         before - self.sessions.len()
     }
 
-    /// Invalidate outstanding named and anonymous invitations, including
-    /// invitations whose holders have never opened a session.
     pub fn cancel_invitations(&mut self) {
         self.invitations.clear();
     }
 
-    /// An edit by the host's own operator, the trusted local authority. Sessions never come
-    /// this way.
     pub fn accept_local(&mut self, edit: &Edit) -> Result<Accepted, Refusal> {
         let accepted = self.store.accept(edit)?;
         if !accepted.replayed {
@@ -513,8 +419,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         Ok(accepted)
     }
 
-    /// Serves one ask from `principal`, as the transport authenticated it; `now` is on the
-    /// clock invitations expire by. The answer's bytes.
     pub fn serve(&mut self, principal: &Principal, ask: &[u8], now: u64) -> Vec<u8> {
         let answer = match decode::<Ask>(ask) {
             Err(_) => Answer::Refused(Refused::Malformed),
@@ -532,13 +436,10 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         bytes
     }
 
-    /// The transport lost the connection of `session`: the session ends. The peer joins again
-    /// naming the revision it holds.
     pub fn close(&mut self, session: Pid) -> bool {
         self.end(session)
     }
 
-    /// The updates pushed to `session` since the last call, oldest first.
     pub fn pushes(&mut self, session: Pid) -> Vec<Vec<u8>> {
         self.sessions
             .get_mut(&session)
@@ -546,10 +447,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             .unwrap_or_default()
     }
 
-    /// Hears a presence datagram (stage 015) on the connection of `session`, which the
-    /// transport authenticated as `principal`, at `now` on the presence clock. It is taken only
-    /// from an open session the policy admits now, and its frame and selection must be
-    /// placements of the document; it never reaches the store. Whether it was taken.
     pub fn datagram(
         &mut self,
         principal: &Principal,
@@ -578,20 +475,15 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             .hear(session, datagram, self.store.document(), &to, now)
     }
 
-    /// The presence datagrams to send, each with the session it is for, oldest first. The
-    /// transport may lose any of them.
     pub fn datagrams(&mut self) -> Vec<(Pid, Vec<u8>)> {
         self.relay.take()
     }
 
-    /// Ends the presences not heard from for [`super::presence::EXPIRY`] at `now`: a
-    /// participant whose process ended without a goodbye. How many ended.
     pub fn expire(&mut self, now: u64) -> usize {
         let open: Vec<Pid> = self.sessions.keys().copied().collect();
         self.relay.expire(now, &open)
     }
 
-    /// Who shares a presence now.
     pub fn relay(&self) -> &Relay {
         &self.relay
     }
@@ -643,7 +535,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// Ends a session; what its entry reserved and did not draw returns.
     fn end(&mut self, session: Pid) -> bool {
         let Some(s) = self.sessions.remove(&session) else {
             return false;
@@ -654,7 +545,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         true
     }
 
-    /// The session has entered: what its entry reserved and did not draw returns.
     fn settle(&mut self, session: Pid) {
         let Some(s) = self.sessions.get_mut(&session) else {
             return;
@@ -674,7 +564,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         self.reserved = self.reserved.saturating_sub(bytes);
     }
 
-    /// The bytes of the distinct chunks among `missing` not charged to `principal` yet.
     fn unpaid(&self, principal: &Principal, missing: &[Hash]) -> u64 {
         let paid = self.ledgers.get(principal).map(|l| &l.chunks);
         let mut seen = HashSet::new();
@@ -685,7 +574,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
             .sum()
     }
 
-    /// The role `principal` has, or would have once `token` is redeemed: nothing changes.
     fn entitled(
         &self,
         principal: &Principal,
@@ -890,7 +778,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         })
     }
 
-    /// Remembers which session a join request opened.
     fn remember(&mut self, principal: &Principal, request: Text, session: Pid) {
         let key = (principal.clone(), request);
         if self.joins.insert(key.clone(), session).is_none() {
@@ -903,7 +790,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// The invitation `token` names, if it admits `principal` at `now`. Nothing changes.
     fn invitation(&self, principal: &Principal, token: &Token, now: u64) -> Result<usize, Refused> {
         if matches!(principal, Principal::Visitor(_)) && !self.policy.visitors {
             return Err(Refused::VisitorsOff);
@@ -932,9 +818,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// Redeems an invitation for `principal`: the policy admits it from now on. A token that
-    /// is unknown, expired, used up or someone else's changes nothing (an expired invitation
-    /// is forgotten).
     fn redeem(&mut self, principal: &Principal, token: &Token, now: u64) -> Result<(), Refused> {
         let at = match self.invitation(principal, token, now) {
             Ok(at) => at,
@@ -953,8 +836,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         Ok(())
     }
 
-    /// The policy changed: a new epoch, every grant compiled again when next asked for, and
-    /// the sessions of principals it no longer admits closed.
     fn bump(&mut self) {
         self.policy.epoch += 1;
         self.grants.clear();
@@ -975,8 +856,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// Gives a session its current grant; a grant that reads other fields forgets what the
-    /// session was offered and holds.
     fn regrant(&mut self, session: Pid, grant: Arc<Grant>) {
         if let Some(s) = self.sessions.get_mut(&session) {
             if s.grant.read != grant.read {
@@ -987,7 +866,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// The grant of `principal` as `role` at the current epoch, compiled once.
     fn grant(&mut self, principal: &Principal, role: Role) -> Arc<Grant> {
         let key = (principal.clone(), SCHEMA, self.policy.epoch);
         if let Some(grant) = self.grants.get(&key) {
@@ -1004,14 +882,12 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         grant
     }
 
-    /// Whether `session` is open and `principal`'s.
     fn owns(&self, principal: &Principal, session: Pid) -> bool {
         self.sessions
             .get(&session)
             .is_some_and(|s| &s.principal == principal)
     }
 
-    /// The grant a request on `session` from `principal` is served under, checked now.
     fn admitted(&mut self, principal: &Principal, session: Pid) -> Result<Arc<Grant>, Refused> {
         if !self.owns(principal, session) {
             return Err(Refused::Session);
@@ -1022,14 +898,11 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         Ok(grant)
     }
 
-    /// `held`, when it is a revision the projection for readers of `read` stood at.
     fn known(&mut self, read: Kinds, held: Option<(u64, Revision)>) -> Option<(u64, Revision)> {
         let at = self.view(read);
         held.filter(|h| self.views[at].history.contains(h))
     }
 
-    /// Records the revision a session says it holds, when it is one its projection stood at;
-    /// otherwise the session is taken to hold nothing.
     fn hold(&mut self, session: Pid, held: Option<(u64, Revision)>) {
         let Some(read) = self.sessions.get(&session).map(Session::reads) else {
             return;
@@ -1040,7 +913,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// The projection for readers of `read`, made the first time it is asked for.
     fn view(&mut self, read: Kinds) -> usize {
         if let Some(at) = self.views.iter().position(|v| v.read == read) {
             return at;
@@ -1064,8 +936,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         self.views.len() - 1
     }
 
-    /// Folds an accepted edit at log position `seq` into every projection and the log of
-    /// recent ops.
     fn advance(&mut self, seq: u64, ops: &[DocOp]) {
         let store = &self.store;
         let chunks = &mut self.chunks;
@@ -1102,7 +972,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// The projected ops after log position `at`, if the log still has every one of them.
     fn ops_since(&self, at: u64, read: Kinds) -> Option<Vec<(u64, Vec<DocOp>)>> {
         let seq = self.store.seen();
         if at > seq {
@@ -1125,8 +994,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         )
     }
 
-    /// What brings a holder of `held` to the current revision of the projection for readers
-    /// of `read`. Nothing is offered to anyone yet.
     fn plan(&mut self, read: Kinds, held: Option<(u64, Revision)>) -> Result<Update, Refused> {
         let at = self.view(read);
         let to = self.views[at].revision;
@@ -1153,7 +1020,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         })
     }
 
-    /// Offers `session` the chunks `update` lists; it is taken to hold its revision from now.
     fn offer(&mut self, session: Pid, update: &Update) {
         if let Some(s) = self.sessions.get_mut(&session) {
             s.announced.extend(update.missing.iter().copied());
@@ -1161,8 +1027,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         }
     }
 
-    /// What brings `session` from what it holds to its projection's current revision; the
-    /// chunks listed are offered to it, and it is taken to hold that revision from now on.
     fn update(&mut self, session: Pid) -> Result<Update, Refused> {
         let (read, held) = {
             let s = self.sessions.get(&session).ok_or(Refused::Session)?;
@@ -1173,8 +1037,6 @@ impl<S: Storage, C: Chunks> Host<S, C> {
         Ok(update)
     }
 
-    /// Queues an update for every live session the edit's ops reach: those whose interest
-    /// holds a cell the edit touches, or every one for an edit that is not spatial.
     fn push(&mut self, ops: &[DocOp]) {
         let cells = touched(ops, self.store.document());
         let reached: Vec<Pid> = self

@@ -1,18 +1,3 @@
-//! The Showoff's room queried under grants (stage 016; the workspace components'
-//! `scene::authorized`): the Program's part.
-//!
-//! "Load the B34/B36 room" starts a new store, in the Program's data directory, of fixture
-//! B34/B36's room (`lince_journal::model::query::fixture`): 100 placements from three overlapping
-//! sources. The serving side ([`Server`]) grants the host, the editor and the visitor and keeps
-//! each one's projection. A query asks for one page of the room as the chosen participant; the
-//! reply's bytes, total, bounds and the index work it took are shown. "Narrow this
-//! participant's grant" takes the editor's restricted interior or the visitor's names away
-//! between two pages; "Deliver the first page late" attaches the participant's first page, made
-//! perhaps under an earlier grant; "Add 10,000 hidden objects" accepts one edit on the store
-//! placing 10,000 of the host's annotations in the room, after which each page is compared with
-//! the same page before; "Capture this page" keeps the page as a selection, checked later under
-//! the current grant. All of it runs on the command's worker.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -24,26 +9,19 @@ use lince_journal::model::{Edit, ModelStore};
 use lince_scene::model::Text;
 use lince_workspace::scene::authorized as view;
 
-/// Occurrences a page holds.
 const PAGE: usize = 8;
 
-/// A page delivered before hidden objects were added: who asked, under which epoch, which page,
-/// and the digest of its bytes.
 type Delivered = ((view::Who, u64, usize), Hash);
 
-/// What a session keeps of the room.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
     fixture: Option<fixture::Fixture>,
     server: Option<Server>,
     who: view::Who,
-    /// The last reply, as delivered and as shown.
     last: Option<Reply>,
     reply: Option<view::Reply>,
-    /// The asking participant's first page.
     first: Option<Reply>,
-    /// The number of the last page since the first, from 0, and the items delivered so far.
     page: usize,
     delivered: usize,
     hidden: usize,
@@ -53,7 +31,6 @@ pub(super) struct State {
     capture: Option<view::Capture>,
 }
 
-/// The field names as one line: "pose, name".
 fn fields_text(fields: Fields) -> Arc<str> {
     let names = fields.names();
     if names.is_empty() {
@@ -63,7 +40,6 @@ fn fields_text(fields: Fields) -> Arc<str> {
     }
 }
 
-/// "x 0.25 to 7.92 · y 0.00 to 1.75 · z 0.50 to 7.92 m".
 fn bounds_text(b: &Bounds) -> Arc<str> {
     Arc::from(format!(
         "x {:.2} to {:.2} · y {:.2} to {:.2} · z {:.2} to {:.2} m",
@@ -95,7 +71,6 @@ pub(super) fn view(s: &State) -> view::View {
     }
 }
 
-/// Forgets what was asked as the participant asking now.
 fn forget_pages(s: &mut State) {
     s.last = None;
     s.reply = None;
@@ -107,7 +82,6 @@ fn forget_pages(s: &mut State) {
     s.capture = None;
 }
 
-/// One page of the room as the participant asking: the first, or the one after `after`.
 fn ask(s: &mut State, after: Option<Cursor>) -> Result<String, String> {
     let continued = after.is_some();
     let answer = s
@@ -172,7 +146,6 @@ fn ask(s: &mut State, after: Option<Cursor>) -> Result<String, String> {
     Ok(said)
 }
 
-/// Carries out `action`; `dir` is where the room's store is kept.
 pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<String, String> {
     match action {
         view::Action::Load => {

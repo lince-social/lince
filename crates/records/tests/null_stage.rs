@@ -1,8 +1,3 @@
-//! The Record components through the real Stage on its null host: input routed by the Stage (its
-//! keyboard focus, `Tab` into the item's first control), frames composed only when something
-//! changed (`04` principle 6). Content runs its real loop on its own thread; backend messages
-//! come through the live bus.
-
 mod common;
 
 use lince_content::bus::{Body, BusEnds, Envelope, Request, Snapshot, Value};
@@ -22,7 +17,6 @@ use std::time::Duration;
 const SUB: u32 = 40;
 const R: u64 = 7;
 
-/// Polls `pred` for up to five seconds.
 fn wait(mut pred: impl FnMut() -> bool) -> bool {
     for _ in 0..500 {
         if pred() {
@@ -42,18 +36,13 @@ fn glyphs(stage: &mut StageHandle) -> usize {
         .count()
 }
 
-/// What Content's thread reports when it stops: its state stays on its thread.
 #[derive(Debug)]
 struct Facts {
     title: Value,
-    /// The text of the first field named "Title" (a castle's form).
     typed: Option<String>,
-    /// The text of the field named "Schema name" (an Extension Editor's schema form).
     schema_name: Option<String>,
 }
 
-/// One Record view on the null host's 800 × 480 output (world = device: the camera at the
-/// output's centre), Content on its own thread, the backend's end of the bus here.
 struct Rig {
     stage: StageHandle,
     content: JoinHandle<Facts>,
@@ -67,7 +56,6 @@ fn start() -> Rig {
     start_with(Kind::RecordView(ViewDef::new(R, SUB)))
 }
 
-/// One item of `kind` on the null host, as [`start`].
 fn start_with(kind: Kind) -> Rig {
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();

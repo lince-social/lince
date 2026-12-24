@@ -1,44 +1,3 @@
-//! `provider scripted`: a model provider of the case's own, so a case can connect a Fiote and
-//! hear it answer without a network or an account.
-//!
-//! A case whose head says `provider scripted` gets, before its program starts and for as long as
-//! its process lives, a small HTTP server on 127.0.0.1 at a port the system picks. It speaks the
-//! OpenAI-compatible API the model library calls for a custom endpoint: `GET …/models` and
-//! `POST …/chat/completions`, streamed (server-sent events) or not. Its address, ending in `/v1/`,
-//! is what `{provider}` stands for in the case's `type` steps.
-//! `{ollama}` is the same server's base address for Ollama's native
-//! `/api/tags` model list and newline-delimited `/api/chat` replies.
-//! At `{ollama}install/` the first list is empty. Connecting again finds the model.
-//!
-//! **Models.** It lists two, with an identifier and a human name each ([`MODELS`]).
-//!
-//! The reserved identifier "rejected-id" returns a model error on inference.
-//! At `{provider}repair/` the first advertised model refuses requests. At
-//! `{provider}empty/` the catalog disappears on the next check.
-//!
-//! **Replies.** What it answers depends on the last user message of the request, ignoring case:
-//! - "Which endpoint" reports the path and model the server actually received, so a case can
-//!   switch accounts that offer the same model and check where the next turn went;
-//! - "Check a long stream" sends a chunk every 45 seconds for 135 seconds, so the last
-//!   event arrives after the two-minute inactivity limit;
-//! - "Reach the reply limit" ends an incomplete answer with finish_reason "length";
-//! - "Build a project card" and "Save the project card" exercise the desktop tool through
-//!   the real provider protocol. Neither reply succeeds without the expected tool receipts;
-//! - containing "fail once": an HTTP 500 the first time that text is asked, an ordinary reply
-//!   after (the failed reply, then Ask again);
-//! - else containing "fail": an HTTP 500, every time;
-//! - containing "bring in NAME": "@NAME, over to you.", and " Take it slow." when the message
-//!   also contains "slow" (one Fiote mentions another, whose reply is then slow);
-//! - containing "slow": the ordinary reply and a long tail, streamed over about 8 seconds (working,
-//!   Stop and the faces can be watched);
-//! - otherwise: "MODEL answers “FIRST WORDS”." in a few chunks, MODEL the human name of the model
-//!   the request asked for (so a case sees which model a request used) and FIRST WORDS the
-//!   message's first five words without "@" (so the reply mentions nobody). Another Fiote's
-//!   message arrives as "NAME wrote:\n…", so its first words start with "NAME wrote:".
-//!
-//! Each reply reports its token use. Nothing is read from or written to disk, and no credential is
-//! asked for: an `Authorization` header is accepted and ignored.
-
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -51,23 +10,18 @@ use serde_json::{Value, json};
 
 use super::case::{Case, Step};
 
-/// The models the provider lists: (identifier, human name).
 pub const MODELS: [(&str, &str); 2] = [
     ("brisk-1", "Scripted Brisk"),
     ("careful-2", "Scripted Careful"),
 ];
 
-/// What `{provider}` in a `type` step stands for.
 pub const PLACEHOLDER: &str = "{provider}";
 
-/// How long a slow reply takes to stream.
 const SLOW: Duration = Duration::from_secs(8);
 
-/// The most bytes a request's head or body may have.
 const MAX_HEAD: usize = 64 * 1024;
 const MAX_BODY: usize = 16 * 1024 * 1024;
 
-/// The running provider; dropping it stops taking new connections.
 pub struct Scripted {
     url: String,
     address: SocketAddr,
@@ -75,7 +29,6 @@ pub struct Scripted {
 }
 
 impl Scripted {
-    /// Starts the provider on 127.0.0.1 at a free port.
     pub fn start() -> Result<Self, String> {
         let listener = TcpListener::bind("127.0.0.1:0")
             .map_err(|e| format!("the scripted provider cannot listen: {e}"))?;
@@ -109,12 +62,10 @@ impl Scripted {
         })
     }
 
-    /// The endpoint a person would type: `http://127.0.0.1:PORT/v1/`.
     pub fn url(&self) -> &str {
         &self.url
     }
 
-    /// Put the two endpoint formats into the case's typed addresses.
     pub fn fill(&self, case: &mut Case) {
         let local = format!("http://{}/", self.address);
         for line in &mut case.steps {
@@ -134,7 +85,6 @@ impl Drop for Scripted {
     }
 }
 
-/// One request read: its method, path and body.
 struct Request {
     method: String,
     path: String,
@@ -212,7 +162,6 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
     })
 }
 
-/// A chunked body's bytes.
 fn unchunk(mut raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     while let Some(at) = raw.windows(2).position(|w| w == b"\r\n") {
@@ -315,7 +264,6 @@ fn models() -> Value {
     })
 }
 
-/// The human name of a model identifier, else the identifier.
 fn model_name(id: &str) -> &str {
     MODELS
         .iter()
@@ -323,7 +271,6 @@ fn model_name(id: &str) -> &str {
         .map_or(id, |(_, name)| *name)
 }
 
-/// The text of the last user message of a chat request: a string, or its text parts.
 fn last_user_text(body: &Value) -> String {
     let Some(message) = body["messages"]
         .as_array()
@@ -342,19 +289,13 @@ fn last_user_text(body: &Value) -> String {
     }
 }
 
-/// What the provider does for one request.
 #[derive(Debug, PartialEq)]
 enum Answer {
     Fail,
-    /// The reply's chunks and the pause after each.
     Reply(Vec<String>, Duration),
-    /// One ordinary OpenAI-compatible tool call.
     Workspace(&'static str, Value),
 }
 
-/// The shopping list hides a note while keeping it editable. The packing
-/// list reproduces a model appending "copy" to the saved name and retrying
-/// after a rejected add. The next turn can recover.
 fn editable_list(body: &Value, said: &str) -> Answer {
     let repeat_list = !said.contains("only the changed words");
     let Some(messages) = body["messages"].as_array() else {
@@ -506,8 +447,6 @@ fn editable_list(body: &Value, said: &str) -> Answer {
     }
 }
 
-/// The two turns of fiote-workspace.case. Read the revision back from the
-/// desktop on every call, including after the person changes the note.
 fn project_card(body: &Value, copy: bool) -> Answer {
     let say = |text: &str| Answer::Reply(vec![text.to_owned()], Duration::ZERO);
     let offered = body["tools"].as_array().is_some_and(|tools| {
@@ -643,8 +582,6 @@ fn project_card(body: &Value, copy: bool) -> Answer {
     }
 }
 
-/// Drive the real workspace tool, including the malformed first call and
-/// the identical retry a local model can send after a successful placement.
 fn demeter_placement(body: &Value, undo: bool) -> Answer {
     let Some(messages) = body["messages"].as_array() else {
         return Answer::Fail;
@@ -710,8 +647,6 @@ fn demeter_placement(body: &Value, undo: bool) -> Answer {
     Answer::Fail
 }
 
-/// Exercise the local model protocol separately from the compatible one.
-/// A native tool call carries structured arguments and may have no ID.
 fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
     let body = serde_json::from_slice::<Value>(bytes).unwrap_or_default();
     let model = &body["model"];
@@ -764,7 +699,6 @@ fn ollama(stream: &mut TcpStream, bytes: &[u8]) -> std::io::Result<()> {
     stream.flush()
 }
 
-/// The reply rules (the module's doc), for the last user message `said` and model `model`.
 fn answer(said: &str, model: &str, failed_once: &Mutex<HashSet<String>>) -> Answer {
     let lower = said.to_ascii_lowercase();
     if lower.contains("fail once") {
@@ -801,8 +735,6 @@ fn answer(said: &str, model: &str, failed_once: &Mutex<HashSet<String>>) -> Answ
     }
 }
 
-/// `text` in `pieces` chunks (fewer when it has fewer words), split between words; joined,
-/// they are `text`.
 fn words(text: &str, pieces: usize) -> Vec<String> {
     let all: Vec<&str> = text.split_inclusive(' ').collect();
     let n = pieces.clamp(1, all.len().max(1));
@@ -966,7 +898,6 @@ fn chat(
 mod tests {
     use super::*;
 
-    /// An independent Cell read and a request over HTTP after each reopen.
     #[tokio::test]
     async fn fiote_reopens_the_saved_model_and_recovers_after_a_provider_rejection() {
         use cell::{FioteRequest as Request, FioteService, fiote::Host};
@@ -1066,7 +997,6 @@ mod tests {
         }
     }
 
-    /// One request to the provider at `url`, and all it answered.
     fn exchange(url: &str, request: &str) -> String {
         let address = url
             .trim_start_matches("http://")

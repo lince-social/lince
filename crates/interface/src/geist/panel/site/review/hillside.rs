@@ -1,5 +1,3 @@
-//! Change design choices independently of registered measurements. A fresh
-//! private preview must still reconcile the registration and every grade.
 use super::*;
 use lince_laboratory::geist::{digest,site::{self,Mode,Tree}};
 

@@ -1,29 +1,3 @@
-//! A board's copper as path calculations (Ailuros 12, **turn the estimates in
-//! `ecad::routing::inspect` into selectable path calculations**).
-//!
-//! **The physical copper** ([`physical`]): each layer's foil thickness, the via plating, the
-//! board's thickness and the conductor's material, read at a temperature. What the builder states
-//! in `bench/power.json` ([`BoardCopper`]) wins; then what the board file says (its stackup's
-//! copper thickness, its `general` thickness); and only then a nominal one-ounce copper on a
-//! 1.6 mm board with 25 µm plating and annealed copper (IEC 60028), each such assumption said
-//! in words ([`Copper::assumed`]) so the account keeps it visible.
-//!
-//! **A net becomes elements** ([`net_copper`]): the board's net extracted by
-//! [`lince_ecad::routing::extract`], every branch split at its junctions, each element one
-//! resistance between two nodes, named by the track or via it is a piece of, with where it runs,
-//! the layers it spans, how its resistance was obtained and the revision it rests on. A track's or
-//! via's resistance stated in the record ([`super::record::CopperOhms`]) replaces its estimate,
-//! divided among its pieces by their share of it.
-//!
-//! **An estimated path stands for its net** until it is replaced: while one is stated for a net
-//! ([`PathEstimate`]), that net is its estimated paths and nothing else, so no copper is counted
-//! beside the estimate. [`PowerRecord::replace_paths`] removes them, and from then the net is its
-//! extracted elements: the old resistance has left the network.
-//!
-//! **A path between two pads is selected and solved** ([`calculate`]): a current in at one pad
-//! and out at the other, the resistance between them, each carrying element's current and loss,
-//! and each loss where it is.
-
 use std::collections::BTreeMap;
 
 use lince_ecad::kicad::board::BoardFile;
@@ -37,29 +11,19 @@ use super::record::{PathEstimate, Pin, PowerRecord, Stated};
 use crate::objects::ObjectRef;
 use crate::{Error, RevisionId};
 
-/// The foil a board is taken with when neither the builder nor its file states one, nm.
 const NOMINAL_FOIL_NM: i64 = 35_000;
-/// The plating a via is taken with when the builder states none, nm.
 const NOMINAL_PLATING_NM: i64 = 25_000;
-/// The board thickness taken when its file states none, nm.
 const NOMINAL_BOARD_NM: i64 = 1_600_000;
 
-/// A board's physical copper, with where each figure came from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Copper {
     pub physical: Physical,
-    /// It in words: material, temperature, each layer's foil, plating and board, each with its
-    /// source.
     pub said: String,
-    /// Each figure taken for want of a statement, in words.
     pub assumed: Vec<String>,
-    /// The revision its figures rest on: the board's, and the statement's when one is made.
     pub revision: RevisionId,
-    /// The copper layers, from the top face down.
     pub layers: Vec<String>,
 }
 
-/// Where an element is: its board, its two ends (nm) and the layers it spans.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
     pub board: String,
@@ -69,8 +33,6 @@ pub struct Place {
 }
 
 impl Place {
-    /// It in words: `electronics/x.kicad_pcb (5000000, 5000000) → (25000000, 5000000) nm on
-    /// F.Cu`.
     pub fn text(&self) -> String {
         let layers = if self.layers.0.is_empty() {
             String::new()
@@ -86,46 +48,35 @@ impl Place {
     }
 }
 
-/// One resistance of a board net: a piece of a track, a via's barrel, or an estimated path.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CopperElement {
-    /// Its two nodes, by index in [`NetCopper::nodes`].
     pub a: usize,
     pub b: usize,
-    /// The track or via it is a piece of, or the pad an estimated path starts at.
     pub at: ObjectRef,
-    /// It in a builder's words: `track … piece 1 of 2 (net VIN)`.
     pub what: String,
     pub ohms: f64,
     pub basis: Stated,
-    /// Where its resistance came from.
     pub source: String,
     pub revision: RevisionId,
     pub place: Place,
-    /// The extracted branch it is; `None` for an estimated path.
     pub branch: Option<Branch>,
 }
 
-/// A board net as the account and the path calculation take it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NetCopper {
     pub board: String,
     pub net: String,
-    /// Each node: where it is and the pads standing at it.
     pub nodes: Vec<(Point, Vec<Pin>)>,
     pub elements: Vec<CopperElement>,
-    /// The estimated paths that stand for the net; empty when its copper is extracted.
     pub estimated: Vec<PathEstimate>,
 }
 
 impl NetCopper {
-    /// The node pad `pin` stands at.
     pub fn node_of(&self, pin: &Pin) -> Option<usize> {
         self.nodes.iter().position(|(_, pads)| pads.contains(pin))
     }
 }
 
-/// The revision an estimated path is taken at.
 pub(crate) fn path_revision(p: &PathEstimate) -> RevisionId {
     RevisionId(format!(
         "{} path {} {}–{} revision {}",
@@ -137,13 +88,11 @@ pub(crate) fn path_revision(p: &PathEstimate) -> RevisionId {
     ))
 }
 
-/// The thickness the file's `(general (thickness t))` states, nm.
 fn file_board(file: &BoardFile) -> Option<i64> {
     let text = file.source().root().child("general")?.child("thickness")?.text(1)?;
     mm_to_nm(text, "general thickness").ok().filter(|t| *t > 0)
 }
 
-/// The foil each copper layer `names` has in the file's stackup, nm.
 fn file_foils(file: &BoardFile, names: &[String]) -> Vec<Option<i64>> {
     let stated: BTreeMap<String, i64> = file
         .source()
@@ -165,8 +114,6 @@ fn file_foils(file: &BoardFile, names: &[String]) -> Vec<Option<i64>> {
     names.iter().map(|n| stated.get(n).copied()).collect()
 }
 
-/// `input`'s physical copper at `celsius` (the material's reference temperature when `None`):
-/// the builder's statement first, then the board file, then the nominal figures, each named.
 pub fn physical(
     input: &BoardInput<'_>,
     layout: &Layout,
@@ -299,7 +246,6 @@ pub fn physical(
     })
 }
 
-/// The record pin each design pin of `layout` is: its placement's reference and its pad number.
 pub(crate) fn pins_of(layout: &Layout) -> BTreeMap<lince_ecad::Pin, Pin> {
     let mut out = BTreeMap::new();
     for (&instance, inst) in &layout.design.instances {
@@ -319,7 +265,6 @@ pub(crate) fn pins_of(layout: &Layout) -> BTreeMap<lince_ecad::Pin, Pin> {
     out
 }
 
-/// The design pin of `pin`, and the name of the net it is on, if any.
 pub(crate) fn net_name(layout: &Layout, pin: &Pin) -> Option<(lince_ecad::Pin, Option<String>)> {
     let (design_pin, _) = pins_of(layout).into_iter().find(|(_, p)| p == pin)?;
     let net = layout
@@ -331,7 +276,6 @@ pub(crate) fn net_name(layout: &Layout, pin: &Pin) -> Option<(lince_ecad::Pin, O
     Some((design_pin, net))
 }
 
-/// The id of the net called `name`.
 fn net_id(layout: &Layout, name: &str) -> Option<Id> {
     layout
         .design
@@ -341,7 +285,6 @@ fn net_id(layout: &Layout, name: &str) -> Option<Id> {
         .map(|(id, _)| *id)
 }
 
-/// Where pad `pin` stands on the board: the middle of its land.
 fn pad_point(layout: &Layout, pin: &Pin) -> Point {
     let Some(outline) = net_name(layout, pin).and_then(|(p, _)| layout.design.pad_outline(p))
     else {
@@ -354,9 +297,6 @@ fn pad_point(layout: &Layout, pin: &Pin) -> Point {
     [(sum[0] / n) as i64, (sum[1] / n) as i64]
 }
 
-/// The net `net` of `input`'s board as elements: its estimated paths while any is stated, its
-/// extracted copper otherwise, with every stated track or via resistance in place of its
-/// estimate.
 pub fn net_copper(
     input: &BoardInput<'_>,
     layout: &Layout,
@@ -484,7 +424,6 @@ pub fn net_copper(
     })
 }
 
-/// The net pad `pin` is on, on `input`'s board as `layout` reads it.
 fn net_on(input: &BoardInput<'_>, layout: &Layout, pin: &Pin) -> Result<String, Error> {
     match net_name(layout, pin) {
         Some((_, Some(net))) => Ok(net),
@@ -501,37 +440,27 @@ fn net_on(input: &BoardInput<'_>, layout: &Layout, pin: &Pin) -> Result<String, 
     }
 }
 
-/// The net pad `pin` of `input`'s board is on: the net whose estimated paths a replacement
-/// removes.
 pub fn pad_net(input: &BoardInput<'_>, pin: &Pin) -> Result<String, Error> {
     let layout = input.layout()
         .map_err(|why| Error::Refused(format!("{}: {why}", input.path)))?;
     net_on(input, &layout, pin)
 }
 
-/// A path between two pads, selected and solved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Calculated {
     pub net: NetCopper,
     pub from: Pin,
     pub to: Pin,
-    /// The resistance between them, Ω, the voltage across it at `amps`, and the loss.
     pub ohms: f64,
     pub amps: f64,
     pub volts: f64,
     pub watts: f64,
-    /// Each carrying element by index in [`NetCopper::elements`], with its current (A) and loss
-    /// (W), from `from` towards `to`.
     pub flows: Vec<(usize, f64, f64)>,
-    /// Whether the whole current runs through every carrying element.
     pub series: bool,
-    /// What the copper rests on, each assumption in words.
     pub copper: Copper,
 }
 
 impl Calculated {
-    /// Each carrying element's loss where it is: the place, the element and its watts. What 07
-    /// takes as a heat source.
     pub fn losses(&self) -> Vec<(Place, String, f64)> {
         self.flows
             .iter()
@@ -542,7 +471,6 @@ impl Calculated {
             .collect()
     }
 
-    /// The calculation in words: the path, its resistance, and each element with its share.
     pub fn text(&self) -> String {
         let each: Vec<String> = self
             .flows
@@ -591,12 +519,6 @@ impl Calculated {
     }
 }
 
-/// The path between pads `from` and `to` of `input`'s board, at `amps` and with the copper at
-/// `celsius`: the net they share as elements, solved by `lince-network-solver`.
-///
-/// The extracted copper is calculated even while an estimated path stands for the net, so the
-/// two can be compared before the estimate is replaced. Refused when the board does not place
-/// either pad, when they are on two nets, or when the net's copper does not join them.
 pub fn calculate(
     project: &crate::ProjectId,
     input: &BoardInput<'_>,
@@ -644,10 +566,6 @@ pub fn calculate(
     })
 }
 
-/// `net`'s elements as one network, each element its own branch with its stated or extracted
-/// resistance (an estimated path one branch between its two pads), solved between `from` and
-/// `to` at `amps` by [`lince_ecad::routing::extract::Extraction::between`]. Each flow names its
-/// element by index in [`NetCopper::elements`].
 pub(crate) fn solve(
     net: &NetCopper,
     from: &Pin,

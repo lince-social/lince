@@ -1,25 +1,3 @@
-//! Focus rules beside the click (`01` "Focus"; the product's focus policy; DS-113).
-//!
-//! - **Focus / Unfocus (`FOCUS_TOGGLE`).** With the keyboard on something, the keyboard is given
-//!   up and the camera stops following. With the keyboard on nothing, an element or window of the
-//!   workspace the pointer's output shows takes it, the camera following: the first selected one;
-//!   else the one of that workspace that had the keyboard last (focus memory: the order of use,
-//!   read per workspace); else the one nearest the middle of the view.
-//! - **Focus memory per workspace.** When an output shows another workspace and what had the
-//!   keyboard is no longer shown, the keyboard goes to the element of the workspace now shown
-//!   that had it last, or to nothing. The camera stays where that workspace left it.
-//! - **Focus follows the pointer** (`FocusPolicy::pointer_follow`). The element or window the
-//!   pointer crosses onto takes the keyboard — only when it crosses: one a key command focused
-//!   keeps the keyboard while the pointer rests elsewhere. Never in edit mode, during a gesture,
-//!   a capture, a modal or the switcher's session, with a key held, or for what
-//!   the switcher would not list (anything pinned to the screen, a card, a tab strip).
-//! - **The pointer goes to the focused element** (`FocusPolicy::warp`). After a key command gave
-//!   something the keyboard and its view came to rest, the pointer is put at its middle — when
-//!   the pointer is not over it already and the host owns the pointer (`Host::warp_pointer`; a
-//!   nested host cannot move its parent's). Moving the mouse meanwhile cancels it.
-//! - **Click to focus** (`FocusPolicy::click`). Turned off, a press gives the keyboard only to a
-//!   control that takes text or focus, so a field can always be typed in.
-
 use crate::host::Host;
 use crate::input::gesture::Mode;
 use crate::input::route::Target;
@@ -29,18 +7,13 @@ use lince_wire::UiEvent;
 use lince_wire::input::FocusPolicy;
 use lince_wire::screen::command;
 
-/// The policy and what it is waiting for.
 #[derive(Debug, Default)]
 pub(crate) struct FocusRules {
     pub policy: FocusPolicy,
-    /// The placement the pointer was over at the last hover test.
     pub over: Option<Row>,
-    /// The row the pointer goes to once its view rests.
     pub warp: Option<Row>,
 }
 
-/// Where a pointer warped to a box goes: its middle — nowhere when the pointer is inside it
-/// already. `rect` is x, y, w, h in the pointer's units.
 pub(crate) fn warp_point(pointer: [f64; 2], rect: [f64; 4]) -> Option<[f64; 2]> {
     let inside = pointer[0] >= rect[0]
         && pointer[0] <= rect[0] + rect[2]
@@ -51,7 +24,6 @@ pub(crate) fn warp_point(pointer: [f64; 2], rect: [f64; 4]) -> Option<[f64; 2]> 
 }
 
 impl<H: Host> Stage<H> {
-    /// The focus policy (the Program's, from the interface settings).
     pub fn set_focus_policy(&mut self, policy: FocusPolicy) {
         self.shell.focus.policy = policy;
         if !policy.warp {
@@ -63,7 +35,6 @@ impl<H: Host> Stage<H> {
         self.shell.focus.policy
     }
 
-    /// `FOCUS_TOGGLE`.
     pub(crate) fn focus_toggle(&mut self) {
         let Some(view) = self.canvas_view(self.seat.output) else {
             return;
@@ -86,21 +57,17 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `row` takes the keyboard as a key command gives it: shown, the camera following, and the
-    /// pointer after it when the policy says so.
     pub(crate) fn focus_by_key(&mut self, row: Row) {
         self.activate_row(row);
         self.focus_warp_to(row);
     }
 
-    /// A key command gave `row` the keyboard: the pointer goes there once its view rests.
     pub(crate) fn focus_warp_to(&mut self, row: Row) {
         if self.shell.focus.policy.warp {
             self.shell.focus.warp = Some(row);
         }
     }
 
-    /// What `FOCUS_TOGGLE` focuses in workspace `ws` shown by `view`.
     fn focus_pick(&self, ws: u8, view: u32) -> Option<Row> {
         let pl = &self.shell.placements;
         let ok = |r: Row| pl.workspace.get(r as usize) == Some(&ws) && self.switch_target(r);
@@ -125,8 +92,6 @@ impl<H: Host> Stage<H> {
             .min_by(|&a, &b| d(a).total_cmp(&d(b)).then(a.cmp(&b)))
     }
 
-    /// What had the keyboard is no longer shown (an output shows another workspace): the element
-    /// of the workspace the pointer's output shows now that had it last takes it, or nothing does.
     pub(crate) fn focus_remembered(&mut self) {
         self.shell.focus.warp = None;
         let pl = &self.shell.placements;
@@ -145,8 +110,6 @@ impl<H: Host> Stage<H> {
         self.set_focus(to, false);
     }
 
-    /// The pointer is over placement `row` (none: the background) with no grab: with
-    /// `pointer_follow`, one it crossed onto takes the keyboard.
     pub(crate) fn pointer_over(&mut self, row: Option<Row>) {
         let was = std::mem::replace(&mut self.shell.focus.over, row);
         if !self.shell.focus.policy.pointer_follow || row == was {
@@ -175,12 +138,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The user moved the pointer: a warp that waited is dropped.
     pub(crate) fn pointer_moved_by_user(&mut self) {
         self.shell.focus.warp = None;
     }
 
-    /// Once per turn: a pointer owed to a focused row goes to its middle when its view rests.
     pub(crate) fn focus_tick(&mut self) {
         let Some(row) = self.shell.focus.warp else {
             return;

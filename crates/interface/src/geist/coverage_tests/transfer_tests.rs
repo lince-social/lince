@@ -1,5 +1,3 @@
-//! Inspect the real simulation Castle setting on the Stage inbox. Opening
-//! this private draft must neither run a scenario nor settle any promises.
 use super::*;
 use crate::{adding::Ext, spaces::components::SIMULATION};
 use lince_scene::{Content, NewWorkspace, Scene, SceneOp, Value as SettingValue};

@@ -1,6 +1,3 @@
-//! Review an exact piece-count takeoff against individually accepted Transfer occurrences.
-//! A reduction can propose cancellation of whole unfulfilled occurrences. The existing
-//! Transfer operation owns authority checks, revision checks, participant approval and receipts.
 use crate::{
     Engine, EngineError,
     actions::{Action, ActionOutcome},

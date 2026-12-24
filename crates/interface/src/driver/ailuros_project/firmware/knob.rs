@@ -1,45 +1,3 @@
-//! **Bench firmware**: turn a virtual knob and watch Rust respond (`bench_firmware`,
-//! `institute/trails/final/ailuros/14-firmware.lingua`, the first checkbox of "Turn a virtual knob").
-//!
-//! **A separate simulated circuit.** `Open bench circuit` opens a circuit of its own, apart from the
-//! project's sheet: a 3.3 V supply across the 10 kΩ linear track of Potentiometer.lingua, whose
-//! ideal, unloaded wiper is the Laboratory converter's channel 0
-//! ([`lince_ailuros::project::counter`]). Nothing in the open project changes.
-//!
-//! **A small Rust program for the RV32I subset is bound to it.** The bench program
-//! (`crates/ailuros/firmware/bench/main.rs`, which compiles the C3 project's own `sample.rs`) is
-//! checked before it runs ([`counter::bindable`]): every word an instruction of the supported
-//! RV32I subset, every register one the Laboratory models. A program that fails either is refused
-//! with the instruction or the address.
-//!
-//! **It samples on request.** `Turn knob` moves the wiper to a fraction of travel the track admits,
-//! typed as a percentage or exactly as a fraction (`1/3`, `2/3`); `Request sample` asks the
-//! program for one sample. It reads the converter, calls `sample` and sets GPIO2 high for counts of
-//! at least 2048; the panel shows the voltage, the counts, the four bytes, the output level in the
-//! GPIO2 register, and apart from it the pad's voltage and the current in its modeled 100 kΩ load
-//! as the circuit answers (the second checkbox: one third and two thirds of travel).
-//!
-//! **One timeline, and checkpoints of the device and the circuit together** (the third checkbox).
-//! The execution and peripherals are the shared RV32I emulator the Laboratory runs too
-//! ([`lince_firmware_build::mcu`]); the wiper and the GPIO2 pad are terminals of
-//! `lince-mixed-signal` circuits. `Timeline` lists, in device nanoseconds at the labelled
-//! Laboratory quantum, each input event, the instruction that sampled the converter and the
-//! voltage it saw, the conversion, each byte, the output edge with its instruction, and the pad's
-//! response. `Save checkpoint` keeps the CPU and the circuit together; `Restore checkpoint` puts
-//! both back, and the timeline returns to that point.
-//!
-//! **A detached wiper is not a reading** (the fourth checkbox). `Detach wiper` disconnects the
-//! converter's input: a request then reads unavailable, with no bytes sent, unless `Set bias
-//! model` declares what the input settles to (a source behind a resistance). `Attach wiper` puts
-//! the track back and drops the bias model. `Program` binds another image of the open project by
-//! its path instead of the bench program; one that reaches a register the Laboratory does not
-//! model is refused with that address before anything opens, and one whose access is only known
-//! at run time is stopped at the access with the address.
-//!
-//! Everything here is a simulation; the labels the emulator states say what it is not: no
-//! installation, physical output, board calibration or claim of C3 timing belongs to this run, and
-//! the panel offers none.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -55,19 +13,14 @@ use lince_controls::look;
 
 use super::super::{Castle, caption, group};
 
-/// The simulated circuit and its last answer, independent of the project's sheet.
 #[derive(Default)]
 struct Run {
     bench: Option<Bench>,
     last: Option<Step>,
-    /// The CPU and the circuit as `Save checkpoint` kept them, with the answer shown then.
     checkpoint: Option<(Checkpoint, Option<Step>)>,
 }
 
 impl Run {
-    /// `Open bench circuit`: a fresh circuit with `program` bound (a project path and its bytes),
-    /// or the bench program when none is named, or why not. The image is checked before it runs:
-    /// an unsupported peripheral access is refused with its address and nothing opens.
     fn open(&mut self, program: Option<(&str, &[u8])>) -> String {
         let (named, image) = program.unwrap_or(("bench_firmware", counter::ELF));
         let bound = match counter::bindable(image) {
@@ -93,8 +46,6 @@ impl Run {
         }
     }
 
-    /// `Turn knob` to `travel`: a percentage of the track's travel, or an exact fraction such as
-    /// `1/3`.
     fn turn(&mut self, travel: &str) -> String {
         let Some(bench) = self.bench.as_mut() else {
             return "Open the bench circuit first.".to_owned();
@@ -113,8 +64,6 @@ impl Run {
         }
     }
 
-    /// `Detach wiper`: the converter's input is then undetermined unless a bias model says
-    /// otherwise.
     fn detach(&mut self) -> String {
         let Some(bench) = self.bench.as_mut() else {
             return "Open the bench circuit first.".to_owned();
@@ -132,7 +81,6 @@ impl Run {
         }
     }
 
-    /// `Attach wiper`: back on the track; the bias model is dropped with the detachment.
     fn attach(&mut self) -> String {
         let Some(bench) = self.bench.as_mut() else {
             return "Open the bench circuit first.".to_owned();
@@ -141,7 +89,6 @@ impl Run {
         "Attached the wiper to the converter; the bias model no longer applies.".to_owned()
     }
 
-    /// `Set bias model`: a source of `volts` behind `ohms` at the detached converter input.
     fn bias(&mut self, volts: &str, ohms: &str) -> String {
         let Some(bench) = self.bench.as_mut() else {
             return "Open the bench circuit first.".to_owned();
@@ -160,7 +107,6 @@ impl Run {
         }
     }
 
-    /// `Request sample`: one request to the bound program, run until it waits again.
     fn request(&mut self) -> String {
         let Some(bench) = self.bench.as_mut() else {
             return "Open the bench circuit first.".to_owned();
@@ -174,7 +120,6 @@ impl Run {
         }
     }
 
-    /// `Save checkpoint`: the CPU and the circuit, kept together.
     fn keep(&mut self) -> String {
         let Some(bench) = self.bench.as_ref() else {
             return "Open the bench circuit first.".to_owned();
@@ -190,7 +135,6 @@ impl Run {
         )
     }
 
-    /// `Restore checkpoint`: the CPU and the circuit back together, and the timeline with them.
     fn restore(&mut self) -> String {
         let (Some(bench), Some((checkpoint, last))) =
             (self.bench.as_mut(), self.checkpoint.as_ref())
@@ -213,7 +157,6 @@ impl Run {
         }
     }
 
-    /// The latest `count` timeline entries, oldest first, one per line.
     fn timeline(&self, count: usize) -> String {
         let Some(bench) = self.bench.as_ref() else {
             return "none · open the bench circuit".to_owned();
@@ -229,7 +172,6 @@ impl Run {
             .join("\n")
     }
 
-    /// The circuit as it stands: knob, wiper and pad.
     fn circuit_line(&self) -> String {
         let Some(bench) = self.bench.as_ref() else {
             return "not open · press Open bench circuit".to_owned();
@@ -256,7 +198,6 @@ fn level_word(level: Option<Level>) -> &'static str {
     }
 }
 
-/// One timeline entry: device nanoseconds, then what happened and what did it.
 fn entry_line(entry: &Entry) -> String {
     let what = match &entry.what {
         What::Input { position } => format!("input · knob to {}", percent(*position)),
@@ -300,7 +241,6 @@ fn entry_line(entry: &Entry) -> String {
     format!("{} ns · {what}", entry.ns)
 }
 
-/// A fraction of travel from what the builder typed: `a/b` exactly, or a percentage.
 fn travel_of(typed: &str) -> Option<f64> {
     let typed = typed.trim();
     if let Some((above, below)) = typed.split_once('/') {
@@ -318,14 +258,11 @@ fn percent(position: f64) -> String {
     format!("{:.2} % of travel", position * 100.)
 }
 
-/// A pull-down can solve to IEEE negative zero. Ground is 0 V on the
-/// circuit, the timeline and the sample. Keep the raw value for the ADC.
 fn converter_voltage(volts: f64) -> String {
     let volts = if volts == 0. { 0. } else { volts };
     format!("{volts:.4} V")
 }
 
-/// One answer of the program, as the panel shows it.
 fn sample_line(step: &Step) -> String {
     let volts = step
         .volts
@@ -353,8 +290,6 @@ fn sample_line(step: &Step) -> String {
     )
 }
 
-/// Two views of one session operate one simulated CPU. A second project
-/// cannot read its sample, restore its checkpoint or run its bound image.
 pub(in crate::driver::ailuros_project) struct Knob {
     run: RefCell<Run>,
     seen: Signal<u64>,
@@ -376,7 +311,6 @@ fn knob(w: &mut World, view: &Castle) -> Rc<Knob> {
     }
 }
 
-/// The bench controls and answers, mounted with the firmware controls.
 pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Bench firmware (simulation)");
     let bump = |w: &mut World, v: &Castle| {
@@ -533,9 +467,6 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
 mod tests {
     use super::*;
 
-    /// The builder's route: open the bench, turn the knob, request a sample. The expected counts
-    /// are the hand calculation `round(3.3 V × travel × 4095 / 3.3)`, the bytes the plan's
-    /// little-endian sequence and counts, and the output is high from 2048 counts on.
     #[test]
     fn bench_firmware_samples_on_request_and_drives_the_output_from_2048_counts() {
         let mut run = Run::default();
@@ -580,12 +511,6 @@ mod tests {
         assert!(run.circuit_line().contains("knob 49.98 %"), "{}", run.circuit_line());
     }
 
-    /// The builder's route through the timeline and a checkpoint. After a knob movement and a
-    /// request the timeline reads, in order: the input event, the request, the sampling
-    /// instruction with its voltage, the conversion, four bytes, the output edge with its
-    /// instruction and the circuit's response, in device nanoseconds that never go back.
-    /// Restoring puts the CPU and the circuit back together: the pad is low again, the program's
-    /// own sequence counter is where it was, and the timeline returns to the checkpoint.
     #[test]
     fn bench_firmware_timeline_and_checkpoint_restore_the_cpu_and_circuit_together() {
         let mut run = Run::default();
@@ -656,13 +581,6 @@ mod tests {
         assert_eq!(again.output, Level::Low);
     }
 
-    /// Ailuros 14, one third and two thirds of travel, on the builder's route (`Turn knob` typed
-    /// `1/3` then `2/3`, `Request sample` each time). Independent answers by hand: the wiper gives
-    /// 3.3 × 1/3 = 1.1 V and 3.3 × 2/3 = 2.2 V; round(1.1 × 4095 / 3.3) = 1365 = 0x0555 and
-    /// round(2.2 × 4095 / 3.3) = 2730 = 0x0AAA, so sequences 1 and 2 send 01 00 55 05 and
-    /// 02 00 AA 0A. The register is low then high. Probed at the pad, separately from the register:
-    /// low is the 20 Ω stage to ground, 0 V and no load current; high is 3.3 V through 20 Ω into
-    /// the 100 kΩ load, 3.3 × 100000 / 100020 V and 3.3 / 100020 A in the load.
     #[test]
     fn bench_firmware_one_third_and_two_thirds_travel_probe_the_register_pad_and_load() {
         let mut run = Run::default();
@@ -719,13 +637,6 @@ mod tests {
         );
     }
 
-    /// Ailuros 14, detach the wiper, on the builder's route. Detached with no bias model, a
-    /// request reads unavailable: no voltage, no counts, no bytes. A 100 kΩ pull-down to 0 V
-    /// determines it: 0 V, 0 counts, bytes 01 00 00 00 (the program's first sequence, since the
-    /// unavailable reading sent nothing). Attaching again at one third of travel reads 1365 counts
-    /// as sequence 2. A zero-ohm bias and text are refused. A project image that loads a register
-    /// at 0x60040000, the C3's own converter, is refused with that address before anything opens,
-    /// and the bench open before it stays as it was. The panel states what the run is not.
     #[test]
     fn bench_firmware_detached_wiper_is_unavailable_and_an_unsupported_access_names_its_address() {
         let mut run = Run::default();

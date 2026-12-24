@@ -1,12 +1,7 @@
-//! Workspace 019a. Check the World route every frame, then sample real Stage
-//! submissions at 60-frame intervals and in the house. These serials do not
-//! establish a continuous 60 Hz presentation rate.
 use super::*;
 use lince_world::population::Pace;
 use lince_world::scale::route::{ScaleRoute, WIDEN};
 
-/// Use only records for serials observed after a successful submission. Probing
-/// and the settled producer both add pauses between samples.
 pub(super) fn finish_samples(stage: DeviceStage, samples: &[(&str, u64)]) {
     assert!(stage.settle(Duration::from_millis(100), PATIENCE));
     let report = stage.stop().unwrap();
@@ -201,9 +196,6 @@ fn orbiting_the_distant_camera_keeps_the_ball_submission_unchanged() {
     );
 }
 
-/// One output and exactly one picture transaction per scheduled point. The
-/// fixture's real-time producer paces the path. Only the warm-up and drain
-/// probe the Stage, and all logging and record joins happen after playback.
 #[cfg(feature = "measure")]
 pub(super) mod playback {
     use super::*;
@@ -272,7 +264,6 @@ pub(super) mod playback {
             }
         }
 
-        /// Align only once. A missed deadline never shifts the remainder of the run.
         pub(crate) fn begin(&mut self) -> Instant {
             let start = Instant::now();
             let now = now_ns();

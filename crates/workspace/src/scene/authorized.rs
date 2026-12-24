@@ -1,16 +1,3 @@
-//! "Authorized query" of the Scene document inspector (stage 016's laboratory showcase): one room
-//! of a hosted model document whose objects come from three overlapping sources (fixture
-//! B34/B36: the public closure, an identified editor's restricted interior, the host's private
-//! annotations), kept on the one store, and three participants who query it. Each query is
-//! answered on the serving side from what the participant's grant lets it see: the reply line
-//! shows the page, its total and the bytes delivered, the bounds line the box of every match,
-//! the index line the work it took. The grant can be narrowed between two pages, a reply made
-//! before can be delivered late, 10,000 objects the editor and the visitor may not see can be
-//! added where they query, and a page can be captured as a selection and checked later.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::one_store::grouped;
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
@@ -43,7 +30,6 @@ pub const NO_CAPTURE: &str = "Capture a page first.";
 pub const NO_ROOM: &str = "Load the B34/B36 room first.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// A participant of B34.
 #[derive(
     Clone,
     Copy,
@@ -56,6 +42,7 @@ pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
     serde::Deserialize,
     schemars::JsonSchema,
 )]
+#[schemars(description = "A participant of B34.")]
 #[serde(rename_all = "kebab-case")]
 pub enum Who {
     Host,
@@ -67,7 +54,6 @@ pub enum Who {
 impl Who {
     pub const ALL: [Who; 3] = [Who::Host, Who::Editor, Who::Visitor];
 
-    /// The principal's name on the serving side.
     pub fn name(self) -> &'static str {
         match self {
             Who::Host => "host",
@@ -76,7 +62,6 @@ impl Who {
         }
     }
 
-    /// "Ask as host", "Asking as host" for the one asking.
     pub fn caption(self, asking: bool) -> String {
         format!(
             "{} as {}",
@@ -86,7 +71,6 @@ impl Who {
     }
 }
 
-/// "Added 10,000 hidden objects: the host now sees {host} occurrences."
 pub fn hidden(count: usize, host: usize) -> String {
     format!(
         "Added {} hidden objects: the host now sees {} occurrences.",
@@ -95,7 +79,6 @@ pub fn hidden(count: usize, host: usize) -> String {
     )
 }
 
-/// "Answered the {who}: {items} of {total} occurrences."
 pub fn answered(who: Who, items: usize, total: u64) -> String {
     format!(
         "Answered the {}: {items} of {} occurrences.",
@@ -104,19 +87,16 @@ pub fn answered(who: Who, items: usize, total: u64) -> String {
     )
 }
 
-/// "Captured {n} occurrences."
 pub fn captured(n: usize) -> String {
     format!("Captured {n} occurrences.")
 }
 
-/// The room that is loaded.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Room {
     pub placements: usize,
     pub hidden: usize,
 }
 
-/// The asking participant's grant.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Grant {
     pub sources: usize,
@@ -124,18 +104,14 @@ pub struct Grant {
     pub epoch: u64,
 }
 
-/// The last reply.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Reply {
-    /// The positions of its first and last items, from 1.
     pub first: usize,
     pub last: usize,
     pub total: u64,
     pub bytes: usize,
     pub fields: Arc<str>,
-    /// It continues a page given under an earlier grant.
     pub regranted: bool,
-    /// The box of every match, as text, when poses are given.
     pub bounds: Option<Arc<str>>,
     pub cells: u64,
     pub candidates: u64,
@@ -143,7 +119,6 @@ pub struct Reply {
     pub more: bool,
 }
 
-/// What the captured selection holds now.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Capture {
     pub members: usize,
@@ -152,21 +127,18 @@ pub struct Capture {
     pub unavailable: usize,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub room: Option<Room>,
     pub who: Who,
     pub grant: Option<Grant>,
     pub reply: Option<Reply>,
-    /// After hidden objects were added: whether this reply's bytes are those of the same page
-    /// before.
     pub same_bytes: Option<bool>,
     pub capture: Option<Capture>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -174,27 +146,28 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// Starts a new store of the B34/B36 room and grants the three participants.
+    #[schemars(
+        description = "Starts a new store of the B34/B36 room and grants the three participants."
+    )]
     Load,
-    /// Asks as this participant.
+    #[schemars(description = "Asks as this participant.")]
     AskAs(Who),
-    /// The first page of the room.
+    #[schemars(description = "The first page of the room.")]
     Query,
-    /// The page after the last one.
+    #[schemars(description = "The page after the last one.")]
     Next,
-    /// Narrows the asking participant's grant.
+    #[schemars(description = "Narrows the asking participant's grant.")]
     Narrow,
-    /// Adds 10,000 of the host's annotations in the room, as one edit.
+    #[schemars(description = "Adds 10,000 of the host's annotations in the room, as one edit.")]
     Hide,
-    /// Captures the last page as a selection.
+    #[schemars(description = "Captures the last page as a selection.")]
     Capture,
-    /// Checks the captured selection under the current grant.
+    #[schemars(description = "Checks the captured selection under the current grant.")]
     Check,
-    /// Delivers the asking participant's first page now.
+    #[schemars(description = "Delivers the asking participant's first page now.")]
     Late,
 }
 
-/// "Room: {placements} placements · {hidden} hidden objects".
 pub fn room_line(r: &Room) -> String {
     format!(
         "Room: {} placements · {} hidden objects",
@@ -203,7 +176,6 @@ pub fn room_line(r: &Room) -> String {
     )
 }
 
-/// "Grant: {sources} sources · fields {fields} · epoch {epoch}".
 pub fn grant_line(g: &Grant) -> String {
     format!(
         "Grant: {} {} · fields {} · epoch {}",
@@ -214,8 +186,6 @@ pub fn grant_line(g: &Grant) -> String {
     )
 }
 
-/// "Reply: items {first} to {last} of {total} · fields {fields} · {bytes} bytes", with " · under
-/// the narrowed grant" after the total for a page continued after the grant changed.
 pub fn reply_line(r: &Reply) -> String {
     let span = if r.last == 0 {
         "no items".to_string()
@@ -235,7 +205,6 @@ pub fn reply_line(r: &Reply) -> String {
     )
 }
 
-/// "Bounds of the matches: {bounds}" or "Bounds of the matches: not given".
 pub fn bounds_line(r: &Reply) -> String {
     format!(
         "Bounds of the matches: {}",
@@ -243,7 +212,6 @@ pub fn bounds_line(r: &Reply) -> String {
     )
 }
 
-/// "Index: a linear scan of {n} candidates" or "Index: {cells} cells probed, {n} candidates".
 pub fn index_line(r: &Reply) -> String {
     if r.linear {
         format!("Index: a linear scan of {} candidates", r.candidates)
@@ -255,7 +223,6 @@ pub fn index_line(r: &Reply) -> String {
     }
 }
 
-/// "Same reply bytes as before the hidden objects: yes" (or no).
 pub fn same_line(same: bool) -> String {
     format!(
         "Same reply bytes as before the hidden objects: {}",
@@ -263,8 +230,6 @@ pub fn same_line(same: bool) -> String {
     )
 }
 
-/// "Captured selection: {members} members · {current} current, {changed} changed, {unavailable}
-/// unavailable".
 pub fn capture_line(c: &Capture) -> String {
     format!(
         "Captured selection: {} members · {} current, {} changed, {} unavailable",
@@ -272,7 +237,6 @@ pub fn capture_line(c: &Capture) -> String {
     )
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

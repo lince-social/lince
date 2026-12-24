@@ -9,11 +9,6 @@ const QUEUE_LIMIT: i64 = 10_000;
 const QUEUE_BYTES: i64 = 64 * 1024 * 1024;
 const EXPIRY_GRACE_SECONDS: i64 = 600;
 
-/// Queues a document and cancels older pending work for the same destination and identity.
-///
-/// # Errors
-///
-/// Returns an error for malformed identities, a full queue, or failed storage access.
 pub async fn enqueue_on(
     tx: &mut Transaction<'_, Sqlite>,
     kind: &str,
@@ -85,11 +80,6 @@ pub async fn enqueue_on(
     Ok(())
 }
 
-/// Lists up to 100 recent jobs with receipt metadata for the publication view.
-///
-/// # Errors
-///
-/// Returns storage or result-decoding errors.
 pub async fn jobs(pool: &SqlitePool) -> Result<Vec<Value>, StoreError> {
     query("SELECT hash,destination,kind,state,error,attempts,receipt FROM social_publication_job ORDER BY rowid DESC LIMIT 100")
         .fetch_all(pool)
@@ -111,26 +101,15 @@ pub async fn jobs(pool: &SqlitePool) -> Result<Vec<Value>, StoreError> {
         .collect()
 }
 
-/// A queued document and destination selected for delivery.
 #[derive(Debug, Clone)]
 pub struct PublicationJob {
-    /// Content hash of the queued document.
     pub hash: String,
-    /// Destination service address.
     pub destination: String,
-    /// Serialized document scheduled for delivery.
     pub body: String,
-    /// Publication kind used for routing and prioritization.
     pub kind: String,
-    /// Unix timestamp after which delivery cannot start.
     pub expires_at: i64,
 }
 
-/// Expires pending jobs and reads the next eight eligible jobs in delivery order.
-///
-/// # Errors
-///
-/// Returns storage or result-decoding errors.
 pub async fn due_publications(
     pool: &SqlitePool,
     now: i64,
@@ -155,11 +134,6 @@ pub async fn due_publications(
         .collect())
 }
 
-/// Records a publication result in a write transaction.
-///
-/// # Errors
-///
-/// Returns an error if the write transaction fails.
 pub async fn publication_result(
     pool: &SqlitePool,
     job: &PublicationJob,
@@ -171,11 +145,6 @@ pub async fn publication_result(
     tx.commit().await
 }
 
-/// Accepts a pending job or schedules its next retry in the caller’s transaction.
-///
-/// # Errors
-///
-/// Returns storage errors.
 pub async fn publication_result_on(
     tx: &mut Transaction<'_, Sqlite>,
     job: &PublicationJob,
@@ -187,11 +156,6 @@ pub async fn publication_result_on(
     Ok(())
 }
 
-/// Records a receipt for a valid acknowledgement hash.
-///
-/// # Errors
-///
-/// Returns an error for an invalid hash or a failed write.
 pub async fn publication_receipt_on(
     tx: &mut Transaction<'_, Sqlite>,
     job: &PublicationJob,
@@ -213,11 +177,6 @@ pub async fn publication_receipt_on(
     Ok(())
 }
 
-/// Marks the pending job as failed in its own transaction.
-///
-/// # Errors
-///
-/// Returns an error if the write transaction fails.
 pub async fn fail_publication(
     pool: &SqlitePool,
     job: &PublicationJob,
@@ -228,11 +187,6 @@ pub async fn fail_publication(
     tx.commit().await
 }
 
-/// Marks the pending job as failed and clears its body.
-///
-/// # Errors
-///
-/// Returns storage errors.
 pub async fn fail_publication_on(
     tx: &mut Transaction<'_, Sqlite>,
     job: &PublicationJob,
@@ -243,11 +197,6 @@ pub async fn fail_publication_on(
     Ok(())
 }
 
-/// Deletes expired social cache entries and runs evidence cleanup.
-///
-/// # Errors
-///
-/// Returns an error if SQLite cannot complete and commit the cleanup.
 pub async fn prune(pool: &SqlitePool, now: i64) -> Result<(), StoreError> {
     let mut tx = write_tx(pool).await?;
     cleanup_on(&mut tx, now).await?;

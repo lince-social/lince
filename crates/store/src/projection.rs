@@ -1,5 +1,3 @@
-//! Store-backed forecast inputs, cache reads, and publication.
-
 mod inputs;
 mod publication;
 mod read;

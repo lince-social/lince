@@ -1,5 +1,3 @@
-//! Alternatives always branch from the same measured baseline.
-//! Only a human can adopt a proposal. No alternative edits the machine.
 use super::day::{Day, Draw, Offer, Pack, Span, Task};
 use serde::{Deserialize, Serialize};
 

@@ -1,5 +1,3 @@
-//! Admission of settlement handoffs from verified recipient snapshots.
-
 use chrono::{DateTime, Utc};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 
@@ -10,7 +8,6 @@ use crate::{
     transfer_delivery::validation::{protocol, required},
 };
 
-/// The saved handoff, canonical amounts, and current application state.
 #[derive(Debug, Clone)]
 pub struct RemoteApplicationHandoffRow {
     pub uid: String,
@@ -68,7 +65,6 @@ fn map_remote_application_handoff(
     })
 }
 
-/// A received handoff carrying canonical quantities and its snapshot identity.
 #[derive(Debug)]
 pub struct NewRemoteApplicationHandoff<'a> {
     pub uid: &'a str,
@@ -93,11 +89,6 @@ pub struct NewRemoteApplicationHandoff<'a> {
     pub origin_created_at: &'a str,
 }
 
-/// Reads a saved incoming handoff by UID.
-///
-/// # Errors
-///
-/// Returns an error if storage or row decoding fails.
 pub async fn remote_application_handoff(
     pool: &SqlitePool,
     uid: &str,
@@ -109,11 +100,6 @@ pub async fn remote_application_handoff(
         .await
 }
 
-/// Reads the application view for either a local or an incoming handoff.
-///
-/// # Errors
-///
-/// Returns an error if storage or row decoding fails.
 pub async fn application_effect_handoff(
     pool: &SqlitePool,
     uid: &str,
@@ -125,12 +111,6 @@ pub async fn application_effect_handoff(
         .await
 }
 
-/// Stores a handoff from the active verified snapshot or returns its exact replay.
-///
-/// # Errors
-///
-/// Returns an error for invalid quantities or identity, stale snapshot proof,
-/// a conflicting replay, or a failed write.
 pub async fn accept_remote_application_handoff(
     pool: &SqlitePool,
     input: NewRemoteApplicationHandoff<'_>,

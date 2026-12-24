@@ -1,52 +1,28 @@
-//! The tiny model document a hosted workspace refers to (stage 010, task 02.T06): who the
-//! workspace's existing policy admits to it, and as what.
-//!
-//! The workspace keeps a reference to its document ([`Layout::document`]), never its graph:
-//! the document lives on its own store (`lince_journal::model`), whose host compiles a grant
-//! per principal, schema and epoch from the role decided here. An identified person is
-//! checked exactly as the workspace's other requests are, through its viewers, editors and
-//! managers, its required capabilities and the person's permissions, and always as that
-//! actor: no remote principal takes the trusted local path (an actor of `None`). A restricted
-//! visitor, with no person behind it, is admitted only when the policy turns visitors on.
-
 use super::*;
 
-/// Who asks to join a workspace's tiny document, as the transport authenticated it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DocumentPrincipal {
-    /// An identified person: their actor's uid.
     Identified(String),
-    /// A restricted visitor, with no person behind it.
     Visitor,
 }
 
-/// What the workspace's policy lets a principal do with its tiny document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DocumentRole {
-    /// Reads the public projection; writes nothing.
     Visitor,
-    /// Reads everything; writes nothing.
     Viewer,
-    /// Reads everything; writes within the workspace's editors' reach.
     Editor,
-    /// Reads and writes everything, and changes who is admitted.
     Manager,
 }
 
-/// A principal's role, with the workspace revision it was decided at: a grant compiled from it
-/// stands while the workspace stays at that revision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DocumentAccess {
     pub role: DocumentRole,
     pub epoch: i64,
-    /// The document the workspace refers to, if it refers to one.
     pub document: Option<String>,
 }
 
-/// The longest document reference.
 const MAX_REFERENCE: usize = 64;
 
-/// Whether `reference` is a document id a layout may hold: letters, digits and underscores.
 pub(super) fn reference_valid(reference: Option<&str>) -> bool {
     reference.is_none_or(|r| {
         !r.is_empty()
@@ -56,8 +32,6 @@ pub(super) fn reference_valid(reference: Option<&str>) -> bool {
 }
 
 impl Engine {
-    /// Local hosting requires the same permissions as managing this workspace.
-    /// Remote connections must always use `workspace_document_access`.
     pub async fn workspace_document_host(
         &self,
         workspace: &str,
@@ -76,7 +50,6 @@ impl Engine {
         })
     }
 
-    /// The role the policy of `workspace` gives `principal` on its tiny document, decided now.
     pub async fn workspace_document_access(
         &self,
         principal: &DocumentPrincipal,

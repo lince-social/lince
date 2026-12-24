@@ -1,4 +1,3 @@
-//! Native strokes retain their original coordinates when the canvas resizes.
 mod assets;
 #[path = "../../nucleus/src/drawing.rs"]
 mod model;
@@ -124,8 +123,6 @@ impl Canvas {
         );
         self.paint.set(Some(job));
     }
-    /// The Sand as it was: its title, the stroke controls, the white surface (the Sand's width,
-    /// the drawing's proportions), the outputs and the status.
     pub fn builder(self: &Rc<Self>) -> Builder {
         let state = self.clone();
         Rc::new(move |w, _, root| {
@@ -311,7 +308,6 @@ impl Canvas {
             });
         })
     }
-    /// A wrapping row of the Sand: 4 between its buttons and its lines.
     fn row(w: &mut World, parent: NodeIdx) -> NodeIdx {
         w.node(
             parent,
@@ -323,7 +319,6 @@ impl Canvas {
             Visual::NONE,
         )
     }
-    /// A button of the Sand: the panels' button, 7 × 5 padding.
     pub(crate) fn button(
         w: &mut World,
         parent: NodeIdx,

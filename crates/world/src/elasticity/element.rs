@@ -1,6 +1,3 @@
-//! Rectangular eight-node brick with nine incompatible gradient modes. They
-//! integrate to zero against uniform strain and are eliminated element-locally.
-//! Component order is xx, yy, zz, xy, yz, xz with engineering shear strains.
 use nalgebra::{DMatrix, DVector};
 pub(super) struct Element {
     pub k: DMatrix<f64>,

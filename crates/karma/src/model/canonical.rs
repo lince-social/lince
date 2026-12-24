@@ -1,5 +1,3 @@
-//! Stable JSON encoding and domain-separated SHA-256 hashes for durable Karma data.
-
 use std::fmt::Write as _;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
@@ -15,11 +13,6 @@ const CANONICAL_DOMAIN: &[u8] = b"lince.canonical-json.v1\0";
 pub struct CanonicalHash(String);
 
 impl CanonicalHash {
-    /// Validates an encoded canonical digest.
-    ///
-    /// # Errors
-    ///
-    /// Returns an invalid input error if the prefix or hexadecimal digest is malformed.
     pub fn parse(value: impl Into<String>) -> Result<Self, KarmaBoundaryError> {
         let value = value.into();
         let Some(hex) = value.strip_prefix("sha256:") else {
@@ -40,7 +33,6 @@ impl CanonicalHash {
         }
     }
 
-    /// Borrows the complete encoded digest, including its algorithm prefix.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -65,11 +57,6 @@ impl<'de> Deserialize<'de> for CanonicalHash {
     }
 }
 
-/// Encodes JSON without extra whitespace and with object keys in lexicographic order.
-///
-/// # Errors
-///
-/// Returns an invalid input error for serialization failures or floating-point numbers.
 pub fn canonical_json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>, KarmaBoundaryError> {
     let value = serde_json::to_value(value).map_err(|error| {
         KarmaBoundaryError::invalid_input(format!("value is not JSON serializable: {error}"))
@@ -130,12 +117,6 @@ fn write_atom(
     })
 }
 
-/// Hashes canonical JSON under a versioned, dot-separated purpose domain.
-///
-/// # Errors
-///
-/// Returns an invalid input error for a malformed domain or a value that cannot
-/// be encoded by [`canonical_json_bytes`].
 pub fn canonical_hash<T: Serialize>(
     domain: &str,
     value: &T,
@@ -149,7 +130,6 @@ pub fn canonical_hash<T: Serialize>(
     Ok(hash_canonical_bytes(domain, &bytes))
 }
 
-/// Hashes bytes already verified to be canonical JSON under a validated domain.
 pub(crate) fn hash_canonical_bytes(domain: &str, bytes: &[u8]) -> CanonicalHash {
     let mut hasher = Sha256::new();
     hasher.update(CANONICAL_DOMAIN);

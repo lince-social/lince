@@ -1,4 +1,3 @@
-//! Inspect the accepted electrical state without attaching a second load.
 use super::{Live, held};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::driver::experiment::view) struct Reading {

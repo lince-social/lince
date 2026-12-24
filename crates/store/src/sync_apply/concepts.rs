@@ -4,7 +4,6 @@ use sqlx::{SqlitePool, query};
 use super::Stamp;
 use crate::{StoreError, vocabulary::retained_by_publication_on, write_tx};
 
-/// Stores a replicated Concept name while preserving any retained source name.
 pub async fn upsert_concept(
     pool: &SqlitePool,
     uid: &str,
@@ -36,7 +35,6 @@ pub async fn upsert_concept(
     tx.commit().await
 }
 
-/// Removes an unretained Concept and its links unless the deletion is stale.
 pub async fn delete_concept(
     pool: &SqlitePool,
     uid: &str,

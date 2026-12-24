@@ -15,7 +15,6 @@ use crate::{
     },
 };
 
-/// A request to invite a Person at a specific Transfer revision.
 #[derive(Debug, Clone)]
 pub struct AddressTransferInvitationInput {
     pub transfer_uid: String,
@@ -26,7 +25,6 @@ pub struct AddressTransferInvitationInput {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
-/// A transition for an existing invitation, with its actor and optional deadline.
 #[derive(Debug, Clone)]
 pub struct InvitationTransitionInput {
     pub invitation_uid: String,
@@ -36,7 +34,6 @@ pub struct InvitationTransitionInput {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
-/// The event and any revision and party created by the transition.
 #[derive(Debug, Clone)]
 pub struct InvitationCommitOutcome {
     pub transfer_uid: String,
@@ -47,7 +44,6 @@ pub struct InvitationCommitOutcome {
     pub event_fact: Fact,
 }
 
-/// Whether the transition committed, replayed, or found a stale revision.
 #[derive(Debug, Clone)]
 pub enum InvitationCommit {
     Committed(InvitationCommitOutcome),
@@ -58,12 +54,6 @@ pub enum InvitationCommit {
     },
 }
 
-/// Creates an invitation and advances the Transfer revision.
-///
-/// # Errors
-///
-/// Returns an error for an invalid Person, conflicting request, existing
-/// invitation, current party, or storage failure.
 pub async fn address_transfer_invitation<F>(
     pool: &SqlitePool,
     input: AddressTransferInvitationInput,
@@ -173,12 +163,6 @@ where
     .await
 }
 
-/// Adds the addressed Person as a party and advances the revision.
-///
-/// # Errors
-///
-/// Returns an error for an expired or non-pending invitation, a different
-/// actor, a conflicting request, or a storage failure.
 pub async fn accept_transfer_invitation<F>(
     pool: &SqlitePool,
     input: InvitationTransitionInput,
@@ -289,12 +273,6 @@ where
     .await
 }
 
-/// Records the creator's withdrawal and advances the revision.
-///
-/// # Errors
-///
-/// Returns an error for an unauthorized actor, a non-pending invitation,
-/// a conflicting request, or a storage failure.
 pub async fn withdraw_transfer_invitation<F>(
     pool: &SqlitePool,
     input: InvitationTransitionInput,
@@ -375,12 +353,6 @@ where
     .await
 }
 
-/// Starts a new attempt on the same invitation and advances the revision.
-///
-/// # Errors
-///
-/// Returns an error for an unauthorized actor, an ineligible invitation,
-/// a conflicting request, an exhausted attempt counter, or a storage failure.
 pub async fn reopen_transfer_invitation<F>(
     pool: &SqlitePool,
     input: InvitationTransitionInput,
@@ -563,12 +535,6 @@ where
     .await
 }
 
-/// Records a rejection by the addressed Person at the current revision.
-///
-/// # Errors
-///
-/// Returns an error for an unauthorized actor, a non-pending invitation,
-/// a conflicting request, or a storage failure.
 pub async fn reject_transfer_invitation<F>(
     pool: &SqlitePool,
     input: InvitationTransitionInput,
@@ -581,12 +547,6 @@ where
     close_transfer_invitation_signed(pool, input, Closure::Rejected, now, sign).await
 }
 
-/// Records a due invitation's expiry without a Person actor.
-///
-/// # Errors
-///
-/// Returns an error if expiry is premature, the request has an actor, the
-/// invitation is closed, the key conflicts, or storage fails.
 pub async fn expire_transfer_invitation<F>(
     pool: &SqlitePool,
     input: InvitationTransitionInput,

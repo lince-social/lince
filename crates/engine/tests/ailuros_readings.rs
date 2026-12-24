@@ -1,13 +1,5 @@
 // non-lean-yet
 
-//! `/ailuros/readings` on the receiver's clock (Ailuros 16, "Map device capture times into the
-//! receiver's monotonic clock. Bound offset, drift and timestamp error ... On clock reset,
-//! missing bounds or sequence reversal mark the observation unusable for control and explain
-//! why. Receiving an old frame again leaves its capture time unchanged.").
-//!
-//! Every reading here goes through the engine's signed endpoint path, under a deterministic
-//! execution whose clock the test sets, so the receiver's clock is the test's.
-
 #![cfg(test)]
 
 use engine::{
@@ -22,8 +14,6 @@ use store::signal_endpoints::Endpoint;
 
 mod support;
 
-/// The test's clock: a whole second plus 250 ms, so the device's whole-second stamp is placed
-/// 250 ms before the arrival.
 const T0_MS: i64 = 1_900_000_000_250;
 const T0_S: i64 = 1_900_000_000;
 const MS: u64 = 1_000_000;

@@ -1,5 +1,3 @@
-//! Synchronous in-process processor contract. Large values exist only inside
-//! this call. An implementation gets no presentation or acquisition handles.
 use super::pipeline::Spec;
 use nucleus::geist::stream::Interval;
 use schemars::JsonSchema;
@@ -12,8 +10,9 @@ pub enum Instruction {
     #[default]
     Mirror,
     Copy,
-    /// Structured instructions for another registered processor. This is
-    /// operator-authored configuration and never a captured transcript.
+    #[schemars(
+        description = "Structured instructions for another registered processor. This is\noperator-authored configuration and never a captured transcript."
+    )]
     Text(String),
 }
 
@@ -35,8 +34,6 @@ pub enum Patch {
     Blue,
 }
 
-/// Immutable, pinned image. Imported photos can be passed here after the
-/// source grants and decoded layout have been checked by their owner.
 pub struct Photo {
     revision: String,
     size: [u32; 2],
@@ -81,8 +78,6 @@ pub struct Inputs<'a> {
     pub stereo_i16_le: &'a [u8],
 }
 
-/// The explicit output adapter is selected when the session is opened.
-/// Both the declared field names and the delivered unit must match.
 #[derive(Serialize,Deserialize)]
 #[serde(tag="kind",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Reply {

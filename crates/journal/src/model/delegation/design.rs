@@ -1,6 +1,3 @@
-//! The host can explicitly authorize a redesign at the same Desk. A normal placement
-//! delegation alone never exposes a relation writer. The worker only proposes Changes.
-//! Preview, Keep and the inverse all use the document owner's operations.
 use super::*;
 use crate::model::Read;
 use lince_scene::doc::relation::{self, Relation};
@@ -9,8 +6,6 @@ use lince_scene::doc::relation::{self, Relation};
 pub enum Change {
     Move(SlotId, Box<Pose>),
     Drive(SlotId, Text, f64),
-    /// Native adoption of the coordinate of a locally simulated branch.
-    /// A delegate cannot claim to be the document's dynamics owner.
     KeepPose(SlotId, Text, f64),
     AddJoint(SlotId, Box<Relation>),
     RemoveJoint(SlotId, Text),
@@ -31,7 +26,6 @@ pub struct Boundary {
     pub grant: u64,
 }
 
-/// Host-held. A provider cannot replace the captured read position, author or slot set.
 pub struct DesignOffer {
     base: Revision,
     seen: u64,
@@ -64,8 +58,6 @@ impl Prepared {
         &self.edit.ops
     }
 
-    /// Let the native host retain an inverse in the very same durable record.
-    /// Keep the branch and read-set fingerprint for retry validation.
     pub fn with_local_note(mut self, note: &str) -> Result<Self, Refused> {
         if self.edit.actor.is_some()
             || note.is_empty()
@@ -80,8 +72,6 @@ impl Prepared {
 }
 
 impl Desk {
-    /// Minted by the host before asking for work. Use the ID of an outstanding Desk request
-    /// for delegated work. Native interaction has no outstanding network request.
     pub fn offer_design<S: Storage, C: Chunks>(
         &self,
         store: &ModelStore<S, C>,
@@ -140,8 +130,6 @@ impl Desk {
         })
     }
 
-    /// Publish once. Even a joint edit followed by its solved pose is a single guarded edit.
-    /// Losing the boundary requires another preview. An acknowledged retry is read-only.
     pub fn keep_design<S: Storage, C: Chunks>(
         &mut self,
         store: &mut ModelStore<S, C>,
@@ -222,8 +210,6 @@ impl Desk {
 }
 
 impl DesignOffer {
-    /// Rebuild off the live path. Keep the whole base pin for topology, negative spatial
-    /// reads and other dependencies without field coverage. Preserve older explicit reads.
     pub fn prepare<S: Storage, C: Chunks>(
         self,
         store: &ModelStore<S, C>,

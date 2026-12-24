@@ -1,61 +1,37 @@
-//! Differential pairs and length constraints, read from the project's `.kicad_dru` the way
-//! KiCad reads them, and measured on the routed copper.
-//!
-//! **What is read.** A rule whose condition is exactly `A.NetName == 'X'` gives net `X` its
-//! `length` bounds. A rule whose condition is exactly `A.inDiffPair('X')` makes the pair of `X`:
-//! the nets `XP` and `XN`, or `X+` and `X-`, as KiCad pairs them, with its `diff_pair_gap`,
-//! `diff_pair_uncoupled`, `skew` and `length` bounds. Values are millimetres or mils. Anything
-//! else among those kinds (a wildcard, a compound condition, a unit not read here, a pair whose
-//! two nets the board lacks) is listed in [`Constraints::unread`], never silently dropped.
-//!
-//! **What is measured.** A net's length is the length of its tracks. Two tracks of a pair are
-//! coupled where they run parallel on one copper layer no farther apart than the pair's coupling
-//! gap (its `diff_pair_gap` max, else its opt, else twice its min); the uncoupled length of the
-//! pair is the longer of its two nets' track length outside every coupled stretch.
 use super::{Finding, Object, Report, Rule};
 use crate::kicad::rules::{ConstraintKind, Rule as KicadRule};
 use crate::routing::Layers;
 use crate::{Design, Id, Point, Result, Shape};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A net's length bounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LengthRule {
-    /// The `.kicad_dru` rule that states it.
     pub rule: String,
     pub net: String,
     pub min: Option<i64>,
     pub max: Option<i64>,
 }
 
-/// A differential pair and its bounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiffPair {
-    /// The `.kicad_dru` rule that states it.
     pub rule: String,
     pub positive: String,
     pub negative: String,
-    /// The least edge-to-edge gap between its two nets' tracks.
     pub min_gap: Option<i64>,
-    /// The farthest apart two of its tracks may run and still count as coupled.
     pub coupling: Option<i64>,
     pub max_uncoupled: Option<i64>,
     pub max_skew: Option<i64>,
-    /// Bounds on each net's length.
     pub min_length: Option<i64>,
     pub max_length: Option<i64>,
 }
 
-/// The constraints a project states.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Constraints {
     pub lengths: Vec<LengthRule>,
     pub pairs: Vec<DiffPair>,
-    /// What was stated and not read, each naming its rule and why.
     pub unread: Vec<String>,
 }
 
-/// Which bound of a constraint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Bound {
     Min,
@@ -63,7 +39,6 @@ enum Bound {
     Max,
 }
 
-/// A length as a `.kicad_dru` writes it: millimetres by default, `mm` or `mil` suffixed.
 fn length(text: &str) -> std::result::Result<i64, String> {
     let text = text.trim();
     if let Some(mils) = text.strip_suffix("mils").or_else(|| text.strip_suffix("mil")) {
@@ -77,7 +52,6 @@ fn length(text: &str) -> std::result::Result<i64, String> {
     crate::kicad::mm_to_nm(mm, "a rule bound")
 }
 
-/// The quoted name in `head'NAME')` or `head"NAME")`, the whole condition being exactly that.
 fn quoted_call<'a>(condition: &'a str, head: &str, close: &str) -> Option<&'a str> {
     let rest = condition.trim().strip_prefix(head)?.trim_start();
     let quote = rest.chars().next().filter(|c| *c == '\'' || *c == '"')?;
@@ -87,7 +61,6 @@ fn quoted_call<'a>(condition: &'a str, head: &str, close: &str) -> Option<&'a st
 }
 
 impl Constraints {
-    /// The length and pair constraints of `rules`, against the net names the board carries.
     pub fn read(rules: &[KicadRule], nets: &BTreeSet<String>) -> Self {
         let mut out = Self::default();
         let wanted = |k: Option<ConstraintKind>| {
@@ -192,7 +165,6 @@ impl Constraints {
     }
 }
 
-/// One track of a net, for measuring.
 struct Run {
     id: Id,
     a: Point,
@@ -237,7 +209,6 @@ fn distance_to(p: Point, a: Point, b: Point) -> f64 {
     ((p[0] - a[0]) as f64 - t * dx).hypot((p[1] - a[1]) as f64 - t * dy)
 }
 
-/// The edge-to-edge gap between two tracks on one layer, and where it is least.
 fn gap(r: &Run, s: &Run) -> (f64, Point) {
     let candidates = [
         (distance_to(r.a, s.a, s.b), r.a),
@@ -252,8 +223,6 @@ fn gap(r: &Run, s: &Run) -> (f64, Point) {
     (d - (r.width + s.width) as f64 / 2.0, at)
 }
 
-/// How much of `r` runs beside `s`: the length of `r`'s projection onto `s` when the two are
-/// parallel, zero otherwise.
 fn beside(r: &Run, s: &Run) -> f64 {
     let (rl, sl) = (r.length(), s.length());
     if rl == 0.0 || sl == 0.0 {
@@ -284,8 +253,6 @@ fn finding(rule: Rule, runs: &[&Run], at: Point, measured: f64, limit: Option<i6
     }
 }
 
-/// The length and pair findings of `constraints` on `design`, added to `report`; and every pair
-/// track with no reference plane beside it, from `references`.
 pub(super) fn check(
     design: &Design,
     layers: &Layers,

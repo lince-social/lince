@@ -1,5 +1,3 @@
-//! Cargo metadata is always offline. A separate, explicitly requested vendor job
-//! may prepare its read-only input. No raw Cargo report leaves the temporary store.
 use super::{Castle, NodeIdx, Rc, World, caption, input, look};
 use crate::driver::{
     ailuros_project::studies::{Generated, Inputs, jobs},

@@ -1,20 +1,3 @@
-//! The **Physical units** editor (01): which serialized unit is installed at the selected
-//! placement, and its history.
-//!
-//! A design revision, a placement and a physical unit stay apart here as they do in the scene:
-//! the selection names a placement (`Select placement` by its number in the design, `Select
-//! copy`, or a placement chosen in any view), and the unit is typed by its serial.
-//! The observed exchange in [`service`] requires power off, removal, fitting, fresh identification
-//! and an explicit return. A new placement and new serial can record an initial installation.
-//! `Calibrate installation` records the measured pose of the fitted unit, which belongs to that
-//! installation. `Record wear` and `Record rating` add readings to the current unit. Each is one guarded scene
-//! edit through [`apply_edit`](super::apply_edit), answered by `lince_ailuros_project::units`,
-//! and saved in `assembly/scene.json`. A unit installed in two places at once is refused by the
-//! design itself.
-//!
-//! `At instant` is the count an interval and a reading are stamped with; left blank it is now, in
-//! Unix seconds.
-
 mod service;
 
 use std::rc::Rc;
@@ -36,7 +19,6 @@ use lince_scene::ids::SlotId;
 
 use super::{Castle, NO_PROJECT, Shared, apply_edit, caption, group};
 
-/// The editor: the selected placement's unit and history, and the installation commands.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Physical units");
     {
@@ -181,8 +163,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// Answers `command` for the selected placement and applies its ops as one guarded scene edit,
-/// or says why nothing was done.
 fn run(
     w: &mut World,
     view: &Rc<Castle>,
@@ -208,7 +188,6 @@ fn run(
     }
 }
 
-/// Selects placement `slot`, number `n` of the design, for every view of the session.
 fn select(w: &mut World, shared: &Rc<Shared>, n: usize, slot: SlotId) -> String {
     let object = ObjectRef::new(
         shared.project.clone(),
@@ -225,7 +204,6 @@ fn select(w: &mut World, shared: &Rc<Shared>, n: usize, slot: SlotId) -> String 
     }
 }
 
-/// A refusal in the builder's words, without the error's own prefix.
 fn words(e: Error) -> String {
     match e {
         Error::Refused(why) => why,
@@ -233,7 +211,6 @@ fn words(e: Error) -> String {
     }
 }
 
-/// The placement the shared selection names, if it names one.
 fn selected_placement(shared: &Shared) -> Option<SlotId> {
     match shared.selected()?.key {
         ObjectKey::Placement(slot) => Some(slot),
@@ -241,7 +218,6 @@ fn selected_placement(shared: &Shared) -> Option<SlotId> {
     }
 }
 
-/// The instant typed, or now in Unix seconds when the field is blank.
 pub(super) fn when(typed: &str) -> Result<u64, String> {
     let typed = typed.trim();
     if typed.is_empty() {
@@ -255,8 +231,6 @@ pub(super) fn when(typed: &str) -> Result<u64, String> {
         .map_err(|_| format!("{typed:?} is not an instant: a whole number of seconds"))
 }
 
-/// How many placements the design holds, of how many design revisions, and how many hold a unit
-/// now: the three things this editor keeps apart.
 fn placements_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);
@@ -301,8 +275,6 @@ fn installed_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     })
 }
 
-/// Every unit that stood at the selected placement, each with its whole history wherever it
-/// went, including intervals, calibrations, wear and measured ratings.
 fn history_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);

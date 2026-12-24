@@ -1,4 +1,3 @@
-//! Open-surface clipping against a convex vertical prism. Both sides retain triangle provenance.
 pub type Point = [f64; 3];
 pub type Triangle = [Point; 3];
 #[derive(Clone, Debug)]
@@ -55,7 +54,6 @@ impl Prism {
     pub fn contains(&self, p: Point) -> bool {
         self.planes.iter().all(|&h| signed(p, h) >= 0.)
     }
-    /// Each rejected slice is emitted once, before cutting the surviving polygon on the next plane.
     pub fn cut(&self, tri: Triangle) -> (Vec<Triangle>, Vec<Triangle>) {
         let mut inside = tri.to_vec();
         let mut outside = Vec::new();

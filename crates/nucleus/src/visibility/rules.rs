@@ -9,12 +9,10 @@ use super::{
 use crate::{json::encoded_len, place::valid_area_radius, valid_uid};
 
 impl Condition {
-    /// Checks an Organ without a specific Person identity.
     pub fn matches(&self, organ: &str, proximity: Option<u32>) -> bool {
         self.matches_principal(organ, None, proximity)
     }
 
-    /// Checks principal identity and the supplied proximity against this condition.
     pub fn matches_principal(
         &self,
         organ: &str,
@@ -143,30 +141,18 @@ impl Policy {
         }
     }
 
-    /// Validates the rules for the requested type of data.
-    ///
-    /// # Errors
-    ///
-    /// Returns validation errors or an error if a Record rule sets an area radius.
     pub fn validate_for(&self, data: Data) -> Result<(), &'static str> {
         self.view().validate_for(data)
     }
 
-    /// Validates all conditions and the encoded size.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid conditions, a radius in an exclusion, or excess size.
     pub fn validate(&self) -> Result<(), &'static str> {
         self.view().validate()
     }
 
-    /// Decides whether a policy allows replication to the specified Organ.
     pub fn decide(&self, organ: &str, proximity: Option<u32>) -> Decision {
         self.decide_principal(organ, None, proximity)
     }
 
-    /// Explains which rules admit or exclude a principal at the supplied proximity.
     pub fn decide_principal(
         &self,
         organ: &str,

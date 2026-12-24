@@ -1,5 +1,3 @@
-//! Compare a pre-commit disconnect against an acknowledged state change
-//! whose reply was lost. Only the former is eligible for redelivery.
 use super::*;
 use management::Receipts;
 use std::sync::{Mutex,atomic::AtomicBool};

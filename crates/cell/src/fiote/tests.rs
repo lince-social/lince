@@ -915,8 +915,6 @@ async fn fixture(block: bool) -> (Arc<Host>, Arc<Script>, tempfile::TempDir, Str
     (host, script, root, record, thread)
 }
 
-/// A view at rest compares the digest instead of reading the status: reading leaves it as it
-/// was, a request that changes something or a run moves it.
 #[tokio::test]
 async fn the_live_digest_moves_with_changes_and_not_with_reads() {
     let (host, _script, _root, record, thread) = fixture(false).await;
@@ -973,9 +971,6 @@ async fn the_live_digest_moves_with_changes_and_not_with_reads() {
     assert_eq!(host.live_digest(&record).await, changed);
 }
 
-/// What a view at rest waits on instead of asking again (`Host::changes`): reads leave it quiet;
-/// a request that changes something, a message starting to wait, a stop and a run ending each
-/// mark it.
 #[tokio::test]
 async fn the_change_counter_marks_changes_and_not_reads() {
     let (host, _script, _root, record, thread) = fixture(false).await;
@@ -1032,9 +1027,6 @@ async fn the_change_counter_marks_changes_and_not_reads() {
     assert!(host.running.lock().await.is_empty());
 }
 
-/// Threads the Fiote host makes outside a request, and the files that list them, wake the lists
-/// that read before them: the Development Fiote's seeded thread, a thread made for a Fiote, its
-/// recipients, its choices and its marks.
 #[tokio::test]
 async fn threads_made_outside_a_request_mark_a_change() {
     let engine = Arc::new(Engine::open_memory().await.unwrap());
@@ -4101,9 +4093,6 @@ async fn subscription_sse_runs_lince_tools_and_retains_the_exchange_for_the_next
     server.await.unwrap();
 }
 
-/// The assignment worker rests while nothing is assigned, writing nothing, and acts on a new fact
-/// within about a second: a pass that reads facts saves the queue. A fact a peer's sync brings
-/// arrives the same way, through the Engine's facts.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_resting_assignment_worker_reads_a_new_fact_within_a_second() {
     let engine = Arc::new(Engine::open_memory().await.unwrap());

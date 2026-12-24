@@ -1,13 +1,3 @@
-//! The headless host: off-screen targets and a virtual vblank.
-//!
-//! It stands in for a display plane without a display. Each output has a virtual vblank at
-//! `phase + k · period` on `CLOCK_MONOTONIC`. A presented frame flips at the first vblank at or
-//! after its target at which its GPU work has completed — what an atomic commit with an input
-//! fence does — and the flip is reported with the vblank's own timestamp. So "on time" means
-//! the same thing here as on a display plane: the frame was complete before its vblank.
-//!
-//! An output with no frame pending holds no timer.
-
 use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
 use crate::gpu::target::{SDR_TARGET, TargetFormat};
 use crate::gpu::{Gpu, GpuResult, OffscreenTarget};
@@ -19,7 +9,6 @@ use rustix::time::{
 };
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
-/// Configuration of one headless output.
 #[derive(Clone, Debug)]
 pub struct HeadlessOutput {
     pub name: String,
@@ -27,12 +16,10 @@ pub struct HeadlessOutput {
     pub height: u32,
     pub period_ns: u64,
     pub scale: f32,
-    /// Offset of this output's vblank phase from the host's start time.
     pub phase_offset_ns: u64,
 }
 
 impl HeadlessOutput {
-    /// The external output of the reference setup: 1920×1080 at 60 Hz, scale 1.
     pub fn reference_e() -> Self {
         HeadlessOutput {
             name: "E".into(),
@@ -44,8 +31,6 @@ impl HeadlessOutput {
         }
     }
 
-    /// The laptop panel of the reference setup: 1366×768 at 60 Hz, scale 1; its vblank is 6 ms
-    /// after E's.
     pub fn reference_l() -> Self {
         HeadlessOutput {
             name: "L".into(),
@@ -61,21 +46,18 @@ impl HeadlessOutput {
 #[derive(Clone, Copy, Debug)]
 struct Pending {
     serial: u64,
-    /// The vblank at which the flip is next checked.
     check_at: Ns,
     gpu_done: Option<Ns>,
 }
 
 struct Out {
     target: OffscreenTarget,
-    /// Whether the image holds a complete frame.
     rendered: bool,
     pending: Option<Pending>,
     timer: OwnedFd,
     period_ns: u64,
 }
 
-/// Off-screen outputs with virtual vblanks.
 pub struct HeadlessHost {
     descs: Vec<OutputDesc>,
     outs: Vec<Out>,
@@ -138,14 +120,12 @@ impl HeadlessHost {
         Ok(HeadlessHost { descs, outs })
     }
 
-    /// Reads an output's image back as BGRA8 rows. Blocks; tests and image dumps only.
     pub fn read_bgra(&self, gpu: &Gpu, o: OutputId) -> GpuResult<(u32, u32, Vec<u8>)> {
         let out = &self.outs[o];
         let (w, h) = out.target.size();
         Ok((w, h, out.target.read_bgra(gpu)?))
     }
 
-    /// Marks an output's image contents as lost, so the next frame redraws everything.
     pub fn invalidate(&mut self, o: OutputId) {
         self.outs[o].rendered = false;
     }

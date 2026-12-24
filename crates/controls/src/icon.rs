@@ -1,18 +1,3 @@
-//! The old interface's icons and its icon button (`51684cbe:crates/interface/src/native/icons.rs`).
-//!
-//! Each icon is the old SVG ([`crate::icon_art`]), rasterised once per process, white with alpha,
-//! into a small PNG that Content shows as a picture (`World::glyph_image`): its pixels are
-//! multiplied by a colour that may be a theme reference, so an icon takes the theme's colour and
-//! takes it again, in place, when the theme changes. No new GPU path: a picture prim with a tint.
-//! A World makes each icon's picture once ([`key`]); every node showing it shares it.
-//!
-//! **The icon button** ([`icon_button`]) is the old `IconButton` with its default `IconStyle`: the
-//! glyph "Icon size" square (24) in "Interface text and icons", "Icon padding" (7) around it inside
-//! the "Control border thickness", on "Panel background" with the shared control border and
-//! "Button roundness". Its accessible name and tooltip are its label. The old canvas bar's smaller
-//! buttons (`IconStyle { size: 20, padding: 6 }`) are [`icon_button_sized`]: authored at the default
-//! theme's values and scaled, as the old ones were, by "Icon size" / 24 and "Icon padding" / 7.
-
 use crate::look::{self, INK};
 use crate::theme::{self, Token};
 use lince_content::image::ImageKey;
@@ -25,7 +10,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-/// Shared icons, starting with the old atlas in its original order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(usize)]
 pub enum Icon {
@@ -81,14 +65,10 @@ pub enum Icon {
 const COUNT: usize = crate::icon_art::COUNT;
 const _: () = assert!(Icon::Sidebar as usize + 1 == COUNT);
 
-/// The side, in pixels, each icon is rasterised at (the old atlas's cells).
 pub const RASTER: u32 = 128;
-/// The old icon's default size and padding (`IconStyle::default()`), the values "Icon size" and
-/// "Icon padding" have in the default theme: what [`icon_button_sized`]'s sizes are scaled from.
 pub const BASE_SIZE: f32 = 24.0;
 pub const BASE_PADDING: f32 = 7.0;
 
-/// Icon `icon` as a PNG, white with alpha (made once per process).
 pub fn png(icon: Icon) -> Arc<[u8]> {
     static PNGS: [OnceLock<Arc<[u8]>>; COUNT] = [const { OnceLock::new() }; COUNT];
     PNGS[icon as usize]
@@ -96,7 +76,6 @@ pub fn png(icon: Icon) -> Arc<[u8]> {
         .clone()
 }
 
-/// An SVG drawn white at [`RASTER`] pixels, as straight-alpha RGBA in a PNG.
 fn rasterise(svg: &str) -> Arc<[u8]> {
     use resvg::{tiny_skia, usvg};
     let svg = svg.replace("currentColor", "white");
@@ -122,7 +101,6 @@ fn rasterise(svg: &str) -> Arc<[u8]> {
     }
 }
 
-/// The World's pictures of the icons, made on first use.
 struct Keys(RefCell<[Option<ImageKey>; COUNT]>);
 
 impl Default for Keys {
@@ -131,7 +109,6 @@ impl Default for Keys {
     }
 }
 
-/// The picture of icon `icon` in this World (made once; every glyph of it shares it).
 pub fn key(w: &mut World, icon: Icon) -> ImageKey {
     let keys = match w.ext::<Keys>() {
         Some(k) => k,
@@ -149,23 +126,17 @@ pub fn key(w: &mut World, icon: Icon) -> ImageKey {
     k
 }
 
-/// Icon `icon` as a `side` × `side` glyph in `colour` (a literal or a theme reference such as
-/// [`look::INK`]). `side` is logical px, or a theme size (`theme::size(Token::IconSize)`).
 pub fn glyph(w: &mut World, parent: NodeIdx, icon: Icon, side: f32, colour: u32) -> NodeIdx {
     let k = key(w, icon);
     w.glyph_image(parent, LayoutStyle::default().fixed(side, side), k, colour)
 }
 
-/// Icon `icon` at "Icon size" in "Interface text and icons", the old `icons::image`.
 pub fn icon(w: &mut World, parent: NodeIdx, icon: Icon) -> NodeIdx {
     glyph(w, parent, icon, theme::size(Token::IconSize), INK)
 }
 
 pub use crate::look::control_visual as icon_button_visual;
 
-/// An icon button: icon `icon`, named and tooltipped `label`, running `f` when pressed (the old
-/// `IconButton` with the default `IconStyle`). Its side is "Icon size" + 2 × ("Icon padding" +
-/// "Control border thickness"): the border takes room in the box (Content's box model).
 pub fn icon_button(
     w: &mut World,
     parent: NodeIdx,
@@ -188,10 +159,6 @@ pub fn icon_button(
     b
 }
 
-/// An icon button whose glyph is `size` and whose padding is `padding` at the default theme's
-/// values (the old `IconStyle { size, padding }`), scaled by "Icon size" / 24 and "Icon padding"
-/// / 7 as the old token metrics did. The sizes follow the theme: they are worked out again when it
-/// changes, never per frame.
 pub fn icon_button_sized(
     w: &mut World,
     parent: NodeIdx,

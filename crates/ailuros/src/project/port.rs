@@ -1,26 +1,3 @@
-//! An old firmware project, opened as it is, and the reviewed Rust port offered for it (Ailuros 14,
-//! existing projects).
-//!
-//! **Open.** [`open`] reads an ESP-IDF project folder (the S3 C project [`super::export_for_board`]
-//! writes, with its iroh and protocol parts) through the walk [`super::source_sha384`] digests,
-//! and writes nothing. Its package manifest and S3 board profile are read as the S3 worker reads
-//! them.
-//!
-//! **Review.** [`review`] sorts every file of it against the reviewed table below, by its path and
-//! by its bytes against the reviewed original the app ships ([`super::source_files`]). What is
-//! ported is named with what it covers. Every driver, logic and test part that has no Rust
-//! counterpart is an explicit gap with its reason. A file the builder changed since the reviewed
-//! original withdraws the reviewed port it feeds, named as such. A file nobody reviewed is listed
-//! as unreviewed. Board-specific memory, boot and calibration data are listed as kept with the
-//! original device.
-//!
-//! **Port.** [`files`] is the port: the ESP32-C3 starter ([`super::c3::starter`]), the reviewed
-//! `src/signing.rs` when every file it ports is the reviewed original, and [`FILE`] with the
-//! whole review. It copies no file of the old project, so the old board profile, its boot
-//! settings, its partition layout and the device's stored identity and calibration stay with the
-//! S3 and the board it was installed on. [`write`] reads the old project again, refuses when the
-//! review no longer matches it, and writes the port into a new empty folder outside it.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -33,16 +10,12 @@ use crate::{
     profile::{BoardProfile, Chip},
 };
 
-/// The review a port carries, beside `Cargo.toml`.
 pub const FILE: &str = "port.json";
 pub const SCHEMA: &str = "ailuros.firmware-port/1";
-/// Where the reviewed signing port goes in the Rust project.
 pub const SIGNING: &str = "src/signing.rs";
 const SIGNING_RS: &str = include_str!("../../firmware/c3/src/signing.rs");
 const MAX_REVIEW: usize = 256 * 1024;
 
-/// The reviewed port: the C files it ports, all of which must be the reviewed originals, and what
-/// it covers.
 const PORTED: (&[&str], &str) = (
     &[
         "components/lince_core/protocol.c",
@@ -62,7 +35,6 @@ enum Kind {
     Device,
 }
 
-/// Every reviewed part of the old project with no Rust counterpart in the port, and why.
 const GAPS: [(&str, Kind, &str); 23] = [
     (
         "components/lince_camera/camera.c",
@@ -190,23 +162,18 @@ const GAPS: [(&str, Kind, &str); 23] = [
     ),
 ];
 
-/// An old firmware project as [`open`] read it.
 #[derive(Clone, Debug)]
 pub struct Old {
-    /// Every source file, by its path inside the project.
     pub files: BTreeMap<String, Vec<u8>>,
-    /// [`super::source_sha384`] of exactly these files.
     pub source_sha384: String,
     pub package: super::Package,
     pub board: BoardProfile,
 }
 
-/// What a port carries and what it leaves, as [`review`] found it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Review {
     pub schema: String,
-    /// The old project's package name, board and chip, and the digest of its sources.
     pub package: String,
     pub board: String,
     pub chip: String,
@@ -216,10 +183,7 @@ pub struct Review {
     pub logic: Vec<Gap>,
     pub tests: Vec<Gap>,
     pub kept_with_device: Vec<Gap>,
-    /// Files no one reviewed: the builder's own additions. Each is a gap to port by hand.
     pub unreviewed: Vec<String>,
-    /// Build, licence and header files of the old project, and the ESP-IDF components its
-    /// component manager fetched. They stay with it.
     pub left: Vec<String>,
 }
 
@@ -238,7 +202,6 @@ pub struct Gap {
     pub why: String,
 }
 
-/// Reads the old project at `root` and writes nothing: no file, folder or timestamp of it moves.
 pub fn open(root: &Path) -> Result<Old> {
     let folder = std::fs::symlink_metadata(root).map_err(|e| e.to_string())?;
     if !folder.is_dir() {
@@ -274,8 +237,6 @@ pub fn open(root: &Path) -> Result<Old> {
     })
 }
 
-/// Sorts every file of `old` into what the port carries, its gaps, what stays with the device and
-/// what stays with the old project.
 pub fn review(old: &Old) -> Review {
     let originals: BTreeMap<&str, &str> = super::source_files().into_iter().collect();
     let unchanged = |path: &str| {
@@ -412,7 +373,6 @@ pub fn review(old: &Old) -> Review {
     r
 }
 
-/// What `board.json` holds that belongs to the S3 board.
 fn board_line(board: &BoardProfile, why: &str) -> String {
     let psram = board
         .psram
@@ -432,7 +392,6 @@ fn board_line(board: &BoardProfile, why: &str) -> String {
     )
 }
 
-/// Every file of the port, by its path inside the new project.
 pub fn files(review: &Review) -> Result<Vec<(String, Vec<u8>)>> {
     let (_, mut files) = super::c3::starter(crate::profile::C3_BOARD)?;
     if review.ported.iter().any(|p| p.to == SIGNING) {
@@ -455,9 +414,6 @@ pub fn files(review: &Review) -> Result<Vec<(String, Vec<u8>)>> {
     Ok(files)
 }
 
-/// Writes the port `reviewed` describes into `destination`: a new, empty folder outside the old
-/// project at `old_root`. The old project is read again first, and nothing is written when its
-/// review now differs. Returns the files written.
 pub fn write(old_root: &Path, reviewed: &Review, destination: &Path) -> Result<Vec<String>> {
     if within(destination, old_root)? {
         return Err(
@@ -479,7 +435,6 @@ pub fn write(old_root: &Path, reviewed: &Review, destination: &Path) -> Result<V
     Ok(written)
 }
 
-/// Whether `destination`, which may not exist yet, is `root` or inside it.
 fn within(destination: &Path, root: &Path) -> Result<bool> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let mut nearest = destination.to_path_buf();
@@ -494,7 +449,6 @@ fn within(destination: &Path, root: &Path) -> Result<bool> {
 }
 
 impl Review {
-    /// A review as [`FILE`] keeps it.
     pub fn read(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > MAX_REVIEW {
             return Err(format!("{FILE} is larger than {MAX_REVIEW} bytes"));
@@ -507,7 +461,6 @@ impl Review {
         Ok(review)
     }
 
-    /// The review as the builder reads it before anything is written.
     pub fn lines(&self) -> Vec<String> {
         let group = |title: &str, gaps: &[Gap]| {
             let mut lines = vec![format!("{title} ({}):", gaps.len())];
@@ -565,10 +518,6 @@ mod tests {
             .collect()
     }
 
-    /// The builder's route on their own old project: open it, review the port, write it into a
-    /// new folder. The old project is never rewritten; every driver and test with no Rust
-    /// counterpart is named; the S3's board data stays behind; a change of the builder's own
-    /// withdraws the port it feeds; and a stale review writes nothing.
     #[test]
     fn an_old_project_opens_unchanged_and_its_reviewed_port_names_every_gap() {
         let scratch = tempfile::tempdir().unwrap();

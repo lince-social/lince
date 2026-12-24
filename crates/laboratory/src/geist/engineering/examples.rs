@@ -1,11 +1,6 @@
-//! Editable starting documents for the native Engineering panel. They use the
-//! public worker input format, including the same references as the reviewer.
-
 use super::{joint::Joint, layout::Layout, process::Probe};
 use serde_json::{Value, json};
 
-/// Two 8 mm traces from J1 to R1. Shift only the resistor 1 mm to the
-/// right and extend both tracks, retaining the same schematic and pins.
 pub fn board() -> Value {
     let terminal = |pin: &str, y: i64| {
         json!({
@@ -64,8 +59,6 @@ pub fn board() -> Value {
     })
 }
 
-/// At the sheet's reference temperature the strip is 500 Ω. Two contacts
-/// add 4 Ω. The vias are ideal conductors with 1 fF of capacitance each.
 pub fn die() -> Value {
     let Probe { mut process, mut circuit } = Probe::five_squares();
     process.name = "Five squares at the reference temperature".into();

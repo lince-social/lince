@@ -1,8 +1,3 @@
-//! Stage 011's completion checks with loopback peers: what entering costs, shown before
-//! joining and decided against declared budgets and the host's caps (fixture B33's tiny
-//! document with a host, identified editors and a restricted visitor), the bytes the join then
-//! moves, and reconnecting after lost replies without charging or applying anything twice.
-
 use lince_scene::doc::{self, BracketAssembly, DocOp};
 use lince_scene::ids::RecordId;
 use lince_scene::model::Text;
@@ -12,14 +7,12 @@ use super::tests::{HOUR, MemHost, NOW, Wire, deliver, hosted, local, moved, refu
 use super::*;
 use crate::codec::decode;
 
-/// A budget nothing here reaches.
 const ROOMY: Budget = Budget {
     network: 64 << 20,
     memory: 1 << 30,
     continuing: 64 << 20,
 };
 
-/// What joining costs `peer` as `who` with `token`, as the host describes it.
 fn describe(
     host: &mut MemHost,
     who: &Principal,
@@ -33,8 +26,6 @@ fn describe(
     }
 }
 
-/// The bracket assembly hosted privately under `caps`, with a Record bound to its first
-/// placement: an editor's whole projection is larger than the public one.
 fn bracket(caps: Caps) -> (MemHost, BracketAssembly) {
     let (example, ids) = doc::bracket_assembly();
     let mut host = hosted(example, Policy::default()).with_caps(caps);
@@ -48,7 +39,6 @@ fn bracket(caps: Caps) -> (MemHost, BracketAssembly) {
     (host, ids)
 }
 
-/// An identified person invited as an editor, once.
 fn editor(host: &mut MemHost) -> (Principal, Token) {
     let person = Pid::generate();
     let token = host
@@ -64,8 +54,6 @@ fn named(request: &str) -> Terms {
     }
 }
 
-/// Completion check 1 (B33): admission, downgrade, partial entry and refusal under the
-/// declared budgets.
 #[test]
 fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
     let (mut host, ids) = bracket(Caps::default());
@@ -210,8 +198,6 @@ fn b33_admission_downgrade_partial_entry_and_refusal_under_budgets() {
     assert_eq!(host.account(&who), None);
 }
 
-/// Completion check 1 (B33): the host's cap downgrades or refuses; a join past it changes
-/// nothing, and the same invitation then enters within it.
 #[test]
 fn b33_the_hosts_cap_downgrades_or_refuses_and_a_join_past_it_changes_nothing() {
     let (mut host, _) = bracket(Caps::default());
@@ -282,8 +268,6 @@ fn b33_the_hosts_cap_downgrades_or_refuses_and_a_join_past_it_changes_nothing() 
     );
 }
 
-/// Completion check 1 (R0257): two joins that each fit the host's capacity alone cannot both
-/// spend it; the first reserves as it is admitted.
 #[test]
 fn b33_simultaneous_joins_cannot_spend_the_same_capacity() {
     let mut host = hosted(doc::grid(1_000, 10), Policy::default());
@@ -341,9 +325,6 @@ fn b33_simultaneous_joins_cannot_spend_the_same_capacity() {
     assert_eq!((account.charged, account.reserved), (one, 0));
 }
 
-/// Completion check 1: reconnecting after a lost reply neither charges nor applies the same
-/// request twice: a lost welcome (the connection kept, then lost), a lost answer of chunks
-/// and a lost receipt.
 #[test]
 fn a_lost_welcome_answer_or_receipt_is_neither_charged_nor_applied_twice() {
     let (mut host, ids) = bracket(Caps {
@@ -464,9 +445,6 @@ fn a_lost_welcome_answer_or_receipt_is_neither_charged_nor_applied_twice() {
     assert_eq!(host.account(&who).map(|a| a.reserved), Some(0));
 }
 
-/// R0248, R0260: a description goes only to whom the policy or an invitation admits, and a
-/// visitor's lists the public projection only; what changed between the estimate and the entry
-/// (the invitation, the document) is checked again at entry, and a refusal redeems nothing.
 #[test]
 fn a_preflight_discloses_nothing_unauthorized_and_entry_rechecks_what_changed() {
     let (mut host, ids) = bracket(Caps::default());
@@ -553,8 +531,6 @@ fn a_preflight_discloses_nothing_unauthorized_and_entry_rechecks_what_changed() 
     assert_eq!(editing.document(), Some(host.store().document()));
 }
 
-/// Joins as `who` with `token` under a roomy budget: the card shown before joining and the
-/// bytes the join then moved, both ways, every frame with its length.
 fn join_and_measure(
     host: &mut MemHost,
     who: &Principal,
@@ -583,9 +559,6 @@ fn agree(card: &Card, transferred: u64) {
     );
 }
 
-/// Completion check 2: the cost shown before joining agrees with the bytes then transferred
-/// to within one chunk: joining with nothing, coming back to chunks by hash, and coming back
-/// to operations, on fixture B45's 10,000 placements.
 #[test]
 fn the_cost_shown_before_joining_agrees_with_the_bytes_then_transferred() {
     let mut host = hosted(doc::grid(10_000, 100), Policy::default()).with_window(4);

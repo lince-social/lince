@@ -1,46 +1,3 @@
-//! **New experiment** on a selected terminal of the project's own sheet (Ailuros 13, "After 10,
-//! select **New experiment** on J1.2, choose RET as reference and add a virtual source and meter.
-//! Run the native solver, vary probe loading and compare traces in Lince. Use physical parasitics
-//! only when selected from 12. Offer a separate reference run with its own availability and
-//! result.").
-//!
-//! Everything here reads the **session's** sheet: the `.kicad_sch` the builder drew or opened,
-//! staged in the project, never a fixture. Every terminal is held by its stable identity — sheet
-//! path, symbol UUID and pin number ([`Terminal`]) — and shown as the builder reads it, `J1.2
-//! (SENSE)`. A node number is an artefact of [`Checked::of`] and is never saved.
-//!
-//! | Thing | Where it lives | Role |
-//! | --- | --- | --- |
-//! | [`Setup`], the recipe | `experiments/<id>.json` | source |
-//! | The recipe and sheets read for each run | `experiments/inputs/<digest>.ref` | reference copies, shared by digest |
-//! | [`Trace`]s, one per native run | `experiments/<id>.traces.json` | derived from those exact copies |
-//! | The reference deck | `experiments/<id>.reference.cir` | derived from the recipe and the sheet |
-//! | The `spice-passive/1` feed of `lince-mixed-signal` | `experiments/<id>.passive.cir` | derived from the recipe and the sheet |
-//! | The reference comparison, with the solver's version ([`receive`]) | `experiments/<id>.reference.json` | derived from the recipe, the sheet and the deck |
-//!
-//! The circuit itself is [`checked`](super::checked)'s: one compilation of the sheet, a map
-//! between terminals and nodes both ways, the design check on exactly what is solved, and the
-//! same parts fed to `lince-mixed-signal`. Each run is a `lince-network-instruments`
-//! [`Experiment`] on that circuit, its probes the meter and the source current.
-//!
-//! Four rules, each enforced in the code below rather than assumed:
-//!
-//! - **Instruments belong to the experiment.** The virtual source and the meter are added to the
-//!   compiled circuit by [`Setup::instrumented`]; the sheet is never edited. A loaded meter is one
-//!   resistor between its tips, present once.
-//! - **Ideal wires unless 12 is selected.** [`Setup::parasitics`] is `None` until a builder
-//!   selects a traced supply and return path from 12 ([`Parasitics::from_path`]); only then do its
-//!   segments enter the circuit, in series with the source's two leads, one element per segment.
-//! - **A trace keeps its inputs.** Each [`Trace`] records the sheet digest and the recipe's
-//!   question it answered, so [`compare`] marks a trace stale for a changed input and keeps it
-//!   readable, never deleting it and never presenting it as current. A run is solved apart and
-//!   kept only by [`land_native`]: one cancelled ([`NativeRuns`]), or one whose recipe or sheet
-//!   changed while it ran, adds nothing.
-//! - **The reference run is separate.** [`offer_reference`] has its own availability
-//!   ([`reference_availability`]) and its own result ([`ReferenceResult`]); an unavailable worker
-//!   is an **unverified** comparison, never a disagreement, and it leaves every native trace as it
-//!   was. The run itself is [`worker`](super::worker)'s: its reply comes back to [`receive`].
-
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -72,49 +29,34 @@ use super::equivalent::Comparison;
 use super::hierarchy::Hierarchy;
 use crate::driver::ailuros_project::Shared;
 
-/// The schema of a saved recipe.
 pub const SCHEMA: &str = "ailuros.terminal-experiment/1";
-/// The producer named on every derived member this module writes.
 pub const PRODUCER: &str = "lince-interface terminal experiment";
-/// The solver authority of a circuit compiled here.
 pub const AUTHORITY: u64 = 131;
-/// How far the reference may be from the native reading, volts (Ailuros 13: 1 mV).
 pub const VOLT_TOLERANCE: f64 = 1e-3;
-/// How far the reference may be from the native source current, amperes (Ailuros 13: 1 µA).
 pub const AMP_TOLERANCE: f64 = 1e-6;
-/// The sample period and stop time of an operating-point experiment, nanoseconds. Storage is
-/// refused, so every sample is the operating point; the last one is read.
 pub const DC_NS: u64 = 1_000;
 
-/// The recipe's package path.
 pub fn recipe_path(id: &str) -> String {
     format!("experiments/{id}.json")
 }
 
-/// The package path of the native traces.
 pub fn traces_path(id: &str) -> String {
     format!("experiments/{id}.traces.json")
 }
 
-/// The package path of the generated reference deck.
 pub fn deck_path(id: &str) -> String {
     format!("experiments/{id}.reference.cir")
 }
 
-/// The package path of the generated `spice-passive/1` subcircuit `lince-mixed-signal` is fed.
 pub fn passive_path(id: &str) -> String {
     format!("experiments/{id}.passive.cir")
 }
 
-/// A terminal by its stable identity: the sheet instance path, the symbol UUID and the pin number.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Terminal {
-    /// Sheet instance path. `/` is the root sheet.
     pub path: String,
-    /// The symbol's UUID.
     pub symbol: String,
-    /// The pin number as the symbol declares it.
     pub pin: String,
 }
 
@@ -136,27 +78,15 @@ impl Terminal {
     }
 }
 
-/// The project's sheet design, read and partitioned once: the root sheet beside the project file
-/// and every sub-sheet it places, flattened into one partition ([`Hierarchy`]).
 pub struct Sheet {
-    /// The root sheet's package path.
     pub path: String,
-    /// The design's digest: SHA-256 of the root sheet's exact bytes (the digest the session
-    /// stages it under) when that sheet is the whole design, otherwise of every sheet and project
-    /// variable the design is read from ([`Hierarchy::digest`]).
     pub digest: String,
     pub(super) hierarchy: Hierarchy,
-    /// The behavior models a placed part may link (`Ailuros Model` = `<file>#<revision>`): every
-    /// `experiments/*.json` member of the project, by path. A published revision is never
-    /// rewritten in place, so the link the sheet states pins these bytes and the design digest
-    /// need not carry them.
     pub(super) models: BTreeMap<String, Vec<u8>>,
     pub(super) profile: Option<super::inputs::Profile>,
 }
 
 impl Sheet {
-    /// Resolve the entry sheet again after project changes. A former
-    /// single-sheet fallback may no longer be the design being edited.
     pub(crate) fn root_path(session: &Session) -> Result<String, String> {
         let sheets: Vec<&String> = session
             .sources()
@@ -188,8 +118,6 @@ impl Sheet {
         Ok(path)
     }
 
-    /// The project's sheet design: the root, every sub-sheet it places
-    /// and the project's text variables.
     pub fn of(session: &Session) -> Result<Sheet, String> {
         let path = Self::root_path(session)?;
         let entry = session.entry();
@@ -210,7 +138,6 @@ impl Sheet {
         })
     }
 
-    /// One sheet from its bytes, with no sub-sheet and no project variables.
     #[cfg(test)]
     pub fn parse(path: &str, bytes: &[u8]) -> Result<Sheet, String> {
         let hierarchy = Hierarchy::read(path, |member| (member == path).then_some(bytes), None)?;
@@ -227,26 +154,21 @@ impl Sheet {
         }
     }
 
-    /// This design with `models` as the project's behavior model files, for a sheet read from
-    /// its bytes alone.
     #[cfg(test)]
     pub fn with_models(self, models: BTreeMap<String, Vec<u8>>) -> Sheet {
         Sheet { models, ..self }
     }
 
-    /// Every member the design is read from, the root sheet first.
     pub fn members(&self) -> Vec<String> {
         self.hierarchy.members()
     }
 
-    /// Whether `terminal` is a pin of a symbol placed in this design.
     pub fn has(&self, terminal: &Terminal) -> bool {
         self.hierarchy
             .occurrence(&terminal.path, &terminal.symbol)
             .is_some_and(|o| o.pins.contains(&terminal.pin))
     }
 
-    /// `J1.2`: the designator and pin alone.
     pub fn short(&self, terminal: &Terminal) -> String {
         let reference = self
             .hierarchy
@@ -255,8 +177,6 @@ impl Sheet {
         format!("{reference}.{}", terminal.pin)
     }
 
-    /// `J1.2 (SENSE)`: the designator and pin, the sheet it is placed on when that is not the
-    /// root (`R3.1 on Stage B`), and the net name when a label names it.
     pub fn display(&self, terminal: &Terminal) -> String {
         let mut shown = self.short(terminal);
         let place = self.hierarchy.place(&terminal.path);
@@ -269,11 +189,6 @@ impl Sheet {
         }
     }
 
-    /// The terminal a shared selection names, when it is a pin of this design.
-    ///
-    /// The selection carries the sheet instance path and the symbol's UUID; a selection whose
-    /// path the design lacks is read by the UUID's one occurrence, and one made by designator is
-    /// read too, since the design resolves either to the same placed symbol.
     pub fn selected(&self, object: &ObjectRef) -> Option<Terminal> {
         let ObjectKey::SheetPin {
             sheet_path,
@@ -308,10 +223,6 @@ impl Sheet {
         self.has(&terminal).then_some(terminal)
     }
 
-    /// A terminal a builder typed: `J1.2` by designator and pin, or a net name such as `RET`.
-    ///
-    /// Named nets take precedence over pin names. Prefer a connector so the port is saved by
-    /// identity and survives renaming the label.
     pub fn resolve(&self, text: &str) -> Result<Terminal, String> {
         let text = text.trim();
         if text.is_empty() {
@@ -368,9 +279,6 @@ impl Sheet {
         }
     }
 
-    /// A bench-originated sheet may have only wire segments and no net labels. A
-    /// device's VIN is an input, the connector's VIN is the port. Resolve here on
-    /// the drawn sheet so that moving a jumper cannot silently move the supply.
     fn named_pin(&self, name: &str) -> Result<Terminal, String> {
         let mut named = Vec::new();
         for ((path, symbol), occurrence) in self.hierarchy.occurrences() {
@@ -416,8 +324,6 @@ impl Sheet {
         })
     }
 
-    /// One terminal of a connected group: a connector's pin when the group has one, otherwise the
-    /// smallest identity. A sub-sheet's port is no placed terminal and is never chosen.
     fn representative(&self, group: usize) -> Option<Terminal> {
         let members = self.hierarchy.graph.groups.get(group)?;
         let placed = |pin: &&PinId| self.hierarchy.occurrence(&pin.path, &pin.symbol).is_some();
@@ -429,59 +335,38 @@ impl Sheet {
     }
 }
 
-/// The experiment's virtual source: an ideal voltage from `plus` to the chosen reference.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceSpec {
-    /// The terminal its positive lead is on.
     pub plus: Terminal,
-    /// Its output, volts.
     pub volts: f64,
 }
 
-/// The experiment's meter: on the observed terminal, against the reference.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MeterSpec {
-    /// Its input resistance, ohms; `None` is an ideal observation.
     pub load_ohms: Option<f64>,
 }
 
-/// One modelled segment of a path selected from 12.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lead {
-    /// Where it is, as [`ObjectRef::to_text`] writes it.
     pub at: String,
-    /// Its resistance, ohms.
     pub ohms: f64,
-    /// Measured, routed or estimated, as 12 states it.
     pub basis: String,
-    /// The revision its ohms were taken at.
     pub revision: String,
 }
 
-/// The physical parasitics of a supply and return path traced in 12, selected for this
-/// experiment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Parasitics {
-    /// The path's name, as the builder selected it.
     pub path: String,
-    /// The traced member and its upstream inputs at selection, even if a later
-    /// extraction happens to give the same resistance.
     pub basis: String,
-    /// The supply side, in order from the source.
     pub supply: Vec<Lead>,
-    /// The return side, in order back to the source.
     pub returns: Vec<Lead>,
 }
 
 impl Parasitics {
-    /// The segments of a path 12 traced, each kept as its own element.
-    ///
-    /// A path with no return is refused here, as 12 refuses it: a supply that never comes back is
-    /// not a circuit.
     pub fn from_path(name: &str, path: &PathGraph) -> Result<Parasitics, String> {
         if path.returns.is_empty() {
             return Err(format!(
@@ -529,14 +414,12 @@ impl Parasitics {
     }
 }
 
-/// A kept path's short name: the traced load, `R2` for `bench/paths/R2.trace.json`.
 fn path_name(path: &str) -> &str {
     path.strip_prefix(saved::DIRECTORY)
         .and_then(|p| p.strip_suffix(saved::SUFFIX))
         .unwrap_or(path)
 }
 
-/// The traced paths the project keeps from 12, by short name, for the builder to choose from.
 pub fn traced_names(session: &Session) -> Vec<String> {
     session
         .traced_paths()
@@ -545,10 +428,6 @@ pub fn traced_names(session: &Session) -> Vec<String> {
         .collect()
 }
 
-/// **Include parasitics**: the supply and return path 12 traced and the project keeps, chosen by
-/// its load (`R2`) or its package path, as this experiment's parasitics. Empty picks the only
-/// one kept. Refused: nothing kept yet, a name 12 does not keep, an empty name among several, a
-/// path with no return.
 pub fn select_parasitics(session: &Session, typed: &str) -> Result<Parasitics, String> {
     let kept = session.traced_paths();
     let typed = typed.trim();
@@ -584,9 +463,6 @@ pub fn select_parasitics(session: &Session, typed: &str) -> Result<Parasitics, S
     Parasitics::kept(session, path, graph)
 }
 
-/// What the recipe's parasitics are, said against what 12 keeps now: ideal wires, the selected
-/// path, or the selected path with a note that 12 retraced it or no longer keeps it, so the
-/// builder includes it again rather than reading an old path as current.
 pub fn parasitics_status(session: &Session, setup: &Setup) -> String {
     let Some(selected) = &setup.parasitics else {
         let names = traced_names(session);
@@ -619,55 +495,32 @@ pub fn parasitics_status(session: &Session, setup: &Setup) -> String {
     }
 }
 
-/// The editable recipe: what to ask again.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Setup {
-    /// Always [`SCHEMA`].
     pub schema: String,
-    /// The recipe's stable id.
     pub id: String,
-    /// The package path of the sheet it reads.
     pub sheet: String,
-    /// The terminal the experiment was started on, which the meter observes.
     pub observed: Terminal,
-    /// The simulation reference, node 0.
     pub reference: Option<Terminal>,
-    /// The virtual source.
     pub source: Option<SourceSpec>,
-    /// The meter.
     pub meter: Option<MeterSpec>,
-    /// Physical parasitics selected from 12. `None` is ideal wires.
     pub parasitics: Option<Parasitics>,
 }
 
-/// The experiment's circuit with its instruments attached, built for both solvers.
 pub struct Instrumented {
-    /// What `lince-network-solver` is fed: the parts connected to the reference, the selected
-    /// path's segments and the virtual source. A loaded meter's resistor is not here: it belongs
-    /// to the meter's probe, which adds it once when attached.
     pub circuit: Revision,
-    /// The `lince-network-instruments` experiment on it: probe 0 the meter, probe 1 the source
-    /// current, one operating point.
     pub experiment: Experiment,
-    /// Terminals and nodes, both ways.
     pub map: Map,
-    /// The parts left out because nothing connects them to the reference.
     pub left_out: Vec<String>,
-    /// The observed node.
     pub observed: Node,
-    /// The virtual source's element.
     pub source: ElementId,
-    /// The elements the experiment added, by name.
     pub added: BTreeMap<ElementId, String>,
-    /// The design check's warnings, at terminals. Its errors refuse the run.
     pub warnings: Vec<String>,
-    /// What `lince-mixed-signal` was fed from the same parts.
     pub fed: Fed,
 }
 
 impl Instrumented {
-    /// Every element solved: the circuit and the meter's load, present once.
     pub fn solved(&self) -> Vec<Element> {
         let mut all = self.circuit.elements.clone();
         all.extend(self.experiment.probes.iter().filter_map(Probe::loading_element));
@@ -676,7 +529,6 @@ impl Instrumented {
 }
 
 impl Setup {
-    /// A fresh recipe started on `observed`, with nothing attached yet.
     pub fn new(id: &str, sheet: &Sheet, observed: Terminal) -> Setup {
         Setup {
             schema: SCHEMA.to_owned(),
@@ -690,12 +542,10 @@ impl Setup {
         }
     }
 
-    /// The recipe's bytes.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
         serde_json::to_vec_pretty(self).map_err(|e| format!("the recipe could not be written: {e}"))
     }
 
-    /// A recipe read back. Another schema is refused, never guessed at.
     pub fn read(bytes: &[u8]) -> Result<Setup, String> {
         let setup: Setup = serde_json::from_slice(bytes)
             .map_err(|e| format!("the recipe could not be read: {e}"))?;
@@ -708,9 +558,6 @@ impl Setup {
         Ok(setup)
     }
 
-    /// The question a trace answers, apart from the meter's loading: which sheet, which terminal,
-    /// against which reference, driven by which source over which path. Varying the probe loading
-    /// asks the same question; changing any of these asks another.
     pub fn conditions(&self) -> String {
         let question = (
             &self.sheet,
@@ -722,9 +569,6 @@ impl Setup {
         sha256_hex(&serde_json::to_vec(&question).unwrap_or_default())
     }
 
-    /// The checked sheet with the source, the parasitics a builder selected and the meter bound
-    /// to it, as a `lince-network-instruments` experiment, and the same parts fed to
-    /// `lince-mixed-signal`.
     pub fn instrumented(&self, sheet: &Sheet) -> Result<Instrumented, String> {
         if sheet.path != self.sheet {
             return Err(format!(
@@ -939,9 +783,6 @@ impl Setup {
         })
     }
 
-    /// Run the `lince-network-instruments` experiment through `lince-network-solver` and read the
-    /// meter and the source from its one operating point. The second value is what
-    /// `lince-mixed-signal` was fed. The app runs the same steps apart ([`start_native`]).
     #[cfg(test)]
     pub fn run(&self, sheet: &Sheet, run: u64) -> Result<(Trace, Fed), String> {
         let (circuit, trace) = self.start(sheet, run)?;
@@ -949,8 +790,6 @@ impl Setup {
         Ok((read_trace(trace, results)?, circuit.fed))
     }
 
-    /// Everything a run fixes before it solves: the instrumented circuit, and the trace it will
-    /// become, its two readings not yet read ([`read_trace`]).
     fn start(&self, sheet: &Sheet, run: u64) -> Result<(Instrumented, Trace), String> {
         let circuit = self.instrumented(sheet)?;
         let reference = self.reference.as_ref().map(|t| sheet.display(t));
@@ -979,10 +818,6 @@ impl Setup {
         Ok((circuit, trace))
     }
 
-    /// The reference deck for the circuit as it now stands, generated here with locally written
-    /// control commands, and the two vectors it prints: the observed voltage and the source
-    /// current. Each node is named by its number and its first terminal, so a printed vector
-    /// reads back to the sheet; in lower case, as ngspice prints every name.
     pub fn reference_deck(&self, sheet: &Sheet) -> Result<(String, [String; 2]), String> {
         let circuit = self.instrumented(sheet)?;
         let name = |node: Node| {
@@ -1022,54 +857,33 @@ impl Setup {
     }
 }
 
-/// One native run: its readings and everything they depend on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trace {
-    /// Its sequence number within the experiment.
     pub run: u64,
-    /// The revision the draft was based on when the run started.
     pub revision: Option<String>,
-    /// Original paths and digests, pointing to the exact bytes of each kept run.
     pub inputs: BTreeMap<String, String>,
-    /// The observed terminal, as the builder reads it.
     pub observed: String,
-    /// The reference, as the builder reads it.
     pub reference: String,
-    /// The source's terminal, as the builder reads it.
     pub source: String,
-    /// The source's output, volts.
     pub source_volts: f64,
-    /// The meter's input resistance, ohms; `None` was an ideal observation.
     pub load_ohms: Option<f64>,
-    /// The path selected from 12, or `None` for ideal wires.
     pub parasitics: Option<String>,
-    /// The observed terminal relative to the reference, volts.
     pub volts: f64,
-    /// The current into the source's positive terminal, amperes: the sign ngspice reports for
-    /// `i(V)`, negative while the source delivers power.
     pub source_amps: f64,
-    /// The digest of the sheet it was solved from.
     pub sheet_digest: String,
-    /// [`Setup::conditions`] when it ran.
     pub conditions: String,
-    /// Parts nothing connected to the reference, left unsolved.
     pub left_out: Vec<String>,
-    /// What solved it.
     pub solver: String,
-    /// The fingerprint of the `lince-network-instruments` experiment that ran.
     #[serde(default)]
     pub experiment: String,
-    /// What `lince-mixed-signal` was fed from the same parts.
     #[serde(default)]
     pub mixed_signal: String,
-    /// The design check's warnings, at terminals.
     #[serde(default)]
     pub warnings: Vec<String>,
 }
 
 impl Trace {
-    /// How the meter observed.
     pub fn loading(&self) -> String {
         match self.load_ohms {
             Some(ohms) => format!("{ohms} Ω meter"),
@@ -1077,15 +891,11 @@ impl Trace {
         }
     }
 
-    /// Whether the trace answers the recipe's present question on the present sheet.
     pub fn current(&self, sheet_digest: &str, conditions: &str) -> bool {
         self.sheet_digest == sheet_digest && self.conditions == conditions
     }
 }
 
-/// Every signal of every kept trace, one line each, led by its value and the signal it is: the
-/// observed terminal in volts, then the current the source draws in milliamperes, each followed by
-/// its trace's [`compare`] row. The view shows each as its own named value, oldest trace first.
 pub fn signals(traces: &[Trace], sheet_digest: &str, conditions: &str) -> Vec<String> {
     traces
         .iter()
@@ -1103,8 +913,6 @@ pub fn signals(traces: &[Trace], sheet_digest: &str, conditions: &str) -> Vec<St
         .collect()
 }
 
-/// Every trace side by side, each against the latest current ideal trace, each marked current or
-/// stale for the present inputs. A stale trace stays here, readable against its own inputs.
 pub fn compare(traces: &[Trace], sheet_digest: &str, conditions: &str) -> Vec<String> {
     let ideal = traces
         .iter()
@@ -1149,7 +957,6 @@ pub fn compare(traces: &[Trace], sheet_digest: &str, conditions: &str) -> Vec<St
         .collect()
 }
 
-/// The id a new experiment on `observed` takes: its terminal, made unique in the project.
 pub fn fresh_id(session: &Session, sheet: &Sheet, observed: &Terminal) -> String {
     let shown = sheet.short(observed);
     let mut base: String = shown
@@ -1174,7 +981,6 @@ pub fn fresh_id(session: &Session, sheet: &Sheet, observed: &Terminal) -> String
     id
 }
 
-/// The ids of every recipe of this schema the project carries, in path order.
 pub fn experiments(session: &Session) -> Vec<String> {
     session
         .sources()
@@ -1189,7 +995,6 @@ pub fn experiments(session: &Session) -> Vec<String> {
         .collect()
 }
 
-/// A saved recipe.
 pub fn open(session: &Session, id: &str) -> Result<Setup, String> {
     let path = recipe_path(id);
     let bytes = session
@@ -1198,7 +1003,6 @@ pub fn open(session: &Session, id: &str) -> Result<Setup, String> {
     Setup::read(bytes)
 }
 
-/// Stage the recipe as a project source.
 pub fn save(session: &mut Session, setup: &Setup) -> Result<(), String> {
     session
         .stage_source(&recipe_path(&setup.id), setup.to_bytes()?, Role::Source)
@@ -1213,8 +1017,6 @@ fn trace_inputs(kept: &[Trace]) -> BTreeSet<String> {
     kept.iter().flat_map(|t| t.inputs.values()).map(|d| input_path(d)).collect()
 }
 
-/// The experiment's saved traces, oldest first. A trace can be stale for the
-/// open design while still being a valid answer to its original question.
 pub fn traces(session: &Session, id: &str) -> Result<Vec<Trace>, String> {
     let path = traces_path(id);
     if session.bytes_of(&path).is_none() {
@@ -1239,8 +1041,6 @@ pub fn traces(session: &Session, id: &str) -> Result<Vec<Trace>, String> {
     Ok(kept)
 }
 
-/// Freeze only the bytes actually read, once per distinct content. Live sheet
-/// edits can then invalidate the deck and feed without deleting past readings.
 fn keep_inputs(session: &mut Session, trace: &Trace) -> Result<(), String> {
     for (source, digest) in &trace.inputs {
         let input = input_path(digest);
@@ -1260,15 +1060,12 @@ fn keep_inputs(session: &mut Session, trace: &Trace) -> Result<(), String> {
     Ok(())
 }
 
-/// The experiment's one operating point, solved by `lince-network-solver` through
-/// `lince-network-instruments`. Needs nothing of the session, so it runs on a thread of its own.
 fn solve(circuit: &Revision, experiment: &Experiment) -> Result<Results, String> {
     experiment
         .run(circuit)
         .map_err(|e| format!("the experiment was refused: {e}"))
 }
 
-/// The meter and the source current, read from the solved operating point into `trace`.
 fn read_trace(mut trace: Trace, results: Result<Results, String>) -> Result<Trace, String> {
     let results = results?;
     let ran = results
@@ -1288,75 +1085,45 @@ fn read_trace(mut trace: Trace, results: Result<Results, String>) -> Result<Trac
     Ok(trace)
 }
 
-/// The id a native run is tracked under in the session's ledger, apart from its reference
-/// comparison's.
 fn native_experiment(id: &str) -> String {
     format!("{id}.native")
 }
 
-/// A native run, started: the circuit and experiment it solves, the trace it becomes, the exact
-/// recipe and sheet it answers, and the session's claim on it.
-///
-/// It is solved apart from the session ([`NativeRun::solver`]) and lands only through
-/// [`land_native`], as a worker's reply lands ([`Session::run_local`]'s two-step form): current
-/// while what it read still holds, superseded — kept for Inspect, never adopted — once the recipe
-/// or the sheet moved. A cancelled run is released ([`Session::stop`]) and never landed, so it
-/// leaves the kept traces as they were.
 pub struct NativeRun {
     id: String,
     circuit: Revision,
     experiment: Experiment,
     trace: Trace,
     fed: Fed,
-    /// The recipe's digest when it started.
     recipe: String,
-    /// The sheet's package path.
     sheet: String,
-    /// The session's claim on it, which its landing answers.
     running: Running,
 }
 
 impl NativeRun {
-    /// The solve itself, for a thread of its own.
     pub fn solver(&self) -> impl FnOnce() -> Result<Results, String> + Send + 'static {
         let (circuit, experiment) = (self.circuit.clone(), self.experiment.clone());
         move || solve(&circuit, &experiment)
     }
 
-    /// The session's claim on it, to release when it is cancelled.
     pub fn running(&self) -> &Running {
         &self.running
     }
 }
 
-/// What starting a native run did.
 pub enum NativeStart {
-    /// Nothing is solved: the current result was made from exactly this recipe and sheet, which
-    /// still hold. With it, the trace it kept.
     Reused {
-        /// The current result.
         result: ObjectRef,
-        /// The last trace kept, which that result made.
         trace: Option<Trace>,
     },
-    /// Started: solve it, then land it.
     Started(NativeRun),
 }
 
-/// What landing a native run did.
 pub enum NativeLanded {
-    /// Current: kept with the earlier traces, numbered after them.
     Kept(Trace),
-    /// What it read moved while it ran: kept against its own inputs for Inspect, never adopted
-    /// and never a trace.
     Superseded(ObjectRef),
 }
 
-/// Start a native run on the recipe as saved and the sheet as it stands, through the session
-/// ([`Session::start_local`]): its read set is the recipe and every sheet and parameter the
-/// design is read from, so the same inputs reuse the current result instead of solving again,
-/// and its result carries that evidence. The session must have been offered a runner that
-/// grants [`JobKind::NativeDc`].
 pub fn start_native(session: &mut Session, id: &str) -> Result<NativeStart, String> {
     let setup = open(session, id)?;
     let sheet = Sheet::of(session)?;
@@ -1401,10 +1168,6 @@ pub fn start_native(session: &mut Session, id: &str) -> Result<NativeStart, Stri
     }
 }
 
-/// Land a solved native run through the session ([`Session::deliver`]), its trace as the
-/// result's output: current, it is kept with the earlier traces, numbered after them;
-/// superseded, it is kept for Inspect against its own inputs and is no trace. A failed solve
-/// lands nothing and leaves the last good result current.
 pub fn land_native(
     session: &mut Session,
     run: NativeRun,
@@ -1482,9 +1245,6 @@ pub fn land_native(
     Ok(NativeLanded::Kept(trace))
 }
 
-/// Run the native solver on the recipe as saved, in one step as `Run native solver` makes it:
-/// the native kinds offered, [`start_native`], its solve, then [`land_native`]. A reused result
-/// answers with the trace it kept; a superseded one is refused.
 #[cfg(test)]
 pub fn run_native(session: &mut Session, id: &str) -> Result<Trace, String> {
     session.offer(&tests::Native);
@@ -1501,9 +1261,6 @@ pub fn run_native(session: &mut Session, id: &str) -> Result<Trace, String> {
     }
 }
 
-/// The open experiment's checked circuit in one line: every node with its terminals, every part
-/// with its element, what has no model at its pins, the design check's warnings and what
-/// `lince-mixed-signal` is fed.
 pub fn checked_line(session: &Session, id: &str) -> String {
     let (setup, sheet) = match (open(session, id), Sheet::of(session)) {
         (Ok(setup), Ok(sheet)) => (setup, sheet),
@@ -1536,80 +1293,48 @@ pub fn checked_line(session: &Session, id: &str) -> String {
     said.join(" | ")
 }
 
-/// What a reference run was asked, kept with it so its reply is compared with the native run of
-/// the very same circuit and meter, and never with whatever the recipe says when it arrives.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Asked {
-    /// The vectors the deck prints: the observed voltage and the source current.
     pub vectors: [String; 2],
-    /// The sheet's digest when it was asked.
     pub sheet_digest: String,
-    /// [`Setup::conditions`] when it was asked.
     pub conditions: String,
-    /// The meter's input resistance when it was asked.
     pub load_ohms: Option<f64>,
 }
 
-/// What the separate reference run found. Never mixed with the native traces.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ReferenceResult {
-    /// Not asked for yet.
     NotRun,
-    /// Not run, or run without a usable answer. An **unverified** comparison, never a failure.
     Unverified {
-        /// Why.
         reason: String,
     },
-    /// Dispatched to the reviewed worker and not yet answered.
     Running {
-        /// The runner's id for it.
         job: u64,
-        /// The deck it runs.
         deck: String,
-        /// What it was asked.
         asked: Asked,
     },
-    /// Every printed value within 1 mV and 1 µA of the native trace.
     Agrees {
-        /// What the tool printed.
         observed: BTreeMap<String, f64>,
-        /// The native run it was compared with.
         against: u64,
-        /// The solver and the version it ran as.
         solver: String,
     },
-    /// At least one printed value outside its tolerance.
     Disagrees {
-        /// The values outside, in words.
         outside: Vec<String>,
-        /// The native run it was compared with.
         against: u64,
-        /// The solver and the version it ran as.
         solver: String,
     },
-    /// The tool ran and failed.
     Failed {
-        /// What it said.
         reason: String,
     },
-    /// Not run again: the current result was made from exactly these inputs, which still hold
-    /// ([`Session::run_or_reuse`]).
     Reused {
-        /// The current result reused.
         result: ObjectRef,
-        /// Its kept comparison in words, or the result's name when none was kept for it.
         said: String,
     },
-    /// The reply answers a sheet or recipe that changed after it was asked: kept against its own
-    /// inputs for Inspect, and never compared or put in place of a newer result.
     Superseded {
-        /// The result as kept.
         result: ObjectRef,
     },
 }
 
 impl ReferenceResult {
-    /// The result in one line.
     pub fn line(&self) -> String {
         match self {
             ReferenceResult::NotRun => "not run · the native traces stand on their own".to_owned(),
@@ -1653,8 +1378,6 @@ impl ReferenceResult {
     }
 }
 
-/// Whether the reference run can happen here, and why not: the runner's own report for
-/// `job.ngspice`, apart from anything the native solver says.
 pub fn reference_availability(runner: &dyn Jobs) -> String {
     match runner
         .capabilities()
@@ -1670,15 +1393,6 @@ pub fn reference_availability(runner: &dyn Jobs) -> String {
     }
 }
 
-/// Offer the separate reference run: stage the locally generated deck beside the recipe and
-/// dispatch it to the runner as its own job, unless the current result was made from exactly
-/// these inputs ([`Session::run_or_reuse`]): then that result and its kept comparison stand,
-/// [`ReferenceResult::Reused`], and nothing runs.
-///
-/// The deck travels in the job's settings as well as in its frozen read set, and the worker runs
-/// it only when the two agree. Nothing here touches a native trace. A runner that cannot run
-/// ngspice answers an [`ReferenceResult::Unverified`] comparison with its reason; the deck stays
-/// staged so the same question can be asked again once a worker is available.
 pub fn offer_reference(
     session: &mut Session,
     id: &str,
@@ -1740,7 +1454,6 @@ pub fn offer_reference(
     })
 }
 
-/// The comparison kept for `result`, when the one staged was made from it.
 fn kept_comparison(session: &Session, id: &str, result: &ObjectRef) -> Option<String> {
     let bytes = session.bytes_of(&reference_result_path(id))?;
     let kept: serde_json::Value = serde_json::from_slice(bytes).ok()?;
@@ -1750,13 +1463,6 @@ fn kept_comparison(session: &Session, id: &str, result: &ObjectRef) -> Option<St
     kept["result"].as_str().map(str::to_owned)
 }
 
-/// A reply from the reference worker, back on the Content thread.
-///
-/// It is delivered into the session first, after the runner's capabilities are offered again,
-/// so a grant withdrawn while it ran adopts nothing. It is then compared with the native trace of
-/// the same sheet, recipe question and meter it was asked about ([`Asked`]); a reply that answers
-/// inputs that changed since is kept out of the comparison. A comparison that was made is staged
-/// as `experiments/<id>.reference.json` with the solver and its version.
 pub fn receive(
     session: &mut Session,
     id: &str,
@@ -1812,13 +1518,10 @@ pub fn receive(
     result
 }
 
-/// The package path of the kept reference comparison.
 pub fn reference_result_path(id: &str) -> String {
     format!("experiments/{id}.reference.json")
 }
 
-/// Stage a comparison with the solver and its version, derived from the recipe, the sheet and
-/// the deck that ran, naming the job result it was made from so a reuse says it again.
 fn keep_reference(
     session: &mut Session,
     id: &str,
@@ -1857,7 +1560,6 @@ fn keep_reference(
         .map_err(|e| e.to_string())
 }
 
-/// A reply that carries no printed block: a failure of the tool, or an unverified comparison.
 fn not_completed(outcome: &Outcome) -> ReferenceResult {
     match outcome {
         Outcome::Failed(detail) => ReferenceResult::Failed {
@@ -1871,12 +1573,6 @@ fn not_completed(outcome: &Outcome) -> ReferenceResult {
     }
 }
 
-/// What a reply from the reference worker means against the native run it was asked about.
-///
-/// The printed block is read with [`ngspice::read_print`] and looked up in any case
-/// ([`ngspice::printed`]): ngspice prints every name in lower case. Both vectors must be present.
-/// A cancelled or unstarted run is unverified, and a run that failed is a failure of the tool —
-/// neither is a disagreement. The solver and the version it ran as are recorded.
 pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> ReferenceResult {
     let Outcome::Completed { outputs, tool, .. } = outcome else {
         return not_completed(outcome);
@@ -1932,28 +1628,6 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
     }
 }
 
-/// The **New experiment** controls, mounted in the Ailuros Project Castle over its session.
-///
-/// Accessible names: the buttons `New experiment`, `Choose reference`, `Add virtual source`, `Add
-/// meter`, `Remove meter`, `Change part value`, `Run native solver`, `Cancel run`, `Run
-/// reference`, `Compare equivalent`, `Request battery current`, `Compile circuit`, `Run
-/// compiled circuit`, and the studies' `Operating point`, `Transient`, `Frequency response`,
-/// `Noise` and `Compare study with ngspice`, and the instruments' buttons ([`super::instruments`]);
-/// the inputs `Experiment terminal`, `Reference
-/// terminal`, `Source terminal`, `Source volts`, `Meter input resistance`, `Parasitics path`, `Part`,
-/// `Part value`,
-/// `Equivalent meter`, `Held-out load`, `Lamp copy`, `Temperature`, `Run span`, `Watch terminal`,
-/// `Crossing volts`, `Display frame`, `Limit part`, `Limit watts`, `Limit for`, `Drive source`, `Study output`, `From frequency`, `To frequency`, `Points` and
-/// `Agreement`; the
-/// labels `Experiment setup`, `Checked circuit`, `Physical parasitics`, `Reference availability`,
-/// `Reference result` and `Experiment notice`; and the values `Experiment reading`, `Equivalent
-/// comparison`, `Equivalent coverage`, `Solve groups`, `Compile findings`, `Compiled run`,
-/// `Rating checks` ([`super::compiled::kept_limits`]), `Circuit study`, `Study exposure`, `Study reference` and one `Trace` per signal of each kept
-/// trace ([`signals`]) ([`super::study`]), the instruments' inputs and values
-/// ([`super::instruments`]), and the fault trial's ([`super::trial`]).
-///
-/// `runner` composes the installation's job runner (the Castle's Tools); the reference run is
-/// dispatched through it and nowhere else.
 pub(crate) fn view(
     w: &mut World,
     item: ItemId,
@@ -2772,8 +2446,6 @@ pub(crate) fn view(
     body
 }
 
-/// Start a recipe on the typed terminal, or on the selected sheet pin when nothing is typed, and
-/// stage it.
 pub fn new_experiment(
     session: &mut Session,
     typed: &str,
@@ -2798,7 +2470,6 @@ pub fn new_experiment(
     Ok((id, said))
 }
 
-/// Change the open recipe and stage it again.
 fn edit(
     shared: &Rc<Shared>,
     current: &Rc<RefCell<Option<String>>>,
@@ -2816,10 +2487,6 @@ fn edit(
     Ok(said)
 }
 
-/// The native runs one view started: which may still be kept, and whether one is going.
-///
-/// `Cancel run` moves the serial on, so a run that answers afterwards is read and dropped; so is
-/// one a newer run replaced. A dropped run adds no trace and leaves the earlier ones as they were.
 #[derive(Default)]
 pub struct NativeRuns {
     serial: Cell<u64>,
@@ -2827,7 +2494,6 @@ pub struct NativeRuns {
 }
 
 impl NativeRuns {
-    /// A run starts: its serial.
     pub fn begin(&self) -> u64 {
         let next = self.serial.get().wrapping_add(1);
         self.serial.set(next);
@@ -2835,7 +2501,6 @@ impl NativeRuns {
         next
     }
 
-    /// Stop the run going. Whether one was.
     pub fn cancel(&self) -> bool {
         let was = self.going.replace(false);
         if was {
@@ -2844,7 +2509,6 @@ impl NativeRuns {
         was
     }
 
-    /// Whether the run started as `serial` may be kept now; it is then no longer going.
     pub fn lands(&self, serial: u64) -> bool {
         let keeps = self.going.get() && self.serial.get() == serial;
         if keeps {
@@ -2854,13 +2518,8 @@ impl NativeRuns {
     }
 }
 
-/// How long a held run waits before it goes on regardless.
 const HOLD_LIMIT: Duration = Duration::from_secs(60);
 
-/// A native run held at its start, an injected delay outside the edit path: a driven case emits
-/// `ailuros-hold-run` so a run is still going when it presses `Cancel run`, and
-/// `ailuros-release-run` to let it go — the events the bench's runs answer too. A held run solves
-/// exactly what it would have, only later.
 #[derive(Default)]
 struct Gate {
     released: Mutex<bool>,
@@ -2881,13 +2540,11 @@ impl Gate {
     }
 }
 
-/// The hold a case armed, if any, for runs starting now.
 #[derive(Default)]
 struct Held {
     gate: RefCell<Option<Arc<Gate>>>,
 }
 
-/// The World's hold, listening for the case's two events from the first view on.
 fn held(w: &mut World) -> Rc<Held> {
     if let Some(held) = w.ext::<Held>() {
         return held;
@@ -2914,18 +2571,8 @@ fn held(w: &mut World) -> Rc<Held> {
     held
 }
 
-/// What `Change part value` showed before it commits: the part, the text typed and the draft it
-/// was read against.
 type ShownValue = (String, String, lince_ailuros_project::Generation);
 
-/// A value typed in the Lince value field, with its unit, and the sheet `Value` text it is written
-/// as: the convention of the bench's `Component value`.
-///
-/// The field's convention is SI: `1 MΩ` is one megohm, `1 mΩ` one milliohm, and the unit is
-/// required. The sheet's `Value` is a different dialect, the one [`super::circuit::value`] reads
-/// (`2k`, `4.7u`, no unit), so the written text is chosen and then read back with that reader: it
-/// is kept only when it reads as the same number, and otherwise the plain decimal is written.
-/// Neither convention is ever read as the other.
 pub(super) fn sheet_value(text: &str, unit: &str) -> Result<(f64, String), String> {
     let q = lince_ailuros_project::bench::parse_quantity(text).map_err(|e| e.to_string())?;
     if q.unit != unit {
@@ -2951,9 +2598,6 @@ pub(super) fn sheet_value(text: &str, unit: &str) -> Result<(f64, String), Strin
     Ok((q.value, written))
 }
 
-/// `value` with the scale letter of [`super::circuit::value`]: `2000` is `2k`, `4.7e-6` is
-/// `4.7u`. The digits are moved as text, from the shortest decimal that reads back as `value`,
-/// so no division adds a rounding of its own.
 fn engineering(value: f64) -> String {
     if value == 0. {
         return "0".to_owned();
@@ -2997,7 +2641,6 @@ fn engineering(value: f64) -> String {
     format!("{sign}{mantissa}{letter}")
 }
 
-/// One placed part of the project's sheet: its instance path and symbol UUID.
 fn placed(sheet: &Sheet, part: &str) -> Result<(String, String), String> {
     let found: Vec<_> = sheet.hierarchy.occurrences()
         .filter(|((path, symbol), o)| o.reference == part || sheet.hierarchy.part(path, symbol) == part)
@@ -3013,10 +2656,6 @@ fn placed(sheet: &Sheet, part: &str) -> Result<(String, String), String> {
     }
 }
 
-/// `text` typed for `part`'s value: the quantity in the part's unit, the unit, and the sheet
-/// `Value` it is written as ([`sheet_value`]). A part that states its quantity in `Sim.Params`,
-/// or states none this field writes, is refused: writing its `Value` would change nothing the
-/// experiment reads.
 pub fn typed_part_value(
     session: &Session,
     part: &str,
@@ -3083,7 +2722,6 @@ pub fn typed_part_value(
     Ok((quantity, unit, written))
 }
 
-/// The `Value` `part` states on the project's sheet now, and what the sheet dialect reads it as.
 fn written_value(session: &Session, part: &str) -> Option<(String, f64)> {
     let sheet = Sheet::of(session).ok()?;
     let (path, uuid) = placed(&sheet, part).ok()?;
@@ -3092,8 +2730,6 @@ fn written_value(session: &Session, part: &str) -> Option<(String, f64)> {
     Some((text, read))
 }
 
-/// The edit that sets `part`'s value on the project's sheet, as one typed KiCad change through the
-/// session. A value the experiment could not read is refused before anything is written.
 pub fn part_value_edit(session: &Session, part: &str, value: &str) -> Result<Edit, String> {
     let (part, value) = (part.trim(), value.trim());
     if super::circuit::value(value).is_none() {
@@ -3104,9 +2740,6 @@ pub fn part_value_edit(session: &Session, part: &str, value: &str) -> Result<Edi
     part_property_edit(session, part, "Value", value)
 }
 
-/// The edit that sets the property `key` of `part` on the project's sheet to `text`, as one
-/// typed KiCad change through the session. The part is one placed symbol of a sheet the design
-/// places once.
 pub fn part_property_edit(
     session: &Session,
     part: &str,
@@ -3146,8 +2779,6 @@ pub fn part_property_edit(
     }))
 }
 
-/// Tell every view of the session, then say what happened. The session is not borrowed here, so
-/// a label that reads it again cannot collide with the edit.
 pub(super) fn finish(
     w: &mut World,
     shared: &Rc<Shared>,
@@ -3162,7 +2793,6 @@ pub(super) fn finish(
     w.set(notice, Arc::from(text));
 }
 
-/// A typed value in `unit`, parsed as the Lince value field reads it.
 pub(super) fn quantity(text: &str, unit: &str) -> Result<f64, String> {
     let q = lince_ailuros_project::bench::parse_quantity(text).map_err(|e| e.to_string())?;
     if q.unit != unit {
@@ -3171,7 +2801,6 @@ pub(super) fn quantity(text: &str, unit: &str) -> Result<f64, String> {
     Ok(q.value)
 }
 
-/// The Inspector follows the trace that landed, including when the solver reused it.
 fn adopt_reading(shared: &Shared, id: &str, t: &Trace) -> Result<(), String> {
     use crate::driver::ailuros_project::operating::Prediction;
     let mut reading = shared.work.reading.borrow_mut();
@@ -3180,7 +2809,6 @@ fn adopt_reading(shared: &Shared, id: &str, t: &Trace) -> Result<(), String> {
     Ok(())
 }
 
-/// The open recipe in one line.
 fn describe(shared: &Rc<Shared>, current: &Rc<RefCell<Option<String>>>) -> String {
     let Some(id) = current.borrow().clone() else {
         return "no experiment yet · select a sheet terminal and press New experiment".to_owned();
@@ -3224,13 +2852,11 @@ pub(super) mod tests {
     use lince_ailuros_project::session::{Expectation, SaveOutcome};
     use lince_ailuros_project::{ProjectId, RevisionId};
 
-    /// The divider the plan publishes: a project a builder opens, not a fixture this module owns.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
-    /// J1's UUID in that archive's `electronics/divider.kicad_sch`.
     const J1: &str = "9a510d2b-744a-40a6-aaeb-000000000002";
 
     fn opened(path: &std::path::Path) -> Session {
@@ -3240,7 +2866,6 @@ pub(super) mod tests {
             .0
     }
 
-    /// The selection a builder makes by clicking J1.2 on the sheet.
     fn j1_2(session: &Session) -> ObjectRef {
         ObjectRef::new(
             session.project().clone(),
@@ -3255,8 +2880,6 @@ pub(super) mod tests {
         .expect("a sheet pin reference")
     }
 
-    /// Hand calculation for the 13 table: R1 above, R2 below the observed node, the meter in
-    /// parallel with R2 and `series` ohms of path resistance in the source's loop.
     fn by_hand(volts: f64, load: Option<f64>, series: f64) -> (f64, f64) {
         let (upper, lower) = (1000., 1000.);
         let lower = match load {
@@ -3285,7 +2908,6 @@ pub(super) mod tests {
         assert!(sheet.choose_pin("VIN", vec![vin, pin("J1.2")]).is_err());
     }
 
-    /// Attachments track the recipe and its selected supply path across edits.
     #[test]
     fn operating_point_keeps_its_pin_and_only_the_geometry_it_read() {
         use crate::driver::ailuros_project::operating::{Prediction, attached};
@@ -3372,9 +2994,6 @@ pub(super) mod tests {
         assert!(physical.attach(&mut session, &pin).is_err());
     }
 
-    /// The builder's route on the published divider: select J1.2, New experiment, RET as the
-    /// reference, a 5 V virtual source on VIN, an ideal meter, a 1 kΩ meter, compare, select a
-    /// path from 12, offer the reference run with no worker, save and reopen.
     #[test]
     fn ailuros_project_round_trip() {
         let mut session = opened(std::path::Path::new(ARCHIVE));
@@ -3624,8 +3243,6 @@ pub(super) mod tests {
         assert_eq!(experiments(&reopened), vec![id]);
     }
 
-    /// A terminal that names nothing, an ambiguous or missing net and a missing reference are
-    /// refused with the builder's own words.
     #[test]
     fn new_experiment_refuses_what_the_sheet_does_not_have() {
         let mut session = opened(std::path::Path::new(ARCHIVE));
@@ -3640,10 +3257,6 @@ pub(super) mod tests {
         assert!(setup.instrumented(&sheet).is_err(), "nothing chosen yet");
     }
 
-    /// Ailuros 13 box 2 on the published divider: the selected sheet builds one
-    /// `lince-network-instruments` experiment, the observed terminal maps to its node and back,
-    /// the same parts reach `lince-mixed-signal`, and the recipe, the traces and the two generated
-    /// decks are four separate members with their own roles.
     #[test]
     fn selected_sheet_builds_one_experiment_for_both_solvers() {
         let mut session = opened(std::path::Path::new(ARCHIVE));
@@ -3710,8 +3323,6 @@ pub(super) mod tests {
         assert!(line.contains("J1.3 (RET)") && line.contains("lince-mixed-signal · fed"), "{line}");
     }
 
-    /// A runner that reports `job.ngspice` available and keeps what it was asked, standing in
-    /// for the confined worker so the reply's path into the project can be driven here.
     #[derive(Default)]
     pub(in crate::driver::experiment) struct Asking {
         pub(in crate::driver::experiment) asked: RefCell<Vec<JobSpec>>,
@@ -3746,9 +3357,6 @@ pub(super) mod tests {
         }
     }
 
-    /// The Castle's grant of the native kinds and nothing else: what `Run native solver` is
-    /// offered before it starts a run of its own. It dispatches nothing; a native run is solved
-    /// here ([`Session::start_local`]).
     pub(in crate::driver::experiment) struct Native;
 
     impl Jobs for Native {
@@ -3781,7 +3389,6 @@ pub(super) mod tests {
     }
 
     impl Asking {
-        /// The last run dispatched, as the runner answered it.
         pub(in crate::driver::experiment) fn last(
             &self,
         ) -> (lince_ailuros_project::jobs::Running, JobSpec) {
@@ -3796,8 +3403,6 @@ pub(super) mod tests {
         }
     }
 
-    /// The reply the worker gives for `running`: ngspice's `print` block, in the upper case a
-    /// deck may write, with the version it ran as.
     fn printed(
         running: lince_ailuros_project::jobs::Running,
         vectors: &[String; 2],
@@ -3827,10 +3432,6 @@ pub(super) mod tests {
         }
     }
 
-    /// The reference run's reply, delivered into the project: the job carries the deck it froze,
-    /// the reply lands against the native run of the same circuit and meter whatever case ngspice
-    /// printed in, and the comparison is kept with the solver's version. A revoked worker and an
-    /// edited recipe each leave the comparison unverified, never a disagreement.
     #[test]
     fn a_reference_reply_lands_against_its_native_run() {
         let mut session = opened(std::path::Path::new(ARCHIVE));
@@ -3937,16 +3538,6 @@ pub(super) mod tests {
         );
     }
 
-    /// `loaded_probe` (13, "Test `loaded_probe` through the editor…"), on the published divider
-    /// and through the same calls the New experiment controls make:
-    /// - 2.500 V and 5/3 V, with −2.5 mA and −10/3 mA, within 1 mV and 1 µA, the sheet unchanged;
-    /// - R2 changed to 2 kΩ on the sheet (`Change part value`), a new run cancelled and one that
-    ///   started before the change refused, so neither adds a trace;
-    /// - saved and reopened: the earlier traces are kept and identified as stale for the new R2,
-    ///   and a new run answers it — 2.000 V and −3 mA by hand under the 1 kΩ meter;
-    /// - the reference comparison with ngspice absent: unverified, every trace as it was.
-    ///
-    /// The comparison with ngspice present is [`loaded_probe_with_ngspice`].
     #[test]
     fn loaded_probe() {
         let mut session = opened(std::path::Path::new(ARCHIVE));
@@ -4094,8 +3685,6 @@ pub(super) mod tests {
         assert_eq!(traces(&reopened, &id).expect("the traces"), before);
     }
 
-    /// The local ngspice a test runs, found as a builder would point Tools at it, and the shim
-    /// that confines it: `lince-bounded-worker`, which answers `bounded-tool`.
     pub(in crate::driver::experiment) struct Present {
         program: std::path::PathBuf,
         pub(in crate::driver::experiment) version: String,
@@ -4173,9 +3762,6 @@ pub(super) mod tests {
         }
     }
 
-    /// `loaded_probe`'s reference comparison with ngspice present: the deck the experiment
-    /// generates runs in the confined worker, and ngspice's own numbers agree with the native
-    /// runs — 2.500 V and 5/3 V — within 1 mV and 1 µA, kept with the version it ran as.
     #[test]
     #[ignore = "needs ngspice on PATH and LINCE_BOUNDED_WORKER: nix develop .#ailuros-tools"]
     fn loaded_probe_with_ngspice() {
@@ -4213,8 +3799,6 @@ pub(super) mod tests {
         }
     }
 
-    /// A part value typed as the Lince value field reads it, SI with its unit, written in the
-    /// sheet's own dialect and read back: the field's `1 MΩ` is never the sheet's `1m`.
     #[test]
     fn a_typed_part_value_is_written_in_the_sheet_dialect_and_read_back() {
         assert_eq!(sheet_value("2 kΩ", "Ω"), Ok((2000., "2k".to_owned())));
@@ -4236,9 +3820,6 @@ pub(super) mod tests {
         assert_eq!(written_value(&session, "R2"), Some(("2k".to_owned(), 2000.)));
     }
 
-    /// The field reads SI with its unit; the sheet's Value is written in the sheet's own dialect
-    /// and read back by the experiment's reader as the same number. `1 MΩ` is a megohm both
-    /// ways and `1 mΩ` a milliohm; never the SPICE `1M`.
     #[test]
     fn a_typed_component_value_is_written_in_the_sheet_dialect() {
         assert_eq!(sheet_value("2 kΩ", "Ω"), Ok((2000., "2k".to_owned())));

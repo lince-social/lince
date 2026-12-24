@@ -1,14 +1,9 @@
-//! Every world shader parses, validates and translates to SPIR-V with naga at the Stage's version
-//! and options; every WGSL struct has the size and member offsets of its Rust twin; and every
-//! pass's binding list is exactly what its entry points use.
-
 use lince_world::{gpu, shaders};
 use naga::back::spv;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use std::collections::BTreeSet;
 use std::mem::{offset_of, size_of};
 
-/// The capabilities the Stage enables (`crates/stage/src/gpu/shaders.rs`).
 fn capabilities() -> Capabilities {
     Capabilities::STORAGE_BUFFER_BINDING_ARRAY
         | Capabilities::STORAGE_BUFFER_BINDING_ARRAY_NON_UNIFORM_INDEXING
@@ -26,7 +21,6 @@ fn check(source: &str, name: &str) -> (naga::Module, naga::valid::ModuleInfo) {
     (module, info)
 }
 
-/// The Stage's SPIR-V options.
 fn to_spirv(
     module: &naga::Module,
     info: &naga::valid::ModuleInfo,
@@ -66,7 +60,6 @@ fn every_pass_validates_and_translates() {
     }
 }
 
-/// The bindings each pass declares are exactly the ones its entry points use.
 #[test]
 fn pass_bindings_are_the_ones_used() {
     for pass in shaders::PASSES {
@@ -127,7 +120,6 @@ fn layout(module: &naga::Module, name: &str) -> (u32, Vec<(String, u32)>) {
         .unwrap_or_else(|| panic!("struct {name} not found"))
 }
 
-/// Compares a WGSL struct with its Rust twin: size, and the offset of every named member listed.
 fn same(module: &naga::Module, name: &str, size: usize, members: &[(&str, usize)]) {
     let (span, wgsl) = layout(module, name);
     assert_eq!(span as usize, size, "size of {name}");
@@ -293,7 +285,6 @@ fn reflected_layouts_match_rust() {
     );
 }
 
-/// The textual constants of the WGSL agree with the Rust ones.
 #[test]
 fn shader_constants_match_rust() {
     let src = shaders::WORLD_WGSL;
@@ -365,8 +356,6 @@ fn shader_constants_match_rust() {
     }
 }
 
-/// F5's tile program (`04c` C8): a user's flat effect with the engine's entry points validates with
-/// the Stage's capabilities and translates to SPIR-V, and `LinceTile` is `EffectTileGpu`'s twin.
 #[test]
 fn an_effect_tile_program_translates_and_its_tile_block_matches_rust() {
     use lince_world::effect::{EffectMode, EffectTileGpu, TILE_FRAGMENT, TILE_VERTEX, program};

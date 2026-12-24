@@ -1,14 +1,5 @@
-//! Pure geometry of surface content: sizes, and damage mapped between buffer pixels and
-//! surface-local logical units through buffer scale, buffer transform and viewport.
-//!
-//! The chain, buffer to surface: the buffer (size `B`) is turned back by the inverse of the
-//! buffer transform and divided by the buffer scale, giving the *content* space (size `L`); the
-//! viewport crops `src` out of it and stretches that to `dst`, giving the surface. Conversions
-//! of damage round outwards, so a converted rectangle always covers the original.
-
 use crate::types::{Damage, Rect, RectF, Transform};
 
-/// Content parameters of one surface state.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ContentGeometry {
     pub buffer: [i32; 2],
@@ -19,7 +10,6 @@ pub struct ContentGeometry {
 }
 
 impl ContentGeometry {
-    /// Size of the content space `L`: the buffer turned back and divided by the scale.
     pub fn content_size(&self) -> [i32; 2] {
         let s = self.scale.max(1);
         let [w, h] = if self.transform.swaps_axes() {
@@ -30,7 +20,6 @@ impl ContentGeometry {
         [w / s, h / s]
     }
 
-    /// Size of the surface in logical units.
     pub fn surface_size(&self) -> [i32; 2] {
         if let Some(d) = self.dst {
             return d;
@@ -53,7 +42,6 @@ impl ContentGeometry {
         })
     }
 
-    /// A rectangle of buffer pixels as surface-local logical units, clipped to the surface.
     pub fn buffer_to_surface(&self, r: Rect) -> Option<Rect> {
         let r = r.intersection(&Rect::new(0, 0, self.buffer[0], self.buffer[1]))?;
         let t = inverse(self.transform);
@@ -79,7 +67,6 @@ impl ContentGeometry {
         covering(x0, y0, x1, y1).intersection(&Rect::new(0, 0, sw, sh))
     }
 
-    /// A rectangle of surface-local logical units as buffer pixels, clipped to the buffer.
     pub fn surface_to_buffer(&self, r: Rect) -> Option<Rect> {
         let [sw, sh] = self.surface_size();
         let r = r.intersection(&Rect::new(0, 0, sw, sh))?;
@@ -103,11 +90,6 @@ impl ContentGeometry {
 }
 
 impl ContentGeometry {
-    /// The part of the buffer the surface shows, `[x, y, width, height]` in buffer pixels
-    /// (fractional under a viewport source), where the buffer lies as the client drew it, before
-    /// its transform is undone. `None` when the whole buffer is shown — no viewport source, or
-    /// one covering the content exactly. What the Stage samples: texture coordinates are this
-    /// divided by the buffer size, oriented by [`ContentGeometry::transform`].
     pub fn buffer_source(&self) -> Option<[f64; 4]> {
         let src = self.src?;
         let [cw, ch] = self.content_size();
@@ -121,7 +103,6 @@ impl ContentGeometry {
     }
 }
 
-/// [`transform_rect_in`] for fractional rectangles `[x, y, w, h]`.
 pub fn transform_rectf_in(t: Transform, r: [f64; 4], area: [f64; 2]) -> [f64; 4] {
     let [aw, ah] = area;
     let [rx, ry, rw, rh] = r;
@@ -147,7 +128,6 @@ fn covering(x0: f64, y0: f64, x1: f64, y1: f64) -> Rect {
     Rect::new(x, y, xb.ceil() as i32 - x, yb.ceil() as i32 - y)
 }
 
-/// The transform that undoes `t` (rotations reverse, flips are their own inverse).
 pub fn inverse(t: Transform) -> Transform {
     match t {
         Transform::Rotate90 => Transform::Rotate270,
@@ -156,8 +136,6 @@ pub fn inverse(t: Transform) -> Transform {
     }
 }
 
-/// Applies `t` to a rectangle inside an area of size `area` (before the transform), as
-/// `wl_output.transform` defines it. The result lives in the transformed area.
 pub fn transform_rect_in(t: Transform, r: Rect, area: [i32; 2]) -> Rect {
     let [aw, ah] = area;
     let (w, h) = if t.swaps_axes() {
@@ -178,8 +156,6 @@ pub fn transform_rect_in(t: Transform, r: Rect, area: [i32; 2]) -> Rect {
     Rect::new(x, y, w, h)
 }
 
-/// Collects rectangles into a damage, clipped to `extent`; more than [`Damage::MAX_RECTS`] or
-/// one covering the extent makes it full.
 pub fn collect_damage(rects: impl IntoIterator<Item = Rect>, extent: Rect) -> Damage {
     let mut out: Vec<Rect> = Vec::new();
     for r in rects {

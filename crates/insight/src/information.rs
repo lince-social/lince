@@ -1,12 +1,3 @@
-//! Information (IF1–IF54): the edit panel's Information page — the running build, the state of
-//! published updates with their actions, and the "Sync activity" section.
-//!
-//! The page is rows over two queries (`queries::InsightQuery`), opened while a copy of it shows
-//! and let go when the last copy's rows go: nothing is asked or timed while it is hidden. A line
-//! that did not change keeps its row, so keyboard focus stays on a button while the state around
-//! it changes (IF22, IF41). A toggle shows its new value at once and goes back with the reason
-//! when the backend refuses it (IF14, IF37).
-
 use crate::actions::InsightAction;
 use crate::queries::{self, Availability, Info, InsightQuery, Line, Phase, SyncSummary};
 use crate::rows;
@@ -20,10 +11,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The event the page's "Laboratory" button emits (IF4): the Program opens the Laboratory.
 pub const OPEN_LABORATORY: &str = "open-laboratory";
-/// The event "Save and restart" emits (IF18): the Program closes by its normal exit once nothing
-/// is unsaved, and the new program file starts.
 pub const RESTART_FOR_UPDATE: &str = "restart-for-update";
 
 pub const NOT_CONNECTED: &str = "The Cell information service is not connected.";
@@ -34,29 +22,21 @@ pub const SYNC_LOADING: &str = "Loading sync activity…";
 pub const NO_HISTORY: &str = "No recent sync activity.";
 pub const MORE_PENDING: &str = "Only the first pending items are shown.";
 
-/// What the page keeps apart from its rows, one for every copy of it (IF36).
 pub struct State {
     sub: SubId,
     sync_sub: SubId,
     holders: Rc<Cell<u32>>,
     sync_holders: Rc<Cell<u32>>,
-    /// The program runs as a Park session: an update never restarts it (IF16, IF20).
     park: Signal<bool>,
-    /// Why the last update action was refused.
     refused: Signal<Arc<str>>,
-    /// The automatic toggle as pressed, until the service shows it or refuses it.
     automatic: Signal<Option<bool>>,
-    /// The history pages read: one more with each "Show older activity", for every copy.
     pages: Signal<u32>,
-    /// Why the last sync action was refused.
     sync_refused: Signal<Arc<str>>,
-    /// The history's age limit and its on/off as pressed, until the backend shows them.
     keep_days: Signal<Option<u64>>,
     history: Signal<Option<bool>>,
 }
 
 impl State {
-    /// Made once, in the scope that outlives every page.
     pub fn new(w: &mut World) -> State {
         State {
             sub: w.own_sub(),
@@ -78,7 +58,6 @@ impl State {
     }
 }
 
-/// The lines about the running build (IF6), in order.
 pub fn build_lines(i: &Info) -> Vec<Arc<str>> {
     let or = |v: &Option<Arc<str>>, none: &str| v.as_deref().unwrap_or(none).to_string();
     let commit = if &*i.revision == "unknown" {
@@ -105,7 +84,6 @@ pub fn build_lines(i: &Info) -> Vec<Arc<str>> {
     ]
 }
 
-/// The update status (IF8): the first that applies.
 pub fn status(i: &Info, park: bool) -> &'static str {
     match i.phase {
         Phase::Checking => "Checking for updates…",
@@ -125,8 +103,6 @@ pub fn status(i: &Info, park: bool) -> &'static str {
     }
 }
 
-/// The lines under the status (IF9–IF11): what the last check found, the note on installing, the
-/// last error.
 pub fn details(i: &Info) -> Vec<(Arc<str>, bool)> {
     let mut out: Vec<(Arc<str>, bool)> = Vec::new();
     if i.availability == Some(Availability::Available) {
@@ -144,25 +120,18 @@ pub fn details(i: &Info) -> Vec<(Arc<str>, bool)> {
     out
 }
 
-/// A control of the update part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
-    /// "Save and restart" (IF18).
     Restart,
-    /// The line that takes "Download and restart"'s place in a Park session (IF16).
     ParkWaits,
     Download,
     Check,
     Automatic,
-    /// The line that takes the place of "Check for updates" and the automatic toggle (IF12).
     ChecksDisabled,
 }
 
-/// Only a direct press on the Information page may reserve an update.
-/// The host binds that one use to this exact service state and page.
 pub struct PrepareUpdate(pub Rc<dyn Fn(&mut World,Option<Control>,&Info)->Result<(),String>>);
 
-/// The controls the update part offers now (IF12–IF18), in order.
 pub fn controls(i: &Info, park: bool) -> Vec<Control> {
     let busy = matches!(i.phase, Phase::Checking | Phase::Downloading);
     let installed = i.phase == Phase::Installed;
@@ -190,7 +159,6 @@ pub fn controls(i: &Info, park: bool) -> Vec<Control> {
     out
 }
 
-/// The row of the information service, tracked: `None` until the first answer.
 fn info(w: &mut World, sub: SubId) -> Option<Rc<Info>> {
     rows::read(w, sub)
         .iter()
@@ -210,7 +178,6 @@ fn live(w: &mut World, n: NodeIdx, name: &str) {
     );
 }
 
-/// Sends an update action; a refusal shows on the page.
 fn update(w: &mut World, st: &Rc<State>, action: InsightAction) {
     w.set(st.refused, Arc::from(""));
     let id = w.action(None, &action.to_json());
@@ -223,9 +190,6 @@ fn update(w: &mut World, st: &Rc<State>, action: InsightAction) {
     });
 }
 
-/// The old page's action button (`information::action_button`): "Panel background" in an
-/// "Accent and focus" border at "Control border thickness", "Button roundness", 10 × 7 px inside,
-/// its label 15 px; named `name`, or by its text when none.
 fn action_button(
     w: &mut World,
     parent: NodeIdx,
@@ -256,14 +220,11 @@ fn action_button(
     b
 }
 
-/// [`action_button`] with a fixed label, named by it.
 fn action(w: &mut World, parent: NodeIdx, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let label: Arc<str> = Arc::from(name);
     action_button(w, parent, Some(name), move |_| label.clone(), f)
 }
 
-/// Builds the Information page's rows under `page` (below the panel's heading), then the sync
-/// section.
 pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
     rows::hold(w, st.sub, &st.holders, |_| {
         InsightQuery::Information.to_query()
@@ -338,7 +299,6 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
     sync_activity(w, st, page);
 }
 
-/// The status lines and protected commands share the same live snapshot.
 pub fn update_controls(w:&mut World,st:&Rc<State>,page:NodeIdx,
     info:lince_content::reactive::Memo<Option<Rc<Info>>>) {
     let actions = look::column(w, page, 10.0);
@@ -448,7 +408,6 @@ pub fn update_controls(w:&mut World,st:&Rc<State>,page:NodeIdx,
         move |w|w.get(reason));
 }
 
-/// The summary line (IF28).
 pub fn summary_line(s: &SyncSummary) -> String {
     format!(
         "{} running · {} waiting to send · {} waiting to apply · {} need attention",
@@ -456,7 +415,6 @@ pub fn summary_line(s: &SyncSummary) -> String {
     )
 }
 
-/// The limits line (IF29): whole days, rounded down.
 pub fn limits_line(seconds: u64, entries: u64) -> String {
     format!(
         "History limits: {} days, up to {entries} entries. Pending work is kept separately.",
@@ -464,8 +422,6 @@ pub fn limits_line(seconds: u64, entries: u64) -> String {
     )
 }
 
-/// Sends a sync action; its answer brings the section's rows again, and a refusal shows under the
-/// heading with what was pressed taken back.
 fn sync(w: &mut World, st: &Rc<State>, action: InsightAction) {
     w.set(st.sync_refused, Arc::from(""));
     let id = w.action(None, &action.to_json());
@@ -483,7 +439,6 @@ fn sync(w: &mut World, st: &Rc<State>, action: InsightAction) {
     });
 }
 
-/// A line of the section: its row, its text and its detail.
 type Entry = (RecordId, Arc<str>, Arc<str>);
 
 fn entries(all: &[rows::Row], kind: &str) -> Vec<Entry> {
@@ -506,8 +461,6 @@ fn entry(w: &mut World, parent: NodeIdx, (_, text, detail): &Entry) -> NodeIdx {
     col
 }
 
-/// The "Sync activity" section (IF26–IF41) under `parent`: the Information page ends with it, and
-/// the Sync Castle may host the same section (one state for every copy).
 pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
     let st0 = st.clone();
     rows::hold(w, st.sync_sub, &st.sync_holders, move |w| {

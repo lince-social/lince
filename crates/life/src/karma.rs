@@ -1,18 +1,3 @@
-//! The Karma Castle's rule table (parity K, round 1's live part): automation rules — a condition,
-//! a threshold and a consequence — listed from one live query, selected, filtered, created, edited
-//! several at once, paused, resumed and deleted after a question.
-//!
-//! Changed from the earlier castle (K52–K54, K64–K66): a save, a pause or a deletion shows at once and
-//! several may be under way together; each answers by its own receipt, and a refusal keeps its draft
-//! open (or brings the rule back) with the reason. The table is one continuous list of fixed
-//! columns (K15, K17 changed). The Simulation panel ([`sim`], K86–K97) runs the unsaved rules as a
-//! run the user can Stop; pointing at a field, or coming to it with the keyboard, shows what its
-//! tokens name and its readings ([`hint`], K45–K50), following the Cell's data; an editor offers
-//! suggestions and shared fields ([`suggest`], K36–K44). Below the rules, each built only while it
-//! is open: scheduled changes ([`schedules`]), the Simulation, a rule's history ([`history`]),
-//! commands ([`commands`]) and Ailuros device access with the firmware setup ([`ailuros`],
-//! [`firmware`]). The execution line (K3, K8) is a live row.
-
 pub mod ailuros;
 pub mod commands;
 pub mod firmware;
@@ -41,55 +26,32 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A new castle's size (K2).
 pub const SIZE: [f32; 2] = [980.0, 620.0];
-/// The longest name or slug, and the longest field, in bytes (K51).
 pub const MAX_NAME_BYTES: usize = 256;
 pub const MAX_FIELD_BYTES: usize = 16_384;
-/// The longest filter (K25).
 pub const MAX_FILTER_CHARS: usize = 256;
 const SLUG_REFUSAL: &str = "Use an optional lowercase slug with letters, numbers, hyphens or dots";
-/// The table's columns (K15): each as wide as its widest cell, in every line.
 const COLUMNS: [&str; 5] = ["Name", "Slug", "Condition", "Threshold", "Consequence"];
-/// The selection cell's width, its grid line excluded, and the selection box's size.
 const SELECTION: f32 = 28.0;
 const CHECK: f32 = 16.0;
-/// The margin at each end of a line, where a rule's actions show, and the actions' size.
 const MARGIN: f32 = 22.0;
 const ACTION: f32 = 16.0;
-/// The info marks' size.
 const INFO: f32 = 14.0;
-/// The panels below the rules (the old castle's: plain columns in the scrolling area, no frame of
-/// their own, nothing between their parts).
 const PANEL_FRAME: Visual = Visual::NONE;
-/// The filter's text size: the one-line editor's 16 px (the old castle's was the multi-line
-/// editor's 22 px, a known old bug: the owner's choice of 2 December 2026).
 const EDITOR: f32 = look::INPUT;
-/// The table's grid lines ("Table grid").
 const GRID: u32 = look::token(Token::TableGrid);
-/// A named event that opens a Karma Castle with a prepared new rule (K133 changed): JSON text
-/// (`Arc<str>`) `{"name", "slug", "condition", "threshold", "consequence"}`. The Program opens it.
 pub const OPEN_RULE_DRAFT: &str = "open-rule-draft";
-/// A named event that opens a Karma Castle filtered on a text (`Arc<str>`): a habit's rule slug
-/// (K26, instinct's "Open Karma"). The Program opens it.
 pub const OPEN_KARMA: &str = "open-karma";
-/// The operations reported when a rule was saved, and when one was paused (K138).
 pub const OP_SAVE_RULE: &str = "save a rule";
 pub const OP_PAUSE_RULE: &str = "pause a rule";
-/// The most open edits saved with a castle (K135).
 pub const MAX_SAVED_EDITS: usize = 1_000;
-/// Whether Karma runs on this Cell (K3, K8): the live list [`LifeQuery::Rows`] of one row, whose
-/// `life_data` is `{"executing": bool, "reason": text or null, "failure": text or null,
-/// "retrying": bool}`, or `{"error": text or null}` when the Cell could not be asked.
 pub const EXECUTION: &str = "karma.execution";
-/// What the three field columns' info marks say (K12–K13).
 const ABOUT: [&str; 3] = [
     "The condition calculates a quantity from numbers, record quantities and frequencies. For example, @balance * freq(@weekly) uses the balance when the weekly frequency fires. startup(@local-cell) is 1 when this Cell starts after boot and 0 otherwise. Behaviors can insert a saved Signal or a fresh calculation into this equation.",
     "The threshold decides whether the calculated quantity should trigger the consequence. Use >0 for positive values, >=10 for at least ten, !=0 for any nonzero value, or always.",
     "The consequence chooses the record to change. @target sets its quantity to the calculated value; @target: command(\"…\") runs a command on that record.",
 ];
 
-/// An open edit as it is saved with the castle (K135).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedEdit {
     pub rule: RecordId,
@@ -97,31 +59,22 @@ pub struct SavedEdit {
     pub texts: [Arc<str>; 5],
 }
 
-/// The unsaved rules saved with the castle (K135): the new rule and every open edit.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SavedDrafts {
     pub new: Option<[Arc<str>; 5]>,
     pub edits: Vec<SavedEdit>,
 }
 
-/// The castle's settings, saved with the workspace (K26).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KarmaDef {
     pub sub: SubId,
-    /// The filter's text.
     pub filter: Arc<str>,
-    /// The Simulation form (K135).
     pub sim: sim::SimForm,
-    /// The new rule and the open edits (K135); a castle opened with a prepared rule starts with
-    /// it here (K133).
     pub drafts: SavedDrafts,
-    /// The open schedule editor (K135), as its draft's JSON.
     pub schedule: Option<Arc<str>>,
-    /// The rule whose condition opens for editing once it arrives (K132); not saved.
     pub focus_rule: Option<RecordId>,
 }
 
-/// A rule as its row says.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
     pub id: RecordId,
@@ -129,14 +82,11 @@ pub struct Rule {
     pub slug: Arc<str>,
     pub revision: i64,
     pub paused: bool,
-    /// Condition, threshold, consequence.
     pub fields: [Arc<str>; 3],
-    /// The shared field behind each of the three (K33, K44).
     pub links: Links,
 }
 
 impl Rule {
-    /// The rule's label (K16): its name, else its slug, else its id.
     pub fn label(&self) -> Arc<str> {
         if !self.name.is_empty() {
             self.name.clone()
@@ -147,8 +97,6 @@ impl Rule {
         }
     }
 
-    /// Whether the filter keeps it (K25): "{name} {slug}" or a field contains the text, ignoring
-    /// case and surrounding spaces.
     pub fn matches(&self, filter: &str) -> bool {
         let f = filter.trim().to_lowercase();
         f.is_empty()
@@ -167,28 +115,20 @@ impl Rule {
     }
 }
 
-/// A draft: the five texts of a rule being created or edited, and the revision its edit started from.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Draft {
     pub texts: [Arc<str>; 5],
     pub revision: Option<i64>,
-    /// Sent and not yet answered.
     pub sent: bool,
-    /// The shared field each of the three fields was linked to from the suggestions (K44).
     pub links: [Option<LinkOf>; 3],
 }
 
-/// A link to a shared field and the text it stands for: the field is saved as a reference while
-/// it still shows that text, and as a copy once it was changed (K44).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkOf {
     pub link: Link,
     pub source: Arc<str>,
 }
 
-/// How the three fields of a draft are saved (K33, K44): a reference to the shared field a field
-/// was linked to while it shows that field's text, a reference to the rule's own field while it
-/// is unchanged, text otherwise.
 pub fn links_to_save(
     texts: &[Arc<str>; 5],
     linked: &[Option<LinkOf>; 3],
@@ -205,8 +145,6 @@ pub fn links_to_save(
     })
 }
 
-/// Whether a slug is valid (K51): empty, or dot-separated parts of lowercase letters, digits and
-/// hyphens, each starting with a letter or digit.
 pub fn valid_slug(s: &str) -> bool {
     s.is_empty()
         || s.split('.').all(|p| {
@@ -218,7 +156,6 @@ pub fn valid_slug(s: &str) -> bool {
         })
 }
 
-/// What the threshold accepts (K57); the refusal otherwise.
 pub fn check_threshold(t: &str) -> Result<(), String> {
     let t = t.trim();
     if t == "always" || t == "!=0" {
@@ -234,7 +171,6 @@ pub fn check_threshold(t: &str) -> Result<(), String> {
     }
 }
 
-/// The checks before saving (K51, K57): the slug, the limits, a condition, a threshold.
 pub fn check(d: &Draft) -> Result<(), String> {
     let [name, slug, condition, threshold, consequence] = &d.texts;
     if name.trim().len() > MAX_NAME_BYTES
@@ -252,7 +188,6 @@ pub fn check(d: &Draft) -> Result<(), String> {
     check_threshold(threshold)
 }
 
-/// A question above the rules (K60–K63).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Question {
     Pause(Vec<RecordId>),
@@ -260,8 +195,6 @@ pub enum Question {
     Delete(Vec<RecordId>),
 }
 
-/// The application supplies the normal behavior composer. The Castle owns
-/// its editable text, caret and shared-field links throughout.
 pub struct BehaviorEditor(pub fn(&mut World,NodeIdx,BehaviorDraft));
 pub struct BehaviorDraft {
     pub command: Signal<Option<Arc<str>>>,
@@ -272,54 +205,38 @@ struct Kept {
     behaviors:Signal<bool>,
     command:Signal<Option<Arc<str>>>,
     fields:RefCell<Vec<(NodeIdx,suggest::Target)>>,
-    /// The castle's item: what its questions and runs belong to.
     item: std::cell::Cell<ItemId>,
     sub: SubId,
-    /// The execution line's live row (K8).
     exec_sub: SubId,
     clock: Rc<Clock>,
     filter: Signal<Arc<str>>,
     selected: Signal<Rc<Vec<RecordId>>>,
-    /// A new rule is being created (K27); its five texts, as typed.
     creating: Signal<bool>,
     new_texts: RefCell<[Arc<str>; 5]>,
     new_links: RefCell<[Option<LinkOf>; 3]>,
-    /// Counts the changes of the new rule's texts, for what follows them (the Simulation).
     new_rev: Signal<u32>,
-    /// Open edits, by rule (K32).
     drafts: Signal<Rc<Vec<(RecordId, Draft)>>>,
-    /// The cell that shows its editor: (rule, column).
     editing: Signal<Option<(RecordId, usize)>>,
     question: Signal<Option<Question>>,
     status: Signal<Arc<str>>,
-    /// Rules deleted or paused here and not yet confirmed (shown at once).
     hidden: Signal<Rc<Vec<RecordId>>>,
     filter_text: RefCell<Arc<str>>,
-    /// The Simulation panel's state.
     sim: sim::Kept,
-    /// The readings' hint, when one is waited for or shown.
     hint: hint::Kept,
-    /// The suggestions of the editor that has the keyboard.
     suggest: suggest::Kept,
     history: history::Kept,
     schedules: schedules::Kept,
     commands: commands::Kept,
     ailuros: ailuros::Kept,
     firmware: firmware::Kept,
-    /// The rule to open for editing once it arrives (K132).
     focus_rule: std::cell::Cell<Option<RecordId>>,
-    /// The rule last paused here, once the Cell confirmed it: a lesson's "pause a rule" step opens
-    /// its history ([`Store::open_paused_history`]).
     last_paused: std::cell::Cell<Option<RecordId>>,
-    /// What each line of the table needs, by column, and the columns' widths: the widest need.
     lines: RefCell<Vec<(LineKey, [f32; 5])>>,
     widths: Signal<[f32; 5]>,
-    /// The rule whose line the pointer is over; the rules' lines, by node.
     hover: Signal<Option<RecordId>>,
     line_nodes: RefCell<Vec<(NodeIdx, RecordId)>>,
 }
 
-/// A line of the table.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum LineKey {
     Head,
@@ -327,7 +244,6 @@ enum LineKey {
     Rule(RecordId),
 }
 
-/// The castles' kept state, by item.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
@@ -397,8 +313,6 @@ impl Store {
         })
     }
 
-    /// The settings to save (K26, K135): the filter, the Simulation form, the new rule, every
-    /// open edit and the open schedule editor.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<KarmaDef> {
         let k = self.kept.get(w, item)?;
         let new = w
@@ -432,9 +346,6 @@ impl Store {
         self.kept.forget(w, item);
     }
 
-    /// Opens, below the rules of castle `item`, the history of the rule last paused there (the old
-    /// lesson's "pause a rule" step paused the sample rule, then opened its history); false when
-    /// none was paused there.
     pub fn open_paused_history(&self, w: &mut World, item: ItemId) -> bool {
         let Some(k) = self.kept.get(w, item) else {
             return false;
@@ -457,7 +368,6 @@ struct Fields {
     links: Option<FieldId>,
 }
 
-/// A rule's shared fields from its row's `karma_links` (`[[uid, revision], …]`, by field).
 fn links_of(text: &str) -> Links {
     let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
     std::array::from_fn(|i| {
@@ -512,14 +422,10 @@ fn say(w: &mut World, k: &Kept, msg: impl Into<Arc<str>>) {
     w.set(k.status, msg.into());
 }
 
-/// A refusal's plain reason (K142 changed): without the backend's "conflict: ", "forbidden: " or
-/// "store: " in front.
 pub fn plain(reason: &str) -> &str {
     form::plain(reason)
 }
 
-/// The execution line's text (K8) from its row's data; before the first answer: "Checking Karma
-/// execution…".
 pub fn execution_line(data: Option<&serde_json::Value>) -> String {
     let Some(d) = data else {
         return "Checking Karma execution…".into();
@@ -551,8 +457,6 @@ pub fn execution_line(data: Option<&serde_json::Value>) -> String {
     )
 }
 
-/// Records which shared field a draft's field was linked to (K44); `None`: an element was put in,
-/// so the field is a copy.
 fn set_link(w: &mut World, k: &Kept, target: suggest::Target, link: Option<LinkOf>) {
     match target {
         suggest::Target::New(i) => k.new_links.borrow_mut()[i] = link,
@@ -566,7 +470,6 @@ fn set_link(w: &mut World, k: &Kept, target: suggest::Target, link: Option<LinkO
     }
 }
 
-/// The unsaved rules (K88): the new rule, then every open edit, each as it would be saved.
 fn proposals(w: &mut World, k: &Kept) -> Vec<Proposal> {
     let make = |rule: Option<RecordId>, revision: Option<i64>, t: &[Arc<str>; 5]| Proposal {
         rule,
@@ -588,7 +491,6 @@ fn proposals(w: &mut World, k: &Kept) -> Vec<Proposal> {
     out
 }
 
-/// The builder of a Karma Castle item.
 pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let k = store.kept(w, item, &def, &clock);
@@ -853,15 +755,12 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
     })
 }
 
-/// What the panels below the rules share with the castle.
 struct Panels {
     item: ItemId,
     k: Rc<Kept>,
-    /// The saved rules.
     all: lince_content::reactive::Memo<Rc<Vec<Rule>>>,
 }
 
-/// A button of the castle (the old castle's: its title in the large body size, no frame).
 pub(crate) fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -873,8 +772,6 @@ pub(crate) fn button(
     b
 }
 
-/// An icon button of the castle (the old castle's: `size` px square, no frame, the icon in Ink),
-/// named `name`, which is also its tooltip.
 fn icon(
     w: &mut World,
     parent: NodeIdx,
@@ -897,8 +794,6 @@ fn icon(
     b
 }
 
-/// A selection box (the old castle's: the square, check or minus icon, 16 px), its icon kept
-/// current by `which`.
 fn checkbox(
     w: &mut World,
     parent: NodeIdx,
@@ -917,7 +812,6 @@ fn checkbox(
     b
 }
 
-/// A header button that opens and closes a panel (K2): it says whether its panel is open.
 pub(crate) fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open: Signal<bool>) {
     let b = button(w, row, name, move |w| {
         let now = w.peek(open).unwrap_or(false);
@@ -937,8 +831,6 @@ pub(crate) fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open
     });
 }
 
-/// The header (K2): the title, the creation and selection controls, the panels' buttons at the
-/// right, then the filter.
 fn header(
     w: &mut World,
     col: NodeIdx,
@@ -1087,15 +979,10 @@ fn header(
     });
 }
 
-/// A line of the table (K15 changed back: the old table's): the selection cell, the five columns,
-/// each as wide as its widest cell in every line, a grid line after each cell and under the line,
-/// and a free margin at both ends where a rule's actions show. Returns the line, the five cells'
-/// contents (what is measured and widened), the selection cell's content and the two margins.
 #[derive(Clone, Copy)]
 struct Line {
     line: NodeIdx,
     cells: [NodeIdx; 5],
-    /// The node inside each cell that is widened to its column.
     inner: [NodeIdx; 5],
     selection: NodeIdx,
     left: NodeIdx,
@@ -1184,7 +1071,6 @@ fn line(w: &mut World, parent: NodeIdx, owner: bool) -> Line {
     }
 }
 
-/// The natural width of each of a line's five columns: what its cell's content needs.
 fn measure(w: &mut World, inner: &[NodeIdx; 5]) -> [f32; 5] {
     std::array::from_fn(|c| {
         let kids: Vec<NodeIdx> = w.rows.children(inner[c]).collect();
@@ -1194,7 +1080,6 @@ fn measure(w: &mut World, inner: &[NodeIdx; 5]) -> [f32; 5] {
     })
 }
 
-/// Tells the table what line `key` needs; the columns widen or narrow to the widest line.
 fn report(w: &mut World, k: &Kept, key: LineKey, need: Option<[f32; 5]>) {
     let widths = {
         let mut lines = k.lines.borrow_mut();
@@ -1214,8 +1099,6 @@ fn report(w: &mut World, k: &Kept, key: LineKey, need: Option<[f32; 5]>) {
     }
 }
 
-/// Keeps a line's columns as wide as the table's, and tells the table what it needs once it is
-/// built and whenever `track` says its texts changed; it stops telling when the line goes.
 fn fit(w: &mut World, k: &Rc<Kept>, key: LineKey, inner: [NodeIdx; 5]) {
     let k1 = k.clone();
     w.effect(move |w| {
@@ -1319,7 +1202,6 @@ fn insert_behavior(w:&mut World,k:&Kept,kind:usize,element:&str) {
     w.set_focus(Some(field));
 }
 
-/// The new rule's line (K27–K28): an editor in each column, the name and the slug captioned.
 fn creating_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let holder = w.node(
         parent,
@@ -1365,7 +1247,6 @@ fn creating_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     fit(w, k, LineKey::New, l.inner);
 }
 
-/// An editor in a table cell (the old castle's: no frame, the cell's own text size), named `name`.
 fn editor(
     w: &mut World,
     parent: NodeIdx,
@@ -1403,7 +1284,6 @@ fn editor(
     f
 }
 
-/// "Create" (K51–K56 changed: shown at once, its receipt closes the row or brings the reason).
 fn create(w: &mut World, k: &Rc<Kept>) {
     if !w.peek(k.creating).unwrap_or(false) {
         return;
@@ -1449,7 +1329,6 @@ fn create(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
-/// "Save": every open edit at once, each closing when it is saved (K52–K54 changed).
 fn save_all(w: &mut World, k: &Rc<Kept>, all: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
     let drafts = w.peek(k.drafts).unwrap_or_default();
     let saved = w.untrack(|w| w.read(all));
@@ -1506,7 +1385,6 @@ fn mark_sent(w: &mut World, k: &Kept, rule: RecordId, sent: bool) {
     w.set(k.drafts, Rc::new(v));
 }
 
-/// "Cancel" (K30): the new rule and every open edit go, and the status clears.
 fn cancel(w: &mut World, k: &Kept) {
     *k.new_links.borrow_mut() = Default::default();
     w.set(k.creating, false);
@@ -1515,7 +1393,6 @@ fn cancel(w: &mut World, k: &Kept) {
     say(w, k, "");
 }
 
-/// The question under the new rule's line (K60–K63): "Delete Pay?", "Pause 3 selected rules?".
 fn question_row(
     w: &mut World,
     parent: NodeIdx,
@@ -1565,8 +1442,6 @@ fn question_row(
     });
 }
 
-/// Confirming (K64–K66 changed): every rule at once, each by its own receipt; a deleted or paused
-/// rule shows so at once and comes back with the reason on a refusal.
 fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
     w.set(k.question, None);
     let send = |w: &mut World, rule: &Rule, action: LifeAction, hide: bool| {
@@ -1635,7 +1510,6 @@ fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
     }
 }
 
-/// The rules (K15–K19): a line each, kept by rule, so a change of one rule rebuilds its line only.
 fn table(
     w: &mut World,
     scroll: NodeIdx,
@@ -1680,8 +1554,6 @@ fn table(
     );
 }
 
-/// Makes region `n` count as rule `id`'s line for the pointer: its actions show while the
-/// pointer is over any part of the line.
 fn hovered(w: &mut World, k: &Kept, id: RecordId, on: bool) {
     if on {
         w.set(k.hover, Some(id));
@@ -1695,11 +1567,6 @@ fn track(w: &mut World, k: &Rc<Kept>, n: NodeIdx, id: RecordId) {
     w.on_hover(n, move |w, _, on| hovered(w, &k, id, on));
 }
 
-/// One rule's line (K16, K19, K31–K33): its selection, its five cells — each a button that opens
-/// the cell's editor — and, while the pointer or the keyboard is on the line, "Pause rule" (or
-/// "Resume rule") in the left margin and "Delete" in the right one. A double press on the line
-/// outside its controls (its margins) opens the rule's history, or closes it (K68): the line
-/// draws nothing more for it.
 fn rule_line(
     w: &mut World,
     parent: NodeIdx,
@@ -1879,8 +1746,6 @@ fn rule_cells(
     );
 }
 
-/// The "@name" tokens of a field outside quotes (K18), as byte ranges: "@" and the letters, digits,
-/// "-", "_" and "." after it.
 pub fn tokens(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut out = Vec::new();
     let (mut quoted, mut escaped, mut from) = (false, false, 0);
@@ -1911,9 +1776,6 @@ pub fn tokens(text: &str) -> Vec<std::ops::Range<usize>> {
     out
 }
 
-/// A cell's text (K16, K18): the rule's open edit as typed, else what is saved; the name and the
-/// slug ("@slug") in the large body size, the three fields in the body size with each "@name"
-/// token outside quotes in the accent colour. The column follows the text.
 #[expect(clippy::too_many_arguments, reason = "the parts of one cell")]
 fn cell_text(
     w: &mut World,
@@ -1972,8 +1834,6 @@ fn cell_text(
     }
 }
 
-/// A cell's editor (K31–K33): over the cell, as wide as its column, it starts from the rule's open
-/// edit and writes what is typed there.
 fn cell_editor(w: &mut World, inner: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize) {
     let id = r.id;
     let text = w
@@ -2009,7 +1869,6 @@ fn cell_editor(w: &mut World, inner: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize) 
     });
 }
 
-/// Opens an editor over a cell (K31–K33); while a rule is being created, none opens (K29).
 fn open_edit(w: &mut World, k: &Rc<Kept>, r: &Rule, c: usize) {
     if w.peek(k.creating).unwrap_or(false) {
         return;

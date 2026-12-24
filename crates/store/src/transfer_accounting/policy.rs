@@ -1,5 +1,3 @@
-//! Signed policy history and the current policy for a Transfer, exchange, and Person.
-
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
@@ -17,45 +15,28 @@ use crate::{
     transfer_stock::validate_all_on, write_tx,
 };
 
-/// The saved, signed policy revision for a Person's private application.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
-    /// Identifier of the immutable policy event.
     pub uid: String,
-    /// Transfer to which the policy applies.
     pub transfer: String,
-    /// Exchange within the Transfer.
     pub exchange: String,
-    /// Person whose local Records receive the effects.
     pub person: String,
-    /// Destination of the primary effect.
     pub record: String,
-    /// Formula for the primary effect.
     pub formula: String,
-    /// Effects in application order, starting with the primary effect.
     pub effects: Vec<PrivateEffect>,
-    /// Revision number within the Transfer, exchange, and Person.
     pub version: u64,
-    /// Hash of the normalized payload signed by the owner.
     pub hash: String,
 }
 
-/// A requested replacement for the current private application policy.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct PolicyInput {
-    /// Transfer to which the policy applies.
     pub transfer: String,
-    /// Exchange within the Transfer.
     pub exchange: String,
-    /// Person submitting the policy for their local Records.
     pub person: String,
-    /// Ordered effects targeting distinct live Records in the local Organ.
     pub effects: Vec<PrivateEffect>,
-    /// Reviewed revision, or zero for the first policy.
     pub expected_version: u64,
-    /// Idempotency key for this request and its normalized payload.
     pub request_id: String,
 }
 
@@ -82,11 +63,6 @@ fn map_policy(row: SqliteRow) -> Result<Policy, StoreError> {
     })
 }
 
-/// Read the current policy, if one has been set.
-///
-/// # Errors
-///
-/// Returns an error if the query fails or the saved effects cannot be decoded.
 pub async fn policy(
     pool: &SqlitePool,
     transfer: &str,
@@ -96,13 +72,6 @@ pub async fn policy(
     policy_on(&mut *pool.acquire().await?, transfer, exchange, person).await
 }
 
-/// Save a new signed revision or return the original event on exact replay.
-///
-/// # Errors
-///
-/// Returns an error for invalid effects, unauthorized writers or destinations,
-/// a stale revision, a conflicting request ID, a missing signature, or a
-/// failed write or stock validation.
 pub async fn set_policy<F>(
     pool: &SqlitePool,
     mut input: PolicyInput,
@@ -269,11 +238,6 @@ where
     Ok(policy)
 }
 
-/// Read the current policy using the caller's database connection.
-///
-/// # Errors
-///
-/// Returns an error if the query fails or the saved effects cannot be decoded.
 pub async fn policy_on(
     connection: &mut SqliteConnection,
     transfer: &str,
@@ -293,11 +257,6 @@ pub async fn policy_on(
     .await
 }
 
-/// Return the policy's primary Record, or the supplied fallback.
-///
-/// # Errors
-///
-/// Returns an error if the current policy cannot be read or decoded.
 pub async fn bound_record(
     pool: &SqlitePool,
     transfer: &str,

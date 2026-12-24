@@ -1,11 +1,3 @@
-//! A program buffer whose fence had not signalled at its commit is looked at again by the next
-//! latch, and joins the epoll set only if it still has not signalled then (render's DR-61): a
-//! program whose GPU work ends before the latch costs the Stage no wake of its own, on a Stage
-//! with no GPU (the same code runs on the GPU host).
-//!
-//! The output refreshes at 2 Hz, so a commit made right after a presentation has half a second
-//! before its latch: the tests decide whether the fence signals before or after it.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::shell::placements::Pose;
@@ -57,7 +49,6 @@ fn start() -> StageHandle {
     stage
 }
 
-/// One window showing surface `WIN`, buffers 1 and 2 imported, buffer 1 shown and presented.
 fn shown_window(stage: &mut StageHandle) {
     let (tx, rx) = mpsc::channel();
     let tree = vec![TreeSurface {
@@ -147,8 +138,6 @@ fn wait(stage: &mut StageHandle, what: &str, pred: impl Fn(&mut StageHandle) -> 
     panic!("timed out waiting for {what}: {:?}", probe(stage));
 }
 
-/// As `wait`, but reading only the Stage's shared status: no message reaches the Stage while it
-/// waits.
 fn wait_quietly(stage: &StageHandle, what: &str, pred: impl Fn(&StageHandle) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(4);
     while Instant::now() < deadline {

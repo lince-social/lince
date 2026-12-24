@@ -1,10 +1,3 @@
-//! The redesigned Castle's threads: the sidebar's list with who is in each thread and what they
-//! are doing, pins and what the local person has read, new threads, standing recipients and the
-//! choices a thread keeps.
-//!
-//! Pins, read markers, recipients and choices belong to this computer: they live in files beside
-//! the Fiote settings and never travel with the threads.
-
 use super::*;
 use fiote::config::{
     Activity, Failure, Participant, ParticipantKind, ProteinChoice, Recipient, ThreadChoice,
@@ -12,26 +5,17 @@ use fiote::config::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Guards the files of this module: each change reads, changes and saves a whole file.
 static FILES: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// The rows a page has when the query names no limit, and the most it may name.
 const PAGE: usize = 50;
 const MOST: usize = 200;
-/// The most threads the open-work filter looks through.
 const SCAN: usize = 1000;
-/// The most sent messages whose recipients are kept.
 const SENT: usize = 256;
-/// The most recipients and choices one thread keeps.
 const PEOPLE: usize = 64;
-/// The most saved Proteins the list offers to filter by.
 const PROTEINS: usize = 200;
-/// The most Records a workspace filter names.
 const PLACED: usize = 10_000;
-/// The presence session that says the local person is writing.
 const WRITER: &str = "fiote-writing";
 
-/// What the local person pinned and read.
 #[derive(Default, Serialize, Deserialize)]
 struct View {
     #[serde(default)]
@@ -40,21 +24,18 @@ struct View {
     read: BTreeMap<String, Marker>,
 }
 
-/// The newest message the local person read in a thread.
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Marker {
     at: String,
     message: String,
 }
 
-/// Each thread's standing recipients and choices, and whom each sent message addressed.
 #[derive(Default, Serialize, Deserialize)]
 struct Standing {
     #[serde(default)]
     threads: BTreeMap<String, Vec<Recipient>>,
     #[serde(default)]
     choices: BTreeMap<String, Vec<ThreadChoice>>,
-    /// A message and the Fiotes it addressed, newest last.
     #[serde(default)]
     sent: Vec<(String, Vec<String>)>,
 }
@@ -81,7 +62,6 @@ fn change<T: Default + Serialize + serde::de::DeserializeOwned, R>(
     Ok(result)
 }
 
-/// A search as a `LIKE` pattern, or empty for none.
 fn pattern(search: &str) -> String {
     let search: String = search.trim().chars().take(256).collect();
     if search.is_empty() {
@@ -98,7 +78,6 @@ fn pattern(search: &str) -> String {
     pattern
 }
 
-/// The first words of a message, on one line.
 fn preview(body: &str) -> String {
     let line = body.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() > 160 {
@@ -108,14 +87,12 @@ fn preview(body: &str) -> String {
     }
 }
 
-/// `at` as the local clock shows it, hours and minutes.
 fn clock(at: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(at)
         .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
         .unwrap_or_default()
 }
 
-/// What a recipient list may hold: Fiotes and people by Record, or "automatic", each once.
 fn distinct(recipients: Vec<Recipient>) -> Result<Vec<Recipient>, String> {
     let mut kept: Vec<Recipient> = Vec::new();
     for recipient in recipients {
@@ -132,7 +109,6 @@ fn distinct(recipients: Vec<Recipient>) -> Result<Vec<Recipient>, String> {
     Ok(kept)
 }
 
-/// One thread as the list query reads it.
 struct Raw {
     thread: String,
     title: String,
@@ -142,18 +118,15 @@ struct Raw {
     activity: String,
     last: Option<String>,
     pinned: bool,
-    /// For a side thread, the thread it was delegated from.
     parent_thread: Option<String>,
 }
 
-/// The local person, as messages and mentions name them.
 struct Local {
     uid: String,
     name: String,
     names: BTreeSet<String>,
 }
 
-/// Who works, waits and asks right now, by thread and Fiote. Read from memory.
 struct Live {
     working: Vec<(String, String)>,
     waiting: Vec<(String, String)>,
@@ -171,28 +144,22 @@ impl Live {
     }
 }
 
-/// What a row needs besides its thread.
 struct Context {
     local: Local,
     view: View,
     standing: Standing,
     live: Live,
     message_in: String,
-    /// Each Fiote's picture, as an absolute path.
     pictures: BTreeMap<String, String>,
 }
 
-/// Someone in a thread while its row is built.
 struct Someone {
     id: String,
     name: String,
     fiote: bool,
-    /// Their latest message, RFC 3339.
     at: Option<String>,
     activity: Activity,
-    /// When their reply was stopped, for the row's words.
     stopped_at: Option<String>,
-    /// Their latest reply, when it failed: its words say why.
     failed: Option<String>,
 }
 
@@ -205,15 +172,12 @@ impl Host {
         self.directory.join("recipients.json")
     }
 
-    /// The standing recipients of `thread`, when the person chose them or the thread was made
-    /// for a Fiote. Without them only the Fiotes a message mentions answer it.
     pub(super) fn stored_recipients(&self, thread: &str) -> Result<Option<Vec<Recipient>>, String> {
         Ok(load::<Standing>(&self.standing_path())?
             .threads
             .remove(thread))
     }
 
-    /// Fiote `fiote`'s choices in `thread`.
     pub(super) fn thread_choice(
         &self,
         thread: &str,
@@ -225,7 +189,6 @@ impl Host {
             .and_then(|choices| choices.into_iter().find(|choice| choice.fiote == fiote)))
     }
 
-    /// Keeps whom `message` addressed, as resolved when it was sent.
     pub(super) fn remember_addressed(
         &self,
         message: &str,
@@ -284,7 +247,6 @@ impl Host {
         })
     }
 
-    /// The local person's participant id: the author of their own messages.
     pub(super) async fn local_uid(&self) -> Result<String, String> {
         Ok(self.local_person().await?.uid)
     }
@@ -309,8 +271,6 @@ impl Host {
         self.list(query, None).await
     }
 
-    /// The sidebar's rows: pinned first, then by latest activity. Reads each thread's title,
-    /// source and latest message, never its history.
     async fn list(&self, query: ThreadQuery, only: Option<&str>) -> Result<ThreadList, String> {
         let Some((thread_of, message_in)) = self.predicates().await? else {
             return Ok(ThreadList::default());
@@ -423,7 +383,6 @@ impl Host {
         })
     }
 
-    /// The saved Proteins the list can filter by: those that select Records, by title.
     async fn protein_choices(&self) -> Result<Vec<ProteinChoice>, String> {
         let rows: Vec<(String, String)> = store::sqlx::query_as(
             "SELECT r.uid, r.head FROM record r
@@ -443,10 +402,6 @@ impl Host {
             .collect())
     }
 
-    /// The source Records `query` keeps, as a JSON array, when it names a Protein or a
-    /// workspace: those the Protein selects that are also placed in the workspace. `None` keeps
-    /// every thread. The Protein reads as the local interface's own selections do: this Cell's
-    /// Fiote service is its owner's.
     async fn sources_kept(
         &self,
         query: &ThreadQuery,
@@ -661,7 +616,6 @@ impl Host {
         Ok(rows)
     }
 
-    /// One row: who is in the thread, what each is doing and the words for it.
     async fn row(
         &self,
         context: &Context,
@@ -1144,7 +1098,6 @@ impl Host {
         Ok((thread, target))
     }
 
-    /// A new thread of Fiote `fiote` that it always answers, made as `NewThread` makes one.
     pub(super) async fn fiote_thread(&self, fiote: &str, title: &str) -> Result<String, String> {
         self.new_thread(
             None,
@@ -1159,7 +1112,6 @@ impl Host {
         .map(|(thread, _)| thread)
     }
 
-    /// Whether `record` is a Fiote.
     pub(super) async fn is_fiote(&self, record: &str) -> Result<bool, String> {
         Ok(nucleus::valid_uid(record, "r")
             && store::records::get_extension(&self.engine.store.pool, record, "lince.fiote")
@@ -1250,8 +1202,6 @@ impl Host {
         Ok(())
     }
 
-    /// Says through presence that the local person is writing in `thread`, with no text. Only
-    /// sessions that may read the thread see it; `false` ends it at once.
     pub(super) async fn writing(&self, thread: &str, writing: bool) -> Result<(), String> {
         if !nucleus::valid_uid(thread, "r") {
             return Err("Choose a thread.".into());
@@ -1299,7 +1249,6 @@ impl Host {
         Ok((recipients, choices, participants))
     }
 
-    /// The messages that wait in `thread` for a busy Fiote, each with that Fiote.
     pub(super) async fn thread_waiting(&self, thread: &str) -> Vec<WaitingMessage> {
         self.waiting
             .lock()
@@ -1315,8 +1264,6 @@ impl Host {
             .collect()
     }
 
-    /// The status of a thread no Fiote answers: who is in it, whom the next message addresses
-    /// and the Fiotes that could be added. It names no Fiote: `record` is empty.
     pub(super) async fn people_status(&self, thread: &str) -> Result<Status, String> {
         self.checked_thread(thread).await?;
         let (recipients, thread_choices, participants) = self.thread_people(thread).await?;

@@ -1,5 +1,3 @@
-//! Integrate the positive and negative parts separately. Horizontal coordinates
-//! and signed height (bank minus design) are metres in the survey frame.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -47,8 +45,6 @@ fn integral(poly: &[Vertex]) -> f64 {
         .sum()
 }
 
-/// Piecewise-linear triangle heights over a rectangular site boundary.
-/// Keeps cut and fill even in a cell with zero *net* signed volume.
 pub fn integrate(triangles: &[[Vertex; 3]], bounds: [[f64; 2]; 2]) -> Result<Volumes, String> {
     if !bounds.iter().flatten().all(|v| v.is_finite())
         || (0..2).any(|i| bounds[0][i] >= bounds[1][i])
@@ -83,8 +79,6 @@ pub struct Estimate {
     pub converged: bool,
 }
 
-/// At each refinement compare both signs with the previous complete grid.
-/// Never certify convergence from a budget-truncated grid.
 pub fn refine(
     bounds: [[f64; 2]; 2],
     tolerance_m3: f64,
@@ -210,8 +204,6 @@ pub fn balance(
     })
 }
 
-/// Declared absolute bounds, not statistical confidence claims. Survey surface
-/// and design datum can each move by elevation_m in opposite directions.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ErrorBounds {
@@ -229,9 +221,6 @@ pub struct Envelope {
     pub pile_m3: [f64; 2],
 }
 
-/// One-metre height cells, cut positive. Bound both signs before summing.
-/// A cell whose sign might change appears in both upper bounds, never in
-/// both lower bounds. Use the least favorable density for each endpoint.
 pub fn envelope(
     differences: impl IntoIterator<Item = f64>,
     nominal: Densities,

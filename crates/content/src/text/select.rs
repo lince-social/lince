@@ -1,6 +1,3 @@
-//! Opt-in drag selection across read-only labels. Editable fields, links,
-//! controls and custom drag targets keep their own input policies.
-
 use super::TextSys;
 use crate::{held::Held, reactive::RtExt, rows::NodeIdx, world::World};
 use lince_wire::{CursorShape, Mods};
@@ -46,9 +43,6 @@ impl TextSys {
 }
 
 impl World {
-    /// Make a column of rendered text copyable. The fallback gives the original
-    /// source for a click followed by Ctrl+C, including any Markdown syntax.
-    /// Register each block with selectable_block as it is materialised.
     pub fn copyable_text(&mut self, group: NodeIdx, fallback: impl Fn(&mut World) + 'static) {
         if self.fields.contains_key(&group)
             || self.rows.semantics.get(&group).is_some_and(|s| s.secret)

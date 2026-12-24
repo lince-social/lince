@@ -1,5 +1,3 @@
-//! CPU change gate, connected foreground components, overlap tracking and deterministic rules.
-//! Frame loading and expensive verification are callbacks, invoked only after admission.
 use std::collections::BTreeMap;
 const W: usize = 32;
 const H: usize = 24;
@@ -253,7 +251,6 @@ impl Watch {
         }))
     }
 }
-/// A frame-time join reports partial coverage; unrelated clocks cannot supply a joint event.
 pub fn coverage(
     required: &[String],
     samples: &BTreeMap<String, (String, u64)>,
@@ -271,7 +268,6 @@ pub fn coverage(
         .cloned()
         .collect()
 }
-/// Real camera tap. Dropping it releases the shared acquisition's recognizer demand.
 #[derive(Debug)]
 pub struct CameraWatch {
     tap: Option<crate::camera::Frames>,

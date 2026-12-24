@@ -1,4 +1,3 @@
-//! Time-sliced simplex execution and infeasibility diagnostics.
 // non-lean-yet
 
 use std::{
@@ -27,7 +26,6 @@ fn report(status: Status, model: &Model, started: Instant, message: Option<Strin
     }
 }
 
-/// Validates and solves a model within a time budget and supports cancellation.
 pub fn solve(model: &Model, options: Options, cancelled: &AtomicBool) -> Report {
     let started = Instant::now();
     if let Err(error) = model.validate() {

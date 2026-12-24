@@ -1,5 +1,3 @@
-//! The host can address a real panel and hold one protected command for
-//! local review. With no host attached every command runs as usual.
 use lince_content::{rows::NodeIdx, vocab::ItemId, world::World};
 use std::rc::Rc;
 

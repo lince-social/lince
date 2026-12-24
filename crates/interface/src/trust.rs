@@ -1,13 +1,3 @@
-//! The Trust Castle (`lince-trust`) in the program (P-69's seam, as `life`): installed once
-//! in Content, added from the store, and opened for something when another component asks ("trust-open":
-//! a Person's or an Organ's permitted Transfer experience, a profile's claim, an Organ's owner
-//! identity, sharing one piece of evidence). A Record the castle names is opened in full by its
-//! uid.
-//!
-//! Nothing of a castle is saved but what it was opened for and has not taken up yet: its drafts
-//! and results are private. Trust has no default elements; its seeding only marks a workspace as
-//! seen.
-
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -21,13 +11,9 @@ use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
 use crate::saving::Settings;
 
-/// The saved scene's kind of a Trust Castle (`Content::Native`).
 pub const CASTLE: &str = "trust.castle";
-/// The workspace setting that says Trust has seen it (it has no default elements).
 pub const SEEDED: &str = "trust.seeded";
-/// What a castle was opened for and has not taken up yet (`Opening::to_text`).
 pub const OPENING: &str = "trust.opening";
-/// The longest opening kept (a signed claim document is at most 32,768 characters).
 const MAX_OPENING_BYTES: usize = 1 << 17;
 
 pub fn is_kind(kind: &str) -> bool {
@@ -38,7 +24,6 @@ pub fn is_default(_kind: &str) -> bool {
     false
 }
 
-/// Trust has no default elements: the marker alone.
 pub fn seed_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     vec![SceneOp::Setting {
         pid: workspace,
@@ -51,7 +36,6 @@ pub fn starting_settings(_kind: &str) -> Settings {
     Vec::new()
 }
 
-/// What the program keeps of Trust in Content (`World::ext`).
 pub struct Installed {
     pub trust: Trust,
 }
@@ -62,7 +46,6 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs Trust in Content and hears its events; `uids` is the adapter's map.
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let installed = Rc::new(Installed {
         trust: Trust::install(w),
@@ -94,7 +77,6 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     installed
 }
 
-/// Adds a Trust Castle opened for `opening` at the centre of the view, as one user action.
 fn add(w: &mut World, opening: &Opening) {
     let placement = crate::adding::new_placement(
         Content::Native {
@@ -125,9 +107,6 @@ fn opening(settings: &[(Text, Value)]) -> Option<Opening> {
     })
 }
 
-/// Declares item `item` of Trust's kind, the placement `pid` with `settings`: its builder, and
-/// what it was opened for kept until it takes it up; false for another kind (or before Trust is
-/// installed).
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -168,7 +147,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: what Trust kept for them goes, and a remote job one held is forgotten.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(t) = w.ext::<Installed>() else {
         return;

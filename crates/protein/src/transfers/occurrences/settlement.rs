@@ -1,5 +1,3 @@
-//! Settlement blockers, the authorized application formula, and a quote for the remaining amount.
-
 use super::Occurrences;
 use crate::{
     ProteinError,

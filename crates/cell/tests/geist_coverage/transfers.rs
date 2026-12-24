@@ -1,5 +1,3 @@
-//! Two generated identities in a private Cell. A successful preview must
-//! name the occurrence that was signed and leave the stock untouched.
 use super::*;
 use engine::actions::{TransferOccurrenceClaimRole,TransferReservePoint};
 use management::Receipts;

@@ -1,6 +1,3 @@
-//! Hand control on a training start. Only categorical decisions cross the
-//! worker boundary. The worker reconstructs every observation from the solver.
-//! A release ends the labelled clip. Its unforced continuation is still scored.
 use super::network::{Adam, Network, Schema, distribution};
 use super::swing::{self, Conditions, Episode, Frame, Observation, Pulse, Score, Split, Start};
 use super::{Random, Report, package, training};
@@ -104,8 +101,6 @@ impl Lesson {
         Ok(())
     }
 
-    /// Cheap admission check. Physical reachability is checked by the worker
-    /// against a fresh trial, including any autonomous prefix.
     pub fn validate(&self) -> Result<(), String> {
         self.structural()?;
         if self.hand_from() == self.actions.len() {
@@ -141,8 +136,6 @@ impl Lesson {
         }
     }
 
-    /// Each period is a new 20 ms decision. Commit the entire press or
-    /// leave the original clip and cursor intact.
     pub fn press(&mut self, sign: i8, periods: u16) -> Result<String, String> {
         let pulse = match sign {
             -1 => Pulse::Negative,
@@ -188,8 +181,6 @@ impl Lesson {
         Ok(self.summary())
     }
 
-    /// Take control at a decision in the pupil's training-start rollout.
-    /// The worker independently reproduces the prefix before accepting labels.
     pub fn recover(&mut self, report: &Report, decisions: u16) -> Result<String, String> {
         self.validate()?;
         if self.previous.as_ref().is_some_and(|p| p.takeover.is_some()) {
@@ -424,9 +415,6 @@ fn comparison_starts(id: Digest, target_degrees: u8) -> Vec<Start> {
     out
 }
 
-/// Train in a worker. Refit both versions from the same initialization so a
-/// rewrite removes the old suffix completely. A recovery instead adds labels
-/// to the original demonstration from the state where the user took over.
 pub fn teach(lesson: &Lesson, stop: impl Fn() -> bool) -> Result<Report, String> {
     lesson.validate()?;
     let mut trials = Trials {

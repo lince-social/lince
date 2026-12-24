@@ -1,24 +1,3 @@
-//! The edit journal: the point at which a Record edit is saved locally.
-//!
-//! An edit is appended to an append-only file by one writer thread. The thread
-//! gathers what arrives within 2 ms (or 64 KiB), writes it in one call and
-//! flushes it to disk; the edit is saved locally when that flush returns.
-//! Applying it to the database, re-evaluating queries and syncing all happen
-//! afterwards, in journal order, on one applier task, and cannot delay it.
-//!
-//! An edit carries its change id, and the database keeps one stored result per
-//! change id: applying an edit again, after a crash between the flush and the
-//! apply or when a request is repeated because its reply was lost, has no second
-//! effect and returns the first result. When a journal is opened, the edits it
-//! holds are applied again and the file is emptied; while it runs, the file is
-//! emptied whenever everything in it has been applied and it has grown past a
-//! few MiB.
-//!
-//! The file is a sequence of frames: a marker byte, the payload's length (four
-//! bytes, little-endian), the first eight bytes of its SHA-256, the payload
-//! (JSON). A frame that is cut short or does not match its checksum ends the
-//! readable journal: it can only be the tail of a write a crash interrupted.
-
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read, Write},
@@ -50,7 +29,6 @@ const GATHER_BYTES: usize = 64 * 1024;
 const EMPTY_AFTER_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_ENTRY_BYTES: usize = 16 * 1024 * 1024;
 
-/// One journaled edit: who made it and the change it requests.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -58,11 +36,8 @@ pub struct Entry {
     pub request: Request,
 }
 
-/// What applying an edit produced: its outcome, or the message and code of
-/// its refusal.
 pub type Applied = Result<ActionOutcome, (String, Option<String>)>;
 
-/// The journal of one Cell. Cheap to clone.
 #[derive(Clone)]
 pub struct EditJournal {
     shared: Arc<Shared>,
@@ -70,17 +45,13 @@ pub struct EditJournal {
 
 struct Shared {
     path: PathBuf,
-    /// Appends are queued in this order, which is the journal order and the
-    /// order edits are applied in.
     writer: Mutex<Option<mpsc::Sender<Append>>>,
     worker: Mutex<Option<thread::JoinHandle<()>>> ,
-    /// Edits appended and not yet applied.
     pending: Arc<AtomicU64>,
     #[cfg(feature = "measure")]
     stats: Arc<Stats>,
 }
 
-/// Counters of the journal's work, for measurement.
 #[cfg(feature = "measure")]
 #[derive(Debug, Default)]
 pub struct Stats {
@@ -90,7 +61,6 @@ pub struct Stats {
     pub emptied: AtomicU64,
 }
 
-/// Without `measure` the journal keeps no counters.
 #[cfg(not(feature = "measure"))]
 #[derive(Debug, Default)]
 pub struct Stats {}
@@ -143,8 +113,6 @@ impl std::fmt::Debug for EditJournal {
 }
 
 impl EditJournal {
-    /// Shut the queue under the same mutex as admission. A clone kept by a
-    /// reconnect cannot append after the Store has released the writer lease.
     pub async fn stop(&self) {
         self.shared.writer.lock().unwrap_or_else(|e|e.into_inner()).take();
         let worker = self.shared.worker.lock().unwrap_or_else(|e|e.into_inner()).take();
@@ -153,12 +121,10 @@ impl EditJournal {
         }
     }
 
-    /// The file the journal writes.
     pub fn path(&self) -> &Path {
         &self.shared.path
     }
 
-    /// Edits appended and not yet applied.
     pub fn pending(&self) -> u64 {
         self.shared.pending.load(Ordering::Acquire)
     }
@@ -168,12 +134,6 @@ impl EditJournal {
         &self.shared.stats
     }
 
-    /// Appends an edit and returns once it is on disk: the edit is saved
-    /// locally. The receiver yields its applied result later.
-    ///
-    /// # Errors
-    /// Fails when the edit cannot be encoded, the journal has stopped, or
-    /// the write or the flush fails; the edit is then not saved.
     pub async fn append(&self, entry: Entry) -> Result<oneshot::Receiver<Applied>, EngineError> {
         let frame = frame(&entry)?;
         let (saved, written) = oneshot::channel();
@@ -209,11 +169,6 @@ fn stopped() -> EngineError {
     EngineError::Consequence("The edit journal has stopped".into())
 }
 
-/// The bytes of one journal frame holding the entry, as the writer appends
-/// them. Recovery tools and tests use it to prepare journal files.
-///
-/// # Errors
-/// Fails when the entry cannot be encoded or is larger than 16 MiB.
 pub fn frame(entry: &Entry) -> Result<Vec<u8>, EngineError> {
     let payload = serde_json::to_vec(entry).map_err(EngineError::Json)?;
     if payload.len() > MAX_ENTRY_BYTES {
@@ -227,10 +182,8 @@ pub fn frame(entry: &Entry) -> Result<Vec<u8>, EngineError> {
     Ok(frame)
 }
 
-/// The name of the journal file inside its directory.
 pub const FILE_NAME: &str = FILE;
 
-/// Reads the entries of a journal file up to its first unreadable frame.
 pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
     let mut bytes = Vec::new();
     match File::open(path) {
@@ -263,16 +216,6 @@ pub fn read(path: &Path) -> io::Result<Vec<Entry>> {
 }
 
 impl Engine {
-    /// Opens the edit journal in `directory`, applies the edits a previous run
-    /// journaled and did not apply (a stop between the journal's flush and the
-    /// apply), empties it, and makes it the save point of
-    /// [`Engine::journal_edit`]. An edit applied before has its stored result
-    /// (R18) and is skipped without loading its document. Returns how many
-    /// edits were applied.
-    ///
-    /// # Errors
-    /// Fails when the directory or the file cannot be opened, or a journal is
-    /// already open.
     pub async fn open_edit_journal(
         self: &Arc<Self>,
         directory: &Path,
@@ -331,16 +274,10 @@ impl Engine {
         Ok(replayed)
     }
 
-    /// The open edit journal, if any.
     pub fn edit_journal(&self) -> Option<&EditJournal> {
         self.edit_journal.get()
     }
 
-    /// Journals an edit. Returns once it is saved locally; the receiver
-    /// yields its applied result.
-    ///
-    /// # Errors
-    /// Fails when no journal is open or the edit could not be saved.
     pub async fn journal_edit(
         &self,
         request: Request,
@@ -368,8 +305,6 @@ fn io_error(error: io::Error) -> EngineError {
     EngineError::Consequence(format!("The edit journal is unavailable: {error}"))
 }
 
-/// Rehearse a stopped Cell's acknowledged edits against an isolated restore.
-/// Unlike an ordinary crash startup, a partial frame or refusal blocks transfer.
 pub async fn recover_copy(engine: &Engine, path: &Path) -> Result<Vec<String>, EngineError> {
     let entries = read(path).map_err(io_error)?;
     let mut bytes = 0u64;
@@ -390,8 +325,6 @@ pub async fn recover_copy(engine: &Engine, path: &Path) -> Result<Vec<String>, E
     Ok(edits)
 }
 
-/// The writer thread: gathers appends, writes and flushes them, answers each,
-/// and hands them to the applier in journal order.
 fn write(
     mut file: File,
     appends: &mpsc::Receiver<Append>,
@@ -456,7 +389,6 @@ fn write(
     }
 }
 
-/// Applies journaled edits, one at a time, in journal order.
 async fn applier(
     engine: Weak<Engine>,
     mut queue: tasks::UnboundedReceiver<Job>,
@@ -477,8 +409,6 @@ async fn applier(
     }
 }
 
-/// Whether an entry's change has its stored result: it was applied before the
-/// Cell stopped (the result is committed with the change, R18).
 async fn applied_before(engine: &Engine, entry: &Entry) -> Result<bool, EngineError> {
     let found: Option<i64> = store::sqlx::query_scalar(
         "SELECT 1 FROM record_change_receipt WHERE actor = ? AND change_uid = ?",

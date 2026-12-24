@@ -1,6 +1,3 @@
-//! Preview concurrent reservations and dependency order without starting any service.
-//! An unavailable controller stops only its dependants. Loads on an independent
-//! controller still get a turn even when the host cannot boot.
 mod startup;
 use super::*;
 use startup::Startup;

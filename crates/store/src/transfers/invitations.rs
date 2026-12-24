@@ -7,7 +7,6 @@ pub(super) mod events;
 pub(super) mod legacy;
 pub(super) mod lifecycle;
 
-/// The current state of an invitation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransferInvitationStatus {
     Pending,
@@ -18,7 +17,6 @@ pub enum TransferInvitationStatus {
 }
 
 impl TransferInvitationStatus {
-    /// Returns the stored and signed status spelling.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Pending => "pending",
@@ -43,7 +41,6 @@ impl TransferInvitationStatus {
     }
 }
 
-/// A stored invitation, including its latest attempt and resulting party.
 #[derive(Debug, Clone)]
 pub struct TransferInvitationRow {
     pub uid: String,
@@ -73,11 +70,6 @@ fn map_invitation(row: SqliteRow) -> Result<TransferInvitationRow, StoreError> {
     })
 }
 
-/// Reads an invitation by UID.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the status is invalid.
 pub async fn invitation(
     pool: &SqlitePool,
     uid: &str,
@@ -90,11 +82,6 @@ pub async fn invitation(
         .transpose()
 }
 
-/// Reads invitations in creation-time and UID order.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or a status is invalid.
 pub async fn invitations_for_transfer(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -111,11 +98,6 @@ pub async fn invitations_for_transfer(
     .collect()
 }
 
-/// Reads the Person's pending invitations in creation-time and UID order.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or a status is invalid.
 pub async fn pending_invitations_for_person(
     pool: &SqlitePool,
     person_uid: &str,
@@ -133,11 +115,6 @@ pub async fn pending_invitations_for_person(
     .collect()
 }
 
-/// Reads pending invitations whose deadlines have arrived, earliest first.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or a status is invalid.
 pub async fn due_transfer_invitations(
     pool: &SqlitePool,
     now: DateTime<Utc>,

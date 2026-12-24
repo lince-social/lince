@@ -1,11 +1,3 @@
-//! Namespace choices made by the launcher, before it starts the shim.
-//!
-//! ngspice uses libc's tmpfile(), which can open /tmp itself even when TMPDIR
-//! names a private directory. KiCad also writes its instance lock there.
-//! Give these tools the same disposable, non-executable
-//! staging folder under that name. A failed mount must stop the launch
-//! before the shim can ever receive a writable rule for /tmp.
-
 use std::ffi::{CStr, CString};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -42,9 +34,6 @@ fn kicad_affinity(allowed: &CpuSet) -> Result<CpuSet, String> {
 }
 
 impl Plan {
-    /// Prepare all paths in the parent. In the private mount namespace the
-    /// old /tmp is reachable under an unused mount point. Its contents get
-    /// no new Landlock grants. Only existing, explicit inputs move with it.
     pub(super) fn tool(
         request: &mut ToolRequest,
         job: &mut ToolJob,
@@ -109,9 +98,6 @@ impl Plan {
         })
     }
 
-    /// Called between fork and exec, using only preallocated strings and
-    /// system calls. The existing offline worker still reports an unavailable
-    /// network namespace on kernels that do not allow one.
     pub(super) fn enter(&self) -> io::Result<()> {
         let flags = match self {
             Self::Network => libc::CLONE_NEWUSER,

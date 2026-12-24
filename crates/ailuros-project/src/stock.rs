@@ -1,5 +1,3 @@
-//! Confirmed material cuts (06, 19). Only the bench can supply a cut. A forecast
-//! names neither a consumed lot nor a physical product and has no route into this log.
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_package::manifest::Role;
@@ -55,8 +53,6 @@ impl Record {
         Ok(record)
     }
 
-    /// A whole input becomes one product, an optional reusable lot and explicit
-    /// waste. Only offcuts may re-enter, exactly once with their original identity.
     fn check(&self) -> Result<(), Error> {
         if self.schema != SCHEMA {
             return Err(refuse("unsupported stock schema"));

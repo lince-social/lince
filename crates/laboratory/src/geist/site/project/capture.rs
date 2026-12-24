@@ -1,5 +1,3 @@
-//! Bounded camera, splat, document and point-cloud adapters. Every capture
-//! has a separate digest and timestamp. Only derived tracks survive adoption.
 use super::{Digest, Geometry, Origin, Part, World, digest, identity, label};
 use crate::geist::site::survey::{self, Accuracy, Capture, Registration, View};
 use lince_world::{imported::CopyView, photo_geometry, splat::Gaussian};
@@ -42,8 +40,6 @@ pub struct Sample {
     pub at_m: [f64; 3],
 }
 
-/// Disjoint visible memberships selected in a registered cloud or depth
-/// image. Shape, scale, visibility and fidelity still come from the source.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Membership {
@@ -51,9 +47,6 @@ pub struct Membership {
     pub primitives: BTreeSet<u64>,
 }
 
-/// Pixel-centred depth map, in metres along the optical axis. An optional
-/// segmentation mask is indexed exactly like the depth array. A missing
-/// image or all-invalid depth map is not evidence for an empty room.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DepthFrame {
@@ -111,8 +104,6 @@ impl DepthFrame {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Source {
-    /// Calibrated detections from the registered estimator or a reviewed
-    /// manual annotation. No class vocabulary is assumed.
     Views {
         registration: Registration,
         views: Vec<View>,
@@ -138,7 +129,6 @@ pub enum Source {
         sigma_m: f64,
     },
     Photos(Box<super::Photos>),
-    /// Matched landmarks in two photos. Baseline is independently measured.
     Stereo {
         matches: Vec<([f64; 2], [f64; 2])>,
         baseline_m: f64,
@@ -158,8 +148,6 @@ impl Source {
         }
     }
 
-    /// The caller supplies a registered selection of ground returns.
-    /// A semantic proxy or a visible Gaussian is not a ground measurement.
     pub(super) fn ground_samples(self) -> Result<(Vec<Sample>, f64), String> {
         match self {
             Self::Cloud {
@@ -180,8 +168,6 @@ impl Source {
         }
     }
 
-    /// The IDs are primitive IDs in host order, never draw-list positions.
-    /// Gaussian centres yield appearance proxies only.
     pub fn splats<'a>(
         samples: impl IntoIterator<Item = (u64, &'a Gaussian)>,
         voxel_m: f64,
@@ -204,8 +190,6 @@ impl Source {
         })
     }
 
-    /// Import only visible source primitives. The original asset, textures
-    /// and exact path remain available from the copy's native owner.
     pub fn imported(view: &CopyView, origin: [f64; 3]) -> Result<Self, String> {
         let mut regions = Vec::new();
         for e in view.elements.iter().filter(|e| !e.hidden) {
@@ -441,8 +425,6 @@ fn masked(
     Ok(out)
 }
 
-/// Six-connected occupied cells provide candidate segments with measured
-/// support. No shape template, number of objects or class labels are needed.
 fn cluster(
     samples: Vec<Sample>,
     voxel: f64,
@@ -527,11 +509,6 @@ pub struct Observation {
     pub source: Source,
 }
 
-/// Explicit one-to-one associations after an ambiguous frame. Supply the
-/// lowest primitive ID of each incoming region and the prior subject, or
-/// None for a new identity. A split keeps one subject and creates another.
-/// A merge keeps one subject and leaves the other unseen with its overrides
-/// untouched. No decision here combines or splits measured material.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reconciliation {
@@ -563,8 +540,6 @@ pub struct Layer {
     pub stems: Option<RegisteredStems>,
 }
 
-/// Only the registered physical observations survive capture. Neither a
-/// classifier's verdict nor a fitted silhouette proves usable length.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegisteredStems {

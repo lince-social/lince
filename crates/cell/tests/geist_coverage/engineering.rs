@@ -1,4 +1,3 @@
-//! Private engineering candidates, evaluated by the production worker.
 use super::*;
 use lince_laboratory::geist::engineering::{document::METHOD, examples};
 use management::Receipts;
@@ -43,8 +42,6 @@ async fn pair(engine: &Engine, input: &Value, invalid: &Value, reason: &str) -> 
     valid
 }
 
-/// An edit's value as the stored document writes it: read and written in the current ecad
-/// schema, which spells out fields an older input leaves implicit.
 fn current(op: &str, value: &Value) -> Value {
     fn through<T: serde::de::DeserializeOwned + serde::Serialize>(value: &Value) -> Value {
         serde_json::to_value(

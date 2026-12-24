@@ -1,102 +1,43 @@
-//! Hit regions: where an item's controls are, published by Content with the chunks they
-//! describe (design: `02e` §10.1 `HitMap`, `04c` C12.1, C12.3; `05d` §2, §8).
-//!
-//! A region names the inner node its rectangle lives in, so a region inside scrolled content is
-//! tested at the content's current position. It names its control by an opaque [`NodeRef`] and
-//! the control's binding generation: a press carries both, and Content acts on it only if the
-//! control still exists with that generation (R7, invariant F3).
-
 use crate::geom::Rect;
 
-/// A control inside native content: opaque to the Stage, meaningful to Content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
 pub struct NodeRef(pub u32);
 
-/// Behaviour of a region.
 pub mod hit_flags {
-    /// A press acts on it (a button, a checkbox).
     pub const CLICK: u32 = 1;
-    /// It can be dragged (Content asks for the drag after 5 px).
     pub const DRAG: u32 = 2;
-    /// Editable or selectable text.
     pub const TEXT: u32 = 4;
-    /// The wheel scrolls it horizontally / vertically.
     pub const SCROLL_X: u32 = 8;
     pub const SCROLL_Y: u32 = 16;
-    /// Content wants pointer motion inside it (hover feedback). Others get none.
     pub const WANTS_MOTION: u32 = 32;
-    /// It can take keyboard focus.
     pub const FOCUSABLE: u32 = 64;
-    /// A shell handle (resize corner, title bar): the Stage acts on it itself.
     pub const SHELL_HANDLE: u32 = 128;
-    /// Transparent to the pointer: the test continues below it.
     pub const PASS: u32 = 256;
-    /// Pen and touch samples inside it are batched, not coalesced (a drawing surface).
     pub const WANTS_SAMPLES: u32 = 512;
-    /// The wheel over it goes to Content as `PointerKind::Wheel` for this node, instead of
-    /// zooming or doing nothing (a calendar's months, a stepper). A region that scrolls takes the
-    /// wheel on the Stage and never needs this. Only the topmost item under the pointer is asked.
     pub const WHEEL: u32 = 1024;
-    /// A control with a tooltip: Content gets `UiEvent::Tooltip` when the pointer enters the
-    /// region and when it leaves (keyboard focus is Content's own, so a tooltip shown for it is
-    /// Content's call).
     pub const TOOLTIP: u32 = 2048;
-    /// A value control (a slider, a colour square or strip): the region is the track, and the
-    /// map's [`super::ValueTrack`] for its target says which axes the value follows and which
-    /// inner node is the thumb. A press is the Stage's: the value follows the pointer, the Stage
-    /// moves the thumb itself every frame, and Content gets `UiEvent::Value`.
     pub const VALUE: u32 = 4096;
-    /// The element's body in edit mode, transparent outside it: an element with gaps between its
-    /// controls (a toolbar, the corner controls, a panel) publishes one beneath them over its box,
-    /// so that in edit mode a press between its controls selects and moves it and its edges resize
-    /// it (stage DS-29, DS-35), while outside edit mode the gaps pass the pointer through like
-    /// [`PASS`]. Its controls, above it, keep their presses (stage DS-38).
     pub const EDIT_BODY: u32 = 8192;
-    /// A confirm control of the interface's file picker (its Open or Save button, its entries):
-    /// a click on it, while the picker's session is open, lets the picker's choice through
-    /// (`ShellRequest::FilePicked`, stage DS-42). Honoured on a picker element only.
     pub const PICK: u32 = 16384;
-    /// A control whose action only navigates — the camera, a zoom, opening edit mode or one of its
-    /// tabs, following a link (`Handlers::navigates`): it stays usable on any element while the
-    /// tutorial gates the rest (`ShellRequest::Gate`, TU26; stage DS-52).
     pub const NAVIGATE: u32 = 32768;
-    /// A control that shows the pointer over it (a hover highlight): Content gets
-    /// `UiEvent::Hover` when the pointer enters the region and when it leaves it, and nothing for
-    /// the motion in between. The Stage finds it with the hit test it already makes for the
-    /// cursor, so a frame without `HOVER` regions costs nothing more (main's one-off for Content,
-    /// 26 November).
     pub const HOVER: u32 = 65536;
-    /// The scroller clips all its moving content to its viewport. A wheel step
-    /// there can damage just that rectangle.
     pub const CLIPPED_SCROLL: u32 = 1 << 17;
-    /// A control that operates on the current selection (e.g. the Castle name and Save).
     pub const KEEP_SELECTION: u32 = 1 << 18;
-    /// A press operates on the current field, even across a popup item boundary.
     pub const KEEP_FOCUS: u32 = 1 << 19;
-    /// A secondary click opens a menu. Right-drag still moves the item.
     pub const CONTEXT: u32 = 1 << 20;
 }
 
-/// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit
-/// map ([`HitMap::with_values`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ValueTrack {
-    /// The region's control.
     pub target: NodeRef,
-    /// The axes the value follows: x, y, or both (a 2-D square).
     pub axes: [bool; 2],
-    /// The inner node the Stage moves while the pointer drags (0: none).
     pub thumb: u32,
-    /// The thumb's local translation (its `xf[4..6]`) at fraction 0 and at fraction 1 of each
-    /// followed axis.
     pub at0: [f32; 2],
     pub at1: [f32; 2],
-    /// Steps of each axis (0: continuous): the fraction is rounded to k / steps.
     pub steps: [u32; 2],
 }
 
 impl ValueTrack {
-    /// The fraction of the track at a point of the region's node space (`rect` is the region's).
     pub fn fraction(&self, rect: [f32; 4], p: [f32; 2]) -> [f32; 2] {
         let mut f = [0.0; 2];
         for k in 0..2 {
@@ -118,7 +59,6 @@ impl ValueTrack {
         f
     }
 
-    /// The thumb's translation for a fraction; an axis the value does not follow keeps `keep`.
     pub fn thumb_at(&self, f: [f32; 2], keep: [f32; 2]) -> [f32; 2] {
         let mut t = keep;
         for k in 0..2 {
@@ -130,18 +70,14 @@ impl ValueTrack {
     }
 }
 
-/// Shape of a region inside its rectangle.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum HitShape {
     #[default]
     Rect,
-    /// Rounded rectangle with one corner radius (node units).
     RRect(f32),
-    /// The ellipse inscribed in the rectangle.
     Ellipse,
 }
 
-/// Cursor shown over a region (names of the cursor-shape protocol).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum CursorShape {
@@ -166,11 +102,6 @@ pub enum CursorShape {
 }
 
 impl CursorShape {
-    /// The nearest shape to a cursor name of the cursor-shape protocol or CSS (`"text"`,
-    /// `"ew-resize"`, `"not_allowed"`; hyphens or underscores): a program's request
-    /// (`wp_cursor_shape_device_v1`) shown by the Stage. A two-way resize shows its first
-    /// direction; names with no near shape (`"help"`, `"copy"`, `"zoom-in"`, unknown ones) show
-    /// the default arrow.
     pub fn from_css_name(name: &str) -> CursorShape {
         let mut buf = [0u8; 16];
         let n = name.len().min(buf.len());
@@ -203,33 +134,22 @@ impl CursorShape {
     }
 }
 
-/// No enclosing region.
 pub const NO_PARENT: u16 = u16::MAX;
 
-/// One region. Regions of a map are in paint order: a later region lies above an earlier one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HitRegion {
-    /// x, y, w, h in the space of `node`.
     pub rect: [f32; 4],
-    /// Inner-node slot the rectangle lives in (absolute); 0 = the item's own space.
     pub node: u32,
-    /// Clip slot that bounds the region (absolute), 0 = none: a row inside a scroll viewport is
-    /// hit only where the viewport shows it.
     pub clip: u32,
     pub target: NodeRef,
-    /// Binding generation of the control: changes when the node is disposed, when a recycled row
-    /// is bound to another row key, or when the control's action is replaced (C12.3).
     pub bind_gen: u32,
-    /// Enclosing region (a scroll container), or [`NO_PARENT`].
     pub parent: u16,
     pub shape: HitShape,
     pub cursor: CursorShape,
-    /// [`hit_flags`].
     pub flags: u32,
 }
 
 impl HitRegion {
-    /// A rectangular region in the item's own space.
     pub fn rect(
         rect: [f32; 4],
         target: NodeRef,
@@ -250,7 +170,6 @@ impl HitRegion {
         }
     }
 
-    /// Whether the point `p`, in the region's node space, lies inside its shape.
     pub fn contains(&self, p: [f32; 2]) -> bool {
         let [x, y, w, h] = self.rect;
         if !(p[0] >= x && p[0] < x + w && p[1] >= y && p[1] < y + h) {
@@ -276,37 +195,26 @@ impl HitRegion {
     }
 }
 
-/// Cells per side of the lookup grid.
 pub const GRID: usize = 16;
-/// Maps with more regions than this in the item's own space get a grid (`05t` §11).
 pub const GRID_FROM: usize = 64;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Grid {
     bounds: Rect,
-    /// Region indices per cell, ascending; `cells[c]` is `index[start[c]..start[c + 1]]`.
     start: Box<[u32]>,
     index: Box<[u16]>,
 }
 
-/// The hit regions of one item at one Content turn. Immutable; shared by `Arc`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HitMap {
     regions: Box<[HitRegion]>,
-    /// Over the regions in the item's own space (`node == 0`), when there are more than
-    /// [`GRID_FROM`] of them. Regions under an inner node move with it (scrolling, an animated
-    /// child), so they are always tested in order.
     grid: Option<Grid>,
-    /// Regions with `node != 0`, ascending.
     loose: Box<[u16]>,
-    /// How the value regions' values follow the pointer.
     values: Box<[ValueTrack]>,
-    /// Every region's flags together: what the map has at all, answered without a scan.
     flags: u32,
 }
 
 impl HitMap {
-    /// Builds a map. Regions are in paint order (later above earlier); at most 65,535.
     pub fn new(regions: Vec<HitRegion>) -> HitMap {
         let regions: Box<[HitRegion]> = regions.into_iter().take(u16::MAX as usize).collect();
         let loose: Box<[u16]> = regions
@@ -327,12 +235,10 @@ impl HitMap {
         }
     }
 
-    /// Every region's flags together (whether any region is, say, [`hit_flags::EDIT_BODY`]).
     pub fn flags(&self) -> u32 {
         self.flags
     }
 
-    /// A map with value controls: `values` names their regions by target.
     pub fn with_values(regions: Vec<HitRegion>, values: Vec<ValueTrack>) -> HitMap {
         HitMap {
             values: values.into_boxed_slice(),
@@ -340,7 +246,6 @@ impl HitMap {
         }
     }
 
-    /// The value track of a `VALUE` region's control.
     pub fn value_of(&self, target: NodeRef) -> Option<&ValueTrack> {
         self.values.iter().find(|v| v.target == target)
     }
@@ -361,14 +266,6 @@ impl HitMap {
         self.regions.is_empty()
     }
 
-    /// The topmost region under `p` (item space) that is not [`hit_flags::PASS`].
-    ///
-    /// `to_node(slot, p)` maps an item-space point into the space of inner node `slot` (the
-    /// Stage's current transform; `None` if the node is gone); `in_clip(slot, p)` says whether the
-    /// item-space point lies inside clip `slot`. Returns the region's index and the point in its
-    /// node space. O(regions), or O(regions in one grid cell + loose regions) with a grid. An
-    /// [`hit_flags::EDIT_BODY`] region counts here like any other: the Stage, which knows the mode,
-    /// skips it outside edit mode.
     pub fn lookup(
         &self,
         p: [f32; 2],

@@ -1,5 +1,3 @@
-//! Signing authorities and proof of original participation in a Transfer.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -13,11 +11,6 @@ use crate::{
     valid_uid,
 };
 
-/// Sort the selected approval Record IDs for consistent original-participation requests.
-///
-/// # Errors
-///
-/// The selection exceeds the authority limit, contains an invalid ID, or repeats an ID.
 pub fn original_authority_records(values: &[String]) -> Result<Vec<String>, String> {
     const INVALID: &str = "Select at most 64 distinct original participation approval Records";
     if values.len() > MAX_AUTHORITIES || values.iter().any(|uid| !valid_uid(uid, "r")) {

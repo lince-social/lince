@@ -1,5 +1,3 @@
-//! Authored item terms and the audience of each field.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -27,7 +25,6 @@ pub struct FieldAudience {
 }
 
 impl FieldAudience {
-    /// Check a field's audience, including the current field owner's access.
     pub fn allows(&self, viewer: Option<&str>, owner: Option<&str>, participant: bool) -> bool {
         if viewer.is_some() && viewer == owner {
             return true;
@@ -71,7 +68,6 @@ impl Default for ItemDisclosure {
 }
 
 impl ItemDisclosure {
-    /// Visit the six editable audience settings in field order.
     pub fn fields_mut(&mut self) -> [&mut FieldAudience; 6] {
         [
             &mut self.title,
@@ -83,7 +79,6 @@ impl ItemDisclosure {
         ]
     }
 
-    /// Pair each item field name with its audience.
     pub fn fields(&self) -> [(&'static str, &FieldAudience); 6] {
         [
             ("title", &self.title),
@@ -111,11 +106,6 @@ pub struct TransferItem {
 }
 
 impl TransferItem {
-    /// Validate authored item text, linked terms, and audience limits.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first invalid text, link, transport, or audience setting.
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.title.trim().is_empty() || self.title.chars().count() > 500 {
             return Err("item title must contain 1 to 500 characters");
@@ -167,7 +157,6 @@ impl TransferItem {
     }
 }
 
-/// Fields an individual viewer may see for one obligation.
 #[derive(Debug, Clone, Copy)]
 pub struct ItemAccess {
     pub title: bool,
@@ -199,10 +188,6 @@ impl ItemAccess {
         }
     }
 
-    /// Compute the viewer's permissions for an item and its obligation.
-    ///
-    /// Exchange participants may act as owners for item fields. Private source
-    /// access comes from the source field's audience or privileged access.
     pub fn for_item(
         item: Option<&TransferItem>,
         viewer: Option<&str>,
@@ -232,7 +217,6 @@ impl ItemAccess {
         }
     }
 
-    /// Whether every item field is visible.
     pub fn complete(self) -> bool {
         self.title
             && self.description

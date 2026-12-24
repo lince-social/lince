@@ -1,21 +1,3 @@
-//! The Showoff's two panels on the one store (stage 013; the workspace components'
-//! `scene::named_selection`): the Program's part.
-//!
-//! "Open the two panels" starts a new store in the Program's data directory holding
-//! `lince_journal::model::selections::panels`: two placements of a panel, each with a support
-//! whose source has 12 faces with stable ids and one named selection. "Name the picked face"
-//! takes the triangle typed as a pick of panel A's buffers as they stand and saves the stable id
-//! of the face there, with the source revision and the face's centroid as its last pose: one
-//! `DocOp::Support` accepted by the store through the same edit path as every other edit, its
-//! inverse kept for undo (D02.8). "Reorder the source of Panel A" and "Split the selected face
-//! in its source" are source edits of the same kind; a repair is an explicit edit onto a face
-//! the user chooses among those offered, nearest the last pose first.
-//!
-//! The store's change sets feed the incremental engine (`Selections::follow`), and every
-//! command asks it for every named selection's resolution: the "What recomputed" line is its
-//! log, so it shows that a source edit runs that source and the selections on it, and nothing
-//! else.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -30,28 +12,19 @@ use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
 use lince_workspace::scene::named_selection as view;
 
-/// The undo steps the panels keep.
 const UNDO_STEPS: usize = 16;
-/// How far "Reorder the source of Panel A" turns the faces' order.
 const REORDER_BY: u32 = 5;
 
-/// What a session keeps of the panels.
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
-    /// The store's change sets, which feed the engine.
     changes: Option<Receiver<Shared>>,
     selections: Selections,
-    /// The selected named selection: its support and its name.
     selected: Option<(SlotId, Text)>,
-    /// The inverses of the accepted edits, newest last, and of the undone ones.
     undo: Vec<Vec<DocOp>>,
     redo: Vec<Vec<DocOp>>,
-    /// What the engine recomputed for the last command that recomputed anything.
     recomputed: Option<String>,
-    /// What the section shows, as the engine answered after the last command.
     shown: view::View,
-    /// Why the panels could not be opened.
     note: Option<String>,
 }
 
@@ -62,7 +35,6 @@ fn document(s: &State) -> Result<&Document, String> {
         .ok_or_else(|| view::NO_PANELS.to_string())
 }
 
-/// The placements with a support, from left to right: "Panel A", "Panel B", …
 fn supports(doc: &Document) -> Vec<SlotId> {
     let mut out: Vec<(f64, SlotId)> = doc
         .placements
@@ -74,7 +46,6 @@ fn supports(doc: &Document) -> Vec<SlotId> {
     out.into_iter().map(|(_, slot)| slot).collect()
 }
 
-/// "Panel A" for the leftmost support, then "Panel B", …
 fn support_name(doc: &Document, slot: SlotId) -> String {
     let at = supports(doc).iter().position(|s| *s == slot);
     match at.and_then(|i| u8::try_from(i).ok()).filter(|i| *i < 26) {
@@ -83,12 +54,10 @@ fn support_name(doc: &Document, slot: SlotId) -> String {
     }
 }
 
-/// The text identity of a named selection: its support's id and its name (an API edge).
 fn key(slot: SlotId, name: &str) -> String {
     format!("{slot}/{name}")
 }
 
-/// A length in metres to the millimetre, without trailing zeros.
 fn number(v: f64) -> String {
     let text = format!("{v:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -111,7 +80,6 @@ fn list(faces: &[u32]) -> String {
         .join(", ")
 }
 
-/// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(view::NO_PANELS)?;
     store
@@ -127,7 +95,6 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// Accepts `ops` as one user edit: its inverse becomes the newest undo step.
 fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let inverse = doc::inverses(&ops);
     accept(s, ops)?;
@@ -139,7 +106,6 @@ fn record(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// Keeps `store`, its change sets and an engine fed from its document.
 fn attach(s: &mut State, mut store: ModelStore) {
     s.changes = Some(store.subscribe());
     s.selections = Selections::new();
@@ -147,7 +113,6 @@ fn attach(s: &mut State, mut store: ModelStore) {
     s.store = Some(store);
 }
 
-/// A new store of the two panels in `dir`, in place of the one there.
 fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     *s = State::default();
     let opened = (|| {
@@ -289,8 +254,6 @@ fn act(s: &mut State, action: &view::Action, dir: &Path) -> Result<String, Strin
     }
 }
 
-/// What a resolution says in a row: "face 7 · triangle 9", "8 faces · 6, 8, …", "needs
-/// repair: … (face 7)".
 fn state_text(resolution: &Resolution, source: Option<&Source>) -> String {
     match &resolution.state {
         Resolved::Resolved(faces) => {
@@ -311,7 +274,6 @@ fn state_text(resolution: &Resolution, source: Option<&Source>) -> String {
     }
 }
 
-/// The selected named selection's details.
 fn selected_view(
     doc: &Document,
     slot: SlotId,
@@ -382,8 +344,6 @@ fn selected_view(
     }
 }
 
-/// Feeds the engine what the store accepted, asks it for every resolution, and keeps what the
-/// section shows.
 fn refresh(s: &mut State) {
     let note = s.note.as_deref().map(Arc::from);
     let Some(store) = s.store.as_ref() else {
@@ -496,8 +456,6 @@ pub(super) fn view(s: &State) -> view::View {
     s.shown.clone()
 }
 
-/// Whether the section's named selection on `slot` called `name` is kept in the store: for the
-/// session's tests.
 #[cfg(test)]
 fn held<'a>(s: &'a State, slot: SlotId, name: &str) -> Option<&'a NamedSelection> {
     s.store
@@ -532,10 +490,6 @@ mod tests {
             .expect("a named selection")
     }
 
-    /// Stage 013's completion check through the Program's part: a picked face named and kept by
-    /// its stable id, the same selection after a harmless reorder (only panel A's source and its
-    /// selections recompute), an ambiguous split kept unresolved with its last pose, a repair
-    /// from it, undo, and a reopen from the store alone.
     #[test]
     fn a_named_face_outlasts_a_reorder_and_is_repaired_after_an_ambiguous_split() {
         let dir = scratch("check");

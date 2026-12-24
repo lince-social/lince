@@ -1,31 +1,3 @@
-//! The supply and return of one load on the bench, found from the layout and the contact table
-//! alone (Ailuros 12, **Trace supply and return**).
-//!
-//! **The bench decides the path.** The supply leaves the supply's positive lead, crosses each
-//! strip it is in and each jumper whose two ends join two strips, and arrives at the load's supply
-//! pin; the return leaves the load's return pin and comes back to the supply's return lead the
-//! same way ([`route`]). The sheet is never read: a path the board does not have is not traced.
-//! A strip is a conductor and adds nothing; each **contact** the current passes through is one
-//! segment, with the resistance [`PowerRecord`] states for its hole, and so is each **jumper's**
-//! own wire and each **cable** carrying a supply lead, with the resistance stated for it.
-//!
-//! **The measured path is compiled by the routing crate** ([`compile`]): every contact, jumper
-//! and cable, in the order the current meets them, goes to
-//! [`lince_ecad::routing::compile_paths`] with its location on the bench, its own revision and
-//! its resistance, and comes back as one [`Element`] per modelled segment, each supplying one
-//! resistance to the solver. A board's routed copper is compiled the same way, after its cables
-//! ([`super::board`]).
-//!
-//! **One route or none.** A supply that reaches the load by two routes divides its current
-//! between them; that is a branched network, and it is refused by name rather than solved as one
-//! of its routes. A side that does not reach is **open**: the round trip does not close, and
-//! [`super::trace`] answers [`super::Round::Incomplete`], so the prior prediction is kept and no
-//! fresh verdict is given.
-//!
-//! **Simultaneous consumers** are every stated load at the traced load's own two nodes: they draw
-//! through the same round trip at once. A load elsewhere on the supply is named, and left out
-//! until 12's path calculations place it along the path.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use lince_ecad::routing::{self, Measured, PathSegment, SEGMENT_UNITS, Stackup};
@@ -36,17 +8,13 @@ use crate::bench::{Contacts, LayoutDoc};
 use crate::objects::{Discipline, ObjectKey, ObjectRef};
 use crate::{Error, ProjectId, RevisionId};
 
-/// One thing the current passes through on the bench.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hop {
-    /// A contact, by its hole; `what` is `J1.1 lead`, `W1 end 2`.
     Contact { hole: String, what: String },
-    /// A jumper's own wire or a cable carrying a supply lead, by its part.
     Conductor { part: String, what: String },
 }
 
 impl Hop {
-    /// What sits there, in a builder's words.
     pub fn what(&self) -> &str {
         match self {
             Hop::Contact { what, .. } | Hop::Conductor { what, .. } => what,
@@ -54,23 +22,16 @@ impl Hop {
     }
 }
 
-/// The supply and return of one load, as the bench gives them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Route {
-    /// The load's part.
     pub load: String,
-    /// From the supply's positive lead to the load's supply pin, or why it is open.
     pub supply: Result<Vec<Hop>, String>,
-    /// From the load's return pin back to the supply's return lead, or why it is open.
     pub returns: Result<Vec<Hop>, String>,
-    /// Every stated load at the traced load's two nodes, the traced one included, by part.
     pub simultaneous: Vec<String>,
-    /// Stated loads on the same supply at other nodes, left out of this round trip.
     pub elsewhere: Vec<String>,
 }
 
 impl Route {
-    /// Every hole of the route, with the side it is on: `true` for the supply.
     pub fn holes(&self) -> Vec<(String, bool, String)> {
         let side = |hops: &Result<Vec<Hop>, String>, supply: bool| {
             hops.iter()
@@ -87,7 +48,6 @@ impl Route {
     }
 }
 
-/// The jumper or cable `part`, as a path names it.
 pub fn conductor(project: &ProjectId, part: &str) -> Result<ObjectRef, Error> {
     ObjectRef::new(
         project.clone(),
@@ -99,7 +59,6 @@ pub fn conductor(project: &ProjectId, part: &str) -> Result<ObjectRef, Error> {
     )
 }
 
-/// The contact in `hole`, as a path names it.
 pub fn contact(project: &ProjectId, hole: &str) -> Result<ObjectRef, Error> {
     ObjectRef::new(
         project.clone(),
@@ -111,16 +70,12 @@ pub fn contact(project: &ProjectId, hole: &str) -> Result<ObjectRef, Error> {
     )
 }
 
-/// The bench as conductors: each hole's strip, and each jumper as its two ends.
 struct Board<'a> {
     strip: BTreeMap<&'a str, &'a str>,
-    /// Every jumper leaving a strip.
     joins: BTreeMap<&'a str, Vec<Join>>,
     contacts: &'a Contacts,
 }
 
-/// A jumper as it leaves one strip: its part, the end (hole, pin) on this strip, the end on the
-/// far strip, and the far strip.
 #[derive(Clone)]
 struct Join {
     jumper: String,
@@ -164,7 +119,6 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// The hole `pin`'s lead is in, and its strip.
     fn lead(&self, pin: &Pin) -> Result<(String, String), String> {
         let hole = self.contacts.socket_of(&pin.part, &pin.pin).ok_or_else(|| {
             format!(
@@ -181,8 +135,6 @@ impl<'a> Board<'a> {
         Ok((hole.to_owned(), (*strip).to_owned()))
     }
 
-    /// The jumpers from strip `from` to strip `to`, fewest first, skipping jumper `without`;
-    /// `None` when `to` cannot be reached.
     fn path(&self, from: &str, to: &str, without: Option<&str>) -> Option<Vec<Join>> {
         let mut came: BTreeMap<String, Option<(String, Join)>> = BTreeMap::new();
         came.insert(from.to_owned(), None);
@@ -209,8 +161,6 @@ impl<'a> Board<'a> {
         None
     }
 
-    /// The one route from `start` (a lead) to `end` (a lead): the contacts in order, or why it
-    /// is open. Refused when a second route would share the current.
     fn hops(
         &self,
         start: (&Pin, &str),
@@ -264,7 +214,6 @@ impl<'a> Board<'a> {
         Ok(Ok(hops))
     }
 
-    /// The strips one load's two pins are in.
     fn nodes(&self, load: &Load) -> Option<(String, String)> {
         let (_, high) = self.lead(&load.supply).ok()?;
         let (_, low) = self.lead(&load.ret).ok()?;
@@ -272,7 +221,6 @@ impl<'a> Board<'a> {
     }
 }
 
-/// The supply and return of the load `part`, as the bench joins it to the stated supply.
 pub fn route(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -331,34 +279,24 @@ pub fn route(
     })
 }
 
-/// The revision a contact's stated resistance is taken at.
 pub(crate) fn revision(hole: &str, n: u32) -> RevisionId {
     RevisionId(format!("{} contact {hole} revision {n}", super::record::PATH))
 }
 
-/// The revision a jumper's or cable's stated resistance is taken at.
 pub(crate) fn conductor_revision(part: &str, n: u32) -> RevisionId {
     RevisionId(format!("{} conductor {part} revision {n}", super::record::PATH))
 }
 
-/// One modelled segment of a traced path, as the routing crate compiled it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Element {
-    /// What it is: a contact, a jumper or cable, a routed track or via.
     pub at: ObjectRef,
-    /// On the supply side; `false` on the return.
     pub supply: bool,
-    /// How its resistance was obtained.
     pub source: Estimate,
-    /// The exact value it rests on: a stated resistance's own revision, or the board's.
     pub revision: RevisionId,
-    /// Its location (nm), resistance (Ω) and length (m), from
-    /// [`lince_ecad::routing::compile_paths`].
     pub compiled: PathSegment,
 }
 
 impl Element {
-    /// The one resistance it supplies to the solver.
     pub fn segment(&self) -> Segment {
         Segment {
             at: self.at.clone(),
@@ -368,7 +306,6 @@ impl Element {
         }
     }
 
-    /// The element in a builder's words, every number with its unit.
     pub fn text(&self) -> String {
         let unit = |field: &str| {
             SEGMENT_UNITS
@@ -393,32 +330,19 @@ impl Element {
     }
 }
 
-/// A load's round trip, compiled: what the solver takes and what the views show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Compiled {
-    /// The load's part.
     pub load: String,
-    /// The bench route, holes and all, when the path is on the bench; `None` on a board.
     pub route: Option<Route>,
-    /// Why a side does not reach, when the round trip does not close.
     pub open: Vec<String>,
-    /// Every stated load drawing through this round trip at once, by part.
     pub simultaneous: Vec<String>,
-    /// Stated loads on the same supply elsewhere, left out of this round trip.
     pub elsewhere: Vec<String>,
-    /// The traced load's own consumer: what [`super::trace`] follows.
     pub load_at: ObjectRef,
-    /// The path the solver takes: one resistance per element.
     pub graph: PathGraph,
-    /// Every element, supply side first, in the order the current meets them.
     pub elements: Vec<Element>,
-    /// The members it was made from.
     pub inputs: Vec<String>,
 }
 
-/// What `hops` are as the routing crate's measured segments, compiled in order, each with its
-/// own location on the bench and the revision of its stated resistance. Refused by name for a
-/// contact, jumper or cable with no stated resistance.
 fn bench_side(
     project: &ProjectId,
     layout: &LayoutDoc,
@@ -497,11 +421,6 @@ fn bench_side(
         .collect())
 }
 
-/// The round trip of the load `part` on the bench, compiled: the measured contacts, jumpers and
-/// cables of each side as elements, and every simultaneous consumer at the load's node, standing
-/// at the contact of its own supply pin. An open side leaves the path without a return, so its
-/// trace is incomplete. Refused, naming every one, when a contact, jumper or cable on the route
-/// has no stated resistance.
 pub fn compile(
     project: &ProjectId,
     layout: &LayoutDoc,
@@ -587,7 +506,6 @@ pub fn compile(
     })
 }
 
-/// Where a consumer stands in a path: the contact its supply pin's lead is in.
 fn consumer(project: &ProjectId, contacts: &Contacts, load: &Load) -> Result<ObjectRef, Error> {
     let hole = contacts
         .socket_of(&load.supply.part, &load.supply.pin)
@@ -600,7 +518,6 @@ fn consumer(project: &ProjectId, contacts: &Contacts, load: &Load) -> Result<Obj
     contact(project, hole)
 }
 
-/// Where the loss of a round trip is, segment by segment: `I²R` at the trip's current, watts.
 pub fn losses(trip: &Trip) -> Vec<(ObjectRef, f64)> {
     trip.supply
         .iter()
@@ -609,9 +526,6 @@ pub fn losses(trip: &Trip) -> Vec<(ObjectRef, f64)> {
         .collect()
 }
 
-/// How the losses moved from `before` to `after`, segment by segment, in the order `after`
-/// passes them, with a segment only one of them has at the end. Watts, `None` where a trip has
-/// no such segment.
 pub fn moved(before: &Trip, after: &Trip) -> Vec<(ObjectRef, Option<f64>, Option<f64>)> {
     let was: BTreeMap<ObjectRef, f64> = losses(before).into_iter().collect();
     let now = losses(after);
@@ -636,8 +550,6 @@ mod tests {
     use crate::power::record::ConductorKind;
     use crate::power::{Path, Round, trace};
 
-    /// A six-strip board. J1 is the supply, its positive lead in A1 and its return in A6; W1
-    /// joins strip 1 to strip 3, W2 strip 5 to strip 6; U1 sits across strips 3 and 5.
     const CONTACTS: &str = "part,pin,socket\nJ1,1,A1\nJ1,2,A6\nW1,1,B1\nW1,2,B3\nU1,1,C3\n\
                             U1,2,C5\nW2,1,B5\nW2,2,B6\n";
     const SUPPLY: [&str; 4] = ["A1", "B1", "B3", "C3"];
@@ -664,8 +576,6 @@ mod tests {
         ProjectId("power-test".to_owned())
     }
 
-    /// A 0.20 Ω round trip: seven contacts of 10 mΩ, A1 at 110 mΩ, and the two jumpers' wires at
-    /// 10 mΩ each.
     fn record() -> PowerRecord {
         let mut r = PowerRecord::default();
         r.set_supply(pin("J1.1"), pin("J1.2"), 5.0, "bench supply display")
@@ -704,11 +614,6 @@ mod tests {
         compile(&project(), layout, contacts, power, "U1").unwrap()
     }
 
-    /// 12, "choose **Trace supply and return** from a load. Overlay the round trip, simultaneous
-    /// consumers and worst margin. Change a contact resistance … and show where the predicted
-    /// losses move." The page's synthetic values: a 0.20 Ω round trip at 5 V and 2 A leaves
-    /// 4.60 V and 0.80 W, below a trial 4.70 V limit; at 0.10 Ω, 4.80 V and 0.40 W. The answer
-    /// is computed here by hand (V − I·R, I²·R), not by the solver the trace uses.
     #[test]
     fn a_traced_round_trip_moves_its_loss_with_one_contact() {
         let project = project();
@@ -761,8 +666,6 @@ mod tests {
         assert!(after.revisions.contains(&revision("A1", 2)));
     }
 
-    /// A second load across the same two strips draws at once; one elsewhere on the rail does
-    /// not join the round trip.
     #[test]
     fn simultaneous_consumers_share_the_round_trip() {
         let table = format!("{CONTACTS}U2,1,D3\nU2,2,D5\nU3,1,D1\nU3,2,D2\n");
@@ -786,8 +689,6 @@ mod tests {
         assert_eq!(trip.simultaneous.len(), 2);
     }
 
-    /// An open return gives no fresh verdict and keeps the last prediction; a contact or jumper
-    /// with no stated resistance is named, never assumed.
     #[test]
     fn an_open_return_keeps_the_prior_and_a_missing_resistance_is_named() {
         let (layout, contacts) = bench(CONTACTS);
@@ -834,7 +735,6 @@ mod tests {
         );
     }
 
-    /// Two jumpers between the same strips divide the current: refused, not traced as one.
     #[test]
     fn a_branched_route_is_refused() {
         let mut layout = bench(CONTACTS).0;
@@ -852,15 +752,6 @@ mod tests {
         assert!(why.contains("more than one route"), "{why}");
     }
 
-    /// 12, "Extend `crates/ecad/src/routing.rs` so the project can compile measured jumper and
-    /// cable paths first … Give every element a location, source revision and units. Supply a
-    /// single resistance per modeled segment to `lince-network-solver`. Replacing an estimate must
-    /// remove it from both the voltage and heat calculations."
-    ///
-    /// The bench gains a measured cable on each supply lead (CBL+ and CBL−, 30 mΩ each) and W1's
-    /// wire is restated as an estimate of 90 mΩ, so the loop is 7 × 10 + 110 + 90 + 10 + 2 × 30
-    /// mΩ = 0.34 Ω. Replacing W1's estimate with a measured 10 mΩ leaves 0.26 Ω: at 2 A the load
-    /// sees 5 − 2 × 0.26 = 4.48 V and the loop dissipates 2² × 0.26 = 1.04 W, worked by hand.
     #[test]
     fn measured_jumpers_and_cables_compile_first_with_location_revision_and_units() {
         let (layout, contacts) = bench(CONTACTS);

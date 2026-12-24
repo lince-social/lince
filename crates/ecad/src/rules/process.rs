@@ -1,21 +1,3 @@
-//! The fabrication process a project selects, and the board checked against it.
-//!
-//! **A process is what one shop can make.** Its [`Limits`] (narrowest track, smallest gap,
-//! smallest drill and ring, nearest copper to the edge), its largest drill, the thinnest web of
-//! solder mask it keeps between two openings, how many copper layers it laminates, and whether
-//! it drills blind or buried vias and routs slots. [`presets`] are three generic classes of
-//! process, named by what they make and not by any shop.
-//!
-//! **The selection lives in the KiCad project.** [`select`] writes the limits under the keys
-//! KiCad's own design rule check reads (`board.design_settings.rules`: `min_track_width`,
-//! `min_clearance`, `min_through_hole_diameter`, `min_via_annular_width`,
-//! `min_copper_edge_clearance`, `allow_blind_buried_vias`), so KiCad checks the same board the
-//! same way, and the rest of the process under `lince.fabrication`. [`selected`] reads them
-//! back; a limit retuned in KiCad wins over the one the preset wrote.
-//!
-//! **What the process cannot make is explained, not measured** ([`Checked::unsupported`]): more
-//! copper layers than it laminates, a blind or buried via where it drills only through, a slot
-//! where it drills only round holes. Each names the object. Release waits until none is left.
 use super::pairs::Constraints;
 use super::stack::{Reference, Stack, references};
 use super::{Limits, Object, Report, Rule, Shaped, Waiver, findings, waive};
@@ -25,25 +7,17 @@ use crate::routing::Layers;
 use crate::{Document, Hole, Point, Result, Shape};
 use rstar::RTree;
 
-/// One fabrication process.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Process {
     pub name: String,
     pub limits: Limits,
-    /// The largest hole it drills.
     pub max_drill: i64,
-    /// The thinnest web of solder mask it keeps between two openings.
     pub min_mask_web: i64,
-    /// The most copper layers it laminates.
     pub max_copper_layers: usize,
-    /// Whether it drills a via that stops short of a face.
     pub blind_buried_vias: bool,
-    /// Whether it routs a slot.
     pub slots: bool,
 }
 
-/// The process classes a builder selects from: a basic two-layer board, the same process
-/// laminating four layers, and a fine-line high-density process with blind and buried vias.
 pub fn presets() -> Vec<Process> {
     let basic = Limits {
         clearance: 200_000,
@@ -89,7 +63,6 @@ pub fn presets() -> Vec<Process> {
     ]
 }
 
-/// The preset named `name`.
 pub fn preset(name: &str) -> Result<Process> {
     let all = presets();
     let names: Vec<String> = all.iter().map(|p| p.name.clone()).collect();
@@ -106,7 +79,6 @@ fn rule_path(key: &'static str) -> [&'static str; 4] {
     path
 }
 
-/// Write `process` into `project` as its selected process.
 pub fn select(project: &mut ProjectFile, process: &Process) -> Result<()> {
     let mm = |v: i64| Json::number(nm_to_mm(v));
     for (key, value) in [
@@ -135,7 +107,6 @@ pub fn select(project: &mut ProjectFile, process: &Process) -> Result<()> {
     Ok(())
 }
 
-/// The process `project` selects, or `None` when it selects none.
 pub fn selected(project: &ProjectFile) -> Result<Option<Process>> {
     let ours = project.value().get("lince").and_then(|l| l.get("fabrication"));
     let Some(ours) = ours else {
@@ -192,7 +163,6 @@ pub fn selected(project: &ProjectFile) -> Result<Option<Process>> {
 }
 
 impl Process {
-    /// The process in words: its limits, capacity and what it does not make.
     pub fn text(&self) -> String {
         let l = &self.limits;
         format!(
@@ -213,34 +183,27 @@ impl Process {
     }
 }
 
-/// Something the board needs that the process does not make.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Unsupported {
-    /// What it is and why the process cannot make it.
     pub what: String,
     pub objects: Vec<Object>,
     pub at: Option<Point>,
 }
 
-/// A board checked against one process.
 #[derive(Debug, serde::Serialize)]
 pub struct Checked {
     pub process: Process,
     pub report: Report,
     pub unsupported: Vec<Unsupported>,
-    /// Every track's reference planes and impedance.
     pub references: Vec<Reference>,
 }
 
 impl Checked {
-    /// Whether this board may be released to this process: every finding waived and nothing
-    /// the process cannot make.
     pub fn releasable(&self, doc: &Document) -> bool {
         self.unsupported.is_empty() && self.report.passes(doc, self.process.limits)
     }
 }
 
-/// What the process cannot make, each named.
 fn unsupported(doc: &Document, layers: &Layers, process: &Process) -> Vec<Unsupported> {
     let design = doc.design();
     let mut out = Vec::new();
@@ -306,8 +269,6 @@ fn unsupported(doc: &Document, layers: &Layers, process: &Process) -> Vec<Unsupp
     out
 }
 
-/// Holes larger than the process drills, and mask webs thinner than it keeps between openings
-/// that stand `expansion` back from their pads' copper.
 fn holes_and_mask(
     lands: &[Shaped],
     process: &Process,
@@ -351,9 +312,6 @@ fn holes_and_mask(
     Ok(())
 }
 
-/// The board a [`check`] reads besides its design: its copper stack with every item's span, its
-/// cross-section, how far its mask openings stand back from their pads, and the length and pair
-/// constraints its project states.
 pub struct Board<'a> {
     pub layers: &'a Layers,
     pub stack: &'a Stack,
@@ -361,8 +319,6 @@ pub struct Board<'a> {
     pub constraints: &'a Constraints,
 }
 
-/// `doc` checked against `process`: every rule finding, waived where `waivers` name it, what
-/// the process cannot make, and every track's reference planes.
 pub fn check(
     doc: &Document,
     board: &Board<'_>,

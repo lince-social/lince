@@ -1,15 +1,3 @@
-//! 02, "Describe the boundary of a module": the project's keyed occurrences stand on a
-//! `lince_kernel::ports` bench in place of fixture B42, and a mated connector is expanded to its
-//! individual contacts, each checked by the kernel between the two ports it carries.
-//!
-//! A host and a head are placed and keyed, and a third device is placed with no key. The head's
-//! plug P1 is mated to the host's socket J1. Every expected answer is written here from the ports
-//! and contacts the test types:
-//! - contacts 1 and 2 join two electrical terminals, which carry no direction;
-//! - contact 3 joins the head's SENSE output to the host's SENSE input, both in volts;
-//! - contact 4 joins two inputs, which the kernel refuses, naming both;
-//! - contact 5 is on the plug alone, so it is reported and checks nothing.
-
 use lince_ailuros_project::connectors::{
     self, Change, Connector, Evidence, Exact, Frame, Gender, Mating,
 };
@@ -25,7 +13,6 @@ use lince_scene::ids::{ObjectId, PortId, RevisionId, SlotId};
 use lince_scene::model::Text;
 use tempfile::tempdir;
 
-/// Ports in id order, as the interface keeps them.
 fn interface(ports: Vec<(&str, Option<(Direction, &str)>, Option<TerminalKind>)>) -> Interface {
     let mut ids: Vec<PortId> = ports.iter().map(|_| PortId::generate()).collect();
     ids.sort();

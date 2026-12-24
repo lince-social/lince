@@ -1,5 +1,3 @@
-//! Four-state packed values. Unknown bits survive slicing, concatenation,
-//! bitwise controlling values and conditional merging.
 use serde::{Deserialize, Serialize};
 
 pub(super) fn mask(n: u8) -> u64 {

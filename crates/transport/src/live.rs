@@ -37,7 +37,6 @@ const MAX_MESSAGES_PER_WINDOW: u32 = 120;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Hosts authenticated live sessions on a Cell's Iroh connection handler.
 pub struct LiveHost {
     engine: Arc<Engine>,
     hub: Arc<LaneHub>,
@@ -45,7 +44,6 @@ pub struct LiveHost {
 }
 
 impl LiveHost {
-    /// Creates a live host with its own limit on active sessions.
     pub fn new(engine: Arc<Engine>, hub: Arc<LaneHub>) -> Arc<Self> {
         Arc::new(Self {
             engine,

@@ -1,5 +1,3 @@
-//! Signed custody offers and acknowledgments for exact original evidence.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -69,11 +67,6 @@ impl Offer {
         canonical_hash("lince.evidence-custody.signed-offer.v1", self)
             .map_err(|error| error.to_string())
     }
-    /// Check that the artifact is the exact Public original named by this offer.
-    ///
-    /// # Errors
-    ///
-    /// The original is invalid or differs from the offer's hash, kind, bytes, or term.
     pub fn accepts(&self, artifact: &Artifact, now: i64) -> Result<(), String> {
         let bytes = artifact.validated_bytes(now)?;
         let public = match artifact {

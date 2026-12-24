@@ -1,12 +1,3 @@
-//! Ailuros 09, **New component**: draw the symbol, number the pins, sketch pads on a measured
-//! outline, enter package limits, map the terminals, preview the symbol on a new sheet and only
-//! then accept the library edit.
-//!
-//! The test walks the editor's own calls in the order a builder presses them, then compares what
-//! was accepted with answers obtained apart from the editor: the Record's `J1_Test` footprint
-//! (`fixtures/J1_Test.kicad_mod`, copied from 09-components), the Record's symbol pins
-//! (`fixtures/J1_Test.kicad_sym`) read through the independent bounded library reader, and pin
-//! anchors worked out by hand from KiCad's symbol frame.
 use lince_ecad::kicad::Identities;
 use lince_ecad::kicad::component::{
     ComponentDraft, LibraryFiles, LimitKind, library_contents, local_parts, terminal_line,
@@ -29,7 +20,6 @@ fn mm(text: &str) -> i64 {
     lince_ecad::kicad::mm_to_nm(text, "test").unwrap_or_else(|why| panic!("{why}"))
 }
 
-/// A blank project's KiCad files, as `New project` seeds them, opened by name.
 fn blank_project() -> BTreeMap<String, Source> {
     let mut ids = Identities::seeded("new-component-test");
     sheet::blank_sources("divider", &mut ids)
@@ -37,8 +27,6 @@ fn blank_project() -> BTreeMap<String, Source> {
         .1
 }
 
-/// J1 drawn the way the Record describes it: three passive pins on the left of the body, a
-/// square first pad and two round pads at 2.54 mm, 1.8 mm lands and 1 mm drills.
 fn drawn_j1() -> ComponentDraft {
     let mut j1 = ComponentDraft::new("J1_Test", "J").expect("a plain name and prefix");
     j1.add_pin("1", "VIN", "passive", "left").expect("first pin");
@@ -312,8 +300,6 @@ fn new_component_is_drawn_previewed_and_accepted_as_the_records_j1() {
     );
 }
 
-/// A project with no circuit yet: accepting the first component creates the library, its
-/// footprint folder and both tables registering the nickname.
 #[test]
 fn the_first_component_of_a_project_without_a_circuit_creates_its_library() {
     let mut j1 = drawn_j1();
@@ -371,13 +357,6 @@ fn the_first_component_of_a_project_without_a_circuit_creates_its_library() {
     assert!(err.contains("refusing to redirect"), "{err}");
 }
 
-/// `local_part` (Verification, 09): J1 authored in **New component** with its square first pad
-/// and two round pads, accepted into a blank project, and reopened from the project's own bytes
-/// with no supplier library. Numbering, sizes and drills are read back as the editor lists them
-/// and compared with the Record's own `J1_Test.kicad_mod` through the bounded reader. KiCad's
-/// independent read of the same footprint is `kicad_reference::j1_reads_back_in_kicad_as_lince_imports_it`.
-/// A contact introduced afterwards with no pin keeps the part off any board, with a finding that
-/// names the pad and its line.
 #[test]
 fn local_part() {
     let mut j1 = ComponentDraft::new("J1_Test", "J").expect("a plain name and prefix");
@@ -469,11 +448,6 @@ fn local_part() {
     assert_eq!(listed[0].1.as_ref().err(), Some(&refused), "the editor lists the same finding");
 }
 
-/// 09, the second box of "Turn the parts catalogue into a working library": the package body
-/// from 04 is aligned on the land pattern and space is reserved to place and remove the part.
-/// The body is a plate 7.62 mm wide, 2.54 mm deep and 8.5 mm tall, centred on its own origin as
-/// 04 extrudes a sketch; every expected edge, courtyard corner and height below is worked out by
-/// hand from J1's measured outline (2.54 × 7.62 mm centred at (0, 2.54)) and its lands.
 #[test]
 fn the_body_is_aligned_on_the_measured_outline_and_space_is_reserved_around_it() {
     let mut j1 = ComponentDraft::new("J1_Test", "J").expect("a plain name and prefix");

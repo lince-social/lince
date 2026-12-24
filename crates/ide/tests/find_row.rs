@@ -1,5 +1,3 @@
-//! The IDE's old find row and embedded File Explorer, through the stage double.
-
 use lince_components::editor::DocStore;
 use lince_content::harness::{StageDouble, Wait, headless_content};
 use lince_content::rows::Role;

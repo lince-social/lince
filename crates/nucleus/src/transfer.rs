@@ -1,5 +1,3 @@
-//! Transfer terms, evidence, and pure workflow rules.
-
 pub mod agreement;
 pub mod application;
 mod dependency;

@@ -1,4 +1,3 @@
-//! Remote drafts and previews belong to the Organ that granted access to the Record.
 use super::*;
 
 pub const REMOTE_LOOKUP: &str = "spaces.shader.organ.lookup ";

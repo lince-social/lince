@@ -1,6 +1,3 @@
-//! Resolve a selected model through its declared port map. An occurrence
-//! can also carry bindings for contacts that belong to another component.
-
 use super::{
     Address, BTreeMap, BTreeSet, Bindings, Definition, ModelSelection, Sheet, Terminal,
     bound_terminal,
@@ -13,8 +10,6 @@ pub(super) struct Mapping {
 }
 
 impl Mapping {
-    /// Only different units of one physical component can share a selection.
-    /// A display name alone is ambiguous across repeated sheet placements.
     pub fn ordered(
         &self,
         sheet: &Sheet,
@@ -78,8 +73,6 @@ impl Mapping {
     }
 }
 
-/// Find every owner before expanding anything, so a later model cannot
-/// silently replace an earlier one or clear a refusal at the same pins.
 pub(super) fn assignments(
     sheet: &Sheet,
     selections: &[ModelSelection],

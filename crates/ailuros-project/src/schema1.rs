@@ -1,41 +1,3 @@
-//! **A schema 1 design becomes a KiCad project** (Ailuros 01, "Retain the schema 1 JSON reader in
-//! `crates/ecad/src/lib.rs`. For B43, preview a conversion and verify six placements, twelve
-//! terminals and five nets. Preserve each pin-to-pad mapping. Ask for review wherever the old
-//! source lacks information, including real part values. Keep the original available. Reject a
-//! conversion that silently fills gaps.").
-//!
-//! **Read by the retained reader.** The original is opened by `lince_ecad::Document::reopen`, the
-//! schema 1 reader kept in `crates/ecad/src/lib.rs`, and only a file that declares schema 1 is
-//! converted here.
-//!
-//! **Written as KiCad files, then read back.** [`preview`] writes the project (`<name>.kicad_pro`),
-//! one root sheet, the project library (`Ailuros.kicad_sym` and `Ailuros.pretty/`) and both
-//! library tables, all under `electronics/`. It reopens them with the same readers the rest of
-//! Lince uses: `ProjectSheet::read` and `ProjectSheet::project`. Then it compares the reading
-//! with the original: every placement by reference, every terminal by its pad, and every net by
-//! its name and the `(reference, pad)` pairs it joins. Any difference refuses the conversion, so
-//! a preview that returns is one whose counts ([`Conversion::placements`],
-//! [`Conversion::terminals`], [`Conversion::nets`]) were read back, not assumed.
-//!
-//! **The pin-to-pad mapping is kept.** KiCad joins a symbol pin to the pad of the same number,
-//! while a schema 1 terminal may name pin `1` and pad `11`. So each converted pin takes its pad's
-//! number and the terminal's label as its name. Every terminal's old pin number is listed beside
-//! its new one in [`Conversion::mappings`], and each model port keeps its terminal
-//! ([`MODEL_PINS_PROPERTY`]).
-//!
-//! **Missing information is asked, never filled.** Schema 1 records no part value, so each
-//! placement's value is a [`Question`]. Until every question has an answer, the preview still
-//! shows the files, written with KiCad's empty value `~`, but [`Session::accept_schema1`] refuses
-//! it, naming each question. Whatever the conversion draws itself is listed in
-//! [`Conversion::drawn`]: symbol bodies, label stubs, and the KiCad pin types that stand in for
-//! roles KiCad cannot state. Whatever it does not carry is listed in
-//! [`Conversion::not_converted`]: the board outline, copper and poses, the old wire drawings and
-//! module ports. Nothing is dropped without a line.
-//!
-//! **The original stays.** Accepting writes the original bytes, unchanged, to
-//! `electronics/schema1/<name>.json` ([`ORIGINAL_DIR`]) in the same batch as the KiCad files. That
-//! member is its own source family ([`FAMILY`]), read by the same retained reader.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_package::manifest::Role as MemberRole;
@@ -54,83 +16,46 @@ use crate::session::{Preview, Session};
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId};
 
-/// Where an accepted conversion keeps its original, as `<name>.json`.
 pub const ORIGINAL_DIR: &str = "electronics/schema1/";
-/// The KiCad project's own library nickname, as the card and **New component** name it.
 pub const LIBRARY: &str = "Ailuros";
-/// The empty value KiCad writes, used in a preview for a value still unanswered.
 pub const UNANSWERED: &str = "~";
-/// The longest project name a conversion takes.
 pub const MAX_NAME: usize = 64;
 
-/// Where a converted project's KiCad files live.
 const ELECTRONICS: &str = "electronics/";
-/// The length of a label stub drawn from a pin's connection point, nm (2.54 mm).
 const STUB: i64 = 2_540_000;
-/// A pin's length, nm (2.54 mm).
 const PIN_LENGTH: i64 = 2_540_000;
 
-/// One terminal's mapping: the schema 1 pin, the pad it lands on, and the KiCad pin that now
-/// stands for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinMap {
-    /// The placement's reference, `J1`.
     pub reference: String,
-    /// The terminal's label, which is the KiCad pin's name.
     pub label: String,
-    /// The pin number schema 1 gave it.
     pub schema1_pin: String,
-    /// The package pad it lands on, unchanged.
     pub pad: String,
-    /// The KiCad pin number: the pad's, because KiCad joins a pin to the pad of its number.
     pub kicad_pin: String,
 }
 
-/// Information the original lacks, which a person must give before the conversion is accepted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
-    /// The placement it is about, which is also the key its answer is given under.
     pub reference: String,
-    /// What is asked, in a builder's words.
     pub asks: String,
 }
 
-/// A previewed conversion: the files it would write and what was verified, asked, drawn and left
-/// out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conversion {
-    /// The KiCad project name, the stem of every project file.
     pub name: String,
-    /// The original bytes, kept unchanged.
     pub original: Vec<u8>,
-    /// The answers this preview was written with, by reference.
     pub answers: BTreeMap<String, String>,
-    /// Every member the acceptance writes, by package path, the original included.
     pub files: BTreeMap<String, Vec<u8>>,
-    /// Placements read back from the written sheet.
     pub placements: usize,
-    /// Terminals read back, each on the pad the original names.
     pub terminals: usize,
-    /// Nets read back, each joining the pads the original joins under the same name.
     pub nets: usize,
-    /// Every terminal's old pin number beside its KiCad pin.
     pub mappings: Vec<PinMap>,
-    /// What the original lacks and nobody has answered yet. Acceptance waits for none.
     pub questions: Vec<Question>,
-    /// What the conversion drew or chose itself, each stated.
     pub drawn: Vec<String>,
-    /// What the original holds and the KiCad project does not carry, each stated. The original
-    /// keeps all of it.
     pub not_converted: Vec<String>,
 }
 
 impl Session {
-    /// Preview the conversion of the schema 1 design `original` into this project's KiCad project
-    /// `name`, writing each answered value. Nothing is staged.
-    ///
-    /// Refused for an existing KiCad project or library beyond the untouched
-    /// protoboard seed, when the original is not schema 1, or when the
-    /// written project does not read back as the original.
     pub fn preview_schema1(
         &self,
         name: &str,
@@ -173,10 +98,6 @@ impl Session {
         Ok(converted)
     }
 
-    /// The edit that adopts `conversion`: one batch writing every KiCad file and the original.
-    ///
-    /// The conversion is previewed again from its original and answers, so files changed after
-    /// the preview never reach the project. Refused while any question is unanswered, naming each.
     pub fn accept_schema1(&self, conversion: &Conversion) -> Result<Preview, Error> {
         let fresh =
             self.preview_schema1(&conversion.name, &conversion.original, &conversion.answers)?;
@@ -192,8 +113,6 @@ impl Session {
     }
 }
 
-/// The conversion of `original` into the KiCad project `name`, as [`Session::preview_schema1`]
-/// states it, for any project that has no KiCad project yet.
 pub fn preview(
     name: &str,
     original: &[u8],
@@ -539,9 +458,6 @@ pub fn preview(
     })
 }
 
-/// The written project read back against the original: the same references, each terminal on
-/// the pad and with the label the original gives it, and each net joining the same pads under
-/// the same name. The counts of each, or the first difference.
 fn compare(
     original: &lince_ecad::Design,
     back: &lince_ecad::Design,
@@ -613,10 +529,6 @@ fn compare(
     Ok((ours.len(), ours_terminals.len(), ours_nets.len()))
 }
 
-/// The pins of one part in library coordinates (y up), each terminal's pin at the place the
-/// original draws it, numbered by its pad and named by its label; the body rectangle beside them;
-/// and a line for each role the KiCad pin type cannot state exactly. Records in `sides` whether
-/// each pin, by pad, sits on the body's left (`-1`) or right (`1`).
 fn symbol_body(
     id: Id,
     part: &Part,
@@ -713,8 +625,6 @@ fn symbol_body(
     Ok((body, pins, notes))
 }
 
-/// One symbol definition named `name` (`Power` in the library, `Ailuros:Power` embedded in the
-/// sheet): its fields, the original's provenance and model ports, and its one unit.
 fn symbol_definition(name: &str, part: &Part, prefix: &str, body: &str, pins: &str) -> String {
     let unit = format!("{}_1_1", part.symbol);
     let mut text = format!(
@@ -754,8 +664,6 @@ fn symbol_definition(name: &str, part: &Part, prefix: &str, body: &str, pins: &s
     text
 }
 
-/// The part's footprint: each terminal's pad where the original puts it, round, with its land
-/// and drill. A drilled pad passes through every copper layer; an undrilled one sits on its face.
 fn footprint(part: &Part) -> Result<String, String> {
     let mut pads = String::new();
     let mut through = false;
@@ -803,12 +711,10 @@ fn footprint(part: &Part) -> Result<String, String> {
     ))
 }
 
-/// `text` as a quoted KiCad string.
 fn q(text: &str) -> String {
     write(&Node::Atom(Atom::string(text)))
 }
 
-/// Refuses `value` unless it is plain text: not blank, no control character, at most 256 bytes.
 fn plain(what: &str, value: &str) -> Result<(), String> {
     if value.trim().is_empty() || value.chars().any(char::is_control) || value.len() > 256 {
         return Err(format!("{what} {value:?} is not plain text"));
@@ -816,8 +722,6 @@ fn plain(what: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The source family of a converted original, `electronics/schema1/<name>.json`: read by the
-/// retained schema 1 reader, kept as it arrived.
 pub static FAMILY: Family = Family {
     id: "ecad-schema1",
     directory: "electronics/",
@@ -826,7 +730,6 @@ pub static FAMILY: Family = Family {
     operations: &["read"],
 };
 
-/// An original kept by a conversion, read through `Document::reopen`.
 pub struct OriginalSource;
 
 impl SourceHandler for OriginalSource {

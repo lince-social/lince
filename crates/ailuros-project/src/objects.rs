@@ -1,32 +1,3 @@
-//! What a selection is: a durable reference to one object, and what resolving it answers.
-//!
-//! **A label, screen coordinate or array offset can never identify a part.** Every reference here
-//! is built from identities the owning editor itself persists — a KiCad sheet instance path with a
-//! symbol UUID and a pin number, a scene definition revision or placement slot, a serialized
-//! physical unit, an occurrence and port pair, a package-relative source path, a stable experiment
-//! id. None of those changes when a reference designator is renamed, a symbol is dragged or an
-//! array is reordered, which is exactly why a renamed part keeps its contact and a recreated label
-//! cannot inherit the old model. [`ObjectKey::is_identity`] states that invariant in code, and
-//! [`ObjectRef::new`] enforces the other half of it by refusing an empty identity component: an
-//! empty pin number or an empty serial is a display gap, not an identity.
-//!
-//! A reference is resolved *at a revision* ([`Resolved::revision`]). Resolution yields the kind of
-//! thing it is, a readable value with its unit for the Inspector ([`Quantity`]) and the links it
-//! has — including the links it *should* have and does not ([`Link::Missing`]), each with the
-//! editor that would create it. Explaining a missing link is a result; inventing an identity to
-//! fill it is not.
-//!
-//! A reference also names a discipline, and each discipline owns one directory in the portable
-//! package ([`directory`]). That mapping is the whole bridge between a selection in a view and the
-//! bytes a revision carries.
-//!
-//! A reference has one text form, written out here and never derived ([`ObjectRef::to_text`]).
-//! The scene ids it carries are encoded on disk by `lince-journal` under a compatibility contract,
-//! so a derived codec would be a second encoding of the same identities, free to drift from the
-//! one the store reads; and a derived reader would admit the empty component and the nil id
-//! [`ObjectRef::new`] refuses. [`ObjectRef::from_text`] builds through `new`, so a line of text
-//! can carry nothing `new` would reject.
-
 use std::fmt;
 
 use lince_scene::Pid;
@@ -34,51 +5,29 @@ use lince_scene::ids::{RevisionId as SceneRevisionId, SlotId};
 
 use crate::{Error, ProjectId, RevisionId};
 
-/// A durable reference to one object of one project.
-///
-/// Build it with [`ObjectRef::new`] so that no component can be empty. The derived ordering is the
-/// stable display order of a selection: by project, then by occurrence path, then by discipline,
-/// then by key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ObjectRef {
-    /// The project this object belongs to.
     pub project: ProjectId,
-    /// The occurrence path, when the object is inside a composition. Outermost slot first.
     pub occurrence: Vec<SlotId>,
-    /// Which discipline's editor owns the key.
     pub discipline: Discipline,
-    /// The persistent key within that discipline.
     pub key: ObjectKey,
 }
 
-/// The eleven disciplines, each owning exactly one directory of a version 1 package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Discipline {
-    /// Lingua Records, acceptance conditions and the dependency inventory.
     Requirements,
-    /// Native occurrences, joints, harnesses, limits and bindings.
     Assembly,
-    /// Sketches, dimensions, ordered operations and imported base solids.
     Mechanical,
-    /// Property sets, units, ranges and material assignments.
     Materials,
-    /// The KiCad project, local libraries, sheets, optional board, stack and rules.
     Electronics,
-    /// Board layouts, contact assignments and jumpers of the prototype.
     Bench,
-    /// Rust sources, Cargo inputs, pinned toolchain, board profiles and pin bindings.
     Firmware,
-    /// SystemVerilog, testbenches and constraints.
     Logic,
-    /// Models, stimuli, probes, solver settings and references.
     Experiments,
-    /// Observations, instrument conditions, run records and traces.
     Evidence,
-    /// The selected generated delivery, drawings and inspection instructions.
     Release,
 }
 
-/// Every discipline, in declaration order.
 pub const DISCIPLINES: [Discipline; 11] = [
     Discipline::Requirements,
     Discipline::Assembly,
@@ -93,11 +42,6 @@ pub const DISCIPLINES: [Discipline; 11] = [
     Discipline::Release,
 ];
 
-/// The package directory this discipline's sources live under, with its trailing `/`.
-///
-/// These are the eleven directories version 1 names. A directory alone cannot decide a file's
-/// role — a supplier STEP under `mechanical/` is a source and a generated STEP is derived — but it
-/// does decide which editor owns the bytes, which is what a selection needs.
 pub fn directory(d: Discipline) -> &'static str {
     match d {
         Discipline::Requirements => "requirements/",
@@ -114,8 +58,6 @@ pub fn directory(d: Discipline) -> &'static str {
     }
 }
 
-/// The discipline that owns `path`, by its leading directory; `None` for a path at the root or
-/// under a directory version 1 does not name.
 pub fn discipline_of(path: &str) -> Option<Discipline> {
     DISCIPLINES
         .into_iter()
@@ -123,15 +65,10 @@ pub fn discipline_of(path: &str) -> Option<Discipline> {
 }
 
 impl Discipline {
-    /// The lowercase id used in reports and capability names.
     pub fn id(self) -> &'static str {
         directory(self).trim_end_matches('/')
     }
 
-    /// The discipline that id names; `None` for anything but the eleven.
-    ///
-    /// The inverse of [`Discipline::id`], so a text form reads back exactly what it wrote and an
-    /// unknown name is refused rather than mapped onto a neighbouring discipline.
     pub fn from_id(id: &str) -> Option<Discipline> {
         DISCIPLINES.into_iter().find(|d| d.id() == id)
     }
@@ -143,106 +80,61 @@ impl fmt::Display for Discipline {
     }
 }
 
-/// The persistent key within a discipline. Each variant is the identity that discipline's own
-/// editor owns; none of them is a display name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ObjectKey {
-    /// KiCad sheet instance path plus the symbol UUID and pin number.
     SheetPin {
-        /// The sheet instance path, `/` separated UUIDs as KiCad writes it.
         sheet_path: String,
-        /// The symbol's stable UUID.
         symbol: String,
-        /// The pin number as the symbol declares it.
         pin: String,
     },
-    /// A KiCad footprint placement and one of its pads.
     BoardPad {
-        /// The board member path.
         board: String,
-        /// The footprint's stable UUID.
         footprint: String,
-        /// The pad number as the footprint declares it.
         pad: String,
     },
-    /// A protoboard contact by its layout hole name.
     Contact {
-        /// The hole name in `bench/layout.json`.
         hole: String,
     },
-    /// A bench jumper or cable, a conductor between two contacts, by the part reference its two
-    /// rows of the contact table use.
     Conductor {
-        /// The jumper's part reference in `bench/layout.json`.
         part: String,
     },
-    /// One routed copper item of a board, a track or a via, by the identity its board stores.
     Copper {
-        /// The board member path.
         board: String,
-        /// The copper item's stable UUID.
         uuid: String,
     },
-    /// A scene definition revision.
     Definition(SceneRevisionId),
-    /// A scene placement slot.
     Placement(SlotId),
-    /// A distinct physical unit, serialized. Two identical pods share a design and keep separate
-    /// wear and calibration histories.
     Unit {
-        /// The serial of the actual article.
         serial: String,
     },
-    /// An occurrence port: the cross-editor terminal identity of 02.
     Port {
-        /// The occurrence, by its stable binding id.
         occurrence: String,
-        /// The port on that occurrence.
         port: String,
     },
-    /// A named source file inside the package.
     Source {
-        /// The package-relative path.
         path: String,
     },
-    /// An experiment recipe by its stable id.
     Experiment {
-        /// The recipe id in `experiments/`.
         id: String,
     },
-    /// One saved result, bound to the read set that produced it.
     Result {
-        /// The experiment that produced it.
         experiment: String,
-        /// The digest of the frozen read set it ran against.
         digest: String,
     },
-    /// A dependency inventory item.
     Dependency {
-        /// The item id in `requirements/dependencies.json`.
         id: String,
     },
-    /// A requirement and its acceptance criterion.
     Criterion {
-        /// The requirement id.
         requirement: String,
-        /// The criterion within it.
         criterion: String,
     },
 }
 
 impl ObjectKey {
-    /// Always true: every variant of this enum is an identity its editor persists.
-    ///
-    /// A label, screen coordinate or array offset cannot identify a part, so none of them appears
-    /// here and none ever may. The method exists so that a caller which believes it holds an
-    /// identity can say so in a test instead of in a comment, and so that adding a variant that is
-    /// really a display name becomes a visible lie rather than a silent one.
     pub fn is_identity(&self) -> bool {
         true
     }
 
-    /// The kind of thing this key names, for [`Resolved::kind`] and for reports.
     pub fn kind(&self) -> &'static str {
         match self {
             ObjectKey::SheetPin { .. } => "sheet-pin",
@@ -262,10 +154,6 @@ impl ObjectKey {
         }
     }
 
-    /// The identity components as `(field name, value)` pairs, in declaration order.
-    ///
-    /// [`ObjectRef::new`] checks each one is non-empty; a report quotes them to say which part of
-    /// an identity was missing.
     pub fn components(&self) -> Vec<(&'static str, String)> {
         match self {
             ObjectKey::SheetPin {
@@ -314,7 +202,6 @@ impl ObjectKey {
         }
     }
 
-    /// The scene identity this key carries, when it carries one, so a nil id can be refused.
     fn nil_component(&self) -> Option<&'static str> {
         match self {
             ObjectKey::Definition(revision) if revision.is_nil() => Some("definition"),
@@ -341,12 +228,6 @@ impl fmt::Display for ObjectKey {
 }
 
 impl ObjectRef {
-    /// Build a reference, refusing an empty project, a nil occurrence slot, a nil scene id and any
-    /// empty identity component.
-    ///
-    /// An empty component is the way a display name sneaks in: a pin with no number, a unit with
-    /// no serial or a source with no path is something the view could not identify, and accepting
-    /// it would make two different objects compare equal.
     pub fn new(
         project: ProjectId,
         occurrence: Vec<SlotId>,
@@ -384,11 +265,6 @@ impl ObjectRef {
         })
     }
 
-    /// A reference to a package source file, which is how most checks and jobs name their inputs.
-    ///
-    /// The discipline comes from the path's leading directory; a path outside the eleven
-    /// directories is refused, because an unfamiliar source stays readable under its own path and
-    /// is never attributed to a discipline that does not own it.
     pub fn source(project: &ProjectId, path: &str) -> Result<ObjectRef, Error> {
         let discipline = discipline_of(path).ok_or_else(|| {
             Error::Refused(format!(
@@ -405,7 +281,6 @@ impl ObjectRef {
         )
     }
 
-    /// A reference to one saved result of `experiment` by its complete evidence digest.
     pub fn result(project: &ProjectId, experiment: &str, digest: &str) -> Result<ObjectRef, Error> {
         ObjectRef::new(
             project.clone(),
@@ -418,7 +293,6 @@ impl ObjectRef {
         )
     }
 
-    /// The package path this reference names, when it names one directly.
     pub fn path(&self) -> Option<&str> {
         match &self.key {
             ObjectKey::Source { path } => Some(path.as_str()),
@@ -426,7 +300,6 @@ impl ObjectRef {
         }
     }
 
-    /// The occurrence path as the Inspector shows it: slot ids joined by `/`, outermost first.
     pub fn occurrence_path(&self) -> String {
         self.occurrence
             .iter()
@@ -435,10 +308,6 @@ impl ObjectRef {
             .join("/")
     }
 
-    /// The reading form: `project:discipline@occurrence/key`, as the Inspector words a selection.
-    ///
-    /// [`fmt::Display`] writes [`ObjectRef::to_text`] instead, because a reference that is printed
-    /// is usually one that has to be read back.
     pub fn label(&self) -> String {
         let mut out = format!("{}:{}", self.project, self.discipline);
         if !self.occurrence.is_empty() {
@@ -450,34 +319,6 @@ impl ObjectRef {
         out
     }
 
-    /// This reference as one line of text:
-    /// `ref1|<project>|<occurrence>|<discipline>|<kind>|<key component>...`.
-    ///
-    /// Explicit rather than derived. `ObjectRef` carries scene ids whose on-disk encoding is a
-    /// compatibility contract owned by `lince-journal`; a serde derive here would be a second
-    /// encoding of the same identities, and it would admit what [`ObjectRef::new`] refuses. This
-    /// form round-trips through [`ObjectRef::from_text`], which validates exactly as `new` does.
-    ///
-    /// **The separator is unambiguous.** Fields are divided by `|`, and every field is written
-    /// with `%` as `%25`, `|` as `%7C`, a line feed as `%0A` and a carriage return as `%0D`.
-    /// Nothing else is ever escaped, so a path keeps its spaces and its non-ASCII characters as
-    /// they are, a key component containing a separator survives, and a reference is always
-    /// exactly one line.
-    ///
-    /// **The version marker is the first field.** A later format changes `ref1`, so an older
-    /// reader refuses it by name instead of reading a value wrongly.
-    ///
-    /// The occurrence is the slot ids joined by `/`, empty for an object outside a composition.
-    /// A scene id is written exactly as its `Display` writes it: the thirty-two lowercase hex
-    /// digits of the UUID form, in five dash-separated groups. The key is its
-    /// [`ObjectKey::kind`] followed by its [`ObjectKey::components`] in declaration order, one
-    /// field each.
-    ///
-    /// A source whose path holds a separator:
-    ///
-    /// ```text
-    /// ref1|ailuros-divider||experiments|source|experiments/a%7Cb.cir
-    /// ```
     pub fn to_text(&self) -> String {
         let mut out = String::from(TEXT_VERSION);
         for field in [
@@ -496,13 +337,6 @@ impl ObjectRef {
         out
     }
 
-    /// The reference one line of [`ObjectRef::to_text`] spells.
-    ///
-    /// The version marker, the discipline and the key kind must be ones this version knows, the
-    /// key must carry exactly the components that kind has, and a scene id must be the exact
-    /// spelling `Display` writes. The result is then built by [`ObjectRef::new`], so a text form
-    /// can carry no empty identity component and no nil id. Every refusal names the field that
-    /// failed; nothing is truncated and nothing is guessed at.
     pub fn from_text(text: &str) -> Result<ObjectRef, Error> {
         let fields: Vec<&str> = text.split(FIELD).collect();
         let [
@@ -540,16 +374,10 @@ impl ObjectRef {
     }
 }
 
-/// The version marker every text form begins with.
 const TEXT_VERSION: &str = "ref1";
 
-/// The field separator of the text form.
 const FIELD: char = '|';
 
-/// A field with the separator, the escape character and the line breaks written as `%XX`.
-///
-/// Nothing else is escaped: a path keeps its spaces and its non-ASCII characters as it has them,
-/// and the bytes of a multi-byte character are never any of the four written out here.
 fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {
@@ -564,7 +392,6 @@ fn escape(value: &str) -> String {
     out
 }
 
-/// The value a field of the text form spells, naming `field` in every refusal.
 fn unescape(field: &str, text: &str) -> Result<String, Error> {
     let bytes = text.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
@@ -596,7 +423,6 @@ fn unescape(field: &str, text: &str) -> Result<String, Error> {
     })
 }
 
-/// The value of one ASCII hex digit.
 fn hex(digit: u8) -> Option<u8> {
     match digit {
         b'0'..=b'9' => Some(digit - b'0'),
@@ -606,8 +432,6 @@ fn hex(digit: u8) -> Option<u8> {
     }
 }
 
-/// The occurrence path a field spells: slot ids joined by `/`, empty for an object that is not
-/// inside a composition.
 fn occurrence_from_text(text: &str) -> Result<Vec<SlotId>, Error> {
     let text = unescape("occurrence path", text)?;
     if text.is_empty() {
@@ -624,11 +448,6 @@ fn occurrence_from_text(text: &str) -> Result<Vec<SlotId>, Error> {
         .collect()
 }
 
-/// The scene id a field spells: exactly the thirty-two lowercase hex digits that `Pid`'s
-/// `Display` writes, in its five dash-separated groups.
-///
-/// Nothing else is admitted, so one identity has one text and a shortened or re-cased id is a
-/// refusal rather than a different id.
 pub(crate) fn parse_pid(field: &str, text: &str) -> Result<Pid, Error> {
     const WIDTHS: [usize; 5] = [8, 4, 4, 4, 12];
     let refuse = || {
@@ -655,7 +474,6 @@ pub(crate) fn parse_pid(field: &str, text: &str) -> Result<Pid, Error> {
     Ok(Pid(value))
 }
 
-/// The key a kind and its still-escaped component fields spell.
 fn key_from_text(kind: &str, components: &[&str]) -> Result<ObjectKey, Error> {
     match kind {
         "sheet-pin" => {
@@ -737,10 +555,6 @@ fn key_from_text(kind: &str, components: &[&str]) -> Result<ObjectKey, Error> {
     }
 }
 
-/// The `N` unescaped components of a key, refusing a line that carries a different number of them.
-///
-/// A short line and a long one are both refusals: a missing component would silently become an
-/// empty identity, and a surplus one would be dropped without a word.
 fn key_fields<const N: usize>(
     kind: &str,
     names: &[&str; N],
@@ -761,8 +575,6 @@ fn key_fields<const N: usize>(
 }
 
 impl fmt::Display for ObjectRef {
-    /// The text form, so a printed reference is one [`ObjectRef::from_text`] reads back.
-    /// [`ObjectRef::label`] is the reading form for a view.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.to_text())
     }
@@ -771,29 +583,21 @@ impl fmt::Display for ObjectRef {
 impl std::str::FromStr for ObjectRef {
     type Err = Error;
 
-    /// Exactly [`ObjectRef::from_text`], so a reference parses in the ordinary Rust way.
     fn from_str(text: &str) -> Result<ObjectRef, Error> {
         ObjectRef::from_text(text)
     }
 }
 
-/// What resolving a reference at a revision answers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
-    /// The reference that was resolved.
     pub object: ObjectRef,
-    /// The revision the reference was resolved at. `None` for an unsaved draft.
     pub revision: Option<RevisionId>,
-    /// The kind of thing it is, as [`ObjectKey::kind`] spells it.
     pub kind: &'static str,
-    /// A readable value with its unit, for the Inspector.
     pub value: Option<Quantity>,
-    /// What this object links to, and why a link is missing.
     pub links: Vec<Link>,
 }
 
 impl Resolved {
-    /// The links that should exist and do not.
     pub fn missing(&self) -> Vec<&Link> {
         self.links
             .iter()
@@ -802,23 +606,14 @@ impl Resolved {
     }
 }
 
-/// Every actionable handle, meter, signal and finding exposes one of these: a named control and a
-/// readable value with units.
-///
-/// `text` is the value as a builder reads it, kept beside the number so a measurement stays
-/// selectable text even when the drawing is unloaded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Quantity {
-    /// The number, in the unit named below.
     pub value: f64,
-    /// The unit symbol, such as `V`, `A`, `mm` or `K`.
     pub unit: String,
-    /// The value as displayed, including its unit.
     pub text: String,
 }
 
 impl Quantity {
-    /// A quantity whose display text is the number and the unit with one space between them.
     pub fn new(value: f64, unit: &str) -> Quantity {
         Quantity {
             value,
@@ -827,7 +622,6 @@ impl Quantity {
         }
     }
 
-    /// A quantity with an explicit display text, for a value rounded or formatted for reading.
     pub fn displayed(value: f64, unit: &str, text: &str) -> Quantity {
         Quantity {
             value,
@@ -837,30 +631,20 @@ impl Quantity {
     }
 }
 
-/// A relation from one object to another, or the relation that is absent.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Link {
-    /// The relation holds, and this is what it reaches.
     To {
-        /// The relation name, such as `net`, `pad`, `model` or `last-check`.
         relation: &'static str,
-        /// What the relation reaches.
         object: ObjectRef,
     },
-    /// The relation that should exist and does not, with the editor that would create it. Explain
-    /// each missing link; never invent an identity.
     Missing {
-        /// The relation name that is absent.
         relation: &'static str,
-        /// Why it is absent, in a builder's words.
         reason: String,
-        /// The editor that would create it, such as `bindings` or `bench`.
         editor: &'static str,
     },
 }
 
 impl Link {
-    /// The relation name, present or missing.
     pub fn relation(&self) -> &'static str {
         match self {
             Link::To { relation, .. } | Link::Missing { relation, .. } => relation,

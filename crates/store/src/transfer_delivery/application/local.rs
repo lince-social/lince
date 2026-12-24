@@ -1,5 +1,3 @@
-//! Applies a reviewed handoff to the participant's local Record.
-
 use chrono::{DateTime, Utc};
 use nucleus::{Cause, Fact, NewFact, fact::seal, new_uid};
 use serde_json::json;
@@ -20,7 +18,6 @@ use crate::{
 
 mod handoff;
 
-/// The immutable application, its exact reviewed formula, and its evidence UID.
 #[derive(Debug, Clone)]
 pub struct LocalTransferApplicationRow {
     pub uid: String,
@@ -60,11 +57,6 @@ fn map_local_application(row: SqliteRow) -> LocalTransferApplicationRow {
     }
 }
 
-/// Looks up a committed local application by request ID.
-///
-/// # Errors
-///
-/// Returns an error if the lookup fails.
 pub async fn local_application_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -83,7 +75,6 @@ async fn application_for_request<'e>(
         .await
 }
 
-/// The participant's reviewed private Record changes for a handoff.
 pub struct NewLocalTransferApplication {
     pub expected_effects_hash: Option<String>,
     pub exchange_uid: String,
@@ -100,19 +91,12 @@ pub struct NewLocalTransferApplication {
     pub request_id: String,
 }
 
-/// The saved application, signed Fact, and replay status.
 pub struct LocalTransferApplicationCommit {
     pub application: LocalTransferApplicationRow,
     pub fact: Fact,
     pub replayed: bool,
 }
 
-/// Applies the reviewed quantities once, or returns the saved Fact on replay.
-///
-/// # Errors
-///
-/// Returns an error for conflicting replay, changed review, missing authority
-/// or signing evidence, or a failed write.
 pub async fn apply_transfer_locally<F>(
     pool: &SqlitePool,
     input: NewLocalTransferApplication,

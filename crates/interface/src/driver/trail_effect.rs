@@ -1,14 +1,3 @@
-//! The Laboratory's trail bench (Workspace stage 056): a bounded transient visual effect, the
-//! World's sampled trail (`lince_world::effect::trail`), driven the way a Scene drives it.
-//!
-//! Two occurrences of one trail style (a unit box, capacity 4, lifetime 50 ms, a sample every
-//! 10 ms) follow one captured sequence of frames, each frame with its share of the shared emission
-//! budget: a frame too soon after the last sample emits nothing, a full ring emits nothing, and at
-//! 50 ms the budget runs out for the second occurrence. After the last sample every row expires on
-//! its own deadline; the slots of the removed World objects come back only after the frame fence,
-//! and new rows then reuse them (the World does not grow). Capture ten full rings before
-//! cancelling them. Stage redraws that snapshot through the World pass on each output flip.
-
 use super::spatial_sample::{Scene, cube};
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -29,11 +18,9 @@ use lince_world::math::DVec3;
 use lince_world::mesh::Meshes;
 use lince_world::world::World;
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Trail effect";
 
 const MS: u64 = 1_000_000;
-/// The 60 Hz frame, ns.
 const FRAME_NS: u64 = 16_667_000;
 const FRAMES: u32 = 120;
 const SIZE: [u32; 2] = [960, 256];
@@ -53,7 +40,6 @@ fn live(world: &World) -> usize {
     world.objects().count()
 }
 
-/// The sampling and expiry checks alone. Only the panel runs a GPU measurement.
 #[cfg(test)]
 pub fn bench() -> (String, Vec<String>) {
     let (status, lines, _) = capture();
@@ -249,8 +235,6 @@ fn capture() -> (String, Vec<String>, Option<Arc<ScaleView>>) {
     (status, out, picture)
 }
 
-/// Leave the frame loop to Stage. A single read after the expected finish
-/// avoids measuring the cost of polling and repainting a live status line.
 pub(super) fn show(w: &mut Content, body: NodeIdx) -> String {
     let (status, lines, picture) = capture();
     if let Some(view) = picture {

@@ -1,5 +1,3 @@
-//! Public visitor view of a host-side catalogue. Project before chunking: even denied node IDs
-//! must not survive in a public document header, placement, reference or payload list.
 use super::{
     DocumentForm, Rights,
     export::{Catalogue, Export, Profile, SourceDocument, export, reachable},
@@ -26,7 +24,6 @@ fn visible(cat: &Catalogue, doc: &Document, root: RevisionId) -> bool {
         })
     })
 }
-/// The anonymous host grant is fixed at public. A visitor may narrow the detail and purposes.
 pub fn publish(
     cat: &Catalogue,
     scene: DocumentId,

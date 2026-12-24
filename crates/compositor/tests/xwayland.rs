@@ -1,7 +1,3 @@
-//! An X11 program as an ordinary window: Xwayland starts, an X11 client maps a window, and the
-//! compositor reports it with the same events and buffer path as a Wayland window. The caller's
-//! configure resizes it, and closing it ends it like any toplevel.
-
 mod common;
 
 use std::path::PathBuf;
@@ -14,7 +10,6 @@ use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{self, ConnectionExt as _};
 use x11rb::wrapper::ConnectionExt as _;
 
-/// Where `Xwayland` is: `LINCE_XWAYLAND_DIR`, then `PATH`, then an installed Nix package.
 fn xwayland_dir() -> Option<PathBuf> {
     if let Some(d) = std::env::var_os("LINCE_XWAYLAND_DIR") {
         return Some(d.into());
@@ -39,8 +34,6 @@ fn xwayland_dir() -> Option<PathBuf> {
     found.pop()
 }
 
-/// Plays the Stage: every commit is shown at once (frame callbacks done, the replaced buffer
-/// released), so Xwayland keeps drawing.
 fn present_all(
     h: &mut Harness,
     seen: &mut usize,
@@ -73,7 +66,6 @@ fn present_all(
     h.comp.flush();
 }
 
-/// Pumps the compositor until `done` holds for the events gathered so far.
 fn pump_until(h: &mut Harness, what: &str, mut done: impl FnMut(&[Event]) -> bool) {
     let start = Instant::now();
     let (mut seen, mut shown) = (0, std::collections::HashMap::new());
@@ -279,11 +271,6 @@ fn x11_window_is_an_ordinary_window() {
     );
 }
 
-/// What starting Xwayland costs a large compositor process: the call's duration, and the longest
-/// stall another thread sees while it writes to its memory during the start (a fork copies the
-/// page tables under the memory lock and write-protects every page; `posix_spawn` does neither).
-/// A measurement: build with `--features measure` and run it with `--ignored` in an optimized
-/// profile.
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "measurement; build with --features measure and run with --ignored"]
@@ -362,9 +349,6 @@ fn bench_xwayland_start_in_a_large_process() {
     );
 }
 
-/// X11 programs are pinged too (`_NET_WM_PING`, W-09): one that answers is never reported; one
-/// that stops answering is reported by window (X11 programs share Xwayland's client), and again
-/// as responsive when it answers late; its pid comes from `_NET_WM_PID`.
 #[test]
 fn x11_programs_are_pinged() {
     let Some(dir) = xwayland_dir() else {
@@ -552,11 +536,6 @@ fn x11_programs_are_pinged() {
     let _ = program.join();
 }
 
-/// An X11 program that takes drops (XDND 5): its window lists `XdndAware`; it accepts what it is
-/// offered as a copy, converts `XdndSelection` to its first type at the drop (reading `INCR`
-/// pieces when the data comes so), and finishes — or, `silent`, does nothing at the drop.
-/// What it hears goes to `tx`: `enter <types>`, `position`, `leave`, `data <text>` (`data <n>
-/// bytes` past 64).
 fn xdnd_target(
     display: u32,
     tx: mpsc::Sender<String>,
@@ -745,7 +724,6 @@ fn xdnd_target(
     })
 }
 
-/// A Wayland program's window, mapped (300 × 200).
 fn wayland_window(
     h: &mut Harness,
     c: &mut Client,
@@ -769,8 +747,6 @@ fn wayland_window(
     (surface, id)
 }
 
-/// Pumps the compositor and delivers to `c` until `done` holds for what `rx` has said and what
-/// `c` has seen.
 fn pump_with(
     h: &mut Harness,
     c: &mut Client,
@@ -796,8 +772,6 @@ fn pump_with(
     }
 }
 
-/// What a drag of `data` from a Wayland program into an X11 drop target gives: what the target
-/// heard, what the dragging program's source heard, and how long the release took to end.
 struct X11Drop {
     heard: Vec<String>,
     source_events: Vec<String>,
@@ -806,8 +780,6 @@ struct X11Drop {
     after_release: Duration,
 }
 
-/// A Wayland program drags `data` (plain text) over an X11 window that takes drops, and releases
-/// it there; `silent`: the X11 program never reads the drop nor finishes it.
 fn drop_into_x11(data: Vec<u8>, silent: bool) -> Option<X11Drop> {
     const BTN_LEFT: u32 = 0x110;
     const TEXT: &str = "text/plain;charset=utf-8";
@@ -925,10 +897,6 @@ fn drop_into_x11(data: Vec<u8>, silent: bool) -> Option<X11Drop> {
     })
 }
 
-/// A Wayland program's drag dropped into an X11 program (XDND, X-10): over its window the
-/// compositor enters it as the XDND source with the drag's types; the program accepts a copy
-/// and the dragging program hears it as from a Wayland target; released, the X11 program reads
-/// the text from the dragging program and finishes, and the drag ends as a drop on that window.
 #[test]
 fn a_wayland_drag_drops_into_an_x11_program() {
     let Some(d) = drop_into_x11(b"dragged from Wayland".to_vec(), false) else {
@@ -960,7 +928,6 @@ fn a_wayland_drag_drops_into_an_x11_program() {
     );
 }
 
-/// Data larger than one property reaches the X11 program in `INCR` pieces (X-10).
 #[test]
 fn a_large_drag_reaches_an_x11_program_in_pieces() {
     let data: Vec<u8> = (0..700_000u32).map(|i| b'a' + (i % 26) as u8).collect();
@@ -979,8 +946,6 @@ fn a_large_drag_reaches_an_x11_program_in_pieces() {
     );
 }
 
-/// An X11 program that accepts a drop and then never reads it nor finishes holds nothing: after
-/// the compositor's patience the drop ends, and the dragging program hears it as refused (X-10).
 #[test]
 fn an_x11_program_that_never_finishes_a_drop_is_given_up() {
     let Some(d) = drop_into_x11(b"never read".to_vec(), true) else {
@@ -1001,11 +966,6 @@ fn an_x11_program_that_never_finishes_a_drop_is_given_up() {
     );
 }
 
-/// An X11 program that drags text (XDND 5): a press on its window takes `XdndSelection`; each
-/// motion looks for the window under the pointer that takes drops (from the root down, the first
-/// with `XdndAware`), enters it and tells the position; the release drops there when the target
-/// accepted, else leaves; it serves `XdndSelection`. What it hears goes to `tx`: `pressed`,
-/// `entered`, `status <0|1>`, `dropped`, `left`, `sent`, `finished <0|1>`.
 fn xdnd_source(
     display: u32,
     tx: mpsc::Sender<String>,
@@ -1186,12 +1146,6 @@ fn xdnd_source(
     })
 }
 
-/// An X11 program's drag dropped into a Wayland program (XDND, X-10): at the press the X11
-/// program takes `XdndSelection` and the compositor's proxy goes over the X screen; its next
-/// motion enters the proxy and the drag becomes the Stage's (`DragStarted` with its types); over
-/// a Wayland program, the program is offered the X11 types and its acceptance reaches the X11
-/// source as `XdndStatus`; released, it is dropped there, reads the text converted from the
-/// source, and its finish reaches the source as `XdndFinished`.
 #[test]
 fn an_x11_drag_drops_into_a_wayland_program() {
     const BTN_LEFT: u32 = 0x110;
@@ -1332,8 +1286,6 @@ fn an_x11_drag_drops_into_a_wayland_program() {
     program.join().expect("the X11 program");
 }
 
-/// Xwayland with an X11 drag source (`xdnd_source`) whose drag has begun: pressed on its window
-/// and entered the compositor's proxy (`DragStarted`). Returns its surface and the X11 thread.
 fn x11_drag_begun(
     h: &mut Harness,
     c: &mut Client,
@@ -1388,9 +1340,6 @@ fn x11_drag_begun(
     (xs, rx, program)
 }
 
-/// An X11 program's drag dropped on the native canvas (XDND, X-10): the canvas takes text, the
-/// source hears it accepted; released there, the Stage reads the text converted from the source
-/// and finishes, and the source hears the end.
 #[test]
 fn an_x11_drag_drops_on_the_canvas() {
     const BTN_LEFT: u32 = 0x110;
@@ -1468,10 +1417,6 @@ fn an_x11_drag_drops_on_the_canvas() {
     program.join().expect("the X11 program");
 }
 
-/// An X11 program's drag dropped into another X11 program (XDND, X-10): the compositor enters the
-/// target as the source's go-between, without taking `XdndSelection`; the target's acceptance
-/// reaches the source, the target reads the text from the source itself, and its finish reaches
-/// the source.
 #[test]
 fn an_x11_drag_drops_into_another_x11_program() {
     const BTN_LEFT: u32 = 0x110;

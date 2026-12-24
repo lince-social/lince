@@ -1,30 +1,3 @@
-//! The **Dependencies** review (01, `Openness.lingua`): before a part or tool is adopted in Custom,
-//! its terms and replacement path stand beside the operations it affects, and a builder records a
-//! decision on its obligations.
-//!
-//! - `Declare dependency` adds one inventory item from the typed fields (`Affects`: operations
-//!   separated by `;`). `Accept dependency` records an accepting decision on the item named in
-//!   `Dependency id` (or the selected dependency) with the typed obligation (`Obligation`:
-//!   `subscription`, `account`, `royalty`, … or blank for none). Both are guarded edits through
-//!   [`apply_edit`](super::apply_edit), so `requirements/dependencies.json` and
-//!   `requirements/decisions.json` are staged, saved and undone like any other edit.
-//! - `Run native check` solves the native comparison of every physical implementation with the
-//!   sheet (`Session::implementations`) through the session's ledger (`Session::run_local`), over
-//!   exactly the files it reads, and selects its target.
-//! - `Cite as evidence` records the current result of the selected target as the decision's
-//!   evidence, then reads the verified review (`Session::verified_review`) to say whether the
-//!   citation holds and whether adoption is still blocked. Evidence that does not hold now (no
-//!   current result, another project's, superseded or read from files that moved) is refused by
-//!   name before anything is recorded.
-//!
-//! `Withhold dependency` drops the recorded decision on the typed (or selected) item as one guarded
-//! edit (`Change::Invalidate`), and says which operations that takes away from adoption. Editing and
-//! saving stay available; `Prepare handoff` then names the affected operation as blocked
-//! (Verification `independent_handoff`).
-//!
-//! `Dependency review` reads the verified review: one line per item with its terms, the
-//! operations it affects, its three separate answers, its decision and what blocks adoption.
-
 mod discovery;
 mod distribution;
 pub(super) use distribution::inventory_controls;
@@ -52,10 +25,8 @@ use lince_controls::look;
 
 use super::{Castle, Shared, apply_edit, caption, describe, row_button};
 
-/// The experiment id the native comparison's results are kept under.
 const NATIVE_CHECK: &str = "implementations";
 
-/// One labelled input under `row`.
 fn input(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
     let column = look::column(w, row, 2.);
     caption(w, column, name);
@@ -69,7 +40,6 @@ fn input(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
     )
 }
 
-/// The fields, the four commands, the rows and the review, under the Dependencies panel.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     inventory_controls(w, section, view);
     let row = look::wrap_row(w, section);
@@ -350,9 +320,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// `Reproduction`: each archived result, whether it was repeated here from its disclosed inputs,
-/// needs a tool or an input this installation lacks, or relies on a binary; each stays
-/// examinable ([`Session::reproduction`]).
 fn reproduction_text(session: &Session) -> String {
     let rows = session.reproduction();
     if rows.is_empty() {
@@ -364,8 +331,6 @@ fn reproduction_text(session: &Session) -> String {
         .join("\n")
 }
 
-/// `Recipient copy`: the copy rebuilt from permitted assets, what it withholds and why, which
-/// references no longer hold in it, and the notices that travel ([`Session::recipient_copy`]).
 fn recipient_text(session: &Session) -> String {
     recipient_summary(session.recipient_copy())
 }
@@ -410,7 +375,6 @@ fn recipient_summary(copy: lince_ailuros_project::session::RecipientCopy) -> Str
     )
 }
 
-/// One row per reviewed item, each selecting its dependency.
 fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>, field: NodeIdx) {
     let host = look::column(w, section, 2.);
     let keys = view.clone();
@@ -451,7 +415,6 @@ fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>, field: NodeIdx) {
     );
 }
 
-/// Applies a typed dependency change as one guarded edit, or says why it was not typed.
 fn run(w: &mut World, view: &Rc<Castle>, what: &str, change: Result<DependencyChange, String>) {
     let Some(shared) = view.shared(w) else {
         return view.say(w, "Open or start a project first.");
@@ -462,7 +425,6 @@ fn run(w: &mut World, view: &Rc<Castle>, what: &str, change: Result<DependencyCh
     }
 }
 
-/// The reference to one inventory item.
 fn dependency(shared: &Shared, id: &str) -> Result<ObjectRef, Error> {
     ObjectRef::new(
         shared.project.clone(),
@@ -472,7 +434,6 @@ fn dependency(shared: &Shared, id: &str) -> Result<ObjectRef, Error> {
     )
 }
 
-/// The item a command acts on: the typed id, or the selected dependency when none was typed.
 pub(super) fn named(shared: &Shared, typed: &str) -> Result<String, String> {
     let typed = typed.trim();
     if !typed.is_empty() {
@@ -484,8 +445,6 @@ pub(super) fn named(shared: &Shared, typed: &str) -> Result<String, String> {
     }
 }
 
-/// The inventory item the fields describe. Its bytes never travel through this command: a
-/// declared tool or service is obtained from where it says.
 pub(crate) fn declared(
     id: &str,
     terms: &str,
@@ -533,7 +492,6 @@ pub(crate) fn declared(
     })
 }
 
-/// An accepting decision with the typed obligation, or none when `kind` is blank.
 pub(crate) fn accepting(
     item: &str,
     kind: &str,
@@ -567,7 +525,6 @@ pub(crate) fn accepting(
     })
 }
 
-/// The decision on `item` as recorded, with `result` added to its evidence.
 pub(super) fn cited(session: &Session, item: &str, result: &ObjectRef) -> Result<Decision, String> {
     let mut decision = session.review().decision(item).cloned().ok_or_else(|| {
         format!("{item} has no recorded decision: accept it first, then cite what supports it")
@@ -579,8 +536,6 @@ pub(super) fn cited(session: &Session, item: &str, result: &ObjectRef) -> Result
     Ok(decision)
 }
 
-/// The current result `target` names, when it holds now: this project's, the ledger's current
-/// result for its target, and made from files that have not moved since. Otherwise why not.
 pub(crate) fn holding(session: &Session, target: &ObjectRef) -> Result<ObjectRef, String> {
     if &target.project != session.project() {
         return Err(format!(
@@ -621,8 +576,6 @@ pub(crate) fn holding(session: &Session, target: &ObjectRef) -> Result<ObjectRef
     Ok(result)
 }
 
-/// What withholding `item` took away: each operation it affects, blocked with its reason, while
-/// editing and saving stay available.
 fn withheld(session: &Session, item: &str) -> String {
     let blocked: BTreeSet<String> = match session.verified_review().adoptable(Phase::Custom) {
         Ok(()) => BTreeSet::new(),
@@ -643,8 +596,6 @@ fn withheld(session: &Session, item: &str) -> String {
     )
 }
 
-/// What the verified review says after `result` was cited for `item`: whether the citation holds,
-/// and what still blocks adoption in Custom.
 fn recheck(session: &Session, item: &str, result: &ObjectRef) -> String {
     let verified = session.verified_review();
     let holds = verified
@@ -661,7 +612,6 @@ fn recheck(session: &Session, item: &str, result: &ObjectRef) -> String {
     )
 }
 
-/// Adoption in Custom, as the verified review answers it.
 pub(super) fn adoption(session: &Session) -> String {
     match session.verified_review().adoptable(Phase::Custom) {
         Ok(()) => "adoption in Custom is not blocked".to_owned(),
@@ -684,7 +634,6 @@ fn tri(answer: Tri) -> &'static str {
     }
 }
 
-/// One item as the verified review reads it.
 pub(crate) fn item_line(session: &Session, item: &str) -> String {
     let review = session.review();
     let verified = session.verified_review();
@@ -737,7 +686,6 @@ pub(crate) fn item_line(session: &Session, item: &str) -> String {
     )
 }
 
-/// Every item, one per line, then adoption in Custom.
 pub(crate) fn review_text(session: &Session) -> String {
     let items = session.review().items();
     if items.is_empty() {
@@ -753,9 +701,6 @@ pub(crate) fn review_text(session: &Session) -> String {
     lines.join("\n")
 }
 
-/// Solves the native comparison of every physical implementation with the sheet through the
-/// ledger, over exactly the files it reads, and returns its target with what to say. A comparison
-/// that finds a difference lands as a failed run, which is never evidence.
 pub(crate) fn native_check(
     session: &mut Session,
     runner: &dyn Jobs,
@@ -853,7 +798,6 @@ mod tests {
     use lince_ailuros_project::jobs::Running;
     use lince_ailuros_project::jobs::Capability;
 
-    /// The native comparison, offered as the Castle's runner offers it.
     struct Native;
 
     impl Jobs for Native {
@@ -877,9 +821,6 @@ mod tests {
         session.apply(preview).expect("the change applies");
     }
 
-    /// 01 line 38: a subscription blocks adoption beside the operation it affects, with its terms
-    /// and replacement; evidence that does not hold is refused by name; the current native
-    /// comparison, cited, unblocks adoption; and once its files move the citation stops holding.
     #[test]
     fn a_subscription_blocks_until_the_current_native_check_is_cited() {
         let mut session = super::super::validated(
@@ -979,11 +920,6 @@ mod tests {
         assert!(review_text(&session).contains("evidence 0 of 1 holding"));
     }
 
-    /// Verification `independent_handoff`, through the Castle's own helpers: one release is
-    /// reviewed in Dependencies and prepared for a recipient with no optional service, no local
-    /// library and no token, and every required operation is checked. A second copy withholds the
-    /// required dependency: the affected operation is named, adoption is blocked, editing and
-    /// saving go on, and the previous release still opens with its decision.
     #[test]
     fn a_withheld_dependency_names_its_operation_blocks_adoption_and_keeps_editing() {
         use lince_ailuros_package::write::Expectation;

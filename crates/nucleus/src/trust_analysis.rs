@@ -1,5 +1,3 @@
-//! Identities, visibility filters, and observed evidence for Trust Analysis.
-
 pub mod claims;
 pub mod commands;
 pub mod contacts;

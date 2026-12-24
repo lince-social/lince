@@ -1,19 +1,3 @@
-//! Record extensions (RX): typed fields from reusable schemas — the Extension Editor, and the
-//! Dropdown Sand, the editor narrowed to one choice field of one Record (RX69).
-//!
-//! A schema is a Record holding named fields of five types (text, number, checkbox, single and
-//! multiple choices); a choice may carry preset assertions. The editor lists the schemas a Record
-//! may use (one live query, `RecordQuery::Extensions`, RX11 changed: no polling, row changes),
-//! lets the user choose one, enter its values as a draft (RX40) and apply them, discard them, undo
-//! the last change or hide the schema (RX45–RX49).
-//!
-//! Each row of the query stands for a pair of Record and schema with an id of its own, so values
-//! of different Records never share a cell. Applying writes the pair's `schema_values` cell: the
-//! values show at once everywhere and the panel stays usable (RX46, RX50 changed, `05f` §8); a
-//! refusal brings the earlier values back, shows its reason and keeps the draft (RX52). The draft,
-//! the chosen schema and the last change kept for undo live apart from the rows (RX74: the draft
-//! is not saved with the workspace; the chosen schema is, RX73).
-
 use crate::kit;
 use crate::queries::RecordQuery;
 use crate::schema;
@@ -32,36 +16,25 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The panel's size when placed (RX2, RX5).
 pub const SIZE: [f32; 2] = [660.0, 640.0];
-/// Text values are held in fields of at most this many characters (RX10).
 pub const TEXT_MAX: usize = 4_096;
 
-/// What a panel is (RX6): the Extension Editor, or a Dropdown Sand — the editor narrowed to one
-/// choice field of one Record (RX69).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Scope {
     #[default]
     Editor,
-    /// The choice field chosen (its id in the schema), restored with the workspace.
     Dropdown { field: Option<Arc<str>> },
 }
 
-/// An Extension Editor's settings: plain data the Program saves (RX73).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExtensionsDef {
-    /// The Record whose values it edits; none: schemas only, values read-only (RX22).
     pub record: Option<RecordId>,
-    /// The subscription of its schema rows.
     pub sub: SubId,
-    /// The schema chosen (its id), restored with the workspace.
     pub schema: Option<u64>,
-    /// The whole editor, or a Dropdown Sand with its field.
     pub scope: Scope,
 }
 
 impl ExtensionsDef {
-    /// The Extension Editor on `record`, `schema` chosen.
     pub fn editor(record: Option<RecordId>, sub: SubId, schema: Option<u64>) -> ExtensionsDef {
         ExtensionsDef {
             record,
@@ -72,7 +45,6 @@ impl ExtensionsDef {
     }
 }
 
-/// A field's type (`nucleus::record_extension::FieldKind`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Text,
@@ -82,21 +54,16 @@ pub enum Kind {
     Multiple,
 }
 
-/// A preset assertion of a choice (RX42): its parts as shown — a name when the adapter names
-/// the part — and as stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preset {
     pub concept: String,
     pub object: Option<String>,
     pub quantity: Option<String>,
     pub unit: Option<String>,
-    /// The concept, the target and the unit as stored (identities): what a schema saved again
-    /// sends back for a part that was not retyped (RX61).
     pub stored: (String, Option<String>, Option<String>),
 }
 
 impl Preset {
-    /// "#concept → Record: quantity unit".
     fn line(&self) -> String {
         let mut s = format!("#{}", self.concept);
         if let Some(o) = &self.object {
@@ -129,19 +96,15 @@ pub struct Field {
     pub choices: Vec<Choice>,
 }
 
-/// A schema as its row's `schema` cell holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Schema {
     pub id: u64,
-    /// The schema Record's identity, which a column's binding names (RX72); empty when the
-    /// adapter did not give one.
     pub uid: String,
     pub revision: u64,
     pub editable: bool,
     pub fields: Vec<Field>,
 }
 
-/// A Record's values of one schema, as its row's `schema_values` cell holds them.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Values {
     pub attached: bool,
@@ -154,10 +117,6 @@ fn text_of(j: &J, k: &str) -> String {
     j.get(k).and_then(J::as_str).unwrap_or("").to_string()
 }
 
-/// A preset as a `schema` cell holds it: each part as stored, and as shown — its name when the
-/// adapter names it (`predicate_name`, `object_name`, `unit_name`); for a part without a name,
-/// "Selected concept" or "Selected Record" when it is an identity, the reference as written
-/// otherwise (RX43).
 fn preset_of(p: &J) -> Preset {
     let stored = |k: &str| {
         p.get(k)
@@ -192,8 +151,6 @@ fn preset_of(p: &J) -> Preset {
     }
 }
 
-/// Whether a stored part is an identity — lower-case letters, "_" and the 26 characters of a
-/// ULID — rather than a reference as it was written.
 fn is_identity(s: &str) -> bool {
     s.split_once('_').is_some_and(|(prefix, id)| {
         !prefix.is_empty()
@@ -203,7 +160,6 @@ fn is_identity(s: &str) -> bool {
     })
 }
 
-/// The schema of a `schema` cell, if it holds one.
 pub fn schema_of(v: &Value) -> Option<Schema> {
     let Value::Text(t) = v else { return None };
     let j: J = serde_json::from_str(t).ok()?;
@@ -252,7 +208,6 @@ pub fn schema_of(v: &Value) -> Option<Schema> {
     })
 }
 
-/// The values of a `schema_values` cell; none without a Record.
 pub fn values_of(v: &Value) -> Option<Values> {
     let Value::Text(t) = v else { return None };
     let j: J = serde_json::from_str(t).ok()?;
@@ -269,7 +224,6 @@ pub fn values_of(v: &Value) -> Option<Values> {
     })
 }
 
-/// The ids a choice value holds: a single choice's id, or a multiple choice's list.
 fn chosen(v: Option<&J>) -> Vec<String> {
     match v {
         Some(J::String(s)) if !s.is_empty() => vec![s.clone()],
@@ -278,7 +232,6 @@ fn chosen(v: Option<&J>) -> Vec<String> {
     }
 }
 
-/// Whether a value holds something.
 fn holds(v: Option<&J>) -> bool {
     match v {
         None | Some(J::Null) => false,
@@ -288,7 +241,6 @@ fn holds(v: Option<&J>) -> bool {
     }
 }
 
-/// A value as a read-only line shows it (RX33–RX35).
 fn shown(f: &Field, v: Option<&J>) -> String {
     match f.kind {
         Kind::Checkbox => if v.and_then(J::as_bool).unwrap_or(false) {
@@ -306,7 +258,6 @@ fn shown(f: &Field, v: Option<&J>) -> String {
     }
 }
 
-/// "Choose…" while nothing is chosen, the chosen choices' names, or "Unavailable choice" (RX35).
 fn choice_text(f: &Field, v: Option<&J>) -> String {
     let ids = chosen(v);
     if ids.is_empty() {
@@ -328,12 +279,8 @@ fn choice_text(f: &Field, v: Option<&J>) -> String {
     }
 }
 
-/// The last confirmed change, kept for "Undo last change": the schema, the values before it and
-/// whether the schema was attached (RX48).
 type Undo = Option<(u64, Map<String, J>, bool)>;
 
-/// A change as it was sent (RX9): the pair's row, its values field, the write, the values before
-/// it and what its success says.
 #[derive(Clone)]
 struct Retry {
     row: RecordId,
@@ -343,41 +290,25 @@ struct Retry {
     done: &'static str,
 }
 
-/// What an editor keeps apart from its rows.
 pub struct ExtState {
-    /// The Record whose values it edits (RX20, RX21: another can be opened; saved, RX73).
     pub record: Signal<Option<RecordId>>,
-    /// The name the Record was picked under, until its title is known here.
     record_name: Signal<Option<Arc<str>>>,
-    /// The subscription that finds the Record a typed reference names (RX20).
     lookup: SubId,
-    /// The chosen schema's id (RX73: saved).
     pub chosen: Signal<Option<u64>>,
-    /// Field id → the value typed or chosen, until applied or discarded (RX40).
     draft: Signal<Map<String, J>>,
-    /// The values before the last confirmed change, and whether the schema was attached (RX48).
     undo: Signal<Undo>,
     message: Signal<Option<Arc<str>>>,
-    /// A change on its way (RX50 changed: the panel stays usable; only the same change waits).
     waiting: Signal<bool>,
-    /// The change the backend refused last, to send again as it was (RX9).
     retry: RefCell<Option<Retry>>,
     can_retry: Signal<bool>,
-    /// The schema form (RX55–RX65), when one is open.
     pub schema_form: Rc<schema::FormState>,
-    /// A schema just saved, chosen before its row arrived (RX63).
     expecting: Cell<Option<u64>>,
-    /// A Dropdown Sand (RX69), and the choice field it shows (saved, RX73).
     dropdown: bool,
     field: Signal<Option<Arc<str>>>,
-    /// An extension column of a card (RX70): one field of any type, its control, its preview and
-    /// the apply buttons only.
     column: bool,
 }
 
 impl ExtState {
-    /// The state of a card's extension column: `record`'s value of the field `field` (RX70).
-    /// Made in the scope it should live in.
     pub(crate) fn column(w: &mut World, record: RecordId, field: &str) -> ExtState {
         ExtState {
             record: w.signal(Some(record)),
@@ -398,13 +329,11 @@ impl ExtState {
         }
     }
 
-    /// What the column says of its last change ("Saving…", the backend's refusal).
     pub(crate) fn message(&self) -> Signal<Option<Arc<str>>> {
         self.message
     }
 }
 
-/// The editors' state, kept apart from their rows.
 #[derive(Default)]
 pub struct ExtStore {
     items: PerItem<ExtState>,
@@ -436,8 +365,6 @@ impl ExtStore {
         })
     }
 
-    /// What an editor saves: its settings with the Record it shows and the schema chosen now
-    /// (RX73).
     pub fn settings(&self, w: &World, item: ItemId, def: &ExtensionsDef) -> ExtensionsDef {
         match self.items.get(w, item) {
             Some(s) => {
@@ -464,7 +391,6 @@ impl ExtStore {
     }
 }
 
-/// The fields of the rows.
 #[derive(Clone, Copy)]
 pub(crate) struct Cells {
     pub(crate) name: Option<FieldId>,
@@ -473,7 +399,6 @@ pub(crate) struct Cells {
 }
 
 impl Cells {
-    /// The rows' fields, by their names in the Program's catalogue.
     pub(crate) fn of(w: &World) -> Cells {
         Cells {
             name: w.schema.id("name"),
@@ -482,7 +407,6 @@ impl Cells {
         }
     }
 
-    /// What a subscription of schema rows asks for.
     pub(crate) fn demand(&self) -> SubDemand {
         SubDemand {
             live: true,
@@ -496,7 +420,6 @@ impl Cells {
     }
 }
 
-/// The builder of an Extension Editor.
 pub fn editor(def: ExtensionsDef, store: Rc<ExtStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| build(w, item, root, &def, &store))
 }
@@ -683,13 +606,9 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
     });
 }
 
-/// Shown while the editor has no Record (RX22).
 pub const NO_RECORD: &str = "Open a Record to enter values. Schemas are reusable across Records.";
-/// A typed reference is at most this many bytes (RX20).
 pub const REFERENCE_BYTES: usize = 200;
 
-/// Makes `record` the editor's Record (RX20, RX21): the undo step goes, and the query is issued
-/// again for it. Refused over a draft of values or an edited schema form.
 fn set_record(
     w: &mut World,
     st: &Rc<ExtState>,
@@ -715,8 +634,6 @@ fn set_record(
     true
 }
 
-/// The Record's row (RX7, RX20, RX21): "Record reference (optional)" with "Open Record", and
-/// "Browse Records".
 fn record_row(w: &mut World, item: ItemId, parent: NodeIdx, st: &Rc<ExtState>) -> NodeIdx {
     kit::label(
         w,
@@ -845,7 +762,6 @@ fn record_row(w: &mut World, item: ItemId, parent: NodeIdx, st: &Rc<ExtState>) -
     row
 }
 
-/// "Edit schema" (RX55): the schema form on the saved schema of row `row`.
 fn edit_schema(w: &mut World, st: &Rc<ExtState>, row: RecordId, cells: Cells) {
     if w.peek(st.draft).is_some_and(|d| !d.is_empty()) || st.schema_form.edited() {
         w.set(st.message, Some(Arc::from(schema::UNSAVED)));
@@ -867,8 +783,6 @@ fn edit_schema(w: &mut World, st: &Rc<ExtState>, row: RecordId, cells: Cells) {
     st.schema_form.start(w, schema::Draft::of(&sch, &name));
 }
 
-/// The schemas to choose from (RX23–RX26): a filter that narrows as it is typed (RX23 changed), one
-/// continuous list (RX25 changed).
 fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, st: &Rc<ExtState>) {
     let top = kit::column(w, parent, 0.0);
     kit::label(
@@ -1102,8 +1016,6 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
     );
 }
 
-/// The chosen schema's values for the Record (RX31–RX49); for a card's column (RX70), its one
-/// field's control, the preview and the apply buttons.
 pub(crate) fn form(
     w: &mut World,
     item: ItemId,
@@ -1357,12 +1269,10 @@ pub(crate) fn form(
     });
 }
 
-/// The values, when the editor has a Record.
 fn st_record(w: &mut World, values: Memo<Option<Values>>) -> Option<Values> {
     w.read(values)
 }
 
-/// A field's value as the editor shows it: the draft's, else the Record's.
 fn current_of(w: &mut World, st: &ExtState, values: Memo<Option<Values>>, id: &str) -> Option<J> {
     let d = w.get(st.draft);
     if let Some(v) = d.get(id) {
@@ -1371,7 +1281,6 @@ fn current_of(w: &mut World, st: &ExtState, values: Memo<Option<Values>>, id: &s
     w.read(values).and_then(|v| v.fields.get(id).cloned())
 }
 
-/// Sets a field's draft value; a value equal to the Record's leaves the draft.
 fn set_draft(w: &mut World, st: &ExtState, values: Memo<Option<Values>>, id: &str, v: J) {
     let record = w
         .untrack(|w| w.read(values))
@@ -1386,7 +1295,6 @@ fn set_draft(w: &mut World, st: &ExtState, values: Memo<Option<Values>>, id: &st
     w.set_always(st.draft, d);
 }
 
-/// One field's control (RX33–RX39).
 fn control(
     w: &mut World,
     parent: NodeIdx,
@@ -1486,7 +1394,6 @@ fn control(
     }
 }
 
-/// "Clear value" after a field that holds a value (RX39).
 fn clear_button(
     w: &mut World,
     parent: NodeIdx,
@@ -1515,7 +1422,6 @@ fn clear_button(
     });
 }
 
-/// A choice field: a button naming the chosen choices that opens a menu of them (RX35–RX38).
 fn choices(
     w: &mut World,
     parent: NodeIdx,
@@ -1586,8 +1492,6 @@ fn choices(
     });
 }
 
-/// A choice field's menu (RX36–RX37): a filter that narrows as it is typed, "Clear selection", and
-/// the choices in one continuous list; archived ones only while chosen.
 fn menu(
     w: &mut World,
     item: ItemId,
@@ -1745,9 +1649,6 @@ fn menu(
     w.set_focus(Some(filter));
 }
 
-/// Writes the pair's values: the draft over the Record's values (applying attaches the schema), or
-/// the schema hidden with `remove` (RX46, RX49). Shown at once; a refusal brings the earlier values
-/// back with its reason and keeps the draft (RX52).
 fn apply(
     w: &mut World,
     st: &Rc<ExtState>,
@@ -1787,8 +1688,6 @@ fn apply(
     );
 }
 
-/// "Undo last change": the values before it, the schema hidden again when it was not attached
-/// (RX48).
 fn undo(
     w: &mut World,
     st: &Rc<ExtState>,

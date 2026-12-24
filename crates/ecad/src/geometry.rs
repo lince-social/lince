@@ -1,10 +1,3 @@
-//! Copper areas in board nanometres, and the exact distance between two of them.
-//!
-//! A [`Land`] is a round-ended segment: a circular pad, a track, a via barrel or one zero-width
-//! edge of a copper region. [`Land::spacing`] measures two of those exactly. A land that is not
-//! round carries its real board polygon beside it, and [`spacing_with`] measures polygon to
-//! polygon or polygon to capsule, so a clearance to a rectangular pad's corner reads as the
-//! corner rather than as the inscribed width.
 use crate::rules::Object;
 use crate::{Point, Side};
 use rstar::{AABB, RTreeObject};
@@ -116,10 +109,6 @@ impl Sets {
     }
 }
 
-/// The bounds of a land that carries a real outline: the polygon's own box when there is one,
-/// the round-ended segment's box otherwise. A rectangular land is wider at its corner than its
-/// inscribed width, so the broad phase has to see the polygon or it would drop the pair before
-/// the exact measure ever runs.
 pub fn bounds_of(land: &Land, outline: &[Point], gap: i64) -> AABB<[f64; 2]> {
     if outline.len() < 3 {
         return land.bounds(gap);
@@ -130,13 +119,6 @@ pub fn bounds_of(land: &Land, outline: &[Point], gap: i64) -> AABB<[f64; 2]> {
     AABB::from_corners(low, high)
 }
 
-/// The true minimum distance between two pieces of copper, negative where they overlap, with
-/// the repair marker midway between the nearest facing edges.
-///
-/// An empty outline means the round-ended segment in the land already is the exact copper: a
-/// circular pad, a track or a via barrel. A non-empty one is the land's real board polygon, and
-/// then the measure is polygon to polygon or polygon to capsule, so a clearance to a corner
-/// reads as the corner and not as the inscribed width.
 pub fn spacing_with(a: &Land, a_outline: &[Point], b: &Land, b_outline: &[Point]) -> (f64, Point) {
     if a_outline.len() < 3 && b_outline.len() < 3 {
         return a.spacing(b);
@@ -165,8 +147,6 @@ pub fn spacing_with(a: &Land, a_outline: &[Point], b: &Land, b_outline: &[Point]
     (if swallowed { -gap.abs() } else { gap }, location)
 }
 
-/// The boundary of a land as closed segments, and how far its copper reaches beyond them: a
-/// polygon reaches nothing, a round-ended segment reaches its own radius.
 fn ring(land: &Land, outline: &[Point]) -> (Vec<(Point, Point)>, f64) {
     if outline.len() >= 3 {
         let edges = (0..outline.len())
@@ -177,12 +157,10 @@ fn ring(land: &Land, outline: &[Point]) -> (Vec<(Point, Point)>, f64) {
         (vec![(land.start, land.end)], land.diameter as f64 / 2.)
     }
 }
-/// A point certain to lie in a land's area, for the containment test.
 fn probe(land: &Land, outline: &[Point]) -> Point {
     outline.first().copied().unwrap_or(land.start)
 }
 
-/// The nearest pair of points of two closed segments, with the distance between them.
 fn closest_pair(a: Point, b: Point, c: Point, d: Point) -> (f64, [f64; 2], [f64; 2]) {
     if intersects(a, b, c, d) {
         let p = meeting(a, b, c, d);
@@ -210,7 +188,6 @@ fn closest_pair(a: Point, b: Point, c: Point, d: Point) -> (f64, [f64; 2], [f64;
         .unwrap_or((f64::INFINITY, [0., 0.], [0., 0.]))
 }
 
-/// A common point of two meeting segments.
 fn meeting(a: Point, b: Point, c: Point, d: Point) -> [f64; 2] {
     let denom = cross(a, b, d) - cross(a, b, c);
     if denom != 0 {
@@ -224,7 +201,6 @@ fn meeting(a: Point, b: Point, c: Point, d: Point) -> [f64; 2] {
         .map(|v| v as f64)
 }
 
-/// Whether `p` lies inside or on the ring `points`.
 fn contains(points: &[Point], p: Point) -> bool {
     crate::routing::physical::inside(points, p)
 }

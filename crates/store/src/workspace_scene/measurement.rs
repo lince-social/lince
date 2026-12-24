@@ -1,7 +1,3 @@
-//! One replaceable local distance measurement for the tiny-scene profile. The sidecar is
-//! derived data kept beside the scene's store: updating it never changes the published scene or
-//! the receipts of its accepted edits. A scene of the first format, which is only read, takes
-//! none.
 use super::*;
 use nucleus::canvas::scene::{DocumentId, Handle, operation::Generation};
 use nucleus::karma::DecimalValue;
@@ -35,7 +31,6 @@ fn write(dir: &Path, value: &Measurement) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
-/// Capture the published source and order this generation before doing the calculation.
 pub fn begin(
     dir: &Path,
     document: &DocumentId,
@@ -72,8 +67,6 @@ pub fn begin(
     Ok(job)
 }
 
-/// Evaluate the captured coordinates outside the publication lock. Only the latest live
-/// generation on the same source may replace its pending entry with the finished result.
 pub fn finish(dir: &Path, job: &DistanceJob, scope_current: bool) -> io::Result<Option<f64>> {
     let [x, y, z] = job
         .coordinates
@@ -111,7 +104,6 @@ pub fn cancel(dir: &Path, generation: &Generation) -> io::Result<()> {
     Ok(())
 }
 
-/// Recover a completed measurement only for the reopened placement at its accepted source.
 pub fn recover(
     dir: &Path,
     document: &DocumentId,

@@ -1,26 +1,3 @@
-//! The Showoff's hosted tiny document (stage 010; the workspace components' `scene::invite`):
-//! the Program's part.
-//!
-//! "Host the bracket assembly" starts a new store of `lince_scene::doc::bracket_assembly` in
-//! the Program's data directory and hosts it (`lince_journal::model::share::Host`) privately:
-//! editors may change Bracket assembly 1 only, and restricted visitors are off. The editor and
-//! the visitor are peers (`share::Peer`) in this process, joined to the host by the bytes of a
-//! reliable stream: every ask is encoded, served by the host as the principal the transport
-//! authenticated, and its answer decoded by the peer, which fetches the chunks it lacks by hash.
-//!
-//! The editor is an identified person invited by name. The visitor can be invited only once
-//! visitors are allowed, sees the public projection (no Record), and can disconnect and come
-//! back: the section says what coming back moved beside the size of the whole projection.
-//! "Revoke" holds a request each of them made just before, and "Deliver" serves them after the
-//! revocation: both are refused and the document is unchanged.
-//!
-//! Stage 011: "Preflight a guest editor's entry" invites a third person as an editor and asks
-//! the host what entering costs (`share::Ask::Preflight`), without joining; the guest assesses
-//! the description against the budget the section declares (`Peer::assess`). Joining asks
-//! once more, then compares the cost shown with the bytes the join moved. The host caps what
-//! each principal downloads ([`GUEST_CAP`]). The guest's move whose receipt is lost is sent
-//! again after a reconnect and answered with the first receipt.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -35,47 +12,36 @@ use lince_scene::ids::{RecordId, SlotId};
 use lince_scene::pid::Pid;
 use lince_workspace::scene::invite as view;
 
-/// How far a move takes Bracket assembly 1 along X, in millimetres.
 const STEP_MM: i128 = 100;
-/// How far each of the ten moves takes it.
 const SMALL_STEP_MM: i128 = 10;
-/// How long an invitation stands, in milliseconds.
 const LIFETIME: u64 = 3_600_000;
-/// The chunk bytes the host lets each principal download, over all its sessions.
 const GUEST_CAP: u64 = 1 << 20;
-/// The guest's roomy budget: room for everything.
 const ROOMY: Budget = Budget {
     network: 16 << 20,
     memory: 256 << 20,
     continuing: 64 << 20,
 };
 
-/// One participant: who the transport says it is, its peer, and whether it has a session.
 struct Side {
     principal: Principal,
     peer: Peer,
 }
 
-/// The guest editor of stage 011: its invitation, its budget, what it saw before joining.
 struct Guest {
     side: Side,
     token: Token,
     budget: view::Preset,
     assessment: Option<Assessment>,
     joined: bool,
-    /// The join's request id.
     request: String,
 }
 
-/// What a session keeps of the hosted document.
 #[derive(Default)]
 pub(super) struct State {
     host: Option<Host>,
-    /// Bracket assembly 1 (the editor's reach) and 2.
     brackets: Option<[SlotId; 2]>,
     editor: Option<Side>,
     visitor: Option<Side>,
-    /// Requests made just before the revocation, waiting to be delivered.
     delayed: Vec<(Principal, Vec<u8>)>,
     revoked: bool,
     guest: Option<Guest>,
@@ -97,14 +63,11 @@ fn number(v: f64) -> String {
     }
 }
 
-/// Bytes moved both ways on the loopback stream, each frame with a four-byte length.
 #[derive(Default)]
 struct Wire {
     bytes: usize,
 }
 
-/// Sends `ask` from `side` and every ask its answers lead to, until the peer has nothing more
-/// to ask.
 fn send(
     host: &mut Host,
     side: &mut Side,
@@ -123,7 +86,6 @@ fn send(
     }
 }
 
-/// Delivers what the host pushed to `side`.
 fn deliver(host: &mut Host, side: &mut Side) -> Result<(), PeerError> {
     let Some(session) = side.peer.session() else {
         return Ok(());
@@ -136,7 +98,6 @@ fn deliver(host: &mut Host, side: &mut Side) -> Result<(), PeerError> {
     Ok(())
 }
 
-/// Delivers the host's pushes to both participants.
 fn deliver_all(s: &mut State) -> Result<(), String> {
     let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
     for side in [
@@ -152,7 +113,6 @@ fn deliver_all(s: &mut State) -> Result<(), String> {
     Ok(())
 }
 
-/// The budget `preset` declares; `full` is the whole projection's entry, in bytes.
 fn declared(preset: view::Preset, full: u64) -> Budget {
     match preset {
         view::Preset::Roomy => ROOMY,
@@ -171,7 +131,6 @@ fn declared(preset: view::Preset, full: u64) -> Budget {
     }
 }
 
-/// What the guest decides, in words.
 fn decision(a: &Assessment) -> String {
     match a.admission {
         Admission::Admit { profile } => view::admitted(profile.name()),
@@ -185,7 +144,6 @@ fn decision(a: &Assessment) -> String {
     }
 }
 
-/// Asks the host what entering costs the guest now, and assesses it under its budget.
 fn assess(host: &mut Host, guest: &mut Guest) -> Result<String, String> {
     let ask = guest.side.peer.preflight(Some(&guest.token));
     let answer = host.serve(&guest.side.principal, &ask, now());
@@ -204,7 +162,6 @@ fn assess(host: &mut Host, guest: &mut Guest) -> Result<String, String> {
     Ok(said)
 }
 
-/// The guest's entry, as the section shows it.
 fn entry(host: &Host, guest: &Guest) -> Option<view::Entry> {
     let a = guest.assessment.as_ref()?;
     let first = a.cards.first()?;
@@ -233,8 +190,6 @@ fn entry(host: &Host, guest: &Guest) -> Option<view::Entry> {
     })
 }
 
-/// The guest moves Bracket assembly 1; the receipt is lost with the connection; the guest
-/// comes back and sends the move again. The log position of the first receipt.
 fn guest_retry(s: &mut State) -> Result<u64, String> {
     let first = first(s)?;
     let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
@@ -287,7 +242,6 @@ fn guest_retry(s: &mut State) -> Result<u64, String> {
     Ok(seq)
 }
 
-/// A move of the placement in `slot` by `step_mm` along X, from where `doc` has it.
 pub(super) fn step(doc: &Document, slot: SlotId, step_mm: i128) -> Result<DocOp, String> {
     let from = doc.placements.get(&slot).ok_or(view::NOT_HOSTED)?.pose;
     let mut metres = from.coordinates();
@@ -359,7 +313,6 @@ fn host(dir: &Path) -> Result<State, String> {
     })
 }
 
-/// Joins a new participant with an invitation for `role`.
 fn invite(s: &mut State, role: Role) -> Result<Side, String> {
     let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
     let (principal, invitee) = match role {
@@ -384,7 +337,6 @@ fn invite(s: &mut State, role: Role) -> Result<Side, String> {
     Ok(side)
 }
 
-/// The editor's edit of `ops`, sent and answered; the refusal as the host gave it.
 fn editor_edit(s: &mut State, ops: Vec<DocOp>) -> Result<Result<(), Refused>, String> {
     let host = s.host.as_mut().ok_or(view::NOT_HOSTED)?;
     let side = s.editor.as_mut().ok_or(view::NO_EDITOR)?;
@@ -412,7 +364,6 @@ fn first(s: &State) -> Result<SlotId, String> {
         .ok_or_else(|| view::NOT_HOSTED.to_string())
 }
 
-/// Moves Bracket assembly 1 by `step_mm` as the editor; its X after.
 fn editor_move(s: &mut State, step_mm: i128) -> Result<f64, String> {
     let first = first(s)?;
     let op = step(editor_document(s)?, first, step_mm)?;
@@ -678,9 +629,6 @@ mod tests {
         dir
     }
 
-    /// The laboratory's showcase end to end: the editor changes Bracket assembly 1 and not 2;
-    /// visitors only once allowed, without the Record; the visitor comes back after ten moves to
-    /// operations only; revoked, the delayed requests change nothing.
     #[test]
     fn the_editor_and_the_visitor_join_come_back_and_are_revoked() {
         let dir = scratch("invite");
@@ -753,9 +701,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Stage 011's showcase: the guest editor's entry is preflighted under each budget (ready,
-    /// a lower profile, no live updates, refused); joining moves the bytes shown to within one
-    /// chunk; its move whose receipt is lost is applied once.
     #[test]
     fn the_guest_sees_the_cost_before_joining_and_its_retry_is_applied_once() {
         let dir = scratch("entry");

@@ -1,7 +1,3 @@
-//! Subsurfaces: a synchronised child's update arrives in one group with its parent's; the
-//! flattened tree follows positions and stacking; `surface_under` honours order and input
-//! regions; viewports map damage.
-
 mod common;
 
 use common::*;
@@ -327,8 +323,6 @@ fn last_commit(events: &[Event]) -> Option<SurfaceCommit> {
     })
 }
 
-/// A program's ordinary frame — a new buffer of the same size — changes no tree, so the commit
-/// path never recomputes or reports one; a new size does.
 #[test]
 fn a_new_frame_of_the_same_size_changes_no_tree() {
     let mut h = Harness::new();
@@ -376,8 +370,6 @@ fn a_new_frame_of_the_same_size_changes_no_tree() {
     assert_eq!(h.comp.window_tree(id), reported.unwrap_or_default());
 }
 
-/// A viewport's source reaches the Stage in buffer pixels; one outside the buffer is the
-/// protocol's `out_of_buffer` error.
 #[test]
 fn a_viewport_source_is_given_in_buffer_pixels_and_checked() {
     let mut h = Harness::new();

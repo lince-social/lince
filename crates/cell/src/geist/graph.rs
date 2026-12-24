@@ -1,5 +1,3 @@
-//! The Cell owns authority, deadlines, instance state and transport. The graph
-//! owns conversion and scheduling. A cached executable never carries an answer.
 use super::*;
 use nucleus::geist::graph::{Graph, Prepared, Processor, Node, decode};
 use std::{sync::{Mutex, OnceLock}, time::{Duration, Instant}};

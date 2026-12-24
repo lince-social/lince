@@ -1,6 +1,3 @@
-//! Compare named fields from owner schemas, including local references.
-//! Compile-checked native worker signatures have a separate count. They
-//! cannot attest to JSON codecs or a successful runtime invocation.
 use super::*;
 
 #[derive(Clone,Default,serde::Serialize)]

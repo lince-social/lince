@@ -1,4 +1,3 @@
-//! An independent, revisioned bus stimulus at 100 kHz, with an open-drain device at 0x48.
 use crate::{
     dialect::{EVALUATOR, NATIVE_DIALECT},
     i2c::Capture,
@@ -46,9 +45,6 @@ fn line(id: u64, pull: bool) -> Result<Circuit, Failure> {
         },
     )
 }
-/// The target samples the bus, not the requested address. SDA driver 1
-/// belongs to the master and driver 2 to the device at 0x48. A high command
-/// releases the pin and leaves the resistor network to resolve the level.
 pub struct Bus {
     scl: Circuit,
     sda: Circuit,
@@ -128,8 +124,6 @@ impl Bus {
     }
 }
 
-/// Independent timing reference. Master releases SDA for the ninth bit,
-/// and stops transmitting on a NACK.
 pub fn run(address: u8, pull: bool) -> Result<Capture, String> {
     if address > 127 {
         return Err("invalid address".into());

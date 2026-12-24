@@ -1,54 +1,3 @@
-//! Stage 12: supply and return path compilation, built on [`lince_ecad::routing`].
-//!
-//! Every element of a path gets a **location, a source revision and a unit** ([`Segment`]), and
-//! where its ohms came from ([`Estimate`]): measured on a built board, taken from routed copper,
-//! or estimated from a length and a width. The three are never mixed up, because which one a
-//! verdict rests on decides whether to believe it.
-//!
-//! **One resistance per modelled segment.** The solver is given a single resistance per segment
-//! ([`PathGraph::elements`]); a branch is split into separate elements *before* solving rather
-//! than lumped into one. The path physics is [`lince_ecad::routing`]'s — `track_resistance`,
-//! `current_capacity`, `barrel_area` — and none of it is reimplemented here.
-//!
-//! **A trace is a round trip** ([`trace`]). It follows the supply out and the return back,
-//! reports the simultaneous consumers and the worst margin, and when the return is missing it
-//! answers [`Round::Incomplete`]. **The prior prediction is preserved and no fresh verdict is
-//! issued** ([`Path::prior`]): an incomplete circuit is not a failing one.
-//!
-//! **Replacing an estimate removes it twice.** [`PathGraph::replace`] takes the old resistance out
-//! of the voltage calculation *and* out of the heat calculation, and returns both removals
-//! ([`Replaced`]) so the two can be asserted rather than assumed.
-//!
-//! **An interval model counts its energy once.** [`Accounting::adopt_interval`] records a lamp's
-//! energy once and removes the old electrical load from the accounting at the same moment. A
-//! question about startup, an interrupted cycle, peak demand or a shared rail needs a model that
-//! can answer it and gets [`crate::Error::Unavailable`] instead. **Zero consumption is never
-//! implied by a missing power output.**
-//!
-//! **A bench is traced from its own record** ([`route`]). `bench/power.json` ([`record`]) states
-//! the supply, each contact's resistance and each load's demand; the layout and the contact table
-//! decide the path; on a routed board the board's nets do ([`board`]), cables first and then
-//! the layer and via data of 11. Each traced path is kept as a derived member ([`saved`]) that
-//! 13 can select as an experiment's parasitics. An experiment keeps its timing limits and source
-//! schedule beside its recipe ([`schedule`]).
-//!
-//! **Every supply and return is accounted for** ([`account`]): from an external supply or a
-//! removable battery through converters, connectors and conductors to each load, with usable
-//! energy, conversion losses, idle draw, startup peaks, temperature dependence and limits, each
-//! with its evidence, and every unknown limit kept visible.
-//!
-//! **A board's copper is a path calculation** ([`copper`]): its nets extracted into elements,
-//! branches split before solving, on the board's copper thickness, material and temperature; a
-//! path between two pads selected and solved; an estimated path standing for its net until it is
-//! replaced with the extracted elements. The account keeps its network ([`network`]): each loss
-//! where it is for 07, each element between its nodes for 13.
-//!
-//! **The designer's timeline is solved on that network** ([`timeline`]): boot, sensing,
-//! communication, motion, idle and shutdown, each load in its state and the parts that start
-//! together at their peaks, over the declared load and capacity ranges with a fresh and a
-//! degraded pack; the peak current, the minimum rail, the energy per task, the runtime and the
-//! assumptions that dominate them.
-
 pub mod account;
 pub mod board;
 pub mod copper;
@@ -70,19 +19,14 @@ use crate::RevisionId;
 use crate::check;
 use crate::objects::{ObjectRef, Quantity};
 
-/// Where a segment's resistance came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Estimate {
-    /// Measured on a built board or cable.
     Measured,
-    /// Taken from routed copper through [`lince_ecad::routing::inspect`].
     Routed,
-    /// Calculated from a stated length, width and stackup.
     Estimated,
 }
 
 impl Estimate {
-    /// How it is said on a report.
     pub fn label(self) -> &'static str {
         match self {
             Estimate::Measured => "measured",
@@ -92,20 +36,15 @@ impl Estimate {
     }
 }
 
-/// One modelled piece of a supply or return path.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Segment {
-    /// Where it is. Never a label or an array offset.
     pub at: ObjectRef,
-    /// The revision its ohms were taken at.
     pub revision: RevisionId,
-    /// Its resistance, ohms. One per modelled segment.
     pub ohms: f64,
     pub source: Estimate,
 }
 
 impl Segment {
-    /// A measured segment.
     pub fn measured(at: ObjectRef, revision: RevisionId, ohms: f64) -> Segment {
         Segment {
             at,
@@ -115,8 +54,6 @@ impl Segment {
         }
     }
 
-    /// A segment estimated from a track's geometry, using
-    /// [`lince_ecad::routing::track_resistance`].
     pub fn estimated_track(
         at: ObjectRef,
         revision: RevisionId,
@@ -132,7 +69,6 @@ impl Segment {
         }
     }
 
-    /// Its resistance as a readable quantity.
     pub fn quantity(&self) -> Quantity {
         Quantity {
             value: self.ohms,
@@ -142,11 +78,6 @@ impl Segment {
     }
 }
 
-/// One segment per track and per via of a routed net, from
-/// [`lince_ecad::routing::inspect`]'s closed forms.
-///
-/// Each gets its own element, so a branch is split before solving rather than summed into one
-/// lump. `at` answers the object of a copper id, so no layout identity is invented here.
 pub fn routed_segments(
     at: &dyn Fn(lince_ecad::Id) -> ObjectRef,
     revision: &RevisionId,
@@ -170,32 +101,22 @@ pub fn routed_segments(
         .collect()
 }
 
-/// One load on the path, and the rail voltage it needs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Consumer {
     pub at: ObjectRef,
-    /// Its constant demand, amperes.
     pub amps: f64,
-    /// The least rail voltage it accepts; `None` leaves the margin unknown.
     pub min_volts: Option<f64>,
 }
 
-/// The supply and return path of one circuit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PathGraph {
-    /// The source's open-circuit voltage, volts.
     pub source_volts: f64,
-    /// The segments of the path, by their location.
     pub segments: BTreeMap<ObjectRef, Segment>,
-    /// The supply side, in order from the source.
     pub supply: Vec<ObjectRef>,
-    /// The return side, in order back to the source. Empty means no return.
     pub returns: Vec<ObjectRef>,
-    /// The loads on this path, by their location.
     pub consumers: BTreeMap<ObjectRef, Consumer>,
 }
 
-/// What a replaced estimate took out of the accounting.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Removal {
     pub at: ObjectRef,
@@ -204,18 +125,14 @@ pub struct Removal {
     pub revision: RevisionId,
 }
 
-/// What replacing one segment did, stated for both calculations.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Replaced {
-    /// Removed from the loop resistance that sets the rail voltage.
     pub removed_from_voltage: Removal,
-    /// Removed from the `I²R` sum that feeds the heat study.
     pub removed_from_heat: Removal,
     pub added: Segment,
 }
 
 impl PathGraph {
-    /// A path with a source and no segments yet.
     pub fn new(source_volts: f64) -> PathGraph {
         PathGraph {
             source_volts,
@@ -226,24 +143,20 @@ impl PathGraph {
         }
     }
 
-    /// Add a segment to the supply side, in order from the source.
     pub fn push_supply(&mut self, segment: Segment) {
         self.supply.push(segment.at.clone());
         self.segments.insert(segment.at.clone(), segment);
     }
 
-    /// Add a segment to the return side, in order back to the source.
     pub fn push_return(&mut self, segment: Segment) {
         self.returns.push(segment.at.clone());
         self.segments.insert(segment.at.clone(), segment);
     }
 
-    /// Add a load.
     pub fn push_consumer(&mut self, consumer: Consumer) {
         self.consumers.insert(consumer.at.clone(), consumer);
     }
 
-    /// Remove the return side, as pulling a ground lead does.
     pub fn open_return(&mut self) -> Vec<ObjectRef> {
         let removed = std::mem::take(&mut self.returns);
         for at in &removed {
@@ -252,10 +165,6 @@ impl PathGraph {
         removed
     }
 
-    /// Replace one segment's estimate with a better one.
-    ///
-    /// The old resistance leaves **both** the voltage calculation and the heat calculation, and
-    /// both removals are returned so a test can assert that neither kept it.
     pub fn replace(&mut self, segment: &ObjectRef, with: Segment) -> Result<Replaced, Error> {
         let old = self
             .segments
@@ -280,17 +189,10 @@ impl PathGraph {
         })
     }
 
-    /// One element per modelled segment, plus the source and each load.
     pub fn elements(&self) -> Result<Vec<lince_network_solver::Element>, Error> {
         self.circuit().map(|circuit| circuit.elements)
     }
 
-    /// The loop as a circuit, with the nodes and element ids a trace reads back.
-    ///
-    /// Nodes: 0 is the source's negative terminal and the reference, 1 its positive terminal.
-    /// Each supply segment takes the next node, so a branch is a separate element rather than a
-    /// lump; every load sits between the end of the supply and the start of the return; each
-    /// return segment walks back to the reference. Supply, load and return are in series.
     fn circuit(&self) -> Result<Circuit, Error> {
         use lince_network_solver::{Element, ElementId, Model, Node};
         if self.returns.is_empty() {
@@ -374,7 +276,6 @@ impl PathGraph {
     }
 }
 
-/// A loop as the network solver takes it, with what a trace reads back.
 struct Circuit {
     elements: Vec<lince_network_solver::Element>,
     source: lince_network_solver::ElementId,
@@ -383,55 +284,36 @@ struct Circuit {
     low: lince_network_solver::Node,
 }
 
-/// The worst rail margin on a path.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Margin {
     pub at: ObjectRef,
     pub limit_v: f64,
     pub actual_v: f64,
-    /// `actual − limit`. Negative is a breach.
     pub margin_v: f64,
 }
 
-/// One completed round trip.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trip {
     pub load: ObjectRef,
-    /// The supply segments, in order from the source.
     pub supply: Vec<Segment>,
-    /// The return segments, in order back to the source.
     pub returns: Vec<Segment>,
-    /// The whole loop's resistance, ohms: supply plus return.
     pub loop_ohms: f64,
-    /// The total simultaneous demand, amperes.
     pub current_a: f64,
-    /// The voltage at the load, volts.
     pub load_volts: f64,
-    /// The loop's dissipation, watts: `I²R` over the whole round trip.
     pub loop_watts: f64,
-    /// The worst margin of any consumer with a stated limit.
     pub worst_margin: Option<Margin>,
-    /// Every consumer drawing at the same time, including the one traced.
     pub simultaneous: Vec<ObjectRef>,
-    /// Every revision the prediction rests on.
     pub revisions: BTreeSet<RevisionId>,
 }
 
-/// What a trace found.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Round {
     Complete(Trip),
-    /// The round trip does not close. No fresh verdict follows from this.
     Incomplete {
         missing: ObjectRef,
     },
 }
 
-/// Follow the supply out and the return back from one load.
-///
-/// The loop resistance is the whole round trip, the current is every simultaneous consumer
-/// together, and the margin is the worst of those with a stated limit. A path with no return
-/// answers [`Round::Incomplete`], naming the load whose return is gone.
 pub fn trace(from: &ObjectRef, graph: &PathGraph) -> Round {
     if graph.returns.is_empty() || !graph.consumers.contains_key(from) {
         return Round::Incomplete {
@@ -507,11 +389,6 @@ pub fn trace(from: &ObjectRef, graph: &PathGraph) -> Round {
     })
 }
 
-/// A path and the last prediction it produced.
-///
-/// When a retrace comes back [`Round::Incomplete`] the prior prediction is kept exactly as it
-/// was and [`Path::verdict`] answers [`check::Status::Inconclusive`]: a broken return withholds a
-/// verdict rather than producing a failing one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Path {
     pub graph: PathGraph,
@@ -528,7 +405,6 @@ impl Path {
         }
     }
 
-    /// Trace again, keeping the prior prediction when the circuit does not close.
     pub fn retrace(&mut self, from: &ObjectRef) -> Round {
         let round = trace(from, &self.graph);
         match &round {
@@ -541,12 +417,10 @@ impl Path {
         round
     }
 
-    /// The last complete prediction. Preserved across an incomplete retrace.
     pub fn prior(&self) -> Option<&Trip> {
         self.prior.as_ref()
     }
 
-    /// The verdict the path currently supports.
     pub fn verdict(&self) -> check::Status {
         match (&self.incomplete, &self.prior) {
             (Some(_), _) => check::Status::Inconclusive,
@@ -560,25 +434,15 @@ impl Path {
     }
 }
 
-/// An ideal series divider at one operating point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Divider {
-    /// The series current, amperes.
     pub amps: f64,
-    /// The voltage at the tap, volts.
     pub sense_v: f64,
-    /// The upper resistor's dissipation, watts.
     pub upper_w: f64,
-    /// The lower resistor's dissipation, watts.
     pub lower_w: f64,
-    /// What the source delivers, watts.
     pub supplied_w: f64,
 }
 
-/// The operating point of an ideal two-resistor divider with an ideal probe.
-///
-/// With 5 V across two 1 kΩ resistors this is 2.5 mA, 6.25 mW in each resistor and 12.5 mW
-/// supplied.
 pub fn series_divider(volts: f64, upper_ohms: f64, lower_ohms: f64) -> Result<Divider, Error> {
     let total = upper_ohms + lower_ohms;
     if !(total.is_finite() && total > 0.0 && upper_ohms > 0.0 && lower_ohms > 0.0) {
@@ -596,9 +460,6 @@ pub fn series_divider(volts: f64, upper_ohms: f64, lower_ohms: f64) -> Result<Di
     })
 }
 
-/// The energy of a sequence of `(watts, seconds)` intervals, joules.
-///
-/// 2 W for 15 minutes then 6 W for 45 minutes is 18 kJ, which is 5 Wh.
 pub fn energy(intervals: &[(f64, f64)]) -> Quantity {
     let joules: f64 = intervals.iter().map(|(w, s)| w * s).sum();
     Quantity {
@@ -608,25 +469,17 @@ pub fn energy(intervals: &[(f64, f64)]) -> Quantity {
     }
 }
 
-/// The 30 % to 70 % rise of a line released to charge through a pull-up: `R·C·ln(7/3)`.
-///
-/// With a 1 kΩ pull-up, 100 pF gives 84.73 ns and 200 pF gives 169.46 ns.
 pub fn rise_30_70(ohms: f64, farads: f64) -> f64 {
     ohms * farads * (7.0_f64 / 3.0).ln()
 }
 
-/// How a rise time stands against a stated limit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Timing {
-    /// Inside the limit, with the margin in seconds.
     Within { margin_s: f64 },
-    /// Past the limit, by this many seconds.
     Exceeded { over_s: f64 },
-    /// No limit is stated, so the margin is **unknown** — not met, and not zero.
     Unknown,
 }
 
-/// The margin of `rise_s` against `limit_s`. Removing the specification gives an unknown margin.
 pub fn timing_margin(rise_s: f64, limit_s: Option<f64>) -> Timing {
     match limit_s {
         None => Timing::Unknown,
@@ -639,15 +492,6 @@ pub fn timing_margin(rise_s: f64, limit_s: Option<f64>) -> Timing {
     }
 }
 
-/// The energy an ideal source delivers to a blinking lamp over whole cycles, analytically.
-///
-/// Per cycle the source supplies the LED branch at `led_amps` for `on_seconds` at `supply_v`, and
-/// charges the timing capacitor from `low_v` to `high_v`, which costs `C·(high − low)·supply_v`
-/// at the source whatever the resistor dissipates on the way. The low phase discharges to the
-/// return and costs the source nothing.
-///
-/// With 5 V, 10 mA, 0.5 s on, 10 µF between 5/3 V and 10/3 V this is 25.083333 mJ per cycle, so
-/// 60 cycles cost 1.505 J.
 pub fn lamp_energy(
     cycles: u32,
     supply_v: f64,
@@ -666,18 +510,12 @@ pub fn lamp_energy(
     }
 }
 
-/// What asking about a lamp's power can ask for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Question {
-    /// The energy of whole cycles at the validated supply, values and initial phase.
     CycleEnergy,
-    /// What the first interval costs before the oscillation settles.
     Startup,
-    /// What a cycle cut short costs.
     InterruptedCycle,
-    /// The greatest instantaneous current.
     PeakDemand,
-    /// The voltage of a rail shared with other loads.
     SharedRail,
 }
 
@@ -693,45 +531,26 @@ impl Question {
     }
 }
 
-/// What an interval model took over, and what it answers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Adopted {
-    /// The energy counted, once.
     pub counted_once: Quantity,
-    /// The electrical loads removed from the accounting at the same moment.
     pub removed_electrical: Vec<String>,
 }
 
-/// The energy accounting of one run.
-///
-/// An interval model's energy is counted **once**, at the moment it takes over, and the detailed
-/// electrical load it replaces leaves the accounting at the same moment. Asking a question the
-/// interval model cannot answer gets [`Error::Unavailable`] naming the model needed — never a
-/// zero.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Accounting {
     counted: BTreeMap<String, Quantity>,
     electrical_loads: BTreeSet<String>,
-    /// What each counted estimate was checked against, when it says.
     bases: BTreeMap<String, Basis>,
-    /// Estimates a changed input expired, with why, until a rechecked one replaces them.
     expired: BTreeMap<String, String>,
-    /// The material revision the accounting currently stands at, once one is stated.
     material: Option<RevisionId>,
-    /// Objects whose estimate one changed input expired, with the revision a recheck must stand
-    /// at ([`Accounting::expire`]). Nothing is counted for them until [`Accounting::recheck`].
     pending: BTreeMap<String, RevisionId>,
 }
 
-/// What an interval estimate was checked against before it was used: the material revision of
-/// the parts that set its timing, and the period and charging contribution that check found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Basis {
-    /// The material revision the timing parts stood at.
     pub material: RevisionId,
-    /// The checked period, seconds.
     pub period_s: f64,
-    /// The checked charging contribution per cycle at the source, joules.
     pub charge_j: f64,
 }
 
@@ -744,7 +563,6 @@ impl Accounting {
         Accounting::default()
     }
 
-    /// Declare a detailed electrical load that is currently accounted for.
     pub fn add_electrical(&mut self, object: &str) {
         let overlapping = self.counted.keys()
             .filter(|name|within(object,name)||within(name,object)).cloned().collect::<Vec<_>>();
@@ -755,20 +573,14 @@ impl Accounting {
         self.electrical_loads.insert(object.to_string());
     }
 
-    /// The energies counted so far, by object.
     pub fn counted(&self) -> &BTreeMap<String, Quantity> {
         &self.counted
     }
 
-    /// The detailed electrical loads still in the accounting.
     pub fn electrical_loads(&self) -> &BTreeSet<String> {
         &self.electrical_loads
     }
 
-    /// Let an interval model take over `object`'s accounting.
-    ///
-    /// Counting the same object twice is refused: that is exactly the double count the interval
-    /// handover exists to avoid.
     pub fn adopt_interval(&mut self, object: &str, energy: Quantity) -> Result<Adopted, Error> {
         if object.trim().is_empty() || energy.unit!="J" || !energy.value.is_finite() || energy.value < 0. {
             return Err(Error::Refused("Supply finite, nonnegative interval energy in joules".into()));
@@ -795,11 +607,6 @@ impl Accounting {
         })
     }
 
-    /// Let an interval model take over `object`'s accounting with the check it rests on.
-    ///
-    /// As [`Accounting::adopt_interval`], and the estimate remembers its [`Basis`]. After a
-    /// material change has expired an earlier estimate, only one rechecked against the current
-    /// material revision may take its place.
     pub fn adopt_interval_on(
         &mut self,
         object: &str,
@@ -827,10 +634,6 @@ impl Accounting {
         Ok(adopted)
     }
 
-    /// The interval model gives `object` back: its counted estimate leaves the accounting, with
-    /// any basis or expiry, and, when `electrical`, its detailed load returns, as when a lamp
-    /// goes back into detail. Without `electrical` nothing of it is counted, as when its supply
-    /// is cut. Returns the estimate that left.
     pub fn release(&mut self, object: &str, electrical: bool) -> Option<Quantity> {
         let left = self.counted.remove(object);
         self.bases.remove(object);
@@ -844,10 +647,6 @@ impl Accounting {
         left
     }
 
-    /// One object's input changed to `to` (its own timing part forked, its strip's material
-    /// revised): its estimate leaves the count and stays unavailable with `reason`, however the
-    /// lamp looks, until [`Accounting::recheck`] adopts one checked against `to`. Every other
-    /// object keeps its estimate. Returns whether an estimate was counted.
     pub fn expire(&mut self, object: &str, to: &RevisionId, reason: String) -> bool {
         let had = self.counted.remove(object).is_some();
         self.bases.remove(object);
@@ -856,13 +655,10 @@ impl Accounting {
         had
     }
 
-    /// The revision an expired object's recheck must stand at, while it waits for one.
     pub fn awaiting(&self, object: &str) -> Option<&RevisionId> {
         self.pending.get(object)
     }
 
-    /// A rechecked estimate for an object [`Accounting::expire`] expired: checked against the
-    /// revision it expired to, with a positive period and a finite charging contribution.
     pub fn recheck(
         &mut self,
         object: &str,
@@ -892,15 +688,10 @@ impl Accounting {
         Ok(adopted)
     }
 
-    /// The check an estimate rests on, when it was adopted with one.
     pub fn basis(&self, object: &str) -> Option<&Basis> {
         self.bases.get(object)
     }
 
-    /// The material changed: every estimate checked against another revision expires, however
-    /// the lamp looks, and stays unavailable until a rechecked estimate replaces it. Returns the
-    /// expired objects. The detailed loads the estimates replaced do not come back: their energy
-    /// is unknown, not zero, until it is counted again.
     pub fn material_changed(&mut self, to: &RevisionId) -> Vec<String> {
         let stale: Vec<String> = self
             .bases
@@ -925,11 +716,6 @@ impl Accounting {
         stale
     }
 
-    /// Answer a question about `object` from what the interval model established.
-    ///
-    /// Only [`Question::CycleEnergy`] is answerable from whole cycles at a validated supply. The
-    /// rest need a model for the new question. An object with nothing counted is also
-    /// unavailable: a missing power output never means zero consumption.
     pub fn ask(&self, object: &str, question: Question) -> Result<Quantity, Error> {
         match question {
             Question::CycleEnergy => {

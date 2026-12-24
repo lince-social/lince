@@ -1,7 +1,3 @@
-//! Codec tests against the reference `.ailuros` package. Every expectation is
-//! taken from the Records: the three nets and seven terminals of 10, the
-//! `J1_Test` and `R_Test` pads of 09, the board islands of 11, the blank project
-//! of 01 and the lossless editing policy of Package.
 use lince_ecad::kicad::board::{BoardFile, DiscrepancyKind, PadRef};
 use lince_ecad::kicad::edit::{self, Change, Edit, Support, Target};
 use lince_ecad::kicad::footprint::{DrillHole, FootprintFile, PadKind, PadShape};
@@ -16,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::PathBuf;
 
-/// Every `electronics/` member of the reference package.
 const MEMBERS: [&str; 7] = [
     "electronics/divider.kicad_pro",
     "electronics/divider.kicad_sch",
@@ -32,7 +27,6 @@ fn package() -> PathBuf {
         .join("../../institute/trails/final/ailuros/examples/Divider.ailuros")
 }
 
-/// Read one member straight out of the reference zip.
 fn member(name: &str) -> Vec<u8> {
     let path = package();
     let file =
@@ -69,7 +63,6 @@ fn board_file() -> BoardFile {
     .unwrap_or_else(|why| panic!("{why}"))
 }
 
-/// Net name to the `Reference.Pin` names of its terminals.
 fn named_groups(sheet: &SheetFile, graph: &SheetGraph) -> BTreeMap<String, BTreeSet<String>> {
     let mut out = BTreeMap::new();
     for (index, pins) in graph.groups.iter().enumerate() {
@@ -1620,9 +1613,6 @@ fn splicing_rewrites_only_the_affected_span() {
 }
 
 
-/// A blank sheet that already carries the project library definitions, which is
-/// what **New sheet** leaves behind once the `Ailuros` nickname is registered.
-/// It has no instances, no wires and no labels.
 const STOCKED_BLANK: &[u8] = br#"(kicad_sch (version 20260306) (generator "lince")
   (uuid "55555555-0000-4000-8000-000000000001") (paper "A4")
   (lib_symbols
@@ -1644,9 +1634,6 @@ const STOCKED_BLANK: &[u8] = br#"(kicad_sch (version 20260306) (generator "lince
   (sheet_instances (path "/" (page "1"))))
 "#;
 
-/// The eighteen edits that author the divider on `STOCKED_BLANK`: three symbols where the
-/// worked example places them, eight wires, the junction joining R1.2 to R2.1 and six global
-/// labels with the Record's exact names.
 fn divider_edits() -> Vec<Edit> {
     let mut ids = Identities::seeded("author-divider");
     let mut edits = Vec::new();
@@ -1715,8 +1702,6 @@ fn divider_edits() -> Vec<Edit> {
     edits
 }
 
-/// The divider as Lince's writer stages it from `STOCKED_BLANK`: the staged sheet bytes, the
-/// comparison the staging ran and the files it was staged over.
 fn authored_divider() -> (Vec<u8>, edit::Staged, BTreeMap<String, Source>) {
     let edits = divider_edits();
     assert_eq!(
@@ -2155,10 +2140,6 @@ fn removing_an_authored_symbol_undoes_an_accepted_proposal() {
 }
 
 
-/// A board carrying a decorated surface footprint: silkscreen, a courtyard, fabrication
-/// graphics, a free text, a polygon, a plain pad and a custom pad built from primitives with a
-/// chamfer. Written in the dense style the reference board and this codec both use, so every
-/// field a flip has to rewrite shares its line with the construct that opened it.
 const DECORATED_BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
   (general (thickness 1.6)) (paper "A4")
   (layers
@@ -2200,10 +2181,8 @@ const DECORATED_BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince
     (layer "Edge.Cuts") (uuid "9a510d2b-744a-40a6-aaeb-000000000230")))
 "#;
 
-/// The UUID of the decorated placement.
 const DECORATED: &str = "9a510d2b-744a-40a6-aaeb-000000000200";
 
-/// Apply one change to board bytes and return the new bytes.
 fn write_decorated(bytes: &[u8], uuid: &str, change: Change) -> Result<Vec<u8>, String> {
     let mut files = BTreeMap::from([(
         "board.kicad_pcb".to_string(),
@@ -2222,7 +2201,6 @@ fn write_decorated(bytes: &[u8], uuid: &str, change: Change) -> Result<Vec<u8>, 
     Ok(staged.bytes["board.kicad_pcb"].clone())
 }
 
-/// Net name to the `Reference.Pad` names a board declares on its pads.
 fn declared(board: &BoardFile) -> BTreeMap<String, BTreeSet<String>> {
     let mut groups: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for placement in board.placements() {
@@ -2237,11 +2215,6 @@ fn declared(board: &BoardFile) -> BTreeMap<String, BTreeSet<String>> {
     groups
 }
 
-/// A footprint with silkscreen, a courtyard, fabrication graphics, a free text, a polygon and a
-/// custom pad is flipped, not refused: every local y changes sign, every angle is negated,
-/// every `F.*` layer becomes its `B.*` partner, the text takes the back side's
-/// `(justify mirror)` marker and the chamfered corners exchange top for bottom. Flipping twice
-/// returns the file byte for byte, and the three terminal groups survive the flip.
 #[test]
 fn a_decorated_footprint_flips_onto_the_other_face_and_returns() {
     let original = DECORATED_BOARD.as_bytes().to_vec();
@@ -2340,8 +2313,6 @@ fn a_decorated_footprint_flips_onto_the_other_face_and_returns() {
     );
 }
 
-/// A zone or a group inside a footprint reaches objects this codec keeps without interpreting,
-/// so flipping the placement is refused by name with its source line and the file is untouched.
 #[test]
 fn a_footprint_carrying_a_zone_is_refused_by_name() {
     for construct in ["zone", "group"] {
@@ -2383,10 +2354,6 @@ fn a_footprint_carrying_a_zone_is_refused_by_name() {
     }
 }
 
-/// A 3D model's offset and turn are stated relative to the footprint's own anchor, which a flip
-/// does not move, and KiCad's own `FOOTPRINT::Flip` never reads `Models()` — only
-/// `MoveAnchorPosition`, which redefines that frame, does. So a footprint carrying one flips
-/// like any other and the `(model ...)` line is carried through byte for byte.
 #[test]
 fn a_footprint_carrying_a_model_flips_and_carries_it_through() {
     const MODEL: &str = r#"(model "${KIPRJMOD}/Decorated.step" (offset (xyz 0 0.5 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 90)))"#;
@@ -2436,8 +2403,6 @@ fn a_footprint_carrying_a_model_flips_and_carries_it_through() {
     );
 }
 
-/// A field that opens its own line cannot be rewritten where it sits without reflowing the
-/// file, which would cost the exact double flip, so the flip refuses it by name instead.
 #[test]
 fn a_reflowed_field_is_refused_rather_than_rewritten() {
     let text = DECORATED_BOARD.replace(
@@ -2466,7 +2431,6 @@ fn a_reflowed_field_is_refused_rather_than_rewritten() {
 }
 
 
-/// Runs `kicad-cli` in `dir`; it must be on the path (`nix develop .#ailuros-tools`).
 fn kicad_cli(args: &[&str], dir: &std::path::Path) {
     let out = std::process::Command::new("kicad-cli")
         .args(args)
@@ -2483,9 +2447,6 @@ fn kicad_cli(args: &[&str], dir: &std::path::Path) {
     );
 }
 
-/// What KiCad itself derives from one sheet: every net of its `kicadsexpr` netlist as the
-/// `Reference.Pin` names of its nodes, by net name, and every pin its ERC reports as not
-/// connected.
 struct KicadReading {
     nets: BTreeMap<String, BTreeSet<String>>,
     not_connected: BTreeSet<String>,
@@ -2569,10 +2530,6 @@ fn kicad_reading(name: &str, bytes: &[u8]) -> KicadReading {
     }
 }
 
-/// Lince's reading of one sheet compared with KiCad's own, for the same bytes: the partition of
-/// every terminal into nets, an untouched terminal being a net of its own as in KiCad's
-/// netlist; the name of every labelled net; and the pins KiCad's ERC calls not connected, which
-/// include a visible pin connected only to the hidden pads of its own stack.
 fn agrees_with_kicad(name: &str, bytes: &[u8]) -> SheetGraph {
     let sheet =
         SheetFile::parse(&format!("{name}.kicad_sch"), bytes).unwrap_or_else(|why| panic!("{why}"));
@@ -2613,10 +2570,6 @@ fn agrees_with_kicad(name: &str, bytes: &[u8]) -> SheetGraph {
     graph
 }
 
-/// The sheets Lince reads and writes, partitioned by KiCad itself: the reference divider; the
-/// divider Lince's writer authors from a blank sheet; the reference with J1.2's wire removed
-/// and written back by Lince; a bare crossing, the same crossing with a junction, and one pin
-/// marked intentionally open. KiCad's netlist and ERC are the reference throughout.
 #[test]
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn every_sheet_partition_is_the_one_kicad_derives() {
@@ -2652,12 +2605,6 @@ fn every_sheet_partition_is_the_one_kicad_derives() {
     assert_eq!(graph.open.len(), 1, "R7.1 is marked open");
 }
 
-/// 09, the explicit terminal map read by KiCad itself: `U_Test` drawn in **New component** with a
-/// signal unit and a ground unit, pads 5 and EP joined to GND through hidden passive pins stacked
-/// under pin 3, IN configurable as SDA, placed unit by unit by the editor's own preview. IN and
-/// OUT are joined by a label so no pin is left alone. KiCad's netlist must state the same two
-/// nets Lince's sheet reader derives: U1.1 with U1.2, and U1.3 with U1.5 and U1.EP, the stacked
-/// pins joined with no wire and no hidden pin joining a net of its own name.
 #[test]
 #[ignore = "needs nix develop .#ailuros-tools"]
 fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
@@ -2735,8 +2682,6 @@ fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
     );
 }
 
-/// Line numbers count LF bytes before the offset, including in CRLF input.
-/// Check every byte boundary, including those inside a multibyte character.
 #[test]
 fn board_locations_follow_the_current_bytes_after_rewrite_or_refusal() {
     use lince_ecad::kicad::sexpr::{Atom, Node};

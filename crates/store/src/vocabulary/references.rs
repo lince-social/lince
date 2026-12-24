@@ -1,5 +1,3 @@
-//! References pinned to exact vocabulary definitions and conversion versions.
-
 use nucleus::{
     valid_uid,
     vocabulary::{
@@ -12,10 +10,6 @@ use sqlx::{SqliteConnection, query_as};
 use super::invalid;
 use crate::StoreError;
 
-/// Reads the latest meaning reference in the concept's source vocabulary.
-///
-/// # Errors
-/// Returns an error for an invalid concept, an unavailable version or membership, or a failed read.
 pub async fn current_meaning_reference_on(
     connection: &mut SqliteConnection,
     concept: &str,
@@ -46,10 +40,6 @@ pub async fn current_meaning_reference_on(
     reference(&vocabulary, concept, revision, definition, created_at)
 }
 
-/// Reads a conversion and the exact endpoint definitions saved with its revision.
-///
-/// # Errors
-/// Returns an error if the version, endpoint membership, or stored ratio is invalid or unavailable.
 pub async fn conversion_reference_on(
     connection: &mut SqliteConnection,
     from_vocabulary: &str,
@@ -80,10 +70,6 @@ pub async fn conversion_reference_on(
     .map_err(invalid)
 }
 
-/// Reads an exact meaning version through its membership in the selected vocabulary.
-///
-/// # Errors
-/// Returns an error if the saved version or membership is unavailable, invalid, or unreadable.
 pub async fn meaning_reference_on(
     connection: &mut SqliteConnection,
     vocabulary: &str,

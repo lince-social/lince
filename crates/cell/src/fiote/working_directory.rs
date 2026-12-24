@@ -71,7 +71,6 @@ impl Host {
         save(&path, &validated_project(project)?)
     }
 
-    /// Resolve once so both the prompt and the tools use the same folder and access.
     pub(super) async fn turn_project(
         &self,
         record: &str,
@@ -174,9 +173,6 @@ impl Host {
         Ok(config)
     }
 
-    /// Check, model discovery and login for a saved program must use the
-    /// folder a message would use. An unsaved setup form can be trying a
-    /// different program or folder, so leave its explicit choice intact.
     pub(super) async fn agent_launch(
         &self,
         record: &str,

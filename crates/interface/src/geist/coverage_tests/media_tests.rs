@@ -1,5 +1,3 @@
-//! Mount a real Square in the private Content harness. The pipeline checks
-//! use generated samples and a memory-only recording on a controlled clock.
 use super::*;
 use crate::geist::media::{
     self, Activation, Adapter, Inputs, Instruction, Patch, Pipeline, Processor, PulseUtterance,

@@ -1,7 +1,3 @@
-//! Three-point, low speed ground model. Velocity constraints on the two
-//! driven wheels are projected onto individual Coulomb disks. The caster
-//! swivels freely. Vertical and pitch balance use a rigid quasi-static base.
-//! The prediction ends at lift-off, before free flight or rollover.
 use super::study::{ContactParameters, Travel};
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +35,6 @@ impl Surface {
         }
         Ok(())
     }
-    /// Height, gradient and curvature of a raised cosine above the grade.
     fn profile(self, x: f64) -> [f64; 3] {
         let Some(t) = self.threshold else {
             return [0.; 3];
@@ -70,7 +65,6 @@ pub struct Chassis {
 #[serde(deny_unknown_fields)]
 pub struct Prediction {
     pub pose: Travel,
-    /// Centre velocity in world axes tangent to the grade, and yaw rate.
     pub velocity: [f64; 3],
     pub speed_m_s: f64,
     pub forces_n: [[f64; 3]; 3],
@@ -114,21 +108,14 @@ fn sight_line(ray: V, heading: f64, grade: f64, up: f64, bank: f64) -> V {
     [x, y, z]
 }
 
-/// At the end of a held command the two axle speeds are affine in
-/// contact torque. The motor owns wheel spin. The chassis owns translation
-/// and yaw, including the mass and yaw contributions of both wheels.
 #[derive(Clone,Copy,Debug)]
 pub struct Powered {
     pub initial:[f64;2],
     pub free:[f64;2],
-    /// End angular speed lost per N m at either shaft.
     pub response:[[f64;2];2],
 }
 
 impl Chassis {
-    /// Wheel speeds are prescribed. Body travel is determined by impulses.
-    /// The predictor is independent of the ideal trace except for its two
-    /// wheel angles, wheel odometry, and the shared initial position.
     pub fn predict(
         self,
         road: Surface,
@@ -141,8 +128,6 @@ impl Chassis {
         self.advance(road,contact,command,prior,ray,dt,None)
     }
 
-    /// Constrain the two driven wheels and the chassis in the same
-    /// friction solve. No angle command is used on the powered path.
     pub fn powered(self, road:Surface,contact:ContactParameters,prior:&Prediction,
         ray:V,dt:f64,axle:Powered)->Result<Prediction,String>{
         let b=axle.response;

@@ -1,15 +1,3 @@
-//! Tile payloads (D05.2, RP.R2): 12-byte vertices — positions quantised to 16 bits in the tile's
-//! box, octahedral normals in two signed bytes, texture coordinates in 16 bits over the tile's
-//! range — against the 28 bytes of the arena's [`Vertex`]; block-compressed textures
-//! ([`super::texture`]); and a compact byte form for the disk cache and transfer.
-//!
-//! **The byte form.** No meshoptimizer crate is locked, so the codec is written here in its spirit:
-//! a fixed header, then every vertex as the zig-zag LEB128 deltas of its seven components from the
-//! previous vertex, then every index as the zig-zag LEB128 delta from the previous index, then the
-//! texture blocks as they are. Decoding checks every count against fixed limits and every index
-//! against the vertex count before allocating, so a hostile payload is refused, never trusted
-//! (B15's decode limits).
-
 use super::id::TileId;
 use super::texture::{Format, Texture};
 use crate::gpu::Vertex;
@@ -18,34 +6,23 @@ use crate::mesh::MeshData;
 use bytemuck::{Pod, Zeroable};
 use std::ops::Range;
 
-/// Bytes of one packed vertex.
 pub const VERTEX_BYTES: usize = std::mem::size_of::<PackedVertex>();
-/// The most vertices a payload may hold.
 pub const MAX_VERTICES: usize = 1 << 20;
-/// The most indices a payload may hold.
 pub const MAX_INDICES: usize = 3 << 21;
-/// The widest texture side a payload may hold.
 pub const MAX_TEXTURE_SIDE: u32 = 2048;
-/// The most textures a payload may hold.
 pub const MAX_TEXTURES: usize = 4;
-/// The most child regions (an octree's eight).
 pub const MAX_PARTS: usize = 8;
 
 const MAGIC: &[u8; 4] = b"LTP1";
 
-/// One vertex of a payload. 12 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
 pub struct PackedVertex {
-    /// Position in the product's box, 0–65535 along each axis.
     pub pos: [u16; 3],
-    /// Octahedral unit normal, each component −127–127.
     pub normal: [i8; 2],
-    /// Texture coordinates over the product's range, 0–65535.
     pub uv: [u16; 2],
 }
 
-/// The box positions are quantised in: its low corner in the layer's frame and its size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QuantBox {
     pub origin: DVec3,
@@ -53,7 +30,6 @@ pub struct QuantBox {
 }
 
 impl QuantBox {
-    /// The box around `points` (a point box grows to a millimetre).
     pub fn around(points: impl Iterator<Item = DVec3>) -> QuantBox {
         let mut lo = DVec3::splat(f64::MAX);
         let mut hi = DVec3::splat(f64::MIN);
@@ -84,7 +60,6 @@ impl QuantBox {
         ]
     }
 
-    /// A quantised position relative to the box's origin.
     pub fn local(&self, q: [u16; 3]) -> Vec3 {
         Vec3::new(
             q[0] as f32 / 65535.0 * self.extent.x,
@@ -93,13 +68,11 @@ impl QuantBox {
         )
     }
 
-    /// The largest distance quantisation moves a point along each axis.
     pub fn tolerance(&self) -> Vec3 {
         self.extent * (0.5 / 65535.0)
     }
 }
 
-/// Octahedral encoding of a unit normal in two signed bytes.
 pub fn oct8(n: Vec3) -> [i8; 2] {
     let n = n.normalize_or_zero();
     let l1 = n.x.abs() + n.y.abs() + n.z.abs();
@@ -117,7 +90,6 @@ pub fn oct8(n: Vec3) -> [i8; 2] {
     [q(x), q(y)]
 }
 
-/// Inverse of [`oct8`].
 pub fn oct8_decode(v: [i8; 2]) -> Vec3 {
     let (x, y) = (v[0] as f32 / 127.0, v[1] as f32 / 127.0);
     let z = 1.0 - x.abs() - y.abs();
@@ -129,22 +101,16 @@ pub fn oct8_decode(v: [i8; 2]) -> Vec3 {
     Vec3::new(nx, ny, z).normalize_or_zero()
 }
 
-/// A decoded product of one tile of one layer at one revision.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Product {
     pub layer: u32,
     pub tile: TileId,
-    /// The layer's revision the product was made from.
     pub revision: u64,
     pub bounds: QuantBox,
-    /// Texture coordinates' range: `[u0, v0, du, dv]`.
     pub uv_box: [f32; 4],
     pub vertices: Vec<PackedVertex>,
     pub indices: Vec<u32>,
-    /// Index counts of the regions of the tile's children, in child order: a node drawn while some
-    /// children replace it leaves their regions out.
     pub parts: Vec<u32>,
-    /// The largest distance between this product and its source, in the layer's units.
     pub error: f32,
     pub textures: Vec<Texture>,
 }
@@ -154,7 +120,6 @@ impl Product {
         self.indices.len() / 3
     }
 
-    /// The index ranges of the children's regions.
     pub fn part_ranges(&self) -> Vec<Range<u32>> {
         let mut at = 0u32;
         self.parts
@@ -167,7 +132,6 @@ impl Product {
             .collect()
     }
 
-    /// The index ranges to draw when the children in `mask` (bit `i`: child `i`) are drawn instead.
     pub fn ranges_masked(&self, mask: u8) -> Vec<Range<u32>> {
         if self.parts.is_empty() {
             return if mask == 0 {
@@ -189,20 +153,16 @@ impl Product {
         out
     }
 
-    /// Bytes of indices when uploaded: 16-bit while the vertices allow it.
     pub fn index_width(&self) -> usize {
         if self.vertices.len() <= 1 << 16 { 2 } else { 4 }
     }
 
-    /// Bytes a draw of this payload uploads: packed vertices, indices and texture blocks.
     pub fn packed_bytes(&self) -> usize {
         self.vertices.len() * VERTEX_BYTES
             + self.indices.len() * self.index_width()
             + self.textures.iter().map(|t| t.blocks.len()).sum::<usize>()
     }
 
-    /// Bytes of the same content uncompressed: arena vertices of 28 bytes, 32-bit indices, RGBA8
-    /// and RG8 texels.
     pub fn source_bytes(&self) -> usize {
         self.vertices.len() * std::mem::size_of::<Vertex>()
             + self.indices.len() * 4
@@ -213,19 +173,16 @@ impl Product {
                 .sum::<usize>()
     }
 
-    /// Bytes held in memory while decoded.
     pub fn decoded_bytes(&self) -> usize {
         self.vertices.len() * VERTEX_BYTES
             + self.indices.len() * 4
             + self.textures.iter().map(|t| t.blocks.len()).sum::<usize>()
     }
 
-    /// The vertex position relative to the box's origin.
     pub fn local_position(&self, v: &PackedVertex) -> Vec3 {
         self.bounds.local(v.pos)
     }
 
-    /// The vertex's texture coordinates.
     pub fn uv(&self, v: &PackedVertex) -> [f32; 2] {
         [
             self.uv_box[0] + v.uv[0] as f32 / 65535.0 * self.uv_box[2],
@@ -233,8 +190,6 @@ impl Product {
         ]
     }
 
-    /// The product as one mesh of the arena of today's opaque pass (positions relative to
-    /// `bounds.origin`, which is where its object stands). CPU fallback only.
     pub fn to_mesh_data(&self) -> MeshData {
         let vertices: Vec<Vertex> = self
             .vertices
@@ -255,7 +210,6 @@ impl Product {
         data
     }
 
-    /// Payload sizes, given the length of its byte form.
     pub fn sizes(&self, encoded: usize) -> Sizes {
         Sizes {
             products: 1,
@@ -270,17 +224,13 @@ impl Product {
     }
 }
 
-/// Payload sizes, summed over products.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Sizes {
     pub products: usize,
     pub vertices: usize,
     pub triangles: usize,
-    /// Uncompressed: 28-byte vertices, 32-bit indices, RGBA8 or RG8 texels.
     pub source: usize,
-    /// As uploaded: 12-byte vertices, 16- or 32-bit indices, texture blocks.
     pub packed: usize,
-    /// The byte form on disk.
     pub encoded: usize,
     pub texture_source: usize,
     pub texture_blocks: usize,
@@ -299,7 +249,6 @@ impl Sizes {
     }
 }
 
-/// What decoding refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PayloadError(pub String);
 
@@ -327,7 +276,6 @@ fn put_varint(out: &mut Vec<u8>, mut v: u64) {
     out.push(v as u8);
 }
 
-/// The byte form of a product.
 pub fn encode(p: &Product) -> Vec<u8> {
     let mut out = Vec::with_capacity(96 + p.vertices.len() * 8 + p.indices.len() * 2);
     out.extend_from_slice(MAGIC);
@@ -463,7 +411,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// A product from its byte form, every count and index checked.
 pub fn decode(bytes: &[u8]) -> Result<Product, PayloadError> {
     let mut r = Reader { bytes, at: 0 };
     if r.take(4)? != MAGIC {

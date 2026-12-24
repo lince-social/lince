@@ -1,6 +1,3 @@
-//! Drive the same private Cell, queue and worker registry as an interactive
-//! laboratory session. Each proof needs a rejected request and an observable
-//! result. Training proofs additionally need a committed checkpoint.
 use super::*;
 use management::Receipts;
 #[path="laboratory/studies.rs"]

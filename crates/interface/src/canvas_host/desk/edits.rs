@@ -1,13 +1,9 @@
-//! Narrow edits on ordinary native placements. All validation, including
-//! resolving forward links, completes before the single journal commit.
 use super::*;
 use crate::adding::{NewItem, new_placement};
 use lince_controls::theme::{Token, TokenOverrides, TokenValue};
 use lince_sands::sand::TextArea;
 use lince_scene::{Group, NewPlacement, PlacementValue, Value as Setting, WorldPos, ZAt};
 
-/// Keep optimistic journal checks in one place. Tests use the same operations
-/// on an isolated scene and can interleave user edits before commit.
 pub(super) trait Canvas {
     fn read(&mut self) -> Result<(View, u64, Scene), String>;
     fn commit(
@@ -52,9 +48,6 @@ struct Piece {
     tone: Option<String>,
 }
 
-/// A new note or label can ask for its own button in one object. Expand
-/// it before grouping, layout and validation so the saved sketch has the
-/// same two independent pieces and local link as an explicit square.
 fn pair_buttons(list: &mut Vec<Piece>, pieces: &Pieces, automatic: bool) -> Result<(), String> {
     if !list.iter().any(|p| p.button.is_some()) {
         return Ok(());
@@ -135,10 +128,6 @@ fn alias(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// A model may say "Gate 12" instead of "gate12". Keep every possible id
-/// literal. For a new button, words that cannot be an id can name exactly
-/// one fixed label created in its group by this same edit. Never search the
-/// canvas, guess between duplicates or relink a person's existing button.
 fn button_target<'a>(button: &'a Piece, batch: &'a [Piece]) -> Option<&'a str> {
     let target = button.target.as_deref()?;
     if button.kind.as_deref() != Some("square")
@@ -281,9 +270,6 @@ fn free_near(
     }
 }
 
-/// A list has one toggle per editable item in the same group. Match the
-/// actual links, even when several buttons have the same caption. Leave
-/// mixed cards, shared targets and unrelated groups in their supplied order.
 fn list_buttons(pieces: &[Piece]) -> Option<BTreeMap<&str, usize>> {
     let group = pieces.first()?.group.as_ref()?;
     let mut notes = BTreeSet::new();
@@ -307,9 +293,6 @@ fn list_buttons(pieces: &[Piece]) -> Option<BTreeMap<&str, usize>> {
     (notes.len() >= 2 && notes.iter().eq(buttons.keys())).then_some(buttons)
 }
 
-/// Give a new, unpositioned sketch real positions in the journal. Otherwise
-/// the display separates overlapping pieces but inspection, saving and later
-/// edits still see every centre at the origin.
 fn arrange(
     scene: &Scene,
     ws: Pid,
@@ -378,9 +361,6 @@ fn arrange(
     Ok(())
 }
 
-/// Store placement is intentionally separate from copying a saved sketch.
-/// Resolve exact public names and common "Demeter Sand" / "Demeter" shorthand.
-/// Never guess from a partial match or synthesize a multi-item placement.
 pub(super) fn store_castle(request: &Value) -> Result<crate::store::Entry, &'static str> {
     let name = request["name"]
         .as_str()
@@ -412,8 +392,6 @@ pub(super) fn store_castle(request: &Value) -> Result<crate::store::Entry, &'sta
     Ok(entry)
 }
 
-/// Keep the requested direction even if the immediately adjacent spot is
-/// occupied. No other placement is moved or exposed to the provider.
 fn place_right(
     scene: &Scene,
     ws: Pid,

@@ -1,24 +1,3 @@
-//! The program of an effect preview inside an item (the old `description/shader*`; stage
-//! DR-94): the `wgsl` fence of a description, drawn live by the Stage in a node of Content's
-//! (`lince_content::effect_preview`).
-//!
-//! Content asks the Stage for a preview with the program the Stage checks; a fence holds the
-//! product's WGSL. This installs what turns the one into the other
-//! (`lince_content::effect_preview::Adapt`), by the functions the text defines:
-//!
-//! | The text defines | Shown as | The program |
-//! | --- | --- | --- |
-//! | `fn shade(…)` over a surface | a flat effect | `effects::program`: the product's inputs as constants, the box's size, no quantity |
-//! | `fn volume_sample(…)`, or a `shade` of a `vec3<f32>` point | a volume, where volumes run | `effects::volume::program` at the product's default quality and density |
-//! | `fn shade_mesh(…)`, `fn generate_vertex(…)`, `fn deform_vertex(…)` | its geometry as a picture, where mesh effects are made into geometry (the gate `mesh-effect`); else its source | — (no Stage program: `effects::mesh::preview`, installed below as `MeshPreview`) |
-//!
-//! The edit panel's switches apply (`lince_workspace::model::Settings`): with shader effects
-//! switched off nothing is previewed (the fence shows its source), and with reduced motion a
-//! preview is one image, a snapshot.
-//!
-//! Nothing is installed where previews are not available (the Stage's gate of unvalidated GPU
-//! paths, `embedded-effect`): a fence then shows its source, as before.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -29,16 +8,13 @@ use lince_workspace::model::Settings;
 
 use crate::effects::{self, Inputs};
 
-/// What a text is previewed as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Surface,
     Volume,
-    /// A mesh program: not previewed.
     Mesh,
 }
 
-/// The kind of preview a fence's text asks for, by the functions it defines.
 pub fn kind(text: &str) -> Kind {
     if ["fn shade_mesh(", "fn generate_vertex(", "fn deform_vertex("]
         .iter()
@@ -59,8 +35,6 @@ pub fn kind(text: &str) -> Kind {
     Kind::Surface
 }
 
-/// The program the Stage checks for a fence's `text` previewed in a box of `size` logical px,
-/// and its march; one image when `frozen`. `None` for a text that is not previewed.
 pub fn adapt(text: &str, size: [f32; 2], frozen: bool) -> Option<Adapted> {
     let inputs = Inputs::new(size, None);
     match kind(text) {
@@ -84,8 +58,6 @@ pub fn adapt(text: &str, size: [f32; 2], frozen: bool) -> Option<Adapted> {
     }
 }
 
-/// Installs the adapter, once, over the workspace model's settings. Nothing where previews are
-/// not available.
 pub fn install(w: &mut World, settings: Signal<Settings>) {
     if effects::mesh::shown() {
         w.set_ext(Rc::new(lince_content::effect_preview::MeshPreview(

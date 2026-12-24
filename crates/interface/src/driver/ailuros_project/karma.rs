@@ -1,9 +1,3 @@
-//! The Karma Castle's way into Ailuros (01, the authoring-path inventory): **New Ailuros
-//! project** places a blank Ailuros Project beside Karma, and **Open .ailuros** asks for one file
-//! to read and opens it as a project through the same settings a Files drop uses once "Open as
-//! Ailuros project" was chosen ([`super::opening::chosen`]). The Castle's own bounded reader then
-//! validates the bytes on mount, exactly as for Open and a drop, so nothing is read here.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -18,7 +12,6 @@ use lince_scene::{Content, Text, Value};
 
 use crate::adding::NewItem;
 
-/// The Karma Castles waiting for the picker to answer "Open .ailuros".
 #[derive(Default)]
 struct Asking(RefCell<Vec<ItemId>>);
 
@@ -31,7 +24,6 @@ impl Asking {
     }
 }
 
-/// The Ailuros Project Castle titled `title`, starting with `settings`.
 fn castle(title: &str, settings: Vec<(Text, Value)>) -> NewItem {
     NewItem {
         placement: crate::adding::new_placement(
@@ -47,12 +39,10 @@ fn castle(title: &str, settings: Vec<(Text, Value)>) -> NewItem {
     }
 }
 
-/// A blank Ailuros Project: no source and nothing offered, so it shows New project and Open.
 fn blank() -> NewItem {
     castle(super::ENTRY.name, Vec::new())
 }
 
-/// The Ailuros Project for a granted `.ailuros` the builder chose to open, or why not.
 fn opened(source: &str, name: &str) -> Result<NewItem, &'static str> {
     if !place::is_place(source) {
         return Err("The picker answered with no file to read.");
@@ -63,7 +53,6 @@ fn opened(source: &str, name: &str) -> Result<NewItem, &'static str> {
     Ok(castle(name, super::opening::chosen(source, name)))
 }
 
-/// Hears Karma's two Ailuros events and the picker's answer. Once per World.
 pub(crate) fn install(w: &mut World) {
     let asking = Rc::new(Asking::default());
     let root = w.rt.root();
@@ -126,9 +115,6 @@ pub(crate) fn install(w: &mut World) {
 mod tests {
     use super::*;
 
-    /// New places the Ailuros Project Castle with no settings; Open places it with the granted
-    /// place as the source it opens through, named by the file, and refuses a file that is no
-    /// project and an answer that is no place.
     #[test]
     fn karma_places_a_blank_project_and_opens_a_granted_ailuros() {
         let kind = |item: &NewItem| match &item.placement.content {

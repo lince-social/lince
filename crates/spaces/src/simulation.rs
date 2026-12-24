@@ -1,4 +1,3 @@
-//! A Simulation Castle keeps its draft and selections. Only pressing a run control starts work.
 mod controls;
 mod editing;
 mod records;

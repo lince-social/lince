@@ -1,11 +1,3 @@
-//! Inert numerical policies. The feature binding supplies the *meaning* of each
-//! channel, timing, authority and refusal handling. A policy can only turn a
-//! finite observation into a proposal. It cannot apply or schedule an action.
-//!
-//! Import and prepare off the frame loop. Clone a prepared plan to share its
-//! immutable weights; each instance owns all of its working memory. Inference
-//! does no successful-path allocation. Roll back after a rejected proposal.
-
 use super::super::{Digest, encode, fingerprint};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -28,8 +20,6 @@ const MAX_REGISTERS: usize = 4096;
 const MAX_WORK: usize = 4 << 20;
 const MAX_SCRATCH: usize = 8 << 20;
 
-/// Golden samples are independent, each starting from reset state. Values are
-/// in model coordinates, before decoding or action limits.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Example {
@@ -44,7 +34,6 @@ pub struct Example {
 pub struct Model {
     version: u16,
     body: Body,
-    /// Sparse output wiring. Omission preserves the bytes of existing packages.
     #[serde(
         default,
         skip_serializing_if = "Vec::is_empty",
@@ -89,9 +78,6 @@ struct Envelope<T> {
     model: T,
 }
 
-/// Aggregate bounds count both arms of a selection and repeated uses of the
-/// same weights. Work counts scalar kernels, with a multiply-accumulate
-/// counted as one step. Scheduling still needs a measured deadline.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Requirements {
@@ -149,7 +135,6 @@ impl Model {
         Ok(model)
     }
 
-    /// Zero-based output coordinates wired to the corresponding current input.
     pub fn retained_inputs(&self) -> &[usize] {
         &self.retained_inputs
     }
@@ -166,8 +151,6 @@ impl Model {
         }
     }
 
-    /// Metadata only for a worker-verified artifact. Do not instantiate ONNX
-    /// or open a legacy package just to display the library.
     pub fn declared_shape(&self) -> Option<(usize, usize)> {
         match &self.body {
             Body::Rule {
@@ -192,10 +175,6 @@ impl Model {
         }
     }
 
-    /// Inputs x0, x1, ... and initially zero registers m0..m255 are numerical.
-    /// Assignments run in order before the comma-separated result expressions.
-    /// Comparisons and short-circuit Boolean operators feed if(condition,a,b).
-    /// A Boolean result is exported as 1 or 0. See [RULE_HELP] for examples.
     pub fn rule(text: &str, inputs: usize, outputs: usize) -> Result<Self, String> {
         rule::validate_length(text)?;
         Self::new(Body::Rule {
@@ -212,8 +191,6 @@ impl Model {
         }
     }
 
-    /// `weights[layer][output * input_width + input]`. Hidden layers use tanh.
-    /// The output layer is affine so the binding can choose its decoder.
     pub fn dense(
         widths: Vec<usize>,
         weights: Vec<Vec<f64>>,
@@ -238,9 +215,6 @@ impl Model {
         }
     }
 
-    /// For a raw import, run tract in the confined Laboratory worker and save
-    /// independent reference outputs. Use onnx_checked for known valid inputs
-    /// when the model's domain excludes a default probe.
     pub fn onnx(bytes: Vec<u8>, inputs: usize, outputs: usize) -> Result<Self, String> {
         Self::import(bytes, inputs, outputs, None)
     }
@@ -281,9 +255,6 @@ impl Model {
         })
     }
 
-    /// Repeat the independent runtime check on all ONNX leaves, only in a
-    /// worker. This also validates the enclosing composition before any work
-    /// is handed to the runtime. Reopening a candidate never starts tract.
     pub fn verify_import(&self) -> Result<(), String> {
         self.shape()?;
         self.visit_imports()
@@ -326,11 +297,6 @@ impl Model {
         Ok(())
     }
 
-    /// Import in the worker. Existing Geist packages keep their preprocessing, masks,
-    /// golden checks and timing. Wind reads angle, rate and (if required) wind
-    /// torque, emitting torque. Swing reads angle and rate, then target angle
-    /// when required, then elapsed seconds and availability (0 or 1) when
-    /// required. It emits torque and an apply flag. All channels use SI.
     pub fn legacy(bytes: Vec<u8>) -> Result<Self, String> {
         let model = Self::new(Body::Legacy(bytes))?;
         model.visit_imports()?;
@@ -349,19 +315,14 @@ impl Model {
         }
     }
 
-    /// Each output row becomes the next model's entire input row.
     pub fn chain(models: Vec<Self>) -> Result<Self, String> {
         Self::new(Body::Chain(models))
     }
 
-    /// All children see the same input. Concatenate outputs in caller order.
-    /// For example, follow this with a rule to arbitrate among several models.
     pub fn parallel(models: Vec<Self>) -> Result<Self, String> {
         Self::new(Body::Parallel(models))
     }
 
-    /// A positive selector runs only the yes branch. Inactive branch memory
-    /// stays frozen and no failure silently selects an alternative policy.
     pub fn select(condition: Self, yes: Self, no: Self) -> Result<Self, String> {
         Self::new(Body::Select {
             condition: Box::new(condition),
@@ -392,8 +353,6 @@ impl Model {
         }
     }
 
-    /// The digest detects damage, it does not authenticate the author or
-    /// confer any permission. Only portable data is included.
     pub fn bytes(&self) -> Result<Vec<u8>, String> {
         self.shape()?;
         let (digest, payload_bytes) = fingerprint(self, MAX_PACKAGE_BYTES as u64)?;
@@ -431,8 +390,6 @@ impl Model {
         Ok(())
     }
 
-    /// Copy fixed coordinates from this step's input without growing the
-    /// executable graph or concatenating an extra row on every decision.
     pub(super) fn with_retained_inputs(mut self, columns: &[usize]) -> Result<Self, String> {
         if columns.len() > MAX_WIDTH
             || (!self.retained_inputs.is_empty() && self.retained_inputs != columns)
@@ -633,8 +590,6 @@ impl Plan {
     }
 }
 
-/// No model, provider or recurrent memory crosses a worker boundary through
-/// this type. Use Model for transport and prepare in the receiving process.
 #[derive(Clone)]
 pub struct Prepared {
     root: Plan,
@@ -652,7 +607,6 @@ impl Prepared {
         self.requirements
     }
 
-    /// A fresh independent controller sharing the immutable compiled program.
     pub fn fork(&self) -> Self {
         let mut fresh = self.clone();
         fresh.reset();
@@ -668,8 +622,6 @@ impl Prepared {
         &self.state
     }
 
-    /// Restore only a checkpoint for this exact policy revision. The caller
-    /// is responsible for matching the policy digest before restoring.
     pub fn restore(&mut self, state: &[f64]) -> Result<(), String> {
         if state.len() != self.state.len() || state.iter().any(|v| !v.is_finite()) {
             return Err("invalid policy memory".into());
@@ -679,14 +631,10 @@ impl Prepared {
         Ok(())
     }
 
-    /// Reject the latest proposal, including updates by earlier children in
-    /// a composition. This is idempotent until the next inference.
     pub fn rollback(&mut self) {
         self.state.copy_from_slice(&self.previous);
     }
 
-    /// Each call begins a new transaction. Failed evaluation never changes
-    /// the supplied output or commits a partial state update.
     pub fn infer(&mut self, input: &[f64], output: &mut [f64]) -> Result<(), String> {
         self.previous.copy_from_slice(&self.state);
         if (input.len(), output.len()) != self.shape() || input.iter().any(|v| !v.is_finite()) {

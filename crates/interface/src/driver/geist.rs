@@ -1,5 +1,3 @@
-//! Laboratory experiment editor. The coordinator owns the live draft and runs outside
-//! Content. Only bounded text and explicit commands cross this view's channel.
 mod control;
 mod inventory;
 pub(crate) mod owner;

@@ -1,41 +1,7 @@
-//! Joint loads from a measured motion (stage 179; contract 21's 21.T10 and 21.W05 subset;
-//! D21.8 biomechanics): planar inverse dynamics of an upper limb mapped to an anatomical
-//! reference.
-//!
-//! **The selected method** is [`METHOD`], `planar-arm-newton-euler/1`. One bounded case: two rigid
-//! segments in the sagittal plane, the upper arm and the forearm with the hand, held as stage
-//! 142's [`Chain`] of links (mass, centre of mass and inertia each with a source). The shoulder is
-//! fixed and the hand carries a measured external force. The method runs in four steps:
-//!
-//! 1. Inverse kinematics from shoulder, elbow and wrist markers.
-//! 2. Quadratic Savitzky–Golay smoothing and differentiation of the absolute segment angles and
-//!    of the force channel, over a declared half window.
-//! 3. A Newton–Euler recursion from the hand to the shoulder.
-//! 4. Net joint moments and joint reaction forces at the elbow and the shoulder.
-//!
-//! **Coordinate frames.** x points forward, y up and z out of the plane (right-handed). The origin
-//! is the shoulder's joint centre. Gravity is −9.81 m/s² along y. Segment angles are absolute,
-//! counter-clockwise from +x; the elbow angle is the forearm's angle relative to the upper arm.
-//! A moment is positive counter-clockwise (about +z) and acts on the distal segment.
-//!
-//! **The independent reference** is the closed-form Lagrangian equations of motion of the same
-//! two-link model, `τ = M(q)·q̈ + h(q, q̇) + G(q) − Jᵀ·F`. They are evaluated with the exact
-//! analytic angles, rates and accelerations of the authored motion and the exact external force.
-//! They share no code with the recursion.
-//!
-//! **The measured inputs are synthetic.** Markers and force are generated in code from the
-//! authored motion with stated Gaussian noise ([`synthetic`]); no measurement is downloaded.
-//! **Uncertainty** comes from noise replicas, and the segment parameters' declared ±10 %
-//! uncertainty is reported as a separate sensitivity. **Underdetermined** quantities are listed
-//! in every [`Estimate`]: how each net moment splits between muscles and ligaments, and the hand
-//! load when no force channel is given.
-
 use std::f64::consts::PI;
 
 use crate::articulation::{Chain, GRAVITY, Link, Motor, Provenance};
 
-/// A method's published card: version, covered inputs and conditions, the independent
-/// reference, and the error and resource bounds it was validated within.
 #[derive(Clone, Copy, Debug)]
 pub struct Card {
     pub id: &'static str,
@@ -48,7 +14,6 @@ pub struct Card {
     pub unsupported: &'static [&'static str],
 }
 
-/// Stage 179's selected method.
 pub const METHOD: Card = Card {
     id: "planar-arm-newton-euler",
     version: 1,
@@ -74,13 +39,10 @@ pub const METHOD: Card = Card {
     ],
 };
 
-/// A source for each segment parameter of the arm chain.
 pub const SEGMENT_SOURCE: &str = "Winter, Biomechanics and Motor Control of Human Movement, \
     Table 4.1: upper arm 0.028 M, centre 0.436, radius of gyration 0.322; forearm and hand \
     0.022 M, centre 0.682, radius of gyration 0.468 (fractions of segment length)";
 
-/// The two segments of an arm of `body_mass` kg with upper arm and forearm lengths in metres, as
-/// a stage-142 chain whose masses and inertias are authored from [`SEGMENT_SOURCE`].
 pub fn arm(body_mass: f64, upper: f64, forearm: f64) -> Chain {
     let segment = |name: &str, length: f64, fraction: f64, com: f64, gyration: f64| {
         let mass = fraction * body_mass;
@@ -110,8 +72,6 @@ pub fn arm(body_mass: f64, upper: f64, forearm: f64) -> Chain {
     }
 }
 
-/// Which rig joints the estimate's moments belong to, the segments, the anatomical structures
-/// each joint moves and the reference anatomy they come from (stage 040's map).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct JointMap {
     pub joints: [String; 2],
@@ -120,14 +80,11 @@ pub struct JointMap {
     pub anatomy: String,
 }
 
-/// The authored motion: absolute upper-arm angle and relative elbow angle, each a sinusoid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Motion {
     pub hertz: f64,
-    /// The upper arm: `shoulder_mean + shoulder_swing·sin(ωt)`, radians.
     pub shoulder_mean: f64,
     pub shoulder_swing: f64,
-    /// The elbow: `elbow_mean + elbow_swing·(1 − cos ωt)`, radians.
     pub elbow_mean: f64,
     pub elbow_swing: f64,
 }
@@ -144,7 +101,6 @@ impl Default for Motion {
     }
 }
 
-/// Angles, rates and accelerations of the two joint coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Kinematics {
     pub q: [f64; 2],
@@ -170,7 +126,6 @@ impl Motion {
     }
 }
 
-/// A held load: a mass gripped `grip` metres along the forearm from the elbow.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Load {
     pub mass: f64,
@@ -183,13 +138,11 @@ fn cross(r: V2, f: V2) -> f64 {
     r[0] * f[1] - r[1] * f[0]
 }
 
-/// Unit vectors along and across a segment at absolute angle `a`.
 fn axes(a: f64) -> (V2, V2) {
     let (s, c) = a.sin_cos();
     ([c, s], [-s, c])
 }
 
-/// The acceleration of the point `r` metres along a segment, relative to its hinge.
 fn along(r: f64, e: V2, n: V2, rate: f64, acceleration: f64) -> V2 {
     [
         r * (acceleration * n[0] - rate * rate * e[0]),
@@ -197,7 +150,6 @@ fn along(r: f64, e: V2, n: V2, rate: f64, acceleration: f64) -> V2 {
     ]
 }
 
-/// The force the load exerts on the hand: its weight less its mass times the grip's acceleration.
 pub fn hand_force(chain: &Chain, load: &Load, k: &Kinematics) -> V2 {
     let (l1, _) = lengths(chain);
     let a2 = k.q[0] + k.q[1];
@@ -221,8 +173,6 @@ fn lengths(chain: &Chain) -> (f64, f64) {
     (chain.links[0].length, chain.links[1].length)
 }
 
-/// The independent reference: the Lagrangian moments `[shoulder, elbow]` (N·m) of the two-link
-/// chain at `k` with the force `f` applied `grip` metres along the forearm.
 pub fn reference(chain: &Chain, k: &Kinematics, f: V2, grip: f64) -> [f64; 2] {
     let (u, v) = (&chain.links[0], &chain.links[1]);
     let (l1, a1, a2) = (u.length, u.com * u.length, v.com * v.length);
@@ -250,8 +200,6 @@ pub fn reference(chain: &Chain, k: &Kinematics, f: V2, grip: f64) -> [f64; 2] {
     ]
 }
 
-/// One estimated instant: net moments (N·m) and the reaction forces (N) the proximal body
-/// exerts on each segment, at the shoulder and at the elbow.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Loads {
     pub time_s: f64,
@@ -261,7 +209,6 @@ pub struct Loads {
     pub elbow_n: V2,
 }
 
-/// The Newton–Euler recursion, hand to shoulder, at one instant.
 pub fn recursion(chain: &Chain, k: &Kinematics, f: V2, grip: f64, time_s: f64) -> Loads {
     let (u, v) = (&chain.links[0], &chain.links[1]);
     let (a1, a2) = (k.q[0], k.q[0] + k.q[1]);
@@ -304,29 +251,23 @@ pub fn recursion(chain: &Chain, k: &Kinematics, f: V2, grip: f64, time_s: f64) -
     }
 }
 
-/// Measured markers (m) and the hand force channel (N), sampled at `rate_hz`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Measurement {
     pub rate_hz: f64,
     pub shoulder: Vec<V2>,
     pub elbow: Vec<V2>,
     pub wrist: Vec<V2>,
-    /// `None`: no force was measured; the hand load is then underdetermined.
     pub force: Option<Vec<V2>>,
-    /// Where the force acts, metres along the forearm from the elbow.
     pub grip: f64,
-    /// Where the measurement comes from.
     pub source: String,
 }
 
-/// The noise of a synthetic measurement: marker σ (m) and force σ (N).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Noise {
     pub marker: f64,
     pub force: f64,
 }
 
-/// A deterministic Gaussian stream: SplitMix64 and Box–Muller.
 struct Gauss {
     state: u64,
     spare: Option<f64>,
@@ -359,9 +300,6 @@ impl Gauss {
     }
 }
 
-/// A measurement of `motion` with `load`, generated in code: `samples` samples at `rate_hz`, the
-/// markers and the force each with Gaussian noise from `seed`. `shoulder_sway` (m) moves the
-/// shoulder marker sideways to test the fixed-base condition.
 #[allow(
     clippy::too_many_arguments,
     reason = "the synthetic measurement's declared inputs"
@@ -413,10 +351,8 @@ pub fn synthetic(
     m
 }
 
-/// What the method is set to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
-    /// Samples each side of the smoothing window's centre.
     pub half_window: usize,
 }
 
@@ -426,7 +362,6 @@ impl Default for Settings {
     }
 }
 
-/// A run's admitted resources.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quota {
     pub samples: usize,
@@ -442,14 +377,10 @@ impl Default for Quota {
     }
 }
 
-/// Why an estimate is refused.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Refusal {
-    /// The segments are not a usable two-link chain.
     Segments(&'static str),
-    /// The markers, the force or the rate are malformed or too few.
     Measurement(&'static str),
-    /// The shoulder marker moved: the fixed-base model does not apply.
     BaseMoved {
         metres: f64,
     },
@@ -473,23 +404,17 @@ impl std::fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// The native result: the loads at every estimated sample, with what they rest on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Estimate {
     pub loads: Vec<Loads>,
-    /// Samples left unestimated at each end (the smoothing window's half).
     pub excluded: usize,
     pub map: JointMap,
-    /// The measurement's source and the segment parameters' source.
     pub sources: [String; 2],
-    /// What these net loads cannot tell apart.
     pub underdetermined: Vec<&'static str>,
 }
 
-/// The fixed-base threshold on the shoulder marker, m.
 pub const BASE_TOLERANCE: f64 = 0.006;
 
-/// Quadratic Savitzky–Golay value, first and second derivative at each centre.
 fn smooth(y: &[f64], m: usize, dt: f64) -> Vec<[f64; 3]> {
     let n = y.len();
     let width = 2 * m + 1;
@@ -531,7 +456,6 @@ fn unwrap(angles: &mut [f64]) {
     }
 }
 
-/// Estimates the joint loads of `m` on the two segments of `chain`.
 pub fn estimate(
     chain: &Chain,
     m: &Measurement,
@@ -637,8 +561,6 @@ pub fn estimate(
     })
 }
 
-/// An estimate against the reference: RMS and largest error `[shoulder, elbow]` (N·m), and the
-/// reference's largest moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Comparison {
     pub rms: [f64; 2],
@@ -647,14 +569,12 @@ pub struct Comparison {
 }
 
 impl Comparison {
-    /// Whether the method's error bounds hold.
     pub fn within(&self) -> bool {
         self.rms.iter().all(|e| e.is_finite() && *e <= 0.25)
             && self.max.iter().all(|e| e.is_finite() && *e <= 1.0)
     }
 }
 
-/// The reference moments at every estimated sample.
 pub fn reference_moments(
     chain: &Chain,
     motion: &Motion,
@@ -691,26 +611,19 @@ pub fn compare(chain: &Chain, motion: &Motion, load: &Load, e: &Estimate) -> Com
     }
 }
 
-/// The spread of the estimate over noise replicas and its sensitivity to the segment parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Uncertainty {
     pub replicas: usize,
-    /// Mean over samples of the replicas' standard deviation, `[shoulder, elbow]` (N·m).
     pub sigma: [f64; 2],
-    /// The largest distance of the replicas' mean from the reference (N·m).
     pub mean_error: [f64; 2],
-    /// The largest moment change when every segment mass and inertia is 10 % higher (N·m).
     pub parameters: [f64; 2],
 }
 
-/// Why a replica run ended early.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
     Cancelled { replicas: usize },
 }
 
-/// Runs `replicas` noise replicas of the synthetic measurement (seeds `seed`, `seed + 1`, …),
-/// within `quota`. A cancellation keeps the replicas done; at least two are needed for a spread.
 #[allow(
     clippy::too_many_arguments,
     reason = "the replica study's declared inputs"
@@ -803,8 +716,6 @@ pub fn uncertainty(
     ))
 }
 
-/// The bench's case: a 70 kg subject's arm with stage 038's fixture lengths (0.30 m and 0.25 m),
-/// a 2 kg load gripped 0.33 m from the elbow, the default motion, 1 mm and 0.2 N noise.
 pub fn bench_case() -> (Chain, Motion, Load, Noise) {
     (
         arm(70., 0.30, 0.25),

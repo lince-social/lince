@@ -1,5 +1,3 @@
-//! Entry point reserved for authenticated native owners. A user-submitted
-//! invocation cannot fabricate a gesture by posting an event with the same name.
 use super::*;
 use engine::geist::NativeEvent;
 use std::sync::Mutex;
@@ -159,8 +157,6 @@ pub(super) fn channel<'a>(h:&'a Head,ticket:&str)->Option<(nucleus::karma::occur
 }
 
 
-/// Attachments are revocable. Consult the current registry on both sides of
-/// the decision without asking an extension to interpret its own type claims.
 pub(super) fn contracts(engine:&Engine,draft:&Draft,g:&nucleus::geist::graph::Graph)->Result<(),String>{
     let mut owners=std::collections::BTreeSet::new();
     let source=g.trigger.as_ref().and_then(|t|draft.reads.get(&t.source));

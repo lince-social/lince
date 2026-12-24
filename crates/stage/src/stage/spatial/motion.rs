@@ -1,28 +1,3 @@
-//! Mesh effects that move with the time, drawn again by the GPU (the Stage's DR-117; gated:
-//! `mesh-motion`). The CPU builds such a mesh once; from then on only its time changes.
-//!
-//! - **A picture on a flat canvas** is an effect view like any embedded preview (`effect::
-//!   embedded`): its text is a recipe (`lince_world::effect::mesh::gpu`), which the effects worker
-//!   makes into a mesh pipeline ([`picture_program`]); its ring has a depth image and its tiles are
-//!   the mesh's triangles (`gpu::world::effect::mesh_tiles`). Its demand (while its item's row is
-//!   in view), budget and steps under pressure are the effect path's; its cadence is a moving
-//!   mesh's rate (`lince_world::effect::mesh::moving_rate`, the CPU picture's: 10 images a second
-//!   at 1 device px per logical px, in proportion to the scale it shows at, within 2 and 30),
-//!   each held-back image woken for by a timer (`effects_wake`), its new image damaging only its
-//!   slot's region; once for a program that never reads its time.
-//! - **A body in 3D** ([`Motions`]): the geometry the Program hands `Stage::set_effect_mesh`
-//!   carries its body's recipe (`Geometry::motion`). Its pipeline is made on a worker of its own;
-//!   then a frame of a spatial view whose cull keeps the body's mesh, once the body's rate has
-//!   come round (`moving_rate` at the output's scale), redraws the view's layer, and before the
-//!   layer's passes a compute pass writes the mesh's vertices at the frame's time and a copy
-//!   brings them into the World's arena (`gpu::world::motion`). The view composes for it when it
-//!   is due (a wake, [`Motions::animates`]), not every vblank; a body out of view, or in a world no
-//!   spatial view shows, costs nothing. Shadow maps are drawn when their own rules say (a moving
-//!   body does not make them stale).
-//!
-//! With the gate closed nothing here runs: no recipe is compiled, a body is the mesh at its first
-//! build, and the Program draws a moving picture on the CPU.
-
 use super::{Spatial, WorldScene};
 use crate::gpu::world::effect::EffectPipeline;
 use crate::gpu::world::motion::{BodyGpu, record_body};
@@ -37,12 +12,9 @@ use lince_world::effect::mesh::gpu::{Target, program};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 
-/// A body's time wraps at this many seconds (an `f32`), as an effect's does.
 const T_WRAP_S: f64 = 3600.0;
-/// The most bodies that move at once (the Program gives at most 64 items a body).
 const MOST: usize = 64;
 
-/// Whether mesh effects that move are drawn again by the GPU in this process.
 pub fn mesh_motion() -> bool {
     lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MESH_MOTION)
 }
@@ -55,8 +27,6 @@ fn finding(message: String) -> Vec<Diagnostic> {
     }]
 }
 
-/// The effects worker's job for a mesh picture's recipe: its program, then its pipeline on the
-/// device (`None` on the null host), its bound per pixel and whether it reads its time.
 pub(super) fn picture_program(
     gpu: Option<&Gpu>,
     source: &str,
@@ -78,21 +48,16 @@ pub(super) fn picture_program(
     }
 }
 
-/// What the bodies have done (tests, measurements).
 #[derive(Debug, Default)]
 pub struct MotionStats {
-    /// Bodies asked for, whose pipeline is ready, whose recipe failed.
     pub asked: AtomicU64,
     pub ready: AtomicU64,
     pub failed: AtomicU64,
-    /// Frames that drew a body again, and bodies drawn in all.
     pub frames: AtomicU64,
     pub drawn: AtomicU64,
-    /// The worlds whose bodies were drawn again, a bit each (world `k` is bit `min(k, 63)`).
     pub worlds: AtomicU64,
 }
 
-/// One body that moves: the card of `placement` in world `world`.
 struct Body {
     world: usize,
     placement: Pid,
@@ -100,7 +65,6 @@ struct Body {
     ticket: u64,
     started: Ns,
     gpu: Option<Arc<BodyGpu>>,
-    /// The present time from which a frame draws it again (its rate, `moving_rate`); 0 at first.
     next: Ns,
 }
 
@@ -119,7 +83,6 @@ impl Drop for Worker {
     }
 }
 
-/// The `mesh-motion` worker: bodies' recipes made into pipelines, one at a time, never awaited.
 fn worker_main(
     gpu: Gpu,
     rx: mpsc::Receiver<(u64, Arc<str>)>,
@@ -144,16 +107,12 @@ fn worker_main(
     }
 }
 
-/// The bodies that move, their worker, and what the frame being made draws.
 #[derive(Default)]
 pub(crate) struct Motions {
     bodies: Vec<Body>,
     worker: Option<Worker>,
     next: u64,
-    /// Spatial views (by Stage view) whose last frame saw a body that moves, and when the soonest
-    /// of those bodies is due again: the view composes then (a wake), not every vblank.
     showing: Vec<(u32, Ns)>,
-    /// What the frame being made draws: per body of the world it records, the time.
     due: Vec<(usize, Pid, f32)>,
     stats: Arc<MotionStats>,
 }
@@ -163,12 +122,10 @@ impl Motions {
         self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
     }
 
-    /// No body moves and no view still counts as showing one: a frame looks no further.
     pub(crate) fn is_empty(&self) -> bool {
         self.bodies.is_empty() && self.showing.is_empty()
     }
 
-    /// Whether spatial view `v` sees a body that moves and is due to be drawn again now.
     pub(crate) fn animates(&self, v: u32) -> bool {
         !self.showing.is_empty() && self.showing.iter().any(|&(s, at)| s == v && at <= now_ns())
     }
@@ -197,15 +154,10 @@ impl Motions {
 }
 
 impl<H: Host> Stage<H> {
-    /// The statistics of the bodies that move (tests, measurements).
     pub fn mesh_motion_stats(&self) -> Arc<MotionStats> {
         self.spatial.motion.stats.clone()
     }
 
-    /// `placement`'s card in world `k` has a body that moves with `recipe` from now on (`None`:
-    /// none; a still body, or the box). Called by `set_effect_mesh` with the body's geometry. The
-    /// same recipe again keeps its pipeline and its time; another is made on the worker, the old
-    /// one retired past the frames that may record it.
     pub(super) fn set_body_motion(&mut self, k: usize, placement: Pid, recipe: Option<Arc<str>>) {
         let recipe = recipe.filter(|_| mesh_motion() && self.gfx.gpu().is_some());
         let m = &mut self.spatial.motion;
@@ -247,8 +199,6 @@ impl<H: Host> Stage<H> {
         m.ask(gpu, &self.links.wake, ticket, recipe);
     }
 
-    /// The worker's pipelines: each lands on its body if that body still wants it, and the world
-    /// composes again. Whether any landed. Called with the other mail of a turn.
     pub(crate) fn on_motion_results(&mut self) -> bool {
         let mut done = Vec::new();
         if let Some(w) = self.spatial.motion.worker.as_mut() {
@@ -284,11 +234,6 @@ impl<H: Host> Stage<H> {
         any
     }
 
-    /// Compose step 3 for spatial view `vi` (index `k` of the spatial views) of world `world`: the
-    /// bodies that move, that its cull keeps and whose rate has come round are drawn again by this
-    /// frame, at its present time — its layer redrawn. A body it sees asks for a wake when it is
-    /// due again (a moving mesh's rate at the output's scale, `moving_rate`: the CPU picture's,
-    /// not every vblank). Whether any is drawn.
     pub(super) fn motion_frame(&mut self, k: usize, world: usize, vi: u32, t_present: Ns) -> bool {
         let ppl = self
             .shell
@@ -339,8 +284,6 @@ impl<H: Host> Stage<H> {
         any
     }
 
-    /// A wake came for output `o` (`on_timers`): a view of it whose moving body is due composes
-    /// ([`Motions::animates`] makes it a continuous source until that frame).
     pub(crate) fn motion_wake(&mut self, o: usize, now: Ns) {
         let mine = |v: u32| {
             self.shell
@@ -372,8 +315,6 @@ impl<H: Host> Stage<H> {
     }
 }
 
-/// The arena vertex where `placement`'s body mesh starts in `scene`, if its cull keeps it, its
-/// data is on the GPU and it has `vertices` vertices (the body's own count).
 fn shown(scene: &WorldScene, placement: Pid, vertices: u32) -> Option<u32> {
     let mesh = scene.records.as_ref()?.sync.slab_mesh(placement)?;
     let m = scene.meshes.get(mesh)?;
@@ -381,8 +322,6 @@ fn shown(scene: &WorldScene, placement: Pid, vertices: u32) -> Option<u32> {
         .then_some(m.vertices.start)
 }
 
-/// Compose step 10 for world `world` (`scene`), after its staged copies and before its passes:
-/// the bodies this frame draws again, each written at its time and copied into the arena.
 pub(super) fn record_motion(
     enc: &mut crate::gpu::FrameEncoder<'_>,
     motion: &mut Motions,

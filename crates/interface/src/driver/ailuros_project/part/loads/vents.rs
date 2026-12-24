@@ -1,4 +1,3 @@
-//! Compare three flow paths against the same saved heat inputs.
 use super::super::super::studies::{
     Field, Key,
     forms::{self, Study},

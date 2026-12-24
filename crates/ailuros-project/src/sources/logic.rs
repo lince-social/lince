@@ -1,5 +1,3 @@
-//! IDE saves the whole input as text, including incomplete designs. Only an
-//! explicit study may elaborate it. Device programming has no source handler.
 use super::*;
 pub(super) struct Logic;
 const FAMILY: Family = Family {

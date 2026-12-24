@@ -1,5 +1,3 @@
-//! Local assistant discovery, handoff, and receipt inspection.
-
 use std::{
     fmt::Display,
     sync::{PoisonError, atomic::Ordering::Acquire},

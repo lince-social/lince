@@ -1,6 +1,3 @@
-//! A through cable on the prototype. The keyed adapter determines which
-//! numbered contact exits on the far face. The bench alone tells us whether
-//! the conductor actually arrived there.
 use super::{Castle, Session, record, write};
 use crate::driver::ailuros_project::{apply_edit, bench::wires, circuit};
 use lince_ailuros_project::{
@@ -113,8 +110,6 @@ fn connected(sheet: &ProjectSheet, a: &PinId, b: &PinId) -> bool {
             .is_some_and(|g| Some(g) == graph.group_of(b))
 }
 
-/// One guarded edit declares and attaches every wire and keeps the exact
-/// association. A refusal on the last cavity publishes none of the earlier ones.
 pub(crate) fn plan(session: &Session, id: &str, slot: SlotId) -> Result<Edit, String> {
     let mut cables = record(session)?;
     if cables.routes.contains_key(id) {

@@ -1,35 +1,3 @@
-//! The typed changes, what previewing one answers, and how applying one lands.
-//!
-//! **One edit, one guarded journal edit.** [`Session::apply`] stages the new immutable bytes
-//! first, then publishes the new references and the scene edit together through one
-//! `lince_journal` guarded edit. A [`Edit::Batch`] of cross-discipline changes is that same single
-//! edit, so a cross-discipline change is all-or-nothing: either every discipline's bytes are
-//! staged and the edit is accepted, or nothing moved.
-//!
-//! **A preview is a promise about a generation.** [`Session::preview`] computes the affected
-//! sources, the checks, the conflicts and the results the edit would make stale, and issues a
-//! token. [`Session::apply`] takes the preview back and refuses it if the draft generation has
-//! moved since — with [`Conflict::Stale`] and a `rebase` string that names what to re-read, never
-//! with a bare failure. The token also makes a preview single-use: applying the same preview twice
-//! is refused, because the second application would be an edit nobody previewed.
-//!
-//! **Who writes the scene.** [`Edit::Scene`] carries `lince_scene` document ops — definitions,
-//! placements, installations, a unit's history — as the `ops` of the same one guarded journal
-//! edit. At preview they are applied to a copy of the document as a unit, the copy is validated
-//! whole, and `assembly/scene.json` ([`crate::scene`]) is encoded from it and restaged in the same
-//! edit: the file is always the design the journal holds. An edit that would leave the design
-//! invalid, or hold something version 1 cannot encode, is refused before anything is issued.
-//! Undo publishes their inverses and restores the file the same way.
-//!
-//! **Who writes the bytes.** The session writes three families itself: the KiCad sources, through
-//! `lince_ecad::kicad::edit::apply`, which rewrites every affected file, reopens it, re-parses it
-//! and compares terminals, bindings, layers, coordinates, orientations and rules against the
-//! intent before anything is committed; the model selections; and the dependency inventory with
-//! its decisions. Every other discipline owns the transformation of its own source and registers
-//! it with [`Session::install_writer`]. With no writer registered, an edit of that discipline
-//! restages no bytes at all and still reports every object it affects: the session never invents
-//! bytes for a format it does not own, and never claims a source changed when it cannot say how.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -46,94 +14,49 @@ use crate::objects::{Discipline, ObjectKey, ObjectRef, Quantity, directory};
 use crate::sources::{self, FamilyWriter, ModelSelection, Support};
 use crate::{Error, Generation, ProjectId, RevisionId};
 
-/// How a discipline turns its own typed edit into new source bytes.
-///
-/// A function pointer rather than a trait object so that installing one needs no generic
-/// parameter on [`Session`]: the discipline's module owns the types its edit carries, and the
-/// session only needs the bytes back.
 pub type Writer = fn(&Edit, &BTreeMap<String, Staged>) -> Result<BTreeMap<String, Vec<u8>>, Error>;
 
-/// The typed changes.
-///
-/// One enum, exhaustive for what the editors support. A variant that an editor cannot write is
-/// absent, not silently ignored.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
-    /// A supported change to one KiCad source.
     Sheet(lince_ecad::kicad::edit::Edit),
-    /// A workbench command: occupy a hole, move a lead, bend a jumper.
     Bench(crate::bench::Command),
-    /// A change to an occurrence and port binding.
     Binding(crate::bindings::Change),
-    /// The model one occurrence selects, with its ports and typed overrides.
     Model {
-        /// The occurrence, by its stable binding id.
         occurrence: String,
-        /// The selection to record for it.
         selection: ModelSelection,
     },
-    /// A simulation detail policy over a scope of placement paths.
     Fidelity {
-        /// The placement paths the policy applies to.
         scope: Vec<String>,
-        /// The policy itself.
         policy: crate::fidelity::Policy,
     },
-    /// The material revision assigned to one region.
     Material {
-        /// The region the assignment covers.
         region: ObjectRef,
-        /// The material revision to assign.
         revision: String,
     },
-    /// A change to an experiment recipe.
     Study(crate::study::Change),
-    /// A change to the dependency inventory or to a decision recorded against it.
     Dependency(dependencies::Change),
-    /// A change to a requirement's acceptance criterion.
     Criterion(crate::acceptance::Change),
-    /// A part's ordered features under `mechanical/`, written by the installed Mechanical writer.
     Part {
-        /// The part's source, `mechanical/<name>.json`.
         path: String,
-        /// Its whole new feature history (`ailuros.features/1`).
         features: Vec<u8>,
     },
-    /// Scene document ops — a definition, a placement, an installed unit and its history —
-    /// published as the ops of the one guarded journal edit, with `assembly/scene.json`
-    /// restaged from the design they leave.
     Scene(Vec<DocOp>),
-    /// A builder confirmed the actual measured cut, independently of its forecast.
     Stock(crate::stock::Cut),
-    /// One observed service step. A drawing or a batch cannot publish one incidentally.
     Service {
         slot: lince_scene::ids::SlotId,
         at: u64,
         action: crate::service::Action,
     },
-    /// A connector of a design, a mating of a placement or a kept replacement trial
-    /// (`assembly/connectors.json`, [`crate::connectors`]).
     Connector(crate::connectors::Change),
-    /// A requirement attached, traced, untraced or given evidence
-    /// (`requirements/requirements.json`, [`crate::requirements`]).
     Requirement(crate::requirements::Change),
-    /// The whole new text of one source member, as an editor of text (the IDE) saves it:
-    /// restaged exactly, previewed, applied, undone and redone like every other edit. A new
-    /// member is created only where a registered family claims the path, holds it as a source
-    /// and reads the bytes; undo removes it again. An unclaimed new path, a derived or read-only
-    /// member, the scene's own file and bytes its family refuses are refused by name.
     Source {
-        /// The member's package path; its discipline is its leading directory.
         path: String,
-        /// Its whole new content.
         bytes: Vec<u8>,
     },
-    /// A batch applied as one guarded journal edit, all or nothing.
     Batch(Vec<Edit>),
 }
 
 impl Edit {
-    /// The disciplines this edit writes to.
     pub fn disciplines(&self) -> BTreeSet<Discipline> {
         let mut out = BTreeSet::new();
         self.collect_disciplines(&mut out);
@@ -183,13 +106,10 @@ impl Edit {
         }
     }
 
-    /// Whether this edit crosses discipline boundaries, which is what makes its adoption
-    /// all-or-nothing.
     pub fn is_cross_discipline(&self) -> bool {
         self.disciplines().len() > 1
     }
 
-    /// The field name this edit writes, for [`Change::field`].
     pub fn field(&self) -> &'static str {
         match self {
             Edit::Sheet(_) => "sheet",
@@ -213,88 +133,54 @@ impl Edit {
     }
 }
 
-/// One typed field change, as the Inspector shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
-    /// The object whose field changes.
     pub object: ObjectRef,
-    /// The field name.
     pub field: &'static str,
-    /// The value before, with its unit.
     pub from: Option<Quantity>,
-    /// The value after, with its unit.
     pub to: Option<Quantity>,
 }
 
-/// What previewing an edit answers, and the token [`Session::apply`] must match.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preview {
-    /// The saved revision the draft is based on.
     pub base: Option<RevisionId>,
-    /// The draft generation this preview was built at.
     pub generation: Generation,
-    /// The token `apply` must match. Issued per preview and consumed once: the generation alone
-    /// cannot tell two previews of the same generation apart, and applying a preview twice would
-    /// be an edit nobody previewed.
     pub token: u64,
-    /// The objects this edit targets.
     pub targets: Vec<ObjectRef>,
-    /// The typed changes it makes.
     pub changes: Vec<Change>,
-    /// The sources whose bytes this edit restages.
     pub sources: Vec<String>,
-    /// The results this edit makes stale, transitively.
     pub stale: Vec<ObjectRef>,
-    /// The checks that apply to what it touches.
     pub findings: Vec<Finding>,
-    /// Why it may not apply as it stands.
     pub conflicts: Vec<Conflict>,
 }
 
 impl Preview {
-    /// Whether this preview can be applied as it stands.
     pub fn is_clean(&self) -> bool {
         self.conflicts.is_empty()
     }
 }
 
-/// What applying an edit changed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
-    /// The draft generation after the edit.
     pub generation: Generation,
-    /// The objects whose fields changed.
     pub changed: Vec<ObjectRef>,
-    /// The results this edit made stale, transitively.
     pub stale: Vec<ObjectRef>,
 }
 
-/// Why an edit or a save may not proceed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Conflict {
-    /// The preview read a field another edit has written since.
     Stale {
-        /// The object whose field moved.
         object: ObjectRef,
-        /// What to re-read before previewing again.
         rebase: String,
     },
-    /// The destination holds the same project and revision with different content.
     Destination {
-        /// The project both hold.
         project: ProjectId,
-        /// The revision both claim.
         revision: RevisionId,
-        /// The digest actually found at the destination.
         digest: String,
     },
-    /// Another program changed a source on disk since it was opened.
     External {
-        /// The source that moved.
         source: String,
-        /// The digest it was opened at.
         base_digest: String,
-        /// The digest it carries now.
         found_digest: String,
     },
 }
@@ -325,40 +211,23 @@ impl fmt::Display for Conflict {
     }
 }
 
-/// What the session holds between a preview and its application.
 pub(super) struct PendingEdit {
-    /// Direct staging and imported files can change the read set without
-    /// issuing a drawing edit. Bind the preview to the same source graph.
     pub(super) snapshot: RevisionId,
-    /// The exact ops previewed, including the intervals derived from an observation.
     pub(super) scene: Vec<DocOp>,
-    /// The edit itself, kept so `apply` publishes exactly what was previewed.
     pub(super) edit: Edit,
-    /// The generation it was built at.
     pub(super) generation: Generation,
-    /// The sources it restages, with their new bytes.
     pub(super) bytes: BTreeMap<String, Staged>,
-    /// The untouched editor seed replaced by this conversion, if renamed.
     pub(super) retired: Vec<String>,
-    /// The digest each affected source carried when the preview read it.
     pub(super) base: BTreeMap<String, String>,
-    /// The objects it targets.
     pub(super) targets: Vec<ObjectRef>,
-    /// The results it makes stale.
     pub(super) stale: Vec<ObjectRef>,
 }
 
-/// What undoing one applied edit restores.
 pub(super) struct Undoable {
-    /// What the edit reported when it applied.
     pub(super) applied: Applied,
-    /// The previous staged bytes of every source it touched; `None` for one it created.
     pub(super) before: BTreeMap<String, Option<Staged>>,
-    /// Guard historical comparisons against a later direct replacement.
     after: BTreeMap<String, (Role, String, Option<String>)>,
-    /// The edit itself, so redo republishes the same thing.
     pub(super) edit: Edit,
-    /// The scene ops the next undo or redo publishes: the inverses of what last applied.
     pub(super) scene: Vec<DocOp>,
 }
 
@@ -378,7 +247,6 @@ impl Undoable {
     }
 }
 
-/// Shared by direct drawings and queued edits recovered from disk.
 pub(super) fn changes_installation(op: &DocOp) -> bool {
     match op {
         DocOp::Install { from, to, .. } => {
@@ -394,17 +262,10 @@ pub(super) fn changes_installation(op: &DocOp) -> bool {
 }
 
 impl Session {
-    /// Preview an edit.
-    ///
-    /// Returns the affected sources, checks and conflicts, and a token that
-    /// [`Session::apply`] must match. Nothing is published and nothing is staged: the bytes are
-    /// computed and held aside until the matching `apply`.
     pub fn preview(&self, edit: &Edit) -> Result<Preview, Error> {
         self.preview_sources(edit, Vec::new())
     }
 
-    /// Only a fresh schema 1 conversion can retire the editor's exact
-    /// blank project. A same-name conversion writes those paths in place.
     pub(crate) fn preview_conversion(
         &self,
         files: BTreeMap<String, Vec<u8>>,
@@ -551,11 +412,6 @@ impl Session {
         })
     }
 
-    /// Apply a matching preview as ONE guarded journal edit.
-    ///
-    /// A stale preview is refused with how to rebase it. A cross-discipline batch is all or
-    /// nothing: the bytes of every discipline are staged together and the one guarded edit either
-    /// lands or does not.
     pub fn apply(&mut self, preview: Preview) -> Result<Applied, Error> {
         let Some(pending) = self.pending.borrow_mut().remove(&preview.token) else {
             return Err(Error::Refused(format!(
@@ -599,7 +455,6 @@ impl Session {
         self.publish(pending)
     }
 
-    /// Undo the complete edit: restore every source it touched and publish one guarded edit.
     pub fn undo(&mut self) -> Result<Applied, Error> {
         if self.undo.last().is_some_and(|last| matches!(last.edit, Edit::Stock(_))) {
             return Err(Error::Refused("Undo cannot reverse a confirmed physical cut".into()));
@@ -625,7 +480,6 @@ impl Session {
         Ok(applied)
     }
 
-    /// Redo the complete edit that was last undone.
     pub fn redo(&mut self) -> Result<Applied, Error> {
         let Some(mut undoable) = self.redo.pop() else {
             return Err(Error::Refused("there is nothing to redo".to_owned()));
@@ -638,11 +492,6 @@ impl Session {
         Ok(applied)
     }
 
-    /// The writer registered for one family, in this session.
-    ///
-    /// A family whose writer is a discipline's installed writer is writable only once that
-    /// writer is installed; a family nothing in this build writes is never writable. Either way
-    /// the refusal names the family and why its files stay exactly as they are.
     pub fn writer_of(&self, family: &str) -> Result<FamilyWriter, Error> {
         let Some(known) = self
             .registry
@@ -693,8 +542,6 @@ impl Session {
         }
     }
 
-    /// Refuse new bytes for `path` unless one of `by` is the writer registered for its family,
-    /// or, for a path no family claims, the installed writer of the path's own discipline.
     fn may_write(&self, path: &str, by: &[FamilyWriter]) -> Result<(), Error> {
         let what = || format!("an edit of {path}");
         match self.registry.family_of(path) {
@@ -731,8 +578,6 @@ impl Session {
         }
     }
 
-    /// The refusal for an edit no installed writer can write, naming the families that stay
-    /// read-only.
     fn unwritten(&self, edit: &Edit, disciplines: &BTreeSet<Discipline>) -> Error {
         let families: Vec<&'static str> = self
             .registry
@@ -764,7 +609,6 @@ impl Session {
         }
     }
 
-    /// Stage the pending bytes and publish one guarded journal edit.
     fn publish(&mut self, pending: PendingEdit) -> Result<Applied, Error> {
         let request = Text::from(format!(
             "{}/edit/{}/{}",
@@ -830,11 +674,6 @@ impl Session {
         Ok(applied)
     }
 
-    /// Restore the staged bytes an undoable recorded, as one guarded journal edit.
-    ///
-    /// The swap is two-way: what the sources held before this call becomes what the next call
-    /// restores, so undo and redo alternate over the same record and each replays the complete
-    /// edit rather than reapplying one half of it.
     fn restore(&mut self, undoable: &mut Undoable) -> Result<Applied, Error> {
         for path in undoable.before.keys() {
             if !undoable.holds(path, self.staged.get(path)) {
@@ -902,12 +741,6 @@ impl Session {
         })
     }
 
-    /// The new bytes of every source this edit restages.
-    ///
-    /// All or nothing: if any part of a batch cannot be composed, nothing is. Every KiCad edit in
-    /// the whole tree is gathered first and staged in one call, because the codec compares a
-    /// multi-file change set against its intent as a unit and refuses the whole set on any
-    /// mismatch — staging them one at a time would let a later edit overwrite an earlier one.
     pub(super) fn compose(&self, edit: &Edit) -> Result<BTreeMap<String, Staged>, Error> {
         let mut out = BTreeMap::new();
         let mut kicad = Vec::new();
@@ -927,10 +760,6 @@ impl Session {
         Ok(out)
     }
 
-    /// Stage one KiCad change set through the codec, keyed back to package-relative paths.
-    ///
-    /// The codec addresses files by their name inside the KiCad project; a package addresses them
-    /// under `electronics/`. The mapping is this function and nowhere else.
     fn compose_kicad(
         &self,
         edits: &[lince_ecad::kicad::edit::Edit],
@@ -1158,13 +987,6 @@ impl Session {
         }
     }
 
-    /// A whole-source edit of a path this revision does not carry yet: a new member.
-    ///
-    /// It is created only where this build knows what the file is — a registered family claims
-    /// the path, holds it as a source, reads the bytes and can write them — and the path is in
-    /// the package's own normal form, so the member's name is exactly the one the archive keeps.
-    /// An unclaimed path stays refused: an editor of text never invents a member no reader owns.
-    /// Undo removes the member again, because what it held before the edit was nothing.
     fn create_source(
         &self,
         path: &str,
@@ -1205,11 +1027,6 @@ impl Session {
         Ok(())
     }
 
-    /// A kept part stays whole: each 3D or SPICE file in its folder is one its part's pinned
-    /// closure packs. The part's fork (else its closure), as this edit leaves the folder, must
-    /// record each attached file's SHA-256 for that kind of artifact ([`crate::parts::vouched`]),
-    /// so adding a file nothing vouches for is refused, and so is a new closure or fork that no
-    /// longer packs a file already kept. Any path outside `electronics/parts/` passes untouched.
     fn kept_part_vouches(
         &self,
         path: &str,
@@ -1265,7 +1082,6 @@ impl Session {
         Ok(())
     }
 
-    /// The inventory and decision bytes one dependency change produces.
     fn compose_decisions(
         &self,
         change: &dependencies::Change,
@@ -1313,7 +1129,6 @@ impl Session {
         Ok(out)
     }
 
-    /// The objects an edit targets.
     fn targets_of(&self, edit: &Edit) -> Result<Vec<ObjectRef>, Error> {
         let mut out: BTreeSet<ObjectRef> = BTreeSet::new();
         self.targets_into(edit, &mut out)?;
@@ -1452,7 +1267,6 @@ impl Session {
         Ok(())
     }
 
-    /// What to re-read before previewing again.
     fn rebase_text(&self, pending: &PendingEdit) -> String {
         let moved: Vec<&str> = pending
             .base
@@ -1482,7 +1296,6 @@ impl Session {
     }
 }
 
-/// Every scene op in the tree, in order: the ops of the one journal edit.
 fn scene_ops(edit: &Edit) -> Vec<DocOp> {
     match edit {
         Edit::Scene(ops) => ops.clone(),
@@ -1491,7 +1304,6 @@ fn scene_ops(edit: &Edit) -> Vec<DocOp> {
     }
 }
 
-/// Gather every KiCad edit in the tree, in order.
 fn collect_kicad(edit: &Edit, out: &mut Vec<lince_ecad::kicad::edit::Edit>) {
     match edit {
         Edit::Sheet(one) => out.push(one.clone()),
@@ -1504,9 +1316,6 @@ fn collect_kicad(edit: &Edit, out: &mut Vec<lince_ecad::kicad::edit::Edit>) {
     }
 }
 
-/// Whether one project-relative name is an s-expression source the KiCad codec parses.
-///
-/// `.kicad_pro` is JSON and is edited through its own reader, so it is deliberately absent.
 fn is_kicad_source(name: &str) -> bool {
     name.ends_with(".kicad_sch")
         || name.ends_with(".kicad_pcb")

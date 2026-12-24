@@ -1,49 +1,20 @@
-//! The **accepted board frame**: the outline, the holes and the placements of one `.kicad_pcb`,
-//! read once so that the assembly (05), power (12) and manufacturing (19) start from the same
-//! numbers instead of each reading `Edge.Cuts` its own way.
-//!
-//! - **Outline.** Every shape on `Edge.Cuts` — `gr_line`, `gr_arc`, `gr_rect`, `gr_circle`,
-//!   `gr_poly` and `gr_curve`, and the `fp_line`, `fp_arc`, `fp_rect`, `fp_circle` and `fp_poly`
-//!   a footprint draws there, turned and moved with its placement — is chained end to end into
-//!   closed contours. The contour that encloses the most area is the board; every other one is a
-//!   cutout and must lie inside it. An end that nothing continues refuses the board at that
-//!   point, naming the item, rather than closing it with a guessed side. Ends join within
-//!   [`JOIN_TOLERANCE`], which is Lince's own choice. An arc or a circle is the polyline inscribed
-//!   in it, [`ARC_SEGMENTS`] chords per arc or circle; a curve is the polyline [`flatten_bezier`]
-//!   gives. Text on `Edge.Cuts` draws no outline.
-//! - **Holes.** Every drilled pad at its hole centre on the board ([`Placement::pad_at`]), its
-//!   slot turned as the pad is on the board, plated for `thru_hole` and unplated for
-//!   `np_thru_hole`, with the copper layers it reaches; and every via, with the copper layers it
-//!   spans ([`BoardFile::via_span`]). [`Frame::stray`] names a hole whose centre is off the board
-//!   or inside a cutout.
-//! - **Placements.** Each footprint's reference, library name, anchor, angle at any value, face
-//!   and symbol path, as the board stores them.
-//!
-//! [`crate::kicad::layout::design`] reads its board rectangle from [`outline`], so Board routing,
-//! Board rules, the power paths and fabrication work from this same outline.
 use crate::kicad::board::{ARC_SEGMENTS, BoardFile, GraphicItem, PadRef, Placement, flatten_bezier};
 use crate::kicad::footprint::{DrillHole, FpGraphic, PadKind};
 use crate::kicad::{Side, mdeg_to_deg, nm_to_mm, rotate};
 use crate::{Point, Result};
 use std::f64::consts::TAU;
 
-/// The layer the board outline is drawn on.
 pub const EDGE_CUTS: &str = "Edge.Cuts";
-/// How far apart, in nanometres along each axis, two ends may be and still join one contour.
 pub const JOIN_TOLERANCE: i64 = 1_000;
-/// The most `Edge.Cuts` shapes one outline is chained from.
 pub const MAX_EDGE_ITEMS: usize = 4096;
 
-/// One closed contour of the outline, its points in drawing order without the closing repeat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contour {
     pub points: Vec<Point>,
-    /// The items that draw it, in chaining order: `gr_line <uuid>`, `J1 fp_rect #2`.
     pub items: Vec<String>,
 }
 
 impl Contour {
-    /// The area it encloses, in square nanometres.
     pub fn area(&self) -> i128 {
         let n = self.points.len();
         let mut twice: i128 = 0;
@@ -54,7 +25,6 @@ impl Contour {
         }
         twice.abs() / 2
     }
-    /// The lowest and the highest corner of its bounding box.
     pub fn extent(&self) -> [Point; 2] {
         let mut low = [i64::MAX; 2];
         let mut high = [i64::MIN; 2];
@@ -66,8 +36,6 @@ impl Contour {
         }
         [low, high]
     }
-    /// Whether `p` lies inside, by the crossings of a ray towards +x. A point on the contour
-    /// itself may read either way.
     pub fn contains(&self, p: Point) -> bool {
         let n = self.points.len();
         let mut inside = false;
@@ -86,48 +54,34 @@ impl Contour {
     }
 }
 
-/// What drilled a hole.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HoleOf {
-    /// A pad of a placement.
     Pad(PadRef),
-    /// A via, by its UUID.
     Via(String),
 }
 
-/// One hole through the board.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardHole {
     pub of: HoleOf,
-    /// `J1.2`, `H1 hole` for an unnumbered pad, `via <uuid>`.
     pub name: String,
-    /// The hole's centre on the board, nanometres.
     pub at: Point,
     pub hole: DrillHole,
-    /// The slot's angle on the board, in `[0, 360_000)` millidegrees; 0 for a via.
     pub rotation_mdeg: i32,
     pub plated: bool,
-    /// The copper layers it joins, from the front down; none for an unplated hole.
     pub layers: Vec<String>,
 }
 
-/// One placement as the frame shares it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seat {
     pub uuid: String,
     pub reference: Option<String>,
-    /// `Nickname:Name`.
     pub lib_id: String,
-    /// The anchor on the board, nanometres.
     pub at: Point,
-    /// The stored angle, in `[0, 360_000)` millidegrees.
     pub rotation_mdeg: i32,
     pub side: Side,
-    /// The schematic symbol instance it answers to.
     pub path: Option<String>,
 }
 
-/// The accepted outline, holes and placements of one board.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     pub outline: Contour,
@@ -137,13 +91,9 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Whether `p` is on the board: inside the outline and in no cutout.
     pub fn on_board(&self, p: Point) -> bool {
         self.outline.contains(p) && !self.cutouts.iter().any(|c| c.contains(p))
     }
-    /// Inspect a proposed footprint correction on the same board that produced this frame.
-    /// The optional measured body polygon is in board nanometres. Check complete lands,
-    /// including drill offsets and custom primitives, even if the anchor stayed clear.
     pub fn check_placement(
         &self,
         board: &BoardFile,
@@ -209,12 +159,9 @@ impl Frame {
         Ok(())
     }
 
-    /// The holes whose centre is off the board or inside a cutout.
     pub fn stray(&self) -> Vec<&BoardHole> {
         self.holes.iter().filter(|h| !self.on_board(h.at)).collect()
     }
-    /// The frame in one line: the outline's size, the holes by kind, each placement with its
-    /// face and angle, and any stray hole.
     pub fn text(&self) -> String {
         let [low, high] = self.outline.extent();
         let cutouts = match self.cutouts.len() {
@@ -267,14 +214,12 @@ impl Frame {
     }
 }
 
-/// One `Edge.Cuts` shape: its points in drawing order and whether it closes on itself.
 struct Piece {
     points: Vec<Point>,
     closed: bool,
     item: String,
 }
 
-/// The polyline from `start` through `mid` to `end` along their circle, both ends exact.
 fn arc(start: Point, mid: Point, end: Point) -> Vec<Point> {
     let f = |p: Point| (p[0] as f64, p[1] as f64);
     let ((ax, ay), (bx, by), (cx, cy)) = (f(start), f(mid), f(end));
@@ -306,7 +251,6 @@ fn arc(start: Point, mid: Point, end: Point) -> Vec<Point> {
     out
 }
 
-/// The polygon inscribed in the circle about `center` through `edge`.
 fn circle(center: Point, edge: Point) -> Vec<Point> {
     let r = ((edge[0] - center[0]) as f64).hypot((edge[1] - center[1]) as f64);
     (0..ARC_SEGMENTS)
@@ -320,12 +264,10 @@ fn circle(center: Point, edge: Point) -> Vec<Point> {
         .collect()
 }
 
-/// The four corners of the axis-aligned rectangle on corners `a` and `b`, in drawing order.
 fn rectangle(a: Point, b: Point) -> Vec<Point> {
     vec![a, [b[0], a[1]], b, [a[0], b[1]]]
 }
 
-/// One board graphic on `Edge.Cuts` as a piece, `None` for one that draws no outline.
 fn board_piece(g: &GraphicItem) -> Result<Option<Piece>> {
     let item = match &g.uuid {
         Some(uuid) => format!("{} {uuid}", g.construct),
@@ -358,9 +300,6 @@ fn board_piece(g: &GraphicItem) -> Result<Option<Piece>> {
     }))
 }
 
-/// The pieces a placement draws on `Edge.Cuts`, on the board: each local point turned by the
-/// placement's angle and moved to its anchor, as [`Placement::pad_at`] places a pad. A back
-/// placement is stored already mirrored, so nothing more is flipped.
 fn footprint_pieces(placement: &Placement, out: &mut Vec<Piece>) {
     let place = |p: &Point| {
         let turned = rotate(*p, placement.rotation_mdeg);
@@ -415,8 +354,6 @@ fn near(a: Point, b: Point) -> bool {
     (a[0] - b[0]).abs() <= JOIN_TOLERANCE && (a[1] - b[1]).abs() <= JOIN_TOLERANCE
 }
 
-/// The closed contours the pieces make, each open piece joined to the next one whose end meets
-/// it. An end nothing continues from refuses the outline there.
 fn chain(pieces: Vec<Piece>) -> Result<Vec<Contour>> {
     let mut contours = Vec::new();
     let mut open = Vec::new();
@@ -466,7 +403,6 @@ fn chain(pieces: Vec<Piece>) -> Result<Vec<Contour>> {
     Ok(contours)
 }
 
-/// The board's outline and its cutouts, from everything drawn on `Edge.Cuts`.
 pub fn outline(board: &BoardFile) -> Result<(Contour, Vec<Contour>)> {
     let mut pieces = Vec::new();
     for graphic in board.edge_cuts() {
@@ -506,7 +442,6 @@ pub fn outline(board: &BoardFile) -> Result<(Contour, Vec<Contour>)> {
     Ok((board_outline, contours))
 }
 
-/// The board's accepted frame: its [`outline`], every hole through it and every placement.
 pub fn frame(board: &BoardFile) -> Result<Frame> {
     let (outline, cutouts) = outline(board)?;
     let copper = board.copper_layers();

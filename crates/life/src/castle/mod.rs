@@ -1,17 +1,3 @@
-//! The Time Castle (`05ab`; parity TC): a clock face for the work ahead — coiled (a dial) or
-//! straight (a timeline) — with bands of scheduled work, the hand, the digital time, an upcoming
-//! list with countdowns, and its controls (the clock's settings, the agenda, the stopwatch, sound).
-//!
-//! **How time passes** (`05ab` §3, TC13–TC16): the Stage turns the moving cursor or the fixed
-//! cursor's dial from its monotonic clock. The shared second ([`crate::clock::Clock`]) drives the
-//! digits and countdowns. It also checks when a schedule boundary or major tick changes what the
-//! dial draws, and when partly clipped bands are due to be redrawn on the seam.
-//!
-//! **Its data** (TC17–TC31): one live Schedule query over a window that slides every five minutes
-//! (`LifeQuery::Schedule`); while a new window loads, the entries shown stay (TC29 changed).
-//! Completing an entry (Space) writes its Record's quantity 0 and hides it at once; a refusal brings
-//! it back with its reason (TC54 changed).
-
 pub mod bands;
 pub mod cards;
 pub mod cues;
@@ -43,29 +29,17 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The event a selection emits in the clock's scope (TC58), with the selected Record (`RecordId`).
 pub const RECORD_SELECTED: &str = "Record selected";
-/// "Try another date" on an agenda entry (TC78, changed): its Record (`RecordId`).
 pub const OPEN_WHAT_IF: &str = "open-what-if";
-/// "Open originating rule" (TC62, changed): the rule's uid (`Arc<str>`).
 pub const OPEN_RULE: &str = "open-rule";
-/// "Theme and tokens" (TC68, changed): the clock's item (`ItemId`).
 pub const CUSTOMISE_ITEM: &str = "customise-item";
-/// "Schedule source" (TC88, changed): the clock's item (`ItemId`); the Program opens the source
-/// editor and answers with [`crate::Life::set_castle_source`].
 pub const EDIT_SCHEDULE_SOURCE: &str = "edit-schedule-source";
-/// The operation the tutorial may ask for or forbid when Space completes an entry (TC54).
 pub const OP_COMPLETE: &str = "complete a scheduled entry";
 
-/// How far the window slides at a time (TC18, TC29).
 pub const SLIDE_MS: i64 = 5 * MINUTE;
-/// The longest aperture: 366 days less 10 minutes (TC71).
 pub const MAX_APERTURE_MS: i64 = 366 * DAY - 10 * MINUTE;
-/// A new clock's size (TC1).
 pub const SIZE: [f32; 2] = [420.0, 420.0];
 
-/// How the bands' cards show (TC39, TC44): floating beside the face ([`cards`]), or one at a time
-/// under the pointer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cards {
     #[default]
@@ -73,7 +47,6 @@ pub enum Cards {
     Hover,
 }
 
-/// The sound at each start (TC81).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SoundMode {
     #[default]
@@ -82,13 +55,10 @@ pub enum SoundMode {
     Speak,
 }
 
-/// The sound settings (TC81, TC94): saved; the cues they ask for are [`cues`]' (TC82–TC87).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundDef {
     pub mode: SoundMode,
-    /// 0–100, in steps of 10 (default 60).
     pub volume: u8,
-    /// A voice id; empty: the system voice.
     pub voice: Arc<str>,
 }
 
@@ -102,7 +72,6 @@ impl Default for SoundDef {
     }
 }
 
-/// The open tab of the controls (TC66).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
@@ -112,24 +81,16 @@ pub enum Tab {
     Sound,
 }
 
-/// A Time Castle's settings, saved with the workspace (TC94): plain data the Program keeps and gives
-/// back. The horizon is the aperture (TC71).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CastleDef {
-    /// The schedule's subscription.
     pub sub: SubId,
-    /// The stopwatch Record's subscription (WT10).
     pub timer_sub: SubId,
     pub mode: Mode,
     pub cursor: Cursor,
     pub aperture_ms: i64,
-    /// An IANA zone; a new clock gets the device's from the Program, "UTC" otherwise (TC97).
     pub zone: Arc<str>,
-    /// The schedule source's filters (a Protein's `where`, JSON); empty: every Record (TC17).
     pub source: Arc<str>,
-    /// The source's name for the "Now" line (TC73); empty: "Local schedule".
     pub source_name: Arc<str>,
-    /// The work order's assertion keys; empty: "#task desc" (TC19).
     pub order: Arc<str>,
     pub cards: Cards,
     pub physics: bool,
@@ -139,8 +100,6 @@ pub struct CastleDef {
 }
 
 impl CastleDef {
-    /// A new clock's settings (TC97): one hour, coiled, the cursor moving, cards floating, physics
-    /// on, past tasks on, sound off, every Record of the local Cell.
     pub fn new(sub: SubId, timer_sub: SubId, zone: &str) -> CastleDef {
         CastleDef {
             sub,
@@ -161,8 +120,6 @@ impl CastleDef {
     }
 }
 
-/// What a clock keeps apart from its rows (`05ah` step 2): its settings as signals and its view
-/// state; it survives the item being released and rebuilt.
 pub(crate) struct Kept {
     pub sub: SubId,
     pub mode: Signal<Mode>,
@@ -177,42 +134,26 @@ pub(crate) struct Kept {
     pub past: Signal<bool>,
     pub sound: Signal<SoundDef>,
     pub controls: Signal<bool>,
-    /// The straight face's peek was closed (TC63); a new selection shows it again.
     pub peek_closed: Signal<bool>,
     pub tab: Signal<Tab>,
-    /// The selected entry, by row key (TC57–TC59), and its Record (the selection follows the
-    /// Record when a projection turns into it).
     pub selected: Signal<Option<(RowKey, RecordId)>>,
-    /// The upcoming list's active row (TC52–TC53).
     pub active: Signal<u32>,
-    /// A message for the status line; empty: the schedule's state.
     pub status: Signal<Arc<str>>,
-    /// Records completed here and not yet confirmed: hidden at once (TC54 changed).
     pub done: Signal<Rc<Vec<RecordId>>>,
-    /// The Clock tab's two fields' text while the controls are closed (TC66).
     pub aperture_text: RefCell<Arc<str>>,
     pub zone_text: RefCell<Arc<str>>,
-    /// The bands drawn, by entry key, with the points a press is measured against (TC57): the
-    /// dial, seam and cursor, each in its own space.
     pub hits: RefCell<[Hits; 3]>,
-    /// The turn the Stage gives a fixed cursor's dial, with the instant the dial is drawn for
-    /// (`None`: the dial stands still).
     pub turn: Cell<Option<(i64, Spin)>>,
-    /// The clockwise turn of the moving cursor and the bands that travel with it.
     cursor_turn: Cell<Option<(i64, Spin)>>,
-    /// The floating cards placed and what each says (TC39–TC46).
     pub floating: cards::Kept,
     pub timer: Rc<timer::Kept>,
 }
 
-/// The bands drawn in a layer: each entry's key and the points a press is measured against.
 pub(crate) type Hits = Vec<(RowKey, Vec<[f32; 2]>)>;
 
-/// The clocks' kept state, by item, outside every item's scope.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
-    /// The cue service every clock hands its cues to (TC82–TC87), once the components are installed.
     cues: std::cell::OnceCell<Rc<cues::Cues>>,
 }
 
@@ -256,17 +197,14 @@ impl Store {
         })
     }
 
-    /// The cue service the clocks built from now on hand their cues to; the first one stays.
     pub fn set_cues(&self, cues: Rc<cues::Cues>) {
         let _ = self.cues.set(cues);
     }
 
-    /// The cue service, if one was given.
     pub fn cues(&self) -> Option<Rc<cues::Cues>> {
         self.cues.get().cloned()
     }
 
-    /// The settings to save with the workspace (TC94).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<CastleDef> {
         let k = self.kept.get(w, item)?;
         let p = |w: &World| {
@@ -299,7 +237,6 @@ impl Store {
         })
     }
 
-    /// A new schedule source from the Program's editor (TC90): its filters and name.
     pub fn set_source(&self, w: &mut World, item: ItemId, source: Arc<str>, name: Arc<str>) {
         if let Some(k) = self.kept.get(w, item) {
             w.set(k.source, source);
@@ -309,8 +246,6 @@ impl Store {
         }
     }
 
-    /// A new schedule source with its work order (TC88–TC90): the editor's filters, its
-    /// assertion sorts ("#task desc, …"; empty: "#task" descending) and the source's name.
     pub fn set_schedule(
         &self,
         w: &mut World,
@@ -325,14 +260,12 @@ impl Store {
         self.set_source(w, item, source, name);
     }
 
-    /// A message on the clock's status line (the source editor's refusal, TC90).
     pub fn say(&self, w: &mut World, item: ItemId, text: &str) {
         if let Some(k) = self.kept.get(w, item) {
             w.set(k.status, Arc::from(text));
         }
     }
 
-    /// The clock was closed: its cards and its kept state go with it (TC46, TC101).
     pub fn forget(&self, w: &mut World, item: ItemId) {
         if let Some(k) = self.kept.get(w, item) {
             k.floating.clear(w, item);
@@ -345,7 +278,6 @@ impl Store {
     }
 }
 
-/// "60" for an hour (the aperture field, TC70–TC71).
 pub fn minutes_text(ms: i64) -> String {
     if ms % MINUTE == 0 {
         (ms / MINUTE).to_string()
@@ -354,7 +286,6 @@ pub fn minutes_text(ms: i64) -> String {
     }
 }
 
-/// The field ids the castle reads, by name (`05x`).
 #[derive(Clone, Copy)]
 struct Fields {
     head: Option<FieldId>,
@@ -442,7 +373,6 @@ fn text(v: &Value) -> Arc<str> {
     }
 }
 
-/// The schedule's entries from the query's rows (TC17–TC27), without the Records completed here.
 fn read_entries(w: &mut World, sub: SubId, f: Fields, done: &[RecordId]) -> Vec<Entry> {
     let keys = w.sub_keys(sub);
     let recs = w
@@ -495,7 +425,6 @@ fn read_entries(w: &mut World, sub: SubId, f: Fields, done: &[RecordId]) -> Vec<
     v
 }
 
-/// The future simulation's state (TC91), from the status row.
 fn simulation_text(code: &str) -> Option<&'static str> {
     Some(match code {
         "ready" => "Future simulation ready",
@@ -517,8 +446,6 @@ fn simulation_text(code: &str) -> Option<&'static str> {
     })
 }
 
-/// The future simulation's state as the schedule's status row says it ("ready", "updating", …),
-/// tracked.
 fn simulation_code(w: &mut World, sub: SubId) -> Option<Arc<str>> {
     let f = w.schema.id("schedule_status")?;
     let keys = w.sub_keys(sub);
@@ -536,7 +463,6 @@ fn simulation_code(w: &mut World, sub: SubId) -> Option<Arc<str>> {
     )
 }
 
-/// The offset of `zone` from UTC at `at`, from the Program's zone database (`None`: unknown zone).
 pub fn offset_ms(zones: &dyn Zones, zone: &str, at: i64) -> Option<i64> {
     let at = at - at.rem_euclid(SECOND);
     let (h, m, s) = civil::hms(at, 0);
@@ -551,7 +477,6 @@ pub fn offset_ms(zones: &dyn Zones, zone: &str, at: i64) -> Option<i64> {
     Some(local - at)
 }
 
-/// What one build of a clock shares between its parts.
 pub(crate) struct Ctx {
     pub k: Rc<Kept>,
     pub item: ItemId,
@@ -559,7 +484,6 @@ pub(crate) struct Ctx {
     pub clock: Rc<Clock>,
     pub zones: Rc<dyn Zones>,
     pub entries: Memo<Rc<Vec<Entry>>>,
-    /// The zone's offset now, ms (`None`: an unknown zone).
     pub offset: Memo<Option<i64>>,
     pub selected_event: EventName,
     pub what_if: EventName,
@@ -567,9 +491,7 @@ pub(crate) struct Ctx {
     pub customise: EventName,
     pub edit_source: EventName,
     pub quantity: Option<FieldId>,
-    /// The cue service (TC82–TC87); none in a store that was given none.
     pub cues: Option<Rc<cues::Cues>>,
-    /// The frame: the clock's focusable node.
     pub frame: Option<NodeIdx>,
 }
 
@@ -578,9 +500,6 @@ impl Ctx {
         w.set(self.k.status, Arc::from(msg));
     }
 
-    /// Selects an entry (TC57–TC58): "Record selected" with its Record, in the clock's scope. A
-    /// projection preview has no Record yet: "Projection selected" goes instead, with what a
-    /// listening Area's preview panel says (TC62, [`preview`]).
     pub fn select(&self, w: &mut World, e: &Entry) {
         w.set(self.k.selected, Some((e.key, e.record)));
         w.set(self.k.peek_closed, false);
@@ -593,8 +512,6 @@ impl Ctx {
         w.emit(self.scope, self.selected_event, Rc::new(e.record));
     }
 
-    /// Completes an entry (TC54, changed): its Record's quantity 0, hidden at once; a refusal brings
-    /// it back with its reason.
     pub fn complete(&self, w: &mut World, e: &Entry) {
         if e.preview {
             return self.say(w, "Projection previews are read only");
@@ -642,7 +559,6 @@ impl Ctx {
     }
 }
 
-/// The builder of a Time Castle item.
 pub fn castle(
     store: Rc<Store>,
     clock: Rc<Clock>,
@@ -751,9 +667,7 @@ pub fn castle(
     })
 }
 
-/// The moments the layers are drawn for (see the module's doc).
 struct Moments {
-    /// The face's size, mode, cursor and aperture.
     shape: Memo<(Mode, Cursor, [u32; 2], i64)>,
     dial: Memo<i64>,
     seam: Memo<i64>,
@@ -770,7 +684,6 @@ fn geometry(shape: (Mode, Cursor, [u32; 2], i64), now: i64, offset: i64) -> Geom
     }
 }
 
-/// The instants at which entries start, finish, become past points or come within the aperture.
 fn boundaries(es: &[Entry], aperture: i64) -> Vec<i64> {
     let mut b = Vec::with_capacity(es.len() * 5);
     for e in es
@@ -790,14 +703,12 @@ fn boundaries(es: &[Entry], aperture: i64) -> Vec<i64> {
     b
 }
 
-/// How far apart two moments of a turn are, ns, whole turns of `period_ms` aside.
 fn apart(a: u64, b: u64, period_ms: i64) -> u64 {
     let period = (period_ms.max(1) as u64).saturating_mul(1_000_000);
     let d = a.abs_diff(b) % period;
     d.min(period - d)
 }
 
-/// The pre-rewrite clock's travel budget for pacing its hand, in device pixels.
 const CLOCK_STEP_PX: f32 = 0.025;
 
 fn unturn(p: [f32; 2], time: i64, turn: Option<(i64, Spin)>) -> [f32; 2] {
@@ -1285,7 +1196,6 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
     });
 }
 
-/// A title as a list shows it (TC63, TC77): 56 characters, then "…".
 pub(crate) fn headline(title: &str) -> String {
     if title.chars().count() > 56 {
         title.chars().take(56).chain(std::iter::once('…')).collect()
@@ -1294,9 +1204,6 @@ pub(crate) fn headline(title: &str) -> String {
     }
 }
 
-/// The straight face's peek (TC63): "Selected event", "Close" — which hides it and keeps the
-/// selection — and the selected entry as a button, "{headline}\n{time label}", that selects it
-/// again. 18 % from the left, 40 % from the top, 64 % wide.
 fn peek(w: &mut World, host: NodeIdx, cx: &Rc<Ctx>, size: [f32; 2], drawn: Memo<i64>) {
     let panel = w.node(
         host,
@@ -1403,8 +1310,6 @@ fn clone_ctx(c: &Ctx) -> Ctx {
     }
 }
 
-/// The upcoming list's rows: the entries running or starting within the aperture, at the moment
-/// the dial was drawn for (membership changes only at a boundary).
 fn upcoming_memo(w: &mut World, cx: &Rc<Ctx>, m: &Moments) -> Memo<Rc<Vec<Entry>>> {
     let c = cx.clone();
     let dial = m.dial;
@@ -1421,8 +1326,6 @@ fn upcoming_memo(w: &mut World, cx: &Rc<Ctx>, m: &Moments) -> Memo<Rc<Vec<Entry>
     })
 }
 
-/// Inside the ring (TC7–TC9): the digital time, the upcoming list, the memento mori and the controls
-/// button; a timeline has only the controls button (TC10, TC65).
 fn centre(w: &mut World, frame: NodeIdx, cx: &Rc<Ctx>, m: &Moments) {
     let upcoming = upcoming_memo(w, cx, m);
     let shape = m.shape;
@@ -1761,11 +1664,6 @@ fn controls_button(
     }
 }
 
-/// "memento mori" around the skull, as the old face wrote it (an SVG text on a path): 11 px, 2 px
-/// between letters, along the lower half of a circle centred on the skull whose half is exactly
-/// as long as the text, each letter's baseline on the circle and its top towards the skull. Each
-/// letter is an owner node of its own, resting turned about its baseline's middle: an ease from
-/// and to the same turn, which the Stage writes once (nothing runs afterwards).
 fn motto_arc(w: &mut World, parent: NodeIdx) {
     const TEXT: &str = "memento mori";
     const SPACING: f32 = 2.0;
@@ -1863,11 +1761,8 @@ fn motto_arc(w: &mut World, parent: NodeIdx) {
     );
 }
 
-/// The face's ascent as a share of its size (Lato: 1974 of 2000 units), where a letter's baseline
-/// lies on its line.
 const MOTTO_ASCENT: f32 = 0.987;
 
-/// A 28 px skull outline (TC7): a round head, two eyes and the jaw's teeth.
 fn skull_strokes(colour: u32) -> Vec<lince_content::world::Stroke> {
     const K: f32 = 0.875;
     let width = 1.3 * K;
@@ -1943,8 +1838,6 @@ fn skull_strokes(colour: u32) -> Vec<lince_content::world::Stroke> {
     out
 }
 
-/// Keys on the focused clock (TC53–TC56): J or Down, K or Up move the active row; Space completes
-/// it; Escape closes the controls, else clears the selection (changed: this clock only).
 fn keys(w: &mut World, root: NodeIdx, frame: NodeIdx, cx: &Rc<Ctx>) {
     w.rows.handlers.entry(frame).or_default().focusable = true;
     let c = cx.clone();
@@ -2018,7 +1911,6 @@ fn keys(w: &mut World, root: NodeIdx, frame: NodeIdx, cx: &Rc<Ctx>) {
     );
 }
 
-/// The status line (TC74, TC91–TC92): a message, else the schedule's state.
 pub(crate) fn status_text(w: &mut World, c: &Ctx) -> Arc<str> {
     let sub = c.k.sub;
     let _ = w.sub_keys(sub);

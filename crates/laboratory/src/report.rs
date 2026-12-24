@@ -1,11 +1,6 @@
-//! A study's results as people read them: lines, a table for export, and a plot of the B-factor
-//! profile (the file's, the control's and the condition's) as RGBA pixels.
-
 use crate::study::{Results, Run};
 
-/// The plot's size, px.
 pub const PLOT: [u32; 2] = [640, 220];
-/// What the plot's lines are, in words (the picture carries no text).
 pub const LEGEND: &str = "B-factor profile, Å² per residue: the file's (light), the control's (blue), the condition's (orange)";
 
 const BACKGROUND: [u8; 4] = [28, 32, 38, 255];
@@ -19,7 +14,6 @@ fn r(value: Option<f64>) -> String {
     value.map_or_else(|| "none".to_string(), |r| format!("{r:.3}"))
 }
 
-/// "Control (15 Å): 428 contacts · rigid · r = 0.854 with the file's B-factors · γ 0.68 kcal/mol/Å²".
 pub fn run_line(run: &Run, temperature: f64) -> String {
     let shape = if run.rigid {
         "rigid".to_string()
@@ -38,7 +32,6 @@ pub fn run_line(run: &Run, temperature: f64) -> String {
     )
 }
 
-/// The measurement against its reference, in one line.
 pub fn measurement_line(results: &Results) -> String {
     let m = &results.measurement;
     if m.steps == 0 {
@@ -62,7 +55,6 @@ pub fn measurement_line(results: &Results) -> String {
     )
 }
 
-/// The condition's low modes, in one line.
 pub fn modes_line(results: &Results) -> String {
     let labels: Vec<String> = results
         .specimen
@@ -91,7 +83,6 @@ pub fn modes_line(results: &Results) -> String {
     )
 }
 
-/// The comparison of condition and control, in one line.
 pub fn comparison_line(results: &Results) -> String {
     let overlaps: Vec<String> = results
         .comparison
@@ -113,7 +104,6 @@ pub fn comparison_line(results: &Results) -> String {
     )
 }
 
-/// The replicas' spread, in one line.
 pub fn replicas_line(results: &Results) -> String {
     match &results.replicas {
         None => "Replicas: none run".to_string(),
@@ -124,7 +114,6 @@ pub fn replicas_line(results: &Results) -> String {
     }
 }
 
-/// Every line of the results, in reading order.
 pub fn lines(results: &Results) -> Vec<String> {
     let t = results.conditions.temperature;
     vec![
@@ -140,7 +129,6 @@ pub fn lines(results: &Results) -> Vec<String> {
     ]
 }
 
-/// One row per residue: its identity, the file's B-factor and both predictions, Å².
 pub fn csv(results: &Results) -> String {
     let mut out = format!(
         "chain,number,insertion,component,alternate,b_file,b_control_{}A,b_condition_{}A\n",
@@ -198,7 +186,6 @@ impl Canvas {
         }
     }
 
-    /// A line two pixels thick.
     fn line(&mut self, a: (i64, i64), b: (i64, i64), c: [u8; 4]) {
         let (dx, dy) = ((b.0 - a.0).abs(), -(b.1 - a.1).abs());
         let (sx, sy) = (
@@ -225,8 +212,6 @@ impl Canvas {
     }
 }
 
-/// The B-factor profile as `PLOT` RGBA pixels: residues left to right, Å² upward from zero,
-/// chain boundaries as vertical grid lines; a series is broken where a value is missing.
 pub fn plot(results: &Results) -> Vec<u8> {
     let [w, h] = PLOT;
     let mut canvas = Canvas::new(w, h);

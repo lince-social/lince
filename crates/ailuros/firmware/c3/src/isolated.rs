@@ -1,5 +1,3 @@
-//! Isolated ESP32-C3 bench target. The fixture's disconnect contact must
-//! pull the isolation input low. UART1 is the only output peripheral.
 #![no_std]
 #![no_main]
 use esp_hal::{

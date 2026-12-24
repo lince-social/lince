@@ -1,4 +1,3 @@
-//! Correspondence for two independently decoded source revisions. Indices never imply identity.
 use crate::model::ModelMesh;
 use std::collections::BTreeSet;
 
@@ -7,7 +6,6 @@ pub struct Element {
     pub id: Option<String>,
     pub position: [f64; 3],
     pub normal: [f64; 3],
-    /// Area, RMS vertex distance from the centroid and longest radial distance.
     pub shape: [f64; 3],
 }
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -71,7 +69,6 @@ pub enum Match {
     Missing,
 }
 
-/// Shortest augmenting paths in a square cost matrix. Dummy rows/columns represent additions/deletions.
 fn assignment(cost: &[Vec<f64>]) -> Vec<usize> {
     let n = cost.len();
     let mut u = vec![0.; n + 1];
@@ -124,7 +121,6 @@ fn assignment(cost: &[Vec<f64>]) -> Vec<usize> {
     }
     out
 }
-/// Stable ids precede shape assignment. Ambiguous shape, position or normal changes require review.
 pub fn compare(
     old: &[Element],
     new: &[Element],

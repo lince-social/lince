@@ -1,7 +1,3 @@
-//! Staged visibility of a reviewed Record publication.
-//! Each stage changes the inclusions while retaining the plan's exclusions.
-//! A review commitment binds its source, definition, and replies.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -13,13 +9,9 @@ use crate::{
     valid_uid,
 };
 
-/// Maximum number of audience stages in one plan.
 pub const MAX_STAGES: usize = 8;
-/// Maximum lifetime of an active plan in milliseconds.
 pub const MAX_LIFETIME_MS: i64 = 7 * 24 * 60 * 60 * 1000;
-/// Byte limit for a saved plan and its metadata.
 pub const MAX_BYTES: usize = 128 * 1024;
-/// Record extension namespace for the private plan data.
 pub const PRIVATE_NAMESPACE: &str = "lince.audience-plan.private";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -44,11 +36,6 @@ pub struct Definition {
 }
 
 impl Definition {
-    /// Validates the source, stages and expiry against the current timestamp.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid identifiers, publication rules, expiry, or size.
     pub fn validate(&self, now_ms: i64) -> Result<(), String> {
         let [plan, projection, source] = [&self.uid, &self.projection_uid, &self.source_uid];
         if [plan, projection, source, &self.controller_uid]
@@ -102,7 +89,6 @@ impl Definition {
         Ok(())
     }
 
-    /// Builds the owned policy for the supplied stage.
     pub fn policy(&self, stage: &Stage) -> Policy {
         Policy {
             include: stage.include.clone(),
@@ -121,11 +107,6 @@ pub struct Review {
 }
 
 impl Review {
-    /// Calculates the canonical commitment for this review.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the review exceeds its byte budget or cannot be encoded.
     pub fn commitment(&self) -> Result<String, String> {
         if encoded_len(self).map_err(|error| error.to_string())? > MAX_BYTES - 4096 {
             return Err("Audience review exceeds its byte limit".into());

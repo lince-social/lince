@@ -1,11 +1,3 @@
-//! Shaping and the glyph directory, Content side (design: `04` change 17, `02c` §7.1).
-//!
-//! Content shapes text with Parley, turns glyphs into glyph prims, and owns two append-only GPU
-//! tables: font instances and glyph info. An entry is written once, before any prim that
-//! refers to it is published; the Stage learns of new entries through the transaction that
-//! first uses them (`FontDef`, `GlyphDef`), so it can ask workers for rasters without ever
-//! touching font data.
-
 use super::font::{FaceId, FontDb};
 use crate::scene::types::{FontInstGpu, GlyphInfo, MAX_FONT_INST, NONE};
 use lince_wire::{MappedError, TableWriter};
@@ -15,22 +7,16 @@ use skrifa::MetadataProvider;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Definitions of font instances and glyph slots travel with the transaction that first uses
-/// them.
 pub use lince_wire::{FontDef, GlyphDef};
 
-/// One positioned glyph of a shaped line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShapedGlyph {
     pub face: FaceId,
     pub gid: u16,
-    /// Pen position relative to the line's left edge and top, in logical px: x of the origin,
-    /// y of the baseline.
     pub x: f32,
     pub y: f32,
 }
 
-/// A shaped single line.
 #[derive(Clone, Debug, Default)]
 pub struct ShapedLine {
     pub glyphs: Vec<ShapedGlyph>,
@@ -38,17 +24,13 @@ pub struct ShapedLine {
     pub height: f32,
 }
 
-/// Parley contexts and the mapping from its fonts back to our faces.
 pub struct Shaper {
     db: Arc<FontDb>,
     fcx: FontContext,
     lcx: LayoutContext<()>,
     layout: Layout<()>,
-    /// Family name of each face, as registered.
     families: Vec<String>,
-    /// (blob id, index in file) → face.
     blobs: Vec<(u64, u32, FaceId)>,
-    /// The database's late face was taken (`lince_wire::fonts`: the CJK face, set while running).
     late: bool,
 }
 
@@ -61,8 +43,6 @@ impl std::fmt::Debug for Shaper {
 }
 
 impl Shaper {
-    /// Registers every face of the database with Parley. No system fonts: layout must not
-    /// depend on the machine.
     pub fn new(db: Arc<FontDb>) -> Result<Shaper, String> {
         let mut fcx = FontContext {
             collection: Collection::new(CollectionOptions {
@@ -101,10 +81,6 @@ impl Shaper {
         Ok(shaper)
     }
 
-    /// Takes the database's late face (the CJK face) once it is set: registered under the id
-    /// after the start's faces and named as the fallback of its scripts
-    /// (`lince_wire::fonts::LATE_SCRIPTS`), as Content's text system does. `true` the one time it
-    /// registered the face: what was shaped before shows missing-glyph boxes for its characters.
     pub fn take_late(&mut self) -> bool {
         if self.late {
             return false;
@@ -146,8 +122,6 @@ impl Shaper {
         &self.db
     }
 
-    /// Shapes `text` on one line with face `face` at `size` logical px. No wrapping and no
-    /// ellipsis: a label is truncated by its clip (C3).
     pub fn shape_line(&mut self, text: &str, face: FaceId, size: f32, out: &mut ShapedLine) {
         out.glyphs.clear();
         out.width = 0.0;
@@ -188,13 +162,11 @@ impl Shaper {
     }
 }
 
-/// Font instances: (face, logical size) → `FontInstGpu` slot. Append-only.
 #[derive(Debug)]
 pub struct FontInsts {
     map: HashMap<(FaceId, u32), u32>,
     writer: TableWriter<FontInstGpu>,
     next: u32,
-    /// Definitions not yet sent to the Stage.
     pub new_defs: Vec<FontDef>,
 }
 
@@ -209,7 +181,6 @@ impl FontInsts {
         }
     }
 
-    /// The instance of `face` at `size`, defined on first use.
     pub fn get(&mut self, db: &FontDb, face: FaceId, size: f32) -> Result<u32, MappedError> {
         if let Some(&id) = self.map.get(&(face, size.to_bits())) {
             return Ok(id);
@@ -239,16 +210,12 @@ impl FontInsts {
     }
 }
 
-/// The glyph directory: (face, glyph id) → glyph slot, with a dense per-face index. Append-only.
 #[derive(Debug)]
 pub struct GlyphDir {
-    /// (face, glyph id) → (slot, whether the glyph has an outline).
     map: HashMap<(FaceId, u16), (u32, bool)>,
     writer: TableWriter<GlyphInfo>,
     next: u32,
-    /// Glyphs used so far per face: the next `g_local`.
     per_face: Vec<u32>,
-    /// Definitions not yet sent to the Stage.
     pub new_defs: Vec<GlyphDef>,
 }
 
@@ -264,9 +231,6 @@ impl GlyphDir {
         }
     }
 
-    /// The slot of a glyph, defined on first use: writes its `GlyphInfo` (bounding box in font
-    /// units, dense index) before any prim can name it. Also says whether the glyph has an
-    /// outline at all (a space has none and needs no prim).
     pub fn get(&mut self, db: &FontDb, face: FaceId, gid: u16) -> Result<(u32, bool), MappedError> {
         if let Some(&hit) = self.map.get(&(face, gid)) {
             return Ok(hit);
@@ -311,7 +275,6 @@ impl GlyphDir {
     }
 }
 
-/// Bounding box of a glyph in font units: x0, y0, x1, y1. Zero for glyphs without an outline.
 pub(crate) fn glyph_bbox(db: &FontDb, face: FaceId, gid: u16) -> [i16; 4] {
     let Some(f) = db.face(face) else {
         return [0; 4];

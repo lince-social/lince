@@ -1,15 +1,3 @@
-//! The seat: keyboard (xkbcommon), pointer and touch, as the Stage routes them.
-//!
-//! The Stage hit-tests and decides every target (`02e` §10.2, `04c` C12); these calls only
-//! deliver. Coordinates are always surface-local: the Stage maps the device position through
-//! the window's placement, zoom, rotation or 3D mounting into the surface itself. Smithay's
-//! pointer is therefore given each target with origin (0, 0), and the Stage keeps the implicit
-//! grab — the same target from a press to its release — as its own routing does.
-//!
-//! The compositor still enforces two rules of its own: while the session is locked only lock
-//! surfaces receive input (`02e` N4), and while a program holds an explicit popup grab no other
-//! program receives pointer events and a press outside dismisses the popups.
-
 use std::collections::VecDeque;
 
 use smithay::backend::input::{
@@ -38,19 +26,13 @@ use crate::state::State;
 use crate::surface::region_from;
 use crate::types::*;
 
-/// How many recent input serials are remembered for validating requests that must answer an
-/// input event (popup grabs, activation tokens).
 const RECENT_SERIALS: usize = 32;
 
-/// Whether two surface-local points reach a program as the same coordinates: `wl_fixed` holds
-/// 1/256 px, converted by truncation as wayland-scanner does.
 fn same_fixed(a: Point<f64, Logical>, b: Point<f64, Logical>) -> bool {
     let fixed = |v: f64| (v * 256.0) as i32;
     fixed(a.x) == fixed(b.x) && fixed(a.y) == fixed(b.y)
 }
 
-/// The point of `rects` nearest to `p`, half a unit inside their far edges, as the Stage clamps a
-/// confined pointer (`lince_stage::input::programs::confine`, its DS-40): `p` itself when inside.
 fn confine(p: [f64; 2], rects: &[Rect]) -> [f64; 2] {
     let mut best = p;
     let mut best_d = f64::INFINITY;
@@ -72,8 +54,6 @@ fn confine(p: [f64; 2], rects: &[Rect]) -> [f64; 2] {
     best
 }
 
-/// The rectangles a confined pointer is clamped into, for the active confinement of `surface`
-/// with this region at this surface size.
 pub(crate) struct ConfineRects {
     surface: SurfaceId,
     size: [i32; 2],
@@ -104,7 +84,6 @@ impl State {
         self.recent_serials.push_back((serial, client));
     }
 
-    /// Whether `serial` belongs to an input event delivered to `client` recently.
     pub(crate) fn serial_was_sent_to(&self, serial: Serial, client: Option<ClientId>) -> bool {
         let Some(client) = client else { return false };
         self.recent_serials
@@ -112,7 +91,6 @@ impl State {
             .any(|(s, c)| *s == serial && *c == client)
     }
 
-    /// May input go to this surface now?
     pub(crate) fn input_allowed(&self, id: SurfaceId) -> bool {
         if self.is_locked() {
             return self.lock_surfaces.contains_key(&id);
@@ -120,8 +98,6 @@ impl State {
         true
     }
 
-    /// The surface that gets keys: the caller's choice, or the newest popup of a grab, or only a
-    /// lock surface while locked.
     pub(crate) fn effective_keyboard_focus(&self) -> Option<SurfaceId> {
         if self.is_locked() {
             return self
@@ -171,8 +147,6 @@ impl State {
         }
     }
 
-    /// Updates the keymap state with a key and interprets it. Every key goes through here
-    /// first, whoever receives it (`02e` N3).
     pub(crate) fn key(&mut self, code: u32, pressed: bool) -> KeyEvent {
         let state = if pressed {
             KeyState::Pressed
@@ -228,7 +202,6 @@ impl State {
         Ok(())
     }
 
-    /// Replaces the keymap with one given as XKB text (the Stage's host keymap).
     pub(crate) fn set_keymap_string(&mut self, keymap: String) -> Result<(), Error> {
         let Some(kb) = self.seat.get_keyboard() else {
             return Ok(());
@@ -243,10 +216,6 @@ impl State {
         Ok(())
     }
 
-    /// Takes the modifier state from the Stage's xkb masks (depressed, latched, locked, layout).
-    /// Returns whether it changed.
-    /// From then on every modifiers event programs receive carries exactly these masks
-    /// (`KbFocus::modifiers` substitutes them), including the layout group and latched ones.
     pub(crate) fn set_modifier_masks(&mut self, masks: [u32; 4]) -> bool {
         let mods = match self.mask_keymap.as_mut() {
             Some(k) => k.mods(masks),
@@ -267,7 +236,6 @@ impl State {
         changed
     }
 
-    /// Sends the current modifiers to the focused program (and the input method's grab).
     pub(crate) fn send_modifiers_now(&mut self) {
         let Some(kb) = self.seat.get_keyboard() else {
             return;
@@ -293,7 +261,6 @@ impl State {
         }
     }
 
-    /// The modifier masks programs see: the Stage's when it gives them, else the seat's own.
     pub(crate) fn current_serialized_mods(&self) -> smithay::input::keyboard::SerializedMods {
         match (self.stage_mods, self.seat.get_keyboard()) {
             (Some(m), _) => m.serialized,
@@ -302,7 +269,6 @@ impl State {
         }
     }
 
-    /// A key routed to a program by the Stage, with the modifier masks after it.
     pub(crate) fn forward_key_masks(
         &mut self,
         code: u32,
@@ -346,8 +312,6 @@ impl State {
         );
     }
 
-    /// Sends a key to the program with keyboard focus (through the input method's grab when one
-    /// is active).
     pub(crate) fn forward_key(&mut self, ev: &KeyEvent, time_ms: u32) {
         if self.ime_take_key(ev, time_ms) {
             return;
@@ -395,8 +359,6 @@ impl State {
         self.move_pointer(target, time_ms, false);
     }
 
-    /// The pointer put where a button or a scroll frame is routed: nothing is sent when it is
-    /// there already (I-11).
     pub(crate) fn pointer_to(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
         self.move_pointer(target, time_ms, true);
     }
@@ -531,11 +493,6 @@ impl State {
         ptr.frame(self);
     }
 
-    /// The caller took the pointer from the programs for a gesture of its own — an interactive
-    /// move or resize a program asked for (W-10). The press's implicit grab ends, the program with
-    /// the pointer hears `leave` (a surface holding the active lock keeps it, I-11), and the
-    /// buttons held are released on the seat's record only: no program hears a release, as under
-    /// any compositor, and the next press starts a new implicit grab.
     pub(crate) fn pointer_taken(&mut self, time_ms: u32) {
         if self.drag_by_pointer() {
             return;
@@ -781,14 +738,6 @@ impl State {
         }
     }
 
-    /// Where a motion routed to `target` takes the pointer while the surface with the pointer
-    /// holds an active constraint (I-11); `None` drops the motion. A locked pointer stays where
-    /// it is (`zwp_locked_pointer_v1`: no motion at all). A confined one stays on its surface
-    /// inside the region (`zwp_confined_pointer_v1`): a motion routed to that surface lands on
-    /// the region's nearest point, and is dropped when that is where the pointer is already (a
-    /// hand pushing against the edge moves nothing); one routed anywhere else is dropped, as
-    /// sway and Smithay's compositors drop a motion off the confining surface. One lookup in a
-    /// map that is almost always empty (at most the pointer's surface has an active constraint).
     fn held_target(
         &mut self,
         target: Option<(SurfaceId, [f64; 2])>,
@@ -813,11 +762,6 @@ impl State {
         }
     }
 
-    /// The point of the active confinement of `id` nearest to `p` (surface-local): its region's
-    /// rectangles cut to the surface, the whole surface without a region — what the glue gives
-    /// the Stage (G-01) — clamped by the Stage's own rule ([`confine`]), so a motion clamped on
-    /// either side lands on the same point. The rectangles are kept while the region and the
-    /// surface's size stay the same.
     fn confined_point(&mut self, id: SurfaceId, p: [f64; 2]) -> [f64; 2] {
         let size = self.surfaces.get(&id).map_or([0, 0], |r| r.size);
         let Some(PointerConstraintKind::Confine { region }) = self.active_constraints.get(&id)
@@ -852,8 +796,6 @@ impl State {
             .map_or(p, |k| confine(p, &k.rects))
     }
 
-    /// Whether a surface's window has the keyboard (the Stage's choice): a constraint is active
-    /// only then (I-04).
     fn has_keyboard(&self, id: SurfaceId) -> bool {
         let Some(k) = self.keyboard_target else {
             return false;
@@ -862,9 +804,6 @@ impl State {
         k == id || root(k) == root(id)
     }
 
-    /// Activates the constraint of the surface under the pointer when the pointer is inside its
-    /// region and its window has the keyboard (`zwp_pointer_constraints_v1`: the compositor
-    /// decides when; I-04). Costs one set lookup for a surface that never asked for one.
     fn maybe_activate_constraint(&mut self, id: SurfaceId, location: Point<f64, Logical>) {
         if !self.constrained.contains(&id)
             || self.active_constraints.contains_key(&id)
@@ -908,7 +847,6 @@ impl State {
         }
     }
 
-    /// Smithay deactivates a constraint when its surface loses the pointer; report it.
     fn constraint_focus_lost(&mut self, id: SurfaceId) {
         let Some(last) = self.active_constraints.remove(&id) else {
             return;
@@ -928,11 +866,6 @@ impl State {
         }
     }
 
-    /// Brings the active constraints up to date, looking only at them (at most the pointer's
-    /// surface, P-04): one ends when its program destroyed it (Smithay says nothing then), its
-    /// surface went away, the pointer was taken from programs (a lock, a drag) or its window lost
-    /// the keyboard; a confinement whose region changed is reported again. Run after every
-    /// dispatch and keyboard focus change; nothing when no constraint is active.
     pub(crate) fn refresh_constraints(&mut self) {
         if self.active_constraints.is_empty() {
             return;
@@ -942,7 +875,6 @@ impl State {
         self.active_constraints = active;
     }
 
-    /// Whether the active constraint of `id` stays active; reports its end or its new region.
     fn keep_constraint(&mut self, id: SurfaceId, last: &mut PointerConstraintKind) -> bool {
         let shown = self.surfaces.get(&id).is_some_and(|r| r.buffer.is_some());
         let holds = shown
@@ -1119,8 +1051,6 @@ impl KeyboardShortcutsInhibitHandler for State {
     }
 }
 
-/// A private copy of the keymap, used only to turn the Stage's xkb masks into the modifier
-/// flags Smithay keeps (the Stage's xkb state is the only one that interprets keys).
 pub(crate) struct MaskKeymap {
     state: xkb::State,
 }
@@ -1181,14 +1111,12 @@ impl MaskKeymap {
     }
 }
 
-/// Recent input serials: a bounded queue of (serial, client).
 pub(crate) type RecentSerials = VecDeque<(Serial, ClientId)>;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The Stage's own cases (`lince_stage::input::programs::confine`): both sides clamp alike.
     #[test]
     fn a_confined_point_stays_inside_and_comes_back_to_the_nearest_edge() {
         let region = [Rect::new(10, 10, 100, 50), Rect::new(200, 10, 50, 50)];

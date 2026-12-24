@@ -1,6 +1,3 @@
-//! Read-only module discovery shared by Karma and the Assembly. The wired
-//! path only reads the kernel's device descriptions. The network path reads
-//! sightings which already passed the local receiver's authorization.
 use engine::{
     Engine,
     ailuros::modules::{Device, Inventory, Link},

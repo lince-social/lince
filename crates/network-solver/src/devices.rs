@@ -1,30 +1,12 @@
-//! Characterized devices built from the solver's own elements: a bipolar transistor, a zener
-//! reference, an NTC thermistor and a three-terminal linear regulator. Each returns plain
-//! [`Element`]s, so a device is solved, stepped, checkpointed and fingerprinted exactly as the
-//! elements it is made of.
-//!
-//! **Conditions are explicit.** Every device is evaluated at a stated temperature
-//! ([`Conditions`]); nothing defaults to a room temperature behind the caller's back.
-//!
-//! **Assumptions are stated, not implied.** [`TRANSISTOR_ASSUMPTIONS`],
-//! [`ZENER_ASSUMPTIONS`] and [`THERMISTOR_ASSUMPTIONS`] list what each model leaves out. A
-//! result outside them is not a result of the model.
-//!
-//! **Numerical limits are the solver's.** The junctions are [`Model::Diode`]s: their
-//! exponential is limited per Newton iteration, and a junction driven far beyond a few hundred
-//! thermal voltages overflows to a refusal, never to a clamped value.
 use crate::{Element, ElementId, Error, Model, Node, RegulatorLaw};
 
-/// Boltzmann's constant over the elementary charge (V/K).
 pub const VOLTS_PER_KELVIN: f64 = 1.380_649e-23 / 1.602_176_634e-19;
 
-/// The physical conditions a device is evaluated at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Conditions {
     pub kelvin: f64,
 }
 impl Conditions {
-    /// kT/q at the stated temperature.
     pub fn thermal_volts(self) -> Result<f64, Error> {
         if !(self.kelvin.is_finite() && self.kelvin > 0.) {
             return Err(Error::InvalidModel);
@@ -58,11 +40,6 @@ pub const REGULATOR_ASSUMPTIONS: &[&str] = &[
      regulation, no thermal shutdown",
 ];
 
-/// A three-terminal linear regulator on `input`, `ground` and `output`: its quiescent current
-/// `quiescent_amps` from input to ground, which is also the element its output reads the input
-/// voltage across; its output from `output` to `ground` holding `law`; and a controlled source
-/// drawing the delivered current from input to ground, so the input carries the output current
-/// plus the quiescent one. `ids` are those three elements, in that order.
 pub fn regulator(
     ids: [ElementId; 3],
     [input, ground, output]: [Node; 3],
@@ -106,14 +83,10 @@ pub fn regulator(
     ])
 }
 
-/// A bipolar transistor's transport parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bipolar {
-    /// The transport saturation current IS (A).
     pub saturation_amps: f64,
-    /// The forward common-emitter current gain BF.
     pub forward_beta: f64,
-    /// The reverse common-emitter current gain BR.
     pub reverse_beta: f64,
 }
 
@@ -123,8 +96,6 @@ pub enum Polarity {
     Pnp,
 }
 
-/// Where a transistor sits and which element ids it may use: the forward junction, the reverse
-/// junction, the forward transport source and the reverse transport source, in that order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placement {
     pub collector: Node,
@@ -134,14 +105,6 @@ pub struct Placement {
 }
 
 impl Bipolar {
-    /// The four elements of the Ebers–Moll injection model. With αF = BF/(1+BF) and
-    /// αR = BR/(1+BR), the forward junction (base–emitter) has saturation current IS/αF and the
-    /// reverse junction (base–collector) IS/αR. A source of αF times the forward junction's
-    /// current runs from the collector to the base, and one of αR times the reverse junction's
-    /// current from the emitter to the base. For an NPN transistor this gives
-    /// `IC = IS·(e^(VBE/VT) − e^(VBC/VT)) − (IS/BR)·(e^(VBC/VT) − 1)` and
-    /// `IB = (IS/BF)·(e^(VBE/VT) − 1) + (IS/BR)·(e^(VBC/VT) − 1)`. A PNP transistor is the same
-    /// with every junction and source reversed.
     pub fn elements(
         self,
         polarity: Polarity,
@@ -198,9 +161,6 @@ impl Bipolar {
     }
 }
 
-/// A zener diode: a forward junction from anode to cathode, and in reverse a junction from the
-/// cathode to `inner` in series with `breakdown_volts` from `inner` to the anode. `ids` are the
-/// forward junction, the breakdown junction and the breakdown source.
 #[allow(clippy::too_many_arguments)]
 pub fn zener(
     ids: [ElementId; 3],
@@ -247,7 +207,6 @@ pub fn zener(
     ])
 }
 
-/// An NTC thermistor by its B parameter: `r0_ohms` at `t0_kelvin`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Thermistor {
     pub r0_ohms: f64,
@@ -255,7 +214,6 @@ pub struct Thermistor {
     pub beta_kelvin: f64,
 }
 impl Thermistor {
-    /// The resistor the thermistor is at the stated temperature.
     pub fn at(self, conditions: Conditions) -> Result<Model, Error> {
         conditions.thermal_volts()?;
         let positive = |v: f64| v.is_finite() && v > 0.;

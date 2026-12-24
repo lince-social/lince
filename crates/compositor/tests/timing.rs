@@ -1,7 +1,3 @@
-//! Content-update timing (`commit-timing-v1`, `fifo-v1`): a commit's target time and FIFO
-//! barriers reach the Stage with that commit, through a synchronised subsurface's cache too;
-//! the protocols' errors are raised; neither global is offered unless the Stage honours them.
-
 mod common;
 
 use std::time::Duration;

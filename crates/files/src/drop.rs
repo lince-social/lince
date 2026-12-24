@@ -1,24 +1,3 @@
-//! What a drop becomes (`05d` §11): a file, a link or a text brought onto
-//! the canvas from outside — or a file dragged out of the file explorer — and the chooser that
-//! asks how to show it.
-//!
-//! The chooser is an ordinary element pinned to the screen, declared when something is dropped and
-//! removed with the choice. It names what was dropped, says what can show it (by the file's
-//! extension; nothing is opened to find out) and, on a choice, sends [`PLACE_DROPPED`]: the
-//! Program places the element. A dropped file is a grant for reading (`05u` #40): the chooser
-//! and what it places hold the grant's place, never a path. Dropped text is placed at once as an
-//! editable text Sand.
-//!
-//! The Image Sand and the Link Sand are the Sands' (`lince-sands`), hosted through
-//! `lince_component_hosts::DroppedSands`: with it installed the chooser offers them, and a dropped
-//! picture shows on the canvas where it was dropped as the old one did, faded to 45 % and taking no
-//! pointer, until the choice; without it, the chooser says they are not available. What is placed
-//! goes where it was dropped ([`PlaceDropped::at`]).
-//!
-//! As the old chooser, it shows while another program's drag goes on, titled "Release to choose a
-//! Sand" and taking no pointer ([`hovering`]); and it is at most 85 % of the screen's height,
-//! scrolling past that.
-
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, Visual};
@@ -29,7 +8,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The chooser's stored title, its width and where it is pinned (ED3).
 pub const TITLE: &str = "Choose a Sand";
 pub const WIDTH: f32 = 440.0;
 pub const PIN: ScreenPin = ScreenPin {
@@ -37,42 +15,30 @@ pub const PIN: ScreenPin = ScreenPin {
     offset: [16.0, 16.0],
     scale: 1.0,
 };
-/// Its title while another program's drag goes on (the old `hovering` panel's).
 pub const RELEASE: &str = "Release to choose a Sand";
-/// The most of the screen it takes: 90 % of the width, 85 % of the height (the old panel's).
 pub const MAX_W: f32 = 0.9;
 pub const MAX_H: f32 = 0.85;
-/// A dropped picture's preview on the canvas: the Image Sand's size (`lince-sands`'
-/// `IMAGE_SIZE`), at the old preview's 45 % (of 255).
 pub const PREVIEW_SIZE: [f32; 2] = [520.0, 420.0];
 pub const PREVIEW_ALPHA: u8 = 115;
 pub const PREVIEW_TITLE: &str = "Dropped picture";
-/// The longest dropped text and the longest link (ED10, ED11).
 pub const MAX_TEXT_BYTES: usize = 16 * 1024;
 pub const MAX_LINK_BYTES: usize = 16_384;
-/// The most characters of a text file an editable text Sand takes (ED8).
 pub const MAX_SAND_CHARS: usize = 4096;
 pub const BUSY: &str = "Finish or cancel the current file choice before dropping another file.";
 
-/// The named event the chooser sends from the root with the user's choice, carrying a
-/// [`PlaceDropped`]: the Program places the element.
 pub const PLACE_DROPPED: &str = "place-dropped";
 
-/// What was dropped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dropped {
-    /// A file, by its grant's place, and its name.
     File {
         place: Arc<str>,
         name: Arc<str>,
     },
-    /// An HTTP(S) address.
     Link(Arc<str>),
     Text(Arc<str>),
 }
 
 impl Dropped {
-    /// What the chooser calls it.
     pub fn name(&self) -> Arc<str> {
         match self {
             Dropped::File { name, .. } => name.clone(),
@@ -82,7 +48,6 @@ impl Dropped {
     }
 }
 
-/// What can show a dropped file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     Image,
@@ -101,7 +66,6 @@ impl Shape {
         }
     }
 
-    /// What the chooser says of the shape (ED6).
     pub fn explanation(self) -> &'static str {
         match self {
             Shape::Image => {
@@ -117,9 +81,6 @@ impl Shape {
         }
     }
 
-    /// Why the shape cannot be placed, when it cannot: its element is another component family's.
-    /// `sands`: the Sands are installed (`lince_component_hosts::DroppedSands`), `models`: so is the
-    /// import of a dropped 3D model (`lince_component_hosts::DroppedModels`).
     pub fn unavailable(self, sands: bool, models: bool) -> Option<&'static str> {
         match self {
             Shape::Image if !sands => Some("The Image Sand is not available here yet."),
@@ -131,7 +92,6 @@ impl Shape {
     }
 }
 
-/// What shows a file of this name, by its extension (ED5), or why nothing does.
 pub fn shape(name: &str) -> Result<Shape, String> {
     let extension = name
         .rsplit_once('.')
@@ -152,7 +112,6 @@ pub fn shape(name: &str) -> Result<Shape, String> {
     }
 }
 
-/// The extension of a dropped picture, document or model named only by its type (ED5).
 pub fn mime_extension(mime: &str) -> Option<&'static str> {
     match mime.split(';').next()?.trim().to_ascii_lowercase().as_str() {
         "image/png" => Some("png"),
@@ -168,8 +127,6 @@ pub fn mime_extension(mime: &str) -> Option<&'static str> {
     }
 }
 
-/// A dropped address (ED11): HTTP or HTTPS, with a host and without credentials, at most 16,384
-/// bytes.
 pub fn link(text: &str) -> Result<Arc<str>, &'static str> {
     let t = text.trim();
     if t.is_empty() || t.len() > MAX_LINK_BYTES || t.contains(['\0', ' ', '\n', '\r']) {
@@ -186,7 +143,6 @@ pub fn link(text: &str) -> Result<Arc<str>, &'static str> {
     Ok(Arc::from(t))
 }
 
-/// Dropped text as it is taken (ED10): not empty, at most 16 KiB.
 pub fn text(dropped: &str) -> Result<Arc<str>, &'static str> {
     if dropped.is_empty() || dropped.len() > MAX_TEXT_BYTES || dropped.contains('\0') {
         return Err("Drop nonempty UTF-8 text of at most 16 KiB.");
@@ -194,50 +150,31 @@ pub fn text(dropped: &str) -> Result<Arc<str>, &'static str> {
     Ok(Arc::from(dropped))
 }
 
-/// How the user chose to show what was dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
-    /// As the element its extension names.
     Show(Shape),
-    /// As an editable text Sand: a text file's first 4,096 characters, a dropped text, or a
-    /// link's address.
     EditableText,
-    /// A dropped address as a Link Sand: the address, with "Open in browser".
     Link,
-    /// A `.ailuros` file as an engineering project: the Ailuros Project Castle is placed over its
-    /// granted place and validates the bytes before anything opens.
     Project,
 }
 
-/// The suffix of a portable engineering project, which offers the project opener.
 pub const PROJECT_SUFFIX: &str = ".ailuros";
 
-/// Whether a file named `name` is offered the project opener before any generic editor: its name
-/// ends in [`PROJECT_SUFFIX`], whatever case it is in. One rule for every route (the explorer's
-/// Open, an embedding Castle's explorer, a drop). It decides nothing about the bytes: the opener's
-/// bounded reader validates them, and the same file still opens as text.
 pub fn is_project(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(PROJECT_SUFFIX)
 }
 
-/// What the chooser says of a dropped project.
 pub const PROJECT_EXPLANATION: &str = "Ailuros project · a portable .ailuros archive. The bounded reader validates it before anything opens; saving needs a separate write grant.";
 
-/// What [`PLACE_DROPPED`] carries.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlaceDropped {
     pub what: Dropped,
     pub choice: Choice,
-    /// Where it was dropped, in the world of the canvas; `None`: the centre of the view.
     pub at: Option<[f64; 2]>,
 }
 
-/// One button of the chooser: its caption and what it chooses.
 pub type Offer = (String, Choice);
 
-/// What the chooser says and offers for `what` (ED4–ED9): a line about it, and its choices.
-/// `sands`, `models`: whether the Sands and the model import are installed
-/// ([`Shape::unavailable`]).
 pub fn offers(what: &Dropped, sands: bool, models: bool) -> (String, Vec<Offer>) {
     match what {
         Dropped::File { place, name } if place.is_empty() => (
@@ -320,16 +257,12 @@ pub fn offers(what: &Dropped, sands: bool, models: bool) -> (String, Vec<Offer>)
     }
 }
 
-/// The chooser's state: one choice at a time (ED12).
 #[derive(Default)]
 pub struct Chooser {
     item: Cell<Option<ItemId>>,
     what: RefCell<Option<Dropped>>,
-    /// Where it was dropped.
     at: Cell<Option<[f64; 2]>>,
-    /// The chooser shows only that something is being dragged ([`hovering`]).
     hovering: Cell<bool>,
-    /// The dropped picture's faded preview on the canvas.
     preview: Cell<Option<ItemId>>,
 }
 
@@ -346,9 +279,6 @@ fn send(w: &mut World, what: Dropped, choice: Choice, at: Option<[f64; 2]>) {
     w.emit(root, name, Rc::new(PlaceDropped { what, choice, at }));
 }
 
-/// Something was dropped on the canvas `workspace` shows (ED1–ED3): dropped text is placed at
-/// once; a file or a link opens the chooser. Refused while a choice is open. `at`: where it was
-/// dropped, in the world of the canvas, when that is known.
 pub fn dropped(
     w: &mut World,
     st: &Rc<Chooser>,
@@ -378,9 +308,6 @@ pub fn dropped(
     Ok(())
 }
 
-/// Another program's drag started (`on`) or ended over the canvas `workspace` shows: while it goes
-/// on and no choice is open, the chooser says "Release to choose a Sand" and takes no pointer, as
-/// the old one did while a file hovered over its window. A drop then opens the choice.
 pub fn hovering(w: &mut World, st: &Rc<Chooser>, workspace: u8, on: bool) {
     if on && st.item.get().is_none() {
         st.hovering.set(true);
@@ -390,7 +317,6 @@ pub fn hovering(w: &mut World, st: &Rc<Chooser>, workspace: u8, on: bool) {
     }
 }
 
-/// Declares the chooser's element: over the whole output, the panel at its top-left.
 fn open(w: &mut World, st: &Rc<Chooser>, workspace: u8) {
     let item = w
         .alloc_item()
@@ -412,9 +338,6 @@ fn open(w: &mut World, st: &Rc<Chooser>, workspace: u8) {
     w.build_item(item);
 }
 
-/// A dropped picture's preview on the canvas where it was dropped (`at`, in its world), as the old
-/// chooser showed one: the Sands' picture, faded to 45 %, taking no pointer, gone with the choice.
-/// Nothing for anything else, or without the Sands.
 fn preview(w: &mut World, st: &Chooser, workspace: u8, what: &Dropped, at: [f64; 2]) {
     let (source, name) = match what {
         Dropped::File { place, name } if !place.is_empty() && shape(name) == Ok(Shape::Image) => {
@@ -472,8 +395,6 @@ fn preview(w: &mut World, st: &Chooser, workspace: u8, what: &Dropped, at: [f64;
     w.build_item(item);
 }
 
-/// Closes the chooser (a choice, Cancel, Escape, the drag ending): its element goes, and the
-/// dropped picture's preview with it.
 pub fn close(w: &mut World, st: &Chooser) {
     *st.what.borrow_mut() = None;
     st.hovering.set(false);
@@ -485,9 +406,6 @@ pub fn close(w: &mut World, st: &Chooser) {
     w.remove_item(item);
 }
 
-/// A choice's button: the old Castle button the chooser used (`castle_feed::button`): padding
-/// 8 × 4, at least 30 high, the 14 px label from its left; the chooser's column stretches it
-/// across, as Bevy's column did.
 fn choice_button(
     w: &mut World,
     parent: NodeIdx,
@@ -507,8 +425,6 @@ fn choice_button(
     b
 }
 
-/// The card's layout over an output of `size`: 440 wide at most 90 % of it, at most 85 % of its
-/// height, at the old panel's place (16, 16).
 fn card_layout(size: [f32; 2]) -> LayoutStyle {
     let max_h = if size[1] > 0.0 {
         size[1] * MAX_H
@@ -532,8 +448,6 @@ fn card_layout(size: [f32; 2]) -> LayoutStyle {
     }
 }
 
-/// The chooser's builder: what was dropped, what can show it, the choices and Cancel; as tall as
-/// what it says, scrolling past 85 % of the screen. While a drag goes on, only its title.
 fn chooser(st: Rc<Chooser>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -685,9 +599,6 @@ mod tests {
         );
     }
 
-    /// A dropped `.ailuros` is offered as a project before the generic editor, whatever case its
-    /// suffix is in; dropped as data without a file it is offered nothing, and a name that only
-    /// contains the suffix is not a project.
     #[test]
     fn a_dropped_project_is_offered_the_project_opener_first() {
         let file = |place: &str, name: &str| Dropped::File {

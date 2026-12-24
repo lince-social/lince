@@ -1,7 +1,3 @@
-//! Settings: the pages beside the Fiote sidebar (Fiote.md "Pages"). The frame draws the sidebar
-//! and the way back to the thread; [`show`] draws the page of one section. Every page asks the
-//! Cell for what it shows with requests of its own, so a status that arrives never rebuilds a
-//! page or a field being typed in: only the part that reads what changed is drawn again.
 mod advanced;
 mod fiote;
 mod fiotes;
@@ -39,10 +35,8 @@ pub(super) const SECTIONS: [(Section, &str); 6 + cfg!(unix) as usize] = [
     (Section::Advanced, "Advanced"),
 ];
 
-/// What a list's Add is called where a page going back gives it the keyboard (no row's key).
 const ADD: &str = "\u{0}Add";
 
-/// Which Providers page is open.
 #[derive(Clone, PartialEq)]
 enum Providers {
     List,
@@ -52,64 +46,40 @@ enum Providers {
     Account(String),
 }
 
-/// Where the person wanted to go when the open Fiote had unsaved changes.
 #[derive(Clone, PartialEq)]
 enum Leave {
     Back,
     Open(String),
 }
 
-/// What the settings pages keep while the Castle is open.
 pub(super) struct State {
     providers: Signal<Providers>,
-    /// Only the last operation on the current provider page owns its status.
     pub(super) provider_action: Cell<u64>,
-    /// Enter and a click on Connect submit the same form.
     connecting: Cell<bool>,
-    /// The Fiote whose page is open on Fiotes.
     open: Signal<Option<String>>,
-    /// The last Accounts answer: accounts, providers and provider diagnostics.
     pub(super) accounts: Signal<Arc<Value>>,
     model_menu: Cell<bool>,
     refreshing_models: Cell<bool>,
     catalog_note: Signal<Arc<str>>,
-    /// Every Fiote and its dashboard.
     list: Signal<Option<Arc<Status>>>,
-    /// Everything the open Fiote's page shows.
     fiote: Signal<Option<Arc<Status>>>,
-    /// What the last action said.
     note: Signal<Arc<str>>,
-    /// One staged draft per Fiote.
     drafts: RefCell<BTreeMap<String, fiote::Draft>>,
-    /// Bumped when a draft changes: the save bar and the leave question read it.
     edited: Signal<u64>,
-    /// The open Fiote's save state: Saving…, Saved, or Not saved with the reason.
     saved: Signal<Arc<str>>,
     leave: Signal<Option<Leave>>,
-    /// A browser sign-in under way: the Fiote it is for and the link to finish it.
     login: Signal<Option<(String, String)>>,
     polls: Signal<u64>,
-    /// Where connecting from an empty Fiote returns.
     back: Cell<Option<Page>>,
-    /// The agent programs found on this computer.
     programs: Signal<Arc<Value>>,
-    /// What the last save of the open Fiote said about when each field applies, by field.
     beside: Signal<Arc<BTreeMap<&'static str, Arc<str>>>>,
     saving: Cell<bool>,
-    /// The frame's navigation while it is built: "←", then one button per section.
     nav: RefCell<Vec<NodeIdx>>,
-    /// The open section's button takes the keyboard once the navigation is built.
     pending: Cell<bool>,
-    /// The row (or Add) that takes the keyboard when its list is shown again: the one a page
-    /// going back was opened from.
     want: RefCell<Option<String>>,
-    /// The row of a list that Tab reaches: the one that last had the keyboard.
     stop: RefCell<String>,
-    /// The Fiote Connect a provider was opened for, from its row or its page.
     for_fiote: RefCell<Option<String>>,
-    /// The Fiote whose page opens with On staged: Turn on from its row in the list.
     turn_on: RefCell<Option<String>>,
-    /// The Fiote whose page opens with its Model picker open: Choose from its row in the list.
     choose_model: RefCell<Option<String>>,
 }
 
@@ -146,8 +116,6 @@ impl State {
             choose_model: RefCell::default(),
         }
     }
-    /// User navigation leaves validation messages with the previous form.
-    /// A successful save can still carry its confirmation back to the list.
     fn open_provider(&self, w: &mut World, page: Providers) {
         w.set(self.note, "".into());
         w.set(self.providers, page);
@@ -160,14 +128,11 @@ impl State {
         next
     }
 
-    /// The line that says what the last settings action did.
     pub(super) fn note(&self) -> Signal<Arc<str>> {
         self.note
     }
 }
 
-/// Draws the page of `section` under `parent` (which should not scroll: the page scrolls its
-/// own body and keeps its save bar in view). Nothing read here subscribes the caller.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Section, _s: &Status) {
     w.untrack(|w| {
         let page = w.node(
@@ -212,9 +177,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
     });
 }
 
-/// The frame's navigation was built: "←", then the sections' buttons in [`SECTIONS`] order.
-/// The open section's takes the keyboard when the page asked for it first, or when the
-/// keyboard was in the Castle and went with the sidebar (Settings was opened from it).
 pub(super) fn keep_nav(p: &Rc<Panel>, w: &mut World, buttons: &[NodeIdx]) {
     p.settings.nav.replace(buttons.to_vec());
     let panel = p.clone();
@@ -227,8 +189,6 @@ pub(super) fn keep_nav(p: &Rc<Panel>, w: &mut World, buttons: &[NodeIdx]) {
     }
 }
 
-/// Gives the keyboard to `section`'s button in the navigation, and from there to "←". In a
-/// narrow Castle the navigation is a drawer: to the button that opens it.
 fn to_nav(p: &Panel, w: &mut World, section: Section) -> bool {
     if p.compact.get() || w.item_size(p.item)[0] < super::NARROW {
         let opener = p.drawer_button.get();
@@ -260,9 +220,6 @@ fn to_nav(p: &Panel, w: &mut World, section: Section) -> bool {
     true
 }
 
-/// Escape on a Settings page (the Castle's own keys): a sub-page goes back, the keyboard on the
-/// row or Add that opened it; a section's page gives the keyboard to its section in the
-/// navigation, and from there to "←".
 pub(super) fn escape(p: &Rc<Panel>, w: &mut World, section: Section) -> bool {
     let st = &p.settings;
     match section {
@@ -295,7 +252,6 @@ pub(super) fn escape(p: &Rc<Panel>, w: &mut World, section: Section) -> bool {
     to_nav(p, w, section)
 }
 
-/// Whether the open Fiote has changes that are not saved.
 pub(super) fn unsaved(p: &Panel, w: &mut World) -> bool {
     let open = w.peek(p.settings.open).flatten();
     open.is_some_and(|record| {
@@ -307,14 +263,11 @@ pub(super) fn unsaved(p: &Panel, w: &mut World) -> bool {
     })
 }
 
-/// Opens Connect a provider; once connected it returns to the page it was opened from.
 pub(super) fn connect(p: &Rc<Panel>, w: &mut World) {
     p.settings.for_fiote.replace(None);
     open_connect(p, w);
 }
 
-/// A failed reply may have used a per-thread override. A removed account
-/// leaves the list open so the person never signs into the wrong service.
 fn reply_account(accounts: &Value, choices: &Value, fiote: &str) -> Option<String> {
     let choice = parts::array(choices)
         .iter()
@@ -365,8 +318,6 @@ pub(super) fn open_account_of(p: &Rc<Panel>, w: &mut World, fiote: &str) {
     p.open_page(w, Page::Settings(Section::Providers));
 }
 
-/// Opens Connect a provider for Fiote `record`: what it connects goes to that Fiote, which it
-/// turns on, and then the page it was opened from shows again.
 pub(super) fn connect_for(p: &Rc<Panel>, w: &mut World, record: &str) {
     p.settings
         .for_fiote
@@ -383,7 +334,6 @@ fn open_connect(p: &Rc<Panel>, w: &mut World) {
     p.open_page(w, Page::Settings(Section::Providers));
 }
 
-/// Opens one Fiote's page.
 pub(super) fn open_fiote(p: &Rc<Panel>, w: &mut World, record: &str) {
     if unsaved(p, w) && w.peek(p.settings.open).flatten().as_deref() != Some(record) {
         w.set(p.settings.leave, Some(Leave::Open(record.into())));
@@ -393,7 +343,6 @@ pub(super) fn open_fiote(p: &Rc<Panel>, w: &mut World, record: &str) {
     p.open_page(w, Page::Settings(Section::Fiotes));
 }
 
-/// Opens thread `thread` of Fiote `record` in the conversation.
 fn open_thread(p: &Rc<Panel>, w: &mut World, record: &str, thread: &str) {
     if !record.is_empty() && *p.record.borrow() != record {
         p.choose(w, record);
@@ -401,8 +350,6 @@ fn open_thread(p: &Rc<Panel>, w: &mut World, record: &str, thread: &str) {
     p.open_thread(w, "", thread);
 }
 
-/// The Fiote that provider actions are for: the one Connect was opened for, else the one in
-/// use, else the one the Cell names first (a fresh Cell has Lince Fiote).
 fn target(p: &Panel, w: &mut World) -> String {
     if let Some(record) = p.settings.for_fiote.borrow().clone() {
         return record;
@@ -425,9 +372,6 @@ fn target(p: &Panel, w: &mut World) -> String {
         .unwrap_or_default()
 }
 
-/// Returns `section` to its first page: Providers to its list, with Connect's way back
-/// forgotten; Fiotes to its list, asking first when a Fiote's page has unsaved changes. The
-/// sidebar calls it when the person selects a section.
 pub(super) fn root(p: &Rc<Panel>, w: &mut World, section: Section) {
     match section {
         Section::Providers => {
@@ -442,7 +386,6 @@ pub(super) fn root(p: &Rc<Panel>, w: &mut World, section: Section) {
     }
 }
 
-/// The stored settings of `record`, as far as this panel knows them.
 fn settings_of(p: &Panel, w: &mut World, record: &str) -> Value {
     let known = [p.data.borrow().clone(), w.peek(p.settings.fiote).flatten()];
     known
@@ -455,7 +398,6 @@ fn settings_of(p: &Panel, w: &mut World, record: &str) -> Value {
         )
 }
 
-/// What an account is called: its provider's name, in plain words.
 pub(super) fn account_label(a: &Value) -> String {
     let label = service(
         [
@@ -480,7 +422,6 @@ pub(super) fn account_label(a: &Value) -> String {
     }
 }
 
-/// A service's name as people write it: the Cell names some by their code ("BedrockApi").
 fn service(label: &str) -> String {
     const NAMES: [(&str, &str); 26] = [
         ("aihubmix", "AIHubMix"),
@@ -537,7 +478,6 @@ fn service(label: &str) -> String {
         .join(" ")
 }
 
-/// The names of Fiotes, by record.
 fn names(p: &Panel, w: &mut World) -> BTreeMap<String, String> {
     let mut names = BTreeMap::new();
     let known = [w.peek(p.settings.list).flatten(), p.data.borrow().clone()];
@@ -551,9 +491,6 @@ fn names(p: &Panel, w: &mut World) -> BTreeMap<String, String> {
     names
 }
 
-/// An account action returns the current accounts, including who uses each
-/// one. Keep the editor and thread pickers in sync without losing the list
-/// of available providers or its diagnostics.
 pub(super) fn update_accounts(p: &Panel, w: &mut World, rows: &Value) {
     if !rows.is_array() {
         return;
@@ -571,7 +508,6 @@ fn can_refresh_models(account: &Value) -> bool {
         && matches!(text(account, "state"), "ready" | "answered" | "unreachable")
 }
 
-/// An installed agent or an external tools connection cannot supply a model catalog.
 fn empty_models(accounts: &[Value], had_choices: bool) -> &'static str {
     let mut models = accounts.iter().filter(|a| text(a, "route") == "model");
     let needs_sign_in = models
@@ -626,8 +562,6 @@ fn model_search_distinguishes_expired_accounts_from_missing_matches() {
     );
 }
 
-/// Model menus read the saved list immediately. Refresh only old catalogs
-/// on open, and never start ACP programs or send an inference request.
 fn refresh_models(p: &Rc<Panel>, w: &mut World, force: bool) {
     if p.settings.refreshing_models.get() {
         return;
@@ -717,7 +651,6 @@ fn refresh_models(p: &Rc<Panel>, w: &mut World, force: bool) {
     }
 }
 
-/// Asks for every account again.
 pub(super) fn refresh(p: &Rc<Panel>, w: &mut World) {
     let (accounts, shared) = (p.settings.accounts, p.accounts);
     let panel = p.clone();
@@ -738,7 +671,6 @@ pub(super) fn refresh(p: &Rc<Panel>, w: &mut World) {
     });
 }
 
-/// Says what a request answered: the Cell's saved line when it has one.
 fn said(w: &mut World, note: Signal<Arc<str>>, reply: &Reply, done: &str) {
     let line: Arc<str> = match reply {
         Ok(s) => match text(&s.visible, "saved") {
@@ -750,7 +682,6 @@ fn said(w: &mut World, note: Signal<Arc<str>>, reply: &Reply, done: &str) {
     w.set(note, line);
 }
 
-/// While a browser sign-in is under way, asks every three seconds whether it finished.
 pub(super) fn poll(p: &Rc<Panel>, w: &mut World) {
     let panel = p.clone();
     w.effect(move |w| {
@@ -801,7 +732,6 @@ pub(super) fn poll(p: &Rc<Panel>, w: &mut World) {
     });
 }
 
-/// After connecting: back to the page Connect was opened from, or to the providers.
 fn connected(p: &Rc<Panel>, w: &mut World) {
     p.settings.for_fiote.replace(None);
     w.set(p.settings.providers, Providers::List);
@@ -810,7 +740,6 @@ fn connected(p: &Rc<Panel>, w: &mut World) {
     }
 }
 
-/// Saves a connection profile for `record` and selects it.
 pub(super) fn profile(p: &Rc<Panel>, w: &mut World, record: &str, profile: Value) {
     let note = p.settings.note;
     if record.is_empty() {

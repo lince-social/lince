@@ -1,5 +1,3 @@
-//! Two synthetic local participants and a private loopback endpoint.
-//! Tracks are signalling metadata only. No capture device or media is used.
 use super::*;
 use engine::calls::{Identity,Operation,Signal,Snapshot,Tracks};
 

@@ -1,7 +1,3 @@
-//! Promote an adopted ground observation in either of two scratch scenarios.
-//! The source document and its attribution remain unchanged. The fixture gives
-//! one *footprint* and no class or height. Its projected sample cells form a
-//! small source cut shared by both views, without retaining any luma samples.
 use super::super::spatial_sample::{Scene, cube};
 use super::{AGENT, Camera, Desk, Layer, ModelStore, OPERATOR, fixture, metres, once};
 use lince_content::{
@@ -60,8 +56,6 @@ struct Branch {
     undo: Vec<Edit>,
 }
 
-/// One independently observed candidate. Authored branches stay pinned until
-/// the operator has reviewed identity, pose and masks under the new window.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Recent {
@@ -197,9 +191,6 @@ fn capture(dir: &Path) -> Result<Book, String> {
     })
 }
 
-/// Acquire a subsequent synthetic camera window on the worker. Shift the
-/// subject two columns in alternating directions in the rendered observation,
-/// then re-run the detector and calibration. Keep only the newest derivative.
 fn refresh(dir: &Path, book: &Book) -> Result<Recent, String> {
     Source::load(dir, book)?;
     let layer = Layer::open(&dir.join("layer")).map_err(problem)?;
@@ -630,8 +621,6 @@ impl Source {
     }
 }
 
-/// A private exercise in the native Laboratory. Only a finished view and
-/// bounded provenance text cross to Content. Disk and camera work stay off it.
 pub fn controls(w: &mut World, page: NodeIdx) {
     let session = Arc::new(Mutex::new(None::<Session>));
     let picture = w.signal(None::<Arc<ScaleView>>);

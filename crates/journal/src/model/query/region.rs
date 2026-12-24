@@ -1,14 +1,9 @@
-//! A bounded scan of the authorized spatial projection for planning work.
-//! Ordinary query pages include exact totals. This scan never computes totals
-//! up front and only a completed scan establishes absence.
 use super::{
     Bounds, Captured, Cell, Fields, Occurrence, Principal, Refused, Server, Work, cell_of,
 };
 use std::ops::Bound::{Excluded, Unbounded};
 use std::sync::Arc;
 
-/// A process-local cache discriminator. Never encoded into receipts or requests.
-/// Cloning a Server creates an independent projection history.
 #[derive(Clone, Default, Debug)]
 pub struct ProjectionIdentity(Arc<()>);
 
@@ -66,9 +61,6 @@ impl Server {
             .is_some_and(|p| p.document == document.id && p.root == document.root)
     }
 
-    /// Exact work the normal nearest-neighbours query will do. A wide selection
-    /// may force the grid to fall back to a linear scan. Refuse that cost before
-    /// allocating keys or computing distances in a bounded planning interval.
     pub fn near_work(&self, principal: &str, bounds: &Bounds) -> Result<Work, Refused> {
         let p = self.projections.get(principal).ok_or(Refused::NoGrant)?;
         if !p.grant.fields.has(Fields::POSE) {
@@ -80,16 +72,12 @@ impl Server {
         p.grid.bounded_work(bounds).ok_or(Refused::Unbounded)
     }
 
-    /// Caller-local invalidation stamp. Includes visible insertions into an
-    /// empty region, never edits hidden from this principal.
     pub fn projection_revision(&self, principal: &str) -> Option<(u64, u64)> {
         self.projections
             .get(principal)
             .map(|p| (p.epoch, p.visible_revision))
     }
 
-    /// One slice of up to 256 cells and 4096 candidates. Unlike the ordinary
-    /// query cursor, the frontier is invalid across projection changes.
     pub fn region_slice(
         &self,
         principal: &str,

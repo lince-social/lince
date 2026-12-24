@@ -1,5 +1,3 @@
-//! Test the attached owner, including its authorization, native journal,
-//! limited worker and calls back to the mounted content thread.
 use super::*;
 use crate::driver::furnish_room::live;
 use lince_laboratory::geist::{scenarios::portable, site::project};

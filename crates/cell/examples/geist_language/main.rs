@@ -1,5 +1,3 @@
-//! Isolated synthetic trial for the Geist language workflow. No account,
-//! network provider, downloaded executable, or local model acquisition.
 #[cfg(target_os = "linux")]
 #[path = "../../../engine/tests/support/karma.rs"]
 mod fixture;

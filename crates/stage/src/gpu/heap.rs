@@ -1,41 +1,12 @@
-//! Small allocations share blocks (render's DR-69).
-//!
-//! ANV gives an allocation of 1 MiB or less a slot of a power-of-two size class in slabs of 2 MiB
-//! and more, one slab set per class, kept after a free (DR-66): a 4 KiB table cost 2 MiB, a
-//! 341 KiB picture a 512 KiB slot, every table that grew through a new class a new slab. Buffers
-//! and images of at most [`SHARED_MAX`] therefore take a range of a block of [`BLOCK_BYTES`]
-//! allocated by the Stage, which the driver gives a buffer object of its own, exact: each object
-//! keeps its own `VkBuffer` or `VkImage`, bound at its offset, so nothing that records, copies or
-//! writes descriptors changes. A frame's submission also names far fewer buffer objects.
-//!
-//! First fit with alignment over each block's sorted free ranges; a freed range merges with its
-//! neighbours. Heaps are kept apart by memory type, by buffers against images (no
-//! `bufferImageGranularity` question), by mapping, and transient objects (upload buffers, freed
-//! once copied) from lasting ones, so a table made during a burst of uploads does not hold a block
-//! of freed upload space. A block that empties is freed, except one per heap kept for the next
-//! allocation. A mapped block is mapped once, for its whole life.
-
 use super::{GpuError, GpuResult, VkCtx};
 use ash::vk;
 use std::ptr::NonNull;
 
-/// Allocations of at most this size share blocks.
 pub const SHARED_MAX: u64 = 1 << 20;
-/// Images under this size keep allocations of their own: the empty texture alone would open a
-/// 2 MiB block of images in a session with no picture or window, where the driver has room for it
-/// in a slab it keeps for its own small objects anyway.
 pub const SHARED_MIN_IMAGE: u64 = 64 << 10;
-/// Size of a heap's first shared block: above ANV's slab sizes (it allocates 1.5 MiB and more
-/// exactly), and small, since every heap (memory type, buffers or images, mapped or not,
-/// transient or not) has at least one. Each further block of a heap is twice its last, up to
-/// [`MAX_BLOCK_BYTES`]: a block's tail, too small for one more object, is then a small part of it
-/// (pictures of 256 px with their mips take 448 KiB with their 64 KiB alignment: four in 2 MiB,
-/// eighteen in 8 MiB).
 pub const BLOCK_BYTES: u64 = 2 << 20;
-/// The largest shared block.
 pub const MAX_BLOCK_BYTES: u64 = 8 << 20;
 
-/// A range of a shared block: given back with [`Heaps::free`] when its object is destroyed.
 #[derive(Debug)]
 pub(crate) struct Slot {
     heap: usize,
@@ -48,7 +19,6 @@ struct Block {
     memory: vk::DeviceMemory,
     size: u64,
     base: Option<NonNull<u8>>,
-    /// Free ranges `(offset, len)`, sorted, never touching.
     free: Vec<(u64, u64)>,
     used: u64,
 }
@@ -59,12 +29,10 @@ struct Heap {
     mapped: bool,
     transient: bool,
     blocks: Vec<Option<Block>>,
-    /// The size of its next block.
     next_block: u64,
 }
 
 impl Heap {
-    /// Which of the ledger's free-space owners its blocks count under.
     fn kind_of(image: bool, transient: bool) -> super::ledger::Owner {
         use super::ledger::Owner;
         if transient {
@@ -81,7 +49,6 @@ impl Heap {
     }
 }
 
-/// Every heap of shared blocks of one device.
 #[derive(Default)]
 pub(crate) struct Heaps {
     heaps: Vec<Heap>,
@@ -107,13 +74,6 @@ impl std::fmt::Debug for Heaps {
     }
 }
 
-/// Writes one byte per page of a fresh mapping, so the kernel gives the memory its pages here,
-/// on the thread that allocates, and not in the first submission that names it (render's DR-76:
-/// on i915 that submission allocates and clears every page of a new buffer object: 6–10 ms for
-/// tens of MiB inside a frame's submit).
-///
-/// # Safety
-/// `base` maps at least `len` bytes that nothing uses yet.
 pub(crate) unsafe fn prefault(base: NonNull<u8>, len: u64) {
     let mut off = 0u64;
     while off < len {
@@ -123,13 +83,11 @@ pub(crate) unsafe fn prefault(base: NonNull<u8>, len: u64) {
     }
 }
 
-/// The first offset at or after `at` aligned to `align` (a power of two, or 0 or 1 for none).
 fn align_up(at: u64, align: u64) -> u64 {
     let a = align.max(1);
     at.div_ceil(a) * a
 }
 
-/// Carves `size` bytes aligned to `align` out of a sorted free list. Returns the offset.
 fn carve(free: &mut Vec<(u64, u64)>, size: u64, align: u64) -> Option<u64> {
     let (i, start) = free.iter().enumerate().find_map(|(i, &(off, len))| {
         let start = align_up(off, align);
@@ -151,7 +109,6 @@ fn carve(free: &mut Vec<(u64, u64)>, size: u64, align: u64) -> Option<u64> {
     Some(start)
 }
 
-/// Gives `(offset, len)` back to a sorted free list, merged with the ranges it touches.
 fn give_back(free: &mut Vec<(u64, u64)>, offset: u64, len: u64) {
     let i = free.partition_point(|&(o, _)| o < offset);
     free.insert(i, (offset, len));
@@ -166,10 +123,6 @@ fn give_back(free: &mut Vec<(u64, u64)>, offset: u64, len: u64) {
 }
 
 impl Heaps {
-    /// `size` bytes aligned to `align` of memory type `type_index`, for an image or a buffer,
-    /// mapped or not, transient or lasting: the slot, the block's memory to bind at
-    /// `slot.offset`, and the mapping of the slot's first byte when the block is mapped. A new
-    /// block when none has room.
     #[allow(
         clippy::too_many_arguments,
         reason = "the heap's key and the range's size and alignment"
@@ -286,8 +239,6 @@ impl Heaps {
         ))
     }
 
-    /// Gives a slot back. Its object is destroyed and no submitted frame uses it (G5). A block
-    /// left empty is freed unless it is its heap's only empty one.
     pub(crate) fn free(&mut self, dev: &ash::Device, slot: Slot) {
         let Some(heap) = self.heaps.get_mut(slot.heap) else {
             return;
@@ -320,7 +271,6 @@ impl Heaps {
         }
     }
 
-    /// Frees every block: the device is being destroyed and every object of it is gone.
     pub(crate) fn destroy(&mut self, dev: &ash::Device) {
         for heap in &mut self.heaps {
             let kind = heap.kind();

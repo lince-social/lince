@@ -1,5 +1,3 @@
-//! Record and file trees for the Source View outline.
-
 use super::{bare, link_label};
 use serde_json::Value;
 use std::{

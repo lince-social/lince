@@ -1,21 +1,3 @@
-//! Boards' typed queries, actions and field writes (`lince_boards::{queries, outbox}`),
-//! answered by the adapter (the Boards workstream's file while the Backend boundary waits).
-//!
-//! **Queries** are results the adapter computes from the Cell (`super::computed`): one
-//! `nucleus::rows::Feed` per subscription makes the snapshots and deltas a watched query would, so
-//! Content's windows, acknowledgements and resynchronisation work as for any subscription; each is
-//! computed on the Cell's runtime, off the adapter's loop, and again on each change that may
-//! concern it; an unchanged result sends nothing. The notice log comes from `utils::diagnostics`. A
-//! Record's assertions, with names resolved, come from store reads, since the backend's assertion
-//! source has no per-Record filter. Completions of concepts and Records are ranked here, since the
-//! backend has no ranked completion. A month of a Protein Area runs through the calendar source.
-//! Threads, messages, the mention search and attachments are in [`threads`].
-//!
-//! **Actions** (`outbox::Action`) become the engine's actions or journaled edits; their receipts
-//! name what they made. **Field writes** of the boards' rows ([`writes`]) map to the commands they
-//! mean: a message's `parts` to its content extension, and a date written to a field that holds a
-//! timestamp keeps its time (B-52).
-
 pub(super) mod calls;
 #[cfg(test)]
 mod flow_tests;
@@ -35,21 +17,14 @@ use super::lock;
 use crate::bus::{FetchId, FieldId, MutationId, MutationOk, RecordId, SubDemand, SubId, Value};
 use crate::fields;
 
-/// At most this many completions (E25).
 const COMPLETIONS: usize = 12;
 
-/// A message's content parts (B-37), written whole.
 static PARTS: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("parts"));
-/// A membership row's admission (a Person) and state (a member), B-51.
 static PERSONAL: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("personal"));
 static VISIBILITY: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("visibility"));
-/// The ontology's list fields (B-29): names, inclusions, parent links, a term's language and
-/// preference.
 static ONTOLOGY: LazyLock<[Option<FieldId>; 5]> =
     LazyLock::new(|| ["name", "linguas", "parents", "language", "preferred"].map(fields::id));
 
-/// One of Boards' typed queries as a computed subscription (`super::computed`), with the uid of the
-/// Record it names, if it names one (a Record, a thread, a concept, a Lingua, a publication).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Board {
     pub query: BoardQuery,
@@ -57,8 +32,6 @@ pub struct Board {
 }
 
 impl super::computed::Query for Board {
-    /// The notice log follows its own changes; a month of an Area follows facts and the forecast; a
-    /// pasted package's inspection never changes; every other board follows facts.
     fn concerns(&self, event: &Event<'_>, _rows: Option<&[J]>) -> bool {
         match &self.query {
             BoardQuery::Notices => matches!(event, Event::Notices),
@@ -88,7 +61,6 @@ impl super::computed::Query for Board {
     }
 }
 
-/// Whether a change carries a fact about Record `uid`.
 fn touches(event: &Event<'_>, uid: &str) -> bool {
     use transport::SyncEvent as E;
     match event {
@@ -98,7 +70,6 @@ fn touches(event: &Event<'_>, uid: &str) -> bool {
     }
 }
 
-/// The Record a query names, if it names one.
 fn named(query: &BoardQuery) -> Option<RecordId> {
     match query {
         BoardQuery::Assertions { record }
@@ -121,26 +92,20 @@ fn named(query: &BoardQuery) -> Option<RecordId> {
     }
 }
 
-/// Whether a write of `field` is one the boards' rows offer, answered by `boards_write`: a
-/// message's `parts`, a membership row's `personal` and `visibility`, and a date (B-52).
 pub fn writes(field: FieldId) -> bool {
     matches!(field, fields::START_DATE | fields::DUE_DATE)
         || [*PARTS, *PERSONAL, *VISIBILITY].contains(&Some(field))
         || ONTOLOGY.contains(&Some(field))
 }
 
-/// Whether a deletion of `uid` is the boards' (a notice, a Lingua, a concept, a term), answered by
-/// `boards_delete`; every other deletion is a Record's.
 pub fn deletes(uid: &str) -> bool {
     ontology::deletes(uid)
 }
 
-/// The message and part an attachment fetch names (`message-attachment:{message}:{index}`, B-39).
 pub fn attachment(source: &str) -> Option<(RecordId, usize)> {
     threads::attachment_source(source)
 }
 
-/// A board query's rows, with Boards' field names.
 async fn board_rows(
     engine: &engine::Engine,
     query: &BoardQuery,
@@ -203,8 +168,6 @@ pub(super) fn text<'a>(row: &'a J, key: &str) -> &'a str {
     row.get(key).and_then(J::as_str).unwrap_or("")
 }
 
-/// Every Lingua, by name (O21–O23): `name`, `visibility`, `concept_count`, `organ_count`, and
-/// `permanent` (the local Lingua cannot be deleted).
 async fn linguas(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let pool = &engine.store.pool;
     let counts = store::linguas::counts(pool).await.map_err(failed)?;
@@ -219,8 +182,6 @@ async fn linguas(engine: &engine::Engine) -> Result<Vec<J>, String> {
         .collect())
 }
 
-/// Every concept, by name (O37–O45): `name`, its direct `parents` and the `linguas` including
-/// it, both as Record ids.
 async fn all_concepts(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let pool = &engine.store.pool;
     let concepts = store::concepts::list_all(pool).await.map_err(failed)?;
@@ -234,7 +195,6 @@ async fn all_concepts(engine: &engine::Engine) -> Result<Vec<J>, String> {
         .collect())
 }
 
-/// The notice log, oldest first: a repeat moves to the newest end (B-09).
 fn notices() -> Vec<J> {
     let (_, notices) = utils::diagnostics::Diagnostics::global().snapshot();
     notices
@@ -243,13 +203,10 @@ fn notices() -> Vec<J> {
         .collect()
 }
 
-/// A Record's active assertions, names resolved (E9–E12): by the concept's display name, then the
-/// target, then the assertion.
 async fn assertions(engine: &engine::Engine, record: &str) -> Result<Vec<J>, String> {
     assertion_rows(engine, &[record.to_string()]).await
 }
 
-/// The active assertions of `subjects` as assertion rows, names resolved, in display order.
 pub(super) async fn assertion_rows(
     engine: &engine::Engine,
     subjects: &[String],
@@ -292,8 +249,6 @@ pub(super) async fn assertion_rows(
     Ok(rows.into_iter().map(|(_, _, row)| row).collect())
 }
 
-/// Completions in rank order: the exact match, then those that start with the text, then the
-/// rest, each by name; at most [`COMPLETIONS`].
 fn ranked(mut rows: Vec<(String, J)>, needle: &str) -> Vec<J> {
     rows.sort_by(|(a, _), (b, _)| {
         (a != needle, !a.starts_with(needle), a).cmp(&(b != needle, !b.starts_with(needle), b))
@@ -304,7 +259,6 @@ fn ranked(mut rows: Vec<(String, J)>, needle: &str) -> Vec<J> {
         .collect()
 }
 
-/// Concepts whose terms contain the text (E25, E26).
 async fn concepts(engine: &engine::Engine, text: &str) -> Result<Vec<J>, String> {
     let needle = text.trim().to_lowercase();
     let query = if needle.is_empty() {
@@ -328,7 +282,6 @@ fn text_of(row: &J, key: &str) -> String {
     text(row, key).to_string()
 }
 
-/// Records with a slug whose slug or title contains the text (E26).
 async fn records(engine: &engine::Engine, text: &str) -> Result<Vec<J>, String> {
     let needle = text.trim().to_lowercase();
     let rows = run(engine, json!({ "source": "record", "fields": ["uid", "slug", "head"], "order": [{ "asc": "slug" }] })).await?;
@@ -349,8 +302,6 @@ async fn records(engine: &engine::Engine, text: &str) -> Result<Vec<J>, String> 
     Ok(ranked(found, &needle))
 }
 
-/// Every Record by title, then id (the ontology's choosers, O17): `head`, `slug`, `kind`, and
-/// `permanent` for the Organ this Cell manages.
 async fn record_catalog(engine: &engine::Engine) -> Result<Vec<J>, String> {
     let local = store::cells::local(&engine.store.pool)
         .await
@@ -376,7 +327,6 @@ async fn record_catalog(engine: &engine::Engine) -> Result<Vec<J>, String> {
     Ok(found.into_iter().map(|(_, _, row)| row).collect())
 }
 
-/// Civil date of a day count (days since 1970-01-01).
 fn civil(days: i32) -> (i32, u32, u32) {
     let date = super::rows::date(days);
     let mut parts = date.split('-').map(|p| p.parse::<i64>().unwrap_or(0));
@@ -388,8 +338,6 @@ fn civil(days: i32) -> (i32, u32, u32) {
     (y as i32, m as u32, d as u32)
 }
 
-/// The Area's Records on the days `from`..`until` in `zone`, with the forecast (C13): the Area's
-/// Protein through the calendar source, with one window of whole months.
 async fn calendar(
     engine: &engine::Engine,
     from: i32,
@@ -458,7 +406,6 @@ async fn calendar(
 }
 
 impl super::Adapter {
-    /// The uid of a Record Content names by id, if this run has seen it.
     fn board_uid(&self, record: RecordId) -> Result<String, std::sync::Arc<str>> {
         lock(&self.interner)
             .uid(record)
@@ -466,15 +413,11 @@ impl super::Adapter {
             .ok_or_else(|| Arc::from("unknown Record"))
     }
 
-    /// A subscription to one of Boards' queries: computed here (`super::computed`), with the uid of
-    /// the Record it names.
     pub(super) fn boards_subscribe(&mut self, sub: SubId, query: BoardQuery, demand: &SubDemand) {
         let target = named(&query).and_then(|record| self.board_uid(record).ok());
         self.computed_subscribe(sub, Arc::new(Board { query, target }), demand);
     }
 
-    /// One of Boards' typed actions: assertions through the edit journal, a Stop to the assistant,
-    /// the rest as the engine's actions, whose receipts name what they made.
     pub(super) async fn boards_action(
         &mut self,
         session: &mut transport::Session,
@@ -566,7 +509,6 @@ impl super::Adapter {
         }
     }
 
-    /// A typed action that is one of the engine's actions.
     async fn board_act(
         &mut self,
         action: lince_boards::outbox::Action,
@@ -893,8 +835,6 @@ impl super::Adapter {
         }
     }
 
-    /// A person's message as the engine's action: its body with its mentions as links, and its
-    /// parts.
     fn message_action(
         &self,
         action: lince_boards::outbox::Action,
@@ -932,9 +872,6 @@ impl super::Adapter {
         })
     }
 
-    /// A person's message, sent as the local session sends one: the Fiotes it addresses start
-    /// their replies, once, and the message is saved with the first of them, or alone when none
-    /// answers.
     async fn send_message(
         &mut self,
         session: &mut transport::Session,
@@ -960,7 +897,6 @@ impl super::Adapter {
         }
     }
 
-    /// One of the vocabulary's commands.
     async fn vocabulary(
         &mut self,
         request: nucleus::vocabulary::Command,
@@ -969,7 +905,6 @@ impl super::Adapter {
             .await
     }
 
-    /// The Organ this Cell manages.
     async fn local_organ(&mut self) -> Result<String, Arc<str>> {
         match store::cells::local(&self.runtime.engine.store.pool).await {
             Ok(Some(cell)) => Ok(cell.organ_uid),
@@ -978,7 +913,6 @@ impl super::Adapter {
         }
     }
 
-    /// The Organ chosen in the ontology ("Organ (create or adopt into)"), else this Cell's.
     async fn organ_or_local(&mut self, organ: Option<RecordId>) -> Result<String, Arc<str>> {
         match organ {
             Some(organ) => self
@@ -988,9 +922,6 @@ impl super::Adapter {
         }
     }
 
-    /// A write of a field the boards' rows offer ([`writes`]): a message's `parts` become its
-    /// content extension (B-37); a date written to a field that holds a timestamp keeps its time of
-    /// day and offset (B-52).
     pub(super) async fn boards_write(
         &mut self,
         session: &mut transport::Session,
@@ -1061,8 +992,6 @@ impl super::Adapter {
         self.receipt(id, result);
     }
 
-    /// A write of the ontology's list fields on one of its rows (B-29), as the engine's actions in
-    /// order; `None` when the row is not the ontology's. A list write stops at its first refusal.
     async fn ontology_write(
         &mut self,
         record: RecordId,
@@ -1109,8 +1038,6 @@ impl super::Adapter {
         Some(done)
     }
 
-    /// A deletion of a notice (dismissed from the log), a Lingua, a concept or a term (retired at
-    /// its current revision): hidden at once by the board, refused with its reason here.
     pub(super) async fn boards_delete(&mut self, uid: &str) -> Result<MutationOk, Arc<str>> {
         use engine::actions::Action as E;
         let done = Ok(MutationOk {
@@ -1146,8 +1073,6 @@ impl super::Adapter {
         .await
     }
 
-    /// A membership row's write (B-51): a Person row's `personal` admits or revokes it, a member
-    /// row's `visibility` "removed" removes the member.
     async fn membership_write(
         &mut self,
         record: RecordId,
@@ -1187,8 +1112,6 @@ impl super::Adapter {
         Err(Arc::from("this field cannot be edited here yet"))
     }
 
-    /// An attachment's bytes (B-39), read on the Cell's runtime like any fetch (at most `FETCHES` at
-    /// once, cancellable); the answer comes back to the run loop.
     pub(super) fn boards_fetch(
         &mut self,
         id: FetchId,
@@ -1317,8 +1240,6 @@ mod tests {
         );
     }
 
-    /// The fields of the rows this module makes, beside `uid`: each must be in the Program's
-    /// catalogue (`crate::fields`), or Content never sees it.
     const FIELDS: [&str; 46] = [
         "source",
         "message",

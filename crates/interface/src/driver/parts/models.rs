@@ -1,14 +1,3 @@
-//! The model each part of the session's sheet links, as a study reads it (Commodity, "Replacing
-//! a part with an unsupported model must leave a visible gap in the affected study"; 09, a
-//! component's behavior model saved as `Ailuros Model`).
-//!
-//! A part is never dropped from a study in silence. [`gaps`] names every placed part whose
-//! library side a study cannot use: its symbol is not in the project's own library, or the
-//! behavior model it links is absent, does not read, selects another revision or is refused by
-//! the model checks. Each gap reads `<ref>: <model> unsupported · <reason>` ([`ModelGap::line`]),
-//! the line a study shows beside its result. What the native evaluator itself has no equations
-//! for is the study's own finding (`experiment::circuit::Unsupported`), said in the same form.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -19,29 +8,21 @@ use lince_ecad::kicad::library_table::{LibraryTable, TableKind};
 use lince_ecad::kicad::symbol::SymbolLibrary;
 use lince_mixed_signal::behavior;
 
-/// Where the KiCad project of a package lives.
 const ELECTRONICS: &str = "electronics/";
 
-/// One placed part a study cannot model, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ModelGap {
-    /// The reference its sheet gives it.
     pub(crate) reference: String,
-    /// The model it names: its behavior model link, else its symbol.
     pub(crate) model: String,
-    /// Why a study cannot use it.
     pub(crate) reason: String,
 }
 
 impl ModelGap {
-    /// The gap as a study shows it: `RV1: models/RV_10k.json#2 unsupported · …`.
     pub(crate) fn line(&self) -> String {
         format!("{}: {} unsupported · {}", self.reference, self.model, self.reason)
     }
 }
 
-/// Every placed part of the session's sheet whose model a study cannot use. `Err` says why the
-/// sheet itself does not read, which a study reports rather than treating as no gap.
 pub(crate) fn gaps(session: &Session) -> Result<Vec<ModelGap>, String> {
     let files: BTreeMap<String, Vec<u8>> = session
         .sources()
@@ -54,8 +35,6 @@ pub(crate) fn gaps(session: &Session) -> Result<Vec<ModelGap>, String> {
     gaps_in(&files, |path| session.bytes_of(path))
 }
 
-/// [`gaps`] over the KiCad files (by their name inside the KiCad project) and the package's
-/// members (by package path), where a linked behavior model lives.
 fn gaps_in<'a>(
     files: &BTreeMap<String, Vec<u8>>,
     member: impl Fn(&str) -> Option<&'a [u8]>,
@@ -120,8 +99,6 @@ fn gaps_in<'a>(
     Ok(out)
 }
 
-/// Whether the behavior model `link` (`file#revision`) is in the package, reads, is the selected
-/// revision and passes the model checks; `Err` says which of these fails.
 fn linked<'a>(link: &str, member: &impl Fn(&str) -> Option<&'a [u8]>) -> Result<(), String> {
     let (file, revision) = link
         .rsplit_once('#')
@@ -148,7 +125,6 @@ mod tests {
     use lince_ecad::kicad::edit::{self, Change, Edit, Target};
     use lince_ecad::kicad::sheet;
 
-    /// A two-pin symbol that links `link`, as New component saves a variant's behavior.
     fn definition(link: &str) -> String {
         format!(
             r#"(symbol "RV" (property "Reference" "RV" (at 0 0 0)) (property "Value" "RV" (at 0 0 0))
@@ -159,7 +135,6 @@ mod tests {
         )
     }
 
-    /// A blank project whose library keeps `RV` linking `link`, placed as RV1.
     fn placed(link: &str) -> BTreeMap<String, Vec<u8>> {
         let mut ids = Identities::seeded("model-gaps");
         let (metadata, mut project) = sheet::blank_sources("gaps", &mut ids).unwrap();

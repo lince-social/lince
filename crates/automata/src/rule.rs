@@ -1,35 +1,19 @@
-//! Rules of a field of cells (AUT.T01): what an author states, checked by the event kernel's one
-//! checker and tabulated by its one evaluator, then stepped by the one stencil kernel.
-//!
-//! A rule's next state is a bounded expression of the kernel ([`lince_kernel::expression`]) over
-//! whole numbers: `state` (the cell's state), `n` (its neighbours that are not empty) and, for
-//! every state but the empty one, a count named after the state (how many neighbours are in it).
-//! It gives the next state, a whole number. The expression is checked once; then the kernel's
-//! evaluator runs it over every state and every count of neighbours the neighbourhood allows,
-//! and the answers fill the rule's table. The stencil kernel looks the table up per cell.
-
 use std::fmt;
 
 use lince_kernel::form::{Checked, Effect};
 use lince_kernel::{Port, Refusal, Ty, Value, expression};
 use lince_world::field::stencil::{Row, Rows, Rule};
 
-/// The most states a rule has.
 pub const MAX_STATES: usize = 4;
-/// Counts of neighbours run from 0 to 8: a table index gives each state's count a base-9 digit.
 const BASE: usize = 9;
 
-/// Which neighbours a cell counts, in the plane of the field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Neighbourhood {
-    /// The four cells that share a side.
     VonNeumann,
-    /// The eight cells that share a side or a corner.
     Moore,
 }
 
 impl Neighbourhood {
-    /// How many neighbours a cell has.
     pub const fn size(self) -> usize {
         match self {
             Neighbourhood::VonNeumann => 4,
@@ -45,29 +29,19 @@ impl Neighbourhood {
     }
 }
 
-/// A rule as its author states it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleDef {
     pub name: String,
     pub neighbourhood: Neighbourhood,
-    /// The states' names; `states[0]` is the empty cell. Every other state's name is also the
-    /// name of the count of neighbours in that state.
     pub states: Vec<String>,
-    /// The next state, as a bounded expression of the event kernel.
     pub expression: String,
 }
 
-/// Why a rule is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleError {
-    /// The kernel's one checker refused the expression (mismatched types or units, a name it does
-    /// not know, an expression that does not read).
     Refused(Refusal),
-    /// A rule has from 2 to [`MAX_STATES`] states.
     States { count: usize },
-    /// A state's name is taken by an input already (`state`, `n` or another state).
     Name(String),
-    /// The expression gives a state the rule does not have.
     OutOfStates {
         state: usize,
         counts: Vec<u8>,
@@ -103,7 +77,6 @@ impl From<Refusal> for RuleError {
     }
 }
 
-/// The Life-like preset: B3/S23 on eight neighbours.
 pub fn life() -> RuleDef {
     RuleDef {
         name: "Life-like".into(),
@@ -113,8 +86,6 @@ pub fn life() -> RuleDef {
     }
 }
 
-/// The Two species preset: Life's births and survivals, a cell born taking the species most of
-/// its three parents have.
 pub fn two_species() -> RuleDef {
     RuleDef {
         name: "Two species".into(),
@@ -126,8 +97,6 @@ pub fn two_species() -> RuleDef {
     }
 }
 
-/// A rule whose expression mixes a truth value and a whole number: the kernel's checker refuses
-/// it (B52's mismatched rule).
 pub fn mismatched() -> RuleDef {
     RuleDef {
         name: "Mismatched".into(),
@@ -137,22 +106,16 @@ pub fn mismatched() -> RuleDef {
     }
 }
 
-/// The presets a person picks from, in order.
 pub const PRESETS: [fn() -> RuleDef; 2] = [life, two_species];
 
-/// A rule checked by the kernel and tabulated: a rule of the one stencil kernel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CellRule {
     def: RuleDef,
-    /// What a neighbour in each state adds to a table index.
     weights: [usize; MAX_STATES],
-    /// Table entries per state of the cell itself.
     stride: usize,
-    /// The next state, by `state × stride + Σ weight of each neighbour`.
     table: Vec<u8>,
 }
 
-/// The node of a checked expression that its output emits.
 fn emitted(checked: &Checked) -> Option<usize> {
     checked
         .form()
@@ -165,8 +128,6 @@ fn emitted(checked: &Checked) -> Option<usize> {
         })
 }
 
-/// Checks `def` with the kernel's one checker, then fills its table with the kernel's one
-/// evaluator.
 pub fn compile(def: &RuleDef) -> Result<CellRule, RuleError> {
     let states = def.states.len();
     if !(2..=MAX_STATES).contains(&states) {
@@ -254,13 +215,10 @@ impl CellRule {
         &self.def.name
     }
 
-    /// How many states its cells take.
     pub fn states(&self) -> usize {
         self.def.states.len()
     }
 
-    /// The next state of a cell in `state` whose neighbours are in `around` (states outside the
-    /// rule's count as empty).
     pub fn next(&self, state: u8, around: &[u8]) -> u8 {
         let state = usize::from(state).min(self.states() - 1);
         let at = state * self.stride
@@ -271,7 +229,6 @@ impl CellRule {
         self.table.get(at).copied().unwrap_or(0)
     }
 
-    /// The table, for the state hash.
     pub fn table(&self) -> &[u8] {
         &self.table
     }

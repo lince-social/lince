@@ -1,16 +1,5 @@
-//! Field ids of Record rows: the names today's queries return, as the numbers Content binds to.
-//!
-//! **Interim** (DECISIONS.md P-04): fixed ids for the Record fields of today's Protein, until the
-//! backend boundary names fields itself. A Record's `uid` is not a field: it becomes the row's
-//! Record id.
-
 use crate::bus::FieldId;
 
-/// Every known field: its id and the name today's rows use. Ids are ranges by owner, so component
-/// crates never collide (`main`, round 11): the Record fields 1–17, the boards' and the Organ
-/// library's rows 18–62, Records 63–79, Life 80–99, the next component crate from 100. Ids may have
-/// gaps: `id` finds a field by name and fields travel as lists of ids, so nothing assumes
-/// density. Each name and each id appears once.
 pub const FIELDS: [(FieldId, &str); 87] = [
     (1, "head"),
     (2, "body"),
@@ -110,21 +99,16 @@ pub const START_DATE: FieldId = 10;
 pub const DUE_DATE: FieldId = 11;
 pub const LINKS: FieldId = 16;
 
-/// The id of a field name.
 pub fn id(name: &str) -> Option<FieldId> {
     FIELDS.iter().find(|(_, n)| *n == name).map(|(id, _)| *id)
 }
 
-/// The name of a field id.
 pub fn name(id: FieldId) -> Option<&'static str> {
     FIELDS.iter().find(|(i, _)| *i == id).map(|(_, n)| *n)
 }
 
 #[cfg(test)]
 mod tests {
-    /// The fields each component crate the Program installs reads beyond the Record fields (its own
-    /// `FIELDS`, by name: Content never hard-codes an id, `05x`). Every name must have an id in
-    /// [`super::FIELDS`]; a component crate wired into the Program adds its line here (P-69).
     const COMPONENT_FIELDS: [(&str, &[&str]); 5] = [
         ("lince-spaces", &lince_spaces::FIELDS),
         ("lince-boards", &lince_boards::FIELDS),

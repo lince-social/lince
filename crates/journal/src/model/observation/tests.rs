@@ -1,6 +1,3 @@
-//! Stage 097's completion check and the OMD.T01 / OMD.T02 cases a unit test can make, on the
-//! fixture generated in code: no recording, no camera and no model provider.
-
 use super::fixture::{self, ObservedRoom};
 use super::*;
 
@@ -56,7 +53,6 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
-/// Every file under `dir`, recursively.
 fn files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in fs::read_dir(dir).expect("a directory").flatten() {
         let path = entry.path();
@@ -68,9 +64,6 @@ fn files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// The card's check: an observed layer inspected and adopted; the calibration changed and a
-/// result of the old generation rejected; the target reopened with its attribution and no
-/// archived media.
 #[test]
 fn an_observed_layer_is_adopted_an_old_generation_refused_and_the_target_reopens() {
     let mut f = fixture();
@@ -195,9 +188,6 @@ fn an_observed_layer_is_adopted_an_old_generation_refused_and_the_target_reopens
     }
 }
 
-/// OMD.T02: without a calibration the candidate keeps its image-space region and gives no
-/// spatial output, and adopting it is refused; an auto-exposure change is no event; a malformed
-/// window, an absent model and a stale document are refused.
 #[test]
 fn image_space_only_exposure_changes_and_bad_windows() {
     let mut f = fixture();
@@ -275,8 +265,6 @@ fn image_space_only_exposure_changes_and_bad_windows() {
     ));
 }
 
-/// DCV.4: the ground ellipse of a straight-down view is the pixel noise scaled by height over
-/// focal length, plus the pose's; a skewed covariance gives a turned ellipse.
 #[test]
 fn the_pixel_covariance_becomes_a_ground_ellipse() {
     let c = fixture::calibration();

@@ -1,5 +1,3 @@
-//! Areas of Influence and Record triggers, end to end through a world (`05z` §2–6, R40–R47).
-
 mod common;
 
 use common::*;
@@ -34,8 +32,6 @@ fn rule(q: Option<i64>, assert: &[&str], retract: &[&str]) -> Rule {
     }
 }
 
-/// Two Kanban columns side by side: "Todo" (1) over x ∈ [−400, 400], "Review" (2) over
-/// [400, 1200]; the right edge of each does not count as inside.
 fn kanban(w: &mut lince_dynamics::World) {
     let mut todo = AreaSpec::rect([0.0, 0.0], [400.0, 300.0]);
     todo.exclude_right_edge = true;
@@ -665,9 +661,6 @@ fn physical_field_rotates_scales_and_wakes_selected_members_only() {
     assert_eq!(pos(&w, 2)[1], 0.);
 }
 
-/// Membership set without a crossing (a body added inside an Area, an Area drawn over a body)
-/// reaches the Stage once as `DynEvent::Membership`, never as a crossing: nothing that counts
-/// crossings (triggers, sounds, Kanban moves) sees it, and a settled world reports nothing more.
 #[test]
 fn membership_without_a_crossing_is_reported_once_and_never_as_a_crossing() {
     fn quiet(out: &Outbox) -> Vec<(u32, Vec<u32>, Vec<u32>, bool)> {

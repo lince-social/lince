@@ -57,8 +57,6 @@ impl Segmenter {
         }
     }
 
-    /// A discussion can outlast one ASR window. Keep the voice detector
-    /// running across windows instead of dropping an entire long speech.
     pub fn continuous() -> Self {
         Self {
             continuous: true,

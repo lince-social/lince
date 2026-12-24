@@ -1,11 +1,9 @@
-//! Accepted lot movements. Quantities are integer minor units of the declared resource.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Lot {
     pub resource: String,
     pub unit: String,
-    /// Decimal places in one major unit.
     pub scale: u8,
     pub lot: String,
     pub location: String,
@@ -33,7 +31,6 @@ pub struct LotPrice {
 }
 
 impl LotPrice {
-    /// Exact cost as (currency minor-unit numerator, denominator).
     pub fn value(&self, quantity: u64) -> Option<(u128, u64)> {
         (self.per_minor_units > 0).then(|| {
             (
@@ -65,7 +62,6 @@ pub enum Movement {
     Deliver {
         order: String,
     },
-    /// Return accepted stock to the supplier at the corrected effective time.
     Return,
 }
 

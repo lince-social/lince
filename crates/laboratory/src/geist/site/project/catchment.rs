@@ -1,6 +1,3 @@
-//! The owner derives flow once from the complete permitted watershed, then
-//! walks upstream across viewport boundaries. A cursor stays at the owner.
-//! Individual receivers examine exactly eight neighboring edges at most.
 use super::{Digest, World, digest, label};
 use lince_world::site::Water;
 use serde::{Deserialize, Serialize};
@@ -41,8 +38,6 @@ pub struct Catchment {
 }
 
 impl Catchment {
-    /// Explain a contributing edit using only the delivered edges. This is
-    /// a witness for this terrain revision, never permission to change it.
     pub fn route(&self, from: usize) -> Result<Vec<usize>, String> {
         if !self.complete || self.area_m2.is_none() || self.contributors.len() > 32 * 256 {
             return Err("incomplete or unavailable catchment".into());
@@ -81,7 +76,6 @@ impl World {
         })
     }
 
-    /// Private project operation. A partial answer leaves its area unknown.
     pub(super) fn contributors(
         &self,
         outlet: usize,
@@ -156,9 +150,6 @@ impl DrainageIndex {
         })
     }
 
-    /// current() must check the host grant and the pinned terrain revision.
-    /// A missing dependency retires the cursor and cannot disclose an area,
-    /// count, hidden receiver or a supposedly complete dry result.
     pub fn page(
         &self,
         walk: &mut Upstream,

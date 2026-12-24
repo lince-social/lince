@@ -1,14 +1,8 @@
-//! The selection on the canvas as a component's document (the old library's "Save selection as
-//! new component" and "Replace with selection", `CustomCastle::capture` at `51684cbe`), on the
-//! scene worker: the selected elements are read from the saved scene and each becomes a part of a
-//! composition (`lince.custom_component`), placed relative to the selection's centre at its size.
-//! What a composition cannot hold (a part kind it has no component for) is refused by name.
 use super::*;
 use lince_components::composition::{self as comp, Component, Composition, Document, Part};
 use lince_content::{jobs::Poster, vocab::ItemId, world::World};
 use lince_scene::Content;
 
-/// What the document is for: it runs on Content's thread with the document or why there is none.
 pub(crate) type Done = Box<dyn FnOnce(&mut World, Result<String, String>)>;
 pub(crate) struct Request {
     items: Vec<ItemId>,
@@ -28,7 +22,6 @@ pub(in crate::canvas_host) fn install(w: &mut World, tx: tokio::sync::mpsc::Send
     }));
 }
 
-/// Asks for the document of `items` named `name`; `done` hears it on Content's thread.
 pub(crate) fn send(w: &mut World, items: Vec<ItemId>, name: String, done: Done) {
     let Some(service) = w.ext::<Service>() else {
         return done(w, Err("The scene worker is unavailable.".into()));
@@ -92,7 +85,6 @@ fn text_of(scene: &Scene, pid: Pid, key: &str) -> String {
     setting(scene, pid, key).unwrap_or_default().to_owned()
 }
 
-/// The composition document of placements `pids` of `scene`, named `name`.
 pub(super) fn document(scene: &Scene, pids: &[Pid], name: &str) -> Result<String, String> {
     let placed: Vec<_> = pids
         .iter()
@@ -226,8 +218,6 @@ mod tests {
         pid
     }
 
-    /// A Plain text and a Karma Castle side by side become a text part and a Karma part, placed
-    /// from the selection's centre at their sizes; a kind with no component is refused by name.
     #[test]
     fn the_selection_becomes_a_composition_of_its_parts() {
         let mut s = Scene::new();

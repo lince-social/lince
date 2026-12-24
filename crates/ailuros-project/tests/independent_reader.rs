@@ -1,15 +1,3 @@
-//! Package.lingua: newly authored KiCad sources are checked with an independent reader in addition
-//! to the native round trip.
-//!
-//! KiCad's own `kicad-cli` reads what Lince wrote — a blank project, and the divider after a
-//! native edit, saved and reopened — and its netlist must name the components, values and nets
-//! the Record names. Nothing here asks the Lince codec what the answer should be: the expected
-//! nets are the three sets `Divider.lingua` publishes.
-//!
-//! Run with `nix develop .#ailuros-tools -c nix develop .#interface -c cargo test -p
-//! lince-ailuros-project --test independent_reader -- --ignored`. Without `kicad-cli` on `PATH` the
-//! test fails loudly; it never passes silently.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
@@ -26,8 +14,6 @@ const CARD: &str = concat!(
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
-/// A parsed s-expression: an atom or a list. Written here so the netlist is read by nothing Lince
-/// ships.
 #[derive(Debug)]
 enum Sexpr {
     Atom(String),
@@ -103,13 +89,11 @@ impl Sexpr {
     }
 }
 
-/// What KiCad's netlist says: reference -> value, and each net as a set of `REF.PIN`.
 struct Netlist {
     components: BTreeMap<String, String>,
     nets: BTreeSet<BTreeSet<String>>,
 }
 
-/// Write the session's KiCad sources to a directory and have `kicad-cli` export the netlist.
 fn kicad_netlist(session: &Session) -> Netlist {
     let scratch = tempdir().expect("a scratch directory");
     let mut sheet = None;

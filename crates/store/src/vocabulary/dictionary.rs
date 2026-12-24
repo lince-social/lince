@@ -34,11 +34,6 @@ fn decode_source(row: &SqliteRow) -> Result<Source, StoreError> {
     })
 }
 
-/// Reads Concept source definitions keyed by Concept UID.
-///
-/// # Errors
-///
-/// Returns an error if the read or source decoding fails.
 pub async fn sources(pool: &SqlitePool) -> Result<HashMap<String, Source>, StoreError> {
     query("SELECT * FROM concept_source")
         .fetch_all(pool)
@@ -51,11 +46,6 @@ pub async fn sources(pool: &SqlitePool) -> Result<HashMap<String, Source>, Store
         .collect()
 }
 
-/// Checks that a proposed source parent keeps the ancestry acyclic and bounded.
-///
-/// # Errors
-///
-/// Returns an error for a cycle, 64 or more ancestors beyond the proposed parent, or a failed lookup.
 pub async fn validate_source_parent_on(
     connection: &mut SqliteConnection,
     concept: &str,
@@ -73,11 +63,6 @@ pub async fn validate_source_parent_on(
     Ok(())
 }
 
-/// Reads a Concept’s source, shared terms, and definition versions.
-///
-/// # Errors
-///
-/// Returns an error if its source is missing or a query or decoding step fails.
 pub async fn dictionary_on(
     connection: &mut SqliteConnection,
     concept: &str,
@@ -106,11 +91,6 @@ pub async fn dictionary_on(
     })
 }
 
-/// Advances the Vocabulary revision and records the shared dictionary in the sync log.
-///
-/// # Errors
-///
-/// Returns an error if storage or dictionary encoding fails.
 pub async fn log_shared_on(
     tx: &mut Transaction<'_, Sqlite>,
     concept: &str,
@@ -133,11 +113,6 @@ pub async fn log_shared_on(
     Ok(())
 }
 
-/// Applies a dictionary in a write transaction with the supplied origin.
-///
-/// # Errors
-///
-/// Returns an error for invalid data, conflicting source or term identity, or failed storage.
 pub async fn apply_dictionary(
     pool: &SqlitePool,
     dictionary: &Dictionary,
@@ -149,11 +124,6 @@ pub async fn apply_dictionary(
     tx.commit().await
 }
 
-/// Applies a dictionary within the supplied connection, enforcing remote origin ownership.
-///
-/// # Errors
-///
-/// Returns an error for invalid data, conflicting source or term identity, or failed storage.
 pub async fn apply_dictionary_on(
     connection: &mut SqliteConnection,
     dictionary: &Dictionary,
@@ -270,11 +240,6 @@ pub async fn apply_dictionary_on(
     Ok(())
 }
 
-/// Validates shared dictionary sources, terms, and definition versions.
-///
-/// # Errors
-///
-/// Returns an error for malformed entries or conflicting term identities, names, or preferences.
 pub fn validate_dictionary(dictionary: &Dictionary) -> Result<(), StoreError> {
     validate_definitions(dictionary)?;
     let source = &dictionary.source;

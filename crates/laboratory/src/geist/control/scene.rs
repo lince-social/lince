@@ -1,7 +1,3 @@
-//! Authorized scene controls for the existing document editor. The host supplies
-//! exact occurrence identities and read/write scope. The learner only sees that
-//! selection's numeric projections. A tick changes a private document. Keeping
-//! it is a separate, guarded request at the design owner's current revision.
 mod edit;
 mod fields;
 pub mod motion;
@@ -19,8 +15,6 @@ use std::collections::BTreeSet;
 
 pub use publication::undo;
 
-/// Limit work at each owner boundary. A larger scene can still be targeted by
-/// selecting just the desired occurrences. Stable ids never cross into a model.
 pub const MAX_TARGETS: usize = 128;
 const MAX_CHANNELS: usize = 4096;
 
@@ -49,16 +43,10 @@ impl Selection {
 #[derive(Clone)]
 struct Target {
     selection: Selection,
-    /// Columns refer to this immutable schema only. Outputs have the same
-    /// index in the observation vector as their current commanded quantity.
     ports: Vec<(usize, Property)>,
     unit: f64,
 }
 
-/// A private projection of a host-owned document. The retained store version
-/// invalidates previews even if undo has returned to an identical root hash.
-/// Channel revisions describe structure so a deployment survives ordinary
-/// coordinate changes on the same placements.
 #[derive(Clone)]
 pub struct Scene {
     base: Revision,
@@ -74,9 +62,6 @@ pub struct Scene {
     constraint: fn(&Document) -> Result<(), String>,
 }
 
-/// Include the selected definition chain and every frame, attachment
-/// and relation on which that occurrence depends. Journal field versions
-/// detect even a write followed by an undo back to the same value.
 fn dependencies(doc: &Document, selections: &[Selection]) -> Result<Vec<doc::Field>, String> {
     use doc::Field;
     let mut reads = BTreeSet::from([Field::Calibration, Field::Link]);
@@ -205,8 +190,6 @@ fn identify(
 }
 
 impl Scene {
-    /// Resolve numeric scene ports back to the exact ordered occurrences
-    /// authorized by the host. Only ports below outputs.len() accept edits.
     pub fn selections(&self) -> impl ExactSizeIterator<Item = &Selection> {
         self.targets.iter().map(|t| &t.selection)
     }
@@ -215,8 +198,6 @@ impl Scene {
         self.targets.get(selection).into_iter().flat_map(|t| t.ports.iter().map(|p| p.0))
     }
 
-    /// Resolve selections in the order the host offered them. Every writable
-    /// column doubles as a reading so demonstrations can be captured directly.
     pub fn new(store: &ModelStore, selections: &[Selection]) -> Result<Self, String> {
         let doc = store.document();
         if selections.is_empty() || selections.len() > MAX_TARGETS {
@@ -302,8 +283,6 @@ impl Scene {
         })
     }
 
-    /// Additional native constraints are checked against the final joint
-    /// command, before the private state can become a training observation.
     pub fn constrained(mut self, validate: fn(&Document) -> Result<(), String>) -> Self {
         self.constraint = validate;
         self
@@ -320,9 +299,6 @@ impl Scene {
             && self.dependencies.iter().all(|field| store.version(field) <= self.seen)
     }
 
-    /// A concurrent edit wholly outside this read set can be preserved.
-    /// Rebuild on the actual current document, then require exact agreement
-    /// of selected values, transformed coordinates and native constraints.
     pub fn rebase(&self, store: &ModelStore) -> Result<Self, String> {
         if !self.reads_current(store) {
             return Err("A selected part or support changed. Preview it again".into());
@@ -359,7 +335,6 @@ impl Scene {
                 .all(|(t, s)| &t.selection == s)
     }
 
-    /// This is the private candidate. It cannot be edited through the view.
     pub fn preview(&self) -> &Document {
         &self.document
     }

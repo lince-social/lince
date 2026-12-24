@@ -1,28 +1,7 @@
-//! An effect's numeric readings on their way to the Stage (render's DR-113).
-//!
-//! A shader effect binds up to eight numbers (a Record's quantity, an extension's field, a
-//! reading of another Record) to slots its program reads as `numeric0`, `numeric1` and the
-//! presence flags `present0`, `present1`. The Program resolves them; the Stage hands them to the
-//! effect's tile program as data, so a reading that changes draws a new image with the same
-//! pipeline instead of making a new program.
-//!
-//! **They travel with the program's text**, as one comment line ([`marked`], [`split`]): what
-//! the Program and Content hand the Stage for an effect is its program's text (an item's
-//! effect, a material's, a preview inside an item), and the volume mode's steps travel the same
-//! way. The Stage takes the line off before it looks for the program by its text, so two texts
-//! that differ only in their readings are one program. A comment after the user's last line
-//! changes no line number and nothing the check reads.
-//!
-//! **Gated** ([`enabled`]: `lince_wire::unvalidated`, path `effect-inputs`). With the gate off
-//! the Program writes no line and the Stage reads none: a program's text is what it was.
-
 use std::borrow::Cow;
 
-/// The numeric slots of an effect.
 pub const SLOTS: usize = 8;
 
-/// The readings of an effect's numeric slots, in slot order, and whether each is there (1) or
-/// missing (0): a present zero is a reading.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EffectInputs {
     pub numeric: [f32; SLOTS],
@@ -30,8 +9,6 @@ pub struct EffectInputs {
 }
 
 impl EffectInputs {
-    /// `numeric` and `present` as an effect may read them: a value that is no finite number is 0,
-    /// a missing slot's value is 0, and a flag is 0 or 1.
     pub fn new(numeric: [f32; SLOTS], present: [u32; SLOTS]) -> EffectInputs {
         let present = present.map(|p| u32::from(p != 0));
         let numeric = std::array::from_fn(|i| {
@@ -44,23 +21,17 @@ impl EffectInputs {
         EffectInputs { numeric, present }
     }
 
-    /// No slot has a reading: what an effect without bindings reads.
     pub fn is_empty(&self) -> bool {
         self.present.iter().all(|p| *p == 0)
     }
 }
 
-/// Whether effects take their readings as data in this process: the gate of unvalidated GPU
-/// paths is open.
 pub fn enabled() -> bool {
     crate::unvalidated::allows(crate::unvalidated::path::EFFECT_INPUTS)
 }
 
-/// The comment line that carries an effect's readings: the eight values as the bits of their
-/// `f32`s, then the presence flags as one byte (bit `i` is slot `i`), all in hexadecimal.
 const MARK: &str = "\n// lince:inputs ";
 
-/// `program` with the line that carries `inputs` after its last line.
 pub fn marked(program: &str, inputs: &EffectInputs) -> String {
     let inputs = EffectInputs::new(inputs.numeric, inputs.present);
     let mut out = String::with_capacity(program.len() + MARK.len() + SLOTS * 9 + 2);
@@ -78,10 +49,6 @@ pub fn marked(program: &str, inputs: &EffectInputs) -> String {
     out
 }
 
-/// `program` without its readings line, and the readings it carried: the last such line of the
-/// text, whole (eight words of eight hexadecimal digits and one of two, single spaces, nothing
-/// else up to the end of the line). A text with no such line, or with one that does not read, is
-/// returned as it is with no readings.
 pub fn split(program: &str) -> (Cow<'_, str>, Option<EffectInputs>) {
     let Some(at) = program.rfind(MARK) else {
         return (Cow::Borrowed(program), None);
@@ -99,7 +66,6 @@ pub fn split(program: &str) -> (Cow<'_, str>, Option<EffectInputs>) {
     (Cow::Owned(text), Some(inputs))
 }
 
-/// The readings of one line's words.
 fn read(line: &str) -> Option<EffectInputs> {
     let mut words = line.split(' ');
     let mut numeric = [0.0f32; SLOTS];

@@ -1,5 +1,3 @@
-//! Icarus and native captures. Preserve hierarchy, aliases, four-state
-//! buses and the declared tick. Never truncate picoseconds to kernel time.
 use super::VcdLimits;
 use crate::hdl::sv::{
     Word,
@@ -14,7 +12,6 @@ pub struct Capture {
     pub tracks: BTreeMap<String, Vec<(u64, Word)>>,
 }
 impl Capture {
-    /// Last delta at or before the exact integer-nanosecond query.
     pub fn at(&self, path: &str, ns: u64) -> Option<Word> {
         let events = self.tracks.get(path)?;
         let i = events.partition_point(|(at, _)| {

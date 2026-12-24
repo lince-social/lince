@@ -1,127 +1,3 @@
-//! The encoding of model documents, their edits and the store's records, in the journal's
-//! explicit format ([`crate::codec`]): tags are never reused or renumbered, and a change of
-//! layout takes a new tag.
-//!
-//! # Codec registry
-//!
-//! Every number the model codec and the model tree ([`super::tree`]) assign, with the stage that
-//! took it. A stage picks its numbers here, and adds them here in the same change. "Retired"
-//! numbers were written only on unmerged branches and are never assigned; "claimed" ones belong
-//! to an unmerged branch that will bring them.
-//!
-//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 47:
-//!
-//! | tag    | op                                                      | stage     |
-//! |--------|---------------------------------------------------------|-----------|
-//! | 1, 2   | define, undefine without slots (read only)              | 005b      |
-//! | 3, 4   | place, remove at three coordinates (read only)          | 005b      |
-//! | 5      | move between three coordinates (read only)              | 005b      |
-//! | 6      | bind a Record                                           | 005c      |
-//! | 7      | link the canvas                                         | 005c      |
-//! | 8, 9   | define, undefine                                        | 005c      |
-//! | 10, 11 | place, remove a placement with no optional field        | 005c      |
-//! | 12     | move                                                    | 005c      |
-//! | 13     | reparent                                                | 005c      |
-//! | 14     | override                                                | 005c      |
-//! | 15     | select a behavior                                       | 006       |
-//! | 16, 17 | place, remove with behaviors (read only since 40, 41)   | 006       |
-//! | 18     | declare a frame unit                                    | 007       |
-//! | 19     | calibrate the canvas                                    | 007       |
-//! | 20, 21 | place, remove with behaviors and a unit (read only)     | 007       |
-//! | 22     | mount                                                   | 022       |
-//! | 23, 24 | retired: stage 022's mounted placement, now 40, 41      | 022       |
-//! | 25–27  | free                                                    |           |
-//! | 28     | hide                                                    | 076       |
-//! | 29, 30 | retired: stage 076's hiding placement, now 40, 41       | 076       |
-//! | 31–33  | free                                                    |           |
-//! | 34     | edit a support                                          | 013       |
-//! | 35, 36 | retired: stage 013's supported placement, now 40, 41    | 013       |
-//! | 37, 38 | retired: stage 023's behaviors-and-mount placement      | 023       |
-//! | 39     | free                                                    |           |
-//! | 40, 41 | place, remove a placement record (below)                | codec     |
-//! | 42     | shape a wall (`DocOp::Wall`)                            | 028       |
-//! | 43     | mate two occurrences below a placement                  | 05        |
-//! | 44     | install a serialized physical unit                      | 01        |
-//! | 45     | the harness a placement carries                         | 05        |
-//! | 46     | what a placement keeps of its units (`DocOp::Service`)  | 01        |
-//! | 47     | a placement's local key (`DocOp::Key`)                  | 02        |
-//! | 50     | relate: a placement's joints and mates                  | 034       |
-//! | 51     | shape: a placement's exact part history                 | 062       |
-//!
-//! **Placement record** (ops 40 and 41): the placement as ops 10 and 11 carry it, then a LEB128
-//! flags varint naming the optional fields that follow, then each field whose bit is set, in
-//! ascending bit order. A bit set for a field this version does not know is refused, and so is a
-//! bit naming an empty field. A placement with no optional field is written with ops 10 and 11,
-//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 12:
-//!
-//! | bit | field                                      | stage | leaf column |
-//! |-----|--------------------------------------------|-------|-------------|
-//! | 0   | behavior selections (`Vec<Selection>`)     | 006   | 11          |
-//! | 1   | the unit its frame declares (`FrameUnit`)  | 007   | 12          |
-//! | 2   | mount (`Mount`)                            | 022   | 13          |
-//! | 3   | hidden paths (`Vec<SlotPath>`)             | 076   | 15          |
-//! | 4   | support (`Support`)                        | 013   | 17          |
-//! | 5   | an analytic wall (`Wall`)                  | 028   | 18          |
-//! | 6   | relations to the frame parent (`Vec<Relation>`) | 034 | 20        |
-//! | 7   | an exact part's history (`finish::Shape`)  | 062   | 21          |
-//! | 8   | mates (`Vec<mount::Mate>`)                 | 05    | 19          |
-//! | 9   | the unit installed (`mount::Installation`) | 01    | 22          |
-//! | 10  | the harness carried (`mount::Harness`)     | 05    | 23          |
-//! | 11  | earlier intervals, wear (`mount::Service`) | 01    | 24          |
-//! | 12  | the local placement key (`Text`)           | 02    | 25          |
-//!
-//! Stage 01's installation (bit 9, op 44) writes its pose calibration as an optional pose. Its
-//! earlier layout, a calibration revision id, was written only on this unmerged branch and is
-//! never read.
-//!
-//! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
-//! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
-//! (005c); then one column per optional field, as in the table above, written only by a leaf one
-//! of whose placements holds that field. Columns 14 and 16 are free; a new optional field takes
-//! the next free column from 26. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
-//! 5 sources, 6 requirements, 7 local only (005b); 8 slots (005c).
-//!
-//! **Definition kinds** ([`DefinitionKind`]); a new kind takes the next free tag from 7:
-//!
-//! | tag | kind                                                             | stage |
-//! |-----|------------------------------------------------------------------|-------|
-//! | 0–2 | a part, a material, a unit                                       | 005b  |
-//! | 3   | a device whose ports are all directed signals                    | 006   |
-//! | 4   | a behavior model whose parameters all have a default             | 006   |
-//! | 5   | a device with typed ports: terminals and streams                 | 02    |
-//! | 6   | a behavior model with a required parameter (no default)          | 02    |
-//!
-//! Tags 3 and 4 keep stage 006's bytes and are written for every definition that stage 006 could
-//! express, so a device of signals and a model of defaulted parameters keep their digests. A
-//! device with a terminal or a stream is tag 5, a model with a required parameter tag 6: an
-//! older reader refuses that tag (a rejected downgrade), never a truncated interface.
-//!
-//! **Field tags** ([`Field`]); a new field takes the next free tag from 24:
-//!
-//! | tag | field                        | stage |
-//! |-----|------------------------------|-------|
-//! | 1   | a definition                 | 005d  |
-//! | 2   | whether a slot is placed     | 005d  |
-//! | 3   | a pose                       | 005d  |
-//! | 4   | a frame parent               | 005d  |
-//! | 5   | a Record                     | 005d  |
-//! | 6   | an override                  | 005d  |
-//! | 7   | the canvas link              | 005d  |
-//! | 8   | a behavior selection         | 006   |
-//! | 9   | a frame unit                 | 007   |
-//! | 10  | the canvas calibration       | 007   |
-//! | 11, 12, 14 | free                  |       |
-//! | 13  | hidden paths                 | 076   |
-//! | 15  | a support                    | 013   |
-//! | 16  | a mount                      | 022   |
-//! | 17  | a wall                       | 028   |
-//! | 18  | a placement's mates          | 05    |
-//! | 19  | the unit installed at it     | 01    |
-//! | 20  | a placement's relations      | 034   |
-//! | 21  | a placement's exact history  | 062   |
-//! | 22  | the harness it carries       | 05    |
-//! | 23  | what it keeps of its units   | 01    |
-
 use std::collections::BTreeMap;
 
 use lince_scene::doc::finish::{Anchor, Feature, Shape};
@@ -144,10 +20,8 @@ use lince_scene::pid::Pid;
 
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 
-/// A BLAKE3 digest.
 pub type Hash = [u8; 32];
 
-/// Appends a signed 128-bit integer, zigzag then LEB128.
 pub fn put_i128(w: &mut Writer<'_>, v: i128) {
     let mut z = ((v << 1) ^ (v >> 127)) as u128;
     while z >= 0x80 {
@@ -157,7 +31,6 @@ pub fn put_i128(w: &mut Writer<'_>, v: i128) {
     w.u8(z as u8);
 }
 
-/// Reads what [`put_i128`] wrote.
 pub fn get_i128(r: &mut Reader<'_>) -> Decoded<i128> {
     let mut z = 0u128;
     for i in 0..19 {
@@ -170,12 +43,10 @@ pub fn get_i128(r: &mut Reader<'_>) -> Decoded<i128> {
     Err(DecodeError::Varint)
 }
 
-/// Appends a digest as its 32 bytes.
 pub fn put_hash(w: &mut Writer<'_>, hash: &Hash) {
     w.buf.extend_from_slice(hash);
 }
 
-/// Reads a digest.
 pub fn get_hash(r: &mut Reader<'_>) -> Decoded<Hash> {
     r.array()
 }
@@ -184,7 +55,6 @@ fn bad(what: &'static str, tag: u8) -> DecodeError {
     DecodeError::Tag { what, tag }
 }
 
-/// The kinds of id are their 16 bytes, as a `Pid` is.
 macro_rules! id_codec {
     ($($kind:ident),*) => {$(
         impl Codec for $kind {
@@ -225,7 +95,6 @@ impl Codec for Decimal {
     }
 }
 
-/// A frame's unit: its exact metres (stage 007).
 impl Codec for FrameUnit {
     fn put(&self, w: &mut Writer<'_>) {
         self.metres.put(w);
@@ -235,7 +104,6 @@ impl Codec for FrameUnit {
     }
 }
 
-/// A canvas calibration: the canvas unit's metres, then the magnification (stage 007).
 impl Codec for Calibration {
     fn put(&self, w: &mut Writer<'_>) {
         self.canvas.put(w);
@@ -266,13 +134,9 @@ fn get_metres(r: &mut Reader<'_>) -> Decoded<[Coordinate; 3]> {
     Ok([r.get()?, r.get()?, r.get()?])
 }
 
-/// What a pose holds beside its place: a rotation, a scale other than one.
 const TURNED: u8 = 1;
 const SCALED: u8 = 2;
 
-/// A pose: a flags byte, its cell and offset, its typed decimals, then its rotation and its
-/// scale only when they are not the identity's, so a move that only translates stays as small
-/// as the first layout's.
 impl Codec for Pose {
     fn put(&self, w: &mut Writer<'_>) {
         let turned = self.rotation != NO_ROTATION;
@@ -342,7 +206,6 @@ impl Codec for Override {
     }
 }
 
-/// A definition's slots, in key order.
 pub fn put_slots(w: &mut Writer<'_>, slots: &BTreeMap<SlotId, Slot>) {
     w.var(slots.len() as u64);
     for (id, slot) in slots {
@@ -351,7 +214,6 @@ pub fn put_slots(w: &mut Writer<'_>, slots: &BTreeMap<SlotId, Slot>) {
     }
 }
 
-/// Reads what [`put_slots`] wrote.
 pub fn get_slots(r: &mut Reader<'_>) -> Decoded<BTreeMap<SlotId, Slot>> {
     let n = r.count(16)?;
     let mut slots = BTreeMap::new();
@@ -365,7 +227,6 @@ pub fn get_slots(r: &mut Reader<'_>) -> Decoded<BTreeMap<SlotId, Slot>> {
     Ok(slots)
 }
 
-/// A 32-bit count written as a LEB128 varint.
 fn put_u32(w: &mut Writer<'_>, v: u32) {
     w.var(u64::from(v));
 }
@@ -390,8 +251,6 @@ impl Codec for Direction {
     }
 }
 
-/// The domain of a physical terminal (stage 02): tags 1 to 5 in the order of
-/// [`TerminalKind::ALL`].
 impl Codec for TerminalKind {
     fn put(&self, w: &mut Writer<'_>) {
         w.u8(match self {
@@ -414,8 +273,6 @@ impl Codec for TerminalKind {
     }
 }
 
-/// What a port is (stage 02): tag 1 a directed signal and its direction, tag 2 a physical
-/// terminal and its domain, tag 3 a stream with its direction and its format.
 impl Codec for PortKind {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -447,8 +304,6 @@ impl Codec for PortKind {
     }
 }
 
-/// A port as stage 006 wrote it, inside a device of definition kind 3: a directed signal, with
-/// no kind of its own. It migrates to `PortKind::Signal(direction)`: the direction it had.
 fn port_v1(r: &mut Reader<'_>) -> Decoded<Port> {
     let id = r.get()?;
     let name = r.text()?;
@@ -457,7 +312,6 @@ fn port_v1(r: &mut Reader<'_>) -> Decoded<Port> {
     Ok(Port::directed(id, name, direction, signal))
 }
 
-/// Writes what [`port_v1`] reads: only for a port that is a directed signal.
 fn put_port_v1(w: &mut Writer<'_>, port: &Port) {
     port.id.put(w);
     w.text(&port.name);
@@ -465,8 +319,6 @@ fn put_port_v1(w: &mut Writer<'_>, port: &Port) {
     w.text(&port.signal);
 }
 
-/// A typed port (stage 02), inside a device of definition kind 5: its kind in place of the bare
-/// direction, which is derived from the kind and never written twice.
 impl Codec for Port {
     fn put(&self, w: &mut Writer<'_>) {
         self.id.put(w);
@@ -488,7 +340,6 @@ impl Codec for Port {
     }
 }
 
-/// A device's interface with typed ports (definition kind 5).
 impl Codec for Interface {
     fn put(&self, w: &mut Writer<'_>) {
         put_u32(w, self.revision);
@@ -502,7 +353,6 @@ impl Codec for Interface {
     }
 }
 
-/// A device's interface as stage 006 wrote it (definition kind 3): every port a directed signal.
 fn interface_v1(r: &mut Reader<'_>) -> Decoded<Interface> {
     let revision = get_u32(r)?;
     let n = r.count(19)?;
@@ -513,7 +363,6 @@ fn interface_v1(r: &mut Reader<'_>) -> Decoded<Interface> {
     Ok(Interface { revision, ports })
 }
 
-/// Writes what [`interface_v1`] reads: only for an interface of directed signals alone.
 fn put_interface_v1(w: &mut Writer<'_>, interface: &Interface) {
     put_u32(w, interface.revision);
     w.var(interface.ports.len() as u64);
@@ -522,7 +371,6 @@ fn put_interface_v1(w: &mut Writer<'_>, interface: &Interface) {
     }
 }
 
-/// Whether stage 006's layout carries this interface whole: every port a directed signal.
 fn directed_only(interface: &Interface) -> bool {
     interface
         .ports
@@ -552,8 +400,6 @@ impl Codec for Provenance {
     }
 }
 
-/// A parameter as stage 006 wrote it, inside a behavior model of definition kind 4: a default
-/// every parameter had. It migrates to `default: Some(..)`: the value it had.
 fn parameter_spec_v1(r: &mut Reader<'_>) -> Decoded<ParameterSpec> {
     Ok(ParameterSpec {
         name: r.text()?,
@@ -564,7 +410,6 @@ fn parameter_spec_v1(r: &mut Reader<'_>) -> Decoded<ParameterSpec> {
     })
 }
 
-/// Writes what [`parameter_spec_v1`] reads: only for a parameter that has a default.
 fn put_parameter_spec_v1(w: &mut Writer<'_>, spec: &ParameterSpec, default: Decimal) {
     w.text(&spec.name);
     w.text(&spec.unit);
@@ -573,8 +418,6 @@ fn put_parameter_spec_v1(w: &mut Writer<'_>, spec: &ParameterSpec, default: Deci
     default.put(w);
 }
 
-/// A parameter whose default is an option (stage 02), inside a behavior model of definition kind
-/// 6: no default means required, and a missing value stays unresolved.
 impl Codec for ParameterSpec {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.name);
@@ -594,7 +437,6 @@ impl Codec for ParameterSpec {
     }
 }
 
-/// A behavior model whose parameters carry an optional default (definition kind 6).
 impl Codec for BehaviorModel {
     fn put(&self, w: &mut Writer<'_>) {
         put_model_head(w, self);
@@ -607,7 +449,6 @@ impl Codec for BehaviorModel {
     }
 }
 
-/// Everything a behavior model holds before its parameters, which both layouts share.
 fn put_model_head(w: &mut Writer<'_>, model: &BehaviorModel) {
     model.device.put(w);
     put_u32(w, model.interface);
@@ -617,7 +458,6 @@ fn put_model_head(w: &mut Writer<'_>, model: &BehaviorModel) {
     model.provenance.put(w);
 }
 
-/// Reads what [`put_model_head`] wrote, with no parameters yet.
 fn model_head(r: &mut Reader<'_>) -> Decoded<BehaviorModel> {
     Ok(BehaviorModel {
         device: r.get()?,
@@ -630,7 +470,6 @@ fn model_head(r: &mut Reader<'_>) -> Decoded<BehaviorModel> {
     })
 }
 
-/// A behavior model as stage 006 wrote it (definition kind 4): every parameter with a default.
 fn behavior_model_v1(r: &mut Reader<'_>) -> Decoded<BehaviorModel> {
     let mut model = model_head(r)?;
     let n = r.count(8)?;
@@ -642,8 +481,6 @@ fn behavior_model_v1(r: &mut Reader<'_>) -> Decoded<BehaviorModel> {
     Ok(model)
 }
 
-/// Writes what [`behavior_model_v1`] reads: only for a model every parameter of which has a
-/// default.
 fn put_behavior_model_v1(w: &mut Writer<'_>, model: &BehaviorModel) {
     put_model_head(w, model);
     w.var(model.parameters.len() as u64);
@@ -654,7 +491,6 @@ fn put_behavior_model_v1(w: &mut Writer<'_>, model: &BehaviorModel) {
     }
 }
 
-/// Whether stage 006's layout carries this model whole: every parameter has a default.
 fn defaulted_only(model: &BehaviorModel) -> bool {
     model.parameters.iter().all(|p| p.default.is_some())
 }
@@ -700,11 +536,6 @@ impl Codec for Selection {
     }
 }
 
-/// Kinds of definition (the registry at the top): tags 0 to 2 are stage 005b's; 3 (a device of
-/// directed signals) and 4 (a behavior model whose parameters all have a default) are stage
-/// 006's, kept byte for byte; 5 (a device with a terminal or a stream) and 6 (a model with a
-/// required parameter) are stage 02's, written only when stage 006's layout cannot carry the
-/// definition whole. An older reader refuses 5 and 6 instead of reading a truncated interface.
 impl Codec for DefinitionKind {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -753,7 +584,6 @@ impl Codec for DefinitionKind {
     }
 }
 
-/// A definition as stage 005b wrote it: no slots (the ops of tags 1 and 2).
 fn definition_v1(r: &mut Reader<'_>) -> Decoded<Definition> {
     Ok(Definition {
         part: r.get()?,
@@ -783,8 +613,6 @@ impl Codec for Definition {
     }
 }
 
-/// A placement as stage 005b wrote it: a definition, three coordinates and a Record (the ops
-/// of tags 3 and 4).
 fn placement_v1(r: &mut Reader<'_>) -> Decoded<Placement> {
     let definition: RevisionId = r.get()?;
     let metres = get_metres(r)?;
@@ -795,8 +623,6 @@ fn placement_v1(r: &mut Reader<'_>) -> Decoded<Placement> {
     })
 }
 
-/// A placement as stage 005c wrote it, with no optional field: the ops of tags 10 and 11, which
-/// still carry a placement that holds none, and the start of every placement record (40, 41).
 fn put_placement_v2(w: &mut Writer<'_>, p: &Placement) {
     p.definition.put(w);
     p.pose.put(w);
@@ -805,7 +631,6 @@ fn put_placement_v2(w: &mut Writer<'_>, p: &Placement) {
     w.put(&p.overrides);
 }
 
-/// Reads what [`put_placement_v2`] wrote.
 fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
     Ok(Placement {
         definition: r.get()?,
@@ -829,23 +654,18 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
     })
 }
 
-/// A placement with its behavior selections and no unit, as stage 006 wrote it (the ops of tags
-/// 16 and 17, read only): stage 005c's layout, then the selections.
 fn placement_v3(r: &mut Reader<'_>) -> Decoded<Placement> {
     let mut placement = placement_v2(r)?;
     placement.behaviors = r.get()?;
     Ok(placement)
 }
 
-/// A placement with its behavior selections and its unit, as stage 007 wrote it (the ops of tags
-/// 20 and 21, read only): stage 006's layout, then the unit as an option.
 fn placement_v4(r: &mut Reader<'_>) -> Decoded<Placement> {
     let mut placement = placement_v3(r)?;
     placement.unit = r.get()?;
     Ok(placement)
 }
 
-/// A relation's motion (stage 034): tags 1 to 8 in the order of [`Motion::ALL`].
 impl Codec for Motion {
     fn put(&self, w: &mut Writer<'_>) {
         w.u8(match self {
@@ -874,7 +694,6 @@ impl Codec for Motion {
     }
 }
 
-/// Who wrote a joint's coordinate (stage 034): the author 1, the rig 2, the simulation 3.
 impl Codec for RelationWriter {
     fn put(&self, w: &mut Writer<'_>) {
         w.u8(match self {
@@ -893,7 +712,6 @@ impl Codec for RelationWriter {
     }
 }
 
-/// A joint's limits: the lower, then the upper (stage 034).
 impl Codec for Limits {
     fn put(&self, w: &mut Writer<'_>) {
         w.f64(self.lower);
@@ -907,8 +725,6 @@ impl Codec for Limits {
     }
 }
 
-/// A relation to the frame parent (stage 034): its name, the part it names, the part's port,
-/// the parent's port, the motion, the value, the limits and the writer.
 impl Codec for Relation {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.name);
@@ -934,8 +750,6 @@ impl Codec for Relation {
     }
 }
 
-/// A feature of an exact part's history (stage 062): tags 1 to 6 (block, sweep, fillet, chamfer,
-/// shell, pattern), then its lengths.
 impl Codec for Feature {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -992,7 +806,6 @@ impl Codec for Feature {
     }
 }
 
-/// A relation's port tied to a face (stage 062): the relation's name, then the face.
 impl Codec for Anchor {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.relation);
@@ -1006,7 +819,6 @@ impl Codec for Anchor {
     }
 }
 
-/// An exact part's history (stage 062): its features, then its anchors.
 impl Codec for Shape {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.features);
@@ -1020,34 +832,19 @@ impl Codec for Shape {
     }
 }
 
-/// The flag bits of a placement record (see the registry at the top): which optional fields
-/// follow the placement as stage 005c wrote it.
 const WITH_BEHAVIORS: u64 = 1;
 const WITH_UNIT: u64 = 1 << 1;
-/// The surface the placement is mounted on (stage 022).
 const WITH_MOUNT: u64 = 1 << 2;
-/// The occurrences the placement hides (stage 076).
 const WITH_HIDDEN: u64 = 1 << 3;
-/// The placement's support: its source edits and named selections (stage 013).
 const WITH_SUPPORT: u64 = 1 << 4;
-/// An analytic wall (stage 028).
 const WITH_WALL: u64 = 1 << 5;
-/// Bit 6: the placement's relations to its frame parent (stage 034).
 const WITH_RELATIONS: u64 = 1 << 6;
-/// Bit 7: the placement's exact part history (stage 062).
 const WITH_SHAPE: u64 = 1 << 7;
-/// Bit 8: the mates between the occurrences below the placement (stage 05).
 const WITH_MATES: u64 = 1 << 8;
-/// Bit 9: the serialized physical unit fitted at the placement (stage 01).
 const WITH_INSTALLATION: u64 = 1 << 9;
-/// Bit 10: the harness the placement carries (stage 05).
 const WITH_HARNESS: u64 = 1 << 10;
-/// Bit 11: the earlier intervals and wear readings the placement keeps (stage 01).
 const WITH_SERVICE: u64 = 1 << 11;
-/// Bit 12: the placement's local key, which other editors bind its ports by (stage 02). A
-/// placement written before it holds none, so an older record reads as `key: None`.
 const WITH_KEY: u64 = 1 << 12;
-/// The bits this version reads.
 const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_UNIT
     | WITH_MOUNT
@@ -1062,7 +859,6 @@ const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_SERVICE
     | WITH_KEY;
 
-/// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
     let mut flags = 0;
     if !p.behaviors.is_empty() {
@@ -1107,8 +903,6 @@ fn placement_fields(p: &Placement) -> u64 {
     flags
 }
 
-/// A placement record (the ops of tags 40 and 41): the placement as stage 005c wrote it, the
-/// flags of the optional fields it holds, then each of them in ascending bit order.
 impl Codec for Placement {
     fn put(&self, w: &mut Writer<'_>) {
         let flags = placement_fields(self);
@@ -1219,8 +1013,6 @@ impl Codec for Placement {
     }
 }
 
-/// A source edit of a support (stage 013): tag 0 reorders by a count of places, tag 1 splits a
-/// face by its stable id.
 impl Codec for SourceEdit {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -1243,7 +1035,6 @@ impl Codec for SourceEdit {
     }
 }
 
-/// A selector's cardinality (stage 013): 0 one face, 1 any number.
 impl Codec for Cardinality {
     fn put(&self, w: &mut Writer<'_>) {
         w.u8(match self {
@@ -1260,8 +1051,6 @@ impl Codec for Cardinality {
     }
 }
 
-/// A named selection (stage 013): its name, its faces by stable id, its cardinality, the
-/// revision it resolved at and its last pose.
 impl Codec for NamedSelection {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.name);
@@ -1287,7 +1076,6 @@ impl Codec for NamedSelection {
     }
 }
 
-/// A length (stage 028): its micrometres, zigzag.
 impl Codec for Length {
     fn put(&self, w: &mut Writer<'_>) {
         w.ivar(self.0);
@@ -1297,9 +1085,6 @@ impl Codec for Length {
     }
 }
 
-/// An analytic wall (stage 028): its length, height and thickness, its openings (a count, then
-/// each one's id, left edge, sill, width and height), its shading (0 flat, 1 sharp, 2 smooth)
-/// and colour, and the id its next opening takes.
 impl Codec for Wall {
     fn put(&self, w: &mut Writer<'_>) {
         self.length.put(w);
@@ -1356,7 +1141,6 @@ impl Codec for Wall {
     }
 }
 
-/// A placement's support (stage 013): its source edits, then its named selections.
 impl Codec for Support {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.edits);
@@ -1370,16 +1154,12 @@ impl Codec for Support {
     }
 }
 
-/// A wall feature's id, which fits 32 bits.
 fn feature(r: &mut Reader<'_>) -> Decoded<FeatureId> {
     u32::try_from(r.var()?)
         .map(FeatureId)
         .map_err(|_| DecodeError::Varint)
 }
 
-/// A placing or removing op: the first of `tags` with stage 005c's layout for a placement that
-/// holds no optional field, so it keeps the bytes it always had; the second with the placement
-/// record.
 fn put_placing(w: &mut Writer<'_>, tags: [u8; 2], slot: &SlotId, p: &Placement) {
     if placement_fields(p) == 0 {
         w.u8(tags[0]);
@@ -1396,8 +1176,6 @@ fn get_three(r: &mut Reader<'_>) -> Decoded<[f64; 3]> {
     Ok([r.f64()?, r.f64()?, r.f64()?])
 }
 
-/// A mount (stage 022): its support, its face, its chart (origin, `u`, `v`), two coordinates, its
-/// offset, its side, its turn, the surface revision, its last pose and whether it is attached.
 impl Codec for Mount {
     fn put(&self, w: &mut Writer<'_>) {
         self.support.put(w);
@@ -1448,7 +1226,6 @@ impl Codec for Mount {
     }
 }
 
-/// A frame local to an occurrence (stage 05): its name, then its pose.
 impl Codec for Frame {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.name);
@@ -1462,7 +1239,6 @@ impl Codec for Frame {
     }
 }
 
-/// Three exact decimals, a corner of a measured box.
 fn put_corner(w: &mut Writer<'_>, corner: &[Decimal; 3]) {
     for v in corner {
         v.put(w);
@@ -1473,8 +1249,6 @@ fn get_corner(r: &mut Reader<'_>) -> Decoded<[Decimal; 3]> {
     Ok([r.get()?, r.get()?, r.get()?])
 }
 
-/// What is known of a module's outside (stage 05): tag 1 a measured box and its source, tag 2 the
-/// revision that models it.
 impl Codec for Envelope {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -1503,8 +1277,6 @@ impl Codec for Envelope {
     }
 }
 
-/// One side of a mate (stage 05): the occurrence's path, its local frame, then what is known of
-/// its outside.
 impl Codec for Attachment {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.path);
@@ -1520,7 +1292,6 @@ impl Codec for Attachment {
     }
 }
 
-/// What a mate joins (stage 05): tags 1 to 7 in the order of [`MateKind::ALL`].
 impl Codec for MateKind {
     fn put(&self, w: &mut Writer<'_>) {
         w.u8(match self {
@@ -1547,7 +1318,6 @@ impl Codec for MateKind {
     }
 }
 
-/// What a fit admits (stage 05): the play across the frames, then the play about them.
 impl Codec for Tolerance {
     fn put(&self, w: &mut Writer<'_>) {
         self.linear.put(w);
@@ -1561,7 +1331,6 @@ impl Codec for Tolerance {
     }
 }
 
-/// The travel a joint permits (stage 05): the lower bound, then the upper.
 impl Codec for MateLimits {
     fn put(&self, w: &mut Writer<'_>) {
         self.lower.put(w);
@@ -1575,8 +1344,6 @@ impl Codec for MateLimits {
     }
 }
 
-/// A rating (stage 05): its value, its unit, the source that states it and that source's
-/// revision.
 impl Codec for Bounded {
     fn put(&self, w: &mut Writer<'_>) {
         self.value.put(w);
@@ -1594,7 +1361,6 @@ impl Codec for Bounded {
     }
 }
 
-/// A mate (stage 05): its two sides, its kind, its tolerances, its travel and its ratings.
 impl Codec for Mate {
     fn put(&self, w: &mut Writer<'_>) {
         self.a.put(w);
@@ -1616,7 +1382,6 @@ impl Codec for Mate {
     }
 }
 
-/// One contact of a conductor (stage 05): the occurrence's path, its port and its cavity.
 impl Codec for HarnessEnd {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.path);
@@ -1632,8 +1397,6 @@ impl Codec for HarnessEnd {
     }
 }
 
-/// A harness (stage 05): a count of conductors, each as its two contacts, then the length,
-/// whether it is shielded and its rating.
 impl Codec for Harness {
     fn put(&self, w: &mut Writer<'_>) {
         w.var(self.ends.len() as u64);
@@ -1660,9 +1423,6 @@ impl Codec for Harness {
     }
 }
 
-/// The physical unit fitted at a placement (stage 01): its serial, the instant it was fitted, the
-/// instant it was taken out (as an option, the way every option is written) and the pose
-/// calibration of that interval, as an optional pose.
 impl Codec for Installation {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.unit);
@@ -1693,8 +1453,6 @@ impl Codec for Installation {
     }
 }
 
-/// One wear reading (stage 01): the unit's serial, the instant, the quantity, the exact value and
-/// its symbol.
 impl Codec for Wear {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.unit);
@@ -1714,8 +1472,6 @@ impl Codec for Wear {
     }
 }
 
-/// One measured rating (stage 01, for 09): the unit's serial, the instant, the quantity, the
-/// exact value, its symbol and the source it was measured with.
 impl Codec for RatingReading {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.unit);
@@ -1737,8 +1493,6 @@ impl Codec for RatingReading {
     }
 }
 
-/// What a placement keeps of its units (stage 01): its earlier intervals, its wear readings,
-/// then its measured ratings.
 impl Codec for Service {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.earlier);
@@ -1769,17 +1523,6 @@ impl Codec for CanvasLink {
     }
 }
 
-/// Tags of model ops (the registry at the top lists them all). Tags 1 to 5 are stage 005b's
-/// layouts, still read. A placement that holds no optional field is placed and removed with
-/// tags 10 and 11, as stage 005c wrote it; any other with tags 40 and 41, the placement record.
-/// Tags 16 and 17 (stage 006's placement with behaviors) and 20 and 21 (stage 007's, with
-/// behaviors and a unit) are still read, as stores may hold them, and no longer written. A
-/// selection is tag 15 (stage 006); declaring a unit is tag 18 and calibrating the canvas tag
-/// 19 (stage 007); mounting is tag 22 (stage 022); shaping a wall is tag 42 (stage 028).
-/// A support edit is tag 34 (stage 013); a placement with a support is a placement record
-/// with flag bit 4. Mating two occurrences is tag 43, installing a physical unit tag 44,
-/// editing a harness tag 45 and replacing what a placement keeps of its units tag 46 (stages 01
-/// and 05).
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -2091,10 +1834,6 @@ impl Codec for DocOp {
     }
 }
 
-/// Tags of fields (stage 005d): what an edit read, as a draft keeps it. Tags 8 (stage 006), 9
-/// and 10 (stage 007) came later; 13 is hidden paths (stage 076), 15 a support (stage 013),
-/// 16 a mount (stage 022), 18 a placement's mates, 19 the unit installed at it and 22 the
-/// harness it carries (stages 01 and 05) (the registry at the top).
 impl Codec for Field {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -2209,13 +1948,9 @@ impl Codec for Field {
     }
 }
 
-/// An edit of a model document: typed ops applied as one unit, with the request id the client
-/// chose and the actor it comes from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edit {
-    /// The client's request id: a retry sends the same one and gets the recorded receipt.
     pub request: Text,
-    /// Who asks; `None`: the local operator.
     pub actor: Option<Pid>,
     pub ops: Vec<DocOp>,
 }
@@ -2236,28 +1971,17 @@ impl Codec for Edit {
 }
 
 impl Edit {
-    /// The digest of the edit as encoded: what tells a retry from another edit that reuses its
-    /// request id.
     pub fn digest(&self) -> Hash {
         *blake3::hash(&crate::codec::encode(self)).as_bytes()
     }
 }
 
-/// The kind byte of an edit record in the log, as stage 005b wrote it: no detail.
 const EDIT_RECORD: u8 = 1;
-/// The kind byte of an edit record with the detail its client recorded beside it (02.T13).
 const EDIT_RECORD_DETAILED: u8 = 2;
-/// The kind byte of an edit record that also names the source root the edit left (Ailuros
-/// Authoring, [`super::sources`]): `0` and nothing, or `1` and the root chunk's hash.
 const EDIT_RECORD_SOURCED: u8 = 3;
 
-/// What a log record holds after its position: the edit, the revision it produced, the detail
-/// its client recorded for its receipt, and the source root it left.
 pub type Recorded = (Edit, Hash, Option<Text>, Option<Hash>);
 
-/// Appends the log record of an accepted edit: its log position, the edit, the revision it
-/// produced, the detail its client recorded beside it and the source root it left. The record is
-/// the edit's receipt.
 pub fn put_record(
     w: &mut Writer<'_>,
     seq: u64,
@@ -2274,7 +1998,6 @@ pub fn put_record(
     put_optional_hash(w, sources);
 }
 
-/// `0`, or `1` and the hash.
 pub fn put_optional_hash(w: &mut Writer<'_>, hash: Option<&Hash>) {
     match hash {
         None => w.u8(0),
@@ -2285,7 +2008,6 @@ pub fn put_optional_hash(w: &mut Writer<'_>, hash: Option<&Hash>) {
     }
 }
 
-/// See [`put_optional_hash`].
 pub fn get_optional_hash(r: &mut Reader<'_>) -> Decoded<Option<Hash>> {
     match r.u8()? {
         0 => Ok(None),
@@ -2294,9 +2016,6 @@ pub fn get_optional_hash(r: &mut Reader<'_>) -> Decoded<Option<Hash>> {
     }
 }
 
-/// Reads a log record: its log position, and separately the edit, its revision, its detail and
-/// its source root, so that a record of an unknown kind still yields its position. A record
-/// written before source roots existed names none.
 pub fn get_record(payload: &[u8]) -> Decoded<(u64, Decoded<Recorded>)> {
     let mut r = Reader::new(payload);
     let kind = r.u8()?;
@@ -2438,8 +2157,6 @@ mod tests {
         assert_eq!(get_record(&old), Ok((9, Ok((edit, [9; 32], None, None)))));
     }
 
-    /// Stage 006: a device, its behavior models, a placement that selects one and a selection
-    /// read back; a placement that selects none keeps stage 005c's layout and tag.
     #[test]
     fn devices_models_and_selections_read_back() {
         let (doc, ids) = lince_scene::doc::sensor_devices();
@@ -2486,8 +2203,6 @@ mod tests {
         assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
     }
 
-    /// Stage 007: a placement whose frame declares a unit, a declaration and a calibration read
-    /// back; a placement that declares none keeps its earlier layout and tag.
     #[test]
     fn units_and_calibrations_read_back() {
         let (doc, ids) = lince_scene::doc::distant_closeups();
@@ -2541,14 +2256,11 @@ mod tests {
         }
     }
 
-    /// The Sand of stage 022's fixture mounted on the front of its wall, in a fixture of its own.
     fn wall_mount() -> Mount {
         let (fixture, ids) = lince_scene::doc::mount::wall_and_sand();
         mount_on(&fixture, &ids)
     }
 
-    /// The Sand of `fixture` mounted on the front of `fixture`'s wall. Each fixture makes new ids,
-    /// so a mount applied to a document must name that document's wall.
     fn mount_on(
         fixture: &lince_scene::doc::Document,
         ids: &lince_scene::doc::mount::WallAndSand,
@@ -2564,9 +2276,6 @@ mod tests {
         .expect("on the front")
     }
 
-    /// Stage 022: a mount, the mount op (tag 22) and the mount field (tag 16) read back; placing
-    /// the Sand before it is mounted keeps stage 005c's layout, removing it once mounted is a
-    /// placement record.
     #[test]
     fn mounts_read_back() {
         let (mut fixture, ids) = lince_scene::doc::mount::wall_and_sand();
@@ -2602,10 +2311,6 @@ mod tests {
         assert_eq!(decode::<Field>(&encode(&field)), Ok(field));
     }
 
-    /// The placement record (tags 40 and 41): every combination of the optional fields this
-    /// version knows (behaviors, a unit, a mount) reads back; a placement with none keeps stage 005c's tags and bytes; the
-    /// layouts of stages 006 and 007 still read and are written again as records; a bit this
-    /// version does not know, or one naming an empty field, is refused.
     #[test]
     fn placement_records_read_back() {
         let (doc, ids) = lince_scene::doc::sensor_devices();
@@ -2849,8 +2554,6 @@ mod tests {
         );
     }
 
-    /// Stage 028: a wall with an opening and a look, the placement record carrying it (bit 5),
-    /// the wall op (`DocOp::Wall`, tag 42) and the wall field (tag 17) read back.
     #[test]
     fn walls_read_back() {
         let (doc, ids) = lince_scene::doc::sensor_devices();
@@ -2911,8 +2614,6 @@ mod tests {
         );
     }
 
-    /// Stage 034: a placement holding relations is a placement record with bit 6; relating is
-    /// tag 50 and the relations field tag 20; every motion and writer reads back.
     #[test]
     fn relations_read_back() {
         let (doc, ids) = lince_scene::doc::arm_mechanism();

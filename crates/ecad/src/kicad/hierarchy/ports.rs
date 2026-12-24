@@ -1,4 +1,3 @@
-//! Parent connections and independent changes to an existing sheet symbol.
 use super::*;
 
 pub(super) fn parent(p: &ProjectSheet, label: &str) -> Result<Option<(PinId, Point)>> {

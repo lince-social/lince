@@ -1,5 +1,3 @@
-//! Stage 109's completion checks.
-
 use super::*;
 
 fn event(organ: Organ, seq: u64, key: &str) -> Event {

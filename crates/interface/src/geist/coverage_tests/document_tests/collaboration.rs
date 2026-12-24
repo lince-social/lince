@@ -1,5 +1,3 @@
-//! Private journal participants and offline requests only. Exercise
-//! denied editor work as explicit refusal readbacks of the simulator.
 use super::*;
 
 impl Mounted {

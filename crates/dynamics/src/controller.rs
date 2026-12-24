@@ -1,66 +1,18 @@
-//! Controlled motion and stopping, as a clocked update (Ailuros 18:
-//! `institute/trails/final/ailuros/18-control.lingua`).
-//!
-//! ```text
-//!  a request (Workspace, Karma, a delegated controller) ─┐
-//!  an observation (encoder, inertial) ──────────────────┤
-//!  the local activation, for one configuration and window ─┐
-//!                                                          ▼
-//!                               Controller::update(now_ns, sample, request)
-//!                                      │  limits, expiry, watchdog, local stop
-//!                                      ▼
-//!                               Command { joint, value, simulated_only: true }
-//!                                      │
-//!                                      ╳  no path from here to a physical output
-//! ```
-//!
-//! **This crate commands nothing real.** A [`Command`] is a number this module computed; the
-//! device adapter is the only thing that may act, it lives in another crate, and nothing here
-//! holds a handle to it. [`Command::simulated_only`] is set by the one constructor that exists
-//! and no function in this crate clears it; the struct is `#[non_exhaustive]`, so no caller
-//! outside this crate can write a `Command` with it false either. There is no `Physical`
-//! variant of [`Destination`].
-//!
-//! **Enforcement is local.** [`Controller::watchdog`] and [`Controller::stop`] read the
-//! controller's own clock, its own activation and its own last admitted sample. They read no
-//! Cell, no display, no session: an open Workspace is neither needed nor consulted, and losing
-//! one changes nothing about whether motion stops.
-//!
-//! **An expiry is not a pause.** A request's lease runs up to but excluding `until_ns`. The
-//! first update at or after it enters [`State::Stopping`] and withdraws the activation. A
-//! request arriving later — a reconnection — is refused with [`Refusal::NotActivated`]: motion
-//! resumes only after a fresh local activation, never by reconnecting.
-//!
-//! Rates are radians a second for a turning joint and metres a second for a sliding one,
-//! accelerations the same per second, torques newton-metres, and time is integer nanoseconds.
-
 use lince_av::feed::observation::{Observation, Reading, Usable, Validity, admit};
 
-/// The freshness limit a drive controller takes its observations under, nanoseconds (16's
-/// synthetic limit, which 18 inherits).
 pub const SAMPLE_LIMIT_NS: u64 = 100_000_000;
-/// How old a request may be when it arrives, nanoseconds. A later one is a delayed command.
 pub const REQUEST_AGE_LIMIT_NS: u64 = 50_000_000;
-/// The control period 18's deterministic check uses, nanoseconds.
 pub const PERIOD_NS: u64 = 10_000_000;
-/// How many stops and refusals are kept for inspection.
 pub const RECORDED: usize = 32;
 
-/// What a configuration is allowed to do. A limit that is not known is not a limit: a controller
-/// built without one refuses motion rather than assuming it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {
-    /// The largest joint rate, per second.
     pub max_speed: f64,
-    /// The largest change of joint rate, per second squared.
     pub max_accel: f64,
-    /// The largest joint torque, newton-metres.
     pub max_torque: f64,
 }
 
 impl Limits {
-    /// Whether every limit is known and usable. 18: "Reject motion when a required limit or
-    /// calibration is unknown."
     pub fn known(&self) -> bool {
         [self.max_speed, self.max_accel, self.max_torque]
             .into_iter()
@@ -69,7 +21,6 @@ impl Limits {
 }
 
 impl Default for Limits {
-    /// The slow, supervised first trials of 18: 4 rad/s, 20 rad/s², 2 N·m.
     fn default() -> Limits {
         Limits {
             max_speed: 4.0,
@@ -79,13 +30,10 @@ impl Default for Limits {
     }
 }
 
-/// Where a controller's commands go. There is no physical destination in this crate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Destination {
-    /// A simulated base. The default, and what a pod exchange returns to.
     #[default]
     Simulated,
-    /// A real machine watched but not driven: commands are computed and compared, never applied.
     Monitored,
 }
 
@@ -98,7 +46,6 @@ impl Destination {
     }
 }
 
-/// Where the controller stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Idle,
@@ -117,39 +64,29 @@ impl State {
         }
     }
 
-    /// Whether a request is being followed.
     pub fn following(self) -> bool {
         matches!(self, State::Following { .. })
     }
 }
 
-/// Who asked for a move. Each reaches the controller through the same bounded interface, and
-/// each is bounded the same way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Workspace,
     Karma,
     Delegated,
-    /// A request read back from a journal or a recording. Always refused: movement is never
-    /// replayed onto a machine.
     Replay,
 }
 
-/// A bounded move request.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Request {
     pub joint: usize,
-    /// The commanded joint rate, per second.
     pub value: f64,
-    /// When it was issued, on the controller's clock.
     pub issued_ns: u64,
-    /// Its lease ends here, **exclusive**: at `until_ns` the request no longer holds.
     pub until_ns: u64,
     pub source: Source,
 }
 
 impl Request {
-    /// A Workspace request for `joint` at `value`, issued now and leased until `until_ns`.
     pub fn now(joint: usize, value: f64, issued_ns: u64, until_ns: u64) -> Request {
         Request {
             joint,
@@ -161,28 +98,18 @@ impl Request {
     }
 }
 
-/// Why a request was not taken.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Refusal {
-    /// Older on arrival than a controller may accept.
     Late { age_ns: u64, limit_ns: u64 },
-    /// Its lease had already ended when it arrived.
     Expired,
-    /// No local activation covers this moment and this configuration. What a reconnection after
-    /// an expiry gets: resuming needs a fresh activation, not a reconnection.
     NotActivated,
-    /// Read back from a journal or a recording.
     Replayed,
-    /// A required limit or calibration is unknown.
     UnknownLimit,
-    /// Another joint is already being driven by a live request.
     Conflicting { held: usize },
-    /// The value is not a finite number.
     NotFinite,
 }
 
 impl Refusal {
-    /// The reason to show beside the request in the timeline.
     pub fn reason(self) -> &'static str {
         match self {
             Refusal::Late { .. } => "the request arrived later than a controller may accept",
@@ -198,20 +125,13 @@ impl Refusal {
     }
 }
 
-/// Why motion stopped. Every stop has one, and it is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StopReason {
-    /// The active request's lease ended.
     Expiry,
-    /// The independent local stop.
     LocalStop,
-    /// The watchdog: nothing fresh enough arrived.
     Watchdog,
-    /// A required observation stopped being usable.
     LostSensing,
-    /// The operator withdrew the activation.
     OperatorWithdrawal,
-    /// A pod was loaded or replaced.
     PodChange,
 }
 
@@ -228,49 +148,34 @@ impl StopReason {
     }
 }
 
-/// One stop, as it happened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stop {
     pub at_ns: u64,
     pub reason: StopReason,
 }
 
-/// A local activation: explicit, for one configuration and one time window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Activation {
-    /// The configuration it was given for. A pod exchange changes it, and an activation for the
-    /// old one does not cover the new one.
     pub configuration: String,
     pub from_ns: u64,
-    /// Exclusive.
     pub until_ns: u64,
 }
 
 impl Activation {
-    /// Whether it covers `now_ns` for `configuration`.
     pub fn covers(&self, now_ns: u64, configuration: &str) -> bool {
         self.configuration == configuration && self.from_ns <= now_ns && now_ns < self.until_ns
     }
 }
 
-/// A command this crate computes. It is never a physical output; the device adapter is the only
-/// thing that may act, and it is not reachable from here.
-///
-/// `#[non_exhaustive]`: outside this crate a `Command` can only come from
-/// [`Command::simulated`], which sets `simulated_only` true. Inside this crate that constructor
-/// is the only place the field is written, and nothing clears it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Command {
     pub joint: usize,
-    /// The commanded joint rate, per second, already inside the limits.
     pub value: f64,
-    /// Always true.
     pub simulated_only: bool,
 }
 
 impl Command {
-    /// The only way to make one.
     pub fn simulated(joint: usize, value: f64) -> Command {
         Command {
             joint,
@@ -286,12 +191,10 @@ impl Default for Command {
     }
 }
 
-/// A limit's magnitude, or zero when it is not a finite number.
 fn finite_or_zero(limit: f64) -> f64 {
     if limit.is_finite() { limit.abs() } else { 0.0 }
 }
 
-/// A request the controller holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Held {
     joint: usize,
@@ -299,12 +202,9 @@ struct Held {
     until_ns: u64,
 }
 
-/// The clocked update over samples and limits, separate from any board driver and from any
-/// physical output. This crate commands nothing real.
 #[derive(Clone, Debug)]
 pub struct Controller {
     pub limits: Limits,
-    /// How long after the last admitted sample the watchdog fires, nanoseconds.
     pub expiry_ns: u64,
     period_ns: u64,
     configuration: String,
@@ -323,7 +223,6 @@ pub struct Controller {
 }
 
 impl Controller {
-    /// A controller for `configuration`, idle, with no activation and a simulated destination.
     pub fn new(configuration: &str, limits: Limits) -> Controller {
         Controller {
             limits,
@@ -357,62 +256,50 @@ impl Controller {
         &self.configuration
     }
 
-    /// The commanded joint rate as it stands.
     pub fn value(&self) -> f64 {
         self.value
     }
 
-    /// The control period, nanoseconds.
     pub fn period_ns(&self) -> u64 {
         self.period_ns
     }
 
-    /// Sets the control period. Zero is refused.
     pub fn set_period_ns(&mut self, period_ns: u64) {
         if period_ns > 0 {
             self.period_ns = period_ns;
         }
     }
 
-    /// Every stop so far, newest last.
     pub fn stops(&self) -> &[Stop] {
         &self.stops
     }
 
-    /// Every refused request so far, newest last.
     pub fn refusals(&self) -> &[(u64, Refusal)] {
         &self.refusals
     }
 
-    /// The last refusal, if a request was refused.
     pub fn last_refusal(&self) -> Option<Refusal> {
         self.refusals.last().map(|(_, r)| *r)
     }
 
-    /// How the last sample offered stood.
     pub fn last_usable(&self) -> &Usable {
         &self.last_usable
     }
 
-    /// How many commands hit a limit.
     pub fn saturated(&self) -> u64 {
         self.saturated
     }
 
-    /// How many commands were computed.
     pub fn commands(&self) -> u64 {
         self.commands
     }
 
-    /// Whether an activation covers `now_ns` for this configuration.
     pub fn activated(&self, now_ns: u64) -> bool {
         self.activation
             .as_ref()
             .is_some_and(|a| a.covers(now_ns, &self.configuration))
     }
 
-    /// The explicit local activation 18 requires: one configuration, one time window. Refused
-    /// when a limit is unknown, so motion cannot be enabled on an unknown configuration.
     pub fn activate(&mut self, now_ns: u64, until_ns: u64, configuration: &str) -> bool {
         if !self.limits.known() || until_ns <= now_ns || configuration != self.configuration {
             return false;
@@ -428,26 +315,16 @@ impl Controller {
         true
     }
 
-    /// The operator withdrawing the activation. The active request ends with it.
     pub fn withdraw(&mut self, now_ns: u64) {
         self.activation = None;
         self.begin_stop(now_ns, StopReason::OperatorWithdrawal);
     }
 
-    /// The independent local stop. It needs no Workspace, no display and no request: pressing it
-    /// puts the controller into [`State::Stopping`] and withdraws the activation, so nothing
-    /// resumes without a fresh one.
     pub fn stop(&mut self, now_ns: u64) {
         self.activation = None;
         self.begin_stop(now_ns, StopReason::LocalStop);
     }
 
-    /// Default to simulation after loading or replacing a pod (18's first bullet).
-    ///
-    /// The destination becomes [`Destination::Simulated`], the activation and the held request
-    /// go, and the controller is idle at rest: a fresh local activation is required before
-    /// anything is followed again, because the configuration it was activated for is no longer
-    /// the one in front of it.
     pub fn after_pod_change(&mut self) {
         self.destination = Destination::Simulated;
         self.activation = None;
@@ -460,17 +337,10 @@ impl Controller {
         });
     }
 
-    /// Watches the same machine without driving it. Still no physical output: a monitored run
-    /// computes the same commands and compares them, it does not apply them.
     pub fn monitor(&mut self) {
         self.destination = Destination::Monitored;
     }
 
-    /// The watchdog, enforced here and not by an open Workspace.
-    ///
-    /// True when motion must stop: no local activation covers this moment, the held request's
-    /// lease has ended, or nothing usable has arrived within [`Controller::expiry_ns`]. Nothing
-    /// in it reads a Cell, a display or a session.
     pub fn watchdog(&self, now_ns: u64) -> bool {
         if !self.activated(now_ns) {
             return true;
@@ -484,11 +354,6 @@ impl Controller {
         }
     }
 
-    /// One clocked update.
-    ///
-    /// In order: the sample is admitted or withheld; an expired lease stops motion and withdraws
-    /// the activation; a new request is taken or refused; the watchdog is enforced; and the
-    /// commanded value moves toward its target inside the limits.
     pub fn update(
         &mut self,
         now_ns: u64,
@@ -641,8 +506,6 @@ mod tests {
         c
     }
 
-    /// 18: a lease from 0 up to but excluding 100 ms, a 10 ms period, no renewal. The first
-    /// update at 100 ms enters the stopping state, and reconnecting at 110 ms cannot restart it.
     #[test]
     fn an_expired_request_stops_at_a_hundred_milliseconds_and_does_not_resume() {
         let mut c = activated();

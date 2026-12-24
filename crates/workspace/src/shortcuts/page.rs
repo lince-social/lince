@@ -1,11 +1,3 @@
-//! The Shortcuts page of the edit panel (parity SK1, SK2, SK9, SK80, SK91): the interface
-//! configuration file's status, then one of three views — the commands with their combinations
-//! (the editor, [`super::editor`]), the window layout ([`super::layout`]) and the interaction
-//! reference ([`super::reference`]).
-//!
-//! The view chosen is view state ([`PageState`], a World extension): it stays while the page's
-//! rows are released and built again. Only the chosen view's rows exist.
-
 use super::{EditorState, ROW_H, end_capture, file, layout, reference};
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
@@ -16,7 +8,6 @@ use lince_content::world::World;
 use lince_controls::look::{self, ACCENT, BODY};
 use std::rc::Rc;
 
-/// What the page shows under the file's status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum View {
     #[default]
@@ -37,14 +28,12 @@ impl View {
     }
 }
 
-/// The page's view state, a World extension ([`PageState::of`]).
 #[derive(Debug)]
 pub struct PageState {
     pub view: Signal<View>,
 }
 
 impl PageState {
-    /// The program's one; made at the first call, in a scope of its own under the root.
     pub fn of(w: &mut World) -> Rc<PageState> {
         if let Some(p) = w.ext::<PageState>() {
             return p;
@@ -61,9 +50,6 @@ impl PageState {
     }
 }
 
-/// The page's rows under `page`. `fixed`: the page does not scroll (the panel is tall), so the
-/// command list fills it and the other views scroll inside it; otherwise the page scrolls and the
-/// list is four rows tall.
 pub fn page(
     w: &mut World,
     page: NodeIdx,

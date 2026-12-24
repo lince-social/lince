@@ -1,14 +1,9 @@
-//! A video file played through the external FFmpeg and its media thread. The files are made
-//! here, by the dev shell's `ffmpeg`, from frames the test writes: frame `n` is one colour that
-//! names `n`, stored without loss, so what the screen shows says exactly which frame it is.
-
 use super::*;
 use crate::Error;
 use crate::exchange::MEMORIES;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// The colour of frame `n`.
 fn colour(n: u32) -> [u8; 3] {
     [
         (n * 37 % 256) as u8,
@@ -17,13 +12,10 @@ fn colour(n: u32) -> [u8; 3] {
     ]
 }
 
-/// Which frame a texel of that colour is.
 fn frame_of(texel: [u8; 4], frames: u32) -> Option<u32> {
     (0..frames).find(|&n| colour(n) == [texel[0], texel[1], texel[2]])
 }
 
-/// A video of `frames` frames of `size` at `rate` frames a second, frame `n` filled with
-/// `colour(n)`, stored without loss (FFV1 in Matroska); with a 440 Hz tone when `sound`.
 fn make_video(
     scratch: &Scratch,
     name: &str,
@@ -88,8 +80,6 @@ fn make_video(
     path
 }
 
-/// Decoder processes still running on the file named `name` in `scratch`: those one of whose
-/// arguments is exactly that input.
 fn decoders(scratch: &Scratch, name: &str) -> usize {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return 0;
@@ -110,7 +100,6 @@ fn decoders(scratch: &Scratch, name: &str) -> usize {
         .count()
 }
 
-/// The video opened and shown, its first frames decoded: the next presented frame shows frame 0.
 fn playing(scratch: &Scratch, name: &str, frames: u32, options: Options) -> Rig {
     let path = make_video(scratch, name, [32, 18], 10, frames, false);
     let mut rig = Rig::open(Media::File(path), options);
@@ -120,7 +109,6 @@ fn playing(scratch: &Scratch, name: &str, frames: u32, options: Options) -> Rig 
     rig
 }
 
-/// Waits for the decoder (another process) to have given `n` frames in all.
 fn published(rig: &mut Rig, n: u64) {
     rig.until("the decoder's frames", |rig| {
         rig.stats().published >= n || rig.player.state() == State::Failed
@@ -545,9 +533,6 @@ fn sound_alone_plays_without_a_picture_and_a_new_consumer_gets_the_picture_of_th
     assert_eq!(frame_of(rig.screen.texel(0, 0), 20), Some(5));
 }
 
-/// One step of a playing video: the decoder's frame `k` is waited for (the screen takes what the
-/// producer sends meanwhile, as the Stage does between its frames), then time moves on by a
-/// frame and the screen presents. Returns the time of the frame latched.
 fn play_frame(rig: &mut Rig, k: u64, real: Duration) -> Option<MediaNs> {
     rig.until("the decoder's frame", |rig| {
         rig.frame();

@@ -1,11 +1,3 @@
-//! The sizes the Stage asks of programs, and layout transactions (C2 g; DS-91), on a Stage with no
-//! GPU and no Compositor: the test's extension is a stand-in glue that records what the Stage asks
-//! (`ProgramEv::Configure`) and plays the programs — a window's new tree at the size the program
-//! "commits", then `Stage::window_configured`. Tiled programs asked once and every member taking
-//! its slot together; a program that never answers, and one that answers with another size; a
-//! window resized by the pointer; fullscreen by its flags; a window that goes while it is waited
-//! for. The test also plays Content (commands).
-
 use lince_scene::{Batch, BatchSink, Pid, PlacementValue, SceneOp};
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
@@ -38,7 +30,6 @@ impl BatchSink for ChanSink {
 
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
-/// One size asked of a window's program.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Asked {
     window: WindowId,
@@ -47,7 +38,6 @@ struct Asked {
     states: WindowStates,
 }
 
-/// A stand-in glue: runs the test's calls on the Stage thread and keeps the sizes the Stage asks.
 struct Glue {
     fd: OwnedFd,
     calls: Arc<Mutex<VecDeque<Call>>>,
@@ -133,7 +123,6 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("the Stage answers");
     }
 
-    /// The sizes asked since the last look, once there are at least `n`.
     fn asked(&mut self, what: &str, n: usize) -> Vec<Asked> {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -152,7 +141,6 @@ impl Rig {
         }
     }
 
-    /// The sizes asked since the last look, once the newest satisfies `ok`.
     fn asked_until(&mut self, what: &str, ok: impl Fn(&Asked) -> bool) -> Vec<Asked> {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -171,7 +159,6 @@ impl Rig {
         }
     }
 
-    /// Nothing more was asked (after everything sent so far was handled).
     fn nothing_asked(&mut self, what: &str) {
         self.barrier();
         self.barrier();
@@ -230,7 +217,6 @@ impl Rig {
         }
     }
 
-    /// The program of `window` commits at `size` and the glue reports it answered ask `serial`.
     fn answer(&mut self, window: WindowId, serial: u32, size: [f32; 2]) {
         self.call(move |s| {
             s.set_window_tree(window, size, &[]);
@@ -244,10 +230,6 @@ impl Rig {
     }
 }
 
-/// The canvas (view 0, 800 × 480 at zoom 1 on the origin: device = world + (400, 240)): an element
-/// N, 200 × 100 at (−300, 0), and two program windows, 300 × 200 each, W1 at (0, 0) and W2 at
-/// (300, 0) — their programs "committed" those sizes. In scrolling columns each takes half the
-/// width, in the order of their x: N at (−200, 0), W1 at (200, 0), W2 at (600, 0), 400 × 480 each.
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);

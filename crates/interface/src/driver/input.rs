@@ -1,25 +1,16 @@
-//! Keys as the Stage's key path takes them: a keysym, the evdev code of its key, the modifiers
-//! and the text the key types (a US layout, as the program's scripted runs use).
-
-/// One key of a chord or of typed text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Key {
     pub keysym: u32,
-    /// The evdev code (`input-event-codes.h`).
     pub code: u32,
-    /// The wire's modifier bits (`lince_wire::Mods`).
     pub mods: u32,
-    /// What the key types, when it types.
     pub text: Option<Box<str>>,
 }
 
-/// The evdev codes of the letters a to z.
 const LETTERS: [u32; 26] = [
     30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45,
     21, 44,
 ];
 
-/// Keys by the names the shortcut editor writes: keysym and evdev code.
 const NAMED: [(&str, u32, u32); 30] = [
     ("Tab", 0xff09, 15),
     ("Enter", 0xff0d, 28),
@@ -53,7 +44,6 @@ const NAMED: [(&str, u32, u32); 30] = [
     ("Equal", 0x3d, 13),
 ];
 
-/// The evdev code of a lowercase letter or a digit.
 fn code_of(c: char) -> Option<u32> {
     match c {
         'a'..='z' => Some(LETTERS[c as usize - 'a' as usize]),
@@ -63,8 +53,6 @@ fn code_of(c: char) -> Option<u32> {
     }
 }
 
-/// A written chord (`Tab`, `Ctrl+Z`, `Shift+Tab`, `Mod+Space`): modifiers in any case, then a
-/// key by its name, a letter or a digit. `Mod` is the logo key, as in the default bindings.
 pub fn chord(text: &str) -> Result<Key, String> {
     let parts: Vec<&str> = text.split('+').map(str::trim).collect();
     let Some((key, modifiers)) = parts.split_last() else {
@@ -132,8 +120,6 @@ pub fn chord(text: &str) -> Result<Key, String> {
     }
 }
 
-/// The key that types a character, if a key of the driver's layout does: a letter (with Shift
-/// for a capital), a digit, a space.
 pub fn typed(c: char) -> Option<Key> {
     let text: Option<Box<str>> = Some(c.to_string().into());
     if c == ' ' {

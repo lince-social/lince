@@ -1,8 +1,3 @@
-//! Capture under the privacy rule: nothing is captured until allowed (`05u` #14, `01b` R5).
-//! A window is listed and capturable only once allowed; forbidding it stops its sessions; a whole
-//! output is captured (the Stage leaves out what is not allowed); nothing runs while locked. The
-//! test plays the Stage: it fills each frame's buffer and answers. Real clients: grim.
-
 mod common;
 
 use std::collections::HashMap;
@@ -35,7 +30,6 @@ use wayland_protocols_wlr::screencopy::v1::client::{
 
 const AR24: u32 = u32::from_le_bytes(*b"AR24");
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
-/// How long one test may take before it fails instead of hanging the run.
 const LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
@@ -63,7 +57,6 @@ struct Frame {
     time: bool,
     ready: bool,
     failed: Option<u32>,
-    /// wlr-screencopy: the advertised shared-memory buffer (format, width, height, stride).
     buffer: Option<(u32, u32, u32, u32)>,
     buffer_done: bool,
 }
@@ -122,7 +115,6 @@ impl CapClient {
         read_queue(&mut self.queue, &mut self.st);
     }
 
-    /// Round trip with the compositor (its events land in `h.events`).
     fn sync(&mut self, h: &mut Harness) {
         self.seq += 1;
         let seq = self.seq;
@@ -140,7 +132,6 @@ impl CapClient {
         self.read();
     }
 
-    /// An XRGB shared-memory buffer and its backing file.
     fn buffer(&self, w: u32, h: u32) -> (wl_buffer::WlBuffer, std::fs::File) {
         let size = (w * h * 4) as i32;
         let fd = rustix::fs::memfd_create("capture-target", rustix::fs::MemfdFlags::CLOEXEC)
@@ -382,7 +373,6 @@ ignore!(
     wl_output::WlOutput
 );
 
-/// Fills a capture target with one colour, as the Stage would after rendering.
 fn fill(frame: &CaptureFrame, rgb: [u8; 3]) {
     let BufferContent::Shm(s) = &frame.buffer.content else {
         panic!("a shared-memory target")
@@ -422,7 +412,6 @@ fn frames(events: &[Event]) -> Vec<CaptureFrame> {
         .collect()
 }
 
-/// A mapped 300×200 toplevel with a title.
 fn window(h: &mut Harness, c: &mut Client, title: &str) -> SurfaceId {
     let (surface, xdg, tl) = c.toplevel();
     tl.set_title(title.into());
@@ -746,7 +735,6 @@ fn grim_available() -> bool {
         .is_ok()
 }
 
-/// Runs grim on its own connection (`WAYLAND_SOCKET`), playing the Stage for every frame.
 fn run_grim(h: &mut Harness, args: &[&str], rgb: [u8; 3]) -> (bool, Vec<u8>, String) {
     let (server, client) = UnixStream::pair().expect("socketpair");
     server.set_nonblocking(true).expect("nonblocking");
@@ -793,7 +781,6 @@ fn run_grim(h: &mut Harness, args: &[&str], rgb: [u8; 3]) -> (bool, Vec<u8>, Str
     (status.success(), reader.join().expect("reader"), stderr)
 }
 
-/// Width, height and the first pixel of a binary PPM.
 fn ppm(bytes: &[u8]) -> (u32, u32, [u8; 3]) {
     let mut fields = Vec::new();
     let mut i = 0;

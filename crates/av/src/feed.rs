@@ -1,36 +1,3 @@
-//! Camera feeds attached to places (Workspace stage 094: CFE.T01 to CFE.T04, CV.R01 to CV.R04,
-//! DCV.1, DCV.4, DCV.5 and DCV.8).
-//!
-//! ```text
-//!  a provider (the ESP camera's wire, an in-process plugin producer)
-//!      │  Encoded frames: epoch, sequence, capture time, encoding, bytes (bounded)
-//!      ▼
-//!  Feeds::pump ── duplicates, late frames, oversize and malformed input counted and dropped
-//!      │          the newest admissible frame of the turn only
-//!      ▼
-//!  a Decoder (the video path; [`decode`]) ── a Surface in the bounded shared Pool, by lease
-//!      │
-//!      ▼
-//!  the transient preview: FrameMeta (source, view, generation, sequence, size, capture time,
-//!  pose and calibration revisions) + a Lease, handed to every viewer allowed pixels
-//! ```
-//!
-//! What is saved is the [`Descriptor`] alone ([`Descriptor::encode`]): identity, binding to a
-//! place, pose relative to the place's frame, image and optical metadata with their four states
-//! ([`Known`]: absent, unknown, estimated, calibrated) and the clock's quality. The transport
-//! (endpoint and credential reference) is kept beside it and never in it, so rotating a URL does
-//! not change the camera. No frame, encoded or decoded, is ever written: surfaces live in a pool
-//! of a fixed number of slots, and a frame no one holds is overwritten.
-//!
-//! Registering a source starts nothing: the acquisition opens with the first viewer allowed
-//! pixels and closes with the last one ([`Feeds::grant`], [`Feeds::revoke`]). Every viewer of a
-//! source shares one acquisition and one decoded surface a frame.
-//!
-//! [`observation`] carries each frame out of here as an observation of a sensor *occurrence*,
-//! with its installation, calibration revision, capture time mapped into this process's clock
-//! with its bounds, sequence and validity interval, beside temperature, airflow and inertial
-//! readings on the same path ([`Feeds::observe`], Ailuros 16).
-
 pub mod calibrate;
 pub mod decode;
 pub mod fixture;
@@ -48,34 +15,22 @@ use std::sync::Arc;
 use decode::{DecodeError, DecodePath, Decoder, Lease, Pool};
 use ingress::{Encoded, Provider};
 
-/// The version of the descriptor's byte form.
 pub const VERSION: u16 = 1;
-/// The longest text a descriptor holds, in bytes.
 pub const MAX_TEXT: usize = 256;
-/// The most pixels a feed's frame may have (3840 × 2160).
 pub const MAX_PIXELS: u64 = 8_294_400;
-/// The most bytes an encoded frame may have (the ESP wire's own limit).
 pub const MAX_ENCODED: usize = ingress::MAX_DATA;
-/// How long a live source may go without a frame before it is stalled.
 pub const STALL_NS: u64 = 2_000_000_000;
-/// The highest frame rate a descriptor may declare, in frames a second.
 pub const MAX_RATE: u32 = 240;
 
-/// A value of a camera's metadata in one of its four states (DCV.8).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Known<T> {
-    /// Not supplied and not applicable to this camera.
     Absent,
-    /// Applicable, and nobody knows it.
     Unknown,
-    /// Estimated (by the pose estimator, from a label, from the first frames).
     Estimated(T),
-    /// Measured by a calibration.
     Calibrated(T),
 }
 
 impl<T> Known<T> {
-    /// The value, estimated or calibrated.
     pub fn value(&self) -> Option<&T> {
         match self {
             Known::Estimated(v) | Known::Calibrated(v) => Some(v),
@@ -83,7 +38,6 @@ impl<T> Known<T> {
         }
     }
 
-    /// The state in a word.
     pub fn state(&self) -> &'static str {
         match self {
             Known::Absent => "absent",
@@ -103,20 +57,15 @@ impl<T> Known<T> {
     }
 }
 
-/// A camera's stable identity: it outlasts endpoints, credentials and descriptor revisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SourceId(pub u64);
 
-/// A rigid pose in metres and a unit quaternion `[x, y, z, w]`, relative to a named frame. The
-/// optical convention ([`CONVENTION`]): the camera looks along +Z, +X is the image's right and
-/// +Y its down; right-handed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
     pub at: [f64; 3],
     pub rotation: [f64; 4],
 }
 
-/// The optical axes and units every descriptor uses, in words.
 pub const CONVENTION: &str =
     "metres; optical +Z forward, +X right, +Y down; right-handed; world +Z up";
 
@@ -126,7 +75,6 @@ impl Pose {
         rotation: [0.0, 0.0, 0.0, 1.0],
     };
 
-    /// The pose of a frame posed `child` in this one, in this one's parent frame.
     pub fn compose(&self, child: &Pose) -> Pose {
         let turned = model::rotate(self.rotation, child.at);
         Pose {
@@ -139,7 +87,6 @@ impl Pose {
         }
     }
 
-    /// Finite, with a unit rotation.
     pub fn valid(&self) -> bool {
         let n: f64 = self.rotation.iter().map(|v| v * v).sum();
         self.at
@@ -150,8 +97,6 @@ impl Pose {
     }
 }
 
-/// A camera pose with its quality (DCV.5): the estimator's reprojection residual and the pose's
-/// covariance, row-major 6 × 6 over x, y, z (m²) and the three rotation angles (rad²).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PoseEstimate {
     pub pose: Pose,
@@ -160,7 +105,6 @@ pub struct PoseEstimate {
 }
 
 impl PoseEstimate {
-    /// A pose with an isotropic position deviation `metres` and angle deviation `radians`.
     pub fn isotropic(pose: Pose, residual_px: f64, metres: f64, radians: f64) -> PoseEstimate {
         let mut covariance = [0.0; 36];
         for i in 0..3 {
@@ -175,39 +119,28 @@ impl PoseEstimate {
     }
 }
 
-/// What a camera is attached to (CV.R02 "Identity and target").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
-    /// The place (a placement of the place's document).
     pub place: u64,
-    /// A component of the place, when the camera is attached to one.
     pub component: Option<u64>,
-    /// The frame its pose is written in.
     pub frame: String,
 }
 
-/// Whether the camera moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Motion {
     Static,
     Moving,
-    /// Pan, tilt and zoom: the pose and the intrinsics change with the head.
     Ptz,
 }
 
-/// How frames are encoded on the way in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Encoding {
-    /// Still JPEG pictures (the ESP camera's frames).
     Jpeg,
-    /// An H.264 elementary stream.
     H264,
-    /// The deterministic synthetic codec of the tests and the Laboratory ([`decode::Synthetic`]).
     Synthetic,
 }
 
 impl Encoding {
-    /// The content type the wire names it by.
     pub fn mime(self) -> &'static str {
         match self {
             Encoding::Jpeg => "image/jpeg",
@@ -216,7 +149,6 @@ impl Encoding {
         }
     }
 
-    /// The encoding of a content type.
     pub fn from_mime(mime: &str) -> Option<Encoding> {
         [Encoding::Jpeg, Encoding::H264, Encoding::Synthetic]
             .into_iter()
@@ -241,60 +173,43 @@ impl Encoding {
     }
 }
 
-/// The picture a camera advertises and the one it actually delivers (CV.R02 "Image").
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image {
     pub advertised: [u32; 2],
-    /// The size of the frames that actually came; `None` before the first.
     pub delivered: Option<[u32; 2]>,
     pub encoding: Encoding,
-    /// Still pictures on request rather than a stream.
     pub still: bool,
-    /// Frames a second.
     pub rate: Known<u32>,
 }
 
-/// Pinhole intrinsics at the resolution they were measured at, with two radial distortion terms.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Intrinsics {
-    /// Focal lengths in pixels.
     pub focal: [f64; 2],
-    /// The principal point in pixels.
     pub centre: [f64; 2],
-    /// The resolution they hold for.
     pub at: [u32; 2],
-    /// k1, k2.
     pub distortion: [f64; 2],
 }
 
-/// The rolling shutter (DCV.4): the time between the starts of two rows, and the exposure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shutter {
     pub line_ns: u32,
     pub exposure_ns: u32,
 }
 
-/// The clock frames are stamped on and how well it is known.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clock {
-    /// Frames from two domains are not compared.
     pub domain: String,
     pub uncertainty_ns: Known<u64>,
 }
 
-/// A camera as saved (CV.R01 to CV.R03): no endpoint, no credential, no frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Descriptor {
     pub source: SourceId,
-    /// The provider, namespaced: `ailuros.wire`, `plugin:<name>`.
     pub provider: String,
-    /// The camera's name at its provider.
     pub camera: String,
     pub view: u32,
-    /// Counts accepted changes of the metadata below.
     pub revision: u32,
     pub binding: Binding,
-    /// The camera's pose in [`Binding::frame`].
     pub pose: Known<PoseEstimate>,
     pub motion: Motion,
     pub image: Image,
@@ -303,11 +218,9 @@ pub struct Descriptor {
     pub clock: Clock,
 }
 
-/// Where a camera is reached: kept beside its descriptor, never saved in it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Transport {
     pub endpoint: String,
-    /// The name of a credential in the owner's credential store; never the secret.
     pub credential: Option<String>,
 }
 
@@ -323,15 +236,12 @@ impl std::fmt::Debug for Transport {
     }
 }
 
-/// Why a feed operation was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FeedError {
     Invalid(String),
     NoSource(SourceId),
     Duplicate(SourceId),
-    /// No decoder off a pipe takes this encoding.
     NoDecoder(Encoding),
-    /// The viewer may not see this source's pixels (or anything of it).
     Denied,
     Provider(String),
 }
@@ -362,7 +272,6 @@ fn size_ok(size: [u32; 2]) -> bool {
 }
 
 impl Descriptor {
-    /// Checks the metadata (CV.R02): texts, sizes, rates, poses and intrinsics.
     pub fn validate(&self) -> Result<(), FeedError> {
         let bad = |why: &str| Err(FeedError::Invalid(why.to_string()));
         if self.provider.is_empty() || !text_ok(&self.provider) || !text_ok(&self.camera) {
@@ -408,14 +317,11 @@ impl Descriptor {
         Ok(())
     }
 
-    /// The intrinsics for the delivered picture (CV.R02 "Frame preprocessing"): the measured ones
-    /// scaled from their resolution to the delivered one.
     pub fn delivered_intrinsics(&self) -> Option<Intrinsics> {
         let size = self.image.delivered.unwrap_or(self.image.advertised);
         self.intrinsics.value().map(|k| k.scaled_to(size))
     }
 
-    /// The descriptor's byte form, versioned. The transport is not part of it.
     pub fn encode(&self) -> Vec<u8> {
         let mut w = Writer(Vec::new());
         w.u16(VERSION);
@@ -474,7 +380,6 @@ impl Descriptor {
         w.0
     }
 
-    /// Reads [`Descriptor::encode`]'s form and validates it.
     pub fn decode(bytes: &[u8]) -> Result<Descriptor, FeedError> {
         let mut r = Reader { bytes, at: 0 };
         let version = r.u16()?;
@@ -689,78 +594,60 @@ impl Reader<'_> {
     }
 }
 
-/// Who looks at a feed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Viewer(pub u64);
 
-/// What a viewer may have of a source (CV.R09): its metadata alone, or its pixels too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Metadata,
     Pixels,
 }
 
-/// What travels with a frame (CV.R03).
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameMeta {
     pub source: SourceId,
     pub view: u32,
-    /// Changes with the acquisition epoch, size, encoding, pose or calibration.
     pub generation: u32,
     pub sequence: u64,
     pub size: [u32; 2],
     pub encoding: Encoding,
-    /// On the source's clock ([`Clock::domain`]), when the source stamps it.
     pub capture_ns: Option<u64>,
-    /// On this process's clock.
     pub receive_ns: u64,
-    /// The descriptor revision the pose and the calibration were read at.
     pub revision: u32,
     pub path: DecodePath,
 }
 
-/// The transient preview of a source: its newest decoded frame.
 #[derive(Clone, Debug)]
 pub struct Preview {
     pub meta: FrameMeta,
     pub lease: Lease,
 }
 
-/// What a viewer is given.
 #[derive(Clone, Debug)]
 pub struct View {
     pub descriptor: Descriptor,
-    /// The newest frame's metadata, with its age in nanoseconds.
     pub frame: Option<(FrameMeta, u64)>,
-    /// The frame's surface, for a viewer allowed pixels.
     pub pixels: Option<Lease>,
     pub status: Status,
 }
 
-/// Where a source's acquisition stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
-    /// Registered; nothing needs its pixels, so nothing is acquired.
     Idle,
-    /// Open; no frame yet.
     Opening,
     Live,
-    /// Open, and no frame came for longer than [`STALL_NS`]: the preview is stale, not current.
     Stalled {
         since_ns: u64,
     },
-    /// The provider failed or sent what cannot be used; reopened by the next grant.
     Failed(String),
 }
 
-/// A source's counts (CFE.T04): what came, what was dropped and why.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stats {
     pub received: u64,
     pub decoded: u64,
     pub duplicates: u64,
     pub out_of_order: u64,
-    /// Admissible frames replaced by a newer one in the same turn, or with no free surface.
     pub dropped: u64,
     pub oversize: u64,
     pub malformed: u64,
@@ -770,9 +657,6 @@ pub struct Stats {
     pub released: u64,
 }
 
-/// Weak proof that the same viewer still has access to the same generation.
-/// Revocation or recalibration invalidates copies already sent to a worker.
-/// This token is never usable to acquire another frame.
 #[derive(Clone, Debug)]
 pub struct PixelGrant(std::sync::Weak<()>);
 
@@ -793,13 +677,10 @@ struct Attached {
     status: Status,
     last_receive: Option<u64>,
     stats: Stats,
-    /// Frame references issued and not yet used, released or expired (stage 095).
     refs: BTreeMap<u64, Issued>,
-    /// References retired by a revocation, so their use is told apart from an unknown token.
     revoked: BTreeSet<u64>,
 }
 
-/// A frame reference's hold on its surface.
 struct Issued {
     viewer: Viewer,
     meta: FrameMeta,
@@ -808,7 +689,6 @@ struct Issued {
     generation: u32,
 }
 
-/// The most revoked references remembered a source.
 const REVOKED_KEPT: usize = 64;
 
 impl Attached {
@@ -819,7 +699,6 @@ impl Attached {
             .count()
     }
 
-    /// Drops the references of `viewer` (of everyone: `None`), remembering them as revoked.
     fn retire(&mut self, viewer: Option<Viewer>) {
         match viewer {
             Some(key)=>{ self.views.remove(&key); }
@@ -851,14 +730,12 @@ impl Attached {
     }
 }
 
-/// What one turn of [`Feeds::pump`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pumped {
     pub decoded: usize,
     pub stalled: usize,
 }
 
-/// The camera feeds of a process: attached sources, their decoders and the shared surfaces.
 pub struct Feeds {
     sources: BTreeMap<SourceId, Attached>,
     pool: Pool,
@@ -876,10 +753,6 @@ impl PartialEq for Receipt {
     }
 }
 
-/// A permitted, expiring reference to one decoded frame (CV.R03, VSN.T01, DCV.8): what Fiote and
-/// native controls are given. It carries the frame's metadata, never its pixels; the pixels stay
-/// on their surface, held for the reference until it is used once ([`Feeds::resolve`]), released,
-/// expired, or its viewer loses pixel access.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameRef {
     receipt: Receipt,
@@ -889,20 +762,14 @@ pub struct FrameRef {
     pub expires_ns: u64,
 }
 
-/// Why a frame reference was not issued or not honoured.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RefRefused {
     NoSource,
-    /// The viewer may not have this source's pixels.
     Denied,
-    /// Nothing has been decoded yet.
     NoFrame,
-    /// Its viewer's access was revoked: the frame was released.
     Revoked,
     Expired,
-    /// The source changed its format, pose or calibration since: the mapping is no longer valid.
     Stale,
-    /// Used already, released, or never issued.
     Unknown,
 }
 
@@ -941,15 +808,12 @@ impl Feeds {
         }
     }
 
-    /// Pin only this grant. Re-granting the same viewer does not revive
-    /// outstanding asynchronous decisions from a previous generation.
     pub fn pixel_grant(&mut self,source:SourceId,viewer:Viewer)->Option<PixelGrant> {
         let a=self.sources.get_mut(&source)?;
         if a.grants.get(&viewer)!=Some(&Access::Pixels) || !a.provider.is_open() {return None;}
         Some(PixelGrant(Arc::downgrade(a.views.entry(viewer).or_default())))
     }
 
-    /// Issues `viewer` a reference to the source's newest frame, valid for `ttl_ns`.
     pub fn frame_ref(
         &mut self,
         source: SourceId,
@@ -989,18 +853,6 @@ impl Feeds {
         })
     }
 
-    /// One observation of `source` for `viewer` (Ailuros 16 "Extend Camera feeds and the Ailuros
-    /// Signal receiver to associate observations with an actual sensor occurrence, calibration,
-    /// capture time, clock uncertainty, sequence and validity interval").
-    ///
-    /// The frame travels as a permitted, expiring reference, never as pixels. The capture time
-    /// is the source's own stamp mapped into this process's clock: the frame's arrival is the
-    /// mapped instant and the descriptor's declared clock uncertainty is the bound on it. A
-    /// camera that declares none gets [`observation::Capture::UNBOUNDED`], so its observations
-    /// are unusable for control — never assumed fresh.
-    ///
-    /// `validity_ns` is how long after the capture the observation is admissible; the window
-    /// starts at the earliest the capture can have happened, so the bound is inside it.
     pub fn observe(
         &mut self,
         source: SourceId,
@@ -1013,14 +865,6 @@ impl Feeds {
         self.observe_timed(source, viewer, now_ns, sensor, installation, validity_ns, |_| None)
     }
 
-    /// [`Feeds::observe`], with the capture placed by a receiver that timed the frame itself
-    /// (Ailuros 16): `received` answers, for the sequence of the frame observed, where the
-    /// receiver mapped its capture on the receiver's own monotonic clock, with the mapping's
-    /// offset, drift and bound. A frame the receiver did not time falls back to the descriptor's
-    /// declared clock, and to [`observation::Capture::UNBOUNDED`] when it declares none.
-    ///
-    /// A capture the receiver placed is on the receiver's clock: the caller judges it
-    /// ([`observation::Observation::usable`]) against the receiver's now, never this process's.
     #[allow(clippy::too_many_arguments)]
     pub fn observe_timed(
         &mut self,
@@ -1099,8 +943,6 @@ impl Feeds {
         Ok(())
     }
 
-    /// The referenced frame's surface without using the reference (a bounded thumbnail for a
-    /// provider allowed to see pixels).
     pub fn peek(&self, r: &FrameRef, now_ns: u64) -> Result<&Lease, RefRefused> {
         if !self.issued_here(r) {
             return Err(RefRefused::Unknown);
@@ -1116,8 +958,6 @@ impl Feeds {
             .ok_or(RefRefused::Unknown)
     }
 
-    /// Uses the reference once: its surface, if it is still permitted, unexpired and current.
-    /// Whatever the answer, the reference is spent; a refused one has released its frame.
     pub fn resolve(&mut self, r: &FrameRef, now_ns: u64) -> Result<Lease, RefRefused> {
         if !self.issued_here(r) {
             return Err(RefRefused::Unknown);
@@ -1133,7 +973,6 @@ impl Feeds {
         issued.map(|i| i.lease).ok_or(RefRefused::Unknown)
     }
 
-    /// Gives a reference back unused.
     pub fn release_ref(&mut self, r: &FrameRef) {
         if !self.issued_here(r) {
             return;
@@ -1143,7 +982,6 @@ impl Feeds {
         }
     }
 
-    /// Drops every expired reference; returns how many went.
     pub fn expire(&mut self, now_ns: u64) -> usize {
         let mut gone = 0usize;
         for a in self.sources.values_mut() {
@@ -1154,7 +992,6 @@ impl Feeds {
         gone
     }
 
-    /// References of the source still holding a frame.
     pub fn refs_held(&self, source: SourceId) -> usize {
         self.sources.get(&source).map_or(0, |a| a.refs.len())
     }
@@ -1172,8 +1009,6 @@ impl Feeds {
         hardware.or_else(|| self.decoders.iter().position(|d| usable(d.as_ref())))
     }
 
-    /// Registers a source (CFE.T01). Nothing is opened: capture starts with the first viewer
-    /// allowed pixels.
     pub fn attach(
         &mut self,
         descriptor: Descriptor,
@@ -1251,15 +1086,12 @@ impl Feeds {
         self.sources.get(&source).map(|a| a.generation)
     }
 
-    /// Whether the source's acquisition is open.
     pub fn acquiring(&self, source: SourceId) -> bool {
         self.sources
             .get(&source)
             .is_some_and(|a| a.provider.is_open())
     }
 
-    /// Lets `viewer` have `access` to the source; the first viewer allowed pixels opens the one
-    /// acquisition every later viewer shares.
     pub fn grant(
         &mut self,
         source: SourceId,
@@ -1288,8 +1120,6 @@ impl Feeds {
         Ok(())
     }
 
-    /// Takes the viewer's access away: its lease goes, and with the last viewer allowed pixels the
-    /// acquisition is released and the preview dropped (CV.R08 "last-consumer release").
     pub fn revoke(&mut self, source: SourceId, viewer: Viewer) -> Result<(), FeedError> {
         let a = self.get_mut(source)?;
         a.grants.remove(&viewer);
@@ -1301,14 +1131,11 @@ impl Feeds {
         Ok(())
     }
 
-    /// Gives back the viewer's lease without revoking its access.
     pub fn put_down(&mut self, source: SourceId, viewer: Viewer) -> Result<(), FeedError> {
         self.get_mut(source)?.held.remove(&viewer);
         Ok(())
     }
 
-    /// What `viewer` may see of the source now: metadata, and the newest frame's surface when it
-    /// is allowed pixels (the lease is held for it until [`Feeds::put_down`] or a newer view).
     pub fn view(
         &mut self,
         source: SourceId,
@@ -1336,8 +1163,6 @@ impl Feeds {
         })
     }
 
-    /// Replaces the camera's pose (an accepted edit or a new estimate, DCV.5): a new revision and
-    /// a new generation, so consumers revalidate their mappings.
     pub fn set_pose(
         &mut self,
         source: SourceId,
@@ -1354,7 +1179,6 @@ impl Feeds {
         Ok(a.descriptor.revision)
     }
 
-    /// Replaces the camera's intrinsics (an edited or a new calibration).
     pub fn set_intrinsics(
         &mut self,
         source: SourceId,
@@ -1371,8 +1195,6 @@ impl Feeds {
         Ok(a.descriptor.revision)
     }
 
-    /// Points the source at another endpoint or credential: the camera, its descriptor and its
-    /// generation stay.
     pub fn rotate_transport(
         &mut self,
         source: SourceId,
@@ -1382,9 +1204,6 @@ impl Feeds {
         Ok(())
     }
 
-    /// The camera's view volume in the frame `parent` is posed in, out to `far` metres; `None`
-    /// when the pose or the intrinsics are unknown (the picture can still be viewed in image
-    /// space).
     pub fn frustum(
         &self,
         source: SourceId,
@@ -1405,9 +1224,6 @@ impl Feeds {
         )))
     }
 
-    /// One turn: every open source's provider is read, its frames checked, the newest admissible
-    /// one decoded into a shared surface and made the preview; sources quiet for longer than
-    /// [`STALL_NS`] are stalled.
     pub fn pump(&mut self, now_ns: u64) -> Pumped {
         let mut out = Pumped::default();
         let ids: Vec<SourceId> = self.sources.keys().copied().collect();

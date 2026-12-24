@@ -1,25 +1,3 @@
-//! Spatial views (design: `04c` C9.1–C9.4, C10; `04d` §2; `05g` §10–13; this crate's DR-12–DR-15,
-//! DR-21–DR-23, DR-43 and the 3D workstream's DW-n).
-//!
-//! A view becomes spatial when a world is attached to it: its camera is a perspective camera of
-//! the World workstream's (`lince_world::camera::Camera`), its placements are faces in 3D, and
-//! behind them lies the world layer, drawn in the same frame at the camera latched for it.
-//!
-//! ```text
-//! compose, per spatial view:
-//!   camera latched (a scripted path, or a camera the Program set)      moving: full damage
-//!   world list: cull, detail per tier, triangles per tier              ≈ 5 µs for H2
-//!   governor: the best tier whose predicted GPU time fits 60 % of the period, the splats of
-//!             the latest cut included (U11)
-//!   splats: a new cut and sort on the worker when the camera turned 2° or moved 5 % (never awaited)
-//!   faces: frustum test, far → near, levels by projected size, Demand
-//!   layer stale (camera, world serials, tier)? → copies, opaque pass at scale s
-//!   over stale (camera, tier, a newer order)?  → order and chunk copies, over pass at s · over_scale
-//!   output pass: WorldBlit · faces through the spatial ubershader · OverBlit
-//! after the frame: kappa ← measured / predicted; one tier down if over, up after 30 under
-//! rest: 150 ms still and the layer drawn below the best tier that fits → one refinement frame
-//! ```
-
 use super::{OutputState, Stage};
 use crate::gpu::world::{
     OldArrays, OverDraw, SplatBuffers, SplatDraw, WorldBuffers, WorldLayerGpu,
@@ -57,9 +35,7 @@ mod effect;
 mod flat;
 mod install;
 mod memory;
-/// Mesh effects that move, drawn again by the GPU (render's DR-117; gated: `mesh-motion`).
 mod motion;
-/// Orbit, Fly and Walk in a standalone room (Workspace stage 023).
 pub mod navigate;
 pub(crate) mod pick;
 pub(super) mod scale;
@@ -73,8 +49,6 @@ pub use install::{WorldCtl, WorldProbe};
 pub use memory::MemoryStats;
 pub use motion::{MotionStats, mesh_motion};
 
-/// The spatial tiers of C9.3: (world scale `s`, splat budget factor, `over` scale, shadow taps,
-/// lights per object).
 pub const SPATIAL_TIERS: [(f32, f32, f32, u32, u32); 5] = [
     (1.00, 1.00, 0.5, 4, 4),
     (0.85, 0.80, 0.5, 1, 4),
@@ -83,13 +57,6 @@ pub const SPATIAL_TIERS: [(f32, f32, f32, u32, u32); 5] = [
     (0.50, 0.30, 0.35, 0, 2),
 ];
 
-/// Unit costs in ns per unit, calibrated on this GPU (Iris Xe, DW-21: a fit of 6,505 H2 flight
-/// frames' copies-and-world GPU time against the governor's terms; `04` §5's design values in
-/// brackets): world triangles 43,700 per ms [150,000], lit fragments 3.0 Gpx/s with four shadow
-/// taps [0.5] and 7.5 with one [0.7], splats 49,800 per ms [125,000] and their fragments 8.7 G/s
-/// [2.5], shadow casters (depth only) 256,000 triangles per ms [the colour pass's 150,000] and
-/// 3.8 Gtexel/s [an estimate of 10], a world frame's fixed part 0.76 ms [none]. The output pass
-/// keeps U5's 2.5 Gpx/s, which its measured 0.87 ms at 1080p confirms. κ corrects what drifts.
 const NS_PER_TRIANGLE: f64 = 22.9;
 const NS_PER_FRAGMENT_1TAP: f64 = 0.134;
 const NS_PER_FRAGMENT_4TAP: f64 = 0.335;
@@ -99,52 +66,30 @@ const NS_PER_SPLAT_FRAGMENT: f64 = 0.115;
 const NS_PER_CASTER_TRIANGLE: f64 = 3.9;
 const NS_PER_SHADOW_TEXEL: f64 = 0.263;
 const NS_PER_WORLD_FRAME: f64 = 760_000.0;
-/// A camera unchanged for this long is at rest (C6.4, C9.3).
 const REST_NS: Ns = 150_000_000;
 
-/// Object rows handed to the GPU a frame at most (Workspace stage 019): a population's rows reach
-/// it over several frames rather than filling the staging ring at once.
 const OBJECT_FLUSH_BYTES: usize = 4 << 20;
 
-/// Bytes of one cloud's splat arena at most (`04d` §2.3: resident splat chunks ≤ 40 MiB).
 pub const SPLAT_ARENA_BYTES: u64 = 40 << 20;
-/// Bytes of one cloud's view-dependent colour on the GPU at most: a tier-0 cut's (World W-41).
 pub const SH_ARENA_BYTES: u64 = 16 << 20;
-/// Keys a view's order buffer holds: tier 0's budget and a whole chunk over it (a cut may pass
-/// its budget by the root alone).
 pub const ORDER_CAPACITY: u32 = DEFAULT_BUDGET + 65_536;
-/// Frames a chunk stays resident after it was last drawn before it may be evicted.
 const KEEP_FRAMES: u64 = 120;
-/// No GPU slot (a chunk not resident), in the worker's snapshot of the residency.
 const NO_SLOT: u32 = u32::MAX;
 
-/// The governor of spatial frames (C9.3): a tier chosen before recording from a cost model that
-/// measured GPU time corrects.
 #[derive(Clone, Debug)]
 pub struct SpatialGovernor {
-    /// 0.60 × period × share.
     pub target_ns: f64,
-    /// The tier the reactive rule allows at best (measured overruns push it down).
     pub floor: u8,
     pub kappa: f64,
     under: u16,
-    /// The cost of this frame's start clock against the usual one (DW-22, `clock::cost_ratio`),
-    /// and the clocks spatial frames usually start at.
     clock_ratio: f64,
     usual_clock: clock::UsualClock,
-    /// Frames submitted and not yet measured: (serial, predicted ns, the clock factor the
-    /// prediction used over the clock's cost ratio, which κ's correction takes out).
     pending: Vec<(u64, f64, f64)>,
-    /// The last frame submitted: (serial, predicted ns, when).
     last: Option<(u64, f64, Ns)>,
-    /// With `LINCE_STAGE_GOVERNOR_LOG=1`: the terms of the frame being composed, and those of the
-    /// frames submitted (the last 32,768), measured once their times arrive.
     pub(crate) next_terms: Option<FrameTerms>,
     pub(crate) terms: Vec<FrameTerms>,
 }
 
-/// What a tier's `over` pass draws, from the latest cut of each cloud in view: splats, and
-/// predicted fragments at tier 0's device resolution (C9.3 `splats(tier)`, `pred_fragments`).
 pub type SplatLoad = [(f64, f64); 5];
 
 impl SpatialGovernor {
@@ -163,28 +108,19 @@ impl SpatialGovernor {
         }
     }
 
-    /// The clock the GPU's driver requests as this frame's tier is chosen, MHz (0 when unknown):
-    /// the prediction scales by its cost against the clock frames usually start at (DW-22).
     pub fn set_clock(&mut self, mhz: u32) {
         self.clock_ratio = clock::cost_ratio(mhz, self.usual_clock.mhz());
         self.usual_clock.add(mhz);
     }
 
-    /// What the prediction and the choice multiply by for the clock (DW-22): its cost ratio, never
-    /// below 1 — a boost lasts a few frames, and chasing it with better tiers would flicker them.
     fn clock_factor(&self) -> f64 {
         self.clock_ratio.max(1.0)
     }
 
-    /// `ns` of GPU work at the usual clock, as this frame will take it: κ and the clock applied
-    /// (the shadow maps' cost beside [`SpatialGovernor::predict`]).
     pub fn scaled(&self, ns: f64) -> f64 {
         self.kappa * self.clock_factor() * ns
     }
 
-    /// Predicted GPU time of `tier` (C9.3 `predict`): triangles, lit fill at the tier's scale
-    /// (overdraw from the visible spheres' coverage), the splats and their fragments at the
-    /// tier's `over` scale, the composition of the view.
     pub fn predict(
         &self,
         tier: usize,
@@ -212,9 +148,6 @@ impl SpatialGovernor {
         )
     }
 
-    /// The best tier whose prediction, with `extra` ns of its own (the shadow maps it would draw,
-    /// DW-10), fits the target, no better than the reactive floor unless `rest` (a refinement frame
-    /// takes the best that fits).
     pub fn choose(
         &self,
         triangles: &[u64; 5],
@@ -249,9 +182,6 @@ impl SpatialGovernor {
         }
     }
 
-    /// Tiers this frame steps down because the last frame submitted is still running at this latch,
-    /// past its prediction and the target (DW-5): its timestamps come only once it completes, too
-    /// late for this frame, and a GPU still busy with it delays this one too. 0, 1 or 2 (past 1.3 ×).
     pub fn overrun_steps(&self, now: Ns, completed: u64) -> usize {
         let Some((serial, predicted, t)) = self.last else {
             return 0;
@@ -270,7 +200,6 @@ impl SpatialGovernor {
         }
     }
 
-    /// A frame's measured GPU time (timestamp queries, C9.3 "after the frame").
     pub fn observe(&mut self, serial: u64, measured_ns: f64) {
         if let Some(t) = self
             .terms
@@ -308,39 +237,25 @@ impl SpatialGovernor {
     }
 }
 
-/// A splat cloud of a world (C9.4): its file, its frame in the object table, which of its chunks
-/// and colour records are on the GPU, and the chunk table's rows as the GPU will hold them.
 pub(crate) struct CloudScene {
-    /// Its file; `None` once released (DW-13).
     pub(crate) cloud: Option<Arc<SplatCloud>>,
     pub(crate) object: ObjectId,
     pub(crate) residency: Residency,
     pub(crate) colour: Residency,
-    /// Arena capacities, in 16-byte records: splats and colour.
     records: u64,
     sh_records: u64,
-    /// Rows of the chunk table by slot, and the slots to copy in the next frame.
     rows: HashMap<u32, SplatChunkGpu>,
     dirty: Vec<u32>,
     pub(crate) gpu: Option<SplatBuffers>,
-    /// Its buffers on the 3D worker (DW-26).
     mem_wait: Option<memory::Wait>,
-    /// Chunks planned by a frame not yet known to be submitted: (frame serial, splat chunks,
-    /// colour chunks). A frame that failed takes them back.
     planned: Option<(u64, Vec<u32>, Vec<u32>)>,
-    /// Frames that carried uploads of this cloud, and the bytes they carried; frames that carried
-    /// its colour.
     pub(crate) upload_frames: u64,
     colour_frames: u64,
     pub(crate) upload_bytes: u64,
-    /// Its frame object went (a record cleared, DW-9) and it was released (DW-13): nothing of it is
-    /// drawn, sorted or uploaded again, and it holds no memory beyond this record.
     gone: bool,
 }
 
 impl CloudScene {
-    /// Its frame object went (DW-13): its buffers retire past frame `serial`; its residency, chunk
-    /// rows and hold on the file go.
     fn release(&mut self, serial: u64, retired: &mut Vec<(u64, Box<dyn std::any::Any>)>) {
         if let Some(b) = self.gpu.take() {
             retired.push((serial, Box::new(b)));
@@ -356,33 +271,22 @@ impl CloudScene {
     }
 }
 
-/// What one spatial view does with one cloud of its world: the sort trigger, the job in flight,
-/// the newest result and the order its buffer holds.
 #[derive(Default)]
 pub(crate) struct ViewCloud {
     trigger: SortTrigger,
-    /// The generation of the job in flight.
     in_flight: Option<u64>,
     generation: u64,
-    /// The newest result taken, and how many results were taken.
     latest: Option<SplatFrame>,
     latest_serial: u64,
-    /// The tier the newest cut was made for.
     cut_tier: usize,
-    /// The newest cut asked for chunks: cut again once they are on the GPU.
     refine: bool,
-    /// The result whose order the buffer holds, and how many keys of it (the nearest).
     uploaded_serial: u64,
     uploaded_n: u32,
-    /// An order copied by a frame not yet known to be submitted: (frame serial, result serial, n).
     upload_pending: Option<(u64, u64, u32)>,
     pub(crate) gpu: Option<SplatDraw>,
-    /// Its order buffer on the 3D worker (DW-26).
     order_wait: Option<memory::Wait>,
 }
 
-/// What one shadow map holds: the plan that drew it, and the world's caster and light serials
-/// then.
 #[derive(Clone, Debug)]
 pub(crate) struct MapHolds {
     plan: ShadowPlan,
@@ -391,10 +295,6 @@ pub(crate) struct MapHolds {
 }
 
 impl MapHolds {
-    /// Whether this map still serves `plan` (DW-2): the same light, unchanged casters and light; a
-    /// directional map's region moved by at most a quarter of its radius, a perspective map not at
-    /// all. Whichever view drew it (DW-24: views whose plans agree share a map — a spot or point
-    /// light's always does — and views whose plans differ each draw their own).
     fn serves(&self, plan: &ShadowPlan, serials: &Serials) -> bool {
         let tol = 0.25 * plan.radius as f64;
         self.plan.light == plan.light
@@ -406,14 +306,8 @@ impl MapHolds {
     }
 }
 
-/// Layers of a world's shadow maps at most: two per shadowed light, for two views whose plans
-/// differ (DW-24); a third such view shares.
 pub const SHADOW_LAYERS_MAX: usize = 2 * MAX_SHADOWS;
 
-/// The layer view `view` may draw its plan for shadow slot `home` into (DW-24): the one it read
-/// last (`prev`), its home layer, or any other — not one it already uses this frame for another
-/// light (`claimed`), nor one another view drew or read in the last two frames (`users`: per
-/// layer, the last view and frame). `None`: every layer is taken.
 fn pick_shadow_layer(
     users: &[(u32, u64)],
     view: u32,
@@ -434,56 +328,41 @@ fn pick_shadow_layer(
         .find(|&l| l < users.len() && free(l))
 }
 
-/// Whether the shadow maps' cost counts in the tier chosen (DW-10). Off by default until the maps'
-/// charge is calibrated: measured, it lowered the tiers without fewer late frames; the cost is then
-/// added after the choice, as before DW-10. `LINCE_STAGE_SHADOWS_IN_CHOOSE=on` counts it.
 fn shadows_in_choose() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS_IN_CHOOSE").is_ok_and(|v| v == "on"))
 }
 
-/// `LINCE_STAGE_GOVERNOR_LOG=1` keeps each spatial frame's prediction terms with its serial and
-/// measured GPU time (the governor's calibration, DW-21).
 fn governor_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_GOVERNOR_LOG").is_ok_and(|v| v == "1"))
 }
 
-/// The terms of one spatial frame's prediction at the tier it drew (`LINCE_STAGE_GOVERNOR_LOG=1`;
-/// the governor's calibration, DW-21): what it drew and the units each rate multiplies.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FrameTerms {
     pub serial: u64,
     pub tier: u8,
-    /// The opaque layer and `over` were drawn.
     pub layer: bool,
     pub over: bool,
-    /// World triangles at the tier; lit fragments (view px · s² · overdraw) and the shadow taps.
     pub triangles: f64,
     pub fill_px: f64,
     pub taps: u8,
-    /// Splats drawn and their predicted fragments at the tier's `over` scale.
     pub splats: f64,
     pub splat_px: f64,
-    /// Shadow maps drawn, their casters' triangles and their texels.
     pub maps: u8,
     pub caster_triangles: f64,
     pub map_texels: f64,
     pub view_px: f64,
-    /// The prediction (κ included), κ, and the frame's measured GPU time once known (ns).
     pub predicted: f64,
     pub kappa: f64,
     pub measured: f64,
 }
 
-/// `LINCE_STAGE_WORLD_LOG=1` reports, with the time, each world's buffers made or grown and each
-/// cloud's buffers made, on standard error (diagnostics).
 pub(crate) fn world_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_WORLD_LOG").is_ok_and(|v| v == "1"))
 }
 
-/// `LINCE_STAGE_SHADOWS=off` draws no shadow map (before-and-after runs).
 fn shadows_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS").map_or(true, |v| v != "off"))
@@ -492,71 +371,41 @@ fn shadows_enabled() -> bool {
 #[cfg(feature = "measure")]
 mod population;
 
-/// A world the Stage draws: the World workstream's model and meshes, and their GPU buffers.
 pub struct WorldScene {
     #[cfg(feature = "measure")]
     pub(crate) population: Option<Box<population::Population>>,
     pub world: World,
     pub meshes: Meshes,
     pub(crate) gpu: Option<WorldBuffers>,
-    /// What the world set's texture slots name (`MAX_WORLD_TEXTURES`, null: the empty view): albedo
-    /// effects' images (DW-31), applied to the buffers as they land.
     pub(crate) textures: Vec<ash::vk::ImageView>,
     scratch: cull::Scratch,
     pub(crate) culled: cull::Culled,
     pub(crate) cmds: Vec<DrawIndexed>,
-    /// Its populations as the view composing it sees them (Workspace stage 019): the instance
-    /// cull, the instance list and its draws (one per mesh and level).
     inst_scratch: instances::Scratch,
     pub(crate) inst_culled: instances::InstanceCulled,
     inst_list: Vec<u32>,
     inst_cmds: Vec<DrawIndexed>,
-    /// Object rows were left for a later frame's flush (a population larger than a frame's
-    /// share): the layer is drawn again once they are all handed over.
     objects_backlog: bool,
-    /// Counts the frames that handed mesh data to the GPU. A mesh is drawn from the frame after
-    /// its last range was handed over (the cull runs before the frame's uploads), so a layer drawn
-    /// at an older count may lack it.
     pub(crate) uploads: u64,
-    /// The camera's snapshot of the world's static geometry, as its owner last replaced it.
     pub colliders: Option<Arc<Colliders>>,
-    /// The statics each Dynamics world showing this World holds: (workspace, set).
     pub(crate) statics: Vec<(u8, StaticSet)>,
-    /// Its splat clouds.
     pub(crate) clouds: Vec<CloudScene>,
-    /// What each layer of the shadow maps holds, and what frames not yet known to be submitted
-    /// drew into them: (frame serial, layer, what).
     shadow_holds: Vec<Option<MapHolds>>,
     shadow_pending: Vec<(u64, usize, MapHolds)>,
-    /// Per layer, the view that last drew or read it and the frame (DW-24: a layer another view
-    /// uses is not taken from it), and the layers wanted (more once two views' plans disagree).
     shadow_users: Vec<(u32, u64)>,
     shadow_layers_wanted: usize,
-    /// Shadow maps drawn so far (measurements, DW-24).
     pub(crate) shadow_redraws: u64,
-    /// The caster lists of the maps drawn this frame (by layer), and their commands.
     shadow_culled: Vec<cull::Culled>,
     shadow_cmds: Vec<DrawIndexed>,
-    /// Built from a spatial workspace's saved records (DW-9): what keeps it in step with them.
     pub(crate) records: Option<Box<install::FromRecords>>,
-    /// Buffers the world outgrew (DW-12): the old ones, which the next frame recording the world
-    /// copies into the new; then, until that frame is known submitted, the frame and the old ones.
     grow_from: Option<OldArrays>,
     grow_pending: Option<(u64, OldArrays)>,
-    /// What the world needed when growing its buffers last failed: not tried again until it
-    /// needs more.
     grow_failed: Option<[u64; 4]>,
-    /// Its first buffers or a growth on the 3D worker (DW-26), one at a time; a growth of its
-    /// shadow maps; when the worker last failed to make its first buffers (asked again
-    /// `memory::RETRY_NS` later).
     mem_wait: Option<memory::Wait>,
     shadow_wait: Option<memory::Wait>,
     mem_failed_at: Option<Ns>,
-    /// How many times its buffers grew, and the longest landing of its buffers on the Stage thread
-    /// (their sets and samplers; the memory is the worker's since DW-26), ns (measurements).
     pub(crate) grows: u32,
     pub(crate) buffers_ns_max: u64,
-    /// What the ground-hole buffer (binding 6) holds: `None` before its first copy.
     holes_shown: [Option<[u32; lince_world::gpu::HOLE_WORDS]>; lince_world::gpu::HOLE_SLOTS],
 }
 
@@ -604,7 +453,6 @@ impl WorldScene {
         }
     }
 
-    /// Elements the world's buffers must hold: vertices, indices, objects, materials.
     fn needs(&self) -> [u64; 4] {
         [
             self.meshes.vertices.len() as u64,
@@ -614,9 +462,6 @@ impl WorldScene {
         ]
     }
 
-    /// The copy into grown buffers counts once its frame is known submitted (frames up to
-    /// `submitted` were, DW-12): the old buffers are handed back, to retire past that frame. A frame
-    /// that failed leaves the copy to the next.
     fn settle_growth(&mut self, submitted: u64) -> Option<(u64, OldArrays)> {
         let (frame, old) = self.grow_pending.take()?;
         if frame <= submitted {
@@ -626,15 +471,6 @@ impl WorldScene {
         None
     }
 
-    /// Asks the 3D worker for what the world's GPU side lacks (DW-26): its buffers on first use (by
-    /// its first spatial or flat view), bigger ones once it outgrew them (DW-12; one growth at a
-    /// time, the old ones kept for the next frame to copy from), its clouds' buffers. A records
-    /// World is sized at once for what its records say it will hold — every tile its field reaches
-    /// (DW-20) — and grows by a quarter of what it needs when a model lands past that; another world
-    /// doubles. `reserve`: a spatial view draws it; a flat view showing its clouds (DW-23) needs only
-    /// what it holds, and the reservation waits for a spatial view (the growth it then makes). On
-    /// i915 fresh memory costs its first submission time in proportion to its size unless it was
-    /// given its pages where it was made: the worker gives them.
     pub(crate) fn want_gpu(&mut self, mem: &mut memory::Memory, reserve: bool, now: Ns) {
         let need = self.needs();
         let expect = if reserve {
@@ -709,15 +545,10 @@ impl WorldScene {
     }
 }
 
-/// What a spatial view's frame draws with, as far as its memory goes (DW-26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ViewMemory {
-    /// Its World's buffers and a layer of its size are there (or the worker failed to make them:
-    /// nothing to wait for).
     Ready,
-    /// On their way from the 3D worker: its output waits (compose's DR-24 deferral).
     Waiting,
-    /// Waited [`memory::WAIT_MAX_NS`]: what is still missing is made on the Stage thread.
     Overdue,
 }
 
@@ -730,66 +561,39 @@ impl std::fmt::Debug for WorldScene {
     }
 }
 
-/// What `over` was drawn with: it is stale when any of it changes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct OverKey {
     camera: Camera,
     tier: usize,
-    /// Σ of the view's clouds' result serials.
     results: u64,
-    /// Σ of its clouds' frames that carried colour (view-dependent colour lands after the order).
     colour: u64,
-    /// Drawn with view-dependent colour (tier 0 or at rest).
     sh: bool,
 }
 
-/// One spatial view.
 pub struct SpatialView {
     pub view: u32,
     pub world: usize,
     pub camera: Camera,
-    /// A scripted camera (the proof's H2 fly-through), started at this time.
     pub path: Option<(FlyPath, Ns)>,
     pub(crate) layer: Option<WorldLayerGpu>,
-    /// What the layer shows: the camera, the tier, the world's serials, its uploads count.
-    /// `None`: nothing yet.
     pub(crate) layer_shows: Option<(Camera, usize, Serials, u64)>,
-    /// The world's uploads count the cull of this frame saw.
     pub(crate) culled_uploads: u64,
-    /// The tier this frame draws at, and whether its layer must be drawn.
     pub(crate) tier: usize,
     pub(crate) redraw_layer: bool,
     pub governor: SpatialGovernor,
     pub(crate) last_move: Ns,
-    /// The last frame drew the camera in motion, so the frame at rest (its refined tier, the
-    /// faces' scale demands) is still to come.
     pub(crate) drew_moving: bool,
-    /// The prediction of this frame, for the governor once it is measured.
     pub(crate) predicted: f64,
-    /// Per cloud of its world.
     pub(crate) clouds: Vec<ViewCloud>,
-    /// What `over` shows: the camera, the tier, the sum of the clouds' result serials, whether it
-    /// holds any splat. `None`: nothing yet.
     pub(crate) over_shows: Option<(OverKey, bool)>,
-    /// What a frame not yet known to be submitted drew into `over`: (frame serial, what).
     over_pending: Option<(u64, (OverKey, bool))>,
     pub(crate) redraw_over: bool,
-    /// This frame's `over` would draw view-dependent colour (tier 0 or at rest, W-41).
     sh: bool,
-    /// The shadow maps this frame draws (their plans and the layers they go into), and the turn
-    /// among stale maps while the camera moves (one map a frame, C9.2).
     shadow_draw: Vec<(ShadowPlan, usize)>,
     shadow_turn: usize,
-    /// The layer each of its shadowed lights reads (DW-24): one that serves its plan, or the one it
-    /// last drew while that map lags its camera (DW-2).
     shadow_layer: [Option<usize>; MAX_SHADOWS],
-    /// The camera's controller: input, collision, follow (DW-18).
     pub(crate) ctl: camera::Controller,
-    /// Its window of terrain tiles in the world's holes buffer (DW-24: each spatial view of a world
-    /// has its own, up to `HOLE_SLOTS`).
     hole_slot: usize,
-    /// Its layer's images on the 3D worker (DW-26); when the worker last failed to make them; since
-    /// when its output has waited for memory before composing.
     layer_wait: Option<memory::Wait>,
     layer_failed_at: Option<Ns>,
     waiting_since: Option<Ns>,
@@ -805,7 +609,6 @@ impl std::fmt::Debug for SpatialView {
     }
 }
 
-/// A job for the splat worker: the cut for a view's tier and its sort (C9.2 "any: worker").
 struct SplatJob {
     view: u32,
     world: usize,
@@ -814,12 +617,9 @@ struct SplatJob {
     data: Arc<SplatCloud>,
     pose: Pose,
     kind: JobKind,
-    /// Each chunk's GPU slot as the residency stood when the job was sent, `NO_SLOT` if absent.
     slots: Vec<u32>,
 }
 
-/// What the splat worker is sent: a splat job, or a terrain tile of a World built from records
-/// (W-30's tiles, built on the worker, DW-9).
 enum WorkerJob {
     Splat(SplatJob),
     Tile {
@@ -828,7 +628,6 @@ enum WorkerJob {
         version: u64,
         field: Arc<lince_world::terrain::Field>,
     },
-    /// Physics' heights of these tiles, from the field of version `version` (DW-16).
     Heights {
         world: usize,
         keys: Vec<(i32, i32)>,
@@ -837,7 +636,6 @@ enum WorkerJob {
     },
 }
 
-/// What a job makes: a spatial view's cut and sort, or a flat view's refresh (C9.5).
 enum JobKind {
     Cut(CutParams),
     Flat {
@@ -847,24 +645,20 @@ enum JobKind {
     },
 }
 
-/// What a job made.
 enum JobResult {
     Frame(SplatFrame),
     Flat(flat::FlatResult),
-    /// A terrain tile built from the field of version `version`.
     Tile {
         key: (i32, i32),
         version: u64,
         tile: Box<lince_world::terrain::Tile>,
     },
-    /// Physics' heights of tiles, from the field of version `version` (DW-16).
     Heights {
         version: u64,
         tiles: crate::scene::statics::GivenTiles,
     },
 }
 
-/// What the worker made of a job.
 struct SplatDone {
     view: u32,
     world: usize,
@@ -875,7 +669,6 @@ struct SplatDone {
     elapsed_ns: u64,
 }
 
-/// The splat worker thread: one job at a time, never awaited by a frame.
 struct SplatWorker {
     tx: Option<std::sync::mpsc::Sender<WorkerJob>>,
     rx: Receiver<SplatDone>,
@@ -1028,64 +821,42 @@ fn run_spatial_job(job: WorkerJob, scratch: &mut SortScratch) -> SplatDone {
     }
 }
 
-/// Whether the governor reads the GPU's clock (DW-22): `LINCE_STAGE_GOVERNOR_CLOCK=off` leaves it
-/// out (before-and-after runs).
 fn clock_rule() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_GOVERNOR_CLOCK").map_or(true, |v| v != "off"))
 }
 
-/// `LINCE_STAGE_GOVERNOR_OVERRUN=off` leaves out DW-5's step down at a latch that finds the last
-/// frame still running (before-and-after runs).
 fn overrun_rule() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_GOVERNOR_OVERRUN").map_or(true, |v| v != "off"))
 }
 
-/// Whether splats are drawn: `LINCE_STAGE_SPLATS=off` leaves clouds out (before-and-after runs).
 fn splats_enabled() -> bool {
     std::env::var("LINCE_STAGE_SPLATS").map_or(true, |v| v != "off")
 }
 
-/// `LINCE_STAGE_SPLAT_LOG=1` reports the residency's fill and the worker's jobs on standard error
-/// (measurements only).
 fn splat_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_SPLAT_LOG").is_ok_and(|v| v == "1"))
 }
 
-/// The Stage's worlds and spatial views.
 #[derive(Default)]
 pub(crate) struct Spatial {
     pub(crate) scale: scale::Layers,
     pub(crate) worlds: Vec<WorldScene>,
     pub(crate) views: Vec<SpatialView>,
     area_jumps: Vec<camera::AreaJump>,
-    /// Per row, the scale its face's demand last carried, in eighth octaves (round(8·log2), 1/8 to
-    /// 8): the device px per logical px it is shown at, sent at the camera's rest when it changes
-    /// (render's round 12, main's one-off: Content decodes pictures and measures drags with it).
     pub(crate) row_scale: Vec<i8>,
     worker: Option<SplatWorker>,
-    /// Clouds shown in flat views (C9.5).
     pub(crate) flat: Vec<flat::FlatLayer>,
-    /// GPU objects frames may still use (a resized view's layer, its order buffers): dropped once
-    /// the frame that last could has completed.
     retired: Vec<(u64, Box<dyn std::any::Any>)>,
-    /// Imported models and clouds by asset id, and the imports worker (DW-9).
     pub(crate) assets: install::Assets,
-    /// Surface slots of removed flat layers, given back once the frame given has completed.
     pub(crate) retired_slots: Vec<(u64, u32)>,
-    /// What picking in 3D has measured (DW-19).
     pub(crate) picks: std::cell::Cell<pick::PickStats>,
-    /// The GPU's requested clock, read as each spatial frame chooses its tier (DW-22); opened at the
-    /// first spatial frame on a GPU (`None` where the driver has no such file).
     clock: Option<clock::GpuClock>,
     clock_opened: bool,
-    /// The worlds' GPU memory made on the 3D worker (DW-26).
     pub(crate) memory: memory::Memory,
-    /// User effects: their views, programs, worker and the slice in flight (F5, DW-28).
     pub(crate) effects: effect::Effects,
-    /// Mesh effects' bodies that move, drawn again by the GPU (render's DR-117; gated).
     pub(crate) motion: motion::Motions,
 }
 
@@ -1107,13 +878,10 @@ impl Spatial {
         self.views.iter_mut().find(|s| s.view == v)
     }
 
-    /// GPU objects retired and not yet dropped (measurements).
     pub(crate) fn retired_count(&self) -> usize {
         self.retired.len()
     }
 
-    /// Bytes of device memory world `k` holds: its buffers, its clouds' and the order buffers of
-    /// the spatial views showing it (measurements; layers and flat images not included).
     pub(crate) fn world_gpu_bytes(&self, k: usize) -> u64 {
         let Some(w) = self.worlds.get(k) else {
             return 0;
@@ -1135,22 +903,15 @@ impl Spatial {
         own + orders
     }
 
-    /// Whether view `v` is spatial and its camera moves (a path is playing, or it moved within
-    /// the rest time): its output composes every vblank.
     pub(crate) fn moving(&self, v: u32, now: Ns) -> bool {
         self.view(v)
             .is_some_and(|s| s.path.is_some() || now.saturating_sub(s.last_move) < REST_NS)
     }
 
-    /// Whether view `v`'s last frame drew its camera in motion: one frame at rest is still owed.
-    /// The flip after that frame may come once the rest time has passed, when `moving` is
-    /// already false; without this the output went idle and the frame at rest never came.
     pub(crate) fn rest_pending(&self, v: u32) -> bool {
         self.view(v).is_some_and(|s| s.drew_moving)
     }
 
-    /// The splat worker finished a job the Stage has not taken yet. The Stage's loop checks this
-    /// after it arms its wake, as it checks every ring that wakes it.
     pub(crate) fn has_mail(&self) -> bool {
         self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
             || self.assets.has_mail()
@@ -1160,29 +921,22 @@ impl Spatial {
     }
 }
 
-/// `true` when two cameras would draw the same picture.
 fn same_camera(a: &Camera, b: &Camera) -> bool {
     a == b
 }
 
 impl<H: Host> Stage<H> {
-    /// Actual shared World allocation and camera targets, accounted separately.
-    /// Returns (sets allocated, WorldMemory bytes, cameras, camera target bytes).
     pub fn scale_geometry_memory(&self) -> (u64, u64, usize, u64) {
         let s = &self.spatial.scale;
         let targets = s.views.values().map(|e| e.target_bytes).sum();
         (s.allocations, s.bytes, s.views.len(), targets)
     }
 
-    /// Adds a world the Stage can draw (the World workstream's model and meshes); its index.
     pub fn add_world(&mut self, world: World, meshes: Meshes) -> usize {
         self.spatial.worlds.push(WorldScene::new(world, meshes));
         self.spatial.worlds.len() - 1
     }
 
-    /// Adds splat cloud `cloud` to world `world`, drawn through its object `object` (an
-    /// `ObjectKind::Splats` frame: pose and cell): its index among the world's clouds. Nothing
-    /// with `LINCE_STAGE_SPLATS=off` or an unknown world.
     pub fn add_splats(
         &mut self,
         world: usize,
@@ -1192,8 +946,6 @@ impl<H: Host> Stage<H> {
         self.add_splats_shared(world, Arc::new(cloud), object)
     }
 
-    /// As [`Stage::add_splats`], for a cloud shared with other placements or worlds (an imported
-    /// asset, DW-9).
     pub(crate) fn add_splats_shared(
         &mut self,
         world: usize,
@@ -1230,7 +982,6 @@ impl<H: Host> Stage<H> {
         Some(k)
     }
 
-    /// The splat worker, started at first use (a cloud, a terrain tile).
     pub(super) fn ensure_splat_worker(&mut self) {
         if self.spatial.worker.is_none() {
             let wake = self.links.wake.clone();
@@ -1249,10 +1000,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The colliders of world `world` (`lince_world::collide::Colliders`: the camera's snapshot of
-    /// its static geometry), which its owner replaces, with a new `version`, whenever that geometry
-    /// changes. A new version brings the Dynamics world of every workspace a spatial view shows it
-    /// in to the World's statics (`scene::statics`): only what changed is sent.
     pub fn set_colliders(&mut self, world: usize, colliders: Arc<Colliders>) {
         let Some(scene) = self.spatial.worlds.get_mut(world) else {
             return;
@@ -1261,9 +1008,6 @@ impl<H: Host> Stage<H> {
         self.sync_statics(world);
     }
 
-    /// Brings the Dynamics worlds that show World `k` (the workspaces of its spatial views) to its
-    /// statics, each once per colliders' version (the first time whatever the version): what
-    /// appeared or changed is sent, what went is removed. Never per frame.
     fn sync_statics(&mut self, k: usize) {
         let mut shown: [Option<u8>; 8] = [None; 8];
         let mut n = 0;
@@ -1311,8 +1055,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Makes view `view` spatial: it shows world `world` through `camera`, its placements as faces
-    /// in 3D (C9).
     pub fn set_spatial(&mut self, view: u32, world: usize, camera: Camera) {
         let Some(v) = self.shell.views.get(view as usize) else {
             return;
@@ -1373,10 +1115,6 @@ impl<H: Host> Stage<H> {
         self.sync_statics(world);
     }
 
-    /// Makes spatial view `view` flat again (the Program leaves 3D on a view, to switch its
-    /// workspace or to show it flat): its spatial state goes — the layer's textures and images and
-    /// its order buffers retire past their frames — and its placements are drawn flat from the next
-    /// frame. The World stays, for the next `set_spatial`.
     pub fn set_flat(&mut self, view: u32) {
         let Some(i) = self.spatial.views.iter().position(|s| s.view == view) else {
             return;
@@ -1405,7 +1143,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The camera of a spatial view (a camera the Program or the input integrated).
     pub fn set_spatial_camera(&mut self, view: u32, camera: Camera) {
         let now = crate::time::now_ns();
         if let Some(s) = self.spatial.view_mut(view)
@@ -1420,12 +1157,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Plays a scripted camera path on a spatial view, looping, from now.
     pub fn fly(&mut self, view: u32, path: Option<FlyPath>) {
         self.fly_from(view, path, 0.0);
     }
 
-    /// As [`Stage::fly`], from `start_s` seconds into the path.
     pub fn fly_from(&mut self, view: u32, path: Option<FlyPath>, start_s: f64) {
         let now = crate::time::now_ns();
         let t0 = now.saturating_sub((start_s.max(0.0) * 1e9) as u64);
@@ -1439,11 +1174,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The GPU objects of spatial view `k` (its index among the spatial views), asked of the 3D
-    /// worker on first use and as they grow (DW-26): its world's buffers, its clouds', its layer,
-    /// its order buffers. A view that waited `memory::WAIT_MAX_NS` for them gets what is still
-    /// missing made here, as before DW-26. Order buffers whose sets name buffers the world has
-    /// outgrown get new sets over the same order buffers (DW-12). Nothing on the null backend.
     fn ensure_world_gpu(&mut self, k: usize, target: crate::geom::IRect) {
         let now = crate::time::now_ns();
         let (serial, completed) = (self.serial, self.last_completed);
@@ -1571,8 +1301,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `LINCE_STAGE_WORLD_WORKER=off` (before-and-after runs): the jobs asked so far, made here and
-    /// now and landed, as before DW-26 — in the frame that asks.
     pub(super) fn make_queued_now(&mut self) {
         let super::gfx::Gfx::Vulkan(vk) = &self.gfx else {
             return;
@@ -1590,11 +1318,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether spatial view `k`, of `size` device px, has what its frame draws with — its World's
-    /// buffers and a layer of its size — asking the 3D worker for what it lacks (DW-26). Nothing is
-    /// waited for after the worker failed to make it (asked again `memory::RETRY_NS` later).
-    /// `holding`: its output would be held back for it (a compose), so the wait counts towards
-    /// `memory::WAIT_MAX_NS`; an early ask (`set_spatial`) only asks.
     fn view_memory(&mut self, k: usize, size: [u32; 2], now: Ns, holding: bool) -> ViewMemory {
         let Spatial {
             worlds,
@@ -1637,9 +1360,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// What spatial view `k` still waits for after `memory::WAIT_MAX_NS` — its World's first
-    /// buffers, its layer — made here on the Stage thread and landed as the worker's would be (the
-    /// path before DW-26; the worker's own result, when it comes, finds nobody waiting).
     fn make_view_memory_now(&mut self, k: usize) {
         let super::gfx::Gfx::Vulkan(vk) = &self.gfx else {
             return;
@@ -1667,10 +1387,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether output `o` may compose (render's compose asks it before composing an output with a
-    /// spatial view, beside the late pipelines: DR-24, DW-26): the 3D worker's results landed
-    /// first, what its spatial views lack asked for. True at once with no GPU, and once a view has
-    /// waited `memory::WAIT_MAX_NS` (its frame then makes what is missing itself).
     pub(crate) fn spatial_memory_ready(&mut self, o: usize) -> bool {
         if !matches!(self.gfx, super::gfx::Gfx::Vulkan(_)) || !memory::worker_on() {
             return true;
@@ -1702,8 +1418,6 @@ impl<H: Host> Stage<H> {
         ready
     }
 
-    /// The 3D worker's results, each landed where its ticket waits (DW-26). Whether anything
-    /// landed (results waiting for the world pipelines do not count).
     pub(crate) fn on_memory_results(&mut self) -> bool {
         let mut any = false;
         for d in self.spatial.memory.take_done() {
@@ -1712,13 +1426,6 @@ impl<H: Host> Stage<H> {
         any
     }
 
-    /// One result of the 3D worker, landed where its ticket waits (DW-26): a World's buffers with
-    /// their samplers and sets, a growth (the next frame copies the old contents in, DW-12), the
-    /// grown shadow maps (DW-24), a view's layer with its texture slots (the old one retired, the
-    /// view's order buffers given sets over its depth), a cloud's buffers, an order buffer with its
-    /// set. A result nobody waits for any more is dropped: no frame named it. One that needs the
-    /// world pipelines before the late Prep step made them waits for them (DR-24). Whether it
-    /// landed.
     fn land_memory(&mut self, d: memory::Done) -> bool {
         let now = crate::time::now_ns();
         let serial = self.serial;
@@ -2144,14 +1851,10 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Whether view `v` is spatial.
     pub fn is_spatial(&self, v: u32) -> bool {
         self.spatial.view(v).is_some()
     }
 
-    /// Compose steps 3–8 for spatial view `vi`: the camera, the world list, the governor's tier,
-    /// the splat jobs, the faces and their levels, the view uniform. Damages the output while the
-    /// camera moves.
     pub(super) fn spatial_frame(
         &mut self,
         o: usize,
@@ -2521,9 +2224,6 @@ impl<H: Host> Stage<H> {
         Some((gpu, target))
     }
 
-    /// Once a turn, whether or not a view still composes a world (DW-12): copies into grown buffers
-    /// settled; the object slots and mesh ranges that completed frames freed made reusable; and
-    /// the GPU objects no frame can read any more dropped (a flat view's, a removed world's).
     fn spatial_turn(&mut self) {
         for k in 0..self.spatial.worlds.len() {
             self.release_gone_clouds(k);
@@ -2556,12 +2256,6 @@ impl<H: Host> Stage<H> {
         spatial.effects.flush(gfx.gpu(), &links.wake);
     }
 
-    /// Clouds of world `k` whose frame object went (their record cleared or replaced, DW-13): their
-    /// memory goes now, not with the World. The cloud's buffers and each view's order buffer for it
-    /// retire past the last submitted frame, the flat layers showing it go, its residency, chunk
-    /// rows and hold on the imported file are dropped (the file itself once nothing holds it,
-    /// `Assets::release_unused`). Its index stays, holding nothing, so no other cloud's index moves.
-    /// Whether any went.
     pub(super) fn release_gone_clouds(&mut self, k: usize) -> bool {
         let serial = self.serial;
         let Spatial {
@@ -2616,9 +2310,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// What frames recorded for spatial view `k` holds only if they were submitted: frames up to
-    /// `submitted` were. An `over` drawn, an order copied or chunks planned by a frame that failed
-    /// are taken back, so the next frame does them again.
     fn splats_settle(&mut self, k: usize, submitted: u64) {
         let Spatial { worlds, views, .. } = &mut self.spatial;
         let sv = &mut views[k];
@@ -2655,9 +2346,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The splat worker's results: each newest result whose chunks are still where it was sorted
-    /// becomes its view's latest (its order goes up in the next frame). Returns whether anything
-    /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
         if !self.spatial.scale.views.is_empty() && !self.gfx.world_pipelines_made() {
             let _ = self.gfx.late_pipelines_ready();
@@ -2755,9 +2443,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The faces of a spatial view: every member of its workspace whose bounding sphere meets the
-    /// frustum, far to near (C9.2), at the level its projected size gives (C3); Demand for what
-    /// changed; the draw list rebuilt when the set or a level changed.
     fn spatial_faces(
         &mut self,
         vi: u32,
@@ -2896,7 +2581,6 @@ impl<H: Host> Stage<H> {
         view.list_dirty = true;
     }
 
-    /// A spatial frame of output `o` was measured: its GPU time corrects the governor.
     pub(crate) fn spatial_observe(&mut self, o: usize, serial: u64, total_ns: u32) {
         for vi in self.outputs[o].views.clone() {
             if let Some(sv) = self.spatial.view_mut(vi) {
@@ -2906,20 +2590,14 @@ impl<H: Host> Stage<H> {
     }
 }
 
-/// Bytes of uploads one frame copies at most for a spatial view: mesh data, splat chunks and
-/// colour, and the splat order, in that order of priority after the order
-/// (`lince_world::mesh::Meshes::take_uploads`, `Residency::plan`; C7's upload budget).
 pub const WORLD_UPLOAD_BYTES: u64 = 4 << 20;
 
-/// The colour layer of spatial view `v` for WorldBlit: its texture and its scale.
 pub(super) fn layer_blit(spatial: &Spatial, v: u32) -> Option<(u32, f32)> {
     let sv = spatial.view(v)?;
     let layer = sv.layer.as_ref().filter(|l| l.ready)?;
     Some((layer.tex_colour, SPATIAL_TIERS[sv.tier].0))
 }
 
-/// The `over` layer of spatial view `v` for OverBlit: its texture and the far corner of the
-/// sub-rectangle its pass rendered, in texture coordinates. `None` while it holds no splat.
 pub(super) fn over_blit(spatial: &Spatial, v: u32) -> Option<(u32, [f32; 2])> {
     let sv = spatial.view(v)?;
     let layer = sv.layer.as_ref().filter(|l| l.over_ready)?;
@@ -2938,9 +2616,6 @@ pub(super) fn over_blit(spatial: &Spatial, v: u32) -> Option<(u32, [f32; 2])> {
     ))
 }
 
-/// Compose step 10 for spatial view `v`, before the output pass: the world's staged copies (its
-/// tables, its mesh uploads, its splat chunks and the view's splat orders, G3) and, when stale,
-/// the layer's opaque pass at the tier's scale and its `over` pass at `s · over_scale` (C9.2).
 pub(super) fn record_world(
     enc: &mut crate::gpu::FrameEncoder<'_>,
     spatial: &mut Spatial,
@@ -3283,8 +2958,6 @@ pub(super) fn record_world(
     Ok(())
 }
 
-/// A world's staged copies (G3): its object and material tables, then mesh data and its clouds'
-/// chunks within `left` bytes. What is left of the allowance.
 pub(super) fn record_world_data(
     enc: &mut crate::gpu::FrameEncoder<'_>,
     scene: &mut WorldScene,
@@ -3382,8 +3055,6 @@ pub(super) fn record_world_data(
     Ok(left)
 }
 
-/// One cloud's chunk and colour uploads within `left` bytes, and the chunk table's changed rows:
-/// what is left of the allowance.
 fn upload_cloud(
     enc: &mut crate::gpu::FrameEncoder<'_>,
     cloud: &mut CloudScene,
@@ -3513,9 +3184,6 @@ fn upload_cloud(
     Ok(left)
 }
 
-/// Whether output `out` must compose again for its spatial views although nothing moved: mesh
-/// data or splat chunks still wait to be handed over, a cut waits for the chunks that landed, or
-/// the layer was drawn before the last of the meshes was.
 pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
     out.views.iter().any(|&v| {
         spatial.view(v).is_some_and(|sv| {
@@ -3534,15 +3202,6 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
     }) || flat::flat_wants_frame(spatial, &out.views)
 }
 
-/// The GPU time the clock should lead output `out`'s next frame by for its spatial views (C9.3,
-/// the GPU-aware latch): the governor's prediction for the last frame, corrected by what frames
-/// measured, with a quarter more for the tail; 0 for an output with none.
-///
-/// An output whose flat views have refresh tiles left leads by its flat frames' own estimate plus
-/// the tiles' share (DW-6, beside render's DR-51). A dirty scale image adds a world pass even
-/// when only a small rectangle of the flat canvas changed. Its pipeline and fence cost
-/// are absent from the flat history. Use the spatial prior for that pass, bounded by
-/// the same half-period allowance as the flat GPU tail.
 pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState, o: usize) -> u32 {
     let spatial_hint = out
         .views
@@ -3567,7 +3226,6 @@ pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState, o: usize) -> u32
     spatial_hint.max(flat_hint).max(scale_hint)
 }
 
-/// Whether output `o` shows a spatial view.
 pub(super) fn output_is_spatial(spatial: &Spatial, out: &OutputState) -> bool {
     out.views.iter().any(|&v| spatial.view(v).is_some())
 }
@@ -3588,8 +3246,6 @@ mod tests {
         assert_eq!(g.overrun_steps(t + 30_000_000, 7), 0);
     }
 
-    /// DW-10: a frame that redraws a shadow map pays for it in every tier that samples one, so the
-    /// tier is chosen with it; tier 4, which draws and samples none, is never charged.
     #[test]
     fn a_shadow_maps_cost_counts_in_the_tier_chosen() {
         let g = SpatialGovernor::new(16_666_667);
@@ -3610,8 +3266,6 @@ mod tests {
         assert!(g.predict(4, &tris, px, 1.0, &none) + huge[4] <= g.target_ns);
     }
 
-    /// DW-24: a view draws its map into the layer it read last or its home layer, never into one
-    /// another view used in the last two frames; with every layer another view's, none.
     #[test]
     fn a_view_never_takes_a_shadow_layer_another_view_uses() {
         let free = (u32::MAX, 0);
@@ -3646,8 +3300,6 @@ mod tests {
         assert_eq!(pick_shadow_layer(&[(8, 10)], 7, Some(3), 2, 10, &[]), None);
     }
 
-    /// DW-22: a frame the GPU will start at a low clock is predicted slower and gets a cheaper tier;
-    /// a boosted clock never gets a better tier than the usual clock would.
     #[test]
     fn the_clock_a_frame_starts_at_scales_its_prediction() {
         let mut g = SpatialGovernor::new(16_666_667);
@@ -3687,8 +3339,6 @@ mod tests {
         assert_eq!(h.predict(0, &tris, px, 1.0, &none), usual);
     }
 
-    /// DW-22: κ learns at the usual clock — boosted frames' speed and a slow clock's cost are the
-    /// clock's, so neither moves κ when the frames take what the clock says.
     #[test]
     fn kappa_learns_at_the_usual_clock() {
         let mut g = SpatialGovernor::new(16_666_667);

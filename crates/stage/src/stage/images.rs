@@ -1,30 +1,3 @@
-//! Content's pictures on the Stage (design: `04c` C7 point 3, `02d` §9.1 `TextureTable`; the
-//! contract is `lince_wire::ShellRequest::{Image, DropImage}`; DECISIONS.md DR-1–DR-4).
-//!
-//! ```text
-//! Image { slot, w, h, pixels }    Stage: validated; the newest request for a slot is the one
-//!         │                       that counts (an older one still on its way is dropped)
-//!         ▼
-//! image worker                    allocates the texture (sRGB, full mip chain) and an upload
-//!         │                       buffer, copies level 0, builds every further level in linear
-//!         ▼                       light — nothing of this runs on the Stage thread
-//! Stage                           places the texture into the array, queues the upload
-//!         │
-//!         ▼
-//! frames (output 0 carries them)  bands of rows, at most IMAGE_UPLOAD_BYTES per frame
-//!         │
-//!         ▼
-//! the frame with the last band    names the new texture in the slot's record (the old one draws
-//!                                 until then), damages the chunks that name the slot; the old
-//!                                 texture and the upload buffer go after their last frame (G5)
-//! DropImage { slot }              the record goes empty at once; FreeMsg::Surface(slot) once no
-//!                                 frame can sample it
-//! ```
-//!
-//! Which chunks name a slot: those Content flags `chunk_flags::HAS_IMAGE` are read once, when
-//! they are applied (arena memory is write-combined: reading every chunk would cost about a
-//! millisecond on a large transaction), and remembered by arena range until they are replaced.
-
 use super::Stage;
 use super::windows::UploadMem;
 use crate::geom::Rect;
@@ -40,20 +13,15 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-/// Bytes of picture copies one frame records at most (C7 point 3: the one-off upload budget of
-/// `02f` §14.2). A 4096² picture with its mips (85 MiB) lands over about 22 frames. DR-3.
 pub const IMAGE_UPLOAD_BYTES: u64 = 4 << 20;
 
-/// The output whose frames carry uploads when nothing else asks for a frame.
 const CARRIER: usize = 0;
 
 pub use crate::gpu::textures::{full_levels, image_bytes, level_size};
 
-/// Records one picture's bands of a frame: `(texture, upload buffer, bands, first, last)`.
 pub(crate) type RecordBands<'a> =
     dyn FnMut(u32, &UploadMem, &[LevelCopy], bool, bool) -> GpuResult<()> + 'a;
 
-/// A texture a slot shows (or will show).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Tex {
     tex: u32,
@@ -79,9 +47,7 @@ impl Tex {
 
 #[derive(Debug)]
 enum PendState {
-    /// At the worker.
     Preparing,
-    /// In the array; frames copy it band by band from `mem`. `level`, `row`: the next band.
     Ready {
         tex: Tex,
         mem: UploadMem,
@@ -89,8 +55,6 @@ enum PendState {
         row: u32,
         started: bool,
     },
-    /// In the array, written whole by the worker (render's DR-81): the next frame shows it, with
-    /// no band.
     Written { tex: Tex },
 }
 
@@ -100,7 +64,6 @@ struct Pending {
     size: [u32; 2],
     levels: u32,
     state: PendState,
-    /// When the request arrived: its landing time is measured from here.
     asked_at: crate::time::Ns,
 }
 
@@ -110,17 +73,12 @@ struct Slot {
     pending: Option<Pending>,
 }
 
-/// What the frame being recorded does with pictures: committed once it is submitted, undone if
-/// it is abandoned.
 #[derive(Debug, Default)]
 struct FramePlan {
-    /// Per slot: the cursor after this frame's bands, and whether that was the last band.
     steps: Vec<(u32, u64, u32, u32, bool)>,
-    /// Records switched by this frame: (slot, record before).
     switched: Vec<(u32, SurfaceGpu)>,
 }
 
-/// One job for the image worker.
 struct Job {
     slot: u32,
     id: u64,
@@ -129,13 +87,11 @@ struct Job {
     pixels: Arc<[u8]>,
 }
 
-/// What the worker made of a job: bands for frames to copy, or a texture it wrote whole.
 enum Prepared {
     Bands(UploadMem, Option<ImageTexture>),
     Written(ImageTexture),
 }
 
-/// What the worker made of a job, and the CPU it spent on it.
 struct Done {
     slot: u32,
     id: u64,
@@ -144,7 +100,6 @@ struct Done {
     cpu_ns: u64,
 }
 
-/// The image worker thread and its rings.
 struct Worker {
     tx: Sender<Job>,
     rx: Receiver<Done>,
@@ -162,22 +117,16 @@ impl Drop for Worker {
     }
 }
 
-/// Content's pictures: slots, uploads in progress, the worker.
 #[derive(Default)]
 pub(crate) struct Images {
     slots: HashMap<u32, Slot>,
-    /// Slots whose prepared upload waits for frames, in the order they became ready.
     queue: VecDeque<u32>,
     worker: Option<Worker>,
     next_id: u64,
-    /// Chunks that name pictures: arena range → (item, the image slots its prims name).
     pub(super) chunks: HashMap<ArenaRange, (ItemId, Box<[u32]>)>,
-    /// Upload buffers frames in flight still read: (last frame, buffer).
     retire: VecDeque<(u64, UploadMem)>,
     frame: Option<FramePlan>,
-    /// Scratch: the bands of one picture in one frame.
     bands: Vec<LevelCopy>,
-    /// Bytes of picture textures allocated and not dropped (mips included).
     bytes: u64,
     failed: u64,
 }
@@ -193,26 +142,18 @@ impl std::fmt::Debug for Images {
 }
 
 impl Images {
-    /// The worker finished pictures the Stage has not taken yet. The Stage's loop checks this
-    /// after it arms its wake, as it checks every ring that wakes it: a result sent while the
-    /// wake was disarmed fires nothing.
     pub(crate) fn has_mail(&self) -> bool {
         self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
     }
 
-    /// An upload waits for frames.
     pub(crate) fn has_copies(&self) -> bool {
         !self.queue.is_empty()
     }
 
-    /// Whether output `o` must compose to carry uploads.
     pub(crate) fn wants_frame(&self, o: usize) -> bool {
         o == CARRIER && self.has_copies()
     }
 
-    /// Plans this frame's bands (at most `budget` bytes, at least one row) and records them with
-    /// `rec(tex, buffer, bands, first, last)`. Returns the bytes recorded and, through `landed`,
-    /// the pictures whose last band this frame records. Nothing changes until [`Images::commit`].
     fn plan(
         &mut self,
         budget: u64,
@@ -296,8 +237,6 @@ impl Images {
     }
 }
 
-/// The chunks that name `slot`, as (row, item-local bounds). Entries whose chunk is gone (it
-/// was replaced or removed) are forgotten.
 pub(super) fn chunks_naming(
     chunks: &mut HashMap<ArenaRange, (ItemId, Box<[u32]>)>,
     items: &[ItemContent],
@@ -323,10 +262,6 @@ pub(super) fn chunks_naming(
     });
 }
 
-/// Compose step 9 for pictures, inside the frame's recording: plans and records this frame's
-/// bands, switches the record of every picture whose last band is recorded, and damages the
-/// chunks that name it, all before the frame takes its damage region (so this frame shows it).
-/// Returns the bytes of the bands.
 pub(crate) fn frame_step(
     images: &mut Images,
     tables: &mut crate::scene::Tables,
@@ -357,7 +292,6 @@ pub(crate) fn frame_step(
     Ok(bytes)
 }
 
-/// Reads the prims of a flagged chunk for the image slots they name.
 fn scan_slots(gfx: &super::gfx::Gfx, range: ArenaRange) -> Box<[u32]> {
     let mut slots: Vec<u32> = Vec::new();
     let mut buf = [Prim::rect(Kind::Rect, [0.0; 4], 0, 0, lince_wire::StyleId(0), 0, 0); 64];
@@ -412,9 +346,6 @@ fn worker_main(
     }
 }
 
-/// Whether pictures are written by the worker through the driver's host image copy (render's
-/// DR-81), where the device has it. `LINCE_STAGE_HOST_COPY=off` keeps the copy path (before-and-
-/// after runs, tests of both paths).
 fn host_copy_wanted() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -422,8 +353,6 @@ fn host_copy_wanted() -> bool {
     })
 }
 
-/// Prepares one picture: written whole into its texture where the device writes images from the
-/// host (DR-81), else its upload buffer filled for frames to copy and its texture made.
 fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<Prepared, String> {
     let [w, h] = job.size;
     let len = image_bytes(w, h, job.levels) as usize;
@@ -451,7 +380,6 @@ fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<Prepared, String>
     Ok(Prepared::Bands(mem, tex))
 }
 
-/// sRGB-encoded byte → linear light, in 1/65535.
 fn decode_table() -> &'static [u16; 256] {
     static T: std::sync::OnceLock<[u16; 256]> = std::sync::OnceLock::new();
     T.get_or_init(|| {
@@ -469,7 +397,6 @@ fn decode_table() -> &'static [u16; 256] {
     })
 }
 
-/// Linear light in 1/65535 → sRGB-encoded byte.
 fn encode_table() -> &'static [u8] {
     static T: std::sync::OnceLock<Box<[u8]>> = std::sync::OnceLock::new();
     T.get_or_init(|| {
@@ -487,8 +414,6 @@ fn encode_table() -> &'static [u8] {
     })
 }
 
-/// Halves a level: each texel is the mean of a 2 × 2 block in linear light (alpha linearly). A
-/// last odd row or column folds into its neighbour's block.
 fn downsample(src: &[u8], sw: u32, sh: u32, dst: &mut [u8], dw: u32, dh: u32) {
     let dec = decode_table();
     let enc = encode_table();
@@ -517,8 +442,6 @@ fn downsample(src: &[u8], sw: u32, sh: u32, dst: &mut [u8], dw: u32, dh: u32) {
     }
 }
 
-/// Writes level 0 (`pixels`: tightly packed RGBA8 rows) and every further level into `out`,
-/// level after level, each tightly packed.
 pub fn build_levels(pixels: &[u8], width: u32, height: u32, levels: u32, out: &mut [u8]) {
     let base = width as usize * height as usize * 4;
     out[..base].copy_from_slice(&pixels[..base]);
@@ -545,7 +468,6 @@ impl<H: Host> Stage<H> {
         &mut self.surfaces.images
     }
 
-    /// Longest side a picture may have here.
     fn max_image_side(&self) -> u32 {
         self.gfx.gpu().map_or(slots::MAX_IMAGE_SIDE, |g| {
             g.info()
@@ -560,8 +482,6 @@ impl<H: Host> Stage<H> {
         self.status.images_failed.store(i.failed, Ordering::Relaxed);
     }
 
-    /// `ShellRequest::Image`: the newest picture for `slot`. Shown once it has landed; until
-    /// then the slot keeps what it showed.
     pub(crate) fn request_image(&mut self, slot: u32, width: u32, height: u32, pixels: Arc<[u8]>) {
         let side = self.max_image_side();
         let valid = (slots::SURFACE..slots::SURFACE_END).contains(&slot)
@@ -600,8 +520,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `ShellRequest::DropImage`: the slot shows nothing from now on; it comes back to Content
-    /// once no frame can sample its texture.
     pub(crate) fn drop_image(&mut self, slot: u32) {
         self.detach_stream(slot);
         self.hide_embedded_effect(slot);
@@ -619,7 +537,6 @@ impl<H: Host> Stage<H> {
         self.retire_to_content(FreeMsg::Surface(slot));
     }
 
-    /// The upload on its way for `slot`, if any, is abandoned.
     fn cancel_image_upload(&mut self, slot: u32) {
         let Some(p) = self
             .surfaces
@@ -643,7 +560,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A picture for `slot` was refused: counted, the slot left empty, Content told.
     fn image_failed(&mut self, slot: u32) {
         self.cancel_image_upload(slot);
         if let Some(s) = self.surfaces.images.slots.get_mut(&slot)
@@ -659,7 +575,6 @@ impl<H: Host> Stage<H> {
         self.links.ui_tx.send(UiEvent::ImageFailed { slot });
     }
 
-    /// Damages, on every output, the chunks that name `slot`.
     pub(super) fn damage_image_slot(&mut self, slot: u32) {
         let mut damage = Vec::new();
         chunks_naming(
@@ -696,8 +611,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The worker finished pictures: each goes into the texture array and waits for frames.
-    /// Returns whether anything arrived. Called with the other mail of a turn.
     pub(crate) fn on_image_results(&mut self) -> bool {
         let mut done = Vec::new();
         if let Some(w) = self.surfaces.images.worker.as_mut() {
@@ -773,8 +686,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The frame `serial` that recorded this turn's bands was submitted: cursors move on, landed
-    /// pictures replace what their slot showed.
     pub(crate) fn images_committed(&mut self, serial: u64) {
         let Some(plan) = self.surfaces.images.frame.take() else {
             return;
@@ -836,8 +747,6 @@ impl<H: Host> Stage<H> {
         self.publish_image_counts();
     }
 
-    /// The frame that recorded bands was abandoned: its switches are undone; the bands are
-    /// recorded again by the next frame.
     pub(crate) fn images_rolled_back(&mut self) {
         if let Some(plan) = self.surfaces.images.frame.take() {
             for (slot, before) in plan.switched {
@@ -846,7 +755,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Frame `serial` completed: upload buffers it read go.
     pub(crate) fn images_completed(&mut self, serial: u64) {
         let r = &mut self.surfaces.images.retire;
         while r.front().is_some_and(|(s, _)| *s <= serial) {
@@ -854,8 +762,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The chunks of an item update that Content flagged as naming pictures are read for their
-    /// slots (once, as they are applied).
     pub(crate) fn note_image_chunks(&mut self, item: ItemId, patches: &[ChunkPatch]) {
         for p in patches {
             let (ChunkPatch::Summary { range, flags, .. }
@@ -874,8 +780,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// What the Stage holds for picture slot `slot`: (shown texture, size, levels, an upload on
-    /// its way). Tests.
     pub fn image_probe(&self, slot: u32) -> Option<(u32, [u32; 2], u32, bool)> {
         let s = self.surfaces.images.slots.get(&slot)?;
         let shown = s.shown.unwrap_or(Tex {

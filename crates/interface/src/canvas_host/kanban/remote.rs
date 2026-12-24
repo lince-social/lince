@@ -1,5 +1,3 @@
-//! Remote task identity is (Cell, Organ, signed publication, Record UID). Only
-//! the authenticated peer publishes these rows and acknowledges property edits.
 use super::*;
 use lince_content::{
     place::SpawnMode,
@@ -54,8 +52,6 @@ pub(in crate::canvas_host) fn remote_query(fields: &BTreeMap<String, Json>) -> b
         .and_then(blueprint_source)
         .is_some()
 }
-/// Only the Organ contact itself belongs to the local Cell. UIDs in the
-/// Organ's Protein filters name Records on that Organ.
 pub(super) fn references(
     cfg: &Json,
     remote: bool,
@@ -85,7 +81,6 @@ pub(super) fn references(
     Ok(())
 }
 
-/// A selector owned by another Organ can never act on local Stage Record IDs.
 pub(crate) fn boundary(n: &NewItem) -> (bool, bool) {
     if text_setting(n, REMOTE).is_some() {
         return (true, true);
@@ -109,7 +104,6 @@ struct Publication {
     ids: Vec<u64>,
 }
 impl Publication {
-    /// The publication in `data`, its rows kept in the store as Records of their own (`ids`).
     fn from(w: &mut World, board: ItemId, host: &str, data: &Json) -> Option<Arc<Self>> {
         let (lease, rows) = (
             data["lease"].as_str()?.to_owned(),
@@ -361,21 +355,13 @@ fn projected_query(raw: &str, cfg: &Json) -> Result<Json, String> {
     serde_json::to_value(query).map_err(|e| e.to_string())
 }
 
-/// The source Areas of boards that read another Organ, by item: their board and that Organ (the
-/// edit panel's Protein section of a source Area finds its board here).
 #[derive(Default)]
 struct Sources(RefCell<BTreeMap<ItemId, (Pid, String)>>);
 
-/// The board and Organ of source Area `area`, when its board reads another Organ.
 pub(super) fn source_of(w: &World, area: ItemId) -> Option<(Pid, String)> {
     w.ext::<Sources>()?.0.borrow().get(&area).cloned()
 }
 
-/// The old Protein login (`protein_area/login.rs` at `51684cbe`, in the Area panel): in its own
-/// box (the panel colour, a 1 px accent border, padded 12, rows 8 apart, at most 400 wide) the
-/// state as a 20 px heading, "Organ: …", the connection's status, Username and Password with
-/// "Log in" and its note while the Organ asks for a login, and "Connect again". One login unlocks
-/// every board and Area reading that Organ: their feeds follow again.
 pub(super) fn login_form(w: &mut World, parent: NodeIdx, board: Pid, host: &str, name: &str) {
     let Some(state) = w.ext::<Boards>().and_then(|all| {
         all.0
@@ -503,7 +489,6 @@ pub(super) fn login_form(w: &mut World, parent: NodeIdx, board: Pid, host: &str,
     connect(w);
 }
 
-/// The old login form's button: the panel colour, a 1 px accent border, padded 8, a 16 px label.
 fn login_button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 'static) {
     let b = w.node(
         parent,
@@ -638,8 +623,6 @@ pub(super) fn declare(w: &mut World, item: ItemId, n: &NewItem, host: String) ->
     true
 }
 
-/// The cards of one Area of a board reading another Organ: that Organ's published Records the
-/// Area holds, as the same Record cards a local board shows (`remote_cards`).
 pub(super) struct Cards(Option<(Rc<State>, usize)>);
 impl Cards {
     pub(super) fn place(self, w: &mut World, item: ItemId, width: f32) {
@@ -692,7 +675,6 @@ impl Cards {
     }
 }
 
-/// `None` when `n`'s board reads this Cell.
 pub(super) fn area(
     w: &mut World,
     item: ItemId,

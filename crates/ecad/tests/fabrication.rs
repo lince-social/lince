@@ -26,12 +26,6 @@ fn pcb_export_roundtrip() {
     assert!(export(&d, 0).is_err());
 }
 
-/// `b43` places nothing mirrored, and every one of its terminals is a plated hole through the
-/// board, whose copper reaches the whole stack from either face. Nothing a mirror can change
-/// reaches this card, so its delivery is byte for byte the one published before a mirrored
-/// placement was accounted for anywhere. Both ends of that are asserted: the design, where every
-/// land's delivered face equals the face it states, and the artworks, where every land is flashed
-/// on those faces and on no other.
 #[test]
 fn b43_carries_no_mirrored_placement_so_its_delivery_is_unchanged() {
     let doc = Document::reopen(include_bytes!("fixtures/b43.json")).unwrap();
@@ -144,8 +138,6 @@ fn unsupported_last_pad_or_inexact_placement_refuses_the_whole_export() {
     );
 }
 
-/// The divider card with one more occurrence, `U4` at (34, 18) mm turned `turn_mdeg`: one
-/// surface terminal per `(offset, land, land turn)`, every one left unconnected.
 fn with_lands(turn_mdeg: i32, lands: &[(lince_ecad::Point, lince_ecad::Land, i32)]) -> Document {
     use lince_ecad::{Instance, LayerSet, Part, Role, Terminal};
     let mut doc = lince_ecad::prototype::divider_board().expect("the accepted card");
@@ -193,10 +185,6 @@ fn with_lands(turn_mdeg: i32, lands: &[(lince_ecad::Point, lince_ecad::Land, i32
     doc
 }
 
-/// IPC-D-356 states a test point to 1 µm. A land that the board turns 30° is rarely on whole
-/// micrometres, so its point is rounded, as KiCad rounds its own; the export is refused only
-/// where rounding changes what the record says: a point carried off the land it tests, or two
-/// distinct points stated as one. Each refusal names the pads.
 #[test]
 fn a_test_point_is_rounded_to_the_micrometre_unless_that_changes_what_it_tests() {
     use lince_ecad::Land;
@@ -237,9 +225,6 @@ fn a_test_point_is_rounded_to_the_micrometre_unless_that_changes_what_it_tests()
     export(&doc, doc.revision()).expect("two points a micrometre apart stay two");
 }
 
-/// A terminal that joins two package contacts, as a ground repeated on an exposed pad does, is
-/// copper on two lands, and every delivery carries both: the second under its own pad name and
-/// on the terminal's net, in the copper, the mask, the test records and the IPC-2581 document.
 #[test]
 fn a_terminal_with_a_second_contact_is_delivered_by_every_format() {
     use lince_ecad::{
@@ -305,7 +290,6 @@ fn a_terminal_with_a_second_contact_is_delivered_by_every_format() {
     );
 }
 
-/// `G_Test`: a ground function on symbol pins 3 and 5, and a shield lug on pin 1.
 const G_SYMBOL: &str = r#"(kicad_symbol_lib (version 20260206) (generator "lince")
   (symbol "G_Test"
     (symbol "G_Test_1_1"
@@ -313,8 +297,6 @@ const G_SYMBOL: &str = r#"(kicad_symbol_lib (version 20260206) (generator "lince
       (pin power_in line (at 0 0 0) (length 2.54) (name "GND") (number "3"))
       (pin power_in line (at 0 2.54 0) (length 2.54) (name "GND") (number "5")))))"#;
 
-/// Its package: the ground on surface pads 3 and 5 and on the exposed pad `EP`, which states
-/// copper and mask but no paste; the shield lug on plated holes 1 and 6.
 const G_FOOTPRINT: &str = r#"(footprint "G_Test"
   (version 20260206)
   (generator "lince")
@@ -344,9 +326,6 @@ fn mapping(
     }
 }
 
-/// The divider card with `G_Test` imported through its manifest and placed as U4, unturned on
-/// the front at (34, 18) mm: terminal 1 joins pads 3, 5 and `EP` on a net `GND` of its own,
-/// terminal 2 joins lugs 1 and 6 on `SHIELD`.
 fn with_grounded_part() -> Document {
     use lince_ecad::{
         Instance, Net, Role,
@@ -395,7 +374,6 @@ fn with_grounded_part() -> Document {
     doc
 }
 
-/// The D-code an artwork defines `definition` under, as `D<n>`.
 fn tool(artwork: &str, definition: &str) -> String {
     let line = artwork
         .lines()
@@ -404,10 +382,6 @@ fn tool(artwork: &str, definition: &str) -> String {
     format!("D{}", &line[4..line.len() - definition.len() - 2])
 }
 
-/// Every package contact of every terminal reaches every output: a ground joining pads 3 and 5
-/// and the exposed pad `EP`, and a shield lug repeated on a second plated hole. Every value below
-/// is worked out by hand from the footprint: U4 is unturned at (34, 18) mm, so a pad stands at
-/// that point plus its footprint position, and every format writes it y up.
 #[test]
 fn an_exposed_pad_and_a_repeated_ground_reach_every_output() {
     use lince_ecad::{

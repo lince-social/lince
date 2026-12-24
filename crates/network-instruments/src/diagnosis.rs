@@ -1,25 +1,3 @@
-//! Diagnosing a circuit fault (Workspace stage 118; EWB.T03, EB.R11, DEB.4, D15a.1).
-//!
-//! A finding belongs to one of five classes, and the classes are never merged:
-//!
-//! | Class | What it means | Where it comes from |
-//! | --- | --- | --- |
-//! | [`Class::Wiring`] | The circuit as drawn: a missing or doubled reference, a dangling or floating net, a source with no return, a shorted source, a loop of capacitors, a cut set of current constraints | [`check`], before any solve |
-//! | [`Class::Model`] | A part the native solver has no equations for, or a parameter outside its model's domain | [`check`] |
-//! | [`Class::Solver`] | The native solver could not solve a circuit it accepted: a singular matrix, Newton not converging, a step below 1 ns, a group too large | The solve, with the solver's own error ([`Reason`]) |
-//! | [`Class::Rating`] | An authored rating exceeded: above its limit, and for how long against its dwell; or one this record cannot observe | The run ([`crate::watch::Watch`]) or a record ([`evaluate`]) |
-//! | [`Class::Damage`] | A part put into the damage state its rating defines | The run, when a rating trips |
-//!
-//! Every finding names the parts and terminals it is about, the nets, the limits involved (a
-//! parameter's domain, a rating with its dwell and the value observed) and, for a rating, the
-//! damage state the part's author defined, if any. Nothing is inferred for a part that has no
-//! rating: there is no universal current limit and no universal burn-out.
-//!
-//! A breach is a report about a limit and a damage state is a prediction about a part: they are
-//! two findings of two classes and are never merged. [`evaluate`] reads a recorded capture and
-//! changes nothing at all, so a breach found there cannot alter conduction; only the run
-//! ([`crate::watch::Watch`]), applying a damage model an author wrote, does that.
-
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use lince_network_solver::{ElementId, Error, Model, Node};
@@ -27,14 +5,12 @@ use lince_network_solver::{ElementId, Error, Model, Node};
 use crate::capture::Capture;
 use crate::probe::ProbeId;
 
-/// One end of a two-terminal part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum End {
     A,
     B,
 }
 
-/// A terminal of a part, and the net it is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminal {
     pub part: ElementId,
@@ -42,24 +18,16 @@ pub struct Terminal {
     pub net: Node,
 }
 
-/// The model a part's author chose.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartModel {
-    /// One of the native solver's models.
     Native(Model),
-    /// A model the native solver has no equations for: a transistor, an operational amplifier,
-    /// a vendor's SPICE subcircuit. It is never replaced by an ideal element.
     Other { kind: String },
 }
 
-/// What a rating limits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rated {
-    /// The current through the part, either way.
     Current,
-    /// The voltage across the part, either polarity.
     Voltage,
-    /// The power the part absorbs or delivers.
     Power,
 }
 
@@ -81,20 +49,13 @@ impl Rated {
     }
 }
 
-/// A damage state a part's author defined: the model the part takes when its rating trips.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Damage {
     pub name: String,
     pub model: Model,
-    /// An imposed failure rule (a threshold and a dwell chosen by the author), not damage
-    /// physics validated for the part. It is said so wherever it is shown.
     pub imposed: bool,
 }
 
-/// An authored rating: the threshold-plus-dwell fault rule of one part. The condition is the
-/// magnitude of the rated quantity above `limit`; it must hold without a break for `dwell_ns` of
-/// simulated time before the fault; it clears when the magnitude is at or below `limit`. A
-/// tripped rating stays latched until it is reset.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rating {
     pub rated: Rated,
@@ -103,7 +64,6 @@ pub struct Rating {
     pub damage: Option<Damage>,
 }
 
-/// A two-terminal part of a circuit. Positive current flows from `a` to `b`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
     pub id: ElementId,
@@ -115,7 +75,6 @@ pub struct Part {
 }
 
 impl Part {
-    /// A part with one of the native solver's models.
     pub fn native(id: ElementId, name: &str, a: Node, b: Node, model: Model) -> Part {
         Part {
             id,
@@ -127,7 +86,6 @@ impl Part {
         }
     }
 
-    /// A part whose model the native solver does not have.
     pub fn other(id: ElementId, name: &str, a: Node, b: Node, kind: &str) -> Part {
         Part {
             id,
@@ -141,7 +99,6 @@ impl Part {
         }
     }
 
-    /// The part with one more rating.
     pub fn rated(mut self, rating: Rating) -> Part {
         self.ratings.push(rating);
         self
@@ -170,7 +127,6 @@ impl Part {
     }
 }
 
-/// An authored circuit: its parts and its reference nets (one per connected group).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Circuit {
     pub authority: u64,
@@ -183,13 +139,11 @@ impl Circuit {
         self.parts.iter().find(|p| p.id == id)
     }
 
-    /// The part's name, or its id when there is no such part.
     pub fn name(&self, id: ElementId) -> String {
         self.part(id)
             .map_or_else(|| format!("part {id}"), |p| p.name.clone())
     }
 
-    /// "Name.a at net 1".
     pub fn terminal_text(&self, t: Terminal) -> String {
         let end = match t.end {
             End::A => "a",
@@ -199,7 +153,6 @@ impl Circuit {
     }
 }
 
-/// The class of a finding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
     Wiring,
@@ -221,28 +174,18 @@ impl Class {
     }
 }
 
-/// Whether a finding stops the solve, or the circuit solves with something wrong in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
-    /// The circuit cannot be solved as it is, or a fault has happened.
     Error,
-    /// The circuit solves, but part of it carries no current or floats, or a rating is exceeded
-    /// with its dwell still running.
     Warning,
 }
 
-/// Why the native solver failed, from its own error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
-    /// The equations are singular: a node voltage or a source current is not determined.
     Singular,
-    /// Newton's iteration did not converge, even with source and conductance stepping.
     NotConverged,
-    /// The integrator's error control asked for a step below one nanosecond.
     StepTooSmall,
-    /// The group is above the solver's bound of unknowns or elements.
     TooLarge,
-    /// The solver refused the circuit for another reason.
     Refused(Error),
 }
 
@@ -273,52 +216,28 @@ impl Reason {
     }
 }
 
-/// What a finding is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// Two parts share an id.
     DuplicateId,
-    /// A reference that is no net of the circuit, or is named twice.
     UnknownReference(Node),
-    /// A connected group with no reference net.
     MissingReference,
-    /// A connected group with more than one reference net.
     MultipleReferences,
-    /// A net that only one terminal touches: an open end.
     DanglingNet(Node),
-    /// A net with no DC path to its group's reference (only capacitors, current sources or open
-    /// switches lead to it): its voltage is set by stored charge alone.
     FloatingNet(Node),
-    /// A voltage source whose terminals are joined by no other path (open switches do not
-    /// count): it drives no current, the return is missing.
     OpenLoop,
-    /// A voltage source in a loop of ideal voltage constraints (other sources, capacitors'
-    /// initial voltages), or with both terminals on one net.
     ShortedSource,
-    /// A loop of capacitors alone: their initial voltages over-determine the loop.
     CapacitorLoop,
-    /// A current source or an inductor whose terminals are joined only through other current
-    /// constraints: the currents meeting at a node are over-determined.
     CurrentCutset,
-    /// A model the native solver does not have.
     UnsupportedModel,
-    /// A parameter outside its model's domain.
     OutOfDomain,
-    /// The solver failed, with its reason.
     SolverFailure(Reason),
-    /// An authored rating exceeded: the excursion's onset, when it cleared (shorter than the
-    /// dwell) or when it faulted (it held for the dwell).
     RatingExceeded {
         rated: Rated,
         onset_ns: u64,
         cleared_ns: Option<u64>,
         fault_ns: Option<u64>,
     },
-    /// A part put into the damage state its rating defines.
     Damaged,
-    /// An authored rating this record says nothing about: no channel carries the part's voltage,
-    /// or the rated quantity cannot be derived from a voltage for the part's model. It is
-    /// neither met nor exceeded, and it is not a failure.
     Unobserved { rated: Rated },
 }
 
@@ -374,34 +293,25 @@ impl Kind {
     }
 }
 
-/// What a limit allows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Bound {
-    /// Strictly above the value.
     Above(f64),
-    /// At or above the value.
     AtLeast(f64),
-    /// Any finite number.
     Finite,
-    /// A magnitude at or below the value: a rating.
     AtMost(f64),
 }
 
-/// A limit involved in a finding: a model parameter's domain, or a rating with its dwell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limit {
     pub part: ElementId,
     pub quantity: &'static str,
     pub unit: &'static str,
     pub bound: Bound,
-    /// How long the rated quantity may stay beyond the bound before the fault.
     pub dwell_ns: Option<u64>,
-    /// The value seen: the parameter, or the rated quantity when the finding was raised.
     pub observed: Option<f64>,
 }
 
 impl Limit {
-    /// "current ≤ 10.000 mA for 1.000 ms (seen 29.821 mA)".
     pub fn text(&self) -> String {
         let bound = match self.bound {
             Bound::Above(v) => format!("> {}", si(v, self.unit)),
@@ -420,17 +330,14 @@ impl Limit {
     }
 }
 
-/// A diagnosis: what is wrong, where, and against which limits.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     pub kind: Kind,
-    /// Simulated time, for what the run raised.
     pub at_ns: Option<u64>,
     pub parts: Vec<ElementId>,
     pub terminals: Vec<Terminal>,
     pub nets: Vec<Node>,
     pub limits: Vec<Limit>,
-    /// The damage state defined for the part, linked to a rating or a damage finding.
     pub damage: Option<Damage>,
     pub text: String,
 }
@@ -465,7 +372,6 @@ impl Finding {
         self
     }
 
-    /// The finding's links, as one line: its terminals, its limits and its damage state.
     pub fn links(&self, circuit: &Circuit) -> String {
         let mut out = Vec::new();
         if !self.terminals.is_empty() {
@@ -494,7 +400,6 @@ impl Finding {
     }
 }
 
-/// A value with an SI prefix: "29.821 mA", "1.000 GΩ".
 pub fn si(value: f64, unit: &str) -> String {
     let a = value.abs();
     let (scale, prefix) = if !a.is_finite() || a == 0. {
@@ -519,7 +424,6 @@ pub fn si(value: f64, unit: &str) -> String {
     format!("{:.3} {prefix}{unit}", value * scale)
 }
 
-/// A span of simulated time: "1.000 ms", "600.000 µs", "40 ns".
 pub fn duration(ns: u64) -> String {
     if ns >= 1_000_000 {
         format!("{:.3} ms", ns as f64 / 1e6)
@@ -530,8 +434,6 @@ pub fn duration(ns: u64) -> String {
     }
 }
 
-/// The parameter of a native model outside its domain, as the solver's own validity check
-/// judges it: the quantity, its unit, the bound and the value.
 pub fn out_of_domain(m: Model) -> Option<(&'static str, &'static str, Bound, f64)> {
     let positive = |v: f64| v.is_finite() && v > 0.;
     match m {
@@ -575,7 +477,6 @@ pub fn out_of_domain(m: Model) -> Option<(&'static str, &'static str, Bound, f64
     }
 }
 
-/// Disjoint sets over net indices.
 struct Sets(Vec<usize>);
 
 impl Sets {
@@ -591,7 +492,6 @@ impl Sets {
         i
     }
 
-    /// Joins two sets; false when they were one already.
     fn join(&mut self, a: usize, b: usize) -> bool {
         let (a, b) = (self.find(a), self.find(b));
         if a == b {
@@ -602,15 +502,12 @@ impl Sets {
     }
 }
 
-/// A connected group of the circuit: its parts (indices into [`Circuit::parts`]), nets and the
-/// references among them.
 pub(crate) struct Component {
     pub parts: Vec<usize>,
     pub nets: Vec<Node>,
     pub references: Vec<Node>,
 }
 
-/// Every net and the terminals on it.
 fn nets(parts: &[Part]) -> BTreeMap<Node, Vec<Terminal>> {
     let mut nets = BTreeMap::<Node, Vec<Terminal>>::new();
     for p in parts {
@@ -621,7 +518,6 @@ fn nets(parts: &[Part]) -> BTreeMap<Node, Vec<Terminal>> {
     nets
 }
 
-/// The connected groups of a circuit, in the order of their lowest net.
 pub(crate) fn components(circuit: &Circuit) -> Vec<Component> {
     let nets = nets(&circuit.parts);
     let index: BTreeMap<Node, usize> = nets.keys().enumerate().map(|(i, &n)| (n, i)).collect();
@@ -653,8 +549,6 @@ pub(crate) fn components(circuit: &Circuit) -> Vec<Component> {
     out
 }
 
-/// The parts along a path from `from` to `to` over `edges` (part index, one end, the other),
-/// breadth first; empty when the two are one net.
 fn route(edges: &[(usize, Node, Node)], from: Node, to: Node) -> Option<Vec<usize>> {
     if from == to {
         return Some(Vec::new());
@@ -707,9 +601,6 @@ fn open_switch(p: &Part) -> bool {
     matches!(p.native_model(), Some(Model::Switch { closed: false, .. }))
 }
 
-/// Whether the part carries a direct current: not a capacitor, a current source or an open
-/// switch. A part with an unsupported model is taken to conduct, so it raises no floating net
-/// of its own.
 fn conducts_dc(p: &Part) -> bool {
     !matches!(
         p.native_model(),
@@ -717,7 +608,6 @@ fn conducts_dc(p: &Part) -> bool {
     )
 }
 
-/// The design checks: wiring and models, before any solve.
 pub fn check(circuit: &Circuit) -> Vec<Finding> {
     let parts = &circuit.parts;
     let mut out = Vec::new();
@@ -959,8 +849,6 @@ fn list(nets: &[Node]) -> String {
         .join(", ")
 }
 
-/// A solver failure on the group of `parts`, linked to what the design checks found in that
-/// group, if anything; otherwise to all the group's terminals.
 pub(crate) fn failure(
     circuit: &Circuit,
     parts: &[ElementId],
@@ -1017,19 +905,11 @@ pub(crate) fn failure(
     f
 }
 
-/// The findings of a circuit at its start: the design checks, then the solve of each connected
-/// group that has no model finding, at time 0 with the authored initial conditions.
 pub fn diagnose(circuit: &Circuit) -> Vec<Finding> {
     let watch = crate::watch::Watch::new("diagnosis", circuit.clone(), Default::default());
     watch.design().to_vec()
 }
 
-/// The rated quantity of a part at `volts` across it, from the part's authored model: the same
-/// relation the solver uses, evaluated on a recorded voltage instead of on live state.
-///
-/// A current and a power need the model to turn a voltage into a current, so a part whose
-/// current is a branch unknown (a source, a capacitor, an inductor) has none here and is
-/// reported as [`Kind::Unobserved`] rather than guessed at.
 fn rated_at(model: Model, rated: Rated, volts: f64) -> Option<f64> {
     let amps = match model {
         Model::Resistor { ohms } => Some(volts / ohms),
@@ -1051,8 +931,6 @@ fn rated_at(model: Model, rated: Rated, volts: f64) -> Option<f64> {
     }
 }
 
-/// One excursion of one rating over a record: when it went above its limit, when it came back
-/// within it, when the dwell ran out, and the largest magnitude seen while it lasted.
 struct Episode {
     onset_ns: u64,
     cleared_ns: Option<u64>,
@@ -1060,8 +938,6 @@ struct Episode {
     peak: f64,
 }
 
-/// Every excursion of one rating over the record, in time order. The last one is open when the
-/// record ends while the condition still holds: neither cleared nor faulted.
 fn episodes(
     model: Model,
     rating: &Rating,
@@ -1115,32 +991,6 @@ fn episodes(
     out
 }
 
-/// Evaluate ratings over recorded solver samples. A breach is a report about a limit; only an
-/// explicitly authored damage model changes conduction.
-///
-/// `channel_of` names, for each part, the capture channel carrying the voltage across it
-/// (terminal a against terminal b). The rated current and power are derived from the part's
-/// authored model at that voltage, the way the solver relates them; a capture records numbers,
-/// so nothing else could tell which quantity a channel holds.
-///
-/// The rule is the authored one: the magnitude of the rated quantity above the limit, held
-/// without a break for the dwell. The onset and the clearing are the samples they are seen at,
-/// and the fault is at onset plus dwell — the instant the rating names — once a sample at or
-/// past it shows the condition still holding. A record whose samples are coarser than a dwell
-/// can only say what its samples say; it never invents a crossing between two of them. A dwell
-/// of zero faults at the onset. A tripped rating is latched, as in a run, so it is reported once.
-///
-/// Four outcomes stay apart:
-///
-/// | Finding | Class | What it is |
-/// | --- | --- | --- |
-/// | [`Kind::RatingExceeded`] | [`Class::Rating`] | A breach: a report about a limit, with its onset, its clearing or its fault |
-/// | [`Kind::Damaged`] | [`Class::Damage`] | A prediction from the damage model the author wrote, only where a fault was established |
-/// | [`Kind::Unobserved`] | [`Class::Rating`] | No channel carries the part's voltage, or its model cannot give the rated quantity: neither met nor exceeded |
-/// | [`Kind::UnsupportedModel`] | [`Class::Model`] | The native solver has no equations for the part: no rating verdict at all, and not a failing part |
-///
-/// This function borrows the record and the circuit and writes to neither: every sample and
-/// every element is bit-identical afterwards, breach or no breach.
 pub fn evaluate(
     capture: &Capture,
     circuit: &Circuit,
@@ -1210,7 +1060,6 @@ pub fn evaluate(
     out
 }
 
-/// One excursion as findings: the breach, and the damage the author's model predicts.
 fn reported(part: &Part, rating: &Rating, episode: &Episode, limit: Limit) -> Vec<Finding> {
     let seen = Limit {
         observed: Some(episode.peak),

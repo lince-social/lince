@@ -1,5 +1,3 @@
-//! Transfer settlement preparation and authorized private applications.
-
 mod handoff;
 mod policies;
 
@@ -19,7 +17,6 @@ use store::{
     transfer_effects::Group,
 };
 
-/// Returns the primary effect amounts, or evaluates the formula without an effects group.
 pub(super) fn effect_amounts(
     group: Option<&Group>,
     formula: &str,

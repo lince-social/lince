@@ -1,28 +1,3 @@
-//! Known-answer self-tests: the selected program is **run**, confined by `lince-worker`, on a tiny
-//! input whose answer is known, and the answer it gives is compared with that one.
-//!
-//! | Tool | Input | Known answer |
-//! | --- | --- | --- |
-//! | `ngspice` | [`DIVIDER`]: 10 V over two 1 kΩ resistors, `op`, `print v(mid)` | `v(mid)` = 5 V |
-//! | `iverilog` with `vvp` | [`ADDER`] and [`BENCH`]: an 8-bit adder given 3 + 4, then 20 + 22 | `sum` is 7, then 42 |
-//! | `kicad-cli` | the published Divider example's sheet and project | its netlist joins J1.2 to the net SENSE |
-//! | `cargo` | [`CRATE`]: a crate with no dependency whose build script computes 1 + … + 6, doubled, built offline for this host | the build script wrote `42`, and the linked program is an ELF that carries it |
-//! | `espflash` | [`FIRMWARE`], a small known ESP32-C3 ELF, `save-image --chip esp32c3` | the merged image begins with 0xE9 and the C3's chip id; its application at 0x10000 enters where the ELF does |
-//! | `esptool` | the same ELF, `elf2image --chip esp32c3` | the image begins with 0xE9, names the C3 and enters where the ELF does |
-//!
-//! `esptool` has one reviewed invocation, `elf2image`; no `image_info` adapter is reviewed, so the
-//! esptool check reads the header of the image it wrote rather than asking esptool to read one.
-//!
-//! Each run goes through the same reviewed adapters a job uses (`ngspice.batch`,
-//! `icarus.elaborate`, `icarus.compile`, `icarus.simulate`): fixed `argv`, sealed inputs, a scratch folder, the
-//! confining shim, the adapter's limits. Nothing here widens them. A program that starts and
-//! answers something else **fails** the self-test, and so does one that cannot be started
-//! confined: a self-test that did not run proves nothing.
-//!
-//! Icarus is two programs. `iverilog` compiles and `vvp` runs what it compiled, so the Icarus
-//! self-test needs both selected and verified in the Tools view; it is the same run whichever of
-//! the two it is started from.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -30,20 +5,12 @@ use lince_worker::tool::profile::Profile;
 use lince_worker::tool::{self, Adapter, Invocation, cargo, icarus, kicad, ngspice};
 use lince_worker::{Budget, Cancel, Closure, ContentDir, Input, Outcome2, SealedBlob};
 
-/// The known ESP32-C3 program the image self-tests turn into images: Devices' bench firmware,
-/// built for RISC-V from its committed Rust source, entering at 0x4200_0000 (flash-mapped
-/// instruction memory) with its data in the C3's internal RAM.
 pub(crate) const FIRMWARE: &[u8] = lince_ailuros::project::counter::ELF;
 
-/// The C3's chip id in an ESP image's extended header (`ESP_CHIP_ID_ESP32C3`).
 const C3_CHIP_ID: u16 = 5;
 
-/// Where `espflash save-image --merge` places the application: the factory partition of its
-/// default partition table.
 const APPLICATION_OFFSET: usize = 0x1_0000;
 
-/// The crate the cargo self-test builds: no dependency, a build script that computes the answer
-/// and a program that carries it. Paths are the project-relative ones the tree is staged at.
 pub(crate) const CRATE: [(&str, &str); 5] = [
     (
         cargo::MANIFEST,
@@ -77,10 +44,8 @@ pub(crate) const CRATE: [(&str, &str); 5] = [
     ),
 ];
 
-/// What the crate's build script must have written.
 const CARGO_ANSWER: &str = "42";
 
-/// One known-answer run, with every program it needs resolved on the Content thread.
 pub(crate) enum Known {
     Openroad(Program),
     Sta(Program),
@@ -96,7 +61,6 @@ pub(crate) enum Known {
 }
 
 impl Known {
-    /// Runs it, confined by `shim`: what it found, or why it failed.
     pub(crate) fn run(self, shim: &Path) -> Result<String, String> {
         match self {
             Known::Openroad(program) => silicon::layout(&program, shim),
@@ -155,7 +119,6 @@ impl Known {
     }
 }
 
-/// The published Divider example's sheet and project file, as the archive carries them.
 pub(crate) fn divider_sources() -> Result<(Vec<u8>, Vec<u8>), String> {
     let example =
         super::super::validated(super::super::EXAMPLE.to_vec(), super::super::EXAMPLE_NAME)?;
@@ -172,21 +135,16 @@ pub(crate) fn divider_sources() -> Result<(Vec<u8>, Vec<u8>), String> {
     ))
 }
 
-/// The two-resistor divider ngspice solves: element cards only, no title (ngspice::deck writes it).
 pub(crate) const DIVIDER: &str = "V1 in 0 DC 10\nR1 in mid 1k\nR2 mid 0 1k\n";
 
-/// The vector the divider prints and the volts it must read.
 const DIVIDER_VECTOR: &str = "v(mid)";
 const DIVIDER_VOLTS: f64 = 5.0;
 
-/// The design Icarus compiles: one 8-bit adder.
 pub(crate) const ADDER: &str = "module adder(input [7:0] a, input [7:0] b, output [7:0] sum);
   assign sum = a + b;
 endmodule
 ";
 
-/// The testbench, `tb` as `icarus.compile`'s `-s tb` names it: 3 + 4, then 20 + 22, dumped to the
-/// `pixels.vcd` `icarus.simulate` adopts.
 pub(crate) const BENCH: &str = "`timescale 1ns/1ns
 module tb;
   reg [7:0] a;
@@ -203,10 +161,8 @@ module tb;
 endmodule
 ";
 
-/// The values `sum` must take, in order.
 const SUMS: [u64; 2] = [7, 42];
 
-/// What a tool's known-answer self-test runs on, in words, or `None` when this build has none.
 pub(crate) fn input_of(tool: &str) -> Option<&'static str> {
     match tool {
         "openroad" => Some("one buffer in a two-port layout with a declared LEF footprint"),
@@ -235,14 +191,12 @@ pub(crate) fn input_of(tool: &str) -> Option<&'static str> {
     }
 }
 
-/// One selected program: where its grant leads and the version stated for it.
 #[derive(Clone, Debug)]
 pub(crate) struct Program {
     pub(crate) path: PathBuf,
     pub(crate) version: String,
 }
 
-/// Runs ngspice on [`DIVIDER`] and checks `v(mid)`.
 pub(crate) fn ngspice(program: &Program, shim: &Path) -> Result<String, String> {
     let deck = ngspice::deck(
         DIVIDER,
@@ -265,9 +219,6 @@ pub(crate) fn ngspice(program: &Program, shim: &Path) -> Result<String, String> 
     divider_answer(&String::from_utf8_lossy(print))
 }
 
-/// A VVP module scope names the instance and its module type, in that
-/// order. Require the two scopes of the self-test design before running
-/// the separate simulation job. Never execute the design-only listing.
 fn check_elaboration(top: &[u8]) -> Result<(), String> {
     let listing = String::from_utf8_lossy(top);
     for (instance, module) in [("lince_top", "lince_top"), ("dut", "adder")] {
@@ -282,8 +233,6 @@ fn check_elaboration(top: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Exercise the design-only top separately. Compiling the testbench does
-/// not prove that the elaboration adapter can resolve the selected hierarchy.
 pub(crate) fn icarus(iverilog: &Program, vvp: &Program, shim: &Path) -> Result<String, String> {
     let design = format!("{ADDER}
 module lince_top(input [7:0] a, input [7:0] b, output [7:0] sum);
@@ -326,8 +275,6 @@ endmodule
     adder_answer(&String::from_utf8_lossy(trace))
 }
 
-/// Verify the selected binary inside the same confinement as the known-answer run.
-/// The caller checks the installation fingerprints across both operations.
 fn check_version(name: &str, program: &Program, shim: &Path) -> Result<(), String> {
     let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder could be made: {e}"))?;
     let invocation = tool::prepare_version(name, scratch.path()).map_err(|e| e.words())?;
@@ -337,7 +284,6 @@ fn check_version(name: &str, program: &Program, shim: &Path) -> Result<(), Strin
         .map_err(RunError::words)
 }
 
-/// One confined run of `adapter` by `program` on `inputs`: the bytes of every adopted output.
 pub(crate) fn confined(
     id: &'static str,
     inputs: Vec<(&'static str, Vec<u8>)>,
@@ -393,8 +339,6 @@ fn adapter_of(id: &'static str) -> Result<&'static Adapter, String> {
     tool::adapter(id).ok_or_else(|| format!("{id} is not registered in this build"))
 }
 
-/// Runs a prepared invocation by `program`, confined by `shim`, under the adapter's own limits:
-/// the bytes of every adopted output.
 fn execute(
     adapter: &'static Adapter,
     invocation: Invocation,
@@ -433,7 +377,6 @@ fn execute(
     }
 }
 
-/// Exports the Divider's netlist with kicad-cli and checks that J1.2 is on SENSE.
 fn kicad_cli(
     program: &Program,
     sheet: Vec<u8>,
@@ -453,7 +396,6 @@ fn kicad_cli(
     netlist_answer(netlist)
 }
 
-/// Whether a KiCad XML netlist joins J1.2 to the net SENSE (a hierarchical `/SENSE` included).
 fn netlist_answer(bytes: &[u8]) -> Result<String, String> {
     let netlist = kicad::read_kicadxml(bytes, kicad::ReadLimits::DEFAULT)?;
     let sense = netlist
@@ -472,8 +414,6 @@ fn netlist_answer(bytes: &[u8]) -> Result<String, String> {
     Ok("kicad-cli exported the published Divider's netlist: J1.2 is on SENSE".to_owned())
 }
 
-/// Builds [`CRATE`] offline for this host with the selected cargo, confined, and checks what its
-/// build script wrote and the program it linked.
 fn cargo_build(program: &Program, shim: &Path) -> Result<String, String> {
     let adapter = adapter_of(cargo::BUILD.id)?;
     if !adapter.reviewed.contains(&program.version.as_str())
@@ -515,7 +455,6 @@ fn cargo_build(program: &Program, shim: &Path) -> Result<String, String> {
     cargo_answer(&answer, &binary)
 }
 
-/// Whether the build script's answer and the linked program are the known ones.
 fn cargo_answer(answer: &str, binary: &[u8]) -> Result<String, String> {
     if answer != CARGO_ANSWER {
         return Err(format!(
@@ -537,7 +476,6 @@ fn cargo_answer(answer: &str, binary: &[u8]) -> Result<String, String> {
     )
 }
 
-/// The first file named `name` under `dir`, at most `depth` folders down; links are not followed.
 fn find(dir: &Path, name: &str, depth: usize) -> Option<PathBuf> {
     let entries = std::fs::read_dir(dir).ok()?;
     let mut folders = Vec::new();
@@ -558,7 +496,6 @@ fn find(dir: &Path, name: &str, depth: usize) -> Option<PathBuf> {
         .find_map(|folder| find(&folder, name, depth - 1))
 }
 
-/// `espflash save-image --chip esp32c3` of [`FIRMWARE`], and its image checked.
 fn espflash(program: &Program, shim: &Path) -> Result<String, String> {
     let outputs = confined(
         "espflash.save-image",
@@ -573,7 +510,6 @@ fn espflash(program: &Program, shim: &Path) -> Result<String, String> {
     merged_answer(image, entry_of(FIRMWARE)?)
 }
 
-/// `esptool --chip esp32c3 elf2image` of [`FIRMWARE`], and its image checked.
 fn esptool(program: &Program, shim: &Path) -> Result<String, String> {
     let outputs = confined(
         "esptool.elf2image",
@@ -593,7 +529,6 @@ fn esptool(program: &Program, shim: &Path) -> Result<String, String> {
     application_answer(image, entry_of(FIRMWARE)?)
 }
 
-/// Whether an application image names the C3 and enters at `known`.
 fn application_answer(image: &[u8], known: u32) -> Result<String, String> {
     let entry = header(image, "esptool's image")?;
     if entry != known {
@@ -606,8 +541,6 @@ fn application_answer(image: &[u8], known: u32) -> Result<String, String> {
     ))
 }
 
-/// Whether a merged flash image begins with a C3 boot loader and carries an application at
-/// [`APPLICATION_OFFSET`] entering at `known`.
 fn merged_answer(image: &[u8], known: u32) -> Result<String, String> {
     header(image, "espflash's boot loader")?;
     let application = image
@@ -625,8 +558,6 @@ fn merged_answer(image: &[u8], known: u32) -> Result<String, String> {
     ))
 }
 
-/// An ESP image header for the C3: magic 0xE9 at 0 and chip id 5 at 12; its entry point (bytes
-/// 4 to 8, little-endian).
 fn header(image: &[u8], what: &str) -> Result<u32, String> {
     if image.len() < 24 {
         return Err(format!("{what} is shorter than an image header"));
@@ -646,7 +577,6 @@ fn header(image: &[u8], what: &str) -> Result<u32, String> {
     Ok(u32::from_le_bytes([image[4], image[5], image[6], image[7]]))
 }
 
-/// The entry point of a 32-bit little-endian ELF.
 fn entry_of(elf: &[u8]) -> Result<u32, String> {
     if elf.len() < 28 || !elf.starts_with(b"\x7fELF") || elf[4] != 1 || elf[5] != 1 {
         return Err("the known firmware is not a 32-bit little-endian ELF".to_owned());
@@ -654,7 +584,6 @@ fn entry_of(elf: &[u8]) -> Result<u32, String> {
     Ok(u32::from_le_bytes([elf[24], elf[25], elf[26], elf[27]]))
 }
 
-/// Whether ngspice's print block gives the divider's known answer.
 fn divider_answer(print: &str) -> Result<String, String> {
     let values = ngspice::read_print(print)?;
     let volts = ngspice::printed(&values, DIVIDER_VECTOR)
@@ -667,7 +596,6 @@ fn divider_answer(print: &str) -> Result<String, String> {
     Ok(format!("ngspice solved the two-resistor divider: {DIVIDER_VECTOR} = 5 V"))
 }
 
-/// Whether the trace gives the adder's known answers, in order.
 fn adder_answer(vcd: &str) -> Result<String, String> {
     let sums = values_of(vcd, "sum")?;
     if sums != SUMS {
@@ -678,8 +606,6 @@ fn adder_answer(vcd: &str) -> Result<String, String> {
     Ok("iverilog and vvp ran the adder: 3 + 4 = 7, then 20 + 22 = 42".to_owned())
 }
 
-/// The successive known values of the first signal named `name` in a VCD: unknown (`x`, `z`)
-/// values are skipped, and a value repeated without a change in between counts once.
 fn values_of(vcd: &str, name: &str) -> Result<Vec<u64>, String> {
     let mut id = None;
     let mut words = vcd.split_ascii_whitespace();
@@ -729,7 +655,6 @@ mod tests {
         }
     }
 
-    /// The checks accept the known answers and refuse a program that ran but answered wrong.
     #[test]
     fn a_wrong_answer_fails_the_self_test() {
         assert!(divider_answer("v(mid) = 5.000000e+00\n").is_ok());
@@ -752,7 +677,6 @@ mod tests {
         assert!(adder_answer("$enddefinitions $end\n").is_err(), "no sum declared");
     }
 
-    /// The image, netlist and cargo checks accept the known answers and refuse wrong ones.
     #[test]
     fn every_tool_check_refuses_a_wrong_answer() {
         assert_eq!(entry_of(FIRMWARE), Ok(0x4200_0000));
@@ -796,7 +720,6 @@ mod tests {
         assert!(!project.is_empty());
     }
 
-    /// The deck the self-test runs is one `ngspice::deck` generated: no imported control.
     #[test]
     fn the_divider_deck_is_generated_and_the_bench_is_tb() {
         let deck = ngspice::deck(

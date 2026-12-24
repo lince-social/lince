@@ -1,7 +1,3 @@
-//! The canonical fixture's two cameras (CV.F01, the part stage 094 uses): a small room, one
-//! network camera on the ESP wire over the doorway and one plugin producer looking at the table.
-//! Everything here is deterministic; nothing opens a network or a device.
-
 use super::decode::{Pool, SurfaceDouble};
 use super::ingress::{EspWire, Loopback, RoomControl, SyntheticRoom, esp_picture, room_frame};
 use super::model::about;
@@ -10,23 +6,14 @@ use super::{
     PoseEstimate, Shutter, SourceId, Transport,
 };
 
-/// The doorway camera (the ESP wire).
 pub const DOORWAY: SourceId = SourceId(94_001);
-/// The table camera (the plugin producer).
 pub const TABLE: SourceId = SourceId(94_002);
-/// The place both are attached to.
 pub const ROOM_PLACE: u64 = 940;
-/// The ESP camera's 1080p picture.
 pub const FULL_HD: [u32; 2] = [1920, 1080];
-/// The plugin producer's first picture.
 pub const VGA: [u32; 2] = [640, 480];
-/// The ESP stream's epoch.
 pub const EPOCH: &str = "esp-1";
-/// Surfaces in the fixture's pool: one preview a source and two held by viewers.
 pub const SURFACES: usize = 4;
 
-/// The doorway camera: 2.5 m up in the room's frame, looking down 30° toward +X. Its pose is the
-/// estimator's (DCV.5), its intrinsics calibrated at 1080p, its rolling shutter known.
 pub fn doorway() -> Descriptor {
     let face_x = about([0.0, 1.0, 0.0], 90.0);
     let level = about([1.0, 0.0, 0.0], -90.0);
@@ -77,8 +64,6 @@ pub fn doorway() -> Descriptor {
     }
 }
 
-/// The table camera: a plugin producer with no calibration (its intrinsics unknown, its pose
-/// absent until placed), viewable in image space only.
 pub fn table() -> Descriptor {
     Descriptor {
         source: TABLE,
@@ -109,7 +94,6 @@ pub fn table() -> Descriptor {
     }
 }
 
-/// The doorway camera's transport: an endpoint and the name of a credential, never the secret.
 pub fn doorway_transport(endpoint: &str) -> Transport {
     Transport {
         endpoint: endpoint.into(),
@@ -117,8 +101,6 @@ pub fn doorway_transport(endpoint: &str) -> Transport {
     }
 }
 
-/// Writes the doorway camera's pictures `from..=to` into the connection as the ESP firmware
-/// publishes them (capture times in milliseconds, 33 ms apart).
 pub fn send_doorway(link: &Loopback, size: [u32; 2], from: u64, to: u64) {
     for seq in from..=to {
         let frame = room_frame(size, seq).encode();
@@ -134,8 +116,6 @@ pub fn send_doorway(link: &Loopback, size: [u32; 2], from: u64, to: u64) {
     }
 }
 
-/// The fixture's feeds: both cameras attached (nothing acquired), the doorway's connection and
-/// the table producer's control. `None` only if the fixture itself were invalid.
 pub fn feeds() -> Option<(Feeds, Loopback, RoomControl)> {
     let pool = Pool::new(SURFACES, FULL_HD)?;
     let mut feeds = Feeds::new(pool, vec![Box::new(SurfaceDouble::default())]);

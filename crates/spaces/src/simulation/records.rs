@@ -10,12 +10,9 @@ use lince_controls::look;
 use serde_json::{Value, json};
 use std::rc::Rc;
 
-/// The captions of "Record changes" (13 px) and its editors' width (460), as the old.
 const CAPTION: f32 = 13.;
 const WIDTH: f32 = 460.;
-/// The captured value shown before "Show full captured value".
 const PREVIEW: usize = 512;
-/// The fields a change edits, in the old order: the button, the captured key.
 const FIELDS: [(&str, &str); 6] = [
     ("Title", "head"),
     ("Description", "body"),
@@ -25,8 +22,6 @@ const FIELDS: [(&str, &str); 6] = [
     ("Relation", "assertions"),
 ];
 
-/// The old Record changes form (`records_ui::Form`): the field chosen, the change being updated
-/// (none: a new one), and what its editors hold.
 #[derive(Clone)]
 pub(super) struct RecordForm {
     field: usize,
@@ -63,7 +58,6 @@ impl Default for RecordForm {
     }
 }
 
-/// A number of hours as milliseconds (the old `milliseconds`).
 fn milliseconds(hours: &str) -> Result<u64, String> {
     let h: f64 = hours
         .trim()
@@ -76,7 +70,6 @@ fn milliseconds(hours: &str) -> Result<u64, String> {
     Ok(ms.round() as u64)
 }
 
-/// Milliseconds since 1970 as the old `to_rfc3339` wrote them (UTC).
 fn rfc3339(ms: i64) -> String {
     let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
     let z = days + 719_468;
@@ -108,7 +101,6 @@ impl Castle {
         w.set(self.record_rev, n.wrapping_add(1));
     }
 
-    /// The form's editors from captured Record `record` for its field (the old `fill`).
     fn fill(&self, form: &mut RecordForm, record: &Value) {
         let key = FIELDS[form.field].1;
         form.value = match key {
@@ -129,8 +121,6 @@ impl Castle {
         form.unit.clear();
     }
 
-    /// A captioned editor of the form: the 13 px caption beside a 460 wide editor in its own
-    /// row (four lines for a description), kept in the form as it is typed.
     fn record_input(
         self: &Rc<Self>,
         w: &mut World,
@@ -186,12 +176,6 @@ impl Castle {
         });
     }
 
-    /// The old "Record changes" (`records_ui::render`): a button that opens and closes it (closed
-    /// at first); open, "Record UID or slug" and the two captures; with a captured base, how the
-    /// live Records compare, the base's time, a button per captured Record, the fields, the
-    /// captured value, the proposed value's editors, "Apply in this simulation after hours", "Add
-    /// proposed change" (or "Update …") and "New change", a row per change (pressed, the form
-    /// takes it; Remove, Move earlier, Move later), and the simulation window in hours.
     pub(super) fn records(self: &Rc<Self>, w: &mut World, parent: NodeIdx, scenario: &Value) {
         let open = w.peek(self.records_open).unwrap_or(false);
         let c = self.clone();
@@ -508,7 +492,6 @@ impl Castle {
         });
     }
 
-    /// A press on a change: the form takes its Record, field, values and time (the old `Select`).
     fn select_change(self: &Rc<Self>, w: &mut World, change: &Value) {
         let edit = &change["edit"];
         let (kind, mutation) = (edit["kind"].as_str().unwrap_or(""), &edit["mutation"]);
@@ -557,8 +540,6 @@ impl Castle {
         });
     }
 
-    /// "Add proposed change" / "Update proposed change" (the old `Apply`): the change of the
-    /// chosen field from the editors, after the hours given, new or in place of the one chosen.
     fn apply_change(self: &Rc<Self>, w: &mut World) {
         let form = self.record_form.borrow().clone();
         let target = self.draft.borrow().record.clone();

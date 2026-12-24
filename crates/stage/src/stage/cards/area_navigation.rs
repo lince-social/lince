@@ -1,5 +1,3 @@
-//! Areas activate on entry from a camera's own motion or on a single Sand's committed drop.
-
 use super::Stage;
 use crate::host::Host;
 use crate::shell::placements::{ContentRef, Row, pl_flags};

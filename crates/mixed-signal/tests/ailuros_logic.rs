@@ -1,12 +1,5 @@
 // non-lean-yet
 
-//! `logic_comparison` from Ailuros 22: the saturating pixel block against the
-//! Rust reference over every input pair, the first difference of a truncated
-//! carry, and the four independent hardware claims.
-//!
-//! No simulator, synthesis tool or device takes part. The comparison is a Rust
-//! sweep and the waveform is a native trace.
-
 use lince_mixed_signal::{
     Logic,
     hdl::{
@@ -17,8 +10,6 @@ use lince_mixed_signal::{
 };
 use std::sync::atomic::AtomicBool;
 
-/// The synthesizable block: a ninth bit preserves the overflow and a bright
-/// pixel saturates bright.
 fn correct_pixel(pixel: u64, bias: u64) -> u64 {
     let total = pixel + bias;
     if total & 0x100 != 0 {
@@ -28,7 +19,6 @@ fn correct_pixel(pixel: u64, bias: u64) -> u64 {
     }
 }
 
-/// The same block with the carry bit deliberately truncated.
 fn wrapping_pixel(pixel: u64, bias: u64) -> u64 {
     (pixel + bias) & 0xff
 }

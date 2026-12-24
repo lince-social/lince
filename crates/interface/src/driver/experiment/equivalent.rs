@@ -1,24 +1,3 @@
-//! Ailuros 13, `divider_equivalent`: replace only what the next component can ignore.
-//!
-//! The open experiment names a terminal, a reference and a virtual source on the builder's own
-//! sheet. The circuit they select — the sheet's connected parts, any path selected from 12 and the
-//! ideal source itself — is reduced at those two terminals to one ideal voltage source and one
-//! series resistor ([`equivalent::extract`]), and that pair is given to the same
-//! `lince-network-solver` in place of the circuit ([`equivalent::substitute`]), which unloads
-//! every internal element in the same step. Both are then asked the same three questions: an ideal
-//! probe, a meter connected and removed again, and a held-out load the equivalent was never taken
-//! with. They must agree within 1 mV and 1 µA, and the substitute must react to the meter as the
-//! original does.
-//!
-//! At open circuit the terminal carries nothing, yet the original's battery still delivers its
-//! current through the divider; the substitute's own source delivers none. A request for the
-//! battery current ([`battery_current`]) therefore selects the original, the one model that
-//! holds it.
-//!
-//! Nothing here is saved: the comparison is evidence about the circuit revision it was taken
-//! from. The view marks it stale once the sheet changes, and the solver refuses to substitute it
-//! into the edited circuit ([`still_current`]).
-
 use lince_ailuros_project::session::Session;
 use lince_network_solver::equivalent::{self, Measured, Output, Thevenin};
 use lince_network_solver::transition::Fidelity;
@@ -27,57 +6,39 @@ use std::collections::BTreeSet;
 
 use super::selected::{self, AMP_TOLERANCE, AUTHORITY, MeterSpec, Sheet, VOLT_TOLERANCE};
 
-/// One model's answers at the terminals, in volts of the observed terminal against the reference.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Readings {
-    /// Nothing attached: the ideal probe.
     pub ideal: f64,
-    /// The meter connected.
     pub metered: f64,
-    /// The meter removed again.
     pub recovered: f64,
-    /// The held-out load connected.
     pub loaded: f64,
-    /// The current through the held-out load, from the observed terminal to the reference, A.
     pub through: f64,
 }
 
 impl Readings {
-    /// What connecting the meter changed.
     pub fn meter_effect(&self) -> f64 {
         self.metered - self.ideal
     }
 }
 
-/// The original and its substitute, asked the same questions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Comparison {
-    /// `J1.2 (SENSE)`: the terminal the equivalent is taken at.
     pub observed: String,
-    /// `J1.3 (RET)`: the other terminal, node 0.
     pub reference: String,
     pub meter_ohms: f64,
     pub load_ohms: f64,
     pub thevenin: Thevenin,
     pub original: Readings,
     pub substitute: Readings,
-    /// How many elements the substitute unloaded.
     pub internal: usize,
-    /// How many elements the substitute solves: its ideal source and series resistor.
     pub kept: usize,
-    /// What the original's battery delivers at open circuit, A.
     pub open_source_amps: f64,
-    /// What the substitute's own source delivers at open circuit, A: nothing.
     pub substitute_source_amps: f64,
-    /// One solve of each, measured from the solver before any saving is claimed.
     pub measured: Measured,
-    /// The sheet the comparison was taken from.
     pub sheet_digest: String,
 }
 
 impl Comparison {
-    /// Every answer on which the substitute departs from the original beyond 1 mV or 1 µA, and
-    /// every failure to react to the meter. Empty when they agree.
     pub fn departures(&self) -> Vec<String> {
         let (o, s) = (&self.original, &self.substitute);
         let mut out = Vec::new();
@@ -104,8 +65,6 @@ impl Comparison {
         out
     }
 
-    /// The substitute must react to connecting the meter as the original does, and return to its
-    /// ideal reading when the meter is removed.
     fn unreactive(&self) -> Vec<String> {
         let (o, s) = (&self.original, &self.substitute);
         let mut out = Vec::new();
@@ -127,10 +86,6 @@ impl Comparison {
         out
     }
 
-    /// What the substitution covers and what it costs, in one line: its two terminals, the study
-    /// types it was established for (DC alone), the conditions it was taken under, and the work
-    /// of one solve of each model. A saving is claimed only where the solver measured one; a
-    /// two-resistor divider is a correctness test and says so.
     pub fn coverage_line(&self) -> String {
         let covers = &self.thevenin.covers;
         let work = |w: &lince_network_solver::equivalent::Work| {
@@ -162,8 +117,6 @@ impl Comparison {
         )
     }
 
-    /// Whether the substitution answers a study of type `analysis`: only those it was
-    /// established for. Anything else is refused rather than answered from it.
     pub fn covers(&self, analysis: &str) -> Result<(), String> {
         if self.thevenin.covers.analyses.iter().any(|a| *a == analysis) {
             Ok(())
@@ -175,7 +128,6 @@ impl Comparison {
         }
     }
 
-    /// The comparison in one line, the open voltage first.
     pub fn line(&self) -> String {
         let (o, s) = (&self.original, &self.substitute);
         let departures = self.departures();
@@ -220,14 +172,10 @@ fn solver(e: Error) -> String {
     format!("the solver refused the equivalent: {e:?}")
 }
 
-/// The circuit an experiment selects, as the present sheet compiles it: the sheet's parts with the
-/// experiment's source and any selected path, its own meter left out.
 struct Selected {
     elements: Vec<Element>,
     observed: Node,
-    /// The virtual source: the battery whose current the original keeps.
     source: ElementId,
-    /// Derived from the sheet's digest, so an edited sheet is another revision.
     revision: u64,
     observed_name: String,
     reference_name: String,
@@ -255,7 +203,6 @@ impl Selected {
         })
     }
 
-    /// The circuit as one group, reference node 0.
     fn group(&self) -> Result<Group, String> {
         let mut solved = groups(AUTHORITY, self.revision, &self.elements, &[0]).map_err(solver)?;
         if solved.len() != 1 || !solved[0].has_node(self.observed) || !solved[0].has_node(0) {
@@ -264,9 +211,6 @@ impl Selected {
         Ok(solved.remove(0))
     }
 
-    /// The group with every element replaced by `thevenin`, unloaded in the same step. Evidence
-    /// taken from another revision of the circuit — a resistor edited since — is refused by the
-    /// solver and named here.
     fn substituted(&self, thevenin: &Thevenin) -> Result<(Group, BTreeSet<ElementId>), String> {
         let mut g = self.group()?;
         let inner: BTreeSet<ElementId> = g.elements().iter().map(|e| e.id).collect();
@@ -289,11 +233,6 @@ impl Selected {
     }
 }
 
-/// Take the equivalent of experiment `id` at its terminal and reference, substitute it, and ask
-/// both the ideal probe, a `meter_ohms` meter and a held-out `load_ohms` load.
-///
-/// The experiment's own meter is not part of the circuit reduced: what is reduced is what the
-/// next component sees, the sheet's parts with the experiment's source and any selected path.
 pub fn compare(
     session: &Session,
     id: &str,
@@ -336,9 +275,6 @@ pub fn compare(
     })
 }
 
-/// Whether `comparison` is still evidence about experiment `id` on the present sheet: its
-/// equivalent substituted into the circuit the sheet compiles to now. Refused, naming both
-/// revisions, once a part has changed.
 pub fn still_current(session: &Session, id: &str, comparison: &Comparison) -> Result<(), String> {
     comparison.covers("dc")?;
     Selected::of(session, id)?
@@ -346,9 +282,6 @@ pub fn still_current(session: &Session, id: &str, comparison: &Comparison) -> Re
         .map(|_| ())
 }
 
-/// A request for the battery's current, answered by the model that preserves it. The
-/// output-only equivalent cannot ([`Thevenin::missing`]), so the request selects the original
-/// ([`Fidelity::Detailed`]) and reads the source there; the evidence must still be current.
 pub fn battery_current(
     session: &Session,
     id: &str,
@@ -375,8 +308,6 @@ pub fn battery_current(
     ))
 }
 
-/// The ideal probe, the meter connected and removed, then the held-out load connected and
-/// removed, each as one accepted revision of `g`.
 fn readings(g: &mut Group, observed: Node, meter: f64, load: f64) -> Result<Readings, String> {
     let across = |g: &Group| -> Result<f64, String> {
         Ok(g.volts(observed).map_err(solver)? - g.volts(0).map_err(solver)?)
@@ -419,7 +350,6 @@ mod tests {
     use lince_ailuros_package::Limits;
     use lince_ailuros_package::read::Archive;
 
-    /// The divider the plan publishes, opened as a builder opens it.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
@@ -432,10 +362,6 @@ mod tests {
         );
     }
 
-    /// `divider_equivalent` (13, "Compare the original and substitute…"): on the published
-    /// divider, New experiment on J1.2 against RET with the 5 V source on VIN. By hand: two 1 kΩ
-    /// give 2.500 V behind 500 Ω; a 1 kΩ meter reads 2.5 · 1000 / 1500 = 5/3 V; a 2 kΩ load reads
-    /// 2.5 · 2000 / 2500 = 2.000 V with 1 mA through it.
     #[test]
     fn divider_equivalent() {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("the archive");
@@ -492,11 +418,6 @@ mod tests {
         assert!(stuck.departures().iter().any(|d| d.contains("removing the meter")));
     }
 
-    /// 13, "At open circuit the load draws zero but the original source still delivers 2.5 mA…":
-    /// on the published divider, by hand 5 V over 2 kΩ is 2.5 mA through the battery while
-    /// nothing is attached; the substitute's own source delivers none of it. A request for the
-    /// battery current selects the original; after R2 changes to 2 kΩ the old equivalent is
-    /// refused as stale evidence, and a new comparison takes 10/3 V behind 2000/3 Ω.
     #[test]
     fn divider_equivalent_keeps_the_battery_and_refuses_stale_evidence() {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("the archive");
@@ -546,13 +467,6 @@ mod tests {
         assert!(still_current(&session, &id, &again).is_ok());
     }
 
-    /// 13, "Expose which terminals, operating conditions and study types the substitution
-    /// covers…": on the published divider the equivalent names J1.2 and J1.3, DC alone, and the
-    /// conditions it was taken under; a transient request is refused. Counted by hand, one solve
-    /// of the original is VIN, SENSE and the battery's branch current (3 unknowns) over R1, R2 and
-    /// the battery (3 elements); the substitute is its own internal node, SENSE and its source's
-    /// current (3) over a source and a resistor (2). The unknowns did not shrink, so no saving is
-    /// claimed, and taking it cost one solve of the original's size.
     #[test]
     fn divider_equivalent_states_its_coverage_and_measures_work() {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("the archive");

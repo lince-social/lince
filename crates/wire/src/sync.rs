@@ -1,21 +1,3 @@
-//! The rings between threads (design: `02a` §1.1 "Communication primitives", `05n` §2).
-//!
-//! ```text
-//! /// Wait-free SPSC ring. `send` never blocks; when full the item goes to the producer-local
-//! /// `spill` and is retried first on the producer's next turn, so order is preserved and
-//! /// nothing is dropped.
-//! struct Mailbox<T> { ring, armed: AtomicBool, wake, spill }
-//! ```
-//!
-//! The consumer arms its [`Wake`] before it blocks and then re-checks its rings; a producer that
-//! finds the wake armed disarms it and wakes the consumer: at most one wake-up per empty →
-//! non-empty transition. One `Wake` may be shared by several rings with the same consumer, so a
-//! thread blocks on one thing.
-//!
-//! A thread that blocks in `epoll` (the Stage) uses an eventfd wake; a thread that blocks on
-//! nothing but its rings (Content, Dynamics, workers) uses a parked wake, which binds to the
-//! thread that first arms it.
-
 use rustix::event::{EventfdFlags, eventfd};
 use std::collections::VecDeque;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -25,18 +7,13 @@ use std::thread::Thread;
 
 enum Waker {
     Eventfd(OwnedFd),
-    /// The consumer thread, bound when it first arms.
     Parked(OnceLock<Thread>),
 }
 
-/// The wake-up of one consumer thread.
 pub struct Wake {
     armed: AtomicBool,
-    /// Wake on every send, whether or not the consumer armed: for consumers that only poll the
-    /// eventfd and do not run the arm / re-check protocol.
     always: bool,
     waker: Waker,
-    /// Wake-ups delivered, for the counters.
     sent: AtomicU64,
 }
 
@@ -49,7 +26,6 @@ impl std::fmt::Debug for Wake {
 }
 
 impl Wake {
-    /// A wake for a consumer that blocks in `epoll`: add [`Wake::fd`] to its set.
     pub fn eventfd() -> std::io::Result<Arc<Wake>> {
         let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?;
         Ok(Arc::new(Wake {
@@ -60,7 +36,6 @@ impl Wake {
         }))
     }
 
-    /// An eventfd wake that fires on every send. The consumer only has to poll the fd.
     pub fn eventfd_always() -> std::io::Result<Arc<Wake>> {
         let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?;
         Ok(Arc::new(Wake {
@@ -71,8 +46,6 @@ impl Wake {
         }))
     }
 
-    /// A wake for a consumer that parks. It binds to the thread that first calls [`Wake::arm`],
-    /// so it can be created before that thread exists.
     pub fn parked() -> Arc<Wake> {
         Arc::new(Wake {
             armed: AtomicBool::new(false),
@@ -82,7 +55,6 @@ impl Wake {
         })
     }
 
-    /// A parked wake bound to `thread` from the start.
     pub fn for_thread(thread: Thread) -> Arc<Wake> {
         let cell = OnceLock::new();
         let _ = cell.set(thread);
@@ -94,7 +66,6 @@ impl Wake {
         })
     }
 
-    /// The eventfd, when this wake has one.
     pub fn fd(&self) -> Option<BorrowedFd<'_>> {
         match &self.waker {
             Waker::Eventfd(fd) => Some(fd.as_fd()),
@@ -102,8 +73,6 @@ impl Wake {
         }
     }
 
-    /// Consumer: about to block. After this call the consumer must re-check its rings before it
-    /// actually blocks. Binds a parked wake to the calling thread on first use.
     #[inline]
     pub fn arm(&self) {
         if let Waker::Parked(cell) = &self.waker {
@@ -112,13 +81,11 @@ impl Wake {
         self.armed.store(true, Ordering::SeqCst);
     }
 
-    /// Consumer: not blocking after all, or just woke up.
     #[inline]
     pub fn disarm(&self) {
         self.armed.store(false, Ordering::SeqCst);
     }
 
-    /// Consumer: clears the eventfd counter after a wake. No-op for parked wakes.
     pub fn drain(&self) {
         if let Waker::Eventfd(fd) = &self.waker {
             let mut buf = [0u8; 8];
@@ -126,7 +93,6 @@ impl Wake {
         }
     }
 
-    /// Producer: wakes the consumer if it is (about to be) blocked.
     #[inline]
     pub fn notify(&self) {
         if self.always || self.armed.swap(false, Ordering::SeqCst) {
@@ -135,7 +101,6 @@ impl Wake {
         }
     }
 
-    /// Wakes the consumer whether or not it is armed. Shutdown only.
     pub fn notify_always(&self) {
         self.armed.store(false, Ordering::SeqCst);
         self.fire();
@@ -159,14 +124,12 @@ impl Wake {
     }
 }
 
-/// Producer half of a mailbox.
 pub struct Sender<T> {
     ring: rtrb::Producer<T>,
     wake: Option<Arc<Wake>>,
     spill: VecDeque<T>,
 }
 
-/// Consumer half of a mailbox.
 pub struct Receiver<T> {
     ring: rtrb::Consumer<T>,
 }
@@ -187,8 +150,6 @@ impl<T> std::fmt::Debug for Receiver<T> {
     }
 }
 
-/// Creates a mailbox of `capacity` items. With `wake`, every send wakes the consumer if it is
-/// blocked; without, the consumer picks items up on its next turn (the free ring).
 pub fn mailbox<T>(capacity: usize, wake: Option<Arc<Wake>>) -> (Sender<T>, Receiver<T>) {
     let (p, c) = rtrb::RingBuffer::new(capacity);
     (
@@ -202,7 +163,6 @@ pub fn mailbox<T>(capacity: usize, wake: Option<Arc<Wake>>) -> (Sender<T>, Recei
 }
 
 impl<T> Sender<T> {
-    /// Sends without blocking. Order is preserved; nothing is dropped.
     pub fn send(&mut self, value: T) {
         self.flush();
         if !self.spill.is_empty() {
@@ -215,7 +175,6 @@ impl<T> Sender<T> {
         }
     }
 
-    /// Retries spilled items. Call at the start of the producer's turn.
     pub fn flush(&mut self) {
         let had = !self.spill.is_empty();
         while let Some(v) = self.spill.pop_front() {
@@ -229,12 +188,10 @@ impl<T> Sender<T> {
         }
     }
 
-    /// Items waiting on the producer's side because the ring was full.
     pub fn spilled(&self) -> usize {
         self.spill.len()
     }
 
-    /// The consumer half was dropped.
     pub fn is_abandoned(&self) -> bool {
         self.ring.is_abandoned()
     }
@@ -251,14 +208,11 @@ impl<T> Receiver<T> {
         self.ring.is_empty()
     }
 
-    /// The producer half was dropped.
     pub fn is_abandoned(&self) -> bool {
         self.ring.is_abandoned()
     }
 }
 
-/// Producer of a ring that does not spill: when the consumer stops consuming, `try_send` gives
-/// the item back (pose snapshots, where only the newest matter).
 pub struct LossySender<T> {
     ring: rtrb::Producer<T>,
     wake: Option<Arc<Wake>>,
@@ -271,7 +225,6 @@ impl<T> std::fmt::Debug for LossySender<T> {
 }
 
 impl<T> LossySender<T> {
-    /// Sends if there is room; otherwise returns the item to the caller.
     pub fn try_send(&mut self, value: T) -> Result<(), T> {
         match self.ring.push(value) {
             Ok(()) => {
@@ -285,7 +238,6 @@ impl<T> LossySender<T> {
     }
 }
 
-/// A ring of `capacity` items whose producer does not spill.
 pub fn lossy_ring<T>(capacity: usize, wake: Option<Arc<Wake>>) -> (LossySender<T>, Receiver<T>) {
     let (p, c) = rtrb::RingBuffer::new(capacity);
     (LossySender { ring: p, wake }, Receiver { ring: c })
@@ -294,9 +246,7 @@ pub fn lossy_ring<T>(capacity: usize, wake: Option<Arc<Wake>>) -> (LossySender<T
 use crate::dynamics::{Pose, PoseSnapshot, Row, Vel};
 use crossbeam_utils::atomic::AtomicCell;
 
-/// Buffers the reader may hand back before the publisher drains them.
 const RETURN_CAPACITY: usize = 16;
-/// Buffers the publisher keeps for reuse.
 const POOL_MAX: usize = 8;
 
 struct Slot {
@@ -305,7 +255,6 @@ struct Slot {
     taken: AtomicU64,
 }
 
-/// The physics thread's end of the snapshot slot.
 pub struct SnapshotPublisher {
     slot: Arc<Slot>,
     returns: rtrb::Consumer<Box<PoseSnapshot>>,
@@ -316,7 +265,6 @@ pub struct SnapshotPublisher {
     pool: Vec<Box<PoseSnapshot>>,
 }
 
-/// The Stage's end of the snapshot slot.
 pub struct SnapshotReader {
     slot: Arc<Slot>,
     returns: rtrb::Producer<Box<PoseSnapshot>>,
@@ -336,7 +284,6 @@ impl std::fmt::Debug for SnapshotReader {
     }
 }
 
-/// A new snapshot slot.
 pub fn snapshot_slot() -> (SnapshotPublisher, SnapshotReader) {
     let slot = Arc::new(Slot {
         latest: AtomicCell::new(None),
@@ -355,7 +302,6 @@ pub fn snapshot_slot() -> (SnapshotPublisher, SnapshotReader) {
 }
 
 impl SnapshotPublisher {
-    /// An empty buffer, recycled when one is available.
     pub fn buffer(&mut self) -> Box<PoseSnapshot> {
         while let Ok(b) = self.returns.pop() {
             self.recycle(b);
@@ -366,13 +312,10 @@ impl SnapshotPublisher {
         b
     }
 
-    /// Takes back the previous snapshot if the reader has not taken it yet.
     pub fn reclaim_unread(&mut self) -> Option<Box<PoseSnapshot>> {
         self.slot.latest.take()
     }
 
-    /// Publishes. Wait-free. Call [`Self::reclaim_unread`] first and merge what it returns
-    /// ([`merge_unread`]), or the reader may miss the rows of the snapshot this one replaces.
     pub fn publish(&mut self, snap: Box<PoseSnapshot>) {
         if let Some(old) = self.slot.latest.swap(Some(snap)) {
             self.recycle(old);
@@ -380,7 +323,6 @@ impl SnapshotPublisher {
         self.slot.published.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Returns a buffer to the pool.
     pub fn recycle(&mut self, b: Box<PoseSnapshot>) {
         if self.pool.len() < POOL_MAX {
             self.pool.push(b);
@@ -391,14 +333,12 @@ impl SnapshotPublisher {
         self.slot.published.load(Ordering::Relaxed)
     }
 
-    /// The reader was dropped.
     pub fn reader_gone(&self) -> bool {
         self.returns.is_abandoned()
     }
 }
 
 impl SnapshotReader {
-    /// The newest snapshot, if one was published since the last call. Wait-free.
     pub fn take(&mut self) -> Option<Box<PoseSnapshot>> {
         let s = self.slot.latest.take();
         if s.is_some() {
@@ -407,7 +347,6 @@ impl SnapshotReader {
         s
     }
 
-    /// Hands a snapshot the reader no longer needs back to the publisher. Wait-free.
     pub fn give_back(&mut self, snap: Box<PoseSnapshot>) {
         let _ = self.returns.push(snap);
     }
@@ -416,15 +355,11 @@ impl SnapshotReader {
         self.slot.taken.load(Ordering::Relaxed)
     }
 
-    /// The publisher was dropped.
     pub fn publisher_gone(&self) -> bool {
         self.returns.is_abandoned()
     }
 }
 
-/// Merges the rows of an unread snapshot into a newer one. Both are sorted by row; the newer
-/// entry wins on equal rows; rows of `unread` are kept only where `keep(row)` (the body still
-/// exists). The result, sorted, replaces `newer`'s rows; `scratch` is reused memory.
 pub fn merge_unread(
     newer: &mut Vec<(Row, Pose, Vel)>,
     unread: &[(Row, Pose, Vel)],
@@ -461,14 +396,10 @@ pub fn merge_unread(
     std::mem::swap(newer, scratch);
 }
 
-/// Per-thread counters readable from another thread while the thread runs.
 #[derive(Debug, Default)]
 pub struct ThreadStats {
-    /// Returns from the thread's blocking call.
     pub wakes: AtomicU64,
-    /// Kernel thread id, for reading the kernel's own context-switch counters.
     pub tid: AtomicU32,
-    /// Units of work done (turns, frames, steps, jobs: by thread).
     pub work: AtomicU64,
 }
 
@@ -477,7 +408,6 @@ impl ThreadStats {
         Arc::new(ThreadStats::default())
     }
 
-    /// Records the calling thread's id. Call once at thread start.
     pub fn register(&self) {
         let tid = rustix::thread::gettid();
         self.tid

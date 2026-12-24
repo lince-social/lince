@@ -1,4 +1,3 @@
-//! Isolated argon dimer. Minimize along the line of centres at fixed centre of mass.
 use serde::Deserialize;
 use serde_json::{Value, json};
 #[derive(Deserialize)]

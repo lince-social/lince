@@ -10,8 +10,6 @@ tokio::task_local! {
     static COMPONENT_RECEIPT: std::cell::RefCell<Option<Presentation>>;
 }
 
-/// Return the presentation delivered by this caller's action. Observing a
-/// receipt cannot create a receiver or see broadcasts from other tasks.
 pub async fn with_component_receipt<F: std::future::Future>(work: F) -> (F::Output, Option<Presentation>) {
     COMPONENT_RECEIPT.scope(std::cell::RefCell::new(None), async move {
         let result = work.await;

@@ -1,32 +1,3 @@
-//! Matching a candidate's connector with the host connector it would plug into, and adding up
-//! what every occupant of a host draws on the budgets the host shares (02).
-//!
-//! **What is matched.** Gender and key; supply and return, and that a return makes no later than
-//! a supply on every side that states its contact order; the direction of every contact
-//! ([`Role::takes`]); every limit the candidate states against the host's limit of the same
-//! quantity at the same contact, and every window the host applies that the candidate states
-//! nothing about; the protocol and revisions both sides speak; the conditions of the whole
-//! connector (the temperature at the slot against the temperature the candidate allows); and the
-//! capabilities the candidate requires against those the host offers.
-//!
-//! **How a quantity is compared** ([`rule`]). Current, power and bandwidth are *demands*: the
-//! candidate's highest draw (its value, or the top of its range when higher) against what the
-//! host rates. Voltage, temperature, timing and frequency are *windows*: everything the host
-//! applies, its whole range, must lie within the range the candidate allows. A quantity with no
-//! rule is unverified, never assumed to match. Units are compared in their base: `250 mA` is
-//! `0.250 A` ([`in_base`]); units of different bases are not compared and leave the condition
-//! unverified.
-//!
-//! **Physical connections and messages** ([`Layer`]). Gender, key, supply, return, contact order,
-//! currents, voltages, temperatures and terminals are physical connections. The direction of a
-//! signal or stream, its protocol, timing, bandwidth and the capabilities a host offers are
-//! messages: they ride on a physical connection and can fail while the metal mates.
-//!
-//! **Shared budgets** ([`shared_budgets`]). A host design's [`Budget`] on a port is shared by
-//! every occupant plugged into any of its connectors: each occupant's draw on the contact that
-//! mates with a host contact carrying the port adds up against the budget. An occupant whose draw
-//! is not rated leaves the total unknown, never zero; a contact left unused draws nothing.
-
 use std::cmp::Ordering;
 
 use lince_scene::doc::behavior::compare;
@@ -40,7 +11,6 @@ use super::{
 };
 use crate::Error;
 
-/// Whether a condition is about a physical connection or a message it carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Layer {
@@ -49,7 +19,6 @@ pub enum Layer {
 }
 
 impl Layer {
-    /// Its name, in lower case.
     pub fn word(self) -> &'static str {
         match self {
             Layer::Physical => "physical",
@@ -58,17 +27,12 @@ impl Layer {
     }
 }
 
-/// How a quantity is compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rule {
-    /// What occupants draw against what the host rates; occupants add up.
     Demand,
-    /// The host's whole range must lie within the range the candidate allows.
     Window,
 }
 
-/// The quantities only a powered-down swap judges: what a candidate drives from its own source,
-/// what a host contact tolerates while its side is off, and what it withstands.
 pub const SWAP_QUANTITIES: [&str; 3] = ["source", "unpowered", "isolation"];
 
 fn stated<'a>(c: &'a Contact, quantity: &str) -> Option<&'a Limit> {
@@ -76,8 +40,6 @@ fn stated<'a>(c: &'a Contact, quantity: &str) -> Option<&'a Limit> {
 }
 
 impl Limit {
-    /// A complete signed range and the stated value, exactly in volts.
-    /// A value outside its own range cannot stand in for a rating.
     pub fn volts(&self) -> Option<(Decimal, Range)> {
         let v = based(self)?;
         let range = Range {
@@ -88,9 +50,6 @@ impl Limit {
     }
 }
 
-/// Compare the complete signed source window, including negative drive
-/// while the host is off. Unknown ranges and failed conversions are never
-/// evidence of compatibility, even if the two unit strings happen to match.
 fn drive_window(source: &Limit, allowed: &Limit) -> (Verdict, &'static str) {
     let (Some((_, drive)), Some((_, rating))) = (source.volts(), allowed.volts()) else {
         return (
@@ -107,7 +66,6 @@ fn drive_window(source: &Limit, allowed: &Limit) -> (Verdict, &'static str) {
     }
 }
 
-/// The rule that compares `quantity`, if one does.
 pub fn rule(quantity: &str) -> Option<Rule> {
     match quantity {
         "current" | "power" | "bandwidth" => Some(Rule::Demand),
@@ -116,7 +74,6 @@ pub fn rule(quantity: &str) -> Option<Rule> {
     }
 }
 
-/// Whether a limit of `quantity` is about a message rather than a physical connection.
 pub fn layer_of(quantity: &str) -> Layer {
     match quantity {
         "bandwidth" | "timing" | "frequency" => Layer::Message,
@@ -124,7 +81,6 @@ pub fn layer_of(quantity: &str) -> Layer {
     }
 }
 
-/// Whether a contact of `role` carries messages: a signal, a stream or a programmable pin.
 fn carries_messages(role: Role) -> bool {
     matches!(
         role,
@@ -132,7 +88,6 @@ fn carries_messages(role: Role) -> bool {
     )
 }
 
-/// The SI prefixes a unit may carry, with their powers of ten.
 const PREFIXES: [(&str, i32); 8] = [
     ("G", 9),
     ("M", 6),
@@ -143,13 +98,10 @@ const PREFIXES: [(&str, i32); 8] = [
     ("n", -9),
     ("p", -12),
 ];
-/// The units a prefix may stand before.
 const BASES: [&str; 11] = [
     "A", "V", "W", "Hz", "s", "bit/s", "B/s", "N", "N·m", "m", "Ω",
 ];
 
-/// `value` in `unit`, in the unit's base: `250 mA` is `0.250 A`, `2 kHz` is `2000 Hz`. A unit
-/// with no prefix this knows is its own base. `None` when the value cannot be held exactly.
 pub fn in_base(value: Decimal, unit: &str) -> Option<(Decimal, &str)> {
     if BASES.contains(&unit) {
         return Some((value, unit));
@@ -164,7 +116,6 @@ pub fn in_base(value: Decimal, unit: &str) -> Option<(Decimal, &str)> {
     Some((value, unit))
 }
 
-/// `value × 10^power`, exactly.
 fn scaled(value: Decimal, power: i32) -> Option<Decimal> {
     if power >= 0 {
         let factor = 10i128.checked_pow(u32::try_from(power).ok()?)?;
@@ -181,13 +132,11 @@ fn scaled(value: Decimal, power: i32) -> Option<Decimal> {
     }
 }
 
-/// `a` and `b` on one scale.
 fn aligned(a: Decimal, b: Decimal) -> Option<(i128, i128, u8)> {
     let scale = a.scale.max(b.scale);
     Some((a.rescale(scale)?.mantissa, b.rescale(scale)?.mantissa, scale))
 }
 
-/// `a + b`, exactly.
 pub(crate) fn plus(a: Decimal, b: Decimal) -> Option<Decimal> {
     let (a, b, scale) = aligned(a, b)?;
     Some(Decimal {
@@ -196,7 +145,6 @@ pub(crate) fn plus(a: Decimal, b: Decimal) -> Option<Decimal> {
     })
 }
 
-/// `a − b`, exactly.
 pub(crate) fn minus(a: Decimal, b: Decimal) -> Option<Decimal> {
     let (a, b, scale) = aligned(a, b)?;
     Some(Decimal {
@@ -205,12 +153,10 @@ pub(crate) fn minus(a: Decimal, b: Decimal) -> Option<Decimal> {
     })
 }
 
-/// The larger of two values.
 fn larger(a: Decimal, b: Decimal) -> Decimal {
     if compare(a, b) == Ordering::Less { b } else { a }
 }
 
-/// A limit's figures in its unit's base.
 struct Based<'a> {
     value: Decimal,
     min: Option<Decimal>,
@@ -219,7 +165,6 @@ struct Based<'a> {
 }
 
 impl Based<'_> {
-    /// The most it states: the top of its range, or its value when that is higher.
     fn highest(&self) -> Decimal {
         self.max.map_or(self.value, |max| larger(max, self.value))
     }
@@ -242,7 +187,6 @@ fn based(limit: &Limit) -> Option<Based<'_>> {
     })
 }
 
-/// How `need` (the candidate's) compares with `offer` (the host's), both of `quantity`.
 fn judge(quantity: &str, offer: &Limit, need: &Limit) -> (Verdict, String) {
     let (Some(host), Some(candidate)) = (based(offer), based(need)) else {
         return (
@@ -314,8 +258,6 @@ fn judge(quantity: &str, offer: &Limit, need: &Limit) -> (Verdict, String) {
     }
 }
 
-/// The first supply of `connector` that makes before any return, as (contact, its order, the
-/// earliest return's order), when its contact order is stated.
 fn supply_before_return(connector: &Connector) -> Option<(u32, u32, Option<u32>)> {
     let first_return = connector
         .contacts
@@ -336,13 +278,11 @@ fn supply_before_return(connector: &Connector) -> Option<(u32, u32, Option<u32>)
         })
 }
 
-/// Whether `connector` states its contact order and carries a supply.
 fn states_order(connector: &Connector) -> bool {
     connector.contacts.iter().any(|c| c.order.is_some())
         && connector.contacts.iter().any(|c| c.role == Role::Supply)
 }
 
-/// The conditions of plugging `plug` (the candidate's, at `plug_at`) into `host` (at `host_at`).
 pub(super) fn compare_connectors(
     host_at: SlotId,
     host: &Connector,
@@ -870,26 +810,14 @@ pub(super) fn compare_connectors(
     out
 }
 
-/// A candidate standing, in a trial, where `replaces` is plugged in.
 pub(super) struct Swap<'a> {
     pub(super) replaces: SlotId,
-    /// Placements whose own matings are left out: the candidate's, and an adapter's.
     pub(super) skip: Vec<SlotId>,
-    /// Who the share in the replaced place is counted for: the candidate, or the adapter
-    /// carrying it.
     pub(super) occupant: SlotId,
-    /// The candidate's design.
     pub(super) design: RevisionId,
-    /// What plugs in instead of the candidate's own connector: an adapter's host side carrying it.
     pub(super) plug: Option<&'a Connector>,
 }
 
-/// What a host sees of `plug` through `adapter`: the adapter's `host_side`, each contact carrying
-/// the candidate contact of the same port. The candidate's current on a supply grows by the
-/// adapter's own `current`; the voltage it allows on a supply is raised by the adapter's `drop`
-/// (the host must supply that much more); every timing it allows is narrowed by the adapter's
-/// `delay`. A limit that cannot be carried exactly is dropped, so it is unknown, never assumed;
-/// a contact the candidate does not have carries nothing.
 pub(super) fn through(adapter: &Adapter, host_side: &Connector, plug: &Connector) -> Connector {
     let contacts = host_side
         .contacts
@@ -933,8 +861,6 @@ pub(super) fn through(adapter: &Adapter, host_side: &Connector, plug: &Connector
     }
 }
 
-/// One candidate limit as the host sees it through `adapter`, or `None` when it cannot be held
-/// exactly.
 fn carry(adapter: &Adapter, role: Role, limit: &Limit) -> Option<Limit> {
     let low = |b: &Based| b.min.unwrap_or(b.value);
     let negative = |d: Decimal| {
@@ -970,8 +896,6 @@ fn carry(adapter: &Adapter, role: Role, limit: &Limit) -> Option<Limit> {
     }
 }
 
-/// `limit` in its base unit with `add` added to its value, its lower and its upper bound; `None`
-/// when `by` is in another base or a sum cannot be held exactly.
 fn moved(limit: &Limit, by: &Limit, b: &Based, add: [Decimal; 3]) -> Option<Limit> {
     let l = based(limit)?;
     if l.unit != b.unit {
@@ -996,10 +920,6 @@ fn moved(limit: &Limit, by: &Limit, b: &Based, add: [Decimal; 3]) -> Option<Limi
     })
 }
 
-/// At the adapter's output the socket must carry the plug's own draw.
-/// Compare that contact rating here, separately from the input draw plus
-/// adapter losses at the host. The protocol and end-to-end budgets are
-/// checked once on the carried connection.
 pub(super) fn mating_end(connector: &Connector) -> Connector {
     Connector {
         contacts: connector
@@ -1016,11 +936,6 @@ pub(super) fn mating_end(connector: &Connector) -> Connector {
     }
 }
 
-/// The functions the unmet conditions of a trial take away. `conditions` ends with one condition
-/// per check of `budgets`. A condition on a contact that carries messages takes that contact's
-/// function from the side that plugs in; any other unmet condition (the mating, a supply, the
-/// return, the connector's conditions, a capability) takes all of it. An unmet shared budget
-/// takes all of every occupant drawing on it. What the adapter carries is the candidate's.
 pub(super) fn lost(
     conditions: &[Condition],
     budgets: &[BudgetCheck],
@@ -1126,43 +1041,32 @@ pub(super) fn lost(
     merged
 }
 
-/// One occupant's share of a host's budget: its contact that mates with a host contact carrying
-/// the budget's port.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Share {
     pub occupant: SlotId,
     pub connector: String,
-    /// Its contact on that host contact, when its connector has one.
     pub contact: Option<u32>,
     pub port: Option<String>,
     pub role: Option<Role>,
     pub host_connector: String,
     pub host_contact: u32,
     pub host_role: Role,
-    /// What it draws, in the budget's base unit; `None` when that is unknown.
     pub draw: Option<Decimal>,
-    /// Why its draw is unknown, when it is.
     pub unknown: Option<String>,
 }
 
-/// A host's budget added up over every occupant plugged into it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BudgetCheck {
     pub host: SlotId,
     pub budget: Budget,
-    /// In the order of the host's connectors, then of their contacts.
     pub shares: Vec<Share>,
-    /// The sum of every draw, when every draw is known.
     pub total: Option<Decimal>,
-    /// The base unit of the draws and the total.
     pub unit: String,
     pub verdict: Verdict,
-    /// Why, with every draw, the total and the budget's evidence.
     pub detail: String,
 }
 
 impl BudgetCheck {
-    /// The check as a builder reads it, naming occupants with `name`.
     pub fn describe(&self, name: &dyn Fn(SlotId) -> String) -> String {
         let shares: Vec<String> = self
             .shares
@@ -1199,8 +1103,6 @@ impl BudgetCheck {
         )
     }
 
-    /// The check as a trial condition, its endpoints the host contact and `candidate`'s share
-    /// (or the first share, when the candidate draws nothing on it).
     pub(super) fn condition(&self, candidate: SlotId) -> Condition {
         let share = self
             .shares
@@ -1250,7 +1152,6 @@ impl Share {
     }
 }
 
-/// Every budget placement `host` shares, added up over every occupant plugged into it now.
 pub fn shared_budgets(
     doc: &Document,
     set: &Connectors,
@@ -1264,8 +1165,6 @@ pub fn shared_budgets(
     Ok(budgets_with(doc, set, host, None))
 }
 
-/// What `contact` (an occupant's, on `connector`) draws of `budget`, in `unit`, or why that is
-/// unknown.
 fn draw_of(
     connector: Option<&Connector>,
     contact: Option<&Contact>,
@@ -1318,8 +1217,6 @@ fn draw_of(
     }
 }
 
-/// Every budget `host` shares, added up over its occupants; with `swap`, the candidate stands in
-/// the replaced occupant's place and nowhere else.
 pub(super) fn budgets_with(
     doc: &Document,
     set: &Connectors,
@@ -1527,9 +1424,6 @@ mod swap {
         );
     }
 
-    /// 12 line 15: a self-powered candidate is checked for backfeed through a signal pin, a
-    /// competing source on the rail, a shared reference and the host's isolation; a compatible
-    /// plug alone establishes none of them.
     #[test]
     fn a_powered_down_swap_finds_backfeed_competing_sources_reference_and_isolation() {
         let host = side(

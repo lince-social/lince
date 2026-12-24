@@ -1,8 +1,3 @@
-//! Types shared by file, peer, plugin, and live interface synchronization.
-//!
-//! [Instance] describes a link. [Activity] and [Summary] describe one operation,
-//! and [Overview] collects the active operations, pending work, and retained history.
-
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -13,13 +8,11 @@ const MAX_RETENTION_SECONDS: u64 = 90 * SECONDS_PER_DAY;
 const MAX_HISTORY_ENTRIES: u32 = 10_000;
 const MAX_FILE_ORIGIN_BYTES: usize = 64;
 
-/// Identifies a synchronized workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceSync {
     pub workspace_uid: String,
 }
 
-/// Selects the content flowing through a sync instance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Content {
@@ -28,7 +21,6 @@ pub enum Content {
     Workspace(WorkspaceSync),
 }
 
-/// Identifies the other endpoint of a sync instance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Destination {
@@ -38,18 +30,13 @@ pub enum Destination {
     Interface { connection: String },
 }
 
-/// Independent capabilities of the sync link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capabilities {
-    /// Supports partial updates on this link.
     pub incremental: bool,
-    /// Keeps queued work across restarts.
     pub durable_queue: bool,
-    /// Supports review of changes on this link.
     pub review: bool,
 }
 
-/// The content, destination and capabilities of one sync link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Instance {
     pub content: Content,
@@ -66,7 +53,6 @@ impl Capabilities {
 }
 
 impl Instance {
-    /// Describes a plugin binding.
     pub fn plugin(provider: &str, binding: &str) -> Self {
         Self {
             content: Content::Records { root: None },
@@ -78,7 +64,6 @@ impl Instance {
         }
     }
 
-    /// Describes a peer link for all records or a selected root.
     pub fn peer(organ: &str, root: Option<&str>) -> Self {
         Self {
             content: Content::Records {
@@ -89,7 +74,6 @@ impl Instance {
         }
     }
 
-    /// Describes a directory link, storing the path in its display form.
     pub fn files(organ: &str, path: &Path) -> Self {
         Self {
             content: Content::Records { root: None },
@@ -105,7 +89,6 @@ impl Instance {
         }
     }
 
-    /// Describes a live query subscription.
     pub fn interface(connection: &str, subscription: &str) -> Self {
         Self {
             content: Content::Query {
@@ -123,7 +106,6 @@ impl Instance {
     }
 }
 
-/// The direction of a sync operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
@@ -132,7 +114,6 @@ pub enum Direction {
     Both,
 }
 
-/// The scope of a sync operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Update {
@@ -141,7 +122,6 @@ pub enum Update {
     Reconcile,
 }
 
-/// The link, direction and scope of a sync operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activity {
     pub instance: Instance,
@@ -149,7 +129,6 @@ pub struct Activity {
     pub update: Update,
 }
 
-/// The reported result of a sync operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
@@ -161,18 +140,15 @@ pub enum Outcome {
     Failed,
 }
 
-/// The result and affected subjects of a sync operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
     pub outcome: Outcome,
-    /// Number of affected items reported by the operation.
     pub count: u64,
     pub subjects: Vec<String>,
     pub message: Option<String>,
 }
 
 impl Summary {
-    /// Creates a summary before any affected subjects or message are supplied.
     pub fn new(outcome: Outcome, count: usize) -> Self {
         #[expect(
             clippy::as_conversions,
@@ -188,25 +164,18 @@ impl Summary {
     }
 }
 
-/// A retained sync activity and its result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Change {
-    /// Sequence number used to page retained history.
     pub seq: i64,
-    /// Unix timestamp in seconds.
     pub at: i64,
     pub activity: Activity,
     pub summary: Summary,
 }
 
-/// The age and count limits for retained sync history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Retention {
-    /// Enables recording new history.
     pub enabled: bool,
-    /// Maximum age of a retained entry in seconds.
     pub seconds: u64,
-    /// Maximum number of retained entries.
     pub max_entries: u32,
 }
 
@@ -221,14 +190,12 @@ impl Default for Retention {
 }
 
 impl Retention {
-    /// Checks the supported age and count limits, including for disabled history.
     pub fn valid(self) -> bool {
         (MIN_RETENTION_SECONDS..=MAX_RETENTION_SECONDS).contains(&self.seconds)
             && (1..=MAX_HISTORY_ENTRIES).contains(&self.max_entries)
     }
 }
 
-/// An outstanding operation or held conflict.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pending {
     pub id: String,
@@ -241,7 +208,6 @@ pub struct Pending {
     pub message: Option<String>,
 }
 
-/// A snapshot of current sync activity and history.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Overview {
     pub active: Vec<Activity>,
@@ -255,7 +221,6 @@ pub struct Overview {
     pub history_error: Option<String>,
 }
 
-/// Incoming and outgoing counts for one sync link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Queue {
     pub instance: Instance,
@@ -263,10 +228,8 @@ pub struct Queue {
     pub outgoing: u64,
 }
 
-/// File origin reserved for the owner's personal directory.
 pub const PERSONAL_FILE_ORIGIN: &str = "personal";
 
-/// Checks file origin syntax. The first byte must be a lowercase ASCII letter.
 pub fn valid_file_origin(value: &str) -> bool {
     let mut bytes = value.bytes();
     value.len() <= MAX_FILE_ORIGIN_BYTES

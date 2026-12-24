@@ -1,49 +1,3 @@
-//! A repeatable circuit experiment (Workspace stage 119; EWB.T04, EWB.T05, D15a.2, DEB.8).
-//!
-//! An [`Experiment`] is saved on one identified circuit revision ([`RevisionId`]: its number and
-//! a fingerprint of its elements) and holds everything a run needs, so that a reopened
-//! experiment runs again to the same samples and verdicts:
-//!
-//! - **Overrides** ([`Override`]): parameter values for the trial only, in SI units, such as a
-//!   supply held at 0 V before the stimulus.
-//! - **An input timeline** ([`Change`]): parameter changes at integer simulated times. Each is
-//!   an accepted solver edit at its time, which carries capacitor voltages and inductor currents
-//!   over. A sample due at the change's time reads the state before it: the change takes the
-//!   next microstep.
-//! - **Observations**: probes of stage 117, recorded every `period_ns` from 0 to `stop_ns` by
-//!   the bench's own capture. There is no second sampling path.
-//! - **Assertions** ([`Assertion`]) with **tolerances** ([`Tolerances`]): output values,
-//!   ranges and crossing times defined independently of any run. Each gives a [`Verdict`]; a
-//!   record that ends before an assertion's time gives [`Verdict::Incomplete`], and an
-//!   observation the circuit does not have gives [`Verdict::Unsupported`].
-//! - **A finite parameter sweep** ([`Sweep`]): one element's parameter over listed values, each
-//!   value a candidate run.
-//! - **Limits** ([`Limits`], DEB.8): candidates, recorded values and solver steps per run are
-//!   bounded. [`Experiment::check`] previews the runs and refuses an experiment past its limits
-//!   before anything runs; a run that reaches its step limit stops there ([`Stop::Budget`]).
-//!
-//! **One clock, one master (D15a.2, M5.R1, M5.R6).** Every candidate is a domain of the event
-//! kernel's one master, advanced to the stop time through the stepping interface. Time is an
-//! integer count of nanoseconds; nothing depends on wall time, so a run is a function of the
-//! experiment and the revision. Each run reports its group's unknowns, retained bytes and solver
-//! steps per simulated millisecond ([`Budget`]); the sweep's wall time is measured beside it,
-//! outside the [`Results::digest`].
-//!
-//! **Trial effects stay in the trial.** A run never changes the revision. Runs are compared with
-//! [`Results::compare`]; one swept value is adopted explicitly with [`Experiment::adopt`], which
-//! returns the next revision of the circuit with that value and nothing else changed (overrides
-//! and the timeline belong to the experiment), and the edit that made it.
-//!
-//! **What is stored with the circuit revision.** The stimuli (the overrides and the timeline),
-//! the model choices ([`Experiment::model_choices`]: which model revision each part was run
-//! with), the simulation clock ([`Clock`]), the tolerances and the recorded digest all live in
-//! the saved document beside [`Experiment::circuit`], the revision they are about.
-//!
-//! **A reading is an interval and a prediction is an interval** ([`agrees`]). Component spread,
-//! measurement uncertainty and numerical error are three separate inputs ([`Uncertainty`]) and
-//! are never added into one number; a reading that straddles a boundary leaves the decision open
-//! rather than deciding it either way.
-
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::time::Instant;
@@ -60,20 +14,13 @@ use crate::capture::{Edge, MAX_VALUES, Phase, Sample, Setup, Trigger};
 use crate::diagnosis::PartModel;
 use crate::probe::{Loading, Probe, Quantity};
 
-/// The most candidates one sweep may have.
 pub const MAX_CANDIDATES: usize = 64;
-/// The most changes one input timeline may have.
 pub const MAX_CHANGES: usize = 1024;
-/// The most assertions one experiment may have.
 pub const MAX_ASSERTIONS: usize = 256;
 
-/// The solver authority of an experiment's trial groups.
 const AUTHORITY: u64 = 119;
-/// The first line of a saved experiment.
 const HEADER: &str = "lince experiment 1";
 
-/// One revision of a circuit: its elements, in SI units, and the node voltages are measured
-/// against.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Revision {
     pub name: String,
@@ -82,7 +29,6 @@ pub struct Revision {
     pub elements: Vec<Element>,
 }
 
-/// What identifies a revision: its number and a fingerprint of its reference and elements.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RevisionId {
     pub revision: u64,
@@ -120,7 +66,6 @@ impl Revision {
     }
 }
 
-/// A model as words for a fingerprint: a tag, two reals and a flag.
 fn model_words(model: Model) -> (u64, f64, f64, u64) {
     match model {
         Model::Resistor { ohms } => (0, ohms, 0., 0),
@@ -149,22 +94,14 @@ fn model_words(model: Model) -> (u64, f64, f64, u64) {
     }
 }
 
-/// A parameter of an element's model, with its SI unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parameter {
-    /// A resistor's resistance.
     Ohms,
-    /// A capacitor's capacitance.
     Farads,
-    /// An inductor's inductance.
     Henries,
-    /// A voltage source's voltage.
     Volts,
-    /// A current source's current.
     Amps,
-    /// A capacitor's voltage at the start of a run: an initial condition.
     InitialVolts,
-    /// An inductor's current at the start of a run: an initial condition.
     InitialAmps,
 }
 
@@ -179,7 +116,6 @@ impl Parameter {
         Parameter::InitialAmps,
     ];
 
-    /// Its word in a saved experiment.
     pub fn word(self) -> &'static str {
         match self {
             Parameter::Ohms => "ohms",
@@ -206,13 +142,10 @@ impl Parameter {
         Parameter::ALL.into_iter().find(|p| p.word() == word)
     }
 
-    /// Whether it is an initial condition, which only the start of a run can set.
     pub fn initial(self) -> bool {
         matches!(self, Parameter::InitialVolts | Parameter::InitialAmps)
     }
 
-    /// Whether `value` is in the parameter's domain: finite, and positive for a resistance, a
-    /// capacitance or an inductance.
     pub fn admissible(self, value: f64) -> bool {
         match self {
             Parameter::Ohms | Parameter::Farads | Parameter::Henries => {
@@ -222,7 +155,6 @@ impl Parameter {
         }
     }
 
-    /// Its value in `model`; `None` when the model has no such parameter.
     pub fn get(self, model: Model) -> Option<f64> {
         Some(match (self, model) {
             (Parameter::Ohms, Model::Resistor { ohms }) => ohms,
@@ -236,7 +168,6 @@ impl Parameter {
         })
     }
 
-    /// `model` with this parameter set to `value`; `None` when the model has no such parameter.
     pub fn set(self, model: Model, value: f64) -> Option<Model> {
         Some(match (self, model) {
             (Parameter::Ohms, Model::Resistor { .. }) => Model::Resistor { ohms: value },
@@ -263,7 +194,6 @@ impl Parameter {
     }
 }
 
-/// A parameter value for the trial only: the revision keeps its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Override {
     pub element: ElementId,
@@ -271,7 +201,6 @@ pub struct Override {
     pub value: f64,
 }
 
-/// A change of the input timeline: at `time_ns` of simulated time the parameter takes `value`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Change {
     pub time_ns: Time,
@@ -280,7 +209,6 @@ pub struct Change {
     pub value: f64,
 }
 
-/// A finite sweep: one element's parameter over listed values, each a candidate run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sweep {
     pub element: ElementId,
@@ -288,18 +216,13 @@ pub struct Sweep {
     pub values: Vec<f64>,
 }
 
-/// An expectation on an observation, defined independently of any run. `probe` is the index of
-/// the observation in [`Experiment::probes`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Assertion {
-    /// The observation at `time_ns`, a time on the sample grid, is `expected` within the value
-    /// tolerance.
     At {
         probe: usize,
         time_ns: Time,
         expected: f64,
     },
-    /// Every sample of the observation from `from_ns` to `to_ns` lies between `min` and `max`.
     Within {
         probe: usize,
         from_ns: Time,
@@ -307,9 +230,6 @@ pub enum Assertion {
         min: f64,
         max: f64,
     },
-    /// The observation first goes through `level` in the edge's direction at `expected_ns`,
-    /// within the time tolerance. The crossing is the first sample at or past the level, so the
-    /// time tolerance may not be finer than the sample period.
     Crosses {
         probe: usize,
         edge: Edge,
@@ -319,7 +239,6 @@ pub enum Assertion {
 }
 
 impl Assertion {
-    /// The observation it is about.
     pub fn probe(&self) -> usize {
         match *self {
             Assertion::At { probe, .. }
@@ -329,19 +248,14 @@ impl Assertion {
     }
 }
 
-/// How close is close enough.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tolerances {
-    /// In the observation's unit.
     pub absolute: f64,
-    /// A fraction of the expected value's magnitude, added to `absolute`.
     pub relative: f64,
-    /// For a crossing's time.
     pub time_ns: Time,
 }
 
 impl Tolerances {
-    /// The difference allowed from `expected`.
     pub fn allowed(&self, expected: f64) -> f64 {
         self.absolute + self.relative * expected.abs()
     }
@@ -357,15 +271,10 @@ impl Default for Tolerances {
     }
 }
 
-/// The bounds of an experiment (DEB.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// Candidates of the sweep; at most [`MAX_CANDIDATES`].
     pub candidates: usize,
-    /// Recorded values over every candidate (samples × probes × candidates); at most
-    /// [`MAX_VALUES`].
     pub values: usize,
-    /// Solver steps of one candidate's run.
     pub steps: u64,
 }
 
@@ -379,41 +288,25 @@ impl Default for Limits {
     }
 }
 
-/// What an experiment refuses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// The circuit is not the revision the experiment was saved on.
     Stale {
         saved: RevisionId,
         given: RevisionId,
     },
-    /// Something the experiment needs is missing or out of its domain.
     Invalid(&'static str),
-    /// The circuit has no element of that id.
     UnknownElement(ElementId),
-    /// The element's model has no such parameter.
     NoSuchParameter(ElementId, Parameter),
-    /// An initial condition in the input timeline, which changes a run in progress.
     InitialInTimeline,
-    /// More candidates than the limits allow.
     TooManyCandidates { asked: usize, limit: usize },
-    /// More recorded values than the limits allow.
     TooManyValues { asked: usize, limit: usize },
-    /// The assertion of this index asks for a time off the sample grid.
     OffGrid(usize),
-    /// A crossing's time tolerance is finer than the sample period, which cannot decide it.
     BelowResolution { tolerance_ns: Time, period_ns: Time },
-    /// The solver refused the trial circuit.
     Circuit(Error),
-    /// The trial circuit is not one connected group: it has this many.
     NotOneGroup(usize),
-    /// The results are of another experiment or another revision.
     StaleResults,
-    /// The experiment has no sweep, so there is no value to adopt.
     NoSweep,
-    /// The results have no run of this index.
     NoSuchRun(usize),
-    /// The run of this index did not pass every assertion.
     NotPassed(usize),
 }
 
@@ -459,46 +352,29 @@ impl fmt::Display for Refusal {
     }
 }
 
-/// The preview of an experiment's runs, before anything runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
-    /// Each candidate's swept value; `None` for the one run of an experiment without a sweep.
     pub candidates: Vec<Option<f64>>,
-    /// Samples each run records.
     pub samples: usize,
-    /// Recorded values over every candidate.
     pub values: usize,
-    /// The largest trial group's unknowns.
     pub unknowns: usize,
-    /// Retained bytes of every trial group and its record.
     pub bytes: usize,
-    /// Solver steps each run may take.
     pub steps: u64,
 }
 
-/// Why a run stopped before its stop time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
-    /// It reached its step limit.
     Budget,
-    /// The solver or the bench refused to go on.
     Refused(Fault),
-    /// The caller cancelled the run at this simulated time; what was recorded before it stays.
     Cancelled { at_ns: Time },
 }
 
-/// An assertion's outcome on one run.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Verdict {
-    /// Met; with the value (or, for a crossing, the time in ns) observed.
     Pass(f64),
-    /// Not met; with the value (or crossing time) observed.
     Fail(f64),
-    /// A crossing that did not happen by its expected time plus the tolerance.
     Missing,
-    /// The record ended before the assertion's time.
     Incomplete,
-    /// The circuit has no such observation.
     Unsupported,
 }
 
@@ -517,18 +393,10 @@ impl Verdict {
         matches!(self, Verdict::Pass(_))
     }
 
-    /// A definite failure: the observation is there and does not meet the assertion.
     pub fn failed(self) -> bool {
         matches!(self, Verdict::Fail(_) | Verdict::Missing)
     }
 
-    /// Why a pass is withheld, when it is; `None` for a pass.
-    ///
-    /// The four reasons never collapse into one another. Two of them are decided against the
-    /// assertion ([`Verdict::Fail`], [`Verdict::Missing`]) and two leave it undecided
-    /// ([`Verdict::Incomplete`], [`Verdict::Unsupported`]): a record that stopped too early and a
-    /// circuit that cannot answer the question are not failures, and an unsupported model is not
-    /// a failing model.
     pub fn withheld(self) -> Option<&'static str> {
         match self {
             Verdict::Pass(_) => None,
@@ -539,12 +407,6 @@ impl Verdict {
         }
     }
 
-    /// The verdict a part's authored model forces before any run.
-    ///
-    /// A model the native solver has no equations for cannot answer an assertion at all, so the
-    /// decision is withheld as [`Verdict::Unsupported`]. It is never turned into a
-    /// [`Verdict::Fail`]: an unavailable model is not zero resistance, not zero load and not a
-    /// failed check.
     pub fn of_model(model: &PartModel) -> Option<Verdict> {
         match model {
             PartModel::Native(_) => None,
@@ -553,13 +415,6 @@ impl Verdict {
     }
 }
 
-/// The simulation clock an experiment is timed on: where its zero sits on the project's shared
-/// clock, and the tick its times are counted in.
-///
-/// Every time in an experiment is an integer count of nanoseconds from the run's own zero;
-/// `origin_ns` says which instant of the project's shared simulation clock that zero was, so a
-/// reopened experiment names the same instant. `resolution_ns` is the tick the sample grid and
-/// the input timeline must land on, 1 ns being the kernel's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Clock {
     pub origin_ns: Time,
@@ -567,7 +422,6 @@ pub struct Clock {
 }
 
 impl Default for Clock {
-    /// The kernel's clock from its zero: one nanosecond, origin 0.
     fn default() -> Clock {
         Clock {
             origin_ns: 0,
@@ -577,18 +431,15 @@ impl Default for Clock {
 }
 
 impl Clock {
-    /// Whether `time_ns` lands on one of this clock's ticks.
     pub fn on_tick(&self, time_ns: Time) -> bool {
         self.resolution_ns != 0 && time_ns.is_multiple_of(self.resolution_ns)
     }
 
-    /// The instant `time_ns` of a run on the shared clock.
     pub fn shared_ns(&self, time_ns: Time) -> Time {
         self.origin_ns.saturating_add(time_ns)
     }
 }
 
-/// A closed interval of one quantity, in its own unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Interval {
     pub low: f64,
@@ -596,7 +447,6 @@ pub struct Interval {
 }
 
 impl Interval {
-    /// The interval `centre ± half`.
     pub fn around(centre: f64, half: f64) -> Interval {
         Interval {
             low: centre - half.abs(),
@@ -608,25 +458,19 @@ impl Interval {
         self.high - self.low
     }
 
-    /// Whether every point of `other` is in this interval.
     pub fn holds(&self, other: Interval) -> bool {
         self.low <= other.low && other.high <= self.high
     }
 
-    /// Whether the two share at least one point.
     pub fn meets(&self, other: Interval) -> bool {
         self.low <= other.high && other.low <= self.high
     }
 }
 
-/// How a reading stands against a prediction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Agreement {
-    /// The whole reading, uncertainty included, lies inside the prediction.
     Inside,
-    /// The reading and the prediction share no value at all.
     Outside,
-    /// They overlap without the reading lying inside: the decision is open.
     Straddles,
 }
 
@@ -639,15 +483,11 @@ impl Agreement {
         }
     }
 
-    /// Whether this agreement decides anything. A reading that straddles the boundary decides
-    /// nothing: it is neither a pass nor a fail, and it asks for a better measurement.
     pub fn decided(self) -> bool {
         self != Agreement::Straddles
     }
 }
 
-/// A reading with its stated uncertainty, compared against a predicted interval. A reading that
-/// straddles the boundary leaves the decision open; it is neither a pass nor a fail.
 pub fn agrees(prediction: Interval, reading: f64, uncertainty: f64) -> Agreement {
     let measured = Interval::around(reading, uncertainty);
     if prediction.holds(measured) {
@@ -659,45 +499,28 @@ pub fn agrees(prediction: Interval, reading: f64, uncertainty: f64) -> Agreement
     }
 }
 
-/// The three uncertainties of a comparison, kept apart.
-///
-/// They answer three different questions and are never added into one number: the spread is what
-/// the parts' own limits allow, the measurement uncertainty is what the instrument states, and
-/// the numerical error is the solver's tolerance, which belongs to the analytic comparison alone
-/// ([`Uncertainty::analytic`]) and not to the reading.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Uncertainty {
-    /// What the component tolerances allow, as worst-case bounds on the predicted quantity.
     pub spread: Interval,
-    /// What the instrument states about one reading, in the reading's unit.
     pub measurement: f64,
-    /// The solver's tolerance on the computed value, in the same unit.
     pub numerical: f64,
 }
 
 impl Uncertainty {
-    /// How a measured reading stands against the component spread, with the instrument's
-    /// uncertainty and nothing else.
     pub fn agreement(&self, reading: f64) -> Agreement {
         agrees(self.spread, reading, self.measurement)
     }
 
-    /// Whether a solver's value matches the analytic one, within the numerical tolerance alone.
     pub fn analytic(&self, computed: f64, expected: f64) -> bool {
         (computed - expected).abs() <= self.numerical
     }
 }
 
-/// What one run cost (DEB.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
-    /// The trial group's unknowns.
     pub unknowns: usize,
-    /// The group's retained bytes and the record's.
     pub bytes: usize,
-    /// Solver steps taken.
     pub steps: u64,
-    /// Simulated time reached.
     pub simulated_ns: Time,
 }
 
@@ -710,36 +533,27 @@ impl Budget {
     }
 }
 
-/// One candidate's run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
-    /// The swept value; `None` without a sweep.
     pub candidate: Option<f64>,
-    /// For each probe of the experiment, its place in a sample's values; `None` when the circuit
-    /// does not have it.
     pub slots: Vec<Option<usize>>,
     pub samples: Vec<Sample>,
-    /// One per assertion, in order.
     pub verdicts: Vec<Verdict>,
-    /// Why it stopped early; `None` when it reached the stop time.
     pub stop: Option<Stop>,
     pub budget: Budget,
 }
 
 impl Run {
-    /// Whether it reached the stop time and met every assertion.
     pub fn passed(&self) -> bool {
         self.stop.is_none() && self.verdicts.iter().all(|v| v.passed())
     }
 
-    /// Assertions passed and failed.
     pub fn counts(&self) -> (usize, usize) {
         let passed = self.verdicts.iter().filter(|v| v.passed()).count();
         let failed = self.verdicts.iter().filter(|v| v.failed()).count();
         (passed, failed)
     }
 
-    /// A probe's reading at a sample time.
     pub fn value(&self, probe: usize, time_ns: Time) -> Option<f64> {
         let slot = self.slots.get(probe).copied().flatten()?;
         let i = self
@@ -749,38 +563,27 @@ impl Run {
         self.samples[i].values.get(slot).copied()
     }
 
-    /// The time of the last sample.
     pub fn end_ns(&self) -> Option<Time> {
         self.samples.last().map(|s| s.time_ns)
     }
 }
 
-/// Two runs side by side.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Difference {
-    /// For each probe, the largest difference (second run minus first) in magnitude over their
-    /// common sample times, and that time; `None` when a run lacks the probe.
     pub largest: Vec<Option<(Time, f64)>>,
-    /// The assertions whose verdicts differ in kind.
     pub changed: Vec<usize>,
 }
 
-/// Every run of an experiment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Results {
-    /// The fingerprint of the experiment that ran.
     pub experiment: u64,
-    /// The revision it ran on.
     pub circuit: RevisionId,
     pub runs: Vec<Run>,
-    /// The stop time.
     pub simulated_ns: Time,
-    /// Wall time of the whole sweep: measured, not part of the digest.
     pub wall_ns: u64,
 }
 
 impl Results {
-    /// A hash of everything the runs determine: samples, verdicts, stops and steps.
     pub fn digest(&self) -> u64 {
         let mut h = StateHasher::new();
         h.u64(self.experiment);
@@ -821,12 +624,10 @@ impl Results {
         h.finish()
     }
 
-    /// Whether these results are the ones the experiment recorded.
     pub fn reproduces(&self, experiment: &Experiment) -> bool {
         experiment.recorded == Some(self.digest())
     }
 
-    /// Run `b` against run `a`.
     pub fn compare(&self, a: usize, b: usize) -> Option<Difference> {
         let (ra, rb) = (self.runs.get(a)?, self.runs.get(b)?);
         let probes = ra.slots.len().max(rb.slots.len());
@@ -861,7 +662,6 @@ impl Results {
         Some(Difference { largest, changed })
     }
 
-    /// Simulated-time cost: wall time of the sweep per simulated millisecond per run.
     pub fn wall_ns_per_simulated_ms(&self) -> f64 {
         let runs = self.runs.len().max(1) as f64;
         let ms = (self.simulated_ns as f64 / 1e6).max(f64::MIN_POSITIVE);
@@ -869,10 +669,8 @@ impl Results {
     }
 }
 
-/// The edit an adoption made.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Adopted {
-    /// The revision it was made on.
     pub base: RevisionId,
     pub element: ElementId,
     pub parameter: Parameter,
@@ -880,7 +678,6 @@ pub struct Adopted {
     pub to: f64,
 }
 
-/// An adopted value: the edit and the circuit's next revision.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Adoption {
     pub edit: Adopted,
@@ -888,7 +685,6 @@ pub struct Adoption {
 }
 
 impl Adoption {
-    /// Undoes the adoption as another edit: the old value back, one revision later.
     pub fn undo(&self) -> Result<Revision, Refusal> {
         let mut elements = self.circuit.elements.clone();
         set(
@@ -912,7 +708,6 @@ fn next_revision(revision: u64) -> Result<u64, Refusal> {
         .ok_or(Refusal::Invalid("the circuit's revision cannot go higher"))
 }
 
-/// Sets a parameter of an element of `parts`; the element's new model.
 fn set(
     parts: &mut [Element],
     id: ElementId,
@@ -935,10 +730,8 @@ fn set(
     Ok(model)
 }
 
-/// A saved experiment that cannot be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpenError {
-    /// From 1.
     pub line: usize,
 }
 
@@ -952,17 +745,12 @@ impl fmt::Display for OpenError {
     }
 }
 
-/// A repeatable experiment on one circuit revision.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Experiment {
     pub name: String,
-    /// The revision it was saved on.
     pub circuit: RevisionId,
-    /// Simulated time between samples.
     pub period_ns: Time,
-    /// Simulated time the runs cover, from 0.
     pub stop_ns: Time,
-    /// The observations, recorded in this order.
     pub probes: Vec<Probe>,
     pub overrides: Vec<Override>,
     pub timeline: Vec<Change>,
@@ -970,25 +758,17 @@ pub struct Experiment {
     pub assertions: Vec<Assertion>,
     pub tolerances: Tolerances,
     pub limits: Limits,
-    /// Which model the run used for each part, by the caller's own names: the part as the
-    /// project names it against the model revision it was run with. The experiment carries them
-    /// so a reopened result says what it was a result of; nothing here chooses a model.
     pub model_choices: BTreeMap<String, String>,
-    /// The simulation clock its times are counted on.
     pub clock: Clock,
-    /// The digest of results it recorded ([`Experiment::record`]).
     pub recorded: Option<u64>,
 }
 
-/// The solve group and ordered edits for one value in an experiment. A scope can
-/// replay this circuit at its own sampling period without reinterpreting stimuli.
 pub struct CandidateCircuit {
     pub group: Group,
     pub timeline: Vec<(Time, ElementId, Model)>,
 }
 
 impl Experiment {
-    /// An experiment on `circuit` with nothing observed, asserted or swept yet.
     pub fn new(name: &str, circuit: &Revision, period_ns: Time, stop_ns: Time) -> Experiment {
         Experiment {
             name: name.to_string(),
@@ -1008,7 +788,6 @@ impl Experiment {
         }
     }
 
-    /// The same experiment saved on another revision, with nothing recorded.
     pub fn on(&self, circuit: &Revision) -> Experiment {
         Experiment {
             circuit: circuit.id(),
@@ -1017,14 +796,12 @@ impl Experiment {
         }
     }
 
-    /// A hash of everything that determines its runs (its saved form without the record).
     pub fn fingerprint(&self) -> u64 {
         let mut h = StateHasher::new();
         h.bytes(self.body().as_bytes());
         h.finish()
     }
 
-    /// Keeps the digest of `results` with the experiment, to check a later run against.
     pub fn record(&mut self, results: &Results) {
         self.recorded = Some(results.digest());
     }
@@ -1036,7 +813,6 @@ impl Experiment {
         }
     }
 
-    /// A candidate's circuit: the revision's elements with the overrides, then the swept value.
     fn trial_circuit(
         &self,
         circuit: &Revision,
@@ -1059,8 +835,6 @@ impl Experiment {
         Ok(parts)
     }
 
-    /// The input timeline on a candidate's circuit, in time order (changes at one time keep
-    /// their order), as the model each change gives its element.
     fn resolve(&self, parts: &[Element]) -> Result<Vec<(Time, ElementId, Model)>, Refusal> {
         let mut changes: Vec<&Change> = self.timeline.iter().collect();
         changes.sort_by_key(|c| c.time_ns);
@@ -1092,8 +866,6 @@ impl Experiment {
         Ok(CandidateCircuit { group, timeline })
     }
 
-    /// Rebuild the circuit of a specific result for additional observations, including a
-    /// candidate whose assertion failed. A replay never adopts the value into the design.
     pub fn replay_candidate(
         &self,
         circuit: &Revision,
@@ -1122,7 +894,6 @@ impl Experiment {
         self.prepare_candidate(circuit, value)
     }
 
-    /// The preview: what would run and what it would hold, or why it cannot run.
     pub fn check(&self, circuit: &Revision) -> Result<Plan, Refusal> {
         self.prepare(circuit).map(|(plan, _)| plan)
     }
@@ -1260,15 +1031,10 @@ impl Experiment {
         Ok((plan, trials))
     }
 
-    /// Runs every candidate through the event kernel's one master to the stop time.
     pub fn run(&self, circuit: &Revision) -> Result<Results, Refusal> {
         self.run_cancellable(circuit, &|_| false)
     }
 
-    /// As [`Experiment::run`], asking `cancel` before each sample period of simulated time. On
-    /// cancellation every run stops there with [`Stop::Cancelled`]: its samples so far are kept,
-    /// an assertion past them is [`Verdict::Incomplete`], and a cancelled run is never passed, so
-    /// it can never be adopted. The circuit revision is never touched either way.
     pub fn run_cancellable(
         &self,
         circuit: &Revision,
@@ -1432,9 +1198,6 @@ impl Experiment {
         }
     }
 
-    /// Adopts run `run`'s swept value as an explicit edit of `circuit`: its next revision, with
-    /// that value and nothing else changed. Only a run that passed every assertion, from these
-    /// results of this experiment on this revision, can be adopted.
     pub fn adopt(
         &self,
         circuit: &Revision,
@@ -1485,8 +1248,6 @@ impl Experiment {
         })
     }
 
-    /// The experiment as text, its record included: one line per item, every real number in the
-    /// shortest form that reads back exactly.
     pub fn save(&self) -> String {
         let mut s = self.body();
         if let Some(d) = self.recorded {
@@ -1495,7 +1256,6 @@ impl Experiment {
         s
     }
 
-    /// Everything but the record.
     fn body(&self) -> String {
         let mut s = String::new();
         let _ = writeln!(s, "{HEADER}");
@@ -1595,7 +1355,6 @@ impl Experiment {
         s
     }
 
-    /// Reads an experiment [`Experiment::save`] wrote.
     pub fn open(text: &str) -> Result<Experiment, OpenError> {
         let mut lines = text
             .lines()
@@ -1633,7 +1392,6 @@ impl Experiment {
     }
 }
 
-/// Exactly `N` fields separated by single spaces.
 fn fields<const N: usize>(rest: &str) -> Option<[&str; N]> {
     let v: Vec<&str> = rest.split(' ').collect();
     v.try_into().ok()
@@ -1789,7 +1547,6 @@ fn read_assertion(rest: &str) -> Option<Assertion> {
     })
 }
 
-/// What a trial's snapshot holds.
 struct Saved {
     bench: Snapshot,
     next: usize,
@@ -1797,20 +1554,14 @@ struct Saved {
     stop: Option<Stop>,
 }
 
-/// One candidate's run: a bench with its record and the input timeline, a domain of the master.
-/// Its time is its group's; it is due at its next sample or its next change, and not at all once
-/// its record is complete or it has stopped.
 struct Trial {
     name: String,
     bench: Bench,
-    /// In time order: when, which element, the model it takes.
     timeline: Vec<(Time, ElementId, Model)>,
-    /// The next change to apply.
     next: usize,
     steps: u64,
     max_steps: u64,
     stop: Option<Stop>,
-    /// For each probe of the experiment, its place in a sample's values.
     slots: Vec<Option<usize>>,
 }
 
@@ -1833,9 +1584,6 @@ impl Trial {
         }
     }
 
-    /// Attaches the probes the circuit has and arms a record of every one of them: a sample
-    /// every `period_ns` from now, `post` more after the first. A level every reading meets
-    /// starts it at once.
     fn observe(&mut self, probes: &[Probe], period_ns: Time, post: usize) {
         let mut channels = Vec::new();
         let mut slots = Vec::with_capacity(probes.len());

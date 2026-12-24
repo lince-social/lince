@@ -1,5 +1,3 @@
-//! The post-install owner keeps exclusive authority over the gesture.
-//! Replay admitted strokes through a real mounted button and the native event path.
 use super::*;
 use lince_content::{harness::{headless_content, StageDouble}, rows::{Action, Role}, vocab::Lod};
 use lince_controls::look;

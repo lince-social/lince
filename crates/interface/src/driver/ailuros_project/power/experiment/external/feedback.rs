@@ -1,5 +1,3 @@
-//! Closing this loop is a separate native study. Neither opening its
-//! evidence nor running the network solver executes the external library.
 use super::*;
 use app::studies::{Field, Inputs};
 use lince_ailuros_project::fmi::thermal::feedback::{Feedback, Reviewed, Sample, inspect};

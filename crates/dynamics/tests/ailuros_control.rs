@@ -1,25 +1,3 @@
-//! `motion_expiry` (Ailuros 18 "Controlled motion and stopping",
-//! `institute/trails/final/ailuros/18-control.lingua`, "A deterministic controller check").
-//!
-//! The Record's own numbers, quoted:
-//!
-//! > Use an exact virtual clock. Give one command a lease from 0 up to but excluding **100 ms**.
-//! > With a **10 ms** control period and no renewal, the first update at **100 ms** must enter
-//! > the stopping state. Reconnecting at **110 ms** cannot restart it. Verify the state
-//! > transition separately from the time taken to reach rest. These are software test inputs.
-//!
-//! > Use the ideal **50 mm** wheel radius and **200 mm** track from 08. Positive wheel speed
-//! > rolls forward. Positive yaw turns left. At the axle midpoint, forward speed is the mean of
-//! > the two wheel surface speeds. For surface speeds in mm/s and track width in mm, yaw rate in
-//! > rad/s is `(right speed − left speed) / track width`.
-//! >
-//! > | Virtual request | Left wheel | Right wheel | Expected after 1 s of ideal steady motion |
-//! > | 100 mm/s straight | 2 rad/s | 2 rad/s | 100 mm forward, no turn |
-//! > | 1 rad/s left in place | −2 rad/s | 2 rad/s | Fixed midpoint, 1 rad left |
-//!
-//! > Test `motion_expiry` with the command sequence below. … Inject a delayed command and
-//! > exchange a pod. **No persisted or simulated request may reach a physical output.**
-
 use lince_av::feed::observation::{Capture, Observation, Origin, Reading, SensorRef, Validity};
 use lince_dynamics::controller::{
     Command, Controller, Destination, Limits, REQUEST_AGE_LIMIT_NS, Refusal, Request, Source,
@@ -28,17 +6,11 @@ use lince_dynamics::controller::{
 use lince_dynamics::jointed::study::{Input, Prediction, RollingBase, Sample};
 
 const MS: u64 = 1_000_000;
-/// The control period of the Record's sequence.
 const PERIOD_NS: u64 = 10 * MS;
-/// The lease: from 0 up to but excluding 100 ms.
 const LEASE_NS: u64 = 100 * MS;
-/// The reconnection.
 const RECONNECT_NS: u64 = 110 * MS;
-/// The configuration the controller is activated for.
 const PODS: &str = "two drive pods, 50 mm wheels, 200 mm track";
 
-/// A fresh encoder observation, 5 ms old with a 1 ms bound: well inside the 100 ms limit, so the
-/// stop at 100 ms can only be the expiry and never a loss of sensing.
 fn encoder(now_ns: u64, sequence: u64) -> Observation<Reading> {
     Observation {
         sensor: SensorRef::occurrence("Base ▸ Left pod ▸ Encoder").with_unit("pod-a"),
@@ -52,7 +24,6 @@ fn encoder(now_ns: u64, sequence: u64) -> Observation<Reading> {
     }
 }
 
-/// A controller activated locally for the pod pair, at rest.
 fn activated() -> Controller {
     let mut controller = Controller::new(PODS, Limits::default());
     controller.set_period_ns(PERIOD_NS);
@@ -64,9 +35,6 @@ fn activated() -> Controller {
     controller
 }
 
-/// 18 `motion_expiry`: the first update at 100 ms enters the stopping state, and reconnecting at
-/// 110 ms cannot restart it. The state transition is checked separately from the time taken to
-/// reach rest.
 #[test]
 fn an_expired_lease_stops_at_a_hundred_milliseconds_and_reconnecting_does_not_restart_it() {
     let mut controller = activated();
@@ -132,8 +100,6 @@ fn an_expired_lease_stops_at_a_hundred_milliseconds_and_reconnecting_does_not_re
     assert_eq!(controller.destination(), Destination::Simulated);
 }
 
-/// 18: "Reject late, replayed and conflicting requests." A delayed command is refused with its
-/// age; a request read back from a journal is refused outright.
 #[test]
 fn a_delayed_command_and_a_replayed_one_are_both_refused() {
     let mut controller = activated();
@@ -158,8 +124,6 @@ fn a_delayed_command_and_a_replayed_one_are_both_refused() {
     assert!(command.simulated_only && command.value == 0.0);
 }
 
-/// 18: "Default to simulation after loading or replacing a pod." The exchange returns the
-/// controller to a simulated destination at rest, and a fresh local activation is required.
 #[test]
 fn a_pod_exchange_returns_to_simulation_and_needs_a_fresh_local_activation() {
     let mut controller = activated();
@@ -197,8 +161,6 @@ fn a_pod_exchange_returns_to_simulation_and_needs_a_fresh_local_activation() {
     assert!(controller.state().following(), "activated again, it follows");
 }
 
-/// 18: the local stop and the watchdog are enforced here, not by an open Workspace. Neither
-/// reads a Cell, a display or a session.
 #[test]
 fn the_local_stop_and_the_watchdog_are_enforced_without_a_workspace() {
     let mut controller = activated();
@@ -237,8 +199,6 @@ fn the_local_stop_and_the_watchdog_are_enforced_without_a_workspace() {
     );
 }
 
-/// 18: "End an active request on … loss of required sensing." An observation with no bound on
-/// its capture time is unusable for control, never assumed fresh.
 #[test]
 fn an_unbounded_observation_ends_the_active_request() {
     let mut controller = activated();
@@ -263,8 +223,6 @@ fn an_unbounded_observation_ends_the_active_request() {
     );
 }
 
-/// 18's deterministic controller check, both rows: 100 mm/s straight from 2 rad/s on each wheel,
-/// and 1 rad/s left in place from −2 and +2 rad/s.
 #[test]
 fn the_two_request_rows_map_to_the_wheel_rates_and_back() {
     let base = RollingBase::AILUROS;
@@ -309,7 +267,6 @@ fn the_two_request_rows_map_to_the_wheel_rates_and_back() {
     assert!((turned.heading_rad - 1.0).abs() <= 1e-3, "1 rad left");
 }
 
-/// The limits bound the commands, and an unknown limit refuses motion outright.
 #[test]
 fn the_limits_bound_every_command_and_an_unknown_limit_refuses_motion() {
     let mut controller = activated();

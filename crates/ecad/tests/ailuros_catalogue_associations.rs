@@ -1,10 +1,3 @@
-//! Ailuros 09 components, box 2: explicit terminal associations through the catalogue. A part
-//! whose symbol is split in two units, with its ground drawn on pins 3 and 5, and whose footprint
-//! has pads 1 to 5 and an exposed pad, is associated by the catalogue's pin map
-//! `1=1 2=2 3+5=3,5,EP =4`. It is inspected, imported, pinned, reopened and compared without
-//! losing a symbol pin, a pad, a unit or an unused contact. The Lince parts fixture
-//! (`tests/support/parts.rs`) is built in a scratch directory and its connector row is
-//! pointed at the part.
 #[path = "support/parts.rs"]
 mod fixture;
 
@@ -16,7 +9,6 @@ use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The split symbol and its package, as `tests/ailuros_pads.rs` imports them directly.
 const U_SYMBOL: &str = r#"(kicad_symbol_lib (version 20260206) (generator "lince")
   (symbol "U_Test"
     (symbol "U_Test_1_1"
@@ -38,7 +30,6 @@ const U_FOOTPRINT: &str = r#"(footprint "U_Test"
   (pad "5" smd rect (at 1.5 -1) (size 0.6 0.4) (layers "F.Cu" "F.Mask" "F.Paste"))
   (pad "EP" smd rect (at 0 0) (size 1.6 2) (layers "F.Cu" "F.Mask")))"#;
 
-/// Ground on two symbol pins and three contacts, the exposed pad among them; pad 4 left open.
 const MAP: &str = "1=1 2=2 3+5=3,5,EP =4";
 const LIBRARY: &str = "Connectors";
 const KEY: &str = "CONN-1X02-254";
@@ -48,7 +39,6 @@ fn strings(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| n.to_string()).collect()
 }
 
-/// The fixture built in `dir`, with the split part's files beside the fixture's.
 async fn build(dir: &Path) {
     fixture::build(dir).await.unwrap();
     std::fs::write(dir.join("symbols/Ailuros.kicad_sym"), U_SYMBOL).unwrap();
@@ -57,8 +47,6 @@ async fn build(dir: &Path) {
     std::fs::write(pretty.join("U_Test.kicad_mod"), U_FOOTPRINT).unwrap();
 }
 
-/// The source publishes the connector row as the split part with this pin map. Lince's catalogue
-/// only ever reads it.
 async fn publish(dir: &Path, map: &str) {
     let opts = SqliteConnectOptions::new().filename(dir.join("parts.sqlite"));
     let mut db = SqliteConnection::connect_with(&opts).await.unwrap();
@@ -86,7 +74,6 @@ async fn fetch(dir: &Path) -> Fetched {
     fetched
 }
 
-/// A document holding the pinned part, so a refresh can be reviewed against it.
 fn document(part: Part) -> Document {
     let design = Design {
         parts: BTreeMap::from([(PART, part)]),
@@ -109,8 +96,6 @@ fn document(part: Part) -> Document {
     Document::new(2, design).unwrap()
 }
 
-/// The completion check: every association of the pin map is inspected, imported, pinned and
-/// compared as stated, none inferred from a matching number.
 #[tokio::test]
 async fn a_split_symbol_with_repeated_grounds_and_an_unused_contact_round_trips() {
     let dir = tempfile::tempdir().unwrap();
@@ -282,7 +267,6 @@ async fn a_split_symbol_with_repeated_grounds_and_an_unused_contact_round_trips(
     assert_eq!(doc.design().parts[&PART].terminals.len(), 5);
 }
 
-/// A pin map that leaves the exposed pad out is refused naming it; the part stays inspectable.
 #[tokio::test]
 async fn a_contact_left_out_of_the_pin_map_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -297,7 +281,6 @@ async fn a_contact_left_out_of_the_pin_map_is_refused() {
     assert_eq!(ins.pins.len(), 4, "the stated terminals are still shown");
 }
 
-/// A symbol pin named twice is refused by name, before any association is guessed.
 #[tokio::test]
 async fn a_pin_named_twice_in_the_pin_map_is_refused() {
     let dir = tempfile::tempdir().unwrap();

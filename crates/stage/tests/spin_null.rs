@@ -1,9 +1,3 @@
-//! Nodes the Stage turns at a constant rate (`PropPatch::Spin`, DS-94) on a Stage with no GPU and a
-//! virtual clock: a node is written when its rim would have moved half a device pixel and never
-//! before; the cadence follows the view's zoom; nothing while no view shows the item, and the
-//! angle of now when one shows it again; a rate of 0; a later `SetLocal`, `Spin` or `Remove`; hit
-//! regions and anchored cards follow each write. The test plays Content.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
@@ -28,11 +22,8 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
-/// 60 Hz.
 const PERIOD: u64 = 16_666_667;
 const SEC: u64 = 1_000_000_000;
-/// The dial's node, the pivot of its turn (the middle of its 200 × 200 item) and its transform
-/// at the epoch.
 const NODE: u32 = slots::INNER;
 const PIVOT: [f32; 2] = [100.0, 100.0];
 const IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -89,7 +80,6 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("the Stage ran the call")
     }
 
-    /// One transaction, returning once the Stage has applied it.
     fn txn(&mut self, f: impl FnOnce(&mut Txn)) {
         self.turn += 1;
         let mut t = Box::new(Txn {
@@ -122,7 +112,6 @@ impl Rig {
         });
     }
 
-    /// The dial's node turned at `rate` rad/s from angle 0 at `epoch`, its rim `radius` px out.
     fn spin(&mut self, rate: f64, epoch: u64, radius: f32) {
         self.props(vec![PropPatch::Spin {
             slot: NODE,
@@ -136,8 +125,6 @@ impl Rig {
         }]);
     }
 
-    /// The nodes the Stage wrote on its own so far (not the write a `Spin` itself makes), and the
-    /// dial's node as it stands.
     fn written(&mut self) -> (u64, [f32; 6]) {
         self.call(|s| {
             (
@@ -151,12 +138,10 @@ impl Rig {
         self.call(|s| s.spinning())
     }
 
-    /// Moves the clock on through the Stage: a turn at each thing due on the way.
     fn step(&mut self, ns: u64) {
         assert!(self.stage.step_clock(ns), "the Stage answers");
     }
 
-    /// Everything sent to the Stage's control ring before is handled.
     fn barrier(&mut self) {
         let (tx, rx) = mpsc::channel();
         self.stage.send(StageCtl::HitProbe { item: 0, reply: tx });
@@ -172,7 +157,6 @@ impl Rig {
         self.barrier();
     }
 
-    /// An item's box, once it rests at `want`.
     fn wait_box(&mut self, item: ItemId, what: &str, want: ([f64; 2], [f32; 2])) {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -192,8 +176,6 @@ impl Rig {
         }
     }
 
-    /// A left press and release at output point `at`: the node of the dial's region that takes
-    /// the press.
     fn press(&mut self, at: [f64; 2]) -> NodeRef {
         while self.content.ui_rx.recv().is_some() {}
         self.stage.send(StageCtl::Pointer {
@@ -233,8 +215,6 @@ impl Rig {
         }
     }
 
-    /// Steps a refresh at a time until the output shows the content of every transaction sent
-    /// (a press is tested against the hit map the screen shows).
     fn shown(&mut self) {
         let (turn, dial) = (self.turn, self.dial);
         for _ in 0..30 {
@@ -252,9 +232,6 @@ impl Rig {
     }
 }
 
-/// A Stage on a virtual clock with one 800 × 480 output at 60 Hz whose canvas (zoom 1 on the
-/// origin) shows the dial: an item of 200 × 200 at the origin — its space starts at output point
-/// (300, 140) — with one inner node, the identity.
 fn start() -> Rig {
     let clock = VirtualClock::new();
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
@@ -669,11 +646,6 @@ fn hit_regions_and_cards_beside_the_nodes_points_follow_each_write() {
     r.stage.stop().expect("clean stop");
 }
 
-/// Measures the Stage's own side of a turn (build with `--features measure`, `-- --ignored
-/// --nocapture`): the look a turn of the Stage pays while a node turns and no write is due, and a
-/// write — the node's table entry and the damage — alone and with 12 cards resting beside the
-/// node's points, each placed again. Three runs of 200,000 looks and 2,000 writes each; the clock
-/// is the test's, moved on by one interval before each write.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement: build with --features measure"]

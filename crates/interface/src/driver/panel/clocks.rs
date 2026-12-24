@@ -1,4 +1,3 @@
-//! Each resident copy owns a uniquely addressed Dynamics domain and admission lease.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

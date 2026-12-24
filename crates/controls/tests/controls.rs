@@ -1,7 +1,3 @@
-//! The shared controls through the test protocol on the stage double (parity DD, SL, CP, QF,
-//! SE): every press goes through the hit test, every key through Content's focus, and the
-//! Stage's part of the popups is played by the rig (`common`).
-
 mod common;
 
 use common::{Rig, receipt};
@@ -20,7 +16,6 @@ use std::sync::Arc;
 
 const HOST: u32 = 7;
 
-/// A panel item at (40, 40) of `w` × 600 whose rows `build` makes.
 fn host(rig: &mut Rig, width: f32, build: impl Fn(&mut World, NodeIdx) + 'static) {
     let b: Builder = Rc::new(move |w: &mut World, _item, root| {
         let col = w.node(
@@ -52,9 +47,6 @@ fn opts(v: &[&str]) -> Vec<Arc<str>> {
     v.iter().map(|s| Arc::from(*s)).collect()
 }
 
-/// A panel with a button "Open list": its popup holds a list of `count` rows ("Row 0", …), each a
-/// button, and a button "Above" over the list. `escape_closes` runs when the popup is built —
-/// before any row exists when `count` is 0 then. Returns how often the popup closed by Escape.
 fn list_popup(rig: &mut Rig, count: Signal<u32>) -> Rc<Cell<u32>> {
     use lince_content::list::{ListDef, RowBuilder};
     use lince_content::rows::NodeKind;
@@ -172,10 +164,6 @@ fn popup_escape_closes_from_a_row_built_after_the_popup() {
     assert_eq!(escaped.get(), 3);
 }
 
-/// A panel with a button "Open form": its popup holds a button "First" and, only while `shown`,
-/// a part an effect builds: the text field "Later" and the button "Apply". `escape_closes` runs
-/// when the popup is built, before the part exists when `shown` is false then. Returns how often
-/// the popup closed by Escape.
 fn form_popup(rig: &mut Rig, shown: Signal<bool>) -> Rc<Cell<u32>> {
     use lince_content::vocab::{PopupSide, layer};
     use lince_controls::popup::{self, PopupDef};
@@ -528,8 +516,6 @@ fn dd_placeholders_empty_menus_and_new_choices() {
     );
 }
 
-/// A page built anew from `choices` whenever they change, as the Topology Castle's is from each
-/// answer of its worker, holding the dropdown "Choose object" while `shown`.
 fn rebuilt_page(
     rig: &mut Rig,
     choices: Signal<Vec<Arc<str>>>,
@@ -742,7 +728,6 @@ fn sl_keys_presses_and_the_wheel_move_the_value_by_steps() {
     assert!(controls::slider(w, root, "Bad", SliderDef::new(0.0, 0.0, 1.0, 0, ""), x).is_none());
 }
 
-/// The colours a picker reported, in order.
 type Changes = Rc<RefCell<Vec<[u8; 4]>>>;
 
 fn picker(rig: &mut Rig, start: [u8; 4], alpha: bool) -> (Signal<[u8; 4]>, Changes) {
@@ -978,7 +963,6 @@ fn qf_forms_keep_edits_check_required_fields_and_collect_choices() {
     );
 }
 
-/// Two zones: UTC, and one whose 01:30 occurs twice.
 struct Fold;
 impl schedule::Zones for Fold {
     fn local_zone(&self) -> Option<String> {

@@ -1,22 +1,3 @@
-//! Two distant close-ups of fixture B13 and the chain of sixteen nested frames (stage 007;
-//! contract 03 task 03.T02, items D03.1 and D03.2, architecture M3.R4 to M3.R6).
-//!
-//! A **feature** is two marks — placements — in one frame, with the dimension authored for it
-//! there. A **camera** is kept in a frame of the document, so it travels with that frame; its
-//! view is rooted at that frame and takes its render unit from it (M3.R5). Each camera reads
-//! every feature two ways:
-//!
-//! - **through the model**, between the marks' frames, in the feature's own frame: the same
-//!   answer from every camera, whatever its frame, its render unit or its origin, and whatever
-//!   moved above the feature's frame;
-//! - **as drawn**, where the camera's view draws both marks: their centres as the GPU places
-//!   them (cells, single-precision offsets) in the view's render unit, within a thousandth of
-//!   the feature's size (M3.R5).
-//!
-//! The chain's step is measured through sixteen levels in the chain's first frame, against the
-//! dimension authored for it and the stated budget; a seventeenth level (the document's root)
-//! reports the limit instead of answering.
-
 use super::document::{DocFrames, Measured};
 use super::frame::{ElementKey, PathError, Shape};
 use super::unit::RenderUnit;
@@ -25,12 +6,9 @@ use crate::math::{DVec3, Vec3};
 use lince_scene::doc::{CHAIN_LEVELS, DistantCloseups, Document, GAP, GAUGE, NestedChain, STEP};
 use lince_scene::ids::SlotId;
 
-/// A mark's ball, as a fraction of its feature's dimension: big enough to cover pixels.
 const MARK_RADIUS: f64 = 1.0 / 16.0;
-/// A drawn feature is within this fraction of its size (M3.R5).
 pub const DRAWN_LIMIT: f64 = 1e-3;
 
-/// Two marks in one frame, and the dimension authored between them in that frame's units.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Feature {
     pub name: String,
@@ -39,8 +17,6 @@ pub struct Feature {
     pub authored: f64,
 }
 
-/// A camera kept in a placement's frame: position in that frame's units, view direction and up
-/// in its axes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Camera {
     pub name: String,
@@ -50,28 +26,22 @@ pub struct Camera {
     pub up: DVec3,
 }
 
-/// What one camera reads of one feature.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reading {
     pub camera: usize,
     pub feature: usize,
-    /// Through the model, in the feature's own frame.
     pub local: Measured,
-    /// As this camera's view draws it, metres; `None` when it does not draw both marks.
     pub drawn: Option<f64>,
 }
 
-/// One camera's view: its root, render unit and draw list.
 #[derive(Clone, Debug)]
 pub struct Shot {
     pub camera: usize,
     pub root: String,
     pub unit: RenderUnit,
-    /// The draw list, bit for bit.
     pub digest: u64,
 }
 
-/// Everything the cameras read.
 #[derive(Clone, Debug, Default)]
 pub struct Readings {
     pub readings: Vec<Reading>,
@@ -79,7 +49,6 @@ pub struct Readings {
 }
 
 impl Readings {
-    /// The reading of `feature` by `camera`.
     pub fn get(&self, camera: usize, feature: usize) -> Option<&Reading> {
         self.readings
             .iter()
@@ -87,7 +56,6 @@ impl Readings {
     }
 }
 
-/// The ball drawn for each mark of `features`, in the mark's own units, and its key.
 fn mark_balls(
     frames: &mut DocFrames,
     features: &[Feature],
@@ -115,13 +83,11 @@ fn mark_balls(
         .collect()
 }
 
-/// Where the GPU puts an element's centre, relative to the camera, in the view's render units.
 fn drawn_centre(pic: &Picture, key: ElementKey) -> Option<DVec3> {
     let d = pic.entry(key).filter(|d| !d.far)?;
     Some(d.gpu_point(pic.view, Vec3::ZERO).as_dvec3())
 }
 
-/// Every camera's reading of every feature in `doc`.
 pub fn read(doc: &Document, features: &[Feature], cameras: &[Camera]) -> Readings {
     let mut frames = DocFrames::of(doc);
     let balls = mark_balls(&mut frames, features);
@@ -178,7 +144,6 @@ pub fn read(doc: &Document, features: &[Feature], cameras: &[Camera]) -> Reading
     out
 }
 
-/// Fixture B13's two features: the gauge in Inspection A and the gap in Inspection B.
 pub fn b13_features(ids: &DistantCloseups) -> Vec<Feature> {
     vec![
         Feature {
@@ -196,9 +161,6 @@ pub fn b13_features(ids: &DistantCloseups) -> Vec<Feature> {
     ]
 }
 
-/// Fixture B13's two cameras, each a close-up of its own feature: camera 1 in Inspection A, 40
-/// µm above the gauge's middle; camera 2 in Inspection B, 2 nm above the gap's middle. `nudge`
-/// moves both across their views, in their own frames' units (an origin shift).
 pub fn b13_cameras(ids: &DistantCloseups, nudge: DVec3) -> Vec<Camera> {
     vec![
         Camera {
@@ -218,37 +180,26 @@ pub fn b13_cameras(ids: &DistantCloseups, nudge: DVec3) -> Vec<Camera> {
     ]
 }
 
-/// The chain's step measured through the common ancestor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChainReading {
-    /// In the deepest frame, its own units.
     pub local: Measured,
-    /// In the chain's first frame, through [`CHAIN_LEVELS`] levels.
     pub through: Measured,
-    /// The step as authored, in the first frame's units: [`STEP`] times the ratio of the two
-    /// declared units.
     pub expected: f64,
-    /// What the document's root frame answers: one more level, past the limit.
     pub beyond: Result<Measured, PathError>,
-    /// The first and the deepest frames' units, metres per unit.
     pub first_unit: f64,
     pub deepest_unit: f64,
 }
 
 impl ChainReading {
-    /// How far the measurement through the levels is from the authored step, first frame's
-    /// units.
     pub fn error(&self) -> f64 {
         (self.through.units - self.expected).abs()
     }
 
-    /// Whether that error is within the stated budget.
     pub fn within_budget(&self) -> bool {
         self.error() <= self.through.budget
     }
 }
 
-/// The chain's step in `doc`, if the chain is there.
 pub fn read_chain(doc: &Document, chain: &NestedChain) -> Option<ChainReading> {
     let frames = DocFrames::of(doc);
     let first = *chain.frames.first()?;
@@ -334,9 +285,6 @@ mod tests {
         assert_eq!(r.shots[1].unit.metres, 1e-9, "camera 2's render unit");
     }
 
-    /// Completion check 1 of stage 007: move the parent frame and measure the same local
-    /// features from both cameras, against the fixture's independent dimensions and precision
-    /// limits; shifting each camera's origin changes nothing either.
     #[test]
     fn moving_the_parent_frame_changes_no_measurement_from_either_camera() {
         let (mut doc, ids) = distant_closeups();
@@ -392,9 +340,6 @@ mod tests {
         }
     }
 
-    /// Completion check 2 of stage 007: the step measured through sixteen nested frames stays
-    /// within the stated budget; through a seventeenth level the limit is reported instead of
-    /// an answer.
     #[test]
     fn sixteen_nested_frames_answer_within_budget_and_a_seventeenth_reports_the_limit() {
         let (mut doc, _) = distant_closeups();
@@ -418,8 +363,6 @@ mod tests {
         assert_eq!(r.deepest_unit, 1e-13);
     }
 
-    /// The budget is honest at every depth of the chain: each frame's step mark carried into
-    /// each of its ancestors stays within what is stated for its levels.
     #[test]
     fn every_level_of_the_chain_stays_within_its_budget() {
         let (mut doc, _) = distant_closeups();

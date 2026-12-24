@@ -1,13 +1,3 @@
-//! Cost of the protocol side on the Stage thread, measured in process with real clients.
-//! Compiled only with `--features measure`, and ignored even then; run in an optimized profile:
-//!
-//! ```text
-//! cargo test --profile fast -p lince-compositor --features measure --test bench -- --ignored --nocapture --test-threads 1
-//! ```
-//!
-//! Only the compositor's side is timed: `dispatch()` (with `take_events`) for a commit, the
-//! result calls the Stage makes back (`presented`, `release_buffer`, `flush`), and input calls.
-
 #![cfg(feature = "measure")]
 
 mod common;
@@ -52,8 +42,6 @@ fn mapped(h: &mut Harness, c: &mut Client, w: i32, hh: i32) -> (wl_surface::WlSu
     (surface, id)
 }
 
-/// A window committing `n` frames, two buffers in turn, `damage` each, with a frame callback;
-/// the Stage answers each with presented + release, as on a flip.
 fn commit_loop(
     label: &str,
     w: i32,
@@ -153,10 +141,6 @@ fn bench_commits() {
     );
 }
 
-/// Where a commit's time goes with other programs connected (`bench_commits`' terminal among 30
-/// other windows): the same loop with `LINCE_DIAG_OTHERS` other programs (default 30) and
-/// `LINCE_DIAG_COMMITS` commits (default 1,000), to run under a profiler (callgrind, strace -c)
-/// once with 0 and once with 30.
 #[test]
 #[ignore = "diagnosis; run under a profiler"]
 fn diag_commit_among_others() {
@@ -224,9 +208,6 @@ fn diag_commit_among_others() {
     }
 }
 
-/// One program among `n`: each program has a mapped 400 × 300 window with one open menu (a
-/// mapped popup), a pointer and a keyboard, so whatever a commit or an input event looks at
-/// beyond its own window shows up as growth with `n`.
 struct Programs {
     h: Harness,
     clients: Vec<Client>,
@@ -299,9 +280,6 @@ fn programs(n: usize) -> Programs {
     }
 }
 
-/// The cost of one program's commit, of every program committing in one turn, and of input to
-/// one program, with 1, 10 and 50 programs (`main`'s brief: a commit's cost must not grow with
-/// the number of windows).
 #[test]
 #[ignore = "measurement; build with --features measure and run with --ignored"]
 fn bench_scaling() {
@@ -436,7 +414,6 @@ fn bench_scaling() {
     }
 }
 
-/// The serial and new buffer of the last surface commit among `events` (drained).
 fn last_commit(events: &mut Vec<Event>) -> (CommitSerial, Option<BufferId>) {
     let mut serial = CommitSerial(0);
     let mut buffer = None;
@@ -667,8 +644,6 @@ impl std::os::fd::AsFd for RenderNode {
 impl drm::Device for RenderNode {}
 impl drm::control::Device for RenderNode {}
 
-/// Commits that use explicit sync and commit timing: the extra per-commit work (checks before
-/// the commit applies, points and time delivered with it).
 #[test]
 #[ignore = "measurement; build with --features measure and run with --ignored"]
 fn bench_commits_explicit_sync() {

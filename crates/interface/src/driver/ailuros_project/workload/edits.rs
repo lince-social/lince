@@ -1,6 +1,3 @@
-//! Authoring costs on the two Divider revisions. Prepare fixtures before
-//! granting access. Time only the reader, guarded edit and verified save.
-//! The cache-free oracle runs after each interval.
 use super::super::{circuit, example_bytes, sheet};
 use crate::driver::verification::file_sha256;
 use crate::heap_audit;
@@ -36,9 +33,6 @@ const OWNER: &str = "ailuros-edit";
 const SHEET: &str = "electronics/divider.kicad_sch";
 const BOARD: &str = "electronics/divider.kicad_pcb";
 
-/// These measurements own a Session directly, outside the Castle's
-/// Shared::changed hook. Count each successful publication here, including
-/// Undo. A preview or rejection must not publish anything.
 fn publish(
     session: &mut Session,
     change: impl FnOnce(&mut Session) -> Result<Applied, lince_ailuros_project::Error>,
@@ -58,9 +52,6 @@ fn publish(
     Ok(applied)
 }
 
-/// The direct measurements each make two separate changes, W1 then
-/// undo, or J1 then the housing repair. Check the counter independently
-/// of the generation checks, without synthesizing events from either.
 fn publications(before: Option<(u64, u64)>, after: Option<(u64, u64)>) -> Measured<Option<u64>> {
     match (before, after) {
         (None, None) => Ok(None),
@@ -91,9 +82,6 @@ fn board_layout() -> Measured<Vec<u8>> {
     Ok(layout.write()?)
 }
 
-/// Reconstruct the exact member set specified by Divider for the
-/// protoboard-only revision. The board and mechanical sources belong to
-/// card-2, along with the three board-specific fields on its binding.
 fn divider(card: bool) -> Measured<Snapshot> {
     let mut archive = Archive::new(Cursor::new(example_bytes()))?;
     let package = Package::validate(&mut archive, Limits::DEFAULT)?;

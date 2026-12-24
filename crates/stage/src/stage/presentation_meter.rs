@@ -1,5 +1,3 @@
-//! Process-wide frame deadline counters. These sample Stage presentation
-//! callbacks across all outputs, independently of Content turns.
 use std::sync::atomic::{AtomicU64, Ordering};
 static ON_TIME: AtomicU64 = AtomicU64::new(0);
 static LATE: AtomicU64 = AtomicU64::new(0);

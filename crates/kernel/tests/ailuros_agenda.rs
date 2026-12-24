@@ -1,24 +1,3 @@
-//! Ailuros · the blinking lamp's timed behavior on the one agenda (Blink `detail_transfer`,
-//! Fidelity `detail_binding`).
-//!
-//! The lamp here is the `experiments/room.json` policy: a logical power input, one light output,
-//! one timer and the phase it needs to recover. **No electrical integration happens between
-//! edges or on an edge** — this activity has no solver at all — and no view, camera or frame rate
-//! appears anywhere, because none of them can schedule work.
-//!
-//! What it proves:
-//!
-//! - An external input queued for the instant a timer is due is settled **before** that edge,
-//!   invalidates its generation and leaves the lamp dark: no on pulse, no live deadline.
-//! - The same input delivered **after** the edge was committed preserves the on event, followed
-//!   by off in a later microstep.
-//! - Step, one advance and a checkpoint replayed agree on that order, exactly.
-//! - Cancelled generations are counted apart from live timers.
-//! - Cutting power cancels the next edge; re-enabling starts a new interval at its full length.
-//! - A simultaneous burst under a small budget keeps the unrestricted order, and the clock is
-//!   never reported past an undelivered event.
-//! - Between deadlines, with its inputs unchanged, the lamp processes nothing.
-
 use std::sync::Arc;
 
 use lince_kernel::activity::{MAX_QUEUED_INPUTS, QueuedInput, Source};
@@ -31,16 +10,9 @@ use lince_kernel::{
 };
 use lince_wire::stepping::SOURCE_INPUT;
 
-/// The lamp's own source id: stable, so its edges keep one order across runs.
 const LAMP: u32 = 7;
-/// The outside channel that carries hall power, as `inputs: {"enabled": "hall-power"}` names it.
 const HALL_POWER: Source = Source(1);
 
-/// The timed light of `experiments/room.json`: a logical power input, one output, one timer.
-///
-/// `starts_on` is that policy's: on being enabled the light takes that state and the timer is
-/// armed for **that state's own interval**, at its full length. Cutting power cancels the edge
-/// and darkens the output.
 fn timed_light(on_ns: Time, off_ns: Time, starts_on: bool) -> Checked {
     let seconds = |ns: Time| Quantity::seconds(ns as f64 / SECOND as f64);
     let mut f = Form::new("Timed light");
@@ -103,7 +75,6 @@ fn timed_light(on_ns: Time, off_ns: Time, starts_on: bool) -> Checked {
     check(f).expect("the timed light passes the one checker")
 }
 
-/// One lamp standing at time 0, with its power input and light output exposed.
 fn lamp(on_ns: Time, off_ns: Time, starts_on: bool) -> (Activity, PortId, End) {
     let mut a = Activity::new("Hall lamp", 64);
     let node = a
@@ -124,8 +95,6 @@ fn events(a: &Activity) -> Vec<String> {
     a.trace().iter().map(|e| a.describe(e)).collect()
 }
 
-/// A lamp powered at time 0 whose first edge is due at 1 s, with power off already queued for
-/// that deadline — before the instant has been processed.
 fn queued_run() -> (Activity, PortId, End) {
     let (mut a, power, light) = lamp(SECOND, SECOND, false);
     a.set_input(power, Value::Bool(true)).expect("power on");
@@ -266,8 +235,6 @@ fn step_one_advance_and_a_replayed_checkpoint_agree_on_that_order() {
     }
 }
 
-/// The other run of `detail_transfer`: the same input, delivered after the edge at 1 s was
-/// committed, so it takes a later microstep of that instant.
 fn committed_run() -> (Activity, PortId, End) {
     let (mut a, power, light) = lamp(SECOND, SECOND, false);
     a.set_input(power, Value::Bool(true)).expect("power on");
@@ -400,8 +367,6 @@ fn cutting_power_cancels_the_next_edge_and_re_enabling_starts_a_full_interval() 
     assert_eq!(a.next_due(), Some(2_900_000_000));
 }
 
-/// Eight lamps of one definition, every one powered at time 0, so their first edges fall on one
-/// instant: the simultaneous burst.
 fn burst(per_advance: u32) -> Activity {
     let mut a = Activity::new("Hall", 256);
     let form = Arc::new(timed_light(SECOND, SECOND, true));
@@ -539,9 +504,6 @@ fn between_deadlines_with_unchanged_inputs_the_lamp_processes_nothing() {
     assert_eq!(m.wake_sources().output_changes, before.output_changes);
 }
 
-/// Blink "Isolation": 256 powered copies of one definition, 500 ms on and 500 ms off from on at
-/// time 0, each with its light output still exposed — an observer subscribed. One copy loses
-/// power at 1.25 s and gets it back at 2.1 s; the other 255 keep their own deadlines.
 #[test]
 fn isolation_one_of_256_copies_loses_power_and_the_rest_keep_blinking() {
     const HALF: Time = 500_000_000;

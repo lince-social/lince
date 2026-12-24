@@ -1,5 +1,3 @@
-//! Cross the actual household, archive and worker boundaries. A fresh owner
-//! process also keeps pool accounting independent of the other test threads.
 use super::{
     Branch, CHILD_COMMAND, Cancel, Evidence, InputData, Launcher, Method, ResultKind, Selection,
     Session, Subject, Will, archive, decimal, digest, fixture, run, worker,

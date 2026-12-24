@@ -1,40 +1,3 @@
-//! The bench's run on the one simulation clock (Ailuros Workbench, "Schedule controls on the
-//! common simulation clock. Log accepted time, microstep, source, occurrence and value. For each
-//! pointer gesture record the applied samples and keep one undoable design change if the builder
-//! chooses to adopt the final setting. Keep a momentary input in the experiment. Pause on
-//! structural edits, preview the changed topology and resume only with a valid state transfer or
-//! an explicit reset.").
-//!
-//! | Sentence | Where |
-//! | --- | --- |
-//! | Schedule controls on the common simulation clock | [`Run`] owns the session bench's one [`Authority`] (Ailuros 17). The circuit is one domain of it ([`Circuit`]), which advances the very groups the bench solves ([`Solve`]); each control is a domain of one input ([`Knob`]) that the authority stamps and delivers, at its instant, to the element `lince_network_instruments::Bench::drive` made an input ([`Run::apply`]). While the run goes, its clock follows the wall clock ([`Run::catch_up`]). |
-//! | Log accepted time, microstep, source, occurrence and value | The authority's journal, each entry said with its control's unit ([`Run::journal`]) |
-//! | For each pointer gesture record the applied samples | [`Run::begin`] at the press, every sample the clock accepted while the pointer is held, [`Run::end`] at the release: one [`Gesture`] |
-//! | Keep one undoable design change if the builder chooses to adopt the final setting | [`Run::adoptable`] names the part and the last gesture's final value; `Adopt setting` writes it as one sheet edit through the session's guarded edit, which one Undo reverts whole (`super::adopt`) |
-//! | Keep a momentary input in the experiment | [`Run::momentary`]: the press now and its release scheduled on the clock, both journalled; neither becomes a setting of the experiment nor is offered for adoption, and a control held by one takes no other input until it is released |
-//! | Pause on structural edits | [`Run::follow`]: a compilation whose [`Shape`] differs from the circuit on the clock pauses the run; the clock stands still and no control is accepted |
-//! | Preview the changed topology | [`Run::follow`] lists each element gone, new or reconnected, by its terminals, and whether its stored state can be transferred |
-//! | Resume only with a valid state transfer or an explicit reset | [`Run::transfer`] carries the clock's own groups into the new topology only where every group keeps its nets ([`Live::carry_from`]) and refuses otherwise; [`Run::reset`] starts a fresh run of the new topology from its initial state |
-//!
-//! **One solve.** The circuit domain holds the same [`Solve`] handles the bench's [`Live`] holds:
-//! the meter the bench attaches and the input the clock delivers act on one group, and nothing
-//! solves it a second time.
-//!
-//! **Responsive under a costly solve** (Workbench, "Keep the UI responsive during costly solves
-//! … Record wall time, simulation time, solver steps and stale sample age separately. Under
-//! overload show the actual speed and backlog. Never skip electrical events to meet a display
-//! target."): [`Run::catch_up`] advances in slices of simulated time and stops once it has spent
-//! [`BUDGET_NS`] of wall time, so the interface gets its turn; what is left is the backlog, taken
-//! up at the next wake ([`Run::next_wake`]). Each slice runs every event and every scheduled input
-//! up to its end, in order: falling behind slows the run, it never skips. [`Run::timing`] says the
-//! four times apart, and the actual speed and backlog when the run cannot keep up. The latency
-//! from an accepted input to its presented reading is kept by [`super::latency::Latency`].
-//!
-//! **The experiment keeps its settings.** A control set away from where the design rests it keeps
-//! that setting across a revision that leaves its part's value alone: the clock delivers it again
-//! into the recompiled circuit, journalled as kept. Where the edit changed the part's value, the
-//! design's new value stands.
-
 mod holds;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,92 +17,58 @@ use super::super::circuit::Which;
 use super::latency::{Latency, ms};
 use super::live::{Live, Rewired, same_nets};
 
-/// The wall time one catch-up may spend advancing before it gives the interface its turn.
 pub(crate) const BUDGET_NS: u64 = 8_000_000;
-/// The simulated time of the first slice, and the bounds an adapting slice stays within.
 const SLICE: Time = 1_000_000;
 const MIN_SLICE: Time = 1_000;
 const MAX_SLICE: Time = 10_000_000_000;
-/// The wall delay before taking up a backlog again: the interface gets a turn in between.
 const BACKLOG_WAKE_NS: u64 = 4_000_000;
-/// A run more than this far behind the wall clock after a catch-up is overloaded.
 const OVERLOAD_NS: Time = 50_000_000;
-/// The wall-clock window the actual speed is measured over.
 const SPEED_WINDOW_NS: u64 = 1_000_000_000;
 
-/// The control that sets the simulated supply's volts: the experiment's own, not the design's.
 pub const SUPPLY_SETPOINT: &str = "Supply setpoint";
-/// The source of every sample a pointer gesture applies.
 pub const POINTER: &str = "pointer";
-/// The source of a keyboard step of the knob.
 pub const KEYBOARD: &str = "keyboard";
-/// The source of a typed setting.
 pub const TYPED: &str = "typed entry";
-/// The source of a switch toggled.
 pub const TOGGLE: &str = "toggle";
-/// The source of a momentary press and of its release.
 pub const MOMENTARY: &str = "momentary press";
-/// The source of a setting the experiment keeps across a revision.
 const KEPT: &str = "experiment";
 
-/// A solving group of the live bench, held by the bench that attaches its instruments and by the
-/// clock that advances it and delivers its inputs: one solve, two holders.
 pub(crate) type Solve = Arc<Mutex<Instruments>>;
 
-/// A group made one [`Solve`].
 pub(crate) fn solve(bench: Instruments) -> Solve {
     Arc::new(Mutex::new(bench))
 }
 
-/// The group, held for one use. A holder that panicked left it as it was: it is read as it is.
 pub(crate) fn held(solve: &Solve) -> MutexGuard<'_, Instruments> {
     solve.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The circuit's topology without its values or node numbers: each element as its part, its kind
-/// and the terminals on each of its two ends ([`Live::shape`]).
 pub(crate) type Shape = BTreeSet<(String, String, Vec<String>, Vec<String>)>;
 
-/// One control of the live bench: what a builder turns, presses or sets.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Control {
-    /// Its name, which says what it sets: `Supply setpoint`, `R2 resistance`, `SW1 switch`.
     pub name: String,
-    /// Identity of the placed terminals and, for a model control, its definition.
     pub(crate) owner: String,
-    /// The part it belongs to; `None` for the simulated supply, which is the experiment's.
     pub part: Option<String>,
     pub setting: Setting,
-    /// The value the compiled design states: where the control rests.
     pub rest: Value,
-    /// The group that holds its element, and the port that group's bench drives it on.
     pub(crate) group: usize,
     pub(crate) port: PortId,
-    /// For a control of a part's behavior model (a knob's `position`): every element the model
-    /// makes, set together at each setting. `setting` is then what those elements take.
     pub(crate) turn: Option<Turn>,
 }
 
-/// A control of a part's behavior model: the model is expanded again at each setting and every
-/// element it makes is set at the one stamp (Potentiometer, the knob's position moving both
-/// halves of its track).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Turn {
-    /// The model's unit for it; `1` for a fraction such as a position.
     pub unit: String,
-    /// The range the model admits; a setting outside it is refused before it reaches the clock.
     pub min: f64,
     pub max: f64,
-    /// Every element in the model, with the index of its solver group.
     pub ports: Vec<(usize, ElementId)>,
     pub labels: Arc<BTreeMap<ElementId,String>>,
     pub expand: Expand,
 }
 
-/// The model expanded at one setting: each element's id and model.
 pub(crate) type Expanded = Result<Vec<(ElementId, lince_network_solver::Model)>, String>;
 
-/// The model's own expansion, at a setting of its control.
 #[derive(Clone)]
 pub(crate) struct Expand(pub(crate) Arc<dyn Fn(&BTreeMap<String, Value>) -> Expanded + Send + Sync>);
 
@@ -165,7 +94,6 @@ impl Control {
                 == previous.turn.as_ref().map(|t| (&t.unit, t.min, t.max))
     }
 
-    /// The unit its value is said in.
     pub fn unit(&self) -> &str {
         match &self.turn {
             Some(turn) if turn.unit == "1" => "",
@@ -174,7 +102,6 @@ impl Control {
         }
     }
 
-    /// One of its values as the builder reads it: `1500 Ω`, `closed`, `0.25` of a position.
     pub fn said(&self, value: Value) -> String {
         match (&self.turn, value) {
             (Some(_), Value::Real(v)) if self.unit().is_empty() => format!("{v}"),
@@ -183,7 +110,6 @@ impl Control {
         }
     }
 
-    /// The type of the input port it is on the clock.
     fn ty(&self) -> Ty {
         match self.turn {
             Some(_) if matches!(self.rest, Value::Bool(_)) => Ty::Bool,
@@ -211,13 +137,10 @@ fn said(setting: Setting, value: Value) -> String {
     }
 }
 
-/// A run time, exact to the nanosecond: `0.001500000 s`.
 pub(crate) fn seconds(t: Time) -> String {
     format!("{}.{:09} s", t / 1_000_000_000, t % 1_000_000_000)
 }
 
-/// An accepted resistance in a single simultaneous control update. Use the
-/// authored element name, never the solver's transient node numbering.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Resistance {
@@ -235,25 +158,18 @@ struct Update {
     values: Vec<Resistance>,
 }
 
-/// What the clock's domains share: the groups on the clock and where each control lands.
 #[derive(Default)]
 struct Wiring {
     groups: Vec<Solve>,
-    /// Where each control lands, by the control's name.
     routes: BTreeMap<String, Route>,
     accepted: BTreeMap<String, Value>,
     updates: Vec<Update>,
-    /// The run's time minus the groups' own: a fresh circuit mounted mid-run starts at its 0.
     base: Time,
-    /// The run's time the groups stand at.
     now: Time,
-    /// Steps the solver took for the groups of this run, every advance counted.
     steps: u64,
-    /// Accepted group solves at an input stamp, separate from integration steps.
     control_solves: u64,
 }
 
-/// Where a control lands: one group's own port, or every element a part's model makes.
 enum Route {
     Port(usize, PortId),
     Model(Turn),
@@ -265,13 +181,10 @@ fn wired(wiring: &Shared) -> MutexGuard<'_, Wiring> {
     wiring.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The bench's circuit as a domain of the clock: it advances the groups mounted on it, and only
-/// those. It has no ports; the controls are domains of their own ([`Knob`]).
 struct Circuit {
     wiring: Shared,
 }
 
-/// What a snapshot of the circuit domain holds.
 struct Saved {
     now: Time,
     base: Time,
@@ -320,8 +233,6 @@ impl Stepping for Circuit {
         None
     }
 
-    /// Every group to `t`. A group the solver stopped short reports where it stands, so the
-    /// clock sees the stall rather than a point that was never reached.
     fn advance_to(&mut self, t: Time) -> Advanced {
         let mut wiring = wired(&self.wiring);
         if t <= wiring.now {
@@ -408,8 +319,6 @@ impl Stepping for Circuit {
     }
 }
 
-/// One control as a domain of the clock: one input, delivered at its stamp to the element the
-/// control sets in whichever circuit the clock holds then, found by the control's name.
 struct Knob {
     name: String,
     ports: [Port; 1],
@@ -442,9 +351,6 @@ impl Stepping for Knob {
         None
     }
 
-    /// The value lands on the control's element now, as the solver's accepted edit; a value the
-    /// element cannot take is refused and leaves the circuit as it was. A control whose part is
-    /// gone from the circuit on the clock takes nothing.
     fn set_input(&mut self, port: PortId, value: Value) -> Result<(), StepError> {
         if port != 0 {
             return Err(StepError::NoSuchPort(port));
@@ -557,20 +463,15 @@ impl Stepping for Knob {
     }
 }
 
-/// One pointer gesture on a control: the press, every sample the clock accepted while it was
-/// held, the release.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Gesture {
     pub number: u32,
     pub control: String,
     owner: Option<String>,
-    /// Every sample the clock accepted during the gesture, in order, with its stamp.
     pub samples: Vec<Accepted>,
-    /// Whether its final setting became a design change.
     pub adopted: bool,
 }
 
-/// The circuit on the clock.
 struct Mounted {
     which: Which,
     groups: Vec<Solve>,
@@ -581,49 +482,32 @@ struct Mounted {
     digest: String,
 }
 
-/// A run time, said on the wall clock: a function of nothing that returns nanoseconds.
 pub(crate) type Wall = Box<dyn FnMut() -> u64>;
 
-/// The session bench's run: its one clock authority, the circuit on it and its controls.
 pub(crate) struct Run {
     authority: Authority,
     circuit: DomainId,
     wiring: Shared,
-    /// Each control's domain and what it sets, by its name.
     knobs: BTreeMap<String, (DomainId, Control)>,
     mounted: Option<Mounted>,
-    /// A replay has one source revision. Runs spanning an edit retain their
-    /// journal, but cannot replay earlier inputs against a later model.
     single_revision: bool,
     wall: Wall,
-    /// While it runs: the wall-clock and run instants it was started or resumed at.
     origin: Option<(u64, Time)>,
-    /// While paused on a structural edit: the preview of the changed topology.
     paused: Option<Vec<String>>,
     gestures: Vec<Gesture>,
     open: Option<Gesture>,
-    /// What happened to the run, one line per start, pause, transfer or reset.
     log: Vec<String>,
-    /// The journals of the runs a reset closed, kept readable.
     earlier: Vec<String>,
-    /// This run's number: one more after each reset.
     runs: u32,
-    /// The wall instant this run started at.
     started: u64,
-    /// The simulated time a catch-up advances at once, adapted to what a slice costs.
     slice: Time,
-    /// How far the run's clock stood behind the wall clock after the last catch-up.
     backlog: Time,
-    /// Wall and run instants after each catch-up, the last [`SPEED_WINDOW_NS`] of them.
     pace: std::collections::VecDeque<(u64, Time)>,
-    /// The run time of the reading the bench last showed.
     shown: Option<Time>,
-    /// From each accepted input to its presented reading.
     pub(crate) latency: Latency,
 }
 
 impl Run {
-    /// A run with nothing on its clock yet, paced by `wall`.
     pub(crate) fn new(wall: Wall) -> Run {
         let wiring: Shared = Arc::default();
         let mut authority = Authority::new("no circuit yet");
@@ -657,17 +541,14 @@ impl Run {
         }
     }
 
-    /// The run's clock.
     pub(crate) fn now(&self) -> Time {
         self.authority.now()
     }
 
-    /// The controls of the circuit on the clock.
     pub(crate) fn controls(&self) -> &[Control] {
         self.mounted.as_ref().map_or(&[], |m| m.controls.as_slice())
     }
 
-    /// True only where the current run and the compiled bench agree.
     pub(super) fn current(&self, live: &Live) -> bool {
         self.paused.is_none() && self.mounted.as_ref()
             .is_some_and(|m| m.which == live.which && m.digest == live.model_digest())
@@ -677,8 +558,6 @@ impl Run {
         wired(&self.wiring).accepted.clone()
     }
 
-    /// Resolve the accepted journal to the active control names. Historical
-    /// inputs to another topology cannot be imported onto the new controls.
     pub(super) fn inputs(&self, live: &Live) -> Result<Vec<(String, Accepted,Vec<Resistance>)>, String> {
         let current = self.mounted.as_ref().ok_or("No bench run")?;
         if !self.single_revision || self.paused.is_some() || current.which != live.which || current.digest != live.model_digest() {
@@ -741,14 +620,11 @@ impl Run {
         self.deliver(name, value, source, occurrence)
     }
 
-    /// Where control `name` stands in the experiment now.
     pub(crate) fn setting(&self, name: &str) -> Option<Value> {
         let control = self.controls().iter().find(|c| c.name == name)?;
         Some(wired(&self.wiring).accepted.get(name).copied().unwrap_or(control.rest))
     }
 
-    /// The run goes from the wall clock's instant now and its own clock's: started (`fresh`),
-    /// resumed or reset (`fresh`). The actual speed is measured afresh from there.
     fn go(&mut self, fresh: bool) {
         let wall = (self.wall)();
         self.origin = Some((wall, self.authority.now()));
@@ -766,13 +642,6 @@ impl Run {
         line
     }
 
-    /// The run's clock brought up to the wall clock: while the run goes, one nanosecond of the
-    /// run passes per nanosecond of the wall clock since it was started or resumed, and every
-    /// input scheduled on the way is delivered at its stamp. Paused, it stands.
-    ///
-    /// It advances slice by slice and stops once it has spent [`BUDGET_NS`] of wall time; the rest
-    /// is the backlog, taken up at the next call. Every slice runs every event and scheduled input
-    /// up to its end, so a run that cannot keep up falls behind and never skips one.
     pub(crate) fn catch_up(&mut self) -> Result<(), String> {
         let Some((wall, at)) = self.origin else {
             self.backlog = 0;
@@ -815,19 +684,15 @@ impl Run {
         Ok(())
     }
 
-    /// The run's clock behind the wall clock after the last catch-up, ns.
     #[cfg(test)]
     pub(crate) fn backlog(&self) -> Time {
         self.backlog
     }
 
-    /// The bench showed a reading of the run as it stands now.
     pub(crate) fn shown(&mut self) {
         self.shown = (self.mounted.is_some()).then(|| self.authority.now());
     }
 
-    /// Record the state represented by the meter's text. The presentation
-    /// callback runs later and must not sample a more recent solver state.
     pub(super) fn meter_written(&mut self, volts: f64) -> Option<u64> {
         use crate::driver::ailuros_project::workload::meter;
         self.shown();
@@ -853,14 +718,11 @@ impl Run {
         self.paused.is_none().then_some(wall.saturating_add(self.shown?.saturating_sub(at)))
     }
 
-    /// Simulated seconds per wall second over the last [`SPEED_WINDOW_NS`], when measured.
     fn speed(&self) -> Option<f64> {
         let (&(w0, t0), &(w1, t1)) = (self.pace.front()?, self.pace.back()?);
         (w1 > w0).then(|| t1.saturating_sub(t0) as f64 / (w1 - w0) as f64)
     }
 
-    /// Wall time, simulation time, solver steps and the age of the reading shown, apart; and
-    /// while the run cannot keep up, its actual speed and backlog.
     pub(crate) fn timing(&mut self) -> String {
         if self.mounted.is_none() {
             return "no circuit on the clock yet".to_owned();
@@ -894,8 +756,6 @@ impl Run {
         )
     }
 
-    /// The wall-clock delay until the next input the run has scheduled, while it runs; soon when
-    /// it has a backlog to take up.
     pub(crate) fn next_wake(&mut self) -> Option<u64> {
         let (wall, at) = self.origin?;
         if self.backlog > 0 {
@@ -906,9 +766,6 @@ impl Run {
         Some(due.saturating_sub(now))
     }
 
-    /// Put `live`'s groups and controls on the clock at its instant, and deliver again each
-    /// setting the experiment keeps whose part the design left at the same value. Returns one
-    /// line per kept or ended setting.
     fn mount(&mut self, live: &Live) -> Vec<String> {
         let now = self.authority.now();
         let groups = live.solves().to_vec();
@@ -1004,12 +861,6 @@ impl Run {
         said
     }
 
-    /// The circuit just compiled, `carried` when its groups took the stored state of the ones
-    /// solving before. The first one starts the run. Another implementation (`As drawn`, `As
-    /// wired`, `As routed`) is another circuit, not an edit: it starts a fresh run of its own.
-    /// One of the same [`Shape`], carried, is a change of values: the run goes on with it. Any
-    /// other pauses the run on a structural edit with its preview; while paused the preview
-    /// follows each new compilation.
     pub(crate) fn follow(&mut self, live: &Live, carried: bool) -> String {
         let Some(mounted) = &self.mounted else {
             self.mount(live);
@@ -1079,7 +930,6 @@ impl Run {
         self.note(line)
     }
 
-    /// The edited circuit does not compile: a run on the clock pauses until it does.
     pub(crate) fn unsolvable(&mut self, why: &str) -> String {
         if self.mounted.is_none() {
             return format!("no circuit on the clock: {why}");
@@ -1099,10 +949,6 @@ impl Run {
         self.note(line)
     }
 
-    /// Resume a paused run by carrying the clock's own groups into `live`'s topology. Valid only
-    /// where every solver group keeps its nets: its time, capacitor voltages and inductor currents
-    /// go on in the new topology, and the experiment's settings are delivered again. Anything else
-    /// is refused, and only a reset resumes.
     pub(crate) fn transfer(&mut self, live: &mut Live) -> Result<String, String> {
         if let Some(preview) = &self.paused
             && preview.iter().any(|l| l.starts_with("the edited circuit cannot"))
@@ -1152,9 +998,6 @@ impl Run {
         Ok(self.note(line))
     }
 
-    /// An explicit reset, or another implementation chosen: a fresh run of `live`, which must be
-    /// freshly compiled, from its initial state at 0 s, with every control where the design rests
-    /// it. The run it closes keeps its journal, readable below this one's.
     pub(crate) fn reset(&mut self, live: &Live) -> String {
         let closed: Vec<String> = {
             let wiring = wired(&self.wiring);
@@ -1197,7 +1040,6 @@ impl Run {
         self.note(line)
     }
 
-    /// Control `name` of the circuit on the clock, when the run takes inputs.
     pub(super) fn control(&self, name: &str) -> Result<&Control, String> {
         if let Some(preview) = &self.paused {
             return Err(format!(
@@ -1227,7 +1069,6 @@ impl Run {
             })
     }
 
-    /// Stamp `value` for control `name` at the run's instant and deliver it now.
     fn deliver(
         &mut self,
         name: &str,
@@ -1251,10 +1092,6 @@ impl Run {
         Ok(accepted)
     }
 
-    /// Set control `name` to `value` from `source` on the run's clock, at the instant the wall
-    /// clock has brought it to. A value the element cannot take is refused at its stamp and
-    /// leaves the circuit as it was. Inside a gesture on this control the sample is recorded in
-    /// it.
     pub(crate) fn apply(
         &mut self,
         name: &str,
@@ -1294,8 +1131,6 @@ impl Run {
         Ok(accepted)
     }
 
-    /// A pointer pressed on control `name`: a gesture begins, and every sample applied to it
-    /// until [`Run::end`] is recorded in it.
     pub(crate) fn begin(&mut self, name: &str) {
         self.end();
         let number = u32::try_from(self.gestures.len() + 1).unwrap_or(u32::MAX);
@@ -1312,16 +1147,12 @@ impl Run {
         self.open.as_ref().map(|g|g.number)
     }
 
-    /// The pointer released: the gesture is closed and kept with its samples.
     pub(crate) fn end(&mut self) -> Option<&Gesture> {
         let gesture = self.open.take()?;
         self.gestures.push(gesture);
         self.gestures.last()
     }
 
-    /// The design change the last gesture offers: the part, its control, the gesture's final
-    /// value and the gesture's number. Refused for a gesture already adopted, a control of the
-    /// experiment's own (the simulated supply), a switch, or a control no longer on the clock.
     pub(crate) fn adoptable(&self) -> Result<(String, Control, Value, u32), String> {
         let gesture = self
             .gestures
@@ -1367,18 +1198,12 @@ impl Run {
         Ok((part, control.clone(), value, gesture.number))
     }
 
-    /// Gesture `number`'s final setting is now one design change.
     pub(crate) fn adopted(&mut self, number: u32) {
         if let Some(gesture) = self.gestures.iter_mut().find(|g| g.number == number) {
             gesture.adopted = true;
         }
     }
 
-    /// A momentary press of control `name`: `pressed` (a switch's other state when `None`) now,
-    /// and the control's setting before the press again `hold` nanoseconds later on the run's
-    /// clock. Both are inputs of the experiment, journalled with their stamps; neither changes
-    /// the setting the experiment holds, and no gesture records them, so none is ever adopted
-    /// into the design. Returns the press and the release's stamp.
     pub(crate) fn momentary(
         &mut self,
         name: &str,
@@ -1445,8 +1270,6 @@ impl Run {
         }
     }
 
-    /// One journal entry as the builder reads it: accepted time, microstep, source, occurrence
-    /// and value with its unit.
     fn line(&self, a: &Accepted) -> String {
         let value = self
             .knobs
@@ -1463,8 +1286,6 @@ impl Run {
         )
     }
 
-    /// The journal of this run, the latest `last` entries, then the inputs still scheduled and
-    /// the runs a reset closed.
     pub(crate) fn journal(&self, last: usize) -> String {
         let lines: Vec<String> = self.authority.journal().map(|a| self.line(a)).collect();
         if lines.is_empty() && self.earlier.is_empty() {
@@ -1499,7 +1320,6 @@ impl Run {
         out.join("\n")
     }
 
-    /// The last gesture with its samples, or none yet.
     pub(crate) fn gesture_line(&self) -> String {
         let Some(gesture) = self.open.as_ref().or(self.gestures.last()) else {
             return "no gesture yet".to_owned();
@@ -1545,7 +1365,6 @@ impl Run {
         )
     }
 
-    /// Where the run stands, in one line.
     pub(crate) fn status(&self) -> String {
         let now = seconds(self.authority.now());
         let last = self
@@ -1579,13 +1398,10 @@ impl Run {
     }
 }
 
-/// The digest a topology is known by on the clock.
 fn digest_of(shape: &Shape) -> String {
     sha256_hex(format!("{shape:?}").as_bytes())
 }
 
-/// The changed topology, element by element: each part gone, new or reconnected against the
-/// circuit on the clock, said by its terminals, then whether its state can be transferred.
 fn preview(before: &Mounted, live: &Live) -> Vec<String> {
     let after = live.shape();
     let ends = |side: &[String]| {
@@ -1665,17 +1481,6 @@ mod tests {
         live.meter().expect("a meter").expect("it reads")
     }
 
-    /// Workbench, "Schedule controls on the common simulation clock. Log accepted time,
-    /// microstep, source, occurrence and value. For each pointer gesture record the applied
-    /// samples and keep one undoable design change if the builder chooses to adopt the final
-    /// setting. Keep a momentary input in the experiment. Pause on structural edits, preview the
-    /// changed topology and resume only with a valid state transfer or an explicit reset."
-    ///
-    /// The published divider on the bench As wired, an ideal meter on SENSE, a wall clock the test
-    /// moves. Every reading is the divider rule worked by hand, SENSE = V × R2 / (R1 + R2), never
-    /// the solver's own number: 5 × 1k/2k = 2.5 V; R2 at 2 kΩ, 5 × 2/3 V; the supply at 3 V, 2 V;
-    /// held at 0 V, 0 V; R2 back at 1 kΩ, 1.5 V. R1 moved onto RET leaves SENSE on R2 alone, 0 V,
-    /// and draws 3 V / 1 kΩ = 3 mA; with W2 gone R2 hangs and SENSE follows VIN.
     #[test]
     fn bench_controls_run_on_the_common_clock_and_pause_on_structural_edits() {
         let mut session = divider();
@@ -1848,17 +1653,6 @@ mod tests {
         close(reading(&live), 2., "SENSE follows VIN at 2 V");
     }
 
-    /// Workbench, "Keep the UI responsive during costly solves … Record wall time, simulation
-    /// time, solver steps and stale sample age separately. Under overload show the actual speed
-    /// and backlog. Never skip electrical events to meet a display target."
-    ///
-    /// A wall clock that moves 3 ms each time it is read stands for slices that each cost 3 ms. A
-    /// catch-up then stops after the read that passes its 8 ms budget, the slice halving after
-    /// each dear one, and the rest is backlog: from 1 ms with a 2 ms slice, slices end at 3, 4 and
-    /// 4.5 ms, read at 1.003, 1.006 and 1.009 s. The next ends at 4.75, 4.875 and 4.9375 ms, read
-    /// at 1.015, 1.018 and 1.021 s: 0.4375 ms of run in 12 ms of wall, 0.04×, and 1.012 s −
-    /// 4.9375 ms = 1.0070625 s behind. The momentary release stamped at 5.6 ms has not come, and
-    /// the supply still reads as held; once the slices are cheap again it lands at its own stamp.
     #[test]
     fn a_costly_run_falls_behind_and_says_so_without_skipping_an_event() {
         let session = divider();
@@ -1923,9 +1717,6 @@ mod tests {
         assert_eq!(run.next_wake(), None, "nothing scheduled, nothing behind");
     }
 
-    /// R2 of the divider linked (`Ailuros Model`) to a behavior model with a numeric control, as
-    /// a part placed from the library carries one: `position` from 0.01 to 0.99, starting at 0.5,
-    /// and two resistors of 1 kΩ × position through a private node, so R2 is 2 kΩ × position.
     fn link_trimmer(session: &mut Session) {
         let document = serde_json::json!({
             "schema": lince_mixed_signal::behavior::SCHEMA,
@@ -2093,12 +1884,6 @@ mod tests {
         close(reading(&live), 3., "retained 750 Ω + 750 Ω");
     }
 
-    /// Workbench, "Schedule controls on the common simulation clock", for a control of a part's
-    /// behavior model (the knob's position, Potentiometer): every element the model makes is set
-    /// at the one stamp, out of range is refused, and it is never a sheet value to adopt.
-    ///
-    /// By hand, SENSE = 5 V × R2 / (1 kΩ + R2) with R2 = 2 kΩ × position: 0.5 gives 2.5 V; 0.25
-    /// gives 500 Ω and 5/3 V; 0.75 gives 1500 Ω and 3 V; 0.99 gives 1980 Ω and 5 × 1980 / 2980 V.
     #[test]
     fn a_model_control_turns_every_element_it_makes_on_the_clock() {
         let mut session = divider();

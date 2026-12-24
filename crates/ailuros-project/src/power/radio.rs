@@ -1,6 +1,3 @@
-//! Measured over-the-air trials. One transmitted packet carries one sample.
-//! Each record reports an entire station interval, including energy spent on
-//! failed transmissions. A complete dropout has no delivered sample cost.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 pub const CONDITIONS: [&str; 4] = [
@@ -21,7 +18,6 @@ pub struct Station {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Observation {
-    /// Received signal strength, mean of successfully received packets.
     pub dbm: Option<f64>,
     pub sent: u32,
     pub delivered: u32,
@@ -32,7 +28,6 @@ pub struct Observation {
 #[serde(deny_unknown_fields)]
 pub struct Campaign {
     pub trial: String,
-    /// Source record and instrument setting, site datum and drive program.
     pub protocol: String,
     pub sample_bytes: u32,
     pub interval_ms: f64,
@@ -138,8 +133,6 @@ impl Campaign {
     }
 }
 impl Row {
-    /// Effect of closing the housing while idle and running, then effect of
-    /// starting the drives in each housing state. Comparisons stay paired.
     pub fn differences(&self) -> [[Option<f64>; 4]; 4] {
         [(2, 0), (3, 1), (1, 0), (3, 2)].map(|(a, b)| {
             [0, 1, 2, 3].map(|i| {

@@ -1,5 +1,3 @@
-//! Reader policy and the observable evidence that supports a claim.
-
 use std::{cmp::Ordering, collections::BTreeSet};
 
 use serde::Serialize;
@@ -32,11 +30,6 @@ pub struct Support {
     pub policy: CanonicalHash,
 }
 
-/// Compare a current experience claim with evidence under its exact reporting policy.
-///
-/// # Errors
-///
-/// The statement is unsuitable for comparison or the analysis uses a different policy.
 pub fn compare(
     statement: &Statement,
     query: &Query,

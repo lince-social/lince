@@ -1,4 +1,3 @@
-//! Resolve against the native owner before inference and again at commit.
 use super::*;
 use engine::{
     actions::Action,
@@ -7,8 +6,6 @@ use engine::{
 use protein::Protein;
 use std::sync::OnceLock;
 
-/// Keep native training operations usable directly, with an optional explicit
-/// provider envelope for fitting outside this Cell.
 pub(super) fn training(call: &Call) -> Result<Request, String> {
     if call.args.get("operation").is_some() {
         if call
@@ -37,9 +34,6 @@ pub(super) fn training(call: &Call) -> Result<Request, String> {
     })
 }
 
-/// Persistent contracts can survive a process restart. Live tickets cannot.
-/// Resolve each client once per activation and refresh its declarations only
-/// on an attachment change. Native reads and checks still run per decision.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Endpoints {
     instances: Fields<String>,
@@ -326,8 +320,6 @@ impl Prepared {
     }
 }
 
-/// The unexpanded draft owns domain declarations. The resolved call and
-/// mounted selection own the actual physical limits at this decision.
 pub(super) async fn check_action(
     engine:&Engine, actor:Option<&str>, call:&Call, action:&nucleus::geist::Action,
 )->Result<(Prepared,bool),String> {
@@ -501,8 +493,6 @@ pub(super) fn cases(schema: &Value, tag: &str) -> Fields<Value> {
         .collect()
 }
 
-/// Ask a session-bound client before disclosing its name. Different clients
-/// may belong to different people even inside one Cell.
 pub(super) async fn visible_owners(engine: &Engine, actor: Option<&str>) -> Vec<String> {
     let mut visible = Vec::new();
     for name in engine.behaviors.names() {

@@ -1,15 +1,3 @@
-//! The question form (parity QF): a flat form built from a question's JSON Schema (the backend's
-//! `nucleus::question`), and the answers collected from it. The thread that shows a question owns
-//! what surrounds the form (its prompt, "Submit answers", "Decline").
-//!
-//! Each field shows its title, "*" when it is required or "(optional)", and its description. A
-//! yes/no field and a field with choices show one button per choice, the selection, and "Clear
-//! selection"; a field with several choices toggles each choice in and out. Any other field is a
-//! text input of at most 8,192 characters. [`Form::answers`] checks the answers against the form
-//! and gives them as JSON, or the first problem as a message; constraints Content cannot check
-//! (a `pattern`, the `uri`, `date` and `date-time` formats) are checked by the backend when the
-//! answers are sent, and its refusal names them.
-
 use crate::look::{self, BODY, INK, MUTED, SMALL};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -19,32 +7,23 @@ use serde_json::{Map, Value, json};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The largest form and the largest answers, in bytes of JSON.
 pub const MAX_FORM_BYTES: usize = 64 * 1024;
-/// Fields in a form.
 pub const MAX_FIELDS: usize = 32;
-/// Choices in a field.
 pub const MAX_CHOICES: usize = 64;
-/// Characters in a text answer.
 pub const MAX_TEXT: usize = 8192;
 
-/// What a field takes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FieldKind {
     Text,
     Number,
     Integer,
     YesNo,
-    /// One of the choices: (label, value).
     OneOf(Vec<(Arc<str>, Arc<str>)>),
-    /// Several of the choices.
     SeveralOf(Vec<(Arc<str>, Arc<str>)>),
 }
 
-/// One field of a form.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldDef {
-    /// Its key in the answers.
     pub name: Arc<str>,
     pub title: Arc<str>,
     pub description: Option<Arc<str>>,
@@ -53,7 +32,6 @@ pub struct FieldDef {
     pub schema: Value,
 }
 
-/// A whole-form refusal has no individual field to focus.
 struct Problem {
     field: Option<usize>,
     message: String,
@@ -75,7 +53,6 @@ impl Problem {
     }
 }
 
-/// A checked form.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schema {
     pub fields: Vec<FieldDef>,
@@ -106,9 +83,6 @@ fn choices_of(field: &Value) -> Vec<(Arc<str>, Arc<str>)> {
 }
 
 impl Schema {
-    /// Reads and checks a form (the backend's rules: a flat object of 1–32 fields smaller than
-    /// 64 KiB, each a string, number, integer, yes/no or several string choices, with only the
-    /// constraints the backend supports).
     pub fn parse(json: &str) -> Result<Schema, String> {
         let raw: Value = serde_json::from_str(json)
             .map_err(|_| "Use a flat question form smaller than 64 KiB.".to_string())?;
@@ -291,7 +265,6 @@ impl Schema {
         Ok(Schema { fields, raw })
     }
 
-    /// Checks named answers against the form, in field order: the first problem as a message.
     pub fn check(&self, answers: &Map<String, Value>) -> Result<(), String> {
         self.validate(answers).map_err(|e| e.message)
     }
@@ -380,21 +353,16 @@ impl Schema {
         Ok(())
     }
 
-    /// The form as JSON.
     pub fn json(&self) -> &Value {
         &self.raw
     }
 }
 
-/// What a field holds while the form is shown.
 enum Input {
-    /// A text input.
     Text(NodeIdx),
-    /// The chosen value (several values for a field with several choices).
     Choice(Signal<Option<Value>>, NodeIdx),
 }
 
-/// A form being filled in. Its answers stay while the form's rows exist.
 pub struct Form {
     pub schema: Schema,
     inputs: Vec<Input>,
@@ -410,16 +378,12 @@ impl std::fmt::Debug for Form {
 }
 
 impl Form {
-    /// The answers as a JSON object, checked against the form, or the first problem as a message.
-    /// An empty text answer to an optional field is left out.
     pub fn answers(&self, w: &World) -> Result<String, String> {
         self.collect(w)
             .map(|v| v.to_string())
             .map_err(|e| e.message)
     }
 
-    /// Return valid answers or show the first problem next to this form.
-    /// After a failed submission, the warning follows edits to the answers.
     pub fn submit(&self, w: &mut World) -> Option<Value> {
         let answers = self.collect(w);
         w.set(self.attempted, answers.is_err());
@@ -496,9 +460,6 @@ fn label_of(kind: &FieldKind, v: &Value) -> String {
     }
 }
 
-/// Builds the form of `schema` (JSON) under `parent`, filled with `initial` answers (JSON) or the
-/// fields' defaults. Returns the form, whose answers are read with [`Form::answers`], or the
-/// form's first problem as a message.
 pub fn question_form(
     w: &mut World,
     parent: NodeIdx,

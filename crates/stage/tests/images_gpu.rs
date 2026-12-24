@@ -1,10 +1,3 @@
-//! Content's pictures on the GPU (DECISIONS.md DR-1–DR-4): an Image prim draws nothing until
-//! its slot's texture has landed, then exactly the picture's pixels; a picture drawn smaller is
-//! sampled from mips built in linear light; a partial redraw equals a full one; a dropped picture
-//! leaves Content's placeholder.
-//!
-//! The test plays Content. Needs a Vulkan device; without one it reports that and passes.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
 use lince_stage::scene::types::{Kind, Prim, premul_rgba8};
@@ -23,7 +16,6 @@ use std::time::Duration;
 const W: u32 = 640;
 const H: u32 = 360;
 const BOX: [u32; 2] = [200, 120];
-/// Top-left of the item's box on the output (the item is centred, zoom 1).
 const X0: u32 = W / 2 - BOX[0] / 2;
 const Y0: u32 = H / 2 - BOX[1] / 2;
 const SLOT: u32 = slots::SURFACE;
@@ -120,7 +112,6 @@ fn start() -> Option<(DeviceStage, Fake, ItemId)> {
     }
 }
 
-/// Left half red, right half blue.
 fn halves(w: u32, h: u32) -> Arc<[u8]> {
     let mut v = Vec::with_capacity((w * h * 4) as usize);
     for _y in 0..h {
@@ -135,7 +126,6 @@ fn halves(w: u32, h: u32) -> Arc<[u8]> {
     v.into()
 }
 
-/// One-texel black and white checker.
 fn checker(w: u32, h: u32) -> Arc<[u8]> {
     let mut v = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {

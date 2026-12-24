@@ -1,4 +1,3 @@
-//! The Cell's identity, language, discovery, storage and contacts.
 pub mod model;
 
 use lince_content::lang::{Language, Token as Tr};
@@ -39,7 +38,6 @@ enum Field {
     Proximity,
 }
 
-/// A field remembers what was typed across page changes and a failed request.
 #[derive(Default)]
 struct Input {
     text: RefCell<Arc<str>>,

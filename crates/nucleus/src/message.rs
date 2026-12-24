@@ -15,11 +15,8 @@ pub use validation::validate;
 
 use validation::{decode_attachment, validate_with_attachments};
 
-/// Maximum total size of message content, counting decoded attachment bytes.
 pub const MAX_CONTENT_BYTES: usize = 4 * 1024 * 1024;
-/// Maximum number of ordered content parts per message.
 pub const MAX_PARTS: usize = 16;
-/// Maximum number of Base64 characters per persisted attachment chunk.
 pub const CHUNK_BYTES: usize = 256 * 1024;
 
 #[expect(
@@ -80,16 +77,10 @@ pub enum StoredPart {
     },
 }
 
-/// Returns the lowercase hexadecimal SHA-256 digest of attachment bytes.
 pub fn digest(bytes: &[u8]) -> String {
     lowercase_hex(&Sha256::digest(bytes))
 }
 
-/// Decodes a standard Base64 attachment, limited to [`MAX_CONTENT_BYTES`].
-///
-/// # Errors
-///
-/// Returns a size or encoding diagnostic for an invalid attachment.
 #[expect(
     clippy::map_err_ignore,
     reason = "invalid Base64 uses one stable client diagnostic"
@@ -107,11 +98,6 @@ pub fn decode(data: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Validates content and produces descriptors in the same order for storage.
-///
-/// # Errors
-///
-/// Returns the first validation error when the content cannot be stored.
 pub fn describe(parts: &[MessagePart]) -> Result<Vec<StoredPart>, String> {
     let _preparation = Span::new("message-content-description");
     let mut attachments = Vec::new();
@@ -160,7 +146,6 @@ pub fn describe(parts: &[MessagePart]) -> Result<Vec<StoredPart>, String> {
         .collect()
 }
 
-/// Returns the persisted namespace for the indexed part and attachment chunk.
 pub fn chunk_namespace(part: usize, chunk: usize) -> String {
     format!("lince.message-data.{part}.{chunk}")
 }

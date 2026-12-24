@@ -1,5 +1,3 @@
-//! The panel and Fiote both submit ordinary Site operations. A layout stays
-//! private through feedback, manual geometry edits and further refinement.
 use super::*;
 use lince_content::{rows::NodeKind, style::{Dir, Visual}};
 use project::{Generation, GenerationPreview};

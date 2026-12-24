@@ -1,5 +1,3 @@
-//! Select observable evidence and retain the protocol context for the results.
-
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
     mem::take,
@@ -101,11 +99,6 @@ fn need_linked(view: &View, copy: &Copy, receiver: &str, measurement: &Measureme
         })
 }
 
-/// Evaluate query policy against observed source evidence and identity context.
-///
-/// # Errors
-///
-/// Policy or evidence is invalid, exceeds a budget, or cannot be encoded.
 pub fn analyze(
     sources: Vec<SourceEvidence>,
     contexts: &BTreeMap<Identity, IdentityContext>,

@@ -1,6 +1,3 @@
-//! On-demand selection lookup. Reuse the same principal and conversation
-//! projection as List. Keep only a page of summaries, never model contents,
-//! argument values or observation history.
 use super::*;
 use nucleus::geist::BindingSelection;
 use std::collections::BTreeMap;

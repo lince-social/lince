@@ -1,4 +1,3 @@
-//! Media placements and the process-wide devices available to the workspace.
 pub(crate) mod areas;
 mod calls;
 pub(crate) mod capture;

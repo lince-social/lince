@@ -1,76 +1,3 @@
-//! Bounded fabrication export. The common frame is the board's unmirrored top view with y up.
-//! All artworks and plated drills share the source origin. Refuse unsupported IPC field sizes.
-//!
-//! **One frame, y up.** The board frame is KiCad's: x right and y down, as
-//! [`crate::kicad::layout`] reads it. Every format this profile writes states the board with y
-//! up instead, so a board point (x, y) is written at (x, −y), and every angle is reversed with
-//! it ([`export_turn`]): a land the board turns θ on its y-down numbers is written turned −θ,
-//! counter-clockwise as the board is seen from above. `kicad-cli` 10.0.3 writes the same board
-//! the same way in all five of its formats: the divider's J1.1 at (10, 5) mm is
-//! `X10000000Y-5000000` in its Gerber, `X10.0Y-5.0` in its drill file, `Y-001969` in its
-//! IPC-D-356, `-5.000000` in its position file and `y="-5.0"` in its IPC-2581 document. The one
-//! exception is the IPC-D-356A `R` field, which KiCad states clockwise: a pad turned 30°
-//! counter-clockwise is `R330` there, and so it is here.
-//!
-//! IPC-D-356A states a test point to 1 µm. A point between micrometres, which any land off the
-//! origin of a part turned 30° gives, is rounded to the nearest one, as KiCad rounds its own to
-//! 0.0001 in. The export is refused only where rounding would change what a record says: a point
-//! carried off the land it tests, or two distinct points stated as one. Every other length this
-//! profile states in that file, and every placement, must still be whole micrometres.
-//!
-//! [`export`] is the two-layer case and keeps the legacy file set exactly. [`export_stack`] takes
-//! an ordered [`Layers`] stack and emits one Gerber X2 artwork per copper layer with its job
-//! file; [`export_ipc2581`] delivers the same parts, holes and stack as one IPC-2581 revision C
-//! document. A shape or process this profile cannot carry is named at its source object rather
-//! than approximated.
-//!
-//! A mirrored placement sits on the back of the board, so every face this profile writes is the
-//! face the land actually reaches: the package's layer set is flipped before its copper span, its
-//! mask opening and its test access are taken from it. That is the one rule `crate::pad_side` and
-//! [`crate::routing`] already read, spelled once here as `placed_layers`.
-//!
-//! A terminal is one function, not one land. Every package contact it joins, a repeated ground
-//! or an exposed thermal pad as much as its first pad, is delivered in every format: its own
-//! land, aperture, mask opening, hole and test record, on the terminal's net, from its own layer
-//! set and its own turn. The first contact keeps the terminal's symbol pin as its name, which is
-//! what a terminal of one contact has always been delivered as, byte for byte; each further
-//! contact follows it, in the order the part states them, named by its own package pad. Two
-//! contacts of one occurrence that would be stated under one name refuse the export by name.
-//!
-//! Every angle this profile states about a land is the angle that land has **on the board**, not
-//! the one it has inside its own footprint: the placement's turn with the land's own, the land's
-//! own reversed where the package is mirrored. That rule is `land_rotation`, written once and
-//! read by every artwork, by the IPC-D-356 `R` field and by the `Xform` of each IPC-2581 pad. A
-//! land's IPC-2581 primitive (`RectCenter` `width` by `height`, and so on) and its IPC-D-356
-//! `X`/`Y` extent fields stay the land's own axis-aligned size, because the stated rotation is
-//! what turns them. Every format states
-//! positions and angles in the one y-up frame above, and a mirrored part in the IPC-2581
-//! document takes that standard's own mirror rule (`ipc2581_placement_turn`).
-//!
-//! A slotted hole is a slot in every format that can state one, placed by
-//! [`crate::placed_slot`]: the slot's offset, length and direction turned with its part and
-//! reflected on the back. The drill file routes it. XNC, the subset of IPC-NC-349 this file
-//! follows (Ucamco, "XNC: The PCB CAD to CAM Exchange NC format", rev. 2019.02.16, sections 2.3,
-//! 2.5, 3.7 and 3.10 to 3.12), makes a slot by stroking the tool of the slot's width along its
-//! centre line: `G00` to one end, `M15` tool down, `G01` to the other end, `M16` tool up. It has
-//! no `G85` drilled slot, so none is written. The IPC-2581 document states the slot as the
-//! schema's `SlotCavity` with an `Oval`. IPC-D-356A cannot state one: its test record has a
-//! single hole field, a diameter at the land's own point, so the record keeps the slot's narrow
-//! width and [`crate::fabrication_review::blocks_release`] refuses the board, naming the pad.
-//!
-//! Every land shape Gerber X2 can state is stated, and a rotation is never dropped: a land
-//! either fits an axis-aligned standard aperture exactly or becomes an aperture macro that
-//! carries its turn. A circle is the standard `C` aperture at any angle. A rectangle and an
-//! oval are the standard `R` and `O` apertures only where the land sits on a multiple of a
-//! quarter turn — both are axis-aligned by definition in Gerber — with width and height
-//! swapped on the odd multiples; at any other angle they are an `%AM` aperture macro, one
-//! centre line (primitive 21) for the rectangle and that centre line with the two end circles
-//! (primitive 1) for the oval. A rounded rectangle is an `%AM` of two centre lines and four
-//! corner circles, instantiated with its width, height, corner radius and board orientation;
-//! where its radius degenerates it is written as the exact rectangle or stadium instead, which
-//! takes the same quarter-turn decision. An outlined land is its own `%AM` with an outline
-//! primitive (4) whose vertex list closes. A filled copper region is `G36` … `G37` with its
-//! contour between them, which takes no aperture at all.
 use super::*;
 use crate::routing::{AssemblyFrame, Layers};
 use std::fmt::Write;
@@ -79,16 +6,12 @@ pub type Files = BTreeMap<String, String>;
 fn mm(n: i64) -> String {
     format!("{:.6}", n as f64 / 1e6)
 }
-/// A board point in the y-up frame every delivered format states.
 fn up(p: Point) -> Point {
     [p[0], p[1].saturating_neg()]
 }
-/// A board angle in that frame. Reversing an axis reverses every turn, so an angle is written
-/// negated: a land turned 90° on the board's y-down numbers is written at 270°.
 fn export_turn(board_mdeg: i32) -> i32 {
     board_mdeg.checked_neg().unwrap_or(0).rem_euclid(360_000)
 }
-/// Thousandths of a degree as plain degrees, trailing zeros trimmed.
 fn deg_trim(mdeg: i32) -> String {
     let text = format!("{:.3}", f64::from(mdeg) / 1000.);
     let trimmed = text.trim_end_matches('0').trim_end_matches('.');
@@ -98,7 +21,6 @@ fn deg_trim(mdeg: i32) -> String {
         trimmed.into()
     }
 }
-/// Millimetres with trailing zeros trimmed, as the IPC-2581 example writes them.
 fn mm_trim(n: i64) -> String {
     let text = mm(n);
     let trimmed = text.trim_end_matches('0').trim_end_matches('.');
@@ -127,9 +49,6 @@ fn micron(n: i64) -> Result<i64> {
     }
     Ok(n / 1000)
 }
-/// A test point coordinate at IPC-D-356's resolution of 1 µm, rounded half away from zero, as
-/// KiCad rounds its own test points to its 0.0001 in. A land the board turns to an angle that is
-/// not a quarter turn rarely sits on whole micrometres, and its probe needs no finer point.
 fn micron_rounded(n: i64) -> Result<i64> {
     let um = if n >= 0 {
         (n + 500) / 1000
@@ -144,19 +63,13 @@ fn micron_rounded(n: i64) -> Result<i64> {
 fn csv(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
 }
-/// XML text or attribute escaping. The reader refuses entity references, so only the five
-/// predefined names are ever written.
 fn xml(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
-/// The name of the shared round-rectangle aperture macro.
 const ROUND_RECT_MACRO: &str = "LINCERNDRECT";
-/// The round-rectangle macro: two crossed centre lines and the four corner circles, parameterised
-/// by width, height, corner radius and rotation. No unary minus appears, so every reader that
-/// implements the four arithmetic operators of the macro grammar accepts it.
 const ROUND_RECT_BODY: &str = concat!(
     "21,1,$1-2x$3,$2,0,0,$4*\n",
     "21,1,$1,$2-2x$3,0,0,$4*\n",
@@ -166,33 +79,21 @@ const ROUND_RECT_BODY: &str = concat!(
     "1,1,2x$3,$1/2-$3,0-$2/2+$3,$4*\n"
 );
 
-/// The name of the shared turned-rectangle aperture macro.
 const RECT_MACRO: &str = "LINCERECT";
-/// The turned rectangle: one centre line of the full width and height, centred on the flash
-/// point and turned by the land's board orientation. Exact, with no approximation at all.
 const RECT_BODY: &str = "21,1,$1,$2,0,0,$3*\n";
-/// The name of the shared turned-oval aperture macro.
 const OVAL_MACRO: &str = "LINCEOVAL";
-/// The turned oval: the rectangular core between the two round ends, then the two ends as
-/// circles of the narrow side, every one of them turned by the land's board orientation. The
-/// long side is `$1` and the narrow side `$2`, so a tall oval is instantiated as the same
-/// macro with a further quarter turn folded into `$3`. No unary minus appears, so every reader
-/// that implements the four arithmetic operators of the macro grammar accepts it.
 const OVAL_BODY: &str = concat!(
     "21,1,$1-$2,$2,0,0,$3*\n",
     "1,1,$2,$1/2-$2/2,0,$3*\n",
     "1,1,$2,0-$1/2+$2/2,0,$3*\n"
 );
 
-/// One Gerber aperture: the text that follows the D-code in `%ADDnn...*%`, and the aperture
-/// macro that text instantiates, if it is a macro at all.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Aperture {
     definition: String,
     macro_def: Option<(String, String)>,
 }
 impl Aperture {
-    /// A standard aperture: C, R or O, which need no macro.
     fn standard(definition: String) -> Self {
         Self {
             definition,
@@ -201,16 +102,12 @@ impl Aperture {
     }
 }
 
-/// A macro name derived from the macro's own body, so one geometry is one macro wherever it is
-/// written and two different outlines never collide.
 fn macro_name(prefix: &str, body: &str) -> String {
     let digest = <[u8; 32]>::from(<sha2::Sha256 as sha2::Digest>::digest(body.as_bytes()));
     let hex: String = digest[..8].iter().map(|b| format!("{b:02X}")).collect();
     format!("{prefix}{hex}")
 }
 
-/// The outline aperture macro of a closed polygon in local nanometres: primitive 4, whose
-/// vertex list repeats the first point to close the contour.
 fn outline_macro(vertices: &[Point]) -> String {
     let mut body = format!("4,1,{}", vertices.len());
     for p in vertices.iter().chain(vertices.first()) {
@@ -220,10 +117,6 @@ fn outline_macro(vertices: &[Point]) -> String {
     body
 }
 
-/// Where a land's board orientation sits relative to the axes a standard Gerber aperture is
-/// locked to. `Some(false)` is an even multiple of a quarter turn, which a standard aperture
-/// states as written; `Some(true)` is an odd multiple, which it states with width and height
-/// swapped; `None` is any other angle, which only an aperture macro can carry.
 fn quarter(rotation_mdeg: i32) -> Option<bool> {
     if rotation_mdeg.rem_euclid(90_000) != 0 {
         return None;
@@ -231,9 +124,6 @@ fn quarter(rotation_mdeg: i32) -> Option<bool> {
     Some(rotation_mdeg.rem_euclid(180_000) != 0)
 }
 
-/// The aperture of a rectangular land of `size` turned by `rotation_mdeg` on the board: the
-/// standard `R` on a quarter turn, with the axes swapped on the odd multiples, and the shared
-/// one-centre-line macro at every other angle.
 fn turned_rect(size: Point, rotation_mdeg: i32) -> Aperture {
     match quarter(rotation_mdeg) {
         Some(swap) => {
@@ -252,10 +142,6 @@ fn turned_rect(size: Point, rotation_mdeg: i32) -> Aperture {
     }
 }
 
-/// The aperture of an oval land of `size` turned by `rotation_mdeg` on the board: the standard
-/// `O` on a quarter turn, with the axes swapped on the odd multiples, and the shared
-/// core-and-two-ends macro at every other angle. An oval whose sides are equal is a circle,
-/// which `O` states exactly at any angle and which would leave the macro a degenerate core.
 fn turned_oval(size: Point, rotation_mdeg: i32) -> Aperture {
     if size[0] == size[1] {
         return Aperture::standard(format!("O,{}X{}", mm(size[0]), mm(size[1])));
@@ -281,18 +167,6 @@ fn turned_oval(size: Point, rotation_mdeg: i32) -> Aperture {
     }
 }
 
-/// The Gerber aperture of a land, or the reason this profile cannot carry it. `local` is the
-/// land's real polygon about its own flash point, in board orientation, which is what an
-/// outlined land is written from. `rotation_mdeg` is the land's orientation in the board frame.
-///
-/// A circle is the standard `C` aperture at any angle. A rectangle and an oval are the standard
-/// `R` and `O` apertures where the land sits on a multiple of a quarter turn, which keeps their
-/// exact legacy text, and an aperture macro carrying the turn at every other angle: both
-/// standard apertures are axis-aligned by definition, so a turned land written as one would
-/// silently lose its orientation. A rounded rectangle is the shared `%AM` macro above, except
-/// where it degenerates into a rectangle (no corner radius) or a stadium (a radius of half the
-/// narrow side), each of which takes that same decision. An outlined land is its own `%AM` with
-/// primitive 4, built from the board polygon the placement actually gives it.
 fn aperture(land: &Land, local: &[Point], rotation_mdeg: i32, pad: &str) -> Result<Aperture> {
     Ok(match land {
         Land::Circle { diameter } => Aperture::standard(format!("C,{}", mm(*diameter))),
@@ -347,20 +221,16 @@ impl Artwork {
         let t = *self.tools.entry(definition.to_owned()).or_insert(next);
         writeln!(self.body, "D{t}*").unwrap();
     }
-    /// Registers the aperture's macro, if it has one, and selects it.
     fn apply(&mut self, aperture: &Aperture) {
         if let Some((name, body)) = &aperture.macro_def {
             self.macros.insert(name.clone(), body.clone());
         }
         self.select(&aperture.definition);
     }
-    /// One coordinate record at the board point `p`, written in the y-up frame.
     fn point(&mut self, p: Point, op: &str) {
         let [x, y] = up(p);
         writeln!(self.body, "X{x}Y{y}D{op}*").unwrap();
     }
-    /// A filled copper region: `G36`, the contour as one `D02` move and `D01` draws, closed back
-    /// onto its first point, then `G37`. No aperture takes part in a region.
     fn region(&mut self, contour: &[Point]) {
         self.body.push_str("G36*\n");
         for (i, p) in contour.iter().enumerate() {
@@ -388,8 +258,6 @@ impl Artwork {
         format!("{text}G01*\n{}M02*\n", self.body)
     }
 }
-/// The orientation of a land in the board frame: the placement turn with the land's own, and
-/// the land's own reversed where the package is reflected onto the back face.
 fn land_rotation(i: &Instance, land_mdeg: i32) -> i32 {
     let total = if i.mirrored {
         i.rotation_mdeg - land_mdeg
@@ -399,31 +267,19 @@ fn land_rotation(i: &Instance, land_mdeg: i32) -> i32 {
     total.rem_euclid(360_000)
 }
 
-/// The layer set one package contact's land occupies on the board: the set that contact states,
-/// on the facing side where the placement is mirrored. A surface land of a mirrored package is
-/// copper, mask and paste on the back, never on the front. Each contact of a terminal answers
-/// from its own set, so an exposed pad that states no paste is given none.
 fn placed_layers(i: &Instance, c: &Contact) -> LayerSet {
     let set = c.layers.clone();
     if i.mirrored { set.flipped() } else { set }
 }
 
-/// The copper span that land occupies on `layers`. A hole through the board reaches every copper
-/// layer from either face, so a mirror leaves a through-hole land where it was.
 fn pad_span(layers: &Layers, i: &Instance, c: &Contact) -> (usize, usize) {
     layers.span_of_set(&placed_layers(i, c), c.hole.through())
 }
 
-/// The name a delivery states contact `k` of terminal `t` by, after its reference. The first
-/// contact keeps the terminal's symbol pin, which every single-contact terminal has always been
-/// delivered as; each further contact, a repeated ground or an exposed pad, is named by its own
-/// package pad, so no two records of one terminal share a name. A contact left unused by design
-/// has no symbol pin: it is delivered under its own pad too, copper like any other.
 pub(crate) fn contact_name<'a>(t: &'a Terminal, k: usize, c: &'a Contact) -> &'a str {
     if k == 0 && !t.pin.is_empty() { &t.pin } else { &c.pad }
 }
 
-/// The artwork file name of copper layer `index` of `count`.
 fn copper_name(index: usize, count: usize, layer: &str) -> String {
     if index == 0 {
         "top.gbr".into()
@@ -444,17 +300,12 @@ fn copper_function(index: usize, count: usize) -> String {
     format!("Copper,L{},{position}", index + 1)
 }
 
-/// All files are returned together after revision and format admission. Callers can publish
-/// atomically. This is [`export_stack`] on a two-layer board, with the legacy file set.
 pub fn export(doc: &Document, revision: u64) -> Result<Files> {
     let mut files = export_stack(doc, revision, &Layers::two_sided())?;
     files.remove("job.gbrjob");
     Ok(files)
 }
 
-/// One Gerber per copper layer plus masks, profile, drill, netlist, placement, BOM, job file and
-/// revision note, from one checked revision on the stack `layers`. Every package contact of every
-/// terminal is delivered: its land, mask opening, hole and test record, on its own net.
 pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Files> {
     if revision != doc.revision() {
         return Err("stale fabrication revision".into());
@@ -807,21 +658,6 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
     Ok(files)
 }
 
-/// A placement's `rotation` as the IPC-2581 document states it, beside its `mirror`.
-///
-/// IPC-2581C section 3.3 (draft of June 2020) turns a placed shape counter-clockwise as seen
-/// from the top and then mirrors it by setting x to −x: "1) modify the origin; 2) apply rotation;
-/// 3) mirror image; and 4) scale" (sections 3.3.2 and 3.3.3, and Figure 3). The crate places a
-/// mirrored package the other way round: it reflects y, then turns by θ. In this document, whose
-/// positions and package frames are all y-reversed, an unmirrored part is a turn of −θ, and a
-/// mirrored one is a turn of θ + 180° followed by the x mirror, because Mx·R(θ + 180°) =
-/// R(−θ)·My. So a mirrored part at 30 degrees states 210, neither 30 nor −30.
-///
-/// KiCad 10.0.3 does not follow that rule for a back part: it writes the angle it stores with
-/// `mirror="true"` (a back footprint stored at 30° is `rotation="30.0" mirror="true"`), which
-/// reproduces its own package pins only if the mirror reflects y **before** the turn. Its pads,
-/// holes and component locations agree with this document's; only the mirrored component's
-/// stated angle differs, by that convention.
 fn ipc2581_placement_turn(i: &Instance) -> i32 {
     if i.mirrored {
         (i.rotation_mdeg + 180_000).rem_euclid(360_000)
@@ -830,15 +666,10 @@ fn ipc2581_placement_turn(i: &Instance) -> i32 {
     }
 }
 
-/// The schema-valid name of the drill layer that spans copper layers `from` to `to`, counted
-/// from one.
 fn drill_layer(from: usize, to: usize) -> String {
     format!("DRILL_{from}_{to}")
 }
 
-/// A land's shape as an IPC-2581 standard primitive, sized in its own frame: the pad's `Xform`
-/// turns it. An outlined land is a `Contour` of its board polygon about the pad's location,
-/// already turned, so it states no rotation of its own.
 fn ipc2581_feature(land: &Land, local: &[Point]) -> String {
     match land {
         Land::Circle { diameter } => format!("<Circle diameter=\"{}\"/>", mm_trim(*diameter)),
@@ -862,8 +693,6 @@ fn ipc2581_feature(land: &Land, local: &[Point]) -> String {
     }
 }
 
-/// A closed polygon: `PolyBegin` at the first vertex, a `PolyStepSegment` to each of the others
-/// and one back to the first.
 fn ipc2581_polygon(points: &[Point]) -> String {
     let mut text = String::from("<Polygon>");
     for (k, p) in points.iter().chain(points.first()).enumerate() {
@@ -884,7 +713,6 @@ fn ipc2581_polygon(points: &[Point]) -> String {
     text
 }
 
-/// The `Xform` a turned primitive takes, or nothing at all for an unturned one.
 fn ipc2581_xform(mdeg: i32) -> String {
     if mdeg.rem_euclid(360_000) == 0 {
         String::new()
@@ -896,26 +724,11 @@ fn ipc2581_xform(mdeg: i32) -> String {
     }
 }
 
-/// The same parts, holes and stack as one IPC-2581 revision C document that validates against
-/// the published schema (`IPC-2581C.xsd`). The document states the board with y up: a board
-/// point at (x, y) mm is written at (x, −y) mm and every angle is reversed with it
-/// ([`export_turn`], `ipc2581_placement_turn`), so it is one frame throughout and a reader
-/// rebuilds the board from it alone.
-///
-/// Each copper layer is a `CONDUCTOR` layer whose order the `Stackup` states by `sequence`, and
-/// each distinct hole span is a `DRILL` layer whose `Span` names the copper it joins. A layer's
-/// copper is a `LayerFeature` of one `Set` per net: a pad is its location, the land's own
-/// primitive turned by an `Xform` and a `PinRef`; a track is a `Line` with its `LineDesc`; a
-/// filled region is a `Contour`. A hole is a `Hole` named `<reference>.<pin>`, and a slot the
-/// schema's `SlotCavity` of an `Oval`, turned with its part; vias are named `VIA<n>`. The
-/// history's dates are the epoch: the document is a pure function of the revision it names.
 pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<String> {
     let stack = crate::rules::stack::Stack::standard(&layers.names)?;
     export_ipc2581_stack(doc, revision, layers, stack.plies())
 }
 
-/// IPC-2581C from the same construction used by the physical board. Layer
-/// references distinguish individual dielectric sublayers in production order.
 pub fn export_ipc2581_stack(
     doc: &Document,
     revision: u64,
@@ -1343,7 +1156,6 @@ fn ipc_stack(
     Ok(text)
 }
 
-/// Read the IPC electrical test records alone without access to a design or its exporter.
 pub fn read_netlist(text: &str) -> Result<BTreeMap<(String, String), String>> {
     if text.len() > 16 * 1024 * 1024
         || !text.starts_with("P  CODE 00\nP  UNITS CUST 1\n")
@@ -1376,7 +1188,6 @@ pub fn read_netlist(text: &str) -> Result<BTreeMap<(String, String), String>> {
 mod tests {
     use super::*;
 
-    /// A surface terminal on `side`, with the layer set that side implies.
     fn surface(side: Side) -> Terminal {
         Terminal {
             pad: "1".into(),
@@ -1389,7 +1200,6 @@ mod tests {
             ..Terminal::default()
         }
     }
-    /// The same terminal with a hole through the board.
     fn through() -> Terminal {
         let mut t = surface(Side::Both);
         t.hole = Hole::Round {
@@ -1398,7 +1208,6 @@ mod tests {
         t.drill = 1_000_000;
         t
     }
-    /// A terminal's own contact, resolved, as every writer here reads it.
     fn first(t: Terminal) -> Contact {
         t.resolved_contacts().remove(0)
     }
@@ -1408,9 +1217,6 @@ mod tests {
         i
     }
 
-    /// The one rule this writer reads for every face it states: a mirrored placement puts a
-    /// surface land's copper, mask and paste on the back, an unmirrored one leaves them on the
-    /// front, and a land that passes through the board is the same land from either face.
     #[test]
     fn a_mirrored_surface_land_takes_the_facing_copper_mask_and_paste() {
         let front = placed_layers(&occurrence(false), &first(surface(Side::Top)));

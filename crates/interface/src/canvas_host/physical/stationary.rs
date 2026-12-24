@@ -1,7 +1,3 @@
-//! The operator confirms a verified assembly at rest in Ailuros. The
-//! installation worker connects it to a measured physical surface. Neither
-//! that confirmation nor permission to project survives a trip or reopen.
-
 pub(crate) use super::pointing::{Route, route};
 use super::{Pid, Session, model};
 use lince_content::{
@@ -24,9 +20,6 @@ const REGISTERED: u8 = 2;
 const STOPPING: u8 = 3;
 const ENDED: u8 = 4;
 
-/// Weakly associated by the UI with the project session that supplied the
-/// installation. The host owns the measured registration, including the
-/// physical connections that were live when the points were taken.
 pub(crate) struct Station {
     pub(crate) item: ItemId,
     pub(crate) label: String,
@@ -180,9 +173,6 @@ impl Alignment {
             .map(|p| p.map(|x| x as f32))
     }
 
-    /// Each row gives an independently surveyed target in mm and the two
-    /// corresponding image locations, in native projector and camera pixels.
-    /// None of these points participate in the four-corner fit.
     fn check(&self, rows: &str, limits: &str) -> Result<String, String> {
         let [max_px, max_mm] = numbers(limits)?;
         if max_px <= 0. || max_mm <= 0. {

@@ -1,5 +1,3 @@
-//! Source permissions and the scope of readable Records for a query.
-
 use crate::{
     Protein, ProteinError, Source, matching_records_for, read_rules, record_schema, role_authority,
 };

@@ -1,5 +1,3 @@
-//! The same registered adder can be evaluated on an FPGA without
-//! adopting a board. No programming cable or vendor service is a test input.
 use super::*;
 use implementation::{Phase, adoption};
 use lince_ailuros_project::{logic::Rebuild, session::sha256_hex};

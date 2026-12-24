@@ -1,5 +1,3 @@
-//! Drag-and-drop between programs, and the primary selection.
-
 mod common;
 
 use std::os::fd::AsFd;
@@ -237,7 +235,6 @@ fn primary_selection_round_trips() {
     assert_eq!(read_all(r), b"native words");
 }
 
-/// A drag begun on program A with a press, offering URIs and text.
 fn drag_from(
     h: &mut Harness,
     a: &mut Client,
@@ -432,9 +429,6 @@ fn a_refusing_canvas_cancels_and_touch_drags_drop_too() {
     );
 }
 
-/// Native content dragged into a program (`05d` §11): the program over which it passes gets an
-/// offer of the canvas's types; its choice reaches the Stage; dropped there, the program asks
-/// for the data, which the Stage writes, and finishes.
 #[test]
 fn native_content_dragged_into_a_program() {
     let mut h = Harness::new();
@@ -524,8 +518,6 @@ fn native_content_dragged_into_a_program() {
     assert!(!h.comp.drag_active());
 }
 
-/// Native content that goes back to the canvas: the program hears it leave, nothing is dropped
-/// on it, and the drop is the Stage's.
 #[test]
 fn native_content_dragged_back_to_the_canvas() {
     let mut h = Harness::new();

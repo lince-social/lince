@@ -1,5 +1,3 @@
-//! Assembly planning data. Occurrence numbers are input shorthand only. Each persisted
-//! anchor is in its occurrence frame and follows the solver, including a dragged joint.
 use super::*;
 use model::{V3, add, dot, scale, sub};
 use serde::{Deserialize, Serialize};
@@ -61,8 +59,6 @@ impl Plan {
         }).collect()
     }
 
-    /// The assembly sheet uses the same seating pose and stroke calculation as
-    /// the inspector. Never substitute a previous solution for a missing clamp.
     pub(super) fn instructions(&self, s: &Session, members: &[Member]) -> Vec<String> {
         self.routes.iter().map(|(name, route)| {
             let guides = route.anchors.iter().enumerate().map(|(i, (id, p))| {
@@ -83,9 +79,6 @@ impl Plan {
         }).collect()
     }
 
-    /// Compare a plug move on this board occurrence. The cable definition
-    /// identifies the end. A guide on a different occurrence cannot stand
-    /// in for it, even if its coordinates happen to match.
     pub(super) fn moved_plug(
         &mut self, s: &Session, harness: &str, end: usize, board: &str,
         before: [i64; 2], after: [i64; 2],
@@ -388,10 +381,6 @@ impl Route {
     }
 }
 
-/// The seated cable is stationary while an unrelated occurrence moves. Clip every
-/// span against the complete path, including the interiors of the removal steps.
-/// A free loop can occupy more space than the tangent path. Its endpoint ellipsoid
-/// bounds that space without making up a hanging shape or a gravity direction.
 fn crossing(route: &Route, p: &[V3], body: &WorldBox, removal: &Removal) -> Result<Option<String>, String> {
     use lince_world::interference::spatial::span_sweep;
     let (need, _, _) = route.measure(p)?;
@@ -463,8 +452,6 @@ pub(super) fn check_removal(
     Ok(())
 }
 
-/// Construct the very same tangent arcs used in the cut calculation. The second
-/// centreline shows the plug at full extension. Clamps stay at the guide intersections.
 pub(super) fn overlay(s: &Session, travel: &Travel) -> Vec<(Vec<V3>, bool)> {
     let mut lines = Vec::new();
     let Ok(plan) = read(s) else { return lines };

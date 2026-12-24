@@ -1,13 +1,3 @@
-//! DRM timeline syncobjs, for explicit synchronisation of program buffers (`linux-drm-syncobj-v1`;
-//! `04c` C7 with K2: a buffer is never sampled before it is ready, and never waited for).
-//!
-//! A program's commit names an acquire point (the buffer may be read once it signals) and a
-//! release point (signal it when the commit's buffer is no longer read). The Stage holds the DRM
-//! render node of its device; it imports each timeline the program hands over once and keeps the
-//! handle while anything holds the timeline (DR-38), turns an acquire point into an eventfd that
-//! joins its `epoll` set (`DRM_IOCTL_SYNCOBJ_EVENTFD`), and signals a release point from the CPU
-//! once the last frame that sampled the buffer has completed. DECISIONS.md DR-11.
-
 use rustix::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use rustix::ioctl::{Opcode, Updater, ioctl, opcode};
 use std::io;
@@ -84,7 +74,6 @@ struct EventFd {
     pad: u32,
 }
 
-/// `struct drm_syncobj_timeline_wait` with Linux 6.4's deadline hint.
 #[repr(C)]
 #[allow(
     dead_code,
@@ -101,7 +90,6 @@ struct TimelineWaitDeadline {
     deadline_nsec: u64,
 }
 
-/// `struct drm_version`: the driver's name, for what its fences do with a deadline.
 #[repr(C)]
 #[allow(
     dead_code,
@@ -119,9 +107,7 @@ struct Version {
     desc: *mut u8,
 }
 
-/// `DRM_SYNCOBJ_CREATE_SIGNALED`: a binary syncobj that starts signalled.
 const CREATE_SIGNALED: u32 = 1;
-/// `DRM_SYNCOBJ_WAIT_FLAGS_WAIT_DEADLINE`: set the fence's deadline to `deadline_nsec`.
 const WAIT_DEADLINE: u32 = 1 << 3;
 
 const VERSION: Opcode = opcode::read_write::<Version>(b'd', 0x00);
@@ -134,7 +120,6 @@ const TIMELINE_WAIT: Opcode = opcode::read_write::<TimelineWait>(b'd', 0xCA);
 const TIMELINE_SIGNAL: Opcode = opcode::read_write::<TimelineArray>(b'd', 0xCD);
 const EVENTFD: Opcode = opcode::read_write::<EventFd>(b'd', 0xCF);
 
-/// `linux/sync_file.h`: `struct sync_set_deadline`.
 #[repr(C)]
 #[allow(
     dead_code,
@@ -147,11 +132,6 @@ struct SetDeadline {
 
 const SET_DEADLINE: Opcode = opcode::write::<SetDeadline>(b'>', 5);
 
-/// Tells the driver when the work behind sync file `fd` must be done: `deadline_ns` on
-/// `CLOCK_MONOTONIC` (a frame's target vblank). A display commit with this fence as its input
-/// fence sets the same deadline in the kernel; a headless or nested host does not, so the Stage
-/// sets it itself (DR-25). Drivers use it to raise the GPU's clock for work that would otherwise
-/// finish late (i915 boosts the request). Fails harmlessly on a kernel without the call.
 pub fn set_fence_deadline(fd: BorrowedFd<'_>, deadline_ns: u64) -> io::Result<()> {
     let arg = SetDeadline {
         deadline_ns,
@@ -168,8 +148,6 @@ pub fn set_fence_deadline(fd: BorrowedFd<'_>, deadline_ns: u64) -> io::Result<()
     Ok(())
 }
 
-/// Reads and clears a non-blocking eventfd's counter: how many signals it has had since it was
-/// last read (0 when none, or when `fd` is not readable).
 pub fn read_eventfd(fd: BorrowedFd<'_>) -> u64 {
     let mut buf = [0u8; 8];
     match rustix::io::read(fd, &mut buf) {
@@ -178,15 +156,12 @@ pub fn read_eventfd(fd: BorrowedFd<'_>) -> u64 {
     }
 }
 
-/// The DRM render node the Stage's device answers to, for syncobj calls.
 #[derive(Debug)]
 pub struct DrmSync {
     fd: OwnedFd,
 }
 
 impl DrmSync {
-    /// Opens render node `minor` (`/dev/dri/renderD<minor>`), or, without one, the first render
-    /// node there is.
     pub fn open(minor: Option<i64>) -> io::Result<DrmSync> {
         let open = |path: &str| {
             rustix::fs::open(
@@ -210,7 +185,6 @@ impl DrmSync {
         ))
     }
 
-    /// Imports a syncobj file descriptor (a program's timeline): a handle on this node.
     pub fn import(&self, fd: BorrowedFd<'_>) -> io::Result<u32> {
         let mut arg = Handle {
             handle: 0,
@@ -229,14 +203,12 @@ impl DrmSync {
         Ok(arg.handle)
     }
 
-    /// Releases a handle (the syncobj lives on while others hold it).
     pub fn destroy(&self, handle: u32) {
         let mut arg = Destroy { handle, pad: 0 };
         // SAFETY: DESTROY takes a `drm_syncobj_destroy`, mirrored by `Destroy`.
         let _ = unsafe { ioctl(self.fd.as_fd(), Updater::<DESTROY, Destroy>::new(&mut arg)) };
     }
 
-    /// A new timeline syncobj (a program's side, for tests).
     pub fn create(&self) -> io::Result<u32> {
         let mut arg = Create {
             handle: 0,
@@ -248,7 +220,6 @@ impl DrmSync {
         Ok(arg.handle)
     }
 
-    /// The file descriptor of a syncobj, as a program hands it to the compositor.
     pub fn export(&self, handle: u32) -> io::Result<OwnedFd> {
         let mut arg = Handle {
             handle,
@@ -268,7 +239,6 @@ impl DrmSync {
         Ok(unsafe { OwnedFd::from_raw_fd(arg.fd) })
     }
 
-    /// Signals point `point` of timeline `handle` now.
     pub fn signal(&self, handle: u32, point: u64) -> io::Result<()> {
         let (handles, points) = ([handle], [point]);
         let mut arg = TimelineArray {
@@ -288,7 +258,6 @@ impl DrmSync {
         Ok(())
     }
 
-    /// Whether point `point` of timeline `handle` has signalled (no waiting).
     pub fn is_signalled(&self, handle: u32, point: u64) -> io::Result<bool> {
         let (handles, points) = ([handle], [point]);
         let mut arg = TimelineWait {
@@ -314,8 +283,6 @@ impl DrmSync {
         }
     }
 
-    /// An eventfd that becomes readable when point `point` of timeline `handle` signals (at once
-    /// if it has).
     pub fn eventfd(&self, handle: u32, point: u64) -> io::Result<OwnedFd> {
         let efd = rustix::event::eventfd(
             0,
@@ -325,9 +292,6 @@ impl DrmSync {
         Ok(efd)
     }
 
-    /// Adds one to eventfd `efd`'s counter when point `point` of timeline `handle` signals (at
-    /// once if it has; Linux 6.6). Each call registers one signal, so one eventfd can be armed
-    /// again and again (render's DR-60: a frame slot's).
     pub fn arm_eventfd(&self, handle: u32, point: u64, efd: BorrowedFd<'_>) -> io::Result<()> {
         let mut arg = EventFd {
             handle,
@@ -342,7 +306,6 @@ impl DrmSync {
         Ok(())
     }
 
-    /// A binary syncobj that is already signalled (the eventfd probe).
     pub fn create_signalled(&self) -> io::Result<u32> {
         let mut arg = Create {
             handle: 0,
@@ -354,9 +317,6 @@ impl DrmSync {
         Ok(arg.handle)
     }
 
-    /// Whether this kernel and driver signal an eventfd from a syncobj (`DRM_IOCTL_SYNCOBJ_EVENTFD`,
-    /// Linux 6.6 with a driver that has timeline syncobjs): an eventfd armed on a signalled
-    /// syncobj must count one at once.
     pub fn eventfd_works(&self) -> bool {
         let Ok(handle) = self.create_signalled() else {
             return false;
@@ -368,9 +328,6 @@ impl DrmSync {
         fired
     }
 
-    /// Tells the driver that point `point` of timeline `handle` is needed by `deadline_ns` on
-    /// `CLOCK_MONOTONIC` (Linux 6.4): a zero-timeout wait that sets the deadline on the point's
-    /// fence, as [`set_fence_deadline`] does on a sync file. Never waits.
     pub fn set_deadline(&self, handle: u32, point: u64, deadline_ns: u64) -> io::Result<()> {
         let (handles, points) = ([handle], [point]);
         let mut arg = TimelineWaitDeadline {
@@ -397,7 +354,6 @@ impl DrmSync {
         }
     }
 
-    /// The name of the node's kernel driver ("i915", "xe", "amdgpu", …).
     pub fn driver_name(&self) -> io::Result<String> {
         let mut name = [0u8; 32];
         let mut arg = Version {
@@ -421,7 +377,6 @@ impl DrmSync {
             .to_string())
     }
 
-    /// The readiness of a program's acquire point: an eventfd for the Stage's `epoll` set.
     pub fn watch(&self, timeline: BorrowedFd<'_>, point: u64) -> io::Result<OwnedFd> {
         let handle = self.import(timeline)?;
         let r = self.eventfd(handle, point);
@@ -429,7 +384,6 @@ impl DrmSync {
         r
     }
 
-    /// Signals a program's release point.
     pub fn signal_point(&self, timeline: BorrowedFd<'_>, point: u64) -> io::Result<()> {
         let handle = self.import(timeline)?;
         let r = self.signal(handle, point);
@@ -437,7 +391,6 @@ impl DrmSync {
         r
     }
 
-    /// Whether a program's point has signalled.
     pub fn point_signalled(&self, timeline: BorrowedFd<'_>, point: u64) -> io::Result<bool> {
         let handle = self.import(timeline)?;
         let r = self.is_signalled(handle, point);

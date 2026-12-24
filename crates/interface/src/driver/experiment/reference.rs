@@ -1,18 +1,3 @@
-//! The independent electrical check through `lince-worker`'s reviewed ngspice adapter (Ailuros
-//! 13, "An independent electrical check" and "Use `lince-worker` for ngspice comparisons").
-//!
-//! Three rules, each enforced here rather than assumed:
-//!
-//! - **The deck is built locally.** [`deck`] writes the element cards from the circuit this
-//!   project compiled and hands the control commands to
-//!   [`lince_worker::tool::ngspice::deck`], which writes only the commands that crate authored.
-//! - **An imported control section is never executed.** A deck a builder received is passed
-//!   through [`lince_worker::tool::ngspice::refuses_imported_control`] first; if it carries one,
-//!   the comparison is [`Outcome::Refused`] and the supplied deck is replaced, never patched.
-//! - **An unavailable worker is an unverified comparison, not a failure.** [`availability`] and
-//!   [`Comparison::outcome`] are two separate pieces of state, and `Unverified` is never reported
-//!   as a disagreement.
-
 use std::collections::BTreeMap;
 
 use lince_network_instruments::experiment::Revision;
@@ -22,14 +7,8 @@ use lince_worker::tool::profile::{Capability, Profile};
 
 use super::circuit::Mapping;
 
-/// The reviewed capability this comparison needs.
 pub const CAPABILITY: &str = ngspice::BATCH.id;
 
-/// Whether the reviewed ngspice invocation can run here, and why not.
-///
-/// Discovery never searches `PATH`: a builder selects the local installation through
-/// [`Profile::select`], so with no profile at all the capability is simply unselected. That is a
-/// reason, not a fault.
 pub fn availability(profile: Option<&Profile>) -> Capability {
     let empty = Profile::empty();
     let profile = profile.unwrap_or(&empty);
@@ -49,11 +28,6 @@ pub fn availability(profile: Option<&Profile>) -> Capability {
         })
 }
 
-/// The element and model cards of a compiled circuit, without a title line.
-///
-/// Node names come from [`Mapping`] and the port table, so the deck names the same terminals the
-/// builder selected; the reference node is written as SPICE's `0`. Values are plain decimals: the
-/// SPICE dialect reads `1M` as one milliohm, which is not what the Lince value field means.
 pub fn cards(
     circuit: &Revision,
     mapping: &Mapping,
@@ -92,17 +66,14 @@ pub fn cards(
     Ok(lines.join("\n"))
 }
 
-/// The ngspice vector that prints the current through a source card.
 pub fn current_vector(element: lince_network_solver::ElementId) -> String {
     format!("i(v{element})")
 }
 
-/// The ngspice vector that prints the voltage of a named node.
 pub fn voltage_vector(port: &str) -> String {
     format!("v({})", port.to_ascii_lowercase())
 }
 
-/// The deck this project runs: locally written cards, then locally generated control commands.
 pub fn deck(cards: &str, print: &[&str]) -> String {
     ngspice::deck(
         cards,
@@ -114,75 +85,47 @@ pub fn deck(cards: &str, print: &[&str]) -> String {
     )
 }
 
-/// What the independent comparison found. Separate from whether it could run at all.
 #[cfg(test)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
-    /// Not run, because the worker is unavailable. An **unverified** comparison, never a failure.
     Unverified {
-        /// Why it could not run.
         reason: String,
     },
-    /// A supplied deck carries its own control section and is never executed as imported.
     Refused {
-        /// Which of its lines reach outside the simulation.
         why: String,
     },
-    /// Run, and every observation agreed within its tolerance.
     Agrees {
-        /// What the tool printed.
         observed: BTreeMap<String, f64>,
     },
-    /// Run, and at least one observation disagreed.
     Disagrees {
-        /// What the tool printed.
         observed: BTreeMap<String, f64>,
-        /// The observations outside tolerance, in words.
         outside: Vec<String>,
     },
 }
 
 #[cfg(test)]
 impl Outcome {
-    /// Whether this outcome is evidence of agreement. `Unverified` and `Refused` are not.
     pub fn verified(&self) -> bool {
         matches!(self, Outcome::Agrees { .. })
     }
 }
 
-/// One independent comparison: its availability, the deck it would run, and its outcome.
-///
-/// The two are kept apart deliberately. A builder must be able to see that the check was not
-/// performed and why, without that reading as a circuit that failed.
 #[cfg(test)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Comparison {
-    /// Whether the reviewed tool can run here.
     pub availability: Capability,
-    /// The deck that was or would be run: generated locally, every time.
     pub deck: String,
-    /// What the comparison found.
     pub outcome: Outcome,
 }
 
-/// One expected observation: a printed vector, its value and its absolute tolerance.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Expected {
-    /// The vector name the generated `print` asks for.
     pub vector: &'static str,
-    /// What this project's own solver gives.
     pub value: f64,
-    /// How far the independent evaluator may be from it.
     pub tolerance: f64,
 }
 
-/// Compare this project's circuit with ngspice.
-///
-/// `supplied` is a deck a builder received, if any: it is checked and then **replaced**, never
-/// executed and never patched. `printed` is the captured standard output of a run, which is how
-/// the Record's `print` block reaches this comparison — the launcher discards a foreign tool's
-/// standard output, so a run that produced none is simply unverified.
 #[cfg(test)]
 pub fn compare(
     cards: &str,

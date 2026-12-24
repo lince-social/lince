@@ -1,11 +1,3 @@
-//! The Openness review: three independent decisions, what travels, what is withheld and what a
-//! changed input invalidates.
-//!
-//! These are the `ailuros_independent_build` assertions at the crate level, with synthetic
-//! evidence: an allowed notice travels with its notice, an unreviewed asset is withheld, a
-//! required service blocks acceptance until the replacement run passes, and changing one input
-//! invalidates only dependent decisions.
-
 use lince_ailuros_package::dependencies::{Inventory, Item};
 use lince_ailuros_project::dependencies::{
     Decision, Obligation, ObligationKind, Phase, Review, Tri,
@@ -13,8 +5,6 @@ use lince_ailuros_project::dependencies::{
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::{Error, ProjectId, RevisionId};
 
-/// One inventory item. `source` is where the dependency itself can be obtained; `unavailable`
-/// means it cannot.
 fn item(id: &str, license: &str, redistribution: &str, affects: &[&str]) -> Item {
     Item {
         affects: affects.iter().map(|one| (*one).to_owned()).collect(),
@@ -33,7 +23,6 @@ fn item(id: &str, license: &str, redistribution: &str, affects: &[&str]) -> Item
     }
 }
 
-/// A reference to one piece of synthetic evidence under `evidence/`.
 fn evidence(project: &ProjectId, name: &str) -> ObjectRef {
     ObjectRef::new(
         project.clone(),
@@ -46,7 +35,6 @@ fn evidence(project: &ProjectId, name: &str) -> ObjectRef {
     .expect("the evidence reference is complete")
 }
 
-/// A reference to another inventory item, which is how one decision depends on another.
 fn depends_on(project: &ProjectId, id: &str) -> ObjectRef {
     ObjectRef::new(
         project.clone(),
@@ -356,11 +344,6 @@ fn an_item_outside_the_inventory_has_nothing_to_decide_about() {
     assert!(matches!(unnamed, Error::Refused(_)));
 }
 
-/// 01-project: a draft whose required check depends on a subscription stays editable, saves, and
-/// is blocked from adoption with the missing independent test named beside the operation; the
-/// recorded decision survives a reopen; with the subscription service gone, citing a comparison
-/// that never ran still blocks, and only the current result of the native alternative, run on
-/// the same check, adopts the same draft.
 #[test]
 fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verified() {
     use std::collections::BTreeMap;
@@ -373,7 +356,6 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
     use lince_ailuros_project::jobs::{self, Capability, JobKind, JobSpec, Jobs, Landed, Running};
     use lince_ailuros_project::session::{Edit, Local, SaveOutcome, Seed, Session};
 
-    /// The runners left once the vendor service is removed: only the native heat solve.
     struct NativeOnly;
 
     impl Jobs for NativeOnly {
@@ -575,9 +557,6 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
     );
 }
 
-/// Openness line 79: the recipient copy is rebuilt from permitted assets only. A payload whose
-/// terms are unreviewed is withheld by its exact bytes, naming its item; a derived member made
-/// from it is named as broken, not shipped as if whole; the author's sources are untouched.
 #[test]
 fn a_recipient_copy_is_rebuilt_from_permitted_assets_and_its_references_checked_again() {
     use lince_ailuros_package::manifest::Role;
@@ -661,11 +640,6 @@ fn a_recipient_copy_is_rebuilt_from_permitted_assets_and_its_references_checked_
     assert!(session.recipient_copy().members.contains_key(payload));
 }
 
-/// Openness line 85: a design uses a borrowed symbol, a separate library collection and a model
-/// whose terms are unknown. Each takes its own decision and recording one moves no other. The
-/// permitted symbol travels with its notice; the collection is accepted for use but carries a
-/// royalty, so it runs locally and stays out of the copy; the unverified model is withheld, and
-/// the operation it served is named as unavailable, both for the recipient and for adoption.
 #[test]
 fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
     use lince_ailuros_package::manifest::Role;
@@ -772,11 +746,6 @@ fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
     );
 }
 
-/// Openness line 78: the published study's two external tool entries stay incomplete
-/// inventories. Opening it reads both under `requirements/`, leaves each undecided rather than
-/// accepted from its licence label, blocks adoption from Custom naming each tool's operation,
-/// withholds neither less nor more than the review says, keeps the inventory's bytes as they
-/// arrived, and refuses a decision nobody signed.
 #[test]
 fn the_published_study_keeps_its_two_tool_entries_as_incomplete_inventories() {
     use lince_ailuros_package::Limits;
@@ -843,12 +812,6 @@ fn the_published_study_keeps_its_two_tool_entries_as_incomplete_inventories() {
     );
 }
 
-/// Openness line 88: from Custom onward every required operation keeps a way to be performed.
-/// Two CAM tools can fabricate the board; the vendor's can no longer be obtained and its bytes
-/// never travelled. While the open one remains, the design adopts. Once the open one is removed,
-/// the last way to fabricate the board is gone: the save keeps the draft but withholds adoption,
-/// naming the operation and the vendor tool responsible, and the revision adopted before opens
-/// with its decisions intact. A replacement procedure that passed restores a way.
 #[test]
 fn acceptance_is_withheld_when_the_last_way_to_fabricate_disappears() {
     use lince_ailuros_package::Limits;

@@ -1,23 +1,3 @@
-//! The build record of a controller's firmware inside the `.ailuros` project (Ailuros 14,
-//! "Capture features, compiler version, build inputs, debug ELF and the target-specific
-//! installation images, offsets and digests. Link them to the exact project and board revision.
-//! Keep credentials out of the archive").
-//!
-//! **What is kept.** One C3 build ([`crate::project::c3::adopt_build`]) leaves an [`Artifact`]:
-//! the locked inputs (toolchain, target, lockfile digest, profile, features), the compiler the ELF
-//! names itself, the debug ELF's digest, the three installation images with their offsets and
-//! digests, the source and pin-map digests and the verified board revision. [`staged`] turns it
-//! into the project members under `firmware/<folder>/build/`: the merged image, the three images,
-//! the debug ELF, and [`FILE`], a [`Record`] linking all of them to the exact project (its
-//! identity, the revision it was opened at and every source path with the digest it was read at)
-//! and to the tools that ran. Every image and the ELF are checked against the digests the
-//! artifact names before anything is staged.
-//!
-//! **Credentials stay out.** [`credentials`] names every member that carries a private key, or a
-//! password, secret, token or pre-shared key written as a value; [`staged`] refuses a build whose
-//! sources or outputs carry one, so none reaches the archive. A firmware project's Wi-Fi password
-//! and a device's enrollment keys belong to the unit and to Karma, never to the design.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -29,45 +9,32 @@ use crate::project::Artifact;
 use crate::project::c3::{DEBUG_ELF, MERGED};
 
 pub const SCHEMA: &str = "ailuros.firmware-build/1";
-/// The record, under the controller's `build/` folder.
 pub const FILE: &str = "build/build.json";
-/// Where a build's members live inside the controller's firmware project.
 pub const BUILD: &str = "build/";
 
-/// One step of the chain as it ran: its capability and the provider version the worker reported.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
     pub capability: String,
     pub version: Option<String>,
-    /// Why it did not need to run, when it did not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped: Option<String>,
 }
 
-/// One build of one controller's firmware, linked to the exact project it was built from.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
     pub schema: String,
-    /// The project's identity, which survives every revision.
     pub project: String,
-    /// The saved revision the project was opened at, `None` for a project never saved.
     pub revision: Option<String>,
-    /// The controller occurrence and its firmware folder.
     pub placement: String,
     pub folder: String,
-    /// Every source the build read, by project path, with the digest it was read at.
     pub sources: BTreeMap<String, String>,
-    /// The chain's steps as they ran.
     pub steps: Vec<Step>,
-    /// What the build adopted: locked inputs, compiler, debug ELF, images with their offsets and
-    /// digests, and the verified board revision.
     pub artifact: Artifact,
 }
 
 impl Record {
-    /// One line a builder reads.
     pub fn line(&self) -> String {
         let images = self
             .artifact
@@ -111,10 +78,6 @@ fn sha384(bytes: &[u8]) -> String {
     hex(&Sha384::digest(bytes))
 }
 
-/// The credential `bytes` of the member `path` carry, in words, or `None`: a PEM or OpenSSH
-/// private key anywhere, or, in a text member, a password, passphrase, secret, token, pre-shared
-/// key or API key written as a non-empty quoted value (`WIFI_PASSWORD: &str = "…"`,
-/// `"token": "…"`, `psk = "…"`).
 pub fn credential(path: &str, bytes: &[u8]) -> Option<String> {
     let private = |text: &[u8]| {
         text.windows(11).any(|w| w == b"PRIVATE KEY")
@@ -156,7 +119,6 @@ pub fn credential(path: &str, bytes: &[u8]) -> Option<String> {
     None
 }
 
-/// Every credential `members` carry, one sentence each; empty when none does.
 pub fn credentials<'a>(members: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Vec<String> {
     members
         .into_iter()
@@ -164,11 +126,6 @@ pub fn credentials<'a>(members: impl IntoIterator<Item = (&'a str, &'a [u8])>) -
         .collect()
 }
 
-/// The project members one build of `controller` stages, by project path: the merged image, the
-/// three installation images, the debug ELF and the [`Record`]. `outputs` are the build folder's
-/// files by name; each image and the ELF must match the digest `record.artifact` names. Refused,
-/// with nothing to stage, when a file is missing or differs, or when a source or an output
-/// carries a credential ([`credentials`]).
 pub fn staged(
     controller: &Controller,
     record: &Record,
@@ -244,13 +201,9 @@ pub fn staged(
     Ok(members)
 }
 
-/// The emulation record, under the controller's `build/` folder.
 pub const EMULATION_FILE: &str = "build/emulation.json";
 pub const EMULATION_SCHEMA: &str = "ailuros.firmware-emulation/1";
 
-/// One RV32I build of a controller's portable half for the Laboratory emulator
-/// ([`crate::project::c3::emulation`]), linked to the exact project, and what its run reproduced.
-/// It is a separate result from the target build: it certifies nothing about the C3 image.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Emulation {
@@ -259,17 +212,11 @@ pub struct Emulation {
     pub revision: Option<String>,
     pub placement: String,
     pub folder: String,
-    /// Every source the build read, by project path, with the digest it was read at.
     pub sources: BTreeMap<String, String>,
-    /// The `cargo.build` job as it ran.
     pub step: Step,
-    /// The target, [`crate::project::c3::emulation::TARGET`].
     pub target: String,
-    /// The linked program's SHA-384.
     pub elf_sha384: String,
-    /// The instructions and registers it uses, as the subset check read them.
     pub uses: String,
-    /// What its run on two Laboratory devices reproduced, or why it did not.
     pub reproduced: std::result::Result<String, String>,
 }
 
@@ -283,7 +230,6 @@ impl Emulation {
         Ok(record)
     }
 
-    /// One line a builder reads.
     pub fn line(&self) -> String {
         format!(
             "{} with {} {} · uses {} · {}",
@@ -299,9 +245,6 @@ impl Emulation {
     }
 }
 
-/// The members one emulation build of `controller` stages: the linked program and the record,
-/// the program checked against the digest the record names. Refused, with nothing to stage, when
-/// the record is another controller's, the program differs, or a source carries a credential.
 pub fn emulation_staged(
     controller: &Controller,
     record: &Emulation,
@@ -342,14 +285,9 @@ pub fn emulation_staged(
     ])
 }
 
-/// The host-test record, under the controller's `build/` folder.
 pub const HOST_TESTS_FILE: &str = "build/host-tests.json";
 pub const HOST_TESTS_SCHEMA: &str = "ailuros.firmware-host-tests/1";
 
-/// One run of a controller's own tests on the builder's host
-/// ([`crate::project::c3::host`]), linked to the exact project: each test by its full name and
-/// whether it passed. A separate result from the target build, the emulation, the installation
-/// and the enrollment: it says what the portable logic does on a host, nothing about a device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HostTests {
@@ -358,13 +296,9 @@ pub struct HostTests {
     pub revision: Option<String>,
     pub placement: String,
     pub folder: String,
-    /// Every source the tests were built from, by project path, with the digest it was read at.
     pub sources: BTreeMap<String, String>,
-    /// The `cargo.test` job as it ran.
     pub step: Step,
-    /// The host triple the tests ran on.
     pub host: String,
-    /// Each test's full name, and whether it passed.
     pub tests: Vec<(String, bool)>,
 }
 
@@ -381,12 +315,10 @@ impl HostTests {
         Ok(record)
     }
 
-    /// Whether every test passed.
     pub fn passed(&self) -> bool {
         self.tests.iter().all(|(_, passed)| *passed)
     }
 
-    /// One line a builder reads: the counts, then every test by name with its verdict.
     pub fn line(&self) -> String {
         let failed = self.tests.iter().filter(|(_, passed)| !passed).count();
         let each: Vec<String> = self
@@ -407,8 +339,6 @@ impl HostTests {
     }
 }
 
-/// The one member a host-test run of `controller` stages: its record. Refused, with nothing to
-/// stage, when the record is another controller's or a source carries a credential.
 pub fn host_tests_staged(
     controller: &Controller,
     record: &HostTests,
@@ -439,7 +369,6 @@ pub fn host_tests_staged(
     Ok(vec![(controller.path(HOST_TESTS_FILE), bytes)])
 }
 
-/// [`sha384`] for a caller that records a program it built.
 pub fn digest(bytes: &[u8]) -> String {
     sha384(bytes)
 }
@@ -457,7 +386,6 @@ mod tests {
         }
     }
 
-    /// Three images, an ELF and a merged map of the test's own bytes, and the record naming them.
     fn build() -> (Record, BTreeMap<String, Vec<u8>>) {
         let outputs: BTreeMap<String, Vec<u8>> = [
             (BOOTLOADER, vec![0xe9, 1]),
@@ -567,9 +495,6 @@ mod tests {
         assert!(why.contains("src/main.rs") && why.contains("source"), "{why}");
     }
 
-    /// A build's images, ELF and record are staged under the controller's `build/`, the record
-    /// naming the project, its revision and every source digest; it reads back. An image that is
-    /// not the recorded one, a missing ELF and a record of another controller stage nothing.
     #[test]
     fn a_build_is_staged_with_its_record_linked_to_the_exact_project() {
         let (record, outputs) = build();
@@ -613,8 +538,6 @@ mod tests {
         assert!(staged(&other, &record, &sources, &outputs).is_err());
     }
 
-    /// An emulation build stages its program and its record under `build/`, the record reading
-    /// back with its sources and what it reproduced; another program or controller stages nothing.
     #[test]
     fn an_emulation_build_is_staged_apart_from_the_target_build() {
         let elf = b"\x7fELF rv32i".to_vec();
@@ -648,8 +571,6 @@ mod tests {
         assert!(failed.line().contains("did not reproduce the known sequence"));
     }
 
-    /// A host-test run stages only its record, which reads back with every test by name and its
-    /// verdict; a failing test is kept as a failure; another controller's record stages nothing.
     #[test]
     fn host_tests_are_staged_apart_with_each_test_and_its_verdict() {
         let record = HostTests {
@@ -690,8 +611,6 @@ mod tests {
         assert!(HostTests::read(&bytes).is_err(), "a run with no test is no record");
     }
 
-    /// A private key, a Wi-Fi password in a source and a token in a configuration are each named
-    /// by member and line, and stop the build from being staged; names alone are no credential.
     #[test]
     fn a_credential_never_enters_the_archive() {
         assert_eq!(

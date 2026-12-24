@@ -11,9 +11,6 @@ const MAX_ROWS: usize = 1 << 20;
 const MAX_VALUES: usize = 16 << 20;
 
 impl Config {
-    /// Save the result in Config::splits when extending a demonstration set.
-    /// Whole trajectories move together. Partitioning does not depend on row
-    /// order, targets, optimizer seed or the number of frames in a trajectory.
     pub fn partitions(&self, rows: &[Example]) -> Result<BTreeMap<u64, Split>, String> {
         if rows.is_empty() || rows.len() > MAX_ROWS {
             return Err(format!("Supply 1 to {MAX_ROWS} demonstrations"));
@@ -323,9 +320,6 @@ impl Dataset<'_> {
     }
 }
 
-/// Compare an already frozen policy, including an imported model or a rule,
-/// with recorded examples. Use this explicit evaluation only after choosing a
-/// candidate. No gradient is computed and the original model stays unchanged.
 pub fn evaluate(
     rows: &[Example],
     config: &Config,
@@ -388,8 +382,6 @@ pub fn evaluate(
     })
 }
 
-/// Convert a teacher's actual output at a decision boundary. Training keeps
-/// the whole distribution when distilling a classifier into a new model.
 pub fn teacher_target(
     output: &[f64],
     loss: Loss,
@@ -414,10 +406,6 @@ pub fn teacher_target(
     }
 }
 
-/// Label fixed observations using any prepared model, including a stateful
-/// rule or imported policy. Read inputs in the order recorded for each episode,
-/// reset between episodes, and return labels in the original row order.
-/// The incoming targets are ignored. Existing human labels remain untouched.
 pub fn teacher_examples(
     teacher: &Model,
     rows: &[Example],

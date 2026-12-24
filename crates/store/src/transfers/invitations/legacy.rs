@@ -7,7 +7,6 @@ use super::{
 };
 use crate::StoreError;
 
-/// The People and deadline for a legacy invitation.
 #[derive(Debug)]
 pub struct NewTransferInvitation<'a> {
     pub transfer_uid: &'a str,
@@ -16,18 +15,12 @@ pub struct NewTransferInvitation<'a> {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
-/// The accepted invitation and its newly assigned party.
 #[derive(Debug, Clone)]
 pub struct AcceptedTransferInvitation {
     pub invitation: TransferInvitationRow,
     pub party_uid: String,
 }
 
-/// Creates a pending invitation without event or revision evidence.
-///
-/// # Errors
-///
-/// Returns an error for an invalid Person, an existing party, or a storage failure.
 pub async fn create_invitation(
     pool: &SqlitePool,
     new: NewTransferInvitation<'_>,
@@ -69,11 +62,6 @@ pub async fn create_invitation(
     map_invitation(row)
 }
 
-/// Accepts a pending invitation through the legacy row-only API.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the invitation has an invalid status.
 pub async fn accept_invitation(
     pool: &SqlitePool,
     uid: &str,
@@ -145,11 +133,6 @@ async fn close_pending_invitation(
     invitation(pool, uid).await
 }
 
-/// Closes a pending invitation as rejected through the legacy API.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the resulting status is invalid.
 pub async fn reject_invitation(
     pool: &SqlitePool,
     uid: &str,
@@ -158,11 +141,6 @@ pub async fn reject_invitation(
     close_pending_invitation(pool, uid, TransferInvitationStatus::Rejected, now).await
 }
 
-/// Closes a pending invitation as withdrawn through the legacy API.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the resulting status is invalid.
 pub async fn withdraw_invitation(
     pool: &SqlitePool,
     uid: &str,
@@ -171,11 +149,6 @@ pub async fn withdraw_invitation(
     close_pending_invitation(pool, uid, TransferInvitationStatus::Withdrawn, now).await
 }
 
-/// Closes a pending invitation as expired through the legacy API.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the resulting status is invalid.
 pub async fn expire_invitation(
     pool: &SqlitePool,
     uid: &str,

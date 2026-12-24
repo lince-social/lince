@@ -1,4 +1,3 @@
-//! ATmega328P GPIO instruction profile. Every run starts at the reset vector.
 pub const METHOD: &str = "avr-gpio/1";
 pub const PROGRAM: &str = "sbi DDRB,0\nsbi PORTB,0\nnop\ncbi PORTB,0\nbreak";
 const REFERENCE: [u16; 5] = [0x9a20, 0x9a28, 0x0000, 0x9828, 0x9598];

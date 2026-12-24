@@ -1,5 +1,3 @@
-//! Recipient refresh requests, retry scheduling, and cursor acknowledgement.
-
 use chrono::{DateTime, Utc};
 use nucleus::new_uid;
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
@@ -7,7 +5,6 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use super::validation::protocol;
 use crate::{StoreError, backoff::next_attempt_at};
 
-/// A queued refresh and its original cursor and current retry state.
 #[derive(Debug, Clone)]
 pub struct PullRequestRow {
     pub uid: String,
@@ -33,12 +30,6 @@ fn map_pull(row: SqliteRow) -> Result<PullRequestRow, StoreError> {
     })
 }
 
-/// Queues a refresh at the reference's current cursor or returns the original request.
-///
-/// # Errors
-///
-/// Returns an error for a conflicting request, a missing or revoked reference,
-/// another writing Cell, or a failed storage operation.
 pub async fn enqueue_pull(
     pool: &SqlitePool,
     reference_uid: &str,
@@ -99,11 +90,6 @@ pub async fn enqueue_pull(
     Ok(request)
 }
 
-/// Lists due requests on active references in next-attempt order.
-///
-/// # Errors
-///
-/// Returns an error if the query or row decoding fails.
 pub async fn pulls_due(
     pool: &SqlitePool,
     now: DateTime<Utc>,
@@ -122,11 +108,6 @@ pub async fn pulls_due(
     .await
 }
 
-/// Records an unsuccessful refresh and returns the next attempt time.
-///
-/// # Errors
-///
-/// Returns an error for a missing or terminal request or a failed update.
 pub async fn pull_mark_failed(
     pool: &SqlitePool,
     uid: &str,
@@ -157,11 +138,6 @@ pub async fn pull_mark_failed(
     Ok(next)
 }
 
-/// Completes a refresh at or beyond its starting cursor.
-///
-/// # Errors
-///
-/// Returns an error for a stale request, a lower cursor, or a failed update.
 pub async fn pull_mark_completed(
     pool: &SqlitePool,
     uid: &str,

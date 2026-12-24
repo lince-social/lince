@@ -1,14 +1,7 @@
-//! Small vector, quaternion and matrix types: exactly what the world's jobs need, no more.
-//!
-//! `Vec3` is single precision (object-local and camera-relative quantities), `DVec3` double
-//! precision (world positions, `02e` §11.2 G2). Matrices are column-major `[[f32; 4]; 4]`, the
-//! layout WGSL's `mat4x4<f32>` reads.
-
 use std::ops::{Add, AddAssign, Div, Index, Mul, MulAssign, Neg, Sub, SubAssign};
 
 macro_rules! vec3_type {
     ($name:ident, $t:ty) => {
-        /// A three-component vector.
         #[derive(Clone, Copy, Debug, Default, PartialEq)]
         pub struct $name {
             pub x: $t,
@@ -62,8 +55,6 @@ macro_rules! vec3_type {
             pub fn dot(self, o: $name) -> $t {
                 self.x * o.x + self.y * o.y + self.z * o.z
             }
-            /// The cross product by its formula. The world's coordinates are left-handed
-            /// (DECISIONS.md W-02); every winding and normal rule is stated in terms of this formula.
             #[inline]
             pub fn cross(self, o: $name) -> $name {
                 $name {
@@ -80,7 +71,6 @@ macro_rules! vec3_type {
             pub fn length(self) -> $t {
                 self.dot(self).sqrt()
             }
-            /// The unit vector, or zero for a zero vector.
             #[inline]
             pub fn normalize_or_zero(self) -> $name {
                 let l = self.length();
@@ -244,7 +234,6 @@ impl DVec3 {
     }
 }
 
-/// A rotation as a unit quaternion `x, y, z, w`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quat {
     pub x: f32,
@@ -285,8 +274,6 @@ impl Quat {
         [self.x, self.y, self.z, self.w]
     }
 
-    /// Rotation by `angle` radians about the unit `axis`, in the sense of the formulas of
-    /// [`Quat::rotate`].
     pub fn from_axis_angle(axis: Vec3, angle: f32) -> Quat {
         let (s, c) = (angle * 0.5).sin_cos();
         let a = axis.normalize_or_zero();
@@ -298,8 +285,6 @@ impl Quat {
         }
     }
 
-    /// The rotation whose matrix has the given columns (images of the unit axes). The columns
-    /// must be orthonormal with `c0 × c1 = c2` by the formula.
     pub fn from_basis(c0: Vec3, c1: Vec3, c2: Vec3) -> Quat {
         let (m00, m11, m22) = (c0.x, c1.y, c2.z);
         let trace = m00 + m11 + m22;
@@ -344,7 +329,6 @@ impl Quat {
         (self.x * self.x + self.y * self.y + self.z * self.z + self.w * self.w).sqrt()
     }
 
-    /// The unit quaternion; identity for a zero or non-finite input.
     pub fn normalize(self) -> Quat {
         let l = self.length();
         if l > 0.0 && l.is_finite() {
@@ -369,7 +353,6 @@ impl Quat {
         }
     }
 
-    /// `v` rotated: `q v q*`.
     #[inline]
     pub fn rotate(self, v: Vec3) -> Vec3 {
         let u = Vec3::new(self.x, self.y, self.z);
@@ -377,7 +360,6 @@ impl Quat {
         v + t * self.w + u.cross(t)
     }
 
-    /// The same rotation in double precision.
     #[inline]
     pub fn rotate_d(self, v: DVec3) -> DVec3 {
         let u = DVec3::new(self.x as f64, self.y as f64, self.z as f64);
@@ -385,7 +367,6 @@ impl Quat {
         v + t * self.w as f64 + u.cross(t)
     }
 
-    /// The three columns of the rotation matrix.
     pub fn to_basis(self) -> [Vec3; 3] {
         [
             self.rotate(Vec3::X),
@@ -397,7 +378,6 @@ impl Quat {
 
 impl Mul for Quat {
     type Output = Quat;
-    /// Composition: `(a * b).rotate(v) == a.rotate(b.rotate(v))`.
     #[inline]
     fn mul(self, b: Quat) -> Quat {
         let a = self;
@@ -410,10 +390,8 @@ impl Mul for Quat {
     }
 }
 
-/// Column-major 4×4 matrix, `m[column][row]`.
 pub type Mat4 = [[f32; 4]; 4];
 
-/// `m · v` for a column-major matrix.
 #[inline]
 pub fn mat4_mul_vec4(m: &Mat4, v: [f32; 4]) -> [f32; 4] {
     let mut out = [0.0; 4];
@@ -423,7 +401,6 @@ pub fn mat4_mul_vec4(m: &Mat4, v: [f32; 4]) -> [f32; 4] {
     out
 }
 
-/// `a · b` for column-major matrices.
 pub fn mat4_mul(a: &Mat4, b: &Mat4) -> Mat4 {
     let mut out = [[0.0; 4]; 4];
     for (c, col) in out.iter_mut().enumerate() {
@@ -432,7 +409,6 @@ pub fn mat4_mul(a: &Mat4, b: &Mat4) -> Mat4 {
     out
 }
 
-/// The same product in double precision, rounded once at the end.
 pub fn mat4_mul_d(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
     let mut out = [[0.0; 4]; 4];
     for (c, col) in out.iter_mut().enumerate() {
@@ -443,7 +419,6 @@ pub fn mat4_mul_d(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
     out
 }
 
-/// A double-precision matrix rounded to single precision.
 pub fn mat4_to_f32(m: &[[f64; 4]; 4]) -> Mat4 {
     let mut out = [[0.0; 4]; 4];
     for c in 0..4 {
@@ -454,7 +429,6 @@ pub fn mat4_to_f32(m: &[[f64; 4]; 4]) -> Mat4 {
     out
 }
 
-/// sRGB8 → linear, per channel.
 #[inline]
 pub fn srgb_to_linear(c: f32) -> f32 {
     if c <= 0.040_45 {
@@ -464,7 +438,6 @@ pub fn srgb_to_linear(c: f32) -> f32 {
     }
 }
 
-/// Linear → sRGB8, per channel.
 #[inline]
 pub fn linear_to_srgb(c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
@@ -475,14 +448,12 @@ pub fn linear_to_srgb(c: f32) -> f32 {
     }
 }
 
-/// Packs `[0, 1]` RGBA as RGBA8 with red in the low byte (`unpack4x8unorm` order).
 #[inline]
 pub fn pack_rgba8(c: [f32; 4]) -> u32 {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
     q(c[0]) | (q(c[1]) << 8) | (q(c[2]) << 16) | (q(c[3]) << 24)
 }
 
-/// Unpacks RGBA8 as written by [`pack_rgba8`].
 #[inline]
 pub fn unpack_rgba8(v: u32) -> [f32; 4] {
     [
@@ -493,8 +464,6 @@ pub fn unpack_rgba8(v: u32) -> [f32; 4] {
     ]
 }
 
-/// Octahedral encoding of a unit normal into two signed 16-bit components packed in one word
-/// (x in the low half), decoded by `oct_decode` in the world shader.
 pub fn oct_encode(n: Vec3) -> u32 {
     let n = n.normalize_or_zero();
     let l1 = n.x.abs() + n.y.abs() + n.z.abs();
@@ -512,7 +481,6 @@ pub fn oct_encode(n: Vec3) -> u32 {
     q(x) | (q(y) << 16)
 }
 
-/// Inverse of [`oct_encode`].
 pub fn oct_decode(v: u32) -> Vec3 {
     let x = ((v & 0xFFFF) as u16 as i16) as f32 / 32767.0;
     let y = ((v >> 16) as u16 as i16) as f32 / 32767.0;
@@ -525,8 +493,6 @@ pub fn oct_decode(v: u32) -> Vec3 {
     Vec3::new(nx, ny, z).normalize_or_zero()
 }
 
-/// A small, fast, seeded generator (SplitMix64): fixtures and procedural content must be
-/// reproducible from a seed with no dependency.
 #[derive(Clone, Debug)]
 pub struct Rng(pub u64);
 
@@ -542,28 +508,23 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-    /// Uniform in `[0, 1)`.
     #[inline]
     pub fn f32(&mut self) -> f32 {
         (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
     }
-    /// Uniform in `[lo, hi)`.
     #[inline]
     pub fn range(&mut self, lo: f32, hi: f32) -> f32 {
         lo + (hi - lo) * self.f32()
     }
-    /// Uniform in `0..n`.
     #[inline]
     pub fn below(&mut self, n: u32) -> u32 {
         (((self.next_u64() >> 32) * n as u64) >> 32) as u32
     }
-    /// Standard normal (Box–Muller).
     pub fn normal(&mut self) -> f32 {
         let u = self.f32().max(1e-7);
         let v = self.f32();
         (-2.0 * u.ln()).sqrt() * (std::f32::consts::TAU * v).cos()
     }
-    /// A uniformly distributed unit quaternion.
     pub fn quat(&mut self) -> Quat {
         let (u1, u2, u3) = (self.f32(), self.f32(), self.f32());
         let (a, b) = ((1.0 - u1).sqrt(), u1.sqrt());

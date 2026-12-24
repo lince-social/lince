@@ -1,5 +1,3 @@
-//! One extra viewer of the already attached, authenticated Camera feeds
-//! owner. No device or Signal can be opened from a behavior description.
 use super::{Activation,FeedRoute,Grant,LiveFeed,Photo,Pipeline,ResultFrame,Session,Spec,World,processor};
 use lince_av::feed::{Access,Feeds,SourceId,Status,Viewer};
 use lince_content::jobs::Poster;
@@ -15,8 +13,6 @@ struct Feed {
     assigned:AtomicBool,
 }
 
-/// A weak advertisement for an existing owner. It never counts as a
-/// pixel viewer or keeps the subscription alive.
 struct Current(Weak<Feed>);
 
 pub(crate) struct Publisher(Arc<Feed>);

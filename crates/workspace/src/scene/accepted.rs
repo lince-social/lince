@@ -1,14 +1,3 @@
-//! "Accepted edits and measurements" of the Scene document inspector (parity EM63, EM64;
-//! EL-64): an edit published to the saved document returns a durable receipt, found again by
-//! its request, and a placement's distance from the scene's origin is measured against the
-//! published revision.
-//!
-//! The section exists once the document has a published revision. What it shows is the
-//! Program's ([`View`]); the buttons send an [`Action`]. In the Showoff (`showcase`) it also
-//! offers publishing a copy whose reply is lost and holding a measurement, and so "Retry the same
-//! request", "Finish the held measurement" and "Cancel the held measurement", which only they
-//! lead to (the old inspector's controls, word for word).
-
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -48,66 +37,50 @@ pub const HELD: &str =
 pub const NO_HELD: &str = "No held measurement.";
 pub const CANCELLED: &str = "Cancelled the held measurement.";
 
-/// "Reply interrupted after publication. Retry the same request to recover {request}."
 pub fn interrupted(request: &str) -> String {
     format!("Reply interrupted after publication. Retry the same request to recover {request}.")
 }
 
-/// "Measured distance from the scene origin: {d} m."
 pub fn measured(metres: f64) -> String {
     format!("Measured distance from the scene origin: {metres:.6} m.")
 }
 
-/// Who an accepted edit came from.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub enum Actor {
     Local,
     Fiote { agent: Arc<str>, thread: Arc<str> },
 }
 
-/// An accepted edit's receipt, as plain text parts.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Receipt {
     pub actor: Actor,
-    /// What the edit did: "Created", "Moved" or "Removed".
     pub effect: Arc<str>,
     pub request: Arc<str>,
     pub slot: Arc<str>,
-    /// The revision the edit published.
     pub revision: Arc<str>,
 }
 
-/// A finished distance measurement.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Measurement {
     pub metres: f64,
     pub generation: Arc<str>,
-    /// The revision it was measured against.
     pub source: Arc<str>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub receipt: Option<Receipt>,
     pub measurement: Option<Measurement>,
-    /// The draft holds no unsaved edit.
     pub clean: bool,
-    /// A placement is selected.
     pub selected: bool,
-    /// Another copy can be published (the scene has room).
     pub can_copy: bool,
-    /// The receipt shown is the newest accepted edit of the published revision: it can be undone.
     pub can_undo: bool,
-    /// A published request lost its reply: it can be retried, and nothing else is published
-    /// until it is.
     pub pending: bool,
-    /// A measurement is held, waiting to be finished or cancelled.
     pub held: bool,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -115,31 +88,30 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// The receipt of the request typed.
+    #[schemars(description = "The receipt of the request typed.")]
     Find {
         request: String,
     },
     Recover,
-    /// Publish the selected placement at the coordinates typed.
+    #[schemars(description = "Publish the selected placement at the coordinates typed.")]
     Move {
         metres: [String; 3],
     },
     Copy,
     Undo,
     Measure,
-    /// Publish another copy, and lose the reply (the Showoff).
+    #[schemars(description = "Publish another copy, and lose the reply (the Showoff).")]
     Interrupt,
-    /// Send the request whose reply was lost again.
+    #[schemars(description = "Send the request whose reply was lost again.")]
     Retry,
-    /// Begin a measurement and hold it (the Showoff).
+    #[schemars(description = "Begin a measurement and hold it (the Showoff).")]
     Hold,
-    /// Finish the held measurement.
+    #[schemars(description = "Finish the held measurement.")]
     Deliver,
-    /// Cancel the held measurement.
+    #[schemars(description = "Cancel the held measurement.")]
     Cancel,
 }
 
-/// A receipt as the section reads it (EM63).
 pub fn describe(r: &Receipt) -> String {
     let actor = match &r.actor {
         Actor::Local => "Local operator".to_string(),
@@ -151,7 +123,6 @@ pub fn describe(r: &Receipt) -> String {
     )
 }
 
-/// A measurement as the section reads it (EM63).
 pub fn distance(m: &Measurement) -> String {
     format!(
         "Distance from origin: {:.6} m\nGeneration {}\nSource {}",
@@ -159,8 +130,6 @@ pub fn distance(m: &Measurement) -> String {
     )
 }
 
-/// Builds the section under `page`: one button while closed. `showcase`: the Showoff's controls
-/// too.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool, showcase: bool) {
     let st = cx.st;
     let said = cx.clone();

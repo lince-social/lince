@@ -1,4 +1,3 @@
-//! Simulation jobs and their controls belong to the Cell which opened the Castle.
 mod cycles;
 mod evidence;
 mod runner;

@@ -1,13 +1,9 @@
-//! Record edits saved through the Cell's edit journal.
-
 use engine::record_change::Request;
 
 use super::{Session, action_error, actions::action_ok};
 use crate::ServerMessage;
 
 impl Session {
-    /// Journals an edit and answers once it is saved locally. Its applied
-    /// result arrives later through [`Session::completion`].
     pub(super) async fn edit(&mut self, request: Request) -> Vec<ServerMessage> {
         let id = request.id.clone();
         if self.subject.is_some() {
@@ -46,14 +42,10 @@ impl Session {
         }
     }
 
-    /// Waits for the next result of work that finished after its request was
-    /// answered: the applied result of a journaled edit. A driver polls it
-    /// beside requests and sync events.
     pub async fn completion(&mut self) -> Option<ServerMessage> {
         self.completions.1.recv().await
     }
 
-    /// The next finished result, if one is waiting.
     pub fn try_completion(&mut self) -> Option<ServerMessage> {
         self.completions.1.try_recv().ok()
     }

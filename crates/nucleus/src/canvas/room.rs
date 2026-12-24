@@ -1,5 +1,3 @@
-//! Room membership, local poses, and placement hierarchy validation.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
@@ -7,11 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Placement, Pose};
 
-/// Maximum rooms in one workspace.
 pub const MAX_ROOMS: usize = 16;
-/// Maximum room members in one workspace.
 pub const MAX_MEMBERS: usize = 256;
-/// Maximum number of members in an ancestry path.
 pub const MAX_DEPTH: usize = 8;
 
 pub mod opening;
@@ -19,7 +14,6 @@ mod projection;
 pub use projection::{compose, relative};
 pub(super) use projection::{project, relocalize_move};
 
-/// Returns the pose with zero translation and identity rotation.
 pub fn identity_pose() -> Pose {
     Pose {
         position: [0.0; 3],
@@ -27,7 +21,6 @@ pub fn identity_pose() -> Pose {
     }
 }
 
-/// Checks finite coordinates and a unit quaternion within the rotation tolerance.
 pub fn valid_pose(pose: &Pose) -> bool {
     pose.position.iter().all(|value| value.is_finite())
         && pose.rotation.iter().all(|value| value.is_finite())
@@ -54,7 +47,6 @@ impl Default for Room {
 }
 
 impl Room {
-    /// Checks the display name and home pose.
     pub fn valid(&self) -> bool {
         !self.name.trim().is_empty()
             && self.name.len() <= 256
@@ -90,7 +82,6 @@ pub struct Member {
 }
 
 impl Member {
-    /// Checks placement identifiers and the local pose.
     pub fn valid(&self) -> bool {
         super::placement_id(&self.room).is_ok()
             && self

@@ -1,4 +1,3 @@
-//! A local support composition uses the same brick spans and upright-capsule queries as the field editor.
 use crate::place_form::Form;
 use lince_world::{
     field::{

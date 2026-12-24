@@ -1,5 +1,3 @@
-//! Timer-independent calendar ticks and coalesced batches.
-
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 use crate::{CalendarBoundary, CanonicalHash, KarmaBoundaryError, TimestampMs, canonical_hash};

@@ -1,10 +1,3 @@
-//! Ailuros 11, "Extend the top and bottom geometry … to ordered copper and dielectric layers.
-//! Model layer spans, reference planes, differential pairs and length constraints. Apply the
-//! selected fabrication limits to widths, gaps, annular rings, drill sizes, masks and edge
-//! distances. Explain unsupported processes before release": a four-layer board drawn by hand
-//! here, with its stackup, three planes, a microstrip, a stripline, a differential pair, a blind
-//! via and two pads whose mask web is too thin. Every expected answer is worked out by hand from
-//! the numbers below.
 use lince_ecad::Document;
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::layout;
@@ -16,21 +9,6 @@ use lince_ecad::rules::process::{self, Board, Checked};
 use lince_ecad::rules::stack::{Ply, references};
 use std::collections::BTreeSet;
 
-/// A 40 × 30 mm board on four copper layers, 1.6 mm thick:
-///
-/// - F.Cu 0.035 · prepreg 0.2 mm in two 0.1 mm sublayers of εr 4.0 and 4.4 · In1.Cu 0.035 · core
-///   0.2 mm of εr 4.6 · In2.Cu 0.035 · prepreg 1.06 mm with no εr stated · B.Cu 0.035.
-/// - Planes: GND1 on In1 over x 2–18, y 2–20; GND on F.Cu and GND2 on In2 over x 22–38,
-///   y 2–20. Each is a net of its own, so no plane is an open waiting for a stitching via.
-/// - SIG: a 0.3 mm F.Cu track from (4, 10) to (16, 10), 12 mm, over GND1.
-/// - STRIP: a 0.12 mm In1 track from (24, 10) to (34, 10), between the two GND planes.
-/// - USB_D+ on B.Cu from (24, 24) to (34, 24), 10 mm; USB_D- from (24, 24.3) to (30, 24.3), 6 mm;
-///   both 0.15 mm wide, so 0.15 mm apart edge to edge, with no plane over y = 24.
-/// - BV: a blind via from F.Cu to In1 at (20, 26).
-/// - TOPX on F.Cu from (19, 5) to (21, 5) crosses INX on In1 from (20, 4) to (20, 6), both
-///   0.2 mm wide: one point of the board, two layers.
-/// - U1: two 1 mm square front pads, nets A and B, 1.15 mm apart centre to centre (0.15 mm of
-///   copper between them), the mask opened 0.05 mm past each.
 const BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
   (general (thickness 1.6)) (paper "A4")
   (layers
@@ -94,7 +72,6 @@ const BOARD: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
     (filled_polygon (layer "In2.Cu") (pts (xy 22 2) (xy 38 2) (xy 38 20) (xy 22 20)))))
 "#;
 
-/// The pair, a length on SIG, and a rule this check does not read (a net class).
 const DRU: &str = r#"(version 1)
 (rule "usb"
   (condition "A.inDiffPair('USB_D')")
@@ -126,7 +103,6 @@ fn constraints(board: &BoardFile) -> Constraints {
     Constraints::read(rules.parsed(), &nets)
 }
 
-/// The board checked against the preset named `process`.
 fn checked(process: &str) -> (Document, Checked) {
     let board = board();
     let layout = layout::design(&board).unwrap_or_else(|e| panic!("{e}"));
@@ -238,9 +214,6 @@ fn the_pair_and_length_constraints_are_read_from_the_rules_file() {
     assert!(found.unread[0].contains("\"fast\""), "{:?}", found.unread);
 }
 
-/// Under the fine-line process every width, gap, ring, drill and edge holds; what fails is the
-/// mask web, the two lengths, the pair's gap, skew and uncoupled length, and the pair's two
-/// tracks with no plane; and the blind via is something it makes.
 #[test]
 fn the_hdi_process_finds_the_mask_web_and_the_pair_and_makes_the_blind_via() {
     let (_, checked) = checked("6-layer HDI");
@@ -277,9 +250,6 @@ fn the_hdi_process_finds_the_mask_web_and_the_pair_and_makes_the_blind_via() {
     assert!(checked.unsupported.is_empty(), "{:?}", checked.unsupported);
 }
 
-/// The inner copper is checked on its own layer: INX on In1 crossing TOPX on F.Cu, STRIP on In1
-/// under the F.Cu plane and GND1 on In1 under SIG are neither a short nor a clearance against the
-/// front copper. Read as faces, INX would be front copper overlapping TOPX: a short.
 #[test]
 fn inner_copper_is_not_checked_against_the_front() {
     let (doc, checked) = checked("6-layer HDI");
@@ -311,7 +281,6 @@ fn inner_copper_is_not_checked_against_the_front() {
     }
 }
 
-/// What a process cannot make is explained, naming it, and keeps the board from release.
 #[test]
 fn a_process_explains_what_it_cannot_make() {
     let (doc, four) = checked("4-layer standard");
@@ -334,8 +303,6 @@ fn a_process_explains_what_it_cannot_make() {
     assert_eq!(narrow, 3, "{:#?}", two.report.findings);
 }
 
-/// The selection is written under the keys KiCad's own rule check reads, read back as written,
-/// and a limit retuned in KiCad wins over the preset's.
 #[test]
 fn a_selected_process_round_trips_through_the_project_file() {
     let bytes = br#"{"meta":{"filename":"stack.kicad_pro","version":1}}"#;

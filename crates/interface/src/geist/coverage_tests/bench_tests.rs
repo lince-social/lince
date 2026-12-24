@@ -1,5 +1,3 @@
-//! Exercise the mounted joint through the registered desktop owner. The
-//! journal, Record binding and drive belong to this placement alone.
 use super::*;
 use crate::driver::{bench_castle, joint};
 use lince_content::{rows::Role, vocab::{Lod, Mods}};

@@ -1,4 +1,3 @@
-//! Only a normal, local conversation can request access to the open desktop.
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -58,8 +57,6 @@ const OPERATION_FIELDS: &[&str] = &[
     "request_id",
 ];
 
-/// Keep the provider's retry instructions in the expandable transcript.
-/// Leave ordinary desktop errors and permission decisions alone.
 pub(super) fn failure_preview(reason: &str) -> Option<&str> {
     for (op, hint) in [("inspect", INSPECT), ("place", PLACE)] {
         if let Some(summary) = reason.strip_suffix(hint).and_then(|s| s.strip_suffix(' '))
@@ -101,8 +98,6 @@ fn fingerprint(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Match a suggested correction to the same wording edit in this reply.
-/// Keep the revision, IDs and the note text out of the timeline.
 pub(super) fn wording_key(arguments: &Value) -> Option<String> {
     if arguments["op"] != "edit" || arguments.get("subject").is_some() {
         return None;
@@ -225,8 +220,6 @@ fn request(arguments: &Value) -> Result<Value, String> {
     Ok(value)
 }
 
-/// Empty here means a blank sketch. Small models have tried to find a missing
-/// Record, or to duplicate a saved Castle, even after receiving the revision.
 fn describe_sketch(answer: &mut Value) {
     let (Some(pieces), Some(revision)) = (answer["pieces"].as_array(), answer["revision"].as_str())
     else {
@@ -251,9 +244,6 @@ fn describe_sketch(answer: &mut Value) {
     answer["store_placement"] = "If asked to place a built-in Castle to the right of this Fiote, send op place, the requested Store name in name, and this revision. Omit subject and pieces. Use add only for a saved Custom Castle.".into();
 }
 
-/// A save captures the current group, including the person's edits. Supply
-/// its address only when there is a single unambiguous component. A model
-/// must still supply the requested name and make a separate call.
 fn save_hint(view: &Value) -> Option<Value> {
     let revision = view["revision"].as_str()?;
     let pieces = view["pieces"].as_array()?;
@@ -277,8 +267,6 @@ fn save_hint(view: &Value) -> Option<Value> {
     Some(json!({"op":"save","revision":revision,"group":group}))
 }
 
-/// Use the desktop's readback, never the proposed pieces or a model's
-/// description of them. No text from a private sketch goes into the thread.
 pub(super) fn sketch_controls(answer: &Value) -> Option<String> {
     if answer["verified"] != true || answer["replayed"] == true || answer.get("placed").is_some() {
         return None;
@@ -310,8 +298,6 @@ pub(super) fn sketch_controls(answer: &Value) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// Name the operation in the conversation without copying the model's
-/// arguments, which can include text from a private sketch.
 pub(super) fn title(arguments: &Value) -> &'static str {
     match arguments["op"].as_str() {
         Some("inspect") => "Check the workspace",

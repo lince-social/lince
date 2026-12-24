@@ -1,6 +1,3 @@
-//! Typed catalogue quantities: a KiCad-style value ("10k", "4k7", "4R7", "100n", "4.7 µF") read
-//! in the unit its field is configured with, and a datasheet tolerance read as the half-width of
-//! a rectangular distribution (contract 16's value, standard uncertainty and distribution tag).
 use crate::Result;
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +25,6 @@ impl Unit {
         }
     }
 
-    /// The spellings a catalogue value may end with.
     fn aliases(self) -> &'static [&'static str] {
         match self {
             Unit::Ohm => &["ohms", "Ohms", "ohm", "Ohm", "OHM", "\u{3a9}", "\u{2126}"],
@@ -42,18 +38,14 @@ impl Unit {
     }
 }
 
-/// How a parameter's spread is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Distribution {
-    /// A tolerance band ±a: rectangular, standard uncertainty a/√3.
     Uniform,
-    /// No spread is stated: the standard uncertainty is unknown, not zero.
     Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Quantity {
-    /// In the unit's coherent SI base (ohms, farads, volts...).
     pub value: f64,
     pub unit: Unit,
 }
@@ -87,9 +79,6 @@ fn prefix(c: char, unit: Unit) -> Option<f64> {
     })
 }
 
-/// Reads a catalogue value in `unit`: an optional sign, digits with an optional decimal point, an
-/// optional SI prefix (or `R` for ohms) which may stand for the decimal point ("4k7"), and an
-/// optional unit spelling. A value with another unit is refused, not converted.
 pub fn parse_value(text: &str, unit: Unit) -> Result<f64> {
     let refuse = || format!("cannot read {text:?} in {}", unit.symbol());
     let mut t = text.trim();
@@ -131,7 +120,6 @@ pub fn parse_value(text: &str, unit: Unit) -> Result<f64> {
     Ok(if negative { -value } else { value })
 }
 
-/// Reads a tolerance ("1%", "±5 %", "±0.2 V") as the half-width of its band around `nominal`.
 pub fn parse_tolerance(text: &str, nominal: f64, unit: Unit) -> Result<f64> {
     let t = text.trim();
     let t = t
@@ -155,12 +143,10 @@ pub fn parse_tolerance(text: &str, nominal: f64, unit: Unit) -> Result<f64> {
     Ok(half)
 }
 
-/// The standard uncertainty of a rectangular band of half-width `half`.
 pub fn uniform_standard_uncertainty(half: f64) -> f64 {
     half / 3f64.sqrt()
 }
 
-/// Engineering notation with at most three decimals: "10 kΩ", "4.7 kΩ", "57.735 Ω".
 pub fn format_value(value: f64, unit: Unit) -> String {
     const PREFIXES: [(i32, &str); 8] = [
         (-12, "p"),

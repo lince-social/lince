@@ -1,9 +1,3 @@
-//! What the built-in components keep of their own, saved as settings of their placements (P-75; the
-//! saver of P-69): a Todo's settings (`05ah` #34: its Protein, whether it shows ids, the unsent
-//! "New task"), a Kanban's query, and an editor's picked file (C-108: it opens there again after a
-//! restart, through its kept grant). `Components::settings` reads them from the components' kept state; the
-//! saved scene's settings give them back when the item is declared again.
-
 use std::sync::Arc;
 
 use lince_components::Kind;
@@ -14,14 +8,10 @@ use lince_scene::{Text, Value};
 
 use crate::saving::Settings;
 
-/// The settings' keys.
 pub mod key {
-    /// A Todo's saved Protein (a name, slug or uid; empty: the focus queue).
     pub const TODO_PROTEIN: &str = "todo.protein";
     pub const TODO_SHOW_IDS: &str = "todo.show-ids";
-    /// The unsent text of "New task".
     pub const TODO_NEW_TASK: &str = "todo.new-task";
-    /// The Protein that feeds a Kanban.
     pub const KANBAN_QUERY: &str = "kanban.query";
 }
 
@@ -35,7 +25,6 @@ fn text<'a>(settings: &'a [(Text, Value)], k: &str) -> Option<&'a str> {
     })
 }
 
-/// A new Kanban's Protein (`05e` §12): plain Records with the concept "task", by due date.
 pub fn kanban_query() -> Arc<str> {
     use protein::{Include, Order, Predicate, Protein, Source};
     let p = Protein {
@@ -53,8 +42,6 @@ pub fn kanban_query() -> Arc<str> {
     Arc::from(serde_json::to_string(&p).unwrap_or_default())
 }
 
-/// A Todo's definition from its saved settings; what does not read is a new Todo's (the focus
-/// queue, no ids, nothing unsent). Texts longer than the component takes are cut by it.
 pub fn todo_def(settings: &[(Text, Value)], sub: SubId) -> TodoDef {
     let bounded = |t: &str, max: usize| -> Arc<str> {
         let mut end = t.len().min(max);
@@ -76,7 +63,6 @@ pub fn todo_def(settings: &[(Text, Value)], sub: SubId) -> TodoDef {
     }
 }
 
-/// A Kanban's definition from its saved settings; without a query that fits, a new Kanban's.
 pub fn kanban_def(settings: &[(Text, Value)], sub: SubId) -> KanbanDef {
     let query = text(settings, key::KANBAN_QUERY)
         .filter(|q| !q.is_empty() && q.len() <= lince_components::kanban::MAX_QUERY_BYTES)
@@ -84,8 +70,6 @@ pub fn kanban_def(settings: &[(Text, Value)], sub: SubId) -> KanbanDef {
     KanbanDef { sub, query }
 }
 
-/// The settings to save of what `Components::settings` gives for an item (keys in a fixed order); an
-/// editor's picked file under `editor_source`.
 pub fn settings_of(kind: &Kind, editor_source: &str) -> Settings {
     match kind {
         Kind::Todo(d) => {

@@ -18,7 +18,6 @@ use crate::StoreError;
 
 mod paths;
 
-/// The promise and participants that form one activation path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OccurrenceActivationInput {
     pub promise_uid: String,
@@ -27,7 +26,6 @@ pub struct OccurrenceActivationInput {
     pub receiver_person_uid: String,
 }
 
-/// An activation request for a specific signed Transfer revision.
 #[derive(Debug, Clone)]
 pub struct ActivateOccurrencesInput {
     pub transfer_uid: String,
@@ -39,7 +37,6 @@ pub struct ActivateOccurrencesInput {
     pub authorization_intent_uid: Option<String>,
 }
 
-/// The activation event, signed evidence, and resulting occurrences.
 #[derive(Debug, Clone)]
 pub struct OccurrenceActivationOutcome {
     pub transfer_uid: String,
@@ -50,7 +47,6 @@ pub struct OccurrenceActivationOutcome {
     pub occurrences: Vec<TransferOccurrenceRow>,
 }
 
-/// Whether activation succeeded, replayed, or found a superseded revision or source.
 #[derive(Debug, Clone)]
 pub enum OccurrenceActivationCommit {
     Committed(OccurrenceActivationOutcome),
@@ -64,11 +60,6 @@ pub enum OccurrenceActivationCommit {
     },
 }
 
-/// Finds an activation by request key and returns its occurrences in UID order.
-///
-/// # Errors
-///
-/// Returns a storage error if the event or its evidence cannot be read.
 pub async fn occurrences_for_activation_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -103,11 +94,6 @@ pub async fn occurrences_for_activation_request(
     }))
 }
 
-/// Activates the requested paths after checking the current revision and agreements.
-///
-/// # Errors
-///
-/// Returns the same errors as [`activate_occurrences_guarded`].
 pub async fn activate_occurrences<F>(
     pool: &SqlitePool,
     input: ActivateOccurrencesInput,
@@ -120,12 +106,6 @@ where
     activate_occurrences_guarded(pool, input, None, None, now, sign).await
 }
 
-/// Activates the paths atomically, checking any supplied agreement and state guards.
-///
-/// # Errors
-///
-/// Returns an error for an invalid request, changed guard, unauthorized or
-/// unready path, missing signed evidence, or storage failure.
 pub async fn activate_occurrences_guarded<F>(
     pool: &SqlitePool,
     input: ActivateOccurrencesInput,

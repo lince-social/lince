@@ -1,5 +1,3 @@
-//! Independent inspection of one routed revision. No tool is started
-//! here. Inputs include the raw routing and per-corner timing receipts.
 pub mod connectivity;
 pub mod power;
 pub mod switches;
@@ -29,8 +27,6 @@ pub struct Inverter {
     pub before_ps: f64,
     pub after_ps: f64,
 }
-/// One RC step for the selected inverter. Its branch sum is conservative
-/// for the lumped exercise. Distributed timing comes from the STA job.
 pub fn inverter(
     t: &Technology,
     d: &Drawing,
@@ -93,9 +89,7 @@ pub struct Report {
     pub nominal_slack_ps: f64,
     pub switches: BTreeMap<String, usize>,
     pub survey: Survey,
-    /// DEF instance origins and external contact centres, in die nm.
     pub endpoints: BTreeMap<String, geometry::XY>,
-    /// Routed signal names after contracting inserted buffers.
     pub signals: BTreeMap<String, String>,
     pub activity: Option<Activity>,
     pub corners: Vec<PointReport>,

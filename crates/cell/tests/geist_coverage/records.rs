@@ -1,6 +1,3 @@
-//! Exercise the Record projection and its source mutations against the same
-//! private Cell. Expected identities, dates and ordering come from the seed,
-//! never from a second call to the query under test.
 use super::*;
 use engine::record_change::{Mutation, Request as Edit, WorkField};
 use management::Receipts;

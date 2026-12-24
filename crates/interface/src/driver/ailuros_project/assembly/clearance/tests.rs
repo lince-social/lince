@@ -1,34 +1,16 @@
-//! 05 `connector_clearance` on the published divider example, through the session the app uses.
-//!
-//! Every expected value is worked by hand from `05-assembly.lingua` and the example's files, not
-//! read back from this module:
-//!
-//! - the opening is 6 mm wide at x = 10 mm, so its walls stand at x = 7 and 13 mm; the plug is
-//!   5 mm wide and centred on J1's origin;
-//! - J1 stands at (10, 5) mm, so the plug spans 7.5 to 12.5 mm and each gap is +0.500 mm;
-//! - J1 moved to (11, 5) mm spans 8.5 to 13.5 mm: right gap 13 − 13.5 = −0.500 mm;
-//! - the opening moved to x = 11 mm has its right wall at 14 mm: +0.500 mm again;
-//! - the copper: VIN runs (10, 5)–(21, 5), RET (10, 10.08)–(30, 10.08) and SENSE (10, 7.54)–(16,
-//!   7.54), the via at 16 mm, then on to R1.2 and R2.1. Every track leaves J1 rightwards past the
-//!   moved pads' centres, so the seven pads stay in the same three groups after the move.
-
 use super::*;
 use lince_ailuros_package::Limits;
 use lince_ailuros_package::read::Archive;
 use lince_ailuros_project::scene::parse_decimal;
 use lince_ailuros_project::session::{Expectation, SaveOutcome};
 
-/// The divider the plan publishes, as `Open example` opens it.
 const EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 ));
 const PCB: &str = "electronics/divider.kicad_pcb";
-/// J1's footprint, by the UUID `assembly/bindings.json` binds `head-test/sense` to.
 const J1: &str = "9a510d2b-744a-40a6-aaeb-000000000100";
-/// 05 reads nominal coordinates within 0.001 mm.
 const NOMINAL_MM: f64 = 0.001;
-/// The seven terminals and the copper that joins them, worked from the example's tracks.
 const GROUPS: &str = "7 pads · 3 connected group(s): J1.1 R1.1 on VIN | J1.2 R1.2 R2.1 on SENSE \
                       | J1.3 R2.2 on RET · 0 pad(s) alone";
 const PLACED: &str =
@@ -41,7 +23,6 @@ fn open(bytes: Vec<u8>) -> Session {
         .0
 }
 
-/// Preview and apply one edit, as `apply_edit` does: the sources it restaged.
 fn apply(session: &mut Session, edit: Edit) -> Vec<String> {
     let preview = session.preview(&edit).expect("the edit previews");
     let sources = preview.sources.clone();
@@ -49,7 +30,6 @@ fn apply(session: &mut Session, edit: Edit) -> Vec<String> {
     sources
 }
 
-/// The right gap and J1's x, read from the session's files now.
 fn read_now(session: &Session) -> (f64, f64) {
     let opening = opening_of(session).expect("the opening");
     let plug = plug_of(session, &opening).expect("the plug");
@@ -196,9 +176,6 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
     );
 }
 
-/// `Save opening` keeps every field it is not given, needs all six for a new file, and refuses an
-/// unreadable file, a bad number and an edit that changes nothing; the session refuses an
-/// opening of another layout.
 #[test]
 fn save_opening_changes_only_what_is_typed_and_refuses_the_rest() {
     let session = open(EXAMPLE.to_vec());
@@ -293,7 +270,6 @@ fn save_opening_changes_only_what_is_typed_and_refuses_the_rest() {
     );
 }
 
-/// The gap's words: a sign and three decimals, a true minus sign for an interference.
 #[test]
 fn a_gap_is_signed_to_a_thousandth() {
     assert_eq!(signed(0.5), "+0.500 mm");
@@ -303,9 +279,6 @@ fn a_gap_is_signed_to_a_thousandth() {
     assert_eq!(signed(12.3456), "+12.346 mm");
 }
 
-/// `Opening occurrence` takes J1's reference or the selected J1 and stores the bindings key it
-/// resolves to, `head-test`, never the label; a reference nothing binds and a selection that names
-/// no part are refused by name, and nothing typed or selected resolves nothing.
 #[test]
 fn the_opening_occurrence_is_resolved_once_from_a_reference_or_the_selection_to_its_key() {
     let session = open(EXAMPLE.to_vec());

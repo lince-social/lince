@@ -1,6 +1,3 @@
-//! The private worker socket accepts no authority-management, engine or
-//! arbitrary client messages. A forwarded socket needs the same protection
-//! as the local operator's Laboratory.
 use super::*;
 use std::{
     fs,

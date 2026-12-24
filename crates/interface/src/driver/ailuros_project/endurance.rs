@@ -1,5 +1,3 @@
-//! Service planning reads immutable duty observations. Only explicit
-//! maintenance actions can affect a physical unit or a stock movement.
 use super::{
     Castle, Shared, caption,
     studies::{

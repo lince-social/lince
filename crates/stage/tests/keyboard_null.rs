@@ -1,7 +1,3 @@
-//! The keyboard and the scroll frames on a Stage with no GPU (`02e` §10.1–10.2 N3, R8; `05d`
-//! §5, §9): keys by evdev code through the Stage's xkb state, the masks programs get, key repeat
-//! for native content, and full axis frames to programs, scrollers and the zoom.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
@@ -16,14 +12,11 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use xkbcommon::xkb;
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 const KEY_A: u32 = 30;
 const KEY_LEFTSHIFT: u32 = 42;
 
-/// The US keymap as text, so the tests do not depend on the machine's default layout.
 fn us_keymap() -> String {
     let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
     xkb::Keymap::new_from_names(
@@ -39,8 +32,6 @@ fn us_keymap() -> String {
     .get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)
 }
 
-/// An item of 200 × 100 at the origin (device (300, 190)–(500, 290)) and a program window of
-/// 100 × 100 centred at world (300, 0) (device (650, 190)–(750, 290)), the US keymap.
 fn start() -> (StageHandle, ContentEnds, ItemId, WindowId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -80,9 +71,6 @@ fn start() -> (StageHandle, ContentEnds, ItemId, WindowId) {
     (stage, content, item, window)
 }
 
-/// Waits until a frame composed after every control message sent before has flipped: two flips
-/// after a probe's round trip, frames forced meanwhile (the first may have been composed before
-/// the probe's turn and flipped after it).
 fn flipped_after(stage: &mut StageHandle) {
     let flips = |s: &StageHandle| s.status.flips[0].load(std::sync::atomic::Ordering::Relaxed);
     hit_probe(stage, 0);
@@ -492,7 +480,6 @@ fn fingers_on_the_background_zoom_in_proportion_and_wheels_by_1_2_per_step() {
     stage.stop().expect("clean stop");
 }
 
-/// A scroller (inner node 300, content 400 tall in a 200 × 100 viewport) over the whole item.
 fn scroller(content: &mut ContentEnds, item: ItemId) {
     let map = Arc::new(HitMap::new(vec![
         HitRegion::rect(

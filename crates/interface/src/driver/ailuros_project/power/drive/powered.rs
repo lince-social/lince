@@ -1,6 +1,3 @@
-//! Two selected physical paths, one supply and one mechanical base.
-//! The motor equation sees the contact reaction at the current step.
-//! Wheel spin is never integrated a second time by the chassis.
 mod detail;
 mod timed;
 mod refine;
@@ -272,9 +269,7 @@ impl Rig {
 #[serde(deny_unknown_fields)]
 struct Frame {
     ns: u64,
-    /// Signed gross source energy during the interval ending here.
     source_j:f64,
-    /// Decrease in stored and delivered mechanical/electromagnetic work.
     returned_j:f64,
     duty: [f64; 2],
     amps: [f64; 2],
@@ -694,8 +689,6 @@ mod tests {
     }
 }
 
-/// Signed source watts per simulated step. An outgoing step is credited
-/// only to the extent that work or stored motion supplied it.
 pub(in crate::driver::ailuros_project) fn duty_trace(s:&Session,id:&str,inputs:&mut Inputs)->Result<Vec<(f64,f64)>,String>{
     let k=Key::new(Run::KIND,id)?;
     let c=k.read::<Spec>(s)?;

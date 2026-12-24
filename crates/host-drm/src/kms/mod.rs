@@ -1,6 +1,3 @@
-//! KMS: the device's resources as data, the rules that choose modes, CRTCs and planes, atomic
-//! commits as data, and the device behind a trait.
-
 pub mod assign;
 pub mod commit;
 pub mod device;

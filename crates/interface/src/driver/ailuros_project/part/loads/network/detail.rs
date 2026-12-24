@@ -1,6 +1,3 @@
-//! Compare a selected Heat network history to one capacity with the same
-//! initial storage and power. Only the spatial replay can answer a request
-//! for location or a full temperature field.
 use super::*;
 use lince_network_solver::thermal_model;
 

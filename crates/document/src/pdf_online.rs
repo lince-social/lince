@@ -31,10 +31,6 @@ fn pdfium() -> Result<&'static Mutex<Pdfium>> {
         .map_err(Clone::clone)
 }
 
-/// A cloneable cursor over a shared [`RangeReader`].
-///
-/// The engine reports a failed read only as a parse error, so the first read
-/// error is kept in `failure` for the caller to report instead.
 #[derive(Clone)]
 struct Source {
     reader: Arc<Mutex<RangeReader>>,
@@ -93,7 +89,6 @@ impl Seek for Source {
 pub(crate) struct Pdf {
     source: Source,
     pages: usize,
-    /// The last computed layout, which spares a document load on every tile.
     layout: Option<(usize, Layout)>,
 }
 
@@ -124,11 +119,6 @@ impl Pdf {
         self.pages
     }
 
-    /// Loads the document and passes page `section` to `visit`.
-    ///
-    /// A loaded `PdfDocument` borrows the `Pdfium` instance behind the global
-    /// lock, so it cannot outlive this call and each visit reloads it through
-    /// the range reader, which keeps fetched ranges.
     fn with_page<T>(
         &self,
         section: usize,

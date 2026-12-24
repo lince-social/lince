@@ -1,5 +1,3 @@
-//! Link a physical miss to an identified source, rerun the affected
-//! software checks on the new input, then record a distinct physical repeat.
 use super::*;
 const PROPOSE: &str = "ailuros.correction/1";
 const RECHECK: &str = "ailuros.rechecked/1";
@@ -201,8 +199,6 @@ pub fn recheck(s: &mut Session, id: &str, next: &str) -> Result<String, String> 
         confirmation.findings.join(" · ")
     ))
 }
-/// The new observation cannot be recorded before the repeat has its own
-/// current recheck. A changed bound is only a retrospective comparison.
 pub fn required(s: &Session, p: &Plan) -> Result<Option<String>, String> {
     let Some(old) = &p.predecessor else {
         return Ok(None);

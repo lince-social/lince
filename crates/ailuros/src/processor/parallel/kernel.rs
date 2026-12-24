@@ -1,8 +1,3 @@
-//! Selected RVV 1.0 kernel, SEW=8 LMUL=1, unmasked and tail undisturbed.
-//! https://docs.riscv.org/reference/isa/v20260120/unpriv/v-st-ext.html
-//! Each resident group holds an independent vector context or SIMT warp.
-//! Interleaved input pairs occupy a 16-bit shared word. The result replaces
-//! the first byte only after both source operands have been read.
 use super::*;
 pub(super) struct Context {
     engine: Engine,

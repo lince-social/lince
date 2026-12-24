@@ -1,5 +1,3 @@
-//! Public profile claims, signed documents, and evidence support.
-
 pub mod commands;
 mod document;
 pub mod recipes;

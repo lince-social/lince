@@ -1,5 +1,3 @@
-//! PDBx/mmCIF coordinate and sequence subset. Input serial numbers are provenance;
-//! selection keys use model, chain, residue, atom name and alternate identifier.
 use crate::{
     Atoms, MAX_SITES, Result, Source, Span,
     cif::{Cif, Number},
@@ -262,8 +260,6 @@ impl Entry<'_> {
     pub fn occupancy(&self, id: &SiteId) -> Option<Number> {
         self.occupancy[self.index(id)?]
     }
-    /// The site's isotropic displacement parameter (`_atom_site.B_iso_or_equiv`, Å²), when the
-    /// file gives one: the experimental reference of a fluctuation study.
     pub fn b_factor(&self, id: &SiteId) -> Option<Number> {
         self.b_iso[self.index(id)?]
     }
@@ -291,8 +287,6 @@ impl Entry<'_> {
 
 const NOTE_TAG: &str = "_lince_specimen.residue_annotations";
 impl Entry<'_> {
-    /// Local annotations are keyed by the source residue. An unresolved key stays
-    /// available for repair after an external file edit.
     pub fn annotations(&self) -> &BTreeMap<ResidueId, String> {
         &self.notes
     }

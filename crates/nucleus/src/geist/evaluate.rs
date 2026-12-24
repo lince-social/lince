@@ -176,8 +176,6 @@ impl Draft {
         Ok(())
     }
 
-    /// Hosts retaining a compiled graph validate its surrounding owner routes
-    /// separately. The compiled key includes every field of the draft.
     pub fn validate_routes(&self) -> Result<(), String> {
         if !key(&self.name)
             || !(1..=300_000).contains(&self.budget_ms)
@@ -421,8 +419,6 @@ impl Frame {
         self.resolve_indexed(draft).map(|(result, _)| result)
     }
 
-    /// Route identity follows the declared action, even when an earlier
-    /// predicate was false. The compact result itself stays wire-compatible.
     pub fn resolve_indexed(&mut self, draft: &Draft) -> Result<(Resolved, Vec<usize>), String> {
         let mut actions = Vec::with_capacity(draft.actions.len());
         let mut indices = Vec::new();

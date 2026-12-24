@@ -1,6 +1,3 @@
-//! A tutorial command controls a card. The named operation on a practice
-//! step is an observation the runner expects, never permission to bypass
-//! the caller's active lesson, execute a shell or contact a real peer.
 use super::*;
 use lince_practice::practice::{
     Effect, Lesson as Book, Mode as PracticeMode, Observation, Operation, Progress, Runner, Step,

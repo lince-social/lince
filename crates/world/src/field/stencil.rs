@@ -1,26 +1,7 @@
-//! Typed fields and the one stencil kernel (M7.R4, FLD.T03).
-//!
-//! A typed brick holds a scalar or a vector with its unit: one plane of 8³ `f32` per component,
-//! twice — the samples a step reads and the samples it writes, swapped after the step. The kernel
-//! walks rows of 8 samples along x, so a rule sees its centre and six neighbours as eight lanes
-//! each (`[f32; 8]`) and the compiler turns its lane loops into SIMD on the CPU; no GPU and no new
-//! crate. Neighbours across a brick's face come from the neighbouring brick, or the field's
-//! background where none is held (a fixed boundary). Cellular automata, diffusion and
-//! finite-volume heat are rules of this one kernel.
-//!
-//! A rule may also read the four diagonal rows of the x–y plane (a Moore neighbourhood in a
-//! plane, [`Rule::DIAGONALS`]), gathered across the bricks at a brick's edges, and may live in the
-//! plane z = 0 of each brick alone ([`Rule::PLANAR`]: a two-dimensional field such as a cellular
-//! automaton's, stage 046a), where the kernel walks only that plane's rows.
-
 use super::{BrickKey, Frame, KeyMap, SAMPLES, SIDE};
 
-/// A row of eight samples along x.
 pub type Row = [f32; SIDE];
 
-/// The centre row and its six neighbours: −x, +x, −y, +y, −z, +z; and, for a rule that reads
-/// them ([`Rule::DIAGONALS`]), the four diagonal rows of the x–y plane: (−x −y), (+x −y),
-/// (−x +y), (+x +y). A rule that does not read them gets the background there.
 #[derive(Clone, Copy, Debug)]
 pub struct Rows<'a> {
     pub centre: &'a Row,
@@ -28,19 +9,12 @@ pub struct Rows<'a> {
     pub diagonals: [&'a Row; 4],
 }
 
-/// A rule the kernel steps: from the rows around, the centre row's next values.
 pub trait Rule {
-    /// Whether the rule reads the diagonal rows of the x–y plane ([`Rows::diagonals`]); the
-    /// kernel gathers them only then.
     const DIAGONALS: bool = false;
-    /// Whether the rule lives in the plane z = 0 of each brick (a two-dimensional field): the
-    /// kernel steps only that plane's rows, and the other planes keep what they hold.
     const PLANAR: bool = false;
     fn row(&self, rows: Rows<'_>, out: &mut Row);
 }
 
-/// Diffusion, and heat by finite volumes on cubic cells: `u + rate · Σ (neighbour − u)`, with
-/// `rate = α · Δt / h²` (stable up to 1/6).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Diffusion {
     pub rate: f32,
@@ -57,9 +31,6 @@ impl Rule for Diffusion {
     }
 }
 
-/// A cellular automaton over the six face neighbours: a live cell (value above ½) stays alive
-/// with `survive.0 ..= survive.1` live neighbours; a dead one comes alive with `birth.0 ..=
-/// birth.1`. Values are 0 or 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Automaton {
     pub birth: (f32, f32),
@@ -83,30 +54,23 @@ impl Rule for Automaton {
     }
 }
 
-/// A typed brick: its planes now and the planes a step writes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TypedBrick {
     front: Box<[[f32; SAMPLES]]>,
     back: Box<[[f32; SAMPLES]]>,
 }
 
-/// A sparse field of scalars or vectors with a unit.
 #[derive(Clone, Debug)]
 pub struct TypedField {
     pub frame: Frame,
-    /// Metres between samples.
     pub sample: f32,
-    /// The samples' unit (`"K"`, `"m/s"`, `"1"`).
     pub unit: String,
-    /// 1 for a scalar, 3 for a vector.
     components: usize,
-    /// The value where no brick is held, and the fixed boundary the kernel reads there.
     pub background: f32,
     bricks: KeyMap<TypedBrick>,
 }
 
 impl TypedField {
-    /// An empty field of `components` per sample (1: a scalar; 3: a vector).
     pub fn new(
         frame: Frame,
         sample: f32,
@@ -128,7 +92,6 @@ impl TypedField {
         self.components
     }
 
-    /// The bricks held.
     pub fn len(&self) -> usize {
         self.bricks.len()
     }
@@ -137,7 +100,6 @@ impl TypedField {
         self.bricks.is_empty()
     }
 
-    /// Holds brick `key`, filled with the background, if it is not held yet.
     pub fn activate(&mut self, key: BrickKey) {
         let (n, bg) = (self.components, self.background);
         self.bricks.entry(key).or_insert_with(|| TypedBrick {
@@ -146,7 +108,6 @@ impl TypedField {
         });
     }
 
-    /// Component `c` of global sample `s` (the background where no brick is held).
     pub fn get(&self, s: [i32; 3], c: usize) -> f32 {
         let (key, at) = BrickKey::of_sample(s);
         self.bricks
@@ -155,7 +116,6 @@ impl TypedField {
             .map_or(self.background, |p| p[at])
     }
 
-    /// Sets component `c` of global sample `s`, holding its brick.
     pub fn set(&mut self, s: [i32; 3], c: usize, v: f32) {
         let (key, at) = BrickKey::of_sample(s);
         self.activate(key);
@@ -164,7 +124,6 @@ impl TypedField {
         }
     }
 
-    /// The sum of component `c` over every held sample.
     pub fn total(&self, c: usize) -> f64 {
         self.bricks
             .values()
@@ -173,20 +132,14 @@ impl TypedField {
             .sum()
     }
 
-    /// Component `c` of brick `key`'s samples now, x fastest ([`super::index`]); `None` where no
-    /// brick is held.
     pub fn brick(&self, key: BrickKey, c: usize) -> Option<&[f32; SAMPLES]> {
         self.bricks.get(&key).and_then(|b| b.front.get(c))
     }
 
-    /// Whether the last [`TypedField::step`] changed any sample: the samples now against the
-    /// samples it read. Meaningful right after a step, before any [`TypedField::set`].
     pub fn changed(&self) -> bool {
         self.bricks.values().any(|b| b.front != b.back)
     }
 
-    /// One step of `rule` over every held brick and component: each brick reads the samples now
-    /// (its own and its neighbours') and writes its second buffer; then the buffers swap.
     pub fn step<R: Rule>(&mut self, rule: &R) {
         let mut writes: Vec<(BrickKey, Box<[[f32; SAMPLES]]>)> = self
             .bricks
@@ -237,10 +190,6 @@ impl TypedField {
     }
 }
 
-/// The kernel over one plane of one brick: `plane` its rows now, `faces` the rows of the six
-/// neighbouring bricks' same plane (−x, +x, −y, +y, −z, +z), `edges` those of the four bricks
-/// across the x–y edges ((−x −y), (+x −y), (−x +y), (+x +y); read only for a rule's diagonals),
-/// `outs` the rows it writes.
 fn step_plane<R: Rule>(
     rule: &R,
     plane: &[Row],
@@ -332,8 +281,6 @@ fn step_plane<R: Rule>(
     }
 }
 
-/// A neighbouring row: row `inside` of the brick's own plane, else row `other` of the brick
-/// across the face, else the background.
 fn neighbour<'a>(
     plane: &'a [Row],
     face: Option<&'a [Row]>,

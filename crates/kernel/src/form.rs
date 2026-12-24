@@ -1,31 +1,13 @@
-//! The one typed form (M5.R4, DOA.1, EVT.T02).
-//!
-//! Device templates, behavior fragments, bounded expressions, CAD-to-behavior formulas, control
-//! maps and Area rules all compile to a [`Form`]; [`check`] is the one unit and type checker and
-//! [`Checked::evaluate`] the one evaluator. The form is internal: what a person edits stays a
-//! native configurable definition (a Timer's instant, a control map's gain), and no user language
-//! is added.
-//!
-//! A form is a node with ports ([`Port`], each with its type, unit and causality), state slots
-//! (stored in its activity's state array, M5.R5), timers, an arena of operations in which every
-//! operand comes before its user ([`Op`]), and reactions: on a trigger (start, an input's arrival,
-//! a timer), an optional guard, then effects — set a slot, emit an output after a delay, arm or
-//! cancel a timer. Every reaction of one event reads the values from before the event.
-
 use lince_wire::stepping::{
     Causality, Dim, Frame, NO_FRAME, Port, PortId, SECOND, Time, Ty, Value,
 };
 
 use crate::refusal::Refusal;
 
-/// A node of a form's arena.
 pub type NodeIx = u32;
-/// A state slot of a form.
 pub type StateIx = u16;
-/// A timer of a form.
 pub type TimerIx = u16;
 
-/// A quantity as an editor holds it: a number in SI base units and its dimension.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quantity {
     pub value: f64,
@@ -37,22 +19,18 @@ impl Quantity {
         Quantity { value, dim }
     }
 
-    /// A duration in seconds.
     pub const fn seconds(s: f64) -> Quantity {
         Quantity::new(s, Dim::TIME)
     }
 
-    /// The constant the form holds for it.
     pub const fn op(self) -> Op {
         Op::Const(Value::Real(self.value), Ty::real(self.dim))
     }
 }
 
-/// One operation. Operands are earlier nodes of the same arena.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Op {
     Const(Value, Ty),
-    /// An input's or a parameter's current value.
     Input(PortId),
     State(StateIx),
     Add(NodeIx, NodeIx),
@@ -67,13 +45,10 @@ pub enum Op {
     And(NodeIx, NodeIx),
     Or(NodeIx, NodeIx),
     Not(NodeIx),
-    /// If the first, the second, else the third.
     Select(NodeIx, NodeIx, NodeIx),
-    /// A whole number as a dimensionless real.
     Real(NodeIx),
 }
 
-/// A state slot: its name, type and first value.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
     pub name: String,
@@ -81,27 +56,21 @@ pub struct Slot {
     pub init: Value,
 }
 
-/// What starts a reaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trigger {
-    /// The node joins its activity (or the activity is reset).
     Start,
     Input(PortId),
     Timer(TimerIx),
 }
 
-/// What a reaction does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     Set(StateIx, NodeIx),
-    /// The output takes the value; every connection from it delivers it after `delay` ns plus
-    /// the connection's own delay. No delay: the same time, the next microstep.
     Emit {
         port: PortId,
         value: NodeIx,
         delay: Time,
     },
-    /// The timer fires after `after` (a duration); arming it again replaces the earlier arming.
     Arm {
         timer: TimerIx,
         after: NodeIx,
@@ -116,7 +85,6 @@ pub struct Reaction {
     pub effects: Vec<Effect>,
 }
 
-/// A form before it is checked.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Form {
     pub name: String,
@@ -167,7 +135,6 @@ impl Form {
         });
     }
 
-    /// The port called `name`.
     pub fn port_named(&self, name: &str) -> Option<PortId> {
         self.ports
             .iter()
@@ -176,7 +143,6 @@ impl Form {
     }
 }
 
-/// A form the checker accepted, with the type of every node.
 #[derive(Debug, PartialEq)]
 pub struct Checked {
     form: Form,
@@ -193,13 +159,10 @@ impl Checked {
         self.types.get(node as usize).copied()
     }
 
-    /// Pairs (input, output) where the input's arrival emits the output at the same time.
     pub fn feedthrough(&self) -> &[(PortId, PortId)] {
         &self.feedthrough
     }
 
-    /// Additional policy for proposed decisions. Use the checked arena's
-    /// original operands so a wrapped integer can never appear well-formed.
     pub(crate) fn numeric_result_valid(&self, out: &[Value]) -> bool {
         let whole = |n: NodeIx| out[n as usize].as_int();
         self.form.nodes.iter().zip(out).all(|(&op, &value)| {
@@ -216,9 +179,6 @@ impl Checked {
         })
     }
 
-    /// The one evaluator: every node, in order, over the node's port values and state slots,
-    /// into `out` (cleared first). A checked form never meets values of the wrong kind; integer
-    /// arithmetic wraps and an integer division by zero gives 0.
     pub fn evaluate(&self, ports: &[Value], state: &[Value], out: &mut Vec<Value>) {
         out.clear();
         for op in &self.form.nodes {
@@ -286,8 +246,6 @@ fn truth(v: Value) -> bool {
     v.as_bool().unwrap_or(false)
 }
 
-/// A duration value in seconds as kernel time: rounded to the nanosecond; 0 for a negative or
-/// non-finite duration.
 pub fn duration(v: Value) -> Time {
     match v.as_real() {
         Some(s) if s.is_finite() && s > 0.0 => (s * SECOND as f64).round() as Time,
@@ -295,8 +253,6 @@ pub fn duration(v: Value) -> Time {
     }
 }
 
-/// The one checker: types every node, then every reaction; refuses mismatched units, frames and
-/// kinds, ports used against their causality, and references out of range.
 pub fn check(form: Form) -> Result<Checked, Refusal> {
     for slot in &form.state {
         if !slot.init.fits(slot.ty) {
@@ -507,7 +463,6 @@ fn join(op: &'static str, a: Frame, b: Frame) -> Result<Frame, Refusal> {
     }
 }
 
-/// Addition, subtraction and comparison: the same kind, the same dimension, compatible frames.
 fn additive(op: &'static str, l: Ty, r: Ty) -> Result<Ty, Refusal> {
     match (l, r) {
         (Ty::Int, Ty::Int) => Ok(Ty::Int),
@@ -547,7 +502,6 @@ fn multiplicative(op: &'static str, l: Ty, r: Ty, divide: bool) -> Result<Ty, Re
     }
 }
 
-/// An assignment, an emission or the two branches of a choice: the same type exactly.
 fn same(op: &'static str, l: Ty, r: Ty) -> Result<Ty, Refusal> {
     match (l, r) {
         (Ty::Real { dim: a, .. }, Ty::Real { dim: b, .. }) if a != b => {

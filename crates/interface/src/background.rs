@@ -1,23 +1,3 @@
-//! The canvas background (P-89; the old `canvas_background.rs`): the theme's background and grid
-//! colours, the grid's spacing and thickness, and each workspace's own, saved as settings of the
-//! scene and shown by the Stage (`Stage::set_background`).
-//!
-//! **The one function an editor calls is [`set`]**: `set(w, None, canvas)` gives the theme's
-//! values, `set(w, Some(workspace), canvas)` a workspace's own (`None` in a field: the theme's
-//! there; the Stage's default where the theme has none). It keeps them in Content, saves what
-//! changed and hands it to the Stage thread, which redraws the outputs that show the workspaces
-//! it changes. [`saved`] reads them back for an editor's fields.
-//!
-//! The values are settings of the scene: the theme's under `Pid::NIL`, a workspace's under its
-//! id ([`key`]). The Stage thread gets them at start with the saved workspaces
-//! (`adding::Ext::set_canvas`), so the first frame shows them.
-//!
-//! The grid's pattern (the old `CanvasPattern` token, 0 to 100 %) is [`Canvas::pattern`]: how much
-//! of each cell's edge the Stage draws around every crossing, 100 the full lines, Comfy Pink's 25
-//! and Moss's 40 small crosses, 0 no grid (`shell::Background::strength`). The spacing is the old
-//! `GridSpacing` in world units (doubled by the Stage while a cell is under 16 px on the screen),
-//! the thickness the old `GridThickness` in logical px.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -28,34 +8,24 @@ use lince_stage::shell::Background;
 
 use crate::adding::Adder;
 
-/// The settings' keys, under `Pid::NIL` for the theme and under a workspace's id for its own.
 pub mod key {
-    /// The background colour, `0xRRGGBB`.
     pub const BACKGROUND: &str = "canvas.background";
-    /// The grid's colour, `0xRRGGBB`.
     pub const GRID: &str = "canvas.grid";
-    /// The grid's spacing in world units.
     pub const SPACING: &str = "canvas.grid-spacing";
-    /// The grid's line thickness in world units.
     pub const THICKNESS: &str = "canvas.grid-thickness";
-    /// How much of the grid shows, 0 to 100 %.
     pub const PATTERN: &str = "canvas.grid-pattern";
 }
 
-/// The bounds of the grid's spacing, thickness and pattern strength (the old theme's tokens).
 pub const SPACING: (f32, f32) = (8.0, 128.0);
 pub const THICKNESS: (f32, f32) = (0.5, 4.0);
 pub const PATTERN: (f32, f32) = (0.0, 100.0);
 
-/// What is chosen of a canvas's look; `None` leaves a value to what stands behind it (the theme
-/// behind a workspace, the Stage's default behind the theme).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Canvas {
     pub background: Option<[u8; 3]>,
     pub grid: Option<[u8; 3]>,
     pub spacing: Option<f32>,
     pub thickness: Option<f32>,
-    /// How much of the grid shows, 0 to 100 %.
     pub pattern: Option<f32>,
 }
 
@@ -81,7 +51,6 @@ fn colour_value(c: [u8; 3]) -> Value {
 }
 
 impl Canvas {
-    /// What `scene` holds for `owner` (`Pid::NIL`: the theme). What does not read is not chosen.
     pub fn of(scene: &Scene, owner: Pid) -> Canvas {
         let get = |k: &str| scene.settings.get(&(owner, Text::from(k)));
         Canvas {
@@ -93,8 +62,6 @@ impl Canvas {
         }
     }
 
-    /// The same choices with the numbers inside their bounds; a number that is not finite is not
-    /// chosen.
     pub fn bounded(self) -> Canvas {
         let within = |v: Option<f32>, (min, max): (f32, f32)| {
             v.filter(|v| v.is_finite()).map(|v| v.clamp(min, max))
@@ -107,12 +74,10 @@ impl Canvas {
         }
     }
 
-    /// Whether nothing is chosen.
     pub fn is_empty(&self) -> bool {
         *self == Canvas::default()
     }
 
-    /// These choices over `under`'s.
     pub fn over(self, under: Canvas) -> Canvas {
         Canvas {
             background: self.background.or(under.background),
@@ -123,8 +88,6 @@ impl Canvas {
         }
     }
 
-    /// What the Stage draws: the choices over the Stage's default. Colours are the screen's
-    /// encoded values, as every literal colour of the Stage; the grid's line is opaque.
     pub fn background(self) -> Background {
         let rgba = |c: [u8; 3]| {
             [
@@ -146,7 +109,6 @@ impl Canvas {
         }
     }
 
-    /// The scene operations that turn the saved choices `old` of `owner` into these.
     fn ops(self, old: Canvas, owner: Pid) -> Vec<SceneOp> {
         let mut ops = Vec::new();
         let mut put = |k: &str, changed: bool, value: Option<Value>| {
@@ -187,16 +149,13 @@ impl Canvas {
     }
 }
 
-/// The theme's canvas and every workspace's own.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Looks {
     pub theme: Canvas,
-    /// Only the workspaces that chose something.
     pub own: BTreeMap<Pid, Canvas>,
 }
 
 impl Looks {
-    /// What `scene` holds: the theme's, and each saved workspace's own.
     pub fn of(scene: &Scene) -> Looks {
         let own = scene
             .workspaces
@@ -210,17 +169,14 @@ impl Looks {
         }
     }
 
-    /// What `workspace` chose itself.
     pub fn own_of(&self, workspace: Pid) -> Canvas {
         self.own.get(&workspace).copied().unwrap_or_default()
     }
 
-    /// What the Stage draws behind `workspace`.
     pub fn background(&self, workspace: Pid) -> Background {
         self.own_of(workspace).over(self.theme).background()
     }
 
-    /// Sets the theme's choices (`owner` `None`) or a workspace's own; the choices before.
     pub fn put(&mut self, owner: Option<Pid>, canvas: Canvas) -> Canvas {
         match owner {
             None => std::mem::replace(&mut self.theme, canvas),
@@ -230,16 +186,12 @@ impl Looks {
     }
 }
 
-/// What Content keeps of the canvas's looks (`World::ext`).
 #[derive(Debug)]
 struct Kept {
     looks: RefCell<Looks>,
-    /// The way to the Stage thread; `None` where nothing is shown (tests).
     adder: Option<Adder>,
 }
 
-/// Keeps the looks the scene held at start in Content, for [`set`] and [`saved`]. The Stage
-/// thread was given the same at its start.
 pub fn install(w: &mut World, looks: Looks, adder: Option<Adder>) {
     w.set_ext(Rc::new(Kept {
         looks: RefCell::new(looks),
@@ -247,10 +199,6 @@ pub fn install(w: &mut World, looks: Looks, adder: Option<Adder>) {
     }));
 }
 
-/// **The function an editor calls.** Sets the theme's canvas (`workspace` `None`) or a
-/// workspace's own to `canvas`, whole: a field left `None` is no longer chosen. Numbers are
-/// brought inside their bounds. What changed is saved (not an undoable action: the editor's own
-/// Reset is the way back) and shown at once. False before [`install`].
 #[allow(
     dead_code,
     reason = "called by the canvas colours editor (the theme's components) once it is installed"
@@ -271,8 +219,6 @@ pub fn set(w: &mut World, workspace: Option<Pid>, canvas: Canvas) -> bool {
     true
 }
 
-/// What is chosen now: the theme's (`workspace` `None`) or a workspace's own, for an editor's
-/// fields.
 #[allow(
     dead_code,
     reason = "called by the canvas colours editor (the theme's components) once it is installed"
@@ -284,7 +230,6 @@ pub fn saved(w: &World, workspace: Option<Pid>) -> Canvas {
     })
 }
 
-/// What shows behind `workspace` now: its own choices over the theme's (an editor's swatches).
 #[allow(
     dead_code,
     reason = "called by the canvas colours editor (the theme's components) once it is installed"

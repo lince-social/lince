@@ -1,42 +1,3 @@
-//! Content used from inside the room (Workspace stage 024; 05.T07, D07.9, D03.3).
-//!
-//! A [`Panel`] is a presentation mounted on a face of the room: content of `half` item units each
-//! side of its centre (item space: top-left origin, as every face of the Stage), `scale` world
-//! units an item unit, its front along its pose's Z, standing on a face chart (stage 022's
-//! [`Chart`]) a little off the face. [`Contents`] holds the room's panels, one list shared by every
-//! view (D03.3: one instance buffer), and keeps per view what each panel is there ([`Seen`]):
-//!
-//! - **Off screen**: outside the view's frustum, or seen from behind (panels are one-sided).
-//! - **Occluded**: in view, but the room's static geometry hides every sampled point of it (its
-//!   centre and four corners inset by a tenth, one ray each through the room's colliders).
-//! - **Marker**: in view and not hidden, but its projected density, logical px an item unit at
-//!   its centre's depth, is below the panel's declared readable density: a bounded marker stands
-//!   for it.
-//! - **Readable**: its content is drawn and takes the pointer.
-//!
-//! **Input.** A pointer is projected from the view's camera through the device point, exactly as
-//! the Stage's spatial picking does (`pick::ray`, `pick::face_hit`, a nearer collider hiding the
-//! face): on a readable panel it is the content's ([`Target::Content`], in item space), on a
-//! marker it only names the presentation ([`Target::Marker`]), elsewhere it is navigation's. A
-//! press on readable content gives that panel the keys; while it holds them text goes to it and
-//! the navigator gets no input ([`Contents::camera_input`]). Escape, a press anywhere else, or the
-//! panel ceasing to be readable in the input view (view 0) gives the keys back to navigation.
-//!
-//! **Budget (D07.9).** Each frame a panel readable in some view gets a frame callback when its
-//! content wants one (it is animated, or input damaged it); one that is readable nowhere —
-//! occluded, beyond its readable density or off screen in every view — has its callback
-//! withheld, so its program draws nothing and costs no Content work; its damage waits until it
-//! is readable again. Mips are built only after a frame was drawn (damage). The buffer scale
-//! asked of the content follows the largest projected device density among the views it is
-//! readable in, in eighths of an octave between 1/8 and 8, and is asked again only when it
-//! changes. A popup stays on its panel's texture ([`Contents::popup`]).
-//!
-//! Cost: per view and panel one plane test and a sphere test, and for a panel in view up to five
-//! rays; per pointer one plane test a panel and one ray. No content is touched for a panel that is
-//! not readable.
-//!
-//! The fixture: [`panels`] on the walls of `room::doorway_room`, [`partition`], [`eye`].
-
 use super::Room;
 use crate::geom::IRect;
 use crate::input::camera3d::CameraInput;
@@ -47,32 +8,20 @@ use lince_world::camera::Camera;
 use lince_world::collide::{Colliders, Obb};
 use lince_world::math::{DVec3, Quat, Vec3};
 
-/// A face hides behind geometry only nearer by more than this share of its distance plus a
-/// hundredth of a unit (the Stage's picking tolerance).
 const COPLANAR: f64 = 1e-4;
-/// The most characters the fixture content keeps.
 const TYPED_MAX: usize = 256;
-/// The buffer scale's range, eighths of an octave (1/8 to 8).
 const SCALE_Q: f64 = 24.0;
 
-/// The status after Escape gave the keys back.
 pub const RELEASED: &str = "Navigation has the keys again.";
-/// The status after a press on a marker.
 pub const TOO_FAR: &str = "Too far to use: come closer to read it.";
-/// The status after the focused panel stopped being readable.
 pub const OUT_OF_REACH: &str = "The panel is out of reach: navigation has the keys again.";
 
-/// What a panel is in one view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Reach {
-    /// Outside the view, or seen from behind.
     #[default]
     OffScreen,
-    /// In view, every sampled point hidden by the room.
     Occluded,
-    /// In view and unhidden, below its readable density: a marker stands for it.
     Marker,
-    /// Its content is drawn and takes the pointer.
     Readable,
 }
 
@@ -86,7 +35,6 @@ impl Reach {
         }
     }
 
-    /// The Stage's level of detail for it.
     pub fn lod(self) -> Lod {
         match self {
             Reach::OffScreen | Reach::Occluded => Lod::Hidden,
@@ -96,19 +44,14 @@ impl Reach {
     }
 }
 
-/// A panel in one view.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Seen {
     pub reach: Reach,
-    /// Logical px an item unit at its centre's depth; 0 when off screen.
     pub density: f32,
-    /// Units from the camera to its centre.
     pub distance: f64,
-    /// The buffer scale this view's device density asks, in eighths of an octave: `2^(q/8)`.
     pub scale_q: i8,
 }
 
-/// One view of the room: its camera, its target in device px and its device px a logical px.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Eye {
     pub camera: Camera,
@@ -117,7 +60,6 @@ pub struct Eye {
 }
 
 impl Eye {
-    /// The device point a world point projects to; `None` behind the near plane.
     pub fn screen(&self, p: DVec3) -> Option<[f64; 2]> {
         let ndc = self.camera.project((p - self.camera.pos).as_vec3())?;
         let w = f64::from(self.target.width().max(1));
@@ -129,24 +71,15 @@ impl Eye {
     }
 }
 
-/// A presentation mounted on a face of the room.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
-    /// The presentation's identity, the same in every view.
     pub id: u64,
-    /// The Record its content shows.
     pub content: u64,
     pub name: String,
-    /// Its centre, rotation (front along Z, item x along X, item y along Y) and world units an
-    /// item unit.
     pub pose: Pose,
-    /// Item units each side of the centre.
     pub half: [f32; 2],
-    /// The least logical px an item unit at which it reads.
     pub readable: f32,
-    /// Its control's rectangle, item space: x0, y0, x1, y1.
     pub control: [f32; 4],
-    /// Its content asks for a frame on every frame (a clock).
     pub animated: bool,
 }
 
@@ -155,22 +88,18 @@ impl Panel {
         Quat::from_array(self.pose.rot).normalize()
     }
 
-    /// The world position of its centre, units.
     pub fn centre(&self) -> DVec3 {
         DVec3::new(self.pose.pos[0], self.pose.pos[1], self.pose.pos[2])
     }
 
-    /// Its front's direction.
     pub fn normal(&self) -> DVec3 {
         self.rot().rotate(Vec3::Z).as_dvec3()
     }
 
-    /// The radius of its bounding sphere, units.
     pub fn radius(&self) -> f64 {
         f64::from(self.half[0].hypot(self.half[1]) * self.pose.scale)
     }
 
-    /// The world point of item-space point `local`.
     pub fn point(&self, local: [f32; 2]) -> DVec3 {
         let q = self.rot();
         let s = f64::from(self.pose.scale);
@@ -179,14 +108,11 @@ impl Panel {
             + q.rotate(Vec3::Y).as_dvec3() * (f64::from(local[1] - self.half[1]) * s)
     }
 
-    /// The centre of its control, item space.
     pub fn control_centre(&self) -> [f32; 2] {
         let c = self.control;
         [(c[0] + c[2]) * 0.5, (c[1] + c[3]) * 0.5]
     }
 
-    /// The points whose sight decides whether it is hidden: its centre and four corners inset by
-    /// a tenth, item space.
     fn samples(&self) -> [[f32; 2]; 5] {
         let [w, h] = self.half;
         [
@@ -199,9 +125,6 @@ impl Panel {
     }
 }
 
-/// The pose of a panel on a face: `at` along the chart's axes from its origin, `offset` units off
-/// the face along its normal, its front along the normal, item x along `u` and item y along `v`.
-/// The chart's lengths are world units.
 pub fn pose_on(chart: &Chart, at: [f64; 2], offset: f64, scale: f32) -> Pose {
     let p = chart.point(at, offset);
     let r = chart.rotation();
@@ -212,63 +135,45 @@ pub fn pose_on(chart: &Chart, at: [f64; 2], offset: f64, scale: f32) -> Pose {
     }
 }
 
-/// What a frame, a pointer or a press found under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
-    /// A readable panel's content, at `local` in item space.
     Content { panel: u64, local: [f32; 2] },
-    /// A panel shown as a marker: it is named, its content takes nothing.
     Marker { panel: u64 },
-    /// No content: the pointer is navigation's.
     Navigation,
 }
 
-/// A key the router is given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Text(char),
-    /// Gives the keys back to navigation; it goes no further.
     Escape,
 }
 
-/// Where a key went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Routed {
     Content(u64),
     Navigation,
 }
 
-/// A panel's frame callbacks and the work they cost.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Work {
-    /// Frame callbacks sent: each is one frame its content draws.
     pub callbacks: u64,
-    /// Mip chains built, each after a drawn frame.
     pub mips: u64,
-    /// Frames on which it wanted a frame and the callback was withheld.
     pub withheld: u64,
-    /// Buffer scales asked of its content.
     pub scale_asks: u64,
-    /// The buffer scale last asked, eighths of an octave.
     pub scale_q: Option<i8>,
 }
 
-/// One frame of the room's content.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Survey {
-    /// Panels by what they are in the view that shows them best.
     pub readable: usize,
     pub markers: usize,
     pub occluded: usize,
     pub off_screen: usize,
-    /// Frame callbacks sent and withheld.
     pub callbacks: usize,
     pub withheld: usize,
-    /// Rays cast to decide occlusion.
     pub rays: usize,
 }
 
-/// The fixture content behind a panel and its budget.
 #[derive(Clone, Debug, Default)]
 struct State {
     work: Work,
@@ -277,8 +182,6 @@ struct State {
     uses: u32,
 }
 
-/// The room's mounted content: its panels (one list for every view), what each is in each view,
-/// who has the keys, and what each panel's content was asked to do.
 #[derive(Clone, Debug, Default)]
 pub struct Contents {
     panels: Vec<Panel>,
@@ -289,7 +192,6 @@ pub struct Contents {
 }
 
 impl Contents {
-    /// The panels, none seen yet, navigation holding the keys.
     pub fn new(panels: Vec<Panel>) -> Contents {
         let state = vec![State::default(); panels.len()];
         Contents {
@@ -313,23 +215,19 @@ impl Contents {
         self.panels.iter().position(|p| p.id == id)
     }
 
-    /// The panels as view `view` saw them in the last frame, in the panels' order.
     pub fn seen(&self, view: usize) -> &[Seen] {
         self.seen.get(view).map_or(&[], Vec::as_slice)
     }
 
-    /// What panel `id` was in view `view` in the last frame.
     pub fn reach(&self, view: usize, id: u64) -> Option<Reach> {
         let i = self.index(id)?;
         self.seen.get(view)?.get(i).map(|s| s.reach)
     }
 
-    /// The panel holding the keys; `None`: navigation holds them.
     pub fn focus(&self) -> Option<u64> {
         self.focus
     }
 
-    /// Why the keys last went back to navigation, or why a press took nothing.
     pub fn status(&self) -> Option<&'static str> {
         self.status
     }
@@ -338,19 +236,14 @@ impl Contents {
         self.index(id).map(|i| self.state[i].work)
     }
 
-    /// What was typed into panel `id`'s content.
     pub fn typed(&self, id: u64) -> Option<&str> {
         self.index(id).map(|i| self.state[i].typed.as_str())
     }
 
-    /// How often panel `id`'s control was used.
     pub fn uses(&self, id: u64) -> Option<u32> {
         self.index(id).map(|i| self.state[i].uses)
     }
 
-    /// One frame: what each panel is in each of `eyes` (the first is the input view), the keys
-    /// back to navigation if their panel stopped being readable there, then each panel's frame
-    /// callback sent or withheld and its buffer scale.
     pub fn frame(&mut self, room: &Room, eyes: &[Eye]) -> Survey {
         let mut survey = Survey::default();
         let mut seen = Vec::with_capacity(eyes.len());
@@ -407,9 +300,6 @@ impl Contents {
         survey
     }
 
-    /// What the pointer at device point `pos` of `eye` meets: the nearest panel along its ray,
-    /// unless the room is nearer; that panel's content when it is readable, its marker when it is
-    /// one; else navigation.
     pub fn pointer(&self, room: &Room, eye: &Eye, pos: [f64; 2]) -> Target {
         let (origin, dir) = ray(&eye.camera, eye.target, pos);
         let nearest = self
@@ -437,8 +327,6 @@ impl Contents {
         }
     }
 
-    /// A press at device point `pos` of `eye`: on readable content its panel takes the keys (and
-    /// its control is used when the press is on it); anywhere else navigation takes them.
     pub fn press(&mut self, room: &Room, eye: &Eye, pos: [f64; 2]) -> Target {
         let target = self.pointer(room, eye, pos);
         match target {
@@ -466,7 +354,6 @@ impl Contents {
         target
     }
 
-    /// A key: to the panel holding the keys, else to navigation. Escape gives them back.
     pub fn key(&mut self, key: Key) -> Routed {
         let Some(id) = self.focus else {
             return Routed::Navigation;
@@ -490,8 +377,6 @@ impl Contents {
         }
     }
 
-    /// What of `input` reaches the navigator: all of it while navigation holds the keys, nothing
-    /// while a panel holds them.
     pub fn camera_input(&self, input: &CameraInput) -> CameraInput {
         if self.focus.is_some() {
             CameraInput {
@@ -503,9 +388,6 @@ impl Contents {
         }
     }
 
-    /// Where a popup of `size` item units that panel `id`'s content asks at `at` goes: moved onto
-    /// the panel, and cut to it when larger, as x0, y0, x1, y1 in item space. A popup never
-    /// leaves its panel's texture.
     pub fn popup(&self, id: u64, at: [f32; 2], size: [f32; 2]) -> Option<[f32; 4]> {
         let p = self.panel(id)?;
         let (wide, high) = (2.0 * p.half[0].max(0.0), 2.0 * p.half[1].max(0.0));
@@ -517,7 +399,6 @@ impl Contents {
     }
 }
 
-/// What `p` is in `eye`, and the rays cast to decide it.
 fn see(room: &Room, eye: &Eye, p: &Panel) -> (Seen, usize) {
     let cam = &eye.camera;
     let centre = p.centre();
@@ -569,7 +450,6 @@ fn see(room: &Room, eye: &Eye, p: &Panel) -> (Seen, usize) {
     )
 }
 
-/// Whether nothing of `c` lies between `from` and `to`.
 fn clear(c: &Colliders, from: DVec3, to: DVec3) -> bool {
     let d = to - from;
     let len = d.length();
@@ -581,25 +461,14 @@ fn clear(c: &Colliders, from: DVec3, to: DVec3) -> bool {
         .is_none_or(|t| t >= len * (1.0 - COPLANAR) - 0.01)
 }
 
-/// The panel on the dividing wall, facing the first room.
 pub const WALL_PANEL: u64 = 11;
-/// The panel on the second room's north wall, facing the doorway.
 pub const NORTH_PANEL: u64 = 12;
-/// Where the walk towards the wall panel starts: in the first room in front of it, at eye
-/// height, units (the panel is 4.8 m away and reads as a marker).
 pub const FAR_SPOT: DVec3 = DVec3::new(230.0, -400.0, 160.0);
-/// The camera's heading at [`FAR_SPOT`]: towards the dividing wall (+y).
 pub const FAR_YAW: f32 = std::f32::consts::PI;
-/// Within this many units of the wall panel's centre it is readable from the walker's eye
-/// (0.1 units an item unit, readable from 0.6 px an item unit: about 1.65 m in [`eye`]).
 pub const NEAR: f64 = 130.0;
-/// Beyond this many units it is a marker again.
 pub const AWAY: f64 = 300.0;
-/// A camera in the second room, units: the north panel is in plain sight.
 pub const SECOND_ROOM: DVec3 = DVec3::new(0.0, 250.0, 160.0);
 
-/// The chart of a wall face looking towards −y whose top-left corner, seen from the front, is
-/// at `corner` (units): `u` along −x, `v` down.
 fn south_facing(corner: DVec3) -> Chart {
     Chart {
         origin: [corner.x, corner.y, corner.z],
@@ -608,10 +477,6 @@ fn south_facing(corner: DVec3) -> Chart {
     }
 }
 
-/// The room's two panels: a 40 × 30 cm clock with a control on the dividing wall's face towards
-/// the first room (centre 2.3 m east, 1.4 m up, 1 cm off the face), and a 2 × 1.5 m screen on the
-/// second room's north wall (2.5 m east, 1.4 m up), behind the dividing wall from the first room.
-/// Both are animated: they want a frame on every frame.
 pub fn panels() -> Vec<Panel> {
     let wall = south_facing(DVec3::new(400.0, 85.0, 260.0));
     let north = south_facing(DVec3::new(400.0, 570.0, 260.0));
@@ -639,8 +504,6 @@ pub fn panels() -> Vec<Panel> {
     ]
 }
 
-/// A partition, 0.8 × 0.05 × 0.8 m, carried between [`FAR_SPOT`]'s line and the wall panel 0.64 m
-/// before it.
 pub fn partition() -> Obb {
     Obb {
         centre: DVec3::new(230.0, 20.0, 150.0),
@@ -649,7 +512,6 @@ pub fn partition() -> Obb {
     }
 }
 
-/// The fixture's view of `camera`: 1620 × 1080 device px, one a logical px.
 pub fn eye(camera: Camera) -> Eye {
     Eye {
         camera,

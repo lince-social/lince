@@ -1,5 +1,3 @@
-//! Literal typing and comparison for evaluated values.
-
 use std::{cmp::Ordering, collections::BTreeMap};
 
 use serde::{Deserialize, Serialize};

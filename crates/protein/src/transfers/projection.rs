@@ -1,5 +1,3 @@
-//! Shared indexes and row details used by Transfer projections.
-
 use super::viewer::{AgreementTransition, TransferViewer};
 use nucleus::performance::{Span, add};
 use serde_json::{Map, Value, json};

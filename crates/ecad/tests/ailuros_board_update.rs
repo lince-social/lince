@@ -1,8 +1,3 @@
-//! Ailuros 11, "Preview additions, removals and changed nets when the schematic changes. Match by
-//! identity across renames. Keep unrelated tracks and placement locks. Offer deliberate
-//! back-annotation for edits such as swapping equivalent pins. Reject an outdated proposal with
-//! its conflicting edits visible", on the published divider card: its sheet is changed through
-//! the KiCad codec, and the board is brought to it by `lince_ecad::kicad::update`.
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::edit::{self, Change, Edit, Target};
 use lince_ecad::kicad::sexpr::Source;
@@ -18,7 +13,6 @@ const R2: &str = "9a510d2b-744a-40a6-aaeb-000000000102";
 const R1_SYMBOL: &str = "9a510d2b-744a-40a6-aaeb-000000000003";
 const R2_SYMBOL: &str = "9a510d2b-744a-40a6-aaeb-000000000004";
 
-/// The card's KiCad project, every file by its name inside the project.
 fn files() -> BTreeMap<String, Vec<u8>> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../institute/trails/final/ailuros/examples/Divider.ailuros");
@@ -42,7 +36,6 @@ fn files() -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-/// `edits` written into `files` as one guarded change set per file.
 fn write(files: &mut BTreeMap<String, Vec<u8>>, edits: &[Edit]) {
     let mut sources = BTreeMap::new();
     for e in edits {
@@ -76,7 +69,6 @@ fn propose(files: &BTreeMap<String, Vec<u8>>) -> update::Proposal {
         .unwrap_or_else(|why| panic!("{why}"))
 }
 
-/// The published card agrees with its sheet: nothing to do, and everything is kept.
 #[test]
 fn the_published_card_needs_no_update() {
     let files = files();
@@ -91,8 +83,6 @@ fn the_published_card_needs_no_update() {
     );
 }
 
-/// R2 renamed R3 on the sheet is the same placement renamed on the board: matched by its
-/// instance path, its pose and every track stay, and a second proposal finds nothing to do.
 #[test]
 fn a_renamed_part_keeps_its_placement_and_tracks() {
     let mut files = files();
@@ -133,8 +123,6 @@ fn a_renamed_part_keeps_its_placement_and_tracks() {
     assert!(propose(&files).is_empty(), "the board now agrees");
 }
 
-/// R2 removed from the sheet removes its placement and nothing else: its tracks stay. Locked,
-/// the placement is kept and named instead.
 #[test]
 fn a_removed_part_goes_unless_it_is_locked() {
     let mut files = files();
@@ -181,8 +169,6 @@ fn a_removed_part_goes_unless_it_is_locked() {
     assert!(kept.edits.is_empty());
 }
 
-/// A part the board does not carry is added on the front in the first free room, with the nets
-/// the sheet gives its pins and the instance path that matches it from then on.
 #[test]
 fn a_missing_part_is_added_in_free_room_with_its_nets() {
     let mut files = files();
@@ -229,8 +215,6 @@ fn a_missing_part_is_added_in_free_room_with_its_nets() {
     assert!(propose(&files).is_empty());
 }
 
-/// SENSE renamed MID on the sheet renames the net with its copper: every pad, track and via,
-/// listed once as a renamed net.
 #[test]
 fn a_renamed_net_is_renamed_with_its_tracks_and_via() {
     let mut files = files();
@@ -277,9 +261,6 @@ fn a_renamed_net_is_renamed_with_its_tracks_and_via() {
     assert!(propose(&files).is_empty());
 }
 
-/// R1's two pads exchanged on the board are a swap: the proposal would set them back, and the
-/// deliberate alternative turns R1 half a turn on the sheet, after which the sheet agrees with
-/// the board. J1's three pins are not equivalent, so a swap on J1 is not carried back.
 #[test]
 fn a_swap_of_equivalent_pins_is_back_annotated_deliberately() {
     let mut files = files();
@@ -326,8 +307,6 @@ fn a_swap_of_equivalent_pins_is_back_annotated_deliberately() {
     assert!(refused.starts_with("J1 cannot carry the swap back: "), "{refused}");
 }
 
-/// A proposal read before the board changed is outdated: the object it edits that changed since
-/// is named with how, and a change it does not rely on is not a conflict.
 #[test]
 fn an_outdated_proposal_names_its_conflicting_edit() {
     let mut files = files();

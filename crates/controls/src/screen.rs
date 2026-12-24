@@ -1,30 +1,15 @@
-//! Elements pinned to the screen (`05m` §10, `05u` #38): a placement any element can take; the
-//! Stage draws pinned elements in its screen layer, in logical px of an output with the origin at
-//! its top left, and they do not scale with the canvas. Elements ask for pinned placements, popups,
-//! modes and key capture through Content's `World` methods (`cover`, `popup`, `dismiss`, `modal`,
-//! `capture_keys`, `set_edit_mode`, …).
-//!
-//! **Interim** (lince-workspace DECISIONS.md EL-04): until the Stage grants Content a block of
-//! item ids (`World::alloc_item`), [`next_item`] gives popups ids. The Stage's placement
-//! rule for popups is written here as a pure function ([`place_popup`]) so tests and the Stage
-//! agree.
-
 use lince_content::vocab::{ItemId, PopupSide};
 use std::cell::Cell;
 
-/// Item ids for items an element declares itself while `World::alloc_item` has none to give.
 pub const ITEM_BASE: ItemId = 0xC000_0000;
 
-/// Margin a popup keeps from the edges of its output, in logical px.
 pub const MARGIN: f32 = 8.0;
-/// Gap between a control and the popup it opens.
 pub const GAP: f32 = 4.0;
 
 thread_local! {
     static NEXT: Cell<ItemId> = const { Cell::new(ITEM_BASE) };
 }
 
-/// A fresh item id while the Stage has granted Content none.
 pub fn next_item() -> ItemId {
     NEXT.with(|n| {
         let id = n.get();
@@ -33,10 +18,6 @@ pub fn next_item() -> ItemId {
     })
 }
 
-/// Where a popup of `size` goes for a control whose box on screen is `anchor`, inside `area`
-/// (the output, x, y, w, h): on `side` of the control with a gap of [`GAP`]; on the other side when
-/// there is not room and the other side has more; shifted to stay [`MARGIN`] inside the output;
-/// never taller or wider than the room there (its content then scrolls).
 pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: PopupSide) -> [f32; 4] {
     let [ax, ay, aw, ah] = anchor;
     let (top, bottom) = (area[1] + MARGIN, area[1] + area[3] - MARGIN);

@@ -43,14 +43,10 @@ use self::{
 
 const MAX_RESULT_BYTES: usize = 128 * 1024;
 
-/// Identifiers that scope a Fiote's native tools to one conversation.
 #[derive(Clone, Debug, Serialize)]
 pub struct Context {
-    /// Person or agent attributed as the operator.
     pub agent: String,
-    /// Fiote Record that owns the conversation.
     pub record: String,
-    /// Thread in which the tools can publish replies.
     pub thread: String,
 }
 
@@ -65,7 +61,6 @@ struct State {
     closed: bool,
 }
 
-/// A handle to one Fiote's scoped native tool session.
 #[derive(Clone)]
 pub struct NativeTools {
     engine: Arc<Engine>,
@@ -94,7 +89,6 @@ impl NativeTools {
         Self::build(engine, session, context, None)
     }
 
-    /// A fresh registry, read set and receipt cache for one authenticated local stream.
     #[cfg(all(feature = "mcp", unix))]
     pub(crate) fn paired(engine: Arc<Engine>, client: paired::Client) -> Self {
         let session = Session::local(
@@ -139,19 +133,16 @@ impl NativeTools {
         }
     }
 
-    /// Pins the complete instructions for this conversation.
     pub fn with_instructions(mut self, instructions: String) -> Self {
         self.instructions = Some(Arc::new(instructions));
         self
     }
 
-    /// Enables assistant discovery and handoff tools through the given service.
     pub fn with_fiote_service(mut self, service: Arc<dyn crate::fiote::Service>) -> Self {
         self.assistant = Some(service);
         self
     }
 
-    /// Updates the message attributed as the source of subsequent work.
     pub fn set_source_message(&self, uid: Option<&str>) {
         *self
             .source_message
@@ -177,7 +168,6 @@ impl NativeTools {
         .await
     }
 
-    /// Adds this connection's native tools to the agent's registry.
     pub fn register(&self, registry: &mut Registry) {
         for kind in [
             Kind::Instructions,
@@ -213,7 +203,6 @@ impl NativeTools {
         }
     }
 
-    /// Revokes this connection's tools and interrupts messages still being written.
     pub async fn close(&self) {
         self.closed.store(true, Ordering::Release);
         if self.client.is_some() {
@@ -239,10 +228,6 @@ impl NativeTools {
         }
     }
 
-    /// Resumes a message that belongs to this connection's author and thread.
-    ///
-    /// # Errors
-    /// Returns a diagnostic if access was removed or the message cannot be attached.
     pub async fn attach_message(&self, uid: &str) -> Result<(), String> {
         self.engine
             .access_scope(true, async {

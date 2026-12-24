@@ -1,6 +1,3 @@
-//! Reservations are project-local intents. A confirmed cut already owns
-//! the material movement, waste and recovered offcut. Refer to that cut
-//! by identity here so previewing and proposing cannot post it again.
 use super::*;
 use crate::operations::drafts::shortages::{Contribution, Unit, Work};
 use lince_ailuros_project::stock;
@@ -91,8 +88,6 @@ impl Reservations {
         Ok(())
     }
 }
-/// Confirming material movement must respect outstanding workshop holds.
-/// Unreserved cuts still go through the ordinary material ledger.
 pub(in crate::driver::ailuros_project) fn check_cut(
     s: &Session,
     cut: &stock::Cut,

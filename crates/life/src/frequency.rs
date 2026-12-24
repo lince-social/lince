@@ -1,23 +1,3 @@
-//! The Frequency Castle (parity F): the Cell's shared frequencies — the named recurring clocks that
-//! rules, Signals, Programs, habits and the Calendar read — each with its schedule and a countdown
-//! to its next beat, as the scheduler armed it. A simple form creates one ("every N units",
-//! optionally moving forward to chosen weekdays, from a starting date), edits the cadence of the
-//! schedules it can express, renames the others, and a frequency nothing uses is deleted after a
-//! question.
-//!
-//! It looks and behaves as the old castle did: the title, the creation controls and the filter on
-//! one line; below them one scrolling column with the draft's form first and the list after it,
-//! in pages of [`PAGE_SIZE`]; each frequency a block of its heading (circle, name, slug, Edit,
-//! Delete) and its schedule line, the delete question opening inside the block; the status line
-//! under everything, only while it says something.
-//!
-//! On the new core: one live list ([`FREQUENCIES`]) paused while the castle is not shown (F12
-//! changed); a row's countdown reads the shared second only while the row exists and has a beat
-//! (F21 changed); a page's blocks are kept by frequency, so a change of one frequency rebuilds its
-//! block only; a save and a deletion are changes answered by their own receipts (F48); refusals
-//! show their plain reason (F50 changed). What the form's texts mean is the Cell's to say: the
-//! draft travels as it is and the Program builds the definition from it.
-
 use crate::actions::LifeAction;
 use crate::civil;
 use crate::clock::Clock;
@@ -36,31 +16,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The live list of frequencies the viewer may read, by slug (F7–F8): one row each, with `slug`,
-/// `quantity` and `life_data`: `{"name", "revision", "status", "schedule" (its
-/// schedule in words, F18–F19), "next_at_ms" (null: no scheduled beat), "next" (the beat in the
-/// device's time, "2026-09-20 09:00:00.000 -03:00"; null: out of range), "edit" (the draft that
-/// edits it), "edit_date" (what "Next date" holds for it now, F41–F42, F46), "zone" (a calendar
-/// schedule's time zone, or null)}`.
-///
-/// A draft is `{"uid", "revision", "original", "fields": [slug, name, every, next date],
-/// "original_fields", "cadence_editable": bool, "weekdays": ["monday", …], "original_weekdays"}`;
-/// what the component does not edit is passed back as given.
 pub const FREQUENCIES: &str = "frequencies";
-/// Saves the draft sent as the form (F30–F50): a new frequency, or the one the draft edits.
 pub const SAVE: &str = "frequency.save";
-/// Deletes the frequency it is sent on (F54–F55).
 pub const DELETE: &str = "frequency.delete";
-/// A named event when a frequency was saved (F59 changed): its slug (`Arc<str>`).
 pub const SAVED: &str = "frequency-saved";
-/// The operation reported when a frequency was saved (F59).
 pub const OP_SAVE: &str = "save a frequency";
-/// A new castle's size (F2).
 pub const SIZE: [f32; 2] = [940.0, 700.0];
-/// The longest filter and the longest field, in characters (F23, F29).
 pub const MAX_FILTER_CHARS: usize = 256;
 pub const MAX_FIELD_CHARS: usize = 256;
-/// The largest draft saved with a castle, in bytes (F57).
 pub const MAX_DRAFT_BYTES: usize = 262_144;
 
 const DAYS: [(&str, &str); 7] = [
@@ -79,27 +42,20 @@ const QUESTION: &str =
     "Delete this frequency? Frequencies used by rules, Signals, or Programs cannot be deleted.";
 const EVERY: &str = "Every · e.g. 1 month + 1 day or 1 day + 10s + 100ms";
 const MOVE: &str = "Then move forward to · no selection means any weekday";
-/// The form's texts.
 const NAME: usize = 0;
 const SLUG: usize = 1;
 const INTERVAL: usize = 2;
 const DATE: usize = 3;
-/// The editors' text size: the one-line editor's 16 px under 13 px captions (the old castle's
-/// were the multi-line editor's 22 px, a known old bug: the owner's choice of 2 December 2026).
 const EDITOR: f32 = look::INPUT;
-/// Frequencies on one page of the list (F24).
 pub const PAGE_SIZE: usize = 20;
 
-/// The castle's settings, saved with the workspace (F56): the filter and the open draft.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FrequencyDef {
     pub sub: SubId,
     pub filter: Arc<str>,
-    /// The open draft, as JSON.
     pub draft: Option<Arc<str>>,
 }
 
-/// An instant in UTC with milliseconds: "2026-11-27T10:00:00.000Z" (F26).
 pub fn utc_millis(ms: i64) -> String {
     let (y, mo, d) = civil::civil_from_days(ms.div_euclid(civil::DAY));
     format!(
@@ -109,7 +65,6 @@ pub fn utc_millis(ms: i64) -> String {
     )
 }
 
-/// The time left until a beat (F20): "1d 02h 03m 04s", rounded up to whole seconds, or "Due now".
 pub fn time_left(next_at_ms: i64, now_ms: i64) -> String {
     let s = next_at_ms.saturating_sub(now_ms).max(0).saturating_add(999) / 1000;
     if s == 0 {
@@ -125,7 +80,6 @@ pub fn time_left(next_at_ms: i64, now_ms: i64) -> String {
     }
 }
 
-/// A row's second line (F16, F20): "{schedule} | Next: {next}".
 pub fn details(data: &J, now_ms: i64) -> String {
     let next = match (
         form::jint(data, "next_at_ms"),
@@ -138,8 +92,6 @@ pub fn details(data: &J, now_ms: i64) -> String {
     format!("{} | Next: {next}", form::jstr(data, "schedule"))
 }
 
-/// Whether the filter keeps a frequency (F23): any part of "{slug} {name} {status}", case and
-/// surrounding spaces ignored.
 pub fn matches(filter: &str, slug: &str, name: &str, status: &str) -> bool {
     let f = filter.trim().to_lowercase();
     f.is_empty()
@@ -148,7 +100,6 @@ pub fn matches(filter: &str, slug: &str, name: &str, status: &str) -> bool {
             .contains(&f)
 }
 
-/// A new frequency's draft (F26): "1 minute" from now.
 pub fn new_draft(now_ms: i64) -> J {
     json!({ "uid": null, "revision": null, "original": null, "fields": ["", "", "1 minute", utc_millis(now_ms)], "original_fields": null, "cadence_editable": true, "weekdays": [], "original_weekdays": [] })
 }
@@ -159,26 +110,18 @@ struct Kept {
     clock: Rc<Clock>,
     filter: Signal<Arc<str>>,
     filter_text: RefCell<Arc<str>>,
-    /// A draft is open (F27: one at a time).
     drafting: Signal<bool>,
-    /// The draft as the Cell gave it: what the form does not edit.
     base: RefCell<J>,
-    /// The frequency the draft edits.
     editing: Cell<Option<RecordId>>,
-    /// Counts replacements of the draft, for what shows its shape.
     loaded: Signal<u32>,
     texts: Rc<Texts>,
-    /// The chosen weekdays, a bit each from Monday.
     days: Signal<u8>,
-    /// The row that asks whether to delete it (F52).
     asking: Signal<Option<RecordId>>,
-    /// The page of the list shown, from 0 (F24); the filter's change goes back to the first.
     page: Signal<usize>,
     status: Signal<Arc<str>>,
 }
 
 impl Kept {
-    /// Puts `draft` in the form.
     fn load(&self, w: &mut World, draft: &J, editing: Option<RecordId>) {
         *self.base.borrow_mut() = draft.clone();
         self.editing.set(editing);
@@ -203,7 +146,6 @@ impl Kept {
         w.set(self.loaded, n.wrapping_add(1));
     }
 
-    /// The draft as the form holds it now.
     fn draft(&self, w: &World) -> J {
         let mut d = self.base.borrow().clone();
         let bits = w.peek(self.days).unwrap_or(0);
@@ -229,7 +171,6 @@ impl Kept {
     }
 }
 
-/// The castles' kept state, by item.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
@@ -275,7 +216,6 @@ impl Store {
         })
     }
 
-    /// The settings to save (F56).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<FrequencyDef> {
         let k = self.kept.get(w, item)?;
         let draft = w
@@ -299,7 +239,6 @@ fn say(w: &mut World, k: &Kept, msg: impl Into<Arc<str>>) {
     w.set(k.status, msg.into());
 }
 
-/// What the castle shares with its handlers.
 struct Ctx {
     k: Rc<Kept>,
     scope: ScopeId,
@@ -307,7 +246,6 @@ struct Ctx {
     fields: form::RowFields,
 }
 
-/// The builder of a Frequency Castle item.
 pub fn frequency(store: Rc<Store>, clock: Rc<Clock>, def: FrequencyDef) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let k = store.kept(w, item, &def, &clock);
@@ -441,17 +379,14 @@ pub fn frequency(store: Rc<Store>, clock: Rc<Clock>, def: FrequencyDef) -> Build
     })
 }
 
-/// One page of the list.
 #[derive(Clone, Debug, PartialEq)]
 struct Paged {
     page: usize,
     pages: usize,
-    /// Frequencies the filter keeps, on every page.
     count: usize,
     ids: Vec<RecordId>,
 }
 
-/// A button of the castle (the old castle's: a bordered box, its title in the body size).
 fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -466,8 +401,6 @@ fn button(
     look::boxed_button(w, parent, l, title, f)
 }
 
-/// An icon button of the castle (the old castle's: `size` px square, the icon in Ink, outlined by
-/// a 1 px accent line, the old square buttons' outline), named `name` and telling `tip`.
 fn icon(
     w: &mut World,
     parent: NodeIdx,
@@ -497,7 +430,6 @@ fn icon(
     b
 }
 
-/// A caption above a field of the form, then the field, at the form's gap.
 fn field(w: &mut World, parent: NodeIdx, texts: &Rc<Texts>, i: usize, caption: &str) {
     w.label(
         parent,
@@ -516,8 +448,6 @@ fn field(w: &mut World, parent: NodeIdx, texts: &Rc<Texts>, i: usize, caption: &
     texts.bind(w, f, i);
 }
 
-/// One of the castle's editors (the old castle's: the editor's frame, no padding, its text in the
-/// editors' large size, 36 high inside its line), named `name`.
 fn editor(
     w: &mut World,
     parent: NodeIdx,
@@ -553,7 +483,6 @@ fn editor(
     f
 }
 
-/// The header (F2–F3): the title, the creation controls, and the filter at the right.
 fn header(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>) {
     let k = &cx.k;
     let row = look::row(w, col, 6.0);
@@ -657,7 +586,6 @@ fn header(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>) {
     });
 }
 
-/// The draft's form (F26, F40–F43): it has no buttons of its own (F3).
 fn draft_form(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     let k = &cx.k;
     let (existing, editable, zone) = {
@@ -761,8 +689,6 @@ fn draft_form(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     });
 }
 
-/// "Create" or "Save" (F30, F48–F50 changed): the draft goes as it is; its receipt closes it, or
-/// brings the reason.
 fn save(w: &mut World, cx: &Rc<Ctx>) {
     let k = &cx.k;
     let draft = k.draft(w);
@@ -792,8 +718,6 @@ fn save(w: &mut World, cx: &Rc<Ctx>) {
     });
 }
 
-/// The list (F14–F24): the page's frequencies, each kept by its Record (a frequency that stays
-/// keeps its block, moved, not rebuilt); under them the empty message (F6) or the pages.
 fn list(w: &mut World, scroll: NodeIdx, cx: &Rc<Ctx>, paged: Memo<Paged>) {
     let col = look::column(w, scroll, 0.0);
     w.semantics(
@@ -859,17 +783,13 @@ fn list(w: &mut World, scroll: NodeIdx, cx: &Rc<Ctx>, paged: Memo<Paged>) {
     );
 }
 
-/// What follows the page's frequencies.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Tail {
     Empty,
-    /// The page shown and the pages.
     Pages(usize, usize),
     Nothing,
 }
 
-/// One frequency's block (F14–F16, F52): made again when its own cells change or the delete
-/// question opens or closes on it; another frequency's change makes nothing here again (F9).
 fn block(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, id: RecordId) -> NodeIdx {
     let b = w.owner_node(
         parent,
@@ -902,9 +822,6 @@ fn block(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, id: RecordId) -> NodeIdx 
     b
 }
 
-/// One frequency (F14–F16): its circle, name, slug, "Edit" and "Delete" on one line, then its
-/// schedule and the countdown to its next beat; under them, while it is asked, the delete
-/// question (F52).
 fn frequency_row(
     w: &mut World,
     b: NodeIdx,
@@ -1026,8 +943,6 @@ fn frequency_row(
     }
 }
 
-/// The delete question inside a frequency's block (F52–F55): it stays open until the deletion's
-/// receipt, which closes it, or brings the reason and leaves it open.
 fn question(w: &mut World, b: NodeIdx, cx: &Rc<Ctx>, id: RecordId) {
     let k = &cx.k;
     look::paragraph(w, b, look::SMALL, INK, QUESTION);

@@ -1,5 +1,3 @@
-//! The property indices are compiled once for this selection. Stamping and
-//! refreshing observations on a tick do not rediscover or reformat channels.
 use super::{Channel, Document, Target, doc, label};
 use doc::{Rotation, finish::Feature as ShapeOp, relation, wall};
 use std::f64::consts::PI;
@@ -196,7 +194,6 @@ pub(super) fn describe(
     Ok(())
 }
 
-/// Rotation vector in parent axes. Canonicalize the sign of a half-turn too.
 pub(super) fn rotation_vector(q: Rotation) -> [f64; 3] {
     let mut q = doc::normalized(q);
     if q[3] < 0.

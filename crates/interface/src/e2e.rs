@@ -1,8 +1,3 @@
-//! The whole path without a window: the saved scene from the journal, the backend in process,
-//! the adapter, Content's store and components and encoder, Dynamics, and the real Stage on its
-//! null host (stage D-60): the fixture's relation view through the Stage's graph path (P-27), its
-//! cards bound to the backend's Records, and a card of one Record that the edits change.
-
 use std::io;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -28,27 +23,22 @@ use crate::config::{Config, E2eOptions};
 use crate::fields;
 use crate::window::{ECHO_AT, ECHO_SIZE, literal_colour};
 
-/// The saved scene's relation view: its Area.
 pub struct Relation {
     pub area: lince_scene::Pid,
     pub title: String,
-    /// The Area's centre, size and colour: what the window shows of it before anything else.
     pub pos: [f64; 2],
     pub size: [f32; 2],
     pub colour: u32,
     pub query: String,
-    /// The workspace's camera centre.
     pub camera: [f64; 2],
 }
 
 impl Relation {
-    /// The natural size of the Area's cards (`05o` §3).
     pub fn member_size(&self) -> [f32; 2] {
         crate::fixtures::CARD
     }
 }
 
-/// The relation Area of the saved scene: its query and place.
 pub fn relation(scene: &lince_scene::Scene) -> io::Result<Relation> {
     let area = scene
         .placements
@@ -77,7 +67,6 @@ pub fn relation(scene: &lince_scene::Scene) -> io::Result<Relation> {
     })
 }
 
-/// The relation view's Protein Area definition (subscription 1), from the saved settings.
 pub fn relation_def(
     scene: &lince_scene::Scene,
     rel: &Relation,
@@ -93,7 +82,6 @@ fn glyphs(prims: &[lince_wire::Prim]) -> usize {
         .count()
 }
 
-/// Runs the end-to-end path and returns its record.
 pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> {
     #[cfg(feature = "measure")]
     let t_start = Instant::now();
@@ -372,8 +360,6 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
 mod tests {
     use super::*;
 
-    /// The fixture's scene is what the end-to-end path reads: one relation view, its query, no
-    /// saved cards.
     #[test]
     fn the_relation_view_of_the_fixture_scene() {
         let daily: Vec<(String, String)> = (0..30)

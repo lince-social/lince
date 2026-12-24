@@ -1,6 +1,3 @@
-//! Emit two ordinary WebAssembly 1.0 exports in the import-free i32 subset.
-//! No source bytes are spliced into code. Page zero holds parameters and
-//! the expanded triangle list. The remaining pages map the read-only GLB.
 use lince_worker::guest::PAGE;
 
 pub const OUTPUT: usize = 64;
@@ -62,7 +59,6 @@ impl Code {
     }
 }
 
-/// Input length in word 0. Return the start of BIN data, relative to the GLB.
 pub fn container(size: usize) -> Vec<u8> {
     let mut c = Code::new();
     for (offset, n) in [(0, 0x46546c67), (4, 2), (16, 0x4e4f534a)] {
@@ -118,9 +114,6 @@ pub fn container(size: usize) -> Vec<u8> {
     c.module(size)
 }
 
-/// Word parameters are index start, vertex start, position stride, number of
-/// source positions and number of corners. Guest resolves each little-endian
-/// index, rejects non-finite positions, and emits packed triangle corners.
 pub fn triangles(size: usize, index_width: u32) -> Vec<u8> {
     let mut c = Code::new();
     c.bytes(&[0x02, 0x40, 0x03, 0x40]);

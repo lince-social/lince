@@ -1,5 +1,3 @@
-//! Settlement slices with local effects and compensation details for authorized viewers.
-
 use crate::ProteinError;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;

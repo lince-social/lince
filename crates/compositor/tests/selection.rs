@@ -1,6 +1,3 @@
-//! Clipboard round trips: program to program, the compositor's own selection to a program, and a
-//! program's selection read by the compositor. Data always travels through pipes the readers own.
-
 mod common;
 
 use std::os::fd::AsFd;
@@ -36,7 +33,6 @@ fn mapped_window(
     (surface, xdg, id)
 }
 
-/// A key delivered to the focused program; returns its serial as the program saw it.
 fn key_serial(h: &mut Harness, c: &mut Client, others: &mut Client) -> u32 {
     let down = h.comp.key(KEY_A, true);
     h.comp.forward_key(&down, 10);

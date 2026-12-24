@@ -1,5 +1,3 @@
-//! Frequency wire definitions and compiled schedule results.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -167,14 +165,10 @@ pub enum CompiledSchedule {
     Calendar { schedule: CalendarSchedule },
 }
 
-/// A compiled schedule and the identities of the definition and bound parameters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompiledFrequency {
-    /// Hash of the authored definition, including declared parameter defaults.
     pub revision_hash: CanonicalHash,
-    /// Hash of the effective values after applying overrides to the defaults.
     pub effective_parameter_hash: CanonicalHash,
-    /// Value bound to each declared parameter for this compilation.
     pub effective_parameters: BTreeMap<LocalId, FrequencyParameterValue>,
     pub schedule: CompiledSchedule,
 }
@@ -192,11 +186,9 @@ pub enum FrequencyCompileErrorKind {
     CanonicalizationFailed,
 }
 
-/// A compilation failure with a stable category and a path into the definition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrequencyCompileError {
     pub kind: FrequencyCompileErrorKind,
-    /// JSON pointer to the invalid value, or the empty pointer for the root.
     pub path: FailurePath,
     pub message: String,
 }

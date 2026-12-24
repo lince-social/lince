@@ -1,13 +1,3 @@
-//! Models (`02e` §11.2 "Models", `05af` step 3): glTF 2.0 / GLB imported on a background worker into
-//! the shared vertex and index arena's format, one mesh per material with a chain of detail levels,
-//! and a triangle BVH for collision and picking. Residency follows demand: the Stage adds a
-//! model's meshes to the arena only while a view needs it.
-//!
-//! Units and axes: glTF is metres, Y up, right-handed, counter-clockwise front faces. Meshes keep
-//! metres (an instance's pose scales them; the product's default import scale is 100 units per
-//! metre: DECISIONS.md W-51) and are converted to the world's z-up axes, which reverses the winding
-//! (W-04, W-42).
-
 use crate::bvh::TriBvh;
 use crate::gpu::Vertex;
 use crate::math::{Vec3, linear_to_srgb, oct_decode, oct_encode, pack_rgba8};
@@ -16,18 +6,13 @@ use crate::world::{Material, Object, ObjectId, ObjectKind, Pose, World};
 use std::path::Path;
 use std::sync::Arc;
 
-/// The importer that keeps every element (stage 076, D09.1): nodes, primitives and textures.
 pub mod elements;
 
-/// Largest model file accepted (the product's limit), and with its resources.
 pub const MAX_FILE_BYTES: u64 = 128 << 20;
 pub const MAX_PACKAGE_BYTES: u64 = 256 << 20;
-/// Detail levels built per mesh.
 pub const LEVELS: usize = 4;
-/// Meshes are not simplified below this many triangles.
 pub const MIN_TRIANGLES: usize = 96;
 
-/// A model that cannot be imported, with the reason shown to the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportError(pub String);
 
@@ -39,27 +24,16 @@ impl std::fmt::Display for ImportError {
 
 impl std::error::Error for ImportError {}
 
-/// One mesh of a model: its levels and the index of its material in [`ModelAsset::materials`].
 #[derive(Clone, Debug)]
 pub struct ModelMesh {
-    /// Shared with every world's arena it enters, which holds it without a copy (W-74).
     pub data: Arc<MeshData>,
-    /// Its bounds, computed at import so that a landing does not walk its vertices.
     pub bounds: Sphere,
     pub material: usize,
-    /// Its static collider's arcs, made at import (`MeshData::collision_arcs`, the Stage's DW-15),
-    /// at the level an instance of the records' default scale asks for (100 units a metre, W-51);
-    /// another scale's level: [`ModelMesh::collision_for`].
     pub collision: Option<crate::mesh::CollisionArcs>,
-    /// Each level's arcs, made the first time an instance's scale asks for that level, then shared
-    /// by the asset's clones (the default scale's level holds `collision` from import).
     physics: Arc<[std::sync::OnceLock<Option<crate::mesh::CollisionArcs>>]>,
 }
 
 impl ModelMesh {
-    /// Its static collider's arcs under an instance of scale `scale`: the level whose error, times
-    /// the scale, stays within [`crate::mesh::PHYSICS_ERROR`] world units (DW-16;
-    /// `MeshData::physics_level`), made once per level (main's one-off for World, 27 November).
     pub fn collision_for(&self, scale: f32) -> Option<crate::mesh::CollisionArcs> {
         let k = self.data.physics_level(scale);
         self.physics
@@ -69,25 +43,21 @@ impl ModelMesh {
     }
 }
 
-/// An imported model, ready to enter the arena.
 #[derive(Clone, Debug)]
 pub struct ModelAsset {
     pub meshes: Vec<ModelMesh>,
     pub materials: Vec<Material>,
     pub bounds: Sphere,
     pub collider: Arc<TriBvh>,
-    /// Triangles at full detail.
     pub triangles: u32,
 }
 
-/// A model's meshes and objects in a world.
 #[derive(Clone, Debug, Default)]
 pub struct Instance {
     pub meshes: Vec<MeshId>,
     pub objects: Vec<ObjectId>,
 }
 
-/// A model's meshes and material rows in one world, shared by its instances.
 #[derive(Clone, Debug, Default)]
 pub struct Entered {
     pub meshes: Vec<MeshId>,
@@ -95,8 +65,6 @@ pub struct Entered {
 }
 
 impl ModelAsset {
-    /// Builds a model from parts already in world axes and winding: detail chains, bounds and the
-    /// collider. Used by the importer and by procedural content.
     pub fn from_parts(
         parts: Vec<(Vec<Vertex>, Vec<u32>, usize)>,
         materials: Vec<Material>,
@@ -161,8 +129,6 @@ impl ModelAsset {
         }
     }
 
-    /// Puts the model into the arena and the world under `pose`: its materials become rows, each
-    /// mesh an object.
     pub fn instantiate(&self, world: &mut World, meshes: &mut Meshes, pose: Pose) -> Instance {
         let entered = self.enter(world, meshes);
         let objects = self.instance(&entered, world, meshes, pose);
@@ -172,14 +138,10 @@ impl ModelAsset {
         }
     }
 
-    /// Puts the model's meshes into the arena and its materials into the world, once per world:
-    /// its instances share them (W-67).
     pub fn enter(&self, world: &mut World, meshes: &mut Meshes) -> Entered {
         self.enter_with(meshes, |m| world.add_material(m))
     }
 
-    /// As [`ModelAsset::enter`], each material row's slot from `material` (a caller that frees and
-    /// reuses slots, W-68).
     pub fn enter_with(
         &self,
         meshes: &mut Meshes,
@@ -199,7 +161,6 @@ impl ModelAsset {
         }
     }
 
-    /// One instance under `pose`: an object per mesh, on what [`ModelAsset::enter`] put in.
     pub fn instance(
         &self,
         entered: &Entered,
@@ -229,7 +190,6 @@ impl ModelAsset {
     }
 }
 
-/// Decodes the base64 of a `data:` URI.
 fn base64(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() * 3 / 4);
     let mut acc = 0u32;
@@ -254,17 +214,14 @@ fn base64(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The 4 × 4 product of column-major matrices.
 fn mul(a: &[[f32; 4]; 4], b: &[[f32; 4]; 4]) -> [[f32; 4]; 4] {
     crate::math::mat4_mul(a, b)
 }
 
-/// Y up (glTF) to the world's z up.
 fn swap_yz(v: Vec3) -> Vec3 {
     Vec3::new(v.x, v.z, v.y)
 }
 
-/// Imports a glTF (JSON with resources beside it under `base`) or GLB document.
 pub fn import(bytes: &[u8], base: Option<&Path>) -> Result<ModelAsset, ImportError> {
     let gltf = gltf::Gltf::from_slice(bytes)
         .map_err(|e| ImportError(format!("Not a glTF 2.0 model: {e}")))?;
@@ -461,7 +418,6 @@ pub fn import(bytes: &[u8], base: Option<&Path>) -> Result<ModelAsset, ImportErr
     Ok(ModelAsset::from_parts(parts, materials))
 }
 
-/// Imports a `.gltf` or `.glb` file.
 pub fn import_file(path: &Path) -> Result<ModelAsset, ImportError> {
     let meta = std::fs::metadata(path).map_err(|e| ImportError(e.to_string()))?;
     if meta.len() > MAX_FILE_BYTES {
@@ -483,8 +439,6 @@ pub fn import_file(path: &Path) -> Result<ModelAsset, ImportError> {
 mod tests {
     use super::*;
 
-    /// A one-triangle glTF with its buffer in a data URI: positions (0,0,0), (1,0,0), (0,1,0)
-    /// facing +z in glTF (counter-clockwise seen from +z).
     fn triangle_gltf(double_sided: bool, node_scale: f32) -> Vec<u8> {
         let mut bin = Vec::new();
         for v in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
@@ -611,11 +565,6 @@ mod tests {
         );
     }
 
-    /// DW-16 (main's one-off for World, 27 November): physics takes the coarsest level within 2
-    /// world units after the instance's scale. The same sphere built in world units (radius 100,
-    /// placed at scale 1, as the H2 fixture's models) and in metres (radius 1, at the records' 100
-    /// units a metre) is 200 units across either way, and physics takes the same level of both — a
-    /// fixed 0.02 mesh units gave the first its finest level.
     #[test]
     fn a_models_physics_level_is_chosen_in_world_units_after_its_instances_scale() {
         let model = |radius: f32| {

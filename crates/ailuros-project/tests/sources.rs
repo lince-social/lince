@@ -1,10 +1,3 @@
-//! Package.lingua: every supported source family has a reader, a validator and a selection
-//! resolver, and a path no family claims stays intact and read-only.
-//!
-//! The valid samples are the bytes Lince itself writes — the six blank seeds and the published
-//! divider card — so the test proves the registry accepts what the editors produce, not what the
-//! test author guessed. Each family also gets one broken sample that must be refused by name.
-
 #[path = "../../ecad/tests/support/parts.rs"]
 mod fixture;
 #[path = "support/campaign.rs"]
@@ -28,7 +21,6 @@ const CARD: &str = concat!(
     "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
 );
 
-/// A supplier solid as it arrives: STEP AP214 text, imported byte for byte (04).
 const BRACKET_STEP: &str = "ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('a supplier bracket'),'2;1');
@@ -41,8 +33,6 @@ ENDSEC;
 END-ISO-10303-21;
 ";
 
-/// An accepted solid's export: STEP AP242 text (04).
-/// The measured record of the plate's solid, as `lince_world::cad::exchange::Record` writes it.
 const PLATE_RECORD: &str = r#"{
   "schema": "ailuros.solid-record/1",
   "part": "plate",
@@ -68,8 +58,6 @@ ENDSEC;
 END-ISO-10303-21;
 ";
 
-/// A delivery drawing (19) as `ailuros.drawing/1` writes it: one view holding the canonical
-/// dimensioned line of an 80 mm edge with ±0.3 mm, and one note.
 const CARRIER_DRAWING: &str = concat!(
     "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"ailuros.drawing/1\" ",
     "data-sheet=\"carrier\">\n",
@@ -83,7 +71,6 @@ const CARRIER_DRAWING: &str = concat!(
     "</svg>\n",
 );
 
-/// [`CARRIER_DRAWING`] with its drawn length changed by hand.
 const CARRIER_DRAWING_EDITED: &str = concat!(
     "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"ailuros.drawing/1\" ",
     "data-sheet=\"carrier\">\n",
@@ -97,8 +84,6 @@ const CARRIER_DRAWING_EDITED: &str = concat!(
     "</svg>\n",
 );
 
-/// A 3MF build: an OPC package with its content types, root relationship and one model part in
-/// millimetres.
 fn plate_3mf() -> Vec<u8> {
     use std::io::Write as _;
     let options = zip::write::SimpleFileOptions::default()
@@ -124,7 +109,6 @@ fn plate_3mf() -> Vec<u8> {
     zip.finish().expect("the package closes").into_inner()
 }
 
-/// One member of the published card.
 fn card(path: &str) -> Vec<u8> {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let mut bytes = Vec::new();
@@ -681,9 +665,6 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 }
 
-/// The parts fixture's red LED, fetched from a catalogue built in a scratch directory and packed
-/// as the closure a project keeps.
-/// One installation from `firmware/head/`, as `lince_ailuros::firmware::origin` writes it.
 const FIRMWARE_INSTALLATION: &str = r#"{
   "schema": "ailuros.firmware-installation/1",
   "project": "Head",
@@ -702,7 +683,6 @@ const FIRMWARE_INSTALLATION: &str = r#"{
 }
 "#;
 
-/// One enrollment from `firmware/head/`, as `lince_ailuros::firmware::origin` writes it.
 const FIRMWARE_ENROLLMENT: &str = r#"{
   "schema": "ailuros.firmware-enrollment/1",
   "project": "Head",
@@ -719,7 +699,6 @@ const FIRMWARE_ENROLLMENT: &str = r#"{
 }
 "#;
 
-/// One camera bound at placement `p1`, as `lince_ailuros::bench::Bindings::bytes` writes it.
 const BENCH_DEVICES: &str = r#"{
   "schema": "lince.bench-devices/1",
   "bindings": [

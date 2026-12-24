@@ -1,18 +1,3 @@
-//! The calendar (C1–C80): a month of 42 day cells, with year and month choosers, the wheel moving
-//! by months, a period chosen by day clicks, and the Records of a chosen Protein Area placed on
-//! their days.
-//!
-//! **Data.** The calendar runs its own live query ([`query`]): the linked Area's query restricted
-//! to the shown month in the calendar's time zone; the backend places timestamps on their local
-//! dates, so rows carry `start_date` and `due_date` as days, plus `origin` ("projection" for a
-//! Karma forecast, whose `source_record` is the Record it came from) and the projected `amount`.
-//! One Record's date changing is one patch: it moves one entry between two cells and nothing else
-//! is rebuilt (`05aj` §3). Navigating or changing the zone changes the query's range.
-//!
-//! **Changed from the earlier calendar** (PARITY C): each day cell lists all its entries in a list that
-//! scrolls inside the cell (no month-wide pages); the calendar never changes the Area's settings;
-//! today's mark moves when the Program's day changes; closing the calendar is the shell's.
-
 use crate::date::{
     civil_from_days, days_from_civil, days_in_month, iso, month_index, month_of_index, weekday,
 };
@@ -28,14 +13,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Emitted by every accepted day click (C47), with the day as "YYYY-MM-DD" (`Arc<str>`).
 pub const DATE_SELECTED: &str = "Date selected";
-/// Emitted by the calendar's "×" ("Close calendar", C73) with its item (`ItemId`): the Program
-/// asks the deletion confirmation for it, as for any canvas item.
 pub const CLOSE_ITEM: &str = "close-item";
-/// The operation the tutorial sees when an entry opens its Record (C78).
 pub const OP_OPEN_DATED: &str = "open a dated Record";
-/// The fields a calendar row carries.
 pub const FIELDS: [&str; 6] = [
     "head",
     "start_date",
@@ -61,35 +41,26 @@ pub const MONTHS: [&str; 12] = [
 pub const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 pub const START_AFTER_END: &str = "Start is after end";
 pub const END_BEFORE_START: &str = "End is before start";
-/// The first and last months the calendar shows (C37).
 pub const FIRST: (i32, u32) = (1, 1);
-/// A day cell's border ("Sand border").
 pub(crate) const SAND_BORDER: u32 =
     lince_controls::theme::token(lince_controls::theme::Token::SandBorder);
-/// An entry's row in a day's list: its button (14 px text, 1 px padding, the border) and nothing
-/// more.
 const ENTRY_H: f32 = 22.0;
 pub const LAST: (i32, u32) = (9999, 12);
 
-/// A Protein Area the calendar can link (C54): its name and its query.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AreaRef {
     pub name: Arc<str>,
     pub query: Arc<str>,
 }
 
-/// The calendar's settings, saved with the workspace (C74).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CalendarDef {
     pub sub: SubId,
     pub area: Option<AreaRef>,
-    /// An exact IANA name; a new calendar uses "UTC" (C51).
     pub zone: Arc<str>,
-    /// The month shown; `None`: the current month (C42).
     pub month: Option<(i32, u32)>,
     pub start: Option<i32>,
     pub end: Option<i32>,
-    /// Day clicks set the end, not the start (C44).
     pub setting_end: bool,
 }
 
@@ -107,8 +78,6 @@ impl CalendarDef {
     }
 }
 
-/// The live query of a calendar: the Area's query restricted to the month that starts on day
-/// `first` and ends before day `next`, in `zone`.
 pub fn query(area: &str, zone: &str, first: i32, next: i32) -> Arc<str> {
     crate::queries::BoardQuery::Calendar {
         from: first,
@@ -119,18 +88,15 @@ pub fn query(area: &str, zone: &str, first: i32, next: i32) -> Arc<str> {
     .to_query()
 }
 
-/// Which chooser replaces the grid (C11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Chooser {
     None,
-    /// Twelve years from this one.
     Year(i32),
     Month,
     Zone,
     Protein,
 }
 
-/// The calendar's view state, kept apart from its rows (`PerItem`).
 pub struct State {
     pub month: Signal<i32>,
     pub start: Signal<Option<i32>>,
@@ -140,9 +106,7 @@ pub struct State {
     pub zone: Signal<Arc<str>>,
     chooser: Signal<Chooser>,
     error: Signal<Arc<str>>,
-    /// The last zone a query loaded with: a refused zone returns to it (C50).
     zone_ok: std::cell::RefCell<Arc<str>>,
-    /// Wheel steps not yet a whole month (C38).
     wheel: Cell<f32>,
 }
 
@@ -166,7 +130,6 @@ impl State {
         }
     }
 
-    /// The settings to save (C74): the month, the period, which end is set, the Area, the zone.
     pub fn saved(&self, w: &World, sub: SubId) -> CalendarDef {
         let m = w.peek(self.month).unwrap_or(0);
         CalendarDef {
@@ -181,8 +144,6 @@ impl State {
     }
 }
 
-/// What the calendar shares with the rest of the boards: today (the Program's local date) and
-/// the Protein Areas of the canvas and workspace (the Program's).
 pub struct Env {
     pub today: Signal<i32>,
     pub areas: Signal<Vec<AreaRef>>,
@@ -198,11 +159,9 @@ struct F {
     source: Option<FieldId>,
 }
 
-/// An entry of a day: its row, the Record it opens, its label and its name.
 #[derive(Clone, Debug, PartialEq)]
 struct Entry {
     key: RowKey,
-    /// The row's place in the answer: entries of a day keep the answer's order (C33).
     pos: u32,
     opens: RecordId,
     label: Arc<str>,
@@ -213,8 +172,6 @@ struct Cal {
     st: Rc<State>,
     env: Rc<Env>,
     sub: SubId,
-    /// Each of the 42 cells' entries: set only when they change, so a date moving between two
-    /// days runs those two cells and no other (`05aj` §3).
     cells: Vec<Signal<Vec<Entry>>>,
     date_selected: EventName,
     open_record: EventName,
@@ -227,7 +184,6 @@ fn first_day(month: i32) -> (i32, i32) {
     (first, first + days_in_month(y, m) as i32)
 }
 
-/// The day shown in cell `i` (0–41) of `month`, if any: weeks start on Monday (C5, C6).
 fn day_of_cell(month: i32, i: u32) -> Option<i32> {
     let (first, next) = first_day(month);
     let d = first - weekday(first) as i32 + i as i32;
@@ -247,9 +203,6 @@ fn day(w: &mut World, r: RecordId, f: Option<FieldId>) -> Result<Option<i32>, ()
     }
 }
 
-/// What one row contributes: the days of the shown month it is on, and its entry (C16–C19,
-/// C29–C31). `None`: not drawn (no date, an unreadable one, a start after the due date) or
-/// outside the month.
 fn contribution(
     w: &mut World,
     f: F,
@@ -315,7 +268,6 @@ fn contribution(
     ))
 }
 
-/// Sets the cell of day `d` of `month`, if it shows one, to that day's entries.
 fn publish_day(
     w: &mut World,
     cells: &[Signal<Vec<Entry>>],
@@ -331,7 +283,6 @@ fn publish_day(
     }
 }
 
-/// The calendar's rows under the item's root.
 pub fn calendar(w: &mut World, root: NodeIdx, def: &CalendarDef, st: Rc<State>, env: Rc<Env>) {
     let f = F {
         head: w.schema.id("head"),
@@ -574,8 +525,6 @@ fn step_month(w: &mut World, cal: &Cal, by: i32) {
     }
 }
 
-/// A calendar button, as the product's: bordered, 7 × 4 px padding, at least 28 × 28 px, a 14 px
-/// label on one line.
 pub(crate) fn named_button(
     w: &mut World,
     parent: NodeIdx,
@@ -599,7 +548,6 @@ pub(crate) fn named_button(
     b
 }
 
-/// A calendar button's layout from `l`.
 pub(crate) fn button_layout(l: LayoutStyle) -> LayoutStyle {
     LayoutStyle {
         min: [28.0, 28.0],
@@ -608,7 +556,6 @@ pub(crate) fn button_layout(l: LayoutStyle) -> LayoutStyle {
     }
 }
 
-/// A row of the calendar's buttons, 4 px apart, centred.
 pub(crate) fn button_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(parent, NodeKind::Box, button_row_layout(), Visual::NONE)
 }
@@ -620,7 +567,6 @@ fn button_row_layout() -> LayoutStyle {
         .align(Align::Start, Align::Centre)
 }
 
-/// `l` 4 px below the row before it: the calendar's rows' gap, kept by the row that follows.
 fn below(l: LayoutStyle) -> LayoutStyle {
     LayoutStyle {
         padding: [l.padding[0], l.padding[1] + 4.0, l.padding[2], l.padding[3]],
@@ -628,7 +574,6 @@ fn below(l: LayoutStyle) -> LayoutStyle {
     }
 }
 
-/// "‹ {year} › ‹ {month} › ×" (C2, C36, C37, C39, C40, C73).
 fn header(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) {
     let row = button_row(w, col);
     let c = cal.clone();
@@ -704,7 +649,6 @@ fn toggle(w: &mut World, cal: &Cal, to: Chooser) {
     w.set(cal.st.chooser, if same { Chooser::None } else { to });
 }
 
-/// "Start: …", "End: …", "×", "Protein", the zone (C4, C44–C46, C49, C54).
 fn period_row(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) -> NodeIdx {
     let row = button_row(w, col);
     for (end, label, name) in [
@@ -768,8 +712,6 @@ fn period_row(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) -> NodeIdx {
     row
 }
 
-/// A day click (C45, C47): sets the chosen end, refused when it would cross the other end; each
-/// accepted click emits "Date selected".
 fn select_day(w: &mut World, cal: &Cal, d: i32) {
     let (start, end, setting_end) = (
         w.peek(cal.st.start).flatten(),
@@ -797,7 +739,6 @@ fn select_day(w: &mut World, cal: &Cal, d: i32) {
     );
 }
 
-/// The weekdays, the grid and the footer, or the open chooser in their place (C11).
 fn body(w: &mut World, col: NodeIdx, cal: &Rc<Cal>) {
     let slot = w.node(
         col,
@@ -875,8 +816,6 @@ fn grid(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>) {
     footer(w, slot, cal);
 }
 
-/// A day cell (C26–C33): the day as a button ("24 •" for today), and its entries in a list that
-/// scrolls inside the cell (C34 changed). Cells outside the month are empty.
 fn cell(w: &mut World, line: NodeIdx, cal: &Rc<Cal>, i: u32) {
     let c = cal.clone();
     let d_of = move |w: &mut World| day_of_cell(w.get(c.st.month), i);
@@ -1016,8 +955,6 @@ fn cell(w: &mut World, line: NodeIdx, cal: &Rc<Cal>, i: u32) {
     });
 }
 
-/// "{state} · {N} Records · {zone}" with an Area linked (C9, C22, C23); "Protein Area
-/// unavailable" when the linked Area is gone (C10); nothing without an Area (C56).
 fn footer(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>) {
     let c = cal.clone();
     let linked = w.memo(move |w| w.get(c.st.area).is_some());
@@ -1054,7 +991,6 @@ fn footer_line(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>) {
     });
 }
 
-/// The open chooser (C39, C40, C49, C54) with "×" ("Close selector").
 fn chooser(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>, which: Chooser) {
     let outer = w.node(
         slot,

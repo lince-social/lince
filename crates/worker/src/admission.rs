@@ -1,16 +1,8 @@
-//! Admission (E1, R0541): memory and cores are reserved before a worker is dispatched, and given
-//! back when its lease is dropped — after the worker has ended, never before.
-//!
-//! [`Lease`] is the seam: the frame-adjacent pool of stage 018 mints leases with [`Lease::new`]
-//! and its own release; [`Budget`] is a plain pool for callers outside it (the Laboratory, the
-//! tests).
-
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::limits::{Limits, MIB};
 
-/// Memory and cores held for one worker.
 pub struct Lease {
     memory: u64,
     cores: u32,
@@ -18,7 +10,6 @@ pub struct Lease {
 }
 
 impl Lease {
-    /// A lease of `memory` bytes and `cores` cores; `release` runs once, when it is dropped.
     pub fn new(memory: u64, cores: u32, release: impl FnOnce() + Send + 'static) -> Lease {
         Lease {
             memory,
@@ -35,7 +26,6 @@ impl Lease {
         self.cores
     }
 
-    /// Whether it holds at least what `limits` let a worker use.
     pub fn covers(&self, limits: &Limits) -> bool {
         self.memory >= limits.memory && self.cores >= limits.cores
     }
@@ -59,14 +49,12 @@ impl fmt::Debug for Lease {
     }
 }
 
-/// What is free in a pool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Free {
     pub memory: u64,
     pub cores: u32,
 }
 
-/// A pool of memory and cores that leases are reserved from.
 #[derive(Clone, Debug)]
 pub struct Budget {
     free: Arc<Mutex<Free>>,
@@ -79,7 +67,6 @@ impl Budget {
         }
     }
 
-    /// A lease covering `limits`, or why not: the pool is not grown and nothing is evicted.
     pub fn reserve(&self, limits: &Limits) -> Result<Lease, Saturated> {
         let mut free = self.free.lock().unwrap_or_else(PoisonError::into_inner);
         if free.memory < limits.memory || free.cores < limits.cores {
@@ -107,7 +94,6 @@ impl Budget {
     }
 }
 
-/// A reservation the pool could not cover.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Saturated {
     pub wanted: Free,

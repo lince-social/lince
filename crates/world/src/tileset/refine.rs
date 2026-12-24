@@ -1,19 +1,3 @@
-//! One view's refinement of one layer, frame by frame: select, keep, ask the pool, publish.
-//!
-//! Each frame [`Refinement::frame`] takes the pool's finished results, selects with the view
-//! ([`super::select`]), marks what is drawn as used, asks for what is missing and releases what
-//! became obsolete. A missing product goes through three jobs on the one admitted pool: **build**
-//! (made from the layer as it is now, then encoded — skipped when the encoded cache already holds
-//! a current one), **decode** (the byte form read back, every limit checked) and **upload** (the
-//! product staged as the arena's mesh, admitted under the frame's upload budget). The root is
-//! asked for at coarse priority and pinned; children at refinement priority by projected error; a
-//! drawn tile whose product predates an edit is asked for again at edit priority, and stays drawn
-//! until the new product lands. A request the view no longer wants is cancelled, and a result
-//! whose revision is no longer current never publishes.
-//!
-//! The work done on the calling thread is the selection and the bookkeeping; its time is measured
-//! per frame ([`FrameReport::work_ns`]).
-
 use super::build::build;
 use super::id::TileId;
 use super::payload::{Product, Sizes, decode, encode};
@@ -27,16 +11,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-/// Frames an unused product is kept before it is obsolete.
 pub const GRACE_FRAMES: u64 = 30;
-/// A view's capacity for decoded products.
 pub const CAPACITY_BYTES: usize = 96 << 20;
 
-/// Encoded products by layer, tile and revision: the disk cache's place in this slice (the
-/// compressed form is what is retained; decoded products are released).
 pub type Encoded = Arc<Mutex<HashMap<(u32, TileId, u64), Arc<[u8]>>>>;
 
-/// What a job sent back.
 enum Done {
     Built {
         tile: TileId,
@@ -60,28 +39,20 @@ enum Done {
     },
 }
 
-/// What one frame did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FrameReport {
     pub frame: u64,
     pub drawn: usize,
     pub wanted: usize,
     pub deepest: u8,
-    /// Jobs asked of the pool this frame.
     pub submitted: usize,
-    /// Tiles whose products were published this frame.
     pub resident_now: Vec<TileId>,
-    /// Tiles whose products became obsolete and were released this frame.
     pub obsolete_now: Vec<TileId>,
-    /// Requests cancelled because the view no longer wants them.
     pub cancelled: usize,
-    /// Results dropped because their tile changed since they were asked for.
     pub stale: usize,
-    /// Time on the calling thread, nanoseconds.
     pub work_ns: u64,
 }
 
-/// Counters since the refinement started.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RefineStats {
     pub built: u64,
@@ -91,15 +62,12 @@ pub struct RefineStats {
     pub cancelled: u64,
     pub stale: u64,
     pub refused: u64,
-    /// Results that arrived for a request already given up.
     pub late: u64,
     pub staged_bytes: u64,
     pub decoded_bytes: u64,
-    /// Sizes of every product built.
     pub sizes: Sizes,
 }
 
-/// One view's refinement of one layer.
 pub struct Refinement {
     pub layer: LayerId,
     selector: Selector,
@@ -108,7 +76,6 @@ pub struct Refinement {
     selection: Selection,
     frame: u64,
     encoded: Encoded,
-    /// Tiles with a job chain in flight, and the revision asked for.
     inflight: HashMap<TileId, u64>,
     tx: Sender<Done>,
     rx: Receiver<Done>,
@@ -127,7 +94,6 @@ impl std::fmt::Debug for Refinement {
 }
 
 impl Refinement {
-    /// A refinement of `layer`, sharing the encoded cache `encoded` with others.
     pub fn new(layer: LayerId, encoded: Encoded) -> Refinement {
         let (tx, rx) = channel();
         Refinement {
@@ -145,22 +111,18 @@ impl Refinement {
         }
     }
 
-    /// The last selection.
     pub fn selection(&self) -> &Selection {
         &self.selection
     }
 
-    /// Requests in flight.
     pub fn inflight(&self) -> usize {
         self.inflight.len()
     }
 
-    /// Whether every wanted product is resident and no request is in flight.
     pub fn settled(&self) -> bool {
         self.inflight.is_empty() && self.selection.wants.is_empty()
     }
 
-    /// One frame of `view` over the layer as `sources` hold it now, on `pool`.
     pub fn frame(&mut self, sources: &Sources, view: &View, pool: &Workers) -> FrameReport {
         let t0 = Instant::now();
         self.frame += 1;
@@ -235,7 +197,6 @@ impl Refinement {
         report
     }
 
-    /// Asks for `tile`: a decode when the encoded cache holds a current product, else a build.
     fn ask(
         &mut self,
         layer: &Layer,
@@ -422,8 +383,6 @@ impl Refinement {
         )
     }
 
-    /// Takes every finished result: builds go to the cache and on to decoding, decodes on to
-    /// uploading, uploads into the kept products (if still current and still asked for).
     fn take_results(&mut self, layer: &Layer, pool: &Workers, report: &mut FrameReport) {
         while let Ok(done) = self.rx.try_recv() {
             match done {
@@ -505,7 +464,6 @@ impl Refinement {
     }
 }
 
-/// Decoded bytes a build of `layer`'s tile is expected to hold.
 fn estimate(layer: &Layer) -> usize {
     match &*layer.data {
         Data::Height(_) => {

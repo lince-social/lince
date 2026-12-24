@@ -1,10 +1,3 @@
-//! A program that sets the content library's root (`content::set_library_root`) loads the external
-//! handbook without reading or writing `$XDG_CONFIG_HOME/lince`. The configuration directory holds a
-//! catalogue and a reference list that make any read of them fail the load (the control run, without
-//! a root, shows that they do); with the root set the handbook loads, nothing in the configuration
-//! directory is added or changed, and the catalogue is kept under the root instead. Each run is a
-//! child process: the content and the root are loaded and set once per process.
-
 use std::{
     path::{Path, PathBuf},
     process::Command,
@@ -12,7 +5,6 @@ use std::{
 
 const TEST: &str = "a_library_root_keeps_the_configuration_directory_untouched";
 
-/// Every file under `dir` with its bytes, by its path relative to `dir`, in order.
 fn contents(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut out = Vec::new();
     let mut pending = vec![dir.to_path_buf()];
@@ -31,7 +23,6 @@ fn contents(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// A configuration directory whose library catalogue and references cannot be read.
 fn poisoned(config: &Path) {
     let files = config.join("lince/files");
     std::fs::create_dir_all(&files).unwrap();

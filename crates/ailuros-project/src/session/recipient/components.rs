@@ -1,5 +1,3 @@
-//! Component terms cover the linked asset even when its library is local.
-//! A board and sheet can contain embedded copies of a restricted asset.
 use super::{Session, public_text};
 use lince_ecad::{
     catalogue::{

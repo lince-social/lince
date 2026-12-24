@@ -1,5 +1,3 @@
-//! Selection shortcuts use the same requests as Laboratory. The editor
-//! displays only the chosen page. Authority and lifecycle stay with Cell.
 use super::*;
 
 pub(super) fn tools(w: &mut World, p: NodeIdx, e: Editor, reads: Value) {

@@ -1,5 +1,3 @@
-//! A station map is an observation of a specific enclosure revision. Changing
-//! the scene asks for new observations, never a numerical RF prediction.
 use super::super::{
     assembly::{handoff, model},
     studies::{

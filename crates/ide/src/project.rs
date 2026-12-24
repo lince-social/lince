@@ -1,6 +1,3 @@
-//! The search through the project's files on disk. The project's folders are the embedded File
-//! Explorer's (`view`): it lists them, opens their files in tabs and changes files.
-
 use crate::MAX_ROOTS;
 use crate::runs::{IdeRun, Match, Matches, place};
 use crate::state::{self, Kept};
@@ -16,20 +13,15 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A match's row height: the old explorer's 30.
 const ROW_H: f32 = 30.0;
-/// The longest line of a match shown.
 const MAX_LINE: usize = 160;
 
-/// The project's state apart from the rows.
 pub(crate) struct State {
-    /// The search under way, what it found, and what was typed.
     searching: Cell<Option<MutationId>>,
     pub matches: Signal<Rc<Matches>>,
     pub query: RefCell<Arc<str>>,
     pub case: Signal<bool>,
     pub word: Signal<bool>,
-    /// The search panel was just opened by the user.
     pub focus: Cell<bool>,
 }
 
@@ -46,7 +38,6 @@ impl State {
     }
 }
 
-/// "Search files": the lines of the project's files on disk that hold the needle.
 pub(crate) fn search(w: &mut World, k: &Rc<Kept>, needle: &str) {
     let roots: Vec<Arc<str>> = w
         .peek(k.roots)
@@ -105,14 +96,12 @@ pub(crate) fn search(w: &mut World, k: &Rc<Kept>, needle: &str) {
     });
 }
 
-/// A match is opened in a tab, the caret on it once the text is there.
 fn open_match(w: &mut World, k: &Rc<Kept>, m: &Match) {
     *k.target.borrow_mut() = Some((m.file.clone(), m.line, m.column));
     state::open(w, k, m.file.clone(), Arc::from(place::name_of(&m.file)));
     state::seek(w, k);
 }
 
-/// The project search's panel: the needle, how it compares, and what was found.
 pub(crate) fn search_panel(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let head = look::row(w, parent, 8.0);
     let initial = k.project.query.borrow().clone();

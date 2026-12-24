@@ -1,5 +1,3 @@
-//! Nonblocking assignments sample one settled state per timestamp. Unknown
-//! guards merge the possible writes bit by bit, including the hold path.
 use super::*;
 
 #[derive(Debug, Clone, Copy)]

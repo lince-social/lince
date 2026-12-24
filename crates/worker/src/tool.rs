@@ -1,161 +1,3 @@
-//! Reviewed external tool adapters: the only way KiCad, ngspice, Icarus, OpenROAD, Cargo or
-//! esptool is allowed to run (Ailuros Authoring, "Choose and qualify tools").
-//!
-//! A registered Rust method ([`crate::child::Method`]) is a pure function inside an already
-//! confined worker; it cannot start a program. A foreign tool is a **different program**, so each
-//! supported invocation is declared here as an [`Adapter`] with
-//!
-//! - **explicit input handles** ([`Adapter::inputs`]), every one of which must be supplied;
-//! - **fixed argument construction** ([`Adapter::arguments`]): every word of `argv` is either a
-//!   `&'static str` this file wrote or a path under the invocation's own scratch folder. A value
-//!   a caller chose is matched against the adapter's closed set and then **thrown away**: the
-//!   word that reaches `argv` is the adapter's own static. No caller string is ever pushed;
-//! - **required runtime files** ([`Adapter::runtime`]), by role, so a Tools view can say what is
-//!   missing instead of failing mid-run;
-//! - **resource reservation**: [`run`] takes a [`Lease`](crate::admission::Lease) from the
-//!   caller's [`Budget`] before anything is started, and drops it on every path;
-//! - **staged outputs** ([`Adapter::outputs`]): a declared name is validated before adoption and
-//!   an undeclared file is discarded, never adopted. One declared output may be a **directory**
-//!   instead of a file ([`PRODUCES_A_DIRECTORY`] — `cargo.vendor`'s vendored registry and
-//!   `cargo.build`'s target directory): a
-//!   tree is not something a content store can hold, so it is moved out of staging to the
-//!   destination the caller named ([`Invocation::produces_into`]) and a job with no destination
-//!   is unavailable rather than producing a tree nobody kept;
-//! - **termination of descendants**: see below.
-//!
-//! # What this module deliberately refuses
-//!
-//! - **No execution on open.** [`prepare`] builds paths, writes input bytes and assembles `argv`.
-//!   It starts no process, reads no configuration file and evaluates no script. Nothing here is
-//!   reachable from a file-open path: an opener may ask for an [`Invocation`], but only an
-//!   explicit [`run`] starts a program, and only with a provider the builder selected by hand
-//!   ([`profile::Profile::select`]).
-//! - **No caller text in `argv`.** See [`Invocation::only_fixed_parts`], which a test asserts.
-//! - **No degraded run.** Every adapter declares [`Requirement::Confined`]. When the kernel did
-//!   not hold a limit the job is [`Outcome2::Unavailable`], naming the holds; it is never run
-//!   with the missing limit ignored.
-//! - **No partial publication.** On any outcome other than a validated completion, nothing is
-//!   handed to the content store and the lease is released. The previously adopted result stays
-//!   where it is: this layer only ever adds to the store.
-//!
-//! # Termination of descendants
-//!
-//! The adapter adds nothing of its own: [`crate::launcher`] already covers it, and each
-//! mechanism is named here so a reviewer can check it.
-//!
-//! 1. `Command::process_group(0)` puts the tool in its own process group; `Worker::end` sends
-//!    `SIGKILL` to that group, so a tool's children die with it.
-//! 2. `PR_SET_PDEATHSIG` with `SIGKILL`, set between fork and exec, kills the tool if the thread
-//!    that launched it ends first.
-//! 3. The cgroup leaf's `cgroup.kill` ends every task in the leaf, including a descendant that
-//!    left its process group; `Leaf::remove` then waits for the leaf to empty.
-//! 4. A pidfd on the tool itself is signalled when the group kill did not reap it.
-//!
-//! Only (1), (2) and (4) are available without a delegated cgroup, which is why a missing cgroup
-//! is a missing `processes` hold and therefore an unavailable job.
-//!
-//! # How one tool is dispatched
-//!
-//! [`run`] builds a [`ToolRequest`](crate::launcher::ToolRequest) and gives it to
-//! [`Launcher::run_tool`], which starts **this program's own confining shim**
-//! ([`crate::child::exec_tool`]), tells it the program's path, waits for the one confinement
-//! report, and only then lets the shim `exec` the reviewed program. Five facts of that path shape
-//! every adapter here:
-//!
-//! - **the tool's working directory is the launcher's staging folder.** The launcher replaces
-//!   [`ToolJob::work`](crate::protocol::ToolJob::work) with the folder it made, confines the tool
-//!   to it and makes it the working directory, so an [`Arg::Output`] is a **relative** name: the
-//!   tool writes it beside itself and the launcher adopts it by hash. An [`Arg::Input`] stays an
-//!   absolute path inside this invocation's own read-only input folder, which travels in
-//!   [`readable_here`];
-//! - **any exit the tool reached completes.** [`Outcome::Failed`] from the launcher means a
-//!   signal, a missing program or a shim that would not confine itself. The number the tool
-//!   exited with arrives in [`JobResult::Tool`] and is read here, never inferred from a message;
-//! - **standard output is captured to a file**, not discarded. [`Adapter::stdout`] and
-//!   [`Adapter::stderr`] name the two capture files, and the launcher reads them back bounded by
-//!   [`MAX_CAPTURE`]. A capture past that cap is **reported as truncated and never silently
-//!   cut**, and [`interpret`] refuses to read a truncated capture as a complete report: a verdict
-//!   a Record takes from standard output ([`Adapter::from_stdout`]) is a malformed output then,
-//!   not a clean result;
-//! - **what the tool may open is declared, by path.** [`Adapter::runtime`] names the dynamic
-//!   loader, the library directories, the data files and the helper programs one reviewed
-//!   invocation opens; the shim grants read **and execute** over exactly those, and over nothing
-//!   else. The program itself the shim adds, and with it the files its own ELF names to start
-//!   it — its interpreter and shared objects, one file each ([`loaded_readable`]), which is how a
-//!   program from a Nix store starts at all. An under-declared `runtime` shows up as the tool
-//!   failing to start, which is the safe direction: the kernel refuses instead of this module
-//!   guessing;
-//! - **a directory is writable and executable only where a capability declares it.** Staging is
-//!   writable and not executable; a declared readable path is readable and executable. The one
-//!   exception is an adapter that declares [`Adapter::runs_what_it_writes`] — today `cargo.build`
-//!   alone, because a compiler that builds a program and then runs it (a Cargo build script) is a
-//!   code-execution tool by definition. It is then given
-//!   [`Access::ReadWriteExecute`](crate::landlock::Access::ReadWriteExecute) over **its own
-//!   staging folder and nothing else**: a fresh tree, removed when the job ends, with no network,
-//!   the same memory, CPU, process and descriptor ceilings, and no path outside that tree and its
-//!   declared read-only inputs. The grant is declared in [`RUNS_WHAT_IT_WRITES`], reported in the
-//!   Tools view ([`profile::Capability::runs_what_it_writes`]) and in every job's
-//!   [`Enforcement`] (`staging: executable, as cargo.build declares`), so no reader has to find
-//!   it in the code;
-//! - **no network, except where a capability declares one.** Every job runs in a network
-//!   namespace with no interfaces. The one exception is a dependency fetch, which has nothing to
-//!   fetch from without a network: [`NEEDS_NETWORK`] names it, [`Adapter::needs_network`] is the
-//!   one way to ask, the launcher carries it to the shim as one word of its argv
-//!   ([`crate::child::NETWORK`], visible in `ps`), and every job's [`Enforcement`] says which it
-//!   was (`interfaces: reachable, as cargo.vendor declares`, with
-//!   [`Trust::ConfinedWithNetwork`](crate::limits::Trust::ConfinedWithNetwork)). The grant is
-//!   **two-sided** and both sides are declared by that one capability: the namespace with
-//!   interfaces, and the reviewed system-call exception that admits `socket`, `connect` and
-//!   `bind` ([`crate::seccomp::NETWORK_CALLS`]) and keeps every other refusal. Either side alone
-//!   leaves the job unable to fetch rather than unconfined. Nothing else about such a job
-//!   changes: every other system call `REFUSED` lists ends it exactly as it ends any other job,
-//!   and the job's `system calls` hold names the exception and the capability that declared it.
-//!
-//! # A tool that reads a project tree
-//!
-//! Most adapters take named input handles: one file per role, written into the invocation's own
-//! read-only input folder under the role's name. A compiler does not work that way — Cargo wants a
-//! `Cargo.toml` with its `Cargo.lock` and `src/` beside it, and a renamed handle is not a project.
-//! The capabilities that need one are listed in [`STAGES_A_TREE`]; their closure is a
-//! [`Closure`] tree ([`Closure::add_at`]) and [`prepare_tree`] writes it into the **same**
-//! invocation folder with its paths intact, so the tool opens the project it expects and `Drop`
-//! still removes every byte of it.
-//!
-//! Two bounds change with it, and both are stated rather than dropped:
-//!
-//! - **[`MAX_INPUTS`] does not bound a tree**, because a tree member is a file in a folder and not
-//!   a descriptor the launcher passes. [`crate::closure::admit`] bounds it by the file count and
-//!   the byte total instead ([`Closure::check_tree`]), counted together with the flat members;
-//! - **the adapter may write one member of its own** ([`WRITES_ITS_OWN`]), from a fixed template
-//!   here, after the caller's tree is staged. A caller's tree that already holds that path is
-//!   refused rather than overwritten, and the one directory such a template names is a declared
-//!   read-only path the shim grants, never a word of `argv`.
-//!
-//! # The disposable copy is inherent
-//!
-//! The Records ask for KiCad to run "on a disposable copy" of the project. Nothing here can do
-//! otherwise: [`prepare`] writes each declared input handle's bytes into an invocation folder of
-//! its own, read-only, and `argv` names those paths. **No original directory grant reaches the
-//! tool**, there is no path back to the builder's project, and [`Invocation`]'s `Drop` removes
-//! the copy. A sibling file the builder never declared cannot be read, because it was never
-//! written.
-//!
-//! # A found violation is not a failure
-//!
-//! `kicad-cli`'s `--exit-code-violations` makes a non-zero exit the tool's **expected** signal
-//! that it found something, not a sign that the tool broke. An adapter that passes it sets
-//! [`Adapter::exit_code_violations`]; [`interpret`] then reads a non-zero exit as
-//! [`Outcome2::Completed`] carrying the violations as diagnostics **when the declared report
-//! validates**, and as [`Outcome2::Failed`] when no readable report came back. Reading it the
-//! other way round would turn a found short into an infrastructure error.
-//!
-//! # An adapter publishes nothing
-//!
-//! A validated output is **staged for review**, not published. [`run`] hands it to the caller's
-//! [`Adopt`] store by hash and returns its name; whether it becomes a delivery is the project
-//! session's decision, taken after the independent readback findings are shown. Nothing in this
-//! module offers an export, writes into a project or marks a revision.
-
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
@@ -193,11 +35,8 @@ pub use version::prepare_version;
 
 use profile::Provider;
 
-/// Names each invocation's scratch folder in this process.
 static SERIAL: AtomicU64 = AtomicU64::new(0);
 
-/// Every limit an [`Enforcement`] names, in its order. Used when no worker ever reported one:
-/// then none of them is held.
 pub const HOLDS: [&str; 6] = [
     "memory",
     "cpu",
@@ -207,18 +46,8 @@ pub const HOLDS: [&str; 6] = [
     "network",
 ];
 
-/// The most bytes one declared output may hold. A larger artifact needs a streaming validator,
-/// which no adapter declares yet.
 pub const MAX_OUTPUT_BYTES: u64 = 64 * crate::limits::MIB;
 
-/// The dynamic loader and the shared-library directories a dynamically linked program opens
-/// before its own first instruction runs. Every adapter's [`Adapter::runtime`] is added to these,
-/// and the whole set is what the shim grants read **and execute** over.
-///
-/// It is an explicit, reviewed list and not a wildcard: there is no pattern, no `PATH` and no
-/// "everything under `/usr`". A path this host does not have is simply not granted
-/// ([`readable_here`]), which narrows the grant and never widens it; a path the tool needs and no
-/// adapter declared shows up as the tool failing to start.
 pub const LOADER: [&str; 8] = [
     "/lib/ld-linux-x86-64.so.2",
     "/lib64/ld-linux-x86-64.so.2",
@@ -230,83 +59,34 @@ pub const LOADER: [&str; 8] = [
     "/usr/lib64",
 ];
 
-/// Where the shim captures a tool's standard output and error output, inside the tool's own
-/// working directory. Every adapter uses these two names; a declared output may not take either
-/// of them, which [`Launcher::run_tool`] refuses before anything starts.
 pub const STDOUT: &str = "stdout.txt";
 pub const STDERR: &str = "stderr.txt";
 
-/// One reviewed external invocation. A tool runs only through an adapter declared here: the
-/// arguments are built from fixed parts and named input handles, never from caller text, and an
-/// output is adopted only after it validates.
 #[derive(Clone, Copy)]
 pub struct Adapter {
-    /// The capability this invocation serves, e.g. "kicad.sch.erc".
     pub id: &'static str,
-    /// The executable's expected basename, e.g. "kicad-cli".
     pub program: &'static str,
-    /// The versions this adapter was reviewed against.
     pub reviewed: &'static [&'static str],
-    /// Every argument, as fixed words and input placeholders. No free text.
     pub arguments: &'static [Arg],
-    /// Every input handle this invocation takes, by role, in the order they travel. An
-    /// [`Arg::Input`] must name one of these; an input named here but absent from `arguments`
-    /// still travels, for a declared script to read it by its own name.
     pub inputs: &'static [&'static str],
-    /// Files the tool needs at run time beyond its inputs, **by role**, so a Tools view can say
-    /// what is missing instead of failing mid-run. This is prose for a person; the paths the
-    /// kernel is told about are [`Adapter::runtime`].
     pub needs: &'static [&'static str],
-    /// Every path, absolute, that this tool opens besides its inputs: its own data files and the
-    /// helper programs it starts. Added to [`LOADER`] and granted read **and execute** by the
-    /// shim; nothing outside the result is reachable. Reviewed per adapter and never a wildcard —
-    /// see [`LOADER`] for why an under-declared set is the safe direction.
     pub runtime: &'static [&'static str],
-    /// Where the shim captures the two streams ([`STDOUT`], [`STDERR`]). A declared output may
-    /// not take either name.
     pub stdout: &'static str,
     pub stderr: &'static str,
-    /// The one declared output whose bytes are the **captured standard output** rather than a file
-    /// the tool wrote: `kicad-cli pcb drc` prints its report, and the Record reads the verdict
-    /// from it. [`interpret`] writes the capture under that name before validating it, and
-    /// refuses a truncated capture rather than reading a cut report as a complete one.
     pub from_stdout: Option<&'static str>,
-    /// What this prepared invocation would ask of the confinement that the kernel never grants.
-    /// Answered from the invocation's own staged inputs, before a lease is taken and before
-    /// anything is started; `None` means nothing is in the way, which is what every adapter
-    /// answers today ([`supported`]).
-    ///
-    /// A build script is **not** such a thing any more: it is a declared grant
-    /// ([`Adapter::runs_what_it_writes`]) and a reported fact ([`declared_facts`]), not a reason
-    /// to refuse a job. This stays because the question — "would this invocation need something
-    /// the shim will not give it?" — is answered per invocation, before anything runs, and the
-    /// next adapter that needs it should answer it the same way.
     pub unsupported: fn(&Invocation) -> Option<String>,
-    /// What it is allowed to leave in staging; anything else is discarded.
     pub outputs: &'static [&'static str],
-    /// The most bytes one of those outputs may hold before it is refused unread.
     pub max_output_bytes: u64,
-    /// The shape check one declared output must pass before anything is adopted.
     pub validate: fn(&str, &[u8]) -> Result<(), String>,
-    /// The lines a Tools view shows for one validated output: the violations a report lists, the
-    /// nets a netlist names. Read-only, after validation, never a reason to adopt.
     pub diagnose: fn(&str, &[u8]) -> Vec<String>,
-    /// Whether a non-zero exit is this tool's declared signal that it **found** something
-    /// (`kicad-cli --exit-code-violations`) rather than that it broke. See the module header.
     pub exit_code_violations: bool,
     pub limits: Limits,
-    /// What the kernel must hold. Every adapter requires [`Requirement::Confined`]: a reviewed
-    /// external invocation has no degraded mode.
     pub requirement: Requirement,
-    /// The licence and redistribution facts a dependency inventory needs.
     pub rights: Rights,
-    /// One reviewed note a Tools view shows beside the capability: a limit of this invocation that
-    /// is neither an argument nor a right. Empty when the Record's own words are the whole story.
     pub note: &'static str,
 }
 
 impl fmt::Debug for Adapter {
-    /// Everything but the checking functions, which have no readable form.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Adapter")
             .field("id", &self.id)
@@ -323,96 +103,19 @@ impl fmt::Debug for Adapter {
     }
 }
 
-/// The capabilities that compile a program into their own staging folder and then **run it**, and
-/// therefore ask the shim for a staging tree that is writable **and** executable
-/// ([`Access::ReadWriteExecute`](crate::landlock::Access::ReadWriteExecute)).
-///
-/// This is the whole declaration, in one place, with two entries: a compiler is a code-execution
-/// tool by definition, and `cargo.build` and `cargo.test` are the only reviewed capabilities that
-/// are one (`cargo.test` also runs the test binary it compiled). Every other
-/// adapter answers `false` and can never obtain the grant — nor can a registered
-/// [`Method`](crate::child::Method), which takes a different path entirely.
-///
-/// It is a list here rather than a field on each adapter because every other adapter would carry
-/// the same `false`, and a reviewer checking "which tools may run what they write" should read one
-/// short list instead of ten declarations. A test asserts the list holds exactly these two,
-/// and [`profile::Capability`] carries the answer into the Tools view beside the tool's rights.
 pub const RUNS_WHAT_IT_WRITES: [&str; 2] = [cargo::BUILD.id, cargo::TEST.id];
 
-/// The capabilities whose tool reads a **project tree** rather than named input handles. Their
-/// closure is staged into the invocation's own input folder with its paths intact
-/// ([`Closure::stage_into`]), and the adapter's [`Arg::Input`] for the tree names the member that
-/// is its entry point — the `Cargo.toml` that `--manifest-path` points at, for every entry here.
-///
-/// Both Cargo steps need one for the same reason: Cargo parses a manifest's declared targets, so
-/// a project handed over without the `src/` beside its `Cargo.toml` is not a project it can
-/// resolve. A fetch reads the manifest with its lockfile and sources; a build reads the same tree
-/// with the vendored directory a fetch left, and so does a host test run.
-///
-/// It is a list here rather than a field on each adapter for the same reason as
-/// [`RUNS_WHAT_IT_WRITES`]: the other adapters would each carry the same `false`, and a reviewer
-/// asking "which tools are handed a whole project?" should read one short list. A test asserts
-/// the list holds exactly the three Cargo steps.
 pub const STAGES_A_TREE: [&str; 4] = [
     cargo::BUILD.id, cargo::TEST.id, cargo::METADATA.id, cargo::VENDOR.id,
 ];
 
-/// The capabilities whose tool must reach the network. Only a dependency fetch does; every other
-/// job runs with no interfaces at all. Declared here, granted only to the capability named, and
-/// reported in the Tools view, the enforcement lines and the job's trust.
-///
-/// It is a list here rather than a field on each adapter for the same reason as
-/// [`RUNS_WHAT_IT_WRITES`]: eleven adapters would carry the same `false`, and a reviewer asking
-/// "which tool may reach a network?" should read one short list. A test asserts the list holds
-/// exactly `cargo.vendor`, that it is disjoint from [`RUNS_WHAT_IT_WRITES`] — a fetch compiles
-/// nothing and a build has no network — and [`Adapter::needs_network`] is the one way to ask.
-///
-/// **What the grant is, exactly.** It has two sides, and this one list declares both of them.
-///
-/// 1. **A namespace with interfaces.** The launcher unshares the **user** namespace for such a job
-///    and not the network namespace ([`crate::child::NETWORK`]), so the tool reaches the network
-///    through this program's own interfaces.
-/// 2. **A filter that admits sockets.** The shim installs the one reviewed exception
-///    ([`crate::seccomp::NETWORK_CALLS`]: `socket`, `connect`, `bind`) for this job and for no
-///    other, and keeps every other refusal of the filter intact — `listen`, `accept` and
-///    `accept4` included, because a fetch is a client and never serves.
-///
-/// Either side alone leaves the job **unable to fetch**, not unconfined: with the namespace alone
-/// the tool is ended by the filter on its first `socket`, and with the exception alone it has no
-/// interface to connect through.
-///
-/// Nothing else about the job changes: the same memory, CPU, process and descriptor ceilings, a
-/// staging tree it alone may write and that goes with the job, the declared read-only paths, no
-/// `$HOME`, no Cargo configuration and no credential — a `CARGO_HOME` inside staging means no
-/// token can be read and none can be written.
 pub const NEEDS_NETWORK: [&str; 1] = [cargo::VENDOR.id];
 
-/// The capabilities whose one declared output is a **directory** rather than a file, and the name
-/// of that directory in the job's staging folder.
-///
-/// A tree of thousands of files is not adopted by hash: there is nothing a content store could do
-/// with it, and [`MAX_OUTPUT_BYTES`] would refuse it unread. It is instead moved out of the
-/// staging folder to a destination the caller named ([`Invocation::produces_into`]) before the
-/// folder is removed, by the launcher, which is the only party that knows where staging is. The
-/// move happens only for a tool that exited zero, and a job that was given no destination is
-/// [`Outcome2::Unavailable`] naming one.
-///
-/// Today there are two: the vendored registry `cargo.vendor` writes, which is exactly what
-/// `cargo.build` then reads as its declared read-only directory, and the target directory
-/// `cargo.build` leaves, which holds the linked program the image step reads.
 pub const PRODUCES_A_DIRECTORY: [(&str, &str); 2] = [
     (cargo::VENDOR.id, cargo::VENDOR_DIR),
     (cargo::BUILD.id, cargo::TARGET_DIR),
 ];
 
-/// For an adapter that stages a tree: the one member it writes **itself**, and the sentence a job
-/// carries when the directory that member names was not supplied.
-///
-/// The member's bytes come from a fixed template in the adapter's own file, never from caller
-/// text, and the caller's tree may not hold that path: an adapter's own member is the adapter's.
-/// Today it is one member for two adapters — the Cargo configuration that replaces `crates-io`
-/// with the vendored registry a confined, offline build or test run must resolve its locked
-/// dependencies from.
 pub const WRITES_ITS_OWN: [(&str, &str, &str); 3] = [
     (
         cargo::BUILD.id,
@@ -432,38 +135,22 @@ pub const WRITES_ITS_OWN: [(&str, &str, &str); 3] = [
 ];
 
 impl Adapter {
-    /// The declared outputs this adapter may leave, as plain names.
     pub fn declares(&self, name: &str) -> bool {
         self.outputs.contains(&name)
     }
 
-    /// Whether this tool compiles a program into its staging folder and then runs it. A Rust build
-    /// does; a netlist export does not. Declared per adapter in [`RUNS_WHAT_IT_WRITES`], reviewed
-    /// with the adapter, and reported in the Tools view beside its rights
-    /// ([`profile::Capability::runs_what_it_writes`]), so a reader of the capability list sees it
-    /// without reading the code.
     pub fn runs_what_it_writes(&self) -> bool {
         RUNS_WHAT_IT_WRITES.contains(&self.id)
     }
 
-    /// Whether this tool is handed a project tree instead of named input handles. Declared in
-    /// [`STAGES_A_TREE`] and nowhere else.
     pub fn stages_a_tree(&self) -> bool {
         STAGES_A_TREE.contains(&self.id)
     }
 
-    /// Whether this tool must reach the network. A dependency fetch does; every other reviewed
-    /// invocation runs with no interfaces at all. Declared in [`NEEDS_NETWORK`] and nowhere else,
-    /// carried to the shim as one word of its own argv ([`crate::child::NETWORK`]) and reported
-    /// in every job's [`Enforcement`]
-    /// ([`interfaces`](crate::limits::Enforcement::interfaces)) and trust.
     pub fn needs_network(&self) -> bool {
         NEEDS_NETWORK.contains(&self.id)
     }
 
-    /// The declared output of this adapter that is a **directory**, if it has one
-    /// ([`PRODUCES_A_DIRECTORY`]). Such an output is never adopted by hash: it is moved out of
-    /// staging to the destination the caller named, and a job without one is unavailable.
     pub fn produces_a_directory(&self) -> Option<&'static str> {
         PRODUCES_A_DIRECTORY
             .iter()
@@ -471,8 +158,6 @@ impl Adapter {
             .map(|(_, name)| *name)
     }
 
-    /// The member this adapter writes into its own staged tree from a fixed template, and what a
-    /// job says when the directory that member names was not supplied. [`WRITES_ITS_OWN`].
     pub fn writes_its_own(&self) -> Option<(&'static str, &'static str)> {
         WRITES_ITS_OWN
             .iter()
@@ -480,7 +165,6 @@ impl Adapter {
             .map(|(_, member, why)| (*member, *why))
     }
 
-    /// One line for a Tools view: the capability, the program and the reviewed versions.
     pub fn words(&self) -> String {
         format!(
             "{} · {} ({})",
@@ -491,11 +175,6 @@ impl Adapter {
     }
 }
 
-/// The reviewed environment one adapter's tool is given, name by name. Nothing is inherited: the
-/// shim execs with exactly this and nothing else, so no `$HOME`, no `PATH` of the person running
-/// Lince, no proxy variable and no Cargo credential path can reach a tool.
-///
-/// A Cargo fetch omits `CARGO_NET_OFFLINE` so it can fetch the locked dependencies.
 pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
         id if id == cargo::BUILD.id || id == cargo::TEST.id || id == cargo::METADATA.id => {
@@ -510,15 +189,6 @@ pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)]
     }
 }
 
-/// The variables whose value is a folder **inside this job's own staging tree**: the name, and the
-/// plain folder name under staging. The launcher makes each folder and fills the absolute path in,
-/// because only the launcher knows where staging is — the same substitution it already does for
-/// [`ToolJob::work`](crate::protocol::ToolJob::work), and the only one anybody does.
-///
-/// This is how a build gets a Cargo home, a toolchain home, a target directory and a temporary
-/// directory without ever naming a path outside its disposable folder — how a fetch gets a Cargo
-/// home in which no registry token of a person's own can be read and none can be written — and
-/// how image conversion, batch simulation and KiCad get private, initially empty homes.
 pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
         id if id == cargo::BUILD.id || id == cargo::TEST.id || id == cargo::METADATA.id => {
@@ -536,9 +206,6 @@ pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'stat
     }
 }
 
-/// The complete reviewed set of paths one adapter's tool may read and execute: [`LOADER`] and the
-/// adapter's own [`Adapter::runtime`], in that order, with no entry repeated. Host-independent:
-/// this is what was reviewed, not what this machine happens to have.
 pub fn declared_readable(adapter: &Adapter) -> Vec<&'static str> {
     let mut paths: Vec<&'static str> = Vec::with_capacity(LOADER.len() + adapter.runtime.len());
     for path in LOADER.iter().chain(adapter.runtime.iter()) {
@@ -549,13 +216,6 @@ pub fn declared_readable(adapter: &Adapter) -> Vec<&'static str> {
     paths
 }
 
-/// Those of [`declared_readable`] that exist on this host, as the launcher's
-/// [`ToolRequest::readable`].
-///
-/// A declared path that is absent is left out rather than refused: a Landlock rule needs an open
-/// descriptor, so naming an absent path would fail the whole rule set and make a tool that would
-/// have run unavailable. Leaving it out narrows the grant and never widens it, and a path the
-/// tool really needed is then the tool failing to start.
 pub fn readable_here(adapter: &Adapter) -> Vec<PathBuf> {
     declared_readable(adapter)
         .into_iter()
@@ -564,21 +224,6 @@ pub fn readable_here(adapter: &Adapter) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The files the selected `program`'s own ELF names to start it that [`readable_here`] does not
-/// already cover: its interpreter and the shared objects its loader resolves
-/// ([`elf::loaded_by`]), each one file, granted read **and execute** beside the declared set.
-///
-/// This is what lets a program from a Nix store start under the confinement: its loader and
-/// libraries live in `/nix/store/<hash>-…/lib`, which no reviewed declaration names and none
-/// should, because a store path differs on every machine. The grant is the exact files the
-/// program's own headers name and nothing around them — no folder, no other file of the same
-/// store path, nothing that is not an ELF shared object of the program's own machine. For a
-/// program built against the host's C library every such file is already under [`LOADER`], so
-/// this answers nothing and the grant is unchanged.
-///
-/// A program that is not a 64-bit little-endian ELF (a script) or whose headers cannot be read
-/// gets nothing derived: that narrows the grant and never widens it, and a program that needed
-/// more fails to start.
 pub fn loaded_readable(adapter: &Adapter, program: &Path) -> Vec<PathBuf> {
     let covered: Vec<PathBuf> = readable_here(adapter)
         .into_iter()
@@ -597,19 +242,10 @@ pub fn loaded_readable(adapter: &Adapter, program: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The [`Adapter::unsupported`] of an invocation this confinement can carry out as it stands.
 pub fn supported(_inv: &Invocation) -> Option<String> {
     None
 }
 
-/// What this prepared invocation declared about itself, read from its **own staged bytes**, that a
-/// reader of the result must be told whatever the outcome. These are facts, not refusals and not
-/// validations: nothing here can stop a job.
-///
-/// Today there is one, and it is the one the executable staging tree exists for: a package graph
-/// that runs a Cargo build script compiled that script into the staging folder and ran it there.
-/// Saying so in the job's diagnostics is what keeps the grant visible after the fact, beside the
-/// `staging: executable` line the [`Enforcement`] carries.
 pub fn declared_facts(inv: &Invocation) -> Vec<String> {
     let mut facts = Vec::new();
     if (inv.adapter.id == cargo::BUILD.id || inv.adapter.id == cargo::TEST.id)
@@ -622,26 +258,17 @@ pub fn declared_facts(inv: &Invocation) -> Vec<String> {
     facts
 }
 
-/// One argument.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arg {
-    /// A fixed word, exactly as written.
     Word(&'static str),
-    /// The staged path of the named input, absolute, in this invocation's read-only input folder.
     Input(&'static str),
-    /// A declared output's own name, **relative** to the working directory the launcher gives the
-    /// tool: the one folder it may write, and the one the launcher adopts from.
     Output(&'static str),
-    /// A value chosen from a closed set the adapter declares. Never free text.
     Choice {
         name: &'static str,
         allowed: &'static [&'static str],
     },
 }
 
-/// The licence facts a dependency inventory records for one tool. Running a tool, incorporating
-/// its code and redistributing it are three separate decisions (Ailuros Openness); this records
-/// only the first two and names the third.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rights {
     pub licence: &'static str,
@@ -649,13 +276,10 @@ pub struct Rights {
     pub notes: &'static str,
 }
 
-/// Whether the tool's own bytes may travel with a project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Redistribute {
     Permitted,
-    /// Lince ships no copy: the builder selects a local installation.
     NotBundled,
-    /// The terms have not been reviewed; it stays unknown.
     Unverified,
 }
 
@@ -669,25 +293,16 @@ impl Redistribute {
     }
 }
 
-/// Why an invocation was refused. Every one of these is a decision taken before anything is
-/// adopted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// A value outside its closed set, an unknown input or choice name, or a scratch folder that
-    /// could not be made.
     Argument { name: String, value: String },
     MissingInput(&'static str),
     TooManyInputs { limit: usize, found: usize },
     UnreviewedVersion(String),
     NoIsolation(Vec<&'static str>),
-    /// What the invocation asks for is not a missing hold but a combination this confinement
-    /// never grants — a directory that is both writable and executable. `what` names it, in the
-    /// invocation's own terms; `alternative` says what to do instead. Widening the rule is a
-    /// reviewed decision and is never taken here.
     Unsupported { what: String, alternative: String },
     OversizedOutput { name: String, len: u64 },
     MalformedOutput { name: String, reason: String },
-    /// The grant went away between the tool's completion and the first adoption.
     Revoked,
 }
 
@@ -719,7 +334,6 @@ impl Refused {
     }
 }
 
-/// How one reviewed invocation ended.
 #[allow(
     clippy::large_enum_variant,
     reason = "a completed run carries its enforcement report by value: that report is the one \
@@ -735,7 +349,6 @@ pub enum Outcome2 {
         enforcement: Enforcement,
         ending: Option<Ending>,
     },
-    /// The provider is absent, or the required isolation is unavailable.
     Unavailable(String),
     Refused(Refused),
     Stopped(Limit),
@@ -744,7 +357,6 @@ pub enum Outcome2 {
 }
 
 impl Outcome2 {
-    /// Whether anything was adopted. Every other outcome adopts nothing.
     pub fn adopted(&self) -> &[Adopted] {
         match self {
             Outcome2::Completed { outputs, .. } => outputs,
@@ -766,7 +378,6 @@ impl Outcome2 {
     }
 }
 
-/// The explicit registry. Registering a job is explicit; nothing else can run.
 static ADAPTERS: [Adapter; 19] = [
     kicad::ERC,
     kicad::NETLIST,
@@ -789,18 +400,14 @@ static ADAPTERS: [Adapter; 19] = [
     espflash::SAVE_IMAGE,
 ];
 
-/// Every reviewed invocation. There is no way to add one at run time.
 pub fn adapters() -> &'static [Adapter] {
     &ADAPTERS
 }
 
-/// The adapter for one capability.
 pub fn adapter(id: &str) -> Option<&'static Adapter> {
     ADAPTERS.iter().find(|a| a.id == id)
 }
 
-/// A prepared invocation: its scratch folders, its input bytes already staged read-only, and its
-/// complete `argv`. Holding one starts nothing.
 #[derive(Debug)]
 pub struct Invocation {
     adapter: &'static Adapter,
@@ -813,16 +420,7 @@ pub struct Invocation {
     names: Vec<&'static str>,
     handles: Vec<Input>,
     chosen: Vec<(&'static str, &'static str)>,
-    /// The one declared read-only directory this invocation may read **beside** its staged tree:
-    /// for `cargo.build`, the vendored registry its locked dependencies resolve from. It is
-    /// granted read and execute by the shim like any other declared readable path, it is never
-    /// written, and its path reaches a configuration file this layer wrote — never `argv`.
     reads: Option<PathBuf>,
-    /// Where the one declared **directory** output of this adapter goes when the tool completes
-    /// ([`PRODUCES_A_DIRECTORY`], [`Invocation::produces_into`]): for `cargo.vendor`, the vendored
-    /// registry a later build resolves from. It is outside this invocation's scratch folder on
-    /// purpose — everything inside goes with the invocation — and the launcher is what moves the
-    /// tree there, because only the launcher knows where staging was.
     produces: Option<PathBuf>,
     provider: Option<Provider>,
     shim: Option<PathBuf>,
@@ -833,79 +431,49 @@ impl Invocation {
         self.adapter
     }
 
-    /// Every word the program will be started with, in order.
     pub fn argv(&self) -> &[OsString] {
         &self.argv
     }
 
-    /// The input handles' declared names, in the order they travel.
     pub fn names(&self) -> &[&'static str] {
         &self.names
     }
 
-    /// Where the input bytes were staged read-only.
     pub fn input_dir(&self) -> &Path {
         &self.input_dir
     }
 
-    /// Where this layer holds the declared outputs the launcher adopted out of the tool's
-    /// staging folder, before they are validated and handed to a content store. The tool itself
-    /// never sees this folder: it writes its outputs beside itself, by relative name, in the
-    /// staging folder the launcher made and removes.
     pub fn output_dir(&self) -> &Path {
         &self.output_dir
     }
 
-    /// The closed-set values that were chosen, as the adapter's own words.
     pub fn chosen(&self) -> &[(&'static str, &'static str)] {
         &self.chosen
     }
 
-    /// The declared read-only directory this invocation was given, if any: for `cargo.build`,
-    /// the vendored registry. Granted read and execute by the shim; never written.
     pub fn reads(&self) -> Option<&Path> {
         self.reads.as_deref()
     }
 
-    /// Where this invocation's one declared **directory** output goes
-    /// ([`PRODUCES_A_DIRECTORY`]). Without it, [`run`] is [`Outcome2::Unavailable`] naming the
-    /// destination: a tree that nothing kept would have been removed with the staging folder, so
-    /// a job that produces one is given somewhere to put it before it starts.
-    ///
-    /// The destination must be absolute and must not exist: a vendored registry is written whole,
-    /// never merged into. The launcher checks both again before anything is started.
     pub fn produces_into(mut self, directory: impl Into<PathBuf>) -> Invocation {
         self.produces = Some(directory.into());
         self
     }
 
-    /// Where the declared directory output will be put, if a destination was given.
     pub fn produces(&self) -> Option<&Path> {
         self.produces.as_deref()
     }
 
-    /// Bind the local installation this invocation runs. Without one, [`run`] is
-    /// [`Outcome2::Unavailable`]: discovery never searches `PATH` on its own.
     pub fn provided_by(mut self, provider: &Provider) -> Invocation {
         self.provider = Some(provider.clone());
         self
     }
 
-    /// The program that answers [`TOOL_COMMAND`] and confines the tool
-    /// ([`crate::child::exec_tool`]). Without one it is this very program, which must then answer
-    /// it; a caller whose own executable does not — a test harness above all — names one here. It
-    /// is never the tool: the tool is the provider, and only the shim ever execs it.
     pub fn confined_by(mut self, shim: impl Into<PathBuf>) -> Invocation {
         self.shim = Some(shim.into());
         self
     }
 
-    /// Whether every word of `argv` is either one of the adapter's own `&'static str`s or a path
-    /// inside this invocation's scratch folder. A caller string that reached `argv` would make
-    /// this false. The test asserts it.
-    ///
-    /// A declared output is its own plain name, relative to the working directory the launcher
-    /// gives the tool, and that name is the adapter's own static too.
     pub fn only_fixed_parts(&self) -> bool {
         self.argv.iter().all(|word| {
             Path::new(word).starts_with(&self.dir)
@@ -920,13 +488,11 @@ impl Invocation {
 }
 
 impl Drop for Invocation {
-    /// Nothing an invocation staged outlives it: a refused or failed run leaves no bytes behind.
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
-/// Reads an input handle's bytes through its descriptor, without moving its file offset.
 fn bytes_of(input: &Input) -> io::Result<Vec<u8>> {
     let len = usize::try_from(input.len())
         .map_err(|_| io::Error::other("the input is larger than this host can address"))?;
@@ -956,24 +522,6 @@ fn scratch_refusal(what: &Path, e: &io::Error) -> Refused {
     }
 }
 
-/// Builds the one invocation this adapter allows.
-///
-/// This is where fixed argument construction happens. Every [`Arg::Choice`] value must be in its
-/// `allowed` set and the word that reaches `argv` is that set's own `&'static str`, not the
-/// caller's copy of it. Every [`Adapter::inputs`] handle must be supplied, and an input or choice
-/// the adapter does not declare is refused rather than ignored. No caller string reaches `argv`.
-///
-/// An [`Arg::Input`] becomes an absolute path inside this invocation's read-only input folder; an
-/// [`Arg::Output`] becomes its own plain name, **relative** to the working directory the launcher
-/// gives the tool, which is the one folder the tool may write.
-///
-/// For an adapter that stages a tree ([`STAGES_A_TREE`]) the supplied handles name the tree's
-/// members by their **project-relative path**, and this hands them to [`prepare_tree`] with no
-/// declared read-only directory. That is the migration from the flat form and it stages a real
-/// tree; a caller that has a whole project calls [`prepare_tree`] itself, which is the only way to
-/// supply the directory such an adapter needs.
-///
-/// Nothing is executed: the bytes are written and the words are assembled, that is all.
 pub fn prepare(
     adapter: &'static Adapter,
     inputs: BTreeMap<&'static str, Input>,
@@ -1039,25 +587,6 @@ pub fn prepare(
     Ok(made)
 }
 
-/// [`prepare`] for an adapter that is handed a **project tree** ([`STAGES_A_TREE`]).
-///
-/// `tree` is the reviewed closure in its tree form: every member keeps its project-relative path
-/// and is written into this invocation's own read-only input folder by
-/// [`Closure::stage_into`], which creates only the directories the members name and never follows
-/// a link. The adapter's [`Arg::Input`] words then resolve to those staged paths, so
-/// `--manifest-path` points at a real `Cargo.toml` with its lockfile and `src/` beside it.
-///
-/// `reads` is the one declared read-only directory this invocation may read besides its tree: for
-/// `cargo.build`, the vendored registry every locked dependency must be present in, because the
-/// worker has no network and `--offline` is fixed. When the adapter declares a member of its own
-/// ([`WRITES_ITS_OWN`]) that member is written here, after the caller's tree, from the adapter's
-/// fixed template with `reads` filled in — so the replacement is the adapter's and the caller's
-/// path never reaches `argv`. Without `reads` the member is not written and [`run`] answers
-/// [`Outcome2::Unavailable`], naming the directory: that is the honest answer, not a fetch.
-///
-/// **The handles stay empty.** A tree member travels as a file in a folder the invocation owns,
-/// not as a descriptor the launcher passes, which is why [`MAX_INPUTS`] does not bound a tree and
-/// [`crate::closure::admit`] bounds it by file count and bytes instead.
 pub fn prepare_tree(
     adapter: &'static Adapter,
     tree: &Closure,
@@ -1068,10 +597,6 @@ pub fn prepare_tree(
     prepare_tree_within(adapter, tree, choices, reads, scratch, &Limitsx::DEFAULT)
 }
 
-/// [`prepare_tree`] for a caller that stages a whole project: the tree is bounded by `limits`
-/// ([`Closure::check_tree`]) instead of the default, which counts as many files as a flat set has
-/// handles. A tree takes no handle, so [`MAX_INPUTS`] never bounds it; the bytes, the size of one
-/// member and the path length still do.
 pub fn prepare_tree_within(
     adapter: &'static Adapter,
     tree: &Closure,
@@ -1125,10 +650,6 @@ pub fn prepare_tree_within(
     Ok(made)
 }
 
-/// The first pass of both [`prepare`] and [`prepare_tree`], before a single byte is written:
-/// every declared argument is one this adapter may build, every [`Arg::Choice`] value is in its
-/// closed set, and a choice the adapter does not declare is refused rather than ignored. What
-/// comes back is the adapter's **own** words for the values that were chosen.
 fn fixed_parts(
     adapter: &'static Adapter,
     choices: &BTreeMap<&'static str, &str>,
@@ -1184,8 +705,6 @@ fn fixed_parts(
     Ok(chosen)
 }
 
-/// This invocation's scratch folders, made with no bytes in them yet. The returned [`Invocation`]
-/// owns them: every early return after this drops it, and `Drop` removes the tree.
 fn folders(
     adapter: &'static Adapter,
     chosen: Vec<(&'static str, &'static str)>,
@@ -1229,8 +748,6 @@ fn folders(
     Ok(made)
 }
 
-/// Keep stable logical input handles. KiCad discovers the project file and its
-/// sibling designs by extension and a common basename beside the selected input.
 pub fn staged_input<'a>(adapter: &Adapter, role: &'a str) -> &'a str {
     match (adapter.program, role) {
         ("kicad-cli", "sheet") => "project.kicad_sch",
@@ -1240,8 +757,6 @@ pub fn staged_input<'a>(adapter: &Adapter, role: &'a str) -> &'a str {
     }
 }
 
-/// Every word the program is started with: the adapter's own statics, the staged paths of its
-/// inputs, and the plain names of its declared outputs. Nothing a caller wrote is here.
 fn argv_of(
     adapter: &'static Adapter,
     input_dir: &Path,
@@ -1266,9 +781,6 @@ fn argv_of(
     argv
 }
 
-/// The bytes of the member [`WRITES_ITS_OWN`] names, from the adapter's **own** fixed template,
-/// with the one declared read-only directory filled in. The caller chose the directory; the words
-/// around it are this layer's, and neither reaches `argv`.
 fn own_member(adapter: &'static Adapter, directory: &Path) -> Result<Vec<u8>, String> {
     if adapter.id == cargo::BUILD.id || adapter.id == cargo::TEST.id
         || adapter.id == cargo::METADATA.id
@@ -1278,9 +790,6 @@ fn own_member(adapter: &'static Adapter, directory: &Path) -> Result<Vec<u8>, St
     Err(format!("{} writes no member of its own", adapter.id))
 }
 
-/// The isolation decision. `enforcement` is what the kernel actually held; `None` means no worker
-/// ever reported one, so none of [`HOLDS`] is held. Under [`Requirement::Confined`] a missing
-/// hold refuses the job: it is never run with the limit ignored.
 pub fn isolation(
     enforcement: Option<&Enforcement>,
     requirement: Requirement,
@@ -1297,9 +806,6 @@ pub fn isolation(
     }
 }
 
-/// The check before anything is started: a reviewed invocation that requires confinement needs a
-/// cgroup base, because memory, CPU and the process count are held nowhere else. Refusing here
-/// means the tool never runs at all.
 pub fn preflight(adapter: &Adapter, launcher: &Launcher) -> Result<(), Refused> {
     if adapter.requirement == Requirement::Confined && launcher.cgroups().is_err() {
         return Err(Refused::NoIsolation(vec!["memory", "cpu", "processes"]));
@@ -1307,15 +813,6 @@ pub fn preflight(adapter: &Adapter, launcher: &Launcher) -> Result<(), Refused> 
     Ok(())
 }
 
-/// [`preflight`] for one **prepared** invocation: what this particular invocation asks of the
-/// confinement ([`Adapter::unsupported`]), read from its own staged inputs, and then the cgroup
-/// decision. Both refuse before a lease is taken and before any program exists, so a refusal here
-/// means the tool never ran at all.
-///
-/// **The invocation's own answer comes first**, because it is true of every host, while a missing
-/// cgroup is true of this machine only; hearing about the machine instead would send a reader
-/// looking in the wrong place. No adapter answers anything here today — a Cargo build script is a
-/// declared grant and a reported fact, not a refusal.
 pub fn preflight_invocation(inv: &Invocation, launcher: &Launcher) -> Result<(), Refused> {
     if let Some(what) = (inv.adapter.unsupported)(inv) {
         return Err(Refused::Unsupported {
@@ -1326,10 +823,6 @@ pub fn preflight_invocation(inv: &Invocation, launcher: &Launcher) -> Result<(),
     preflight(inv.adapter, launcher)
 }
 
-/// Outputs taken out of the tool's folder but **not yet adopted**: this is where validation
-/// happens. An undeclared file is discarded here and named in [`Staged::discarded`]; a declared
-/// one is size-checked, read and shape-checked, and only a whole set that validates may be
-/// handed to a content store.
 #[derive(Debug)]
 pub struct Staged {
     adapter: &'static Adapter,
@@ -1345,8 +838,6 @@ struct Item {
 }
 
 impl Staged {
-    /// Takes every declared output out of `produced` and discards everything else. Refuses an
-    /// oversized output unread and a declared output the tool did not produce.
     pub fn collect(adapter: &'static Adapter, produced: &Path) -> Result<Staged, Refused> {
         let mut discarded = Vec::new();
         if let Ok(entries) = fs::read_dir(produced) {
@@ -1411,18 +902,14 @@ impl Staged {
         })
     }
 
-    /// The declared outputs held, in the adapter's order.
     pub fn names(&self) -> Vec<&str> {
         self.items.iter().map(|item| item.name.as_str()).collect()
     }
 
-    /// What the tool left that it was not allowed to leave. These were removed, never adopted.
     pub fn discarded(&self) -> &[String] {
         &self.discarded
     }
 
-    /// What the validated outputs say, for a Tools view and for a completed run's diagnostics:
-    /// the violations a report lists, the nets a netlist names. Reading them adopts nothing.
     pub fn diagnostics(&self) -> Vec<String> {
         self.items
             .iter()
@@ -1430,8 +917,6 @@ impl Staged {
             .collect()
     }
 
-    /// The adapter's shape check over every held output. Nothing may be adopted before this
-    /// returns `Ok`.
     pub fn validate(&self) -> Result<(), Refused> {
         for item in &self.items {
             (self.adapter.validate)(&item.name, &item.bytes).map_err(|reason| {
@@ -1444,9 +929,6 @@ impl Staged {
         Ok(())
     }
 
-    /// Validates, then adopts. `revoked` is asked once more between the last validation and the
-    /// first adoption: a grant withdrawn in that window adopts nothing at all. `hold` is a folder
-    /// of this layer's own, removed on the way out either way, so a refusal publishes nothing.
     pub fn adopt_into(
         &self,
         hold: &Path,
@@ -1501,12 +983,6 @@ impl Staged {
     }
 }
 
-/// Where the launcher's adoption puts a declared output: this layer's own holding folder, not a
-/// content store. The launcher adopts out of the tool's staging folder by hash, and then removes
-/// that folder; so the bytes are taken here first, validated against the adapter, and only a whole
-/// set that validates is handed to the caller's store ([`Staged::adopt_into`]).
-///
-/// `name` is a plain file name: [`staging::adopt_outputs`] has already refused anything else.
 struct Holding {
     dir: PathBuf,
 }
@@ -1523,13 +999,6 @@ impl Adopt for Holding {
     }
 }
 
-/// Runs one reviewed invocation and reports what happened. Nothing is adopted unless the tool
-/// completed, the kernel held every required limit, every declared output validated and the grant
-/// still stands. The lease is reserved before the program starts and released on every path.
-///
-/// The program runs through [`Launcher::run_tool`]: the shim is started, told the program's path,
-/// confines itself, reports what the kernel held, and `exec`s the tool. See the
-/// [module header](self) for what that path guarantees and what it refuses.
 pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Adopt) -> Outcome2 {
     let adapter = inv.adapter;
     if cancel.is_cancelled() {
@@ -1762,29 +1231,6 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     interpret(&inv, version, report, cancel, store)
 }
 
-/// Turns one tool report into this layer's outcome, adopting only a validated set.
-///
-/// The order is the reviewed order and never changes: a cancellation first, then the isolation
-/// decision (a missing hold is an unavailable job, whatever the tool managed to do), then the
-/// outcome.
-///
-/// **The exit status is read here and nowhere else.** The launcher reports every exit the tool
-/// reached as [`JobResult::Tool`] with the number it exited with, zero or not, and this function
-/// decides what the number means:
-///
-/// - **zero**: the declared outputs decide. They validate, or nothing is adopted;
-/// - **non-zero from a tool that signals its findings that way**
-///   ([`Adapter::exit_code_violations`]): the same adoption path as a clean exit. With a report
-///   that validates this is a completed check that found something; with no readable report the
-///   tool itself failed, and nothing is adopted;
-/// - **non-zero from any other tool**: a failure, decided **before** anything is collected, so a
-///   broken run cannot adopt a half-written output.
-///
-/// [`Outcome::Failed`] from the launcher is a signal, a missing program or a shim that would not
-/// confine itself — never a tool's own exit — and adopts nothing at all.
-///
-/// Public because it is the whole decision: a test drives it with a made-up [`ToolReport`] and
-/// proves each rule without a provider, a kernel or a tool.
 pub fn interpret(
     inv: &Invocation,
     version: Option<String>,
@@ -1935,17 +1381,10 @@ pub fn interpret(
     }
 }
 
-/// The most lines of one capture that travel as diagnostics. The capture itself is bounded by
-/// [`MAX_CAPTURE`]; this bounds what a Tools view is shown of it.
 pub const CAPTURE_LINES: usize = 64;
 
-/// The most lines of error output a failure names: the end of it, where a compiler or a linker
-/// says why it stopped.
 pub const FAILURE_LINES: usize = 24;
 
-/// What a failed tool said last, for its failure: the final [`FAILURE_LINES`] of a captured
-/// stream, or nothing when it said nothing. A capture cut at [`MAX_CAPTURE`] is named as cut, since
-/// its end is then not the tool's last word.
 fn last_words(stream: &str, bytes: &[u8], truncated: bool) -> String {
     let text = String::from_utf8_lossy(bytes);
     let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
@@ -1964,8 +1403,6 @@ fn last_words(stream: &str, bytes: &[u8], truncated: bool) -> String {
     )
 }
 
-/// One capture as diagnostic lines: at most [`CAPTURE_LINES`] of it, with a truncated capture
-/// **named as truncated** so nobody reads a cut stream as the whole of what the tool said.
 fn captured(what: &str, bytes: &[u8], truncated: bool) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     if bytes.is_empty() {
@@ -1996,8 +1433,6 @@ fn captured(what: &str, bytes: &[u8], truncated: bool) -> Vec<String> {
     lines
 }
 
-/// Collects, validates and adopts one invocation's declared outputs, and says what they report.
-/// Every refusal leaves the store untouched.
 fn adopt_validated(
     inv: &Invocation,
     lines: &[String],
@@ -2024,8 +1459,6 @@ fn adopt_validated(
     Ok((outputs, diagnostics))
 }
 
-/// The shape check most text reports share: valid UTF-8, not empty, no NUL byte, and no line
-/// longer than 64 KiB.
 pub fn text(name: &str, bytes: &[u8]) -> Result<(), String> {
     if bytes.is_empty() {
         return Err(format!("{name} is empty"));
@@ -2040,12 +1473,10 @@ pub fn text(name: &str, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// The validator of an adapter that declares no output: nothing may be adopted from it.
 pub fn nothing(name: &str, _bytes: &[u8]) -> Result<(), String> {
     Err(format!("{name} is not a declared output of this adapter"))
 }
 
-/// The diagnoser of an output that says nothing a reader can summarise.
 pub fn no_diagnostics(_name: &str, _bytes: &[u8]) -> Vec<String> {
     Vec::new()
 }

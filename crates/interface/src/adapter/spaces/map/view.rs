@@ -1,5 +1,3 @@
-//! Publish the offline overview before fetching detail. A source revision wakes the
-//! visible map even when its settings were changed in another placement.
 use super::{Cancel, Maps, Outcome, Progress, Reply, RunCtx};
 use futures::{StreamExt, stream};
 use lince_map::{

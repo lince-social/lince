@@ -1,26 +1,3 @@
-//! A terminal session's program (`02c` §7.2 "Terminal", `02a` §1 "PTY reader"): the backend side
-//! of Content's terminal.
-//!
-//! Content's [`SessionIo`] is the meeting point; no bus message is involved. [`start`] gives a
-//! session its program — the user's shell, or a command it runs — on a pseudo-terminal of the
-//! session's size (`transport::terminal::pty`, started without forking this process), and two
-//! threads hold the other ends:
-//!
-//! - the **reader** gathers what the program writes (non-blocking reads, at most 64 KiB per hand-over)
-//!   and hands it to the session's emulator with [`SessionIo::write_output`]. That call blocks
-//!   while 256 KiB wait for the emulator, so a flood fills the pseudo-terminal's kernel buffer and
-//!   the program itself waits: memory stays bounded and nothing is dropped. The reader also
-//!   watches the program's end: it passes on the last output, reaps the program and reports its
-//!   exit code ([`SessionIo::exited`]), then closes the session's input side so both threads end.
-//! - the **writer** blocks in [`SessionIo::wait_input`] and wakes for keys and pastes (written to
-//!   the terminal at once: no polling, no frame's delay), a size change (the terminal is told; its
-//!   foreground programs get `SIGWINCH`) and close (the program is hung up, as closing a terminal
-//!   does, and killed if it lingers).
-//!
-//! An idle terminal costs two threads blocked in the kernel and nothing else: no timer, no wake-up.
-//! The one wait with a limit is a program that does not read its input while more is queued for
-//! it: the writer then looks for a resize or close every 100 ms until the program reads or ends.
-
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,32 +7,19 @@ use std::time::Duration;
 use lince_components::terminal::{MAX_INPUT, SessionEvent, SessionIo};
 use transport::terminal::pty::{Pty, PtyCommand};
 
-/// The most of the program's output one hand-over to the emulator carries: what the reader gathers
-/// while the terminal has more (four of the emulator's 16 KiB pieces).
 const READ_BYTES: usize = 64 * 1024;
 
-/// How long the writer leaves a program that is not reading its input before it looks for a
-/// resize or close again.
 const STUCK_INPUT: Duration = Duration::from_millis(100);
 
-/// How long a hung-up program has to end before it is killed.
 const HANG_UP_GRACE: Duration = Duration::from_secs(2);
 
-/// What a session runs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Program {
-    /// A command line, run by the user's shell (`$SHELL -c`); `None`: the user's shell itself.
     pub command: Option<String>,
-    /// Where it starts; `None`: the home directory.
     pub cwd: Option<PathBuf>,
-    /// The terminal's size in cells (the session's grid).
     pub cols: u16,
     pub rows: u16,
-    /// Variables set for it over this process's environment (for example `WAYLAND_DISPLAY` naming
-    /// Lince's own compositor, so the windows it opens open inside Lince).
     pub env: Vec<(String, String)>,
-    /// The nice value of its two threads (`05n` §7 ranks pseudo-terminal readers normal);
-    /// `None`: the caller's.
     pub nice: Option<i32>,
 }
 
@@ -64,9 +28,6 @@ impl Program {
         self.command_without(&crate::launch::driver_vars())
     }
 
-    /// The program's command, with the variables `drop` removed from what it inherits before the
-    /// session's own are set (the Stage's GPU driver settings: render's DR-79, main's one-off for
-    /// the Program).
     fn command_without(&self, drop: &[std::ffi::OsString]) -> PtyCommand {
         let mut command = match &self.command {
             Some(line) => PtyCommand::shell_command(line, self.cols, self.rows),
@@ -85,15 +46,6 @@ impl Program {
     }
 }
 
-/// Gives the session whose meeting point is `io` its program. Returns at once: the program starts
-/// on the reader thread, so the caller (Content's thread, perhaps) never waits for it. A program
-/// that cannot start says why in the terminal and ends the session with exit code 127 (not found)
-/// or 126. The handle is the reader's: joining it waits until the program has ended and been
-/// reaped (its exit code as a shell reports it); dropping it leaves both threads to end with the
-/// program or the session.
-///
-/// # Errors
-/// The reader thread could not be created.
 pub fn start(io: Arc<SessionIo>, program: Program) -> io::Result<JoinHandle<Option<i32>>> {
     std::thread::Builder::new()
         .name("term-reader".into())
@@ -140,17 +92,12 @@ fn run(io: Arc<SessionIo>, program: Program) -> Option<i32> {
     read_output(&io, &pty)
 }
 
-/// What a hand-over of output found.
 enum Flow {
-    /// The terminal has nothing more for now.
     Drained,
-    /// No process has the terminal open any more.
     HungUp,
-    /// The session is closed.
     Closed,
 }
 
-/// The reader: the program's output to the emulator until the program ends or the session closes.
 fn read_output(io: &SessionIo, pty: &Pty) -> Option<i32> {
     let mut buf = vec![0u8; READ_BYTES];
     let mut open = true;
@@ -180,8 +127,6 @@ fn read_output(io: &SessionIo, pty: &Pty) -> Option<i32> {
     }
 }
 
-/// Hands what the program wrote to the emulator, gathering up to [`READ_BYTES`] per hand-over
-/// while the terminal has more. Blocks while the emulator is behind (the backpressure).
 fn pass_output(io: &SessionIo, pty: &Pty, buf: &mut [u8]) -> Flow {
     loop {
         let mut filled = 0;
@@ -212,7 +157,6 @@ fn pass_output(io: &SessionIo, pty: &Pty, buf: &mut [u8]) -> Flow {
     }
 }
 
-/// The session closed: the program is hung up, killed if it lingers, and reaped.
 fn end(io: &SessionIo, pty: &Pty) -> Option<i32> {
     io.close();
     pty.hang_up();
@@ -229,7 +173,6 @@ fn end(io: &SessionIo, pty: &Pty) -> Option<i32> {
     code
 }
 
-/// The writer: keys, pastes and size changes to the terminal until the session closes.
 fn write_input(io: &SessionIo, pty: &Pty) {
     let mut pending: Vec<u8> = Vec::new();
     let mut at = 0;
@@ -282,12 +225,10 @@ mod tests {
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
 
-    /// The program's exit code, once it has ended and its reader is done.
     fn ended(reader: JoinHandle<Option<i32>>) -> Option<i32> {
         reader.join().ok().flatten()
     }
 
-    /// The grid's rows, trimmed.
     fn screen(session: &Session) -> Vec<String> {
         session.shared.read(|g| {
             (0..g.rows())
@@ -303,7 +244,6 @@ mod tests {
         })
     }
 
-    /// Waits (at most 10 s) until the grid shows `text`.
     fn shows(session: &Session, text: &str) -> bool {
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
@@ -363,10 +303,6 @@ mod tests {
         assert!(shows(&session, &expected), "{:?}", screen(&session));
     }
 
-    /// The Stage's GPU driver settings never reach a session's program (render's DR-79, main's
-    /// one-off): a variable dropped is unset for the program although this process has it
-    /// (`HOME` stands in for `ANV_DEBUG`, which a test binary cannot set while its threads run),
-    /// and one the session sets itself still wins.
     #[test]
     fn the_stages_driver_variables_stay_out_of_a_sessions_program() {
         use transport::terminal::pty::Pty;
@@ -454,7 +390,6 @@ mod tests {
         assert!(shows(&session, "got typed"), "{:?}", screen(&session));
     }
 
-    /// A figure from the environment, or `default`.
     #[cfg(feature = "measure")]
     fn knob(name: &str, default: usize) -> usize {
         std::env::var(name)
@@ -468,7 +403,6 @@ mod tests {
         session.shared.read(|g| g.cursor)
     }
 
-    /// Polls `f` (yielding between polls) until it holds or `limit` passes.
     #[cfg(feature = "measure")]
     fn poll_until(mut f: impl FnMut() -> bool, limit: Duration) -> bool {
         let started = Instant::now();
@@ -481,7 +415,6 @@ mod tests {
         false
     }
 
-    /// p50, p95, max, mean in ms.
     #[cfg(feature = "measure")]
     fn summary(samples: &mut [Duration]) -> (f64, f64, f64, f64) {
         samples.sort_unstable();
@@ -491,7 +424,6 @@ mod tests {
         (at(0.5), at(0.95), ms(samples[samples.len() - 1]), mean)
     }
 
-    /// A field of /proc/self/status, in KiB.
     #[cfg(feature = "measure")]
     fn status_kib(field: &str) -> u64 {
         std::fs::read_to_string("/proc/self/status")
@@ -505,12 +437,6 @@ mod tests {
             .unwrap_or(0)
     }
 
-    /// The latency from a key to its echo in the grid: the key enters through the session's input
-    /// path (`Session::send`, the key handler's), the writer wakes and writes it to the terminal,
-    /// the terminal echoes it (`cat` in canonical mode: the line discipline echoes), the reader
-    /// hands it to the emulator, which writes the grid; the measuring thread polls the grid's
-    /// cursor. Paced at 33 ms (fast typing) and back to back. Run:
-    /// `lince-interface-<hash> --ignored --nocapture --test-threads=1 adapter::terminal::tests::key_to_echo`.
     #[cfg(feature = "measure")]
     #[test]
     #[ignore = "a measurement (`--features measure`)"]
@@ -559,11 +485,6 @@ mod tests {
         }
     }
 
-    /// `seq 1 1000000` (6.9 MB; 7.9 MB through the terminal, each line ending in CR LF) from the
-    /// program to a parsed grid: the time until the program has ended with all its output handed
-    /// over, until the grid shows the exit notice (everything parsed), and the process's peak
-    /// resident memory over the flood against its resident memory before (`VmHWM` reset through
-    /// `clear_refs`). Run alone (`--test-threads=1`): other tests' memory would count.
     #[cfg(feature = "measure")]
     #[test]
     #[ignore = "a measurement (`--features measure`)"]
@@ -601,7 +522,6 @@ mod tests {
         }
     }
 
-    /// One thread's (or process's) context switches and time on a CPU (ns).
     #[cfg(feature = "measure")]
     fn switches_and_cpu(dir: &str) -> (u64, u64) {
         let status = std::fs::read_to_string(format!("{dir}/status")).unwrap_or_default();
@@ -623,8 +543,6 @@ mod tests {
         )
     }
 
-    /// Per kind: (count, context switches, CPU ns) of this process's threads by name, and of its
-    /// child processes (the shells).
     #[cfg(feature = "measure")]
     fn idle_sample() -> std::collections::BTreeMap<String, (usize, u64, u64)> {
         let mut out: std::collections::BTreeMap<String, (usize, u64, u64)> =
@@ -655,9 +573,6 @@ mod tests {
         out
     }
 
-    /// Ten terminals with the user's interactive shell at its prompt: wake-ups per second and CPU
-    /// of the adapter's threads, Content's emulator threads and the shells themselves, over a
-    /// window after they settle.
     #[cfg(feature = "measure")]
     #[test]
     #[ignore = "a measurement (`--features measure`)"]

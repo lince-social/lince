@@ -1,5 +1,3 @@
-//! Concept, Lingua, and Assertion catalogues.
-
 use std::collections::HashSet;
 
 use store::{concepts::descendants_including, sqlx::SqlitePool, vocabulary::resolve};

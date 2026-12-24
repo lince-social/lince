@@ -1,22 +1,3 @@
-//! The Layout panel of an item (the product's `layout/panel.rs`): how wide and tall the item is,
-//! and by what rule.
-//!
-//! An item takes one thing of the product's layout rules today: its **size**.
-//! Its box is the Stage's; an element whose content decides its height says so itself (its root
-//! fits its content) and the Stage follows. So the panel shows each axis's rule — Fixed, or Fit
-//! contents where the element fits — and sets the exact size of a fixed one: typed, checked,
-//! then asked of the Program ([`Host::resize`]), which resizes the placement from its top-left
-//! corner and saves it.
-//!
-//! Everything else of the product's panel belongs to a Sand that lays out the items inside it:
-//! Fill parent, minimum and maximum, overflow, wrapping, the arrangement and its columns, padding,
-//! gap, the place in a parent. A container Sand is not built (`crates/sands/HANDOFF.md`,
-//! "Design note: a Sand as a container"), so those are listed with a plain "not available yet".
-//!
-//! [`section`] is the panel's rows for one item, closed until asked for. It is hosted where one
-//! item's actions are (the edit panel's General page); the state — which item's panel is open,
-//! what the last action said — outlives the rows ([`LayoutPanel`], a World extension).
-
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -32,7 +13,6 @@ pub const OPEN: &str = "Layout…";
 pub const CLOSE: &str = "Close layout";
 pub const APPLY: &str = "Apply size";
 pub const MODES: [&str; 3] = ["Fixed", "Fit contents", "Fill parent"];
-/// The smallest box the Stage leaves an item (a pointer resize's minimum), and the largest side.
 pub const MIN: [f32; 2] = [48.0, 24.0];
 pub const MAX: f32 = 100_000.0;
 pub const BAD_NUMBER: &str = "Use numbers for the width and the height.";
@@ -44,17 +24,12 @@ pub const FIT_NOTE: &str = "This item's content sets its height: the height foll
 pub const CONTAINER: &str = "Inside an enclosing Sand";
 pub const CONTAINER_NOTE: &str = "Not available yet: Fill parent, minimum and maximum sizes, overflow (Clip or Scroll), text wrapping, the arrangement (Free, Row, Column, Grid) and its columns, padding and gap, and the position and order in a parent. They belong to a Sand that lays out the items inside it, which is not built.";
 
-/// The Program's side: it resizes the item's placement and saves the new size.
 pub trait Host {
-    /// `false`: the item cannot be resized now.
     fn resize(&self, w: &mut World, item: ItemId, size: [f32; 2]) -> bool;
 }
 
-/// The panel's state, a World extension ([`LayoutPanel::of`]).
 pub struct LayoutPanel {
-    /// The item whose panel is open.
     pub open: Signal<Option<ItemId>>,
-    /// What the last action said.
     pub message: Signal<Arc<str>>,
     host: RefCell<Option<Rc<dyn Host>>>,
 }
@@ -68,7 +43,6 @@ impl std::fmt::Debug for LayoutPanel {
 }
 
 impl LayoutPanel {
-    /// The program's one; made at the first call, in a scope of its own under the root.
     pub fn of(w: &mut World) -> Rc<LayoutPanel> {
         if let Some(p) = w.ext::<LayoutPanel>() {
             return p;
@@ -95,7 +69,6 @@ impl LayoutPanel {
     }
 }
 
-/// The size two typed fields say, or why they say none.
 pub fn typed_size(width: &str, height: &str) -> Result<[f32; 2], &'static str> {
     let (Ok(w), Ok(h)) = (width.trim().parse::<f32>(), height.trim().parse::<f32>()) else {
         return Err(BAD_NUMBER);
@@ -109,8 +82,6 @@ pub fn typed_size(width: &str, height: &str) -> Result<[f32; 2], &'static str> {
     Ok([w, h])
 }
 
-/// Whether the element's own content decides its size on `axis` (its root fits its content).
-/// `false` for an element whose rows are not built.
 pub fn fits(w: &World, item: ItemId, axis: usize) -> bool {
     let Some(root) = w.items.get(&item).map(|i| i.root) else {
         return false;
@@ -122,8 +93,6 @@ pub fn fits(w: &World, item: ItemId, axis: usize) -> bool {
         )
 }
 
-/// The Layout panel's rows for `item` under `parent`: a button that opens it, and the panel
-/// while it is open for this item.
 pub fn section(w: &mut World, parent: NodeIdx, m: &Rc<Model>, item: ItemId) {
     let state = LayoutPanel::of(w);
     let open = state.open;
@@ -154,8 +123,6 @@ pub fn section(w: &mut World, parent: NodeIdx, m: &Rc<Model>, item: ItemId) {
     });
 }
 
-/// One axis's rule: its name with the rule in force, then the three rules, the one in force
-/// marked and the others disabled (an item cannot be given another rule today).
 fn axis(w: &mut World, card: NodeIdx, item: ItemId, at: usize) {
     let title = ["Width", "Height"][at];
     let fit = fits(w, item, at);

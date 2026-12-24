@@ -1,20 +1,3 @@
-//! The assertion editor (E1–E48): one Record's assertions as chips, and an input that adds what is
-//! typed in the assertion syntax. **Saved mode** shows and changes a Record's assertions
-//! ([`editor`], or [`hosted`] for a host that has no subscriptions to give); **draft mode** keeps
-//! its chips until the host that holds it takes them ([`draft`]: "Find or create a Record", an
-//! Area's creation defaults, E4).
-//!
-//! In saved mode the chips are the rows of the Record's assertion query, read from their cells
-//! (resolved names included, so a renamed slug is one patch, E11). Edits are shown at once (`05f`
-//! §8): an added assertion is a chip before the backend answers, a removed one leaves at once,
-//! changes overlap, and a refusal brings back what it refused with its reason in the notice line
-//! (E33, E36, E38, E40 changed). Ctrl+Z undoes the last confirmed add or remove and Ctrl+Shift+Z
-//! redoes it, with the keyboard on a chip (E41); a refused undo keeps its step.
-//!
-//! Completions follow the text and the caret: a query of at most 12 rows for the word at the
-//! caret, re-issued as it changes (the older one cancelled); Tab or Enter take the highlighted
-//! one, Down and Up move the highlight, Escape hides the list until the text changes (E23–E30).
-
 use super::{
     COMPLETION_FIELDS, COMPLETIONS, Complete, ROW_FIELDS, completion_query, rows_query, syntax,
 };
@@ -31,28 +14,19 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Characters the input holds (E6).
 pub const INPUT_MAX: usize = 65_536;
-/// Chips a draft holds (E39).
 pub const MAX_DRAFT: usize = 40;
-/// The operation the tutorial sees when an assertion is added (E48).
 pub const OP_ASSERT: &str = "apply an assertion";
 pub const COMPOSING: &str = "Finish editing assertions before creating the Record";
 
-/// The settings of an assertion editor in saved mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EditorDef {
-    /// The Record whose assertions it shows and changes.
     pub record: RecordId,
-    /// The subscription of its assertion rows.
     pub sub: SubId,
-    /// The subscription its completions use.
     pub completion: SubId,
-    /// Without it, a read-only line per assertion (E3).
     pub editable: bool,
 }
 
-/// A chip: a confirmed assertion row, one added and not yet shown, or a draft's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Chip {
     Row(RowKey),
@@ -60,8 +34,6 @@ enum Chip {
     Draft(u64),
 }
 
-/// A confirmed change the editor can undo or redo (E41): an assertion added (and the row that
-/// shows it, once known) or removed (and the row that shows it again after an undo).
 #[derive(Clone, Debug, PartialEq)]
 enum Step {
     Add {
@@ -74,7 +46,6 @@ enum Step {
     },
 }
 
-/// Why a change was sent: typed or pressed, or undoing or redoing a step.
 #[derive(Clone, Debug, PartialEq)]
 enum Tag {
     New,
@@ -101,7 +72,6 @@ struct Fields2 {
     head: Option<FieldId>,
 }
 
-/// The completion list as it stands: what it completes, the word's byte range in the input.
 #[derive(Clone, Debug, PartialEq)]
 struct Popup {
     kind: Complete,
@@ -110,22 +80,17 @@ struct Popup {
     end: usize,
 }
 
-/// Saved mode's own state.
 struct Saved {
     record: RecordId,
     sub: SubId,
     outbox: Rc<Outbox>,
-    /// Assertions added here and not yet shown by the backend: (action, entry, why).
     pending: Signal<Vec<(u64, syntax::Entry, Tag)>>,
-    /// Assertions removed here and not yet gone from the rows: (row, action, entry, why).
     hidden: Signal<Vec<(RowKey, u64, syntax::Entry, Tag)>>,
-    /// The confirmed rows shown: (row key, the assertion's Record id), without the hidden ones.
     rows: Memo<Vec<(RowKey, RecordId)>>,
     undo: RefCell<Vec<Step>>,
     redo: RefCell<Vec<Step>>,
 }
 
-/// Draft mode's own state.
 struct DraftSt {
     entries: Signal<Vec<(u64, syntax::Entry)>>,
     next: Cell<u64>,
@@ -146,10 +111,7 @@ struct State {
     popup: Signal<Option<Popup>>,
     highlight: Signal<u32>,
     input: Cell<NodeIdx>,
-    /// The text at which the list was hidden (Escape, or a suggestion taken): it stays hidden
-    /// until the text changes (E30).
     dismissed: RefCell<Option<Arc<str>>>,
-    /// The completion query last issued: (kind, text matched).
     asked: RefCell<Option<(Complete, String)>>,
 }
 
@@ -158,7 +120,6 @@ impl State {
         f.map(|f| w.cell(r, f).display()).filter(|s| !s.is_empty())
     }
 
-    /// The chip text of a confirmed row (E9, E11).
     fn row_text(&self, w: &mut World, r: RecordId) -> String {
         let pred = self
             .text(w, r, self.f.predicate)
@@ -179,7 +140,6 @@ impl State {
         )
     }
 
-    /// The entry a confirmed row stands for, to add it again (an undone removal, E41).
     fn row_entry(&self, w: &World, r: RecordId) -> syntax::Entry {
         let t = |f: Option<FieldId>| {
             f.map(|f| w.store.peek(r, f).display().to_string())
@@ -198,7 +158,6 @@ impl State {
         }
     }
 
-    /// Whether a confirmed row shows this added entry.
     fn shows(&self, w: &mut World, r: RecordId, e: &syntax::Entry) -> bool {
         let pred = self.text(w, r, self.f.predicate).unwrap_or_default();
         let pid = self.text(w, r, self.f.predicate_id).unwrap_or_default();
@@ -219,7 +178,6 @@ impl State {
     }
 }
 
-/// The settings' field ids, by name.
 fn fields(w: &World) -> (Fields, Fields2) {
     let id = |n: &str| w.schema.id(n);
     (
@@ -241,10 +199,6 @@ fn fields(w: &World) -> (Fields, Fields2) {
     )
 }
 
-/// The word at the caret and what it completes (E23, E24): words split at whitespace, `,`, `;`
-/// and `:` outside quotes; a word starting with `^`, a digit or `-` gets none. Returns its byte
-/// range, the kind, whether it is a unit, and the text to match (without `#`, `@` and quotes,
-/// trimmed, lower-cased).
 pub fn word_at(text: &str, caret: usize) -> Option<(usize, usize, Complete, bool, String)> {
     let b = text.as_bytes();
     let caret = caret.min(b.len());
@@ -306,12 +260,10 @@ pub fn word_at(text: &str, caret: usize) -> Option<(usize, usize, Complete, bool
     ))
 }
 
-/// An assertion editor in saved mode under `parent` (embeddable in a Record's card or form).
 pub fn editor(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>) {
     editor_in(w, parent, def, outbox, 4.0);
 }
 
-/// [`editor`] with `gap` between its rows (the caption, the box, the suggestions, the notice).
 fn editor_in(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>, gap: f32) {
     if !w.store.subs.contains_key(&def.sub) {
         let ids: Vec<FieldId> = ROW_FIELDS.iter().filter_map(|n| w.schema.id(n)).collect();
@@ -363,8 +315,6 @@ fn editor_in(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>,
     receipts(w, &st);
 }
 
-/// A saved-mode editor of `record` for a host with no subscriptions to give (the Record card,
-/// the full Record view): its queries are of Content's own range and end with the host's scope.
 pub fn hosted(
     w: &mut World,
     parent: NodeIdx,
@@ -394,7 +344,6 @@ pub fn hosted(
     });
 }
 
-/// An assertion editor in draft mode (E4, E39, E42–E44): what its host reads and sets.
 pub struct Draft {
     st: Rc<State>,
 }
@@ -413,8 +362,6 @@ impl Draft {
         }
     }
 
-    /// The chips and whatever parses in the input, for the host to use (E42): a syntax error
-    /// names the problem; while an input method composes, [`COMPOSING`].
     pub fn take(&self, w: &mut World) -> Result<Vec<syntax::Entry>, Arc<str>> {
         let input = self.st.input.get();
         if w.fields.get(&input).is_some_and(|f| f.field.is_composing()) {
@@ -439,14 +386,10 @@ impl Draft {
         Ok(all)
     }
 
-    /// [`Draft::take`] as plain data for a host that cannot name this crate's types: each entry a
-    /// JSON object `{"concept","pinned","target","address","amount","unit"}` (strings or null),
-    /// the fields of the backend's assertion as `outbox::Action::Assert` carries them.
     pub fn take_json(&self, w: &mut World) -> Result<Vec<String>, Arc<str>> {
         self.take(w).map(|v| v.iter().map(entry_json).collect())
     }
 
-    /// The chips now, tracked: a host narrows what it finds by them (E43).
     pub fn entries(&self, w: &mut World) -> Vec<syntax::Entry> {
         w.get(self.d().entries)
             .into_iter()
@@ -454,12 +397,10 @@ impl Draft {
             .collect()
     }
 
-    /// While the host creates its Record ("Creating…"), the input takes nothing (E44).
     pub fn set_disabled(&self, w: &mut World, on: bool) {
         w.set(self.d().disabled, on);
     }
 
-    /// Empties the chips and the input (the host used them).
     pub fn clear(&self, w: &mut World) {
         w.set(self.d().entries, Vec::new());
         kit::set_field_text(w, self.st.input.get(), "");
@@ -467,8 +408,6 @@ impl Draft {
     }
 }
 
-/// An assertion editor in draft mode under `parent`: its chips stay here until the host takes
-/// them ([`Draft::take`]); nothing is sent.
 pub fn draft(w: &mut World, parent: NodeIdx) -> Rc<Draft> {
     let completion = w.own_sub();
     let d = DraftSt {
@@ -509,7 +448,6 @@ fn state(w: &mut World, src: Src, completion: SubId) -> Rc<State> {
     })
 }
 
-/// E3: one line per assertion, "#predicate: quantity → object".
 fn read_only(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     let s = st.clone();
     kit::value_label(
@@ -546,7 +484,6 @@ fn read_only(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     );
 }
 
-/// The chip box, the input, the suggestions and the notice (E5–E8).
 fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     let bx = w.node(
         col,
@@ -695,10 +632,6 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     });
 }
 
-/// One chip (E9, E13, E14), as the product's: its 16 px text and, for a confirmed assertion or a
-/// draft's, "×" ("Remove this assertion"), 3 px apart, 5 × 2 px padding. Its 1 px outline with
-/// 6 px corners and its "×" show while the pointer is over it or the keyboard is on its "×". Its
-/// text follows its cells: a renamed target updates it in place (E11).
 fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> NodeIdx {
     let rest = Visual {
         fill: 0,
@@ -798,8 +731,6 @@ fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> Node
     row
 }
 
-/// A chip's text before the backend shows it (E14): the concept as typed, or the exact concept
-/// ("#c_…") when one was taken from completion.
 fn entry_chip(e: &syntax::Entry) -> String {
     let concept = e.pinned.clone().unwrap_or_else(|| e.concept.clone());
     syntax::chip_text(
@@ -811,7 +742,6 @@ fn entry_chip(e: &syntax::Entry) -> String {
     )
 }
 
-/// An entry as a JSON object (a draft's host, [`Draft::take_json`]).
 pub fn entry_json(e: &syntax::Entry) -> String {
     let opt = |v: &Option<String>| {
         v.as_deref()
@@ -832,7 +762,6 @@ fn assert_action(record: RecordId, e: &syntax::Entry) -> Action {
     }
 }
 
-/// Enter: what was typed is parsed whole; its assertions are chips at once (E31–E33, E39).
 fn add(w: &mut World, st: &Rc<State>) {
     let input = st.input.get();
     let text = kit::field_text(w, input);
@@ -885,7 +814,6 @@ fn add(w: &mut World, st: &Rc<State>) {
     kit::set_field_text(w, input, "");
 }
 
-/// "×": the chip leaves at once (E40 changed); a draft's goes for good.
 fn remove(w: &mut World, st: &Rc<State>, chip: Chip) {
     match (&st.src, chip) {
         (Src::Saved(sv), Chip::Row(key)) => {
@@ -923,8 +851,6 @@ fn remove(w: &mut World, st: &Rc<State>, chip: Chip) {
     }
 }
 
-/// Ctrl+Z and Ctrl+Shift+Z on a chip (E41): the last confirmed step undone or redone, shown at
-/// once like any change.
 fn undo_key(w: &mut World, st: &Rc<State>, ks: u32, mods: Mods) -> bool {
     let z = ks == keysym::LOWER_Z || ks == keysym::UPPER_Z;
     if !z || !mods.has(Mods::CTRL) {
@@ -989,9 +915,6 @@ fn undo_key(w: &mut World, st: &Rc<State>, ks: u32, mods: Mods) -> bool {
     true
 }
 
-/// Receipts (saved mode): an added assertion stays a chip until a row shows it; a refusal takes it
-/// away and returns its text to the input with the reason (E36 changed). A refused removal brings
-/// its chip back. A confirmed change becomes a step to undo (E41); a refused undo keeps its step.
 fn receipts(w: &mut World, st: &Rc<State>) {
     let s = st.clone();
     w.effect(move |w| {
@@ -1099,7 +1022,6 @@ fn close_popup(w: &mut World, st: &State) {
     }
 }
 
-/// Hides the list until the text changes (Escape, a taken suggestion).
 fn dismiss(w: &mut World, st: &State) {
     let text: Arc<str> = w
         .field_text(st.input.get())
@@ -1109,9 +1031,6 @@ fn dismiss(w: &mut World, st: &State) {
     close_popup(w, st);
 }
 
-/// Shows the completions of the word at the caret, re-issuing the query when the word changes
-/// (the older one is cancelled, `05k`); hides them where there is no word, and keeps them hidden
-/// after Escape or a taken suggestion until the text changes (E23–E30).
 fn follow(w: &mut World, st: &State, text: &Arc<str>, caret: usize) {
     if st.dismissed.borrow().as_ref().is_some_and(|d| d == text) {
         return;
@@ -1155,7 +1074,6 @@ fn follow(w: &mut World, st: &State, text: &Arc<str>, caret: usize) {
     );
 }
 
-/// The completions shown: (label, what is inserted).
 fn options(w: &mut World, st: &State) -> Vec<(Arc<str>, String)> {
     let Some(p) = w.get(st.popup) else {
         return Vec::new();
@@ -1212,8 +1130,6 @@ fn options(w: &mut World, st: &State) -> Vec<(Arc<str>, String)> {
     out
 }
 
-/// Takes completion `i`: only the word at the caret (and one space after it) is replaced by it
-/// and a space; the caret goes after it; the list hides until the next change (E28, E30).
 fn take(w: &mut World, st: &State, i: usize) {
     let Some(p) = w.peek(st.popup).flatten() else {
         return;
@@ -1240,9 +1156,6 @@ fn take(w: &mut World, st: &State, i: usize) {
     dismiss(w, st);
 }
 
-/// Keys on the input before its own editing (E27, E28, E30, E31, E44): with the list open, Down
-/// and Up move the highlight, Tab and Enter take it, Escape hides the list; a disabled draft
-/// takes no key.
 fn completion_key(w: &mut World, st: &Rc<State>, _n: NodeIdx, ks: u32, mods: Mods) -> bool {
     if let Src::Draft(d) = &st.src
         && w.peek(d.disabled).unwrap_or(false)
@@ -1275,9 +1188,6 @@ fn completion_key(w: &mut World, st: &Rc<State>, _n: NodeIdx, ks: u32, mods: Mod
     }
 }
 
-/// The completion list (E26, E27, E30): at most 12 buttons, as the product's: full width, at
-/// least 28 px tall, 4 px padding, a 14 px label, the highlighted one on the accent; at most
-/// 220 px tall, scrolling. A click takes any.
 fn suggestions(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     let s = st.clone();
     let any = w.memo(move |w| !options(w, &s).is_empty());

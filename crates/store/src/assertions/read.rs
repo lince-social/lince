@@ -12,7 +12,6 @@ use super::{
 };
 use crate::StoreError;
 
-/// Reads an Assertion by UID, including retracted Assertions.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<AssertionRow>, StoreError> {
     query("SELECT * FROM record_assertion_link WHERE uid = ?")
         .bind(uid)
@@ -22,7 +21,6 @@ pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<AssertionRow>, S
         .transpose()
 }
 
-/// Lists active Assertions in creation order, breaking ties by UID.
 pub async fn list_active(pool: &SqlitePool) -> Result<Vec<AssertionRow>, StoreError> {
     query("SELECT * FROM record_assertion_link WHERE retracted_at IS NULL ORDER BY created_at, uid")
         .fetch_all(pool)
@@ -32,7 +30,6 @@ pub async fn list_active(pool: &SqlitePool) -> Result<Vec<AssertionRow>, StoreEr
         .collect()
 }
 
-/// Lists distinct active Assertions incident to the selected Records, ordered by UID.
 pub async fn incident_to(
     pool: &SqlitePool,
     record_uids: &[impl AsRef<str>],
@@ -55,7 +52,6 @@ pub async fn incident_to(
     Ok(assertions.into_values().collect())
 }
 
-/// Finds the Record's current identity predicate.
 pub async fn identity_concept(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -70,7 +66,6 @@ pub async fn identity_concept(
     .map(|row| row.get("predicate_uid")))
 }
 
-/// Lists the distinct active predicate UIDs of a Record.
 pub async fn concepts_for_record(
     pool: &SqlitePool,
     subject_uid: &str,
@@ -88,7 +83,6 @@ pub async fn concepts_for_record(
     .collect())
 }
 
-/// Filters active Assertions to the supplied predicate UIDs.
 pub async fn active_of_predicates(
     pool: &SqlitePool,
     predicate_uids: &[String],
@@ -101,7 +95,6 @@ pub async fn active_of_predicates(
         .collect())
 }
 
-/// Projects active Assertions for the selected subjects in display order.
 pub async fn for_subjects(
     pool: &SqlitePool,
     subject_uids: &[String],
@@ -150,7 +143,6 @@ pub async fn for_subjects(
         .collect()
 }
 
-/// An Assertion with its predicate name and resolved endpoint for display.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectedAssertion {
     pub uid: String,

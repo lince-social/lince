@@ -26,7 +26,6 @@ const FORM: Form = Form {
 fn rows(s: &str) -> Result<Vec<Value>, String> {
     serde_json::from_str(s).map_err(|e| e.to_string())
 }
-/// Snapshot material-group geometry through the same import path as a placed glTF/GLB.
 fn source_rows(input: &str) -> Result<Vec<Value>, String> {
     let Some(path) = input.trim().strip_prefix('@') else {
         return rows(input);

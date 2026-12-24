@@ -1,10 +1,3 @@
-//! The blinking lamp's trigger as a mixed-signal capability beside the electrical primitives
-//! (Behavior, "Add the blinking lamp trigger as a separate mixed-signal capability"): stored in an
-//! `ailuros.behavior/1` definition, expanded with the sheet's own R1, C1, R2 and LED, and run.
-//!
-//! The expectations are independent of this code: `τ ln 2` per half-cycle, Kirchhoff at the LED
-//! (5 V − 300 Ω × 10 mA = 2 V, where the diode carries exactly 10 mA), Ohm's law on the sampled
-//! receiver's load, and the sampled sequence 13 states (low, high, high, low, low).
 use lince_mixed_signal::behavior::{
     self, Analysis, Definition, Error, Inputs, Limits, OccurrenceKey, parse,
 };
@@ -37,8 +30,6 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-/// One occurrence of `definition` on the trigger's ports [`BLINK_PORTS`] = VCC, RET, SENSE, Q,
-/// solved in one group with `parts`, whose element ids end below `first`.
 fn solve(definition: &Definition, parts: Vec<Element>, first: ElementId) -> (Group, Bound) {
     let key = OccurrenceKey {
         occurrence: "U1".to_owned(),
@@ -58,8 +49,6 @@ fn solve(definition: &Definition, parts: Vec<Element>, first: ElementId) -> (Gro
     (solved.remove(0), bound)
 }
 
-/// The lamp of `Blink.lingua`: a 5 V battery, R1 from Q to SENSE, C1 at 5/3 V, R2 and the
-/// synthetic LED from Q to RET.
 fn lamp(definition: &Definition) -> (Group, Bound) {
     let parts = vec![
         Element {
@@ -99,8 +88,6 @@ fn lamp(definition: &Definition) -> (Group, Bound) {
     solve(definition, parts, 5)
 }
 
-/// While Q is high: 5 V at Q, 2 V across the LED at 10 mA and lit, and the battery delivering
-/// R1's and R2's currents exactly once, through the trigger's own supply draw.
 fn check_high(g: &Group, t: &Trigger) {
     assert_eq!(t.output(), Some(Level::High));
     close(g.volts(Q).unwrap(), 5., 1e-9);
@@ -112,7 +99,6 @@ fn check_high(g: &Group, t: &Trigger) {
     close(-g.amps(BATTERY).unwrap(), delivered, 1e-9);
 }
 
-/// While Q is low: Q at RET, the LED dark and the battery delivering nothing.
 fn check_low(g: &Group, t: &Trigger) {
     assert_eq!(t.output(), Some(Level::Low));
     close(g.volts(Q).unwrap(), 0., 1e-9);
@@ -122,7 +108,6 @@ fn check_low(g: &Group, t: &Trigger) {
     close(g.amps(BATTERY).unwrap(), 0., 1e-9);
 }
 
-/// A behavior document carrying `trigger` and no primitive.
 fn document(trigger: Value) -> Vec<u8> {
     serde_json::to_vec(&json!({
         "schema": behavior::SCHEMA,

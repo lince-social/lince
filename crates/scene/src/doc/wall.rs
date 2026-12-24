@@ -1,34 +1,3 @@
-//! Analytic walls (Workspace stage 028; D07.1, 07.T01, 07.T02).
-//!
-//! A [`Wall`] is a plane frame (its placement's frame), a 2D profile and a thickness: the profile
-//! is a rectangle `length` along X by `height` along Y with rectangular hole loops, its
-//! [`Opening`]s, and the wall stands `thickness` along Z, centred on the plane (its front at
-//! `+thickness / 2`). An opening is a hole feature of the profile, not a topology edit: adding,
-//! removing or moving one, or changing the wall's length, writes the profile, and the display
-//! surface is derived again from it ([`Wall::surface`]).
-//!
-//! **Exact dimensions.** Every dimension is a [`Length`], a whole number of micrometres, as it
-//! was typed: nothing is accumulated in binary. An edit that would put an opening outside the
-//! profile, closer than [`MARGIN`] to its edge or to another opening, is refused and changes
-//! nothing (the protected boundary).
-//!
-//! **Stable ids.** Each face of the surface is named by the feature that made it and its role
-//! there ([`face_id`]): the wall's own six faces (feature 0) keep 022's box ids (front 1, back 2,
-//! end 3, start 4, top 5, bottom 6) and each opening's four reveals take its feature id times 16
-//! plus their role. An edit that does not touch a feature leaves its faces' ids, and an opening's
-//! reveals their very triangles. Mounts (stage 022) follow the front and back through
-//! [`super::surface::same_faces`].
-//!
-//! **Triangulation.** The front and back faces are the profile with its holes, triangulated by
-//! constrained Delaunay (`spade`); each triangle is wound counter-clockwise about its face's
-//! outward normal, checked with the exact orientation predicate of `robust`. The other faces
-//! are rectangles of two triangles. One wall re-triangulates alone.
-//!
-//! **Appearance** (07.T02): flat, sharp or smooth shading and a colour, kept with the source and
-//! never part of its geometry.
-//!
-//! Units: metres in the placement's frame.
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -39,32 +8,23 @@ use super::{Coordinate, Definition, DefinitionKind, Document, Placement, Pose};
 use crate::ids::{ObjectId, RevisionId, SlotId};
 use crate::model::Text;
 
-/// The longest dimension a wall takes: one kilometre.
 pub const MAX_LENGTH: Length = Length::mm(1_000_000);
-/// How close an opening may come to the profile's edge or to another opening: one centimetre.
 pub const MARGIN: Length = Length::mm(10);
-/// The smallest opening: one centimetre a side.
 pub const MIN_OPENING: Length = Length::mm(10);
-/// The most openings one wall holds.
 pub const MAX_OPENINGS: usize = 64;
 
-/// A length in whole micrometres: a typed dimension, kept exactly.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Length(pub i64);
 
 impl Length {
-    /// `mm` millimetres.
     pub const fn mm(mm: i64) -> Length {
         Length(mm.saturating_mul(1000))
     }
 
-    /// The nearest `f64` in metres.
     pub fn metres(self) -> f64 {
         self.0 as f64 / 1e6
     }
 
-    /// A length typed in metres, with at most six decimals ("2.4", "0.035"); `None` for anything
-    /// else, a negative value included.
     pub fn parse(text: &str) -> Option<Length> {
         let text = text.trim();
         let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
@@ -101,7 +61,6 @@ impl Length {
 }
 
 impl fmt::Display for Length {
-    /// Metres with no trailing zeros: "2.4 m", "0.035 m".
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let sign = if self.0 < 0 { "-" } else { "" };
         let v = self.0.unsigned_abs();
@@ -114,12 +73,9 @@ impl fmt::Display for Length {
     }
 }
 
-/// A feature of a wall: 0 is the wall itself, its openings count from 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FeatureId(pub u32);
 
-/// A rectangular hole of the profile: its left edge `x` along the wall from its start, its sill
-/// `sill` above the wall's bottom, its width and its height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Opening {
     pub id: FeatureId,
@@ -130,12 +86,10 @@ pub struct Opening {
 }
 
 impl Opening {
-    /// Its right edge and its head, when they can be added up.
     fn far(&self) -> Option<(Length, Length)> {
         Some((self.x.plus(self.width)?, self.sill.plus(self.height)?))
     }
 
-    /// Its rectangle in metres: x0, y0, x1, y1.
     pub fn rect(&self) -> [f64; 4] {
         let x0 = self.x.metres();
         let y0 = self.sill.metres();
@@ -143,15 +97,11 @@ impl Opening {
     }
 }
 
-/// How a wall's faces are shaded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shading {
-    /// One normal a triangle.
     #[default]
     Flat,
-    /// One normal a face, its edges kept sharp.
     Sharp,
-    /// Normals averaged across faces.
     Smooth,
 }
 
@@ -165,7 +115,6 @@ impl Shading {
     }
 }
 
-/// A wall's look: its shading and its colour (RGBA).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Appearance {
     pub shading: Shading,
@@ -181,36 +130,24 @@ impl Default for Appearance {
     }
 }
 
-/// An analytic wall: its profile, its thickness, its openings by id and its appearance.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wall {
     pub length: Length,
     pub height: Length,
     pub thickness: Length,
-    /// Ascending ids.
     pub openings: Vec<Opening>,
     pub appearance: Appearance,
-    /// The id the next opening takes: ids are never reused.
     pub next: FeatureId,
 }
 
-/// Why a wall or an edit of it is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WallError {
-    /// A length, height or thickness that is not positive or exceeds [`MAX_LENGTH`].
     Dimension,
-    /// The opening would leave the profile or come closer than [`MARGIN`] to its edge, or is
-    /// smaller than [`MIN_OPENING`].
     OutOfFrame(FeatureId),
-    /// Two openings closer than [`MARGIN`].
     Overlap(FeatureId, FeatureId),
-    /// More than [`MAX_OPENINGS`].
     TooMany,
-    /// No opening has this id.
     NoOpening(FeatureId),
-    /// Opening ids out of order, zero, or not below the next id.
     Ids,
-    /// The triangulation could not be built.
     Triangulation,
 }
 
@@ -240,17 +177,14 @@ impl fmt::Display for WallError {
 
 impl std::error::Error for WallError {}
 
-/// What a face is to the feature that made it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
-    /// The wall's faces, outward along +Z, −Z, +X, −X, +Y and −Y (stage 022's box ids).
     Front = 1,
     Back = 2,
     End = 3,
     Start = 4,
     Top = 5,
     Bottom = 6,
-    /// An opening's reveals, facing into the hole.
     LeftJamb = 7,
     RightJamb = 8,
     Sill = 9,
@@ -287,22 +221,18 @@ impl Role {
     }
 }
 
-/// The face `role` of `feature` makes: the feature's id times 16 plus the role.
 pub fn face_id(feature: FeatureId, role: Role) -> FaceId {
     FaceId(feature.0.saturating_mul(16).saturating_add(role as u32))
 }
 
-/// The feature and role a face id names.
 pub fn role_of(face: FaceId) -> Option<(FeatureId, Role)> {
     let role = Role::ALL.into_iter().find(|r| *r as u32 == face.0 % 16)?;
     Some((FeatureId(face.0 / 16), role))
 }
 
-/// One box of a wall's solid parts, in its frame: centre and half extents, metres.
 pub type Block = ([f64; 3], [f64; 3]);
 
 impl Wall {
-    /// A plain wall, no opening, the default appearance.
     pub fn new(length: Length, height: Length, thickness: Length) -> Result<Wall, WallError> {
         let wall = Wall {
             length,
@@ -316,12 +246,10 @@ impl Wall {
         Ok(wall)
     }
 
-    /// The opening with id `id`.
     pub fn opening(&self, id: FeatureId) -> Option<&Opening> {
         self.openings.iter().find(|o| o.id == id)
     }
 
-    /// Every bound of the profile and its openings holds.
     pub fn check(&self) -> Result<(), WallError> {
         let positive = |l: Length| l.0 > 0 && l <= MAX_LENGTH;
         if !(positive(self.length) && positive(self.height) && positive(self.thickness)) {
@@ -364,8 +292,6 @@ impl Wall {
         Ok(())
     }
 
-    /// The wall with an opening of `width` × `height` whose left edge is `x` along it and whose
-    /// sill is `sill` up, and the opening's id.
     pub fn with_opening(
         &self,
         x: Length,
@@ -387,7 +313,6 @@ impl Wall {
         Ok((wall, id))
     }
 
-    /// The wall without opening `id`.
     pub fn without_opening(&self, id: FeatureId) -> Result<Wall, WallError> {
         let mut wall = self.clone();
         let before = wall.openings.len();
@@ -399,7 +324,6 @@ impl Wall {
         Ok(wall)
     }
 
-    /// The wall `length` long, its start and its openings where they are.
     pub fn with_length(&self, length: Length) -> Result<Wall, WallError> {
         let wall = Wall {
             length,
@@ -409,7 +333,6 @@ impl Wall {
         Ok(wall)
     }
 
-    /// The wall with another look; its geometry unchanged.
     pub fn with_appearance(&self, appearance: Appearance) -> Wall {
         Wall {
             appearance,
@@ -417,8 +340,6 @@ impl Wall {
         }
     }
 
-    /// Its display surface as triangulation `revision`: the front and back triangulated with
-    /// their holes, the start, end, top and bottom, and each opening's four reveals.
     pub fn surface(&self, revision: u64) -> Result<Surface, WallError> {
         self.check()?;
         let (l, h) = (self.length.metres(), self.height.metres());
@@ -505,8 +426,6 @@ impl Wall {
         Ok(s)
     }
 
-    /// The profile with its holes as triangles in the plane (x, y), counter-clockwise, by
-    /// constrained Delaunay; no triangle lies in a hole.
     fn profile_triangles(&self) -> Result<Vec<[[f64; 2]; 3]>, WallError> {
         let (l, h) = (self.length.metres(), self.height.metres());
         let mut cdt = Cdt::new();
@@ -546,8 +465,6 @@ impl Wall {
         Ok(out)
     }
 
-    /// Its solid parts as boxes in its frame: the profile cut at every opening's edges, the
-    /// cells outside the holes joined along each row. For colliders.
     pub fn blocks(&self) -> Vec<Block> {
         let (l, h) = (self.length.metres(), self.height.metres());
         let hz = self.thickness.metres() / 2.0;
@@ -592,7 +509,6 @@ impl Wall {
 
 type Cdt = ConstrainedDelaunayTriangulation<Point2<f64>>;
 
-/// Adds rectangle `r` (x0, y0, x1, y1) to `cdt` as a closed loop of constraint edges.
 fn ring(cdt: &mut Cdt, r: [f64; 4]) -> Result<(), WallError> {
     let corners = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
     let mut handles = Vec::with_capacity(4);
@@ -608,7 +524,6 @@ fn ring(cdt: &mut Cdt, r: [f64; 4]) -> Result<(), WallError> {
     Ok(())
 }
 
-/// Whether two openings stand at least [`MARGIN`] apart along X or along Y.
 fn apart(a: &Opening, b: &Opening) -> Option<bool> {
     let (ax1, ay1) = a.far()?;
     let (bx1, by1) = b.far()?;
@@ -620,7 +535,6 @@ fn apart(a: &Opening, b: &Opening) -> Option<bool> {
     )
 }
 
-/// Whether `p` lies strictly inside rectangle `r` (x0, y0, x1, y1).
 fn inside(r: &[f64; 4], p: [f64; 2]) -> bool {
     r[0] < p[0] && p[0] < r[2] && r[1] < p[1] && p[1] < r[3]
 }
@@ -632,7 +546,6 @@ fn vertex_count(s: &Surface) -> Result<u32, WallError> {
         .ok_or(WallError::Triangulation)
 }
 
-/// A rectangle face of two triangles, its corners in order round it, wound about `normal`.
 fn push_quad(
     s: &mut Surface,
     face: FaceId,
@@ -666,8 +579,6 @@ fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-/// The nearest face a ray from `origin` along `dir` meets on `surface` (either side), and how
-/// far along it: what a viewer at `origin` sees of the wall that way.
 pub fn hit(surface: &Surface, origin: [f64; 3], dir: [f64; 3]) -> Option<(f64, FaceId)> {
     let mut best: Option<(f64, FaceId)> = None;
     for t in &surface.triangles {
@@ -714,21 +625,14 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-/// The identities of stage 028's fixture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoomWall {
     pub part: RevisionId,
     pub wall: SlotId,
 }
 
-/// Where the fixture's wall starts in the room, metres: the east part of stage 023's dividing
-/// wall, from 0.6 m east, on the floor, centred on y = 1 m.
 pub const ROOM_WALL_AT: [f64; 3] = [0.6, 1.0, 0.0];
 
-/// A new document holding one "Wall" placement: the east part of stage 023's dividing wall as an
-/// analytic wall, 3.4 m long, 2.6 m high and 0.3 m thick, in the room's frame (z up): its length
-/// along +x, its height along +z and its front towards the first room (−y), so its front face
-/// stands at y = 0.85 m.
 pub fn room_wall() -> (Document, RoomWall) {
     let ids = RoomWall {
         part: RevisionId::generate(),

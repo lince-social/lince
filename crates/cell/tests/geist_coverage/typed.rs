@@ -1,5 +1,3 @@
-//! Parameters do not have stand-alone owner methods. Exercise each in its
-//! actual containing evaluator and check the value that reaches the slot.
 use super::*;
 use management::Receipts;
 use nucleus::{DecimalValue,geist::{Domain,Draft,Expr,Frame,graph::Conversion}};

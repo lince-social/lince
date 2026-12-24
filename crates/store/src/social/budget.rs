@@ -8,11 +8,6 @@ const MAX_SCOPES: i64 = 8192;
 const TOTAL_WORK_LIMIT: u64 = 2048;
 const SOURCE_WORK_LIMIT: u64 = 256;
 
-/// Accounts for an ordinary request in its own write transaction.
-///
-/// # Errors
-///
-/// Returns an error for an invalid scope, exhausted budget, or failed write.
 pub async fn spend(
     pool: &SqlitePool,
     source: &str,
@@ -24,11 +19,6 @@ pub async fn spend(
     spend_class(pool, source, direction, bytes, limit, now, Ordinary).await
 }
 
-/// Accounts for an ordinary request in the caller's write transaction.
-///
-/// # Errors
-///
-/// Returns an error for an invalid scope, exhausted budget, or failed write.
 pub async fn spend_on(
     tx: &mut Transaction<'_, Sqlite>,
     source: &str,
@@ -40,12 +30,9 @@ pub async fn spend_on(
     spend_class_on(tx, source, direction, bytes, limit, now, Ordinary).await
 }
 
-/// Determines which share of a service budget the request can use.
 #[derive(Debug, Clone, Copy)]
 pub enum BudgetClass {
-    /// Uses the ordinary share and reserves the rest for control requests.
     Ordinary,
-    /// Can use the full budget.
     Control,
 }
 
@@ -58,11 +45,6 @@ impl BudgetClass {
     }
 }
 
-/// Accounts for a request with an explicit budget class in its own write transaction.
-///
-/// # Errors
-///
-/// Returns an error for an invalid scope, exhausted budget, or failed write.
 pub async fn spend_class(
     pool: &SqlitePool,
     source: &str,
@@ -77,11 +59,6 @@ pub async fn spend_class(
     tx.commit().await
 }
 
-/// Accounts for a request with an explicit budget class in the caller's transaction.
-///
-/// # Errors
-///
-/// Returns an error for an invalid scope, exhausted budget, or failed write.
 pub async fn spend_class_on(
     tx: &mut Transaction<'_, Sqlite>,
     source: &str,

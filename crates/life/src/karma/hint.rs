@@ -1,18 +1,3 @@
-//! The readings of a rule's field (K45, K48, K50 changed): pointing at a field's cell for a moment
-//! shows, below it, the reading of each "@name" token — the reading call around the token
-//! (`sum(@balance, 30d)`), or the token alone (its Record's quantity) — evaluated on the Cell.
-//!
-//! Each reading is a run (`LifeRun::Reading`, Content's C-122) that stays under way while the hint
-//! shows: the Cell sends a value when it has one and again when its data changes, so an open hint
-//! follows the data with no request from here, and a text is re-encoded only when its value
-//! changes. The runs are forgotten — stopped — when the pointer leaves, when the hint is dismissed,
-//! and with the castle. A pointer passing over a cell starts nothing: the hint waits a moment
-//! first.
-//!
-//! The hint is the cell's, not the token's: a token has no node and no hit region of its own (a
-//! press on it must still open the cell's editor; DECISIONS LF-24), so one hint lists the
-//! readings of every token of the field.
-
 use super::{Kept as Castle, plain, tokens};
 use crate::civil;
 use crate::form::{self, Asked, Latest};
@@ -31,36 +16,23 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// How long the pointer rests on a cell before its readings are asked for.
 pub const DWELL_NS: u64 = 350_000_000;
-/// The most readings one hint shows.
 pub const MAX_READINGS: usize = 8;
-/// What the tokens of a rule's field name (K46, K47, K49), asked on the rule and following the
-/// Cell's data: the form is `{"field": 0 | 1 | 2, "tokens": ["@a", …]}`; the answer is `{"names":
-/// […]}`, one per token in order: `{"kind": "record", "head", "quantity"}` (the head, else the
-/// slug; no quantity: unavailable), `{"kind": "frequency", "next_at_ms", "next", "status"}`
-/// (`next`: the beat written in the device's time, "2026-09-20 09:00:00 -03:00"; none: no
-/// scheduled beat) or `{"kind": "unavailable"}`. A token is read from the Record the rule bound it
-/// to, and a consequence's from the rule's target Record (K49).
 pub const NAMES: &str = "karma.names";
 const WIDTH: f32 = 420.0;
 const LINE: f32 = 18.0;
 const PAD: f32 = 8.0;
 
-/// The hint being waited for or shown.
 struct Shown {
     cell: NodeIdx,
-    /// Shown for the keyboard's focus, not for the pointer.
     by_key: bool,
     timer: Option<TimerId>,
     popup: Option<ItemId>,
     runs: Vec<MutationId>,
 }
 
-/// The castle's hint state: at most one hint at a time.
 pub(super) struct Kept {
     shown: RefCell<Option<Shown>>,
-    /// What the shown hint's tokens name.
     names: Latest,
 }
 
@@ -73,8 +45,6 @@ impl Kept {
     }
 }
 
-/// A Frequency's time left (K46): "In {d}d {hh}h {mm}m {ss}s", rounded up to the second, or "Due
-/// now · waiting for the scheduler".
 pub fn time_left(next_at_ms: i64, now_ms: i64) -> String {
     let s = (next_at_ms.saturating_sub(now_ms).max(0) as u64).div_ceil(1000);
     if s == 0 {
@@ -90,8 +60,6 @@ pub fn time_left(next_at_ms: i64, now_ms: i64) -> String {
     }
 }
 
-/// What a token names, as its line (K46, K47): a Record's head and quantity, a Frequency's next
-/// beat and the time left, or that nothing readable has that name.
 pub fn names_line(token: &str, named: Option<&J>, now_ms: i64) -> String {
     let Some(n) = named else {
         return format!("{token}: Loading reading…");
@@ -121,9 +89,6 @@ pub fn names_line(token: &str, named: Option<&J>, now_ms: i64) -> String {
     }
 }
 
-/// The reading call around the token at `token` in `text`: the innermost call still open where
-/// the token starts, from its name to its closing parenthesis; `None` when the token stands
-/// alone or inside plain parentheses.
 pub fn call_around(text: &str, token: &std::ops::Range<usize>) -> Option<std::ops::Range<usize>> {
     let (mut open, mut quoted, mut escaped) = (Vec::new(), false, false);
     for (at, ch) in text[..token.start].char_indices() {
@@ -176,8 +141,6 @@ pub fn call_around(text: &str, token: &std::ops::Range<usize>) -> Option<std::op
     None
 }
 
-/// The readings of a field's text (K48): for each token the call around it, else the token; each
-/// once, in the order written, at most [`MAX_READINGS`].
 pub fn readings(text: &str) -> Vec<Arc<str>> {
     let mut out: Vec<Arc<str>> = Vec::new();
     for token in tokens(text) {
@@ -192,8 +155,6 @@ pub fn readings(text: &str) -> Vec<Arc<str>> {
     out
 }
 
-/// A reading's line (K45, K48): "{reading}: {value}", "No reading" without a value, the Cell's
-/// refusal, and "Loading reading…" before the first answer.
 pub fn line(source: &str, state: Option<&RunState>) -> String {
     match state {
         None => String::new(),
@@ -209,8 +170,6 @@ pub fn line(source: &str, state: Option<&RunState>) -> String {
     }
 }
 
-/// The calls among a field's readings (K48): what is evaluated on the Cell; a token alone is
-/// named, not evaluated.
 pub fn calls(text: &str) -> Vec<Arc<str>> {
     readings(text)
         .into_iter()
@@ -218,7 +177,6 @@ pub fn calls(text: &str) -> Vec<Arc<str>> {
         .collect()
 }
 
-/// The distinct tokens of a field's text, in the order written, at most [`MAX_READINGS`].
 pub fn names(text: &str) -> Vec<Arc<str>> {
     let mut out: Vec<Arc<str>> = Vec::new();
     for t in tokens(text) {
@@ -232,9 +190,6 @@ pub fn names(text: &str) -> Vec<Arc<str>> {
     out
 }
 
-/// Gives a field's cell its hint: `label` is the cell's text, `rule` the rule it belongs to and
-/// `field` which of its fields it is (0 condition, 1 threshold, 2 consequence). The hint shows
-/// when the pointer rests on the cell, and when the keyboard comes to it (X3).
 pub(super) fn attach(
     w: &mut World,
     cell: NodeIdx,
@@ -266,7 +221,6 @@ pub(super) fn attach(
     });
 }
 
-/// The pointer came to rest on `cell`, or the keyboard came to it: its hint shows after the dwell.
 fn arm(
     w: &mut World,
     k: &Rc<Castle>,
@@ -296,7 +250,6 @@ fn arm(
     });
 }
 
-/// The dwell passed: the cell's tokens are named and its readings asked for, and shown below it.
 fn show(
     w: &mut World,
     k: &Rc<Castle>,
@@ -460,9 +413,6 @@ fn show(
     }
 }
 
-/// The pointer left `cell` (`None`: whatever is shown goes), or — `key` — the keyboard did
-/// (`None`: whichever showed it): the wait is cancelled, the hint closes and its readings stop. A
-/// hint the pointer shows stays when only the keyboard moves, and the other way round.
 pub(super) fn hide(w: &mut World, k: &Rc<Castle>, cell: Option<NodeIdx>, key: Option<bool>) {
     let ours =
         k.hint.shown.borrow().as_ref().is_some_and(|s| {

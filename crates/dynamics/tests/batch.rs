@@ -1,6 +1,3 @@
-//! Cards placed "after physics steps": a real settle with collisions, without publishing, then
-//! one result (`05g` §5, `05u` #32, `05y` §3).
-
 mod common;
 
 use common::*;
@@ -242,10 +239,6 @@ fn a_graph_batch_joins_cold_and_asleep_so_nothing_moves_after_it_is_shown() {
     );
 }
 
-/// The Stage sends a batch's links right after the batch (`cards.rs`: `SettleBatch`, then
-/// `send_links`); they used to stay out of the batch's scratch world, so every batch was laid
-/// out without its links. Now they reach a batch still settling: the same layout as links known
-/// before the batch, and linked cards end closer than without links (D-46).
 #[test]
 fn links_sent_right_after_a_batch_reach_it_and_its_cards_are_laid_out_with_them() {
     let links: Vec<(u32, u32)> = (0..59u32)
@@ -392,10 +385,6 @@ fn a_restart_in_the_tick_a_batch_joins_reaches_its_cards() {
     );
 }
 
-/// A batch of 200 linked cards from the Stage's spiral seeds, joined and rested; then the layout
-/// restarted as a whole (a setting nudged, as a card or a link added would do). Returns the
-/// cards' mean move until they rest again, and the steps the batch's work took to rest after it
-/// joined.
 fn moved_by_a_later_restart(prelayout: bool) -> (f64, usize) {
     let mut w = graph_world();
     if !prelayout {

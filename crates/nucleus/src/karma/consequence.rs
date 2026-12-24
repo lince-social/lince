@@ -1,5 +1,3 @@
-//! Consequence values, their ordered list, and the operations that inspect them.
-
 use std::slice::Iter;
 
 use serde::{Deserialize, Serialize};
@@ -128,7 +126,6 @@ fn public_subject() -> String {
 }
 
 impl Consequence {
-    /// Returns the stable kebab-case wire tag.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::CaptureEntry { .. } => "capture-entry",
@@ -158,7 +155,6 @@ impl Consequence {
         }
     }
 
-    /// Reports whether the effect uses Karma’s outward execution path.
     pub fn is_outward(&self) -> bool {
         matches!(
             self,
@@ -179,7 +175,6 @@ impl Consequence {
         )
     }
 
-    /// Reports whether a capture, assignment, or addition moves a quantity.
     pub fn moves_quantity(&self) -> bool {
         matches!(
             self,
@@ -187,12 +182,10 @@ impl Consequence {
         )
     }
 
-    /// Borrows the target for a Transfer consequence.
     pub fn transfer_target(&self) -> Option<&str> {
         self.transfer_references().map(|(transfer, _)| transfer)
     }
 
-    /// The Signal that must remain readable to display this consequence.
     pub fn geist_signal(&self) -> Option<&str> {
         match self {
             Self::InvokeGeist { binding } => {
@@ -202,7 +195,6 @@ impl Consequence {
         }
     }
 
-    /// Borrows the acting Person for a Transfer consequence.
     pub fn transfer_person(&self) -> Option<&str> {
         self.transfer_references().map(|(_, person)| person)
     }
@@ -226,7 +218,6 @@ impl Consequence {
         }
     }
 
-    /// Mutably borrows the Transfer and acting Person, in that order.
     pub fn transfer_references_mut(&mut self) -> Option<(&mut String, &mut String)> {
         match self {
             Self::RepeatTransfer {
@@ -246,7 +237,6 @@ impl Consequence {
         }
     }
 
-    /// Borrows the declared capture amount or additive delta.
     pub fn delta(&self) -> Option<&DecimalValue> {
         match self {
             Self::CaptureEntry { amount, .. } => Some(amount),
@@ -255,7 +245,6 @@ impl Consequence {
         }
     }
 
-    /// Borrows the capture amount, if present.
     pub fn capture_amount(&self) -> Option<&DecimalValue> {
         match self {
             Self::CaptureEntry { amount, .. } => Some(amount),
@@ -264,58 +253,44 @@ impl Consequence {
     }
 }
 
-/// An ordered list of consequences. Use [Self::new] to validate a newly authored list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Consequences(Vec<Consequence>);
 
 impl Consequences {
-    /// Takes ownership of an ordered, nonempty list of distinct consequences.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid consequence, an empty list, or a duplicate.
     pub fn new(items: Vec<Consequence>) -> Result<Self, NucleusError> {
         Self::validate(&items)?;
         Ok(Self(items))
     }
 
-    /// Creates a rule that captures one entry.
     pub fn capture(amount: DecimalValue, concept: Option<String>) -> Self {
         Self(vec![Consequence::CaptureEntry { amount, concept }])
     }
 
-    /// Borrows consequences in their execution order.
     pub fn as_slice(&self) -> &[Consequence] {
         &self.0
     }
 
-    /// Iterates through consequences in their execution order.
     pub fn iter(&self) -> Iter<'_, Consequence> {
         self.0.iter()
     }
 
-    /// Returns the number of stored consequences.
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
-    /// Reports whether the stored list has no consequences.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// Borrows the first declared capture amount or additive delta.
     pub fn declared_delta(&self) -> Option<&DecimalValue> {
         self.0.iter().find_map(Consequence::delta)
     }
 
-    /// Borrows the first capture amount, if present.
     pub fn capture_amount(&self) -> Option<&DecimalValue> {
         self.0.iter().find_map(Consequence::capture_amount)
     }
 
-    /// Borrows the first declared capture concept.
     pub fn capture_concept(&self) -> Option<&str> {
         self.0.iter().find_map(|item| match item {
             Consequence::CaptureEntry { concept, .. } => concept.as_deref(),
@@ -323,7 +298,6 @@ impl Consequences {
         })
     }
 
-    /// Reports whether any consequence moves a quantity.
     pub fn moves_quantity(&self) -> bool {
         self.0.iter().any(Consequence::moves_quantity)
     }

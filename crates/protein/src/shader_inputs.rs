@@ -1,5 +1,3 @@
-//! Projects requested numeric fields from readable Records for shader inputs.
-
 use crate::{ProteinError, validation::protocol};
 use nucleus::shader_effect::bindings::NumericField;
 use protein_authority::query::shader_inputs;
@@ -12,15 +10,10 @@ use store::{
     sqlx::QueryBuilder,
 };
 
-/// Returns the JSON key used to identify a numeric field in a query result.
 pub fn key(field: &NumericField) -> String {
     to_string(field).expect("numeric field keys contain only enum tags and strings")
 }
 
-/// Checks the request count and each Record UID and numeric field path.
-///
-/// # Errors
-/// Returns a protocol error for an oversized batch or malformed request.
 pub fn validate(requests: &[Request]) -> Result<(), ProteinError> {
     shader_inputs::validate(requests).map_err(protocol)
 }

@@ -1,27 +1,3 @@
-//! Dormant cards' titles, drawn by the Stage (render's DR-63; shell's DS-59 source,
-//! `Placements::summary_title`). A row that a view draws at Summary or Live while Content has built
-//! nothing for it (start-up, a cold workspace, panning onto unbuilt cards) shows a *stand-in
-//! summary* — its box in its summary colour and its stored title — until Content's own summary
-//! replaces it.
-//!
-//! - **Shaping** is the raster worker's (`text::titles`: the worker holds the fonts, the Stage
-//!   never shapes). The Stage asks for each distinct title once, in [`TITLE_SET`] requests of up to
-//!   [`TITLES_PER_REQUEST`], and keeps the answers ([`SHAPES_KEPT`], least recently used first
-//!   out) with their glyphs already given slots of its own.
-//! - **The Stage's glyphs** live in its own part of the append-only tables: the top
-//!   [`STAGE_GLYPHS`] glyph slots and [`STAGE_FONT_INSTS`] font instances, in the Stage's face
-//!   namespace ([`STAGE_FACE_BASE`]` + f`), so their raster sets never share rows with Content's.
-//!   Their curves are asked for when they are defined, as Content's are (T2).
-//! - **A stand-in** is one range of the Stage's arena: the box (the proxy's `Rect`), then one glyph
-//!   prim per glyph with an outline, all `ROOT_DIRECT` on the row's root. The glyphs carry the
-//!   Stage's `SCREEN_SIZED` prim flag: logical px from the box's top-left, at the UI label size
-//!   and inset of a Summary chunk (C3), drawn from the view's label context, clipped by a clip of
-//!   the Stage's over the box (one slot per box size, shared by every stand-in of that size).
-//! - **The draw list** draws a row's stand-in as one command where it would draw its proxy at
-//!   Summary or Live, so stacking stays exact. Stand-ins are made when a list is rebuilt (only
-//!   then can a row become eligible) and let go when no list draws them. Content's first summary
-//!   for a row rebuilds the lists that show it, which then draw Content's and drop the stand-in.
-
 use super::{Stage, TextMode};
 use crate::geom::Rect;
 use crate::host::Host;
@@ -43,55 +19,36 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-/// The UI label size of a summary, logical px per em (C3; Content's summaries use the same).
 pub const LABEL_PX: f32 = 11.0;
-/// The label's pen origin from the box's top-left, logical px (C3, as Content's summaries).
 pub const LABEL_PAD: [f32; 2] = [4.0, 2.0];
-/// Glyph slots of the Stage's own: the top of the glyph-info table.
 pub const STAGE_GLYPHS: u32 = 2048;
-/// Font instances of the Stage's own: the top of the font-instance table.
 pub const STAGE_FONT_INSTS: u32 = 8;
-/// Titles per shaping request: the first answers come back while later titles are shaped.
 pub const TITLES_PER_REQUEST: usize = 64;
-/// Glyphs drawn of one title at most: a label is one line, cut by its box.
 pub const MAX_TITLE_GLYPHS: usize = 256;
-/// Shaped titles kept; past it the least recently used quarter goes.
 pub const SHAPES_KEPT: usize = 4096;
-/// The title's colour on a dark box and on a light one (opaque, so premultiplied as written).
 const TEXT_LIGHT: u32 = 0xFFEE_E6E2;
 const TEXT_DARK: u32 = 0xFF28_201C;
 
-/// A title the worker shaped, its glyphs given slots of the Stage's own.
 #[derive(Debug)]
 struct Shape {
-    /// (glyph slot, font instance, pen x, pen y): logical px from the label's origin; glyphs with
-    /// an outline only.
     glyphs: Box<[(u32, u32, f32, f32)]>,
-    /// Its font instances and glyph slots, for the text ensure.
     uses: Arc<GlyphUses>,
     used: u64,
-    /// The advance width of the line, logical px (an overlay label is centred by it, DR-101).
     width: f32,
 }
 
-/// One row's stand-in summary.
 #[derive(Debug)]
 struct StandIn {
     title: Arc<str>,
-    /// The box it was encoded for, units, and its fill.
     size: [f32; 2],
     colour: u32,
     range: ArenaRange,
     clip_key: (u32, u32),
     uses: Arc<GlyphUses>,
-    /// Views whose current list draws it.
     refs: u32,
-    /// The label contexts its text was ensured at: once each (the sets keep their glyphs).
     ensured: Vec<u32>,
 }
 
-/// The stand-ins by row: a slot per row of the placement table (at most `ROW_CAPACITY`), so a
-/// lookup is an index, not a hash.
 #[derive(Debug, Default)]
 struct StandIns {
     by_row: Vec<Option<StandIn>>,
@@ -131,39 +88,28 @@ impl StandIns {
     }
 }
 
-/// The Stage's dormant titles: its glyph tables, the shaped titles and the stand-ins.
 #[derive(Debug)]
 pub(crate) struct Titles {
     fonts: TableWriter<FontInstGpu>,
     glyphs: TableWriter<GlyphInfo>,
-    /// (database face, size bits) → font instance.
     font_of: HashMap<(FaceId, u32), u32>,
-    /// (database face, glyph id) → (glyph slot, whether it has an outline).
     slot_of: HashMap<(FaceId, u16), (u32, bool)>,
     next_font: u32,
     next_glyph: u32,
-    /// Glyphs defined per database face: the next dense index.
     per_face: Vec<u32>,
     shapes: HashMap<Arc<str>, Shape>,
-    /// Titles asked of the worker and not answered, with the rows that wait for them.
     asked: HashMap<Arc<str>, Vec<Row>>,
     to_ask: Vec<Arc<str>>,
     standins: StandIns,
-    /// The rows each view's current list draws as stand-ins.
     by_view: Vec<Vec<Row>>,
-    /// Clips over boxes, by size bits: (slot, stand-ins using it).
     clips: HashMap<(u32, u32), (u32, u32)>,
-    /// Stand-ins made by the current rebuild, freed after it when no list draws them.
     fresh: Vec<Row>,
-    /// Scratch for the rows a rebuild draws.
     drawn: Vec<Row>,
     tick: u64,
-    /// The root slots of the workspaces' overlays (render's DR-101): their labels are shaped here.
     pub(crate) overlay_roots: crate::scene::overlay::RootPool,
 }
 
 impl Titles {
-    /// The Stage's parts of the font-instance and glyph-info tables.
     pub(crate) fn new(fonts: TableWriter<FontInstGpu>, glyphs: TableWriter<GlyphInfo>) -> Titles {
         let (next_font, next_glyph) = (fonts.range().start, glyphs.range().start);
         Titles {
@@ -187,9 +133,6 @@ impl Titles {
         }
     }
 
-    /// The shaped line `text` (an overlay label, DR-101): its glyphs as (glyph slot, font instance,
-    /// pen x, pen y) in logical px from the line's top-left, its advance width, and its glyph uses
-    /// for the text ensure. `None` until the worker has shaped it ([`Titles::want`]).
     #[allow(
         clippy::type_complexity,
         reason = "the shaped glyphs, the width and the glyphs it uses"
@@ -205,8 +148,6 @@ impl Titles {
         Some((&shape.glyphs[..], shape.width, shape.uses.clone()))
     }
 
-    /// Queues `text` for the worker unless it is shaped or asked already; no row waits for it
-    /// (the overlay hears every answer). `Stage::ask_titles` sends the queue.
     pub(crate) fn want(&mut self, text: &Arc<str>) {
         if !self.shapes.contains_key(text) && !self.asked.contains_key(text) {
             self.asked.insert(text.clone(), Vec::new());
@@ -214,14 +155,12 @@ impl Titles {
         }
     }
 
-    /// What a list draws for `row` instead of its proxy: its stand-in's prims and bounds.
     pub(crate) fn standin(&self, row: Row) -> Option<(ArenaRange, Rect)> {
         self.standins
             .get(&row)
             .map(|s| (s.range, Rect::from_xywh(0.0, 0.0, s.size[0], s.size[1])))
     }
 
-    /// Takes the scratch vector for the rows a rebuild draws.
     pub(crate) fn take_drawn(&mut self) -> Vec<Row> {
         let mut v = std::mem::take(&mut self.drawn);
         v.clear();
@@ -229,8 +168,6 @@ impl Titles {
     }
 }
 
-/// The title's colour on a box of fill `fill` (premultiplied RGBA8): light on a dark box, dark
-/// on a light one.
 fn text_colour(fill: u32) -> u32 {
     let (r, g, b, a) = (
         fill & 255,
@@ -247,9 +184,6 @@ fn text_colour(fill: u32) -> u32 {
 }
 
 impl<H: Host> Stage<H> {
-    /// Whether view `vi` draws `v` as a stand-in: at Summary or Live, with a stored title that is
-    /// not empty, where its list would draw its proxy (no summary chunk, no Live chunks, no
-    /// picture of the Stage's own).
     fn wants_standin(&self, vi: u32, v: VisRow) -> bool {
         if v.occluded || v.lod < Lod::Summary {
             return false;
@@ -274,7 +208,6 @@ impl<H: Host> Stage<H> {
                 .is_some_and(|t| t.as_ref().is_some_and(|t| !t.is_empty()))
     }
 
-    /// Whether row `row`'s stand-in shows its title, box and colour now.
     fn standin_current(&self, row: Row) -> bool {
         let i = row as usize;
         let pl = &self.shell.placements;
@@ -289,10 +222,6 @@ impl<H: Host> Stage<H> {
             && s.colour == pl.summary_colour[i]
     }
 
-    /// Before view `vi`'s list is rebuilt: each row it will draw as a stand-in has one that shows
-    /// its title, box and colour now (encoded from the shaped title), or waits for its title's
-    /// shape, which is asked of the worker once. O(visible rows); a row whose stand-in is current
-    /// costs one lookup by row.
     pub(crate) fn prepare_standins(&mut self, vi: u32) {
         #[cfg(feature = "measure")]
         let t0 = now_ns();
@@ -335,7 +264,6 @@ impl<H: Host> Stage<H> {
         self.publish_standin_stats();
     }
 
-    /// The live counters of the stand-in work, in the shared status.
     fn publish_standin_stats(&self) {
         #[cfg(feature = "measure")]
         self.status
@@ -349,7 +277,6 @@ impl<H: Host> Stage<H> {
             .store(self.titles.standins.len() as u64, Ordering::Relaxed);
     }
 
-    /// Sends the titles not asked yet to the raster worker, [`TITLES_PER_REQUEST`] a request.
     pub(super) fn ask_titles(&mut self) {
         if self.titles.to_ask.is_empty() {
             return;
@@ -377,9 +304,6 @@ impl<H: Host> Stage<H> {
         self.status.text_quiet.store(false, Ordering::Relaxed);
     }
 
-    /// The worker's answer to a request of titles: each title's glyphs get slots of the Stage's
-    /// own (their curves asked for), and the rows that waited for it have their lists rebuilt and
-    /// their boxes drawn again, now with the title.
     pub(crate) fn titles_shaped(&mut self, shaped: Vec<ShapedTitle>) {
         #[cfg(feature = "measure")]
         let t0 = now_ns();
@@ -412,8 +336,6 @@ impl<H: Host> Stage<H> {
         self.publish_standin_stats();
     }
 
-    /// A shaped title in slots of the Stage's own: its font instances and glyphs defined on first
-    /// use; a glyph without an outline is left out, and so is one with no slot left.
     fn resolve_title(&mut self, t: &ShapedTitle, new_slots: &mut Vec<u32>) -> Shape {
         let mut glyphs = Vec::with_capacity(t.glyphs.len().min(MAX_TITLE_GLYPHS));
         let mut uses: Vec<(u32, Vec<u32>)> = Vec::new();
@@ -455,8 +377,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The Stage's font instance of database face `face` at `size` logical px, defined on first
-    /// use in its part of the table and in the atlas (in the Stage's face namespace).
     fn stage_font(&mut self, face: FaceId, size: f32, upem: u16) -> Option<u32> {
         let key = (face, size.to_bits());
         if let Some(&fi) = self.titles.font_of.get(&key) {
@@ -486,9 +406,6 @@ impl<H: Host> Stage<H> {
         Some(fi)
     }
 
-    /// The Stage's glyph slot of glyph `gid` of database face `face`, defined on first use (its
-    /// box and dense index in the table, its meta in the atlas). A glyph with an outline joins
-    /// `new_slots`, whose curves are asked for.
     fn stage_glyph(
         &mut self,
         face: FaceId,
@@ -541,9 +458,6 @@ impl<H: Host> Stage<H> {
         Some((slot, visible))
     }
 
-    /// Lets the least recently used quarter of the shaped titles go once there are more than
-    /// [`SHAPES_KEPT`]. A stand-in keeps its prims; one encoded again later asks for its title
-    /// again.
     fn evict_shapes(&mut self) {
         if self.titles.shapes.len() <= SHAPES_KEPT {
             return;
@@ -554,10 +468,6 @@ impl<H: Host> Stage<H> {
         self.titles.shapes.retain(|_, s| s.used > cut);
     }
 
-    /// Makes row `row`'s stand-in show `title`, its box and its colour, from the shaped title:
-    /// nothing when it already does. A replaced stand-in's range is retired and the lists that
-    /// may draw it are rebuilt before they draw again. `false` when it could not be made (no
-    /// shape, no clip slot, no arena room): the row keeps its proxy.
     fn encode_standin(&mut self, row: Row, title: &Arc<str>) -> bool {
         let i = row as usize;
         let h = self.shell.placements.half_ext[i];
@@ -661,10 +571,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// After view `vi`'s list was rebuilt: `drawn` are the rows it draws as stand-ins. Stand-ins
-    /// no list draws any more are let go; a drawn one whose text was not ensured at the view's
-    /// label context yet is (and on the ladder while its row glides). O(rows drawn before and
-    /// now).
     pub(crate) fn standins_drawn(&mut self, vi: u32, mut drawn: Vec<Row>) {
         #[cfg(feature = "measure")]
         let t0 = now_ns();
@@ -720,9 +626,6 @@ impl<H: Host> Stage<H> {
         self.publish_standin_stats();
     }
 
-    /// C6.5 `ensure_text` for a stand-in in view `vi`: its glyphs' exact sets at the view's label
-    /// context, the ladder's while its row glides (or when the ladder is forced), and a wait for
-    /// glyphs whose curves have not landed.
     fn ensure_standin_text(&mut self, vi: u32, row: Row) {
         let view = &self.shell.views[vi as usize];
         let (label_ctx, px_per_logical) = (view.label_ctx, view.px_per_logical);
@@ -763,8 +666,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A row that started gliding: its stand-in's text takes the ladder in every view that draws
-    /// it (C6.4).
     pub(crate) fn standin_glides(&mut self, row: Row) {
         if !self.titles.standins.contains_key(&row) {
             return;
@@ -776,14 +677,11 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A stand-in no list draws any more: its prims retired (G5) and its clip released.
     fn retire_standin(&mut self, s: StandIn) {
         self.retire_stage_range(s.range);
         self.release_clip(s.clip_key);
     }
 
-    /// One stand-in less uses the clip of this box size; the last one frees its slot once the
-    /// frames submitted so far have completed.
     fn release_clip(&mut self, key: (u32, u32)) {
         if let Some(c) = self.titles.clips.get_mut(&key) {
             c.1 = c.1.saturating_sub(1);
@@ -796,8 +694,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The lists of every view that shows row `row`'s workspace are rebuilt before they draw
-    /// again.
     fn dirty_lists_of(&mut self, row: Row) {
         let wsi = self.shell.placements.workspace[row as usize] as usize;
         if let Some(ws) = self.shell.workspaces.get(wsi) {

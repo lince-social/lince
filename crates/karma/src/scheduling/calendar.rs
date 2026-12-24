@@ -1,5 +1,3 @@
-//! Civil time, timezone providers, and calendar schedule advancement.
-
 use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};

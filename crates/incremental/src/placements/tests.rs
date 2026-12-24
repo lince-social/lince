@@ -1,6 +1,3 @@
-//! B47's scene: 10,000 placements of four definitions in chunks of 64, one named selection,
-//! bounds, a count and an inspector's effective value.
-
 use super::*;
 use crate::query::{Engine, Outcome};
 
@@ -9,7 +6,6 @@ const CHUNK: u32 = 64;
 const DEFINITIONS: u32 = 4;
 const COLOR: Prop = Prop(1);
 const BRACKETS: SelId = SelId(0);
-/// The placement the tests move.
 const MOVED: Elem = 4_321;
 
 fn spot(i: u32) -> Pose {
@@ -43,7 +39,6 @@ fn scene() -> Engine<SceneRules> {
     engine
 }
 
-/// What the open views show: the scene's bounds, its count, the named selection.
 fn views(engine: &mut Engine<SceneRules>) -> Vec<Value> {
     [Query::SceneBounds, Query::Count, Query::Selection(BRACKETS)]
         .into_iter()
@@ -68,8 +63,6 @@ fn the_fixture_answers() {
     assert_eq!(bounds.min[1], -1.0);
 }
 
-/// INC.W01, first check: one edit among 10,000 placements runs at most [`EDIT_RUN_BOUND`]
-/// queries and marks no more; changing the value back runs none and recalls each.
 #[test]
 fn moving_one_of_ten_thousand_runs_a_constant_number_of_queries() {
     let mut engine = scene();
@@ -112,7 +105,6 @@ fn moving_one_of_ten_thousand_runs_a_constant_number_of_queries() {
     assert!(log.iter().all(|entry| entry.outcome == Outcome::Recalled));
 }
 
-/// A move that stays inside its chunk's bounds stops at the chunk: the scene is reused.
 #[test]
 fn a_move_inside_the_chunk_stops_at_the_chunk() {
     let mut engine = scene();
@@ -137,8 +129,6 @@ fn a_move_inside_the_chunk_stops_at_the_chunk() {
     );
 }
 
-/// INC.W01: an inspector that is closed rebuilds nothing. Unasked, its query is only marked;
-/// released, it is not even marked.
 #[test]
 fn a_closed_inspector_rebuilds_nothing() {
     let mut engine = scene();
@@ -166,7 +156,6 @@ fn a_closed_inspector_rebuilds_nothing() {
     assert_eq!(engine.state(inspected), None);
 }
 
-/// The effective value follows an override and falls back when it is removed (recalled).
 #[test]
 fn an_override_wins_until_removed() {
     let mut engine = scene();
@@ -182,7 +171,6 @@ fn an_override_wins_until_removed() {
     assert_eq!(log[0].outcome, Outcome::Recalled);
 }
 
-/// Changing one occurrence's definition re-resolves the named selection through its chunk only.
 #[test]
 fn a_definition_change_re_resolves_the_selection_by_chunk() {
     let mut engine = scene();

@@ -1,24 +1,9 @@
-//! The anisotropic elastic network model (ANM; Atilgan et al. 2001) over alpha carbons: every
-//! pair of nodes closer than the cutoff is joined by a Hookean spring of one stiffness γ at its
-//! deposited length. The Hessian of that potential, 3N × 3N, has six zero modes for a rigid
-//! network (three translations, three rotations); its non-trivial modes are the network's
-//! harmonic motions about the deposited structure, and the diagonal blocks of its pseudo-inverse
-//! give each node's mean square fluctuation: ⟨ΔRᵢ²⟩ = k_B T Σₖ |uₖ,ᵢ|² / λₖ, so
-//! Bᵢ = (8π²/3) ⟨ΔRᵢ²⟩. Comparing those with the file's B-factors needs one scale, fitted here;
-//! the correlation does not depend on it.
-//!
-//! Nothing here claims folding or dynamics: these are harmonic fluctuations of the deposited
-//! conformation.
-
 use crate::eigen::{self, Eigen};
 
-/// The Boltzmann constant in kcal mol⁻¹ K⁻¹.
 pub const BOLTZMANN_KCAL: f64 = 0.001_987_204_3;
 
-/// Eigenvalues below this fraction of the largest count as zero modes.
 pub const ZERO_MODE_FRACTION: f64 = 1e-6;
 
-/// The Hessian of the network with unit stiffness (γ = 1), row-major, and its contact count.
 pub fn hessian(positions: &[[f64; 3]], cutoff: f64) -> Result<(Vec<f64>, usize), String> {
     if !(cutoff.is_finite() && cutoff > 0.0) {
         return Err(format!("the cutoff {cutoff} Å is not a positive length"));
@@ -57,49 +42,35 @@ pub fn hessian(positions: &[[f64; 3]], cutoff: f64) -> Result<(Vec<f64>, usize),
     Ok((h, contacts))
 }
 
-/// One non-trivial mode, summarised.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Mode {
-    /// 1 for the lowest non-trivial mode.
     pub rank: usize,
-    /// In units of γ (the stiffness is fitted afterwards).
     pub eigenvalue: f64,
-    /// How many nodes move in it: exp(−Σ aᵢ ln aᵢ) / N with aᵢ the node's share of the unit
-    /// vector (Brüschweiler 1995, equal masses); 1 when every node moves alike.
     pub collectivity: f64,
-    /// The node that moves most.
     pub peak: usize,
 }
 
-/// The network's normal modes and the fluctuations they predict.
 #[derive(Clone, Debug)]
 pub struct Analysis {
     pub cutoff: f64,
     pub contacts: usize,
-    /// Eigenvalues counted as zero: six for a rigid network.
     pub zero_modes: usize,
-    /// Σₖ |uₖ,ᵢ|² / λₖ per node, Å² in units of k_B T / γ.
     pub fluctuations: Vec<f64>,
-    /// The lowest `keep` non-trivial modes.
     pub modes: Vec<Mode>,
-    /// The eigenpairs, for comparing modes between conditions.
     pub eigen: Eigen,
 }
 
 impl Analysis {
-    /// The network holds its shape: exactly six zero modes.
     pub fn rigid(&self) -> bool {
         self.zero_modes == 6
     }
 
-    /// The unit vector of non-trivial mode `rank` (1 for the lowest).
     pub fn mode_vector(&self, rank: usize) -> Option<&[f64]> {
         let k = self.zero_modes + rank.checked_sub(1)?;
         (k < self.eigen.n).then(|| self.eigen.vector(k))
     }
 }
 
-/// The ANM of `positions` at `cutoff` Å, keeping `keep` modes' summaries.
 pub fn analyse(positions: &[[f64; 3]], cutoff: f64, keep: usize) -> Result<Analysis, String> {
     let nodes = positions.len();
     if nodes < 3 {
@@ -164,7 +135,6 @@ pub fn analyse(positions: &[[f64; 3]], cutoff: f64, keep: usize) -> Result<Analy
     })
 }
 
-/// Pearson's correlation of `a` and `b`; none for fewer than three pairs or no spread.
 pub fn pearson(a: &[f64], b: &[f64]) -> Option<f64> {
     let n = a.len().min(b.len());
     if n < 3 {
@@ -182,7 +152,6 @@ pub fn pearson(a: &[f64], b: &[f64]) -> Option<f64> {
     r.is_finite().then_some(r)
 }
 
-/// The scale s that best fits `observed ≈ s · predicted` in least squares (through the origin).
 pub fn fit_scale(predicted: &[f64], observed: &[f64]) -> Option<f64> {
     let pp: f64 = predicted.iter().map(|p| p * p).sum();
     let po: f64 = predicted.iter().zip(observed).map(|(p, o)| p * o).sum();
@@ -190,13 +159,10 @@ pub fn fit_scale(predicted: &[f64], observed: &[f64]) -> Option<f64> {
     (s.is_finite() && s > 0.0).then_some(s)
 }
 
-/// The spring stiffness γ (kcal mol⁻¹ Å⁻²) at `temperature` K implied by the fitted scale `s`:
-/// B = (8π²/3) k_B T P / γ, so γ = (8π²/3) k_B T / s.
 pub fn stiffness(scale: f64, temperature: f64) -> f64 {
     8.0 * std::f64::consts::PI * std::f64::consts::PI / 3.0 * BOLTZMANN_KCAL * temperature / scale
 }
 
-/// |cos| of the angle between two vectors of the same length (1 for the same motion).
 pub fn overlap(a: &[f64], b: &[f64]) -> Option<f64> {
     if a.len() != b.len() || a.is_empty() {
         return None;

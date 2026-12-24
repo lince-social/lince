@@ -1,5 +1,3 @@
-//! Connect arbitrary kernel domains without inventing a second simulation
-//! clock. Every address, ordinary level and safety range comes from the host.
 use super::{Channel, Command, Controller, Decision, Feature, Kind, Schema};
 use lince_kernel::{Causality, DomainId, Master, Mode, PortId, Ty, Value, master::Input};
 use std::collections::BTreeSet;
@@ -12,7 +10,6 @@ pub struct Grant {
     pub address: Address,
     pub min: f64,
     pub max: f64,
-    /// None means a one-shot event. Releasing an event must not fire it again.
     pub ordinary: Option<Value>,
 }
 
@@ -47,7 +44,6 @@ fn channel(
     })
 }
 
-/// Inspect what exists before granting anything. Parameters remain fixed.
 pub fn discover(
     master: &Master,
     id: DomainId,
@@ -123,8 +119,6 @@ impl<'a> Ports<'a> {
             grants,
         })
     }
-    /// Require this before admitting a controller to a bounded numerical
-    /// loop. Unsupported domain state stays on the checked owner path.
     pub fn bounded(&self) -> bool { self.master.bounded() }
 
     pub fn drive_shared(
@@ -144,9 +138,6 @@ impl<'a> Ports<'a> {
     pub fn now(&self) -> u64 {
         self.master.now()
     }
-    /// Apply exactly at communication points, never once per render frame.
-    /// Run with a finite decision budget even when a caller requests a very
-    /// long interval. An owner may resume at now() after a budget stop.
     pub fn drive(
         &mut self,
         c: &mut Controller,
@@ -160,7 +151,6 @@ impl<'a> Ports<'a> {
             Ok(c.next_deadline())
         })
     }
-    /// Run an installed local or service policy on the owning job thread.
     pub fn drive_policy(
         &mut self,
         policy: &mut super::Policy,

@@ -1,12 +1,3 @@
-//! The terminal's cost on the Content thread (`05b` §8), with no emulator crate: a feeder thread
-//! plays the emulator — it writes a screen of its own as a program printing would (coloured
-//! lines that scroll the screen) and publishes after each piece once Content took the last —
-//! and the stage double answers frames at 60 Hz. Content's time per take, split into the take
-//! and layout, and encoding and publication; rows copied per take; the history at the end costs
-//! nothing. Also one line at a time, and an idle screen.
-//!
-//! `cargo run -p lince-content --profile fast --features measure --example terminal [flood|line|idle|encode]`
-
 use lince_content::content::Content;
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
@@ -38,9 +29,6 @@ fn spread(mut v: Vec<f64>) -> (f64, f64, f64) {
     (at(0.5), at(0.95), *v.last().unwrap())
 }
 
-/// Arena memory written as the GPU Stage writes its mapping: one copy per chunk. The double's
-/// `PlainBlock` stores word by word, for readers on other threads (`LINCE_TERM_COPY=1` picks
-/// this one).
 struct CopyBlock(Mutex<Box<[Prim]>>);
 
 impl BlockMemory for CopyBlock {
@@ -58,7 +46,6 @@ impl BlockMemory for CopyBlock {
     }
 }
 
-/// Content over a [`CopyBlock`], with the double's other tables.
 fn copy_content(fonts: Arc<FontDb>) -> (Content, Arc<PlainBlock>) {
     let (_, styles) = lince_wire::PlainTable::new::<lince_wire::Style>(4096);
     let (_, styles) = styles.split_at(lince_wire::slots::STAGE_STYLES);
@@ -89,7 +76,6 @@ fn copy_content(fonts: Arc<FontDb>) -> (Content, Arc<PlainBlock>) {
     (c, PlainBlock::new(16).0)
 }
 
-/// A 213 × 60 terminal on the double, frames answered at most once per 60 Hz vblank.
 fn setup() -> (StageDouble, Arc<TermShared>) {
     let mut db = FontDb::default();
     db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
@@ -133,8 +119,6 @@ fn setup() -> (StageDouble, Arc<TermShared>) {
     (d, shared)
 }
 
-/// Prints line `i` at the bottom, the screen scrolling up: a green number, then text (about 60
-/// characters; with `LINCE_TERM_WIDE=1`, text across the whole row, 213 cells).
 fn print_line(g: &mut Grid, i: u64) {
     g.scroll_up(1);
     let r = g.rows() - 1;
@@ -159,7 +143,6 @@ fn print_line(g: &mut Grid, i: u64) {
     g.cursor = (r, (text.len() as u16).min(COLS - 1));
 }
 
-/// Whether lines fill the whole row (`LINCE_TERM_WIDE=1`).
 fn wide() -> bool {
     static WIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *WIDE.get_or_init(|| std::env::var("LINCE_TERM_WIDE").is_ok_and(|v| v == "1"))
@@ -222,9 +205,6 @@ fn flood() -> String {
     )
 }
 
-/// Full screens taken back to back, with no pacing and no feeder thread: each round prints a
-/// screen of new lines, publishes it, and Content takes and encodes all 60 rows. For profiling the
-/// encoding (`perf record`), for `LINCE_TERM_SECS` seconds (default 3).
 fn encode() -> String {
     let secs: f64 = std::env::var("LINCE_TERM_SECS")
         .ok()

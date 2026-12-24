@@ -1,5 +1,3 @@
-//! Registered orthographic pixel centres sampled onto known terrain. Missing height, coverage
-//! or alpha removes the cell. Colours are stored on the mesh for the ordinary glTF loader.
 use crate::place_form::Form;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use image::RgbaImage;
@@ -381,7 +379,6 @@ fn run_checked(
     })
 }
 
-/// A cancelled worker may return after its replacement has already started.
 fn take_current(current: &mut Option<Arc<AtomicU8>>, gate: &Arc<AtomicU8>) -> bool {
     if !current.as_ref().is_some_and(|g| Arc::ptr_eq(g, gate)) {
         return false;

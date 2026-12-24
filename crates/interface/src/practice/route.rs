@@ -1,4 +1,3 @@
-//! Deliver each request and its demand, acknowledgements and cancellation to one Cell.
 use super::Service;
 use crate::{
     adapter::{self, BusOut},

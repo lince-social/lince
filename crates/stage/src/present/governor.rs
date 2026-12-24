@@ -1,47 +1,24 @@
-//! Governor for flat frames (design: `04c` C10): feedback only, because flat frames change
-//! slowly. It holds the rate by lowering detail, tier by tier:
-//!
-//! ```text
-//! FLAT_TIERS: 0 full · 1 backdrop blur reuses its last result for moving backdrops ·
-//!             2 shadows only on the 64 largest Live items · 3 no shadows, no blur ·
-//!             4 LOD bias: Live threshold × 1.25
-//! gpu time > target for 2 frames → one tier down;  < 0.7 × target for 60 frames → one tier up;
-//! tier 0 whenever the clock goes Idle
-//! ```
-//!
-//! "Down" means cheaper (a higher tier number). In this package tiers 3 and 4 have an effect
-//! (shadow prims are culled; the Live threshold rises); tiers 1 and 2 concern blur and Live
-//! shadows, which arrive with later packages.
-
-/// Number of flat tiers.
 pub const FLAT_TIERS: u8 = 5;
-/// Share of the period the GPU may use: `target_ns = 0.60 × period × share`.
 pub const TARGET_FRACTION: f64 = 0.60;
 
-/// What a tier changes in the frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlatTier {
     pub reuse_blur: bool,
     pub shadows_largest_only: bool,
     pub no_shadows: bool,
-    /// Factor on the Live threshold.
     pub live_bias: f32,
 }
 
-/// One governor per output.
 #[derive(Clone, Debug)]
 pub struct FlatGovernor {
     pub target_ns: u32,
     pub tier: u8,
     over: u8,
     under: u16,
-    /// How often the tier changed (for the counters).
     pub changes: u32,
 }
 
 impl FlatGovernor {
-    /// `share` is 1 when the other outputs are idle; outputs that both need heavy frames split
-    /// the target.
     pub fn new(period_ns: u64, share: f64) -> Self {
         FlatGovernor {
             target_ns: (TARGET_FRACTION * period_ns as f64 * share) as u32,
@@ -56,7 +33,6 @@ impl FlatGovernor {
         self.target_ns = (TARGET_FRACTION * period_ns as f64 * share) as u32;
     }
 
-    /// A full flat frame measured `gpu_ns`. Returns `true` if the tier changed.
     pub fn observe(&mut self, gpu_ns: u32) -> bool {
         if gpu_ns > self.target_ns {
             self.under = 0;
@@ -84,7 +60,6 @@ impl FlatGovernor {
         false
     }
 
-    /// The clock went idle: back to full quality. Returns `true` if the tier changed.
     pub fn on_idle(&mut self) -> bool {
         self.over = 0;
         self.under = 0;

@@ -1,9 +1,3 @@
-//! A dropdown's menu through the real Stage on its null host (no GPU): a real press on the toggle
-//! opens the menu as a popup the Stage places in the screen layer; the keyboard moves into it and
-//! chooses; a press outside closes it (`ShellEvent::PopupDismissed`); opening it again takes the
-//! closed menu's id, so the Stage shows it in the same placement row (EL-29: rows are never
-//! recycled); and nothing is composed while nothing changes (`05ah` step 6).
-
 use lince_content::content::Content;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeKind;
@@ -23,7 +17,6 @@ fn frames(s: &StageHandle) -> u64 {
     s.status.frames[0].load(Ordering::Relaxed)
 }
 
-/// Comes to rest, then composes nothing for 300 ms.
 fn idle(stage: &mut StageHandle, what: &str) {
     assert!(
         stage.settle(Duration::from_millis(250), Duration::from_secs(30)),
@@ -45,7 +38,6 @@ fn wait(what: &str, mut ok: impl FnMut() -> bool) {
     panic!("timed out: {what}");
 }
 
-/// The rows the screen layers show Live (a popup is shown in the screen of its control's output).
 fn screen_rows(stage: &mut StageHandle) -> Vec<u32> {
     stage.send(StageCtl::Redraw { output: 0 });
     (1..3)
@@ -59,8 +51,6 @@ fn screen_rows(stage: &mut StageHandle) -> Vec<u32> {
         .collect()
 }
 
-/// Where the first pressable region of canvas item `item` is on the screen: the canvas is at zoom
-/// 1 centred on the origin of an 800 × 480 output, so a world point shows 400, 240 px further on.
 fn control_on_screen(stage: &mut StageHandle, item: ItemId) -> [f64; 2] {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item, reply: tx });

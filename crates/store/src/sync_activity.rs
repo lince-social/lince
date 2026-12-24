@@ -1,5 +1,3 @@
-//! Diagnostic history and pending queues for sync.
-
 mod encoding;
 mod queues;
 
@@ -12,7 +10,6 @@ use sqlx::{Row, Sqlite, SqlitePool, Transaction, query, query_as, query_scalar};
 
 pub use queues::queues;
 
-/// Maximum page length for each history or queue query.
 pub const PAGE_SIZE: i64 = 100;
 
 const MAX_ACTIVITY_BYTES: usize = 16 * 1024;
@@ -21,11 +18,6 @@ const PRUNE_QUERY: &str = "DELETE FROM sync_activity WHERE at <= ? - (SELECT sec
 #[cfg(test)]
 mod tests;
 
-/// Reads the retention policy currently applied to sync history.
-///
-/// # Errors
-///
-/// Returns an error for a failed policy query or invalid stored values.
 pub async fn retention(pool: &SqlitePool) -> Result<Retention, StoreError> {
     let (enabled, seconds, max_entries): (bool, i64, i64) =
         query_as("SELECT enabled, seconds, max_entries FROM sync_history_policy WHERE id = 1")
@@ -38,11 +30,6 @@ pub async fn retention(pool: &SqlitePool) -> Result<Retention, StoreError> {
     })
 }
 
-/// Stores a retention policy and immediately prunes rows outside its limits.
-///
-/// # Errors
-///
-/// Returns an error for invalid limits or a failed write transaction.
 pub async fn set_retention(
     pool: &SqlitePool,
     policy: Retention,
@@ -62,11 +49,6 @@ pub async fn set_retention(
     tx.commit().await
 }
 
-/// Records sync activity when history is enabled, then applies the retention policy.
-///
-/// # Errors
-///
-/// Returns an error for oversized or invalid activity or a failed storage operation.
 pub async fn append(
     pool: &SqlitePool,
     activity: &Activity,
@@ -113,11 +95,6 @@ async fn prune_tx(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<(), Stor
     Ok(())
 }
 
-/// Prunes history when the enabled policy has expired or excess rows.
-///
-/// # Errors
-///
-/// Returns an error if SQLite cannot read the policy or complete the write.
 pub async fn prune(pool: &SqlitePool, now: i64) -> Result<(), StoreError> {
     let needed: bool = query_scalar("SELECT enabled AND (EXISTS(SELECT 1 FROM sync_activity WHERE at <= ? - seconds) OR EXISTS(SELECT 1 FROM sync_activity ORDER BY seq DESC LIMIT 1 OFFSET (SELECT max_entries FROM sync_history_policy WHERE id = 1))) FROM sync_history_policy WHERE id = 1")
         .bind(now).fetch_one(pool).await?;
@@ -129,31 +106,15 @@ pub async fn prune(pool: &SqlitePool, now: i64) -> Result<(), StoreError> {
     tx.commit().await
 }
 
-/// Removes all retained sync activity.
-///
-/// # Errors
-///
-/// Returns an error if the delete fails.
 pub async fn clear(pool: &SqlitePool) -> Result<(), StoreError> {
     query("DELETE FROM sync_activity").execute(pool).await?;
     Ok(())
 }
 
-/// The latest retained diagnostic. Its sequence is never reused.
-///
-/// # Errors
-///
-/// Returns an error when the sequence query fails.
 pub async fn latest(pool:&SqlitePool)->Result<Option<i64>,StoreError> {
     Ok(query_scalar("SELECT MAX(seq) FROM sync_activity").fetch_one(pool).await?)
 }
 
-/// Clear the reviewed history only if a new diagnostic has not arrived.
-/// The comparison and delete own the same writer transaction.
-///
-/// # Errors
-///
-/// Returns an error for a changed sequence or a failed transaction.
 pub async fn clear_reviewed(pool:&SqlitePool,through:Option<i64>)->Result<(),StoreError> {
     let mut tx=write_tx(pool).await?;
     let current:Option<i64>=query_scalar("SELECT MAX(seq) FROM sync_activity")
@@ -165,11 +126,6 @@ pub async fn clear_reviewed(pool:&SqlitePool,through:Option<i64>)->Result<(),Sto
     tx.commit().await
 }
 
-/// Reads at most one descending page before the supplied sequence and within the age limit.
-///
-/// # Errors
-///
-/// Returns an error if the query or retained activity decoding fails.
 pub async fn recent(
     pool: &SqlitePool,
     before: Option<i64>,

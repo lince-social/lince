@@ -1,18 +1,12 @@
-//! Distributed spring bed, consistent pressure and body loads. A unilateral
-//! seat is a checked no-slip hypothesis, never a tensile adhesive constraint.
 use super::*;
 use nalgebra::{Matrix3, SymmetricEigen, Vector3};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Fixture {
-    /// Total stiffness in part axes. None is a rigid clamp.
     pub stiffness_n_mm: Option<[f64; 3]>,
-    /// None allows bonded traction. A coefficient requests compression and stick.
     pub seated_friction: Option<f64>,
     pub gravity_m_s2: [f64; 3],
-    /// The force is distributed over the face. An eccentric point is converted
-    /// into an equivalent bending moment on the same traction face.
     pub point_mm: Option<[f64; 3]>,
     pub couple_nm: [f64; 3],
     pub modes: u8,
@@ -22,7 +16,6 @@ pub struct Fixture {
 #[serde(deny_unknown_fields)]
 pub struct Mode {
     pub frequency_hz: f64,
-    /// Unit peak displacement, arbitrary amplitude.
     pub shape: Vec<[f64; 3]>,
     pub residual: f64,
 }

@@ -1,128 +1,20 @@
-//! The reviewed espflash invocation (Ailuros 14 Firmware): `espflash save-image --chip <chip>
-//! --merge --skip-padding --flash-freq 80mhz --skip-update-check <elf> firmware.bin`.
-//!
-//! **This is the preferred step that makes a flashable image, and the reason is the boot loader.**
-//! A `cargo build` leaves an ELF: a linked program with its sections and symbols, which no ESP32
-//! boot ROM can load. Turning that ELF into an application image is only part of the work — a
-//! board is written at three places, and two of them are not derived from the ELF at all: the
-//! second stage boot loader at offset `0` and the partition table at offset `0x8000`. espflash
-//! carries a reviewed copy of both **for each chip, inside its own binary**
-//! (`resources/bootloaders/esp32c3-bootloader.bin`, and the default single-application partition
-//! table), and `--merge` writes them into the image together with the application at `0x10000`.
-//! One run therefore produces the whole flash map, and nothing in this repository has to supply,
-//! vendor or reimplement a boot loader.
-//!
-//! **Why this adapter and not `esptool.elf2image`.** Both are registered and both are real
-//! routes. `esptool.elf2image` converts the ELF and nothing else, so the boot loader and the
-//! partition table must be supplied from somewhere — `crates/ailuros/src/project/iroh.rs` is
-//! where that already works, because an ESP-IDF build writes all three itself. A bare-metal Cargo
-//! project has no such build, so `esptool.elf2image` alone cannot complete it. `espflash
-//! save-image --merge` can, from espflash's own bundled copies, which is why the C3 project names
-//! this capability and keeps the esptool one as the alternative.
-//!
-//! **It neither opens a port nor writes a device.** `save-image` writes a file and nothing else:
-//! the subcommand that writes a chip is `flash`, and it is simply not reachable from here. This
-//! adapter has no device handle, no port, no baud rate, no transport and no address, and no
-//! argument of it names one; [`crate::launcher`] gives it a network namespace with no interfaces
-//! and no readable path outside its own invocation folder. Installation, enrollment and physical
-//! activation keep **separate authorization and separate evidence**, through the authorized device
-//! adapter in `crates/ailuros` — a produced image is not evidence that anything was installed, and
-//! a successful run here says nothing about a board.
-//!
-//! **Every parameter is a closed set, and there are deliberately few of them.** The chip is the
-//! only value a caller selects, as an [`Arg::Choice`] over the chips reviewed here, and the word
-//! that travels is this file's own static ([`crate::tool::Invocation::only_fixed_parts`]).
-//! `--merge` and `--skip-padding` are fixed words. Of the three optional flash-configuration
-//! flags, **one is spelled and two are left at espflash's own defaults**, and the rule is the
-//! same for all three: the image header must state what the board profile states, so a flag is
-//! passed exactly when the default would disagree with it.
-//!
-//! - `--flash-size` is **omitted**: it defaults to `FlashSize::_4Mb`, which is exactly the
-//!   purchased ESP32-C3-DevKitM-1's in-package flash. With `--skip-padding` it reaches only the
-//!   size field of the boot loader header, because nothing is padded to it.
-//! - `--flash-mode` is **omitted**: it defaults to `FlashMode::Dio`, the conservative dual-I/O
-//!   mode this board is qualified with and the one the ROM loader reads on every C3 module. That
-//!   is already what `c3::FLASH_MODE` names.
-//! - `--flash-freq 80mhz` **is passed**, because the default is not what the project declares.
-//!   `FlashFrequency::_40Mhz` is espflash's `#[default]`, while the board's own qualification in
-//!   `crates/ailuros/src/project/c3.rs` names 80 MHz (`FLASH_FREQ`, spelled `80m` there for
-//!   `esptool`'s own closed set). Taking the default would ship an image whose header disagrees
-//!   with the project that asked for it: the board still boots, because a 40 MHz header reads
-//!   correctly on every part, but it reads flash at half the declared clock and nothing in the
-//!   artifact says so. A silent disagreement between the declared board and the written image is
-//!   the one outcome this trail does not accept, so the word travels.
-//!
-//! **The spelling is verified, not derived.** `--flash-freq` takes a `clap` `ValueEnum` over
-//! `FlashFrequency`, whose variants are written `_40Mhz` and `_80Mhz`; `clap` kebab-cases a
-//! variant through `heck`, which drops the leading underscore and puts no word boundary between
-//! a digit and the uppercase letter after it, so the accepted word is `80mhz`. That was not
-//! inferred from the conversion rule: the enum was rebuilt against `clap` 4.5.24 and the derive
-//! itself was asked for its possible values, which answered `80mhz`. All three reviewed espflash
-//! releases require `clap` 4.5 — 3.3.0 from 4.5.24, 4.0.1 and 4.1.0 from 4.5.0 — so 4.5.24
-//! satisfies every one of them, and all three carry the same `value_enum` over the same enum,
-//! with no `#[value(name = ...)]` to spell it differently.
-//!
-//! **A future rename fails loudly, which is why spelling it is safe.** `clap` answers an
-//! unrecognised value with `ErrorKind::InvalidValue`, a non-zero exit and a message naming every
-//! value it does accept — `error: invalid value '80MHz' for '--flash-freq <FLASH_FREQ>'
-//! [possible values: ..., 80mhz]`. So if a later espflash renames the variant, this adapter stops
-//! with espflash's own diagnostic naming the flag, which [`diagnose`] carries back. It cannot
-//! quietly write a differently-configured image, and that is the failure direction to prefer over
-//! an image that silently understates the board's clock.
-//!
-//! **What it opens.** espflash is a Rust program linked against the C library and `libudev`
-//! (through `serialport`), so [`RUNTIME`] is empty and [`LOADER`](crate::tool::LOADER) is the
-//! whole declaration: the dynamic loader, `/lib` and `/usr/lib`. There is no interpreter, no
-//! script and no data directory — the boot loaders, the partition table and the flash stubs are
-//! compiled into the binary, which is the whole point of using it. The `ailuros-tools` shell's
-//! espflash 3.3.0 lives in `/nix/store`, with its loader and libraries in other store paths;
-//! nothing here declares those, and [`crate::tool::loaded_readable`] grants exactly the files its
-//! own ELF names (the loader, `libc`, `libudev` and what they load), one file each.
-
 use crate::limits::{Limits, MIB, Requirement};
 use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, supported};
 
-/// The input handle: the linked program a Cargo build left at
-/// `target/<triple>/release/<binary>`. It is staged read-only in this invocation's own input
-/// folder, like every other input, and its path is the first positional word of `argv`.
 pub const ELF: &str = "elf";
 
-/// The one image this invocation writes: the **whole flash map**, from offset `0`, with the boot
-/// loader, the partition table and the application in it. `espflash save-image --merge` is what
-/// makes it one file, from espflash's own bundled per-chip copies of the first two.
 pub const MERGED: &str = "firmware.bin";
 
-/// The chips this adapter was reviewed for: the C3 head, and the retained S3.
 pub const CHIPS: &[&str] = &["esp32c3", "esp32s3"];
 
-/// The first byte of an ESP image: the boot ROM's own magic (`ESP_IMAGE_HEADER_MAGIC`). A merged
-/// image begins with the boot loader, so it begins with this byte; a file that does not is not an
-/// image the ROM loader would accept, whatever its name says.
 pub const IMAGE_MAGIC: u8 = 0xE9;
 
-/// The largest flash any reviewed board carries, and therefore the largest image this adapter
-/// will read back at all. The **board's own** capacity is the real bound and is checked per image
-/// by [`image`], from the board profile; this is the fixed ceiling an adapter must declare.
 pub const MAX_FLASH_BYTES: u64 = 32 * MIB;
 
-/// What espflash opens besides its inputs: nothing. It is a Rust binary whose boot loaders,
-/// partition table and flash stubs are compiled in, so the dynamic loader and the shared-library
-/// directories [`LOADER`](crate::tool::LOADER) already names are the whole declaration, and a
-/// build whose loader lives elsewhere gets the files its own ELF names
-/// ([`crate::tool::loaded_readable`]). There is no interpreter here and no Python.
 pub const RUNTIME: &[&str] = &[];
 
-/// The one variable the image step is given, as a folder inside its own staging tree: `HOME`.
-///
-/// espflash looks for its configuration file under the user's configuration folder before it does
-/// anything else. A confined tool has no `$HOME` and cannot read `/etc/passwd`, so no home folder
-/// can be found at all, and 3.3.0 panics on that (`cli/config.rs`, an `unwrap` of
-/// `ProjectDirs::from`). An empty home made fresh for the job answers the lookup with "no
-/// configuration", which is espflash's own defaults, and a person's own `~/.config/espflash` stays
-/// out of reach: nothing in it can change the image.
 pub const STAGING_ENVIRONMENT: &[(&str, &str)] = &[("HOME", "home")];
 
-/// `espflash save-image --chip <chip> --merge --skip-padding <elf> firmware.bin`.
 pub const SAVE_IMAGE: Adapter = Adapter {
     id: "espflash.save-image",
     program: "espflash",
@@ -185,20 +77,10 @@ pub const SAVE_IMAGE: Adapter = Adapter {
            has its own authorization and its own evidence",
 };
 
-/// The adapter's own shape check, against the largest flash any reviewed board carries. A board's
-/// real capacity is narrower, and [`image`] takes it: the firmware trail checks the image against
-/// the selected profile before it records an artifact.
 pub fn validate(name: &str, bytes: &[u8]) -> Result<(), String> {
     image(name, bytes, MAX_FLASH_BYTES)
 }
 
-/// The merged image, checked before anything is adopted: the name this adapter writes, bytes that
-/// are there, a size the board's flash can hold, and the magic the boot ROM reads first.
-///
-/// `flash_bytes` is the board profile's own capacity. An image larger than the flash it would be
-/// written to is refused here rather than at the chip, which is the whole point of checking it
-/// before adoption. A merged image may be exactly the size of the flash — `--skip-padding` is why
-/// it usually is not — so the bound is inclusive.
 pub fn image(name: &str, bytes: &[u8], flash_bytes: u64) -> Result<(), String> {
     if name != MERGED {
         return Err(format!(
@@ -223,8 +105,6 @@ pub fn image(name: &str, bytes: &[u8], flash_bytes: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// What a Tools view is shown of one validated image: its size and the magic it carried.
-/// Read-only and after validation, never a reason to adopt.
 pub fn diagnose(name: &str, bytes: &[u8]) -> Vec<String> {
     let first = bytes.first().copied().unwrap_or_default();
     vec![format!(

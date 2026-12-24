@@ -1,5 +1,3 @@
-//! Verify the registered IO wrapper on every selected pair. The sample
-//! clock is a functional schedule. The route has a separate MHz budget.
 use super::*;
 use std::fmt::Write;
 

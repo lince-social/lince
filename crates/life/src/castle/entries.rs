@@ -1,14 +1,7 @@
-//! The schedule as the Time Castle reads it: entries from the rows of its Schedule query (TC17–
-//! TC27), what each one is at a given moment (queued work moving with the cursor, past points,
-//! TC21–TC22, TC35), the lanes of overlapping bands (TC33), the upcoming list's order (TC49) and
-//! the time labels (TC47–TC48). Pure functions over plain values: the castle derives them in memos,
-//! so a change of one row re-runs what reads it and nothing else.
-
 use crate::civil::{self, DAY, SECOND};
 use lince_content::bus::{RecordId, RowKey};
 use std::sync::Arc;
 
-/// What an entry is (TC27): only timed entries are drawn and listed in the upcoming list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
     Timed,
@@ -26,16 +19,11 @@ impl Category {
     }
 }
 
-/// Where an entry comes from (TC64).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// Scheduled on its Record.
     Manual,
-    /// Outstanding quantity, queued at the cursor.
     Need,
-    /// An occurrence a Karma rule applied.
     Recurring,
-    /// Forecast by the future simulation.
     Projection,
 }
 
@@ -50,37 +38,25 @@ impl Origin {
     }
 }
 
-/// One entry of the schedule, as its row says.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub key: RowKey,
-    /// The Record the entry is about (its work, its quantity).
     pub record: RecordId,
-    /// The first non-blank line of its title, or "Untitled event" (TC39).
     pub title: Arc<str>,
     pub category: Category,
     pub origin: Origin,
-    /// A Record the forecast would create: read only (TC25, TC54).
     pub preview: bool,
-    /// Its time, ms since the Unix epoch; no end: a point.
     pub from_ms: i64,
     pub until_ms: Option<i64>,
-    /// Queued at the cursor (TC21): starts this long after now and lasts this long.
     pub queue: Option<(i64, i64)>,
-    /// The quantity as the Record writes it ("−2"), for outstanding work's label (TC48).
     pub quantity: Arc<str>,
     pub estimate_min: Option<i64>,
-    /// Its dates when it has no time (TC48), as day counts.
     pub dates: (Option<i32>, Option<i32>),
-    /// When a recurring occurrence was intended (TC64).
     pub intended_ms: Option<i64>,
-    /// The rule that made a recurring occurrence ("Open originating rule", TC62).
     pub rule: Option<Arc<str>>,
-    /// Its place in the answer (colours turn by it, TC34; ties keep it).
     pub order: u32,
 }
 
-/// The first non-blank line of a title, or "Untitled event".
 pub fn first_line(title: &str) -> Arc<str> {
     title
         .lines()
@@ -90,7 +66,6 @@ pub fn first_line(title: &str) -> Arc<str> {
 }
 
 impl Entry {
-    /// Its time at `now`: queued work starts at the cursor's offset from now (TC21–TC22).
     pub fn time_at(&self, now: i64) -> (i64, Option<i64>) {
         match self.queue {
             Some((offset, duration)) => {
@@ -101,37 +76,27 @@ impl Entry {
         }
     }
 
-    /// Ended before `now` (a past point, TC35): scheduled timed work only.
     pub fn past_at(&self, now: i64) -> bool {
         self.queue.is_none()
             && self.category == Category::Timed
             && self.until_ms.unwrap_or(self.from_ms) < now
     }
 
-    /// Running at `now`.
     pub fn running_at(&self, now: i64) -> bool {
         let (from, until) = self.time_at(now);
         from <= now && until.is_some_and(|u| u > now)
     }
 }
 
-/// A band on the face: an entry's time from now on, clipped to the horizon, in a lane.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Band {
-    /// The entry, by index into the entries.
     pub entry: usize,
     pub from_ms: i64,
-    /// No end: a point.
     pub until_ms: Option<i64>,
     pub lane: u16,
-    /// A past point at now (TC35): drawn at 70 %.
     pub past: bool,
 }
 
-/// The bands of the timed entries between `now` and `until` (TC32, TC35): with `past_tasks`, work
-/// that ended within the window shows as a point at now. Lanes (TC33, **changed**): a band takes
-/// the lowest lane free at its start and keeps it to its end; points take lanes after the ranges
-/// running at their time. Ordered by start, then the answer's order.
 pub fn bands(entries: &[Entry], now: i64, until: i64, past_tasks: bool) -> Vec<Band> {
     let mut v: Vec<Band> = Vec::new();
     for (i, e) in entries.iter().enumerate() {
@@ -206,9 +171,6 @@ pub fn bands(entries: &[Entry], now: i64, until: i64, past_tasks: bool) -> Vec<B
     v
 }
 
-/// The upcoming list (TC49): what runs at `now`, then what starts before `until`, by start (ties:
-/// the answer's order, which is the work order, then the id). Each with the time left: until the
-/// end for running work, until the start for upcoming work.
 pub fn upcoming(entries: &[Entry], now: i64, until: i64, past_tasks: bool) -> Vec<(usize, i64)> {
     let mut current = Vec::new();
     let mut future = Vec::new();
@@ -238,7 +200,6 @@ pub fn upcoming(entries: &[Entry], now: i64, until: i64, past_tasks: bool) -> Ve
         .collect()
 }
 
-/// How a time label writes clock times for an aperture (TC5, TC48).
 fn clock_text(ms: i64, offset_ms: i64, aperture_ms: i64) -> String {
     if aperture_ms <= 60 * SECOND {
         civil::hh_mm_ss(ms, offset_ms)
@@ -247,15 +208,11 @@ fn clock_text(ms: i64, offset_ms: i64, aperture_ms: i64) -> String {
     }
 }
 
-/// "MM-DD" of an instant.
 fn month_day(ms: i64, offset_ms: i64) -> String {
     let (_, m, d) = civil::civil_from_days((ms + offset_ms).div_euclid(DAY));
     format!("{m:02}-{d:02}")
 }
 
-/// An entry's time label (TC48): outstanding work "Needed: 2 · 30 min"; otherwise its start and
-/// " – " its end, "MM-DD " before a time not today (or an end not on the start's day), "MM-DD
-/// HH:MM" throughout for an aperture of a day or more; its dates when it has no time.
 pub fn time_label(e: &Entry, now: i64, offset_ms: i64, aperture_ms: i64) -> String {
     if e.origin == Origin::Need {
         let q = e.quantity.trim_start_matches(['-', '\u{2212}']);
@@ -298,7 +255,6 @@ pub fn time_label(e: &Entry, now: i64, offset_ms: i64, aperture_ms: i64) -> Stri
     }
 }
 
-/// The origin line of a selected entry (TC64).
 pub fn origin_text(e: &Entry, offset_ms: i64) -> String {
     match e.origin {
         Origin::Need => "Outstanding quantity on this Record".into(),

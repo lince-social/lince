@@ -1,15 +1,3 @@
-//! One physics world: a workspace's bodies, Areas, links and graph layouts, stepped at exactly
-//! 1/120 s (`02f` Part 12, `04c` C10 and C13, `05g` §1–6, `05z`).
-//!
-//! The world is plain single-threaded state: commands go in through [`World::apply`] at a tick
-//! boundary, [`World::step`] advances one tick, events come out through an [`Outbox`]. The
-//! physics thread owns the worlds; tests drive them directly.
-//!
-//! Determinism (Y2): the same binary, given the same `(tick, command)` log, produces the same
-//! states bit for bit. Nothing in a step reads the clock (the timings in `StepStats`, kept
-//! with the feature `measure`, are only reported); every iteration that feeds a sum runs in a fixed order (rows ascending, Areas by
-//! id, grid cells by key); the solver runs on one thread. [`World::record_log`] keeps the log.
-
 pub mod mechanism;
 
 use crate::areas::{Areas, Effect, SortItem, Who, affects};
@@ -31,97 +19,42 @@ use std::sync::Arc;
 #[cfg(feature = "measure")]
 use std::time::Instant;
 
-/// The physics thread's own flag: an obstacle of a batch settle — dominant over the batch's
-/// cards, given no force (DECISIONS.md D-13).
 const FROZEN: u32 = 1 << 31;
-/// "Initial physics steps": 120 by default, up to 600 (`05g` §5).
 pub const MAX_BATCH_TICKS: u32 = 600;
-/// A held card whose pointer has not moved for this many steps is dropped without a throw.
 const THROW_STALE_TICKS: u64 = 3;
-/// The engine's limits on integrating the layout's forces (DECISIONS.md D-39): a member's
-/// layout acceleration is at most this, units/s² — R49's laws are computed whole, but the
-/// strongest of them (deep overlaps, stretched links: up to R49's 100,000) is not integrated at
-/// once; with the default damping of 4/s it is also the acceleration whose terminal speed is
-/// [`LAYOUT_MAX_SPEED`], so a card eases into the cap instead of hitting it.
 pub const LAYOUT_MAX_ACC: f64 = 4_000.0;
-/// The layout's forces never raise a card's speed past this, units/s, whatever the damping
-/// (D-39). Speed from a drag, a throw or a contact is not limited.
 pub const LAYOUT_MAX_SPEED: f64 = 1_000.0;
-/// A collider grows toward a larger size at most this fast per side, units/s, a little below
-/// the speed at which contacts recover overlap (300), so a card that grows pushes its
-/// neighbours aside instead of landing on them; it shrinks at once (D-40).
 pub const GROW_SPEED: f64 = 240.0;
-/// In a spatial world a growing collider slows as its deepest overlap nears this share of the
-/// slab (D-54): to a fifth of [`GROW_SPEED`] there.
 const GROW_GATE: f64 = 0.75;
-/// The damping a local warmth adds as it fades, per second (D-41): the world's damping (4) at
-/// full heat, 4 + 16 once the heat is cut, until the card sleeps.
 pub const FADE_DAMPING: f64 = 16.0;
-/// A card overlapping a neighbour by more than this, units, keeps its local warmth on the Area's
-/// cooling instead of fading (D-43): the layout parts them first.
 pub const OVERLAP_HOLDS: f64 = 2.0;
-/// A batch of graph members is first laid out on positions alone, on coarser graphs and then
-/// on its cards; at most this many iterations on the cards themselves (D-45, D-46).
 pub const PRELAYOUT_ITERATIONS: u32 = 100;
-/// The heat whose proportions a batch's pre-layout takes (D-45, D-46): full heat. D-45 took
-/// 0.15, the proportions R49's cooling leaves a layout at, when the pre-layout had no contacts;
-/// with contacts carrying what the links press together, the full heat's balance is the one a
-/// later restart moves least (measured: DECISIONS.md "Round 4 measurements").
 pub const PRELAYOUT_HEAT: f64 = 1.0;
-/// A batch is settled once its cards have been slower than the sleep speed, with nothing
-/// overlapping beyond the slop and no layout warm, for this many steps; it then ends, and its
-/// cards join asleep (D-46).
 pub const BATCH_STILL_STEPS: u32 = 8;
 
-/// How the world integrates layouts, grows colliders and fades local warmth (D-39–D-41): the
-/// constants above by default; benches and tests may set others ([`World::set_tuning`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tuning {
     pub layout_max_acc: f64,
     pub layout_max_speed: f64,
     pub grow_speed: f64,
     pub fade_damping: f64,
-    /// Seconds a size, scale or Record change holds the cards around it at full heat.
     pub size_hold: f64,
-    /// A graph batch's pre-layout iterations at most; 0: none (D-45).
     pub prelayout_iterations: u32,
-    /// The heat whose proportions the pre-layout takes (D-45).
     pub prelayout_heat: f64,
-    /// What each of the pre-layout's coarser levels may run, in force passes over the cards;
-    /// 0: no coarser level (D-46).
     pub prelayout_coarse_work: f64,
-    /// Spatial worlds: the friction of cards and static colliders (D-49).
     pub spatial_friction: f64,
-    /// Flat worlds: the friction between two cards in contact (the planar engine's).
     pub flat_friction: f64,
-    /// Spatial worlds: a card at rest sleeps on its own (D-49); off, whole islands only.
     pub lone_sleep: bool,
-    /// Spatial worlds with lone sleep: how fast a card must move to wake the sleepers within its
-    /// reach, units/s (D-49).
     pub lone_wake_speed: f64,
-    /// Spatial worlds: how far a static height grid may be simplified for contacts, units
-    /// (D-51); 0: the full grid.
     pub grid_tolerance: f64,
-    /// Spatial worlds: the canvas plane z = 0 is the ground, giving way to height grids (D-52).
     pub spatial_ground: bool,
-    /// Spatial worlds with lone sleep: how far a card's centre must travel to count as going and
-    /// wake the sleepers it reaches, units (D-56); at most the still distance: D-49's first rule.
     pub mover_reach: f64,
-    /// Spatial worlds: how fast contacts correct an overlap at most, units/s.
     pub corrective_speed: f64,
-    /// Spatial worlds with lone sleep: how long a card must hold still to sleep, seconds (D-58: a
-    /// quarter).
     pub still_time: f64,
-    /// Spatial worlds with lone sleep: a still card sleeps without waiting for the cards resting
-    /// on it.
     pub sleep_under_load: bool,
-    /// Spatial worlds: the natural frequency of contacts between cards, Hz (D-58: 60).
     pub contact_hz: f64,
-    /// Spatial worlds: fast cards are swept against fixed colliders (rapier's CCD).
     pub ccd: bool,
-    /// Spatial worlds: the natural frequency of contacts against fixed colliders, Hz.
     pub static_hz: f64,
-    /// Spatial worlds with lone sleep: how long the wider still test watches, seconds (D-49).
     pub settle_time: f64,
 }
 
@@ -154,8 +87,6 @@ impl Default for Tuning {
     }
 }
 
-/// A command to one world, as the world applies and logs it. The physics thread translates the
-/// wire's [`lince_wire::DynCmd`] into these.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorldCmd {
     ReviseMaterial {
@@ -184,18 +115,14 @@ pub enum WorldCmd {
         row: Row,
         change: BodyChange,
     },
-    /// Moved by the user or a layout: placed there at rest.
     Move {
         row: Row,
         pose: Pose,
     },
-    /// Picked up, or the pointer's newest position for a held body.
     Hold {
         row: Row,
         target: Pose,
     },
-    /// Dropped. `vel`: given, or `None` for the velocity of the drag; `cancel` (Escape): back
-    /// to where it was picked up, nothing written.
     Release {
         row: Row,
         vel: Option<[f64; 3]>,
@@ -229,8 +156,6 @@ pub enum WorldCmd {
     CancelBatch {
         batch: BatchId,
     },
-    /// A batch's result joins the world at this tick (recorded so that replay applies it at the
-    /// same tick as the live run).
     ApplyBatch {
         batch: BatchId,
     },
@@ -245,27 +170,16 @@ pub enum WorldCmd {
     Resume {
         area: AreaId,
     },
-    /// Wake every body.
     Wake,
-    /// Stop everything now: layouts cool, bodies sleep at the next step.
     Settle,
-    /// Sets, replaces or (with `None`) removes a static collider of World's model
-    /// ([`crate::statics`]).
     SetStatic {
         id: StaticId,
         shape: Option<Arc<StaticShape>>,
     },
-    /// A newer source revision of the support at static `id` was accepted (stage 032): proxies
-    /// made from older revisions are refused from now on; the proxy in use stays until its
-    /// replacement comes ([`crate::support`]).
     ReviseSupport {
         id: StaticId,
         revision: u64,
     },
-    /// A collision proxy of the support at static `id`, made from source `revision` (stage 032):
-    /// applied at this step boundary as [`WorldCmd::SetStatic`] is, unless obsolete — older than
-    /// the newest source revision, or not newer than the proxy in use — when it is refused and
-    /// nothing changes. Sleepers whose support moved less than the contact tolerance stay asleep.
     SetSupport {
         id: StaticId,
         revision: u64,
@@ -274,7 +188,6 @@ pub enum WorldCmd {
 }
 
 impl WorldCmd {
-    /// The command's name, for traces.
     pub fn kind(&self) -> &'static str {
         match self {
             WorldCmd::Settings(_) => "settings",
@@ -308,7 +221,6 @@ impl WorldCmd {
     }
 }
 
-/// Events produced while applying commands and stepping.
 #[derive(Debug, Default)]
 pub struct Outbox {
     pub stage: Vec<DynEvent>,
@@ -327,55 +239,33 @@ impl Outbox {
 }
 
 #[cfg(feature = "measure")]
-/// What the last step cost and touched.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StepStats {
-    /// Pending resizes, held bodies, Area and layout forces.
     pub forces_ns: u64,
-    /// The rigid-body solver.
     pub solver_ns: u64,
-    /// Membership, events, caches.
     pub after_ns: u64,
-    /// Bodies awake during the step.
     pub awake: u32,
-    /// Layout pairs within repulsion reach.
     pub pairs: u64,
-    /// Layout pairs weighed (the neighbour lists' lengths).
     pub listed: u64,
-    /// Neighbour lists built in this step.
     pub list_builds: u32,
-    /// Layout members receiving forces.
     pub layout_members: u32,
 }
 
-/// Why a layout's heat returned to 1: R49's causes, counted per world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Restart {
-    /// A member joined or left.
     Members,
-    /// A link was added or removed.
     Links,
-    /// A layout setting, or the world's rules or dimension, changed.
     Settings,
-    /// The Area moved or turned.
     AreaMoved,
-    /// A member's size changed.
     Size,
-    /// A member's scale changed.
     Scale,
-    /// A member's Record changed.
     Record,
-    /// A member was moved by a command.
     Moved,
-    /// A member was taken by the pointer.
     Held,
-    /// A member was let go.
     Released,
 }
 
 impl Restart {
-    /// A cause that concerns one card: it warms only the cards around it (D-37). The others —
-    /// members, links, settings, the Area — warm the whole layout.
     pub fn is_local(self) -> bool {
         matches!(
             self,
@@ -388,10 +278,6 @@ impl Restart {
         )
     }
 
-    /// Whether a local cause holds the cards around it at full heat before their warmth fades
-    /// within [`crate::graph::LOCAL_REST`]: a drag (a card held, let go or moved) does not — the
-    /// drag itself keeps restarting it (D-38); a card's size, scale or Record changing does, for
-    /// [`Tuning::size_hold`], time for the spacing around it to be restored (D-40).
     pub fn holds(self) -> bool {
         matches!(self, Restart::Size | Restart::Scale | Restart::Record)
     }
@@ -433,8 +319,6 @@ struct Held {
     prev_target: [f64; 3],
     prev_tick: u64,
     pickup: Pose,
-    /// Membership where the card was picked up: the card's membership for the rules until the
-    /// release (R43).
     pickup_inside: Vec<AreaId>,
 }
 
@@ -452,17 +336,12 @@ struct Body {
     record: Option<RecordKey>,
     group: Option<GroupId>,
     source: Option<AreaId>,
-    /// Drawn shapes containing the centre, sorted.
     inside: Vec<AreaId>,
-    /// Areas whose reach contains the centre, sorted.
     reach: Vec<AreaId>,
     held: Option<Held>,
     changed: bool,
     resize: bool,
-    /// The half-size the collider and the layouts use now: [`Self::half`], reached at
-    /// [`GROW_SPEED`] when the card grows (D-40).
     grown: V2,
-    /// The damping added to the world's, as applied in the engine (D-41).
     extra_damping: f64,
 }
 
@@ -471,7 +350,6 @@ impl Body {
         self.flags & body_flags::AREA_EXEMPT != 0
     }
 
-    /// The card's box: its size times its scale, halved.
     fn half(&self) -> V2 {
         [
             self.size[0] * self.scale * 0.5,
@@ -509,44 +387,31 @@ impl Body {
     }
 }
 
-/// Cards placed "after physics steps": simulated in a world of their own until done.
 struct Batch {
     id: BatchId,
     world: Box<World>,
     specs: Vec<(Row, BodySpec)>,
     ticks_left: u32,
-    /// The pre-layout still runs before the physical steps (D-45, D-46).
     prelayout: bool,
-    /// Consecutive physical steps with the batch's cards still (D-46).
     still: u32,
-    /// Ended still: the cards join asleep.
     settled: bool,
     report: BatchReport,
 }
 
-/// What a batch did, for benches and tests ([`World::last_batch`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BatchReport {
     pub cards: usize,
-    /// Pre-layout iterations on each level, level 0 (the cards) first, per graph layout.
     pub prelayout_iterations: Vec<Vec<u32>>,
-    /// The overlap projection per graph layout: passes, and the deepest approach within its
-    /// gap in the last pass.
     pub projection: Vec<(u32, f64)>,
     #[cfg(feature = "measure")]
-    /// Time of the pre-layout and of the physical steps, nanoseconds (reported only).
     pub prelayout_ns: u64,
     #[cfg(feature = "measure")]
     pub steps_ns: u64,
     pub steps: u32,
-    /// The batch ended still before its steps ran out, and its cards joined asleep.
     pub settled: bool,
 }
 
 impl Batch {
-    /// At most `budget` units of the batch's work — two pre-layout iterations or one physical
-    /// step each — in the same order however the work is sliced, so that a replay, which runs a
-    /// batch to its end at once, reaches the same state (Y2). Returns the units used.
     fn advance(&mut self, budget: u32, sink: &mut Outbox) -> u32 {
         let start = budget;
         let mut budget = budget;
@@ -594,8 +459,6 @@ impl Batch {
     }
 }
 
-/// The rows a batch just joined with and the heat its layouts ended at: the next refresh
-/// continues those layouts at that heat instead of restarting them (DECISIONS.md D-34).
 #[derive(Clone, Debug, Default)]
 struct Joined {
     rows: Vec<Row>,
@@ -615,13 +478,11 @@ struct Scratch {
     pos: Vec<V2>,
     half: Vec<V2>,
     acc: Vec<V2>,
-    /// Per layout member: its card overlaps a neighbour beyond [`OVERLAP_HOLDS`] (D-43).
     overlapped: Vec<bool>,
     layout: LayoutScratch,
     sort_items: Vec<SortItem>,
 }
 
-/// What the trigger decision looks up in a world.
 struct Book<'a> {
     rules: &'a FxHashMap<AreaId, AreaRules>,
     eligible_inside: &'a FxHashSet<(AreaId, RecordKey)>,
@@ -645,8 +506,6 @@ impl RuleBook for Book<'_> {
     }
 }
 
-/// Sorted-set difference: what is in `new` and not in `old` → `entered`; the reverse → `left`.
-/// Whether `new` is `old` plus rows of `from` only (all sorted).
 fn only_added_from(old: &[Row], new: &[Row], from: &[Row]) -> bool {
     let mut i = 0;
     for &r in new {
@@ -728,11 +587,6 @@ fn sanitize_settings(s: WorldSettings) -> WorldSettings {
     }
 }
 
-/// The engine's limits on integrating a member's layout acceleration `a` (R49's, already within
-/// R49's own limit) for a card moving at `v` (DECISIONS.md D-39): at most [`LAYOUT_MAX_ACC`], and
-/// never raising the card's speed past [`LAYOUT_MAX_SPEED`] within a step. At the cap the layout
-/// can still turn a card, as at a terminal speed; a card already faster (thrown, dragged,
-/// pushed) may be turned or slowed by the layout, never sped up.
 pub fn limit_layout_acc(a: V2, v: V2, max_acc: f64, max_speed: f64) -> V2 {
     let m = (a[0] * a[0] + a[1] * a[1]).sqrt();
     let a = if m > max_acc {
@@ -799,7 +653,6 @@ fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
     }
 }
 
-/// One world.
 pub struct World {
     id: WorldId,
     settings: WorldSettings,
@@ -810,50 +663,33 @@ pub struct World {
     rows: FxHashMap<Row, u32>,
     areas: Areas,
     card_planes: FxHashMap<AreaId, (Pose, crate::areas::AreaRt)>,
-    /// Sorted by Area id.
     graphs: Vec<Graph>,
-    /// (min, max), sorted, each once.
     links: Vec<(Row, Row)>,
     links_changed: bool,
-    /// Per Record: how many of its cards are inside each Area (R43), sorted by Area.
     record_areas: FxHashMap<RecordKey, Vec<(AreaId, u32)>>,
     rules: FxHashMap<AreaId, AreaRules>,
-    /// (Area, Record) pairs that entered while eligible (R43: what counts on leaving).
     eligible_inside: FxHashSet<(AreaId, RecordKey)>,
     trig: TriggerState,
-    /// Held rows, sorted.
     held: Vec<Row>,
     changed: Vec<Row>,
     forced: Vec<BodyHandle>,
     pending_resize: Vec<Row>,
     batches: Vec<Batch>,
     log: Option<Vec<(u64, WorldCmd)>>,
-    /// A command arrived since the last step: rapier learns of new and changed bodies only when
-    /// it steps, so the world is not at rest before one more step.
     fresh: bool,
     scr: Scratch,
     #[cfg(feature = "measure")]
     stats: StepStats,
-    /// Layout restarts by cause ([`Restart`]), since the world began.
     restarts: [u64; Restart::COUNT],
-    /// A batch that joined since the last refresh.
     joined: Option<Joined>,
-    /// Static colliders of World's model, kept whichever engine runs.
     statics: BTreeMap<StaticId, Arc<StaticShape>>,
-    /// Supports' generations by static id (stage 032).
     supports: BTreeMap<StaticId, SupportState>,
-    /// What the support commands of the last boundary that had any did, and that boundary's tick.
     support_reports: Vec<SupportReport>,
     support_tick: u64,
-    /// A batch's scratch world: its layouts start once, when the batch's cards first join, and
-    /// then only cool (the batch is the restart: D-34).
     anneal: bool,
-    /// The heat a batch's anneal starts at: 1, or low after a pre-layout (D-45).
     anneal_heat: f64,
-    /// A batch's pre-layout, per graph (D-46).
     pre: Vec<Option<Prelayout>>,
     tuning: Tuning,
-    /// What the last batch applied did.
     last_batch: Option<BatchReport>,
 }
 
@@ -911,13 +747,10 @@ impl World {
         }
     }
 
-    /// How layouts are integrated, colliders grow and local warmth fades (D-39–D-41).
     pub fn tuning(&self) -> Tuning {
         self.tuning
     }
 
-    /// Other values than the defaults, for benches and tests; batches started later take them.
-    /// A change the engine reads (spatial friction, lone sleep) rebuilds it.
     pub fn set_tuning(&mut self, t: Tuning) {
         let before = self.engine_settings();
         self.tuning = t;
@@ -926,7 +759,6 @@ impl World {
         }
     }
 
-    /// What the last batch applied to this world did.
     pub fn last_batch(&self) -> Option<&BatchReport> {
         self.last_batch.as_ref()
     }
@@ -935,7 +767,6 @@ impl World {
         self.id
     }
 
-    /// Steps taken.
     pub fn tick(&self) -> u64 {
         self.tick
     }
@@ -944,7 +775,6 @@ impl World {
         &self.settings
     }
 
-    /// Starts or stops keeping the `(tick, command)` log.
     pub fn record_log(&mut self, on: bool) {
         self.log = if on {
             Some(self.log.take().unwrap_or_default())
@@ -962,12 +792,10 @@ impl World {
         &self.stats
     }
 
-    /// Layout restarts by cause, indexed by [`Restart`], since the world began.
     pub fn restarts(&self) -> [u64; Restart::COUNT] {
         self.restarts
     }
 
-    /// Every graph layout by Area: its warmest member's heat and how many members are warm.
     pub fn heats(&self) -> impl Iterator<Item = (AreaId, f64, usize)> + '_ {
         self.graphs
             .iter()
@@ -1062,7 +890,6 @@ impl World {
         self.rows.len()
     }
 
-    /// Rows of every body, ascending.
     pub fn rows(&self) -> Vec<Row> {
         let mut v: Vec<Row> = self.rows.keys().copied().collect();
         v.sort_unstable();
@@ -1085,7 +912,6 @@ impl World {
         self.body(row).map(|b| self.eng.is_sleeping(b.handle))
     }
 
-    /// Rows of the bodies the solver is moving, ascending.
     pub fn awake_rows(&self) -> Vec<Row> {
         let mut a = Vec::new();
         self.eng.active(&mut a);
@@ -1094,25 +920,18 @@ impl World {
         v
     }
 
-    /// How many bodies the solver is moving (a card sleeping on its own excluded).
     pub fn active_bodies(&self) -> usize {
         self.eng.num_active()
     }
 
-    /// How many solver islands hold a body the solver is moving: rapier's persistent islands
-    /// (connected parts of the contact and joint graph) with an awake member. `None` on the
-    /// planar engine, which keeps no islands between steps. Workspace stage 023 checks that a
-    /// walking camera changes neither this nor [`World::active_bodies`].
     pub fn active_islands(&self) -> Option<usize> {
         self.eng.active_islands()
     }
 
-    /// The drawn shapes that contain the body's centre.
     pub fn inside(&self, row: Row) -> Option<&[AreaId]> {
         self.body(row).map(|b| b.inside.as_slice())
     }
 
-    /// The Areas whose reach contains the body's centre.
     pub fn in_reach(&self, row: Row) -> Option<&[AreaId]> {
         self.body(row).map(|b| b.reach.as_slice())
     }
@@ -1121,12 +940,10 @@ impl World {
         self.body(row).map(|b| b.scale)
     }
 
-    /// The collider's half-sizes in the plane.
     pub fn collider_half(&self, row: Row) -> Option<V2> {
         self.body(row).map(|b| self.eng.half(b.handle))
     }
 
-    /// The damping added to the world's for this body by a fading warmth (D-41).
     pub fn extra_damping(&self, row: Row) -> Option<f64> {
         self.body(row).map(|b| b.extra_damping)
     }
@@ -1140,51 +957,41 @@ impl World {
             .map(|g| self.graphs[g].members.as_slice())
     }
 
-    /// Contact pairs with at least one active contact (O(pairs): for measurements).
     pub fn contact_count(&self) -> usize {
         self.eng.contact_count()
     }
 
     #[cfg(feature = "measure")]
-    /// Where rapier's last step spent its time (`None` without the feature `profile`; benches).
     pub fn phases(&self) -> Option<crate::engine::Phases> {
         self.eng.phases()
     }
 
-    /// Rapier's narrow phase by what a card touches (`None` on the planar engine; for benches).
     pub fn census(&self) -> Option<crate::engine::Census> {
         self.eng.census()
     }
 
-    /// Cards the safety net under the ground put back on the surface since the engine was built
-    /// (D-57; 0 on the planar engine).
     pub fn lifted(&self) -> u64 {
         self.eng.lifted()
     }
 
-    /// The planar engine's broad phase: pairs listed and times built (`None` on rapier).
     pub fn broad_phase(&self) -> Option<(usize, u64)> {
         self.eng.broad_phase()
     }
 
     #[cfg(feature = "measure")]
-    /// What the planar engine's last step saw (`None` on rapier).
     pub fn seen(&self) -> Option<crate::plane::Seen> {
         self.eng.seen()
     }
 
     #[cfg(feature = "measure")]
-    /// What lone sleep did (D-49; `None` unless the world's cards sleep on their own).
     pub fn lone_seen(&self) -> Option<crate::engine::LoneSeen> {
         self.eng.lone_seen()
     }
 
-    /// The sorted place of a body in a sorting Area.
     pub fn sort_place(&self, area: AreaId, row: Row) -> Option<V2> {
         self.areas.get(area).and_then(|a| a.place_of(row))
     }
 
-    /// The Areas the Record is inside (R43: while any of its cards is).
     pub fn record_inside(&self, record: RecordKey) -> Vec<AreaId> {
         self.record_areas
             .get(&record)
@@ -1200,7 +1007,6 @@ impl World {
         &self.trig
     }
 
-    /// Every body's pose and velocity, ascending rows.
     pub fn all_poses(&self, out: &mut Vec<(Row, Pose, Vel)>) {
         out.clear();
         for row in self.rows() {
@@ -1209,8 +1015,6 @@ impl World {
         }
     }
 
-    /// Nothing moves and nothing will until a command arrives: no awake body, no held body,
-    /// no warm layout, no pending resize (Y3). Batches run apart from the world's own steps.
     pub fn at_rest(&self) -> bool {
         !self.settings.physics
             || (!self.fresh
@@ -1227,7 +1031,6 @@ impl World {
         !self.batches.is_empty()
     }
 
-    /// Bodies whose pose changed since the last call to [`Self::drain_changed`].
     pub fn has_changes(&self) -> bool {
         !self.changed.is_empty()
     }
@@ -1249,7 +1052,6 @@ impl World {
         }
     }
 
-    /// Applies one command. Call at a tick boundary, before [`Self::step`].
     pub fn apply(&mut self, cmd: WorldCmd, out: &mut Outbox) {
         if let Some(log) = &mut self.log {
             log.push((self.tick, cmd.clone()));
@@ -1380,8 +1182,6 @@ impl World {
         }
     }
 
-    /// A new engine for the current settings, with every body carried over: pose, velocity,
-    /// motion, sleep.
     fn rebuild_engine(&mut self) {
         let es = self.engine_settings();
         let mut eng = Engine::new(&es);
@@ -1426,11 +1226,6 @@ impl World {
         self.fresh = true;
     }
 
-    /// A static collider set, replaced or removed: what rests on or against the old shape or the
-    /// new one wakes, except a sleeper whose support moved less than the contact tolerance
-    /// (stage 032, D07.5), which stays asleep where it is. An unbuildable shape removes the old
-    /// one. Returns the sleepers woken and those kept asleep, ascending, and the most a
-    /// sleeper's support moved.
     fn set_static(
         &mut self,
         id: StaticId,
@@ -1493,9 +1288,6 @@ impl World {
         (woke, kept, moved_most)
     }
 
-    /// A body's bottom face for the support test: the columns under its corners, the middles of
-    /// its sides and its centre; the bottom's height (its lowest point); and the height the
-    /// support is read below (its centre's).
     fn footprint(&self, b: &Body, es: &EngineSettings) -> ([[f64; 2]; 9], f64, f64) {
         let pose = self.eng.pose(b.handle, b.scale);
         let m = lince_wire::dynamics::rotation_matrix(pose.rot);
@@ -1516,8 +1308,6 @@ impl World {
         (points, bottom, pose.pos[2])
     }
 
-    /// A collision proxy of a support at a step boundary (stage 032): refused when obsolete,
-    /// else applied as a static.
     fn set_support(&mut self, id: StaticId, revision: u64, shape: Option<Arc<StaticShape>>) {
         if self.support_tick != self.tick || self.support_reports.is_empty() {
             self.support_reports.clear();
@@ -1546,21 +1336,14 @@ impl World {
         self.support_reports.push(report);
     }
 
-    /// The generations of the support at static `id` (stage 032): `None` before any support
-    /// command named it.
     pub fn support(&self, id: StaticId) -> Option<SupportState> {
         self.supports.get(&id).copied()
     }
 
-    /// What the support commands of the last step boundary that had any did, in order.
     pub fn support_reports(&self) -> &[SupportReport] {
         &self.support_reports
     }
 
-    /// A height grid set in a spatial world lifts the free cards its surface passes above onto
-    /// it, at rest and awake (D-52): a card that fell to the plane before its terrain tile came,
-    /// or ground a field change raised under cards, would otherwise stay buried below the
-    /// surface, where the grid meets nothing.
     fn lift_onto_grid(&mut self, grid: &StaticShape) {
         let StaticShape::Heights {
             origin,
@@ -1617,7 +1400,6 @@ impl World {
         }
     }
 
-    /// Static colliders kept, and those the engine runs (none on the planar engine).
     pub fn static_counts(&self) -> (usize, usize) {
         (self.statics.len(), self.eng.static_count())
     }
@@ -1814,8 +1596,6 @@ impl World {
         self.restart_graphs_of(row, Restart::Moved);
     }
 
-    /// Picks the body up, or moves its target. A held body is kinematic: it follows the pointer
-    /// at the next steps and receives no force (R27).
     fn hold(&mut self, row: Row, target: Pose, out: &mut Outbox) {
         let Some(s) = self.slot_of(row) else { return };
         let t = self.sanitize_pose(target).pos;
@@ -2092,15 +1872,12 @@ impl World {
         });
     }
 
-    /// A row waiting in a batch, if any: the batch's index.
     fn batch_of(&self, row: Row) -> Option<usize> {
         self.batches
             .iter()
             .position(|b| b.specs.iter().any(|(r, _)| *r == row))
     }
 
-    /// A command for a row still in a batch reaches the batch: its size, or its removal. The
-    /// batch's anneal goes on (a change inside it is not a restart: the batch is one).
     fn batch_command(&mut self, row: Row, size: Option<[f64; 2]>) -> bool {
         let Some(i) = self.batch_of(row) else {
             return false;
@@ -2126,8 +1903,6 @@ impl World {
         true
     }
 
-    /// Advances the batches by at most `max_ticks` steps in all. Returns the batches that have
-    /// just finished: the caller applies each with [`WorldCmd::ApplyBatch`] at a tick boundary.
     pub fn run_batches(&mut self, max_ticks: u32) -> Vec<BatchId> {
         let mut done = Vec::new();
         let mut sink = Outbox::default();
@@ -2281,8 +2056,6 @@ impl World {
         true
     }
 
-    /// Moves a Record's counts from one card membership to another. Returns the Areas the
-    /// Record as a whole left and entered.
     fn apply_record_diff(
         &mut self,
         rec: RecordKey,
@@ -2302,7 +2075,6 @@ impl World {
         (rec_left, rec_entered)
     }
 
-    /// A Record left and entered Areas in one move: the triggers decide (R41–R43).
     fn record_moved(
         &mut self,
         rec: RecordKey,
@@ -2486,12 +2258,6 @@ impl World {
         }
     }
 
-    /// Recomputes which drawn shapes and reaches contain the body. With `emit`, crossings become
-    /// events: a placement's change for the Stage (a preview while held), and one combined
-    /// change per Record for the triggers; without, only the counts move (a body added, an Area
-    /// changed) and the placement's new membership goes to the Stage as a
-    /// [`DynEvent::Membership`], never as a crossing. A held body's membership waits for its
-    /// release, which reports the change from the pickup.
     fn update_membership(&mut self, slot: usize, emit: bool, out: &mut Outbox) {
         let spatial = self.settings.spatial;
         let (row, h, exempt) = {
@@ -2606,7 +2372,6 @@ impl World {
         self.restart_graphs_of(row, Restart::Scale);
     }
 
-    /// Every body's membership again, without crossings (an Area or a setting changed).
     fn reevaluate_all(&mut self, out: &mut Outbox) {
         for slot in 0..self.slots.len() {
             if self.slots[slot].is_some() {
@@ -2659,16 +2424,12 @@ impl World {
         }
     }
 
-    /// Layout memberships brought up to date before a restart: members that joined in this
-    /// tick (a batch's cards, a body added) are not listed until a refresh, and a restart then
-    /// would miss them — a resize in the tick its card joined warmed nothing.
     fn refresh_if_stale(&mut self) {
         if self.joined.is_some() || self.links_changed || self.graphs.iter().any(|g| g.dirty) {
             self.refresh();
         }
     }
 
-    /// Every member of a layout back to full heat (a global cause).
     fn restart_graph(&mut self, g: usize, cause: Restart) {
         if self.anneal {
             return;
@@ -2681,8 +2442,6 @@ impl World {
         }
     }
 
-    /// A local cause at member `k` (D-37): it, the members within its repulsion reach and its
-    /// linked neighbours back to full heat; the rest keep theirs.
     fn restart_around(&mut self, g: usize, k: usize, cause: Restart) {
         if self.anneal {
             return;
@@ -2741,8 +2500,6 @@ impl World {
         }
     }
 
-    /// A member moved by anything but the layout, resized, rescaled or given another Record:
-    /// its layouts start again (R49).
     fn restart_graphs_of(&mut self, row: Row, cause: Restart) {
         self.refresh_if_stale();
         for g in 0..self.graphs.len() {
@@ -2774,7 +2531,6 @@ impl World {
         !matches!((a.spec.source_group, b.group), (Some(sg), Some(g)) if sg == g)
     }
 
-    /// Sorted rows and layout memberships whose inputs changed.
     fn refresh(&mut self) {
         for ai in 0..self.areas.list.len() {
             if !self.areas.list[ai].sort_dirty {
@@ -2889,10 +2645,6 @@ impl World {
         self.scr.sort_items = items;
     }
 
-    /// One iteration of a batch's pre-layout (D-45, D-46): of each graph layout's [`Prelayout`],
-    /// made from the members when first needed — the batch's cards movable, the world's frozen
-    /// ones fixed — at the proportions of [`Tuning::prelayout_heat`]. When a layout's is done,
-    /// its cards are placed where it put them. Returns whether every layout's is done.
     fn prelayout_iteration(&mut self, report: &mut BatchReport) -> bool {
         self.refresh();
         if self.pre.len() != self.graphs.len() {
@@ -2956,7 +2708,6 @@ impl World {
         all_done
     }
 
-    /// The cards of layout `gi`'s pre-layout where it has put them.
     fn place_prelayout(&mut self, gi: usize, target: V2) {
         let Some(p) = self.pre.get(gi).and_then(Option::as_ref) else {
             return;
@@ -2977,9 +2728,6 @@ impl World {
         }
     }
 
-    /// Forgets the pre-layouts under way, their cards left where level 0 has them (the seeds
-    /// while coarser levels still run): the next iteration starts again from there (the batch's
-    /// cards, sizes or links changed: D-46).
     fn drop_prelayout(&mut self) {
         for gi in 0..self.pre.len() {
             if self.pre[gi].as_ref().is_some_and(|p| !p.done()) {
@@ -2996,9 +2744,6 @@ impl World {
         self.pre.clear();
     }
 
-    /// Whether these cards are still: each slower than the sleep speed and overlapping nothing
-    /// by more than [`OVERLAP_HOLDS`] (resting contacts sit at the slop), and no layout warm (a
-    /// batch's end, D-46).
     fn cards_still(&self, cards: &[(Row, BodySpec)]) -> bool {
         if self
             .graphs
@@ -3017,13 +2762,10 @@ impl World {
         })
     }
 
-    /// Brings derived state up to date after commands, without stepping. The physics thread
-    /// calls it for a world with physics off; [`Self::step`] calls it itself.
     pub fn settle_commands(&mut self) {
         self.refresh();
     }
 
-    /// One fixed step of 1/120 s (`05g` §1).
     pub fn step(&mut self, out: &mut Outbox) {
         self.refresh();
         if !self.settings.physics {
@@ -3085,10 +2827,6 @@ impl World {
         }
     }
 
-    /// Colliders toward their cards' boxes: a smaller box at once, a larger one at most
-    /// [`GROW_SPEED`] per side and second, so a card that grows pushes its neighbours aside
-    /// instead of landing on them (D-40). A collider still growing stays pending: the world is
-    /// not at rest until it has grown.
     fn apply_resizes(&mut self) {
         let rows = std::mem::take(&mut self.pending_resize);
         let es = self.engine_settings();
@@ -3122,8 +2860,6 @@ impl World {
         }
     }
 
-    /// Which members of layout `gi` overlap a neighbour beyond [`OVERLAP_HOLDS`] (in
-    /// `scr.overlapped`); only members whose warmth is local are looked at.
     fn mark_overlapped(&mut self, gi: usize) {
         let g = &self.graphs[gi];
         self.scr.overlapped.clear();
@@ -3141,10 +2877,6 @@ impl World {
         }
     }
 
-    /// Each layout member's damping as its warmth asks (D-41): the world's while it is held at
-    /// full heat, cools on the Area's rate or overlaps a neighbour; rising by up to
-    /// [`FADE_DAMPING`] as a local warmth fades, and staying raised once it is cut until the card
-    /// sleeps. A card let go moving is braked with the rest as the drag's warmth fades.
     fn update_damping(&mut self) {
         let es = self.engine_settings();
         for gi in 0..self.graphs.len() {
@@ -3177,7 +2909,6 @@ impl World {
         }
     }
 
-    /// A held body moves toward the pointer, at most `max_drag_speed` (`02f` §12.2).
     fn drive_held(&mut self) {
         let max_step = self.settings.max_drag_speed * DT;
         let spatial = self.settings.spatial;
@@ -3325,8 +3056,6 @@ impl World {
         }
     }
 
-    /// Moves the poses of every body changed since the last call into `poses`, ascending rows:
-    /// awake bodies, bodies that fell asleep (zero velocity), bodies moved by commands.
     pub fn drain_changed(&mut self, poses: &mut Vec<(Row, Pose, Vel)>) {
         let mut changed = std::mem::take(&mut self.changed);
         changed.sort_unstable();
@@ -3344,10 +3073,6 @@ impl World {
         self.changed = changed;
     }
 
-    /// Area `area`'s own force on each body within its reach that it moves, pushed onto `out` in
-    /// ascending rows: what the force arrows of the Area selected in edit mode show
-    /// (`DynCmd::Watch`). Sleeping bodies count: the force is the one the Area would apply.
-    /// O(its reach); nothing for an Area this world does not hold.
     pub fn area_forces(&self, area: AreaId, out: &mut Vec<(Row, [f32; 2])>) {
         let Some(a) = self.areas.get(area) else {
             return;

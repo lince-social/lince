@@ -1,17 +1,3 @@
-//! The document viewer (the design's `05ae` §C): a PDF or an EPUB read a
-//! page or a chapter at a time, in scroll mode or page mode, with the reading place of each
-//! document kept.
-//!
-//! Decoding stays in the backend's document crate: what the document is and how tall a section
-//! is are short runs (`crate::runs`), and a section reaches the screen as pictures — strips the
-//! width of the page, each a picture source the adapter answers with the strip rendered at the
-//! width asked for. The strips are one virtual list: only those near the view exist, each
-//! fetched when it shows and let go when it does not, so a chapter a million pixels tall costs
-//! what is seen of it. Nothing runs while the viewer is not shown.
-//!
-//! The file is reached through a grant (`05u` #40): chosen in the interface's picker, or a place
-//! the file explorer opened.
-
 use crate::runs::{DocInfo, DocLayout, FilesRun, doc};
 use lince_content::bus::MutationId;
 use lince_content::image::ImageFit;
@@ -28,23 +14,15 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A new viewer's size (DV1).
 pub const SIZE: [f32; 2] = [760.0, 880.0];
-/// The zoom's range and step (DV6).
 pub const ZOOM: [f32; 2] = [0.5, 2.0];
 pub const ZOOM_STEP: f32 = 0.25;
-/// The documents whose reading place is kept (DV20).
 pub const MAX_PLACES: usize = 128;
-/// The longest address the field takes (DV3).
 pub const MAX_ADDRESS_CHARS: usize = 4096;
-/// The viewer's rows above its page: the padding, the heading, three rows of controls and the
-/// status line.
 const ABOVE: f32 = 214.0;
 const PADDING: f32 = 12.0;
-/// The old Castle's title size.
 const TITLE: f32 = 24.0;
 
-/// A row of the old viewer's controls: wrapping, 6 between controls and 4 between lines.
 fn controls_row(w: &mut World, col: NodeIdx) -> NodeIdx {
     w.node(
         col,
@@ -61,8 +39,6 @@ fn controls_row(w: &mut World, col: NodeIdx) -> NodeIdx {
 }
 const WELCOME: &str = "Open a PDF or EPUB. Your place is saved with the workspace.";
 
-/// Where the reader is in a document: the section (a PDF's page, an EPUB's chapter, from 0), the
-/// strip of it at the top of the view, and whether a page is fitted to the view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Place {
     pub section: u32,
@@ -70,12 +46,9 @@ pub struct Place {
     pub pages: bool,
 }
 
-/// A viewer's settings, saved with the workspace (DV20).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DocumentDef {
-    /// The document: a granted file, a place inside a granted folder, or an address; empty: none.
     pub source: Arc<str>,
-    /// The reading place of each document opened here, oldest first.
     pub places: Vec<(Arc<str>, Place)>,
     pub zoom: f32,
 }
@@ -98,21 +71,17 @@ struct Kept {
     pages: Signal<bool>,
     zoom: Signal<f32>,
     info: Signal<Option<DocInfo>>,
-    /// The newest layout of the section shown, and the width it is drawn at with the width it is
-    /// rendered at.
     layout: Signal<Option<DocLayout>>,
     geometry: Signal<Option<(f32, u32)>>,
     status: Signal<Arc<str>>,
     info_run: Cell<Option<MutationId>>,
     layout_run: Cell<Option<(MutationId, u32, u32)>>,
-    /// The strip the list starts at when it is built next.
     start: Cell<u32>,
     list: Cell<NodeIdx>,
     address: RefCell<Arc<str>>,
     hooked: Cell<bool>,
 }
 
-/// The viewers' kept state, by item.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
@@ -134,7 +103,6 @@ fn place_of(places: &[(Arc<str>, Place)], source: &str) -> Place {
         .unwrap_or_default()
 }
 
-/// Remembers `place` for `source`, newest last; past [`MAX_PLACES`] the oldest goes.
 fn remember(places: &mut Vec<(Arc<str>, Place)>, source: &Arc<str>, place: Place) {
     places.retain(|(s, _)| s != source);
     if places.len() >= MAX_PLACES {
@@ -207,8 +175,6 @@ impl Store {
         k
     }
 
-    /// The strip at the top of the view, from the strips the list holds: those of the view and
-    /// one view around it.
     fn strip(w: &World, k: &Kept) -> u32 {
         let Some(l) = w.lists.get(&k.list.get()) else {
             return k.start.get();
@@ -219,7 +185,6 @@ impl Store {
         first + n / 3
     }
 
-    /// The settings to save (DV20): the place of the document shown is where the reader is now.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<DocumentDef> {
         let k = self.kept.get(w, item)?;
         let source = w.peek(k.source)?;
@@ -256,8 +221,6 @@ fn end_runs(w: &mut World, k: &Kept) {
     }
 }
 
-/// Shows another document (DV2–DV4): the one before keeps its place, and this one comes back at
-/// its own.
 fn open(w: &mut World, k: &Kept, source: Arc<str>) {
     let before = w.peek(k.source).unwrap_or_default();
     if !before.is_empty() {
@@ -280,7 +243,6 @@ fn open(w: &mut World, k: &Kept, source: Arc<str>) {
     w.set_always(k.source, source);
 }
 
-/// Goes to section `section` (from 0), starting at its first strip, or at its last (DV7–DV8).
 fn go(w: &mut World, k: &Kept, section: u32, at_end: bool) {
     k.start.set(if at_end { u32::MAX } else { 0 });
     w.set(k.status, Arc::from(""));
@@ -289,10 +251,6 @@ fn go(w: &mut World, k: &Kept, section: u32, at_end: bool) {
     w.report_operation(k.item, "turn a document page");
 }
 
-/// The width a section is drawn at and the width it is rendered at (DV11): a PDF fills the view's
-/// width times the zoom — in page mode, the width at which a whole page fits the view — and is
-/// rendered half again as fine; an EPUB fills the view's width and is laid out narrower as the
-/// zoom grows, so its text grows.
 pub fn widths(
     pdf: bool,
     pages: bool,
@@ -312,7 +270,6 @@ pub fn widths(
     (width, fit(width * 1.5))
 }
 
-/// The builder of a document viewer item.
 pub fn document(store: Rc<Store>, def: DocumentDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.kept(w, item, &def);
@@ -405,8 +362,6 @@ pub fn document(store: Rc<Store>, def: DocumentDef) -> Builder {
     })
 }
 
-/// What the viewer asks of the backend (DV10–DV11): what the document is, when another is
-/// opened; and how tall the section shown is at the width the view gives it.
 fn follow(w: &mut World, k: &Rc<Kept>) {
     let k1 = k.clone();
     w.effect(move |w| {
@@ -522,7 +477,6 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
-/// The controls (DV2–DV9).
 fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     let lines = w.node(
         col,
@@ -650,8 +604,6 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     look::button(w, nav, "Go", go_to);
 }
 
-/// The section as a list of strips (DV12): `width` px wide on the screen, each strip a picture
-/// fetched when it shows.
 fn page(
     w: &mut World,
     host: NodeIdx,

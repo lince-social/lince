@@ -1,30 +1,14 @@
-//! The firmware tools the Program runs the ESP32-C3 chain with (Ailuros 14, the second checkbox):
-//! the local `cargo` and `espflash` a builder selected, verified and self-tested in the Tools view
-//! of Ailuros Project.
-//!
-//! **Local to this process.** A selection is a grant source and a stated version, kept here only
-//! while the program runs: nothing is saved, so a reopened program, a shared project or another
-//! computer never arrives carrying somebody else's idea of which binary to run. The Tools view
-//! admits a selection here once it is verified and self-tested, and withdraws it when it changes.
-//!
-//! **The Program builds the worker's profile from it** ([`profile`]) for each chain it runs:
-//! `cargo` provides `cargo.vendor`, `cargo.build`, `cargo.metadata` and `cargo.test`, `espflash` provides `espflash.save-image`.
-//! A tool not admitted leaves its capabilities unselected, and the chain is refused before any job
-//! with that reason (`lince_ailuros::project::c3::chain::plan`).
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use lince_worker::tool::profile::{Pins, Profile};
 
-/// Each tool the chain needs, and the capabilities it provides.
 pub(crate) const TOOLS: [(&str, &[&str]); 2] = [
     ("cargo", &["cargo.vendor", "cargo.build", "cargo.test", "cargo.metadata"]),
     ("espflash", &["espflash.save-image"]),
 ];
 
-/// One admitted tool: its grant source and the version the builder stated for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Admitted {
     source: String,
@@ -40,8 +24,6 @@ fn admitted() -> std::sync::MutexGuard<'static, BTreeMap<String, Admitted>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The Tools view admits `tool` at `source` with the stated `version`, once it is verified and
-/// self-tested. A tool the chain does not use is ignored.
 pub(crate) fn admit(tool: &str, source: &str, version: Option<&str>, pins: Option<Pins>) {
     if !TOOLS.iter().any(|(name, _)| *name == tool) {
         return;
@@ -56,14 +38,10 @@ pub(crate) fn admit(tool: &str, source: &str, version: Option<&str>, pins: Optio
     );
 }
 
-/// The Tools view withdraws `tool`: its selection changed, was cleared or lost its verification.
 pub(crate) fn withdraw(tool: &str) {
     admitted().remove(tool);
 }
 
-/// The worker's profile for one chain: every admitted tool, resolved from its grant source to the
-/// program by `resolve`, selected for each capability it provides and retested at its stated
-/// version, so an unreviewed version is refused by name before any job.
 pub(crate) fn profile(
     resolve: impl Fn(&str) -> Result<PathBuf, String>,
 ) -> Result<Profile, String> {
@@ -91,11 +69,6 @@ pub(crate) fn profile(
     Ok(profile)
 }
 
-/// Runs the C3 chain of the project folder `root` with `tools`, each step its own confined job
-/// started through `shim`'s `bounded-tool`, under the firmware build budget, until `cancel` is
-/// cancelled: `cargo.vendor`, then `cargo.build` offline and locked, then `espflash.save-image`,
-/// and the image adopted with its build record ([`lince_ailuros::project::c3::adopt_build`]).
-/// Karma's compile and the Ailuros project's `job.cargo-build` both build through here.
 pub(crate) fn chain(
     root: &std::path::Path,
     tools: &Profile,
@@ -132,10 +105,6 @@ pub(crate) fn chain(
     )
 }
 
-/// Builds the controller's portable half (`project`, its firmware files by their path inside its
-/// folder) for the Laboratory's RV32I subset with `tools`, one confined `cargo.build` job under
-/// the firmware build budget, until `cancel` is cancelled
-/// ([`lince_ailuros::project::c3::emulation::build`]).
 pub(crate) fn emulation(
     project: &BTreeMap<String, Vec<u8>>,
     tools: &Profile,
@@ -162,10 +131,6 @@ pub(crate) fn emulation(
     )
 }
 
-/// Runs the controller's own tests (`project`, its firmware files by their path inside its
-/// folder) on this host with `tools`, one confined `cargo.test` job under the firmware build
-/// budget, until `cancel` is cancelled ([`lince_ailuros::project::c3::host::run`]): each test by
-/// its full name and whether it passed.
 pub(crate) fn host_tests(
     project: &BTreeMap<String, Vec<u8>>,
     tools: &Profile,
@@ -196,8 +161,6 @@ pub(crate) fn host_tests(
 mod tests {
     use super::*;
 
-    /// Only admitted tools reach the profile, each for its own capabilities, at its stated
-    /// version; a withdrawn one leaves its capabilities unselected.
     #[test]
     fn the_profile_holds_only_admitted_tools_at_their_stated_versions() {
         admit("cargo", "file:cargo-grant", Some("1.93.0"), None);

@@ -24,8 +24,6 @@ async fn cell(base_url: &str) -> (Engine, String, String) {
     (e, organ, this_cell)
 }
 
-/// A contact whose general replication we accept: inbound sync is opt-in per
-/// contact, so a bare `add_contact` refuses everything it sends.
 async fn replicating_contact(e: &Engine, uid: &str, head: &str) {
     store::organs::add_contact(&e.store.pool, uid, None, head, "", 1)
         .await

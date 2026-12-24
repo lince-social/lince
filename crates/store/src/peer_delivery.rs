@@ -32,7 +32,6 @@ pub async fn list(pool: &SqlitePool, organ: &str) -> Result<Vec<Status>, crate::
         }).collect()
 }
 
-/// Recovery only needs saved addresses. Reading routes must not count the feed backlog.
 pub async fn routes(
     pool: &SqlitePool,
     organ: &str,

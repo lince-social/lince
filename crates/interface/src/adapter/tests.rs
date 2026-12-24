@@ -1,7 +1,3 @@
-//! The translation, against the backend's own feed: results change, the Cell's `Feed` makes the
-//! snapshots and deltas a session would send, the adapter's translation turns them into Content's
-//! messages, and a stand-in for Content's store applies those; it must hold every result exactly.
-
 use std::sync::Arc;
 
 use nucleus::rows::{self as b, Demand, Feed, Output, ResultSet};
@@ -13,7 +9,6 @@ use crate::bus::{Body, Envelope, SubDemand, Value};
 use crate::fields;
 use crate::mirror::Mirror;
 
-/// One fixture Record: uid, title, quantity, the uids it links to.
 type Rec = (String, String, i64, Vec<String>);
 
 fn result(recs: &[Rec], epoch: u64) -> ResultSet {
@@ -24,7 +19,6 @@ fn result(recs: &[Rec], epoch: u64) -> ResultSet {
     ResultSet::new(Arc::new(rows), epoch)
 }
 
-/// The program's side (the reference mirror and the translation) and Content's side.
 struct Consumer {
     program: b::Mirror,
     content: Mirror,
@@ -88,7 +82,6 @@ impl Consumer {
         }
     }
 
-    /// Content holds the result's keys in order and, for every Record in the window, its values.
     fn check(&mut self, recs: &[Rec], window: std::ops::Range<usize>) {
         let keys: Vec<u64> = recs.iter().map(|(uid, ..)| b::key_of(uid).0).collect();
         assert_eq!(self.content.keys(1), &keys[..], "keys in order");
@@ -132,7 +125,6 @@ fn recs(n: usize) -> Vec<Rec> {
         .collect()
 }
 
-/// SplitMix64: the same changes on every machine.
 struct Rng(u64);
 impl Rng {
     fn below(&mut self, n: usize) -> usize {

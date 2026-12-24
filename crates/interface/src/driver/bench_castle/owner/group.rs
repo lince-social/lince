@@ -1,6 +1,3 @@
-//! Resolve one explicit, private group on the mounted document. Only
-//! stable occurrence identities and generations survive between samples.
-//! Protein contributes permitted identities, never a grant to move a part.
 use super::{Bench, Pid, Value, control, json, preview};
 use lince_dynamics::{areas::membership::{
     Candidate, Permission, Revisions, Selection, Status, Subject, Tracker, Transition, Volume,
@@ -133,7 +130,6 @@ pub(in crate::driver::bench_castle) struct Registry {
 struct Live {
     tracker: Tracker,
     frozen: Option<BTreeSet<Subject>>,
-    /// Include the generation to distinguish leaving and coming back.
     active: BTreeMap<Subject, u64>,
     visits: BTreeMap<Subject, (u64, u32)>,
     set: String,

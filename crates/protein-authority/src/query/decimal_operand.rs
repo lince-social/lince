@@ -1,5 +1,3 @@
-//! Wire adapter for canonical decimal operands.
-
 use std::fmt;
 
 use nucleus::DecimalValue;

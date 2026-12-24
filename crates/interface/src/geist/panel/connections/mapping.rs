@@ -1,4 +1,3 @@
-//! A view of the ordinary binding, shared by manual, Karma and model routes.
 use super::*;
 use nucleus::geist::{Draft,graph::signature};
 

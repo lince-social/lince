@@ -1,10 +1,3 @@
-//! Models for Canvas components, workspaces, and authoring requests.
-//!
-//! [Component](crate::canvas::Component) describes a placement's content.
-//! [Snapshot](crate::canvas::Snapshot) carries a workspace view, and
-//! [Request](crate::canvas::Request) and [Response](crate::canvas::Response)
-//! form the authoring protocol.
-
 use std::{collections::BTreeMap, ops::ControlFlow};
 
 use schemars::JsonSchema;
@@ -16,11 +9,8 @@ use crate::{
     terrain::SpatialBinding,
 };
 
-/// The byte limit for a Canvas document, request, or snapshot page.
 pub const MAX_BYTES: usize = 256 * 1024;
-/// The placement limit for a snapshot page or batch operation.
 pub const MAX_PLACEMENTS: usize = 256;
-/// The placement limit for a complete stored Canvas.
 pub const MAX_STATE_PLACEMENTS: usize = 16_384;
 
 pub mod appearance;
@@ -116,7 +106,6 @@ pub struct Part {
 }
 
 impl Component {
-    /// Collects Record references in traversal order.
     pub fn records(&self) -> Vec<&str> {
         let mut records = Vec::new();
         let _: ControlFlow<()> = self.visit_records(&mut |record| {
@@ -126,7 +115,6 @@ impl Component {
         records
     }
 
-    /// Visits Record references without collecting them and propagates an early exit.
     pub fn visit_records<'a, B>(
         &'a self,
         visit: &mut impl FnMut(&'a str) -> ControlFlow<B>,
@@ -157,7 +145,6 @@ impl Component {
         ControlFlow::Continue(())
     }
 
-    /// Borrows the authored origin if the component is a composition.
     pub fn origin(&self) -> Option<&Origin> {
         match self {
             Self::Authored { base, .. } => base.origin(),
@@ -179,13 +166,7 @@ pub struct Document {
 }
 
 impl Document {
-    /// Format identifier for a standalone Canvas component.
     pub const FORMAT: &str = "lince.canvas_component";
-    /// Decodes a component document and validates its envelope.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for oversized or malformed JSON, an unknown format, or an invalid name.
     pub fn decode(body: &str) -> Result<Self, String> {
         if body.len() > MAX_BYTES {
             return Err("The canvas component definition exceeds 256 KiB.".into());
@@ -197,11 +178,6 @@ impl Document {
         workspace_name(&document.name)?;
         Ok(document)
     }
-    /// Encodes a component as a standalone Canvas document.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid name or a document that cannot be encoded within the limit.
     pub fn encode(name: String, component: Component) -> Result<String, String> {
         workspace_name(&name)?;
         let document = Self {
@@ -222,11 +198,6 @@ pub struct Geometry {
 }
 
 impl Geometry {
-    /// Checks that positions are finite and dimensions are positive and bounded.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if either position or size is invalid.
     pub fn validate(&self) -> Result<(), String> {
         if self.position.iter().any(|n| !n.is_finite())
             || self

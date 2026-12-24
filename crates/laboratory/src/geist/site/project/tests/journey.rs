@@ -1,6 +1,3 @@
-//! Continuous F fixture. One selected plan and its actual furnishing shipment
-//! survive the native publication boundary and a new process. All sources are
-//! generated. No owner account, live camera or desktop is needed.
 mod handoff;
 use super::*;
 use crate::geist::{

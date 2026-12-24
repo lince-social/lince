@@ -1,5 +1,3 @@
-//! The mounted Sync panel owns private arguments. Describe the native
-//! signatures separately from the public fields an author can supply.
 use super::*;
 
 pub(super) fn families() -> &'static [&'static str] {

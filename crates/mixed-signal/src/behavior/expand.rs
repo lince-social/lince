@@ -1,32 +1,16 @@
-//! The primitive registry, input resolution and occurrence expansion.
-//!
-//! Expansion is the only step that allocates a graph: it namespaces the private
-//! nodes and element identifiers of one occurrence, connects the external ports
-//! to caller-supplied node numbers in the declared order, and lowers each
-//! element to one [`lince_network_solver::Element`]. Every solver element keeps
-//! a way back to its occurrence and model field, so a refusal, a probe or a
-//! rating check can name what produced it.
-//!
-//! Positive voltage is the first terminal of an element relative to the second,
-//! and positive current flows from the first to the second. A diode's anode is
-//! its first terminal.
 use super::expression::{Context, Dimension, Measure, Value, referenced};
 use super::{Analysis, ControlSpec, Definition, ElementSpec, Error, Limits};
 use lince_network_solver::{Element, ElementId, Model, Node};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The explicit alternative to a number in an initialization field: solve the
-/// DC operating point first and carry that value in. Reserved as an input name.
 pub const EQUILIBRIUM: &str = "equilibrium";
 
-/// Whether a field admits any finite value or only a positive one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Sign {
     Positive,
     Finite,
 }
 
-/// One named field of a primitive, with the dimension it must carry.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Field {
     pub name: &'static str,
@@ -34,23 +18,16 @@ pub struct Field {
     pub sign: Sign,
 }
 
-/// One admitted primitive: its terminal roles, the fields it takes, the field
-/// that holds its stored state and the field a back-map entry points at.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Primitive {
     pub kind: &'static str,
-    /// Terminal roles in pin order; always two.
     pub terminals: [&'static str; 2],
     pub numeric: &'static [Field],
     pub boolean: &'static [&'static str],
-    /// The initialization field, when this primitive carries state.
     pub initial: Option<&'static str>,
-    /// The field named in the back map for every element of this kind.
     pub principal: &'static str,
 }
 
-/// The fixed registry. Nothing outside it is a primitive, and no field outside
-/// a primitive's own lists is read from a document.
 pub const REGISTRY: [Primitive; 5] = [
     Primitive {
         kind: "resistor",
@@ -142,7 +119,6 @@ pub const REGISTRY: [Primitive; 5] = [
     },
 ];
 
-/// The registry entry for a declared kind.
 pub fn primitive(kind: &str) -> Result<&'static Primitive, Error> {
     REGISTRY
         .iter()
@@ -151,7 +127,6 @@ pub fn primitive(kind: &str) -> Result<&'static Primitive, Error> {
 }
 
 impl Primitive {
-    /// Every field name this primitive takes, numeric first.
     pub fn fields(&self) -> impl Iterator<Item = &'static str> {
         self.numeric
             .iter()
@@ -160,42 +135,28 @@ impl Primitive {
     }
 }
 
-/// The stored state one expanded element starts from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Initial {
     Volts(f64),
     Amps(f64),
-    /// The document asked for equilibrium initialization. The expanded model
-    /// carries a placeholder of zero; the caller solves the DC operating point
-    /// and applies the result before trusting any transient answer.
     Equilibrium,
 }
 
-/// Which source supplied the effective value of one input. The Inspector shows
-/// this next to the value, so a component value is never confused with an
-/// occurrence override or with a measurement on an identified unit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Origin {
-    /// The typed value field on the sheet.
     Component,
-    /// An occurrence override, admitted only for an explicitly enabled study.
     Override,
-    /// A timed control event, holding until the next accepted setting.
     Stimulus,
-    /// The declared default of a parameter or the initial value of a control.
     Default,
-    /// A measured override, which must name the unit or run it came from.
     Measured { source: String },
 }
 
-/// One concrete setting of one input.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Setting {
     Number(f64),
     Flag(bool),
 }
 
-/// A setting together with the source that supplied it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Supplied {
     pub setting: Setting,
@@ -217,29 +178,18 @@ impl Supplied {
     }
 }
 
-/// One revision of the inputs of one occurrence. Everything an evaluation reads
-/// comes from a single one of these, so two resistances of one potentiometer
-/// always move together.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Inputs {
-    /// The definition these settings were resolved against; a mismatch is stale.
     pub definition: String,
     pub model_revision: String,
-    /// The revision of the input set itself, carried into the result.
     pub revision: u64,
-    /// The requested study.
     pub analysis: Analysis,
-    /// Whether an occurrence override is admitted for this study.
     pub overrides: bool,
-    /// The SI values resolved on this occurrence before enabling any study
-    /// overrides. Keep them when the study is disabled or a setting removed.
     pub component: BTreeMap<String, f64>,
     pub values: BTreeMap<String, Supplied>,
 }
 
 impl Inputs {
-    /// An input set for one study with no supplied values: every parameter
-    /// falls back to its default and every control to its initial value.
     pub fn new(definition: &Definition, revision: u64, analysis: Analysis) -> Self {
         Self {
             definition: definition.id.clone(),
@@ -251,8 +201,6 @@ impl Inputs {
             values: BTreeMap::new(),
         }
     }
-    /// Read each required reference against the current sheet occurrence.
-    /// Resolve all references before replacing any component input.
     pub fn bind_fields(
         &mut self,
         definition: &Definition,
@@ -277,7 +225,6 @@ impl Inputs {
         Ok(())
     }
 
-    /// The same with one supplied setting, for the common single-knob case.
     pub fn with(mut self, name: &str, supplied: Supplied) -> Self {
         if let (Origin::Component, Setting::Number(value)) = (&supplied.origin, supplied.setting) {
             self.component.insert(name.to_owned(), value);
@@ -291,13 +238,11 @@ impl Inputs {
     }
 }
 
-/// The effective value and source of every declared input of one revision.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
     pub revision: u64,
     pub analysis: Analysis,
     pub effective: BTreeMap<String, Supplied>,
-    /// Every refused operation that left a usable fallback behind.
     pub refusals: Vec<Refusal>,
 }
 
@@ -321,31 +266,20 @@ impl Resolved {
     }
 }
 
-/// A refused operation with the precise reason it was refused. A refusal here
-/// left the definition and the previous result usable; a hard failure is an
-/// `Err` instead.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refusal {
-    /// The object refused: an input name, an element id or an analysis.
     pub object: String,
     pub reason: Error,
 }
 
-/// Where one occurrence of a definition sits in the solved graph. The caller
-/// owns the numbering and keeps the ranges of two occurrences disjoint.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OccurrenceKey {
-    /// The occurrence identity from the sheet, such as `RV1`.
     pub occurrence: String,
-    /// The external node of each declared port, in the declared order.
     pub ports: Vec<Node>,
-    /// The first solver node reserved for this occurrence's private nodes.
     pub first_private_node: Node,
-    /// The first solver element identifier reserved for this occurrence.
     pub first_element: ElementId,
 }
 
-/// The way back from one solver element to the model field that set it.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Provenance2 {
     pub occurrence: String,
@@ -353,33 +287,18 @@ pub struct Provenance2 {
     pub field: String,
 }
 
-/// One occurrence lowered to solver elements.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Expansion {
     pub elements: Vec<Element>,
-    /// The stored state of every element that has one.
     pub initial: BTreeMap<ElementId, Initial>,
-    /// Every solver element, back to its occurrence and model field.
     pub back_map: BTreeMap<ElementId, Provenance2>,
-    /// Every model node as `occurrence/name`, with the solver node it became.
     pub nodes: BTreeMap<String, Node>,
-    /// The effective value and source of every input of this expansion.
     pub effective: BTreeMap<String, Supplied>,
     pub refusals: Vec<Refusal>,
-    /// The definition's trigger, its drive lowered after the primitives, for a
-    /// [`crate::trigger::Trigger`] to attach to once the group is solved.
     pub trigger: Option<crate::trigger::Bound>,
 }
 
 impl Definition {
-    /// Resolve every declared input against one revision of the inputs: a
-    /// component value, an occurrence override, a timed stimulus, a measured
-    /// override or the declaration's own default, with the source kept.
-    ///
-    /// An override or a measured value is admitted only when the study enables
-    /// overrides; otherwise it is refused, the declaration's default stands and
-    /// the refusal is reported. A stale, unknown, mistyped, non-finite or
-    /// out-of-range input refuses the whole resolution.
     pub fn resolve(&self, inputs: &Inputs) -> Result<Resolved, Error> {
         if inputs.definition != self.id || inputs.model_revision != self.revision {
             return Err(Error::Stale {
@@ -441,7 +360,6 @@ impl Definition {
         Ok(resolved)
     }
 
-    /// The setting that survives the override policy, or the declared fallback.
     fn admitted(
         &self,
         inputs: &Inputs,
@@ -478,13 +396,6 @@ impl Definition {
         Ok(Some(supplied.clone()))
     }
 
-    /// Lower one occurrence into solver elements.
-    ///
-    /// The private nodes and element identifiers are namespaced by the
-    /// occurrence before any external wire is connected: the external ports take
-    /// the caller's node numbers in the declared order, and each private node
-    /// takes a fresh number from the occurrence's own range. Two occurrences of
-    /// one definition therefore never share a node named `tap`.
     pub fn expand(&self, occurrence: &OccurrenceKey, inputs: &Inputs) -> Result<Expansion, Error> {
         let limits = Limits::default();
         self.check(&limits)?;
@@ -599,13 +510,6 @@ impl Definition {
         Ok(expansion)
     }
 
-    /// Evaluate every element of one revision of the inputs, so the caller can
-    /// apply them as one atomic batch: a knob angle that changes two resistances
-    /// produces both here, keyed by model element identifier.
-    ///
-    /// Nothing is published when any element fails: a stale input, an invalid
-    /// value or a non-finite result refuses the whole evaluation, so no probe
-    /// or rating check can observe half a potentiometer update.
     pub fn evaluate(&self, inputs: &Inputs) -> Result<BTreeMap<String, Model>, Error> {
         let limits = Limits::default();
         self.check(&limits)?;
@@ -623,8 +527,6 @@ impl Definition {
         Ok(batch)
     }
 
-    /// Check one element's fields against the registry without values, which is
-    /// what validation needs: present, known, dimensionally right and typed.
     pub(super) fn inspect(&self, spec: &ElementSpec, context: &Context) -> Result<(), Error> {
         let entry = primitive(&spec.kind)?;
         if spec.pins.len() != entry.terminals.len() {
@@ -652,8 +554,6 @@ impl Definition {
         Ok(())
     }
 
-    /// One numeric field: its value when the inputs are known, its dimension
-    /// and its sign always. `None` is the equilibrium initialization marker.
     fn read(
         &self,
         spec: &ElementSpec,
@@ -692,7 +592,6 @@ impl Definition {
         Ok(Some(measure))
     }
 
-    /// Build one solver model from resolved inputs, with its stored state.
     fn build(
         &self,
         spec: &ElementSpec,
@@ -760,7 +659,6 @@ impl Definition {
         Ok((model, initial))
     }
 
-    /// Every input name the elements read, for the missing-dependency report.
     pub fn dependencies(&self) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
         for spec in &self.elements {
@@ -773,15 +671,12 @@ impl Definition {
     }
 }
 
-/// A required field of an element, by its registry name.
 fn field_of<'a>(spec: &'a ElementSpec, name: &str, at: &str) -> Result<&'a Value, Error> {
     spec.fields
         .get(name)
         .ok_or_else(|| Error::Schema(format!("{at} is required by a {}", spec.kind)))
 }
 
-/// An effective value against its declared range, reporting the request itself
-/// so an endpoint is visibly refused rather than silently clamped inwards.
 fn range(input: &str, value: f64, min: f64, max: f64) -> Result<(), Error> {
     if !value.is_finite() {
         return Err(Error::NonFinite(input.to_string()));
@@ -797,7 +692,6 @@ fn range(input: &str, value: f64, min: f64, max: f64) -> Result<(), Error> {
     Ok(())
 }
 
-/// What one connected group holds, for the aggregate budget.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct Tally {
     nodes: usize,
@@ -805,8 +699,6 @@ struct Tally {
     branches: usize,
 }
 
-/// Whether this model needs a branch-current unknown of its own, as the solver
-/// counts them: a source and both storage elements do.
 fn branch(model: &Model) -> bool {
     matches!(
         model,
@@ -814,7 +706,6 @@ fn branch(model: &Model) -> bool {
     )
 }
 
-/// The aggregate budget of the expanded graph at the solver's native limits.
 pub fn aggregate_check(
     elements: &[Element],
     extra_unknowns: usize,
@@ -823,18 +714,6 @@ pub fn aggregate_check(
     aggregate_check_with(elements, extra_unknowns, extra_elements, &Limits::default())
 }
 
-/// The same against injected limits.
-///
-/// Every electrically connected component is one solver group with one
-/// reference, so its unknowns are its nodes less that reference plus one branch
-/// current for each source, capacitor and inductor. `extra_unknowns` and
-/// `extra_elements` are the instrument loads the caller is about to attach;
-/// they are charged to the largest group, which is the conservative reading.
-///
-/// A graph that does not fit is refused here. A coupled circuit is never split
-/// to fit the budget: connected electrical nodes stay in one group, and a part
-/// too large for it needs a distinct reviewed capability or a validated reduced
-/// model instead.
 pub fn aggregate_check_with(
     elements: &[Element],
     extra_unknowns: usize,

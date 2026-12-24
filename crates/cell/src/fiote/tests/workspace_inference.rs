@@ -1,4 +1,3 @@
-//! Exercise the actual configured-thread boundary with a local provider only.
 use super::*;
 use fiote::provider::{SceneCapabilities, SceneSeed};
 use tokio::sync::Notify;

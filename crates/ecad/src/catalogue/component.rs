@@ -1,6 +1,3 @@
-//! Project records for independently revisioned component assets. Physical
-//! readings live with the measured serial. Only a supplier specification
-//! can be used as a family or variant acceptance limit.
 use super::{ArtifactKind, Permission, Rights};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -61,19 +58,16 @@ impl Bound {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rating {
-    /// None covers the family. An order code narrows a supplier declaration.
     pub variant: Option<String>,
     pub quantity: String,
     pub bound: Bound,
     pub value: f64,
     pub unit: String,
-    /// Symmetric absolute half-width in the displayed unit, if stated.
     pub tolerance: Option<f64>,
     pub conditions: String,
     pub source: String,
 }
 impl Rating {
-    /// Preserve the supplier spelling while comparing in coherent units.
     pub fn interval(&self) -> Result<(&'static str, [f64; 2]), String> {
         let unit = self.unit.as_str();
         let (dimension, scale, divisor, offset) = if unit == "°C" || unit == "degC" {

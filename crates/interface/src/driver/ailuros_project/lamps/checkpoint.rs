@@ -1,4 +1,3 @@
-//! Validate the entire saved schedule before constructing any live timer or solver.
 use super::{Circuit, LOWER, RoomCheckpoint, SavedModel, TRACE, UPPER};
 use std::collections::BTreeSet;
 

@@ -1,4 +1,3 @@
-//! Edit a three-terminal filter and inspect two placements on the same PWM stimulus.
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{
     reactive::{RtExt, Signal},

@@ -1,11 +1,7 @@
-//! The old Organ Castle's Discovery and Public profile pages (`organ_castle/social.rs`: `populate`,
-//! `compose`, `profile`): the old forms, each answering under its button with the answer's own
-//! view (`answers`, the old `social::result`).
 use super::answers::{action, choices, field, form, gated};
 use super::forms::{F, Kind, boolean, line};
 use super::*;
 
-/// The Discovery page (the old `social::populate`).
 pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node) {
     line(
         w,
@@ -113,8 +109,6 @@ pub(super) fn page(p: &Rc<Panel>, w: &mut W, root: Node) {
     );
 }
 
-/// The old `compose`: an announcement's form (a new one, or a saved one's `record`), with a
-/// transport's public areas and window and its search when the draft is a transport.
 pub(super) fn compose(p: &Rc<Panel>, w: &mut W, parent: Node, record: Option<&str>, saved: &Value) {
     let mut draft = json!({"title":"","text":"","direction":"need","mode":"anonymous","alias":"","quantity":null,"unit":null,"concept":null,"language":"","area":"","availability":"","redistribute":false,"destinations":[],"lifetime_days":null});
     for (key, value) in saved.as_object().into_iter().flatten() {
@@ -333,9 +327,6 @@ pub(super) fn compose(p: &Rc<Panel>, w: &mut W, parent: Node, record: Option<&st
     );
 }
 
-/// The Public profile page (the old `social::profile`), from a saved profile (`{}` before one
-/// is read: "Reload public profile" or "Refresh My posts and services" shows the saved one in
-/// its answer).
 pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, saved: &Value) {
     if saved["editor"]["rotation_pending"] == true {
         line(
@@ -573,11 +564,6 @@ pub(super) fn profile(p: &Rc<Panel>, w: &mut W, parent: Node, saved: &Value) {
     }
 }
 
-/// The old `profile_claims::editor`: the draft's claim snapshots (at most four), each with
-/// "Remove claim from profile draft"; "Choose retained public claim snapshots" lists this Organ's
-/// current public ones (the Cell's retained claims, `Command::Claims`), each with "Select this
-/// public snapshot for profile review", which puts it in the draft in place of an earlier
-/// revision of the same claim; then the note. Choosing changes only the draft the save signs.
 fn claims_editor(p: &Rc<Panel>, w: &mut W, parent: Node, claims: Signal<Value>, organ: &str) {
     let body = look::stack(w, parent);
     w.effect(move |w| {

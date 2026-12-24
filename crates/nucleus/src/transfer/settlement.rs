@@ -1,5 +1,3 @@
-//! Settlement evidence, corrections, and source group results.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -28,7 +26,6 @@ impl TransferRemainderPolicy {
     }
 }
 
-/// Signed canonical allocation for one settlement slice.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferOccurrenceSettlementEvidence {
     pub action: String,
@@ -48,7 +45,6 @@ pub struct TransferOccurrenceSettlementEvidence {
     pub remainder_policy: TransferRemainderPolicy,
 }
 
-/// The winner chosen for a shared Transfer source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferSourceGroupResultEvidence {
     pub action: String,
@@ -60,7 +56,6 @@ pub struct TransferSourceGroupResultEvidence {
     pub observed_by_person_uid: String,
 }
 
-/// Evidence that a sibling lost its shared source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferSourceGroupLoserEvidence {
     pub action: String,
@@ -73,7 +68,6 @@ pub struct TransferSourceGroupLoserEvidence {
     pub observed_by_person_uid: String,
 }
 
-/// Evidence linking a local application to a canonical settlement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransferOccurrenceSettlementApplicationEvidence {
     pub action: String,
@@ -89,7 +83,6 @@ pub struct TransferOccurrenceSettlementApplicationEvidence {
     pub local_cumulative_after: f64,
 }
 
-/// Evidence that a local settlement application was reversed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferOccurrenceSettlementCompensationEvidence {
     pub action: String,

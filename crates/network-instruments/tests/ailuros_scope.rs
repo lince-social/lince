@@ -1,11 +1,3 @@
-//! `bench_scope` and `bench_limits` from [the Workbench Record](../../../institute/trails/final/ailuros/Workbench.lingua),
-//! on the instrument half: the trigger, the cursors, the events and the display reduction.
-//!
-//! The circuit is stage 071's RC edge — an initially discharged 1 µF capacitor charged through
-//! 1 kΩ from a 5 V step — whose half-supply crossing is `R·C·ln 2` = 0.693147 ms, and stage
-//! 071's divider for the pulse. Everything asserted here is read from solver samples: the
-//! display rate and the reduction are asked for afterwards and change nothing.
-
 use lince_kernel::{Master, Stepping};
 use lince_network_instruments::solver::{Element, Group, Model, groups};
 use lince_network_instruments::{
@@ -15,13 +7,9 @@ use lince_network_instruments::{
 };
 
 const AUTHORITY: u64 = 117;
-/// The capture's sample period for the edge: 50 µs of simulation time.
 const PERIOD: u64 = 50_000;
-/// The display shows 1 ms of simulation time per second.
 const SIMULATED_NS_PER_SECOND: u64 = 1_000_000;
-/// `R·C·ln 2` for 1 kΩ and 1 µF: when the step reaches half supply.
 const HALF_SUPPLY_NS: f64 = 693_147.18;
-/// `R·C·ln(7/3)` for 1 kΩ and 1 µF: the 30 % to 70 % rise of the same step.
 const RISE_NS: f64 = 847_297.86;
 
 fn element(id: u64, a: u64, b: u64, model: Model) -> Element {
@@ -60,7 +48,6 @@ fn rc() -> Vec<Element> {
     ]
 }
 
-/// 5 V straight across a 1 kΩ test part: 25 mW.
 fn test_part() -> Vec<Element> {
     vec![supply(), element(1, 1, 0, r(1000.))]
 }
@@ -91,7 +78,6 @@ fn edge_setup(channel: ProbeId) -> Setup {
     }
 }
 
-/// Records every sample from the first one: a level every reading meets.
 fn from_the_start(channel: ProbeId, period_ns: u64, post: usize) -> Setup {
     Setup {
         channels: vec![channel],
@@ -107,7 +93,6 @@ fn from_the_start(channel: ProbeId, period_ns: u64, post: usize) -> Setup {
     }
 }
 
-/// Drives the master frame by frame as a display at `hz` does, until `until`.
 fn frames(m: &mut Master, hz: u64, until: u64) {
     let frame = SIMULATED_NS_PER_SECOND.div_ceil(hz);
     let mut t = 0;
@@ -117,7 +102,6 @@ fn frames(m: &mut Master, hz: u64, until: u64) {
     }
 }
 
-/// The RC edge captured through one ideal probe, driven at `hz` frames of display.
 fn rc_edge(hz: u64) -> Bench {
     let mut bench = Bench::new("RC edge", group(&rc()));
     let probe = bench.attach(Probe::ideal("Output", 2, 0)).unwrap();
@@ -365,7 +349,6 @@ fn decimation_keeps_a_spike_the_solver_recorded() {
     );
 }
 
-/// The 1 kΩ test part with a synthetic power rating, and the supply beside it.
 fn rated_circuit(limit_watts: f64, dwell_ns: u64, damage: Option<Damage>) -> Circuit {
     let part = Part::native(1, "Test part", 1, 0, r(1000.)).rated(Rating {
         rated: Rated::Power,
@@ -383,7 +366,6 @@ fn rated_circuit(limit_watts: f64, dwell_ns: u64, damage: Option<Damage>) -> Cir
     }
 }
 
-/// 12 ms of the test part's voltage every 500 µs, with the supply taken to 0 V at `off_ns`.
 fn across_the_part(off_ns: Option<u64>) -> Bench {
     let mut bench = Bench::new("Test part", group(&test_part()));
     let probe = bench.attach(Probe::ideal("Across", 1, 0)).unwrap();
@@ -515,7 +497,6 @@ fn a_rating_with_no_channel_is_withheld_and_an_unsupported_model_is_not_a_failur
     assert_eq!(Verdict::of_model(&other.parts[0].model), None);
 }
 
-/// A capture can be read for events and drawn without the bench that made it.
 #[test]
 fn a_capture_read_from_a_snapshot_keeps_its_events_and_its_circuit() {
     let bench = rc_edge(144);
@@ -529,11 +510,6 @@ fn a_capture_read_from_a_snapshot_keeps_its_events_and_its_circuit() {
     }));
 }
 
-/// The lamp of `Blink.lingua` while its trigger output Q is high: Q = 1 at the 5 V rail, R1 to
-/// the 10 µF capacitor at SENSE = 2 starting at 5/3 V, and R2 = 300 Ω to the LED anode = 3, whose
-/// exponential diode (0.10 V, `0.01 / (exp(20) − 1)` A) stands at 2 V and 10 mA. R2 dissipates
-/// (5 − 2)² / 300 = 30 mW. R2 carries a synthetic continuous power rating of `limit_watts` for
-/// 10 ms and no damage state: a rating check alone predicts no temperature and no failure.
 fn rated_lamp(limit_watts: f64) -> Circuit {
     const R2: u64 = 3;
     Circuit {
@@ -628,10 +604,6 @@ fn blink_limits_breach_at_ten_milliseconds_then_hold_at_a_doubled_rating() {
     assert!(tight.faulted());
 }
 
-/// The spectrum of a solved capture, not of a synthetic tone: a 0–5 V, 1 kHz square wave into
-/// 1 kΩ and 0.1 µF, sampled 64 times a period once the filter is in its periodic state. Each
-/// bin is checked against the discrete transform of the analytic waveform, and the odd
-/// harmonics against the Fourier series through the filter's own response.
 #[test]
 fn a_square_wave_through_an_rc_has_the_spectrum_of_its_analytic_waveform() {
     use lince_network_instruments::spectrum::{Window, analyse};

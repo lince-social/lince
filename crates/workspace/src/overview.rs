@@ -1,27 +1,3 @@
-//! Overview (`05ac` §3, parity OV): a modal over the whole output with a card per workspace — its
-//! title, a live preview of the workspace and a button over each item in it.
-//!
-//! Two ordinary elements drawn as one (EL-51; stage DS-76, DS-77). The Stage draws a workspace's
-//! live preview just above the element that asks for it, so:
-//!
-//! - **The backdrop** (made on demand under Overview) holds the surface, the cards' backgrounds
-//!   and the previews ([`World::preview`]): what lies under a preview.
-//! - **Overview itself** (the saved element the user can restyle) holds everything the user acts
-//!   on: the heading, Back, the help line, the cards' titles and the item buttons — transparent over
-//!   the previews, their borders and focus ring drawn above them. The keyboard, the modal and the
-//!   accessibility tree stay in this one element.
-//!
-//! Both are laid out from one skeleton (the backdrop's text is drawn with no ink, so it takes the
-//! same room and draws nothing), and their lists share one scroll offset, Content's
-//! ([`World::share_scroll`]): the wheel over the list moves both in the same transaction. The
-//! item buttons sit where the Stage draws the items: the Stage fits a workspace's content into a
-//! preview with a margin of 5 % a side ([`fit`]), and the buttons follow the same mapping from
-//! the boxes the Program gives ([`OverviewSpace`]).
-//!
-//! Up and Down move between the cards' titles, Left and Right along a card, Enter or a press opens
-//! that workspace (and focuses the item), Escape closes Overview and the Stage gives the keyboard
-//! back.
-
 use crate::model::{Model, Op};
 use lince_content::drag::{PreviewDragEvent, PreviewDragStart};
 use lince_content::reactive::{RtExt, Signal};
@@ -35,69 +11,40 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A card's greatest width (OV11) and its preview's height (OV12).
 pub const CARD_W: f32 = 960.0;
 pub const PREVIEW_H: f32 = 180.0;
 pub const HELP: &str = "Arrow keys: choose · Enter: open · Escape: back";
-/// Overview's padding around its column: a card is as wide as the output less twice this, at most
-/// [`CARD_W`].
 pub const PAD: f32 = 12.0;
-/// The named event that opens Overview, from anything (the Overview Sand's button sends it from
-/// the root, with no payload).
 pub const OPEN_EVENT: &str = "open-overview";
-/// The help line's text size (the old Overview's).
 pub const OVERVIEW_HELP: f32 = 13.0;
-/// The backdrop's stored title.
 pub const BACKDROP: &str = "Overview backdrop";
-/// A preview's background: the canvas under the workspace's items (the Stage draws a preview with
-/// no background of its own).
 pub const CANVAS: u32 = look::token(lince_controls::theme::Token::CanvasBackground);
-/// The share of a preview the Stage leaves free around the fitted content, each side (stage
-/// DS-76's `PREVIEW_MARGIN`).
 pub const PREVIEW_MARGIN: f64 = 0.05;
-/// The zoom the Stage's preview camera keeps to (stage DS-25: 0.0001 to 3).
 const ZOOM: (f64, f64) = (0.0001, 3.0);
-/// Between an item button and the list's viewport edge when the keyboard brings it into view.
 const REVEAL: f32 = 8.0;
-/// The floating card that follows the pointer while an item is dragged onto another workspace's
-/// preview (OV24): its stored title, its width (at most 80 % of Overview's) and height. The Stage
-/// keeps it 12 px below and right of the pointer, inside Overview (stage DS-81).
 pub const DRAG_CARD: &str = "Overview move";
 pub const DRAG_CARD_W: f32 = 220.0;
 pub const DRAG_CARD_H: f32 = 48.0;
-/// The floating card's text away from every card (OV25).
 pub const DRAG_ANYWHERE: &str = "Drag to an overview workspace · Escape cancels";
-/// The outline of the card a drag is over (OV26).
 pub const TARGET_BORDER: f32 = 3.0;
 
-/// An item of a workspace as Overview shows it: its name and its box in the preview, as fractions
-/// of the preview (from the Stage).
 #[derive(Clone, Debug, PartialEq)]
 pub struct OverviewItem {
     pub item: ItemId,
     pub name: Arc<str>,
     pub rect: [f32; 4],
-    /// The item focused in its workspace (OV17).
     pub focused: bool,
 }
 
-/// What a workspace's live preview needs, as the Stage holds the workspace when Overview opens
-/// (the Program sets [`Model::overview_spaces`] with [`Model::overview_items`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct OverviewSpace {
-    /// The workspace, as [`crate::model::WorkspaceRow::id`] names it.
     pub workspace: u32,
-    /// Its Stage workspace: what the preview shows.
     pub stage: u8,
-    /// The world rectangle (x0, y0, x1, y1) that every shown row of it covers — what the Stage
-    /// fits into a preview — when the Program knows it; otherwise the boxes' union stands in.
     pub content: Option<[f64; 4]>,
-    /// Each item's box (x0, y0, x1, y1, world units): its button goes over it.
     pub boxes: Vec<(ItemId, [f64; 4])>,
 }
 
 impl OverviewSpace {
-    /// The rectangle the Stage fits: `content`, else the union of the boxes; `None` when empty.
     pub fn fitted(&self) -> Option<[f64; 4]> {
         self.content.or_else(|| {
             self.boxes.iter().map(|(_, b)| *b).reduce(|a, b| {
@@ -112,9 +59,6 @@ impl OverviewSpace {
     }
 }
 
-/// Where world box `b` lies in a preview of `size` logical px that shows `content` as the Stage
-/// fits it (stage DS-76): the content's centre at the preview's, its larger side filling all but
-/// [`PREVIEW_MARGIN`] a side, at most at the camera's greatest zoom. (x, y, w, h).
 pub fn fit(content: [f64; 4], size: [f32; 2], b: [f64; 4]) -> [f32; 4] {
     let (w, h) = (f64::from(size[0].max(1.0)), f64::from(size[1].max(1.0)));
     let (cw, ch) = (
@@ -134,8 +78,6 @@ pub fn fit(content: [f64; 4], size: [f32; 2], b: [f64; 4]) -> [f32; 4] {
     ]
 }
 
-/// An item's name (OV16): control characters removed, at most 160 characters, trimmed; "Item"
-/// when nothing is left.
 pub fn item_name(raw: &str) -> Arc<str> {
     let s: String = raw.chars().filter(|c| !c.is_control()).take(160).collect();
     let t = s.trim();
@@ -146,28 +88,17 @@ pub fn item_name(raw: &str) -> Arc<str> {
     }
 }
 
-/// What Overview keeps apart from its rows.
 pub struct OverviewState {
     pub item: Cell<ItemId>,
-    /// The Stage workspace Overview is declared in: its backdrop is made there.
     pub workspace: Cell<u8>,
-    /// The backdrop under it, once made.
     pub backdrop: Cell<Option<ItemId>>,
-    /// Per card: its title button, then its item buttons left to right.
     stops: RefCell<Vec<Vec<NodeIdx>>>,
-    /// Shown, between [`open`] and [`close`].
     open: Cell<bool>,
-    /// Overview's own list (the scroll node that takes the wheel for both elements).
     list: Cell<Option<NodeIdx>>,
-    /// Per card: its workspace row and its preview's box, where a drag's target is outlined.
     previews: RefCell<Vec<(u32, NodeIdx)>>,
-    /// The floating card of a drag onto a preview, once made, and its text (OV24, OV25).
     drag_card: Cell<Option<ItemId>>,
     drag_text: Cell<Option<Signal<Arc<str>>>>,
-    /// The card outlined as a drag's target (OV26), by workspace row.
     target: Cell<Option<u32>>,
-    /// The item the last drag moved and the card it went to: its button takes the keyboard once
-    /// it shows there (OV29).
     moved: Cell<Option<(ItemId, u32)>>,
 }
 
@@ -188,17 +119,14 @@ impl OverviewState {
         }
     }
 
-    /// The floating card of a drag onto a preview, once made (tests).
     pub fn drag_card(&self) -> Option<ItemId> {
         self.drag_card.get()
     }
 
-    /// Whether Overview is shown.
     pub fn is_open(&self) -> bool {
         self.open.get()
     }
 
-    /// The key of the scroll group its two lists share.
     pub fn scroll_group(&self) -> u64 {
         0x4F56_0000_0000_0000 | u64::from(self.item.get())
     }
@@ -210,9 +138,6 @@ impl Default for OverviewState {
     }
 }
 
-/// Opens Overview: its backdrop first (made the first time, in Overview's workspace, its layer's
-/// top), then Overview above it, modal, the keyboard on the focused item of the active workspace,
-/// otherwise on that workspace's title (OV18).
 pub fn open(w: &mut World, st: &Rc<OverviewState>, model: &Rc<Model>, monitor: Option<u32>) {
     let item = st.item.get();
     st.open.set(true);
@@ -252,15 +177,10 @@ pub fn open(w: &mut World, st: &Rc<OverviewState>, model: &Rc<Model>, monitor: O
     w.build_item(item);
 }
 
-/// The full speed of edge scrolling, in viewport heights per second (OV34's "Edge scroll speed"),
-/// until the Program sets the user's ([`set_edge_speed`]).
 pub const EDGE_SPEED: f32 = 1.0;
 
-/// The user's edge scroll speed, shared by every Overview (`World::ext`).
 struct EdgeSpeed(Cell<f32>);
 
-/// The user's "Edge scroll speed": `percent` of the list's viewport a second at the very edge
-/// (0 to 100; 0 turns edge scrolling off). It holds from the next step of a drag.
 pub fn set_edge_speed(w: &mut World, percent: u32) {
     let speed = percent.min(100) as f32 / 100.0;
     match w.ext::<EdgeSpeed>() {
@@ -269,13 +189,10 @@ pub fn set_edge_speed(w: &mut World, percent: u32) {
     }
 }
 
-/// The full speed of edge scrolling now, in viewport heights per second.
 pub fn edge_speed(w: &World) -> f32 {
     w.ext::<EdgeSpeed>().map_or(EDGE_SPEED, |kept| kept.0.get())
 }
 
-/// A drag's pointer at height `y` in the list's viewport, or gone: near an edge the list scrolls
-/// by itself, both elements as one, faster the nearer the edge (OV33).
 pub fn edge(w: &mut World, st: &OverviewState, y: Option<f32>) {
     let Some(list) = st.list.get().filter(|&n| w.rows.is_live(n)) else {
         return;
@@ -290,8 +207,6 @@ pub fn edge(w: &mut World, st: &OverviewState, y: Option<f32>) {
     w.edge_scroll(st.scroll_group(), list, depth, speed);
 }
 
-/// Closes Overview, if it is open: the Stage hides it and its backdrop and gives the keyboard back
-/// (Escape, OV5; four fingers up, the Stage's `CLOSE_OVERVIEW`, DS-56).
 pub fn close(w: &mut World, st: &OverviewState) {
     if !st.open.replace(false) {
         return;
@@ -304,7 +219,6 @@ pub fn close(w: &mut World, st: &OverviewState) {
     }
 }
 
-/// Overview is closed for good (its item removed): its backdrop and its drag's card go with it.
 pub fn forget(w: &mut World, st: &OverviewState) {
     if let Some(bd) = st.backdrop.take() {
         w.remove(&[bd]);
@@ -314,9 +228,6 @@ pub fn forget(w: &mut World, st: &OverviewState) {
     }
 }
 
-/// The floating card of a drag onto a preview (OV24), made the first time in Overview's
-/// workspace, in the menu layer above Overview, never hit; its text back to the one away from
-/// every card. The Stage pins it beside the pointer and shows it while the drag runs.
 fn drag_card(w: &mut World, st: &OverviewState) -> ItemId {
     let text = match st.drag_text.get() {
         Some(t) => t,
@@ -353,7 +264,6 @@ fn drag_card(w: &mut World, st: &OverviewState) -> ItemId {
     c
 }
 
-/// The floating card: the surface colour with a 2 px accent border, its text (OV24, OV25).
 fn drag_card_builder(text: Signal<Arc<str>>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -390,8 +300,6 @@ fn drag_card_builder(text: Signal<Arc<str>>) -> Builder {
     })
 }
 
-/// The look of a card's preview box: none, as the old one (its picture of the workspace only, the
-/// item buttons drawing the boxes around the items), or the target's outline (OV26).
 fn preview_visual(target: bool) -> Visual {
     if target {
         Visual {
@@ -404,7 +312,6 @@ fn preview_visual(target: bool) -> Visual {
     }
 }
 
-/// Outlines the card of workspace row `card` as the drag's target, or none (OV26).
 fn outline(w: &mut World, st: &OverviewState, card: Option<u32>) {
     let old = st.target.replace(card);
     if old == card {
@@ -418,10 +325,6 @@ fn outline(w: &mut World, st: &OverviewState, card: Option<u32>) {
     }
 }
 
-/// What an item button hears of its drag onto a preview (stage DS-81): where it is — the card
-/// under the pointer outlined, the floating card's text, the list scrolling near its edge — and
-/// its end — the outline and the scrolling stopped, and a moved item's button focused once it
-/// shows in its new card (OV25, OV26, OV29, OV33).
 fn drag_heard(w: &mut World, st: &OverviewState, m: &Model, name: &str, ev: PreviewDragEvent) {
     match ev {
         PreviewDragEvent::Over { over, at } => {
@@ -459,7 +362,6 @@ fn drag_heard(w: &mut World, st: &OverviewState, m: &Model, name: &str, ev: Prev
     }
 }
 
-/// Which of the two elements a skeleton is built for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Part {
     Controls,
@@ -467,13 +369,11 @@ enum Part {
 }
 
 impl Part {
-    /// Text in the controls, none in the backdrop (it takes the same room, drawn with no ink).
     fn ink(self, c: u32) -> u32 {
         if self == Part::Controls { c } else { 0 }
     }
 }
 
-/// Overview's builder: the element the user acts on.
 pub fn overview(model: Rc<Model>, st: Rc<OverviewState>, monitor: Option<u32>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         st.item.set(item);
@@ -481,7 +381,6 @@ pub fn overview(model: Rc<Model>, st: Rc<OverviewState>, monitor: Option<u32>) -
     })
 }
 
-/// The backdrop's builder: the surface, the cards and their previews, under Overview.
 fn backdrop(model: Rc<Model>, st: Rc<OverviewState>, monitor: Option<u32>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -491,19 +390,12 @@ fn backdrop(model: Rc<Model>, st: Rc<OverviewState>, monitor: Option<u32>) -> Bu
     })
 }
 
-/// The column both elements are laid out from, node for node: the heading and Back, the help
-/// line, and the list of cards (a title, then the preview's box). The controls add the buttons,
-/// the keyboard and the names; the backdrop adds the surface, the cards' canvas and the previews.
-/// A card's title, the old Overview's workspace row: as wide as the card, its 14 px text in the
-/// interface colour, padding 8 × 5.
 fn title_layout() -> LayoutStyle {
     LayoutStyle {
         padding: [8.0, 5.0, 8.0, 5.0],
         ..LayoutStyle::default().w(Sizing::Fill(1.0))
     }
 }
-/// The old Overview's buttons (its workspace rows and Back): a 1 px line in "Sand border", square
-/// (they kept their own geometry, outside the shared button border and roundness).
 const TITLE_VISUAL: Visual = Visual {
     fill: 0,
     border: look::LINE,
@@ -511,8 +403,6 @@ const TITLE_VISUAL: Visual = Visual {
     radius: 0.0,
     shadow: None,
 };
-/// A card: as wide as the list, at most [`CARD_W`]; its title 4 above its preview (the old card's
-/// row gap).
 fn card_layout() -> LayoutStyle {
     LayoutStyle {
         max: [CARD_W, f32::INFINITY],
@@ -882,7 +772,6 @@ fn skeleton(
     });
 }
 
-/// A card's title (OV11): "N · Name", " · Current" for the active workspace.
 fn card_title(r: &crate::model::WorkspaceRow) -> String {
     let num = r.number.map_or_else(|| "·".to_string(), |n| n.to_string());
     format!(

@@ -1,5 +1,3 @@
-//! Use identities and coordinate systems returned by the mounted inspector.
-//! A saved placement must remain the same occurrence after opening again.
 use super::*;
 
 impl Mounted {

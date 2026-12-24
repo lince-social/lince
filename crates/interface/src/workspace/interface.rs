@@ -1,23 +1,3 @@
-//! The interface configuration file while the program runs (the components' `shortcuts::file`; parity
-//! SK78–SK80, SK91–SK100): `interface.lingua` is watched, read again when it changes elsewhere,
-//! and its window layout is saved from the layout editor.
-//!
-//! - **Watching** (inotify on the file's folder, and on its target's folder when the file is a
-//!   symbolic link): a change to the file wakes the reader, which waits for the burst to end —
-//!   150 ms after the last change, at most 500 ms after the first — and reads the file once. Both
-//!   threads sleep in the kernel between changes; nothing polls.
-//! - **Accepting** (on the Content thread): contents that read as a whole become the active
-//!   settings — the bindings (the Stage rebinds, the model follows), the window layout, and what
-//!   the Stage keeps of the input settings — and the revision counts one more. Contents that do
-//!   not read, or a file that vanished, change nothing: the last accepted settings stay, the
-//!   status says why, and a notice says it once per reason. The same contents put back clear it.
-//! - **Saving the window layout**: off the Content thread, into the document the file holds now
-//!   (its bindings and other fields kept), refused when the file is no longer what was last
-//!   accepted; replaced whole.
-//!
-//! The program's own saves come back through the watcher as contents already active: they count
-//! as a revision and change nothing else.
-
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -36,33 +16,22 @@ use serde_json::{Map, Value};
 use super::Shared;
 use crate::input_settings::InputSettings;
 
-/// A burst of changes is read once: this long after its last change, and at most [`BURST`] after
-/// its first (SK78).
 const QUIET: Duration = Duration::from_millis(150);
 const BURST: Duration = Duration::from_millis(500);
-/// What a save answers when the file is not what was last accepted (SK60).
 pub const CHANGED_ON_DISK: &str =
     "Interface configuration changed on disk. Reload it before saving this draft.";
 
-/// What wakes the reader.
 enum Wake {
-    /// The watcher saw the file change.
     Changed,
-    /// "Read configuration now".
     Now,
 }
 
-/// What the Program keeps of the file, a World extension so that the reader's answers find it.
 struct State {
     path: PathBuf,
     wake: mpsc::Sender<Wake>,
-    /// The contents last accepted: what the active settings were read from (none: defaults).
     source: RefCell<Option<Vec<u8>>>,
-    /// Why the file does not read now, if it does not.
     error: RefCell<Option<Arc<str>>>,
-    /// Why changes made elsewhere are not noticed, if they are not.
     unwatched: Option<Arc<str>>,
-    /// The input settings the Stage has.
     input: RefCell<InputSettings>,
 }
 
@@ -79,8 +48,6 @@ fn ratios_of(v: &Value) -> Option<Vec<layout::Ratio>> {
     v.as_array()?.iter().map(ratio_of).collect()
 }
 
-/// The window layout of a document's fields, under the product's names: a field left out keeps
-/// its default; one that does not read, or a layout that breaks a rule, refuses the document.
 pub fn layout_of(doc: &Map<String, Value>) -> Result<Values, String> {
     let mut v = Values::default();
     if let Some(list) = doc.get("width_presets") {
@@ -126,7 +93,6 @@ pub fn layout_of(doc: &Map<String, Value>) -> Result<Values, String> {
     Ok(v)
 }
 
-/// Writes the window layout into a document's fields, under the product's names.
 pub fn put_layout(doc: &mut Map<String, Value>, v: &Values) {
     let ratios = |list: &[layout::Ratio]| {
         Value::Array(
@@ -154,7 +120,6 @@ pub fn put_layout(doc: &mut Map<String, Value>, v: &Values) {
     );
 }
 
-/// Everything a file's contents say, or why they are refused as a whole.
 fn decode(
     table: &[lince_workspace::keys::CommandDef],
     bytes: &[u8],
@@ -168,7 +133,6 @@ fn decode(
     ))
 }
 
-/// The file as it is on disk: its bytes, none when there is no file.
 fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -177,7 +141,6 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-/// The status of a file that reads (or is not there yet), watched or not.
 fn at_rest(state: &State, exists: bool) -> Status {
     match (&state.unwatched, exists) {
         (Some(why), _) => Status::Unwatched(why.clone()),
@@ -186,7 +149,6 @@ fn at_rest(state: &State, exists: bool) -> Status {
     }
 }
 
-/// The file does not read: the last accepted settings stay; a notice says why, once per reason.
 fn keep(w: &mut World, state: &State, file: &Interface, why: &str) {
     let why: Arc<str> = Arc::from(why);
     let before = state.error.replace(Some(why.clone()));
@@ -198,8 +160,6 @@ fn keep(w: &mut World, state: &State, file: &Interface, why: &str) {
     w.set(file.status, Status::Kept(why));
 }
 
-/// Makes accepted settings the active ones: the Stage rebinds and the model follows when the
-/// bindings changed; the layout and the Stage's input settings likewise.
 fn activate(
     w: &mut World,
     sh: &Shared,
@@ -237,13 +197,11 @@ fn activate(
     w.set(file.layout, values);
 }
 
-/// One more accepted revision.
 fn count(w: &mut World, file: &Interface) {
     let n = w.peek(file.revision).unwrap_or(1);
     w.set(file.revision, n.saturating_add(1));
 }
 
-/// What the reader found, on the Content thread.
 fn accept(w: &mut World, found: Result<Option<Vec<u8>>, String>) {
     let (Some(sh), Some(state)) = (w.ext::<Shared>(), w.ext::<State>()) else {
         return;
@@ -274,9 +232,6 @@ fn accept(w: &mut World, found: Result<Option<Vec<u8>>, String>) {
     w.set(file.status, at_rest(&state, true));
 }
 
-/// The reader: woken by the watcher or by "Read configuration now", it lets a burst of changes
-/// end, reads the file once and hands what it found to the Content thread. One reader: a second
-/// read never starts while one runs.
 fn reader(path: PathBuf, woken: mpsc::Receiver<Wake>, poster: lince_content::jobs::Poster) {
     while let Ok(first) = woken.recv() {
         if matches!(first, Wake::Changed) {
@@ -298,15 +253,11 @@ fn reader(path: PathBuf, woken: mpsc::Receiver<Wake>, poster: lince_content::job
     }
 }
 
-/// A folder and the file name in it a watch is for.
 fn place(path: &Path) -> Option<(PathBuf, OsString)> {
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty())?;
     Some((dir.to_path_buf(), path.file_name()?.to_os_string()))
 }
 
-/// Starts the watcher: the file's folder for the file's name, and — when the file is a symbolic
-/// link — its target's folder for the target's name, even a target that does not exist yet
-/// (SK79). Each change to one of them wakes the reader.
 fn watch(path: &Path, wake: mpsc::Sender<Wake>) -> Result<(), String> {
     use rustix::fs::inotify;
     let fd = inotify::init(inotify::CreateFlags::CLOEXEC).map_err(|e| e.to_string())?;
@@ -356,7 +307,6 @@ fn watch(path: &Path, wake: mpsc::Sender<Wake>) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// The components' requests of the file.
 struct FileHost;
 
 impl Host for FileHost {
@@ -400,7 +350,6 @@ impl Host for FileHost {
     }
 }
 
-/// A layout save's answer, on the Content thread: what was written is the accepted contents.
 fn saved(w: &mut World, written: Result<Vec<u8>, String>) {
     let (Some(sh), Some(state)) = (w.ext::<Shared>(), w.ext::<State>()) else {
         return;
@@ -430,9 +379,6 @@ fn saved(w: &mut World, written: Result<Vec<u8>, String>) {
     }
 }
 
-/// Starts following the file of `shared`'s feed: the components' [`Interface`] gets its status, the
-/// layout the file holds and its host; the reader and the watcher start. A run whose bindings
-/// file has no folder (a test's) follows nothing: the components say no file is selected.
 pub fn install(w: &mut World, shared: &Rc<Shared>) {
     let path = shared.feed.borrow().bindings_path.clone();
     if !path.parent().is_some_and(Path::is_dir) {

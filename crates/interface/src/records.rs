@@ -1,19 +1,3 @@
-//! The Record components (`lince-records`) in the program, on the component seam (P-69,
-//! `store::COMPONENTS`): installed once in Content; a Record's full view placed at the centre of the
-//! view when a component asks for it ("open-record": Boards' assertion view and calendar, the Record
-//! view's "Edit Record data…"; RV2–RV3 changed); the Extension Editor added from the store (RX2)
-//! or for a Record ("edit-extensions", RX1 changed); the Dropdown Sand from the store (RX2, RX69); the Record Castle from the store ("Find or
-//! create a Record", RC1), which shows the Record it opens or creates in place; the Protein Castle
-//! from the store (PC83), as another item's query editor ("edit-query", PC72 changed) and, for its
-//! "Change presentation…", a Protein Area of its query ("present-protein", PC60 changed); their
-//! settings saved with their placements. They have no default elements.
-//!
-//! **A Record is saved by its uid** (`record.uid`) beside its id (`record.id`). An id is the
-//! backend's fixed row key of the uid (`adapter::rows::Interner`): the same in every run, but the
-//! adapter can turn it back into the uid only once a result of this run named that Record. So a
-//! view or an editor declared from the saved scene interns its saved uid first, and its query
-//! finds its Record from the first answer.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -36,96 +20,54 @@ use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
 use crate::saving::Settings;
 
-/// The saved scene's kinds of the Record components' items (`Content::Native`).
 pub const RECORD_VIEW: &str = "records.record-view";
 pub const EXTENSIONS: &str = "records.extensions";
 pub const DROPDOWN: &str = "records.dropdown";
 pub const CASTLE: &str = "records.record-castle";
 pub const PROTEIN: &str = "records.protein-castle";
-/// The store's "Relation Castle" (RL1–RL9): no native kind of its own — choosing it places an
-/// Area of Influence ([`relation_area`]).
 pub const RELATION: &str = "records.relation-castle";
-/// The relation colour rules' window (RL55–RL69), opened for an Area by its "Configure color
-/// rules".
 pub const RULES: &str = "records.relation-rules";
-/// The Record of a program's window under its read-only header (RV73–RV77), opened by the
-/// command "Window properties" for a selected window.
 pub const WINDOW: &str = "records.window-record";
-/// The Area the Relation Castle places is this large (RL2).
 pub const RELATION_SIZE: [f32; 2] = [1_200.0, 1_200.0];
 
-/// The workspace setting that says its default elements were seeded (it has none).
 pub const SEEDED: &str = "records.seeded";
 
-/// The settings: the Record a view or an editor shows (its id, and its uid when known), "Delete
-/// this Record" offered, the schema an editor chose (its id: the row key of its uid, compared
-/// only with ids the adapter makes from uids, so it needs no uid of its own), and what a Record's
-/// views keep per Record (RV27, RV82): only its title shown, its accordion open.
 const RECORD: &str = "record.id";
 pub(crate) const UID: &str = "record.uid";
-/// Another Organ's Record (a card of a Kanban reading that Organ): that Organ, saved with the uid,
-/// so a later run shows that Organ's Record again (its Organ connection, not a practice Cell).
 const ORGAN: &str = "record.organ";
 pub(crate) const DELETE: &str = "record.delete";
 const SCHEMA: &str = "extensions.schema";
 const FIELD: &str = "extensions.field";
 const TITLE_ONLY: &str = "record.title-only";
 const OPEN: &str = "record.properties-open";
-/// A Protein Castle's name, slug and query as typed (PC79).
 pub(crate) const PROTEIN_NAME: &str = "protein.name";
 pub(crate) const PROTEIN_SLUG: &str = "protein.slug";
 pub(crate) const PROTEIN_QUERY: &str = "protein.query";
-/// A Record Castle whose form finds and creates Commands (RC2).
 const CASTLE_COMMAND: &str = "castle.command";
-/// A Protein Area's query, as the Program saves it (`components::protein_def`).
 pub(crate) const AREA_PROTEIN: &str = "area.protein";
-/// A relation Area's colour rules (RL70), as `lince_records::relation::to_json` writes them.
 pub(crate) const AREA_RULES: &str = "area.relation-rules";
-/// A Protein Area's extension columns (RX72), as `lince_records::columns::to_json` writes them.
 pub(crate) const AREA_COLUMNS: &str = "area.extension-columns";
-/// A Protein Area's own settings — its view, its row template, its date order, whether it runs —
-/// as `lince_components::protein::to_json` writes them (`components::protein_def_of` reads them).
 pub(crate) const AREA_PRESENTATION: &str = "area.presentation";
-/// What a Protein Area saved before it had [`AREA_PRESENTATION`]; removed with its Protein.
 const AREA_LAYOUT: &str = "area.layout";
 const AREA_CARD: &str = "area.card";
-/// A window Record view's title and app id as last seen, and the identity its Record is created
-/// with while it does not exist (RV77).
 pub(crate) const WINDOW_TITLE: &str = "window.title";
 pub(crate) const WINDOW_APP: &str = "window.app-id";
 pub(crate) const WINDOW_IDENTITY: &str = "window.identity";
-/// A Record view in its Fiote arrangement (the Fiote Castle, RV70).
 pub(crate) const FIOTE: &str = "record.fiote";
-/// The presentation a Record view shows (RV69), as `present::Presented::to_text` writes it.
 const PRESENTED: &str = "record.presentation";
 
-/// The installed Record components, in Content's World.
 pub struct Installed {
     pub records: Records,
-    /// The adapter's uid ↔ id map, shared with the program.
     uids: Arc<Mutex<Interner>>,
-    /// The Record and its uid of each item, read when its settings are saved: a castle's Record
-    /// changes (RC47, RC66), and its uid is then looked up once.
     saved: RefCell<HashMap<ItemId, (u64, Text)>>,
-    /// The owner of a query editor on its way: the castle's placement, added and not yet declared.
     editors: RefCell<HashMap<Pid, ItemId>>,
-    /// The query editors open, each with the item whose query it edits (PC72: one per owner).
     editing: RefCell<HashMap<ItemId, ItemId>>,
-    /// The owner of a rules window on its way: the window's placement, added and not yet declared.
     rule_windows: RefCell<HashMap<Pid, ItemId>>,
-    /// The Stage window of a window Record view on its way, by the view's placement.
     window_adds: RefCell<HashMap<Pid, lince_content::vocab::WindowId>>,
-    /// The identity each program window's Record is created with in this run: a view opened
-    /// again for the same window finds the same Record (RC54).
     window_identities: RefCell<HashMap<lince_content::vocab::WindowId, Arc<str>>>,
-    /// The window headers follow the Stage's windows (made with the first window view).
     window_feed: std::cell::Cell<bool>,
-    /// Each program window's app id, as the glue told it (P-91): a header shows it.
     window_apps: RefCell<HashMap<lince_content::vocab::WindowId, Arc<str>>>,
-    /// The Protein Areas whose definition is followed for saving.
     followed: RefCell<std::collections::HashSet<ItemId>>,
-    /// The Stage workspace each declared item is placed in: Fiote's "This workspace" filter
-    /// lists the Records placed where the person is ([`placed_records`]).
     placed: RefCell<HashMap<ItemId, u8>>,
 }
 
@@ -147,7 +89,6 @@ pub fn seed_ops(_workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     Vec::new()
 }
 
-/// A new Extension Editor from the store starts with no Record (RX2).
 pub fn starting_settings(_kind: &str) -> Settings {
     Vec::new()
 }
@@ -185,9 +126,6 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
         .any(|(k, v)| &**k == key && matches!(v, Value::Bool(true)))
 }
 
-/// Installs the Record components in Content and hears the events that open them; `uids` is the
-/// adapter's map. The field catalogue must name `lince_records::FIELDS` already
-/// (`fields::FIELDS` does).
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
     let installed = Rc::new(Installed {
@@ -334,10 +272,6 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     installed
 }
 
-/// What the store's "Relation Castle" places (RL2, RL5, RL7–RL10): a circular Area named "Relation
-/// Castle" whose Protein, every Record of the Cell (at most 100) with its links of every kind in
-/// both directions, shows as a relation view: the graph layout on, an arrow per link between two
-/// members.
 pub fn relation_area() -> NewItem {
     let placement =
         crate::adding::new_placement(Content::Area, [0.0, 0.0], RELATION_SIZE, "Relation Castle");
@@ -367,17 +301,11 @@ pub fn relation_area() -> NewItem {
     }
 }
 
-/// The castles on their way that were opened on a component's selector, by placement, each with its
-/// control.
 #[derive(Default)]
 struct Selectors(RefCell<HashMap<Pid, protein::Accept>>);
 
-/// Where a Protein Castle opened on a component's selector stands from the centre of the element
-/// that asked (the old Access Control's `open_selector`: its position plus 80 × 40).
 const SELECTOR_OFFSET: [f64; 2] = [80.0, 40.0];
 
-/// The offset of a selector's Protein Castle from where it is placed: [`SELECTOR_OFFSET`] from the
-/// element that asked, none from the view's centre.
 fn selector_offset(near: Option<ItemId>) -> [f64; 2] {
     if near.is_some() {
         SELECTOR_OFFSET
@@ -386,10 +314,6 @@ fn selector_offset(near: Option<ItemId>) -> [f64; 2] {
     }
 }
 
-/// Opens a Protein Castle named `name` on `query` with the control `label` under it, handing
-/// `chosen` the castle's draft compiled as a Record query (the old Access Control's "Edit selector
-/// with Protein" and "Use this selector in the policy"). Asked from element `near`, it stands
-/// [`SELECTOR_OFFSET`] from that element's centre, as the old; else at the view's centre.
 fn open_selector(
     w: &mut World,
     near: Option<ItemId>,
@@ -442,8 +366,6 @@ fn open_selector(
     }
 }
 
-/// Opens a Protein Castle as the query editor of item `owner` (PC72 changed), holding the
-/// Protein its subscription runs; one editor per owner: a second request changes nothing.
 fn edit_query(w: &mut World, owner: ItemId) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -497,10 +419,6 @@ fn edit_query(w: &mut World, owner: ItemId) {
     }
 }
 
-/// The command "Window properties" (the product's "inspect window Record"): the Record of the
-/// first selected program window, in a view under its read-only header (RV73); with no program
-/// window selected, the Record the first selected item shows, in its full view (the product's
-/// command for an item bound to a Record). False when neither is selected.
 pub fn window_properties(w: &mut World) -> bool {
     let Some(placing) = w.ext::<crate::store::Placing>() else {
         return false;
@@ -531,8 +449,6 @@ pub fn window_properties(w: &mut World) -> bool {
     }
 }
 
-/// A Record identity that is the same in every run for the saved placement `pid` (P-91): `r_`
-/// and the id's 128 bits as 26 Crockford digits, the form the backend's creation takes (RC54).
 fn identity_of(pid: Pid) -> Arc<str> {
     const DIGITS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     let mut text = String::with_capacity(28);
@@ -543,9 +459,6 @@ fn identity_of(pid: Pid) -> Arc<str> {
     Arc::from(text)
 }
 
-/// What the glue knows of the program windows shown (P-91): each one's app id, for its Record's
-/// header, and its saved placement, which names its Record — the same Record in every run, where
-/// a window without one keeps the identity made for it in this run.
 pub fn window_profiles(w: &mut World, profiles: Vec<crate::programs::profile::Profile>) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -569,9 +482,6 @@ pub fn window_profiles(w: &mut World, profiles: Vec<crate::programs::profile::Pr
     *i.window_apps.borrow_mut() = apps;
 }
 
-/// Places the Record view of program window `id` (RV73–RV77); one per window: a second request
-/// changes nothing. Its Record is made by the view, under an identity kept for the window while
-/// it stays open.
 fn open_window_record(w: &mut World, id: lince_content::vocab::WindowId) {
     let (Some(i), Some(placing)) = (w.ext::<Installed>(), w.ext::<crate::store::Placing>()) else {
         return;
@@ -648,8 +558,6 @@ fn open_window_record(w: &mut World, id: lince_content::vocab::WindowId) {
     }
 }
 
-/// Places the Fiote Castle of the Fiote whose Record is `record` (RV70, RV72): its Record view in
-/// the Fiote arrangement, unless one of that Fiote is open.
 fn add_fiote(w: &mut World, record: u64) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -693,8 +601,6 @@ fn add_fiote(w: &mut World, record: u64) {
     );
 }
 
-/// Asks the Trust Castle for a castle on a Person's or an Organ's permitted Transfer experience:
-/// they take the Record by its identity ("trust-open").
 fn trust_subject(w: &mut World, subject: &view::TrustSubject) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -718,8 +624,6 @@ fn trust_subject(w: &mut World, subject: &view::TrustSubject) {
     w.emit(root, name, Rc::new(opening));
 }
 
-/// The Command form found or made the Command `chosen.record` (RC47, RC71): a Command Castle
-/// showing it is placed at the centre of the view, and the form's castle goes.
 fn command_chosen(w: &mut World, chosen: &create::CommandChosen) {
     let uid = w.ext::<Installed>().and_then(|i| {
         i.uids
@@ -740,8 +644,6 @@ fn command_chosen(w: &mut World, chosen: &create::CommandChosen) {
     }
 }
 
-/// Opens the colour rules' window of Area `owner` (RL56 changed: a window of its own until the
-/// edit panel's Areas page exists); one per Area: a second request changes nothing.
 fn edit_rules_of(w: &mut World, owner: ItemId) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -774,7 +676,6 @@ fn edit_rules_of(w: &mut World, owner: ItemId) {
     }
 }
 
-/// Saves `value` under `key` with the placement of item `owner` (an Area's rules).
 fn save_area_setting(w: &mut World, owner: ItemId, key: &'static str, value: Text) {
     let Some(placing) = w.ext::<crate::store::Placing>() else {
         return;
@@ -797,9 +698,6 @@ fn save_area_setting(w: &mut World, owner: ItemId, key: &'static str, value: Tex
     );
 }
 
-/// A Protein Area was declared as item `item` with `settings`: its saved colour rules colour
-/// its cards and arrows again (RL70), and its saved extension columns show under its cards
-/// (RX72).
 pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
     match text(settings, AREA_RULES) {
         Some(saved) => restore_rules(w, item, saved),
@@ -814,9 +712,6 @@ pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
     follow_area(w, item, false);
 }
 
-/// The Protein controls of Area `area` under `section` (`lince_component_hosts::ProteinControls`): the
-/// Protein Area's own; for an Area the user drew, also what makes it a Protein Area in place and
-/// the editor of the filter of the Records it moves.
 fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId) {
     if crate::canvas_host::kanban::source_section(w, section, area) {
         return;
@@ -833,12 +728,8 @@ fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: Item
     }
 }
 
-/// On an Area the user drew: opens the Protein Castle on the filter of the Records it moves.
 pub const FILTER_EDITOR: &str = "Configure the Protein filter of the Records moved";
 
-/// Follows the Protein definition of Area `item` for saving: its query ([`AREA_PROTEIN`]) and its
-/// own settings ([`AREA_PRESENTATION`]) are saved with its placement whenever they change, for
-/// as long as it is a Protein Area. `fresh`: made one just now, so saved at once.
 fn follow_area(w: &mut World, item: ItemId, fresh: bool) {
     use lince_components::protein as area;
     let Some(i) = w.ext::<Installed>() else {
@@ -878,8 +769,6 @@ fn follow_area(w: &mut World, item: ItemId, fresh: bool) {
     });
 }
 
-/// Saves `values` with the placement of item `owner`, as one user action: a value that is none
-/// removes its setting.
 fn save_area_values(w: &mut World, owner: ItemId, values: Vec<(&'static str, Option<Value>)>) {
     if values.is_empty() {
         return;
@@ -910,18 +799,12 @@ fn save_area_values(w: &mut World, owner: ItemId, values: Vec<(&'static str, Opt
     );
 }
 
-/// Sets the Protein Areas' local date and looks again at the next local midnight: an Area ordered
-/// by the nearest date is ordered again then.
 fn keep_area_today(w: &mut World) {
     let (today, wait) = crate::boards::local_today();
     lince_components::protein::Areas::set_today(w, today);
     w.after(wait, keep_area_today);
 }
 
-/// Declares item `item` when it is an Area the user drew that was made a Protein Area in place
-/// (`n` holds both the drawing's mark and a Protein): its own element as drawn (`areas`), and the
-/// Protein's binding on the same item, with what it saved. False for any other item: nothing is
-/// declared.
 pub fn declare_drawn_protein(
     w: &mut World,
     item: ItemId,
@@ -947,10 +830,6 @@ pub fn declare_drawn_protein(
     true
 }
 
-/// The saved colour rules of the Area placed as `area` in `scene`, for an Area the Program
-/// declares itself (the workspace's relation Area, at start). A relation view with none saved
-/// answers with empty rules, which colour nothing: restoring them starts the run that asks for
-/// its links' names, written on its arrows (`AreaTints::names`).
 pub fn area_rules(scene: &lince_scene::Scene, area: Pid) -> Option<Text> {
     match scene.settings.get(&(area, Text::from(AREA_RULES))) {
         Some(Value::Text(rules)) if !rules.is_empty() => Some(rules.clone()),
@@ -961,16 +840,12 @@ pub fn area_rules(scene: &lince_scene::Scene, area: Pid) -> Option<Text> {
     }
 }
 
-/// Gives the declared Area `item` its saved colour rules.
 pub fn restore_rules(w: &mut World, item: ItemId, rules: &Text) {
     if let Some(i) = w.ext::<Installed>() {
         i.records.relations().restore(w, item, rules);
     }
 }
 
-/// An editor ran its query on `run.owner`, whose subscription now holds it (PC74 changed): a
-/// Protein Area keeps it as its saved query. A component that saves its own query (a Todo, a Kanban)
-/// is not an Area.
 fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     if crate::canvas_host::kanban::set_query(w, run.owner, &run.query) {
         return;
@@ -1014,8 +889,6 @@ fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
     );
 }
 
-/// Places a Protein Area showing a castle's query as cards (PC60 changed): 640 × 640, 600 units
-/// to the right of the view's centre, named after the Protein; the castle becomes its editor.
 fn present_protein(w: &mut World, p: &protein::Present) {
     let Some(placing) = w.ext::<crate::store::Placing>() else {
         return;
@@ -1051,7 +924,6 @@ fn present_protein(w: &mut World, p: &protein::Present) {
     });
 }
 
-/// Adds an item of `kind` for `record` at the centre of the view, as one user action.
 fn add(w: &mut World, kind: &str, record: u64, size: [f32; 2], title: &str) {
     let uid = w.ext::<Installed>().and_then(|i| {
         i.uids
@@ -1094,7 +966,6 @@ fn add(w: &mut World, kind: &str, record: u64, size: [f32; 2], title: &str) {
     );
 }
 
-/// The Record a Record component's item shows, if any.
 fn record_in(kind: &Kind) -> Option<u64> {
     match kind {
         Kind::RecordView(d) => Some(d.record),
@@ -1105,9 +976,6 @@ fn record_in(kind: &Kind) -> Option<u64> {
     }
 }
 
-/// The settings to save of a Record component's item whose Record has uid `uid`; `state` is what the
-/// Record's views keep (only its title shown, its accordion open), saved by the items that show
-/// the Record in full.
 fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings {
     let record = record_in(kind);
     let mut s = Vec::new();
@@ -1176,8 +1044,6 @@ fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings
     s
 }
 
-/// The source of another Organ's Record that saved `settings` name ("organ/…"): its Organ, or a
-/// save that named it as a practice Cell.
 fn organ_source(settings: &[(Text, Value)]) -> Option<Arc<str>> {
     text(settings, ORGAN)
         .map(|organ| Arc::from(format!("organ/{organ}")))
@@ -1188,7 +1054,6 @@ fn organ_source(settings: &[(Text, Value)]) -> Option<Arc<str>> {
         })
 }
 
-/// The Record of saved `settings`, as this run's id: its uid interned when saved, else its id.
 fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(u64, Option<Text>)> {
     match text(settings, UID) {
         Some(uid) => Some((
@@ -1199,7 +1064,6 @@ fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(u64,
     }
 }
 
-/// The uid of `record`, shown by `item`: the one kept for it, else looked up once and kept.
 fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
     if let Some((r, uid)) = i.saved.borrow().get(&item)
         && *r == record
@@ -1216,9 +1080,6 @@ fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
     Some(uid)
 }
 
-/// Declares item `item` of a Record component's kind, the placement `pid` with `settings`: its builder
-/// from its kind and settings, its settings watched for saving; false for another kind (or before
-/// the components are installed). A Record view without a Record is not declared.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -1398,8 +1259,6 @@ pub fn declare(
     true
 }
 
-/// The uids of the Records shown by the items placed in the Stage workspace the canvas shows,
-/// sorted and once each: what Fiote's "This workspace" filter sends.
 pub fn placed_records(w: &mut World) -> Vec<String> {
     let (Some(placing), Some(i)) = (w.ext::<crate::store::Placing>(), w.ext::<Installed>()) else {
         return Vec::new();
@@ -1424,7 +1283,6 @@ pub fn placed_records(w: &mut World) -> Vec<String> {
     out
 }
 
-/// Items removed: what the Record components kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(i) = w.ext::<Installed>() else {
         return;

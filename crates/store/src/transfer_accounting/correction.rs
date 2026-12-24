@@ -1,5 +1,3 @@
-//! Reverse a local application and its secondary effects in one transaction.
-
 use chrono::{DateTime, Utc};
 use nucleus::{
     Cause, CauseKind, Fact,
@@ -18,14 +16,6 @@ use crate::{
     transfer_effects, write_tx,
 };
 
-/// Reverse a signed local application and return its correction Fact.
-///
-/// The second value is true for an exact replay of a saved request.
-///
-/// # Errors
-///
-/// Returns an error for an unauthorized owner or Cell, a conflicting request,
-/// a changed Record unit, a duplicate correction, or any failed write.
 pub async fn compensate<F>(
     pool: &SqlitePool,
     application: &str,

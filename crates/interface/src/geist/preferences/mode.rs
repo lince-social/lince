@@ -1,5 +1,3 @@
-//! One monitor, temporary mode. The trial lives on Stage even if the
-//! caller goes away. Neither readback nor a second command can extend it.
 use super::*;
 use crate::desktop_settings::StageSide;
 use lince_stage::host::OutputMode;

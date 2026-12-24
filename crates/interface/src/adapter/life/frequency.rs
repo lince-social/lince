@@ -1,8 +1,3 @@
-//! The Frequency Castle (`lince_life::frequency`), answered by the adapter: its live list
-//! and its two changes. What the form's texts mean — the cadence in words, the definition a draft
-//! makes, what "Next date" holds for a frequency — is the view-model crate's
-//! (`lince_presentation_models::frequency`), used as it is.
-
 use engine::actions::Action;
 use lince_life::frequency::{DELETE, FREQUENCIES, SAVE};
 use lince_presentation_models::frequency as model;
@@ -11,13 +6,10 @@ use serde_json::{Value as J, json};
 
 use super::super::computed::Event;
 
-/// Whether a change from the Cell may change the list: every sync event (a beat moves the next
-/// one without a fact); `None`: not the Frequency Castle's list.
 pub fn concerns(what: &str, event: &Event<'_>) -> Option<bool> {
     (what == FREQUENCIES).then(|| matches!(event, Event::Sync(_)))
 }
 
-/// The frequencies the viewer may read, by slug (F7–F8); `None`: not the Frequency Castle's list.
 pub async fn rows(engine: &engine::Engine, what: &str) -> Option<Result<Vec<J>, String>> {
     if what != FREQUENCIES {
         return None;
@@ -33,7 +25,6 @@ pub async fn rows(engine: &engine::Engine, what: &str) -> Option<Result<Vec<J>, 
     Some(read.await)
 }
 
-/// A beat in the device's time (F20): "2026-09-20 09:00:00.000 -03:00"; none: out of range.
 fn beat_text(at_ms: i64) -> Option<String> {
     chrono::DateTime::from_timestamp_millis(at_ms).map(|d| {
         d.with_timezone(&chrono::Local)
@@ -42,7 +33,6 @@ fn beat_text(at_ms: i64) -> Option<String> {
     })
 }
 
-/// One frequency's row: its schedule in words, its next beat, and the draft that edits it.
 fn row(r: &J) -> Result<J, String> {
     let f: model::Frequency = serde_json::from_value(r.clone()).map_err(|e| e.to_string())?;
     let zone = match &f.definition.cadence {
@@ -67,7 +57,6 @@ fn row(r: &J) -> Result<J, String> {
     }))
 }
 
-/// The engine action of a change of a frequency; `None`: not one of the Frequency Castle's.
 pub fn change(what: &str, form: &J, record: Option<String>) -> Option<Result<Action, String>> {
     Some(match what {
         w if w == SAVE => serde_json::from_value::<model::Draft>(form.clone())

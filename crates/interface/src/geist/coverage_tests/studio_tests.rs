@@ -1,5 +1,3 @@
-//! Read back typed commands from the native studio coordinator queue.
-//! Study and model edits also exercise the actual coordinator in scratch.
 use super::*;
 use crate::driver::geist::owner::capture_tests::Inbox;
 use lince_content::vocab::Lod;

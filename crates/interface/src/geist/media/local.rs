@@ -1,6 +1,3 @@
-//! A second consumer of a camera already enabled in Hand Camera. The
-//! operator selects the exact session again in the Square grant. The draft
-//! can neither select another device nor turn the original one back on.
 use super::{Block,Grant,Photo,Pipeline,RATE,ResultFrame,Session,Spec,World,AUDIO_RATE,processor,shared::Attach};
 use lince_av::camera::{Camera,CameraState,Frames};
 use lince_wire::now_ns;

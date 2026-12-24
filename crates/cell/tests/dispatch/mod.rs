@@ -1,5 +1,3 @@
-//! Hold the conversion, output bound and input sequence fixed. Scheduling is
-//! synthetic and serial, outside the solver. Slow requests never stall a tick.
 use engine::Engine;
 use lince_laboratory::geist::control::{
     Binding, Command, Controller, Decision, Feature, Mode, Reply, Response, Router, Schema, model::Model,

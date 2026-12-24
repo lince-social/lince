@@ -1,42 +1,3 @@
-//! The Part group's solids (Ailuros 04, "Build solids by extrusion, revolution, Boolean
-//! operations, drilling, rounding, shelling and patterns. Support several bodies, named datums
-//! and sections. Extend the sheet metal tools to relate a folded carrier and its flat drawing to
-//! the same bends and stock.").
-//!
-//! **The route.** With a part open (`New part` or `Edit part`), type a `Solid command` and press
-//! `Add solid feature`: `datum plane side at 0,0,0 tilt 90`, `extrude 3 20 as plate`,
-//! `revolve 5 about e4 as boss`, `union plate boss as carrier`, `drill carrier/face:top 6 at 0,0`,
-//! `round 4/edge:p2 2`, `shell 4/face:top 1.5`, `pattern 9/face:bore 4 15`, `section side`,
-//! `sheet side thickness 2 width 40 length 60 k 0.44 as bracket`,
-//! `flange bracket length 30 radius 3 angle 90`, `name 4 plate` ([`part_edit::SOLID_HELP`]).
-//! Each is previewed like every other change of the part and saved only by `Accept change`, so
-//! the feature list under `mechanical/` stays the design authority.
-//!
-//! **What is shown.** `Bodies` names every body the part holds after its last feature, by the
-//! names a builder gave them, and every section. `Sheet metal` states, for each sheet, its stock,
-//! the flat blank and its bend lines from [`lince_world::sheet_metal::Sheet::flat`] and the
-//! folded section from [`lince_world::sheet_metal::Sheet::folded`]: both from the one statement
-//! of stock, flanges and bends, so the folded carrier and its flat drawing share every bend.
-//!
-//! **Evaluation.** `Evaluate solids` sends the part's lowered program to the released kernel's
-//! worker ([`lince_laboratory::bracket::solids::evaluate`]), confined and bounded, off the Content
-//! thread; `Solid evaluation` shows each body's volume with the kernel's error bound, its area and
-//! centroid, and each section's area, or why the kernel refused. `Cancel solid evaluation` stops
-//! it.
-//!
-//! **The order is the design.** `Feature order` suppresses, restores, moves or inserts a feature
-//! ([`part_edit::parse_order`]); each is previewed like any change, so every reference it breaks
-//! is named before anything is accepted. Previews evaluate through the editor's rebuild
-//! checkpoints ([`cad::Rebuilds`]); `Rebuild reuse` says how many features the last one evaluated
-//! afresh and how many it reused.
-//!
-//! **Split faces are the builder's to choose.** Each planar face a feature or the assembly datum
-//! names is watched through the kernel: `Face matches` says whether it is the same face, removed,
-//! or split, listing every descendant, and `Face descendants` draws a split face's descendants on
-//! its plane, the chosen one teal. `Choose descendant` (with `Split face` and `Descendant`)
-//! previews the choice; accepted, it is journaled in the part ([`History::choices`]) and taken
-//! back by the project's Undo. `Face choices` lists the journaled choices and any gone stale.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -58,17 +19,13 @@ use lince_world::cad_history::Match;
 use super::super::{Castle, caption};
 use super::{DRAWING, Editor, current, propose, status, value_line};
 
-/// The evaluation this group runs, besides the part's own bytes.
 struct Solids {
     result: Signal<Arc<str>>,
     running: RefCell<Option<Arc<Cancel>>>,
     inputs: RefCell<Option<super::exchange::Snapshot>>,
-    /// The last answer, with the names its keys read as, for `Show body`.
     answer: RefCell<Option<(String, BTreeMap<String, String>, Evaluation)>>,
-    /// `Body volume` and `Section area`: one body's measures from the last answer.
     body: Signal<Arc<str>>,
     section: Signal<Arc<str>>,
-    /// The watched face `Face descendants` draws: the one last shown or chosen.
     shown_face: Signal<Arc<str>>,
 }
 
@@ -358,8 +315,6 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
     }
 }
 
-/// The reference a builder typed for a watched face: `3/face:top`, or with the feature's name in
-/// place of its number (`plate/face:top`).
 fn watched(history: &History, typed: &str) -> Result<Reference, String> {
     let typed = typed.trim();
     let (feature, rest) = typed
@@ -369,14 +324,11 @@ fn watched(history: &History, typed: &str) -> Result<Reference, String> {
     part_edit::parse_reference(&format!("{}/{rest}", id.0)).map_err(|e| e.to_string())
 }
 
-/// [`watched`] for the open part, as the text the evaluation names it by.
 fn typed_reference_of(shared: &super::Shared, editor: &Editor, typed: &str) -> Result<String, String> {
     let (_, history, _) = current(shared, editor).ok_or("no part open")?;
     watched(&history, typed).map(|r| r.to_string())
 }
 
-/// The point the evaluation gave descendant `typed` (counted from 1) of the split face
-/// `reference`.
 fn descendant_point(faces: &[FaceMatch], reference: &Reference, typed: &str) -> Result<[f64; 3], String> {
     let name = reference.to_string();
     let m = faces
@@ -399,7 +351,6 @@ fn descendant_point(faces: &[FaceMatch], reference: &Reference, typed: &str) -> 
         .ok_or_else(|| format!("{name} has descendants 1 to {}, not {k}", m.descendants.len()))
 }
 
-/// `Face matches`: what each watched face became in the last evaluation.
 fn faces_text(answer: &Option<(String, BTreeMap<String, String>, Evaluation)>) -> String {
     let Some((path, _, e)) = answer else {
         return "no evaluation yet: press Evaluate solids".to_owned();
@@ -444,7 +395,6 @@ fn faces_text(answer: &Option<(String, BTreeMap<String, String>, Evaluation)>) -
     format!("{path} · {}", lines.join(" | "))
 }
 
-/// `Face choices`: every journaled choice, and whether it still lies on its face.
 fn choices_text(history: &History) -> String {
     if history.choices.is_empty() {
         return "no face choice journaled".to_owned();
@@ -472,8 +422,6 @@ fn choices_text(history: &History) -> String {
         .join(" | ")
 }
 
-/// The descendants of `face` drawn on its plane, fitted to the picture: `chosen` teal, every
-/// other amber. Empty when there is no face to draw.
 fn descendants_pixels(face: Option<&FaceMatch>, chosen: Option<usize>) -> Vec<u8> {
     let [wd, ht] = DRAWING;
     let mut px = vec![0u8; (wd * ht * 4) as usize];
@@ -522,7 +470,6 @@ fn descendants_pixels(face: Option<&FaceMatch>, chosen: Option<usize>) -> Vec<u8
     px
 }
 
-/// The key of the body or section a builder typed: its number, its name, or its label.
 fn key_named(labels: &BTreeMap<String, String>, typed: &str) -> Option<String> {
     let typed = typed.trim();
     labels
@@ -535,7 +482,6 @@ fn key_named(labels: &BTreeMap<String, String>, typed: &str) -> Option<String> {
         .map(|(key, _)| key.clone())
 }
 
-/// `Body volume` and `Section area` for the typed body and section of one answer.
 fn shown_body(
     path: &str,
     labels: &BTreeMap<String, String>,
@@ -572,8 +518,6 @@ fn shown_body(
     (volume, cut)
 }
 
-/// `Evaluate solids`: the open part rebuilt, its program sent to the released kernel off the
-/// Content thread. Refusals land in `Solid evaluation`.
 fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<Solids>) {
     let refuse = |w: &mut World, why: String| w.set(solids.result, Arc::from(why));
     let Some(shared) = view.shared(w) else {
@@ -655,7 +599,6 @@ fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<S
     );
 }
 
-/// Each body's and section's program key with the name a builder reads.
 fn labels(history: &History, built: &cad::Built) -> BTreeMap<String, String> {
     built
         .bodies
@@ -665,7 +608,6 @@ fn labels(history: &History, built: &cad::Built) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// A kernel's answer as a builder reads it.
 fn evaluation_text(labels: &BTreeMap<String, String>, e: &Evaluation) -> String {
     let name = |key: &str| labels.get(key).cloned().unwrap_or_else(|| key.to_owned());
     let mut parts = vec![format!("kernel {} {}", e.kernel, e.version)];
@@ -692,7 +634,6 @@ fn evaluation_text(labels: &BTreeMap<String, String>, e: &Evaluation) -> String 
     parts.join(" | ")
 }
 
-/// The bodies the part holds after its last feature, by name, and its sections.
 fn bodies_text(path: &str, history: &History) -> String {
     let built = match cad::evaluate(history) {
         Ok(built) => built,
@@ -730,8 +671,6 @@ fn bodies_text(path: &str, history: &History) -> String {
     text
 }
 
-/// Each sheet's stock, flat blank with its bend lines, and folded section, from the one
-/// statement of its stock, flanges and bends.
 fn sheets_text(history: &History) -> String {
     let Ok(built) = cad::evaluate(history) else {
         return "the part does not evaluate".to_owned();
@@ -808,11 +747,6 @@ mod tests {
         preview.candidate
     }
 
-    /// The Part group's solid route: a named upright datum, a sheet on it with one 90° flange,
-    /// and its flat blank stated from the same stock and bend. By hand, for t = 2, R = 3, K = 0.5
-    /// and flanges 60 and 30 mm: the blank is 60 + 30 + (3 + 1) × π/2 = 96.2832 mm long, its
-    /// bend line at 60 + π = 63.1416 mm, and the folded section 2 × (90 + (3 + 1) × π/2) =
-    /// 192.5664 mm².
     #[test]
     fn a_sheet_and_its_flat_blank_share_the_stock_and_the_bend() {
         let mut part = part_edit::new_part("bracket").expect("a new part");
@@ -840,7 +774,6 @@ mod tests {
         assert!(sheets_text(&renamed).starts_with("carrier ("));
     }
 
-    /// The kernel's answer is shown by the names a builder gave the bodies and sections.
     #[test]
     fn an_evaluation_reads_by_name() {
         use lince_world::cad::solid::{BodyMeasure, SCHEMA, SectionMeasure};

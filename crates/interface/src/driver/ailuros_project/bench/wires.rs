@@ -1,30 +1,3 @@
-//! Wires on the bench (Workbench, the fourth "Start with a blank bench" checkbox): start a wire at
-//! a socket or a terminal, add bends, select a destination and preview the contacts it changes;
-//! move either end, remove the jumper, or duplicate a small assembly.
-//!
-//! Controls: `Start wire`, `Add bend` with the field `Bend at`, `Place wire`, `Pick up wire end`,
-//! `Pick up lead`, `Lift lead`, `Remove wire`, `Cancel wire`; `Duplicate holes`, `Duplicate to`
-//! and `Duplicate`. Labels: `Wire preview` and `Wire ends`.
-//!
-//! A part's lead is wiring too (Workbench, "Recompute connectivity on a wiring edit"): `Pick up
-//! lead` stages the lead in the selected hole and `Place wire` moves it to the selected hole, and
-//! `Lift lead` takes it off the board ([`plan_lift`]), each one guarded edit that Undo reverses.
-//!
-//! - **A wire is a jumper.** Its two ends are rows of `bench/contacts.csv` under a `W` reference,
-//!   its bends and colour are `bench/layout.json`'s; both change in one guarded edit, which Undo
-//!   takes back whole. Placing a wire is Attach and moving an end is Reconnect, each accepted on
-//!   the bench's prototype, the guard, before either file is written.
-//! - **Only its ends make contact.** Connectivity is read from the ends alone
-//!   ([`lince_ailuros_project::bench::groups`]): a bend over a hole, a crossing with another wire
-//!   or a body near one joins nothing.
-//! - **The preview names the contacts that change conductor** before anything is written: the
-//!   terminal groups the edit makes and the ones it dissolves.
-//! - **Snap by physical pitch; pick by screen distance.** A bend lands on the board's pitch grid,
-//!   whatever the zoom ([`snap`]). A hole is picked within a fixed number of screen pixels
-//!   ([`super::assembly::pick`]), whatever the zoom: the two never share a tolerance.
-//! - **Both ends of a selected wire are labelled**, in the picture over every body and in `Wire
-//!   ends`, which says when one is hidden from above.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -45,16 +18,11 @@ use super::seat::{self, Pose};
 use super::{CONTACTS, LAYOUT};
 use crate::driver::ailuros_project::{Castle, Shared, apply_edit, caption, group, value};
 
-/// A new wire's insulation colour. Appearance only: never a connection.
 const RGB: [u8; 3] = [200, 40, 40];
 
-/// The wire being drawn, or the wire end being moved, until it is placed or cancelled.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Stage {
-    /// A new wire from the hole `start`, through `bends` (board positions on the pitch, nm).
     New { start: String, bends: Vec<[i64; 2]> },
-    /// The end `pin` of the jumper `part`, or the lead `pin` of the part `part`, picked up from
-    /// the hole `from`.
     Move {
         part: String,
         pin: String,
@@ -62,16 +30,12 @@ pub(crate) enum Stage {
     },
 }
 
-/// One wire edit, ready to apply, and what it changes.
 #[derive(Clone, Debug)]
 pub(crate) struct Planned {
     pub(crate) edit: Edit,
-    /// What the wire is, then every terminal group the edit makes or dissolves.
     pub(crate) lines: Vec<String>,
 }
 
-/// The hole a wire starts in. A free socket is itself; a socket a lead holds, or a terminal with
-/// a lead on the bench, starts the wire in the nearest free hole of that lead's conductor.
 pub(crate) fn start_of(
     session: &Session,
     layout: &LayoutDoc,
@@ -99,7 +63,6 @@ pub(crate) fn start_of(
     nearest_free(layout, contacts, &hole)
 }
 
-/// `hole` when it is free, else the nearest free hole of its conductive group.
 pub(super) fn nearest_free(layout: &LayoutDoc, contacts: &Contacts, hole: &str) -> Result<String, String> {
     let at = layout
         .holes
@@ -130,8 +93,6 @@ pub(super) fn nearest_free(layout: &LayoutDoc, contacts: &Contacts, hole: &str) 
         })
 }
 
-/// `at` on the board's pitch grid, nm: the grid runs through the board's first hole, one pitch
-/// apart in both directions. A physical length, so the zoom of a view never moves it.
 pub(crate) fn snap(layout: &LayoutDoc, at: [i64; 2]) -> [i64; 2] {
     let pitch = layout.pitch_nm.max(1);
     let origin = [0, 1].map(|k| layout.holes.values().map(|h| h.at[k]).min().unwrap_or(0));
@@ -141,7 +102,6 @@ pub(crate) fn snap(layout: &LayoutDoc, at: [i64; 2]) -> [i64; 2] {
     })
 }
 
-/// A typed bend, `x, y` in millimetres on the board, as nm.
 pub(crate) fn typed_bend(text: &str) -> Result<[i64; 2], String> {
     let parts: Vec<&str> = text.split(',').map(str::trim).collect();
     let [x, y] = parts.as_slice() else {
@@ -161,8 +121,6 @@ pub(crate) fn typed_bend(text: &str) -> Result<[i64; 2], String> {
     Ok([mm(*x)?, mm(*y)?])
 }
 
-/// The next free jumper identity and reference: one above every declared jumper id, and the
-/// first `W<n>` neither the layout nor the contact table uses.
 fn next_jumper(layout: &LayoutDoc, contacts: &Contacts) -> (u64, String) {
     let id = layout.jumpers.keys().max().map_or(1, |id| id + 1);
     let taken: BTreeSet<&str> = contacts
@@ -178,8 +136,6 @@ fn next_jumper(layout: &LayoutDoc, contacts: &Contacts) -> (u64, String) {
     (id, part)
 }
 
-/// Every terminal group `after` makes that `before` did not have, and every one it dissolves, as
-/// lines: the contacts an edit changes, before it is written.
 fn affected(before: (&LayoutDoc, &Contacts), after: (&LayoutDoc, &Contacts)) -> Vec<String> {
     let was: BTreeSet<BTreeSet<String>> = groups(before.0, before.1).into_iter().collect();
     let now: BTreeSet<BTreeSet<String>> = groups(after.0, after.1).into_iter().collect();
@@ -198,7 +154,6 @@ fn affected(before: (&LayoutDoc, &Contacts), after: (&LayoutDoc, &Contacts)) -> 
     out
 }
 
-/// A free hole of the board for a wire end, or why not.
 fn free(layout: &LayoutDoc, contacts: &Contacts, hole: &str) -> Result<(), String> {
     if !layout.holes.contains_key(hole) {
         return Err(format!("the board has no hole {hole}"));
@@ -209,7 +164,6 @@ fn free(layout: &LayoutDoc, contacts: &Contacts, hole: &str) -> Result<(), Strin
     }
 }
 
-/// A new jumper from `start` through `bends` to `end`.
 pub(crate) fn plan_new(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -223,8 +177,6 @@ pub(crate) fn plan_new(
     Ok(plan)
 }
 
-/// Reserve both free sockets on a scratch board while planning a bundle.
-/// The returned edits still go through the ordinary guarded prototype.
 pub(super) fn append_wire(
     layout: &mut LayoutDoc,
     contacts: &mut Contacts,
@@ -273,7 +225,6 @@ pub(super) fn append_wire(
     Ok((id, Planned { edit, lines }))
 }
 
-/// The jumper end in `hole`: its part and pin.
 pub(crate) fn wire_at(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -287,7 +238,6 @@ pub(crate) fn wire_at(
         .map(|r| (r.part.clone(), r.pin.clone()))
 }
 
-/// The part lead in `hole`, never a jumper's end: its part and pin.
 pub(crate) fn lead_at(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -307,8 +257,6 @@ pub(crate) fn lead_at(
     Ok((row.part.clone(), row.pin.clone()))
 }
 
-/// The part lead in `hole` lifted off the board: its contact row goes, the part and its sheet
-/// stay. Its conductor loses that terminal, which the preview names.
 pub(crate) fn plan_lift(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -325,7 +273,6 @@ pub(crate) fn plan_lift(
     })
 }
 
-/// The end `pin` of jumper `part` moved to `to`.
 pub(crate) fn plan_move(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -372,8 +319,6 @@ pub(crate) fn plan_move(
     Ok(Planned { edit, lines })
 }
 
-/// Jumper `part` removed: its two contact rows and its declared route, as one edit of both bench
-/// sources.
 pub(crate) fn plan_remove(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -410,7 +355,6 @@ pub(crate) fn plan_remove(
     Ok(Planned { edit, lines })
 }
 
-/// Both ends of jumper `part`, each with what hides it from straight above, if anything.
 pub(crate) fn ends_text(
     contacts: &Contacts,
     part: &str,
@@ -428,7 +372,6 @@ pub(crate) fn ends_text(
     Ok(format!("{part} · {}", said.join(" · ")))
 }
 
-/// The holes of the rectangle `range` names (`A10:E14`, two corner holes) and its first corner.
 fn rectangle(layout: &LayoutDoc, range: &str) -> Result<(BTreeSet<String>, String), String> {
     let (a, b) = range.split_once(':').ok_or_else(|| {
         format!("Duplicate holes {range:?}: name two corner holes, such as A10:E14")
@@ -455,8 +398,6 @@ fn rectangle(layout: &LayoutDoc, range: &str) -> Result<(BTreeSet<String>, Strin
     Ok((inside, a.to_owned()))
 }
 
-/// The pose a placed part sits in: the one whose every lead lands in the hole the contact table
-/// gives it.
 fn pose_of(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -505,9 +446,6 @@ fn pose_of(
     ))
 }
 
-/// The assembly in the holes `range` names, duplicated with its first corner moved to `to`: every
-/// part and every jumper wholly inside, each part with a new symbol and reference, each jumper
-/// with a new reference and its bends moved with it. One guarded edit.
 pub(crate) fn plan_duplicate(
     session: &Session,
     layout: &LayoutDoc,
@@ -678,7 +616,6 @@ pub(crate) fn plan_duplicate(
     })
 }
 
-/// `edit` added to `out` as its own edits: one flat change set, however its pieces were built.
 fn flatten(edit: Edit, out: &mut Vec<Edit>) {
     match edit {
         Edit::Batch(each) => out.extend(each),
@@ -686,20 +623,17 @@ fn flatten(edit: Edit, out: &mut Vec<Edit>) {
     }
 }
 
-/// The board and the contact table as the session holds them.
 fn bench(session: &Session) -> Result<(LayoutDoc, Contacts), String> {
     let layout = board_of(session)?
         .ok_or("this project has no protoboard yet; choose Add → Add protoboard")?;
     Ok((layout, contacts_of(session)?))
 }
 
-/// The selected contact, or why a wire step needs one.
 fn selected_hole(shared: &Shared) -> Result<String, String> {
     super::selected_contact(shared)
         .ok_or_else(|| "select a contact on the Protoboard or the overhead view first".to_owned())
 }
 
-/// What the staged wire would change with the selected contact as its destination.
 fn staged_plan(shared: &Shared) -> Result<Planned, String> {
     let stage = shared
         .work
@@ -723,8 +657,6 @@ fn staged_plan(shared: &Shared) -> Result<Planned, String> {
     }
 }
 
-/// Apply `planned` as one guarded edit; the stage ends when it lands. `Ok` when it was written,
-/// else why not, as the guarded edit said it.
 fn commit(
     w: &mut World,
     view: &Rc<Castle>,
@@ -746,7 +678,6 @@ fn commit(
     Ok(())
 }
 
-/// The Wires group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Wires");
     let row = look::wrap_row(w, section);
@@ -1006,9 +937,6 @@ mod tests {
         session.apply(preview).expect("it applies");
     }
 
-    /// The blank-sheet divider ([`blank_divider`]) with every part seated by Seat sheet part: J1
-    /// in A1, A4 and A7; R1 in B1 and B4; R2 in C4 and C7. Numbered strips 1, 4 and 7 are VIN,
-    /// SENSE and RET; R1's body lies over B2 and B3.
     fn seated() -> (Session, Identities) {
         let (mut session, mut ids) = blank_divider();
         for (reference, first) in [("J1", "A1"), ("R1", "B1"), ("R2", "C4")] {
@@ -1038,10 +966,6 @@ mod tests {
         ])
     }
 
-    /// A wire started at a held socket or at a terminal starts in the nearest free hole of that
-    /// conductor; its preview names the groups it joins and splits before anything is written;
-    /// it is placed, has an end moved and is removed, each as one edit, and Undo puts the removed
-    /// wire back whole. The groups are read off the contact table by hand.
     #[test]
     fn a_wire_is_previewed_placed_moved_and_removed_as_one_edit_each() {
         let (mut session, _) = seated();
@@ -1121,8 +1045,6 @@ mod tests {
         );
     }
 
-    /// A wire from strip 1 to strip 7 bent over SENSE's lead holes B4 and C4, across another
-    /// wire's route, joins what the straight wire joins and nothing more: only ends make contact.
     #[test]
     fn a_crossing_or_a_nearby_wire_body_makes_no_contact() {
         let built = |bent: bool| {
@@ -1158,10 +1080,6 @@ mod tests {
         );
     }
 
-    /// A bend snaps to the board's 2.54 mm pitch from wherever the pointer fell, at any zoom; a
-    /// hole is picked within the same 8 screen pixels at 4 and at 16 pixels per mm (2 mm and
-    /// 0.5 mm of board). B2, under R1's body, is not picked from above unless bodies are seen
-    /// through, at either zoom.
     #[test]
     fn bends_snap_by_pitch_and_holes_pick_by_screen_distance_at_two_zooms() {
         let (session, _) = seated();
@@ -1211,8 +1129,6 @@ mod tests {
         }
     }
 
-    /// A wire from B2, which R1's body hides from above, to E10: selecting either end labels
-    /// both, says which is hidden, and the picture rings the hidden end over the body.
     #[test]
     fn both_ends_of_a_selected_wire_are_labelled_when_one_is_hidden() {
         let (mut session, _) = seated();
@@ -1244,10 +1160,6 @@ mod tests {
         assert_ne!(at(&plain, ring), [250, 200, 40], "R1's body without it");
     }
 
-    /// R1, R2 and the wire W1 inside B1:E7, duplicated ten strips over as one edit: new
-    /// references in the same poses, new symbols with their values and model selections, the
-    /// wire with a new reference, and nothing joined to the original. A rectangle that would
-    /// tear a part apart is refused.
     #[test]
     fn a_small_assembly_is_duplicated_as_one_edit() {
         let (mut session, mut ids) = seated();
@@ -1314,9 +1226,6 @@ mod tests {
         );
     }
 
-    /// A part's lead is wiring too: Pick up lead moves R1.2 from B4 to B7 through [`plan_move`],
-    /// and Lift lead takes J1.3 off the board, the part and its sheet kept. A jumper end is not a
-    /// lead: [`lead_at`] names the wire instead.
     #[test]
     fn a_lead_is_moved_and_lifted_and_a_wire_end_is_not_a_lead() {
         let (mut session, _) = seated();

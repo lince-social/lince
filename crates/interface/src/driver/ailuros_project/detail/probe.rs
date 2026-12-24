@@ -1,5 +1,3 @@
-//! Inspection requests on a lamp are passive. Only the explicit start,
-//! run or pin override actions may give the copy an electrical solver.
 use super::super::{Castle, lamps::Lamps};
 use super::{BEHAVIOR, Consumer, Detail, Policy, request_id};
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};

@@ -1,17 +1,3 @@
-//! Swapchain of a nested-host window, and the present thread that owns it (design: `02` §4
-//! "Ordinary-window host: winit + Vulkan swapchain, present on a helper thread"; `02a` §1.1
-//! thread table, "Present").
-//!
-//! Acquire and present can block inside the window system, so both happen on a helper thread
-//! per window: the Stage never calls them. The Stage and the present thread exchange plain
-//! messages through rings; the present thread hands the Stage the next acquired image as soon
-//! as it has presented the previous one, so `Host::acquire` on the Stage is a ring pop.
-//!
-//! The one shared resource is the queue: Vulkan requires `vkQueuePresentKHR` and
-//! `vkQueueSubmit` on one queue to be externally synchronised, so both take the queue mutex
-//! for the duration of that one call (DECISIONS.md D-21). Present mode is MAILBOX when the
-//! surface offers it — the Stage's clock paces frames, the swapchain must not — else FIFO.
-
 use super::device::DeviceShared;
 use super::frame::{AcquireWait, PresentWait};
 use super::target::{TargetFormat, TargetImage};
@@ -23,13 +9,10 @@ use crate::time::{Ns, now_ns};
 use ash::vk;
 use std::sync::Arc;
 
-/// Preferred colour format of swapchain images: 8-bit, sRGB-encoded values.
 const PREFERRED_FORMATS: [vk::Format; 2] = [vk::Format::B8G8R8A8_UNORM, vk::Format::R8G8B8A8_UNORM];
 
-/// Stage → present thread.
 #[derive(Debug)]
 pub enum PresentCmd {
-    /// Present image `index` as frame `serial`, after `wait` has been signalled.
     Present {
         index: u32,
         serial: u64,
@@ -37,7 +20,6 @@ pub enum PresentCmd {
         damage: [IRect; 4],
         damage_count: u8,
     },
-    /// The window has a new size: recreate the swapchain.
     Resize {
         width: u32,
         height: u32,
@@ -45,28 +27,22 @@ pub enum PresentCmd {
     Stop,
 }
 
-/// Present thread → Stage.
 #[derive(Debug, Clone, Copy)]
 pub enum PresentEvt {
-    /// The next image is acquired. `generation` changes when the swapchain is recreated.
     Acquired {
         target: TargetImage,
         wait: AcquireWait,
         generation: u32,
     },
-    /// Frame `serial` was handed to the window system at `t`.
     Queued { serial: u64, t: Ns, ok: bool },
-    /// The swapchain was recreated at this size; every image is new.
     Recreated {
         width: u32,
         height: u32,
         generation: u32,
     },
-    /// The surface is gone or the device failed.
     Lost,
 }
 
-/// A swapchain with its image views and acquire semaphores. Owned by its present thread.
 pub struct Swapchain {
     shared: Arc<DeviceShared>,
     window: WaylandWindow,
@@ -77,7 +53,6 @@ pub struct Swapchain {
     extent: vk::Extent2D,
     images: Vec<vk::Image>,
     views: Vec<vk::ImageView>,
-    /// Semaphore last used to acquire each image.
     image_sems: Vec<vk::Semaphore>,
     free_sems: Vec<vk::Semaphore>,
     generation: u32,
@@ -94,7 +69,6 @@ impl std::fmt::Debug for Swapchain {
     }
 }
 
-/// What a swapchain was created with, for reports.
 #[derive(Clone, Debug)]
 pub struct SwapchainInfo {
     pub width: u32,
@@ -105,7 +79,6 @@ pub struct SwapchainInfo {
 }
 
 impl Swapchain {
-    /// Creates the surface and the swapchain of a window at the given size.
     pub fn new(gpu: &Gpu, window: WaylandWindow, width: u32, height: u32) -> GpuResult<Swapchain> {
         let shared = gpu.shared.clone();
         let (Some(surface_ext), Some(_)) =
@@ -191,8 +164,6 @@ impl Swapchain {
         &self.window
     }
 
-    /// (Re)creates the swapchain at a size. The previous swapchain's images must no longer be
-    /// in use by any frame: the caller drains the queue first.
     fn create(&mut self, width: u32, height: u32) -> GpuResult<()> {
         let shared = self.shared.clone();
         let (Some(surface_ext), Some(sc_ext)) =
@@ -294,7 +265,6 @@ impl Swapchain {
         Ok(())
     }
 
-    /// Destroys the views of the current images and the swapchain `old`.
     fn destroy_images(&mut self, old: vk::SwapchainKHR) {
         self.shared.target_gone();
         for s in self.image_sems.drain(..) {
@@ -316,7 +286,6 @@ impl Swapchain {
         self.images.clear();
     }
 
-    /// Acquires the next image, waiting at most `timeout_ns`. `Ok(None)` on timeout.
     fn acquire(&mut self, timeout_ns: u64) -> GpuResult<Option<(TargetImage, AcquireWait)>> {
         let shared = self.shared.clone();
         let Some(ext) = shared.swapchain_ext.as_ref() else {
@@ -358,7 +327,6 @@ impl Swapchain {
         }
     }
 
-    /// Presents image `index`. Takes the queue lock for the one call.
     fn present(&mut self, index: u32, wait: PresentWait, damage: &[IRect]) -> GpuResult<()> {
         let shared = self.shared.clone();
         let Some(ext) = shared.swapchain_ext.as_ref() else {
@@ -418,25 +386,19 @@ impl Drop for Swapchain {
     }
 }
 
-/// How long the present thread's acquisitions took (render's DR-59: a reader of the parent's
-/// connection must not hold the WSI's own reads back).
 #[derive(Debug, Default)]
 pub struct AcquireStats {
-    /// Each successful acquisition's time in µs, in order (at most a few minutes' worth).
     #[cfg(feature = "measure")]
     pub us: std::sync::Mutex<Vec<u32>>,
-    /// Acquisitions that timed out (every image held by the window system).
     pub timeouts: std::sync::atomic::AtomicU64,
 }
 
 impl AcquireStats {
-    /// Count, p50, p99 and max in µs (the times with the `measure` feature only).
     #[cfg(not(feature = "measure"))]
     pub fn summary(&self) -> serde_json::Value {
         serde_json::json!({ "timeouts": self.timeouts.load(std::sync::atomic::Ordering::Relaxed) })
     }
 
-    /// Count, p50, p99 and max in µs.
     #[cfg(feature = "measure")]
     pub fn summary(&self) -> serde_json::Value {
         let mut v = self.us.lock().map(|v| v.clone()).unwrap_or_default();
@@ -450,21 +412,15 @@ impl AcquireStats {
     }
 }
 
-/// The present thread's ends of its rings.
 #[derive(Debug)]
 pub struct PresentLinks {
     pub wake: Arc<Wake>,
     pub rx: Receiver<PresentCmd>,
-    /// Its events, sent without a wake: `stage` wakes the Stage for those it waits for (DR-59).
     pub tx: Sender<PresentEvt>,
-    /// The Stage's wake: fired for an acquired image only while the Stage awaits one (armed), for
-    /// a refused frame, a new swapchain or a lost surface always.
     pub stage: Arc<Wake>,
     pub acquire: Arc<AcquireStats>,
 }
 
-/// Body of a present thread: owns the swapchain; presents what the Stage submits and keeps one
-/// image acquired ahead.
 pub fn present_thread(
     mut swapchain: Swapchain,
     tap: SurfaceTap,

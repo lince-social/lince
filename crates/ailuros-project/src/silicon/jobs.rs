@@ -1,6 +1,3 @@
-//! The project owns the script, the complete input set, the output
-//! contract and its interpretation. The interface supplies a confined
-//! runner for the chosen reviewed adapter, with a local executable pin.
 mod script;
 pub mod timing;
 use super::{
@@ -121,8 +118,6 @@ impl Record {
         }
         Ok(r)
     }
-    /// Read an output of this job. An editable source at the same path, a
-    /// stale product or bytes from another invocation cannot stand in for it.
     pub fn product_text<'a>(
         &self,
         s: &'a Session,
@@ -319,8 +314,6 @@ impl Request {
             )?)),
         }
     }
-    /// Recompute the interpretation using today's parser and the saved raw
-    /// reports. The installed programs are not needed for inspection.
     pub fn review(&self, s: &Session) -> Result<Record, String> {
         let r = Record::read(s, &self.study, &self.step)?;
         r.inputs.current(s)?;

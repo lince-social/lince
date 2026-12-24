@@ -1,5 +1,3 @@
-//! Free, planar, two-member mechanism at the world's 120 Hz tick.
-//! Keep a continuously stepped detailed reference separate from the active representation.
 use crate::aggregate::{self, Assembly, Link, project};
 use crate::rapier::{
     dynamics::{

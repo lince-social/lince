@@ -1,6 +1,3 @@
-//! Starting point for an ideal source or a passive with a per-instance Value.
-//! These are plain editable symbols with the same simulation properties read
-//! from imported KiCad symbols.
 use super::super::super::{Castle, bench};
 use lince_content::{rows::NodeIdx, world::World};
 use lince_controls::look;

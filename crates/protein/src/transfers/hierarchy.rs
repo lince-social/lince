@@ -1,5 +1,3 @@
-//! Transfer hierarchy, progress, and dependency summaries.
-
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 

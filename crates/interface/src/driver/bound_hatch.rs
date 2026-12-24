@@ -146,7 +146,6 @@ fn describe(s: &str) -> Result<String, String> {
     }
     Ok(text)
 }
-/// The accepted opening width; the sensor position is a probe, not part of the document.
 fn fields_of(doc: &str) -> Vec<Option<String>> {
     Document::read(doc).map_or_else(
         |_| Vec::new(),

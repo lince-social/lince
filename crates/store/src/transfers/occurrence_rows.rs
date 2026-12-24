@@ -3,7 +3,6 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use super::{TransferLocationSnapshot, location_snapshot};
 use crate::StoreError;
 
-/// The current occurrence, including the evidence that activated it and its exchange path.
 #[derive(Debug, Clone)]
 pub struct TransferOccurrenceRow {
     pub uid: String,
@@ -80,11 +79,6 @@ const OCCURRENCE_SELECT: &str = "SELECT o.*,
      JOIN transfer_exchange_path path ON path.uid = o.exchange_path_uid
      JOIN transfer_activation_event activation ON activation.uid = o.activation_event_uid";
 
-/// Reads the current occurrence by its UID.
-///
-/// # Errors
-///
-/// Returns a storage error if the occurrence cannot be read.
 pub async fn occurrence(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -97,11 +91,6 @@ pub async fn occurrence(
         .map(map_occurrence))
 }
 
-/// Reads the Transfer's occurrences in creation-time and UID order.
-///
-/// # Errors
-///
-/// Returns a storage error if the occurrences cannot be read.
 pub async fn occurrences_of(
     pool: &SqlitePool,
     transfer_uid: &str,
@@ -116,11 +105,6 @@ pub async fn occurrences_of(
         .collect())
 }
 
-/// Reads the occurrence backed by the given promise.
-///
-/// # Errors
-///
-/// Returns a storage error if the occurrence cannot be read.
 pub async fn occurrence_for_promise(
     pool: &SqlitePool,
     promise_uid: &str,

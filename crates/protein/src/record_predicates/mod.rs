@@ -1,5 +1,3 @@
-//! Preparation and matching for live Record predicates.
-
 use std::collections::{HashMap, HashSet};
 
 use nucleus::{place::Place, vocabulary::SavedLocation};
@@ -38,7 +36,6 @@ impl Context<'_> {
     }
 }
 
-/// Checks whether all predicates can be evaluated on Records without executing a query.
 pub fn validate(predicates: &[Predicate]) -> Result<(), ProteinError> {
     if predicates.iter().all(supported) {
         Ok(())

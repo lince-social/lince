@@ -1,23 +1,3 @@
-//! brepkit behind `cad.solids/1` (Ailuros 04): the released kernel evaluating a part's solid
-//! program ([`lince_world::cad::solid::Program`]) step by step, then measuring every live body and
-//! every section, all in this confined worker.
-//!
-//! - **Exact profiles.** A region becomes one planar face. Its lines are line edges, and its arcs
-//!   and circles are circle edges on the frame's own axes, never polygons. Holes become inner
-//!   wires, and the face's plane is the frame's `x × y`. brepkit rewinds the wires to suit the
-//!   sweep direction.
-//! - **Faces and edges by geometry.** A fillet's or chamfer's edge is the edge passing nearest its
-//!   point (within 0.01 mm). A shell's open face is the planar face that holds its point and
-//!   faces along its normal. Neither is chosen by a brepkit index.
-//! - **Measures.** Volume, area and centroid are taken at a 0.001 mm deflection. The error bound
-//!   is the volume's change from 0.001 to 0.01 mm plus area × the model precision, as the
-//!   comparison trials report it. Sections use cut faces, or the oriented intersections of
-//!   trimmed triangles when the kernel cannot join the analytic intersection curves.
-//!
-//! - **Imports.** An imported solid is read from the STEP text its program carries, healed and
-//!   checked as one closed solid ([`crate::exchange::read_one`]).
-//!
-//! A step brepkit cannot do is refused by its number and kind; nothing is skipped or guessed.
 use std::collections::BTreeMap;
 use std::error::Error;
 
@@ -45,18 +25,12 @@ use lince_world::cad::solid::{
 
 pub(crate) type Attempt<T> = Result<T, Box<dyn Error>>;
 
-/// brepkit's own model precision, mm.
 pub(crate) const TOL: f64 = brepkit_math::tolerance::Tolerance::new().linear;
-/// The fine and coarse deflections a volume is measured at, mm.
 pub(crate) const FINE: f64 = 0.001;
 const COARSE: f64 = 0.01;
-/// How far a named edge or face point may stand from the geometry it names, mm.
 const PICK_MM: f64 = 0.01;
-/// How long a hole's cutter starts before its origin, mm, so its cap never lies on the face.
 const LEAD_MM: f64 = 1.;
 
-/// The kernel's identity in an [`Evaluation`]: the released driver's name
-/// (`kernels::RELEASED_DRIVER`) and the pinned crate version.
 pub const NAME: &str = "brepkit";
 pub const VERSION: &str = "4.12.9";
 
@@ -107,7 +81,6 @@ impl SolidKernel for Brepkit {
 }
 
 impl Brepkit {
-    /// Every step of `program` in order: the bodies it leaves, by key.
     pub(crate) fn build(&mut self, program: &Program) -> Result<BTreeMap<String, SolidId>, String> {
         let mut bodies: BTreeMap<String, SolidId> = BTreeMap::new();
         for (i, step) in program.steps.iter().enumerate() {
@@ -264,8 +237,6 @@ impl Brepkit {
 
 mod axial;
 
-/// Trimmed axial sections need the inner walls as well as the outside
-/// loop. The general intersector may report success for just the latter.
 pub(crate) fn section_area(
     m: &mut Topology,
     solid: SolidId,
@@ -306,10 +277,6 @@ pub(crate) fn section_area(
     }
 }
 
-/// Sum oriented triangle/plane intersections using the planar area integral.
-/// The end-to-start vectors must close. Inner contours run backwards and
-/// subtract; several disjoint contours add. Translate before multiplying to
-/// retain precision on parts placed far from the origin.
 fn trimmed_section(
     mesh: &ops::tessellate::TriangleMesh,
     origin: [f64; 3],
@@ -354,7 +321,6 @@ fn trimmed_section(
     Ok(total.abs() * 0.5)
 }
 
-/// The live body `key`.
 fn live(bodies: &BTreeMap<String, SolidId>, key: &str) -> Result<SolidId, String> {
     bodies
         .get(key)
@@ -397,7 +363,6 @@ pub(crate) fn validated(m: &Topology, body: SolidId) -> Attempt<()> {
     Ok(())
 }
 
-/// A Boolean with the explicit face origins the comparison trials qualified, healed and checked.
 fn boolean(m: &mut Topology, op: Bop, a: SolidId, b: SolidId) -> Attempt<SolidId> {
     let (out, _) = boolean_with_face_origins(m, op, a, b)?;
     heal::remove_degenerate_edges(m, out, TOL)?;
@@ -406,8 +371,6 @@ fn boolean(m: &mut Topology, op: Bop, a: SolidId, b: SolidId) -> Attempt<SolidId
     Ok(out)
 }
 
-/// The affine map taking a cutter built along +z from the origin to start at `start` along the
-/// unit `direction`: its columns are two axes across the direction and the direction itself.
 fn placing(start: [f64; 3], direction: [f64; 3]) -> Mat4 {
     let w = direction;
     let helper = if w[0].abs() < 0.9 { [1., 0., 0.] } else { [0., 1., 0.] };
@@ -425,8 +388,6 @@ fn placing(start: [f64; 3], direction: [f64; 3]) -> Mat4 {
     ])
 }
 
-/// One planar face of `region` on `frame`: line and circle edges on the frame's axes, the outline
-/// as the outer wire and each hole an inner wire, on the plane `x × y`.
 fn face_of(m: &mut Topology, frame: &Frame, region: &Region) -> Attempt<FaceId> {
     let normal = cross(frame.x, frame.y);
     let outer = wire_of(m, frame, normal, &region.outer)?;
@@ -444,9 +405,6 @@ fn face_of(m: &mut Topology, frame: &Frame, region: &Region) -> Attempt<FaceId> 
     )))
 }
 
-/// One closed wire of `outline`: a vertex where each segment starts, shared with the segment
-/// before it; a line between two vertices; an arc as the counter-clockwise piece of its circle
-/// about `normal`, run backwards when the arc turns clockwise; a whole circle as one closed edge.
 fn wire_of(
     m: &mut Topology,
     frame: &Frame,
@@ -522,7 +480,6 @@ fn wire_of(
     Ok(m.add_wire(wire))
 }
 
-/// Points along an edge from its start to its end.
 pub(crate) fn edge_samples(m: &Topology, edge: EdgeId, count: usize) -> Attempt<Vec<Point3>> {
     let e = m.edge(edge)?;
     let a = m.vertex(e.start())?.point();
@@ -536,7 +493,6 @@ pub(crate) fn edge_samples(m: &Topology, edge: EdgeId, count: usize) -> Attempt<
         .collect())
 }
 
-/// The distance from `p` to the polyline through `points`.
 fn polyline_distance(points: &[Point3], p: [f64; 3]) -> f64 {
     points
         .windows(2)
@@ -552,8 +508,6 @@ fn polyline_distance(points: &[Point3], p: [f64; 3]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-/// The one edge of `solid` passing within [`PICK_MM`] of `p`: the nearest, sampled finely enough
-/// that a chord of a round edge stands well inside that distance.
 fn edge_through(m: &Topology, solid: SolidId, p: [f64; 3]) -> Attempt<EdgeId> {
     let mut best: Option<(f64, EdgeId)> = None;
     for edge in solid_edges(m, solid)? {
@@ -573,8 +527,6 @@ fn edge_through(m: &Topology, solid: SolidId, p: [f64; 3]) -> Attempt<EdgeId> {
     }
 }
 
-/// The planar face of `solid` facing along `normal` whose plane holds `p` and whose outline
-/// encloses it.
 fn face_at(m: &Topology, solid: SolidId, p: [f64; 3], normal: [f64; 3]) -> Attempt<FaceId> {
     let mut found = Vec::new();
     for id in solid_faces(m, solid)? {
@@ -611,7 +563,6 @@ fn face_at(m: &Topology, solid: SolidId, p: [f64; 3], normal: [f64; 3]) -> Attem
     }
 }
 
-/// Whether `p`, projected along `normal`, falls inside the closed polyline `outline`.
 fn encloses(outline: &[Point3], p: [f64; 3], normal: [f64; 3]) -> bool {
     let helper = if normal[0].abs() < 0.9 { [1., 0., 0.] } else { [0., 1., 0.] };
     let u = cross(normal, helper);
@@ -632,10 +583,6 @@ fn encloses(outline: &[Point3], p: [f64; 3], normal: [f64; 3]) -> bool {
     inside
 }
 
-/// The faces of `solid` that descend from the watched face `w`: planar, on its plane within
-/// [`PICK_MM`], facing the same way, with a point inside them that lies inside its outline as
-/// made. Sorted by that point, so the answer does not depend on brepkit's face order; the chosen
-/// descendant is the one whose outline holds the watch's chosen point.
 fn descendants(m: &mut Topology, solid: SolidId, w: &FaceWatch) -> Attempt<FaceMatch> {
     let f = &w.frame;
     let flat = |q: [f64; 3]| {
@@ -697,7 +644,6 @@ fn descendants(m: &mut Topology, solid: SolidId, w: &FaceWatch) -> Attempt<FaceM
     })
 }
 
-/// One wire as a closed polyline, its edges in the wire's own direction.
 pub(crate) fn ring(m: &Topology, wire: brepkit_topology::wire::WireId) -> Attempt<Vec<Point3>> {
     let mut points: Vec<Point3> = Vec::new();
     for oe in m.wire(wire)?.edges() {
@@ -711,7 +657,6 @@ pub(crate) fn ring(m: &Topology, wire: brepkit_topology::wire::WireId) -> Attemp
     Ok(points)
 }
 
-/// Whether `p` lies inside the closed polyline `ring` (even–odd rule).
 fn within(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
     let mut inside = false;
     for i in 0..ring.len() {
@@ -726,9 +671,6 @@ fn within(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
     inside
 }
 
-/// A point inside the face bounded by `outer` with holes `inner`: on a horizontal line part way
-/// up its extent, the middle of the widest span between crossings, counted even–odd. Several
-/// heights are tried so a line through a vertex or a sliver is not the only answer.
 pub(crate) fn interior(outer: &[[f64; 2]], inner: &[Vec<[f64; 2]>]) -> Option<[f64; 2]> {
     let low = outer.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
     let high = outer.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
@@ -758,7 +700,6 @@ pub(crate) fn interior(outer: &[[f64; 2]], inner: &[Vec<[f64; 2]>]) -> Option<[f
     best.map(|(_, p)| p)
 }
 
-/// What brepkit measures of one live body.
 pub(crate) fn measured(m: &mut Topology, key: &str, solid: SolidId) -> Attempt<BodyMeasure> {
     let volume = measure::solid_volume(m, solid, FINE)?;
     let coarse = measure::solid_volume(m, solid, COARSE)?;

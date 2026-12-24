@@ -1,7 +1,3 @@
-//! Private symbolic search. The search contract is a physical hinge with a
-//! signed torque grant. Only the independent decimal Karma program is exported.
-//! The chair experiment uses a separate clocked, stateful rule and explicitly
-//! records disagreements with its learned comparator.
 use super::{Brace, Controller, Example, assess, distill, package};
 use crate::geist::{
     Digest, digest,
@@ -26,8 +22,6 @@ pub struct HingeSearch {
     pub permit_wind: bool,
     pub switching_penalty_j: f64,
     pub tolerance_nm: f64,
-    /// A teacher reads angle, speed, and optionally the signed wind torque.
-    /// It emits requested torque and optionally an apply flag.
     pub teacher: Option<Model>,
 }
 

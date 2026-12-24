@@ -1,28 +1,3 @@
-//! The desktop session's own settings and the programs they name (P-88): the chosen session
-//! programs (terminal, application launcher, screen locker, session start-up), the external
-//! commands (brightness, volume, media keys, screenshots, the chosen editor) with their rules,
-//! and the pointer settings.
-//!
-//! The settings are `park.json` in lince-interface's data directory, in the shape Park's file has
-//! (`pointer`, `external`, `terminal`, `launcher`, `lock`, `ready`; its other keys are read by
-//! whoever ports them and are skipped here). It is read once at start, before the Stage opens the
-//! displays. Never the owner's `~/.config/lince/park.json`.
-//!
-//! The rules are the product's, copied from the engine-free `crates/host/src/launch.rs`,
-//! `launch/programs.rs`, `external.rs`, `external/screenshot.rs` and `input/pointer.rs`:
-//!
-//! - a program is an executable and literal arguments, never a shell line;
-//! - only hardware and media controls may run while the session is locked, and only when their
-//!   command says so;
-//! - only a screenshot command may ask for capture access, only a display-power command for
-//!   output control;
-//! - brightness and volume repeat while their key is held ([`Action::repeats`]).
-//!
-//! A table command of these (`commands.rs`: "launch.terminal", "launch.launcher", "session.lock",
-//! "launch.editor", the hardware, media and capture commands) runs in a desktop session: its
-//! program starts as a client of the Stage's compositor, at the process's base priority, off the
-//! Content thread.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -32,16 +7,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use lince_content::world::World;
 use serde::{Deserialize, Serialize};
 
-/// The settings file's name in the data directory.
 pub const FILE: &str = "park.json";
-/// The most bytes read of the settings file.
 const MAX_BYTES: u64 = 1 << 20;
 
 pub const NOT_CHOSEN: &str = "Choose this command in park.json, in Lince's data directory.";
 pub const WHILE_LOCKED: &str = "This command is not permitted while locked.";
 pub const NO_COMPOSITOR: &str = "Programs open inside Lince only while its compositor runs.";
 
-/// What a started program may be given beyond an ordinary window.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Capability {
@@ -68,7 +40,6 @@ impl Capability {
     ];
 }
 
-/// A program to start: an executable, literal arguments and a working directory.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Description {
@@ -100,8 +71,6 @@ impl Description {
             && self.arguments.iter().map(String::len).sum::<usize>() <= 262_144
     }
 
-    /// The bounds of a chosen command: up to 64 arguments of at most 4,096 bytes, and an absolute
-    /// working directory.
     fn bounded(&self) -> bool {
         self.valid()
             && self.arguments.len() <= 64
@@ -114,7 +83,6 @@ impl Description {
     }
 }
 
-/// A session program the user chooses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Program {
     Terminal,
@@ -135,8 +103,6 @@ impl Program {
         }
     }
 
-    /// The table command that starts it; the start-up program runs by itself when the session
-    /// starts.
     pub fn of_command(id: &str) -> Option<Program> {
         match id {
             "launch.terminal" => Some(Self::Terminal),
@@ -147,7 +113,6 @@ impl Program {
     }
 }
 
-/// An external command of the desktop.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Action {
@@ -185,7 +150,6 @@ impl Action {
         Self::DisplayOn,
     ];
 
-    /// Its command in the table.
     pub fn id(self) -> &'static str {
         match self {
             Self::BrightnessDown => "hardware.brightness-down",
@@ -228,8 +192,6 @@ impl Action {
         }
     }
 
-    /// Whether the command runs again while its key is held (`commands::repeating` marks it for
-    /// the Stage, DS-118).
     pub fn repeats(self) -> bool {
         matches!(
             self,
@@ -237,7 +199,6 @@ impl Action {
         )
     }
 
-    /// Whether the command may be allowed while the session is locked.
     pub fn lockable(self) -> bool {
         matches!(
             self,
@@ -255,7 +216,6 @@ impl Action {
         )
     }
 
-    /// The one capability its command may ask for.
     pub fn capability(self) -> Option<Capability> {
         match self {
             Self::ScreenshotScreen | Self::ScreenshotRegion => Some(Capability::Capture),
@@ -265,7 +225,6 @@ impl Action {
     }
 }
 
-/// An external command as chosen.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
@@ -297,7 +256,6 @@ impl Command {
     }
 }
 
-/// The external commands chosen, by action.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(transparent)]
 pub struct External(pub BTreeMap<Action, Command>);
@@ -311,8 +269,6 @@ impl External {
         })
     }
 
-    /// The program of `action` now: the chosen one, or the built-in screenshot command; the
-    /// reason when there is none or it may not run while `locked`.
     pub fn command(&self, action: Action, locked: bool) -> Result<Description, String> {
         if locked && !action.lockable() {
             return Err(WHILE_LOCKED.into());
@@ -328,7 +284,6 @@ impl External {
     }
 }
 
-/// Saves a screenshot with Grim (a region chosen with Slurp) under `directory`, or Pictures.
 const SAVE_SCRIPT: &str = r#"set -eu
 mode=$1
 directory=$2
@@ -356,7 +311,6 @@ grim "$@" "$file"
 trap - EXIT
 "#;
 
-/// Copies the saved picture to the clipboard, on an ordinary connection.
 const COPY_SCRIPT: &str = r#"# Drop the capture connection before opening a regular desktop clipboard connection.
 if [ -n "${WAYLAND_SOCKET-}" ]; then
     wayland_fd=$WAYLAND_SOCKET
@@ -366,8 +320,6 @@ fi
 exec wl-copy --type image/png < "$file"
 "#;
 
-/// The built-in screenshot command of `action` (the screen or a region): the picture saved under
-/// `directory` (empty: Pictures) and copied; `None` for any other action.
 pub fn screenshot(action: Action, directory: &str, show_pointer: bool) -> Option<Description> {
     let mode = match action {
         Action::ScreenshotScreen => "screen",
@@ -389,7 +341,6 @@ pub fn screenshot(action: Action, directory: &str, show_pointer: bool) -> Option
     })
 }
 
-/// The pointer settings the user chose; `None` keeps the device's default.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PointerSettings {
@@ -413,10 +364,6 @@ impl PointerSettings {
         Ok(())
     }
 
-    /// Sets what the user chose in the displays' input configuration; what is not chosen stays
-    /// as it was (the environment's, else the device's default). The host applies each setting
-    /// only to the devices that have it (tapping to touchpads, the left-handed mode where it
-    /// exists): that is the resolution per device capability.
     pub fn apply(&self, input: &mut lince_host_drm::config::InputConfig) {
         if let Some(tap) = self.tap {
             input.tap = Some(tap);
@@ -434,7 +381,6 @@ impl PointerSettings {
     }
 }
 
-/// The settings file, as far as this module reads it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -471,15 +417,12 @@ impl Settings {
         Ok(())
     }
 
-    /// The settings in `bytes`, checked.
     pub fn parse(bytes: &[u8]) -> Result<Settings, String> {
         let settings: Settings = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         settings.validate()?;
         Ok(settings)
     }
 
-    /// The settings of `data`'s file. A missing file is the defaults; one that does not read is
-    /// the defaults with the reason, and the file is left as it is.
     pub fn read(data: &Path) -> (Settings, Option<String>) {
         use std::io::Read;
         let path = data.join(FILE);
@@ -506,8 +449,6 @@ impl Settings {
         }
     }
 
-    /// The program table command `id` starts now, or why none does; `None` for a command that
-    /// starts no program.
     pub fn command(&self, id: &str, locked: bool) -> Option<Result<Description, String>> {
         if let Some(action) = Action::of_command(id) {
             return Some(self.external.command(action, locked));
@@ -529,8 +470,6 @@ impl Settings {
     }
 }
 
-/// The settings file of `data` as a document, with the keys this module does not read (the
-/// settings editors keep each display's choices under `outputs`): empty when there is no file.
 pub fn document(data: &Path) -> Result<serde_json::Map<String, serde_json::Value>, String> {
     use std::io::Read;
     let path = data.join(FILE);
@@ -545,10 +484,6 @@ pub fn document(data: &Path) -> Result<serde_json::Map<String, serde_json::Value
     }
 }
 
-/// Changes the settings file of `data` (the settings editors' save, `desktop_settings`): `edit`
-/// changes the document's keys and every other key stays as it is. What results must pass the
-/// rules ([`Settings::parse`]), or nothing is written. Written beside the file, flushed and
-/// renamed over it, one writer at a time; never on the Content thread. The settings as written.
 pub fn update(
     data: &Path,
     edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
@@ -580,13 +515,6 @@ pub fn update(
     Ok(settings)
 }
 
-/// Park's file also held the keyboard and the touch and tablet preferences (`keyboard`,
-/// `devices`); the interface keeps them in the interface
-/// document (`input_settings`). A `park.json` copied over still applies at start where the
-/// document names none: `input`, with the file's keyboard when the document has no keyboard and
-/// the file's devices when the document has none. The same rules check them
-/// (`input_settings::decode`); a file that does not read changes nothing. The file's `outputs`
-/// are the displays' (`desktop_settings::apply_displays`).
 pub fn with_park_input(
     mut input: crate::input_settings::InputSettings,
     data: &Path,
@@ -630,13 +558,10 @@ pub fn with_park_input(
     input
 }
 
-/// Whether table command `id` starts a program of these settings.
 pub fn starts_program(id: &str) -> bool {
     Action::of_command(id).is_some() || Program::of_command(id).is_some()
 }
 
-/// The terminal when none is chosen: `term` when it names an executable (by path, or found in
-/// `path`), else Ghostty.
 fn terminal_program(term: Option<std::ffi::OsString>, path: Option<std::ffi::OsString>) -> String {
     use std::os::unix::fs::PermissionsExt;
     let executable = |path: &Path| {
@@ -657,25 +582,18 @@ fn terminal_program(term: Option<std::ffi::OsString>, path: Option<std::ffi::OsS
         .unwrap_or_else(|| "ghostty".into())
 }
 
-/// What the Program keeps of the desktop in Content (`World::ext`).
 #[derive(Debug)]
 pub struct Desktop {
     settings: Settings,
-    /// The Stage's Wayland socket and Xwayland's display, for the programs started.
     socket: Option<String>,
     x_display: Option<u32>,
-    /// Whether the session is locked: the Stage thread keeps it current with the Compositor's
-    /// session lock ([`lock_flag`], `adding::Adder::locked`).
     locked: Arc<AtomicBool>,
 }
 
-/// The flag that says whether the session is locked, for the thread that hears the Compositor.
 pub fn lock_flag(w: &World) -> Option<Arc<AtomicBool>> {
     w.ext::<Desktop>().map(|desktop| desktop.locked.clone())
 }
 
-/// Installs the desktop's settings in Content; in a desktop session (`session`) the start-up
-/// program runs now. `problem` is why the settings file did not read.
 pub fn install(
     w: &mut World,
     settings: Settings,
@@ -701,9 +619,6 @@ pub fn install(
     }
 }
 
-/// Takes `settings` in place of those installed (the settings editors' save): the table's
-/// commands start the programs they name from now on. The compositor's socket, Xwayland's display
-/// and the lock flag stay as they are.
 pub fn replace(w: &mut World, settings: Settings) {
     let Some(old) = w.ext::<Desktop>() else {
         return;
@@ -716,8 +631,6 @@ pub fn replace(w: &mut World, settings: Settings) {
     }));
 }
 
-/// Runs table command `id` when it starts a program; false for any other command. What stops it
-/// (nothing chosen, locked, no compositor, a program that does not start) is said in a line.
 pub fn run(w: &mut World, id: &str) -> bool {
     if !starts_program(id) {
         return false;
@@ -736,8 +649,6 @@ pub fn run(w: &mut World, id: &str) -> bool {
     true
 }
 
-/// Starts `program` as a client of the Stage's compositor, on a thread of its own that then waits
-/// for it to end (a child is never left unreaped); `what` names it if it does not start.
 fn start(w: &mut World, desktop: &Desktop, what: &str, program: Description) {
     let Some(socket) = desktop.socket.clone() else {
         return w.notices.push(Arc::from(NO_COMPOSITOR));

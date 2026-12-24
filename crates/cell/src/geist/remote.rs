@@ -1,6 +1,3 @@
-//! Private Laboratory bridge v2. The only portable training authority is
-//! one block at an observed cursor. Parent bindings and credentials stay in
-//! the originating Cell.
 use super::*;
 use serde::{Deserialize, Serialize};
 
@@ -11,8 +8,6 @@ pub(super) mod examples;
 
 pub(super) const VERSION: u32 = 2;
 
-/// A project can re-enter through Create, TrainInForecast or a nested task.
-/// Even a client-supplied project may carry private local annotations.
 pub(super) fn strip_project_sources(value: &mut Value) -> bool {
     fn visit(value: &mut Value, project: bool) -> bool {
         let mut removed = false;
@@ -60,8 +55,6 @@ pub(super) struct Envelope {
 }
 
 impl Private {
-    /// A random channel identity contains no actor, Cell, binding, ticket,
-    /// role, provider secret or means of calling back into the source Cell.
     #[cfg(any(not(target_os = "linux"), test))]
     pub(super) fn channel(&self) -> Result<String, String> {
         let path = self.0.join("outbound-laboratory.json");

@@ -1,33 +1,22 @@
-//! A triangle mesh with stable face ids, read from a stage 01 glTF fixture, and its first
-//! operators, each returning the map from old faces to new ones (INC.T03, R0148).
-//!
-//! A face's id is not its index: a reordering moves faces in the buffers and keeps every id, so
-//! a selection of ids is untouched by it. Ids are never reused within one mesh's lineage.
-
 use std::fmt;
 
 use crate::correspond::ElementMap;
 use crate::placements::Aabb;
 
-/// Triangles over shared positions, each with a stable id.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Mesh {
     pub positions: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
-    /// One stable id per triangle.
     pub face_ids: Vec<u32>,
-    /// The next id no face of this lineage has had.
     pub next_id: u32,
 }
 
-/// An operator's result with its element map.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Mapped<T> {
     pub result: T,
     pub map: ElementMap,
 }
 
-/// Why a glTF binary could not be read as a mesh.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct GlbError(pub &'static str);
 
@@ -62,7 +51,6 @@ fn le_f64(bytes: &[u8], at: usize) -> Option<f64> {
     Some(f64::from_le_bytes(slice.try_into().ok()?))
 }
 
-/// Where an accessor's elements start in the binary chunk, how far apart they are and how many.
 struct Accessor {
     start: usize,
     stride: usize,
@@ -94,7 +82,6 @@ fn accessor(json: &serde_json::Value, index: u64, size: usize) -> Result<Accesso
 }
 
 impl Mesh {
-    /// A mesh whose faces have the ids `0..n`.
     pub fn new(positions: Vec<[f64; 3]>, triangles: Vec<[u32; 3]>) -> Mesh {
         let count = u32::try_from(triangles.len()).unwrap_or(u32::MAX);
         Mesh {
@@ -105,8 +92,6 @@ impl Mesh {
         }
     }
 
-    /// The first primitive of the first mesh of a glTF binary, in its own local units: node
-    /// transforms are not applied.
     pub fn from_glb(bytes: &[u8]) -> Result<Mesh, GlbError> {
         if le_u32(bytes, 0) != Some(GLB_MAGIC) || le_u32(bytes, 4) != Some(2) {
             return Err(GlbError("not a glTF 2 binary"));
@@ -182,7 +167,6 @@ impl Mesh {
         Ok(Mesh::new(points, triangles))
     }
 
-    /// Where the face with stable id `id` is in the buffers.
     pub fn face(&self, id: u32) -> Option<usize> {
         self.face_ids.iter().position(|&f| f == id)
     }
@@ -195,7 +179,6 @@ impl Mesh {
         out
     }
 
-    /// The stored bytes: a tag, the counts, then positions, triangles and ids, little-endian.
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(
             ENCODING.len() + 12 + self.positions.len() * 24 + self.triangles.len() * 16,
@@ -218,7 +201,6 @@ impl Mesh {
         out
     }
 
-    /// Reads [`Mesh::encode`]'s bytes back.
     pub fn decode(bytes: &[u8]) -> Option<Mesh> {
         if bytes.get(..ENCODING.len())? != ENCODING {
             return None;
@@ -257,8 +239,6 @@ impl Mesh {
     }
 }
 
-/// Puts the faces in the order `order` gives (a permutation of face indices). Every id survives:
-/// the map is the identity. `None` when `order` is not a permutation.
 pub fn reorder_faces(mesh: &Mesh, order: &[usize]) -> Option<Mapped<Mesh>> {
     let n = mesh.triangles.len();
     let mut seen = vec![false; n];
@@ -282,8 +262,6 @@ pub fn reorder_faces(mesh: &Mesh, order: &[usize]) -> Option<Mapped<Mesh>> {
     })
 }
 
-/// Splits the face `id` into three around its centroid. The three pieces get new ids; every
-/// other face keeps its own. `None` when no face has that id.
 pub fn split_face(mesh: &Mesh, id: u32) -> Option<Mapped<Mesh>> {
     let at = mesh.face(id)?;
     let [a, b, c] = mesh.triangles[at];

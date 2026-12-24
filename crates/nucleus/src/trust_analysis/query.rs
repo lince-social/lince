@@ -1,5 +1,3 @@
-//! Trust Analysis query policy and evidence evaluation.
-
 mod aggregate;
 mod analysis;
 mod evaluate;

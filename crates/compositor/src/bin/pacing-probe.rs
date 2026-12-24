@@ -1,19 +1,3 @@
-//! A Wayland program that measures how a compositor paces it: frame callbacks drive a 60 Hz
-//! animation, every commit asks for presentation feedback, and at the end it prints one JSON line
-//! with the intervals between presented frames, the refreshes it missed, the frames discarded and
-//! the commit-to-presented latency. The same binary runs under Niri and inside lince-interface, so the
-//! two can be compared at the protocol level (HANDOFF §7, the programs' harness).
-//!
-//! ```text
-//! pacing-probe [--seconds S] [--size WxH] [--label NAME] [--frames FILE.csv]
-//! ```
-//!
-//! `--size` keeps that size whatever the compositor configures (the same work everywhere);
-//! `--frames` writes every frame's callback, commit and presentation times and vblank counter.
-//!
-//! Shared memory, triple-buffered; each frame rewrites and damages one 64-px band, so the program's
-//! own CPU stays small and what is measured is the compositor's path.
-
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
@@ -27,7 +11,6 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 const BUFFERS: usize = 3;
 
 struct Frame {
-    /// CLOCK_MONOTONIC of the frame callback that let this frame be drawn, and of its commit, ns.
     callback: u64,
     committed: u64,
     presented: Option<(u64, u64, u32)>,
@@ -44,7 +27,6 @@ struct Probe {
     configured: Option<(u32, i32, i32)>,
     closed: bool,
     frame_due: bool,
-    /// When the last frame callback arrived (CLOCK_MONOTONIC ns).
     callback_at: u64,
     busy: [bool; BUFFERS],
     frames: Vec<Frame>,

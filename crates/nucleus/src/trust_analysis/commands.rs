@@ -1,5 +1,3 @@
-//! Public Trust Analysis commands and their permission classification.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

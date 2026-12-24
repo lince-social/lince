@@ -1,7 +1,3 @@
-//! Native Laboratory observations, also available before mounting a bench.
-//! Programs lower to the kernel's checked arena. Only the kernel orders
-//! arrivals, executes effects and decides which port mappings are legal.
-//! Every request owns a fresh activity so a refusal publishes no partial run.
 use lince_kernel::{
     self as kernel, Activity, Budget, End, Form, What,
     form::{Effect, Op, Trigger}, ports as bench,

@@ -1,9 +1,3 @@
-//! What one keystroke costs the Cell on a long text: a collaborative delta of
-//! one character applied to a Record whose body is about 100 KB.
-//!
-//! A measurement, built only with `--features measure`:
-//! `cargo test -p transport --features measure --test text_edit_cost -- --ignored --nocapture`
-
 #![cfg(feature = "measure")]
 
 use std::{

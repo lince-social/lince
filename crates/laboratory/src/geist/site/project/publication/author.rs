@@ -1,5 +1,3 @@
-//! Authored changes for a selected document. The local owner supplies the
-//! document and slots. Requests use only portable, selection-scoped IDs.
 use super::*;
 use crate::geist::site::{
     project::{Geometry, Operation},
@@ -75,8 +73,6 @@ impl From<Feature> for Finish {
     }
 }
 
-/// Values use the native frame's units, angles in radians, except explicitly
-/// labelled degrees. Shape anchors and joint writers belong to the document.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum DesignCommand {
@@ -341,8 +337,6 @@ fn command(
 }
 
 impl Selection {
-    /// For an operator already authorized to read the underlying design
-    /// history. Never infer geometry from a pose-only remote projection.
     pub fn measure(&mut self, doc: &Document) -> Result<(), String> {
         for (&id, key) in &self.occurrences {
             update(
@@ -441,8 +435,6 @@ impl Selection {
         ))
     }
 
-    /// Derive the private projections from the actual solver result, then
-    /// return a sealed preview and its exact single journal transaction.
     pub fn revise<S: Storage, C: Chunks>(
         &self,
         launcher: &Launcher,

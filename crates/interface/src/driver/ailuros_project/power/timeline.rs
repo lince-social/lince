@@ -1,20 +1,3 @@
-//! The designer's timelines in the Inspector (Ailuros 12, **Give the designer timelines for boot,
-//! sensing, communication, motion, idle and shutdown**).
-//!
-//! - `State phase` states one phase of `bench/power.json`'s timeline: its name, its kind (boot,
-//!   sensing, communication, motion, idle or shutdown), its duration, how often it repeats in a
-//!   cycle, the loads active and idle in it, and the parts that start together at its first
-//!   instant. `Remove phase` takes one out.
-//! - `State load range` declares a load's low and high factor; `State capacity range` the
-//!   battery's usable energy from low to high; `State degraded pack` the fresh pack's internal
-//!   resistance and what a degraded one keeps: its capacity, its open-circuit voltage and its
-//!   internal resistance.
-//! - `Report timeline`, at the typed ambient, solves every phase on the project's own network
-//!   over every corner ([`lince_ailuros_project::power::timeline::report`]). `Timeline`,
-//!   `Runtime` and `Dominant assumptions` show the peak current, the minimum rail, the energy per
-//!   task, the runtime and what dominates them. The report names the inputs it read and says so
-//!   when one has changed since.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -31,11 +14,9 @@ use lince_controls::look;
 
 use super::{Castle, ambient_of, circuit, done, field, number, paths, power_of, stage};
 
-/// One project's last report, with what it read.
 pub(crate) struct Reported {
     pub(crate) project: ProjectId,
     pub(crate) report: Report,
-    /// The digest of each member the report read, by path.
     pub(crate) read: BTreeMap<String, String>,
 }
 
@@ -51,7 +32,6 @@ fn reports(w: &mut World) -> Rc<Reports> {
     r
 }
 
-/// The members a report reads: the power record, the bench and every board.
 pub(in crate::driver::ailuros_project) fn inputs(session: &Session) -> Result<BTreeMap<String, String>, String> {
     let mut paths_read = vec![record::PATH.to_owned()];
     paths_read.extend(["bench/layout.json", "bench/contacts.csv"].map(str::to_owned));
@@ -65,7 +45,6 @@ pub(in crate::driver::ailuros_project) fn inputs(session: &Session) -> Result<BT
         .collect())
 }
 
-/// `State phase`: the phase called `name`, a new revision of it when it exists.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn state_phase_in(
     session: &mut Session,
@@ -114,7 +93,6 @@ pub(crate) fn state_phase_in(
     Ok(said)
 }
 
-/// `Remove phase`.
 pub(crate) fn remove_phase_in(session: &mut Session, name: &str) -> Result<String, String> {
     let mut power = power_of(session)?;
     let gone = power.remove_phase(name).map_err(|e| e.to_string())?;
@@ -122,7 +100,6 @@ pub(crate) fn remove_phase_in(session: &mut Session, name: &str) -> Result<Strin
     Ok(format!("Phase {} removed from the timeline.", gone.name))
 }
 
-/// `State load range`: `part`'s draws from `low` to `high` times their stated values.
 pub(crate) fn state_load_range_in(
     session: &mut Session,
     part: &str,
@@ -144,7 +121,6 @@ pub(crate) fn state_load_range_in(
     Ok(said)
 }
 
-/// `State capacity range`: the battery's usable energy from `low_wh` to `high_wh`.
 pub(crate) fn state_capacity_range_in(
     session: &mut Session,
     low_wh: f64,
@@ -166,8 +142,6 @@ pub(crate) fn state_capacity_range_in(
     Ok(said)
 }
 
-/// `State degraded pack`: the fresh pack's internal resistance, and the capacity in percent, the
-/// open-circuit voltage and the internal resistance of a degraded one.
 pub(crate) fn state_degraded_pack_in(
     session: &mut Session,
     fresh_ohms: f64,
@@ -197,7 +171,6 @@ pub(crate) fn state_degraded_pack_in(
     Ok(said)
 }
 
-/// `Report timeline`: the timeline solved on the project's network at `ambient_c` °C.
 pub(crate) fn report_in(session: &Session, ambient_c: Option<f64>) -> Result<Report, String> {
     let power = power_of(session)?;
     let bench = circuit::bench(session)?;
@@ -213,7 +186,6 @@ pub(crate) fn report_in(session: &Session, ambient_c: Option<f64>) -> Result<Rep
     .map_err(|e| e.to_string())
 }
 
-/// What a kept report says through `line`, or that an input changed since it was made.
 fn kept_line(session: &Session, kept: &Reported, line: fn(&Report) -> String) -> String {
     let now = inputs(session).unwrap_or_default();
     let changed: Vec<&String> = kept
@@ -234,7 +206,6 @@ fn kept_line(session: &Session, kept: &Reported, line: fn(&Report) -> String) ->
     )
 }
 
-/// The timeline's controls and answers, mounted in the Power group under the account.
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, ambient: NodeIdx) {
     let row = look::wrap_row(w, section);
     let phase_fields = [
@@ -426,8 +397,6 @@ mod tests {
     use lince_ailuros_project::power::timeline::{Corner, Outcome};
     use lince_ailuros_project::session::Seed;
 
-    /// The battery J1 has its positive lead in A1 (strip 1) and its return in A6 (strip 6); W1
-    /// joins strip 1 to strip 3 and W2 strip 5 to strip 6; U1 sits in C3 and C5, U3 in D3 and D5.
     const CONTACTS: &str = "part,pin,socket\nJ1,1,A1\nJ1,2,A6\nW1,1,B1\nW1,2,B3\nU1,1,C3\n\
                             U1,2,C5\nW2,1,B5\nW2,2,B6\nU3,1,D3\nU3,2,D5\n";
 
@@ -466,17 +435,12 @@ mod tests {
         (found - expected).abs() <= 1e-9 * expected.abs().max(1.0)
     }
 
-    /// The bench by Kirchhoff's laws: the pack's open-circuit `e` behind `ri`, then 8 × 10 mΩ
-    /// shared by both loads (A1, B1, W1, B3 out; B5, W2, B6, A6 back) and 2 × 10 mΩ of each
-    /// load's own (C3, C5 for U1; D3, D5 for U3). With U1 drawing `i1` and U3 `i3`: the source's
-    /// current, the power at its terminals and the voltage across U1 and U3.
     fn bench(e: f64, ri: f64, i1: f64, i3: f64) -> (f64, f64, f64, f64) {
         let i = i1 + i3;
         let shared = e - (ri + 0.08) * i;
         (i, e * i - ri * i * i, shared - 0.02 * i1, shared - 0.02 * i3)
     }
 
-    /// The timeline of [`PHASES`] by hand at U1's factor `f`.
     struct Hand {
         lowest: f64,
         energy: [f64; 6],
@@ -529,22 +493,6 @@ mod tests {
         ("shutdown", "shutdown", 1.0, "", "U1, U3", ""),
     ];
 
-    /// 12, "Give the designer timelines for boot, sensing, communication, motion, idle and
-    /// shutdown. Report peak current, minimum rail voltage, energy per task and estimated runtime
-    /// over declared load and capacity ranges. Include simultaneous starts and a degraded pack.
-    /// Show which assumptions dominate the result."
-    ///
-    /// The builder's route, control by control: State removable battery, measured contacts and
-    /// jumpers, State load at the selected contacts C3 and D3, Set measured load draws, Set
-    /// measured source limits, State phase for each of the six kinds, Report timeline (which
-    /// waits for U3's idle draw), the idle draw stated, State load range, State capacity range,
-    /// State degraded pack, Report timeline, Remove phase.
-    ///
-    /// Every answer is worked by hand with Kirchhoff's laws ([`bench`], [`Hand`]): U1 and U3
-    /// start together at boot, 1.2 + 0.5 = 1.7 A, leaving U1 5 − 0.18·1.7 − 0.02·1.2 = 4.670 V on
-    /// the fresh pack (0.1 Ω); with U1 at ×1.2 on the degraded pack (4.8 V, 0.3 Ω) the start is
-    /// 1.44 + 0.5 = 1.94 A and U1 sees 4.8 − 0.38·1.94 − 0.02·1.44 = 4.034 V, below its 4.5 V.
-    /// The runtime is boot and shutdown once, then the four repeating phases at their mean power.
     #[test]
     fn give_the_designer_timelines_over_declared_ranges_with_simultaneous_starts_and_a_degraded_pack()
      {

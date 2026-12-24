@@ -1,14 +1,3 @@
-//! The shortcut editor (`05ac` §7, parity SK): the list of commands with their combinations,
-//! searched and filtered, edited in a draft by capturing a combination, checked against the rules
-//! of [`crate::keys`] and the draft's conflicts, and saved together.
-//!
-//! It is the edit panel's Shortcuts page. The command table and the active bindings come from the
-//! Program (`Model::command_table`, `Model::bindings`); the draft is the editor's view state and
-//! nothing applies until Save hands it to the Program, which writes `interface.lingua` and the Stage
-//! reads it. While capturing, the editor asks the Stage for every key first
-//! (`World::capture_keys`, `05d` §6 step 1); the Stage's key reaches [`capture`] with its
-//! modifiers.
-
 use crate::keys::{self, Bindings, Chord, CommandDef, ModKey};
 use crate::model::{Model, Op};
 use lince_content::reactive::{Memo, RtExt, Signal};
@@ -27,7 +16,6 @@ pub mod pointer;
 pub mod reference;
 pub mod review;
 
-/// The search field's limit (SK25).
 pub const MAX_SEARCH: usize = 120;
 
 pub const CAPTURE: &str = "Press the combination. Escape cancels capture.";
@@ -42,23 +30,15 @@ pub const MOD_CHANGED: &str = "Mod changed in draft. Review any overlapping comb
 pub const RELOADED: &str = "Active bindings loaded. Unsaved binding changes were discarded.";
 pub const FINISH_CAPTURE: &str = "Validate or cancel the captured combination first.";
 
-/// What the editor keeps apart from its rows.
 pub struct EditorState {
-    /// The draft: a copy of the active bindings until Save (SK50).
     pub draft: Signal<Bindings>,
-    /// The bindings the draft started from (a change underneath is shown, SK53).
     pub base: Signal<Bindings>,
-    /// The command being captured and its candidate.
     pub capturing: Signal<Option<(Arc<str>, Option<Chord>)>>,
     pub message: Signal<Arc<str>>,
-    /// Show only the affected commands (SK26).
     pub affected_only: Signal<bool>,
-    /// Commands changed or in a conflict since the draft began.
     pub affected: Signal<Vec<Arc<str>>>,
     pub search: Signal<Arc<str>>,
-    /// The item the editor is shown in, for the Stage's key capture.
     pub item: std::cell::Cell<ItemId>,
-    /// The draft reviewed against the changed file, while that review is open (SK81–SK90).
     pub review: Rc<review::ReviewState>,
 }
 
@@ -77,7 +57,6 @@ impl EditorState {
         }
     }
 
-    /// Starts a draft from the active bindings.
     pub fn begin(&self, w: &mut World, active: Bindings) {
         w.set(self.draft, active.clone());
         w.set(self.base, active);
@@ -103,7 +82,6 @@ fn mark_affected(w: &mut World, st: &EditorState, cmds: &[CommandDef]) {
     w.set(st.affected, a);
 }
 
-/// The names of `ids`, joined.
 fn names(cmds: &[CommandDef], ids: &[Arc<str>]) -> String {
     ids.iter()
         .filter_map(|id| {
@@ -115,7 +93,6 @@ fn names(cmds: &[CommandDef], ids: &[Arc<str>]) -> String {
         .join(", ")
 }
 
-/// Starts capturing a combination for `id` (SK29).
 pub fn start_capture(w: &mut World, st: &EditorState, id: Arc<str>) {
     w.set(st.capturing, Some((id, None)));
     say(w, st, CAPTURE);
@@ -127,10 +104,6 @@ fn end_capture(w: &mut World, st: &EditorState) {
     w.capture_keys(st.item.get(), false);
 }
 
-/// A key delivered while the editor may be capturing (`keysym`, the wire's modifiers): while it
-/// captures, the key is the candidate ([`keys::chord_of`]) and is used, a repeat included (it
-/// changes nothing); otherwise it is left. The combination button being captured takes keys this
-/// way before Content's defaults, so Enter, Space and Tab are candidates too (SK31–SK34).
 pub fn capture_key(
     w: &mut World,
     st: &EditorState,
@@ -151,8 +124,6 @@ pub fn capture_key(
     true
 }
 
-/// A key the Stage gave the capturing editor, with its modifiers (SK31–SK34): plain Escape cancels,
-/// plain Enter validates a candidate; anything else is the candidate, tried on the draft at once.
 pub fn capture(w: &mut World, st: &EditorState, m: &Model, chord: Chord) {
     let Some((id, cand)) = w.peek(st.capturing).flatten() else {
         return;
@@ -191,8 +162,6 @@ pub fn capture(w: &mut World, st: &EditorState, m: &Model, chord: Chord) {
     }
 }
 
-/// "Validate combination" (SK33): the candidate goes into the draft; with a conflict left, the
-/// list shows the affected commands (SK27).
 pub fn validate(w: &mut World, st: &EditorState, m: &Model) {
     let Some((id, Some(chord))) = w.peek(st.capturing).flatten() else {
         return;
@@ -209,7 +178,6 @@ pub fn validate(w: &mut World, st: &EditorState, m: &Model) {
     say(w, st, ADDED);
 }
 
-/// The draft's first problem, which keeps Save disabled (SK53, SK58).
 pub fn problem(d: &Bindings, cmds: &[CommandDef]) -> Option<String> {
     for c in cmds {
         if let Some(ch) = d.of(c)
@@ -229,8 +197,6 @@ pub fn problem(d: &Bindings, cmds: &[CommandDef]) -> Option<String> {
     None
 }
 
-/// Each command with what the search looks in (its name, id, scope and combination, lower case),
-/// made again only when the table or the draft changes, not on every key.
 fn haystacks(w: &mut World, st: &EditorState, m: &Model) -> Rc<Vec<(CommandDef, String)>> {
     let cmds = w.get(m.command_table);
     let d = w.get(st.draft);
@@ -246,8 +212,6 @@ fn haystacks(w: &mut World, st: &EditorState, m: &Model) -> Rc<Vec<(CommandDef, 
     )
 }
 
-/// The commands the list shows: those the search finds, of the affected ones while that filter is
-/// on (SK25–SK27).
 fn filtered(
     w: &mut World,
     st: &EditorState,
@@ -267,13 +231,8 @@ fn filtered(
     )
 }
 
-/// A command row's height in the list, its 4 px gap included.
 pub const ROW_H: f32 = 76.0;
 
-/// One command's row (SK20–SK23): its name and scope, the combination button, Unbind, Restore
-/// default, and its note. A row of the virtual list: `cmd` is the command its position shows now
-/// (set when the row is bound to another position and when the list changes), so the row reads
-/// nothing else of the list.
 fn command_row(
     w: &mut World,
     list: NodeIdx,
@@ -423,8 +382,6 @@ fn command_row(
     row
 }
 
-/// The editor's rows under `page`; its command list fills the page (`list_h` `None`: a fixed page)
-/// or is that tall (inside a scrolling page).
 pub fn editor(
     w: &mut World,
     page: NodeIdx,

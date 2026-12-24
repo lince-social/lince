@@ -1,9 +1,3 @@
-//! Stage 032: a collision proxy replaced under a resting object (Workspace 08.T03, D07.5, D08.5,
-//! R0333). Proxies carry the source revision they were made from and are applied at a step
-//! boundary; a late proxy for an earlier source never becomes active; replacing the support
-//! beneath a sleeping card wakes it and it comes to rest in contact with the new support; a proxy
-//! whose support moved less than the contact tolerance leaves the sleeper asleep where it was.
-
 mod common;
 
 use common::{add, apply};
@@ -16,9 +10,7 @@ use lince_wire::stepping::Stepping;
 use std::sync::Arc;
 
 const GRAVITY: f64 = -2_000.0;
-/// The support's static id.
 const SUPPORT: u64 = 1;
-/// The card: 100 × 100, its slab 16 deep, so it rests 8 above its support.
 const REST: f64 = 8.0;
 
 fn settings() -> WorldSettings {
@@ -29,7 +21,6 @@ fn settings() -> WorldSettings {
     }
 }
 
-/// A slab whose top is at `top`, well above the canvas plane.
 fn slab(top: f64) -> StaticShape {
     StaticShape::Box {
         centre: [0.0, 0.0, top - 50.0],
@@ -38,7 +29,6 @@ fn slab(top: f64) -> StaticShape {
     }
 }
 
-/// The same support as a triangle mesh: a square sheet 1,000 wide at height `z`.
 fn sheet(z: f64) -> StaticShape {
     StaticShape::Mesh {
         pose: Pose {
@@ -93,7 +83,6 @@ fn revise(w: &mut World, revision: u64) {
     );
 }
 
-/// Steps until the world rests; the steps taken.
 fn rest(w: &mut World) -> usize {
     let mut out = Outbox::default();
     let mut n = 0;
@@ -113,7 +102,6 @@ fn asleep(w: &World) -> bool {
     w.is_sleeping(1) == Some(true)
 }
 
-/// A world with the support at revision 1 (top at 200) and the card asleep on it.
 fn resting() -> World {
     let mut w = World::new(1, settings());
     support(&mut w, 1, slab(200.0));

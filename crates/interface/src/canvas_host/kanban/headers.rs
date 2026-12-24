@@ -1,13 +1,3 @@
-//! The columns' headers, one above each column Area, as the old board's header Castles were
-//! (`kanban/headers.rs` at `51684cbe`): on a store board seven items, the board's own item the
-//! first column's and six header items; on a Canvas-made board the board's item is the strip of
-//! all seven. A header is the column's
-//! name and its entry quantity ("Todo: -1"), "+" (a blank Record in this column: the column's
-//! entry quantity and Assertions, and "task"), the engine (the column's Area on the edit panel)
-//! and the count of the board's Records in the column ("3 records").
-//!
-//! In a strip a header is as wide as its column's Area and follows its size; the counts are derived from
-//! the board's rows and the columns' memberships, so they change only when those do.
 use super::live::{Live, selected, source_rows};
 use lince_components::kanban::COLUMNS;
 use lince_content::bus::Value as CellValue;
@@ -21,18 +11,13 @@ use lince_controls::look;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The old header's type: the title at 18 px on a 1.4 line, the count at 13 px.
 const TITLE: f32 = 18.0;
 const TITLE_LINE: f32 = 1.4;
 const COUNT: f32 = 13.0;
-/// The old header Castle's padding and gaps, and its first row's least height.
 const PAD: f32 = 8.0;
 const GAP: f32 = 4.0;
 const ROW_MIN: f32 = 40.0;
 
-/// The board's own item: the strip of all seven headers (a board made by the Canvas), or, for a
-/// board whose headers are items of their own (`alone`, the store's), only the first column's,
-/// as the old board's owner Sand was.
 pub(super) fn builder(shared: Rc<Live>, alone: bool) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let strip = w.node(
@@ -59,7 +44,6 @@ pub(super) fn builder(shared: Rc<Live>, alone: bool) -> Builder {
     })
 }
 
-/// The header of column `slot` as an item of its own, one of the board's header Sands.
 pub(super) fn single(shared: Rc<Live>, slot: usize) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let Some((name, _, _)) = slot.checked_sub(1).and_then(|i| COLUMNS.get(i)) else {
@@ -76,9 +60,6 @@ pub(super) fn single(shared: Rc<Live>, slot: usize) -> Builder {
     })
 }
 
-/// Header item `item` as wide as its column's Area, as the old board kept each header Sand: when
-/// the column is resized, the header is too (from its top-left corner, as the Area grows from
-/// its own; saved as a resize is).
 fn follow_width(w: &mut World, item: ItemId, shared: &Rc<Live>, slot: usize) {
     let s = shared.clone();
     w.effect(move |w| {
@@ -98,7 +79,6 @@ fn follow_width(w: &mut World, item: ItemId, shared: &Rc<Live>, slot: usize) {
     });
 }
 
-/// The Area of column `slot` while it is placed, with its entry in the Areas' list.
 fn column(
     w: &mut World,
     shared: &Live,
@@ -109,8 +89,6 @@ fn column(
     Some((item, entry))
 }
 
-/// One column's header under `strip`: in a strip (`in_strip`) as wide as its column's Area; as an
-/// item of its own, the item's width.
 fn header(
     w: &mut World,
     strip: lince_content::rows::NodeIdx,
@@ -233,8 +211,6 @@ fn header(
     );
 }
 
-/// A blank Record in column `slot`, as the old board made it: the column's entry quantity (an
-/// operation applied to 0) and its entry Assertions with "task", less those it retracts.
 fn add(w: &mut World, shared: &Live, slot: usize) {
     let Some((_, entry)) = column(w, shared, slot) else {
         return;
@@ -272,8 +248,6 @@ fn add(w: &mut World, shared: &Live, slot: usize) {
     w.create_record(values);
 }
 
-/// A crossing's quantity operation applied to 0: "-1" or "=-1" sets it, "+=2", "-=2", "*=2" and
-/// "/=2" change it; empty leaves 0. `None` for what does not read.
 fn from_zero(op: &str) -> Option<f64> {
     let op = op.trim();
     if op.is_empty() {
@@ -299,7 +273,6 @@ fn from_zero(op: &str) -> Option<f64> {
         .filter(|v| v.is_finite())
 }
 
-/// The column's Area on the edit panel's Areas tab, in edit mode.
 fn configure(w: &mut World, shared: &Live, slot: usize) {
     let Some((item, _)) = column(w, shared, slot) else {
         return;
@@ -322,7 +295,6 @@ fn configure(w: &mut World, shared: &Live, slot: usize) {
 mod tests {
     use super::from_zero;
 
-    /// A column's entry quantity read as the value a blank Record starts with.
     #[test]
     fn an_entry_quantity_applied_to_zero() {
         assert_eq!(from_zero("-1"), Some(-1.0));

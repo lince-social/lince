@@ -1,5 +1,3 @@
-//! Partial-pivot LU. A fixed symmetric column/row permutation is compiled once
-//! per topology. Numeric row pivoting may introduce additional fill.
 use crate::Error;
 use std::collections::{BTreeMap, BTreeSet};
 

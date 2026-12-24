@@ -1,22 +1,3 @@
-//! Drawn Areas whose force target follows an anchor (Workspace stage 021; contract 04 R0327): the
-//! pointer over the canvas, the canvas's camera, or another element of the Area's workspace, plus
-//! an offset in the Area's own units (`lince_wire::TargetBinding`).
-//!
-//! ```text
-//! ShellRequest::Areas with a binding   the owner is tracked; its anchor resolved at once, so
-//!                                          the Area's first definition already aims there
-//! once per turn (`on_mail`)            each tracked anchor resolved again; one that moved
-//!                                          takes its new point and the Area is sent to Dynamics
-//!                                          again (`DynCmd::SetArea`), its targets moved
-//! an anchor that cannot be resolved    the pointer off that canvas, the element gone or on
-//!                                          another workspace: the target stays where it was
-//!                                          last resolved, never at the origin
-//! ```
-//!
-//! The region never moves with its target: only the forces' targets change, so membership is
-//! untouched. An anchor at rest sends nothing, and Dynamics, which hears nothing, does nothing;
-//! with nothing bound, the turn's check is one branch.
-
 use crate::host::Host;
 use crate::shell::placements::{Row, pl_flags};
 use crate::stage::Stage;
@@ -26,29 +7,20 @@ use lince_wire::{
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// A move of an anchor smaller than this, in world units, is no move.
 const STILL: f64 = 1e-9;
 
-/// The owners whose drawn Area's target follows an anchor.
 #[derive(Debug, Default)]
 pub(crate) struct AreaTargets {
-    /// Each such owner, with its anchor's point when last resolved (world units); `None` until it
-    /// first is.
     at: HashMap<ItemId, Option<[f64; 2]>>,
-    /// The owners looked at this turn; kept for the next.
     scratch: Vec<ItemId>,
-    /// Definitions sent to Dynamics because an anchor moved.
     sent: u64,
 }
 
 impl<H: Host> Stage<H> {
-    /// How many Area definitions the Stage sent Dynamics because a bound target's anchor moved
-    /// (Workspace stage 021): none while every anchor rests.
     pub fn area_targets_sent(&self) -> u64 {
         self.cards.targets.sent
     }
 
-    /// The binding of `owner`'s drawn Area, if its target follows an anchor.
     fn binding_of(&self, owner: ItemId) -> Option<TargetBinding> {
         self.cards
             .owners
@@ -63,9 +35,6 @@ impl<H: Host> Stage<H> {
         self.shell.placements.workspace.get(row as usize).copied()
     }
 
-    /// Where `anchor` is now for an Area of workspace `ws`, in world units; `None` when it cannot
-    /// be resolved (the pointer is not over the canvas that shows `ws`, the element is gone or on
-    /// another workspace).
     fn anchor_point(&self, ws: u8, anchor: TargetAnchor) -> Option<[f64; 2]> {
         match anchor {
             TargetAnchor::Cursor => {
@@ -85,8 +54,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `ShellRequest::Areas` for `owner`: whether its target follows an anchor now. One that does
-    /// is resolved at once (an anchor that cannot be keeps the point resolved before).
     pub(super) fn track_target(&mut self, owner: ItemId, areas: &[AreaDef]) {
         let Some(b) = areas.iter().find_map(|d| d.drawn.as_ref()?.binding) else {
             self.cards.targets.at.remove(&owner);
@@ -99,8 +66,6 @@ impl<H: Host> Stage<H> {
         self.cards.targets.at.insert(owner, now.or(kept));
     }
 
-    /// The targets of every force of `drawn` (an Area of `owner` at the owner's scale `s`, put
-    /// into `spec`) at its anchor's point plus the offset, once the anchor was resolved.
     pub(super) fn bind_target(
         &self,
         owner: ItemId,
@@ -126,7 +91,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The rows of `items` that the Stage holds, sorted, each once.
     pub(super) fn rows_of(&self, items: &[ItemId]) -> Arc<[Row]> {
         let mut rows: Vec<Row> = items.iter().filter_map(|&i| self.item_row(i)).collect();
         rows.sort_unstable();
@@ -134,8 +98,6 @@ impl<H: Host> Stage<H> {
         Arc::from(rows)
     }
 
-    /// Once per turn: each bound target whose anchor moved takes its new point, and its Area
-    /// follows in Dynamics. Whether anything was sent.
     pub(crate) fn area_targets_due(&mut self) -> bool {
         if self.cards.targets.at.is_empty() {
             return false;
@@ -168,7 +130,6 @@ impl<H: Host> Stage<H> {
         any
     }
 
-    /// Sends Dynamics the bound drawn Areas of `owner` again. Whether one was sent.
     fn send_bound_areas(&mut self, owner: ItemId) -> bool {
         let Some(row) = self.item_row(owner) else {
             return false;

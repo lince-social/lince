@@ -1,8 +1,5 @@
 // non-lean-yet
 
-//! `module_transfer` from Ailuros 15, with two scratch records standing in for
-//! two Cells. Nothing here touches a device, a drive or a credential.
-
 #![cfg(test)]
 
 use lince_ailuros::transfer::{Generation, Transfer, TransferState, Verified};
@@ -14,7 +11,6 @@ fn verified(revision: &str, fill: char) -> Verified {
     }
 }
 
-/// Persist and reload, the way an interruption leaves it.
 fn interrupt(transfer: &Transfer) -> Transfer {
     Transfer::restore(&transfer.record().unwrap()).unwrap()
 }

@@ -1,46 +1,23 @@
-//! Revisioned local source layers (05.T04a's shared-source part, on a flat local root): a supplied
-//! height grid or a supplied mesh, published as a layer with its representation tree, and
-//! authored patches that change the layer without touching its source.
-//!
-//! - **Revisions.** A layer starts at revision 1; each patch makes the next revision and the
-//!   sources' generation moves on. A tile's own revision is the latest patch that reaches its box
-//!   or normal samples ([`Layer::tile_revision`]), so an earlier product stays current for each tile a patch
-//!   misses — a local edit invalidates its tiles, not the layer.
-//! - **Preservation.** The supplied heights and triangles are never rewritten: a layer's height is
-//!   its grid plus its patches, evaluated where a product samples it.
-//! - **Bounds.** A patch widens the tiling's vertical range before any product shows it, so a
-//!   raised hill is never culled by the bound of the unmodified ground (R0487).
-
 use super::id::{Subdivision, TileId};
 use super::tree::{Aabb, Refine, Tileset};
 use crate::math::{DVec3, Vec3};
 use crate::mesh::MeshData;
 use std::sync::Arc;
 
-/// Samples along each side of a height product: 32 × 32 quads.
 pub const HEIGHT_GRID: usize = 33;
-/// Triangles above which a mesh tile divides.
 pub const LEAF_TRIANGLES: usize = 2048;
-/// The deepest level a mesh tiling reaches.
 pub const MESH_LEVELS: u8 = 8;
-/// A mesh tiling's root error as a fraction of its box's side.
 pub const MESH_ROOT_ERROR: f64 = 1.0 / 64.0;
-/// Levels per subtree of the tilings made here.
 const SUBTREE_LEVELS: u8 = 4;
 
-/// A supplied grid of heights, row by row from its low corner (`x` along a row, `y` across rows),
-/// in the layer's frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeightGrid {
-    /// Distance between samples.
     pub spacing: f64,
-    /// Samples along x and along y.
     pub size: [usize; 2],
     pub heights: Arc<[f32]>,
 }
 
 impl HeightGrid {
-    /// A grid, if its sizes agree and every height is finite.
     pub fn new(spacing: f64, size: [usize; 2], heights: Vec<f32>) -> Option<HeightGrid> {
         let ok = spacing.is_finite()
             && spacing > 0.0
@@ -55,7 +32,6 @@ impl HeightGrid {
         })
     }
 
-    /// The covered rectangle `[x0, y0, x1, y1]`.
     pub fn extent(&self) -> [f64; 4] {
         [
             0.0,
@@ -71,7 +47,6 @@ impl HeightGrid {
         self.heights[j * self.size[0] + i]
     }
 
-    /// The height at `(x, y)`, bilinear between samples, clamped to the grid.
     pub fn sample(&self, x: f64, y: f64) -> f64 {
         let fx = (x / self.spacing).clamp(0.0, (self.size[0] - 1) as f64);
         let fy = (y / self.spacing).clamp(0.0, (self.size[1] - 1) as f64);
@@ -83,7 +58,6 @@ impl HeightGrid {
         top * (1.0 - ty) + bottom * ty
     }
 
-    /// The lowest and highest heights.
     pub fn range(&self) -> (f32, f32) {
         self.heights
             .iter()
@@ -91,11 +65,8 @@ impl HeightGrid {
     }
 }
 
-/// An authored change of a height layer: a smooth bump (or dip) of `height` at `centre`, fading to
-/// nothing at `radius`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Patch {
-    /// The layer revision the patch made.
     pub revision: u64,
     pub centre: [f64; 2],
     pub radius: f64,
@@ -113,7 +84,6 @@ impl Patch {
         }
     }
 
-    /// The patch's box in the layer's frame, over all heights.
     pub fn reach(&self) -> Aabb {
         Aabb::new(
             DVec3::new(
@@ -176,7 +146,6 @@ impl Patch {
     }
 }
 
-/// A supplied triangle mesh, in the layer's frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MeshSource {
     pub positions: Arc<[Vec3]>,
@@ -186,7 +155,6 @@ pub struct MeshSource {
 }
 
 impl MeshSource {
-    /// A mesh, if its arrays agree, it has a triangle and every index names a vertex.
     pub fn new(
         positions: Vec<Vec3>,
         normals: Vec<Vec3>,
@@ -209,7 +177,6 @@ impl MeshSource {
         })
     }
 
-    /// The finest level of an arena mesh (an imported model's mesh, for instance).
     pub fn from_mesh_data(data: &MeshData) -> Option<MeshSource> {
         let level = data.levels.first()?;
         let (first, count) = (level.indices.0 as usize, level.indices.1 as usize);
@@ -238,7 +205,6 @@ impl MeshSource {
         self.indices.len() / 3
     }
 
-    /// The centre of triangle `t`.
     pub fn centroid(&self, t: usize) -> Vec3 {
         let i = &self.indices[t * 3..t * 3 + 3];
         (self.positions[i[0] as usize]
@@ -247,7 +213,6 @@ impl MeshSource {
             * (1.0 / 3.0)
     }
 
-    /// The box around the mesh.
     pub fn bounds(&self) -> Aabb {
         let mut lo = Vec3::splat(f32::MAX);
         let mut hi = Vec3::splat(f32::MIN);
@@ -259,24 +224,19 @@ impl MeshSource {
     }
 }
 
-/// What a layer holds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Data {
     Height(HeightGrid),
     Mesh(MeshSource),
 }
 
-/// A layer's id within its sources.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LayerId(pub u32);
 
-/// One published layer. Cheap to clone: a job takes its own copy, so a later patch never changes
-/// what a running job reads.
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub id: LayerId,
     pub name: Arc<str>,
-    /// Where the layer's frame stands in the world.
     pub origin: DVec3,
     pub data: Arc<Data>,
     pub patches: Arc<[Patch]>,
@@ -289,7 +249,6 @@ impl Layer {
         self.patches.iter().map(|p| p.at(x, y)).sum()
     }
 
-    /// A height layer's height at `(x, y)`: its grid plus its patches.
     pub fn height(&self, x: f64, y: f64) -> f64 {
         match &*self.data {
             Data::Height(g) => g.sample(x, y) + self.displacement(x, y),
@@ -297,7 +256,6 @@ impl Layer {
         }
     }
 
-    /// The last patch reaching the tile's box or its normal samples, else 1.
     pub fn tile_revision(&self, tile: TileId) -> u64 {
         let b = self.tileset.bounds_of(tile);
         self.patches
@@ -308,13 +266,11 @@ impl Layer {
             .unwrap_or(1)
     }
 
-    /// Whether a product made at `revision` still shows `tile` as the layer is now.
     pub fn current(&self, tile: TileId, revision: u64) -> bool {
         revision >= self.tile_revision(tile)
     }
 }
 
-/// What publishing or patching refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceError(pub String);
 
@@ -326,7 +282,6 @@ impl std::fmt::Display for SourceError {
 
 impl std::error::Error for SourceError {}
 
-/// The published layers of one local root.
 #[derive(Clone, Debug, Default)]
 pub struct Sources {
     layers: Vec<Layer>,
@@ -339,7 +294,6 @@ impl Sources {
         Sources::default()
     }
 
-    /// Moves on with every publish, patch and removal.
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -352,7 +306,6 @@ impl Sources {
         self.layers.iter().find(|l| l.id == id)
     }
 
-    /// Publishes `data` as a layer standing at `origin`, with its representation tree.
     pub fn publish(
         &mut self,
         name: &str,
@@ -390,8 +343,6 @@ impl Sources {
         Ok(id)
     }
 
-    /// Adds a patch and returns affected tiles coarsest first. Only a patch
-    /// reaching a tile's box can change its geometric error.
     pub fn patch(
         &mut self,
         id: LayerId,
@@ -447,7 +398,6 @@ impl Sources {
         Ok(touched)
     }
 
-    /// Removes a layer.
     pub fn remove(&mut self, id: LayerId) -> bool {
         let before = self.layers.len();
         self.layers.retain(|l| l.id != id);
@@ -459,7 +409,6 @@ impl Sources {
     }
 }
 
-/// The heights a height product of box `b` samples: `HEIGHT_GRID²`, row by row.
 pub fn height_samples(layer: &Layer, b: &Aabb) -> Vec<f64> {
     let n = HEIGHT_GRID;
     let mut out = Vec::with_capacity(n * n);
@@ -473,9 +422,6 @@ pub fn height_samples(layer: &Layer, b: &Aabb) -> Vec<f64> {
     out
 }
 
-/// The largest difference, at the source's own samples inside `b` (and its corners), between the
-/// layer's height and what a height product of `b` shows between its samples: the product's
-/// geometric error.
 pub fn height_error(layer: &Layer, b: &Aabb) -> f32 {
     let Data::Height(g) = &*layer.data else {
         return 0.0;
@@ -518,8 +464,6 @@ pub fn height_error(layer: &Layer, b: &Aabb) -> f32 {
     worst as f32
 }
 
-/// A height layer's quadtree: every tile down to the level whose samples are as close as the
-/// grid's, each with its measured error.
 fn height_tileset(layer: &Layer, g: &HeightGrid) -> Tileset {
     let e = g.extent();
     let (lo, hi) = g.range();
@@ -554,9 +498,6 @@ fn height_tileset(layer: &Layer, g: &HeightGrid) -> Tileset {
     t
 }
 
-/// A mesh layer's octree over a cube around the mesh: a tile divides while it holds more than
-/// [`LEAF_TRIANGLES`] triangle centres; leaves show the mesh exactly (error 0), other tiles take the
-/// implicit error, halving from [`MESH_ROOT_ERROR`] of the cube's side.
 fn mesh_tileset(m: &MeshSource) -> Tileset {
     let b = m.bounds();
     let c = b.centre();

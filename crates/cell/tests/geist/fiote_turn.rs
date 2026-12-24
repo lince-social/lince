@@ -1,5 +1,3 @@
-//! A local scripted provider and the actual Fiote registry. No external
-//! requests, credentials, provider inference or operator conversation.
 use super::*;
 use fiote::{
     provider::{Message, Provider, Reply, ToolCall, ToolDefinition},

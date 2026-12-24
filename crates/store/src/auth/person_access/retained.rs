@@ -4,7 +4,6 @@ use sqlx::{Sqlite, Transaction, query_as};
 use super::{MAX_PERSON_ACCESS_BYTES, MAX_PERSON_ACCESS_ROWS, MAX_READ_FILTER_BYTES};
 use crate::{StoreError, auth::protocol};
 
-/// Person access retained for recovery, including deletion status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RetainedPersonAccess {
     pub person_uid: String,
@@ -14,10 +13,6 @@ pub struct RetainedPersonAccess {
     pub deleted: bool,
 }
 
-/// Reads and validates all retained access rows in the caller's transaction.
-///
-/// # Errors
-/// Rejects corrupt or incomplete snapshots, invalid references, and exceeded limits.
 pub async fn retained_person_access_on(
     transaction: &mut Transaction<'_, Sqlite>,
 ) -> Result<Vec<RetainedPersonAccess>, StoreError> {

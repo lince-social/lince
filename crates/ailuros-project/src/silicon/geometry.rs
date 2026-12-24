@@ -1,6 +1,3 @@
-//! A single editable cell. A terminal is a physical point, never a net
-//! label on a rectangle. Connected components must be recovered from the
-//! drawn material, even when the intended circuit is available.
 use super::{
     library::{Material, Technology},
     models::Circuit,
@@ -50,7 +47,6 @@ impl Rect {
             })
             .sum()
     }
-    /// A shared edge conducts. A point-only contact does not.
     pub fn touches(&self, b: &Self) -> bool {
         self.gap2(*b) == 0 && (0..2).any(|i| self.lo[i].max(b.lo[i]) < self.hi[i].min(b.hi[i]))
     }
@@ -132,9 +128,6 @@ impl Drawing {
             .get(&self.cell)
             .ok_or_else(|| format!("Select an authorized circuit for {}.", self.cell))
     }
-    /// Lay out the intended terminals as two-layer test strips with
-    /// individually removable contacts. This exercise is deliberately
-    /// separate from a foundry's cell master.
     pub fn exercise(tech: &Technology, cell: &str) -> Result<Self, String> {
         let mut d = Self::blank(cell);
         d.exercise_only = true;
@@ -214,8 +207,6 @@ impl Drawing {
     }
 }
 
-/// A revision can select one geometry per physical master. Experimental
-/// drawings outside this selection never replace a routed design.
 pub fn masters(
     s: &Session,
     p: &Process,

@@ -1,7 +1,3 @@
-//! The tabs of a compact group and the switcher's list through the test protocol on the stage
-//! double (parity CG, RS). The Stage's part — telling each group and the session, keeping a strip
-//! in the band at the top of its tile, showing what is asked — is played by the rig (`common`).
-
 mod common;
 
 use common::{Rig, TILE, runs};
@@ -23,8 +19,6 @@ fn start() -> (Rig, Workspace, common::Seeded) {
     (rig, ws, items)
 }
 
-/// Declares elements titled `titles` from id `first` (their rows are not needed: the tabs and the
-/// switcher name them by their titles).
 fn elements(rig: &mut Rig, first: u32, titles: &[&str]) -> Vec<Placed> {
     titles
         .iter()

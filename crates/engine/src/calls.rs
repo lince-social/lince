@@ -24,27 +24,19 @@ pub struct Tracks {
     pub camera: bool,
     pub screen: bool,
     pub shared_audio: bool,
-    /// Agents hosted by this device. No provider secrets or prompts cross the wire.
     #[serde(default)]
     pub fiotes: Vec<String>,
-    /// Applies only to this device in the current call.
     #[serde(default)]
     pub allow_fiotes: bool,
-    /// The screen source is one Park window, published under its guest media grant (stage 026,
-    /// R0284): what both sides' call panels show of the stream. Absent from older peers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowShare>,
 }
 
-/// The longest shared window title, the most guests named as holding input, and the longest name.
 pub const MAX_SHARE_TITLE: usize = 128;
 pub const MAX_CONTROLLERS: usize = 5;
 pub const MAX_CONTROLLER_NAME: usize = 512;
-/// The highest admitted picture rate of a window share.
 pub const MAX_SHARE_RATE_HZ: u32 = 10;
 
-/// A shared Park window as the call's participants see it: its title, the admitted picture rate,
-/// when the grant ends (Unix seconds) and the guests the host lets operate it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowShare {
     pub title: String,
@@ -66,13 +58,8 @@ impl WindowShare {
     }
 }
 
-/// Input events one [`Signal::Input`] carries at most.
 pub const MAX_INPUT_EVENTS: usize = 32;
 
-/// A guest's pointer or key on the window another participant shares (stage 026, R0284), relayed
-/// like any call signal. Points are fractions of the shared picture (0 to 1 across and down);
-/// keys are keysyms with Shift (1), Ctrl (2), Alt (4) and logo (8). The receiving host applies an
-/// event only to its shared window, and only while it has granted this sender input there.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum InputEvent {
     Motion {
@@ -99,8 +86,6 @@ pub enum InputEvent {
 }
 
 impl InputEvent {
-    /// Within bounds: points inside the picture, a pointer button (`BTN_LEFT` to `BTN_TASK`), at
-    /// most ten wheel steps, a 29-bit keysym, only the four modifiers.
     pub fn valid(&self) -> bool {
         let unit = |v: f32| v.is_finite() && (0.0..=1.0).contains(&v);
         let steps = |v: f32| v.is_finite() && v.abs() <= 10.0;
@@ -128,7 +113,6 @@ pub enum Signal {
         line: i32,
         candidate: String,
     },
-    /// A guest's input for the recipient's shared window: one to [`MAX_INPUT_EVENTS`] events.
     Input(Vec<InputEvent>),
 }
 
@@ -263,8 +247,6 @@ pub(crate) struct Calls {
 }
 
 impl Calls {
-    /// Check and arm under the same lock as start. A rebind replaces the old idle
-    /// waiter. Dropping the engine also closes the channel and releases the task.
     pub(crate) fn wait_if_idle(&mut self) -> Option<oneshot::Receiver<()>> {
         if !self.active.is_empty() {
             return None;

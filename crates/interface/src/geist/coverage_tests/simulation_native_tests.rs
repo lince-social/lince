@@ -1,5 +1,3 @@
-//! Carry each reviewed Castle command through the real adapter on a synthetic
-//! Cell. Replies return to the same mounted Castle before its next operation.
 use super::*;
 use crate::adapter::{runs::{self, Heard, Runs}, spaces::SimulationFixture};
 use lince_content::{bus::{Body, Envelope, Receipt, Request as Bus}, vocab::Lod};

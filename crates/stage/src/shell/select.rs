@@ -1,24 +1,3 @@
-//! The selection (design: `05al` §1–§3; DECISIONS.md DS-35): the elements the user selected, in
-//! the order selected, kept by the Stage. Nothing about it reaches the elements themselves; Content
-//! hears the list (`UiEvent::Selection`) for the edit panel.
-//!
-//! What is built — the smallest path to removing an element:
-//! - **Edit mode:** a press that moves or resizes an element (its body or an edge, not one of its
-//!   controls) selects it, unless it is selected already; a click on the canvas background (a
-//!   press released within 4 px) clears the selection.
-//! - **Both modes:** a `Ctrl` + right click selects the element under the pointer, or clears the
-//!   selection over the background.
-//! - **Normal mode:** a left press on the canvas clears the selection. A press on an element
-//!   pinned to the screen does not: a toolbar's button acts on the selection.
-//! - Starting a selection clears the keyboard focus (`05al` §1).
-//! - With no keyboard focus, no capture and no modal (a field types its own keys): `Delete`, the
-//!   default binding of `DELETE_SELECTION`, sends `UiEvent::DeleteRequest` with the selected items,
-//!   for the delete dialog; `Escape` clears the selection. `ShellRequest::Command` runs the same
-//!   command for a button or the palette.
-//!
-//! Not yet: groups and companions, the live rectangle, outlines in the marks stream, moving and
-//! resizing the selection together, the 3D view.
-
 use crate::host::Host;
 use crate::input::bindings::CHORD_MODS;
 use crate::input::gesture::{Gesture, Mode};
@@ -31,8 +10,6 @@ use lince_wire::screen::command;
 use lince_wire::{GroupId, ItemId, Keysym, Mods, UiEvent, WindowId, button};
 use std::collections::HashMap;
 
-/// Ask via the same confirmation path as closing a selected program. A
-/// persisted scene item has no equivalent to a program's close request.
 fn focused_close(target: Target) -> UiEvent {
     match target {
         Target::Program(window) => UiEvent::DeleteRequest {
@@ -46,16 +23,10 @@ fn focused_close(target: Target) -> UiEvent {
     }
 }
 
-/// Device px a press may travel and still be a click (`02e` §10.2).
 pub const CLICK_PX: f64 = 4.0;
 
-/// The colour of the selection's outlines and of the live rectangle until the Program gives the
-/// theme's "Accent and focus" ([`crate::stage::Stage::set_outline_colour`]), as the old
-/// interface drew them: Lince Dark's accent, premultiplied RGBA8 as the wire writes it (R in the
-/// least significant byte).
 pub const OUTLINE_COLOUR: u32 = 0xFFF1_6663;
 
-/// The selected rows, in the order selected, with a bit per row.
 #[derive(Debug, Default)]
 pub struct Selection {
     rows: Vec<Row>,
@@ -63,7 +34,6 @@ pub struct Selection {
 }
 
 impl Selection {
-    /// The selected rows, in the order selected.
     pub fn rows(&self) -> &[Row] {
         &self.rows
     }
@@ -72,14 +42,12 @@ impl Selection {
         self.rows.is_empty()
     }
 
-    /// Whether `row` is selected: O(1).
     pub fn contains(&self, row: Row) -> bool {
         self.bits
             .get((row >> 6) as usize)
             .is_some_and(|w| w & (1u64 << (row & 63)) != 0)
     }
 
-    /// Replaces the selection with `rows` (duplicates kept once). Returns whether it changed.
     pub fn set(&mut self, rows: &[Row]) -> bool {
         let mut new: Vec<Row> = Vec::with_capacity(rows.len());
         for &r in rows {
@@ -106,7 +74,6 @@ impl Selection {
         true
     }
 
-    /// A row that went away leaves the selection. Returns whether it was in it.
     pub fn remove(&mut self, row: Row) -> bool {
         if !self.contains(row) {
             return false;
@@ -119,9 +86,6 @@ impl Selection {
     }
 }
 
-/// Groups (`05al` §1, §7; DS-50): members are selected, moved and resized as one figure, and
-/// never collide with each other in Dynamics; nothing is drawn differently. The ids are the
-/// Stage's (Dynamics' collision groups take the same ones); a saved group keeps its scene id.
 #[derive(Debug, Default)]
 pub(crate) struct Groups {
     of: HashMap<Row, GroupId>,
@@ -131,22 +95,18 @@ pub(crate) struct Groups {
 }
 
 impl Groups {
-    /// The group of `row`.
     pub(crate) fn of(&self, row: Row) -> Option<GroupId> {
         self.of.get(&row).copied()
     }
 
-    /// The members of group `g`, in the order they joined.
     pub(crate) fn members(&self, g: GroupId) -> &[Row] {
         self.members.get(&g).map_or(&[], |m| m.as_slice())
     }
 
-    /// The scene id of group `g`, when it is saved.
     pub(crate) fn pid(&self, g: GroupId) -> Option<Pid> {
         self.pids.get(&g).copied()
     }
 
-    /// A new group of `rows`, each taken out of the group it was in; `pid`: its scene id.
     pub(crate) fn make(&mut self, rows: &[Row], pid: Option<Pid>) -> GroupId {
         self.next += 1;
         let g = self.next;
@@ -165,12 +125,10 @@ impl Groups {
         g
     }
 
-    /// The group saved as scene group `pid`, if one is on the Stage.
     pub(crate) fn with_pid(&self, pid: Pid) -> Option<GroupId> {
         self.pids.iter().find(|&(_, &p)| p == pid).map(|(&g, _)| g)
     }
 
-    /// `row` joins group `g` (an undo's replay, DS-84), leaving the group it was in.
     pub(crate) fn join(&mut self, row: Row, g: GroupId) {
         if self.of(row) == Some(g) || !self.members.contains_key(&g) {
             return;
@@ -182,7 +140,6 @@ impl Groups {
         }
     }
 
-    /// `row` leaves its group, which is returned; a group left empty is forgotten.
     pub(crate) fn leave(&mut self, row: Row) -> Option<GroupId> {
         let g = self.of.remove(&row)?;
         if let Some(m) = self.members.get_mut(&g) {
@@ -196,8 +153,6 @@ impl Groups {
     }
 }
 
-/// Why `GROUP` refuses `rows` (`05al` §1: at least two, all under one parent — one workspace on the
-/// Stage — none pinned to the screen), in that order; `None`: it may group them.
 pub(crate) fn group_refusal(
     workspaces: &[u8],
     pinned: impl Fn(u8) -> bool,
@@ -215,8 +170,6 @@ pub(crate) fn group_refusal(
 }
 
 impl<H: Host> Stage<H> {
-    /// The selected items, in the order selected: native items not hidden (the selected program
-    /// windows are [`Stage::selected_windows`]).
     pub fn selection(&self) -> Vec<ItemId> {
         let pl = &self.shell.placements;
         self.seat
@@ -231,8 +184,6 @@ impl<H: Host> Stage<H> {
             .collect()
     }
 
-    /// The selected program windows, in the order selected: mapped ones (an unmapped window
-    /// leaves the selection).
     pub fn selected_windows(&self) -> Vec<WindowId> {
         let pl = &self.shell.placements;
         self.seat
@@ -247,8 +198,6 @@ impl<H: Host> Stage<H> {
             .collect()
     }
 
-    /// Selects `rows`, replacing the selection; starting a selection clears the keyboard focus.
-    /// Content hears the new list.
     pub(crate) fn select_rows(&mut self, rows: &[Row]) {
         if !rows.is_empty() {
             self.set_focus(Target::None, false);
@@ -258,14 +207,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Clears the selection; Content hears it.
     pub(crate) fn clear_selection(&mut self) {
         if self.set_selected(&[]) {
             self.selection_changed();
         }
     }
 
-    /// A row that went away leaves the selection.
     pub(crate) fn unselect_row(&mut self, row: Row) {
         if self.seat.selection.contains(row) {
             let old = self.seat.selection.rows().to_vec();
@@ -275,8 +222,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Replaces the selection with `rows`, silently (Content is told by the caller, or once at the
-    /// end of a live rectangle); the outlines follow. Returns whether it changed.
     pub(crate) fn set_selected(&mut self, rows: &[Row]) -> bool {
         let old = self.seat.selection.rows().to_vec();
         let selectable;
@@ -303,9 +248,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The selection changed from `old` (DS-49): each workspace a changed row belongs to outlines
-    /// its selected rows anew (`MarksSrc::outlines`, its marks stream to re-encode), and each
-    /// changed row's box is damaged (its outline lies inside it). O(changed + selection).
     fn outlines_changed(&mut self, old: &[Row]) {
         let mut changed: Vec<Row> = old
             .iter()
@@ -351,7 +293,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A selected row changed size: its outline is re-encoded (DS-49).
     pub(crate) fn selected_resized(&mut self, row: Row) {
         let selected = self.seat.selection.contains(row);
         if let Some(&ws) = self.shell.placements.workspace.get(row as usize)
@@ -364,9 +305,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The live rectangle of view `view`'s workspace is `rect` (world x0, y0, x1, y1), or gone
-    /// (DS-49): the marks stream re-encodes it, and the border it left and the one it has are
-    /// damaged.
     pub(crate) fn set_live_rect(&mut self, view: u32, rect: Option<[f64; 4]>) {
         let Some(ws) = self.shell.views.get(view as usize).map(|v| v.workspace) else {
             return;
@@ -390,8 +328,6 @@ impl<H: Host> Stage<H> {
         self.area_watch_follow();
     }
 
-    /// `DELETE_SELECTION`: the selected items and program windows go to the delete dialog
-    /// (`UiEvent::DeleteRequest`); nothing when none is selected.
     pub(crate) fn delete_selection(&mut self) {
         let (items, windows) = (self.selection(), self.selected_windows());
         if !items.is_empty() || !windows.is_empty() {
@@ -399,8 +335,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Runs a Stage command (a binding, `ShellRequest::Command`). Returns whether the Stage runs
-    /// it.
     pub(crate) fn run_command(&mut self, cmd: u32) -> bool {
         match cmd {
             command::DELETE_SELECTION => self.delete_selection(),
@@ -425,8 +359,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// `rows` with their groups made whole (`05al` §1: selecting an element selects its group):
-    /// each row followed by the other members of its group not listed yet, hidden ones left out.
     pub(crate) fn with_groups(&self, rows: &[Row]) -> Vec<Row> {
         let pl = &self.shell.placements;
         let mut out: Vec<Row> = Vec::with_capacity(rows.len());
@@ -446,10 +378,6 @@ impl<H: Host> Stage<H> {
         out
     }
 
-    /// `GROUP` (`05al` §1, §7; DS-50): the selection, its groups made whole, becomes one group —
-    /// refused, with the rule that failed told to Content, for fewer than two elements, elements of
-    /// several workspaces, or elements pinned to the screen. The groups it touches merge into the
-    /// new one and end. One saved action; Dynamics hears the members' group.
     fn group_selection(&mut self) {
         let rows = self.with_groups(self.seat.selection.rows());
         let spaces: Vec<u8> = rows
@@ -488,8 +416,6 @@ impl<H: Host> Stage<H> {
         self.select_rows(&rows);
     }
 
-    /// `UNGROUP`: every group the selection touches ends; its members stay selected. One saved
-    /// action.
     fn ungroup_selection(&mut self) {
         let mut groups: Vec<GroupId> = Vec::new();
         for &r in self.seat.selection.rows() {
@@ -511,8 +437,6 @@ impl<H: Host> Stage<H> {
         self.save_groups(None, &members, &ended);
     }
 
-    /// `DETACH`: the first selected element in a group leaves it and becomes the selection; a group
-    /// left with one member ends. One saved action.
     fn detach_selected(&mut self) {
         let Some(row) = self
             .seat
@@ -542,8 +466,6 @@ impl<H: Host> Stage<H> {
         self.select_rows(&[row]);
     }
 
-    /// The Program's: `rows` form one group, saved as scene group `pid` (at load, from the scene's
-    /// `Placement::group`; each row leaves the group it was in). Nothing is saved.
     pub fn group_rows(&mut self, rows: &[Row], pid: Option<Pid>) {
         let rows: Vec<Row> = rows
             .iter()
@@ -559,34 +481,20 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Binds a chord to a Stage command (`lince_wire::screen::command`), or unbinds it with
-    /// `None`. By default `Delete` deletes the selection.
     pub fn set_binding(&mut self, mods: Mods, keysym: Keysym, cmd: Option<u32>) {
         self.seat
             .bindings
             .bind(crate::input::bindings::Chord::new(mods, keysym), cmd);
     }
 
-    /// Marks the commands a held chord sends again (DS-118): while the chord's key stays down and
-    /// no other key is pressed or released, a marked command the Stage does not run itself goes to
-    /// Content again after the keyboard's repeat delay, then at its rate (the old
-    /// `host/src/external.rs`: brightness and volume). Nothing repeats while the rate is 0.
     pub fn set_repeating_commands(&mut self, commands: &[u32]) {
         self.seat.bindings.set_repeating(commands);
     }
 
-    /// Marks the commands whose chord with Ctrl or Alt runs while an element holds the keyboard
-    /// (a program window keeps its keys), as the old interface's configured
-    /// shortcuts did: `Ctrl+K` opens the Operation palette from a field.
     pub fn set_global_commands(&mut self, commands: &[u32]) {
         self.seat.bindings.set_global(commands);
     }
 
-    /// Step 4 of the key order (`05d` §6): whether the Stage's own bindings take the key. Never
-    /// during a capture, a modal or a program's drag; with keyboard focus, only a chord with the
-    /// logo key that text editing does not keep (DS-56): a field types its own `Delete` and
-    /// `Escape`. `Escape` clears a selection; a bound chord runs its command on the press (Content's
-    /// commands go to Content), and its release is taken with it.
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
         self.seat.bindings.held_cancel();
         if !pressed && self.camera_key_released(keysym) {
@@ -651,12 +559,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Whether a chord with the logo key that text editing keeps (`05d` §6: the logo key with
-    /// `BackSpace`, an arrow, `A`…) passes keyboard focus `focus` to the binding table all the same
-    /// (DS-113): no text field has the keyboard — Content reports a focused field's input-method
-    /// state — so nothing would edit with it, and a chord bound to it runs: "Focus / Unfocus" is
-    /// `Mod+Backspace` by default, and must run while something is focused. Unbound, the key goes
-    /// on to the focus.
     fn editing_chord_passes(&self, focus: Target, mods: Mods) -> bool {
         if mods.0 & Mods::SUPER == 0 {
             return false;
@@ -667,11 +569,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether a key bound to a held camera command (`command::CAMERA_*`) passes keyboard focus
-    /// `focus` to the binding table (DS-75): the focus is an element, and no text field of it has
-    /// the keyboard — Content reports a focused field's input-method state (`Txn::ime`), so a field
-    /// keeps its `W`; a program window keeps every key. The table then takes it only over a canvas
-    /// in 3D (`camera_key_pressed`), else it goes on to the focus.
     fn camera_key_passes(&self, focus: Target, mods: Mods, keysym: Keysym) -> bool {
         let Target::Native(item) = focus else {
             return false;
@@ -686,11 +583,6 @@ impl<H: Host> Stage<H> {
             .is_some()
     }
 
-    /// What a press of `btn` that starts gesture `g` does to the selection, before the gesture
-    /// starts: in edit mode a move or a resize by the left or the right button selects its element
-    /// (unless selected already), as the old interface's edit mode did; in normal mode a left
-    /// press on the canvas clears it (one on an element pinned to the screen, `on_screen`, does
-    /// not).
     pub(crate) fn press_selection(
         &mut self,
         g: Gesture,
@@ -717,7 +609,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether a release at `pos` (device px) ends a click: within [`CLICK_PX`] of the press.
     pub(crate) fn released_as_click(&self, pos: [f64; 2]) -> bool {
         let p = self.seat.press_at;
         (pos[0] - p[0]).hypot(pos[1] - p[1]) < CLICK_PX

@@ -1,6 +1,3 @@
-//! The requested rate closes the loop on the selected Powered travel
-//! assembly. Only this simulator consumes virtual duty values. Changing
-//! the view, opening saved data and swapping a pod never grants motion.
 use super::refine::{self, Body};
 mod comparison;
 mod faults;
@@ -584,8 +581,6 @@ mod expiry {
     }
 }
 
-/// Read the current installed profile and the trace of each independent
-/// stop study. This path never constructs a serial transport or activation.
 pub(in crate::driver::ailuros_project) fn acceptance(
     s: &Session,
     limits_id: &str,

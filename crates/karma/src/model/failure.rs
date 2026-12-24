@@ -2,7 +2,6 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, de};
 
-/// The stable category of a Karma failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum FailureCode {
@@ -26,7 +25,6 @@ pub enum FailureCode {
     EngineFault,
 }
 
-/// The condition under which a failed operation may be retried.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RetryDisposition {
@@ -39,16 +37,11 @@ pub enum RetryDisposition {
     OperatorRequired,
 }
 
-/// A validated JSON pointer to the value associated with a failure.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
 pub struct FailurePath(String);
 
 impl FailurePath {
-    /// Validates and stores a pointer. The empty string denotes the root.
-    ///
-    /// # Errors
-    /// Rejects malformed JSON pointers and pointers containing control characters.
     pub fn new(path: impl Into<String>) -> Result<Self, KarmaBoundaryError> {
         let path = path.into();
         if valid_json_pointer(&path) {
@@ -98,7 +91,6 @@ impl<'de> Deserialize<'de> for FailurePath {
     }
 }
 
-/// A recorded failure with diagnostic and recovery information.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KarmaFailure {
     pub code: FailureCode,
@@ -108,7 +100,6 @@ pub struct KarmaFailure {
     pub retry: RetryDisposition,
 }
 
-/// An error validating an input or definition at a Karma boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KarmaBoundaryError {
     pub code: FailureCode,

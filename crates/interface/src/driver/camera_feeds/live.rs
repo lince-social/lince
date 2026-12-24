@@ -1,26 +1,3 @@
-//! Consume only frames admitted by the Ailuros iroh receiver. Its Signal
-//! subscription controls demand, authenticates the device and retains just
-//! the newest encoded picture. Reframe those bytes for the ESP wire parser.
-//!
-//! Each turn also takes one leased observation of the head (Ailuros 16): its sensor occurrence,
-//! installation, calibration revision, sequence, and the capture the Cell's receiver placed on
-//! its own monotonic clock when the frame arrived, with the clock mapping's offset, drift and
-//! bound ([`engine::ailuros::receiver::Receiver::picture_timing`]). The verdict shown beside the
-//! feed is the whole-interval one — the age on the receiver's clock plus its bound against the
-//! freshness limit, never the midpoint — so a frame the receiver did not time, from a camera
-//! that declares no clock uncertainty, reads as unusable for control instead of fresh. The
-//! session remembers what it was offered (`lince_av`'s `Admission`): a frame seen again keeps
-//! the capture time it first came with, and a reversed sequence or a capture behind one already
-//! seen is unusable for control, with its reason.
-//!
-//! The stop control is a button of this ordinary panel and the `stop` channel it writes to
-//! ([`local_stop`]): it needs no projected view, so losing the projection does not take the stop
-//! away.
-//!
-//! The same session serves a bound placement of an Ailuros project (Ailuros 03 **Bind device**):
-//! [`panel`] draws the preview and the status, and [`start`] runs the session for the placement's
-//! [`Target`] — its Signal, occurrence, unit and session — posting each observation's measured age
-//! as a [`Seen`] beside the feed.
 mod inspection;
 #[cfg(test)]
 mod offline_tests;
@@ -108,45 +85,24 @@ struct Ui {
     poster: Poster,
     status: Signal<Arc<str>>,
     key: ImageKey,
-    /// Where a bound placement's view takes each observation's measured age, when one asked.
     worker: Option<Worker>,
 }
 
-/// The newest frame the Cell's receiver accepted for a bound placement, as the session beside the
-/// feed takes it: who signed it and where its capture lies on the receiver's clock (both from
-/// the receiver, never from the frame), its age on that clock now with the whole bound, and why
-/// the session refuses it as an observation of the bound unit, if it does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Seen {
     pub(crate) sequence: u64,
-    /// The device's own capture stamp, Unix milliseconds.
     pub(crate) captured_at_ms: i64,
     pub(crate) content_type: String,
-    /// `None` when the producer is not an authenticated device.
     pub(crate) source: Option<engine::ailuros::receiver::Sourced>,
     pub(crate) age_ns: u64,
-    /// Local observation instant. The Cell receiver has its own clock origin.
     pub(crate) measured_at_ns: u64,
-    /// The bound on the capture time; `None` without receiver timing.
     pub(crate) error_ns: Option<u64>,
-    /// The whole-interval verdict against the placement's limit, in words.
     pub(crate) verdict: String,
-    /// Why the frame is not an observation of the bound unit, if it is not.
     pub(crate) refused: Option<String>,
-    /// The frame as it arrived, for a sample the operator consents to keep.
     pub(crate) bytes: Arc<[u8]>,
-    /// The frame as an observation of the bound unit (Ailuros 16): its sensor occurrence and
-    /// unit, its installation, the calibration revision it was taken under, its sequence, its
-    /// capture on the receiver's clock with that clock mapping's offset, drift and bound, and
-    /// its validity window. `None` when the receiver placed no capture time.
     pub(crate) observation: Option<Observation<()>>,
 }
 
-/// A frame of the unit `bound` at `sensor` as a live observation: its installation, the
-/// calibration revision it is observed under, its sequence, its capture where the Cell's
-/// receiver placed it on this process's monotonic clock (`timing`: the clock mapping's offset,
-/// drift and bound), and the window it is valid for: from the earliest it can have been
-/// captured, for the whole bound on either side and the placement's limit after it.
 pub(crate) fn observation(
     sensor: SensorRef,
     installation: &str,
@@ -167,7 +123,6 @@ pub(crate) fn observation(
     }
 }
 
-/// The receiver's placement of a capture, as an observation carries it.
 pub(crate) fn capture(timing: &engine::ailuros::receiver::Timing) -> Capture {
     Capture {
         device_ns: timing.device_ns,
@@ -178,27 +133,20 @@ pub(crate) fn capture(timing: &engine::ailuros::receiver::Timing) -> Capture {
     }
 }
 
-/// What a bound placement's session admits: its binding, resolved on this Cell before the first
-/// frame and every second after, and the interface it expects.
 #[derive(Clone)]
 pub(crate) struct Bound {
     pub(crate) binding: lince_ailuros::bench::Binding,
     pub(crate) content_type: String,
     pub(crate) limit_ns: u64,
-    /// The calibration revision the unit is observed under (`lince_ailuros::sensing::revision`).
     pub(crate) calibration: String,
 }
 pub(crate) const PREVIEW: [u32; 2] = [192, 108];
 const VIEWERS: [Viewer; 3] = [Viewer(1), Viewer(2), Viewer(3)];
-/// The freshness limit a control consumer takes an observation under (Ailuros 16's synthetic
-/// 100 ms).
 const FRESH_NS: u64 = 100_000_000;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-/// The local stop, reachable without the projected view: it writes to the session's stop channel
-/// and reads nothing of the display. `false` when the session has already ended.
 pub(crate) fn local_stop(stop: &mpsc::Sender<()>) -> bool {
     stop.try_send(()).is_ok()
 }
@@ -219,7 +167,6 @@ impl Ui {
         });
     }
 
-    /// Posts one observation's measured age, or `None` once the session ended.
     fn seen(&self, seen: Option<Seen>) {
         if let Some(worker) = &self.worker { worker.seen(seen); }
     }
@@ -231,18 +178,12 @@ struct Camera {
     handle: tokio::runtime::Handle,
     signal: String,
     place: u64,
-    /// The sensor occurrence and unit each observation names, and the installation (placement
-    /// and session) it is taken under.
     occurrence: String,
     unit: String,
     installation: String,
-    /// The binding a bound placement's session admits frames for; `None` for the Laboratory's
-    /// own camera panel.
     bound: Option<Bound>,
 }
 impl Camera {
-    /// Resolves the bound placement's binding against this Cell's enrolment now, answering the
-    /// key epoch its frames must be signed under.
     fn resolve(&self) -> Result<Option<i64>, String> {
         let Some(bound) = &self.bound else {
             return Ok(None);
@@ -264,7 +205,6 @@ impl Camera {
         bound.binding.resolve(found.as_ref()).map(Some)
     }
 
-    /// The newest accepted frame of `channel`, taken as an observation of the bound unit.
     fn seen(&self, channel: &Channel, resolved: Option<i64>) -> Option<Seen> {
         let (bound, resolved) = (self.bound.as_ref()?, resolved?);
         let value = channel.snapshot().value?;
@@ -679,31 +619,20 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     );
 }
 
-/// The live view of a bound placement: the preview the session paints, the lines it reports and
-/// the measured age of its latest observation.
 pub(crate) struct Panel {
-    /// The preview image, which a bound USB camera's session paints too.
     pub(crate) key: ImageKey,
-    /// The preview's node, where `Calibrate sensor` marks a reference point (Ailuros 16). Every
-    /// session paints the whole frame scaled into it, so a press at a fraction of its width and
-    /// height is that fraction of the frame's.
     pub(crate) preview: NodeIdx,
     blank: Vec<u8>,
     pub(crate) status: Signal<Arc<str>>,
     pub(crate) seen: Signal<Option<Seen>>,
 }
 
-/// Which camera a bound placement watches, and the identity its observations are taken under.
 pub(crate) struct Target {
-    /// The placement, as the observations name their sensor occurrence.
     pub(crate) occurrence: String,
-    /// The placement under its current session.
     pub(crate) installation: String,
-    /// The binding and the interface the session admits frames for.
     pub(crate) bound: Bound,
 }
 
-/// Draws the preview and the `Live camera` line under `parent`, for [`start`] to fill.
 pub(crate) fn panel(w: &mut World, parent: NodeIdx) -> Option<Panel> {
     use image::ImageEncoder;
     let mut png = Vec::new();
@@ -749,9 +678,6 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx) -> Option<Panel> {
     })
 }
 
-/// Runs the camera session for `target`, painting into `panel`, and answers its local stop
-/// ([`local_stop`]). Nothing is enabled here: the Cell's receiver and the device's own access
-/// decide, every second, whether frames still arrive ([`Camera::run`]).
 pub(in crate::driver) fn start(
     w: &mut World,
     panel: &Panel,

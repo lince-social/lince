@@ -8,7 +8,6 @@ fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-12
 }
 
-/// Fixture B49 synced into a takeoff with both meshes loaded, read once.
 fn counted() -> (LampRoom, Takeoff) {
     let room = lamp_room();
     let mut takeoff = Takeoff::new(Recipe::parts());
@@ -71,8 +70,6 @@ fn the_cube_is_closed_and_the_box_is_open() {
     assert_eq!(measure(&degenerate), Measured::Invalid);
 }
 
-/// CNT.W01, first check: three copies of the housing, two inside a module placed twice, count
-/// five.
 #[test]
 fn five_housings_through_nesting() {
     let (room, mut takeoff) = counted();
@@ -109,9 +106,6 @@ fn five_housings_through_nesting() {
     );
 }
 
-/// CNT.W01, second check: deleting one module placement drops the count by two and recomputes
-/// nothing else: no definition's tally and no mesh measure runs, the shade's line runs and keeps
-/// its value.
 #[test]
 fn deleting_a_module_placement_drops_two_and_recomputes_nothing_else() {
     let (mut room, mut takeoff) = counted();
@@ -181,8 +175,6 @@ fn deleting_a_module_placement_drops_two_and_recomputes_nothing_else() {
     );
 }
 
-/// CNT.W01, third check: the count needs no display geometry. Unloading the meshes marks no
-/// count, and the counts read the same; only the measures become unknown.
 #[test]
 fn unloading_the_meshes_leaves_the_counts() {
     let (room, mut takeoff) = counted();

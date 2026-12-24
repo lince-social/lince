@@ -1,27 +1,3 @@
-//! Copper pours, thermal reliefs and keepouts on a KiCad board (Ailuros 11, "Support … copper
-//! pours, thermal reliefs and keepouts").
-//!
-//! A **pour** is a KiCad `(zone ...)` on a net: the outline the builder drew and the copper that
-//! fills it. A **keepout** is a rule area, a zone with `(keepout ...)` that forbids tracks, vias,
-//! pads, pours or footprints inside its outline on its layers. [`zone_node`] writes either as
-//! KiCad 10 stores it; [`Change::AddZone`] places it and [`Change::SetZoneFill`] replaces a
-//! pour's fill.
-//!
-//! **Filling** ([`fill_layer`]) is computed, not copied: the outline is laid on a grid of
-//! [`CELL`] squares and a square is copper only when the whole square keeps the pour's clearance
-//! from every piece of copper of another net, every unplated hole and slot, every keepout that
-//! forbids pours on that layer, keeps the edge clearance from every board edge and cutout, and
-//! lies inside the pour's outline. A square is tested by the distance from its centre grown by
-//! half its diagonal, so the clearance is never undercut; the copper is at most one diagonal
-//! short of what an exact offset would give. Copper of the pour's own net is joined two ways: a
-//! track, a via and a pad connected solid are simply covered; a pad with a **thermal relief** is
-//! ringed by the thermal gap and joined by four spokes of the thermal bridge width along the
-//! pad's own axes, turned with the pad. Copper thinner than the minimum width is opened away
-//! (eroded and grown back by half of it), and any island of fill that touches no copper of its
-//! net is removed, as KiCad removes it. Pours are filled from the highest priority down, each
-//! keeping clear of the fill of other nets already laid. The fill is written as rectangles, one
-//! per run of squares, which touch edge to edge so the copper partition
-//! ([`BoardFile::islands`]) reads them as one piece.
 use crate::kicad::board::{BoardFile, ItemRef, Keepout, PadConnection, PourSettings, Shape, Zone};
 use crate::kicad::edit::{self, Change, Edit, Target};
 use crate::kicad::footprint::{DrillHole, PadKind};
@@ -31,29 +7,18 @@ use crate::kicad::{nm_to_mm, rotate};
 use crate::{Point, Result};
 use std::collections::BTreeMap;
 
-/// The fill grid's square, nm (0.1 mm).
 pub const CELL: i64 = 100_000;
-/// The most squares one pour layer is filled over.
 pub const MAX_CELLS: usize = 4_000_000;
-/// The most rectangles one pour layer's fill is written as.
 pub const MAX_FILL_POLYGONS: usize = 4096;
-/// Half a square's diagonal, rounded up: how far a square reaches from its centre.
 pub const REACH: i64 = 70_711;
 
-/// A zone to draw: a pour when `keepout` is `None`, a rule area otherwise.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ZoneDraft {
-    /// The pour's net; `None` for a keepout.
     pub net: Option<String>,
-    /// The copper layers it covers.
     pub layers: Vec<String>,
-    /// The outline, 3 to [`crate::MAX_OUTLINE`] corners in drawing order.
     pub outline: Vec<Point>,
-    /// What a keepout forbids.
     pub keepout: Option<Keepout>,
-    /// How a pour is filled.
     pub settings: PourSettings,
-    /// The fill, each polygon on one layer; empty for a keepout.
     pub fills: Vec<(String, Vec<Point>)>,
 }
 
@@ -71,7 +36,6 @@ fn pts(points: &[Point]) -> Node {
     )
 }
 
-/// The `(filled_polygon ...)` of one fill polygon.
 pub(crate) fn filled_node(layer: &str, points: &[Point]) -> Node {
     Node::list(
         "filled_polygon",
@@ -82,7 +46,6 @@ pub(crate) fn filled_node(layer: &str, points: &[Point]) -> Node {
     )
 }
 
-/// The `(zone ...)` KiCad 10 stores for `zone`, or why it is no zone.
 pub(crate) fn zone_node(zone: &ZoneDraft, uuid: &str) -> Result<Node> {
     let n = zone.outline.len();
     if !(3..=crate::MAX_OUTLINE).contains(&n) {
@@ -192,7 +155,6 @@ pub(crate) fn zone_node(zone: &ZoneDraft, uuid: &str) -> Result<Node> {
     Ok(Node::list("zone", items))
 }
 
-/// Twice the signed area a polygon encloses.
 fn area2(points: &[Point]) -> i128 {
     let n = points.len();
     (0..n)
@@ -203,7 +165,6 @@ fn area2(points: &[Point]) -> i128 {
         .sum()
 }
 
-/// A grid of [`CELL`] squares over a box of the board.
 struct Grid {
     origin: Point,
     nx: usize,
@@ -233,7 +194,6 @@ impl Grid {
             self.origin[1] + j as i64 * CELL + CELL / 2,
         ]
     }
-    /// Every square whose centre lies within `reach` of `shape`.
     fn each_near(&self, shape: &Shape, reach: i64, mut f: impl FnMut(usize)) {
         let (lo, hi) = shape.bounds();
         let i0 = (lo[0] - reach - self.origin[0]).div_euclid(CELL).max(0);
@@ -259,8 +219,6 @@ impl Grid {
     }
 }
 
-/// The hole of an unplated pad as a copper-free shape: a disc, or a capsule for a slot turned
-/// with its pad.
 pub(crate) fn hole_shape(at: Point, hole: DrillHole, rotation_mdeg: i32) -> Shape {
     match hole {
         DrillHole::Circle(d) => Shape::Disc {
@@ -280,7 +238,6 @@ pub(crate) fn hole_shape(at: Point, hole: DrillHole, rotation_mdeg: i32) -> Shap
     }
 }
 
-/// Every unplated hole and slot of `board`, named, as the shape no copper may reach.
 pub(crate) fn unplated_holes(board: &BoardFile) -> Vec<(String, Shape)> {
     let mut out = Vec::new();
     for placement in board.placements() {
@@ -306,7 +263,6 @@ pub(crate) fn unplated_holes(board: &BoardFile) -> Vec<(String, Shape)> {
     out
 }
 
-/// The keepouts of `board` that forbid `what` on `layer`, named, as their outline polygons.
 pub(crate) fn keepouts(
     board: &BoardFile,
     layer: &str,
@@ -329,7 +285,6 @@ pub(crate) fn keepouts(
         .collect()
 }
 
-/// The edges of the board's outline and cutouts.
 pub(crate) fn edges(board: &BoardFile) -> Result<Vec<(Point, Point)>> {
     let (outline, cutouts) = frame::outline(board)?;
     let mut out = Vec::new();
@@ -342,7 +297,6 @@ pub(crate) fn edges(board: &BoardFile) -> Result<Vec<(Point, Point)>> {
     Ok(out)
 }
 
-/// A fill already laid this round, which pours of lower priority keep clear of.
 #[derive(Clone, Debug)]
 pub struct Laid {
     pub net: String,
@@ -350,7 +304,6 @@ pub struct Laid {
     pub polygons: Vec<Vec<Point>>,
 }
 
-/// How a pad of a pour's own net joins it, after the pad's own `(zone_connect n)`.
 fn joining(board: &BoardFile, zone: &Zone, pad_node: usize, through: bool) -> PadConnection {
     let own = board
         .source()
@@ -372,8 +325,6 @@ fn joining(board: &BoardFile, zone: &Zone, pad_node: usize, through: bool) -> Pa
     }
 }
 
-/// The fill of pour `zone` on `layer` of `board`, as rectangles: see the module notes. `laid`
-/// holds the fills of higher priority laid this round; `edge` is the copper-to-edge clearance.
 pub fn fill_layer(
     board: &BoardFile,
     zone: &Zone,
@@ -565,8 +516,6 @@ pub fn fill_layer(
     Ok(polygons)
 }
 
-/// `mask` eroded and grown back by a square of `radius` squares each way: what survives is
-/// every part at least `2 radius + 1` squares wide.
 fn open(mask: &[bool], nx: usize, ny: usize, radius: usize) -> Vec<bool> {
     if radius == 0 {
         return mask.to_vec();
@@ -603,8 +552,6 @@ fn open(mask: &[bool], nx: usize, ny: usize, radius: usize) -> Vec<bool> {
     grown
 }
 
-/// The squares of `mask` as rectangles: each run of a row, joined with the identical runs of
-/// the rows below it.
 fn rectangles(mask: &[bool], grid: &Grid) -> Vec<Vec<Point>> {
     let corners = |(i0, i1): (usize, usize), j0: usize, j1: usize| -> Vec<Point> {
         let x0 = grid.origin[0] + i0 as i64 * CELL;
@@ -644,20 +591,15 @@ fn rectangles(mask: &[bool], grid: &Grid) -> Vec<Vec<Point>> {
     out
 }
 
-/// One pour refilled.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refilled {
     pub uuid: String,
     pub net: String,
-    /// Each layer with the rectangles its fill now takes.
     pub layers: Vec<(String, usize)>,
-    /// The fill, each polygon on one layer.
     pub fills: Vec<(String, Vec<Point>)>,
-    /// Whether it differs from the fill the board stores.
     pub changed: bool,
 }
 
-/// Every pour of `board` filled afresh, from the highest priority down.
 pub fn refill_all(board: &BoardFile, edge: i64) -> Result<Vec<Refilled>> {
     let copper = board.copper_layers();
     let mut pours: Vec<&Zone> = board
@@ -696,8 +638,6 @@ pub fn refill_all(board: &BoardFile, edge: i64) -> Result<Vec<Refilled>> {
     Ok(out)
 }
 
-/// The edits that refill every pour of `board` (the KiCad file `file`) whose fill no longer
-/// matches its copper, with what each pour now takes.
 pub fn refill(board: &BoardFile, file: &str, edge: i64) -> Result<(Vec<Edit>, Vec<Refilled>)> {
     let all = refill_all(board, edge)?;
     let edits = all
@@ -716,10 +656,6 @@ pub fn refill(board: &BoardFile, file: &str, edge: i64) -> Result<(Vec<Edit>, Ve
     Ok((edits, all))
 }
 
-/// `edits` on `board` (the KiCad file `file`) followed by the refill of every pour the edited
-/// copper leaves out of date, computed on the board as the edits leave it: a pour the edits add
-/// carries its fill, and every other pour whose fill changes gets [`Change::SetZoneFill`]. A
-/// board without pours takes `edits` unchanged.
 pub fn with_refill(
     board: &BoardFile,
     file: &str,
@@ -764,8 +700,6 @@ pub fn with_refill(
     Ok(edits)
 }
 
-/// The pours of `board` in words: each with its net, layers, stored fill and whether that fill
-/// still matches the copper; then each keepout with what it forbids.
 pub fn pours_text(board: &BoardFile, edge: i64) -> String {
     let fresh = match refill_all(board, edge) {
         Ok(all) => all,

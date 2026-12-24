@@ -1,5 +1,3 @@
-//! The display owner runs on Stage. A gesture or a proposal can ask for
-//! a preview. Only a separate, reviewed confirmation of that trial can keep it.
 use super::*;
 use crate::desktop_settings::{StageSide, arrangement::{self, Effect}};
 use lince_desktop_settings::model::{DisplayAction, DisplayChoice, Head, Trial, Turn};
@@ -124,7 +122,6 @@ fn requested(stage:&dyn StageSide, call:&Call, current:&Value) -> Result<Display
     })
 }
 
-/// Called on Stage, including for a second validation just before commit.
 pub(super) fn invoke(stage:&mut dyn StageSide, intent:Intent, session:bool)
     -> Result<(Value,Option<Effect>),String> {
     let call = match &intent {

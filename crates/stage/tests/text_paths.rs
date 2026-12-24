@@ -1,12 +1,3 @@
-//! The three text paths on the GPU (`04c` C6): EXACT, LADDER and CURVE draw the same labels
-//! with nearly the same ink, and in every path a partial redraw equals a full redraw bit for bit.
-//!
-//! The scene is rendered once per forced path (a view's `text_mode`), and once with no text at
-//! all; the ink of a path is how far its image departs from the image without text. Images are
-//! written next to the test's build output for a look by eye.
-//!
-//! Needs a Vulkan device; without one the test reports that and passes vacuously.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::{Rig, RigConfig};
 use lince_stage::proof::{bring_up, settle};
@@ -61,9 +52,6 @@ fn write_ppm(name: &str, bgra: &[u8]) {
     );
 }
 
-/// Renders the scene with one forced text path; returns (image at rest, partial == full held).
-/// `live`: the titles and bodies are Live text, scaled with the view at zoom 1 (DR-50), instead of
-/// screen-sized labels.
 fn render(mode: TextMode, live: bool) -> Option<(Vec<u8>, bool)> {
     let mut cfg = RigConfig {
         second_output: false,
@@ -119,7 +107,6 @@ fn render(mode: TextMode, live: bool) -> Option<(Vec<u8>, bool)> {
     Some((rest, same))
 }
 
-/// Total departure of `img` from `base`, over the three colour channels.
 fn ink(img: &[u8], base: &[u8]) -> f64 {
     img.iter()
         .zip(base)
@@ -134,9 +121,6 @@ fn the_three_paths_draw_the_same_labels_and_partial_frames_equal_full_ones() {
     three_paths(false);
 }
 
-/// Live text at rest (DR-50): the view's exact context is set at a steady scale, so the exact path
-/// draws Live text, with the ink and in the places the curve path does — the hand-over at a settle
-/// shows no jump in weight or position beyond hinting.
 #[test]
 fn live_text_draws_the_same_on_the_three_paths() {
     three_paths(true);

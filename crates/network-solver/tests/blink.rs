@@ -1,11 +1,3 @@
-//! The blinking lamp as a circuit: an inverting Schmitt trigger whose feedback through R1 and
-//! C1 makes the oscillation, with R2 and an exponential LED on the output. No timer drives it.
-//!
-//! Nodes: Q = 1 is the trigger output — the 5 V rail while high and RET while low — SENSE = 2
-//! is the capacitor, ANODE = 3 the LED anode and RET = 0 the return. The driver is explicit: it
-//! is the only high-side path, so its delivered current *is* the battery demand, counted once,
-//! and it includes R1's current beside the LED's.
-
 use lince_network_solver::{Crossing, Element, Group, Model, Monitor, groups};
 
 const Q: u64 = 1;
@@ -18,9 +10,7 @@ const C1: u64 = 2;
 const R2: u64 = 3;
 const LED: u64 = 4;
 
-/// Switch Q low on the rising crossing of 10/3 V.
 const UPPER_THRESHOLD: f64 = 10. / 3.;
-/// Switch Q high on the falling crossing of 5/3 V.
 const LOWER_THRESHOLD: f64 = 5. / 3.;
 const RAIL: f64 = 5.;
 const NOMINAL_R1: f64 = 72_134.752;
@@ -74,10 +64,6 @@ fn lamp(r1_ohms: f64) -> Group {
     groups(13, 1, &parts, &[RET]).unwrap().remove(0)
 }
 
-/// Run `count` successive trigger edges, returning each edge instant in ns and the drive state
-/// after it. Both thresholds stay armed over every proposal: the declared direction rejects the
-/// crossing of the level the run has just left, and the monitor is rebuilt after each accepted
-/// edge because a fired monitor is consumed.
 fn edges(g: &mut Group, count: usize, horizon_ns: u64) -> Vec<(u64, bool)> {
     let mut marks = Vec::new();
     let mut high = true;
@@ -123,9 +109,6 @@ fn edges(g: &mut Group, count: usize, horizon_ns: u64) -> Vec<(u64, bool)> {
     marks
 }
 
-/// Run `count` successive edges as a display at `frame_ns` per frame would: each proposal ends
-/// at the next frame boundary, and a frame with no crossing simply moves on. The crossing is
-/// still located by the solver, so the frame length decides only where proposals stop.
 fn edges_framed(g: &mut Group, count: usize, frame_ns: u64) -> Vec<(u64, bool)> {
     let mut marks = Vec::new();
     let mut high = true;
@@ -164,8 +147,6 @@ fn edges_framed(g: &mut Group, count: usize, frame_ns: u64) -> Vec<(u64, bool)> 
     marks
 }
 
-/// The readings of a high interval: 5 V at Q, about 2 V across the LED at 10 mA, 30 mW in R2, and
-/// a battery demand that counts R1's current once beside the LED's.
 fn check_high(g: &Group, r1_ohms: f64) {
     close(g.volts(Q).unwrap(), RAIL, 1e-9);
     close(g.volts(ANODE).unwrap(), 2., 1e-3);
@@ -177,7 +158,6 @@ fn check_high(g: &Group, r1_ohms: f64) {
     close(-g.amps(DRIVER).unwrap(), through_r1 + 0.010, 1e-6);
 }
 
-/// Each interval within 1 ms of the analytic half-period, and the total within `total` seconds.
 fn check_edges(marks: &[(u64, bool)], half: f64, total: f64) {
     let mut previous = 0;
     for (index, &(at_ns, on)) in marks.iter().enumerate() {

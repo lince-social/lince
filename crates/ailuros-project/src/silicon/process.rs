@@ -1,5 +1,3 @@
-//! Process input permissions are checked separately for each view. The
-//! manifest lists expected bytes even on a machine without the full kit.
 use super::*;
 use crate::{
     dependencies::{Review, Tri},
@@ -341,8 +339,6 @@ impl Process {
     }
 }
 impl Process {
-    /// Independence also needs the design, checking and fabrication
-    /// views. A study can omit them without claiming it can be fabricated.
     pub fn independent(&self, s: &Session, c: &Selection) -> Result<Versions, String> {
         let versions = self.freeze(s, c, true)?;
         for role in [
@@ -384,8 +380,6 @@ impl View {
     }
 }
 impl Process {
-    /// Bind an existing source only after a separate Dependencies review.
-    /// Neither an example nor choosing a use here creates that decision.
     pub fn bind(
         &mut self,
         s: &Session,

@@ -1,19 +1,3 @@
-//! Providers of camera frames (CFE.T02, CV.R01): one interface for a network camera and for an
-//! independently supplied plugin producer.
-//!
-//! - [`EspWire`]: the ESP camera demo's actual protocol, recovered from its firmware
-//!   (`crates/ailuros/firmware/iroh/src/client.rs`) and its codec (`crates/ailuros/protocol`):
-//!   frames of a kind byte (0 control, 1 metadata, 2 data) and a big-endian `u32` length, at most
-//!   4,096 bytes for control and metadata and 512 KiB for data; each picture is a metadata frame
-//!   `{"epoch","sequence","captured_at","content_type"}` followed by its data frame. It reads the
-//!   bytes of any connection (`std::io::Read`): the device's iroh stream in the program, a
-//!   [`Loopback`] in tests, so no test opens a network or a camera.
-//! - [`SyntheticRoom`]: an in-process plugin producer (`plugin:lince.synthetic-room`) generating
-//!   the canonical fixture's room deterministically: a light level that follows a sequence and a
-//!   square that moves, at a set cadence, with a control to change its format or stall it.
-//!
-//! Both give [`Encoded`] frames; nothing here decodes.
-
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read};
 use std::sync::{Arc, Mutex};
@@ -21,48 +5,34 @@ use std::sync::{Arc, Mutex};
 use super::Encoding;
 use super::decode::Synthetic;
 
-/// The ESP wire's frame header: a kind byte and a big-endian length.
 pub const HEADER_BYTES: usize = 5;
-/// The ESP wire's largest control or metadata payload.
 pub const MAX_CONTROL: usize = 4096;
-/// The ESP wire's largest data payload.
 pub const MAX_DATA: usize = 512 * 1024;
-/// The most bytes a turn reads from a connection.
 pub const READ_CHUNK: usize = 64 * 1024;
-/// The most frames a provider gives in one turn; older ones are dropped at the source.
 pub const MAX_BATCH: usize = 8;
 
-/// An encoded frame as a provider gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Encoded {
-    /// The stream's epoch: sequences are compared within one epoch only.
     pub epoch: String,
     pub sequence: u64,
-    /// On the source's clock, when it stamps frames.
     pub capture_ns: Option<u64>,
     pub encoding: Encoding,
-    /// The size, when the provider knows it before decoding.
     pub size: Option<[u32; 2]>,
     pub bytes: Vec<u8>,
 }
 
-/// What a provider can do (CV.R01): discovery and the operations it supports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
     Describe,
     Open,
-    /// One still picture on request.
     Request,
     Subscribe,
-    /// Change the format or the rate of an open stream.
     Update,
     Close,
 }
 
-/// A provider's advertisement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
-    /// Namespaced: `ailuros.wire`, `plugin:<name>`.
     pub provider: String,
     pub encodings: Vec<Encoding>,
     pub still: bool,
@@ -72,19 +42,14 @@ pub struct Offer {
     pub operations: Vec<Operation>,
 }
 
-/// A source of encoded frames.
 pub trait Provider: Send + std::fmt::Debug {
     fn offer(&self) -> Offer;
-    /// Starts acquiring. Called with the first consumer allowed pixels, never at registration.
     fn open(&mut self) -> Result<(), String>;
-    /// The frames that came since the last turn (at most [`MAX_BATCH`]). An error is a broken or
-    /// hostile stream: the provider is closed and reopened only by a new grant.
     fn poll(&mut self, now_ns: u64) -> Result<Vec<Encoded>, String>;
     fn close(&mut self);
     fn is_open(&self) -> bool;
 }
 
-/// One ESP wire frame: `kind` and its payload.
 pub fn esp_frame(kind: u8, payload: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(HEADER_BYTES + payload.len());
     out.push(kind);
@@ -97,7 +62,6 @@ pub fn esp_frame(kind: u8, payload: &[u8]) -> Vec<u8> {
     out
 }
 
-/// One picture as the ESP firmware publishes it: the metadata frame, then the data frame.
 pub fn esp_picture(
     epoch: &str,
     sequence: u64,
@@ -161,13 +125,11 @@ fn parse_meta(payload: &[u8]) -> Result<Meta, String> {
     })
 }
 
-/// The ESP camera's wire over any connection.
 pub struct EspWire {
     connect: Box<dyn FnMut() -> Result<Box<dyn Read + Send>, String> + Send>,
     connection: Option<Box<dyn Read + Send>>,
     buffer: Vec<u8>,
     pending: Option<Meta>,
-    /// Bytes read from the connection, all turns.
     pub bytes_read: u64,
 }
 
@@ -182,8 +144,6 @@ impl std::fmt::Debug for EspWire {
 }
 
 impl EspWire {
-    /// A wire that connects, when opened, through `connect` (the program's iroh stream to the
-    /// device, a [`Loopback`] in tests).
     pub fn new(
         connect: impl FnMut() -> Result<Box<dyn Read + Send>, String> + Send + 'static,
     ) -> EspWire {
@@ -317,9 +277,6 @@ impl Provider for EspWire {
     }
 }
 
-/// An in-memory connection: what a writer puts in, a reader takes out; an empty one would block
-/// (`WouldBlock`), as a quiet socket does. It stands for the device's network stream in tests and
-/// in the Laboratory, so nothing opens a network.
 #[derive(Clone, Debug, Default)]
 pub struct Loopback {
     bytes: Arc<Mutex<VecDeque<u8>>>,
@@ -336,7 +293,6 @@ impl Loopback {
         }
     }
 
-    /// Bytes written and not yet read.
     pub fn waiting(&self) -> usize {
         self.bytes.lock().map_or(0, |b| b.len())
     }
@@ -359,7 +315,6 @@ impl Read for Loopback {
     }
 }
 
-/// The synthetic room's controls, shared with the producer once it is attached.
 #[derive(Debug)]
 struct RoomState {
     size: [u32; 2],
@@ -371,13 +326,9 @@ struct RoomState {
     open: bool,
 }
 
-/// The light levels of the fixture's sequence: off, on, dim, on.
 pub const LIGHTS: [u8; 4] = [16, 200, 96, 200];
-/// Frames a light level holds for.
 pub const LIGHT_FRAMES: u64 = 30;
 
-/// The synthetic frame of `sequence` at `size`: the oracle the tests and the vision fixture
-/// compare against.
 pub fn room_frame(size: [u32; 2], sequence: u64) -> Synthetic {
     let light = LIGHTS[usize::try_from((sequence / LIGHT_FRAMES) % 4).unwrap_or(0)];
     let span_x = u64::from(size[0].saturating_sub(super::decode::SQUARE)).max(1);
@@ -392,21 +343,18 @@ pub fn room_frame(size: [u32; 2], sequence: u64) -> Synthetic {
     }
 }
 
-/// Controls the synthetic room after it was handed to the feeds.
 #[derive(Clone, Debug)]
 pub struct RoomControl {
     state: Arc<Mutex<RoomState>>,
 }
 
 impl RoomControl {
-    /// Changes the delivered size (a new epoch's worth of frames at the new size).
     pub fn set_size(&self, size: [u32; 2]) {
         if let Ok(mut s) = self.state.lock() {
             s.size = size;
         }
     }
 
-    /// Stops (or resumes) sending while staying connected.
     pub fn stall(&self, stalled: bool) {
         if let Ok(mut s) = self.state.lock() {
             s.stalled = stalled;
@@ -416,25 +364,21 @@ impl RoomControl {
         }
     }
 
-    /// Whether the producer is open (someone acquires it).
     pub fn is_open(&self) -> bool {
         self.state.lock().is_ok_and(|s| s.open)
     }
 
-    /// The last sequence produced.
     pub fn sequence(&self) -> u64 {
         self.state.lock().map_or(0, |s| s.sequence)
     }
 }
 
-/// The in-process plugin producer of the synthetic room.
 #[derive(Debug)]
 pub struct SyntheticRoom {
     state: Arc<Mutex<RoomState>>,
 }
 
 impl SyntheticRoom {
-    /// A room of `size` at `rate` frames a second, and its control.
     pub fn new(size: [u32; 2], rate: u32) -> (SyntheticRoom, RoomControl) {
         let state = Arc::new(Mutex::new(RoomState {
             size,

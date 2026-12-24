@@ -1,5 +1,3 @@
-//! Wire frames shared by local and remote Transport sessions.
-
 use std::{fmt, sync::Arc};
 
 use engine::{
@@ -23,8 +21,6 @@ mod arguments;
 pub use arguments::frame_arguments;
 
 impl ClientMessage {
-    /// Checks whether the request names a Karma preview for scheduling purposes.
-    /// Signed payload classification precedes signature verification.
     pub fn runs_karma_preview(&self) -> bool {
         match self {
             Self::Act {
@@ -37,10 +33,6 @@ impl ClientMessage {
     }
 }
 
-/// Requests use a snake-case `type` and carry an `id` when the reply is correlated.
-/// Terminal frames accept omitted pixel dimensions as zero. Lane sends without
-/// an Organ are scoped to the Cell hosting the lane.
-/// Debug output identifies the frame variant and omits its payload.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMessage {
@@ -101,9 +93,6 @@ pub enum ClientMessage {
     Unsubscribe {
         id: String,
     },
-    /// Opens a revisioned subscription: one `row_snapshot`, then `row_delta`s,
-    /// shaped by the demand and ordered by the arrangement. `unsubscribe`
-    /// closes it.
     Watch {
         id: String,
         protein: Protein,
@@ -112,32 +101,22 @@ pub enum ClientMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         arrange: Option<Arrange>,
     },
-    /// Changes what a revisioned subscription sends: paused or live, the
-    /// window of rows, the fields, keys only.
     Demand {
         id: String,
         demand: Demand,
     },
-    /// Changes how a revisioned subscription's result is ordered and grouped.
     Arrange {
         id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         arrange: Option<Arrange>,
     },
-    /// Reports the revision of a revisioned subscription the consumer applied.
     Acknowledge {
         id: String,
         revision: u64,
     },
-    /// Asks for a fresh snapshot after a gap in revisions.
     Resync {
         id: String,
     },
-    /// Saves a Record edit through the Cell's edit journal. Answered with
-    /// `journaled` (id = the change id) once the edit is on disk here, and
-    /// later, from `Session::completion`, with `action_ok` or `error` when it
-    /// is applied. A repeated request has no second effect: it returns the
-    /// result of the first.
     Edit {
         request: engine::record_change::Request,
     },
@@ -266,9 +245,6 @@ impl fmt::Debug for ClientMessage {
     }
 }
 
-/// Correlated replies and unsolicited updates, tagged by a snake-case `type`.
-/// Snapshot and update rows share ownership across consumers.
-/// Optional routing metadata and machine-readable errors may be omitted.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMessage {
@@ -333,21 +309,14 @@ pub enum ServerMessage {
         id: String,
         rows: Arc<Vec<Value>>,
     },
-    /// The state of a revisioned subscription at one revision: every key, the
-    /// rows of the window, the groups.
     RowSnapshot {
         id: String,
         snapshot: Arc<Snapshot>,
     },
-    /// The change of a revisioned subscription from `delta.base` to
-    /// `delta.revision`. A consumer holding another revision applies nothing
-    /// and sends `resync`.
     RowDelta {
         id: String,
         delta: Arc<Delta>,
     },
-    /// The edit with this change id is saved locally: it is in the Cell's
-    /// edit journal on disk. Its applied result follows.
     Journaled {
         id: String,
     },

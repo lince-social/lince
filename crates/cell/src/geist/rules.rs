@@ -1,5 +1,3 @@
-//! Local installations may accept an additional specific Rule revision.
-//! Changing the Rule does not grant the new revision the same access.
 use super::*;
 use nucleus::karma::{Consequence, GeistBinding, GeistOperation, GeistInput, rule_field::RuleFieldInput};
 
@@ -178,8 +176,6 @@ impl Context<'_> {
 }
 
 
-/// Direct API calls must obey the same projection restrictions as the editor.
-/// The legacy reader has its own historical conversion policy.
 pub(super) fn exact_result(d:&Draft, unit:Option<&str>)->Result<(),String> {
     let Runtime::Graph(g)=&d.runtime else {return Ok(())};
     let Some(nucleus::geist::Expr::Read(path))=&d.result else {

@@ -1,36 +1,3 @@
-//! Shared presence (stage 015; D03.6, SH.R2, task 03.T05): a participant's opted-in cursor,
-//! selection or lightweight avatar, projected through canonical frame identity into every
-//! other participant's own view.
-//!
-//! **What a sample is.** A [`Presence`] names a frame of the hosted document (a placement's
-//! [`SlotId`], the same id its frame parents use; `None`: the document's root frame), a
-//! position local to that frame in whole millimetres, a [`Shape`] (a cursor, or an avatar with
-//! its heading) and, optionally, the placement it selects. It never names a world position: a
-//! viewer resolves the frame in its own replica and shows the sample relative to its own eye
-//! ([`apparent`], through the nearest frame both share), so every viewer moves its view on its
-//! own and a pointer posed in a placement's frame moves with that placement.
-//!
-//! **How it travels** (SH.R2). Presence is not part of the document and never reaches the
-//! store: it rides unreliable datagrams beside the reliable stream of asks and answers
-//! ([`Datagram`]), each under [`MAX_DATAGRAM`] bytes. A [`Publisher`] sends on change (at most
-//! once every [`MIN_INTERVAL`]) and a heartbeat every [`HEARTBEAT`] while nothing changes. The
-//! host's [`Relay`] checks that the sender's session is open and admitted now and that the frame
-//! and the selection are placements of the document, gives each sharing session an integer
-//! handle scoped to the host's sessions, and fans the sample out to the other sessions. Each
-//! sample carries a wrapping sequence number: a datagram older than the newest one heard (a
-//! reordered or duplicated one) is dropped, a lost one is simply missing.
-//!
-//! **How it ends.** A participant that opts out sends [`Datagram::Bye`]; a session that ends
-//! (it leaves, its connection is lost, its access is revoked) ends its presence at once; a
-//! participant heard from for none of three heartbeats ([`EXPIRY`]) is dropped by the host and
-//! by every receiver, so a process that ended without a goodbye leaves no pointer behind for
-//! longer than three seconds. Each end reaches the others as [`Datagram::Gone`].
-//!
-//! **How it is shown.** A receiver ([`Others`]) keeps the last few samples of each handle with
-//! the time they arrived and shows each participant [`DELAY`] in the past, interpolating between
-//! the two samples around that moment: a lost datagram only widens the span between two
-//! samples, so motion stays continuous.
-
 use std::collections::{BTreeMap, VecDeque};
 
 use lince_scene::doc::{Document, MAX_DEPTH, Pose, rotate};
@@ -39,36 +6,23 @@ use lince_scene::pid::Pid;
 
 use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer, decode, encode};
 
-/// A sharing participant sends at least this often while nothing changes, in milliseconds.
 pub const HEARTBEAT: u64 = 1_000;
-/// A participant not heard from for three heartbeats is gone.
 pub const EXPIRY: u64 = 3 * HEARTBEAT;
-/// How far in the past a receiver shows the others, to interpolate between two samples.
 pub const DELAY: u64 = 150;
-/// The shortest interval between two samples a publisher sends: 60 a second at most.
 pub const MIN_INTERVAL: u64 = 16;
-/// The shortest interval between two samples of one session the host relays; faster ones are
-/// dropped.
 pub const MIN_RELAY: u64 = MIN_INTERVAL / 2;
-/// Every presence datagram is shorter than this.
 pub const MAX_DATAGRAM: usize = 64;
-/// Fixed-point steps of a position per metre: whole millimetres.
 pub const STEPS: f64 = 1_000.0;
-/// Participants sharing at once, as the host relays them and a receiver keeps them.
 pub const MAX_PRESENT: usize = super::host::MAX_SESSIONS;
-/// Samples a receiver keeps of each participant.
 const KEPT: usize = 32;
 
 const FRAME_BIT: u8 = 1;
 const SELECTION_BIT: u8 = 1 << 1;
 const AVATAR_BIT: u8 = 1 << 2;
 
-/// What a participant shows of itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     Cursor,
-    /// A lightweight avatar facing `heading`, a turn about the frame's Z in 1/65,536 of a turn.
-    /// It is a picture: it has no body and collides with nothing.
     Avatar {
         heading: u16,
     },
@@ -83,21 +37,15 @@ impl Shape {
     }
 }
 
-/// One participant's presence: where in which frame, as what, selecting what.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Presence {
-    /// The placement whose frame `at` is in; `None`: the document's root frame.
     pub frame: Option<SlotId>,
-    /// Millimetres from the frame's origin, along its axes.
     pub at: [i32; 3],
     pub shape: Shape,
-    /// The placement it selects.
     pub selection: Option<SlotId>,
 }
 
 impl Presence {
-    /// A cursor at `metres` in `frame`; `None` when a coordinate is not finite or lies farther
-    /// than about two thousand kilometres from the frame's origin.
     pub fn cursor(frame: Option<SlotId>, metres: [f64; 3]) -> Option<Presence> {
         Some(Presence {
             frame,
@@ -107,18 +55,15 @@ impl Presence {
         })
     }
 
-    /// The same presence selecting `selection`.
     pub fn selecting(self, selection: Option<SlotId>) -> Presence {
         Presence { selection, ..self }
     }
 
-    /// Its position in metres from its frame's origin.
     pub fn metres(&self) -> [f64; 3] {
         self.at.map(|v| f64::from(v) / STEPS)
     }
 }
 
-/// `metres` as whole millimetres; `None` when one is not finite or out of range.
 pub fn fixed(metres: [f64; 3]) -> Option<[i32; 3]> {
     let range = f64::from(i32::MIN)..=f64::from(i32::MAX);
     let mut out = [0i32; 3];
@@ -132,15 +77,12 @@ pub fn fixed(metres: [f64; 3]) -> Option<[i32; 3]> {
     Some(out)
 }
 
-/// A presence with its sender's sequence number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sample {
-    /// Wrapping: a sample is newer than another when it is less than half the range ahead.
     pub seq: u16,
     pub presence: Presence,
 }
 
-/// Whether sequence number `a` comes after `b`, on the wrapping 16-bit sequence.
 pub fn newer(a: u16, b: u16) -> bool {
     let ahead = a.wrapping_sub(b);
     ahead != 0 && ahead < 0x8000
@@ -217,16 +159,11 @@ impl Codec for Sample {
     }
 }
 
-/// What travels as an unreliable datagram beside the reliable stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Datagram {
-    /// A participant's own presence, to the host, on its session's connection.
     Mine(Sample),
-    /// A participant ends its presence (it opted out), to the host.
     Bye,
-    /// Another participant's presence, from the host: its handle among the host's sessions.
     Theirs { handle: u16, sample: Sample },
-    /// Another participant's presence ended, from the host.
     Gone { handle: u16 },
 }
 
@@ -278,7 +215,6 @@ impl Codec for Datagram {
     }
 }
 
-/// Whether the frame and the selection of `p` are placements of `doc`.
 pub fn covered(doc: &Document, p: &Presence) -> bool {
     [p.frame, p.selection]
         .into_iter()
@@ -286,7 +222,6 @@ pub fn covered(doc: &Document, p: &Presence) -> bool {
         .all(|slot| doc.placements.contains_key(&slot))
 }
 
-/// A participant's own side: what it last sent, and when.
 #[derive(Clone, Debug, Default)]
 pub struct Publisher {
     seq: u16,
@@ -298,9 +233,6 @@ impl Publisher {
         Publisher::default()
     }
 
-    /// The datagram to send at `now` for `presence`, called as often as the caller likes (once
-    /// a frame): when it changed and [`MIN_INTERVAL`] has passed since the last sample, or when
-    /// [`HEARTBEAT`] has passed; otherwise nothing.
     pub fn publish(&mut self, presence: Presence, now: u64) -> Option<Vec<u8>> {
         let due = match &self.sent {
             None => true,
@@ -320,71 +252,56 @@ impl Publisher {
         })))
     }
 
-    /// Opting out: the goodbye to send, when something was shared.
     pub fn bye(&mut self) -> Option<Vec<u8>> {
         self.sent.take().map(|_| encode(&Datagram::Bye))
     }
 
-    /// The session ended: nothing is shared any more, and nothing is said.
     pub fn reset(&mut self) {
         self.sent = None;
     }
 
-    /// The sequence number of the last sample.
     pub fn seq(&self) -> u16 {
         self.seq
     }
 
-    /// What was last shared, while sharing.
     pub fn shared(&self) -> Option<Presence> {
         self.sent.map(|(_, p)| p)
     }
 }
 
-/// A sharing session, as the host's relay keeps it.
 #[derive(Clone, Copy, Debug)]
 struct Present {
     handle: u16,
-    /// When it was last heard from.
     heard: u64,
     seq: u16,
 }
 
-/// The host's side: who shares a presence, and the datagrams to send.
 #[derive(Debug, Default)]
 pub struct Relay {
     present: BTreeMap<Pid, Present>,
-    /// The last handle given.
     next: u16,
-    /// Datagrams waiting for the transport, each with the session it is for.
     out: Vec<(Pid, Vec<u8>)>,
     relayed: u64,
     dropped: u64,
 }
 
 impl Relay {
-    /// Sessions sharing a presence now.
     pub fn sharing(&self) -> usize {
         self.present.len()
     }
 
-    /// The handle of `session`'s presence, while it shares one.
     pub fn handle(&self, session: Pid) -> Option<u16> {
         self.present.get(&session).map(|p| p.handle)
     }
 
-    /// Samples relayed (once per receiver) and datagrams dropped (stale, too fast, outside
-    /// the document, or from no admitted session).
     pub fn counts(&self) -> (u64, u64) {
         (self.relayed, self.dropped)
     }
 
-    /// The datagrams to send, each with the session it is for, oldest first.
     pub fn take(&mut self) -> Vec<(Pid, Vec<u8>)> {
         std::mem::take(&mut self.out)
     }
 
-    /// A datagram that was not taken.
     pub(super) fn drop_one(&mut self) {
         self.dropped = self.dropped.saturating_add(1);
     }
@@ -398,8 +315,6 @@ impl Relay {
         }
     }
 
-    /// Hears `datagram` from `session`, whose transport authenticated it, at `now`; `to` are
-    /// the other open sessions. Whether it was taken.
     pub(super) fn hear(
         &mut self,
         session: Pid,
@@ -458,14 +373,11 @@ impl Relay {
         }
     }
 
-    /// The session `session` ended: what was waiting for it is dropped, and its presence ends.
     pub(super) fn ended(&mut self, session: Pid, open: &[Pid]) -> bool {
         self.out.retain(|(id, _)| *id != session);
         self.forget(session, open)
     }
 
-    /// `session`'s presence ends, if it had one: the others in `to` hear that it is gone.
-    /// Whether it had one.
     pub(super) fn forget(&mut self, session: Pid, to: &[Pid]) -> bool {
         let Some(p) = self.present.remove(&session) else {
             return false;
@@ -477,8 +389,6 @@ impl Relay {
         true
     }
 
-    /// The presences heard from for none of [`EXPIRY`] at `now` end; `open` are the open
-    /// sessions. How many ended.
     pub(super) fn expire(&mut self, now: u64, open: &[Pid]) -> usize {
         let late: Vec<Pid> = self
             .present
@@ -493,27 +403,22 @@ impl Relay {
     }
 }
 
-/// Another participant, as a receiver keeps it.
 #[derive(Clone, Debug)]
 struct Track {
     heard: u64,
     seq: u16,
-    /// Samples with the time each arrived, oldest first.
     samples: VecDeque<(u64, Presence)>,
 }
 
-/// Another participant's presence, as a receiver shows it at one moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seen {
     pub handle: u16,
     pub frame: Option<SlotId>,
-    /// Metres from the frame's origin, interpolated.
     pub metres: [f64; 3],
     pub shape: Shape,
     pub selection: Option<SlotId>,
 }
 
-/// A receiver's side: the other participants' presences.
 #[derive(Clone, Debug, Default)]
 pub struct Others {
     tracks: BTreeMap<u16, Track>,
@@ -525,8 +430,6 @@ impl Others {
         Others::default()
     }
 
-    /// Takes a datagram from the host at `now`. Whether it changed what is kept: a sample
-    /// older than the newest one of its participant is dropped.
     pub fn receive(&mut self, bytes: &[u8], now: u64) -> bool {
         match decode::<Datagram>(bytes) {
             Ok(Datagram::Theirs { handle, sample }) => {
@@ -561,7 +464,6 @@ impl Others {
         }
     }
 
-    /// The participants heard from for none of [`EXPIRY`] at `now` are gone. How many.
     pub fn expire(&mut self, now: u64) -> usize {
         let before = self.tracks.len();
         self.tracks
@@ -569,7 +471,6 @@ impl Others {
         before - self.tracks.len()
     }
 
-    /// Forgets everyone: this participant's own session ended.
     pub fn clear(&mut self) {
         self.tracks.clear();
     }
@@ -582,13 +483,10 @@ impl Others {
         self.tracks.is_empty()
     }
 
-    /// Samples dropped as older than one already heard.
     pub fn stale(&self) -> u64 {
         self.stale
     }
 
-    /// Every other participant as shown at `now`: [`DELAY`] in the past, between the two
-    /// samples around that moment, or the nearest one.
     pub fn seen(&self, now: u64) -> Vec<Seen> {
         let t = now.saturating_sub(DELAY);
         self.tracks
@@ -607,7 +505,6 @@ impl Others {
     }
 }
 
-/// The presence of `samples` at time `t`, with its interpolated position.
 fn interpolate(samples: &VecDeque<(u64, Presence)>, t: u64) -> Option<(Presence, [f64; 3])> {
     let (_, first) = samples.front()?;
     let Some(i) = samples.iter().rposition(|(arrived, _)| *arrived <= t) else {
@@ -626,16 +523,12 @@ fn interpolate(samples: &VecDeque<(u64, Presence)>, t: u64) -> Option<(Presence,
     Some((a, [0, 1, 2].map(|k| ma[k] + (mb[k] - ma[k]) * f)))
 }
 
-/// Where a viewer looks from: a frame of the document and its eye's pose in that frame. It is
-/// the viewer's own: it is never sent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Viewpoint {
     pub frame: Option<SlotId>,
     pub eye: Pose,
 }
 
-/// The placements from the root down to `frame`, root first; `None` when one is missing or
-/// they nest deeper than the document allows.
 fn chain(doc: &Document, frame: Option<SlotId>) -> Option<Vec<SlotId>> {
     let mut out = Vec::new();
     let mut at = frame;
@@ -650,9 +543,6 @@ fn chain(doc: &Document, frame: Option<SlotId>) -> Option<Vec<SlotId>> {
     Some(out)
 }
 
-/// Where `metres` in `frame` appears from `view`: metres along the eye's own axes. The two
-/// are related through the nearest frame they share, never by subtracting positions far from
-/// it. `None` when a frame is not a placement of `doc`.
 pub fn apparent(
     doc: &Document,
     frame: Option<SlotId>,

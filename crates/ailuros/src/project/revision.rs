@@ -1,26 +1,3 @@
-//! The verified board revision a firmware occurrence binds to (Ailuros 14, "Bind the selected
-//! occurrence to the verified board revision, pin map, bus, clock, memory and voltage domains").
-//!
-//! `board.json` names a board family and the memory it must at least carry. It does not say which
-//! revision was bought, which package pin a GPIO leaves the controller on, which connector pin the
-//! board brings it out to, which supply domain powers it, or what the board itself already wires
-//! to it. Those facts belong to one physical revision, so they live in their own record,
-//! [`REVISION`], written by the builder from the board they hold and the documentation for exactly
-//! that revision. Nothing here assumes a purchase: no revision is built in, and a record without
-//! verification evidence is refused.
-//!
-//! The record also carries the CPU clock the firmware runs at, the revision of the evidence it was
-//! read from, the buses the firmware drives through the board's pins (each line on a pin-map
-//! signal), and, for a project with a sheet, the symbol that stands for the board and the name of
-//! its connector (Ailuros 02). The Ailuros project's Inspector (`Board binding`) writes it as
-//! `firmware/<folder>/revision.json`; a project folder on disk carries it beside `board.json`.
-//!
-//! [`conflicts`] follows every signal of the pin map through the package pin and the pad to its
-//! net and its connector, and collects **every** conflict, each named by the signal and the object
-//! it collides with. [`bind`] refuses with all of them. It runs while the build is still being
-//! described ([`super::c3::build_request`]), so conflicts are explained before anything compiles;
-//! [`check`] answers the same list for Karma's "Check board binding".
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -36,20 +13,12 @@ use crate::{
 use super::c3::{PinBindings, PinRole, TargetDescriptor, bindings, descriptor, highest_gpio};
 use super::{digest, regular_bytes};
 
-/// The schema a board revision record declares.
 pub const REVISION_SCHEMA: &str = "lince.board-revision/1";
-/// The record, in the firmware project root beside `board.json` and `pins.json`.
 pub const REVISION: &str = "revision.json";
 
-/// The crystal both supported controllers run from. The ESP32-C3 and ESP32-S3 datasheets name a
-/// 40 MHz crystal and no other.
 pub const CRYSTAL_HZ: u32 = 40_000_000;
-/// The supply range of the digital I/O domains on both controllers, in volts (VDD3P3_CPU and
-/// VDD3P3_RTC in the datasheets).
 pub const IO_VOLTS: (f64, f64) = (3.0, 3.6);
 
-/// The highest CPU clock a controller's datasheet allows: 160 MHz for the ESP32-C3, 240 MHz for
-/// the ESP32-S3.
 pub fn max_cpu_hz(chip: Chip) -> u32 {
     match chip {
         Chip::Esp32C3 => 160_000_000,
@@ -66,7 +35,6 @@ pub enum BusKind {
 }
 
 impl BusKind {
-    /// The lines a bus of this kind must name.
     fn lines(self) -> &'static [&'static str] {
         match self {
             BusKind::I2c => &["scl", "sda"],
@@ -89,8 +57,6 @@ impl BusKind {
             .find(|kind| kind.word() == text)
     }
 
-    /// Whether a pin mapped as `role` can be `line` of a bus of this kind: I²C lines are open
-    /// drain (or read), a clock or an output line is driven, a line read is an input.
     fn fits(self, line: &str, role: PinRole) -> bool {
         match (self, line) {
             (BusKind::I2c, _) => matches!(role, PinRole::OpenDrain | PinRole::Input),
@@ -101,78 +67,50 @@ impl BusKind {
     }
 }
 
-/// One bus the firmware drives through the board's pins, and the pin-map signal on each line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bus {
-    /// `i2c0`.
     pub name: String,
     pub kind: BusKind,
-    /// Line → signal of `pins.json`: `{"scl": "scl", "sda": "sda"}`.
     pub lines: BTreeMap<String, String>,
 }
 
-/// One physical board revision, as the builder verified it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Revision {
     pub schema: String,
-    /// The board `target.json` selects.
     pub board: String,
-    /// The revision printed on the board or named by its documentation, such as `v1.0`.
     pub revision: String,
-    /// The module or bare package the controller sits in, such as `ESP32-C3-MINI-1`.
     pub module: String,
     pub chip: String,
-    /// Who verified this record, against which document or photograph. Empty is unverified.
     pub evidence: String,
-    /// The revision of that document or photograph, from 1.
     pub evidence_revision: u32,
-    /// The crystal the board fits.
     pub crystal_hz: u32,
-    /// The CPU clock the firmware runs at.
     pub cpu_hz: u32,
-    /// Flash and PSRAM the module carries.
     pub flash_bytes: u32,
     pub psram_bytes: u32,
-    /// Supply domains by name, in volts.
     pub domains: BTreeMap<String, f64>,
-    /// Buses the board itself wires to on-board parts, by name, with the GPIOs they occupy.
     pub buses: BTreeMap<String, Vec<u8>>,
-    /// Every pad the record describes.
     pub pads: Vec<Pad>,
-    /// Buses the firmware drives through the board's pins, each line on a pin-map signal.
     #[serde(default)]
     pub firmware_buses: Vec<Bus>,
-    /// The reference designator of the symbol standing for this board on the project's sheet,
-    /// when the project has one: its pin numbers are the package pins.
     #[serde(default)]
     pub symbol: Option<String>,
-    /// The connector of the controller's design (Ailuros 02) the board's pads reach, when it has
-    /// more than one.
     #[serde(default)]
     pub connector: Option<String>,
 }
 
-/// One controller pad and where the board takes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pad {
     pub gpio: u8,
-    /// The pin number on the module or chip package.
     pub package_pin: u16,
-    /// The pad name in the controller datasheet, such as `MTMS` or `GPIO2`.
     pub pad: String,
-    /// The supply domain that powers the pad, a key of [`Revision::domains`].
     pub domain: String,
-    /// The connector pin the board brings the pad out to, such as `J1.4`. Absent when the pad
-    /// stays on the board.
     pub connector: Option<String>,
-    /// What the board itself drives or reads on this pad: an LED, a button, a strap.
     pub board_use: Option<String>,
 }
 
-/// One signal followed from the source to the connector.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Trace {
     pub signal: String,
@@ -186,13 +124,10 @@ pub struct Trace {
     pub connector: String,
 }
 
-/// The board revision an artifact was built for, by its record's label and digest.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bound {
-    /// `<board> <revision>`, for a person reading the artifact.
     pub label: String,
-    /// The digest of the record as it was read, so any later edit is a different revision.
     pub sha384: String,
 }
 
@@ -210,7 +145,6 @@ impl Revision {
         format!("{} {}", self.board, self.revision)
     }
 
-    /// The record on its own: well formed, verified, and consistent with the controller.
     pub fn validate(&self) -> Result<()> {
         if self.schema != REVISION_SCHEMA {
             return Err(format!(
@@ -375,7 +309,6 @@ impl Revision {
         })
     }
 
-    /// A record from its bytes, wherever they are kept, validated.
     pub fn parse(bytes: &[u8]) -> Result<Revision> {
         if bytes.len() > 65536 {
             return Err("A board revision record exceeds 64 KiB".into());
@@ -386,7 +319,6 @@ impl Revision {
         Ok(record)
     }
 
-    /// The record's bytes. Validation happens first, so an unverified record is never written.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         self.validate()?;
         let mut bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
@@ -394,7 +326,6 @@ impl Revision {
         Ok(bytes)
     }
 
-    /// One line a builder reads: what is bound, and from where.
     pub fn line(&self) -> String {
         format!(
             "{} ({}, {}){} · {} MiB flash, {} · {} MHz crystal, {} MHz CPU · {} domain(s), {} \
@@ -423,7 +354,6 @@ impl Revision {
     }
 }
 
-/// Read [`REVISION`]. A project without one has bound no revision yet, which is not an error.
 pub fn read(root: &Path) -> Result<Option<Revision>> {
     let path = root.join(REVISION);
     if !path.exists() {
@@ -432,10 +362,6 @@ pub fn read(root: &Path) -> Result<Option<Revision>> {
     Revision::parse(&regular_bytes(&path, 65536)?).map(Some)
 }
 
-/// Follow every signal through the package pin and the pad to its net and its connector, on one
-/// board revision, and collect every conflict, each naming the signal or the record and what it
-/// collides with. The traces are the signals followed without a conflict. `Err` only when the
-/// record itself is unusable ([`Revision::validate`]).
 pub fn conflicts(
     profile: &BoardProfile,
     target: &TargetDescriptor,
@@ -558,13 +484,10 @@ pub fn conflicts(
     Ok((traces, found))
 }
 
-/// The conflict of a signal whose GPIO the record lists no pad for.
 pub fn unlisted(signal: &str, gpio: u8, label: &str) -> String {
     format!("Signal `{signal}` uses GPIO{gpio}, which `{label}` lists no pad for")
 }
 
-/// Every signal followed to its connector on one board revision, or every conflict, explained
-/// together ([`conflicts`]).
 pub fn bind(
     profile: &BoardProfile,
     target: &TargetDescriptor,
@@ -579,12 +502,6 @@ pub fn bind(
     }
 }
 
-/// The binding a build of this project carries, read from its own files.
-///
-/// A bench exercise — no pin names a net yet and no revision is recorded — binds nothing and
-/// builds as before. A pin map that names a net is a wired build, and a wired build needs a
-/// verified revision to follow its signals to. A recorded revision is always followed, so its
-/// conflicts are explained before compiling.
 pub fn binding(root: &Path) -> Result<Option<(Bound, Vec<Trace>)>> {
     let pins = bindings(root)?;
     let Some(revision) = read(root)? else {
@@ -600,8 +517,6 @@ pub fn binding(root: &Path) -> Result<Option<(Bound, Vec<Trace>)>> {
     Ok(Some((revision.bound()?, traces)))
 }
 
-/// Every conflict of the project at `root` with its recorded revision, for Karma's "Check board
-/// binding": `Ok(None)` when no revision is recorded yet.
 pub fn check(root: &Path) -> Result<Option<(Revision, Vec<String>)>> {
     let Some(revision) = read(root)? else {
         return Ok(None);
@@ -615,7 +530,6 @@ pub fn check(root: &Path) -> Result<Option<(Revision, Vec<String>)>> {
     Ok(Some((revision, found)))
 }
 
-/// Supply domains as a builder types them, `;` between domains: `VDD3P3_CPU 3.3; VDD_SPI 1.8`.
 pub fn parse_domains(text: &str) -> Result<BTreeMap<String, f64>> {
     let mut domains = BTreeMap::new();
     for entry in text.split(';').map(str::trim).filter(|e| !e.is_empty()) {
@@ -635,7 +549,6 @@ pub fn parse_domains(text: &str) -> Result<BTreeMap<String, f64>> {
     Ok(domains)
 }
 
-/// GPIOs as a builder types them: single numbers and ranges, `5,6` or `12-17`.
 fn parse_gpios(text: &str) -> Result<Vec<u8>> {
     let mut gpios = Vec::new();
     for part in text.split(',') {
@@ -651,7 +564,6 @@ fn parse_gpios(text: &str) -> Result<Vec<u8>> {
     Ok(gpios)
 }
 
-/// The board's own buses as a builder types them, `;` between buses: `flash 12-17; i2c0 5,6`.
 pub fn parse_board_buses(text: &str) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut buses = BTreeMap::new();
     for entry in text.split(';').map(str::trim).filter(|e| !e.is_empty()) {
@@ -668,10 +580,6 @@ pub fn parse_board_buses(text: &str) -> Result<BTreeMap<String, Vec<u8>>> {
     Ok(buses)
 }
 
-/// Pads as a builder types them, `;` between pads: the GPIO, the package pin, the datasheet pad
-/// name, the supply domain, the connector pin (`-` when the pad stays on the board) and, after
-/// them, what the board itself does with it: `3 8 GPIO3 VDD3P3_CPU J1.5; 9 15 GPIO9 VDD3P3_CPU
-/// J3.5 BOOT button`.
 pub fn parse_pads(text: &str) -> Result<Vec<Pad>> {
     let mut pads = Vec::new();
     for entry in text.split(';').map(str::trim).filter(|e| !e.is_empty()) {
@@ -708,8 +616,6 @@ pub fn parse_pads(text: &str) -> Result<Vec<Pad>> {
     Ok(pads)
 }
 
-/// Firmware buses as a builder types them, `;` between buses: `i2c0 i2c scl=scl sda=sda`, the
-/// name, the kind and each line's pin-map signal.
 pub fn parse_buses(text: &str) -> Result<Vec<Bus>> {
     let mut buses = Vec::new();
     for entry in text.split(';').map(str::trim).filter(|e| !e.is_empty()) {
@@ -742,7 +648,6 @@ mod tests {
     use super::*;
     use crate::project::c3::{self, Pin};
 
-    /// A record as a builder types it, for one board in hand (the values are the test's own).
     fn typed() -> Revision {
         Revision {
             schema: REVISION_SCHEMA.into(),
@@ -788,7 +693,6 @@ mod tests {
         crate::profile::builtin(crate::profile::C3_BOARD).unwrap()
     }
 
-    /// What a builder types reads as the record's own fields, and a malformed entry is named.
     #[test]
     fn typed_domains_pads_and_buses_read() {
         let record = typed();
@@ -808,9 +712,6 @@ mod tests {
         assert_eq!(Revision::parse(&record.bytes().unwrap()).unwrap(), record);
     }
 
-    /// A matching record has no conflict. A record that disagrees in many ways explains every
-    /// way at once, by name: a GPIO with no pad, the board's own button, an I²C line mapped
-    /// push-pull, too little flash and another board; `bind` refuses with all of them.
     #[test]
     fn every_conflict_is_collected_before_compiling() {
         let target = TargetDescriptor::default();
@@ -847,8 +748,6 @@ mod tests {
         );
     }
 
-    /// The record itself: unverified without the evidence's revision, a CPU clock above the
-    /// chip's and a bus missing a line are refused by name.
     #[test]
     fn an_unverified_or_impossible_record_is_refused() {
         let mut unsourced = typed();
@@ -862,8 +761,6 @@ mod tests {
         assert!(half.validate().unwrap_err().contains("name the signal on its sda line"));
     }
 
-    /// What Karma's "Check board binding" answers for a project folder: nothing before a record,
-    /// then every conflict of the starter pin map with it.
     #[test]
     fn a_project_folder_is_checked_against_its_revision() {
         let folder = tempfile::tempdir().unwrap();

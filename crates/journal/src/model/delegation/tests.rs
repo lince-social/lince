@@ -1,5 +1,3 @@
-//! The 02.P03 / 02.W03 cases with a scripted Actor: no test contacts a model provider.
-
 use super::*;
 use design::{Boundary, Change, Permission};
 use lince_scene::doc::{BracketAssembly, Decimal, Field, bracket_assembly};
@@ -8,7 +6,6 @@ fn x(store: &ModelStore, slot: SlotId) -> f64 {
     store.document().placements[&slot].pose.metres()[0]
 }
 
-/// `slot`'s coordinates in `store`, `mm` further along X.
 fn along(store: &ModelStore, slot: SlotId, mm: i128) -> [Coordinate; 3] {
     let mut metres = store.document().placements[&slot].pose.coordinates();
     metres[0] = match metres[0].typed.and_then(|d| d.rescale(3)) {
@@ -37,7 +34,6 @@ struct Fixture {
     delegation: Text,
 }
 
-/// The bracket assembly on a new store, and a delegation of its first placement to Fiote.
 fn fixture(budget: u32) -> Fixture {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("store");
@@ -57,10 +53,6 @@ fn fixture(budget: u32) -> Fixture {
     }
 }
 
-/// 02.P03, the allowed case, and the card's check: Fiote inspects, creates and moves an allowed
-/// occurrence; the returned ids and receipts carry the executing Actor and the delegator; the
-/// operator then undoes, edits and saves natively, and after a reopen the receipts, the
-/// identities and undo are still there.
 #[test]
 fn fiote_creates_and_moves_an_allowed_occurrence_and_the_operator_continues_natively() {
     let mut f = fixture(3);
@@ -184,8 +176,6 @@ fn fiote_creates_and_moves_an_allowed_occurrence_and_the_operator_continues_nati
     assert_eq!(x(&store, copy), 0.25);
 }
 
-/// 02.P03: a captured target outside the scope, given by the Actor or moved out of the scope's
-/// frame after the request was captured, is refused and changes nothing.
 #[test]
 fn a_target_outside_the_scope_is_refused() {
     let mut f = fixture(3);
@@ -251,8 +241,6 @@ fn a_target_outside_the_scope_is_refused() {
     assert_eq!(f.desk.delegation(&f.delegation).map(|d| d.used), Some(0));
 }
 
-/// 02.P03: a superseded request, a cancelled one, an absent or failing provider and a revoked
-/// delegation's late answer change nothing, and the native controls keep working.
 #[test]
 fn revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_continues() {
     let mut f = fixture(3);
@@ -329,9 +317,6 @@ fn revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_con
     assert!((x(&f.store, f.ids.second) - 0.7).abs() < 1e-12);
 }
 
-/// A delayed answer that read a pose the operator moved since is a conflict and changes nothing;
-/// one that read nothing that changed lands though a native edit landed meanwhile. A retry
-/// returns its receipt; a spent budget refuses further requests.
 #[test]
 fn a_delayed_answer_lands_only_when_what_it_read_is_unchanged() {
     let mut f = fixture(1);
@@ -418,8 +403,6 @@ fn deleting_a_delegated_occurrence_retires_its_delayed_move_without_spending_an_
     assert!(f.desk.pending().is_empty());
 }
 
-/// Native and delegated effects compared through the same validation boundary: the same move
-/// from the same document gives the same document and revision, whoever asks.
 #[test]
 fn the_same_move_has_the_same_effect_native_or_delegated() {
     let (example, ids) = bracket_assembly();
@@ -447,7 +430,6 @@ fn the_same_move_has_the_same_effect_native_or_delegated() {
     );
 }
 
-/// The desk file reads back whole and refuses a damaged one.
 #[test]
 fn the_desk_reads_back_and_refuses_damage() {
     let f = fixture(2);
@@ -543,8 +525,6 @@ fn design_rechecks_step_and_revocation_after_preview() {
     assert_eq!(f.store.receipts().count(), 0);
 }
 
-/// Geist 01/04/16. The ordinary native command and the explicitly authorized
-/// redesign must agree down to the typed decimal and the order of the inverse.
 #[test]
 fn a_delegated_bracket_design_matches_the_native_move_and_replays_once() {
     let mut f = fixture(1);

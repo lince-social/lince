@@ -1,11 +1,3 @@
-//! Package.lingua: a saved study reopens with no simulator, names what cannot run, and then —
-//! with the simulator restored — reproduces the experiment and agrees with its saved
-//! observation.
-//!
-//! The simulator half needs ngspice: run it inside `nix develop .#ailuros-tools`, as
-//! `cargo test -p lince-ailuros-project --test reproduction -- --ignored`. It fails loudly when
-//! ngspice is missing; an absent reference is never a pass.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -20,7 +12,6 @@ const STUDY: &str = concat!(
     "/../../institute/trails/final/ailuros/examples/Divider-study.ailuros"
 );
 
-/// The values `print v(sense) i(vtest)` writes, by vector name, from ngspice's batch output.
 fn printed(stdout: &str) -> BTreeMap<String, f64> {
     stdout
         .lines()
@@ -31,7 +22,6 @@ fn printed(stdout: &str) -> BTreeMap<String, f64> {
         .collect()
 }
 
-/// The saved observation: a header row of names and one row of values.
 fn observation(bytes: &[u8]) -> BTreeMap<String, f64> {
     let text = std::str::from_utf8(bytes).expect("UTF-8");
     let mut lines = text.lines();
@@ -135,13 +125,6 @@ fn package_reproduction_the_study_reruns_once_the_simulator_is_restored() {
     }
 }
 
-/// Openness line 86: the report of what reproduces on this installation.
-///
-/// The published study, opened with no simulator: its archived observation needs ngspice, which
-/// is named with its reason, relies on no binary, and stays examinable. Then a project with a
-/// native heat result and a vendor mesher whose source cannot be obtained: before anything runs,
-/// the heat summary is "not repeated yet" and the mesh names its binary and that no job here runs
-/// it; after the native job runs from the disclosed recipe, the summary is repeated.
 #[test]
 fn the_report_says_what_repeated_what_needs_a_tool_and_what_is_a_binary() {
     use lince_ailuros_package::manifest::Role;

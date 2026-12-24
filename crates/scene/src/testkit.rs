@@ -1,6 +1,3 @@
-//! Test support: a seeded generator of scenes, ops and batches, for this crate's tests and, with
-//! the `testkit` feature, for the tests of crates that store or apply scenes.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -9,7 +6,6 @@ use crate::op::*;
 use crate::pid::Pid;
 use crate::spatial::*;
 
-/// SplitMix64: small, fast, seeded.
 #[derive(Clone, Debug)]
 pub struct Rng(u64);
 
@@ -26,7 +22,6 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    /// Uniform in `0..n` (n > 0).
     pub fn below(&mut self, n: u64) -> u64 {
         self.next_u64() % n.max(1)
     }
@@ -35,7 +30,6 @@ impl Rng {
         self.unit() < p
     }
 
-    /// Uniform in `[0, 1)`.
     pub fn unit(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
@@ -230,7 +224,6 @@ fn keys<T>(map: &BTreeMap<Pid, T>) -> Vec<Pid> {
     map.keys().copied().collect()
 }
 
-/// A visibility rule; a revealed placement's trigger is mostly an existing placement.
 fn random_visibility(rng: &mut Rng, placements: &[Pid]) -> Visibility {
     match rng.below(4) {
         0 => Visibility::Always,
@@ -247,7 +240,6 @@ fn random_visibility(rng: &mut Rng, placements: &[Pid]) -> Visibility {
     }
 }
 
-/// A random op against `scene`: mostly ones that apply, some that are refused.
 pub fn random_op(rng: &mut Rng, scene: &Scene) -> SceneOp {
     if rng.chance(0.06) {
         return random_world_op(rng, scene);
@@ -540,8 +532,6 @@ fn random_room(rng: &mut Rng, pid: Pid, workspace: Pid, parent: Option<Pid>) -> 
     }
 }
 
-/// A valid scene built by ops: workspaces, groups, rooms, placements (some of them Areas),
-/// settings.
 pub fn seed_scene(rng: &mut Rng, workspaces: usize, placements: usize) -> Scene {
     let mut scene = Scene::new();
     let mut ws = Vec::new();
@@ -644,7 +634,6 @@ pub fn seed_scene(rng: &mut Rng, workspaces: usize, placements: usize) -> Scene 
     scene
 }
 
-/// A batch of ops that apply to `scene` in order (refused ones are dropped), applied to it.
 pub fn random_batch(rng: &mut Rng, scene: &mut Scene, group: UndoGroup) -> Batch {
     let mut ops = Vec::new();
     for _ in 0..1 + rng.below(4) {
@@ -656,8 +645,6 @@ pub fn random_batch(rng: &mut Rng, scene: &mut Scene, group: UndoGroup) -> Batch
     Batch { group, ops }
 }
 
-/// A random op on the 3D records (J-24), sometimes invalid: a material set or removed, a
-/// placement's 3D record set or cleared (of its content's kind, mostly), a workspace's lighting.
 fn random_world_op(rng: &mut Rng, scene: &Scene) -> SceneOp {
     let workspaces: Vec<Pid> = scene.workspaces.keys().copied().collect();
     let placements: Vec<Pid> = scene.placements.keys().copied().collect();

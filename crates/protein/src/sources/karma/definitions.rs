@@ -1,5 +1,3 @@
-//! Published Program and Frequency definitions and their revisions.
-
 use std::collections::HashMap;
 
 use nucleus::karma::DefinitionStatus::Active;

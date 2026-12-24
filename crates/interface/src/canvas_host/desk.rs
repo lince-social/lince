@@ -1,6 +1,3 @@
-//! A normal conversation can ask the operator to share one subject. The
-//! authority is ephemeral, bound to one local record, thread and workspace.
-//! Compose uses the same journal, Sand definitions and Castle format as hands.
 mod access;
 mod edits;
 #[cfg(test)]
@@ -53,7 +50,6 @@ impl Grant {
 
 pub(super) struct Work {
     call: WorkspaceCall,
-    /// Supplied by the desktop after the person confirms a named Store item.
     placement: Option<(Pid, crate::store::Entry)>,
     grant: Grant,
     generation: u64,
@@ -86,12 +82,8 @@ impl Work {
 #[derive(Default, Clone)]
 struct Pieces {
     ids: BTreeMap<String, Pid>,
-    /// Store items can be located and undone. They are never editable sketch
-    /// pieces and are not included in a request to capture the sketch.
     placed: BTreeSet<Pid>,
     groups: BTreeMap<String, Pid>,
-    /// The words this Fiote last wrote. Inspecting a person's correction
-    /// must not make the correction look like part of an earlier response.
     written: BTreeMap<Pid, Arc<str>>,
 }
 struct Receipt {
@@ -116,8 +108,6 @@ struct Session {
 }
 
 impl Session {
-    /// A sketch may have been extended or undone since the last reply.
-    /// The inspected source is separate from the sketch beside it.
     fn sketch(&self) -> Vec<Pid> {
         self.pieces
             .ids

@@ -1,20 +1,3 @@
-//! A Wayland program that takes the pointer as a game does, to check game input end to end
-//! (HANDOFF §7): at its first left click (or at once with `--at-start`) it locks the pointer
-//! (`--confine`: confines it to the middle half of its surface) and reads relative motion; after `--release-after N`
-//! relative motions it lets go of the lock, as a game opening its menu does. Every event is a JSON
-//! line on standard output; the last line is a summary.
-//!
-//! ```text
-//! lock-probe [--seconds S] [--size WxH] [--at-start] [--confine] [--release-after N] [--hide-cursor]
-//!            [--fullscreen]
-//! ```
-//!
-//! It takes the size the compositor configures, unless `--size` gives one.
-//!
-//! The summary counts what a compositor must get right: the lock activated, every relative
-//! motion arrived (their sums, accelerated and not), no absolute motion while locked (the cursor
-//! stays), and motion again once the lock is gone.
-
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
@@ -43,15 +26,11 @@ struct Probe {
     configured: Option<(u32, i32, i32)>,
     closed: bool,
     started: Option<Instant>,
-    /// The constraint is active now.
     held: bool,
-    /// A left click asked for the constraint (taken in the main loop).
     want: bool,
-    /// `--hide-cursor`: hide the cursor while the constraint holds, as games do.
     hide_cursor: bool,
     enter_serial: u32,
     pointer: Option<wl_pointer::WlPointer>,
-    /// The confinement's region, x0, y0, x1, y1 (surface-local), once asked for.
     region: Option<[f64; 4]>,
     stats: Stats,
 }
@@ -64,14 +43,10 @@ struct Stats {
     motions_held: u32,
     motions_after_release: u32,
     leaves_held: u32,
-    /// The motion's extremes while held (a confinement keeps them inside the surface).
     held_min: [f64; 2],
     held_max: [f64; 2],
-    /// Motions while a confinement holds that fall outside its region (must be none).
     held_outside: u32,
     buttons: u32,
-    /// Presses and wheel steps (`wl_pointer.axis`) while the constraint holds: they must reach
-    /// the program, with no motion before them under a lock.
     buttons_held: u32,
     axes: u32,
     axes_held: u32,

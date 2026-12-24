@@ -1,6 +1,3 @@
-//! Flat, row-major training buffers. Inference uses the common model runtime.
-//! Normalization is fitted only on the training partition and eliminated from
-//! the exported graph by composing it with the first and last affine maps.
 use super::{Example, Job, Model, Stream};
 use serde::{Deserialize, Serialize};
 
@@ -212,7 +209,6 @@ impl Column {
     }
 }
 
-/// Caller-allocated workspace, reused for every training row and batch.
 pub(super) struct Buffers {
     values: Vec<Vec<f64>>,
     delta: Vec<f64>,
@@ -266,8 +262,6 @@ impl Buffers {
         })
     }
 
-    /// Apply a custom derivative in output coordinates. The actor and
-    /// critic share these kernels with supervised fitting.
     pub fn accumulate_with(
         &mut self,
         layout: &Layout,
@@ -342,9 +336,6 @@ pub(in crate::geist::control) fn winner(values: &[f64], mask: Option<&[bool]>) -
     best.unwrap_or_default()
 }
 
-/// Exclude masked classes *before* selecting the maximum. Computing the
-/// log-probability from shifted logits keeps extreme mistakes measurable
-/// even when the corresponding probability underflows to zero.
 pub(super) fn softmax(
     logits: &[f64],
     mask: Option<&[bool]>,

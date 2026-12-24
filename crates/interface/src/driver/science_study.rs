@@ -1,9 +1,3 @@
-//! Native per-occurrence studies. A result and the conditions that produced it are
-//! saved together. The input file is opened only on an explicit run and is sealed
-//! before dispatch. An obsolete or cancelled worker cannot publish its result.
-//! Every study of this kind shares a two-run worker allowance: a run is admitted on it when asked
-//! for, or refused with the reason; waiting on it holds no Content job thread
-//! ([`crate::study_waiter`]). Asking again on the same placement supersedes the run going.
 use crate::study_waiter::controls::{StudyControls, read};
 use lince_content::{
     image::ImageKey,
@@ -36,14 +30,11 @@ pub(super) struct Setup {
     pub fields: &'static [(&'static str, &'static str)],
 }
 static BUDGET: LazyLock<Budget> = LazyLock::new(|| Budget::new(256 * MIB, 2));
-/// One run's limits: two of them fill the allowance shared by every study of this kind.
 fn limits() -> Limits {
     let mut limits = Limits::IMPORTER;
     limits.memory = 128 * MIB;
     limits
 }
-/// This kind's worker allowance, taken for one run (or held by the Laboratory's allowance bench),
-/// or why not.
 pub(crate) fn hold() -> Result<Lease, String> {
     BUDGET.reserve(&limits()).map_err(|e| e.to_string())
 }
@@ -86,10 +77,8 @@ impl Receipt {
 }
 struct Run {
     accepted: Option<Receipt>,
-    /// The inputs and path of a run superseding the one going.
     runs: crate::study_waiter::Runs<(Vec<String>, String)>,
 }
-/// The panel's signals a landing run writes, when they are still alive.
 #[derive(Clone, Copy)]
 struct Shown {
     controls: StudyControls,
@@ -228,9 +217,6 @@ pub(super) fn open(
         }),
     );
 }
-/// Admits a run on this kind's worker allowance (or shows why not) and waits for it off the
-/// Content job threads; when it ends, its receipt is accepted unless it was superseded or
-/// cancelled, and a run that superseded it starts.
 fn start(
     w: &mut World,
     s: &'static Setup,

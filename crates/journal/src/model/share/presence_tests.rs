@@ -1,7 +1,3 @@
-//! Stage 015's completion checks with loopback peers: the host and two participants in one
-//! process, joined by the bytes of the reliable stream and of presence datagrams, on a
-//! deterministic presence clock in milliseconds and a link that drops what the test says.
-
 use lince_scene::doc::{self, BracketAssembly, Coordinate, Pose};
 use lince_scene::ids::SlotId;
 use lince_scene::pid::Pid;
@@ -11,22 +7,16 @@ use super::tests::{HOUR, MemHost, NOW, Wire, deliver, hosted, local, moved, send
 use super::*;
 use crate::codec::{decode, encode, encoded_len};
 
-/// Where the presence clock starts.
 const START: u64 = 10_000;
-/// One frame of the participants' loop.
 const FRAME: u64 = 16;
 
-/// One participant: who the transport says it is, its replica, what it shares and sees.
 struct Party {
     who: Principal,
     peer: Peer,
     publisher: Publisher,
     others: Others,
-    /// Its own view: never sent.
     view: Viewpoint,
-    /// What it opted to share.
     sharing: Option<Presence>,
-    /// Its process ended: it neither sends nor hears anything.
     ended: bool,
 }
 
@@ -41,8 +31,6 @@ fn bracket_host() -> (MemHost, BracketAssembly) {
     (host, ids)
 }
 
-/// A participant of `role` joined through an invitation, looking from the root frame at
-/// `view`.
 fn party(host: &mut MemHost, role: Role, view: Pose) -> Party {
     let (who, invitee) = match role {
         Role::Visitor => (Principal::Visitor(Pid::generate()), None),
@@ -69,7 +57,6 @@ fn party(host: &mut MemHost, role: Role, view: Pose) -> Party {
     }
 }
 
-/// A lightweight avatar standing at the eye of `view`.
 fn avatar(view: &Viewpoint) -> Presence {
     Presence {
         frame: view.frame,
@@ -79,8 +66,6 @@ fn avatar(view: &Viewpoint) -> Presence {
     }
 }
 
-/// One frame at `now`: each party publishes what it shares, the host relays and expires, and
-/// every datagram both ways is delivered unless `lose` drops it.
 fn tick(host: &mut MemHost, parties: &mut [&mut Party], now: u64, lose: &mut dyn FnMut() -> bool) {
     for p in parties.iter_mut() {
         if p.ended {
@@ -113,7 +98,6 @@ fn tick(host: &mut MemHost, parties: &mut [&mut Party], now: u64, lose: &mut dyn
     }
 }
 
-/// Where `p` sees the others at `now`, from its own view.
 fn sees(p: &Party, now: u64) -> Vec<[f64; 3]> {
     let doc = p.peer.document().expect("a replica");
     p.others
@@ -127,8 +111,6 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
     a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9)
 }
 
-/// Completion check 2, size: one presence sample on the wire is under 64 bytes, whatever it
-/// carries; an ordinary cursor is within D03.6's 20 to 40 bytes.
 #[test]
 fn one_presence_sample_on_the_wire_is_under_64_bytes() {
     let widest = Sample {
@@ -181,9 +163,6 @@ fn one_presence_sample_on_the_wire_is_under_64_bytes() {
     assert!(decode::<Datagram>(&[1, 0, 0, 8, 0, 0, 0]).is_err());
 }
 
-/// Completion check 1: the visitor moves its view on its own; a pointer posed in a placement's
-/// frame moves with it; opting out and disconnecting end presence, and the authored scene is
-/// as it was.
 #[test]
 fn the_visitors_view_moves_on_its_own_and_disconnecting_ends_only_presence() {
     let (mut host, ids) = bracket_host();
@@ -285,9 +264,6 @@ fn the_visitors_view_moves_on_its_own_and_disconnecting_ends_only_presence() {
     assert_eq!(host.store().seen(), entries + 1);
 }
 
-/// Completion check 2, lease: the visitor's process ends without a goodbye; its avatar is gone
-/// from the editor's view within four seconds, whether the host's word that it is gone arrives
-/// or is lost. Its reliable session and the document are untouched.
 #[test]
 fn a_visitor_ended_without_a_goodbye_is_gone_within_four_seconds() {
     for gone_lost in [false, true] {
@@ -335,9 +311,6 @@ fn a_visitor_ended_without_a_goodbye_is_gone_within_four_seconds() {
     }
 }
 
-/// Completion check 2, loss: with one datagram in a hundred dropped, both ways, a pointer moving
-/// at a metre a second is shown on a continuous path: exactly where it was 150 ms before at
-/// every frame, never a jump nor a stall.
 #[test]
 fn motion_stays_continuous_with_one_datagram_in_a_hundred_dropped() {
     let (mut host, ids) = bracket_host();
@@ -385,8 +358,6 @@ fn motion_stays_continuous_with_one_datagram_in_a_hundred_dropped() {
     }
 }
 
-/// A sample that arrives after a newer one, or twice, is dropped: the path shown only moves
-/// forward.
 #[test]
 fn a_reordered_or_duplicated_sample_is_dropped() {
     let slot = SlotId::generate();
@@ -420,8 +391,6 @@ fn a_reordered_or_duplicated_sample_is_dropped() {
     assert!(others.is_empty());
 }
 
-/// Presence is taken only from an open session the policy admits now, within the document;
-/// revocation ends it, and a peer cannot speak for the host.
 #[test]
 fn presence_is_taken_only_from_admitted_sessions_within_the_document() {
     let (mut host, ids) = bracket_host();

@@ -1,5 +1,3 @@
-//! A session owns its pools. Routes pin format, processor, clock and static
-//! revisions. A seek or a format change creates a new session.
 use super::processor::{self, Adapter, Inputs, Instruction, Patch, Photo, Processor};
 use nucleus::geist::stream::{
     Cadence, Capacity, Counts, Format, Interval, Lease, Overflow, Pixel, Pool, Receive, Sample,
@@ -21,8 +19,9 @@ const SLOTS: usize = 3;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Spec {
-    /// A portable role name. Registration and permission live only in the
-    /// current World. An unavailable role never falls back to a fake source.
+    #[schemars(
+        description = "A portable role name. Registration and permission live only in the\ncurrent World. An unavailable role never falls back to a fake source."
+    )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub size: [u32; 2],
@@ -92,8 +91,6 @@ pub struct Activation {
     pub origin_ns: u64,
 }
 
-/// Every path, including imported media, uses the same join. External
-/// acquisition must validate its own permission before calling submit.
 pub struct Block {
     pub activation: Activation,
     pub index: u32,
@@ -102,8 +99,6 @@ pub struct Block {
     pub samples: Range<u64>,
 }
 
-/// Fully acquired, private input. Decoding and the native camera reference
-/// end here, before any processor can block on a service.
 pub(super) struct Acquired {
     block: Block,
     image: Lease,
@@ -212,8 +207,6 @@ impl Pipeline {
         Ok(pipeline)
     }
 
-    /// The native timeline starts when preparation has completed. An active
-    /// timeline can never be moved to conceal a late result or input gap.
     pub(super) fn start_clock(&mut self, now:u64)->Result<(),String> {
         if self.next!=0 || !self.active() || now<self.activation.origin_ns {
             return Err("The media clock has already started or moved backwards".into());
@@ -243,7 +236,6 @@ impl Pipeline {
             + self.photo.rgba().len()
     }
 
-    /// Pausing preview never detaches the score or the private audio route.
     pub fn preview_enabled(&mut self, visible: bool) -> Result<(), String> {
         if visible && self.video_out.counts("preview").is_none() {
             self.video_out.attach("preview".into(), Capacity {
@@ -297,8 +289,6 @@ impl Pipeline {
         )
     }
 
-    /// Refuse duplicate or replaced source windows without rewinding the
-    /// rising-edge state. Any missing *new* window resets it to unknown.
     pub fn missing(&mut self, index: u32) {
         if index >= self.next && index < self.spec.frames && self.video_in.demanded() {
             self.stats.gaps += u64::from(index + 1 - self.next);
@@ -307,8 +297,6 @@ impl Pipeline {
         }
     }
 
-    /// The callbacks write directly into reserved slots. The first reports
-    /// extra decoder readback bytes. Nothing is queued if validation fails.
     pub fn submit(
         &mut self,
         block: Block,

@@ -1,20 +1,3 @@
-//! The threads' drafts kept beside the workspace (Boards' T84, T85; P-72): every thread's unsent
-//! text, mentions and attached items, as `lince_boards`' `Drafts` holds them, saved to one
-//! file of the data directory and given back at start.
-//!
-//! - **Saved** when the drafts' revision moves, at most every 250 ms (one Content timer: a burst
-//!   of typing copies the drafts once, never per keystroke), by a writer thread that runs lowered
-//!   (file work never competes with the frontend, `05n` §7): the newest list replaces one not yet
-//!   written, the file is written whole beside itself, made owner-only and renamed over the old
-//!   one, then the directory synced.
-//! - **Restored** at start: a draft over its limits is refused by Boards' `restore`, and each
-//!   refusal is a notice. A file that cannot be read (too large, not a regular file, invalid) is
-//!   kept untouched and nothing is saved this run (the notice says so), as the notice log does
-//!   with its own history (N42).
-//!
-//! The file is the Program's data directory's (`<data>/thread-drafts.json`), never the owner's
-//! Lince data: runs use the dev data directory and tests a temporary one.
-
 use std::cell::Cell;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,16 +10,11 @@ use lince_content::reactive::RtExt;
 use lince_content::world::World;
 use serde_json::{Value as J, json};
 
-/// The drafts' file, in the data directory.
 pub const FILE: &str = "thread-drafts.json";
-/// A file larger than this is not read (128 drafts of 64 KiB text and their parts fit well).
 const MAX_BYTES: u64 = 16 << 20;
-/// At most one save in this long while the drafts change.
 const EVERY_NS: u64 = 250_000_000;
-/// The file format's version.
 const VERSION: u64 = 1;
 
-/// The drafts as the file holds them.
 pub fn encode(drafts: &[SavedDraft]) -> Vec<u8> {
     let list: Vec<J> = drafts
         .iter()
@@ -45,8 +23,6 @@ pub fn encode(drafts: &[SavedDraft]) -> Vec<u8> {
     serde_json::to_vec(&json!({ "version": VERSION, "drafts": list })).unwrap_or_default()
 }
 
-/// The drafts a file's bytes hold; any entry that does not read makes the whole file unreadable
-/// (it is kept untouched).
 pub fn decode(bytes: &[u8]) -> Result<Vec<SavedDraft>, String> {
     let v: J = serde_json::from_slice(bytes).map_err(|e| format!("the file is not JSON: {e}"))?;
     if v.get("version").and_then(J::as_u64) != Some(VERSION) {
@@ -101,7 +77,6 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<SavedDraft>, String> {
         .map_err(str::to_string)
 }
 
-/// The drafts kept in `path`: none when there is no file; why not when it cannot be read.
 pub fn read(path: &Path) -> Result<Vec<SavedDraft>, String> {
     let meta = match std::fs::symlink_metadata(path) {
         Ok(m) => m,
@@ -117,14 +92,12 @@ pub fn read(path: &Path) -> Result<Vec<SavedDraft>, String> {
     decode(&std::fs::read(path).map_err(|e| e.to_string())?)
 }
 
-/// Writes the drafts off the Content thread (see the module's notes).
 #[derive(Clone, Debug)]
 pub struct Writer {
     tx: mpsc::Sender<Vec<SavedDraft>>,
 }
 
 impl Writer {
-    /// Starts the writer for `path`; `lower` runs first on its thread.
     pub fn spawn(path: PathBuf, lower: Box<dyn FnOnce() + Send>) -> io::Result<Writer> {
         let (tx, rx) = mpsc::channel::<Vec<SavedDraft>>();
         std::thread::Builder::new()
@@ -148,8 +121,6 @@ impl Writer {
     }
 }
 
-/// Writes `bytes` beside `path`, owner-only, then renames the file over it and syncs the
-/// directory: a crash leaves the old file or the new one, never half of one.
 fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
@@ -172,9 +143,6 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     std::fs::File::open(dir)?.sync_all()
 }
 
-/// Gives the boards their kept drafts back (`saved`, or why the file could not be read) and saves
-/// them through `writer` whenever they change, at most every 250 ms. Without a writer (the file
-/// could not be read, or no data directory) nothing is saved. Call after `boards::install`.
 pub fn keep(w: &mut World, saved: Result<Vec<SavedDraft>, String>, writer: Option<Writer>) {
     let Some(b) = w.ext::<crate::boards::Installed>() else {
         return;
@@ -277,8 +245,6 @@ mod tests {
         );
     }
 
-    /// Restored at start, then saved once for a burst of changes, at most every 250 ms, through
-    /// the writer; a file that does not read saves nothing and says so.
     #[test]
     fn drafts_are_restored_and_a_burst_of_changes_is_saved_once() {
         use lince_boards::threads::drafts::Draft;

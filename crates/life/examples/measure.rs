@@ -1,37 +1,3 @@
-//! Content time per event for the Time Castle and the Karma Castle (`05ah` step 6), on the stage
-//! double: no GPU, Content's time only (its handlers, turns and deferred units; the double's own
-//! work is excluded).
-//!
-//! A 420 × 420 clock with a day's schedule (40 entries over the window, 12 of them within the
-//! aperture and 8 that ended within the last hour, shown as points at the hand), its cards
-//! floating as a new clock's do (18 cards), and these events, each repeated; the median, the
-//! 90th percentile and the maximum are printed with the most computations one event ran:
-//!
-//! - a tick with the moving cursor (the countdowns' text; the seam — the hand, the band ends at
-//!   it and the points of the cards that go with the cursor — about every 1.7 s, in the tail);
-//! - a tick with the cursor fixed at the top: the Stage turns the dial, so the tick is the same
-//!   work (LF-29; it redrew the dial's ticks, bands and labels about every 1.7 s before);
-//! - both again with "Cards: on hover" (no floating cards), which shows the cards' share;
-//! - one entry's time changing (a field patch: its band and its card's point move);
-//! - the schedule's answer arriving whole (40 entries);
-//! - a press that selects a band ("Record selected");
-//! - opening and closing the controls;
-//! - a hover card shown (the pointer coming over a band) and gone.
-//!
-//! Then a 980 × 620 Karma Castle with 40 rules and its Simulation panel:
-//!
-//! - a keystroke in a rule's editor (one memo per visible row; no cell is re-made);
-//! - opening the Simulation panel;
-//! - "Run unsaved Rules" (the request built and sent);
-//! - a progress report (its text and its bar);
-//! - "Stop" (shown in the same turn);
-//! - a report of 12 lines landing;
-//! - the draft changing under a shown result (marked "Earlier draft or data");
-//! - a field's readings: the hint shown after the dwell (three readings asked), a value arriving
-//!   (its own line), the pointer leaving (the readings stopped).
-//!
-//! `cargo run -p lince-life --profile fast --features measure --example measure`
-
 #[path = "../tests/common/mod.rs"]
 mod common;
 
@@ -67,7 +33,6 @@ fn entry(key: u64, from: i64, until: i64) -> Row {
     )
 }
 
-/// 40 entries: 12 within the next hour (some overlapping), the rest before and after.
 fn day() -> Vec<Row> {
     let mut v = Vec::new();
     for i in 0..40u64 {
@@ -77,7 +42,6 @@ fn day() -> Vec<Row> {
     v
 }
 
-/// How many times the clock's cards' points were sent to the Stage.
 fn anchors(d: &StageDouble) -> usize {
     d.shell
         .iter()
@@ -279,7 +243,6 @@ fn press(d: &mut StageDouble, name: &str) {
     d.pump();
 }
 
-/// The newest run asked for.
 fn run_id(d: &StageDouble) -> u64 {
     d.c.w
         .store
@@ -332,7 +295,6 @@ fn sim_report() -> SimReport {
     }
 }
 
-/// The Karma Castle: 40 rules, an open edit, and the Simulation panel's events.
 fn karma() {
     let (mut d, life, _clock) = setup();
     d.w().add_item(

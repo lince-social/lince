@@ -1,6 +1,3 @@
-//! A loaded controller study is an inert proposal. This crate can bind
-//! only the simulator and a read-only observation sink. A local board
-//! session belongs to the device service and cannot accept this request.
 #[path = "../../ailuros/firmware/c3/src/motion.rs"]
 pub mod core;
 pub mod odometry;

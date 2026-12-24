@@ -1,4 +1,3 @@
-//! Provider requests and region preparation are independent of the map's tile fetches.
 use super::{castle::Castle, *};
 use lince_content::{rows::NodeKind, style::Visual};
 use lince_map::{
@@ -202,7 +201,6 @@ impl Castle {
             w.forget_run(id);
         });
     }
-    /// "Search / directions" in the controls row.
     pub(super) fn navigation_button(self: &Rc<Self>, w: &mut World, row: NodeIdx) -> Signal<bool> {
         let open = self.navigation.open;
         let b = crate::parts::button(w, row, "Search / directions", false, move |w| {
@@ -215,7 +213,6 @@ impl Castle {
         });
         open
     }
-    /// The search and directions panel, while open, in its own place under the controls.
     pub(super) fn navigation_panel_in(
         self: &Rc<Self>,
         w: &mut World,

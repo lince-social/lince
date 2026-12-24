@@ -1,23 +1,8 @@
-//! The first window: the canvas with the relation view from the backend, in a window inside the
-//! host compositor (Niri); with `--features measure`, scripted pan, zoom and drag, and the frames
-//! measured ([`measure`]).
-//!
-//! The relation view is the saved scene's relation Area, declared to Content as a Protein Area:
-//! its cards are the Stage's graph cards, settled in Dynamics before they are shown, laid out by
-//! the graph layout, the links drawn as arrows, as the product shows them (P-27).
-//!
-//! Threads (`05n` §1): the Stage (the nested host, all GPU submission; with `--compositor` the
-//! Compositor in its loop), Content (its own loop over the wire rings and the bus), Dynamics, the
-//! Stage's raster worker, the journal (the Stage saves the user's changes through it, J-21), the
-//! Cell's runtime with the adapter, and the AccessKit adapter thread. H3's pan, zoom and drag and
-//! H1's held card go through the Stage's pointer input (hit testing, gestures).
-
 #[cfg(feature = "measure")]
 pub(crate) mod measure;
 #[cfg(feature = "measure")]
 mod output_trace;
 
-/// The period shared by driven null and GPU outputs and their cost record.
 pub(crate) const DRIVE_PERIOD_NS: u64 = 16_666_667;
 
 use std::collections::HashMap;
@@ -59,18 +44,13 @@ use crate::{fields, programs};
 #[cfg(feature = "measure")]
 use measure::*;
 
-/// The journal's sender as the Stage's sink (J-21): a member placement the Stage makes names its
-/// Record by row key only; the uid comes from the adapter's key → uid map.
 struct SceneSink {
     tx: lince_journal::Sender,
     uids: Arc<Mutex<Interner>>,
-    /// Batches the Stage handed over (the elements' check waits for its move's).
     #[cfg(feature = "measure")]
     pushed: Arc<AtomicU64>,
 }
 
-/// Content's requests for the backend until the adapter runs: held, then sent in order when it
-/// starts (P-32: Content starts with the saved scene, before the Cell has opened).
 #[derive(Default)]
 struct Held {
     tx: Option<tokio::sync::mpsc::UnboundedSender<Request>>,
@@ -87,7 +67,6 @@ impl Held {
         }
     }
 
-    /// The adapter runs: what waited goes first, in order; from now on requests go straight to it.
     fn connect(&mut self, tx: tokio::sync::mpsc::UnboundedSender<Request>) {
         for r in self.queued.drain(..) {
             let _ = tx.send(r);
@@ -96,7 +75,6 @@ impl Held {
     }
 }
 
-/// Fills the Record uid of each new member placement in `batch` that names none, from `uids`.
 fn fill_member_records(batch: &mut Batch, uids: &Mutex<Interner>) {
     for op in &mut batch.ops {
         if let SceneOp::AddPlacement(np) = op
@@ -144,14 +122,10 @@ impl BatchSink for SceneSink {
     }
 }
 
-/// A colour of the saved scene (`0xRRGGBBAA`) in the wire's literal form (`r | g << 8 | b << 16
-/// | a << 24`), as the Stage takes it.
 pub(crate) fn literal_colour(scene: u32) -> u32 {
     u32::from_le_bytes(scene.to_be_bytes())
 }
 
-/// What the Stage thread hands back once it has started: Content's grants, the relation Area's
-/// and the echo card's items and rows, the programs' socket.
 struct Started {
     grants: lince_wire::ContentGrants,
     area_item: Option<u32>,
@@ -161,61 +135,36 @@ struct Started {
     #[cfg(feature = "measure")]
     echo_row: Option<u32>,
     socket: Option<String>,
-    /// Xwayland's display, when it runs.
     x_display: Option<u32>,
-    /// The first output's size in device px and its scale.
     output: ([u32; 2], f32),
-    /// The default elements as the Stage placed them (P-31), and the Stage workspace of their
-    /// canvas.
     elements: Vec<crate::elements::Placed>,
     canvas: u8,
-    /// The terminal of `--terminal`.
     #[cfg(feature = "measure")]
     terminal_item: Option<u32>,
-    /// The code editor of `--editor`.
     #[cfg(feature = "measure")]
     editor_item: Option<u32>,
-    /// The pictures of `--images`, in grid order.
     #[cfg(feature = "measure")]
     image_items: Vec<u32>,
-    /// The way into the Stage thread's additions (P-36).
     adder: crate::adding::Adder,
-    /// The items of the restored additions, in their order (`None`: not placed).
     restored: Vec<Option<u32>>,
-    /// Where the Compositor's glue finds the engine's file grants (DS-43), when it runs.
     file_grants: Option<programs::FileGrantsSlot>,
-    /// Where the user's file gestures are minted (DS-42).
     minter: crate::grants::Grants,
-    /// The program windows and their titles, when the Compositor runs (the workspace components'
-    /// `Model::windows`).
     window_list: Option<programs::WindowList>,
-    /// The session owner's hold on desktop automation, when the Compositor runs (the Park page's
-    /// status and revoke, `--helper`).
     automation: Option<programs::AutomationLink>,
-    /// The other saved workspaces the Stage holds (P-44): their items, for Content to declare when
-    /// each is first shown.
     spaces: Vec<crate::spaces::Placed>,
-    /// Each output's name (its record's key) and the Stage workspace its canvas shows at start
-    /// (P-45), by the Stage's output number.
     outputs: Vec<(lince_scene::Text, Option<u8>)>,
-    /// The empty, unsaved workspace `--switch` goes to.
     #[cfg(feature = "measure")]
     empty: Option<u8>,
 }
 
-/// What the terminal of a measured run starts: a shell without the user's start-up files, so that
-/// runs compare.
 const TERM_COMMAND: &str = "exec bash --noprofile --norc";
 
-/// The monospace face, face 1 of [`font_db`] (terminals and code).
 pub(crate) const MONO_FACE: u16 = 1;
 const MONO_BYTES: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"
 ));
 
-/// The UI family's other faces (faces 2–4 of [`font_db`]): Content sets bold and italic text in
-/// them, found by family, weight and slant (content C-101).
 const UI_FAMILY_FACES: [&[u8]; 3] = [
     include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -231,9 +180,6 @@ const UI_FAMILY_FACES: [&[u8]; 3] = [
     )),
 ];
 
-/// The fallback faces (faces 5 through 7 of [`font_db`], P-93): Noto Sans Symbols 2, DejaVu Sans and Noto Emoji,
-/// for the symbols and arrows no UI face has. Content's text names them as fallbacks by their
-/// families (`lince_content::text`, `FALLBACK_FAMILIES`); no text is set in them directly.
 const FALLBACK_FACES: [&[u8]; 3] = [
     include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -249,10 +195,6 @@ const FALLBACK_FACES: [&[u8]; 3] = [
     )),
 ];
 
-/// The faces Content shapes with and the raster worker scales: the UI face (0), a monospace face
-/// (1) for terminals and code, the UI family's bold, italic and bold italic (2–4), then the
-/// fallback faces (5–7). Faces 0 and 1 keep their indices: they are named by index elsewhere
-/// ([`MONO_FACE`], the Stage's D-13).
 pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> {
     use lince_stage::text::font::{FontDb, UI_FACE_BYTES, face_from_bytes};
     let mut db = FontDb::default();
@@ -271,17 +213,11 @@ pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> 
     Ok(Arc::new(db))
 }
 
-/// The face of the Ithkuil script, face 8 of [`font_db`]: after the UI face, the monospace face,
-/// the UI family's three and the three fallback faces.
 pub(crate) const SCRIPT_FACE: u16 = 2 + UI_FAMILY_FACES.len() as u16 + FALLBACK_FACES.len() as u16;
 
-/// The echo card for local echo: one editable field bound to a Record's title, just below the
-/// relation Area (20,000 units square around the origin), where no graph card goes.
 pub(crate) const ECHO_AT: [f64; 2] = [0.0, 10_400.0];
 pub(crate) const ECHO_SIZE: [f32; 2] = [320.0, 64.0];
 
-/// A saved member of the relation Area (R27): its row key, persistent id, centre, natural size,
-/// colour (the wire's literal) and flags (floating, minimised, maximised, fullscreen).
 type SavedMember = (
     u64,
     Pid,
@@ -291,90 +227,55 @@ type SavedMember = (
     lince_scene::PlacementFlags,
 );
 
-/// The relation Area as saved: centre, natural size, colour (the wire's literal), persistent id
-/// and flags.
 type RelationArea = ([f64; 2], [f32; 2], u32, Pid, lince_scene::PlacementFlags);
 
-/// What the Stage thread needs to set up and run, on either host.
 struct StageSetup {
     #[cfg(feature = "measure")]
     presses: PressTraces,
     centre: [f64; 2],
     zoom: f64,
-    /// The relation Area, when the saved scene has one.
     area: Option<RelationArea>,
-    /// The persistent id of the Area's workspace.
     workspace: Pid,
     members: Vec<SavedMember>,
-    /// The workspace's default elements as saved (P-31).
     elements: Vec<crate::elements::Saved>,
-    /// Place the echo card (H3's local echo).
     #[cfg(feature = "measure")]
     echo: bool,
-    /// Place the terminal of `--terminal`.
     #[cfg(feature = "measure")]
     terminal: bool,
-    /// Place the code editor of `--editor`.
     #[cfg(feature = "measure")]
     editor: bool,
-    /// Place this many pictures (`--images`).
     #[cfg(feature = "measure")]
     images: u32,
-    /// Placements added at runtime in earlier runs (P-36), at their saved places.
     restored: Vec<crate::adding::NewItem>,
     sink: Option<crate::adding::SharedSink>,
     compositor: bool,
     xwayland: bool,
-    /// The shown workspace's saved Program placements (P-45; the others' are in their loads).
     saved_places: Vec<programs::SavedPlace>,
-    /// The kept file grants' store and the requesters that may keep one (P-39).
     keeping: crate::grants::Keeping,
-    /// The workspace's saved groups: each group's scene id and its placements (DS-50).
     groups: Vec<(Pid, Vec<Pid>)>,
-    /// The key chords of the commands the Stage carries out, from the bindings file (P-41).
     chords: Vec<(u32, u32, Option<u32>)>,
-    /// The Program's commands a held chord sends again (stage DS-118).
     repeating: Vec<u32>,
-    /// The commands whose chord runs whatever element holds the keyboard (`commands::global`).
     global: Vec<u32>,
-    /// The interface settings the Stage keeps: the focus policy, the size step, the keyboard
-    /// (stage DS-111, DS-113).
     input: crate::input_settings::InputSettings,
-    /// The cursor theme's arrow, for hosts with a cursor plane (P-42).
     arrow: Option<lince_stage::host::CursorImage>,
-    /// The shown workspace's saved cameras, the other saved workspaces to place (not in the
-    /// trash) or to hold (in the trash), and the user's order of those not in the trash (P-44).
     cameras: lince_scene::Cameras,
-    /// The shown workspace's arrangement, free or tiled (stage DS-85).
     arrangement: lince_scene::Arrangement,
     view3d: lince_scene::View3d,
     others: Vec<crate::spaces::Load>,
     held: Vec<crate::spaces::Load>,
     order: Vec<Pid>,
-    /// The data directory's asset folder (P-47, P-55).
     assets: std::path::PathBuf,
-    /// The canvas backgrounds the scene holds (P-89).
     canvas: crate::background::Looks,
-    /// Save the cameras that moved when the run ends (not in a measured run: its workloads start
-    /// from the saved camera).
     save_cameras: bool,
-    /// The outputs' saved records, when each output starts on its saved workspace (P-45: not in a
-    /// run of the workloads, which start on the relation Area's).
     outputs: Option<std::collections::BTreeMap<lince_scene::Text, lince_scene::Output>>,
-    /// The workspace a run names to start on (`--room`: the spatial room, P-47), shown on the first
-    /// output's canvas before the first frame.
     start: Option<Pid>,
-    /// Add an empty, unsaved Stage workspace for `--switch`.
     #[cfg(feature = "measure")]
     switch: bool,
     started_tx: mpsc::Sender<Started>,
 }
 
-/// The size a new program window without a saved placement is configured to, logical px (P-19).
 const NEW_WINDOW: [f32; 2] = [900.0, 600.0];
 
-/// Tells a session's wait that the Stage thread ended, however it ended (its closure returning,
-/// an early error, a panic unwinding).
 struct Ended(mpsc::Sender<()>);
 
 impl Drop for Ended {
@@ -383,14 +284,6 @@ impl Drop for Ended {
     }
 }
 
-/// The relation Area, a saved placement, and its saved members (R27) on the Stage: the Area's
-/// item, with every one placed added to `placed` by its persistent id.
-/// - Content declares the Area a Protein Area; its graph arrangement makes the workspace's
-///   Dynamics world and its cards bodies (P-27).
-/// - Members stand where the user left them, bound before their rows arrive, so they show with
-///   the saved scene and stay pinned in the layout.
-/// - Each gets its whole flags after its id, as every saved placement does (stage DS-86, P-80):
-///   the Stage applies them, and saves the user's changes to them from then on.
 fn place_relation<H: lince_stage::host::Host>(
     stage: &mut Stage<H>,
     ws: u8,
@@ -426,8 +319,6 @@ fn place_relation<H: lince_stage::host::Host>(
     Some(area)
 }
 
-/// Give every output a canvas before restoring workspaces by connector name. Outputs without
-/// a saved workspace keep the start workspace, with their own camera and viewport.
 pub(crate) fn start_canvas<H: lince_stage::host::Host>(
     stage: &mut Stage<H>,
     centre: [f64; 2],
@@ -441,8 +332,6 @@ pub(crate) fn start_canvas<H: lince_stage::host::Host>(
     ws
 }
 
-/// The Stage thread's body: the workspace, the camera, the relation Area and its saved members,
-/// the echo card, the journal's sink, the Compositor when asked for; then the loop until stopped.
 fn run_stage<H: lince_stage::host::Host>(
     mut stage: Stage<H>,
     grants: lince_wire::ContentGrants,
@@ -612,7 +501,6 @@ fn run_stage<H: lince_stage::host::Host>(
     Ok((report, ext.programs.map(|p| p.stats)))
 }
 
-/// Runs the first window and returns its record.
 pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Value> {
     let (record, after) = run_on(config, opts, None)?;
     if let Some(request) = after.backup {
@@ -624,15 +512,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     Ok(record)
 }
 
-/// What the product hands a window run (`product`): its open Cell, its claim of the data
-/// directory, and whether it keeps a tray icon.
 pub struct Lent<'a> {
-    /// The product's Cell, opened once by the product ([`Backend::lent`]).
     pub backend: Backend,
-    /// The product's claim, made before it opened its Cell: its listener reaches this run's
-    /// Stage, so a second launch shows this Lince.
     pub instance: Option<&'a crate::tray::Instance>,
-    /// A tray icon and the window closed to it, in a window inside another desktop.
     pub tray: bool,
 }
 
@@ -645,21 +527,13 @@ impl std::fmt::Debug for Lent<'_> {
     }
 }
 
-/// What a run leaves for its caller to do once everything has stopped and saved and the Cell is
-/// closed.
 #[derive(Default)]
 pub struct After {
-    /// The owner backup the user asked for (the Sync components): taken with the Cell stopped, then
-    /// Lince starts again.
     pub backup: Option<cell::owner_backup::BackupRequest>,
-    /// A local hardware transfer starts only when the Cell is drained.
     pub exchange: Option<cell::module_transfer::Request>,
-    /// "Save and restart" (insight, IF18–IF21): the new program file, when the update service
-    /// has installed one.
     pub restart: Option<std::path::PathBuf>,
 }
 
-/// The window run: [`run`] on the Cell this program opens, or on the product's (`lent`).
 pub fn run_on(
     config: &Config,
     opts: &WindowOptions,
@@ -3229,8 +3103,6 @@ pub fn run_on(
     ))
 }
 
-/// Whether item `item` is drawn from Content's rows on the first output: it has a hit map from a
-/// Content turn that the last flipped frame contained.
 fn live_on_screen(ctl: &mut lince_wire::Sender<StageCtl>, item: u32) -> bool {
     let (reply, answer) = mpsc::channel();
     ctl.send(StageCtl::HitProbe { item, reply });
@@ -3301,11 +3173,6 @@ mod tests {
         assert_eq!(records, ["r-uid-1", "kept", ""]);
     }
 
-    /// The relation Area and its saved members go onto the Stage with their ids and their whole
-    /// flags (P-80; stage DS-86), on the real Stage's null host: a member saved maximised fills
-    /// the work rectangle at load, and a state the user then changes, on a member or on the Area
-    /// itself, is saved as that placement's flags. Before, a saved state was not applied, and a
-    /// change lasted for the run only.
     #[test]
     fn the_relation_area_and_its_saved_members_keep_their_flags() {
         use lince_scene::{PlacementFlags as F, PlacementValue};
@@ -3498,8 +3365,6 @@ mod tests {
         assert!(held.queued.is_empty());
     }
 
-    /// The UI face and the monospace face keep faces 0 and 1; Content finds the UI family's bold,
-    /// italic and bold italic among the rest (content C-101), and a face without them keeps its own.
     #[test]
     fn bold_and_italic_are_the_ui_familys_own_faces() {
         use lince_content::text::{

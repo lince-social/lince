@@ -1,5 +1,3 @@
-//! Revisioned subscriptions and the dependency index, end to end on a Cell.
-
 #![cfg(test)]
 
 use std::{collections::BTreeMap, sync::Arc};
@@ -107,8 +105,6 @@ fn queries(ids: &[String]) -> BTreeMap<&'static str, Protein> {
     .collect()
 }
 
-/// What a consumer holds of every subscription: whole rows for `subscribe`,
-/// a mirror for `watch`.
 #[derive(Default)]
 struct Views {
     rows: BTreeMap<String, Vec<Value>>,
@@ -116,7 +112,6 @@ struct Views {
 }
 
 impl Views {
-    /// Applies messages; returns the acknowledgements a consumer would send.
     fn apply(&mut self, messages: Vec<ServerMessage>) -> Vec<ClientMessage> {
         let mut acknowledgements = Vec::new();
         for message in messages {

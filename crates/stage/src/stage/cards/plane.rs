@@ -1,4 +1,3 @@
-//! Derived Kanban cards use the layout solver's coordinates in their owner's face plane.
 use super::*;
 use lince_wire::container::LayoutRules;
 use lince_world::math::{DVec3, Quat};
@@ -41,7 +40,6 @@ impl<H: Host> Stage<H> {
         ])
     }
 
-    /// Keep the world's top-left corner fixed when an authored plane fits its content.
     pub(crate) fn resized_plane(&self, item: ItemId, size: [f32; 2]) -> Option<(Pose, [f32; 3])> {
         self.card_plane_layout(item)?;
         let row = self.item_row(item)? as usize;
@@ -63,7 +61,6 @@ impl<H: Host> Stage<H> {
         ))
     }
 
-    /// The current card centre without the draw separation, for a spatial gesture.
     pub(crate) fn card_plane_point(&self, owner: ItemId, row: Row) -> Option<[f64; 3]> {
         use crate::shell::placements::ContentRef;
         let pl = &self.shell.placements;

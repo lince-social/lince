@@ -1,21 +1,3 @@
-//! Ailuros 05 · `connector_clearance` and `removal_path`.
-//!
-//! The board and opening are the Record's own, from `institute/trails/final/ailuros/05-assembly.lingua`
-//! and the packaged `mechanical/opening.json`: an opening 6.00 mm wide at x = 10.00 mm and a
-//! mating plug 5.00 mm wide. The right gap is the right wall's position minus the plug's right
-//! edge, read within 0.001 mm:
-//!
-//! | Edit | Opening centre (mm) | Plug centre (mm) | Right gap (mm) |
-//! | --- | --- | --- | --- |
-//! | Initial fit | 10.00 | 10.00 | +0.50 |
-//! | Shift J1 right 1 mm | 10.00 | 11.00 | −0.50 |
-//! | Shift cutout right 1 mm | 11.00 | 11.00 | +0.50 |
-//!
-//! For `removal_path`: a 2 mm cube travels along x from centre 0 to 10 mm past a fixed 2 mm cube
-//! at 5 mm with matching y and z centres. Both endpoint poses clear; first contact is at 3 mm of
-//! travel with overlap until 7 mm, required within 0.001 mm even when only the endpoints are
-//! previewed. Offset by 3 mm in y the minimum clearance is 1 mm.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -30,14 +12,10 @@ use lince_scene::model::Text;
 use lince_world::interference::{self, Body, Placed, Transform};
 use lince_world::opening::{self, Opening};
 
-/// 05 reads nominal coordinates within 0.001 mm.
 const NOMINAL_MM: f64 = 0.001;
 
-/// The seven electrical terminals of the packaged example, as recorded in `bench/contacts.csv`.
-/// The jumper ends W1 and W2 are not component terminals.
 const TERMINALS: [&str; 7] = ["J1.1", "J1.2", "J1.3", "R1.1", "R1.2", "R2.1", "R2.2"];
 
-/// `mechanical/opening.json` exactly as the Record prints it.
 const OPENING_JSON: &str = r#"{
   "occurrence": "head-test",
   "frame": "board-top",
@@ -47,7 +25,6 @@ const OPENING_JSON: &str = r#"{
   "plug_width_mm": 5
 }"#;
 
-/// J1's footprint origin along x, read from the routed board: the plug is centred on it.
 fn j1_x_mm(board: &Board) -> f64 {
     let j1 = board
         .design()
@@ -58,7 +35,6 @@ fn j1_x_mm(board: &Board) -> f64 {
     j1.board_at[0] as f64 / 1e6
 }
 
-/// Every component terminal of the board and the net it is connected to, by `label.pin`.
 fn terminal_nets(board: &Board) -> BTreeMap<String, String> {
     let design = board.design();
     let mut out = BTreeMap::new();
@@ -94,8 +70,6 @@ fn open_board(root: &Path) -> Board {
     Board::reopen(&bytes).expect("the board reopens")
 }
 
-/// The head-test assembly: the housing at the assembly's origin and the board 2 mm up inside
-/// it, placed once, journaled in the one store under `model/`.
 struct Head {
     placement: SlotId,
     housing: SlotId,
@@ -171,7 +145,6 @@ impl Head {
         vec![self.placement, slot]
     }
 
-    /// The board's pose in the assembly's root frame, read from the reopened store.
     fn board_pose(&self, root: &Path) -> Pose {
         let (store, opened) = ModelStore::open_dir(&root.join("model")).expect("the store reopens");
         assert!(opened.notices.is_empty(), "{:?}", opened.notices);
@@ -186,9 +159,6 @@ impl Head {
     }
 }
 
-/// Ailuros 05 `connector_clearance`, end to end through the files: J1's position is read from
-/// the routed board each time, the opening from `mechanical/opening.json`, and the board's place
-/// in the assembly from the journal.
 #[test]
 fn connector_clearance() {
     let root = tempfile::tempdir().expect("a scratch package");
@@ -391,13 +361,6 @@ fn the_bound_grows_through_a_turn_and_is_never_reset() {
     assert!(Placed::tessellated(&rounded, 16).bound_mm < coarse.bound_mm);
 }
 
-/// The bound is carried through a turning motion, not only at its ends (05, "retain error bounds
-/// through orientation and motion"). A bar 4 × 2 mm centred 10 mm out on x turns a quarter turn
-/// about the assembly's origin past a 2 mm cube centred at 45°, (7.0711, 7.0711) mm. Both ends
-/// clear it by 7.0711 − 1 − 1 = 5.0711 mm, yet at 45° the bar's centre stands on the cube's. No
-/// point of the bar moves farther than its reach, |(12, 1)| = 12.0416 mm, times π/2 = 18.9150 mm,
-/// so the gap in between is at least (5.0711 + 5.0711 − 18.9150) / 2 = −4.3864 mm: the minimum
-/// may not read as clear. The same turn past a cube far away stays clear.
 #[test]
 fn a_turning_path_carries_its_bound_between_the_ends() {
     use std::f64::consts::FRAC_PI_2;

@@ -1,5 +1,3 @@
-//! Timeline and inspector for one assembly. Input order, signal changes
-//! and timing evidence survive reopening independently of solver state.
 use super::{
     Config,
     models::{self, Model, Plan},
@@ -406,8 +404,6 @@ fn schedule(
     Ok(mappings)
 }
 
-/// Bound work as well as end time. In particular, a delayed feedback
-/// oscillator can have a nanosecond period in a day-long study.
 fn through(clock: &mut Authority, target: u64, boundaries: &mut Vec<u64>) -> Result<(), String> {
     loop {
         let pending = clock.pending().next().map(|p| p.0.time);

@@ -1,6 +1,3 @@
-//! Grouped and date-ordered revisioned subscriptions: the Cell supplies every
-//! row's groups and the page order, so a consumer holding one page can group it.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -61,8 +58,6 @@ fn apply(mirror: &mut Mirror, messages: &[ServerMessage]) {
     }
 }
 
-/// The page order the product computes from whole rows: by vertical group,
-/// then horizontal group, then the query's order; "Unset" last.
 fn product_order(rows: &[Value]) -> Vec<String> {
     let due = |row: &Value| row["due_date"].as_str().map(str::to_owned);
     let quantity = |row: &Value| {

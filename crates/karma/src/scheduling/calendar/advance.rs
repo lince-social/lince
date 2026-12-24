@@ -1,5 +1,3 @@
-//! Calendar schedule advancement and discontinuity reporting.
-
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 
@@ -113,14 +111,6 @@ pub struct CalendarSchedule {
 }
 
 impl CalendarSchedule {
-    /// Advances the schedule from its anchor or past the previous boundary.
-    ///
-    /// The result reports a boundary, a pause, or retirement.
-    ///
-    /// # Errors
-    ///
-    /// Rejects a mismatched timezone revision, an invalid previous boundary
-    /// or provider resolution, and an exhausted search budget.
     pub fn next_after(
         &self,
         provider: &dyn TimeZoneProvider,

@@ -1,17 +1,3 @@
-//! Threads and messages (Boards' round 3, B-33–B-42): a Record's threads with their privacy, a
-//! thread's messages with everything a message row shows, the mention search, a message posted
-//! with its mentions and content parts, a write of a message's parts, an attachment's bytes, and
-//! the rule for a date written to a timestamp.
-//!
-//! Where the backend keeps each part of a message (read here, one query per extension for the
-//! whole thread): its lifecycle (`lince.message`: author, operator, state), its content parts
-//! (`lince.message-content`: `{"parts": [StoredPart]}`, attachments' bytes in
-//! `lince.message-data.{part}.{chunk}`), an agent's plan (`lince.message-progress`: state and
-//! steps), a tool call (`lince.tool-call`: status, preview, has_diff and the transcript's thread),
-//! and, in a private conversation, its signed copy (`lince.social.message`: the author's owner)
-//! and its delivery (`lince.social.delivery`: stage and error). A thread is private when the root
-//! it is replicated under carries the conversation's participants (`lince.social.participants`).
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -23,14 +9,10 @@ use serde_json::{Value as J, json};
 use super::{failed, run, text};
 use crate::bus::RecordId;
 
-/// Mention options a search gives (T57).
 pub const MENTIONS: usize = 12;
 
-/// The source of an attachment's bytes (B-39): `message-attachment:{message}:{part index}`.
 const ATTACHMENT: &str = "message-attachment:";
 
-/// A Record's threads, oldest first (T6): `head`, and `privacy` "private" for a private
-/// conversation's thread (T80).
 pub async fn threads(engine: &engine::Engine, record: &str) -> Result<Vec<J>, String> {
     let query = json!({
         "source": "record",
@@ -63,9 +45,6 @@ pub async fn threads(engine: &engine::Engine, record: &str) -> Result<Vec<J>, St
         .collect())
 }
 
-/// The names of a private conversation's authors (T81): the local owner's own messages are "You
-/// (private identity)", the peer's carry the name the peer revealed, else its alias, else
-/// "Anonymous participant".
 struct Private {
     local_owner: Option<String>,
     peer: String,
@@ -119,11 +98,6 @@ impl Private {
     }
 }
 
-/// A thread's messages, newest first (T7–T15, T73, T81, T82); Content's window takes the newest it
-/// shows. Each row: `body`, `author_name`, `message_state`, and when the message has them its
-/// `parts` (the stored parts as a JSON array), `plan` (`{"state","steps"}`), `tool` (`{"status",
-/// "preview","has_diff"}` and the local request identity while running), `transcript` (the tool call's thread), `mentions` (the Records the body
-/// links to, in order, then the parts' Record references), `delivery` and `delivery_error`.
 pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, String> {
     let query = json!({
         "source": "record",
@@ -233,9 +207,6 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
         .collect())
 }
 
-/// The uids of a body's Record links (`[label](record:uid)`), in the order and with the same rule
-/// as `lince_boards::threads::mentions::linked_labels`, so a row pairs each label with its
-/// Record (B-36).
 pub fn body_links(body: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = body;
@@ -267,7 +238,6 @@ pub fn body_links(body: &str) -> Vec<String> {
     out
 }
 
-/// A private message's delivery stage as the message says it (T82).
 pub fn delivery_label(stage: &str) -> String {
     match stage {
         "recipient-durable" => "The recipient saved this Message",
@@ -284,9 +254,6 @@ pub fn delivery_label(stage: &str) -> String {
     .to_string()
 }
 
-/// At most [`MENTIONS`] Records to mention for `text` (T57): those whose short name, title or uid
-/// contains it (case ignored); the exact short name first, then short names starting with it, then
-/// by title and uid. Empty text puts Records without a short name first, as the product does.
 pub async fn mention_candidates(engine: &engine::Engine, text: &str) -> Result<Vec<J>, String> {
     let rows = run(
         engine,
@@ -296,7 +263,6 @@ pub async fn mention_candidates(engine: &engine::Engine, text: &str) -> Result<V
     Ok(ranked_mentions(&rows, text))
 }
 
-/// The ranking of [`mention_candidates`], on rows with `uid`, `slug` and `head`.
 pub fn ranked_mentions(rows: &[J], text: &str) -> Vec<J> {
     let needle = text.to_lowercase();
     let mut found: Vec<(String, String, String, &J)> =
@@ -326,9 +292,6 @@ pub fn ranked_mentions(rows: &[J], text: &str) -> Vec<J> {
         .collect()
 }
 
-/// A posted message's body (T62): each taken mention, a byte range of `body` and its Record,
-/// written as `[text](record:uid)` (`threads::mentions::encode`); a Record without a uid here stays
-/// plain text.
 pub fn post_body(
     body: &str,
     mentions: &[(u32, u32, RecordId)],
@@ -345,8 +308,6 @@ pub fn post_body(
     encode(body, &links, uid)
 }
 
-/// A posted message's content parts, as the composer sends them (the backend's `MessagePart`
-/// JSON); the backend validates their limits.
 pub fn message_parts(parts: Vec<J>) -> Result<Vec<nucleus::message::MessagePart>, String> {
     parts
         .into_iter()
@@ -357,8 +318,6 @@ pub fn message_parts(parts: Vec<J>) -> Result<Vec<nucleus::message::MessagePart>
         .collect()
 }
 
-/// The content extension a write of a message's `parts` field sets (B-37): the field holds the
-/// stored parts as a JSON array (or the extension's own `{"parts": [...]}`).
 pub fn content_extension(field: &str) -> Result<J, String> {
     let v: J = serde_json::from_str(field)
         .map_err(|e| format!("The message's contents could not be read: {e}"))?;
@@ -369,15 +328,11 @@ pub fn content_extension(field: &str) -> Result<J, String> {
     }
 }
 
-/// The message and part index an attachment fetch names (B-39), from
-/// `message-attachment:{message}:{index}`.
 pub fn attachment_source(source: &str) -> Option<(RecordId, usize)> {
     let (message, index) = source.strip_prefix(ATTACHMENT)?.split_once(':')?;
     Some((message.parse().ok()?, index.parse().ok()?))
 }
 
-/// The bytes of attachment `index` of `message` (the engine's `ReadMessageAttachment`), at most
-/// `max_bytes`.
 pub async fn attachment_bytes(
     engine: &engine::Engine,
     message: String,
@@ -404,9 +359,6 @@ pub async fn attachment_bytes(
     Ok(Arc::from(bytes))
 }
 
-/// A date written to a field that holds a timestamp keeps its time of day and offset on the new
-/// day (B-52, C65): Content sees a timestamp as its date part, so the new day replaces that part.
-/// A plain date, or nothing, becomes the new date.
 pub fn keep_time(old: Option<&str>, new_date: &str) -> String {
     match old {
         Some(old)

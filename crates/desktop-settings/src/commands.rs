@@ -1,8 +1,3 @@
-//! "External programs" and "Session programs": the commands the desktop's keys run (screenshots,
-//! brightness, volume, media, the chosen editor, display power) and the programs of the session
-//! (terminal, application launcher, screen locker, session start-up). A command is an executable
-//! and literal arguments, never a shell line.
-
 use crate::model::{Change, ExternalRow, ProgramRow, Section};
 use crate::state::{Form, Shared};
 use crate::ui;
@@ -14,8 +9,6 @@ use lince_controls::look::{self, INK, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Bind an operator-edited command to one subsequent reviewed application.
-/// The behavior itself never receives the executable or its arguments.
 pub struct Prepare(pub Rc<dyn Fn(&mut World,Change)->Result<(),String>>);
 
 fn fields(w: &mut World, parent: NodeIdx, form: &Form, lockable: bool) {
@@ -56,7 +49,6 @@ fn fields(w: &mut World, parent: NodeIdx, form: &Form, lockable: bool) {
     }
 }
 
-/// What an external command's line says: its name and what runs.
 fn external_line(r: &ExternalRow) -> String {
     let runs = if r.command.chosen() {
         format!(
@@ -85,7 +77,6 @@ fn program_line(r: &ProgramRow) -> String {
     }
 }
 
-/// One command of either list: its line, the switch that shows its editor, and the editor.
 fn row(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, id: &Arc<str>, external: bool) -> NodeIdx {
     let col = look::column(w, parent, 2.0);
     w.part_key(col,"geist-authority");
@@ -208,7 +199,6 @@ fn row(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, id: &Arc<str>, external:
     col
 }
 
-/// "External programs": the commands of the desktop's hardware, media and capture keys.
 pub fn external(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let rows = sh.external_rows;
     let s = sh.clone();
@@ -238,8 +228,6 @@ pub fn external(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     })
 }
 
-/// "Session programs": the terminal, the application launcher, the screen locker and the
-/// program started with the session.
 pub fn programs(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let rows = sh.program_rows;
     let s = sh.clone();

@@ -1,37 +1,24 @@
-//! The bind: a reference surface bound to one rig revision and one topology revision, with at
-//! most four influences per vertex, corrective morphs and rigid attachments.
-//!
-//! Influences are validated (joint indices, finite nonnegative weights summing to one, no joint
-//! twice, at most [`MAX_INFLUENCES`]) before a bind is used. Weight edits keep every vertex
-//! normalised. Deformation is linear blend skinning after the morphs; a bind that is not current
-//! for the rig and surface it is given refuses ([`Refused`]).
-
 use std::fmt;
 
 use super::Revision;
 use super::rig::{Pose, Rig, RigError, Xform, valid_name};
 use crate::math::Vec3;
 
-/// Influences per vertex (the admitted count, as glTF's `JOINTS_0`/`WEIGHTS_0`).
 pub const MAX_INFLUENCES: usize = 4;
 pub const MAX_VERTICES: usize = 1 << 20;
 pub const MAX_TRIANGLES: usize = 1 << 21;
 pub const MAX_MORPHS: usize = 64;
 pub const MAX_ATTACHMENTS: usize = 64;
-/// How far a vertex's weights may sum from one.
 pub const WEIGHT_TOLERANCE: f32 = 1e-4;
 
-/// One joint's share of a vertex.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Influence {
     pub joint: u16,
     pub weight: f32,
 }
 
-/// A vertex's influences; unused slots have weight zero (and joint zero).
 pub type Influences = [Influence; MAX_INFLUENCES];
 
-/// A triangle surface: positions in the rig's space and triangles by vertex index.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Surface {
     pub positions: Vec<Vec3>,
@@ -39,8 +26,6 @@ pub struct Surface {
 }
 
 impl Surface {
-    /// The topology revision: the vertex count and the triangles, not the positions. Moving a
-    /// vertex keeps it; adding, removing or reordering vertices changes it.
     pub fn topology(&self) -> Revision {
         let mut bytes = Vec::with_capacity(8 + self.triangles.len() * 12);
         bytes.extend_from_slice(&(self.positions.len() as u64).to_le_bytes());
@@ -52,7 +37,6 @@ impl Surface {
         Revision::of(&bytes)
     }
 
-    /// Counts within bounds, every index a vertex, every position finite.
     pub fn validate(&self) -> Result<(), BindError> {
         if self.positions.len() > MAX_VERTICES || self.triangles.len() > MAX_TRIANGLES {
             return Err(BindError::Counts("too many vertices or triangles"));
@@ -72,7 +56,6 @@ impl Surface {
     }
 }
 
-/// What drives a corrective morph: a joint's bend about an axis, full at `full_at` degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Driver {
     pub joint: u16,
@@ -81,7 +64,6 @@ pub struct Driver {
 }
 
 impl Driver {
-    /// The morph's weight under `pose`: 0 to 1.
     pub fn weight(&self, pose: &Pose) -> f32 {
         let bend = pose.bend(usize::from(self.joint), self.axis);
         let w = bend / self.full_at;
@@ -93,8 +75,6 @@ impl Driver {
     }
 }
 
-/// A morph target: sparse offsets of the reference surface, by ascending vertex; a corrective
-/// one is driven by a joint.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Morph {
     pub name: String,
@@ -102,8 +82,6 @@ pub struct Morph {
     pub driver: Option<Driver>,
 }
 
-/// A rigid attachment: a frame carried by one joint (its offset in the joint's frame), with the
-/// radius of what it carries for bounds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Attachment {
     pub name: String,
@@ -112,7 +90,6 @@ pub struct Attachment {
     pub radius: f32,
 }
 
-/// Why a bind or surface cannot be used.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BindError {
     Rig(RigError),
@@ -181,16 +158,13 @@ impl fmt::Display for BindError {
 
 impl std::error::Error for BindError {}
 
-/// Why a bind refused to deform.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Refused {
     Invalid(BindError),
-    /// Bound to another rig revision.
     Rig {
         bound: Revision,
         now: Revision,
     },
-    /// Bound to another topology.
     Topology {
         bound: Revision,
         now: Revision,
@@ -211,21 +185,15 @@ impl fmt::Display for Refused {
     }
 }
 
-/// The surface deformed under a pose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Deformed {
     pub positions: Vec<Vec3>,
-    /// Every joint's frame under the pose.
     pub joints: Vec<Xform>,
-    /// Every attachment's frame under the pose.
     pub attachments: Vec<Xform>,
-    /// Every morph's weight as applied.
     pub morph_weights: Vec<f32>,
 }
 
 impl Deformed {
-    /// How far each vertex moved from `rest`: the vertices that moved more than `min`, the
-    /// farthest one and its distance.
     pub fn moved(&self, rest: &[Vec3], min: f32) -> (usize, Option<usize>, f32) {
         let mut count = 0;
         let mut most = (None, 0.0f32);
@@ -242,23 +210,17 @@ impl Deformed {
     }
 }
 
-/// The deformation bind.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bind {
-    /// The rig revision it was bound to.
     pub rig: Revision,
-    /// The topology revision of `reference`.
     pub topology: Revision,
-    /// The surface as it was bound: what correspondence after a topology change starts from.
     pub reference: Surface,
-    /// Per joint, the inverse of its rest frame at bind time.
     pub inverse_bind: Vec<Xform>,
     pub influences: Vec<Influences>,
     pub morphs: Vec<Morph>,
     pub attachments: Vec<Attachment>,
 }
 
-/// The influences sorted by weight, heaviest first, with empty slots cleared.
 pub fn canonical(mut inf: Influences) -> Influences {
     for x in &mut inf {
         if x.weight <= 0.0 {
@@ -273,14 +235,12 @@ pub fn canonical(mut inf: Influences) -> Influences {
     inf
 }
 
-/// One joint's whole weight.
 pub fn one(joint: u16) -> Influences {
     let mut inf = Influences::default();
     inf[0] = Influence { joint, weight: 1.0 };
     inf
 }
 
-/// Two joints sharing a vertex.
 pub fn two(a: u16, wa: f32, b: u16, wb: f32) -> Influences {
     let mut inf = Influences::default();
     inf[0] = Influence {
@@ -294,7 +254,6 @@ pub fn two(a: u16, wa: f32, b: u16, wb: f32) -> Influences {
     canonical(inf)
 }
 
-/// The weight of `joint` in `inf`.
 pub fn weight_of(inf: &Influences, joint: u16) -> f32 {
     inf.iter()
         .filter(|x| x.joint == joint && x.weight > 0.0)
@@ -302,8 +261,6 @@ pub fn weight_of(inf: &Influences, joint: u16) -> f32 {
         .sum()
 }
 
-/// A blend of several vertices' influences (fractions summing to one): the four heaviest
-/// joints, normalised.
 pub fn blend(parts: &[(f32, &Influences)]) -> Influences {
     let mut acc: Vec<(u16, f32)> = Vec::new();
     for (f, inf) in parts {
@@ -330,7 +287,6 @@ pub fn blend(parts: &[(f32, &Influences)]) -> Influences {
     canonical(out)
 }
 
-/// Whether two vertices' influences agree within `tolerance` per joint.
 pub fn same_influences(a: &Influences, b: &Influences, tolerance: f32) -> bool {
     a.iter()
         .chain(b.iter())
@@ -339,7 +295,6 @@ pub fn same_influences(a: &Influences, b: &Influences, tolerance: f32) -> bool {
 }
 
 impl Bind {
-    /// `surface` bound to `rig` at rest with `influences`, without morphs or attachments.
     pub fn new(
         rig: &Rig,
         surface: &Surface,
@@ -359,13 +314,10 @@ impl Bind {
         Ok(bind)
     }
 
-    /// The bind's revision: of its text form.
     pub fn revision(&self) -> Revision {
         Revision::of(super::text::bind(self).as_bytes())
     }
 
-    /// Every rule a bind keeps against `rig` (its revision is checked by
-    /// [`super::topology::check`], not here).
     pub fn validate(&self, rig: &Rig) -> Result<(), BindError> {
         rig.validate().map_err(BindError::Rig)?;
         self.reference.validate()?;
@@ -476,8 +428,6 @@ impl Bind {
         Ok(())
     }
 
-    /// The bind taken again from an edited rig with the same joints: the weights, morphs and
-    /// attachments stay, the bind frames are the edited rig's rest frames. Only on request.
     pub fn rebound(&self, rig: &Rig) -> Result<Bind, BindError> {
         rig.validate().map_err(BindError::Rig)?;
         if rig.len() != self.inverse_bind.len() {
@@ -492,11 +442,6 @@ impl Bind {
         Ok(bind)
     }
 
-    /// Sets `joint`'s weight on every vertex of `region` to `weight` (0 to 1). The vertex's other
-    /// influences are scaled so its weights still sum to one; with no other influence the rest
-    /// goes to the joint's parent (a root joint keeps the whole weight). When `joint` is new to a
-    /// vertex with four influences, it takes the lightest one's slot. Returns how many vertices
-    /// changed.
     pub fn set_weight(
         &mut self,
         rig: &Rig,
@@ -567,8 +512,6 @@ impl Bind {
         Ok(changed)
     }
 
-    /// Every morph's weight under `pose`: a driven morph's driver weight times its gain, an
-    /// undriven one's gain (0 to 1; a missing gain is 1 for a driven morph and 0 otherwise).
     pub fn morph_weights(&self, pose: &Pose, gains: &[f32]) -> Vec<f32> {
         self.morphs
             .iter()
@@ -589,8 +532,6 @@ impl Bind {
             .collect()
     }
 
-    /// Whether the bind is current for `rig` and `surface`: valid, of the rig's revision and
-    /// of the surface's topology.
     pub fn usable(&self, rig: &Rig, surface: &Surface) -> Result<(), Refused> {
         let now = rig.revision();
         if self.rig != now {
@@ -611,9 +552,6 @@ impl Bind {
         Ok(())
     }
 
-    /// `surface` deformed under `pose`: the morphs at their weights, then linear blend skinning
-    /// (each vertex's weights divided by their sum, so it stays inside its joints' spheres).
-    /// Refuses unless the bind is current for `rig` and `surface`.
     pub fn deform(
         &self,
         rig: &Rig,
@@ -652,7 +590,6 @@ impl Bind {
         })
     }
 
-    /// The surface's positions with the morphs applied at `weights`.
     pub fn morphed(&self, surface: &Surface, weights: &[f32]) -> Vec<Vec3> {
         let mut rest = surface.positions.clone();
         for (m, &mw) in self.morphs.iter().zip(weights) {
@@ -668,7 +605,6 @@ impl Bind {
         rest
     }
 
-    /// Influences held (nonzero weights) over all vertices.
     pub fn influence_count(&self) -> usize {
         self.influences
             .iter()
@@ -677,7 +613,6 @@ impl Bind {
     }
 }
 
-/// One vertex skinned by `palette` (each joint's posed frame after its inverse bind frame).
 fn skin_one(palette: &[Xform], p: Vec3, inf: &Influences) -> Vec3 {
     let total: f32 = inf.iter().map(|x| x.weight.max(0.0)).sum();
     if total <= 0.0 {

@@ -1,5 +1,3 @@
-//! Line-delimited command journals, output paging, and history retention.
-
 use std::{
     fs::{File, OpenOptions, create_dir, read_dir, remove_file, symlink_metadata},
     io::{BufRead, BufReader, ErrorKind, Read, Seek, SeekFrom::Start, Write},

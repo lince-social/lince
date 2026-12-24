@@ -1,5 +1,3 @@
-//! Advanced (Fiote.md "Advanced"): stop everything, the agent programs found here and their
-//! updates, provider diagnostics, Fiote appearance, licenses and credits.
 use super::parts::{
     Row, action, array, ask, buttons, closed, closed_row, confirm_main, head, in_list, last_buttons,
     list, list_end, main_buttons, note, row, scroll, section, status, text, title, words,
@@ -55,7 +53,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     }
 }
 
-/// Looks for agent programs on this computer; `registry` also asks the registry for updates.
 fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
     let record = target(p, w);
     let programs = p.settings.programs;
@@ -81,9 +78,6 @@ fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
     );
 }
 
-/// An agent program's state and its one line, in plain words.
-/// Its state, and what the line under its name adds when no button is the next step (the
-/// state is never said twice).
 fn availability(state: &str) -> (&'static str, &'static str) {
     match state {
         "installed" => ("Installed", ""),
@@ -94,9 +88,6 @@ fn availability(state: &str) -> (&'static str, &'static str) {
     }
 }
 
-/// The agent programs found on this computer, looked for when first shown; Update it also asks
-/// the registry for new versions. Only the ones here are listed; the rest wait behind one
-/// closed line.
 pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     if w.peek(p.settings.programs).is_some_and(|v| v.is_null()) {
         discover(p, w, false);
@@ -155,7 +146,6 @@ pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     });
 }
 
-/// One agent program: its name, one plain line, its state, and Use it or its install steps.
 fn program(p: &Rc<Panel>, w: &mut World, rows: NodeIdx, c: &Value) {
     let (state, line) = availability(text(c, "availability"));
     let steps = c["installation"]
@@ -221,7 +211,6 @@ fn diagnostics(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     });
 }
 
-/// Fiote appearance: Configuration's page when it can open there, else that page here.
 fn appearance(w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Fiote appearance");
     if let Some(open) = w.ext::<OpenFioteAppearance>() {

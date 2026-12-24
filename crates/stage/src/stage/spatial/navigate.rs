@@ -1,41 +1,3 @@
-//! Orbit, Fly and Walk in a standalone room (Workspace stage 023; R0479, R0481, D05.6).
-//!
-//! A [`Navigator`] drives one spatial camera (the Stage's own [`Camera`]) with one of three native
-//! controllers, chosen explicitly — never by altitude or by what lies under the camera:
-//! - **Fly** is the spatial view's flight (`camera::step`: the turn, the flight in the camera's
-//!   axes and the wheel's dolly, the camera's 8-unit sphere sliding along the room's static
-//!   geometry), at the room's declared speed and look rate. With the default settings it moves
-//!   the camera exactly as the live controller does.
-//! - **Orbit** turns the camera rigidly about the selected subject: a look drag, the turn keys and
-//!   left/right and up/down change its heading and elevation, and its position goes round the
-//!   subject by the same turn, so a camera looking at the subject keeps looking at it from the
-//!   same distance. The wheel and forward/back change that distance by the flat zoom's step.
-//! - **Walk** stands an upright capsule on the room's declared support, stage 032a's distance
-//!   field: each step asks the span voxelisation for a walkable floor within a step up or down,
-//!   then lowers the capsule onto the material there (`field::query::walk`). The eye stays at
-//!   the room's declared height over the feet and the pitch within its declared horizon. The
-//!   walker is query-only: it makes no Dynamics body, collider or island and wakes nothing (D05.6:
-//!   no solver start).
-//!
-//! **Switching** keeps the camera's pose, the selected subject and the view; only entering Walk
-//! moves the camera, down to the eye over its feet. Walk refuses to start, keeping the current
-//! mode and saying why, where the room declares no support, where no walkable floor lies under
-//! the camera, or where the capsule would overlap a wall (R0479: no teleport). While walking, a
-//! support that goes away pauses the walk with its reason rather than letting the camera fall
-//! (R0481). Losing the focus lets go of the input until it comes back, in the same mode with the
-//! same subject and pose. Each switch keeps the viewpoint it left; [`Navigator::back`] returns to
-//! it (and keeps the one it left in turn).
-//!
-//! Units: the camera's world units (100 a metre), z up; the support's field in metres, its axes
-//! the world's, its origin at [`Support::origin`].
-//!
-//! **Observe and Follow** ([`observe`], stage 043) drive the same camera from a selected subject:
-//! from its declared viewpoint or a bounds-based anchor in its frame, or behind it at a distance
-//! its size gives; release returns to the view before, exactly.
-//!
-//! The fixture, a room with a doorway into a second room, is [`room`]. The content mounted in it,
-//! used from inside it as the viewer approaches, is [`reach`] (stage 024).
-
 use super::camera::{
     BACK, DOLLY_DEFAULT, DOLLY_REACH, DOLLY_STEP, DOWN, FLY_UNITS_PER_S, FORWARD, LEFT,
     LOOK_RAD_PER_PX, MAX_STEP_NS, PITCH_LIMIT, RIGHT, TURN_DOWN, TURN_LEFT, TURN_RAD_PER_S,
@@ -50,26 +12,17 @@ use lince_world::field::query::{Figure, Route, drop_figure, walk};
 use lince_world::field::{DistanceField, UNITS_PER_METRE};
 use lince_world::math::{DVec3, Vec3};
 
-/// Observe and Follow a selected object from a declared viewpoint or its bounds, and release
-/// back to the view before (Workspace stage 043).
 pub mod observe;
-/// Content used from inside the room: readable panels take the pointer and the keys, distant and
-/// hidden ones get no frame (Workspace stage 024).
 pub mod reach;
 pub mod room;
 
-/// The status while the focus is away.
 pub const FOCUS_LOST: &str = "Focus lost: navigation waits for it to come back.";
-/// The status of a walk whose support went away.
 pub const SUPPORT_MISSING: &str = "Walk paused: the room's support is missing here.";
 
-/// Orbit's nearest and farthest distance from its subject, units.
 pub const ORBIT_MIN: f64 = 20.0;
 pub const ORBIT_MAX: f64 = DOLLY_REACH;
-/// Forward/back in Orbit: wheel steps a second.
 pub const ORBIT_KEY_STEPS_PER_S: f32 = 4.0;
 
-/// The native controllers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     Orbit,
@@ -88,36 +41,27 @@ impl Mode {
     }
 }
 
-/// What a room declares to walk on: its support field, that field's collision products, and the
-/// walking figure.
 #[derive(Clone, Debug)]
 pub struct Support {
     pub field: DistanceField,
     pub products: Products,
-    /// Where the field's origin stands, world units (its axes are the world's).
     pub origin: DVec3,
     pub figure: Figure,
 }
 
 impl Support {
-    /// A world position in the field's metres.
     pub fn metres(&self, p: DVec3) -> Vec3 {
         ((p - self.origin) * (1.0 / UNITS_PER_METRE)).as_vec3()
     }
 
-    /// A field point in world units.
     pub fn units(&self, p: Vec3) -> DVec3 {
         self.origin + p.as_dvec3() * UNITS_PER_METRE
     }
 }
 
-/// Where a walking camera's eye is and how far it may look up or down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Horizon {
-    /// The eye over the feet, metres.
     pub eye: f32,
-    /// While walking the pitch stays within ± this many radians (at most the flight's limit), so
-    /// the horizon stays in view.
     pub pitch: f32,
 }
 
@@ -130,19 +74,14 @@ impl Default for Horizon {
     }
 }
 
-/// A room's input settings, each held within its bounds ([`InputSettings::bounded`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InputSettings {
-    /// Flight speed, units per second.
     pub fly_speed: f64,
-    /// Walking speed, metres per second.
     pub walk_speed: f32,
-    /// A look drag's rate in every controller, radians per logical px.
     pub look_rate: f32,
 }
 
 impl Default for InputSettings {
-    /// The live controller's flight and look, and a walking pace.
     fn default() -> InputSettings {
         InputSettings {
             fly_speed: FLY_UNITS_PER_S,
@@ -153,12 +92,10 @@ impl Default for InputSettings {
 }
 
 impl InputSettings {
-    /// The bounds of each setting.
     pub const FLY_SPEED: (f64, f64) = (25.0, 4_000.0);
     pub const WALK_SPEED: (f32, f32) = (0.2, 3.0);
     pub const LOOK_RATE: (f32, f32) = (0.001, 0.02);
 
-    /// Each setting within its bounds; one that is not a number takes its default.
     pub fn bounded(self) -> InputSettings {
         let d = InputSettings::default();
         let (f, w, l) = (Self::FLY_SPEED, Self::WALK_SPEED, Self::LOOK_RATE);
@@ -182,8 +119,6 @@ impl InputSettings {
     }
 }
 
-/// A standalone room as its navigation sees it: the static geometry Fly and Orbit slide along,
-/// the support Walk stands on (`None`: the room declares none), its horizon and input settings.
 #[derive(Clone, Debug, Default)]
 pub struct Room {
     pub colliders: Colliders,
@@ -192,26 +127,18 @@ pub struct Room {
     pub input: InputSettings,
 }
 
-/// The selected subject: what Orbit turns about. Switching never changes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Subject {
     pub id: u64,
-    /// Its centre, world units.
     pub at: DVec3,
 }
 
-/// Why a switch did not happen. The mode, the pose and the subject stay as they were.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// Orbit with nothing selected.
     NoSubject,
-    /// Walk in a room that declares no support.
     NoSupport,
-    /// Walk where no walkable floor lies under the camera.
     NoFloor,
-    /// Walk where the walker would overlap the room.
     Wall,
-    /// Back with no previous viewpoint.
     NoPrevious,
 }
 
@@ -227,29 +154,22 @@ impl Refusal {
     }
 }
 
-/// One camera's navigation in a room. It holds no physics: Fly and Orbit query the room's
-/// colliders, Walk its support field.
 #[derive(Clone, Debug)]
 pub struct Navigator {
     mode: Mode,
     camera: Camera,
     subject: Option<Subject>,
-    /// Walking: the feet, in the support's metres.
     feet: Option<Vec3>,
-    /// The mode and camera the last switch (or return) left.
     previous: Option<(Mode, Camera)>,
     focused: bool,
-    /// Where the camera's sphere was last clear.
     last_clear: Option<DVec3>,
     status: Option<&'static str>,
     moved: u64,
     stopped: u64,
-    /// Observing or following a subject (stage 043): the navigation input is held meanwhile.
     looking: Option<observe::Looking>,
 }
 
 impl Navigator {
-    /// Flying with `camera`, focused, nothing selected.
     pub fn new(camera: Camera) -> Navigator {
         Navigator {
             mode: Mode::Fly,
@@ -278,12 +198,10 @@ impl Navigator {
         self.subject
     }
 
-    /// Walking: where the feet stand, in the support's metres.
     pub fn feet(&self) -> Option<Vec3> {
         self.feet
     }
 
-    /// The viewpoint [`Navigator::back`] returns to.
     pub fn previous(&self) -> Option<(Mode, Camera)> {
         self.previous
     }
@@ -292,29 +210,22 @@ impl Navigator {
         self.focused
     }
 
-    /// Why the last switch was refused, or why the last frame did not move as asked; `None`
-    /// once a switch or a move succeeds.
     pub fn status(&self) -> Option<&'static str> {
         self.status
     }
 
-    /// Frames that moved the camera.
     pub fn moved(&self) -> u64 {
         self.moved
     }
 
-    /// Walking frames stopped by the support (a wall, no floor within a step).
     pub fn stopped(&self) -> u64 {
         self.stopped
     }
 
-    /// Selects the subject Orbit turns about (the selection's, kept across switches).
     pub fn select(&mut self, subject: Option<Subject>) {
         self.subject = subject;
     }
 
-    /// The focus came or went. Without it no input moves the camera; with it back, navigation
-    /// goes on in the same mode, with the same subject, from the same pose.
     pub fn set_focus(&mut self, on: bool) {
         self.focused = on;
         if !on {
@@ -324,9 +235,6 @@ impl Navigator {
         }
     }
 
-    /// Switches to `to`, keeping the pose and the subject (Walk: the camera goes to the eye over
-    /// its feet, its heading kept, its pitch within the horizon). A refused switch changes
-    /// nothing but the status.
     pub fn switch(&mut self, room: &Room, to: Mode) -> Result<(), Refusal> {
         if to == self.mode {
             return Ok(());
@@ -343,8 +251,6 @@ impl Navigator {
         Ok(())
     }
 
-    /// Returns to the viewpoint the last switch left: its mode and its camera exactly (Walk: the
-    /// feet found again under it). The viewpoint left becomes the previous one.
     pub fn back(&mut self, room: &Room) -> Result<(), Refusal> {
         let Some((mode, camera)) = self.previous else {
             return Err(self.refuse(Refusal::NoPrevious));
@@ -359,7 +265,6 @@ impl Navigator {
         Ok(())
     }
 
-    /// Whether `mode` may start at `camera`, and Walk's feet.
     fn admit(&self, room: &Room, mode: Mode, camera: &Camera) -> Result<Option<Vec3>, Refusal> {
         match mode {
             Mode::Orbit if self.subject.is_none() => Err(Refusal::NoSubject),
@@ -380,9 +285,6 @@ impl Navigator {
         self.status = (!self.focused).then_some(FOCUS_LOST);
     }
 
-    /// One frame of `input`, taken at the frame's presentation time `t_present` (the step is
-    /// capped at 50 ms, as the live controller's); a look drag in device px at `px_per_logical`
-    /// device px a logical px. Returns whether the camera moved.
     pub fn frame(
         &mut self,
         room: &Room,
@@ -417,7 +319,6 @@ impl Navigator {
         moved
     }
 
-    /// The live controller's flight at the room's speed.
     fn fly_frame(&mut self, room: &Room, input: &CameraInput, dt: f32, ppl: f32, speed: f64) {
         let s = step(&self.camera, input, dt, ppl);
         let c = &room.colliders;
@@ -435,8 +336,6 @@ impl Navigator {
         self.camera = cam;
     }
 
-    /// The camera's sphere from where it is towards `to`, sliding along the room; it stays where
-    /// it is when no clear start exists.
     fn slide(&mut self, c: &Colliders, cam: &Camera, to: DVec3) -> DVec3 {
         match clear_start(c, cam.pos, cam.forward(), self.last_clear) {
             Some(start) => {
@@ -452,7 +351,6 @@ impl Navigator {
         }
     }
 
-    /// The camera turned rigidly about the subject, and its distance changed.
     fn orbit_frame(&mut self, room: &Room, input: &CameraInput, dt: f32, ppl: f32) {
         let Some(subject) = self.subject else {
             self.status = Some(Refusal::NoSubject.reason());
@@ -502,7 +400,6 @@ impl Navigator {
         self.camera = Camera { pos, orient, ..cam };
     }
 
-    /// The walker turned and stepped over the support.
     fn walk_frame(&mut self, room: &Room, input: &CameraInput, dt: f32, ppl: f32, speed: f32) {
         let held = input.held;
         let on = |b: u16| if held & b != 0 { 1.0f32 } else { 0.0 };
@@ -553,8 +450,6 @@ impl Navigator {
     }
 }
 
-/// Where a walker would stand under `camera`: on the floor of the open span the camera is in,
-/// the capsule lowered onto it.
 fn stand(room: &Room, camera: &Camera) -> Result<Vec3, Refusal> {
     let s = room.support.as_ref().ok_or(Refusal::NoSupport)?;
     let p = s.metres(camera.pos);
@@ -578,12 +473,10 @@ fn stand(room: &Room, camera: &Camera) -> Result<Vec3, Refusal> {
     .ok_or(Refusal::Wall)
 }
 
-/// The eye over `feet`, world units.
 fn eye(s: &Support, horizon: &Horizon, feet: Vec3) -> DVec3 {
     s.units(feet) + DVec3::Z * (horizon.eye as f64 * UNITS_PER_METRE)
 }
 
-/// `cam` standing at `feet`: at the eye, its heading kept, its pitch within the horizon.
 fn walking_camera(cam: &Camera, s: &Support, horizon: &Horizon, feet: Vec3) -> Camera {
     let (yaw, pitch) = yaw_pitch(cam);
     let limit = horizon.pitch.clamp(0.0, PITCH_LIMIT);

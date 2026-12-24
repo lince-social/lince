@@ -1,21 +1,3 @@
-//! brepkit behind `cad.import/1` and `cad.exchange/1` (Ailuros 04, "Exchange accepted solids as
-//! STEP AP242 files (`.step`) with precise boundary representation. Import a foreign solid as a
-//! versioned base feature… Report missing or unsupported geometry… For additive jobs derive a 3MF
-//! build… Recheck the sliced dimensions.").
-//!
-//! - **Import.** The file is first read as text ([`lince_world::cad::exchange::survey`]): each
-//!   unsupported surface or curve and each missing reference is reported by name and nothing is
-//!   imported. A file that passes is read by brepkit, healed and checked as one closed solid,
-//!   measured, and every planar face (with its frame and exact outline), cylinder and edge is
-//!   published, ordered by position so the tags do not follow brepkit's own order.
-//! - **STEP.** brepkit writes its precise boundary representation (planes, cylinders, circles,
-//!   B-splines); [`lince_world::cad::exchange::ap242`] restates it as AP242 of the part's
-//!   revision, and brepkit reads the result back and measures it, so a file that does not carry
-//!   the solid is caught here.
-//! - **3MF.** Each body is tessellated at the requested tolerance, placed by the build transform,
-//!   packed, then read back from the package bytes alone: its unit and transforms from the model,
-//!   its triangles by brepkit's 3MF reader. Extent, volume and three slices are compared with the
-//!   precise solid cut at the same heights.
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read as _, Write as _};
 
@@ -46,11 +28,8 @@ use crate::solids::{
     measured, ring, section_area, validated,
 };
 
-/// How far an arc's centre may stand off its face's plane, mm, for its outline to be exact.
 const ON_PLANE_MM: f64 = 0.001;
 
-/// The one solid of a STEP text, healed and checked: what an import reads and what a program's
-/// import step builds on.
 pub(crate) fn read_one(m: &mut Topology, text: &str) -> Attempt<SolidId> {
     let solids = read_step(text, m)?;
     let [solid] = solids.as_slice() else {
@@ -183,7 +162,6 @@ impl ExchangeKernel for Brepkit {
     }
 }
 
-/// A unit vector of brepkit's as an array.
 fn unit(v: brepkit_math::vec::Vec3) -> Attempt<[f64; 3]> {
     let a = [v.x(), v.y(), v.z()];
     let l = dot(a, a).sqrt();
@@ -193,9 +171,6 @@ fn unit(v: brepkit_math::vec::Vec3) -> Attempt<[f64; 3]> {
     Ok(a.map(|c| c / l))
 }
 
-/// The frame a planar face publishes: its origin where the part's origin falls on the plane, its
-/// x axis the part's x axis laid on the plane (its y axis when x is across it), its normal out of
-/// the solid.
 fn face_frame(normal: [f64; 3], origin: [f64; 3]) -> Frame {
     let laid = |a: [f64; 3]| {
         let k = dot(a, normal);
@@ -215,7 +190,6 @@ fn face_frame(normal: [f64; 3], origin: [f64; 3]) -> Frame {
     }
 }
 
-/// What an imported solid measures and publishes.
 fn analyse(m: &mut Topology, solid: SolidId, request: &ImportRequest) -> Attempt<Imported> {
     let body = measured(m, "import", solid)?;
     let m: &Topology = m;
@@ -329,8 +303,6 @@ fn analyse(m: &mut Topology, solid: SolidId, request: &ImportRequest) -> Attempt
     Ok(imported)
 }
 
-/// A planar face's outline in its frame, exact for lines and arcs: `None` when an edge is
-/// another curve or the loops make no profile.
 fn outline(m: &Topology, face: &Face, frame: &Frame) -> Option<Region> {
     let mut outer = loop_of(m, face.outer_wire(), frame).ok()??;
     if outer.area() < 0. {
@@ -349,8 +321,6 @@ fn outline(m: &Topology, face: &Face, frame: &Frame) -> Option<Region> {
     Some(region)
 }
 
-/// One wire as a loop in `frame`'s coordinates: lines as lines, circle edges as arcs, run as the
-/// wire runs. brepkit runs an arc counter-clockwise about its circle's normal from its start.
 fn loop_of(m: &Topology, wire: WireId, frame: &Frame) -> Attempt<Option<Loop>> {
     let flat = |p: [f64; 3]| {
         let q = frame.local(p);
@@ -398,7 +368,6 @@ fn loop_of(m: &Topology, wire: WireId, frame: &Frame) -> Attempt<Option<Loop>> {
     Ok(Some(Loop { segments }))
 }
 
-/// The AP242 export of the bodies, read back by brepkit and measured.
 fn step_export(
     m: &Topology,
     bodies: &BTreeMap<String, SolidId>,
@@ -426,8 +395,6 @@ fn step_export(
     })
 }
 
-/// A 3MF package of `model`: its content types, its relationship and the model, deflated, with
-/// no time stamp, so the same build writes the same bytes.
 fn package(model: &str) -> Attempt<Vec<u8>> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = || {
@@ -446,7 +413,6 @@ fn package(model: &str) -> Attempt<Vec<u8>> {
     Ok(zip.finish()?.into_inner())
 }
 
-/// The model part of a 3MF package, read from its bytes.
 fn model_of(bytes: &[u8]) -> Attempt<String> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
     let mut file = archive.by_name("3D/3dmodel.model")?;
@@ -455,8 +421,6 @@ fn model_of(bytes: &[u8]) -> Attempt<String> {
     Ok(text)
 }
 
-/// The 3MF build of the bodies, read back from its bytes and rechecked against the precise
-/// solid.
 fn build_export(
     m: &mut Topology,
     bodies: &BTreeMap<String, SolidId>,

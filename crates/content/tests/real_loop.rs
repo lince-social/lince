@@ -1,6 +1,3 @@
-//! Content's real loop over the wire rings, with no Stage behind them: what Content sends always
-//! arrives, even when the other side fell behind and nothing else wakes Content (C-118).
-
 use lince_content::harness::headless_content;
 use lince_content::style::{LayoutStyle, TextStyle, rgba};
 use lince_content::text::face_from_bytes;
@@ -15,10 +12,6 @@ const LATO: &[u8] = include_bytes!(concat!(
     "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
 ));
 
-/// 120 component timers a millisecond apart each change a label while nobody takes the transactions:
-/// the ring (64) fills and the rest wait on Content's side. Once the last timer has run Content has
-/// nothing to wait for, yet when the ring is emptied, without another event sent to Content, what
-/// waited goes out.
 #[test]
 fn transactions_left_on_a_full_ring_go_out_without_another_wake() {
     let mut db = FontDb::default();

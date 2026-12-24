@@ -1,5 +1,3 @@
-//! On-demand comparisons use the undo entries that the guarded writer
-//! actually published. A successful preview alone creates no history.
 use super::{Applied, Session, Staged, edit::Undoable};
 use crate::objects::ObjectRef;
 
@@ -8,13 +6,10 @@ pub struct SourceEdit<'a> {
     pub before: Option<&'a Staged>,
     pub after: &'a Staged,
     pub dependents: Vec<ObjectRef>,
-    /// The context of a change can itself have been edited since.
     owner: &'a Session,
     changes: &'a [Undoable],
 }
 impl SourceEdit<'_> {
-    /// A companion file before this change, including other members of
-    /// the same transaction. An explicit creation has no previous value.
     pub fn prior(&self, path: &str) -> Option<&Staged> {
         match self.changes.iter().find_map(|e| e.before.get(path)) {
             Some(m) => m.as_ref(),

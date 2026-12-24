@@ -9,7 +9,6 @@ use std::collections::BTreeSet;
 #[serde(deny_unknown_fields)]
 pub enum Observation {
     Port(usize),
-    /// Missing readings are never silently zero filled.
     Optional {
         port: usize,
         fallback: f64,
@@ -19,8 +18,6 @@ pub enum Observation {
     Seconds,
 }
 
-/// Compact rejection reason for a shared decision. A bad reading must
-/// release just the affected writer without allocating a diagnostic string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObservationFault {
     Width,
@@ -48,8 +45,6 @@ pub struct Sense {
     pub source: Observation,
     pub scale: f64,
     pub offset: f64,
-    /// Wrap after conversion, around zero. For example clockwise degrees
-    /// from the top use -180/pi, 180, Some(360).
     pub wrap: Option<f64>,
 }
 impl Sense {
@@ -104,8 +99,6 @@ impl Route {
             decode: Decode::Exact,
         }
     }
-    /// Map a validated output vector into the owner's units before applying
-    /// channel bounds. Keep this common to execution and training receipts.
     pub(super) fn proposal(&self, y: &[f64]) -> f64 {
         let mut x = y[self.output];
         if let Decode::ArgMax(n) = self.decode {
@@ -150,15 +143,12 @@ impl Route {
     }
 }
 
-/// Model inputs, model output interpretation and finite leases are explicit.
-/// All indices refer to the immutable schema pinned in the deployment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
     pub senses: Vec<Sense>,
     pub outputs: usize,
     pub actions: Vec<Route>,
-    /// Optional extra model output. Positive applies, zero passes and negative releases.
     pub gate: Option<usize>,
     pub period_ns: u64,
     pub hold_ns: u64,
@@ -299,9 +289,6 @@ impl Binding {
         }
         Ok(())
     }
-    /// Convert a full owner demonstration into the model coordinate system.
-    /// Class actions use one-hot labels. Ambiguous routes require explicit
-    /// model-space labels so one action cannot silently overwrite another.
     pub fn targets(&self, schema: &Schema, raw: &[f64]) -> Result<Vec<f64>, String> {
         self.validate(schema)?;
         self.targets_validated(schema, raw)
@@ -428,8 +415,6 @@ pub enum Decision {
     Expired,
 }
 
-/// Same decoder, timing, scope and host checks for synchronous inference and
-/// asynchronous external policies. No allocations during a normal local tick.
 pub struct Router {
     schema: Schema,
     binding: Binding,
@@ -479,8 +464,6 @@ impl Router {
     pub fn commands(&self) -> &[Command] {
         &self.commands
     }
-    /// Owners call at each decision and at lease deadlines, even when a
-    /// remote policy is still thinking or no new observation has arrived.
     pub fn next_deadline(&self) -> u64 {
         self.until.map_or(self.due, |t| t.min(self.due))
     }
@@ -613,8 +596,6 @@ impl Router {
         Ok(Decision::Applied)
     }
 
-    /// One outstanding decision. The random session identifier belongs to
-    /// the host. Only the selected input vector and its contract leave here.
     pub fn request(
         &mut self,
         feature: &mut (impl Feature + ?Sized),
@@ -691,8 +672,6 @@ pub enum Response {
     Values(Vec<f64>),
 }
 
-/// Run the existing lease, gate and decode logic against read-only
-/// observations. The arbiter owns the only mutable reference to the feature.
 struct Draft<'a, F: Feature + ?Sized> {
     owner: &'a F,
     withdraw: bool,
@@ -764,8 +743,6 @@ impl Controller {
             output: vec![0.; binding.outputs],
         })
     }
-    /// A new activation on a separate copy of the same feature. Immutable
-    /// weights are shared. Neither recurrent memory nor a lease is copied.
     pub fn fork(&self, feature: &(impl Feature + ?Sized), mode: Mode) -> Result<Self, String> {
         let route = Router::new(
             self.route.schema.clone(),
@@ -808,8 +785,6 @@ impl Controller {
     pub fn next_deadline(&self) -> u64 {
         self.route.next_deadline()
     }
-    /// Make one decision without writing to the owner. The decoded batch
-    /// can be borrowed with commands() until the arbiter settles the round.
     pub fn propose(
         &mut self,
         feature: &(impl Feature + ?Sized),
@@ -863,9 +838,6 @@ impl Controller {
         self.proposal.is_some_and(|s| s.withdraw)
     }
 
-    /// Accepted decisions must have reached the owner already. A lost
-    /// claim consumes this decision time without updating recurrent state
-    /// or extending a previous lease.
     pub fn settle(&mut self, accepted: bool) -> Result<Decision, String> {
         let step = self.proposal.take().ok_or("No proposal to settle")?;
         if !accepted {
@@ -879,8 +851,6 @@ impl Controller {
         Ok(step.decision)
     }
 
-    /// A failed owner transaction advances neither the decision clock nor
-    /// the policy memory. A revoked activation remains closed.
     pub fn abort_proposal(&mut self) {
         if let Some(step) = self.proposal.take() {
             if step.inferred {
@@ -936,8 +906,6 @@ impl Controller {
 }
 
 impl Controller {
-    /// Called only after discarding all effects and resetting the simulator
-    /// to the same immutable trial start.
     pub(super) fn reset_trial(&mut self) {
         self.proposal = None;
         self.model.reset();
@@ -955,8 +923,6 @@ impl Controller {
 }
 
 impl Binding {
-    /// An explicit opt-in for noisy or untrained proposals. The effective
-    /// action and the raw prediction both appear in the preview.
     pub fn bounded(schema: &Schema, period_ns: u64) -> Self {
         let mut binding = Self::direct(schema, period_ns);
         for r in &mut binding.actions {
@@ -970,9 +936,6 @@ impl Binding {
     }
 }
 
-/// A controller commits all its channels together in one owner domain.
-/// Disjoint controllers can use equal priorities. A held exclusive channel
-/// may be taken only if its current writer opted in to preemption.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Priority {
     pub activation: u64,
@@ -982,9 +945,7 @@ pub struct Priority {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Combination {
-    /// The owner has explicitly declared a common additive SI channel.
     pub additive: bool,
-    /// Do not replay this value when a different writer changes a hold.
     pub once: bool,
 }
 
@@ -1006,9 +967,6 @@ pub struct Receipt {
     pub until_ns: Option<u64>,
 }
 
-/// One immutable observation boundary, one ordered set of grants and one
-/// native apply. Carries the old holds forward explicitly because an apply
-/// replaces the complete effect of this arbiter.
 pub struct ControllerSet {
     writers: Vec<Writer>,
     modes: Vec<Combination>,
@@ -1084,8 +1042,6 @@ impl ControllerSet {
             .map(|w| w.controller.next_deadline()).min()
     }
 
-    /// Call before the next boundary. Manual takeover cancels the entire
-    /// group, including unexpired holds and any queued one-shot commands.
     pub fn manual(&mut self, port: usize, active: bool) -> Result<(), String> {
         let flag = self.manual.get_mut(port).ok_or("Unknown manual channel")?;
         if active && !*flag {

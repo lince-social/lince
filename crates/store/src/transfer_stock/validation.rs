@@ -1,5 +1,3 @@
-//! Check projected stock and imported authorship on the caller's transaction.
-
 use sqlx::{Row, SqliteConnection};
 
 use super::{
@@ -8,14 +6,6 @@ use super::{
 };
 use crate::{StoreError, exact::read_decimal, transfer_balances, transport};
 
-/// Check a Record's active stock limit on the caller's connection.
-///
-/// Local writes check current authorization and projected surplus. Imported writes
-/// check authorship against the limit's writing Cell.
-///
-/// # Errors
-///
-/// Returns an error when authorization, balance projection, or the minimum surplus check fails.
 pub async fn validate_record_on(
     connection: &mut SqliteConnection,
     record: &str,
@@ -57,11 +47,6 @@ pub async fn validate_record_on(
     Ok(())
 }
 
-/// Validate the local writer, active stock limits, and Transport capacities.
-///
-/// # Errors
-///
-/// Returns the first failed authorization, stock, capacity, or storage check.
 pub async fn validate_all_on(connection: &mut SqliteConnection) -> Result<(), StoreError> {
     require_current_writer_on(connection).await?;
     let records: Vec<String> = sqlx::query_scalar("SELECT record_uid FROM transfer_stock_limit")

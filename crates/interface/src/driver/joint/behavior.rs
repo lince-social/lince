@@ -1,6 +1,3 @@
-//! One live instance per placed joint. Bench jobs take the store and instance
-//! together. Only explicit Save encodes a durable checkpoint. Keep and undo
-//! are independent journal edits on the selected shoulder.
 pub(super) mod control;
 use super::*;
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -470,8 +467,6 @@ impl Live {
     }
 }
 
-/// Prepared weights have no clock or request authority. Reuse them only while
-/// this placement still names the checked generation of the Laboratory result.
 struct Policy {
     controller: Controller,
     period_ns: u64,
@@ -536,9 +531,6 @@ impl Policy {
         })
     }
 
-    /// Run a whole number of decisions. A 50 ms controller gets 10 complete
-    /// intervals. A slower controller always gets at least one full interval.
-    /// No torque can leak past the returned boundary.
     fn simulate(
         &self,
         doc: &Document,

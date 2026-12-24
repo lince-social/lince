@@ -1,6 +1,3 @@
-//! Stage 092's completion check and the GEN.T01 to GEN.T04 cases a unit test can make, with a
-//! scripted worker: no test contacts a model provider.
-
 use super::*;
 
 const OPERATOR: &str = "Local operator";
@@ -8,14 +5,12 @@ const FIOTE: &str = "Fiote";
 const PROMPT_TEXT: &str =
     "A quiet village square: a kiosk, two benches, two trees and a lantern; keep the fountain.";
 
-/// The worker's first answer: an asset not permitted, an operation and a relation it may not use.
 const REFUSED: &str = "place kiosk as kiosk-1 size 3 3 2 against north
 place tower as tower-1 size 4 6 4 at 4 4
 explode fountain
 place bench as bench-1 size 2 0.9 0.6 hanging from kiosk-1
 ";
 
-/// The worker's repaired answer.
 const REPAIRED: &str = "# A quiet village square
 place kiosk as kiosk-1 size 3 3 2 against north
 place bench as bench-1 size 2 0.9 0.6 near fountain clearance 1
@@ -53,7 +48,6 @@ fn fixture() -> Fixture {
     }
 }
 
-/// A worker that refuses first and repairs on the second attempt, recording what it was told.
 fn repairing(told: &mut Vec<Job>) -> ScriptedWorker<impl FnMut(&Job) -> Result<Text, Text> + '_> {
     ScriptedWorker {
         capabilities: Capabilities::scripted(),
@@ -79,9 +73,6 @@ fn metres(at: &[Coordinate; 3]) -> [f64; 3] {
     at.map(|c| c.metres)
 }
 
-/// The card's check: a small fictional scene generated while the fountain is kept; an invalid
-/// and unsupported first recipe refused with its details and repaired; the candidate previewed,
-/// adopted through the delegation desk, and one generated object edited by hand.
 #[test]
 fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
     let mut f = fixture();
@@ -211,9 +202,6 @@ fn a_scene_is_generated_around_the_fountain_and_one_object_is_edited_by_hand() {
     ));
 }
 
-/// GEN.T02: a worker that never gives a valid recipe is stopped after its repairs with every
-/// detail kept; an absent worker, a worker that takes no prompt, a relation it does not advertise
-/// and a contradictory landmark are refused before or at validation.
 #[test]
 fn invalid_and_unsupported_recipes_and_requests_are_refused() {
     let f = fixture();
@@ -291,8 +279,6 @@ fn invalid_and_unsupported_recipes_and_requests_are_refused() {
     ));
 }
 
-/// DWC.4: a position the worker gives on top of the landmark is moved clear of it by the
-/// solver; a piece too large for its support, or above the box, is refused at its line.
 #[test]
 fn the_solver_keeps_clear_of_the_landmark_and_refuses_what_cannot_settle() {
     let f = fixture();

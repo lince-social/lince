@@ -1,23 +1,3 @@
-//! Areas of influence the user draws: the Program's side (`01` §3.3, R44–R47).
-//!
-//! The components are `lince_workspace::areas` (the Area on the canvas and the edit panel's
-//! Areas tab) and [`crate::area_draw`] (drawing one with the pointer). Here an Area is:
-//!
-//! - **saved** as a placement whose content is `Content::Area`, with its Area record (the drawn
-//!   shape, the reach, the depth, whether it is on) and its behaviour in the settings it owns
-//!   ([`DRAWN`] and the `area.*` keys below), as the scene's model says (`05z` §1);
-//! - **added** through the additions' path at the view's centre plus the offset the component gives
-//!   ([`crate::store::add`]), and **restored** with its workspace ([`crate::store::restorable`]);
-//! - **declared** ([`declare`]): its element built by the components' builder, and what the physics
-//!   thread needs of it sent to the Stage as the one Area inside its item (`World::areas` with
-//!   `AreaDef::drawn`), again whenever its settings, its box or its filter's matches change. The
-//!   Stage keeps it at the item's place as the user moves and resizes it;
-//! - **followed for saving**: its settings through the saver ([`crate::saving::watch`]), its Area
-//!   record through the additions' lane as an operation that is no undo step, like view state.
-//!
-//! The filter is a Protein query held for the Area's life (keys only): its matches are the
-//! Records the force moves (R44).
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -34,54 +14,30 @@ use lince_workspace::areas::{self as ui, Areas, NewArea, Outline, Pull, Reach, S
 
 use crate::adding::NewItem;
 
-/// The setting that marks an Area the user drew (`true`).
 pub const DRAWN: &str = "area.drawn";
-/// Its name (the placement's title is what it was made with).
 pub const NAME: &str = "area.name";
-/// "attract" or "repel", then "simple" or "newtonian", then the strength.
 pub const FORCE: &str = "area.force";
-/// The force's target as an offset from the centre: a list of two numbers.
 pub const TARGET: &str = "area.target";
-/// "horizontal" or "vertical", then "forward" or "reversed", then the strength.
 pub const SORT: &str = "area.sort";
 pub const SCALE: &str = "area.scale";
-/// The immunity mode's name, in lower case.
 pub const IMMUNITY: &str = "area.immunity";
 const ISOLATE_UI: &str = "area.isolate-ui";
-/// The Protein query of the Records the force moves.
 pub const FILTER: &str = "area.filter";
-/// `true`: its Record changes are switched off (absent: on).
 pub const CHANGES_OFF: &str = "area.changes.off";
-/// What a crossing changes, on entry and on exit: a list of five texts — the quantity
-/// operation, then the Assertions added, the Assertions removed, the people assigned and the
-/// people unassigned, each joined by ", ".
 pub const ENTER: &str = "area.changes.enter";
 pub const LEAVE: &str = "area.changes.leave";
-/// Its creation defaults for new Records: the file origin, the Assertions (a list of the draft
-/// assertion editor's entries), and `true` when they apply to every Record made in its workspace.
 pub const ORIGIN: &str = "area.creation.origin";
 pub const ASSERTIONS: &str = "area.creation.assertions";
 pub const EVERYWHERE: &str = "area.creation.everywhere";
-/// Its background: a list of four integers, red, green, blue and opacity (0–255).
 pub const BACKGROUND: &str = "area.background";
-/// `true`: it is a hole to the workspace before its own (absent: no hole).
 pub const HOLE: &str = "area.hole";
-/// Its graph layout while on: a list of five numbers — centre pull, repulsion, link spacing,
-/// clearance and cooling (absent: off).
 pub const GRAPH: &str = "area.graph";
-/// The elements added to it (Workspace stage 021): a list of their placements' ids.
 pub const MEMBERS: &str = "area.members";
-/// The elements immune to it: a list of their placements' ids.
 pub const IMMUNE: &str = "area.immune";
-/// What its force target follows: "cursor", "camera" or "item" (absent: nothing); the offset from
-/// the anchor, a list of two numbers; and for "item" the followed element's placement id.
 pub const FOLLOWS: &str = "area.target.follows";
 pub const FOLLOW_OFFSET: &str = "area.target.offset";
 pub const FOLLOW_ITEM: &str = "area.target.item";
 
-/// What a saved Area names of other elements, by their placements' ids (Workspace stage 021):
-/// its members, the elements immune to it, and what its target follows. Restored elements come in
-/// any order, so what names an element not declared yet waits here until it is ([`Placed`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Refs {
     pub members: Vec<Pid>,
@@ -89,7 +45,6 @@ pub struct Refs {
     pub binding: Option<(SavedAnchor, [f32; 2])>,
 }
 
-/// A saved anchor of a target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SavedAnchor {
     Cursor,
@@ -117,7 +72,6 @@ fn pids(settings: &[(Text, Value)], key: &str) -> Vec<Pid> {
     }
 }
 
-/// The offset of a saved binding: two numbers within reach of the anchor, else none.
 fn offset_of(settings: &[(Text, Value)]) -> [f32; 2] {
     if let Some(Value::List(l)) = setting(settings, FOLLOW_OFFSET)
         && let [x, y] = &l[..]
@@ -131,7 +85,6 @@ fn offset_of(settings: &[(Text, Value)]) -> [f32; 2] {
     [0.0, 0.0]
 }
 
-/// What saved settings name of other elements.
 pub fn saved_refs(settings: &[(Text, Value)]) -> Refs {
     let anchor = match text(settings, FOLLOWS) {
         Some("cursor") => Some(SavedAnchor::Cursor),
@@ -149,8 +102,6 @@ pub fn saved_refs(settings: &[(Text, Value)]) -> Refs {
     }
 }
 
-/// The settings that save what an Area names of other elements: `spec`'s, its elements named by
-/// their placements' ids through `pid_of`, and what still waits in `pending`.
 pub fn refs_settings(
     spec: &Spec,
     pending: &Refs,
@@ -203,9 +154,6 @@ pub fn refs_settings(
     out
 }
 
-/// Every declared element's placement id, both ways (a World extension, [`placed`]): what an
-/// Area's members, immune elements and followed element are saved as. `generation` changes when
-/// an element is declared.
 pub struct Placed {
     by_pid: RefCell<HashMap<Pid, ItemId>>,
     by_item: RefCell<HashMap<ItemId, Pid>>,
@@ -237,7 +185,6 @@ fn registry(w: &mut World) -> Rc<Placed> {
     p
 }
 
-/// Element `item` shows placement `pid` (every declared element, so an Area can name it).
 pub fn placed(w: &mut World, item: ItemId, pid: Pid) {
     let r = registry(w);
     r.by_pid.borrow_mut().insert(pid, item);
@@ -246,7 +193,6 @@ pub fn placed(w: &mut World, item: ItemId, pid: Pid) {
     w.set(r.generation, g.wrapping_add(1));
 }
 
-/// The placements of `list` that name declared elements leave it; their elements are returned.
 fn take_declared(reg: &Placed, list: &mut Vec<Pid>) -> Vec<ItemId> {
     let mut found = Vec::new();
     list.retain(|pid| match reg.item_of(*pid) {
@@ -259,7 +205,6 @@ fn take_declared(reg: &Placed, list: &mut Vec<Pid>) -> Vec<ItemId> {
     found
 }
 
-/// `old` with the elements of `new` it lacks, at most [`ui::MAX_OBJECTS`].
 fn joined(old: &[ItemId], new: &[ItemId]) -> Arc<[ItemId]> {
     let mut all = old.to_vec();
     for i in new {
@@ -271,8 +216,6 @@ fn joined(old: &[ItemId], new: &[ItemId]) -> Arc<[ItemId]> {
     Arc::from(all)
 }
 
-/// What of `pending` names declared elements goes into Area `item`'s spec; the rest keeps
-/// waiting. A saved binding is taken only while the Area has none.
 fn resolve(w: &mut World, areas: &Areas, item: ItemId, reg: &Placed, pending: &RefCell<Refs>) {
     let (members, immune, binding) = {
         let mut p = pending.borrow_mut();
@@ -324,7 +267,6 @@ fn number(v: &Value) -> Option<f32> {
     }
 }
 
-/// A crossing's changes from its saved list ([`ENTER`], [`LEAVE`]).
 fn crossing(settings: &[(Text, Value)], key: &str) -> ui::changes::Crossing {
     let mut c = ui::changes::Crossing::default();
     if let Some(Value::List(l)) = setting(settings, key) {
@@ -337,7 +279,6 @@ fn crossing(settings: &[(Text, Value)], key: &str) -> ui::changes::Crossing {
     c
 }
 
-/// The list a crossing's changes are saved as.
 fn crossing_value(c: &ui::changes::Crossing) -> Value {
     Value::List(
         ui::changes::Part::ALL
@@ -355,7 +296,6 @@ fn byte(v: &Value) -> Option<u8> {
     }
 }
 
-/// Whether these are the settings of an Area the user drew.
 pub fn is_drawn(settings: &[(Text, Value)]) -> bool {
     matches!(setting(settings, DRAWN), Some(Value::Bool(true)))
 }
@@ -371,8 +311,6 @@ fn immunity_word(i: Immunity) -> &'static str {
     }
 }
 
-/// An Area as the components hold it, from what is saved: its Area record, its placement's title and
-/// box, and its settings. What is missing or out of range takes its default.
 pub fn from_saved(
     title: &str,
     natural: [f32; 2],
@@ -521,7 +459,6 @@ pub fn from_saved(
     spec
 }
 
-/// The settings an Area saves, keys in a fixed order; what it does not have is absent.
 pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
     let t = |s: &str| Value::Text(Text::from(s));
     let mut out = vec![
@@ -642,8 +579,6 @@ pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
     out
 }
 
-/// The Area record an Area saves, for a box of `size`: a drawn outline in units from the box's
-/// centre.
 pub fn record_of(pid: Pid, spec: &Spec, size: [f32; 2]) -> Area {
     let shape = match &spec.outline {
         Outline::Square => lince_scene::Shape::Box,
@@ -669,8 +604,6 @@ pub fn record_of(pid: Pid, spec: &Spec, size: [f32; 2]) -> Area {
     }
 }
 
-/// What the physics thread needs of an Area in a box of `size` (logical px of its item, which
-/// are workspace units at the item's scale): the one Area inside its item.
 pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> AreaDef {
     let half = [f64::from(size[0]) * 0.5, f64::from(size[1]) * 0.5];
     let shape = match &spec.outline {
@@ -758,8 +691,6 @@ pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> Are
     }
 }
 
-/// The Program as the components' host: a new Area goes through the additions' path, at the view's
-/// centre plus the offset the component gives.
 struct Program;
 
 impl ui::Host for Program {
@@ -883,8 +814,6 @@ impl ui::Host for Program {
         )
     }
 
-    /// An Assertion of an Area's creation defaults in words, from the draft assertion editor's
-    /// entry (`{"concept","pinned","target","address","amount","unit"}`): "#todo → @ana · 2 h".
     fn assertion_label(&self, entry: &str) -> String {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(entry) else {
             return entry.to_string();
@@ -914,8 +843,6 @@ impl ui::Host for Program {
     }
 }
 
-/// The program's Areas, with the Program as their host and the drawing layer following the tool
-/// in hand; made at the first call.
 pub fn install(w: &mut World) -> Rc<Areas> {
     if let Some(a) = w.ext::<Areas>() {
         crate::geist::area::install(w);
@@ -956,7 +883,6 @@ pub fn install(w: &mut World) -> Rc<Areas> {
     areas
 }
 
-/// Items removed: their Areas leave the components' list, and no Area names them any more.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     crate::geist::area::forget(w,items);
     if let Some(a) = w.ext::<Areas>() {
@@ -975,8 +901,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// Declares the Area shown by item `item` of Stage workspace `ws`, added or restored: its
-/// element, what the Stage and the physics thread hold of it, and what follows it for saving.
 pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
     let areas = install(w);
     let p = &n.placement;
@@ -1336,8 +1260,6 @@ mod tests {
         assert!(from_saved("Current", size, Some(&record), &settings_of(&spec)).isolate_ui);
     }
 
-    /// What an Area saves reads back as the same Area: its record with a box of the same size,
-    /// and its settings.
     #[test]
     fn an_area_is_saved_and_read_back_whole() {
         let (spec, size, pid) = (full(), [400.0, 200.0], Pid::generate());
@@ -1369,7 +1291,6 @@ mod tests {
         );
     }
 
-    /// A saved value out of range does not lose the Area: it keeps its shape and name.
     #[test]
     fn a_saved_area_with_a_value_out_of_range_takes_the_defaults() {
         let (spec, pid) = (full(), Pid::generate());
@@ -1392,8 +1313,6 @@ mod tests {
         assert_eq!(read.outline, spec.outline);
     }
 
-    /// What the physics thread gets: the shape in units of the box, the force with its target,
-    /// sorting, the multiplier, the depth (the smaller side when not set) and the matches.
     #[test]
     fn an_areas_definition_carries_its_shape_force_and_matches() {
         let mut spec = full();
@@ -1448,9 +1367,6 @@ mod tests {
         assert_eq!((d.depth, d.active, d.selector), (200.0, false, None));
     }
 
-    /// Workspace stage 021: an Area's members, the elements immune to it and the element its
-    /// target follows are saved by their placements' ids, with what still waits for its element,
-    /// and read back; the physics thread gets them by element.
     #[test]
     fn what_an_area_names_of_other_elements_is_saved_by_placement() {
         let (a, b, c, waiting) = (

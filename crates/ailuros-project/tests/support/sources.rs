@@ -1,5 +1,3 @@
-//! Small source envelopes for registry discovery. Domain-specific assertions
-//! live with the writers. The campaign runs use their actual session codecs.
 use std::collections::BTreeMap;
 #[path = "body.rs"]
 mod body;

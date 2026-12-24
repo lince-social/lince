@@ -1,39 +1,3 @@
-//! Cards the Stage places for an owner item (design: `05y` §2–§4; `lince_wire::cards`).
-//!
-//! `ShellRequest::Spawn` makes a placement per result row in the owner's workspace and answers
-//! with `UiEvent::Spawned`, then each new card's `Configure` (the order wire documents; Demand
-//! follows as views see the cards). The targets come from the owner's arrangement
-//! (`shell::arrange`) and are recomputed when the arrangement, the order or a card's natural size
-//! changes.
-//!
-//! - **Idempotent per (owner, row key):** a row already placed for that owner creates nothing;
-//!   `Spawned` returns the existing item (Content rebuilding an Area, a restart, a repeated batch).
-//! - **Members:** a card the user changed is an ordinary saved placement (the Program's
-//!   `Member { owner, key, record }`). The Program binds it with [`Stage::bind_member`] before
-//!   the rows arrive; Spawn then returns it and the arrangement leaves it where the user put it.
-//!   Derived cards are not saved: the first time the user moves or resizes one, the Stage saves
-//!   its Member placement itself (`shell::saved`), and from then on it is a member.
-//!
-//! - **Graph** (the relation view, `05g` §5–6, C13): the cards are bodies of the workspace's
-//!   Dynamics world, under the graph forces of the owner's own Area (`own_cards_only`, the cards
-//!   naming it as their source), and the owner's `SetEdges` are their links. Members the user
-//!   placed are pinned bodies (R27). With `SpawnMode::AfterPhysics` a batch is settled in
-//!   Dynamics' scratch world, collisions included, while its placements stay hidden; they appear
-//!   at rest with `DynEvent::Placed` and the snapshot published with it. Otherwise the cards start
-//!   on a spiral around the owner and the layout moves them in view. A drag holds the card
-//!   (kinematic, pushing its neighbours) and releases it into the layout.
-//!
-//! - **Areas inside an owner** (`ShellRequest::Areas`: a Kanban's columns, group Areas) are
-//!   Areas of the workspace's world, replaced whole and kept by key; each new one is answered with
-//!   `UiEvent::AreaOf`. Columns side by side never share a card on their common edge (the right
-//!   edge does not count as inside). They follow the owner when the user moves it.
-//! - **`SpawnMode::InAreas`**: a new card belongs to one of the named Areas (all the owner's when
-//!   none is named), the same one for the same Record. A graph's cards are bodies from its centre;
-//!   a grid or groups owner lays each Area's cards out by its own arithmetic inside the Area's
-//!   rectangle, and a card keeps its Area across reflows (DS-57).
-//! - **`SetSummary`**: a card's stored title and colour (the Member placement's summary, the
-//!   proxy's colour).
-
 mod area_navigation;
 mod area_targets;
 pub mod kanban;
@@ -51,66 +15,41 @@ use lince_wire::{
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Area ids the Stage gives start here, clear of ids other components chose by hand.
 const FIRST_AREA: AreaId = 1 << 20;
 
-/// The pull of an Area that attracts its cards (`AreaDef::attract`): the product's default group
-/// attraction (`05y` §4), an acceleration in units per second squared.
 const ATTRACTION: f64 = 100.0;
 
-/// One card of an owner.
 #[derive(Debug)]
 struct CardRec {
-    /// The result row's key.
     key: u64,
     item: ItemId,
-    /// The card as the arrangement sees it.
     card: Card,
-    /// Placed by the user: the arrangement leaves it alone.
     member: bool,
-    /// The row's stored summary, for the Member placement the first change saves.
     title: Arc<str>,
     colour: u32,
-    /// The Record the row shows (a body's identity in Dynamics).
     record: u64,
-    /// The Area of the owner the card belongs to (`SpawnMode::InAreas`, DS-57): a grid or groups
-    /// owner lays it out inside that Area's rectangle. Kept across reflows; a card whose Area goes
-    /// takes another of the owner's.
     area: Option<AreaId>,
 }
 
-/// One owner's cards.
 #[derive(Debug)]
 pub(crate) struct Owner {
     arrangement: Arrangement,
-    /// The derived members last given to the placement layout, in query order.
     layout_rows: Vec<ItemId>,
-    /// In spawn order.
     cards: Vec<CardRec>,
-    /// Under a graph arrangement: the owner's own Area in its workspace's world.
     graph: Option<GraphOwner>,
-    /// Areas inside the owner: (Content's key, the Area's id, its definition).
     areas: Vec<(u32, AreaId, AreaDef)>,
-    /// Under an anchored arrangement (DS-93): each card's point in the layout's node and its
-    /// string's colour, by row key; the side of its point a card the user dropped rests on (a unit
-    /// direction in the node's space); and the rows of the strings' ends at the points — rows of
-    /// the Stage's own, with no size and no content.
     points: HashMap<u64, CardPoint>,
     sides: HashMap<u64, [f32; 2]>,
-    /// The previous anchor and destination, in the owner's space. Clock motion carries the
-    /// destination around the dial so the whole group doesn't have to find new slots.
     anchored_targets: HashMap<u64, ([f32; 2], [f32; 2])>,
     strings: Vec<Row>,
 }
 
-/// The Dynamics side of a graph owner.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GraphOwner {
     world: WorldId,
     area: AreaId,
 }
 
-/// A derived card the user just changed for the first time: what its Member placement needs.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct NewMember {
     pub owner: ItemId,
@@ -119,36 +58,23 @@ pub(crate) struct NewMember {
     pub colour: u32,
 }
 
-/// Every owner's cards, and which owner a card belongs to.
 #[derive(Debug)]
 pub(crate) struct Cards {
     kanban: kanban::Watch,
-    /// Held result rows and their original unscrolled offsets. On Escape or a
-    /// click without travel the free layout recovers its precise original place.
     lifted_layout_rows: HashMap<ItemId, (ItemId, [f32; 2])>,
     owners: HashMap<ItemId, Owner>,
     owner_of: HashMap<ItemId, ItemId>,
     window_sources: HashMap<ItemId, Option<u32>>,
-    /// Members bound before their rows arrived: (owner, key) → item.
     bound: HashMap<(ItemId, u64), ItemId>,
-    /// The workspaces whose Dynamics world the Stage made, by workspace.
     worlds: Vec<bool>,
     configured: HashMap<u8, WorldSettings>,
     next_area: AreaId,
     next_batch: BatchId,
-    /// Batches settling in Dynamics: their owner.
     batches: HashMap<BatchId, ItemId>,
-    /// The cards a drag holds in Dynamics — the dragged one and the graph cards among its
-    /// companions (DS-62), or a resized figure's (DS-69) — with the authority each had, and the
-    /// newest targets not yet sent (at most one Hold per card per Stage turn).
     held: HashMap<Row, Authority>,
     hold_targets: HashMap<Row, Pose>,
-    /// Held cards whose box a resize changed since the turn's end: their colliders follow once
-    /// per turn (DS-69).
     resize_targets: Vec<Row>,
-    /// The drawn Area watched for its force arrows (`super::area_watch`).
     pub(crate) watch: super::area_watch::AreaWatch,
-    /// The drawn Areas whose force target follows an anchor ([`area_targets`]).
     targets: area_targets::AreaTargets,
 }
 
@@ -176,7 +102,6 @@ impl Default for Cards {
 }
 
 impl Cards {
-    /// The Area of `owner`'s first drawn Area, if it has one (`super::area_watch`).
     pub(crate) fn drawn_area_of(&self, owner: ItemId) -> Option<AreaId> {
         self.owners
             .get(&owner)?
@@ -188,13 +113,10 @@ impl Cards {
 }
 
 impl Cards {
-    /// Whether `item` is a card some owner places (derived or a member).
     pub(crate) fn is_card(&self, item: ItemId) -> bool {
         self.owner_of.contains_key(&item)
     }
 
-    /// The user changed `item`: a derived card becomes a member. Returns what its Member
-    /// placement needs, once; `None` for a card that already is a member, or not a card.
     pub(crate) fn make_member(&mut self, item: ItemId) -> Option<NewMember> {
         let owner = *self.owner_of.get(&item)?;
         let c = self
@@ -215,9 +137,6 @@ impl Cards {
         })
     }
 
-    /// A member card's placement was taken away (an undo, DS-84): the card is derived again and
-    /// its owner's arrangement places it. Returns its owner; `None` for an item that is not a
-    /// member card.
     pub(crate) fn unmake_member(&mut self, item: ItemId) -> Option<ItemId> {
         let owner = *self.owner_of.get(&item)?;
         let c = self
@@ -230,7 +149,6 @@ impl Cards {
         Some(owner)
     }
 
-    /// The card of `owner`'s result row `key`, if it is spawned.
     pub(crate) fn card(&self, owner: ItemId, key: u64) -> Option<ItemId> {
         self.owners
             .get(&owner)?
@@ -255,7 +173,6 @@ fn new_owner() -> Owner {
     }
 }
 
-/// Carry the centre through the anchor's change of angle, keeping the card itself upright.
 fn carry_anchored_target(
     pivot: [f32; 2],
     from: [f32; 2],
@@ -275,7 +192,6 @@ fn carry_anchored_target(
     [pivot[0] + cos * x - sin * y, pivot[1] + sin * x + cos * y]
 }
 
-/// The body of a card: dynamic, or pinned where the user placed it (a member, R27).
 fn body(pose: Pose, size: [f32; 2], member: bool, record: u64, area: AreaId) -> BodySpec {
     BodySpec {
         pose,
@@ -293,8 +209,6 @@ fn body(pose: Pose, size: [f32; 2], member: bool, record: u64, area: AreaId) -> 
 }
 
 impl<H: Host> Stage<H> {
-    /// `ShellRequest::Spawn`: a placement per row, placed by the owner's arrangement (a grid of
-    /// three columns until Content names one).
     pub fn spawn_cards(&mut self, owner: ItemId, batch: u32, rows: &[SpawnRow], mode: &SpawnMode) {
         let Some(owner_row) = self.item_row(owner) else {
             return;
@@ -432,8 +346,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// New cards of a graph owner become bodies: settled in Dynamics before they are shown
-    /// (`AfterPhysics`), or started on a spiral around the owner and moved by the layout in view.
     fn spawn_bodies(&mut self, owner: ItemId, g: GraphOwner, items: &[ItemId], mode: &SpawnMode) {
         let Some(owner_row) = self.item_row(owner) else {
             return;
@@ -518,7 +430,6 @@ impl<H: Host> Stage<H> {
         self.send_links(self.shell.placements.workspace[owner_row as usize]);
     }
 
-    /// The owner's box in world units: top-left and scale (owners are not rotated).
     fn owner_frame(&self, owner: ItemId) -> Option<([f64; 2], f64)> {
         let row = self.item_row(owner)?;
         let p = self.shell.placements.resolved[row as usize];
@@ -533,7 +444,6 @@ impl<H: Host> Stage<H> {
         ))
     }
 
-    /// An Area inside the owner as Dynamics holds it.
     fn inner_area(&self, owner: ItemId, def: &AreaDef) -> Option<AreaSpec> {
         let (tl, s) = self.owner_frame(owner)?;
         let [x, y, w, h] = def.rect.map(f64::from);
@@ -564,8 +474,6 @@ impl<H: Host> Stage<H> {
         Some(spec)
     }
 
-    /// `ShellRequest::Areas`: the Areas inside `owner`, replaced whole. An Area keeps its id while
-    /// its key stays; a new one is answered with `UiEvent::AreaOf`; one that left is removed.
     pub fn set_owner_areas(&mut self, owner: ItemId, areas: &[AreaDef]) {
         self.forget_card_plane(owner);
         let Some(owner_row) = self.item_row(owner) else {
@@ -645,8 +553,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The user moved or resized an owner: its Areas follow, and its arranged cards take their
-    /// new targets.
     pub(crate) fn owner_moved(&mut self, owner: ItemId) {
         self.cancel_kanban_owner(owner);
         self.publish_card_plane(owner);
@@ -692,13 +598,10 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
-    /// Whether `item` owns cards or Areas, or is part of a container's layout (DS-123).
     pub(crate) fn is_owner(&self, item: ItemId) -> bool {
         self.cards.owners.contains_key(&item) || self.in_layout(item)
     }
 
-    /// `ShellRequest::SetSummary`: a card's stored title and colour changed (`05f` §11). The
-    /// proxy shows the colour at once; the title is the Member placement's when the card is saved.
     pub fn set_card_summary(&mut self, item: ItemId, title: Arc<str>, colour: u32) {
         if let Some(row) = self.item_row(item) {
             self.set_row_title(row, &title);
@@ -733,9 +636,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A row's stored title (DS-59): when it changes, its workspace's proxy stream is encoded
-    /// again (render draws the title of a Summary row Content built nothing for) and its box is
-    /// damaged.
     fn set_row_title(&mut self, row: Row, title: &Arc<str>) {
         let Some(slot) = self.shell.placements.summary_title.get_mut(row as usize) else {
             return;
@@ -755,8 +655,6 @@ impl<H: Host> Stage<H> {
         );
     }
 
-    /// The Area of `owner` a card of `record` belongs to under `SpawnMode::InAreas`: one of the
-    /// named Areas (all of the owner's when none is named), the same one for the same Record.
     fn pick_area(&self, owner: ItemId, areas: &[AreaId], record: u64) -> Option<AreaId> {
         let o = self.cards.owners.get(&owner)?;
         let pool: Vec<AreaId> = o
@@ -774,7 +672,6 @@ impl<H: Host> Stage<H> {
         Some(pool[((z ^ (z >> 31)) % pool.len() as u64) as usize])
     }
 
-    /// Where `SpawnMode::InAreas` starts a graph's card: the centre of the Area it belongs to.
     fn in_area_seed(&self, owner: ItemId, areas: &[AreaId], record: u64) -> Option<[f64; 2]> {
         let area = self.pick_area(owner, areas, record)?;
         let (_, _, def) = self
@@ -791,7 +688,6 @@ impl<H: Host> Stage<H> {
         ])
     }
 
-    /// A batch Dynamics placed: its cards are shown (their poses came with the snapshot).
     pub(crate) fn batch_placed(&mut self, batch: BatchId, rows: &[Row]) {
         self.cards.batches.remove(&batch);
         for &row in rows {
@@ -807,8 +703,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Makes the Dynamics world of `workspace` once: physics on, the defaults (the Program may
-    /// set its own with [`Stage::set_world_settings`]).
     pub(crate) fn ensure_world(&mut self, workspace: u8) -> WorldId {
         let i = workspace as usize;
         if self.cards.worlds.len() <= i {
@@ -840,7 +734,6 @@ impl<H: Host> Stage<H> {
         WorldId::from(workspace)
     }
 
-    /// Configures the workspace immediately if its world exists, or when it gets its first body.
     pub fn configure_dynamics(&mut self, workspace: u8, settings: WorldSettings) {
         let current = self.cards.configured.entry(workspace).or_default();
         current.physics = settings.physics;
@@ -853,8 +746,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The settings of a workspace's Dynamics world (creates it if needed). World `w` is
-    /// workspace `w`.
     pub fn set_world_settings(&mut self, workspace: u8, settings: WorldSettings) {
         let i = workspace as usize;
         if self.cards.worlds.len() <= i {
@@ -874,8 +765,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// The owner's own Area: centred on it, its box as the shape, the graph layout on, its own
-    /// cards only, unlimited reach.
     fn graph_area(&self, owner: ItemId, layout: GraphLayout) -> Option<AreaSpec> {
         let row = self.item_row(owner)?;
         let p = self.shell.placements.resolved[row as usize];
@@ -891,8 +780,6 @@ impl<H: Host> Stage<H> {
         Some(spec)
     }
 
-    /// The owner's cards become bodies of its workspace's world under its own Area's graph
-    /// layout; Content learns the Area's id (`AreaOf`, key 0).
     fn graph_start(&mut self, owner: ItemId, layout: GraphLayout) {
         let Some(owner_row) = self.item_row(owner) else {
             return;
@@ -962,7 +849,6 @@ impl<H: Host> Stage<H> {
         self.send_links(workspace);
     }
 
-    /// The owner leaves the graph arrangement: its cards stop being bodies, its Area goes.
     fn graph_stop(&mut self, owner: ItemId) {
         let Some(o) = self.cards.owners.get_mut(&owner) else {
             return;
@@ -983,8 +869,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The links of a workspace's world: the edges of every graph owner in it whose two ends are
-    /// bodies (R28), once.
     pub(crate) fn send_links(&mut self, workspace: u8) {
         let world = WorldId::from(workspace);
         if !self
@@ -1022,7 +906,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// An owner's edge set changed (`ShellRequest::SetEdges`): a graph owner's become links.
     pub(crate) fn graph_edges_changed(&mut self, owner: ItemId) {
         if self
             .cards
@@ -1035,15 +918,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether the placement is a body of its workspace's world: a card of a graph owner, or an
-    /// element a drawn Area made one (DS-130). The pointer holds, releases and resizes both the
-    /// same way, and the row of either waits for Dynamics before it is given back.
     pub(crate) fn is_graph_body(&self, row: Row) -> bool {
         self.is_graph_card(row) || self.shell.area_bodies.is_body(row)
     }
 
-    /// Whether the placement is a card of a graph owner: its layout's, never the user's to pin
-    /// to the screen, tile or send to another workspace.
     pub(crate) fn is_graph_card(&self, row: Row) -> bool {
         let Some(crate::shell::placements::ContentRef::Native(item)) =
             self.shell.placements.content.get(row as usize).copied()
@@ -1057,9 +935,6 @@ impl<H: Host> Stage<H> {
             .is_some_and(|o| o.graph.is_some())
     }
 
-    /// Where the drawn Areas of `workspace` that are on can move or sort items (DS-130): a box
-    /// in world units per Area, `None` for one that reaches everywhere; empty when the workspace
-    /// has none. O(the owners).
     pub(crate) fn drawn_reaches(&self, workspace: u8) -> Vec<Option<[f64; 4]>> {
         let mut out = Vec::new();
         for (&owner, o) in &self.cards.owners {
@@ -1095,8 +970,6 @@ impl<H: Host> Stage<H> {
         out
     }
 
-    /// An element a drawn Area reaches becomes a body of its workspace's world (DS-130): moved by
-    /// Dynamics from now on, like a graph's card.
     pub(crate) fn body_enrolled(&mut self, row: Row, body: BodySpec) {
         let world = self.ensure_world(self.shell.placements.workspace[row as usize]);
         self.shell.placements.authority[row as usize] = Authority::Physics;
@@ -1105,8 +978,6 @@ impl<H: Host> Stage<H> {
             .send(DynCmd::AddBody { world, row, body });
     }
 
-    /// Such an element stops being a body (DS-130): an authored placement again — once the
-    /// pointer lets it go, if it has it.
     pub(crate) fn body_dismissed(&mut self, row: Row) {
         self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
         match self.cards.held.get_mut(&row) {
@@ -1119,7 +990,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The Stage put such a body somewhere itself: Dynamics places it there, at rest.
     pub(crate) fn body_placed(&mut self, row: Row) {
         self.links.dyn_cmd.send(DynCmd::Move {
             row,
@@ -1127,7 +997,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// The Record such a body shows changed (`Stage::set_item_record`).
     pub(crate) fn body_record(&mut self, row: Row, record: Option<u64>) {
         self.links.dyn_cmd.send(DynCmd::SetBody {
             row,
@@ -1135,8 +1004,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// A graph card's collision group in Dynamics (`05al` §7, DS-50): members of one group never
-    /// collide with each other. Nothing for a placement that is not a body.
     pub(crate) fn set_body_group(&mut self, row: Row, group: Option<lince_wire::GroupId>) {
         if self.is_graph_body(row) {
             self.links.dyn_cmd.send(DynCmd::SetBody {
@@ -1146,8 +1013,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A drag picks up a graph card: it becomes kinematic in Dynamics and the Stage draws it at
-    /// the pointer, never at the sampled pose (`05g` §2). A card held already stays held.
     pub(crate) fn hold_body(&mut self, row: Row) {
         if self.cards.held.contains_key(&row) {
             return;
@@ -1161,7 +1026,6 @@ impl<H: Host> Stage<H> {
         self.links.dyn_cmd.send(DynCmd::Hold { row, target: pose });
     }
 
-    /// A held card's newest target; sent once per Stage turn.
     pub(crate) fn hold_moved(&mut self, row: Row) {
         if self.cards.held.contains_key(&row) {
             self.cards
@@ -1170,14 +1034,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A held card's box changed size (a resize, DS-69): its collider follows at the turn's end.
     pub(crate) fn hold_resized(&mut self, row: Row) {
         if self.cards.held.contains_key(&row) && !self.cards.resize_targets.contains(&row) {
             self.cards.resize_targets.push(row);
         }
     }
 
-    /// Sends the held cards' newest sizes and targets (the turn's end).
     pub(crate) fn flush_hold(&mut self) {
         for row in std::mem::take(&mut self.cards.resize_targets) {
             self.body_resized(row);
@@ -1192,8 +1054,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The drag ends: the card joins the layout again with the drag's velocity (members stay
-    /// pinned where they were put).
     pub(crate) fn release_body(&mut self, row: Row) {
         self.flush_hold();
         if let Some(was) = self.cards.held.remove(&row) {
@@ -1202,7 +1062,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A graph card's box changed size by a gesture: its collider follows.
     pub(crate) fn body_resized(&mut self, row: Row) {
         let h = self.shell.placements.half_ext[row as usize];
         self.links.dyn_cmd.send(DynCmd::Resize {
@@ -1211,7 +1070,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// `ShellRequest::Despawn`: the rows left the result; their cards go.
     pub fn despawn_cards(&mut self, owner: ItemId, keys: &[u64]) {
         let Some(o) = self.cards.owners.get_mut(&owner) else {
             return;
@@ -1243,9 +1101,6 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
-    /// Element `item` was removed (DS-36). A card leaves its owner: its body leaves the world and
-    /// the owner's other cards close up. An owner's own Area and the Areas inside it leave the
-    /// world, and its cards are returned, to be removed with it.
     pub(crate) fn cards_forget(&mut self, item: ItemId) -> Vec<ItemId> {
         self.clear_kanban_edge(item);
         self.forget_card_plane(item);
@@ -1308,7 +1163,6 @@ impl<H: Host> Stage<H> {
         cards
     }
 
-    /// `ShellRequest::Reorder`: new order and groups of rows already spawned.
     pub fn reorder_cards(&mut self, owner: ItemId, rows: &[(u64, u32, [u32; 2])]) {
         let Some(o) = self.cards.owners.get_mut(&owner) else {
             return;
@@ -1322,7 +1176,6 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
-    /// `ShellRequest::Arrange`: how the owner's cards are laid out from now on.
     pub fn arrange_cards(&mut self, owner: ItemId, arrangement: Arrangement) {
         self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
@@ -1398,7 +1251,6 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
-    /// A card reported its natural size: its line may grow and the cards below slide.
     pub(crate) fn card_natural_size(&mut self, item: ItemId, size: [f32; 2]) {
         self.layout_natural(item);
         let Some(&owner) = self.cards.owner_of.get(&item) else {
@@ -1433,8 +1285,6 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
-    /// A window Record is excluded until the actual window is known and grants capture.
-    /// Restored Records default to excluded because their old surface no longer exists.
     pub fn capture_window_source(&mut self, item: ItemId, source: Option<u32>) {
         self.cards.window_sources.insert(item, source);
         self.refresh_family_capture(item);
@@ -1452,7 +1302,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Every owner in a card's layout must permit capture before its content can appear.
     pub(crate) fn refresh_family_capture(&mut self, root: ItemId) {
         let mut pending = vec![root];
         let mut visited = std::collections::HashSet::new();
@@ -1503,8 +1352,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The Program binds a saved Member placement (an ordinary item it made) to `(owner, key)`
-    /// before the row arrives: Spawn returns it instead of making a card.
     pub fn bind_member(&mut self, owner: ItemId, key: u64, item: ItemId) {
         self.area_body_leave_item(item);
         self.cards.owner_of.insert(item, owner);
@@ -1523,18 +1370,14 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `owner`'s cards placed again by its arrangement (a member card made derived again, DS-84).
     pub(crate) fn cards_rearranged(&mut self, owner: ItemId) {
         self.place_cards(owner);
     }
 
-    /// The edge set of an anchored owner's strings: apart from the owner's own (`SetEdges`).
     fn strings_key(owner: ItemId) -> u32 {
         owner | 1 << 31
     }
 
-    /// `ShellRequest::CardAnchors` (DS-93): the points of `owner`'s anchored cards, replaced
-    /// whole. A side is kept while its card keeps a point.
     pub fn set_card_anchors(&mut self, owner: ItemId, points: &[CardPoint]) {
         self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
@@ -1554,7 +1397,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether `row` is a card of an owner whose cards rest beside its points.
     pub(crate) fn is_anchored_card(&self, row: Row) -> bool {
         let Some(crate::shell::placements::ContentRef::Native(item)) =
             self.shell.placements.content.get(row as usize).copied()
@@ -1568,9 +1410,6 @@ impl<H: Host> Stage<H> {
             .is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_)))
     }
 
-    /// The user dropped `row` (a move's end): an anchored card rests from now on on the side of
-    /// its point it was dropped on, and its owner's cards take their places again. Nothing is
-    /// saved and it is no member (TC42, TC46).
     pub(crate) fn card_dropped(&mut self, row: Row) {
         let Some(crate::shell::placements::ContentRef::Native(item)) =
             self.shell.placements.content.get(row as usize).copied()
@@ -1615,8 +1454,6 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
-    /// Something of `item`'s inner nodes changed: when it is an owner whose cards rest beside
-    /// points of one of its nodes, they follow the node. One map lookup for any other item.
     pub(crate) fn anchors_follow(&mut self, item: ItemId) {
         if self
             .cards
@@ -1630,7 +1467,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Follow a spin only if its node carries some of this owner's anchors.
     pub(crate) fn anchors_spin(&mut self, item: ItemId, slot: u32) {
         let rides_spin = |mut node| {
             while node != 0 {
@@ -1650,8 +1486,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `item` moves under the pointer: when its cards rest beside its points, they move with it
-    /// in the same turn (a few dozen cards at most). One map lookup for any other item.
     pub(crate) fn anchors_ride(&mut self, item: ItemId) {
         self.layout_ride(item);
         if self
@@ -1666,10 +1500,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The cards of an anchored owner take their places beside their points (DS-93): the points
-    /// through the layout's node into the owner's space, the places by `shell::arrange::anchored`
-    /// in the order of the keys, each card shown at its natural size (one with no point hidden),
-    /// and each string's end moved to its point. A card the pointer holds stays under it.
     fn place_anchored(&mut self, owner: ItemId, layout: lince_wire::AnchoredLayout) {
         use crate::scene::nodes::apply;
         use crate::stage::input::Grab;
@@ -1817,8 +1647,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The row of `owner`'s `n`-th string end, at world point `p`: one of its string rows, made
-    /// when there is none yet (no size, no content: it draws nothing and is never hit).
     fn string_row(&mut self, owner: ItemId, ws: u8, n: usize, p: [f64; 2]) -> Option<Row> {
         let have = self.cards.owners.get(&owner)?.strings.get(n).copied();
         let row = match have {
@@ -1860,7 +1688,6 @@ impl<H: Host> Stage<H> {
         Some(row)
     }
 
-    /// An owner stops being anchored, or goes: its strings go, and their rows go back.
     fn drop_strings(&mut self, owner: ItemId, rows: Vec<Row>) {
         let Some(&first) = rows.first() else {
             return;
@@ -1887,8 +1714,6 @@ impl<H: Host> Stage<H> {
             })
     }
 
-    /// A card leaving a scrolled column is picked up at its visible pose.
-    /// While held, neither reflow nor a scroll can take the pointer's placement.
     pub(crate) fn lift_result_rows(&mut self, row: Row) {
         let mut owners = std::collections::BTreeSet::new();
         let mut reserved = None;

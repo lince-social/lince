@@ -1,13 +1,3 @@
-//! The GPU paths behind `lince_wire::unvalidated` (render's DR-89 to DR-114), each drawn through a
-//! headless Stage with the gate open: a gradient, an appearance fade, the shadows, the overlay
-//! streams, an item over its effect, a volume effect, an embedded preview, an effect taking its
-//! numeric readings, an effect read back, a mesh effect's body, a placement cut by its Sand, the
-//! backdrop blur, a clip cut by the scroll viewport around it, and a material's local texture. (`window-unmap` needs the nested host's window: not here.)
-//!
-//! Each test opens the gate for its process (`LINCE_UNVALIDATED_GPU=1`) before anything reads it.
-//! Needs a Vulkan device; without one each test reports that and passes. Lavapipe with validation
-//! and GPU-assisted validation first, then the GPU, one test at a time.
-
 #[path = "gated_gpu/scale.rs"]
 mod scale;
 
@@ -37,7 +27,6 @@ const W: u32 = 480;
 const H: u32 = 270;
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// Opens the gate for this process before anything reads it.
 fn gate() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     // SAFETY: set once, before any thread of the test reads the environment.
@@ -54,7 +43,6 @@ fn near(a: [u8; 3], b: [u8; 3], tol: u8) -> bool {
     a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= tol)
 }
 
-/// Writes an output's image as a PPM beside the test's other outputs, for a look.
 fn dump(name: &str, img: &[u8]) {
     let mut ppm = format!("P6\n{W} {H}\n255\n").into_bytes();
     for px in img.as_chunks::<4>().0 {
@@ -66,12 +54,10 @@ fn dump(name: &str, img: &[u8]) {
     );
 }
 
-/// The output's pixel of the canvas point `(x, y)` (camera at the origin, zoom 1).
 fn at(x: f32, y: f32) -> (u32, u32) {
     ((W as f32 / 2.0 + x) as u32, (H as f32 / 2.0 + y) as u32)
 }
 
-/// Content, played by the test: chunks written to its block, transactions sent.
 struct Content {
     ends: ContentEnds,
     grants: ContentGrants,
@@ -80,7 +66,6 @@ struct Content {
 }
 
 impl Content {
-    /// One Live chunk for `item`, of `prims` in its inner node, its box `size` from its top-left.
     fn chunk(&mut self, item: ItemId, prims: &[Prim], size: [f32; 2], flags: u32) -> ItemUpdate {
         self.grants
             .block
@@ -113,7 +98,6 @@ impl Content {
         }
     }
 
-    /// A filled rectangle of `item`'s inner node.
     fn rect(xywh: [f32; 4], colour: u32) -> Prim {
         Prim::rect(Kind::Rect, xywh, colour, 0, StyleId(0), slots::INNER, 0)
     }
@@ -130,7 +114,6 @@ impl Content {
     }
 }
 
-/// A Stage on the device with the gate open and one output per name; `None` without a device.
 fn start<R: Send + 'static>(
     names: &[&str],
     setup: impl FnOnce(&mut Stage<HeadlessHost>) -> R + Send + 'static,
@@ -168,7 +151,6 @@ fn start<R: Send + 'static>(
     }
 }
 
-/// A flat workspace shown by output 0's canvas view at the origin, zoom 1: (workspace, view).
 fn canvas(s: &mut Stage<HeadlessHost>) -> (u8, u32) {
     let ws = s.add_workspace();
     let view = s.add_view(0, ws);
@@ -210,8 +192,6 @@ fn colour(c: [u8; 3]) -> u32 {
     premul_rgba8(c[0], c[1], c[2], 255)
 }
 
-/// `gradient` (DR-89): a gradient prim from red at its left fading out to its right, over a blue
-/// box.
 #[test]
 fn a_gradient_goes_from_its_colour_to_its_end_along_its_angle() {
     let Some((mut stage, mut content, item)) = start(&["gradient"], |s| {
@@ -265,8 +245,6 @@ fn a_gradient_goes_from_its_colour_to_its_end_along_its_angle() {
     stop(stage);
 }
 
-/// `appearance-fade` (DR-91): an item fades in, and fades from 0.85 when it takes the focus; at
-/// the end it is opaque.
 #[test]
 fn an_item_fades_in_and_ends_opaque() {
     let Some((mut stage, mut content, item)) = start(&["fade"], |s| {
@@ -316,7 +294,6 @@ fn an_item_fades_in_and_ends_opaque() {
     stop(stage);
 }
 
-/// `shadow` (DR-103): an item drawn at Live casts a shadow on the white item under it.
 #[test]
 fn an_item_casts_its_shadow_on_what_lies_under_it() {
     let Some((mut stage, mut content, (_under, item))) = start(&["shadow"], |s| {
@@ -376,8 +353,6 @@ fn an_item_casts_its_shadow_on_what_lies_under_it() {
     stop(stage);
 }
 
-/// `overlay` (DR-101): a line with an arrow between two items, an outline of one, a label and an
-/// edge label, drawn in the workspace's overlay streams.
 #[test]
 fn the_overlay_draws_lines_outlines_and_labels() {
     let Some((mut stage, mut content, (a, b))) = start(&["overlay"], |s| {
@@ -471,8 +446,6 @@ fn the_overlay_draws_lines_outlines_and_labels() {
 
 const STILL: &str = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv.x, uv.y, 0.25, 1.0);\n}\n";
 
-/// `over-effect` (DR-92): an item whose every Live chunk is flagged over its effect draws them
-/// after the effect's image.
 #[test]
 fn an_items_chunks_are_drawn_over_its_effect() {
     let Some((mut stage, mut content, (item, stats))) = start(&["over"], |s| {
@@ -512,7 +485,6 @@ fn an_items_chunks_are_drawn_over_its_effect() {
     stop(stage);
 }
 
-/// `volume-effect` (DR-93): a dense white volume marched over an item's box covers its middle.
 #[test]
 fn a_volume_effect_is_marched_into_its_image() {
     let cloud = "fn shade(p: vec3<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(1.0, 1.0, 1.0, 16.0);\n}\n";
@@ -542,8 +514,6 @@ fn a_volume_effect_is_marched_into_its_image() {
     stop(stage);
 }
 
-/// `embedded-effect` (DR-94): an effect drawn into one of Content's image slots shows where an
-/// `Image` prim names it, over Content's placeholder.
 #[test]
 fn an_embedded_effect_shows_in_its_image_slot() {
     let Some((mut stage, mut content, item)) = start(&["embedded"], |s| {
@@ -660,8 +630,6 @@ fn an_embedded_effect_shows_in_its_image_slot() {
     stop(stage);
 }
 
-/// `effect-inputs` (DR-113): an effect whose `shade` takes the numeric readings gets them from the
-/// line its program's text carries.
 #[test]
 fn an_effect_takes_its_numeric_readings() {
     use lince_wire::effect_inputs::{EffectInputs, marked};
@@ -699,8 +667,6 @@ fn an_effect_takes_its_numeric_readings() {
     stop(stage);
 }
 
-/// `effect-readback` (DR-114): an effect drawn small for the CPU and read back, flat and as a
-/// volume.
 #[test]
 fn an_effect_is_read_back_for_the_cpu() {
     let Some((mut stage, _content, item)) = start(&["readback"], |s| {
@@ -765,8 +731,6 @@ fn an_effect_is_read_back_for_the_cpu() {
     stop(stage);
 }
 
-/// `mesh-effect` (DR-104): a sphere as a card's body in a records World, beside the same card with
-/// its box, each on its own output: the two pictures differ.
 #[test]
 fn a_mesh_effect_is_a_cards_body() {
     let dir = std::env::temp_dir().join(format!("lince-gated-gpu-{}", std::process::id()));
@@ -843,7 +807,6 @@ fn a_mesh_effect_is_a_cards_body() {
     stop(stage);
 }
 
-/// `placement-clip` (DS-134): a member half outside a Sand that clips shows only inside its box.
 #[test]
 fn a_member_is_cut_by_the_box_of_its_sand() {
     let Some((mut stage, _content, ())) = start(&["clip"], |s| {
@@ -896,8 +859,6 @@ fn a_member_is_cut_by_the_box_of_its_sand() {
     stop(stage);
 }
 
-/// `clip-chain`: a box that clips inside a scroll area (a field), scrolled half out of the area's
-/// viewport, draws nothing past the viewport: its clip names the viewport's as its parent.
 #[test]
 fn a_clip_scrolled_half_out_of_its_viewport_draws_nothing_past_it() {
     let Some((mut stage, mut content, item)) = start(&["clip-chain"], |s| {
@@ -977,8 +938,6 @@ fn a_clip_scrolled_half_out_of_its_viewport_draws_nothing_past_it() {
     stop(stage);
 }
 
-/// `backdrop-blur` (DR-111, DR-112): a translucent item of a screen layer over the canvas shows
-/// the canvas blurred under it.
 #[test]
 fn a_translucent_screen_item_shows_the_canvas_blurred() {
     let Some((mut stage, mut content, panel)) = start(&["blur"], |s| {
@@ -1042,9 +1001,6 @@ fn a_translucent_screen_item_shows_the_canvas_blurred() {
     stop(stage);
 }
 
-/// `material-texture`: a card whose material names a local picture (solid green) beside the same
-/// card in a plain white material, each on its own output: the textured face is green once the
-/// picture lands (decoded and written whole on the imports worker, named by a world texture slot).
 #[test]
 fn a_materials_local_texture_colours_a_cards_face() {
     const PICTURE: &str = "0123456789abcdef0123456789abcdef";
@@ -1131,11 +1087,6 @@ fn a_materials_local_texture_colours_a_cards_face() {
     stop(stage);
 }
 
-/// Keep the whole output trace, including any frames before Content's first
-/// turn. Write it only after Stage stops so logging cannot move a deadline.
-/// Headless uses the time Stage observed the fence. The submit-to-fence
-/// interval minus device execution includes queueing and wakeup delay, and
-/// can be negative when execution overlaps the return from submit.
 #[cfg(feature = "measure")]
 fn trace_ring_frames(report: &lince_stage::stage::StageReport) {
     let frames = &report.frames[0];

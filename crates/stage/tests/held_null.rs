@@ -1,7 +1,3 @@
-//! A held card keeps the pointer's pose (`05g` §2, `05d` §4): in a dragged graph card Dynamics
-//! moves a kinematic body only to push its neighbours, and the Stage draws the card where the
-//! pointer put it. A body under physics follows the snapshots as before.
-
 use lince_stage::harness::{NullStageConfig, spawn_null};
 use lince_stage::scene::types::premul_rgba8;
 use lince_stage::shell::DynState;

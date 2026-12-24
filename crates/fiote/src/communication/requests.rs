@@ -1,6 +1,3 @@
-//! Native request forms for clients presenting a Fiote or speech operation.
-//! Values here describe field types only. No configuration, input, audio or
-//! credential is read while enumerating a service.
 use crate::{
     acp, assistant,
     config::{
@@ -31,8 +28,6 @@ macro_rules! variants {
     }};
 }
 
-/// Return the exact named arguments for each request variant. A missing
-/// field type denotes a unit variant sent as a string on external tags.
 pub fn arguments() -> &'static Value {
     static ALL: OnceLock<Value> = OnceLock::new();
     ALL.get_or_init(|| {

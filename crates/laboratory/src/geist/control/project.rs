@@ -1,5 +1,3 @@
-//! Serializable authoring state. A Project can contain private examples and
-//! optimizer state. An exported controller contains its contract and a probe.
 use super::{
     Binding, Decode, Deployment, Digest, Kind, Observation, Route, Schema, Sense,
     model::Model,
@@ -68,8 +66,6 @@ impl Session {
     }
 }
 
-/// A reference to the private owner receipt. These annotations stay with
-/// the project and are excluded from the deployable Package and fit data.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExampleSource {
@@ -80,8 +76,6 @@ pub struct ExampleSource {
     pub sequence: u64,
     pub issued_at_ms: i64,
     pub receipt: String,
-    /// Private, read-only conversion graph used to construct these columns.
-    /// Exporting the numerical policy never includes owner readings or tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encoder: Option<String>,
     pub disposition: String,
@@ -103,14 +97,10 @@ pub struct Project {
     pub notes: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     teacher: Option<Box<Teacher>>,
-    /// The independent dynamics survive private forecast training and
-    /// restart. Portable policies never contain this world or its inputs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reference_world: Option<Box<World>>,
 }
 
-/// One sidecar-free distribution format. Observations are those explicitly
-/// chosen as the example in preview. Use Model::bytes for weights alone.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Package {

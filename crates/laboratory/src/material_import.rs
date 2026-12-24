@@ -1,28 +1,3 @@
-//! M8 sealed-input worker method for offline material evidence and signed-off decisions, and the
-//! import of those rows as accepted properties (Ailuros 06).
-//!
-//! [`run`] is unchanged: it opens a pack or a decision and writes it back, so an existing offline
-//! pack keeps saving exactly as before. [`import`] is the stricter path a builder takes when a row
-//! is to become a property of a material revision: it converts the value to SI while retaining the
-//! original text, unit, preparation, orientation and limits (temperatures and pressures alike, the
-//! pressures also as the property's [`valid_pa`](lince_specimen::properties::material::Property)),
-//! and it **refuses a row that states no unit, no valid temperature range or no uncertainty,
-//! naming that row**. Each imported value's source names the row and the project member under
-//! `evidence/` that keeps the pack as it arrived.
-//!
-//! - [`import_material`]: every row of one material in a pack, or the first refusal; two rows
-//!   stating the same property are refused rather than one silently chosen.
-//! - [`import_coupons`]: a coupon table (UTF-8 CSV, units in the numeric headers) and its JSON
-//!   metadata (source, revision, temperature, absolute bounds) become a measured density: the
-//!   nominal value, with an uncertainty that covers every coupon's outward-rounded band, and the
-//!   rows exactly as entered kept as its original. The table and metadata themselves stay under
-//!   `evidence/`.
-//! - **Grade and basis** (06, "Link a material grade to a lot, supplier evidence, composition,
-//!   fabrication process, treatment, orientation, environment, date and permitted uses. Separate
-//!   measured values, estimates and assumptions."). Each imported row keeps the basis its pack
-//!   states: `measured` on the lot, or an `estimated` typical value (the default). A coupon table
-//!   is measured. [`import_grade`] links the grade and lot the pack states for a material, with
-//!   the member that keeps the pack added to its supplier evidence.
 use lince_specimen::properties::grade::Grade;
 use lince_specimen::properties::material::{
     self, Basis, DensityBand, Imported, OriginalValue, Property as Accepted, Source, density_band,
@@ -38,7 +13,6 @@ pub fn run(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
     pack::save(&pack, selection.as_ref())
 }
 
-/// The property name a candidate's kind becomes in a material revision.
 pub fn property_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Density => "density",
@@ -49,9 +23,6 @@ pub fn property_name(kind: Kind) -> &'static str {
     }
 }
 
-/// One row imported as an SI property with its original retained. The row is named in every
-/// refusal. `evidence` is the project member that keeps the pack as it arrived; the value's source
-/// names it with the row.
 pub fn import(candidate: &Candidate, evidence: &str) -> Result<Imported, String> {
     let id = &candidate.id;
     let (value, unit) = match &candidate.value {
@@ -116,8 +87,6 @@ pub fn import(candidate: &Candidate, evidence: &str) -> Result<Imported, String>
     Ok(imported)
 }
 
-/// The grade and lot `pack` states for `material`, linked with `evidence` — the member that keeps
-/// the pack — among its supplier evidence; `None` when the pack states no grade for it.
 pub fn import_grade(pack: &Pack, material: &str, evidence: &str) -> Result<Option<Grade>, String> {
     let Some(stated) = pack.grade(material) else {
         return Ok(None);
@@ -132,8 +101,6 @@ pub fn import_grade(pack: &Pack, material: &str, evidence: &str) -> Result<Optio
     Ok(Some(grade))
 }
 
-/// Every row of `pack` imported, or the first refusal with the row it names. Nothing is imported
-/// partially: a pack with one unusable row leaves the material revision untouched.
 pub fn import_pack(pack: &Pack, evidence: &str) -> Result<Vec<Imported>, String> {
     pack.inspect()
         .iter()
@@ -141,10 +108,6 @@ pub fn import_pack(pack: &Pack, evidence: &str) -> Result<Vec<Imported>, String>
         .collect()
 }
 
-/// Every row `pack` states for `material`, imported for the material revision `revision`, or the
-/// first refusal naming its row. A pack with no row for the material, or with two rows stating
-/// the same property, is refused: which value holds is the builder's choice, never this
-/// importer's.
 pub fn import_material(
     pack: &Pack,
     material: &str,
@@ -183,29 +146,15 @@ pub fn import_material(
     Ok(out)
 }
 
-/// The header every coupon table carries: the units are in the numeric headers.
 pub const COUPON_HEADER: &str = "sample_id,length_mm,width_mm,thickness_mm,mass_g";
 
-/// A coupon table's measured density, ready to accept into a material revision, and the band it
-/// came from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CouponDensity {
     pub imported: Imported,
-    /// The band covering every coupon: the lowest low and the highest high, rounded outwards;
-    /// `nominal_kg_m3` and `volume_cm3` are the coupons' means.
     pub band: DensityBand,
-    /// How many coupons the table holds.
     pub coupons: usize,
 }
 
-/// The density measured by the coupon table `csv` (as saved at `evidence`) with its JSON
-/// `metadata`, accepted for `valid_k` and the material revision `revision`.
-///
-/// The value is the coupons' mean nominal density and its uncertainty the largest distance from
-/// that mean to the band covering every coupon. The rows exactly as entered, the header, the
-/// metadata's source and revision, the temperature and the bounds are kept as its original. A
-/// table measured outside `valid_k` is refused: a range that does not contain its own measurement
-/// says nothing the coupons support.
 pub fn import_coupons(
     csv: &str,
     metadata: &[u8],
@@ -284,8 +233,6 @@ pub fn import_coupons(
     })
 }
 
-/// The electrical conductivity in S/m behind one row. A thermal conductivity in W/(m K) is refused
-/// here, not silently reused.
 pub fn electrical_conductivity_s_per_m(pack: &Pack, id: &str) -> Result<f64, String> {
     let candidate = pack
         .inspect()
@@ -347,8 +294,6 @@ mod tests {
         assert!(thermal.contains("W/(m K)"), "{thermal}");
     }
 
-    /// A pack of two materials: the alloy's density and thermal conductivity, and a second row of
-    /// the same density for the duplicate refusal.
     const TWO: &str = r#"{
       "schema": 1,
       "revision": "sheet-7",
@@ -372,7 +317,6 @@ mod tests {
       ]
     }"#;
 
-    /// A pack stating the grade and lot of its alloy, one row measured on the lot and one typical.
     const GRADED: &str = r#"{
       "schema": 1,
       "revision": "cert-4471",
@@ -500,7 +444,6 @@ mod tests {
         );
     }
 
-    /// The coupon of 06, as its table and metadata are entered.
     const COUPON_CSV: &str =
         "sample_id,length_mm,width_mm,thickness_mm,mass_g\nC1,100.00,20.00,2.00,10.00\n";
     const COUPON_JSON: &str = r#"{"source": "synthetic", "revision": 1, "temperature_C": 20, "absolute_bounds": {"length_mm": 0.01, "width_mm": 0.01, "thickness_mm": 0.01, "mass_g": 0.02}}"#;

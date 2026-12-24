@@ -1,7 +1,3 @@
-//! Admission profile for a single f32 row. Reject dynamic dimensions, side
-//! inputs, branches and storage references before giving the model to tract.
-//! Tract checks the imported model against the golden vectors. The prepared
-//! hot path evaluates only this verified subset on stack buffers.
 use super::{Golden, Inputs, Manifest, Role, WIDTH, close};
 use crate::geist::digest;
 use crate::geist::learning::swing::{Observation, Pulse, decode};
@@ -268,11 +264,6 @@ fn tensor(name: &str, width: i64) -> ValueInfoProto {
     }
 }
 
-/// The contract is a masked categorical decision, never a probability.
-/// Bound its three scores by the largest final-layer row sum including
-/// bias, since every input to that layer is tanh. One common binary shift
-/// preserves all score orderings and ties. This also gives the independent
-/// f32 kernels a common output range for the absolute golden tolerance.
 fn score_shift(weights:&[f32],bias:&[f32])->Result<(u32,f32),String> {
     let bound=weights.chunks_exact(weights.len()/bias.len()).zip(bias)
         .map(|(row,b)|row.iter().chain([b]).map(|x|f64::from(x.abs())).sum::<f64>())
@@ -292,8 +283,6 @@ fn score_shift(weights:&[f32],bias:&[f32])->Result<(u32,f32),String> {
     Ok((shift,scale))
 }
 
-/// ONNX MatMul reads [input, output]. The native actor stores [output,
-/// input]. The output name records the conversion for other runtimes.
 pub(super) fn dense(network: &super::Network) -> Result<(Manifest, Vec<u8>), String> {
     let inputs = super::schema(network);
     let layers = network.layers()?;
@@ -374,7 +363,6 @@ pub(super) fn dense(network: &super::Network) -> Result<(Manifest, Vec<u8>), Str
     Ok((manifest,payload))
 }
 
-/// A standalone ONNX fixture without weights from the internal trainer.
 pub fn affine_example() -> (Manifest, Vec<u8>) {
     let graph = GraphProto {
         name: "difference".into(),

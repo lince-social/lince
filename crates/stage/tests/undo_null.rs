@@ -1,8 +1,3 @@
-//! Undo and redo, the Stage's side (DS-84), on a Stage with no GPU: the request queued only after
-//! a move in progress has saved its batch, the replay of an undo's operations by persistent id,
-//! and removals that save nothing. The test plays Content (input, transactions) and the Program
-//! (an extension that takes the requests and replays operations on the Stage thread).
-
 use lince_scene::{
     Batch, BatchSink, Content, NewPlacement, Pid, Pin, Placement, PlacementFlags, PlacementValue,
     SceneOp, Visibility, WorldPos, ZAt,
@@ -25,8 +20,6 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 const WS: Pid = Pid(0xC00);
@@ -35,13 +28,11 @@ const PA: Pid = Pid(0xA00);
 const PB: Pid = Pid(0xB00);
 const PO: Pid = Pid(0xD00);
 
-/// evdev codes, through the Stage's keymap.
 const KEY_LEFTCTRL: u32 = 29;
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_Z: u32 = 44;
 const KEY_Y: u32 = 21;
 
-/// A sink the test reads: batches cross back on a channel.
 struct ChanSink(mpsc::Sender<Batch>);
 
 impl BatchSink for ChanSink {
@@ -55,7 +46,6 @@ impl BatchSink for ChanSink {
 
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
-/// The Program's calls, run on the Stage thread in its dispatch step.
 struct CallExt {
     fd: OwnedFd,
     calls: Arc<Mutex<VecDeque<Call>>>,
@@ -89,7 +79,6 @@ struct Rig {
 }
 
 impl Rig {
-    /// Runs `f` on the Stage thread, as the Program's extension does, and returns its answer.
     fn call<R: Send + 'static>(
         &mut self,
         f: impl FnOnce(&mut Stage<NullHost>) -> R + Send + 'static,
@@ -136,7 +125,6 @@ impl Rig {
         });
     }
 
-    /// A chord through the keymap: the modifiers held, the key pressed and released.
     fn chord(&mut self, mods: &[u32], key: u32) {
         for &m in mods {
             self.raw_key(m, true);
@@ -148,7 +136,6 @@ impl Rig {
         }
     }
 
-    /// Box of `item` (centre, size), world units.
     fn item_box(&mut self, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
         let (tx, rx) = mpsc::channel();
         self.stage.send(StageCtl::ItemBox { item, reply: tx });
@@ -167,14 +154,12 @@ impl Rig {
         }
     }
 
-    /// Once the Stage answers a probe sent now, everything sent before it was handled.
     fn barrier(&mut self) {
         let (tx, rx) = mpsc::channel();
         self.stage.send(StageCtl::HitProbe { item: 0, reply: tx });
         rx.recv_timeout(PATIENCE).expect("the Stage answers");
     }
 
-    /// The Program's poll, until it finds requests.
     fn take_requests(&mut self) -> Vec<UndoRequest> {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -187,7 +172,6 @@ impl Rig {
         }
     }
 
-    /// The batches saved so far.
     fn saved(&mut self) -> Vec<Batch> {
         self.barrier();
         self.batches.try_iter().collect()
@@ -201,7 +185,6 @@ impl Rig {
         out
     }
 
-    /// The rows view `view` shows, after a frame composed for this call.
     fn shown(&mut self, view: u32) -> Vec<u32> {
         self.stage.send(StageCtl::Redraw { output: 0 });
         self.stage
@@ -226,11 +209,6 @@ impl Rig {
     }
 }
 
-/// Canvas view 0 on the origin at zoom 1 (device = world + (400, 240)) over workspace 0 (saved as
-/// `WS`); workspace 1 (`WS2`) shown by no view. A (row 0, `PA`) is 200 × 100 centred at world
-/// (−150, 0), device 150–350 × 190–290; B (row 1, `PB`) the same at (150, 0); O (row 2, `PO`) an
-/// owner of 400 × 60 centred at (0, 150), its cards below it. Items without hit maps are their
-/// bodies, so an edit-mode press moves them.
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);

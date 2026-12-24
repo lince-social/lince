@@ -1,6 +1,3 @@
-//! OpenROAD-flow-scripts' non-manufacturable teaching platform. Only the
-//! Actions scratch directory holds upstream bytes. The local study supplements
-//! these with illustrative transistor models, never a foundry device claim.
 use super::*;
 use chip::{
     library::{Direction, Layer, Material, Rule, Rules, Stack, template},

@@ -1,6 +1,3 @@
-//! Batch-one NCHW kernels. These run directly against the prepared arena,
-//! without materializing an im2col matrix or allocating per image.
-
 use super::graph::{Value, elements};
 use super::ops::Attrs;
 

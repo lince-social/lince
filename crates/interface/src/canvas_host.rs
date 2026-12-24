@@ -1,7 +1,3 @@
-//! The local Cell's canvas endpoint. Scene reads, conversion and receipt history
-//! live on a worker. The Stage only supplies view facts and replays accepted edits.
-//! A canvas edit is recorded as scene operations with their inverses and a small receipt,
-//! never as whole canvas states ([`history`], stage 005d).
 mod apply;
 mod authoring;
 pub(crate) mod balloon;
@@ -30,7 +26,6 @@ use std::{
 };
 use tokio::{runtime::Handle, task::JoinHandle};
 
-/// The whole-state history of before stage 005d: read once for recovery, then cleared.
 const STATE: &str = "canvas.action-history";
 pub(crate) const SAVED_ID: &str = "canvas.placement-id";
 const COMPONENT: &str = "canvas.component";
@@ -169,9 +164,6 @@ struct Host {
     writer: Sender,
     registry: Arc<Vec<api::Descriptor>>,
     state: Option<api::State>,
-    /// The scenes each Topology Castle showed last, by its placement, with their versions (the
-    /// newest last, at most `topology::SEEN`): an edit made from an older view is checked against
-    /// what it touches in the view it was made from, not against the whole scene.
     topology_seen: std::collections::HashMap<Pid, Vec<(u64, Scene)>>,
 }
 

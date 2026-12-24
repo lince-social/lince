@@ -1,5 +1,3 @@
-//! Synthetic annotated views. Exercise actual branch persistence, camera
-//! projection, sorted splat keys and source suppression without a GPU.
 use super::*;
 use crate::geist::{adoption::Branch, site::survey::Capture};
 use lince_world::{

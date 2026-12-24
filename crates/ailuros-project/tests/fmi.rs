@@ -1,12 +1,3 @@
-//! `fmi_thermal_comparison` and the bounded `modelDescription.xml` reader.
-//!
-//! The question is the one stage 17 asks across domains: given the 0.80 W a 0.20 Ω loop loses at
-//! 5 V and 2 A, how hot does an insulated 10 J/K body starting at 300 K get? The expected answer is
-//! 300.08 K after one second, and 300.028 K when the loss switches off at exactly 350 ms. These
-//! tests check that the external model is read as data, bound only when units, causality and sign
-//! agree, compared against the native prediction while staying distinguishable from it, and
-//! inventoried as a dependency — and that none of that is confused with being reproducible.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_package::Inventory;
@@ -21,8 +12,6 @@ use lince_ailuros_project::jobs::{JobKind, Tool};
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::{Error, ProjectId};
 
-/// The synthetic housing model of the Openness example: one scalar power input in watts and one
-/// temperature output in kelvin, compiled only, with no distribution grant on file.
 const HOUSING: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <fmiModelDescription fmiVersion="3.0" modelName="housing-thermal"
                      instantiationToken="example-1" version="example-1">
@@ -54,7 +43,6 @@ fn project() -> ProjectId {
     ProjectId("head".to_owned())
 }
 
-/// A project port of the housing occurrence.
 fn port(name: &str, unit: &str, causality: Causality, sign: Sign) -> Port {
     Port {
         object: ObjectRef::new(
@@ -73,7 +61,6 @@ fn port(name: &str, unit: &str, causality: Causality, sign: Sign) -> Port {
     }
 }
 
-/// The two ports the housing model needs, both agreeing on unit, causality and sign.
 fn matching_ports() -> BTreeMap<String, Port> {
     BTreeMap::from([
         (
@@ -163,8 +150,6 @@ fn describe_refuses_an_entity_reference() {
     }
 }
 
-/// The defect this reader was rewritten to fix: a name that needs an XML escape is read, not
-/// refused. A character reference resolves too, and an entity nothing defines is still refused.
 #[test]
 fn describe_resolves_escapes_and_still_refuses_an_unknown_entity() {
     let escaped = HOUSING
@@ -197,7 +182,6 @@ fn describe_resolves_escapes_and_still_refuses_an_unknown_entity() {
     }
 }
 
-/// A close tag that does not match the element it closes is an error, not silence.
 #[test]
 fn describe_refuses_a_mismatched_end_tag() {
     let xml = HOUSING.replace("</ModelVariables>", "</ModelStructure>");

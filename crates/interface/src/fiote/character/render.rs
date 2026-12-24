@@ -1,5 +1,3 @@
-//! A palette has one clock and pose across all placements. With no visible consumer we retain
-//! just its playhead and posture, releasing granted buffers and rendering scratch space.
 use super::{
     model::{Model, Pose},
     raster::Raster,

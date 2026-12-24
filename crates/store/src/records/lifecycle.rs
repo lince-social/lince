@@ -15,7 +15,6 @@ use crate::{
     write_tx,
 };
 
-/// Borrowed fields used to create a Record.
 pub struct NewRecord<'a> {
     pub slug: Option<&'a str>,
     pub kind: RecordKind,
@@ -24,12 +23,10 @@ pub struct NewRecord<'a> {
     pub quantity: DecimalValue,
 }
 
-/// Creates a Record with a fresh UID under the local Organ.
 pub async fn create(pool: &SqlitePool, new: NewRecord<'_>) -> Result<RecordRow, StoreError> {
     create_in_root(pool, new, None).await
 }
 
-/// Creates a Record under the local Organ using a preallocated UID.
 pub async fn create_with_uid(
     pool: &SqlitePool,
     new: NewRecord<'_>,
@@ -38,7 +35,6 @@ pub async fn create_with_uid(
     create_local(pool, new, uid, None).await
 }
 
-/// Creates a Record under the local Organ with an optional replica root.
 pub async fn create_in_root(
     pool: &SqlitePool,
     new: NewRecord<'_>,
@@ -136,11 +132,6 @@ async fn inserted_on(tx: &mut Transaction<'_, Sqlite>, uid: &str) -> Result<Reco
     .ok_or_else(|| protocol("new Record disappeared inside its transaction"))
 }
 
-/// Creates a Record and logs its initial fields in the supplied transaction.
-///
-/// # Errors
-/// Rejects invalid identifiers or slugs, missing Organs, missing or nested
-/// replica roots, occupied UIDs, and failed database or sync writes.
 pub async fn create_with_uid_on(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -189,7 +180,6 @@ pub async fn create_with_uid_on(
     inserted_on(tx, uid).await
 }
 
-/// Soft-deletes a Record, returning false if it is absent or already deleted.
 pub async fn mark_deleted(pool: &SqlitePool, uid: &str) -> Result<bool, StoreError> {
     let mut tx = write_tx(pool).await?;
     let active =
@@ -207,10 +197,6 @@ pub async fn mark_deleted(pool: &SqlitePool, uid: &str) -> Result<bool, StoreErr
     Ok(true)
 }
 
-/// Soft-deletes a live Record and logs a tombstone in the supplied transaction.
-///
-/// # Errors
-/// Rejects missing or deleted targets, active audience plans, and failed writes.
 pub async fn mark_deleted_on(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -245,18 +231,12 @@ pub async fn mark_deleted_on(
     log_local_tx(tx, "record", uid, "", OpKind::Tombstone, None).await
 }
 
-/// Restores a soft-deleted Record and optionally assigns it a slug.
 pub async fn restore(pool: &SqlitePool, uid: &str, slug: Option<&str>) -> Result<(), StoreError> {
     let mut tx = write_tx(pool).await?;
     restore_on(&mut tx, uid, slug).await?;
     tx.commit().await
 }
 
-/// Restores the original Record identity and logs the slug in the transaction.
-///
-/// # Errors
-/// Rejects moved Records, invalid or occupied slugs, missing or live targets,
-/// and failed writes.
 pub async fn restore_on(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,

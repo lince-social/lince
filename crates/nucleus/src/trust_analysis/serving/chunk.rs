@@ -1,5 +1,3 @@
-//! Bounded chunk decoding and assembly into an original evidence artifact.
-
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,11 +15,6 @@ pub struct Chunk {
 }
 
 impl Chunk {
-    /// Decode a chunk bound to the expected artifact and offset.
-    ///
-    /// # Errors
-    ///
-    /// The chunk binding, length, or canonical base64 is invalid.
     pub fn decode(&self, hash: &CanonicalHash, offset: u32) -> Result<Vec<u8>, String> {
         let mut bytes = Vec::new();
         self.append_to(hash, offset, &mut bytes)?;
@@ -57,11 +50,6 @@ impl Chunk {
     }
 }
 
-/// Reassemble a complete artifact and verify its canonical content hash.
-///
-/// # Errors
-///
-/// A chunk is invalid, retrieval is incomplete, or the artifact fails validation or hash checks.
 pub fn assemble(hash: &CanonicalHash, chunks: &[Chunk], now: i64) -> Result<Artifact, String> {
     let Some(first) = chunks
         .first()

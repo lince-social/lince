@@ -1,9 +1,7 @@
-//! MDL V2000 MOL/SDF, preserving fields outside the structural edit subset.
 use crate::{Atoms, Result, Source, Span, element};
 use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Copy, Clone, Ord, PartialOrd, Eq, PartialEq)]
 pub struct AtomId(pub usize);
-/// Canonical pair of endpoints in this record; stable through bond-row reorder.
 #[derive(Debug, Copy, Clone, Ord, PartialOrd, Eq, PartialEq)]
 pub struct BondId(AtomId, AtomId);
 impl BondId {
@@ -33,7 +31,6 @@ fn opt(s: &str, a: usize, b: usize) -> Result<i16> {
         _ => Ok(0),
     }
 }
-/// Each record is a separate conformer/structure. A bare MOL file is one record.
 pub fn read_sdf(input: &str) -> Result<Vec<Molecule<'_>>> {
     if input.len() > crate::MAX_BYTES {
         return Err("SDF size limit".into());
@@ -56,8 +53,6 @@ pub fn read_sdf(input: &str) -> Result<Vec<Molecule<'_>>> {
     }
     Ok(out)
 }
-/// Use a source record's title as its conformer key. Duplicate or absent
-/// names require an explicit selection repair after record reordering.
 pub fn select_conformer<'m, 'a>(
     records: &'m [Molecule<'a>],
     title: &str,
@@ -263,8 +258,6 @@ impl Molecule<'_> {
         self.source.patch(span, field);
         Ok(())
     }
-    /// Reconcile two independently ordered records. A unique graph labelling must
-    /// also reproduce every edge. Ambiguous symmetry or stereo requires repair.
     pub fn match_reordered(&self, other: &Self) -> Result<Vec<AtomId>> {
         let n = self.atoms.species.len();
         if n != other.atoms.species.len()

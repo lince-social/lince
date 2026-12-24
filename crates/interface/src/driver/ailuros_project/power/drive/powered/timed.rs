@@ -1,5 +1,3 @@
-//! The named study is always offline. Only an explicit one-shot operator
-//! action can construct Live. Captures have an independent evidence path.
 use super::*;
 use crate::driver::ailuros_project::studies::{self, Generated, jobs};
 use lince_ailuros::{
@@ -111,8 +109,6 @@ fn feedback(
     Feedback::from_si(speed, rail, latch || ns >= p.stop)
 }
 
-/// The reply for period n is available for period n+1. Missing and
-/// late replies latch zero. Physical outputs are outside this interface.
 fn next(t: &Tick, period: u64, latched: &mut bool) -> [f64; 2] {
     *latched |= t.input.stop || t.stopped == Some(true) || !t.accepted(period) || t.overrun(period);
     if *latched {

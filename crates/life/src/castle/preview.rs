@@ -1,16 +1,3 @@
-//! The projection preview (TC62): what a listening Area shows when the entry selected in a Time
-//! Castle is a Record the forecast would create.
-//!
-//! Such an entry has no Record to show yet, so the clock does not emit "Record selected" for it
-//! (an Area following that event would ask for a Record that is not there, and lose its query):
-//! it emits [`PROJECTION_SELECTED`] with what the preview says, as JSON text ([`payload`]). A
-//! Protein Area with "Record selected listener: on" hosts [`listener`] (the Program installs it
-//! under `lince_component_hosts::ProjectionPreview`): it hears the event in the Area's event scope and
-//! opens the panel as a popup against the Area — "Projection preview · read only", the entry's
-//! title, quantity, time and origin, "Close preview" and, for an occurrence of a Karma rule, "Open
-//! originating rule" ([`super::OPEN_RULE`]). The Area's query and its cards stay as they are
-//! (TC62 changed: the panel is a layer above the Area; nothing is hidden and shown again).
-
 use super::entries::{self, Entry};
 use super::panel::stamp;
 use lince_content::reactive::RtExt;
@@ -24,15 +11,10 @@ use serde_json::{Value as J, json};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The event a clock emits in its scope when the selected entry is a projection preview: its
-/// payload is JSON text (`Arc<str>`), `{"title", "quantity", "time", "origin", "rule"}` — the
-/// first four as the panel shows them, `rule` the uid of the Karma rule behind it or null.
 pub const PROJECTION_SELECTED: &str = "Projection selected";
 
-/// The panel's box (TC62: 480 px wide).
 pub const SIZE: [f32; 2] = [480.0, 200.0];
 
-/// What [`PROJECTION_SELECTED`] carries for `e`, its times in the clock's zone.
 pub fn payload(e: &Entry, offset_ms: i64) -> Arc<str> {
     let time = match e.until_ms {
         Some(until) => format!(
@@ -45,7 +27,6 @@ pub fn payload(e: &Entry, offset_ms: i64) -> Arc<str> {
     Arc::from(json!({ "title": &*e.title, "quantity": &*e.quantity, "time": time, "origin": entries::origin_text(e, offset_ms), "rule": e.rule.as_deref() }).to_string())
 }
 
-/// The panel's lines under its heading: the title, "Quantity {quantity}", the time, the origin.
 pub fn lines(v: &J) -> [String; 4] {
     let t = |k: &str| v.get(k).and_then(J::as_str).unwrap_or("").to_string();
     [
@@ -56,8 +37,6 @@ pub fn lines(v: &J) -> [String; 4] {
     ]
 }
 
-/// The part a listening Area hosts: `(world, anchor, area)` listens, in the scope it is called
-/// in, for [`PROJECTION_SELECTED`] and opens the preview against `anchor`, a row of the Area.
 #[expect(
     clippy::type_complexity,
     reason = "a host's callback, spelled where it is installed"
@@ -83,7 +62,6 @@ pub fn listener() -> Rc<dyn Fn(&mut World, NodeIdx, ItemId)> {
     })
 }
 
-/// The preview panel's builder.
 fn panel(v: J) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let card = w.node(

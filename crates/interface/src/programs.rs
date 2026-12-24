@@ -1,12 +1,3 @@
-//! Other programs' windows (`04c` C7, `02d` Part 9): the Compositor inside the Stage's loop.
-//!
-//! A pass-through on the Stage thread (the Compositor workstream's glue map): the Compositor's
-//! fd is in the Stage's `epoll` set; its events become the Stage's surface calls (imports on a
-//! buffer's first attach, commits with the buffer's read fence, whole-window trees); the Stage's
-//! surface events (releases, frame callbacks, presentation feedback) go back to it. Where a window
-//! goes follows the saved scene: a Program placement of the shown workspace with the window's app
-//! id, else the next free place in view (P-19).
-
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -33,26 +24,15 @@ mod opening;
 pub mod profile;
 pub use automation::{AutomationLink, park_page, parse_grants, spawn_helper};
 
-/// The Program's engine file grants, filled once the backend is open: only the glue turns a
-/// grant's source into a `file://` URI, on a drop the user makes onto a program (stage DS-43).
 pub type FileGrantsSlot = Arc<std::sync::OnceLock<engine::file_grants::FileGrants>>;
 
-/// The program windows the Stage shows and their titles, for the workspace components' model
-/// (`Model::windows`, stage DS-48): the glue sets the list on the Stage thread when a window maps,
-/// unmaps or changes its title; Content's side hears it through what it connected (its poster).
-/// Nothing runs while no window changes.
 #[derive(Clone, Default)]
 pub struct WindowList(Arc<std::sync::Mutex<WindowListInner>>);
 
-/// Who hears the window list: called with each new list.
 pub type WindowListener = Box<dyn Fn(Vec<(lince_wire::WindowId, Arc<str>)>) + Send>;
 
-/// Who hears which program windows are not responding: called with each new set, as sorted
-/// Stage window ids.
 pub type NotRespondingListener = Box<dyn Fn(Vec<lince_wire::WindowId>) + Send>;
 
-/// Who hears which program windows are shared with a call's guests and how many guests may
-/// operate each (stage 026): called with each new set, sorted by Stage window id.
 pub type SharedListener = Box<dyn Fn(Vec<(lince_wire::WindowId, u8)>) + Send>;
 
 #[derive(Default)]
@@ -72,7 +52,6 @@ impl std::fmt::Debug for WindowList {
 }
 
 impl WindowList {
-    /// The glue's list: told to the listener when it differs from the last one.
     pub fn set(&self, list: Vec<(lince_wire::WindowId, Arc<str>)>) {
         let Ok(mut g) = self.0.lock() else { return };
         if g.list == list {
@@ -84,15 +63,12 @@ impl WindowList {
         }
     }
 
-    /// `to` hears the list now and at every change.
     pub fn connect(&self, to: WindowListener) {
         let Ok(mut g) = self.0.lock() else { return };
         to(g.list.clone());
         g.to = Some(to);
     }
 
-    /// The windows whose program has not answered a ping for [`NOT_RESPONDING_AFTER`]: told to
-    /// the listener when the set differs from the last one.
     fn set_not_responding(&self, list: Vec<lince_wire::WindowId>) {
         let Ok(mut g) = self.0.lock() else { return };
         if g.not_responding == list {
@@ -104,8 +80,6 @@ impl WindowList {
         }
     }
 
-    /// The windows shared with a call's guests: told to the listener when the set differs from
-    /// the last one.
     fn set_shared(&self, list: Vec<(lince_wire::WindowId, u8)>) {
         let Ok(mut g) = self.0.lock() else { return };
         if g.shared == list {
@@ -117,18 +91,12 @@ impl WindowList {
         }
     }
 
-    /// `to` hears which windows are shared with a call's guests, now and at every change (a
-    /// grant given, revoked, withdrawn or expired). The Program shows each as an ordinary
-    /// element on its window.
     pub fn connect_shared(&self, to: SharedListener) {
         let Ok(mut g) = self.0.lock() else { return };
         to(g.shared.clone());
         g.to_shared = Some(to);
     }
 
-    /// `to` hears which windows' programs are not responding, now and at every change (rare: a
-    /// hang or a recovery), as sorted Stage window ids. The Program shows them as an ordinary
-    /// element (the Compositor's W-09); `ProgramEv::Close` on such a window ends its program.
     pub fn connect_not_responding(&self, to: NotRespondingListener) {
         let Ok(mut g) = self.0.lock() else { return };
         to(g.not_responding.clone());
@@ -136,7 +104,6 @@ impl WindowList {
     }
 }
 
-/// A saved Program placement: app id, centre, size, persistent id.
 pub type SavedPlace = (
     String,
     [f64; 2],
@@ -145,27 +112,17 @@ pub type SavedPlace = (
     lince_scene::PlacementFlags,
 );
 
-/// How far each further window opened at the same view centre moves down and to the right, units
-/// (P-45).
 const CASCADE_STEP: f64 = 32.0;
-/// Windows cascaded from one view centre; the next one starts from the centre again.
 const CASCADE_MAX: u32 = 8;
 
-/// Where new windows go (P-19, P-45): a saved Program placement of the shown workspace with the
-/// window's app id (once), else the centre of the shown view — while the view stays there, each
-/// further window a step down and to the right of the one before.
 #[derive(Debug, Clone)]
 pub struct Places {
-    /// Each Stage workspace's saved Program placements not taken yet.
     saved: HashMap<u8, Vec<SavedPlace>>,
-    /// The size a window without a saved placement is configured to, logical px.
     size: [f32; 2],
-    /// The view centre the last windows went to, its Stage workspace, and the last one's step.
     cascade: Option<(u8, [f64; 2], u32)>,
 }
 
 impl Places {
-    /// No saved placements yet; a window without one is configured to `size`.
     pub fn new(size: [f32; 2]) -> Places {
         Places {
             saved: HashMap::new(),
@@ -174,7 +131,6 @@ impl Places {
         }
     }
 
-    /// The saved Program placements of Stage workspace `ws` (when it is placed).
     pub fn set_saved(&mut self, ws: u8, saved: Vec<SavedPlace>) {
         if saved.is_empty() {
             self.saved.remove(&ws);
@@ -183,7 +139,6 @@ impl Places {
         }
     }
 
-    /// The saved placement of a new window of `app_id` in Stage workspace `ws`: taken once.
     pub fn take_saved(&mut self, ws: u8, app_id: Option<&str>) -> Option<SavedPlace> {
         let app_id = app_id?;
         let list = self.saved.get_mut(&ws)?;
@@ -191,19 +146,14 @@ impl Places {
         Some(list.remove(i))
     }
 
-    /// A saved placement taken and not used (its window closed first, or mapped elsewhere).
     pub fn give_back(&mut self, ws: u8, place: SavedPlace) {
         self.saved.entry(ws).or_default().push(place);
     }
 
-    /// The size a window without a saved placement is configured to.
     pub fn size(&self) -> [f32; 2] {
         self.size
     }
 
-    /// The centre of a new window without a saved placement, in Stage workspace `ws` whose view
-    /// is centred at `centre`: there, or a step on from the last window put there while the view
-    /// stayed within a step of it.
     pub fn at_view(&mut self, ws: u8, centre: [f64; 2]) -> [f64; 2] {
         let (base, n) = match self.cascade {
             Some((w, c, n))
@@ -222,7 +172,6 @@ impl Places {
     }
 }
 
-/// The saved Program placements of workspace `ws`.
 pub fn saved_places(scene: &lince_scene::Scene, ws: lince_scene::Pid) -> Vec<SavedPlace> {
     scene
         .placements
@@ -238,22 +187,17 @@ pub fn saved_places(scene: &lince_scene::Scene, ws: lince_scene::Pid) -> Vec<Sav
         .collect()
 }
 
-/// One surface's counts, for the record: which surfaces a program commits on, and how often.
 #[cfg(feature = "measure")]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SurfaceCount {
     pub role: Option<comp::Role>,
     pub commits: u64,
-    /// Frame callbacks done.
     pub frames: u64,
-    /// New buffers attached.
     pub buffers: u64,
 }
 
-/// What the glue did, for the record of a run.
 #[derive(Debug, Default, Clone)]
 pub struct ProgramStats {
-    /// Per surface id (cumulative over the run).
     #[cfg(feature = "measure")]
     pub surfaces: HashMap<u64, SurfaceCount>,
     pub clients: u64,
@@ -268,55 +212,36 @@ pub struct ProgramStats {
     pub presented: u64,
     pub discarded: u64,
     pub dispatch_errors: u64,
-    /// Input events delivered to programs.
     pub input: u64,
-    /// Xwayland: the display it was given, and whether its window manager runs.
     pub x_display: Option<u32>,
     pub x_ready: bool,
     pub x_exited: u64,
-    /// Drags programs started, drops on the canvas read, and their bytes.
     pub drags: u64,
     pub drops: u64,
     pub drop_bytes: u64,
     pub drops_truncated: u64,
-    /// Capture: sessions started and refused, frames asked, done and failed.
     pub capture_sessions: u64,
     pub captures_refused: u64,
     pub capture_frames: u64,
     pub captures_done: u64,
     pub captures_failed: u64,
-    /// Requests to enter or leave fullscreen.
     pub fullscreen_requests: u64,
-    /// A program's own move, resize, maximise and minimise requests carried to the Stage, and
-    /// dialogs told to it with their parents.
     pub window_requests: u64,
     pub dialogs: u64,
-    /// Commands helpers invoked through desktop automation (run or refused).
     pub automation: u64,
-    /// When things happened, for the run record's per-second timeline.
     #[cfg(feature = "measure")]
     pub events: GlueEvents,
 }
 
-/// The most events of each kind [`GlueEvents`] keeps (minutes of a 60 Hz program).
 #[cfg(feature = "measure")]
 const EVENTS_CAP: usize = 100_000;
 
-/// When the glue saw each commit (its surface, and the new buffer it attached, if any), each
-/// buffer's release (its surface, when it was attached), and each frame callback answered
-/// (monotonic ns): what the run record's timeline and per-frame trace read to tell whether a
-/// program lost frames because lince-interface released its buffers late or answered its callbacks out
-/// of phase.
 #[cfg(feature = "measure")]
 #[derive(Debug, Default, Clone)]
 pub struct GlueEvents {
-    /// (time, surface, new buffer).
     pub commits: Vec<(u64, u64, Option<u64>)>,
-    /// (surface, buffer, attached, released).
     pub releases: Vec<(u64, u64, u64, u64)>,
-    /// (time, surface).
     pub dones: Vec<(u64, u64)>,
-    /// Buffers attached and not released yet: buffer → (surface, when).
     pub attached: HashMap<u64, (u64, u64)>,
 }
 
@@ -347,7 +272,6 @@ impl GlueEvents {
         }
     }
 
-    /// The surface with the most commits: a video player's video surface.
     pub fn busiest(&self) -> Option<u64> {
         let mut n: HashMap<u64, usize> = HashMap::new();
         for c in &self.commits {
@@ -376,7 +300,6 @@ impl ProgramStats {
         })
     }
 
-    /// The surfaces programs committed on: how many, the totals by role, and the twelve busiest.
     fn surfaces_json(&self) -> serde_json::Value {
         let role = |c: &SurfaceCount| {
             c.role
@@ -421,138 +344,69 @@ impl Fullscreen {
 
 #[derive(Debug)]
 struct Window {
-    /// The Stage's window, while mapped.
     stage: Option<u32>,
-    /// The size it is configured to while not fullscreen.
     size: [f32; 2],
-    /// The saved placement it took at its first configure, with that placement's Stage workspace,
-    /// until it first maps.
     saved: Option<(u8, SavedPlace)>,
-    /// Where it went when it first mapped (later maps keep it), and the saved placement's id when
-    /// it went to one.
     centre: Option<[f64; 2]>,
-    /// With its whole flags (stage DS-86).
     pid: Option<(lince_scene::Pid, lince_scene::PlacementFlags)>,
-    /// The visible frame inside the root surface (without client-side shadows).
     geometry: Option<comp::Rect>,
-    /// Every visible surface, as the Compositor last reported.
     entries: Vec<comp::WindowSurface>,
-    /// The requested output and its size in logical px while the program is fullscreen.
     fullscreen: Option<Fullscreen>,
-    /// The surface whose pointer constraint (lock or confinement) the Stage holds for this
-    /// window.
     constrained: Option<SurfaceId>,
-    /// What the Stage last asked the program to be told of its window besides the size (stage
-    /// DS-91): a tile, maximised, fullscreen, an edge being dragged.
     states: lince_stage::shell::sizing::WindowStates,
-    /// The window has the keyboard: its program draws it active.
     activated: bool,
-    /// The newest configure sent to the program and the newest its commits acknowledged.
     configured: Option<comp::ConfigureSerial>,
     acked: Option<comp::ConfigureSerial>,
-    /// The Stage's ask the program has not answered: its serial, and the configure whose
-    /// acknowledging commit answers it (none for an X11 window: its next commit does).
     asked: Option<(u32, Option<comp::ConfigureSerial>)>,
-    /// The window it belongs to (`xdg_toplevel.set_parent`, X11's `WM_TRANSIENT_FOR`): a dialog's
-    /// parent. The Stage keeps the dialog over it, above it and with it (stage DS-96).
     parent: Option<SurfaceId>,
-    /// Its app id, as its program set it (desktop automation's window list).
     app_id: Option<String>,
-    /// Where its popups may go, as last told to the Compositor (`Stage::window_popup_area`).
     popup_area: Option<comp::Rect>,
 }
 
-/// The layer of a fullscreen window: above the canvas and the pinned controls, below the edit
-/// panel, menus, dialogs and the tutorial (`05m` §10).
 const FULLSCREEN_LAYER: u8 = lince_wire::screen::layer::CORNER + 1;
 
-/// A program window that gets input is pinged at most this often (the Compositor's W-09).
 const PING_EVERY_NS: u64 = 1_000_000_000;
-/// A program that has not answered a ping for this long is not responding (as Mutter judges).
 const NOT_RESPONDING_AFTER: Duration = Duration::from_secs(5);
 
-/// The Compositor as the Stage's extension.
 pub struct Programs {
     comp: Compositor,
     pub(crate) sharing_changed: bool,
     events: Vec<Event>,
-    /// The Compositor's id of each Stage output, by the Stage's output number.
     outputs: Vec<OutputId>,
-    /// What programs were last told of each of those outputs (`wl_output`, `xdg_output`): told
-    /// again when the Stage's output changes (`SurfaceEvent::OutputChanged`).
     told: Vec<comp::OutputDesc>,
     workspace: u8,
     places: Places,
     windows: HashMap<SurfaceId, Window>,
-    /// The root surface of each window the Stage shows, by the Stage's window id: routed input
-    /// finds its window without looking at the others.
     by_stage: HashMap<u32, SurfaceId>,
-    /// Buffers whose import failed: their later attaches are released at once.
     refused: HashSet<u64>,
-    /// Drops on the canvas read by workers; a worker wakes the Stage's loop through `wake`.
     drops: (mpsc::Sender<DropRead>, mpsc::Receiver<DropRead>),
     wake: (UnixStream, UnixStream),
-    /// Serial of the Stage's keymap last given to the Compositor (0: none yet).
     keymap_serial: u64,
-    /// Toplevels that asked for fullscreen before their first configure (a game does it first
-    /// thing): they are configured fullscreen from the start.
     fullscreen_first: HashMap<SurfaceId, usize>,
-    /// Toplevels that asked to be maximised before they were shown (a program that starts
-    /// maximised asks first thing): maximised when they map.
     maximised_first: HashSet<SurfaceId>,
-    /// Native content being dragged into programs (DS-43): what it offers, until the program it
-    /// was dropped on has it.
     canvas_offer: Option<Arc<[lince_wire::DragData]>>,
     file_grants: FileGrantsSlot,
-    /// The element a program's drag was released over (off every window), until its drop is read.
     drop_on: Option<lince_wire::ItemId>,
-    /// Where the last drag released off every window, in the world of the canvas: what the drop
-    /// becomes is placed there ([`Programs::take_drop_at`]).
     drop_at: Option<[f64; 2]>,
-    /// Files dropped onto elements, for the Program's grants (read only; [`Programs::take_dropped`]).
     dropped: Vec<lince_stage::shell::files::FileGesture>,
-    /// What else was dropped on the bare canvas, with its type, for Content
-    /// ([`Programs::take_canvas_drops`]).
     canvas_drops: Vec<(String, Vec<u8>)>,
-    /// A drag the canvas can take started (`true`) or ended since the last call
-    /// ([`Programs::take_drag_over`]): the drop chooser says "Release to choose a Sand" meanwhile.
     drag_over: Option<bool>,
-    /// Programs' selections read by workers for native pastes (stage DS-90): the Stage's ticket
-    /// and what was read; a worker wakes the Stage's loop through `wake`.
     pastes: (mpsc::Sender<SelectionRead>, mpsc::Receiver<SelectionRead>),
-    /// Windows whose programs answered the Stage's asks in this dispatch, with the asks' serials
-    /// (stage DS-91).
     answered: Vec<(u32, u32)>,
-    /// Each toplevel's title, as its program set it.
     titles: HashMap<SurfaceId, Arc<str>>,
-    /// The windows shown and their titles, for the workspace components.
     window_list: WindowList,
-    /// When each window was last pinged, by its input's time: input pings its window at most
-    /// once every [`PING_EVERY_NS`].
     pinged: HashMap<SurfaceId, u64>,
-    /// Programs that stopped answering pings: Wayland programs by client, X11 windows each.
     unresponsive: HashSet<comp::ClientId>,
     unresponsive_x11: HashSet<SurfaceId>,
-    /// Desktop automation for external helpers (`automation`): the snapshot helpers read and the
-    /// owner's link.
     automation: automation::AutomationState,
-    /// The opening rules and what they decided for windows not mapped yet (`opening`, P-90).
     opening: opening::Opening,
-    /// The session lock: the locker's surfaces and whether it waits to be told "locked" (`lock`).
     lock: lock::Lock,
-    /// Where each window's saved placement lives, for its return (`profile`, P-91).
     profile: profile::Homes,
     pub stats: ProgramStats,
 }
 
-/// A program's selection as a worker read it for a native paste: the Stage's ticket and the data,
-/// or `None` when the read failed, passed its limit or ran out of time.
 type SelectionRead = (u64, Option<Arc<[u8]>>);
 
-/// What a window's program is told: its size — the output's while it is fullscreen at its own
-/// request, else the one last asked of it — and its states: active while it has the keyboard, and
-/// what the Stage asked (a tile on every edge, maximised, fullscreen, an edge being dragged; stage
-/// DS-91). `bounds`: the largest useful size.
 fn toplevel_configure(w: &Window, bounds: Option<[i32; 2]>) -> comp::ToplevelConfigure {
     let size = w
         .fullscreen
@@ -580,7 +434,6 @@ fn toplevel_configure(w: &Window, bounds: Option<[i32; 2]>) -> comp::ToplevelCon
     }
 }
 
-/// The Compositor's name for the clipboard or the primary selection.
 fn selection_kind(primary: bool) -> comp::SelectionKind {
     if primary {
         comp::SelectionKind::Primary
@@ -589,23 +442,16 @@ fn selection_kind(primary: bool) -> comp::SelectionKind {
     }
 }
 
-/// The data of a drop on the canvas, as a worker read it.
 #[derive(Debug)]
 struct DropRead {
     mime: String,
     bytes: Vec<u8>,
-    /// The data went past the limit of its kind; what is here is the beginning.
     truncated: bool,
-    /// The element it was dropped onto, if any.
     on: Option<lince_wire::ItemId>,
 }
 
-/// The most files one drop grants.
 const MAX_DROPPED: usize = 256;
 
-/// The local files a dropped URI list names (RFC 2483: a URI a line, `#` comments): `file://` URIs
-/// of this machine (no host, or `localhost`), percent-decoded; anything else is left out, and so is
-/// the last, partial line of a list cut at its limit.
 fn dropped_paths(list: &[u8], truncated: bool) -> Vec<std::path::PathBuf> {
     use std::os::unix::ffi::OsStrExt;
     let mut lines: Vec<&[u8]> = list.split(|&b| b == b'\n').collect();
@@ -647,8 +493,6 @@ fn dropped_paths(list: &[u8], truncated: bool) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
-/// What a drop from another program becomes, best first (05d §11: files and URIs, images,
-/// models, documents, text), with the limit of each kind. The type is the one the program offered.
 fn drop_choice(offered: &[String]) -> Option<(String, usize)> {
     const KINDS: [(&str, usize); 14] = [
         ("text/uri-list", 64 << 10),
@@ -682,9 +526,6 @@ impl std::fmt::Debug for Programs {
     }
 }
 
-/// A point the Stage reports for a window (`ProgramEv` `local`: measured from the origin of the
-/// tree's offsets, the placement box's top-left) in the root surface's own coordinates: minus the
-/// root surface's offset in the tree, which is minus the frame's offset inside the root surface.
 fn root_point(local: [f32; 2], geometry: Option<comp::Rect>) -> [f64; 2] {
     let frame = geometry
         .filter(|g| !g.is_empty())
@@ -695,7 +536,6 @@ fn root_point(local: [f32; 2], geometry: Option<comp::Rect>) -> [f64; 2] {
     ]
 }
 
-/// A window's size and its surfaces in the window's own space (the frame's origin at 0, 0).
 fn window_tree(
     entries: &[comp::WindowSurface],
     geometry: Option<comp::Rect>,
@@ -718,10 +558,6 @@ fn window_tree(
     ([frame.w.max(1) as f32, frame.h.max(1) as f32], tree)
 }
 
-/// A confinement's region in the window's space (the frame's origin at 0, 0), where the Stage
-/// clamps the cursor. The region is in its surface's own coordinates; the surface sits at
-/// `offset` from the root surface's origin and measures `size`. No region is the whole surface;
-/// parts outside the surface are cut away (the pointer never goes there).
 fn confine_region(
     region: Option<&comp::Region>,
     offset: [i32; 2],
@@ -756,8 +592,6 @@ fn confine_region(
     }
 }
 
-/// Whether a program may be offered this kind of native content: bytes always; a file grant as
-/// its `file://` URI (a URI list or plain text) once the grants are known.
 fn canvas_offerable(d: &lince_wire::DragData, grants: bool) -> bool {
     match d.data {
         lince_wire::DragBytes::Bytes(_) => true,
@@ -769,8 +603,6 @@ fn canvas_offerable(d: &lince_wire::DragData, grants: bool) -> bool {
     }
 }
 
-/// What a program receives for `mime` of native content's offer (DS-43): the bytes, or for a file
-/// grant its `file://` URI, resolved inside the grant — a URI list for `text/uri-list`.
 fn canvas_bytes(
     offer: &[lince_wire::DragData],
     mime: &str,
@@ -793,8 +625,6 @@ fn canvas_bytes(
     }
 }
 
-/// A grant's source (`file:<token>[/<path>]`) as a `file://` URI: the granted file, or a path
-/// inside the granted folder made only of named components and still inside it once resolved.
 fn grant_uri(grants: &engine::file_grants::FileGrants, source: &str) -> Option<String> {
     use engine::file_grants::{GrantToken, Scope};
     let rest = source.strip_prefix("file:")?;
@@ -829,8 +659,6 @@ fn grant_uri(grants: &engine::file_grants::FileGrants, source: &str) -> Option<S
     Some(uri)
 }
 
-/// A program's drop action as the Stage's: the canvas offers copy and move only, so an `ask`
-/// is taken as the copy the user would choose by default.
 fn drop_action(a: comp::DropAction) -> lince_wire::DropAction {
     match a {
         comp::DropAction::Move => lince_wire::DropAction::Move,
@@ -838,7 +666,6 @@ fn drop_action(a: comp::DropAction) -> lince_wire::DropAction {
     }
 }
 
-/// The Compositor's buffer transform as the Stage's (both numbered as `wl_output.transform`).
 fn buffer_transform(t: comp::Transform) -> surfaces::BufferTransform {
     match t {
         comp::Transform::Normal => surfaces::BufferTransform::Normal,
@@ -852,8 +679,6 @@ fn buffer_transform(t: comp::Transform) -> surfaces::BufferTransform {
     }
 }
 
-/// A single-pixel buffer (`wp_single_pixel_buffer_v1`, premultiplied 32-bit channels) as a 1 × 1
-/// shared-memory buffer of the Stage.
 fn single_pixel(px: [u32; 4]) -> surfaces::ShmDesc {
     let [r, g, b, a] = px.map(|v| (v >> 24) as u8);
     surfaces::ShmDesc {
@@ -874,9 +699,6 @@ fn single_pixel(px: [u32; 4]) -> surfaces::ShmDesc {
     }
 }
 
-/// What programs are told of the Stage's outputs: each at its size in device pixels, its scale
-/// and its refresh, side by side from the left in the Stage's order (each as wide as its logical
-/// width).
 fn output_descs(outputs: &[lince_stage::host::OutputDesc]) -> Vec<comp::OutputDesc> {
     let mut x = 0;
     outputs
@@ -904,9 +726,6 @@ fn output_descs(outputs: &[lince_stage::host::OutputDesc]) -> Vec<comp::OutputDe
 }
 
 impl Programs {
-    /// The Compositor, listening on the first free `wayland-N`, offering the Stage's verified
-    /// dmabuf formats and its outputs; with `xwayland`, an X server for X11 programs (from
-    /// `PATH`). Called on the Stage thread.
     pub fn new<H: Host>(
         stage: &Stage<H>,
         workspace: u8,
@@ -991,24 +810,18 @@ impl Programs {
         })
     }
 
-    /// The saved Program placements of a Stage workspace placed after the start (back from the
-    /// trash).
     pub fn set_saved_places(&mut self, ws: u8, saved: Vec<SavedPlace>) {
         self.places.set_saved(ws, saved);
     }
 
-    /// The X display programs use (`DISPLAY=:N`), when Xwayland was started.
     pub fn x_display(&self) -> Option<u32> {
         self.stats.x_display
     }
 
-    /// The windows the Stage shows and their titles, for the workspace components' model.
     pub fn window_list(&self) -> WindowList {
         self.window_list.clone()
     }
 
-    /// Tells the window list: every window the Stage shows, by its id, with its title (or its
-    /// number when its program gave none).
     fn publish_windows(&self) {
         let mut list: Vec<(lince_wire::WindowId, Arc<str>)> = self
             .windows
@@ -1030,9 +843,6 @@ impl Programs {
         self.publish_not_responding();
     }
 
-    /// Pings the window `root` got input in (the Compositor's W-09), at most once every
-    /// [`PING_EVERY_NS`] of input time: a program that stopped answering is noticed while
-    /// someone uses it, and nothing runs while no one does.
     fn ping_on_input(&mut self, root: SurfaceId, time: u64) {
         if self
             .pinged
@@ -1045,7 +855,6 @@ impl Programs {
         self.comp.ping(root);
     }
 
-    /// Whether the program of window `root` is not responding.
     fn not_responding(&self, root: SurfaceId) -> bool {
         self.unresponsive_x11.contains(&root)
             || self
@@ -1054,8 +863,6 @@ impl Programs {
                 .is_some_and(|c| self.unresponsive.contains(&c))
     }
 
-    /// Tells the window list which shown windows' programs are not responding (nothing to look
-    /// at while every program answers).
     fn publish_not_responding(&self) {
         let mut list: Vec<lince_wire::WindowId> = Vec::new();
         if !self.unresponsive.is_empty() || !self.unresponsive_x11.is_empty() {
@@ -1070,47 +877,35 @@ impl Programs {
         self.window_list.set_not_responding(list);
     }
 
-    /// How long a pinged program has before it is not responding (tests shorten it).
     #[cfg(test)]
     fn set_not_responding_after(&mut self, after: Duration) {
         self.comp.set_ping_timeout(Some(after));
     }
 
-    /// The files dropped onto elements since the last call, as gestures for the Program's grants
-    /// (reading only, `FileOrigin::Dropped`).
     pub fn take_dropped(&mut self) -> Vec<lince_stage::shell::files::FileGesture> {
         std::mem::take(&mut self.dropped)
     }
 
-    /// What was dropped on the bare canvas since the last call that is not a local file (a text,
-    /// an address, a picture as data), with its type: Content makes of it what it can (`files`).
     pub fn take_canvas_drops(&mut self) -> Vec<(String, Vec<u8>)> {
         std::mem::take(&mut self.canvas_drops)
     }
 
-    /// Whether a drag the canvas can take started (`Some(true)`) or ended since the last call.
     pub fn take_drag_over(&mut self) -> Option<bool> {
         self.drag_over.take()
     }
 
-    /// Where the last drag released off every window, in the world of the canvas, once.
     pub fn take_drop_at(&mut self) -> Option<[f64; 2]> {
         self.drop_at.take()
     }
 
-    /// Where the Program puts its engine's file grants once the backend is open: a dropped
-    /// file's grant becomes a `file://` URI only on a drop onto a program.
     pub fn file_grants(&self) -> FileGrantsSlot {
         Arc::clone(&self.file_grants)
     }
 
-    /// The socket programs connect to (the value for `WAYLAND_DISPLAY`).
     pub fn socket(&self) -> Option<String> {
         self.comp.socket_name()
     }
 
-    /// Whether the session is locked, or a locker has asked to lock it (the Compositor's session
-    /// lock): the Program's rule for the commands that may not run then (P-88).
     pub(crate) fn sharing(&self) -> Vec<crate::media::capture::Session> {
         self.comp
             .capture_sessions()
@@ -1324,10 +1119,6 @@ impl Programs {
         }
     }
 
-    /// The Stage asks window `root`'s program for `size` with `states` (`ProgramEv::Configure`,
-    /// stage DS-91): one configure — through the X11 window manager for an Xwayland window — and
-    /// the Stage's ask is answered by the commit that acknowledges it; at once when the program
-    /// already has all of it.
     fn ask_window<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -1385,8 +1176,6 @@ impl Programs {
         }
     }
 
-    /// A window got or lost the keyboard: its program draws it active or not (a configure with
-    /// the same size).
     fn set_activated(&mut self, root: SurfaceId, on: bool) {
         let bounds = self
             .outputs
@@ -1405,8 +1194,6 @@ impl Programs {
         }
     }
 
-    /// A capture client asks for a frame: the Stage fills its buffer (an output's picture without
-    /// what is not allowed for capture, or one allowed window) and reports when it is done.
     fn capture<H: Host>(&mut self, stage: &mut Stage<H>, f: comp::CaptureFrame) {
         self.stats.capture_frames += 1;
         let target = match f.source {
@@ -1491,8 +1278,6 @@ impl Programs {
         );
     }
 
-    /// Reads a drop on the canvas on a worker, never on the Stage thread (05d §11), at most the
-    /// limit of its kind; the worker wakes the Stage's loop when it is done.
     fn read_drop(&mut self, mime: String) {
         let limit = drop_choice(std::slice::from_ref(&mime)).map_or(16 << 10, |(_, l)| l);
         let started = std::io::pipe().ok().and_then(|(reader, writer)| {
@@ -1530,11 +1315,6 @@ impl Programs {
         }
     }
 
-    /// Reads the clipboard (`primary`: the primary selection) a program holds, as `mime`, for a
-    /// native paste (stage DS-90): the program writes into a pipe and a worker reads it — never the
-    /// Stage thread —, at most `limit` bytes, giving up on a program that stops writing; the worker
-    /// wakes the Stage's loop, which answers the paste (`dispatch`). A selection nobody holds, or
-    /// not of that type, answers the paste with nothing at once.
     fn read_selection<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -1573,11 +1353,6 @@ impl Programs {
         }
     }
 
-    /// Tells the Stage whom window `surface` belongs to, and which shown windows belong to it
-    /// (stage DS-96): a dialog is put over its parent, stays above it, moves with it and takes its
-    /// workspace, its screen layer when it is fullscreen or maximised, and its hiding. Told when
-    /// either maps and when the parent changes; the Stage forgets a relation when either unmaps,
-    /// so a parent shown again takes its dialogs back here.
     fn adopt<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId) {
         let Some((id, parent)) = self
             .windows
@@ -1602,8 +1377,6 @@ impl Programs {
         }
     }
 
-    /// Sends window `surface`'s program its size and states again: the answer to a request that
-    /// changed nothing.
     fn tell_again(&mut self, surface: SurfaceId) {
         let bounds = self
             .outputs
@@ -1619,10 +1392,6 @@ impl Programs {
         }
     }
 
-    /// A program asked to be fullscreen, or to leave it (`xdg_toplevel.set_fullscreen`): its window
-    /// fills the output in [`FULLSCREEN_LAYER`], configured at the output's size; leaving, it goes
-    /// back to the canvas where it shows, at its own size. Not saved: fullscreen is the program's
-    /// state, asked again when it starts.
     fn fullscreen<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -1677,11 +1446,6 @@ impl Programs {
         }
     }
 
-    /// A program's pointer constraint became active (`Some`) or ended, as the Compositor reports
-    /// (its I-04: over the surface, inside the region, while the window has the keyboard). The
-    /// Stage then holds the cursor still and sends only relative motion (a lock) or keeps it in
-    /// the region (a confinement, given in the window's space); on the nested host it locks the
-    /// parent's pointer too.
     fn pointer_constraint<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -1717,15 +1481,12 @@ impl Programs {
         stage.set_pointer_constraint(id, constraint);
     }
 
-    /// During a drag, the surface under the point `local` of the Stage's window `over`: a program
-    /// surface, or nothing (the canvas, or a window that is not a program's).
     fn drag_target(&self, over: Option<u32>, local: [f32; 2]) -> Option<(SurfaceId, [f64; 2])> {
         let root = *self.by_stage.get(&over?)?;
         let geometry = self.windows.get(&root)?.geometry;
         self.comp.surface_under(root, root_point(local, geometry))
     }
 
-    /// Handles what the Compositor reported since the last time.
     fn drain_events<H: Host>(&mut self, stage: &mut Stage<H>) {
         let mut events = std::mem::take(&mut self.events);
         self.comp.take_events(&mut events);
@@ -2170,10 +1931,6 @@ impl Programs {
 }
 
 impl Programs {
-    /// Where each shown window's popups may go (`Stage::window_popup_area`: the output's usable
-    /// rectangle in the window's coordinates while it shows axis-aligned in a flat view), told to
-    /// the Compositor when it changes, so a menu opened near the output's edge flips or slides
-    /// back onto it (`02d` §9.2). O(windows) a turn.
     fn popup_areas<H: Host>(&mut self, stage: &Stage<H>) {
         for (&root, w) in self.windows.iter_mut() {
             let area = w.stage.and_then(|id| stage.window_popup_area(id)).map(|a| {
@@ -2188,8 +1945,6 @@ impl Programs {
         }
     }
 
-    /// The Stage's xkb state is the only one that interprets keys: programs get its keymap, given
-    /// to the Compositor whenever its serial changes.
     fn forward_keymap<H: Host>(&mut self, stage: &Stage<H>) {
         if let Some((serial, text)) = stage.keymap()
             && serial != self.keymap_serial
@@ -2284,8 +2039,6 @@ impl<H: Host> StageExtension<H> for Programs {
         self.comp.flush();
     }
 
-    /// Input the Stage routed to program windows, in its order (keys already sequenced across
-    /// focus hand-offs): on the Compositor's seat, at the surface under the point.
     fn program_input(&mut self, stage: &mut Stage<H>, input: &[ProgramInput]) {
         self.forward_keymap(stage);
         for i in input {
@@ -2632,8 +2385,6 @@ impl<H: Host> StageExtension<H> for Programs {
 mod tests {
     use super::*;
 
-    /// A window takes its workspace's saved placement of its app id once (P-19); else it goes to
-    /// the shown view's centre, each further one there a step on while the view stays (P-45).
     #[test]
     fn windows_take_their_workspaces_saved_place_else_the_shown_view() {
         let pid = lince_scene::Pid::generate();
@@ -2837,10 +2588,6 @@ mod tests {
         );
     }
 
-    /// What programs are told of an output follows the Stage's: the real Stage on its null host
-    /// with the Compositor in its loop, and a real Wayland program bound to its `wl_output`. The
-    /// host's output becomes 1,920 × 1,080 at scale 2 (the nested host's window resized, a mode
-    /// set); once the Stage hears of it the program is told the new current mode and scale.
     mod outputs_follow {
         use crate::programs::{Places, Programs};
         use lince_stage::harness::{NullStageConfig, spawn_null_with};
@@ -2852,7 +2599,6 @@ mod tests {
         use wayland_client::protocol::{wl_output, wl_registry};
         use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
 
-        /// What the program was told of the output: the current mode and scale at each `done`.
         #[derive(Default)]
         struct Told {
             output: Option<wl_output::WlOutput>,
@@ -2908,7 +2654,6 @@ mod tests {
             }
         }
 
-        /// Round trips until `done` holds (the Compositor answers from the Stage's loop).
         fn until(queue: &mut EventQueue<Told>, t: &mut Told, done: impl Fn(&Told) -> bool) -> bool {
             let deadline = Instant::now() + Duration::from_secs(10);
             while Instant::now() < deadline {
@@ -2984,10 +2729,6 @@ mod tests {
         }
     }
 
-    /// The whole path of a press on a program window: the real Stage on its null host with the
-    /// Compositor in its loop, and a real Wayland program whose frame sits at (26, 23) inside its
-    /// surface (client-side shadows). A press on a known pixel must reach the program at the
-    /// surface point under it.
     mod end_to_end {
         use crate::programs::{Places, Programs};
         use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
@@ -3023,43 +2764,27 @@ mod tests {
             wm_base: Option<xdg_wm_base::XdgWmBase>,
             seat: Option<wl_seat::WlSeat>,
             configure: Option<u32>,
-            /// Where the pointer is, surface-local, as the program was told.
             at: Option<(f64, f64)>,
             pressed: Vec<(u32, (f64, f64))>,
             relative_manager: Option<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1>,
             constraints: Option<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1>,
-            /// `wl_pointer.motion` and `wl_pointer.leave` events so far.
             motions: u32,
             leaves: u32,
-            /// Relative motion as the program read it: dx, dy, unaccelerated dx, dy.
             relative: Vec<(f64, f64, f64, f64)>,
-            /// `locked` (true) and `unlocked` (false), in order; the same for a confinement.
             locked: Vec<bool>,
             confined: Vec<bool>,
             ddm: Option<wl_data_device_manager::WlDataDeviceManager>,
-            /// The serial of the last button press, for a drag.
             press_serial: Option<u32>,
-            /// What the program's drag source heard: `target:<type>`, `send:<type>`, `dropped`,
-            /// `finished`, `cancelled`.
             source_events: Vec<String>,
-            /// What its drag source sends when asked (default: a line of text).
             send_bytes: Option<Vec<u8>>,
-            /// The sizes its toplevels were configured to, in order.
             sizes: Vec<(i32, i32)>,
-            /// The states that came with each of those configures (`xdg_toplevel.state` values).
             states: Vec<Vec<u32>>,
-            /// A drag's offer as the program heard it: the types offered, the offer with its
-            /// enter serial, and whether it was dropped here.
             offered: Vec<String>,
             dnd: Option<(u32, wl_data_offer::WlDataOffer)>,
             dnd_dropped: bool,
-            /// A hung program keeps its pings instead of answering them.
             ignore_pings: bool,
             pings: Vec<u32>,
-            /// The clipboard as the program is offered it (`wl_data_device.selection`).
             selection: Option<wl_data_offer::WlDataOffer>,
-            /// The primary selection: its manager, the offer the program is told of and the types
-            /// that offer names.
             primary_manager:
                 Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
             primary: Option<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
@@ -3403,7 +3128,6 @@ mod tests {
             }
         }
 
-        /// Round trips until `done` holds (the Compositor answers from the Stage's loop).
         fn until(
             queue: &mut EventQueue<Program>,
             p: &mut Program,
@@ -3423,11 +3147,6 @@ mod tests {
             false
         }
 
-        /// The real Stage on its null host (one 1,280 × 720 output, zoom 1) with the Compositor in
-        /// its loop, and a real Wayland program with one window: a 952 × 646 buffer whose frame,
-        /// 900 × 600, sits at (26, 23) inside its surface (client-side shadows). The box is the
-        /// frame, centred at (0, 0): its top-left is pixel (640 − 450, 360 − 300), so pixel
-        /// (290, 110) is the box's (100, 50), the root surface's (126, 73).
         struct Opened {
             stage: StageHandle,
             queue: EventQueue<Program>,
@@ -3435,7 +3154,6 @@ mod tests {
             qh: QueueHandle<Program>,
             surface: wl_surface::WlSurface,
             pointer: wl_pointer::WlPointer,
-            /// The glue's list of windows and titles.
             windows: crate::programs::WindowList,
             _keep: (
                 xdg_surface::XdgSurface,
@@ -3446,15 +3164,10 @@ mod tests {
             ),
         }
 
-        /// `None` without `XDG_RUNTIME_DIR` (the Compositor has nowhere to listen).
         fn open_window() -> Option<Opened> {
             open_window_with(false).map(|(o, _)| o)
         }
 
-        /// For a drop onto an element: the element (100 × 100 at (−545, 0), pixels (45..145,
-        /// 310..410), left of the window), the engine's grants table the Program mints into, and
-        /// Content's ends of the rings with the Stage's grants, for a test that plays Content or
-        /// runs it.
         struct Dropping {
             item: lince_wire::ItemId,
             table: engine::file_grants::FileGrants,
@@ -3463,15 +3176,10 @@ mod tests {
             _data: tempfile::TempDir,
         }
 
-        /// As [`open_window`]; with `dropping`, the Stage's extension is the Program's own (the
-        /// Compositor inside `adding::Ext`, with its file grants) and an element lies beside the
-        /// window.
         fn open_window_with(dropping: bool) -> Option<(Opened, Option<Dropping>)> {
             open_window_cfg(dropping, None)
         }
 
-        /// As [`open_window_with`]; with `not_responding_after`, a pinged program has that long
-        /// to answer.
         fn open_window_cfg(
             dropping: bool,
             not_responding_after: Option<Duration>,
@@ -3479,8 +3187,6 @@ mod tests {
             open_window_full(dropping, not_responding_after, None)
         }
 
-        /// As [`open_window_cfg`]; with `fonts`, the Stage's font database (the one a test gives
-        /// the Content it runs).
         fn open_window_full(
             dropping: bool,
             not_responding_after: Option<Duration>,
@@ -3667,10 +3373,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// Game input end to end (DS-39, the Compositor's I-04): a program that has the pointer and
-        /// the keyboard locks the pointer; every device motion reaches it as relative motion while
-        /// the cursor stays; moving the keyboard elsewhere frees the pointer, and the cursor moves
-        /// again.
         #[test]
         fn a_game_locks_the_pointer_and_reads_relative_motion_until_the_keyboard_leaves() {
             let Some(Opened {
@@ -3807,8 +3509,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// A confinement keeps the cursor in its region, given in the program's surface and
-        /// clamped by the Stage in the window's space.
         #[test]
         fn a_confined_pointer_stays_in_its_region() {
             let Some(Opened {
@@ -3886,7 +3586,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// The pointer leaving a window for the canvas is the program's `leave` (DS-40), once.
         #[test]
         fn a_program_hears_the_pointer_leave_for_the_canvas() {
             let Some(Opened {
@@ -3927,8 +3626,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// A program's drag goes through the Stage's drag mode (DS-14): released over the canvas,
-        /// which takes text, the drop is read from the program on a worker and finished.
         #[test]
         fn a_programs_drag_drops_on_the_canvas() {
             let Some(Opened {
@@ -4016,8 +3713,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// The glue's window list (the workspace components' `Model::windows`, DS-48): the shown window
-        /// with its number until its program names it, then with its title; empty once it goes.
         #[test]
         fn the_window_list_follows_titles_and_unmapping() {
             let Some(Opened {
@@ -4067,14 +3762,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// New windows go where the user looks (P-45), on the null Stage with a real Wayland
-        /// program: two workspaces, Graph shown with its view centred at (3,000, 2,000) and Notes
-        /// with a saved Program placement of app id `lince.places` at (300, 100), 400 × 300. A
-        /// window without a saved placement opens at the shown view's centre, configured 900 ×
-        /// 600: a press on pixel (290, 110) reaches its surface's (126, 73). Once Notes is shown,
-        /// a window of `lince.places` opens at that saved placement, configured to its size: pixel
-        /// (590, 210) is its box's (100, 50); Graph's window is not on Notes. After moving the
-        /// pointer to the external monitor, the next window opens there on a separate canvas.
         #[test]
         fn a_new_window_opens_at_the_shown_view_or_its_saved_place() {
             use lince_stage::shell::workspaces::WorkspacesCtl;
@@ -4296,10 +3983,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// Files dragged from a program and released over an element, off every window, are
-        /// granted to that element for reading (`05u` #40, P-38): the glue reads the URI list, the
-        /// Program mints read-only grants (`Origin::Dropped`) on its grants thread, and Content
-        /// hears `UiEvent::FileGranted` for the element; no path reaches it.
         #[test]
         fn files_dropped_on_an_element_are_granted_to_it_for_reading() {
             use engine::file_grants::{GrantToken, Mode, Origin};
@@ -4426,11 +4109,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// A granted file dragged out of a card into a program (DS-43, X-09, P-39), end to end:
-        /// the card's press becomes Content's `DragOut` of the file's grant; over the window the
-        /// program is offered a URI list and accepts it; dropped there, it reads the granted
-        /// file's `file://` URI, written by the glue's worker, and then the file; Content hears
-        /// that the program kept a copy (`DragOutFinished`, DS-65).
         #[test]
         fn a_granted_file_dragged_out_of_a_card_drops_into_a_program() {
             use engine::file_grants::{Mode, Origin, Scope};
@@ -4751,12 +4429,6 @@ mod tests {
             wait_for_field_input(stage, item, true);
         }
 
-        /// Native content moved into a program, end to end (the Compositor's X-09 and G-06,
-        /// shell's DS-65, Content's C-114): a field's selected text dragged out of an element on
-        /// the canvas into a program window, which takes it as a move — it reads the text and
-        /// finishes with the move action — and Content, told of the move, removes the text from
-        /// the field. The real Stage on its null host, the Program's extension with the
-        /// Compositor, real Content and a real Wayland program.
         #[test]
         fn a_fields_text_moved_into_a_program_leaves_the_field() {
             use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
@@ -4897,14 +4569,6 @@ mod tests {
             );
         }
 
-        /// Copy and paste between native content and a program, both ways and for both
-        /// selections (stage DS-90): the real Stage on its null host, the Program's extension with
-        /// the Compositor, and a real Wayland program; the test plays Content. What native content
-        /// copied and selected is offered to the program that takes the keyboard, which pastes
-        /// both — Content is asked for the data, a worker of the Stage writes the program's pipes.
-        /// What the program then copies and selects is pasted into the element: the glue's worker
-        /// reads the program's pipes and the pastes are answered with what the program wrote. When
-        /// native content copies again, the program's source is cancelled.
         #[test]
         fn native_content_and_a_program_paste_from_each_other() {
             use lince_wire::{ContentEnds, ShellRequest, Txn, UiEvent};
@@ -5132,11 +4796,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// Copy and paste through the whole program (stage DS-90): the real Stage on its null
-        /// host, the Program's extension with the Compositor, real Content with a field, and a
-        /// real Wayland program. Ctrl+C in the field puts its text on the clipboard and the
-        /// program, given the keyboard, pastes it; the program then copies, and Ctrl+V in the
-        /// field replaces its text with what the program copied.
         #[test]
         fn a_field_and_a_program_copy_and_paste_each_others_text() {
             use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
@@ -5256,14 +4915,6 @@ mod tests {
             );
         }
 
-        /// A tiled program is asked for its slot and shown there (stage DS-91): the real Stage on
-        /// its null host, the Program's extension with the Compositor and a real Wayland program;
-        /// the test plays Content. Scrolling columns are turned on: the element takes the first
-        /// column and the program is configured, once, to the second column's size as a tile on
-        /// every edge. Nothing moves until it answers; when it has acknowledged the configure and
-        /// committed a buffer of that size, the element and the window are in their slots — a
-        /// press on a pixel of the window's slot reaches the surface point under it. When the
-        /// keyboard goes elsewhere the program is told its window is no longer active.
         #[test]
         fn a_tiled_program_is_configured_to_its_slot_and_shown_there() {
             use lince_wire::screen::command;
@@ -5394,11 +5045,6 @@ mod tests {
             let _ = stage.stop();
         }
 
-        /// A program that stops answering while someone uses it is not responding (the
-        /// Compositor's W-09): a click pings its window, and after the deadline the window list
-        /// names it; it answers late and the name goes. Closed while not responding (the delete
-        /// dialog's `CloseWindows`), its program is ended — here its connection, since the
-        /// test's own process is spared.
         #[test]
         fn a_program_that_stops_answering_is_not_responding_and_closing_ends_it() {
             use lince_wire::{ShellRequest, Txn};
@@ -5509,8 +5155,6 @@ mod tests {
         }
     }
 
-    /// A dropped URI list's local files: `file://` URIs of this machine, percent-decoded; comments,
-    /// other hosts, other schemes and a list's cut last line are left out.
     #[test]
     fn a_dropped_uri_list_names_local_files_only() {
         use std::os::unix::ffi::OsStrExt;

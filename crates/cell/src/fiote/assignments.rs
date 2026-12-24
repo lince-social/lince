@@ -99,8 +99,6 @@ impl Host {
             .map_err(words)
     }
 
-    /// Takes new assignments from the facts after the cursor and moves the queue on; whether work
-    /// is in flight (facts were read, or entries are queued or running).
     async fn assignment_tick_inner(&self) -> Result<bool, String> {
         let mut queue = self.assignments.lock().await;
         let facts: Vec<(i64, String)> = store::sqlx::query_as(
@@ -389,8 +387,6 @@ impl Host {
         Ok(())
     }
 
-    /// Fiote `record`'s task sessions as the queue holds them, with no query (for
-    /// [`Host::live_digest`]).
     pub(super) async fn task_entries(&self, record: &str) -> String {
         let queue = self.assignments.lock().await;
         let entries: Vec<&Entry> = queue

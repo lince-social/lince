@@ -1,4 +1,3 @@
-//! Versioned study descriptors used by the native editor and the existing Laboratory worker.
 use serde_json::{Value, json};
 pub struct Profile {
     pub worker: lince_worker::Method,

@@ -1,4 +1,3 @@
-//! The Stage remains responsible for placement, display and window lifecycle.
 use super::*;
 use lince_wire::{
     Placed, WindowId,

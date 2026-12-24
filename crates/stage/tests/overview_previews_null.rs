@@ -1,9 +1,3 @@
-//! Overview's live previews as the Program asks for them (`ShellRequest::Preview`, DS-76/77), on a
-//! Stage with no GPU: the backdrop filling the output on the panel layer, Overview above it, one
-//! preview per workspace card — the workspace the canvas shows among them, with an item far larger
-//! than the output. Each preview's view stays in its card's rectangle, and Overview, stacked above
-//! the backdrop, stays drawn above the previews. The test plays Content.
-
 use lince_stage::geom::IRect;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};

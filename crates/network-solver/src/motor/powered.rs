@@ -1,16 +1,9 @@
-//! An average-voltage bridge and two reciprocal DC windings sharing one
-//! supply loop. The electrical and shaft equations are linear for one
-//! held command. Solve them together at the midpoint, including the rail
-//! drop from *both* motors. The contact solver uses the exact dependence
-//! of the resulting end speeds on the two unknown reaction torques.
 #[derive(Clone, Copy, Debug)]
 pub struct Wheel {
     pub winding_ohm: f64,
     pub lead_ohm: f64,
     pub henry: f64,
-    /// Both V per rad/s and N m per A (direct drive, reciprocal SI motor).
     pub k: f64,
-    /// Spin inertia of this wheel/rotor from the mechanical assembly.
     pub inertia: f64,
     pub drag: f64,
 }
@@ -84,7 +77,6 @@ pub struct Step {
 #[derive(Clone, Copy, Debug)]
 pub struct Boundary {
     pub free_speed: [f64; 2],
-    /// End rad/s lost per opposing N m. Includes the other wheel's rail coupling.
     pub response: [[f64; 2]; 2],
 }
 
@@ -110,7 +102,6 @@ impl Axle {
         }
         Ok(())
     }
-    /// Obtain the affine shaft boundary without committing any motor state.
     pub fn boundary(&self, s: State, end: u64, duty: [f64; 2]) -> Result<Boundary, String> {
         let free_speed = self.step(s, end, duty, [0.; 2])?.state.speed;
         let mut response = [[0.; 2]; 2];

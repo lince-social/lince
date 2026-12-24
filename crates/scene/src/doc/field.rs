@@ -1,64 +1,32 @@
-//! What an op reads and what it writes, field by field (D02.6, M1.R2, M1.R3, stage 005d).
-//!
-//! The authority accepts an edit when no field it read was written since the version it read,
-//! in place of comparing one revision of the whole document: two edits that touch different
-//! fields both apply, and two that write the same field give one accepted edit and one
-//! conflict. The store keeps the version of each field (the log position that last wrote it);
-//! this module only says which fields an op touches.
-
 use super::{DocOp, SlotPath};
 use crate::ids::{RevisionId, SlotId};
 
-/// One field of a model document: the unit an edit reads and writes.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Field {
-    /// A definition, whole.
     Definition(RevisionId),
-    /// Whether a placement exists, and which definition it places.
     Placed(SlotId),
-    /// A placement's pose.
     Pose(SlotId),
-    /// A placement's frame parent.
     Parent(SlotId),
-    /// The Record bound to a placement.
     Record(SlotId),
-    /// A placement's local override of the occurrence at a path below it.
     Override(SlotId, SlotPath),
-    /// The document's link to a canvas item.
     Link,
-    /// The behavior model a placement's occurrence at a path below it selects (stage 006).
     Behavior(SlotId, SlotPath),
-    /// The unit a placement's frame declares (stage 007).
     Unit(SlotId),
-    /// The document's canvas calibration (stage 007).
     Calibration,
-    /// Whether a placement hides its occurrence at a path below it (stage 076).
     Hidden(SlotId, SlotPath),
-    /// A placement's support: its source edits and its named selections (stage 013).
     Support(SlotId),
-    /// A placement's mount on a face of another (stage 022).
     Mount(SlotId),
-    /// A placement's relations to its frame parent: its joints and mates (stage 034).
     Relations(SlotId),
-    /// A placement's exact part history (stage 062).
     Shape(SlotId),
-    /// A placement's analytic wall (stage 028).
     Wall(SlotId),
-    /// The mates between the occurrences below a placement (stage 05).
     Mate(SlotId),
-    /// The serialized physical unit fitted at a placement, and its interval (stage 01).
     Installation(SlotId),
-    /// The harness a placement carries (stage 05).
     Harness(SlotId),
-    /// What a placement keeps of the units that stood there: earlier intervals and wear
-    /// readings (stage 01).
     Service(SlotId),
-    /// A placement's local key, the name other editors bind its ports by (stage 02).
     Key(SlotId),
 }
 
 impl Field {
-    /// The placement this field belongs to, if it belongs to one.
     pub fn slot(&self) -> Option<SlotId> {
         match self {
             Field::Placed(s)
@@ -84,7 +52,6 @@ impl Field {
     }
 }
 
-/// Every field of a placement as `placement` holds it: what placing or removing it writes.
 fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     out.extend([
         Field::Placed(slot),
@@ -143,7 +110,6 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     }
 }
 
-/// The support an attached mount stands on: a placement it refers to.
 fn support(mount: Option<&super::Mount>) -> Option<Field> {
     mount
         .filter(|m| m.attached)
@@ -157,7 +123,6 @@ fn tidy(mut fields: Vec<Field>) -> Vec<Field> {
 }
 
 impl DocOp {
-    /// The fields this op writes, ascending.
     pub fn writes(&self) -> Vec<Field> {
         let mut out = Vec::new();
         match self {
@@ -189,8 +154,6 @@ impl DocOp {
         tidy(out)
     }
 
-    /// The fields this op reads, ascending: what it expects (its `from` or `was`) and what it
-    /// refers to (a definition it places, a frame parent, a linked placement).
     pub fn reads(&self) -> Vec<Field> {
         let mut out = Vec::new();
         match self {
@@ -296,12 +259,10 @@ impl DocOp {
     }
 }
 
-/// The fields `ops` write together, ascending.
 pub fn writes(ops: &[DocOp]) -> Vec<Field> {
     tidy(ops.iter().flat_map(DocOp::writes).collect())
 }
 
-/// The fields `ops` read together, ascending.
 pub fn reads(ops: &[DocOp]) -> Vec<Field> {
     tidy(ops.iter().flat_map(DocOp::reads).collect())
 }

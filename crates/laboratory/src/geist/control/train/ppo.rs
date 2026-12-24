@@ -1,8 +1,3 @@
-//! Clipped actor–critic updates for any resettable numerical binding. Training
-//! and export use the very same action table, feature mapping and masks.
-//! A checkpoint is a complete generation. No partially sampled trajectory or
-//! partially applied Adam update can become the source of another rollout.
-
 use super::{
     Config, Digest, Layout, Model, Scaling, Split, Stream,
     dense::{Adam, Buffers, softmax},
@@ -18,10 +13,7 @@ use std::fmt::Write;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
-    /// Raw model output per choice, including any apply/pass/release gate.
     pub choices: Vec<Vec<f64>>,
-    /// A choice with Some(i) needs a positive reading at sense i. Choice 0
-    /// is always available and wins ties.
     pub masks: Vec<Option<usize>>,
     pub episodes: usize,
     pub segment: usize,

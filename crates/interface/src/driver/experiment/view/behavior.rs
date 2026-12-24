@@ -1,5 +1,3 @@
-//! Occurrence choices on the current bench. Editing a study never silently
-//! selects it. Selecting a different study starts from its own initial state.
 use super::super::inputs::{self, Binding, Override, Profile};
 use super::*;
 use crate::driver::ailuros_project::{
@@ -40,9 +38,6 @@ pub(super) fn nominal(
     Ok((q, written, if suffix.is_empty() { "1" } else { suffix }))
 }
 
-/// Use the same engineering notation as a native sheet edit when both
-/// readers recover the exact typed quantity. Other model units keep their
-/// explicit suffix, including study inputs that have no KiCad shorthand.
 fn value_field(text: &str, q: f64, unit: &str, suffix: &str) -> Result<String, String> {
     if matches!(unit, "ohm" | "farad" | "henry")
         && let Ok((value, written)) = super::super::selected::sheet_value(text, suffix)

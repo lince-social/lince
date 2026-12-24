@@ -1,7 +1,3 @@
-//! A rule's row in the list: its place, title, whether it is enabled and its revision — or why
-//! it does not read — and its controls: Edit, Open Record, Enable or Disable, Earlier, Later,
-//! Remove from list.
-
 use super::model::{Ask, RuleState};
 use super::{editor, references};
 use crate::model::{Change, Section};
@@ -15,7 +11,6 @@ use lince_controls::look::{self, INK, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// What a row says: "2. Terminals · enabled · revision 3".
 pub fn line(index: usize, title: &str, state: &RuleState) -> String {
     let (enabled, status) = match state {
         RuleState::Rule { revision, rule } => (rule.enabled, format!("revision {revision}")),
@@ -29,8 +24,6 @@ pub fn line(index: usize, title: &str, state: &RuleState) -> String {
     )
 }
 
-/// The row of the rule `key` names (its uid and its title); a rule whose title changes gets a new
-/// row, so its controls are named after what it is called now.
 pub fn row(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, key: &(Arc<str>, Arc<str>)) -> NodeIdx {
     let (uid, title) = key.clone();
     let col = look::column(w, parent, 2.0);

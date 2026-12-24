@@ -1,5 +1,3 @@
-//! The original operator samples and the decision used at both capture
-//! and review. A stored conclusion is never a substitute for this calculation.
 use super::{Deserialize, Limit, Pins, Serialize, Status};
 
 pub const ROOT: &str = "evidence/stopping/";

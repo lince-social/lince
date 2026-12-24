@@ -1,39 +1,3 @@
-//! Workspace holes (render's DR-110; the old `topology/holes.rs` and `holes/backgrounds.rs`).
-//!
-//! An Area may be a hole: through it the user sees the workspace behind the one the Area is on —
-//! that workspace's background and its items, at the same world coordinates and zoom, so both
-//! workspaces line up. Content asks for one with `ShellRequest::Hole` (the element, the workspace
-//! behind, the part of the element's box that is open). The Stage shows it with one more view of
-//! the output, as it shows a live preview (DS-76) and a slide's strip (DS-55):
-//!
-//! - **Where.** The open part of the element's box as the canvas view that shows the element
-//!   maps it to the output, rounded inwards and cut by that view's rectangle. Followed twice: once
-//!   a turn ([`Stage::place_holes`]: the view is put on its output, moved or taken off) and once
-//!   a frame, after the canvas view took its camera for that frame ([`Stage::aim_hole`]), so the
-//!   hole never lags the Area in a pan, a zoom or a drag.
-//! - **What.** The lower workspace through the canvas view's camera, moved by the difference of
-//!   the two rectangles' centres ([`camera_through`]): a world point shows at the same pixel in
-//!   both. The view's kind is [`ViewKind::Hole`]: it draws its workspace's background, asks
-//!   Content for its rows like any view (they are built), and takes the canvas view's motion
-//!   state, so its text is drawn by the same path.
-//! - **Below the canvas.** The view is listed just below the canvas view, so the upper
-//!   workspace's items lie over it as they lie over the canvas; the canvas view leaves its own
-//!   background out of the hole's rectangle (`stage/compose.rs`, `record`). No new GPU path: a
-//!   view in a rectangle with its grid and its draw list, as a strip is.
-//! - **The pointer.** The upper workspace is hit first; where nothing of it is at the point —
-//!   the inside of an Area is canvas — an item the hole shows takes it (`stage/input.rs`,
-//!   `hit_with`). The hole's empty background stays the canvas above: a pan or a zoom begun
-//!   there moves the main view.
-//! - **Never the canvas of its output.** `View::is_overlay` answers true and `View::preview` is
-//!   set: every lookup of "the canvas view of an output" and of "the view that shows a
-//!   workspace" passes it by.
-//!
-//! A rectangle only: a view has no clip, so a round or drawn Area's hole is the rectangle Content
-//! gives inside its outline. At most [`MAX_HOLES_PER_OUTPUT`] holes show on one output; the views
-//! of an output are few (`MAX_VIEWS_PER_OUTPUT`).
-//!
-//! Cost: O(holes) once a turn and once a frame while any exists, nothing otherwise.
-
 use crate::geom::{DRect, IRect};
 use crate::host::Host;
 use crate::shell::placements::pl_flags;
@@ -41,37 +5,23 @@ use crate::shell::view::{FlatCamera, ViewKind};
 use crate::stage::Stage;
 use lince_wire::ItemId;
 
-/// Holes shown on one output at once: each is a view of the output, and those are few.
 pub const MAX_HOLES_PER_OUTPUT: usize = 2;
-/// A hole narrower or lower than this on the output, device px, is not shown.
 pub const MIN_HOLE_PX: i32 = 4;
 
-/// A hole Content asked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct HoleRec {
     pub item: ItemId,
-    /// The workspace seen through it.
     pub workspace: u8,
-    /// The open part of the element's box: x, y, w, h as fractions of it.
     pub part: [f32; 4],
-    /// Its view while it is on an output, that output, and the canvas view it lies under.
     pub view: Option<(u32, usize, u32)>,
 }
 
-/// The holes and the views kept for them.
 #[derive(Debug, Default)]
 pub(crate) struct Holes {
     pub list: Vec<HoleRec>,
-    /// Hole views off every output, kept for the next hole.
     pub free: Vec<u32>,
 }
 
-/// The device rectangle of the open part `part` (fractions of the box) of world rectangle
-/// `bounds`, as a view with `camera` in `target` at `px_per_logical` shows it: rounded inwards (a
-/// hole never passes its Area's edge), cut by `target`, and of the same parity as `target` on
-/// each axis, so the hole's camera — the view's, moved by half the difference of the two
-/// rectangles — stays on whole device px where the view's is and its text stays exact. `None`
-/// when the camera is rotated or the result is smaller than [`MIN_HOLE_PX`] on a side.
 pub(crate) fn opening(
     bounds: DRect,
     part: [f32; 4],
@@ -123,8 +73,6 @@ pub(crate) fn opening(
     (r.x1 - r.x0 >= MIN_HOLE_PX && r.y1 - r.y0 >= MIN_HOLE_PX).then_some(r)
 }
 
-/// The camera that shows, in `target` (a rectangle inside `full`, device px), what `camera` shows
-/// there in `full`: the same mapping, its centre moved to the target's.
 pub(crate) fn camera_through(
     camera: FlatCamera,
     full: IRect,
@@ -144,11 +92,6 @@ pub(crate) fn camera_through(
 }
 
 impl<H: Host> Stage<H> {
-    /// `ShellRequest::Hole`: the part `part` of element `item`'s box shows canvas workspace
-    /// `workspace` behind the element's own; `None` closes the element's hole. Refused — the
-    /// element then has no hole — for an element with no placement or removed, a workspace the
-    /// Stage does not have, a screen workspace, the element's own workspace and a part that is no
-    /// rectangle. Shown from the next turn's input tick.
     pub fn set_hole(&mut self, item: ItemId, workspace: Option<u8>, part: [f32; 4]) {
         let at = self.shell.holes.list.iter().position(|h| h.item == item);
         let Some(ws) = workspace else {
@@ -194,14 +137,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The hole of element `item` goes (it was removed).
     pub(crate) fn drop_holes_of(&mut self, item: ItemId) {
         while let Some(k) = self.shell.holes.list.iter().position(|h| h.item == item) {
             self.drop_hole(k);
         }
     }
 
-    /// Hole `k` goes: its view comes off its output.
     fn drop_hole(&mut self, k: usize) {
         let h = self.shell.holes.list.swap_remove(k);
         if let Some((v, o, _)) = h.view {
@@ -209,9 +150,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Once a turn while any hole exists: each is put on the output whose canvas shows its
-    /// element, kept just below that canvas view, aimed, or taken off (nothing of it shows, or
-    /// the output already shows [`MAX_HOLES_PER_OUTPUT`]). Nothing runs while there is none.
     pub(crate) fn place_holes(&mut self) {
         let mut k = 0;
         while k < self.shell.holes.list.len() {
@@ -244,7 +182,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// How many holes show on output `o`.
     pub(crate) fn holes_on(&self, o: usize) -> usize {
         self.shell
             .holes
@@ -254,8 +191,6 @@ impl<H: Host> Stage<H> {
             .count()
     }
 
-    /// Hole `k` takes a view on output `o` under canvas view `canvas`, aimed at `target` — unless
-    /// the output shows as many holes as it may.
     fn show_hole(&mut self, k: usize, o: usize, canvas: u32, target: IRect) {
         if self.holes_on(o) >= MAX_HOLES_PER_OUTPUT {
             return;
@@ -266,10 +201,6 @@ impl<H: Host> Stage<H> {
         self.aim_hole_view(v, o, canvas, target, true);
     }
 
-    /// Where hole `h` shows now: the output, the canvas view that shows its element there and the
-    /// hole's rectangle on that output. `None` while nothing of it shows: the element hidden,
-    /// removed or rotated, on the workspace it would show, on no flat canvas view (a strip of a
-    /// slide and a 3D view show no hole), or its open part off the view or too small.
     fn hole_rect(&self, h: &HoleRec) -> Option<(usize, u32, IRect)> {
         let row = self.item_row(h.item)?;
         let pl = &self.shell.placements;
@@ -306,8 +237,6 @@ impl<H: Host> Stage<H> {
         None
     }
 
-    /// A hole view of workspace `ws` on output `o`, just below canvas view `canvas`: one kept
-    /// from an earlier hole, else a new one.
     fn hole_view(&mut self, o: usize, ws: u8, canvas: u32) -> u32 {
         let v = match self.shell.holes.free.pop() {
             Some(v) => {
@@ -332,8 +261,6 @@ impl<H: Host> Stage<H> {
         v
     }
 
-    /// Hole view `v` of output `o` is listed just below canvas view `canvas` (the views of an
-    /// output are drawn bottom up): moved there when something listed it elsewhere.
     fn keep_hole_below(&mut self, o: usize, v: u32, canvas: u32) {
         let Some(out) = self.outputs.get_mut(o) else {
             return;
@@ -357,10 +284,6 @@ impl<H: Host> Stage<H> {
         self.damage_output(o);
     }
 
-    /// Takes hole view `v` off output `o` and keeps it for the next hole: it forgets what it
-    /// saw, what it asked Content for is asked for no more than the views still showing its
-    /// workspace ask, its pack and draw list go, and its workspace may be shown by no view now
-    /// (DS-66).
     fn retire_hole_view(&mut self, v: u32, o: usize) {
         if let Some(out) = self.outputs.get_mut(o) {
             out.views.retain(|&x| x != v);
@@ -381,10 +304,6 @@ impl<H: Host> Stage<H> {
         self.damage_output(o);
     }
 
-    /// Points hole view `v` of output `o` at `target` through canvas view `canvas`'s camera: the
-    /// two workspaces line up, and the hole takes the canvas view's scale and motion state (a
-    /// zoom or a pan of the canvas is one of the hole). The output is redrawn when its rectangle
-    /// or its camera changed; `wake`: outside a frame, so the output's clock is told too.
     fn aim_hole_view(&mut self, v: u32, o: usize, canvas: u32, target: IRect, wake: bool) {
         let main = &self.shell.views[canvas as usize];
         let (camera, ppl, scaled, moved) = (
@@ -412,10 +331,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Compose, before hole view `v` is classified for a frame and after the canvas view above it
-    /// took its camera for that frame: the hole is aimed where its element shows now. False when
-    /// nothing of it shows in this frame (the view is left out of it; the next turn's
-    /// [`Stage::place_holes`] takes it off).
     pub(crate) fn aim_hole(&mut self, v: u32) -> bool {
         let Some(h) = self
             .shell
@@ -439,8 +354,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The hole view of output `o` under device point `pos`: the topmost one whose rectangle
-    /// holds it.
     pub(crate) fn hole_view_at(&self, o: usize, pos: [f64; 2]) -> Option<u32> {
         if self.shell.holes.list.is_empty() {
             return None;
@@ -456,8 +369,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// The holes the Stage holds (tests): each element with the workspace seen through it and,
-    /// while it shows, its view and its rectangle on the output.
     #[allow(
         clippy::type_complexity,
         reason = "each hole's element, workspace and, while it shows, view and rectangle"

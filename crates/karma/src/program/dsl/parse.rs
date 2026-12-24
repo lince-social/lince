@@ -17,20 +17,10 @@ mod frequency;
 mod program;
 mod values;
 
-/// Parses a Karma program from versioned DSL text.
-///
-/// # Errors
-///
-/// Returns a positioned diagnostic for invalid syntax, atoms, or resource limits.
 pub fn parse_program(source: &str) -> Result<ProgramAst, KarmaDslError> {
     Parser::new(source)?.parse_program()
 }
 
-/// Parses and validates a Karma Frequency from versioned DSL text.
-///
-/// # Errors
-///
-/// Returns a positioned diagnostic for invalid syntax, definitions, or resource limits.
 pub fn parse_frequency(source: &str) -> Result<FrequencyAst, KarmaDslError> {
     Parser::new(source)?.parse_frequency()
 }

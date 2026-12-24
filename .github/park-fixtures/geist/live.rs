@@ -1,5 +1,3 @@
-//! One wall-paced owner group. The driver interpolates between completed
-//! poses. Content gets an immutable camera, with no model work or polling.
 use super::*;
 use lince_laboratory::geist::{
     runtime::{VisitPlan,VisitTrial,Will},

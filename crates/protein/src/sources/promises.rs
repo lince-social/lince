@@ -1,5 +1,3 @@
-//! Promise reads within the actor’s visibility scope.
-
 use std::collections::HashSet;
 
 use nucleus::{PromiseState, performance::Span};

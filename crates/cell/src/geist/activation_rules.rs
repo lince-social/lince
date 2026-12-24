@@ -1,4 +1,3 @@
-//! The real signed Cell, Rule queue, operator review and schedule cursor.
 use super::*;
 use engine::actions::Action;
 use nucleus::karma::rule_field::RuleFieldInput;

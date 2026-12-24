@@ -1,5 +1,3 @@
-//! Theoretical density of a fully specified periodic unit cell. The output
-//! assumes the declared phase, fixed site multiplicities and site occupancies.
 use super::Evidence;
 use crate::{
     Result,
@@ -7,13 +5,10 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-/// Independent CIF parameters unless a caller supplies correlated one-sigma modes.
 #[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
 pub enum Parameter {
-    /// a,b,c in Å, α,β,γ in degrees, in that order.
     Cell(usize),
     Occupancy(String),
-    /// One shared molar mass (g/mol) per species.
     MolarMass(u8),
 }
 
@@ -24,16 +19,11 @@ pub struct Density {
     pub cell_volume_angstrom3: f64,
     pub cell_molar_mass_g_mol: f64,
     pub atoms_per_cell: BTreeMap<u8, f64>,
-    /// First-order partials in kg/m³ per parameter unit.
     pub gradient: BTreeMap<Parameter, f64>,
-    /// Absent when any influential independent input lacks a standard uncertainty.
     pub independent_std_kg_m3: Option<f64>,
 }
 
 impl Density {
-    /// Propagate an explicitly supplied factorization of the input covariance.
-    /// Each map is one independent one-sigma direction; parameters omitted
-    /// from all modes are declared exact in this uncertainty model.
     pub fn correlated_std_kg_m3(&self, modes: &[BTreeMap<Parameter, f64>]) -> Result<f64> {
         let mut total = 0.0_f64;
         for mode in modes {
@@ -54,10 +44,6 @@ impl Density {
     }
 }
 
-/// Derive the ideal density in kg/m³ from SI's exact Avogadro constant and
-/// mass per mole of unit cells. A missing standard uncertainty stays unknown.
-/// Input coordinates determine the crystallographic orbit. Linear propagation
-/// is conditional on this discrete assignment and the stated thermodynamic state.
 pub fn derive(
     crystal: &Crystal<'_>,
     evidence: Evidence,

@@ -1,5 +1,3 @@
-//! Length-prefixed v1 packets, over a user-opened loopback listener. Each
-//! endpoint is tied to one camera session and one calibration revision.
 use super::*;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

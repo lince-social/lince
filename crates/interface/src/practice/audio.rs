@@ -1,4 +1,3 @@
-//! A kept Cell's recordings stay under its own directory. Restoring a lesson opens no device.
 use rustix::fs::{Mode, OFlags, openat};
 use std::{
     fs::File,
@@ -104,7 +103,6 @@ impl Recordings {
 
 pub(super) const SAMPLE: &str = "recordings/instinct-demo.wav";
 
-/// Generate the lesson recording in the newly created Cell before its adapter opens its library.
 pub(super) async fn prepare(root: std::path::PathBuf) -> Result<(), String> {
     use crate::adapter::media::library::{Clip, Library};
     tokio::task::spawn_blocking(move || {

@@ -1,6 +1,3 @@
-//! A board revision is part of the timing inputs. Only a complete pad
-//! partition earns a routed comparison. Opens can still be studied with
-//! ideal sheet connections, with the missing copper reported alongside it.
 use crate::driver::experiment::selected::Terminal;
 use lince_ailuros_project::session::Session;
 use lince_ecad::kicad::{

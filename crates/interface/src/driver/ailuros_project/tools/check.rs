@@ -1,29 +1,3 @@
-//! **Check with KiCad** (Authoring, "Support independent checks with KiCad CLI … Run only
-//! explicitly requested jobs against immutable staged inputs. Constrain time, resources, file
-//! access and outputs. If the required isolation is unavailable, report that job unavailable."):
-//! the session's sheet exported by the builder's own `kicad-cli`, confined, and its netlist
-//! compared with the sheet graph by terminal identity.
-//!
-//! - **Only when asked.** A job is built and dispatched by the `Check with KiCad` button and by
-//!   nothing else: opening, reopening or joining a project runs no tool.
-//! - **Immutable staged inputs.** The job freezes the digests of the one sheet and the project
-//!   file it reads ([`for_kind`]) and carries their bytes; the worker runs only bytes that hash to
-//!   what was frozen ([`frozen`]). The verdict is reached against those same bytes, never against
-//!   the sheet as it stands when the reply arrives, and the session lands the reply against its
-//!   own read set: a reply to a sheet that changed since is offered for inspection and never
-//!   replaces a newer result.
-//! - **Constrained.** The run is `lince-worker`'s reviewed `kicad.sch.netlist` adapter, under its
-//!   own `CAD_KERNEL` time and memory limits, with its fixed arguments, the two sealed inputs as
-//!   its only files and one declared, size-bounded output, confined by the shim.
-//! - **Unavailable, not failed.** No verified, self-tested `kicad-cli`, a version the adapter was
-//!   not reviewed against, a program of another name or no confining shim each make the job
-//!   unavailable with that reason ([`installation`]), and nothing is started.
-//!
-//! The reviewed adapter takes one sheet and its project file, so a hierarchical project is
-//! refused before dispatch with that reason rather than checked partly. Power symbols (`#PWR`,
-//! `#FLG`) are no components to KiCad's netlist, so they are left out of the sheet side of the
-//! comparison too.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -42,35 +16,22 @@ use lince_worker::tool::kicad;
 use super::known;
 use crate::driver::experiment::worker as experiment_worker;
 
-/// Where the KiCad project of a package lives.
 const ELECTRONICS: &str = "electronics/";
-/// The name the session adopts this kind's output under ([`JobKind::outputs`]).
 pub(crate) const ADOPTED: &str = "netlist.net";
-/// Run ids of this check: far from the reference ngspice run's, so one runner never hands the
-/// session two runs with the same id.
 static NEXT: AtomicU64 = AtomicU64::new(1 << 48);
 
-/// Whether a driven case holds every check at its start (`emit "ailuros-hold-run"`), an injected
-/// delay outside the edit path: a held check is still pending when the case looks at it.
 static HELD: Mutex<bool> = Mutex::new(false);
-/// Wakes held checks when the hold is released or one of them is stopped.
 static WAKE: Condvar = Condvar::new();
-/// Every queued or running check shares its stop channel with the launcher.
 static ACTIVE: Mutex<BTreeMap<u64, Arc<Cancel>>> = Mutex::new(BTreeMap::new());
-/// The spec each check in flight was dispatched with, so a resumed run is compared with exactly
-/// the bytes it froze ([`spec_of`]).
 static SPECS: Mutex<BTreeMap<u64, JobSpec>> = Mutex::new(BTreeMap::new());
-/// How long a held check waits before it goes on regardless.
 const HOLD_LIMIT: Duration = Duration::from_secs(60);
 
-/// Holds every check dispatched from now at its start, or lets the held ones go.
 pub(crate) fn hold(on: bool) {
     let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
     *held = on;
     WAKE.notify_all();
 }
 
-/// Stop the launcher too when the check already started.
 pub(crate) fn cancel(id: u64) {
     let _held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(cancel) = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).get(&id) {
@@ -79,7 +40,6 @@ pub(crate) fn cancel(id: u64) {
     WAKE.notify_all();
 }
 
-/// The spec check `id` was dispatched with, while it is in flight.
 pub(crate) fn spec_of(id: u64) -> Option<JobSpec> {
     SPECS
         .lock()
@@ -88,7 +48,6 @@ pub(crate) fn spec_of(id: u64) -> Option<JobSpec> {
         .cloned()
 }
 
-/// Forgets the spec of check `id` once its answer is taken.
 pub(crate) fn landed(id: u64) {
     ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
     SPECS
@@ -97,7 +56,6 @@ pub(crate) fn landed(id: u64) {
         .remove(&id);
 }
 
-/// Waits while checks are held; whether check `id` was stopped meanwhile.
 fn stopped_while_held(cancel: &Cancel) -> bool {
     let held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = WAKE
@@ -106,8 +64,6 @@ fn stopped_while_held(cancel: &Cancel) -> bool {
     cancel.is_cancelled()
 }
 
-/// A `kicad-cli` that may run here: the program its grant names, the version stated for it, the
-/// selection it came from and the shim that confines it.
 #[derive(Clone, Debug)]
 pub(crate) struct Installation {
     program: known::Program,
@@ -116,7 +72,6 @@ pub(crate) struct Installation {
     shim: PathBuf,
 }
 
-/// Whether the Tools view's `kicad-cli` selection can run the check here, and why not.
 pub(crate) fn installation(
     w: &World,
     source: Option<&str>,
@@ -157,9 +112,6 @@ pub(crate) fn installation(
     })
 }
 
-/// The check of `session` as it stands: one sheet and its project file, frozen by digest, their
-/// bytes carried with the job. A project with no sheet, more than one sheet or no project file is
-/// refused with the reason.
 #[cfg(test)]
 pub(crate) fn spec(session: &Session) -> Result<JobSpec, String> {
     for_kind(session, JobKind::KicadNetlist)
@@ -217,7 +169,6 @@ pub(crate) fn for_kind(session: &Session, kind: JobKind) -> Result<JobSpec, Stri
     ))
 }
 
-/// The sheet and project bytes `spec` carries, when each hashes to the digest the job froze.
 fn frozen(spec: &JobSpec) -> Result<[(String, Vec<u8>); 2], String> {
     if !matches!(spec.kind, JobKind::KicadNetlist | JobKind::KicadErc)
         || spec.read.len() != 2 || spec.expect.as_slice() != spec.kind.outputs() {
@@ -248,8 +199,6 @@ fn frozen(spec: &JobSpec) -> Result<[(String, Vec<u8>); 2], String> {
     Ok([one("sheet")?, one("project")?])
 }
 
-/// Dispatch one check to the confined worker and return at once. The run waits on a thread of its
-/// own; its reply is posted to the Content thread, where `land` takes it.
 pub(crate) fn dispatch(
     poster: &Poster,
     installation: &Installation,
@@ -296,7 +245,6 @@ pub(crate) fn dispatch(
     Ok(running)
 }
 
-/// One confined KiCad check on the waiting thread.
 fn execute(
     installation: &Installation,
     sheet: Vec<u8>,
@@ -340,9 +288,6 @@ fn execute(
     }
 }
 
-/// What KiCad's netlist says of the sheet the job froze: agreement, or each terminal it groups
-/// otherwise, by identity. `spec` is the job the reply answers, so the comparison reads exactly
-/// the bytes KiCad read.
 pub(crate) fn verdict(spec: &JobSpec, netlist: &[u8]) -> Result<String, String> {
     let files: BTreeMap<String, Vec<u8>> = frozen(spec)?
         .into_iter()
@@ -364,7 +309,6 @@ pub(crate) fn verdict(spec: &JobSpec, netlist: &[u8]) -> Result<String, String> 
     compared(&files, netlist)
 }
 
-/// [`verdict`] over the KiCad files themselves, by their name inside the KiCad project.
 fn compared(files: &BTreeMap<String, Vec<u8>>, netlist: &[u8]) -> Result<String, String> {
     let sheet = ProjectSheet::read(files)?;
     let read = kicad::read_kicadxml(netlist, kicad::ReadLimits::DEFAULT)
@@ -435,7 +379,6 @@ fn compared(files: &BTreeMap<String, Vec<u8>>, netlist: &[u8]) -> Result<String,
 mod tests {
     use super::*;
 
-    /// A `kicadxml` netlist of `groups` of `REF.PIN` labels, the shape `kicad-cli` writes.
     fn xml(groups: &[Vec<String>]) -> Vec<u8> {
         let mut out = String::from("<?xml version=\"1.0\"?>\n<export version=\"E\">\n  <nets>\n");
         for (i, group) in groups.iter().enumerate() {
@@ -460,7 +403,6 @@ mod tests {
         .collect()
     }
 
-    /// The Divider's own groups, as KiCad would list them: components only.
     fn groups_of(files: &BTreeMap<String, Vec<u8>>) -> Vec<Vec<String>> {
         let sheet = ProjectSheet::read(files).expect("the Divider reads");
         sheet
@@ -542,7 +484,6 @@ mod tests {
     fn opening_a_project_dispatches_nothing_and_the_check_waits_to_be_asked() {
         use lince_ailuros_project::jobs::Jobs;
         use lince_ailuros_project::session::Capability;
-        /// A runner that offers the check and counts every dispatch.
         struct Counting(std::cell::Cell<u32>, &'static str);
         impl Jobs for Counting {
             fn provider_key(&self, _: JobKind) -> Option<String> {
@@ -590,9 +531,6 @@ mod tests {
         assert!(matches!(result, Err(Error::Unavailable { .. })));
     }
 
-    /// The check with KiCad present: the Divider's frozen sheet and project file exported by
-    /// `kicad-cli` in the confined worker, adopted under the session's name, and compared with
-    /// the sheet: they agree.
     #[test]
     #[ignore = "needs kicad-cli on PATH and LINCE_BOUNDED_WORKER: nix develop .#ailuros-tools"]
     fn the_divider_checked_with_kicad_cli_agrees_with_its_sheet() {
@@ -642,7 +580,6 @@ mod tests {
         assert!(said.starts_with("KiCad agrees with the sheet"), "{said}");
     }
 
-    /// [`dispatch`]'s refusal before anything starts, without a poster or a program.
     fn dispatch_refused(spec: &JobSpec) -> Result<(), Error> {
         check_inputs(spec)?;
         frozen(spec)

@@ -1,7 +1,3 @@
-//! A private numerical experiment is an editable graph of methods on one
-//! pinned owner offer. Native owners provide the plant and grant. The search
-//! cannot rewrite the observations, decoder, evaluator or held-out conditions.
-//! Graph branches never inherit an activation or optimizer state.
 use super::{Data,Fit};
 use crate::geist::{
     Digest,fingerprint,
@@ -23,7 +19,6 @@ pub struct Request {
     pub seed: u64,
     pub validation: u32,
     pub withheld: u32,
-    /// Absolute error in the scored channel's unit at the terminal boundary.
     pub tolerance: Option<f64>,
     pub budget: Budget,
     pub nodes: BTreeMap<String,Node>,
@@ -58,17 +53,11 @@ pub struct Node {
 pub enum Method {
     Policy(Model),
     Rule(String),
-    /// A positive result selects yes for this observation. The unchosen
-    /// branch's private memory remains frozen on this boundary.
     Switch { condition: Model, yes: String, no: String },
-    /// All branches see the same model-space input. The reducer receives
-    /// their outputs concatenated in this order and returns one decision.
     Parallel { policies: Vec<String>, reducer: Model },
-    /// A short sequence of same-shape pre- and post-processing models.
     Chain { before: Vec<Model>, policy: String, after: Vec<Model> },
     Demonstrate { teacher: String, episodes: u32, config: Config },
     Optimize(Config),
-    /// Select on validation only. No final score is fed into another node.
     BestOf(BTreeSet<String>),
 }
 
@@ -106,8 +95,6 @@ pub struct Measurement {
     pub passive_violations: u32,
     pub first_failure_ns: Option<u64>,
     pub trajectory: Digest,
-    /// Matched samples of the scored reading for an anonymous comparison.
-    /// Hard constraints and the trajectory digest always use the full run.
     pub clip: Vec<(u64,f64)>,
 }
 
@@ -205,8 +192,6 @@ impl Request {
             self.validation,self.withheld,self.tolerance),64<<20)?.0)
     }
 
-    /// Admission validates topology, versions and the aggregate upper bound
-    /// without initializing a trainer, sampling a trajectory or mutating a job.
     pub fn reserve(&self) -> Result<Reservation,String> {
         let b = self.budget;
         if self.version!=1 || !name(&self.role) || self.nodes.is_empty() || self.nodes.len()>32
@@ -497,8 +482,6 @@ impl Request {
 }
 
 impl Report {
-    /// Construct blinded comparisons only from validation traces. No held-out
-    /// rollout or activation is reachable from the preference editor.
     pub fn ballot(&self, first:&str, second:&str, rubric:&str)
         ->Result<crate::geist::learning::feedback::Study,String>
     {

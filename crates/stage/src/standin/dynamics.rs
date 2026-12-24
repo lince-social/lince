@@ -1,17 +1,3 @@
-//! Stand-in for the Dynamics thread: a fake pose source at a fixed 120 Hz.
-//!
-//! The real thread steps a rigid-body world. This one evaluates a closed-form motion for every
-//! body — each orbits its home position on its own Lissajous path — and behaves like the real
-//! one towards the Stage (`02f` §12, `04c` C10):
-//!
-//! - the step is always 1/120 s; a snapshot carries the tick, its time, and pose and velocity of
-//!   every awake body, in a stable order;
-//! - snapshots are handed over whole and nobody waits: a ring of pooled buffers, recycled
-//!   through a return ring (DECISIONS.md D-15);
-//! - when told to settle it publishes one last snapshot with `settled` and parks; a parked
-//!   source does no work and holds no timer (Y3);
-//! - when it leaves rest it tells the Stage once.
-
 use crate::present::sampling::{TICK_NS, Vel};
 use crate::shell::placements::{Pose, Row};
 use crate::stage::proto::{DynCmd, DynEvent};
@@ -22,34 +8,26 @@ use rustix::thread::{ClockId, clock_nanosleep_absolute};
 use rustix::time::Timespec;
 use std::sync::Arc;
 
-/// One body of the fake world.
 #[derive(Clone, Copy, Debug)]
 pub struct BodySeed {
     pub row: Row,
     pub home: [f64; 2],
-    /// Amplitude of the orbit along x and y, in units.
     pub amp: [f32; 2],
-    /// Angular frequency along x and y, in radians per second.
     pub omega: [f32; 2],
     pub phase: [f32; 2],
 }
 
-/// The Dynamics thread's ends of its rings.
 pub type DynLinks = DynamicsEnds;
 
-/// What the thread returns when it stops.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 pub struct DynReport {
     pub ticks: u64,
     pub snapshots_published: u64,
-    /// Snapshots replaced before the Stage took them.
     pub snapshots_dropped: u64,
-    /// Ticks that started more than half a tick late.
     pub late_ticks: u64,
     pub step_ns_total: u64,
 }
 
-/// Pose and velocity of a body at simulation time `t` seconds.
 #[inline]
 pub fn body_at(b: &BodySeed, t: f64) -> (Pose, Vel) {
     let (sx, cx) = ((b.omega[0] as f64) * t + b.phase[0] as f64).sin_cos();
@@ -81,7 +59,6 @@ fn sleep_until(t: Ns) {
     }
 }
 
-/// Runs the fake pose source until `DynCmd::Stop`.
 pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) -> DynReport {
     stats.register();
     let mut report = DynReport::default();

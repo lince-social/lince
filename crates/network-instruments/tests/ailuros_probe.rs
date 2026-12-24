@@ -1,11 +1,3 @@
-//! The probe half of [`13-circuits`](../../../institute/trails/final/ailuros/13-circuits.lingua): probes
-//! placed on named terminals, one meter inserted once, ideal observation compared with a meter of
-//! known input resistance, the interval rule of
-//! [`Behavior`](../../../institute/trails/final/ailuros/Behavior.lingua), and the stimuli, model
-//! choices, simulation clock, tolerances and results stored with the circuit revision.
-//!
-//! The circuit is the divider: 5 V across two 1 kΩ arms, SENSE at J1.2, RET at J1.3.
-
 use lince_network_instruments::experiment::{Assertion, Experiment, Refusal};
 use lince_network_instruments::probe::Bound;
 use lince_network_instruments::solver::{Element, Group, Model, Node, groups};
@@ -15,7 +7,6 @@ use lince_network_instruments::{
 };
 
 const AUTHORITY: u64 = 119;
-/// The meter's input resistance, and the element its loading enters the circuit as.
 const METER_OHMS: f64 = 1_000.;
 const METER_ELEMENT: u64 = 100;
 
@@ -55,7 +46,6 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-/// The builder's terminal map: what the schematic calls a contact against the compiled node.
 fn node_of(terminal: &str) -> Option<Node> {
     match terminal {
         "J1.1" => Some(1),
@@ -65,7 +55,6 @@ fn node_of(terminal: &str) -> Option<Node> {
     }
 }
 
-/// The same map for branches: which element a terminal's branch belongs to.
 fn element_of(terminal: &str) -> Option<u64> {
     match terminal {
         "J1.1" => Some(0),

@@ -1,20 +1,3 @@
-//! The workspace toolbar at the bottom left of each output and its corner mark (parity CC, EM1):
-//! the Edit mode toggle, always first, then, in a row that scrolls sideways when the toolbar is
-//! too narrow for it, Focus, Tiling, 2D / 3D, Edit floor topology, the camera controls and the
-//! zoom percentage, as the
-//! old interface ordered them (`canvas_controls::ordering`: Edit 0, Focus 1, Tiling 2, 2D / 3D 4,
-//! then the canvas controls). Each control is a box on the panel background ("Panel background")
-//! with the accent border, the control border thickness and the button roundness, its caption in
-//! the interface text colour.
-//!
-//! Both are pinned to the screen's bottom-left at their own sizes (`Workspace::defaults`). Their
-//! boxes are their bodies in edit mode only (`look::edit_body`, stage DS-38): there a press between
-//! the controls selects and moves the element, while outside edit mode the gaps pass the pointer
-//! through to the canvas. The Stage shows the toolbar while the corner or the toolbar is pointed at
-//! and for a second after, in edit mode, and while the keyboard is inside it (`World::reveal`); its
-//! camera actions are the Stage's, set at once. Every toolbar control names itself in a tooltip
-//! anchored to it (CC12).
-
 use crate::model::{Model, Op, Setting};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -26,30 +9,17 @@ use lince_controls::look::{self, INK};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Padding of the toolbar's row.
 pub const PAD: f32 = 4.0;
-/// Height of every toolbar control.
 pub const CONTROL_H: f32 = 40.0;
-/// Width of the Edit mode toggle: the old paintbrush icon button ("Icon size" + 2 × ("Icon
-/// padding" + "Control border thickness") at the default theme).
 pub const EDIT_W: f32 = 40.0;
-/// The toolbar's row, padding included: the edit panel ends [`crate::edit::GAP`] above it.
 pub const ROW_H: f32 = CONTROL_H + 2.0 * PAD;
-/// The corner mark's square.
 pub const CORNER: f32 = 22.0;
-/// The toolbar's default box when pinned: the row with its padding, the Edit toggle and every
-/// control of [`CONTROLS`] at its width with the gaps between them (4 + 40 + 505 + 4).
 pub const SIZE: [f32; 2] = [553.0, ROW_H];
-/// The zoom steps of the zoom buttons (CC16).
 pub const ZOOM_STEP: f64 = 1.2;
 
-/// The accessible name of the Edit toggle while edit mode is off, and on (EM1), in English: what
-/// is shown is `look::tr(look::Tr::EditMode)` and `DoneEditing`, in the interface's language.
 pub const EDIT_OFF: &str = "Edit mode";
 pub const EDIT_ON: &str = "Done editing";
 
-/// The zoom as the percentage control shows it: two decimals below 1 %, one below 10 %, whole
-/// numbers above (CC17).
 pub fn zoom_text(zoom: f64) -> String {
     let p = zoom * 100.0;
     if p < 1.0 {
@@ -61,15 +31,11 @@ pub fn zoom_text(zoom: f64) -> String {
     }
 }
 
-/// The toolbar's controls after the Edit toggle, in the old interface's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
-    /// Focus / Unfocus: the Stage's `focus.toggle` (`command::FOCUS_TOGGLE`).
     Focus,
     Tiling,
-    /// "2D / 3D": the workspace's view (`Op::SetSpatial`).
     View,
-    /// "Edit floor topology": the workspace's floor editor (`lince_component_hosts::FloorEditor`).
     Floor,
     Recenter,
     BringHere,
@@ -78,10 +44,6 @@ pub enum Control {
     ZoomIn,
 }
 
-/// The controls after the Edit toggle and the width each takes at least: the old toolbar's width
-/// of it in English, its borders included (release rolling-271-1: Focus 58, Tiling off 76,
-/// 2D / 3D 59, the zoom percentage 58, the icon buttons 40; the bell at x 555). A longer caption (another language) widens its
-/// control. The notifications' bell is pinned after these widths (`boards::bell_pin`).
 pub const CONTROLS: [(Control, f32); 9] = [
     (Control::Focus, 58.0),
     (Control::Tiling, 76.0),
@@ -93,19 +55,13 @@ pub const CONTROLS: [(Control, f32); 9] = [
     (Control::Percent, 58.0),
     (Control::ZoomIn, 40.0),
 ];
-/// Between two controls of the row.
 pub const GAP: f32 = 6.0;
-/// A control's caption size; the 2D / 3D control's is a pixel smaller and its padding 6 px all
-/// round, as the old 3D controls were.
 pub const CAPTION: f32 = look::BODY;
 pub const VIEW_CAPTION: f32 = look::SMALL;
-/// How far one wheel step scrolls the row of controls (the old toolbar's line step).
 pub const WHEEL_STEP: f32 = 24.0;
 
 pub use look::control_visual;
 
-/// A control box: 40 px high, 10 px of padding at the sides (6 px for 2D / 3D), at least `min`
-/// wide and as wide as its caption needs.
 fn control(w: &mut World, parent: NodeIdx, min: f32, pad: f32) -> NodeIdx {
     let l = LayoutStyle {
         padding: [pad, 0.0, pad, 0.0],
@@ -117,8 +73,6 @@ fn control(w: &mut World, parent: NodeIdx, min: f32, pad: f32) -> NodeIdx {
     w.node(parent, NodeKind::Box, l, control_visual())
 }
 
-/// Control `n`'s accessible name and tooltip become `name`; only text changes, so the hit map is
-/// not rebuilt.
 fn rename(w: &mut World, n: NodeIdx, name: Arc<str>) {
     w.rows.handlers.entry(n).or_default().tooltip = Some(name.clone());
     if let Some(sem) = w.rows.semantics.get_mut(&n)
@@ -129,14 +83,10 @@ fn rename(w: &mut World, n: NodeIdx, name: Arc<str>) {
     }
 }
 
-/// The scroll group of toolbar `item`'s row of controls.
 fn strip_group(item: ItemId) -> u64 {
     0x5442_0000_0000_0000 | u64::from(item)
 }
 
-/// The toolbar's builder: the Edit toggle first, then the camera controls, which act on the canvas
-/// under the screen the toolbar is pinned to (`World::camera`); the percentage shows the zoom of
-/// the canvas of Stage workspace `workspace`.
 pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -226,7 +176,6 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
     })
 }
 
-/// Builds toolbar control `c` under `parent`, at least `min` wide.
 fn make_control(
     w: &mut World,
     parent: NodeIdx,
@@ -370,21 +319,15 @@ fn make_control(
     }
 }
 
-/// The Focus control's name and tooltip.
 pub const FOCUS: &str = "Focus / Unfocus";
 
-/// The zoom percentage's name (CC14).
 pub const RESET_ZOOM: &str = "Reset zoom to 100%";
 
-/// The View control's caption and name, and its tooltip (the old topology control's).
 pub const VIEW: &str = "2D / 3D";
 pub const VIEW_TIP: &str = "Switch between the flat canvas and the 3D view.";
-/// The floor button's name and tooltip (the old one's).
 pub const FLOOR: &str =
     "Edit floor topology: hills, valleys, slopes and other ground-height effects.";
 
-/// The corner mark's builder: a small mark at the bottom-left corner, a button "Show controls"
-/// in the Tab order (CC1–CC3). Its colour and transparency are theme tokens.
 pub fn corner(colour: u32) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -428,10 +371,8 @@ pub fn corner(colour: u32) -> Builder {
     })
 }
 
-/// The corner mark's triangle: its side, at the bottom-left of the [`CORNER`] button.
 pub const GLYPH: f32 = 18.0;
 
-/// The triangle as rows of 1 px in `colour`: row `y` from the left edge to `y + 1` px.
 fn triangle(colour: u32) -> Rc<[Stroke]> {
     (0..GLYPH as u32)
         .map(|y| Stroke {
@@ -443,8 +384,6 @@ fn triangle(colour: u32) -> Rc<[Stroke]> {
         .collect()
 }
 
-/// The corner mark's colour: the theme's "Controls corner color" (CC2: "#646470" in the light
-/// scheme).
 pub const CORNER_COLOUR: u32 = look::token(lince_controls::theme::Token::ControlsCornerColor);
 
 #[cfg(test)]

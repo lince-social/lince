@@ -1,5 +1,3 @@
-//! Transfer status, agreement readiness, and settlement application.
-
 use super::roles;
 use crate::ProteinError;
 use nucleus::{
@@ -283,10 +281,6 @@ pub(super) async fn effective_settlement_application(
     }
 }
 
-/// Reports current agreement readiness, including required child Transfers.
-///
-/// # Errors
-/// Returns an error if the Transfer or its agreement inputs cannot be read.
 pub async fn transfer_agreement_ready(
     store: &Store,
     transfer_uid: &str,
@@ -294,10 +288,6 @@ pub async fn transfer_agreement_ready(
     Ok(read(&store.pool, transfer_uid).await?.0.ready)
 }
 
-/// Lists the Person's ready promises that may become occurrences.
-///
-/// # Errors
-/// Returns an error if the agreement or its promises cannot be read.
 pub async fn transfer_ready_promises_for_person(
     store: &Store,
     transfer_uid: &str,
@@ -323,10 +313,6 @@ pub async fn transfer_ready_promises_for_person(
         .collect())
 }
 
-/// Resolves the opposite promise, giver, and receiver for an occurrence.
-///
-/// # Errors
-/// Returns the blocker code when the promise cannot form an occurrence.
 pub fn transfer_occurrence_roles(
     input: &TransferAgreementReadinessInput,
     promise_uid: &str,

@@ -1,12 +1,5 @@
-//! What the editors show and send, as plain data. The Program fills it from its two settings
-//! files and carries out each [`Change`]; the rules that are the wire's or the host's (XKB names,
-//! a calibration that inverts, a command's bounds) are checked there, and the answer comes back as
-//! the section's status line. What is checked here is only what a field must be to be read at all
-//! (a whole number, a range the editor names).
-
 use std::sync::Arc;
 
-/// A section of the desktop settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
     Focus,
@@ -18,7 +11,6 @@ pub enum Section {
     External,
     Programs,
     Displays,
-    /// The application opening rules: their order, and each rule's editor.
     Opening,
 }
 
@@ -36,7 +28,6 @@ impl Section {
         Section::Opening,
     ];
 
-    /// Its place in the per-section arrays.
     pub fn index(self) -> usize {
         match self {
             Section::Focus => 0,
@@ -67,7 +58,6 @@ impl Section {
         }
     }
 
-    /// The section in a control's name: "Edit focus settings", "Save focus settings".
     pub fn what(self) -> &'static str {
         match self {
             Section::Focus => "focus settings",
@@ -84,8 +74,6 @@ impl Section {
     }
 }
 
-/// What an editor holds of a value while it is edited: its text fields and its switches, in the
-/// value's own order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Draft {
     pub texts: Vec<String>,
@@ -93,7 +81,6 @@ pub struct Draft {
 }
 
 impl Draft {
-    /// Text field `i`, trimmed.
     pub fn text(&self, i: usize) -> &str {
         self.texts.get(i).map_or("", |s| s.trim())
     }
@@ -102,7 +89,6 @@ impl Draft {
         self.flags.get(i).copied().unwrap_or(0)
     }
 
-    /// Text field `i` as a whole number from `low` to `high`; `rule` is said otherwise.
     fn whole(&self, i: usize, low: u32, high: u32, rule: &str) -> Result<u32, String> {
         self.text(i)
             .parse::<u32>()
@@ -112,14 +98,11 @@ impl Draft {
     }
 }
 
-/// A value an editor edits through a [`Draft`].
 pub trait Setting: Clone + PartialEq + 'static {
     fn draft(&self) -> Draft;
-    /// The value a draft stands for, or the rule it breaks.
     fn of(d: &Draft) -> Result<Self, String>;
 }
 
-/// A switch of three: the device's default, on, off.
 pub fn tri(v: Option<bool>) -> u8 {
     match v {
         None => 0,
@@ -140,7 +123,6 @@ fn on(v: bool) -> &'static str {
     if v { "On" } else { "Off" }
 }
 
-/// Which elements take the keyboard, and whether the pointer follows a key's focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Focus {
     pub click: bool,
@@ -190,13 +172,11 @@ impl Setting for Focus {
     }
 }
 
-/// The keyboard: XKB names (empty: the system's keymap) and the repeat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keyboard {
     pub layout: String,
     pub variant: String,
     pub options: String,
-    /// Keys a second; 0: no repeat.
     pub repeat_rate: u32,
     pub repeat_delay_ms: u32,
 }
@@ -268,13 +248,11 @@ impl Setting for Keyboard {
     }
 }
 
-/// The pointer and the touchpad; `None` keeps each device's own default.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pointer {
     pub tap: Option<bool>,
     pub natural_scroll: Option<bool>,
     pub left_handed: Option<bool>,
-    /// −1 to 1.
     pub acceleration: Option<f64>,
 }
 
@@ -319,12 +297,9 @@ impl Setting for Pointer {
     }
 }
 
-/// Overview while something is dragged over it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Overview {
-    /// How long a drag rests over a workspace before it opens, ms (100 to 2,000).
     pub hover_delay_ms: u32,
-    /// How fast a drag at the edge scrolls, percent of the viewport a second (0 to 100).
     pub edge_scroll: u32,
 }
 
@@ -375,13 +350,10 @@ impl Setting for Overview {
     }
 }
 
-/// The touchpad's desktop gestures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gestures {
     pub enabled: bool,
-    /// Percent of the fingers' travel (10 to 800; 100 is normal).
     pub sensitivity: u32,
-    /// The travel after which a workspace or Overview gesture commits (16 to 400).
     pub threshold: u32,
 }
 
@@ -433,16 +405,11 @@ impl Setting for Gestures {
     }
 }
 
-/// What the user chose for one touch screen or tablet, by its identity (its name with its vendor
-/// and product ids).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tablet {
     pub device: String,
-    /// The output it is mapped to, by connector name; none: the output it belongs to.
     pub output: Option<String>,
-    /// libinput's matrix `a b c d e f` on the device's 0–1 coordinates.
     pub calibration: Option<[f32; 6]>,
-    /// A tool's Linux button code sent as another.
     pub buttons: Vec<(u32, u32)>,
 }
 
@@ -529,19 +496,14 @@ impl Setting for Tablet {
     }
 }
 
-/// A touch screen or tablet connected now, as the host names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
-    /// Its identity: its name with its vendor and product ids, the key of its preference.
     pub identity: Arc<str>,
-    /// It is a touch screen.
     pub touch: bool,
-    /// It is a tablet (a tool or a pad).
     pub tablet: bool,
 }
 
 impl Device {
-    /// What it is, in words.
     pub fn kind(&self) -> &'static str {
         match (self.touch, self.tablet) {
             (true, true) => "touch screen and tablet",
@@ -551,15 +513,11 @@ impl Device {
     }
 }
 
-/// A program to start: an executable, literal arguments (never a shell line) and a working
-/// directory. An empty program is "none chosen".
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Command {
     pub program: String,
     pub arguments: Vec<String>,
-    /// Absolute, or empty.
     pub directory: String,
-    /// An external command only: it may run while the session is locked.
     pub allow_when_locked: bool,
 }
 
@@ -568,8 +526,6 @@ impl Command {
         !self.program.is_empty()
     }
 
-    /// The command as one line to read: the program and its arguments, each argument quoted
-    /// when it holds a space.
     pub fn line(&self) -> String {
         let mut line = self.program.clone();
         for argument in &self.arguments {
@@ -616,40 +572,28 @@ impl Setting for Command {
     }
 }
 
-/// An external command of the desktop, as the editor lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExternalRow {
-    /// The action's key in the settings file ("volume-up").
     pub id: Arc<str>,
     pub label: Arc<str>,
-    /// Whether it may be allowed while the session is locked.
     pub lockable: bool,
-    /// Whether Lince has a command of its own when none is chosen (the screenshots).
     pub built_in: bool,
     pub command: Command,
 }
 
-/// A session program, as the editor lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramRow {
-    /// Its key in the settings file ("terminal").
     pub id: Arc<str>,
     pub label: Arc<str>,
-    /// What runs when none is chosen, in words.
     pub fallback: Arc<str>,
     pub command: Command,
 }
 
-/// What the user chose for a display, by its connector name. Position and scale are logical.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DisplayChoice {
-    /// Device pixels per logical pixel, 0.5 to 4.
     pub scale: Option<f32>,
-    /// Its top-left corner in the arrangement.
     pub position: Option<[i32; 2]>,
-    /// None: on where the display and the card can.
     pub adaptive_sync: Option<bool>,
-    /// How much the display's picture is enlarged, 1 to 4 in steps of 0.25; none: not enlarged.
     pub magnification: Option<f32>,
 }
 
@@ -703,12 +647,9 @@ impl Setting for DisplayChoice {
     }
 }
 
-/// A connected display with what the user chose for it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DisplayRow {
     pub name: Arc<str>,
-    /// What it shows now: device pixels, the refresh rate in mHz and its scale. None for a
-    /// display that has a saved choice and is not connected.
     pub live: Option<(u32, u32, u32, f32)>,
     pub choice: DisplayChoice,
 }
@@ -727,22 +668,14 @@ impl DisplayRow {
     }
 }
 
-/// What the display editor asks about a display's mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModeAsk {
-    /// Which modes the display offers.
     List,
-    /// Show this mode ("1920x1080", or "1920x1080@60" with a rate) for a while; it goes back by
-    /// itself unless kept.
     Try(String),
-    /// Keep the mode being tried.
     Keep,
-    /// Put the mode before the trial back now.
     Revert,
 }
 
-/// A mode as the user types it: "1920x1080" or "1920x1080@59.94" (width, height, and the rate
-/// in mHz when one is given).
 pub fn parse_mode(text: &str) -> Result<(u32, u32, Option<u32>), String> {
     const WHY: &str = "A mode is a width and a height, such as 1920x1080, with a rate after @ if you like: 1920x1080@60.";
     let (size, rate) = match text.trim().split_once('@') {
@@ -773,22 +706,16 @@ pub fn parse_mode(text: &str) -> Result<(u32, u32, Option<u32>), String> {
     Ok((side(width)?, side(height)?, rate))
 }
 
-/// How a display's picture shows turned, clockwise, for a display mounted on its side or upside
-/// down (the old display page's rotation).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Turn {
     #[default]
     Upright,
-    /// A quarter turn: 90° clockwise. The picture has the display's sides exchanged.
     Quarter,
-    /// Half a turn: upside down.
     Half,
-    /// Three quarter turns: 270° clockwise.
     ThreeQuarters,
 }
 
 impl Turn {
-    /// The turns in the order the editor's choice goes through them, each with its caption.
     pub const CAPTIONS: [&'static str; 4] = [
         "Picture: upright",
         "Picture: turned 90° clockwise",
@@ -796,7 +723,6 @@ impl Turn {
         "Picture: turned 270° clockwise",
     ];
 
-    /// Its place in [`Turn::CAPTIONS`].
     pub fn index(self) -> u8 {
         match self {
             Turn::Upright => 0,
@@ -806,7 +732,6 @@ impl Turn {
         }
     }
 
-    /// The turn at a place of [`Turn::CAPTIONS`]; any other number is upright.
     pub fn at(index: u8) -> Turn {
         match index {
             1 => Turn::Quarter,
@@ -817,16 +742,10 @@ impl Turn {
     }
 }
 
-/// What is tried for a display beyond what is saved for it: a mode, the display turned off, its
-/// picture turned. None of it is ever saved: it is shown with the Stage's deadline and, once
-/// kept, lasts until the session ends.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Trial {
-    /// A mode as typed ("1920x1080@60"); empty: the mode the display shows.
     pub mode: String,
-    /// The display is turned off.
     pub off: bool,
-    /// The picture is turned, for a display mounted on its side or upside down.
     pub turn: Turn,
 }
 
@@ -851,8 +770,6 @@ impl Setting for Trial {
     }
 }
 
-/// One display of an arrangement (the old display page's `OutputSettings`): the draft of what
-/// is saved for it — scale, position, adaptive sync — and what is only tried.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Head {
     pub name: Arc<str>,
@@ -860,25 +777,15 @@ pub struct Head {
     pub trial: Trial,
 }
 
-/// What the display editor asks about the displays together (the old display page's
-/// `DisplayAction`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum DisplayAction {
-    /// Every display shows its number and name for a few seconds. No display changes.
     Identify,
-    /// Whether the arrangement could be shown: the same checks as a preview's, and no display
-    /// changes.
     Test(Vec<Head>),
-    /// Shows the arrangement on every display at once, with one deadline that puts all of them
-    /// back as they were unless it is kept.
     Preview(Vec<Head>),
-    /// Keeps the arrangement being previewed, and saves what of it is saved.
     Keep,
-    /// Puts every display back as it was before the preview, now.
     Revert,
 }
 
-/// What an editor asks the Program to save and apply.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
     Focus(Focus),
@@ -886,16 +793,12 @@ pub enum Change {
     Pointer(Pointer),
     Overview(Overview),
     Gestures(Gestures),
-    /// One device's preference, added or replaced.
     Tablet(Tablet),
-    /// The preference of the device with this identity, removed.
     ForgetTablet(String),
-    /// The external command of action `id`; one not chosen removes it.
     External {
         id: Arc<str>,
         command: Command,
     },
-    /// Session program `id`; one not chosen removes it.
     Program {
         id: Arc<str>,
         command: Command,
@@ -904,23 +807,16 @@ pub enum Change {
         name: Arc<str>,
         choice: DisplayChoice,
     },
-    /// What the display editor asks about the mode of the display of this name. Nothing of it
-    /// is saved: a mode is tried, then kept for the session or put back.
     Mode {
         name: Arc<str>,
         ask: ModeAsk,
     },
-    /// What the display editor asks about the displays together: Identify, and an arrangement
-    /// tested, previewed with a deadline, kept or put back.
     Arrangement(DisplayAction),
-    /// What the opening rules' list and editor ask ([`crate::opening`]).
     Opening(crate::opening::model::Ask),
-    /// Read both settings files again.
     Reload,
 }
 
 impl Change {
-    /// The section whose status line answers it; none for a reload, which every section follows.
     pub fn section(&self) -> Option<Section> {
         Some(match self {
             Change::Focus(_) => Section::Focus,

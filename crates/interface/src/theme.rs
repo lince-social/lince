@@ -1,27 +1,3 @@
-//! The theme on the Program's side: restored at start, saved as it changes, and handed to what
-//! is not Content.
-//!
-//! The theme is one value in Content's World (`lince_controls::theme::Themes`): the colour scheme,
-//! all Sands' values, each Sand type's, and each styled Sand's own. The Customization page changes
-//! it; everything on screen restyles in place. This module:
-//!
-//! - **restores** it: the settings from the saved scene's global setting [`KEY`] ([`saved`], read
-//!   before the Content thread starts; [`install`] applies them), and a Sand's own values from its
-//!   placement's setting [`ITEM_KEY`] when it is declared ([`declared`], which also gives the Sand
-//!   its type, so the type's values reach it);
-//! - **saves** it with the Program's settings, at the end of a Content turn in which it changed
-//!   (`World::on_turn_end`, never at rest): the settings as [`KEY`], each changed Sand's own values
-//!   as [`ITEM_KEY`] of its placement. No undo step, as view state is none;
-//! - **gives the canvas its look through the Program's one path** (`background::set`, P-89): the
-//!   theme's canvas tokens (background, grid colour, grid spacing and thickness) are the theme's
-//!   choices there, set at start and whenever the theme changes, and what the Customization
-//!   page's canvas colours editor asks is a workspace's own. `background` saves them and tells
-//!   the Stage; nothing here reaches the Stage another way. The pattern token is not drawn yet
-//!   (`background`'s note: the grid's strength is render's);
-//! - **keeps the tiling window gap** the page saved ([`GAP_KEY`]).
-//!
-//! Nothing here reads or writes the owner's configuration: the saved scene is the Program's.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -37,33 +13,21 @@ use lince_workspace::customization::{self, Ask, CanvasColours};
 
 use crate::adding::Adder;
 
-/// The saved scene's global setting that holds the theme: the settings as JSON.
 pub const KEY: &str = "theme";
-/// A placement's setting that holds its Sand's own token values, as JSON.
 pub const ITEM_KEY: &str = "theme.tokens";
-/// The saved scene's global setting that holds the tiling window gap, logical px.
 pub const GAP_KEY: &str = "tiling.gap";
-/// What the Customization page is told after the gap was saved and given to the Stage
-/// (`Stage::set_tiling_gap`, stage DS-120).
 pub const GAP_SAVED: &str = "Saved. Tiled workspaces take it now.";
-/// A saved theme longer than this is not read.
 const MAX_JSON: usize = 256 << 10;
 
-/// What the saved scene holds of the theme.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Saved {
-    /// The settings; `None` when none were saved or they do not read (the default theme then).
     pub settings: Option<ThemeSettings>,
-    /// The tiling window gap.
     pub gap: u16,
-    /// The scene holds a gap: the Stage takes it over the gaps of the saved arrangements.
     pub gap_set: bool,
 }
 
-/// The Program's part of the theme, a World extension.
 pub struct Kept {
     adder: Option<Adder>,
-    /// The placement of each styled Sand declared.
     pids: RefCell<BTreeMap<ItemId, Pid>>,
 }
 
@@ -79,7 +43,6 @@ fn global<'a>(scene: &'a Scene, key: &str) -> Option<&'a Value> {
     scene.settings.get(&(Pid::NIL, Text::from(key)))
 }
 
-/// The settings a saved JSON text holds, if it reads and every value is inside its token's range.
 pub fn settings_of(json: &str) -> Option<ThemeSettings> {
     if json.len() > MAX_JSON {
         return None;
@@ -89,7 +52,6 @@ pub fn settings_of(json: &str) -> Option<ThemeSettings> {
         .filter(ThemeSettings::validate)
 }
 
-/// A Sand's own values a saved JSON text holds, likewise.
 pub fn tokens_of(json: &str) -> Option<TokenOverrides> {
     if json.len() > MAX_JSON {
         return None;
@@ -99,7 +61,6 @@ pub fn tokens_of(json: &str) -> Option<TokenOverrides> {
         .filter(TokenOverrides::validate)
 }
 
-/// What `scene` holds of the theme. Called off the Content thread, before it starts.
 pub fn saved(scene: &Scene) -> Saved {
     let settings = match global(scene, KEY) {
         Some(Value::Text(json)) => settings_of(json),
@@ -118,7 +79,6 @@ pub fn saved(scene: &Scene) -> Saved {
     }
 }
 
-/// Gives the Stage thread the user's tiling window gap.
 fn stage_gap(adder: Option<&Adder>, gap: u16) {
     if let Some(adder) = adder {
         let job: crate::desktop_settings::StageJob =
@@ -129,11 +89,6 @@ fn stage_gap(adder: Option<&Adder>, gap: u16) {
     }
 }
 
-/// The type whose values a store kind takes (the product's Sand types; whatever is none of them
-/// is styled as a Square, as before). `None`: a Castle the old interface spawned without a Sand
-/// type, which kept its own frame — the Protein Castle, the Extension Editor and Dropdown Sand,
-/// the relation rules and the Source view. The views of a Record (a Record view, a window's
-/// Record, the creation form, which shows its Record in place once made) are Records.
 pub fn style_kind(kind: &str) -> Option<SandStyleKind> {
     use crate::records::{DROPDOWN, EXTENSIONS, PROTEIN, RULES};
     Some(match kind {
@@ -147,8 +102,6 @@ pub fn style_kind(kind: &str) -> Option<SandStyleKind> {
     })
 }
 
-/// Installs the theme: `saved` applied (everything built from here on is drawn with it), and what
-/// changes saved through `adder` (`None`: nothing is saved, as in a run without a journal).
 pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     if let Some(k) = w.ext::<Kept>() {
         return k;
@@ -253,8 +206,6 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     kept
 }
 
-/// A store item was declared: it takes its type's values, and its own as its placement saved
-/// them. Declared again (its workspace shown again), it keeps what it has.
 pub fn declared(w: &mut World, item: ItemId, pid: Pid, kind: &str, settings: &[(Text, Value)]) {
     let Some(kept) = w.ext::<Kept>() else { return };
     if kept.pids.borrow_mut().insert(item, pid).is_some() {
@@ -282,14 +233,12 @@ pub fn declared(w: &mut World, item: ItemId, pid: Pid, kind: &str, settings: &[(
     );
 }
 
-/// Items removed: their parts of the theme go.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(kept) = w.ext::<Kept>() else { return };
     kept.pids.borrow_mut().retain(|i, _| !items.contains(i));
     theme::themes(w).forget(items);
 }
 
-/// The theme's canvas tokens as the canvas background's choices.
 fn theme_canvas(themes: &theme::Themes) -> crate::background::Canvas {
     let colour = |token: Token| match themes.resolve(None, token).0 {
         TokenValue::Color([r, g, b, _]) => Some([r, g, b]),
@@ -308,8 +257,6 @@ fn theme_canvas(themes: &theme::Themes) -> crate::background::Canvas {
     }
 }
 
-/// Gives the Stage the theme's "Accent and focus" for the selection's outlines and the live
-/// rectangle (the old interface drew them in `Token::Accent`).
 fn outline(adder: Option<&Adder>, themes: &theme::Themes) {
     if let (Some(adder), TokenValue::Color([r, g, b, a])) =
         (adder, themes.resolve(None, Token::Accent).0)
@@ -318,7 +265,6 @@ fn outline(adder: Option<&Adder>, themes: &theme::Themes) {
     }
 }
 
-/// Saved workspace `pid`'s own background and grid colours (its other choices stay).
 fn set_own_colours(w: &mut World, pid: Pid, colours: CanvasColours) {
     let mut own = crate::background::saved(w, Some(pid));
     if (own.background, own.grid) == (colours.background, colours.grid) {

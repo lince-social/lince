@@ -1,6 +1,3 @@
-//! The Fiote Castle (institute/trails/final/Fiote.md): one frame, the threads on the left and one
-//! page on the right. A dashboard lives with its placement; only mounted panels observe their
-//! Cell, and a hidden Castle asks for nothing.
 mod agent;
 pub mod assistant;
 mod conversation;
@@ -34,37 +31,23 @@ use std::{
     sync::Arc,
 };
 
-/// A private sign-in URL goes directly to the browser on the user's click.
 pub struct Browser(pub Rc<dyn Fn(&mut World, &str, Signal<Arc<str>>)>);
-/// `(world, parent, castle, record, thread, left)`: thread `thread` (a uid) of Record `record`
-/// alone under `parent`, resolved in the Castle's Cell; `left` runs when it is deleted there.
 pub type ForThread =
     dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, Rc<dyn Fn(&mut World)>) -> Option<ThreadHandle>;
-/// The Program shows one thread of the Castle's Cell (Boards' single-thread view) and resolves a
-/// Record's uid there.
 pub struct ThreadPage {
     pub show: Rc<ForThread>,
     pub record: Rc<dyn Fn(&mut World, ItemId, &str) -> Option<RecordId>>,
 }
-/// Where a Fiote Castle is placed: its Fiote, its thread, the Record it came from, and whether it
-/// is the compact Sand of one thread.
 pub struct Place {
     pub record: String,
     pub thread: String,
     pub source: String,
     pub compact: bool,
 }
-/// The Program places Fiote Castles.
 pub struct Placing(pub Rc<dyn Fn(&mut World, ItemId, Place)>);
-/// Whether the person asked for reduced motion: Appearance's setting, read tracked.
 pub struct ReducedMotion(pub Rc<dyn Fn(&mut World) -> bool>);
-/// The uids of the Records placed in the workspace the person is in, from the Program: the
-/// sidebar's "This workspace" filter sends them (the Cell cannot see placements).
 pub struct WorkspaceRecords(pub Rc<dyn Fn(&mut World) -> Vec<String>>);
-/// The most Record uids "This workspace" sends.
 const WORKSPACE_MAX: usize = 10_000;
-/// The picture at an absolute path on this computer (a participant's face), read once by the
-/// Program; `None` when it cannot be read. Other sources are fetched as any picture.
 pub struct Pictures(pub Rc<dyn Fn(&mut World, &str) -> Option<lince_content::image::ImageKey>>);
 
 pub const PREFIX: &str = "fiote.session ";
@@ -73,12 +56,9 @@ pub const MCP: &str = "fiote.mcp ";
 #[cfg(unix)]
 pub struct McpReply {
     pub clients: Value,
-    /// Populated only in response to the person's Copy button.
     pub clipboard: Option<Arc<str>>,
 }
 pub const WATCH: &str = "fiote.watch ";
-/// The sidebar's threads: a run that answers `fiote::config::Request::ThreadList` with this
-/// query as progress, again while it lives.
 pub const THREADS: &str = "fiote.threads ";
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct Watch {
@@ -90,11 +70,9 @@ pub const SPEECH: &str = "fiote.speech ";
 #[derive(Clone, PartialEq)]
 pub struct Status {
     pub visible: Value,
-    /// A thread's MCP token is available only through its Copy control, never as a visual label.
     pub tokens: BTreeMap<String, Arc<str>>,
 }
 
-/// The sections of Settings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Section {
     Providers,
@@ -107,7 +85,6 @@ pub(crate) enum Section {
     Advanced,
 }
 
-/// The page right of the sidebar. Settings replaces both columns.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Page {
     Conversation,
@@ -116,25 +93,20 @@ pub(crate) enum Page {
     Settings(Section),
 }
 
-/// The sidebar's query (`fiote::config::ThreadQuery`), with how the list is grouped.
 #[derive(Clone, Default, PartialEq, serde::Serialize)]
 struct Query {
     search: String,
     record: Option<String>,
     participant: Option<String>,
-    /// Only threads whose source Record this Protein (an Area's selection) selects.
     protein: Option<String>,
-    /// Only threads whose source Record is placed in the workspace the person is in: its uids.
     workspace: Option<Vec<String>>,
     open_work: bool,
     offset: usize,
     limit: usize,
-    /// Recent threads under their Records' titles.
     #[serde(skip)]
     group: bool,
 }
 
-/// A participant of a thread as the Cell reports it (`fiote::config::Participant`).
 #[derive(Clone, Default, PartialEq, serde::Deserialize)]
 #[serde(default)]
 struct Person {
@@ -145,16 +117,12 @@ struct Person {
     tint: u8,
     activity: String,
     replying: bool,
-    /// Where the picture is: an absolute path on this computer, or a source the Program fetches.
     picture: Option<String>,
-    /// Why their latest reply failed and what mends it, while their activity is failed.
     failure: Option<Failure>,
-    /// Messages wait for this Fiote, whatever it does now (true, or the waiting messages' ids).
     waiting: Value,
 }
 
 impl Person {
-    /// Messages wait for them: their activity says so, or the Cell marks them waiting.
     fn waited_for(&self) -> bool {
         self.activity == "waiting"
             || self.waiting == true
@@ -162,13 +130,10 @@ impl Person {
     }
 }
 
-/// Why a Fiote's reply failed and what mends it (`fiote::config::Failure`).
 #[derive(Clone, Default, PartialEq, serde::Deserialize)]
 #[serde(default)]
 struct Failure {
-    /// One sentence: "Its sign-in expired."
     reason: String,
-    /// "sign-in", "choose-model" or "retry".
     repair: String,
 }
 
@@ -178,8 +143,6 @@ impl Person {
     }
 }
 
-/// What keeps a Fiote from answering, in Settings' words (Fiote.md, Fiote | Ready · Working ·
-/// Off · Needs a provider): it may be Off and need a provider or a model at once.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Lacks {
     off: bool,
@@ -188,8 +151,6 @@ struct Lacks {
 }
 
 impl Lacks {
-    /// Fiote `id`'s, from a status with its dashboard (`fiotes[].dashboard`); `None` while it can
-    /// answer or its dashboard is not known. `no_account`: this computer has no account.
     fn of(s: &Value, id: &str, no_account: bool) -> Option<Lacks> {
         let f = array(&s["fiotes"])
             .iter()
@@ -206,7 +167,6 @@ impl Lacks {
             model,
         })
     }
-    /// "a provider" or "a model": what it needs besides being On.
     fn need(self) -> Option<&'static str> {
         if self.provider {
             Some("a provider")
@@ -216,8 +176,6 @@ impl Lacks {
             None
         }
     }
-    /// What is missing, in Settings' form: "Off · Needs a provider", "Off · Choose a model",
-    /// "Off", "Needs a provider", "Needs a model".
     fn state(self) -> String {
         match (self.off, self.need()) {
             (true, Some("a provider")) => "Off · Needs a provider".into(),
@@ -227,13 +185,9 @@ impl Lacks {
             (false, _) => "Needs a provider".into(),
         }
     }
-    /// The state after the name that leads it: "Lince Fiote · Off · Needs a provider".
     fn said(self, name: &str) -> String {
         format!("{name} · {}", self.state())
     }
-    /// Its repairs in `line`: **Connect a provider**, **Choose its model** or **Turn on** (its
-    /// Fiote page, where On lives), each named for `name`. The first is the main button when
-    /// `main`.
     fn repairs(
         self,
         p: &Rc<Panel>,
@@ -281,7 +235,6 @@ impl Lacks {
     }
 }
 
-/// A row of the sidebar (`fiote::config::ThreadRow`).
 #[derive(Clone, Default, PartialEq, serde::Deserialize)]
 #[serde(default)]
 struct Row {
@@ -296,13 +249,10 @@ struct Row {
     participants: Vec<Person>,
     words: String,
     preview: String,
-    /// For a side thread, the thread it was delegated from.
     parent_thread: Option<String>,
-    /// While Fiotes answer each other: the replies used and the most they may use.
     talk: Option<(u8, u8)>,
 }
 
-/// How urgent an activity is: lower first (`fiote::config::Activity`'s order).
 fn urgency(activity: &str) -> u8 {
     match activity {
         "mentioned" => 0,
@@ -315,14 +265,11 @@ fn urgency(activity: &str) -> u8 {
         _ => 7,
     }
 }
-/// Mentioned, asked or failed: the person is needed.
 fn needs_you(activity: &str) -> bool {
     urgency(activity) <= 2
 }
 
 impl Row {
-    /// What happens now in words: a failed reply says why, "Design couldn't answer. Its sign-in
-    /// expired.", as the conversation does.
     fn said(&self) -> String {
         let failed = self
             .participants
@@ -337,7 +284,6 @@ impl Row {
             _ => self.words.clone(),
         }
     }
-    /// "Design and Research are talking · 2 of 4" while Fiotes answer each other.
     fn talking(&self) -> Option<String> {
         let (used, limit) = self.talk?;
         let names: Vec<&str> = self
@@ -354,7 +300,6 @@ impl Row {
         };
         Some(format!("{who} are talking · {used} of {limit}"))
     }
-    /// The most urgent activity of its participants.
     fn activity(&self) -> &str {
         self.participants
             .iter()
@@ -364,21 +309,14 @@ impl Row {
     }
 }
 
-/// What a new thread starts from, kept while the person goes elsewhere.
 #[derive(Clone, Default, PartialEq)]
 struct Fresh {
     text: String,
-    /// The Record it goes in; empty for the Fiote's own threads.
     source: Option<String>,
-    /// The Fiotes and people who answer, unless `automatic`; none: no Fiote answers.
     to: Vec<String>,
     automatic: bool,
-    /// To was filled in from the person's defaults (Settings → Threads) for this draft.
     ready: bool,
-    /// One choice per Fiote: `fiote::config::ThreadChoice`.
     choices: BTreeMap<String, Value>,
-    /// Only for this draft. Remembering the last model must never copy this
-    /// setting into a different thread.
     chat_only: BTreeSet<String>,
 }
 
@@ -416,141 +354,86 @@ pub struct Panel {
     target_changed: Signal<()>,
     conversation: Signal<()>,
     live: Cell<u64>,
-    /// The subscription to the managed Fiote's Record that its Name and System prompt edit.
     profile_sub: Cell<Option<lince_content::bus::SubId>>,
-    /// The shown thread's Record (uid); empty for the Fiote's own threads.
     source: RefCell<String>,
-    /// The Record the Castle was opened from: where a new thread goes by default.
     origin: RefCell<String>,
-    /// The sidebar's threads and how many match its query.
     rows: Signal<Rc<Vec<Row>>>,
     total: Signal<usize>,
-    /// The Proteins the filters offer, as the list's answer names them: (id, title).
     proteins: Signal<Rc<Vec<(String, String)>>>,
-    /// The sidebar's list has had its first answer: until then it says it is loading.
     listed: Signal<bool>,
-    /// Pin or Unpin sent and not yet in the list: the rows show it already.
     pins: RefCell<BTreeMap<String, bool>>,
     query: Signal<Query>,
-    /// The person's Fiote defaults (Settings → Threads), saved with the placement.
     defaults: Signal<Value>,
-    /// This computer's accounts (`Status::accounts`), asked when a page needs them.
     accounts: Signal<Rc<Value>>,
-    /// Every Fiote's dashboard (`fiotes[].dashboard`: ready, its model) while New thread is open.
     dashboards: Signal<Option<Arc<Status>>>,
-    /// The compact Sand of one thread: no sidebar.
     compact: Cell<bool>,
-    /// Below 680 px the sidebar is a drawer over the page.
     drawer: Signal<bool>,
-    /// Where "←" in Settings returns, and the Settings section last open.
     before: Cell<Page>,
     section: Cell<Section>,
     fresh: RefCell<Fresh>,
-    /// A new thread's first message, sent once its thread is shown.
     first: RefCell<Option<(String, String)>>,
-    /// The shown thread's view.
     handle: RefCell<Option<ThreadHandle>>,
-    /// Faces moving now (at most eight).
     moving: Cell<u32>,
-    /// Put the caret in the message field when the conversation is next shown.
     focus: Cell<bool>,
-    /// The thread last marked read, while its row still says unread.
     marking: RefCell<String>,
-    /// The names linked with @ in the shown thread's message field now.
     mentioned: Signal<Vec<String>>,
-    /// The workspace access controls of the shown thread, from the Program.
     access: RefCell<Option<Rc<dyn Fn(&mut World, NodeIdx)>>>,
-    /// The local person's id, as the Cell reports it: their own messages have no face.
     me: Signal<String>,
-    /// The thread whose row holds the list's place in the Tab order; arrows move it.
     cursor: Signal<String>,
-    /// The threads' rows built now, and the row to take the keyboard once it is built.
     built: RefCell<BTreeMap<String, NodeIdx>>,
     want_row: RefCell<Option<String>>,
-    /// The sidebar's Search and New thread's message field while they are built.
     search: Cell<NodeIdx>,
     message: Cell<NodeIdx>,
-    /// The shown thread's title as its header last showed it: Settings' way back names it while
-    /// its row is not listed yet.
     title: RefCell<String>,
-    /// The button that opened the drawer: it takes the keyboard back when the drawer closes.
     drawer_button: Cell<NodeIdx>,
-    /// What takes the keyboard once its page is built again.
     refocus: Cell<Refocus>,
-    /// What the Settings pages keep while the Castle is open (drafts, the accounts, the open
-    /// Fiote).
     settings: settings::State,
 }
 
-/// What takes the keyboard once its page is built again.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Refocus {
     Nothing,
-    /// The sidebar's Search (Ctrl+F from Settings).
     Search,
-    /// The conversation's "…" (Escape from Thread details, which it opened).
     Menu,
 }
 
-/// The sidebar's width.
 const SIDEBAR: f32 = 240.0;
-/// Below this width the sidebar is a drawer.
 const NARROW: f32 = 680.0;
-/// Text that says less: the Sand background thirteen fifteenths of the way to Ink, so it keeps
-/// 4.5:1 on the sidebar and on a row under the pointer in every preset (Comfy Pink's is the
-/// lowest: `faces::tests`).
 const SECONDARY: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
     13,
 );
-/// The sidebar's ground, a little off the page's.
 const SIDE: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
     1,
 );
-/// A row or a button without an edge under the pointer: one step past the sidebar toward Ink,
-/// never the accent (Fiote.md: never fill a row with accent behind text).
 const HOVER: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
     2,
 );
-/// A thread row under the pointer: the page's own ground, one step from the sidebar's, so the
-/// row's secondary words keep their page contrast (Comfy Pink's would fall under 4.5:1 on a
-/// darker fill). Never the accent.
 const ROW_HOVER: u32 = look::SAND_FILL;
-/// A field's edge at rest, one strength everywhere: Settings' (the ground nine fifteenths of the
-/// way to Ink, 3:1 on the page in every preset). The accent marks only the selected row's bar,
-/// the keyboard's focus ring and the page's main button.
 const QUIET_EDGE: u32 = settings::parts::EDGE;
-/// A popover's edge: the hairline around it on the page.
 const POPOVER_EDGE: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
     3,
 );
-/// Send with nothing to send: a neutral ground under its secondary arrow.
 const IDLE_SEND: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
     3,
 );
-/// A field's edge on the sidebar, one step stronger than [`QUIET_EDGE`]: the sidebar's ground is
-/// a step toward Ink, and the edge keeps 3:1 on it (Comfy Pink's would not).
 const SIDE_EDGE: u32 = look::mixed(
     lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
     10,
 );
 
-/// A picker's marker and its size in px: the font's full triangle (its ▾ is a few px across at
-/// any size), 8–9 px wide.
 const MARKER: f32 = 12.;
 const MARKER_GLYPH: &str = "▼";
-/// Every one-line field's and picker's height in the item of node `at`: Search, In, To and the
-/// message, Settings' one height for its preset ([`settings::parts::value_height`]).
 fn follow_height(w: &mut World, node: NodeIdx, layout: LayoutStyle) {
     w.effect(move |w| {
         w.track_theme();
@@ -558,8 +441,6 @@ fn follow_height(w: &mut World, node: NodeIdx, layout: LayoutStyle) {
     });
 }
 
-/// Clip a label to a single line at the current scale. A clip applies to
-/// descendants, so it belongs on the label's parent.
 fn line_slot(w: &mut World, parent: NodeIdx, size: f32) -> NodeIdx {
     let layout = LayoutStyle::column().w(Sizing::Fill(1.)).clip();
     let slot = w.node(parent, NodeKind::Box, layout, Visual::NONE);
@@ -571,12 +452,8 @@ fn line_slot(w: &mut World, parent: NodeIdx, size: f32) -> NodeIdx {
     });
     slot
 }
-/// A picker's caption's width at its left ("In", "To"), so their fields start together.
 const CAPTION_W: f32 = 24.;
-/// A field's padding, as Settings' ([`settings::parts::field_layout`]): 10 at the sides, 6 above
-/// and below.
 const FIELD_PAD: [f32; 4] = [10., 6., 10., 6.];
-/// A field in Fiote: the quiet hairline and the controls' roundness, as Settings' fields.
 fn field_look() -> Visual {
     Visual {
         fill: 0,
@@ -586,8 +463,6 @@ fn field_look() -> Visual {
         shadow: None,
     }
 }
-/// A popover in Fiote: the page's own ground in every preset (Surface is another colour in some,
-/// Moss's brown), a hairline and the controls' roundness.
 fn popover_look() -> Visual {
     Visual {
         fill: look::SAND_FILL,
@@ -597,8 +472,6 @@ fn popover_look() -> Visual {
         shadow: None,
     }
 }
-/// A combo in Fiote's look: a field's quiet edge, its ▾ in secondary ink, large enough to read
-/// as the way to open it.
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
     follow_height(w, toggle, settings::parts::value_box(w, toggle));
@@ -611,7 +484,6 @@ fn quiet_combo(w: &mut World, toggle: NodeIdx) {
         w.set_text(marker, Arc::from(MARKER_GLYPH));
     }
 }
-/// A free box holds a field or its scroll area under the placeholder.
 fn holder(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -623,9 +495,6 @@ fn holder(w: &mut World, parent: NodeIdx) -> NodeIdx {
         Visual::NONE,
     )
 }
-/// Field `field`'s placeholder, `said` in secondary ink where its text starts, while it is empty.
-/// The words share the field's padding and edge width. A press reaches the
-/// field even when its viewport sits between it and the holder.
 fn placeholder(
     w: &mut World,
     holder: NodeIdx,
@@ -661,8 +530,6 @@ fn placeholder(
         },
     );
 }
-/// An icon-only button with no edge: `icon` in Ink, 18 px in a 30 px square, named and
-/// tooltipped `name`, a neutral tint under the pointer.
 fn icon_plain(
     w: &mut World,
     parent: NodeIdx,
@@ -682,8 +549,6 @@ fn icon_plain(
     pressable(w, b, name, f);
     b
 }
-/// A picker's line: `caption` at its left, outside the field ([`caption_left`]), then the field;
-/// returns the line.
 fn captioned(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
     let line = w.node(
         parent,
@@ -697,7 +562,6 @@ fn captioned(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
     caption_left(w, line, caption);
     line
 }
-/// "In", "To": a picker's caption at its left, as wide for each so their fields line up.
 fn caption_left(w: &mut World, line: NodeIdx, caption: &str) {
     w.label(
         line,
@@ -709,10 +573,6 @@ fn caption_left(w: &mut World, line: NodeIdx, caption: &str) {
         caption,
     );
 }
-/// The **To** picker in New thread and in a conversation alike, "To" outside it as In's caption:
-/// the field's quiet edge and height, a tint under the pointer, its marker at the end
-/// ([`picker_marker`]). Its content is centred with no padding above and below, so its 20 px
-/// faces never make it taller than [`follow_height`]. Returns the picker.
 fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = captioned(w, parent, "To");
     let layout = LayoutStyle::row()
@@ -733,7 +593,6 @@ fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
     );
     line
 }
-/// A picker's ▾, last in `line`.
 fn picker_marker(w: &mut World, line: NodeIdx) {
     w.label(
         line,
@@ -742,8 +601,6 @@ fn picker_marker(w: &mut World, line: NodeIdx) {
         MARKER_GLYPH,
     );
 }
-/// ⤢, open in full: a window's outline with its title bar, 16 px in a 30 px square with no edge
-/// (the icon set's arrows out of a box read as leaving).
 fn open_full(
     w: &mut World,
     parent: NodeIdx,
@@ -784,7 +641,6 @@ fn open_full(
     pressable(w, b, name, f);
     b
 }
-/// "…": three dots in the middle of a 30 px square, with no edge.
 fn more_button(
     w: &mut World,
     parent: NodeIdx,
@@ -815,8 +671,6 @@ fn more_button(
     pressable(w, b, name, f);
     b
 }
-/// Send: "↑" on the accent in a 30 px circle, the page's one main button, named `name`; muted
-/// while `ready` (tracked) says there is nothing to send.
 fn send_icon(
     w: &mut World,
     parent: NodeIdx,
@@ -859,8 +713,6 @@ fn send_icon(
     look::tip(w, b, &format!("{name} · Enter"), false);
     b
 }
-/// Words a person reads, as a label that a screen reader and the case driver read too: named by
-/// the words themselves.
 fn words(
     w: &mut World,
     parent: NodeIdx,
@@ -879,7 +731,6 @@ fn words(
     );
     n
 }
-/// Box `b` as a button named and tooltipped `name`, tinted under the pointer.
 fn pressable(w: &mut World, b: NodeIdx, name: &str, f: impl Fn(&mut World) + 'static) {
     look::make_button(w, b, Some(name.into()), f);
     look::tip(w, b, name, false);
@@ -894,7 +745,6 @@ fn pressable(w: &mut World, b: NodeIdx, name: &str, f: impl Fn(&mut World) + 'st
         },
     );
 }
-/// The page's one main button: the accent edge (Fiote.md, Look).
 fn main_button(
     w: &mut World,
     parent: NodeIdx,
@@ -927,8 +777,6 @@ fn named(name: &str, fields: Value) -> Value {
         json!({(name):fields})
     }
 }
-/// A button with no edge (edges are for fields, popovers and the main button): 14 px Ink, at
-/// least 30 high, a neutral tint while the pointer is over it.
 fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let n = w.label(
         parent,
@@ -950,7 +798,6 @@ fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'stat
     n
 }
 
-/// A model an account offers here.
 #[derive(Clone)]
 struct ModelOffer {
     account: String,
@@ -967,8 +814,6 @@ impl ModelOffer {
     }
 }
 
-/// What will answer now. Keep this separate from the saved thread choice:
-/// reading the Fiote's defaults or changing Chat only must never pin them.
 #[derive(Clone, PartialEq)]
 struct ThreadModel {
     account: String,
@@ -1012,8 +857,6 @@ impl ThreadModel {
         }
     }
 
-    /// Different endpoints can list the very same model. Never suggest that
-    /// switching accounts happened just because one disappeared from a list.
     fn index(&self, offers: &[ModelOffer]) -> Option<usize> {
         offers
             .iter()
@@ -1029,8 +872,6 @@ impl ThreadModel {
     }
 }
 
-/// New thread, Thread details and the Fiote editor all show the same
-/// accounts, with each account's starred models first.
 fn model_offers(accounts: &Value) -> Rc<[ModelOffer]> {
     let mut out = Vec::new();
     for a in array(accounts) {
@@ -1108,8 +949,6 @@ fn model_choices(
         .collect()
 }
 
-/// Keep the address that distinguishes two accounts with the same model in
-/// view. The full service name stays in the menu, search and tooltip.
 fn model_caption(model: &str, service: &str) -> Arc<str> {
     let address = service
         .strip_prefix("Custom endpoint · ")
@@ -1117,9 +956,6 @@ fn model_caption(model: &str, service: &str) -> Arc<str> {
     format!("{model} · {address}").into()
 }
 
-/// Use the same searchable rows as Settings. A long account address can
-/// wrap there without running into the next choice. The closed field stays
-/// one line with a tooltip and the complete accessible value.
 fn thread_model_picker(
     panel: &Rc<Panel>,
     w: &mut World,
@@ -1165,7 +1001,6 @@ fn thread_model_picker(
     }
 }
 
-/// Only the native model connection can withhold tools from a reply.
 fn uses_model(accounts: &Value, fiote: &str) -> bool {
     array(accounts).iter().any(|account| {
         text(account, "route") == "model" && array(&account["used_by"]).iter().any(|id| id == fiote)
@@ -1198,7 +1033,6 @@ fn workspace_scope(shares_view: bool) -> &'static str {
     }
 }
 
-/// A page's heading, 20 px.
 fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     let n = w.label(
         parent,
@@ -1216,7 +1050,6 @@ fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     );
     n
 }
-/// A page under the frame: one scroll area, its column at most 720 wide.
 fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let scroll = w.node(
         parent,
@@ -1238,7 +1071,6 @@ fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
         Visual::NONE,
     )
 }
-/// The first words of `s`, cut at a word, at most 60 characters: a new thread's title.
 fn first_words(s: &str) -> String {
     let mut out = String::new();
     for word in s.split_whitespace() {
@@ -1256,7 +1088,6 @@ fn first_words(s: &str) -> String {
     }
     out
 }
-/// The first control under `root` that takes the keyboard, depth first.
 fn first_focusable(w: &World, root: NodeIdx) -> Option<NodeIdx> {
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
@@ -1269,9 +1100,6 @@ fn first_focusable(w: &World, root: NodeIdx) -> Option<NodeIdx> {
     }
     None
 }
-/// The Castle's own keys ([`Panel::shortcut`]) wherever the keyboard is inside it: on its root,
-/// for what a focused control leaves, and on each of its text fields once it takes the keyboard,
-/// after the field's own keys (a text field never leaves a key to the root).
 fn keys(p: &Rc<Panel>, w: &mut World, root: NodeIdx) {
     use lince_content::vocab::Mods;
     let panel = p.clone();
@@ -1313,13 +1141,10 @@ fn keys(p: &Rc<Panel>, w: &mut World, root: NodeIdx) {
         });
     });
 }
-/// No Shift, Ctrl, Alt or logo key held (the lock keys may be on).
 fn bare(mods: lince_content::vocab::Mods) -> bool {
     use lince_content::vocab::Mods;
     mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER) == 0
 }
-/// The recipient list stays open for multiple selections. A second click on
-/// its own anchor or Escape there must dismiss it even before rows take focus.
 fn recipient_toggle(
     p: &Panel,
     w: &mut World,
@@ -1369,10 +1194,6 @@ fn recipient_toggle(
     });
 }
 
-/// A popover for control `anchor`, built by `build` under its root (given the way to close it;
-/// it returns what it built). Its first control takes the keyboard, Up and Down move between its
-/// controls, and Escape closes it; closing gives the keyboard back to `anchor` unless the person
-/// went elsewhere. `closed` runs when it closes, whatever closed it.
 fn popover(
     w: &mut World,
     anchor: NodeIdx,
@@ -1383,8 +1204,6 @@ fn popover(
 ) -> Option<ItemId> {
     popover_at(w, anchor, anchor, title, size, build, closed)
 }
-/// A popover for control `anchor` placed under node `at`, its left edge at `at`'s: [`end`] makes
-/// one whose right edge is a control's right edge, so it opens inside the Castle.
 fn popover_at(
     w: &mut World,
     anchor: NodeIdx,
@@ -1493,10 +1312,6 @@ fn popover_at(
     open.set(popup);
     popup
 }
-/// Wraps a control `side` px square, built by `make` in what it is given, with an unseen node
-/// for each of `widths`, that wide, whose right edge is the control's and whose top is its
-/// bottom: a popover [`popover_at`] one of them opens leftward from the control's right edge,
-/// inside the Castle.
 fn end<const N: usize>(
     w: &mut World,
     parent: NodeIdx,
@@ -1527,7 +1342,6 @@ fn end<const N: usize>(
     });
     (control, at)
 }
-/// Up and Down move between `controls`, in their order.
 fn arrows(w: &mut World, controls: &[NodeIdx]) {
     use lince_content::{text::keys::keysym, vocab::Mods};
     let all: Rc<[NodeIdx]> = Rc::from(controls);
@@ -1546,7 +1360,6 @@ fn arrows(w: &mut World, controls: &[NodeIdx]) {
         ));
     }
 }
-/// Whether node `n` is `root` or lies under it.
 fn under(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
     loop {
         if n == root {
@@ -1637,8 +1450,6 @@ impl Panel {
     pub fn target(&self) -> (String, String) {
         (self.record.borrow().clone(), self.thread.borrow().clone())
     }
-    /// The default Record for new threads and the parent of the current
-    /// thread may both differ from the Fiote selected in Settings.
     pub fn kept(&self, w: &World) -> (String, String, bool, String) {
         let defaults = w.peek(self.defaults).unwrap_or(Value::Null);
         (
@@ -1652,7 +1463,6 @@ impl Panel {
             },
         )
     }
-    /// Restore the parent before the title field subscribes to its threads.
     pub fn restore(
         &self,
         w: &mut World,
@@ -1669,27 +1479,20 @@ impl Panel {
         }
         self.sync_routing(w);
     }
-    /// `/connect` at the point of need: Connect a provider, then back to the page it came from.
     pub fn connect_provider(self: &Rc<Self>, w: &mut World) {
         settings::connect(self, w);
     }
-    /// Draws the shown thread's workspace access controls (share the sketch view, stop sharing,
-    /// revoke): the strip asks with them and the mark under the title opens them.
     pub fn workspace_controls(&self, controls: Rc<dyn Fn(&mut World, NodeIdx)>) {
         self.access.replace(Some(controls));
     }
-    /// The names linked with @ in the shown thread's message field: the To line adds them.
     pub fn mentions(&self, w: &mut World, names: Vec<String>) {
         w.set(self.mentioned, names);
     }
-    /// The Castle's entries in a thread's message tools: a voice conversation.
     pub fn message_tools(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         self.operator_button(w, parent, "Voice conversation", |p, w| {
             p.start_conversation(w)
         });
     }
-    /// "Waits for Design" under message `message` (its uid) while it waits for Fiotes
-    /// (`status.waiting`: one entry per message and Fiote); empty when it does not. Tracked.
     pub fn waits(&self, w: &mut World, message: &str) -> String {
         w.get(self.redraw);
         let data = self.data.borrow().clone();
@@ -1719,8 +1522,6 @@ impl Panel {
             format!("Waits for {}", names.join(", "))
         }
     }
-    /// When a message was written (RFC 3339), for its author line: the time today, else the
-    /// day and time.
     pub fn when(&self, at: &str) -> String {
         let utc = chrono::DateTime::parse_from_rfc3339(at)
             .map(|t| t.with_timezone(&chrono::Utc))
@@ -1738,20 +1539,14 @@ impl Panel {
             t.format("%-d %b %H:%M").to_string()
         }
     }
-    /// The Castle opens at New thread for the Record it came from.
     pub fn open_new(self: &Rc<Self>, w: &mut World) {
         let origin = self.origin.borrow().clone();
         self.fresh.borrow_mut().source = (!origin.is_empty()).then_some(origin);
         self.open_page(w, Page::NewThread);
     }
-    /// The caret goes to the message field when the conversation is next shown.
     pub fn focus_composer(&self) {
         self.focus.set(true);
     }
-    /// The Castle's own keys while the keyboard is inside it, after the focused control's own:
-    /// Ctrl+F goes to Search and Ctrl+N to New thread (no command of the Program uses either),
-    /// and Escape closes Thread details, giving the keyboard back to the "…" that opened it, and
-    /// goes back on a Settings page ([`settings::escape`]).
     fn shortcut(self: &Rc<Self>, w: &mut World, ks: u32, mods: lince_content::vocab::Mods) -> bool {
         use lince_content::{text::keys::keysym, vocab::Mods};
         let ctrl = mods.has(Mods::CTRL)
@@ -1791,7 +1586,6 @@ impl Panel {
             _ => false,
         }
     }
-    /// The keyboard to Search: back from Settings first, or out of the drawer.
     fn find(self: &Rc<Self>, w: &mut World, page: Page) -> bool {
         if self.compact.get() {
             return false;
@@ -1824,7 +1618,6 @@ impl Panel {
         extra["record"] = self.record.borrow().clone().into();
         extra
     }
-    /// A secondary button: no edge until the pointer is over it (Fiote.md, Look).
     fn button(
         self: &Rc<Self>,
         w: &mut World,
@@ -1835,7 +1628,6 @@ impl Panel {
         let p = self.clone();
         plain(w, row, label, move |w| act(&p, w));
     }
-    /// A secondary button that only the person at this computer may press.
     fn operator_button(
         self: &Rc<Self>,
         w: &mut World,
@@ -1850,9 +1642,6 @@ impl Panel {
     fn call(self: &Rc<Self>, w: &mut World, name: &str, fields: Value) {
         self.request(w, PREFIX, named(name, fields));
     }
-    /// A request whose reply is a part of the status (a mark, a new thread, the accounts): it
-    /// never replaces what the pages show; `done` takes the reply's visible status, or `None`
-    /// when it failed (the status line says why) or stopped.
     fn quiet(
         self: &Rc<Self>,
         w: &mut World,
@@ -1994,28 +1783,22 @@ impl Panel {
             w.notify(self.redraw.id);
         }
     }
-    /// Whether the Castle is shown in full now (its item is live), tracked: a hidden Castle asks
-    /// the Cell for nothing and moves nothing. A memo, so zooming alone wakes nobody.
     fn shown(&self, w: &mut World) -> lince_content::reactive::Memo<bool> {
         let item = self.item;
         w.memo(move |w| w.item_demand(item).0 == lince_content::vocab::Lod::Live)
     }
-    /// The local person's id from a status (`me`), when it names one.
     fn know_me(&self, w: &mut World, s: &Value) {
         let me = text(s, "me");
         if !me.is_empty() && w.peek(self.me).as_deref() != Some(me) {
             w.set(self.me, me.to_owned());
         }
     }
-    /// Match the question's responder in this Cell, even when people share a name.
     pub fn is_local_person(&self, w: &mut World, participant: &str) -> bool {
         !participant.is_empty() && w.get(self.me) == participant
     }
-    /// Settings → Providers: `/connect`, `/login` and a Record's account entry.
     pub fn open_account(self: &Rc<Self>, w: &mut World) {
         self.open_page(w, Page::Settings(Section::Providers));
     }
-    /// Shows `page`; Settings remembers what it replaced, for its "←".
     fn open_page(self: &Rc<Self>, w: &mut World, page: Page) {
         let now = w.peek(self.page).unwrap_or(Page::NewThread);
         if let Page::Settings(section) = page {
@@ -2031,7 +1814,6 @@ impl Panel {
         w.set(self.drawer, false);
         w.set(self.page, page);
     }
-    /// Shows thread `thread` of Record `source` (empty: the Fiote's own) and marks it read.
     fn open_thread(self: &Rc<Self>, w: &mut World, source: &str, thread: &str) {
         self.source.replace(source.into());
         if *self.thread.borrow() != thread {
@@ -2046,7 +1828,6 @@ impl Panel {
         self.open_page(w, Page::Conversation);
         self.mark(w, thread, None);
     }
-    /// Marks thread `thread` read, and pins or unpins it.
     fn mark(self: &Rc<Self>, w: &mut World, thread: &str, pinned: Option<bool>) {
         if thread.is_empty() {
             return;
@@ -2083,7 +1864,6 @@ impl Panel {
             },
         );
     }
-    /// Shows thread `thread` pinned or not in the sidebar's rows.
     fn pin_rows(&self, w: &mut World, thread: &str, pinned: bool) {
         let rows = w.peek(self.rows).unwrap_or_default();
         if !rows
@@ -2104,7 +1884,6 @@ impl Panel {
             .collect();
         w.set(self.rows, Rc::new(rows));
     }
-    /// The desktop may still have a decision pending or an edit queued.
     fn interrupt_workspace(&self, w: &mut World, target: Option<(&str, &str)>) {
         if w.cell_source(self.item).is_none()
             && let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>()
@@ -2112,7 +1891,6 @@ impl Panel {
             (grants.stop)(w, target);
         }
     }
-    /// `/stop-all`: every Fiote reply, waiting run and outside access stops.
     pub fn stop_all(self: &Rc<Self>, w: &mut World) {
         self.interrupt_workspace(w, None);
         self.quiet(w, "StopAll", Value::Null, |p, w, reply| {
@@ -2124,7 +1902,6 @@ impl Panel {
             }
         });
     }
-    /// Asks this computer's accounts for a page that offers their models.
     fn ask_accounts(self: &Rc<Self>, w: &mut World) {
         self.quiet(w, "Accounts", Value::Null, |p, w, reply| {
             if let Some(s) = reply {
@@ -2132,8 +1909,6 @@ impl Panel {
             }
         });
     }
-    /// The person writes in the shown thread, or stopped; nothing when their defaults say others
-    /// do not see it.
     pub fn writing(self: &Rc<Self>, w: &mut World, writing: bool) {
         let shown = w.peek(self.defaults).unwrap_or(Value::Null)["writing"] != false;
         let thread = self.thread.borrow().clone();
@@ -2147,8 +1922,6 @@ impl Panel {
             |_, _, _| (),
         );
     }
-    /// The strip above the shown thread's composer: what waits for the person, one at a time.
-    /// `access` draws the workspace access the thread asked for, when it asked.
     pub fn asking(
         self: &Rc<Self>,
         w: &mut World,
@@ -2157,21 +1930,16 @@ impl Panel {
     ) {
         strip::mount(self, w, parent, access);
     }
-    /// The line under the last message: who is writing or working.
     pub fn activity_line(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         conversation::activity(self, w, parent);
     }
-    /// Stop beside Send while a Fiote replies: one reply stops at once, several open their names
-    /// and Stop all.
     pub fn stop_button(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
         conversation::stop(self, w, parent);
     }
-    /// A message author's face in the shown thread, `size` px.
     pub fn author_face(self: &Rc<Self>, w: &mut World, parent: NodeIdx, author: &str, size: f32) {
         faces::author(self, w, parent, author, size);
     }
 
-    /// The chooser reacts to a connected session's advertised commands for this thread only.
     pub fn commands(&self, w: &mut World) -> Vec<(String, String, String, String)> {
         w.get(self.redraw);
         let data = self.data.borrow();
@@ -2215,7 +1983,6 @@ impl Panel {
             })
             .collect()
     }
-    /// The shown thread's outside access and its account-private details (Thread details).
     pub fn thread_controls(self: &Rc<Self>, w: &mut World, body: NodeIdx) {
         let note = self.status;
         look::status(w, body, "Fiote conversation status", move |w| w.get(note));
@@ -2282,8 +2049,6 @@ impl Panel {
         });
     }
 
-    /// Unsubmitted text survives a status change and page navigation. Passwords never enter
-    /// the placement's settings or accessibility tree.
     fn input(
         self: &Rc<Self>,
         w: &mut World,
@@ -2371,8 +2136,6 @@ impl Panel {
         w.notify(self.redraw.id);
         w.notify(self.target_changed.id);
     }
-    /// The frame: the sidebar (threads, or Settings' sections) and the page beside it. Below
-    /// 680 px, and in the compact Sand, the sidebar is a drawer over the page.
     pub fn builder(self: &Rc<Self>) -> Builder {
         let p = self.clone();
         Rc::new(move |w, _, root| {
@@ -2537,7 +2300,6 @@ impl Panel {
     }
 }
 
-/// Exercise the real controls, text shaping, layout and hit testing without a Cell.
 #[cfg(test)]
 fn test_stage(size: [f32; 2], build: Builder) -> lince_content::harness::StageDouble {
     use lince_content::{

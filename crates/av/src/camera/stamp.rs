@@ -1,8 +1,3 @@
-//! The Linux camera backend returns the V4L2 monotonic timestamp translated
-//! to wall time with two clock reads inside frame(). Bracket that call, before
-//! decoding. A buffered frame may predate the entire call. The gap between
-//! the backend's clock reads can be as large as the call itself.
-
 use lince_wire::time::Ns;
 
 #[derive(Clone, Copy)]
@@ -29,8 +24,6 @@ pub(super) struct Mapping {
 }
 
 impl Mapping {
-    /// Midpoint and maximum absolute error on the receiver's monotonic
-    /// clock. These bounds concern the driver stamp, not optical latency.
     pub(super) fn map(
         &mut self,
         before: Option<Clocks>,

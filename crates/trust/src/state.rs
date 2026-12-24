@@ -1,8 +1,3 @@
-//! What a Trust Castle keeps apart from its rows: the form as typed, the Cell's replies, the one
-//! question under way and the remote job being followed. Rows are built from it and read it; it
-//! lives while the item exists, built or not, and nothing in it is saved (drafts and results are
-//! private).
-
 use crate::form::{
     F, FLAGS, Form, Lists, MAX_RULES, Rule, Scope, T, TEXTS, patch_flags, patch_rules, patch_texts,
 };
@@ -21,13 +16,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-/// Runs when the user changes a text (never for a text the component sets).
 type Typed = Rc<dyn Fn(&mut World, usize)>;
 
-/// The form's texts, as typed: kept while their fields are not built.
 pub struct Texts {
     cells: RefCell<Vec<Arc<str>>>,
-    /// The field that shows each text, while one is built.
     nodes: RefCell<Vec<NodeIdx>>,
     typed: RefCell<Option<Typed>>,
 }
@@ -53,7 +45,6 @@ impl Texts {
         self.cells.borrow().clone()
     }
 
-    /// Sets a text: its field shows it at once when it is built. Not a change the user typed.
     pub fn set(&self, w: &mut World, i: usize, text: &str) {
         match self.cells.borrow_mut().get_mut(i) {
             Some(c) if &**c != text => *c = Arc::from(text),
@@ -65,7 +56,6 @@ impl Texts {
         }
     }
 
-    /// Makes field `f` the one that shows and edits text `i`.
     fn bind(self: &Rc<Self>, w: &mut World, f: NodeIdx, i: usize) {
         if let Some(n) = self.nodes.borrow_mut().get_mut(i) {
             *n = f;
@@ -95,8 +85,6 @@ impl Texts {
         });
     }
 
-    /// A caption above the field of text `t`; the caption is the field's name. A text that takes
-    /// more than 4,096 characters gets a field of several lines.
     pub fn input(self: &Rc<Self>, w: &mut World, parent: NodeIdx, t: T, caption: &str) -> NodeIdx {
         let i = t as usize;
         let max = TEXTS[i].2;
@@ -166,11 +154,9 @@ impl Texts {
     }
 }
 
-/// The form's conditions, each under an id of its own so its rows stay while others come and go.
 pub struct Rules {
     list: RefCell<Vec<(u32, Rule)>>,
     next: Cell<u32>,
-    /// Counts what changes outside a condition's own text fields.
     pub rev: Signal<u32>,
 }
 
@@ -180,7 +166,6 @@ impl Rules {
         w.set(self.rev, rev.wrapping_add(1));
     }
 
-    /// The conditions of `scopes`, in order; tracked.
     pub fn ids(&self, w: &mut World, scopes: &[Scope]) -> Vec<u32> {
         let _ = w.get(self.rev);
         self.list
@@ -191,7 +176,6 @@ impl Rules {
             .collect()
     }
 
-    /// Condition `id` and its number among all (from 1).
     pub fn get(&self, id: u32) -> Option<(usize, Rule)> {
         self.list
             .borrow()
@@ -223,8 +207,6 @@ impl Rules {
     }
 }
 
-/// What asking around keeps: the questions reviewed, the local analysis beside them, the job, its
-/// progress, the original opened and the merged check.
 pub struct Remote {
     pub review: Signal<Snapshot>,
     pub local: Signal<Snapshot>,
@@ -232,11 +214,9 @@ pub struct Remote {
     pub progress: Signal<Snapshot>,
     pub document: Signal<Snapshot>,
     pub verified: Signal<Snapshot>,
-    /// The run that follows the job, while it is under way.
     pub run: Signal<Option<MutationId>>,
 }
 
-/// The pages of the long texts and lists shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum Page {
@@ -247,7 +227,6 @@ pub enum Page {
     Verified,
 }
 
-/// The sections of the panel; one is shown at a time.
 pub const SECTIONS: [&str; 9] = [
     "Contacts",
     "Paths",
@@ -260,7 +239,6 @@ pub const SECTIONS: [&str; 9] = [
     "Recipes",
 ];
 
-/// A section by its place in [`SECTIONS`].
 pub mod section {
     pub const CONTACTS: usize = 0;
     pub const ANALYSIS: usize = 2;
@@ -269,24 +247,17 @@ pub mod section {
     pub const CLAIMS: usize = 7;
 }
 
-/// What a castle opened for something does once the identity choices are known.
 #[derive(Clone, Debug, PartialEq)]
 enum Step {
     Analyze,
     OpenSnapshot(J),
 }
 
-/// What a Trust Castle is opened for, by another component.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Opening {
-    /// A Person's or an Organ's permitted Transfer experience: analysed at once.
     Subject { organ: bool, uid: Arc<str> },
-    /// A profile's signed claim (the document's JSON text), to inspect and check independently.
     Claim(Arc<str>),
-    /// An Organ's owner identity, to compare or recover.
     OrganRoot(Arc<str>),
-    /// Sharing one piece of evidence: the Record, its kind (0 receipt, 1 contact, 2 claim) and
-    /// whether a recipe's changing outputs are meant.
     Serving {
         record: Arc<str>,
         kind: u8,
@@ -295,7 +266,6 @@ pub enum Opening {
 }
 
 impl Opening {
-    /// As one line of text (a saved setting, an event's payload).
     pub fn to_text(&self) -> String {
         match self {
             Opening::Subject { organ, uid } => {
@@ -338,7 +308,6 @@ impl Opening {
     }
 }
 
-/// One castle's kept state.
 pub struct State {
     pub item: ItemId,
     scope: ScopeId,
@@ -346,24 +315,16 @@ pub struct State {
     flags: Vec<Signal<usize>>,
     pub rules: Rc<Rules>,
     pub lists: Signal<Rc<Lists>>,
-    /// The identity choices.
     pub context: Signal<Snapshot>,
-    /// The Cell's newest reply that is a result to read.
     pub result: Signal<Snapshot>,
-    /// The disclosure, the claim and the recipe reviewed before signing: at most one at a time.
     pub reviews: [Signal<Snapshot>; 3],
     pub remote: Remote,
     pub notice: Signal<Arc<str>>,
-    /// The question under way and whether it is long work.
     pub pending: Signal<Option<(MutationId, bool)>>,
-    /// Counts the draft's changes: an answer to an older draft is dropped.
     generation: Cell<u64>,
     pub section: Signal<usize>,
-    /// The one section shown alone, as the old castle opened for an Organ's owner identity or a
-    /// Record's evidence sharing; `None`: the full trust analysis, every section.
     pub focus: Signal<Option<usize>>,
     pages: [Signal<usize>; 5],
-    /// The claim checks made, each with the form it was made under.
     checks: RefCell<Vec<(String, Snapshot)>>,
     steps: RefCell<Vec<Step>>,
     asked_context: Cell<bool>,
@@ -375,7 +336,6 @@ pub const REVIEW_CONTACT: usize = 0;
 pub const REVIEW_CLAIM: usize = 1;
 pub const REVIEW_RECIPE: usize = 2;
 
-/// A refusal's plain reason, without the backend's category in front.
 pub fn plain(reason: &str) -> &str {
     let mut r = reason;
     loop {
@@ -441,8 +401,6 @@ impl State {
         }
     }
 
-    /// Once, in the state's own scope: typing counts as a change of the draft, and the remote
-    /// job's run is followed whether or not the panel has rows.
     pub fn wire(self: &Rc<Self>, w: &mut World) {
         if self.wired.replace(true) {
             return;
@@ -464,7 +422,6 @@ impl State {
         });
     }
 
-    /// Choice `f`'s state, tracked.
     pub fn flag(&self, w: &mut World, f: F) -> usize {
         w.get(self.flags[f as usize])
     }
@@ -489,12 +446,10 @@ impl State {
         w.set(self.notice, Arc::from(msg));
     }
 
-    /// The acting Person, as typed or as the Cell named it.
     pub fn person(&self) -> Arc<str> {
         self.texts.get(T::Person)
     }
 
-    /// The form as it stands, untracked.
     pub fn form(&self, w: &World) -> Form {
         Form {
             texts: self.texts.all(),
@@ -504,7 +459,6 @@ impl State {
         }
     }
 
-    /// Takes a patch of the form (a reply that fills fields). Not a change of the draft.
     pub fn apply_patch(&self, w: &mut World, patch: &J) {
         for (i, text) in patch_texts(patch) {
             self.texts.set(w, i, text);
@@ -534,9 +488,6 @@ impl State {
         w.set(self.remote.review, Snapshot::default());
     }
 
-    /// The draft changed: the reviews no longer describe it, an answer still to come is for an
-    /// older draft, and a remote job is forgotten (closing or changing the view cancels it).
-    /// With `clear_result` the result shown goes too.
     pub fn touch(self: &Rc<Self>, w: &mut World, clear_result: bool) {
         self.generation.set(self.generation.get().wrapping_add(1));
         self.clear_reviews(w);
@@ -547,7 +498,6 @@ impl State {
         }
     }
 
-    /// The user changed text `i`.
     fn typed(self: &Rc<Self>, w: &mut World, i: usize) {
         if i == T::Person as usize {
             let person = self.person();
@@ -561,7 +511,6 @@ impl State {
         self.touch(w, !keeps || identity);
     }
 
-    /// Everything but the acting Person back to a new castle's.
     pub fn clear_scope(self: &Rc<Self>, w: &mut World) {
         for (i, t) in TEXTS.iter().enumerate() {
             if i != T::Person as usize {
@@ -595,7 +544,6 @@ impl State {
         self.touch(w, true);
     }
 
-    /// The acting Person chosen from the profiles.
     pub fn choose_person(self: &Rc<Self>, w: &mut World, person: &str) {
         let now = self.person();
         if !now.is_empty() && &*now != person {
@@ -619,7 +567,6 @@ impl State {
         }
     }
 
-    /// Adds a condition (at most 64 per scope).
     pub fn add_rule(self: &Rc<Self>, w: &mut World, scope: Scope, exclusion: bool) {
         let count = self
             .rules
@@ -646,21 +593,18 @@ impl State {
         self.touch(w, true);
     }
 
-    /// A condition's choice changed (its texts change through [`Rules::edit`] and `touch`).
     pub fn change_rule(self: &Rc<Self>, w: &mut World, id: u32, f: impl FnOnce(&mut Rule)) {
         self.rules.edit(id, f);
         self.rules.bump(w);
         self.touch(w, true);
     }
 
-    /// The identity choices are asked for once, when the panel is first built.
     pub fn bootstrap(self: &Rc<Self>, w: &mut World) {
         if !self.asked_context.replace(true) {
             self.ask(w, What::Context, J::Null);
         }
     }
 
-    /// What the castle was opened for (by another component).
     pub fn open(self: &Rc<Self>, w: &mut World, opening: &Opening) {
         let subject = |s: &Rc<State>, w: &mut World, organ: bool, uid: &str| {
             s.texts.set(w, T::Contact as usize, uid);
@@ -708,7 +652,6 @@ impl State {
         }
     }
 
-    /// Asks the Cell. One question at a time: the next waits for the answer (or for Stop).
     pub fn ask(self: &Rc<Self>, w: &mut World, what: What, arg: J) {
         if w.peek(self.pending).flatten().is_some() {
             self.say(w, "Wait for the current request");
@@ -732,7 +675,6 @@ impl State {
         w.on_run_end(id, move |w, state| me.ended(w, what, generation, state));
     }
 
-    /// Stop: the question under way ends at the Cell's next check.
     pub fn stop(&self, w: &mut World) {
         if let Some((id, _)) = w.peek(self.pending).flatten() {
             w.stop(id);
@@ -765,7 +707,6 @@ impl State {
         }
     }
 
-    /// A reply of the Cell.
     fn receive(self: &Rc<Self>, w: &mut World, result: J) {
         if let Some(patch) = result.get("form") {
             self.apply_patch(w, patch);
@@ -868,7 +809,6 @@ impl State {
         }
     }
 
-    /// The newest claim check made of `document` under the form as it stands, if any.
     pub fn cached_check(&self, w: &World, document: &J) -> Option<Snapshot> {
         let form = self.form(w).to_json().to_string();
         self.checks
@@ -879,7 +819,6 @@ impl State {
             .map(|(_, c)| c.clone())
     }
 
-    /// A reply about the remote questions or their job.
     fn remote_reply(&self, w: &mut World, result: Snapshot) {
         let r = &self.remote;
         match result["kind"].as_str().unwrap_or("") {
@@ -931,7 +870,6 @@ impl State {
         w.set(r.progress, result);
     }
 
-    /// Starts the reviewed remote questions: a run that follows the job until it rests.
     pub fn start_remote(self: &Rc<Self>, w: &mut World) {
         let review = w.peek(self.remote.review).unwrap_or_default();
         if !review.is_object() {
@@ -956,7 +894,6 @@ impl State {
         w.set(self.remote.run, Some(id));
     }
 
-    /// The remote job's run reported or ended.
     fn followed(self: &Rc<Self>, w: &mut World, state: &RunState) {
         match state {
             RunState::Running(p) | RunState::Stopping(p) => {
@@ -990,8 +927,6 @@ impl State {
         w.set(r.run, None);
     }
 
-    /// Forgets the remote job, if there is one: its run is stopped (the Cell forgets the job with
-    /// it), or, when the run has ended, the Cell is told to forget it. What it collected goes.
     pub fn drop_remote(&self, w: &mut World) {
         let job = w.peek(self.remote.job).flatten();
         match w.peek(self.remote.run).flatten() {
@@ -1013,7 +948,6 @@ impl State {
         }
     }
 
-    /// Opens a Record by its uid (the Program places its full view).
     pub fn open_record(&self, w: &mut World, uid: &str) {
         w.emit(self.scope, self.open_record, Rc::new(Arc::<str>::from(uid)));
     }

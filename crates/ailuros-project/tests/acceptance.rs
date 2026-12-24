@@ -1,6 +1,3 @@
-//! Stage 20's `acceptance_intervals`, stage 21's `storage_schedule`, the three-outcome
-//! agreement interval and stage 17's double-counted thermal input.
-
 use lince_ailuros_project::acceptance::{Change, Criterion, Limit, Method, evaluate};
 use lince_ailuros_project::check::Status;
 use lince_ailuros_project::coupled::balance;
@@ -43,8 +40,6 @@ fn criterion(id: &str) -> Criterion {
     }
 }
 
-/// `acceptance_intervals`: the Record's three registration examples plus a missing sample give
-/// pass, fail, inconclusive and unrun respectively.
 #[test]
 fn acceptance_intervals() {
     let project = ProjectId("head".to_string());
@@ -150,8 +145,6 @@ fn acceptance_intervals() {
     assert_eq!(floor.decide((0.0017, 0.0021)), Status::Inconclusive);
 }
 
-/// `storage_schedule`: the same 4 Wh offered before and after a noon demand gives two different
-/// closing states, and a 6 Wh morning offer leaves 2 Wh unused.
 #[test]
 fn storage_schedule() {
     const NOON: u64 = 12 * 3600;
@@ -262,8 +255,6 @@ fn storage_schedule() {
     assert_eq!(confirmed[0].unit_serial.as_deref(), Some("pack-0004"));
 }
 
-/// The three-outcome interval rule of a prediction against a reading: 2.510 V is inside,
-/// 2.530 V is outside and 2.525 V straddles 2.475..=2.525 V.
 #[test]
 fn agreement_has_three_outcomes() {
     let prediction = Prediction {
@@ -321,7 +312,6 @@ fn agreement_has_three_outcomes() {
     );
 }
 
-/// A double-counted thermal input produces an explicit balance failure.
 #[test]
 fn balance_rejects_a_double_counted_thermal_input() {
     assert!(
@@ -347,7 +337,6 @@ fn balance_rejects_a_double_counted_thermal_input() {
     assert!((short.residual_j - 0.8).abs() <= 1e-9);
 }
 
-/// The Record's `divider-op.json` reads and writes back byte for byte.
 #[test]
 fn divider_check_round_trips() {
     const DECK: &str = r#"{
@@ -394,7 +383,6 @@ fn divider_check_round_trips() {
     );
 }
 
-/// Invalidation follows what a result actually read, and a pass is withheld rather than inferred.
 #[test]
 fn invalidation_and_withheld_passes() {
     let project = ProjectId("head".to_string());

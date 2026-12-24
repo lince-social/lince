@@ -1,5 +1,3 @@
-//! Per-query Record links and breadth-first projection.
-
 use std::{
     collections::{HashMap, HashSet},
     mem::swap,

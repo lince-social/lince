@@ -1,31 +1,3 @@
-//! The session's circuit, compiled for the bench (Ailuros Workbench, "Compile the selected
-//! topology and part models into the native network groups in 13. Reuse
-//! `crates/network-instruments/src/probe.rs`, `capture.rs`, `watch.rs` and `diagnosis.rs`. Keep one
-//! authoritative solve per connected group. Views subscribe to committed samples. Resizing a view
-//! or opening a second meter display cannot run a second circuit or duplicate an electrical
-//! load.").
-//!
-//! | Sentence | Where |
-//! | --- | --- |
-//! | The selected topology | [`topology`]: the session's sheet and hierarchy ([`Sheet::of`], `hierarchy.rs`), its partition As drawn, the bench's contact groups As wired, the board's copper islands As routed, each by terminal identity |
-//! | Part models | [`expand_models`]: each `assembly/model-selections.json` selection, its model ports resolved through the occurrence's binding records to sheet pins, expanded by `lince-mixed-signal`'s behavior evaluator in place of whatever the sheet's fields gave the part |
-//! | Into the native network groups in 13 | [`Live::build`]: 13's own compiler (`compiled::compile_with`), the same design check, the same groups |
-//! | `probe.rs`, `capture.rs` | Each group is a `lince-network-instruments` bench ([`Instruments`]), which owns its probes and its capture; the meter, the scope channel and the supply current are [`Probe`]s |
-//! | `diagnosis.rs` | The design check `compile_with` runs on every modelled part and the experiment's supply, said at the parts as drawn ([`Live::findings`]) |
-//! | `watch.rs` | A committed sample is a [`lince_network_instruments::Reading`] (the bench view keeps it) |
-//! | One authoritative solve per connected group | One [`Instruments`] per group of the compiled circuit, built once per question; nothing else solves it. The run's clock ([`super::clock`]) holds the very same group ([`Solve`]), so advancing it and driving its controls is no second solve |
-//! | No second circuit, no duplicated load | Attaching a meter is [`Live::observe`]: the previous probe is detached and the new one attached to the group that holds the observed terminal, so its input resistance is in that group exactly once |
-//!
-//! **The ports are the ones Ailuros 10 names.** The simulated supply drives `VIN` against `RET`,
-//! which is node 0; the meter observes the selected terminal, or `SENSE` when nothing is selected,
-//! against `RET`. Each is a net of that name on the sheet (its connector's pin when it has one), or
-//! else its one connector pin or sole named pin. Resolve on the drawn sheet and bind to the
-//! selected topology by terminal identity, so As wired drives the very lead As drawn names.
-//!
-//! **A selected model replaces, it is never mixed.** A part with a model selection is solved by
-//! that model alone. A selection that cannot be used (its file, revision, interface or bindings)
-//! blocks its part, said at its pins, rather than falling back to the sheet's value.
-
 mod association;
 mod storage;
 pub(super) mod wiper;
@@ -60,72 +32,44 @@ use super::clock::{Control, Expand, Shape, Solve, Turn, held};
 use crate::driver::ailuros_project::circuit::bind;
 use crate::driver::named_nets::graph::routed_partition;
 
-/// The temperature a characterized part is evaluated at on the bench: 27 °C, where the circuit
-/// studies' own `Temperature` starts. The bench has no temperature field of its own.
 pub const ROOM: Conditions = Conditions { kelvin: 300.15 };
 
-/// The simulation's positive input, as Ailuros 10 names it.
 pub const VIN: &str = "VIN";
-/// The terminal observed when nothing is selected.
 pub const SENSE: &str = "SENSE";
-/// The simulation reference, node 0.
 pub const RET: &str = "RET";
-/// The bench's typed supply voltage, in its staged values.
 pub const SUPPLY_V: &str = "supply_v";
-/// The scope's channel: a second display of the observed terminal, ideal.
 pub const SCOPE: &str = "Scope channel A";
 
 const LAYOUT: &str = "bench/layout.json";
 const CONTACTS: &str = "bench/contacts.csv";
 const ELECTRONICS: &str = "electronics/";
 
-/// The meter, where it is attached.
 struct Meter {
     observed: Terminal,
-    /// `Ok(None)`: the observed terminal is on the reference's own conductor, so it reads 0 V and
-    /// its input resistance is shorted out; nothing is attached.
     at: Result<Option<(usize, ProbeId)>, String>,
 }
 
-/// The session's circuit compiled once for one topology, one instrument bench per connected
-/// group.
 pub struct Live {
-    /// The topology compiled.
     pub which: Which,
-    /// The session's draft generation it was compiled at, as the builder reads it.
     pub revision: u64,
-    /// What it read: every source's package path and digest.
     pub read: BTreeMap<String, String>,
-    /// The selected part models, one line each.
     pub models: Vec<String>,
-    /// The sheet as drawn: terminals are named, and ports and selections resolved, on it.
     drawn: Sheet,
     vin: Terminal,
     ret: Terminal,
     compiled: Compiled,
-    /// One per connected group: the one solve of that group, shared with the run's clock.
     groups: Vec<Solve>,
-    /// What the clock can set on this circuit: the simulated supply's setpoint, each part
-    /// compiled to one element whose value a control sets, and each numeric control of a part's
-    /// behavior model ([`controls`]).
     pub controls: Vec<Control>,
-    /// The numeric controls of the parts' linked behavior models ([`turnable`]).
     turnable: Vec<Turnable>,
-    /// The compiled circuit with the supply, without any probe's loading: what a run is given.
     circuit: Revision,
     meter: Option<Meter>,
     current: Result<(usize, ProbeId), String>,
-    /// The simulated supply's element, whose current [`Live::supply_amps`] reads.
     supply: ElementId,
-    /// The element id a loaded meter's resistance takes: above every compiled element.
     load: ElementId,
-    /// Bench leads the sheet lacks, and refused model inputs.
     notes: Vec<String>,
 }
 
 impl Live {
-    /// Compile the session's `which` topology with its part models and the simulated supply
-    /// (`values[supply_v]` volts from `VIN` to `RET`), and give each connected group its bench.
     #[cfg(test)]
     pub fn build(
         session: &Session,
@@ -254,16 +198,6 @@ impl Live {
         })
     }
 
-    /// Take a wiring edit into the groups `before` was solving, when it is local.
-    ///
-    /// This compilation is the authority on what the circuit now is. When every solver group of
-    /// it has exactly the nets of one group `before` solved, the edit only moved elements between
-    /// existing nets (a lead moved to another row of the same group, a value changed, a meter's
-    /// loading gone). Value edits are projected in one batch. Each group of `before` is carried over and changed through its own
-    /// [`Group::remove`] and [`Group::insert`]: its time and its stored state stay, and it ends
-    /// with exactly this compilation's elements. When a wire joined or separated solver groups,
-    /// or a net appeared or went, nothing is carried: this compilation's groups stand as built.
-    /// A carried group the solver refuses an edit on is a recompilation too, never a half edit.
     pub fn carry(&mut self, before: &Live) -> Rewired {
         if self.storage() != before.storage() {
             return Rewired::Recompiled;
@@ -271,9 +205,6 @@ impl Live {
         self.carry_from(before.which, &before.groups, before.load)
     }
 
-    /// [`Live::carry`] from the groups a compilation of `which` solved, whose meter loading was
-    /// element `load`: the previous compilation's, or the circuit the run's clock holds
-    /// ([`super::clock::Run::transfer`]). Nothing changes unless every group is carried.
     pub(crate) fn carry_from(&mut self, which: Which, before: &[Solve], load: ElementId) -> Rewired {
         if which != self.which {
             return Rewired::Recompiled;
@@ -321,8 +252,6 @@ impl Live {
         }
     }
 
-    /// The terminal a selection names, by identity: a sheet pin, or a lead on a bench contact's
-    /// conductor. With nothing selected, `SENSE`.
     pub fn terminal(
         &self,
         session: &Session,
@@ -342,7 +271,6 @@ impl Live {
         }
     }
 
-    /// The instance-qualified name of the part a terminal is on, such as `R2`.
     pub fn reference_of(&self, terminal: &Terminal) -> Option<String> {
         self.drawn
             .hierarchy
@@ -350,7 +278,6 @@ impl Live {
             .map(|_| self.drawn.hierarchy.part(&terminal.path, &terminal.symbol))
     }
 
-    /// All units covered by a multi-unit selection use its one input study.
     pub(super) fn binding_at(&self, terminal: &Terminal) -> Option<Address> {
         let at = (terminal.path.clone(), terminal.symbol.clone());
         if self.bindings().contains_key(&at) {
@@ -370,9 +297,6 @@ impl Live {
         &self.compiled.checked.behaviors
     }
 
-    /// Attach the meter on `observed` against `RET`, ideal or with `ohms` of input resistance.
-    /// The meter attached before is detached first, so its loading leaves its group before the
-    /// new one enters: however often this is called, one meter loads the circuit at most once.
     pub fn observe(&mut self, observed: Terminal, ohms: Option<f64>) -> Result<(), String> {
         self.unobserve()?;
         let at = self.attach(&observed, ohms);
@@ -423,7 +347,6 @@ impl Live {
             })
     }
 
-    /// Detach the meter: its loading leaves its group.
     pub fn unobserve(&mut self) -> Result<(), String> {
         if let Some(Meter {
             at: Ok(Some((group, id))),
@@ -437,7 +360,6 @@ impl Live {
         Ok(())
     }
 
-    /// The meter's reading from its group's accepted state, or `None` with no meter attached.
     pub fn meter(&self) -> Option<Result<f64, String>> {
         let meter = self.meter.as_ref()?;
         Some(match &meter.at {
@@ -454,7 +376,6 @@ impl Live {
         Ok([self.vin.clone(), self.ret.clone(), meter.observed.clone()])
     }
 
-    /// Where the meter is: `J1.2 (SENSE) against J1.3 (RET)`.
     pub fn observed(&self) -> Option<String> {
         self.meter.as_ref().map(|m| {
             format!(
@@ -465,8 +386,6 @@ impl Live {
         })
     }
 
-    /// Current entering VIN on the simulated source. Negate this signed
-    /// reading to display the current delivered to the bench.
     pub fn supply_amps(&self) -> Result<f64, String> {
         let (group, id) = self.current.as_ref().map_err(String::clone)?;
         held(&self.groups[*group])
@@ -474,7 +393,6 @@ impl Live {
             .map_err(|f| format!("the supply current could not be read: {f}"))
     }
 
-    /// Every finding of the compiled topology, each said at the parts as drawn.
     pub fn findings(&self) -> Vec<String> {
         let c = &self.compiled;
         let mut out: Vec<String> = super::super::study::gaps(c);
@@ -494,7 +412,6 @@ impl Live {
         out
     }
 
-    /// What the topology compiled to, in one line.
     pub fn describe(&self) -> String {
         format!(
             "{} · supply {} to {} · {} · {}",
@@ -510,15 +427,12 @@ impl Live {
         )
     }
 
-    /// The experiment a run is given, and its plan.
     pub fn experiment(&self, scope: bool) -> Result<(Plan, Experiment), String> {
         let experiment = self.recipe(scope)?;
         let plan = experiment.check(&self.circuit).map_err(|r| r.to_string())?;
         Ok((plan, experiment))
     }
 
-    /// The question a run asks: the same compiled circuit, with the meter, the scope's ideal
-    /// channel when `scope`, and the supply current as its probes.
     pub fn recipe(&self, scope: bool) -> Result<Experiment, String> {
         let mut probes = Vec::new();
         if let Some(meter) = &self.meter {
@@ -555,13 +469,10 @@ impl Live {
         Ok(experiment)
     }
 
-    /// What a run solves.
     pub fn circuit(&self) -> &Revision {
         &self.circuit
     }
 
-    /// How many times `element` is in the solved groups: a loaded meter's resistance is there
-    /// once, however many displays show it.
     #[cfg(test)]
     pub fn occurrences(&self, element: ElementId) -> usize {
         self.groups
@@ -571,21 +482,14 @@ impl Live {
             .count()
     }
 
-    /// The groups this compilation solves, as the run's clock mounts them.
     pub(crate) fn solves(&self) -> &[Solve] {
         &self.groups
     }
 
-    /// The element a loaded meter takes, so a carry from these groups leaves it out.
     pub(crate) fn load(&self) -> ElementId {
         self.load
     }
 
-    /// The circuit's topology without its values or its node numbers: each element of the
-    /// compiled circuit (no probe's loading) as its part, its kind and the terminals on each of
-    /// its two ends. Two compilations with one shape differ in values alone; any other edit —
-    /// a lead in another row, a part added or gone, a joined or separated group — is a
-    /// structural edit of the run ([`super::clock::Run::follow`]).
     pub(crate) fn shape(&self) -> Shape {
         let map = &self.compiled.checked.map;
         let ends = |node: Node| {
@@ -618,15 +522,11 @@ impl Live {
             .collect()
     }
 
-    /// The digest of the circuit's model: every element of the compiled circuit with its value,
-    /// and the implementation it is. Equal digests are one model.
     pub(crate) fn model_digest(&self) -> String {
         sha256_hex(format!("{} {:?} {:?}", self.which, self.read, self.circuit.elements).as_bytes())
     }
 }
 
-/// Whether two sets of solving groups hold the same nets, group for group: the condition under
-/// which one is carried into the other ([`Live::carry_from`]).
 pub(crate) fn same_nets(a: &[Solve], b: &[Solve]) -> bool {
     let nets = |groups: &[Solve]| {
         let mut all: Vec<BTreeSet<Node>> = groups.iter().map(|g| nets_of(held(g).group())).collect();
@@ -636,12 +536,6 @@ pub(crate) fn same_nets(a: &[Solve], b: &[Solve]) -> bool {
     nets(a) == nets(b)
 }
 
-/// The controls of a compiled circuit, each made a driven input of the group that holds its
-/// element ([`Instruments::drive`]): the simulated supply's setpoint, then every part compiled to
-/// exactly one element whose value a control sets — a resistor's resistance, a source's voltage
-/// or current, a switch's state. A part a behavior model expands into several elements is set
-/// through that model's own controls, never one element of it at a time, so it has none here.
-/// A control drives the complete model, including all its other held controls.
 struct Turnable {
     reference: String,
     owner: String,
@@ -802,21 +696,16 @@ fn controls(
     found
 }
 
-/// What a wiring edit did to the solved groups ([`Live::carry`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rewired {
-    /// Every solver group kept its nets: `removed` elements were taken out of the groups already
-    /// solving and `inserted` put into them, `groups` groups in all.
     InPlace {
         removed: usize,
         inserted: usize,
         groups: usize,
     },
-    /// A wire joined or separated solver groups, or a net appeared or went: compiled again.
     Recompiled,
 }
 
-/// The nets a solver group holds: every element's terminals and its reference.
 fn nets_of(group: &Group) -> BTreeSet<Node> {
     group
         .elements()
@@ -826,7 +715,6 @@ fn nets_of(group: &Group) -> BTreeSet<Node> {
         .collect()
 }
 
-/// The supply's current probe, on the group that holds the supply.
 fn supply_probe(
     groups: &[Solve],
     supply: ElementId,
@@ -844,8 +732,6 @@ fn supply_probe(
     }
 }
 
-/// A revision number for what a compilation read: the leading 60 bits of the SHA-256 over every
-/// path and digest, as 13's compiler numbers a sheet by its digest.
 fn read_revision(read: &BTreeMap<String, String>) -> u64 {
     let text: String = read
         .iter()
@@ -854,7 +740,6 @@ fn read_revision(read: &BTreeMap<String, String>) -> u64 {
     u64::from_str_radix(&sha256_hex(text.as_bytes())[..15], 16).unwrap_or(0)
 }
 
-/// Why nothing is solved, in one line.
 fn unsolved(compiled: &Compiled) -> String {
     if compiled.unsolved.is_empty() {
         "nothing is solved: no modelled part reaches the reference".to_owned()
@@ -863,8 +748,6 @@ fn unsolved(compiled: &Compiled) -> String {
     }
 }
 
-/// The lead on a bench contact's conductor: the lead in that hole, else a lead in another hole
-/// of the same conductive group.
 fn hole_terminal(session: &Session, drawn: &Sheet, hole: &str) -> Result<Terminal, String> {
     let (Some(layout), Some(contacts)) = (session.bytes_of(LAYOUT), session.bytes_of(CONTACTS))
     else {
@@ -893,8 +776,6 @@ fn hole_terminal(session: &Session, drawn: &Sheet, hole: &str) -> Result<Termina
     ))
 }
 
-/// The sheet with `which`'s partition in place of the drawn one, by terminal identity. As
-/// drawn it is the sheet itself.
 fn topology(session: &Session, which: Which, notes: &mut Vec<String>) -> Result<Sheet, String> {
     let sheet = Sheet::of(session)?;
     let groups: Vec<BTreeSet<PinId>> = match which {
@@ -939,8 +820,6 @@ fn topology(session: &Session, which: Which, notes: &mut Vec<String>) -> Result<
     Ok(with_partition(sheet, which, groups))
 }
 
-/// Apply a partition expressed in sheet terminal identities. A saved
-/// reference retains the partition it was compiled from.
 pub(crate) fn with_partition(
     mut sheet: Sheet, which: Which, groups: Vec<BTreeSet<PinId>>,
 ) -> Sheet {
@@ -961,7 +840,6 @@ pub(crate) fn with_partition(
     sheet
 }
 
-/// The project's model selections and the file they are read from.
 pub(crate) fn selections(
     session: &Session,
 ) -> Result<(Option<String>, Vec<ModelSelection>), String> {
@@ -974,14 +852,10 @@ pub(crate) fn selections(
     Ok((Some(path.to_owned()), read))
 }
 
-/// Every binding record: the single-contact file when it holds a record, and every record under
-/// `assembly/bindings/`. A pair held twice is refused.
 pub(crate) fn bindings_of(session: &Session) -> Result<Bindings, String> {
     bindings::for_sheet(session).map_err(|e| e.to_string())
 }
 
-/// Resolve the exact sheet occurrence. A deleted copy cannot donate its
-/// analysis or probe to a surviving sibling.
 fn bound_terminal(sheet: &Sheet, record: &Binding) -> Option<Terminal> {
     let (path, symbol, pin) = (
         record.sheet_path.clone()?,
@@ -997,7 +871,6 @@ fn bound_terminal(sheet: &Sheet, record: &Binding) -> Option<Terminal> {
     sheet.has(&terminal).then_some(terminal)
 }
 
-/// The definition a selection names, checked against what the selection pinned.
 pub(crate) fn definition(session: &Session, selection: &ModelSelection) -> Result<Definition, String> {
     let bytes = &session.require_current(&selection.file)?.bytes;
     let definition = behavior::parse(bytes).map_err(|e| {
@@ -1033,8 +906,6 @@ pub(crate) fn definition(session: &Session, selection: &ModelSelection) -> Resul
     Ok(definition)
 }
 
-/// Resolve the actual pins and sheet fields for a proposed revision. Check both
-/// modes of the retained overrides without committing a selection or a run.
 pub(crate) fn review_selection(
     session: &Session, selection: &ModelSelection, definition: Definition,
 ) -> Result<String, String> {
@@ -1065,9 +936,6 @@ pub(crate) fn review_selection(
     Ok(reference)
 }
 
-/// Apply the same selected occurrence models as the bench to a circuit
-/// that locates trigger crossings. A refused setting cannot certify a
-/// replacement timer using the model's default instead.
 pub(crate) fn switching_models(
     session: &Session, sheet: &Sheet, checked: &mut Checked,
 ) -> Result<Option<String>, String> {
@@ -1085,12 +953,6 @@ pub(crate) fn switching_models(
     Ok(file.and_then(|p| session.bytes_of(&p).map(sha256_hex)))
 }
 
-/// Build every selected part model into `checked` in place of what the sheet's fields gave the
-/// part: one line per model built, and one note per refused input.
-///
-/// Each model port goes through the selection's occurrence port to that occurrence's binding
-/// record and its sheet pin. Timed settings arrive on each occurrence's own
-/// clock control. Only an explicitly enabled study applies overrides.
 fn expand_models(
     sheet: &Sheet,
     checked: &mut Checked,
@@ -1225,8 +1087,6 @@ fn expand_models(
     (lines, notes)
 }
 
-/// What a compilation read: the sheets and project file, the bench As wired, every KiCad file
-/// As routed, and the selections, their models and the binding records they resolve through.
 fn read_set(
     session: &Session,
     drawn: &Sheet,
@@ -1279,7 +1139,6 @@ pub(crate) mod tests {
     use lince_ailuros_project::objects::Discipline;
     use lince_ailuros_project::session::Edit;
 
-    /// The divider the plan publishes: J1 VIN/SENSE/RET, R1 and R2 of 1k, nets VIN, SENSE, RET.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
@@ -1295,8 +1154,6 @@ pub(crate) mod tests {
         BTreeMap::from([(SUPPLY_V.to_owned(), 5.)])
     }
 
-    /// The divider with a board under its contact table: rows of five letters (`A1`–`E1` one
-    /// strip), and W1 and W2 its jumpers.
     pub(crate) fn divider() -> Session {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
         let mut session = Session::open(&mut archive, Limits::DEFAULT)
@@ -1406,7 +1263,6 @@ pub(crate) mod tests {
         assert_ne!(wired.read, drawn.read, "As wired read the bench too");
     }
 
-    /// The divider's contact table with `from` replaced by `to`, as one edit of the table.
     pub(crate) fn rewire(session: &mut Session, from: &str, to: &str) {
         let contacts =
             String::from_utf8(session.bytes_of(CONTACTS).expect("staged").to_vec()).expect("text");
@@ -1420,12 +1276,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// Workbench, "Recompute connectivity on a wiring edit": a lead moved between two nets of the
-    /// one solving group is carried into that group through its own remove and insert, and a
-    /// wire that makes a new net is compiled again. Both answer what a fresh compilation answers,
-    /// worked by hand: R1 from VIN to RET leaves SENSE on R2 alone, 0 V, and the supply drives
-    /// 5 V across 1 kΩ, 5 mA; with W2 gone R2 hangs from SENSE, which follows VIN, 5 V, and the
-    /// supply drives nothing.
     #[test]
     fn a_local_wiring_edit_is_carried_in_place_and_a_new_net_recompiles() {
         let mut session = divider();
@@ -1475,10 +1325,6 @@ pub(crate) mod tests {
         close(split.supply_amps().expect("reads"), 0., "supply");
     }
 
-    /// Workbench, "test a powered input disconnected from its return. Keep that group's last
-    /// reading visibly stale until the circuit is solvable again": J1.3, the supply's return, is
-    /// lifted off the board, so nothing is solved; the meter's 2.5 V stays, said stale, through
-    /// every recompilation; with the lead back the same terminal reads 2.5 V again.
     #[test]
     fn a_powered_input_disconnected_from_its_return_stays_stale_until_solvable() {
         let mut session = divider();
@@ -1541,7 +1387,6 @@ pub(crate) mod tests {
         assert_eq!(kept.supply(Err("y".to_owned())), Err("y".to_owned()));
     }
 
-    /// A 2 kΩ resistor model selected for R2 through R2's own binding records.
     fn select_r2(session: &mut Session, revision: &str) {
         let r2 = Sheet::of(session)
             .expect("reads")
@@ -1674,10 +1519,6 @@ pub(crate) mod tests {
         assert!(live.meter().unwrap().is_err());
     }
 
-    /// Behavior, "Use the manifest digest to pin the file", at the bench: R2's model file
-    /// rewritten to 3 kΩ while it keeps revision 1 no longer matches the digest the selection
-    /// pinned, so R2 is refused by digest and nothing is solved from the edited bytes (5 V × 3k / 4k
-    /// = 3.75 V would be the edited model's reading, 10/3 V the pinned one's).
     #[test]
     fn a_model_edited_without_a_new_revision_is_refused_by_digest_at_the_bench() {
         let mut session = divider();
@@ -1723,10 +1564,6 @@ pub(crate) mod tests {
         assert!(live.meter().expect("a meter").is_err());
     }
 
-    /// The bench's meter binding (`Binding`, Workbench "Recompute connectivity on a wiring
-    /// edit"): contact A2 names J1.2; a wiring edit that puts R2.1 in A2 and J1.2 in E2, on the
-    /// same strip, leaves the meter on J1.2 while A2 stays selected. Detaching clears the binding,
-    /// and A2 then names what is in it now.
     #[test]
     fn the_meter_stays_on_the_terminal_it_named_until_it_is_detached() {
         let mut session = divider();

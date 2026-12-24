@@ -1,49 +1,18 @@
-//! Paired trials of two versions over one measured workload (`Performance.lingua`, "Run each
-//! compared workload five times in paired trials").
-//!
-//! - **Paired and alternating.** Trial `t` runs both versions back to back: the candidate first
-//!   when `t` is even, the baseline first when it is odd ([`order`]). Each run is a fresh process
-//!   in a case folder of its own, and each version keeps a scratch profile of its own.
-//! - **Every sample kept.** A run's figures ([`figures`]) keep its raw phases beside the totals.
-//!   Each version's summary ([`summary`]) keeps every run, the median and the worst run, and
-//!   every failure.
-//! - **Latency per run.** Meter and workspace latency come from the individual presentations.
-//!   Other workloads report phase durations. A missing presentation never becomes a phase sample.
-//!   Its p95 is the sorted observation at rank `ceil(0.95 × n)`, counted from one ([`rank95`]),
-//!   computed separately for each run and never pooled.
-//! - **Failures are failures.** A run with no result, one stopped at its time limit, or one whose
-//!   case failed is a failure of that run. Correctness and the case's hard limits stay per run.
-//! - **Medians compared.** Throughput and CPU time are compared by their medians ([`compare`]).
-//! - **Repeated, never replaced.** A comparison with a failure, a missing figure or noisy samples
-//!   is run again ([`paired`]); every earlier attempt stays in the report.
-
 use serde_json::{Value, json};
 
 mod authoring;
 
-/// Trials per compared workload, unless `drive --trials` says otherwise.
 pub const TRIALS: usize = 5;
 
-/// Further attempts after a noisy or incomplete comparison.
 pub const REPEATS: usize = 1;
 
-/// A busy host can spoil several consecutive series. A complete retry can
-/// also expose a different operation that needs confirmation. Every attempt
-/// still takes all five pairs and must meet the same spread limit.
-/// Allow up to eight complete series including the separate confirmation.
-/// This budget cannot retry a missing result or waive a repeated increase.
 const NOISE_RETRIES: usize = 6;
 
-/// The spread, relative to the median, past which a version's CPU or throughput samples are noisy:
-/// `(max − min) / median`.
 pub const NOISE: f64 = 0.10;
 
-/// Which version a run is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Version {
-    /// This build: the program running the comparison.
     Candidate,
-    /// The other build, named by `drive --baseline`.
     Baseline,
 }
 
@@ -56,7 +25,6 @@ impl Version {
     }
 }
 
-/// The order of trial `t`: the candidate first on even trials, the baseline first on odd ones.
 pub fn order(trial: usize) -> [Version; 2] {
     if trial % 2 == 0 {
         [Version::Candidate, Version::Baseline]
@@ -65,7 +33,6 @@ pub fn order(trial: usize) -> [Version; 2] {
     }
 }
 
-/// The sorted observation at rank `ceil(0.95 × n)`, counted from one. `None` with no observation.
 pub fn rank95(samples: &[f64]) -> Option<f64> {
     if samples.is_empty() {
         return None;
@@ -76,7 +43,6 @@ pub fn rank95(samples: &[f64]) -> Option<f64> {
     Some(sorted[rank.clamp(1, sorted.len()) - 1])
 }
 
-/// The median: the middle observation, or the mean of the middle two. `None` with none.
 pub fn median(samples: &[f64]) -> Option<f64> {
     if samples.is_empty() {
         return None;
@@ -91,8 +57,6 @@ pub fn median(samples: &[f64]) -> Option<f64> {
     })
 }
 
-/// One run's figures from its case result: whether it completed and passed, its raw phases, its
-/// CPU, wall and simulated totals over the measured phases, its own latency p95 and throughput.
 pub fn figures(version: Version, trial: usize, position: usize, result: &Value) -> Value {
     let phases = super::cost::phases(std::slice::from_ref(result));
     let measured: Vec<&Value> = phases
@@ -200,8 +164,6 @@ pub fn figures(version: Version, trial: usize, position: usize, result: &Value) 
     })
 }
 
-/// One version's runs: every run, the medians and the worst run for CPU, throughput and latency
-/// p95, and every failure.
 pub fn summary(runs: &[Value]) -> Value {
     let all = |f: &dyn Fn(&Value) -> Option<f64>| -> Vec<f64> { runs.iter().filter_map(f).collect() };
     let cpu = all(&|r| r["cpu_ms"].as_f64());
@@ -238,7 +200,6 @@ pub fn summary(runs: &[Value]) -> Value {
     })
 }
 
-/// Whether `samples` spread past [`NOISE`] of their median.
 fn noisy(samples: &[f64]) -> bool {
     let (Some(m), Some(lo), Some(hi)) = (
         median(samples),
@@ -250,7 +211,6 @@ fn noisy(samples: &[f64]) -> bool {
     m > 0. && (hi - lo) / m > NOISE
 }
 
-/// The candidate against the baseline by medians, `compared` or `repeat` with every reason.
 pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     let mut repeat: Vec<String> = Vec::new();
     let mut unstable = Vec::new();
@@ -350,9 +310,6 @@ pub fn compare(candidate: &Value, baseline: &Value, trials: usize) -> Value {
     })
 }
 
-/// Run complete pairs again on noise, with one separate confirmation for
-/// missing results, hard failures and suspected regressions. Every attempt
-/// stays in the report. The caller checks every run for hard failures.
 pub fn paired(
     trials: usize,
     mut run: impl FnMut(Version, usize, usize) -> Value,
@@ -441,7 +398,6 @@ pub fn paired(
     })
 }
 
-/// Retain a failed run in the verdict even if the last attempt was clean.
 pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) {
     let complete = report["attempts"].as_array().is_some_and(|attempts| {
         !attempts.is_empty()
@@ -488,7 +444,6 @@ pub(super) fn finish(result: &mut Value, report: Value, file: &std::path::Path) 
 mod tests {
     use super::*;
 
-    /// A case result with measured phases of `elapsed` ms each and `cpu` ms each.
     fn result(passed: bool, elapsed: &[f64], cpu: f64) -> Value {
         let mut steps = vec![json!({ "line": 1, "detail": {
             "cost": "start", "cpu_ms": 0.0, "elapsed_ms": 0.0, "sim_ms": null,
@@ -505,7 +460,6 @@ mod tests {
                 "failure": if passed { Value::Null } else { json!({ "reason": "a wait failed" }) } })
     }
 
-    /// Rank `ceil(0.95 n)` from one: 20 observations take the 19th, 5 take the 5th, 1 the only.
     #[test]
     fn p95_is_the_observation_at_rank_ceil_of_ninety_five_percent() {
         let twenty: Vec<f64> = (1..=20).rev().map(f64::from).collect();
@@ -617,9 +571,6 @@ mod tests {
         assert_eq!(unaudited["comparison"]["state"], "compared");
     }
 
-    /// Five paired trials alternate which version runs first, keep every run, and compare medians;
-    /// a failed run, a timeout and a missing completion are failures that ask for a repeat, and
-    /// the first attempt stays in the report.
     #[test]
     fn a_missing_heap_audit_on_both_sides_cannot_qualify_a_comparison() {
         let comparison = paired(TRIALS, |_, _, _| {

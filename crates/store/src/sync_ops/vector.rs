@@ -7,11 +7,6 @@ use sqlx::{
 use super::{OpRow, VectorEntry};
 use crate::{StoreError, transfer_replication::VECTOR_PREFIX};
 
-/// Builds an Organ vector for general-feed operations. For the local Organ it
-/// also includes retained conversation and Transfer streams.
-///
-/// # Errors
-/// Propagates database errors and rejects oversized conversation vectors.
 pub async fn version_vector_for_organ(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -51,7 +46,6 @@ pub async fn version_vector_for_organ(
     Ok(vector)
 }
 
-/// Reads up to 200 operations after the actor's clock in a local conversation stream.
 pub async fn own_conversation_ops_after(
     pool: &SqlitePool,
     organ: &str,
@@ -111,8 +105,6 @@ enum BatchScope {
     Root,
 }
 
-/// Skip straight to the next actor and the end of that actor's clock range.
-/// An ordinary GROUP BY reads every old entry, even for two fully caught-up devices.
 async fn stream_heads(
     db: &mut SqliteConnection,
     scope: BatchScope,
@@ -202,7 +194,6 @@ async fn batch_missing(
     Ok(rows)
 }
 
-/// Counts missing general-feed operations without loading operation payloads.
 pub async fn count_missing_from_vector(
     pool: &SqlitePool,
     organ: &str,
@@ -223,7 +214,6 @@ pub async fn count_missing_from_vector(
     Ok(count)
 }
 
-/// Reads general-feed operations beyond the peer's vector, in sequence order.
 pub async fn ops_missing_from_vector(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -233,7 +223,6 @@ pub async fn ops_missing_from_vector(
     batch_missing(pool, BatchScope::Organ, organ_uid, theirs, limit).await
 }
 
-/// Reads missing general-feed operations, excluding Facts sent by the Transfer journal.
 pub async fn sibling_ops_missing_from_vector(
     pool: &SqlitePool,
     organ_uid: &str,
@@ -243,7 +232,6 @@ pub async fn sibling_ops_missing_from_vector(
     batch_missing(pool, BatchScope::Siblings, organ_uid, theirs, limit).await
 }
 
-/// Reads missing operations in one replica root, in sequence order.
 pub async fn ops_missing_from_vector_in_root(
     pool: &SqlitePool,
     root: &str,
@@ -253,7 +241,6 @@ pub async fn ops_missing_from_vector_in_root(
     batch_missing(pool, BatchScope::Root, root, theirs, limit).await
 }
 
-/// Builds a vector of maximum clocks for one replica root.
 pub async fn version_vector_for_root(
     pool: &SqlitePool,
     root: &str,
@@ -261,7 +248,6 @@ pub async fn version_vector_for_root(
     stream_heads(&mut *pool.acquire().await?, BatchScope::Root, root).await
 }
 
-/// Finds the last sequence before the first general-feed operation the peer lacks.
 pub async fn seq_covered_by_vector(
     pool: &SqlitePool,
     organ_uid: &str,

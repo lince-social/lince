@@ -1,20 +1,3 @@
-//! The protocol: a bounded structure measurement and an elastic-network fluctuation study of one
-//! specimen, under stated conditions, with a control run, a changed-condition run, optional
-//! replicas and their comparison. [`run`] is pure (bytes and conditions in, results out); the
-//! worker runs it as the registered method [`METHOD`] ([`method`]), its answer JSON.
-//!
-//! - **Measurement**: consecutive alpha-carbon distances within each chain against the known
-//!   reference for trans peptides, 3.80 Å (±0.05 Å on the mean); chain breaks (> 4.2 Å) and
-//!   cis-like steps (< 3.3 Å) counted apart; the radius of gyration beside the empirical value
-//!   for compact globular proteins, 2.2 N^0.38 Å (Skolnick et al. 1997).
-//! - **Fluctuations**: the ANM ([`crate::enm`]) at the control cutoff and at the condition's,
-//!   each correlated with the file's B-factors, the scale fitted and the spring stiffness it
-//!   implies at the stated temperature.
-//! - **Replicas** (optional): the condition rerun on coordinates perturbed by their own
-//!   displacement, σ = √(B / 8π²) per axis, from a fixed seed: the spread of the correlation.
-//! - **Comparison**: the change in correlation and the overlap of each low mode between the two
-//!   cutoffs.
-
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -22,50 +5,31 @@ use serde::{Deserialize, Serialize};
 use crate::enm::{self, Analysis, Mode};
 use crate::specimen::{self, Specimen};
 
-/// The registered worker method that runs a study.
 pub const METHOD: &str = "laboratory.normal-modes";
 pub const PROTOCOL: &str =
     "Elastic-network normal modes (ANM over alpha carbons) against the file's B-factors";
 pub const CLAIM: &str = "Harmonic fluctuations about the deposited conformation: no folding or molecular dynamics is inferred.";
-/// The results' layout.
 pub const SCHEMA: u32 = 1;
 
-/// The known reference of the measurement: the alpha-carbon distance across a trans peptide, Å.
 pub const CA_REFERENCE: f64 = 3.80;
-/// How far the measured mean may lie from it, Å.
 pub const CA_TOLERANCE: f64 = 0.05;
-/// Steps longer than this are chain breaks, Å.
 pub const BREAK: f64 = 4.2;
-/// Steps shorter than this are cis-like, Å.
 pub const CIS_LIKE: f64 = 3.3;
 
-/// The control's cutoff, Å: the usual ANM cutoff.
 pub const CONTROL_CUTOFF: f64 = 15.0;
-/// The condition's cutoffs offered, Å.
 pub const CUTOFFS: [f64; 4] = [8.0, 10.0, 13.0, 18.0];
-/// The low modes summarised.
 pub const MODE_COUNTS: [usize; 3] = [3, 6, 10];
-/// Replicas offered.
 pub const REPLICA_COUNTS: [usize; 4] = [0, 32, 1024, 1];
-/// The most replicas a study runs, whatever its size.
 pub const MAX_REPLICAS: usize = 4096;
-/// Arithmetic a study may spend on replicas: about (3N)³ each.
 const REPLICA_WORK: f64 = 2e11;
 
-/// What a run is asked to do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Conditions {
-    /// The changed condition's cutoff, Å.
     pub cutoff: f64,
-    /// The control's cutoff, Å.
     pub control_cutoff: f64,
-    /// Low modes summarised.
     pub modes: usize,
-    /// Perturbed reruns of the condition.
     pub replicas: usize,
-    /// K, for the stiffness the fitted scale implies.
     pub temperature: f64,
-    /// The replicas' seed.
     pub seed: u64,
 }
 
@@ -83,7 +47,6 @@ impl Default for Conditions {
 }
 
 impl Conditions {
-    /// Why these conditions cannot run on `residues` residues, if they cannot.
     pub fn check(&self, residues: usize) -> Result<(), String> {
         for (what, cutoff) in [("condition", self.cutoff), ("control", self.control_cutoff)] {
             if !(cutoff.is_finite() && (4.0..=40.0).contains(&cutoff)) {
@@ -109,7 +72,6 @@ impl Conditions {
         Ok(())
     }
 
-    /// "control 15 Å · condition 10 Å · 6 modes · no replicas · 300 K".
     pub fn line(&self) -> String {
         format!(
             "control {} Å · condition {} Å · {} modes · {} · {} K",
@@ -126,25 +88,20 @@ impl Conditions {
     }
 }
 
-/// The most replicas a specimen of `residues` residues may run.
 pub fn replica_budget(residues: usize) -> usize {
     let n = (3 * residues.max(1)) as f64;
     ((REPLICA_WORK / (n * n * n)) as usize).min(MAX_REPLICAS)
 }
 
-/// What the worker method is given beside the source bytes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Parameters {
     pub name: String,
     pub conditions: Conditions,
 }
 
-/// The structure measurement against its reference.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Measurement {
-    /// Consecutive pairs measured (breaks and cis-like steps apart).
     pub steps: usize,
-    /// Å; zero when no step was measured.
     pub mean: f64,
     pub deviation: f64,
     pub shortest: f64,
@@ -153,15 +110,11 @@ pub struct Measurement {
     pub cis_like: usize,
     pub reference: f64,
     pub tolerance: f64,
-    /// The mean lies within the tolerance of the reference.
     pub agrees: bool,
-    /// Å.
     pub radius_of_gyration: f64,
-    /// 2.2 N^0.38 Å.
     pub compact_reference: f64,
 }
 
-/// Measures the specimen's alpha-carbon geometry.
 pub fn measure(specimen: &Specimen) -> Measurement {
     let mut steps = Vec::new();
     let (mut breaks, mut cis_like) = (0, 0);
@@ -225,54 +178,40 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
-/// One cutoff's fluctuation study.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Run {
-    /// "Control" or "Condition".
     pub label: String,
     pub cutoff: f64,
     pub contacts: usize,
     pub zero_modes: usize,
     pub rigid: bool,
-    /// Pearson's r with the file's B-factors, over the residues that have one.
     pub correlation: Option<f64>,
-    /// The fitted scale, Å² per unit of k_B T / γ.
     pub scale: Option<f64>,
-    /// The spring stiffness it implies, kcal mol⁻¹ Å⁻².
     pub stiffness: Option<f64>,
-    /// Predicted B-factors per residue, Å² (unscaled when no scale was fitted).
     pub predicted: Vec<f64>,
     pub modes: Vec<Mode>,
     pub milliseconds: f64,
 }
 
-/// The replicas' spread.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Replicas {
-    /// Replicas whose correlation could be computed.
     pub count: usize,
     pub mean: f64,
-    /// The 2.5th and 97.5th percentiles of r.
     pub low: f64,
     pub high: f64,
     pub perturbation: String,
 }
 
-/// The condition against the control.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Comparison {
-    /// r(condition) − r(control).
     pub correlation_change: Option<f64>,
-    /// |cos| between the two runs' mode k, k = 1, 2, …
     pub overlaps: Vec<f64>,
 }
 
-/// A whole study's results: what was studied, how, what came out.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Results {
     pub schema: u32,
     pub method: String,
-    /// The laboratory crate's version that computed it.
     pub version: String,
     pub protocol: String,
     pub claim: String,
@@ -286,13 +225,11 @@ pub struct Results {
 }
 
 impl Results {
-    /// The file's B-factor per residue.
     pub fn experimental(&self) -> Vec<Option<f64>> {
         self.specimen.residues.iter().map(|r| r.b_factor).collect()
     }
 }
 
-/// The paired (predicted, observed) values over residues with a B-factor.
 fn paired(fluctuations: &[f64], experimental: &[Option<f64>]) -> (Vec<f64>, Vec<f64>) {
     fluctuations
         .iter()
@@ -334,7 +271,6 @@ fn fluctuation_run(
     Ok((run, analysis))
 }
 
-/// SplitMix64: the replicas' deterministic generator.
 struct Random(u64);
 
 impl Random {
@@ -346,12 +282,10 @@ impl Random {
         z ^ (z >> 31)
     }
 
-    /// Uniform in [0, 1).
     fn uniform(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// A standard normal deviate (Box–Muller).
     fn normal(&mut self) -> f64 {
         let u1 = 1.0 - self.uniform();
         let u2 = self.uniform();
@@ -415,7 +349,6 @@ fn replicas(
     })
 }
 
-/// Runs the whole study of the PDBx/mmCIF `bytes` known as `name`.
 pub fn run(name: &str, bytes: &[u8], conditions: &Conditions) -> Result<Results, String> {
     let specimen = specimen::open(name, bytes)?;
     conditions.check(specimen.residues.len())?;
@@ -468,8 +401,6 @@ pub fn run(name: &str, bytes: &[u8], conditions: &Conditions) -> Result<Results,
     })
 }
 
-/// The registered method: `input` is the source, `parameters` the JSON of [`Parameters`]; the
-/// answer is the JSON of [`Results`].
 pub fn method(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
     let parameters: Parameters =
         serde_json::from_slice(parameters).map_err(|e| format!("its parameters: {e}"))?;
@@ -477,7 +408,6 @@ pub fn method(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
     serde_json::to_vec(&results).map_err(|e| format!("its results: {e}"))
 }
 
-/// Results from a method's answer.
 pub fn decode(answer: &[u8]) -> Result<Results, String> {
     let results: Results =
         serde_json::from_slice(answer).map_err(|e| format!("the results do not read: {e}"))?;

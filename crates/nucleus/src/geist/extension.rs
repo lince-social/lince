@@ -1,4 +1,3 @@
-//! Static contract of an extension. Subjects and grants remain at the owner.
 use super::{Call, Catalogue, Domain, Fields, graph::Field, stream::Delivery};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -79,8 +78,6 @@ impl Declaration {
         Ok(())
     }
 
-    /// Compare the committed operation set and the live offer independently.
-    /// A hidden member may be omitted for a restricted caller only.
     pub fn reconcile(&self, catalog: &Value, restricted: bool) -> Result<(), String> {
         if catalog["version"] != self.version || catalog.get("owner").is_some_and(|s| s != &self.owner) {
             return Err("Changed extension owner or version".into());
@@ -141,8 +138,6 @@ fn field_at<'a>(root:&'a super::Domain,path:&str)->Result<&'a super::Domain,Stri
 }
 
 impl Declaration {
-    /// Compare the typed routes with the installed contract, independently
-    /// of the concrete value produced by a sample or a particular model.
     pub fn check_connections(&self, draft:&super::Draft)->Result<(),String>{
         use super::{Domain, Runtime,graph::{Source,direct_domain},stream::Delivery};
         let Runtime::Graph(g)=&draft.runtime else {return Ok(())};

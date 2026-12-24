@@ -17,7 +17,6 @@ pub use bulk::{
     phase6_bulk_request_for_request,
 };
 
-/// A giver or receiver's request to assert or clear their claim.
 #[derive(Debug, Clone)]
 pub struct OccurrenceClaimInput {
     pub occurrence_uid: String,
@@ -28,7 +27,6 @@ pub struct OccurrenceClaimInput {
     pub authorization_intent_uid: Option<String>,
 }
 
-/// An immutable claim event.
 #[derive(Debug, Clone)]
 pub struct OccurrenceClaimEventRow {
     pub uid: String,
@@ -41,7 +39,6 @@ pub struct OccurrenceClaimEventRow {
     pub created_at: String,
 }
 
-/// The requested event and fact alongside the current occurrence.
 #[derive(Debug, Clone)]
 pub struct OccurrenceClaimOutcome {
     pub transfer_uid: String,
@@ -50,7 +47,6 @@ pub struct OccurrenceClaimOutcome {
     pub occurrence: TransferOccurrenceRow,
 }
 
-/// Whether the request recorded a new claim or replayed an existing event.
 #[derive(Debug, Clone)]
 pub enum OccurrenceClaimCommit {
     Committed(OccurrenceClaimOutcome),
@@ -73,11 +69,6 @@ fn map_occurrence_claim_event(row: SqliteRow) -> Result<OccurrenceClaimEventRow,
     })
 }
 
-/// Reads the occurrence's claim history, ordered by time and event ID.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or a stored role is invalid.
 pub async fn occurrence_claim_events(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -94,11 +85,6 @@ pub async fn occurrence_claim_events(
     .collect()
 }
 
-/// Finds a claim event by request key, ignoring surrounding whitespace.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the stored role is invalid.
 pub async fn occurrence_claim_event_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -111,11 +97,6 @@ pub async fn occurrence_claim_event_for_request(
         .transpose()
 }
 
-/// Reads a claim's event and fact with the current occurrence.
-///
-/// # Errors
-///
-/// Returns an error if the event or its related data cannot be read.
 pub async fn occurrence_claim_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -137,12 +118,6 @@ pub async fn occurrence_claim_for_request(
     }))
 }
 
-/// Records a claim and updates the flag for its role in one transaction.
-///
-/// # Errors
-///
-/// Returns an error for an invalid or conflicting request, an unauthorized
-/// actor, a missing occurrence, missing authorization, or a storage failure.
 pub async fn set_occurrence_claim<F>(
     pool: &SqlitePool,
     input: OccurrenceClaimInput,

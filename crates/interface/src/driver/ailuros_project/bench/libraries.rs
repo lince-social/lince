@@ -1,28 +1,3 @@
-//! The parts a bench can take, searched in the three libraries a project holds (Workbench, the
-//! third "Start with a blank bench" checkbox): **personal**, **project** and **supplier**.
-//!
-//! Every library is read from the project's own members, so a search works offline and reads the
-//! same on another installation:
-//!
-//! - **Project**: every library the project's `electronics/sym-lib-table` names, each symbol read
-//!   with the footprint its `Footprint` property names (else the footprint of its own name, the
-//!   convention New component writes) and imported by [`local_part`], exactly as the sheet's
-//!   projection imports it.
-//! - **Personal**: the same, for a library whose file lies under `electronics/_personal/`, the
-//!   folder a hand-off leaves out unless the recipient asks for local libraries.
-//! - **Supplier**: every part kept from a catalogue under `electronics/parts/<library>/<key>/`,
-//!   read back through its own codec ([`lince_ailuros_project::parts::pinned`]): its catalogue
-//!   row, its inspection and the part its closure imports.
-//!
-//! **What is searched is what a library states.** A family is a word a library writes about the
-//! part — the catalogue library and its description, a symbol's description or keywords, the
-//! interface of the behavior model it links. A value is a typed parameter with its unit: a
-//! catalogue parameter, a symbol `Value` that carries its unit, a single-resistor model's ohms.
-//! `1k` without a unit is not read as one kilohm. A package is the footprint's name. A simulation
-//! is a model this project holds and reads: a behavior model whose file and revision read and
-//! check, or a supplier SPICE model the catalogue's inspection found with every pin mapped.
-//! Nothing is inferred from a reference designator or a picture.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -41,12 +16,9 @@ use lince_mixed_signal::behavior;
 
 use crate::driver::ailuros_project::circuit::kicad_files;
 
-/// Where the KiCad project of a package lives.
 const ELECTRONICS: &str = "electronics/";
-/// Where a personal library lives inside the KiCad project.
 const PERSONAL: &str = "_personal/";
 
-/// Which library a part comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Source {
     Personal,
@@ -64,80 +36,51 @@ impl Source {
     }
 }
 
-/// The behavior model a project symbol links, as a placement selects it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Linked {
-    /// The project-relative model file.
     pub(crate) file: String,
-    /// The model object id.
     pub(crate) model: String,
-    /// The exact revision the link names.
     pub(crate) revision: String,
-    /// The revision of the interface the model was written for: `1` of `resistor/1`.
     pub(crate) interface_revision: String,
-    /// The SHA-256 of the model file's bytes the symbol pins (`Ailuros Model Digest`), checked
-    /// against the file: what a placement's selection pins.
     pub(crate) digest: String,
 }
 
-/// A simulation the project can run for a part: what model, and which analyses it declares.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Model {
     pub(crate) what: String,
     pub(crate) analyses: Vec<String>,
 }
 
-/// A typed value a library states for a part.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stated {
-    /// In the unit's coherent SI base.
     pub(crate) value: f64,
-    /// The unit symbol: `Ω`, `V`, `F`.
     pub(crate) unit: String,
-    /// How the library states it, with where it came from.
     pub(crate) text: String,
 }
 
-/// One part a library offers.
 #[derive(Clone, Debug)]
 pub(crate) struct Candidate {
     pub(crate) source: Source,
-    /// The library nickname, or the catalogue library.
     pub(crate) library: String,
-    /// The symbol name, or the catalogue key.
     pub(crate) name: String,
-    /// `Nickname:Name` of the symbol.
     pub(crate) lib_id: String,
-    /// `Nickname:Name` of the footprint: the package.
     pub(crate) footprint: String,
-    /// The symbol's `Value`, what a placed symbol carries.
     pub(crate) value: String,
-    /// The reference designator prefix the symbol states (`R`, `J`), when it states one.
     pub(crate) prefix: Option<String>,
-    /// The symbol units a placement draws, unit 1 first.
     pub(crate) units: Vec<u8>,
-    /// How far its symbol's pins reach from the symbol's anchor along x, nm: what a placement
-    /// keeps clear of everything already drawn. 0 when the project holds no symbol for it.
     pub(crate) reach_nm: i64,
-    /// The unit each symbol pin is drawn in, by pin number; 0 for a pin every unit shares.
     pub(crate) pin_units: BTreeMap<String, u32>,
-    /// The part as a board takes it, or why it cannot be taken.
     pub(crate) part: Result<Part, String>,
     pub(crate) families: Vec<String>,
     pub(crate) values: Vec<Stated>,
-    /// Each rating with its unit and its source.
     pub(crate) ratings: Vec<String>,
-    /// Symbol pin number to model port, from the model link.
     pub(crate) ports: BTreeMap<String, String>,
-    /// The behavior model the symbol links, when it links one that reads and checks.
     pub(crate) link: Option<Linked>,
     pub(crate) models: Vec<Model>,
-    /// What the model coverage lacks, in words.
     pub(crate) gaps: Vec<String>,
 }
 
 impl Candidate {
-    /// How a result names it: `J1_Test · project library Ailuros`.
     pub(crate) fn title(&self) -> String {
         format!(
             "{} · {} library {}",
@@ -148,15 +91,12 @@ impl Candidate {
     }
 }
 
-/// Every part of the project's three libraries, and what could not be read.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Libraries {
     pub(crate) parts: Vec<Candidate>,
-    /// Libraries or kept parts that could not be read, each with why.
     pub(crate) unread: Vec<String>,
 }
 
-/// A property's value, when the symbol states a non-blank one.
 fn stated<'a>(symbol: &'a Symbol, key: &str) -> Option<&'a str> {
     symbol
         .property(key)
@@ -164,7 +104,6 @@ fn stated<'a>(symbol: &'a Symbol, key: &str) -> Option<&'a str> {
         .filter(|v| !v.is_empty())
 }
 
-/// The units a symbol draws: the `<unit>` of each `<name>_<unit>_<style>` child above 0.
 fn units_of(symbol: &Symbol) -> Vec<u8> {
     let mut units: Vec<u8> = symbol
         .units
@@ -184,7 +123,6 @@ fn units_of(symbol: &Symbol) -> Vec<u8> {
     units
 }
 
-/// A designator prefix as a symbol states it: `R`, `R?` and `R1` all mean `R`.
 fn prefix_of(reference: &str) -> Option<String> {
     let prefix: String = reference
         .trim()
@@ -194,9 +132,6 @@ fn prefix_of(reference: &str) -> Option<String> {
     (!prefix.is_empty()).then_some(prefix)
 }
 
-/// The behavior model a symbol links (`Ailuros Model` = `<file>#<revision>`, pinned by `digest`),
-/// read from the project and checked: the model it offers, or why it offers none. A file edited
-/// since the link pinned it, or a link that pins nothing, offers none.
 fn linked_model(
     session: &Session,
     link: &str,
@@ -267,7 +202,6 @@ fn linked_model(
     ))
 }
 
-/// One symbol of a project or personal library, as a candidate.
 fn from_symbol(
     session: &Session,
     files: &BTreeMap<String, Vec<u8>>,
@@ -347,7 +281,6 @@ fn from_symbol(
     }
 }
 
-/// One part kept from a catalogue, as a candidate.
 fn from_kept(package: &Package) -> Candidate {
     let entry = &package.entry;
     let mut families = vec![entry.library.clone()];
@@ -460,7 +393,6 @@ fn from_kept(package: &Package) -> Candidate {
     }
 }
 
-/// Every part the project's personal, project and supplier libraries hold.
 pub(crate) fn collect(session: &Session) -> Libraries {
     let mut out = Libraries::default();
     let files = kicad_files(session);
@@ -550,19 +482,15 @@ pub(crate) fn collect(session: &Session) -> Libraries {
     out
 }
 
-/// What a builder searches by. An empty field does not narrow the search.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Query {
     pub(crate) family: String,
-    /// A typed value with its unit, read before searching.
     pub(crate) value: Option<(f64, String, String)>,
     pub(crate) package: String,
-    /// `any`, or an analysis or model word: `dc`, `transient`, `spice`.
     pub(crate) simulation: String,
 }
 
 impl Query {
-    /// The four fields as typed. A value without its unit is refused, as everywhere in Lince.
     pub(crate) fn read(
         family: &str,
         value: &str,
@@ -607,7 +535,6 @@ impl Query {
         family && value && package && simulation
     }
 
-    /// The query in words, for the results line.
     pub(crate) fn describe(&self) -> String {
         let mut said = Vec::new();
         if !self.family.is_empty() {
@@ -630,7 +557,6 @@ impl Query {
     }
 }
 
-/// The candidates `query` matches, by their index in `libraries.parts`.
 pub(crate) fn search(libraries: &Libraries, query: &Query) -> Vec<usize> {
     libraries
         .parts
@@ -641,7 +567,6 @@ pub(crate) fn search(libraries: &Libraries, query: &Query) -> Vec<usize> {
         .collect()
 }
 
-/// A terminal role in words.
 pub(crate) fn role_name(role: &Role) -> &'static str {
     match role {
         Role::Passive => "passive",
@@ -654,8 +579,6 @@ pub(crate) fn role_name(role: &Role) -> &'static str {
     }
 }
 
-/// The model coverage in one line: each model with its analyses, or why there is none and what
-/// that leaves unavailable. A part with no model stays placeable.
 pub(crate) fn coverage(c: &Candidate) -> String {
     if c.models.is_empty() {
         return format!(
@@ -677,7 +600,6 @@ pub(crate) fn coverage(c: &Candidate) -> String {
         .join("; ")
 }
 
-/// The terminal map: each pin, its name, its pad and land, its role and its model port.
 pub(crate) fn terminal_map(c: &Candidate) -> String {
     match &c.part {
         Err(why) => format!("no terminal map: {why}"),
@@ -702,8 +624,6 @@ pub(crate) fn terminal_map(c: &Candidate) -> String {
     }
 }
 
-/// Everything a builder inspects in place: where the part is from, its ratings, its terminal
-/// map and its model coverage.
 pub(crate) fn inspect(c: &Candidate) -> String {
     let family = if c.families.is_empty() {
         "no family stated".to_owned()
@@ -779,7 +699,6 @@ mod tests {
         assert_eq!(map.matches("passive").count(), 3, "{map}");
     }
 
-    /// A resistor model of exactly the shape New component → Behavior writes, linked to R_Test.
     #[test]
     fn a_linked_behavior_model_is_found_by_family_value_and_simulation() {
         let mut session = divider();
@@ -885,8 +804,6 @@ mod tests {
         assert!(r.gaps[0].contains("selects revision 2"), "{:?}", r.gaps);
     }
 
-    /// The Lince parts sample's R-10K-0805, fetched from the sample placed in a scratch directory
-    /// and kept in the project as its pinned closure, exactly as 09 keeps a supplier part.
     #[test]
     fn a_kept_supplier_part_is_searched_offline() {
         use crate::driver::parts::samples;

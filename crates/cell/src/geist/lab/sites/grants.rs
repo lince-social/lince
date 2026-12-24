@@ -1,6 +1,3 @@
-//! Owner-narrowed site views. Knowing the ID gives no access outside the
-//! original principal, Cell and branch. A change to the branch invalidates
-//! the projection, including cached aliases and evidence of an empty area.
 use super::*;
 
 const MAX_MS:i64=86_400_000;

@@ -1,10 +1,7 @@
-//! Membership frozen by a percentage agreement.
-
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
 use crate::StoreError;
 
-/// The threshold, members, and triggering event of a frozen coalition.
 #[derive(Debug, Clone)]
 pub struct AgreementCoalitionRow {
     pub transfer_uid: String,
@@ -16,11 +13,6 @@ pub struct AgreementCoalitionRow {
     pub party_uids: Vec<String>,
 }
 
-/// Reads the frozen coalition for a revision, if one was formed.
-///
-/// # Errors
-///
-/// Returns an error if the revision exceeds SQLite's range or the lookup fails.
 pub async fn agreement_coalition(
     pool: &SqlitePool,
     transfer_uid: &str,

@@ -1,5 +1,3 @@
-//! The builder records steps at the bench. These controls never switch hardware on or off.
-
 use super::*;
 use lince_ailuros_project::service::{Action, Phase};
 

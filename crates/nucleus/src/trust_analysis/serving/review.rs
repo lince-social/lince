@@ -1,5 +1,3 @@
-//! Bound serving requests and the reviews that authorize an exact scope.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

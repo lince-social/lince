@@ -1,5 +1,3 @@
-//! Timezone identity, pinned revisions, and provider resolution.
-
 use std::num::NonZeroU64;
 
 use serde::{Deserialize, Deserializer, Serialize, de};

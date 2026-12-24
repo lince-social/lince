@@ -1,23 +1,10 @@
-//! Block-compressed textures for tile payloads (D05.2, RP.R2): colour as BC7 and two-channel data
-//! (normal maps) as BC5, both 16 bytes per 4 × 4 block — one byte a texel against four for RGBA8.
-//!
-//! No KTX2 or Basis transcoder is in the locked crates, so this writes the GPU blocks directly: a
-//! BC7 encoder using mode 6 only (one subset, RGBA endpoints of 7 bits plus a shared bit, 4-bit
-//! indices), endpoints from the block's box inset by a sixteenth, each texel taking its nearest
-//! palette entry; and a BC5 encoder of two BC4 channels, each with the eight-value palette. The
-//! decoders are here for checks and for a reader without the formats.
-
-/// A texture's format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
-    /// sRGB colour with alpha, as BC7 (`BC7_SRGB_BLOCK`).
     Bc7,
-    /// Two unsigned channels, as BC5 (`BC5_UNORM_BLOCK`).
     Bc5,
 }
 
 impl Format {
-    /// Bytes per texel of the uncompressed source: RGBA8 for colour, RG8 for two channels.
     pub const fn source_bytes_per_texel(self) -> usize {
         match self {
             Format::Bc7 => 4,
@@ -26,23 +13,19 @@ impl Format {
     }
 }
 
-/// A block-compressed image of one level.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Texture {
     pub format: Format,
     pub width: u32,
     pub height: u32,
-    /// 16-byte blocks, row by row.
     pub blocks: Vec<u8>,
 }
 
 impl Texture {
-    /// Bytes of the source this replaces.
     pub fn source_bytes(&self) -> usize {
         self.width as usize * self.height as usize * self.format.source_bytes_per_texel()
     }
 
-    /// Blocks across and down.
     pub fn block_dims(&self) -> (usize, usize) {
         (
             (self.width as usize).div_ceil(4),
@@ -51,11 +34,8 @@ impl Texture {
     }
 }
 
-/// BC7 mode 6's interpolation weights (of 64).
 const WEIGHTS4: [u32; 16] = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
 
-/// The 4 × 4 block at block `(bx, by)` of an image `width` × `height` with `channels` bytes a
-/// texel, edges repeated.
 fn gather<const C: usize>(
     texels: &[u8],
     width: usize,
@@ -73,8 +53,6 @@ fn gather<const C: usize>(
     out
 }
 
-/// Encodes RGBA8 texels (`width` × `height`, row by row) as BC7. `None` for an empty image or a
-/// short buffer.
 pub fn encode_bc7(rgba: &[u8], width: u32, height: u32) -> Option<Texture> {
     let (w, h) = (width as usize, height as usize);
     if w == 0 || h == 0 || rgba.len() < w * h * 4 {
@@ -96,7 +74,6 @@ pub fn encode_bc7(rgba: &[u8], width: u32, height: u32) -> Option<Texture> {
     })
 }
 
-/// The palette of a mode-6 block from its 8-bit endpoints.
 fn bc7_palette(e0: [u32; 4], e1: [u32; 4]) -> [[u32; 4]; 16] {
     let mut p = [[0u32; 4]; 16];
     for (entry, &w) in p.iter_mut().zip(WEIGHTS4.iter()) {
@@ -114,7 +91,6 @@ fn distance(a: [u32; 4], b: [u8; 4]) -> u32 {
         .sum()
 }
 
-/// A 7-bit endpoint and its shared bit, nearest to `v`, as the 8-bit values it decodes to.
 fn quantise_endpoint(v: [f32; 4]) -> ([u32; 4], [u32; 4], u32) {
     let mut best = ([0u32; 4], [0u32; 4], 0u32, f32::MAX);
     for p in 0..2u32 {
@@ -134,7 +110,6 @@ fn quantise_endpoint(v: [f32; 4]) -> ([u32; 4], [u32; 4], u32) {
     (best.0, best.1, best.2)
 }
 
-/// One mode-6 block.
 fn bc7_block(px: &[[u8; 4]; 16]) -> u128 {
     let mut lo = [255.0f32; 4];
     let mut hi = [0.0f32; 4];
@@ -208,7 +183,6 @@ impl BitReader {
     }
 }
 
-/// Decodes a BC7 texture made of mode-6 blocks to RGBA8; `None` when a block uses another mode.
 pub fn decode_bc7(t: &Texture) -> Option<Vec<u8>> {
     if t.format != Format::Bc7 {
         return None;
@@ -253,7 +227,6 @@ pub fn decode_bc7(t: &Texture) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// One BC4 channel: the largest value first (the eight-value palette).
 fn bc4_block(v: &[u8; 16]) -> u64 {
     let hi = *v.iter().max().unwrap_or(&0);
     let lo = *v.iter().min().unwrap_or(&0);
@@ -296,7 +269,6 @@ fn bc4_palette(r0: u8, r1: u8) -> [u8; 8] {
     p
 }
 
-/// Encodes two-channel texels (`width` × `height`, two bytes each, row by row) as BC5.
 pub fn encode_bc5(rg: &[u8], width: u32, height: u32) -> Option<Texture> {
     let (w, h) = (width as usize, height as usize);
     if w == 0 || h == 0 || rg.len() < w * h * 2 {
@@ -321,7 +293,6 @@ pub fn encode_bc5(rg: &[u8], width: u32, height: u32) -> Option<Texture> {
     })
 }
 
-/// Decodes a BC5 texture to two bytes a texel.
 pub fn decode_bc5(t: &Texture) -> Option<Vec<u8>> {
     if t.format != Format::Bc5 {
         return None;

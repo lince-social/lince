@@ -1,40 +1,20 @@
-//! Sampling of dynamics snapshots at presentation time (design: `04c` C10 "Dynamics sampling").
-//!
-//! ```text
-//! D   = max(1 tick, lead(o) + ½ tick);   t_r = t_present − D
-//! s0, s1 = the two newest snapshots the Stage has seen
-//! t_r ≤ s1.t:  interpolate between s0 and s1   (cubic Hermite with the velocities)
-//! t_r > s1.t:  extrapolate from s1 by its velocity for at most one tick, then hold
-//! ```
-//!
-//! The delay follows the lead, so a heavy frame that latches early still finds a snapshot to
-//! interpolate toward. Motion is shown at each output's own refresh rate from a 120 Hz source.
-
 use crate::shell::placements::{Pose, Row};
 use crate::time::Ns;
 
-/// The fixed step, velocities and snapshots cross from Dynamics through `lince-wire`.
 pub use lince_wire::dynamics::{PoseSnapshot, TICK_NS, Vel};
 
-/// `D = max(1 tick, lead + ½ tick)`.
 #[inline]
 pub fn render_delay(lead_ns: u64) -> u64 {
     TICK_NS.max(lead_ns + TICK_NS / 2)
 }
 
-/// How a render time relates to the two newest snapshots.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Blend {
-    /// Interpolate between `s0` and `s1` at parameter `u` in `[0, 1]` over `dt` seconds.
     Hermite { u: f32, dt: f32 },
-    /// Extrapolate from `s1` by its velocity for `secs` seconds (at most one tick).
     Extrapolate { secs: f32 },
-    /// Hold `s1` exactly.
     Hold,
 }
 
-/// Chooses the blend for render time `t_r` given the times of the two newest snapshots
-/// (`t0 < t1`), or only one snapshot (`t0 == None`).
 pub fn blend_for(t_r: Ns, t0: Option<Ns>, t1: Ns, s1_settled: bool) -> Blend {
     if t_r > t1 {
         if s1_settled {
@@ -59,8 +39,6 @@ pub fn blend_for(t_r: Ns, t0: Option<Ns>, t1: Ns, s1_settled: bool) -> Blend {
     }
 }
 
-/// Cubic Hermite interpolation of one coordinate: positions `p0`, `p1`, velocities `v0`, `v1`
-/// (per second) over an interval of `dt` seconds, at parameter `u`.
 #[inline]
 pub fn hermite(p0: f64, v0: f32, p1: f64, v1: f32, u: f32, dt: f32) -> f64 {
     interpolate(weights(u, dt), p0, v0, p1, v1)
@@ -83,15 +61,11 @@ fn interpolate([a, b, c, d]: [f64; 4], p0: f64, v0: f32, p1: f64, v1: f32) -> f6
     a * p0 + b * v0 as f64 + c * p1 + d * v1 as f64
 }
 
-/// Pose of one body at the chosen blend. `a` is its entry in `s0` (if present there), `b` its
-/// entry in `s1`.
 #[inline]
 pub fn sample_pose(a: Option<&(Row, Pose, Vel)>, b: &(Row, Pose, Vel), blend: Blend) -> Pose {
     PoseSampler::new(blend).sample(a, b)
 }
 
-/// Shared by all rows of a frame. The time basis and velocity factors are
-/// constant across positions, with the same f64 evaluation order as hermite.
 pub(crate) struct PoseSampler {
     pub(crate) blend: Blend,
     weights: [f64; 4],
@@ -135,8 +109,6 @@ impl PoseSampler {
     }
 }
 
-/// Normalised linear interpolation of unit quaternions along the shorter arc. Adequate between
-/// two ticks 8.3 ms apart.
 fn nlerp(a: [f32; 4], b: [f32; 4], u: f32) -> [f32; 4] {
     let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
     let s = if dot < 0.0 { -1.0 } else { 1.0 };

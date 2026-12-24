@@ -1,6 +1,3 @@
-//! Save borders for editors. Only dirty fields have deadlines. The next deadline
-//! wakes Content once, even when several views show the same Record.
-
 use crate::bus::{FieldId, RecordId};
 use crate::reactive::RtExt;
 use crate::rows::NodeIdx;
@@ -20,8 +17,6 @@ pub(crate) struct Feedback {
 }
 
 impl World {
-    /// Show a Record field's save state on its editor. Text-session fields
-    /// install this themselves. A scalar editor can keep its local input binding.
     pub fn watch_field_save(&mut self, node: NodeIdx, record: RecordId, field: FieldId) {
         self.effect(move |w| {
             let status = w.save_status_tracked(record, field);
@@ -29,7 +24,6 @@ impl World {
         });
     }
 
-    /// Also usable by editors which keep a draft until their own save receipt.
     pub fn field_save_feedback(&mut self, node: NodeIdx, status: &SaveStatus) {
         if !self.fields.contains_key(&node) {
             return;

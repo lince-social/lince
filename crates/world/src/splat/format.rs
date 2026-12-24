@@ -1,15 +1,3 @@
-//! The cloud file (`02e` §11.2: "written to disk; the tree is memory-mapped").
-//!
-//! Little-endian, every section 16-byte aligned, readable in place from a memory map:
-//!
-//! | Section | Contents |
-//! | --- | --- |
-//! | [`Header`], 128 bytes | magic `LWSPLAT1`, counts, section offsets, bounds |
-//! | chunk table | one [`ChunkRecord`] (64 bytes) per octree node; children of a node are contiguous |
-//! | records | per chunk: 3 records of block header per 256 splats, then its splats ([`SplatGpu`]) — exactly the bytes the Stage copies into the splat arena |
-//! | height order | per splat of every chunk, `chunk << 16 | index`, by ascending height (C9.5) |
-//! | colour by direction | clouds with spherical-harmonic degrees 1–3: per chunk, one record of block scale per 256 splats, then 1–3 records of 8-bit coefficients per splat (W-41) |
-
 use crate::gpu::{BLOCK_HEADER_RECORDS, SPLAT_BLOCK, SplatGpu};
 use crate::math::Vec3;
 use bytemuck::{Pod, Zeroable};
@@ -17,7 +5,6 @@ use std::path::Path;
 
 pub const MAGIC: [u8; 8] = *b"LWSPLAT1";
 pub const VERSION: u32 = 1;
-/// No child, no parent.
 pub const NONE: u32 = u32::MAX;
 
 #[repr(C)]
@@ -26,9 +13,7 @@ pub struct Header {
     pub magic: [u8; 8],
     pub version: u32,
     pub n_chunks: u32,
-    /// Splats of the leaves: the source after filtering.
     pub n_splats: u64,
-    /// 16-byte records over all chunks.
     pub n_records: u64,
     pub chunks_offset: u64,
     pub records_offset: u64,
@@ -38,38 +23,27 @@ pub struct Header {
     pub root: u32,
     pub bounds_hi: [f32; 3],
     pub depth: u32,
-    /// Σ `area_unit` of the leaves.
     pub area_total: f32,
-    /// Spherical-harmonic degree of the cloud's view-dependent colour, 0–3.
     pub sh_degree: u32,
     pub sh_offset: u64,
     pub n_sh_records: u64,
     pub _reserved: [u32; 2],
 }
 
-/// One octree node: a chunk of at most 65,536 splats (`02e` §11.1).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct ChunkRecord {
-    /// First record of the chunk in the records section.
     pub first_record: u64,
     pub n_splats: u32,
     pub n_blocks: u32,
-    /// First child; children are contiguous. [`NONE`] for a leaf.
     pub first_child: u32,
     pub n_children: u32,
     pub parent: u32,
-    /// Depth in the tree, 0 = root.
     pub level: u32,
-    /// Bounding sphere of its splats' quads, cloud units.
     pub centre: [f32; 3],
     pub radius: f32,
-    /// Σ of the splats' `area_unit` (C9.3).
     pub area_unit: f32,
-    /// How far this chunk's merged splats may lie from the full detail, units: its projected size
-    /// decides refinement. 0 for a leaf.
     pub error: f32,
-    /// First record of the chunk's view-dependent colour, [`NONE`] without.
     pub sh_record: u32,
     pub sh_degree: u32,
 }
@@ -79,12 +53,10 @@ impl ChunkRecord {
         self.first_child == NONE
     }
 
-    /// Records the chunk takes in the arena: headers, then splats.
     pub fn records(&self) -> u32 {
         self.n_blocks * BLOCK_HEADER_RECORDS as u32 + self.n_splats
     }
 
-    /// Records of the chunk's view-dependent colour: block scales, then coefficients.
     pub fn sh_records(&self) -> u32 {
         if self.sh_record == NONE {
             0
@@ -106,8 +78,6 @@ impl ChunkRecord {
     }
 }
 
-/// One block's quantisation: position low corner and step per code, log₂-scale low corner and
-/// step per code. Stored as 3 records (12 floats) in the order the shader reads them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BlockHeader {
     pub lo: [f32; 3],
@@ -152,7 +122,6 @@ impl BlockHeader {
         }
     }
 
-    /// The position of codes `(x, y, z)`.
     #[inline]
     pub fn position(&self, w0: u32) -> Vec3 {
         let (x, y, z) = unpack_11_10_11(w0);
@@ -174,7 +143,6 @@ impl BlockHeader {
     }
 }
 
-/// 16-byte records of 8-bit coefficients per splat for a degree: 1, 2 or 3.
 pub fn sh_records_per_splat(degree: u32) -> u32 {
     (super::ShCoeffs::count(degree as u8) as u32).div_ceil(16)
 }
@@ -189,13 +157,11 @@ pub fn unpack_11_10_11(w: u32) -> (u32, u32, u32) {
     (w & 0x7FF, (w >> 11) & 0x3FF, w >> 21)
 }
 
-/// Where the bytes live: a memory map of the file, or an owned buffer (8-byte aligned).
 enum Backing {
     Mapped(memmap2::Mmap),
     Owned(Vec<u64>),
 }
 
-/// A cloud file, readable in place.
 pub struct SplatCloud {
     backing: Backing,
     pub header: Header,
@@ -209,7 +175,6 @@ impl std::fmt::Debug for SplatCloud {
     }
 }
 
-/// A cloud file that cannot be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormatError(pub String);
 
@@ -222,7 +187,6 @@ impl std::fmt::Display for FormatError {
 impl std::error::Error for FormatError {}
 
 impl SplatCloud {
-    /// Opens a cloud file by mapping it.
     pub fn open(path: &Path) -> Result<SplatCloud, FormatError> {
         let file = std::fs::File::open(path)
             .map_err(|e| FormatError(format!("{}: {e}", path.display())))?;
@@ -235,7 +199,6 @@ impl SplatCloud {
         SplatCloud::from_backing(Backing::Mapped(map))
     }
 
-    /// A cloud from bytes in memory (the importer's output, tests, the H2 fixture).
     pub fn from_bytes(bytes: &[u8]) -> Result<SplatCloud, FormatError> {
         let mut words = vec![0u64; bytes.len().div_ceil(8)];
         bytemuck::cast_slice_mut::<u64, u8>(&mut words)[..bytes.len()].copy_from_slice(bytes);
@@ -320,35 +283,30 @@ impl SplatCloud {
         &self.chunks()[i as usize]
     }
 
-    /// Every 16-byte record.
     pub fn records(&self) -> &[SplatGpu] {
         let h = &self.header;
         let start = h.records_offset as usize;
         bytemuck::cast_slice(&self.bytes()[start..start + h.n_records as usize * 16])
     }
 
-    /// A chunk's records: what the Stage copies into the splat arena.
     pub fn chunk_records(&self, i: u32) -> &[SplatGpu] {
         let c = self.chunk(i);
         let s = c.first_record as usize;
         &self.records()[s..s + c.records() as usize]
     }
 
-    /// The bytes of a chunk's records within the file (offset, length).
     pub fn chunk_byte_range(&self, i: u32) -> std::ops::Range<usize> {
         let c = self.chunk(i);
         let s = self.header.records_offset as usize + c.first_record as usize * 16;
         s..s + c.records() as usize * 16
     }
 
-    /// Every record of the colour-by-direction section.
     pub fn sh_records(&self) -> &[SplatGpu] {
         let h = &self.header;
         let start = h.sh_offset as usize;
         bytemuck::cast_slice(&self.bytes()[start..start + h.n_sh_records as usize * 16])
     }
 
-    /// A chunk's colour-by-direction records: what the Stage copies into the SH arena.
     pub fn chunk_sh_records(&self, i: u32) -> &[SplatGpu] {
         let c = self.chunk(i);
         if c.sh_record == NONE {
@@ -358,14 +316,12 @@ impl SplatCloud {
         &self.sh_records()[s..s + c.sh_records() as usize]
     }
 
-    /// The bytes of a chunk's colour-by-direction records within the file.
     pub fn chunk_sh_byte_range(&self, i: u32) -> std::ops::Range<usize> {
         let c = self.chunk(i);
         let s = self.header.sh_offset as usize + c.sh_record as usize * 16;
         s..s + c.sh_records() as usize * 16
     }
 
-    /// Splat `i`'s view-dependent colour, decoded.
     pub fn decode_sh(&self, chunk: u32, i: u32) -> super::ShCoeffs {
         let c = self.chunk(chunk);
         if c.sh_record == NONE || c.sh_degree == 0 {
@@ -393,13 +349,11 @@ impl SplatCloud {
         BlockHeader::from_records(&r[b..b + BLOCK_HEADER_RECORDS])
     }
 
-    /// Splat `i` of a chunk.
     pub fn splat(&self, chunk: u32, i: u32) -> SplatGpu {
         let c = self.chunk(chunk);
         self.chunk_records(chunk)[(c.n_blocks as usize * BLOCK_HEADER_RECORDS) + i as usize]
     }
 
-    /// Splat `i` of a chunk, decoded.
     pub fn decode(&self, chunk: u32, i: u32) -> super::Gaussian {
         let h = self.block_header(chunk, i / SPLAT_BLOCK as u32);
         let s = self.splat(chunk, i);
@@ -414,7 +368,6 @@ impl SplatCloud {
         }
     }
 
-    /// The stored height order of every splat (C9.5).
     pub fn height_order(&self) -> &[u32] {
         let h = &self.header;
         let start = h.height_offset as usize;
@@ -426,8 +379,6 @@ impl SplatCloud {
     }
 }
 
-/// Smallest-three encoding of a unit quaternion: the index of the largest component in the top
-/// two bits, the other three at 10 bits each in `[−1/√2, 1/√2]`, the largest made positive.
 pub fn encode_rotation(q: crate::math::Quat) -> u32 {
     let q = q.normalize();
     let mut c = [q.x, q.y, q.z, q.w];
@@ -448,7 +399,6 @@ pub fn encode_rotation(q: crate::math::Quat) -> u32 {
     rest[0] | (rest[1] << 10) | (rest[2] << 20) | ((m as u32) << 30)
 }
 
-/// Inverse of [`encode_rotation`], as the shader does it.
 pub fn decode_rotation(w: u32) -> crate::math::Quat {
     let k = std::f32::consts::FRAC_1_SQRT_2;
     let d = |v: u32| (v as f32 / 1023.0 * 2.0 - 1.0) * k;

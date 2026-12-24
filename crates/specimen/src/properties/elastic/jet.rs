@@ -1,5 +1,3 @@
-//! A value and its tangent along one covariance factor. Evaluating each factor
-//! yields the first-order standard uncertainty without numerical differencing.
 use std::ops::{Add, Div, Mul, Sub};
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Jet {

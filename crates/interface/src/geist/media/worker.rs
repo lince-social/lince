@@ -281,8 +281,6 @@ pub(super) fn start(
     Ok(active)
 }
 
-/// Only the completed scalar decision crosses Content's mailbox. It can
-/// neither read nor re-disclose the underlying audio or video.
 fn post_pulse(
     poster: &Poster, shared: &Arc<Shared>, subject: &str, frame: &ResultFrame, payload: Value,
 ) -> Result<(), String> {
@@ -475,8 +473,6 @@ fn run(
     Ok(())
 }
 
-/// The Stage's selection is not a physical presentation timestamp. Keep its
-/// observed delay as a separate upper bound and never count skipped captions.
 fn observe(
     writer: &StreamWriter,
     pending: &mut VecDeque<(u64, u32, u64, u64)>,
@@ -500,9 +496,6 @@ fn observe(
     }
 }
 
-/// Generated captions are unsigned decimal frame numbers. Composite the
-/// digits into a small text strip of the upload itself. The Square's saved
-/// editable text remains independent and Content never runs per frame.
 pub(super) fn caption(out: &mut [u8], size: [u32; 2], text: &str) {
     const DIGITS: [[u8; 5]; 10] = [
         [7,5,5,5,7], [2,6,2,2,7], [7,1,7,4,7], [7,1,7,1,7], [5,5,7,1,1],

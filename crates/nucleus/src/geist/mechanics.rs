@@ -1,6 +1,3 @@
-//! Destination types of native bench actions. These constraints are shared
-//! by offline drafts, active decisions and the mounted desktop. The slot
-//! never supplies the identity, unit or limits of a physical actuator.
 use super::{Action, Domain, Expr, Runtime};
 use serde_json::Value;
 
@@ -123,8 +120,6 @@ fn fits(path:&str,domain:&Domain,q:&Quantity,guard:Option<&Value>)->bool {
     }
 }
 
-/// Recheck the actual owner guard after expression evaluation. Empty slot
-/// maps remain ordinary native actions, including pre-graph installations.
 pub fn validate(action:&Action, guard:Option<&Value>)->Result<(),String> {
     if action.call.owner!="desktop" || !action.call.member.starts_with("bench/") { return Ok(()); }
     for (path,slot) in &action.slots {
@@ -137,9 +132,6 @@ pub fn validate(action:&Action, guard:Option<&Value>)->Result<(),String> {
     Ok(())
 }
 
-/// Integer duration slots have no generic unit field. A typed producer
-/// must still declare nanoseconds. Framed directions require the target
-/// space explicitly selected on their own cue, including vector components.
 pub(super) fn validate_sources(action:&Action,runtime:&Runtime)->Result<(),String> {
     if action.call.owner!="desktop" {return Ok(());}
     let Runtime::Graph(graph)=runtime else {return Ok(())};

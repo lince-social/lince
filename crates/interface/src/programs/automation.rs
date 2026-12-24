@@ -1,24 +1,3 @@
-//! Desktop automation for external helpers (`lince_park_control_v1`): the contract's side.
-//!
-//! The Compositor carries the protocol (who may bind, the rate, the flow, the limits: its X-11);
-//! here is what a helper reads and what a command does, on the Stage thread, in the turn the
-//! request arrives. The contract — the JSON of snapshots, invocations and failures — is the
-//! product's, as `crates/host/src/control.rs` defines it: a helper written against that contract
-//! reads the same entries and gets the same failures.
-//!
-//! - **What a helper reads** (`WINDOW_LIST`): the session (locked, active), the context a command
-//!   is invoked against (the shown workspace, the output, the program window with the keyboard),
-//!   the command catalogue — the desktop and Park commands of the Program's table, each with why
-//!   it cannot run now, if it cannot — the canvas workspaces in the user's order, the outputs and
-//!   the program windows with their titles, app ids and parents. Paged at 48 KiB; a revision
-//!   that moved fails the next page (`stale-target`), and subscribers hear which parts changed.
-//! - **What a helper does** (`DESKTOP_CONTROL`, plus what the command needs: windows, outputs,
-//!   capture, launching): a registered command against the context it captured. The Stage runs
-//!   its own commands at once (`applied`); the Program's are delivered to Content as a bound
-//!   chord's are (`dispatched`).
-//! - **The owner's side**: [`AutomationLink`] — the status the Park page shows, "Revoke automation
-//!   connections", and the socket of a helper started with grants (`--helper`).
-
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
@@ -47,7 +26,6 @@ pub struct Command {
     pub unavailable: Option<String>,
 }
 
-/// What the session's owner is shown.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Status {
     pub available: bool,
@@ -273,7 +251,6 @@ impl Failure {
     }
 }
 
-/// Which parts differ between two snapshots, as the contract's change bits.
 fn changed(previous: &[Entry], next: &[Entry]) -> u32 {
     [
         CHANGE_WINDOW,
@@ -292,7 +269,6 @@ fn changed(previous: &[Entry], next: &[Entry]) -> u32 {
     .fold(0, |all, scope| all | scope)
 }
 
-/// One page of `entries` from `cursor`: as many whole entries as fit the response limit.
 fn page(entries: &[Entry], revision: u64, requested: u64, cursor: u32) -> Response {
     if requested != 0 && requested != revision {
         return Response::Failed {
@@ -336,7 +312,6 @@ fn page(entries: &[Entry], revision: u64, requested: u64, cursor: u32) -> Respon
     }
 }
 
-/// A title or an app id as a snapshot carries it: at most 512 bytes, no control characters.
 fn bounded(text: &str) -> String {
     let mut out: String = text.chars().filter(|c| !c.is_control()).collect();
     let mut end = out.len().min(512);
@@ -347,12 +322,6 @@ fn bounded(text: &str) -> String {
     out
 }
 
-/// What `grants` lack for command `id`, as the product's rule gives it: every command needs
-/// desktop control; starting programs, locking and the hardware keys need launching (captures
-/// capture too, the displays' power output control too); the outputs' commands need output
-/// control, and moving something to another output window control too; a window's record needs
-/// the window list; the views, the workspaces, edit mode, the Operation and logging out need no
-/// more; everything else acts on a window or an item and needs window control.
 fn authority(grants: Automation, id: &str) -> Result<(), Failure> {
     let need = |required: Automation, name: &str| {
         if grants.contains(required) {
@@ -393,9 +362,6 @@ fn authority(grants: Automation, id: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The grants a `--helper` names: the product's capability names, comma-separated
-/// ("window-list,desktop-control"). An unknown name is an error: a typing mistake never grants
-/// less than the owner believes, nor more.
 pub fn parse_grants(text: &str) -> Result<Automation, String> {
     let mut grants = Automation::NONE;
     for name in text.split(',').map(str::trim).filter(|n| !n.is_empty()) {
@@ -418,14 +384,10 @@ type StatusListener = Box<dyn Fn(Status) + Send>;
 struct LinkState {
     status: Status,
     revoke: bool,
-    /// Helpers' connections waiting for the glue to take them, each with its grants.
     helpers: Vec<(UnixStream, Automation)>,
     listener: Option<StatusListener>,
 }
 
-/// The session owner's hold on desktop automation, from any thread: the status the Park page
-/// shows, revoking, and the connection of a helper started with grants. The glue acts on it in
-/// the Stage's loop, woken through its pipe.
 #[derive(Clone)]
 pub struct AutomationLink {
     state: Arc<Mutex<LinkState>>,
@@ -458,7 +420,6 @@ impl AutomationLink {
         let _ = (&*self.wake).write(&[1]);
     }
 
-    /// The status now.
     pub fn status(&self) -> Status {
         self.state
             .lock()
@@ -466,14 +427,12 @@ impl AutomationLink {
             .unwrap_or_default()
     }
 
-    /// `to` hears the status whenever it changes (on the Stage thread: it posts to its own).
     pub fn connect(&self, to: StatusListener) {
         if let Ok(mut s) = self.state.lock() {
             s.listener = Some(to);
         }
     }
 
-    /// "Revoke automation connections": every helper's binding ends at the Stage's next turn.
     pub fn revoke(&self) {
         if let Ok(mut s) = self.state.lock() {
             s.revoke = true;
@@ -481,9 +440,6 @@ impl AutomationLink {
         self.wake();
     }
 
-    /// A connection for a helper the owner grants `grants`: the helper's end, to be its
-    /// `WAYLAND_SOCKET`. The Compositor takes the other end at the Stage's next turn, with every
-    /// shell global and exactly these grants.
     pub fn helper(&self, grants: Automation) -> std::io::Result<OwnedFd> {
         let (ours, theirs) = UnixStream::pair()?;
         self.state
@@ -496,7 +452,6 @@ impl AutomationLink {
     }
 }
 
-/// The status as the Park page words it.
 pub fn status_text(s: &Status) -> String {
     if !s.available {
         return "Desktop automation is not available in this session.".into();
@@ -536,9 +491,6 @@ pub fn status_text(s: &Status) -> String {
     text
 }
 
-/// Starts `command` as a helper granted `grants`: its `WAYLAND_SOCKET` is a connection of its
-/// own, which the Compositor takes with those grants. The helper's end is inherited by this one
-/// child: it is made inheritable only for the spawn, and closed here after.
 pub fn spawn_helper(
     link: &AutomationLink,
     grants: Automation,
@@ -551,9 +503,6 @@ pub fn spawn_helper(
     command.spawn()
 }
 
-/// Installs desktop automation on the edit panel's Park page (Content's thread): what is
-/// connected, as a sentence that follows the glue's status, and what "Revoke automation
-/// connections" does. The page's rows are the workspace components' (`lince_component_hosts`).
 pub fn park_page(w: &mut lince_content::world::World, link: &AutomationLink) {
     use lince_content::reactive::RtExt;
     use lince_content::world::World;
@@ -572,16 +521,11 @@ pub fn park_page(w: &mut lince_content::world::World, link: &AutomationLink) {
     }));
 }
 
-/// What the glue keeps for automation.
 pub(super) struct AutomationState {
     link: AutomationLink,
-    /// The Program's command table: (id, label, scope), in its order — a command's place is its
-    /// Program command's number.
     table: Vec<(Arc<str>, Arc<str>, Scope)>,
-    /// The snapshot helpers read, and its revision.
     entries: Vec<Entry>,
     revision: u64,
-    /// Whether any helper is bound (the Compositor's last status): nothing is built while none is.
     bound: bool,
 }
 
@@ -605,13 +549,10 @@ impl AutomationState {
     }
 }
 
-/// A command helpers may invoke: the desktop's and Park's (the interface's and the 3D camera's
-/// need their own input).
 fn offered(scope: Scope) -> bool {
     matches!(scope, Scope::Desktop | Scope::Park)
 }
 
-/// The number a workspace command names ("workspace.select-3": 3), if `id` is one.
 fn numbered_workspace(id: &str) -> Option<usize> {
     id.strip_prefix("workspace.select-")
         .or_else(|| id.strip_prefix("item.move-to-workspace-"))
@@ -621,12 +562,10 @@ fn numbered_workspace(id: &str) -> Option<usize> {
 }
 
 impl Programs {
-    /// The owner's hold on automation (the Park page, `--helper`).
     pub fn automation_link(&self) -> AutomationLink {
         self.automation.link()
     }
 
-    /// What the owner asked through the link since the last turn: helpers to connect, a revoke.
     pub(super) fn automation_owner(&mut self) {
         let (helpers, revoke) = match self.automation.link.state.lock() {
             Ok(mut s) => (
@@ -649,7 +588,6 @@ impl Programs {
         }
     }
 
-    /// The Compositor's count of helpers changed: the owner's status follows.
     pub(super) fn automation_status<H: Host>(
         &mut self,
         stage: &Stage<H>,
@@ -675,7 +613,6 @@ impl Programs {
         }
     }
 
-    /// The window that has the keyboard, as a context names it.
     fn automation_item(&self) -> Option<Item> {
         let root = self
             .comp
@@ -688,8 +625,6 @@ impl Programs {
         })
     }
 
-    /// What a command is invoked against now: the shown workspace of the first output and the
-    /// program window with the keyboard. `None` while no canvas is shown.
     fn automation_context<H: Host>(&self, stage: &Stage<H>) -> Option<Context> {
         let ws = stage.shown_workspace(0)?;
         Some(Context {
@@ -701,7 +636,6 @@ impl Programs {
         })
     }
 
-    /// The whole snapshot now.
     fn automation_entries<H: Host>(&self, stage: &Stage<H>) -> Vec<Entry> {
         let (locked, active) = (self.comp.is_locked(), stage.session_active());
         let eligible = active && !locked;
@@ -792,9 +726,6 @@ impl Programs {
         entries
     }
 
-    /// Builds the snapshot again while a helper is bound; when it differs the revision moves and
-    /// subscribers hear which parts changed. Called once per dispatch and before each request;
-    /// nothing while no helper is bound.
     pub(super) fn automation_refresh<H: Host>(&mut self, stage: &Stage<H>) {
         if !self.automation.bound {
             return;
@@ -822,7 +753,6 @@ impl Programs {
         }
     }
 
-    /// A helper asks for a page of the snapshot.
     pub(super) fn automation_snapshot<H: Host>(
         &mut self,
         stage: &Stage<H>,
@@ -841,7 +771,6 @@ impl Programs {
         self.automation_answer(request, &response);
     }
 
-    /// A helper invokes a command.
     pub(super) fn automation_invoke<H: Host>(
         &mut self,
         stage: &mut Stage<H>,
@@ -859,9 +788,6 @@ impl Programs {
         self.automation_answer(request, &response);
     }
 
-    /// Checks an invocation as the product does, in its order — the schema, the command, the
-    /// connection's permissions, the session, the captured context, the user's own interaction,
-    /// whether the command can run at all, its arguments — and runs it.
     fn automation_run<H: Host>(
         &mut self,
         stage: &mut Stage<H>,

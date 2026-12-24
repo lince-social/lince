@@ -1,5 +1,3 @@
-//! Delivery commands, permissions, and referenced records.
-
 use std::iter::once;
 
 use schemars::JsonSchema;

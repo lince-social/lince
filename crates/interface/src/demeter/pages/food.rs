@@ -1,7 +1,5 @@
 use super::*;
 
-/// The foods of the plan and the catalogue, then the selected food: its bounds, acquisition,
-/// prices, pantry and composition.
 pub(super) fn foods(view: &mut Page, state: &DemeterCastle) {
     field(
         view,

@@ -76,10 +76,6 @@ fn seconds_before(at: DateTime<Utc>, seconds: i64) -> Result<DateTime<Utc>, Stor
         })
 }
 
-/// Sums exact changes at or after the window's lower bound.
-///
-/// # Errors
-/// Returns an error for an invalid calendar bound, failed read, or overflow.
 pub async fn sum_window(
     pool: &SqlitePool,
     record_uid: &str,
@@ -90,10 +86,6 @@ pub async fn sum_window(
     fold_window(pool, record_uid, &cutoff, None, SignFilter::All).await
 }
 
-/// Sums positive exact changes at or after the window's lower bound.
-///
-/// # Errors
-/// Returns an error for an invalid calendar bound, failed read, or overflow.
 pub async fn sum_pos_window(
     pool: &SqlitePool,
     record_uid: &str,
@@ -104,10 +96,6 @@ pub async fn sum_pos_window(
     fold_window(pool, record_uid, &cutoff, None, SignFilter::Positive).await
 }
 
-/// Sums negative exact changes at or after the window's lower bound.
-///
-/// # Errors
-/// Returns an error for an invalid calendar bound, failed read, or overflow.
 pub async fn sum_neg_window(
     pool: &SqlitePool,
     record_uid: &str,
@@ -118,10 +106,6 @@ pub async fn sum_neg_window(
     fold_window(pool, record_uid, &cutoff, None, SignFilter::Negative).await
 }
 
-/// Sums changes in a lagged time window with an exclusive upper bound.
-///
-/// # Errors
-/// Returns an error for an invalid calendar bound, failed read, or overflow.
 pub async fn sum_window_lagged(
     pool: &SqlitePool,
     record_uid: &str,
@@ -141,10 +125,6 @@ pub async fn sum_window_lagged(
     .await
 }
 
-/// Computes the current level from the latest usable checkpoint, later changes, and the offset.
-///
-/// # Errors
-/// Returns an error if stored quantities cannot be read or the exact level overflows.
 pub async fn level(pool: &SqlitePool, record_uid: &str) -> Result<DecimalValue, StoreError> {
     let (base, after_rowid) = level_anchor(pool, record_uid).await?;
     let rows = match after_rowid {
@@ -177,10 +157,6 @@ pub async fn level(pool: &SqlitePool, record_uid: &str) -> Result<DecimalValue, 
         .ok_or_else(|| StoreError::Decode("quantity level overflows i128".into()))
 }
 
-/// Reads the current or time-bounded quantity offset, or zero when there is no offset.
-///
-/// # Errors
-/// Returns an error if the stored offset cannot be read as an exact decimal.
 pub async fn quantity_offset(
     pool: &SqlitePool,
     record_uid: &str,

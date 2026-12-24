@@ -1,5 +1,3 @@
-//! Storage for concept definitions, hierarchy, and unit conversion.
-
 mod catalog;
 mod conversion;
 mod hierarchy;

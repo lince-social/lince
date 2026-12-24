@@ -1,15 +1,9 @@
-//! Independent local supervisor for two serial smart pods. Control frames
-//! are confined to one directly attached operator link. Pod telemetry is
-//! accepted only on the separate sensor bus. All deadlines use board time.
-//! The enable contact and normally closed stop chain must also gate bridge
-//! power independently. A drive command has a finite validity interval.
 use crate::motion::{Limits, Mode, Observation, Owner, Pair, Reason, Request};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Config {
     pub limits: Limits,
     pub pods: [u64; 2],
-    /// Signed counts per wheel radian including gearbox and wiring direction.
     pub scales: [f64; 2],
     pub activation_ns: u64,
 }
@@ -220,8 +214,6 @@ impl Local {
         self.mode = Mode::Stopping;
         self.duty = [0.; 2];
     }
-    /// Levels come from pins on every pass, regardless of the presence
-    /// of a packet. A held enable through reset cannot grant a window.
     pub fn poll(&mut self, now: u64, pins: Contact) {
         let pressed = pins.enable && !self.last_enable;
         self.last_enable = pins.enable;
@@ -273,8 +265,6 @@ impl Local {
             && last.captured_ns <= now
             && now - last.captured_ns <= l.sensor_age_ns
     }
-    /// A request refers to this boot/window generation, this immutable
-    /// profile, a board-clock timestamp and a strictly increasing serial.
     pub fn operator(&mut self, now: u64, packet: Packet, pins: Contact) -> Packet {
         self.poll(now, pins);
         let [
@@ -395,9 +385,6 @@ impl Local {
         ];
         p
     }
-    /// Telemetry echoes the preceding poll's timestamp on the pod bus.
-    /// It carries encoder rates in signed counts/s, currents in A, K and
-    /// an independently measured workspace position in m.
     pub fn telemetry(&mut self, now: u64, p: Packet) {
         let [left, right, at, w0, w1, a0, a1, k0, k1, x, y, id] = p.words;
         let l = self.config.limits;
@@ -446,8 +433,6 @@ impl Local {
             self.rest_since = None;
         }
     }
-    /// Each poll includes a hardware-facing validity deadline. Expired
-    /// output is zero independently of the host's next packet.
     pub fn step(&mut self, now: u64, pins: Contact) -> Packet {
         self.poll(now, pins);
         let l = self.config.limits;

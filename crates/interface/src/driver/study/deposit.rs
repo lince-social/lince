@@ -1,5 +1,3 @@
-//! Local provenance for an independently reported control. The retained
-//! result identifies its input by digest even when the original file is offline.
 use super::*;
 use std::io::Read;
 

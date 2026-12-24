@@ -42,7 +42,6 @@ fn insert_credential(
         .bind(now().to_rfc3339())
 }
 
-/// Checks whether a retained credential row exists for the Person.
 pub async fn has_credential(pool: &SqlitePool, person_uid: &str) -> Result<bool, StoreError> {
     query_scalar("SELECT EXISTS(SELECT 1 FROM person_credential WHERE person_uid = ?)")
         .bind(person_uid)
@@ -64,10 +63,6 @@ fn validate_credential_input(username: &str, password_hash: &str) -> Result<(), 
     Ok(())
 }
 
-/// Reads the current authentication generation of an active Person.
-///
-/// # Errors
-/// Rejects invalid identities, missing or deleted People, and corrupt generations.
 pub async fn credential_generation_on(
     connection: &mut SqliteConnection,
     person_uid: &str,
@@ -190,11 +185,6 @@ async fn advanced_credential_generation_on(
     Ok(generation)
 }
 
-/// Creates a credential at the expected generation in the caller's transaction.
-///
-/// # Errors
-/// Rejects invalid input, an existing credential, exhausted or stale generations,
-/// and failed database writes.
 pub async fn create_credential_on(
     transaction: &mut Transaction<'_, Sqlite>,
     person_uid: &str,
@@ -215,11 +205,6 @@ pub async fn create_credential_on(
     advanced_credential_generation_on(connection, person_uid, generation).await
 }
 
-/// Replaces an existing credential at the expected generation.
-///
-/// # Errors
-/// Rejects invalid input, corrupt or missing credentials, stale generations,
-/// and failed database writes.
 pub async fn replace_credential_on(
     transaction: &mut Transaction<'_, Sqlite>,
     person_uid: &str,
@@ -248,11 +233,6 @@ pub async fn replace_credential_on(
     advanced_credential_generation_on(connection, person_uid, generation).await
 }
 
-/// Removes an existing credential and returns the advanced generation.
-///
-/// # Errors
-/// Rejects corrupt or missing credentials, stale or exhausted generations,
-/// and failed database writes.
 pub async fn remove_credential_on(
     transaction: &mut Transaction<'_, Sqlite>,
     person_uid: &str,
@@ -271,7 +251,6 @@ pub async fn remove_credential_on(
     advanced_credential_generation_on(connection, person_uid, generation).await
 }
 
-/// Creates a Person and saves its initial login and Role.
 pub async fn create_person_login(
     pool: &SqlitePool,
     name: &str,
@@ -293,7 +272,6 @@ pub async fn create_person_login(
     create_credential(pool, &person.uid, username, password_hash, role_id).await
 }
 
-/// Creates or replaces a login while preserving existing Person access settings.
 pub async fn create_credential(
     pool: &SqlitePool,
     person_uid: &str,

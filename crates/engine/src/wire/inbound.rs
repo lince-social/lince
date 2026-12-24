@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Connection admission, session lifetime, and inbound frames.
-
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -35,7 +33,6 @@ impl Drop for PeerPermit {
 
 struct ClosingConnection(Connection);
 
-/// Holds the peer slot even while the host's accept queue is busy.
 pub struct IncomingDocument(pub Connection);
 
 impl Drop for IncomingDocument {
@@ -51,8 +48,6 @@ impl Drop for ClosingConnection {
 }
 
 impl Wire {
-    /// Hosting is opt-in and lasts until the document owner drops this receiver.
-    /// Connections retain the Wire's ordinary admission slots until they close.
     pub fn listen_documents(
         &self,
     ) -> Result<tokio::sync::mpsc::Receiver<IncomingDocument>, EngineError> {
@@ -68,8 +63,6 @@ impl Wire {
         Ok(rx)
     }
 
-    /// Resolve the authenticated endpoint again on every request. The remote
-    /// application never supplies an actor id. A visitor can only opt down.
     pub async fn document_access(
         &self,
         connection: &Connection,

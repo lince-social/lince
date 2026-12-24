@@ -1,13 +1,3 @@
-//! The code editor (`05ae` B, `05b` §7) on Content's code view.
-//!
-//! The text is a rope ([`Doc`]): an edit costs about a microsecond wherever it is. A keystroke
-//! edits the rope, tells the view which lines changed (one, inside a line) and moves the caret;
-//! the line is laid out again and drawn in its previous colours. Syntax colours are worked out on
-//! a worker from a snapshot of the rope ([`World::job`]): incrementally, from the edited line
-//! until the lexer's state at the start of a line is what it was, and only for the lines in view;
-//! the new colours arrive a frame later and paint the lines they change. Several editors of one
-//! document share its text and history, each with its own caret and scroll.
-
 use lince_content::code::{CodeDef, CodeMarks, LineFn};
 use lince_content::reactive::{Host, RtExt};
 use lince_content::rows::{Action, NIL, NodeIdx, NodeKind, Role, Semantics};
@@ -24,22 +14,16 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-/// Which syntax colours a text gets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Syntax {
     #[default]
     Plain,
-    /// Rust and languages close to it: keywords, strings, comments, numbers.
     Rust,
-    /// The C family (C, C++, JavaScript, TypeScript, JSON): `//` and `/* */` comments; strings in
-    /// double quotes, single quotes and backticks, each ending with its line.
     C,
-    /// Languages whose comments start with `#` (Nix, shell, Python, TOML); strings as [`Syntax::C`].
     Hash,
 }
 
 impl Syntax {
-    /// The colouring for a file of this name, by its extension (the product's ten languages).
     pub fn for_name(name: &str) -> Syntax {
         match name.rsplit_once('.').map(|(_, e)| e) {
             Some("rs") => Syntax::Rust,
@@ -52,7 +36,6 @@ impl Syntax {
     }
 }
 
-/// The four token classes (`02c` §7.2), each a colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Token {
     Keyword,
@@ -62,8 +45,6 @@ pub enum Token {
 }
 
 impl Token {
-    /// The old IDE's colours, from the theme's syntax table (`lince_controls::theme`): the light
-    /// background's set or the dark one's.
     pub fn colour(self, light: bool) -> u32 {
         use lince_controls::theme::{SYNTAX_DARK, SYNTAX_LIGHT};
         let set = if light { &SYNTAX_LIGHT } else { &SYNTAX_DARK };
@@ -76,20 +57,15 @@ impl Token {
     }
 }
 
-/// Whether the background counts as light, as the old IDE decided: the text colour (resolved Ink)
-/// has linear r + g + b below 1 (`lince_controls::theme::light_background`).
 pub fn light_background(ink: u32) -> bool {
     lince_controls::theme::light_background(ink)
 }
 
-/// The lexer's state at the start of a line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LineState {
     #[default]
     Code,
-    /// Inside block comments, this deep.
     Comment(u8),
-    /// Inside a string.
     Str,
 }
 
@@ -100,8 +76,6 @@ const KEYWORDS: &[&str] = &[
     "unsafe", "use", "where", "while",
 ];
 
-/// The keywords of the other languages, as one list (the product's: a word that is a keyword in
-/// any of them is coloured in all).
 const OTHER_KEYWORDS: &[&str] = &[
     "assert", "async", "await", "break", "case", "catch", "class", "const", "continue", "def",
     "do", "done", "elif", "else", "enum", "export", "false", "fi", "for", "from", "function", "if",
@@ -109,8 +83,6 @@ const OTHER_KEYWORDS: &[&str] = &[
     "switch", "then", "true", "try", "var", "while", "with",
 ];
 
-/// Lexes one line from `state`: its tokens (byte ranges of the line) into `out`, and the state
-/// the next line starts in.
 pub fn lex_line(
     syntax: Syntax,
     line: &str,
@@ -299,7 +271,6 @@ fn lex_comment_rest(b: &[u8], i: &mut usize, state: LineState) -> LineState {
     }
 }
 
-/// Line `i` of a rope without its line break.
 pub fn line_text(rope: &Rope, i: usize) -> Cow<'_, str> {
     if i >= rope.len_lines() {
         return Cow::Borrowed("");
@@ -316,15 +287,11 @@ pub fn line_text(rope: &Rope, i: usize) -> Cow<'_, str> {
     }
 }
 
-/// The lexer's states per line, kept on the worker side between jobs: `states[i]` is the state
-/// line `i` starts in, known for a prefix of the lines.
 #[derive(Debug, Default)]
 pub struct LexCache {
     syntax: Syntax,
     states: Vec<LineState>,
-    /// The colours are the light background's set ([`Token::colour`]).
     pub light: bool,
-    /// Lines lexed, for the counters.
     pub lexed: u64,
 }
 
@@ -338,8 +305,6 @@ impl LexCache {
         }
     }
 
-    /// Lines `first..first + removed` became `inserted` lines: the states after them move, and
-    /// are worked out again from `first` until a line starts in the state it started in before.
     pub fn edit(&mut self, rope: &Rope, first: usize, removed: usize, inserted: usize) {
         let n = self.states.len();
         if first >= n {
@@ -365,7 +330,6 @@ impl LexCache {
         }
     }
 
-    /// Knows the state of every line up to `upto`.
     fn extend(&mut self, rope: &Rope, upto: usize) {
         let upto = upto.min(rope.len_lines());
         let mut tmp = Vec::new();
@@ -377,7 +341,6 @@ impl LexCache {
         }
     }
 
-    /// The colour spans of lines `lines`.
     pub fn spans(&mut self, rope: &Rope, lines: Range<usize>) -> Vec<(u32, Option<Spans>)> {
         let lines = lines.start.min(rope.len_lines())..lines.end.min(rope.len_lines());
         self.extend(rope, lines.end);
@@ -404,7 +367,6 @@ impl LexCache {
     }
 }
 
-/// One undoable step: at char `at`, `removed` was taken out and `inserted` put in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Step {
     at: usize,
@@ -414,7 +376,6 @@ struct Step {
     caret_after: usize,
 }
 
-/// A caret: a char index, the other end of a selection, the column Up and Down aim for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Caret {
     pub at: usize,
@@ -429,84 +390,55 @@ impl Caret {
     }
 }
 
-/// A view of a document: an editor's code view and caret.
 struct View {
     item: ItemId,
     node: NodeIdx,
     caret: Caret,
-    /// Its find bar, while it is built.
     find: Option<Finder>,
 }
 
-/// A text being edited, shared by every editor that shows it: the rope, the history, the syntax
-/// colours worked out so far.
 pub struct Doc {
     pub rope: Rope,
     pub tab: u8,
     undo: Vec<Step>,
     redo: Vec<Step>,
-    /// Bumped on every edit.
     pub revision: u64,
     syntax: Syntax,
     colours: FxHashMap<u32, Option<Spans>>,
     lexer: Arc<Mutex<LexCache>>,
-    /// Edits not yet given to the lexer, and the lines wanted in colour.
     edits: Vec<(usize, usize, usize)>,
     wanted: Option<Range<usize>>,
     lexing: bool,
-    /// The theme's background is light: the colours are the light set.
     light: bool,
     views: Vec<View>,
-    /// The file it was opened from (an opaque handle from a grant), the stamp of the bytes on
-    /// disk as last read or written, and where the newest save stands (C-92).
     pub file: Option<Arc<str>>,
     disk: Option<u64>,
     saving: Option<(lince_content::bus::MutationId, u64)>,
     status: Option<lince_content::reactive::Signal<Option<Arc<str>>>>,
-    /// The lines (from 0) the last check of an effect's program found something on, with what
-    /// (stage DS-83): drawn in the error colour while the text is the one checked.
     findings: Vec<(u32, Arc<str>)>,
-    /// Its key in the editors' store: a document of its own (no file) is saved by its owner
-    /// through [`SAVE_DOCUMENT`].
     key: Option<Arc<str>>,
-    /// The revision its file holds (as last read or written): another revision is unsaved.
     saved: u64,
-    /// Its file changed on disk under unsaved edits (a save was refused for it): the user
-    /// reviews, then keeps one version ([`read_disk`], [`use_disk`], [`keep_local`]).
     conflict: bool,
-    /// Bumped when the text, the saved state or the conflict changes, once something asked to
-    /// follow the document ([`pulse`]): a host's tab marks, autosave and language tools read it.
     pulse: Option<lince_content::reactive::Signal<u64>>,
     beats: u64,
-    /// Saves that landed.
     saves: u64,
-    /// Its file's bytes are on their way (the first read): the text is not the file's yet.
     loading: bool,
 }
 
-/// The colour of a line the check of an effect's program found something on (stage DS-83).
 pub const FINDING: u32 = lince_content::theme::colour(lince_content::theme::slot::ERROR);
 
-/// The document key of the source of effect `effect` (its record): an editor showing it hears the
-/// check of each text it shows (`ShellEvent::EffectChecked`, stage DS-83).
 pub fn effect_doc(effect: u64) -> Arc<str> {
     Arc::from(format!("effect:{effect}"))
 }
 
-/// The named event an editor sends from the root on Ctrl+S for a document of its own (no file
-/// grant), carrying a [`SaveDocument`]: the component that owns the document saves it, showing
-/// [`set_status`] and then the receipt (the Program saves an effect's source, F5). A document
-/// nobody owns is not saved and says nothing.
 pub const SAVE_DOCUMENT: &str = "save-document";
 
-/// What [`SAVE_DOCUMENT`] carries: the document's key and its text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SaveDocument {
     pub key: Arc<str>,
     pub text: Arc<str>,
 }
 
-/// The status line of the editors of document `key` ("Saving…"; `None` clears it).
 pub fn set_status(w: &mut World, docs: &DocStore, key: &str, text: Option<Arc<str>>) {
     let status = docs.doc(key).and_then(|d| d.borrow().status);
     if let Some(s) = status {
@@ -514,8 +446,6 @@ pub fn set_status(w: &mut World, docs: &DocStore, key: &str, text: Option<Arc<st
     }
 }
 
-/// The receipt of a [`SAVE_DOCUMENT`] on the status line: "Saved", or "Not saved:" and why, the
-/// text kept as it is for the user to fix.
 pub fn saved(w: &mut World, docs: &DocStore, key: &str, result: Result<(), Arc<str>>) {
     let message = match result {
         Ok(()) => Arc::from("Saved"),
@@ -524,21 +454,17 @@ pub fn saved(w: &mut World, docs: &DocStore, key: &str, result: Result<(), Arc<s
     set_status(w, docs, key, Some(message));
 }
 
-/// The effect a document key names, if it is an effect's source.
 fn effect_of(doc: &str) -> Option<u64> {
     doc.strip_prefix("effect:").and_then(|s| s.parse().ok())
 }
 
-/// The most undo steps a document keeps.
 pub const MAX_UNDO: usize = 10_000;
 
 impl Doc {
-    /// How it is coloured.
     pub fn syntax(&self) -> Syntax {
         self.syntax
     }
 
-    /// Whether editor item `item` shows it.
     pub fn shown_in(&self, item: ItemId) -> bool {
         self.views.iter().any(|v| v.item == item && v.node != NIL)
     }
@@ -573,65 +499,50 @@ impl Doc {
         }))
     }
 
-    /// Whether it holds edits its file does not (always false for a document with no file whose
-    /// owner never said it was saved).
     pub fn dirty(&self) -> bool {
         self.revision != self.saved
     }
 
-    /// Whether its file changed on disk under unsaved edits.
     pub fn conflict(&self) -> bool {
         self.conflict
     }
 
-    /// Whether its file is still being read for the first time: what it holds until then is not
-    /// the file's text (a host waits before it puts a recovered draft there).
     pub fn loading(&self) -> bool {
         self.loading
     }
 
-    /// How many saves of it landed (a host reports "saved" when this moves).
     pub fn saves(&self) -> u64 {
         self.saves
     }
 
-    /// Whether a save is on its way.
     pub fn saving(&self) -> bool {
         self.saving.is_some()
     }
 
-    /// The line under its editors that says where its file stands, when it has one.
     pub fn status_signal(&self) -> Option<lince_content::reactive::Signal<Option<Arc<str>>>> {
         self.status
     }
 
-    /// The selection of the editor item `item` shows it in, as chars.
     pub fn selection(&self, item: ItemId) -> Option<Range<usize>> {
         self.view(item).and_then(|v| v.caret.selection())
     }
 
-    /// The code view of the editor item `item` shows it in, while it is built.
     pub fn view_node(&self, item: ItemId) -> Option<NodeIdx> {
         self.view(item).map(|v| v.node).filter(|n| *n != NIL)
     }
 
-    /// The stamp of what its file held when it was last read or written.
     pub fn disk_stamp(&self) -> Option<u64> {
         self.disk
     }
 
-    /// The editor item `item` showed it in is done with it (a host closed its tab): its caret
-    /// there goes.
     pub fn leave(&mut self, item: ItemId) {
         self.views.retain(|v| v.item != item);
     }
 
-    /// Whether an editor of another item than `item` shows it, built or not.
     pub fn others(&self, item: ItemId) -> bool {
         self.views.iter().any(|v| v.item != item)
     }
 
-    /// What the last check found, as (line from 0, message).
     pub fn marks(&self) -> &[(u32, Arc<str>)] {
         &self.findings
     }
@@ -644,7 +555,6 @@ impl Doc {
         self.views.iter().find(|v| v.item == item)
     }
 
-    /// The caret of the editor item `item` shows this document in.
     pub fn caret(&self, item: ItemId) -> Option<Caret> {
         self.view(item).map(|v| v.caret)
     }
@@ -653,7 +563,6 @@ impl Doc {
         self.views.iter_mut().find(|v| v.item == item)
     }
 
-    /// (line, column) of char `at`.
     pub fn line_col(&self, at: usize) -> (u32, u32) {
         let at = at.min(self.rope.len_chars());
         let line = self.rope.char_to_line(at);
@@ -666,7 +575,6 @@ impl Doc {
         )
     }
 
-    /// The char at column `col` of line `line` (the nearest boundary).
     pub fn char_at(&self, line: u32, col: u32) -> usize {
         let line = (line as usize).min(self.rope.len_lines().saturating_sub(1));
         let text = line_text(&self.rope, line);
@@ -674,48 +582,33 @@ impl Doc {
         self.rope.line_to_char(line) + text[..b].chars().count()
     }
 
-    /// The end of line `line`, before its break.
     fn line_end(&self, line: usize) -> usize {
         self.rope.line_to_char(line) + line_text(&self.rope, line).chars().count()
     }
 }
 
-/// What an editor item shows (plain data: the Program may make it on another thread).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditorDef {
-    /// The document: editors with the same key share one text and one history (a file's path).
     pub doc: Arc<str>,
-    /// Its text, when this is the first editor of it.
     pub text: Arc<str>,
     pub syntax: Syntax,
     pub tab: u8,
-    /// A monospace face.
     pub face: u16,
     pub size: f32,
 }
 
-/// The documents open in editors, by key (one per Content thread, in `Components`).
 #[derive(Default)]
 pub struct DocStore {
     docs: RefCell<FxHashMap<Arc<str>, Rc<RefCell<Doc>>>>,
-    /// The editors showing a file the user picked, and what to save for each (C-108).
     picked: RefCell<FxHashMap<ItemId, EditorDef>>,
 }
 
-/// Whether a document key names a file read through a grant (`file:<token>[/<path>]`) or in
-/// Lince's own files (`files/<path>`), rather than a document of its own (C-92).
 pub fn is_file_source(doc: &str) -> bool {
     doc.starts_with("file:") || doc.starts_with("files/")
 }
 
-/// The scheme of a member of an open engineering project (Ailuros): `ailuros:<project>/<path>`,
-/// the project's id with `%` and `/` escaped. Read from and saved to the project's session by
-/// its owner ([`OwnDocuments`], [`SAVE_DOCUMENT`]), never through a file grant.
 pub const PROJECT_MEMBER: &str = "ailuros:";
 
-/// Whether `doc` is the key of a project member ([`PROJECT_MEMBER`]): a project and a path, both
-/// present, at most 4,096 bytes, no NUL. An IDE keeps such a tab across restarts as it keeps a
-/// granted file's.
 pub fn is_project_member(doc: &str) -> bool {
     doc.len() <= 4096
         && !doc.contains('\0')
@@ -725,11 +618,6 @@ pub fn is_project_member(doc: &str) -> bool {
             .is_some_and(|(project, path)| !project.is_empty() && !path.is_empty())
 }
 
-/// Who gives the text of a document of its own (no file) when an editor opens it by key: a World
-/// extension the document's owner sets (the Ailuros Project Castle gives its members' text). It
-/// answers `None` when the key is not its own or the text is not there yet (the project is not
-/// open): the document then stays opening, and an opening document is never saved, so nothing
-/// empty is written over what it stands for.
 pub struct OwnDocuments(pub Rc<dyn Fn(&mut World, &str) -> Option<Result<String, String>>>);
 
 impl std::fmt::Debug for DocStore {
@@ -741,7 +629,6 @@ impl std::fmt::Debug for DocStore {
 }
 
 impl DocStore {
-    /// The document of `def`, opened from its text the first time.
     pub fn open(&self, def: &EditorDef) -> Rc<RefCell<Doc>> {
         self.docs
             .borrow_mut()
@@ -754,26 +641,18 @@ impl DocStore {
             .clone()
     }
 
-    /// An open document.
     pub fn doc(&self, key: &str) -> Option<Rc<RefCell<Doc>>> {
         self.docs.borrow().get(key).cloned()
     }
 
-    /// What editor `item` saves when it shows a file the user picked (`Components::settings`): its
-    /// definition keyed by the file's source, with no text (the file is read again).
     pub fn picked(&self, item: ItemId) -> Option<EditorDef> {
         self.picked.borrow().get(&item).cloned()
     }
 
-    /// Editor `item` went.
     pub fn forget(&self, item: ItemId) {
         self.picked.borrow_mut().remove(&item);
     }
 
-    /// The document of `def`, read from `file` (an opaque handle from a grant: Lince's `files/`
-    /// folder, a file the user picked or dropped) the first time: it shows empty until the bytes
-    /// land, then holds them as text; Ctrl+S writes it back, guarded by the stamp of what was
-    /// read (C-92).
     pub fn open_file(&self, w: &mut World, def: &EditorDef, file: Arc<str>) -> Rc<RefCell<Doc>> {
         if let Some(d) = self.docs.borrow().get(&def.doc) {
             return d.clone();
@@ -834,9 +713,6 @@ impl DocStore {
         doc
     }
 
-    /// The document of its own keyed `def.doc` (no file), its text asked of its owner
-    /// ([`OwnDocuments`]) the first time: until the owner gives it, it shows "Opening…", stays
-    /// empty and is not saved ([`fill`] ends that).
     pub fn open_own(&self, w: &mut World, def: &EditorDef) -> Rc<RefCell<Doc>> {
         if let Some(d) = self.docs.borrow().get(&def.doc) {
             return d.clone();
@@ -862,7 +738,6 @@ impl DocStore {
         doc
     }
 
-    /// The open documents of their own (no file) whose keys start with `prefix`.
     pub fn own(&self, prefix: &str) -> Vec<(Arc<str>, Rc<RefCell<Doc>>)> {
         self.docs
             .borrow()
@@ -872,16 +747,11 @@ impl DocStore {
             .collect()
     }
 
-    /// Closes a document no editor shows any more.
     pub fn close(&self, key: &str) {
         self.docs.borrow_mut().remove(key);
     }
 }
 
-/// The file of the document keyed `from` was moved or renamed to `to` (a grant's source with the
-/// path inside it): the document keeps its text, its history and its unsaved edits, is found by
-/// `to` and saves there. The stamp of what the file holds stays: a move does not change its
-/// bytes. An editor saved while it showed the file as a picked one saves the new source.
 pub fn moved(docs: &DocStore, from: &str, to: Arc<str>) {
     let Some(doc) = docs.docs.borrow_mut().remove(from) else {
         return;
@@ -901,11 +771,8 @@ pub fn moved(docs: &DocStore, from: &str, to: Arc<str>) {
     docs.docs.borrow_mut().insert(to, doc);
 }
 
-/// The most bytes of a file the editor opens or writes (the Backend's limit).
 pub const MAX_FILE: u64 = 64 << 20;
 
-/// A document's whole text replaced by `text` (its file's bytes landed): every editor of it shows
-/// it from the top; not an undo step.
 fn load(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
     let item = doc.borrow().views.first().map(|v| v.item);
     match item {
@@ -928,8 +795,6 @@ fn load(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
     beat(w, doc);
 }
 
-/// The owner of a document of its own gives its text ([`OwnDocuments`]): the document holds it,
-/// unedited and saved, and is no longer opening.
 pub fn fill(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
     load(w, doc, text);
     let status = {
@@ -942,8 +807,6 @@ pub fn fill(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
     }
 }
 
-/// The owner of a document of its own wrote `text` for it (after [`SAVE_DOCUMENT`]): a document
-/// still holding that text is clean, and the save is counted.
 pub fn mark_saved(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
     {
         let mut d = doc.borrow_mut();
@@ -955,9 +818,6 @@ pub fn mark_saved(w: &mut World, doc: &Rc<RefCell<Doc>>, text: &str) {
     beat(w, doc);
 }
 
-/// A signal that moves when document `doc`'s text, saved state or conflict changes: made the
-/// first time it is asked for, in the runtime's root scope (the document outlives its editors).
-/// Until then an edit sets no signal.
 pub fn pulse(w: &mut World, doc: &Rc<RefCell<Doc>>) -> lince_content::reactive::Signal<u64> {
     if let Some(p) = doc.borrow().pulse {
         return p;
@@ -968,7 +828,6 @@ pub fn pulse(w: &mut World, doc: &Rc<RefCell<Doc>>) -> lince_content::reactive::
     p
 }
 
-/// Tells whoever follows the document that it changed.
 fn beat(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     let p = {
         let mut d = doc.borrow_mut();
@@ -980,17 +839,12 @@ fn beat(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     }
 }
 
-/// What a document's file holds on disk now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Disk {
     pub text: String,
-    /// The stamp a save is guarded by.
     pub stamp: u64,
 }
 
-/// Reads the file of `doc` again and hands what it holds to `then`, in a later turn (a file that
-/// is gone, not text or too large comes as why). Nothing changes in the document: [`use_disk`] or
-/// [`keep_local`] decide.
 pub fn read_disk(
     w: &mut World,
     doc: &Rc<RefCell<Doc>>,
@@ -1026,16 +880,12 @@ pub fn read_disk(
     });
 }
 
-/// The file of `doc` changed on disk under unsaved edits (a host that watches it found out before
-/// a save did): the document is in conflict until the user keeps one version.
 pub fn mark_conflict(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     if !std::mem::replace(&mut doc.borrow_mut().conflict, true) {
         beat(w, doc);
     }
 }
 
-/// The document takes what its file holds (`disk`, from [`read_disk`]): its text replaced, its
-/// unsaved edits gone, no conflict. Not an undo step.
 pub fn use_disk(w: &mut World, doc: &Rc<RefCell<Doc>>, disk: &Disk) {
     load(w, doc, &disk.text);
     let status = {
@@ -1050,8 +900,6 @@ pub fn use_disk(w: &mut World, doc: &Rc<RefCell<Doc>>, disk: &Disk) {
     }
 }
 
-/// The document's text replaces what its file holds now (`disk`, from [`read_disk`]): saved over
-/// that version, guarded by its stamp, so a change after the review is refused again.
 pub fn keep_local(w: &mut World, doc: &Rc<RefCell<Doc>>, disk: &Disk) {
     {
         let mut d = doc.borrow_mut();
@@ -1061,9 +909,6 @@ pub fn keep_local(w: &mut World, doc: &Rc<RefCell<Doc>>, disk: &Disk) {
     save(w, doc);
 }
 
-/// The document is written to `source` (a grant made to create one file, `FileMode::Create`) and
-/// becomes that file's: later saves go there, and the store finds it by `source`. `then` hears
-/// whether it was written; on a refusal the document stays as it was.
 pub fn save_as(
     w: &mut World,
     docs: &Rc<DocStore>,
@@ -1121,8 +966,6 @@ pub fn save_as(
     );
 }
 
-/// Writes the document back to its file (Ctrl+S), guarded by the stamp of what is on disk: a
-/// file that changed meanwhile is refused and says so, for the user to review (C-92).
 pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     let (file, bytes, expect, status) = {
         let d = doc.borrow();
@@ -1194,14 +1037,10 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     );
 }
 
-/// The builder of an editor over `doc`, in `face` (monospace) at `size`.
 pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
     editor_with(doc, face, size, None)
 }
 
-/// The code editor of `def` through `Components`: as [`editor`], and Ctrl+O opens a file the user
-/// picks in the interface's picker (`05u` #40, C-99): the item then shows that file's document,
-/// read through its grant and saved back with Ctrl+S.
 pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {
     if def.text.is_empty() && is_file_source(&def.doc) && docs.doc(&def.doc).is_none() {
         return Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
@@ -1216,19 +1055,10 @@ pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {
     editor_with(doc, face, size, Some((def, docs)))
 }
 
-/// What opens a granted file as text, in the editor (or IDE) the grant came to.
 pub type AsText = Rc<dyn Fn(&mut World)>;
 
-/// The workspace's say over a file granted to an editor, before the editor reads it as text: a
-/// World extension the interface sets. It answers `true` when it took the file to another opener
-/// first (a `.ailuros` goes to the Ailuros Project opener, which offers the project before the
-/// text) and keeps `as_text` as the choice that still opens it here; `false` leaves it to the
-/// editor. Without it, the editor reads every file it is granted.
 pub struct GrantedFile(pub Rc<dyn Fn(&mut World, &FileGrant, AsText) -> bool>);
 
-/// Whether the workspace took `grant` to another opener before an editor reads it
-/// ([`GrantedFile`]); when it did, `as_text` is what opens it in that editor later. The code
-/// editor and the IDE both ask it for every file a grant brings them (a pick or a drop).
 pub fn taken_elsewhere(w: &mut World, grant: &FileGrant, as_text: AsText) -> bool {
     match w.ext::<GrantedFile>() {
         Some(hook) => (hook.0)(w, grant, as_text),
@@ -1236,7 +1066,6 @@ pub fn taken_elsewhere(w: &mut World, grant: &FileGrant, as_text: AsText) -> boo
     }
 }
 
-/// The editor item shows the file the user picked: its document opened through the grant.
 fn open_picked(
     w: &mut World,
     item: ItemId,
@@ -1526,10 +1355,8 @@ fn editor_with(
     })
 }
 
-/// The most matches a search reports.
 pub const MAX_MATCHES: usize = 10_000;
 
-/// How a search compares: the case of letters, and whether a match must be a whole word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SearchOptions {
     pub case: bool,
@@ -1545,14 +1372,10 @@ impl Default for SearchOptions {
     }
 }
 
-/// Where `needle` occurs in `rope`, as char positions (at most [`MAX_MATCHES`]): run on a worker
-/// over a snapshot of the text (`02c` §7.2: "Find ... run on workers over snapshots").
 pub fn search(rope: &Rope, needle: &str) -> Vec<usize> {
     search_with(rope, needle, SearchOptions::default())
 }
 
-/// [`search`] with options. A match is as many chars long as the needle either way: without
-/// `case`, letters are compared one by one in lower case.
 pub fn search_with(rope: &Rope, needle: &str, options: SearchOptions) -> Vec<usize> {
     if needle.is_empty() {
         return Vec::new();
@@ -1600,7 +1423,6 @@ pub fn search_with(rope: &Rope, needle: &str, options: SearchOptions) -> Vec<usi
     out
 }
 
-/// Which field of the find bar takes the keyboard when it opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FindFocus {
     Find,
@@ -1608,15 +1430,12 @@ pub enum FindFocus {
     Line,
 }
 
-/// An editor's find bar: whether it shows, what it found, the search in flight.
 #[derive(Clone, Copy)]
 struct Finder {
     open: lince_content::reactive::Signal<bool>,
-    /// The needle and its matches (char positions); the field that holds the needle.
     found: lince_content::reactive::Signal<(Arc<str>, Arc<[usize]>)>,
     field: lince_content::reactive::Signal<NodeIdx>,
     options: lince_content::reactive::Signal<SearchOptions>,
-    /// The replacement and line fields, and which field the bar focuses when it is made.
     replacement: lince_content::reactive::Signal<NodeIdx>,
     line: lince_content::reactive::Signal<NodeIdx>,
     focus: lince_content::reactive::Signal<FindFocus>,
@@ -1635,7 +1454,6 @@ impl Finder {
         }
     }
 
-    /// Opens the bar with the selection as the needle (when it is on one line), `focus` focused.
     fn open(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, focus: FindFocus) {
         let picked: Option<String> = {
             let d = doc.borrow();
@@ -1662,7 +1480,6 @@ impl Finder {
         }
     }
 
-    /// The next match after the caret (or the previous one before it), selected and shown.
     fn step(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, forward: bool) {
         let (needle, matches) = w
             .peek(self.found)
@@ -1688,8 +1505,6 @@ impl Finder {
         set_caret(w, doc, item, at + len, true, None);
     }
 
-    /// Replaces the selected match by `with` and goes to the next one; with no match selected,
-    /// goes to the next one.
     fn replace(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, with: &str) {
         let (needle, matches) = w
             .peek(self.found)
@@ -1719,7 +1534,6 @@ impl Finder {
         self.step(w, doc, item, true);
     }
 
-    /// Replaces every match by `with`, as one undo step.
     fn replace_all(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, with: &str) {
         let (needle, matches) = w
             .peek(self.found)
@@ -1737,8 +1551,6 @@ impl Finder {
     }
 }
 
-/// Opens the find bar of the editor item `item` shows the document in, with `focus` focused (a
-/// host's "Find" button; the keys are Ctrl+F, Ctrl+H and Ctrl+G).
 pub fn find(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, focus: FindFocus) {
     let finder = doc.borrow().view(item).and_then(|v| v.find);
     if let Some(f) = finder {
@@ -1746,11 +1558,6 @@ pub fn find(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, focus: FindFocu
     }
 }
 
-/// The find bar of an editor, made while it is open: the needle (searched on a worker as it is
-/// typed and as the text changes, the newest search wins), how many matches, whether case and
-/// whole words count, a line to go to; under it the replacement, "Replace" and "Replace all".
-/// Enter goes to the next match, Shift+Enter to the previous, Escape closes the bar and gives the
-/// keyboard back to the text.
 fn find_bar(
     w: &mut World,
     doc: &Rc<RefCell<Doc>>,
@@ -2018,7 +1825,6 @@ fn find_bar(
     });
 }
 
-/// Asks for line `i` in colour: the lines around it are lexed on a worker.
 fn want_colours(w: &mut World, doc: &Rc<RefCell<Doc>>, i: usize) {
     {
         let mut d = doc.borrow_mut();
@@ -2031,8 +1837,6 @@ fn want_colours(w: &mut World, doc: &Rc<RefCell<Doc>>, i: usize) {
     lex(w, doc);
 }
 
-/// One lexing job at a time per document: it takes the edits so far and the lines wanted, and
-/// its colours land a frame later; what piled up meanwhile goes in the next one.
 fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     let (rope, edits, wanted, lexer, revision, light) = {
         let mut d = doc.borrow_mut();
@@ -2103,7 +1907,6 @@ fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     );
 }
 
-/// Consecutive numbers as ranges.
 fn runs(v: &[u32]) -> Vec<Range<u32>> {
     let mut s: Vec<u32> = v.to_vec();
     s.sort_unstable();
@@ -2117,8 +1920,6 @@ fn runs(v: &[u32]) -> Vec<Range<u32>> {
     out
 }
 
-/// Replaces chars `range` by `text` in the document, as one undo step (typing joins the step
-/// before it), tells every view which lines changed and moves the carets after the edit.
 fn edit(
     w: &mut World,
     doc: &Rc<RefCell<Doc>>,
@@ -2221,8 +2022,6 @@ fn edit(
     beat(w, doc);
 }
 
-/// Replaces chars `range` of the document by `text`, as one undo step, from the editor item
-/// `item` shows it in (a host's command: a completion, a replacement).
 pub fn replace(
     w: &mut World,
     doc: &Rc<RefCell<Doc>>,
@@ -2233,9 +2032,6 @@ pub fn replace(
     edit(w, doc, item, range, text, true);
 }
 
-/// Applies `edits` (char ranges of the text as it is, none overlapping, in any order) as one undo
-/// step: a formatter's result, "Replace all". The text between the first and the last edit is
-/// replaced whole, so undo restores it in one step.
 pub fn apply_edits(
     w: &mut World,
     doc: &Rc<RefCell<Doc>>,
@@ -2268,7 +2064,6 @@ pub fn apply_edits(
     edit(w, doc, item, span, &text, true);
 }
 
-/// Selects chars `range` in the editor item `item` shows the document in, and shows them.
 pub fn select(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>) {
     set_caret(w, doc, item, range.start, false, None);
     if range.end != range.start {
@@ -2276,7 +2071,6 @@ pub fn select(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<
     }
 }
 
-/// Puts the caret at the start of line `line` (from 0; the last line if there are fewer).
 pub fn go_to_line(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, line: usize) {
     let at = {
         let d = doc.borrow();
@@ -2286,8 +2080,6 @@ pub fn go_to_line(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, line: usi
     set_caret(w, doc, item, at, false, None);
 }
 
-/// Marks lines of the document with what a check found on them (line from 0, message): drawn in
-/// the finding colour until the next call; an empty list clears them.
 pub fn mark_lines(w: &mut World, doc: &Rc<RefCell<Doc>>, marks: Vec<(u32, Arc<str>)>) {
     let (views, count, lines) = {
         let mut d = doc.borrow_mut();
@@ -2316,8 +2108,6 @@ pub fn mark_lines(w: &mut World, doc: &Rc<RefCell<Doc>>, marks: Vec<(u32, Arc<st
     }
 }
 
-/// Indents (or, with `outdent`, outdents) by one tab every line the selection of `item`'s editor
-/// touches, as one undo step; the lines stay selected.
 pub fn indent(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, outdent: bool) {
     let (edits, first, last) = {
         let d = doc.borrow();
@@ -2363,9 +2153,6 @@ pub fn indent(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, outdent: bool
     select(w, doc, item, a..b);
 }
 
-/// Marks the lines the check of an effect's program found something on (stage DS-83): those lines
-/// and the ones marked before are drawn again, and the line under the text says the first finding
-/// (and how many more), or nothing when it passed.
 fn mark_findings(
     w: &mut World,
     doc: &Rc<RefCell<Doc>>,
@@ -2398,7 +2185,6 @@ fn mark_findings(
     }
 }
 
-/// Draws a view's caret and selection.
 fn show_marks(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
     let marks = {
         let d = doc.borrow();
@@ -2420,11 +2206,8 @@ fn show_marks(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
     w.code_set_marks(marks.0, marks.1);
 }
 
-/// Columns kept in view on either side of the caret when the view scrolls sideways.
 pub const COL_MARGIN: u32 = 4;
 
-/// Scrolls the view so the caret shows: its line (the Stage scrolls the list), and its column
-/// (the columns the view lays out move, C-87).
 fn reveal(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
     let (node, line, col) = {
         let d = doc.borrow();
@@ -2500,7 +2283,6 @@ fn press(
     set_caret(w, doc, item, at, shift, None);
 }
 
-/// Typed or pasted text at the caret, replacing the selection.
 fn insert(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, text: &str) {
     let Some(c) = doc.borrow().view(item).map(|v| v.caret) else {
         return;
@@ -2510,8 +2292,6 @@ fn insert(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, text: &str) {
     edit(w, doc, item, range, &text, true);
 }
 
-/// Undoes the newest step of the document (or, with `redo`, does the newest undone one again),
-/// from the editor item `item` shows it in.
 pub fn undo(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, redo: bool) {
     let step = {
         let mut d = doc.borrow_mut();
@@ -2533,7 +2313,6 @@ pub fn undo(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, redo: bool) {
     }
 }
 
-/// The editor's keys (text comes through the text handler).
 fn key(
     w: &mut World,
     doc: &Rc<RefCell<Doc>>,
@@ -2692,7 +2471,6 @@ fn key(
     true
 }
 
-/// Shift+Tab as X11 names it.
 const ISO_LEFT_TAB: u32 = 0xfe20;
 
 fn word_left(rope: &Rope, at: usize) -> usize {

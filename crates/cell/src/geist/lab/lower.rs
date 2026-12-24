@@ -1,5 +1,3 @@
-//! Translate a numerical slice of a typed binding into Laboratory's prepared
-//! controller. No event JSON, maps or IPC are involved in a solver step.
 use super::*;
 use lince_laboratory::geist::control::{
     Binding, Channel, Decode, Deployment, Kind, Observation, Route, Schema, Sense,
@@ -16,7 +14,6 @@ struct Controller {
     schema: Schema,
     world: World,
     node: String,
-    /// Feature command name -> exported model result.
     outputs: Fields<String>,
     #[serde(default)]
     gate: Option<String>,

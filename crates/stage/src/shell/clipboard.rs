@@ -1,39 +1,3 @@
-//! Copy and paste between native content and programs, and between native elements (design:
-//! `02e` §10.2, `01` §6 "clipboard and primary selection shared between programs and native
-//! editors"; DECISIONS.md DS-90).
-//!
-//! Two selections, the clipboard and the primary selection (what is selected now; a middle click
-//! pastes it), each owned by native content, by a program, or by nobody. The Stage keeps who owns
-//! each and what types it offers; it never holds the data.
-//!
-//! ```text
-//! copy in a field      Content  SetSelection { id, mimes }            → owner: native
-//!                      Stage    ProgramEv::Selection                  → the glue: set_selection
-//! a program pastes     glue     Stage::selection_requested(mime, fd)
-//!                      Stage    UiEvent::SelectionRequest { id, mime } → Content
-//!                      Content  SelectionData { id, mime, data }      → a worker writes the pipe
-//! a program copies     glue     Stage::programs_selection(mimes)      → owner: programs
-//! paste in a field     Content  Paste { item, seq, mimes }
-//!                      Stage    ProgramEv::SelectionRead { ticket, mime, limit } → the glue: a
-//!                               pipe, request_selection, a worker reads it
-//!                      glue     Stage::selection_read(ticket, data)
-//!                      Stage    UiEvent::Paste { seq, item, mime, data } → Content
-//! field to field       the same Paste, answered from Content's own SelectionData: no pipe
-//! ```
-//!
-//! - **Nothing blocks the Stage thread.** A program's pipe is read and written on a worker
-//!   ([`read_within`], [`write_within`]): never more than the paste's limit, never idle for longer
-//!   than [`PIPE_IDLE`], never longer than [`PIPE_TOTAL`] in all.
-//! - **Every paste is answered once**: with the type chosen and the data, or with an empty type
-//!   and no data when the selection is empty or offers none of the types asked, the owner does
-//!   not answer in time, or the data passes the limit.
-//! - **Types** are compared without case; a paste that names none asks for text
-//!   ([`TEXT_MIMES`]). The answer names the type as the paste asked for it.
-//! - **Without a glue** (no Compositor) native elements still copy to each other. The glue says
-//!   it is there with [`Stage::share_selections`]; only then are native selections announced to
-//!   programs. In a window the parent seat independently shares the clipboard with the desktop.
-//!   Reads carry the same tickets and use the same limits as reads from programs.
-
 use crate::host::{ClipboardEvent, Host};
 use crate::stage::Stage;
 use crate::stage::input::ProgramEv;
@@ -43,22 +7,16 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// The most a paste reads, bytes: more is a failure, never a cut.
 pub const PASTE_LIMIT: usize = 64 << 20;
 
-/// How long a program may leave a selection's pipe without reading or writing a byte.
 pub const PIPE_IDLE: Duration = Duration::from_secs(5);
 
-/// How long a whole read or write of a selection's pipe may take.
 pub const PIPE_TOTAL: Duration = Duration::from_secs(60);
 
-/// How long Content has to hand over a native selection's data.
 const NATIVE_WAIT_NS: Ns = 2_000_000_000;
 
-/// How long the Stage waits for the glue's answer to a read: past any read the glue allows.
 const READ_WAIT_NS: Ns = 70_000_000_000;
 
-/// The text types, best first: what a paste that names no type asks for.
 pub const TEXT_MIMES: [&str; 5] = [
     "text/plain;charset=utf-8",
     "text/plain",
@@ -67,25 +25,18 @@ pub const TEXT_MIMES: [&str; 5] = [
     "TEXT",
 ];
 
-/// Who holds a selection.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 enum Owner {
     #[default]
     Nobody,
-    /// Native content: Content's id for it and the types it offers.
     Native { id: u32, mimes: Vec<Box<str>> },
-    /// The desktop around the nested window. Read only on a native paste.
     Desktop { mimes: Vec<Box<str>> },
-    /// A program: the types it offers.
     Programs { mimes: Vec<Box<str>> },
 }
 
-/// Who waits for Content to hand over a native selection's data.
 #[derive(Debug)]
 enum Waiter {
-    /// A program that pasted: the pipe it reads.
     Program(OwnedFd),
-    /// A native element that pasted, and the type as it asked for it.
     Paste {
         item: ItemId,
         seq: InputSeq,
@@ -101,34 +52,25 @@ struct Waiting {
     until: Ns,
 }
 
-/// A paste waiting for the glue to read a program's selection.
 #[derive(Debug)]
 struct Reading {
     ticket: u64,
     item: ItemId,
     seq: InputSeq,
-    /// The type as the paste asked for it.
     asked: Box<str>,
     until: Ns,
 }
 
-/// The selections and what waits on them.
 #[derive(Debug, Default)]
 pub(crate) struct Clipboard {
-    /// The clipboard, then the primary selection.
     owners: [Owner; 2],
-    /// In the order asked: Content answers each request once, in that order.
     waiting: Vec<Waiting>,
     reading: Vec<Reading>,
     next_ticket: u64,
-    /// A glue announces native selections to programs.
     shared: bool,
-    /// Pastes answered, those answered with nothing, and native selections written to programs.
     counts: [u64; 3],
 }
 
-/// The type to ask a selection for: the first of `wanted` (text when empty) among `offered`,
-/// without case — as the paste named it and as the owner offers it.
 fn pick(wanted: &[Box<str>], offered: &[Box<str>]) -> Option<(Box<str>, Box<str>)> {
     let find = |w: &str| {
         offered
@@ -143,8 +85,6 @@ fn pick(wanted: &[Box<str>], offered: &[Box<str>]) -> Option<(Box<str>, Box<str>
     }
 }
 
-/// Only answer a request for a type we advertised, including the plain-text
-/// aliases offered by the nested seat for UTF-8.
 fn desktop_mime(offered: &[Box<str>], requested: &str) -> Option<Box<str>> {
     offered
         .iter()
@@ -163,9 +103,6 @@ fn desktop_mime(offered: &[Box<str>], requested: &str) -> Option<Box<str>> {
         .cloned()
 }
 
-/// Reads `fd` to its end, on a worker's thread: at most `limit` bytes — a byte more is a failure
-/// —, giving up when no byte comes for `idle` or the whole read passes `total`. `None` for any
-/// failure. Never call it on the Stage thread.
 pub fn read_within(fd: OwnedFd, limit: usize, idle: Duration, total: Duration) -> Option<Vec<u8>> {
     use rustix::event::{PollFd, PollFlags, poll};
     use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -201,9 +138,6 @@ pub fn read_within(fd: OwnedFd, limit: usize, idle: Duration, total: Duration) -
     }
 }
 
-/// Writes `data` into `fd` and closes it, on a worker's thread: giving up when the reader takes
-/// no byte for `idle` or the whole write passes `total`. Whether all of it was written. Never
-/// call it on the Stage thread.
 pub fn write_within(fd: OwnedFd, data: &[u8], idle: Duration, total: Duration) -> bool {
     use rustix::event::{PollFd, PollFlags, poll};
     use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -242,8 +176,6 @@ pub fn write_within(fd: OwnedFd, data: &[u8], idle: Duration, total: Duration) -
 }
 
 impl<H: Host> Stage<H> {
-    /// A paste's answer: the type as it was asked for and the data, or — nothing to paste — an
-    /// empty type and no data.
     fn answer_paste(&mut self, item: ItemId, seq: InputSeq, found: Option<(Box<str>, Arc<[u8]>)>) {
         let counts = &mut self.shell.clipboard.counts;
         counts[0] += 1;
@@ -257,14 +189,10 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// Pastes answered so far, those answered with nothing among them, and native selections
-    /// handed to programs.
     pub fn clipboard_counts(&self) -> [u64; 3] {
         self.shell.clipboard.counts
     }
 
-    /// The glue is there (the Compositor's front end): from now on native selections are
-    /// announced to programs (`ProgramEv::Selection`), the ones held now at once.
     pub fn share_selections(&mut self) {
         if self.shell.clipboard.shared {
             return;
@@ -281,8 +209,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Service the parent seat without exposing its clipboard to programs inside
-    /// Lince. The clipboard is shared on explicit copy, never on text selection.
     pub(crate) fn desktop_clipboard_event(&mut self, event: ClipboardEvent) {
         let owner = &mut self.shell.clipboard.owners[0];
         match event {
@@ -318,9 +244,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `ShellRequest::SetSelection` and `SetPrimary`: native content holds the clipboard
-    /// (`primary`: the primary selection) as Content's `id`, offering `mimes`; with no types it
-    /// lets go of it. Programs hear of it through the glue.
     pub fn set_native_selection(&mut self, primary: bool, id: u32, mimes: Vec<Box<str>>) {
         let k = usize::from(primary);
         let c = &mut self.shell.clipboard;
@@ -353,8 +276,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The glue's `SelectionChanged`: a program holds the clipboard (`primary`: the primary
-    /// selection) offering `mimes`, or the program that held it let go (`None`).
     pub fn programs_selection(&mut self, primary: bool, mimes: Option<Vec<Box<str>>>) {
         let owner = &mut self.shell.clipboard.owners[usize::from(primary)];
         match mimes {
@@ -364,10 +285,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `ShellRequest::Paste` and `PastePrimary`: element `item` asks for the clipboard (`primary`:
-    /// the primary selection) as the first of `mimes` its owner offers (text when empty), for
-    /// input `seq`. Answered once with `UiEvent::Paste`: from Content's own data when native
-    /// content holds the selection, else by a worker reading from the parent seat or a program.
     pub fn paste(&mut self, primary: bool, item: ItemId, seq: InputSeq, mimes: &[Box<str>]) {
         let now = now_ns();
         match self.shell.clipboard.owners[usize::from(primary)].clone() {
@@ -414,9 +331,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The glue's `SelectionRequested`: a program asks for the clipboard (`primary`: the primary
-    /// selection) native content holds, as `mime`, into pipe `fd`. Content is asked for the data;
-    /// a worker writes it. With no native owner the pipe closes empty.
     pub fn selection_requested(&mut self, primary: bool, mime: &str, fd: OwnedFd) {
         let Owner::Native { id, .. } = self.shell.clipboard.owners[usize::from(primary)] else {
             return;
@@ -433,9 +347,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// `ShellRequest::SelectionData`: Content's data of native selection `id` as `mime`, for the
-    /// request that has waited longest for it — a worker writes a program's pipe, a native
-    /// element's paste is answered with the same data.
     pub fn selection_data(&mut self, id: u32, mime: &str, data: Arc<[u8]>) {
         let Some(k) = self
             .shell
@@ -458,9 +369,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The glue's answer to `ProgramEv::SelectionRead` `ticket`: what its worker read from the
-    /// program's pipe, or `None` (the program offers nothing, the read failed, passed the limit or
-    /// ran out of time).
     pub fn selection_read(&mut self, ticket: u64, data: Option<Arc<[u8]>>) {
         let Some(k) = self
             .shell
@@ -475,7 +383,6 @@ impl<H: Host> Stage<H> {
         self.answer_paste(r.item, r.seq, data.map(|d| (r.asked, d)));
     }
 
-    /// When the oldest wait on a selection ends.
     pub(crate) fn clipboard_deadline(&self) -> Option<Ns> {
         let c = &self.shell.clipboard;
         c.waiting
@@ -485,8 +392,6 @@ impl<H: Host> Stage<H> {
             .min()
     }
 
-    /// Waits that ran out of time end: a program's pipe closes empty, a paste is answered with
-    /// nothing. One comparison while nothing waits.
     pub(crate) fn clipboard_tick(&mut self, now: Ns) {
         let c = &mut self.shell.clipboard;
         if c.waiting.is_empty() && c.reading.is_empty() {

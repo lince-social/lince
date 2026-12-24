@@ -1,55 +1,30 @@
-//! `.kicad_sym` symbol libraries, and the identical `symbol` grammar that
-//! schematics embed under `lib_symbols`.
-//!
-//! Pins, properties, graphic items and `extends` relationships are typed. Every
-//! other construct inside a symbol is kept as [`Graphic::Other`], which names it
-//! and keeps its node, so nothing is dropped and an editor can explain what it
-//! cannot touch. Authoring a new symbol gives it a fresh UUID; a symbol read from
-//! a file keeps the UUID it already had.
 use crate::kicad::sexpr::{Atom, Node, Rewrite, Source};
 use crate::kicad::{
     Identities, SYMBOL_VERSION, deg_to_mdeg, mdeg_to_deg, mm_to_nm, nm_to_mm, version_support,
 };
 use crate::{Point, Result};
 
-/// Maximum symbols in one library.
 pub const MAX_SYMBOLS: usize = 4096;
-/// Maximum pins on one symbol.
 pub const MAX_PINS: usize = 1024;
-/// Maximum depth of an `extends` chain.
 pub const MAX_EXTENDS: usize = 8;
 
-/// A pin's electrical role, which the rule checks read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ElectricalType {
-    /// `input`.
     Input,
-    /// `output`.
     Output,
-    /// `bidirectional`.
     Bidirectional,
-    /// `tri_state`.
     TriState,
-    /// `passive`.
     Passive,
-    /// `free`.
     Free,
-    /// `unspecified`.
     Unspecified,
-    /// `power_in`.
     PowerIn,
-    /// `power_out`.
     PowerOut,
-    /// `open_collector`.
     OpenCollector,
-    /// `open_emitter`.
     OpenEmitter,
-    /// `no_connect`.
     NoConnect,
 }
 impl ElectricalType {
-    /// The KiCad spelling.
     pub fn name(self) -> &'static str {
         match self {
             Self::Input => "input",
@@ -66,7 +41,6 @@ impl ElectricalType {
             Self::NoConnect => "no_connect",
         }
     }
-    /// Read a KiCad spelling.
     pub fn parse(text: &str, whence: &str) -> Result<Self> {
         Ok(match text {
             "input" => Self::Input,
@@ -88,107 +62,64 @@ impl ElectricalType {
             }
         })
     }
-    /// True when the pin is declared as deliberately unconnected.
     pub fn is_no_connect(self) -> bool {
         self == Self::NoConnect
     }
 }
 
-/// A symbol property, which is where `Reference`, `Value` and `Footprint` live.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Property {
-    /// Property key, for example `Reference`.
     pub key: String,
-    /// Property value, for example `R1`.
     pub value: String,
-    /// Anchor in symbol-local nanometres.
     pub at: Point,
-    /// Text rotation in millidegrees.
     pub rotation_mdeg: i32,
-    /// Whether the property is hidden on the sheet.
     pub hidden: bool,
-    /// Pre-order index of the `(property ...)` node.
     pub node: usize,
 }
 
-/// One symbol pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolPin {
-    /// Pin number, the persistent part of a terminal identity.
     pub number: String,
-    /// Pin name, which may be `~` for unnamed.
     pub name: String,
-    /// Electrical role.
     pub electrical: ElectricalType,
-    /// Graphic style, for example `line`.
     pub style: String,
-    /// Connection point in symbol-local nanometres. This is the anchor a wire has
-    /// to touch, not the body end of the pin.
     pub at: Point,
-    /// Direction the pin points, in millidegrees.
     pub orientation_mdeg: i32,
-    /// Pin length in nanometres.
     pub length: i64,
-    /// Whether the pin is hidden.
     pub hidden: bool,
-    /// The unit it is drawn in, from its nested unit symbol `Name_U_S`; 0 for a pin every unit
-    /// shares.
     pub unit: u32,
-    /// The configurable functions it may take instead, `(alternate "NAME" type style)`.
     pub alternates: Vec<(String, ElectricalType)>,
-    /// Pre-order index of the `(pin ...)` node.
     pub node: usize,
 }
 
-/// A graphic item inside a symbol body. Unknown constructs become
-/// [`Graphic::Other`] rather than being dropped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Graphic {
-    /// `(rectangle (start ...) (end ...))`.
     Rectangle {
-        /// First corner.
         start: Point,
-        /// Opposite corner.
         end: Point,
     },
-    /// `(circle (center ...) (radius ...))`.
     Circle {
-        /// Centre.
         center: Point,
-        /// Radius in nanometres.
         radius: i64,
     },
-    /// `(arc (start ...) (mid ...) (end ...))`.
     Arc {
-        /// Start point.
         start: Point,
-        /// A point on the arc.
         mid: Point,
-        /// End point.
         end: Point,
     },
-    /// `(polyline (pts (xy ...) ...))`.
     Polyline {
-        /// Vertices.
         points: Vec<Point>,
     },
-    /// `(text "..." (at ...))`.
     Text {
-        /// Literal text.
         text: String,
-        /// Anchor.
         at: Point,
     },
-    /// Anything else, kept by name and node so it can be preserved and explained.
     Other {
-        /// Head symbol of the construct.
         construct: String,
-        /// Pre-order index of the node.
         node: usize,
     },
 }
 impl Graphic {
-    /// The head symbol of the construct this graphic came from.
     pub fn construct(&self) -> &str {
         match self {
             Self::Rectangle { .. } => "rectangle",
@@ -201,36 +132,24 @@ impl Graphic {
     }
 }
 
-/// One symbol definition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Symbol {
-    /// Symbol name. Inside a schematic this is `Nickname:Name`.
     pub name: String,
-    /// The symbol this one derives from, when it declares `(extends ...)`.
     pub extends: Option<String>,
-    /// Stable identity, present when the file carries one.
     pub uuid: Option<String>,
-    /// Properties in file order.
     pub properties: Vec<Property>,
-    /// Every pin of every unit, in file order.
     pub pins: Vec<SymbolPin>,
-    /// Graphic items of every unit.
     pub graphics: Vec<Graphic>,
-    /// Names of the nested unit symbols, for example `R_Test_1_1`.
     pub units: Vec<String>,
-    /// Pre-order index of the `(symbol ...)` node.
     pub node: usize,
 }
 impl Symbol {
-    /// One property by key.
     pub fn property(&self, key: &str) -> Option<&Property> {
         self.properties.iter().find(|p| p.key == key)
     }
-    /// One pin by number.
     pub fn pin(&self, number: &str) -> Option<&SymbolPin> {
         self.pins.iter().find(|p| p.number == number)
     }
-    /// The part of the name after the library nickname.
     pub fn short_name(&self) -> &str {
         self.name
             .split_once(':')
@@ -239,8 +158,6 @@ impl Symbol {
     }
 }
 
-/// Read a `(symbol ...)` node. Shared by `.kicad_sym` and the `lib_symbols` block
-/// of a `.kicad_sch`.
 pub fn read_symbol(source: &Source, index: usize) -> Result<Symbol> {
     let node = source
         .node(index)
@@ -410,7 +327,6 @@ fn read_pin(source: &Source, index: usize) -> Result<SymbolPin> {
     })
 }
 
-/// Read an `(at x y [angle])` child, in nanometres and millidegrees.
 pub fn read_at(source: &Source, index: usize) -> Result<(Point, i32)> {
     let at = source
         .child_named(index, "at")
@@ -436,7 +352,6 @@ pub fn read_at(source: &Source, index: usize) -> Result<(Point, i32)> {
     Ok(([x, y], angle))
 }
 
-/// Read a two-number child such as `(start x y)`.
 pub fn read_xy(source: &Source, index: usize, head: &str) -> Result<Point> {
     let child = source
         .child_named(index, head)
@@ -459,7 +374,6 @@ pub fn read_xy(source: &Source, index: usize, head: &str) -> Result<Point> {
     ])
 }
 
-/// Read a single-number child such as `(radius r)` or `(width w)`.
 pub fn read_scalar(source: &Source, index: usize, head: &str) -> Result<i64> {
     let child = source
         .child_named(index, head)
@@ -475,7 +389,6 @@ pub fn read_scalar(source: &Source, index: usize, head: &str) -> Result<i64> {
     )
 }
 
-/// Read a `(pts (xy ...) ...)` child.
 pub fn read_pts(source: &Source, index: usize) -> Result<Vec<Point>> {
     let pts = source
         .child_named(index, "pts")
@@ -502,7 +415,6 @@ pub fn read_pts(source: &Source, index: usize) -> Result<Vec<Point>> {
     Ok(out)
 }
 
-/// Read a `(flag yes)` child, also accepting the bare `flag` spelling.
 pub fn read_flag(source: &Source, index: usize, head: &str) -> bool {
     if let Some(child) = source.child_named(index, head)
         && let Some(node) = source.node(child)
@@ -520,62 +432,36 @@ pub fn read_flag(source: &Source, index: usize, head: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// A symbol to author.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolDraft {
-    /// Symbol name, without a library nickname.
     pub name: String,
-    /// Reference prefix, for example `R`.
     pub reference: String,
-    /// Default value, for example `1k`.
     pub value: String,
-    /// Optional body rectangle in symbol-local nanometres.
     pub body: Option<(Point, Point)>,
-    /// Hide pin names on the sheet.
     pub hide_pin_names: bool,
-    /// Hide pin numbers on the sheet.
     pub hide_pin_numbers: bool,
-    /// Pins to draw.
     pub pins: Vec<PinDraft>,
-    /// Further properties after `Reference` and `Value`, in order: the footprint a symbol names,
-    /// a package limit. Each is written hidden when `hidden` is set.
     pub properties: Vec<DraftProperty>,
 }
-/// One further property of an authored symbol.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DraftProperty {
-    /// Property key, for example `Footprint`.
     pub key: String,
-    /// Property value, for example `Ailuros:J1_Test`.
     pub value: String,
-    /// Whether the property is hidden on the sheet.
     pub hidden: bool,
 }
-/// A pin to author.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinDraft {
-    /// Pin number.
     pub number: String,
-    /// Pin name, `~` for unnamed.
     pub name: String,
-    /// Electrical role.
     pub electrical: ElectricalType,
-    /// Connection point in symbol-local nanometres.
     pub at: Point,
-    /// Direction in millidegrees.
     pub orientation_mdeg: i32,
-    /// Pin length in nanometres.
     pub length: i64,
-    /// The unit of a split symbol it is drawn in, from 1.
     pub unit: u8,
-    /// The configurable functions it may take instead: name and electrical role.
     pub alternates: Vec<(String, ElectricalType)>,
-    /// Hidden: a further pin stacked under a visible one at the same connection point, which is
-    /// how KiCad lands one function on several pads.
     pub hidden: bool,
 }
 
-/// A parsed `.kicad_sym`.
 #[derive(Clone, Debug)]
 pub struct SymbolLibrary {
     source: Source,
@@ -586,7 +472,6 @@ pub struct SymbolLibrary {
 }
 
 impl SymbolLibrary {
-    /// Parse a symbol library.
     pub fn parse(file: &str, bytes: &[u8]) -> Result<Self> {
         let source = Source::parse(file, bytes)?;
         if source.kind() != "kicad_symbol_lib" {
@@ -630,7 +515,6 @@ impl SymbolLibrary {
         })
     }
 
-    /// An empty project library.
     pub fn blank(file: &str) -> Result<Self> {
         let text = format!(
             "(kicad_symbol_lib (version {SYMBOL_VERSION}) (generator \"{}\"))\n",
@@ -639,31 +523,24 @@ impl SymbolLibrary {
         Self::parse(file, text.as_bytes())
     }
 
-    /// The parsed source.
     pub fn source(&self) -> &Source {
         &self.source
     }
-    /// The bytes to save.
     pub fn bytes(&self) -> &[u8] {
         self.source.bytes()
     }
-    /// Declared format version.
     pub fn version(&self) -> u32 {
         self.version
     }
-    /// Declared generator.
     pub fn generator(&self) -> Option<&str> {
         self.generator.as_deref()
     }
-    /// False when the file is newer than this codec.
     pub fn writable(&self) -> bool {
         self.writable
     }
-    /// Every symbol.
     pub fn symbols(&self) -> &[Symbol] {
         &self.symbols
     }
-    /// One symbol by name, accepting a `Nickname:Name` spelling.
     pub fn symbol(&self, name: &str) -> Option<&Symbol> {
         let short = name.split_once(':').map(|(_, n)| n).unwrap_or(name);
         self.symbols
@@ -671,8 +548,6 @@ impl SymbolLibrary {
             .find(|s| s.name == name || s.short_name() == short)
     }
 
-    /// The pins of a symbol with its `extends` chain resolved. A derived symbol
-    /// inherits the pins of its base unless it declares its own.
     pub fn resolved_pins(&self, name: &str) -> Result<Vec<SymbolPin>> {
         let mut current = self
             .symbol(name)
@@ -703,9 +578,6 @@ impl SymbolLibrary {
         Ok(current.pins.clone())
     }
 
-    /// Author a new symbol with a fresh UUID. Returns that UUID. Refuses to
-    /// replace an existing symbol, so an existing symbol always keeps its own
-    /// identity.
     pub fn add_symbol(&mut self, draft: &SymbolDraft, ids: &mut Identities) -> Result<String> {
         self.check_draft(draft)?;
         let uuid = ids.next();
@@ -719,10 +591,6 @@ impl SymbolLibrary {
         Ok(uuid)
     }
 
-    /// Refuse a draft this library cannot take: a read-only file, an empty or taken name, too
-    /// many symbols or pins, an empty or repeated pin number, or a property key that is empty or
-    /// repeats one the symbol already writes. [`SymbolLibrary::add_symbol`] and the staged library
-    /// edit of [`crate::kicad::edit`] both ask this first.
     pub fn check_draft(&self, draft: &SymbolDraft) -> Result<()> {
         if !self.writable {
             return Err(format!(
@@ -782,9 +650,6 @@ impl SymbolLibrary {
     }
 }
 
-/// The text of `name`'s definition in the symbol library `bytes` (`file`), as another library
-/// copies it ([`copied_definition`]). A derived symbol is refused: copying it alone would lose the
-/// base it extends.
 pub fn definition_text(file: &str, bytes: &[u8], name: &str) -> Result<String> {
     let source = Source::parse(file, bytes)?;
     if source.kind() != "kicad_symbol_lib" {
@@ -804,9 +669,6 @@ pub fn definition_text(file: &str, bytes: &[u8], name: &str) -> Result<String> {
     Ok(crate::kicad::sexpr::write(node))
 }
 
-/// A symbol definition (`text`, one `(symbol ...)`) as a project library keeps a copy of it:
-/// named `name`, its nested units renamed with it (`Old_1_1` → `name_1_1`), without the identity
-/// of the library it came from, and its `Footprint` property naming `footprint`, hidden.
 pub fn copied_definition(text: &str, name: &str, footprint: &str) -> Result<Node> {
     if name.trim().is_empty() || name.contains(':') || name.contains('/') {
         return Err(format!(
@@ -892,10 +754,6 @@ pub fn copied_definition(text: &str, name: &str, footprint: &str) -> Result<Node
     Ok(Node::List(items))
 }
 
-/// The `(symbol ...)` definition of a draft. In a `.kicad_sym` it carries `uuid` and the plain
-/// name; inside a sheet's `lib_symbols` KiCad names it `Nickname:Name` and gives it no identity of
-/// its own. Either way the nested unit is named from the part after the nickname, `Name_1_1`,
-/// which is how KiCad names it in both places.
 pub fn definition_node(draft: &SymbolDraft, uuid: Option<&str>) -> Node {
     let num = |value: i64| Node::Atom(Atom::number(nm_to_mm(value)));
     let effects = Node::list(
@@ -1037,7 +895,6 @@ pub fn definition_node(draft: &SymbolDraft, uuid: Option<&str>) -> Node {
     )
 }
 
-/// Read a dated `(version ...)` from the root of a KiCad source.
 pub fn read_version(source: &Source, construct: &str) -> Result<u32> {
     let index = source
         .child_named(0, "version")

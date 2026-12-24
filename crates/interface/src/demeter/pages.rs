@@ -1,4 +1,3 @@
-//! Native Content presentation of the saved plan and its current Cell replies.
 use super::{Control, DemeterCastle, Operation, Page, Tab, catalog, editor};
 use nucleus::demeter::{self, Acquisition, Period, ReferenceGroup, Unit};
 use serde::Deserialize;
@@ -24,7 +23,6 @@ pub(crate) const CREDITS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The plan's actions, under every page.
 pub(super) fn actions() -> Vec<Control<Operation>> {
     [
         ("Save", Operation::Save(false)),

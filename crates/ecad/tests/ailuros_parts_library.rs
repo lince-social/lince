@@ -1,9 +1,3 @@
-//! Ailuros 09, "Open a personal, project or supplier library in Workspace": a library a person
-//! grants is copied file by file in the rounds `catalogue::mirror::wanted` asks for, and the
-//! catalogue opens the copy. A supplier's KiCad database library (the Lince parts sample) and a
-//! personal KiCad symbol library both open, search, inspect and pack a closure that reopens once
-//! the granted folder is gone. A folder that lacks the named file or the database it names is
-//! refused by name.
 #[path = "support/parts.rs"]
 mod fixture;
 
@@ -14,9 +8,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// Copies what `wanted` asks for from `from` (the granted folder) into `to`, as the Workspace
-/// fetches it through the grant: a file the folder lacks is asked for once and stays absent.
-/// Returns each round's request.
 async fn copy(from: &Path, to: &Path, file: &str) -> Vec<Vec<String>> {
     let mut tried = BTreeSet::new();
     let mut rounds = Vec::new();
@@ -107,8 +98,6 @@ async fn a_supplier_database_library_opens_from_its_copy_and_its_closure_outlive
     assert_eq!(reopened.part().unwrap().terminals.len(), 2);
 }
 
-/// The sample's resistor symbol library as a personal library: the same file under another
-/// nickname, its resistor naming the sample's footprint, the LED naming none.
 fn personal(dir: &Path) -> Vec<u8> {
     let (_, text) = fixture::FILES
         .iter()

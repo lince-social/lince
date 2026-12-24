@@ -17,9 +17,6 @@ struct Panel {
     object: Signal<Option<Pid>>,
     effect: Signal<Option<Pid>>,
     light: Signal<Option<Pid>>,
-    /// The models the mesh-copy scope edits: the last selection of models seen. A press on this
-    /// Castle in normal mode clears the canvas selection, so it is kept here, and a new selection
-    /// replaces it.
     models: Signal<Vec<Pid>>,
     review: Signal<Option<(Pid, Pid)>>,
 }

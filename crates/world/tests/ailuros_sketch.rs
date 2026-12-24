@@ -1,20 +1,3 @@
-//! Ailuros 04 · "Let people select a plane, draw and trim lines, arcs and circles, constrain
-//! distances, angles, tangencies and symmetry, and name dimensions with units. Show remaining
-//! freedoms directly on the sketch. Identify a conflicting constraint set and offer reversible
-//! repairs."
-//!
-//! The route is the Part editor's own: a blank part, a plane chosen, `Change::Drawing` on it and
-//! one `Change::Draw` per typed command, each previewed with [`edit::preview`] and accepted only
-//! when acceptable. Every expected position is a hand calculation:
-//!
-//! - an 80 × 40 mm rectangle fixed at the origin, its width named `width_mm`, has its corners at
-//!   (0, 0), (80, 0), (80, 40) and (0, 40); renamed to 100 mm, the far corners move to x = 100;
-//! - a Ø10 circle tangent to the top side of the 100 × 40 mm rectangle, its centre on the
-//!   rectangle's vertical axis of symmetry, has its centre at (50, 35);
-//! - a circle of radius 5 about (20, 20) trimmed against the line y = 20 keeps the arc between
-//!   (25, 20) and (15, 20);
-//! - a 60° line of 50 mm from the origin ends at (25, 25√3).
-
 use lince_world::cad::edit::{self, Change};
 use lince_world::cad::history::{self as cad, FeatureId, FeatureKind, Parameter};
 use lince_world::cad::sketch::{self, Op};

@@ -5,21 +5,14 @@ use std::time::{Duration, Instant};
 use super::*;
 
 
-/// Cells per axis of the coarse proxy.
 const PROXY_CELLS: u32 = 4;
 
-/// The grant the fixture's products are recorded under.
 const GRANT: Grant = Grant(0x5EED);
 
-/// Set in the second process: the cache directory and the key it fetches.
 const CHILD: &str = "LINCE_INCREMENTAL_PRODUCT_CHILD";
 
-/// The file in the cache directory where the second process writes what it got (its stdout
-/// interleaves with the test harness's own lines).
 const REPORT: &str = "second-process-report.txt";
 
-/// A unit sphere of 16 rings and 32 columns: 561 positions and 960 triangles (the poles' rows
-/// leave out their empty triangles), its positions computed in f32 as a glTF file would hold them.
 pub(crate) fn globe() -> Mesh {
     const LATITUDE: usize = 16;
     const LONGITUDE: usize = 32;
@@ -97,7 +90,6 @@ fn the_coarse_proxy_is_smaller_and_inside_the_mesh() {
     assert_eq!(same, proxy.encode(), "deterministic");
 }
 
-/// The same operator under another version.
 struct NextProxy;
 
 impl Operator for NextProxy {
@@ -122,7 +114,6 @@ fn the_key_covers_the_operator_version_inputs_and_parameters() {
     assert_ne!(key, product_key::<CoarseProxy>(&[a], &4));
 }
 
-/// An operator that waits until three other requests have joined it.
 struct Slow<'a> {
     products: &'a Products,
     runs: AtomicUsize,
@@ -201,8 +192,6 @@ fn a_product_is_served_only_under_its_own_grant() {
     assert!(matches!(products.fetch(&unknown, &[GRANT]), Ok(None)));
 }
 
-/// R0176: an output computed from a superseded generation is kept as an older result and never
-/// becomes current.
 #[test]
 fn a_late_output_never_becomes_current() {
     let mut heads = Heads::new();
@@ -217,8 +206,6 @@ fn a_late_output_never_becomes_current() {
     assert_eq!(heads.older(target), [(first, early)]);
 }
 
-/// The second process of the test below: fetches the product by key, asks for it again by its
-/// inputs, and writes what it got and how many times it ran an operator to [`REPORT`].
 #[test]
 fn second_process_child() {
     let Ok(spec) = std::env::var(CHILD) else {
@@ -245,8 +232,6 @@ fn second_process_child() {
     std::fs::write(Path::new(dir).join(REPORT), report).expect("write the report");
 }
 
-/// INC.W01, second check: a second process fetches the coarse proxy by its key, and asks for it
-/// by its inputs, without recomputing it; another grant is refused.
 #[test]
 fn a_second_process_fetches_the_proxy_by_key_without_recomputing() {
     if std::env::var(CHILD).is_ok() {

@@ -1,5 +1,3 @@
-//! Explicit, bounded elaboration of a synthesizable unsigned subset.
-//! The small structural evaluator remains available alongside these blocks.
 mod expr;
 mod hierarchy;
 pub mod pixels;
@@ -170,7 +168,6 @@ impl Design {
         }
         p.expect(";")
     }
-    /// Schedule drivers once, with a precise refusal before any stimulus.
     fn compile(&mut self) -> Result<(), String> {
         let mut waiting = vec![0; self.signals.len()];
         let mut consumers = vec![Vec::new(); self.signals.len()];

@@ -1,5 +1,3 @@
-//! Live bounded edit and furnishing controls. The journal remains available
-//! while independent provider requests wait, fail or are cancelled.
 use crate::scene_doc::network::Backend;
 use cell::fiote::{Host, physical_workspace::WorkspaceModel};
 use lince_content::{
@@ -40,8 +38,6 @@ type Routes = Arc<std::sync::Mutex<BTreeMap<String, mpsc::WeakSender<Action>>>>;
 #[derive(Default)]
 struct Mounted(Routes);
 
-/// Share the open journal writer with the manual controls. A closed panel
-/// falls back to opening that exact saved desk on the calling worker.
 pub(crate) fn with_desk<T: Send + 'static>(
     poster: &Poster,
     uid: String,

@@ -1,4 +1,3 @@
-//! NSM-154/1. Engineering strain and viscous internal strain are dimensionless.
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

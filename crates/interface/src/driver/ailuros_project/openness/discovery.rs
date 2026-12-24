@@ -34,7 +34,6 @@ impl Fields {
         }
         w.set_field_text(self.affects, &item.affects.join("; "));
     }
-    /// Preserve the selected item and digest even for members embedded in a closure.
     fn reviewed(self, w: &mut World, c: &Candidate) -> Result<Item, String> {
         let [
             id,

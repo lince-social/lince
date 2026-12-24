@@ -1,5 +1,3 @@
-//! Prepared components are addressed by the saved workspace and its Cell. A delayed
-//! Cell opening never sends an ordinary “add to the current canvas” request.
 use super::*;
 use crate::store::Entry;
 use lince_content::{reactive::RtExt, vocab::ItemId};
@@ -122,7 +120,6 @@ pub(super) fn needs_retry(w: &World, pid: Pid) -> bool {
         .is_some_and(|local| matches!(local.prepared.borrow().get(&pid), Some(Prepared::Failed)))
 }
 
-/// Called when either the placement or the Cell becomes ready and when the operator returns.
 pub(crate) fn reconcile(
     w: &mut World,
     adder: &Adder,

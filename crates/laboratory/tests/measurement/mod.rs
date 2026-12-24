@@ -1,5 +1,3 @@
-//! Shared input for the release clock and the separately instrumented allocator.
-//! No model training or file IO happens inside a measured decision.
 use lince_laboratory::geist::learning::{
     network::{Network, Schema},
     package::{self, Prepared},

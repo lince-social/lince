@@ -1,6 +1,3 @@
-//! Components for reviewing or changing the current Cell's sharing settings.
-//! Privileged requests enter the program through a native control; only an
-//! opaque, single-use handle crosses the text-based run bus.
 pub mod access;
 pub mod backup;
 pub mod blobs;
@@ -58,8 +55,6 @@ pub enum Request {
 }
 pub struct Uid(pub Rc<dyn Fn() -> String>);
 pub struct Host(pub Rc<dyn Fn(&mut World, ItemId, Request) -> Result<MutationId, String>>);
-/// A one-use handoff keeps the native arguments and completion callback
-/// inside the originating panel. Credentials never enter the behavior draft.
 pub struct Delivery {
     pub request: Request,
     pub scope: ScopeId,
@@ -87,11 +82,7 @@ pub struct Panel {
     pub status: Signal<Arc<str>>,
     pub pending: Cell<Option<MutationId>>,
     busy: Signal<bool>,
-    /// The Organ Castle's remembered social servers, from its newest "servers" answer (the old
-    /// `ServerChoices`): the endpoints its search, mailbox and publication forms start with.
     pub servers: RefCell<Vec<Value>>,
-    /// The Organ whose shared workspaces a Sync Castle opens on (the Organ Castle's "Shared
-    /// workspaces", the old `workspace_sync::open_organ`): its host typed and connected at once.
     pub shared_host: RefCell<Option<String>>,
 }
 impl Panel {
@@ -330,19 +321,15 @@ impl Panel {
         }
     }
 }
-/// A Castle's or a section's title: the old panels' 20 px heading.
 pub fn title(w: &mut W, p: Node, s: &str) {
     look::heading(w, p, s);
 }
-/// A section's heading inside a Castle: the old 18 px.
 pub fn section(w: &mut W, p: Node, s: &str) {
     look::label(w, p, look::SECTION, look::INK, s);
 }
-/// A note: the old 13 px Ink line.
 pub fn note(w: &mut W, p: Node, s: &str) {
     look::paragraph(w, p, look::SMALL, look::INK, s);
 }
-/// A captioned one-line field (the old `sand_panel::field`).
 pub fn field(w: &mut W, p: Node, name: &str, initial: &str, max: usize) -> Node {
     look::field(w, p, name, initial, max)
 }
@@ -453,8 +440,6 @@ pub fn picker(
     let choose = chooser(w, item, mode, scope, done);
     button(w, p, label, choose);
 }
-/// What a press does to open the Stage's file picker for `item`; `done` gets each grant and its
-/// name (paths stay with the Program).
 pub fn chooser(
     w: &mut W,
     item: ItemId,

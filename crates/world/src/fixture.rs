@@ -1,14 +1,3 @@
-//! The H2 fixture (`04d` §2): a seeded, procedural scene with no downloads, and the scripted
-//! fly-through the H2 run uses.
-//!
-//! A room of six proxies (floor, three walls, a south wall split by a doorway), 30 items as slabs
-//! standing along the walls and in rows, three models totalling 300,000 triangles (a statue, a
-//! torus knot, a rock — imported through the same path as glTF, so each has its detail chain), 25
-//! terrain tiles of hills east of the room, two shadowed lights at 1,024 px (a sun and a lamp in
-//! the room), and a cloud of 1.5 million splats — a grove on rolling ground beyond the hills —
-//! built into the same octree file as an imported cloud, with view-dependent colour of degree 3
-//! (as scanned clouds have).
-
 use crate::collide::Colliders;
 use crate::gpu::Vertex;
 use crate::math::{DVec3, Quat, Rng, Vec3, oct_encode, pack_rgba8};
@@ -22,15 +11,11 @@ use crate::world::{
     Light, LightKind, Material, Object, ObjectId, ObjectKind, Pattern, Pose, World,
 };
 
-/// What to build.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct H2Options {
     pub seed: u64,
-    /// Splats in the cloud (`04d` §2: 1.5 million).
     pub splats: usize,
-    /// Triangles of the three models together (`04d` §2: 300,000).
     pub model_triangles: u32,
-    /// Spherical-harmonic degree of the cloud's colour, 0–3.
     pub sh_degree: u8,
 }
 
@@ -46,7 +31,6 @@ impl Default for H2Options {
 }
 
 impl H2Options {
-    /// A small scene with the same parts, for tests.
     pub fn small() -> H2Options {
         H2Options {
             seed: 0x4832,
@@ -57,14 +41,12 @@ impl H2Options {
     }
 }
 
-/// The built scene.
 pub struct H2Scene {
     pub world: World,
     pub meshes: Meshes,
     pub terrain: Terrain,
     pub cloud: SplatCloud,
     pub cloud_pose: Pose,
-    /// The cloud's frame in the object table (`SplatChunkGpu::object`).
     pub cloud_object: ObjectId,
     pub models: Vec<(ModelAsset, Instance)>,
     pub proxies: Vec<ObjectId>,
@@ -87,12 +69,9 @@ impl std::fmt::Debug for H2Scene {
     }
 }
 
-/// Where the cloud sits: beyond the hills, east of the room.
 pub const CLOUD_CENTRE: DVec3 = DVec3::new(6000.0, 200.0, 0.0);
-/// The terrain block: 5 × 5 tiles from this tile key.
 pub const TERRAIN_FIRST_TILE: (i32, i32) = (2, -2);
 
-/// Builds the H2 scene. Deterministic for a seed.
 pub fn h2(opts: &H2Options) -> H2Scene {
     let mut rng = Rng::new(opts.seed);
     let mut world = World::new();
@@ -469,7 +448,6 @@ fn finish(
     (vertices, indices)
 }
 
-/// A closed surface over (θ, φ) with one vertex per pole, about `triangles` triangles.
 fn closed_surface(triangles: u32, f: impl Fn(f32, f32) -> Vec3) -> (Vec<Vec3>, Vec<u32>) {
     let rings = ((triangles as f32 / 4.0).sqrt().round() as u32).max(4);
     let segments = (triangles / (2 * rings)).max(6);
@@ -633,10 +611,6 @@ fn align_z(n: Vec3, spin: f32) -> Quat {
     base * Quat::from_axis_angle(Vec3::Z, spin)
 }
 
-/// `n` Gaussians of a grove on rolling ground, centred on the origin, about 4,400 × 3,400 units.
-/// Splat sizes are a scan's: at 1.5 million splats the ground cover's spacing is about 4 units and
-/// its splats 1.6–4.4 units across (σ), so a frame sees on the order of 100–200 px per splat at
-/// full resolution, as the design's figures assume (`02e` §11.3, `04d` §2.1; DECISIONS.md W-62).
 pub fn grove(n: usize, sh_degree: u8, rng: &mut Rng) -> Vec<Gaussian> {
     let mut out = Vec::with_capacity(n);
     let height = |x: f32, y: f32| {
@@ -754,7 +728,6 @@ pub fn grove(n: usize, sh_degree: u8, rng: &mut Rng) -> Vec<Gaussian> {
     out
 }
 
-/// One key of the path: time, position, and the point looked at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Key {
     pub t: f32,
@@ -762,16 +735,12 @@ pub struct Key {
     pub look: DVec3,
 }
 
-/// A scripted camera path: Catmull–Rom through positions and through looked-at points.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlyPath {
     pub keys: Vec<Key>,
 }
 
 impl FlyPath {
-    /// The H2 fly-through, 60 s: down from above the room, in through the doorway, round the
-    /// statue with fast turns, out and east over the hills, into the grove looking around quickly,
-    /// and back up to see it all.
     pub fn h2() -> FlyPath {
         let k = |t: f32, p: [f64; 3], l: [f64; 3]| Key {
             t,
@@ -852,7 +821,6 @@ impl FlyPath {
             * 0.5
     }
 
-    /// Position and looked-at point at time `t` (seconds).
     pub fn at(&self, t: f32) -> (DVec3, DVec3) {
         let (i, u) = self.segment(t);
         let n = self.keys.len();
@@ -869,7 +837,6 @@ impl FlyPath {
         )
     }
 
-    /// The camera at time `t`: heading and elevation towards the looked-at point.
     pub fn camera(&self, t: f32, fov_y: f32, aspect: f32) -> crate::camera::Camera {
         let (pos, look) = self.at(t);
         let d = (look - pos).as_vec3().normalize_or_zero();

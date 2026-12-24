@@ -1,5 +1,3 @@
-//! A drawing belongs to the component being edited in one project. Only
-//! explicitly applying a checked graph changes that component's link.
 mod controls;
 mod diagram;
 mod keep;
@@ -29,7 +27,6 @@ pub(crate) struct Editor {
     graph: Option<Draft>,
     undo: Vec<Draft>,
     redo: Vec<Draft>,
-    /// Digest of the exact drawing that was explicitly linked.
     linked: Option<String>,
     selection: Vec<String>,
     inspected: bool,
@@ -215,8 +212,6 @@ fn pairs(raw: &str) -> Result<Vec<[f64; 2]>, String> {
         .collect()
 }
 
-/// The link on the current variant, including the independent map, must still
-/// name the bytes the builder saw when choosing this model.
 fn same_link(d: &ComponentDraft, model: &Authored) -> Result<(), String> {
     let selected = d
         .model

@@ -1,5 +1,3 @@
-//! Marginal travel work for a carried collector, at the same battery bus
-//! as the original duty. Downhill potential is never a second brake credit.
 use super::*;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]

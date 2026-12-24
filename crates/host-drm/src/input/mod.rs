@@ -1,22 +1,3 @@
-//! Input on the displays: libinput's events as plain data ([`RawInput`]), and the seat's rules
-//! that turn them into the Stage's host events (design: `04` §2 "evdev → libinput → Stage";
-//! `04c` C12.4; `05d`).
-//!
-//! - Keys go to the Stage by evdev code (`HostEvent::Key`): the Stage's xkb state is the only one
-//!   that interprets them. A key held on two keyboards is pressed once and released once (the
-//!   seat-wide count).
-//! - The host keeps three keys for itself, because a session on the displays is unusable without
-//!   them and they must work whatever the Stage's bindings are (DECISIONS.md H-10): Ctrl+Alt+F1…F12
-//!   switch virtual terminals; Ctrl+Alt+Backspace asks the Program to end.
-//! - The pointer moves in the plane of [`layout::Layout`]; motion (with its relative deltas, for
-//!   pointer constraints and programs), buttons, full scroll frames (source, continuous delta,
-//!   `v120` steps, stops, natural direction) and touchpad gestures reach the Stage as
-//!   `HostEvent::Pointer` on the output under it, in device px.
-//! - Touch points (`HostEvent::Touch`, `TouchFrame`) and tablet tools (`HostEvent::Tablet`, with
-//!   pressure, tilt and rotation) are pointer sources of their own (R15), mapped onto the
-//!   absolute output (the built-in panel unless configured). The lid reaches the Stage
-//!   (`HostEvent::Lid`); the tablet-mode switch and stylus buttons are counted.
-
 pub mod layout;
 pub mod libinput;
 
@@ -27,7 +8,6 @@ use lince_stage::host::{HostEvent, OutputId};
 use lince_stage::stage::{AxisFrame, AxisSource, PadGesture, PointerCtl, TouchPhase};
 use lince_stage::time::Ns;
 
-/// Where a scroll comes from (libinput's three scroll events).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrollSource {
     Wheel,
@@ -35,7 +15,6 @@ pub enum ScrollSource {
     Continuous,
 }
 
-/// The phase of a touchpad gesture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GesturePhase {
     Begin,
@@ -56,7 +35,6 @@ pub enum SwitchKind {
     TabletMode,
 }
 
-/// What a device can do.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DeviceCaps {
     pub keyboard: bool,
@@ -68,11 +46,8 @@ pub struct DeviceCaps {
     pub switch: bool,
 }
 
-/// One libinput event as plain data. Times are `CLOCK_MONOTONIC` ns (libinput's microseconds);
-/// absolute positions are normalised to 0…1 of the device's area.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RawInput {
-    /// `identity`: the device's name with its vendor and product ids ([`device_identity`]).
     DeviceAdded {
         name: String,
         identity: String,
@@ -82,7 +57,6 @@ pub enum RawInput {
         name: String,
         identity: String,
     },
-    /// `seat_count`: keys of this code held on the whole seat after the event.
     Key {
         code: u32,
         pressed: bool,
@@ -104,7 +78,6 @@ pub enum RawInput {
         seat_count: u32,
         t: Ns,
     },
-    /// Per axis (x, y): the value when the event has the axis; `v120` for wheels.
     Scroll {
         source: ScrollSource,
         value: [Option<f64>; 2],
@@ -112,7 +85,6 @@ pub enum RawInput {
         natural: bool,
         t: Ns,
     },
-    /// `device`: the key of the device's identity ([`device_key`]), for its preferences.
     TouchDown {
         device: u64,
         slot: u32,
@@ -144,8 +116,6 @@ pub enum RawInput {
         rotation: f64,
         t: Ns,
     },
-    /// Position updates of a tablet tool (proximity, axes); `tip` is set on tip events. Tilt and
-    /// rotation in degrees.
     Tablet {
         device: u64,
         tool: u64,
@@ -171,16 +141,12 @@ pub enum RawInput {
     },
 }
 
-/// Something the host itself must do because of a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeatAction {
-    /// Switch to this virtual terminal.
     SwitchVt(u32),
-    /// The Program is asked to end.
     Exit,
 }
 
-/// Counters of input the host handled or dropped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct InputCounts {
     pub keys: u64,
@@ -191,12 +157,10 @@ pub struct InputCounts {
     pub touch: u64,
     pub tablet: u64,
     pub gestures: u64,
-    /// The tablet-mode switch, and tool buttons that are no pointer button, which reach nothing.
     pub dropped: u64,
     pub vt_switches: u64,
 }
 
-/// evdev codes the seat reads itself.
 pub mod keys {
     pub const LEFTCTRL: u32 = 29;
     pub const RIGHTCTRL: u32 = 97;
@@ -210,7 +174,6 @@ pub mod keys {
     pub const BTN_LEFT: u32 = 0x110;
 }
 
-/// The virtual terminal an F key selects with Ctrl+Alt.
 pub fn vt_of(code: u32) -> Option<u32> {
     match code {
         keys::F1..=keys::F10 => Some(code - keys::F1 + 1),
@@ -220,44 +183,29 @@ pub fn vt_of(code: u32) -> Option<u32> {
     }
 }
 
-/// The seat's state on the host side.
 #[derive(Debug)]
 pub struct SeatInput {
     vt_keys: bool,
     emergency_exit: bool,
-    /// Keys held (seat-wide, deduplicated), by evdev code.
     held: Vec<u32>,
-    /// Keys whose press the host kept: their release is kept too.
     kept: Vec<u32>,
-    /// The pointer in the layout's plane (logical px).
     pub pointer: [f64; 2],
     buttons: Vec<u32>,
-    /// Touch points down: slot, output, last point (device px).
     touches: Vec<(u32, OutputId, [f64; 2])>,
-    /// The output absolute devices map to.
     pub absolute_output: Option<OutputId>,
-    /// What the user chose for each touch screen and tablet (stage DS-117), by its key.
     absolute: Vec<AbsoluteMap>,
-    /// Tablet tools in reach: the tool, its output and its last point (device px), where its
-    /// buttons press.
     tools: Vec<(u64, OutputId, [f64; 2])>,
-    /// The devices libinput has now, in the order they came: identity and what each can do.
     devices: Vec<(String, DeviceCaps)>,
     pub counts: InputCounts,
 }
 
-/// One device's preference, resolved against the outputs there are now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AbsoluteMap {
-    /// [`device_key`] of its identity.
     pub device: u64,
-    /// The output it is mapped to, when the preference names one that is on.
     pub output: Option<OutputId>,
     pub preference: lince_stage::host::AbsolutePreference,
 }
 
-/// The identity preferences are saved under: the device's name with its vendor and product ids
-/// ("Wacom One Pen 056a:037a"). Two devices of one model share their preference.
 pub fn device_identity(name: &str, vendor: u32, product: u32) -> String {
     format!("{name} {:04x}:{:04x}", vendor & 0xffff, product & 0xffff)
 }
@@ -266,13 +214,10 @@ fn fnv(h: u64, b: u8) -> u64 {
     (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
 }
 
-/// The key of an identity that events carry (FNV-1a, 64 bits).
 pub fn device_key(identity: &str) -> u64 {
     identity.bytes().fold(0xcbf2_9ce4_8422_2325, fnv)
 }
 
-/// [`device_key`] of [`device_identity`] of these parts, without writing the identity out (an
-/// event's device is keyed at every event).
 pub fn device_key_of(name: &str, vendor: u32, product: u32) -> u64 {
     let hex = |v: u32| [12u32, 8, 4, 0].map(|s| b"0123456789abcdef"[((v >> s) & 0xf) as usize]);
     let h = name.bytes().fold(0xcbf2_9ce4_8422_2325, fnv);
@@ -280,9 +225,6 @@ pub fn device_key_of(name: &str, vendor: u32, product: u32) -> u64 {
     hex(product).into_iter().fold(fnv(h, b':'), fnv)
 }
 
-/// The pointer button a tool's button is sent as (`BTN_*`): the stylus's first button is the
-/// right button, its second the middle one, its third the "back" one; a mouse button code is
-/// itself (a preference may send a tool's button as any of them); anything else is none.
 pub fn tool_pointer_button(button: u32) -> Option<u32> {
     match button {
         0x14b => Some(0x111),
@@ -317,7 +259,6 @@ impl SeatInput {
         ctrl && alt
     }
 
-    /// The output under the pointer and the pointer there, in device px.
     pub fn located(&self, layout: &Layout) -> Option<(OutputId, [f64; 2])> {
         layout.locate(self.pointer)
     }
@@ -333,7 +274,6 @@ impl SeatInput {
         }
     }
 
-    /// Moves the pointer to the point at `norm` of the absolute output.
     fn absolute_to(&mut self, layout: &Layout, norm: [f64; 2]) -> bool {
         let target = self
             .absolute_output
@@ -348,7 +288,6 @@ impl SeatInput {
         }
     }
 
-    /// The output absolute devices map to and the point at `norm` of it, in device px.
     fn absolute_point(&self, layout: &Layout, norm: [f64; 2]) -> Option<(OutputId, [f64; 2])> {
         let o = self
             .absolute_output
@@ -357,14 +296,10 @@ impl SeatInput {
         Some((o.id, o.to_device(o.at_normalized(norm))))
     }
 
-    /// The preferences of touch screens and tablets, resolved against the outputs there are now
-    /// (stage DS-117): they apply from the next event.
     pub fn set_absolute(&mut self, maps: Vec<AbsoluteMap>) {
         self.absolute = maps;
     }
 
-    /// The touch screens and tablets connected now, each with the identity its preference is
-    /// saved under (the settings page lists them; nothing is decided from this).
     pub fn absolute_devices(&self) -> Vec<lince_stage::host::AbsoluteDevice> {
         self.devices
             .iter()
@@ -377,8 +312,6 @@ impl SeatInput {
             .collect()
     }
 
-    /// The point of device `device` at `norm`: calibrated by its preference, on the output its
-    /// preference names when that output is on — else on the output absolute devices map to.
     fn device_point(
         &self,
         layout: &Layout,
@@ -418,7 +351,6 @@ impl SeatInput {
         }
     }
 
-    /// Handles one event: host events for the Stage, and actions for the host.
     pub fn handle(
         &mut self,
         ev: &RawInput,
@@ -714,9 +646,6 @@ impl SeatInput {
         }
     }
 
-    /// The session lost its devices (VT switch away): every held key and button is released to
-    /// whoever has it, and touch and tablet state ends. Keys go as `KeyboardLeft` (the Stage
-    /// releases what its xkb state holds); buttons as releases at the pointer.
     pub fn release_all(&mut self, layout: &Layout, t: Ns, out: &mut Vec<HostEvent>) {
         if !self.held.is_empty() || !self.kept.is_empty() {
             out.push(HostEvent::KeyboardLeft);
@@ -729,7 +658,6 @@ impl SeatInput {
         self.touches.clear();
     }
 
-    /// Puts the pointer back on an output after the layout changed (hot-plug).
     pub fn relayout(&mut self, layout: &Layout) {
         if layout.locate(self.pointer).is_none() {
             self.pointer = layout.home(self.pointer);
@@ -1229,8 +1157,6 @@ mod tests {
         assert_eq!(s.counts.dropped, 1);
     }
 
-    /// A device with a preference goes to its chosen output, calibrated, and its tool's buttons
-    /// are sent as the chosen ones (stage DS-117); a device without one is mapped as before.
     #[test]
     fn a_devices_preference_chooses_its_output_its_calibration_and_its_buttons() {
         use lince_stage::host::AbsolutePreference;

@@ -1,5 +1,3 @@
-//! One supervisor per Cell. Bindings are scoped to a principal, never to the
-//! window that happened to create them. Only the owner can commit a change.
 mod activation;
 mod archive;
 #[cfg(all(feature = "measure", target_os = "linux"))]
@@ -61,8 +59,6 @@ pub fn install(engine: &Arc<Engine>, cell_uid: String, root: PathBuf) -> Result<
     prepare(engine, cell_uid, root).map(drop)
 }
 
-/// Mounted Interface tests use a Rust test harness with no worker entry point.
-/// Install a fresh private Cell and select its Site worker exactly once.
 #[cfg(all(target_os = "linux", any(debug_assertions, feature = "placement-test")))]
 #[doc(hidden)]
 pub fn install_for_site_test(
@@ -775,7 +771,6 @@ impl karma_geist::Host for Host {
     }
 }
 
-/// The command-line product has no Content dependency on a headless host.
 #[cfg(target_os = "linux")]
 pub fn bounded_worker() -> std::process::ExitCode {
     lince_worker::child::main_with(lince_laboratory::METHODS)

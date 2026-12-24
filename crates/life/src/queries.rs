@@ -1,22 +1,7 @@
-//! The queries the Life components subscribe to: the contract with the Program's adapter, typed, with
-//! one source of truth (as lince-boards' `queries`). A component subscribes with
-//! [`LifeQuery::to_query`]; the adapter (`crates/interface/src/adapter/life.rs`) reads a subscription's
-//! query with [`parse`] and answers it from the backend.
-
 use std::sync::Arc;
 
-/// A query of the Life components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifeQuery {
-    /// A Time Castle's schedule (TC17–TC27): the backend's Schedule over `from_ms` (inclusive) to
-    /// `until_ms` (exclusive) in `zone`, with the forecast, of the Records `source` filters (a
-    /// Protein's `where` as JSON; empty: every Record of the local Cell), in the work order
-    /// `order` (assertion keys, "#task desc" when empty). One row per entry: `head`, `quantity`
-    /// (the Record's), `source_record` (the Record), `origin` ("manual" | "need" | "recurring" |
-    /// "projection"), `schedule_category` ("timed" | "all-day" | "overdue"), `from_ms`, `until_ms`,
-    /// `schedule_preview`, `queue_offset_ms` and `queue_duration_ms` (queued at the cursor), `estimate_min`,
-    /// `start_date`, `due_date`, `intended_at_ms`, `origin_rule`; and one row with
-    /// `schedule_status` ("ready" | "updating" | "incomplete:{reason}") and `origin` "status".
     Schedule {
         from_ms: i64,
         until_ms: i64,
@@ -24,24 +9,12 @@ pub enum LifeQuery {
         order: Arc<str>,
         source: Arc<str>,
     },
-    /// One Record's work log (WT10): the Record whose slug or uid is `reference` (a leading "#" or
-    /// "@" ignored; an "r_…" uid looked up by uid, anything else by slug), at most one row:
-    /// `head`, `work_logs`, `spent_seconds`, `running_since`.
     WorkLog { reference: Arc<str> },
-    /// Every Karma rule the Person may read, newest first (K6–K7): `name`, `slug`, `revision`,
-    /// `rule_state` ("active" | "paused") and the three fields' text, `karma_condition`,
-    /// `karma_threshold`, `karma_consequence`, and `karma_links`: the shared field behind each of
-    /// the three, as JSON text `[[uid, revision], …]` (K33, K44).
     KarmaRules,
-    /// A list a component shows whole and live: `what` names it (each component's module names its own, with
-    /// what its rows hold) and `arg` narrows it. A row carries `life_data`: JSON text of what the
-    /// list says of it, its `"name"` and `"revision"` included; and, where the row is a Record,
-    /// the Record's own `slug`, `head` and `quantity` as its cells.
     Rows { what: Arc<str>, arg: Arc<str> },
 }
 
 impl LifeQuery {
-    /// The live list named `what`.
     pub fn rows(what: &str) -> LifeQuery {
         LifeQuery::Rows {
             what: what.into(),
@@ -49,7 +22,6 @@ impl LifeQuery {
         }
     }
 
-    /// The query text a subscription carries.
     pub fn to_query(&self) -> Arc<str> {
         match self {
             LifeQuery::Schedule {
@@ -67,7 +39,6 @@ impl LifeQuery {
     }
 }
 
-/// The Life query a subscription's text names, if it is one.
 pub fn parse(q: &str) -> Option<LifeQuery> {
     if q == "karma rules" {
         return Some(LifeQuery::KarmaRules);
@@ -98,7 +69,6 @@ pub fn parse(q: &str) -> Option<LifeQuery> {
     })
 }
 
-/// A work-log reference as the backend reads it (WT10): without a leading "#" or "@", trimmed.
 pub fn reference(text: &str) -> &str {
     text.trim().trim_start_matches(['#', '@']).trim()
 }

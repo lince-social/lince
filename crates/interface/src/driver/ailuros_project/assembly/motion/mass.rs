@@ -1,5 +1,3 @@
-//! Keep evidence for every override, and never count a measured parent
-//! alongside the leaf masses that it replaces.
 use super::*;
 use lince_specimen::properties::library;
 use lince_world::cad::{history as cad, moments};
@@ -206,8 +204,6 @@ struct Inventory<'a> {
 }
 
 impl Inventory<'_> {
-    /// A subassembly is a rigid design. Accumulate each direct child once in
-    /// the parent frame, preserving its own products and parallel-axis term.
     fn node(&mut self, path: &[SlotId], design: &str) -> Result<MassProperties, String> {
         if path.len() > model::MAX_NESTING + 1 {
             return Err("Too many levels of subassemblies".into());

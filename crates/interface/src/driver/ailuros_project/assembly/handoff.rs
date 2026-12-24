@@ -1,5 +1,3 @@
-//! The same resolved geometry supplies the clearance inspector and the motion study.
-//! Delivery consumes the saved installation order and the reverse service operations.
 use super::*;
 use lince_dynamics::jointed::assembly::{ContactPair, Kinematics, kinematics};
 use lince_scene::doc::Document;
@@ -47,7 +45,6 @@ pub(super) fn save(session: &Session, text: &str, sequence: bool) -> Result<Edit
     plan.edit()
 }
 
-/// Named harness cuts, each with length and outside diameter in mm.
 pub(crate) fn cables(s: &Session) -> Result<BTreeMap<String, (f64, f64)>, String> {
     Ok(routing::read(s)?.cuts())
 }
@@ -160,10 +157,6 @@ fn check_limits(scene: &Scene, plan: &routing::Plan) -> Result<(), String> {
     Ok(())
 }
 
-/// Follow the same rooted mate graph as the pose solver. A rotation through
-/// theta can move a point at distance r by at most 2 r sin(theta/2). Sum these
-/// contributions along the path, measuring the lever at the farthest corner.
-/// Common upstream play on two branches is conservatively included on both.
 fn play_bounds(doc: &Document, scene: &Scene, k: &Kinematics) -> Vec<f64> {
     let mates = &doc.placements[&scene.placement].mates;
     let mut paths = BTreeMap::<SlotId, Vec<usize>>::new();
@@ -309,9 +302,6 @@ pub(super) fn inspect(
     Ok((lines, k))
 }
 
-/// A single solved snapshot for the inspector and Motion study. Geometry is
-/// in assembly millimetres, poses and joint anchors in metres. No editor keeps
-/// a second list of mates or contact candidates.
 pub(crate) struct MotionInput {
     pub root: SlotId,
     pub members: Vec<Member>,

@@ -1,4 +1,3 @@
-//! Reserved resources, planned startup order and live service locations.
 use super::discovery::Sight;
 use super::*;
 use engine::ailuros::modules::Inventory as Seen;

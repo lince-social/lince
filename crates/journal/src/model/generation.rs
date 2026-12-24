@@ -1,45 +1,3 @@
-//! Generated scene candidates (stage 092; DWC.4; tasks GEN.T01 to GEN.T04): a Fiote worker turns
-//! a prompt into a bounded recipe of typed authoring operations, which is validated, laid out and
-//! settled into an editable candidate, previewed natively and adopted through stage 041's command
-//! path.
-//!
-//! **The worker** ([`Worker`]) advertises what it does ([`Capabilities`]: model and version, the
-//! modalities it takes, the operations and relations it may emit, its object limit and whether
-//! it honours a seed) and answers a [`Job`] (the prompt, the units, the target box, the permitted
-//! assets by name, the landmarks to keep, the seed, and the failures of earlier attempts) with
-//! a recipe: one line a step,
-//!
-//! ```text
-//! place <asset> as <key> size <width> <height> <depth> <relation>
-//! ```
-//!
-//! where the relation is `at <x> <z>`, `against north|south|east|west`, `near <key or landmark>
-//! [clearance <metres>]` or `on <key>`. The worker emits relations, not coordinates it cannot
-//! check (DWC.4).
-//!
-//! **Validation before execution.** Every step's operation, asset, key, sizes and relation is
-//! checked against what this module implements, what the worker advertised and the assets the
-//! room permits; an invalid or unsupported step refuses the whole recipe with its line and why,
-//! and the worker is asked again with those details, at most [`MAX_REPAIRS`] times
-//! ([`Failed::Exhausted`] keeps every detail).
-//!
-//! **Layout and settling.** A small solver places each step in order: from its relation's
-//! position it searches outward on a half-metre grid for a footprint inside the box that keeps
-//! [`CLEARANCE`] from every landmark and every piece already placed; a piece `on` another stands
-//! on its top and must fit its footprint. A settle check then confirms every piece stands on the
-//! floor or on its support, inside the box. Landmarks are never moved, and their poses are
-//! compared again when the candidate is adopted.
-//!
-//! **The candidate** ([`Candidate`]) carries the method (worker, model, version, seed and
-//! whether the result is reproducible), the prompt and its revision, the validated recipe and its
-//! revision, the captured target revision and frame, the retained landmarks, every generated
-//! object with its estimated provenance, the attempts and the failures. [`Candidate::preview`]
-//! holds it as a native preview overlay; [`Candidate::adopt`] submits each object as an
-//! [`Operation::Place`] through the furnishing delegation's desk, after checking the target
-//! revision and the budget, so the receipts, the scope, the room's box and undo are 041's.
-//!
-//! Nothing here contacts a model provider: tests and the laboratory use [`ScriptedWorker`].
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -57,47 +15,32 @@ use super::store::ModelStore;
 use super::tree::{Revision, digest};
 use crate::storage::Storage;
 
-/// The most objects one recipe places.
 pub const MAX_OBJECTS: usize = 32;
-/// The repairs a job asks for after a refused recipe.
 pub const MAX_REPAIRS: u32 = 2;
-/// The largest recipe read, in bytes.
 pub const MAX_RECIPE: usize = 8 * 1024;
-/// The longest prompt, in bytes.
 pub const MAX_PROMPT: usize = 1024;
-/// The most landmarks a request keeps.
 pub const MAX_LANDMARKS: usize = 8;
-/// The least gap between two footprints, in metres.
 pub const CLEARANCE: f64 = 0.5;
-/// The units of every size and position.
 pub const UNITS: &str = "m";
-/// The operations this module carries out, and the relations its solver lays out.
 pub const OPERATIONS: [&str; 1] = ["place"];
 pub const RELATIONS: [&str; 4] = ["at", "against", "near", "on"];
-/// The modality a prompt-only job needs.
 pub const PROMPT: &str = "prompt";
-/// The solver's grid step and how far it searches, in steps each way.
 const STEP: f64 = 0.5;
 const REACH: i32 = 16;
-/// The longest key of a step.
 const MAX_KEY: usize = 32;
 
-/// What a worker advertises.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capabilities {
     pub model: Text,
     pub version: Text,
-    /// What it takes: `prompt`, and any reference kinds.
     pub modalities: Vec<Text>,
     pub operations: Vec<Text>,
     pub relations: Vec<Text>,
     pub max_objects: usize,
-    /// It gives the same recipe for the same job and seed.
     pub seeded: bool,
 }
 
 impl Capabilities {
-    /// The scripted worker's: prompt only, every operation and relation implemented here.
     pub fn scripted() -> Capabilities {
         Capabilities {
             model: Text::from("scripted scene worker"),
@@ -111,31 +54,23 @@ impl Capabilities {
     }
 }
 
-/// What a worker is asked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Job {
     pub prompt: Text,
     pub units: &'static str,
-    /// The target box's sides, in its frame.
     pub size: [f64; 3],
-    /// The assets it may place, by name.
     pub assets: Vec<Text>,
-    /// The landmarks it must keep, by name, with where each stands in the frame.
     pub landmarks: Vec<(Text, [f64; 3])>,
     pub seed: Option<u64>,
-    /// 1 for the first attempt.
     pub attempt: u32,
-    /// Why earlier attempts were refused, line by line.
     pub failures: Vec<Text>,
 }
 
-/// A scene worker: given a job, a recipe, or why it gives none.
 pub trait Worker {
     fn capabilities(&self) -> Capabilities;
     fn generate(&mut self, job: &Job) -> Result<Text, Text>;
 }
 
-/// A worker that answers by a script: tests and the laboratory use it, never a real provider.
 pub struct ScriptedWorker<F> {
     pub capabilities: Capabilities,
     pub script: F,
@@ -150,16 +85,12 @@ impl<F: FnMut(&Job) -> Result<Text, Text>> Worker for ScriptedWorker<F> {
     }
 }
 
-/// A placement the generated scene must keep where it is, with its footprint.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Landmark {
     pub slot: SlotId,
-    /// Its sides, in metres.
     pub size: [f64; 3],
 }
 
-/// What is asked: a prompt, the room it fills (its frame, box and permitted assets), the
-/// landmarks it keeps and a seed.
 #[derive(Clone, Copy, Debug)]
 pub struct Request<'a> {
     pub prompt: &'a str,
@@ -168,7 +99,6 @@ pub struct Request<'a> {
     pub seed: Option<u64>,
 }
 
-/// The side of the box a piece stands against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     North,
@@ -177,7 +107,6 @@ pub enum Side {
     West,
 }
 
-/// Where a step stands, as the worker relates it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Relation {
     At { x: f64, z: f64 },
@@ -186,10 +115,8 @@ pub enum Relation {
     On(Text),
 }
 
-/// One validated step of a recipe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
-    /// Its line in the recipe, from 1.
     pub line: usize,
     pub key: Text,
     pub asset: RevisionId,
@@ -198,7 +125,6 @@ pub struct Step {
     pub relation: Relation,
 }
 
-/// Why a step was refused.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
     pub line: usize,
@@ -211,39 +137,30 @@ impl fmt::Display for Problem {
     }
 }
 
-/// How a generated object came to be: generated, its position and dimensions estimated, not
-/// measured.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Provenance {
-    /// The worker, model and version that generated it.
     pub method: Text,
-    /// The recipe step it comes from.
     pub step: usize,
     pub estimated: bool,
 }
 
-/// One object of the candidate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Generated {
     pub key: Text,
     pub asset: RevisionId,
     pub name: Text,
-    /// Where it stands in the frame: the middle of its footprint, at its base.
     pub at: [Coordinate; 3],
     pub size: [f64; 3],
-    /// The object it stands on, if not the floor.
     pub on: Option<Text>,
     pub provenance: Provenance,
 }
 
-/// What the settle check found.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Settled {
     pub floor: usize,
     pub stacked: usize,
 }
 
-/// A landmark as the candidate captured it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Retained {
     pub slot: SlotId,
@@ -251,27 +168,22 @@ pub struct Retained {
     pub size: [f64; 3],
 }
 
-/// The method that made a candidate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Method {
     pub worker: Text,
     pub model: Text,
     pub version: Text,
     pub seed: Option<u64>,
-    /// The same job and seed give the same recipe.
     pub reproducible: bool,
 }
 
-/// An editable scene candidate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
     pub method: Method,
     pub prompt: Text,
     pub prompt_revision: Revision,
-    /// The validated recipe, as the worker gave it, and its revision.
     pub recipe: Text,
     pub recipe_revision: Revision,
-    /// The store revision and log position it was made from, and the frame it fills.
     pub target: Revision,
     pub seen: u64,
     pub frame: SlotId,
@@ -279,22 +191,15 @@ pub struct Candidate {
     pub objects: Vec<Generated>,
     pub settled: Settled,
     pub attempts: u32,
-    /// Why earlier attempts were refused.
     pub failures: Vec<Text>,
 }
 
-/// Why no candidate was made.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failed {
-    /// No worker is connected.
     NoWorker,
-    /// The request is malformed or contradicts itself.
     Invalid(String),
-    /// The worker cannot do what is asked.
     Unsupported(String),
-    /// The worker gave no recipe.
     Worker(Text),
-    /// Every attempt was refused.
     Exhausted { attempts: u32, failures: Vec<Text> },
 }
 
@@ -316,30 +221,23 @@ impl fmt::Display for Failed {
 
 impl std::error::Error for Failed {}
 
-/// A candidate held as a native preview: the overlay, and the slot each object has in it.
 #[derive(Clone, Debug)]
 pub struct Preview {
     pub overlay: Overlay,
     pub slots: Vec<(Text, SlotId)>,
 }
 
-/// A candidate adopted: the slot each object has in the document, and the receipts.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Adopted {
     pub slots: Vec<(Text, SlotId)>,
     pub receipts: Vec<Done>,
 }
 
-/// Why a candidate was not adopted, or not wholly.
 #[derive(Debug)]
 pub enum NotAdopted {
-    /// The document changed since the candidate was made.
     Stale,
-    /// The delegation has fewer edits left than the candidate has objects.
     Budget,
-    /// A landmark moved.
     Landmark,
-    /// The desk refused an object: the objects before it were adopted.
     Refused { key: Text, why: Refused },
 }
 
@@ -356,13 +254,11 @@ impl fmt::Display for NotAdopted {
 
 impl std::error::Error for NotAdopted {}
 
-/// `v` metres to the nearest millimetre, typed.
 fn mm(v: f64) -> Coordinate {
     let mantissa = (v * 1_000.0).round() as i128;
     Coordinate::typed(Decimal { mantissa, scale: 3 })
 }
 
-/// A plain decimal: an optional minus, digits, and at most six after a point.
 fn decimal(text: &str) -> Option<f64> {
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -392,7 +288,6 @@ fn valid_key(key: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// The permitted assets of `room` that `doc` holds, by key and name.
 fn permitted(doc: &Document, room: &Room) -> Vec<(RevisionId, Text)> {
     room.assets
         .iter()
@@ -400,7 +295,6 @@ fn permitted(doc: &Document, room: &Room) -> Vec<(RevisionId, Text)> {
         .collect()
 }
 
-/// A landmark's name in `doc`.
 fn landmark_name(doc: &Document, slot: SlotId) -> Option<Text> {
     let placement = doc.placements.get(&slot)?;
     doc.definitions
@@ -408,7 +302,6 @@ fn landmark_name(doc: &Document, slot: SlotId) -> Option<Text> {
         .map(|d| d.name.clone())
 }
 
-/// Parses and validates `recipe`: every problem, or the steps.
 pub fn parse(
     recipe: &str,
     capabilities: &Capabilities,
@@ -456,7 +349,6 @@ pub fn parse(
     }
 }
 
-/// One line of a recipe.
 fn step(
     line: usize,
     words: &[&str],
@@ -569,7 +461,6 @@ fn step(
     })
 }
 
-/// A footprint on the floor: its lowest and highest X and Z.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Footprint {
     x: [f64; 2],
@@ -588,7 +479,6 @@ impl Footprint {
         ((self.x[0] + self.x[1]) / 2.0, (self.z[0] + self.z[1]) / 2.0)
     }
 
-    /// At least `gap` apart.
     fn apart(&self, other: &Footprint, gap: f64) -> bool {
         self.x[1] + gap <= other.x[0]
             || other.x[1] + gap <= self.x[0]
@@ -604,7 +494,6 @@ impl Footprint {
     }
 }
 
-/// A piece the solver placed.
 #[derive(Clone, Debug)]
 struct Laid {
     key: Text,
@@ -614,7 +503,6 @@ struct Laid {
     on: Option<Text>,
 }
 
-/// The offsets the solver tries, nearest first.
 fn offsets() -> Vec<(f64, f64)> {
     let mut out: Vec<(i32, i32)> = Vec::new();
     for i in -REACH..=REACH {
@@ -628,8 +516,6 @@ fn offsets() -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// Lays out `steps` in `room`, keeping clear of `fixed` (each landmark's name and footprint),
-/// and settles them.
 fn solve(
     steps: &[Step],
     room: &Room,
@@ -727,8 +613,6 @@ fn solve(
     settle(&laid, room).map(|settled| (laid, settled))
 }
 
-/// The settle check: every piece stands on the floor or on the top of its support, inside the
-/// box.
 fn settle(laid: &[Laid], room: &Room) -> Result<Settled, Vec<Problem>> {
     let floor = Footprint {
         x: [room.min[0], room.max[0]],
@@ -759,7 +643,6 @@ fn settle(laid: &[Laid], room: &Room) -> Result<Settled, Vec<Problem>> {
     Ok(settled)
 }
 
-/// Checks a request is compatible with the document and the worker before anything is asked.
 fn check(doc: &Document, capabilities: &Capabilities, request: &Request<'_>) -> Result<(), Failed> {
     let prompt = request.prompt;
     if prompt.trim().is_empty() || prompt.len() > MAX_PROMPT || prompt.chars().any(char::is_control)
@@ -816,9 +699,6 @@ fn check(doc: &Document, capabilities: &Capabilities, request: &Request<'_>) -> 
     Ok(())
 }
 
-/// Lay out a supplied recipe in a private projection. The projection owns the
-/// coordinates and the asset permit. This produces estimated geometry only,
-/// never a document candidate, a publication grant or a provider request.
 pub fn layout_recipe(
     recipe: &str,
     room: &Room,
@@ -884,9 +764,6 @@ fn arrange(
     Ok((objects, settled))
 }
 
-/// Asks `worker` for a scene filling `request.room`, keeping its landmarks, and makes the
-/// candidate: validated, laid out, settled and checked against the landmarks. A refused recipe
-/// is asked again with its problems, at most [`MAX_REPAIRS`] times.
 pub fn generate<S: Storage, C: Chunks>(
     store: &ModelStore<S, C>,
     worker: Option<&mut dyn Worker>,
@@ -964,8 +841,6 @@ pub fn generate<S: Storage, C: Chunks>(
 }
 
 impl Candidate {
-    /// Holds the candidate as a native preview over the store's document: one unpublished edit
-    /// placing every object in the frame. Nothing else sees it.
     pub fn preview<S: Storage, C: Chunks>(
         &self,
         store: &ModelStore<S, C>,
@@ -988,17 +863,12 @@ impl Candidate {
         Ok(Preview { overlay, slots })
     }
 
-    /// Whether every retained landmark stands in `doc` as the candidate captured it.
     pub fn landmarks_kept(&self, doc: &Document) -> bool {
         self.retained
             .iter()
             .all(|r| doc.placements.get(&r.slot).map(|p| p.pose) == Some(r.pose))
     }
 
-    /// Adopts the candidate through the furnishing delegation `delegation` of `desk`: each
-    /// object one placement, asked and answered on the desk's command path, while the document
-    /// is still the revision the candidate was made from and the delegation has an edit for
-    /// every object.
     pub fn adopt<S: Storage, C: Chunks>(
         &self,
         desk: &mut Desk,
@@ -1042,16 +912,12 @@ impl Candidate {
     }
 }
 
-/// The edge of the fixture's square, and its height, in metres.
 pub const SQUARE_SIDE: f64 = 24.0;
 pub const SQUARE_HEIGHT: f64 = 8.0;
-/// The fountain's sides, in metres.
 pub const FOUNTAIN: [f64; 3] = [4.0, 2.5, 4.0];
 
-/// The identities of the village square fixture: a small fictional scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VillageSquare {
-    /// The catalogue document that supplies the street furniture.
     pub catalogue: DocumentId,
     pub square_part: RevisionId,
     pub fountain_part: RevisionId,
@@ -1059,11 +925,8 @@ pub struct VillageSquare {
     pub tree: RevisionId,
     pub kiosk: RevisionId,
     pub lantern: RevisionId,
-    /// Supplied, not permitted.
     pub tower: RevisionId,
-    /// The square, at the root's origin: the frame the scene fills.
     pub square: SlotId,
-    /// The named landmark, in the middle of the square.
     pub fountain: SlotId,
 }
 
@@ -1079,8 +942,6 @@ fn part(name: &str, source: Option<DocumentId>) -> Definition {
     }
 }
 
-/// A new document holding the village square: the square, its fountain, and a catalogue of a
-/// bench, a tree, a kiosk, a lantern and a tower.
 pub fn village_square() -> (Document, VillageSquare) {
     let ids = VillageSquare {
         catalogue: DocumentId::generate(),
@@ -1123,7 +984,6 @@ pub fn village_square() -> (Document, VillageSquare) {
     (doc, ids)
 }
 
-/// The square's grant: its box, with the bench, the tree, the kiosk and the lantern permitted.
 pub fn square_grant(ids: &VillageSquare) -> Room {
     Room {
         frame: ids.square,
@@ -1133,7 +993,6 @@ pub fn square_grant(ids: &VillageSquare) -> Room {
     }
 }
 
-/// The fountain, kept where it is.
 pub fn fountain(ids: &VillageSquare) -> Landmark {
     Landmark {
         slot: ids.fountain,

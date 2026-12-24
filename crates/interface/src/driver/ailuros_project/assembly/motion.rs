@@ -1,5 +1,3 @@
-//! Simulation only. Every run reads a solved, immutable assembly. Prescribed
-//! wheel angles never travel through the placement or physical service editor.
 use super::super::{
     part::materials,
     studies::{
@@ -438,8 +436,6 @@ fn prepare_run(
     }))
 }
 
-/// Only current, solved samples are available to coupled studies. Historical
-/// branches can still be compared in the motion inspector.
 pub(crate) fn trace(s: &Session, id: &str, read: &mut Inputs) -> Result<Timeline, String> {
     let k = key(id)?;
     let f = k.result::<Timeline>(s)?;

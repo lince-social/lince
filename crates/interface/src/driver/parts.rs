@@ -1,22 +1,3 @@
-//! The Laboratory's parts catalogue (Workspace stage 113), over the library a person opened.
-//!
-//! **No sample library ships.** A library is opened in Ailuros Project (Library → `Open parts
-//! library`): the person grants its folder, and a local copy of what it names is made through that
-//! grant ([`lince_ecad::catalogue::mirror`]). Every copy opened in this program is kept here
-//! ([`opened`], [`copies`]) for as long as the program runs, so this showcase, the library part
-//! update ([`super::part_update`]) and the op amp reference (`panel/opamp.rs`) read the libraries
-//! the person opened, and say so when there is none.
-//!
-//! The run: the newest copy opened read-only, its first typed parameter searched (or every row,
-//! when its profile types none), the first importable hit fetched and inspected — its pins, pads,
-//! roles, model pins and per-artifact rights listed — placed in a circuit through a normal edit,
-//! and its locally permitted closure saved, the catalogue closed, and the closure reopened
-//! offline. Every other hit on the page is said importable or why not, and a search of the typed
-//! parameter in another unit is refused. Nothing is kept.
-//!
-//! The Lince parts sample is regression input only ([`samples`]): the cases place it in their
-//! own HOME, and the tests below in a scratch directory.
-
 pub(crate) mod models;
 pub(crate) mod samples;
 
@@ -29,45 +10,31 @@ use lince_ecad::catalogue::{
 };
 use lince_ecad::{Board, Design, Document, Instance, Module, Pin};
 
-/// The panel's button.
 pub const TITLE: &str = "Parts catalogue";
-/// The status while the run is under way.
 pub const WORKING: &str = "Parts catalogue: searching the parts library opened in Ailuros Project…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Parts catalogue: the run could not start.";
-/// What the showcases say when no library was opened.
 pub const NONE_OPENED: &str = "open a parts library in Ailuros Project first (Library → Open parts \
      library); Lince ships no sample library";
 
-/// The copies kept at once; opening one more lets the oldest go.
 const MAX_COPIES: usize = 8;
 
-/// One local copy of a library a person opened.
 #[derive(Clone, Debug)]
 pub(crate) struct LibraryCopy {
-    /// The granted folder's name, as the picker gave it: never a path.
     pub(crate) folder: String,
-    /// The file that names the library in it ([`mirror::Named`]).
     pub(crate) file: String,
-    /// The copy; it goes when its last holder lets it go.
     pub(crate) dir: Arc<tempfile::TempDir>,
-    /// The catalogue's name and revision when it was opened.
     pub(crate) catalogue: String,
     pub(crate) revision: String,
 }
 
 impl LibraryCopy {
-    /// The copy opened read-only.
     pub(crate) async fn open(&self) -> Result<Catalogue, String> {
         mirror::open(self.dir.path(), &self.file).await
     }
 }
 
-/// Every library opened in this program, oldest first. A library is opened by a person's grant
-/// on the Content thread and read by the showcases on threads of their own, so it is shared here.
 static OPENED: Mutex<Vec<LibraryCopy>> = Mutex::new(Vec::new());
 
-/// Keeps `copy` as the newest library opened.
 pub(crate) fn opened(copy: LibraryCopy) {
     if let Ok(mut all) = OPENED.lock() {
         all.push(copy);
@@ -76,13 +43,10 @@ pub(crate) fn opened(copy: LibraryCopy) {
     }
 }
 
-/// Every library opened in this program, oldest first.
 pub(crate) fn copies() -> Vec<LibraryCopy> {
     OPENED.lock().map(|all| all.clone()).unwrap_or_default()
 }
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     match copies().pop() {
         None => (format!("{TITLE}: {NONE_OPENED}"), Vec::new()),
@@ -90,7 +54,6 @@ pub fn showcase() -> (String, Vec<String>) {
     }
 }
 
-/// The run over `copy`.
 pub(crate) fn showcase_on(copy: &LibraryCopy) -> (String, Vec<String>) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -110,7 +73,6 @@ fn short(revision: &str) -> &str {
     revision.get(..19).unwrap_or(revision)
 }
 
-/// A part's row and inspection, in lines.
 pub(crate) fn describe(lines: &mut Vec<String>, entry: &Entry, inspection: &Inspection) {
     lines.push(format!(
         "{} · {} / {} · revision {}",
@@ -154,7 +116,6 @@ pub(crate) fn describe(lines: &mut Vec<String>, entry: &Entry, inspection: &Insp
     }
 }
 
-/// An empty circuit to place the part in: one module on a 30 × 14 mm board.
 fn circuit() -> Design {
     Design {
         parts: BTreeMap::new(),
@@ -176,7 +137,6 @@ fn circuit() -> Design {
     }
 }
 
-/// The first typed parameter `cat`'s profile gives, with its unit.
 fn typed(cat: &Catalogue) -> Option<(String, Unit)> {
     cat.profile()
         .parameters

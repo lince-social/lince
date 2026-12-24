@@ -17,9 +17,6 @@ use crate::{
 
 pub const MAX_CONTEXT_BYTES: usize = 512 * 1024;
 
-/// One user-initiated turn, including retries after context overflow and
-/// summarization. Elapsed time is not a measure of cost. Providers can omit
-/// usage, so request and tool limits also apply without token accounting.
 #[derive(Default)]
 pub(crate) struct TurnBudget {
     limit: crate::config::ProjectBudget,
@@ -64,8 +61,6 @@ impl TurnBudget {
     }
 }
 
-/// A command receipt proves an exit status, never that a particular suite
-/// ran. Do not copy paths, shell input, stdout or stderr into this summary.
 #[derive(Default)]
 struct ProjectEvidence {
     writes: usize,
@@ -220,8 +215,6 @@ pub async fn run_streamed(
     })
 }
 
-/// The native thread already records and displays every call. Return the
-/// failure reason without appending a second list of internal identifiers.
 pub async fn run_in_thread(
     provider: &dyn Provider,
     system: &str,
@@ -610,10 +603,6 @@ async fn turn(
     }
 }
 
-/// Fresh call IDs, a different tool, or an occasional successful lookup
-/// shouldn't allow an unbounded stream of failures. Count a rolling window
-/// so longer productive sessions can recover their retry budget. Stop at
-/// four consecutive failures or six failures in the last twelve calls.
 #[derive(Default)]
 struct ToolErrors(u16);
 
@@ -627,9 +616,6 @@ impl ToolErrors {
     }
 }
 
-/// A model can keep inspecting the same canvas and vary the failed request
-/// forever. Count rejected writes across reads, but allow fresh attempts
-/// after actual progress or a change of revision observed on the desktop.
 #[derive(Default)]
 struct WorkspaceAttempts {
     revision: Option<String>,
@@ -663,9 +649,6 @@ impl WorkspaceAttempts {
     }
 }
 
-/// A provider sometimes resends every item of a list after reading a hand edit.
-/// Offer the changed words from its own request, never the person's corrections.
-/// This is only a suggestion. A new tool call must pass all the usual checks.
 fn wording_retry(messages: &[Message], failure: &Value) -> Option<Value> {
     let error = failure["error"].as_str()?;
     if !error.starts_with("This edit tried to recreate an existing piece.")
@@ -753,10 +736,6 @@ fn wording_retry(messages: &[Message], failure: &Value) -> Option<Value> {
     (retry.to_string().len() <= 4096).then_some(retry)
 }
 
-/// A model may repeat the suggested correction together with echoes of
-/// its own old list. Only omit words proved unchanged or copied from its
-/// last verified write to the same placement. A different change, a batch,
-/// a new revision or an explicit replacement takes the normal path.
 fn confirmed_wording(messages: &[Message]) -> Option<Value> {
     let [
         history @ ..,
@@ -838,8 +817,6 @@ fn confirmed_wording(messages: &[Message]) -> Option<Value> {
     (echoed && proposed == *retry).then_some(proposed)
 }
 
-/// Only consecutive, single failed inspections or writes qualify. A new revision, a
-/// correction, a successful write or a fresh inspection permits progress.
 fn rejected_change(messages: &[Message]) -> Option<(Value, String)> {
     let [
         ..,
@@ -881,8 +858,6 @@ fn rejected_change(messages: &[Message]) -> Option<(Value, String)> {
     Some((request, result["error"].as_str()?.to_owned()))
 }
 
-/// Only the native workspace tool can attach a rendered observation. Take the
-/// binary out before either the tool receipt or the conversation is recorded.
 fn observation(provider: &dyn Provider, name: &str, result: &mut Value) -> Option<Message> {
     if name != "lince_workspace" {
         return None;

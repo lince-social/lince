@@ -1,17 +1,3 @@
-//! The two known board-export faults of `institute/trails/final/ailuros/11-boards.lingua`
-//! ("Known export faults"), written as tests before their fix.
-//!
-//! 1. **A slot is a slot in every delivered format.** Its width, length, direction and offset
-//!    from the land reach the drill file and the IPC-2581C document, turned with its part and
-//!    mirrored on the back. IPC-D-356A cannot state a slot, so the release review refuses a board
-//!    that has one and names the pad.
-//! 2. **IPC-2581C angles turn the way its positions do.** That document reverses y, so every angle
-//!    it states is reversed too, and a mirrored part follows the standard's own order: rotate,
-//!    then mirror x.
-//!
-//! Every expectation here is computed from first principles in this file: the placement transform
-//! the crate documents (reflect across the package's own x axis on the back, then turn
-//! counter-clockwise) and the conventions of each format. The delivered files are read as text.
 use lince_ecad::{
     Document, Hole, Instance, Land, LayerSet, Net, Part, Pin, Point, Role, Side, Terminal,
     exact_nm,
@@ -22,17 +8,11 @@ use lince_ecad::{
 };
 use std::collections::BTreeMap;
 
-/// Rounding to the nanometre happens once in the export and once here: three is plenty.
 const TOLERANCE_NM: f64 = 3.;
 
-/// Where the extra occurrence of each card stands. Its first pad sits on the occurrence's own
-/// origin, so that pad lands on whole micrometres at every angle and IPC-D-356 can state it.
 const SLOTTED_AT: Point = [34_000_000, 18_000_000];
 const TURNED_AT: Point = [35_000_000, 20_000_000];
 
-/// A package-local vector placed on the board: reflected across the package's x axis when the
-/// part is mirrored onto the back, then turned counter-clockwise by the placement. This is the
-/// transform `Instance` documents, restated here so no crate code is consulted.
 fn place(v: [f64; 2], turn_mdeg: i32, mirrored: bool) -> [f64; 2] {
     let [x, y] = v;
     let y = if mirrored { -y } else { y };
@@ -40,7 +20,6 @@ fn place(v: [f64; 2], turn_mdeg: i32, mirrored: bool) -> [f64; 2] {
     [x * c - y * s, x * s + y * c]
 }
 
-/// A vector turned counter-clockwise by `degrees`.
 fn rotate([x, y]: [f64; 2], degrees: f64) -> [f64; 2] {
     let (s, c) = degrees.to_radians().sin_cos();
     [x * c - y * s, x * s + y * c]
@@ -54,12 +33,10 @@ fn as_f64(p: Point) -> [f64; 2] {
     [p[0] as f64, p[1] as f64]
 }
 
-/// An exact decimal of millimetres, as nanometres.
 fn nm(text: &str) -> i64 {
     exact_nm(text).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// The value of attribute `name` on the first `<element ` tag of `line`.
 fn attr(line: &str, element: &str, name: &str) -> Option<String> {
     let start = line.find(&format!("<{element} "))?;
     let tag = &line[start..start + line[start..].find('>')?];
@@ -68,15 +45,10 @@ fn attr(line: &str, element: &str, name: &str) -> Option<String> {
     Some(tag[at..at + tag[at..].find('"')?].to_owned())
 }
 
-/// The one line of an IPC-2581 document that carries every marker.
 fn line_with<'a>(xml: &'a str, markers: &[&str]) -> Option<&'a str> {
     xml.lines().find(|l| markers.iter().all(|m| l.contains(m)))
 }
 
-/// The card with one more occurrence, `U4`: a 3 by 1.6 mm through-hole land with a 2 by 0.8 mm
-/// slot `offset` from its centre, turned `turn_mdeg` and mirrored or not. A `tall` package stands
-/// the land and the slot upright in its own frame, with the offset's axes swapped, so the slot's
-/// long axis is the package's y axis: the axis the reflection onto the back reverses.
 fn slotted_card(turn_mdeg: i32, mirrored: bool, offset: Point, tall: bool) -> Document {
     let mut doc = divider_board().expect("the accepted card");
     let revision = doc.revision();
@@ -140,8 +112,6 @@ fn slotted_card(turn_mdeg: i32, mirrored: bool, offset: Point, tall: bool) -> Do
     doc
 }
 
-/// The slot of [`slotted_card`] on the board, from first principles: its centre, the unit
-/// direction of its long axis, its width and its length, in nanometres.
 fn board_slot(
     turn_mdeg: i32,
     mirrored: bool,
@@ -161,8 +131,6 @@ fn board_slot(
     (centre, place(axis, turn_mdeg, mirrored), 800_000, 2_000_000)
 }
 
-/// Every slot case the spec names: 0, 90 and 30 degrees, both faces, with and without an
-/// offset; and the tall package at 30 degrees on both faces.
 fn slot_cases() -> Vec<(i32, bool, Point, bool)> {
     let mut cases = Vec::new();
     for turn in [0, 90_000, 30_000] {
@@ -178,8 +146,6 @@ fn slot_cases() -> Vec<(i32, bool, Point, bool)> {
     cases
 }
 
-/// Every routed slot of an XNC drill file: the tool diameter and the two ends of its path, carried
-/// back to the board frame (the file states y up, as KiCad's own drill file does).
 fn routs(xnc: &str) -> Vec<(i64, [Point; 2])> {
     let (header, body) = xnc.split_once("\n%\n").expect("an XNC header");
     let tools: BTreeMap<&str, i64> = header
@@ -218,7 +184,6 @@ fn routs(xnc: &str) -> Vec<(i64, [Point; 2])> {
     out
 }
 
-/// Every drill hit of an XNC drill file: the tool diameter and the point, in the board frame.
 fn hits(xnc: &str) -> Vec<(i64, Point)> {
     let (header, body) = xnc.split_once("\n%\n").expect("an XNC header");
     let tools: BTreeMap<&str, i64> = header
@@ -240,12 +205,6 @@ fn hits(xnc: &str) -> Vec<(i64, Point)> {
     out
 }
 
-/// **Fault 1, the drill file.** XNC (Ucamco, rev. 2019.02.16, sections 2.3, 2.5 and 3.7 to 3.12)
-/// states a slot as a rout: the slot width's tool is set down at one end of the centre line,
-/// routed to the other and lifted. The ends are the slot's own centre line on the board — turned
-/// with the part, reflected on the back, displaced by the slot's offset — and the slot is no
-/// longer a round hole of its narrow width at the land centre. The independent review reads it
-/// back and accepts it.
 #[test]
 fn a_slot_is_routed_in_the_drill_file_along_its_true_centre_line() {
     for (turn, mirrored, offset, tall) in slot_cases() {
@@ -283,10 +242,6 @@ fn a_slot_is_routed_in_the_drill_file_along_its_true_centre_line() {
     }
 }
 
-/// **Fault 1, IPC-2581C.** The schema's `SlotCavity` (a `Set` member: `Location`, an optional
-/// `Xform`, one feature) carries the slot as an `Oval` whose width is its length, at the slot's
-/// own centre. The document reverses y, so that centre is written at (x, -y) and the oval's
-/// rotation is the slot's board angle reversed. No round `Hole` is written for the pad.
 #[test]
 fn a_slot_is_a_slot_cavity_in_ipc2581_in_the_documents_own_frame() {
     for (turn, mirrored, offset, tall) in slot_cases() {
@@ -331,10 +286,6 @@ fn a_slot_is_a_slot_cavity_in_ipc2581_in_the_documents_own_frame() {
     }
 }
 
-/// **Fault 1, the release.** An IPC-D-356A test record has one hole field, a diameter, at one
-/// point, the land's; it cannot state a slot's length, direction or offset. So a board with a
-/// slot may not be released, and the review names the pad. Everything else about the delivery is
-/// correct, so that is the only reason.
 #[test]
 fn a_board_with_a_slot_is_refused_by_pad_while_ipc_d356_cannot_state_one() {
     for (turn, mirrored) in [(0, false), (30_000, true)] {
@@ -364,9 +315,6 @@ fn a_board_with_a_slot_is_refused_by_pad_while_ipc_d356_cannot_state_one() {
     );
 }
 
-/// **Fault 1, the review.** A slot moved in the drill file, or drilled back as the round hole the
-/// old exporter wrote, fails the file review; a slot turned the wrong way in IPC-2581C blocks the
-/// release by its pad.
 #[test]
 fn the_review_refuses_a_slot_delivered_wrong() {
     let doc = slotted_card(30_000, true, [300_000, 100_000], false);
@@ -405,16 +353,12 @@ fn the_review_refuses_a_slot_delivered_wrong() {
     );
 }
 
-/// Nanometres as the six-decimal millimetres the drill file writes.
 fn lince_ecad_mm(n: i64) -> String {
     let sign = if n < 0 { "-" } else { "" };
     let n = n.unsigned_abs();
     format!("{sign}{}.{:06}", n / 1_000_000, n % 1_000_000)
 }
 
-/// The card with one more occurrence, `U4`: a 2 by 1 mm rectangular land turned `land_mdeg` in
-/// its package on the occurrence's origin, and a 0.6 mm round land 3 mm up the package's y axis.
-/// Each is its own net, so the delivery's continuity is exactly what the copper shows.
 fn turned_card(land_mdeg: i32, turn_mdeg: i32, mirrored: bool) -> Document {
     let mut doc = divider_board().expect("the accepted card");
     let revision = doc.revision();
@@ -484,10 +428,6 @@ fn turned_card(land_mdeg: i32, turn_mdeg: i32, mirrored: bool) -> Document {
     doc
 }
 
-/// The four corners of U4.1 rebuilt from the IPC-2581C document alone: the pad's `Location`, its
-/// `RectCenter` primitive's own `width` by `height`, turned counter-clockwise by the rotation of
-/// the pad's `Xform` (IPC-2581C section 3.3.2), and carried back to the board by reversing y as
-/// the document's positions are.
 fn ipc2581_corners(xml: &str) -> Vec<[f64; 2]> {
     let pad = line_with(xml, &["<Pad>", "<PinRef componentRef=\"U4\" pin=\"1\"/>"])
         .unwrap_or_else(|| panic!("U4.1 is delivered:\n{xml}"));
@@ -507,14 +447,10 @@ fn ipc2581_corners(xml: &str) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// Whether two corner lists are the same points in any order.
 fn same_corners(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
     a.len() == b.len() && a.iter().all(|p| b.iter().any(|q| near(*p, *q)))
 }
 
-/// **Fault 2, the pad.** An asymmetric rectangular land at 90 and 30 degrees, turned by its
-/// placement or inside its package, on either face: its corners rebuilt from the IPC-2581C file
-/// alone are the corners it has on the board. A square land could not show this.
 #[test]
 fn an_ipc2581_pad_rebuilds_its_board_corners_from_the_file_alone() {
     for (land, turn, mirrored) in [
@@ -547,11 +483,6 @@ fn an_ipc2581_pad_rebuilds_its_board_corners_from_the_file_alone() {
     }
 }
 
-/// The `<Component>` of U4 and where IPC-2581C puts a package-local point by it: the local point
-/// in the document's own frame (y reversed, as every position in it), turned counter-clockwise by
-/// its `Xform`'s `rotation`, then `mirror`ed by setting x to -x (IPC-2581C section 3.3: "1) modify the origin;
-/// 2) apply rotation; 3) mirror image; and 4) scale", section 3.3.3 and its Figure 3), then moved
-/// to the component's `Location`.
 fn ipc2581_pin(xml: &str, local: Point) -> [f64; 2] {
     let part = line_with(xml, &["<Component ", "refDes=\"U4\""])
         .unwrap_or_else(|| panic!("U4 is placed:\n{xml}"));
@@ -566,10 +497,6 @@ fn ipc2581_pin(xml: &str, local: Point) -> [f64; 2] {
     [at[0] + v[0], at[1] + v[1]]
 }
 
-/// **Fault 2, the component.** U4's stated rotation and mirror, applied by the standard's own rule
-/// to its second pin's package offset, put that pin on the `Pad` the same document delivers for
-/// it, and on the board. At 30 degrees on the back this is neither the board angle nor its
-/// negation: the standard mirrors x after turning, the crate reflects y before.
 #[test]
 fn an_ipc2581_component_rotation_and_mirror_rebuild_its_pins() {
     for (turn, mirrored) in [
@@ -603,8 +530,6 @@ fn an_ipc2581_component_rotation_and_mirror_rebuild_its_pins() {
     }
 }
 
-/// **Fault 2, the release.** The corrected delivery publishes; the board-frame angles the old
-/// exporter wrote, restated on U4's pad or on U4 itself, each block the release by name.
 #[test]
 fn the_release_review_refuses_the_angles_the_old_exporter_wrote() {
     for mirrored in [false, true] {
@@ -646,11 +571,6 @@ fn the_release_review_refuses_the_angles_the_old_exporter_wrote() {
     }
 }
 
-/// **Fault 2 does not reach `placement.csv` or IPC-D-356.** Both state positions in the one y-up
-/// frame KiCad's own position file and netlist use, the placement's angle reversed with it, so
-/// neither mixes frames: U4's placement row, carried back to the board frame, rebuilds its second
-/// pin on that pin's test record, and U4.1's test record rebuilds the land's corners on the
-/// board.
 #[test]
 fn placement_and_ipc_d356_state_positions_and_angles_in_one_frame() {
     for (land, turn, mirrored) in [
@@ -719,10 +639,6 @@ fn placement_and_ipc_d356_state_positions_and_angles_in_one_frame() {
     }
 }
 
-/// **The board's own release reads both faults without a recorded review.** `blocks_placement`
-/// is what the app's release check (`board::release_blocks`) runs on every delivery: it refuses a
-/// slot by pad and an angle the old exporter wrote, and passes the corrected delivery, while the
-/// review, the source digest and the copper continuity stay with `blocks_release`.
 #[test]
 fn the_placement_review_refuses_both_faults_by_pad_without_a_recorded_review() {
     let read = |xml: &str| readback_ipc2581(xml, ReadLimits::default()).expect("readback");

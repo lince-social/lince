@@ -1,9 +1,3 @@
-//! A whole saved scene as one file.
-//!
-//! `header (40) · one frame per record · a closing frame`. Every record has its own checksum, so a
-//! damaged record costs that record alone (`05h` §1, "an item that cannot be read is skipped with
-//! a notice"); the closing frame says the file is complete.
-
 use crate::codec::{Codec, Decoded, Reader, Writer};
 use crate::frame::{self, Frames, Step};
 use lince_scene::model::*;
@@ -18,15 +12,12 @@ const GROUP: u8 = 4;
 const ROOM: u8 = 5;
 const OUTPUT: u8 = 6;
 const SETTING: u8 = 7;
-/// A placement in the codec's second layout (the first, `PLACEMENT`, is read only).
 const PLACEMENT2: u8 = 8;
-/// The 3D records (J-24).
 const MATERIAL: u8 = 9;
 const SPATIAL: u8 = 10;
 const LIGHTING: u8 = 11;
 const END: u8 = 0xFF;
 
-/// Encodes `scene`, the state after entry `seq`.
 pub fn encode(scene: &Scene, seq: u64, time_ms: u64) -> Vec<u8> {
     let items = scene.workspaces.len()
         + scene.placements.len()
@@ -101,19 +92,15 @@ pub fn encode(scene: &Scene, seq: u64, time_ms: u64) -> Vec<u8> {
     out
 }
 
-/// A decoded snapshot.
 #[derive(Debug)]
 pub struct Loaded {
     pub scene: Scene,
     pub seq: u64,
     pub time_ms: u64,
-    /// The closing frame was found and the record count matched.
     pub complete: bool,
-    /// Records that could not be read or were inconsistent, in words.
     pub notices: Vec<String>,
 }
 
-/// The sequence number in a snapshot's header, if the header is whole.
 pub fn header_seq(bytes: &[u8]) -> Option<(u64, u64, u64)> {
     let head = bytes.get(..HEADER_LEN)?;
     let crc = u32::from_le_bytes(head[36..40].try_into().ok()?);
@@ -127,7 +114,6 @@ pub fn header_seq(bytes: &[u8]) -> Option<(u64, u64, u64)> {
     Some((field(12), field(20), field(28)))
 }
 
-/// Decodes a snapshot. `None` when even its header cannot be read.
 pub fn decode(bytes: &[u8]) -> Option<Loaded> {
     let (seq, time_ms, items) = header_seq(bytes)?;
     let mut scene = Scene::new();
@@ -177,7 +163,6 @@ pub fn decode(bytes: &[u8]) -> Option<Loaded> {
     })
 }
 
-/// Reads one record into `scene`; `Ok(None)` for the closing frame.
 fn read_item(scene: &mut Scene, payload: &[u8]) -> Decoded<Option<()>> {
     let mut r = Reader::new(payload);
     match r.u8()? {
@@ -252,8 +237,6 @@ fn read_item(scene: &mut Scene, payload: &[u8]) -> Decoded<Option<()>> {
     Ok(Some(()))
 }
 
-/// Makes a scene that lost records consistent again; returns what it changed, in words. A scene
-/// read whole needs nothing and gets nothing.
 pub fn repair(scene: &mut Scene) -> Vec<String> {
     let mut notices = Vec::new();
     let lost: std::collections::BTreeSet<Pid> = scene

@@ -1,19 +1,3 @@
-//! The terminal (`05b` §8): an emulator of the VT/xterm control sequences a shell and its programs
-//! use, on a thread of its own per session. It parses into a screen of its own, holding no lock,
-//! and publishes what changed into Content's shared screen (`lince_content::term`) once Content
-//! has taken the last publication or before it waits for more output; Content takes the rows that
-//! changed once per frame. Keys go back to the program as bytes. The program's output comes from
-//! the Backend's command session (a `Session` is fed with it); the session outlives the item, so a
-//! program never blocks while no view shows it.
-//!
-//! The emulator covers what shells, editors and progress output use: printable text (UTF-8, wide
-//! characters on two cells, combining marks and zero-width-joined characters on the cell before
-//! as one cluster), the C0 controls, cursor movement and saving, erasing, inserting and deleting
-//! characters and lines, scroll regions, scrolling, SGR (bold, italic, underline, inverse; 16, 256
-//! and 24-bit colours), cursor visibility, the window title, the alternate screen (kept apart
-//! from the primary one, which alone feeds the history), erasing the history (`CSI 3 J`). Not
-//! covered: mouse reporting, replies to device queries.
-
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind};
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
@@ -27,12 +11,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-/// The default colours.
 pub const FG: u32 = rgba(220, 222, 228, 255);
-/// The screen: black, as the old Terminal's (a literal there; put up for the owner's review).
 pub const BG: u32 = rgba(0, 0, 0, 255);
 
-/// The 16 base colours, then the 6 × 6 × 6 cube and 24 greys of xterm's 256.
 pub fn palette() -> [u32; 256] {
     const BASE: [(u8, u8, u8); 16] = [
         (40, 42, 54),
@@ -81,11 +62,9 @@ enum State {
     Csi,
     Osc,
     OscEscape,
-    /// A charset designation's one byte follows.
     Charset,
 }
 
-/// A VT/xterm emulator writing a [`Grid`].
 pub struct Vt {
     state: State,
     params: Vec<u32>,
@@ -103,14 +82,11 @@ pub struct Vt {
     col: u16,
     saved: (u16, u16),
     wrap_next: bool,
-    /// The scroll region: rows `top..bottom`.
     top: u16,
     bottom: u16,
     palette: [u32; 256],
     pub title: String,
-    /// The primary screen while the alternate one shows: its columns and cells.
     alt: Option<(u16, Vec<Cell>)>,
-    /// The last character attached was a zero-width joiner: the next one joins its cluster.
     join_next: bool,
 }
 
@@ -157,7 +133,6 @@ impl Vt {
         }
     }
 
-    /// The cell the pen writes.
     fn pen(&self, g: &Grid, ch: char) -> Cell {
         let bold = self.flags & cell_flags::BOLD != 0;
         let mut fg = self.colour(self.fg, g.blank.fg, bold);
@@ -173,7 +148,6 @@ impl Vt {
         }
     }
 
-    /// An empty cell in the pen's background (what erasing leaves).
     fn erased(&self, g: &Grid) -> Cell {
         let mut c = g.blank;
         if self.bg != Colour::Default || self.inverse {
@@ -186,8 +160,6 @@ impl Vt {
         self.bottom.min(g.rows())
     }
 
-    /// The screen took a new size and `shift` rows left at its top ([`Grid::resize`]): the
-    /// cursor moves with the rows, and it and the scroll region stay inside the screen.
     pub fn fit(&mut self, g: &Grid, shift: u16) {
         self.row = self.row.saturating_sub(shift);
         self.saved.0 = self.saved.0.saturating_sub(shift);
@@ -204,7 +176,6 @@ impl Vt {
         }
     }
 
-    /// Feeds the program's output.
     pub fn feed(&mut self, g: &mut Grid, bytes: &[u8]) {
         for &b in bytes {
             self.byte(g, b);
@@ -330,8 +301,6 @@ impl Vt {
         }
     }
 
-    /// Adds `ch` to the cluster of the cell before the cursor (the cursor's own while a wrap is
-    /// pending: it stands on the last character), shaped once as a whole by each view.
     fn attach(&mut self, g: &mut Grid, ch: char) {
         let (row, mut col) = if self.wrap_next {
             (self.row, self.col)
@@ -363,8 +332,6 @@ impl Vt {
         self.join_next = ch == '\u{200D}';
     }
 
-    /// The alternate screen shows: the primary one is kept apart, and nothing scrolled on the
-    /// alternate one goes into the history.
     fn enter_alt(&mut self, g: &mut Grid, save_cursor: bool) {
         if self.alt.is_some() {
             return;
@@ -379,7 +346,6 @@ impl Vt {
         }
     }
 
-    /// Back to the primary screen as it was.
     fn leave_alt(&mut self, g: &mut Grid, restore_cursor: bool) {
         let Some((cols, cells)) = self.alt.take() else {
             return;
@@ -719,28 +685,17 @@ impl Vt {
     }
 }
 
-/// The most bytes of the program's output in flight between the reader and the emulator: past
-/// it, [`SessionIo::write_output`] blocks, the pseudo-terminal's kernel buffer fills and the
-/// program itself waits (backpressure, never an unbounded queue).
 pub const MAX_IN_FLIGHT: usize = 256 * 1024;
 
-/// The most bytes parsed before the emulator looks whether Content took its last publication
-/// (`02c` §7.2's 16 KiB slices): what Content takes at a frame is at most one piece behind.
 pub const CHUNK: usize = 16 * 1024;
 
-/// The most bytes of keys and pastes a session holds for its program (a paste is at most 1 MiB).
 pub const MAX_INPUT: usize = 1 << 20;
 
-/// What the thread that writes the program's input wakes for ([`SessionIo::wait_input`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SessionEvent {
-    /// Keys typed and text pasted, in order.
     Input(Vec<u8>),
-    /// The terminal's size in cells changed: tell the pseudo-terminal.
     Resize { cols: u16, rows: u16 },
-    /// The session was closed (its item closed for good): end the program.
     Close,
-    /// Nothing within the wait's time.
     Timeout,
 }
 
@@ -749,11 +704,9 @@ struct Output {
     chunks: std::collections::VecDeque<Vec<u8>>,
     bytes: usize,
     closed: bool,
-    /// A new size for the emulator's screen, applied after what is queued before it.
     resize: Option<(u16, u16)>,
 }
 
-/// What the emulator takes in one go: everything queued, and a new size.
 struct Batch {
     chunks: Vec<Vec<u8>>,
     resize: Option<(u16, u16)>,
@@ -766,9 +719,6 @@ struct Input {
     closed: bool,
 }
 
-/// The thread-safe side of a session, what the Backend's adapter holds: the program's output
-/// goes in (bounded), its input, size changes and close come out (with a wake), its exit status
-/// goes in. `Send + Sync`; the meeting point needs no bus messages.
 #[derive(Default)]
 pub struct SessionIo {
     output: Mutex<Output>,
@@ -786,8 +736,6 @@ impl std::fmt::Debug for SessionIo {
 }
 
 impl SessionIo {
-    /// The program's output (the adapter's reader thread): queued for the emulator, blocking while
-    /// more than [`MAX_IN_FLIGHT`] bytes wait. False once the session is closed.
     pub fn write_output(&self, bytes: &[u8]) -> bool {
         let Ok(mut o) = self.output.lock() else {
             return false;
@@ -809,8 +757,6 @@ impl SessionIo {
         true
     }
 
-    /// The emulator's side: everything queued and a new size, waiting for some; `None` once
-    /// closed and empty.
     fn take_output(&self) -> Option<Batch> {
         let mut o = self.output.lock().ok()?;
         while o.chunks.is_empty() && o.resize.is_none() {
@@ -826,14 +772,12 @@ impl SessionIo {
         Some(Batch { chunks, resize })
     }
 
-    /// Whether nothing waits for the emulator (it publishes before it waits).
     fn output_idle(&self) -> bool {
         self.output
             .lock()
             .map_or(true, |o| o.chunks.is_empty() && o.resize.is_none())
     }
 
-    /// The emulator's screen takes a new size, after what is queued.
     fn resize_screen(&self, cols: u16, rows: u16) {
         if let Ok(mut o) = self.output.lock() {
             o.resize = Some((cols, rows));
@@ -841,8 +785,6 @@ impl SessionIo {
         }
     }
 
-    /// Waits for the program's next input, a size change or close (the adapter's writer thread):
-    /// no polling, so a key reaches the program as soon as it is typed.
     pub fn wait_input(&self, timeout: Option<std::time::Duration>) -> SessionEvent {
         let Ok(mut i) = self.input.lock() else {
             return SessionEvent::Close;
@@ -877,7 +819,6 @@ impl SessionIo {
         }
     }
 
-    /// Bytes for the program, without waiting (what `wait_input` would return as `Input`).
     pub fn take_input(&self) -> Vec<u8> {
         self.input
             .lock()
@@ -885,8 +826,6 @@ impl SessionIo {
             .unwrap_or_default()
     }
 
-    /// Bytes for the program, as a key typed in the terminal sends them (the key handler, and
-    /// tests of key-to-echo latency through the real path). Dropped once the session is closed.
     pub fn send_input(&self, bytes: &[u8]) {
         if let Ok(mut i) = self.input.lock()
             && !i.closed
@@ -904,11 +843,6 @@ impl SessionIo {
         }
     }
 
-    /// Nothing more will come or go: the writer wakes with `Close`, the reader's next write returns
-    /// false, the emulator thread stops once it has parsed what was queued (an exit notice
-    /// included). The session and its items stay, showing the last screen; removing an item is
-    /// the Program's (`SessionStore::close`). After a program exits the adapter calls
-    /// [`SessionIo::exited`] and then this.
     pub fn close(&self) {
         if let Ok(mut i) = self.input.lock() {
             i.closed = true;
@@ -921,8 +855,6 @@ impl SessionIo {
         }
     }
 
-    /// The program ended with `code` (the adapter, when the child exits): the terminal shows it
-    /// after the program's last output.
     pub fn exited(&self, code: i32) {
         if let Ok(mut e) = self.exit.lock() {
             *e = Some(code);
@@ -932,15 +864,11 @@ impl SessionIo {
         );
     }
 
-    /// The program's exit status, once it ended.
     pub fn exit_code(&self) -> Option<i32> {
         self.exit.lock().ok().and_then(|e| *e)
     }
 }
 
-/// A program's terminal session: its shared screen, the emulator thread that parses into a screen
-/// of its own and publishes into it, and its [`SessionIo`], the meeting point with the program's
-/// pseudo-terminal. It outlives the items that show it.
 pub struct Session {
     pub shared: Arc<TermShared>,
     io: Arc<SessionIo>,
@@ -953,7 +881,6 @@ impl std::fmt::Debug for Session {
 }
 
 impl Session {
-    /// A session of `cols` × `rows` with its emulator thread.
     pub fn new(cols: u16, rows: u16) -> Session {
         let shared = TermShared::new(Grid::new(cols, rows, Cell::blank(FG, BG)));
         let io = Arc::new(SessionIo::default());
@@ -983,35 +910,27 @@ impl Session {
         Session { shared, io }
     }
 
-    /// The thread-safe side, for the Backend's adapter.
     pub fn io(&self) -> Arc<SessionIo> {
         self.io.clone()
     }
 
-    /// The program's output (tests, and a feeder on this thread); blocks past
-    /// [`MAX_IN_FLIGHT`].
     pub fn feed(&self, bytes: &[u8]) {
         let _ = self.io.write_output(bytes);
     }
 
-    /// Bytes for the program (keys typed, text pasted).
     pub fn take_input(&self) -> Vec<u8> {
         self.io.take_input()
     }
 
-    /// A new size in cells: the emulator's screen takes it (after what is queued) and the program
-    /// is told.
     pub fn resize(&self, cols: u16, rows: u16) {
         self.io.resize_screen(cols, rows);
         self.io.resize(cols, rows);
     }
 
-    /// The program's exit status, once it ended.
     pub fn exit_code(&self) -> Option<i32> {
         self.io.exit_code()
     }
 
-    /// Bytes for the program, as a key typed in the terminal sends them.
     pub fn send(&self, bytes: &[u8]) {
         self.io.send_input(bytes);
     }
@@ -1023,23 +942,17 @@ impl Drop for Session {
     }
 }
 
-/// What a terminal item shows (plain data).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TerminalDef {
-    /// The session: items with the same key show one program.
     pub session: Arc<str>,
     pub cols: u16,
     pub rows: u16,
-    /// A monospace face.
     pub face: u16,
     pub size: f32,
 }
 
-/// What hears of a session made (`SessionStore::set_on_open`): its key, the definition that
-/// opened it, and its thread-safe side, to hand to the Backend's adapter.
 pub type OnOpen = Box<dyn Fn(&str, &TerminalDef, Arc<SessionIo>)>;
 
-/// The sessions, by key (one per Content thread, in `Components`).
 #[derive(Default)]
 pub struct SessionStore {
     sessions: RefCell<FxHashMap<Arc<str>, Rc<Session>>>,
@@ -1055,7 +968,6 @@ impl std::fmt::Debug for SessionStore {
 }
 
 impl SessionStore {
-    /// The session of `def`'s key, made the first time; a session made calls the on-open hook.
     pub fn open(&self, def: &TerminalDef) -> Rc<Session> {
         if let Some(s) = self.sessions.borrow().get(&def.session) {
             return s.clone();
@@ -1070,9 +982,6 @@ impl SessionStore {
         s
     }
 
-    /// Called on the Content thread when `open` makes a session (not when it finds one): the
-    /// Program hands its `SessionIo` to the Backend's adapter, which starts the program. Nothing
-    /// polls.
     pub fn set_on_open(&self, f: OnOpen) {
         *self.on_open.borrow_mut() = Some(f);
     }
@@ -1081,7 +990,6 @@ impl SessionStore {
         self.sessions.borrow().get(key).cloned()
     }
 
-    /// Ends a session: the program is told to end and its emulator thread stops.
     pub fn close(&self, key: &str) {
         if let Some(s) = self.sessions.borrow_mut().remove(key) {
             s.io.close();
@@ -1089,7 +997,6 @@ impl SessionStore {
     }
 }
 
-/// The bytes a key sends to the program (xterm's), or `None` for a key it does not take.
 pub fn key_bytes(ks: u32, mods: Mods) -> Option<Vec<u8>> {
     let ctrl = mods.has(Mods::CTRL);
     let seq: &[u8] = match ks {
@@ -1112,20 +1019,14 @@ pub fn key_bytes(ks: u32, mods: Mods) -> Option<Vec<u8>> {
     Some(seq.to_vec())
 }
 
-/// Lines the history scrolls by with Shift+Page Up and Shift+Page Down (the product's step).
 pub const SCROLL_LINES: i32 = 10;
 
-/// The builder of a terminal over `session`, in `face` (monospace) at `size`.
 pub fn terminal(session: Rc<Session>, face: u16, size: f32) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         grid(w, item, root, &session, face, size);
     })
 }
 
-/// The Terminal Castle, as the old one (`terminal.rs` at `51684cbe`): the panel's frame titled
-/// "Terminal"; its buttons (Open shell, Close, Copy screen, Paste, Scroll up, Scroll down); the
-/// terminal; the line under it. "Open shell" starts the shell again once it has ended or was
-/// closed; "Close" ends it.
 pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let body = crate::parts::frame(w, root, "Terminal");
@@ -1203,9 +1104,6 @@ pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
     })
 }
 
-/// What the Terminal credits, as the old one did: the pseudo-terminal its shell runs on and the
-/// face its glyphs are drawn in. (The old one also credited libghostty and Wasmi, its emulator
-/// then; this terminal's emulator is its own.)
 pub const CREDITS: &[crate::parts::Credit] = &[
     (
         "portable-pty",
@@ -1219,7 +1117,6 @@ pub const CREDITS: &[crate::parts::Credit] = &[
     ),
 ];
 
-/// The terminal's grid under `parent`, over `session`: its view, which takes the keyboard.
 fn grid(
     w: &mut World,
     item: ItemId,
@@ -1362,7 +1259,6 @@ mod tests {
         assert_eq!(g.cursor, (2, 0));
     }
 
-    /// A session made calls the on-open hook once, with its key and its thread-safe side.
     #[test]
     fn opening_a_session_tells_the_program_once() {
         let store = SessionStore::default();
@@ -1388,7 +1284,6 @@ mod tests {
         assert_eq!(*heard.borrow(), vec!["shell 80x24".to_string()]);
     }
 
-    /// The meeting point with the program: output bounded in flight, keys, size and close woken.
     #[test]
     fn a_session_bounds_its_output_and_wakes_its_writer() {
         let s = Session::new(20, 4);
@@ -1432,8 +1327,6 @@ mod tests {
         assert_eq!(s.shared.read(|g| (g.cols(), g.rows())), (30, 5));
     }
 
-    /// A combining mark joins the cell before it into one cluster; so does a character after a
-    /// zero-width joiner; the cursor does not move for either.
     #[test]
     fn marks_and_joined_characters_make_one_cluster() {
         let mut g = Grid::new(10, 2, Cell::blank(FG, BG));
@@ -1457,8 +1350,6 @@ mod tests {
         assert_eq!(g.cursor, (0, 2));
     }
 
-    /// The alternate screen is kept apart: what scrolls on it never reaches the history, and
-    /// leaving it brings the primary screen back as it was.
     #[test]
     fn the_alternate_screen_is_kept_apart_and_feeds_no_history() {
         let mut g = Grid::new(10, 3, Cell::blank(FG, BG));
@@ -1481,7 +1372,6 @@ mod tests {
         assert_eq!(screen(&g), vec!["two", "three", "four"], "the screen stays");
     }
 
-    /// A screen that loses rows keeps the cursor's row: rows leave at the top, into the history.
     #[test]
     fn a_shorter_screen_keeps_the_cursors_row() {
         let mut g = Grid::new(10, 5, Cell::blank(FG, BG));

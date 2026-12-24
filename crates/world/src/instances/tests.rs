@@ -6,7 +6,6 @@ use crate::mesh::{LevelData, MeshData, unit_box};
 use crate::world::{Material, Object, ObjectKind, Table};
 use std::collections::BTreeSet;
 
-/// The unit box with four levels (errors 0, 2, 8 and 32 units), uploaded.
 fn lod_box(meshes: &mut Meshes) -> MeshId {
     let b = unit_box();
     let n = b.indices.len() as u32;
@@ -390,8 +389,6 @@ fn far_occurrences_take_coarser_levels() {
     assert!(out.triangles[4] < out.triangles[0]);
 }
 
-/// Compare a span of odd length with testing each sphere and walking each tier in leaf order.
-/// The table starts at the origin and its first (zero-scale) occurrence has radius 0.001.
 fn check_line(errors: &[f32], view: ListView) -> InstanceCulled {
     let mut data = unit_box();
     data.levels = errors

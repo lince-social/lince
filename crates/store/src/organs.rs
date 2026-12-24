@@ -1,5 +1,3 @@
-//! Local Organ identity, contact configuration, and delivery state.
-
 mod contacts;
 mod delivery;
 mod local;

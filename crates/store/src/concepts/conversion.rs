@@ -9,10 +9,6 @@ use sqlx::{Row, SqliteConnection, SqlitePool, query};
 use super::hierarchy::ancestors_including_on;
 use crate::{StoreError, exact::from_f64, write_tx};
 
-/// Sets the exact positive conversion ratio, replacing a reverse entry if present.
-///
-/// # Errors
-/// Returns an error for identical units, a nonpositive ratio, or a failed write.
 pub async fn set_conversion_exact(
     pool: &SqlitePool,
     a_uid: &str,
@@ -51,10 +47,6 @@ pub async fn set_conversion_exact(
     transaction.commit().await
 }
 
-/// Sets a conversion from a finite positive floating-point factor.
-///
-/// # Errors
-/// Returns an error for an invalid factor, identical units, or a failed write.
 pub async fn set_conversion(
     pool: &SqlitePool,
     a_uid: &str,
@@ -73,10 +65,6 @@ pub async fn set_conversion(
     set_conversion_exact(pool, a_uid, b_uid, exact.mantissa(), denominator).await
 }
 
-/// Converts approximately between units that share a dimension and have an active ratio.
-///
-/// # Errors
-/// Returns an error if the ratio or its referenced hierarchy cannot be read.
 pub async fn convert(
     pool: &SqlitePool,
     from_uid: &str,
@@ -96,10 +84,6 @@ pub async fn convert(
     Ok(Some(quantity * (numerator as f64) / (denominator as f64)))
 }
 
-/// Converts at the requested scale and rounding mode using the exact stored ratio.
-///
-/// # Errors
-/// Returns an error for invalid stored data, failed reads, or a conversion overflow.
 pub async fn convert_exact(
     pool: &SqlitePool,
     from_uid: &str,

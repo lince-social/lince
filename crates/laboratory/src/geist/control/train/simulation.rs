@@ -1,6 +1,3 @@
-//! A paired simultaneous-perturbation gradient estimate works for arbitrary
-//! resettable simulators, including non-differentiable action decoders.
-//! Candidates in one generation always face the same starting conditions.
 use super::{Experiment, Job, Model, Split, State, Stream, Totals};
 
 pub(super) struct Simulator<F>(pub F);

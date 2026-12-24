@@ -1,5 +1,3 @@
-//! An occurrence-local specimen variant and its candidate live separately from the
-//! effective material setting. Applying a ready candidate journals both in one batch.
 use super::*;
 use lince_specimen::{
     crystal::{Number, read_cif},

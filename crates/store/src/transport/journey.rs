@@ -1,5 +1,3 @@
-//! Project the current revision's bounded Journey event history.
-
 use std::collections::BTreeMap;
 
 use chrono::DateTime;
@@ -12,20 +10,10 @@ use sqlx::{Row, SqliteConnection, SqlitePool};
 use super::invalid;
 use crate::StoreError;
 
-/// Read the current Journey for a Transport Transfer, if present.
-///
-/// # Errors
-///
-/// Returns an error if the pickup window or event history is invalid or unavailable.
 pub async fn journey(pool: &SqlitePool, transfer: &str) -> Result<Option<Journey>, StoreError> {
     journey_on(&mut *pool.acquire().await?, transfer).await
 }
 
-/// Read the current Journey on the caller's connection.
-///
-/// # Errors
-///
-/// Returns an error if the pickup window or event history is invalid or unavailable.
 pub async fn journey_on(
     connection: &mut SqliteConnection,
     transfer: &str,

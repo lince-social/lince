@@ -1,5 +1,3 @@
-//! Public evidence inputs and analysis results.
-
 use serde::Serialize;
 
 use super::{

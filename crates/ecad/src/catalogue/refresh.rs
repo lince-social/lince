@@ -1,21 +1,3 @@
-//! A library part pinned, forked locally and refreshed against its source (Workspace stage 114,
-//! D09.3, DEB.7, ELB.T04).
-//!
-//! A [`Fork`] holds the pinned imported revision (the part's locally permitted closure, every file
-//! with its hash) and a local layer over it: the same comparable fields, which local edits change.
-//! The fields are the symbol and footprint (names and file hashes), the license, every catalogue
-//! field, and per terminal its pads, further symbol pins, unit, role, requirement, model pin and
-//! whether it is unused. A terminal is identified by its first symbol pin number, the source's
-//! stable id (`=` and its first pad for a contact with no symbol pin); its name is shown, never
-//! matched, so a renamed pin keeps its terminal and a renumbered one is reported, not remapped by
-//! name.
-//!
-//! A refresh compares three revisions as an overlay over the held document revision: the pinned
-//! source, the upstream update and the local layer. Only fields that differ are listed, each with
-//! its outcome: taken from upstream, kept local, changed alike, or a conflict the user settles.
-//! Nothing is applied until [`Fork::accept`] writes the merged part as one document revision; the
-//! fork is then pinned to the upstream revision with the merged fields as its local layer.
-//! [`Fork::undo`] applies the guarded inverse as a new revision and restores the fork.
 use super::{ArtifactKind, Field, Package, PinRow};
 use crate::library::{self, Manifest, Mapping};
 use crate::{Document, Id, Part, Pin, Result, Role};
@@ -23,22 +5,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 const SCHEMA: u16 = 1;
-/// A saved fork's size limit: its pinned closure and its local layer.
 const FORK_LIMIT: usize = 34 << 20;
 
-/// A terminal's mapped attribute.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum PinField {
-    /// Its package contacts, joined by `,`: one pad reads as before.
     Pad,
     Role,
     Required,
     ModelPin,
-    /// Every symbol pin, joined by `+`; stated only for a terminal on more than one.
     Pins,
-    /// The symbol unit it is drawn in; stated only for a split symbol.
     Unit,
-    /// `yes` for a package contact left unused by design; stated only then.
     Unused,
 }
 
@@ -56,22 +32,14 @@ impl PinField {
     }
 }
 
-/// One comparable field of a part definition.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Key {
-    /// The symbol's name in its library file.
     Symbol,
-    /// The footprint's name.
     Footprint,
-    /// The SHA-256 of the symbol library file.
     SymbolFile,
-    /// The SHA-256 of the footprint file.
     FootprintFile,
     License,
-    /// A catalogue field, by its configured name.
     Field(String),
-    /// An attribute of the terminal whose first symbol pin has this number; for a contact left
-    /// unused, `=` and its first pad (`=4`), which no pin number collides with.
     Pin(String, PinField),
 }
 
@@ -90,7 +58,6 @@ impl Key {
             },
         }
     }
-    /// Fields that follow the source revision's files; they are not forked locally.
     fn source(&self) -> bool {
         matches!(
             self,
@@ -102,7 +69,6 @@ impl Key {
     }
 }
 
-/// A map with structured keys, saved as a list of pairs.
 mod as_pairs {
     use super::Key;
     use serde::{Deserialize, Deserializer, Serializer};
@@ -122,13 +88,10 @@ mod as_pairs {
     }
 }
 
-/// One revision of a part definition: its comparable fields (an absent key is not stated or not
-/// mapped) and its pins' names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Definition {
     #[serde(with = "as_pairs")]
     pub fields: BTreeMap<Key, String>,
-    /// Symbol pin number → its name in the symbol file. Shown, never matched.
     pub names: BTreeMap<String, String>,
 }
 
@@ -172,8 +135,6 @@ fn manifest_of(p: &Package) -> Result<&Manifest> {
         })
 }
 
-/// The key of a terminal: its first symbol pin, or `=` and its first pad for a contact with no
-/// symbol pin.
 fn terminal_key(map: &Mapping) -> String {
     if map.pins.is_empty() {
         format!("={}", map.pad())
@@ -182,7 +143,6 @@ fn terminal_key(map: &Mapping) -> String {
     }
 }
 
-/// The key of an inspected terminal, as [`terminal_key`] names its mapping.
 fn row_key(row: &PinRow) -> String {
     if row.unused {
         let pad = row.pads.first().or(row.pad.as_ref());
@@ -192,8 +152,6 @@ fn row_key(row: &PinRow) -> String {
     }
 }
 
-/// Every association of `mappings` as fields, losslessly; returns each terminal's key with its
-/// id, in the importer's order.
 fn terminal_fields(
     mappings: &[Mapping],
     fields: &mut BTreeMap<Key, String>,
@@ -229,7 +187,6 @@ fn terminal_fields(
     Ok(order)
 }
 
-/// A package's definition, and its terminals' keys with their ids in the importer's order.
 fn definition(p: &Package) -> Result<(Definition, Vec<(String, Id)>)> {
     let m = manifest_of(p)?;
     let mut fields = BTreeMap::new();
@@ -264,7 +221,6 @@ fn definition(p: &Package) -> Result<(Definition, Vec<(String, Id)>)> {
     Ok((Definition { fields, names }, order))
 }
 
-/// The importer's manifest for a definition's fields with these terminal ids.
 fn manifest(
     identity: &str,
     revision: String,
@@ -326,7 +282,6 @@ fn manifest(
     })
 }
 
-/// The text of the file of `kind` whose hash is `sha256`, from the first package holding it.
 fn file_text<'a>(packages: &[&'a Package], kind: ArtifactKind, sha256: &str) -> Result<&'a str> {
     let file = packages
         .iter()
@@ -336,7 +291,6 @@ fn file_text<'a>(packages: &[&'a Package], kind: ArtifactKind, sha256: &str) -> 
     std::str::from_utf8(&file.bytes).map_err(|e| e.to_string())
 }
 
-/// A definition imported as a [`Part`] from the files of `packages`.
 fn part_of(
     identity: &str,
     revision: String,
@@ -356,7 +310,6 @@ fn part_of(
     library::import(&m, symbol, footprint)
 }
 
-/// "3", or "3 + local" when the local layer differs from the source revision.
 fn revision_label(source: &str, forked: bool) -> String {
     if forked {
         format!("{source} + local")
@@ -369,16 +322,11 @@ fn same(a: &Part, b: &Part) -> bool {
     serde_json::to_value(a).ok() == serde_json::to_value(b).ok()
 }
 
-/// How a field that differs compares across the three revisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
-    /// Only upstream changed it.
     Upstream,
-    /// Only the local layer changed it.
     Local,
-    /// Both changed it to the same value.
     Alike,
-    /// Both changed it differently: the user chooses.
     Conflict,
 }
 
@@ -400,7 +348,6 @@ impl Outcome {
     }
 }
 
-/// Which side's value a field takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     Upstream,
@@ -416,7 +363,6 @@ impl Choice {
     }
 }
 
-/// `None` when the field is the same in all three; the outcome otherwise.
 fn compare(
     base: Option<&String>,
     local: Option<&String>,
@@ -433,7 +379,6 @@ fn compare(
     }
 }
 
-/// One field that differs, with its three values, its outcome and the value chosen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
     pub key: Key,
@@ -441,7 +386,6 @@ pub struct Change {
     pub upstream: Option<String>,
     pub local: Option<String>,
     pub outcome: Outcome,
-    /// `None` for a conflict not yet settled.
     pub choice: Option<Choice>,
 }
 
@@ -453,7 +397,6 @@ impl Change {
             Some(v) => v,
         }
     }
-    /// "pin 1 model pin: pinned none · upstream A · local K · conflict: choose upstream or local".
     pub fn describe(&self) -> String {
         let decision = match (self.outcome, self.choice) {
             (Outcome::Conflict, None) => "conflict: choose upstream or local".to_string(),
@@ -473,8 +416,6 @@ impl Change {
     }
 }
 
-/// Terminals matched across a refresh by symbol pin number: the ids each upstream pin takes, the
-/// pins upstream adds (fresh ids, never a removed terminal's) and the pinned pins it removes.
 #[derive(Debug, PartialEq, Eq)]
 struct Correspondence {
     ids: BTreeMap<String, Id>,
@@ -511,7 +452,6 @@ fn correspond(pinned: &BTreeMap<String, Id>, upstream: &[String]) -> Result<Corr
     })
 }
 
-/// A removed pin whose name an added pin carries: reported, never remapped by the name.
 fn same_names(
     removed: &[(String, Id)],
     added: &[String],
@@ -535,11 +475,9 @@ fn same_names(
     out
 }
 
-/// A local change to the fork's layer.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum LocalEdit {
-    /// Maps a symbol pin to a model terminal, or clears it.
     ModelPin {
         pin: String,
         model_pin: Option<String>,
@@ -552,41 +490,31 @@ pub enum LocalEdit {
         pin: String,
         role: Role,
     },
-    /// Sets or clears a catalogue field locally.
     Field {
         name: String,
         value: Option<String>,
     },
 }
 
-/// What the fork is pinned to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pinned {
-    /// The part's identity: catalogue, library and key.
     pub source: String,
     pub revision: String,
-    /// `sha256:` of the catalogue file when the revision was fetched.
     pub catalogue_revision: String,
-    /// Each file of the closure: kind, path, SHA-256.
     pub files: Vec<(ArtifactKind, String, String)>,
 }
 
-/// A library part pinned to an imported revision with a local layer over it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Fork {
     schema: u16,
     pinned: Package,
     base: Definition,
     local: Definition,
-    /// Terminal key (its first symbol pin number, `=` and its first pad for an unused contact)
-    /// → terminal id; stable across refreshes.
     ids: BTreeMap<String, Id>,
-    /// Bumped by every local edit, accept and undo; a review of another version is stale.
     version: u64,
 }
 
 impl Fork {
-    /// Pins an imported revision; the local layer starts equal to it.
     pub fn new(pinned: Package) -> Result<Self> {
         pinned.verify()?;
         let (base, order) = definition(&pinned)?;
@@ -634,12 +562,10 @@ impl Fork {
         }
     }
 
-    /// The pinned revision's definition.
     pub fn base(&self) -> &Definition {
         &self.base
     }
 
-    /// The local layer.
     pub fn local(&self) -> &Definition {
         &self.local
     }
@@ -652,7 +578,6 @@ impl Fork {
         self.version
     }
 
-    /// The local layer's differences from the pinned revision, in words.
     pub fn local_changes(&self) -> Vec<String> {
         let keys: BTreeSet<&Key> = self
             .base
@@ -684,12 +609,10 @@ impl Fork {
         )
     }
 
-    /// The part the local layer makes of the pinned files.
     pub fn part(&self) -> Result<Part> {
         self.part_with(&self.local)
     }
 
-    /// Checks that `part_id` in the document is this fork's part.
     fn holds(&self, doc: &Document, part_id: Id) -> Result<()> {
         match doc.design().parts.get(&part_id) {
             Some(p) if p.library == self.identity() => Ok(()),
@@ -702,15 +625,10 @@ impl Fork {
         }
     }
 
-    /// Changes the local layer and writes the part it makes into the document as one revision;
-    /// every instance of the part sees it. Returns the document revision.
     pub fn edit(&mut self, doc: &mut Document, part_id: Id, edit: LocalEdit) -> Result<u64> {
         self.edit_all(doc, part_id, [edit])
     }
 
-    /// Validate the complete pin permutation before writing either revision.
-    /// Changing a fully mapped footprint one pin at a time cannot work because
-    /// every intermediate state would leave one pad unbound and one duplicated.
     pub fn edit_all(
         &mut self,
         doc: &mut Document,
@@ -782,8 +700,6 @@ impl Fork {
         Ok(())
     }
 
-    /// Compares the pinned revision, `upstream` (the same part fetched again) and the local layer,
-    /// over the document's current revision. Nothing changes until [`Fork::accept`].
     pub fn review(&self, upstream: &Package, doc: &Document, part_id: Id) -> Result<Review> {
         upstream.verify()?;
         let identity = self.identity().to_string();
@@ -955,10 +871,6 @@ impl Fork {
         })
     }
 
-    /// Writes the review's merged part into the document as one revision (refused while a
-    /// conflict is unsettled, the merged mapping is invalid, or the document or the fork changed
-    /// since the review), then pins the fork to the upstream revision with the merged fields as
-    /// its local layer.
     pub fn accept(&mut self, review: Review, doc: &mut Document) -> Result<Accepted> {
         let version = self.version.checked_add(1).ok_or("fork revision overflow")?;
         if review.fork_version != self.version {
@@ -1003,8 +915,6 @@ impl Fork {
         })
     }
 
-    /// Undoes an accepted refresh: the guarded inverse, as a new document revision, applied only
-    /// while the part and the fork are as the accept left them. Returns the document revision.
     pub fn undo(&mut self, accepted: Accepted, doc: &mut Document) -> Result<u64> {
         let version = self.version.checked_add(1).ok_or("fork revision overflow")?;
         let current = doc
@@ -1026,7 +936,6 @@ impl Fork {
         Ok(doc.revision())
     }
 
-    /// The payload the persistence owner stores.
     pub fn save(&self) -> Result<Vec<u8>> {
         let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
         if bytes.len() > FORK_LIMIT {
@@ -1035,8 +944,6 @@ impl Fork {
         Ok(bytes)
     }
 
-    /// Reopens a saved fork offline: its closure's hashes, its pinned definition and its part are
-    /// checked.
     pub fn reopen(data: &[u8]) -> Result<Self> {
         if data.len() > FORK_LIMIT {
             return Err("fork exceeds its decode limit".into());
@@ -1060,15 +967,12 @@ impl Fork {
     }
 }
 
-/// A three-way comparison held over one document revision: an overlay, discarded by dropping it.
 #[derive(Clone, Debug)]
 pub struct Review {
-    /// Every field that differs, in key order.
     pub changes: Vec<Change>,
     pub added: Vec<String>,
     pub removed: Vec<String>,
     pub renamed: Vec<String>,
-    /// Dropped local edits and same-named pins that are not remapped.
     pub notices: Vec<String>,
     pub upstream_revision: String,
     terminal_decision_pending: bool,
@@ -1080,16 +984,12 @@ pub struct Review {
     ids: BTreeMap<String, Id>,
     identity: String,
     part_id: Id,
-    /// The occurrences of this part, and every other occurrence in the document.
     placements: Vec<Id>,
     unaffected: Vec<Id>,
     expected: u64,
     fork_version: u64,
 }
 
-/// What adopting this review invalidates: the placements of the refreshed part, the results that
-/// must be computed again, and the placements nothing touches. The third list is what makes
-/// "recompute only the studies whose inputs changed" testable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Affected {
     pub placements: Vec<Id>,
@@ -1098,15 +998,10 @@ pub struct Affected {
 }
 
 impl Review {
-    /// A number disappearing while another appears is ambiguous, including
-    /// when the two names match. Only a separate terminal is safe without an
-    /// explicit mapping. Discard the review to retain the original pin set.
     pub fn needs_terminal_decision(&self) -> bool {
         self.terminal_decision_pending
     }
 
-    /// Confirm fresh identities for added pins only in this review. Existing
-    /// connections to removed pins remain blockers until separately resolved.
     pub fn confirm_distinct_terminals(&mut self) -> bool {
         std::mem::take(&mut self.terminal_decision_pending)
     }
@@ -1117,9 +1012,6 @@ impl Review {
         )
     }
 
-    /// Every affected placement and the verdicts the adoption invalidates, before adoption.
-    /// Only a field actually taken from upstream invalidates anything: a rejected change leaves
-    /// its results standing.
     pub fn affected(&self) -> Affected {
         let mut results = BTreeSet::new();
         if !self.added.is_empty() || !self.removed.is_empty() {
@@ -1179,12 +1071,10 @@ impl Review {
             .filter(|c| c.outcome == Outcome::Conflict)
     }
 
-    /// Conflicts not yet settled.
     pub fn unresolved(&self) -> impl Iterator<Item = &Change> {
         self.changes.iter().filter(|c| c.choice.is_none())
     }
 
-    /// Chooses a side for a changed field: settles a conflict, or overrides an outcome.
     pub fn choose(&mut self, key: &Key, choice: Choice) -> Result<()> {
         let change = self
             .changes
@@ -1201,7 +1091,6 @@ impl Review {
         Ok(())
     }
 
-    /// The merged fields, once every conflict is settled.
     fn merged(&self) -> Option<BTreeMap<Key, String>> {
         let mut fields = self.upstream_fields.clone();
         for c in &self.changes {
@@ -1221,7 +1110,6 @@ impl Review {
         Some(fields)
     }
 
-    /// The merged part, unpublished.
     pub fn preview(&self) -> Result<Part> {
         if let Some(why) = self.terminal_warning() {
             return Err(why.into());
@@ -1239,7 +1127,6 @@ impl Review {
         )
     }
 
-    /// Why the review cannot be accepted yet; empty when it can.
     pub fn problems(&self) -> Vec<String> {
         let mut out: Vec<String> = self
             .unresolved()
@@ -1287,10 +1174,8 @@ impl Review {
     }
 }
 
-/// An accepted refresh, kept for its undo.
 #[derive(Debug)]
 pub struct Accepted {
-    /// The document revision the accept wrote.
     pub revision: u64,
     pub part: Part,
     pub previous: Part,

@@ -1,44 +1,3 @@
-//! The media thread of one source (`05n` §1: "Media: one per active source; owns that decoder;
-//! sleeps on the decoder"; `05l` §2 and §11; `02f` §13 "Suspension").
-//!
-//! ```text
-//! one turn:
-//!   commands        play, pause, seek, close
-//!   the end         the clock reached the media's length: it stops there
-//!   shown?          nothing shows the stream: nothing is decoded; put to rest by its consumer
-//!                   (2 s later), the decoder and the memory at home are given up
-//!   a frame         while a memory is at home and frames are wanted: the decoder's next frame,
-//!                   straight into the memory, published with its time. Up to two frames ahead
-//!                   of the one shown (the memories in circulation are the bound)
-//!   sleep           poll: the wake (a command, memory back, shown, hidden or at rest, the
-//!                   displayed size), the decoder's pipe while its data is awaited, and one
-//!                   deadline at most (the end, or a decoder that answers nothing)
-//! ```
-//!
-//! **The displayed size** (MD-30). The consumer says how large the picture is drawn; a decoder
-//! that follows it (`Engine::sized`) is told when that, or whether frames are flowing, changes.
-//! Standing or hidden, it starts again at the new size where the source stands; flowing, it
-//! changes over between two frames and says so (`Step::Layout`), and this thread then tells
-//! the consumer the new layout. The frames queued before are still shown at their times.
-//!
-//! The thread never spins and has no periodic timer: a source that plays ahead of its consumer
-//! sleeps until memory returns; a paused, ended or hidden one sleeps until told otherwise.
-//!
-//! **Time.** The frame shown is chosen by the source's clock at the consumer's latch, so this
-//! thread only has to be ahead of it. With no sound, this thread sets the clock: a source
-//! stands at its position until the first frame of that position is published, then runs (a
-//! slow start loses nothing, and a source never shown has not begun). Once it runs it runs on
-//! unseen; a source that fell behind (it was hidden, the machine was busy) repositions its
-//! decoder at the clock's position rather than showing what is already over.
-//!
-//! **Sound** (MD-22). A source with sound and a mixer to play it through writes its sound into a
-//! voice of the mixer: a second decoder, so the pictures can stop while the sound goes on. The
-//! clock is then the sound's. While the source stands (opened, paused, sought, at its end) this
-//! thread holds the clock at the position; when it runs, the mixer's device callback stores the
-//! clock with every buffer it takes, so the pictures follow what is heard. It starts to run when
-//! the first sound is in the voice and, where something shows it, the picture of its position
-//! is out. Sound that fails leaves the source playing silent on this thread's clock.
-
 use crate::audio::mixer::ROOM_FRAMES;
 use crate::audio::{RATE, VoiceWriter};
 use crate::error::Error;
@@ -53,135 +12,87 @@ use std::os::fd::BorrowedFd;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-/// A decoder asked for a frame has given nothing for this long: the source fails (the
-/// product's 10 s read timeout). `Options::stuck_after`.
 pub const STUCK_NS: Ns = 10_000_000_000;
 
-/// How long a decoder in the middle of writing a frame is left to fill its pipe (a megabyte is
-/// copied in well under this).
 pub const SOON_NS: Ns = 300_000;
 
-/// Sound in its voice before a source with sound starts to run: a twentieth of a second.
 pub const PRIME_FRAMES: usize = RATE as usize / 20;
 
-/// What the sound waits for before more can be written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SoundWait {
     Nothing,
-    /// Its decoder's pipe is empty.
     Pipe,
-    /// Its voice is full.
     Room,
 }
 
-/// A source's sound: its decoder and its voice in the mixer.
 struct Sound {
     decoder: FfmpegSound,
     voice: VoiceWriter,
-    /// The decoder must be positioned where the source stands before its next sample (the
-    /// start, a seek).
     jump: bool,
-    /// The sound from the position on is all in the voice.
     done: bool,
     wait: SoundWait,
-    /// Since when the decoder has been asked for sound and given none.
     waiting_since: Option<Ns>,
 }
 
-/// What a turn did about the sound.
 enum SoundTurn {
     Idle,
-    /// Something was done: look again.
     Again,
     Failed(String),
 }
 
-/// What a decoder gave when asked for its next frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
-    /// The memory holds a whole frame, shown from `pts` on; `damage`: what differs from the frame
-    /// given before (`None`: all of it).
     Frame {
         pts: MediaNs,
         damage: Option<[u32; 4]>,
     },
-    /// Nothing yet: more comes when the decoder's descriptor is readable.
     Wait,
-    /// Part of a frame is in and the rest is being written: ask again in a moment
-    /// ([`SOON_NS`]), not at its first byte.
     Soon,
-    /// No frame is left: the media ends at `at`.
     End { at: MediaNs },
-    /// The frames are of another layout from the next one on ([`Engine::layout`]): nothing was
-    /// written to the memory. Ask again with a memory of the new layout.
     Layout,
 }
 
-/// What a decoder does when what shows it changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Resize {
-    /// Nothing for this thread to do (the size is the one in use, or the decoder changes over
-    /// by itself between two frames).
     Nothing,
-    /// The decoder gave up what it had: it is positioned again where the source stands, and its
-    /// next frame is whole, of its new layout.
     Jump,
 }
 
-/// What a decoder's work beside the frames waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Aside {
     Nothing,
-    /// The second descriptor of [`Engine::fds`] to be readable.
     Wait,
-    /// A moment ([`SOON_NS`]): data is being written.
     Soon,
 }
 
-/// A decoder, as the media thread drives it.
 pub(crate) trait Engine {
     fn info(&self) -> Info;
 
     fn layout(&self) -> Layout;
 
-    /// Positions the decoder: its next frame is the one shown at `at`, and it is whole.
     fn seek(&mut self, at: MediaNs) -> Result<(), Error>;
 
-    /// The source is at `pos`. A decoder that would only give frames already over repositions
-    /// itself there and says so (`true`: its next frame is the one shown at `pos`, whole).
     fn catch_up(&mut self, pos: MediaNs) -> Result<bool, Error>;
 
-    /// The next frame, into `mem`. The source is at `pos`: a frame already over may be passed
-    /// by, unless a still is `owed` (then the very next frame is given, whatever its time).
     fn frame(&mut self, mem: &mut [u8], pos: MediaNs, owed: bool) -> Result<Step, Error>;
 
-    /// Readable when [`Engine::frame`] can go on after [`Step::Wait`], and when
-    /// [`Engine::aside`] can after [`Aside::Wait`].
     fn fds(&self) -> [Option<BorrowedFd<'_>>; 2];
 
-    /// Whether its frames' size follows the size they are shown at. Its layout is then told
-    /// to the consumer when its decoder starts, not when it opens, so nothing is made for a
-    /// size that is never decoded.
     fn sized(&self) -> bool {
         false
     }
 
-    /// What shows the stream changed: the box its picture is drawn in (`None`: not known) or
-    /// whether frames are flowing (`live`: shown, playing, with the frame of its position out).
     fn resize(&mut self, _shown: Option<[u32; 2]>, _live: bool, _now: Ns) -> Resize {
         Resize::Nothing
     }
 
-    /// Work beside the frames (a decoder warming up at another size): what it waits for.
     fn aside(&mut self, _now: Ns) -> Aside {
         Aside::Nothing
     }
 
-    /// Nothing shows the stream: what the decoder holds goes. A `seek` brings it back.
     fn release(&mut self);
 }
 
-/// The media thread's ends.
 pub(crate) struct Ends {
     pub writer: StreamWriter,
     pub commands: Receiver<Command>,
@@ -192,8 +103,6 @@ pub(crate) struct Ends {
 
 enum Flow {
     Again,
-    /// Sleeps until the wake, the deadline, and — where it is waited for — the output of the
-    /// picture decoder, of the one warming up beside it, or of the sound decoder.
     Sleep {
         deadline: Option<Ns>,
         decoder: bool,
@@ -204,7 +113,6 @@ enum Flow {
 }
 
 struct Run {
-    /// The pictures' decoder; `None`: the source has no picture (sound alone), or it failed.
     engine: Option<Box<dyn Engine>>,
     sound: Option<Sound>,
     writer: StreamWriter,
@@ -213,57 +121,33 @@ struct Run {
     shared: Arc<Shared>,
     events: Events,
     clock: Arc<MediaClock>,
-    /// Where this thread stood the source (it opened, paused, sought, ended): the clock is
-    /// this thread's and holds this. `None`: the source runs and the clock tells where it is.
     stand: Option<MediaNs>,
     volume: f32,
     muted: bool,
-    /// What the user asked for: playing, or standing still.
     playing: bool,
-    /// The media's length on its own timeline, once known.
     length: Option<MediaNs>,
-    /// The clock reached the length, stopped there, and the component was told.
     ended: bool,
-    /// The decoder gave its last frame (since the last seek).
     exhausted: bool,
-    /// No frame of the position the source stands at has been published yet.
     still_owed: bool,
-    /// The source runs as soon as what it starts with is ready (the frame of its position, the
-    /// first sound).
     rolling: bool,
-    /// The decoder must be positioned at the clock's position before its next frame (a seek).
     jump: bool,
-    /// The decoder was given up (the stream is at rest, or nobody holds it): as `jump`, and
-    /// what was queued before is over.
     released: bool,
-    /// The memory being filled.
     have: Option<Memory>,
-    /// Since when the decoder has been asked for a frame and given nothing.
     waiting_since: Option<Ns>,
-    /// The decoder is in the middle of a frame: it is asked again at this time, not sooner. On
-    /// the real clock ([`real_ns`]): the moment is for the pipe to fill, whatever the media's
-    /// clock does (a test's virtual clock stands still while the test waits for that frame).
     soon: Option<Ns>,
     failed: bool,
-    /// The displayed size and whether frames were flowing, as the decoder was last told.
     size_seen: Option<[u32; 2]>,
     live_seen: bool,
-    /// The decoder's work beside the frames is asked again at this time, on the real clock as
-    /// `soon` is.
     aside_soon: Option<Ns>,
-    /// What the last turn saw, for the re-check before sleeping.
     shown_seen: bool,
     rest_seen: bool,
     gone_seen: bool,
     wants_memory: bool,
-    /// Turns of the loop so far (a thread at rest takes none).
     turns: u64,
     stuck_after: Ns,
-    /// Who asked to be told when this thread next has nothing left to do.
     settling: Vec<std::sync::mpsc::Sender<()>>,
 }
 
-/// The body of a source's media thread: opens `media` and plays it until the handle closes it.
 pub(crate) fn run(media: Media, options: Options, ends: Ends) {
     let Ends {
         writer,
@@ -325,8 +209,6 @@ pub(crate) fn run(media: Media, options: Options, ends: Ends) {
     run.set_state(State::Closed);
 }
 
-/// What an input played through `ffmpeg` is: its pictures' decoder (if it has pictures), what
-/// it is, and its sound's input when it has sound and there is a mixer to play it.
 type Opened = (Option<Box<dyn Engine>>, Info, Option<Input>);
 
 fn open_ffmpeg(input: Input, options: &Options) -> Result<Opened, Error> {
@@ -360,7 +242,6 @@ impl Run {
         }
     }
 
-    /// The state a source that has not ended shows.
     fn running_state(&self) -> State {
         if self.playing {
             State::Playing
@@ -369,13 +250,10 @@ impl Run {
         }
     }
 
-    /// Where the source is: where this thread stood it, else what its clock says.
     fn position(&self, now: Ns) -> MediaNs {
         self.stand.unwrap_or_else(|| self.clock.at(now))
     }
 
-    /// Stands the source at `at`: its sound stops being taken, and the clock is this thread's
-    /// until the source runs again.
     fn stand_at(&mut self, at: MediaNs) {
         if let Some(sound) = self.sound.as_mut() {
             sound.voice.set_playing(false);
@@ -459,14 +337,10 @@ impl Run {
         }
     }
 
-    /// `at` held to the media's length and the product's longest position.
     fn hold(&self, at: MediaNs) -> MediaNs {
         at.clamp(0, self.length.unwrap_or(MAX_POSITION).min(MAX_POSITION))
     }
 
-    /// Whether what the source starts with is there: the frame of its position, where it has
-    /// pictures (a source with sound does not wait for a picture nothing shows), and the first
-    /// sound in its voice.
     fn ready(&self) -> bool {
         let shown = self.writer.shown() && !self.writer.consumer_gone();
         let picture = !self.still_owed || self.engine.is_none() || (self.sound.is_some() && !shown);
@@ -477,8 +351,6 @@ impl Run {
         picture && sound
     }
 
-    /// The source should run from where it stands: now when what it starts with is ready, else
-    /// as soon as it is.
     fn start_clock(&mut self) {
         let wants = self.playing && !self.ended;
         self.rolling = wants && !self.ready();
@@ -541,8 +413,6 @@ impl Run {
         self.set_state(self.running_state());
     }
 
-    /// Another consumer shows the pictures from now on: the next frame is whole, and of the
-    /// position the source is at.
     fn attach(&mut self, writer: StreamWriter) {
         self.have = None;
         self.writer = writer;
@@ -560,7 +430,6 @@ impl Run {
         }
     }
 
-    /// The sound stopped or could not start: the source goes on silent, on this thread's clock.
     fn drop_sound(&mut self, why: String) {
         self.sound = None;
         if self.engine.is_none() {
@@ -576,7 +445,6 @@ impl Run {
         }
     }
 
-    /// The sound: its decoder's output into its voice, while the source plays or is about to.
     fn pump_sound(&mut self, now: Ns) -> SoundTurn {
         let (pos, wanted, patience) = (
             self.position(now),
@@ -820,7 +688,6 @@ impl Run {
         }
     }
 
-    /// Tries to publish the decoder's next frame. `Ok(true)`: something was done, look again.
     fn produce(&mut self, now: Ns, pos: MediaNs) -> Result<bool, Error> {
         let Some(engine) = self.engine.as_mut() else {
             return Ok(false);
@@ -899,8 +766,6 @@ impl Run {
         }
     }
 
-    /// Whether anything happened since the turn that decided to sleep: checked after the wake is
-    /// armed, so nothing sent in between is missed.
     fn pending(&self) -> bool {
         let gone = self.writer.consumer_gone();
         let resting = self.writer.resting();

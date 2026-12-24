@@ -1,9 +1,3 @@
-//! A face's demand in a spatial view carries the scale it is shown at (render's round 12, main's
-//! one-off in the 3D workstream's `spatial.rs`): the projected logical px per logical px of its
-//! content, in eighth octaves, sent at the camera's rest when it changed and never during a
-//! flight. Content decodes the face's pictures for it and measures drags on the face with it, so
-//! it must be close to exact (within 5 %), not a power of two.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
@@ -23,12 +17,9 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const KEY_S: u32 = 31;
 const XK_S: u32 = 0x73;
 const FOV: f32 = 1.05;
-/// The card's half extents: its smaller side is 100 logical px.
 const HALF: [f32; 3] = [100.0, 50.0, 10.0];
 const CARD_Y: f64 = -600.0;
 
-/// One output of 800 × 480 at scale 1; workspace C in 3D through a camera at `pos` looking north,
-/// a card upright at (0, −600, 150) facing it. `S` flies backwards.
 fn start(pos: DVec3) -> (StageHandle, ContentEnds, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -83,14 +74,11 @@ fn camera(stage: &mut StageHandle) -> Camera {
     p.camera.expect("a spatial view")
 }
 
-/// The card's exact projected scale from camera `c`: logical px on the output per logical px of
-/// its content (the output's scale is 1).
 fn projected(c: &Camera) -> f32 {
     let focal = Camera::from_yaw_pitch(c.pos, 0.0, 0.0, FOV, 0.5, 800.0 / 480.0).focal_px(480.0);
     focal / (c.pos.y - CARD_Y) as f32
 }
 
-/// The card's demands that came since the last call: their scales.
 fn demands(content: &mut ContentEnds, card: ItemId) -> Vec<f32> {
     let mut out = Vec::new();
     while let Some(ev) = content.ui_rx.recv() {

@@ -1,38 +1,3 @@
-//! A change to a part, proposed and previewed before it is accepted (Ailuros 04, **New part**).
-//!
-//! A part editor never edits the accepted [`History`] in place. Each operation a builder takes —
-//! add a datum plane, constrain a sketch on a chosen plane, extrude it, cut a hole, hold a face in
-//! the assembly, edit a dimension in the feature list — is one [`Change`]. [`preview`] applies it
-//! to a copy and evaluates the copy, and the [`Preview`] answers before anything is accepted:
-//!
-//! - **failed constraints**: every feature of the copy that fails, why, and the features that
-//!   depend on it ([`Failure`]);
-//! - **dependent mounts**: each place the part is fastened or held — every hole, where a screw or
-//!   a mate lands, and the face held in the assembly frame — and whether the change keeps it,
-//!   moves it (in the part's frame and in the assembly frame), adds it, or would lose it because
-//!   the feature it hangs on fails ([`MountChange`]);
-//! - the body's volume before and after.
-//!
-//! A preview with a failure is not acceptable ([`Preview::acceptable`]): the accepted history and
-//! its solid stay exactly as they were, and the copy is thrown away.
-//!
-//! **Removing a referenced edge or face** ([`Change::Remove`]) is never silent. Its preview lists
-//! the repair choices every dependent feature needs ([`Preview::repairs`]) and is not acceptable
-//! until each dependent has one: retarget it to another reference of the same role, or suppress
-//! it. Nothing is renumbered, so taking the accepted change back (the project's Undo) recovers
-//! every original feature identity.
-//!
-//! **Drawing on a plane** ([`Change::Drawing`], then one [`Change::Draw`] per command) keeps the
-//! drawing where its constraints put it. A command that leaves its constraints contradicting or
-//! repeating one another fails its preview by naming the set, and [`Preview::sketch_repairs`]
-//! lists the constraints whose suppression repairs it; choosing one previews the same command
-//! with it suppressed. A suppressed constraint is kept, so `restore kN` or the project's Undo
-//! takes the repair back.
-//!
-//! [`propose`] refuses a change the part cannot take at all — a plane that is not a plane, a
-//! parameter the feature never reads, a number in the wrong unit, a second body — by name, before
-//! any evaluation. A refusal changes nothing.
-
 use std::fmt;
 
 use super::history::{
@@ -42,104 +7,67 @@ use super::history::{
 };
 use super::sketch::{self, Op};
 
-/// The faces of the body a hole may start on.
 pub const HOLE_FACES: [&str; 2] = ["top", "bottom"];
-/// The faces of the body that may be held in the assembly frame.
 pub const HELD_FACES: [&str; 6] = ["bottom", "top", "left", "right", "front", "back"];
-/// The vertical edges of the body a chamfer may break.
 pub const CHAMFER_EDGES: [&str; 4] = ["left-front", "left-back", "right-front", "right-back"];
 
-/// One operation of the part editor.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    /// A datum plane parallel to the part's base, `offset` above it (millimetres).
     Plane { offset: Parameter },
-    /// The part's rectangular profile on the chosen datum `plane`, constrained by its `width` and
-    /// `depth` and centred on the part's axis, so it is symmetric about both and has no freedom
-    /// left once the two distances are given.
     Sketch {
         plane: FeatureId,
         width: Parameter,
         depth: Parameter,
     },
-    /// The part's body: the sketch's profile extruded `height` up from its plane.
     Extrude { height: Parameter },
-    /// A round through hole drilled into the body's `face` (`top` or `bottom`), its centre at
-    /// (`x`, `y`) in the part's frame.
     Hole {
         face: String,
         diameter: Parameter,
         x: Parameter,
         y: Parameter,
     },
-    /// One face of the body held at a coordinate of the assembly frame (millimetres).
     Hold { face: String, at_mm: [f64; 3] },
-    /// One parameter of one feature in the list set to a number with its unit, or to the name of
-    /// a dimension that drives it.
     Parameter {
         feature: FeatureId,
         name: String,
         value: Parameter,
     },
-    /// A named dimension of the part set to a number with its unit, created when it is new. Every
-    /// parameter that names it follows it.
     Dimension { name: String, value: Parameter },
-    /// A chamfer of `distance` on one vertical `edge` of the body (`left-front`, …).
     Chamfer { edge: String, distance: Parameter },
-    /// `reference` removed from the part, with the repair chosen for each feature that depended
-    /// on it. Acceptable only once every dependent has one.
     Remove {
         reference: Reference,
         repairs: Vec<RepairChoice>,
     },
-    /// An empty drawing on the chosen datum `plane`, to draw lines, arcs and circles on.
     Drawing { plane: FeatureId },
-    /// One edit of the drawing feature `drawing`, with the constraints chosen as repairs
-    /// suppressed (0-based) when the edit makes its constraints conflict.
     Draw {
         drawing: FeatureId,
         op: Op,
         suppress: Vec<usize>,
     },
-    /// A solid feature as a builder types it ([`parse_solid`]): a named datum, an extrusion or
-    /// revolution of a drawing, a Boolean of two bodies, a hole, round, chamfer, shell, pattern
-    /// or mirror on any body, a section, a sheet or a flange. Named `name` when one is given.
     Feature {
         kind: FeatureKind,
         inputs: Vec<Reference>,
         parameters: std::collections::BTreeMap<String, Parameter>,
         name: Option<String>,
     },
-    /// The name of a feature set or changed. References stay by identity.
     Name { feature: FeatureId, name: String },
-    /// A feature suppressed (`suppressed`) or restored. Its dependents fail by naming it until it
-    /// is restored or they are repaired.
     Suppress { feature: FeatureId, suppressed: bool },
-    /// A feature moved in the order: before `before`, or to the end when `None`. A feature that
-    /// then reads one after it fails by saying so.
     Reorder {
         feature: FeatureId,
         before: Option<FeatureId>,
     },
-    /// `change` made, its new features placed before `before` instead of at the end.
     Insert {
         before: FeatureId,
         change: Box<Change>,
     },
-    /// The builder's choice among the descendants of a split face, journaled in
-    /// [`History::choices`]: a point on the chosen descendant, or `None` to clear it.
     Choose {
         reference: Reference,
         at_mm: Option<[f64; 3]>,
     },
-    /// A foreign solid read from a STEP file, added as a new base body named `name`
-    /// ([`FeatureKind::Import`]) that later features build on.
     Import {
         name: String,
         imported: super::exchange::Imported,
     },
-    /// A new version of the file the import `feature` read: its record replaced under the same
-    /// identity, so every later feature stays on it and is rebuilt against the new solid.
     Reimport {
         feature: FeatureId,
         imported: super::exchange::Imported,
@@ -268,8 +196,6 @@ impl fmt::Display for Change {
     }
 }
 
-/// A repair choice as a builder reads and types it: `suppress feature 5` or
-/// `retarget feature 5 to 3/edge:right-front`.
 pub fn repair_text(choice: &RepairChoice) -> String {
     match choice {
         RepairChoice::Suppress { feature } => format!("suppress {feature}"),
@@ -277,10 +203,6 @@ pub fn repair_text(choice: &RepairChoice) -> String {
     }
 }
 
-/// One feature edit as a builder types it: `2/width_mm=100 mm` sets a parameter of feature 2 (the
-/// unit suffix may be left off the name, `2/width=100`), and `width_mm=100 mm` sets a named
-/// dimension of the part, in the unit it already has, millimetres when it is new. The value is
-/// read in the parameter's own unit: a number in another unit is refused, never converted.
 pub fn parse_edit(history: &History, text: &str) -> Result<Change, Error> {
     let refuse = || Error::Refused {
         reason: format!(
@@ -331,7 +253,6 @@ pub fn parse_edit(history: &History, text: &str) -> Result<Change, Error> {
     }
 }
 
-/// A reference as a builder types it, exactly as the editor shows it: `3/edge:left-front`.
 pub fn parse_reference(text: &str) -> Result<Reference, Error> {
     let text = text.trim();
     let refuse = || Error::Refused {
@@ -350,8 +271,6 @@ pub fn parse_reference(text: &str) -> Result<Reference, Error> {
     Ok(Reference::new(FeatureId(feature), role, tag))
 }
 
-/// A part history to start a new part from: a name and its base datum plane at z = 0, so a
-/// builder can choose a plane before anything else.
 pub fn new_part(name: &str) -> Result<History, Error> {
     let mut history = History {
         name: Some(name.to_owned()),
@@ -367,8 +286,6 @@ pub fn new_part(name: &str) -> Result<History, Error> {
     Ok(history)
 }
 
-/// `history` with `change` applied, without evaluating it. A change the part cannot take is
-/// refused by name and nothing is changed.
 pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
     let mut next = history.clone();
     match change {
@@ -809,7 +726,6 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
     Ok(next)
 }
 
-/// Where `feature` stands in the order.
 fn position(history: &History, feature: FeatureId) -> Result<usize, Error> {
     history
         .features
@@ -820,13 +736,9 @@ fn position(history: &History, feature: FeatureId) -> Result<usize, Error> {
         })
 }
 
-/// The help `Feature order` shows: what [`parse_order`] reads.
 pub const ORDER_HELP: &str = "Type one of: suppress FEATURE · restore FEATURE · move FEATURE \
      before FEATURE · move FEATURE to end · insert before FEATURE SOLID-COMMAND";
 
-/// One change to the order of the features as a builder types it ([`ORDER_HELP`]), features by
-/// number or name: suppress or restore one, move one before another or to the end, or insert a
-/// solid command ([`parse_solid`]) before a feature instead of at the end.
 pub fn parse_order(history: &History, text: &str) -> Result<Change, Error> {
     let refuse = || Error::Refused {
         reason: ORDER_HELP.to_owned(),
@@ -853,7 +765,6 @@ pub fn parse_order(history: &History, text: &str) -> Result<Change, Error> {
     }
 }
 
-/// A drawing's value in `unit`: its own number, or the part dimension it names.
 pub fn drawing_value(history: &History, p: &Parameter, unit: &str) -> Result<f64, String> {
     let (value, found) = match p.drives() {
         None => (p.value, p.unit.as_str()),
@@ -871,8 +782,6 @@ pub fn drawing_value(history: &History, p: &Parameter, unit: &str) -> Result<f64
     Ok(value)
 }
 
-/// The constraints whose suppression would let a [`Change::Draw`] be accepted: the repairs of the
-/// conflict the edit leaves in its drawing, less those already chosen. Empty for any other change.
 pub fn sketch_repairs(candidate: &History, change: &Change) -> Vec<usize> {
     let Change::Draw {
         drawing, suppress, ..
@@ -897,8 +806,6 @@ pub fn sketch_repairs(candidate: &History, change: &Change) -> Vec<usize> {
     }
 }
 
-/// The repair choices `change` still needs before it can be accepted: for a removal, every
-/// choice offered for a dependent that has none chosen yet; for any other change, none.
 pub fn repairs_needed(history: &History, change: &Change) -> Vec<RepairChoice> {
     let Change::Remove { reference, repairs } = change else {
         return Vec::new();
@@ -913,16 +820,11 @@ pub fn repairs_needed(history: &History, change: &Change) -> Vec<RepairChoice> {
     }
 }
 
-/// Where the part is fastened or held: a hole or the face held in the assembly frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mount {
-    /// The persistent reference the mount hangs on.
     pub reference: Reference,
-    /// What it is, as a builder reads it: `hole Ø10 mm` or `held left face`.
     pub what: String,
-    /// Its representative point in the part's own frame, millimetres.
     pub local_mm: [f64; 3],
-    /// The same point in the assembly frame, millimetres.
     pub assembly_mm: [f64; 3],
 }
 
@@ -939,7 +841,6 @@ impl fmt::Display for Mount {
     }
 }
 
-/// Every mount of an evaluated part: each hole at its axis' mid height, then the held face.
 pub fn mounts(history: &History, built: &Built) -> Vec<Mount> {
     let mut out = Vec::new();
     for hole in &built.solid.holes {
@@ -980,16 +881,11 @@ pub fn mounts(history: &History, built: &Built) -> Vec<Mount> {
     out
 }
 
-/// What a change does to one mount.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MountChange {
-    /// Same reference, same place in both frames.
     Kept(Mount),
-    /// Same reference, another place in at least one frame.
     Moved { before: Mount, after: Mount },
-    /// A mount the change adds.
     Added(Mount),
-    /// A mount the change would lose: the feature it hangs on fails or no longer publishes it.
     Lost { before: Mount, why: String },
 }
 
@@ -1021,34 +917,22 @@ impl fmt::Display for MountChange {
     }
 }
 
-/// What accepting a change would do, computed before it is accepted.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preview {
-    /// The change previewed.
     pub change: Change,
-    /// The history the change would leave: what accepting saves.
     pub candidate: History,
-    /// The accepted part as it stands, evaluated; `None` when it does not evaluate itself.
     pub before: Option<Built>,
-    /// The candidate evaluated, or every failed constraint with its dependents.
     pub after: Result<Built, Vec<Failure>>,
-    /// What the change does to each mount.
     pub mounts: Vec<MountChange>,
-    /// The repair choices still to be made, one of them for each dependent of a removed
-    /// reference; empty for any other change.
     pub repairs: Vec<RepairChoice>,
-    /// For a drawing edit whose constraints conflict, the constraints (0-based) one of which to
-    /// suppress; empty otherwise.
     pub sketch_repairs: Vec<usize>,
 }
 
 impl Preview {
-    /// Whether the change may be accepted: every feature of the candidate evaluates.
     pub fn acceptable(&self) -> bool {
         self.after.is_ok()
     }
 
-    /// The failed constraints, empty when the change is acceptable.
     pub fn failures(&self) -> &[Failure] {
         match &self.after {
             Ok(_) => &[],
@@ -1056,7 +940,6 @@ impl Preview {
         }
     }
 
-    /// The mounts that depend on a failing feature or that the change would remove.
     pub fn lost(&self) -> Vec<&MountChange> {
         self.mounts
             .iter()
@@ -1064,8 +947,6 @@ impl Preview {
             .collect()
     }
 
-    /// The body's volume after the change, mm³, when the candidate is the plain plate, whose
-    /// closed form is known here. Any other part's volume is the kernel's to evaluate.
     pub fn volume_after_mm3(&self) -> Option<f64> {
         self.after
             .as_ref()
@@ -1138,14 +1019,10 @@ impl fmt::Display for Preview {
     }
 }
 
-/// Applies `change` to a copy of `accepted`, evaluates it and compares its mounts with the
-/// accepted part's. Nothing is accepted here.
 pub fn preview(accepted: &History, change: &Change) -> Result<Preview, Error> {
     preview_by(accepted, change, &mut evaluate)
 }
 
-/// [`preview`], evaluating both parts through `rebuilds`, so the features a change leaves alone
-/// come from its checkpoints.
 pub fn preview_with(
     accepted: &History,
     change: &Change,
@@ -1228,15 +1105,12 @@ fn preview_by(
 }
 
 impl Mount {
-    /// Whether `other` is this mount before or after a change: the same reference, and both holes
-    /// or both the held face, so a held face and a hole never stand for each other.
     fn same_mount(&self, other: &Mount) -> bool {
         self.reference == other.reference
             && self.what.starts_with("held") == other.what.starts_with("held")
     }
 }
 
-/// The kinds [`Change::Feature`] adds: every solid feature beyond the plate's own controls.
 pub const SOLID_KINDS: [FeatureKind; 16] = [
     FeatureKind::DatumPlane,
     FeatureKind::DatumAxis,
@@ -1256,7 +1130,6 @@ pub const SOLID_KINDS: [FeatureKind; 16] = [
     FeatureKind::Flange,
 ];
 
-/// Refuses a malformed name, or one that already names another feature.
 fn check_name(history: &History, feature: Option<FeatureId>, name: &str) -> Result<(), Error> {
     if !valid_name(name) {
         return Err(Error::Refused {
@@ -1276,7 +1149,6 @@ fn check_name(history: &History, feature: Option<FeatureId>, name: &str) -> Resu
     Ok(())
 }
 
-/// The words of a solid command, read left to right.
 struct Words<'a> {
     items: Vec<&'a str>,
     at: usize,
@@ -1300,7 +1172,6 @@ impl<'a> Words<'a> {
         Ok(word)
     }
 
-    /// A value in `unit`: `20`, `20mm`, `20 mm` or the name of a dimension.
     fn value(&mut self, what: &str, unit: &str) -> Result<Parameter, Error> {
         let word = self.next(what)?;
         if self.items.get(self.at) == Some(&unit) {
@@ -1309,7 +1180,6 @@ impl<'a> Words<'a> {
         Parameter::typed(word, unit)
     }
 
-    /// `x,y` or `x,y,z` in millimetres.
     fn coordinates(&mut self, what: &str, count: usize) -> Result<Vec<Parameter>, Error> {
         let word = self.next(what)?;
         let word = word.strip_suffix("mm").unwrap_or(word);
@@ -1321,14 +1191,11 @@ impl<'a> Words<'a> {
         parts.iter().map(|p| Parameter::typed(p, "mm")).collect()
     }
 
-    /// A feature by its number or its name.
     fn feature(&mut self, history: &History, what: &str) -> Result<FeatureId, Error> {
         let word = self.next(what)?;
         feature_named(history, word)
     }
 
-    /// A reference as the part shows it, its feature by number or by name: `7/face:top`,
-    /// `boss/edge:p3`.
     fn reference(&mut self, history: &History, what: &str) -> Result<Reference, Error> {
         let word = self.next(what)?;
         let (feature, rest) = word
@@ -1338,7 +1205,6 @@ impl<'a> Words<'a> {
         parse_reference(&format!("{}/{rest}", id.0))
     }
 
-    /// The optional words after the fixed ones: each of `keys` at most once, with its value.
     fn options(&mut self, keys: &[&str]) -> Result<Vec<(&'a str, &'a str)>, Error> {
         let mut out: Vec<(&'a str, &'a str)> = Vec::new();
         while self.at < self.items.len() {
@@ -1371,7 +1237,6 @@ impl<'a> Words<'a> {
     }
 }
 
-/// How `Solid command` reads, for a refusal to show.
 pub const SOLID_HELP: &str = "Type one of: datum plane NAME [at x,y,z] [tilt DEG] [turn DEG] · \
      datum axis NAME [at x,y,z] [tilt DEG] [turn DEG] · extrude DRAWING HEIGHT [scale S] [as NAME] \
      · revolve DRAWING about AXIS|eN [DEG] [as NAME] · union|subtract|intersect BODY TOOL \
@@ -1380,7 +1245,6 @@ pub const SOLID_HELP: &str = "Type one of: datum plane NAME [at x,y,z] [tilt DEG
      section PLANE [OFFSET] [as NAME] · sheet PLANE thickness MM width MM length MM k K \
      [as NAME] · flange SHEET length MM radius MM angle DEG · name FEATURE NAME";
 
-/// A feature by its number (`7`, `feature 7` is typed `7`) or by the name a builder gave it.
 pub fn feature_named(history: &History, word: &str) -> Result<FeatureId, Error> {
     let word = word.trim();
     if let Ok(n) = word.parse::<u32>() {
@@ -1394,10 +1258,6 @@ pub fn feature_named(history: &History, word: &str) -> Result<FeatureId, Error> 
     })
 }
 
-/// One solid feature as a builder types it into `Solid command` ([`SOLID_HELP`]): features and
-/// bodies by number or by name, references as the part shows them (`7/face:top`, a name in place
-/// of the number allowed), lengths in mm and angles in degrees unless a dimension's name drives
-/// them. Nothing is evaluated here; [`preview`] evaluates the change.
 pub fn parse_solid(history: &History, text: &str) -> Result<Change, Error> {
     let mut w = Words {
         items: text.split_whitespace().collect(),
@@ -1642,12 +1502,10 @@ pub fn parse_solid(history: &History, text: &str) -> Result<Change, Error> {
     })
 }
 
-/// The live feature `id`, when it exists and is not suppressed.
 fn live(history: &History, id: FeatureId) -> Option<&super::history::Feature> {
     history.feature(id).filter(|f| !f.suppressed)
 }
 
-/// The part's one live feature of `kind`, when it has one.
 fn only(history: &History, kind: FeatureKind) -> Option<FeatureId> {
     history
         .features
@@ -1656,15 +1514,12 @@ fn only(history: &History, kind: FeatureKind) -> Option<FeatureId> {
         .map(|f| f.id)
 }
 
-/// The extrusion that is the part's body, or why there is none yet.
 fn body_of(history: &History) -> Result<FeatureId, Error> {
     only(history, FeatureKind::Extrude).ok_or_else(|| Error::Refused {
         reason: "the part has no body yet: constrain a sketch and extrude it first".into(),
     })
 }
 
-/// Refuses a literal in another unit than the one `kind` reads `name` in. A driven parameter
-/// carries the unit it is asked in and is checked against its dimension when evaluated.
 fn unit_of(kind: FeatureKind, name: &str, value: &Parameter) -> Result<(), Error> {
     let Some((_, unit)) = kind.parameter(name) else {
         return Err(Error::Unknown {
@@ -1680,7 +1535,6 @@ fn unit_of(kind: FeatureKind, name: &str, value: &Parameter) -> Result<(), Error
     Ok(())
 }
 
-/// A parameter as typed: the dimension's name, or the number with its unit.
 fn shown(value: &Parameter) -> String {
     match value.drives() {
         Some(name) => name.to_owned(),
@@ -1692,12 +1546,10 @@ fn same(a: [f64; 3], b: [f64; 3]) -> bool {
     a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-9)
 }
 
-/// A coordinate triple as `(x, y, z)`.
 fn point(p: [f64; 3]) -> String {
     format!("({}, {}, {})", number(p[0]), number(p[1]), number(p[2]))
 }
 
-/// A length or volume as a builder reads it: at most four decimals, no trailing zeros, never `-0`.
 pub fn number(value: f64) -> String {
     let text = format!("{value:.4}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -1712,7 +1564,6 @@ pub fn number(value: f64) -> String {
 mod tests {
     use super::*;
 
-    /// A feature edit reads a parameter in its own unit, or a named dimension in the one it has.
     #[test]
     fn feature_edits_read_as_the_editor_writes_them() {
         let mut part = new_part("p").unwrap();
@@ -1748,7 +1599,6 @@ mod tests {
         );
     }
 
-    /// A reference is typed exactly as the editor shows it, and a repair is shown as it is typed.
     #[test]
     fn references_and_repairs_read_as_the_editor_writes_them() {
         let edge = Reference::new(FeatureId(3), "edge", "left-front");

@@ -1,30 +1,3 @@
-//! Running a Stage on its own thread, with no GPU, for tests of the Stage and Content together
-//! (DECISIONS.md D-60).
-//!
-//! ```no_run
-//! use lince_stage::harness::{NullStageConfig, spawn_null};
-//! use lince_stage::shell::placements::{Authority, Pose};
-//!
-//! let (stage_ends, content_ends, _dynamics_ends) = lince_wire::channels().unwrap();
-//! let (mut stage, grants, item) = spawn_null(NullStageConfig::default(), stage_ends, |stage| {
-//!     let ws = stage.add_workspace();
-//!     let view = stage.add_view(0, ws);
-//!     stage.set_camera(view, [0.0, 0.0], 1.0);
-//!     stage.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 40.0, 0.0], 0xFF20_2020, Authority::Authored)
-//! })
-//! .unwrap();
-//! // Move `content_ends` and `grants` to the Content thread under test; it receives
-//! // `UiEvent::Configure` and `UiEvent::Demand` for `item` and answers with transactions.
-//! let probe = stage.probe(0).unwrap(); // what view 0 draws
-//! let report = stage.stop().unwrap();
-//! # let _ = (content_ends, grants, item, probe, report);
-//! ```
-//!
-//! The Stage thread runs the real loop on the null host: frames are composed at their latch for
-//! their virtual vblank and complete at once; transactions, demand, damage, draw lists, the free
-//! ring, clocks and input routing behave as on a device. A raster worker runs beside it, so text
-//! becomes "present" as it would with a GPU.
-
 use crate::host::headless::HeadlessOutput;
 use crate::host::null::NullHost;
 use crate::stage::proto::{StageCtl, ViewProbe};
@@ -39,23 +12,15 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// Configuration of a Stage with no GPU.
 #[derive(Clone, Debug)]
 pub struct NullStageConfig {
-    /// The outputs: their size, refresh and phase. A fast refresh keeps tests short.
     pub outputs: Vec<HeadlessOutput>,
     pub stage: StageConfig,
-    /// The fonts the raster worker scales; must be the database Content shapes with.
     pub fonts: Option<Arc<FontDb>>,
-    /// A test's virtual clock (shell's DS-79), installed on the Stage thread before anything there
-    /// reads the time: the host's vblank grid, the frame clocks and every time of the Stage's life
-    /// follow it from the start (DS-82). Installed later, in `setup`, the grid would be anchored to
-    /// the real time the host was made at, a load-dependent distance from the clock's.
     pub clock: Option<Arc<lince_wire::time::test_clock::VirtualClock>>,
 }
 
 impl Default for NullStageConfig {
-    /// One output of 800 × 480 at 240 Hz; the UI face; the real clock.
     fn default() -> Self {
         NullStageConfig {
             outputs: vec![HeadlessOutput {
@@ -73,11 +38,9 @@ impl Default for NullStageConfig {
     }
 }
 
-/// A running Stage thread.
 #[derive(Debug)]
 pub struct StageHandle {
     ctl: Sender<StageCtl>,
-    /// Number of outputs.
     outputs: usize,
     pub status: Arc<StageStatus>,
     pub stats: Arc<ThreadStats>,
@@ -86,12 +49,10 @@ pub struct StageHandle {
 }
 
 impl StageHandle {
-    /// Sends a control message (input, camera, redraw...) to the Stage.
     pub fn send(&mut self, ctl: StageCtl) {
         self.ctl.send(ctl);
     }
 
-    /// Polls `pred` every millisecond until it holds or `timeout` passes.
     pub fn wait_until(&self, timeout: Duration, pred: impl Fn(&StageStatus) -> bool) -> bool {
         let deadline = Instant::now() + timeout;
         loop {
@@ -105,25 +66,18 @@ impl StageHandle {
         }
     }
 
-    /// What view `view` draws now. `None` if the Stage did not answer within 30 s: tests run at
-    /// idle priority beside builds and the owner's desktop, where the Stage thread can wait for a
-    /// CPU for well over a second.
     pub fn probe(&mut self, view: u32) -> Option<ViewProbe> {
         let (tx, rx) = mpsc::channel();
         self.ctl.send(StageCtl::Probe { view, reply: tx });
         rx.recv_timeout(Duration::from_secs(30)).ok()
     }
 
-    /// Moves a test's virtual clock on by `ns` through the Stage (`StageCtl::StepClock`, render's
-    /// DR-78), which handles everything due on the way at its own time; returns once it has, or
-    /// `false` if the Stage did not answer within 30 s.
     pub fn step_clock(&mut self, ns: u64) -> bool {
         let (tx, rx) = mpsc::channel();
         self.ctl.send(StageCtl::StepClock { ns, reply: tx });
         rx.recv_timeout(Duration::from_secs(30)).is_ok()
     }
 
-    /// Waits until every output is idle and stays idle for `quiet`.
     pub fn settle(&self, quiet: Duration, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let outputs = self.outputs;
@@ -157,8 +111,6 @@ impl StageHandle {
         }
     }
 
-    /// Stops the Stage (and the raster worker) and returns its report. The Stage also sends
-    /// `UiEvent::Stop` to Content and `DynCmd::Stop` to Dynamics.
     pub fn stop(mut self) -> Result<StageReport, String> {
         self.ctl.send(StageCtl::Stop);
         let report = self
@@ -186,9 +138,6 @@ impl Drop for StageHandle {
     }
 }
 
-/// Starts a Stage with no GPU on its own thread. `setup` runs on the Stage thread before the loop
-/// starts — build workspaces, views and items there — and its result is returned with the grants
-/// Content needs to write its prims and tables.
 pub fn spawn_null<R, F>(
     cfg: NullStageConfig,
     ends: StageEnds,
@@ -203,8 +152,6 @@ where
     })
 }
 
-/// [`spawn_null`] with a protocol front end in the loop: `setup` also returns the extension the
-/// Stage runs with (`Stage::run_with`), made on the Stage thread.
 pub fn spawn_null_with<R, E, F>(
     cfg: NullStageConfig,
     ends: StageEnds,

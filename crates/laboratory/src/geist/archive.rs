@@ -1,5 +1,3 @@
-//! Host-side adoption. The owner of the live source supplies it again, plus a grant
-//! predicate evaluated at the publication boundary. A capture is never an authority.
 use super::adoption::{Branch, Manifest, Product, Proposal};
 use super::worker::{Capture, Evidence, Subject};
 use super::{Digest, digest, encode};
@@ -13,7 +11,6 @@ pub struct Selection {
 }
 
 impl Capture {
-    /// An initial viewing position is never itself permission to publish.
     pub fn initial_selection(&self) -> usize {
         match &self.report.evidence {
             Evidence::Wind(w) => w.frontier.first().copied().unwrap_or(0),
@@ -293,8 +290,6 @@ pub fn reopen(branch: &Branch<'_>, root: Digest) -> Result<Capture, String> {
     Ok(capture)
 }
 
-/// A public view is constructed from a small allow list. It has neither digests that can
-/// be used as private lookup keys nor generated text, observations, positions or actor IDs.
 pub fn public_view(capture: &Capture) -> Result<Vec<u8>, String> {
     encode(&serde_json::json!({
         "version": 1, "outcome": capture.input.draft.outcome,

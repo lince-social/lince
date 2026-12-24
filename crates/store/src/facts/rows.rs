@@ -18,10 +18,6 @@ use crate::{
 const POSITION_PAGE: &str =
     "SELECT rowid AS position, * FROM fact WHERE rowid > ? ORDER BY rowid LIMIT ?";
 
-/// Checks for a fact in the caller's transaction.
-///
-/// # Errors
-/// Returns an error if the query fails.
 pub async fn exists(tx: &mut Transaction<'_, Sqlite>, uid: &str) -> Result<bool, StoreError> {
     Ok(query("SELECT 1 FROM fact WHERE uid = ?")
         .bind(uid)
@@ -30,10 +26,6 @@ pub async fn exists(tx: &mut Transaction<'_, Sqlite>, uid: &str) -> Result<bool,
         .is_some())
 }
 
-/// Returns the latest chain hash, or `genesis` for an empty chain.
-///
-/// # Errors
-/// Returns an error if the chain head cannot be read.
 pub async fn last_hash(tx: &mut Transaction<'_, Sqlite>) -> Result<String, StoreError> {
     Ok(
         query_scalar("SELECT hash FROM fact ORDER BY rowid DESC LIMIT 1")
@@ -43,10 +35,6 @@ pub async fn last_hash(tx: &mut Transaction<'_, Sqlite>) -> Result<String, Store
     )
 }
 
-/// Inserts a sealed fact and logs locally produced changes in the same transaction.
-///
-/// # Errors
-/// Returns an error if the fact or its local change cannot be written.
 pub async fn insert(tx: &mut Transaction<'_, Sqlite>, fact: &Fact) -> Result<(), StoreError> {
     let (mantissa, scale) = decimal_columns(fact.delta);
     query(
@@ -82,15 +70,10 @@ pub async fn insert(tx: &mut Transaction<'_, Sqlite>, fact: &Fact) -> Result<(),
     Ok(())
 }
 
-/// The value, time, and attribution needed to display a fact.
 pub struct Summary {
-    /// Exact signed change in quantity.
     pub delta: DecimalValue,
-    /// Fact timestamp.
     pub at: DateTime<Utc>,
-    /// Actor identity, when recorded.
     pub actor_uid: Option<String>,
-    /// Type and optional identity of the event that produced the fact.
     pub cause: Cause,
 }
 
@@ -156,10 +139,6 @@ fn json_error(error: serde_json::Error) -> StoreError {
     StoreError::Protocol(error.to_string())
 }
 
-/// Pages local facts by increasing database position.
-///
-/// # Errors
-/// Returns an error if the query or fact decoding fails.
 pub async fn after_position(
     pool: &SqlitePool,
     after: i64,
@@ -173,10 +152,6 @@ pub async fn after_position(
         .await
 }
 
-/// Pages local facts with the commit sequence, when known, for each fact.
-///
-/// # Errors
-/// Returns an error if the query or fact decoding fails.
 pub async fn after_position_with_commits(
     pool: &SqlitePool,
     after: i64,
@@ -196,18 +171,10 @@ pub async fn after_position_with_commits(
         .await
 }
 
-/// Reads a fact, preferring the retained original over the local copy.
-///
-/// # Errors
-/// Returns an error if either representation cannot be queried or decoded.
 pub async fn get(pool: &SqlitePool, uid: &str) -> Result<Option<Fact>, StoreError> {
     get_on(&mut *pool.acquire().await?, uid).await
 }
 
-/// Reads the original or local fact on the caller's connection.
-///
-/// # Errors
-/// Returns an error if either representation cannot be queried or decoded.
 pub async fn get_on(
     connection: &mut SqliteConnection,
     uid: &str,
@@ -223,10 +190,6 @@ pub async fn get_on(
     local_fact_on(connection, uid).await
 }
 
-/// Attaches the original sealed evidence and its source to a local fact identity.
-///
-/// # Errors
-/// Returns an error for a conflicting original or failed encoding or storage.
 pub async fn retain_origin(
     tx: &mut Transaction<'_, Sqlite>,
     fact: &Fact,
@@ -256,10 +219,6 @@ pub async fn retain_origin(
     Ok(())
 }
 
-/// Reads the local copy in the caller's transaction, without using retained origin data.
-///
-/// # Errors
-/// Returns an error if the query or fact decoding fails.
 pub async fn get_in_transaction(
     tx: &mut Transaction<'_, Sqlite>,
     uid: &str,
@@ -278,10 +237,6 @@ async fn local_fact_on(
         .await
 }
 
-/// Reads the actor on the record's earliest local fact, when present.
-///
-/// # Errors
-/// Returns an error if the actor query fails.
 pub async fn creator_uid(
     pool: &SqlitePool,
     record_uid: &str,
@@ -293,10 +248,6 @@ pub async fn creator_uid(
         .map(Option::flatten)
 }
 
-/// Lists a record's latest local facts in reverse database order.
-///
-/// # Errors
-/// Returns an error if the query or fact decoding fails.
 pub async fn for_record(
     pool: &SqlitePool,
     record_uid: &str,
@@ -310,10 +261,6 @@ pub async fn for_record(
         .await
 }
 
-/// Groups latest fact summaries by record, applying the same limit to each record.
-///
-/// # Errors
-/// Returns an error if encoding, querying, or summary decoding fails.
 pub async fn summaries_for_records(
     pool: &SqlitePool,
     records: &[&str],

@@ -1,24 +1,3 @@
-//! The Ailuros tool-adapter checks (Authoring, "Choose and qualify tools"; Performance, "Stop").
-//!
-//! Nearly nothing here starts KiCad, ngspice, Icarus, OpenROAD or Cargo, and nearly nothing here
-//! needs them: every rule the Record names is a **decision** the adapter layer takes before or
-//! after the program runs, and each one is driven directly. `worker_failure`'s cases — a missing
-//! provider, oversized output, cancellation, malformed output and revocation between completion
-//! and adoption — are exercised by running [`lince_worker::tool::run`] and
-//! [`lince_worker::tool::interpret`] against made-up [`ToolReport`]s and staged bytes, so the
-//! assertions hold on a machine with no delegated cgroup and no tool installed.
-//!
-//! Those made-up reports are now the **real** shape the launcher produces for a tool
-//! ([`lince_worker::launcher::Launcher::run_tool`]): any exit the tool reached completes, carrying
-//! the number it exited with, and the captured standard output arrives as bytes with a flag
-//! saying whether it was cut. Every rule here is therefore re-proved against the path the tool
-//! actually takes, not against the method protocol it never spoke.
-//!
-//! The one case that needs a real child is a hung child, which fixture B53 already covers from
-//! the registered-method side (`tests/b53.rs`); this file asserts the budget arithmetic of a
-//! cancellation, that no queued job starts after one, and — on a kernel that can hold it, loudly
-//! skipped where it cannot — that one whole dispatch really goes through the confining shim.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -51,8 +30,6 @@ use lince_worker::{
 };
 
 
-/// The divider netlist of Ailuros 10, as `kicad-cli sch export netlist --format kicadxml` writes
-/// it: three nets and seven component terminals.
 const DIVIDER_NETLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <export version="E">
   <design>
@@ -81,7 +58,6 @@ const DIVIDER_NETLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </export>
 "#;
 
-/// The Record's `divider.cir`, verbatim: it carries its own control section.
 const DIVIDER_CIR: &str = "Divider operating point\n\
                            Vtest VIN 0 DC 5\n\
                            R1 VIN SENSE 1k\n\
@@ -94,7 +70,6 @@ const DIVIDER_CIR: &str = "Divider operating point\n\
                            .endc\n\
                            .end\n";
 
-/// A `pcb drc --schematic-parity` text report with one violation.
 const DRC_REPORT: &str = "** Drc report for divider.kicad_pcb **\n\
                           ** Created on 2026-12-16 **\n\
                           \n\
@@ -112,7 +87,6 @@ fn sealed(name: &str, bytes: &[u8]) -> Input {
     Input::Sealed(SealedBlob::from_bytes(name, bytes).expect("sealed memory"))
 }
 
-/// Every declared input handle of `adapter`, each holding the same placeholder bytes.
 fn every_input(adapter: &Adapter) -> BTreeMap<&'static str, Input> {
     adapter
         .inputs
@@ -132,7 +106,6 @@ fn choices_for(adapter: &Adapter) -> BTreeMap<&'static str, &'static str> {
         .collect()
 }
 
-/// Every limit held by the kernel: what a confined worker reports.
 fn all_held() -> Enforcement {
     let kernel = Hold::Kernel("held in this test".into());
     Enforcement {
@@ -147,8 +120,6 @@ fn all_held() -> Enforcement {
     }
 }
 
-/// What the launcher reports for a tool that reached an exit of its own. **Any exit completes**,
-/// zero or not: reading the number is this layer's decision, which is what these tests drive.
 fn exited(status: i32) -> Outcome {
     Outcome::Completed(JobResult::Tool {
         status,
@@ -156,9 +127,6 @@ fn exited(status: i32) -> Outcome {
     })
 }
 
-/// One tool report as [`Launcher::run_tool`](lince_worker::launcher::Launcher::run_tool) makes
-/// them: the outcome, what the kernel held, the status that goes with the outcome, and nothing
-/// captured. A test that needs captured text or a staged listing sets those fields itself.
 fn report_of(outcome: Outcome, enforcement: Option<Enforcement>) -> ToolReport {
     let status = match &outcome {
         Outcome::Completed(JobResult::Tool { status, .. }) => Some(*status),
@@ -180,8 +148,6 @@ fn report_of(outcome: Outcome, enforcement: Option<Enforcement>) -> ToolReport {
     }
 }
 
-/// The same, with captured standard output: what the shim wrote to the capture file and the
-/// launcher read back.
 fn report_saying(outcome: Outcome, said: &str, truncated: bool) -> ToolReport {
     ToolReport {
         stdout: said.as_bytes().to_vec(),
@@ -194,19 +160,15 @@ fn skip(test: &str, why: &str) {
     eprintln!("{test}: not proved on this kernel: {why}");
 }
 
-/// `/bin/sh`, when this host has one.
 fn shell() -> Option<PathBuf> {
     let sh = PathBuf::from("/bin/sh");
     sh.is_file().then_some(sh)
 }
 
-/// The program that answers `bounded-tool`: this crate's own worker side, which is what confines
-/// a reviewed tool. A test harness is not that program, so a real dispatch names it.
 fn shim() -> PathBuf {
     env!("CARGO_BIN_EXE_lince-bounded-worker").into()
 }
 
-/// The names of everything a content store holds, by hash.
 fn store_contents(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(root)
         .map(|entries| {
@@ -220,7 +182,6 @@ fn store_contents(root: &Path) -> Vec<String> {
     names
 }
 
-/// A prepared `kicad.sch.netlist` invocation with a provider that exists and reports `10.0`.
 fn prepared(scratch: &Path, adapter: &'static Adapter) -> Invocation {
     prepare(adapter, every_input(adapter), choices_for(adapter), scratch)
         .expect("a prepared invocation")
@@ -910,8 +871,6 @@ fn read_kicadxml_recovers_the_three_nets_and_seven_terminals_and_refuses_the_res
     assert!(kicad::read_kicadxml(b"<netlist/>", ReadLimits::DEFAULT).is_err());
 }
 
-/// The defect this reader was rewritten to fix: a net whose name needs an XML escape is read, not
-/// refused. An entity nothing defines is still refused, by name.
 #[test]
 fn read_kicadxml_resolves_an_escaped_name_and_refuses_an_unknown_entity() {
     let escaped = DIVIDER_NETLIST.replace("name=\"VIN\"", "name=\"R&amp;D-1\"");
@@ -1498,9 +1457,6 @@ fn a_real_dispatch_goes_through_the_confining_shim_or_says_why_it_could_not() {
 }
 
 
-/// What the host's own dynamic loader maps to start `program`: every path of its
-/// `LD_TRACE_LOADED_OBJECTS` listing (what `ldd` prints), canonical. The loader is asked, not the
-/// worker, so this is the reference the worker's reading of the ELF is held to.
 fn mapped_by_the_loader(program: &Path) -> BTreeSet<PathBuf> {
     let out = std::process::Command::new(program)
         .env_clear()
@@ -1526,10 +1482,6 @@ fn mapped_by_the_loader(program: &Path) -> BTreeSet<PathBuf> {
         .collect()
 }
 
-/// A program whose loader and libraries live outside [`tool::LOADER`] — every program a Nix store
-/// holds, and this crate's own shim when it is built in the project's shell — starts under the
-/// confinement because the files its own ELF names are granted, one file each, and nothing beside
-/// them. The same request without them does not start at all: the kernel refuses the exec.
 #[test]
 fn a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names() {
     let test = "a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names";
@@ -1851,7 +1803,6 @@ fn select_retest_and_report_keep_paths_local_and_never_inherit_a_self_test() {
 }
 
 
-/// A tree keeps the paths its members were named with, and there is no way out of its root.
 #[test]
 fn a_tree_keeps_its_paths_and_every_way_out_of_its_root_is_named() {
     let mut tree = Closure::new();
@@ -1945,13 +1896,6 @@ fn a_tree_keeps_its_paths_and_every_way_out_of_its_root_is_named() {
     ));
 }
 
-/// The two Cargo steps are the adapters handed a project tree, and a build is unavailable until
-/// the vendored registry its locked dependencies resolve from is declared.
-///
-/// Both need the tree for the same reason, which is Cargo's and not this repository's: Cargo
-/// parses the targets a manifest declares, so a `Cargo.toml` handed over without the `src/`
-/// beside it is refused with "no targets specified in the manifest" — by `cargo vendor` just as
-/// by `cargo build`. Nothing else registered here reads a project.
 #[test]
 fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry() {
     let build = tool::adapter("cargo.build").expect("registered");
@@ -2202,8 +2146,6 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
 }
 
 
-/// Two capability-level grants exist, each held by exactly one capability, each disjoint from the
-/// other, and neither of them a missing limit.
 #[test]
 fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes() {
     assert_eq!(tool::NEEDS_NETWORK.to_vec(), ["cargo.vendor"]);
@@ -2341,8 +2283,6 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
 }
 
 
-/// `esptool.elf2image` is what turns a build's ELF into a flashable image: every word of it is
-/// fixed or a closed choice, and every image it admits is validated before anything is adopted.
 #[test]
 fn the_image_step_builds_fixed_words_and_validates_every_image_before_adoption() {
     let scratch = tempfile::tempdir().expect("scratch");
@@ -2489,9 +2429,6 @@ fn the_image_step_builds_fixed_words_and_validates_every_image_before_adoption()
     assert!(image.produces_a_directory().is_none());
 }
 
-/// `espflash.save-image` is the preferred image step and the one that closes the boot loader
-/// hole: every word of it is fixed or a closed choice, `--merge` is there, and the one image it
-/// admits is validated before anything is adopted.
 #[test]
 fn the_merged_image_step_builds_fixed_words_and_validates_the_whole_flash_map() {
     let scratch = tempfile::tempdir().expect("scratch");
@@ -2678,7 +2615,6 @@ fn every_capability_the_trail_names_is_registered_exactly_once() {
     }
 }
 
-/// The scratch folders an invocation makes go with it: a refused or failed run leaves no bytes.
 #[test]
 fn an_invocation_removes_its_scratch_folder() {
     let scratch = tempfile::tempdir().expect("scratch");
@@ -2693,9 +2629,6 @@ fn an_invocation_removes_its_scratch_folder() {
 }
 
 
-/// The network grant is two-sided, and this is the half the system-call filter holds: one named
-/// set, carved out of what the filter otherwise refuses, admitted for the one capability that
-/// declares the grant and for nothing else.
 #[test]
 fn the_socket_exception_names_exactly_what_a_dependency_fetch_needs() {
     let names: Vec<&str> = seccomp::NETWORK_CALLS
@@ -2735,12 +2668,6 @@ fn the_socket_exception_names_exactly_what_a_dependency_fetch_needs() {
 }
 
 
-/// The Arch and NixOS install script and the registry name the same capabilities, it prints a line
-/// for every one of them on both systems, it refuses a capability it has no adapter for, and
-/// without `--install` it still only prints. Nothing here ever passes `--install`.
-///
-/// Every registered capability has its entry: the carve-out that once held `espflash.save-image`
-/// back retired itself when the script gained one, which is what it was built to do.
 #[test]
 fn the_install_script_lists_every_registered_capability_and_only_prints() {
     let test = "the_install_script_lists_every_registered_capability_and_only_prints";
@@ -2872,12 +2799,6 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
     }
 }
 
-/// Ailuros 14, host tests apart from every other result: `cargo.test` is one reviewed invocation
-/// of fixed words. It is handed the project as a tree, resolves only from the declared vendored
-/// registry (it writes that configuration itself), runs offline, compiles and runs only the
-/// package's own library tests on a host triple, and reads each test's name and verdict from the
-/// harness's report. A bare-metal target is refused, a report without its summary is refused as
-/// unfinished, and the report is bounded.
 #[test]
 fn cargo_test_runs_only_the_projects_own_tests_offline_and_reads_each_verdict() {
     let test = tool::adapter("cargo.test").expect("registered");

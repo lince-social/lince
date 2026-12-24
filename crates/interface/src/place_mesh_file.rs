@@ -1,4 +1,3 @@
-//! A bounded candidate uses glTF in ordinary loader axes. Editing sources keep their own files.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::{io::Write, path::Path};

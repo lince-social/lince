@@ -1,7 +1,3 @@
-//! The read-only probe: what a KMS device offers, read without DRM master inside a running
-//! session (connectors, modes, CRTCs, planes with their `IN_FORMATS`, properties, caps), and a
-//! summary for people. It never sets a mode, commits, forces a connector probe or holds master.
-
 use super::device::KmsDevice;
 use super::formats::{fourcc_name, modifier_name};
 use super::model::{KmsSnapshot, PlaneKind};
@@ -10,7 +6,6 @@ use std::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The card nodes of this machine (`/dev/dri/card*`), sorted.
 pub fn card_nodes() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir("/dev/dri")
         .map(|d| {
@@ -28,7 +23,6 @@ pub fn card_nodes() -> Vec<PathBuf> {
     v
 }
 
-/// Reads a device's resources without master and without forcing a connector probe.
 pub fn probe(path: &Path) -> io::Result<(KmsSnapshot, (u32, u32))> {
     let dev = DrmDevice::open_for_probe(path)?;
     let node = dev.node()?;
@@ -36,8 +30,6 @@ pub fn probe(path: &Path) -> io::Result<(KmsSnapshot, (u32, u32))> {
     Ok((snap, node))
 }
 
-/// A copy of a snapshot fit for a fixture: blob-valued properties that identify the hardware
-/// unit (the EDID) are zeroed.
 pub fn without_identity(snap: &KmsSnapshot) -> KmsSnapshot {
     let mut s = snap.clone();
     for c in &mut s.connectors {
@@ -50,7 +42,6 @@ pub fn without_identity(snap: &KmsSnapshot) -> KmsSnapshot {
     s
 }
 
-/// A readable summary of a snapshot.
 pub fn summary(path: &Path, node: (u32, u32), snap: &KmsSnapshot) -> String {
     let mut s = String::new();
     let c = &snap.caps;

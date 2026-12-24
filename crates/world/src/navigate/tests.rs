@@ -1,6 +1,3 @@
-//! Stage 035's completion check: the supplied character walked through the room while a second
-//! participant observes; the local camera, the movement owner and the remote presence stay apart.
-
 use super::*;
 use lince_scene::doc::{Coordinate, Pose};
 

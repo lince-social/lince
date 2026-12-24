@@ -1,6 +1,3 @@
-//! Optional direct audio path. Each turn carries its own permitted context.
-//! Dropping the future closes the socket. There is no implicit upload on join,
-//! tool schema, server-side conversation reuse or shared provider credential.
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -19,7 +16,6 @@ pub struct Turn {
     pub instructions: String,
     pub text: String,
     pub images: Vec<String>,
-    /// Normalized mono 16 kHz microphone samples. Empty for chat and handoffs.
     pub samples: Vec<f32>,
     pub speak: bool,
 }

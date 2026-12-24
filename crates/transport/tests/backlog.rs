@@ -1,6 +1,3 @@
-//! A burst of commits against a consumer that does not keep up: bounded
-//! messages, then one catch-up.
-
 #![cfg(test)]
 
 use std::sync::Arc;

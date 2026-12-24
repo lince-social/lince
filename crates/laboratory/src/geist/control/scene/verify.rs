@@ -1,5 +1,3 @@
-//! Recompute engineering quantities from the exact owner candidate. No
-//! numbers provided by a policy are accepted as observations or witnesses.
 use super::{Scene, doc::relation};
 use crate::geist::engineering;
 use lince_world::{cad_history::Match, exact_finish};
@@ -21,8 +19,6 @@ pub struct Part {
     pub solid: Option<Solid>,
 }
 
-/// A selection index addresses an occurrence. A port index addresses one
-/// settled scene observation, including observations of read-only targets.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub enum Requirement {

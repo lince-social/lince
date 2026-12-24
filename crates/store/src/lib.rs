@@ -1,5 +1,3 @@
-//! Lince's SQLite Store and the storage operations for its domains.
-
 pub mod access_snapshot;
 pub mod action_intents;
 pub mod artifact_deliveries;
@@ -114,26 +112,19 @@ pub use lince_journal::{writer, transfer};
 pub use sqlx;
 use sqlx::SqlitePool;
 
-/// A SQLite connection pool and the optional identity of its execution environment.
 #[derive(Debug, Clone)]
 pub struct Store {
-    /// Connections used by Store queries and write transactions.
     pub pool: SqlitePool,
     execution_identity: Option<&'static ExecutionIdentity>,
-    /// Keeps the idle-connection trimmer of a file-backed pool working for as long as a handle
-    /// from `open`, `open_durable` or `open_existing_durable` lives (`trim`). `None` for every
-    /// other pool, which keeps its connections as it is configured.
     _idle_trim: Option<std::sync::Arc<trim::Trim>>,
     writer: Option<WriterGuard>,
 }
 
 type WriterGuard = std::sync::Arc<std::sync::Mutex<Option<writer::Lease>>>;
 
-/// Error reported by SQLite operations and Store invariant checks.
 pub type StoreError = sqlx::Error;
 
 impl Store {
-    /// Wraps the supplied SQLite pool as-is.
     pub fn from_pool(pool: SqlitePool) -> Self {
         Self {
             pool,
@@ -143,7 +134,6 @@ impl Store {
         }
     }
 
-    /// This handle, keeping `trim` working: the file-backed openers' (`database`).
     pub(crate) fn trimmed_by(mut self, trim: Option<std::sync::Arc<trim::Trim>>) -> Self {
         self._idle_trim = trim;
         self
@@ -154,7 +144,6 @@ impl Store {
         self
     }
 
-    /// A reconnect must carry the generation of the original edit.
     pub fn writer_ticket(&self) -> Result<Option<writer::Ticket>, StoreError> {
         if self.pool.is_closed() {
             return Err(StoreError::PoolClosed);
@@ -165,8 +154,6 @@ impl Store {
         }).transpose()
     }
 
-    /// Stop accepting work, wait for borrowed connections and commits, and
-    /// finally release the lock even if someone retained a closed handle.
     pub async fn shutdown(&self) {
         self.pool.close().await;
         if let Some(writer) = &self.writer && let Ok(mut guard) = writer.lock() {
@@ -174,13 +161,11 @@ impl Store {
         }
     }
 
-    /// Associates a trusted execution identity with this Store handle.
     pub fn with_execution_identity(mut self, identity: &'static ExecutionIdentity) -> Self {
         self.execution_identity = Some(identity);
         self
     }
 
-    /// Returns the execution identity explicitly associated with this handle.
     pub fn execution_identity(&self) -> Option<&ExecutionIdentity> {
         self.execution_identity
     }

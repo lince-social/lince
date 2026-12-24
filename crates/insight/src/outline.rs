@@ -1,22 +1,12 @@
-//! The Source view's outline (SV20–SV36): the documents of a source as a tree, a folder's files,
-//! and the Records of the documents being previewed, flattened into the lines a list shows.
-//!
-//! [`tree`] is the product's engine-free tree, as it is. What is open is a small state apart from
-//! the data ([`State`]); [`lines`] gives the lines to show for it, so a toggle changes only the
-//! rows under it and the list keeps its place (SV26, SV27).
-
 use serde_json::Value as J;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 mod tree;
 
-/// The longest body shown for one Record, in characters.
 pub const MAX_BODY: usize = 4_000;
-/// The deepest indentation (SV22).
 pub const MAX_DEPTH: usize = 20;
 
-/// An address without its fragment.
 fn bare(value: &str) -> String {
     value
         .split_once('#')
@@ -24,8 +14,6 @@ fn bare(value: &str) -> String {
         .to_string()
 }
 
-/// A document's name for a row or a link (SV22): its file name without ".lingua", with "-" and
-/// "_" read as spaces.
 pub fn link_label(uri: &str) -> String {
     let address = bare(uri);
     let path = address
@@ -40,7 +28,6 @@ pub fn link_label(uri: &str) -> String {
     name.trim_end_matches(".lingua").replace(['-', '_'], " ")
 }
 
-/// What is open in an outline (SV23–SV26).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     expanded: BTreeSet<String>,
@@ -50,7 +37,6 @@ pub struct State {
 }
 
 impl State {
-    /// Every row is open ("Expand all" was pressed).
     pub fn all(&self) -> bool {
         self.all
     }
@@ -59,7 +45,6 @@ impl State {
         (self.all && !self.closed.contains(key)) || self.expanded.contains(key)
     }
 
-    /// Opens or closes the row `key`; with every row open, a toggle closes only that row.
     pub fn toggle(&mut self, key: &str) {
         if self.open(key) {
             self.expanded.remove(key);
@@ -72,14 +57,12 @@ impl State {
         }
     }
 
-    /// Shows or hides the Records of document `key` under its row (SV24).
     pub fn preview(&mut self, key: &str) {
         if !self.previewing.remove(key) {
             self.previewing.insert(key.to_string());
         }
     }
 
-    /// "Expand all" opens every row; "Collapse all" closes all and forgets single toggles.
     pub fn set_all(&mut self, all: bool) {
         self.all = all;
         self.closed.clear();
@@ -89,21 +72,15 @@ impl State {
     }
 }
 
-/// What "👁" on a row does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Preview {
-    /// A folder: nothing to preview (SV28).
     None,
-    /// A document: its Records show under the row.
     Records,
-    /// A file of a folder: it opens in a new Source view (SV29).
     File,
 }
 
-/// One line of the outline.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
-    /// A document, a folder or a file (SV21–SV24, SV28).
     Doc {
         key: Arc<str>,
         depth: u8,
@@ -113,39 +90,27 @@ pub enum Line {
         preview: Preview,
         previewing: bool,
     },
-    /// "The source or location changed. …" above a Record (SV31).
     Notice,
-    /// "{title} · {state}" (SV30).
     Title(Arc<str>),
-    /// A Record's body, as plain text (SV32).
     Body(Arc<str>),
-    /// "#{predicate}" or "#{predicate} → {title}" (SV33).
     Tag(Arc<str>),
-    /// An assertion with an address: "#{predicate} → {document name}", opening it in this view.
     Link { label: Arc<str>, uri: Arc<str> },
-    /// A Record already in the Cell: "Open Record" (SV34).
     Record { uid: Arc<str> },
-    /// A file among the Records: "Open file" (SV36).
     File { uri: Arc<str> },
-    /// A Record's media reference (SV35, SV61): "{title} · {media type}" with the media block;
-    /// `resource` is the backend's resource as JSON text.
     Resource { label: Arc<str>, resource: Arc<str> },
 }
 
 pub const REVIEW: &str =
     "The source or location changed. Review this reference before accepting the update.";
 
-/// How many Records the answer lists.
 pub fn records(data: &J) -> usize {
     data["records"].as_array().map_or(0, Vec::len)
 }
 
-/// Whether the answer is something to outline: a source's Records or a folder's files.
 pub fn browsable(data: &J) -> bool {
     data["records"].is_array() || data["files"].is_array()
 }
 
-/// A Record's state as its title line names it (SV30).
 fn state(record: &J) -> &'static str {
     match record["state"].as_str() {
         Some("create") => "New Record",
@@ -232,9 +197,6 @@ fn record_lines(record: &J, titles: &std::collections::BTreeMap<&str, &str>, out
     }
 }
 
-/// The lines to show of answer `data` with `state` open: each document reached from the roots in
-/// tree order — a document once, even when imports form a cycle (SV23) — and, with every row
-/// open, the documents the entry does not reach as more top-level rows (SV26).
 pub fn lines(data: &J, state: &State) -> Vec<Line> {
     let files = !data["records"].is_array();
     let tree = if files {

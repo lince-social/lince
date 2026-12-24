@@ -1,19 +1,3 @@
-//! The field activity (AUT.T01): a bounded region of a typed field whose cells follow a rule,
-//! one generation a tick of its own clock, advanced through the stepping interface by the one
-//! master.
-//!
-//! - **The region** is whole bricks of the field's plane z = 0 ([`Pattern`] sizes round up to
-//!   eight cells); outside it the field's background, the empty state, is a fixed boundary.
-//! - **Ports.** Inputs `x` and `y` (whole numbers) say which cell; an input on `paint` (a whole
-//!   number, the state) paints it. Outputs `live` (cells not empty) and `generation`.
-//! - **Time.** Generation `g` is at `g × GENERATION` on the activity's clock ([`CLOCK`]).
-//!   [`Stepping::next_due`] is the next generation, or `None` when the last generation changed no
-//!   cell: the field is at rest and nothing is due until a cell is painted (M5.R3). Advancing a
-//!   field at rest moves its generation without work, since every later generation equals it.
-//! - **State** is the generation and the cells ([`GardenState`]); the state hash covers the rule's
-//!   table, the region, the generation and the cells, the same on every run for the same state
-//!   (M5.R7).
-
 use std::sync::Arc;
 
 use lince_kernel::{
@@ -25,23 +9,15 @@ use lince_world::field::{BrickKey, Frame, SIDE, index};
 
 use crate::rule::CellRule;
 
-/// One generation on the activity's clock: 10 ms.
 pub const GENERATION: Time = 10_000_000;
-/// The activity's clock: a generation a tick.
 pub const CLOCK: Clock = Clock::fixed(GENERATION);
 
-/// The input that says the cell's column.
 pub const X: PortId = 0;
-/// The input that says the cell's row.
 pub const Y: PortId = 1;
-/// The input that paints the cell at (`x`, `y`) with the state it carries.
 pub const PAINT: PortId = 2;
-/// The output: how many cells are not empty.
 pub const LIVE: PortId = 3;
-/// The output: the generation.
 pub const GENERATION_PORT: PortId = 4;
 
-/// The cells of a region, row by row from row 0, a state each.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pattern {
     width: u32,
@@ -49,11 +25,9 @@ pub struct Pattern {
     cells: Vec<u8>,
 }
 
-/// The characters of the states in a pattern's text.
 const STATE_CHARS: [char; 4] = ['.', 'a', 'b', 'c'];
 
 impl Pattern {
-    /// An empty region at least `width` × `height`, rounded up to whole bricks.
     pub fn new(width: u32, height: u32) -> Pattern {
         let side = SIDE as u32;
         let (width, height) = (
@@ -85,31 +59,26 @@ impl Pattern {
         inside.then(|| y as usize * self.width as usize + x as usize)
     }
 
-    /// The state at (`x`, `y`); empty outside the region.
     pub fn get(&self, x: i64, y: i64) -> u8 {
         self.at(x, y).map_or(0, |i| self.cells[i])
     }
 
-    /// Sets the state at (`x`, `y`); nothing outside the region.
     pub fn set(&mut self, x: i64, y: i64, state: u8) {
         if let Some(i) = self.at(x, y) {
             self.cells[i] = state;
         }
     }
 
-    /// Sets the cells `cells` (x, y) with offset `at` to `state`.
     pub fn place(&mut self, at: [i64; 2], cells: &[[i64; 2]], state: u8) {
         for c in cells {
             self.set(at[0] + c[0], at[1] + c[1], state);
         }
     }
 
-    /// Cells that are not empty.
     pub fn live(&self) -> usize {
         self.cells.iter().filter(|&&c| c != 0).count()
     }
 
-    /// Each state above `states − 1` lowered to it.
     pub fn clamped(mut self, states: usize) -> Pattern {
         let top = states.saturating_sub(1).min(usize::from(u8::MAX)) as u8;
         for c in &mut self.cells {
@@ -118,7 +87,6 @@ impl Pattern {
         self
     }
 
-    /// The same cells in a region of another size, from the top-left corner.
     pub fn resized(&self, width: u32, height: u32) -> Pattern {
         let mut p = Pattern::new(width, height);
         for y in 0..i64::from(self.height.min(p.height)) {
@@ -129,8 +97,6 @@ impl Pattern {
         p
     }
 
-    /// A region scattered from `seed`: about `percent` % of the cells not empty, each in one of
-    /// the states 1 ..= `states − 1`. The same seed gives the same cells on every machine.
     pub fn scatter(width: u32, height: u32, seed: u64, states: usize, percent: u64) -> Pattern {
         let mut p = Pattern::new(width, height);
         let mut s = seed;
@@ -144,8 +110,6 @@ impl Pattern {
         p
     }
 
-    /// The pattern as text: `W×H:` then runs of a count (left out for one) and a state's
-    /// character (`.` empty, `a`, `b`, `c`), row after row; trailing empty cells left out.
     pub fn encode(&self) -> String {
         let mut out = format!("{}x{}:", self.width, self.height);
         let end = self
@@ -166,7 +130,6 @@ impl Pattern {
         out
     }
 
-    /// A pattern from [`Pattern::encode`]'s text.
     pub fn decode(text: &str) -> Option<Pattern> {
         let (size, runs) = text.split_once(':')?;
         let (w, h) = size.split_once('x')?;
@@ -189,7 +152,6 @@ impl Pattern {
     }
 }
 
-/// SplitMix64: the seed's next number.
 fn splitmix(s: &mut u64) -> u64 {
     *s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
     let mut z = *s;
@@ -198,7 +160,6 @@ fn splitmix(s: &mut u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// The activity's state: the generation and the cells.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GardenState {
     pub generation: u64,
@@ -206,7 +167,6 @@ pub struct GardenState {
 }
 
 impl GardenState {
-    /// As a snapshot the activity takes back ([`Stepping::set_state`]).
     pub fn snapshot(self, rule: &CellRule) -> Snapshot {
         Snapshot {
             time: CLOCK.time_of(self.generation),
@@ -216,7 +176,6 @@ impl GardenState {
     }
 }
 
-/// The state hash: FNV-1a over the rule's table, the region, the generation and the cells.
 pub fn hash(rule: &CellRule, generation: u64, pattern: &Pattern) -> u64 {
     let mut h = StateHasher::new();
     h.bytes(rule.table());
@@ -227,7 +186,6 @@ pub fn hash(rule: &CellRule, generation: u64, pattern: &Pattern) -> u64 {
     h.finish()
 }
 
-/// A field of cells following a rule: the activity.
 pub struct Garden {
     name: String,
     rule: Arc<CellRule>,
@@ -235,9 +193,7 @@ pub struct Garden {
     height: u32,
     field: TypedField,
     generation: u64,
-    /// The last generation changed no cell.
     still: bool,
-    /// The cell the next paint goes to.
     at: [i64; 2],
     live: i64,
     ports: Vec<Port>,
@@ -257,8 +213,6 @@ impl std::fmt::Debug for Garden {
 }
 
 impl Garden {
-    /// A garden of `rule` whose cells start as `pattern` (states beyond the rule's lowered), at
-    /// generation 0.
     pub fn new(name: &str, rule: Arc<CellRule>, pattern: &Pattern) -> Garden {
         let mut field = TypedField::new(Frame::default(), 1.0, "1", 1, 0.0);
         let side = SIDE as u32;
@@ -290,7 +244,6 @@ impl Garden {
         g
     }
 
-    /// Every cell of the region set from `pattern` (empty where it has none).
     fn load(&mut self, pattern: &Pattern) {
         let top = (self.rule.states() - 1) as u8;
         for y in 0..i64::from(self.height) {
@@ -303,7 +256,6 @@ impl Garden {
         self.still = false;
     }
 
-    /// The cells now, read brick by brick.
     pub fn pattern(&self) -> Pattern {
         let mut p = Pattern::new(self.width, self.height);
         self.each_cell(|x, y, v| p.set(x, y, v));
@@ -349,7 +301,6 @@ impl Garden {
         self.live
     }
 
-    /// Whether the last generation changed no cell.
     pub fn at_rest(&self) -> bool {
         self.still
     }
@@ -362,7 +313,6 @@ impl Garden {
         self.height
     }
 
-    /// The state of cell (`x`, `y`); empty outside the region.
     pub fn cell(&self, x: i64, y: i64) -> u8 {
         if (0..i64::from(self.width)).contains(&x) && (0..i64::from(self.height)).contains(&y) {
             self.field.get([x as i32, y as i32, 0], 0) as u8
@@ -371,7 +321,6 @@ impl Garden {
         }
     }
 
-    /// Paints cell (`x`, `y`) with `state`; nothing outside the region or the rule's states.
     fn paint(&mut self, x: i64, y: i64, state: i64) {
         let inside =
             (0..i64::from(self.width)).contains(&x) && (0..i64::from(self.height)).contains(&y);
@@ -388,7 +337,6 @@ impl Garden {
         self.still = false;
     }
 
-    /// One generation on the stencil kernel.
     fn generate(&mut self) {
         self.field.step(&*self.rule);
         self.generation += 1;

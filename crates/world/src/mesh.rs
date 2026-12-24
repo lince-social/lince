@@ -1,22 +1,11 @@
-//! Meshes in one shared vertex and index arena (C9.1), each with a chain of detail levels.
-//!
-//! The arena is the CPU side of two GPU buffers the Stage owns: [`Vertex`] records pulled by
-//! `vertex_index`, and `u32` indices. A mesh is a vertex range and, per level, an index range;
-//! levels may share their vertices (a simplified level indexes a subset of the full level's
-//! vertices) or bring their own (`vertex_offset` per level). The Stage uploads new ranges through
-//! its staged copies under the per-frame budget (C7); a mesh is drawn once its last range has
-//! been handed over, since copies at the head of a frame precede that frame's passes (G3).
-
 use crate::gpu::Vertex;
 use crate::math::{Vec3, oct_encode, pack_rgba8};
 use std::collections::{BTreeMap, VecDeque};
 use std::ops::Range;
 use std::sync::Arc;
 
-/// Detail levels a mesh can carry.
 pub const MAX_LEVELS: usize = 4;
 
-/// A mesh's handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MeshId(pub u32);
 
@@ -30,7 +19,6 @@ impl Default for MeshId {
     }
 }
 
-/// A bounding sphere in the mesh's own coordinates.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sphere {
     pub centre: Vec3,
@@ -38,7 +26,6 @@ pub struct Sphere {
 }
 
 impl Sphere {
-    /// A sphere around points: the centre of their box, the largest distance from it.
     pub fn around(points: impl Iterator<Item = Vec3> + Clone) -> Sphere {
         let mut lo = Vec3::splat(f32::MAX);
         let mut hi = Vec3::splat(f32::MIN);
@@ -58,17 +45,14 @@ impl Sphere {
     }
 }
 
-/// One detail level: an indexed draw.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MeshLevel {
     pub first_index: u32,
     pub index_count: u32,
     pub vertex_offset: i32,
-    /// Largest distance between this level's surface and the full mesh, in the mesh's units.
     pub error: f32,
 }
 
-/// A mesh in the arena.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mesh {
     pub levels: [MeshLevel; MAX_LEVELS],
@@ -76,10 +60,7 @@ pub struct Mesh {
     pub bounds: Sphere,
     pub vertices: Range<u32>,
     pub indices: Range<u32>,
-    /// Every range has been handed to the Stage: the mesh may be drawn.
     pub ready: bool,
-    /// A terrain tile: one 65 × 65 vertex grid drawn with the shared stitched index sets
-    /// ([`Meshes::terrain_indices`]); `levels[k].error` holds level k's error.
     pub terrain: bool,
 }
 
@@ -88,8 +69,6 @@ impl Mesh {
         &self.levels[k.min(self.n_levels.saturating_sub(1) as usize)]
     }
 
-    /// The coarsest level whose error, seen at `dist` with `px_per_unit_at_unit_distance` pixels per
-    /// unit at unit distance, stays within `tolerance_px`; `scale` is the object's largest scale.
     #[inline]
     pub fn pick(&self, dist: f32, focal_px: f32, scale: f32, tolerance_px: f32) -> usize {
         let limit = tolerance_px * dist / (focal_px * scale.max(1e-6));
@@ -101,13 +80,10 @@ impl Mesh {
     }
 }
 
-/// A mesh before it enters the arena.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MeshData {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
-    /// Per level: its index range within `indices`, its first vertex within `vertices` (levels
-    /// that share vertices give the same), and its error.
     pub levels: Vec<LevelData>,
 }
 
@@ -119,7 +95,6 @@ pub struct LevelData {
 }
 
 impl MeshData {
-    /// One level over all of `vertices` and `indices`.
     pub fn single(vertices: Vec<Vertex>, indices: Vec<u32>) -> MeshData {
         let n = indices.len() as u32;
         MeshData {
@@ -137,12 +112,6 @@ impl MeshData {
         self.levels.get(level).map_or(0, |l| l.indices.1 / 3)
     }
 
-    /// What physics takes of this mesh (the Stage's static colliders, DW-15), made where the mesh
-    /// is made (a worker): its vertices' positions and the triangles of its coarsest level whose
-    /// measured error is at most `max_error` (mesh units; the finest level when none is, DW-16),
-    /// indices local to the mesh — a triangle with an index outside the mesh dropped, as the
-    /// Stage's statics build them from the arena. A coarser level keeps only the vertices it uses.
-    /// `None` without a triangle.
     pub fn collision_arcs(&self, max_error: f32) -> Option<CollisionArcs> {
         self.level_arcs(
             self.levels
@@ -152,11 +121,6 @@ impl MeshData {
         )
     }
 
-    /// The level physics takes of this mesh under an instance of scale `scale` (DW-16): the
-    /// coarsest whose error, in mesh units, times the scale is at most [`PHYSICS_ERROR`] world
-    /// units; the finest when none is, or when the scale is not a positive number (main's one-off
-    /// for World, 27 November: a fixed 0.02 mesh units gave a model built in world units at scale 1
-    /// its finest level).
     pub fn physics_level(&self, scale: f32) -> usize {
         if !(scale.is_finite() && scale > 0.0) {
             return 0;
@@ -167,7 +131,6 @@ impl MeshData {
             .unwrap_or(0)
     }
 
-    /// As [`MeshData::collision_arcs`], for level `k`; `None` for a level the mesh does not have.
     pub fn level_arcs(&self, k: usize) -> Option<CollisionArcs> {
         let l = self.levels.get(k)?;
         let idx = self
@@ -209,30 +172,21 @@ impl MeshData {
     }
 }
 
-/// The error a model mesh's physics level may have, metres: 2 units at the product's 100 units a
-/// metre (W-51; the Stage's DW-16, agreed with Dynamics). A level's error is in its mesh's units:
-/// [`MeshData::physics_level`] takes the instance's scale into account instead.
 pub const PHYSICS_ERROR_M: f32 = 0.02;
 
-/// The error a model mesh's physics level may have, world units (DW-16): a card's contacts tell
-/// nothing finer.
 pub const PHYSICS_ERROR: f32 = 2.0;
 
-/// A mesh's vertices' positions and its triangles, shared (`MeshData::collision_arcs`).
 pub type CollisionArcs = (Arc<[[f32; 3]]>, Arc<[[u32; 3]]>);
 
-/// Which arena buffer an upload targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Buffer {
     Vertices,
     Indices,
 }
 
-/// A range of arena elements the Stage must copy to its buffer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Upload {
     pub buffer: Buffer,
-    /// Elements (vertices or indices), not bytes.
     pub range: Range<u32>,
 }
 
@@ -246,9 +200,6 @@ impl Upload {
     }
 }
 
-/// The elements behind one range of an [`Arena`], shared with whatever made them — an imported
-/// model's mesh, a terrain tile — so that entering the arena copies nothing (W-74): the Stage's
-/// copy into its staging ring reads them where they are.
 pub trait Elements<T>: Send + Sync {
     fn elements(&self) -> &[T];
 }
@@ -259,7 +210,6 @@ impl<T: Send + Sync> Elements<T> for Vec<T> {
     }
 }
 
-/// A mesh's vertices, held by the mesh data an import made ([`Meshes::add_shared`]).
 struct MeshVertices(Arc<MeshData>);
 
 impl Elements<Vertex> for MeshVertices {
@@ -268,7 +218,6 @@ impl Elements<Vertex> for MeshVertices {
     }
 }
 
-/// A mesh's indices, held by the mesh data an import made.
 struct MeshIndices(Arc<MeshData>);
 
 impl Elements<u32> for MeshIndices {
@@ -277,18 +226,9 @@ impl Elements<u32> for MeshIndices {
     }
 }
 
-/// The element ranges of one GPU buffer: global indices (the buffer's offsets) that never move
-/// (DW-15), each range the elements of one push, held where they were made (W-74). Freed ranges
-/// are reused first fit; past them the arena grows at its end.
-///
-/// DW-15 kept the elements themselves, in chunks that never reallocated, so a landing still copied
-/// its model's 3.6 MB into them on the Stage thread (2.0–3.2 ms): now a range holds the import's
-/// own vertices and indices (or a terrain tile's), and entering the arena copies nothing.
 pub struct Arena<T> {
-    /// Ranges given out, by first element: their length and their elements.
     held: BTreeMap<u32, Held<T>>,
     free: FreeList,
-    /// One past the last element ever given out: what a GPU copy of the arena must hold.
     end: u32,
 }
 
@@ -337,7 +277,6 @@ impl<T> std::fmt::Debug for Arena<T> {
 }
 
 impl<T: Copy + Send + Sync + 'static> Arena<T> {
-    /// Elements up to the end of the last range ever given out: what a GPU copy must hold.
     pub fn len(&self) -> usize {
         self.end as usize
     }
@@ -346,8 +285,6 @@ impl<T: Copy + Send + Sync + 'static> Arena<T> {
         self.end == 0
     }
 
-    /// The elements of global range `r`, if they lie in one range a push gave (every range
-    /// `push` gave does, and every part of one).
     pub fn get(&self, r: std::ops::Range<usize>) -> Option<&[T]> {
         let start = u32::try_from(r.start).ok()?;
         let (&base, held) = self.held.range(..=start).next_back()?;
@@ -358,8 +295,6 @@ impl<T: Copy + Send + Sync + 'static> Arena<T> {
         held.data.elements().get(a..b)
     }
 
-    /// Copies `data` in (small meshes; an import's own are shared, [`Arena::push_shared`]). Its
-    /// first element's global index.
     pub fn push(&mut self, data: &[T]) -> u32 {
         if data.is_empty() {
             return self.end;
@@ -367,8 +302,6 @@ impl<T: Copy + Send + Sync + 'static> Arena<T> {
         self.push_shared(Arc::new(data.to_vec()))
     }
 
-    /// Takes `data` in without copying it: into a freed range, or at the end. Its first element's
-    /// global index.
     pub fn push_shared(&mut self, data: Arc<dyn Elements<T>>) -> u32 {
         let n = data.elements().len();
         if n == 0 {
@@ -387,8 +320,6 @@ impl<T: Copy + Send + Sync + 'static> Arena<T> {
         start
     }
 
-    /// Gives back global range `r` (one `push` gave): its elements are dropped (with the last
-    /// holder of shared ones) and the range is reused.
     pub fn release(&mut self, r: Range<u32>) {
         if self
             .held
@@ -401,7 +332,6 @@ impl<T: Copy + Send + Sync + 'static> Arena<T> {
     }
 }
 
-/// First-fit free list over element ranges.
 #[derive(Clone, Debug, Default)]
 struct FreeList {
     free: Vec<Range<u32>>,
@@ -435,7 +365,6 @@ impl FreeList {
     }
 }
 
-/// The registry of meshes and the CPU side of the arena.
 #[derive(Clone, Debug, Default)]
 pub struct Meshes {
     meshes: Vec<Option<Mesh>>,
@@ -443,8 +372,6 @@ pub struct Meshes {
     pub vertices: Arena<Vertex>,
     pub indices: Arena<u32>,
     pending: VecDeque<(MeshId, Upload)>,
-    /// The stitched index sets of terrain tiles, once built: per level and edge mask, a range of
-    /// `indices` over a 65 × 65 grid ([`crate::terrain`]).
     pub terrain_indices: Option<Box<[[Range<u32>; 16]; 4]>>,
     retiring: Vec<(u64, MeshId)>,
 }
@@ -462,8 +389,6 @@ impl Meshes {
         self.len() == 0
     }
 
-    /// Puts a mesh into the arena, copying it (small meshes; an import's go in shared,
-    /// [`Meshes::add_shared`]), and queues its upload.
     pub fn add(&mut self, data: &MeshData) -> MeshId {
         let v0 = self.vertices.push(&data.vertices);
         let i0 = self.indices.push(&data.indices);
@@ -471,9 +396,6 @@ impl Meshes {
         self.enter(data, v0, i0, bounds)
     }
 
-    /// Puts a mesh an import made into the arena without copying it (W-74): the arena holds the
-    /// import's own vertices and indices, and `bounds` were computed where it was made, so a
-    /// landing on the Stage thread neither copies nor walks the mesh. Queues its upload.
     pub fn add_shared(&mut self, data: &Arc<MeshData>, bounds: Sphere) -> MeshId {
         let v0 = self
             .vertices
@@ -484,8 +406,6 @@ impl Meshes {
         self.enter(data, v0, i0, bounds)
     }
 
-    /// The mesh whose vertices start at `v0` and indices at `i0` in the arena: its levels, its
-    /// handle, its uploads queued.
     fn enter(&mut self, data: &MeshData, v0: u32, i0: u32, bounds: Sphere) -> MeshId {
         let nv = data.vertices.len() as u32;
         let ni = data.indices.len() as u32;
@@ -535,14 +455,10 @@ impl Meshes {
         id
     }
 
-    /// A terrain tile: vertices only, copied; its levels' errors. Draws use
-    /// [`Meshes::terrain_indices`].
     pub fn add_terrain(&mut self, vertices: &[Vertex], errors: [f32; 4]) -> MeshId {
         self.add_terrain_shared(Arc::new(vertices.to_vec()), errors)
     }
 
-    /// A terrain tile whose vertices the arena holds where they are, without a copy (W-74: the
-    /// tile the terrain keeps); its levels' errors.
     pub fn add_terrain_shared(
         &mut self,
         vertices: Arc<dyn Elements<Vertex>>,
@@ -580,7 +496,6 @@ impl Meshes {
         id
     }
 
-    /// Installs the shared stitched index sets of terrain tiles (once).
     pub fn ensure_terrain_indices(&mut self) {
         if self.terrain_indices.is_some() {
             return;
@@ -617,8 +532,6 @@ impl Meshes {
         }
     }
 
-    /// Releases a mesh at frame `serial`; its ranges are reused after
-    /// [`Meshes::frames_completed`] passes that frame (G5).
     pub fn remove(&mut self, id: MeshId, serial: u64) {
         if self.get(id).is_some() {
             self.pending.retain(|(m, _)| *m != id);
@@ -645,8 +558,6 @@ impl Meshes {
         }
     }
 
-    /// Hands the Stage at most `budget` bytes of pending uploads, whole ranges first-come; a range
-    /// larger than the budget is split. Meshes whose last range is handed over become ready.
     pub fn take_uploads(&mut self, budget: usize) -> Vec<Upload> {
         let mut out = Vec::new();
         let mut left = budget;
@@ -683,7 +594,6 @@ impl Meshes {
         out
     }
 
-    /// Bytes not yet handed to the Stage.
     pub fn pending_bytes(&self) -> usize {
         self.pending.iter().map(|(_, u)| u.bytes()).sum()
     }
@@ -704,13 +614,11 @@ impl Meshes {
         )
     }
 
-    /// The unit box, centred on the origin, flat-shaded: slabs and room proxies scale it.
     pub fn add_unit_box(&mut self) -> MeshId {
         self.add(&unit_box())
     }
 }
 
-/// A vertex from its parts.
 pub fn vertex(pos: Vec3, normal: Vec3, uv: [f32; 2], colour: [f32; 4]) -> Vertex {
     Vertex {
         pos: pos.to_array(),
@@ -720,8 +628,6 @@ pub fn vertex(pos: Vec3, normal: Vec3, uv: [f32; 2], colour: [f32; 4]) -> Vertex
     }
 }
 
-/// A box from −0.5 to 0.5 on every axis: 24 vertices, 12 triangles, front faces outward by the
-/// winding rule of DECISIONS.md W-04 (`(b − a) × (c − a)` points out).
 pub fn unit_box() -> MeshData {
     let mut vertices = Vec::with_capacity(24);
     let mut indices = Vec::with_capacity(36);
@@ -744,7 +650,6 @@ pub fn unit_box() -> MeshData {
     MeshData::single(vertices, indices)
 }
 
-/// Normals of a triangle mesh, area-weighted, by the winding rule.
 pub fn smooth_normals(positions: &[Vec3], indices: &[u32]) -> Vec<Vec3> {
     let mut n = vec![Vec3::ZERO; positions.len()];
     for t in indices.as_chunks::<3>().0 {

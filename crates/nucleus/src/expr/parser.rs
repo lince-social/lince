@@ -4,11 +4,6 @@ use super::{ASSERTION, BinOp, Expr, UnOp};
 use crate::error::NucleusError;
 
 impl Expr {
-    /// Parses one expression using the shared Lingua syntax.
-    ///
-    /// # Errors
-    ///
-    /// Returns a parse error for invalid syntax, unsupported values, or excessive nesting.
     pub fn parse(src: &str) -> Result<Expr, NucleusError> {
         let expression =
             lingua::expression::parse(src).map_err(|error| NucleusError::Parse(error.message))?;
@@ -93,10 +88,6 @@ impl Expr {
     }
 }
 
-/// Parses seconds, minutes, hours, or days into whole seconds.
-///
-/// Fractional seconds truncate toward zero. Values outside the integer range
-/// saturate, and a NaN numeric prefix converts to zero.
 #[expect(
     clippy::as_conversions,
     clippy::cast_possible_truncation,

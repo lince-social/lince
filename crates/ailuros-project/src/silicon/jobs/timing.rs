@@ -1,5 +1,3 @@
-//! Consume the full path records, including failing margins. The absence
-//! of a required endpoint in either direction is never evidence of slack.
 use super::*;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Path {
@@ -14,8 +12,6 @@ pub struct Margins {
     pub setup: Vec<Path>,
     pub hold: Vec<Path>,
 }
-/// Track legal launch points through each combinational cone. A register
-/// ends one path and starts another, regardless of how buffers split nets.
 fn launches(plan: &Plan) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
     let mut nets = BTreeMap::new();
     for bus in ["pixel", "bias"] {

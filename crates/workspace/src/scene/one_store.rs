@@ -1,12 +1,3 @@
-//! "One store" of the Scene document inspector (stage 005b's laboratory showcase): a model
-//! document kept on the one store, in a folder chosen through the file picker, where moving one
-//! placement among 10,000 saves one small record. The section shows the bytes the last save wrote and the time it took to be
-//! acknowledged; a save can be interrupted between its append and its sync, and the store
-//! reopened, in this process or a new one.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -29,7 +20,6 @@ pub const NOTHING_TO_REOPEN: &str = "No one store to reopen. Fill a grid first."
 pub const NOT_EMPTY: &str = "Choose an empty folder to fill a grid in.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// A count with its thousands grouped: "10,000".
 pub fn grouped(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
@@ -42,7 +32,6 @@ pub fn grouped(n: usize) -> String {
     out
 }
 
-/// "Filled a grid of {count} placements. Revision {revision}."
 pub fn filled(count: usize, revision: &str) -> String {
     format!(
         "Filled a grid of {} placements. Revision {revision}.",
@@ -50,16 +39,12 @@ pub fn filled(count: usize, revision: &str) -> String {
     )
 }
 
-/// "The save stopped after {bytes} bytes, before its sync. Nothing was acknowledged. Reopen the
-/// one store."
 pub fn interrupted(bytes: usize) -> String {
     format!(
         "The save stopped after {bytes} bytes, before its sync. Nothing was acknowledged. Reopen the one store."
     )
 }
 
-/// "Reopened the one store: {count} placements, {replayed} edits recovered, {dropped} bytes of
-/// an unfinished save dropped."
 pub fn reopened(count: usize, replayed: u64, dropped: usize) -> String {
     format!(
         "Reopened the one store: {} placements, {replayed} {} recovered, {dropped} bytes of an unfinished save dropped.",
@@ -68,34 +53,27 @@ pub fn reopened(count: usize, replayed: u64, dropped: usize) -> String {
     )
 }
 
-/// The store that is open.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
 }
 
-/// The last acknowledged save.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Write {
-    /// Bytes appended to the log, with the frame.
     pub bytes: usize,
-    /// From the edit's submission to its acknowledgement, after the sync.
     pub micros: u64,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub last_write: Option<Write>,
-    /// The next save is interrupted.
     pub armed: bool,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -103,17 +81,18 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// Asks for an empty folder and starts a new store there of a document of 10,000 placements.
+    #[schemars(
+        description = "Asks for an empty folder and starts a new store there of a document of 10,000 placements."
+    )]
     Fill,
-    /// Moves the next placement by a millimetre, as one edit.
+    #[schemars(description = "Moves the next placement by a millimetre, as one edit.")]
     Move,
-    /// The next save stops between its append and its sync.
+    #[schemars(description = "The next save stops between its append and its sync.")]
     Interrupt,
-    /// Asks for the folder of a store, opens it and recovers its document.
+    #[schemars(description = "Asks for the folder of a store, opens it and recovers its document.")]
     Reopen,
 }
 
-/// "One store: {placements} placements · revision {revision}".
 pub fn store_line(s: &Store) -> String {
     format!(
         "One store: {} placements · revision {}",
@@ -122,7 +101,6 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// "Last write: {bytes} bytes, acknowledged in {ms} ms".
 pub fn last_write(w: &Write) -> String {
     format!(
         "Last write: {} bytes, acknowledged in {:.2} ms",
@@ -131,7 +109,6 @@ pub fn last_write(w: &Write) -> String {
     )
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

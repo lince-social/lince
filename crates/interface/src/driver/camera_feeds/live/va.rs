@@ -1,5 +1,3 @@
-//! FFI ownership is confined to the media worker. The descriptor returned by
-//! the driver belongs to a lease, independently of the decoder context.
 #![allow(
     unsafe_code,
     reason = "Calls the system FFmpeg and VA-API C interfaces through camera/vaapi.c"

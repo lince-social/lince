@@ -1,24 +1,3 @@
-//! The rig's and the bind's text form: one record per line, numbers in their shortest exact
-//! form, so reading a text back gives the same bits and the same revision. Reading is bounded
-//! before anything is allocated per line (the counts of [`super::bind`]); what it reads is
-//! validated by the caller against a rig ([`super::Bind::validate`]).
-//!
-//! ```text
-//! lince-rig 1
-//! joint NAME PARENT|- tx ty tz qx qy qz qw
-//!
-//! lince-bind 1
-//! rig REVISION
-//! topology REVISION
-//! v x y z
-//! t a b c
-//! ib tx ty tz qx qy qz qw          (one per joint, in joint order)
-//! w joint:weight …                  (one per vertex, nonzero weights only)
-//! morph NAME -|joint ax ay az full
-//! d vertex dx dy dz                 (offsets of the morph above)
-//! attach NAME joint radius tx ty tz qx qy qz qw
-//! ```
-
 use std::fmt::{self, Write};
 
 use super::Revision;
@@ -29,12 +8,10 @@ use super::bind::{
 use super::rig::{Joint, MAX_JOINTS, Rig, Xform};
 use crate::math::{Quat, Vec3};
 
-/// The longest text read, in bytes.
 pub const MAX_TEXT: usize = 256 << 20;
 const RIG_HEAD: &str = "lince-rig 1";
 const BIND_HEAD: &str = "lince-bind 1";
 
-/// Why a text could not be read: its line (from 1) and the reason.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextError {
     pub line: usize,
@@ -61,7 +38,6 @@ fn put_xform(out: &mut String, x: &Xform) {
     put(out, &[t.x, t.y, t.z, r.x, r.y, r.z, r.w]);
 }
 
-/// The rig as text.
 pub fn rig(rig: &Rig) -> String {
     let mut out = String::from(RIG_HEAD);
     out.push('\n');
@@ -79,7 +55,6 @@ pub fn rig(rig: &Rig) -> String {
     out
 }
 
-/// The bind as text.
 pub fn bind(bind: &Bind) -> String {
     let mut out = String::from(BIND_HEAD);
     out.push('\n');
@@ -130,7 +105,6 @@ pub fn bind(bind: &Bind) -> String {
     out
 }
 
-/// The words of one line, with its number for errors.
 struct Line<'a> {
     n: usize,
     words: std::str::SplitWhitespace<'a>,
@@ -196,7 +170,6 @@ impl<'a> Line<'a> {
     }
 }
 
-/// The lines of `text` after its head, numbered from 2; blank lines skipped.
 fn lines<'a>(text: &'a str, head: &'static str) -> Result<Vec<Line<'a>>, TextError> {
     if text.len() > MAX_TEXT {
         return Err(TextError {
@@ -221,7 +194,6 @@ fn lines<'a>(text: &'a str, head: &'static str) -> Result<Vec<Line<'a>>, TextErr
         .collect())
 }
 
-/// Reads a rig's text.
 pub fn read_rig(text: &str) -> Result<Rig, TextError> {
     let mut joints = Vec::new();
     for mut line in lines(text, RIG_HEAD)? {
@@ -246,7 +218,6 @@ pub fn read_rig(text: &str) -> Result<Rig, TextError> {
     Ok(Rig { joints })
 }
 
-/// Reads a bind's text.
 pub fn read_bind(text: &str) -> Result<Bind, TextError> {
     let mut rig = None;
     let mut topology = None;

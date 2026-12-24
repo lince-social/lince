@@ -1,29 +1,3 @@
-//! Two independently governed sources in one desktop (Workspace stage 109: Federation 14.T01 to
-//! 14.T03; D14.1, D14.2, D14.3, D14.5).
-//!
-//! ```text
-//!  Ana's home Organ (place, furniture, work drafts,       the city's Roads Organ (stage 108's
-//!  the doorway camera of stage 094)                        issues, review, repair requests)
-//!        │  its own credentials, grants, log, receipts            │
-//!        ▼                                                         ▼
-//!  Session (home, one per principal)                    Session (city, one per principal)
-//!    a high-water mark and a bounded out-of-order window (D14.3), a replica of what the grant
-//!    lets it read, drafts the person keeps; nothing replayed by itself (D14.5)
-//!        └──────────────── page(): one cursor per source, k-way merge (D14.2) ─┘
-//!                          a composed View with the version vector it was read at (D14.1)
-//! ```
-//!
-//! **Routing.** Every subject belongs to one Organ (its key's first part); a native or Fiote
-//! action goes to that Organ through the actor's own session with it. A credential opens a session
-//! with the Organ that issued it only, so no host credential satisfies another Organ. Fiote acts
-//! under a delegation each Organ issues itself: Ana's grant there, narrowed to a scope; it never
-//! widens what Ana may read or propose.
-//!
-//! **Two workflows on one path (14.T02).** Furnishing the place (Fiote places, Ana moves a piece
-//! by hand) and coordinating the kerb-ramp repair and the sofa's delivery go through the same
-//! `Mutation`, `Receipt`, `Grant`, `Session` and composed view; neither workflow has its own save,
-//! permission or query path.
-
 pub(crate) mod cells;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,12 +7,9 @@ use super::civic::{self, OBSERVATIONS, Outcome};
 use super::quantity::money;
 use crate::driver::corridor::{Corridor, INITIAL};
 
-/// The Laboratory's button.
 pub const BENCH: &str = "Two sources";
-/// The out-of-order window each session keeps, in sequence numbers (D14.3).
 pub const WINDOW: u64 = 8;
 
-/// An independently governed source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Organ {
     Home,
@@ -53,7 +24,6 @@ impl Organ {
         }
     }
 
-    /// The Organ responsible for a subject: its key's first part.
     pub fn of(key: &str) -> Option<Organ> {
         match key.split('/').next() {
             Some("home") => Some(Organ::Home),
@@ -63,15 +33,12 @@ impl Organ {
     }
 }
 
-/// Someone who acts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Principal {
     Ana,
-    /// Fiote, acting for Ana under a delegation.
     Fiote,
 }
 
-/// A credential one Organ issued to one principal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Credential {
     pub organ: Organ,
@@ -79,11 +46,9 @@ pub struct Credential {
     token: u64,
 }
 
-/// What a principal may read and propose at one Organ.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     pub fields: BTreeSet<&'static str>,
-    /// Key prefixes it may propose changes to; empty: read only.
     pub propose: BTreeSet<&'static str>,
     pub epoch: u32,
 }
@@ -101,7 +66,6 @@ impl Grant {
         self.propose.iter().any(|p| key.starts_with(p))
     }
 
-    /// This grant narrowed to `fields` and `propose`: a delegation never widens it.
     pub fn narrowed(&self, fields: &[&'static str], propose: &[&'static str]) -> Grant {
         Grant {
             fields: fields
@@ -119,7 +83,6 @@ impl Grant {
     }
 }
 
-/// One record event of a source's log.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Event {
     pub organ: Organ,
@@ -128,16 +91,13 @@ pub struct Event {
     pub fields: BTreeMap<&'static str, String>,
 }
 
-/// A change proposed to the responsible Organ.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mutation {
-    /// The client's request id: a retry gets the recorded receipt.
     pub request: String,
     pub key: String,
     pub fields: BTreeMap<&'static str, String>,
 }
 
-/// An Organ's receipt for an accepted mutation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipt {
     pub organ: Organ,
@@ -146,18 +106,12 @@ pub struct Receipt {
     pub actor: Principal,
 }
 
-/// Why something was not done.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// The source is disconnected; the mutation stays a draft, never sent by itself.
     Offline(Organ),
-    /// A credential from another Organ, or one it never issued or has withdrawn.
     Credential,
-    /// The grant does not let this principal propose to this subject.
     NotPermitted,
-    /// No Organ is responsible for this subject.
     NoOrgan,
-    /// No draft with this request id.
     NoDraft,
 }
 
@@ -177,7 +131,6 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-/// An Organ as the desktop sees it from outside: its own log, grants, credentials and receipts.
 #[derive(Debug)]
 pub struct Source {
     pub organ: Organ,
@@ -205,7 +158,6 @@ impl Source {
         }
     }
 
-    /// Issues `principal` a credential with `grant`.
     pub fn issue(&mut self, principal: Principal, grant: Grant) -> Credential {
         let token = self.next_token;
         self.next_token = self.next_token.saturating_add(1);
@@ -218,7 +170,6 @@ impl Source {
         }
     }
 
-    /// Delegates to Fiote what `from` holds here, narrowed (14.T03).
     pub fn delegate(
         &mut self,
         from: Principal,
@@ -233,8 +184,6 @@ impl Source {
         self.grants.get(&principal)
     }
 
-    /// Narrows `principal`'s grant: `field` no longer readable, and proposing withdrawn when
-    /// `propose` is false. A new epoch.
     pub fn revoke(&mut self, principal: Principal, field: Option<&str>, propose: bool) {
         if let Some(g) = self.grants.get_mut(&principal) {
             if let Some(f) = field {
@@ -247,7 +196,6 @@ impl Source {
         }
     }
 
-    /// The Organ's own authoring: an event in its log.
     pub fn append(&mut self, key: &str, fields: &[(&'static str, String)]) -> u64 {
         let seq = u64::try_from(self.log.len())
             .unwrap_or(u64::MAX)
@@ -271,7 +219,6 @@ impl Source {
         }
     }
 
-    /// The events after `after`, each with only the fields the credential's grant reads.
     pub fn read(&self, c: &Credential, after: u64) -> Result<Vec<Event>, Refusal> {
         if !self.connected {
             return Err(Refusal::Offline(self.organ));
@@ -294,8 +241,6 @@ impl Source {
             .collect())
     }
 
-    /// Accepts a mutation from the credential's principal if its grant permits it. A retry with
-    /// the same request id gets the recorded receipt and changes nothing.
     pub fn submit(&mut self, c: &Credential, m: &Mutation) -> Result<Receipt, Refusal> {
         if !self.connected {
             return Err(Refusal::Offline(self.organ));
@@ -321,35 +266,27 @@ impl Source {
         Ok(receipt)
     }
 
-    /// Receipts it has given.
     pub fn receipts(&self) -> usize {
         self.receipts.len()
     }
 }
 
-/// What the out-of-order window made of an event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admit {
     New,
-    /// Late but inside the window: merged once.
     Late,
     Duplicate,
-    /// Older than the window: dropped (the replica is past it).
     Stale,
 }
 
-/// A high-water mark with a bounded out-of-order window (D14.3): at most [`WINDOW`] sequence
-/// numbers are remembered, never an unbounded set of keys.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Window {
     pub high: u64,
-    /// Everything up to here was seen or fell out of the window.
     pub contiguous: u64,
     seen: BTreeSet<u64>,
     pub late: u64,
     pub duplicates: u64,
     pub stale: u64,
-    /// Sequence numbers that left the window unseen.
     pub lost: u64,
 }
 
@@ -389,13 +326,11 @@ impl Window {
         out
     }
 
-    /// How many sequence numbers it remembers.
     pub fn remembered(&self) -> usize {
         self.seen.len()
     }
 }
 
-/// A record as a session holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub organ: Organ,
@@ -404,9 +339,6 @@ pub struct Row {
     pub seq: u64,
 }
 
-/// One principal's session with one Organ (D14.5): its own credential, window and replica, and
-/// the drafts its person keeps. A mutation made while the source is away stays a draft and is
-/// sent only when the person sends it again.
 #[derive(Debug)]
 pub struct Session {
     pub organ: Organ,
@@ -431,7 +363,6 @@ impl Session {
         }
     }
 
-    /// Takes events in the order they arrive.
     pub fn deliver(&mut self, events: &[Event]) -> Vec<Admit> {
         events
             .iter()
@@ -456,8 +387,6 @@ impl Session {
             .collect()
     }
 
-    /// Reads what came since the high-water mark; an unreachable source leaves the replica as it
-    /// was read (partial, with its cut).
     pub fn sync(&mut self, source: &Source) -> Result<usize, Refusal> {
         match source.read(&self.credential, self.window.contiguous) {
             Ok(events) => {
@@ -475,8 +404,6 @@ impl Session {
         }
     }
 
-    /// Re-reads everything the grant lets it see now (after a grant changed): fields no longer
-    /// granted leave the replica.
     pub fn refresh(&mut self, source: &Source) -> Result<usize, Refusal> {
         let events = source.read(&self.credential, 0)?;
         self.rows.clear();
@@ -486,8 +413,6 @@ impl Session {
         Ok(n)
     }
 
-    /// Sends a mutation to the responsible Organ through this session. Offline, it is kept as a
-    /// draft (not queued for replay).
     pub fn submit(&mut self, source: &mut Source, m: Mutation) -> Result<Receipt, Refusal> {
         if Organ::of(&m.key) != Some(self.organ) || source.organ != self.organ {
             return Err(Refusal::NoOrgan);
@@ -509,7 +434,6 @@ impl Session {
         }
     }
 
-    /// The person sends a kept draft again.
     pub fn send_draft(&mut self, source: &mut Source, request: &str) -> Result<Receipt, Refusal> {
         let m = self
             .drafts
@@ -529,7 +453,6 @@ impl Session {
     }
 }
 
-/// Where a source stands in a composed view (D14.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cut {
     pub high: u64,
@@ -537,17 +460,14 @@ pub struct Cut {
     pub reachable: bool,
 }
 
-/// A composed list: rows of several sessions and the version vector it was read at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct View {
     pub rows: Vec<Row>,
     pub vector: BTreeMap<Organ, Cut>,
-    /// Rows taken from each source to make this page.
     pub taken: BTreeMap<Organ, usize>,
 }
 
 impl View {
-    /// "as of home 5 · city 7 (partial: disconnected)".
     pub fn badge(&self) -> String {
         let parts: Vec<String> = self
             .vector
@@ -567,14 +487,11 @@ impl View {
     }
 }
 
-/// One cursor per source: the last key each gave (D14.2).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cursor {
     pub at: BTreeMap<Organ, String>,
 }
 
-/// The next `n` rows of the sessions' composed list in key order, by a k-way merge with one
-/// cursor per source: no source is read whole.
 pub fn page(sessions: &[&Session], cursor: &Cursor, n: usize) -> (View, Cursor) {
     let mut iters: Vec<_> = sessions
         .iter()
@@ -645,7 +562,6 @@ fn mutation(request: &str, key: &str, pairs: &[(&'static str, &str)]) -> Mutatio
     }
 }
 
-/// The fixture: the two Organs, their records, and the credentials each issued.
 #[derive(Debug)]
 pub struct Fixture {
     pub home: Source,
@@ -656,14 +572,10 @@ pub struct Fixture {
     pub fiote_city: Credential,
 }
 
-/// Fields of the home place.
 pub const HOME_FIELDS: [&str; 5] = ["item", "position", "room", "camera", "state"];
-/// The city's public fields, and its private ones (the reviewer's alone).
 pub const CITY_PUBLIC: [&str; 4] = ["category", "status", "cell", "reports"];
 pub const CITY_PRIVATE: [&str; 3] = ["reporter", "evidence", "station"];
 
-/// Builds both Organs: the home place with its doorway camera (stage 094's descriptor fields),
-/// and the city's issues reviewed from stage 108's observations on stage 103's corridor.
 pub fn fixture() -> Result<Fixture, String> {
     let mut home = Source::new(Organ::Home);
     home.append(
@@ -760,15 +672,12 @@ pub fn fixture() -> Result<Fixture, String> {
     })
 }
 
-/// What the workflows did, for the bench and the tests.
 #[derive(Debug)]
 pub struct Run {
     pub lines: Vec<String>,
     pub outside: Vec<&'static str>,
 }
 
-/// Furnishes the place, coordinates the repair and the delivery, then disconnects the city,
-/// revokes a grant, delivers a late event and pages the composed list.
 pub fn run() -> Result<Run, String> {
     let e = |r: Refusal| r.to_string();
     let mut f = fixture()?;
@@ -1064,7 +973,6 @@ impl Source {
     }
 }
 
-/// "Two sources": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     match run() {
         Ok(r) if r.outside.is_empty() => (

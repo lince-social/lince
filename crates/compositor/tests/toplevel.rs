@@ -1,6 +1,3 @@
-//! A window's life: initial commit, configure, a shared-memory buffer, damage, frame callbacks,
-//! presentation feedback, buffer release, unmap.
-
 mod common;
 
 use std::time::Duration;
@@ -401,8 +398,6 @@ fn unanswered_pings_are_reported_once_and_late_answers_too() {
     assert!(h.comp.ping(id), "a new ping may go out");
 }
 
-/// Waits until the compositor's pollable descriptor is readable (its ping timer fired), then
-/// dispatches; false after `patience`.
 fn pump_when_ready(h: &mut Harness, patience: Duration) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec};
     let deadline = std::time::Instant::now() + patience;
@@ -426,9 +421,6 @@ fn pump_when_ready(h: &mut Harness, patience: Duration) -> bool {
     false
 }
 
-/// With a timeout, the compositor judges pings on its own timer (W-09, round 5): a hung
-/// program is reported at its deadline by the dispatch that timer wakes, with no check of the
-/// caller's; one that answered in time is not reported, and nothing is armed while no ping is out.
 #[test]
 fn a_ping_timeout_reports_a_hung_program_on_the_compositors_own_timer() {
     let mut h = Harness::new();
@@ -539,8 +531,6 @@ fn abrupt_client_disconnect_retires_its_mapped_toplevel_once() {
     );
 }
 
-/// Ending a program that stopped answering (W-09): its connection is closed, and the kill never
-/// reaches the compositor's own process — here the test's, which holds both ends.
 #[test]
 fn ending_a_hung_program_closes_its_connection_and_spares_the_compositor() {
     let mut h = Harness::new();

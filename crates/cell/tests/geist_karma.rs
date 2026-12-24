@@ -1,5 +1,3 @@
-//! A real Cell host on an isolated Engine, without a UI or a model daemon.
-//! Use the Engine's canonical fixture to provision a signed local Cell.
 #[path = "../../engine/tests/support/karma.rs"]
 mod karma;
 

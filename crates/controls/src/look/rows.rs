@@ -1,5 +1,3 @@
-//! Shared readouts. Each cell can wrap without moving the other
-//! column. Action rows have one keyboard stop and one full-width hit target.
 use super::{
     BODY, BUTTON_MIN_H, CHOICE_PAD, DIVIDER, INK, LINE, MUTED, ROW_GAP, SMALL, choice, make_button,
     report, text,
@@ -21,8 +19,6 @@ fn line() -> LayoutStyle {
         .align(Align::Start, Align::Centre)
 }
 
-/// Children of a row, each with a share of the available width. Use the
-/// same weights for the header and the body so wrapping keeps them aligned.
 pub fn table_cells<const N: usize>(w: &mut World, row: NodeIdx, weights: [f32; N]) -> [NodeIdx; N] {
     weights.map(|weight| {
         w.node(
@@ -38,7 +34,6 @@ pub fn table_cells<const N: usize>(w: &mut World, row: NodeIdx, weights: [f32; N
 
 const READING_COLUMNS: [f32; 2] = [2., 1.];
 
-/// Header for a name and reading, with the same marker gutter as data_row.
 pub fn table_header(w: &mut World, parent: NodeIdx, name: &str, value: &str) -> NodeIdx {
     let row = w.node(
         parent,
@@ -77,8 +72,6 @@ pub fn table_header(w: &mut World, parent: NodeIdx, name: &str, value: &str) -> 
     row
 }
 
-/// A selectable row. The accessible name identifies the object; the value
-/// follows the reading, including its unit, independently of the selection.
 pub fn data_row(
     w: &mut World,
     parent: NodeIdx,
@@ -114,8 +107,6 @@ pub fn data_row(
     row
 }
 
-/// A live status and optional real fraction. No made-up percentage for an
-/// indeterminate job. Keep the text readable and copyable on either surface.
 pub fn progress(
     w: &mut World,
     parent: NodeIdx,

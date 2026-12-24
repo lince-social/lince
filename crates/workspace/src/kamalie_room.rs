@@ -1,4 +1,3 @@
-//! Turn-based seeded dungeon shared by the native Kamalie Castle and opt-in Area.
 pub const SIDE: usize = 9;
 pub const GOAL: (usize, usize) = (SIDE - 2, SIDE - 2);
 
@@ -56,7 +55,6 @@ impl Room {
         }
     }
 
-    /// A replay signature of room entities and accepted movement, excluding desktop IDs.
     pub fn signature(&self) -> (u64, u32, u64) {
         let entities = self
             .floor
@@ -133,9 +131,6 @@ pub(crate) fn call_panel(w: &World, workspace: u8) -> Option<ItemId> {
     w.items.contains_key(&item).then_some(item)
 }
 
-/// Retained tiles shared by both adapters. Each tile has a masonry/floor
-/// background and a single movable marker. Only changed tiles are dirtied.
-/// No animation timer or input polling survives a lost focus or disposal.
 pub fn draw(
     w: &mut World,
     parent: NodeIdx,

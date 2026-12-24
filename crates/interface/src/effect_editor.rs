@@ -1,31 +1,3 @@
-//! F5's editor (P-78): the program of a Record's shader effect in a code editor item, previewed as
-//! it is typed and saved into the Record's `lince.wgsl` extension.
-//!
-//! - **Opened by a named event**, [`EDIT_EFFECT`] carrying the Record (its `RecordId`), from any
-//!   component, or by the command `effect.edit` for the selected card: an item of kind [`KIND`] is
-//!   placed at the centre of the view, as one user action. It is saved by the Record's uid and
-//!   comes back after a restart on the same program.
-//! - **What it edits**: one program of the Record's default effect — the one its quantity selects
-//!   when the document opens, kept by name from then on. A Record with no effect opens on a
-//!   starter program, and its first save makes the effect. One document per Record
-//!   (`editor::effect_doc`), shared by every editor of it; the effect's rules, its other programs
-//!   and its mode have no editor yet.
-//! - **Live preview**: at the end of each Content turn in which the document's text moved
-//!   (`World::on_turn_end`; a turn pays one comparison per open document, and nothing runs at
-//!   rest) the text goes to the Stage as the candidate of every item that shows that program
-//!   (`effects::Installed::preview`): the last working one stays on screen until the new one is
-//!   ready (R33), and the check's findings come back for that text and mark the editor's lines
-//!   (stage DS-83). When no item shows the program, the same check runs on a Content worker and
-//!   reports the same way.
-//! - **Saving**: Ctrl+S reaches the Program as the editor's `save-document` event. The text goes
-//!   to the adapter as `save-effect` with the revision of the saved text the document stands on;
-//!   the adapter stores the extension with that one program replaced (the engine's
-//!   `SetExtension`, which checks it as the product does). The heading says "changed" while the
-//!   text is not the saved one; a refusal leaves it so and says why on the editor's status line.
-//!   A save refused because the saved program changed meanwhile is replaced by saving again.
-//! - **A saved program that changes under the editor** (another device, another editor): a
-//!   document without changes of its own follows it; one with changes keeps the user's text.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -47,33 +19,21 @@ use crate::adding::NewItem;
 use crate::effects::{self, Edited, Held};
 use crate::saving::Settings;
 
-/// The saved scene's kind of an effect editor's item (`Content::Native`).
 pub const KIND: &str = "effect-editor";
-/// The named event that opens one: any component emits it with the Record (`RecordId`).
 pub const EDIT_EFFECT: &str = "edit-effect";
-/// A new editor's box, logical px.
 pub const SIZE: [f32; 2] = [760.0, 600.0];
-/// The workspace setting that says the kind's default elements were seeded (it has none).
 pub const SEEDED: &str = "effects.seeded";
 
-/// The settings: the Record whose effect it edits — its uid when a result of some run named it,
-/// and its id — and the program's name.
 const RECORD: &str = "effect.record";
 const ID: &str = "effect.id";
 const PROGRAM: &str = "effect.program";
-/// Another Organ's Record (its card on a Kanban reading that Organ): that Organ, saved with the
-/// uid, so a later run opens the editor on that Organ's Record again.
 const ORGAN: &str = "effect.organ";
 
-/// The program a Record with no effect starts from, and its name: the product's contract
-/// (`shade(uv, inputs)`), so the engine's check takes it, written over a few lines to edit.
 pub const NEW_PROGRAM: &str = "main";
 pub const STARTER: &str = "// A new effect: the colour of each point of the card.\n// uv runs from (0, 0) at the top left to (1, 1); inputs.time counts seconds.\nfn shade(uv: vec2<f32>, inputs: ShaderInputs) -> vec4<f32> {\n    let wave = 0.5 + 0.5 * sin(uv.x * 6.2832 + inputs.time);\n    return vec4<f32>(uv.x, uv.y * wave, 0.6, 1.0);\n}\n";
 
-/// The editor's text: WGSL takes the Rust-like colours (keywords, comments, numbers).
 const SYNTAX: Syntax = Syntax::Rust;
 const TEXT_SIZE: f32 = 14.0;
-/// The heading and the lines said in place of the editor.
 const SMALL: TextStyle = TextStyle {
     face: 0,
     size: 12.0,
@@ -81,76 +41,48 @@ const SMALL: TextStyle = TextStyle {
     colour: lince_controls::look::MUTED,
 };
 
-/// Where a document stands against what is saved: the heading's mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// The text is the saved program's.
     Saved,
-    /// The text is not the saved one.
     Changed,
-    /// The Record has no effect yet: the first save makes it.
     New,
 }
 
-/// What an editor's item shows in place of the editor until the effect is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
-    /// The effects query has not answered.
     Waiting,
-    /// The Record's extension does not read, or names no program.
     Unreadable,
-    /// The document is open: which opening of it (its editors build again for a new one).
     Open(u32),
 }
 
-/// A document open on one program of a Record's effect.
 struct Open {
     doc: RefCell<Rc<RefCell<editor::Doc>>>,
-    /// The program's name among the default effect's programs.
     name: Arc<str>,
-    /// The revision of the saved text the document stands on; `None`: the Record has no effect.
     base: Cell<Option<u64>>,
-    /// The document's revision last looked at (the turn-end hook).
     seen: Cell<u64>,
-    /// Whether the text is not the saved one, and the heading's mark that says so.
     changed: Cell<bool>,
     mark: Signal<Mark>,
-    /// A save is under way.
     saving: Cell<bool>,
-    /// The next save replaces the saved program whatever it is: the user was told it changed.
     replace: Cell<bool>,
-    /// The newest save's refusal, with the document's revision it was refused at: said again if a
-    /// check of that same text reports afterwards, so the check's line never hides why the save
-    /// failed.
     refused: RefCell<Option<(u64, Arc<str>)>>,
-    /// Which opening of the Record's document this is, and the signal that says a new one was
-    /// made outside the editors' own computation (their memo reads it).
     generation: Cell<u32>,
     opened: Signal<u32>,
-    /// The worker's check under way, when no item shows the text.
     check: Cell<Option<JobId>>,
-    /// Owns the signals: disposed when the document closes.
     scope: ScopeId,
 }
 
-/// What an item of the kind edits.
 struct Shown {
     record: RecordId,
-    /// The Record's uid, once known.
     uid: RefCell<Option<Text>>,
-    /// The program its saved settings named.
     program: Option<Arc<str>>,
 }
 
-/// The effect editors on Content's thread, a World extension.
 pub struct Editors {
     docs: Rc<DocStore>,
-    /// The adapter's uid ↔ id map.
     uids: Arc<Mutex<Interner>>,
     open: RefCell<HashMap<RecordId, Rc<Open>>>,
     items: RefCell<HashMap<ItemId, Shown>>,
     generations: Cell<u32>,
-    /// The Records whose effect's check reported in this turn.
     checked: RefCell<Vec<RecordId>>,
 }
 
@@ -175,7 +107,6 @@ pub fn seed_ops(_workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     Vec::new()
 }
 
-/// The store does not offer the kind: an editor is always of a Record.
 pub fn starting_settings(_kind: &str) -> Settings {
     Vec::new()
 }
@@ -198,9 +129,6 @@ fn lock(uids: &Mutex<Interner>) -> std::sync::MutexGuard<'_, Interner> {
     uids.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The Record of saved `settings`, as this run's id: its uid interned when saved (the adapter can
-/// then name it from the first request), scoped to its Organ for another Organ's Record, else its
-/// id.
 fn record_of(
     uids: &Mutex<Interner>,
     settings: &[(Text, Value)],
@@ -224,7 +152,6 @@ fn record_of(
     }
 }
 
-/// The Organ of `record` when it is another Organ's (the adapter's map scopes it to "organ/…").
 fn organ_of(uids: &Mutex<Interner>, record: RecordId) -> Option<Text> {
     lock(uids)
         .source(record)
@@ -232,7 +159,6 @@ fn organ_of(uids: &Mutex<Interner>, record: RecordId) -> Option<Text> {
         .map(Text::from)
 }
 
-/// The settings to save of an editor of `record` (keys in a fixed order).
 fn settings_of(
     record: RecordId,
     uid: Option<&Text>,
@@ -252,12 +178,10 @@ fn settings_of(
     s
 }
 
-/// The Record a document key names, if it is an effect's source (`editor::effect_doc`).
 fn effect_of(key: &str) -> Option<RecordId> {
     key.strip_prefix("effect:").and_then(|s| s.parse().ok())
 }
 
-/// The heading: whose effect, which program, and whether the text is the saved one.
 fn heading(title: &str, program: &str, mark: Mark) -> String {
     let whose = if title.is_empty() {
         "Effect".to_string()
@@ -272,9 +196,6 @@ fn heading(title: &str, program: &str, mark: Mark) -> String {
     format!("{whose} · program '{program}'{state}")
 }
 
-/// Installs the effect editors in Content: `docs` is the components' document store, `uids` the
-/// adapter's map. Hears [`EDIT_EFFECT`] and the editors' `save-document`, and previews each
-/// document whose text moved at the end of the turn. After `effects::install`.
 pub fn install(w: &mut World, docs: Rc<DocStore>, uids: Arc<Mutex<Interner>>) -> Rc<Editors> {
     let ed = Rc::new(Editors {
         docs,
@@ -344,7 +265,6 @@ pub fn install(w: &mut World, docs: Rc<DocStore>, uids: Arc<Mutex<Interner>>) ->
     ed
 }
 
-/// Adds an effect editor for `record` at the centre of the view, as one user action.
 pub fn add(w: &mut World, record: RecordId) {
     let Some(ed) = w.ext::<Editors>() else { return };
     let uid = lock(&ed.uids).uid(record).cloned();
@@ -373,9 +293,6 @@ pub fn add(w: &mut World, record: RecordId) {
     );
 }
 
-/// Declares item `item` of the kind, the placement `pid` with `settings`: its builder, its
-/// settings watched for saving; false for another kind, before the editors are installed, or when
-/// the settings name no Record.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -415,8 +332,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: an editor goes, and with the last editor of a Record its document — what
-/// shows the Record's effect shows what is saved again.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(ed) = w.ext::<Editors>() else { return };
     for item in items {
@@ -440,8 +355,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// The builder of an editor of `record`: a line until the effect is known, then the heading and
-/// the code editor of the Record's document.
 fn builder(record: RecordId) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let Some(ed) = w.ext::<Editors>() else { return };
@@ -505,8 +418,6 @@ fn builder(record: RecordId) -> Builder {
     })
 }
 
-/// The World's check of `text` on a worker, reported as the Stage reports its own (stage DS-83):
-/// for a text no item shows, so that its editor still marks what the check finds.
 fn check_on_a_worker(w: &mut World, record: RecordId, text: Arc<str>) -> JobId {
     let revision = source_revision(&text);
     w.job(
@@ -535,8 +446,6 @@ fn check_on_a_worker(w: &mut World, record: RecordId, text: Arc<str>) -> JobId {
 }
 
 impl Editors {
-    /// What editor `item` saves: its Record (by uid once some result named it) and the program
-    /// its document is open on.
     fn settings(&self, item: ItemId) -> Settings {
         let items = self.items.borrow();
         let Some(shown) = items.get(&item) else {
@@ -558,7 +467,6 @@ impl Editors {
         )
     }
 
-    /// The mark of a document that `changed` against what is saved.
     fn set_changed(&self, w: &mut World, open: &Open, changed: bool) {
         open.changed.set(changed);
         let mark = match (changed, open.base.get()) {
@@ -571,7 +479,6 @@ impl Editors {
         }
     }
 
-    /// The definition a Record's document opens from.
     fn def(w: &World, record: RecordId, text: &Arc<str>) -> EditorDef {
         EditorDef {
             doc: editor::effect_doc(record),
@@ -583,11 +490,6 @@ impl Editors {
         }
     }
 
-    /// Which document editor `item` of `record` shows, opening it once the effects query has
-    /// answered: on the program the item's settings name, else the one the Record's quantity
-    /// selects; on the starter for a Record with no effect. Tracked: the query's answer and the
-    /// Record's extension and quantity, so an unchanged document follows a saved program that
-    /// changes.
     fn sync(&self, w: &mut World, item: ItemId, record: RecordId) -> Phase {
         let Some(fx) = w.ext::<effects::Installed>() else {
             return Phase::Waiting;
@@ -656,9 +558,6 @@ impl Editors {
         Phase::Open(generation)
     }
 
-    /// The saved program moved under an open document (`held`: what the effects query holds now):
-    /// a document without changes of its own is opened anew on it; one with changes, or being
-    /// saved, keeps its text, and its next save says the saved program changed.
     fn follow(&self, w: &mut World, record: RecordId, open: &Open, held: &Held) {
         if open.changed.get() || open.saving.get() {
             return;
@@ -692,9 +591,6 @@ impl Editors {
         }
     }
 
-    /// The document's text moved (seen at the turn's end): its mark, and the live preview — the
-    /// text as the candidate of every item that shows the program, checked by the Stage, or by
-    /// a worker when no item shows it.
     fn text_moved(&self, w: &mut World, record: RecordId, open: &Open) {
         let (text, revision): (Arc<str>, u64) = {
             let doc = open.doc.borrow();
@@ -731,8 +627,6 @@ impl Editors {
         }
     }
 
-    /// Ctrl+S in an editor of `record`'s document: `text` goes to the adapter with the revision
-    /// of the saved text it stands on; the receipt shows on the editor's status line.
     fn save(self: &Rc<Self>, w: &mut World, record: RecordId, text: Arc<str>) {
         let Some(open) = self.open.borrow().get(&record).cloned() else {
             return;
@@ -763,9 +657,6 @@ impl Editors {
         });
     }
 
-    /// The receipt of a save of the text at `revision`: saved, the document stands on that text
-    /// (and is changed only by what was typed since); refused, it stays changed and the status
-    /// line says why — and a save refused because the saved program changed replaces it next time.
     fn receipt(
         &self,
         w: &mut World,
@@ -877,12 +768,6 @@ mod tests {
         assert_eq!(effect_of("file:abc"), None);
     }
 
-    /// The editor on the stage double with the effects installed (P-78): it opens on the program
-    /// the Record's quantity selects once the effects query answers; typing shows on the card as
-    /// the program's candidate with the report that names the typed text; Ctrl+S sends
-    /// `save-effect` standing on the saved text; a refusal leaves the document changed with its
-    /// reason, and one for a saved program that changed is replaced by saving again; a save that
-    /// goes through leaves it unchanged; and removing the editor shows what is saved again.
     #[test]
     fn an_editor_previews_as_it_is_typed_and_a_refused_save_stays_changed() {
         use lince_content::bus::{
@@ -1145,8 +1030,6 @@ mod tests {
         );
     }
 
-    /// The starter passes both checks: the product's (what a save is checked by) and, rewritten,
-    /// the subset's (what the preview is checked by).
     #[test]
     fn the_starter_program_passes_the_products_check_and_the_subsets() {
         nucleus::shader_effect::compile(STARTER).expect("the product's check");

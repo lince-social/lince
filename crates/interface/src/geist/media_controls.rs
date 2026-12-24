@@ -1,6 +1,3 @@
-//! Typed calls on already mounted media panels. A saved draft or a successful
-//! review alone cannot enable a device. A physical request also needs a
-//! one-use, in-memory grant from the protected editor for the same ticket.
 use super::*;
 use lince_media_components::{Request, calls, mounted, speech, video};
 use nucleus::geist::Revision;

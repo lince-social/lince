@@ -1,5 +1,3 @@
-//! Reviewed controls for the Simulation Castle. Every request goes through the
-//! same typed command, adapter and completion handler as a panel action.
 use super::*;
 use lince_spaces::simulation::{Castle, Command, Draft, Operation};
 use nucleus::geist::Revision;

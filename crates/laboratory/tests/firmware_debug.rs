@@ -1,4 +1,3 @@
-//! Exercise the real pipe protocol and its confined RV32I worker.
 use lince_laboratory::firmware_mcu::{Capture, fixture, image_hash, run};
 use lince_worker::{
     Limits,

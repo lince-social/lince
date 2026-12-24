@@ -1,6 +1,3 @@
-//! Signed 3D clearance in millimetres. A convex extrusion is refined from its enclosing
-//! box to its accepted profile. Unsupported cuts retain the enclosure as an outer bound.
-//! A positive box gap proves separation, an overlap alone cannot prove contact on a cut.
 use super::{Clearance, PathResult, Witness};
 use crate::cad::solid::{Program, Segment, Step};
 use lince_scene::ids::SlotId;
@@ -19,9 +16,7 @@ pub type Point = [f64; 3];
 pub enum Geometry {
     #[default]
     Box,
-    /// A verified outer bound. Separation proves clearance, overlap needs refinement.
     Envelope,
-    /// An illustrative shape with unknown extent. Neither result proves clearance.
     Preview,
     Cells {
         parts: Arc<[Vec<Point>]>,
@@ -34,8 +29,6 @@ pub enum Geometry {
 }
 
 impl Geometry {
-    /// The fast rectangular sweep is exact only when all eight corners of the
-    /// enclosure are present in the convex profile. Tapers need the spatial sweep.
     pub fn needs_profile_sweep(&self, half: Point) -> bool {
         let Self::Profile { vertices, .. } = self else {
             return matches!(self, Self::Cells { .. });
@@ -54,7 +47,6 @@ impl Geometry {
         })
     }
 
-    /// Points are relative to the block centre before any occurrence transforms.
     pub fn from_program(program: &Program, centre: Point) -> Self {
         match Self::convex(program, centre) {
             Self::Envelope => section::decompose(program, centre).unwrap_or(Self::Envelope),
@@ -130,10 +122,6 @@ impl Geometry {
     }
 }
 
-/// Earliest possible meeting of a fixed cable span and a translating oriented box.
-/// Inflate each slab by the cable radius plus any manufacturing and chord errors.
-/// A hit near a rounded corner is conservative. With zero padding this is an exact
-/// centreline intersection, even for a span or a stroke parallel to a face.
 pub fn span_sweep(
     span: [Point; 2],
     centre: Point,
@@ -287,9 +275,6 @@ pub fn clearance(a: &Body, b: &Body) -> Result<Clearance, String> {
     Ok(along_path(a, b, &[[0.; 3]], 0.)?.minimum)
 }
 
-/// The minimum of convex distances need not itself be convex. Search each candidate
-/// pair separately. For an interference we report the deepest local overlap of
-/// material cells, not the translation needed to separate the whole assembly.
 pub fn along_path(a: &Body, b: &Body, points: &[Point], threshold: f64) -> Result<PathResult, String> {
     if points.is_empty() || !threshold.is_finite() || points.iter().flatten().any(|v| !v.is_finite()) {
         return Err("Give a finite clearance and motion path".into());
@@ -325,9 +310,6 @@ pub fn along_path(a: &Body, b: &Body, points: &[Point], threshold: f64) -> Resul
     best.ok_or_else(|| "Unresolved contact. No solid cells".into())
 }
 
-/// For convex solids the signed distance along a translation is convex (a supremum
-/// of affine support-plane separations). Bracket its minimum, then bisect the first
-/// crossing on the descending side. A narrow collision between two clear poses counts.
 fn convex_path(
     a: &Body,
     b: &Body,

@@ -1,4 +1,3 @@
-//! A Sand's surface and the presentation of Records in one Castle.
 use super::catalog::field;
 use super::*;
 

@@ -1,18 +1,3 @@
-//! A program that paces on its frame callbacks keeps the display's rate (render's DR-62): any
-//! half-rate pattern with spare frame budget breaks within a few frames.
-//!
-//! The Program's park-mode table found Firefox `--kiosk` inside lince-interface locked at 30 Hz for a
-//! whole run after a late start (26 November, fast-r8, run 1): the callback of its callback-only
-//! commit was answered at a quiet output's late latch (class Partial, about 2 ms before the vblank)
-//! while its buffers' frames latched at the full frame's lead (about 9 ms, a slow GPU). Its
-//! callbacks then came 9.7 and 23.8 ms apart in turn, and a buffer drawn on the late one made only
-//! the latch after next.
-//!
-//! The Stage runs on the null host wrapped to show a frame at once while idle, as the nested host
-//! does, with a full-screen window, and simulated GPU times (7.5 ms a frame: the full frame's lead
-//! about 9 ms, as on the GPU at its low clock). The client draws Firefox's way: a buffer commit
-//! without a callback, then a callback-only commit, 1.6 ms after each done it draws on.
-
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
@@ -38,8 +23,6 @@ const MS: u64 = 1_000_000;
 const W: u32 = 800;
 const H: u32 = 480;
 
-/// The null host, showing a frame at once while idle and reporting no `TargetReady` after a flip,
-/// as the nested host does (`callbacks_spin_null`'s host).
 struct AtOnce {
     inner: NullHost,
     descs: Vec<OutputDesc>,
@@ -88,8 +71,6 @@ fn eventfd() -> std::os::fd::OwnedFd {
     .expect("eventfd")
 }
 
-/// A Stage on the at-once null host whose frames take `gpu_script` then `gpu_steady` ns on the
-/// simulated GPU, with one full-screen window (surface 1) and two buffers (1, 2).
 fn start(
     gpu_script: &[u64],
     gpu_steady: u64,
@@ -180,26 +161,17 @@ fn start(
     (ctl, status, join)
 }
 
-/// When the client draws on a done.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Client {
-    /// On every done but one, which it skips a second in (the coordinator's case: one skipped
-    /// callback, then a draw on each done).
     SkipOne,
-    /// Like Firefox in the run: it skips one callback a second in, then every one that comes less
-    /// than 10 ms after its last draw (it drew 1.2–2 ms after callbacks ≥ 15 ms after its draw and
-    /// skipped those 8 ms after).
     NotTooSoon,
 }
 
-/// What one run saw: buffers presented in its last second, and a trace of its last 300 ms.
 struct Run {
     rate: f64,
     trace: String,
 }
 
-/// Runs the client for `secs`. Each buffer is ready `ready_after` after its commit (its fence is
-/// signalled then, as a program's GPU work would; zero: no fence).
 fn run(
     client: Client,
     gpu_script: &[u64],
@@ -383,10 +355,6 @@ fn run(
     Run { rate, trace }
 }
 
-/// The client draws at 60 a second again: 55 or more buffers presented in a run's last second.
-/// The best of three runs: the test thread and the Stage run at the guards' idle priority on a
-/// shared machine, where another workstream's load can stall them for a hundred milliseconds (the
-/// Stage handling a flip that late is seen in the trace); the rules before DR-62 lock every run in.
 fn assert_display_rate(f: impl Fn() -> Run) {
     let mut seen = Vec::new();
     for _ in 0..3 {

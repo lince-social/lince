@@ -1,4 +1,3 @@
-//! Fiote placements, scoped Record entry points and shared character settings.
 mod browser;
 mod character;
 pub(crate) mod login;
@@ -18,9 +17,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 pub const KIND: &str = "fiote.dashboard";
-/// The old Fiote Castle's size, name and words.
 const SIZE: [f32; 2] = [880., 660.];
-/// The compact Sand of one thread (usable down to 320 × 280).
 const COMPACT: [f32; 2] = [420., 520.];
 pub const ENTRY: store::Entry = store::Entry {
     kind: KIND,
@@ -146,20 +143,16 @@ fn declare(
     );
     true
 }
-/// The Fiote Castles placed, by item: a thread shown in one acts for its Castle.
 struct Castles(RefCell<HashMap<ItemId, Weak<Panel>>>);
 fn castle(w: &World, item: ItemId) -> Option<Rc<Panel>> {
     w.ext::<Castles>()?.0.borrow().get(&item)?.upgrade()
 }
-/// The thread a Fiote Castle shows: it answers for the Castle's own panel.
 struct CastleAgent {
     item: ItemId,
     panel: Rc<Panel>,
     source: Option<Text>,
-    /// The adapter's uid ↔ id map: a message's uid for what waits on it.
     uids: Arc<Mutex<Interner>>,
 }
-/// What message `message` waits for, as `panel`'s thread says ([`Panel::waits`]).
 fn waits(
     panel: &Panel,
     uids: &Mutex<Interner>,
@@ -281,16 +274,12 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
         waits(&self.panel, &self.uids, w, message)
     }
 }
-/// What placing a Fiote Castle adds (the old `AddFiote` and `open_fiote`): its Area of influence,
-/// 880 × 660, named "Fiote Castle", and the Castle `title` covering it, one group. The Area does
-/// nothing to what is near it; in edit mode its outline and name show around the Castle.
 pub(crate) fn placed(
     title: &str,
     settings: crate::saving::Settings,
 ) -> (Vec<NewItem>, lince_scene::Group) {
     placed_at(title, settings, SIZE)
 }
-/// [`placed`] at `size`.
 fn placed_at(
     title: &str,
     settings: crate::saving::Settings,
@@ -342,8 +331,6 @@ pub(crate) fn open(
     let (items, group) = placed("Fiote", settings);
     store::add_grouped(w, items, vec![group], None);
 }
-/// Places a Fiote Castle at New thread for Record `source`; it creates nothing until the first
-/// message is sent.
 fn open_new(w: &mut World, source: &str, cell: Option<&Text>) {
     let mut settings = fields("", "");
     settings.push(("fiote.open".into(), Value::Text("new".into())));
@@ -354,8 +341,6 @@ fn open_new(w: &mut World, source: &str, cell: Option<&Text>) {
     let (items, group) = placed("Fiote", settings);
     store::add_grouped(w, items, vec![group], None);
 }
-/// Places a Castle for a thread: the compact Sand of it, or a Castle with the caret in its
-/// message field.
 fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
     let mut settings = fields(&place.record, &place.thread);
     for name in ["fiote.source", "fiote.thread_source"] {
@@ -379,13 +364,9 @@ fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
     }
     store::add_grouped_near(w, items, vec![group], at);
 }
-/// The gap between a Castle and the one placed beside it.
 const BESIDE: f64 = 24.;
-/// The largest picture file a face reads.
 const FACE_BYTES: u64 = 1 << 20;
 
-/// A participant's picture at an absolute path on this computer: a regular file of at most 1 MiB,
-/// read once; a face shows its initials where it cannot be read or decoded.
 fn picture() -> impl Fn(&mut World, &str) -> Option<lince_content::image::ImageKey> {
     use std::io::Read;
     let read: RefCell<HashMap<String, lince_content::image::ImageKey>> = RefCell::default();
@@ -412,7 +393,6 @@ fn picture() -> impl Fn(&mut World, &str) -> Option<lince_content::image::ImageK
     }
 }
 
-/// A Park session owns its display. In a window use the enclosing desktop instead.
 #[derive(Clone)]
 pub(crate) struct BrowserDisplay(pub String, pub Option<u32>);
 

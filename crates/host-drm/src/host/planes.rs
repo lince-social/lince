@@ -1,31 +1,3 @@
-//! The plane step (design: `04c` C4 and C7, "direct scan-out and overlay planes are deferred;
-//! the plane step in `compose` remains as the hook"; brought forward for the owner's priority:
-//! a frame that needs no composition costs no GPU time and no wait).
-//!
-//! The Stage offers the program buffers that could skip composition: opaque, axis-aligned, with
-//! nothing composed above them, in paint order (bottom first). The host decides which ones the
-//! hardware takes:
-//! - **direct scan-out**: the bottom candidate covers the whole output 1:1 and the primary
-//!   plane accepts its format and modifier. The frame then renders nothing; the primary plane
-//!   shows the program's own buffer.
-//! - **overlay planes**: further candidates go on the CRTC's overlay planes, in zpos order,
-//!   where a plane accepts the format and modifier. A frame that composes the rest carries them
-//!   too.
-//!
-//! An opaque candidate is shown with its alpha ignored (the plane's `pixel blend mode` "None",
-//! H-25): a format with alpha (ARGB, as most Vulkan and EGL programs' buffers are, with an opaque
-//! region) goes on a plane only where the plane can ignore it, and shows as its opaque region
-//! says whatever its alpha channel holds. A translucent candidate is blended pre-multiplied.
-//!
-//! Each plan's shape (formats, modifiers, sizes, planes) is checked once with a `TEST_ONLY`
-//! commit and cached; frames with the same shape go straight out. A program buffer's
-//! framebuffer is made once (PRIME import + `ADDFB2`) and cached by the Stage's buffer id. A
-//! buffer that leaves the planes is released when the commit that replaced it flips
-//! ([`DrmHost::take_released`]); a buffer the program destroyed loses its framebuffer then.
-//!
-//! The program's buffer is complete when the Stage offers it (the Stage latches only buffers
-//! whose readiness fence has signalled, C7 K2), so these commits carry no fence.
-
 use super::slot::{OverlayUse, Pending, SlotState};
 use super::{DrmHost, is_busy};
 use crate::kms::commit::{AtomicRequest, CommitFlags, PlaneProps};
@@ -35,42 +7,30 @@ use crate::kms::model::PlaneKind;
 use lince_stage::host::{CursorUpdate, OutputId};
 use lince_stage::surfaces::DmabufDesc;
 
-/// A program buffer the Stage would rather put on a plane than compose.
 #[derive(Debug)]
 pub struct PlaneCandidate<'a> {
-    /// The Stage's id of the buffer, stable while the program keeps it.
     pub buffer: u64,
     pub dmabuf: &'a DmabufDesc,
-    /// The part of the buffer shown, buffer px: x, y, w, h.
     pub src: [u32; 4],
-    /// Where it lands, output device px: x, y, w, h.
     pub dst: [i32; 4],
-    /// Opaque wherever it is shown.
     pub opaque: bool,
 }
 
-/// Which candidates the hardware takes this frame.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlanePlan {
-    /// The primary plane shows this buffer: compose nothing and call
-    /// [`DrmHost::present_direct`].
     pub direct: Option<u64>,
-    /// (buffer, plane) on overlay planes; the next commit of the output carries them.
     pub overlays: Vec<(u64, u32)>,
 }
 
-/// A program buffer's framebuffer on the KMS device.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ClientFb {
     pub fb: u32,
     pub fourcc: u32,
     pub modifier: u64,
-    /// The Stage destroyed the buffer: the framebuffer goes once no plane shows it.
     pub forgotten: bool,
 }
 
 impl DrmHost {
-    /// The framebuffer of a program buffer, made on first use.
     fn client_fb(&mut self, c: &PlaneCandidate<'_>) -> Option<ClientFb> {
         if let Some(f) = self.client_fbs.get(&c.buffer) {
             return Some(*f);
@@ -86,7 +46,6 @@ impl DrmHost {
         Some(f)
     }
 
-    /// The property ids of a plane, resolved once.
     fn plane_props(&mut self, plane: u32) -> Option<PlaneProps> {
         if let Some(p) = self.plane_props.get(&plane) {
             return Some(p.clone());
@@ -96,7 +55,6 @@ impl DrmHost {
         Some(p)
     }
 
-    /// Whether `plane` takes `fourcc` with `modifier`.
     fn plane_takes(&self, plane: u32, fourcc: u32, modifier: u64) -> bool {
         self.snapshot.plane(plane).is_some_and(|p| {
             let mods = p.modifiers_for(fourcc);
@@ -104,7 +62,6 @@ impl DrmHost {
         })
     }
 
-    /// The overlay planes of output `o`'s CRTC, lowest zpos first.
     fn overlay_planes(&self, o: OutputId) -> Vec<u32> {
         let Some(slot) = self.slots.get(o) else {
             return Vec::new();
@@ -120,8 +77,6 @@ impl DrmHost {
         v.into_iter().map(|(_, id)| id).collect()
     }
 
-    /// Adds the overlay planes of `next` to `req`, and turns off the ones `committed` used that
-    /// `next` does not.
     pub(crate) fn overlay_entries(
         &mut self,
         o: OutputId,
@@ -146,8 +101,6 @@ impl DrmHost {
         }
     }
 
-    /// A commit of output `o` carrying `direct` on the primary plane and the planned overlays
-    /// succeeded: what it stops showing is released at its flip.
     pub(crate) fn planes_committed(&mut self, o: OutputId, direct: Option<u64>) {
         let p = &mut self.slots[o].planes;
         let mut gone: Vec<u64> = p
@@ -170,8 +123,6 @@ impl DrmHost {
         }
     }
 
-    /// The commit of output `o` flipped: buffers it stopped showing are released; framebuffers
-    /// of destroyed buffers go.
     pub(crate) fn planes_flipped(&mut self, o: OutputId) {
         let gone = std::mem::take(&mut self.slots[o].planes.release_on_flip);
         for b in gone {
@@ -184,7 +135,6 @@ impl DrmHost {
         }
     }
 
-    /// Everything on output `o`'s planes is gone (pause, mode set): released at once.
     pub(crate) fn planes_lost(&mut self, o: OutputId) {
         let p = &mut self.slots[o].planes;
         let mut gone: Vec<u64> = p.committed_overlays.drain(..).map(|u| u.buffer).collect();
@@ -196,8 +146,6 @@ impl DrmHost {
         self.planes_flipped(o);
     }
 
-    /// The plane step for output `o`'s next frame (see the module). Returns what the hardware
-    /// takes; the plan holds until the next call. An empty `candidates` clears it.
     pub fn plan_planes(&mut self, o: OutputId, candidates: &[PlaneCandidate<'_>]) -> PlanePlan {
         let mut plan = PlanePlan::default();
         let Some(slot) = self.slots.get_mut(o) else {
@@ -325,7 +273,6 @@ impl DrmHost {
         plan
     }
 
-    /// A `TEST_ONLY` commit of what `build` writes, cached by `key` (a plan's shape).
     fn test_cached(&mut self, key: Vec<u64>, build: impl FnOnce(&mut AtomicRequest)) -> bool {
         if let Some(&ok) = self.plane_tests.get(&key) {
             return ok;
@@ -351,10 +298,6 @@ impl DrmHost {
         ok
     }
 
-    /// Frame `serial` of output `o` as planned with a direct buffer: the primary plane shows the
-    /// program's buffer, with the planned overlays and the cursor; nothing was composed. `false`
-    /// when there is no direct plan or the CRTC is busy: the Stage then composes the frame
-    /// instead.
     pub fn present_direct(&mut self, o: OutputId, serial: u64, cursor: CursorUpdate) -> bool {
         let Some(buffer) = self.slots.get(o).and_then(|s| s.planes.next_direct) else {
             return false;
@@ -431,10 +374,6 @@ impl DrmHost {
         }
     }
 
-    /// Frame `serial` of output `o` that changes only what its overlay planes show (P-11): the
-    /// planned overlays and the cursor are committed with the primary plane left as it is, so a
-    /// video frame on an overlay needs no composition. `false` without a plan of overlays alone,
-    /// before the primary plane shows anything, or with the CRTC busy: the Stage then composes.
     pub fn present_overlays(&mut self, o: OutputId, serial: u64, cursor: CursorUpdate) -> bool {
         let Some(slot) = self.slots.get(o) else {
             return false;
@@ -494,8 +433,6 @@ impl DrmHost {
         }
     }
 
-    /// Buffers no plane of output `o` shows any more, since the last call: the Stage may give
-    /// them back to their programs.
     pub fn take_released(&mut self, o: OutputId) -> Vec<u64> {
         self.slots
             .get_mut(o)
@@ -503,7 +440,6 @@ impl DrmHost {
             .unwrap_or_default()
     }
 
-    /// The program destroyed a buffer: its framebuffer goes now, or once no plane shows it.
     pub fn forget_buffer(&mut self, buffer: u64) {
         let shown = self.slots.iter().any(|s| {
             let p = &s.planes;

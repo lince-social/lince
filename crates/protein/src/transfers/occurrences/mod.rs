@@ -1,5 +1,3 @@
-//! Occurrence rows, capabilities, and settlement totals for a Transfer.
-
 mod actions;
 mod claims;
 mod outcome;

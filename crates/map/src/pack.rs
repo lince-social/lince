@@ -236,8 +236,6 @@ fn verified(root: &Path, file: &File) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Read a tile pinned to one validated manifest entry even if the pack is
-/// replaced mid-request. A cache hit must satisfy the same expansion bound.
 pub fn read_pinned_tile(
     root: &Path,
     file: &File,

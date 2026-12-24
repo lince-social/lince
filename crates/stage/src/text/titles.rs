@@ -1,29 +1,18 @@
-//! Dormant cards' titles, shaped on the raster worker (render's dormant-titles design, its first
-//! piece; shell's DS-59 source, `Placements::summary_title`). The Stage never shapes: a title it
-//! draws itself is shaped where the fonts are, once per (title, face, size), and kept in a bounded
-//! cache of shaped titles, the least recently used going first.
-
 use super::font::{FaceId, FontDb};
 use super::raster::{ShapedTitle, TitleGlyph, TitleReq};
 use super::shape::{ShapedLine, Shaper, glyph_bbox};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Shaped titles kept. Past this, the least recently used quarter goes at once (amortised O(1)).
 pub const TITLE_CACHE: usize = 4096;
 
-/// Shapes titles for the raster worker.
 pub struct TitleShaper {
     db: Arc<FontDb>,
-    /// Made at the first title: a worker that never shapes one never builds Parley's contexts.
     shaper: Option<Shaper>,
     line: ShapedLine,
-    /// (text, face, size bits) → the shaped title and its last use.
     cache: HashMap<(Arc<str>, FaceId, u32), (ShapedTitle, u64)>,
     tick: u64,
-    /// Titles shaped (the cache's misses).
     pub shaped: u64,
-    /// The database's late face (the CJK face, `lince_wire::fonts`) was seen set.
     late: bool,
 }
 
@@ -49,13 +38,10 @@ impl TitleShaper {
         }
     }
 
-    /// Titles kept now.
     pub fn cached(&self) -> usize {
         self.cache.len()
     }
 
-    /// A title shaped on one line: its glyphs (face, id, pen position, bounding box in font units)
-    /// and width. From the cache when it was shaped before.
     pub fn shape(&mut self, req: &TitleReq) -> ShapedTitle {
         self.tick += 1;
         if !self.late && self.db.late().is_some() {
@@ -121,7 +107,6 @@ impl TitleShaper {
         title
     }
 
-    /// Lets the least recently used quarter of the cache go.
     fn evict(&mut self) {
         let mut ticks: Vec<u64> = self.cache.values().map(|v| v.1).collect();
         let k = ticks.len() / 4;

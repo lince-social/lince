@@ -1,5 +1,3 @@
-//! A private worker receives selected data and one job cursor. No account,
-//! binding, Rule, conversation grant or deployment secret crosses the socket.
 use super::*;
 use crate::geist::training::{GRANT, Grant};
 use std::{

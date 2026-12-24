@@ -1,5 +1,3 @@
-//! Receipt scope, source provenance, and measurements.
-
 use std::collections::BTreeSet;
 
 use schemars::JsonSchema;

@@ -1,32 +1,3 @@
-//! Ailuros 04 "Evaluate the brepkit adapter against analytical shapes and the optional OCCT
-//! reference. Qualify topology, precision, STEP readback and redistribution before selecting a
-//! kernel for release", with the workers CI builds.
-//!
-//! Prerequisite: the `lince-cad-brepkit` and `lince-cad-occt` programs, built from their own
-//! manifests under `cad-workers/` (as the CI job "CAD comparison worker" builds them), in one
-//! directory named by `LINCE_CAD_WORKERS`; the OCCT one needs the OCCT data-exchange libraries it
-//! was built against. The `cad-workers` job of `.github/workflows/ailuros.yml` does all of this
-//! and runs this test.
-//!
-//! Two analytical shapes are compared. The carrier plate's STEP is read back as the carrier plate
-//! itself, so every verdict is decided against its closed form. The same STEP under a wider plate
-//! is a second analytical shape: each adapter builds and bores that wider plate natively, so its
-//! precision is decided against the wider closed form, while its STEP readback must fail, because
-//! the solid read back is the carrier plate, not the wider one.
-//!
-//! The STEP input is `data/carrier-plate.step`: the carrier plate of 04 (80 × 40 × 8 mm with a
-//! 10 mm through bore on its axis) written by Open CASCADE 7.6's own STEP processor, a tool
-//! outside both adapters and outside this repository's code, with the DRAW script
-//!
-//! ```text
-//! pload MODELING DATAEXCHANGE
-//! box b -40 -20 0 80 40 8
-//! pcylinder c 5 8
-//! bcut plate b c
-//! newmodel
-//! stepwrite a plate carrier-plate.step
-//! ```
-
 use std::path::PathBuf;
 
 use lince_laboratory::bracket::Sketch;
@@ -38,7 +9,6 @@ use lince_laboratory::bracket::kernels::{
 use lince_worker::Cancel;
 
 const STEP: &[u8] = include_bytes!("../data/carrier-plate.step");
-/// 04's limit on the volume against the closed form, mm³.
 const VOLUME_MM3: f64 = 0.01;
 
 #[test]
@@ -173,11 +143,6 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
     );
 }
 
-/// Ailuros 04: "Use the kernel trials in `crates/laboratory/src/bracket/kernels.rs` to compare
-/// supported operations, precision, dependencies and losses … Package the selected evaluator with
-/// release builds." All six workers run the carrier plate's trials; the release rule, applied to
-/// what they measured, must name the kernel Lince packages. Each candidate's supported
-/// operations, losses and dependencies are printed for the record.
 #[test]
 #[ignore = "needs all six CI CAD workers in LINCE_CAD_WORKERS (and OCCT 7.9 libraries)"]
 fn the_released_kernel_is_selected_on_the_trials_of_all_six_workers() {
@@ -233,22 +198,6 @@ fn the_released_kernel_is_selected_on_the_trials_of_all_six_workers() {
     );
 }
 
-/// Ailuros 04 "Build solids by extrusion, revolution, Boolean operations, drilling, rounding,
-/// shelling and patterns. Support several bodies, named datums and sections. Extend the sheet
-/// metal tools…": a part built through the Part editor's own commands, lowered by its feature
-/// history and evaluated by the released kernel's `cad.solids/1` worker method, each body and
-/// section against its closed form worked by hand:
-///
-/// - the carrier: an 80 × 40 × 8 mm plate drawn and extruded (25,600 mm³), one vertical corner
-///   rounded at R 2 (−8 × 4 (1 − π/4)), a boss turned from a 6 × 12 mm rectangle about a vertical
-///   axis on its top (Pappus: 2π × 3 × 72 = 432π), the two united, then two Ø10 through holes
-///   (−2 × 25π × 8); its section along y = 20 is 80 × 8 − 2 × 10 × 8 + 12 × 12 = 624 mm²;
-/// - the pin: a Ø10 × 10 mm cylinder (250π) shelled open at the top to a 1 mm wall
-///   (−π 4² 9 = −144π); its section through its axis is 10 × 10 − 8 × 9 = 28 mm²;
-/// - the strip: 2 mm stock 40 mm wide, flanges 60 and 30 mm about one 90° bend of inside R 3,
-///   whose folded section is 2 (90 + (3 + 1) π/2) mm², extruded 40 mm away from the section.
-///
-/// 04's limits: 0.01 mm³ for prisms and cylinders, 1e-6 relative where an arc is turned or bent.
 #[test]
 #[ignore = "needs the released CI CAD worker, with its cad.solids/1 method, in LINCE_CAD_WORKERS"]
 fn the_released_kernel_builds_the_solid_features_to_their_closed_forms() {
@@ -353,8 +302,6 @@ fn the_released_kernel_builds_the_solid_features_to_their_closed_forms() {
     }
 }
 
-/// A shell through a pierced cap must leave a collar. Check the volume and
-/// first moment independently of the kernel, then make the two rims touch.
 #[test]
 #[ignore = "needs the released CI CAD worker in LINCE_CAD_WORKERS"]
 fn a_bored_plate_keeps_both_rims_when_either_cap_is_opened() {
@@ -387,12 +334,6 @@ fn a_bored_plate_keeps_both_rims_when_either_cap_is_opened() {
     assert!(shell(8., 5.5).is_err_and(|why| why.contains("merge its two rims")));
 }
 
-/// Ailuros 04 "Package the selected evaluator with release builds", with the user's licence
-/// decision: `lince-cad-brepkit` links brepkit (AGPL-3.0-only), so a release that packages it
-/// ships the AGPL text and a source offer, and says so in its notes. This checks those files
-/// against the worker's own manifest. It needs no worker and runs in every test run, so a version
-/// bump, a renamed program or a dropped offer fails here before a release drifts from what it
-/// links.
 #[test]
 fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
     let manifest = include_str!("../cad-workers/brepkit/Cargo.toml");
@@ -448,16 +389,6 @@ fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
     );
 }
 
-/// Ailuros 04 "Preserve unique face matches, highlight split descendants and journal the user's
-/// choice when intent is ambiguous", answered by the released kernel. An 80 × 40 × 8 mm plate
-/// (x 0 to 80, y 0 to 40) has a 10 mm slot cut across its whole depth at x 35 to 45, then a Ø6 mm
-/// hole drilled through its top at (20, 20); the hole names the plate's top, so the top is watched.
-/// By hand, the top ends as two faces: x 0 to 35 with the hole, 35 × 40 − 9π = 1371.7257 mm², and
-/// x 45 to 80, 1400 mm², in that order of their points. The bottom is not watched: nothing names
-/// it. brepkit measures a face over its tessellation, chords within 0.001 mm of the arc: the
-/// hole's rim loses at most 2/3 × 0.001 × 6π ≈ 0.013 mm², so areas are held to 0.02 mm².
-/// Choosing the second descendant journals a point on it; the kernel then reports it as chosen,
-/// and the top's anchor is that point.
 #[test]
 #[ignore = "needs the released CI CAD worker, with its cad.solids/1 method, in LINCE_CAD_WORKERS"]
 fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
@@ -541,7 +472,6 @@ fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
     assert_eq!(e.face("3/face:top").expect("answered").chosen, Some(1));
 }
 
-/// The worker directory CI names in `LINCE_CAD_WORKERS`.
 fn released_workers() -> PathBuf {
     PathBuf::from(
         std::env::var_os("LINCE_CAD_WORKERS")
@@ -549,9 +479,6 @@ fn released_workers() -> PathBuf {
     )
 }
 
-/// The carrier plate of 04 through the Part editor, centred on the part's origin: a drawing of
-/// the 80 × 40 mm outline, extruded 8 mm as `plate`, and a Ø`bore` hole through its top at the
-/// origin.
 fn centred_carrier(bore: f64) -> lince_world::cad::history::History {
     use lince_world::cad::edit::{self, Change};
     use lince_world::cad::history::FeatureId;
@@ -585,7 +512,6 @@ fn centred_carrier(bore: f64) -> lince_world::cad::history::History {
     part
 }
 
-/// The numbers of a STEP instance's text, in order, outside its strings and references.
 fn numbers(text: &str) -> Vec<f64> {
     let mut out = Vec::new();
     let mut quoted = false;
@@ -614,19 +540,6 @@ fn numbers(text: &str) -> Vec<f64> {
     out
 }
 
-/// Ailuros 04 "Exchange accepted solids as STEP AP242 files (`.step`) with precise boundary
-/// representation… Give 05 and 07 the geometry, frames, tolerances, volume and centroid for the
-/// selected revision. For additive jobs derive a 3MF build with explicit units, orientation,
-/// tessellation tolerance and the extensions the receiving slicer supports. Recheck the sliced
-/// dimensions. Editing the original bore must invalidate both exports."
-///
-/// The carrier plate is exported by the released kernel and every answer is decided against the
-/// plate's closed form: (3200 − 25π) × 8 mm³ with its centroid at z = 4 mm, within 04's 0.01 mm³
-/// and 0.001 mm. The AP242 file is read by this test as text for its precise cylinder, read
-/// back by brepkit, and read by Open CASCADE (the OCCT worker's STEP processor, an independent
-/// reader). The 3MF build stands on its end (+x up), and its three slices are compared with the
-/// plate's cross-sections at x = −19.896, 0.104 and 20.104 mm, worked by hand: 40 × 8 mm², less
-/// the bore's chord 8 × 2√(25 − x²) where the plane crosses it.
 #[test]
 #[ignore = "needs the released CI CAD worker and the OCCT reference in LINCE_CAD_WORKERS"]
 fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() {
@@ -740,14 +653,6 @@ fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() 
     assert!((answer.volume_mm3().0 - wider_exact).abs() <= VOLUME_MM3);
 }
 
-/// Ailuros 04 "Import a foreign solid as a versioned base feature and allow new operations on it.
-/// Report missing or unsupported geometry. Reserve display tessellations for visualization."
-///
-/// The foreign solid is `data/carrier-plate.step`, written by Open CASCADE. It is imported with
-/// its measures, its planar faces with their frames and its one cylinder; a Ø6 hole drilled on
-/// its top at (20, 10) leaves (3200 − 25π − 9π) × 8 mm³. A file whose face lies on an offset
-/// surface is reported by that entity and imported not; a file of display tessellation alone
-/// imports nothing and says a closed solid is missing.
 #[test]
 #[ignore = "needs the released CI CAD worker in LINCE_CAD_WORKERS"]
 fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
@@ -825,7 +730,6 @@ fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
     assert!(report.missing.iter().any(|m| m.contains("closed solid")), "{}", report.summary());
 }
 
-/// A part holding only `imported`, named `foreign`: what the drill command is read against.
 fn part_after_import(imported: &lince_world::cad::exchange::Imported) -> lince_world::cad::history::History {
     use lince_world::cad::edit::{self, Change};
     let part = edit::new_part("adapter").expect("a blank part");

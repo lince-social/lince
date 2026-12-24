@@ -66,7 +66,6 @@ fn key(id: &Identity) -> String {
     format!("{}:{}:{}", id.organ, id.person, id.device)
 }
 
-/// This device in the call's snapshot.
 fn own<'a>(snapshot: &'a Snapshot, me: &Participant) -> Option<&'a Member> {
     snapshot
         .participants
@@ -74,8 +73,6 @@ fn own<'a>(snapshot: &'a Snapshot, me: &Participant) -> Option<&'a Member> {
         .find(|p| p.identity.device == me.device && p.identity.person == me.person)
 }
 
-/// While this device is in a call, the Park knows who else is in it (to offer each an input
-/// grant); when the call task ends, for whatever reason, every guest grant is withdrawn.
 struct InCall;
 impl Drop for InCall {
     fn drop(&mut self) {
@@ -83,8 +80,6 @@ impl Drop for InCall {
     }
 }
 
-/// The Park window this device publishes as its screen source (stage 026): its feed, the
-/// pictures handed to the media worker and what the call is told of it.
 struct Sharing {
     window: u32,
     feed: GuestFeed,
@@ -98,8 +93,6 @@ fn unix_now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// What the call is told of a shared window: its title (cut to the call's bound), the admitted
-/// rate, when the grant ends and who may operate it.
 fn window_share(s: &guests::Shared) -> WindowShare {
     let mut title: String = s.title.chars().filter(|c| !c.is_control()).collect();
     while title.len() > engine::calls::MAX_SHARE_TITLE {
@@ -119,8 +112,6 @@ fn window_share(s: &guests::Shared) -> WindowShare {
     }
 }
 
-/// A participant's shared window in words, for both sides' participant lines: the call's
-/// resource view of the stream.
 fn share_words(share: &WindowShare, members: &[Member]) -> String {
     let left = share.expires_at.saturating_sub(unix_now()) / 60;
     let mut words = format!(
@@ -143,7 +134,6 @@ fn share_words(share: &WindowShare, members: &[Member]) -> String {
     words
 }
 
-/// A host's view of a guest's input event.
 fn guest_event(e: &InputEvent) -> GuestEvent {
     match *e {
         InputEvent::Motion { x, y } => GuestEvent::Motion { at: [x, y] },
@@ -173,8 +163,6 @@ fn guest_event(e: &InputEvent) -> GuestEvent {
     }
 }
 
-/// The events a guest's tile input sends: a click is a motion, a press and a release; a key is a
-/// press and a release.
 fn remote_events(input: &RemoteInput) -> Vec<InputEvent> {
     let f = |v: u16| f32::from(v.min(10_000)) / 10_000.;
     match *input {

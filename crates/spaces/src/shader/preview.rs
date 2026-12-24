@@ -1,5 +1,3 @@
-//! The Stage owns the preview image. Its Content node, lookup and compiler
-//! findings belong to this Castle's open Record and document.
 use super::*;
 use lince_content::{effect_preview::Preview, world::ShellEvent};
 

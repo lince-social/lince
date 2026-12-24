@@ -1,28 +1,3 @@
-//! Placements that slide to their places (`AnchoredLayout::slide`, the Time Castle's cards
-//! settling beside their points; DECISIONS.md DS-122).
-//!
-//! A slide is two critically damped springs in closed form, one per axis, from where the
-//! placement is to where it belongs ([`crate::input::camera::Spring`], the camera's). The Stage
-//! writes the placement's root where the springs are *now* — computed from the clock each time,
-//! never accumulated, so a skipped step loses nothing — and it does so the way it turns a dial
-//! (`shell/spin.rs`, DS-94), with no code in the frame path:
-//!
-//! - **Stepped at the end of `on_mail`** ([`Stage::row_slides_due`]), at most once per refresh of
-//!   the fastest output that shows the placement's workspace. The next step is one more deadline
-//!   of the input tick's (`Stage::input_deadline`): no timer of its own. A write is one root
-//!   record and the damage of the old and the new box, like a pointer's drag.
-//! - **Nothing at rest.** A slide within [`SETTLED`] of its place writes the place itself and is
-//!   gone; with no slide the look is one branch.
-//! - **Nothing while unseen.** A placement that is hidden, or whose workspace no presentable
-//!   output shows, takes its place at once: there is nothing to watch.
-//! - **A place that changes on the way** retargets the springs with the value and the speed they
-//!   have ([`Stage::slide_row_to`]); **an owner that moves or turns** carries its sliding cards
-//!   with it ([`Stage::ride_row_to`]: the springs are shifted by as much as the place moved).
-//! - **The pointer wins:** a placement the user picks up stops sliding.
-//!
-//! What it is not: Dynamics. Nothing collides and nothing is a body; the places come from the
-//! owner's arrangement (`shell::arrange::anchored`), which already keeps the cards apart.
-
 use crate::host::Host;
 use crate::input::camera::Spring;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
@@ -30,47 +5,33 @@ use crate::stage::Stage;
 use crate::stage::input::Grab;
 use crate::time::{Ns, now_ns};
 
-/// ω of a placement's slide: 300 units settle in about a third of a second (the camera's focus
-/// slide is 18.8; a card is watched while it moves, so it goes a little slower).
 pub const SLIDE_OMEGA: f64 = 12.0;
-/// Within this many world units of its place (and as slow), a slide is done.
 pub const SETTLED: f64 = 0.25;
-/// A place nearer than this is taken at once: no slide for a step nobody would see.
 pub const MIN_TRAVEL: f64 = 1.0;
 
-/// One placement on its way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RowSlide {
     pub row: Row,
-    /// What the row showed when the slide began: a row given to something else since is left.
     content: ContentRef,
     x: Spring,
     y: Spring,
-    /// When its root was last written for the slide (0: not yet).
     written_at: Ns,
 }
 
 impl RowSlide {
-    /// Where the slide ends.
     pub fn to(&self) -> [f64; 2] {
         [self.x.to, self.y.to]
     }
 }
 
-/// The placements that slide.
 #[derive(Debug, Default)]
 pub(crate) struct RowSlides {
     pub list: Vec<RowSlide>,
-    /// When the next step is due.
     pub next: Option<Ns>,
-    /// An owner is being moved or turned: its cards ride with it instead of sliding after it
-    /// (set round the placing by `stage/cards.rs`).
     pub riding: bool,
-    /// Roots written by a step, and slides ended.
     pub counts: [u64; 2],
 }
 
-/// The springs of a slide from `from` to `to` starting at `t`, at rest.
 fn springs(from: [f64; 2], to: [f64; 2], t: Ns) -> (Spring, Spring) {
     (
         Spring {
@@ -90,7 +51,6 @@ fn springs(from: [f64; 2], to: [f64; 2], t: Ns) -> (Spring, Spring) {
     )
 }
 
-/// `s` carried `d` further: the same motion, everywhere `d` along.
 fn shifted(s: &Spring, d: f64) -> Spring {
     Spring {
         x0: s.x0 + d,
@@ -100,7 +60,6 @@ fn shifted(s: &Spring, d: f64) -> Spring {
 }
 
 impl<H: Host> Stage<H> {
-    /// Puts `row`'s centre at (x, y) now.
     fn put_row(&mut self, row: Row, x: f64, y: f64) {
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => self.move_item(item, x, y),
@@ -108,8 +67,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The shortest refresh period among the presentable outputs that show `row`'s workspace, if
-    /// the row is there to be seen. (Also the cadence of a node's ease, DS-131.)
     pub(crate) fn row_slide_period(&self, row: Row) -> Option<Ns> {
         let i = row as usize;
         let pl = &self.shell.placements;
@@ -125,9 +82,6 @@ impl<H: Host> Stage<H> {
             .min()
     }
 
-    /// `row` goes to `to` (its centre, world units) by sliding there: from where it is, or, when
-    /// it is sliding already, on from where its slide has it, as fast as it goes. It is there at
-    /// once when it is not to be seen or `to` is less than [`MIN_TRAVEL`] away.
     pub(crate) fn slide_row_to(&mut self, row: Row, to: [f64; 2]) {
         if row >= self.shell.placements.len() || !to[0].is_finite() || !to[1].is_finite() {
             return;
@@ -161,9 +115,6 @@ impl<H: Host> Stage<H> {
         self.shell.slides.next = Some(now);
     }
 
-    /// `row`'s place is `to` now because what it belongs to moved or turned: it is put there at
-    /// once — or, while it slides, its slide is carried as far as its place moved, and it is put
-    /// where the slide has it.
     pub(crate) fn ride_row_to(&mut self, row: Row, to: [f64; 2]) {
         if row >= self.shell.placements.len() || !to[0].is_finite() || !to[1].is_finite() {
             return;
@@ -182,23 +133,16 @@ impl<H: Host> Stage<H> {
         self.put_row(row, x, y);
     }
 
-    /// `row` slides no more and stays where it is (the user picked it up, it is laid out by
-    /// something else now).
     pub(crate) fn stop_row_slide(&mut self, row: Row) {
         if !self.shell.slides.list.is_empty() {
             self.shell.slides.list.retain(|s| s.row != row);
         }
     }
 
-    /// Whether `row` is sliding to a place.
     pub fn row_sliding(&self, row: Row) -> bool {
         self.shell.slides.list.iter().any(|s| s.row == row)
     }
 
-    /// Steps the slides: each placement whose output has refreshed since its last write is put
-    /// where its springs are now, one that arrived is put at its place and forgotten, and the
-    /// first step due after this becomes the tick's deadline. Returns whether a root was written
-    /// (damage to arm). Called at the end of `on_mail`; one branch while nothing slides.
     pub fn row_slides_due(&mut self) -> bool {
         if self.shell.slides.list.is_empty() {
             self.shell.slides.next = None;

@@ -1,6 +1,3 @@
-//! Pin selection uses the complete hierarchy and the contact table from
-//! the same revision. An individual KiCad file cannot resolve either link.
-
 use super::{
     BTreeMap, Discipline, Error, Link, ObjectKey, ObjectRef, Resolved, RevisionId, Staged,
 };

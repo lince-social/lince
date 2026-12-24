@@ -1,22 +1,3 @@
-//! A Record view's presentation (RV59, RV69): "Change presentation…" re-presents the card as
-//! "Title Sand", "Text Sand", "Description Castle", "Task Castle" or "Record Castle";
-//! "Undo presentation" goes back, 20 steps at most (the old `protein_area/presentation.rs`).
-//!
-//! - **Its data**: the Record's cells, for the preview and the comparison.
-//! - **Its view state** ([`Presenting`], kept per item apart from the rows): the presentation
-//!   applied (`None`: the Record card's own shape), the presentations "Undo presentation" goes
-//!   back to, and the session of "Change presentation" while it is open.
-//! - **Its rows**: the old panel — "Change presentation" (20 px), the "Present as" dropdown, what
-//!   matches, what is missing and what is extra (compared with the presentation in effect, as the
-//!   old compared with the card's fields: after "Title Sand", a "Task Castle" lacks all but the
-//!   title), "Missing fields: …" with their local values, "Extra fields: …", the local edits,
-//!   "Preview" with the Record's preview, the note, the message, "Cancel" and "Apply presentation".
-//! - **Its handlers**: choosing, toggling and applying change the view state; the card shows the
-//!   presentation applied at once ([`crate::view`]), and the Program saves it with the view.
-//!
-//! The old panel opened in the edit panel's Customization page; here it opens inside the card,
-//! under "Record actions" (see the plan's review list).
-
 use crate::kit;
 use lince_content::bus::RecordId;
 use lince_content::reactive::{RtExt, Signal};
@@ -29,8 +10,6 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The Record properties a presentation can show, in the property picker's order, with their
-/// titles (the old `record_schema::FIELDS`, the editable ones: the old "Record Castle").
 pub const FIELDS: [(&str, &str); 12] = [
     ("head", "Title"),
     ("body", "Description"),
@@ -46,7 +25,6 @@ pub const FIELDS: [(&str, &str); 12] = [
     ("threads", "Threads and messages"),
 ];
 
-/// "Undo presentation" goes back at most this many presentations (the old history of 20).
 pub const HISTORY: usize = 20;
 pub const OPEN: &str = "Change presentation…";
 pub const UNDO: &str = "Undo presentation";
@@ -60,13 +38,8 @@ pub const NO_FIELD: &str =
 pub const NO_VALUE: &str = "No value in this Protein";
 pub const FILL_NOTE: &str =
     "Local values fill fields absent from this Protein. They do not edit the Record.";
-/// A local value holds at most this many characters (the old editor's 4096).
 pub const FILL_MAX: usize = 4096;
 
-/// A presentation: its name, whether it is a Sand (its fields without captions) or a Castle
-/// (each under its caption), the properties it shows, in order, and the local values of those it
-/// shows that the Record may lack (the old `Presentation::fills`: shown where the Record has no
-/// value; they never edit the Record).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Presented {
     pub name: Arc<str>,
@@ -85,8 +58,6 @@ impl Presented {
         }
     }
 
-    /// As the Program saves it with the view: the name, "sand" or "castle", the fields, one a
-    /// line; then, when it has local values, a JSON object of them on a fourth line.
     pub fn to_text(&self) -> String {
         let mut s = format!(
             "{}\n{}\n{}",
@@ -106,9 +77,6 @@ impl Presented {
         s
     }
 
-    /// What [`Presented::to_text`] saved; `None` for anything else (a name with control
-    /// characters, an unknown or repeated field, no field, more than 32, a local value of a field
-    /// it does not show, empty or longer than [`FILL_MAX`]).
     pub fn from_text(s: &str) -> Option<Presented> {
         let mut lines = s.split('\n');
         let (name, layout, fields) = (lines.next()?, lines.next()?, lines.next()?);
@@ -157,17 +125,14 @@ impl Presented {
     }
 }
 
-/// The catalogue's own key for `f`.
 fn key(f: &str) -> Option<&'static str> {
     FIELDS.iter().find(|(k, _)| *k == f).map(|(k, _)| *k)
 }
 
-/// A property's title.
 pub fn title(f: &str) -> &'static str {
     FIELDS.iter().find(|(k, _)| *k == f).map_or("", |(_, t)| *t)
 }
 
-/// What "Present as" offers (the old templates; captions on a Castle, none on a Sand).
 pub fn presets() -> Vec<Presented> {
     let all: Vec<&str> = FIELDS.iter().map(|(k, _)| *k).collect();
     vec![
@@ -191,8 +156,6 @@ pub fn presets() -> Vec<Presented> {
     ]
 }
 
-/// The fields `target` has that `observed` has, the ones it lacks, and those of `observed` it
-/// leaves out (the old `presentation::compare`).
 pub fn compare(
     observed: &[&'static str],
     target: &[&'static str],
@@ -215,9 +178,6 @@ pub fn compare(
     (matching, missing, extra)
 }
 
-/// "Change presentation" while it is open: the presentation chosen, whether the fields it has
-/// that the card lacks are shown (with their local values) and whether the card's other fields are
-/// added to it, and what the last "Apply" said.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     pub target: Presented,
@@ -226,11 +186,8 @@ pub struct Session {
     pub message: Arc<str>,
 }
 
-/// What one Record view keeps of its presentation, apart from its rows.
 pub struct Presenting {
-    /// The presentation applied; `None`: the Record card's own shape.
     pub presented: Signal<Option<Presented>>,
-    /// What "Undo presentation" goes back to, oldest first, and how many.
     history: RefCell<Vec<Option<Presented>>>,
     pub undoable: Signal<u32>,
     pub session: Signal<Option<Session>>,
@@ -246,8 +203,6 @@ impl Presenting {
         }
     }
 
-    /// "Change presentation…": the panel opens on the presentation applied, else on a
-    /// "Record Castle" of the card's fields.
     pub fn open(&self, w: &mut World) {
         let target = w
             .peek(self.presented)
@@ -269,7 +224,6 @@ impl Presenting {
         );
     }
 
-    /// Applies `p`; the presentation before is kept for "Undo presentation".
     fn apply(&self, w: &mut World, p: Presented) {
         let before = w.peek(self.presented).flatten();
         {
@@ -283,8 +237,6 @@ impl Presenting {
         w.set(self.presented, Some(p));
     }
 
-    /// "Undo presentation": the presentation before the last one applied; nothing when there is
-    /// none.
     pub fn undo(&self, w: &mut World) {
         let Some(before) = self.history.borrow_mut().pop() else {
             return;
@@ -294,8 +246,6 @@ impl Presenting {
     }
 }
 
-/// The fields a Record card shows in its own shape: every property of the catalogue its view can
-/// show.
 pub fn observed(w: &World) -> Vec<&'static str> {
     FIELDS
         .iter()
@@ -304,16 +254,10 @@ pub fn observed(w: &World) -> Vec<&'static str> {
         .collect()
 }
 
-/// The fields the card shows now, what "Change presentation" compares with (the old probe's
-/// fields): the presentation in effect's, else the card's own ([`observed`]).
 fn shown(w: &World, applied: Option<&Presented>) -> Vec<&'static str> {
     applied.map_or_else(|| observed(w), |p| p.fields.clone())
 }
 
-/// What applying the session gives (the old `presentation::result`): the chosen fields the card
-/// shows, those it lacks too when "Missing fields: show and fill locally", and its other fields
-/// too when "Extra fields: add to the result"; the local values typed, then those of the
-/// presentation in effect, of the fields shown.
 fn result(s: &Session, shown: &[&'static str], applied: Option<&Presented>) -> Presented {
     let (_, missing, extra) = compare(shown, &s.target.fields);
     let mut p = s.target.clone();
@@ -331,8 +275,6 @@ fn result(s: &Session, shown: &[&'static str], applied: Option<&Presented>) -> P
     p
 }
 
-/// The local values typed in the panel's inputs, into the session's presentation (the old
-/// `collect_fills`): an empty input takes its field's value away.
 fn collect(w: &World, inputs: &RefCell<Vec<(&'static str, NodeIdx)>>, s: &mut Session) {
     for (f, n) in inputs.borrow().iter() {
         let typed: String = w
@@ -349,7 +291,6 @@ fn collect(w: &World, inputs: &RefCell<Vec<(&'static str, NodeIdx)>>, s: &mut Se
     }
 }
 
-/// "None", or the fields' keys joined by ", " (the old caption).
 fn listed(fields: &[&str]) -> String {
     if fields.is_empty() {
         "None".into()
@@ -358,7 +299,6 @@ fn listed(fields: &[&str]) -> String {
     }
 }
 
-/// A label in the card's text colour, named by its text.
 fn said(w: &mut World, parent: NodeIdx, size: f32, s: &str) -> NodeIdx {
     let n = w.label(
         parent,
@@ -377,8 +317,6 @@ fn said(w: &mut World, parent: NodeIdx, size: f32, s: &str) -> NodeIdx {
     n
 }
 
-/// The panel of "Change presentation" under `parent`, while its session is open: built again
-/// whenever the session changes.
 pub fn panel(w: &mut World, parent: NodeIdx, record: RecordId, p: std::rc::Rc<Presenting>) {
     let holder = w.node(
         parent,
@@ -592,8 +530,6 @@ fn build(w: &mut World, col: NodeIdx, record: RecordId, s: &Session, p: std::rc:
     });
 }
 
-/// A field's value as text (the old preview's `display_ref`); empty for no value or an empty list
-/// (the old row's null).
 pub(crate) fn value(w: &mut World, record: RecordId, f: &str) -> String {
     let v = w
         .schema

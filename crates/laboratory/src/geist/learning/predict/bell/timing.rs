@@ -1,5 +1,3 @@
-//! Time two searches from each successive owner snapshot. This separate
-//! release measurement never enters a deterministic trial or its digest.
 use super::{
     Bell, BellScore, DEADLINE, NEIGHBOR, Shadow, plans,
     search::{Search, shortlist},
@@ -39,8 +37,6 @@ pub struct BellTiming {
     pub decision: Decision,
 }
 
-/// This decision describes only the measured comparison. Even a successful
-/// run does not change which solver is allowed to issue the next impulse.
 #[derive(Serialize)]
 pub struct Decision {
     pub authority: &'static str,
@@ -65,8 +61,6 @@ impl Decision {
     }
 }
 
-/// In the scored study, comparison can reuse exhaustive results. Here the
-/// shortlist must actually pay for owner verification of each distinct plan.
 pub fn bell_planning(stop: impl Fn() -> bool) -> Result<BellTiming, String> {
     let plans = plans();
     let start = Instant::now();

@@ -1,51 +1,3 @@
-//! The **Library** editor: a new component, the behavior it acquires, a draft and a published
-//! revision (09, Behavior).
-//!
-//! **New component** opens a component in the project library and these controls draw it, in the
-//! order 09 gives: `Draw body` draws the symbol, `Add pin` numbers its pins, `Add pad` sketches the
-//! package's pads, `Measured outline` records the body as measured, `Enter limits` takes the
-//! package limits with their units, and `Map terminal` lands a pin on a pad. The terminal map is
-//! explicit beyond one pin on one pad: `Set unit` draws a pin in a unit of a split symbol, `Join
-//! pad` lands one more pad (a repeated ground, an exposed thermal pad) on a pin's function through
-//! a hidden pin stacked under it, `Add alternate` lists a configurable pin's other functions, and
-//! `Leave pad unused` marks a contact open by design. `Terminals` lists every function with its
-//! pins, pads, unit, alternates and model port. `Select terminal` selects one by a pin or pad
-//! number: both drawings box it, and once the part is on the sheet it becomes the project's one
-//! selection, the pin's sheet terminal, which the board view boxes on every face its pads are on.
-//! A sheet pin or a board pad of this part selected elsewhere is boxed here too. `Link solid` offers
-//! the solids the project already carries: its STEP files and every 04 part (`New part`,
-//! `mechanical/<name>.json`) whose features build a body. A STEP file becomes KiCad's 3D model; a
-//! 04 part is named on the symbol, and the measured outline stays the body KiCad shows until 04
-//! exports accepted solids as STEP. With no solid at all the measured outline stands for the body. `Align body` turns
-//! the linked solid by a quarter turn and places it on the footprint; a 04 part is measured from
-//! its rebuilt features and compared edge by edge with the measured outline. `Reserve space` keeps
-//! a courtyard around the part and a height above it free to place and remove it, and `Land
-//! pattern` states every land, the pitch, the span, the body and the courtyard in millimetres. The `Component drawing` shows the symbol, the package and one line from every
-//! pin to its pad, so the terminal map is seen, not only listed. `Preview in new sheet` places the
-//! symbol on a new sheet and reads it back; `Accept library edit` publishes the symbol, the
-//! footprint and any missing library table as one guarded journal edit, and only for the draft
-//! exactly as it was last previewed. A refused command changes nothing in the draft.
-//!
-//! **Parts library** opens a personal, project or supplier library through a folder grant, searches
-//! and inspects it, keeps a part in the project as its offline copy and reviews a newer release of
-//! it three ways ([`catalogue`]).
-//!
-//! The drawing and its checks are [`lince_ecad::kicad::component`]'s; this module reads the
-//! builder's fields, keeps the draft between presses and shows what the model says.
-//!
-//! A family, an orderable variant and a model revision change independently, so this editor keeps
-//! them apart: `Behavior` writes the family's `ailuros.behavior/1` model for the typed `Model
-//! value` (a resistor value, or the variable resistor with a wiper) and links this variant to it
-//! through the variant's own `Terminal map`, checked against the model's port order
-//! ([`behavior`]); `Save draft` keeps the work private; `Publish revision` writes the model as
-//! `experiments/<id>.json`, once: a second package of the same value selects the same file, and
-//! `Accept library edit` names the published model and the map on the symbol.
-//!
-//! **An unsupported model is refused by name, and placement survives it.** A swapped wiper pin, a
-//! dimension mismatch, a division by zero, an unknown evaluator, an over-budget graph or a missing
-//! dependency names the failing object and field, keeps the previous revision, and leaves the part
-//! placeable: a refused model never becomes zero resistance, zero load or a passed check.
-
 mod behavior;
 #[cfg(test)]
 pub(crate) use behavior::blink::lamp as blink_sheet;
@@ -95,23 +47,15 @@ use lince_ecad::kicad::nm_to_mm;
 
 use super::{Castle, Shared, caption, group};
 
-/// Where the KiCad project of a package lives: the codec addresses its files below this.
 const ELECTRONICS: &str = "electronics/";
 
-/// The library editor's state for one session.
 pub(crate) struct Library {
-    /// The component being drawn, before it reaches the library.
     component: RefCell<Option<ComponentDraft>>,
-    /// The draft exactly as it was last placed on a new sheet, with what the sheet read back.
     previewed: RefCell<Option<(ComponentDraft, SheetPreview)>>,
-    /// The behavior last written and checked for the component being drawn.
     model: RefCell<Option<behavior::Authored>>,
     composer: RefCell<behavior::composer::Editor>,
-    /// Why the last model was refused, when one was.
     refused: RefCell<Option<String>>,
-    /// The pin or pad number of the terminal selected in this editor, for a part not yet placed.
     terminal: RefCell<Option<String>>,
-    /// The parts library opened here, its search, the part inspected and the update under review.
     parts: catalogue::Parts,
 }
 
@@ -129,7 +73,6 @@ impl Library {
     }
 }
 
-/// A labelled text field in `row`.
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
     let column = look::column(w, row, 2.);
     caption(w, column, name);
@@ -143,8 +86,6 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// Runs `act` on a copy of the component being drawn and keeps the copy only when `act`
-/// succeeds, so a refused command leaves the draft exactly as it was.
 fn change(
     w: &mut World,
     v: &Rc<Castle>,
@@ -176,8 +117,6 @@ fn change(
     }
 }
 
-/// The terminal of `draft` that the drawings box: a sheet pin or a board pad of a placed instance
-/// of this part when the one selection is one, else the terminal selected in this editor.
 fn shown_terminal(shared: &Shared, draft: &ComponentDraft) -> Option<DraftTerminal> {
     let lib_id = format!("{LIBRARY}:{}", draft.name);
     let files = kicad_files(shared);
@@ -221,9 +160,6 @@ fn shown_terminal(shared: &Shared, draft: &ComponentDraft) -> Option<DraftTermin
     })
 }
 
-/// The sheet pin of `terminal` on the first placed instance of `draft`, as the project's one
-/// selection, with the reference it is placed as. `None` while the part is on no sheet, or for a
-/// contact left unused, which has no pin.
 fn placed_pin(
     shared: &Shared,
     draft: &ComponentDraft,
@@ -247,12 +183,10 @@ fn placed_pin(
     Some((object, format!("{}.{}", part.reference, pin.number)))
 }
 
-/// A point in millimetres, as a builder reads it.
 fn point(p: [i64; 2]) -> String {
     format!("({}, {}) mm", nm_to_mm(p[0]), nm_to_mm(p[1]))
 }
 
-/// The project's KiCad files, by their name inside the KiCad project.
 fn kicad_files(shared: &Shared) -> BTreeMap<String, Vec<u8>> {
     shared
         .session
@@ -266,9 +200,6 @@ fn kicad_files(shared: &Shared) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// Every part of the project's own library as a board would use it, read from the project's
-/// files alone: each terminal's pin, pad, land and drill, or the finding that keeps the part off
-/// a board (a pad with no pin, named with its line).
 fn parts_text(files: &BTreeMap<String, Vec<u8>>) -> String {
     let parts = local_parts(files);
     if parts.is_empty() {
@@ -306,8 +237,6 @@ fn parts_text(files: &BTreeMap<String, Vec<u8>>) -> String {
         .join(" · ")
 }
 
-/// How a linked 04 part becomes a 3D model KiCad reads: the Part group's `Export STEP` derives its
-/// AP242 file (`mechanical/<part>.step`), and linking that file names it on the footprint.
 fn step_export(path: &str) -> String {
     match lince_world::cad::exchange::part_of(path) {
         Some(part) => format!(
@@ -318,11 +247,6 @@ fn step_export(path: &str) -> String {
     }
 }
 
-/// Whether the project member `path` holding `bytes` is a solid a component may link, and what it
-/// is: `None` when it is no solid at all (another `mechanical/` file, such as an opening);
-/// `Some(Err)` for a 04 part that cannot be linked yet, with the reason; `Some(Ok)` with its kind
-/// and a short description otherwise. A 04 part is read with `lince-world`'s own reader and
-/// rebuilt: only a part whose features build a body is offered.
 fn offer(path: &str, bytes: &[u8]) -> Option<Result<(SolidKind, String), String>> {
     match solid_kind(path)? {
         SolidKind::Step => Some(Ok((SolidKind::Step, "STEP".to_owned()))),
@@ -348,7 +272,6 @@ fn offer(path: &str, bytes: &[u8]) -> Option<Result<(SolidKind, String), String>
     }
 }
 
-/// Every solid the project carries under `mechanical/`, with what [`offer`] says of it.
 fn solids(shared: &Shared) -> Vec<(String, Result<(SolidKind, String), String>)> {
     shared
         .session
@@ -359,8 +282,6 @@ fn solids(shared: &Shared) -> Vec<(String, Result<(SolidKind, String), String>)>
         .collect()
 }
 
-/// The bounding box of the linked solid at `path`, nm, read from the project as it stands: a 04
-/// part rebuilt by `lince-world`, or `None` for a STEP file, whose extent Lince does not read.
 fn body_extent(shared: &Shared, path: &str) -> Result<Option<[[i64; 2]; 3]>, String> {
     if solid_kind(path) == Some(SolidKind::Step) {
         return Ok(None);
@@ -373,7 +294,6 @@ fn body_extent(shared: &Shared, path: &str) -> Result<Option<[[i64; 2]; 3]>, Str
     measured(path, &staged.bytes).map(Some)
 }
 
-/// A 04 part's bounding box in its own frame, nm, from its feature history rebuilt.
 fn measured(path: &str, bytes: &[u8]) -> Result<[[i64; 2]; 3], String> {
     let history =
         features::from_json(bytes).map_err(|e| format!("{path} is not a 04 part: {e}"))?;
@@ -392,7 +312,6 @@ fn measured(path: &str, bytes: &[u8]) -> Result<[[i64; 2]; 3], String> {
     Ok(built.solid.extent_mm.map(|[lo, hi]| [nm(lo), nm(hi)]))
 }
 
-/// Where the library of this project lives, resolved through its own tables.
 fn library_files(shared: &Shared) -> Result<LibraryFiles, String> {
     let session = shared.session.borrow();
     LibraryFiles::resolve(
@@ -401,8 +320,6 @@ fn library_files(shared: &Shared) -> Result<LibraryFiles, String> {
     )
 }
 
-/// Whether the project library already holds `name`: its footprint, or its symbol, which is all
-/// a leaded part with no footprint is accepted as.
 fn accepted(shared: &Shared, name: &str) -> bool {
     library_files(shared).is_ok_and(|files| {
         let session = shared.session.borrow();
@@ -416,7 +333,6 @@ fn accepted(shared: &Shared, name: &str) -> bool {
     })
 }
 
-/// The Library group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Library");
     catalogue::controls(w, section, view);
@@ -436,10 +352,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     substitute::controls(w,section,view);
 }
 
-/// `Kept part changes` (09, "Keep a purchased part in Custom when it passes the relevant
-/// checks"): each kept part whose pinned artifacts differ from the saved revision, with only the
-/// checks its change asks for, and each placement whose physical unit was replaced, which owes
-/// new installation evidence and nothing else. The part stays adopted in Custom throughout.
 pub(crate) fn kept_changes_text(session: &lince_ailuros_project::session::Session) -> String {
     use lince_ailuros_project::{bench_devices, parts};
     let Ok(saved) = session.journal_sources() else {
@@ -499,7 +411,6 @@ pub(crate) fn kept_changes_text(session: &lince_ailuros_project::session::Sessio
     }
 }
 
-/// **New component** and everything that draws it, previews it and accepts it.
 fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let name = field(w, row, "New component name", "J1_Test", 150.);
@@ -1310,7 +1221,6 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     drawings(w, section, view);
 }
 
-/// Every previewed pin: its number and name, where the sheet anchors it, and its pad.
 fn preview_pins(preview: &SheetPreview) -> String {
     preview
         .pins
@@ -1330,7 +1240,6 @@ fn preview_pins(preview: &SheetPreview) -> String {
         .join(", ")
 }
 
-/// The component drawing and the sheet preview drawing, redrawn whenever the session moves.
 fn drawings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let drawing = w.image_canvas(draw::DRAWING);
     let sheet = w.image_canvas(draw::SHEET);
@@ -1381,9 +1290,6 @@ fn drawings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// `Behavior`, `Save draft` and `Publish revision` for the component being drawn: a real
-/// `ailuros.behavior/1` model written and checked by [`behavior`], linked to this variant through
-/// the variant's own terminal map, and published as `experiments/<id>.json`.
 fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let family_field = field(w, row, "Component family", "Linear potentiometer", 150.);
@@ -1587,10 +1493,6 @@ mod tests {
         assert!(draft.findings().is_empty(), "{:?}", draft.findings());
     }
 
-    /// `local_part` in the editor: the Divider package reopened from its archive alone lists J1
-    /// with its square first pad and two round pads, sizes and drills, and R_Test with its
-    /// surface lands. A pad then added to J1 with no pin is the finding the editor shows, with
-    /// the pad's line, in place of the part.
     #[test]
     fn the_library_lists_each_parts_pads_and_drills_and_its_open_contacts() {
         let archive = concat!(
@@ -1641,8 +1543,6 @@ mod tests {
         );
     }
 
-    /// `Link solid` offers a 04 part whose features build a body, refuses one still in progress by
-    /// name, offers a STEP file as it is, and passes over a `mechanical/` file that is no part.
     #[test]
     fn link_solid_offers_the_projects_04_parts() {
         let plate = features::plate(20., 10., 3., 2.).expect("a plate");
@@ -1687,10 +1587,6 @@ mod tests {
         );
     }
 
-    /// `Align body` with a 04 part: the plate is measured from its own rebuilt features, centred
-    /// as 04 extrudes a sketch, and turned a quarter it covers J1's measured outline exactly; a
-    /// part that is not one is refused by name. The edges are worked out by hand: a 7.62 × 2.54 mm
-    /// plate turned 90° and moved to (0, 2.54) covers x ±1.27 and y -1.27 to 6.35 mm.
     #[test]
     fn align_body_measures_the_04_part_and_lays_it_on_the_measured_outline() {
         let plate = features::plate(7.62, 2.54, 8.5, 1.).expect("a plate");

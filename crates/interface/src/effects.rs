@@ -1,37 +1,3 @@
-//! F5 user effects from their records (P-73; the 3D workstream's DW-28 to DW-31, stage DS-83).
-//!
-//! A shader effect is a Record's `lince.wgsl` extension (`nucleus::shader_effect::Extension`): named
-//! effects, each a mode and WGSL programs chosen by rules over the Record's quantity. Content holds
-//! the Records that have one through the adapter's effects query (`adapter::effects`), and every
-//! item that shows such a Record (a Record card, an Area's card) shows its effect:
-//!
-//! - **Matched in a Content effect**, never per frame: it runs when the effect rows change or the
-//!   Stage places items (`World::placed_signal`), and hands the Stage only what changed — shown,
-//!   a new source, hidden — through the Program's extension (`Adder::effects`).
-//! - **Surface** effects are drawn on the item in every canvas view (`Stage::show_effect`, flat
-//!   mode; one image for a program that never reads its time, so nothing runs at rest). **Mesh**
-//!   effects go onto the material the item's placement names (`3d.material`) while its workspace
-//!   shows in 3D and has that material (the albedo rule, P-85;
-//!   `Stage::show_effect_on_material`), else onto the item. Content only says an effect is a mesh
-//!   one ([`Change::Show`]'s `mesh`); the Program's extension on the Stage thread knows the
-//!   placements and the Worlds, and decides again whenever a World's records change
-//!   (`adding::Ext`). Volume effects wait for the Stage's volume mode.
-//! - **The program the Stage checks** is the user's text with its lines kept: the subset takes
-//!   `fn shade(uv: vec2<f32>, t: f32)` and no resources, while the product's programs read
-//!   `ShaderInputs`. Such a program's `shade` is renamed and a `shade(uv, t)` appended after it
-//!   that calls it with the product's inputs, the time from `t` and the Record's quantity and the
-//!   item's size as constants (until the Stage takes inputs; a quantity change is then a new
-//!   program). Every show and edit carries `report: (record, source_revision(user text))`, so the
-//!   code editor showing that text marks the check's findings at the user's own lines.
-//! - **Editing** (`effect_editor`, P-78): a program open in a code editor item
-//!   (`editor::effect_doc(record)`) shows in place of the saved one wherever it is the selected
-//!   program ([`Installed::preview`]); each edit goes to the Stage as the effect's candidate
-//!   source (shown once it is ready, R33), so the findings follow the typing. A Record with no
-//!   effect yet shows the one being written.
-//! - **Light drivers** (the old "Next light driver"): the task reading each item's effect maps from
-//!   its Record ([`nucleus::shader_effect::ResolvedInputs`]) goes to the Stage thread when it
-//!   changes ([`LightReadings`]), where the lights attached to the item's placement follow it.
-
 use std::cell::RefCell;
 mod feeds;
 pub(crate) mod floating;
@@ -47,12 +13,8 @@ use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use nucleus::shader_effect::spatial::Mode;
 
-/// Where the items' task readings go when they change (`None`: the item has none any more): the
-/// Program's extension on the Stage thread (`Adder::light_readings`). Installed before
-/// [`install`]; without it no reading is sent.
 pub struct LightReadings(pub Rc<dyn Fn(Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)>)>);
 
-/// A shader effect's resolved task as a light driver reads it (the old `strength`'s inputs).
 pub fn task_reading(
     r: nucleus::shader_effect::ResolvedInputs,
 ) -> lince_scene::spatial::TaskReading {
@@ -64,37 +26,24 @@ pub fn task_reading(
     }
 }
 
-/// Where an effect is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placing {
-    /// On the item, in the canvas views (flat mode).
     Item,
-    /// A mesh effect: as the base colour of the material the item's placement names, while its
-    /// workspace's World has it (albedo mode); on the item otherwise.
     Material,
 }
 
-/// An effect as the Stage shows it: the program to check, where, and the report that names the
-/// user's text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chosen {
-    /// The selected program's name among the effect's programs.
     pub name: Arc<str>,
-    /// The text the user wrote (the editor shows it; its revision is the report's).
     pub text: Arc<str>,
-    /// The program the Stage checks.
     pub program: Arc<str>,
     pub placing: Placing,
 }
 
-/// The product's inputs a program reads, as constants.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Inputs {
-    /// The item's size, logical px.
     pub size: [f32; 2],
-    /// The Record's quantity, when it has one.
     pub quantity: Option<f32>,
-    /// Authorized values in binding-slot order. A present zero is a reading.
     pub numeric: [f32; 8],
     pub numeric_present: [u32; 8],
     pub mapped: nucleus::shader_effect::ResolvedInputs,
@@ -118,9 +67,6 @@ impl Inputs {
         self
     }
 
-    /// The numeric readings as the Stage takes them as data (stage DR-113): the eight values
-    /// and their presence flags, where effects take their readings (the gate `effect-inputs`)
-    /// and some slot has one. `None` otherwise: the program then reads zero vectors, as before.
     pub(crate) fn readings(&self) -> Option<lince_wire::effect_inputs::EffectInputs> {
         if !lince_wire::effect_inputs::enabled() {
             return None;
@@ -131,16 +77,11 @@ impl Inputs {
     }
 }
 
-/// The parameters a `shade` takes after its point and time when it takes the numeric readings
-/// (stage DR-113), and the same as the arguments of a call.
 const READINGS_PARAMS: &str =
     ", lince_n0: vec4<f32>, lince_n1: vec4<f32>, lince_p0: vec4<u32>, lince_p1: vec4<u32>";
 const READINGS_ARGS: &str = "lince_n0, lince_n1, lince_p0, lince_p1";
-/// What a program reads where it takes no readings: every slot missing.
 const NO_READINGS: &str = "vec4<f32>(0.0), vec4<f32>(0.0), vec4<u32>(0u), vec4<u32>(0u)";
 
-/// `program` with the line that carries `readings` to the Stage (`lince_wire::effect_inputs`),
-/// or as it is with none.
 fn with_readings(
     program: String,
     readings: Option<lince_wire::effect_inputs::EffectInputs>,
@@ -151,8 +92,6 @@ fn with_readings(
     }
 }
 
-/// Whether `text`'s own `shade` takes the numeric readings as arguments: the Stage's form with
-/// them (stage DR-113), by a look at its parameters.
 fn takes_readings(text: &str) -> bool {
     text.find("fn shade(").is_some_and(|at| {
         let params = &text[at..];
@@ -160,9 +99,6 @@ fn takes_readings(text: &str) -> bool {
     })
 }
 
-/// The selected program of a Record's extension (its default effect; the rule its quantity
-/// matches, else the fallback), and how it is placed. `None` when the extension does not read,
-/// names no program for the selection, or is a volume effect.
 #[cfg(test)]
 fn choose(extension: &str, quantity: Option<&str>, inputs: Inputs) -> Option<Chosen> {
     let ext: nucleus::shader_effect::Extension = serde_json::from_str(extension).ok()?;
@@ -195,9 +131,6 @@ fn choose_effect(
     })
 }
 
-/// The program of a Record's extension an editor opens (F5's editor): program `name` of its
-/// default effect when it has one of that name, else the one its quantity selects; its name and
-/// text. `None` when the extension does not read or names no such program.
 pub fn program_text(
     extension: &str,
     quantity: Option<&str>,
@@ -216,14 +149,10 @@ pub fn program_text(
     ))
 }
 
-/// The name a product program's own `shade` takes in the program the Stage checks.
 const RECORD_SHADE: &str = "lince_record_shade";
 
-/// The product's inputs (`lince_wgsl::HEADER`'s struct, without its uniform: the subset takes no
-/// resources).
 const INPUTS_STRUCT: &str = "struct ShaderInputs { size: vec2<f32>, time: f32, delta: f32, mouse: vec4<f32>, quantity: f32, quantity_present: u32, task_state: u32, effect_strength: f32, motion_allowed: u32, progress: f32, progress_present: u32, padding: u32, numeric0: vec4<f32>, numeric1: vec4<f32>, present0: vec4<u32>, present1: vec4<u32> };";
 
-/// A WGSL float literal of `v` (a finite value; anything else is 0).
 fn float(v: f32) -> String {
     let v = if v.is_finite() { v } else { 0.0 };
     let s = format!("{v:?}");
@@ -234,9 +163,6 @@ fn float(v: f32) -> String {
     }
 }
 
-/// The program the Stage checks for user text `text` (see the module's notes): unchanged when its
-/// `shade` already takes `(uv, t)`; a product program's `shade` renamed on its own line, with the
-/// inputs and a `shade(uv, t)` that calls it appended after the user's last line.
 pub fn program(text: &str, inputs: Inputs) -> String {
     let Some(at) = text.find("fn shade(") else {
         return text.to_string();
@@ -276,16 +202,12 @@ pub fn program(text: &str, inputs: Inputs) -> String {
     with_readings(out, readings)
 }
 
-/// The report the Stage echoes with each check (stage DS-83): the effect's Record and the
-/// revision of the user's text, as the code editor compares it.
 pub fn report(record: RecordId, text: &str) -> (u64, u64) {
     (record, lince_wire::source_revision(text))
 }
 
-/// What the Stage is told: an effect shown (or its program changed) for an item, or taken away.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    /// `mesh`: a mesh effect ([`Placing::Material`]).
     Show {
         item: ItemId,
         program: Arc<str>,
@@ -303,26 +225,18 @@ pub enum Change {
     },
 }
 
-/// An effect an item should show: the program the Stage checks, the report that names the
-/// user's text, and whether it is a mesh effect.
 type Want = (Arc<str>, (u64, u64), bool, bool);
 
-/// A program open in an editor (F5's editor): its name among the Record's default effect's
-/// programs, and the text as it is typed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edited {
     pub name: Arc<str>,
     pub text: Arc<str>,
 }
 
-/// What the effects query holds of a Record.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Held {
-    /// The query has not answered yet.
     Waiting,
-    /// The Record has no effect.
     Absent,
-    /// Its extension (the JSON text) and its quantity as the rules read it.
     Effect {
         extension: Arc<str>,
         quantity: Option<Arc<str>>,
@@ -371,32 +285,23 @@ impl CastlePreview {
     }
 }
 
-/// The effects on Content's thread, a World extension.
 pub struct Installed {
     sub: SubId,
     extension: Option<FieldId>,
     quantity: Option<FieldId>,
-    /// What the Stage shows now, by item.
     shown: RefCell<HashMap<ItemId, Want>>,
-    /// Programs open in editors, by Record: shown in place of the saved one of that name (the
-    /// live preview); a Record with no effect yet shows the one being written.
     edited: RefCell<HashMap<RecordId, Edited>>,
-    /// Explicit previews from open Castles, most recently requested last.
     castles: RefCell<Vec<CastlePreview>>,
     feeds: RefCell<HashMap<Option<Arc<str>>, feeds::Feeds>>,
-    /// The bodies mesh effects give their items in 3D views (`mesh`, stage DR-104; gated).
     bodies: mesh::Bodies,
     floating: floating::Floating,
     send: Rc<dyn Fn(Vec<Change>)>,
-    /// Each item's task reading as last sent, the one the newest match found, and where they go.
     readings: RefCell<HashMap<ItemId, nucleus::shader_effect::ResolvedInputs>>,
     next_readings: RefCell<HashMap<ItemId, nucleus::shader_effect::ResolvedInputs>>,
     send_readings: Option<Rc<dyn Fn(Vec<(ItemId, Option<lince_scene::spatial::TaskReading>)>)>>,
 }
 
 impl Installed {
-    /// What the effects query holds of `record`, tracked: the query's answer and the Record's
-    /// extension and quantity.
     pub fn held(&self, w: &mut World, record: RecordId) -> Held {
         let keys = w.sub_keys(self.sub);
         let Some(sub) = w.store.subs.get(&self.sub) else {
@@ -420,11 +325,6 @@ impl Installed {
         }
     }
 
-    /// The live preview (F5's editor): while `edit` is some, that program of `record`'s effect
-    /// shows the edited text wherever it is the selected one, and a Record with no effect shows
-    /// it; `None` shows what is saved again. What changed goes to the Stage at once, each program
-    /// with the report that names its text. Whether some item now shows the edited text: the
-    /// Stage then checks it and Content hears the findings (stage DS-83).
     pub fn preview(&self, w: &mut World, record: RecordId, edit: Option<Edited>) -> bool {
         let report = edit.as_ref().map(|e| report(record, &e.text));
         match edit {
@@ -517,8 +417,6 @@ impl Installed {
         shown
     }
 
-    /// Tells the Stage what takes it from what it shows to `wanted`, and the task readings that
-    /// changed.
     fn show(&self, wanted: HashMap<ItemId, Want>) {
         let changes = changes(&self.shown.borrow(), &wanted);
         if !changes.is_empty() {
@@ -548,8 +446,6 @@ impl Installed {
     }
 }
 
-/// A Record's extension and quantity as the effects query's row holds them (tracked): the
-/// extension's JSON text, the quantity as the rules read it.
 fn cells(w: &mut World, e: &Installed, record: RecordId) -> (Arc<str>, Option<Arc<str>>) {
     let ext = e
         .extension
@@ -573,11 +469,6 @@ impl std::fmt::Debug for Installed {
 }
 
 impl Installed {
-    /// The flat or volume effect `item` shows now, for a projector's picture of it (stage
-    /// DR-114): the report that names its text, the program the Stage checks, and whether it
-    /// is one image: the effect on the item, else the one on its floating face. `None` for an
-    /// item with neither, and for a mesh effect where mesh effects are made into geometry (the
-    /// projector shows that picture, `effects::mesh`).
     pub(crate) fn projection_effect(&self, item: ItemId) -> Option<((u64, u64), Arc<str>, bool)> {
         let own = self
             .shown
@@ -590,9 +481,6 @@ impl Installed {
         (!is_mesh || !mesh::shown()).then_some((report, program, frozen))
     }
 
-    /// The effects the Stage shows on items now: each item, the report its check answers with
-    /// (stage DS-83) and whether it is a mesh effect (`effect_text`: an item whose effect passed
-    /// its check keeps its text legible over it).
     pub fn shown_reports(&self) -> Vec<(ItemId, (u64, u64), bool)> {
         self.shown
             .borrow()
@@ -602,12 +490,8 @@ impl Installed {
     }
 }
 
-/// The most Records with an effect Content holds at once.
 const MOST: u32 = 4_096;
 
-/// Opens the effects query and keeps every item that shows a Record with an effect showing it:
-/// matched in one computation that runs when the effect rows change or the Stage places items,
-/// never per frame; what changed goes to `send` (the Program's extension).
 pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     let sub = w.own_sub();
     let (extension, quantity) = (w.schema.id("extension"), w.schema.id("quantity"));
@@ -654,8 +538,6 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     });
 }
 
-/// Every item showing a Record with an effect, with the program it should show: tracked (the
-/// effect rows, their cells, the Stage's placements).
 fn wanted(
     w: &mut World,
     e: &Installed,
@@ -910,7 +792,6 @@ fn wanted(
     (out, shown)
 }
 
-/// What to tell the Stage to take `shown` to `wanted`.
 fn changes(shown: &HashMap<ItemId, Want>, wanted: &HashMap<ItemId, Want>) -> Vec<Change> {
     let mut out: Vec<Change> = wanted
         .iter()
@@ -1046,8 +927,6 @@ mod tests {
         assert_eq!(float(3.0), "3.0");
     }
 
-    /// The numeric readings reach the program's text only where the Stage takes them as data
-    /// (stage DR-113): with the gate closed, as in tests, the text is what it was.
     #[test]
     fn readings_travel_in_a_line_only_where_the_stage_takes_them() {
         let text = "fn shade(uv: vec2<f32>, inputs: ShaderInputs) -> vec4<f32> { return vec4<f32>(inputs.numeric0.x); }";
@@ -1081,8 +960,6 @@ mod tests {
         assert!(checked.takes_inputs);
     }
 
-    /// The items showing a Record with an effect get the program its quantity picks, a change of
-    /// the quantity sends the other one, and the effect goes when the Record no longer has one.
     #[test]
     fn items_showing_an_effect_record_get_its_program_and_follow_its_quantity() {
         use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Row, Snapshot, Value};
@@ -1183,8 +1060,6 @@ mod tests {
         );
     }
 
-    /// The product's own programs pass the subset's check once rewritten (the World's check, as
-    /// the Stage runs it on its worker).
     #[test]
     fn the_products_programs_pass_the_subsets_check() {
         for (name, text) in [

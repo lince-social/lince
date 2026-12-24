@@ -1,5 +1,3 @@
-//! Public Transfer receipt model and wire protocol.
-
 use serde::Serialize;
 
 use crate::karma::{CanonicalHash, canonical_hash};

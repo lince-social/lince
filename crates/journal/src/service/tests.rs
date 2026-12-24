@@ -1,5 +1,3 @@
-//! The journal thread on a real directory, and a real process killed while it saves.
-
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -73,8 +71,6 @@ fn journal_with_edit() -> JournalCore<MemStorage> {
     core
 }
 
-/// Supply the completion left in the channel after the helper exits. The in-memory
-/// disk accepts the retry, so only the drained result can report the failure.
 fn failed_sync_at_shutdown() -> (Shared, Stats) {
     let mut core = journal_with_edit();
     let task = core.begin_sync().expect("prepare").expect("pending sync");
@@ -150,7 +146,6 @@ fn shutdown_reports_both_cleanup_and_snapshot_failures() {
     }
 }
 
-/// A query runs on the journal thread. A due sync must already be running on its helper.
 #[test]
 fn a_due_sync_reaches_disk_while_a_query_in_the_same_drain_is_blocked() {
     check_sync_before_blocking_work(BlockingWork::Query);
@@ -363,8 +358,6 @@ fn a_read_sees_what_was_pushed_before_it_on_any_queue() {
     journal.close();
 }
 
-/// Stage 005c: a query looks at the scene in place and makes no copy; the copies the journal
-/// makes are counted on the lane of the sender that asked, not on another's.
 #[test]
 fn queries_make_no_copy_and_copies_count_on_the_asking_lane() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -402,7 +395,6 @@ fn queries_make_no_copy_and_copies_count_on_the_asking_lane() {
     journal.close();
 }
 
-/// A workspace and a titled card, saved as no user action (group 0).
 fn canvas_with_card(card: Pid) -> Batch {
     use lince_scene::model::{Content, Placement, Workspace, WorldPos};
     use lince_scene::op::{NewPlacement, NewWorkspace, ZAt};
@@ -476,9 +468,6 @@ fn reviewed_undo_refuses_an_intervening_change_or_expired_decision_on_the_writer
     journal.close();
 }
 
-/// P-71: a user action undone, journaled, redone and undone again, each answered in queue order
-/// (right after the batch, with no wait between); the labels follow; a new action clears the
-/// redo; group 0 is never undone; what was undone is what recovery finds.
 #[test]
 fn an_action_is_undone_redone_and_journaled() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -637,8 +626,6 @@ fn camera_moves_are_coalesced_but_lifetimes_are_respected() {
     assert_eq!(drained.len(), 2);
 }
 
-/// How long entries wait to be durable on this machine's disk, through the real thread.
-/// A measurement: build with `--features measure` and run it explicitly.
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "measurement; build with --features measure and run explicitly"]
@@ -714,7 +701,6 @@ fn mono_ns() -> u64 {
     t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
 }
 
-/// The batches a child with `seed` pushes, starting from `start`: the scene after each one.
 fn child_history(start: &Scene, seed: u64, count: usize) -> Vec<Scene> {
     let mut rng = Rng::new(seed);
     let mut live = start.clone();
@@ -726,9 +712,6 @@ fn child_history(start: &Scene, seed: u64, count: usize) -> Vec<Scene> {
         .collect()
 }
 
-/// Not a test on its own: the body of the child process of the kill test. It pushes batches as
-/// fast as it can and keeps one flush in flight: each time the journal acknowledges one, it says
-/// which batch that flush covered and asks for the next.
 #[test]
 fn kill_child() {
     let Ok(spec) = std::env::var(CHILD_ENV) else {
@@ -785,14 +768,10 @@ fn kill_child() {
     }
 }
 
-/// What the kill test's child said before it was killed.
 #[derive(Default)]
 struct ChildLog {
-    /// Batches pushed, with the time of the push.
     pushed: Vec<(usize, u64)>,
-    /// The batch each acknowledged flush covered, with the time the child saw the acknowledgement.
     durable: Vec<(usize, u64)>,
-    /// Whether the journal reported a failed write or sync.
     failed: bool,
 }
 
@@ -803,17 +782,6 @@ fn index_and_time(rest: &str) -> Option<(usize, u64)> {
     Some((i, t))
 }
 
-/// Kills a process that is saving, at random moments, nine times over three directories; each
-/// time, recovery must return a prefix of what it pushed, with no notice, and must hold every
-/// batch covered by a flush the journal acknowledged before the kill.
-///
-/// The bound is causal, not a wall-clock one: a debug build on a loaded runner can leave the
-/// child's journal thread without the CPU (or blocked in a write) for longer than 50 ms, so "pushed
-/// 50 ms before the kill" does not mean the journal ever had that batch. The 50 ms cadence itself
-/// is checked in simulated time, against crashes of the machine, by
-/// `core::tests::a_crash_loses_at_most_50ms_and_recovers_a_prefix`; here a flush is acknowledged
-/// only after its batches are written and synced, so losing one is a real loss. The wall-clock age
-/// of the oldest lost batch is printed for the record.
 #[test]
 fn a_killed_process_loses_nothing_acknowledged() {
     if std::env::var(CHILD_ENV).is_ok() {

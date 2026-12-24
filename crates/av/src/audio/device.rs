@@ -1,12 +1,3 @@
-//! Audio devices behind a trait (MD-21): the system's ([`super::system::System`], with the
-//! `device` feature) and the null device, which is the only one tests and measurements use and
-//! what sound plays to when no output works.
-//!
-//! A backend opens streams; a stream calls back from a thread of its own for as long as it
-//! lives. The mixer's side of the contract is fixed: an output is asked for interleaved stereo
-//! frames at [`RATE`](super::RATE) and converts to what its device takes; an input hands over one
-//! channel at the rate it reports.
-
 use super::mixer::AudioError;
 use super::{CHANNELS, RATE};
 use lince_wire::time::{Ns, now_ns};
@@ -15,38 +6,24 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// Fills a buffer of interleaved stereo frames at [`RATE`](super::RATE). The second value is the
-/// monotonic time at which the buffer's first frame is heard. Called on the device's thread: it
-/// must not block.
 pub type RenderFn = Box<dyn FnMut(&mut [f32], Ns) + Send>;
-/// Takes captured sound: one channel at the stream's rate, in the order captured. Called on the
-/// device's thread: it must not block.
 pub type CaptureFn = Box<dyn FnMut(&[f32]) + Send>;
-/// Told when a stream stops by itself (unplugged, the sound server went away).
 pub type FailFn = Box<dyn FnMut(String) + Send>;
 
-/// An open stream. Dropped, it closes; it stays on the thread that opened it.
 pub trait Stream {
-    /// An input: the rate of what it captures. An output: the device's own rate.
     fn rate(&self) -> u32;
-    /// The device's name, for the user.
     fn name(&self) -> &str;
 }
 
-/// Where streams come from. Used by the audio thread only.
 pub trait Backend: Send {
-    /// The names of the output devices, for a chooser.
     fn outputs(&mut self) -> Result<Vec<String>, AudioError>;
-    /// The names of the input devices.
     fn inputs(&mut self) -> Result<Vec<String>, AudioError>;
-    /// Opens the output named `name` (`None`: the system's default) and starts it.
     fn open_output(
         &mut self,
         name: Option<&str>,
         render: RenderFn,
         failed: FailFn,
     ) -> Result<Box<dyn Stream>, AudioError>;
-    /// Opens the input named `name` (`None`: the system's default) and starts it.
     fn open_input(
         &mut self,
         name: Option<&str>,
@@ -55,7 +32,6 @@ pub trait Backend: Send {
     ) -> Result<Box<dyn Stream>, AudioError>;
 }
 
-/// Frames the null output asks for at a time: 10 ms.
 pub const NULL_PERIOD_FRAMES: usize = RATE as usize / 100;
 const NULL_PERIOD: Duration = Duration::from_millis(10);
 
@@ -71,16 +47,9 @@ struct Pumped {
     inputs: Vec<Slot<CaptureFn>>,
 }
 
-/// The null device: sound goes nowhere and comes from nowhere.
-///
-/// - [`Null::paced`]: an open output takes a buffer every 10 ms on a thread of its own, as a
-///   device would, and drops it. It has no input ("No microphone available").
-/// - [`Null::manual`]: nothing moves until the test's [`Pump`] moves it, so a test decides when
-///   each buffer is taken and what a microphone hears, on its own clock.
 pub struct Null {
     pump: Option<Arc<Mutex<Pumped>>>,
     next: Arc<AtomicU64>,
-    /// The rate its input reports.
     input_rate: u32,
 }
 
@@ -92,7 +61,6 @@ impl std::fmt::Debug for Null {
     }
 }
 
-/// A test's hand on a manual null device.
 #[derive(Clone)]
 pub struct Pump {
     slots: Arc<Mutex<Pumped>>,
@@ -108,7 +76,6 @@ impl std::fmt::Debug for Pump {
 }
 
 impl Null {
-    /// A null device that runs by itself.
     pub fn paced() -> Null {
         Null {
             pump: None,
@@ -117,7 +84,6 @@ impl Null {
         }
     }
 
-    /// A null device a test drives, whose input captures at `input_rate`.
     pub fn manual(input_rate: u32) -> (Null, Pump) {
         let slots = Arc::new(Mutex::new(Pumped::default()));
         (
@@ -132,8 +98,6 @@ impl Null {
 }
 
 impl Pump {
-    /// The open output takes `frames` frames, heard now: what it mixed (empty with no output
-    /// open).
     pub fn render(&self, frames: usize) -> Vec<f32> {
         let mut out = vec![0.0; frames * CHANNELS];
         let Ok(mut slots) = self.slots.lock() else {
@@ -146,7 +110,6 @@ impl Pump {
         out
     }
 
-    /// Every open input captures `samples`.
     pub fn capture(&self, samples: &[f32]) {
         if let Ok(mut slots) = self.slots.lock() {
             for slot in &mut slots.inputs {
@@ -155,7 +118,6 @@ impl Pump {
         }
     }
 
-    /// The open output stops by itself.
     pub fn fail_output(&self, why: &str) {
         if let Ok(mut slots) = self.slots.lock() {
             for slot in &mut slots.outputs {
@@ -164,7 +126,6 @@ impl Pump {
         }
     }
 
-    /// The open inputs stop by themselves.
     pub fn fail_input(&self, why: &str) {
         if let Ok(mut slots) = self.slots.lock() {
             for slot in &mut slots.inputs {
@@ -173,18 +134,15 @@ impl Pump {
         }
     }
 
-    /// Outputs open now.
     pub fn outputs(&self) -> usize {
         self.slots.lock().map_or(0, |s| s.outputs.len())
     }
 
-    /// Inputs open now.
     pub fn inputs(&self) -> usize {
         self.slots.lock().map_or(0, |s| s.inputs.len())
     }
 }
 
-/// A manual stream: its slot goes when it is dropped.
 struct ManualStream {
     slots: Arc<Mutex<Pumped>>,
     id: u64,
@@ -210,7 +168,6 @@ impl Drop for ManualStream {
     }
 }
 
-/// A paced output: a thread that takes a buffer every 10 ms until the stream is dropped.
 struct PacedStream {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -319,8 +276,6 @@ impl Backend for Null {
     }
 }
 
-/// A tone for tests: `frames` samples of a sine at `hz`, at `rate`, continuing from sample
-/// `from`.
 pub fn tone(hz: f32, rate: u32, from: u64, frames: usize) -> Vec<f32> {
     (0..frames)
         .map(|i| {

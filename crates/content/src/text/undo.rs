@@ -1,21 +1,6 @@
-//! A text's own history of edits (C-125; `01`: undo is per feature, and a focused field's own
-//! undo comes first; Records' RV56: 256 steps, Ctrl+Shift+Z redoes).
-//!
-//! Each step is an edit as it was made — at a byte offset, the text it removed and the text it
-//! inserted — so undoing applies its inverse and redoing applies it again. A run of typing, or of
-//! Backspace or Delete, is one step: it grows while each edit continues the last, within a second,
-//! and stops at a word's end (typing a letter after a space starts a new step), at a line break, at
-//! a caret that jumped, or at any other edit. Applying an undo or a redo records nothing (the step
-//! moves between the two stacks), so pressing Ctrl+Z again goes further back instead of toggling.
-//! A new edit clears what could be redone. An edit made elsewhere (another replica's operation in
-//! a text session) moves the steps after it; a step it overlaps can no longer be undone, and goes
-//! with every step older than it.
-
 use std::sync::Arc;
 
-/// The most steps kept by default (RV56).
 pub const STEPS: usize = 256;
-/// Edits further apart than this are separate steps.
 const RUN_NS: u64 = 1_000_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,17 +10,13 @@ struct Step {
     inserted: Arc<str>,
 }
 
-/// What kind of run the newest step is, while it can still grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Run {
     Typing,
-    /// Backspace: each edit removes the character before the last.
     Back,
-    /// Delete: each edit removes the character at the same place.
     Forward,
 }
 
-/// One text's undo and redo.
 #[derive(Clone, Debug)]
 pub struct TextUndo {
     undo: Vec<Step>,
@@ -63,19 +44,16 @@ fn one_char(s: &str) -> bool {
 }
 
 impl TextUndo {
-    /// Steps that can be undone, and redone.
     pub fn depth(&self) -> (usize, usize) {
         (self.undo.len(), self.redo.len())
     }
 
-    /// Forgets every step (the text was replaced from outside: a new baseline).
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();
         self.run = None;
     }
 
-    /// An edit the user made: `removed` at byte `at` became `inserted`, at `now_ns`.
     pub fn record(&mut self, at: usize, removed: &str, inserted: &str, now_ns: u64) {
         if removed.is_empty() && inserted.is_empty() {
             return;
@@ -130,8 +108,6 @@ impl TextUndo {
         }
     }
 
-    /// The edit that undoes the newest step, as (at, delete, insert): applying it records
-    /// nothing. `None` when there is nothing to undo.
     pub fn undo(&mut self) -> Option<(usize, usize, Arc<str>)> {
         let s = self.undo.pop()?;
         self.run = None;
@@ -140,7 +116,6 @@ impl TextUndo {
         Some(edit)
     }
 
-    /// The edit that redoes the newest undone step, as (at, delete, insert).
     pub fn redo(&mut self) -> Option<(usize, usize, Arc<str>)> {
         let s = self.redo.pop()?;
         self.run = None;
@@ -149,9 +124,6 @@ impl TextUndo {
         Some(edit)
     }
 
-    /// An edit made elsewhere (another replica's): `delete` bytes at `at` became `insert_len`
-    /// bytes. Steps after it move; a step it overlaps goes, with every older one (undo) or every
-    /// newer one (redo, whose steps apply after it).
     pub fn remote(&mut self, at: usize, delete: usize, insert_len: usize) {
         self.run = None;
         let shift = |stack: &mut Vec<Step>, len: fn(&Step) -> usize| -> Option<usize> {
@@ -185,8 +157,6 @@ mod tests {
         t.replace_range(e.0..e.0 + e.1, &e.2);
     }
 
-    /// Typing is one step per word; undo goes back step by step (never toggling), redo forward,
-    /// and a new edit clears what could be redone.
     #[test]
     fn typing_runs_undo_and_redo() {
         let mut h = TextUndo::default();
@@ -232,7 +202,6 @@ mod tests {
         assert_eq!(t, "abcdef");
     }
 
-    /// Another replica's edit moves the steps after it and drops one it overlaps with the older.
     #[test]
     fn a_remote_edit_moves_or_drops_steps() {
         let mut h = TextUndo::default();
@@ -249,7 +218,6 @@ mod tests {
         assert_eq!(h.undo(), Some((2, 2, Arc::from(""))));
     }
 
-    /// At most 256 steps by default; the oldest go.
     #[test]
     fn the_oldest_steps_go_past_the_limit() {
         let mut h = TextUndo::default();

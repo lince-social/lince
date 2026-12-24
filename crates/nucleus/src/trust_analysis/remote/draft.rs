@@ -1,5 +1,3 @@
-//! Build public discovery questions from a reviewed reader draft.
-
 use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
@@ -38,11 +36,6 @@ pub struct ReceiptSource {
 }
 
 impl Draft {
-    /// Build only the public questions covered by this reader draft.
-    ///
-    /// # Errors
-    ///
-    /// The policy or a question is invalid, excluded, duplicated, or over budget.
     pub fn questions(&self) -> Result<Vec<Question>, String> {
         self.query.validate()?;
         let excluded = &self.query.exclude_everywhere;

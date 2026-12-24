@@ -1,32 +1,9 @@
-//! Size steps and the tile-height cycle (`01` "Layouts": "Decrease / Increase item width",
-//! "Decrease / Increase item or row height", "Cycle row height"; DS-111).
-//!
-//! In Edit, size buttons address the sole selection even when the panel has the keyboard.
-//! Other commands keep keyboard priority. Each size change is one saved action:
-//!
-//! - **A tiled member in scrolling columns:** a width step sets its column's width, a height
-//!   step its tile's height, in pixels, one step ([`Stage::set_resize_step`], 64 px by default)
-//!   narrower or wider, shorter or taller; the cycle gives its tile the next height of the
-//!   workspace's presets (a third, a half, two thirds, the whole work height by default — the
-//!   list the column widths cycle through), round the list. A tile alone in its column fills it:
-//!   its height has nothing to share, so the height commands say so.
-//! - **On a free canvas, or a floating member of a tiled workspace:** the element's own box
-//!   grows or shrinks by one step in its own units, its top-left corner staying put; a program
-//!   is asked for the size like any resize. The cycle needs a tile.
-//! - **A row, a column or a grid** gives every member an equal slot: the commands say so.
-//!
-//! A refusal is told to Content as `UiEvent::CommandRefused` with the rule that failed.
-
 use super::*;
 use lince_wire::UiEvent;
 
-/// The step of the size commands, px, until the Program sets another.
 const RESIZE_STEP: f32 = 64.0;
-/// The smallest box a size step leaves (a pointer resize's minimum).
 const MIN_BOX: [f32; 2] = [48.0, 24.0];
 
-/// A tile's next (`step` 1) or previous height among `presets` after `now`, px, in a work height
-/// `h` with gap `g`: the presets are the column widths' list read against the height.
 pub(crate) fn next_height(
     presets: &[WidthSpec],
     now: f32,
@@ -45,19 +22,12 @@ fn command_row(focus: Option<Row>, selected: &[Row], edit_size: bool) -> Option<
 }
 
 impl<H: Host> Stage<H> {
-    /// The step of the size commands, logical px (the product's "resize step", 1 to 10,000; 64 by
-    /// default).
     pub fn set_resize_step(&mut self, px: f32) {
         if px.is_finite() {
             self.shell.tiling.resize_step = Some(px.clamp(1.0, 10_000.0));
         }
     }
 
-    /// The gap between tiled windows and round them, logical px (the product's "tiling window
-    /// gap", 0 to 256; DS-120): the user's one gap, for every workspace. Tiled workspaces take
-    /// it at once, the others when tiling next turns on, and it stands over the gap of a saved
-    /// arrangement given later ([`Stage::set_arrangement`]). Nothing is saved: the setting is
-    /// the Program's.
     pub fn set_tiling_gap(&mut self, px: f32) {
         if !px.is_finite() {
             return;
@@ -83,13 +53,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The gap the Program set for every workspace, if it set one.
     pub fn tiling_gap(&self) -> Option<f32> {
         self.shell.tiling.gap
     }
 
-    /// The element or window a per-item command acts on: the one with the keyboard, else the one
-    /// selected alone; never a removed one.
     pub(crate) fn acted_row(&self) -> Option<Row> {
         self.command_target(false)
     }
@@ -109,8 +76,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// `ITEM_WIDTH_SHRINK`, `ITEM_WIDTH_GROW`, `ITEM_HEIGHT_SHRINK`, `ITEM_HEIGHT_GROW` and
-    /// `ROW_HEIGHT_NEXT`.
     pub(super) fn step_command(&mut self, cmd: u32) {
         let refuse = |s: &mut Self, reason: &str| {
             s.send_ui(UiEvent::CommandRefused {
@@ -198,8 +163,6 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    /// A free or floating element's own box changes by `d` px along `axis`, its top-left corner
-    /// staying put: saved as a resize, one undo step.
     fn step_own_size(&mut self, row: Row, axis: usize, d: f32) {
         let (centre, size) = self.wanted_box(row);
         let mut new = size;
@@ -240,7 +203,6 @@ mod tests {
         assert_eq!(command_row(None, &[canvas, panel], true), None);
     }
 
-    /// The cycle takes the first preset taller than the tile is, and goes round to the shortest.
     #[test]
     fn tile_heights_step_round_the_presets() {
         let presets = [

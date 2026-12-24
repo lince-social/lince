@@ -1,14 +1,3 @@
-//! A collapsible section of a page, the old edit panel's accordion
-//! (`customization::sections::accordion`, used by the Areas tab and Customization): a header the
-//! width of the page — "Panel background", the control border in the accent, the button
-//! roundness, padding 8 — with its title in 18 px at the left and "+" or "−" in 18 px at the
-//! right; under it, while open, the body: a column 8 px in from the left, 8 between its parts.
-//!
-//! A section starts closed. Whether one is open is kept by its key for the life of the World, so
-//! a page built again (another Area chosen, the tab shown again) opens the same ones. A closed
-//! body has no rows: it is built when the section opens and dropped when it closes (the old one
-//! hid its rows; the fields here follow their values, so nothing typed and applied is lost).
-
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
@@ -19,16 +8,12 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The header's title and sign, the old 18 px.
 pub const TITLE: f32 = 18.0;
-/// The header's padding, the body's indent and the gaps, the old 8 px.
 pub const PAD: f32 = 8.0;
 
-/// The keys of the open sections (the old `Expansion`).
 #[derive(Default)]
 struct Expansion(RefCell<HashSet<Arc<str>>>);
 
-/// Whether the section `key` is open now.
 pub fn is_open(w: &World, key: &str) -> bool {
     w.ext::<Expansion>()
         .is_some_and(|e| e.0.borrow().contains(key))
@@ -45,13 +30,10 @@ fn expansion(w: &mut World) -> Rc<Expansion> {
     }
 }
 
-/// Marks a section open for the next time its page is built.
 pub(crate) fn open_on_build(w: &mut World, key: &str) {
     expansion(w).0.borrow_mut().insert(Arc::from(key));
 }
 
-/// A section titled `title` under `parent`, kept open or closed by `key`; `build` makes its body
-/// under the node it is given each time the section opens. Returns the section's column.
 pub fn accordion(
     w: &mut World,
     parent: NodeIdx,

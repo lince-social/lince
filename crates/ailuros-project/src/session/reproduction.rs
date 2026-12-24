@@ -1,39 +1,8 @@
-//! What reproduces here (Openness, "Open the result offline on a clean machine. Edit a part,
-//! regenerate the circuit and repeat the documented experiment using the disclosed inputs. Report
-//! what succeeded, required an unavailable tool or depended on a binary. An archived result can
-//! still be examined when it cannot be reproduced").
-//!
-//! [`Session::reproduction`] answers once per archived result, a `derived` member:
-//!
-//! - **Repeated** when a current result of the producing job read every input the member
-//!   discloses, at the digests staged now. It says the experiment ran again from those inputs; the
-//!   experiment's own check says whether the numbers agree.
-//! - **Needs a tool** when every job that runs the producer is unavailable here, each named with
-//!   its reason, and **needs an input** when a disclosed input is not in this copy.
-//! - **Unknown tool** when no job of this build runs the producer.
-//! - **Not repeated** when the tool is here and nothing has run yet.
-//!
-//! Beside the outcome, every dependency it relies on as a **binary** is named: an inventory item
-//! whose source cannot be obtained or whose kind is a binary, found as the producer or by the
-//! exact bytes of an input. And every archived result stays **examinable**: its bytes are kept as
-//! they arrived, whatever the outcome.
-//!
-//! **Reproducible from source is earned** (Openness, "Require actual rebuild evidence before
-//! calling a path reproducible from source. Identify purchased or opaque parts even when the
-//! surrounding board design is fully editable. Recheck after each substitution"). A result is
-//! called reproducible from source only when it was repeated here from its disclosed inputs and
-//! relies on no binary ([`Reproduction::from_source`]); a recipe, a licence label or an earlier
-//! run is no rebuild. [`Session::purchased_parts`] names every kept supplier part however editable
-//! the board around it is, and calls it opaque when its pinned closure packs no simulation model
-//! or withholds a file. Both are computed from the sources staged now, so a substituted part or
-//! input is checked again on the next reading, and a repeat made before it no longer counts.
-
 use crate::jobs::{JobKind, KINDS};
 use crate::objects::ObjectRef;
 
 use super::Session;
 
-/// Tools whose names are not their job's: the producer word and the jobs that run it.
 const TOOLS: [(&str, &[JobKind]); 5] = [
     ("kicad-cli", &[JobKind::KicadErc, JobKind::KicadNetlist]),
     ("cargo", &[JobKind::CargoBuild]),
@@ -42,36 +11,25 @@ const TOOLS: [(&str, &[JobKind]); 5] = [
     ("yosys", &[JobKind::Synthesize]),
 ];
 
-/// What became of one archived result here.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Repeat {
-    /// A current result of the producing job read every disclosed input.
     Repeated { result: ObjectRef, job: &'static str },
-    /// A disclosed input is not in this copy.
     NeedsInput { input: String },
-    /// Every job that runs the producer is unavailable here: `capability: reason` each.
     NeedsTool { missing: Vec<String> },
-    /// No job of this build runs the producer.
     UnknownTool,
-    /// The tool is here and nothing has run yet.
     NotRepeated { job: &'static str },
 }
 
-/// One archived result and what became of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reproduction {
     pub path: String,
     pub producer: String,
     pub outcome: Repeat,
-    /// The dependency items it relies on as binaries.
     pub binaries: Vec<String>,
-    /// The archived bytes' digest: the result stays examinable whatever the outcome.
     pub archived: String,
 }
 
 impl Reproduction {
-    /// Whether this result may be called reproducible from source here: repeated from its
-    /// disclosed inputs, relying on no binary. The reason when not.
     pub fn from_source(&self) -> Result<(), String> {
         if !matches!(self.outcome, Repeat::Repeated { .. }) {
             return Err("no rebuild has been shown here from its disclosed inputs".to_owned());
@@ -82,7 +40,6 @@ impl Reproduction {
         Ok(())
     }
 
-    /// The row in a builder's words.
     pub fn line(&self) -> String {
         let outcome = match &self.outcome {
             Repeat::Repeated { job, .. } => {
@@ -113,19 +70,15 @@ impl Reproduction {
     }
 }
 
-/// A kept supplier part: bought, whatever the board around it ([`Session::purchased_parts`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Purchased {
     pub library: String,
     pub key: String,
-    /// The catalogue revision its closure is pinned at.
     pub revision: String,
-    /// Why its behaviour cannot be inspected here, when it cannot.
     pub opaque: Option<String>,
 }
 
 impl Purchased {
-    /// The part in a builder's words.
     pub fn line(&self) -> String {
         let what = match &self.opaque {
             Some(why) => format!("purchased and opaque: {why}"),
@@ -135,7 +88,6 @@ impl Purchased {
     }
 }
 
-/// The jobs that run `producer`: a kind whose name begins a word of it, or a tool named above.
 pub fn jobs_for(producer: &str) -> Vec<JobKind> {
     let words: Vec<String> = producer
         .split_whitespace()
@@ -159,9 +111,6 @@ pub fn jobs_for(producer: &str) -> Vec<JobKind> {
 }
 
 impl Session {
-    /// Every kept supplier part, in folder order: purchased, and opaque when its pinned closure
-    /// packs no simulation model or withholds a file. A part kept with a fork is read through the
-    /// closure the fork pins.
     pub fn purchased_parts(&self) -> Vec<Purchased> {
         let mut found: std::collections::BTreeMap<(String, String), Purchased> =
             std::collections::BTreeMap::new();
@@ -212,7 +161,6 @@ impl Session {
         found.into_values().collect()
     }
 
-    /// What reproduces here, one row per archived result, in path order ([`Reproduction`]).
     pub fn reproduction(&self) -> Vec<Reproduction> {
         let inventory = self
             .first_under("requirements/", "dependencies.json")

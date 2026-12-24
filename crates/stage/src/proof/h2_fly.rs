@@ -1,17 +1,3 @@
-//! `h2-fly`: the 3D camera's controller under H2 (`04d` §2; the 3D workstream's DW-18). The H2
-//! scene on the reference output E, its camera driven by input as a user drives it — keys and a
-//! look drag through the Stage's input boundary and its binding table, not a scripted camera:
-//! - **fly** (`--seconds`, 40 by default): `W` held throughout, steered with the turn keys (the
-//!   arrows, 1.5 rad/s) along the H2 fly-through's course by a pilot that reads the camera 30 times
-//!   a second and aims at the course 300 units ahead: down from above the room, in through the
-//!   doorway, round the statue, over the hills, into the grove; collision on (normal mode);
-//! - **look** (half as long, at least 5 s): the camera parked in the grove, a look drag sweeping
-//!   ±1.5 rad of heading at 0.4 Hz (up to 3.8 rad/s) and ±0.3 rad of pitch.
-//!
-//! Reports per phase: the frames (on time, late, the longest run of misses), the governor's tiers,
-//! the controller's time per frame with input (median, 99th percentile, longest), the frames it
-//! moved and slid the camera, and each thread's CPU.
-
 use super::procfs::{self, TaskStat};
 use super::scenarios::{Options, Resources, frame_stats, resource_fields, round};
 use crate::measure::FrameRec;
@@ -28,7 +14,6 @@ use serde_json::{Value, json};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// Evdev codes and keysyms of the keys the pilot holds.
 const KEY_W: u32 = 17;
 const KEY_UP: u32 = 103;
 const KEY_LEFT: u32 = 105;
@@ -39,11 +24,8 @@ const XK_LEFT: u32 = 0xff51;
 const XK_UP: u32 = 0xff52;
 const XK_RIGHT: u32 = 0xff53;
 const XK_DOWN: u32 = 0xff54;
-/// The pilot aims at the course this far ahead of the camera, and turns once off by more than
-/// this.
 const AHEAD: f64 = 300.0;
 const DEADBAND: f32 = 0.04;
-/// The pilot's reading rate, and the look drag's motion rate (a mouse's).
 const PILOT_HZ: f64 = 30.0;
 const MOUSE_HZ: f64 = 120.0;
 
@@ -338,7 +320,6 @@ pub fn run(opts: &Options) -> Result<Value, String> {
     }))
 }
 
-/// The governor's tiers of the frames latched in `[a, b)`.
 fn tiers(frames: &[FrameRec], a: Ns, b: Ns) -> [u32; 5] {
     let mut t = [0u32; 5];
     for r in frames.iter().filter(|r| r.t_latch >= a && r.t_latch < b) {
@@ -360,7 +341,6 @@ fn controller(p: &CameraProbe) -> Value {
     })
 }
 
-/// CPU of every thread of the process between two readings, by name, as a share of one core.
 fn cpu_by_thread(a: &[TaskStat], b: &[TaskStat], secs: f64) -> Value {
     let mut by_name: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
     for tb in b {

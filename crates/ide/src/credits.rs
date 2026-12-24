@@ -1,10 +1,5 @@
-//! The IDE Castle's own "Licenses and credits" (the old `ide/credits.rs`): the libraries of the
-//! code editor and the project's files it stands on, and its monospace face. The texts are the
-//! Program's licence files (`crates/interface/licenses`), the ones its full list shows.
-
 use lince_components::parts::Credit;
 
-/// The MIT terms with the authors named (the Program's `Terms::Mit`).
 macro_rules! mit {
     ($authors:literal) => {
         concat!(
@@ -16,8 +11,6 @@ macro_rules! mit {
     };
 }
 
-/// The old list in the old order, without what the new IDE does not use (Bevy, the system's file
-/// dialog, Lato and the CJK face).
 pub const CREDITS: &[Credit] = &[
     ("Tokio", "Tokio contributors", mit!("Tokio contributors")),
     (

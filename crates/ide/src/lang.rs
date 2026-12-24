@@ -1,12 +1,3 @@
-//! The language tools: installed programs the user names per language — a language server
-//! (diagnostics, completion, formatting), a formatter and a linter fed through standard input.
-//! Connecting is the user's act and downloads nothing; the programs run in the Program's adapter
-//! ([`crate::runs`]), never on the interaction threads.
-//!
-//! A server is shared by the files of one language in one granted folder, at most four at once
-//! per IDE. Whatever a tool answers is applied only if the text is still the one it was asked
-//! about; an answer for an older text says so and is dropped.
-
 use crate::runs::{
     Completion, Completions, Diagnostic, Edits, IdeRun, MAX_ARG_BYTES, MAX_ARGS, MAX_TOOL_BYTES,
     Mailbox, ServerEvent, TextEdit, ToolOutput, place,
@@ -27,43 +18,33 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Language servers connected at once per IDE.
 pub(crate) const MAX_SERVERS: usize = 4;
-/// A connected server hears of an edit this long after the last one.
 const SYNC_AFTER_NS: u64 = 400_000_000;
-/// Completions and diagnostics listed at once.
 const MAX_OFFERED: usize = 12;
 const MAX_LISTED: usize = 50;
 
-/// A language server this IDE connected.
 struct Session {
     run: MutationId,
     ready: bool,
     formatting: bool,
 }
 
-/// What a server offered to complete, and the text it was asked about.
 pub(crate) struct Offer {
     pub file: Arc<str>,
     pub revision: u64,
     pub items: Vec<Completion>,
 }
 
-/// The language tools' state apart from the rows.
 pub(crate) struct State {
     sessions: RefCell<FxHashMap<Arc<str>, Session>>,
-    /// Bumped when a session or what a server found changes.
     pub rev: Signal<u64>,
     diagnostics: RefCell<FxHashMap<Arc<str>, Rc<Vec<Diagnostic>>>>,
     pub offer: Signal<Option<Rc<Offer>>>,
     pub message: Signal<Arc<str>>,
-    /// What the linter wrote.
     pub output: Signal<Arc<str>>,
-    /// The request under way (a completion, a formatting, a command).
     busy: Cell<Option<MutationId>>,
     sync_timer: Cell<Option<TimerId>>,
     synced: Cell<Option<MutationId>>,
-    /// The panel's three command fields while it is built.
     fields: Cell<[NodeIdx; 3]>,
 }
 
@@ -89,7 +70,6 @@ impl State {
         }
     }
 
-    /// The item is closed: its timers go (its runs go with the item).
     pub(crate) fn release(&self, w: &mut World) {
         if let Some(id) = self.sync_timer.take() {
             w.cancel_timer(id);
@@ -97,12 +77,10 @@ impl State {
     }
 }
 
-/// The active file as the language tools see it.
 struct Target {
     file: Arc<str>,
     language: &'static str,
     doc: Rc<RefCell<Doc>>,
-    /// The server it shares: its language and its grant.
     key: Arc<str>,
 }
 
@@ -110,7 +88,6 @@ fn key_of(language: &str, file: &str) -> Arc<str> {
     Arc::from(format!("{language}\n{}", place::root_of(file)))
 }
 
-/// The server a file in a tab shares, when its name says a language.
 fn key_for(w: &World, k: &Kept, file: &str) -> Option<Arc<str>> {
     let tab = w
         .peek(k.tabs)?
@@ -136,7 +113,6 @@ fn target(w: &World, k: &Kept) -> Result<Target, String> {
     })
 }
 
-/// The text of the target, when the tools take it.
 fn text_of(t: &Target) -> Result<(Arc<str>, u64), String> {
     let d = t.doc.borrow();
     if d.rope.len_bytes() > MAX_TOOL_BYTES {
@@ -155,14 +131,12 @@ fn bump(w: &mut World, k: &Kept) {
     w.set(k.lang.rev, n + 1);
 }
 
-/// The commands of `language`: what the user set, else the usual programs.
 fn tools_of(w: &World, k: &Kept, language: &str) -> LangTools {
     w.peek(k.tools)
         .and_then(|t| t.get(language).cloned())
         .unwrap_or_else(|| LangTools::for_language(language))
 }
 
-/// A command field's text as a command: a JSON list, executable first; empty or `[]` disables.
 pub(crate) fn parse_command(text: &str) -> Result<Vec<Arc<str>>, String> {
     let text = text.trim();
     if text.is_empty() {
@@ -185,8 +159,6 @@ fn show_command(command: &[Arc<str>]) -> String {
         .unwrap_or_else(|_| "[]".into())
 }
 
-/// The commands as the panel's fields hold them now (kept as the language's settings), or as they
-/// were kept when the panel is not built.
 fn commands(w: &mut World, k: &Kept, language: &str) -> Result<LangTools, String> {
     let fields = k.lang.fields.get();
     if fields[0] == NIL {
@@ -212,7 +184,6 @@ fn fail(w: &mut World, k: &Kept, r: Result<(), String>) {
     }
 }
 
-/// "Connect / Restart": the language server of the active file's language is started.
 pub(crate) fn connect(w: &mut World, k: &Rc<Kept>) {
     let r = (|| -> Result<(), String> {
         let t = target(w, k)?;
@@ -253,7 +224,6 @@ pub(crate) fn connect(w: &mut World, k: &Rc<Kept>) {
     fail(w, k, r);
 }
 
-/// "Disconnect": the server goes; editing and colours stay.
 pub(crate) fn disconnect(w: &mut World, k: &Rc<Kept>) {
     let r = (|| -> Result<(), String> {
         let t = target(w, k)?;
@@ -268,7 +238,6 @@ pub(crate) fn disconnect(w: &mut World, k: &Rc<Kept>) {
     fail(w, k, r);
 }
 
-/// What the server of `key` found is no longer shown.
 fn forget_found(w: &mut World, k: &Kept, key: &str) {
     let files: Vec<Arc<str>> = k
         .lang
@@ -286,7 +255,6 @@ fn forget_found(w: &mut World, k: &Kept, key: &str) {
     }
 }
 
-/// A tab closed: what was found in its file goes.
 pub(crate) fn closed(w: &mut World, k: &Kept, source: &str) {
     if k.lang.diagnostics.borrow_mut().remove(source).is_some() {
         bump(w, k);
@@ -299,7 +267,6 @@ pub(crate) fn closed(w: &mut World, k: &Kept, source: &str) {
     }
 }
 
-/// The connected, ready session of `key`: whether it formats.
 fn ready(k: &Kept, key: &str) -> Result<bool, String> {
     let sessions = k.lang.sessions.borrow();
     let s = sessions
@@ -311,7 +278,6 @@ fn ready(k: &Kept, key: &str) -> Result<bool, String> {
     Ok(s.formatting)
 }
 
-/// Tells the server what the active file holds now.
 fn sync(w: &mut World, k: &Rc<Kept>) {
     let Ok(t) = target(w, k) else {
         return;
@@ -338,8 +304,6 @@ fn sync(w: &mut World, k: &Rc<Kept>) {
     k.lang.synced.set(Some(id));
 }
 
-/// Starts request `run` for target `t` and hands its end to `done` — unless another request is
-/// under way, or the text changed meanwhile.
 fn request(
     w: &mut World,
     k: &Rc<Kept>,
@@ -382,7 +346,6 @@ fn ranges(edits: &[TextEdit]) -> Vec<(Range<usize>, String)> {
         .collect()
 }
 
-/// "Complete" (Ctrl+Space): the connected server offers what completes the text at the caret.
 pub(crate) fn complete(w: &mut World, k: &Rc<Kept>) {
     let r = (|| -> Result<(), String> {
         let t = target(w, k)?;
@@ -429,7 +392,6 @@ pub(crate) fn complete(w: &mut World, k: &Rc<Kept>) {
     fail(w, k, r);
 }
 
-/// A completion was chosen: its edits are applied if the text is still the one asked about.
 pub(crate) fn choose(w: &mut World, k: &Rc<Kept>, i: usize) {
     let Some(offer) = w.peek(k.lang.offer).flatten() else {
         return;
@@ -446,8 +408,6 @@ pub(crate) fn choose(w: &mut World, k: &Rc<Kept>, i: usize) {
     state::focus_editor(w, k);
 }
 
-/// "Format" (Ctrl+Shift+I): the server formats when it can, else the formatter command does;
-/// `command_only`: always the command. One undo step; saving writes it to disk.
 pub(crate) fn format(w: &mut World, k: &Rc<Kept>, command_only: bool) {
     const APPLIED: &str = "Applied to buffer · Save writes it to disk · Undo restores it";
     let r = (|| -> Result<(), String> {
@@ -521,7 +481,6 @@ pub(crate) fn format(w: &mut World, k: &Rc<Kept>, command_only: bool) {
     fail(w, k, r);
 }
 
-/// "Run linter": the linter command reads the text, and what it writes is shown.
 pub(crate) fn lint(w: &mut World, k: &Rc<Kept>) {
     let r = (|| -> Result<(), String> {
         let t = target(w, k)?;
@@ -571,7 +530,6 @@ pub(crate) fn lint(w: &mut World, k: &Rc<Kept>) {
     fail(w, k, r);
 }
 
-/// Something a connected server said.
 fn on_event(w: &mut World, k: &Rc<Kept>, key: &str, ev: ServerEvent) {
     match ev {
         ServerEvent::Ready { formatting } => {
@@ -601,8 +559,6 @@ fn on_event(w: &mut World, k: &Rc<Kept>, key: &str, ev: ServerEvent) {
     bump(w, k);
 }
 
-/// What the language tools do whether or not the IDE has rows: they hear their servers, and tell
-/// a connected one of edits.
 pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
     let k1 = k.clone();
     w.effect(move |w| {
@@ -683,7 +639,6 @@ fn severity(n: u8) -> &'static str {
     }
 }
 
-/// The completions a server offered, as a row of choices above the text.
 pub(crate) fn offer_bar(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let k1 = k.clone();
     w.effect(move |w| {
@@ -708,8 +663,6 @@ pub(crate) fn offer_bar(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     });
 }
 
-/// The language tools' panel: the three commands of the active file's language, what to do with
-/// them, and what they found.
 pub(crate) fn panel(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     look::paragraph(
         w,

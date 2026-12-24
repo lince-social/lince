@@ -1,7 +1,3 @@
-//! Property tests of the reactive core (`02b` §4.6: "random graphs, random writes, assert each
-//! computation ran ≤ 1 per flush and saw consistent inputs; assert zero live slots after
-//! disposing the root"; `05x`: tested without a GPU, the Stage or the backend).
-
 use lince_content::reactive::{
     Boundary, CompId, EventName, Host, LiveCounts, Memo, Rt, RtExt, ScopeId, Signal,
 };
@@ -34,8 +30,6 @@ fn world() -> W {
     }
 }
 
-/// A computation of the random graph: reads `deps` (indices into the node list), combines
-/// them with `op`; an effect may also write output signal `writes`.
 #[derive(Clone, Debug)]
 struct CompSpec {
     memo: bool,
@@ -51,9 +45,6 @@ struct GraphSpec {
     batches: Vec<Vec<(usize, i64)>>,
 }
 
-/// Nodes are numbered: inputs first, then one output signal per effect that writes, then the
-/// computations in order. A computation reads only earlier inputs, earlier memos, and outputs
-/// written by earlier effects, so the graph has no cycle.
 fn graph_spec() -> impl Strategy<Value = GraphSpec> {
     (1usize..6, 1usize..14).prop_flat_map(|(inputs, n)| {
         let comps = proptest::collection::vec(
@@ -107,7 +98,6 @@ enum Node {
     Comp(usize),
 }
 
-/// Inputs are `0..inputs`, outputs `1000 + i`, computations `2000 + k`.
 fn encode(n: Node, _inputs: usize) -> usize {
     match n {
         Node::Input(i) => i,
@@ -139,8 +129,6 @@ struct Graph {
     spec: Rc<GraphSpec>,
 }
 
-/// The value of node `n` computed from the committed signal values, without tracking: what any
-/// read during a turn must return (consistency, C2).
 fn eval(w: &W, g: &Graph, n: usize) -> i64 {
     if n < 1000 {
         w.peek(g.inputs[n]).unwrap()
@@ -244,10 +232,8 @@ proptest! {
 
 #[derive(Clone, Debug)]
 enum Op {
-    /// A child scope of scope `parent` (index into the scopes made so far).
     Scope(prop::sample::Index),
     Signal(prop::sample::Index),
-    /// An effect in a scope, reading signals of that scope or its ancestors.
     Effect(prop::sample::Index, Vec<prop::sample::Index>),
     Memo(prop::sample::Index, Vec<prop::sample::Index>),
     Node(prop::sample::Index),
@@ -256,7 +242,6 @@ enum Op {
     Boundary(prop::sample::Index),
     Emit(prop::sample::Index),
     Write(prop::sample::Index, i64),
-    /// Dispose a scope other than the root.
     Dispose(prop::sample::Index),
     Flush,
 }
@@ -283,12 +268,10 @@ struct Tree {
     scopes: Vec<ScopeId>,
     parent: Vec<Option<usize>>,
     alive: Vec<bool>,
-    /// Signals per scope.
     signals: Vec<Vec<Signal<i64>>>,
 }
 
 impl Tree {
-    /// Signals readable from scope `s`: its own and its ancestors', if still alive.
     fn readable(&self, s: usize) -> Vec<Signal<i64>> {
         let mut out = Vec::new();
         let mut cur = Some(s);

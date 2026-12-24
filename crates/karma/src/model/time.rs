@@ -1,5 +1,3 @@
-//! Signed millisecond spans and UTC instants encoded as canonical RFC 3339 text.
-
 use std::{fmt, ops::RangeInclusive};
 
 use chrono::{DateTime, SecondsFormat};
@@ -48,10 +46,6 @@ impl DurationMs {
 pub struct TimestampMs(i64);
 
 impl TimestampMs {
-    /// Constructs an instant from Unix milliseconds.
-    ///
-    /// # Errors
-    /// Returns an error when the instant falls outside UTC years 0000 through 9999.
     pub fn from_millis(milliseconds: i64) -> Result<Self, KarmaBoundaryError> {
         if RFC3339_MILLIS.contains(&milliseconds) {
             Ok(Self(milliseconds))
@@ -73,10 +67,6 @@ impl TimestampMs {
             .map(Self)
     }
 
-    /// Parses a UTC timestamp with a four-digit year and three fractional digits.
-    ///
-    /// # Errors
-    /// Rejects invalid dates, leap seconds, and noncanonical RFC 3339 spellings.
     pub fn parse_canonical(value: &str) -> Result<Self, KarmaBoundaryError> {
         let parsed = DateTime::parse_from_rfc3339(value)
             .map_err(|_| KarmaBoundaryError::invalid_input("timestamp must be valid RFC3339"))?;

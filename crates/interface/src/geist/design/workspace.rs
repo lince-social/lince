@@ -1,6 +1,3 @@
-//! A design Keep is local to its native journal. A subsequent explicit
-//! pivot transfer uses the open Workspace's canvas broker and receipt. It
-//! never writes the Workspace folder behind its session or its undo stack.
 use super::*;
 use engine::actions::Action;
 use nucleus::canvas::{

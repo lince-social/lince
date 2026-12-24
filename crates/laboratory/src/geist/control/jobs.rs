@@ -1,13 +1,3 @@
-//! Headless and interactive training use the same private, durable job queue.
-//! Each principal gets a host-selected directory. A job file contains no
-//! endpoint, permission, credential or executable command. The caller must
-//! resolve the current grants again before dispatch, export and adoption.
-//!
-//! Drive `Start` and subsequent `Step` requests on a background thread. Each
-//! request commits one bounded epoch. Inspect and cancellation requests may
-//! come from another thread or process. A job reopened after a crash retains
-//! its last committed epoch and its monotonically increasing event cursor.
-
 use super::{
     Binding, Digest, forecast,
     project::{Package, Project},
@@ -31,9 +21,7 @@ pub use methods::Method;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lifetime {
-    /// The attaching view sends Close when it detaches.
     View,
-    /// The responsible host continues scheduling without a view.
     Persistent,
 }
 
@@ -91,7 +79,6 @@ pub enum Operation {
         project: Box<Project>,
         method: Method,
         lifetime: Lifetime,
-        /// Explicit constant forcing for private rollouts.
         #[serde(default)]
         events: Vec<f64>,
     },
@@ -121,9 +108,6 @@ pub enum Operation {
     },
     Fork {
         id: String,
-        /// With no override, an unfinished local fit forks the optimizer at
-        /// its last checkpoint. Changed settings or external providers begin
-        /// a fresh draft and never inherit another job's continuation token.
         #[serde(default)]
         config: Option<Config>,
     },
@@ -151,8 +135,6 @@ pub enum Operation {
     },
 }
 
-/// A starter project in the original, explicitly selected feature coordinates.
-/// Replace the binding before setting rows for nontrivial preprocessing.
 pub fn starter(
     snapshot: Snapshot,
     period_ns: u64,
@@ -197,14 +179,10 @@ impl Queue {
         })
     }
 
-    /// Returns an inert candidate. The owner must revalidate the matching
-    /// binding and grant before adopting or publishing it.
     pub fn project(&self, id: &str) -> Result<Project, String> {
         Ok(self.job(id)?.read()?.project)
     }
 
-    /// Reconstruct from sealed observation metadata. The placeholder
-    /// constants in the predictor preview are never live inputs.
     pub fn forecast_interface(&self,id:&str)->Result<Option<forecast::Interface>,String>{
         let job=self.job(id)?;
         let head=job.head()?;
@@ -215,9 +193,6 @@ impl Queue {
         recording.dataset()?.interface().map(Some)
     }
 
-    /// Resolving a job from the model library or transfer editor follows
-    /// the same objective gate as Offer. Evaluate and return one immutable
-    /// checkpoint, even if another window advances the job meanwhile.
     pub fn candidate(&self,id:&str,launcher:&Launcher,cancel:&Cancel)->Result<Project,String> {
         let mut slot=Block::acquire(launcher,cancel)?;
         self.admit_offer(id,&mut slot,cancel)

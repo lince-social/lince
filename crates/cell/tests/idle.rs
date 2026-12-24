@@ -1,26 +1,3 @@
-//! The Cell at rest, with no interface attached and no peers: wake-ups and CPU by thread, and the
-//! statements it runs. The owner's priority (25 November): the least CPU and energy, so a Cell at
-//! rest should not wake (target: under 5 wake-ups a second).
-//!
-//! A measurement (ignored), built only with `--features measure`. Run it with networking off, one
-//! test at a time:
-//!
-//! ```text
-//! LINCE_DISCOVERY_INTERNET=0 LINCE_IDLE_DATA=~/.local/share/lince-interface/dev/cell \
-//!   <idle test binary> --ignored --nocapture --test-threads=1
-//! ```
-//!
-//! `LINCE_IDLE_DATA` names a Cell directory (a development one, never the owner's) whose files are
-//! copied to a temporary directory first; without it a new Cell is made. `LINCE_IDLE_SETTLE` (s,
-//! default 20) is the wait after the open; `LINCE_IDLE_SECS` (default 20) the measured window.
-//! Set `LINCE_IDLE_FOLDER=1` to measure an explicitly configured folder at its default interval.
-//! The runtime is the one lince-interface gives the Cell: four workers named `backend`.
-//!
-//! To tell the peer endpoint's share from the rest (its timers run on the same workers):
-//! `LINCE_IDLE_LOCAL=0` turns its local discovery (mDNS) off after the open, and
-//! `LINCE_IDLE_WIRE=0` opens the Cell with no endpoint at all (the copy's node key is made
-//! unreadable, so the wire is not bound). Both act on the temporary copy only.
-
 #![cfg(feature = "measure")]
 
 use std::collections::BTreeMap;
@@ -28,7 +5,6 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Statements run, by their text (shortened), while counting.
 static STATEMENTS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
 
 static QUERY_READS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
@@ -61,7 +37,6 @@ fn attribute_reads(statement: &str) {
     }
 }
 
-/// Counts the statements sqlx reports (`sqlx::query`, debug); everything else is off.
 struct Statements;
 
 struct Text(Option<String>);
@@ -108,7 +83,6 @@ impl tracing::Subscriber for Statements {
     fn exit(&self, _: &tracing::span::Id) {}
 }
 
-/// Logical read syscalls from SQLite's worker threads, including page-cache hits.
 fn sqlite_reads() -> BTreeMap<String, u64> {
     let mut reads = BTreeMap::new();
     for entry in std::fs::read_dir("/proc/self/task").unwrap().flatten() {
@@ -126,7 +100,6 @@ fn sqlite_reads() -> BTreeMap<String, u64> {
     reads
 }
 
-/// Every thread of this process: (tid, name, CPU ns, voluntary + involuntary switches).
 fn threads() -> Vec<(i32, String, u64, u64)> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir("/proc/self/task")

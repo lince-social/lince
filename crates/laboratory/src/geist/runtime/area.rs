@@ -1,7 +1,3 @@
-//! A headless Area trial. Membership is resolved on committed geometry and
-//! determines which per-member hosts can accept work. The board controller
-//! remains subject to the current grant, even on re-entry.
-
 mod lift;
 mod study;
 pub use lift::LiftGroup;
@@ -36,8 +32,6 @@ struct Member {
     host: Host,
 }
 
-/// Retention concerns memory only. Action leases and pending replies never
-/// survive exit. A removed subject cannot transfer memory to a replacement.
 pub struct Cohort {
     access: Access,
     retention: Retention,
@@ -66,8 +60,6 @@ impl Cohort {
         })
     }
 
-    /// Use the same activation for its entry and exit, even after the
-    /// member has gone. A group controller uses the original binding instead.
     pub fn member_binding(&self, subject: Subject, generation: u64) -> u64 {
         let mut key = blake3::Hasher::new();
         key.update(b"area/member/v1");
@@ -91,8 +83,6 @@ impl Cohort {
         self.live.get(&subject).map(|m| m.visits)
     }
 
-    /// An individual read pins its own generation. Rankings, counts and
-    /// other set-wide observations additionally pin this revision.
     pub fn set_revision(&self) -> u64 { self.set_revision }
 
     pub fn snapshot(&self) -> impl Iterator<Item = (Subject, u64)> + '_ {
@@ -108,13 +98,10 @@ impl Cohort {
         self.entries
     }
 
-    /// Place memory survives the last occupant leaving.
     pub fn first_visitor(&self) -> Option<Subject> {
         self.first
     }
 
-    /// Candidates have already been restricted to the delegated occurrence
-    /// set. Every exit is returned to the owner for immediate cancellation.
     pub fn update(
         &mut self,
         now: u64,
@@ -126,8 +113,6 @@ impl Cohort {
         self.update_scoped(now, revisions, area, mode, candidates, None)
     }
 
-    /// Retired requests from this boundary remain observable until the
-    /// next boundary. The owner consumes them with the membership changes.
     pub fn retired(&self) -> &[Receipt] { &self.retired }
 
     pub fn status(&self, who: Subject) -> Option<membership::Status> {
@@ -208,8 +193,6 @@ impl Cohort {
             .is_some_and(|m| m.generation == generation && m.host.active())
     }
 
-    /// Verify ownership against the committed member list. The caller also
-    /// checks whether the role has access to the particular receiver port.
     pub fn owns_claim(&self, id: Subject, claim: Claim) -> bool {
         self.live.get(&id).is_some_and(|m| {
             m.host.active()
@@ -376,8 +359,6 @@ impl Stepping for Vertical {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FieldReadings {
-    /// World force at 0, 0.5 and 1 s. The sensor travels along world +y
-    /// at 0.1 m/s, following a wave travelling twice as fast in local +x.
     pub sensor_n: [[f64;3];3],
     pub sum_n: [f64;3],
     pub saturation_before_n: [f64;3],
@@ -392,7 +373,6 @@ pub struct AreaEvidence {
     pub summary: String,
     pub feasible: bool,
     pub simulated_steps: u64,
-    /// Listed, inside, both, either, in this order.
     pub members: [Vec<u128>; 4],
     pub member_visits: u32,
     pub room_entries: u32,
@@ -411,8 +391,6 @@ pub struct AreaEvidence {
     pub released_force_n: f64,
 }
 
-/// Distance needed after a sensing and actuation delay. Assumes a constant
-/// approach speed during the delay and the given net braking acceleration.
 pub fn stop_distance(speed_m_s: f64, acceleration: f64, delay_ns: u64) -> Option<f64> {
     let distance = speed_m_s * delay_ns as f64 * 1e-9 + speed_m_s.powi(2) / (2.0 * acceleration);
     (speed_m_s >= 0.0 && acceleration > 0.0 && acceleration.is_finite() && distance.is_finite())

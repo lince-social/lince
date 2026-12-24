@@ -1,18 +1,3 @@
-//! Ailuros 04 · **New part**: the part editor's route, one change at a time, each previewed with
-//! its failed constraints and dependent mounts before it is accepted.
-//!
-//! Every expected value is a hand calculation, never a value read back from the code under test:
-//!
-//! - an 80 × 40 × 8 mm block is 25,600 mm³; with a Ø10 mm through hole it is
-//!   (3200 − 25π) × 8 ≈ 24,971.6815 mm³ (`04-solids.lingua`);
-//! - widening to 100 mm adds 20 × 40 × 8 = 6,400 mm³, and with the left face held at x = 0 the
-//!   bore moves from assembly x = 40 to 50 mm while its local x stays 0 (04, Evidence);
-//! - an 8 mm wide plate cannot hold a 10 mm hole: the hole fails, its mount is lost, and the
-//!   accepted part is unchanged;
-//! - a sketch on a plane 5 mm above the base extrudes 8 mm from z = 5 to z = 13 mm.
-//!
-//! 04's absolute limits: 0.001 mm for coordinates and diameters, 0.01 mm³ for volume.
-
 use std::f64::consts::PI;
 
 use lince_world::cad::edit::{self, Change, MountChange};
@@ -21,12 +6,10 @@ use lince_world::cad::history::{self as cad, Error, FeatureId, FeatureKind, Para
 const LENGTH_MM: f64 = 0.001;
 const VOLUME_MM3: f64 = 0.01;
 
-/// A length typed into a millimetre field.
 fn mm(text: &str) -> Parameter {
     Parameter::typed(text, "mm").expect("a length as a builder types it")
 }
 
-/// Previews `change`, requires it to be acceptable, accepts it and reads the saved bytes back.
 fn accept(part: &mut cad::History, change: Change) -> edit::Preview {
     let preview = edit::preview(part, &change).expect("a change the part can take");
     assert!(preview.acceptable(), "{preview}");

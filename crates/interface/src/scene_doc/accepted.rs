@@ -1,16 +1,3 @@
-//! Accepted edits and measurements of a scene document (the workspace components' `scene::accepted`,
-//! parity EM63 and EM64): the Program's part.
-//!
-//! An edit is published to the folder's saved scene through the engine's acceptance for a
-//! locally opened model (`engine::canvas::scene_edits`), as the local operator, and returns a
-//! durable receipt; a receipt is found again by its request; a distance is measured against the
-//! published revision and kept beside it. All of it runs on the command's worker.
-//!
-//! The Showoff's controls: a copy published whose reply is lost (the folder holds the edit and
-//! its receipt, the session does not know it until "Retry the same request" sends the same
-//! request again and gets the original receipt back), and a measurement held while the
-//! placement or a newer measurement moves on, then finished (discarded as late) or cancelled.
-
 use std::path::Path;
 
 use engine::canvas::scene_edits::{LocalScene, Outcome};
@@ -23,21 +10,16 @@ use store::workspace_scene::measurement::{self, DistanceJob};
 
 use super::{Session, bridge, coordinates};
 
-/// What a session keeps of accepted edits: the receipt shown, and the last measurement with the
-/// generation that is still current.
 #[derive(Default)]
 pub(super) struct State {
     receipt: Option<Receipt>,
     generation: Option<String>,
     measured: Option<(DistanceJob, f64)>,
-    /// A published request whose reply was lost.
     pending: Option<Edit>,
-    /// A measurement begun and held.
     held: Option<DistanceJob>,
 }
 
 impl State {
-    /// The state of a scene just opened, with the receipt of its newest accepted edit.
     pub(super) fn opened(receipt: Option<Receipt>) -> Self {
         Self {
             receipt,
@@ -45,7 +27,6 @@ impl State {
         }
     }
 
-    /// Takes the measurement saved beside the scene, if it is of this revision and placement.
     pub(super) fn recover_measurement(
         &mut self,
         directory: &Path,
@@ -62,7 +43,6 @@ impl State {
         Ok(())
     }
 
-    /// The draft, the revision or the selection changed: what was measured no longer stands.
     pub(super) fn invalidate(&mut self) {
         self.generation = None;
         self.measured = None;
@@ -85,7 +65,6 @@ fn receipt_view(r: &Receipt) -> view::Receipt {
     }
 }
 
-/// The section as shown: none until the document has a published revision.
 pub(super) fn view(s: &Session) -> Option<view::View> {
     let revision = s.revision.as_ref()?;
     let scene = s.scene.as_ref()?;
@@ -117,8 +96,6 @@ pub(super) fn view(s: &Session) -> Option<view::View> {
     })
 }
 
-/// Begins a measurement of the selected placement against the published revision; it becomes
-/// the current generation.
 fn begin(s: &mut Session) -> Result<DistanceJob, String> {
     if s.dirty {
         return Err(view::SAVE_TO_MEASURE.into());
@@ -133,8 +110,6 @@ fn begin(s: &mut Session) -> Result<DistanceJob, String> {
     Ok(job)
 }
 
-/// Finishes `job`: kept when its generation is still the current one for the clean published
-/// revision and the selected placement, discarded as late otherwise.
 fn finish(s: &mut Session, job: DistanceJob) -> Result<String, String> {
     let scene = s.scene.as_ref().ok_or(view::OPEN_SAVED)?;
     let revision = s.revision.as_ref().ok_or(view::SAVE_SCENE_FIRST)?;
@@ -248,7 +223,6 @@ pub(super) fn run(
     }
 }
 
-/// Whether the canvas binding, or the placement it names, differs between two scenes.
 fn bound_changed(before: &Scene, after: &Scene) -> bool {
     before.canvas != after.canvas
         || after
@@ -257,8 +231,6 @@ fn bound_changed(before: &Scene, after: &Scene) -> bool {
             .is_some_and(|b| before.slot(&b.handle) != after.slot(&b.handle))
 }
 
-/// Publishes `edit` to the folder's scene and loses the reply: the folder holds the edit and its
-/// receipt, the session goes on as it was (the Showoff's interrupted reply).
 fn publish_without_reply(
     s: &Session,
     edit: &Edit,
@@ -285,7 +257,6 @@ fn publish_without_reply(
     Ok(())
 }
 
-/// Publishes `edit` to the folder's scene and takes the published scene as the session's.
 pub(super) fn submit(
     s: &mut Session,
     edit: &Edit,

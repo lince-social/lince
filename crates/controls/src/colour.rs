@@ -1,18 +1,3 @@
-//! The colour picker (parity CP): a swatch over a checkerboard and a hex field, both always shown,
-//! and a picker that opens as a popup from the swatch: a saturation–value square, a hue strip and
-//! one slider per channel (Red, Green, Blue, and Opacity for a picker with transparency).
-//!
-//! The hex field, the square, the strip and the sliders share one colour: a change in any of them
-//! shows in the others at once, and the picker's value changes only when the colour really
-//! changes (never twice for one change). Invalid hex text keeps the last valid colour and says how
-//! to write one. A picker without transparency keeps every colour opaque.
-//!
-//! The square and the strip are single primitives the GPU computes (`05k`; `Paint::PickerHsv`,
-//! `Paint::PickerHue`), and each is one value region the Stage drags (stage DS-33): a press puts
-//! the colour under the pointer, the Stage moves the ring (or the strip's marker) itself in the
-//! frame the pointer moves, and Content takes the new fractions at most once per turn
-//! (lince-workspace DECISIONS.md EL-08).
-
 use crate::look::{self, DANGER, MUTED, SMALL};
 use crate::popup::{self, PopupDef};
 use crate::slider::{self, SliderDef};
@@ -26,20 +11,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The picker popup's width; the square and the strip span it inside its 8 px padding.
 pub const PICKER_W: f32 = 300.0;
-/// The saturation–value square, and the hue strip's height.
 pub const SQUARE: [f32; 2] = [PICKER_W - 16.0, 156.0];
 pub const STRIP_H: f32 = 20.0;
-/// The square's ring and the strip's marker, which the Stage moves while dragging.
 pub const RING: f32 = 12.0;
 pub const MARKER: f32 = 4.0;
-/// The longest hex text the field takes.
 pub const MAX_HEX: usize = 24;
 const CHANNELS: [&str; 4] = ["Red", "Green", "Blue", "Opacity"];
 
-/// Reads `#RGB`, `#RRGGBB` or `#RRGGBBAA` (the `#` optional, surrounding space ignored); a picker
-/// without transparency takes only opaque colours.
 pub fn parse_hex(text: &str, alpha: bool) -> Option<[u8; 4]> {
     let t = text.trim();
     let t = t.strip_prefix('#').unwrap_or(t);
@@ -58,7 +37,6 @@ pub fn parse_hex(text: &str, alpha: bool) -> Option<[u8; 4]> {
     (alpha || c[3] == 255).then_some(c)
 }
 
-/// `#RRGGBB` for an opaque colour, `#RRGGBBAA` otherwise, in capitals.
 pub fn format_hex(c: [u8; 4]) -> String {
     if c[3] == 255 {
         format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
@@ -67,7 +45,6 @@ pub fn format_hex(c: [u8; 4]) -> String {
     }
 }
 
-/// What invalid hex text says.
 pub fn hex_hint(alpha: bool) -> &'static str {
     if alpha {
         "Use #RGB, #RRGGBB or #RRGGBBAA."
@@ -76,7 +53,6 @@ pub fn hex_hint(alpha: bool) -> &'static str {
     }
 }
 
-/// Hue (0–360), saturation and value (0–1) of an RGB colour.
 pub fn to_hsv(c: [u8; 4]) -> [f32; 3] {
     let [r, g, b] = [c[0], c[1], c[2]].map(|x| x as f32 / 255.0);
     let max = r.max(g).max(b);
@@ -94,7 +70,6 @@ pub fn to_hsv(c: [u8; 4]) -> [f32; 3] {
     [h, if max == 0.0 { 0.0 } else { d / max }, max]
 }
 
-/// The RGB colour of a hue, saturation and value, with alpha `a`.
 pub fn from_hsv(h: f32, s: f32, v: f32, a: u8) -> [u8; 4] {
     let h = h.rem_euclid(360.0);
     let c = v * s;
@@ -112,9 +87,6 @@ pub fn from_hsv(h: f32, s: f32, v: f32, a: u8) -> [u8; 4] {
     [q(r), q(g), q(b), a]
 }
 
-/// The two ends of channel `i`'s track for colour `c` (CP4): the colour with that channel at 0
-/// and at 255, the other channels as they are — opaque for the colour channels, so the opacity
-/// track alone shows transparency. Premultiplied literals.
 fn channel_ends(mut c: [u8; 4], i: usize) -> (u32, u32) {
     if i < 3 {
         c[3] = 255;
@@ -126,7 +98,6 @@ fn channel_ends(mut c: [u8; 4], i: usize) -> (u32, u32) {
     (from, rgba(c[0], c[1], c[2], c[3]))
 }
 
-/// A channel's slider value: 0–255, or 0–100 % for opacity.
 fn channel_value(c: [u8; 4], i: usize) -> f64 {
     if i == 3 {
         f64::from(c[3]) * 100.0 / 255.0
@@ -139,28 +110,21 @@ struct State {
     title: Arc<str>,
     alpha: bool,
     value: Signal<[u8; 4]>,
-    /// Kept apart from the colour so a grey keeps the hue it was given.
     hue: Signal<f32>,
     channels: Vec<Signal<f64>>,
     hex: Cell<NodeIdx>,
     error: Signal<Arc<str>>,
     swatch: Cell<NodeIdx>,
     open: Cell<Option<ItemId>>,
-    /// The hex text last read or written, so a change of the field is told from a change made here.
     seen: RefCell<String>,
-    /// The colour last shown here, so a value set from outside is told from one set here.
     current: Cell<[u8; 4]>,
 }
 
 impl State {
-    /// The colour changed here (a slider, a value from outside): every view follows, and so does
-    /// the hex text.
     fn set(&self, w: &mut World, c: [u8; 4]) {
         self.apply(w, c, true);
     }
 
-    /// The colour changed in the square or the strip, whose hue is exact: it is kept as it is,
-    /// not read back from the rounded colour (a drag would drift).
     fn set_keeping_hue(&self, w: &mut World, c: [u8; 4]) {
         self.apply(w, c, false);
     }
@@ -190,8 +154,6 @@ impl State {
     }
 }
 
-/// A colour picker titled `title` showing and setting `value` (straight-alpha sRGB8); with
-/// `alpha` false every colour is opaque. Returns the swatch.
 pub fn colour_picker(
     w: &mut World,
     parent: NodeIdx,
@@ -429,7 +391,6 @@ fn close(w: &mut World, st: &State) {
     }
 }
 
-/// The picker's rows, built in the popup's item.
 fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     let frame = w.node(
         root,

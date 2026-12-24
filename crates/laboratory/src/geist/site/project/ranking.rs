@@ -1,5 +1,3 @@
-//! A learned or scripted score can reorder admissible offers only. A
-//! recommendation has exactly the same publication path as manual selection.
 use super::{Digest, Outcome, Receipt, digest};
 use crate::geist::control::model::Model;
 use serde::{Deserialize, Serialize};
@@ -7,9 +5,7 @@ use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Columns {
-    /// rise m, ponding m, residue kg, haul kg·m, sun h, has sun estimate
     LayoutV1,
-    /// cost in minor units, cut m³, duration s, haul kg·m, sun h, on frontier
     ConstructionV1,
 }
 
@@ -27,7 +23,6 @@ impl Columns {
 pub struct Rank {
     pub step: u64,
     pub columns: Columns,
-    /// The lowest finite scalar wins. Ties preserve deterministic search order.
     pub model: Model,
 }
 

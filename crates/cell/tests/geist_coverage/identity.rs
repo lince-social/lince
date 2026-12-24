@@ -1,5 +1,3 @@
-//! Synthetic profiles and signing keys, local memory stores and an offline
-//! trust query. Record exactly which subcommand was read or declined.
 use super::*;
 use engine::trust::Signer;
 use management::Receipts;

@@ -1,14 +1,3 @@
-//! The accepted operational base, its ledger, and scenarios over it (D13.4).
-//!
-//! A [`Plan`] declares stocks (one resource at one location), production lines, dated events
-//! (receipts and orders), what supplies or consumes what, and the prices a delay costs. The
-//! [`Accepted`] base owns the plan and the accepted ledger: balanced postings, one movement per
-//! stock's opening balance. A scenario reads the base through a [`Snapshot`], a read-only handle
-//! on the shared plan, and keeps only its own changes ([`Scenario`]): branching costs its changes,
-//! comparing is a diff, and discarding drops them. Nothing a scenario holds can write the
-//! ledger; its evaluator gets the snapshot and a [`Proposals`] sink, which can only collect
-//! proposals for a person to review.
-
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -17,12 +6,9 @@ use std::sync::Arc;
 use super::calendar::Calendar;
 use super::quantity::{Q, trimmed};
 
-/// A stock's index in [`Plan::stocks`].
 pub type KeyId = usize;
-/// An event's index in [`Plan::events`].
 pub type EventId = usize;
 
-/// The unit a stock is counted in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
     Kilogram,
@@ -30,7 +16,6 @@ pub enum Unit {
 }
 
 impl Unit {
-    /// `q` of this unit as shown: kilograms in tonnes ("43 t"), pieces as a count ("17 pc").
     pub fn show(self, q: Q) -> String {
         match self {
             Unit::Kilogram => match q.over(Q::int(1_000)) {
@@ -42,7 +27,6 @@ impl Unit {
     }
 }
 
-/// A declared range: the lowest, the nominal and the highest value (D13.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Range {
     pub low: Q,
@@ -60,7 +44,6 @@ impl Range {
     }
 }
 
-/// A declared range of whole days.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Days {
     pub low: u32,
@@ -78,8 +61,6 @@ impl Days {
     }
 }
 
-/// Which bound of every declared range a sweep takes: the nominal values, or the bounds that
-/// give the earliest or the latest outcomes (D13.9: intervals, no probabilities).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Corner {
     Earliest,
@@ -88,7 +69,6 @@ pub enum Corner {
 }
 
 impl Corner {
-    /// A consumption-like value: less is earlier.
     pub fn draw(self, r: Range) -> Q {
         match self {
             Corner::Earliest => r.low,
@@ -97,7 +77,6 @@ impl Corner {
         }
     }
 
-    /// A yield-like value: more is earlier.
     pub fn yields(self, r: Range) -> Q {
         match self {
             Corner::Earliest => r.high,
@@ -107,15 +86,12 @@ impl Corner {
     }
 }
 
-/// One resource at one location.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stock {
     pub resource: String,
     pub location: String,
     pub unit: Unit,
-    /// On hand at the plan's start, in whole units.
     pub opening: Q,
-    /// Consumption per working day other than a line's, declared as a range.
     pub draw: Range,
 }
 
@@ -125,29 +101,19 @@ impl Stock {
     }
 }
 
-/// A production line: it draws its input and makes its output on working days while its input
-/// lasts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub name: String,
     pub input: KeyId,
     pub output: KeyId,
-    /// Output per working day, in the output's unit.
     pub output_per_day: Q,
-    /// Output per unit of input, declared as a range.
     pub yields: Range,
-    /// What a working day standing idle costs, in minor currency units; `None`: not declared.
     pub idle_cost: Option<Q>,
 }
 
-/// What an event does to its stock.
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
-    /// `quantity` received from `from`.
     Receipt { quantity: Q, from: String },
-    /// `quantity` picked for `to`, leaving no earlier than the event's day; `transport` working
-    /// days to the customer (`None`: not declared), due there on calendar day `due`; `penalty`
-    /// per working day late, in minor currency units (`None`: not declared).
     Order {
         quantity: Q,
         to: String,
@@ -157,17 +123,14 @@ pub enum What {
     },
 }
 
-/// A dated event on one stock.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub name: String,
     pub key: KeyId,
-    /// The calendar day it is planned for.
     pub day: u32,
     pub what: What,
 }
 
-/// A node of the pegging graph (D13.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Node {
     Event(EventId),
@@ -175,8 +138,6 @@ pub enum Node {
     Line(usize),
 }
 
-/// What a relation means (R0972). Only supplying and consuming carry a quantity; a relation
-/// that merely relates propagates nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Meaning {
     Supplies,
@@ -184,7 +145,6 @@ pub enum Meaning {
     Relates,
 }
 
-/// One edge of the pegging graph: `from` supplies, feeds or relates to `to`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Relation {
     pub from: Node,
@@ -192,18 +152,14 @@ pub struct Relation {
     pub meaning: Meaning,
 }
 
-/// Another source that could stand in for a stock's supply.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Substitute {
     pub name: String,
     pub key: KeyId,
-    /// Qualified for the stock's use; an unqualified source is never counted.
     pub qualified: bool,
-    /// What it could supply; `None`: withheld by its owner (a private input).
     pub quantity: Option<Q>,
 }
 
-/// The accepted operational plan.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
     pub calendar: Calendar,
@@ -212,15 +168,11 @@ pub struct Plan {
     pub events: Vec<Event>,
     pub relations: Vec<Relation>,
     pub substitutes: Vec<Substitute>,
-    /// The working days the calculation looks ahead.
     pub horizon: u32,
-    /// The currency of every price.
     pub currency: String,
 }
 
 impl Plan {
-    /// Checks what the calculation needs: every index in range, whole opening balances, a
-    /// stock feeding or fed by at most one line and never both, orders only on a line's output.
     pub fn check(&self) -> Result<(), String> {
         if self.horizon == 0 {
             return Err("the plan looks no working day ahead".into());
@@ -298,7 +250,6 @@ impl Plan {
         Ok(())
     }
 
-    /// What `node` is called.
     pub fn name_of(&self, node: Node) -> String {
         match node {
             Node::Event(e) => self
@@ -314,14 +265,12 @@ impl Plan {
     }
 }
 
-/// Where a posting puts its quantity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Bucket {
     Supplier,
     Available,
 }
 
-/// One line of a balanced movement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Posting {
     pub movement: usize,
@@ -330,7 +279,6 @@ pub struct Posting {
     pub delta: i128,
 }
 
-/// The accepted base: the plan and the accepted ledger.
 #[derive(Debug)]
 pub struct Accepted {
     plan: Arc<Plan>,
@@ -338,8 +286,6 @@ pub struct Accepted {
 }
 
 impl Accepted {
-    /// Accepts `plan`: each stock's opening balance is posted as one balanced movement from its
-    /// supplier.
     pub fn new(plan: Plan) -> Result<Accepted, String> {
         plan.check()?;
         let mut ledger = Vec::new();
@@ -365,13 +311,10 @@ impl Accepted {
         })
     }
 
-    /// A read-only handle on the accepted plan, shared, not copied.
     pub fn snapshot(&self) -> Snapshot {
         Snapshot(Arc::clone(&self.plan))
     }
 
-    /// What the ledger holds: movements, postings, the sum of every posting (zero when
-    /// balanced) and its revision, a digest of every posting in order.
     pub fn inspect(&self) -> Ledger {
         let mut h = DefaultHasher::new();
         self.ledger.hash(&mut h);
@@ -394,14 +337,11 @@ impl Accepted {
     }
 }
 
-/// What the accepted ledger holds, as inspected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ledger {
     pub movements: usize,
     pub postings: usize,
-    /// The sum of every posting: zero for a balanced ledger; `None` on overflow.
     pub sum: Option<i128>,
-    /// The sum of what is available, every stock together.
     pub available: Option<i128>,
     pub revision: u64,
 }
@@ -419,7 +359,6 @@ impl Ledger {
     }
 }
 
-/// A read-only handle on the accepted plan.
 #[derive(Clone, Debug)]
 pub struct Snapshot(Arc<Plan>);
 
@@ -429,16 +368,13 @@ impl Snapshot {
     }
 }
 
-/// A scenario: the accepted base, read through a snapshot, and the scenario's own changes.
 #[derive(Clone, Debug)]
 pub struct Scenario {
     base: Snapshot,
-    /// Receipts made later, by a declared range of calendar days.
     delays: BTreeMap<EventId, Days>,
 }
 
 impl Scenario {
-    /// A new scenario over `base`, with no change.
     pub fn branch(base: Snapshot) -> Scenario {
         Scenario {
             base,
@@ -454,7 +390,6 @@ impl Scenario {
         &self.delays
     }
 
-    /// Delays receipt `event` by `days` calendar days.
     pub fn delay(&mut self, event: EventId, days: Days) -> Result<(), String> {
         let plan = self.base.plan();
         match plan.events.get(event).map(|e| &e.what) {
@@ -467,19 +402,16 @@ impl Scenario {
         }
     }
 
-    /// Drops the scenario: its changes and nothing else. Returns how many there were.
     pub fn discard(self) -> usize {
         self.delays.len()
     }
 }
 
-/// A proposal a scenario makes: a person reviews it; nothing is ordered, reserved or sent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
     pub text: String,
 }
 
-/// Where an evaluator puts what it proposes. It can only collect proposals.
 #[derive(Clone, Debug, Default)]
 pub struct Proposals(Vec<Proposal>);
 
@@ -493,10 +425,6 @@ impl Proposals {
     }
 }
 
-/// Fixture B14's delay case (13.X01, R0977): a plant's mineral feeds Line 1 at a declared yield
-/// of 0.8 for 8 t of product a working day; three orders pick the product; spare parts at the
-/// workshop merely relate to the line. Calendar: from Monday 7 December 2026, Monday to Friday,
-/// Friday 25 December a holiday; fifteen working days ahead; prices in EUR cents.
 pub fn b14() -> Plan {
     let kg = |t: i128| Q::int(t * 1_000);
     let ratio = |n, d| Q::new(n, d).unwrap_or(Q::ZERO);
@@ -624,12 +552,10 @@ pub fn b14() -> Plan {
     }
 }
 
-/// B14's stocks and the shipment its delay case moves.
 pub const MINERAL: KeyId = 0;
 pub const PRODUCT: KeyId = 1;
 pub const SPARES: KeyId = 2;
 pub const S1: EventId = 1;
-/// Shipment S1's declared delay: seven calendar days, three to nine.
 pub const S1_LATE: Days = Days {
     low: 3,
     nominal: 7,

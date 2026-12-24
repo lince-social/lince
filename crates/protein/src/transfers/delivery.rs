@@ -1,5 +1,3 @@
-//! Read-only Transfer projection for a delivery recipient.
-
 use super::{
     application, karma_state, rows::execute_transfers, transfer_query_error, viewer::TransferViewer,
 };
@@ -11,10 +9,6 @@ use store::{
     visibility::hidden_from_organ,
 };
 
-/// Projects a Transfer for an active delivery recipient and removes local-only fields.
-///
-/// # Errors
-/// Returns an error on a failed read, missing delivery policy, or hidden Transfer.
 pub async fn transfer_delivery_projection(
     store: &Store,
     transfer_uid: &str,

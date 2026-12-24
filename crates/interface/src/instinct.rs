@@ -1,17 +1,3 @@
-//! Instinct (`lince-instinct`) in the program, on the component seam (`store::COMPONENTS`): the
-//! handbook reader added from the store and saved with its open entry (I25); the book read on the
-//! lessons worker and given to the readers (I8 changed: the reader does no file I/O); the learning
-//! progress given as the lesson engine records it (I15 changed); and the reader's named events
-//! heard — a page's lesson started (TU1), a Record's full view, a Karma Castle (I61).
-//!
-//! It also holds the names of the operations a lesson's step waits for ([`performs`]), beyond
-//! those `lesson::performs` maps to the component crates' constants: the tutorial's side of the old
-//! `instinct/practice/*` files, where each operation was performed and observed by reaching into
-//! its component. Here a component reports what the user did by name
-//! (`World::report_operation`), and the step is confirmed from that report (P-81).
-//!
-//! Instinct has no default elements; its seeding only marks a workspace as seen.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -26,14 +12,10 @@ use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use crate::adding::NewItem;
 use crate::saving::Settings;
 
-/// The saved scene's kind of a handbook reader (`Content::Native`).
 pub const READER: &str = "instinct.reader";
-/// The workspace setting that says Instinct has seen it (it has no default elements).
 pub const SEEDED: &str = "instinct.seeded";
-/// A reader's open entry, by name (I25, I28).
 pub(crate) const PAGE: &str = "instinct.page";
 
-/// The Program's own named operation: Edit mode opened.
 pub const OP_OPEN_EDIT: &str = "open edit mode";
 
 pub fn is_kind(kind: &str) -> bool {
@@ -44,7 +26,6 @@ pub fn is_default(_kind: &str) -> bool {
     false
 }
 
-/// Instinct has no default elements: the marker alone.
 pub fn seed_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     vec![SceneOp::Setting {
         pid: workspace,
@@ -53,12 +34,10 @@ pub fn seed_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     }]
 }
 
-/// A new reader opens the first entry (I1).
 pub fn starting_settings(_kind: &str) -> Settings {
     Vec::new()
 }
 
-/// What the program keeps of Instinct in Content (`World::ext`).
 pub struct Installed {
     pub instinct: Instinct,
 }
@@ -70,7 +49,6 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs Instinct in Content and hears its events.
 pub fn install(w: &mut World) -> Rc<Installed> {
     let installed = Rc::new(Installed {
         instinct: Instinct::install(w),
@@ -140,9 +118,6 @@ pub fn install(w: &mut World) -> Rc<Installed> {
     installed
 }
 
-/// A Record's full view at the centre of the view, by its uid. The view's settings are the Record
-/// components' (`records`: "record.id", the row key of the uid, and "record.uid"). A Record named by
-/// its slug cannot be opened yet: its uid is the backend's to find.
 fn open_record(w: &mut World, reference: &str) {
     if !reference.starts_with("r_") {
         return w.notices.push(Arc::from(format!(
@@ -172,7 +147,6 @@ fn open_record(w: &mut World, reference: &str) {
     );
 }
 
-/// A reader from its saved settings: an entry name that may not be kept opens the first (I26).
 pub fn reader_def(settings: &[(Text, Value)]) -> ReaderDef {
     let page = settings
         .iter()
@@ -184,7 +158,6 @@ pub fn reader_def(settings: &[(Text, Value)]) -> ReaderDef {
     ReaderDef { page }
 }
 
-/// The settings that save a reader (I25).
 pub fn reader_settings(d: &ReaderDef) -> Settings {
     d.page
         .iter()
@@ -192,8 +165,6 @@ pub fn reader_settings(d: &ReaderDef) -> Settings {
         .collect()
 }
 
-/// Declares item `item` of Instinct's kind, the placement `pid` with `settings`; false for
-/// another kind (or before Instinct is installed).
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -230,7 +201,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: what Instinct kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -240,7 +210,6 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// A page's text as a reader shows it: without the triple quotes a long body is written in.
 fn teaching_text(body: &str) -> &str {
     let body = body.trim();
     body.strip_prefix("\"\"\"")
@@ -248,10 +217,6 @@ fn teaching_text(body: &str) -> &str {
         .map_or(body, str::trim)
 }
 
-/// The book the readers show (I8–I10), from the external handbook: the pages of its practice
-/// declaration in its order, each under its chapter's title, then every other book Record except
-/// the steps' and Instinct's own, under "Reference". Reads files: on the lessons worker, and only
-/// once the handbook's source is set up (`lesson::set_up_source`).
 pub fn read_book() -> Book {
     let records = match engine::instinct::records() {
         Ok(records) => records,
@@ -323,7 +288,6 @@ pub fn read_book() -> Book {
     }
 }
 
-/// The book when the handbook could not be loaded (I6).
 pub fn no_book(error: &str) -> Book {
     Book {
         loaded: true,
@@ -332,14 +296,12 @@ pub fn no_book(error: &str) -> Book {
     }
 }
 
-/// Gives the readers the book (on the Content thread).
 pub fn set_book(w: &mut World, book: Book) {
     if let Some(i) = w.ext::<Installed>() {
         i.instinct.set_book(w, book);
     }
 }
 
-/// Gives the readers the learning progress (I15 changed): each page's state by its name.
 pub fn progress(w: &mut World, p: &LearningProgress) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -356,9 +318,6 @@ pub fn progress(w: &mut World, p: &LearningProgress) {
     i.instinct.set_progress(w, shown);
 }
 
-/// The names components report (`World::report_operation`) for the operations `lesson::performs` does
-/// not map to a component crate's constant, each with the practice operation it performs: one name per
-/// operation of the handbook's lessons, so a component has only to report it when the user does it.
 const NAMES: [(&str, Operation); 88] = [
     (OP_OPEN_EDIT, Operation::OpenEdit),
     ("place a Sand", Operation::PlaceSand),
@@ -462,10 +421,6 @@ const NAMES: [(&str, Operation); 88] = [
     ("inspect the Laboratory", Operation::InspectLaboratory),
 ];
 
-/// The operations the screen's own elements carry out and that touch no Record: a drop's chooser
-/// shown and cancelled, a custom Castle saved and added. A lesson counts them whichever element
-/// reports them; every other operation that needs the sample Cell counts only from an element
-/// that works on it (`lesson::install`).
 pub fn of_the_screen(operation: Operation) -> bool {
     matches!(
         operation,
@@ -476,7 +431,6 @@ pub fn of_the_screen(operation: Operation) -> bool {
     )
 }
 
-/// The practice operation the named operation performs, among [`NAMES`].
 pub fn performs(name: &str) -> Option<Operation> {
     NAMES
         .iter()
@@ -484,13 +438,6 @@ pub fn performs(name: &str) -> Option<Operation> {
         .map(|(_, operation)| *operation)
 }
 
-/// The operations of [`NAMES`] (and of `lesson::performs`'s Life names) that something on the new
-/// core reports today, so a step that names one waits for the user to do it. They are grouped as
-/// the old `instinct/practice*` files were, each line naming where its reports are made. An
-/// operation that changes Records is waited for too: a lesson's elements work on its sample Cell
-/// (`practice`), and such a report counts only from one of them (`lesson::install`), so practising
-/// never changes personal Records. A component that starts reporting one of the other names adds its
-/// operation here.
 pub fn confirmable(operation: Operation) -> bool {
     use Operation as O;
     matches!(
@@ -581,12 +528,6 @@ pub fn confirmable(operation: Operation) -> bool {
     )
 }
 
-/// The control a step's operation is carried out with, by its role and accessible name (the old
-/// `practice/input.rs`'s table; TU13–TU15): the card looks for it on what is shown, the Stage
-/// cuts it out of the dimmed screen, and Assisted lets only it, the card and the lesson's samples
-/// take input (TU26–TU28). Found twice, or not at all, the card says so and nothing is gated.
-/// `None`: the operation has no single control — it is done on the canvas, its control is named
-/// after a Record, or its name changes with what it shows.
 pub fn target(operation: Operation) -> Option<lince_workspace::tutorial::Target> {
     use Operation as O;
     use lince_content::lang::{Token, tr};
@@ -717,8 +658,6 @@ mod tests {
         );
     }
 
-    /// The control table (the old `practice/input.rs`): a target only for an operation a step
-    /// waits for, each named once except where one control does two operations.
     #[test]
     fn a_target_is_named_only_for_an_operation_that_is_waited_for() {
         for (name, operation) in NAMES {

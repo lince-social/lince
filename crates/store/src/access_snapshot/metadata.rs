@@ -30,12 +30,6 @@ use crate::StoreError;
 type RecordKinds<'a> = BTreeMap<&'a str, RecordKind>;
 type ConceptIds<'a> = BTreeSet<&'a str>;
 
-/// Reads bounded authorization metadata from the caller's SQLite snapshot.
-/// Record bodies and targeted extension content are read through [`super::content_on`].
-///
-/// # Errors
-/// Returns an error when limits are exceeded, storage is incomplete or invalid,
-/// dependencies are missing, or a SQLite read fails.
 pub async fn metadata_on(
     connection: &mut SqliteConnection,
     limits: &AccessSnapshotLimits,

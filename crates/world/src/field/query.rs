@@ -1,45 +1,29 @@
-//! Queries of a distance field (FLD.T03): the distance and its gradient anywhere, support of a
-//! sphere or a capsule, a ray march for picking, and span voxelisation for walking — several open
-//! spans per column, so an overhang and the floor under it are both walkable (D08.5).
-//!
-//! The samples answer exactly within the band. A sphere or capsule wider than the band asks the
-//! bricks' collision products for the nearest surface and the samples for the side it is on.
-
 use super::extract::Products;
 use super::{BrickKey, DistanceField, SIDE};
 use crate::math::Vec3;
 
-/// A contact of a query shape with the material.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
-    /// The surface point touched.
     pub point: Vec3,
-    /// Out of the material, towards the query.
     pub normal: Vec3,
-    /// How far the shape is inside the material (positive: overlapping).
     pub depth: f32,
 }
 
-/// An open span of a column: free from its floor up to its ceiling (infinite for the top one).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
     pub floor: f32,
     pub ceiling: f32,
 }
 
-/// A walking figure: an upright capsule standing on its lowest point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Figure {
     pub radius: f32,
     pub height: f32,
-    /// The highest step it climbs, metres.
     pub step: f32,
-    /// The steepest floor it stands on: the least upward component of the floor's normal.
     pub min_up: f32,
 }
 
 impl Figure {
-    /// Its capsule's segment when its feet are at `feet`.
     pub fn segment(&self, feet: Vec3) -> (Vec3, Vec3) {
         (
             feet + Vec3::Z * self.radius,
@@ -48,18 +32,14 @@ impl Figure {
     }
 }
 
-/// A figure at rest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rest {
     pub feet: Vec3,
-    /// The floor's normal under it.
     pub normal: Vec3,
-    /// The gap left between the capsule and the material (≥ 0, below the tolerance).
     pub clearance: f32,
 }
 
 impl DistanceField {
-    /// The eight samples of the cell holding `p`, and `p`'s place in it.
     fn cell(&self, p: Vec3) -> ([f32; 8], Vec3) {
         let s = p * (1.0 / self.sample);
         let base = [s.x.floor(), s.y.floor(), s.z.floor()];
@@ -77,7 +57,6 @@ impl DistanceField {
         (c, f)
     }
 
-    /// The signed distance at `p` (metres; trilinear between samples; saturated at the band).
     pub fn distance(&self, p: Vec3) -> f32 {
         let (c, f) = self.cell(p);
         let x00 = c[0] + (c[1] - c[0]) * f.x;
@@ -89,7 +68,6 @@ impl DistanceField {
         y0 + (y1 - y0) * f.z
     }
 
-    /// The distance's gradient at `p`, unit length (zero where the field is flat).
     pub fn gradient(&self, p: Vec3) -> Vec3 {
         let (c, f) = self.cell(p);
         let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
@@ -122,12 +100,10 @@ impl DistanceField {
         }
     }
 
-    /// The widest sphere the samples alone answer for: the band less one sample.
     pub fn max_radius(&self) -> f32 {
         self.band - self.sample
     }
 
-    /// A sphere against the samples (radius up to [`DistanceField::max_radius`]).
     pub fn sphere_contact(&self, centre: Vec3, radius: f32) -> Option<Contact> {
         let d = self.distance(centre);
         if d >= radius {
@@ -141,8 +117,6 @@ impl DistanceField {
         })
     }
 
-    /// The first surface along a ray from `origin` (unit `dir`) within `t_max`: its distance and
-    /// normal. Sphere tracing: each step is the distance left, at least a quarter sample.
     pub fn ray(&self, origin: Vec3, dir: Vec3, t_max: f32) -> Option<(f32, Vec3)> {
         let mut t = 0.0f32;
         let mut prev = self.distance(origin);
@@ -175,7 +149,6 @@ impl DistanceField {
         None
     }
 
-    /// The z range of global samples the field could hold material in, with a sample of margin.
     fn sample_z_range(&self) -> Option<(i32, i32)> {
         let side = SIDE as i32;
         let (lo, hi) = self
@@ -190,9 +163,6 @@ impl DistanceField {
         Some((lo * side - 1, hi * side + side))
     }
 
-    /// The open spans of the column of samples at (`x`, `y`) (global sample coordinates), bottom
-    /// up: each begins where material ends below free space and ends where material begins again.
-    /// Free space under the lowest material is no span: nothing stands there.
     pub fn column(&self, x: i32, y: i32) -> Vec<Span> {
         let Some((z0, z1)) = self.sample_z_range() else {
             return Vec::new();
@@ -229,8 +199,6 @@ impl DistanceField {
         spans
     }
 
-    /// The spans of the column under field point (`x`, `y`) where `figure` stands: tall enough
-    /// and with a floor flat enough.
     pub fn walkable(&self, x: f32, y: f32, figure: &Figure) -> Vec<Span> {
         let (sx, sy) = (
             (x / self.sample).round() as i32,
@@ -246,8 +214,6 @@ impl DistanceField {
             .collect()
     }
 
-    /// Every column of samples from (`x0`, `y0`) to (`x1`, `y1`) with its spans: the field's
-    /// span voxelisation for walking. Columns without a span are left out.
     pub fn spans(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<([i32; 2], Vec<Span>)> {
         let Some((z0, z1)) = self.sample_z_range() else {
             return Vec::new();
@@ -265,8 +231,6 @@ impl DistanceField {
     }
 }
 
-/// The nearest surface to `p` within `max` by the bricks' collision products, and whether `p` is
-/// inside: (distance, normal out of the material, surface point).
 pub fn nearest(
     field: &DistanceField,
     products: &Products,
@@ -302,8 +266,6 @@ pub fn nearest(
     Some((d, normal, c.point))
 }
 
-/// A capsule against the field at any radius: the deepest contact of the spheres along its
-/// segment, a quarter radius (at most a sample) apart.
 pub fn capsule_contact(
     field: &DistanceField,
     products: &Products,
@@ -336,7 +298,6 @@ pub fn capsule_contact(
     deepest
 }
 
-/// The gap between a capsule and the material, at most `max` (negative: overlapping).
 fn clearance(
     field: &DistanceField,
     products: &Products,
@@ -364,8 +325,6 @@ fn clearance(
     (least, normal)
 }
 
-/// Lowers `figure` from `feet` until it rests on the material, at most `fall` metres: its rest,
-/// or `None` when it is already overlapping at `feet` or finds nothing to stand on.
 pub fn drop_figure(
     field: &DistanceField,
     products: &Products,
@@ -406,8 +365,6 @@ pub fn drop_figure(
     }
 }
 
-/// Where a walk goes: from `from` to `to` (field x and y) in steps of `stride`, the feet first at
-/// `start_z`, falling at most `fall` at a step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Route {
     pub from: [f32; 2],
@@ -417,16 +374,12 @@ pub struct Route {
     pub fall: f32,
 }
 
-/// Where the figure stood after each step, and why it stopped early, if it did.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Walk {
     pub path: Vec<Rest>,
     pub blocked: Option<&'static str>,
 }
 
-/// Walks `figure` along `route`: each step needs a walkable span within a step up or a fall of its
-/// feet (the span voxelisation), then the figure is lowered onto the material there (capsule
-/// support).
 pub fn walk(field: &DistanceField, products: &Products, figure: &Figure, route: &Route) -> Walk {
     let Route {
         from,

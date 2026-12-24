@@ -1,34 +1,3 @@
-//! Model once (stage 097; DCV.4, DCV.5; tasks OMD.T01, OMD.T02): a vision model runs once over a
-//! bounded window of frames from one camera and gives an observed layer candidate for an explicit
-//! target component: image-space regions, and, with a calibration, ground proxies with their
-//! uncertainty, coverage, source and capture time. The candidate is adopted through stage 041's
-//! delegation desk, checked against the target revision and the camera's calibration
-//! generation; its attribution is saved beside the store. No frame is kept.
-//!
-//! **The camera** ([`Camera`]) has an id, its image size and, once calibrated, a pinhole
-//! [`Calibration`]: intrinsics, the pose in the target's frame (DCV.5: with the estimator's pixel
-//! residual and the position's standard deviation), and the pixel noise. Each change of
-//! calibration is a new generation ([`Camera::recalibrate`]); a candidate made under an older one
-//! is refused on adoption ([`NotAdopted::OldGeneration`]).
-//!
-//! **Frames** ([`Frame`]) carry their clock domain, the start of their exposure, the exposure and
-//! the rolling-shutter readout (DCV.4): a region's capture time is the exposure midpoint of the
-//! row at its middle. A window holds at most [`MAX_FRAMES`] frames of one camera and clock, in
-//! time order; it is dropped after the run, and nothing derived keeps a pixel.
-//!
-//! **The model** ([`VisionModel`]): [`Blobs`] is the implemented one: the last frame against the
-//! first, each with its mean taken out, so that an auto-exposure change of the whole image is not
-//! an event (DCV.4's main false-event source); the connected regions that differ by more than a
-//! threshold are objects. Tests may use their own [`VisionModel`]; nothing contacts a provider.
-//!
-//! **Calibrated proxies.** A region's corners are cast as rays onto the target's floor plane
-//! (Y = 0 of its frame); the middle is the proxy's position, the corners its footprint. The pixel
-//! covariance goes through the ray-to-plane Jacobian (central differences) to a ground ellipse,
-//! with the pose's variance added. Coverage is the floor the image corners reach within the
-//! target's box; the rest is unknown, not observed absent. A single view gives no height: the
-//! proxy's height is unknown and is not presented as measured. Without a calibration the
-//! candidate keeps its image-space regions and gives no proxy.
-
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -47,19 +16,14 @@ use crate::storage::Storage;
 
 pub mod fixture;
 
-/// The most frames one window holds.
 pub const MAX_FRAMES: usize = 8;
-/// The largest image, in pixels.
 pub const MAX_PIXELS: usize = 1 << 20;
-/// The most regions one run gives.
 pub const MAX_REGIONS: usize = 64;
-/// The largest attribution file read back.
 pub const MAX_LAYER_BYTES: usize = 1 << 20;
 
 const MAGIC: [u8; 8] = *b"LINCEOBS";
 const FORMAT: u8 = 1;
 
-/// A pinhole camera's intrinsics, in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Intrinsics {
     pub fx: f64,
@@ -68,18 +32,12 @@ pub struct Intrinsics {
     pub cy: f64,
 }
 
-/// A camera's calibration in the target's frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Calibration {
     pub intrinsics: Intrinsics,
-    /// Where the camera stands, in metres of the target's frame.
     pub position: [f64; 3],
-    /// The target frame's axes from the camera's (X right, Y down the image, Z forward), by
-    /// rows.
     pub rotation: [[f64; 3]; 3],
-    /// The pixel noise, one standard deviation.
     pub pixel_sigma: f64,
-    /// The pose estimator's position standard deviation, in metres, and its pixel residual.
     pub pose_sigma: f64,
     pub residual_px: f64,
 }
@@ -106,8 +64,6 @@ impl Calibration {
             && self.pose_sigma >= 0.0
     }
 
-    /// Where the ray through pixel `(u, v)` meets the floor plane Y = 0, as (X, Z); `None` when it
-    /// does not reach it in front of the camera.
     pub fn ground(&self, u: f64, v: f64) -> Option<[f64; 2]> {
         let i = self.intrinsics;
         let camera = [(u - i.cx) / i.fx, (v - i.cy) / i.fy, 1.0];
@@ -124,8 +80,6 @@ impl Calibration {
         Some([self.position[0] + t * d[0], self.position[2] + t * d[2]])
     }
 
-    /// The ground covariance (XX, XZ, ZZ) of pixel `(u, v)`: the pixel noise through the
-    /// ray-to-plane Jacobian, plus the pose's variance.
     pub fn covariance(&self, u: f64, v: f64) -> Option<[f64; 3]> {
         const H: f64 = 0.5;
         let du = (self.ground(u + H, v)?, self.ground(u - H, v)?);
@@ -150,8 +104,6 @@ impl Calibration {
     }
 }
 
-/// The semi-axes of the one-sigma ellipse of a 2×2 covariance (XX, XZ, ZZ), larger first, and
-/// the angle of the larger from X, in radians.
 pub fn ellipse(c: [f64; 3]) -> ([f64; 2], f64) {
     let mean = (c[0] + c[2]) / 2.0;
     let spread = (((c[0] - c[2]) / 2.0).powi(2) + c[1] * c[1]).sqrt();
@@ -161,7 +113,6 @@ pub fn ellipse(c: [f64; 3]) -> ([f64; 2], f64) {
     ([major, minor], angle)
 }
 
-/// A camera: its image size and, once calibrated, its calibration and generation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Camera {
     pub id: Text,
@@ -172,7 +123,6 @@ pub struct Camera {
 }
 
 impl Camera {
-    /// An uncalibrated camera, generation 0.
     pub fn new(id: &str, width: u32, height: u32) -> Camera {
         Camera {
             id: Text::from(id),
@@ -191,8 +141,6 @@ impl Camera {
         self.generation
     }
 
-    /// Sets or clears the calibration: a new generation. Refused when the calibration is not
-    /// finite and positive where it must be.
     pub fn recalibrate(&mut self, calibration: Option<Calibration>) -> Result<u64, Failed> {
         if calibration.is_some_and(|c| !c.valid()) {
             return Err(Failed::Invalid("the calibration is not valid"));
@@ -207,23 +155,17 @@ impl Camera {
     }
 }
 
-/// One frame of luma: volatile, never saved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
     pub camera: Text,
-    /// The clock its times are on.
     pub domain: Text,
-    /// When its exposure started, its exposure, and its rolling-shutter readout from the first
-    /// row to the last, in microseconds.
     pub at_us: u64,
     pub exposure_us: u64,
     pub readout_us: u64,
-    /// One byte a pixel, by rows.
     pub luma: Vec<u8>,
 }
 
 impl Frame {
-    /// When the row `row` of an image `height` rows tall was at the middle of its exposure.
     pub fn captured(&self, row: f64, height: u32) -> u64 {
         let height = u64::from(height.max(1));
         let row = if row.is_finite() && row > 0.0 {
@@ -241,32 +183,26 @@ impl Frame {
     }
 }
 
-/// What a vision model says of itself.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelInfo {
     pub name: Text,
     pub version: Text,
 }
 
-/// A region a model found, in pixels of the frame it was seen in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Detection {
     pub label: Text,
     pub lo: [f64; 2],
     pub hi: [f64; 2],
     pub confidence: f64,
-    /// The frame of the window it was seen in.
     pub frame: usize,
 }
 
-/// A vision model run over a window.
 pub trait VisionModel {
     fn info(&self) -> ModelInfo;
     fn detect(&mut self, camera: &Camera, frames: &[Frame]) -> Result<Vec<Detection>, Text>;
 }
 
-/// The implemented model: the regions of the last frame that differ from the first, each frame
-/// with its mean taken out, by more than `threshold` levels of luma, of at least `min_pixels`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Blobs {
     pub threshold: f64,
@@ -370,33 +306,26 @@ impl VisionModel for Blobs {
     }
 }
 
-/// A region of the candidate, in image space.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Region {
     pub label: Text,
     pub lo: [f64; 2],
     pub hi: [f64; 2],
     pub confidence: f64,
-    /// The exposure midpoint of its middle row, on the window's clock.
     pub captured_us: u64,
 }
 
-/// A calibrated ground proxy of a region, in the target's frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Proxy {
     pub label: Text,
-    /// Its footprint's middle on the floor, typed to the millimetre.
     pub at: [Coordinate; 3],
-    /// Its footprint along X and Z, in metres; a single view gives no height.
     pub footprint: [f64; 2],
-    /// The one-sigma ground ellipse: semi-axes, larger first, and the angle of the larger.
     pub sigma: [f64; 2],
     pub angle: f64,
     pub captured_us: u64,
     pub confidence: f64,
 }
 
-/// The floor the view reaches within the target's box, and the share of the box it does not.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Coverage {
     pub lo: [f64; 2],
@@ -404,8 +333,6 @@ pub struct Coverage {
     pub unknown: f64,
 }
 
-/// What is asked of a run: the target component, its floor box (lowest and highest X and Z in
-/// its frame), the camera and the window.
 #[derive(Clone, Copy, Debug)]
 pub struct Task<'a> {
     pub target: SlotId,
@@ -414,27 +341,22 @@ pub struct Task<'a> {
     pub window: &'a [Frame],
 }
 
-/// An observed layer candidate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Observed {
     pub target: SlotId,
-    /// The store revision and log position it was made from.
     pub revision: Revision,
     pub seen: u64,
     pub camera: Text,
     pub domain: Text,
-    /// The first and last exposure starts of the window, and its frames.
     pub window: [u64; 2],
     pub frames: usize,
     pub model: ModelInfo,
-    /// The calibration generation it was made under; `None`: image space only.
     pub calibration: Option<u64>,
     pub regions: Vec<Region>,
     pub proxies: Vec<Proxy>,
     pub coverage: Option<Coverage>,
 }
 
-/// Why no candidate was made.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failed {
     NoModel,
@@ -454,8 +376,6 @@ impl std::fmt::Display for Failed {
 
 impl std::error::Error for Failed {}
 
-/// Checks the window: one to [`MAX_FRAMES`] frames of the camera, on one clock, in time order,
-/// each the camera's size.
 fn check(task: &Task<'_>) -> Result<(), Failed> {
     let camera = task.camera;
     let pixels = camera.pixels();
@@ -490,7 +410,6 @@ fn check(task: &Task<'_>) -> Result<(), Failed> {
     Ok(())
 }
 
-/// `v` metres to the nearest millimetre, typed.
 fn mm(v: f64) -> Coordinate {
     Coordinate::typed(Decimal {
         mantissa: (v * 1_000.0).round() as i128,
@@ -498,8 +417,6 @@ fn mm(v: f64) -> Coordinate {
     })
 }
 
-/// Runs `model` once over the task's window and makes the observed layer candidate for its
-/// target. The window is the caller's to drop: nothing in the candidate holds a pixel.
 pub fn model_once<S: Storage, C: Chunks>(
     store: &ModelStore<S, C>,
     model: Option<&mut dyn VisionModel>,
@@ -590,8 +507,6 @@ pub fn model_once<S: Storage, C: Chunks>(
     })
 }
 
-/// The floor the image's corners reach, as a box, within `floor`, and the share of `floor`
-/// outside it. Corners whose rays miss the floor leave the coverage empty.
 fn coverage(c: &Calibration, camera: &Camera, floor: [[f64; 2]; 2]) -> Coverage {
     let (w, h) = (f64::from(camera.width), f64::from(camera.height));
     let corners: Option<Vec<[f64; 2]>> = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)]
@@ -629,8 +544,6 @@ fn coverage(c: &Calibration, camera: &Camera, floor: [[f64; 2]; 2]) -> Coverage 
     }
 }
 
-/// An observed layer adopted: the slot of each proxy, the receipts, and the attribution saved
-/// beside the store.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
     pub observed: Observed,
@@ -638,18 +551,12 @@ pub struct Layer {
     pub receipts: Vec<Done>,
 }
 
-/// Why a candidate was not adopted.
 #[derive(Debug)]
 pub enum NotAdopted {
-    /// It has image-space regions only: spatial output needs a calibration.
     ImageOnly,
-    /// The camera was calibrated again since it was made.
     OldGeneration { made: u64, now: u64 },
-    /// The document changed since it was made.
     Stale,
-    /// The delegation has fewer edits left than the candidate has proxies.
     Budget,
-    /// The desk refused a proxy; the proxies before it were adopted.
     Refused(Refused),
 }
 
@@ -673,9 +580,6 @@ impl std::fmt::Display for NotAdopted {
 impl std::error::Error for NotAdopted {}
 
 impl Observed {
-    /// Adopts the candidate's proxies as placements of `proxy` in the target's frame, through
-    /// the furnishing delegation `delegation` of `desk`, while the document is the revision it
-    /// was made from and `camera` is at the calibration generation it was made under.
     pub fn adopt<S: Storage, C: Chunks>(
         &self,
         desk: &mut Desk,
@@ -838,7 +742,6 @@ impl Codec for Observed {
     }
 }
 
-/// A calibration generation, as the attribution file writes it.
 struct Generation(u64);
 
 impl Codec for Generation {
@@ -893,8 +796,6 @@ impl Layer {
         read.map_err(|e| e.to_string())
     }
 
-    /// Writes the attribution to `path` whole: a temporary file beside it, synced, then
-    /// renamed over it. It holds derived data and identities only, never a frame.
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let bytes = self.encode();
         let tmp = path.with_extension("layer-tmp");
@@ -906,7 +807,6 @@ impl Layer {
         fs::rename(&tmp, path)
     }
 
-    /// Reads the attribution saved at `path`.
     pub fn open(path: &Path) -> io::Result<Layer> {
         let bytes = fs::read(path)?;
         Layer::decode(&bytes).map_err(|why| {

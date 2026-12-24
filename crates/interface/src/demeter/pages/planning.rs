@@ -1,6 +1,5 @@
 use super::*;
 
-/// The plan, the adult profile and its Profile Record, then the nutrient targets.
 pub(super) fn requirements(view: &mut Page, state: &DemeterCastle) {
     field(view, state, "name", "Plan name", &state.config.name);
     field(
@@ -194,7 +193,6 @@ pub(super) fn requirements(view: &mut Page, state: &DemeterCastle) {
     view.label("A volume limit requires measured mL per usable gram for every selected food.");
 }
 
-/// The adult profile's Profile or Ego Record: load the measurements from it, or save them to it.
 fn profile_record(view: &mut Page, state: &DemeterCastle) {
     field(
         view,

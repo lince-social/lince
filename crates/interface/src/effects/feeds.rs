@@ -5,8 +5,6 @@ use lince_spaces::shader::{READINGS, Readings, current_readings};
 use nucleus::shader_effect::Effect;
 use std::collections::HashSet;
 
-/// One reference and one set of numeric bindings per visible placement. The
-/// latest requested spec owns its reply, including the first unavailable value.
 #[derive(Default)]
 pub(super) struct Feeds {
     distant: HashSet<ItemId>,

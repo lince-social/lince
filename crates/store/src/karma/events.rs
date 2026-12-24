@@ -1,5 +1,3 @@
-//! Convert committed owner changes to typed occurrences without losing eligibility on restart.
-
 use chrono::{DateTime, Utc};
 use nucleus::karma::{
     KarmaOccurrenceEnvelope, TimestampMs,
@@ -20,8 +18,6 @@ pub async fn pending(pool: &SqlitePool) -> Result<bool, StoreError> {
         .await
 }
 
-/// A small page bounds time in the writer. The event and its frozen audience
-/// survive a crash together or neither does. A later activation cannot join.
 pub async fn ingest_page(pool: &SqlitePool, now: DateTime<Utc>) -> Result<usize, StoreError> {
     if !pending(pool).await? {
         return Ok(0);
@@ -81,8 +77,6 @@ pub async fn ingest_page(pool: &SqlitePool, now: DateTime<Utc>) -> Result<usize,
     Ok(rows.len())
 }
 
-/// Repeating a manual request returns its original occurrence, including its
-/// original timestamp. The caller authorizes the Program before entering here.
 pub async fn manual(
     pool: &SqlitePool,
     program: &str,
@@ -120,8 +114,6 @@ pub async fn manual(
     Ok(hash.as_str().into())
 }
 
-/// Read either the triggering sample or the latest sample. Expiration of the
-/// latest value is missing data. Do not fall back to an older prediction.
 pub async fn signal(
     pool: &SqlitePool,
     signal: &str,
@@ -170,8 +162,6 @@ pub async fn signal(
         .map(|number| (number, observed_at)))
 }
 
-/// An event carries only source identity. Raw data stays in its owner's
-/// retention domain. Interest and generation are captured in the same write.
 pub async fn host_event(
     pool:&SqlitePool, actor:Option<&str>, kind:EventKind, subject:&str, source:&str, at:DateTime<Utc>,
 ) -> Result<bool,StoreError> {

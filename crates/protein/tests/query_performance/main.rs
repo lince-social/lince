@@ -1,5 +1,3 @@
-//! File-backed query attribution: a measurement, built only with `--features measure`.
-
 #![cfg(feature = "measure")]
 
 mod fixture;

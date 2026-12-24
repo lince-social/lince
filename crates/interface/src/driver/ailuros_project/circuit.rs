@@ -1,34 +1,3 @@
-//! The **Circuit** of the open project, bound to its session (Ailuros 10, "Bind … to the
-//! session. Build a sheet graph from pin anchors, junctions, labels and hierarchy. Build another
-//! graph solely from occupied holes and conductive paths. Compare partitions by persistent pin
-//! identity.").
-//!
-//! Everything here is read from the session's staged sources each time the session moves, never
-//! from a fixture: the sheet from `electronics/` through [`lince_ecad::kicad::circuit`], the bench
-//! from `bench/layout.json` and `bench/contacts.csv` through
-//! [`lince_ailuros_project::bench::groups`]. The two graphs are compared by terminal identity
-//! alone. Nothing here edits either source: a sheet edit is an [`Edit::Sheet`] through the KiCad
-//! writer and a physical edit an [`Edit::Bench`] through `bench/`, both by the session's one
-//! guarded journal edit.
-//!
-//! The sheet is also bound as a read-only [`lince_ecad::Document`] projection, cached by project
-//! and session turn ([`bound`]), and the bench's [`Prototype`] and the [`wiring`] comparison are
-//! derived from it. Package stays the one source: the projection is rebuilt, never edited.
-//!
-//! [`net_names`] is the accessor other editors read the sheet's actual net names through (the
-//! firmware's wired build checks every pin against them).
-//!
-//! **Three graphs, read apart** (10, "After acceptance, move W1 only on the bench …"). [`inputs`]
-//! compiles the bench's two simulation inputs, As drawn and As wired, with the bench's own
-//! compiler, and As routed from [`copper`] when the project has a board; `Simulation inputs` says
-//! where they differ. [`trace`] follows the selected terminal's discrepancy to its socket, the
-//! sockets of the terminals it differs from, and the jumpers that join their strips (`Selected
-//! discrepancy`). [`copper`] reads the board's physical islands alone, so `Copper comparison` is
-//! a third graph independent of the sheet's wires and of the bench. None of them edits anything.
-//!
-//! [`Edit::Sheet`]: lince_ailuros_project::session::Edit::Sheet
-//! [`Edit::Bench`]: lince_ailuros_project::session::Edit::Bench
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -48,13 +17,10 @@ use lince_ecad::wiring;
 
 use super::{Castle, group};
 
-/// Where the KiCad project of a package lives.
 const ELECTRONICS: &str = "electronics/";
-/// The bench's two sources.
 const LAYOUT: &str = "bench/layout.json";
 const CONTACTS: &str = "bench/contacts.csv";
 
-/// The project's KiCad files, by their name inside the KiCad project.
 pub(crate) fn kicad_files(session: &Session) -> BTreeMap<String, Vec<u8>> {
     session
         .sources()
@@ -66,20 +32,14 @@ pub(crate) fn kicad_files(session: &Session) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// The session's sheet, read and flattened as it stands now.
 pub(crate) fn sheet(session: &Session) -> Result<Arc<ProjectSheet>, String> {
     session.project_sheet().cloned()
 }
 
-/// The sheet's actual net names: every label that names a group of terminals, a sub-sheet's local
-/// label qualified by its sheet instance path. `Err` says why the project offers no net list (no
-/// sheet yet, or a sheet that does not read), which a caller reports rather than treating as an
-/// empty list.
 pub(crate) fn net_names(session: &Session) -> Result<BTreeSet<String>, String> {
     sheet(session).map(|s| s.net_names())
 }
 
-/// The bench's two documents, or `None` when the project has no bench yet.
 pub(crate) fn bench(session: &Session) -> Result<Option<(LayoutDoc, Contacts)>, String> {
     let (Some(layout), Some(contacts)) = (session.bytes_of(LAYOUT), session.bytes_of(CONTACTS))
     else {
@@ -90,15 +50,8 @@ pub(crate) fn bench(session: &Session) -> Result<Option<(LayoutDoc, Contacts)>, 
     Ok(Some((layout, contacts)))
 }
 
-/// The projected document's identity. It is never saved, so it needs no other.
 const PROJECTED: lince_ecad::Id = 1;
 
-/// The [`Prototype`] the bench states over the projected document, as the session's bench writer
-/// derives it ([`lince_ailuros_project::bench::derive_prototype`]): its holes and strips, every
-/// attached jumper, every kept solder bridge, and every part whose leads sit as one rigid seat.
-/// A part whose leads are bent to other holes, or not all in the contact table, is not seated
-/// and is named in the second value: a rigid seat cannot state it, and the bench's own groups
-/// stay the actual graph. The preview and the guarded accept derive the same prototype.
 pub(crate) fn derive_prototype(
     projection: &Projection,
     layout: &LayoutDoc,
@@ -108,24 +61,15 @@ pub(crate) fn derive_prototype(
         .map_err(|e| e.to_string())
 }
 
-/// The circuit of one session as it stands: the intended graph, its projection as a
-/// [`lince_ecad::Document`] with the prototype and wiring derived from it, the actual graph when a
-/// bench exists, and every terminal whose group differs.
 pub(crate) struct Circuit {
     pub(crate) sheet: Arc<ProjectSheet>,
-    /// The read-only projection, or why the sheet does not project (a symbol with no footprint,
-    /// a library the tables do not name).
     pub(crate) projection: Result<Projection, String>,
-    /// The prototype and the parts it cannot seat rigidly, when a bench and a projection exist.
     pub(crate) prototype: Option<Result<(Prototype, Vec<String>), String>>,
-    /// The wiring comparison over the projection and the prototype.
     pub(crate) wiring: Option<Result<wiring::Comparison, String>>,
     pub(crate) realized: Option<Realized>,
     pub(crate) divergences: Vec<Divergence>,
 }
 
-/// Bind the session's sheet and bench, project the sheet, derive the prototype and the wiring
-/// from the projection, and compare the two graphs.
 pub(crate) fn bind(session: &Session) -> Result<Circuit, String> {
     let files = kicad_files(session);
     let sheet = self::sheet(session)?;
@@ -162,16 +106,12 @@ pub(crate) fn bind(session: &Session) -> Result<Circuit, String> {
     })
 }
 
-/// A bound circuit under its project and session turn.
 type Cached = ((String, u64), Rc<Result<Circuit, String>>);
 
 thread_local! {
-    /// The last circuit bound, by project and session turn: rebuilt when the session moves, never
-    /// edited. Edits go only through `Edit::Sheet` and `Edit::Bench`.
     static BOUND: RefCell<Option<Cached>> = const { RefCell::new(None) };
 }
 
-/// The session's circuit at `turn`, from the cache when the session has not moved since.
 pub(crate) fn bound(project: &str, turn: u64, session: &Session) -> Rc<Result<Circuit, String>> {
     let key = (project.to_owned(), turn);
     BOUND.with(|cell| {
@@ -187,7 +127,6 @@ pub(crate) fn bound(project: &str, turn: u64, session: &Session) -> Rc<Result<Ci
 }
 
 impl Circuit {
-    /// The sheet's groups as a builder reads them: `SENSE: J1.2, R1.2, R2.1`.
     fn intended_text(&self) -> String {
         let graph = self.sheet.graph();
         let mut parts: Vec<String> = graph
@@ -215,7 +154,6 @@ impl Circuit {
         parts.join(" · ")
     }
 
-    /// The bench's groups, resolved to sheet terminals.
     fn realized_text(&self) -> String {
         let Some(realized) = &self.realized else {
             return "no bench yet: add bench/layout.json and bench/contacts.csv".to_owned();
@@ -232,7 +170,6 @@ impl Circuit {
         parts.join(" · ")
     }
 
-    /// Every divergence, by terminal.
     pub(crate) fn comparison_text(&self) -> String {
         if self.realized.is_none() {
             return "not compared: the project has no bench".to_owned();
@@ -258,7 +195,6 @@ impl Circuit {
         out.join(" · ")
     }
 
-    /// The projection, the prototype derived from it and the wiring comparison over both.
     pub(crate) fn projection_text(&self) -> String {
         let projected = match &self.projection {
             Ok(p) => p,
@@ -300,7 +236,6 @@ impl Circuit {
         out.join(" · ")
     }
 
-    /// Terminals as a builder reads them, in reading order.
     pub(crate) fn names(&self, pins: &BTreeSet<lince_ecad::kicad::sheet::PinId>) -> Vec<String> {
         let mut out: Vec<String> = pins
             .iter()
@@ -315,27 +250,18 @@ impl Circuit {
     }
 }
 
-/// What the Protoboard marks while one terminal is selected (10, "Selecting a terminal highlights
-/// its intended net and actual strip separately"). The two sets are read apart and never merged:
-/// a hole in one and not the other is where the bench and the sheet disagree.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Highlight {
-    /// The actual strip: every hole electrically joined to the terminal's lead, through its own
-    /// conductive group and every group a jumper joins to it. Empty when the lead sits in no hole.
     pub(crate) strip: Vec<String>,
-    /// The intended net: the lead hole of every other terminal the sheet puts on the terminal's
-    /// net, as (`REF.PIN`, hole). A terminal whose lead sits in no hole has no hole to mark.
     pub(crate) net: Vec<(String, String)>,
 }
 
-/// [`Highlight`] of `terminal`, read from the session's sheet and bench as they stand.
 pub(crate) fn highlight(session: &Session, terminal: &PinId) -> Result<Highlight, String> {
     let sheet = sheet(session)?;
     let (layout, contacts) = bench(session)?.ok_or("the project has no bench to mark")?;
     highlight_in(&sheet, &layout, &contacts, terminal)
 }
 
-/// [`highlight`] over one sheet, board layout and contact table.
 fn highlight_in(
     sheet: &ProjectSheet,
     layout: &LayoutDoc,
@@ -376,11 +302,6 @@ fn highlight_in(
     Ok(Highlight { strip, net })
 }
 
-/// The groups the project's routed copper joins, by sheet terminal (10, "In Custom compare a third
-/// independent graph extracted from copper"): every physical island of the board named after the
-/// root sheet, each pad answered to its sheet terminal through its placement's `(path ...)`. Read
-/// from copper contact alone, never from the sheet's wires or the bench. `None` when the project
-/// has no board.
 pub(crate) fn copper(
     session: &Session,
     sheet: &ProjectSheet,
@@ -414,8 +335,6 @@ pub(crate) fn copper(
     Ok(Some(groups))
 }
 
-/// Every terminal whose company differs between two partitions of `REF.PIN` labels, sorted: a
-/// terminal in no group of one keeps no company there.
 fn differing(a: &[BTreeSet<String>], b: &[BTreeSet<String>]) -> Vec<String> {
     let company = |groups: &[BTreeSet<String>], terminal: &String| -> BTreeSet<String> {
         groups
@@ -432,24 +351,12 @@ fn differing(a: &[BTreeSet<String>], b: &[BTreeSet<String>]) -> Vec<String> {
         .collect()
 }
 
-/// The bench's simulation inputs for this session (13, "Select **As drawn** from the sheet or
-/// **As wired** from the bench"), each compiled by the bench's own compiler,
-/// [`lince_ailuros_project::bench::compile`]: As drawn from the sheet's groups, As wired from the
-/// layout and the contact table, mistakes included, and As routed from the copper when the
-/// project has a board.
 pub(crate) struct Inputs {
     pub(crate) drawn: lince_ailuros_project::bench::Compiled,
     pub(crate) wired: lince_ailuros_project::bench::Compiled,
     pub(crate) routed: Option<lince_ailuros_project::bench::Compiled>,
 }
 
-/// [`Inputs`] of `session`, whose bound circuit is `circuit`.
-///
-/// Each resistor's value is read from its symbol's `Value` by
-/// [`crate::driver::experiment::circuit::declared`], the reader the experiment's own compilation
-/// uses; a part it gives no resistance stays unmodelled and is listed by the compiler at its
-/// terminals. No reference is named: the inputs are compared by their groups, and a run names its
-/// reference itself.
 pub(crate) fn inputs(session: &Session, circuit: &Circuit) -> Result<Inputs, String> {
     use crate::driver::experiment::circuit::{Declared, declared};
     use lince_ailuros_project::bench::{Partitions, Selected, Which, compile};
@@ -513,7 +420,6 @@ pub(crate) fn inputs(session: &Session, circuit: &Circuit) -> Result<Inputs, Str
 }
 
 impl Inputs {
-    /// The inputs side by side, and where they differ, as a builder reads them.
     pub(crate) fn text(&self) -> String {
         let one = |c: &lince_ailuros_project::bench::Compiled| {
             let unmodelled: Vec<&str> = c.unresolved.iter().map(|f| f.text.as_str()).collect();
@@ -560,10 +466,6 @@ impl Inputs {
     }
 }
 
-/// A discrepancy at `pin` traced to the bench (10, "trace a selected discrepancy to both
-/// sockets"): the socket of the selected terminal's lead, the socket of every terminal the bench
-/// joins it to and the sheet does not, the socket of every terminal the sheet joins it to and the
-/// bench does not, and the jumpers that join its strips. Read only: nothing is repaired.
 pub(crate) fn trace(session: &Session, circuit: &Circuit, pin: &PinId) -> Result<String, String> {
     let (layout, contacts) =
         bench(session)?.ok_or("the project has no bench, so no lead sits in a socket")?;
@@ -654,7 +556,6 @@ pub(crate) fn trace(session: &Session, circuit: &Circuit, pin: &PinId) -> Result
     Ok(out.join(" · "))
 }
 
-/// The copper's groups against the sheet's and the bench's, by terminal identity.
 pub(crate) fn copper_text(session: &Session, circuit: &Circuit) -> String {
     let groups = match copper(session, &circuit.sheet) {
         Ok(Some(groups)) => groups,
@@ -689,7 +590,6 @@ pub(crate) fn copper_text(session: &Session, circuit: &Circuit) -> String {
     out.join(" · ")
 }
 
-/// The Circuit group: the sheet's nets, its groups, the bench's groups and their comparison.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Circuit");
     {
@@ -783,15 +683,11 @@ mod tests {
     use lince_ailuros_package::Limits;
     use lince_ailuros_package::read::Archive;
 
-    /// The divider the plan publishes, opened as a builder opens it.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
-    /// The session's sheet answers with its three labelled nets, read from the archive's own
-    /// `electronics/divider.kicad_sch`; with no `bench/layout.json` the bench is not compared,
-    /// and that is said rather than shown as agreement.
     #[test]
     fn the_session_offers_its_sheets_actual_net_names() {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
@@ -831,10 +727,6 @@ mod tests {
         assert!(!Rc::ptr_eq(&first, &bound("divider", 8, &session)));
     }
 
-    /// The prototype is derived from the projection: on a strip board holding the archive's own
-    /// contact table, J1's three straight leads in A1 to A3 seat as one rigid part, R1 and R2
-    /// (surface lands whose leads the table bends to B1/B6 and D2/D7) are named rather than
-    /// seated, both jumpers are attached, and the wiring comparison reads the result.
     #[test]
     fn the_prototype_and_wiring_are_derived_from_the_projection() {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
@@ -883,9 +775,6 @@ mod tests {
             .expect("the wiring comparison reads the derived prototype");
     }
 
-    /// The divider drawn on a blank sheet (R1.2 wired to R2.1) over a strip board: with R2.1's
-    /// lead in row 2 the strip and the net agree; with it moved to row 4 the net marks B4, which
-    /// the strip of R1.2 does not hold, and the strip no longer reaches R2.1.
     #[test]
     fn the_strip_and_the_net_differ_at_a_lead_on_the_wrong_row() {
         use lince_ailuros_project::session::{Edit, Seed};
@@ -954,15 +843,6 @@ mod tests {
         );
     }
 
-    /// 10, "After acceptance, move W1 only on the bench. Compare the resulting two simulation
-    /// inputs and trace a selected discrepancy to both sockets. In Custom compare a third
-    /// independent graph extracted from copper." The published divider keeps J1, R1 and R2 and
-    /// loses every wire, junction and label; its own contact table goes on a seven-row strip
-    /// board, and the proposed sheet is accepted. W1 then moves from C6 to E3 on the bench alone:
-    /// the sheet's bytes do not change, the As wired input differs from As drawn at exactly the
-    /// five SENSE and RET terminals, J1.2's short is traced to its socket, the sockets of the
-    /// terminals it is wrongly joined to and the jumpers that join them, and the copper of the
-    /// archive's board, read on its own, keeps the sheet's three groups.
     #[test]
     fn after_acceptance_w1_moves_only_on_the_bench() {
         use lince_ailuros_project::bench::{Command as Bench, JumperDoc, Surface};

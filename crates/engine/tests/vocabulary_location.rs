@@ -877,8 +877,6 @@ async fn organ_place_reads_require_both_address_record_and_coordinate_visibility
     );
 }
 
-/// A Map reads its saved locations again whenever the data changes: reading them changes
-/// nothing, so it invalidates no query (else each read set off the next).
 #[tokio::test]
 async fn reading_saved_locations_invalidates_no_query() {
     let engine = Engine::open_memory().await.unwrap();

@@ -1,7 +1,3 @@
-//! Files through the interface's picker as components ask for it (`05u` #40, stage DS-42): the
-//! request, the picker's session, the answer, a cancel, and `hit_flags::PICK` only on an open
-//! picker.
-
 use lince_content::files::{CANCELLED, NO_PICKER, PickerAsk, PickerKey};
 use lince_content::harness::{StageDouble, headless_content};
 use lince_content::reactive::RtExt;
@@ -41,9 +37,6 @@ const PICKER: ItemId = 900;
 
 type Heard = Rc<RefCell<Vec<ShellEvent>>>;
 
-/// An item titled "Code editor" whose button asks for a file to read and write; what the shell
-/// tells components about files is kept in `heard`. `inside` notes whether an answer arrived while the
-/// button's own handler ran.
 fn editor(d: &mut StageDouble, heard: &Heard, inside: &Rc<RefCell<bool>>) {
     let flag = inside.clone();
     d.w().add_item(
@@ -97,8 +90,6 @@ fn editor(d: &mut StageDouble, heard: &Heard, inside: &Rc<RefCell<bool>>) {
     d.place(EDITOR, [0.0, 0.0], [300.0, 120.0], Lod::Live);
 }
 
-/// The picker element the opener makes: an "Open" control marked as a confirm control. Returns
-/// the key the picker hands the user's choice over with.
 fn install_picker(d: &mut StageDouble, asks: &Rc<RefCell<Vec<PickerAsk>>>) -> PickerKey {
     let asks = asks.clone();
     d.w()
@@ -130,7 +121,6 @@ fn install_picker(d: &mut StageDouble, asks: &Rc<RefCell<Vec<PickerAsk>>>) -> Pi
         }))
 }
 
-/// The flags of the region under `p`.
 fn flags_at(d: &StageDouble, p: [f32; 2]) -> u32 {
     d.hit(p).map_or(0, |h| h.4)
 }
@@ -314,8 +304,6 @@ fn pick_is_published_only_on_an_open_picker() {
     );
 }
 
-/// Only the key `set_file_picker` gave the installed opener hands a choice over: installing
-/// another opener makes the old key worthless.
 #[test]
 fn a_choice_needs_the_installed_pickers_key() {
     let mut d = double();
@@ -351,9 +339,6 @@ fn a_choice_needs_the_installed_pickers_key() {
     );
 }
 
-/// A click of assistive technology on the open picker's confirm control is told to the Stage by
-/// Content's core in the turn's transaction (`Txn::access`, stage DS-47), so the Stage takes it as
-/// a confirm gesture; nothing else fills it.
 #[test]
 fn an_assistive_click_is_told_to_the_stage() {
     let mut d = double();

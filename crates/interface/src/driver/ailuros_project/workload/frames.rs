@@ -1,5 +1,3 @@
-//! Presentation evidence for a scripted workspace interval on an off-screen output.
-//! The press starts at Stage receipt. Physical-device latency has its own KMS trace.
 use lince_stage::input::latency::TRACES;
 use lince_stage::measure::InputClass;
 use lince_stage::stage::proto::FrameEvidence;
@@ -7,8 +5,6 @@ use serde_json::{Value, json};
 
 use crate::driver::trials::{median, rank95};
 
-/// Keep the cost of drawing the observed room separate from solving the
-/// same circuit. A null output or missing timestamp query gives no GPU cost.
 pub(crate) fn render(interval: &Value, trace: &FrameEvidence, painted: bool) -> Value {
     let window = interval["t0_ns"].as_u64().unwrap_or(0)..interval["t1_ns"].as_u64().unwrap_or(0);
     let mut cpu = Vec::new();

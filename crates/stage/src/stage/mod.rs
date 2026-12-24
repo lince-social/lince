@@ -1,19 +1,3 @@
-//! The Stage thread (design: `04c` C1, C4; `02a` §1.1–1.2).
-//!
-//! The Stage owns the scene, the shell, the frame clocks and every GPU submission. Its loop has
-//! one blocking call, `epoll_wait`, over: the wake eventfd of its mailboxes, one timer per
-//! output, the host's sources and the fence of every frame in flight. Sources are handled in a
-//! fixed order — completed frames, flips, expired latches, input, transactions — and after
-//! every source any latch that came due is composed first (deadline first).
-//!
-//! Invariants (02a §1.1):
-//! - I1: no call here waits on a lock held across work, on a file, or on another thread. The
-//!   one lock is the queue mutex (uncontended except by the nested host's present thread).
-//! - I3: every piece of mutable state here has this thread as its only writer.
-//! - I4: no timer is armed for an output that has no damage and no visible continuous source.
-
-/// The Stage's heartbeat begins a unit of work (the watchdog's, `measure` feature); nothing
-/// without it.
 macro_rules! beat {
     ($stage:expr, $unit:ident) => {
         #[cfg(feature = "measure")]
@@ -103,21 +87,15 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-/// Outputs the shared status has room for.
 pub const MAX_OUTPUTS: usize = 4;
 
-/// How placements driven by physics or springs move on screen (C6.4; `04d` §8 item 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum GlidePolicy {
-    /// The design: sub-pixel smooth motion; the root carries `GLIDE` while it moves.
     #[default]
     Glide,
-    /// The alternative to judge by eye: everything moves in whole pixels with exact text.
     Snap,
 }
 
-/// Which text path the vertex stage may take (C6). `Auto` is the design; the others force one
-/// path for every glyph, to measure the paths against each other (P0's decision rule).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TextMode {
     #[default]
@@ -125,27 +103,16 @@ pub enum TextMode {
     Exact,
     Ladder,
     Curve,
-    /// No glyph is drawn: the baseline of the text measurements.
     None,
 }
 
-/// Stage settings.
 #[derive(Clone, Copy, Debug)]
 pub struct StageConfig {
     pub glide: GlidePolicy,
     pub text_mode: TextMode,
-    /// Below this fraction of the output, the damage-filtered command subset is used (C4 step 9).
     pub filter_below: f32,
-    /// The fallback of `04d` §8 item 5: pack the Summary items of a view into one Stage-owned
-    /// stream (one sub-draw instead of one per item), repacked when the list is rebuilt. Off:
-    /// the design's default, one command per summary chunk.
     pub pack_summaries: bool,
-    /// Measurement only (DR-29): every clock composes back to back (`FrameClock::unpaced`), so
-    /// the frame rate is the Stage's headroom. Off in the product.
     pub unpaced: bool,
-    /// The glyph atlas's page budget (C6.2: 4 exact and 2 ladder pages of 4 MiB) and whether a full
-    /// atlas evicts its least recently used exact set (render's DR-64; off: the rule before, a
-    /// glyph with no room stays undrawn). Tests lower the budget.
     pub atlas_pages: u32,
     pub atlas_evict: bool,
 }
@@ -164,19 +131,15 @@ impl Default for StageConfig {
     }
 }
 
-/// The Stage's ends of every ring.
 #[derive(Debug)]
 pub struct StageLinks {
-    /// Wake of the Stage: an eventfd in its epoll set, shared by every mailbox it consumes.
     pub wake: Arc<Wake>,
     pub txn_rx: Receiver<Box<Txn>>,
     pub ui_tx: Sender<UiEvent>,
     pub free_tx: Sender<FreeMsg>,
-    /// The newest pose snapshot (an exchange slot); the previous one is given back.
     pub snapshots: lince_wire::SnapshotReader,
     pub dyn_cmd: Sender<DynCmd>,
     pub dyn_evt: Receiver<DynEvent>,
-    /// Content's heartbeat, for the watchdog.
     pub content_heartbeat: Arc<lince_wire::Heartbeat>,
     pub raster_tx: Sender<RasterRequest>,
     pub raster_rx: Receiver<RasterDone>,
@@ -184,8 +147,6 @@ pub struct StageLinks {
 }
 
 impl StageLinks {
-    /// The Stage's ends: those of `lince_wire::channels` plus the Stage's own rings (raster
-    /// workers, control).
     pub fn new(
         ends: StageEnds,
         raster_tx: Sender<RasterRequest>,
@@ -218,7 +179,6 @@ impl StageLinks {
     }
 }
 
-/// An output image read back on request: tightly packed BGRA8 rows.
 #[derive(Clone, Debug)]
 pub struct SnapshotImage {
     pub output: usize,
@@ -227,18 +187,12 @@ pub struct SnapshotImage {
     pub bgra: Vec<u8>,
 }
 
-/// State readable by the proof's driver while the Stage runs.
 #[derive(Debug, Default)]
 pub struct StageStatus {
-    /// Frames submitted, per output.
     pub frames: [AtomicU64; MAX_OUTPUTS],
-    /// Flips received, per output.
     pub flips: [AtomicU64; MAX_OUTPUTS],
-    /// Frames the host reported on screen, per output.
     pub shown: [AtomicU64; MAX_OUTPUTS],
-    /// Clock idle, per output.
     pub idle: [AtomicBool; MAX_OUTPUTS],
-    /// GPU submissions in total.
     pub submissions: AtomicU64,
     pub txns: AtomicU64,
     content_requests: AtomicU64,
@@ -246,63 +200,34 @@ pub struct StageStatus {
     surface_table_bytes: AtomicU64,
     embedded_time_pushes: AtomicU64,
     embedded_images: AtomicU64,
-    /// Items whose summary chunk has arrived.
     pub summaries: AtomicU64,
-    /// Items whose content is demanded at Summary level or above now.
     pub demanded: AtomicU64,
-    /// No raster request in flight and no upload pending.
     pub text_quiet: AtomicBool,
-    /// Raster requests sent to workers.
     pub raster_requests: AtomicU64,
     pub dyn_awake: AtomicBool,
-    /// Turns in which a spin's node was written ([`crate::shell::spin`]): each damages its item
-    /// and draws a frame, so a program's rest watch can tell a clock hand's step from other work.
     pub spin_writes: AtomicU64,
-    /// Frames skipped because of a GPU error or an exhausted resource.
     pub skipped: AtomicU64,
     pub fatal: AtomicBool,
-    /// The host asked to close.
     pub close_requested: AtomicBool,
-    /// Images read back on request. Test and dump path only; never touched by `compose`.
     pub snapshots: std::sync::Mutex<Vec<SnapshotImage>>,
-    /// Snapshot requests served, whether or not an image could be read.
     pub snapshot_count: AtomicU64,
-    /// Surface events of a Stage that runs without a protocol front end ([`Stage::run`]): the
-    /// releases, frame callbacks and presentation of the surfaces a test or a synthetic
-    /// producer committed through `StageCtl::Surface`.
     pub surface_events: std::sync::Mutex<Vec<crate::surfaces::SurfaceEvent>>,
-    /// Input routed to program windows, for a Stage with no protocol front end.
     pub program_input: std::sync::Mutex<Vec<input::ProgramInput>>,
-    /// Bytes of Content's picture textures allocated and not yet dropped, mips included
-    /// (`stage::images`).
     pub image_bytes: AtomicU64,
-    /// Pictures refused (answered with `UiEvent::ImageFailed`).
     pub images_failed: AtomicU64,
-    /// Pictures that landed: their slot's record names their texture.
     pub images_landed: AtomicU64,
-    /// Pictures the image worker prepared, and the CPU it spent on them (render's DR-81).
     pub images_prepared: AtomicU64,
     #[cfg(feature = "measure")]
     pub images_worker_cpu_ns: AtomicU64,
-    /// From each landed picture's request to the frame that shows it: the sum and the longest.
     pub images_landing_ns_total: AtomicU64,
     pub images_landing_ns_max: AtomicU64,
-    /// Bytes of frame memory made for media streams and not yet let go (`stage::media`).
     pub stream_bytes: Arc<AtomicU64>,
-    /// Capture events of a Stage with no protocol front end.
     pub capture_events: std::sync::Mutex<Vec<crate::surfaces::CaptureEvent>>,
-    /// A thread to unpark whenever `dyn_awake` changes value (a program's rest watch), so it
-    /// parks instead of polling.
     pub dyn_watch: std::sync::Mutex<Option<std::thread::Thread>>,
-    /// The Stage's summaries of dormant cards (render's DR-63), for measurements: its thread's
-    /// time in that work so far (ns), the list rebuilds that prepared stand-ins, and the
-    /// stand-ins it holds now (the time with the `measure` feature only).
     #[cfg(feature = "measure")]
     pub standin_ns: AtomicU64,
     pub standin_passes: AtomicU64,
     pub standins: AtomicU64,
-    /// The glyph atlas now (render's DR-64), for measurements: its pages, the entries of
-    /// `raster_entries` handed out, its exact contexts, and the exact sets evicted so far.
     pub atlas_pages: AtomicU64,
     pub atlas_entries: AtomicU64,
     pub atlas_ctxs: AtomicU64,
@@ -310,8 +235,6 @@ pub struct StageStatus {
 }
 
 impl StageStatus {
-    /// Sets `dyn_awake`. Lock-free unless the value changes; then the thread in `dyn_watch`, if
-    /// any, is unparked.
     pub fn set_dyn_awake(&self, awake: bool) {
         if self.dyn_awake.swap(awake, Ordering::Relaxed) != awake
             && let Ok(w) = self.dyn_watch.lock()
@@ -323,8 +246,6 @@ impl StageStatus {
 }
 
 struct InFlight {
-    /// The frame's sync file; `None`: watched on the frames' timeline, whose eventfd is always in
-    /// the `epoll` set (render's DR-60).
     fd: Option<OwnedFd>,
     serial: u64,
     output: usize,
@@ -332,19 +253,16 @@ struct InFlight {
     predicted_ns: u32,
 }
 
-/// A continuous camera motion driven by the Stage (stands in for held navigation keys).
 #[derive(Clone, Copy, Debug)]
 struct Sweep {
     x0: f64,
     x1: f64,
     speed: f64,
-    /// Start time and the phase (distance travelled along the back-and-forth path) at start.
     t0: Ns,
     phase0: f64,
 }
 
 impl Sweep {
-    /// Centre x at time `t`: back and forth between `x0` and `x1`.
     fn at(&self, t: Ns) -> f64 {
         let span = (self.x1 - self.x0).abs().max(1e-9);
         let d = self.phase0 + self.speed * (t.saturating_sub(self.t0)) as f64 * 1e-9;
@@ -354,9 +272,6 @@ impl Sweep {
     }
 }
 
-/// What later events of a composed frame need — its completion (the lead estimator), its flip
-/// (the newest Content turn on screen) and its presentation (the frame clock's lateness) — kept
-/// whether or not frames are measured.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Composed {
     pub serial: u64,
@@ -365,11 +280,8 @@ pub(crate) struct Composed {
     pub t_submitted: Ns,
 }
 
-/// How many of an output's newest frames [`RecentFrames`] keeps: as deep as any event looks back.
 pub(crate) const RECENT_FRAMES: usize = 32;
 
-/// Only the first Content turn covering a native button edge can advance
-/// an existing latch. Each output retires that turn at its own flip.
 #[derive(Clone, Copy, Default)]
 struct ButtonReply {
     seq: InputSeq,
@@ -403,7 +315,6 @@ impl ButtonReply {
     }
 }
 
-/// An output's newest composed frames, and how many it composed in all.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RecentFrames {
     buf: [Composed; RECENT_FRAMES],
@@ -418,7 +329,6 @@ impl RecentFrames {
         self.total += 1;
     }
 
-    /// The frame with `serial` among the newest `depth`.
     pub(crate) fn find(&self, depth: usize, serial: u64) -> Option<Composed> {
         let kept = (self.total.min(RECENT_FRAMES as u64) as usize).min(depth);
         (1..=kept)
@@ -426,13 +336,11 @@ impl RecentFrames {
             .find(|c| c.serial == serial)
     }
 
-    /// Frames ever composed.
     pub(crate) fn total(&self) -> u64 {
         self.total
     }
 }
 
-/// Per-output state of the Stage.
 pub struct OutputState {
     pub desc: OutputDesc,
     pub clock: FrameClock,
@@ -440,18 +348,13 @@ pub struct OutputState {
     pub damage: OutputDamage,
     pub views: Vec<u32>,
     pub governor: FlatGovernor,
-    /// What the clock, the lead estimator and the flipped turn need of the newest frames.
     pub(crate) recent: RecentFrames,
     #[cfg(feature = "measure")]
     pub recs: Ring<FrameRec>,
     #[cfg(feature = "measure")]
     local_latch: Option<(Ns, crate::measure::LocalLatch)>,
-    /// Damage was added since the clock last looked.
     dirty: bool,
-    /// Class of the last composed frame: the prediction for the next one while a continuous
-    /// source is visible, whose damage only appears when the frame is composed.
     last_class: FrameClass,
-    /// The newest Content turn contained in the last frame that flipped (C12.3).
     pub flipped_turn: u64,
 }
 
@@ -483,15 +386,11 @@ impl OutputState {
         self.flipped_turn != 0 && self.flipped_turn == turn
     }
 
-    /// A scroll or invalidation can require a fresh full redraw even when
-    /// Content hasn't rebuilt its rows. Keep the usual late latch for such
-    /// repaints until full redraws are missing their GPU deadlines.
     fn ready_pixels(&self, turn: u64, class: FrameClass) -> bool {
         turn > self.flipped_turn
             || (self.repeats(turn) && self.clock.lead.reuse_redraw_slack(class))
     }
 
-    /// Preserve an unanswered button's original coalescing window.
     fn ready_turn(
         &mut self,
         ctx: &ArmCtx,
@@ -508,9 +407,6 @@ impl OutputState {
         self.clock.ready_turn_latch(ctx, action, until)
     }
 
-    /// A button reply, a first picture or more damage to a turn already
-    /// on screen can arrive on either side of the parent callback. A late
-    /// repaint can block a new button for one whole extra parent refresh.
     fn latch_local(
         &mut self,
         ctx: &ArmCtx,
@@ -574,7 +470,6 @@ impl std::fmt::Debug for OutputState {
     }
 }
 
-/// Counters of the Stage over its whole run.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 pub struct StageCounters {
     pub txns_applied: u64,
@@ -588,24 +483,12 @@ pub struct StageCounters {
     pub frames_skipped: u64,
     pub arena_bytes: u64,
     pub inputs_dropped: u64,
-    /// Move and resize gestures that ended.
     pub gestures_ended: u64,
-    /// The input barrier gave up waiting for Content (50 ms).
     pub input_overruns: u64,
-    /// Shell requests this build does not handle yet.
     pub requests_ignored: u64,
-    /// Cursor-only commits: the cursor plane moved with nothing composed (P-6).
     pub cursor_commits: u64,
-    /// Frames scanned out directly: a program's buffer on the primary plane, nothing composed
-    /// (P-11).
     pub direct_frames: u64,
-    /// Overlay-only commits: windows on overlay planes showed new buffers, nothing composed
-    /// (P-11, DR-42).
     pub overlay_frames: u64,
-    /// Turns of the loop that slept and were woken, and by what (render's fast-path work; a turn
-    /// may have several causes): frame-clock timers, the host (flips, presentation, input, a
-    /// target ready), frame fences, program buffers made ready, programs' requests, and the
-    /// shared wake of the rings (control, transactions, rasters, Dynamics).
     pub turns_woken: u64,
     pub woken_by_timer: u64,
     pub woken_by_host: u64,
@@ -613,58 +496,37 @@ pub struct StageCounters {
     pub woken_by_buffer_ready: u64,
     pub woken_by_programs: u64,
     pub woken_by_rings: u64,
-    /// Turns woken by each of the host's sources, in its `sources()` order (the nested host: the
-    /// parent connection, latch timeout, present threads and clipboard), and the turns woken by the
-    /// host that brought no host event (the nested host: what the parent sent was for another
-    /// queue, the WSI's) — render's round 12, the wake-ups per program frame.
     pub woken_by_host_source: [u64; 4],
     pub host_turns_empty: u64,
-    /// Turns woken by the rings' shared wake, by which ring held mail as the turn began: control,
-    /// Content's transactions, Dynamics, rasters, the surfaces' workers (uploads, pictures,
-    /// captures), the spatial workers (render's round 12).
     pub woken_rings_with: [u64; 6],
-    /// Frames submitted through the fast path's recorded command buffers (render's DR-58):
-    /// replayed as recorded, and recorded for it.
     pub fast_replays: u64,
     pub fast_records: u64,
-    /// The watchdog's wake-ups over the run (render's DR-59: none for units that end in time).
     #[cfg(feature = "measure")]
     pub watchdog_wakes: u64,
-    /// Frames whose completion came through the frames' timeline's eventfd, and through a sync
-    /// file (render's DR-60).
     pub fence_eventfds: u64,
     pub fence_sync_files: u64,
-    /// Passes placing the elements pinned to program windows (shell's DS-74): one per change that
-    /// can move such a window as it shows, none at rest or for frames that move none.
     pub window_pin_passes: u64,
 }
 
-/// What the Stage hands back when it stops.
 #[derive(Debug)]
 pub struct StageReport {
     pub outputs: Vec<OutputDesc>,
-    /// Frame records per output, oldest first.
     #[cfg(feature = "measure")]
     pub frames: Vec<Vec<FrameRec>>,
     #[cfg(feature = "measure")]
     pub populations: Vec<serde_json::Value>,
-    /// Totals per output: frames ever composed.
     pub frame_totals: Vec<u64>,
     #[cfg(feature = "measure")]
     pub inputs: Vec<InputRec>,
     pub counters: StageCounters,
     pub text: crate::text::exact::ExactStats,
     pub wakes_sent_to_stage: u64,
-    /// Host-specific counters.
     pub host: serde_json::Value,
-    /// Units of work of the Stage and Content that ran over their limits (`05n` §8).
     #[cfg(feature = "measure")]
     pub overruns: Vec<crate::watchdog::Overrun>,
-    /// The global priority the Stage's GPU queue was granted (D-83); "none" without a device.
     pub queue_priority: String,
 }
 
-/// The Stage.
 pub struct Stage<H: Host> {
     pub(crate) gfx: gfx::Gfx,
     pub(crate) host: H,
@@ -673,50 +535,33 @@ pub struct Stage<H: Host> {
     pub(crate) arena: ArenaWriter,
     pub(crate) arena_alloc: RangeAlloc,
     styles: TableWriter<Style>,
-    /// Widest line width among the Stage's edge styles, in units: bounds the damage of arrows.
     pub(crate) edge_width: f32,
     pub(crate) scratch_prims: Vec<Prim>,
-    /// Stage-owned arena ranges waiting for their last frame: (serial, range).
     stage_retire: VecDeque<(u64, ArenaRange)>,
-    /// Things to return to Content once their last frame has completed.
     content_retire: VecDeque<(u64, FreeMsg)>,
 
     pub(crate) tables: Tables,
-    /// Inner nodes as a tree: composition with parents, Stage-owned scrollers.
     pub(crate) nodes: crate::scene::nodes::NodeTree,
-    /// Scroll offsets that changed and are not yet reported to Content: (item, slot).
     scroll_events: Vec<(ItemId, u32)>,
     pub(crate) items: Vec<ItemContent>,
     pub(crate) lists: Vec<DrawList>,
     summary_tails: Option<SummaryTails>,
-    /// Packed summary stream of each view (only with `pack_summaries`).
     pub(crate) packs: Vec<ArenaRange>,
     pub(crate) text: ExactAtlas,
-    /// The Stage's summaries of dormant cards: its glyphs, shaped titles and stand-ins (DR-63).
     pub(crate) titles: titles::Titles,
     pub(crate) shell: Shell,
     pub(crate) outputs: Vec<OutputState>,
     pub(crate) gpu_queue: GpuQueue,
     sweeps: Vec<Option<Sweep>>,
-    /// Other programs' buffers, surfaces and windows (C7).
     pub(crate) surfaces: windows::Surfaces,
-    /// The pointer, the keyboard focus and the routing of ordered input (C12).
     pub(crate) seat: input::Seat,
-    /// Cards placed for owner items (`05y`).
     pub(crate) cards: cards::Cards,
-    /// Worlds and spatial views (C9).
     pub(crate) spatial: spatial::Spatial,
-    /// The user's appearance settings and the fades under way (render's DR-91).
     pub(crate) appearance: appearance::Appearance,
-    /// The user's changes saved as scene operations (J-21): persistent ids and the batch sink.
     pub(crate) saved: crate::shell::saved::Saved,
-    /// The shell's own items in screen layers (Chrome's rules).
     pub(crate) screen: crate::shell::screen::Screen,
-    /// Content's one-shot frame callbacks (`ShellRequest::FrameRequest`, DS-34).
     pub(crate) frames: crate::shell::frames::FrameRequests,
-    /// Remote call guests' media and input grants on program windows (stage 026).
     pub(crate) guests: guests::Guests,
-    /// "Running since, in what" for the watchdog (`05n` §8), with the names of the handlers.
     #[cfg(feature = "measure")]
     heartbeat: Arc<Heartbeat>,
     #[cfg(feature = "measure")]
@@ -729,16 +574,12 @@ pub struct Stage<H: Host> {
     epoll: OwnedFd,
     in_flight: [Option<InFlight>; FRAME_SLOTS],
     host_source_count: usize,
-    /// A test's step of its virtual clock under way (render's DR-78).
     clock_step: Option<compose::ClockStep>,
 
     pub(crate) snaps: [Option<Box<PoseSnapshot>>; 2],
-    /// A snapshot arrived that no frame has sampled yet, per output.
     pub(crate) snap_fresh: [bool; MAX_OUTPUTS],
-    /// Rows that carry `GLIDE`.
     pub(crate) gliding: Vec<Row>,
     pub(crate) next_glide_scan: Ns,
-    /// Demand last sent to Content per row: the maximum over the views that show it.
     pub(crate) row_demand: Vec<u8>,
 
     input_seq: InputSeq,
@@ -753,7 +594,6 @@ pub struct Stage<H: Host> {
 
     pub(crate) serial: u64,
     last_completed: u64,
-    /// When the newest completed frame completed.
     last_done_at: Ns,
     pub(crate) counters: StageCounters,
     #[cfg(feature = "measure")]
@@ -779,7 +619,6 @@ impl<H: Host> std::fmt::Debug for Stage<H> {
     }
 }
 
-/// The Stage's units of work, as the watchdog names them.
 #[cfg(feature = "measure")]
 #[derive(Clone, Copy, Debug)]
 struct HbLabels {
@@ -813,15 +652,11 @@ const TOK_WAKE: u64 = 1;
 const TOK_TIMER: u64 = 0x100;
 const TOK_HOST: u64 = 0x200;
 const TOK_FENCE: u64 = 0x300;
-/// The frames' timeline's eventfd (render's DR-60).
 const TOK_TIMELINE: u64 = 0x380;
-/// In `on_fences`' mask: the timeline's eventfd rang.
 const TIMELINE_RANG: u32 = 1 << 16;
 
-/// Capacities of the append-only tables. Fixed in this package; DECISIONS.md D-11.
 const STYLE_CAPACITY: u32 = 4096;
 const FONT_INST_CAPACITY: u32 = crate::scene::types::MAX_FONT_INST;
-/// Content's glyph slots; the Stage's own follow them (render's DR-63).
 const CONTENT_GLYPHS: u32 = 16_384;
 const GLYPH_CAPACITY: u32 = CONTENT_GLYPHS + titles::STAGE_GLYPHS;
 
@@ -849,9 +684,6 @@ fn io_err(what: &str, e: rustix::io::Errno) -> GpuError {
 }
 
 impl<H: Host> Stage<H> {
-    /// Builds the Stage on the calling thread: GPU objects, the closed pipeline set (translated
-    /// and created on a Prep thread, before the first frame), tables, clocks and the epoll set.
-    /// Returns the Stage and what Content needs to write GPU memory.
     pub fn new(
         gpu: Gpu,
         host: H,
@@ -933,9 +765,6 @@ impl<H: Host> Stage<H> {
         )
     }
 
-    /// Builds the Stage with no GPU, for the null host: the same loop, scene, clocks and input
-    /// routing; frames complete as soon as they are composed, at their virtual vblank, and Content
-    /// writes into plain memory the Stage can read back (DECISIONS.md D-60).
     pub fn new_null(
         host: H,
         links: StageLinks,
@@ -979,8 +808,6 @@ impl<H: Host> Stage<H> {
         )
     }
 
-    /// The part of construction that does not depend on the GPU backend. `grants.styles` is the
-    /// whole style table; the Stage keeps the ids below the boundary.
     #[allow(
         clippy::too_many_arguments,
         reason = "the two constructors hand over everything they built"
@@ -1164,7 +991,6 @@ impl<H: Host> Stage<H> {
         Ok((stage, grants))
     }
 
-    /// Defines a Stage-owned style (id below the fixed boundary). Append-only: once per id.
     pub fn define_style(&mut self, id: StyleId, style: Style) -> GpuResult<()> {
         self.edge_width = self.edge_width.max(style.params[0]);
         self.styles.write(id.0, &style).map_err(GpuError::from)
@@ -1174,7 +1000,6 @@ impl<H: Host> Stage<H> {
         self.shell.add_workspace()
     }
 
-    /// Adds a view that fills an output and looks at a workspace.
     pub fn add_view(&mut self, output: usize, workspace: u8) -> u32 {
         let desc = &self.outputs[output].desc;
         let mut view = View::new(
@@ -1192,8 +1017,6 @@ impl<H: Host> Stage<H> {
         id
     }
 
-    /// Adds a placement with native content: a placement row, its root and an item. Tells
-    /// Content the box it lays out for.
     pub fn add_item(
         &mut self,
         workspace: u8,
@@ -1207,8 +1030,6 @@ impl<H: Host> Stage<H> {
         Some(item)
     }
 
-    /// [`Stage::add_item`] without the `Configure`, for callers that announce the item first
-    /// (cards: `Spawned`, then `Configure`).
     pub(crate) fn add_item_quiet(
         &mut self,
         workspace: u8,
@@ -1238,7 +1059,6 @@ impl<H: Host> Stage<H> {
         Some(item)
     }
 
-    /// Tells Content the box an item is laid out for, at its current size serial.
     pub(crate) fn send_configure(&mut self, item: ItemId) {
         let Some(it) = self.items.get(item as usize) else {
             return;
@@ -1252,14 +1072,11 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// Replaces the Stage-owned edge set of a workspace (rows given directly).
     pub fn set_edges(&mut self, workspace: u8, edges: Vec<EdgeRec>) {
         self.shell.set_edge_set(workspace, None, edges);
         self.damage_workspace(workspace);
     }
 
-    /// `ShellRequest::SetEdges`: replaces the edge set that item `owner` (a relation view)
-    /// supplies, in the owner's workspace. Ends that are not items of that workspace are left out.
     pub fn set_edges_of(&mut self, owner: ItemId, edges: &[lince_wire::EdgeSpec]) {
         let Some(owner_row) = self.item_row(owner) else {
             return;
@@ -1297,8 +1114,6 @@ impl<H: Host> Stage<H> {
         self.outputs[o].dirty = true;
     }
 
-    /// A view's camera: its centre (world units) and zoom; `None` for a view that does not exist.
-    /// The Program places what the user adds (a store item, a custom Castle) at the view's centre.
     pub fn view_camera(&self, view: u32) -> Option<([f64; 2], f64)> {
         self.shell
             .views
@@ -1306,7 +1121,6 @@ impl<H: Host> Stage<H> {
             .map(|v| (v.camera.centre, v.camera.zoom))
     }
 
-    /// Whether a workspace has dynamics, and their state.
     pub fn set_dynamics(&mut self, workspace: u8, state: DynState) {
         if let Some(ws) = self.shell.workspaces.get_mut(workspace as usize) {
             ws.dynamics = state;
@@ -1321,7 +1135,6 @@ impl<H: Host> Stage<H> {
         self.outputs.iter().map(|o| o.desc.clone()).collect()
     }
 
-    /// The placement of an item; `None` for an id granted to Content that has none yet.
     pub fn item_row(&self, item: ItemId) -> Option<Row> {
         self.items
             .get(item as usize)
@@ -1337,13 +1150,10 @@ impl<H: Host> Stage<H> {
         &mut self.host
     }
 
-    /// The Vulkan device; `None` on the null host.
     pub fn gpu(&self) -> Option<&Gpu> {
         self.gfx.gpu()
     }
 
-    /// With no GPU: entry `slot` of an append-only table as Content wrote it (0 styles, 1 font
-    /// instances, 2 glyph info). `None` on a GPU host. For tests of what Content publishes.
     pub fn plain_table_entry<T: bytemuck::Pod>(&self, table: usize, slot: u32) -> Option<T> {
         match &self.gfx {
             gfx::Gfx::Null(n) => n.tables.get(table)?.read::<T>(slot),
@@ -1355,12 +1165,6 @@ impl<H: Host> Stage<H> {
         &self.shell
     }
 
-    /// Sets the canvas background of `workspace` (the grid's spacing and thickness, the two
-    /// colours) and redraws every output that shows
-    /// it. A spacing or thickness that is no positive finite number keeps the value it has, and
-    /// so does a colour with a component that is not finite: the grid divides by the spacing.
-    /// False for a workspace the Stage does not hold. The grid's pattern strength (0 to 1) is
-    /// taken when it is finite, brought inside its bounds.
     pub fn set_background(&mut self, workspace: u8, background: crate::shell::Background) -> bool {
         let Some(ws) = self.shell.workspaces.get_mut(workspace as usize) else {
             return false;
@@ -1388,11 +1192,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Sets the colour of the selection's outlines and of the live rectangle: the theme's "Accent
-    /// and focus", which the Program gives at start and at every change of theme, as the old
-    /// interface drew them (premultiplied RGBA8, R in the least significant byte). The marks'
-    /// style record is written again with only its colour changed (an aligned word: a frame
-    /// reading it sees the old colour or the new one), and every output is redrawn.
     pub fn set_outline_colour(&mut self, colour: u32) -> bool {
         if self
             .styles
@@ -1420,12 +1219,10 @@ impl<H: Host> Stage<H> {
         self.outputs[output].recs.to_vec()
     }
 
-    /// Frames output `output` has composed (or scanned out directly) so far.
     pub fn frames_composed(&self, output: usize) -> u64 {
         self.outputs.get(output).map_or(0, |o| o.recent.total())
     }
 
-    /// Marks every output that shows `workspace` fully damaged.
     pub(crate) fn damage_workspace(&mut self, workspace: u8) {
         if let Some(ws) = self.shell.workspaces.get(workspace as usize) {
             for &v in &ws.shown_by {
@@ -1436,8 +1233,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Damages the box of a placement, grown to `bounds` (item-local), on every output that
-    /// shows it.
     pub(crate) fn damage_row(&mut self, row: Row, bounds: &crate::geom::Rect) {
         let pl = &self.shell.placements;
         if pl.flags[row as usize] & crate::shell::placements::pl_flags::ANCHORED != 0 {
@@ -1503,7 +1298,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether a visible continuous source wants a frame on every vblank of this output.
     pub(crate) fn continuous(&self, o: usize) -> bool {
         let now = now_ns();
         self.outputs[o].views.iter().any(|&v| {
@@ -1518,8 +1312,6 @@ impl<H: Host> Stage<H> {
         })
     }
 
-    /// `on_damage` for every output that gathered damage since the last call, then the
-    /// look-ahead across outputs.
     pub(crate) fn arm_dirty(&mut self, now: Ns) {
         for o in 0..self.outputs.len() {
             let cursor =
@@ -1587,7 +1379,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// One frame of look-ahead across outputs after output `o` was armed (C10).
     fn run_look_ahead(&mut self, o: usize, now: Ns) {
         if self.outputs.len() < 2 {
             return;
@@ -1625,15 +1416,10 @@ impl<H: Host> Stage<H> {
             || self.spatial.has_mail()
     }
 
-    /// Runs until `StageCtl::Stop`, with no protocol front end: surface events go to the shared
-    /// status. The only blocking call is `epoll_wait`.
     pub fn run(&mut self) -> StageReport {
         self.run_with(&mut crate::surfaces::NoExtension)
     }
 
-    /// Runs until `StageCtl::Stop` with a protocol front end in the loop (the Compositor): its
-    /// sources join the epoll set, it is dispatched at step 4 ("other programs' requests"), and
-    /// it receives the surface events after every turn that produced some.
     pub fn run_with<E: crate::surfaces::StageExtension<H>>(&mut self, ext: &mut E) -> StageReport {
         self.stats.register();
         let ext_count = {
@@ -1850,12 +1636,10 @@ impl<H: Host> Stage<H> {
         self.report()
     }
 
-    /// Hosts whose events do not all arrive through a file descriptor ask to be polled.
     fn host_wants_poll(&self) -> bool {
         self.host.wants_poll()
     }
 
-    /// Composes every output whose latch has come due: deadline first.
     fn compose_due(&mut self) {
         let now = now_ns();
         for o in 0..self.outputs.len() {
@@ -1944,9 +1728,6 @@ impl<H: Host> Stage<H> {
             .push(crate::surfaces::SurfaceEvent::OutputChanged { output });
     }
 
-    /// The host took the pending frame of output `o` at its vblank `ts`: the clock re-arms or
-    /// goes idle. On a host that does not report presentation separately, this is also the
-    /// moment the frame reached the screen.
     fn on_flip(&mut self, o: usize, serial: u64, ts: Ns, discarded: bool) {
         self.scale_flipped(o, serial, discarded);
         let now = now_ns();
@@ -2016,8 +1797,6 @@ impl<H: Host> Stage<H> {
         self.frames_presented(o, ts);
     }
 
-    /// Frame `serial` of output `o` reached the screen at `ts`: lateness, the safety margin,
-    /// and the scan-out latency of the inputs it answered.
     fn on_presented(&mut self, o: usize, serial: u64, ts: Ns, seq: Option<u64>) {
         self.status.shown[o].fetch_add(1, Ordering::Relaxed);
         let out = &mut self.outputs[o];
@@ -2039,8 +1818,6 @@ impl<H: Host> Stage<H> {
         self.surfaces_shown(o, serial, ts, true, seq);
     }
 
-    /// The measurement of a frame that reached the screen: its record's presentation, lateness and
-    /// cause, and the scan-out of the inputs it answered.
     #[cfg(feature = "measure")]
     fn presented_records(&mut self, o: usize, serial: u64, ts: Ns, late: Option<bool>) {
         let out = &mut self.outputs[o];
@@ -2069,8 +1846,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `fences`: bit `slot` for a readable sync file, `TIMELINE_RANG` when the timeline's eventfd
-    /// rang.
     fn on_fences(&mut self, fences: u32) {
         let reached = if fences & TIMELINE_RANG != 0 {
             self.gfx.timeline_reached()
@@ -2102,7 +1877,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The GPU work of a frame has completed.
     pub(crate) fn frame_completed(
         &mut self,
         serial: u64,
@@ -2197,8 +1971,6 @@ impl<H: Host> Stage<H> {
         );
     }
 
-    /// A resolved key to the keyboard focus, through the router: one input sequence, one target
-    /// (F1), decided after every earlier focus effect (F2).
     #[allow(
         clippy::too_many_arguments,
         reason = "the fields of one key event, as the keymap resolved it"
@@ -2242,7 +2014,6 @@ impl<H: Host> Stage<H> {
         let _ = (class, seq);
     }
 
-    /// A routed input waits for the frames that answer it (its latency record).
     #[cfg(feature = "measure")]
     fn input_record(&mut self, rec: InputRec) {
         if self.pending_inputs.len() < 4096 {
@@ -2250,7 +2021,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// An input-method event to the focused item, in the same ordered stream as keys.
     fn route_ime(&mut self, ev: lince_wire::ImeEvent, t_dev: Ns) {
         self.input_seq += 1;
         let seq = self.input_seq;
@@ -2266,9 +2036,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// An item's box changes size: the placement's box, a new size serial and a `Configure`.
-    /// The old chunks are drawn, anchored at the top left, until content for the new serial
-    /// arrives (02c §6.2).
     pub fn resize_item(&mut self, item: ItemId, size: [f32; 2]) {
         let Some(row) = self.item_row(item) else {
             return;
@@ -2490,8 +2257,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Moves an authored placement (an item dragged or placed): one root record, damage of the
-    /// old and the new box. No content is touched (`04d` §5 "Item dragged").
     pub fn move_item(&mut self, item: ItemId, x: f64, y: f64) {
         let Some(row) = self.item_row(item) else {
             return;
@@ -2517,8 +2282,6 @@ impl<H: Host> Stage<H> {
         compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
     }
 
-    /// What a view draws: its visible rows, its draw list and every prim the list names, read
-    /// back from the arena. Test path; allocates.
     pub fn probe(&self, view: u32) -> ViewProbe {
         use crate::scene::types::{BLOCK_PRIMS, BLOCK_SHIFT, Kind, Prim, StyleId};
         let Some(v) = self.shell.views.get(view as usize) else {
@@ -2566,8 +2329,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// An Area's scale for a placement (`DynEvent::Scale`): the root's uniform scale. Applied at
-    /// once; the spring of `02f` §12.2 that eases it comes with the Stage animations.
     pub fn set_area_scale(&mut self, row: Row, scale: f32) {
         if row >= self.shell.placements.len() || !(0.05..=20.0).contains(&scale) {
             return;
@@ -2589,7 +2350,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Hides or shows a placement (minimised, a batch not yet placed). One root write.
     pub fn set_hidden(&mut self, row: Row, hidden: bool) {
         use crate::shell::placements::pl_flags;
         let Some(f) = self.shell.placements.flags.get_mut(row as usize) else {
@@ -2624,7 +2384,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Reads an output's image back into the shared status. Test and dump path: blocks.
     fn snapshot(&mut self, output: usize) {
         self.gfx.wait_idle();
         if let Some(gpu) = self.gfx.gpu()
@@ -2641,7 +2400,6 @@ impl<H: Host> Stage<H> {
         self.status.snapshot_count.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Tells the stand-in threads to stop. Call after `run` has returned.
     pub fn shutdown(&mut self) {
         self.stop_surfaces();
         self.links.ui_tx.send(UiEvent::Stop);
@@ -2652,7 +2410,6 @@ impl<H: Host> Stage<H> {
         });
     }
 
-    /// Camera position of a swept view at time `t`.
     pub(crate) fn sweep_centre(&self, view: u32, t: Ns) -> Option<f64> {
         self.sweeps
             .get(view as usize)
@@ -2661,11 +2418,6 @@ impl<H: Host> Stage<H> {
             .map(|s| s.at(t))
     }
 
-    /// Dynamics came to rest (`DynEvent::Settled`). A workspace a view shows and that is awake
-    /// keeps its outputs drawing (`continuous`): the frame that samples the settled snapshot draws
-    /// its last poses and settles it. A workspace no view shows is sampled by no frame, so it is
-    /// settled here; when none awake is shown, the program's "awake" state clears now, with no
-    /// frame and no timer (before this, it stayed set until that workspace was shown again).
     fn dynamics_settled(&mut self) {
         let mut shown_awake = false;
         for ws in self.shell.workspaces.iter_mut() {
@@ -2682,14 +2434,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Applies, now, everything that has arrived (Content's transactions among it), as the loop
-    /// does after the programs' requests: a program's request that must follow what Content asked
-    /// before it (a scene read after an undo Content asked for) calls this first.
     pub fn apply_arrived(&mut self) {
         self.on_mail();
     }
 
-    /// Applies everything that arrived. Also called at the head of `compose` (C4 step 1).
     pub(crate) fn on_mail(&mut self) {
         let mut any = false;
         while let Some(txn) = self.links.txn_rx.recv() {
@@ -2787,7 +2535,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Notes that a scroller's offset changed; reported once per turn, newest offset only.
     pub(crate) fn queue_scroll_event_pub(&mut self, item: ItemId, slot: u32) {
         self.queue_scroll_event(item, slot);
     }
@@ -2798,7 +2545,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Reports the newest offset of every scroller that moved (coalesced: one event per node).
     pub(crate) fn flush_scroll_events(&mut self) {
         for k in 0..self.scroll_events.len() {
             let (item, slot) = self.scroll_events[k];
@@ -2818,12 +2564,10 @@ impl<H: Host> Stage<H> {
         crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1])
     }
 
-    /// A hit map no press can be tested against any more goes back to Content (G5 for maps).
     pub(crate) fn retire_hit_map(&mut self, map: Arc<lince_wire::HitMap>) {
         self.retire_to_content(FreeMsg::Hit(map));
     }
 
-    /// Queues something for Content until the frames that may still use it have completed.
     fn retire_to_content(&mut self, msg: FreeMsg) {
         let last = self.gfx.last_submitted();
         if last <= self.last_completed {
@@ -2833,8 +2577,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Applies one transaction whole (C4 step 1): swaps chunk ranges, patches draw lists,
-    /// writes inner shadows, derives damage. O(updates).
     fn apply_txn(&mut self, mut txn: Box<Txn>) {
         for d in &txn.font_defs {
             self.text.define_font(d.font_inst, d.face, d.size);
@@ -3316,9 +3058,6 @@ impl<H: Host> Stage<H> {
         self.links.free_tx.send(FreeMsg::Txn(txn));
     }
 
-    /// Applies one chunk patch. Returns the chunk replaced in place, whose glyphs the caller
-    /// ensures with the rest of the update's (DR-49); `None` when the lists that show the item are
-    /// rebuilt instead.
     fn apply_chunk_patch(
         &mut self,
         item_id: ItemId,
@@ -3485,16 +3224,10 @@ impl<H: Host> Stage<H> {
         (!rebuild).then_some(patched)
     }
 
-    /// C6.5 `ensure_text` for one item, in every view that shows it: the exact sets of its
-    /// resting text; the ladder sets of text that scales or glides (or of all text, when the
-    /// ladder path is forced for measurement); and a wait for glyphs whose curves are not built.
     pub(crate) fn ensure_item_text(&mut self, item_id: ItemId) {
         self.ensure_text(item_id, TextScope::All);
     }
 
-    /// [`Stage::ensure_item_text`] for the chunks `scope` names: all of the item's, or the ones a
-    /// transaction replaced in place, whose glyphs are the only new ones (DR-49). O(the glyphs of
-    /// those chunks × the views that show the item).
     fn ensure_text(&mut self, item_id: ItemId, scope: TextScope<'_>) {
         use crate::scene::types::view_flags;
         let item = &self.items[item_id as usize];
@@ -3599,9 +3332,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The ladder sets a view needs while its scale changes (C6.5: when `SCALING` begins, and at
-    /// every bucket the zoom crosses): its visible Live text. O(visible text chunks); runs only
-    /// when the zoom enters a new half-octave.
     pub(crate) fn ensure_view_ladder(&mut self, vi: u32) {
         let view = &self.shell.views[vi as usize];
         let key = (2.0 * view.px_per_unit().log2()).round() as i32;
@@ -3620,9 +3350,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The exact sets a view's visible Live text needs at its context (C6.5 "kind = Exact: when
-    /// v.SCALING clears"; DR-50): run when the view's exact context changes. O(visible text
-    /// chunks).
     pub(crate) fn ensure_view_exact(&mut self, vi: u32) {
         for k in 0..self.shell.views[vi as usize].visible.len() {
             let r = self.shell.views[vi as usize].visible[k];
@@ -3646,8 +3373,6 @@ impl<H: Host> Stage<H> {
         self.status.text_quiet.store(false, Ordering::Relaxed);
     }
 
-    /// A Stage-owned arena range is no longer drawn: freed once the frames that may still read it
-    /// have completed (G5).
     pub(crate) fn retire_stage_range(&mut self, range: ArenaRange) {
         let last = self.gfx.last_submitted();
         if last <= self.last_completed {
@@ -3657,7 +3382,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Content's arena is full: create a block and hand it over.
     fn grant_block(&mut self) {
         match self.gfx.new_block() {
             Ok((index, grant)) => self.links.ui_tx.send(UiEvent::Block { index, grant }),
@@ -3665,8 +3389,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Clears `GLIDE` on rows that have rested for 150 ms and damages their bounds once.
-    /// O(gliding rows); runs at most every 150 ms.
     pub(crate) fn settle(&mut self, now: Ns) {
         if self.gliding.is_empty() {
             return;
@@ -3703,9 +3425,6 @@ impl<H: Host> Stage<H> {
         self.schedule_settle(now, outputs_with_glide);
     }
 
-    /// While rows glide, one wake 150 ms ahead on the outputs that show them keeps the settle
-    /// scan coming even if nothing else causes frames. An output that shows no gliding row
-    /// gets no timer (I4).
     pub(crate) fn schedule_settle(&mut self, now: Ns, outputs: u32) {
         if self.gliding.is_empty() || outputs == 0 {
             return;
@@ -3762,8 +3481,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A submitted frame's completion, watched through its sync file `fd`, or on the frames'
-    /// timeline when `None` (render's DR-60).
     pub(crate) fn register_fence(
         &mut self,
         slot: usize,
@@ -3990,18 +3707,14 @@ mod tests {
     }
 }
 
-/// What one chunk patch replaced in place, for the text ensure after its update (DR-49).
 #[derive(Clone, Copy, Debug)]
 enum TextPatched {
     Summary,
     Chunk(u32),
 }
 
-/// Which of an item's chunks the text ensure looks at (C6.5).
 #[derive(Clone, Copy, Debug)]
 enum TextScope<'a> {
-    /// All of them and the Summary chunk: a list rebuild, a zoom bucket, a glide.
     All,
-    /// Those a transaction replaced in place (DR-49): their glyphs are the only new ones.
     Patched { summary: bool, slots: &'a [u32] },
 }

@@ -1,12 +1,3 @@
-//! 05, the second checkbox: mates, harness endpoints and removal steps saved under `assembly/`.
-//!
-//! The expected answers are not asked of the code under test: what the archive carries is read
-//! with the `zip` crate and `serde_json`, and where a mate places an occurrence is worked by hand.
-//! The assembly: a base plate whose top face is 8 mm above its origin and a cap whose bottom face
-//! is its origin. A prismatic mate pairs the base's top frame (at z = 0.008 m) with the cap's
-//! bottom frame (at its origin), both square, so the cap stands at z = 0.008 m; the joint slides
-//! 0 to 30 mm along z. A measured envelope on the cap leaves the fit claim open.
-
 use std::collections::BTreeMap;
 use std::io::Read;
 
@@ -47,7 +38,6 @@ fn at_mm(x: f64, y: f64, z: f64) -> Pose {
     Pose::at([x, y, z].map(|mm| Coordinate::binary(mm / 1e3)))
 }
 
-/// The assembly's ops, its placement, the cap's slot and the mate and harness it holds.
 struct Built {
     ops: Vec<DocOp>,
     placement: SlotId,
@@ -186,7 +176,6 @@ fn member(bytes: &[u8], name: &str) -> String {
     text
 }
 
-/// The cap's pose solved from the mate: z = 0.008 m at the joint's 0, 0.038 m at 30 mm.
 fn cap_z(doc: &Document, b: &Built, travel_m: f64) -> f64 {
     let key = (b.mate.a.path.clone(), b.mate.b.path.clone());
     let solved = solve(doc, b.placement, &vec![b.base], &BTreeMap::from([(key, travel_m)]))
@@ -194,9 +183,6 @@ fn cap_z(doc: &Document, b: &Built, travel_m: f64) -> f64 {
     solved.poses[&vec![b.cap]].metres()[2]
 }
 
-/// A mate and a harness go through one guarded scene edit, travel in `assembly/scene.json` as
-/// version 1 writes them, and a fresh session over the archive alone holds the same mate, the
-/// same harness and solves the cap to the same place.
 #[test]
 fn mates_and_harness_endpoints_travel_in_the_scene_and_solve_after_reopen() {
     let (mut session, _) = Session::new_project("Fit", Seed::Sheet).expect("a new project");
@@ -258,8 +244,6 @@ fn mates_and_harness_endpoints_travel_in_the_scene_and_solve_after_reopen() {
     assert!((cap_z(reopened.scene(), &b, 0.03) - 0.038).abs() < 1e-12);
 }
 
-/// A scene with no mate and no harness writes neither key, so a scene written before 05 reads
-/// and writes back byte for byte; and the mated one reads back to the same document.
 #[test]
 fn a_scene_without_mates_is_written_as_before_and_a_mated_one_round_trips() {
     let b = built();
@@ -296,8 +280,6 @@ fn a_scene_without_mates_is_written_as_before_and_a_mated_one_round_trips() {
     assert_eq!(scene::write(&back).expect("rewritten"), bytes);
 }
 
-/// A reader refuses what version 1 does not define, by name: an unknown key in a mate, an unknown
-/// kind, an unknown envelope, a harness end with an unknown key.
 #[test]
 fn a_mate_the_reader_does_not_know_is_refused_by_name() {
     let b = built();
@@ -356,8 +338,6 @@ fn steps() -> Vec<Step> {
     ]
 }
 
-/// Removal steps are kept by name, in order, exactly as typed; a reader refuses an unknown key,
-/// a newer schema, a zero direction and a step past its reach.
 #[test]
 fn removal_steps_read_back_exactly_and_what_they_cannot_be_is_refused() {
     let b = built();
@@ -412,10 +392,6 @@ fn removal_steps_read_back_exactly_and_what_they_cannot_be_is_refused() {
     assert!(empty.write().is_err(), "a removal takes at least one step");
 }
 
-/// The connection a removal undoes (05, "Describe the fasteners, latch travel, keys, contact
-/// surfaces and tools at each connection. Record insertion direction, allowable play and the
-/// ordered steps to release a part."): kept exactly as version 2, read back whole, and an order
-/// that lets the part leave while a fastener or latch still holds it is refused by name.
 #[test]
 fn a_release_keeps_its_connection_and_refuses_an_order_that_leaves_a_fastener_holding() {
     use lince_ailuros_project::removals::{Act, Fastener, Latch, Release, Tool};
@@ -513,8 +489,6 @@ fn a_release_keeps_its_connection_and_refuses_an_order_that_leaves_a_fastener_ho
     assert!(removals::read(&serde_json::to_vec(&broken).expect("bytes")).is_err());
 }
 
-/// Removal steps are saved under `assembly/` through one guarded edit and come back after a
-/// reopen; the scene beside them is untouched by it.
 #[test]
 fn removal_steps_are_saved_under_assembly_and_reopen() {
     let (mut session, _) = Session::new_project("Fit", Seed::Sheet).expect("a new project");

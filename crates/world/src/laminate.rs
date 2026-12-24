@@ -1,5 +1,3 @@
-//! A finite planar repeated ply stack, dimensions in millimetres.
-//! Rotation is the in-plane fibre direction. All plies share one trimmed footprint.
 #[derive(Clone, Debug)]
 pub struct Ply {
     pub key: String,

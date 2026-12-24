@@ -21,7 +21,6 @@ use sha2::{Digest, Sha256};
 
 pub const EXTENSION: &str = "lingua";
 
-/// The main Lince Record file and the default input for the repository's Lingua commands.
 pub const LINCE_RECORDS: &str = "institute/trails/Lince.lingua";
 pub const STATE_VERSION: u32 = 1;
 

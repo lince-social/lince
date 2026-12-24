@@ -1,5 +1,3 @@
-//! A listening generation belongs to its mounted view and its Cell. Dropping the run releases
-//! the microphone and cancels the matching generation, including while a host reply is pending.
 use super::{
     acoustic::Gate,
     audio::{Input, Voice, encode, ensure_active, note},

@@ -1,11 +1,3 @@
-//! A synthetic program for tests and the proof: it renders into its own dmabufs, on its own
-//! Vulkan device, and hands them over the way a Wayland client's driver does — a buffer
-//! description with its DRM modifier and plane layout, and a sync file that signals when the
-//! rendering has finished (explicit sync).
-//!
-//! It exercises the Stage's import path end to end on real hardware: modifiers, queue family
-//! ownership transfers, readiness gating, release. Nothing in the Stage depends on it.
-
 use super::{DeviceConfig, Gpu, GpuError, GpuResult, VkCtx};
 use crate::surfaces::{DmabufDesc, DmabufPlane, drm_format};
 use ash::vk;
@@ -18,30 +10,24 @@ const RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     base_array_layer: 0,
     layer_count: 1,
 };
-/// Side of the moving block a frame draws over its background, in texels.
 pub const BLOCK: u32 = 64;
 
 struct Slot {
     image: vk::Image,
     memory: vk::DeviceMemory,
-    /// The exported dmabuf; descriptions get duplicates.
     fd: OwnedFd,
     offset: u32,
     stride: u32,
     cb: vk::CommandBuffer,
     fence: vk::Fence,
-    /// Rendered at least once (later frames take it back from the foreign queue family).
     used: bool,
-    /// The exported image's memory in the ledger (render's DR-66).
     _counted: super::ledger::Counted,
 }
 
-/// A program with `n` dmabufs of one size, rendering on its own device.
 pub struct SyntheticProducer {
     gpu: Gpu,
     pool: vk::CommandPool,
     slots: Vec<Slot>,
-    /// The block's texels (one colour), copied over the background.
     block: super::Buffer,
     pub width: u32,
     pub height: u32,
@@ -61,14 +47,10 @@ impl std::fmt::Debug for SyntheticProducer {
 }
 
 impl SyntheticProducer {
-    /// Creates the device and `n` exportable ARGB8888 images of `width × height`, with a
-    /// single-plane modifier that the device can both write by transfers and import for sampling.
     pub fn new(width: u32, height: u32, n: usize) -> GpuResult<SyntheticProducer> {
         Self::create(width, height, n, false)
     }
 
-    /// As [`SyntheticProducer::new`], for a capture client: the modifier also renders as a colour
-    /// attachment (the Stage draws captures into it) and copies out ([`SyntheticProducer::read`]).
     pub fn for_capture(width: u32, height: u32, n: usize) -> GpuResult<SyntheticProducer> {
         Self::create(width, height, n, true)
     }
@@ -273,7 +255,6 @@ impl SyntheticProducer {
         Ok(this)
     }
 
-    /// The description of buffer `i`, as linux-dmabuf hands it to the compositor.
     pub fn desc(&self, i: usize) -> GpuResult<DmabufDesc> {
         let s = self
             .slots
@@ -300,10 +281,6 @@ impl SyntheticProducer {
         self.slots.len()
     }
 
-    /// Renders buffer `i`: the background in `colour` (premultiplied, 0–1), a block of `block`
-    /// colour at `at`, and `extra` further full clears to make the frame slower on the GPU.
-    /// Returns the sync file that signals when the rendering has finished. The buffer must
-    /// have been released by the compositor (or never committed).
     pub fn render(
         &mut self,
         i: usize,
@@ -457,9 +434,6 @@ impl SyntheticProducer {
 }
 
 impl SyntheticProducer {
-    /// Reads buffer `i` back as tightly packed BGRA8 rows, after another device wrote it (a
-    /// capture): takes it from the foreign queue family, copies it out, gives it back, and waits.
-    /// Test path; only for a producer made with [`SyntheticProducer::for_capture`].
     pub fn read(&mut self, i: usize) -> GpuResult<Vec<u8>> {
         let shared = self.gpu.shared.clone();
         let dev = &shared.device;

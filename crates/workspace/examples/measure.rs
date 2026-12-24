@@ -1,22 +1,3 @@
-//! Content time per event for the workspace components and the shared controls (`05ah` step 6), on the
-//! stage double: no GPU, Content's time only (its handlers, turns and deferred units; the double's
-//! own work is excluded), and the computations each event re-ran.
-//!
-//! Every element has its events: the edit panel opened (built, and with its rows kept), closed and
-//! switched to another tab; one key in the shortcut editor's search over 100 commands; the deletion
-//! dialog asked for and cancelled; the selection changed with the panel open; a tooltip shown and
-//! hidden, from the Stage's hover and from here; Overview opened and closed; the tutorial's card
-//! given its next page; a dropdown's menu opened and a choice made; one step of a slider by key and
-//! one by the Stage's drag; the colour picker opened, dragged in its square and a hex colour typed;
-//! one answer typed into a question form; the schedule editor opened; one key in the Operation
-//! palette over 1,000 Records, and the palette opened; the file picker opened, one step of its
-//! choice and a type-ahead letter over 20,000 entries, and a folder of 20,000 entries shown (its
-//! listing and sorting run inline here: on a worker in the program); a compact group's tab strip
-//! made, another member shown, a member joining; the switcher's list opened (built, and with its
-//! rows kept), another entry chosen next to the last and far from it over 300 entries, and closed.
-//!
-//! `cargo run -p lince-workspace --profile fast --features measure --example measure`
-
 #[path = "../tests/common/mod.rs"]
 mod common;
 
@@ -41,13 +22,10 @@ use std::sync::Arc;
 
 const N: usize = 60;
 
-/// Runs `f` (which queues input) `N` times; prints the median and spread of Content's time and
-/// the computations of the median sample.
 fn measure(name: &str, rig: &mut Rig, f: impl FnMut(&mut Rig, usize)) {
     measure_after(name, rig, |_, _| {}, f);
 }
 
-/// As [`measure`], with `setup` run before each sample and not counted.
 fn measure_after(
     name: &str,
     rig: &mut Rig,
@@ -619,7 +597,6 @@ fn main() {
     let _ = toolbar::EDIT_OFF;
 }
 
-/// The tabs of a compact group and the switcher's list (EL-55, EL-56).
 fn arrangement_events() {
     use lince_content::vocab::{Placed, SwitchEntry, SwitcherEvent};
     use lince_wire::UiEvent;
@@ -802,7 +779,6 @@ fn arrangement_events() {
     let _ = ws;
 }
 
-/// A folder tree in memory: home with 20 entries, and `Projects` with 20,000.
 struct Tree(std::collections::HashMap<std::path::PathBuf, Vec<picker::Entry>>);
 
 impl picker::Folders for Tree {

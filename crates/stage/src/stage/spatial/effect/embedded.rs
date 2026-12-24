@@ -1,32 +1,3 @@
-//! Effects shown inside an item (render's DR-94; the old `description/shader*`: the `wgsl`
-//! fence's live preview inside a description, its extent, its scheduling under pressure, its
-//! snapshots and its volume mode).
-//!
-//! An embedded preview is an effect view like an item's, with two differences: its image is
-//! sized from a box inside the item instead of the item's own, and it is shown through an image
-//! slot of Content's — the one `Image` prims in the item's chunks name — instead of a Surface
-//! prim of the Stage's. So it scrolls, clips and stacks with the content around it, as a picture
-//! or a media stream does (`stage::images`, `stage::media`), and everything else is the effect
-//! path as it is:
-//!
-//! - **its check** on the effects worker, with the findings for Content (`report`);
-//! - **its extent**: the image is the box at the view's scale times the resolution step, each
-//!   side within the effects' limits (`image_size`), a new ring once a new size is steady;
-//! - **its scheduling under pressure**: one slice in flight for all effects, 25 % of the period,
-//!   resolution and rate steps down when its images take too long, back up when they keep up;
-//!   no demand, no work, while its item's row is not in view;
-//! - **a snapshot**: `frozen` draws one image and no more (`Cadence::Frozen`); a program that
-//!   never reads its time is drawn once anyway;
-//! - **the spatial modes**: a volume is marched (`super::super::volume`, behind its own gate); a
-//!   mesh preview on generated geometry, with instances and lighting, is not built.
-//!
-//! It follows one view: the first that showed its item's workspace when it was asked for. A
-//! second output showing the same item shows the same images, drawn for the first one's scale.
-//!
-//! **Gated** (`lince_wire::unvalidated`, path `embedded-effect`): validate on lavapipe
-//! (validation and GPU-assisted validation) before first real-GPU use. With the gate closed a
-//! request is counted as ignored and the slot shows nothing (Content asks for none then).
-
 use super::{Cadence, EffectStats, EffectView};
 use crate::geom::Rect;
 use crate::host::Host;
@@ -39,17 +10,11 @@ use lince_world::effect::EffectMode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// Cumulative measurements for a single-item preview on an isolated Stage.
-/// Sample after the first image and again across the run. The tables cover
-/// the whole Stage; primitive bytes cover Content's initial arena block.
-/// Arm Content's wake during the interval, as a parked consumer would.
 #[derive(Debug, Clone, Copy)]
 pub struct EmbeddedCounters {
     pub images: u64,
-    /// One push shared by all the tiles of a view in a submitted slice.
     pub time_pushes: u64,
     pub primitive_bytes: u64,
-    /// Root, inner and clip records. Excludes the rotating image slot.
     pub item_table_bytes: u64,
     pub surface_table_bytes: u64,
     pub content_transactions: u64,
@@ -76,30 +41,19 @@ impl StageStatus {
     }
 }
 
-/// The largest side of a preview's box, logical px: a request with a larger one is brought to it
-/// (the image's own limits are the effects', `image_size`).
 pub const BOX_MAX: f32 = 4096.0;
-/// The most embedded previews at once; one asked for beyond them shows nothing.
 pub const MOST: usize = 64;
 
-/// Whether embedded previews run in this process: the gate of unvalidated GPU paths is open.
 pub fn embedded_effects() -> bool {
     lince_wire::unvalidated::allows(lince_wire::unvalidated::path::EMBEDDED_EFFECT)
 }
 
-/// `size` as a preview's box: each side a number within 1 to [`BOX_MAX`]; `None` when a side is
-/// not a number or not positive.
 pub fn box_of(size: [f32; 2]) -> Option<[f32; 2]> {
     (size[0].is_finite() && size[1].is_finite() && size[0] > 0.0 && size[1] > 0.0)
         .then(|| [size[0].clamp(1.0, BOX_MAX), size[1].clamp(1.0, BOX_MAX)])
 }
 
 impl<H: Host> Stage<H> {
-    /// `ShellRequest::EffectPreview`: image slot `slot` (one of Content's) shows the images of the
-    /// effect `source` from now on, sized for a box of `size` logical px inside `item`; `steps`
-    /// 16, 32 or 64 marches it as a volume, 0 is a flat effect; `frozen` draws one image. Asked
-    /// again for a slot that shows one, it changes its program, its box and its cadence. Whether
-    /// the slot shows an effect after the call.
     #[allow(
         clippy::too_many_arguments,
         reason = "the slot's item, program, box, cadence and report"
@@ -250,9 +204,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The embedded preview in image slot `slot` ends (`ShellRequest::DropImage`): the slot names
-    /// nothing, its ring retires past the frames and the slice that may read it. Whether there
-    /// was one. One branch when no effect is shown.
     pub(crate) fn hide_embedded_effect(&mut self, slot: u32) -> bool {
         if self.spatial.effects.views.is_empty() {
             return false;
@@ -273,7 +224,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// The embedded previews shown now: each slot with its item (tests, probes).
     pub fn embedded_effects_shown(&self) -> Vec<(u32, ItemId)> {
         self.spatial
             .effects

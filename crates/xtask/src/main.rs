@@ -331,9 +331,6 @@ fn checked(command: &mut Command) -> Result<()> {
     }
 }
 
-/// The interface's cases, by the driver (`lince-interface drive --suite`): the bundled cases of the
-/// selection, the mandatory Protein case first, each in a process of its own on a temporary data
-/// directory and Cell, on the Stage's null host (no GPU, no window).
 fn test_interface(selection: &str) -> Result<()> {
     checked(cargo_command().args([
         "run",

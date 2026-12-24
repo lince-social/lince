@@ -1,20 +1,3 @@
-//! An operating point attached to a terminal (Package, "Attach an operating point to J1.2 using
-//! 13. A topology or resistance edit invalidates the generated circuit result. A purely
-//! mechanical cutout change leaves an ideal electrical result current. A physical model that read
-//! the changed geometry needs a new run.").
-//!
-//! `Attach operating point` keeps the last reading on the selected terminal with the digests of
-//! what it read: the sheet (topology and values), the bench's contact table, the board and the
-//! mechanical sources. `Attached result` compares those digests with the project now and asks
-//! [`lince_ailuros_project::study::invalidates`] what the change does:
-//!
-//! - a sheet edit, or a contact-table edit for an As wired reading, is a topology or value change:
-//!   the result is **stale**;
-//! - a board edit is a geometry change the As routed extraction read: that result **needs a new
-//!   run**, while an ideal As drawn or As wired result stays **current**;
-//! - a mechanical edit alone (a cutout, a fillet) leaves the result **current**: no reading here
-//!   reads mechanical geometry.
-
 use std::collections::BTreeMap;
 
 use lince_ailuros_project::bench::Which;
@@ -23,21 +6,15 @@ use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef, Quantity}
 use lince_ailuros_project::session::{Session, Staged, sha256_hex};
 use lince_ailuros_project::study::{Change, Invalidation, invalidates};
 
-/// The digests of what a reading can depend on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Digests {
-    /// `electronics/` schematic sources and symbol libraries: topology and values.
     pub(crate) sheet: String,
-    /// `bench/`: the prototype's contact table, what As wired reads.
     pub(crate) bench: String,
-    /// `electronics/` boards: the copper As routed extracts.
     pub(crate) board: String,
-    /// `mechanical/`: housings, cutouts, parts.
     pub(crate) mechanical: String,
 }
 
 impl Digests {
-    /// The digests of `sources` now.
     pub(crate) fn of(sources: &BTreeMap<String, Staged>) -> Digests {
         let over = |keep: &dyn Fn(&str) -> bool| {
             let joined: String = sources
@@ -59,20 +36,15 @@ impl Digests {
     }
 }
 
-/// A reading attached to a terminal, with what it read.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Attached {
-    /// The terminal it is attached to.
     pub(crate) at: ObjectRef,
-    /// The result's own reference.
     pub(crate) result: ObjectRef,
     pub(crate) reading: Quantity,
     pub(crate) which: Which,
     pub(crate) read: Digests,
 }
 
-/// What has changed since `attached` was taken, as a study change, or `None` when nothing it
-/// could depend on did.
 pub(crate) fn change(attached: &Attached, now: &Digests) -> Option<(Change, &'static str)> {
     let results = vec![attached.result.clone()];
     let at = attached.at.clone();
@@ -120,7 +92,6 @@ pub(crate) fn change(attached: &Attached, now: &Digests) -> Option<(Change, &'st
     None
 }
 
-/// `Attached result`: the attached reading and whether it still covers its inputs.
 pub(crate) fn text(attached: &Attached, now: &Digests) -> String {
     let head = format!(
         "{} on {} ({})",
@@ -153,8 +124,6 @@ pub(crate) fn text(attached: &Attached, now: &Digests) -> String {
     }
 }
 
-/// The project keeps a link to one immutable trace. Changing the selected pin,
-/// the implementation switch, or the latest run cannot change this link.
 const POINT: &str = "experiments/attached-point.link.json";
 const SCHEMA: &str = "ailuros.attached-operating-point/1";
 
@@ -174,7 +143,6 @@ fn fingerprint(trace: &selected::Trace) -> Result<String, String> {
 }
 
 impl Prediction {
-    /// Capture from the archived trace, before the next editor action.
     pub(crate) fn capture(session: &Session, id: &str, solved: &selected::Trace) -> Result<Self, String> {
         let trace = selected::traces(session, id)?.into_iter()
             .find(|t| t.run == solved.run && t.inputs == solved.inputs
@@ -191,8 +159,6 @@ impl Prediction {
         })
     }
 
-    /// Resolve the pin from the recipe bytes the solver read, even after an edit
-    /// or reopen. The trace archive validates the original inputs and producer.
     fn resolve(&self, session: &Session) -> Result<Observation, String> {
         if self.schema != SCHEMA {
             return Err("unknown operating point link schema".to_owned());
@@ -321,8 +287,6 @@ mod tests {
         }
     }
 
-    /// Package line 152: a sheet edit makes the result stale, a cutout leaves it current, and a
-    /// board edit leaves an ideal result current while the As routed result needs a new run.
     #[test]
     fn each_edit_does_to_the_attached_result_what_it_reached() {
         let drawn = attached(Which::AsDrawn);

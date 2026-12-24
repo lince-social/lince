@@ -1,5 +1,3 @@
-//! Filtering and status rows shared by Calendar and Schedule forecasts.
-
 use std::mem::take;
 
 use nucleus::{DecimalValue, projection::Status};
@@ -11,7 +9,6 @@ pub(super) fn status_row(status: &Status, timezone: &str) -> Value {
     json!({ "uid": "projection-status", "kind": "projection-status", "status": status, "timezone": timezone })
 }
 
-/// Separates the forecast quantity filters from the Record candidate filters.
 pub(super) fn split(filters: &mut Vec<Predicate>) -> Option<Vec<Predicate>> {
     let mut quantities = Vec::new();
     for predicate in take(filters) {

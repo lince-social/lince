@@ -1,5 +1,3 @@
-//! Pinned timezone resolution and conservative calendar interval attestation.
-
 use std::num::NonZeroU64;
 
 use super::{MAX_TZDB_ARTIFACT_BYTES, TimeZoneArtifact, TimeZoneDefinition};
@@ -22,11 +20,6 @@ impl ArtifactTimeZoneProvider {
         Ok(Self { artifact, revision })
     }
 
-    /// Loads a canonical artifact and derives its content-addressed revision.
-    ///
-    /// # Errors
-    ///
-    /// Rejects malformed artifacts, noncanonical JSON, and bytes outside the size limit.
     pub fn from_canonical_bytes(bytes: &[u8]) -> Result<Self, KarmaBoundaryError> {
         if bytes.is_empty() || bytes.len() > MAX_TZDB_ARTIFACT_BYTES {
             return Err(KarmaBoundaryError::invalid_definition(format!(

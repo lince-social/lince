@@ -1,5 +1,3 @@
-//! `detail_scope`, `nested_detail` and the `ailuros.fidelity/1` document, on Blink's own policy.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::RevisionId;
@@ -9,7 +7,6 @@ use lince_ailuros_project::fidelity::{
 };
 use lince_network_solver::domains::Domain;
 
-/// The policy from Blink, quoted byte for byte.
 const POLICY: &str = r#"{
   "schema": "ailuros.fidelity/1",
   "scope": ["home", "hall", "lamp-01"],
@@ -57,7 +54,6 @@ fn policy(scope_parts: &[&str], alternative: &str, selection: Selection, outputs
     }
 }
 
-/// The Blink policy reads and writes back byte for byte, field order included.
 #[test]
 fn blink_policy_round_trips_byte_exactly() {
     let (read, unfamiliar) = Policy::read(POLICY.as_bytes()).expect("the Record's policy reads");
@@ -79,7 +75,6 @@ fn blink_policy_round_trips_byte_exactly() {
     assert_eq!(domain_of("electrical"), Some(Domain::Electrical));
 }
 
-/// An unfamiliar member survives reopen, with an explanation and its bytes unchanged.
 #[test]
 fn unfamiliar_entry_survives_reopen() {
     let extended = POLICY.replace(
@@ -118,10 +113,6 @@ fn unfamiliar_entry_survives_reopen() {
     );
 }
 
-/// `detail_scope`: 256 placements of one shared lamp with inherited timer defaults and one
-/// explicit exception. Changing one override leaves another copy, an unrelated domain and the
-/// selected view alone; the 64th override on one placement is accepted and the 65th refused with
-/// every existing choice preserved.
 #[test]
 fn detail_scope() {
     let scene_default = policy(&[], "timed-light", Selection::Automatic, &["light"]);
@@ -265,8 +256,6 @@ fn paths_as_str(path: &[String]) -> Vec<&str> {
     path.iter().map(String::as_str).collect()
 }
 
-/// Demand comes from every active consumer, and a substitute missing a required output is
-/// refused: the output is unavailable, not zero.
 #[test]
 fn replaceable_refuses_a_missing_output() {
     let consumers = vec![
@@ -332,7 +321,6 @@ fn replaceable_refuses_a_missing_output() {
     );
 }
 
-/// A changed source expires the comparison and offers the three ways forward.
 #[test]
 fn a_changed_source_expires_the_comparison() {
     let mut history = History {
@@ -375,15 +363,6 @@ fn a_changed_source_expires_the_comparison() {
 }
 
 
-/// `nested_detail`: a room, two identical fixtures and a lamp in each, inexpensive light behavior
-/// in both, and a current requested inside just one lamp.
-///
-/// From Behavior.lingua, "Give one device several behaviors": expand only the necessary parents
-/// and coupled electrical group; check that no parent still supplies the same output and that
-/// nothing duplicates the load; walk from the requested output toward its dependencies and stop
-/// at the first selected model that can satisfy them; release the request and restore the
-/// inherited choice; and keep the original child models available when a builder enters the
-/// assembly.
 #[test]
 fn nested_detail() {
     let room = scope(&["home", "room"]);
@@ -702,9 +681,6 @@ fn nested_detail() {
     );
 }
 
-/// Fidelity line 47: demand is resolved through what producing an output reads, until stable; a
-/// coupled group is required as one unit; the reverse index names who needs each output; owners
-/// in conflict are refused before dispatch; and two copies of one definition share nothing.
 #[test]
 fn demand_resolves_through_dependencies_coupled_groups_and_a_reverse_index() {
     use lince_ailuros_project::fidelity::{Consumer, Dependencies, resolve_demand};

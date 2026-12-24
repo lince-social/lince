@@ -1,20 +1,6 @@
-//! The Laboratory's fidelity handoff bench (Workspace stage 074): circuit fidelity changed during
-//! a running event (`lince_network_solver::transition`), at an accepted simulation boundary.
-//!
-//! An RC timer (1 kΩ, 1 µF, 5 V, a deadline at 600 µs) is switched from the detailed network to
-//! its reduced first-order model during the pulse and back again, against an uninterrupted
-//! detailed reference: the boundary (time, capacitor voltage, pending deadline, revision and
-//! writer) is recorded at each handoff, the voltage is the same on both sides of it, a stale
-//! boundary and an unaffordable budget are refused, the deadline is delivered once and the end
-//! agrees with the reference; the timer is the case with nothing to save. A PWM drive on an RL
-//! load is switched to its cycle-averaged model and the integration work saved is reported; a
-//! carrier too slow for the averaged model is refused (a pinned model or a restart stays the
-//! caller's choice).
-
 use lince_network_solver::Error;
 use lince_network_solver::transition::{Boundary, Fidelity, Load, Occurrence};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Fidelity handoff";
 
 const WRITER: u64 = 7;
@@ -57,7 +43,6 @@ fn pwm(ohms: f64, load: Load) -> Result<Occurrence, Error> {
     Occurrence::new(WRITER, REVISION, ohms, 5.0, load, 10_000, 4_000, None)
 }
 
-/// "Fidelity handoff": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let mut out = Vec::new();
     match run(&mut out) {

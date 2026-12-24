@@ -1,5 +1,3 @@
-//! Speech is transcribed once per selected local model per utterance. Every
-//! Fiote keeps a separate, bounded transcript of only its permitted inputs.
 use super::{
     Choice, Duration, Host, Input, Instant, Listen, ModelId, Output, Pictures, Trigger, endpoint,
     model, mpsc, requires_recognition, watch,

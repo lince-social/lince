@@ -23,8 +23,6 @@ pub struct Horizon {
     pub validation: Option<Errors>,
     pub test: Option<Errors>,
     pub stress: Option<Errors>,
-    /// Absolute residuals at the empirical 95th percentile on validation
-    /// windows. These are diagnostics, not guaranteed safety bounds.
     pub radius: Option<Vec<f64>>,
     pub validation_episodes: usize,
 }

@@ -1,5 +1,3 @@
-//! Recover the actual shell request emitted by Content. Compare to the
-//! independent native wire shape without opening a real application window.
 use super::*;
 use lince_wire::{Placed, ShellRequest as Shell, screen::{CameraOp,ScreenPin,Visible}};
 

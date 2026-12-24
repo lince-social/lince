@@ -1,9 +1,3 @@
-//! The ontology's remaining forms (B-31, round 3): publishing and packages (O27–O36) on the
-//! Vocabularies tab; terminology contexts and wording choices, a distinct meaning, a meaning's
-//! uses, the display language (O51, O56, O58, O62, O63) and feature meanings (O64) on the Terms
-//! tab. Changes are actions; every inspection is a query whose rows are its result (O72 changed),
-//! shown under the form that asked.
-
 use super::{CHOOSE_CONCEPT, CHOOSE_LINGUA, NAME_RULE, O, say};
 use crate::kit;
 use crate::outbox::Action;
@@ -16,11 +10,9 @@ use lince_content::world::World;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Characters typed or pasted into the package field (O36); text the component writes may be longer.
 pub const PACKAGE_TYPED: usize = 4096;
 pub const RESERVED: &str = "Create a named Vocabulary to publish your collection; the private Local home and built-in Lince Vocabulary have reserved identities";
 pub const CHOOSE_PUBLISHED: &str = "Choose a published Vocabulary";
-/// The features a meaning can stand for (O64), "assignment" first.
 pub const FEATURES: [&str; 21] = [
     "assignment",
     "containment",
@@ -44,7 +36,6 @@ pub const FEATURES: [&str; 21] = [
     "recording",
     "transcript",
 ];
-/// The fields an inspection's rows carry.
 const INSPECT_FIELDS: [&str; 15] = [
     "kind",
     "name",
@@ -63,7 +54,6 @@ const INSPECT_FIELDS: [&str; 15] = [
     "visibility",
 ];
 
-/// A text field of an inspection row.
 fn t(w: &mut World, r: RecordId, name: &str) -> Arc<str> {
     w.schema
         .id(name)
@@ -76,7 +66,6 @@ fn flag(w: &mut World, r: RecordId, name: &str) -> bool {
         .is_some_and(|f| w.cell(r, f) == Value::Bool(true))
 }
 
-/// Opens `query` on `sub` (the older one ended), or only ends it.
 pub(super) fn ask(w: &mut World, sub: SubId, query: Option<BoardQuery>, fields: &[&str]) {
     crate::threads::unsubscribe(w, sub);
     if let Some(q) = query {
@@ -94,7 +83,6 @@ pub(super) fn ask(w: &mut World, sub: SubId, query: Option<BoardQuery>, fields: 
     }
 }
 
-/// The rows of `sub`, as Records.
 pub(super) fn rows(w: &mut World, sub: SubId) -> Vec<RecordId> {
     let keys = w.sub_keys(sub);
     let recs = w
@@ -108,7 +96,6 @@ pub(super) fn rows(w: &mut World, sub: SubId) -> Vec<RecordId> {
         .collect()
 }
 
-/// What an inspection row says, by its kind.
 fn line(w: &mut World, r: RecordId) -> Option<String> {
     let kind = t(w, r, "kind");
     Some(match &*kind {
@@ -175,8 +162,6 @@ fn line(w: &mut World, r: RecordId) -> Option<String> {
     })
 }
 
-/// The result of the inspection on `sub`, under `parent`: its lines, the backend's refusal, or
-/// nothing yet.
 pub(super) fn result(w: &mut World, parent: NodeIdx, sub: SubId, name: &str) {
     let slot = w.node(
         parent,
@@ -206,7 +191,6 @@ pub(super) fn result(w: &mut World, parent: NodeIdx, sub: SubId, name: &str) {
     });
 }
 
-/// Publishing and packages (O27–O36), under the Vocabularies tab's list.
 pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let (pubs, inspect) = (w.own_sub(), w.own_sub());
     w.on_cleanup(move |w| {
@@ -415,8 +399,6 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
 }
 
-/// The Terms tab's first rows (O63): "Terminology context" ("General" at first), then "Use
-/// context" and "Inspect my choices". Returns the subscription the tab's inspections answer on.
 pub(super) fn context(w: &mut World, body: NodeIdx, o: &Rc<O>) -> SubId {
     let inspect = w.own_sub();
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, inspect));
@@ -460,7 +442,6 @@ fn concept(w: &World, o: &O) -> Option<RecordId> {
     w.peek(o.st.concept).flatten()
 }
 
-/// "Create meaning" (O56): a distinct source meaning in the chosen Vocabulary.
 pub(super) fn create_meaning(
     w: &mut World,
     acts: NodeIdx,
@@ -498,7 +479,6 @@ pub(super) fn create_meaning(
     });
 }
 
-/// "Inspect meaning" (O58): the chosen Concept's meaning and uses, on `inspect`.
 pub(super) fn inspect_meaning(w: &mut World, acts: NodeIdx, o: &Rc<O>, inspect: SubId) {
     let o2 = o.clone();
     kit::button(
@@ -517,8 +497,6 @@ pub(super) fn inspect_meaning(w: &mut World, acts: NodeIdx, o: &Rc<O>, inspect: 
     );
 }
 
-/// The wording buttons (O51, O62): the display language, the context's and the entered wording,
-/// hiding and showing a source term, the original and the automatic wording.
 pub(super) fn wording(w: &mut World, acts: NodeIdx, o: &Rc<O>, term: NodeIdx, lang: NodeIdx) {
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::UseDisplayLanguage), move |w| {
@@ -616,8 +594,6 @@ pub(super) fn wording(w: &mut World, acts: NodeIdx, o: &Rc<O>, term: NodeIdx, la
     );
 }
 
-/// Feature meanings (O64): a feature's accepted meanings, a reviewed preview of a change and its
-/// application.
 pub(super) fn features(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let (inspect, preview) = (w.own_sub(), w.own_sub());
     w.on_cleanup(move |w| {

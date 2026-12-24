@@ -1,15 +1,3 @@
-//! The Source view (SV1–SV86): a canvas item that opens a source — a Lingua publication with the
-//! documents it imports, a folder of them, a text file — shows its Records as an outline of
-//! documents, lets the user read them and follows their links.
-//!
-//! Its data is the backend's answer to one run (`runs::InsightRun::OpenSource`), kept apart from
-//! the rows with what is open in the outline; the outline is one virtual list over the lines that
-//! state gives (`outline::lines`), so only the rows in view exist and a toggle changes its own
-//! rows (SV26, SV27). What a reference turns out to be decides what opens: a source is browsed
-//! here; a Record of this Cell, a web page, another source or a file are named events the Program
-//! hears (`05e` §10), never direct calls. The view only reads (SV6): previews with inputs,
-//! importing and the folder actions are the Sync Castle's "Sources" section.
-
 use crate::outline::{self, Line, Preview};
 use crate::runs::{InsightRun, SourceAnswer};
 use lince_content::bus::MutationId;
@@ -27,9 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The view's default size (SV1).
 pub const SIZE: [f32; 2] = [680.0, 720.0];
-/// The longest address (SV2), and the longest one saved (SV81).
 pub const MAX_ADDRESS_CHARS: usize = 4_096;
 pub const MAX_SAVED_BYTES: usize = 8_192;
 
@@ -37,51 +23,32 @@ pub const CAPTION: &str = "Source file, folder or URI";
 pub const HINT: &str = "Open a source or follow a Record reference.";
 pub const WORKING: &str = "Working…";
 pub const READY: &str = "Ready.";
-/// The outline's greatest height (the old view's bounded body).
 const BODY_MAX: f32 = 340.0;
 
-/// Emitted to open another source in a view of its own (SV29, SV75): the payload is its address
-/// (`Arc<str>`). The Program places a new Source view that opens it.
 pub const OPEN_SOURCE: &str = "open-source";
-/// The authored Bones and landmarks lesson opens the registered left arm.
-/// Only the event crosses into the model. No observation returns to the source.
 pub const SHOULDER_BONES: &str = "r_7G6SQ2VAXNX6WZ2Z9RRR883VQA";
 pub const OPEN_SHOULDER: &str = "open-shoulder-lesson";
-/// Emitted when a reference is a Record of this Cell (SV10, SV34): the payload is its uid
-/// (`Arc<str>`). The Program opens the Record's full view.
 pub const OPEN_RECORD_UID: &str = "open-record-uid";
-/// Emitted when a reference is a web page (SV12): the payload is its address (`Arc<str>`).
 pub const OPEN_LINK: &str = "open-link";
-/// Emitted when a reference is a media file (SV56–SV58): the payload is the resource as JSON text
-/// (`Arc<str>`), for the media components.
 pub const OPEN_RESOURCE: &str = "open-resource";
 
-/// A Source view's settings (SV81): the address it shows. `open`: open it when the view is first
-/// built (a view made by following a reference); a restored view waits for "Open source" (SV83).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SourceDef {
     pub address: Arc<str>,
     pub open: bool,
 }
 
-/// What a Source view keeps apart from its rows.
 struct Kept {
-    /// The address last opened or restored: what is saved.
     address: Signal<Arc<str>>,
-    /// The field's text while its rows are not built, and the field while they are.
     typed: RefCell<Arc<str>>,
     field: Cell<NodeIdx>,
     status: Signal<Arc<str>>,
-    /// The backend's answer being browsed.
     data: Signal<Option<Rc<J>>>,
     outline: Signal<Rc<outline::State>>,
-    /// The request that is out: an older one's answer is ignored (SV18).
     run: Cell<Option<MutationId>>,
-    /// Still to be opened when first built.
     open: Cell<bool>,
 }
 
-/// The Source views' kept state, by item.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
@@ -109,7 +76,6 @@ impl Store {
         })
     }
 
-    /// The settings to save (SV81); an address over the limit is not saved.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<SourceDef> {
         let k = self.kept.get(w, item)?;
         let address = w.peek(k.address)?;
@@ -132,7 +98,6 @@ fn say(w: &mut World, k: &Kept, text: &str) {
     w.set(k.status, Arc::from(text));
 }
 
-/// A refusal's plain reason: without the backend's kind in front.
 pub(crate) fn plain(reason: &str) -> &str {
     ["invalid-input: ", "forbidden: ", "conflict: ", "store: "]
         .iter()
@@ -140,7 +105,6 @@ pub(crate) fn plain(reason: &str) -> &str {
         .unwrap_or(reason)
 }
 
-/// Opens `address` in the view (SV7–SV18): a new request replaces an unanswered one.
 fn open(w: &mut World, item: ItemId, k: &Rc<Kept>, address: &str) {
     let address = address.trim();
     if address.is_empty() {
@@ -179,7 +143,6 @@ fn open(w: &mut World, item: ItemId, k: &Rc<Kept>, address: &str) {
     });
 }
 
-/// What the backend answered (SV10–SV15): a source to browse, or something another component shows.
 fn answered(w: &mut World, item: ItemId, k: &Rc<Kept>, data: &J) {
     let scope = w
         .items
@@ -242,7 +205,6 @@ fn change(w: &mut World, k: &Kept, f: impl FnOnce(&mut outline::State)) {
     w.set(k.outline, Rc::new(state));
 }
 
-/// One line's rows under `row`.
 fn line_rows(w: &mut World, row: NodeIdx, item: ItemId, k: &Rc<Kept>, line: Line) {
     let scope = w.current_scope();
     match line {
@@ -365,10 +327,6 @@ fn line_rows(w: &mut World, row: NodeIdx, item: ItemId, k: &Rc<Kept>, line: Line
     }
 }
 
-/// A Record's media block (SV35, SV60–SV64): "{title} · {media type}", "Open source" (the
-/// reference in its own component, as `open-resource`), and the embedded media card when the media
-/// components are installed (`lince_component_hosts::EmbeddedResource`: the player, the picture or the
-/// model, with its own controls), else the reference's preview picture.
 pub(crate) fn media_block(w: &mut World, row: NodeIdx, label: &str, resource: Arc<str>) {
     let scope = w.current_scope();
     let block = look::column(w, row, 4.0);
@@ -386,7 +344,6 @@ pub(crate) fn media_block(w: &mut World, row: NodeIdx, label: &str, resource: Ar
     }
 }
 
-/// The Source view's builder.
 pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let k = store.kept(w, item, &def);

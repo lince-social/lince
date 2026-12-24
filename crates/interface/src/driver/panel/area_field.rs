@@ -1,7 +1,3 @@
-//! Stage 127: an Area's physical force law, a uniform in-plane acceleration in the Area's own
-//! axes with an explicit metre calibration, on a world stepped on its own. An eligible body
-//! inside the Area and one outside it; the binding is made, turned with the Area and taken back;
-//! the readout shows both trajectories, which body is awake and the acceleration applied.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -15,11 +11,9 @@ use lince_wire::AreaAcceleration;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 const AREA: u32 = 9;
-/// The Record both bodies show, which the Area's filter selects.
 const RECORD: u64 = 7;
 const BODIES: [(u32, f64, &str); 2] =
     [(1, 0.0, "Inside the Area"), (2, 1000.0, "Outside the Area")];
-/// The calibration: canvas units to the metre.
 const UNITS_PER_METRE: f64 = 100.0;
 const STEPS: usize = 12;
 

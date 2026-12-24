@@ -1,6 +1,3 @@
-//! A power-to-temperature comparison never silently becomes a live
-//! feedback controller. Review the proposed return edge, then put the
-//! resistance law and the insulated capacity in the same Newton system.
 use super::{Fmu, Mapping, NS_MS, Settings, Trace};
 use crate::fmi::{Causality, Feedthrough};
 use lince_network_solver::{
@@ -38,8 +35,6 @@ pub fn inspect(model: &Fmu, map: &Mapping) -> Result<String, String> {
     }
 }
 
-/// A reviewed, bounded experiment with no worker, callback or sampled
-/// return edge. Only the six complete one-way comparisons admit it.
 pub struct Reviewed {
     alpha: f64,
     held: Trace,
@@ -55,7 +50,6 @@ impl Reviewed {
         Self::evidence(runs, alpha)
     }
 
-    /// Recheck a retained solution without the model or any live solver.
     pub fn audit(runs: &[&Trace], alpha: f64, result: &Feedback) -> Result<(), String> {
         Self::evidence(runs, alpha)?.verify(result)
     }
@@ -110,8 +104,6 @@ impl Reviewed {
         Ok(answer)
     }
 
-    /// Independent solution for this one current-driven insulated body.
-    /// The reference clock stops accumulating heat exactly at switch off.
     pub fn verify(&self, result: &Feedback) -> Result<(), String> {
         for (record, trace) in [
             (&result.held, &self.held),

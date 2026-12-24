@@ -1,5 +1,3 @@
-//! Adds local controls and loan status after Transfer sorting and truncation.
-
 use super::{
     application, hierarchy::TransferOutput, remote_delivery::disable_remote_transfer_actions,
     viewer::TransferViewer,

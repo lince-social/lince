@@ -1,48 +1,27 @@
-//! Record triggers as a pure decision (`05z` §6, R40–R43).
-//!
-//! A world reports one [`RecordMove`] per settled move of a Record: the Areas it left, the ones
-//! it entered, and every Area it is inside afterwards (a Record is inside while any of its
-//! cards is). [`decide`] turns it into a change request to write through the ordinary edit
-//! path, or a reason to write nothing. It reads the state and changes nothing;
-//! [`TriggerState::commit`] records what was decided. Nothing here depends on the physics
-//! engine (DECISIONS.md D-15).
-
 use lince_wire::{
     AreaId, AreaRules, Change, Conflict, Edge, PauseReason, QuantityOp, RecordKey, Row, Rule,
     TICK_HZ,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-/// The message of a suspension by conflict (`05z` §6).
 pub const CONFLICT_MESSAGE: &str =
     "Property changes inactive. Overlapping Areas request conflicting Record changes.";
-/// The message of a pause by repeated crossings.
 pub const CYCLE_MESSAGE: &str = "Area paused: repeated boundary cycle for this Record. Review the forces and entry/exit changes before resuming.";
-/// Names one rule may hold, concepts and people together (R40).
 pub const MAX_NAMES: usize = 16;
-/// The window of the cycle limit: 10 seconds (R42).
 pub const CYCLE_WINDOW_TICKS: u64 = 10 * TICK_HZ as u64;
-/// Remembered pairs of Area and Record (`05z` §6).
 pub const MEMORY_LIMIT: usize = 4_096;
 
-/// One settled move of one Record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordMove {
     pub tick: u64,
     pub record: RecordKey,
-    /// The card whose move caused it.
     pub row: Row,
-    /// Sorted.
     pub left: Vec<AreaId>,
-    /// Sorted.
     pub entered: Vec<AreaId>,
-    /// Every Area the Record is inside after the move, sorted.
     pub inside: Vec<AreaId>,
-    /// Settled on the release of a held card.
     pub released: bool,
 }
 
-/// Why a rule is not accepted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleError {
     TooManyNames(usize),
@@ -50,7 +29,6 @@ pub enum RuleError {
     DivisionByZero,
 }
 
-/// R40: at most 16 names in all, never one both added and removed, no division by zero.
 pub fn validate_rule(rule: &Rule) -> Result<(), RuleError> {
     let n = rule.assert.len() + rule.retract.len() + rule.assign.len() + rule.unassign.len();
     if n > MAX_NAMES {
@@ -72,23 +50,15 @@ pub fn validate_rule(rule: &Rule) -> Result<(), RuleError> {
     Ok(())
 }
 
-/// What the decision needs to look up.
 pub trait RuleBook {
     fn rules(&self, area: AreaId) -> Option<&AreaRules>;
-    /// The Record matches the Area's change filter. For a Record leaving: whether it was
-    /// eligible while inside (R43).
     fn eligible(&self, area: AreaId, record: RecordKey, edge: Edge) -> bool;
 }
 
-/// Workspace settings of the triggers (R42).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TriggerSettings {
-    /// Applications of the same direction, for one Area and one Record, within the window,
-    /// after which the next pauses the Area: 4 by default, 2–16.
     pub cycle_limit: u32,
-    /// Rule changes that may wait for the backend: 64 by default, 1–64.
     pub pending_limit: u32,
-    /// All rules of the workspace paused.
     pub paused: bool,
     pub window_ticks: u64,
     pub memory_limit: usize,
@@ -116,31 +86,21 @@ impl TriggerSettings {
     }
 }
 
-/// The answer for one move.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Decision {
-    /// No rule fires.
     Nothing,
-    /// Write this change through the edit path.
     Write(Change),
-    /// Nothing is written; every Area involved is suspended with [`CONFLICT_MESSAGE`].
     Suspend {
         areas: Vec<AreaId>,
         conflict: Conflict,
     },
-    /// Nothing is written; the Area is paused until the user resumes it.
     Pause { area: AreaId, reason: PauseReason },
-    /// A change for this Record is still waiting, or the workspace's limit is reached: settle
-    /// this move afterwards (R42, R43).
     Defer,
 }
 
-/// What the triggers of one workspace remember.
 #[derive(Clone, Debug, Default)]
 pub struct TriggerState {
-    /// Ticks of the applied crossings per (Area, Record, direction), within the window.
     history: BTreeMap<(AreaId, RecordKey, Edge), VecDeque<u64>>,
-    /// Records with a change waiting for the backend, and the rules that made it.
     pending: BTreeMap<RecordKey, Vec<(AreaId, Edge)>>,
     paused: BTreeMap<AreaId, PauseReason>,
     suspended: BTreeMap<AreaId, Conflict>,
@@ -166,7 +126,6 @@ fn other(e: Edge) -> Edge {
     }
 }
 
-/// The decision for one move of one Record (R41–R43). Pure: reads `state`, changes nothing.
 pub fn decide(
     state: &TriggerState,
     mv: &RecordMove,
@@ -308,7 +267,6 @@ fn pairs(state: &TriggerState) -> usize {
 }
 
 impl TriggerState {
-    /// Records a decision taken for `mv`.
     pub fn commit(&mut self, mv: &RecordMove, decision: &Decision, settings: &TriggerSettings) {
         self.history.retain(|_, q| {
             while q
@@ -342,8 +300,6 @@ impl TriggerState {
         }
     }
 
-    /// The backend answered for a Record's change. A refusal suspends the Areas whose rules made
-    /// it (R22); the card's value returns on Content's side. Returns those Areas.
     pub fn completed(&mut self, record: RecordKey, accepted: bool) -> Vec<AreaId> {
         let fired = self.pending.remove(&record).unwrap_or_default();
         if accepted {
@@ -358,7 +314,6 @@ impl TriggerState {
         areas
     }
 
-    /// Moves that were deferred and may now be decided, in order.
     pub fn take_ready(&mut self, settings: &TriggerSettings) -> Vec<RecordMove> {
         let mut ready = Vec::new();
         let mut keep = VecDeque::new();
@@ -378,7 +333,6 @@ impl TriggerState {
         ready
     }
 
-    /// The user resumes a paused or suspended Area.
     pub fn resume(&mut self, area: AreaId) {
         self.paused.remove(&area);
         self.suspended.remove(&area);
@@ -444,8 +398,6 @@ mod tests {
         }
     }
 
-    /// The Kanban of `05z` §6: "Todo" (1) sets 0 and retracts "todo" on leaving; "Review" (2)
-    /// sets −4 and asserts "review" on entry.
     fn kanban() -> Book {
         let mut r = HashMap::new();
         r.insert(

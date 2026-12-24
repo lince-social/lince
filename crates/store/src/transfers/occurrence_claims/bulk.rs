@@ -11,7 +11,6 @@ use sqlx::{Row, SqlitePool};
 use super::{ensure_phase4_request_unused, insert_claim, seal_claim, validate_request_key};
 use crate::StoreError;
 
-/// An occurrence and the claim state the actor saw during review.
 #[derive(Debug, Clone)]
 pub struct ReviewedBulkOccurrenceClaim {
     pub occurrence_uid: String,
@@ -22,7 +21,6 @@ pub struct ReviewedBulkOccurrenceClaim {
     pub expected_receipt_claimed: bool,
 }
 
-/// A request to complete the exact set of claims confirmed by the review token.
 #[derive(Debug, Clone)]
 pub struct BulkOccurrenceClaimInput {
     pub idempotency_key: String,
@@ -32,7 +30,6 @@ pub struct BulkOccurrenceClaimInput {
     pub authorization_intent_uid: Option<String>,
 }
 
-/// A validation failure for an item in the reviewed selection.
 #[derive(Debug, Clone)]
 pub struct BulkOccurrenceClaimFailure {
     pub occurrence_uid: String,
@@ -40,14 +37,12 @@ pub struct BulkOccurrenceClaimFailure {
     pub message: String,
 }
 
-/// A committed bulk request and the facts it wrote in ordinal order.
 #[derive(Debug, Clone)]
 pub struct BulkOccurrenceClaimOutcome {
     pub uid: String,
     pub facts: Vec<Fact>,
 }
 
-/// The result of reviewing and applying a bulk occurrence request.
 #[derive(Debug, Clone)]
 pub enum BulkOccurrenceClaimCommit {
     Committed(BulkOccurrenceClaimOutcome),
@@ -77,11 +72,6 @@ async fn bulk_occurrence_claim_outcome(
     Ok(BulkOccurrenceClaimOutcome { uid, facts })
 }
 
-/// Returns the bulk ID, actor ID, and review token for a request key.
-///
-/// # Errors
-///
-/// Returns a storage error if the request cannot be read.
 pub async fn phase6_bulk_request_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -95,12 +85,6 @@ pub async fn phase6_bulk_request_for_request(
     .await
 }
 
-/// Completes every reviewed claim atomically or returns the validation failures.
-///
-/// # Errors
-///
-/// Returns an error for an invalid or conflicting request key, missing
-/// authorization, or a storage failure.
 pub async fn complete_occurrence_claims_bulk<F>(
     pool: &SqlitePool,
     mut input: BulkOccurrenceClaimInput,

@@ -7,9 +7,6 @@ mod request;
 use request::Goal;
 pub(super) use request::Request;
 
-/// A save and a read of the same revision do not replace the verified
-/// sketch. Don't look through another turn, another tool, a failed
-/// operation, a different subject or an intervening workspace change.
 fn prior_sketch(history: &[Message]) -> Option<&Value> {
     let mut revision = None;
     for (i, message) in history.iter().enumerate().rev() {
@@ -47,8 +44,6 @@ fn prior_sketch(history: &[Message]) -> Option<&Value> {
     None
 }
 
-/// The prior turn only selects the tool menu. The current inspection
-/// supplies the revision, placements and words for this turn's writes.
 #[derive(Default)]
 pub(super) struct Wording {
     request: Request,

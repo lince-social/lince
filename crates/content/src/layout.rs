@@ -1,16 +1,3 @@
-//! Content layout (`02c` §6.1–6.2, `05e` §4–6).
-//!
-//! Five linear passes over the marked part of an item's rows: natural width (bottom-up), set
-//! width (top-down), natural height at the known widths (bottom-up), set height, place. Width
-//! is always settled before height, because the height of text depends on its width (L2). A
-//! clean subtree whose assigned size did not change is skipped with everything under it.
-//! Layout never reads where the item is, the camera or a scroll offset (L1), which is why moving,
-//! panning and scrolling never cause layout.
-//!
-//! What layout changes is recorded for painting: a node whose size changed repaints its paint
-//! boundary; a paint boundary that only moved gets a new local transform (no repaint); any
-//! other node that moved repaints its boundary (`02c` pass 5).
-
 use crate::rows::{NodeIdx, NodeKind, dirty};
 use crate::style::{Align, Dir, LayoutStyle, Overflow, Sizing};
 use crate::text::TextLayout;
@@ -18,7 +5,6 @@ use crate::world::World;
 use smallvec::SmallVec;
 use std::sync::Arc;
 
-/// Bits that mean "the natural size below may have changed".
 const MEASURE_BITS: u8 = dirty::MEASURE | dirty::STRUCT | dirty::CHILD;
 
 type Kids = SmallVec<[NodeIdx; 16]>;
@@ -52,8 +38,6 @@ fn is_dirty(w: &World, n: NodeIdx) -> bool {
     w.rows.dirty[n as usize] & MEASURE_BITS != 0
 }
 
-/// The laid-out text of a text node at wrap width `wrap`, cached on the node. A layout that
-/// broke no line serves every width at least as wide as its text.
 pub fn text_layout(w: &mut World, n: NodeIdx, wrap: f32) -> Arc<TextLayout> {
     let Some(td) = w.rows.text.get(&n) else {
         return Arc::new(TextLayout::default());
@@ -88,8 +72,6 @@ pub fn text_layout(w: &mut World, n: NodeIdx, wrap: f32) -> Arc<TextLayout> {
     l
 }
 
-/// A field's natural width (`wrap` none: its text with no soft break taken) or its height at
-/// wrap width `wrap`.
 fn field_measure(w: &mut World, n: NodeIdx, wrap: Option<f32>) -> f32 {
     let World { fields, text, .. } = w;
     match (fields.get_mut(&n), wrap) {
@@ -102,7 +84,6 @@ fn field_measure(w: &mut World, n: NodeIdx, wrap: Option<f32>) -> f32 {
     }
 }
 
-/// Natural width of `n`, cached until something below it changes.
 pub fn nat_w(w: &mut World, n: NodeIdx) -> f32 {
     let i = n as usize;
     let c = w.rows.cache[i];
@@ -153,7 +134,6 @@ fn children_nat_w(w: &mut World, n: NodeIdx, l: &LayoutStyle) -> f32 {
     }
 }
 
-/// Assigns `width` to `n` and distributes its content width to the children.
 pub fn set_w(w: &mut World, n: NodeIdx, width: f32) {
     let i = n as usize;
     let old = w.rows.lbox[i].w;
@@ -281,8 +261,6 @@ pub fn set_w(w: &mut World, n: NodeIdx, width: f32) {
     }
 }
 
-/// The lines of a wrapping row: ranges of children whose widths `ws` fit in `inner` with `gap`
-/// between them (a child wider than a line has a line of its own).
 fn wrap_lines(ws: &[f32], inner: f32, gap: f32) -> SmallVec<[(usize, usize); 8]> {
     let mut out = SmallVec::new();
     let (mut start, mut x) = (0, 0.0);
@@ -301,14 +279,11 @@ fn wrap_lines(ws: &[f32], inner: f32, gap: f32) -> SmallVec<[(usize, usize); 8]>
     out
 }
 
-/// The lines of wrapping row `n` at the widths its children were given.
 fn wrap_lines_of(w: &World, ks: &[NodeIdx], inner: f32, gap: f32) -> SmallVec<[(usize, usize); 8]> {
     let ws: SmallVec<[f32; 16]> = ks.iter().map(|&c| w.rows.lbox[c as usize].w).collect();
     wrap_lines(&ws, inner, gap)
 }
 
-/// Shares `leftover` among the `Fill` children by weight, clamped to their min and max, with
-/// redistribution among the unclamped (at most one round per child, `02c` pass 2).
 fn distribute(
     w: &World,
     ks: &[NodeIdx],
@@ -357,7 +332,6 @@ fn distribute(
     }
 }
 
-/// Natural height of `n` at its assigned width.
 pub fn nat_h(w: &mut World, n: NodeIdx) -> f32 {
     let i = n as usize;
     let width = w.rows.lbox[i].w;
@@ -428,7 +402,6 @@ fn children_nat_h(w: &mut World, n: NodeIdx, l: &LayoutStyle) -> f32 {
     }
 }
 
-/// Assigns `height` to `n` and distributes its content height to the children.
 pub fn set_h(w: &mut World, n: NodeIdx, height: f32) {
     let i = n as usize;
     let old = w.rows.lbox[i].h;
@@ -541,8 +514,6 @@ fn offset(align: Align, free: f32) -> f32 {
     }
 }
 
-/// Positions the children of `n` and records what moved. Visits only dirty or resized nodes,
-/// and clears the layout bits of what it visits.
 pub fn place(w: &mut World, n: NodeIdx, resized: bool) {
     let i = n as usize;
     let was_dirty = is_dirty(w, n);
@@ -649,8 +620,6 @@ pub fn place(w: &mut World, n: NodeIdx, resized: bool) {
     }
 }
 
-/// Moves a node inside its parent. A paint boundary only gets a new local transform; any other
-/// node repaints the boundary that draws it.
 pub fn set_pos(w: &mut World, c: NodeIdx, x: f32, y: f32) {
     let b = &mut w.rows.lbox[c as usize];
     if b.x == x && b.y == y {
@@ -661,8 +630,6 @@ pub fn set_pos(w: &mut World, c: NodeIdx, x: f32, y: f32) {
     w.moved(c);
 }
 
-/// Lays out an item from its root at `size`. An axis whose root style is `Fit` takes the
-/// content's natural size; the other takes the configured size. Returns the root's size.
 pub fn layout_root(w: &mut World, root: NodeIdx, size: [f32; 2]) -> [f32; 2] {
     w.layout_resized.clear();
     let l = style(w, root);
@@ -686,8 +653,6 @@ pub fn layout_root(w: &mut World, root: NodeIdx, size: [f32; 2]) -> [f32; 2] {
     [width, height]
 }
 
-/// Lays out one detached subtree (a list row) at a width; its height is its natural height,
-/// or `height` when given.
 pub fn layout_subtree(w: &mut World, n: NodeIdx, width: f32, height: Option<f32>) -> f32 {
     let saved = std::mem::take(&mut w.layout_resized);
     set_w(w, n, width);
@@ -754,8 +719,6 @@ mod tests {
         }
     }
 
-    /// A wrapping row puts children on a line while they fit, then starts a new line; a Fill child
-    /// takes what is left of its line; lines are `gap[1]` apart.
     #[test]
     fn a_wrapping_row_breaks_lines_and_fills_the_rest_of_a_line() {
         let mut w = crate::world::tests::world();

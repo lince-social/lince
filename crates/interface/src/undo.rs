@@ -1,27 +1,3 @@
-//! Undo and redo in the program (P-71's part 3; `main`'s conditions of round 11).
-//!
-//! The journal keeps a labelled receipt of every user action beside its copy of the saved scene
-//! and applies an undo there, in queue order (P-71). What applied comes back here and is replayed
-//! onto the live state, by persistent id:
-//!
-//! - **On the Stage thread** ([`replay`]): the Stage's share through shell's `Stage::replay`
-//!   (DS-84: positions, sizes, pins, layers, visibility, fills, stacking, a move back to another
-//!   workspace, groups, a member card's override; nothing saved), a removed placement placed
-//!   again through the additions' path with its id, settings and Area, an added one removed with
-//!   `Stage::remove_unsaved`.
-//! - **On Content's thread** ([`apply`]): a placement that came back is declared again, an item
-//!   whose addition was undone is removed (its placement only, never a Record), and the user reads
-//!   what happened in the Program's notice (`notice`): nothing to undo, what changed since and was
-//!   left alone, an undo in a workspace no output shows — with "Show", which opens that workspace.
-//!
-//! The palette names what Undo and Redo would do ("Undo move of 'Kanban'"): the journal keeps
-//! the newest labels current (`Journal::undo_labels`) and the workspace model reads them at the
-//! end of a Content turn (`workspace::set_commands`).
-//!
-//! Scope (`01` §… "undo is per feature"): the scene and its placements. A focused element with its
-//! own undo (a text field, the code editor, a Todo's completion) keeps Ctrl+Z; only an unhandled
-//! one reaches the Stage's command (shell's, coming). Text and Record edits are the Cell's.
-
 use std::collections::HashMap;
 
 use lince_content::world::World;
@@ -33,24 +9,15 @@ use lince_wire::ItemId;
 
 use crate::adding::NewItem;
 
-/// What the Stage thread replayed, and what Content does with the rest.
 #[derive(Debug, Default)]
 pub struct Replay {
-    /// Placements placed again (a removal undone), each with its Stage workspace and item, for
-    /// Content to declare.
     pub placed: Vec<(NewItem, u8, ItemId)>,
-    /// Items whose addition was undone, for Content to remove (the Stage saved nothing).
     pub removed: Vec<ItemId>,
-    /// Ops kept in the saved scene but not replayed live (settings, workspaces' own values, 3D
-    /// records): they show from the next start.
     pub later: usize,
-    /// Some change showed on an output; the canvas workspaces the changes touched.
     pub shown: bool,
     pub workspaces: Vec<u8>,
 }
 
-/// Every saved placement the Stage holds, by persistent id: its item (a reveal's trigger among
-/// them).
 fn items_by_pid<H: Host>(stage: &Stage<H>) -> HashMap<Pid, ItemId> {
     let pl = &stage.shell().placements;
     (0..pl.len() as usize)
@@ -61,11 +28,6 @@ fn items_by_pid<H: Host>(stage: &Stage<H>) -> HashMap<Pid, ItemId> {
         .collect()
 }
 
-/// Replays `ops` (an undo's applied inverse, in order) onto the Stage, as shell's DS-84 orders it:
-/// `Stage::replay` over the whole list, then the Program's share in order — a removed placement
-/// placed again through the additions' path (in the Stage workspace `stage_of` maps its saved
-/// workspace to), an added one removed with nothing saved — then the Stage's ops that named a
-/// placement it lacked, again.
 pub fn replay<H: Host>(
     stage: &mut Stage<H>,
     stage_of: &dyn Fn(Pid) -> Option<u8>,
@@ -139,9 +101,6 @@ pub fn replay<H: Host>(
     out
 }
 
-/// The notices of an undo (`redo`: a redo) of `label` that left `conflicts` ops alone and touched
-/// `hidden` (the names of the touched workspaces no output shows); `None` for nothing to undo.
-/// Each line with whether it is the one that names where it happened (it offers "Show").
 pub fn notices(
     undone: Option<(&str, usize)>,
     redo: bool,
@@ -194,8 +153,6 @@ pub fn notices(
     out
 }
 
-/// Says an undo's notices in order; the line that names a workspace no output shows offers
-/// "Show", which shows `show` (the first such workspace, by its Stage workspace) on the canvas.
 fn say(w: &mut World, lines: Vec<(String, bool)>, show: Option<u8>) {
     for (line, names_where) in lines {
         match show.filter(|_| names_where) {
@@ -210,9 +167,6 @@ fn say(w: &mut World, lines: Vec<(String, bool)>, show: Option<u8>) {
     }
 }
 
-/// On Content's thread: what the Stage replayed, carried on — placements back declared, items
-/// whose addition was undone removed (their placements only, never a Record) — and what the user
-/// reads: nothing to undo, what was left alone, an undo in a workspace no output shows.
 pub fn apply(w: &mut World, undone: Option<(Replay, std::sync::Arc<str>, usize)>, redo: bool) {
     let Some((replay, label, conflicts)) = undone else {
         say(w, notices(None, redo, &[], 0), None);
@@ -293,9 +247,6 @@ mod tests {
         );
     }
 
-    /// On the null Stage, in shell's order (DS-84): an undone addition goes with nothing saved and
-    /// its item comes back for Content; an undone removal is placed again with its id, and an op
-    /// naming it that came before it in the list applies once it is placed.
     #[test]
     fn an_addition_and_a_removal_are_replayed_in_shells_order() {
         use lince_scene::{Content, NewPlacement, Placement, PlacementValue, WorldPos, ZAt};
@@ -368,8 +319,6 @@ mod tests {
 mod content_tests {
     use super::*;
 
-    /// On Content's side: an undone addition removes the item (its placement, never its Record:
-    /// `main`'s condition 2), an undo the user sees says nothing, and nothing to redo is said.
     #[test]
     fn content_removes_an_undone_addition_and_says_when_there_was_nothing() {
         use lince_content::harness::{StageDouble, headless_content};

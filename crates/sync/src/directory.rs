@@ -1,5 +1,3 @@
-//! Saved directory bindings and the primary flat-file export: the old Sync Castle's "Personal
-//! folder" (`native/sync_castle.rs`) and "Folder syncs" (`sync_castle/directories.rs`).
 use super::*;
 use lince_controls::dropdown::{self, DropdownDef};
 
@@ -30,13 +28,11 @@ pub enum Command {
     },
     Remove(String),
 }
-/// A directory action spans its column and carries the label as its name.
 fn action(w: &mut W, p: Node, label: &str, f: impl Fn(&mut W) + 'static) -> Node {
     let n = look::button(w, p, label, f);
     w.set_visual(n, look::control_visual());
     n
 }
-/// The old names of the two formats.
 fn format_name(format: &str) -> &'static str {
     if format == "markdown" {
         "Markdown (.md)"
@@ -44,7 +40,6 @@ fn format_name(format: &str) -> &'static str {
         ".lingua"
     }
 }
-/// What the old Castle said of the personal folder (`config_status`).
 fn config_status(cfg: &Value) -> &'static str {
     if cfg["enabled"] != true {
         "Stopped"
@@ -54,9 +49,6 @@ fn config_status(cfg: &Value) -> &'static str {
         "Running"
     }
 }
-/// The old directory editor's place, picker-only: the editor's box (16 px Ink, padding 4, the
-/// accent border) showing the folder, its tooltip the old one; a press opens the folder picker
-/// (grants only: nothing here names a path to the Program).
 fn folder_box(
     w: &mut W,
     parent: Node,
@@ -121,17 +113,11 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut W, body: Node) {
     });
     sections(p, w, body, snap, generation);
 }
-/// The two sections over `snap`, the Program's directory data; "Reload settings" counts
-/// `generation` up.
 fn sections(p: &Rc<Panel>, w: &mut W, body: Node, snap: Signal<Value>, generation: Signal<u32>) {
     personal(p, w, body, snap, generation);
     folders(p, w, body, snap);
 }
 
-/// "File sync: on / off"; while on, the old controls: the chosen Protein (16 px), the choices of
-/// Protein, "Directory" and its folder, the format and its two buttons, "Save directory"; then
-/// "Reload settings" and the 14 px status. The choices are a draft kept across the data's updates
-/// until saved or reloaded, as the old Castle kept them.
 fn personal(p: &Rc<Panel>, w: &mut W, body: Node, snap: Signal<Value>, generation: Signal<u32>) {
     let loaded = w.signal(false);
     let protein = w.signal(String::new());
@@ -245,9 +231,6 @@ fn personal(p: &Rc<Panel>, w: &mut W, body: Node, snap: Signal<Value>, generatio
     );
 }
 
-/// The old "Folder syncs": the 18 px heading, "Add folder sync", the 13 px status, each binding
-/// ("name · state" at 16 px, its directory and "format · File origin …" at 13 px, five conflicts,
-/// Edit, Start or Stop, Remove with its confirmation) and the editor under them.
 fn folders(p: &Rc<Panel>, w: &mut W, body: Node, snap: Signal<Value>) {
     let part = look::stack(w, body);
     section(w, part, "Folder syncs");
@@ -491,8 +474,6 @@ mod tests {
     use crate::organ::testing::double;
     use serde_json::json;
 
-    /// The old personal folder: off, its switch alone; on, the Protein, the directory, the format
-    /// and "Save directory", the status saying what is missing.
     #[test]
     fn the_personal_folder_switch_shows_the_old_controls_while_on() {
         let kept = Rc::new(Cell::new(None::<Signal<Value>>));

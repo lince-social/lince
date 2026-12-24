@@ -1,56 +1,21 @@
-//! Fiote inspects a live frame (Workspace stage 095: Vision tasks VSN.T01, CV.R03, CV.R05's
-//! inspect-once, CV.R09, DCV.6 and DCV.8).
-//!
-//! ```text
-//! Inspector::ask (Fiote) / Inspector::native (a native control)
-//!     the budget checked first: over it, nothing is issued
-//!     Feeds::frame_ref ── a permitted, expiring FrameRef: token + FrameMeta, no pixels
-//!     Fiote (an Actor) is asked with the reference, the camera's descriptor, the operators on
-//!     offer and, only when its grant lets pixels go to the provider, a 64 × 48 luma thumbnail;
-//!     it answers with the operator to run
-//! Inspector::run
-//!     Feeds::resolve ── the reference used once: revoked, expired or stale is refused, and the
-//!                       frame released either way
-//!     the operator reads the surface in place on the CPU (never the frame's GPU budget, DCV.6),
-//!     at most `per_second` runs a second
-//!     an Observation: what was seen, of which frame, by which model, with what confidence and
-//!     coverage
-//! ```
-//!
-//! **What is real and what is modelled.** The operator, [`LightAndObject`], is an actual image
-//! operator: it reads the decoded picture's pixels and classifies the light and finds the moving
-//! object, so its observations can be compared with the fixture's independent oracle
-//! ([`super::ingress::room_frame`]). The Laboratory also supplies an opt-in image
-//! provider as an [`Operator`], after reference resolution. It encodes only the
-//! permitted [`THUMB`] samples. The local exercise keeps its scripted Actor.
-
 use super::decode::Lease;
 use super::{Descriptor, FeedError, Feeds, FrameMeta, FrameRef, RefRefused, SourceId, Viewer};
 
-/// How long a frame reference given for an inspection lives.
 pub const REF_TTL_NS: u64 = 2_000_000_000;
-/// The thumbnail an operator (or a provider allowed pixels) reads.
 pub const THUMB: [u32; 2] = [64, 48];
-/// How far a sample must stand from the background to be the object.
 pub const CONTRAST: i32 = 40;
 
-/// What an operator declares (VSN.T01).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperatorInfo {
     pub name: String,
     pub version: String,
-    /// The input modality it reads.
     pub modality: String,
-    /// Frames it takes at once.
     pub frames: u32,
     pub outputs: Vec<String>,
-    /// Where it runs: never the frame's GPU budget.
     pub runs_on: String,
-    /// Whether its spatial outputs need calibration (this one is image space only).
     pub needs_calibration: bool,
 }
 
-/// The room's light, as an operator classifies it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Light {
     Off,
@@ -59,7 +24,6 @@ pub enum Light {
 }
 
 impl Light {
-    /// The light the fixture's level means: below 60 off, below 150 dim, else on.
     pub fn of_level(level: f64) -> Light {
         if level < 60.0 {
             Light::Off
@@ -79,14 +43,12 @@ impl Light {
     }
 }
 
-/// Who asked for an inspection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum By {
     Fiote,
     Native,
 }
 
-/// What an inspection saw (CV.R06's fields for an inspect-once), with its provenance.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Observation {
     pub source: SourceId,
@@ -94,27 +56,20 @@ pub struct Observation {
     pub generation: u32,
     pub capture_ns: Option<u64>,
     pub size: [u32; 2],
-    /// `name version`.
     pub model: String,
     pub light: Light,
-    /// The background's median luma.
     pub level: f64,
-    /// The object's centre in the delivered picture's pixels, when one stands out.
     pub object: Option<[f64; 2]>,
-    /// From 0 to 1: how far the object stands from the background.
     pub confidence: f64,
-    /// What part of the scene the observation covers and in which coordinates.
     pub coverage: String,
     pub by: By,
 }
 
-/// A vision operator: reads a decoded frame in place and says what it sees.
 pub trait Operator: Send + std::fmt::Debug {
     fn info(&self) -> OperatorInfo;
     fn run(&mut self, lease: &Lease, meta: &FrameMeta, by: By) -> Result<Observation, String>;
 }
 
-/// The light and the moving object, from a 64 × 48 sampling of the luma (see the module's text).
 #[derive(Debug, Default)]
 pub struct LightAndObject {
     pub runs: u64,
@@ -183,36 +138,30 @@ impl Operator for LightAndObject {
     }
 }
 
-/// The inference budget (DCV.6): at most `per_second` runs a second for this inspector's task.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
     pub per_second: u32,
 }
 
-/// What Fiote is asked with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ask {
     pub reference: FrameRef,
     pub descriptor: Descriptor,
     pub operators: Vec<OperatorInfo>,
-    /// A 64 × 48 luma thumbnail, only when the grant lets pixels go to the provider.
     pub image: Option<Vec<u8>>,
     pub question: String,
 }
 
-/// Fiote's answer: the operator to run, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub operator: String,
     pub reason: String,
 }
 
-/// A model provider for vision tasks: given the reference and its metadata, the operator to run.
 pub trait Actor {
     fn answer(&mut self, ask: &Ask) -> Result<Choice, String>;
 }
 
-/// An Actor that answers by a script: tests and the Laboratory use it, never a real provider.
 pub struct Scripted<F>(pub F);
 
 impl<F> std::fmt::Debug for Scripted<F> {
@@ -227,7 +176,6 @@ impl<F: FnMut(&Ask) -> Result<Choice, String>> Actor for Scripted<F> {
     }
 }
 
-/// An inspection asked for and not yet run: its reference holds the frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
     pub reference: FrameRef,
@@ -236,12 +184,10 @@ pub struct Pending {
     pub by: By,
 }
 
-/// Why an inspection did not happen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
     Feed(FeedError),
     Reference(RefRefused),
-    /// Over the budget: the next run may start at `next_ns`.
     Budget {
         next_ns: u64,
     },
@@ -263,7 +209,6 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-/// One inspection task: its operators, its budget and its counts.
 #[derive(Debug)]
 pub struct Inspector {
     operators: Vec<Box<dyn Operator>>,
@@ -307,9 +252,6 @@ impl Inspector {
         self.operators.iter().position(|o| o.info().name == name)
     }
 
-    /// Fiote's half: a reference issued for `viewer` and Fiote asked which operator to run.
-    /// `pixels_to_provider` is the grant's permission to send pixels to the model provider; without
-    /// it Fiote gets the metadata alone.
     #[allow(
         clippy::too_many_arguments,
         reason = "the ask's parts, each one explicit"
@@ -366,7 +308,6 @@ impl Inspector {
         })
     }
 
-    /// A native control's half: the same reference, the operator chosen by the person.
     pub fn native(
         &mut self,
         feeds: &mut Feeds,
@@ -390,8 +331,6 @@ impl Inspector {
         })
     }
 
-    /// Runs the chosen operator on the referenced frame if it is still permitted, unexpired and
-    /// current. The reference is spent and its frame released whatever the answer.
     pub fn run(
         &mut self,
         feeds: &mut Feeds,

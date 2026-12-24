@@ -1,26 +1,10 @@
-//! The Protein a Protein Castle edits (PC6–PC38): a draft of the query in the JSON the backend
-//! reads — `{"source", "where", "order", "include", "fields", "aggregate", "limit"}` — which may
-//! be unfinished: a number still typed as text, an empty condition, a group with nothing in it.
-//!
-//! Plain data and pure functions, so the form, its tests and the Program read one model: what each
-//! source offers (its conditions, sorts, groups and whether it takes a limit), the value a new
-//! condition starts with, the edits the form's buttons make ([`append`], [`remove`], [`shift`],
-//! [`negate`], [`regroup`], [`include`]), and the checks before running or saving ([`compile`]:
-//! the draft as the backend takes it, or its first problem). The backend's own admission rules
-//! and its parser's errors (PC38) are the backend's: they come back when the query is run or saved.
-
 use serde_json::{Value, json};
 
-/// A draft may be this large encoded, this deep and hold this many values (PC11).
 pub const MAX_BYTES: usize = 131_072;
 pub const MAX_DEPTH: usize = 32;
 pub const MAX_VALUES: usize = 4_096;
-/// Items in one group, and in any list a button appends to (PC17).
 pub const GROUP_MAX: usize = 128;
-/// Sort rules (PC36).
 pub const SORTS_MAX: usize = 16;
-/// Groups nest this deep in the form (PC16): "Add a nested group" is offered below
-/// [`NEST_OFFERED`] levels, and beyond [`NEST_SHOWN`] the form says "Maximum group depth".
 pub const NEST_OFFERED: usize = 9;
 pub const NEST_SHOWN: usize = 10;
 
@@ -29,15 +13,10 @@ pub const TOO_LARGE_EDIT: &str = "Protein is too large; the last edit was not ap
 pub const GROUP_FULL: &str = "Use at most 128 items in a group";
 pub const MALFORMED: &str = "Protein is too large or malformed";
 
-/// A new Protein's query (PC6): Records, an empty "All" group, no sorting, no included data, all
-/// properties, no aggregate, limit 100.
 pub fn default_query() -> Value {
     json!({"source": "record", "where": [{"all": []}], "order": [], "include": {}, "fields": null, "aggregate": null, "limit": 100})
 }
 
-/// The query a source starts with (PC14): "Calendar" and "Schedule" get a rolling window of 0
-/// days back and 30 ahead in UTC and no limit, "Schedule" sorts by "#task" descending, and the
-/// sources without a row limit get none.
 pub fn start(source: &str) -> Value {
     let mut q = default_query();
     q["source"] = json!(source);
@@ -54,7 +33,6 @@ pub fn start(source: &str) -> Value {
     q
 }
 
-/// The sources, in the dropdown's order (PC13).
 pub const SOURCES: [&str; 20] = [
     "record",
     "promise",
@@ -78,7 +56,6 @@ pub const SOURCES: [&str; 20] = [
     "nearby",
 ];
 
-/// The properties a Record query sorts by (PC28).
 pub const SORT_FIELDS: [&str; 11] = [
     "head",
     "body",
@@ -93,7 +70,6 @@ pub const SORT_FIELDS: [&str; 11] = [
     "updated_at",
 ];
 
-/// The properties a Record query may return (PC32).
 pub const FIELDS: [&str; 29] = [
     "head",
     "body",
@@ -126,7 +102,6 @@ pub const FIELDS: [&str; 29] = [
     "reference_reads",
 ];
 
-/// The data a Record query may include, each with the value it starts with (PC33–PC34).
 pub fn includes() -> [(&'static str, Value); 10] {
     [
         ("facts", json!({"limit": 10})),
@@ -145,7 +120,6 @@ pub fn includes() -> [(&'static str, Value); 10] {
     ]
 }
 
-/// The conditions a source offers, in the dropdown's order (PC20–PC21).
 pub fn filters(source: &str) -> &'static [&'static str] {
     match source {
         "record" => &[
@@ -221,12 +195,10 @@ pub fn filters(source: &str) -> &'static [&'static str] {
     }
 }
 
-/// Whether a source's groups nest, match "Any" and negate (PC15, PC19).
 pub fn nested(source: &str) -> bool {
     matches!(source, "record" | "promise" | "transfer" | "karma")
 }
 
-/// The properties a source sorts by; none: it does not sort (PC26, PC28).
 pub fn sorts(source: &str) -> &'static [&'static str] {
     match source {
         "record" => &SORT_FIELDS,
@@ -244,7 +216,6 @@ pub fn sorts(source: &str) -> &'static [&'static str] {
     }
 }
 
-/// What a source's aggregate groups by; none: it does not aggregate (PC30).
 pub fn groups(source: &str) -> &'static [&'static str] {
     match source {
         "record" => &["total", "kind", "concept"],
@@ -261,7 +232,6 @@ pub fn groups(source: &str) -> &'static [&'static str] {
     }
 }
 
-/// Whether a source takes a row limit (PC14, PC35).
 pub fn has_limit(source: &str) -> bool {
     !matches!(
         source,
@@ -274,7 +244,6 @@ pub fn has_limit(source: &str) -> bool {
     )
 }
 
-/// A new condition of `key`, with the value it starts with (PC22).
 pub fn condition(key: &str) -> Value {
     let value = match key {
         "relation" => json!({"kind": "assigned-to", "direction": "out", "other": null}),
@@ -294,8 +263,6 @@ pub fn condition(key: &str) -> Value {
     json!({ key: value })
 }
 
-/// How the form names a key of the query: a source, a condition, a property, a value's caption
-/// (PC13, PC20–PC23, PC28, PC55).
 pub fn title(key: &str) -> String {
     match key {
         "head" => "Title".into(),
@@ -325,7 +292,6 @@ pub fn title(key: &str) -> String {
     }
 }
 
-/// A value as a field shows it: nothing for none, text as it is, anything else as JSON (PC56).
 pub fn text(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
@@ -334,7 +300,6 @@ pub fn text(v: &Value) -> String {
     }
 }
 
-/// What a list field's text holds (PC9): split at commas, each value trimmed, empty ones dropped.
 pub fn list(text: &str) -> Value {
     Value::Array(
         text.split(',')
@@ -357,8 +322,6 @@ fn bounded(v: &Value, depth: usize, count: &mut usize) -> bool {
     }
 }
 
-/// Whether a draft may be kept (PC11, PC81): at most 128 KiB encoded, 32 levels deep and 4,096
-/// values, with a source and its filters.
 pub fn storable(q: &Value) -> bool {
     serde_json::to_vec(q).is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
         && bounded(q, 0, &mut 0)
@@ -367,8 +330,6 @@ pub fn storable(q: &Value) -> bool {
         && q["where"].is_array()
 }
 
-/// Whether the query asks for Records one by one (PC59, PC65, PC76): a Record query without
-/// aggregation.
 pub fn plain_records(q: &Value) -> bool {
     q["source"] == "record" && q["aggregate"].is_null()
 }
@@ -432,7 +393,6 @@ fn required(v: &Value) -> Result<(), String> {
     }
 }
 
-/// Every condition has its values (PC36).
 fn complete(p: &Value, root: bool) -> Result<(), String> {
     let Some((key, v)) = p.as_object().and_then(|o| o.iter().next()) else {
         return Ok(());
@@ -486,7 +446,6 @@ fn complete(p: &Value, root: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// What the source allows (PC37).
 fn options(q: &Value) -> Result<(), String> {
     let source = q["source"].as_str().unwrap_or_default();
     fn check(v: &Value, source: &str, seen: &mut Vec<String>) -> Result<(), String> {
@@ -578,8 +537,6 @@ fn options(q: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// The draft as the backend takes it — numbers typed as text become numbers, a blank limit none
-/// — or its first problem (PC36–PC37), which the status shows.
 pub fn compile(q: &Value) -> Result<Value, String> {
     if !storable(q) {
         return Err(MALFORMED.into());
@@ -603,8 +560,6 @@ fn window(filter: &Value) -> bool {
     filter.get("projection_window").is_some() || filter.get("rolling_window").is_some()
 }
 
-/// A stored query as the form edits it (PC40, PC65, PC69): its conditions under one root group,
-/// after any schedule window.
 pub fn shaped(mut q: Value) -> Value {
     let filters: Vec<Value> = q["where"].as_array().cloned().unwrap_or_default();
     let windows: Vec<Value> = filters.iter().filter(|f| window(f)).cloned().collect();
@@ -618,13 +573,11 @@ pub fn shaped(mut q: Value) -> Value {
     q
 }
 
-/// The JSON pointer of the last segment's parent, and the segment as an index.
 pub fn parent(path: &str) -> Option<(&str, usize)> {
     let (parent, last) = path.rsplit_once('/')?;
     Some((parent, last.parse().ok()?))
 }
 
-/// Appends `value` to the list at `path`; refused past [`GROUP_MAX`] items (PC17).
 pub fn append(q: &mut Value, path: &str, value: Value) -> Result<(), &'static str> {
     if let Some(values) = q.pointer_mut(path).and_then(Value::as_array_mut) {
         if values.len() >= GROUP_MAX {
@@ -635,7 +588,6 @@ pub fn append(q: &mut Value, path: &str, value: Value) -> Result<(), &'static st
     Ok(())
 }
 
-/// Removes item `index` of the list at `path` (PC18).
 pub fn remove(q: &mut Value, path: &str, index: usize) {
     if let Some(values) = q.pointer_mut(path).and_then(Value::as_array_mut)
         && index < values.len()
@@ -644,8 +596,6 @@ pub fn remove(q: &mut Value, path: &str, index: usize) {
     }
 }
 
-/// Moves item `index` of the list at `path` one place later (`forward`) or earlier; its new
-/// place, or `None` at an end (PC18).
 pub fn shift(q: &mut Value, path: &str, index: usize, forward: bool) -> Option<usize> {
     let values = q.pointer_mut(path).and_then(Value::as_array_mut)?;
     let next = if forward {
@@ -660,7 +610,6 @@ pub fn shift(q: &mut Value, path: &str, index: usize, forward: bool) -> Option<u
     Some(next)
 }
 
-/// Turns the condition at `path` into its negation, or back (PC19).
 pub fn negate(q: &mut Value, path: &str) {
     if let Some(slot) = q.pointer_mut(path) {
         *slot = match slot.get("not") {
@@ -670,7 +619,6 @@ pub fn negate(q: &mut Value, path: &str) {
     }
 }
 
-/// Makes the group at `path` match any of its items (`any`), or all (PC15).
 pub fn regroup(q: &mut Value, path: &str, any: bool) {
     if let Some(slot) = q.pointer_mut(path) {
         let children = slot
@@ -686,13 +634,11 @@ pub fn regroup(q: &mut Value, path: &str, any: bool) {
     }
 }
 
-/// Whether the query includes the data `key` names (PC33).
 pub fn included(q: &Value, key: &str) -> bool {
     let v = &q["include"][key];
     !v.is_null() && v != &json!(false)
 }
 
-/// Includes the data `key` names, starting from `template`, or excludes it (PC33).
 pub fn include(q: &mut Value, key: &str, template: &Value) {
     let on = included(q, key);
     if !q["include"].is_object() {
@@ -705,11 +651,8 @@ pub fn include(q: &mut Value, key: &str, template: &Value) {
     };
 }
 
-/// A result's columns, at most [`COLUMNS`]: every property name found in any row, by name (PC54).
 pub const COLUMNS: usize = 64;
 
-/// A value of a result row as the list shows it, cut at [`VALUE_CHARS`] characters, and whether
-/// it was cut (PC56).
 pub const VALUE_CHARS: usize = 512;
 pub fn shown(v: &Value) -> (String, bool) {
     let full = text(v);

@@ -1,9 +1,3 @@
-//! The text pipeline comes to rest (C6.5; DECISIONS.md DR-19): every batch the raster worker
-//! returns is uploaded by a frame, also a batch that names no placement: the curves of glyphs
-//! Content defines before anything draws them (Content shapes ahead; a typed character in a field
-//! whose exact rasters are already present makes only such a batch). Until it is uploaded,
-//! `text_quiet` is false and `settle` cannot return.
-
 use lince_stage::harness::{NullStageConfig, spawn_null};
 use lince_stage::text::font::ui_font_db;
 use lince_wire::{FontDef, GlyphDef, Txn};

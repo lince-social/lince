@@ -1,19 +1,3 @@
-//! Package.lingua's `detail_reopen`: the choices behind a running object, carried to another
-//! installation as one file.
-//!
-//! The snapshot is written by one installation and opened by a second one that has never seen it
-//! and holds none of its caches. Opening it starts nothing. The `ailuros.fidelity/1` policy entry
-//! round-trips and keeps the member this version does not know, with an explanation. Resuming
-//! restores the simulated instant, the owner, the phase, the pending deadline and the inputs from
-//! the checkpoint, advances through the next edge exactly once, and ignores elapsed wall time.
-//! Missing state offers an explicit reset. A changed material revision rejects the old
-//! checkpoint. No live authority travels.
-//!
-//! The behaviour is split across two crates and both halves are asserted here: the bytes and the
-//! checkpoint's digests through `lince-ailuros-package`, the policy and the resume decision
-//! through `lince-ailuros-project`, and the one edge itself through the kernel's agenda, which is
-//! the only clock in the system.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -34,9 +18,6 @@ use lince_kernel::{
 };
 use tempfile::tempdir;
 
-/// Blink's `ailuros.fidelity/1` entry as it travels under `experiments/`, with one member this
-/// version does not know. The policy is optional for projects that use a single model, and an
-/// unfamiliar entry must come back unchanged with an explanation.
 const POLICY: &str = r#"{
   "schema": "ailuros.fidelity/1",
   "scope": ["home", "hall", "lamp-01"],
@@ -59,14 +40,10 @@ const POLICY: &str = r#"{
 }
 "#;
 
-/// The instant the save was made at: 250 ms into the first 500 ms on interval. Mid-blink.
 const SAVED_AT_NS: u64 = 250_000_000;
-/// The edge the checkpoint is waiting on.
 const FIRST_EDGE_NS: u64 = 500_000_000;
-/// The lamp's own stable source id, so its edges keep one order across runs.
 const LAMP: u32 = 7;
 
-/// The material assignment the checkpoint was taken against.
 fn material(revision: &str) -> Vec<u8> {
     format!(
         "{{\n  \"schema\": \"ailuros.materials/1\",\n  \"revision\": \"{revision}\",\n  \
@@ -75,8 +52,6 @@ fn material(revision: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// A saved checkpoint: the simulated instant it holds and the exact model and assembly digests it
-/// was taken on. Retained as `derived`, with its actual inputs and producer.
 fn checkpoint_bytes(at_ns: u64, model_hash: &str, assembly_hash: &str) -> Vec<u8> {
     format!(
         "{{\n  \"schema\": \"ailuros.checkpoint/1\",\n  \"at_ns\": {at_ns},\n  \
@@ -85,7 +60,6 @@ fn checkpoint_bytes(at_ns: u64, model_hash: &str, assembly_hash: &str) -> Vec<u8
     .into_bytes()
 }
 
-/// The compatibility the checkpoint's bytes declare.
 fn checkpoint_of(bytes: &[u8]) -> Checkpoint {
     let value: serde_json::Value =
         serde_json::from_slice(bytes).expect("the checkpoint is UTF-8 JSON");
@@ -104,8 +78,6 @@ fn checkpoint_of(bytes: &[u8]) -> Checkpoint {
     }
 }
 
-/// A compiled run of this revision, carrying the digests the snapshot itself holds. Only the two
-/// digests matter to [`Compiled::admits`]; nothing here executes.
 fn compiled_at(model_hash: &str, assembly_hash: &str) -> Compiled {
     Compiled {
         revision: 1,
@@ -123,13 +95,6 @@ fn compiled_at(model_hash: &str, assembly_hash: &str) -> Compiled {
     }
 }
 
-/// The policy's timed alternative as a checked kernel activity: a logical power input, one light
-/// output, one timer and the phase it needs to recover.
-///
-/// `starts_on` is the policy's: on being enabled the light takes that state and the timer is
-/// armed for that state's own interval, at its full length. Cutting power cancels the next edge
-/// and darkens the output, which is `off-and-reset`. There is no solver here and no view, camera
-/// or frame rate anywhere: none of them can schedule work.
 fn timed_light(settings: &Settings) -> Checked {
     let seconds = |ns: Time| Quantity::seconds(ns as f64 / SECOND as f64);
     let mut f = Form::new("Timed light");
@@ -192,7 +157,6 @@ fn timed_light(settings: &Settings) -> Checked {
     check(f).expect("the timed light passes the one checker")
 }
 
-/// One lamp standing at time 0, with its power input and light output exposed.
 fn lamp(settings: &Settings) -> (Activity, PortId, End) {
     let mut a = Activity::new("Hall lamp", 64);
     let node = a
@@ -205,7 +169,6 @@ fn lamp(settings: &Settings) -> (Activity, PortId, End) {
     (a, input, light)
 }
 
-/// How many timer edges this activity's retained trace holds.
 fn timer_edges(activity: &Activity) -> usize {
     activity
         .trace()
@@ -214,8 +177,6 @@ fn timer_edges(activity: &Activity) -> usize {
         .count()
 }
 
-/// `detail_reopen`: save mid-blink on one installation, open on another with nothing else
-/// present, and resume through exactly one edge.
 #[test]
 fn detail_reopen() {
     let saving = tempdir().expect("a scratch directory for the saving installation");

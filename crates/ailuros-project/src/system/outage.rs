@@ -1,5 +1,3 @@
-//! Losing a supply, boot medium or host can disable another supply.
-//! Follow those edges together, once per placement, for both previews.
 use super::*;
 
 pub(super) fn hosts(system: &SystemRecord) -> BTreeSet<&str> {
@@ -19,8 +17,6 @@ pub(super) fn hosts(system: &SystemRecord) -> BTreeSet<&str> {
         .collect()
 }
 
-/// The generic host names a specific placement only if it is unambiguous.
-/// A part whose independence is unknown cannot promise uninterrupted service.
 pub(super) fn propagate(
     system: &SystemRecord,
     down: &mut BTreeSet<String>,

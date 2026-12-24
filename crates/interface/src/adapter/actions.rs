@@ -1,48 +1,21 @@
-//! Content's actions that are not Boards' typed ones (`Request::Action`): an explicit allowlist,
-//! each mapped to one engine action. Engine Action JSON is never passed through: a composition
-//! from a contact is code someone else wrote, and the engine's actions reach far wider than any
-//! component needs.
-//!
-//! An action is a JSON object naming itself in `action`; any field not listed is refused.
-//!
-//! | Action | Engine action |
-//! | --- | --- |
-//! | `{"action":"create-record","kind":"sand","head":…,"body":…}` | `CreateCustomComponent`: the Organ's component library saves a composition document (`body`, named `head`), which the engine checks, as a Sand Record |
-//! | `{"action":"create-record","kind":"plain","head":…,"body":…}` | `CreateRecord` of kind Plain |
-//! | `{"action":"sand-package","operation":"receive","package":<row id>}` | `SandPackage` `Receive`: the package a row of a contact's catalogue stands for (`packages`), kept private |
-//! | `{"action":"sand-package","operation":"save","kind":"sand"/"castle","license":…,"license_text":…,"credits":[…]}` on a Record | `SandPackage` `Save`: the Record, a component of this Organ's library, as a private package with that licence and those credits |
-//! | `{"action":"save-opening","namespace":…,"extension":{…}}` on a Record | `SetExtension` of an opening rule or a window's opening overrides, whole (`opening::Save`) |
-//! | `{"action":"save-effect","program":…,"text":…,"base":<revision>,"effect":…,"replace":…}` on a Record | `SetExtension` of `lince.wgsl`: the Record's stored effect with that one program replaced (`effects::Save`; F5's editor) |
-//!
-//! The receipt names the Record made (`MutationOk::created`), when one is.
-
 use engine::actions::Action;
 use serde_json::{Map, Value};
 
 use crate::bus::RecordId;
 
-/// What an allowlisted action becomes.
 #[derive(Debug)]
 pub enum Mapped {
-    /// One engine action.
     Engine(Action),
-    /// Receive the package a catalogue row stands for (the adapter knows where it was listed).
     ReceivePackage { package: RecordId },
-    /// Save the action's Record (a component of this Organ's library) as a private package of
-    /// this kind with these licences and credits.
     SavePackage {
         kind: nucleus::sand_package::Kind,
         licenses: Vec<nucleus::sand_package::License>,
         credits: Vec<String>,
     },
-    /// Save one program of the action's Record's effect (the adapter reads the stored extension).
     SaveEffect(super::effects::Save),
-    /// Store an opening rule, or a window's opening overrides, on the action's Record.
     SaveOpening(super::opening::Save),
 }
 
-/// What an allowlisted action maps to, or why it is refused; `None` when `json` names no action
-/// of this list (Boards' parser may know it).
 pub fn parse(json: &str) -> Option<Result<Mapped, String>> {
     let value: Value = serde_json::from_str(json).ok()?;
     let object = value.as_object()?;
@@ -151,7 +124,6 @@ fn save_opening(object: &Map<String, Value>) -> Result<super::opening::Save, Str
     })
 }
 
-/// Refuses fields an action does not have.
 fn only(object: &Map<String, Value>, fields: &[&str]) -> Result<(), String> {
     match object.keys().find(|key| !fields.contains(&key.as_str())) {
         Some(key) => Err(format!("this action has no field {key}")),

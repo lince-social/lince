@@ -15,7 +15,6 @@ use crate::{
     },
 };
 
-/// An edit to an existing promise and its expected Transfer revision.
 #[derive(Debug, Clone)]
 pub struct PromiseRevisionInput {
     pub transfer_uid: String,
@@ -31,12 +30,6 @@ pub struct PromiseRevisionInput {
     pub reserve_from: String,
 }
 
-/// Revises a proposed or agreed promise and resets its Transfer's agreements.
-///
-/// # Errors
-///
-/// Returns an error for an invalid state, conflicting request, invalid terms,
-/// or a storage failure.
 pub async fn revise_promise<F>(
     pool: &SqlitePool,
     input: PromiseRevisionInput,

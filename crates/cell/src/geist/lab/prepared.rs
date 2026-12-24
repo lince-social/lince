@@ -1,7 +1,3 @@
-//! A host-local cache of verified numerical programs. Verification (including
-//! import probes) stays in Laboratory's confined worker. Only the bounded
-//! numerical interpreter is prepared here. No provider, command, trainer,
-//! executable loader or foreign runtime runs in a cached call.
 use super::*;
 use lince_laboratory::geist::control::model::{Prepared, Requirements};
 use std::{
@@ -17,8 +13,6 @@ const RESIDENT: usize = 192 << 20;
 const IDLE: Duration = Duration::from_secs(300);
 const VERSION: &str = "lab-static-cpu/native/v1";
 
-/// The artifact path also selects the private principal. A new inode or any
-/// modification invalidates prior verification, even when the name matches.
 #[derive(Clone, Eq, PartialEq, Hash)]
 struct Key {
     path: PathBuf,

@@ -20,11 +20,6 @@ fn valid_name(value: &str) -> bool {
 }
 
 impl Schema {
-    /// Checks schema fields, choices, assertions, and the serialized size bound.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid definitions, duplicate IDs, or an exceeded limit.
     pub fn validate(&self) -> Result<(), String> {
         self.validate_with(|_, _| {})
     }
@@ -87,11 +82,6 @@ impl Schema {
         self.validated()?.update_from(before)
     }
 
-    /// Checks this schema and prepares indexes for a preservation check.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same validation errors as [Self::validate].
     pub fn validated(&self) -> Result<ValidatedSchema<'_>, String> {
         let mut fields = BTreeMap::new();
         self.validate_with(|field, choices| {

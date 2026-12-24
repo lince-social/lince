@@ -1,5 +1,3 @@
-//! Probe for the H2 fixture's single, stationary table. Count the intersection
-//! of actual object copies with the table, never dirty rows or attempted copies.
 use super::WorldScene;
 use lince_world::instances::TableId;
 use std::ops::Range;

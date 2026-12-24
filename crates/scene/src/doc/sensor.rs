@@ -1,13 +1,3 @@
-//! The sensor device of fixture B42 with its two inert behavior models (stage 006).
-//!
-//! "Presence sensor" is a device published by a library document: it takes a supply-available
-//! signal and a moving target, and gives a presence signal. Two behavior models describe it:
-//! "Presence in volume" (a target inside a detection volume of a given range and field of view)
-//! and "Timed trigger" (the same detection, with the output held for a time once triggered).
-//! Both are authored specifications, written for the first revision of the sensor's interface,
-//! and nothing runs them. The device is placed twice, a metre apart: the first occurrence
-//! selects "Presence in volume", the second "Timed trigger", each with the model's defaults.
-
 use std::collections::BTreeMap;
 
 use super::{
@@ -17,23 +7,16 @@ use super::{
 use crate::ids::{DocumentId, ObjectId, PortId, RevisionId, SlotId};
 use crate::model::Text;
 
-/// The identities of the sensor devices' document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SensorDevices {
-    /// The library document that publishes the device and its models.
     pub library: DocumentId,
-    /// The device's object and its revision here.
     pub sensor: ObjectId,
     pub device: RevisionId,
-    /// The device's ports: supply, target, presence.
     pub ports: [PortId; 3],
-    /// "Presence in volume": its object and its revision here.
     pub presence_model: ObjectId,
     pub presence: RevisionId,
-    /// "Timed trigger": its object and its revision here.
     pub timed_model: ObjectId,
     pub timed: RevisionId,
-    /// The two placements of the device.
     pub first: SlotId,
     pub second: SlotId,
 }
@@ -85,7 +68,6 @@ fn model(
     }
 }
 
-/// "Presence in volume" at source version `version`, with a default range of `range` metres.
 fn presence(device: ObjectId, version: u32, range_default: Decimal) -> BehaviorModel {
     model(
         device,
@@ -107,8 +89,6 @@ fn presence(device: ObjectId, version: u32, range_default: Decimal) -> BehaviorM
     )
 }
 
-/// A new document holding the sensor device, its two models, and the device placed twice with a
-/// different model selected on each occurrence; and its identities.
 pub fn sensor_devices() -> (Document, SensorDevices) {
     let mut ports = [PortId::generate(), PortId::generate(), PortId::generate()];
     ports.sort();
@@ -213,8 +193,6 @@ pub fn sensor_devices() -> (Document, SensorDevices) {
     (doc, ids)
 }
 
-/// A newer revision of "Presence in volume" from the library (source version 2, a default range
-/// of three metres), as an update of the source brings it: its key and its definition.
 pub fn updated_presence(ids: &SensorDevices) -> (RevisionId, Definition) {
     (
         RevisionId::generate(),

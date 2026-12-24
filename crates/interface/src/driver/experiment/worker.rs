@@ -1,28 +1,3 @@
-//! The isolated ngspice worker behind the Castle's reference run (Ailuros 13, "Add an isolated
-//! ngspice worker for reference runs. Keep the passive subcircuit importer in
-//! `crates/mixed-signal/src/dialect.rs` bounded. Generate control commands locally. Never execute
-//! imported control sections automatically. Record the solver version and report an unavailable
-//! worker as an unverified comparison.").
-//!
-//! This is the app side of `lince-worker`'s reviewed `ngspice.batch` adapter. The adapter itself
-//! (fixed `argv`, no `spinit`, a captured `print` block, confinement, limits, termination of
-//! descendants) is `lince_worker::tool`'s; nothing here widens it.
-//!
-//! | Step | Where | What it guarantees |
-//! | --- | --- | --- |
-//! | The deck | `selected::Setup::reference_deck` | Generated here from the checked circuit by `ngspice::deck`: the only control commands are the ones Lince wrote. No imported deck is ever run |
-//! | The installation | [`installation`] | The Tools view's selection, verified against its reference digest and self-tested, with a stated version among the adapter's reviewed ones. Its path comes from the file grant the builder made ([`ProgramGrants`]), never from `PATH` and never from text a component wrote. The confining shim must be answered by this program ([`ConfiningShim`]) |
-//! | The dispatch | [`dispatch`] | The deck travels in the job's settings and must hash to the digest the job froze: the worker runs the bytes the project staged and nothing else. One waiting thread per run; the Content thread never blocks |
-//! | The reply | [`arrive`] | Posted back to the Content thread and handed to the landing the caller registered ([`on_reply`]): there it is delivered into the session, which rechecks access before anything is adopted |
-//!
-//! **An unavailable worker is an unverified comparison.** Every way this can fail to run —
-//! nothing selected, an unreviewed version, no grant behind the selection, a kernel that will not
-//! confine it — is [`Outcome::Unavailable`] with its reason, which the experiment view reads as
-//! *unverified*, never as a disagreement.
-//!
-//! **The solver version is recorded.** A completed reply carries [`Tool`] with the version the
-//! run was admitted under; the experiment view keeps it with the comparison it landed.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -39,50 +14,31 @@ use lince_worker::tool::profile::Profile;
 use lince_worker::tool::{self, ngspice};
 use lince_worker::{Budget, Cancel, ContentDir, Input, Outcome2, Refused, SealedBlob};
 
-/// The reviewed capability every reference run uses.
 pub const CAPABILITY: &str = ngspice::BATCH.id;
 
-/// What the reference runs here may hold together: one `ngspice.batch` at a time.
 static BUDGET: LazyLock<Budget> =
     LazyLock::new(|| Budget::new(ngspice::BATCH.limits.memory, ngspice::BATCH.limits.cores));
 
-/// The runs still going, by id, so a cancel reaches the right one.
 static RUNS: Mutex<BTreeMap<u64, Arc<Cancel>>> = Mutex::new(BTreeMap::new());
 
-/// Ids of this process's reference runs.
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
-/// A local ngspice the reference run may use: the program the builder's grant names and the
-/// version they stated. Local to this installation; never saved with a project.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Installation {
     program: PathBuf,
     expected: Option<String>,
     version: String,
-    /// The program that answers `lince_worker::TOOL_COMMAND` and confines the tool.
     shim: PathBuf,
 }
 
-/// The program that answers the confining shim's command, `lince_worker::TOOL_COMMAND`
-/// (`bounded-tool`): both entries route it to `lince_worker::child::exec_tool` first thing
-/// (`lince_interface::development`, `lince`'s `main`). Installed with the Content World; where it
-/// is absent no external tool is started, because starting a program again with a command it does
-/// not answer would open a second Lince, not a confined ngspice.
 pub(crate) struct ConfiningShim(pub(crate) PathBuf);
 
-/// Install the confining shim: `program` answers `bounded-tool` (`std::env::current_exe()` when
-/// this very program routes it).
 pub(crate) fn install_confining_shim(w: &mut World, program: PathBuf) {
     w.set_ext(Rc::new(ConfiningShim(program)));
 }
 
-/// The glue's answer to "which program does this file grant name?". The engine keeps the grants;
-/// a component never sees a path, so the Castle asks through this World extension, which the
-/// Content thread's setup installs over the engine's grants ([`install_program_grants`]).
 pub(crate) struct ProgramGrants(Box<dyn Fn(&str) -> Result<PathBuf, String>>);
 
-/// Install the resolver over the engine's file grants. The selection must be a grant of **one
-/// file**: a folder grant names no program.
 pub(crate) fn install_program_grants(w: &mut World, grants: crate::carry::GrantsSlot) {
     w.set_ext(Rc::new(ProgramGrants(Box::new(
         move |source: &str| -> Result<PathBuf, String> {
@@ -92,7 +48,6 @@ pub(crate) fn install_program_grants(w: &mut World, grants: crate::carry::Grants
     ))));
 }
 
-/// The program a file grant names: a grant of one file, canonical when it was made.
 pub(crate) fn program_path(
     grants: &engine::file_grants::FileGrants,
     source: &str,
@@ -112,7 +67,6 @@ pub(crate) fn program_path(
     Ok(grant.path)
 }
 
-/// The program a Tools selection's grant names, through the resolver the Content thread installs.
 pub(crate) fn program_of(w: &World, source: &str) -> Result<PathBuf, String> {
     let grants = w.ext::<ProgramGrants>().ok_or(
         "this program does not turn a file grant into a program path here, so no external \
@@ -121,11 +75,6 @@ pub(crate) fn program_of(w: &World, source: &str) -> Result<PathBuf, String> {
     (grants.0)(source)
 }
 
-/// Whether the Tools view's ngspice selection can run here, and why not.
-///
-/// `source` is the selection, `version` the version the builder stated. Both are required, the
-/// version must be one `ngspice.batch` was reviewed against, and the selection must resolve to a
-/// program named `ngspice`.
 pub(crate) fn installation(
     w: &World,
     source: Option<&str>,
@@ -163,11 +112,6 @@ pub(crate) fn installation(
     })
 }
 
-/// Dispatch one reference run to the confined worker and return at once.
-///
-/// The deck is `spec.settings["deck_text"]`; it must hash to the digest the job froze for
-/// `spec.settings["deck"]`, so the worker runs exactly the staged bytes. The run waits on a thread
-/// of its own, and its reply is posted to the Content thread ([`arrive`]).
 pub(crate) fn dispatch(
     poster: &Poster,
     installation: &Installation,
@@ -219,7 +163,6 @@ pub(crate) fn dispatch(
     Ok(running)
 }
 
-/// The deck a job carries, when it is the one the job froze and one Lince generated.
 fn frozen_deck(spec: &JobSpec) -> Result<&str, String> {
     if spec.kind != JobKind::Ngspice {
         return Err(format!("{} is not an ngspice run", spec.kind.id()));
@@ -245,12 +188,6 @@ fn frozen_deck(spec: &JobSpec) -> Result<&str, String> {
     Ok(text)
 }
 
-/// Whether `text` is the shape [`ngspice::deck`] writes for a reference run, so that no imported
-/// control section can run: the fixed title, element cards whose only directives are the ones a
-/// circuit study writes ([`study_directive`]), then one control block of
-/// the commands this build generates (`op`, `tran` with or without `uic`, `ac` at one frequency,
-/// `noise` at a `v(node)`, `meas tran … find … at=`, `let` of one vector, `option` of the three
-/// tolerances, `print` of bounded vector names, `quit`) and `.end`.
 pub(super) fn generated_only(text: &str) -> Result<(), String> {
     let body = text
         .strip_prefix("Lince generated deck\n")
@@ -309,14 +246,12 @@ pub(super) fn generated_only(text: &str) -> Result<(), String> {
     }
 }
 
-/// Whether every word is one finite number.
 fn numbers(words: &[&str]) -> bool {
     words
         .iter()
         .all(|w| w.parse::<f64>().is_ok_and(f64::is_finite))
 }
 
-/// Whether a word is a plain name: letters and digits, starting with a letter, at most 32.
 fn plain(word: &str) -> bool {
     !word.is_empty()
         && word.len() <= 32
@@ -324,9 +259,6 @@ fn plain(word: &str) -> bool {
         && word.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// The directives a circuit study's deck carries (`super::study::reference_deck`), and nothing
-/// else: `.temp` with one number, and `.model` of a diode or a bipolar transistor whose every
-/// parameter is a bounded name and one number. None of them reads, writes or runs anything.
 fn study_directive(lowered: &str) -> bool {
     let words: Vec<&str> = lowered.split_whitespace().collect();
     match words.as_slice() {
@@ -357,8 +289,6 @@ fn study_directive(lowered: &str) -> bool {
     }
 }
 
-/// Ask a run to stop. Its lease is returned by the worker on every path; a run already finished
-/// is simply not found.
 pub(crate) fn cancel(id: u64) {
     if let Some(cancel) = RUNS
         .lock()
@@ -369,10 +299,6 @@ pub(crate) fn cancel(id: u64) {
     }
 }
 
-/// One reference run, start to finish, on this thread: the deck `spec` froze, through the same
-/// confined `ngspice.batch` the Castle dispatches, with `program` at `version` confined by `shim`.
-/// For the tests that need a real ngspice; the app always runs it on a waiting thread
-/// ([`dispatch`]).
 #[cfg(test)]
 pub(crate) fn run_now(spec: &JobSpec, program: PathBuf, version: &str, shim: PathBuf) -> Outcome {
     let installation = Installation {
@@ -391,8 +317,6 @@ pub(crate) fn run_now(spec: &JobSpec, program: PathBuf, version: &str, shim: Pat
     }
 }
 
-/// Check the current executable against the file verified in Tools. Stream the
-/// digest on the waiting thread, retaining no private path in project evidence.
 pub(crate) fn verify_program(program: &std::path::Path, expected: &str) -> Result<String, String> {
     use std::io::Read;
     use sha2::{Digest, Sha256};
@@ -420,7 +344,6 @@ pub(crate) fn verify_program(program: &std::path::Path, expected: &str) -> Resul
     Ok(super::super::verification::finish_sha256(evidence))
 }
 
-/// One run through `lince-worker`, start to finish, on the waiting thread.
 fn execute(installation: &Installation, deck: &[u8], cancel: &Cancel) -> Outcome {
     let Some(adapter) = tool::adapter(CAPABILITY) else {
         return Outcome::Unavailable(format!("{CAPABILITY} is not registered in this build"));
@@ -473,7 +396,6 @@ fn execute(installation: &Installation, deck: &[u8], cancel: &Cancel) -> Outcome
     reply
 }
 
-/// What the worker's outcome means to the project session.
 fn reply_of(ran: Outcome2, installation: &Installation) -> Outcome {
     match ran {
         Outcome2::Completed {
@@ -520,7 +442,6 @@ fn reply_of(ran: Outcome2, installation: &Installation) -> Outcome {
 
 type Landing = Box<dyn FnOnce(&mut World, Reply)>;
 
-/// The landings waiting for their replies, and the replies nobody waited for.
 #[derive(Default)]
 struct Waiting {
     landings: RefCell<BTreeMap<u64, Landing>>,
@@ -536,9 +457,6 @@ fn waiting(w: &mut World) -> Rc<Waiting> {
     waiting
 }
 
-/// Run `landing` on the Content thread when run `id` replies. Registered by whoever dispatched it,
-/// in the same turn, so it is always in place before the reply is processed. A reply that came
-/// first is handed over at once.
 pub(crate) fn on_reply(w: &mut World, id: u64, landing: impl FnOnce(&mut World, Reply) + 'static) {
     let waiting = waiting(w);
     let early = waiting.unclaimed.borrow_mut().remove(&id);
@@ -553,7 +471,6 @@ pub(crate) fn on_reply(w: &mut World, id: u64, landing: impl FnOnce(&mut World, 
     }
 }
 
-/// A reply, on the Content thread: to its landing, or kept until one is registered.
 fn arrive(w: &mut World, reply: Reply) {
     let waiting = waiting(w);
     let landing = waiting.landings.borrow_mut().remove(&reply.running.id);
@@ -586,8 +503,6 @@ mod tests {
         }
     }
 
-    /// Every way the worker can decline is unavailable or failed, never a completed comparison;
-    /// a completed run records the version it ran under.
     #[test]
     fn worker_outcomes_map_to_unverified_or_recorded_results() {
         let i = installed();
@@ -644,7 +559,6 @@ mod tests {
         assert_eq!(tool.version.as_deref(), Some("44.2"));
     }
 
-    /// A deck that is not the frozen one, or not one Lince generated, is never dispatched.
     #[test]
     fn only_the_frozen_generated_deck_is_dispatched() {
         let deck = ngspice::deck(
@@ -677,8 +591,6 @@ mod tests {
         assert!(frozen_deck(&included).is_err(), "a directive among the cards is refused");
     }
 
-    /// A circuit study's temperature and device models pass; any other directive, or a model
-    /// card carrying anything but numbers, does not.
     #[test]
     fn a_study_deck_carries_its_temperature_and_models_and_nothing_else() {
         let study = ngspice::deck(

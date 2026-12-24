@@ -1,9 +1,3 @@
-//! Workspace stage 021 on a Stage with no GPU: a drawn Area's force target bound to another
-//! element and to the camera, with an offset; its members and the elements immune to it named to
-//! Dynamics by row. The test plays Content, which declares the Area, and reads what the Stage
-//! sends Dynamics: the target follows its anchor, the region never moves with it, and an anchor
-//! at rest sends nothing.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
@@ -16,7 +10,6 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// An Area element of 200 × 200 at (300, 0) and a plain one at (−300, 0); the view at the origin.
 fn start() -> (StageHandle, ContentEnds, DynamicsEnds, ItemId, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     let (stage, _grants, (area, plain)) = spawn_null(NullStageConfig::default(), ends, |s| {
@@ -57,7 +50,6 @@ fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
     content.txn_tx.flush();
 }
 
-/// The drawn Area: a square filling its box that attracts its members toward its target.
 fn drawn(binding: TargetBinding, members: &[ItemId], immune: &[ItemId]) -> DrawnArea {
     DrawnArea {
         navigation: None,
@@ -96,7 +88,6 @@ fn declare(content: &mut ContentEnds, turn: u64, owner: ItemId, drawn: DrawnArea
     });
 }
 
-/// The newest `SetArea` Dynamics got until now (waits a little for the Stage's turns).
 fn last_area(dynamics: &mut DynamicsEnds) -> Option<Box<AreaSpec>> {
     std::thread::sleep(Duration::from_millis(150));
     let mut last = None;
@@ -134,8 +125,6 @@ fn target(spec: &AreaSpec) -> Option<[f64; 2]> {
     spec.forces.first().and_then(|f| f.target)
 }
 
-/// Waits for a `SetArea` whose target is `want` (a camera may glide there over a few frames), and
-/// returns it.
 fn wait_target(dynamics: &mut DynamicsEnds, want: [f64; 2]) -> Box<AreaSpec> {
     let deadline = Instant::now() + PATIENCE;
     let mut seen = None;

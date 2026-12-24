@@ -1,28 +1,3 @@
-//! Item controls' 3D placement and look for any element (parity round 3: the old Item controls'
-//! depth readout and field, "Reset depth", "Depth −/+", "X/Y/Z −/+", "Rotate X/Y/Z" and
-//! "Material and attached light"), on the scene worker with the Topology Castle's edits: the
-//! element's placement is read from the saved scene (a flat workspace's Stage rows hold no
-//! elevation, orientation or depth), changed as one undo group, and the accepted ops replayed on
-//! the Stage and the 3D world. Its key is `lince_component_hosts::ItemPlacement`.
-//!
-//! - **Material:** the element's own material (its `3d.material` setting), made, changed or
-//!   dropped (and removed from the workspace when nothing else names it).
-//! - **Attached light:** the old Sand carried a light that moved with it; on the new core a light
-//!   is a placement of its own, so the attached light is a light placement in the element's group
-//!   (made with the group when the element has none), which every move, drag and turn carries.
-//!   Its driver (the old "Next light driver") is that placement's setting `3d.light-drive`; the
-//!   World scales the light by the element's task reading (`effects::LightReadings`).
-//! - **Local texture** (the old "Browse texture…", "Import texture", "Retry missing texture"): a
-//!   picture the picker granted (never a typed path) is fetched on Content's thread, checked and
-//!   kept on a worker as `<assets>/<new 32-hex id>/source.png` at most 1,024 px a side, then named
-//!   by the element's material (`Texture::Asset`). The Stage draws it behind its gated path
-//!   `material-texture`; with the gate closed the material's colour stands in.
-//! - **Room and local placement:** the element as a Room (its name, its anchors, its home, its
-//!   ambient light), as a Room's member (its anchor role, its place in the Room's frame), or made
-//!   a Room where it stands; it joins another Room of its workspace where it stands ("Parent to")
-//!   or is placed onto one of its anchors ("Align with"). The old parent link to an anchor has
-//!   no counterpart (the scene's `RoomMember` names only the Room and the role), so an element
-//!   is parented to Rooms only and an anchor moved later does not carry it.
 use super::*;
 use lince_component_hosts::{
     ItemFacts, ItemPlacement, LightFacts, MaterialFacts, PlacementEdit, RoomAnchor, RoomFacts,
@@ -39,14 +14,11 @@ use lince_scene::{
 };
 use std::rc::Rc;
 
-/// The old texture limits: a picture file of at most 8 MiB, kept at most 1,024 px a side.
 pub(super) const MAX_TEXTURE_FILE: u64 = 8 * 1024 * 1024;
 const MAX_TEXTURE_SIDE: u32 = 1024;
 
-/// The old Item controls' default depth, and its limits.
 pub(crate) const DEFAULT_DEPTH: f64 = 10.;
 const MAX_DEPTH: f64 = 100_000.;
-/// The old attached light: 120 units above the element's centre, 8,000 lm, reaching 1,000.
 const LIGHT_OFFSET: [f64; 3] = [0., 0., 120.];
 fn default_light() -> LightSpec {
     LightSpec {
@@ -70,7 +42,6 @@ pub(crate) struct Request {
     status: Signal<Arc<str>>,
 }
 
-/// Installs the key: reads and edits go to the scene worker.
 pub(crate) fn install(w: &mut World, tx: tokio::sync::mpsc::Sender<super::topology::Job>) {
     let (facts, status) = (w.signal(None), w.signal(Arc::<str>::from("")));
     let send = Rc::new(
@@ -110,8 +81,6 @@ pub(crate) fn install(w: &mut World, tx: tokio::sync::mpsc::Sender<super::topolo
     ));
 }
 
-/// Local textures the Stage could not draw, and why (`ShellEvent::TextureFailed`): written on
-/// Content's thread, read by the scene worker; an entry goes when its texture is written again.
 static TEXTURE_FAILURES: std::sync::Mutex<Vec<(Arc<str>, Arc<str>)>> =
     std::sync::Mutex::new(Vec::new());
 fn texture_failed(id: &str, why: Arc<str>) {
@@ -136,8 +105,6 @@ fn forget_texture_failure(id: &str) {
 
 type EditFn = Rc<dyn Fn(&mut World, ItemId, Option<PlacementEdit>)>;
 
-/// The old "Import texture": the granted picture fetched (at most 8 MiB), checked and kept in the
-/// asset store on a worker, then made `item`'s material's texture; each refusal in `status`.
 fn import_texture(
     w: &mut World,
     item: ItemId,
@@ -188,9 +155,6 @@ fn import_texture(
     });
 }
 
-/// A picture's bytes checked (PNG, JPEG or WebP, at most 8 MiB) and kept as
-/// `<assets>/<new 32-hex id>/source.png`, made at most 1,024 px a side (the old
-/// `textures::package`); the id, or why not. Runs on a worker.
 pub(crate) fn package_texture(assets: &std::path::Path, bytes: &[u8]) -> Result<String, String> {
     save_texture(assets,decode_texture(bytes)?)
 }
@@ -249,8 +213,6 @@ pub(super) fn save_texture(assets:&std::path::Path,pixels:image::RgbaImage)->Res
     }
 }
 
-/// Why `pid`'s material's asset texture cannot be drawn, if it names one whose file is not in
-/// the asset store.
 fn texture_missing(s: &Scene, pid: Pid, assets: &std::path::Path) -> Option<&'static str> {
     let Texture::Asset(id) = &material_of(s, pid)?.texture else {
         return None;
@@ -352,7 +314,6 @@ fn material_of(s: &Scene, pid: Pid) -> Option<&MaterialSpec> {
         _ => None,
     }
 }
-/// The light placement in `p`'s group, with its record.
 fn light_of<'a>(s: &'a Scene, p: &Placement) -> Option<(&'a Placement, &'a LightSpec)> {
     let g = p.group?;
     s.placements
@@ -364,7 +325,6 @@ fn light_of<'a>(s: &'a Scene, p: &Placement) -> Option<(&'a Placement, &'a Light
         })
 }
 
-/// The driver light placement `light` names with its setting `3d.light-drive`.
 fn drive_of(s: &Scene, light: Pid) -> LightDrive {
     LightDrive::of(setting_value(s, light, LIGHT_DRIVE_KEY))
 }
@@ -421,14 +381,11 @@ pub(super) fn facts(s: &Scene, pid: Pid, item: ItemId, assets: &std::path::Path)
     })
 }
 
-/// The last six hex digits of a placement id, as the old room captions ended.
 fn suffix(pid: Pid) -> String {
     let h = format!("{:032x}", pid.0);
     h[h.len() - 6..].to_string()
 }
 
-/// The old room parents of `p`: every other Room of its workspace, and each anchor of those (a
-/// member whose role is not Content), sorted by caption. None for a Room.
 fn room_choices(s: &Scene, p: &Placement) -> Vec<lince_component_hosts::RoomChoice> {
     use lince_component_hosts::RoomChoice;
     if s.rooms.contains_key(&p.pid) {
@@ -475,7 +432,6 @@ fn room_choices(s: &Scene, p: &Placement) -> Vec<lince_component_hosts::RoomChoi
     out
 }
 
-/// The Room `p` is, or the one it is a member of, as Item controls show it.
 fn room_facts(s: &Scene, p: &Placement) -> Option<RoomFacts> {
     if let Some(r) = s.rooms.get(&p.pid) {
         return Some(RoomFacts::Room {
@@ -502,7 +458,6 @@ fn role_name(r: RoomRole) -> &'static str {
         RoomRole::Computer => "Computer",
     }
 }
-/// The old order of anchor roles.
 fn next_role(r: RoomRole) -> RoomRole {
     match r {
         RoomRole::Content => RoomRole::Floor,
@@ -526,8 +481,6 @@ fn orientation_of(p: &Placement) -> glam::DQuat {
     )
     .normalize()
 }
-/// Where `p` stands in Room `r`'s frame: from its home, and turned from its home orientation
-/// (degrees about x, y and the vertical).
 fn local_of(r: &Room, p: &Placement) -> ([f64; 3], [f64; 3]) {
     let (home, orient) = home_of(r);
     let back = orient.inverse();
@@ -538,7 +491,6 @@ fn local_of(r: &Room, p: &Placement) -> ([f64; 3], [f64; 3]) {
         [x.to_degrees(), y.to_degrees(), z.to_degrees()],
     )
 }
-/// `p`'s membership and its Room.
 fn member_of<'a>(s: &'a Scene, p: &Placement) -> Result<(RoomMember, &'a Room), String> {
     let m = p.room.ok_or("Join a room first.")?;
     Ok((
@@ -548,8 +500,6 @@ fn member_of<'a>(s: &'a Scene, p: &Placement) -> Result<(RoomMember, &'a Room), 
             .ok_or("The room is no longer available.")?,
     ))
 }
-/// The ops that write Room `r`, with the element's metadata the canvas API reads of it, as the
-/// Topology Castle writes them.
 fn room_ops(s: &Scene, r: Room, added: bool) -> Result<Vec<SceneOp>, String> {
     let meta = api::room::Room {
         name: r.name.to_string(),
@@ -585,7 +535,6 @@ fn room_ops(s: &Scene, r: Room, added: bool) -> Result<Vec<SceneOp>, String> {
     Ok(vec![room, metadata])
 }
 
-/// The ops that set `pid`'s material to `spec` (its own material, made when it has none or shares it).
 fn set_material(
     s: &Scene,
     pid: Pid,
@@ -1113,7 +1062,6 @@ mod tests {
     use super::*;
     use lince_scene::{NewWorkspace, Workspace};
 
-    /// A workspace with a Square titled "Study" at (100, 50, 0).
     fn scene() -> (Scene, Pid) {
         let mut s = Scene::new();
         let ws = Pid::generate();
@@ -1148,7 +1096,6 @@ mod tests {
         }
         Ok(())
     }
-    /// Within a thousandth: orientations are kept as f32.
     fn near(a: [f64; 3], b: [f64; 3]) -> bool {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3)
     }

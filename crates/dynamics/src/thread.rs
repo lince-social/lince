@@ -1,23 +1,3 @@
-//! The physics thread (`02f` §12.2 "Step loop", `05g` §1, `05n`).
-//!
-//! ```text
-//! loop:
-//!    flush outgoing spills; drain the command rings (Stage's, then Content's), routing each
-//!    command to its world
-//!    for every awake world, in id order, when its next tick is due:
-//!        apply its commands, then step — at most two catch-up steps per wake, one while its
-//!        steps take longer than half a tick (D-53); beyond that the world runs slower than
-//!        real time (Y1: the step never changes size)
-//!    publish one snapshot of every body that changed, all worlds, ascending rows
-//!    send the events; run batches in slices of 8 steps while the next tick is not due
-//!    sleep until the next tick; or, with every world at rest, park (Y3: no work, no timer)
-//! ```
-//!
-//! All worlds step on one 120 Hz grid, so one snapshot carries every awake world at one time.
-//! Snapshots go through `lince_wire`'s exchange slot: a snapshot the Stage has not taken when
-//! the next is ready is taken back and merged into it, so nothing that moved is lost and the
-//! settled snapshot always arrives (DECISIONS.md D-04).
-
 #[cfg(feature = "measure")]
 use crate::world::Restart;
 use crate::world::{Outbox, Tuning, World, WorldCmd};
@@ -34,18 +14,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Steps of batch work between two looks at the command rings ("checking its Demand every 8
-/// ticks", `02f` §12.2).
 const BATCH_SLICE: u32 = 8;
-/// Batch work stops this long before the next tick is due.
 const BATCH_MARGIN_NS: u64 = 1_000_000;
-/// While an event waits for room in a full ring, look again this often.
 const RETRY_NS: u64 = 20_000_000;
 
-/// The thread's ends of its rings.
 pub struct Links {
     pub wake: Arc<Wake>,
-    /// Command rings, drained in this order every turn.
     pub sources: Vec<Receiver<DynCmd>>,
     pub stage: Option<Sender<DynEvent>>,
     pub content: Option<Sender<DynContentEvent>>,
@@ -62,7 +36,6 @@ impl std::fmt::Debug for Links {
 }
 
 impl Links {
-    /// The rings of `lince_wire::channels()`.
     pub fn from_wire(ends: DynamicsEnds) -> Links {
         Links {
             wake: ends.wake,
@@ -75,10 +48,8 @@ impl Links {
     }
 }
 
-/// Capacity of the rings [`local_links`] makes.
 pub const LOCAL_RING: usize = 1024;
 
-/// The far ends of [`local_links`].
 #[derive(Debug)]
 pub struct LocalEnds {
     pub cmd: Sender<DynCmd>,
@@ -87,7 +58,6 @@ pub struct LocalEnds {
     pub snapshots: SnapshotReader,
 }
 
-/// One command ring and the outgoing rings, made here: for tests and tools.
 pub fn local_links() -> (Links, LocalEnds) {
     let wake = Wake::parked();
     let (cmd, rx) = mailbox(LOCAL_RING, Some(wake.clone()));
@@ -112,53 +82,37 @@ pub fn local_links() -> (Links, LocalEnds) {
     )
 }
 
-/// Options of the thread.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Config {
-    /// Keep every world's `(tick, command)` log, returned in the report.
     pub record_log: bool,
-    /// Other values than the defaults for every world ([`Tuning`]), for benches. A replay of
-    /// such a run must set the same tuning.
     pub tuning: Option<Tuning>,
 }
 
-/// A world's replay log.
 #[derive(Clone, Debug)]
 pub struct WorldLog {
     pub world: WorldId,
     pub settings: WorldSettings,
     pub log: Vec<(u64, WorldCmd)>,
-    /// The world's tick when the thread stopped.
     pub final_tick: u64,
 }
 
-/// A world's id, tick and every body's pose and velocity, ascending rows.
 pub type FinalPoses = (WorldId, u64, Vec<(Row, Pose, Vel)>);
 
-/// What the thread returns when it stops.
 #[derive(Debug, Default)]
 pub struct Report {
-    /// World steps taken.
     pub steps: u64,
     pub snapshots: u64,
-    /// Snapshots taken back unread and merged into the next.
     pub reclaimed: u64,
-    /// Ticks skipped because the thread fell further behind than its catch-up steps (two, or one
-    /// while steps take longer than half a tick: D-53).
     pub late_ticks: u64,
     #[cfg(feature = "measure")]
     pub step_ns_total: u64,
     #[cfg(feature = "measure")]
     pub step_ns_max: u64,
-    /// Returns from parking.
     pub wakes: u64,
-    /// With [`Config::record_log`].
     pub logs: Vec<WorldLog>,
-    /// Every body of every world when the thread stopped.
     pub final_poses: Vec<FinalPoses>,
 }
 
-/// Starts the thread.
 pub fn spawn(config: Config, links: Links) -> std::thread::JoinHandle<Report> {
     std::thread::Builder::new()
         .name("dynamics".into())
@@ -173,25 +127,21 @@ struct Slot {
     awake: bool,
     next_t: u64,
     label: u64,
-    /// How long its last step took, ns (D-53).
     last_step_ns: u64,
     #[cfg(feature = "measure")]
     trace: SlotTrace,
 }
 
 #[cfg(feature = "measure")]
-/// What a world did since its last trace line (`LINCE_DYNAMICS_TRACE`).
 #[derive(Default)]
 struct SlotTrace {
     steps: u64,
     step_ns: u64,
     step_ns_max: u64,
-    /// The longest application of one tick's commands.
     apply_ns_max: u64,
     late: u64,
     commands: Vec<(&'static str, u32)>,
     restarts: [u64; Restart::COUNT],
-    /// Wall time it last left rest.
     woke_ns: u64,
 }
 
@@ -204,7 +154,6 @@ impl SlotTrace {
         }
     }
 
-    /// One line: what the world did since the last line.
     fn line(&mut self, id: WorldId, world: &World, now_ns: u64, base: u64, what: &str) {
         let restarts = world.restarts();
         let mut causes = String::new();
@@ -270,11 +219,7 @@ struct Router {
     batch_world: FxHashMap<BatchId, WorldId>,
     record_log: bool,
     tuning: Option<Tuning>,
-    /// Influence reports asked of a row no world holds a body at: answered with no lines, so
-    /// every `DynCmd::Explain` gets its `DynContentEvent::Influence`.
     unexplained: Vec<(Row, u32)>,
-    /// The Area whose own forces every snapshot carries (`DynCmd::Watch`), and whether it changed
-    /// since the last snapshot published.
     watch: Option<AreaId>,
     watch_changed: bool,
 }
@@ -291,7 +236,6 @@ impl Router {
         self.push(w, cmd);
     }
 
-    /// Routes one command. Returns `true` for `Stop`.
     fn route(&mut self, cmd: DynCmd) -> bool {
         match cmd {
             DynCmd::Stop => return true,
@@ -451,15 +395,10 @@ impl Router {
     }
 }
 
-/// How many steps a late wake takes (D-53): two catch up after a wake delayed by a moment; but
-/// while a world's steps take longer than half a tick catching up cannot keep the grid, and one
-/// step per wake publishes a snapshot after every step — the same simulated time, twice the
-/// poses for the Stage to sample.
 fn catch_up_steps(last_step_ns: u64) -> u64 {
     if last_step_ns > TICK_NS / 2 { 1 } else { 2 }
 }
 
-/// The next point of the 120 Hz grid at or after `t`.
 fn grid_at_or_after(base: u64, t: u64) -> u64 {
     let k = t.saturating_sub(base).div_ceil(TICK_NS);
     base + k * TICK_NS
@@ -766,7 +705,6 @@ fn run(config: Config, mut links: Links) -> Report {
     report
 }
 
-/// Rebuilds a world from its log: the commands at their ticks, a step between ticks (Y2).
 pub fn replay(log: &WorldLog) -> World {
     let mut w = World::new(log.world, log.settings.clone());
     let mut out = Outbox::default();

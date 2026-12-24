@@ -1,5 +1,3 @@
-//! Ailuros Workbench and 10: project-defined layouts, provisional placements, partitions by pin
-//! identity and authored cables.
 use lince_ecad::{
     Pin,
     prototype::{
@@ -16,7 +14,6 @@ fn pin(instance: u64, terminal: u64) -> Pin {
 fn group(pins: &[(u64, u64)]) -> BTreeSet<Pin> {
     pins.iter().map(|(i, t)| pin(*i, *t)).collect()
 }
-/// The three intended groups of the divider: VIN, SENSE and RET, by pin identity alone.
 fn expected() -> Vec<BTreeSet<Pin>> {
     vec![
         group(&[(1, 1), (2, 1)]),
@@ -25,9 +22,6 @@ fn expected() -> Vec<BTreeSet<Pin>> {
     ]
 }
 
-/// `bench_wrong_row` at the ecad layer: the three partitions agree, moving W1 from C6 to E3
-/// shorts SENSE to RET and strands R1.2 on the prototype only, a selected discrepancy traces to
-/// both sockets, and undo restores the partitions.
 #[test]
 fn bench_wrong_row() {
     let (d, mut p) = divider_bench().expect("the wired divider");
@@ -98,8 +92,6 @@ fn bench_wrong_row() {
     assert!(Comparison::inspect(&d, &p, true).unwrap().findings.is_empty());
 }
 
-/// A provisional placement is previewed, not accepted: it stays out of the topology until an
-/// explicit seat, and Escape removes it entirely.
 #[test]
 fn a_provisional_placement_is_staged_until_accepted() {
     let d = divider_sheet().unwrap();
@@ -156,8 +148,6 @@ fn a_provisional_placement_is_staged_until_accepted() {
     assert_eq!(p.topology(&d).unwrap().pin_hole[&pin(1, 1)], "A1");
 }
 
-/// A project-defined layout states its conductive groups, reveals the joined holes and labels
-/// every break. A rail is one conductor only where the project says so.
 #[test]
 fn project_defined_groups_rails_and_breaks() {
     let layout = divider_layout();
@@ -231,7 +221,6 @@ fn project_defined_groups_rails_and_breaks() {
     );
 }
 
-/// Compatible, blocked and incompatible seats are all shown before anything is committed.
 #[test]
 fn suggested_seats_name_the_blocked_and_the_incompatible() {
     let (d, p) = divider_bench().unwrap();
@@ -266,8 +255,6 @@ fn suggested_seats_name_the_blocked_and_the_incompatible() {
     );
 }
 
-/// An authored cable produces its continuity checklist: one leg per conductor, split at a
-/// splice, plus the shield's own run.
 #[test]
 fn a_cable_states_its_continuity_checklist() {
     let conductor = |from: &str, to: &str, splice: Option<&str>, return_of: Option<&str>| {
@@ -307,8 +294,6 @@ fn a_cable_states_its_continuity_checklist() {
     assert!(err.contains("absent conductor 9"), "{err}");
 }
 
-/// The bench accepts arbitrary jumpers and solder bridges without the sheet changing: what
-/// touches is derived from the authored groups, never from the requested nets.
 #[test]
 fn an_extra_jumper_shorts_only_the_prototype() {
     let (d, mut p) = divider_bench().unwrap();

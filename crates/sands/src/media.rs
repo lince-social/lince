@@ -1,14 +1,3 @@
-//! The Image Sand and the Link Sand, and the preview of a dropped
-//! picture that the file components' drop chooser hosts.
-//!
-//! **A picture is Content's picture** (`World::image_source`): fetched once per source, decoded at
-//! the size it is shown, its bytes let go when nothing shows it. A picture's file is a grant
-//! (`05u` #40): the Sand holds the grant's source, from a drop or from the interface's picker,
-//! never a path; a picture on the web is its address.
-//!
-//! **A Link Sand opens nothing itself**: "Open in browser" sends [`OPEN_IN_BROWSER`] with the
-//! address, and the Program opens it.
-
 use lince_content::image::ImageFit;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
@@ -21,14 +10,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The sizes of an Image Sand and of a Link Sand (M1, M20).
 pub const IMAGE_SIZE: [f32; 2] = [520.0, 420.0];
 pub const LINK_SIZE: [f32; 2] = [460.0, 150.0];
-/// The most bytes of a picture that are read (M5).
 pub const MAX_IMAGE_BYTES: u64 = 64 << 20;
-/// The longest address a Link Sand keeps (M22).
 pub const MAX_URL_BYTES: usize = 2048;
-/// A dropped picture's preview on the canvas: the old preview's 45 % (of 255).
 pub const PREVIEW_ALPHA: u8 = 115;
 pub const IMAGE_TITLE: &str = "Image Sand";
 pub const LINK_TITLE: &str = "Link Sand";
@@ -37,12 +22,8 @@ pub const ACCEPTS: &str = "The Image Sand accepts PNG, JPEG, GIF and WebP.";
 pub const ADDRESS: &str = "Link address";
 pub const OPEN: &str = "Open in browser";
 
-/// The named event "Open in browser" sends from the root, carrying the address (`Arc<str>`): the
-/// Program opens it in the user's browser.
 pub const OPEN_IN_BROWSER: &str = "open-in-browser";
 
-/// Whether a file of this name, or an address ending in it, is a picture the Image Sand shows
-/// (M4): by its extension, nothing is opened to find out.
 pub fn is_picture(name: &str) -> bool {
     let path = name.split(['?', '#']).next().unwrap_or(name);
     let extension = path
@@ -52,8 +33,6 @@ pub fn is_picture(name: &str) -> bool {
     matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp")
 }
 
-/// An address a Link Sand keeps (M22): HTTP or HTTPS, with a host and without credentials, at
-/// most [`MAX_URL_BYTES`], no spaces or control characters.
 pub fn web_url(text: &str) -> Result<Arc<str>, &'static str> {
     let t = text.trim();
     if t.len() > MAX_URL_BYTES || t.chars().any(|c| c.is_control() || c == ' ') {
@@ -73,15 +52,12 @@ pub fn web_url(text: &str) -> Result<Arc<str>, &'static str> {
     Ok(Arc::from(t))
 }
 
-/// An Image Sand's settings: its picture's source — a grant's (`file:<token>`), or an address —
-/// and the name to show for it. No source: the Sand asks for a picture.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImageDef {
     pub source: Arc<str>,
     pub name: Arc<str>,
 }
 
-/// A Link Sand's settings: its address (empty until one is entered).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LinkDef {
     pub url: Arc<str>,
@@ -90,7 +66,6 @@ pub struct LinkDef {
 struct KeptImage {
     source: Signal<Arc<str>>,
     name: Signal<Arc<str>>,
-    /// Why the last choice was not taken.
     status: Signal<Arc<str>>,
     version: Cell<u64>,
 }
@@ -101,7 +76,6 @@ struct KeptLink {
     version: Cell<u64>,
 }
 
-/// The kept state of the Image Sands and the Link Sands, by item.
 #[derive(Default)]
 pub struct Store {
     images: PerItem<KeptImage>,
@@ -133,7 +107,6 @@ impl Store {
         })
     }
 
-    /// How many times what `item` saves has changed.
     pub fn version(&self, w: &World, item: ItemId) -> Option<u64> {
         self.images
             .get(w, item)
@@ -146,7 +119,6 @@ impl Store {
         self.links.forget(w, item);
     }
 
-    /// The kept state of Image Sand `item`: it hears the picker's answer from then on.
     fn keep_image(self: &Rc<Self>, w: &mut World, item: ItemId, def: &ImageDef) -> Rc<KeptImage> {
         let made = self.images.get(w, item).is_none();
         let k = self.images.get_or_make(w, item, |w| KeptImage {
@@ -190,8 +162,6 @@ impl Store {
     }
 }
 
-/// The old media Sand's frame: the panel background ("Panel background"), no border, 12 px of
-/// padding, 8 px between its rows; its text in the interface text colour.
 fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
     let frame = w.node(
         root,
@@ -211,15 +181,11 @@ fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
     frame
 }
 
-/// The size of a media Sand's title, of its picture's name and of its status line.
 const TITLE: f32 = 22.0;
 const NAME: f32 = 13.0;
 const STATUS: f32 = 12.0;
-/// What the Image Sand says until its picture is decoded (the old one's).
 pub const OPENING: &str = "Opening image…";
 
-/// The builder of an Image Sand: its picture as large as fits, or, without one, what it accepts
-/// and "Choose an image" (the interface's picker; the file is granted for reading).
 pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.keep_image(w, item, &def);
@@ -303,8 +269,6 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
     })
 }
 
-/// The builder of a Link Sand: its address in a field (Enter keeps a valid one) and "Open in
-/// browser".
 pub fn link(store: Rc<Store>, def: LinkDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.keep_link(w, item, &def);
@@ -379,7 +343,6 @@ pub fn link(store: Rc<Store>, def: LinkDef) -> Builder {
     })
 }
 
-/// The Image Sand's and the Link Sand's builders with their kept state made at once.
 pub fn declare_image(store: &Rc<Store>, w: &mut World, item: ItemId, def: ImageDef) -> Builder {
     store.keep_image(w, item, &def);
     image(store.clone(), def)
@@ -390,12 +353,6 @@ pub fn declare_link(store: &Rc<Store>, w: &mut World, item: ItemId, def: LinkDef
     link(store.clone(), def)
 }
 
-/// The preview of something dropped, under `parent` (the file components' chooser puts it on the canvas
-/// where it was dropped): a picture — a granted file, or an address ending in a picture's
-/// extension — as the old preview was, the Image Sand itself at 45 %: its title, the picture's
-/// name, its status line and the picture as large as fits, every colour at [`PREVIEW_ALPHA`].
-/// It takes no pointer. Nothing for anything else. The picture is fetched once, also for the
-/// Image Sand placed from it.
 pub fn drop_preview(w: &mut World, parent: NodeIdx, source: &str, name: &str) {
     if source.is_empty() || !(is_picture(name) || is_picture(source)) {
         return;

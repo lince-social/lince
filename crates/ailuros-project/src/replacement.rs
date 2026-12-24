@@ -1,42 +1,3 @@
-//! Replacing one part (02, "Replace one part"): a preview of detaching an occurrence, releasing
-//! what it occupies, fitting a candidate and restoring the bindings that still fit, adopted as one
-//! guarded edit that keeps the previous configuration available.
-//!
-//! **What the replaced placement occupies.** Every host connector it is plugged into and its
-//! share of each budget those hosts share, every connector of its own another placement is
-//! plugged into, the face it is mounted on, and its placement key: the name every other editor
-//! binds its ports by (`assembly/bindings.json`). Detaching it releases all of them; fitting the
-//! candidate takes them. The candidate's connector of the same name (or its only one) is plugged
-//! into each host connector, or into the adapter placement it is fitted through; each placement
-//! plugged into the replaced one is plugged into the candidate's connector of the same name; the
-//! mount and the key move to the candidate. Where the candidate stands otherwise is its own pose,
-//! as 05's mates place it: a replacement changes connections, not geometry.
-//!
-//! **A binding is restored only where its contact still fits** ([`Fate`]). Each port of the
-//! replaced design is followed onto the candidate. The candidate carries it on the same contacts,
-//! with the same roles, of the connectors that take the replaced ones' place: kept, and its
-//! binding with it. On more contacts than the replaced design did: split. On other contacts or
-//! connectors, with another role, or nowhere while its contact now carries another port:
-//! reassigned. Nowhere: absent, and its binding is released (its sheet
-//! and layout identities are unbound, never moved onto whatever stands there now). A split or
-//! reassigned contact is never guessed: it waits for an explicit mapping, `SENSE=OUT` onto a port
-//! of the candidate or `SENSE=-` to release it, and the replacement cannot be adopted before.
-//!
-//! **Five things change together** ([`Preview`]): the assembly (matings, the key, the mount and
-//! every shared budget before and after), the wiring (each port's contacts and binding, the
-//! candidate's new ports, harness conductors that still end at the replaced placement), the
-//! software (firmware installed and devices enrolled there, the part the system describes there
-//! and the services that run on or need it, controllers, behavior models), the calibration (the
-//! installation's pose calibration and the bound unit's correction curve, which stay with the
-//! replaced placement, and each neighbour's, which is kept) and the service steps (power down,
-//! unplug in contact order, the removal path, plug in in contact order, install, bind, calibrate,
-//! identify and return to service). Every line is worked out from what the project records.
-//!
-//! **The previous configuration stays available.** The replaced placement stays in the design,
-//! plugged into nothing, with its unit, its history and its calibration: a design change moves no
-//! real component. The adopted edit keeps a [`Replacement`] in `assembly/connectors.json`, and
-//! [`restore`] composes the edit that puts the previous configuration back.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_scene::doc::{DocOp, Document, Placement};
@@ -51,22 +12,15 @@ use crate::session::{Edit, Session};
 use crate::system::{self, SystemRecord};
 use crate::{Error, bench_devices, firmware_records};
 
-/// What becomes of one port of the replaced design on the candidate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fate {
-    /// The candidate carries it on the same contacts, with the same roles.
     Kept,
-    /// The candidate carries it on more contacts than the replaced design did.
     Split,
-    /// The candidate carries it on other contacts or with another role, or carries it nowhere
-    /// while its contact now carries another port.
     Reassigned,
-    /// The candidate carries it nowhere.
     Absent,
 }
 
 impl Fate {
-    /// Its name, in lower case.
     pub fn word(self) -> &'static str {
         match self {
             Fate::Kept => "kept",
@@ -77,7 +31,6 @@ impl Fate {
     }
 }
 
-/// One contact: its connector, its number, the port it carries and its role.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seat {
     pub connector: String,
@@ -96,7 +49,6 @@ impl Seat {
         }
     }
 
-    /// The contact in words: `P1 contact 3 (SENSE, signal-out)`.
     pub fn describe(&self) -> String {
         format!(
             "{} contact {} ({}, {})",
@@ -108,38 +60,25 @@ impl Seat {
     }
 }
 
-/// Where one port's binding lands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Landing {
-    /// Restored on this port of the candidate.
     On(String),
-    /// Released: its sheet and layout identities are unbound.
     Released,
-    /// Split or reassigned, and not mapped yet.
     Unmapped,
 }
 
-/// What becomes of one port of the replaced design.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PortFate {
     pub port: String,
-    /// The replaced design's contacts that carry it.
     pub before: Vec<Seat>,
-    /// The candidate's contacts that carry it, on any of its connectors.
     pub after: Vec<Seat>,
-    /// The candidate's contacts, at the numbers that carried it on the connectors that take the
-    /// replaced ones' place, that carry another port now.
     pub displaced: Vec<Seat>,
     pub fate: Fate,
-    /// The builder's explicit mapping: onto a port of the candidate (`Some(Some(port))`), or
-    /// released (`Some(None)`).
     pub mapped: Option<Option<String>>,
-    /// Its binding record under the placement key, as it stands.
     pub bound: Option<Binding>,
 }
 
 impl PortFate {
-    /// Where its binding lands: an explicit mapping first, then what its fate allows.
     pub fn landing(&self) -> Landing {
         match (&self.mapped, self.fate) {
             (Some(Some(port)), _) => Landing::On(port.clone()),
@@ -151,32 +90,23 @@ impl PortFate {
     }
 }
 
-/// A previewed replacement: what it changes, area by area, and the edit that adopts it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preview {
-    /// The trial of the candidate in the replaced placement's place.
     pub trial: Trial,
-    /// The placement key that moves to the candidate.
     pub key: Option<String>,
-    /// Every port of the replaced design, and every port bound under its key.
     pub ports: Vec<PortFate>,
-    /// What adopting it keeps in `assembly/connectors.json`.
     pub record: Replacement,
     pub assembly: Vec<String>,
     pub wiring: Vec<String>,
     pub software: Vec<String>,
     pub calibration: Vec<String>,
-    /// Numbered, in the order they are done.
     pub service: Vec<String>,
-    /// Why it cannot be adopted as it stands; empty when it can.
     pub blocking: Vec<String>,
-    /// The sources adopting it restages.
     pub sources: Vec<String>,
     edit: Edit,
 }
 
 impl Preview {
-    /// The five areas a replacement changes, each with its lines.
     pub fn areas(&self) -> [(&'static str, &[String]); 5] {
         [
             ("assembly", self.assembly.as_slice()),
@@ -187,8 +117,6 @@ impl Preview {
         ]
     }
 
-    /// The one guarded edit that adopts it, refused while a condition is violated or a split or
-    /// reassigned contact waits for its mapping.
     pub fn adopt(&self) -> Result<Edit, Error> {
         if self.blocking.is_empty() {
             Ok(self.edit.clone())
@@ -201,8 +129,6 @@ impl Preview {
     }
 }
 
-/// The explicit mapping as typed: `SENSE=OUT; EN=-`, entries separated by `;` or `,`, `-`
-/// releasing a port.
 pub fn parse_mapping(text: &str) -> Result<Vec<Mapped>, Error> {
     let mut out: Vec<Mapped> = Vec::new();
     for entry in text.split([';', ',']).map(str::trim).filter(|e| !e.is_empty()) {
@@ -227,9 +153,6 @@ pub fn parse_mapping(text: &str) -> Result<Vec<Mapped>, Error> {
     Ok(out)
 }
 
-/// Previews fitting placement `candidate` (through placement `through`, an adapter, when given)
-/// in place of `replaces`, with the contacts mapped explicitly as `mapping` says, naming
-/// placements with `name`. Nothing changes: [`Preview::adopt`] gives the edit.
 pub fn preview(
     session: &Session,
     replaces: SlotId,
@@ -450,10 +373,6 @@ pub fn preview(
     })
 }
 
-/// The edit that puts back the configuration the replacement that fitted placement `candidate`
-/// replaced: its matings, its key, its mount and its bindings, naming placements with `name`.
-/// Refused when no kept replacement fitted it, or when what the replacement left has changed
-/// since, so a restore undoes exactly what the replacement did.
 pub fn restore(
     session: &Session,
     candidate: SlotId,
@@ -557,8 +476,6 @@ fn placement(doc: &Document, slot: SlotId) -> Result<&Placement, Error> {
         .ok_or_else(|| Error::Refused(format!("placement {slot} is not in the design")))
 }
 
-/// Every port of the replaced design's connectors and every port bound under its key, followed
-/// onto the candidate's connectors.
 fn fates(
     replaced: &[&Connector],
     offered: &[&Connector],
@@ -675,7 +592,6 @@ fn fates(
     Ok(out)
 }
 
-/// Refuses two bindings that would end under one port name.
 fn collisions(label: &str, ports: &[PortFate]) -> Result<(), Error> {
     let mut ends: BTreeMap<String, &str> = BTreeMap::new();
     for p in ports.iter().filter(|p| p.bound.is_some()) {
@@ -694,8 +610,6 @@ fn collisions(label: &str, ports: &[PortFate]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The binding changes under `key`: every released record's sheet and layout unbound, every
-/// mapped record renamed; and what the record keeps of both.
 fn binding_changes(
     key: Option<&str>,
     ports: &[PortFate],
@@ -736,8 +650,6 @@ fn binding_changes(
     (changes, renamed, released)
 }
 
-/// Renames under `key`, each `(from, to)`, through a name no record holds first, so two ports
-/// that trade names do not refuse each other.
 fn renames(
     key: &str,
     moves: &[(String, String)],
@@ -768,7 +680,6 @@ fn renames(
     first
 }
 
-/// The editor identities a record holds, as they would be bound again.
 fn associations(b: &Binding) -> Vec<Association> {
     let mut out = Vec::new();
     let sheet = (&b.sheet_path, &b.symbol_uuid, &b.pin);
@@ -791,7 +702,6 @@ fn associations(b: &Binding) -> Vec<Association> {
     out
 }
 
-/// A record's identities in words.
 fn identities(b: &Binding) -> String {
     let mut parts = Vec::new();
     let sheet = (&b.sheet_path, &b.symbol_uuid, &b.pin);
@@ -813,8 +723,6 @@ fn identities(b: &Binding) -> String {
     }
 }
 
-/// When the contacts of a mated pair make (or break): the order `first` states, else the one
-/// `second` states.
 fn sequence(first: Option<&Connector>, second: Option<&Connector>, making: bool) -> String {
     let stated = |c: Option<&Connector>| {
         let mut out: Vec<(u32, u32)> = c
@@ -853,11 +761,9 @@ fn sequence(first: Option<&Connector>, second: Option<&Connector>, making: bool)
     )
 }
 
-/// What the lines of each area read.
 struct Around<'a> {
     session: &'a Session,
     doc: &'a Document,
-    /// The connectors as they stand, and as the replacement leaves them.
     set: &'a Connectors,
     after: &'a Connectors,
     replaces: SlotId,
@@ -866,7 +772,6 @@ struct Around<'a> {
 }
 
 impl Around<'_> {
-    /// The names other records give the replaced placement: its slot, and its key.
     fn names(&self) -> Vec<String> {
         let mut out = vec![self.replaces.to_string()];
         if let Some(key) = self.doc.placements.get(&self.replaces).and_then(|p| p.key.as_deref()) {
@@ -1081,7 +986,6 @@ impl Around<'_> {
         out
     }
 
-    /// The software lines, and whether firmware is installed or a device enrolled there.
     fn software(&self) -> (Vec<String>, bool) {
         let name = self.name;
         let (head, fitted) = (name(self.replaces), name(self.candidate));
@@ -1184,7 +1088,6 @@ impl Around<'_> {
         (out, firmware)
     }
 
-    /// The calibration lines, and whether a device is bound at the replaced placement.
     fn calibration(
         &self,
         host_matings: &[Mating],
@@ -1294,8 +1197,6 @@ impl Around<'_> {
         (out, bound)
     }
 
-    /// The service steps, numbered; `firmware` and `device` say whether firmware or a bound
-    /// device stood at the replaced placement.
     fn service(
         &self,
         replaced: &[&Connector],
@@ -1407,7 +1308,6 @@ impl Around<'_> {
     }
 }
 
-/// A budget's verdict and its sum.
 fn budget_state(check: &BudgetCheck) -> String {
     format!("{} ({})", check.verdict.word(), check.detail)
 }

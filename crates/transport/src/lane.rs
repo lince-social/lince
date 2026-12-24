@@ -1,5 +1,3 @@
-//! Bounded broadcasts for ephemeral room events.
-
 use std::{
     collections::HashMap,
     fmt,
@@ -11,22 +9,15 @@ use tokio::sync::broadcast;
 
 const ROOM_CAPACITY: usize = 256;
 
-/// An event to broadcast inside one room.
 #[derive(Debug, Clone)]
 pub struct LaneEvent {
-    /// Room that receives the event.
     pub room: String,
-    /// Connection that sent the event.
     pub from: String,
-    /// Application data carried by the event.
     pub payload: Value,
-    /// Authenticated sender identity, when available.
     pub from_subject: Option<String>,
-    /// Organ scope, when supplied by the session.
     pub organ: Option<String>,
 }
 
-/// A registry of independent room broadcasts.
 #[derive(Default)]
 pub struct LaneHub {
     rooms: Mutex<HashMap<String, broadcast::Sender<LaneEvent>>>,
@@ -39,15 +30,10 @@ impl fmt::Debug for LaneHub {
 }
 
 impl LaneHub {
-    /// Creates an empty room registry.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Subscribes to new events, creating the room on first use.
-    ///
-    /// # Panics
-    /// Panics if the room registry mutex was poisoned.
     pub fn join(&self, room: &str) -> broadcast::Receiver<LaneEvent> {
         let mut rooms = self.rooms();
         if let Some(sender) = rooms.get(room) {
@@ -58,20 +44,12 @@ impl LaneHub {
         receiver
     }
 
-    /// Broadcasts an event and returns the number of subscribed receivers.
-    ///
-    /// # Panics
-    /// Panics if the room registry mutex was poisoned.
     pub fn send(&self, event: LaneEvent) -> usize {
         self.rooms()
             .get(&event.room)
             .map_or(0, |sender| sender.send(event).unwrap_or(0))
     }
 
-    /// Removes a room once its last subscriber has left.
-    ///
-    /// # Panics
-    /// Panics if the room registry mutex was poisoned.
     pub fn prune(&self, room: &str) {
         let mut rooms = self.rooms();
         if rooms

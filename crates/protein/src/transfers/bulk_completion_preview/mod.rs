@@ -1,5 +1,3 @@
-//! Read-only review of proposed claims in one Transfer tree.
-
 mod claims;
 
 use super::{

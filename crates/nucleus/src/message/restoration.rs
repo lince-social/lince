@@ -7,7 +7,6 @@ use crate::performance::{self, Span};
 const MAX_RESTORED_CHUNKS: usize = 24;
 const INCOMPLETE_ATTACHMENT: &str = "The attachment is incomplete or its contents changed.";
 
-/// Reassembles verified stored content in its original order.
 #[expect(
     missing_debug_implementations,
     reason = "stores private message content"
@@ -19,7 +18,6 @@ pub struct Restoration {
     total_attachment_bytes: usize,
 }
 
-/// A stored content part awaiting its optional attachment data.
 #[expect(
     missing_debug_implementations,
     reason = "stores private message content"
@@ -30,11 +28,6 @@ pub struct RestoringPart<'a> {
 }
 
 impl Restoration {
-    /// Starts restoring one part, enforcing the part and declared attachment limits.
-    ///
-    /// # Errors
-    ///
-    /// Returns a diagnostic if the part, chunk count, or byte limit is exceeded.
     pub fn part(&mut self, part: StoredPart) -> Result<RestoringPart<'_>, String> {
         if self.parts.len() >= MAX_PARTS {
             return Err("Use at most 16 content parts per message.".into());
@@ -48,11 +41,6 @@ impl Restoration {
         Ok(RestoringPart { owner: self, part })
     }
 
-    /// Returns the restored content after checking its whole-message limits.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first validation error for the restored content in part order.
     pub fn finish(self) -> Result<Vec<MessagePart>, String> {
         let _validation = Span::new("message-content-restoration");
         let mut attachment_bytes = self.attachment_bytes.into_iter();
@@ -70,7 +58,6 @@ impl Restoration {
 }
 
 impl RestoringPart<'_> {
-    /// Returns the stored chunk count for an attachment.
     pub fn chunks(&self) -> Option<usize> {
         match &self.part {
             StoredPart::Attachment { chunks, .. } => Some(*chunks),
@@ -78,12 +65,6 @@ impl RestoringPart<'_> {
         }
     }
 
-    /// Finishes one part, checking attachment data against its stored descriptor.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if required attachment data is missing, invalid, or changed,
-    /// or if attachment data is provided for a different content part.
     pub fn finish(self, data: Option<String>) -> Result<(), String> {
         let Self { owner, part } = self;
         let part = match (part, data) {

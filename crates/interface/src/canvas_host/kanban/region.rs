@@ -1,6 +1,3 @@
-//! Converts the original Area and layout vocabulary to the saved scene forms.
-//! Keep the full authored configuration, including Protein bindings and targets,
-//! with its placement so edits and a subsequent copy do not erase other fields.
 use super::*;
 use crate::areas;
 use lince_scene::{Area, Reach, Shape};

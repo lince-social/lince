@@ -1,16 +1,6 @@
-//! A rule's draft: what the editor holds of a rule while it is edited, as the text fields and
-//! switches of a [`Draft`] in a fixed shape, so the draft is kept apart from the editor's rows
-//! like every other setting's ([`crate::state::Kept`]).
-//!
-//! A condition is a slot: its value among the texts, its property among the switches. The slots
-//! in use are the first [`COUNT`] ones; a slot not in use holds nothing, so two drafts of the
-//! same rule are equal.
-
 use super::model::{Condition, Dimension, MAX_CONDITIONS, MAX_VALUE, Preferences, Rule};
 use crate::model::{Draft, Setting, of_tri, tri};
 
-/// Text fields: the new rule's name, the sizes, the workspace's number and the output's name
-/// (both empty: inherit), then one value per condition slot.
 pub const NAME: usize = 0;
 pub const WIDTH: usize = 1;
 pub const HEIGHT: usize = 2;
@@ -18,8 +8,6 @@ pub const WORKSPACE: usize = 3;
 pub const OUTPUT: usize = 4;
 pub const VALUES: usize = 5;
 
-/// Switches: enabled, all or any, the three choices of three (inherit, yes, no), the number of
-/// conditions, then one property per condition slot.
 pub const ENABLED: usize = 0;
 pub const MATCH_ALL: usize = 1;
 pub const FLOATING: usize = 2;
@@ -28,7 +16,6 @@ pub const FOCUS: usize = 4;
 pub const COUNT: usize = 5;
 pub const PROPERTIES: usize = 6;
 
-/// A rule as its editor edits it, with the name a new rule's Record gets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleEdit {
     pub name: String,
@@ -44,13 +31,10 @@ impl Default for RuleEdit {
     }
 }
 
-/// How many condition slots a draft uses.
 pub fn count(d: &Draft) -> usize {
     usize::from(d.flag(COUNT)).min(MAX_CONDITIONS)
 }
 
-/// Takes condition slot `i` out of a draft: the later ones move up and the last slot is empty.
-/// False when it is the only condition, or no slot in use.
 pub fn remove_condition(d: &mut Draft, i: usize) -> bool {
     let n = count(d);
     if n <= 1

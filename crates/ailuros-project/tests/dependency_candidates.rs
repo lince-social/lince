@@ -1,4 +1,3 @@
-//! Synthetic format-version 1 output. No Cargo installation, job, network or disk registry.
 use lince_ailuros_package::Role;
 use lince_ailuros_project::{
     dependencies::{

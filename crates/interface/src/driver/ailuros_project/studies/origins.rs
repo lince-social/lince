@@ -1,5 +1,3 @@
-//! Earlier output stays in its own archive. Changing a desired producer is
-//! a project edit, separate from discovering which tools happen to be installed.
 use super::{Session, records};
 use crate::driver::ailuros_project::{Castle, apply_edit, caption};
 use lince_ailuros_package::Role;

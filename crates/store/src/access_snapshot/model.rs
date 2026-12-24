@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use nucleus::{DecimalValue, RecordKind};
 use serde_json::{Map, Value};
 
-/// Row and byte limits for metadata and selected Record content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessSnapshotLimits {
     pub records: usize,
@@ -18,11 +17,8 @@ pub struct AccessSnapshotLimits {
     pub message_drafts: usize,
     pub targets: usize,
     pub extensions: usize,
-    /// Maximum accounted byte length of any measured row.
     pub row_bytes: usize,
-    /// Shared byte budget across all metadata tables.
     pub metadata_bytes: usize,
-    /// Shared byte budget across targeted Records and their extensions.
     pub content_bytes: usize,
 }
 
@@ -48,7 +44,6 @@ impl Default for AccessSnapshotLimits {
     }
 }
 
-/// A Record's kind, ownership, and replication metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordMetadata {
     pub uid: String,
@@ -58,7 +53,6 @@ pub struct RecordMetadata {
     pub replica_root: Option<String>,
 }
 
-/// A Concept's name and owning Organ, when one is set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConceptMetadata {
     pub uid: String,
@@ -66,21 +60,18 @@ pub struct ConceptMetadata {
     pub origin_organ: Option<String>,
 }
 
-/// A directed edge from a Concept to its parent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConceptParentMetadata {
     pub concept_uid: String,
     pub parent_uid: String,
 }
 
-/// The stored roles understood by the authorization snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssertionRole {
     Ordinary,
     Identity,
 }
 
-/// An active Assertion with its exact quantity and endpoint metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssertionMetadata {
     pub uid: String,
@@ -93,7 +84,6 @@ pub struct AssertionMetadata {
     pub unit_uid: Option<String>,
 }
 
-/// A Lingua's stored visibility policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinguaVisibility {
     Private,
@@ -101,7 +91,6 @@ pub enum LinguaVisibility {
     Public,
 }
 
-/// A Lingua and the Organ responsible for its visibility.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinguaMetadata {
     pub uid: String,
@@ -110,28 +99,24 @@ pub struct LinguaMetadata {
     pub visibility: LinguaVisibility,
 }
 
-/// A Concept's membership in a Lingua.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinguaConceptMetadata {
     pub lingua_uid: String,
     pub concept_uid: String,
 }
 
-/// The identity a stored visibility rule applies to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VisibilitySubject {
     Public,
     Actor(String),
     Organ(String),
     Role(i64),
-    /// A stored subject kind the evaluator handles conservatively.
     Unsupported {
         kind: String,
         uid: Option<String>,
     },
 }
 
-/// The Record, Concept, or Place a visibility rule covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VisibilityTarget {
     Record(String),
@@ -139,14 +124,12 @@ pub enum VisibilityTarget {
     Place(String),
 }
 
-/// Whether a rule exposes or hides its target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisibilityGrant {
     Visible,
     Hidden,
 }
 
-/// A visibility grant and its subject, target, and optional field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibilityRuleMetadata {
     pub uid: String,
@@ -156,7 +139,6 @@ pub struct VisibilityRuleMetadata {
     pub grant: VisibilityGrant,
 }
 
-/// Draft ownership and thread metadata used for access checks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MessageDraftMetadata {
     pub record_uid: String,
@@ -166,14 +148,12 @@ pub struct MessageDraftMetadata {
     pub metadata: Map<String, Value>,
 }
 
-/// Complete authorization metadata from a bounded database read.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AccessMetadataSnapshot {
     pub records: Vec<RecordMetadata>,
     pub concepts: Vec<ConceptMetadata>,
     pub concept_parents: Vec<ConceptParentMetadata>,
     pub assertions: Vec<AssertionMetadata>,
-    /// Maps URI Assertion UIDs to resolved Record UIDs.
     pub resolved_links: BTreeMap<String, String>,
     pub places: BTreeSet<String>,
     pub role_ids: BTreeSet<i64>,
@@ -183,14 +163,12 @@ pub struct AccessMetadataSnapshot {
     pub message_drafts: Vec<MessageDraftMetadata>,
 }
 
-/// The stored version and fields of a targeted Record extension.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtensionContent {
     pub version: i64,
     pub fields: Map<String, Value>,
 }
 
-/// Full content and extensions for a selected Record.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TargetRecordContent {
     pub uid: String,

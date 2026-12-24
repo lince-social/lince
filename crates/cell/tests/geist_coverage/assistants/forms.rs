@@ -1,6 +1,3 @@
-//! Wire samples are deliberately independent of the generated field
-//! catalogue. Only private local services receive them. The examples with
-//! recordings contain placeholders and never invoke an audio device.
 use super::*;
 
 pub(super) fn samples() -> Vec<(&'static str,Value)> {

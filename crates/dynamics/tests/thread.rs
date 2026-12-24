@@ -1,7 +1,3 @@
-//! The physics thread: parked at rest, snapshots with velocities, leaving rest announced, the
-//! settled snapshot always delivered, batches placed in one snapshot, a live run replayed bit for
-//! bit (`02f` §12.2, `04c` C10, Y2, Y3).
-
 use lince_dynamics::{
     AreaSpec, BodySpec, Config, DynCmd, DynContentEvent, DynEvent, Force, ForceKind, ForceLaw,
     GraphLayout, Links, Pose, PoseSnapshot, Reach, RecordSet, Row, Shape, WorldSettings,
@@ -25,7 +21,6 @@ fn send_world(cmd: &mut lince_wire::Sender<DynCmd>, n: u32) {
     }
 }
 
-/// Takes snapshots until one is settled, or the deadline.
 fn until_settled(reader: &mut lince_wire::SnapshotReader, secs: f64) -> Vec<PoseSnapshot> {
     let end = Instant::now() + Duration::from_secs_f64(secs);
     let mut seen = Vec::new();
@@ -422,9 +417,6 @@ fn static_colliders_reach_their_world_through_the_wire() {
     h.join().unwrap();
 }
 
-/// A body dropped while it moves: Dynamics says so (`DynEvent::Removed`, shell's DS-67) after the
-/// first snapshot published once it went, and no snapshot taken after the event names its row
-/// until a body is added at the row again.
 #[test]
 fn a_removed_body_is_announced_and_no_later_snapshot_names_its_row() {
     let (links, mut ends) = local_links();
@@ -522,9 +514,6 @@ fn a_removed_body_is_announced_and_no_later_snapshot_names_its_row() {
     h.join().unwrap();
 }
 
-/// The Showoff's playground on the thread (`tests/showoff.rs`): a circle Area 500 across at
-/// (620, 350) that attracts Records 1–3 within the circle, and the three pebbles (rows 1–3, each
-/// showing its Record) where the old interface placed them.
 fn send_playground(cmd: &mut lince_wire::Sender<DynCmd>) {
     cmd.send(DynCmd::World {
         world: 1,
@@ -561,7 +550,6 @@ fn send_playground(cmd: &mut lince_wire::Sender<DynCmd>) {
     }
 }
 
-/// Where `row` was last published in `snaps`, if it was.
 fn last_at(snaps: &[PoseSnapshot], row: Row) -> Option<[f64; 3]> {
     snaps
         .iter()
@@ -569,9 +557,6 @@ fn last_at(snaps: &[PoseSnapshot], row: Row) -> Option<[f64; 3]> {
         .find_map(|s| s.poses.iter().find(|e| e.0 == row).map(|e| e.1.pos))
 }
 
-/// Holds `row` at `from` and carries it 50 units up in ten steps, as a pointer does, then holds it
-/// still for 80 ms (the driver's `right-drag`: four frames) and lets it go, so it is not thrown;
-/// where it was let go.
 fn push_up(cmd: &mut lince_wire::Sender<DynCmd>, row: Row, from: [f64; 3]) -> [f64; 2] {
     let mut at = [from[0], from[1]];
     cmd.send(DynCmd::Hold {
@@ -591,14 +576,10 @@ fn push_up(cmd: &mut lince_wire::Sender<DynCmd>, row: Row, from: [f64; 3]) -> [f
     at
 }
 
-/// How far `at` lies from where a pebble was let go, units.
 fn gone(at: [f64; 3], from: [f64; 2]) -> f64 {
     (at[0] - from[0]).hypot(at[1] - from[1])
 }
 
-/// Stage 005a's queued physics toggle: the playground's pebble pushed up and let go without a throw
-/// is pulled on by the Area (until its neighbours stop it) before the workspace's physics is
-/// turned off and on again, and after.
 #[test]
 fn physics_turned_off_and_on_again_still_moves_a_pushed_pebble() {
     let (links, mut ends) = local_links();

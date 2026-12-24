@@ -1,44 +1,3 @@
-//! The project's materials and their assignments (Ailuros 06, "Start a **Material** from a
-//! supplier property, a measurement or a specimen. Assign a revision to a region from 04. Enter
-//! units, valid temperature range and uncertainty before accepting a value. Show the effect of a
-//! substitute on the selected part and offer to keep the old assignment.").
-//!
-//! - **One document.** `materials/library.json`, schema [`SCHEMA`]: every material by id, each
-//!   with its immutable revisions in the `lince.material/1` encoding
-//!   ([`MaterialRevision::to_json`]), and every region's assignment of one revision. A
-//!   no-op read and write is byte-identical.
-//! - **Started from evidence.** [`Change::Start`] takes a first revision whose every property has
-//!   its unit, valid temperature range and uncertainty ([`Property::validate`]) and names its
-//!   source: a supplier's reference, a measurement or a specimen run ([`Source`]).
-//! - **A region from 04.** A region is a part's feature history, `mechanical/<part>.json`.
-//!   [`Change::Assign`] pins one revision of one material to it; an assignment never names a
-//!   revision the document does not hold.
-//! - **A substitute is shown before it is taken.** [`effect`] states what replacing the assigned
-//!   revision does to the selected part: its mass from the part's volume and each property, old
-//!   and new, at the operating temperature, or why one is unavailable. Nothing changes until the
-//!   assignment is accepted; keeping the old one is the default.
-//! - **Revisions are added, never rewritten.** [`Change::Revise`] adds a new revision to a
-//!   material the document holds, checked as a first one is; an existing revision is never
-//!   replaced, so whatever pinned it still reads the same values.
-//! - **One query for the studies.** [`property_of`] is what 07, 08 and 12 ask of a region: a
-//!   property, along a direction, at an [`OperatingPoint`], from the revision assigned to that
-//!   region — or [`Answer::Unavailable`] saying exactly why not (no assignment, no such
-//!   property, outside its range, a direction nobody measured).
-//! - **Selected by grade, lot, use and basis** (06, "Extend Laboratory's material importer and
-//!   selection tools. Link a material grade to a lot, supplier evidence, composition, fabrication
-//!   process, treatment, orientation, environment, date and permitted uses. Separate measured
-//!   values, estimates and assumptions."). [`select`] goes through every revision the document
-//!   holds and keeps those whose linked [`Grade`] is the grade and lot asked for, permits the use
-//!   asked for, and states the property asked for at the operating point on a basis at least as
-//!   strong as the weakest one accepted ([`Basis`]: measured, then estimated, then assumed). Every
-//!   other revision is listed with the first reason it was passed over.
-//! - **Friction belongs to a pair** (06, "Treat friction as a property of a pair under specified
-//!   conditions"). A [`Friction`] record names two revisions the document holds, its static and
-//!   kinetic coefficients with their uncertainty, the conditions they were found under (surfaces,
-//!   lubrication, speed, pressure) and the temperatures they hold over. [`Library::friction`]
-//!   answers for the pair in either order and never from one material: a revision that states a
-//!   `friction` property of its own is refused ([`Change::Start`], [`Change::Revise`]).
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -49,16 +8,12 @@ use super::material::{
 };
 use crate::Result;
 
-/// The versioned encoding of the project's material document.
 pub const SCHEMA: &str = "ailuros.materials/1";
 
-/// Where the document lives in a project.
 pub const PATH: &str = "materials/library.json";
 
-/// The largest document read.
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
-/// The revision of one material assigned to a region.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Assigned {
@@ -67,12 +22,10 @@ pub struct Assigned {
 }
 
 impl Assigned {
-    /// `<material>@<revision>`, as [`MaterialRevision::identity`] spells it.
     pub fn identity(&self) -> String {
         format!("{}@{}", self.material, self.revision)
     }
 
-    /// Reads `<material>@<revision>`.
     pub fn parse(text: &str) -> Result<Assigned> {
         let text = text.trim();
         let (material, revision) = text.split_once('@').ok_or_else(|| {
@@ -91,33 +44,24 @@ impl Assigned {
     }
 }
 
-/// Friction between two material revisions under the conditions it was found in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Friction {
     pub first: Assigned,
     pub second: Assigned,
-    /// The static coefficient, dimensionless.
     pub static_mu: f64,
-    /// The kinetic coefficient, dimensionless; never above the static one.
     pub kinetic_mu: f64,
-    /// The one-sigma uncertainty of both coefficients.
     pub uncertainty: f64,
-    /// What the coefficients were found under: surfaces, lubrication, sliding speed, pressure.
     pub conditions: String,
-    /// The temperatures they hold over, K.
     pub valid_k: (f64, f64),
-    /// The supplier's reference, the measurement, or why the values are assumed.
     pub evidence: String,
 }
 
 impl Friction {
-    /// Whether this record is of the pair `a`, `b`, in either order.
     pub fn of(&self, a: &Assigned, b: &Assigned) -> bool {
         (self.first == *a && self.second == *b) || (self.first == *b && self.second == *a)
     }
 
-    /// The record in a builder's words.
     pub fn text(&self) -> String {
         format!(
             "{} on {}: static {} and kinetic {} (± {}) under {}, {}–{} K, from {}",
@@ -133,7 +77,6 @@ impl Friction {
         )
     }
 
-    /// Refuses a record missing its conditions or evidence, or whose numbers cannot be friction.
     fn check(&self) -> Result<()> {
         let pair = format!("{} on {}", self.first.identity(), self.second.identity());
         if self.conditions.trim().is_empty() {
@@ -165,19 +108,12 @@ impl Friction {
     }
 }
 
-/// A change to the document.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    /// A new material with its first revision.
     Start(MaterialRevision),
-    /// A further revision of a material the document holds.
     Revise(MaterialRevision),
-    /// A region assigned one revision of one material, replacing any it had.
     Assign { region: String, assigned: Assigned },
-    /// A region's assignment removed.
     Unassign { region: String },
-    /// Friction recorded for a pair of revisions the document holds. A record is never
-    /// rewritten: other conditions make another record.
     Friction(Friction),
 }
 
@@ -210,14 +146,10 @@ impl std::fmt::Display for Change {
     }
 }
 
-/// The project's materials and assignments.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Library {
-    /// Each material's revisions, in the order they were added.
     pub materials: BTreeMap<String, Vec<MaterialRevision>>,
-    /// Each region's assigned revision.
     pub assignments: BTreeMap<String, Assigned>,
-    /// Friction of pairs of revisions, in the order recorded.
     pub friction: Vec<Friction>,
 }
 
@@ -227,13 +159,10 @@ struct Wire {
     schema: String,
     materials: BTreeMap<String, Vec<serde_json::Value>>,
     assignments: BTreeMap<String, Assigned>,
-    /// Absent from a document with none, so one written before friction reads and writes the same.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     friction: Vec<Friction>,
 }
 
-/// Whether `id` may name a material: 1 to 64 lower-case letters, digits and dashes, not starting
-/// with a dash.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -243,7 +172,6 @@ pub fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// Whether `region` is a region from 04: a part's feature history, `mechanical/<part>.json`.
 pub fn valid_region(region: &str) -> bool {
     region
         .strip_prefix("mechanical/")
@@ -251,8 +179,6 @@ pub fn valid_region(region: &str) -> bool {
         .is_some_and(|part| valid_id(part))
 }
 
-/// Scoped material keys are library selections, never package paths. A single
-/// part can have assignments on multiple live solids, planar regions and layers.
 pub fn valid_assignment(key: &str) -> bool {
     let mut fields = key.split('#');
     if !valid_region(fields.next().unwrap_or("")) {
@@ -284,7 +210,6 @@ fn library_layer_name(layer: &str) -> bool {
         .is_some_and(|(_, name)| valid_id(name))
 }
 
-/// Refuses a source that names no evidence.
 fn check_source(name: &str, source: &Source) -> Result<()> {
     if source.evidence().trim().is_empty() {
         return Err(format!(
@@ -297,13 +222,10 @@ fn check_source(name: &str, source: &Source) -> Result<()> {
 }
 
 impl Library {
-    /// The document as `bytes` hold it, or an empty one when the project has none.
     pub fn read_or_empty(bytes: Option<&[u8]>) -> Result<Library> {
         bytes.map_or_else(|| Ok(Library::default()), Library::read)
     }
 
-    /// Reads the document. A wrong schema, an unknown field, a revision filed under another id, a
-    /// repeated revision or an assignment of a revision it does not hold is refused by name.
     pub fn read(bytes: &[u8]) -> Result<Library> {
         if bytes.len() > MAX_BYTES {
             return Err(format!("{PATH} exceeds {MAX_BYTES} bytes"));
@@ -353,8 +275,6 @@ impl Library {
         Ok(library)
     }
 
-    /// Records `friction`, checked: both revisions held, its conditions, evidence and numbers
-    /// stated, and no record of the same pair under the same conditions already.
     fn add_friction(&mut self, friction: &Friction) -> Result<()> {
         friction.check()?;
         for side in [&friction.first, &friction.second] {
@@ -381,8 +301,6 @@ impl Library {
         Ok(())
     }
 
-    /// The friction recorded for the pair `a`, `b`, in either order, that holds at `at_k`; or why
-    /// there is none. One material alone never answers: friction is a property of the pair.
     pub fn friction(&self, a: &Assigned, b: &Assigned, at_k: f64) -> Result<Vec<&Friction>> {
         let pair: Vec<&Friction> = self.friction.iter().filter(|f| f.of(a, b)).collect();
         if pair.is_empty() {
@@ -412,7 +330,6 @@ impl Library {
         Ok(holding)
     }
 
-    /// The document's bytes: pretty JSON with a closing newline.
     pub fn write(&self) -> Vec<u8> {
         let wire = Wire {
             schema: SCHEMA.to_owned(),
@@ -435,7 +352,6 @@ impl Library {
         out
     }
 
-    /// The revision `assigned` names, if the document holds it.
     pub fn revision(&self, assigned: &Assigned) -> Option<&MaterialRevision> {
         self.materials
             .get(&assigned.material)?
@@ -443,11 +359,6 @@ impl Library {
             .find(|m| m.revision == assigned.revision)
     }
 
-    /// The revision `assigned` names without `property`, as the new revision `revision` of the
-    /// same material: every other property, relation, direction and original carried over, each
-    /// property now accepted for the new revision. `assigned` itself is never changed. Refused when
-    /// the revision states no such property, when `revision` already exists, or when nothing would
-    /// be left.
     pub fn without(
         &self,
         assigned: &Assigned,
@@ -484,12 +395,10 @@ impl Library {
         Ok(next)
     }
 
-    /// The revision assigned to `region`, if any.
     pub fn assigned(&self, region: &str) -> Option<&Assigned> {
         self.assignments.get(region)
     }
 
-    /// Applies `change`, or refuses it by name and leaves the document as it was.
     pub fn apply(&mut self, change: &Change) -> Result<()> {
         match change {
             Change::Start(m) => {
@@ -556,8 +465,6 @@ impl Library {
     }
 }
 
-/// Refuses a revision with no property, or with a property that lacks its unit, range,
-/// uncertainty or evidence, or that was accepted for another revision.
 fn check_revision(m: &MaterialRevision) -> Result<()> {
     if m.properties.is_empty() {
         return Err(format!(
@@ -593,9 +500,6 @@ fn check_revision(m: &MaterialRevision) -> Result<()> {
     Ok(())
 }
 
-/// What a study asks of a region and what it is told: the revision that answered, when the
-/// region has one, and the answer — a value in its unit with its uncertainty, or why there is
-/// none.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PropertyOf {
     pub region: String,
@@ -603,10 +507,6 @@ pub struct PropertyOf {
     pub answer: Answer,
 }
 
-/// `property` of the material assigned to `region`, along `direction` (in the material's own
-/// axes; `None` for an isotropic question) at `at`. A region with no material, or a revision the
-/// document does not hold, is answered as unavailable with that reason — never with a zero. A
-/// value estimated from a specimen answers only beside agreeing coupon evidence (`coupon_gate`).
 pub fn property_of(
     library: &Library,
     region: &str,
@@ -636,8 +536,6 @@ pub fn property_of(
     }
 }
 
-/// The name a query of `property` along `direction` is answered from: `<property>.transverse`
-/// across a declared axis, otherwise `property` itself (an oblique direction is refused before).
 fn answering(m: &MaterialRevision, property: &str, direction: Option<[f64; 3]>) -> String {
     match (direction, m.directions.get(property)) {
         (Some(d), Some(axis)) => {
@@ -655,10 +553,6 @@ fn answering(m: &MaterialRevision, property: &str, direction: Option<[f64; 3]>) 
     }
 }
 
-/// 06, "Require independent coupon evidence before applying that estimate to a manufactured
-/// part": a value a specimen computation estimated ([`Source::Specimen`]) answers for a region only
-/// when the same revision holds a measured `<name>.coupon` that agrees with it within twice
-/// their combined uncertainty at the same operating point. Any other value passes unchanged.
 pub(super) fn coupon_gate(
     m: &MaterialRevision,
     property: &str,
@@ -767,8 +661,6 @@ pub(super) fn coupon_gate(
 }
 
 impl PropertyOf {
-    /// The answer as a builder reads it: the region, the revision and the value, or why there is
-    /// none.
     pub fn summary(&self) -> String {
         let which = self
             .assigned
@@ -784,8 +676,6 @@ impl PropertyOf {
     }
 }
 
-/// A property a builder enters: refused unless its unit, valid temperature range, uncertainty and
-/// evidence are all there.
 pub fn entered(
     name: &str,
     value: f64,
@@ -811,42 +701,30 @@ pub fn entered(
     Ok(p)
 }
 
-/// What a selection asks of every revision; an empty criterion accepts any.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Selection {
-    /// The grade's designation, exactly.
     pub grade: Option<String>,
-    /// The lot, exactly.
     pub lot: Option<String>,
-    /// A use the grade must permit.
     pub use_: Option<String>,
-    /// A property the revision must state at [`Self::at`].
     pub property: Option<String>,
-    /// The weakest basis accepted for [`Self::property`]: `Estimated` accepts measured values and
-    /// estimates and passes over assumptions.
     pub weakest: Basis,
     pub at: OperatingPoint,
 }
 
-/// A revision a selection kept, with what it rests on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Selected {
     pub assigned: Assigned,
     pub grade: Option<Grade>,
-    /// The asked property's answer and basis, when one was asked.
     pub property: Option<(Answer, Basis)>,
-    /// Every property of the revision, by basis.
     pub basis: String,
 }
 
-/// What [`select`] found: the revisions kept and the ones passed over, each with why.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
     pub kept: Vec<Selected>,
     pub passed: Vec<(Assigned, String)>,
 }
 
-/// Every revision of `library` against `selection`, in material and revision order.
 pub fn select(library: &Library, selection: &Selection) -> Found {
     fn asked(o: &Option<String>) -> Option<&str> {
         o.as_deref().map(str::trim).filter(|s| !s.is_empty())
@@ -921,7 +799,6 @@ pub fn select(library: &Library, selection: &Selection) -> Found {
 }
 
 impl Found {
-    /// The selection as a builder reads it.
     pub fn summary(&self) -> String {
         let total = self.kept.len() + self.passed.len();
         if total == 0 {
@@ -946,7 +823,6 @@ impl Found {
     }
 }
 
-/// One property of a substitute against the assigned revision, at the operating point.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Compared {
     pub name: String,
@@ -954,23 +830,18 @@ pub struct Compared {
     pub new: Answer,
 }
 
-/// What replacing a region's material does to the selected part.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Effect {
     pub region: String,
     pub old: Option<Assigned>,
     pub new: Assigned,
     pub at_k: f64,
-    /// The part's volume, m³.
     pub volume_m3: f64,
-    /// The mass, kg, with its uncertainty from the density's, or why there is none.
     pub old_mass: Option<std::result::Result<(f64, f64), String>>,
     pub new_mass: std::result::Result<(f64, f64), String>,
-    /// Every property either revision states, old and new.
     pub properties: Vec<Compared>,
 }
 
-/// The mass of `volume_m3` of `m` at `at_k`, kg, with its uncertainty, or why there is none.
 pub fn mass(
     m: &MaterialRevision,
     volume_m3: f64,
@@ -1002,8 +873,6 @@ pub fn mass(
     }
 }
 
-/// What assigning `new` to `region` does, against the revision it has now (`old`), for a part of
-/// `volume_m3` at `at_k`.
 pub fn effect(
     library: &Library,
     region: &str,
@@ -1041,7 +910,6 @@ pub fn effect(
     })
 }
 
-/// A number as a status line shows it, to six significant figures.
 fn short(v: f64) -> String {
     if v == 0. || !v.is_finite() {
         return format!("{}", if v == 0. { 0. } else { v });
@@ -1073,7 +941,6 @@ fn mass_text(m: &std::result::Result<(f64, f64), String>) -> String {
 }
 
 impl Effect {
-    /// The effect as a builder reads it.
     pub fn summary(&self) -> String {
         let mut parts = vec![format!(
             "{}: {} → {} at {} K",
@@ -1143,7 +1010,6 @@ mod tests {
         m
     }
 
-    /// The coupon of 06: 10.00 g over 100 × 20 × 2 mm is 2,500 kg/m³.
     fn coupon_material() -> MaterialRevision {
         let mut m = MaterialRevision::new("coupon-polymer", "1").expect("an id");
         m.accept(
@@ -1325,7 +1191,6 @@ mod tests {
         );
     }
 
-    /// A 6061 sheet of lot `lot`, permitted for brackets and enclosures, with one density.
     fn sheet(revision: &str, lot: &str, density: Property) -> MaterialRevision {
         use crate::properties::grade::{Orientation, composition, list};
         let mut m = MaterialRevision::new("alloy", revision).expect("an id");
@@ -1477,9 +1342,6 @@ mod tests {
         assert!(Library::read(broken.as_bytes()).is_err());
     }
 
-    /// 06, "Treat friction as a property of a pair under specified conditions": a record names two
-    /// held revisions and its conditions, answers in either order inside its range, is never
-    /// rewritten, and one material may not state friction of its own.
     #[test]
     fn friction_belongs_to_a_pair_under_its_conditions() {
         let mut library = Library::default();
@@ -1562,9 +1424,6 @@ mod tests {
         assert!(refused.contains("record friction for the pair"), "{refused}");
     }
 
-    /// 06, "Follow a prediction from unit cell or grain to a macroscopic property, stating the
-    /// averaging assumptions and length scale. Require independent coupon evidence before applying
-    /// that estimate to a manufactured part."
     #[test]
     fn a_specimen_estimate_reaches_a_part_only_beside_agreeing_coupons() {
         use crate::properties::elastic::Stiffness;

@@ -1,5 +1,3 @@
-//! A repeat uses only the saved design, constraints and verified local
-//! providers in fresh confined invocations. Operator evidence is separate.
 use super::*;
 use lince_ailuros_project::logic::{self as policy, Choice, Programming, Rebuild};
 

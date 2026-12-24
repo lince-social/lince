@@ -1,20 +1,3 @@
-//! Fault trials on the instruments (Ailuros 13, "Inject an open, short or component drift into a
-//! trial. Preserve the working design. Mark incomplete captures, cancellation, missed convergence
-//! and unsupported models separately. Allow an accepted component change only after checking the
-//! base revision again.").
-//!
-//! | Sentence | Where |
-//! | --- | --- |
-//! | Inject an open, short or component drift | [`Trial::inject`]: a part of the sheet or a source of the instruments, failed open (an ideal 0 A element in its place), failed short (an ideal 0 V element in its place) or drifted by a stated percentage of its value (a trial-only override of `lince-network-instruments`); [`prepare`] builds the instruments on the design as it stands and applies the faults to a copy of the solved circuit |
-//! | Into a trial | [`Work::run`]: the instruments' experiment, probes, assertions, stimuli, clock, tolerances and scope run on the faulted circuit, then the same experiment on the working circuit for comparison, both cancellable |
-//! | Preserve the working design | The faults live in their own recipe ([`trial_path`]) and the faulted circuit only in the run: no sheet byte, instrument recipe or instrument result changes; the working run is kept beside the trial's ([`TrialRecord::working`]) |
-//! | Mark … separately | [`Mark`]: an unsupported model on the solved circuit (nothing solved), a cancellation and when, a missed convergence with the solver's reason and the design check of the faulted circuit, a step limit, and a record or capture that ended before what was asked of it — each said apart and never folded into another or into a failed assertion |
-//! | Accept a component change only after checking the base revision again | [`accept`]: only a passed trial with one drift on a sheet part proposes a change; accepting rebuilds the instruments on the design as it stands, runs the drifted value as the one candidate fenced on the revision the trial ran on (`Experiment::adopt` refuses a moved revision as stale), refuses a changed recipe, and only then writes the value into the sheet field that states it |
-//!
-//! In the Castle: `Inject open`, `Inject short`, `Inject drift` (with `Trial part` and `Drift
-//! percent`), `Clear faults`, `Run trial`, `Cancel trial` and `Accept drift` ([`controls`]); the
-//! values `Trial setup`, `Trial results` and `Trial marks` ([`values`]).
-
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -43,35 +26,26 @@ use super::instruments::{
 use super::selected::{PRODUCER, Sheet, finish, part_property_edit, part_value_edit};
 use crate::driver::ailuros_project::Shared;
 
-/// The schema of a saved trial.
 pub const SCHEMA: &str = "ailuros.circuit-trial/1";
-/// The schema of a kept trial result.
 pub const RECORD_SCHEMA: &str = "ailuros.circuit-trial-results/2";
 
-/// The trial of the instruments `id`: its faults, a project source.
 pub fn trial_path(id: &str) -> String {
     format!("experiments/{id}.trial.json")
 }
 
-/// The faulted experiment as `lince-network-instruments` saves it, derived.
 pub fn trial_experiment_path(id: &str) -> String {
     format!("experiments/{id}.trial.experiment.txt")
 }
 
-/// The trial's kept result, derived.
 pub fn trial_results_path(id: &str) -> String {
     format!("experiments/{id}.trial.results.json")
 }
 
-/// One fault, on a part of the sheet or a source of the instruments.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "fault", rename_all = "lowercase")]
 pub enum Injection {
-    /// The part fails open: an ideal 0 A element stands in its place.
     Open { part: String },
-    /// The part fails short: an ideal 0 V element stands in its place.
     Short { part: String },
-    /// The part's value moves by `percent` of itself, for the trial only.
     Drift { part: String, percent: f64 },
 }
 
@@ -93,13 +67,10 @@ impl Injection {
     }
 }
 
-/// The faults one trial injects into the instruments of the same id.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trial {
-    /// Always [`SCHEMA`].
     pub schema: String,
-    /// The instruments it runs.
     pub instruments: String,
     pub faults: Vec<Injection>,
 }
@@ -126,8 +97,6 @@ impl Trial {
         Ok(trial)
     }
 
-    /// Add a fault: `open`, `short` or `drift` (with `drift` typed as `10 %` or `-5 %`) on
-    /// `part`, a placed part of `sheet` or a source of `setup`. A part takes one fault.
     pub fn inject(
         &mut self,
         sheet: &Sheet,
@@ -177,7 +146,6 @@ impl Trial {
     }
 }
 
-/// A drift as typed: a finite percentage above −100 %, with its sign, such as `10 %` or `-5 %`.
 fn percent(text: &str) -> Result<f64, String> {
     let bare = text.trim().trim_end_matches('%').trim();
     let p: f64 = bare
@@ -191,30 +159,20 @@ fn percent(text: &str) -> Result<f64, String> {
     Ok(p)
 }
 
-/// Why a trial says less than it was asked, each reason apart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "mark", rename_all = "kebab-case")]
 pub enum Mark {
-    /// Parts with no model on the solved circuit, at their pins: nothing was solved. Or
-    /// observations the trial circuit cannot answer.
     Unsupported {
         parts: Vec<String>,
         observations: Vec<String>,
     },
-    /// The builder cancelled the trial at this simulated time: what it recorded before stays, and
-    /// nothing in it passes.
     Cancelled { at_ns: u64 },
-    /// The solver could not solve the trial circuit: when (if it started), why, and what the
-    /// design check finds in the faulted circuit.
     Unconverged {
         at_ns: Option<u64>,
         why: Vec<String>,
         findings: Vec<String>,
     },
-    /// The run reached its step limit at this simulated time.
     Budget { at_ns: u64 },
-    /// A record that ended before what was asked of it, with no cancellation, solver stop or
-    /// step limit to blame: the scope's phase, and the assertions left undecided.
     Incomplete {
         scope: Option<String>,
         assertions: Vec<String>,
@@ -291,49 +249,37 @@ impl Mark {
     }
 }
 
-/// A drift a passed trial proposes as a component change.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Acceptable {
     pub part: String,
-    /// The parameter's word in `lince-network-instruments`.
     pub parameter: String,
     pub from: f64,
     pub to: f64,
     pub unit: String,
 }
 
-/// A trial kept with everything it answers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TrialRecord {
-    /// Always [`RECORD_SCHEMA`].
     pub schema: String,
     pub id: String,
     pub sheet: String,
     pub sheet_digest: String,
-    /// The instruments' recipe and the trial's, as they ran.
     pub recipe_digest: String,
     pub trial_digest: String,
-    /// The working circuit: the base revision the trial ran on.
     pub base_revision: u64,
     pub base_fingerprint: String,
-    /// The faulted circuit.
     pub trial_fingerprint: Option<String>,
-    /// The faulted experiment's results; `None` when nothing ran.
     pub digest: Option<String>,
-    /// Each fault as it entered the circuit.
     pub faults: Vec<String>,
     pub marks: Vec<Mark>,
-    /// The faulted runs, and the working runs of the same experiment beside them.
     pub runs: Vec<RunRecord>,
     pub working: Vec<RunRecord>,
-    /// The component change it proposes, or why it proposes none.
     pub acceptance: Result<Acceptable, String>,
 }
 
 impl TrialRecord {
-    /// Why this record no longer answers the project, or `None` while it does.
     pub fn stale(&self, session: &Session) -> Option<String> {
         let now = Sheet::of(session).map(|s| s.digest).ok();
         if now.as_deref() != Some(self.sheet_digest.as_str()) {
@@ -348,7 +294,6 @@ impl TrialRecord {
         None
     }
 
-    /// The faulted runs against the working ones, and what the trial proposes.
     pub fn results_line(&self) -> String {
         let mut out = vec![format!(
             "base revision {} ({}) · {}{}",
@@ -410,7 +355,6 @@ impl TrialRecord {
         out.join(" · ")
     }
 
-    /// Each mark in its own words, or that there is none.
     pub fn marks_line(&self) -> String {
         if self.marks.is_empty() {
             return "unmarked: the trial ran to its stop time, solved, and every record is whole"
@@ -424,7 +368,6 @@ impl TrialRecord {
     }
 }
 
-/// A source's digest as the session holds it.
 fn digest_of(session: &Session, path: &str) -> Result<String, String> {
     session
         .sources()
@@ -433,7 +376,6 @@ fn digest_of(session: &Session, path: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{path} is not in this project"))
 }
 
-/// The saved trial of the instruments `id`, or a new one with no faults.
 pub fn open(session: &Session, id: &str) -> Result<Trial, String> {
     match session.bytes_of(&trial_path(id)) {
         Some(bytes) => Trial::read(bytes),
@@ -441,14 +383,12 @@ pub fn open(session: &Session, id: &str) -> Result<Trial, String> {
     }
 }
 
-/// Stage the trial as a project source.
 pub fn save(session: &mut Session, trial: &Trial) -> Result<(), String> {
     session
         .stage_source(&trial_path(&trial.instruments), trial.to_bytes()?, Role::Source)
         .map_err(|e| e.to_string())
 }
 
-/// The kept trial result, if any.
 pub fn record(session: &Session, id: &str) -> Result<Option<TrialRecord>, String> {
     let Some(bytes) = session.bytes_of(&trial_results_path(id)) else {
         return Ok(None);
@@ -461,7 +401,6 @@ pub fn record(session: &Session, id: &str) -> Result<Option<TrialRecord>, String
     Ok(Some(read))
 }
 
-/// A drift as it entered the trial.
 struct Drifted {
     part: String,
     parameter: Parameter,
@@ -469,8 +408,6 @@ struct Drifted {
     to: f64,
 }
 
-/// What runs off the Content thread: the working circuit and the faulted one, each with the
-/// instruments' experiment, and the scope's setup.
 pub struct Work {
     pub base: Revision,
     pub faulted: Revision,
@@ -479,18 +416,14 @@ pub struct Work {
     pub scope: Option<Setup>,
 }
 
-/// What the runs answered.
 pub struct Outcome {
     pub trial: Result<Results, Refusal>,
     pub working: Result<Results, Refusal>,
-    /// In faulted run order. Retain the measured channels, never all the raw buffers.
     pub captures: Result<Vec<(Phase, ScopeRecord)>, String>,
     pub cancelled_at: Option<u64>,
 }
 
 impl Work {
-    /// The faulted experiment, its scope, then the working experiment, each asking `cancel`
-    /// once per sample period and stopping where it first says so.
     pub fn run(&self, cancel: &dyn Fn() -> bool) -> Outcome {
         let cancelled_at = std::cell::Cell::new(None);
         let stop = |at| {
@@ -533,7 +466,6 @@ impl Work {
     }
 }
 
-/// What stays on the Content thread while the trial runs.
 pub struct Landing {
     record: TrialRecord,
     setup: Instruments,
@@ -542,13 +474,11 @@ pub struct Landing {
     findings: Vec<String>,
 }
 
-/// A trial ready to run, or kept already because an unsupported model leaves nothing to solve.
 pub enum Ready {
     Run(Box<(Work, Landing)>),
     Unsupported(Box<TrialRecord>),
 }
 
-/// The model parameter a drift moves: the part's value.
 fn valued(model: Model) -> Option<Parameter> {
     [
         Parameter::Ohms,
@@ -561,8 +491,6 @@ fn valued(model: Model) -> Option<Parameter> {
     .find(|p| p.get(model).is_some())
 }
 
-/// The trial of the instruments `id` on the design as it stands: the instruments built, the
-/// faults applied to a copy of the solved circuit, the sheet untouched.
 pub fn prepare(session: &Session, id: &str) -> Result<Ready, String> {
     let trial = open(session, id)?;
     if trial.faults.is_empty() {
@@ -740,7 +668,6 @@ pub fn prepare(session: &Session, id: &str) -> Result<Ready, String> {
     ))))
 }
 
-/// The marks the outcome earns, each reason apart.
 fn marks(
     setup: &Instruments,
     results: &Results,
@@ -836,8 +763,6 @@ fn marks(
     Ok(out)
 }
 
-/// Keep the record (and the faulted experiment as it saved itself, when it ran), both derived
-/// from the trial, the instruments and every sheet the design is read from.
 fn keep(session: &mut Session, record: &TrialRecord, saved: Option<String>) -> Result<(), String> {
     let sheet = Sheet::of(session)?;
     let mut inputs = vec![trial_path(&record.id), recipe_path(&record.id)];
@@ -864,8 +789,6 @@ fn keep(session: &mut Session, record: &TrialRecord, saved: Option<String>) -> R
         .map_err(|e| e.to_string())
 }
 
-/// Keep what the runs answered, if the design, the instruments and the faults are still what
-/// the trial ran on; otherwise nothing is kept.
 pub fn land(
     session: &mut Session,
     work: Work,
@@ -924,7 +847,6 @@ pub fn land(
     Ok(record)
 }
 
-/// The component change a passed trial proposes, or why there is none.
 fn acceptance(
     setup: &Instruments,
     trial: &Trial,
@@ -966,8 +888,6 @@ fn acceptance(
     })
 }
 
-/// Prepare, run and keep the trial in one step, asking `cancel` once per sample period: what
-/// `Run trial` does across the waiting thread, here on one.
 #[cfg(test)]
 pub fn run_trial(
     session: &mut Session,
@@ -987,7 +907,6 @@ pub fn run_trial(
     }
 }
 
-/// An accepted drift: the sheet edit that writes it, and what it says.
 pub struct Accepted {
     pub edit: Edit,
     pub what: String,
@@ -996,10 +915,6 @@ pub struct Accepted {
     pub to: f64,
 }
 
-/// The drift the kept trial proposes, as a sheet edit, once the base revision is checked again:
-/// the instruments rebuilt on the design as it stands and the drifted value run as the one
-/// candidate, fenced on the revision the trial ran on, so a moved design is refused as stale; a
-/// changed recipe is refused too.
 pub fn accept(session: &Session, id: &str) -> Result<Accepted, String> {
     let kept = record(session, id)?.ok_or("run the trial first")?;
     let proposed = kept
@@ -1061,8 +976,6 @@ pub fn accept(session: &Session, id: &str) -> Result<Accepted, String> {
     })
 }
 
-/// The edit that writes `to` into the field that states `part`'s value: its `Sim.Params` entry
-/// when it has one, its `Value` otherwise.
 fn value_edit(
     sheet: &Sheet,
     session: &Session,
@@ -1147,7 +1060,6 @@ fn value_edit(
     Ok((part_value_edit(session, part, &text)?, format!("Value {text}")))
 }
 
-/// Whether the design as it stands solves `part` with `to`: an accepted change read back.
 pub fn reads(session: &Session, id: &str, accepted: &Accepted) -> Result<(), String> {
     let setup = instruments::open(session, id)?;
     let built = setup.build(&Sheet::of(session)?)?;
@@ -1169,13 +1081,11 @@ pub fn reads(session: &Session, id: &str, accepted: &Accepted) -> Result<(), Str
     Ok(())
 }
 
-/// The trial going, if any: `Cancel trial` raises its flag.
 #[derive(Default)]
 struct Going {
     flag: RefCell<Option<Arc<AtomicBool>>>,
 }
 
-/// The trial controls, mounted under the instruments over the session.
 pub(super) fn controls(
     w: &mut World,
     body: NodeIdx,
@@ -1346,7 +1256,6 @@ pub(super) fn controls(
     }
 }
 
-/// The trial's values: its faults, and the kept result and marks said stale once an input moved.
 pub(super) fn values(
     w: &mut World,
     body: NodeIdx,
@@ -1425,13 +1334,6 @@ mod tests {
             .value
     }
 
-    /// An open, a short and a drift on the published divider, then the drift accepted only on
-    /// the revision it ran on.
-    ///
-    /// By hand, with a 5 V source on VIN and R1 = R2 = 1 kΩ: the working SENSE is 2.5 V. R2 open
-    /// leaves no current in R1, so SENSE is 5 V and R2 carries 0 A. R1 shorted puts SENSE on
-    /// VIN at 5 V, and R2 carries 5 V / 1 kΩ = 5 mA. R2 drifted +10 % is 1.1 kΩ: SENSE =
-    /// 5 × 1.1 / 2.1 = 2.619048 V. With R1 edited to 1.2 kΩ: 5 × 1.1 / 2.3 = 2.391304 V.
     #[test]
     fn faults_leave_the_working_design_and_a_drift_is_accepted_only_on_its_base_revision() {
         let mut session = opened(std::path::Path::new(ARCHIVE));
@@ -1571,13 +1473,6 @@ mod tests {
         }
     }
 
-    /// Unsupported models, cancellation, missed convergence and an incomplete capture, each
-    /// marked apart on a drawn RC.
-    ///
-    /// By hand: V1 is 5 V on VIN. R1 and R2 both shorted put 0 V elements from VIN to S and from
-    /// S to GND, so VIN is held at 5 V and at 0 V at once: no solution. A scope triggered at
-    /// 10 V on S, which never exceeds 5 V, never triggers. An assertion at 5 ms in a 1 ms run is
-    /// past the record. A cancel raised on its sixth asking stops the run at 5 × 10 µs.
     #[test]
     fn unsupported_cancelled_unconverged_and_incomplete_are_marked_apart() {
         let mut session = drawn(&[], "");

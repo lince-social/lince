@@ -1,11 +1,3 @@
-//! The schedule editor (parity SE): a "Date / time" button beside a date field opens a popup to
-//! set the field to a calendar date (all day) or to a precise instant entered as a local date,
-//! time and IANA time zone, choosing between the two instants of a time that occurs twice when
-//! clocks go back.
-//!
-//! Content has no time-zone database (`05x`), so what needs one comes from the Program through a
-//! [`Zones`] it installs ([`set_zones`]); without one, only UTC is known.
-
 use crate::look::{self, INK};
 use crate::popup::{self, PopupDef};
 use lince_content::bus::{FieldId, RecordId, Value};
@@ -18,29 +10,18 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The longest date or instant, in bytes (the backend's `MAX_TIME_BYTES`).
 pub const MAX_TIME_BYTES: usize = 64;
-/// The editor's width, or the output's less 16 px where that is narrower.
 pub const WIDTH: f32 = 340.0;
 const HEIGHT: f32 = 430.0;
 
-/// Civil time with a time-zone database, from the Program (the backend's `nucleus::schedule`).
 pub trait Zones {
-    /// The device's IANA time zone, if it has a valid one.
     fn local_zone(&self) -> Option<String>;
-    /// Today's date in `zone`, as YYYY-MM-DD.
     fn today(&self, zone: &str) -> String;
-    /// The instants (RFC 3339) of a local date and time in `zone`: one, or two when the time occurs
-    /// twice; an error message for an unknown zone, a malformed time or a time that does not exist.
     fn civil_instants(&self, date: &str, time: &str, zone: &str) -> Result<Vec<String>, String>;
-    /// The local date (YYYY-MM-DD) and time (HH:MM:SS, with fractions when there are any) of an
-    /// instant in `zone`; `None` for an unknown zone.
     fn in_zone(&self, instant: &str, zone: &str) -> Option<(String, String)>;
-    /// Whether `zone` is a known IANA time zone.
     fn known(&self, zone: &str) -> bool;
 }
 
-/// UTC only: what the editor knows without the Program's database.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UtcOnly;
 
@@ -97,7 +78,6 @@ thread_local! {
     static ZONES: RefCell<Rc<dyn Zones>> = RefCell::new(Rc::new(UtcOnly));
 }
 
-/// Installs the Program's time-zone database for every schedule editor on this thread.
 pub fn set_zones(z: Rc<dyn Zones>) {
     ZONES.with(|c| *c.borrow_mut() = z);
 }
@@ -106,7 +86,6 @@ fn zones() -> Rc<dyn Zones> {
     ZONES.with(|c| c.borrow().clone())
 }
 
-/// Days since 1970-01-01 of a civil date (proleptic Gregorian).
 pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -117,7 +96,6 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// The civil date of a day count.
 pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
@@ -131,7 +109,6 @@ pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// An exact YYYY-MM-DD date with a year from 1 to 9999.
 pub fn parse_date(s: &str) -> Option<(i64, u32, u32)> {
     let b = s.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
@@ -156,7 +133,6 @@ pub fn parse_date(s: &str) -> Option<(i64, u32, u32)> {
     (d <= max).then_some((i64::from(y), m, d))
 }
 
-/// HH:MM or HH:MM:SS with optional fractions, as HH:MM:SS[.fff…].
 pub fn parse_time(s: &str) -> Option<String> {
     let parts: Vec<&str> = s.split(':').collect();
     let two = |t: &str, max: u32| {
@@ -186,7 +162,6 @@ pub fn parse_time(s: &str) -> Option<String> {
     }
 }
 
-/// An RFC 3339 instant: its Unix milliseconds and its offset in minutes.
 pub fn parse_instant(s: &str) -> Option<(i64, i32)> {
     if s.len() > MAX_TIME_BYTES || s.len() < 20 {
         return None;
@@ -225,14 +200,12 @@ pub fn parse_instant(s: &str) -> Option<(i64, i32)> {
     (ms >= 0).then_some((ms, off))
 }
 
-/// A schedule value: a calendar date or an instant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TimeValue {
     Date(String),
     Instant(String),
 }
 
-/// Reads a schedule value as the backend does (`TimeValue::parse`).
 pub fn parse_value(s: &str) -> Result<TimeValue, String> {
     if s.len() > MAX_TIME_BYTES {
         return Err("Scheduling time exceeds 64 bytes".into());
@@ -247,12 +220,9 @@ pub fn parse_value(s: &str) -> Result<TimeValue, String> {
         .ok_or_else(|| "Use YYYY-MM-DD or an RFC3339 timestamp with a timezone".into())
 }
 
-/// What the editor sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// A Record's field: an edit shown at once, confirmed or refused by the backend.
     Cell { record: RecordId, field: FieldId },
-    /// A text field's own text.
     Field(NodeIdx),
 }
 
@@ -260,12 +230,10 @@ struct State {
     target: Target,
     button: Cell<NodeIdx>,
     open: Cell<Option<ItemId>>,
-    /// The three fields while the editor is open, and what they started with.
     fields: Cell<Option<[NodeIdx; 3]>>,
     initial: RefCell<[String; 3]>,
     status: Signal<Arc<str>>,
     saving: Signal<bool>,
-    /// The instants of a time that occurs twice, offered as choices.
     folds: Signal<Vec<Arc<str>>>,
 }
 
@@ -279,8 +247,6 @@ fn current(w: &World, t: Target) -> String {
     }
 }
 
-/// A "Date / time" button under `parent` that opens the schedule editor for `target`. Returns the
-/// button.
 pub fn schedule_button(w: &mut World, parent: NodeIdx, target: Target) -> NodeIdx {
     let st = Rc::new(State {
         target,
@@ -359,7 +325,6 @@ fn say(w: &mut World, st: &State, msg: &str) {
     w.set(st.status, Arc::from(msg));
 }
 
-/// Writes the value and closes the editor; a Record's refusal reopens the reason in the editor.
 fn save(w: &mut World, st: &Rc<State>, v: String) {
     match st.target {
         Target::Cell { record, field } => {
@@ -462,7 +427,6 @@ fn show_zone(w: &mut World, st: &Rc<State>) {
     say(w, st, "Showing the saved instant in the selected zone");
 }
 
-/// The editor's rows, built in the popup's item.
 fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     let frame = w.node(
         root,

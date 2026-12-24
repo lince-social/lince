@@ -1,5 +1,3 @@
-//! Builds typed frequencies from a Cadence and the bundled fixed UTC rules.
-
 use std::{collections::BTreeMap, num::NonZeroU32};
 
 use chrono::DateTime;
@@ -14,11 +12,6 @@ use crate::{
 
 const REPLAY_LIMIT: NonZeroU32 = NonZeroU32::new(64).expect("nonzero replay limit");
 
-/// Builds the versioned timezone provider for UTC and its supported aliases.
-///
-/// # Errors
-///
-/// Returns a boundary error if the built-in timezone rules fail validation.
 pub fn utc_provider() -> Result<ArtifactTimeZoneProvider, KarmaBoundaryError> {
     let fixed = TimeZoneDefinition::new(vec![UtcOffsetSegment::new(None, None, 0)?])?;
     let zones = ["Etc/GMT", "Etc/UTC", "GMT", "UTC"]
@@ -31,14 +24,6 @@ pub fn utc_provider() -> Result<ArtifactTimeZoneProvider, KarmaBoundaryError> {
     )?)
 }
 
-/// Builds a Frequency with the standard timer and catch-up policy.
-///
-/// Positive, unbounded fixed intervals use elapsed time. Other cadences use
-/// calendar time in UTC and retain the given landing and end conditions.
-///
-/// # Errors
-///
-/// Returns a boundary error if calendar anchor conversion or UTC setup fails.
 pub fn frequency_from_cadence(
     slug: Slug,
     purpose: String,

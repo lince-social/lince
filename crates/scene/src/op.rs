@@ -1,25 +1,15 @@
-//! Operations on the saved scene, how they apply, and their inverses.
-//!
-//! Every change to persisted scene state is one small [`SceneOp`] (`02f` §15). Applying an op to
-//! a [`Scene`] returns its inverse: the ops that undo it, each guarded by the state the forward op
-//! left behind, so an undo can compare before it applies and report a conflict instead of
-//! overwriting a later change (R20).
-
 use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::model::*;
 use crate::pid::Pid;
 
-/// The undo group of a user action; 0 = not undoable.
 pub type UndoGroup = u64;
 
-/// Where a placement goes in its workspace's stacking order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ZAt {
     Top,
     Bottom,
-    /// Directly above the given member.
     Above(Pid),
 }
 
@@ -32,15 +22,12 @@ impl ZAt {
     }
 }
 
-/// A workspace to add, with the settings it owns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewWorkspace {
     pub workspace: Workspace,
     pub settings: Vec<(Text, Value)>,
 }
 
-/// A placement to add: where it goes in the stacking order, its Area record when its content is
-/// an Area, and the settings it owns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewPlacement {
     pub placement: Placement,
@@ -49,7 +36,6 @@ pub struct NewPlacement {
     pub settings: Vec<(Text, Value)>,
 }
 
-/// One field of a placement and its value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlacementValue {
     Pos(WorldPos),
@@ -67,7 +53,6 @@ pub enum PlacementValue {
 }
 
 impl PlacementValue {
-    /// The current value of the same field of `p`.
     fn read(&self, p: &Placement) -> PlacementValue {
         match self {
             PlacementValue::Pos(_) => PlacementValue::Pos(p.pos),
@@ -107,7 +92,6 @@ impl PlacementValue {
     }
 }
 
-/// One field of a workspace and its value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorkspaceValue {
     Name(Text),
@@ -151,67 +135,53 @@ impl WorkspaceValue {
     }
 }
 
-/// A change to the saved scene.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SceneOp {
     AddWorkspace(Box<NewWorkspace>),
-    /// Removes an empty workspace (no placements, no rooms) and the settings it owns.
     RemoveWorkspace(Pid),
     SetWorkspace {
         pid: Pid,
         value: WorkspaceValue,
     },
     AddPlacement(Box<NewPlacement>),
-    /// Removes a placement, its Area record and the settings it owns.
     RemovePlacement(Pid),
     SetPlacement {
         pid: Pid,
         value: PlacementValue,
     },
-    /// Puts a placement into `workspace` at `at` in its stacking order; the same workspace
-    /// restacks it.
     Stack {
         pid: Pid,
         workspace: Pid,
         at: ZAt,
     },
-    /// Replaces the Area record of a placement whose content is an Area.
     SetArea(Box<Area>),
     AddGroup {
         group: Box<Group>,
         settings: Vec<(Text, Value)>,
     },
-    /// Removes a group no placement or group refers to.
     RemoveGroup(Pid),
     SetGroup(Box<Group>),
     AddRoom {
         room: Box<Room>,
         settings: Vec<(Text, Value)>,
     },
-    /// Removes a room no placement or room refers to.
     RemoveRoom(Pid),
     SetRoom(Box<Room>),
-    /// Sets or clears what an output shows.
     SetOutput {
         key: Text,
         output: Option<Box<Output>>,
     },
-    /// Sets or clears one setting.
     Setting {
         pid: Pid,
         key: Text,
         value: Option<Value>,
     },
-    /// Adds or replaces a workspace's material (J-24).
     SetMaterial(Box<crate::spatial::MaterialSpec>),
-    /// Removes a material.
     RemoveMaterial(Pid),
-    /// Sets or clears a placement's 3D record (a light's, a terrain effect's, a model's).
     SetSpatial {
         pid: Pid,
         spatial: Option<Box<crate::spatial::Spatial>>,
     },
-    /// Sets or clears a workspace's lighting beside its lights.
     SetLighting {
         workspace: Pid,
         lighting: Option<crate::spatial::Lighting>,
@@ -219,8 +189,6 @@ pub enum SceneOp {
 }
 
 impl SceneOp {
-    /// Ops with the same key replace each other in the journal queue: only the newest is kept
-    /// (`05n` §2, "camera positions: newest per workspace"; summaries likewise).
     pub fn coalesce_key(&self) -> Option<(u8, Pid)> {
         match self {
             SceneOp::SetWorkspace {
@@ -235,7 +203,6 @@ impl SceneOp {
         }
     }
 
-    /// Bytes this op holds, roughly: what an undo receipt costs.
     pub fn weight(&self) -> usize {
         fn settings(list: &[(Text, Value)]) -> usize {
             list.iter().map(|(k, v)| k.len() + v.weight()).sum()
@@ -323,7 +290,6 @@ impl SceneOp {
         }
     }
 
-    /// The entity whose existence this op creates or ends, if any: coalescing never crosses it.
     pub fn lifetime_of(&self) -> Option<Pid> {
         match self {
             SceneOp::AddWorkspace(nw) => Some(nw.workspace.pid),
@@ -334,7 +300,6 @@ impl SceneOp {
     }
 }
 
-/// An entity of the scene, by kind and id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entity {
     Workspace(Pid),
@@ -343,7 +308,6 @@ pub enum Entity {
     Room(Pid),
 }
 
-/// A state an inverse op expects to find before it applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expect {
     Nothing,
@@ -388,25 +352,19 @@ pub enum Expect {
     },
 }
 
-/// An op with the state it expects.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Guarded {
     pub op: SceneOp,
     pub expect: Expect,
 }
 
-/// Why an op could not apply. The scene is unchanged when an op fails.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApplyError {
     Exists(Entity),
     Missing(Entity),
-    /// The entity is still referred to (members, children, rooms).
     InUse(Entity),
-    /// The placement's content is not an Area, or an Area record does not match its placement.
     NotArea(Pid),
-    /// A stacking position names something that is not a member of the workspace.
     BadStack(Pid),
-    /// A value is out of range or not finite.
     Invalid(&'static str),
 }
 
@@ -425,16 +383,13 @@ impl fmt::Display for ApplyError {
 
 impl std::error::Error for ApplyError {}
 
-/// A user action or a system change: ops that are saved, and recovered, all or none.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Batch {
-    /// The undo group these ops belong to; 0 = not undoable.
     pub group: UndoGroup,
     pub ops: Vec<SceneOp>,
 }
 
 impl Batch {
-    /// One op, not undoable.
     pub fn one(op: SceneOp) -> Batch {
         Batch {
             group: 0,
@@ -443,40 +398,21 @@ impl Batch {
     }
 }
 
-/// A look at the saved scene, run on the thread that keeps it ([`BatchSink::query`]): it takes
-/// only what it needs and sends that on.
 pub type Query = Box<dyn FnOnce(&Scene) + Send>;
 
-/// Where saved-scene changes go. The journal's sender implements it; the Stage holds one and
-/// never names the journal (I1).
 pub trait BatchSink: Send {
-    /// Hands a batch over. Never blocks: when the queue is full the batch waits with the sink and
-    /// goes first next time.
     fn push(&mut self, batch: Batch);
-    /// Moves batches that waited for room; call once per turn. True when none waits any more.
     fn pump(&mut self) -> bool;
-    /// A copy of the saved scene as the sink's store holds it once it has what this sink handed
-    /// over, made off the caller's thread, for a check that needs the whole scene (J-25's
-    /// `Scene::can_move`); `None` for a sink that keeps no scene.
     fn read_scene(&mut self) -> Option<std::sync::mpsc::Receiver<Scene>> {
         None
     }
-    /// Runs `query` on the saved scene as the sink's store holds it once it has what this sink
-    /// handed over, on the store's thread: the query takes the few rows it needs, and no copy of
-    /// the scene is made (stage 005c). False, `query` dropped unrun, for a sink that keeps no
-    /// scene.
     fn query(&mut self, query: Query) -> bool {
         let _ = query;
         false
     }
-    /// How many copies of the whole saved scene the sink's store has made for this sink's own
-    /// requests; `None` for a sink that keeps no scene.
     fn scene_copies(&self) -> Option<u64> {
         None
     }
-    /// Undoes the newest user action this store keeps a receipt of (`redo`: redoes the newest
-    /// undone one) once it has what this sink handed over; the answer comes on the receiver.
-    /// `None` for a sink that keeps no history.
     fn undo(
         &mut self,
         redo: bool,
@@ -484,8 +420,6 @@ pub trait BatchSink: Send {
         let _ = redo;
         None
     }
-    /// A reviewed undo must still name the same scene at the point of
-    /// execution. A sink without atomic version checks cannot accept one.
     fn undo_at(
         &mut self,
         _redo: bool,
@@ -496,7 +430,6 @@ pub trait BatchSink: Send {
     }
 }
 
-/// A sink that keeps what it is given, for tests and for running without a journal.
 #[derive(Debug, Default)]
 pub struct VecSink(pub Vec<Batch>);
 
@@ -512,8 +445,6 @@ impl BatchSink for VecSink {
 type Inverse = Result<Vec<Guarded>, ApplyError>;
 
 impl Scene {
-    /// Applies `op` and returns its inverse, in the order its ops must be applied to undo it.
-    /// On error the scene is unchanged.
     pub fn apply(&mut self, op: &SceneOp) -> Inverse {
         validate(op)?;
         match op {
@@ -710,7 +641,6 @@ impl Scene {
         }
     }
 
-    /// Whether the scene is in the state `expect` describes.
     pub fn holds(&self, expect: &Expect) -> bool {
         match expect {
             Expect::Nothing => true,
@@ -748,7 +678,6 @@ impl Scene {
         }
     }
 
-    /// Whether an entity exists.
     pub fn exists(&self, e: Entity) -> bool {
         match e {
             Entity::Workspace(p) => self.workspaces.contains_key(&p),
@@ -758,8 +687,6 @@ impl Scene {
         }
     }
 
-    /// The member directly below `pid` in its stacking order: `Some(None)` at the bottom, `None`
-    /// when `pid` is not stacked.
     pub fn below(&self, pid: Pid) -> Option<Option<Pid>> {
         let p = self.placements.get(&pid)?;
         let z = &self.workspaces.get(&p.workspace)?.z_order;
@@ -809,7 +736,6 @@ impl Scene {
         Ok(inverse)
     }
 
-    /// A placement revealed on hover needs its trigger, another placement.
     fn check_reveal(&self, pid: Pid, visibility: &Visibility) -> Result<(), ApplyError> {
         if let Visibility::Reveal { trigger, .. } = visibility {
             if *trigger == pid {
@@ -822,7 +748,6 @@ impl Scene {
         Ok(())
     }
 
-    /// A member override needs its owner and is the only one of its (owner, row key).
     fn check_member(&self, pid: Pid, content: &Content) -> Result<(), ApplyError> {
         if let Content::Member { owner, key, .. } = content {
             if !self.placements.contains_key(owner) {
@@ -991,13 +916,6 @@ impl Scene {
         }])
     }
 
-    /// Whether the user may move placement `pid` to another workspace, `to` (J-25): what it takes
-    /// with it must fit there, and nothing it is tied to stays behind — a card an Area derives
-    /// moves only where its Area is, an Area with saved cards stays with them, a room's member
-    /// stays in the room's workspace, a placement in a reveal relation stays with its partner, a
-    /// placement naming a material stays with it, and a light moves only where there is room for
-    /// it. The command that moves an item asks this first; `SceneOp::Stack` itself stays the
-    /// data's (it applies whatever the state, so that an undo or a replay always does).
     pub fn can_move(&self, pid: Pid, to: Pid) -> Result<(), ApplyError> {
         let p = self
             .placements
@@ -1066,7 +984,6 @@ impl Scene {
         Ok(())
     }
 
-    /// The workspace material `m` belongs to.
     fn spatial_materials_workspace(&self, m: Pid) -> Option<Pid> {
         self.materials.get(&m).map(|x| x.workspace)
     }
@@ -1127,8 +1044,6 @@ impl Scene {
         Ok(())
     }
 
-    /// Writes `settings` for `owner`; returns the ops that restore what they replaced. The
-    /// owner's removal (the other half of the inverse) clears every setting it holds.
     fn put_settings(&mut self, owner: Pid, settings: &[(Text, Value)]) -> Vec<Guarded> {
         let earlier: Vec<(Text, Value)> = self
             .settings_of(owner)
@@ -1165,7 +1080,6 @@ impl Scene {
     }
 }
 
-/// Index at which `pid` goes into `z` (which does not contain it).
 fn stack_index(z: &[Pid], at: &ZAt, pid: Pid) -> Result<usize, ApplyError> {
     match at {
         ZAt::Top => Ok(z.len()),
@@ -1531,9 +1445,6 @@ mod tests {
         assert_eq!(s, before);
     }
 
-    /// A placement moved to another workspace comes back to its old place in the old stacking
-    /// order with the undo; what it is tied to keeps the user from moving it (J-25), while the op
-    /// itself still applies (an undo or a replay never fails on it).
     #[test]
     fn a_move_to_another_workspace_keeps_what_ties_it() {
         let mut s = Scene::new();
@@ -2037,8 +1948,6 @@ mod tests {
         }
     }
 
-    /// The central property: for any op that applies, applying its inverse restores the scene
-    /// exactly, and the inverse's expectations hold right after the op.
     #[test]
     fn every_inverse_restores_the_scene() {
         let mut rng = Rng::new(0x5EED_0001);
@@ -2070,7 +1979,6 @@ mod tests {
         assert!(applied > 5_000, "only {applied} ops applied");
     }
 
-    /// A placement names the material its slab shows by the material's id, nothing else (P-47).
     #[test]
     fn a_3d_material_is_named_by_its_id() {
         let mut s = Scene::new();
@@ -2097,7 +2005,6 @@ mod tests {
         );
     }
 
-    /// A light's driver is one of the old three beside the constant one (which is no setting).
     #[test]
     fn a_light_driver_is_one_of_the_old_names() {
         use crate::spatial::{LIGHT_DRIVE_KEY, LightDrive};

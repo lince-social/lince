@@ -1,13 +1,3 @@
-//! Assertions: the assertion view ([`view`], "Assertion Castle", A1–A45) and the assertion editor
-//! ([`editor`], E1–E48), with the entry syntax ([`syntax`]).
-//!
-//! **Data.** The editor shows one Record's assertions as the rows of a live query
-//! ([`rows_query`]), one row per assertion with the names already resolved ([`ROW_FIELDS`]);
-//! completions come from a query of at most 12 rows re-issued as the word changes
-//! ([`completion_query`]). The view reads each listed Record's `assertions` field, which today's
-//! backend sends as a JSON array in a text cell ([`parse_list`], interim until assertion rows,
-//! DECISIONS B-15). Writes are backend actions through the outbox ([`crate::outbox`]).
-
 mod drag;
 pub mod editor;
 pub mod syntax;
@@ -16,7 +6,6 @@ pub mod view;
 use std::cmp::Ordering;
 use std::sync::Arc;
 
-/// The fields of an assertion row (the editor's query).
 pub const ROW_FIELDS: [&str; 7] = [
     "predicate",
     "predicate_id",
@@ -26,23 +15,16 @@ pub const ROW_FIELDS: [&str; 7] = [
     "unit_name",
     "role",
 ];
-/// The fields of a completion row: a concept's name, original name and id; a Record's slug and
-/// head.
 pub const COMPLETION_FIELDS: [&str; 5] = ["name", "original_name", "concept_id", "slug", "head"];
-/// Completions per word (E26).
 pub const COMPLETIONS: u32 = 12;
 
 use crate::queries::BoardQuery;
 pub use crate::queries::Complete;
 
-/// The live query of one Record's active assertions, one row per assertion, ordered by concept
-/// name, then target, then id (E12).
 pub fn rows_query(record: lince_content::bus::RecordId) -> Arc<str> {
     BoardQuery::Assertions { record }.to_query()
 }
 
-/// The query of the completions for `text` (E25, E26): at most 12 rows, exact matches first,
-/// then prefix matches, then alphabetical; `text` empty lists everything.
 pub fn completion_query(kind: Complete, text: &str) -> Arc<str> {
     BoardQuery::Complete {
         kind,
@@ -51,25 +33,19 @@ pub fn completion_query(kind: Complete, text: &str) -> Arc<str> {
     .to_query()
 }
 
-/// One assertion of a Record as the `assertions` field carries it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Assertion {
     pub id: String,
-    /// "ordinary", "identity", …
     pub role: String,
-    /// The concept's display name.
     pub predicate: String,
     pub predicate_id: String,
-    /// The target Record's id, when it targets one.
     pub object: Option<String>,
     pub uri: Option<String>,
-    /// The exact decimal.
     pub quantity: Option<String>,
     pub unit: Option<String>,
 }
 
 impl Assertion {
-    /// No target, no unit, not the identity: the kind a list can be numbered by (A12).
     pub fn numberable(&self) -> bool {
         self.object.is_none()
             && self.uri.is_none()
@@ -78,7 +54,6 @@ impl Assertion {
     }
 }
 
-/// Compares two exact decimals ("3" = "3.0"; every digit counts).
 pub fn cmp_decimal(a: &str, b: &str) -> Ordering {
     fn split(s: &str) -> (bool, &str, &str) {
         let (neg, s) = match s.strip_prefix('-') {
@@ -105,7 +80,6 @@ pub fn cmp_decimal(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// A JSON value, as far as an assertion array needs one.
 #[derive(Clone, Debug, PartialEq)]
 enum J {
     Null,
@@ -176,7 +150,6 @@ impl Json<'_> {
         }
     }
 
-    /// Any value; nested objects and arrays are skipped and kept as `Other`.
     fn value(&mut self) -> Option<J> {
         self.ws();
         match *self.b.get(self.i)? {
@@ -222,9 +195,6 @@ impl Json<'_> {
     }
 }
 
-/// The assertions of a Record's `assertions` field: a JSON array of objects with `uid`, `role`,
-/// `predicate`, `predicate_uid`, `object`, `uri`, `quantity` (an exact decimal as text) and
-/// `unit`. `None` when the text is not such an array.
 pub fn parse_list(text: &str) -> Option<Vec<Assertion>> {
     let mut p = Json {
         b: text.as_bytes(),

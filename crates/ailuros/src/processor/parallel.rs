@@ -1,6 +1,3 @@
-//! A paired experiment over the same measured row-major pair8 trace.
-//! Estimates include staging and returning the tile. The selected kernel
-//! cannot authorize a replacement or confer a timing claim on a device.
 mod kernel;
 mod schedule;
 use lince_mixed_signal::hdl::sv::pixels::Vector;
@@ -16,7 +13,6 @@ pub enum Policy {
     RoundRobin,
     Oldest,
 }
-/// Dynamic coefficients are incremental on top of whole-module idle power.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cost {
@@ -92,7 +88,6 @@ pub struct Group {
     pub count: usize,
     pub slot: usize,
     pub ready: u64,
-    /// Inbound link, dispatch, shared read, lanes, shared write, outbound link.
     pub phases: [[u64; 2]; 6],
     pub input_wait: u64,
     pub queues: [u64; 4],

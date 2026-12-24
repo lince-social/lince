@@ -1,5 +1,3 @@
-//! Editable, source-independent experiments. A provider may propose edits to the draft.
-//! Only the host resolves it against an offer and grants admission to a private trial.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -100,7 +98,7 @@ pub struct Target {
     pub from_ns: u64,
     pub through_ns: u64,
     pub tolerance: f64,
-    /// Ordered trajectory. A constant target has a single knot.
+    #[schemars(description = "Ordered trajectory. A constant target has a single knot.")]
     pub knots: Vec<(u64, f64)>,
 }
 
@@ -195,8 +193,6 @@ pub enum Edit {
 }
 
 impl Draft {
-    /// The same patch semantics for native controls and the Fiote tool. Budget changes
-    /// are requests. The caller's ceiling still applies at resolution.
     pub fn edit(&mut self, edit: Edit) {
         match edit {
             Edit::Goal(goal) => self.outcome = Some(goal),
@@ -430,8 +426,6 @@ impl Session {
         self.replace(experiment, same)
     }
 
-    /// A checkpoint changes the immutable subject without replenishing the
-    /// session. The caller has already checked that this is its own continuation.
     pub fn continue_with(&mut self, experiment: Experiment) -> Result<(), String> {
         if self.closed || self.paused || !self.pending.is_empty() {
             return Err("resume or settle the active worker before continuing".into());
@@ -470,9 +464,6 @@ impl Session {
         *self = replacement;
         Ok(())
     }
-    /// Reserve an upper bound atomically. Failed and cancelled attempts still consume
-    /// their work reservation. Memory is a concurrent ceiling. It is available
-    /// again once the job has been reaped, even on failure.
     pub fn reserve(
         &mut self,
         method: Method,
@@ -561,7 +552,6 @@ pub struct Constraint {
 pub struct Score {
     pub task: Digest,
     pub checks: Vec<Constraint>,
-    /// Minimize error, work, material, complexity and running cost, in that order.
     pub objectives: [f64; 5],
 }
 

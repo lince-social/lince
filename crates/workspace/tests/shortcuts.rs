@@ -1,6 +1,3 @@
-//! The shortcut editor through the test protocol on the stage double (parity SK). The Stage's key
-//! capture is played by the rig: a captured key reaches the editor through `Workspace::capture_key`.
-
 mod common;
 
 use common::Rig;

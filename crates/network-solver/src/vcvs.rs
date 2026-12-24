@@ -1,5 +1,3 @@
-//! DC stamp for an unloaded eight-pin device with ideal, ground-referenced
-//! drives and two voltage-controlled voltage sources. Pin indices start at 0.
 use crate::{Error, Plan};
 
 #[derive(Clone, Copy)]

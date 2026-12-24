@@ -1,30 +1,7 @@
-//! Pinning to the screen and the stacking order, as the user's commands (`01`: "Pin to screen" /
-//! "Unpin from screen", "Bring to front", "Bring forward", "Send backward", "Send to back";
-//! parity EM28; DS-112).
-//!
-//! Each acts on the selection with its groups made whole — with nothing selected, on the element
-//! or window with the keyboard — and is one saved action, undone as one step:
-//!
-//! - **`PIN_TOGGLE`:** when every one of them is pinned to the screen, each goes back to the
-//!   canvas at the world point under where it shows; else each one not pinned yet is pinned where
-//!   and as large as it shows now ([`pin_where_shown`]: the fraction of the usable rectangle its
-//!   box sits at is kept, so it keeps its place when the screen changes size). A card of a graph,
-//!   a card beside a point of its owner, a filled element (maximised, fullscreen) and one no
-//!   output shows cannot be pinned: the command says so.
-//! - **The four stacking commands** reorder them inside their layer of their workspace's stacking
-//!   order, keeping their own order: to the top, one place up, one place down, to the bottom.
-//!   Elements pinned to the screen and elements of the canvas never cross (they are two stacking
-//!   orders), and no element leaves its layer (`screen::layer`).
-
 use super::*;
 use lince_scene::{PlacementValue, SceneOp, ZAt};
 use lince_wire::screen::command;
 
-/// The pin that keeps a box where it shows: `top_left` and `size` (logical px, the size on
-/// screen) in `area`, with `scale` the box's size on screen over its natural size. Per axis the
-/// anchor is the fraction of the free room the box sits at — 0 at the left, 1 at the right — so
-/// no offset is needed while the box lies inside the area; outside, or in an area no larger
-/// than the box, the offset holds the rest.
 pub(crate) fn pin_where_shown(
     top_left: [f32; 2],
     size: [f32; 2],
@@ -48,9 +25,6 @@ pub(crate) fn pin_where_shown(
     .moved_to(top_left, natural, area)
 }
 
-/// The order of one layer's rows (bottom first) after the chosen ones, `chosen[i]` for
-/// `rows[i]`, are raised (`up`) or lowered: `all` to the end, else one place past the nearest
-/// row that is not chosen. The chosen keep their own order.
 pub(crate) fn restacked<T: Copy>(rows: &[T], chosen: &[bool], up: bool, all: bool) -> Vec<T> {
     let mut order: Vec<usize> = (0..rows.len()).collect();
     if all {
@@ -80,8 +54,6 @@ pub(crate) fn restacked<T: Copy>(rows: &[T], chosen: &[bool], up: bool, all: boo
 }
 
 impl<H: Host> Stage<H> {
-    /// The rows a selection command acts on: the selection with its groups made whole; with
-    /// nothing selected, the element or window with the keyboard.
     fn chosen_rows(&self) -> Vec<Row> {
         let rows = self.with_groups(self.seat.selection.rows());
         if !rows.is_empty() {
@@ -90,7 +62,6 @@ impl<H: Host> Stage<H> {
         self.acted_row().into_iter().collect()
     }
 
-    /// `PIN_TOGGLE` and the four stacking commands; whether `cmd` is one.
     pub(crate) fn stacking_command(&mut self, cmd: u32) -> bool {
         if !(command::PIN_TOGGLE..=command::SEND_TO_BACK).contains(&cmd) {
             return false;
@@ -113,7 +84,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Why `row` cannot be pinned to the screen by the user, if it cannot.
     fn pin_refusal(&self, row: Row) -> Option<&'static str> {
         if self.is_graph_card(row) || self.is_anchored_card(row) {
             return Some(
@@ -133,9 +103,6 @@ impl<H: Host> Stage<H> {
         None
     }
 
-    /// Where canvas row `row` shows on the output that shows its workspace: its box's top-left
-    /// and size in logical px, and its size on screen over its natural size. `None` when no
-    /// output shows it.
     fn shown_box(&self, row: Row) -> Option<([f32; 2], [f32; 2], f32)> {
         let ws = self.shell.placements.workspace[row as usize];
         let o = self.output_of_workspace(ws)?;
@@ -161,7 +128,6 @@ impl<H: Host> Stage<H> {
         Some((top_left, size, k as f32))
     }
 
-    /// `PIN_TOGGLE` for `rows`.
     fn toggle_pins(&mut self, cmd: u32, rows: &[Row]) {
         let pinned =
             |s: &Self, r: Row| s.is_screen_workspace(s.shell.placements.workspace[r as usize]);
@@ -240,7 +206,6 @@ impl<H: Host> Stage<H> {
         self.save_action(ops);
     }
 
-    /// `rows` raised or lowered inside their layers, per workspace: one saved action.
     fn restack_rows(&mut self, rows: &[Row], up: bool, all: bool) {
         let mut spaces: Vec<u8> = rows
             .iter()

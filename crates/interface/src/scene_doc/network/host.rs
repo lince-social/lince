@@ -1,5 +1,3 @@
-//! One task owns the journal. Each connection owns its streams and can only
-//! address the session opened on that connection. No I/O on the UI thread.
 use engine::{
     wire::{DIAL_TIMEOUT, IncomingDocument, MAX_FRAME_BYTES, PeerId},
     workspace_sync::{

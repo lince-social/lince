@@ -1,7 +1,5 @@
 use super::*;
 
-/// A private question from an agent: its prompt, its form or the page it asks to open, and its
-/// answers. The asking strip shows it; a question that changes is a new card.
 pub(super) fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, actor: &str, question: &Value) {
     let body = operator_group(w, body);
     let id = text(question, "id");

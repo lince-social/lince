@@ -1,20 +1,3 @@
-//! Text (`04c` C6, `02c` Part 7, `04` change 17, `05b`).
-//!
-//! Three ways text gets laid out, one result type ([`TextLayout`]):
-//!
-//! - **Labels** (one style, no editing: card fields, captions, list rows, Summary titles) take
-//!   the word path of `05b` §1: split at word boundaries, look each word up in a cache keyed by
-//!   face and word, shape it once on a miss, break greedily. Shaped words are in font units at
-//!   a reference size, so one shaped word serves every size and every view (T1). Text the word
-//!   path cannot treat as words (right-to-left or complex scripts) goes to Parley.
-//! - **Paragraphs** with several styles go to Parley.
-//! - **Editable fields** are Parley's `PlainEditor` ([`field`]): selection, cursor movement,
-//!   input-method composition.
-//!
-//! Content also owns two append-only GPU tables, font instances and glyph info: an entry is
-//! written once, before any prim names it, and travels to the Stage in the transaction that
-//! first uses it (stage D-31).
-
 pub mod area;
 pub mod field;
 pub mod keys;
@@ -38,15 +21,12 @@ use std::sync::Arc;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
 use swash::zeno::{Format, Vector};
 
-/// Index of a face in the [`FontDb`].
 pub use lince_wire::FaceId;
 
-/// Size at which words are shaped; positions scale linearly from it (unhinted, T4).
 pub const REF_SIZE: f32 = 1024.0;
 
 pub use lince_wire::{Face, FontDb};
 
-/// A face from font bytes (the Program builds the one [`FontDb`] shared with the Stage).
 pub fn face_from_bytes(data: Arc<Vec<u8>>, index: u32) -> Result<Face, String> {
     let font = swash::FontRef::from_index(&data, index as usize)
         .ok_or_else(|| "not a font file".to_string())?;
@@ -61,7 +41,6 @@ pub fn face_from_bytes(data: Arc<Vec<u8>>, index: u32) -> Result<Face, String> {
     })
 }
 
-/// One positioned glyph: logical px from the top-left of the text box; `y` is the baseline.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PGlyph {
     pub face: FaceId,
@@ -70,7 +49,6 @@ pub struct PGlyph {
     pub y: f32,
 }
 
-/// One line of laid-out text.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct LineInfo {
     pub top: f32,
@@ -80,39 +58,27 @@ pub struct LineInfo {
     pub glyphs: (u32, u32),
 }
 
-/// Laid-out text, from any of the three paths.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextLayout {
     pub glyphs: Vec<PGlyph>,
     pub lines: Vec<LineInfo>,
     pub width: f32,
     pub height: f32,
-    /// Width with no soft break taken: the natural width of the text (`02c` pass 1).
     pub max_content: f32,
-    /// Width of the longest unbreakable piece.
     pub min_content: f32,
-    /// The width it was broken at (`INFINITY` for none).
     pub wrap: f32,
-    /// Colour runs over `glyphs`: `(first, end, colour)`, ascending, from the spans the text was
-    /// laid out with; a glyph outside every run has the style's colour.
     pub colours: Vec<(u32, u32, u32)>,
 }
 
-/// Colour spans over a text: byte ranges, ascending and not overlapping, each with its colour
-/// (`0xAARRGGBB`); text outside every span has the style's colour.
 pub type Spans = Arc<[(std::ops::Range<usize>, u32)]>;
 
-/// Byte ranges of a text set in another face of its family: bold, italic or both
-/// ([`face_bits`]); a family without that face shows them in its own (C-101).
 pub type Faces = Arc<[(std::ops::Range<usize>, u8)]>;
 
-/// What a [`Faces`] range asks for.
 pub mod face_bits {
     pub const BOLD: u8 = 1;
     pub const ITALIC: u8 = 2;
 }
 
-/// The face bits at byte `b` (ranges may overlap: bold over italic is both).
 pub fn faces_at(faces: &[(std::ops::Range<usize>, u8)], b: usize) -> u8 {
     faces
         .iter()
@@ -120,13 +86,11 @@ pub fn faces_at(faces: &[(std::ops::Range<usize>, u8)], b: usize) -> u8 {
         .fold(0, |a, (_, f)| a | f)
 }
 
-/// The colour of the span holding byte `b`, if one does.
 pub fn colour_at(spans: &[(std::ops::Range<usize>, u32)], b: usize) -> Option<u32> {
     let i = spans.partition_point(|(r, _)| r.start <= b);
     (i > 0 && b < spans[i - 1].0.end).then(|| spans[i - 1].1)
 }
 
-/// Adds glyphs `first..end` in `colour` to `runs`, joined to the last run when they continue it.
 fn push_run(runs: &mut Vec<(u32, u32, u32)>, first: u32, end: u32, colour: u32) {
     if first >= end {
         return;
@@ -141,14 +105,9 @@ fn push_run(runs: &mut Vec<(u32, u32, u32)>, first: u32, end: u32, colour: u32) 
     runs.push((first, end, colour));
 }
 
-/// How a line of monospace text is laid out (a code view's line, a terminal's row): on a grid of
-/// cells, column ↔ x by arithmetic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mono {
-    /// Tab stops every this many columns.
     pub tab: u8,
-    /// Only columns `window.0..window.1` get glyphs, and x is measured from column `window.0`:
-    /// a line longer than 2 KiB is laid out around the columns the view shows (`05b` §7).
     pub window: (u32, u32),
 }
 
@@ -161,9 +120,6 @@ impl Default for Mono {
     }
 }
 
-/// One cell's glyph in a terminal's [`CellTable`]: its slot, its font instance (a fallback face
-/// has its own), where it sits in its cell (logical px from the cell's left; `y` is the
-/// baseline), and a dense index for counting the glyphs a row uses.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CellGlyph {
     pub slot: u32,
@@ -173,37 +129,19 @@ pub struct CellGlyph {
     pub id: u32,
 }
 
-/// A table from (character, style) to the glyph a terminal cell draws (`02c` §7.2 `cell_glyph`,
-/// `05b` §8), for one face at one size: a cell costs a lookup, never shaping. ASCII is an array,
-/// anything else a hash lookup; a miss shapes the character once (a wide character centred in
-/// its two cells, a fallback face's glyph in its cell). A style is bold (1) and italic (2), each
-/// with the family's face of that style when the Program loaded it, else the regular face.
 #[derive(Clone, Debug)]
 pub struct CellTable {
     pub faces: [FaceId; 4],
     pub size: f32,
-    /// A cell's width, logical px.
     pub cw: f32,
-    /// The baseline from the top of a row, whole logical px.
     pub baseline: f32,
-    /// By `char << 2 | style`: index + 1 in `glyphs`; 0 when not looked up yet.
     ascii: Box<[u32; 512]>,
-    /// The plain style's ASCII glyphs as the first four words of their glyph prim — the pen's x
-    /// in the cell, its y, the glyph slot's bits, the font instance's bits — so the common cell
-    /// is one load and one add ([`CellTable::plain_prim`]). The font word is
-    /// [`CellTable::UNSEEN`] until looked up, [`CellTable::NOTHING`] for a character that draws
-    /// nothing.
     plain: Box<[[f32; 4]; 128]>,
     other: FxHashMap<(char, u8), u32>,
     glyphs: Vec<Option<CellGlyph>>,
-    /// Clusters (a character with marks on it) by text, style and cells: their glyphs' range in
-    /// `cluster_glyphs`, shaped once.
     clusters: FxHashMap<(Arc<str>, u8), (u32, u32)>,
     cluster_glyphs: Vec<CellGlyph>,
-    /// The dense index of each (font instance, glyph slot), so a row lists a glyph once however
-    /// many characters or clusters draw it.
     ids: FxHashMap<(u32, u32), u32>,
-    /// Per glyph, the row that last used it (a row lists each glyph it uses once).
     seen: Vec<u32>,
     stamp: u32,
 }
@@ -212,9 +150,6 @@ impl CellTable {
     pub const UNSEEN: u32 = u32::MAX;
     pub const NOTHING: u32 = u32::MAX - 1;
 
-    /// The first four words of the glyph prim of ASCII `ch` in the plain style (no bold, no
-    /// italic), its x in the cell: one load from a dense table, looked up the first time; `None`
-    /// for a character that draws nothing.
     #[inline]
     pub fn plain_prim(&mut self, text: &mut TextSys, ch: char) -> Option<[f32; 4]> {
         let e = self.plain[(ch as usize) & 127];
@@ -229,7 +164,6 @@ impl CellTable {
             .map(|g| [g.x, g.y, f32::from_bits(g.slot), f32::from_bits(g.font)])
     }
 
-    /// The glyph of `ch` in `style`, `None` for a character that draws nothing.
     #[inline]
     pub fn get(&mut self, text: &mut TextSys, ch: char, style: u8) -> Option<CellGlyph> {
         let style = style & 3;
@@ -284,25 +218,19 @@ impl CellTable {
         g
     }
 
-    /// Distinct glyphs (font instance, glyph slot) its characters and clusters draw so far.
     pub fn glyph_count(&self) -> usize {
         self.ids.len()
     }
 
-    /// Pushes every glyph it has met, each once, as (font instance, glyph slot).
     pub fn list_glyphs(&self, out: &mut Vec<(u32, u32)>) {
         out.extend(self.ids.keys().copied());
     }
 
-    /// The dense index of (font instance, glyph slot), made the first time.
     fn id_of(&mut self, font: u32, slot: u32) -> u32 {
         let next = self.ids.len() as u32;
         *self.ids.entry((font, slot)).or_insert(next)
     }
 
-    /// The glyphs of a cluster (a character with marks on it, `05b` §8) in `style`, over `cells`
-    /// cells: shaped once by its text (Parley places the marks), centred in its cells, then a
-    /// lookup. Returns their range for [`CellTable::cluster_glyph`].
     pub fn cluster(
         &mut self,
         text: &mut TextSys,
@@ -340,13 +268,11 @@ impl CellTable {
         a as usize..b as usize
     }
 
-    /// Glyph `i` of a range [`CellTable::cluster`] gave.
     #[inline]
     pub fn cluster_glyph(&self, i: usize) -> CellGlyph {
         self.cluster_glyphs[i]
     }
 
-    /// Starts a row's list of glyphs used.
     pub fn begin_uses(&mut self) -> u32 {
         self.stamp = self.stamp.wrapping_add(1);
         if self.stamp == 0 {
@@ -356,7 +282,6 @@ impl CellTable {
         self.stamp
     }
 
-    /// Whether glyph `id` is used for the first time in the row of `stamp`.
     #[inline]
     pub fn first_use(&mut self, id: u32, stamp: u32) -> bool {
         let i = id as usize;
@@ -371,7 +296,6 @@ impl CellTable {
         }
     }
 
-    /// Characters looked up so far.
     pub fn len(&self) -> usize {
         self.glyphs.len()
     }
@@ -381,8 +305,6 @@ impl CellTable {
     }
 }
 
-/// One character as a monospace cell, in px at [`REF_SIZE`]: its glyph, where it sits in its
-/// cells, and how many cells it takes (2 for a wide character, 0 for a combining mark).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct MonoCell {
     face: FaceId,
@@ -393,7 +315,6 @@ struct MonoCell {
     visible: bool,
 }
 
-/// The column after character `c` standing at column `col` (tabs every `tab` columns).
 #[inline]
 pub fn mono_next(c: char, col: u32, tab: u32) -> u32 {
     if (c as u32) < 0x80 {
@@ -412,12 +333,8 @@ pub fn mono_next(c: char, col: u32, tab: u32) -> u32 {
     }
 }
 
-/// The most characters of one line given to assistive technology (C-110): a longer line (a
-/// minified file's) is cut there.
 pub const MAX_ACCESS_CHARS: usize = 4096;
 
-/// The column of byte `b` of a monospace line (tabs every `tab` columns, wide characters two
-/// cells): where a caret at `b` stands. Wide characters are known by the East Asian ranges.
 pub fn mono_col(text: &str, b: usize, tab: u8) -> u32 {
     let tab = tab.max(1) as u32;
     let mut col = 0u32;
@@ -430,8 +347,6 @@ pub fn mono_col(text: &str, b: usize, tab: u8) -> u32 {
     col
 }
 
-/// The byte of `text` at column `col` (the nearest boundary at or before it): where a press at
-/// that column puts the caret.
 pub fn mono_byte(text: &str, col: u32, tab: u8) -> usize {
     let tab = tab.max(1) as u32;
     let mut c0 = 0u32;
@@ -448,7 +363,6 @@ pub fn mono_byte(text: &str, col: u32, tab: u8) -> usize {
     text.len()
 }
 
-/// A character that takes two cells (CJK, Hangul, full-width forms, most emoji).
 pub fn is_wide(c: char) -> bool {
     let u = c as u32;
     (0x1100..=0x115F).contains(&u)
@@ -467,7 +381,6 @@ pub fn is_wide(c: char) -> bool {
         || (0x20000..=0x3FFFD).contains(&u)
 }
 
-/// A combining mark: drawn over the cell before it, taking none of its own.
 pub fn is_combining(c: char) -> bool {
     let u = c as u32;
     (0x0300..=0x036F).contains(&u)
@@ -480,56 +393,43 @@ pub fn is_combining(c: char) -> bool {
         || u == 0x200D
 }
 
-/// The most words the cache keeps before it starts again (`05b` §1: a cache, never a store).
 pub const MAX_WORDS: usize = 50_000;
 
-/// A word shaped once, in px at [`REF_SIZE`].
 #[derive(Clone, Debug)]
 pub struct ShapedWord {
     pub glyphs: Box<[(FaceId, u16, f32, f32)]>,
     pub advance: f32,
 }
 
-/// Ascent and descent of a face, in px at [`REF_SIZE`], as Parley measures them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FaceMetrics {
     ascent: f32,
     descent: f32,
 }
 
-/// Counters for the turn records and tests.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextStats {
     pub word_hits: u64,
     pub word_misses: u64,
-    /// Words with digits composed from cached pieces.
     pub composed_words: u64,
-    /// Monospace lines laid out (code views, terminal rows).
     pub mono_lines: u64,
     pub labels: u64,
     pub paragraphs: u64,
     pub glyphs_defined: u64,
-    /// Read-only texts whose characters were given to assistive technology (C-110): 0 while no
-    /// client is attached.
     pub access_runs: u64,
 }
 
-/// The text system of the Content thread.
 pub struct TextSys {
     pub db: Arc<FontDb>,
     pub(crate) fcx: FontContext,
     pub(crate) lcx: LayoutContext<u32>,
     scratch: Layout<u32>,
     families: Vec<String>,
-    /// Each face's weight and whether it is italic, as registered: shaping names them so Parley
-    /// takes exactly that face of its family.
     attrs: Vec<(f32, bool)>,
-    /// The face of a family for (face, [`face_bits`]), found once.
     styled: FxHashMap<(FaceId, u8), FaceId>,
     blobs: Vec<(u64, u32, FaceId)>,
     metrics: Vec<Option<FaceMetrics>>,
     words: FxHashMap<(FaceId, Box<str>), Arc<ShapedWord>>,
-    /// Characters as monospace cells (the code view and the terminal), at [`REF_SIZE`].
     cells: FxHashMap<(FaceId, char), MonoCell>,
     font_insts: FxHashMap<(FaceId, u32), u32>,
     font_writer: TableWriter<FontInstGpu>,
@@ -537,7 +437,6 @@ pub struct TextSys {
     glyphs: FxHashMap<(FaceId, u16), (u32, bool)>,
     glyph_writer: TableWriter<GlyphInfo>,
     glyph_next: u32,
-    /// Farthest vertical outline from the baseline, in em, over all published slots.
     pub(crate) vertical_em: f32,
     per_face: Vec<u32>,
     scale: ScaleContext,
@@ -545,8 +444,6 @@ pub struct TextSys {
     pub new_fonts: Vec<FontDef>,
     pub new_glyphs: Vec<GlyphDef>,
     pub stats: TextStats,
-    /// The face that comes while running (the CJK face): its loader and whether it was taken
-    /// ([`late`]).
     late: late::Late,
 }
 
@@ -559,10 +456,8 @@ impl std::fmt::Debug for TextSys {
     }
 }
 
-/// A glyph's coverage at one device size: the shape the "readable" check needs (`05am` §4).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mask {
-    /// Left and top bearing in device px (top: up from the baseline).
     pub left: i32,
     pub top: i32,
     pub width: u32,
@@ -570,10 +465,6 @@ pub struct Mask {
     pub alpha: Vec<u8>,
 }
 
-/// Families Parley falls back to when a run's face lacks a glyph, with the scripts each stands
-/// in for: the symbol faces for Latin, common, inherited and Han text, the CJK face for
-/// its scripts. Only the families the font database holds are named: a database without them
-/// shapes as before. Added by the Program workstream (round 15, its P-93).
 const FALLBACK_FAMILIES: &[(&str, &[[u8; 4]])] = &[
     (
         "Noto Sans Symbols2",
@@ -590,7 +481,6 @@ const FALLBACK_FAMILIES: &[(&str, &[[u8; 4]])] = &[
 ];
 
 impl TextSys {
-    /// Registers every face with Parley. No system fonts: layout must not depend on the machine.
     pub fn new(
         db: Arc<FontDb>,
         font_writer: TableWriter<FontInstGpu>,
@@ -674,14 +564,10 @@ impl TextSys {
         })
     }
 
-    /// Family name Parley knows a face by.
     pub fn family(&self, face: FaceId) -> &str {
         self.families.get(face as usize).map_or("", |s| s.as_str())
     }
 
-    /// The face of `face`'s family that [`face_bits`] `bits` ask for: bold (weight 600 and up),
-    /// italic, or both; without the exact face, bold is kept before italic; without either, the
-    /// face itself (C-101). Found once per (face, bits).
     pub fn styled_face(&mut self, face: FaceId, bits: u8) -> FaceId {
         let bits = bits & (face_bits::BOLD | face_bits::ITALIC);
         if bits == 0 {
@@ -721,7 +607,6 @@ impl TextSys {
         f
     }
 
-    /// The style properties that make Parley take exactly `face`: its family, weight and slant.
     fn face_props(&self, face: FaceId) -> (String, FontWeight, FontStyle) {
         let fam = self
             .families
@@ -752,7 +637,6 @@ impl TextSys {
             .map_or(fallback, |b| b.2)
     }
 
-    /// Words in the cache.
     pub fn cached_words(&self) -> usize {
         self.words.len()
     }
@@ -788,8 +672,6 @@ impl TextSys {
         m
     }
 
-    /// A word shaped once (`05b` §1). Shaped with Parley at [`REF_SIZE`], so fallback faces,
-    /// features and kerning inside the word are Parley's own.
     pub fn word(&mut self, face: FaceId, word: &str) -> Arc<ShapedWord> {
         if let Some(w) = self.words.get(&(face, word) as &dyn WordKey) {
             self.stats.word_hits += 1;
@@ -831,10 +713,6 @@ impl TextSys {
         w
     }
 
-    /// A word as the label path places it. A word with digits (a number, a file name, an id,
-    /// a date) is composed from cached pieces: each digit, and the runs between digits, so a
-    /// list of ever-new numbers shapes nothing new after its first rows (kerning across those
-    /// joins is the price). Other words are shaped whole.
     fn placed_word(&mut self, face: FaceId, word: &str) -> Arc<ShapedWord> {
         if !word.bytes().any(|b| b.is_ascii_digit()) || word.len() < 2 {
             return self.word(face, word);
@@ -843,9 +721,6 @@ impl TextSys {
         self.compose(face, word, &[]).0
     }
 
-    /// A word set from pieces shaped one by one and placed side by side: cut before and after
-    /// every digit and at `cuts` (byte offsets inside the word: where a colour changes).
-    /// Returns the word and, per piece, its first byte and its first glyph.
     fn compose(
         &mut self,
         face: FaceId,
@@ -855,8 +730,6 @@ impl TextSys {
         self.compose_faced(word, cuts, &[(0, face)])
     }
 
-    /// As [`TextSys::compose`], each piece shaped in the face of the last of `faces` (byte offset
-    /// inside the word, face) that starts at or before it; a face changes only at a cut.
     fn compose_faced(
         &mut self,
         word: &str,
@@ -899,13 +772,10 @@ impl TextSys {
         )
     }
 
-    /// The width of one monospace cell of `face` at `size` (the advance of its "0").
     pub fn cell_width(&mut self, face: FaceId, size: f32) -> f32 {
         self.word(face, "0").advance * size / REF_SIZE
     }
 
-    /// An empty [`CellTable`] for terminal rows of `line_h` logical px in `style`: the baseline
-    /// in whole px, centred in the row as a monospace line's.
     pub fn cell_table(&mut self, style: &TextStyle, line_h: f32) -> CellTable {
         let k = style.size / REF_SIZE;
         let m = self.face_metrics(style.face);
@@ -966,10 +836,6 @@ impl TextSys {
         m
     }
 
-    /// Lays out one line of monospace text on a grid of cells (a code view's line, a terminal's
-    /// row, `05b` §7–8): a character takes one cell, a wide one two, a tab runs to the next
-    /// stop, a combining mark sits on the cell before it. Nothing is shaped beyond one
-    /// character at a time, once; column ↔ x is arithmetic. `spans` colour bytes of the line.
     pub fn mono_line(
         &mut self,
         text: &str,
@@ -1041,13 +907,10 @@ impl TextSys {
         out
     }
 
-    /// Lays out a label: one style, no editing (`05b` §1, `02c` §7.2 "Paragraph creation").
     pub fn label(&mut self, text: &str, style: &TextStyle, wrap: f32) -> TextLayout {
         self.label_spans(text, style, wrap, &[])
     }
 
-    /// Lays out a label whose `spans` have colours of their own (syntax colours, a link, a
-    /// match): the word path still, a word that changes colour inside set from its pieces.
     pub fn label_spans(
         &mut self,
         text: &str,
@@ -1058,8 +921,6 @@ impl TextSys {
         self.label_styled(text, style, wrap, spans, &[])
     }
 
-    /// As [`TextSys::label_spans`], with ranges in other faces of the family ([`Faces`]): a word
-    /// shaped in its face, a word whose face changes inside it set from its pieces (C-101).
     pub fn label_styled(
         &mut self,
         text: &str,
@@ -1214,8 +1075,6 @@ impl TextSys {
         out
     }
 
-    /// Lays out text with Parley: several styles, any script. `spans` are byte ranges with
-    /// their own colour.
     pub fn paragraph(
         &mut self,
         text: &str,
@@ -1226,8 +1085,6 @@ impl TextSys {
         self.paragraph_styled(text, style, wrap, spans, &[])
     }
 
-    /// As [`TextSys::paragraph`], with ranges in other faces of the family: Parley takes the
-    /// family's face of that weight and slant.
     pub fn paragraph_styled(
         &mut self,
         text: &str,
@@ -1248,11 +1105,6 @@ impl TextSys {
         out
     }
 
-    /// The characters of a read-only text for assistive technology (C-110): Parley lays it out
-    /// as it is shown — its style and faces, broken at the width it was — and each span of one
-    /// style becomes a `TextRun` child of `parent` with every character's length, position and
-    /// width and where its words start, placed from `origin` (the text box's top-left in the
-    /// item's space). Called only while a client is attached (`02f` X2).
     #[allow(
         clippy::too_many_arguments,
         reason = "the text as it is laid out, and where its runs go"
@@ -1285,12 +1137,6 @@ impl TextSys {
         );
     }
 
-    /// The byte of `text` whose character is drawn at point `p` (logical px from the text box's
-    /// top-left), with the text laid out as it is shown — its style and faces, broken at `wrap`
-    /// —; none where no character is drawn (past a line's end, under the last line). For a press
-    /// on read-only text (a link inside a paragraph): Parley lays the text out again, as
-    /// [`TextSys::access_runs`] does, so a label keeps nothing for it and the layout paths are
-    /// untouched.
     pub fn byte_at(
         &mut self,
         text: &str,
@@ -1312,12 +1158,6 @@ impl TextSys {
         Some(cluster.text_range().start)
     }
 
-    /// The characters of a monospace line for assistive technology (C-110), where
-    /// [`TextSys::mono_line`] puts them on the cell grid — a character one cell, a wide one two, a
-    /// tab to the next stop, a combining mark on the cell before it — as `TextRun` children of
-    /// `parent` of at most 255 characters each, from `origin` (the line box's top-left), the
-    /// window's first column at x 0. A word starts at a letter, digit or `_` after anything else.
-    /// At most [`MAX_ACCESS_CHARS`] characters of a line are given.
     #[allow(
         clippy::too_many_arguments,
         reason = "the line as it is laid out, and where its runs go"
@@ -1405,8 +1245,6 @@ impl TextSys {
         }
     }
 
-    /// Builds `text` with Parley into the scratch layout, unbroken: the family of `style.face`,
-    /// its size, line height and colour, `spans`' colours and `faces`' weights and slants.
     fn parley_into_scratch(
         &mut self,
         text: &str,
@@ -1441,7 +1279,6 @@ impl TextSys {
         b.build_into(&mut self.scratch, text);
     }
 
-    /// The font instance of `face` at `size`, defined on first use.
     pub fn font_inst(&mut self, face: FaceId, size: f32) -> u32 {
         if let Some(&id) = self.font_insts.get(&(face, size.to_bits())) {
             return id;
@@ -1476,8 +1313,6 @@ impl TextSys {
         id
     }
 
-    /// The glyph slot of a glyph and whether it has an outline (a space has none and needs no
-    /// prim). Its `GlyphInfo` is written before any prim can name it.
     pub fn glyph_slot(&mut self, face: FaceId, gid: u16) -> Option<(u32, bool)> {
         if let Some(&hit) = self.glyphs.get(&(face, gid)) {
             return Some(hit);
@@ -1519,7 +1354,6 @@ impl TextSys {
         Some((slot, visible))
     }
 
-    /// The (face, glyph id) of a glyph slot: the reverse of [`TextSys::glyph_slot`].
     pub fn glyph_of_slot(&self, slot: u32) -> Option<(FaceId, u16)> {
         self.glyphs
             .iter()
@@ -1527,7 +1361,6 @@ impl TextSys {
             .map(|(k, _)| *k)
     }
 
-    /// Face and size of a font instance.
     pub fn font_of_inst(&self, inst: u32) -> Option<(FaceId, f32)> {
         self.font_insts
             .iter()
@@ -1562,9 +1395,6 @@ impl TextSys {
         }
     }
 
-    /// Coverage of a glyph at `ppem` device px per em with a horizontal sub-pixel offset
-    /// (quarters, as the exact atlas has them), rasterised on the CPU for the "readable" check
-    /// (`05am` §4: glyphs shown on the ladder or curve paths are rasterised at the size shown).
     pub fn coverage(&mut self, face: FaceId, gid: u16, ppem: f32, bin: u8) -> Option<Arc<Mask>> {
         let key = (face, gid, (ppem * 64.0).round() as u32, bin & 3);
         if let Some(m) = self.coverage.get(&key) {
@@ -1590,15 +1420,12 @@ impl TextSys {
         m
     }
 
-    /// Takes the table entries first used since the last call: they travel with the next
-    /// transaction.
     pub fn take_defs(&mut self, fonts: &mut Vec<FontDef>, glyphs: &mut Vec<GlyphDef>) {
         fonts.append(&mut self.new_fonts);
         glyphs.append(&mut self.new_glyphs);
     }
 }
 
-/// Lets the word cache be probed with a borrowed `(face, &str)`.
 trait WordKey {
     fn key(&self) -> (FaceId, &str);
 }
@@ -1635,7 +1462,6 @@ impl std::hash::Hash for dyn WordKey + '_ {
     }
 }
 
-/// Positioned glyphs and lines of a Parley layout.
 pub(crate) fn extract(
     layout: &Layout<u32>,
     blobs: &[(u64, u32, FaceId)],
@@ -1684,8 +1510,6 @@ pub(crate) fn extract(
     out
 }
 
-/// Whether text can take the word path: no right-to-left or complex-script characters, no
-/// bidirectional controls. Latin, Greek, Cyrillic, punctuation, symbols, CJK, Hangul.
 pub fn is_word_text(text: &str) -> bool {
     text.chars().all(|c| {
         let u = c as u32;
@@ -1710,8 +1534,6 @@ fn is_cjk(c: char) -> bool {
         || (0xFF00..0xFFF0).contains(&u)
 }
 
-/// Splits a hard line into (word, spaces after it). A break opportunity follows every piece:
-/// after a run of spaces, and around each CJK character.
 fn pieces(line: &str) -> impl Iterator<Item = (&str, usize)> {
     let mut rest = line;
     std::iter::from_fn(move || {
@@ -1778,7 +1600,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// Lato's regular, bold, italic and bold italic faces, as faces 0–3.
     fn family_sys() -> TextSys {
         let mut db = FontDb::default();
         for face in [LATO, lato!("Bold"), lato!("Italic"), lato!("BoldItalic")] {
@@ -1789,9 +1610,6 @@ pub(crate) mod tests {
         TextSys::new(Arc::new(db), fonts, glyphs).unwrap()
     }
 
-    /// Bold and italic ranges are set in the family's own faces (C-101): a whole word in its
-    /// face, a face changing inside a word from its pieces, on the word path and on Parley's; a
-    /// family without the face keeps its own.
     #[test]
     fn faces_set_bold_and_italic_in_the_familys_faces() {
         use face_bits::{BOLD, ITALIC};
@@ -1846,8 +1664,6 @@ pub(crate) mod tests {
         assert!(l.glyphs.iter().all(|g| g.face == 0));
     }
 
-    /// Colour spans reach the glyphs they cover, on the word path (a change of colour inside a
-    /// word sets the word from its pieces) and on Parley's path.
     #[test]
     fn spans_colour_the_glyphs_they_cover() {
         let mut t = text_sys();
@@ -1884,8 +1700,6 @@ pub(crate) mod tests {
         assert_eq!((len(red), len(blue)), (2, 4), "{:?}", p.colours);
     }
 
-    /// A list of ever-new numbers shapes nothing new once its digits are known, and lays out as
-    /// wide as the digits it is made of.
     #[test]
     fn words_with_digits_are_composed_from_cached_pieces() {
         let mut t = text_sys();

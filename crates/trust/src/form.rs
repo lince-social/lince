@@ -1,16 +1,6 @@
-//! What the user chose in a Trust Castle, as typed: the form every question carries to the
-//! Program's adapter (`crate::runs`), and the patch the adapter answers with when a reply fills
-//! fields (a saved query loaded, a claim revised, custody settings read).
-//!
-//! One source of truth: [`TEXTS`] and [`FLAGS`] name each text and each choice once, with its
-//! default; [`T`] and [`F`] index them on both sides. A form is plain JSON:
-//! `{"t": {key: text}, "f": {key: state}, "rules": [..], "measurements": [..], ..}`; a patch has
-//! the same shape with only what changes.
-
 use serde_json::{Map, Value as J, json};
 use std::sync::Arc;
 
-/// A text of the form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum T {
@@ -55,7 +45,6 @@ pub enum T {
     CustodyTerm,
 }
 
-/// Each text: its key, its default and the most characters it takes.
 pub const TEXTS: [(&str, &str, usize); 39] = [
     ("person", "", 128),
     ("contact", "", 128),
@@ -98,7 +87,6 @@ pub const TEXTS: [(&str, &str, usize); 39] = [
     ("custody_term", "31536000", 12),
 ];
 
-/// A choice of the form: a switch (0 or 1) or one of a few states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum F {
@@ -117,14 +105,11 @@ pub enum F {
     Level0,
     Level1,
     Level2,
-    /// 0 experience, 1 credential, 2 recommendation.
     ClaimCategory,
     ClaimExact,
-    /// 0 quantity, 1 reporting occurrences, 2 positive occurrences.
     ClaimMetric,
     ClaimWithdrawn,
     RecipeEnabled,
-    /// 0 receipt, 1 contact, 2 claim.
     ServingKind,
     ServingRecipe,
     CustodyEnabled,
@@ -132,7 +117,6 @@ pub enum F {
     IncludeContacts,
 }
 
-/// Each choice: its key, its default and how many states it has.
 pub const FLAGS: [(&str, usize, usize); 25] = [
     ("contact_organ", 0, 2),
     ("issuer_organ", 0, 2),
@@ -161,7 +145,6 @@ pub const FLAGS: [(&str, usize, usize); 25] = [
     ("include_contacts", 0, 2),
 ];
 
-/// What a condition applies to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scope {
     #[default]
@@ -203,7 +186,6 @@ impl Scope {
         ][self as usize]
     }
 
-    /// What the user reads.
     pub fn caption(self) -> &'static str {
         [
             "Path target",
@@ -223,8 +205,6 @@ impl Scope {
     }
 }
 
-/// One condition: typed identities (empty: any), known or unknown contacts (0 either, 1 known,
-/// 2 unknown), and an optional Organ proximity range.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rule {
     pub scope: Scope,
@@ -275,25 +255,16 @@ impl Rule {
     }
 }
 
-/// At most this many conditions per scope.
 pub const MAX_RULES: usize = 64;
 
-/// What the form holds beyond texts and choices: values the Cell gave, kept as it wrote them and
-/// sent back unchanged.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Lists {
-    /// The exact activity definitions an analysis is limited to (none: all permitted meanings).
     pub measurements: Vec<J>,
-    /// Path-only exclusions a loaded query carried.
     pub path_exclusions: Vec<J>,
-    /// The public proof sources and contact subjects added to the next remote questions.
     pub receipt_sources: Vec<J>,
     pub contact_subjects: Vec<J>,
-    /// The profile claim being inspected (a signed claim document).
     pub snapshot: Option<J>,
-    /// The version of the custody settings last read.
     pub custody_version: Option<u64>,
-    /// This Cell's Organ, from the identity choices.
     pub organ: Arc<str>,
 }
 
@@ -314,7 +285,6 @@ impl Lists {
         }
     }
 
-    /// Takes what `patch` names; whether anything changed.
     pub fn apply(&mut self, patch: &J) -> bool {
         let before = self.clone();
         for (i, key) in LISTS.iter().enumerate() {
@@ -335,7 +305,6 @@ impl Lists {
     }
 }
 
-/// The whole form, as a question carries it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Form {
     pub texts: Vec<Arc<str>>,
@@ -356,17 +325,14 @@ impl Default for Form {
 }
 
 impl Form {
-    /// Text `t` as typed.
     pub fn t(&self, t: T) -> &str {
         self.texts.get(t as usize).map_or("", |s| &**s)
     }
 
-    /// Choice `f`'s state.
     pub fn n(&self, f: F) -> usize {
         self.flags.get(f as usize).copied().unwrap_or(0)
     }
 
-    /// Whether switch `f` is on.
     pub fn on(&self, f: F) -> bool {
         self.n(f) != 0
     }
@@ -390,7 +356,6 @@ impl Form {
         json!({ "t": texts, "f": flags, "rules": self.rules.iter().map(Rule::to_json).collect::<Vec<_>>(), "measurements": l.measurements, "path_exclusions": l.path_exclusions, "receipt_sources": l.receipt_sources, "contact_subjects": l.contact_subjects, "snapshot": l.snapshot, "custody_version": l.custody_version, "organ": &*l.organ })
     }
 
-    /// A form from its JSON: what is missing or unreadable is the default.
     pub fn from_json(v: &J) -> Form {
         let mut f = Form::default();
         for (key, text) in patch_texts(v) {
@@ -407,7 +372,6 @@ impl Form {
     }
 }
 
-/// The texts a form or a patch names, by index.
 pub fn patch_texts(v: &J) -> Vec<(usize, &str)> {
     let Some(t) = v.get("t").and_then(J::as_object) else {
         return Vec::new();
@@ -419,7 +383,6 @@ pub fn patch_texts(v: &J) -> Vec<(usize, &str)> {
         .collect()
 }
 
-/// The choices a form or a patch names, by index, each within its states.
 pub fn patch_flags(v: &J) -> Vec<(usize, usize)> {
     let Some(f) = v.get("f").and_then(J::as_object) else {
         return Vec::new();
@@ -438,7 +401,6 @@ pub fn patch_flags(v: &J) -> Vec<(usize, usize)> {
         .collect()
 }
 
-/// The conditions a form or a patch gives, when it gives them (they replace the form's).
 pub fn patch_rules(v: &J) -> Option<Vec<Rule>> {
     Some(
         v.get("rules")?
@@ -449,7 +411,6 @@ pub fn patch_rules(v: &J) -> Option<Vec<Rule>> {
     )
 }
 
-/// A patch's text entry.
 pub fn text_patch(entries: &[(T, &str)]) -> J {
     let m: Map<String, J> = entries
         .iter()
@@ -458,7 +419,6 @@ pub fn text_patch(entries: &[(T, &str)]) -> J {
     J::Object(m)
 }
 
-/// A patch's choice entry.
 pub fn flag_patch(entries: &[(F, usize)]) -> J {
     let m: Map<String, J> = entries
         .iter()

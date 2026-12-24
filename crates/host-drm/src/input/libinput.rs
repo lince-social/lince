@@ -1,8 +1,3 @@
-//! The real input source: libinput over udev on the session's seat, devices opened through the
-//! session, every event turned into [`RawInput`] (plain data the seat's rules are tested on), and
-//! the configured acceleration, natural scrolling and tapping applied to each device as it
-//! appears.
-
 use super::{DeviceCaps, GestureKind, GesturePhase, RawInput, ScrollSource, SwitchKind};
 use crate::config::{AccelProfile, InputConfig};
 use crate::session::DeviceAccess;
@@ -24,22 +19,14 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
 use std::rc::Rc;
 
-/// Where input comes from: libinput, or a scripted source in tests.
 pub trait InputSource {
-    /// The fd that becomes readable when events wait.
     fn fd(&self) -> Option<BorrowedFd<'_>>;
-    /// Reads every waiting event, without blocking.
     fn dispatch(&mut self, out: &mut Vec<RawInput>) -> io::Result<()>;
-    /// Closes every device (the session is paused).
     fn suspend(&mut self);
-    /// Reopens the devices (the session is back).
     fn resume(&mut self) -> io::Result<()>;
-    /// The keyboard LEDs (P-8), on every keyboard and on keyboards that appear later.
     fn set_leds(&mut self, _caps: bool, _num: bool, _scroll: bool) {}
 }
 
-/// Positions are read on this grid and divided back: libinput maps a device's range onto a
-/// given size; 0…1 lets the seat pick the output.
 const GRID: u32 = 1 << 16;
 
 struct Interface(Rc<dyn DeviceAccess>);
@@ -54,12 +41,10 @@ impl LibinputInterface for Interface {
     }
 }
 
-/// libinput on the seat.
 pub struct Libinput {
     li: input::Libinput,
     cfg: InputConfig,
     suspended: bool,
-    /// The keyboards, for their LEDs.
     keyboards: Vec<input::Device>,
     leds: input::Led,
 }
@@ -73,7 +58,6 @@ impl std::fmt::Debug for Libinput {
 }
 
 impl Libinput {
-    /// A udev context assigned to `seat` (devices open through `access` when they appear).
     pub fn new(access: Rc<dyn DeviceAccess>, seat: &str, cfg: InputConfig) -> io::Result<Libinput> {
         let mut li = input::Libinput::new_with_udev(Interface(access));
         li.udev_assign_seat(seat)
@@ -88,8 +72,6 @@ impl Libinput {
     }
 }
 
-/// Applies the configuration to a device that just appeared. Settings a device lacks are
-/// skipped.
 fn configure(dev: &mut input::Device, cfg: &InputConfig) {
     if dev.config_accel_is_available() {
         if let Some(p) = cfg.accel_profile {
@@ -161,12 +143,10 @@ fn axes<E: PointerScrollEvent>(e: &E) -> [Option<f64>; 2] {
     [h, v]
 }
 
-/// The key of an event's device, for its preferences (`device_key_of`).
 fn key(dev: &input::Device) -> u64 {
     super::device_key_of(dev.name(), dev.id_vendor(), dev.id_product())
 }
 
-/// A device's identity, as its preference is saved under (`device_identity`).
 fn identity(dev: &input::Device) -> String {
     super::device_identity(dev.name(), dev.id_vendor(), dev.id_product())
 }
@@ -175,8 +155,6 @@ fn norm(x: f64, y: f64) -> [f64; 2] {
     [x / f64::from(GRID), y / f64::from(GRID)]
 }
 
-/// One libinput event as plain data; `None` for events the host does not use (the deprecated
-/// axis event that duplicates the scroll events, tablet pads).
 pub fn convert(event: input::Event, cfg: &InputConfig) -> Option<RawInput> {
     use input::Event as E;
     Some(match event {

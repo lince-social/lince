@@ -1,5 +1,3 @@
-//! End-to-end site commands use a scratch Cell and the same bounded worker
-//! as an interactive review. The published head and trial are distinct.
 use super::{Engine, host, management::Receipts, send};
 use lince_laboratory::geist::{
     self as geist,

@@ -1,36 +1,3 @@
-//! A KiCad board read as the one [`Design`] that Board routing, Board rules and Board fabrication
-//! work from.
-//!
-//! **Frame.** A board point is the number KiCad stores: x right and y **down**, the upper left
-//! corner of the board view near (0, 0). Nothing is reflected on the way in, so J1.2 of the
-//! divider reads `[10_000_000, 7_540_000]` exactly. Every manufacturing format states the same
-//! board with y up, which is why [`crate::fabrication`] writes −y; KiCad's own exports do the
-//! same (`kicad-cli` 10.0.3 writes J1.1 of the divider at `X10000000Y-5000000` in its Gerber,
-//! `X10.0Y-5.0` in its drill file and `Y-001969` in IPC-D-356).
-//!
-//! **Angles.** KiCad turns a point by `x' = x cos θ + y sin θ`, `y' = y cos θ − x sin θ` on those
-//! y-down numbers ([`crate::kicad::rotate`]), which is counter-clockwise as the board is seen
-//! from above. A [`crate::Instance`] turns by `x' = x cos θ − y sin θ`, `y' = x sin θ + y cos θ`
-//! on the same numbers. The two agree when the design angle is the KiCad angle negated, so a
-//! placement at θ and a pad at φ inside it read as `rotation_mdeg = −θ` and a land turned −φ.
-//!
-//! **What KiCad stores.** Measured with `kicad-cli pcb export gerbers` and `drill` on boards
-//! built for the purpose, not assumed:
-//! - A pad's `(at x y φ)` inside a board footprint is its position in the footprint's own
-//!   unturned frame and its orientation **on the board**: a pad written without an angle in a
-//!   footprint at 30° is flashed unturned. Its angle inside the footprint is φ − θ.
-//! - A back-side footprint is stored with its contents already flipped about the x axis: its
-//!   pads and offsets have their y negated and its layers name the back. The package this
-//!   reader builds is the front-side one, so it flips them back and sets `mirrored`.
-//! - `(drill d (offset ox oy))` moves the **copper** off the pad position, which stays the
-//!   hole's centre: the hole is drilled at `(at …)` and the land is flashed at `(at …)` plus the
-//!   offset turned by the pad's angle. A [`crate::Terminal`] places its land and states the hole
-//!   relative to it, so the hole offset it carries is the KiCad offset negated.
-//!
-//! Anything this reader cannot carry into a design — an arc track, a custom pad, an unplated or
-//! unnumbered pad, a repeated pad number, a non-rectangular outline — refuses the board with the
-//! object named, rather than leaving it out of the copper the review checks. The outline is the
-//! board's accepted one ([`crate::kicad::frame`]), shared with the assembly and manufacturing.
 use crate::kicad::board::BoardFile;
 use crate::kicad::footprint::{DrillHole, Pad, PadKind, PadShape};
 use crate::kicad::frame;
@@ -44,15 +11,10 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-/// A KiCad board as a design, with the copper stack it stands on and the identities that tie
-/// the two together.
 #[derive(Clone, Debug)]
 pub struct Layout {
     pub design: Design,
-    /// The copper stack from the front face down, with the span of every item that does not
-    /// reach the face its shape implies: an inner-layer track, a blind or buried via.
     pub layers: Layers,
-    /// The design occurrence of each placement, by placement UUID.
     pub placements: BTreeMap<String, Id>,
 }
 
@@ -60,13 +22,10 @@ fn add(a: Point, b: Point) -> Point {
     [a[0] + b[0], a[1] + b[1]]
 }
 
-/// A turn in `[0, 360_000)` thousandths of a degree.
 fn normal(mdeg: i32) -> i32 {
     mdeg.rem_euclid(360_000)
 }
 
-/// One pad as a terminal of the front-side package. `theta` is the placement's stored angle and
-/// `back` whether KiCad stored the footprint flipped.
 fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal> {
     let refuse =
         |why: &str| -> Result<Terminal> { Err(format!("{whence} pad {:?}: {why}", pad.number)) };
@@ -145,7 +104,6 @@ fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal>
     })
 }
 
-/// The face and, beyond two layers, the span a one-layer copper item takes on `layers`.
 fn face(layers: &Layers, name: &str, whence: &str) -> Result<(Side, Option<(usize, usize)>)> {
     let index = layers
         .index(name)
@@ -159,10 +117,6 @@ fn face(layers: &Layers, name: &str, whence: &str) -> Result<(Side, Option<(usiz
     })
 }
 
-/// The rectangle the board's accepted outline draws ([`frame::outline`], the same outline 05 and
-/// 19 read): one closed contour of four axis-aligned sides and no cutout, whether drawn as one
-/// `gr_rect` or as four `gr_line`s in any order. Any other outline is refused, naming the items
-/// that draw it.
 fn extent(board: &BoardFile) -> Result<(Point, Point)> {
     let (outline, cutouts) = frame::outline(board)?;
     if let Some(cut) = cutouts.first() {
@@ -194,18 +148,10 @@ fn extent(board: &BoardFile) -> Result<(Point, Point)> {
     Ok((low, high))
 }
 
-/// The board's cross-section from the top face down: KiCad's `(setup (stackup …))` when the
-/// board states one, else [`Stack::standard`] for its copper layers. A dielectric KiCad splits
-/// into sublayers (`addsublayer`) is one ply here, its thicknesses summed and its permittivity
-/// taken in series (`Σt / Σ(t/εr)`); a sublayer without `epsilon_r` is FR-4's. The mask, paste and
-/// silk entries carry no copper or dielectric and are passed over. Refused, naming the entry,
-/// when a thickness does not read or the stack's copper is not the board's.
 pub fn stack(board: &BoardFile) -> Result<Stack> {
     construction(board).map(|(stack, _)| stack)
 }
 
-/// The electrical equivalent and the actual manufacturing sequence. Multiple
-/// prepreg sublayers in one gap are in series only for the electrical reader.
 pub fn construction(board: &BoardFile) -> Result<(Stack, Vec<Ply>)> {
     let source = board.source();
     let Some(&at) = source.find(&["kicad_pcb", "setup", "stackup"]).first() else {
@@ -329,8 +275,6 @@ pub fn construction(board: &BoardFile) -> Result<(Stack, Vec<Ply>)> {
     Ok((stack, sequence))
 }
 
-/// How far the board's solder mask openings stand back from their pads' copper:
-/// `(setup (pad_to_mask_clearance …))`, 0 when unstated.
 pub fn mask_expansion(board: &BoardFile) -> Result<i64> {
     let source = board.source();
     let Some(&at) = source
@@ -346,18 +290,10 @@ pub fn mask_expansion(board: &BoardFile) -> Result<i64> {
     crate::kicad::mm_to_nm(text, "pad_to_mask_clearance")
 }
 
-/// Read `board` as one design on its own copper stack, exactly: what the rule check and a
-/// delivery read. A board this reader cannot carry whole is refused with the object named.
 pub fn design(board: &BoardFile) -> Result<Layout> {
     read(board, true)
 }
 
-/// The board's copper as a design for seeing and routing it, where [`design`] would refuse the
-/// board's drawn shape: the outline's bounding box stands for its extent, a cutout stays in the
-/// frame ([`frame::outline`]), and an unplated pad, which carries no copper, is left out with a
-/// placement that has nothing else (a mounting hole). Every copper item is read as [`design`]
-/// reads it. For manufacturing this projection must be paired with the native
-/// frame and drill checks in [`crate::fabrication::shop`].
 pub fn copper(board: &BoardFile) -> Result<Layout> {
     read(board, false)
 }

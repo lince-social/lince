@@ -1,12 +1,3 @@
-//! The null host: outputs with a virtual vblank and no GPU behind them (DECISIONS.md D-60).
-//!
-//! Paired with a Stage built by `Stage::new_null`, it lets the Stage and Content run together
-//! without a device: every frame is composed as on a display plane — at its latch, for its
-//! vblank, with the same damage, draw lists and clocks — and "completes" at once; it flips at the
-//! first virtual vblank at or after both its target and its completion, as an atomic commit with
-//! a fence would (a frame composed late flips late). Each output's vblank
-//! is `phase + k · period` on `CLOCK_MONOTONIC`. An output with no frame pending holds no timer.
-
 use super::headless::HeadlessOutput;
 use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
 use crate::gpu::TargetImage;
@@ -29,18 +20,15 @@ struct Pending {
 struct Out {
     width: u32,
     height: u32,
-    /// Frames shown so far: the age of the one virtual image is 1 after the first.
     shown: u64,
     pending: Option<Pending>,
     timer: OwnedFd,
     period_ns: u64,
 }
 
-/// Outputs with virtual vblanks and no images.
 pub struct NullHost {
     descs: Vec<OutputDesc>,
     outs: Vec<Out>,
-    /// Frames presented, per output (for tests).
     pub presented: Vec<u64>,
     simulated: Option<Vec<super::OutputState>>,
     modes: Vec<Vec<super::OutputMode>>,
@@ -55,7 +43,6 @@ impl std::fmt::Debug for NullHost {
     }
 }
 
-/// The first vblank at or after `t` on the grid `phase + k · period`.
 fn vblank_at_or_after(phase: Ns, period: Ns, t: Ns) -> Ns {
     if t <= phase {
         return phase;
@@ -120,8 +107,6 @@ impl NullHost {
         })
     }
 
-    /// Opt into simulated arrangement controls in an isolated Stage fixture.
-    /// Ordinary null sessions still expose no display configuration rights.
     pub fn simulate_display_controls(&mut self) {
         self.simulated = Some(self.descs.iter().map(|output| super::OutputState {
             enabled:true, scale:output.scale, position:None, adaptive_sync:false,
@@ -137,13 +122,10 @@ impl NullHost {
         }).collect();
     }
 
-    /// Exercise recovery after a failed virtual modeset without touching a device.
     pub fn refuse_next_display_change(&mut self) {
         self.refuse_next_change = true;
     }
 
-    /// Changes what output `o` describes (its mode, scale or phase), as a mode set would; the
-    /// Stage hears of it from `HostEvent::OutputChanged` (tests of P-2).
     pub fn set_output(&mut self, o: usize, desc: OutputDesc) {
         if let (Some(d), Some(out)) = (self.descs.get_mut(o), self.outs.get_mut(o)) {
             out.width = desc.width;
@@ -263,9 +245,6 @@ impl Host for NullHost {
         }
     }
 
-    /// A frame whose virtual vblank has come under a test's virtual clock (DS-79) flips in the
-    /// turn the clock reached it, not when its timer fires: the clock moved when the test moved
-    /// it. With the real clock its timer has fired by then, or is about to.
     fn wants_poll(&self) -> bool {
         let now = now_ns();
         self.outs

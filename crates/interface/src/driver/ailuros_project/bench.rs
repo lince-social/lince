@@ -1,40 +1,3 @@
-//! The bench controls and shared working state this Castle keeps of its own.
-//!
-//! **The bench itself is mounted, not rebuilt.** `crate::driver::experiment::view` owns which
-//! implementation runs (`As drawn`, `As wired`, `As routed`), the instruments (`Attach meter`,
-//! `Detach meter`, `Attach scope`), `Run simulation`, the plan and the run, `Component value`,
-//! `Probe load`, `Meter reading` and `Supply current`;
-//! `crate::driver::named_nets::view` owns `Contact`, `Compare wiring`, `Selected object`,
-//! `Terminal groups` and `Check findings`. Both are given **one** `Signal<Which>`, which is what
-//! makes the three buttons switch the solve and the partition together, and both hold their own
-//! background work. Nothing in this file exposes a name either of them exposes.
-//!
-//! What stays here is the Castle's own: the two views of the assembly ([`assembly`]), the clock (`Pause`,
-//! `Single step`), `Place in Workspace`, the typed entries neither view owns (`Control position`,
-//! `Track resistance`, `Shaft angle`) with their parsed quantities, `Active solvers`, `Edge count`,
-//! and the bench-to-sheet proposal (`Propose sheet from bench`, `Accept sheet`).
-//!
-//! The board itself is [`protoboard`]'s: the board `Add → Protoboard` offers, a hole pattern,
-//! pitch and conductive groups of the builder's own, and the joined holes and labelled breaks read
-//! from `bench/layout.json`. [`assembly`] draws that board with the parts the contact table seats
-//! on it, sized from the sheet's packages, in a flat overhead view and a 3D view at physical
-//! scale.
-//!
-//! **Typed values show their parsed quantity before committing** ([`values`]). Each typed field
-//! states its unit; Enter shows the quantity, and `Apply typed entry` commits only a quantity that
-//! was shown for the text the field holds. `1 MΩ` in a Lince value field is one megohm; the
-//! existing passive SPICE reader reads `1M` as one milliohm, so `Preview SPICE import` and a value
-//! typed without its unit show both interpretations where they differ. Parsing is
-//! [`lince_ailuros_project::bench::parse_quantity`], so every editor agrees about what a builder
-//! typed, and only what parses is committed.
-//!
-//! **The contact comes from the one shared selection**, which the mounted named-nets view sets.
-//! This file reads it; it exposes no `Contact` input of its own.
-//!
-//! [`Work`] is the state every view of one session shares — the snapshot inventory, the dependency
-//! inventory, the last check, the bench clock, the detail policies, the library draft, the sheet
-//! observations and the placed copies.
-
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -66,84 +29,39 @@ pub(crate) use seat::tests as samples;
 pub(super) mod values;
 pub(super) mod wires;
 
-/// What the views of one project share besides the session: the opened snapshot's inventory, the
-/// last check and plan, and the state of the bench, sheet, library and detail editors.
-///
-/// Every signal here is made in the root scope, so it outlives any one view and two views of a
-/// project read exactly the same values.
 pub(crate) struct Work {
-    /// Every member of the opened snapshot.
     pub(crate) contents: RefCell<Vec<Content>>,
     pub(crate) member_panels: super::project::MemberPanels,
-    /// The dependency inventory of the opened snapshot.
     pub(crate) dependencies: RefCell<Vec<Item>>,
-    /// What the last save said.
     pub(crate) receipt: RefCell<Option<String>>,
-    /// Responses from the destination, including refusals. Saving the same
-    /// bytes twice may yield identical receipts.
     pub(crate) save_replies: Cell<u64>,
-    /// The board proposal waiting to be accepted, left editable until it is.
     pub(crate) board: RefCell<Option<Preview>>,
-    /// The last check over a frozen read set.
     pub(crate) report: RefCell<Option<Report>>,
-    /// The plan last described for this project, for the Inspector's own answers.
     pub(crate) plan: RefCell<Option<(JobSpec, Plan)>>,
-    /// Whether the bench clock is paused.
     pub(crate) paused: Signal<bool>,
-    /// The lamps of the room's copies, solved or timed ([`super::lamps`]).
     pub(crate) lamps: RefCell<super::lamps::Lamps>,
-    /// The one wake-up the lamps asked for: their next due edge, or the solver's next tick.
     pub(crate) wake: Cell<Option<lince_content::world::TimerId>>,
-    /// Signed so a stepped or reopened room can be ahead of this process's clock.
     pub(crate) behind_ns: Cell<i128>,
-    /// The lamps' instant at which the clock was paused.
     pub(crate) paused_at: Cell<Option<u64>>,
-    /// The reading adopted from the last landed result, with its unit.
     pub(crate) reading: RefCell<Option<super::operating::Prediction>>,
-    /// How many electrical groups are solving: one per lamp in detail, written from
-    /// [`super::lamps::Lamps::solvers`] each time the lamps advance. A second view of a meter adds
-    /// none.
     pub(crate) solvers: Signal<u32>,
-    /// Light changes the lamps emitted, written from [`super::lamps::Lamps::total_edges`] each
-    /// time they advance.
     pub(crate) edges: Signal<u64>,
-    /// Last edge count sent to the views. The clock can process multiple
-    /// overdue batches before the next frame. Observers still receive each
-    /// batch via `edges`, even when the panel cannot draw that fast.
     pub(crate) view_edges: Signal<u64>,
-    /// Time of the most recent intermediate update during a burst.
     pub(crate) backlog_update: Cell<Option<u64>>,
-    /// Agenda events plus integration steps at the most recent view update.
     pub(crate) progress: Signal<u64>,
-    /// The selected hole of the prototype layout.
     pub(crate) hole: RefCell<String>,
-    /// The sheet proposal inferred from the bench, before any explicit acceptance.
     pub(crate) proposal: RefCell<Option<String>>,
-    /// The board point, nm, the last press on the overhead view fell on: a pointer bend.
     pub(crate) pointer_nm: Cell<Option<[i64; 2]>>,
-    /// The wire being drawn, or the wire end being moved, until it is placed or cancelled.
     pub(crate) wire: RefCell<Option<wires::Stage>>,
-    /// The five independent simulation-detail controls of this session.
     pub(crate) detail: super::detail::Detail,
-    /// The library editor's draft and its published revisions.
     pub(crate) library: super::library::Library,
-    /// What the sheet editor has observed and what it has proposed.
     pub(crate) sheet: super::sheet::Sheet,
-    /// The copies placed in the Workspace: one shared definition, private state per copy.
     pub(crate) room: RefCell<super::Room>,
-    /// The session's one bench: its experiment, its one solve and the run in flight with its
-    /// owner. Every view of the session mounts its controls over this; none makes its own.
     pub(crate) experiment: Rc<crate::driver::experiment::view::Bench>,
-    /// The typed values a run is staged with, parsed and committed by `Apply typed entry`.
-    ///
-    /// Nothing reaches a solve that has not parsed: an unparsable field never silently becomes a
-    /// default, and the parsed quantity is shown before it is committed.
     pub(crate) values: RefCell<BTreeMap<String, f64>>,
 }
 
 impl Work {
-    /// The work of a session whose continuing work is owned by `owner`, the cell the session's
-    /// own `Shared::owner` is.
     pub(crate) fn new(
         w: &mut World,
         root: ScopeId,
@@ -197,16 +115,10 @@ impl Work {
     }
 }
 
-/// A typed value with its unit, parsed by the session crate so every editor agrees.
-///
-/// This is the one call site of [`lince_ailuros_project::bench::parse_quantity`]: the bench, the
-/// sheet, the library and the import preview all read a builder's text through here.
 pub(crate) fn parse(text: &str) -> Result<Quantity, String> {
     lince_ailuros_project::bench::parse_quantity(text).map_err(|e| e.to_string())
 }
 
-/// What a run is staged with before a builder has typed anything: the divider of the Record's own
-/// case, 5 V across two 1 kΩ legs with an ideal probe.
 pub(crate) const DEFAULTS: [(&str, f64); 6] = [
     ("supply_v", 5.0),
     ("upper_ohm", 1000.0),
@@ -216,20 +128,10 @@ pub(crate) const DEFAULTS: [(&str, f64); 6] = [
     ("wiper_ohm", 0.0),
 ];
 
-/// `bench/layout.json` and `bench/contacts.csv`, the project's own board sources.
 const LAYOUT: &str = "bench/layout.json";
 const CONTACTS: &str = "bench/contacts.csv";
-/// The hole-to-hole spacing of the board this Castle draws: 2.54 mm in nanometres.
 pub(crate) const PITCH_NM: i64 = 2_540_000;
 
-/// How the bench discipline turns its own typed command into new source bytes: the session's
-/// own bench writer ([`lince_ailuros_project::bench::writer`]).
-///
-/// Installed on every session this Castle opens ([`Session::install_writer`]), so an
-/// `Edit::Bench` really restages the contact table and the layout. Occupy, Vacate, DefineHole and
-/// DefineJumper edit the two files directly; Seat, Attach, Reconnect, Reshape and Solder are
-/// accepted on the ECAD prototype the two files state over the sheet, which is the guard, and
-/// written back in the same edit or not at all.
 pub(crate) fn writer(
     edit: &lince_ailuros_project::session::Edit,
     staged: &BTreeMap<String, lince_ailuros_project::session::Staged>,
@@ -237,7 +139,6 @@ pub(crate) fn writer(
     lince_ailuros_project::bench::writer(edit, staged)
 }
 
-/// The Protoboard group, the Parts group that stages a part on it, then the Bench group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let overlay = parts::Overlay::new(w);
     protoboard::controls(w, body, view, &overlay);
@@ -254,7 +155,6 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     to_sheet(w, section, view);
 }
 
-/// The contact the session's one selection names, if it names one.
 pub(crate) fn selected_contact(shared: &super::Shared) -> Option<String> {
     match shared.selected().map(|object| object.key) {
         Some(lince_ailuros_project::objects::ObjectKey::Contact { hole }) => Some(hole),
@@ -262,8 +162,6 @@ pub(crate) fn selected_contact(shared: &super::Shared) -> Option<String> {
     }
 }
 
-/// The contact a lead, a jumper or a probe acts on: the selected one, else the last a typed entry
-/// committed. `work.hole` follows the selection whenever the selection is a contact.
 pub(crate) fn contact(shared: &super::Shared) -> String {
     match selected_contact(shared) {
         Some(hole) => {
@@ -274,13 +172,6 @@ pub(crate) fn contact(shared: &super::Shared) -> String {
     }
 }
 
-/// The typed equivalents of this Castle's own drags.
-///
-/// `Component value` and `Probe load` are the mounted experiment view's, and `Contact` the mounted
-/// named-nets view's; these three are the Castle's own. Each states its unit ([`values::reading`]).
-/// **A value is shown before it is committed:** Enter in a field shows its parsed quantity, and
-/// `Apply typed entry` commits a field only when the quantity shown is the one its text gives now;
-/// a field changed since it was shown is shown, not committed, until Apply is pressed again.
 fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     const FIELDS: [(&str, &str, usize); 3] = [
         ("Control position", "0.50", 16),
@@ -403,10 +294,6 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
 }
 
-/// The import preview of a passive SPICE subcircuit the project holds ([`values::spice_preview`]):
-/// whether the existing reader admits it, the value it takes for each element, and both readings
-/// where a Lince value field would read the same text otherwise. It reads the member and writes
-/// nothing.
 fn import_preview(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     let column = look::column(w, row, 2.);
@@ -445,7 +332,6 @@ fn import_preview(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     super::value(w, section, "Import preview", move |w| w.get(previewed));
 }
 
-/// The unit a committed bench value is read in, by its key, so every committed number shows one.
 fn unit_of(key: &str) -> &'static str {
     match key {
         "supply_v" => " V",
@@ -456,10 +342,6 @@ fn unit_of(key: &str) -> &'static str {
     }
 }
 
-/// The bench controls the mounted experiment view does not own: the clock, and the Workspace.
-///
-/// Which implementation runs, the meter, the scope and starting a simulation all belong to
-/// `experiment::view`, mounted above. Nothing here exposes a name that view exposes.
 fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     {
@@ -749,11 +631,6 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// The readings this Castle keeps of its own, as selectable text.
-///
-/// The meter, the supply current and the terminal groups are reported by the mounted views; these
-/// two are the Castle's own and name nothing those views name. Both stay readable when the drawing
-/// is unloaded.
 fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
@@ -928,8 +805,6 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
-/// Bench to sheet: a proposal previewed, accepted only explicitly, and a wiring comparison that
-/// never repairs anything.
 fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
     {

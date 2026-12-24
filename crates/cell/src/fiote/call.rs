@@ -1,5 +1,3 @@
-//! Call input is shared, untrusted conversation. It never inherits a personal
-//! agent's tools, filesystem grants, instructions or private thread history.
 use super::{Action, Host, Message, MessageState, Secret};
 use serde_json::Value;
 
@@ -95,7 +93,6 @@ impl Host {
         Ok(())
     }
 
-    /// Only the local user's explicit button can initiate a personal tool-enabled task.
     pub async fn call_task(&self, target: String, text: String) -> Result<String, String> {
         let result = self
             .assistant_send(fiote::assistant::EntryRequest {
@@ -162,8 +159,6 @@ impl Host {
         Ok(())
     }
 
-    /// New human chat only. The first read sets the boundary without returning history.
-    /// The cursor keeps edits and deletions from reactivating old requests.
     pub async fn call_chat(
         &self,
         thread: &str,

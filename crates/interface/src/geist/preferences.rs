@@ -1,5 +1,3 @@
-//! Desktop settings share the editor's validation, storage and callbacks.
-//! The desktop host alone manages active mode and arrangement previews.
 use super::*;
 use lince_desktop_settings::{
     Desktop as Editor,

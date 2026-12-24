@@ -1,31 +1,13 @@
-//! The spatial index of a projection (design item D04.1) and interest as cell ranges (D04.7).
-//!
-//! **The index named.** A hashed grid keyed by integer cells: a point in metres of the
-//! document's root frame falls in cell `floor(p / edge)` on each axis, and each cell holds the
-//! occurrences whose points fall in it. Model occurrences are points here (a definition carries
-//! no extent yet), so one level serves; a second level is for when definitions carry bounds.
-//!
-//! **Linear scan first.** Below [`LINEAR_BELOW`] entries, and whenever a region covers more
-//! cells than the index holds entries, a query scans the entries instead of probing cells: at
-//! the fixture's 64 objects the scan is the cheaper of the two, and it is kept while it wins.
-//! Either way the work depends only on what the index holds, which for a projection is what its
-//! principal may see.
-
 use std::collections::{BTreeSet, HashMap};
 
 use lince_scene::doc::Occurrence;
 
 use super::Work;
 
-/// Below this many entries a query scans them all.
 pub const LINEAR_BELOW: usize = 64;
-/// The most cell rows an [`Interest`] spans; a larger region is scanned linearly and cannot be
-/// subscribed to.
 pub const MAX_RANGES: usize = 4_096;
-/// The edge of a cell, in metres, when none valid is given.
 pub const DEFAULT_EDGE: f64 = 1.0;
 
-/// An axis-aligned box in metres of the document's root frame, both corners included.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
     pub min: [f64; 3],
@@ -33,24 +15,20 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    /// The box of one point.
     pub fn around(p: [f64; 3]) -> Bounds {
         Bounds { min: p, max: p }
     }
 
-    /// Finite, with its least corner first on every axis.
     pub fn valid(&self) -> bool {
         (0..3).all(|i| {
             self.min[i].is_finite() && self.max[i].is_finite() && self.min[i] <= self.max[i]
         })
     }
 
-    /// Whether `p` lies inside, faces included.
     pub fn contains(&self, p: [f64; 3]) -> bool {
         (0..3).all(|i| self.min[i] <= p[i] && p[i] <= self.max[i])
     }
 
-    /// The box grown to hold `p`.
     pub fn grow(&mut self, p: [f64; 3]) {
         for (i, v) in p.iter().enumerate() {
             self.min[i] = self.min[i].min(*v);
@@ -59,16 +37,12 @@ impl Bounds {
     }
 }
 
-/// An integer cell of the grid: `[x, y, z]`.
 pub type Cell = [i64; 3];
 
-/// The cell that holds `p` in a grid of cells `edge` metres wide (a value out of range
-/// saturates).
 pub fn cell_of(p: [f64; 3], edge: f64) -> Cell {
     p.map(|v| (v / edge).floor() as i64)
 }
 
-/// One row of cells: `x[0]..=x[1]` at `y`, `z`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CellRange {
     pub z: i64,
@@ -77,22 +51,18 @@ pub struct CellRange {
 }
 
 impl CellRange {
-    /// The cells it spans.
     pub fn cells(&self) -> u64 {
         let width = i128::from(self.x[1]) - i128::from(self.x[0]) + 1;
         u64::try_from(width.max(0)).unwrap_or(u64::MAX)
     }
 }
 
-/// An interest: a set of cell-id ranges (D04.7), ordered by row.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Interest {
     ranges: Vec<CellRange>,
 }
 
 impl Interest {
-    /// The cells `region` touches, one range per row; `None` for a region that is not valid or
-    /// spans more than [`MAX_RANGES`] rows.
     pub fn of(region: &Bounds, edge: f64) -> Option<Interest> {
         if !region.valid() || !(edge.is_finite() && edge > 0.0) {
             return None;
@@ -118,19 +88,16 @@ impl Interest {
         Some(Interest { ranges })
     }
 
-    /// Its ranges, ordered by row.
     pub fn ranges(&self) -> &[CellRange] {
         &self.ranges
     }
 
-    /// The cells it spans.
     pub fn cells(&self) -> u64 {
         self.ranges
             .iter()
             .fold(0u64, |n, r| n.saturating_add(r.cells()))
     }
 
-    /// Whether it holds `cell`.
     pub fn contains(&self, cell: Cell) -> bool {
         let row = (cell[2], cell[1]);
         let first = self.ranges.partition_point(|r| (r.z, r.y) < row);
@@ -141,7 +108,6 @@ impl Interest {
     }
 }
 
-/// A hashed grid of occurrences by the cell their point falls in.
 #[derive(Clone, Debug)]
 pub struct Grid {
     edge: f64,
@@ -150,8 +116,6 @@ pub struct Grid {
 }
 
 impl Grid {
-    /// An empty grid of cells `edge` metres wide ([`DEFAULT_EDGE`] for an edge that is not
-    /// finite and positive).
     pub fn new(edge: f64) -> Grid {
         Grid {
             edge: if edge.is_finite() && edge > 0.0 {
@@ -164,7 +128,6 @@ impl Grid {
         }
     }
 
-    /// The edge of a cell, in metres.
     pub fn edge(&self) -> f64 {
         self.edge
     }
@@ -177,7 +140,6 @@ impl Grid {
         self.points.is_empty()
     }
 
-    /// Puts `key` at `p`, replacing where it was.
     pub fn insert(&mut self, key: Occurrence, p: [f64; 3]) {
         self.remove(&key);
         self.cells
@@ -187,7 +149,6 @@ impl Grid {
         self.points.insert(key, p);
     }
 
-    /// Takes `key` out; whether it was there.
     pub fn remove(&mut self, key: &Occurrence) -> bool {
         let Some(p) = self.points.remove(key) else {
             return false;
@@ -206,14 +167,10 @@ impl Grid {
         true
     }
 
-    /// Ordered by occurrence so dense cells can continue with a logarithmic
-    /// seek. A continuation never walks the prefix a second time.
     pub(super) fn occupants(&self, cell: Cell) -> Option<&BTreeSet<Occurrence>> {
         self.cells.get(&cell)
     }
 
-    /// Choose the same scan as `within` without materializing a potentially
-    /// large row list just to find that the planning slice cannot afford it.
     fn probe_size(&self, region: &Bounds) -> Option<u64> {
         if self.points.len() < LINEAR_BELOW || !region.valid() {
             return None;
@@ -262,8 +219,6 @@ impl Grid {
         })
     }
 
-    /// The keys whose points lie in `region`, in no particular order; `work` counts the cells
-    /// probed and the candidates tested.
     pub fn within(&self, region: &Bounds, work: &mut Work) -> Vec<Occurrence> {
         let mut out = Vec::new();
         match self.probe(region) {

@@ -1,4 +1,3 @@
-//! Sealed, bounded B12 fixture calculation. Neither meshing nor solving opens a user file.
 use lince_world::elasticity::{PINNED, Setup, solve};
 pub const METHOD: &str = "continuum.elastic-hex8/1";
 pub fn run(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {

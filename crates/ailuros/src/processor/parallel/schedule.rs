@@ -1,6 +1,3 @@
-//! Event scheduler. One half-duplex DMA link, one issue port, a shared
-//! memory port with independently serviced banks and a lane array can
-//! overlap across resident contexts. Each port grants a whole instruction.
 use super::*;
 use kernel::Context;
 const LINK: usize = 0;

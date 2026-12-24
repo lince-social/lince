@@ -1,11 +1,3 @@
-//! The spatial piles bench in the bench's room (`dynamics-spatial`; the machinery is
-//! `spatial/piles.rs`, shared with the product's room in the `lince-dynamics-rooms` package):
-//! a floor and four walls (boxes), a ramp and a table (meshes), a dome of 352 triangles (a
-//! model), a terrain tile of 41 × 41 heights; the cards dropped in layers of 18 × 18, 320 apart,
-//! from 400 up.
-//!
-//! Usage (built with `--features measure`): `dynamics-spatial [options]`, the options of `spatial/piles.rs`.
-
 #[path = "spatial/piles.rs"]
 mod piles;
 
@@ -20,7 +12,6 @@ fn boxed(centre: [f64; 3], half: [f32; 3]) -> StaticShape {
     }
 }
 
-/// The room's static colliders, as World's model would describe them.
 fn room() -> Vec<StaticShape> {
     let mut v = vec![
         boxed([0.0, 0.0, -50.0], [3_100.0, 3_100.0, 50.0]),
@@ -145,7 +136,6 @@ fn room() -> Vec<StaticShape> {
     v
 }
 
-/// Where a card is, by the parts of the room (for `--diag`).
 fn region(p: [f64; 3]) -> &'static str {
     let (x, y) = (p[0], p[1]);
     if (600.0..=1_800.0).contains(&x) && (900.0..=1_700.0).contains(&y) {

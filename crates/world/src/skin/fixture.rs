@@ -1,10 +1,3 @@
-//! The fixture arm (a small B41 stand-in defined in code): a five-joint rig (shoulder, elbow,
-//! wrist and two digits), a tube surface with two prongs, smooth weights across the elbow and
-//! the wrist, an elbow corrective driven by the elbow's bend, a bracelet on the wrist, two
-//! topology edits (an edge loop at the elbow; a bridge between the digits, whose middle is
-//! equally near two differently weighted places) and the clip "Wave". Metres, the rig's +x along
-//! the arm, bends about +z.
-
 use std::f32::consts::TAU;
 
 use super::bind::{Attachment, Bind, BindError, Driver, Influences, Morph, Surface, one, two};
@@ -16,29 +9,21 @@ pub const ELBOW: u16 = 1;
 pub const WRIST: u16 = 2;
 pub const THUMB: u16 = 3;
 pub const FINGER: u16 = 4;
-/// The axis the editor bends joints about.
 pub const BEND_AXIS: Vec3 = Vec3::Z;
 
-/// The arm tube: radius and segments around.
 pub const RADIUS: f32 = 0.04;
 pub const SEGMENTS: usize = 8;
-/// The rings of the arm tube along x.
 pub const ARM_RINGS: [f32; 13] = [
     0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60,
 ];
-/// The two prongs (the thumb at +y, the finger at −y): radius, segments, rings and offset.
 pub const PRONG_RADIUS: f32 = 0.012;
 pub const PRONG_SEGMENTS: usize = 6;
 pub const PRONG_RINGS: [f32; 4] = [0.60, 0.64, 0.68, 0.72];
 pub const PRONG_Y: f32 = 0.024;
-/// Where the edge loop goes.
 pub const LOOP_AT: f32 = 0.325;
-/// The bridge's middle vertex: as near the thumb as the finger.
 pub const BRIDGE: Vec3 = Vec3::new(0.70, 0.0, 0.0);
-/// Frames of the clip "Wave" (one second at 30 frames a second, both ends).
 pub const CLIP_FRAMES: usize = 31;
 
-/// Which tube a ring belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tube {
     Arm,
@@ -58,18 +43,15 @@ impl Tube {
     }
 }
 
-/// A ring of vertices: what the editor's region tool selects.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ring {
     pub tube: Tube,
-    /// Its number along its tube, from 1.
     pub number: usize,
     pub x: f32,
     pub vertices: Vec<u32>,
 }
 
 impl Ring {
-    /// "Arm ring 7 at 0.300 m".
     pub fn label(&self) -> String {
         format!(
             "{} ring {} at {:.3} m",
@@ -80,7 +62,6 @@ impl Ring {
     }
 }
 
-/// Which topology edits a surface has.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shape {
     pub looped: bool,
@@ -88,7 +69,6 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// The edits a fixture surface shows: a vertex at the loop's x, the bridge's vertex.
     pub fn of(surface: &Surface) -> Shape {
         Shape {
             looped: surface
@@ -103,14 +83,12 @@ impl Shape {
     }
 }
 
-/// A fixture surface with its rings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Arm {
     pub surface: Surface,
     pub rings: Vec<Ring>,
 }
 
-/// The fixture rig.
 pub fn rig() -> Rig {
     let joint = |name: &str, parent: Option<u16>, at: Vec3| Joint {
         name: name.to_string(),
@@ -128,12 +106,10 @@ pub fn rig() -> Rig {
     }
 }
 
-/// The fixture surface without topology edits.
 pub fn arm() -> Arm {
     arm_shaped(Shape::default())
 }
 
-/// The fixture surface with the edits of `shape`.
 pub fn arm_shaped(shape: Shape) -> Arm {
     let mut xs: Vec<f32> = ARM_RINGS.to_vec();
     if shape.looped {
@@ -167,8 +143,6 @@ pub fn arm_shaped(shape: Shape) -> Arm {
     arm
 }
 
-/// A tube of rings at `xs` around the line `y`, `z = 0`; ring vertex `k` at angle `k/segments`
-/// of a turn from +y towards +z.
 fn tube(arm: &mut Arm, which: Tube, xs: &[f32], y: f32, r: f32, segments: usize) {
     let first = arm.surface.positions.len();
     for (n, &x) in xs.iter().enumerate() {
@@ -198,8 +172,6 @@ fn tube(arm: &mut Arm, which: Tube, xs: &[f32], y: f32, r: f32, segments: usize)
     }
 }
 
-/// The bridge: one vertex between the digits, joined to each digit's facing edge between its
-/// rings at 0.68 m and 0.72 m.
 fn bridge(arm: &mut Arm) {
     let facing = |arm: &Arm, tube: Tube, x: f32, k: usize| {
         arm.rings
@@ -227,8 +199,6 @@ fn bridge(arm: &mut Arm) {
     });
 }
 
-/// The weights of a ring of `tube` at `x`: smooth across the elbow (0.25 to 0.35 m) and the
-/// wrist (0.50 to 0.60 m); the digits' first ring shared with the wrist.
 pub fn ring_weights(tube: Tube, x: f32) -> Influences {
     match tube {
         Tube::Arm => {
@@ -258,7 +228,6 @@ pub fn ring_weights(tube: Tube, x: f32) -> Influences {
     }
 }
 
-/// Every vertex's weights from its ring.
 pub fn influences(arm: &Arm) -> Vec<Influences> {
     let mut out = vec![Influences::default(); arm.surface.positions.len()];
     for ring in &arm.rings {
@@ -272,8 +241,6 @@ pub fn influences(arm: &Arm) -> Vec<Influences> {
     out
 }
 
-/// The elbow corrective: the outer side (−y) of the elbow's rings pushed out by up to 8 mm,
-/// full at a 90° bend.
 pub fn corrective(arm: &Arm) -> Morph {
     let mut deltas = Vec::new();
     for ring in arm.rings.iter().filter(|r| r.tube == Tube::Arm) {
@@ -303,7 +270,6 @@ pub fn corrective(arm: &Arm) -> Morph {
     }
 }
 
-/// The bracelet: carried by the wrist 3 cm before it, 5 cm round.
 pub fn bracelet() -> Attachment {
     Attachment {
         name: "Bracelet".to_string(),
@@ -313,8 +279,6 @@ pub fn bracelet() -> Attachment {
     }
 }
 
-/// The fixture bind: `arm` bound to `rig` at rest with the ring weights, the elbow corrective
-/// and the bracelet.
 pub fn bind(rig: &Rig, arm: &Arm) -> Result<Bind, BindError> {
     let mut bind = Bind::new(rig, &arm.surface, influences(arm))?;
     bind.morphs.push(corrective(arm));
@@ -323,7 +287,6 @@ pub fn bind(rig: &Rig, arm: &Arm) -> Result<Bind, BindError> {
     Ok(bind)
 }
 
-/// The rig with the forearm 2 cm longer (a rig edit: the wrist's rest frame moves).
 pub fn longer_forearm(rig: &Rig) -> Rig {
     let mut out = rig.clone();
     if let Some(w) = out.joints.get_mut(usize::from(WRIST)) {
@@ -332,7 +295,6 @@ pub fn longer_forearm(rig: &Rig) -> Rig {
     out
 }
 
-/// Each joint's swing in the clip: its axis, its middle angle and its amplitude, degrees.
 const SWING: [(Vec3, f32, f32); 5] = [
     (Vec3::Z, 10.0, 40.0),
     (Vec3::Z, 70.0, 65.0),
@@ -341,7 +303,6 @@ const SWING: [(Vec3, f32, f32); 5] = [
     (Vec3::Z, -10.0, 20.0),
 ];
 
-/// The clip "Wave": every joint swinging once over a second, sampled at 30 frames a second.
 pub fn clip(rig: &Rig) -> Vec<Pose> {
     (0..CLIP_FRAMES)
         .map(|f| {

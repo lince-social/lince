@@ -37,11 +37,6 @@ pub(super) fn encode_item(item: Option<&TransferItem>) -> Result<Option<String>,
     .transpose()
 }
 
-/// Reads the structured item for a promise.
-///
-/// # Errors
-///
-/// Returns an error if the item cannot be decoded or read.
 pub async fn item_of(pool: &SqlitePool, promise: &str) -> Result<Option<TransferItem>, StoreError> {
     let json: Option<String> = sqlx::query_scalar("SELECT item_json FROM promise WHERE uid = ?")
         .bind(promise)

@@ -1,8 +1,3 @@
-//! A behavior binding pins a source revision and keeps the editable document cold until opened.
-//!
-//! [`Package::bind`] is the B43 `movement-contact/1` case. [`bind_model`] binds any model name
-//! to any module with its own declared ports, and [`Package::outputs`] names everything that
-//! crosses the boundary, so a fidelity policy can check that a substitute supplies all of it.
 use super::*;
 use lince_kernel::{
     ports::{Data, Interface, Port},
@@ -12,19 +7,12 @@ pub use lince_kernel::ports::Direction;
 use sha2::{Digest, Sha256};
 
 const MODEL: &str = "movement-contact/1";
-/// One port of a bound boundary: its name and whether the model writes it.
-///
-/// The direction is carried as a `bool` rather than a [`Direction`] because a functional
-/// boundary has only two: [`bind_model`] refuses `Direction::Terminal` by name on the way in,
-/// and [`interface_for`] reads `output` to pick `Port::output` or `Port::input` — the kernel
-/// keeps `Port::new` private, so a direction value could not be handed to it anyway.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PortSpec {
     pub name: String,
     pub output: bool,
 }
-/// The ports a `movement-contact/1` package binds.
 fn movement_ports() -> Vec<PortSpec> {
     vec![
         PortSpec {
@@ -46,7 +34,6 @@ pub struct Package {
     revision: u64,
     hash: [u8; 32],
     source: Vec<u8>,
-    /// The declared boundary. A package written before schema 2 carries the movement ports.
     #[serde(default = "movement_ports")]
     ports: Vec<PortSpec>,
 }
@@ -69,8 +56,6 @@ pub fn interface() -> Result<Interface> {
     )
     .map_err(|e| format!("{e:?}"))
 }
-/// The typed interface of `model` over `ports`: every input can change every output with no
-/// delay, which is the only feedthrough a boundary of truth values can declare.
 pub fn interface_for(model: &str, ports: &[PortSpec]) -> Result<Interface> {
     if model.trim().is_empty() || ports.is_empty() || ports.len() > 64 {
         return Err("a bound model names itself and 1 to 64 ports".into());
@@ -139,12 +124,9 @@ impl Package {
             ports: movement_ports(),
         })
     }
-    /// The declared model name.
     pub fn model(&self) -> &str {
         &self.model
     }
-    /// Everything this boundary writes. A substitute must supply all of it before it can
-    /// replace the subtree.
     pub fn outputs(&self) -> Vec<String> {
         self.ports
             .iter()
@@ -152,7 +134,6 @@ impl Package {
             .map(|p| p.name.clone())
             .collect()
     }
-    /// The declared ports, in order.
     pub fn ports(&self) -> &[PortSpec] {
         &self.ports
     }
@@ -201,7 +182,6 @@ impl Package {
         validate_ports(&p.source()?, p.module, &p.model, &p.ports)?;
         Ok(p)
     }
-    /// Expose B43's stimulus on the same design being routed.
     pub fn expose_b43_movement(s: &mut Design) -> Result<()> {
         let module = s.modules.get_mut(&1).ok_or("missing B43 module")?;
         module.ports.insert(
@@ -219,8 +199,6 @@ impl Package {
         Self::bind(&d, 1)
     }
 }
-/// Bind `model` to `module` over `ports`: the general case of [`Package::bind`]. Every named
-/// port must be exposed by the module and connected to a net, and no two may share a terminal.
 pub fn bind_model(
     d: &Document,
     module: Id,
@@ -252,8 +230,6 @@ pub fn bind_model(
     })
 }
 
-/// One occurrence holds no board source decode, solver or worker. Input is a swept motion
-/// segment in metres; a crossing of the one-metre detection zone holds OUT high for 100 ms.
 #[derive(Default, Clone, Debug)]
 pub struct Movement {
     pub now: u64,
@@ -274,7 +250,6 @@ impl Movement {
         Ok(self.high())
     }
 }
-/// Hosted observation does not grant mutation. Callers supply the session's resolved grant.
 pub fn edit_source(
     d: &mut Document,
     may_edit: bool,

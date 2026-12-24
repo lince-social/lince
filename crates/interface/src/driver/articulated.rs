@@ -1,18 +1,3 @@
-//! The Articulated pose: the Laboratory's showcase of posing an articulated model (Workspace
-//! stage 037; 11.T06, D11.2, D11.4, D10.5). Placed from the Laboratory's panel ("Articulated
-//! pose") or the store.
-//!
-//! Its store holds `lince_scene::doc::rig::posable_models`: stage 036's supplied character with a
-//! two-bone arm (Shoulder, Elbow) on its first copy, and a crane of four joints (Slew, Luff,
-//! Knuckle, Telescope). Its rows: each model's coordinates and end effector; the store; then
-//!
-//! - "Hand to a supported pose", "Hand to an unreachable pose": the arm posed by its hand in one
-//!   closed-form step, or refused with the distance left and the accepted pose kept;
-//! - "Crane tip to a supported pose", "Crane tip to an unreachable pose": the crane posed by
-//!   damped least squares on the shared core, every step within its limits;
-//! - "Pose elbow" (the degrees typed): forward posing of one joint;
-//! - "Undo pose": the last accepted pose undone as a new edit; "Reopen poses".
-
 use std::path::{Path, PathBuf};
 
 use lince_content::vocab::ItemId;
@@ -28,7 +13,6 @@ use lince_workspace::model::StoreGroup;
 use super::bench_castle::{self, Bench, Spec};
 use crate::store::{ComponentKinds, Entry};
 
-/// The saved scene's native kind.
 pub const KIND: &str = "workspace.articulated";
 pub const TITLE: &str = "Articulated pose";
 pub const CHARACTER: &str = "Articulated pose character";
@@ -44,7 +28,6 @@ pub const POSE_ELBOW: &str = "Pose elbow";
 pub const UNDO: &str = "Undo pose";
 pub const REOPEN: &str = "Reopen poses";
 
-/// The supported targets: where the chains' end effectors stand at these coordinates.
 const ARM_GOAL: [f64; 2] = [-0.5, 1.2];
 const CRANE_GOAL: [f64; 4] = [0.35, -0.25, 0.45, 0.12];
 
@@ -79,7 +62,6 @@ static SPEC: Spec = Spec {
     check: CHECK,
 };
 
-/// Declares item `item` as an Articulated pose; false for another kind.
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -96,7 +78,6 @@ pub fn declare(
     true
 }
 
-/// The Laboratory's "Articulated pose": one placed at the centre of the view.
 pub fn place(w: &mut World) {
     if !crate::store::add_item(w, KIND) {
         w.notices.push(std::sync::Arc::from(
@@ -105,10 +86,8 @@ pub fn place(w: &mut World) {
     }
 }
 
-/// The two models' store, their links and the inverses of the accepted poses.
 pub(crate) struct Articulated {
     dir: PathBuf,
-    /// `None` only while it is reopened.
     store: Option<ModelStore>,
     empty: Document,
     hand_link: SlotId,
@@ -117,7 +96,6 @@ pub(crate) struct Articulated {
     requests: u64,
 }
 
-/// The placement whose definition is named `name`.
 fn named(doc: &Document, name: &str) -> Option<SlotId> {
     doc.placements
         .iter()
@@ -134,7 +112,6 @@ fn links(doc: &Document) -> Result<(SlotId, SlotId), String> {
     Ok((find("Forearm")?, find("Extension")?))
 }
 
-/// A length in metres, at most three decimals.
 fn short(v: f64) -> String {
     let text = format!("{v:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -178,8 +155,6 @@ impl Articulated {
         rig::chain(self.doc(), end, effector).map_err(|e| e.to_string())
     }
 
-    /// Solves the chain ending at `end` for `target`: two bones in closed form, else by damped
-    /// least squares.
     fn solve(&self, chain: &Chain, target: [f64; 3]) -> Solve {
         match rig::two_bone(self.doc(), chain, target) {
             Ok(solve) => solve,
@@ -187,7 +162,6 @@ impl Articulated {
         }
     }
 
-    /// Moves the end effector of the chain ending at `end` to `target`; `who` names it.
     fn move_to(&mut self, end: SlotId, effector: [f64; 3], target: [f64; 3], who: &str) -> String {
         let chain = match self.chain(end, effector) {
             Ok(c) => c,
@@ -220,7 +194,6 @@ impl Articulated {
         }
     }
 
-    /// Where the chain ending at `end` reaches at `goal`: a supported target.
     fn goal(&self, end: SlotId, effector: [f64; 3], goal: &[f64]) -> Result<[f64; 3], String> {
         let chain = self.chain(end, effector)?;
         Ok(rig::effector(self.doc(), &chain, goal))
@@ -281,7 +254,6 @@ impl Articulated {
         }
     }
 
-    /// One model's line: each joint's coordinate, its writer, and where the effector stands.
     fn line(&self, end: SlotId, effector: [f64; 3]) -> String {
         match self.chain(end, effector) {
             Err(e) => e,
@@ -388,8 +360,6 @@ impl Bench for Articulated {
 mod tests {
     use super::*;
 
-    /// Completion check 1 on each fixture, through the Castle's own actions: a supported pose, an
-    /// unreachable one (nothing written), undo, and the previous configuration back.
     #[test]
     fn each_fixture_poses_refuses_and_undoes() {
         let dir = tempfile::tempdir().expect("a scratch folder");

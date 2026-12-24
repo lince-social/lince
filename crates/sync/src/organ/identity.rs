@@ -1,4 +1,3 @@
-//! Keeps the displayed Organ tied to the signed session selected in this Castle.
 use super::*;
 
 pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {

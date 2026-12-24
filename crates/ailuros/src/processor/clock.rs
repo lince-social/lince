@@ -1,5 +1,3 @@
-//! A single-issue, multicycle implementation. Pipeline latches move only
-//! at tick boundaries. The data bus holds its address through backpressure.
 use super::*;
 use decode::{Decoded, Fault, ResultBus};
 use waveform::Edge;

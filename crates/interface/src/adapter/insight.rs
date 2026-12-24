@@ -1,15 +1,3 @@
-//! Insight's typed queries and actions (`lince_insight::{queries, actions}`), answered by
-//! the adapter.
-//!
-//! Both queries are computed results (`super::computed`, P-73): an unchanged result sends nothing.
-//! Information is the Cell's information service as one row; it follows the service's own state,
-//! not the Cell's data, so a task per subscription waits on that state and wakes the adapter's
-//! loop through the channel the notice log uses (`Event::Notices`: the Program's own state
-//! changed), and ends with the subscription. Sync activity is the engine's sync overview, read
-//! again at each sync event, its history read page by page up to the pages asked for. The update
-//! commands go to the update service's queue; the history policy and clearing go to the engine
-//! and the store, as the local session's sync administration does.
-
 use std::sync::Arc;
 
 use lince_insight::actions::{Control, InsightAction};
@@ -21,15 +9,12 @@ use super::runs::{Run, RunCtx, Work};
 use crate::bus::{MutationId, MutationOk, Reply, SubId};
 use lince_insight::runs::{InsightRun, RecordState, SourceAnswer, SourceCommand};
 
-/// The Cell's information service as one row.
 pub struct Information {
     state: Option<tokio::sync::watch::Receiver<cell::information::Information>>,
-    /// Dropped with the subscription: the task that follows the service ends.
     _alive: tokio::sync::oneshot::Sender<()>,
 }
 
 impl super::computed::Query for Information {
-    /// The service's state changed (its follower wakes the loop as the notice log does).
     fn concerns(&self, event: &super::computed::Event<'_>, _rows: Option<&[J]>) -> bool {
         matches!(event, super::computed::Event::Notices)
     }
@@ -50,7 +35,6 @@ impl super::computed::Query for Information {
     }
 }
 
-/// This Cell's sync activity.
 pub struct Sync {
     pages: u32,
 }
@@ -69,7 +53,6 @@ fn row(uid: &str, kind: &str, data: J) -> J {
     json!({ "uid": uid, "insight_kind": kind, "insight_data": data.to_string() })
 }
 
-/// The information service's state in the components' words.
 pub(crate) fn info(i: &cell::information::Information) -> Info {
     use cell::information::{Availability as A, UpdatePhase as P};
     let text = |s: &str| Arc::<str>::from(s);
@@ -144,9 +127,6 @@ fn also(part: Option<&String>) -> String {
     part.map(|p| format!(" · {p}")).unwrap_or_default()
 }
 
-/// The sync section's rows (IF28–IF35): the summary, the queues, the pending items, then the
-/// history newest first, `pages` pages of it at most. A history entry carries when it happened
-/// (UTC), which stays true while the row is shown.
 async fn sync_rows(engine: &engine::Engine, pages: u32) -> Result<Vec<J>, String> {
     let failed = |e: engine::EngineError| e.to_string();
     let mut overview = engine.sync_overview(None).await.map_err(failed)?;
@@ -244,7 +224,6 @@ async fn sync_rows(engine: &engine::Engine, pages: u32) -> Result<Vec<J>, String
     Ok(rows)
 }
 
-/// Insight's run parser, for `runs::RUNNERS`: `None` for another component's spec.
 pub fn run(
     spec: &str,
     record: Option<&str>,
@@ -274,9 +253,6 @@ pub fn run(
     })
 }
 
-/// The card's extras of a Record's media reference (SV67, SV69): keeping the file or one of its
-/// alternatives offline, keeping an interval of a video, or registering a local copy — the
-/// engine's own source commands for that Record. Answered with nothing: the card asks again.
 struct KeepResource {
     record: String,
     keep: InsightRun,
@@ -322,11 +298,6 @@ impl Run for KeepResource {
     }
 }
 
-/// One of the Sources section's commands (SV37–SV55): the engine's own source command through the
-/// local Cell, built here from the typed request — a preview, an import, an export, a folder's
-/// link audit, an extraction, or the reviewed source's rules — and its answer handed back as it
-/// is. The engine checks who may do each (an import needs `record:create`, the rules
-/// `frequency:create`; exports, audits and extractions the local owner session).
 struct SourceRun {
     command: SourceCommand,
 }
@@ -395,8 +366,6 @@ impl Run for SourceRun {
     }
 }
 
-/// A source's preview: the picture of a media reference, made on a blocking thread of the Cell's
-/// runtime, a few at a time (`runs::PREVIEWS`).
 struct PreviewResource {
     resource: Arc<str>,
 }
@@ -421,15 +390,10 @@ impl Run for PreviewResource {
     }
 }
 
-/// The largest image file a preview reads.
 const PREVIEW_IMAGE_BYTES: u64 = 64 << 20;
-/// A video's preview frame and a document's excerpt, px.
 const PREVIEW_VIDEO: (u32, u32) = (512, 288);
 const PREVIEW_WIDTH: u32 = 512;
 
-/// The picture of `resource` as encoded bytes: an image's own file (checked against its content
-/// hash; cut to its region as a PNG when the reference names one), a video's frame or a
-/// document's excerpt as a PNG.
 fn preview_picture(resource: &lince_resources::Resource) -> Result<Vec<u8>, String> {
     use image::ImageEncoder;
     use image::codecs::png::{CompressionType, FilterType, PngEncoder};
@@ -485,8 +449,6 @@ fn preview_picture(resource: &lince_resources::Resource) -> Result<Vec<u8>, Stri
     Ok(out)
 }
 
-/// A Record's source state (SV65): the engine's own inspection through the local Cell, cut to
-/// what a card may show and offer (`runs::RecordState`).
 struct InspectRecord {
     record: String,
 }
@@ -502,8 +464,6 @@ impl Run for InspectRecord {
     }
 }
 
-/// The engine's inspection of Record `record` as a source: its resource, what is related to it and
-/// the controls it declares, as far as the local session may read them.
 async fn inspect(engine: &engine::Engine, record: &str) -> Result<J, String> {
     let request = engine::sources::Command::Inspect {
         record: record.to_string(),
@@ -515,8 +475,6 @@ async fn inspect(engine: &engine::Engine, record: &str) -> Result<J, String> {
     Ok(outcome.data.unwrap_or(J::Null))
 }
 
-/// A declared change a card may apply (SV71): an assertion, a retraction or an exact quantity,
-/// nothing else of the engine's actions.
 fn declared_change(action: &J) -> Option<engine::actions::Action> {
     use engine::actions::Action;
     serde_json::from_value::<Action>(action.clone())
@@ -531,8 +489,6 @@ fn declared_change(action: &J) -> Option<engine::actions::Action> {
         })
 }
 
-/// The inspection cut to a card's state: each offered control with its place in the Record's own
-/// list, which `InsightAction::RecordControl` names; the engine's action JSON never leaves here.
 fn card_state(data: &J) -> J {
     let list = |v: &J| v.as_array().cloned().unwrap_or_default();
     let controls = &data["controls"];
@@ -558,8 +514,6 @@ fn card_state(data: &J) -> J {
     json!({ "record": data["record"], "resource": data["resource"], "local": data["local"].is_object(), "cached": data["cached"], "related": related, "quantities": quantities, "actions": actions })
 }
 
-/// Shared by the card and the behavior review. Only the current declaration
-/// at this index can supply an action. A caller never supplies action JSON.
 pub(crate) async fn record_change(
     engine:&engine::Engine,record:&str,control:Control,
 ) -> Result<engine::actions::Action,String> {
@@ -581,8 +535,6 @@ pub(crate) async fn record_change(
     Ok(action)
 }
 
-/// Opening a source (SV7–SV19): the engine's own source command through the local Cell, its
-/// answer handed to the view as it is.
 struct OpenSource {
     address: Arc<str>,
 }
@@ -608,13 +560,6 @@ impl Run for OpenSource {
     }
 }
 
-/// One greeting through the user's own assistant (the Laboratory panel's "Test real Fiote
-/// conversation", `driver::panel::GREETING`): the backend prepares a test thread on the first
-/// Fiote with its chosen connection (model tools off for that thread), the greeting goes in as
-/// any message of the user's does, and the backend waits for the finished reply and reads it
-/// back from storage (two minutes at most). A connection that is not set up is refused with the
-/// backend's own line; setting it up is the Fiotes element's. The run's Stop ends the wait; the
-/// conversation is retained either way.
 async fn greeting(cell: cell::CellRuntime) -> super::runs::Outcome {
     use cell::fiote::laboratory::{HELLO, Options, Preparation};
     let host = cell
@@ -654,8 +599,6 @@ async fn greeting(cell: cell::CellRuntime) -> super::runs::Outcome {
 }
 
 impl super::Adapter {
-    /// The Laboratory's greeting through the user's own assistant ([`greeting`]): it needs the
-    /// Cell's assistant, which a run of the components' table does not get. `false`: another run.
     pub(super) fn laboratory_run(&mut self, id: MutationId, spec: &str) -> bool {
         if spec != crate::driver::panel::GREETING {
             return false;
@@ -666,7 +609,6 @@ impl super::Adapter {
         true
     }
 
-    /// Opens Insight query `query` as computed subscription `sub`.
     pub(super) fn insight_subscribe(
         &mut self,
         sub: SubId,
@@ -707,8 +649,6 @@ impl super::Adapter {
         }
     }
 
-    /// Does Insight action `action` and answers its receipt; a refusal carries the reason the
-    /// page shows (IF11, IF17, IF38).
     pub(super) async fn insight_action(&mut self, id: MutationId, action: InsightAction) {
         let result=if let Some(command)=update_command(&action) {
             self.insight_update(command)
@@ -738,8 +678,6 @@ impl super::Adapter {
     }
 }
 
-/// The same three native requests are used by the page and by one-use
-/// operator decisions. The page owns the restart itself.
 pub(crate) fn update_command(action:&InsightAction)->Option<cell::information::UpdateCommand> {
     use cell::information::UpdateCommand;
     Some(match action {

@@ -1,5 +1,3 @@
-//! Pairing and signed replay for claims of OPEN Promises.
-
 use chrono::{DateTime, Utc};
 use nucleus::{
     Fact, new_uid,
@@ -18,7 +16,6 @@ use super::{
 };
 use crate::{StoreError, action_intents::link_pending_fact, exact::zero, records::bump_quantity};
 
-/// The claimant's refined terms and the revision containing the OPEN source.
 #[derive(Debug, Clone)]
 pub struct OpenPromiseClaimInput {
     pub transfer_uid: String,
@@ -38,7 +35,6 @@ pub struct OpenPromiseClaimInput {
     pub authorization_intent_uid: Option<String>,
 }
 
-/// The new revision, signed fact, and linked Promises of a claim.
 #[derive(Debug, Clone)]
 pub struct OpenPromiseClaimOutcome {
     pub transfer_uid: String,
@@ -51,7 +47,6 @@ pub struct OpenPromiseClaimOutcome {
     pub consumed: bool,
 }
 
-/// The stored link between the OPEN source and the negotiated pair.
 #[derive(Debug, Clone)]
 pub struct OpenPromiseClaimPairRow {
     pub uid: String,
@@ -68,7 +63,6 @@ pub struct OpenPromiseClaimPairRow {
     pub created_at: String,
 }
 
-/// A new claim, the original result of a replay, or a stale revision.
 #[derive(Debug, Clone)]
 pub enum OpenPromiseClaimCommit {
     Committed(OpenPromiseClaimOutcome),
@@ -99,11 +93,6 @@ fn map_open_claim_pair(row: SqliteRow) -> Result<OpenPromiseClaimPairRow, StoreE
     })
 }
 
-/// Lists the claim pairs for a source in insertion order.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or a pair has an unknown reuse policy.
 pub async fn open_claim_pairs_for_source(
     pool: &SqlitePool,
     source_promise_uid: &str,
@@ -118,11 +107,6 @@ pub async fn open_claim_pairs_for_source(
     .await
 }
 
-/// Looks up the pair written for a claim request.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the pair has an unknown reuse policy.
 pub async fn open_claim_pair_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -134,11 +118,6 @@ pub async fn open_claim_pair_for_request(
         .await
 }
 
-/// Returns the Transfer, source Promise, claimant Person, and claimant Promise UIDs.
-///
-/// # Errors
-///
-/// Returns an error if storage fails or the pair has an unknown reuse policy.
 pub async fn open_claim_target_for_request(
     pool: &SqlitePool,
     request_id: &str,
@@ -244,12 +223,6 @@ async fn open_claim_for_request(
     }))
 }
 
-/// Claims an OPEN Promise and records the linked pair in a signed revision.
-///
-/// # Errors
-///
-/// Returns an error if the request conflicts with a previous claim, the source
-/// or claimant is ineligible, the terms or authorization are invalid, or storage fails.
 pub async fn claim_open_promise<F>(
     pool: &SqlitePool,
     input: OpenPromiseClaimInput,

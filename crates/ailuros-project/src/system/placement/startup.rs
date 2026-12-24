@@ -1,5 +1,3 @@
-//! Resolve physical host aliases, boot prerequisites and shared links
-//! before allocating per-service reservations.
 use super::*;
 
 pub(super) struct Startup<'a> {

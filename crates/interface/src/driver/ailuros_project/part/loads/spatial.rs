@@ -1,5 +1,3 @@
-//! Selected-part elasticity. References are saved as feature identities, so
-//! reusing a friendly face name never retargets a deleted support on reload.
 use super::super::super::studies::{
     Field as ResultField, Key,
     forms::{self, Study},

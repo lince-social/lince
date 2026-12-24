@@ -1,23 +1,9 @@
-//! The pointer on the cursor plane (design: `04c` C7 points 2 and 6; C4 step 7): a small image
-//! the display composes over the frame, moved by a commit that renders nothing.
-//!
-//! Each output with a cursor plane has two cursor buffers (an image is never rewritten while it
-//! is shown) and the state of the plane: where the image should be (`want`) and what the last
-//! commit carried (`committed`). A commit of the output carries the cursor whenever the two
-//! differ; an output with nothing else to commit gets a cursor-only commit (`host.rs`).
-//!
-//! **On a picture that shows turned a quarter turn** (H-30) the plane itself is not turned: the
-//! image is written into its buffer turned the same way (`Cursor::set_turn`), from the image
-//! last given, which is kept for that, or from the built-in arrow. Where the plane then goes is
-//! `host::arrange::Asked::cursor`.
-
 use crate::kms::commit::CursorPlane;
 use crate::kms::device::{DumbBuffer, KmsDevice};
 use crate::kms::formats::ARGB8888;
 use lince_stage::host::magnify::QuarterTurn;
 use std::io;
 
-/// The built-in arrow: `X` outline, `.` fill, space transparent. Its hot spot is the tip.
 const ARROW: [&str; 19] = [
     "X           ",
     "XX          ",
@@ -40,14 +26,10 @@ const ARROW: [&str; 19] = [
     "       XX   ",
 ];
 
-/// The side of the cursor plane: the smallest of 64, 128 and 256 px that holds the arrow at
-/// `scale`, within the device's cap. The display reads the whole plane every refresh, so a
-/// small one costs less memory traffic.
 pub fn plane_side(scale: u32, cap: u64) -> u32 {
     plane_side_for(ARROW.len() as u32 * scale.max(1), cap)
 }
 
-/// Paints the arrow at `scale` into ARGB8888 rows (premultiplied; transparent elsewhere).
 pub fn paint_arrow(bytes: &mut [u8], pitch: u32, size: [u32; 2], scale: u32) {
     let scale = scale.max(1);
     for y in 0..size[1] {
@@ -66,42 +48,24 @@ pub fn paint_arrow(bytes: &mut [u8], pitch: u32, size: [u32; 2], scale: u32) {
     }
 }
 
-/// The cursor plane of one output.
 #[derive(Debug, Default)]
 pub struct Cursor {
-    /// Two images and their framebuffers; empty when the output has no cursor plane.
     bufs: Vec<(DumbBuffer, u32)>,
-    /// The image the newest successful commit put up.
     shown: usize,
-    /// The image the next commit puts up: `shown`, or the other one after a new image.
     next: usize,
-    /// Images replaced by larger ones, freed once a commit no longer shows them.
     retired: Vec<(DumbBuffer, u32)>,
     pub size: [u32; 2],
-    /// The image's hot spot, in its px.
     pub hotspot: [i32; 2],
-    /// Where the image's top-left corner should be (device px), or hidden.
     pub want: Option<[i32; 2]>,
-    /// What the newest successful commit carries; `None` with `known == false` after a mode set
-    /// or a resume, when the plane's state is not ours.
     pub committed: Option<[i32; 2]>,
     pub known: bool,
-    /// The device's cursor size cap.
     cap: u64,
-    /// The upright image's width and height as the buffers hold it (cut to the plane's side):
-    /// the built-in arrow's until an image is given. A picture turned a quarter turn places
-    /// the plane by it (H-30).
     pub image: [u32; 2],
-    /// How the image is written into the buffers: turned with a picture that shows turned a
-    /// quarter turn (H-30); `Normal` otherwise, a half turn included (the plane turns then).
     turn: QuarterTurn,
-    /// The image last given, upright — width, height, pixels — kept so that a turn can write
-    /// it again; none: the built-in arrow at `arrow` px a cell.
     last: Option<(u32, u32, Vec<u32>)>,
     arrow: u32,
 }
 
-/// The built-in arrow at `scale` px a cell as an image, cut to `side` px: width, height, pixels.
 fn arrow_image(scale: u32, side: u32) -> (u32, u32, Vec<u32>) {
     let scale = scale.max(1);
     let cells = [ARROW[0].len() as u32, ARROW.len() as u32];
@@ -155,11 +119,6 @@ fn make_bufs(dev: &dyn KmsDevice, side: u32, scale: u32) -> io::Result<Vec<(Dumb
     Ok(bufs)
 }
 
-/// Writes premultiplied ARGB8888 rows of `width` px into a buffer of `side` px, transparent
-/// around them: the image cut to `side` px each way, upright or — for a picture that shows
-/// turned a quarter turn (H-30) — turned the way the picture is, in the buffer's top-left
-/// corner either way. Its pixel (x, y) goes to (h − 1 − y, x) turned 90° clockwise and to
-/// (y, w − 1 − x) turned 270°, w and h the cut image's sides (`QuarterTurn::point`).
 fn write_image(
     bytes: &mut [u8],
     pitch: u32,
@@ -199,8 +158,6 @@ fn write_image(
 }
 
 impl Cursor {
-    /// Makes the two images (`size` square, within the device's cap `cap`) on `dev`, painted
-    /// with the arrow at `scale`.
     pub fn new(dev: &dyn KmsDevice, size: [u32; 2], scale: u32, cap: u64) -> io::Result<Cursor> {
         let bufs = make_bufs(dev, size[0], scale)?;
         let (width, height, _) = arrow_image(scale, size[0]);
@@ -222,7 +179,6 @@ impl Cursor {
         })
     }
 
-    /// An output without a cursor plane.
     pub fn none() -> Cursor {
         Cursor::default()
     }
@@ -231,13 +187,10 @@ impl Cursor {
         !self.bufs.is_empty()
     }
 
-    /// The framebuffers of the two images, in order.
     pub fn fbs(&self) -> Vec<u32> {
         self.bufs.iter().map(|b| b.1).collect()
     }
 
-    /// The pointer (the image's hot spot) is at `pos` (device px) on this output, or the cursor
-    /// is hidden (`None`).
     pub fn point_at(&mut self, pos: Option<[f64; 2]>) {
         self.want = pos.map(|p| {
             [
@@ -247,10 +200,6 @@ impl Cursor {
         });
     }
 
-    /// A new image (`CursorUpdate::Image`): written into the image the plane does not show, so
-    /// the next commit swaps it in. An image larger than the plane gets larger buffers (the old
-    /// ones are freed once a commit no longer shows them); one larger than the device allows is
-    /// cut.
     pub fn set_image(
         &mut self,
         dev: &dyn KmsDevice,
@@ -281,8 +230,6 @@ impl Cursor {
         Ok(())
     }
 
-    /// Writes an image into the buffer the plane does not show, turned as the picture is, so
-    /// the next commit swaps it in.
     fn write(&mut self, width: u32, height: u32, argb: &[u32]) {
         let idle = if self.next != self.shown || !self.known {
             self.next
@@ -307,10 +254,6 @@ impl Cursor {
         self.image = [width.min(side), height.min(side)];
     }
 
-    /// The output's picture shows turned by `turn` from now on (H-30). For a quarter turn the
-    /// image — the one last given, else the built-in arrow — is written again turned the same
-    /// way, and upright again when the picture is; half a turn leaves it upright, since the
-    /// plane turns then. Nothing when the image is already written that way.
     pub fn set_turn(&mut self, turn: QuarterTurn) {
         let turn = if turn.swaps_axes() {
             turn
@@ -335,7 +278,6 @@ impl Cursor {
         self.last = last;
     }
 
-    /// Whether a commit must carry the plane.
     pub fn dirty(&self) -> bool {
         self.exists()
             && (!self.known
@@ -343,7 +285,6 @@ impl Cursor {
                 || (self.want.is_some() && self.next != self.shown))
     }
 
-    /// The plane as a commit carries it now.
     pub fn plane(&self) -> CursorPlane {
         match (self.want, self.bufs.get(self.next)) {
             (Some(pos), Some(&(_, fb))) => CursorPlane::Show {
@@ -355,8 +296,6 @@ impl Cursor {
         }
     }
 
-    /// A commit carrying [`Cursor::plane`] succeeded. Returns images that no commit shows any
-    /// more, for the caller to free.
     pub fn committed_now(&mut self) -> Vec<(DumbBuffer, u32)> {
         self.committed = self.want;
         self.known = true;
@@ -366,13 +305,11 @@ impl Cursor {
         std::mem::take(&mut self.retired)
     }
 
-    /// The plane's state is no longer known (mode set, resume).
     pub fn forget(&mut self) {
         self.known = false;
         self.committed = None;
     }
 
-    /// Frees the images.
     pub fn destroy(&mut self, dev: &dyn KmsDevice) {
         for (b, fb) in self.bufs.drain(..).chain(self.retired.drain(..)) {
             dev.remove_fb(fb);
@@ -381,7 +318,6 @@ impl Cursor {
     }
 }
 
-/// The smallest of 64, 128 and 256 px that holds `need` px, within the cap.
 fn plane_side_for(need: u32, cap: u64) -> u32 {
     [64u32, 128, 256]
         .into_iter()

@@ -1,5 +1,3 @@
-//! The one audio service opens devices only after an explicit control needs one. Only local
-//! wake features survive enrollment. Neither captured audio nor credentials enter the Scene.
 use super::super::runs::{Outcome, RunCtx};
 use crate::bus::{Progress, Reply};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};

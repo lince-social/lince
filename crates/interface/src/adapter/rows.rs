@@ -1,6 +1,3 @@
-//! Rows of the backend's revisioned results (`nucleus::rows`) as Content's rows: Record uids as
-//! Record ids, field names as field ids, JSON values as Content's values.
-
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
@@ -9,21 +6,13 @@ use smallvec::SmallVec;
 use crate::bus::{FieldId, RecordId, Row, Value};
 use crate::fields;
 
-/// Record uids ↔ the numbers Content keys its store by. A Record's id is the backend's fixed row
-/// key of its uid (`nucleus::rows::key_of`, transport D3.3): the same in every process and every
-/// run, so state kept per Record (a card's accordion) can be saved by id, and the key of a
-/// Record's first row in any result is its id, so membership in a keys-only result needs no row.
-/// Runtime only: the saved scene keeps uids (R17).
 #[derive(Debug, Default)]
 pub struct Interner {
     by_uid: HashMap<Arc<str>, RecordId>,
-    /// Secondary Cells share the public id space, while their private lookup tables expose
-    /// only their own Records. The same uid in two Cells must have two scalar/text stores.
     namespace: Option<(Arc<str>, Arc<std::sync::Mutex<Interner>>)>,
     origins: HashMap<RecordId, Arc<str>>,
     cells: HashMap<Arc<str>, HashMap<Arc<str>, RecordId>>,
     uids: HashMap<RecordId, Arc<str>>,
-    /// Two uids with one key (about 2⁻⁶⁴ per pair): the later one takes the next free number.
     pub clashes: u64,
 }
 
@@ -62,7 +51,6 @@ impl Interner {
         id
     }
 
-    /// The id of `uid`.
     pub fn id(&mut self, uid: &str) -> RecordId {
         if let Some(id) = self.by_uid.get(uid) {
             return *id;
@@ -93,13 +81,11 @@ impl Interner {
         id
     }
 
-    /// The uid of an id.
     pub fn uid(&self, id: RecordId) -> Option<&Arc<str>> {
         self.uids.get(&id)
     }
 }
 
-/// Days since 1970-01-01 of a `YYYY-MM-DD` date (also the date part of a timestamp).
 pub fn days(text: &str) -> Option<i32> {
     let date = text.get(..10)?;
     let mut parts = date.split('-');
@@ -120,7 +106,6 @@ pub fn days(text: &str) -> Option<i32> {
     i32::try_from(era * 146_097 + doe - 719_468).ok()
 }
 
-/// The `YYYY-MM-DD` date of a day count (civil from days, H. Hinnant): the inverse of [`days`].
 pub fn date(days: i32) -> String {
     let z = i64::from(days) + 719_468;
     let era = z.div_euclid(146_097);
@@ -134,10 +119,7 @@ pub fn date(days: i32) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// The calendar's `source_record`: the Record a forecast came from, as Content's id.
 static SOURCE_RECORD: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("source_record"));
-/// Lists of Records as Content's ids: a concept's `parents` and `linguas`, a message's
-/// `transcript` and `mentions` (Boards' round 3).
 static ID_LISTS: LazyLock<[Option<FieldId>; 4]> = LazyLock::new(|| {
     [
         fields::id("parents"),
@@ -147,9 +129,6 @@ static ID_LISTS: LazyLock<[Option<FieldId>; 4]> = LazyLock::new(|| {
     ]
 });
 
-/// A JSON value of `field` as Content's value. Dates become day counts; a quantity given as text
-/// (an exact decimal) a number; links the Record ids of their other ends, once each; a source
-/// Record its id.
 pub fn value(field: FieldId, v: &serde_json::Value, interner: &mut Interner) -> Value {
     use serde_json::Value as J;
     match v {
@@ -196,8 +175,6 @@ pub fn value(field: FieldId, v: &serde_json::Value, interner: &mut Interner) -> 
     }
 }
 
-/// A backend row as Content's row; `None` for a row without a Record id. Fields the catalogue
-/// does not know are counted in `unknown` and left out.
 pub fn row(r: &nucleus::rows::Row, interner: &mut Interner, unknown: &mut u64) -> Option<Row> {
     let record = interner.id(r.id.as_deref()?);
     let mut values: SmallVec<[(FieldId, Value); 8]> = SmallVec::new();

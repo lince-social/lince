@@ -1,17 +1,3 @@
-//! The Laboratory's editable import (Workspace stage 076, 09.T01, D09.1, D09.6): a supplied
-//! model placed twice as an editable layer, one copy edited, reopened and inspected apart.
-//!
-//! The bundled kiosk (`lince_world::model::elements::fixture`, generated in code) is kept in a
-//! scratch folder of pinned sources by its digest and imported in a bounded worker started from
-//! this program (`<this program> bounded-worker`, the registered method `world.import-gltf`): the
-//! worker reads the bytes in place, confined, and answers with every node and primitive, each with
-//! its identity and texture. Its definitions go to a model document on the one store, with two
-//! copies of the base. The source refuses an edit; copy B hides Sign, raises Roof by 0.25 m and
-//! takes an authored overlay (an Awning above Counter). The store is snapshotted and reopened, the
-//! source found again by the pin its definitions name and imported again, and the source, the
-//! untouched copy A and the edited copy B are inspected separately. Nothing is kept: the scratch
-//! folder goes with the run.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -28,13 +14,9 @@ use lince_world::imported::{
 };
 use lince_world::model::elements::{self, ElementKey, Source};
 
-/// The panel's button.
 pub const TITLE: &str = "Editable import";
-/// The status while the run is under way.
 pub const WORKING: &str = "Editable import: importing the kiosk in a bounded worker…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Editable import: the run could not start.";
-/// The status when every check held.
 pub const DONE: &str =
     "Editable import: two copies of one pinned base, one edited, reopened and inspected apart";
 
@@ -63,11 +45,8 @@ const LAMP_PANEL: ElementKey = ElementKey::Primitive {
     primitive: 0,
 };
 
-/// How a run imports bytes: the source and the words for where it was imported.
 type Importer<'a> = &'a mut dyn FnMut(&[u8]) -> Result<(Source, String), String>;
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     let scratch =
         std::env::temp_dir().join(format!("lince-editable-import-{}", std::process::id()));
@@ -83,7 +62,6 @@ pub fn showcase() -> (String, Vec<String>) {
     }
 }
 
-/// Imports `bytes` in a bounded worker from `launcher`, on the calling thread.
 fn bounded(launcher: &Launcher, bytes: &[u8]) -> Result<(Source, String), String> {
     let cancel = Cancel::new().map_err(|e| format!("its cancellation: {e}"))?;
     bounded_with(launcher, bytes, &cancel)
@@ -156,7 +134,6 @@ fn accept(store: &mut ModelStore, request: &str, ops: Vec<DocOp>) -> Result<(), 
         .map_err(|e| format!("{request}: {e}"))
 }
 
-/// "Source element Roof · Tiles: primitive 0 of node 1, texture Tiles · image 1a2b3c4d5e6f".
 fn element_line(e: &SourceElement) -> String {
     let what = match e.key {
         ElementKey::Node(n) => format!("node {n}"),
@@ -184,7 +161,6 @@ fn names(copy: &CopyView, pick: impl Fn(&ElementView) -> bool) -> Vec<String> {
         .collect()
 }
 
-/// "Copy B: 4 of 5 primitives shown · hidden: Sign · moved: Roof · overlay: Awning".
 fn copy_line(name: &str, copy: &CopyView) -> String {
     let (hid, moved) = (names(copy, |e| e.hid), names(copy, |e| e.moved));
     let mut parts = vec![format!(
@@ -208,7 +184,6 @@ fn copy_line(name: &str, copy: &CopyView) -> String {
     parts.join(" · ")
 }
 
-/// Whether `b` is `a` moved by `by`.
 fn shifted(a: Option<Bounds>, b: Option<Bounds>, by: [f64; 3]) -> bool {
     match (a, b) {
         (Some((alo, ahi)), Some((blo, bhi))) => (0..3).all(|i| {
@@ -218,7 +193,6 @@ fn shifted(a: Option<Bounds>, b: Option<Bounds>, by: [f64; 3]) -> bool {
     }
 }
 
-/// Says `line` when `ok`, else refuses the run with it.
 fn expect(lines: &mut Vec<String>, ok: bool, line: &str) -> Result<(), String> {
     if ok {
         lines.push(line.to_string());
@@ -444,8 +418,6 @@ fn run(lines: &mut Vec<String>, import: Importer<'_>) -> Result<String, String> 
 mod tests {
     use super::*;
 
-    /// The run with the importer in this process (a test binary does not answer as a bounded
-    /// worker): the same method the worker runs, its answer encoded and read back.
     #[test]
     fn the_showcase_edits_one_copy_and_inspects_both_apart() {
         let mut lines = Vec::new();

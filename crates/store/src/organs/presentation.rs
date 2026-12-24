@@ -1,5 +1,3 @@
-//! Batched contact state for presentation and nearby peer lists.
-
 use std::collections::HashMap;
 
 use nucleus::performance::{Span, add};
@@ -16,7 +14,6 @@ use crate::{
     visibility::{HiddenRecordRow, hidden_records_from_organs},
 };
 
-/// Delivery, sync scope, and access information for a displayed contact.
 pub struct Contact {
     pub trust: String,
     pub proximity: u32,
@@ -41,7 +38,6 @@ pub struct Contact {
     pub hidden_records: Vec<HiddenRecordRow>,
 }
 
-/// Summary of mailbox and direct delivery queues.
 #[derive(Debug, Default)]
 pub struct DeliveryStatus {
     pub saved_mail: i64,
@@ -50,10 +46,6 @@ pub struct DeliveryStatus {
     pub queued_operations: i64,
 }
 
-/// Loads presentation details for the selected contact Records.
-///
-/// # Errors
-/// Returns a database or decode error for unavailable or malformed stored data.
 pub async fn for_records(
     pool: &SqlitePool,
     records: &[&str],
@@ -175,14 +167,12 @@ pub async fn for_records(
     Ok(output)
 }
 
-/// A nearby peer already recognized as a contact.
 #[derive(Debug)]
 pub struct Peer {
     pub head: String,
     pub trust: String,
 }
 
-/// Looks up known contacts for the selected transport node IDs.
 pub async fn peers_by_node(
     pool: &SqlitePool,
     nodes: &[&str],

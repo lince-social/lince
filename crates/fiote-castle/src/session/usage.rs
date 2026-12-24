@@ -1,7 +1,5 @@
-//! Account-private details of the displayed conversation: its instructions and what it used.
 use super::*;
 
-/// What the thread is doing now, in words: its task, an agent's activity, or a reply running.
 pub(super) fn doing(w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
     let task = array(&s["tasks"])
         .iter()
@@ -26,8 +24,6 @@ pub(super) fn doing(w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
     }
 }
 
-/// **Instructions**: what this thread started with, ancestor first, and the context sent; once
-/// they changed, **Use the new instructions**.
 pub(super) fn instructions(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
     let prompt = &s["session"];
     if text(prompt, "thread") != thread {
@@ -112,8 +108,6 @@ pub(super) fn instructions(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Valu
     });
 }
 
-/// **Use**: context used of its limit, tokens per reply, cost when reported; "Not reported" when
-/// it is unknown. Private to this account.
 pub(super) fn report(w: &mut World, body: NodeIdx, s: &Value) {
     let reports = array(&s["usage"]);
     if reports.is_empty() {

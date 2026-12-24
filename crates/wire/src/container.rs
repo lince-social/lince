@@ -1,40 +1,18 @@
-//! The rules of a container of authored placements (the product's `layout/engine.rs`: a Sand that
-//! lays out the canvas items inside it; stage DS-123).
-//!
-//! Every item that takes part in such a layout has one [`LayoutRules`]: how it is sized on each
-//! axis, and — when items are put inside it — how it lays them out. Which item is inside which
-//! is told apart from the rules (`Stage::set_layout_parent`). The Stage solves the layout and
-//! places the members (`lince_stage::shell::containers`); Content never sends a position.
-//!
-//! The rules are saved as text ([`LayoutRules::to_text`], read back by
-//! [`LayoutRules::from_text`]): this crate has no serialiser, and one short line per item is all
-//! there is to keep.
-
-/// The largest size, padding or gap a rule may name, logical px.
 pub const LIMIT: f32 = 100_000.0;
-/// How deep containers may nest.
 pub const MAX_DEPTH: usize = 8;
-/// The most columns a grid may have.
 pub const MAX_COLUMNS: u16 = 128;
 
-/// How an item is sized along one axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Sizing {
-    /// Its own size, as the user gave it.
     #[default]
     Fixed,
-    /// The size of what it holds: its members' extent for a container, its content's for any
-    /// other item (an element whose content sets its height).
     Fit,
-    /// The room its container leaves it.
     Fill,
 }
 
-/// One axis of an item's rules.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AxisRule {
     pub sizing: Sizing,
-    /// The least and the most it may be, px (1 to [`LIMIT`], `min ≤ max`).
     pub min: f32,
     pub max: f32,
 }
@@ -54,8 +32,6 @@ impl AxisRule {
         self.min >= 1.0 && self.max <= LIMIT && self.min <= self.max
     }
 
-    /// The size the rule gives: `own` for Fixed, `content` for Fit, `available` for Fill, each
-    /// inside the bounds.
     pub fn resolve(&self, own: f32, content: f32, available: f32) -> f32 {
         let size = match self.sizing {
             Sizing::Fixed => own,
@@ -70,30 +46,20 @@ impl AxisRule {
     }
 }
 
-/// How a container places its members.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Flow {
-    /// Each member stays where the user put it inside the container, and goes with it.
     #[default]
     Free,
-    /// Side by side, left to right.
     Row,
-    /// One under the other.
     Column,
-    /// Row by row in `columns` columns; a column is as wide as its widest member, a row as tall
-    /// as its tallest.
     Grid,
 }
 
-/// What happens to members that do not fit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Overflow {
-    /// They show past the container's box.
     #[default]
     Visible,
-    /// Cut by the container's box.
     Clip,
-    /// Cut, and the container scrolls.
     Scroll,
 }
 
@@ -126,24 +92,17 @@ fn combined(axes: [Overflow; 2]) -> Overflow {
     }
 }
 
-/// The layout rules of one item.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayoutRules {
-    /// Width, height.
     pub axes: [AxisRule; 2],
     pub flow: Flow,
-    /// Columns of a grid (1 to [`MAX_COLUMNS`]).
     pub columns: u16,
-    /// Between the container's box and its members, px (0 to [`LIMIT`]).
     pub padding: f32,
-    /// Between two members, px (0 to [`LIMIT`]).
     pub gap: f32,
-    /// Horizontal and vertical overflow. Older settings held one combined value.
     pub overflow: [Overflow; 2],
 }
 
 impl Default for LayoutRules {
-    /// A fixed box that keeps its members where they are.
     fn default() -> Self {
         LayoutRules {
             axes: [AxisRule::default(); 2],
@@ -165,7 +124,6 @@ impl LayoutRules {
             && within(self.gap)
     }
 
-    /// The rules as one line of text, for a saved setting.
     pub fn to_text(&self) -> String {
         let flow = match self.flow {
             Flow::Free => "free",
@@ -193,15 +151,10 @@ impl LayoutRules {
         )
     }
 
-    /// The rules a saved line holds, if it reads and they are valid. Words it does not know are
-    /// skipped; what a line leaves out is the default.
     pub fn from_text(text: &str) -> Option<LayoutRules> {
         Self::from_text_with_overflow(text, None)
     }
 
-    /// Earlier Kanban placements stored their authored axis rules in the blueprint
-    /// and only their combined overflow in the scene. Recover the two original
-    /// axes when the saved combined value still agrees with them.
     pub fn from_text_with_overflow(
         text: &str,
         authored: Option<[Overflow; 2]>,

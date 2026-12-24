@@ -1,25 +1,3 @@
-//! The lossless editing policy: write only supported changes, explain every
-//! read-only boundary, and reopen staged bytes before committing.
-//!
-//! [`file_support`] presents the operations one file admits, together with every
-//! construct this codec does not interpret and the span where it sits.
-//! [`supported`] answers the same question for one target: if an unknown
-//! construct could change the meaning of the requested edit, the file is
-//! preserved and the boundary is explained instead. [`apply`] stages new bytes
-//! for every affected file, reopens and re-parses them, compares terminals,
-//! bindings, layers, coordinates, orientations and rules against the intent, and
-//! refuses the whole edit on any mismatch. [`three_way`] reviews a file another
-//! program changed against the base it was imported from.
-//!
-//! Flipping a placement between the faces is one of the changes this codec writes.
-//! KiCad stores a back-side footprint with the mirror already applied, so the flip is a
-//! transform of the stored bytes and never a guess: see [`flip`]. One rule carries it —
-//! every local y changes sign, every local angle is negated and every `F.*` layer becomes its
-//! `B.*` partner — and it reaches the pads, the properties, the silkscreen, courtyard and
-//! fabrication graphics, the vertices of a polygon, the primitives of a custom pad and the
-//! corner names of a chamfer. Flipping twice returns the original bytes exactly, which is why a
-//! field that opens its own line is refused rather than reflowed, and why every way of adding
-//! the back-side `(justify mirror)` marker is reversed by the way of removing it.
 use crate::kicad::board::BoardFile;
 use crate::kicad::footprint::{FootprintFile, Pad, pad_node};
 use crate::kicad::library_table::{LibraryEntry, LibraryTable, MAX_ENTRIES, TableKind};
@@ -34,76 +12,48 @@ use crate::{Point, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// Maximum edits in one staged change set.
 pub const MAX_EDITS: usize = 4096;
 
-/// What an edit addresses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// A placed schematic symbol, by UUID.
     Symbol {
-        /// Symbol instance UUID.
         uuid: String,
     },
-    /// One property of a placed symbol.
     SymbolProperty {
-        /// Symbol instance UUID.
         uuid: String,
-        /// Property key, for example `Value`.
         key: String,
     },
-    /// A schematic wire, by UUID.
     Wire {
-        /// Wire UUID.
         uuid: String,
     },
-    /// A schematic junction, by UUID.
     Junction {
-        /// Junction UUID.
         uuid: String,
     },
-    /// A schematic label of any kind, by UUID.
     Label {
-        /// Label UUID.
         uuid: String,
     },
-    /// A board footprint placement, by UUID.
     Placement {
-        /// Placement UUID.
         uuid: String,
     },
-    /// A board track segment, by UUID.
     Segment {
-        /// Segment UUID.
         uuid: String,
     },
-    /// A board via, by UUID.
     Via {
-        /// Via UUID.
         uuid: String,
     },
-    /// A board graphic at the file root (`gr_line`, `gr_rect`, `gr_poly`, ...), by UUID.
     Graphic {
-        /// Graphic UUID.
         uuid: String,
     },
-    /// A board zone, a copper pour or a keepout, by UUID.
     Zone {
-        /// Zone UUID.
         uuid: String,
     },
-    /// One pad of a placement.
     Pad {
-        /// Placement UUID.
         footprint: String,
-        /// Pad number.
         pad: String,
     },
-    /// The file itself, for additions.
     Root,
 }
 impl Target {
-    /// A short description for a finding.
     pub fn describe(&self) -> String {
         match self {
             Self::Symbol { uuid } => format!("symbol {uuid}"),
@@ -138,29 +88,19 @@ impl Target {
     }
 }
 
-/// A closed shape [`Change::AddEdgeCut`] draws on `Edge.Cuts`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EdgeShape {
-    /// An axis-aligned rectangle by two opposite corners.
     Rect {
-        /// One corner.
         start: Point,
-        /// The opposite corner.
         end: Point,
     },
-    /// A circle by its centre and radius.
     Circle {
-        /// Centre.
         center: Point,
-        /// Radius, nm.
         radius: i64,
     },
-    /// A closed polygon of 3 to [`crate::MAX_OUTLINE`] corners, in drawing order.
     Poly(Vec<Point>),
 }
 
-/// The `Edge.Cuts` graphic [`Change::AddEdgeCut`] appends, or why `shape` draws no closed
-/// contour on the board.
 fn edge_cut_node(shape: &EdgeShape, uuid: &str) -> Result<Node> {
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
     let xy = |head: &str, p: Point| Node::list(head, vec![num(p[0]), num(p[1])]);
@@ -241,36 +181,19 @@ fn edge_cut_node(shape: &EdgeShape, uuid: &str) -> Result<Node> {
     Ok(Node::list(head, items))
 }
 
-/// A change this codec knows how to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
-    /// One member of a guarded, connectivity-checked sheet hierarchy edit.
     Hierarchy(crate::kicad::hierarchy::Page),
-    /// Place a new symbol on a sheet, and `uuid` must be fresh. A `lib_id` the sheet's
-    /// `lib_symbols` lacks is copied there from the project symbol library its nickname
-    /// names in `sym-lib-table`, as KiCad does on placement; the instance carries the
-    /// definition's `Footprint` as a hidden property.
     AddSymbol {
-        /// `Nickname:Name` of the library symbol.
         lib_id: String,
-        /// The explicitly selected package. Without one, use the embedded definition.
         footprint: Option<String>,
-        /// Reference designator.
         reference: String,
-        /// Value text.
         value: String,
-        /// Anchor in sheet nanometres.
         at: Point,
-        /// Rotation in millidegrees. Quarter turns only.
         rotation_mdeg: i32,
-        /// Which unit of a multi-unit symbol.
         unit: u8,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Retain the instance UUID, pin UUIDs, wires, value, annotation and
-    /// drawing pose. A reviewed order code and independently versioned part
-    /// record travel on this occurrence, never on all uses of a symbol.
     Substitute {
         expected: String,
         lib_id:String,
@@ -278,287 +201,140 @@ pub enum Change {
         record:String,
         order:String,
     },
-    /// Remove a placed symbol, which is what undoing an accepted proposal needs.
     RemoveSymbol,
-    /// Add a label of any of the three kinds.
     AddLabel {
-        /// Local, global or hierarchical.
         kind: LabelKind,
-        /// Label text. A global label joins every other one with this text.
         text: String,
-        /// Anchor in sheet nanometres.
         at: Point,
-        /// Rotation in millidegrees. Quarter turns only.
         rotation_mdeg: i32,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Remove a label.
     RemoveLabel,
-    /// Set a symbol property value.
     SetProperty {
-        /// New value.
         value: String,
     },
-    /// Move a placed symbol on the sheet.
     MovePlacement {
-        /// New anchor in sheet nanometres.
         to: Point,
-        /// New rotation in millidegrees; the sheet format allows quarter turns.
         rotation_mdeg: i32,
     },
-    /// Add a wire.
     AddWire {
-        /// First endpoint.
         from: Point,
-        /// Second endpoint.
         to: Point,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Remove a wire.
     RemoveWire,
-    /// Add a junction dot.
     AddJunction {
-        /// Position.
         at: Point,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Remove a junction dot.
     RemoveJunction,
-    /// Rename a label. The terminals keep their identities.
     RenameLabel {
-        /// New text.
         text: String,
     },
-    /// Rename the reference designator of the placed symbol at [`Target::Symbol`]: its
-    /// `Reference` property and the `(reference ...)` of every path in its `(instances ...)`,
-    /// with any legacy root `(symbol_instances ...)` path that ends at it, so no copy of the old
-    /// name is left behind. Its identity, pins and nets are kept. Refused when the name is
-    /// blank, already its own, or carried by another symbol that is not a further unit of it.
     RenameReference {
-        /// The new reference designator.
         reference: String,
     },
-    /// Add a footprint placement to a board.
     AddFootprint {
-        /// `Nickname:Name`.
         lib_id: String,
-        /// Fresh identity.
         uuid: String,
-        /// Anchor in board nanometres.
         at: Point,
-        /// Rotation in millidegrees; any angle is allowed.
         rotation_mdeg: i32,
-        /// Which side.
         side: Side,
-        /// Schematic symbol instance path this placement answers to.
         path: Option<String>,
-        /// Reference designator.
         reference: String,
-        /// Value text.
         value: String,
-        /// Pads, already expressed in the side's frame.
         pads: Vec<Pad>,
     },
-    /// Place a copy of a library footprint on a board, addressed at the board root: every item
-    /// the `.kicad_mod` holds comes with it — pads, courtyard, fab and silk outlines, hidden
-    /// properties, attributes and the 3D model — where [`Change::AddFootprint`] writes pads alone.
-    /// The copy takes `lib_id`, `uuid`, the pose, `path`, the `Reference` and `Value` texts and a
-    /// net on each pad `nets` names. Every identity nested inside it is minted afresh from `uuid`
-    /// ([`Identities::seeded`]), so two placements of one footprint never share one, and the same
-    /// change always plans the same bytes. A back-side copy is mirrored by the same flip
-    /// [`Change::MoveFootprint`] uses, so a construct the flip cannot carry refuses by name.
     PlaceLibraryFootprint {
-        /// The library footprint: the complete `.kicad_mod` text as the library stores it.
         text: String,
-        /// `Nickname:Name`.
         lib_id: String,
-        /// Fresh identity.
         uuid: String,
-        /// Anchor in board nanometres.
         at: Point,
-        /// Rotation in millidegrees on the board; any angle is allowed.
         rotation_mdeg: i32,
-        /// Which side.
         side: Side,
-        /// Schematic symbol instance path this placement answers to.
         path: Option<String>,
-        /// Reference designator.
         reference: String,
-        /// Value text.
         value: String,
-        /// Net name per pad number. A pad not named here is written without a net.
         nets: BTreeMap<String, String>,
     },
-    /// Refit an approved, land-compatible package at the existing pose.
-    /// Keep the board's actual pad and placement identities and every net.
     Refit { expected:String, lib_id:String, text:String },
-    /// Move a footprint placement, and flip it when `side` is not the side it is on.
     MoveFootprint {
-        /// New anchor in board nanometres.
         to: Point,
-        /// The placement angle to write, in millidegrees. A flip about the board plane
-        /// negates the angle, because mirroring the pad frame and turning it commute only
-        /// that way (`M·R(a) = R(-a)·M`); [`Change::flip`] builds that pure flip.
         rotation_mdeg: i32,
-        /// The side the placement ends on. Naming the side it is already on moves it without
-        /// flipping it, which is what it has always meant.
         side: Side,
     },
-    /// Add a track segment.
     AddSegment {
-        /// Start point.
         start: Point,
-        /// End point.
         end: Point,
-        /// Width in nanometres.
         width: i64,
-        /// Layer name.
         layer: String,
-        /// Net name.
         net: Option<String>,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Remove a track segment.
     RemoveSegment,
-    /// Move both ends of a track segment, keeping its identity, width, layer and net: what a
-    /// track start does when the part it leaves from moves.
     MoveSegment {
-        /// New start point.
         start: Point,
-        /// New end point.
         end: Point,
     },
-    /// Add a via.
     AddVia {
-        /// Centre.
         at: Point,
-        /// Annular diameter in nanometres.
         size: i64,
-        /// Hole diameter in nanometres.
         drill: i64,
-        /// The two layers it spans.
         layers: (String, String),
-        /// Net name.
         net: Option<String>,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Remove a via.
     RemoveVia,
-    /// Move a via to `to`, keeping its identity, size, drill, span and net: what dragging a
-    /// route or the via itself does.
     MoveVia {
-        /// New centre.
         to: Point,
     },
-    /// Lock or unlock a track, a via or a zone ([`Target::Segment`], [`Target::Via`],
-    /// [`Target::Zone`]): `(locked yes)` as KiCad 10 writes it, or no lock at all.
     SetLocked {
-        /// Whether it ends locked.
         locked: bool,
     },
-    /// Draw a copper pour or a keepout ([`crate::kicad::pour::ZoneDraft`]) at the board root;
-    /// `uuid` must be fresh.
     AddZone {
-        /// What to draw, with a pour's fill.
         zone: crate::kicad::pour::ZoneDraft,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Remove one zone addressed by [`Target::Zone`].
     RemoveZone,
-    /// Replace the fill of the pour at [`Target::Zone`] with `fills`, each polygon on one of its
-    /// layers: what refilling it writes. A keepout is refused.
     SetZoneFill {
-        /// The new fill.
         fills: Vec<(String, Vec<Point>)>,
     },
-    /// Draw one closed shape on `Edge.Cuts` at the board root: the board's outline, or a cutout
-    /// inside it ([`crate::kicad::frame`] tells the two apart by containment). `uuid` must be
-    /// fresh. The stroke is KiCad's default 0.05 mm.
     AddEdgeCut {
-        /// The shape.
         shape: EdgeShape,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Remove one board graphic addressed by [`Target::Graphic`]; anything else is refused.
     RemoveGraphic,
-    /// Remove one footprint placement addressed by [`Target::Placement`], with everything it
-    /// carries. Tracks and vias that reached its pads stay where they are.
     RemoveFootprint,
-    /// Set the net written on a pad ([`Target::Pad`]), or on a track or a via ([`Target::Segment`],
-    /// [`Target::Via`]) when a net is renamed with its copper. Anything else is refused.
     SetPadNet {
-        /// Net name.
         net: String,
     },
-    /// Author a new symbol in a project symbol library, addressed at the file root. A library
-    /// the change set names but the project does not carry yet is created empty first, so the
-    /// first component of a project that has no circuit still lands in `Ailuros.kicad_sym`.
     AddLibrarySymbol {
-        /// What to draw: name, pins, body and properties.
         draft: SymbolDraft,
-        /// Fresh identity.
         uuid: String,
     },
-    /// Author a new footprint as its own `.kicad_mod`, addressed at the file root. The file must
-    /// not exist yet: an existing footprint keeps its identity, and writing over it would not.
     AddLibraryFootprint {
-        /// The complete `.kicad_mod` text. Its footprint name is the file's stem.
         text: String,
     },
-    /// Register the `Ailuros` nickname in a project library table, addressed at the file root.
-    /// A table the project does not carry yet is created holding that nickname alone; one that
-    /// already resolves the nickname elsewhere is refused rather than redirected.
     RegisterLibrary {
-        /// Which of the two tables.
         kind: TableKind,
     },
-    /// Keep a copy of another library's symbol in a project symbol library, addressed at the file
-    /// root: a part kept from a parts library lands where a sheet places it from. The copy is
-    /// renamed with its units, loses the identity of its source and names `footprint`
-    /// ([`crate::kicad::symbol::copied_definition`]). A library that already holds `name` refuses.
     CopyLibrarySymbol {
-        /// The `(symbol ...)` text, as [`crate::kicad::symbol::definition_text`] reads it.
         definition: String,
-        /// The name it takes in the project library.
         name: String,
-        /// `Nickname:Name` of the footprint it names.
         footprint: String,
     },
-    /// Replace the kept copy `name` in a project symbol library with a newer release of it,
-    /// addressed at the file root: an accepted update of a kept part. Refused unless the library
-    /// still holds exactly `expected` (the copy as it was kept, written by [`crate::kicad::sexpr::write`]), so
-    /// a symbol changed in the library since is never written over.
     ReplaceLibrarySymbol {
-        /// The `(symbol ...)` the library holds now, as written text.
         expected: String,
-        /// The newer `(symbol ...)` text, as [`crate::kicad::symbol::definition_text`] reads it.
         definition: String,
-        /// The name the copy keeps.
         name: String,
-        /// `Nickname:Name` of the footprint it names.
         footprint: String,
     },
-    /// Replace a project library footprint with a newer release of it, addressed at the root of
-    /// its `.kicad_mod`: an accepted update of a kept part whose footprint bytes changed. Refused
-    /// unless the file still holds exactly `expected`; the new text keeps the file's name.
     ReplaceLibraryFootprint {
-        /// The `.kicad_mod` text the file holds now.
         expected: String,
-        /// The newer complete `.kicad_mod` text.
         text: String,
     },
 }
 impl Change {
-    /// A pure flip of a placement onto `side`: the anchor stays where it is and the placement
-    /// angle is negated, which is what mirroring the pad frame about the board plane requires.
-    /// `current_mdeg` is the angle the placement carries now.
     pub fn flip(at: Point, current_mdeg: i32, side: Side) -> Self {
         Self::MoveFootprint {
             to: at,
@@ -567,8 +343,6 @@ impl Change {
         }
     }
 
-    /// The identity this change introduces, if it authors a new object. Used to
-    /// refuse a UUID claimed twice inside one change set.
     pub fn mints(&self) -> Option<&str> {
         match self {
             Self::AddSymbol { uuid, .. }
@@ -586,7 +360,6 @@ impl Change {
         }
     }
 
-    /// A short operation name.
     pub fn operation(&self) -> &'static str {
         match self {
             Self::Hierarchy(_)=>"edit sheet hierarchy",
@@ -630,8 +403,6 @@ impl Change {
         }
     }
 
-    /// Whether this change may name a file the project does not carry yet, which it then creates:
-    /// a project library, one footprint of it or a library table.
     pub fn creates(&self) -> bool {
         matches!(
             self,
@@ -643,58 +414,38 @@ impl Change {
     }
 }
 
-/// One requested edit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edit {
-    /// Project-relative file name.
     pub file: String,
-    /// What it addresses.
     pub target: Target,
-    /// What it changes.
     pub change: Change,
 }
 
-/// Whether a target admits an edit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Support {
-    /// The codec can write this target.
     Writable,
-    /// The codec refuses, and says where the boundary is.
     ReadOnly {
-        /// Why the edit is refused.
         reason: String,
-        /// Byte span of the construct that caused it.
         at: Span,
     },
 }
 
-/// A construct this codec does not interpret.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Boundary {
-    /// Head symbol of the construct.
     pub construct: String,
-    /// Byte span.
     pub at: Span,
-    /// 1-based line.
     pub line: usize,
-    /// What it prevents.
     pub reason: String,
 }
 
-/// What one open file admits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileSupport {
-    /// File name.
     pub file: String,
-    /// Root construct, for example `kicad_sch`.
     pub kind: String,
-    /// Operations this file kind admits.
     pub operations: Vec<&'static str>,
-    /// Constructs the codec keeps but does not interpret.
     pub boundaries: Vec<Boundary>,
 }
 
-/// The operations a file kind admits.
 pub fn operations_for(kind: &str) -> Vec<&'static str> {
     match kind {
         "kicad_sch" => vec![
@@ -739,7 +490,6 @@ pub fn operations_for(kind: &str) -> Vec<&'static str> {
     }
 }
 
-/// Present what a file admits, including every construct kept but not interpreted.
 pub fn file_support(file: &Source) -> FileSupport {
     let kind = file.kind().to_string();
     let mut boundaries = Vec::new();
@@ -770,7 +520,6 @@ pub fn file_support(file: &Source) -> FileSupport {
     }
 }
 
-/// Whether one target admits an edit in this file.
 pub fn supported(file: &Source, target: &Target) -> Support {
     let root = Span {
         start: 0,
@@ -830,35 +579,22 @@ pub fn supported(file: &Source, target: &Target) -> Support {
     Support::Writable
 }
 
-/// The intent a staged change set was checked against.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Comparison {
-    /// Net name to terminal count, from every reopened schematic.
     pub terminals: BTreeMap<String, usize>,
-    /// Placement UUID to schematic symbol UUID, from every reopened board.
     pub bindings: BTreeMap<String, String>,
-    /// Copper layer names per reopened board.
     pub layers: BTreeMap<String, Vec<String>>,
-    /// Checked coordinates, keyed by `file target`.
     pub coordinates: BTreeMap<String, Point>,
-    /// Checked orientations in millidegrees, keyed by `file target`.
     pub orientations: BTreeMap<String, i32>,
-    /// Custom rule names per reopened board.
     pub rules: BTreeMap<String, Vec<String>>,
 }
 
-/// New bytes for every affected file, with the comparison that accepted them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Staged {
-    /// File name to new bytes.
     pub bytes: BTreeMap<String, Vec<u8>>,
-    /// What the reopened bytes were checked to contain.
     pub compared: Comparison,
 }
 
-/// Stage a multi-file edit. Every affected file is rewritten, reopened,
-/// re-parsed and compared against the intent before anything is committed. On
-/// any mismatch nothing is written and `files` is left exactly as it was.
 pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Staged> {
     if edits.is_empty() {
         return Ok(Staged {
@@ -1022,77 +758,49 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
     Ok(Staged { bytes, compared })
 }
 
-/// Byte-for-byte comparison of a no-op save.
 pub fn no_op_identical(original: &[u8], written: &[u8]) -> bool {
     original == written
 }
 
-/// Where a change came from in a three-way review.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// Only this side changed it.
     Local,
-    /// Only the other program changed it.
     Incoming,
-    /// Both sides made the same change.
     Agreed,
 }
 
-/// One field that can be reconciled.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldChange {
-    /// Object identity, which is its UUID.
     pub object: String,
-    /// Field name, which is the head symbol of the construct.
     pub field: String,
-    /// Value in the base.
     pub from: String,
-    /// Value to adopt.
     pub to: String,
-    /// Which side it came from.
     pub origin: Origin,
 }
 
-/// One field both sides changed differently.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldConflict {
-    /// Object identity.
     pub object: String,
-    /// Field name.
     pub field: String,
-    /// Value in the base.
     pub base: String,
-    /// Value here.
     pub local: String,
-    /// Value in the imported file.
     pub incoming: String,
 }
 
-/// The result of reviewing an imported file against its original base.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Review {
-    /// Fields that reconcile without a decision.
     pub reconciled: Vec<FieldChange>,
-    /// Fields that need a decision.
     pub conflicts: Vec<FieldConflict>,
-    /// Objects only this side added.
     pub added_local: Vec<String>,
-    /// Objects only the other program added.
     pub added_incoming: Vec<String>,
-    /// Objects one side deleted while the other changed them.
     pub removed_conflicts: Vec<String>,
 }
 impl Review {
-    /// True when the import can be adopted with no decision.
     pub fn clean(&self) -> bool {
         self.conflicts.is_empty() && self.removed_conflicts.is_empty()
     }
 }
 
-/// Review an imported file against the base it came from and the local edits
-/// made since. Fields only one side changed reconcile; fields both sides changed
-/// differently become conflicts, which is how a second incompatible move of the
-/// same placement is rejected.
 pub fn three_way(base: &Source, local: &Source, incoming: &Source) -> Review {
     let (b, l, i) = (fields(base), fields(local), fields(incoming));
     let mut review = Review::default();
@@ -1170,8 +878,6 @@ pub fn three_way(base: &Source, local: &Source, incoming: &Source) -> Review {
     review
 }
 
-/// Every identified object and its fields, keyed by UUID. A field is the head
-/// symbol of a direct child, and its value is that child written out.
 fn fields(source: &Source) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut out: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for index in 0..source.len() {
@@ -1212,7 +918,6 @@ fn fields(source: &Source) -> BTreeMap<String, BTreeMap<String, String>> {
     out
 }
 
-/// The node index a target addresses, or `None` when the target is the file root.
 fn locate(source: &Source, target: &Target) -> std::result::Result<Option<usize>, String> {
     let find = |uuid: &str| {
         (0..source.len()).find(|index| *index != 0 && source.uuid(*index) == Some(uuid))
@@ -1256,7 +961,6 @@ fn locate(source: &Source, target: &Target) -> std::result::Result<Option<usize>
     })
 }
 
-/// The first construct inside a subtree this codec does not interpret.
 fn first_unknown(source: &Source, kind: &str, index: usize) -> Option<(String, Span)> {
     let node = source.node(index)?;
     let head = node.head().unwrap_or_default().to_string();
@@ -1274,7 +978,6 @@ fn first_unknown(source: &Source, kind: &str, index: usize) -> Option<(String, S
     None
 }
 
-/// Top-level constructs this codec interprets, per file kind.
 fn known(kind: &str, construct: &str) -> bool {
     let common = matches!(
         construct,
@@ -1359,9 +1062,6 @@ fn known(kind: &str, construct: &str) -> bool {
         }
 }
 
-/// Constructs this codec interprets inside one parent construct. The set is the
-/// union of the fields every typed construct carries; anything outside it is kept
-/// in the bytes and makes an edit to the construct that holds it read-only.
 fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
     const FIELDS: &[&str] = &[
         "uuid",
@@ -1518,7 +1218,6 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
     known(parent, construct) || known(kind, construct)
 }
 
-/// The definition of `lib_id` the sheet's `lib_symbols` carries.
 fn definition<'a>(source: &'a Source, lib_id: &str) -> Option<&'a Node> {
     let block = source.child_named(0, "lib_symbols")?;
     source
@@ -1528,10 +1227,6 @@ fn definition<'a>(source: &'a Source, lib_id: &str) -> Option<&'a Node> {
         .find(|node| node.text(1) == Some(lib_id))
 }
 
-/// The definition `lib_id` (`Nickname:Name`) names in the project's own symbol library, found
-/// through `sym-lib-table`, as a sheet's `lib_symbols` carries it: named `Nickname:Name` and
-/// without the library's identity. A derived symbol is refused: KiCad flattens it on placement,
-/// and this codec does not.
 fn library_definition(files: &BTreeMap<String, Source>, lib_id: &str) -> Result<Node> {
     let (nickname, name) = lib_id
         .split_once(':')
@@ -1577,7 +1272,6 @@ fn library_definition(files: &BTreeMap<String, Source>, lib_id: &str) -> Result<
     Ok(Node::List(items))
 }
 
-/// The footprint a definition names, when it names one.
 fn footprint_of(definition: &Node) -> Option<String> {
     definition
         .children("property")
@@ -1588,10 +1282,6 @@ fn footprint_of(definition: &Node) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The sheets whose `lib_symbols` carries a definition of one of `lib_ids` that differs from the
-/// one the project's own library now holds, as `(sheet, lib_id)`: each is an "update from
-/// library" pending. A sheet keeps its embedded copy until that update, as KiCad does; a lib_id
-/// the library does not hold is not listed. Files that do not parse are left out.
 pub fn differing_definitions(
     files: &BTreeMap<String, Vec<u8>>,
     lib_ids: &[String],
@@ -1623,9 +1313,6 @@ pub fn differing_definitions(
     out
 }
 
-/// A generated property needs an actual stroke size. A mounting hole has
-/// no component body to mark. Its reference remains available to editors
-/// without printing a legend across the drill.
 fn placement_property(key: &str, text: &str, layer: &str, mechanical: bool) -> Node {
     let number = |s: &str| Node::Atom(Atom::number(s));
     let mut fields = vec![
@@ -1645,7 +1332,6 @@ fn placement_property(key: &str, text: &str, layer: &str, mechanical: bool) -> N
     Node::list("property", fields)
 }
 
-/// Turn one edit into the byte rewrites that express it.
 fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Result<Vec<Rewrite>> {
     let at = |index: usize| source.where_is(index);
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
@@ -2472,9 +2158,6 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
     }
 }
 
-/// The `(reference ...)` nodes that name the placed symbol `node`: one per path of its own
-/// `(instances (project ... (path ... (reference ...))))`, and one per legacy root
-/// `(symbol_instances (path ".../<uuid>" (reference ...)))` entry that ends at it.
 fn reference_nodes(source: &Source, node: usize) -> Vec<usize> {
     let mut found = Vec::new();
     for instances in source.children_named(node, "instances") {
@@ -2501,7 +2184,6 @@ fn reference_nodes(source: &Source, node: usize) -> Vec<usize> {
     found
 }
 
-/// The rewrites of [`Change::RenameReference`] on the placed symbol `node`.
 fn rename_reference(source: &Source, node: usize, reference: &str) -> Result<Vec<Rewrite>> {
     let at = |index: usize| source.where_is(index);
     let symbol = source
@@ -2572,10 +2254,6 @@ fn rename_reference(source: &Source, node: usize, reference: &str) -> Result<Vec
     Ok(ops)
 }
 
-/// The project name and sheet instance path a new `(instances ...)` entry must
-/// name. Both are taken from the sheet being written into: the path from its own
-/// `(uuid ...)`, the project from whatever its existing placements already say,
-/// falling back to the file's own stem for a sheet that has no placements yet.
 fn sheet_identity(source: &Source) -> (String, String) {
     let path = match source.uuid(0) {
         Some(uuid) => format!("/{uuid}"),
@@ -2602,9 +2280,6 @@ fn sheet_identity(source: &Source) -> (String, String) {
     (project, path)
 }
 
-/// The KiCad layer facing the other way: `F.Cu` and `B.Cu`, `F.Mask` and `B.Mask`, and every
-/// other `F.`/`B.` pair. A wildcard such as `*.Cu` and a side-less layer such as `Edge.Cuts`
-/// mean the same on either face and are returned unchanged.
 pub fn opposite_layer(layer: &str) -> String {
     match layer.split_once('.') {
         Some(("F", rest)) => format!("B.{rest}"),
@@ -2613,11 +2288,9 @@ pub fn opposite_layer(layer: &str) -> String {
     }
 }
 
-/// Exact millimetre text with its sign reversed; `0` stays `0`.
 fn negated_mm(text: &str, whence: &str) -> Result<String> {
     Ok(nm_to_mm(-mm_to_nm(text, whence)?))
 }
-/// Exact degree text with its sign reversed, normalised into `[0, 360)`.
 fn negated_deg(text: &str, whence: &str) -> Result<String> {
     let mdeg = crate::kicad::deg_to_mdeg(text, whence)?;
     Ok(mdeg_to_deg(
@@ -2625,10 +2298,6 @@ fn negated_deg(text: &str, whence: &str) -> Result<String> {
     ))
 }
 
-/// Mirror one `(at x y [angle])` about the board plane: `x` keeps its exact source text, `y`
-/// changes sign and the angle, when the construct states one, is negated. The field count is
-/// kept, so a construct that wrote no angle still writes none and flipping twice is exact. A
-/// `by` other than zero turns the mirrored angle that much further, written always.
 fn mirrored_at(source: &Source, node: usize, whence: &str, by: i32) -> Result<Node> {
     let items = source
         .node(node)
@@ -2657,8 +2326,6 @@ fn mirrored_at(source: &Source, node: usize, whence: &str, by: i32) -> Result<No
     Ok(Node::list("at", fields))
 }
 
-/// The angle an `(at x y [angle] [unlocked])`'s `items` state, in millidegrees (zero when none),
-/// and the index of the first field after it.
 fn held_angle(items: &[Node], whence: &str) -> Result<(i32, usize)> {
     match items.get(3) {
         Some(Node::Atom(angle)) if angle.text() != "unlocked" => {
@@ -2668,9 +2335,6 @@ fn held_angle(items: &[Node], whence: &str) -> Result<(i32, usize)> {
     }
 }
 
-/// One `(at x y [angle])` of a pad or a text inside a placement turned `by` further, the angle
-/// written always: inside a board that angle is the one on the board, which a turn of the
-/// placement turns with it (see [`turned`]). The position, in the footprint's frame, stays.
 fn turned_at(source: &Source, node: usize, by: i32, whence: &str) -> Result<Node> {
     let items = source
         .node(node)
@@ -2690,7 +2354,6 @@ fn turned_at(source: &Source, node: usize, by: i32, whence: &str) -> Result<Node
     Ok(Node::list("at", fields))
 }
 
-/// The rewrites that turn every pad and text of placement `node` by `by` on the face it is on.
 fn turn_items(source: &Source, node: usize, by: i32) -> Result<Vec<Rewrite>> {
     let mut ops = Vec::new();
     if by == 0 {
@@ -2716,10 +2379,6 @@ fn turn_items(source: &Source, node: usize, by: i32) -> Result<Vec<Rewrite>> {
     Ok(ops)
 }
 
-/// Mirror a `(head x y ...)` coordinate about the board plane: `x` keeps its exact source text,
-/// `y` changes sign, and any further field is kept exactly as written. The field count is kept,
-/// so flipping twice is exact. Used for every local point a footprint states — `start`, `mid`,
-/// `end`, `center`, a polygon's `xy`, a drill `offset` and a trapezoid's `rect_delta`.
 fn mirrored_xy(source: &Source, node: usize, whence: &str) -> Result<Node> {
     let current = source
         .node(node)
@@ -2745,8 +2404,6 @@ fn mirrored_xy(source: &Source, node: usize, whence: &str) -> Result<Node> {
     Ok(Node::list(&head, fields))
 }
 
-/// A `(layer ...)` whose name faces the other way. Any further token, such as the `knockout`
-/// flag a text layer may carry, is kept exactly as written.
 fn mirrored_layer(source: &Source, node: usize, whence: &str) -> Result<Node> {
     let items = source
         .node(node)
@@ -2766,12 +2423,6 @@ fn mirrored_layer(source: &Source, node: usize, whence: &str) -> Result<Node> {
     Ok(Node::list("layer", fields))
 }
 
-/// A [`Rewrite::Replace`] of a node that shares its line with the construct that opened it.
-///
-/// `Replace` writes its replacement behind the indentation of the line the node starts on, so
-/// rewriting a node that opens its own line would write that indentation a second time and the
-/// next flip a third. Flipping twice returns the file byte for byte, so a field that owns its
-/// line is refused by name instead of reflowed.
 fn inline(source: &Source, node: usize, with: Node, construct: &str) -> Result<Rewrite> {
     let span = source
         .span(node)
@@ -2794,27 +2445,12 @@ fn inline(source: &Source, node: usize, with: Node, construct: &str) -> Result<R
     Ok(Rewrite::Replace { node, with })
 }
 
-/// How back-side text is marked in a `(justify ...)` list.
 const MIRROR: &str = "mirror";
 
-/// A fragment spliced in place of a node exactly as written. The writer emits a bare symbol
-/// atom verbatim, which is how a sibling is inserted beside a construct without reflowing the
-/// line they share; the whole file is re-parsed before any of it is committed.
 fn verbatim(text: String) -> Node {
     Node::Atom(Atom::symbol(text))
 }
 
-/// The rewrites that move one text construct between the two faces: back-side text carries
-/// `mirror` in its `(justify ...)`, front-side text does not. The reference board shows it —
-/// R1 and R2 on `B.Cu` justify their reference and value `mirror`, J1 on `F.Cu` does not.
-/// `text` is any construct that holds an `(effects ...)`: a footprint `property` or an
-/// `fp_text`.
-///
-/// Every way of adding the marker is reversed exactly by the way of removing it. A marker added
-/// beside an existing field is deleted from the line they share; an `(effects ...)` added as a
-/// new last child is deleted with the line it opened, which is why removing the marker from an
-/// `(effects ...)` that holds nothing else deletes the whole construct rather than leaving an
-/// empty one behind.
 fn flip_text(source: &Source, text: usize, to_back: bool) -> Result<Vec<Rewrite>> {
     let marker = || Node::list("justify", vec![Node::Atom(Atom::symbol(MIRROR))]);
     let Some(effects) = source.child_named(text, "effects") else {
@@ -2895,8 +2531,6 @@ fn flip_text(source: &Source, text: usize, to_back: bool) -> Result<Vec<Rewrite>
     }
 }
 
-/// Footprint children a flip leaves exactly as they are: identity, binding, flags and the
-/// process settings, none of which states a side or a local coordinate.
 const FLIP_NEUTRAL: &[&str] = &[
     "uuid",
     "path",
@@ -2926,16 +2560,9 @@ const FLIP_NEUTRAL: &[&str] = &[
     "net_tie_pad_groups",
     "duplicate_pad_numbers_are_jumpers",
 ];
-/// Children of a footprint graphic or a pad primitive that a flip leaves exactly as they are:
-/// the stroke, the fill, the identity and the flags, none of which states a side, a local
-/// coordinate or an angle.
 const GRAPHIC_NEUTRAL: &[&str] = &[
     "uuid", "tstamp", "stroke", "width", "fill", "locked", "unlocked", "hide",
 ];
-/// Pad children a flip leaves exactly as they are. A drill is a hole through the board, so its
-/// size is the same from either face; only its offset from the pad centre follows the mirror.
-/// `options` states the anchor shape and the clearance mode of a custom pad, neither of which
-/// names a side, a coordinate or an angle.
 const PAD_NEUTRAL: &[&str] = &[
     "uuid",
     "net",
@@ -2961,45 +2588,6 @@ const PAD_NEUTRAL: &[&str] = &[
     "zone_layer_connections",
 ];
 
-/// The rewrites that flip the placement at `node` onto `side`, every pad and text turned `by`
-/// further past the mirror (zero for a plain flip, whose placement angle is the negated one).
-///
-/// KiCad stores a back-side placement with the mirror already applied to its contents, so the
-/// flip is a transform of the stored bytes and nothing has to be guessed: every local y changes
-/// sign, every local angle is negated, every layer becomes the one facing the other way, and
-/// back-side text carries `(justify mirror)`.
-///
-/// The reference board states the whole transform. `Ailuros.pretty/R_Test.kicad_mod` draws pad
-/// 2 at (0, -2.54) on `F.Cu`, `F.Paste` and `F.Mask`, with `Reference` at (0, 2) on `F.SilkS`
-/// and `Value` at (0, -4.54) on `F.Fab`. The same footprint placed as R1 on `B.Cu` in
-/// `divider.kicad_pcb` carries pad 2 at (0, 2.54) on `B.Cu`, `B.Paste` and `B.Mask`, with
-/// `Reference` at (0, -2) on `B.SilkS` and `Value` at (0, 4.54) on `B.Fab`, each justified
-/// `mirror`. Every y is the negative of the library's and every layer is its opposite.
-///
-/// Silkscreen, courtyard, fabrication and assembly geometry takes the same transform as the
-/// copper: `fp_line`, `fp_rect` and `fp_circle` mirror their `start`, `end` and `center`;
-/// `fp_arc` mirrors its `start`, `mid` and `end`, which is the whole arc, because a three-point
-/// arc states no winding and no angle of its own — the only fields this grammar gives it are
-/// those three points, a stroke and a layer, so reflecting the points reflects the arc exactly
-/// and the legacy centre-and-`(angle ...)` spelling is refused by name instead; `fp_poly`
-/// mirrors every vertex; and `fp_text` mirrors its anchor, negates its angle and takes the
-/// `(justify mirror)` marker of the face it lands on.
-///
-/// A construct this codec keeps but cannot transform makes the flip a refusal naming it and
-/// where it sits, exactly as the codec refuses elsewhere: its geometry would otherwise stay on
-/// the face the placement just left. `(zone ...)` and `(group ...)` reach objects outside the
-/// footprint, which this codec keeps without interpreting, so both are refused by name.
-///
-/// `(model ...)` is **carried through unchanged**, because that is what the tool that owns this
-/// format does. In KiCad 10.0.0 (`pcbnew/footprint.cpp`) `FOOTPRINT::Flip` transforms the
-/// position, the layer, the orientation, the fields, the pads, the zones, the drawings and the
-/// points, and never reads `Models()`; neither does `FOOTPRINT::Move` or `FOOTPRINT::Rotate`.
-/// The one member function that adjusts a model offset is `FOOTPRINT::MoveAnchorPosition`, and
-/// it does so precisely because moving the anchor redefines the frame the offset is measured
-/// in. A model's offset and turn are therefore stated once, relative to the footprint's own
-/// anchor, and the face is applied by whatever renders the board rather than written into the
-/// file. Rewriting them on a flip would make this codec disagree with KiCad on a field KiCad
-/// deliberately leaves alone.
 fn flip(source: &Source, node: usize, side: Side, by: i32) -> Result<Vec<Rewrite>> {
     let at = |index: usize| source.where_is(index);
     let to_back = side == Side::Back;
@@ -3041,10 +2629,6 @@ fn flip(source: &Source, node: usize, side: Side, by: i32) -> Result<Vec<Rewrite
     Ok(ops)
 }
 
-/// The rewrites that mirror one footprint graphic, one footprint property or one pad primitive:
-/// every local point changes the sign of its y, an `(at ...)` angle is negated with it, a
-/// `(layer ...)` becomes the one facing the other way and a text takes or drops its
-/// `(justify mirror)`. A pad primitive states no layer, so it simply has none to map.
 fn flip_graphic(
     source: &Source,
     item: usize,
@@ -3112,12 +2696,9 @@ fn flip_graphic(
     Ok(ops)
 }
 
-/// The two chamfered corners a mirror about the pad's x axis exchanges, and nothing else: the
-/// left and right halves of the pad are untouched by a flip about the board plane.
 const CHAMFER_PAIRS: &[(&str, &str)] =
     &[("top_left", "bottom_left"), ("top_right", "bottom_right")];
 
-/// The name of the corner `corner` becomes under a mirror about the pad's x axis.
 fn mirrored_corner(corner: &str) -> Option<&'static str> {
     CHAMFER_PAIRS.iter().find_map(|(top, bottom)| {
         if corner == *top {
@@ -3130,14 +2711,6 @@ fn mirrored_corner(corner: &str) -> Option<&'static str> {
     })
 }
 
-/// The rewrites that mirror one pad: its centre's y and its own angle change sign, its layer
-/// set becomes the facing one, and its drill offset follows the mirror. The hole itself is
-/// unchanged: it passes through the board and is the same hole from either face.
-///
-/// A custom pad's `(primitives ...)` are local geometry in the pad's own frame, so each one
-/// takes the same mirror as a footprint graphic; a trapezoid's `(rect_delta x y)` is a local
-/// difference, so its y changes sign; and a `(chamfer ...)` names corners, so a mirror about
-/// the pad's x axis exchanges its top and bottom names.
 fn flip_pad(source: &Source, pad: usize, by: i32) -> Result<Vec<Rewrite>> {
     let at = |index: usize| source.where_is(index);
     let node = source
@@ -3262,10 +2835,6 @@ fn side_prefix(side: Side) -> &'static str {
     }
 }
 
-/// The source a file the change set creates starts from. Only a creating change may name a file
-/// the project does not carry, and every edit of that file must agree on what it is: symbols
-/// added to a new library, one footprint as its own file, or the `Ailuros` nickname in a new
-/// table.
 fn created(name: &str, group: &[&Edit]) -> Result<Source> {
     let refuse = |why: &str| format!("{name}: the change set names a file that is not open; {why}");
     let stem = name.rsplit('/').next().unwrap_or(name);
@@ -3337,7 +2906,6 @@ fn fresh(source: &Source, uuid: &str, construct: &str) -> Result<()> {
     Ok(())
 }
 
-/// `node` with every `(uuid ...)` inside it replaced by the next identity `minted` gives.
 fn renewed(node: &Node, minted: &mut Identities) -> Node {
     match node {
         Node::Atom(_) => node.clone(),
@@ -3348,9 +2916,6 @@ fn renewed(node: &Node, minted: &mut Identities) -> Node {
     }
 }
 
-/// `item` with its own `(at x y φ)` turned `by` further. Inside a board a pad's and a text's angle
-/// is their angle on the board, which includes the placement's, while a graphic's points stay in
-/// the footprint's unturned frame (see [`crate::kicad::layout`]). A trailing `unlocked` stays.
 fn turned(item: Node, by: i32, whence: &str) -> Result<Node> {
     let mut parts = match item {
         Node::List(parts) if by != 0 => parts,
@@ -3377,13 +2942,6 @@ fn turned(item: Node, by: i32, whence: &str) -> Result<Node> {
     Ok(Node::List(parts))
 }
 
-/// The board form of a library footprint, for [`Change::PlaceLibraryFootprint`]: the library's
-/// own items in their own order behind the placement's name, face, identity and anchor, with the
-/// `Reference` and `Value` texts, the symbol path after the last property and each named pad's
-/// net. What a library file states about itself (`version`, `generator`, `tedit`) and what the
-/// placement states anew (`layer`, `uuid`, `at`, `path`) are not copied. Built on the front and
-/// flipped onto the back by [`flip`] on a one-line scratch copy, so both faces come from one
-/// mirror.
 fn library_placement(board: &Source, change: &Change) -> Result<Node> {
     let Change::PlaceLibraryFootprint {
         text,
@@ -3510,7 +3068,6 @@ fn library_placement(board: &Source, change: &Change) -> Result<Node> {
     Ok(scratch.root().clone())
 }
 
-/// Check one reopened file against the edit that produced it.
 fn verify(
     source: &Source,
     edit: &Edit,

@@ -1,5 +1,3 @@
-//! Presentation states and composition models shared by the Canvas and Karma.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -86,7 +84,6 @@ pub enum ComponentState {
 }
 
 impl ComponentState {
-    /// Returns the stable wire discriminator.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Record { .. } => "record",
@@ -101,11 +98,6 @@ impl ComponentState {
         }
     }
 
-    /// Checks the limits and required fields of this presentation.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an invalid reference, unsupported setting, or invalid composition.
     pub fn validate(&self) -> Result<(), String> {
         match self {
             Self::Record { record, .. } if !valid_record_reference(record) => {
@@ -154,11 +146,6 @@ impl ComponentState {
         }
     }
 
-    /// Visits this state and then its nested parts in depth-first order.
-    ///
-    /// # Errors
-    ///
-    /// Stops at the first error returned by the visitor and propagates it unchanged.
     pub fn visit<'a>(
         &'a self,
         visitor: &mut impl FnMut(&'a Self) -> Result<(), String>,
@@ -179,7 +166,6 @@ fn valid_record_reference(reference: &str) -> bool {
         && !reference.chars().any(char::is_control)
 }
 
-/// Identifies the slot and state of a presented component.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Presentation {
     pub slot: String,

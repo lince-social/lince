@@ -1,7 +1,3 @@
-//! The view owns capture, enrollment and playback runs. Receipts and validated transcripts
-//! are their only results in Content; PCM and local wake references stay in the Program.
-//! Settings → Voice ([`mount`]) sets devices, dictation, Hey Fiote and spoken replies; listening
-//! and dictating start and stop in the conversation (+ in a thread), never there.
 use super::settings::parts::{
     Choice, Choices, Chosen, Step, action, action_named, buttons, combo, download,
     download_titled, field, guard,
@@ -64,11 +60,8 @@ pub(super) struct State {
     pub(super) recovery: Option<Value>,
     pub(super) recovered: Option<String>,
     pub(super) summary: Value,
-    /// The devices were listed since Voice opened: opening Microphone or Speaker lists them once.
     scanned: bool,
-    /// Wake examples recorded and not saved.
     examples: u8,
-    /// The next folder chosen for a model is dictation's local model, not the decision model.
     speech_import: bool,
 }
 #[derive(Default)]
@@ -93,20 +86,15 @@ enum VoiceJob {
 }
 
 impl Panel {
-    /// Listening routes requests with the local decision model when the person chose that for
-    /// Automatic (Settings → Threads).
     pub(super) fn sync_routing(&self, w: &World) {
         let local = w
             .peek(self.defaults)
             .is_some_and(|d| d["automatic"] == "local");
         self.voice.borrow_mut().routing = local;
     }
-    /// Whether a voice conversation listens in this view now.
     pub(super) fn listening(&self) -> bool {
         self.jobs.listening.get().is_some()
     }
-    /// Starts a voice conversation in the shown thread, listening as Settings → Voice says
-    /// (`defaults["listen"]`: Addressed, Wake or Model) and routing as Settings → Threads says.
     pub(super) fn start_conversation(self: &Rc<Self>, w: &mut World) {
         let mode = w
             .peek(self.defaults)
@@ -126,8 +114,6 @@ impl Panel {
         );
         w.notify(self.voice_changed.id);
     }
-    /// Leaving a page that records: a microphone check or a wake recording stops, a model
-    /// operation stops, and examples not saved are discarded. A voice conversation goes on.
     pub(super) fn leave_voice(&self, w: &mut World) {
         self.stop_sample(w);
         {
@@ -337,8 +323,6 @@ impl Panel {
         self.jobs.setup.set(Some(id));
         self.track(w, id, VoiceJob::Setup);
     }
-    /// Asks what the speech models, the endpoint and the wake reference are, saying nothing
-    /// unless it fails: a page that opens asks this.
     fn inspect_speech(self: &Rc<Self>, w: &mut World) {
         if self.jobs.setup.get().is_some() {
             return;
@@ -408,7 +392,6 @@ impl Panel {
     }
 }
 
-/// A model's state, as its download row says it, and what the row offers now.
 fn model_state(m: &Value) -> (Arc<str>, Step) {
     let mb = |b: &Value| b.as_u64().unwrap_or(0).div_ceil(1_048_576);
     if m.is_null() {
@@ -437,7 +420,6 @@ fn model_state(m: &Value) -> (Arc<str>, Step) {
     }
 }
 
-/// A download row's state: while a model operation runs, what it says and Cancel.
 fn row_state(p: &Panel, w: &mut World, key: &str) -> (Arc<str>, Step) {
     w.get(p.voice_changed);
     let said = w.get(p.voice_status);
@@ -452,8 +434,6 @@ fn row_state(p: &Panel, w: &mut World, key: &str) -> (Arc<str>, Step) {
     model_state(&p.voice.borrow().summary[key])
 }
 
-/// Files chosen for Hey Fiote's reference, the English voice or a decision model go where
-/// they were asked for, while a settings page that asks for them is open.
 pub(super) fn picks(p: &Rc<Panel>, w: &mut World) {
     let panel = p.clone();
     w.on_shell(Rc::new(move |w, event| match event {
@@ -499,9 +479,6 @@ pub(super) fn picks(p: &Rc<Panel>, w: &mut World) {
     }));
 }
 
-/// Settings → Voice: devices, dictation, Hey Fiote and spoken replies, under the page's `top`
-/// (its title and what it says). Nothing here starts listening or dictating; leaving discards
-/// examples that were not saved.
 pub(super) fn mount(p: &Rc<Panel>, w: &mut World, top: NodeIdx, body: NodeIdx) {
     guard(w, body);
     status_line(w, top, "Voice status", p.voice_status);
@@ -516,8 +493,6 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, top: NodeIdx, body: NodeIdx) {
     w.on_cleanup(move |w| panel.leave_voice(w));
 }
 
-/// Microphone and Speaker: opening either lists the devices once, and its list fills in as they
-/// are found. Both checks are explicit and stop when the page closes.
 fn devices(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Devices");
     for output in [false, true] {
@@ -612,8 +587,6 @@ fn devices(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     );
 }
 
-/// Asks the dictation service to run on this computer or on the saved endpoint, or to save the
-/// endpoint; says what it answered and asks for the page's state again.
 fn dictate_setting(p: &Rc<Panel>, w: &mut World, said: Signal<Arc<str>>, op: dictating::Operation) {
     let id = lince_media_components::request(w, p.item, lince_media_components::Request::Speech(op));
     w.set(said, "Saving…".into());
@@ -634,8 +607,6 @@ fn dictate_setting(p: &Rc<Panel>, w: &mut World, said: Signal<Arc<str>>, op: dic
     });
 }
 
-/// Dictation: on this computer, with the chosen model's download row, or a saved endpoint, with
-/// its address, model, key and Allow cloud transcription. Dictating starts from + in a thread.
 fn dictation(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Dictation");
     let panel = p.clone();
@@ -677,7 +648,6 @@ fn dictation(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     status_line(w, s, "Dictation status", said);
 }
 
-/// Dictation on this computer: which model, and its one download row.
 fn on_this_computer(p: &Rc<Panel>, w: &mut World, local: NodeIdx, summary: Memo<Value>) {
     let value = line(w, local, "Model");
     const MODELS: [(&str, &str); 3] = [
@@ -735,8 +705,6 @@ fn on_this_computer(p: &Rc<Panel>, w: &mut World, local: NodeIdx, summary: Memo<
     );
 }
 
-/// Dictation with a saved endpoint: its address, model and key, and Allow cloud transcription,
-/// because audio leaves this computer.
 fn saved_endpoint(
     p: &Rc<Panel>,
     w: &mut World,
@@ -814,8 +782,6 @@ fn saved_endpoint(
     );
 }
 
-/// Hey Fiote: recorded examples, 0 of 3, with Record, Save and Discard; a reference to import,
-/// check or clear; and what listening waits for.
 fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Wake phrase");
     note(
@@ -963,8 +929,6 @@ fn replies(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     );
 }
 
-/// The local model that decides where a request goes when the person chooses Automatic
-/// (Settings → Threads): which one, and its download row.
 pub(super) fn decision(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     picks(p, w);
     let value = line(w, parent, "Local model");

@@ -1,5 +1,3 @@
-//! Conditions that select rows, including exact-decimal comparisons.
-
 use nucleus::{
     DecimalValue,
     projection::{RollingWindow, Window},

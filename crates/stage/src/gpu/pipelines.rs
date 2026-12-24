@@ -1,20 +1,3 @@
-//! The closed set of pipelines (design: G6, `02h` decision 7), created by Prep in two steps.
-//!
-//! Per target colour format: the ubershader for every instanced-quad primitive, the procedural
-//! canvas background, the ubershader of spatial views and the world-layer blit; and the world
-//! passes. Nothing on the frame path creates a pipeline.
-//!
-//! **Start-up (DR-24) and first use (DR-82).** The first frame needs only the flat ubershader and
-//! the background, for the host's formats: Prep creates those before the first frame. A late step,
-//! on a thread of its own, makes DR-30's edge and rect pipelines while the first frames are drawn.
-//! What a 2D session never uses is made on first use, by a step of its own: the world passes with
-//! the spatial ubershader and the blit when a World first appears ([`PipelineSet::want_world`]),
-//! the capture formats that are not the host's when a capture is first asked for
-//! ([`PipelineSet::want_capture`]). The Stage takes over what a step made
-//! ([`PipelineSet::poll_late`]); an output with a spatial view waits for the World's step a period
-//! at a time; a capture into a format not made yet fails its frame, which is retried. Every step
-//! goes through the persisted pipeline cache (`gpu::cache`), saved when it is done.
-
 use super::device::DeviceShared;
 use super::frame::GridParams;
 use super::shaders::ShaderSet;
@@ -24,18 +7,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 
-/// Pipelines for one colour format. A pipeline the late step has not made yet is null.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FormatPipelines {
     pub format: vk::Format,
     pub prims: vk::Pipeline,
     pub grid: vk::Pipeline,
-    /// The ubershader of spatial views (C5's specialisation).
     pub spatial: vk::Pipeline,
-    /// WorldBlit and OverBlit: premultiplied over.
     pub blit: vk::Pipeline,
-    /// The flat ubershader specialised to the edge stream and to the proxy stream (DR-30); null
-    /// until the late step made them, when `prims` draws those commands too.
     pub edges: vk::Pipeline,
     pub rects: vk::Pipeline,
 }
@@ -65,8 +43,6 @@ impl FormatPipelines {
         ]
     }
 
-    /// The pipeline for a command of `class` (`DrawCmd::class`): its specialised one once it
-    /// exists, else the general one.
     pub(crate) fn for_class(&self, class: crate::scene::types::CmdClass) -> vk::Pipeline {
         use crate::scene::types::CmdClass;
         let p = match class {
@@ -82,7 +58,6 @@ impl FormatPipelines {
     }
 }
 
-/// What the late Prep step made. Destroys its pipelines unless they were taken over.
 struct LateSet {
     shared: Arc<DeviceShared>,
     by_format: Vec<FormatPipelines>,
@@ -104,49 +79,34 @@ impl Drop for LateSet {
     }
 }
 
-/// What a step after the first frame makes (DR-24, DR-82).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
-    /// DR-30's edge and rect pipelines for the host's formats: at start, in every session.
     Flat = 0,
-    /// The world passes, and the spatial ubershader and the blit for the host's formats: when a
-    /// World first appears.
     World = 1,
-    /// Every pipeline of the capture formats that are not the host's: when a capture is first
-    /// asked for.
     Capture = 2,
 }
 
 const STEPS: [Step; 3] = [Step::Flat, Step::World, Step::Capture];
 
-/// The first frame's SPIR-V (the flat ubershader's and the background's vertex and fragment
-/// stages): a capture format's flat pipelines are made from it (DR-82).
 type FlatSpirv = (Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>);
 
-/// A step while it runs.
 struct Late {
     step: Step,
     rx: mpsc::Receiver<GpuResult<LateSet>>,
     join: Option<std::thread::JoinHandle<()>>,
 }
 
-/// Every pipeline the Stage can bind.
 pub struct PipelineSet {
     shared: Arc<DeviceShared>,
     pub(crate) layout: vk::PipelineLayout,
     by_format: Vec<FormatPipelines>,
-    /// The world passes (C9): made by the late step.
     pub(crate) world: Option<super::world::WorldPipelines>,
     late: Option<Late>,
-    /// A step failed: what it was to make draws nothing (spatial views, captures in other formats).
     late_error: Option<String>,
-    /// What later steps need: the device, the persisted cache (shared with them), the host's
-    /// formats, the first frame's SPIR-V (the capture formats' flat pipelines).
     gpu: Gpu,
     cache: Arc<super::cache::PipelineCache>,
     host: Vec<vk::Format>,
     prim: Arc<FlatSpirv>,
-    /// Steps asked for, and steps done (made, or failed), by `Step`.
     wanted: [bool; 3],
     made: [bool; 3],
 }
@@ -186,8 +146,6 @@ impl Drop for Module<'_> {
 }
 
 impl PipelineSet {
-    /// Creates the first frame's pipelines for every format in `formats` and starts the late
-    /// step for the rest. Runs on the Prep thread.
     pub fn create(
         gpu: &Gpu,
         bindings: &super::bindings::SceneBindings,
@@ -287,7 +245,6 @@ impl PipelineSet {
         Ok(set)
     }
 
-    /// Starts `step` on a thread of its own.
     fn start(&mut self, step: Step) -> GpuResult<()> {
         let (tx, rx) = mpsc::channel();
         let (gpu, cache, host, prim, layout) = (
@@ -321,13 +278,10 @@ impl PipelineSet {
         Ok(())
     }
 
-    /// The World's pipelines are wanted (a World or a flat splat layer exists): their step starts
-    /// once no other runs (DR-82). Cheap when they are made or on their way.
     pub(crate) fn want_world(&mut self) {
         self.want(Step::World);
     }
 
-    /// The capture formats' pipelines are wanted (a capture was asked for, DR-82).
     pub(crate) fn want_capture(&mut self) {
         self.want(Step::Capture);
     }
@@ -339,12 +293,10 @@ impl PipelineSet {
         }
     }
 
-    /// Whether the World's step is done (made, or failed: then nothing of the World is drawn).
     pub(crate) fn world_made(&self) -> bool {
         self.made[Step::World as usize]
     }
 
-    /// What a step made, taken over: its pipelines fill the ones this set does not have yet.
     fn take_over(&mut self, mut made: LateSet) {
         for fp in std::mem::take(&mut made.by_format) {
             match self.by_format.iter_mut().find(|p| p.format == fp.format) {
@@ -373,9 +325,6 @@ impl PipelineSet {
         }
     }
 
-    /// Takes over what a step made, once it is done, and starts the next step asked for. Returns
-    /// whether every step asked for is done (made, or failed: nothing more will come). Cheap while
-    /// one runs: one channel poll.
     pub(crate) fn poll_late(&mut self) -> bool {
         if let Some(late) = self.late.as_mut() {
             let got = match late.rx.try_recv() {
@@ -410,13 +359,10 @@ impl PipelineSet {
         true
     }
 
-    /// Why the late step failed, if it did.
     pub fn late_error(&self) -> Option<&str> {
         self.late_error.as_deref()
     }
 
-    /// Makes every step's pipelines and blocks until they exist (tests and components that need every
-    /// pipeline at once).
     pub fn wait_late(&mut self) {
         self.wanted = [true; 3];
         loop {
@@ -435,8 +381,6 @@ impl PipelineSet {
         self.by_format.iter().copied().find(|p| p.format == format)
     }
 
-    /// Whether a capture pass can be recorded in every capture format (the late step made the
-    /// formats that are not the host's).
     pub(crate) fn capture_ready(&self) -> bool {
         super::capture::CAPTURE_VK_FORMATS.iter().all(|&f| {
             self.for_format(f)
@@ -444,9 +388,6 @@ impl PipelineSet {
         })
     }
 
-    /// Whether a backdrop pass and the blits of its image can be recorded in `format` (render's
-    /// DR-112): the flat pipelines of the format and its blit, which the World's step makes
-    /// (`want_world`).
     pub(crate) fn backdrop_ready(&self, format: vk::Format) -> bool {
         self.for_format(format).is_some_and(|p| {
             p.prims != vk::Pipeline::null()
@@ -456,9 +397,6 @@ impl PipelineSet {
     }
 }
 
-/// The pipelines of `step` (DR-24, DR-82): DR-30's edge and rect pipelines for the host's formats
-/// (`Flat`); the world passes, the spatial ubershader and the blit for the host's formats
-/// (`World`); every pipeline of the capture formats that are not the host's (`Capture`).
 fn make_step(
     gpu: &Gpu,
     layout: vk::PipelineLayout,

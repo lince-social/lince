@@ -1,5 +1,3 @@
-//! Corrections are additional, balanced transactions. A later survey cannot
-//! edit an earlier weighing or repair an already consumed descendant in place.
 use super::{Change, Digest, Geometry, World, digest, label};
 use crate::geist::site::stock::{Boundary, Receipt};
 use serde::{Deserialize, Serialize};

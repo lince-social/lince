@@ -1,8 +1,3 @@
-//! The Physical rig page (stage 142): the B41 mechanism rig (Base, Link, Tip) mapped to two
-//! bodies with mass, limits, motors and a floor, driven by the arm's "Walk" clip retargeted to
-//! the rig. Switch between Animation, Motors and Passive and read the joint angles, the contact,
-//! each handoff's jumps; try an incompatible map and see it refused and the last valid pose
-//! recovered.
 use std::{cell::RefCell, rc::Rc};
 
 use lince_content::{
@@ -22,10 +17,8 @@ use lince_world::skin::Rig;
 
 pub const TITLE: &str = "Physical rig";
 
-/// One millisecond, ns: the half-width of the authored rate's difference.
 const MS: Time = 1_000_000;
 
-/// The world rig's joints as they stand at rest, in the rig's space.
 fn rig_joints(rig: &Rig) -> Vec<RigJoint> {
     rig.rest_world()
         .iter()
@@ -43,8 +36,6 @@ fn rig_joints(rig: &Rig) -> Vec<RigJoint> {
         .collect()
 }
 
-/// The mechanism rig with its Link turned a quarter turn about x: its hinge no longer bends in
-/// the mechanism's plane.
 fn turned_rig() -> Rig {
     let mut rig = fixture::mechanism();
     if let Some(link) = rig.joints.get_mut(1) {
@@ -89,7 +80,6 @@ impl Default for Bench {
     }
 }
 
-/// The clip's Base and Link bends at `t` (degrees) and their rates (degrees per second).
 fn sample(clip: Option<&Clip>, t: Time) -> ([f64; 2], [f64; 2]) {
     let Some(clip) = clip else {
         return ([0.0; 2], [0.0; 2]);

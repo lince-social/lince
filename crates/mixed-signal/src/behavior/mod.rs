@@ -1,37 +1,3 @@
-//! `ailuros.behavior/1`: the data-only declarative component-behavior profile.
-//!
-//! A definition is UTF-8 JSON. It knows its own external terminals, private
-//! nodes, typed inputs and elements, and nothing else: the sheet owns the
-//! connections between components, and the selected variant owns the terminal
-//! map this profile is validated against. Keep this source profile distinct
-//! from [`crate::dialect`]'s `lince-mixed-signal/1` and `spice-passive/1`
-//! readers; a document is admitted only through the explicit schema and
-//! evaluator pairing in [`admit`].
-//!
-//! The work here is three separate steps, so a document that fails one stays
-//! inspectable after it:
-//!
-//! 0. [`inspect`] reads only what a document says it is — schema, model id,
-//!    revision, interface and evaluator — without admitting it, so a version
-//!    this reader refuses is preserved for a builder to inspect rather than
-//!    lost behind a refusal.
-//! 1. [`parse`] reads the bytes. Duplicate keys are refused over the raw bytes,
-//!    because `serde_json` keeps the last of two equal keys without complaint.
-//! 2. [`Definition::check`] validates against [`Limits`] before anything is
-//!    expanded or allocated: duplicate identifiers, dangling pin references,
-//!    unknown operators, primitives, units, inputs and tables, dimensional
-//!    agreement, non-finite values and every per-definition budget.
-//! 3. [`Definition::expand`] lowers one occurrence to solver elements with a
-//!    map back from every element to its occurrence and model field, and
-//!    [`Definition::evaluate`] produces one atomic batch of new models from one
-//!    revision of the inputs.
-//!
-//! **Parsing is pure.** A declarative model carries no scripts, no dynamic
-//! library paths, no network access and no unbounded loops: every traversal
-//! here is bounded by [`Limits`], and the primitive graph has no sub-model
-//! references, so recursion is structurally impossible rather than merely
-//! refused. Opening a project never executes an imported model — expansion and
-//! evaluation happen only when a caller asks for a study.
 pub mod compose;
 pub mod curve;
 pub mod sweep;
@@ -53,29 +19,19 @@ use serde::{Deserialize, Deserializer};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-/// The only schema this reader admits.
 pub const SCHEMA: &str = "ailuros.behavior/1";
-/// The numerical engines this profile may name. The identifier pins the target
-/// engine and its version; an unknown one is preserved for inspection, never
-/// run against a substitute.
 pub const EVALUATORS: [&str; 1] = [EVALUATOR];
 
-/// Proposed per-definition caps (Behavior.lingua, "First reader and limits").
 pub const MAX_DOCUMENT_BYTES: usize = 128 * 1024;
 pub const MAX_PORTS: usize = 32;
-/// Parameters and controls together.
 pub const MAX_INPUTS: usize = 8;
 pub const MAX_ELEMENTS: usize = 256;
 pub const MAX_PRIVATE_NODES: usize = 256;
 pub const MAX_NESTING: usize = 16;
-/// The solver's native per-group limits. A branch current uses an unknown too.
 pub const MAX_GROUP_UNKNOWNS: usize = 512;
 pub const MAX_GROUP_ELEMENTS: usize = 4096;
-/// The longest identifier admitted for a port, node, element or input.
 pub const MAX_NAME_BYTES: usize = 64;
 
-/// Every budget this reader applies, overridable so a test can inject small
-/// limits and check exactly at and one beyond each.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
     pub document_bytes: usize,
@@ -103,9 +59,6 @@ impl Default for Limits {
     }
 }
 
-/// A typed numeric input. SI on disk; a dimensionless ratio declares unit `1`.
-/// A missing `default` is a required input with no default, which stays
-/// unresolved until something supplies it and never reads as zero.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ParameterSpec {
@@ -114,16 +67,10 @@ pub struct ParameterSpec {
     pub max: f64,
     #[serde(default)]
     pub default: Option<f64>,
-    /// If present, the parameter reads this field of the placed symbol in
-    /// the stated unit. A bare model can still be characterized in a fixture.
     #[serde(default)]
     pub field: Option<String>,
 }
 
-/// A control the builder turns. A numeric control declares its range and
-/// initial value; a boolean control declares a boolean initial value. A timed
-/// control starts at that initial value and holds each accepted setting until
-/// the next event.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ControlSpec {
     Numeric {
@@ -150,9 +97,6 @@ struct RawControl {
 }
 
 impl<'de> Deserialize<'de> for ControlSpec {
-    /// One shape or the other, never a silent mixture: a numeric control states
-    /// a unit, a range and a numeric initial value, and a boolean control
-    /// states a boolean initial value alone.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = RawControl::deserialize(deserializer)?;
         match (raw.unit, raw.min, raw.max, &raw.initial) {
@@ -179,22 +123,15 @@ impl<'de> Deserialize<'de> for ControlSpec {
     }
 }
 
-/// One element of the primitive graph: a registry kind, two terminals and the
-/// named fields that kind takes. `deny_unknown_fields` cannot be combined with
-/// a flattened map, so the registry is what admits a field: anything outside
-/// the kind's own list is refused by [`Definition::check`] as an unknown field.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct ElementSpec {
     pub id: String,
     pub kind: String,
-    /// Terminals in order. Positive voltage is the first relative to the
-    /// second; positive current flows from the first to the second.
     pub pins: Vec<String>,
     #[serde(flatten)]
     pub fields: BTreeMap<String, Value>,
 }
 
-/// The studies a definition declares.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Analysis {
     Dc,
@@ -227,34 +164,25 @@ impl<'de> Deserialize<'de> for Analysis {
     }
 }
 
-/// Where the content of this revision came from and what supports it.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Provenance {
     pub origin: String,
     pub validation: String,
-    /// The manifest digest that pins the source bytes, when the package has one.
     #[serde(default)]
     pub digest: Option<String>,
-    /// The terms the content may be reused under, when they are recorded.
     #[serde(default)]
     pub reuse_terms: Option<String>,
 }
 
-/// One model revision exactly as it is stored.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Definition {
-    /// Literally [`SCHEMA`].
     pub schema: String,
     pub id: String,
     pub revision: String,
-    /// The interface revision this model was written for, such as `track/1`.
     pub interface: String,
-    /// The numerical engine and version this model targets.
     pub evaluator: String,
-    /// The external terminals in order. This order is the contract: a caller
-    /// supplies one node per port in exactly this sequence.
     pub ports: Vec<String>,
     #[serde(default)]
     pub private_nodes: Option<Vec<String>>,
@@ -265,21 +193,13 @@ pub struct Definition {
     #[serde(default)]
     pub tables: BTreeMap<String, Table>,
     pub elements: Vec<ElementSpec>,
-    /// The stateful trigger declared beside the primitives, when the model has one
-    /// ([`crate::trigger`]). It is never an entry of [`REGISTRY`]: hysteresis is state, and
-    /// a list of passive elements cannot encode it.
     #[serde(default)]
     pub trigger: Option<crate::trigger::Spec>,
     pub analyses: Vec<Analysis>,
-    /// The declared validity limits, such as `{"taper":"linear"}`. They are
-    /// recorded for the Inspector, not interpreted here.
     pub limits: BTreeMap<String, String>,
     pub provenance: Provenance,
 }
 
-/// Admit a document through its explicit schema and evaluator pairing. The two
-/// existing dialects are named and refused here, so the three profiles can
-/// never be confused for one another.
 pub fn admit(schema: &str, evaluator: &str) -> Result<(), Error> {
     if schema == NATIVE_DIALECT || schema == SPICE_DIALECT {
         return Err(Error::Schema(format!(
@@ -297,14 +217,10 @@ pub fn admit(schema: &str, evaluator: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Read a definition at the default limits.
 pub fn parse(bytes: &[u8]) -> Result<Definition, Error> {
     parse_with(bytes, &Limits::default())
 }
 
-/// Read a definition, refusing a document larger than the injected cap.
-/// Reading only decodes and admits: nothing is validated against a budget and
-/// nothing is expanded, so an over-budget document stays inspectable.
 pub fn parse_with(bytes: &[u8], limits: &Limits) -> Result<Definition, Error> {
     if bytes.len() > limits.document_bytes {
         return Err(Error::Budget {
@@ -325,13 +241,6 @@ pub fn parse_with(bytes: &[u8], limits: &Limits) -> Result<Definition, Error> {
     Ok(definition)
 }
 
-/// What a model document says it is, read without admitting it.
-///
-/// A document this reader refuses — an unknown schema version, an evaluator
-/// this installation does not run, a field a later version added — is never
-/// rewritten or dropped: the project keeps its bytes, and this header is what
-/// a builder is shown of it beside the refusal. A field the document leaves
-/// out is `None`, never a guess.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Header {
     pub schema: Option<String>,
@@ -342,8 +251,6 @@ pub struct Header {
 }
 
 impl Header {
-    /// Whether this reader admits the schema and evaluator pairing the header
-    /// states, by the same rule as [`parse`].
     pub fn admitted(&self) -> Result<(), Error> {
         admit(
             self.schema.as_deref().unwrap_or_default(),
@@ -353,8 +260,6 @@ impl Header {
 }
 
 impl fmt::Display for Header {
-    /// `schema ailuros.behavior/1, model linear-track revision 1, interface
-    /// track/1, evaluator ngspice/42`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let said = |field: &Option<String>| field.clone().unwrap_or_else(|| "not stated".into());
         write!(
@@ -369,15 +274,10 @@ impl fmt::Display for Header {
     }
 }
 
-/// Read the header of a document at the default limits.
 pub fn inspect(bytes: &[u8]) -> Result<Header, Error> {
     inspect_with(bytes, &Limits::default())
 }
 
-/// Read only the header of a document: schema, model id, revision, interface
-/// and evaluator. Nothing is admitted, validated or expanded, so a version
-/// [`parse`] refuses stays inspectable. Refused only when the document is
-/// larger than the injected cap, is not JSON, or is not a JSON object.
 pub fn inspect_with(bytes: &[u8], limits: &Limits) -> Result<Header, Error> {
     if bytes.len() > limits.document_bytes {
         return Err(Error::Budget {
@@ -406,7 +306,6 @@ pub fn inspect_with(bytes: &[u8], limits: &Limits) -> Result<Header, Error> {
     })
 }
 
-/// Name the precise cause of a read failure where the shape allows it.
 fn diagnose(bytes: &[u8], error: &serde_json::Error) -> Error {
     if let Ok(serde_json::Value::Object(fields)) =
         serde_json::from_slice::<serde_json::Value>(bytes)
@@ -423,12 +322,6 @@ fn diagnose(bytes: &[u8], error: &serde_json::Error) -> Error {
     Error::Schema(error.to_string())
 }
 
-/// A raw scan for a key repeated inside one object.
-///
-/// `serde_json` keeps the last of two equal keys silently, so the bytes are
-/// walked once before the typed read. A document this scanner cannot follow is
-/// left to the typed read, which reports the syntax error precisely; only a
-/// certain duplicate is reported here.
 fn unique_keys(bytes: &[u8]) -> Result<(), Error> {
     Scan { bytes, at: 0 }.value(0, "").map(|_| ())
 }
@@ -444,8 +337,6 @@ impl Scan<'_> {
             self.at += 1;
         }
     }
-    /// The decoded contents of a JSON string, so two spellings of one key are
-    /// compared as the same key. An escape this reader cannot decode gives up.
     fn string(&mut self) -> Option<String> {
         if self.bytes.get(self.at) != Some(&b'"') {
             return None;
@@ -494,7 +385,6 @@ impl Scan<'_> {
             }
         }
     }
-    /// `Ok(true)` consumed a value, `Ok(false)` gave up, `Err` found a duplicate.
     fn value(&mut self, depth: usize, path: &str) -> Result<bool, Error> {
         if depth > expression::READER_DEPTH {
             return Ok(false);
@@ -574,7 +464,6 @@ impl Scan<'_> {
     }
 }
 
-/// A port, node, element or input identifier.
 pub(crate) fn name(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= MAX_NAME_BYTES
@@ -584,21 +473,14 @@ pub(crate) fn name(text: &str) -> bool {
 }
 
 impl Definition {
-    /// The private nodes, which are optional on disk.
     pub fn private(&self) -> &[String] {
         self.private_nodes.as_deref().unwrap_or_default()
     }
 
-    /// Every budget and every reference, before anything is expanded.
-    ///
-    /// The checks run in budget order, so an over-budget document reports which
-    /// budget it exceeded rather than failing later on a consequence of it.
     pub fn check(&self, limits: &Limits) -> Result<(), Error> {
         self.check_structure(limits, false)
     }
 
-    /// The graph editor alone can hold an empty element list. Every other
-    /// constraint is shared with the reader used at expansion.
     fn check_structure(&self, limits: &Limits, draft: bool) -> Result<(), Error> {
         admit(&self.schema, &self.evaluator)?;
         for (field, text) in [
@@ -763,9 +645,6 @@ impl Definition {
         Ok(())
     }
 
-    /// Validate the declared port order against the independent terminal map
-    /// the selected variant supplies. A swapped wiper is caught here, before
-    /// any node is connected.
     pub fn check_terminals(&self, terminals: &[&str]) -> Result<(), Error> {
         if terminals.len() != self.ports.len() {
             return Err(Error::PortOrder(format!(
@@ -784,7 +663,6 @@ impl Definition {
         Ok(())
     }
 
-    /// Every input an element reads but the document does not declare.
     pub fn missing(&self) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
         for spec in &self.elements {
@@ -798,7 +676,6 @@ impl Definition {
     }
 }
 
-/// A declared range: finite and ordered.
 fn bounds(at: &str, min: f64, max: f64) -> Result<(), Error> {
     if !min.is_finite() || !max.is_finite() {
         return Err(Error::NonFinite(at.to_string()));
@@ -814,12 +691,9 @@ fn bounds(at: &str, min: f64, max: f64) -> Result<(), Error> {
     Ok(())
 }
 
-/// Every refusal names the object and the field that failed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
-    /// The document shape, an undeclared schema or a missing required field.
     Schema(String),
-    /// One object carried the same key twice.
     DuplicateKey(String),
     DuplicateId(String),
     DanglingPin {
@@ -830,12 +704,10 @@ pub enum Error {
     UnknownPrimitive(String),
     UnknownInput(String),
     UnknownTable(String),
-    /// A unit spelling outside [`NAMED_UNITS`].
     UnknownUnit {
         at: String,
         unit: String,
     },
-    /// A field the named primitive does not take.
     UnknownField {
         element: String,
         field: String,
@@ -852,27 +724,23 @@ pub enum Error {
         max: f64,
     },
     NonFinite(String),
-    /// A required input with no default and nothing supplied.
     Unresolved(String),
     OutsideTable {
         table: String,
         at: f64,
     },
     PortOrder(String),
-    /// Which budget was exceeded, with the cap and what was found.
     Budget {
         budget: &'static str,
         limit: usize,
         found: usize,
     },
-    /// An expression deeper than the permitted number of levels.
     Nesting(usize),
     UnsupportedEvaluator(String),
     UnsupportedAnalysis(String),
     NotNumeric(String),
     NotBoolean(String),
     DivideByZero(String),
-    /// The inputs were resolved against another definition or revision.
     Stale {
         expected: String,
         found: String,

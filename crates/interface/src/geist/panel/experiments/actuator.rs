@@ -1,5 +1,3 @@
-//! Mount an exact mechanical channel offered by the bench. This editor
-//! never issues Keep or accepts a model-selected address.
 use super::*;
 use nucleus::geist::Revision;
 use std::{cell::RefCell, sync::atomic::{AtomicBool, Ordering}};

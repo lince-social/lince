@@ -1,17 +1,13 @@
-//! Shape of the published manifest schema, and the checks the typed reader adds on top of it.
-
 use lince_ailuros_package::manifest::{FORMAT, VERSION, probe_version};
 use lince_ailuros_package::{Error, FileEntry, MANIFEST_SCHEMA, Manifest, PackagePath, Role};
 use serde_json::Value;
 
-/// A digest shaped the way the schema demands, distinguished by its first character.
 fn digest(seed: char) -> String {
     let mut text = String::from(seed);
     text.push_str(&"0".repeat(63));
     text
 }
 
-/// One well-formed manifest, as text.
 fn manifest_text(files: &str, entry: &str) -> String {
     format!(
         r#"{{"entry": "{entry}", "files": [{files}], "format": "ailuros",
@@ -19,7 +15,6 @@ fn manifest_text(files: &str, entry: &str) -> String {
     )
 }
 
-/// One well-formed source entry, as text.
 fn source_text(path: &str) -> String {
     format!(
         r#"{{"path": "{path}", "role": "source", "sha256": "{}"}}"#,

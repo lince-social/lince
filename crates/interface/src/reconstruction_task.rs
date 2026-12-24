@@ -1,8 +1,3 @@
-//! A native reconstruction task owns its sealed input and fenced candidate. A late result cannot
-//! publish after cancellation, replacement or removal of the item. Every reconstruction shares
-//! one worker allowance: a run is admitted on it when asked for, or refused with the reason; its
-//! wait holds no Content job thread ([`crate::study_waiter`]); asking again on the same item
-//! supersedes the run going.
 use lince_content::{
     reactive::{RtExt, Signal},
     vocab::ItemId,
@@ -51,7 +46,6 @@ pub(crate) fn sibling(recipe: &Path, name: &str, limit: u64) -> Result<Vec<u8>, 
     }
     read(&p, limit)
 }
-/// The reconstruction worker allowance every item shares, taken for one run, or why not.
 fn hold() -> Result<Lease, String> {
     lince_laboratory::geist::worker::admission::reconstruction()
 }
@@ -87,7 +81,6 @@ fn run(op: &Operation, path: &Path, lease: Lease, cancel: &Cancel) -> Result<Vec
     }
 }
 struct Session {
-    /// The capture path of a run superseding the one going.
     runs: crate::study_waiter::Runs<String>,
     candidate: Option<(String, Vec<u8>)>,
     paths: [String; 2],
@@ -112,9 +105,6 @@ pub(crate) fn forget(w: &mut World, items: &[ItemId]) {
         })
     }
 }
-/// Admits a run on the shared allowance (or shows why not) and waits for it off the Content job
-/// threads; when it ends, its candidate is kept unless it was superseded, cancelled or released,
-/// and a run that superseded it starts.
 fn start(
     w: &mut World,
     op: &'static Operation,

@@ -1,7 +1,3 @@
-//! The laboratory interpreter executes RV32I instructions atomically.
-//! A separate platform wrapper replaces C3 peripherals and implements the
-//! selected privileged behavior from architectural state, without using
-//! the proposed core's latches, control logic or transfer helpers.
 use super::*;
 use lince_firmware_build::mcu::{self, Fault, Mcu};
 pub(super) struct Interpreter {

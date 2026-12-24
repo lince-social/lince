@@ -1,27 +1,3 @@
-//! The requirements written in the trails' Records, each tied to the one case that checks it
-//! (`05am` §2). The suite does not start unless: every document reads; every requirement in them
-//! maps to exactly one case of the suite; no mapping names a requirement that has gone from its
-//! document, repeats one, or names the wrong Record; and the first case is the mandatory Protein
-//! case.
-//!
-//! **Two documents.** [`SOURCES`] names each one with its text, so a declaration keeps the path it
-//! came from and that path travels into the report ([`report`]). Both are tied: `Lince.lingua`
-//! states three requirements, and `Ailuros.lingua` ([`AILUROS_RECORDS`], Record
-//! [`AILUROS_RECORD`]) states five. Its uid was minted by `lingua uids --write`, which is the only
-//! thing that may assign one — a uid is derived from the whole source, so it is written once and
-//! then carried, and a later edit of the document never moves it.
-//!
-//! [`PROPOSED`] is empty and stays as the seam for the next document whose Record has no uid yet:
-//! a requirement listed there is reported `proposed` rather than `tied`, its case carries no
-//! `covers` line, and [`activate_proposed`] names exactly what is missing. A partial journey is
-//! never credited to a full requirement, so the switch is always one change: the rows move into
-//! [`MAPPINGS`] with their assigned uid and the `covers` lines appear together.
-//!
-//! **Journeys.** A tied case may be only the first part of what its requirement asks
-//! ([`JOURNEYS`]): the project's round trip saves, and the case after it reopens in a new process.
-//! A selection that holds the first part without the rest after it does not start, and the report
-//! credits a requirement only when every case of its journey ran in order and passed.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -33,26 +9,19 @@ const SOURCE: &str = include_str!(concat!(
     "/../../institute/trails/Lince.lingua"
 ));
 
-/// The Ailuros Record: the document stating the five requirements of the engineering trail.
 pub const AILUROS_RECORDS: &str = "institute/trails/final/ailuros/Ailuros.lingua";
 const AILUROS_SOURCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/final/ailuros/Ailuros.lingua"
 ));
 
-/// Every document whose Records state requirements, with its text: a declaration keeps the path it
-/// was read from, so a report names the document as well as the requirement.
 pub const SOURCES: &[(&str, &str)] = &[(SOURCE_PATH, SOURCE), (AILUROS_RECORDS, AILUROS_SOURCE)];
 
-/// What `lingua` says of a Record that states a requirement without a stable UID: the document is
-/// written, the identity it would be tied under is not assigned yet.
 #[cfg(test)]
 const WITHOUT_UID: &str = "needs a stable Record UID";
 
-/// The case every selection of the suite runs first.
 pub const MANDATORY: &str = "protein_area_filter_visible_and_selectable";
 
-/// Requirement id, the Record that states it, the case that checks it.
 const MAPPINGS: &[(&str, &str, &str)] = &[
     (
         "protein-readable-text",
@@ -96,12 +65,6 @@ const MAPPINGS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// A tied case that is only the first part of its journey, then the cases that finish it, in the
-/// order they run. `ailuros_project_round_trip` saves the project and `ailuros_project_reopen`
-/// reopens it in a process of its own: [ailuros-project-format] asks for both, so the first half
-/// alone is a partial journey. The bench, unfamiliar part, lamp checkpoint and local replacement
-/// also need the offline recipient. A selection that omits a recipient or runs it out of order
-/// is refused before it starts ([`tie`]). Credit needs both cases to pass in order ([`report`]).
 const JOURNEYS: &[(&str, &[&str])] = &[
     ("ailuros_project_round_trip", &["ailuros_project_reopen"]),
     ("ailuros_native_bench", &["ailuros_native_bench_reopen"]),
@@ -110,8 +73,6 @@ const JOURNEYS: &[(&str, &[&str])] = &[
     ("ailuros_independent_build", &["ailuros_independent_build_reopen"]),
 ];
 
-/// The cases that check a requirement tied to `case`, in the order they must run: the case itself,
-/// then the rest of its journey.
 fn journey(case: &str) -> Vec<&str> {
     let mut path = vec![case];
     if let Some((_, rest)) = JOURNEYS.iter().find(|(head, _)| *head == case) {
@@ -120,8 +81,6 @@ fn journey(case: &str) -> Vec<&str> {
     path
 }
 
-/// Whether a run credits a tie: every case of its journey ran, in its order, and passed. A first
-/// half that passed on its own credits nothing, and so does a selection that ran none of them.
 fn credited(path: &[&str], ran: &[serde_json::Value]) -> bool {
     let mut from = 0;
     path.iter().all(|case| {
@@ -140,21 +99,10 @@ fn credited(path: &[&str], ran: &[serde_json::Value]) -> bool {
     })
 }
 
-/// The Record of `Ailuros.lingua`, assigned through `lingua uids --write`. Its five requirements
-/// are tied above; a uid depends on the whole source, so it is minted once and then carried.
 const AILUROS_RECORD: &str = "r_3GWVNS7CR7DSMGT4NQ26GKJ8D3";
 
-/// The ties waiting for a Record UID: requirement id, the Record that states it (empty while the
-/// UID is unassigned) and the case that will check it.
-///
-/// Empty today — every tie is assigned. It stays as the seam for the next document whose Record
-/// has no uid yet. A row here is **not** in [`MAPPINGS`] on purpose: a mapping with an empty or
-/// wrong Record UID is refused before a selection executes ([`tie`]), and a case carries no
-/// `covers` line for a proposed id, so passing it credits nothing to the requirement.
 const PROPOSED: &[(&str, &str, &str)] = &[];
 
-/// What a requirement is, for the tie's check: its id, its Record, its line and the document it
-/// was read from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declared {
     pub id: String,
@@ -163,21 +111,15 @@ pub struct Declared {
     pub source: &'static str,
 }
 
-/// A tie that is written and waiting for its Record UID, with where its document states it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proposed {
     pub id: &'static str,
-    /// Empty until Lingua assigns the Record's UID.
     pub record_uid: &'static str,
     pub case: &'static str,
     pub source: &'static str,
-    /// The line of the document that states it, when it can be found there.
     pub line: Option<usize>,
 }
 
-/// Whether a document's requirements are all proposed: its ties are written in [`PROPOSED`] and
-/// none of them is in [`MAPPINGS`], so nothing a selection checks depends on it and a failure to
-/// read it may not stop one. [`activate_proposed`] reports that failure instead.
 fn proposed_source(path: &str) -> bool {
     PROPOSED
         .iter()
@@ -185,12 +127,6 @@ fn proposed_source(path: &str) -> bool {
         && path == AILUROS_RECORDS
 }
 
-/// The requirements the documents declare, each with the document it came from.
-///
-/// The document whose ties are still proposed declares nothing here, read or unread: while its
-/// Record has no stable UID `lingua` cannot name it, and none of the five is tied, so a selection
-/// may start without them. Every failure to read a tied document stops the suite, as it always
-/// did.
 pub fn declared() -> Result<Vec<Declared>, String> {
     let mut all: Vec<Declared> = Vec::new();
     for (path, text) in SOURCES {
@@ -209,7 +145,6 @@ pub fn declared() -> Result<Vec<Declared>, String> {
     Ok(all)
 }
 
-/// The ties written and waiting for their Record UID, with the line of their document.
 pub fn proposed() -> Vec<Proposed> {
     PROPOSED
         .iter()
@@ -223,7 +158,6 @@ pub fn proposed() -> Vec<Proposed> {
         .collect()
 }
 
-/// The line of `source` that states requirement `id` (`|> [id] …`).
 fn stated_at(source: &str, id: &str) -> Option<usize> {
     let marker = format!("[{id}]");
     source.lines().enumerate().find_map(|(i, line)| {
@@ -232,12 +166,6 @@ fn stated_at(source: &str, id: &str) -> Option<usize> {
     })
 }
 
-/// Why a proposed tie cannot be tied yet, naming what is missing; `Ok(())` once every one of them
-/// has its Record UID and its document declares it under that UID — which is the state today,
-/// [`PROPOSED`] being empty.
-///
-/// The moment Lingua assigns a UID this is one table edit: put the [`PROPOSED`] rows in
-/// [`MAPPINGS`] with the assigned UID and add each case's `covers` line in the same change.
 #[cfg(test)]
 pub fn activate_proposed() -> Result<(), String> {
     if let Some((id, _, case)) = PROPOSED.iter().find(|(_, uid, _)| uid.is_empty()) {
@@ -280,7 +208,6 @@ pub fn activate_proposed() -> Result<(), String> {
     Ok(())
 }
 
-/// Each case's requirements (by the case's name), or why the suite may not start.
 pub fn tie(
     declared: &[Declared],
     cases: &[Case],
@@ -288,7 +215,6 @@ pub fn tie(
     tie_with(MAPPINGS, declared, cases)
 }
 
-/// [`tie`] over a given table of mappings, so each refusal has a test of its own.
 fn tie_with(
     mappings: &[(&str, &str, &str)],
     declared: &[Declared],
@@ -408,11 +334,6 @@ fn tie_with(
     Ok(rules)
 }
 
-/// Every requirement the run knows of, tied and proposed alike: its document, its id, its Record,
-/// its line, the case that checks it, the journey of cases it needs and which of the two it is.
-/// `ran` is the cases' results in the order they ran (empty when nothing ran): a tie is
-/// `credited` only when its whole journey is there, in order, and passed ([`credited`]). A reader
-/// sees at a glance what is credited and what is only written down.
 pub fn report(
     rules: &BTreeMap<String, Vec<serde_json::Value>>,
     ran: &[serde_json::Value],
@@ -477,7 +398,6 @@ mod tests {
         }
     }
 
-    /// The document that states a requirement of `record`.
     fn stated_in(record: &str) -> &'static str {
         if record == AILUROS_RECORD {
             AILUROS_RECORDS
@@ -496,8 +416,6 @@ mod tests {
             .collect()
     }
 
-    /// Every case a mapping names, each claiming exactly its own requirements, the mandatory one
-    /// first.
     fn tied_cases() -> Vec<Case> {
         let mut cases = vec![
             case(MANDATORY, &["protein-laboratory", "protein-readable-text"]),

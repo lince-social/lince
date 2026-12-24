@@ -1,5 +1,3 @@
-//! Resolve offering routes and reserve each booking on its ordered segments.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::Range,
@@ -208,20 +206,10 @@ async fn reservations_on(
     Ok(reservations)
 }
 
-/// Check all Transport capacities in the caller's snapshot.
-///
-/// # Errors
-///
-/// Returns an error if the journey evidence, booking terms, or projected reservations are invalid.
 pub async fn validate_all_on(connection: &mut SqliteConnection) -> Result<(), StoreError> {
     reservations_on(connection).await.map(|_| ())
 }
 
-/// Read the capacity of the requested Transfer's part of its offering route.
-///
-/// # Errors
-///
-/// Returns an error if the route or booking terms are invalid or capacity cannot be verified.
 pub async fn capacity(pool: &SqlitePool, transfer: &str) -> Result<Option<Capacity>, StoreError> {
     let mut tx = pool.begin().await?;
     let Some((offer, terms)) = offer_on(&mut tx, transfer).await? else {

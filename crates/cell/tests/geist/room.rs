@@ -1,5 +1,3 @@
-//! The same saved experiment, once by a local operator and once through the
-//! native Fiote tool. The caller selects a binding and cannot supply a policy.
 use super::*;
 use engine::geist::{Intent, Owner};
 use lince_laboratory::geist::{

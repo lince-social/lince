@@ -1,18 +1,3 @@
-//! Drafts that outlive the program (Ailuros Authoring, drafts and recovery).
-//!
-//! **A draft lives in a home of its own.** Every project the Castle starts or opens keeps its
-//! journal and `draft.json` in a home under the application's data directory ([`home_for`]),
-//! not in a scratch directory deleted with the session. After a crash the home is still there.
-//!
-//! **Recover draft** ([`controls`]) reopens the newest home that holds work the archives do not:
-//! edits since the last export, or a save that was in progress. A home with neither is
-//! clean: its revisions are in the archives it wrote, so it is removed instead of offered. A home
-//! a session of this program already uses is never touched. The recovered draft says which
-//! derived caches were dropped (a run makes them again) and, when a save was in progress, that
-//! saving is refused until `Reconcile` has compared the destination with that save.
-//!
-//! Without a data directory (unit tests) the session keeps a scratch home, as before.
-
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -28,13 +13,10 @@ use lince_ailuros_project::ProjectId;
 
 use super::{Castle, install, project, refusal, sessions, shared_of};
 
-/// The state file a session writes in its home (the project crate's `drafts::STATE`).
 const STATE: &str = "draft.json";
 
-/// The folder under the data directory that holds every draft home.
 const DRAFTS: [&str; 2] = ["ailuros", "drafts"];
 
-/// Where draft homes are kept: `None` when the program has no data directory of its own.
 fn root() -> Option<PathBuf> {
     if cfg!(test) {
         return None;
@@ -46,8 +28,6 @@ fn root() -> Option<PathBuf> {
     Some(at)
 }
 
-/// A new home for a session of `project`, made now: `None` when there is no data directory.
-/// Each session has its own, so two sessions never share a journal.
 pub(crate) fn home_for(project: &str) -> Result<Option<PathBuf>, String> {
     let Some(root) = root() else {
         return Ok(None);
@@ -66,7 +46,6 @@ pub(crate) fn home_for(project: &str) -> Result<Option<PathBuf>, String> {
     Ok(Some(home))
 }
 
-/// A project name as one folder name: letters, digits, `-` and `_` kept, anything else `_`.
 fn folder_name(project: &str) -> String {
     let name: String = project
         .chars()
@@ -86,10 +65,6 @@ fn folder_name(project: &str) -> String {
     }
 }
 
-/// `from` forked as the new project `name`, its draft kept in a home of its own like a started or
-/// opened project's, so edits to a fork or an opened example survive a crash. A name already open
-/// here is refused before any home is made, so no draft is left that no view shows. `what` names
-/// the press in a refusal.
 pub(crate) fn forked(w: &World, from: &Session, name: &str, what: &str) -> Result<Session, String> {
     if shared_of(w, &ProjectId(name.to_owned())).is_some() {
         return Err(format!(
@@ -106,13 +81,10 @@ pub(crate) fn forked(w: &World, from: &Session, name: &str, what: &str) -> Resul
     }
 }
 
-/// Removes a home a session could not be made in, so it is never offered for recovery.
 pub(crate) fn discard(home: &Path) {
     let _ = std::fs::remove_dir_all(home);
 }
 
-/// A session closed cleanly: its home is removed when it holds nothing an archive does not, and
-/// kept otherwise. Only a home under the drafts folder is ever removed.
 pub(crate) fn closed(session: &Session) {
     let Some(root) = root() else { return };
     let home = session.home();
@@ -124,14 +96,12 @@ pub(crate) fn closed(session: &Session) {
     }
 }
 
-/// One kept home: where it is and the project display name its state file names.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct KeptHome {
     pub(crate) home: PathBuf,
     pub(crate) display: String,
 }
 
-/// Every home under `root` with a readable state file, newest first.
 fn kept_in(root: &Path) -> Vec<KeptHome> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
@@ -153,14 +123,11 @@ fn kept_in(root: &Path) -> Vec<KeptHome> {
     found.into_iter().map(|(_, kept)| kept).collect()
 }
 
-/// The process a home was made by, from its folder name (`<project>.<nanos>.<pid>`), when that
-/// process is another one still running here: its journal is in use and is never reopened.
 fn running_elsewhere(home: &Path) -> Option<u32> {
     let pid: u32 = home.file_name()?.to_str()?.rsplit('.').next()?.parse().ok()?;
     (pid != std::process::id() && Path::new(&format!("/proc/{pid}")).exists()).then_some(pid)
 }
 
-/// The homes no session of this program, and no other running program, uses now.
 fn waiting(w: &mut World) -> Vec<KeptHome> {
     let Some(root) = root() else {
         return Vec::new();
@@ -177,7 +144,6 @@ fn waiting(w: &mut World) -> Vec<KeptHome> {
         .collect()
 }
 
-/// What a recovered draft holds beyond its archives, or `None` when it is clean.
 fn worth(session: &Session, recovered: &Recovered) -> Option<String> {
     let head = session.head();
     if head.unsaved.is_empty() && recovered.pending.is_none() {
@@ -186,7 +152,6 @@ fn worth(session: &Session, recovered: &Recovered) -> Option<String> {
     Some(described(session, recovered))
 }
 
-/// The recovered draft in words: its unsaved sources, the caches dropped, the save in progress.
 pub(crate) fn described(session: &Session, recovered: &Recovered) -> String {
     let head = session.head();
     let list = |items: &[String]| {
@@ -228,7 +193,6 @@ pub(crate) fn described(session: &Session, recovered: &Recovered) -> String {
     )
 }
 
-/// `Recover draft`: the newest home with work the archives do not hold, reopened and installed.
 fn recover(w: &mut World, view: &Rc<Castle>) -> String {
     let mut cleaned = 0usize;
     let mut skipped: Vec<String> = Vec::new();
@@ -280,7 +244,6 @@ fn tail(cleaned: usize, skipped: &[String]) -> String {
     out
 }
 
-/// `Recover draft` and `Recoverable drafts`, beside New project and Open.
 pub(crate) fn controls(w: &mut World, row: NodeIdx, section: NodeIdx, view: &Rc<Castle>) {
     let v = view.clone();
     look::button(w, row, "Recover draft", move |w| {

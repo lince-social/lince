@@ -1,5 +1,3 @@
-//! Offline Xtensa LX7 worker. No virtual AP, host devices, web console,
-//! host networking or debugger sockets. Input crosses the sealed M8 channel.
 use esp_soc::{SocBus as _, observers::Breakpoints};
 use esp32s3::{Machine, Stop, bus::SocBus, periph::CPU_HZ};
 use lince_laboratory::esp32s3::{METHOD, Observation, Schedule};

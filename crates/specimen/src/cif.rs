@@ -1,4 +1,3 @@
-//! Single-block CIF 1.1 token spans. Unknown items remain in the original blob.
 use crate::{MAX_BYTES, Result, Span};
 use std::collections::BTreeMap;
 #[derive(Clone, Copy)]
@@ -207,7 +206,6 @@ impl<'a> Cif<'a> {
         self.field(key, 0, 0)
     }
 }
-/// Numeric literal and quoted standard uncertainty in the same units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Number {
     pub value: f64,

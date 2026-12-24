@@ -1,6 +1,3 @@
-//! Axle-relative rigid articulation. One rigid body per occurrence. The
-//! three floor reactions are evaluated separately by the rolling model.
-//! The selected chassis is at rest in this translating coordinate system.
 pub mod motor;
 mod principal;
 use crate::jointed::{
@@ -71,11 +68,8 @@ pub struct Reading {
     pub limit: bool,
     pub axis: V3,
     pub point_m: V3,
-    /// Free motion outside the editor's single travel coordinate. Planar
-    /// joints have two translations, cylindrical joints have a free twist.
     pub free_translation_m: V3,
     pub free_rotation_rad: f64,
-    /// Reaction acting on the second occurrence. Moment is about the anchor.
     pub force_n: V3,
     pub moment_nm: V3,
     pub joint_power_w: f64,
@@ -99,8 +93,6 @@ pub struct Mechanism {
 }
 
 impl Mechanism {
-    /// Half extents are for inertial envelopes. Contact at the wheels is
-    /// resolved in the floor study, so a bounding box cannot invent a collision.
     pub fn new(
         a: &Assembly,
         root: usize,
@@ -330,12 +322,9 @@ impl Mechanism {
         Ok(readings)
     }
 
-    /// A positive effort acts from the first body on the second.
     pub fn advance(&mut self, gravity: V3, efforts: &[f64]) -> Result<(), String> {
         self.advance_supported(gravity, efforts, &[])
     }
-    /// Floor forces enter the pod dynamics at their contact points. They are
-    /// external to the tree and must be removed from its momentum residual.
     pub fn advance_supported(
         &mut self,
         gravity: V3,

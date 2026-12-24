@@ -1,21 +1,7 @@
-//! The Laboratory's small circuit bench (Workspace stage 071): the stage's divider and RC
-//! references solved by the native network core
-//! (`lince_network_solver`), one solve group per connected circuit, authority 71.
-//!
-//! The references are pinned here as in the fixture decks: an unloaded divider (5 V, two 1 kΩ
-//! arms) against Vout = Vin × R2 / (R1 + R2), and an unloaded RC step (5 V, 1 kΩ, 1 µF, from 0 V)
-//! against 5 × (1 − e^(−t/τ)) with τ = R × C, within 0.5 mV, its rising 2.5 V threshold at τ ln 2
-//! within 200 ns. The external evaluator (ngspice) is not run in the program: the references are
-//! the closed forms. The return is removed, a run is cancelled and a stale result rejected; the
-//! settled divider runs 60 simulated seconds without an integration step; a snapshot, a resistor
-//! edit and a restore give back the same state; and the RC group's unknowns, retained bytes and
-//! CPU per simulated millisecond are recorded.
-
 use std::time::Instant;
 
 use lince_network_solver::{Crossing, Element, Error, Group, Model, Node, Threshold, groups};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Small circuit";
 
 const AUTHORITY: u64 = 71;
@@ -59,7 +45,6 @@ fn rc() -> Result<Group, Error> {
     ])
 }
 
-/// This thread's CPU time, ns (Linux), else the wall clock's.
 fn cpu_ns(start: Instant) -> u64 {
     std::fs::read_to_string("/proc/thread-self/schedstat")
         .ok()
@@ -67,7 +52,6 @@ fn cpu_ns(start: Instant) -> u64 {
         .unwrap_or_else(|| start.elapsed().as_nanos() as u64)
 }
 
-/// "Small circuit": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     let mut out = Vec::new();
     match run(&mut out) {

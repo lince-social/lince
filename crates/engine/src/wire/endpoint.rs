@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Peer endpoint configuration, binding, and discovery controls.
-
 use std::{
     collections::HashMap,
     net::SocketAddr,
@@ -21,11 +19,6 @@ use crate::{Engine, error::EngineError};
 
 pub const DEFAULT_PEER_PORT: u16 = 6175;
 
-/// Reads the configured peer port. An absent setting uses [`DEFAULT_PEER_PORT`].
-/// A configured zero asks the operating system to choose an available port.
-///
-/// # Errors
-/// Returns an error for a non-object configuration or an invalid port.
 pub fn configured_peer_port(fields: Option<&serde_json::Value>) -> Result<u16, EngineError> {
     let Some(fields) = fields else {
         return Ok(DEFAULT_PEER_PORT);
@@ -45,7 +38,6 @@ pub fn configured_peer_port(fields: Option<&serde_json::Value>) -> Result<u16, E
         })
 }
 
-/// Listen address, admission policy, and limits for a private endpoint.
 #[derive(Debug, Clone, Copy)]
 pub struct PrivateWireConfig {
     pub(super) full_protocols: bool,
@@ -321,10 +313,6 @@ impl Wire {
         Ok(wire)
     }
 
-    /// Closes the endpoint and lets go of what holds it. iroh closes the UDP sockets only when
-    /// every handle to the endpoint is dropped, and the connection tasks and the kept live and
-    /// presence connections hold handles: they end here, so once this returns the port is free
-    /// for a new endpoint to bind (a restart on the same port).
     pub async fn shutdown(&self) {
         let _ = self.set_local_discovery(false);
         self.endpoint.close().await;

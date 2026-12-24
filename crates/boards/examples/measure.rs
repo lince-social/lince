@@ -1,23 +1,3 @@
-//! Content time per event for the boards (`05ah` step 6), on the stage double: no GPU, Content's
-//! time only (its handlers, turns and deferred units; the double's own work is excluded).
-//!
-//! Notifications: a new notice arriving (its toast built, the badge updated), a repeat (one
-//! count patched), opening the panel over the full log of 64, and deleting a notice from it.
-//! Each event is repeated; the median and the spread (max − min of the run's samples) are printed,
-//! with the computations each ran.
-//!
-//! Assertions: a renamed target reaching its chip; an entry of two assertions becoming chips;
-//! choosing the assertion that orders 1,000 Records; renumbering them all at once.
-//!
-//! Calendar: one Record's date moving its entry between two days; the next month (the query's
-//! range and the 42 cells).
-//!
-//! Threads (round 3): a streamed reply growing by a word (one body patch: its last block parsed
-//! and rebuilt), a keystroke in the composer (the draft kept, the mention check), a send, and a
-//! mention search's 12 options arriving.
-//!
-//! `cargo run -p lince-boards --profile fast --features measure --example measure`
-
 #[path = "../tests/common/mod.rs"]
 mod common;
 
@@ -61,14 +41,12 @@ fn place(d: &mut StageDouble, b: &Boards) {
     d.pump();
 }
 
-/// Runs the queued work and returns (Content µs, computations).
 fn timed(d: &mut StageDouble) -> (f64, u64) {
     let (c0, r0) = (d.content_ns, d.c.w.rt.stats.runs);
     d.pump();
     ((d.content_ns - c0) as f64 / 1e3, d.c.w.rt.stats.runs - r0)
 }
 
-/// Content's work counters: nodes built, layouts, text layouts, chunks and primitives encoded.
 fn work(d: &StageDouble) -> [u64; 5] {
     let s = &d.c.w.stats;
     [
@@ -80,7 +58,6 @@ fn work(d: &StageDouble) -> [u64; 5] {
     ]
 }
 
-/// The work done since `before`, per event over `events`.
 fn work_line(name: &str, d: &StageDouble, before: [u64; 5], events: usize) {
     let now = work(d);
     let per = |i: usize| (now[i] - before[i]) as f64 / events.max(1) as f64;

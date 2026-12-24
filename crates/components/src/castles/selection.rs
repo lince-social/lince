@@ -1,4 +1,3 @@
-//! Selection-scoped Save. The host previews and checks the same journal capture.
 use super::{CastleEntry, Castles, MAX_NAME, check_name};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NIL, NodeIdx, NodeKind};
@@ -210,8 +209,6 @@ pub fn open(w: &mut World, anchor: NodeIdx) {
     );
 }
 
-/// Each selection owns its own preview signal. Late replies to disposed
-/// signals cannot replace a newer selection or erase a name typed meanwhile.
 pub(super) fn library(w: &mut World, field: NodeIdx, c: Rc<Castles>) -> Rc<dyn Fn(&mut World)> {
     let active = w.signal(None::<(Vec<ItemId>, Signal<State>)>);
     let selection = c.selection;

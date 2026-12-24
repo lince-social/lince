@@ -1,5 +1,3 @@
-//! Supported Transfer sort keys and the final UID tie-breaker.
-
 use super::{hierarchy::TransferOutput, transfer_query_error};
 use crate::{Order, ProteinError};
 use std::cmp::Ordering;

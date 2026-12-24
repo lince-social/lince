@@ -63,8 +63,6 @@ pub struct Transcript {
 pub struct Recognizer {
     pub cache: Cache,
     engine: Mutex<Option<Engine>>,
-    /// The compute threads `fiote-speech-N`: built by the first load or recognition, dropped by
-    /// `unload` and after an idle period (`threads`). The loaded model does not go with them.
     threads: Threads,
     permit: Arc<tokio::sync::Semaphore>,
     loaded: AtomicBool,

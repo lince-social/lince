@@ -1,5 +1,3 @@
-//! Public event payloads, signing input, and validation against a receipt scope.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

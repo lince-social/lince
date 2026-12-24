@@ -1,30 +1,3 @@
-//! A cave carved in a field of bricks (Workspace stage 033; 08.T01, D08.1, D08.2, D08.5).
-//!
-//! The cave's source is its edit log: a block, four carves (open ground, a chamber between side
-//! walls, the space under an overhang free on three sides, open ground past a cliff) and a
-//! protected passage through the cliff, an analytic negative volume ([`Op::Protect`]) that every
-//! later edit respects. Its products are extracted per changed brick ([`Products`]).
-//!
-//! **Simplification.** Each brick's mesh goes through the quadric simplifier
-//! ([`crate::simplify::chain_locked`]) at a [`Detail`] setting, with two layers of cells at the
-//! brick's border pinned (its neighbours share them: no crack) and every vertex within
-//! [`LOCK`] of a protected opening pinned. Then each opening is applied again, as an analytic
-//! negative volume: a triangle reaching more than [`KEEP`] inside it is taken out, so no setting
-//! can close the passage ([`intrudes`]).
-//!
-//! **Support.** Every brick's render and collision products are published apart on stage 032's
-//! channels ([`crate::support::Published`]), stamped with the cave's support revision (every edit,
-//! undo or change of detail). The render product is taken at once; the collision product only at
-//! the boundary, and the support the figure walks on is made of the collision products in use.
-//! A product made from an older revision is refused, so a late bake never replaces a newer one.
-//!
-//! **Walking.** The figure walks with stage 032a's capsule walk ([`walk`]) and rests with its
-//! [`drop_figure`]. Walkability on the collision product is read by vertical rays
-//! ([`product_column`]): several open spans per column, so the overhang and the floor under it
-//! are both walkable (D08.5). The passage is checked as keep-out prisms ([`intrusions`]) and by a
-//! capsule sweep on the collision product ([`sweep`]) (D08.2); its clearance is measured by rays
-//! and compared with the authored dimensions ([`Survey::clearance_as_authored`]).
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -37,29 +10,18 @@ use crate::mesh::MeshData;
 use crate::simplify::chain_locked;
 use crate::support::{Offer, Published};
 
-/// Metres between samples.
 pub const SAMPLE: f32 = 0.01;
-/// The block the cave is carved in: its far corner (the near one is the origin).
 pub const BLOCK: Vec3 = Vec3::new(1.2, 0.4, 0.55);
-/// The cave's floor, the overhang's underside and the block's top (the overhang's top).
 pub const FLOOR: f32 = 0.20;
 pub const UNDER: f32 = 0.45;
 pub const TOP: f32 = 0.55;
-/// Where the overhang is free on three sides, along x.
 pub const OVERHANG: [f32; 2] = [0.30, 0.42];
-/// The chamber under the roof, along x, between side walls this thick.
 pub const CHAMBER: [f32; 2] = [0.30, 0.60];
 pub const WALL: f32 = 0.04;
-/// The cliff the passage goes through, along x.
 pub const CLIFF: [f32; 2] = [0.60, 0.90];
-/// The protected passage: a box by its centre and half sizes (16 cm wide, 24 cm high).
 pub const PASSAGE_CENTRE: Vec3 = Vec3::new(0.75, 0.20, 0.32);
 pub const PASSAGE_HALF: Vec3 = Vec3::new(0.20, 0.08, 0.12);
-/// The figure's line across the cave (a little off the sample grid, so that rays meet triangles
-/// inside rather than on their shared edges).
 pub const ROUTE_Y: f32 = 0.2017;
-/// The walk: from the open ground, under the overhang, through the chamber and the passage, out
-/// onto the ground past the cliff.
 pub const ROUTE: Route = Route {
     from: [0.10, ROUTE_Y],
     to: [1.10, ROUTE_Y],
@@ -67,25 +29,18 @@ pub const ROUTE: Route = Route {
     stride: 0.02,
     fall: 0.1,
 };
-/// The column read under the overhang.
 pub const OVERHANG_AT: [f32; 2] = [0.3631, ROUTE_Y];
-/// Where the passage's clearance is measured from: its centre, off the sample grid.
 pub const PROBE: Vec3 = Vec3::new(0.7531, 0.2017, 0.3223);
-/// The walking figure: 8 cm round, 16 cm tall, climbing 4.5 cm.
 pub const FIGURE: Figure = Figure {
     radius: 0.04,
     height: 0.16,
     step: 0.045,
     min_up: 0.5,
 };
-/// How far a measure may be from its authored dimension.
 pub const TOLERANCE: f32 = SAMPLE * 0.5;
-/// How deep inside an opening no triangle may reach.
 pub const KEEP: f32 = SAMPLE;
-/// Vertices this near an opening's surface are pinned by the simplifier.
 pub const LOCK: f32 = SAMPLE * 2.0;
 
-/// A simplification setting: the simplifier's allowed error.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Detail {
     #[default]
@@ -95,7 +50,6 @@ pub enum Detail {
 }
 
 impl Detail {
-    /// The next setting, round to full again.
     pub fn next(self) -> Detail {
         match self {
             Detail::Full => Detail::Reduced,
@@ -112,7 +66,6 @@ impl Detail {
         }
     }
 
-    /// The simplifier's allowed error, metres (0: not simplified).
     pub fn error(self) -> f32 {
         match self {
             Detail::Full => 0.0,
@@ -122,8 +75,6 @@ impl Detail {
     }
 }
 
-/// What a setting gave: triangles at full detail, in the support now, and taken out by the
-/// openings applied again after the simplification.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Simplification {
     pub before: usize,
@@ -151,7 +102,6 @@ fn carve_box(lo: Vec3, hi: Vec3) -> Edit {
     }
 }
 
-/// The protected passage through the cliff.
 pub fn passage() -> Edit {
     Edit {
         op: Op::Protect,
@@ -162,7 +112,6 @@ pub fn passage() -> Edit {
     }
 }
 
-/// The authored cave: the block, its carves and the protected passage.
 pub fn authored() -> Vec<Edit> {
     let out = 0.1;
     let sky = BLOCK.z + 0.2;
@@ -188,13 +137,10 @@ pub fn authored() -> Vec<Edit> {
     ]
 }
 
-/// An addition over the passage and the cliff around it (the cliff 4 cm thicker on each side,
-/// still inside the passage's length): the passage stays open, being protected.
 pub fn fill_passage() -> Edit {
     add_box(Vec3::new(0.56, 0.0, FLOOR), Vec3::new(0.94, BLOCK.y, 0.50))
 }
 
-/// The overhang reaching 10 cm further over the open ground.
 pub fn extend_overhang() -> Edit {
     add_box(
         Vec3::new(0.20, 0.0, UNDER),
@@ -202,7 +148,6 @@ pub fn extend_overhang() -> Edit {
     )
 }
 
-/// The field's protected openings, in the order applied.
 pub fn openings(field: &DistanceField) -> Vec<Shape> {
     field
         .log()
@@ -213,9 +158,6 @@ pub fn openings(field: &DistanceField) -> Vec<Shape> {
         .collect()
 }
 
-/// Whether triangle `t` reaches deeper than `keep` inside `shape`, conservatively: the shape's
-/// distance is 1-Lipschitz, so sampling the triangle at most `keep / 4` apart and allowing that
-/// much leaves out no point deeper than `keep` (a triangle within `keep / 4` of it counts too).
 pub fn intrudes(t: &[Vec3; 3], shape: &Shape, keep: f32) -> bool {
     let (lo, hi) = shape.bounds();
     let (tlo, thi) = (t[0].min(t[1]).min(t[2]), t[0].max(t[1]).max(t[2]));
@@ -241,8 +183,6 @@ pub fn intrudes(t: &[Vec3; 3], shape: &Shape, keep: f32) -> bool {
     false
 }
 
-/// Triangles of `products` reaching deeper than `keep` inside any of `openings` (the keep-out
-/// prisms' check: 0 when the openings are clear).
 pub fn intrusions(products: &Products, openings: &[Shape], keep: f32) -> usize {
     products
         .bricks()
@@ -252,8 +192,6 @@ pub fn intrusions(products: &Products, openings: &[Shape], keep: f32) -> usize {
         .count()
 }
 
-/// Brick `key`'s product simplified at `detail`, its border cells and the vertices near an
-/// opening pinned, then the openings applied again: the product and the triangles they cut.
 pub fn simplify_brick(
     key: BrickKey,
     product: &BrickProduct,
@@ -325,8 +263,6 @@ pub fn simplify_brick(
     )
 }
 
-/// Where a figure could stand in a column of the collision product: an open span (its ceiling
-/// infinite for the top one) and how much its floor faces up.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stand {
     pub floor: f32,
@@ -334,9 +270,6 @@ pub struct Stand {
     pub up: f32,
 }
 
-/// The open spans of the collision product's column at field point (`x`, `y`), bottom up, by
-/// vertical rays: a surface facing up begins a span and the next facing down ends it. Several
-/// spans per column: an overhang and the floor under it (D08.5).
 pub fn product_column(products: &Products, x: f32, y: f32) -> Vec<Stand> {
     let down = Vec3::new(0.0, 0.0, -1.0);
     let mut hits: Vec<(f32, f32)> = Vec::new();
@@ -387,7 +320,6 @@ pub fn product_column(products: &Products, x: f32, y: f32) -> Vec<Stand> {
     out
 }
 
-/// The first surface of the collision product along a ray (unit `dir`) within `t_max`.
 pub fn product_ray(products: &Products, origin: Vec3, dir: Vec3, t_max: f32) -> Option<f32> {
     products
         .bricks()
@@ -397,8 +329,6 @@ pub fn product_ray(products: &Products, origin: Vec3, dir: Vec3, t_max: f32) -> 
         .min_by(f32::total_cmp)
 }
 
-/// The figure swept through the passage on the collision product, its feet a centimetre above the
-/// floor, a sample at a time along it: the deepest contact, if any (none: the passage is clear).
 pub fn sweep(field: &DistanceField, support: &Products) -> Option<Contact> {
     let from = PASSAGE_CENTRE.x - PASSAGE_HALF.x;
     let n = (PASSAGE_HALF.x * 2.0 / SAMPLE).round() as usize;
@@ -415,25 +345,17 @@ pub fn sweep(field: &DistanceField, support: &Products) -> Option<Contact> {
     deepest
 }
 
-/// What the figure found in the cave.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Survey {
-    /// The walk along [`ROUTE`].
     pub walk: Walk,
-    /// The passage's width and height on the collision product, from [`PROBE`].
     pub passage: Option<[f32; 2]>,
-    /// The collision product's column under the overhang.
     pub overhang: Vec<Stand>,
-    /// The figure at rest on the floor under the overhang, and on the overhang's top.
     pub floor_rest: Option<Rest>,
     pub top_rest: Option<Rest>,
-    /// Triangles inside the openings (the keep-out prisms).
     pub intrusions: usize,
-    /// The capsule sweep's deepest contact in the passage.
     pub sweep: Option<Contact>,
 }
 
-/// Surveys the cave in `field` on the collision products `support`.
 pub fn survey(field: &DistanceField, support: &Products) -> Survey {
     let walked = walk(field, support, &FIGURE, &ROUTE);
     let ray = |d: Vec3| product_ray(support, PROBE, d, 1.0);
@@ -465,7 +387,6 @@ pub fn survey(field: &DistanceField, support: &Products) -> Survey {
 }
 
 impl Survey {
-    /// The walk crossed the cave on its floor, under the overhang and through the passage.
     pub fn walked(&self) -> bool {
         let path = &self.walk.path;
         self.walk.blocked.is_none()
@@ -478,7 +399,6 @@ impl Survey {
             && path.iter().all(|r| (r.feet.z - FLOOR).abs() <= TOLERANCE)
     }
 
-    /// The height free over the floor under the overhang.
     pub fn overhang_clearance(&self) -> Option<f32> {
         self.overhang
             .iter()
@@ -486,8 +406,6 @@ impl Survey {
             .map(|s| s.ceiling - s.floor)
     }
 
-    /// The passage and the space under the overhang measure as authored (within
-    /// [`TOLERANCE`]), and the figure fits through with room for its step.
     pub fn clearance_as_authored(&self) -> bool {
         let Some([w, h]) = self.passage else {
             return false;
@@ -502,8 +420,6 @@ impl Survey {
             && h > FIGURE.height + FIGURE.step
     }
 
-    /// Both the floor under the overhang and the overhang's top are walkable: a span tall enough
-    /// with a flat enough floor at each, and the figure at rest on each.
     pub fn both_walkable(&self) -> bool {
         let stands = |at: f32| {
             self.overhang.iter().any(|s| {
@@ -518,17 +434,13 @@ impl Survey {
         stands(FLOOR) && stands(TOP) && rests(self.floor_rest, FLOOR) && rests(self.top_rest, TOP)
     }
 
-    /// No triangle inside the passage and the capsule sweep touched nothing.
     pub fn passage_open(&self) -> bool {
         self.intrusions == 0 && self.sweep.is_none()
     }
 }
 
-/// One brick's published products: its render mesh, and its collision product.
 type Channels = Published<Option<Arc<MeshData>>, Option<Arc<BrickProduct>>>;
 
-/// The cave: its field, its products at full detail, the setting, and the products published by
-/// support revision, of which the collision products in use make the support.
 pub struct Cave {
     field: DistanceField,
     full: Products,
@@ -541,12 +453,10 @@ pub struct Cave {
 }
 
 impl Cave {
-    /// The authored cave.
     pub fn carve() -> Cave {
         Cave::from_log(Log::new(authored(), usize::MAX))
     }
 
-    /// A cave from its edit log, at full detail.
     pub fn from_log(log: Log) -> Cave {
         let mut field = DistanceField::from_log(Frame::default(), SAMPLE, log);
         let mut full = Products::new();
@@ -565,7 +475,6 @@ impl Cave {
         cave
     }
 
-    /// A cave reopened from its log's text ([`Cave::text`]).
     pub fn open(text: &str) -> Result<Cave, String> {
         let (log, sample) = Log::decode(text)?;
         if (sample - SAMPLE).abs() > f32::EPSILON {
@@ -574,7 +483,6 @@ impl Cave {
         Ok(Cave::from_log(log))
     }
 
-    /// The edit log as text.
     pub fn text(&self) -> String {
         self.field.log().encode(SAMPLE)
     }
@@ -583,12 +491,10 @@ impl Cave {
         &self.field
     }
 
-    /// The products at full detail.
     pub fn products(&self) -> &Products {
         &self.full
     }
 
-    /// The collision products in use: what the figure walks on.
     pub fn support(&self) -> &Products {
         &self.support
     }
@@ -597,7 +503,6 @@ impl Cave {
         self.detail
     }
 
-    /// The support revision: every edit, undo and change of detail.
     pub fn revision(&self) -> u64 {
         self.revision
     }
@@ -606,18 +511,14 @@ impl Cave {
         self.simplification
     }
 
-    /// Edits applied.
     pub fn edits(&self) -> usize {
         self.field.log().applied().len()
     }
 
-    /// The figure's survey of the support in use.
     pub fn survey(&self) -> Survey {
         survey(&self.field, &self.support)
     }
 
-    /// An edit: applied, the bricks it changed extracted again and published (every brick for a
-    /// new opening, whose pins and cuts reach unchanged bricks too).
     pub fn apply(&mut self, edit: Edit) -> Extraction {
         let all = edit.op == Op::Protect;
         self.field.apply(edit);
@@ -630,7 +531,6 @@ impl Cave {
         ex
     }
 
-    /// Undoes the last edit after the authored ones; `None` when only those are left.
     pub fn undo(&mut self) -> Option<Extraction> {
         if self.edits() <= authored().len() {
             return None;
@@ -653,15 +553,12 @@ impl Cave {
         Some(ex)
     }
 
-    /// Another setting: every brick simplified again and published.
     pub fn set_detail(&mut self, detail: Detail) -> Simplification {
         self.detail = detail;
         self.publish(None);
         self.simplification
     }
 
-    /// The products of bricks `keys` (`None`: every brick) at the setting, published as a new
-    /// support revision; then the boundary.
     fn publish(&mut self, keys: Option<Vec<BrickKey>>) {
         self.revision += 1;
         let revision = self.revision;
@@ -701,8 +598,6 @@ impl Cave {
         self.boundary();
     }
 
-    /// The physics step boundary: the staged collision products become active, and the support
-    /// is made of the active ones.
     fn boundary(&mut self) {
         let mut bricks: KeyMap<BrickProduct> = KeyMap::default();
         for (key, channels) in self.published.iter_mut() {
@@ -787,8 +682,6 @@ mod tests {
         assert!(Detail::Coarsest.error() > Detail::Reduced.error());
     }
 
-    /// The first completion check: walk under the overhang and through the protected passage,
-    /// clearance against the authored dimensions, then edit and reopen.
     #[test]
     fn walk_under_the_overhang_and_through_the_protected_passage_then_edit_and_reopen() {
         let mut cave = Cave::carve();
@@ -833,8 +726,6 @@ mod tests {
         assert!(Cave::open("not a log").is_err());
     }
 
-    /// The second completion check: at the coarsest setting the capsule still passes the
-    /// protected passage, and the overhang and the floor beneath it stay walkable.
     #[test]
     fn at_the_coarsest_setting_the_passage_stays_open_and_the_overhang_and_floor_stay_walkable() {
         let mut cave = Cave::carve();

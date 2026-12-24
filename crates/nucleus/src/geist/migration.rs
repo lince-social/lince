@@ -1,5 +1,3 @@
-//! Lossless upgrade of the envelope around legacy readers. Missing semantics
-//! must be supplied by the operator before offering a new revision.
 use super::{Draft, Expr, Fields, Runtime,graph::{Field,Graph,Input,Node,Port,Processor,Source,State}};
 use serde::{Deserialize,Serialize};
 use schemars::JsonSchema;
@@ -7,7 +5,7 @@ use schemars::JsonSchema;
 #[derive(Clone,Default,Debug,PartialEq,Serialize,Deserialize,JsonSchema)]
 #[serde(default,deny_unknown_fields)]
 pub struct Migration {
-    /// Legacy vectors use keys input0, input1, ... in declaration order.
+    #[schemars(description = "Legacy vectors use keys input0, input1, ... in declaration order.")]
     pub inputs: Fields<Field>,
     pub outputs: Fields<Field>,
     pub state: Fields<State>,

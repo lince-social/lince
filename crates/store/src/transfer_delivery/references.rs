@@ -1,5 +1,3 @@
-//! Recipient-side delivery references and signed policy revisions.
-
 use chrono::{DateTime, Utc};
 use nucleus::{fact::sha256_hex, new_uid, transfer_delivery::TransferDeliveryMode};
 use serde_json::{Value, to_string, to_vec};
@@ -11,7 +9,6 @@ use sqlx::{
 use super::validation::protocol;
 use crate::StoreError;
 
-/// The delivery identity and original signed policy received by a recipient.
 pub struct NewRemoteReference<'a> {
     pub origin_organ_uid: &'a str,
     pub transfer_uid: &'a str,
@@ -26,7 +23,6 @@ pub struct NewRemoteReference<'a> {
     pub envelope_uid: Option<&'a str>,
 }
 
-/// The recipient's current policy and latest materialized snapshot.
 #[derive(Debug, Clone)]
 pub struct RemoteReferenceRow {
     pub uid: String,
@@ -67,12 +63,6 @@ fn map_reference(row: SqliteRow) -> Result<RemoteReferenceRow, StoreError> {
     })
 }
 
-/// Stores the original signed policy and returns the current reference.
-///
-/// # Errors
-///
-/// Returns an error if this is not the writing Cell, an existing event
-/// differs from the submitted proof, or storage fails.
 pub async fn create_remote_reference(
     pool: &SqlitePool,
     input: NewRemoteReference<'_>,
@@ -160,11 +150,6 @@ pub async fn create_remote_reference(
     reference_from(pool, &reference_uid).await
 }
 
-/// Looks up the reference using its origin, Transfer, and recipient identity.
-///
-/// # Errors
-///
-/// Returns an error if the lookup or row decoding fails.
 pub async fn remote_reference_by_identity(
     pool: &SqlitePool,
     origin_organ_uid: &str,
@@ -186,11 +171,6 @@ pub async fn remote_reference_by_identity(
     .await
 }
 
-/// Looks up a reference by its local UID.
-///
-/// # Errors
-///
-/// Returns an error if the lookup or row decoding fails.
 pub async fn remote_reference_by_uid(
     pool: &SqlitePool,
     reference_uid: &str,
@@ -213,12 +193,6 @@ pub(super) async fn reference_from<'e>(
         .await
 }
 
-/// Applies the next signed recipient policy revision or returns its exact replay.
-///
-/// # Errors
-///
-/// Returns an error if the revision overflows, admission is stale or revoked,
-/// an existing event has different contents, or storage fails.
 #[expect(
     clippy::too_many_arguments,
     reason = "Preserve the public Store API for a signed policy event"

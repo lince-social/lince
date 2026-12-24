@@ -1,13 +1,3 @@
-//! The world list (C9.2): frustum culling of objects and terrain tiles, mesh detail by projected
-//! error, front-to-back order, indexed indirect draws — and the triangle counts per tier that the
-//! governor's prediction needs before it chooses a tier (C9.3).
-//!
-//! Two steps, because the tier is chosen between them: [`cull`] finds the visible objects, sorts
-//! them and counts triangles for every tier; [`Culled::commands`] then writes the draws for the
-//! chosen tier. Linear in the number of objects, with the hot loop over columns of `f64` centres
-//! and `f32` radii (no tree is maintained, so a moving object costs nothing beyond its row).
-//! Target (C9.2): ≤ 60 µs for 10,000 spheres.
-
 use crate::camera::{Camera, Frustum};
 use crate::gpu::DrawIndexed;
 use crate::math::DVec3;
@@ -15,29 +5,17 @@ use crate::mesh::{MeshId, Meshes};
 use crate::world::{BIT_CASTS, BIT_DRAWN, BIT_TERRAIN, World};
 use std::collections::HashMap;
 
-/// World resolution scale `s` of each spatial tier (C9.3, `SPATIAL_TIERS`).
 pub const TIER_SCALES: [f32; TIERS] = [1.0, 0.85, 0.70, 0.60, 0.50];
-/// Number of spatial tiers.
 pub const TIERS: usize = 5;
-/// Detail tolerance: a level is used while its error projects to at most this many pixels of the
-/// world layer (at the tier's scale).
 pub const TOLERANCE_PX: f32 = 1.0;
 
-/// What [`cull`] found.
 #[derive(Clone, Debug, Default)]
 pub struct Culled {
-    /// Visible object slots, nearest first, with the level chosen for each tier.
     entries: Vec<Entry>,
-    /// Triangles drawn at each tier after detail selection (C9.3 `triangles`).
     pub triangles: [u64; TIERS],
-    /// Visible objects (terrain tiles included).
     pub visible: u32,
-    /// Σ of the visible bounding spheres' projected areas at tier 0, pixels, each capped at a
-    /// sphere filling the view: with the view's area, the governor's overdraw estimate (C9.3).
     pub covered_px: f64,
-    /// Objects tested.
     pub tested: u32,
-    /// Visible terrain tiles: key and position in `entries`.
     terrain: Vec<((i32, i32), u32)>,
 }
 
@@ -48,24 +26,18 @@ struct Entry {
     levels: [u8; TIERS],
 }
 
-/// Reusable buffers of the hot loop.
 #[derive(Clone, Debug, Default)]
 pub struct Scratch {
     margin: Vec<f32>,
     keys: Vec<u64>,
 }
 
-/// Which objects a list wants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
-    /// The opaque pass: every drawn object.
     Opaque,
-    /// A shadow map: casters only.
     Shadow,
 }
 
-/// What a list is made for: the frustum, the view origin its planes are relative to, and the
-/// detail parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListView {
     pub frustum: Frustum,
@@ -74,7 +46,6 @@ pub struct ListView {
 }
 
 impl ListView {
-    /// The opaque pass of a perspective camera rendering `height_px` rows at tier 0.
     pub fn perspective(cam: &Camera, height_px: f32) -> ListView {
         ListView {
             frustum: cam.frustum(),
@@ -84,7 +55,6 @@ impl ListView {
     }
 }
 
-/// Culls `world` for a view: a camera's opaque pass or a light's shadow map.
 pub fn cull(
     world: &World,
     meshes: &Meshes,
@@ -190,20 +160,14 @@ pub fn cull(
     out.visible = out.entries.len() as u32;
 }
 
-/// The detail parameters of a list.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Detail {
-    /// Pixels per unit at unit distance (perspective), or pixels per unit (orthographic, with
-    /// `ortho`), at tier 0.
     pub focal_px: f32,
-    /// Resolution scale per tier.
     pub scales: [f32; TIERS],
-    /// Smallest distance used for detail (the near plane).
     pub near: f32,
 }
 
 impl Detail {
-    /// For a perspective camera rendering `height_px` rows at tier 0.
     pub fn perspective(cam: &Camera, height_px: f32) -> Detail {
         Detail {
             focal_px: cam.focal_px(height_px),
@@ -212,8 +176,6 @@ impl Detail {
         }
     }
 
-    /// For an orthographic view at `px_per_unit`: distance is irrelevant, so the level is the one
-    /// whose error stays under a pixel (expressed as a perspective at unit distance).
     pub fn orthographic(px_per_unit: f32) -> Detail {
         Detail {
             focal_px: px_per_unit,
@@ -223,7 +185,6 @@ impl Detail {
     }
 }
 
-/// Culls for the opaque pass of a perspective camera.
 pub fn cull_view(
     world: &World,
     meshes: &Meshes,
@@ -243,15 +204,10 @@ pub fn cull_view(
 }
 
 impl Culled {
-    /// Whether a visible object draws mesh `mesh` (a mesh effect's body that moves: the Stage
-    /// draws its vertices again only while it is seen).
     pub fn shows_mesh(&self, mesh: MeshId) -> bool {
         self.entries.iter().any(|e| e.mesh == mesh)
     }
 
-    /// The draws for `tier`, nearest first. Terrain tiles take the level chosen for them, raised
-    /// where needed so that neighbours differ by at most one level, and the stitched index set
-    /// that matches their coarser neighbours' edges (no cracks, no skirts: DECISIONS.md W-30).
     pub fn commands(&self, tier: usize, meshes: &Meshes, out: &mut Vec<DrawIndexed>) {
         let tier = tier.min(TIERS - 1);
         out.clear();
@@ -291,7 +247,6 @@ impl Culled {
         }
     }
 
-    /// Final terrain levels and edge masks for a tier, keyed by position in `entries`.
     fn terrain_levels(&self, tier: usize) -> HashMap<u32, (u8, u8)> {
         let mut level: HashMap<(i32, i32), u8> = self
             .terrain
@@ -333,7 +288,6 @@ impl Culled {
         out
     }
 
-    /// Visible object slots, nearest first.
     pub fn slots(&self) -> impl Iterator<Item = u32> + '_ {
         self.entries.iter().map(|e| e.slot)
     }
@@ -542,8 +496,6 @@ mod tests {
         assert_eq!(out.visible, 1);
     }
 
-    /// The winding rule (DECISIONS.md W-04): a triangle whose formula normal faces the camera
-    /// winds clockwise in Vulkan framebuffer coordinates, so `PassDesc::front_face_clockwise`.
     #[test]
     fn front_faces_are_clockwise_on_screen() {
         let mut rng = Rng::new(5);

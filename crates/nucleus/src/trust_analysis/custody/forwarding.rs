@@ -1,5 +1,3 @@
-//! Forwarding policy and stable identifiers for related original evidence.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

@@ -1,20 +1,3 @@
-//! The Showoff's shared pointers (stage 015; the workspace components' `scene::presence`): the
-//! Program's part.
-//!
-//! "Host the bracket assembly for an editor and a visitor" starts a new store of
-//! `lince_scene::doc::bracket_assembly` in the Program's data directory, hosts it
-//! (`lince_journal::model::share::Host`) with restricted visitors allowed, and joins an
-//! identified editor and a visitor through invitations, as loopback peers joined by the bytes of
-//! a reliable stream (stage 010). Beside that stream each participant may share a presence
-//! (`share::presence`): a pointer or an avatar in a frame of the document, published on change
-//! with a heartbeat as datagrams of under 64 bytes, relayed by the host and shown by the other
-//! participant from its own view, interpolated.
-//!
-//! Presence runs on the laboratory's own clock, advanced a frame of 16 ms at a time, so every
-//! run shows the same numbers; the link between the peers and the host drops one datagram in a
-//! hundred while the editor's pointer glides. Presence never reaches the store: disconnecting
-//! the visitor checks that the scene kept its log position and revision.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -30,43 +13,28 @@ use lince_scene::ids::SlotId;
 use lince_scene::pid::Pid;
 use lince_workspace::scene::presence as view;
 
-/// How long an invitation stands, in milliseconds.
 const LIFETIME: u64 = 3_600_000;
-/// One frame of the presence clock, in milliseconds.
 const FRAME_MS: u64 = 16;
-/// Frames run after each action, so what was sent is shown: past the receiver's delay.
 const SETTLE: u32 = 20;
-/// The editor's pointer glides for ten seconds of the presence clock.
 const GLIDE_FRAMES: u64 = 625;
-/// How fast it glides along Bracket assembly 1's X, in metres a second.
 const GLIDE_SPEED: f64 = 0.2;
-/// The link drops one datagram in this many while the pointer glides.
 const LOSS: u64 = 100;
-/// How far a move takes Bracket assembly 1 along X, in millimetres.
 const STEP_MM: i128 = 100;
-/// Where the editor points, in Bracket assembly 1's frame.
 const POINTER: [f64; 3] = [0.1, 0.0, 0.05];
-/// Where each participant's view stands, in the root frame; the visitor's after it moves, in
-/// Bracket assembly 2's frame.
 const EDITOR_EYE: [f64; 3] = [0.0, -3.0, 1.5];
 const VISITOR_EYE: [f64; 3] = [0.0, -2.0, 1.0];
 const VISITOR_MOVED: [f64; 3] = [0.0, -1.0, 0.5];
 
-/// One participant: who the transport says it is, its replica, what it shares and sees.
 struct Side {
     principal: Principal,
     peer: Peer,
     publisher: Publisher,
     others: Others,
-    /// Its own view: never sent.
     view: Viewpoint,
-    /// What it opted to share.
     sharing: Option<Presence>,
-    /// Its last sample: sequence number and bytes on the wire.
     last: Option<(u16, usize)>,
 }
 
-/// The link between the peers and the host: it drops one datagram in [`LOSS`] while lossy.
 #[derive(Default)]
 struct Link {
     lossy: bool,
@@ -85,15 +53,12 @@ impl Link {
     }
 }
 
-/// What a session keeps of the shared pointers.
 #[derive(Default)]
 pub(super) struct State {
     host: Option<Host>,
-    /// Bracket assembly 1 and 2.
     brackets: Option<[SlotId; 2]>,
     editor: Option<Side>,
     visitor: Option<Side>,
-    /// The presence clock, in milliseconds.
     clock: u64,
     link: Link,
 }
@@ -122,7 +87,6 @@ fn eye(m: [f64; 3]) -> Pose {
     Pose::at(m.map(Coordinate::binary))
 }
 
-/// A placement by name.
 fn name(slot: SlotId, brackets: [SlotId; 2]) -> &'static str {
     if slot == brackets[0] {
         "Bracket assembly 1"
@@ -133,7 +97,6 @@ fn name(slot: SlotId, brackets: [SlotId; 2]) -> &'static str {
     }
 }
 
-/// "Bracket assembly 1's frame", "the root frame".
 fn frame_words(frame: Option<SlotId>, brackets: [SlotId; 2]) -> String {
     match frame {
         None => "the root frame".into(),
@@ -141,7 +104,6 @@ fn frame_words(frame: Option<SlotId>, brackets: [SlotId; 2]) -> String {
     }
 }
 
-/// A lightweight avatar standing at the eye of `view`.
 fn avatar(view: &Viewpoint) -> Option<Presence> {
     Some(Presence {
         frame: view.frame,
@@ -151,8 +113,6 @@ fn avatar(view: &Viewpoint) -> Option<Presence> {
     })
 }
 
-/// Sends `ask` from `side` and every ask its answers lead to, until the peer has nothing more
-/// to ask.
 fn send(host: &mut Host, side: &mut Side, ask: Vec<u8>) -> Result<Next, PeerError> {
     let mut ask = ask;
     loop {
@@ -164,7 +124,6 @@ fn send(host: &mut Host, side: &mut Side, ask: Vec<u8>) -> Result<Next, PeerErro
     }
 }
 
-/// Delivers what the host pushed to `side`.
 fn deliver(host: &mut Host, side: &mut Side) -> Result<(), PeerError> {
     let Some(session) = side.peer.session() else {
         return Ok(());
@@ -177,8 +136,6 @@ fn deliver(host: &mut Host, side: &mut Side) -> Result<(), PeerError> {
     Ok(())
 }
 
-/// One frame of the presence clock: each participant publishes what it shares, the host
-/// relays and expires, and the link carries the datagrams both ways (or drops one).
 fn tick(s: &mut State) {
     s.clock = s.clock.saturating_add(FRAME_MS);
     let now = s.clock;
@@ -227,8 +184,6 @@ fn settle(s: &mut State) {
     }
 }
 
-/// Where `side` sees the others now, from its own view: shape, selection and metres along its
-/// eye's axes.
 fn sees(side: &Side, clock: u64) -> Vec<(Shape, Option<SlotId>, [f64; 3])> {
     let Some(doc) = side.peer.document() else {
         return Vec::new();
@@ -300,7 +255,6 @@ pub(super) fn view(s: &State) -> view::View {
     }
 }
 
-/// Joins a new participant of `role` with an invitation, its view at `at` in the root frame.
 fn join(host: &mut Host, role: Role, at: [f64; 3]) -> Result<Side, String> {
     let (principal, invitee) = match role {
         Role::Visitor => (Principal::Visitor(Pid::generate()), None),
@@ -352,7 +306,6 @@ fn hosted(dir: &Path) -> Result<State, String> {
     })
 }
 
-/// A move of the placement in `slot` by `step_mm` along X, from where `doc` has it.
 fn step(doc: &Document, slot: SlotId, step_mm: i128) -> Result<DocOp, String> {
     let from = doc.placements.get(&slot).ok_or(view::NOT_HOSTED)?.pose;
     let mut metres = from.coordinates();
@@ -374,7 +327,6 @@ fn brackets(s: &State) -> Result<[SlotId; 2], String> {
     s.brackets.ok_or_else(|| view::NOT_HOSTED.to_string())
 }
 
-/// The visitor, connected.
 fn connected(s: &mut State) -> Result<&mut Side, String> {
     s.host.as_ref().ok_or(view::NOT_HOSTED)?;
     match s.visitor.as_mut() {
@@ -383,10 +335,6 @@ fn connected(s: &mut State) -> Result<&mut Side, String> {
     }
 }
 
-/// The editor's pointer glides along Bracket assembly 1's X for ten seconds over a link that
-/// drops one datagram in a hundred; the visitor's view of it, frame by frame. The samples
-/// sent, the datagrams dropped, the largest step in millimetres a frame, and whether the
-/// motion stayed continuous.
 fn glide(s: &mut State) -> Result<(u64, u64, f64, bool), String> {
     connected(s)?;
     let editor = s.editor.as_ref().ok_or(view::NOT_HOSTED)?;
@@ -437,8 +385,6 @@ fn glide(s: &mut State) -> Result<(u64, u64, f64, bool), String> {
     ))
 }
 
-/// The visitor's process ends without a goodbye: it sends nothing more. The milliseconds until
-/// its avatar left the editor's view; then the host's transport notices the connection is gone.
 fn end(s: &mut State) -> Result<u64, String> {
     let side = connected(s)?;
     if side.sharing.is_none() {
@@ -612,10 +558,6 @@ mod tests {
         dir
     }
 
-    /// The laboratory's showcase end to end: each participant sees the other from its own
-    /// view; the visitor's view moves on its own; the pointer follows its frame and glides
-    /// continuously over a lossy link; opting out, disconnecting and ending without a goodbye
-    /// each end a presence, and the scene keeps its state.
     #[test]
     fn the_editor_and_the_visitor_see_each_other_from_their_own_views() {
         let dir = scratch("presence");

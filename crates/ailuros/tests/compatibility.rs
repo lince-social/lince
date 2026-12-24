@@ -1,15 +1,9 @@
-//! Ailuros 14, existing projects: the old projects, the camera profile, the signing protocol and
-//! the S3 worker, kept as compatibility tests. The S3 worker's own builds run in the ignored SDK
-//! tests (`sdk_matrix`, `iroh_sdk`, `board_configuration`, `identity_host`,
-//! `configuration_host`); these run everywhere and touch no tool or device.
-
 use lince_ailuros::{
     profile::{self, Chip},
     project::{self, port, signing},
     serial::Cancellation,
 };
 
-/// The C project as it shipped before the Rust firmware: every file must still be exported.
 const C_PROJECT: [&str; 34] = [
     "CMakeLists.txt",
     "cmake/board.cmake",

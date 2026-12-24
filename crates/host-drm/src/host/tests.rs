@@ -1,7 +1,3 @@
-//! The host's rules against a recording device, a scripted session, input and hot-plug: start,
-//! commit construction, flips into the clock, busy and refused commits, VT pause and resume,
-//! hot-plug, the cursor plane and the host's own keys.
-
 use super::*;
 use crate::config::OutputConfig;
 use crate::input::keys;
@@ -91,7 +87,6 @@ impl Rig {
         ev
     }
 
-    /// Acquires, optionally hands a sync file, and presents frame `serial` on output `o`.
     fn frame(
         &mut self,
         o: usize,
@@ -820,7 +815,6 @@ fn describe_and_stats_name_the_outputs() {
     assert_eq!(s["outputs"][0]["stats"]["modesets"], 1);
 }
 
-/// This machine's KMS resources, read by `drm-probe` without master (`fixtures/`).
 fn reference_laptop() -> KmsSnapshot {
     let v: serde_json::Value =
         serde_json::from_str(include_str!("../../fixtures/reference-laptop.json"))
@@ -1437,9 +1431,6 @@ fn leds_vblank_time_and_terminal_switches_reach_their_devices() {
     );
 }
 
-/// The laptop with primary and overlay planes that take ARGB8888 too and, when `blend`, overlay
-/// planes with `pixel blend mode` (the reference machine's have it: `fixtures/reference-laptop.json`;
-/// the mock's primary planes always do).
 fn laptop_argb(blend: bool) -> KmsSnapshot {
     use crate::kms::formats::{ARGB8888, FormatModifiers};
     let mut snap = laptop();

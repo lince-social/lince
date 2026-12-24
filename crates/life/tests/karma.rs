@@ -1,7 +1,3 @@
-//! The Karma Castle's rule table on the stage double (parity K, round 1): rows from the live query,
-//! the filter, creating, editing several rules, pausing and deleting after a question — each change
-//! shown at once and answered by its own receipt.
-
 mod common;
 
 use common::{receipt, row, setup, snapshot};
@@ -62,7 +58,6 @@ fn castle() -> (StageDouble, Life) {
     (d, life)
 }
 
-/// The Life actions sent so far, with the Record each was sent on.
 fn actions(d: &StageDouble) -> Vec<(Option<u64>, LifeAction, u64)> {
     d.c.w
         .store
@@ -82,7 +77,6 @@ fn has(d: &mut StageDouble, role: Role, name: &str) -> bool {
     d.find(role, name).is_some()
 }
 
-/// Points at the middle of the button named `name`: its rule's line shows its actions.
 fn point(d: &mut StageDouble, name: &str) {
     d.attach();
     let n = d
@@ -94,7 +88,6 @@ fn point(d: &mut StageDouble, name: &str) {
     d.attach();
 }
 
-/// The first text inside a node.
 fn text_in(
     d: &StageDouble,
     n: lince_content::rows::NodeIdx,
@@ -420,7 +413,6 @@ fn tokens_are_accented_and_typing_re_makes_no_cell() {
     );
 }
 
-/// The readings asked for so far: each run's id, the rule it is about and its source.
 fn readings_asked(d: &StageDouble) -> Vec<(u64, Option<u64>, String)> {
     d.c.w
         .store

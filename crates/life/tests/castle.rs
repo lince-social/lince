@@ -1,6 +1,3 @@
-//! The Time Castle on the stage double (parity TC): its query and window, the face's layers and
-//! what moves each second, the upcoming list, selection, completion, the controls.
-
 mod common;
 
 use common::{FakeClock, T0, mono_ns, ops, pass, receipt, row, setup, snapshot};
@@ -31,7 +28,6 @@ fn place(d: &mut StageDouble, life: &Life, def: CastleDef) {
     d.attach();
 }
 
-/// A clock whose cursor stays at the top.
 fn fixed() -> (StageDouble, Life, FakeClock) {
     let (mut d, life, clock) = setup();
     place(
@@ -51,7 +47,6 @@ fn castle() -> (StageDouble, Life, FakeClock) {
     (d, life, clock)
 }
 
-/// A timed entry of Record `record + 1000`, from `from` to `until` minutes after 10:00.
 fn entry(key: u64, title: &str, from: i64, until: Option<i64>) -> Row {
     let mut v = vec![
         ("head", Value::Text(title.into())),
@@ -235,8 +230,6 @@ fn a_tick_costs_the_countdowns_and_nothing_else() {
     assert!(!life.clock().armed(), "nothing shows the time: no timer");
 }
 
-/// A turn the Stage was told for a node of the clock: the node, its pivot, rate, epoch, radius and
-/// whether it stays upright, and how many times it was told.
 type Told = (u32, ([f32; 2], f64, u64, f32, bool), u32);
 
 fn spins(d: &StageDouble) -> Vec<Told> {
@@ -260,7 +253,6 @@ fn heard(d: &mut StageDouble) -> Rc<RefCell<Vec<u64>>> {
     heard
 }
 
-/// The point at `degrees` round the dial from the top, `radius` from the centre of the 420 px face.
 fn at(degrees: f64, radius: f32) -> [f32; 2] {
     let a = degrees.to_radians();
     [
@@ -436,7 +428,6 @@ fn space_completes_the_active_entry_at_once_and_a_refusal_brings_it_back() {
     );
 }
 
-/// Presses the button named `name` in the clock's controls, scrolling the page to it.
 fn click_scrolled(d: &mut StageDouble, name: &str) {
     for dy in std::iter::repeat_n(96.0, 20).chain(std::iter::repeat_n(-96.0, 40)) {
         d.attach();
@@ -533,7 +524,6 @@ fn the_standalone_stopwatch_runs_and_is_saved() {
     );
 }
 
-/// The points of the clock's cards as the Stage last got them, and how many times it got any.
 fn anchors(d: &StageDouble) -> (Vec<CardPoint>, usize) {
     let sent: Vec<&Vec<CardPoint>> = d
         .shell
@@ -553,7 +543,6 @@ fn near(p: [f32; 2], q: [f32; 2]) -> bool {
     (p[0] - q[0]).abs() < 0.05 && (p[1] - q[1]).abs() < 0.05
 }
 
-/// The keys of the clock's cards the Stage has placed.
 fn cards(d: &StageDouble) -> Vec<u64> {
     let mut v: Vec<u64> = d
         .owned
@@ -770,7 +759,6 @@ fn a_turned_dial_carries_its_cards_with_no_message() {
     assert_eq!(anchors(&d).1, sent, "the cards go round with the dial");
 }
 
-/// The line prims of the clock in `colour`.
 fn lines_in(d: &StageDouble, colour: u32) -> usize {
     d.prims(1)
         .iter()
@@ -858,7 +846,6 @@ fn a_straight_face_peeks_at_the_selected_entry() {
     assert!(d.find(Role::Group, "Selected event").is_none());
 }
 
-/// Whether a hover card named `name` shows.
 fn hover_card(d: &mut StageDouble, name: &str) -> bool {
     d.attach();
     d.find(Role::Group, name).is_some()

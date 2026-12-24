@@ -1,6 +1,3 @@
-//! Communication without media (M1–M59): the call bar on a thread page and the call window,
-//! through the stage double and the test protocol.
-
 mod common;
 
 use common::{row, snapshot};

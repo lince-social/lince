@@ -1,5 +1,3 @@
-//! A small test fixture uses the same solver as the bench. Freeze its inputs
-//! on the content thread and publish the samples only to the originating edit.
 use super::*;
 use crate::driver::ailuros_project::{studies::jobs::Permit, view_of};
 use model::{

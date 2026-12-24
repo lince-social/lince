@@ -124,8 +124,6 @@ impl Engine {
         self.pinned_geist_command(actor, uid, revision, host).await.map(drop)
     }
 
-    /// Explicitly selected stdin protocol. Neither argv nor the saved definition
-    /// contain observed values. Keep the private data out of Command history.
     pub async fn invoke_geist_command(
         &self, actor: Option<&str>, uid: &str, revision: i64, host: &str,
         request: &[u8], budget: std::time::Duration,

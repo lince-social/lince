@@ -1,20 +1,3 @@
-//! **Preview replacement**, **Adopt replacement** and **Restore previous configuration** at the
-//! selected occurrence (02, "Replace one part"), beside **Try replacement**.
-//!
-//! `Preview replacement` takes the selected occurrence, the `Candidate` placement and, when one is
-//! typed, the `Through adapter` placement, with the `Contact mapping` as typed (`SENSE=OUT;
-//! EN=-`: a port of the replaced design onto a port of the candidate, or `-` to release it), and
-//! shows in `Replacement preview`, together, what detaching the occurrence and fitting the
-//! candidate changes in the assembly, the wiring, the software, the calibration and the service
-//! steps ([`lince_ailuros_project::replacement::preview`]). Nothing changes. `Replacement
-//! adoption` says whether it can be adopted, or why not: a violated condition, or a split or
-//! reassigned contact that waits for its explicit mapping.
-//!
-//! `Adopt replacement` publishes it as one guarded edit and selects the candidate, now fitted.
-//! The replaced occurrence stays in the design, plugged into nothing, and `Previous
-//! configurations` lists each one kept. `Restore previous configuration`, at the selected fitted
-//! candidate, puts back the configuration it replaced, as one guarded edit.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -31,8 +14,6 @@ use lince_scene::ids::SlotId;
 use super::super::{Castle, NO_PROJECT, apply_edit, placements};
 use super::{field, selected, words};
 
-/// What `Preview replacement` previewed: the replaced placement, the candidate, the adapter and
-/// the mapping as typed.
 #[derive(Clone, PartialEq)]
 struct Planned {
     replaces: SlotId,
@@ -41,7 +22,6 @@ struct Planned {
     mapping: String,
 }
 
-/// The mapping field, the three buttons and what they show.
 pub(super) fn controls(
     w: &mut World,
     section: NodeIdx,
@@ -180,7 +160,6 @@ pub(super) fn controls(
     }
 }
 
-/// The preview of `plan` on the session as it stands.
 fn run(session: &Session, plan: &Planned) -> Result<Preview, String> {
     let doc = session.scene();
     let mapping = replacement::parse_mapping(&plan.mapping).map_err(words)?;
@@ -195,7 +174,6 @@ fn run(session: &Session, plan: &Planned) -> Result<Preview, String> {
     .map_err(words)
 }
 
-/// The five areas together, or whether it can be adopted.
 fn preview_text(
     w: &mut World,
     view: &Rc<Castle>,
@@ -238,7 +216,6 @@ fn preview_text(
     ))
 }
 
-/// Every replacement kept in the project, each one's previous configuration restorable.
 fn kept_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
         return Arc::from(NO_PROJECT);

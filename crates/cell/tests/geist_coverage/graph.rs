@@ -1,6 +1,3 @@
-//! Graph members are parameters, not ambient access to a model or shell.
-//! Run the actual evaluator and its admission checks. For the external
-//! boundary supply a controlled reply, never claim an outside side effect.
 use super::*;
 use management::Receipts;
 use nucleus::geist::{Domain,Draft,Expr,Fields,Frame,Runtime,graph::*,stream::Delivery};

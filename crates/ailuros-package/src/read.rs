@@ -1,28 +1,3 @@
-//! Bounded readers for a packed `.ailuros` archive and for the same project unpacked.
-//!
-//! The Record asks for one rule set applied to packed and unpacked projects, so both sources
-//! implement [`Source`] and every check lives in [`Package`]. A source answers three questions:
-//! what regular members exist, what size each claims, and how to stream one. Nothing else.
-//! The reader never trusts the claimed size — [`Package::load`] and [`Package::verify`] count
-//! the bytes they actually stream and compare those counts with [`Limits`], so an archive that
-//! claims one kilobyte and expands to a gigabyte is refused while it expands, not afterwards.
-//!
-//! **Why `open` takes `&mut self`.** Reading a member advances a cursor in the underlying file, so
-//! an archive genuinely needs unique access while one member is streaming. Taking `&mut self` keeps
-//! the returned reader a plain borrow of the source and lets a member stream once, start to end,
-//! with no buffering of the whole member and no interior mutability.
-//!
-//! **What is refused at the container level.** An archive entry that is a directory, a link or any
-//! other irregular member is refused by name, as is a compression method other than Stored and
-//! Deflate, and a repeated member name — the ZIP central directory can carry `manifest.json` twice,
-//! and the last one must never silently win. ZIP64 is read transparently by the `zip` crate. An
-//! unpacked project is refused on the same terms: a link anywhere on a member's path, or a member
-//! that is not a regular file.
-//!
-//! **Unrecognized versions.** [`inspect_version`] reads `format` and `version` only and returns the
-//! version even when this crate cannot read it, so a caller can list members read-only instead of
-//! converting anything.
-
 use crate::error::{Error, Result};
 use crate::limits::Limits;
 use crate::manifest::{FileEntry, MANIFEST_NAME, Manifest, Role, probe_version};
@@ -34,49 +9,35 @@ use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use zip::{CompressionMethod, ZipArchive};
 
-/// The bytes one streaming step moves.
 const CHUNK: usize = 64 * 1024;
-/// The most members an unpacked project may hold before the walk itself is refused. The injected
-/// [`Limits::max_members`] is checked afterwards, against the declared inventory.
 const WALK_LIMIT: usize = 1 << 16;
-/// The deepest directory nesting an unpacked project may use.
 const WALK_DEPTH: usize = 32;
-/// The bits of a unix mode that state the file type.
 const FILE_TYPE_MASK: u32 = 0o170000;
-/// The file type a payload member must have, when a mode states one at all.
 const REGULAR_FILE: u32 = 0o100000;
 
-/// One place a package's members can be read from.
 pub trait Source {
-    /// Every regular member, by its container-relative path. Includes `manifest.json`.
     fn members(&self) -> Result<Vec<String>>;
-    /// Stream one member once, start to end.
     fn open(&mut self, path: &str) -> Result<Box<dyn Read + '_>>;
-    /// The size the container claims for one member, when it claims one. Never trusted.
     fn declared_size(&self, path: &str) -> Result<Option<u64>>;
 }
 
-/// A packed `.ailuros` container.
 pub struct Archive<R: Read + Seek> {
     archive: ZipArchive<R>,
 }
 
 impl Archive<File> {
-    /// Open a container on disk.
     pub fn open_path(path: &Path) -> Result<Self> {
         Self::new(File::open(path)?)
     }
 }
 
 impl Archive<Cursor<Vec<u8>>> {
-    /// Open a container already in memory.
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
         Self::new(Cursor::new(bytes))
     }
 }
 
 impl<R: Read + Seek> Archive<R> {
-    /// Read the central directory and refuse every irregular member before exposing any entry.
     pub fn new(reader: R) -> Result<Self> {
         let archive = ZipArchive::new(reader)?;
         if archive.has_duplicate_names() {
@@ -109,7 +70,6 @@ impl<R: Read + Seek> Archive<R> {
         Ok(Self { archive })
     }
 
-    /// The index of one member, or a named refusal.
     fn index(&self, path: &str) -> Result<usize> {
         self.archive
             .index_for_name(path)
@@ -138,11 +98,6 @@ impl<R: Read + Seek> Source for Archive<R> {
     }
 }
 
-/// Whether `path`, relative to an unpacked project's root, is something a tool keeps beside the
-/// project for itself and never a member: KiCad's per-user settings (`.kicad_prl`), lock files,
-/// autosaves, backups and footprint cache, Cargo's `target/` under `firmware/`, and the sibling an
-/// interrupted unpack leaves (`.lince-tmp`). A package never carries one, so a working directory
-/// that holds one still opens as the revision its manifest names.
 pub fn tool_local(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     name.ends_with(".kicad_prl")
@@ -155,13 +110,11 @@ pub fn tool_local(path: &str) -> bool {
             && path.split('/').any(|component| component == "target"))
 }
 
-/// The same project unpacked under a granted root directory.
 pub struct Directory {
     root: PathBuf,
 }
 
 impl Directory {
-    /// Take a root directory. The root itself must be a directory and must not be a link.
     pub fn new(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         let metadata = std::fs::symlink_metadata(&root)?;
@@ -174,8 +127,6 @@ impl Directory {
         Ok(Self { root })
     }
 
-    /// Resolve a member path inside the root, refusing a link on any component so that no member
-    /// can be read from outside the granted root.
     fn resolve(&self, path: &str) -> Result<PathBuf> {
         let package = PackagePath::read(path)?;
         let mut resolved = self.root.clone();
@@ -260,20 +211,11 @@ impl Source for Directory {
     }
 }
 
-/// A version 1 package whose inventory has been resolved against its payload.
-///
-/// Holding one means: the manifest is version 1 and well formed; every path is usable and unique,
-/// before and after case folding; the inventory and the regular payload members agree one for one;
-/// `entry` names a source; every derived input exists; the derived graph is acyclic; and the actual
-/// streamed size of every member is within the limits it was loaded with. It does **not** mean the
-/// bytes match their digests — that is [`Package::verify`], and [`Package::validate`] is both.
 pub struct Package {
     manifest: Manifest,
     limits: Limits,
 }
 
-/// All consumers count the same expanded bytes. A preview may describe a damaged
-/// member, while an editor receives bytes only after every member has passed.
 enum Payload<'a> {
     Count,
     Verify,
@@ -282,15 +224,12 @@ enum Payload<'a> {
 }
 
 impl Package {
-    /// Read the inventory and resolve it against the payload.
     pub fn load(source: &mut dyn Source, limits: Limits) -> Result<Package> {
         let package = Self::inventory(source, limits, true)?;
         package.stream(source, Payload::Count)?;
         Ok(package)
     }
 
-    /// The manifest is the base for a three-way comparison. Only the
-    /// workspace survey may inspect a directory with additions or deletions.
     pub(crate) fn workspace_base(source: &mut Directory, limits: Limits) -> Result<Package> {
         let package = Self::inventory(source, limits, false)?;
         package.stream(source, Payload::Count)?;
@@ -377,24 +316,16 @@ impl Package {
         Ok(Package { manifest, limits })
     }
 
-    /// Stream every member, hash it and compare with the declared digest.
-    ///
-    /// Enforces [`Limits::max_member_bytes`] and [`Limits::max_total_expanded_bytes`] while the
-    /// bytes move, so an archive that expands beyond its bound is refused during expansion.
     pub fn verify(&self, source: &mut dyn Source) -> Result<()> {
         self.stream(source, Payload::Verify)
     }
 
-    /// Load the inventory, then verify every member's bytes against it.
     pub fn validate(source: &mut dyn Source, limits: Limits) -> Result<Package> {
         let package = Self::inventory(source, limits, true)?;
         package.verify(source)?;
         Ok(package)
     }
 
-    /// Read one immutable snapshot for editing. The returned bytes follow the manifest's
-    /// file order. These are the very bytes counted and hashed, even for a directory whose
-    /// contents can change between opens. A failure drops the entire pending snapshot.
     pub fn read_verified(
         source: &mut dyn Source,
         limits: Limits,
@@ -405,9 +336,6 @@ impl Package {
         Ok((package.manifest, members))
     }
 
-    /// Inspect one bounded member at a time, reporting whether its digest matches. The
-    /// visitor can see damaged members. Use it only to build a read-only preview, discarding
-    /// the entire preview on error. Opening a design requires [Self::read_verified].
     pub fn preview(
         source: &mut dyn Source,
         limits: Limits,
@@ -418,47 +346,38 @@ impl Package {
         Ok(package)
     }
 
-    /// The typed inventory.
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
     }
 
-    /// The bounds this package was loaded with.
     pub fn limits(&self) -> &Limits {
         &self.limits
     }
 
-    /// The primary design.
     pub fn entry(&self) -> &PackagePath {
         &self.manifest.entry
     }
 
-    /// Every declared member, ordered by path.
     pub fn files(&self) -> &[FileEntry] {
         &self.manifest.files
     }
 
-    /// How one member's bytes arose.
     pub fn role(&self, path: &PackagePath) -> Option<Role> {
         self.manifest.file(path).map(|file| file.role)
     }
 
-    /// The actual input paths of one derived member.
     pub fn inputs(&self, path: &PackagePath) -> Option<&[PackagePath]> {
         self.manifest
             .file(path)
             .and_then(|file| file.inputs.as_deref())
     }
 
-    /// The producing tool and version of one derived member.
     pub fn producer(&self, path: &PackagePath) -> Option<&str> {
         self.manifest
             .file(path)
             .and_then(|file| file.producer.as_deref())
     }
 
-    /// Stream every declared member, counting actual bytes against the limits, and optionally
-    /// comparing the computed digest with the declared one.
     fn stream(&self, source: &mut dyn Source, mut payload: Payload<'_>) -> Result<()> {
         let compare = !matches!(payload, Payload::Count);
         let keep = matches!(payload, Payload::Collect(_) | Payload::Preview(_));
@@ -520,14 +439,11 @@ impl Package {
     }
 }
 
-/// Read `format` and `version` without typing anything else, so an unrecognized version stays
-/// available for inspection.
 pub fn inspect_version(source: &mut dyn Source) -> Result<u64> {
     let bytes = read_manifest(source, Limits::DEFAULT)?;
     probe_version(&bytes)
 }
 
-/// Read `manifest.json` bounded by [`Limits::max_manifest_bytes`].
 fn read_manifest(source: &mut dyn Source, limits: Limits) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut reader = source
@@ -543,7 +459,6 @@ fn read_manifest(source: &mut dyn Source, limits: Limits) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Depth-first search over the derived input edges, reporting the first cycle in visit order.
 fn reject_cycles(manifest: &Manifest) -> Result<()> {
     let mut edges: BTreeMap<&PackagePath, &[PackagePath]> = BTreeMap::new();
     for file in &manifest.files {
@@ -584,7 +499,6 @@ fn reject_cycles(manifest: &Manifest) -> Result<()> {
     Ok(())
 }
 
-/// A read that failed part way through one member, named by that member.
 pub(crate) fn corrupt(path: &str, error: std::io::Error) -> Error {
     Error::CorruptMember {
         path: path.to_owned(),
@@ -592,13 +506,10 @@ pub(crate) fn corrupt(path: &str, error: std::io::Error) -> Error {
     }
 }
 
-/// SHA-256 of an entire original member, in the manifest's spelling.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
-/// Lowercase hexadecimal, the only spelling a manifest digest may use.
-/// Encode directly into one allocation even on a many-member readback.
 pub(crate) fn hex(digest: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(digest.len() * 2);
@@ -609,10 +520,6 @@ pub(crate) fn hex(digest: &[u8]) -> String {
     out
 }
 
-/// Walk the raw central directory to name the member that occurs more than once.
-///
-/// `zip` keeps one entry per name, so the repeated name is not reachable through its API; this
-/// reads the 46-byte central directory headers directly, on the refusal path only.
 fn repeated_name<R: Read + Seek>(reader: &mut R, dir_start: u64) -> Option<String> {
     reader.seek(SeekFrom::Start(dir_start)).ok()?;
     let mut seen = BTreeSet::new();

@@ -25,7 +25,6 @@ pub(super) mod source_groups;
 use reads::{OccurrenceSettlementOutcome, occurrence_settlement_for_request};
 use source_groups::record_first_completes_result;
 
-/// The reviewed public and private quantities for one settlement.
 #[derive(Clone)]
 pub struct OccurrenceSettlementInput {
     pub expected_effects_hash: Option<String>,
@@ -53,7 +52,6 @@ impl fmt::Debug for OccurrenceSettlementInput {
     }
 }
 
-/// Whether the request wrote a settlement or replayed an existing one.
 #[derive(Debug, Clone)]
 pub enum OccurrenceSettlementCommit {
     Committed(OccurrenceSettlementOutcome),
@@ -87,11 +85,6 @@ impl<F: Fn(&str) -> Option<String> + Send + Sync> Signing<'_, F> {
     }
 }
 
-/// Reads the owner's occurrence policy or the configured default.
-///
-/// # Errors
-///
-/// Returns an error if the policy is invalid or cannot be read.
 pub async fn effective_occurrence_remainder_policy(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -114,11 +107,6 @@ pub async fn effective_occurrence_remainder_policy(
     })
 }
 
-/// Sets the remainder policy for the source-promise owner.
-///
-/// # Errors
-///
-/// Returns an error if the caller is not the owner or storage fails.
 pub async fn set_occurrence_remainder_policy(
     pool: &SqlitePool,
     occurrence_uid: &str,
@@ -158,12 +146,6 @@ pub async fn set_occurrence_remainder_policy(
     Ok(())
 }
 
-/// Records the reviewed settlement, its private application, and any source-group facts atomically.
-///
-/// # Errors
-///
-/// Returns an error for invalid, stale, or unauthorized input, insufficient
-/// remaining quantity, missing authorization, or a storage failure.
 pub async fn settle_occurrence<F>(
     pool: &SqlitePool,
     input: OccurrenceSettlementInput,

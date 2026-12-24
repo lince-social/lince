@@ -1,35 +1,3 @@
-//! The project's design compiled into solve groups and run (Ailuros 13, "Compile the chosen
-//! hierarchy, parameters and pin mappings into solve groups for `lince-network-solver`.
-//! Generalize Small circuit, the filter and the powered lamp to newly drawn networks. Report
-//! floating references, contradictory sources and missing models against the original parts.").
-//!
-//! | Sentence | Where |
-//! | --- | --- |
-//! | The chosen hierarchy | [`Sheet::of`](super::selected::Sheet::of) reads the root sheet and every sub-sheet it places ([`super::hierarchy`]); each placement is its own set of parts |
-//! | Parameters | `${NAME}` in a value or in `Sim.Params`, from the placing sheet's fields or the project's text variables ([`super::hierarchy::Hierarchy::substitute`]) |
-//! | Pin mappings | `Sim.Pins` decides which symbol pin is each element's `+` ([`super::model`]) |
-//! | Into solve groups | [`compile`]: the part of the design that reaches the chosen reference, through `lince_network_solver::groups` |
-//! | Small circuit, the filter, the powered lamp | [`Compiled::run`]: any drawn network, its watched terminal and threshold crossing, every source's current, every part's voltage, current and power ([`Reading`]) and every lamp's power and brightness |
-//! | A part whose model carries a trigger | [`Compiled::run_framed`]: the blinking lamp's Schmitt trigger (`Blink.lingua`) attached to its solve group, each crossing located by the solver and the drive switched on the next microstep, every edge kept; its draw from its supply, counted once in that supply's current, and what its model leaves out; read at a display's frames, which move no edge |
-//! | A synthetic continuous limit on a part (`Blink.lingua`) | [`Compiled::run_limited`]: the part's power watched through the same run, checked every [`Policy::check_ns`] of simulated time, each change of side located to the nanosecond by bisection from the last check with the triggers carried, and a breach exactly where the power has stayed above the limit without a break for its duration ([`LimitCheck`]); each check kept with the project ([`keep_limits`], [`LIMITS_PATH`]) and read back after reopening ([`kept_limits`]). A rating check alone cannot predict the temperature or failure of a real LED ([`RATING_CAVEAT`]) |
-//! | Floating references, contradictory sources, missing models | [`Compiled::floating`], [`Compiled::contradictory`], [`Compiled::missing`]: `lince-network-instruments`' design check and the part models, each said at the parts as drawn (`R3 on Stage B`) and their terminals |
-//!
-//! **Nothing is solved that is not the drawn circuit.** A part with no model on the solved
-//! circuit, a source contradiction or any other design-check error leaves the group unbuilt and
-//! says why ([`Compiled::unsolved`]); a part that does not reach the reference is reported as a
-//! floating reference and the rest is solved without it.
-//!
-//! In the Castle: `Compile circuit` (at the typed `Reference terminal`), `Run compiled circuit`
-//! (`Run span`, `Watch terminal`, `Crossing volts`, `Display frame`, `Limit part`, `Limit
-//! watts`, `Limit for`), and the values `Solve groups`, `Compile findings`, `Compiled run` and
-//! `Rating checks`.
-//!
-//! **A trigger is solved only by a run.** [`compile`] keeps every trigger a linked behavior model
-//! declares ([`Checked::triggers`]) and attaches it to its group at its initial level, so the
-//! drawn initial state is the trigger's own. Everything else that reads one fixed revision of the
-//! circuit — [`compile_with`]'s instruments and bench, and the operating point, frequency and noise
-//! studies ([`Compiled::fixed`]) — refuses it by name rather than hold its drive stuck.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::session::Session;
@@ -46,48 +14,28 @@ use super::checked::Checked;
 use super::model::brightness;
 use super::selected::{PRODUCER, Sheet, Terminal};
 
-/// The solver authority of a compiled design.
 pub const AUTHORITY: u64 = 132;
 
-/// The longest simulated span one run takes, nanoseconds: two minutes, so the blinking lamp's
-/// one-minute checks (`Blink.lingua`) run through their last edge.
 pub const MAX_SPAN_NS: u64 = 120_000_000_000;
 
-/// What every rating check says beside its verdict (`Blink.lingua`).
 pub const RATING_CAVEAT: &str = "a rating check alone cannot predict the temperature or failure \
                                  of a real LED";
 
-/// The schema of the rating checks kept with the project.
 pub const LIMITS_SCHEMA: &str = lince_ailuros_project::sources::RATING_CHECKS_SCHEMA;
 
-/// The package path of the rating checks kept with the project: derived from the sheets the
-/// design was read from, a member of the derived family
-/// [`lince_ailuros_project::sources::RATING_CHECKS`] (its `.rating-checks.json` suffix).
 pub const LIMITS_PATH: &str = "experiments/compiled.rating-checks.json";
 
-/// The most rating checks the project keeps; the oldest goes first.
 pub const MAX_KEPT_CHECKS: usize = 64;
 
-/// A synthetic continuous power limit on one part of the compiled design: the power it takes,
-/// either sign, above `watts` without a break for `for_ns` of simulated time is a breach, at
-/// exactly the instant it went above plus `for_ns`. A limit is a test rating, not a property
-/// of the part: it changes nothing the solver solves.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limit {
-    /// The part as [`Ran::parts`] reads it: its designator, or `<designator> element k` for a
-    /// part of several elements.
     pub part: String,
-    /// The limit, watts.
     pub watts: f64,
-    /// How long the power must stay above it, nanoseconds; zero breaches at the first instant
-    /// above.
     pub for_ns: u64,
 }
 
 impl Limit {
-    /// The same part, duration and limit; the watts as a kept check reads them back, to a part
-    /// in 10¹².
     pub fn same(&self, other: &Limit) -> bool {
         self.part == other.part
             && self.for_ns == other.for_ns
@@ -95,39 +43,26 @@ impl Limit {
     }
 }
 
-/// A breach of a [`Limit`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Breach {
-    /// When the power went above the limit and stayed there.
     pub started_ns: u64,
-    /// `started_ns + for_ns`: when the limit was breached.
     pub breached_ns: u64,
-    /// The largest power seen at a check while it stayed above, watts.
     pub peak_watts: f64,
 }
 
-/// What a run found for one [`Limit`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LimitCheck {
     pub limit: Limit,
-    /// The simulated time between checks: an excursion shorter than this can go unseen; one
-    /// that is seen is located to the nanosecond.
     pub check_ns: u64,
-    /// The breach, or `None` when the power never stayed above the limit for its duration.
     pub breach: Option<Breach>,
-    /// Each excursion above the limit that came back within it before its duration was out:
-    /// from, to.
     pub excursions: Vec<(u64, u64)>,
-    /// The largest power seen at a check, watts.
     pub peak_watts: f64,
-    /// Until when it was watched: the breach, or the end of the run.
     pub watched_to_ns: u64,
 }
 
 impl LimitCheck {
-    /// The check in one line, its caveat included.
     pub fn line(&self) -> String {
         let limit = &self.limit;
         let verdict = match &self.breach {
@@ -157,7 +92,6 @@ impl LimitCheck {
     }
 }
 
-/// Where a watched limit stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Held {
     Below,
@@ -165,7 +99,6 @@ enum Held {
     Breached,
 }
 
-/// One limit watched through a run: the group and element it reads.
 struct Watched {
     group: usize,
     element: ElementId,
@@ -174,7 +107,6 @@ struct Watched {
 }
 
 impl Watched {
-    /// Whether the power is on the other side of the limit than the watch holds, and which.
     fn changed(&self, watts: f64) -> Option<bool> {
         let above = watts.abs() > self.check.limit.watts;
         match self.held {
@@ -184,8 +116,6 @@ impl Watched {
         }
     }
 
-    /// The rule at `now`: an onset, a return within the limit, or a breach once it has stayed
-    /// above for its duration.
     fn observe(&mut self, now: u64, watts: f64) {
         let magnitude = watts.abs();
         let above = magnitude > self.check.limit.watts;
@@ -222,7 +152,6 @@ impl Watched {
         }
     }
 
-    /// The instant its next check, or its duration's end, falls due after `now`.
     fn due(&self, now: u64) -> Option<u64> {
         let check = now.saturating_add(self.check.check_ns);
         match self.held {
@@ -235,7 +164,6 @@ impl Watched {
     }
 }
 
-/// A run's failure at the group's present time.
 fn stopped(group: &Group, e: lince_network_solver::Error) -> String {
     format!(
         "the run stopped at {} ms: {e:?}",
@@ -243,9 +171,6 @@ fn stopped(group: &Group, e: lince_network_solver::Error) -> String {
     )
 }
 
-/// The first instant in (`t0`, `t1`] at which `element`'s power is on the `above` side of
-/// `watts`, by bisection from the group's state at `t0` with its triggers as they stood there, on
-/// a group of that state alone: the run itself is not touched.
 fn locate(
     state: &State,
     triggers: &[Trigger],
@@ -271,87 +196,48 @@ fn locate(
     Ok(hi)
 }
 
-/// The design compiled once, at one reference.
 pub struct Compiled {
-    /// The root sheet it was read from.
     pub path: String,
-    /// The design digest it was read at.
     pub digest: String,
-    /// The reference, as the builder reads it.
     pub reference: String,
-    /// The parts, nodes and characterized devices compiled, at the stated conditions.
     pub(super) checked: Checked,
-    /// The solve groups that reach the reference.
     pub(super) groups: Vec<Group>,
     initial: Vec<State>,
-    /// Each group's triggers, attached at their initial level in its drawn initial state.
     triggers: Vec<Vec<Trigger>>,
-    /// One line per solve group: its parts and its size.
     pub solved: Vec<String>,
-    /// Parts that do not reach the reference, and nets with no DC path to it.
     pub floating: Vec<String>,
-    /// Sources and stored voltages or currents that over-determine the circuit.
     pub contradictory: Vec<String>,
-    /// Parts with no model: unknown devices, unstated quantities, undefined parameters,
-    /// incomplete pin maps, values out of their model's domain.
     pub missing: Vec<String>,
-    /// Every other design-check finding.
     pub other: Vec<String>,
-    /// Why no solve group was built, when none was.
     pub unsolved: Vec<String>,
-    /// Every placed part whose library side a study cannot use — its symbol outside the
-    /// project's library, its behavior model absent, unreadable or refused — as
-    /// `<ref>: <model> unsupported · <reason>` ([`super::study::model_gaps`]). Empty from
-    /// [`compile`], which holds no session; the caller that holds one fills it.
     pub gaps: Vec<String>,
 }
 
-/// What one run read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ran {
-    /// The span it ran, nanoseconds.
     pub span_ns: u64,
-    /// The watched terminal as the builder reads it, and its volts at the end.
     pub watched: Option<(String, f64)>,
-    /// The threshold watched, and when and which way the terminal crossed it.
     pub crossing: Option<(f64, Option<(u64, Crossing)>)>,
-    /// Every source: its part and the amperes it delivers.
     pub sources: Vec<(String, f64)>,
-    /// Every lamp: its part, its watts, its rated watts and its brightness.
     pub lamps: Vec<(String, f64, f64, f64)>,
-    /// Every edge a trigger accepted, by its part, in time order.
     pub edges: Vec<(String, Edge)>,
-    /// Every part's element at the end of the run, sources and triggers aside: the voltage
-    /// across it, the current through it and the power it takes.
     pub parts: Vec<Reading>,
-    /// Every trigger's draw from its supply at the end of the run, amperes: its output current
-    /// while Q is high, nothing while low. The supply's own current counts it once.
     pub drawn: Vec<(String, f64)>,
-    /// What each trigger's model declares it leaves out, by its part.
     pub assumed: Vec<(String, String)>,
-    /// The display frame the run was read at, and how many frames it took; with no frame the
-    /// run is read once, at its end.
     pub frame_ns: Option<u64>,
     pub frames: u64,
-    /// What the run found for each synthetic limit it watched ([`Compiled::run_limited`]).
     pub limits: Vec<LimitCheck>,
 }
 
-/// One element of a part, read at the end of a run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reading {
-    /// Its designator; a part of several elements adds `element k` in its model's order.
     pub part: String,
-    /// From its first end to its second.
     pub volts: f64,
-    /// Through it, from its first end to its second.
     pub amps: f64,
-    /// Taken by it.
     pub watts: f64,
 }
 
 impl Ran {
-    /// The reading of `part`'s only (or first) element.
     #[cfg(test)]
     pub fn part(&self, part: &str) -> Option<&Reading> {
         self.parts
@@ -359,7 +245,6 @@ impl Ran {
             .find(|r| r.part == part || r.part == format!("{part} element 1"))
     }
 
-    /// The run in lines, each leading with its figure.
     pub fn lines(&self) -> Vec<String> {
         let ms = self.span_ns as f64 / 1e6;
         let mut out = Vec::new();
@@ -429,9 +314,6 @@ impl Ran {
     }
 }
 
-/// Compile the design `sheet` holds into solve groups, `reference` as node 0, every
-/// characterized part evaluated at `conditions` ([`Checked::at`]), and every trigger attached
-/// to its group for [`Compiled::run_framed`].
 pub fn compile(
     sheet: &Sheet,
     reference: &Terminal,
@@ -441,11 +323,6 @@ pub fn compile(
     assemble(sheet, reference, checked)
 }
 
-/// [`compile`], with `add` given the checked design before anything is grouped or checked: a
-/// caller that models a part from elsewhere — a selected behavior model, an experiment's
-/// instrument — puts it in here ([`Checked::model_part`]), so the design check and the solve
-/// groups see it exactly as they see a drawn part. Such a caller solves one fixed revision of
-/// the circuit, so a part whose model carries a trigger is unsupported here ([`Checked::fixed`]).
 pub fn compile_with(
     sheet: &Sheet,
     reference: &Terminal,
@@ -457,8 +334,6 @@ pub fn compile_with(
     assemble(sheet, reference, checked)
 }
 
-/// The checked design grouped, checked and, when nothing blocks it, built into solve groups with
-/// its triggers attached.
 fn assemble(sheet: &Sheet, reference: &Terminal, checked: Checked) -> Result<Compiled, String> {
     let reference_name = sheet.display(reference);
 
@@ -632,7 +507,6 @@ fn assemble(sheet: &Sheet, reference: &Terminal, checked: Checked) -> Result<Com
 }
 
 impl Compiled {
-    /// The compilation in one line, for the notice.
     pub fn summary(&self) -> String {
         format!(
             "compiled · {} solve group(s) at {} · {} floating, {} contradictory, {} missing, {} \
@@ -651,7 +525,6 @@ impl Compiled {
         )
     }
 
-    /// The solve groups in one line, or why there are none.
     pub fn groups_line(&self) -> String {
         if self.solved.is_empty() {
             format!("no solve group · {}", self.unsolved.join("; "))
@@ -660,7 +533,6 @@ impl Compiled {
         }
     }
 
-    /// Every finding in one line, by kind.
     pub fn findings_line(&self) -> String {
         let mut sections = Vec::new();
         for (heading, lines, separator) in [
@@ -682,12 +554,10 @@ impl Compiled {
         }
     }
 
-    /// Whether an element is one of a characterized device's.
     pub fn is_device(&self, id: ElementId) -> bool {
         self.checked.devices.iter().any(|d| d.elements.contains(&id))
     }
 
-    /// A terminal's volts as the groups stand now.
     pub fn volts(&self, terminal: &Terminal) -> Result<f64, String> {
         let node = self
             .checked
@@ -702,8 +572,6 @@ impl Compiled {
         group.volts(node).map_err(|e| format!("{e:?}"))
     }
 
-    /// Refused, by name, when the design holds a trigger: `analysis` solves one fixed revision
-    /// of the circuit, and a trigger's drive switches at each crossing.
     pub fn fixed(&self, analysis: &str) -> Result<(), String> {
         if self.checked.triggers.is_empty() {
             return Ok(());
@@ -721,8 +589,6 @@ impl Compiled {
         ))
     }
 
-    /// The solve group and element a limit reads, named as [`Ran::parts`] names it; refused when
-    /// the limit is not a positive power or names no such element.
     fn limited(&self, limit: &Limit) -> Result<(usize, ElementId), String> {
         if !(limit.watts.is_finite() && limit.watts > 0.) {
             return Err(format!(
@@ -794,8 +660,6 @@ impl Compiled {
         ))
     }
 
-    /// Run every solve group from its drawn initial state for `span_ns`, watching `watch` and,
-    /// when a level is given, its first crossing of it.
     pub fn run(
         &mut self,
         sheet: &Sheet,
@@ -805,12 +669,6 @@ impl Compiled {
         self.run_framed(sheet, span_ns, watch, None)
     }
 
-    /// [`Compiled::run`], read at every `frame_ns` as a display at that rate reads it.
-    ///
-    /// Each group advances with its triggers attached ([`run_together`]): the solver locates the
-    /// crossing each trigger watches, the drive changes on the next microstep at that instant
-    /// with the capacitor's charge carried, and the opposite threshold is watched next. A frame
-    /// ends a request, never a solver step, so the edges are the same instants at any frame.
     pub fn run_framed(
         &mut self,
         sheet: &Sheet,
@@ -821,17 +679,6 @@ impl Compiled {
         self.run_limited(sheet, span_ns, watch, frame_ns, &[])
     }
 
-    /// [`Compiled::run_framed`], watching each of `limits` through the run ([`Ran::limits`]).
-    ///
-    /// Each run starts from the drawn initial state, so a second run with another limit repeats
-    /// the first from reset. A limit is read at the drawn initial state, then at every
-    /// [`Policy::check_ns`] of simulated time (the instruments' own watch interval) and at the
-    /// instant its duration runs out. Where a check finds the power on the other side of the
-    /// limit, the instant it changed side is located to the nanosecond by bisection from the last
-    /// check, the triggers carried as they stood there, and the run goes on from that instant. A
-    /// breach is exactly the instant the power went above plus the limit's duration, once the
-    /// power has stayed above throughout. A limit changes nothing the solver solves; a breach is a
-    /// report about the limit, and a breached limit is watched no further.
     pub fn run_limited(
         &mut self,
         sheet: &Sheet,
@@ -1069,7 +916,6 @@ impl Compiled {
     }
 }
 
-/// The rating checks kept with the project, oldest first.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptChecks {
@@ -1077,24 +923,18 @@ pub struct KeptChecks {
     pub checks: Vec<KeptCheck>,
 }
 
-/// One rating check as the project keeps it: the run it watched and what it found.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptCheck {
-    /// The root sheet and the design digest it was compiled at.
     pub sheet: String,
     pub digest: String,
-    /// The reference it was compiled at.
     pub reference: String,
-    /// The span run from the drawn initial state, nanoseconds.
     pub span_ns: u64,
     pub check: LimitCheck,
-    /// [`RATING_CAVEAT`], kept with the verdict it qualifies.
     pub caveat: String,
 }
 
 impl KeptCheck {
-    /// The kept check in one line.
     pub fn line(&self) -> String {
         format!(
             "{} · run of {} from reset at {} on {}",
@@ -1106,10 +946,6 @@ impl KeptCheck {
     }
 }
 
-/// Keep each limit `ran` watched with the project ([`LIMITS_PATH`]), beside the checks kept
-/// before: a check of the same design, reference, span and limit is replaced, every other is
-/// kept, so a second run that changes only the rating keeps both. Derived from every sheet the
-/// design is read from. Returns how many checks the project keeps.
 pub fn keep_limits(
     session: &mut Session,
     sheet: &Sheet,
@@ -1157,7 +993,6 @@ pub fn keep_limits(
     Ok(count)
 }
 
-/// The rating checks the project keeps, oldest first; none before the first.
 pub fn kept_limits(session: &Session) -> Result<Vec<KeptCheck>, String> {
     let Some(bytes) = session.bytes_of(LIMITS_PATH) else {
         return Ok(Vec::new());
@@ -1180,21 +1015,17 @@ mod tests {
     use lince_ecad::kicad::SHEET_VERSION;
     use lince_ecad::kicad::sheet::SheetFile;
 
-    /// The temperature the Castle's `Temperature` field starts at, 27 °C.
     const ROOM: Conditions = Conditions { kelvin: 300.15 };
     const PROJECT: &str = "electronics/Drawn.kicad_pro";
     const ROOT: &str = "electronics/Drawn.kicad_sch";
     const STAGE: &str = "electronics/stage.kicad_sch";
-    /// The two placements of the stage sheet.
     const STAGE_A: &str = "00000000-0000-4000-8000-00000000a001";
     const STAGE_B: &str = "00000000-0000-4000-8000-00000000a002";
 
-    /// A fresh identity, distinct per `n`.
     fn uuid(n: u32) -> String {
         format!("00000000-0000-4000-8000-{n:012x}")
     }
 
-    /// A two-pin library symbol: pin 1 at its top, pin 2 at its bottom, 3.81 mm from its anchor.
     fn library(lib_id: &str) -> String {
         let bare = lib_id.rsplit(':').next().unwrap_or(lib_id);
         format!(
@@ -1205,9 +1036,6 @@ mod tests {
         )
     }
 
-    /// One drawn part at (`x`, 50): `top` on pin 1 and `bottom` on pin 2, each a label of its
-    /// kind (`label`, `global_label`, `hierarchical_label`), with its fields and, for a reused
-    /// sheet, its designator in each placement.
     struct Drawn<'a> {
         lib_id: &'a str,
         reference: &'a str,
@@ -1276,7 +1104,6 @@ mod tests {
             .unwrap_or_else(|e| panic!("{path} applies: {e}"));
     }
 
-    /// A blank project, as New project starts it, and its root sheet's identity.
     fn blank() -> (Session, String) {
         let (session, _) = Session::new_project("Drawn", Seed::Sheet).expect("a blank project");
         let root = SheetFile::parse(ROOT, session.bytes_of(ROOT).expect("the root sheet"))
@@ -1286,7 +1113,6 @@ mod tests {
         (session, root)
     }
 
-    /// The project's text variables, written through the project file as an editor saves it.
     fn variables(session: &mut Session, pairs: &[(&str, &str)]) {
         let mut project: serde_json::Value =
             serde_json::from_slice(session.bytes_of(PROJECT).expect("the project file"))
@@ -1303,10 +1129,6 @@ mod tests {
         );
     }
 
-    /// A newly drawn design, written through the editor's whole-source route: a 5 V source
-    /// (`${VIN}`) whose `Sim.Pins` puts its `+` on pin 2; one stage sheet placed twice as a
-    /// divider with its upper arm `${RT}` (1k on Stage A, 3k on Stage B); an RC filter (1 kΩ and
-    /// `${CF}` = 1 µF from 0 V), and a lamp rated 5 V 0.25 W behind 100 Ω.
     fn drawn() -> Session {
         let (mut session, root) = blank();
         variables(&mut session, &[("VIN", "5"), ("CF", "1u")]);
@@ -1437,15 +1259,6 @@ mod tests {
             .unwrap_or_else(|e| panic!("{text} resolves: {e}"))
     }
 
-    /// A newly drawn hierarchy, its parameters and its pin map compile into one solve group,
-    /// and the three networks the fixed benches solved — Small circuit's divider, the filter and
-    /// the powered lamp — answer their closed forms on it.
-    ///
-    /// By hand: Stage A's divider is 5 × 1k / (1k + 1k) = 2.5 V and Stage B's 5 × 1k / (3k + 1k)
-    /// = 1.25 V (a reversed source would read −2.5 V and −1.25 V); the RC rises through 2.5 V at
-    /// τ ln 2 = 693 147 ns (τ = 1 kΩ × 1 µF) and stands at 5 (1 − e⁻⁵) after 5 ms; the lamp
-    /// carries 5 / (100 + 100) = 25 mA, 0.0625 W of its 0.25 W, brightness 0.25; the source
-    /// delivers 5/2k + 5/4k + 5/200 + (5/1k) e⁻⁵ A.
     #[test]
     fn a_drawn_hierarchy_compiles_into_solve_groups() {
         let session = drawn();
@@ -1512,11 +1325,6 @@ mod tests {
         assert!(ran.lines()[0].starts_with("4.96"), "{:?}", ran.lines());
     }
 
-    /// A drawn root with a second source across the first, an island no path joins to the
-    /// reference, a transistor and a resistor whose parameter nothing defines: each is said at
-    /// the parts as drawn, and nothing is solved while the sources contradict. Leaving the
-    /// second source, the transistor and the resistor out of simulation solves the rest, the
-    /// island still reported.
     #[test]
     fn floating_references_contradictory_sources_and_missing_models_are_said_at_the_parts() {
         let design = |enabled: bool| {

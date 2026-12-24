@@ -1,6 +1,3 @@
-//! Session lock (`02d` §9.2, `01b` R2): locked only after the caller confirms; nothing but lock
-//! surfaces gets input; a dead locker leaves the session locked and a new one may take over.
-
 mod common;
 
 use common::*;

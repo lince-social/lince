@@ -35,7 +35,6 @@ pub struct Session {
     connection_id: String,
     workspace_participant: String,
     subscriptions: HashMap<String, Subscription>,
-    /// The data revision of the newest evaluation; rows sent carry it.
     epoch: u64,
     query_runs: QueryRuns,
     workspace_subscriptions: HashMap<String, WorkspaceSubscription>,
@@ -45,7 +44,6 @@ pub struct Session {
     local_sync: bool,
     fiote: Option<Arc<dyn crate::fiote::Service>>,
     speech: Option<Arc<dyn crate::speech::Service>>,
-    /// Results of work finished after its request was answered.
     completions: (
         tokio::sync::mpsc::UnboundedSender<ServerMessage>,
         tokio::sync::mpsc::UnboundedReceiver<ServerMessage>,

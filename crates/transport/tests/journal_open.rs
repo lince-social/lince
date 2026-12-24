@@ -1,7 +1,3 @@
-//! Opening the edit journal after a session of text edits. The journal holds the last session's
-//! edits until the next open; those applied before the Cell stopped have their stored result
-//! (R18), so opening applies again only what was not applied, and loads no document for the rest.
-
 #![cfg(test)]
 
 #[cfg(feature = "measure")]
@@ -38,9 +34,6 @@ async fn record(engine: &Engine, head: &str) -> String {
         .unwrap()
 }
 
-/// One program run editing a title: a replica of the document (its own peer) and `edits`
-/// one-character edits, each sent as a `Mutation::Text`, journaled when `journaled`, else applied
-/// directly.
 async fn session(engine: &Engine, uid: &str, edits: usize, journaled: bool) {
     let (snapshot, _) = engine.collab_state(uid).await.unwrap();
     let mut replica = TextReplica::from_snapshot(&snapshot).unwrap();
@@ -155,11 +148,6 @@ async fn a_repeated_text_change_answers_its_stored_result() {
     );
 }
 
-/// Loading a document from its stored snapshot and the operations logged after it, both ways, on
-/// the same data, round robin: each operation through its own candidate (`prepare_replica`, as
-/// loads were made before 25 November) against all of them imported together and validated and
-/// measured once (`AcceptedDoc::from_trusted_parts`). The two must make the same document. A
-/// measurement: build with `--features measure` and run with `--ignored --nocapture`.
 #[cfg(feature = "measure")]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "a measurement: build with --features measure"]
@@ -220,7 +208,6 @@ async fn measure_loading_a_document_with_operations_after_its_snapshot() {
     );
 }
 
-/// Time inside each named engine span, while observed.
 #[cfg(feature = "measure")]
 static SPANS: std::sync::Mutex<
     std::collections::BTreeMap<&'static str, (u64, std::time::Duration)>,
@@ -237,10 +224,6 @@ fn observe(reading: engine::performance::Reading) {
     }
 }
 
-/// How long opening the journal takes after a session of 20 title edits, on a title with a long
-/// history (ten earlier sessions of 20 edits, each from its own replica, applied directly), and
-/// how long the first read of the document takes afterwards, with the engine's spans inside it (they
-/// nest). A measurement: build with `--features measure` and run with `--ignored --nocapture`.
 #[cfg(feature = "measure")]
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "a measurement: build with --features measure"]

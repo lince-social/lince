@@ -179,8 +179,6 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
         })
     }
 
-    /// Borrow the frozen affine part of the online encoder for export.
-    /// Apply tanh to the resulting coordinates before prediction.
     pub fn encoder_parameters(&self) -> (&[[f32; O]; L], &[f32; L]) {
         (&self.online.encoder, &self.online.encoder_bias)
     }
@@ -199,9 +197,6 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
         Ok(latent)
     }
 
-    /// Learn an affine transition in the nonlinear encoder's coordinates.
-    /// Applying tanh a second time here would shrink nonzero coordinates
-    /// even with identity dynamics and no action, compounding at each step.
     pub fn predict(&self, latent: &[f32; L], action: &[f32; A]) -> Result<[f32; L], Error> {
         finite(latent.iter().chain(action).copied())?;
         let affine: [f32; L] = std::array::from_fn(|i| {

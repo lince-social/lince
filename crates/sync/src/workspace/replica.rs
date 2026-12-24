@@ -1,5 +1,3 @@
-//! The host owns this layout. Selecting or invoking a replica element prepares
-//! an edit for review at the host's revision.
 use super::*;
 use lince_content::style::Dir;
 

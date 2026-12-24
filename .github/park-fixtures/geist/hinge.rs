@@ -1,6 +1,4 @@
 
-/// The display fixture uses the same prepared binding and owner as the
-/// controller benchmark. Only the completed pose crosses to presentation.
 pub struct VisibleHinges(Vec<Role>);
 
 impl VisibleHinges {

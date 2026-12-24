@@ -1,4 +1,3 @@
-//! Sparse orbit of a selected element, addressed by its durable key and physical distance.
 use super::{
     fixture,
     frame::{Decimal, ElementKey, FrameId, FrameKey, FramePose, Frames, Shape, Unit},
@@ -59,7 +58,6 @@ impl Orbit {
         Ok(())
     }
 }
-/// Independent invented root. Stepped relief, shelves and the measuring pin have no geographic data.
 pub fn invented(widen: f64) -> (Frames, FrameId, ElementKey) {
     let mut f = Frames::new();
     let root = f.add(
@@ -119,7 +117,6 @@ pub struct Evidence {
     pub size_m: f64,
     pub digests: Vec<u64>,
 }
-/// Run one continuous logarithmic trajectory in both directions, including a short reversal.
 pub fn replay(
     frames: &Frames,
     root: FrameId,

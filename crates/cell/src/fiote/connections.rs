@@ -2,7 +2,6 @@
 
 use super::*;
 
-/// A tool connection open for one Fiote in one thread.
 pub(super) struct Opened {
     pub connection: transport::mcp::Connection,
 }

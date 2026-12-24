@@ -1,10 +1,3 @@
-//! Live previews of workspaces on the GPU (DS-76): a preview draws its workspace fitted into an
-//! element's rectangle, over the element, with no background of its own, and follows the
-//! rectangle; and, ignored, the cost per preview at Overview's sizes.
-//!
-//! Needs a Vulkan device; without one the tests report that and pass. Run them on lavapipe with
-//! GPU-assisted validation first, then on the real GPU.
-
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::{DeviceStage, spawn_headless};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -18,11 +11,8 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// A red card and the element's grey, as premultiplied literals (bytes R, G, B, A from the least
-/// significant).
 const RED: u32 = 0xFF00_00E0;
 const GREY: u32 = 0xFF30_3030;
-/// A tooltip's and a dialog's colours, over the preview (DS-77).
 const YELLOW: u32 = 0xFF00_E0E0;
 const GREEN: u32 = 0xFF00_E000;
 
@@ -59,7 +49,6 @@ fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
     content.txn_tx.flush();
 }
 
-/// Waits until `pred` holds of the views, then for rest.
 fn until(stage: &mut DeviceStage, what: &str, pred: impl Fn(&WorkspacesProbe) -> bool) {
     let deadline = Instant::now() + PATIENCE;
     loop {
@@ -75,10 +64,6 @@ fn until(stage: &mut DeviceStage, what: &str, pred: impl Fn(&WorkspacesProbe) ->
     }
 }
 
-/// One output of 480 × 270: the canvas shows workspace A, under an element that fills the output
-/// (grey, drawn as its proxy: no Content); workspace B holds one red card of 200 × 100. A tooltip
-/// (yellow) and a dialog (green), stacked above the element, lie over the preview: they are drawn
-/// above it (DS-77).
 #[test]
 fn a_preview_draws_its_workspace_fitted_over_the_element_and_follows_its_rectangle() {
     const W: u32 = 480;
@@ -245,8 +230,6 @@ fn a_preview_draws_its_workspace_fitted_over_the_element_and_follows_its_rectang
     assert_eq!(report.counters.frames_skipped, 0);
 }
 
-/// The frames of one phase: how many, how many late (and the longest late run), and the Stage's
-/// compose CPU and the GPU per frame (p50 / p95 / max, ms), as one JSON line.
 #[cfg(feature = "measure")]
 fn summary(name: &str, frames: &[&lince_stage::measure::FrameRec]) -> String {
     let pct = |v: &mut Vec<f64>, q: f64| {
@@ -279,15 +262,6 @@ fn summary(name: &str, frames: &[&lince_stage::measure::FrameRec]) -> String {
     )
 }
 
-/// The cost per preview at Overview's sizes, on the GPU: one output of 1920 × 1080 at 60 Hz whose
-/// canvas shows an empty workspace under an element filling the output; five workspaces of 1,000
-/// cards (drawn as their proxies: no Content) and 2,000 links each. Phases of 120 frames, each
-/// frame a whole redraw (the worst case: Overview's list scrolling moves every preview): no
-/// preview; one and four previews of 768 × 432 (the product's largest); one and five of
-/// 960 × 180 (Overview's card today, OV11–OV12); and, with four of 768 × 432, a card moving in one
-/// previewed workspace each frame with no other redraw (what a live preview costs). Also the frame
-/// that first shows each set (the hidden workspaces' streams encoded). Prints one JSON line a
-/// phase.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement on the GPU: build with --features measure"]

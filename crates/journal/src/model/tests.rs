@@ -1,7 +1,3 @@
-//! The model store against a disk that crashes: the completion checks of stage 005b that a unit
-//! test can make (fixture B45), and stage 005c's assembly placed twice, overridden, undone and
-//! reopened.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -17,8 +13,6 @@ use super::codec::Hash;
 use super::*;
 use crate::testkit::{MemDisk, MemStorage, Rng};
 
-/// Chunks in memory, shared with the test; a chunk put is durable at once, as `DirChunks`
-/// writes it.
 #[derive(Clone, Default)]
 struct MemChunks {
     map: Arc<Mutex<HashMap<Hash, Vec<u8>>>>,
@@ -54,7 +48,6 @@ impl Chunks for MemChunks {
 
 type Mem = ModelStore<MemStorage, MemChunks>;
 
-/// A new store of `doc` on a fresh simulated disk, with the disk and the chunks.
 fn create(doc: Document) -> (Mem, Arc<Mutex<MemDisk>>, MemChunks) {
     let storage = MemStorage::new(MemDisk::default());
     let disk = Arc::clone(&storage.disk);
@@ -75,7 +68,6 @@ fn nth_slot(doc: &Document, n: usize) -> SlotId {
     *doc.placements.keys().nth(n).expect("a placement")
 }
 
-/// An edit that moves the placement in `slot` to `x_mm` millimetres along X.
 fn nudge(doc: &Document, slot: SlotId, x_mm: i128, request: &str) -> Edit {
     let from = doc.placements[&slot].pose;
     let mut metres = from.coordinates();
@@ -119,8 +111,6 @@ fn one_move_among_ten_thousand_placements_writes_one_small_record() {
     assert!(largest < 300, "one move wrote {largest} bytes");
 }
 
-/// Completion check 1 of stage 005b, timed on a real directory: build with `--features measure`
-/// and run explicitly.
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "measurement; build with --features measure and run explicitly"]
@@ -388,11 +378,6 @@ fn close(a: [f64; 3], b: [f64; 3]) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9)
 }
 
-/// Completion check 1 of stage 005c, on the store: a bracket assembly built from two parts, one
-/// of them turned, is placed twice; the inner screw of one occurrence is turned as a local
-/// override, undone (its inverse accepted as a new edit), and the store reopened after a crash:
-/// both occurrences resolve by their slot paths, and an unacknowledged override is whole or
-/// absent.
 #[test]
 fn an_assembly_placed_twice_is_overridden_undone_and_reopened() {
     let (example, ids) = doc::bracket_assembly();
@@ -524,14 +509,10 @@ fn a_snapshot_of_an_assembly_reads_back_with_its_slots_poses_and_overrides() {
     assert_eq!(reopened.revision(), revision);
 }
 
-/// The X of a placement's pose, in metres.
 fn x_of(store: &Mem, slot: SlotId) -> f64 {
     store.document().placements[&slot].pose.metres()[0]
 }
 
-/// Completion check 1 of stage 005d: two writers start from the same revision. Moving different
-/// placements, both are accepted although the document changed between them; moving the same
-/// placement, one is accepted and the other is a conflict, kept in its draft with what changed.
 #[test]
 fn two_writers_from_one_revision_both_land_on_different_placements_and_one_conflicts_on_one_field()
 {
@@ -596,8 +577,6 @@ fn two_writers_from_one_revision_both_land_on_different_placements_and_one_confl
     assert_eq!(winner.request.as_ref(), "first-again");
 }
 
-/// The coarse form stays: an edit that declares the whole document's revision is refused once
-/// anything changed, while the same edit standing on what it read lands.
 #[test]
 fn a_whole_document_revision_is_the_coarse_form() {
     let (example, ids) = doc::bracket_assembly();
@@ -619,8 +598,6 @@ fn a_whole_document_revision_is_the_coarse_form() {
     assert_eq!(x_of(&store, ids.second), 0.65);
 }
 
-/// A field written back to the value an edit read is still a change: versions, not values,
-/// decide.
 #[test]
 fn a_field_written_back_to_its_old_value_still_conflicts() {
     let (mut store, _disk, _chunks) = create(doc::grid(16, 2));
@@ -641,9 +618,6 @@ fn a_field_written_back_to_its_old_value_still_conflicts() {
     ));
 }
 
-/// Completion check 2 of stage 005d: a draft made while the authority cannot be reached is saved,
-/// survives a restart of both, and applies because nothing it read changed. With one field it
-/// read changed, that edit alone becomes a conflict.
 #[test]
 fn a_draft_made_offline_survives_a_restart_and_applies_when_nothing_it_read_changed() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -707,8 +681,6 @@ fn a_draft_made_offline_survives_a_restart_and_applies_when_nothing_it_read_chan
     assert_eq!(draft.kept().len(), 1, "the conflict is kept");
 }
 
-/// Completion check 3 of stage 005d, the store's part: a subscriber receives the change set of
-/// one move once it is durable and updates the one row it names.
 #[test]
 fn a_subscriber_receives_the_change_set_of_one_move_and_updates_one_row() {
     let (mut store, _disk, _chunks) = create(doc::grid(100, 4));
@@ -753,7 +725,6 @@ fn a_subscriber_receives_the_change_set_of_one_move_and_updates_one_row() {
     );
 }
 
-/// An edit that selects `to` for occurrence `o`, from what `d` holds.
 fn choose(d: &Document, o: &Occurrence, to: doc::Behavior, request: &str) -> Edit {
     Edit {
         request: Text::from(request),
@@ -767,12 +738,6 @@ fn choose(d: &Document, o: &Occurrence, to: doc::Behavior, request: &str) -> Edi
     }
 }
 
-/// 02.P04 / 02.W04 on the store (stage 006): two occurrences of one device, built by edits,
-/// select different inert models; one binding is edited, the store reopened after a crash with
-/// the library that publishes the device absent, the edit undone as a new edit and the store
-/// reopened from a snapshot. Object, port and model identities, source and provenance stay; the
-/// other occurrence's selection never changes; the only change set names the one binding, and
-/// nothing else runs.
 #[test]
 fn two_device_occurrences_keep_their_own_models_through_an_edit_undo_and_an_offline_reopen() {
     let (example, ids) = doc::sensor_devices();
@@ -880,11 +845,6 @@ fn two_device_occurrences_keep_their_own_models_through_an_edit_undo_and_an_offl
     assert!(store.document().validate().is_ok());
 }
 
-/// 02.P04's late accepted-base conflict (stage 006): two writers hold one revision. One switches
-/// the first occurrence's model; the other, publishing later, widens the same occurrence's
-/// binding, holds the second occurrence's longer and moves the first placement. The late edit of
-/// the same binding is kept as a conflict naming the edit that changed it; the edits of another
-/// binding and of the pose land.
 #[test]
 fn a_late_selection_on_an_accepted_base_is_kept_and_the_other_occurrence_lands() {
     let (example, ids) = doc::sensor_devices();
@@ -963,8 +923,6 @@ fn a_late_selection_on_an_accepted_base_is_kept_and_the_other_occurrence_lands()
     assert_eq!(theirs.kept().len(), 1, "the conflict is kept");
 }
 
-/// Updating the source marks the dependent selection stale, and a reopen keeps both the older
-/// selection and the newer revision (stage 006).
 #[test]
 fn a_source_update_marks_the_selection_stale_and_survives_a_reopen() {
     let (example, ids) = doc::sensor_devices();
@@ -999,10 +957,6 @@ fn a_source_update_marks_the_selection_stale_and_survives_a_reopen() {
     assert_eq!(store.document().behavior_status(&b), doc::Status::Current);
 }
 
-/// Stage 007: fixture B13's frames, each declaring its unit, built by edits; the canvas
-/// calibrated, the carrier moved, a unit declared and the chain of sixteen nested frames added,
-/// each one edit through the store; reopened after a crash, then undone, snapshotted and
-/// reopened from the chunks: every unit, the calibration and every pose come back.
 #[test]
 fn frames_that_declare_units_and_a_calibration_survive_a_crash_and_a_snapshot() {
     let (example, ids) = doc::distant_closeups();
@@ -1129,7 +1083,6 @@ fn frames_that_declare_units_and_a_calibration_survive_a_crash_and_a_snapshot() 
     assert!(held.validate().is_ok());
 }
 
-/// The column ids of the placement leaf of `doc`, which must fit in one leaf.
 fn placement_columns(doc: &Document) -> Vec<u8> {
     let (_, written) = tree::Tree::of(doc).chunks(doc, &|_: &Hash| false);
     let leaf = written
@@ -1149,10 +1102,6 @@ fn placement_columns(doc: &Document) -> Vec<u8> {
     columns
 }
 
-/// The placement record keeps old revisions: a document none of whose placements holds an
-/// optional field keeps stage 005c's placement leaf, ten columns with ids 1 to 10, so its bytes
-/// and its revision are the ones it had; a leaf adds only the columns of the fields its
-/// placements hold, and losing them gives the plain revision back.
 #[test]
 fn a_plain_document_keeps_the_placement_leaf_of_stage_005c() {
     let (plain, ids) = doc::bracket_assembly();
@@ -1196,10 +1145,6 @@ fn a_plain_document_keeps_the_placement_leaf_of_stage_005c() {
     );
 }
 
-/// The placement record through the store: placements with no optional field, with behavior
-/// selections, with a unit and with both are placed (tags 10 and 40), read back from the log
-/// after a crash, removed and placed again (tags 41 and 40), and read back from a snapshot's
-/// chunks.
 #[test]
 fn placement_records_survive_a_crash_and_a_snapshot() {
     let (example, ids) = doc::sensor_devices();
@@ -1306,11 +1251,6 @@ fn placement_records_survive_a_crash_and_a_snapshot() {
     );
 }
 
-/// Stage 034, completion check 1 on the one store: the arm mechanism's shoulder posed to its
-/// upper limit as one edit (the relations and the pose they solve to), reopened from its log and
-/// from a snapshot with the joint at the limit, its writer and the arm's pose unchanged; an
-/// unsupported loop and one relation too many are refused before acceptance and the store is
-/// unchanged.
 #[test]
 fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing() {
     use lince_scene::doc::relation::{self, Motion, SHOULDER_LIMITS, Writer as JointWriter};
@@ -1404,9 +1344,6 @@ fn a_joint_posed_to_its_limit_reopens_at_it_and_refused_relations_change_nothing
     assert_eq!(store.revision(), revision);
 }
 
-/// Stage 062, completion check 1 on the one store: the jointed arm's finish edited as one edit,
-/// reopened from the log and from a snapshot with its history, its anchor and its joint as they
-/// were accepted; an invalid history is refused by the store and changes nothing.
 #[test]
 fn an_edited_finish_reopens_with_its_history_and_its_mate() {
     use lince_scene::doc::finish::{Anchor, BOTTOM, Feature, Shape};
@@ -1474,10 +1411,6 @@ fn an_edited_finish_reopens_with_its_history_and_its_mate() {
     assert_eq!(store.revision(), revision);
 }
 
-/// The completion check of stage 036 on the store: a garment changed on one of two copies of the
-/// supplied character is saved as one edit and survives a reopen; the two appearances compare
-/// different and the shared definition reads back as supplied. Changing the other copy alike
-/// reuses the same variant (D07.4: identical variants merge).
 #[test]
 fn a_garment_changed_on_one_copy_saves_and_reopens_with_the_shared_definition_unchanged() {
     use lince_scene::doc::character::{self, Change, Starter};
@@ -1526,10 +1459,6 @@ fn a_garment_changed_on_one_copy_saves_and_reopens_with_the_shared_definition_un
     assert!(character::shared_unchanged(store.document()));
 }
 
-/// Stage 037, completion check 1 on the one store: each fixture's end effector moved through a
-/// supported pose (one edit of the joints, written by the rig), an unreachable target refused with
-/// nothing written, then the pose undone as a new edit; reopened, both models are in their
-/// previous configuration and the store's revision is the first one again.
 #[test]
 fn an_end_effector_posed_refused_and_undone_reopens_in_the_previous_configuration() {
     use lince_scene::doc::relation::Writer as JointWriter;
@@ -1590,8 +1519,6 @@ fn an_end_effector_posed_refused_and_undone_reopens_in_the_previous_configuratio
     assert_eq!(store.revision(), first);
 }
 
-/// Stage 076: an occurrence hidden in one placement, and a placement made with one hidden, read
-/// back from the log, then from a snapshot (leaf column 15).
 #[test]
 fn hidden_occurrences_read_back_from_the_log_and_from_a_snapshot() {
     let (example, ids) = doc::bracket_assembly();
@@ -1651,11 +1578,6 @@ fn hidden_occurrences_read_back_from_the_log_and_from_a_snapshot() {
     assert_eq!(store.revision(), revision);
 }
 
-/// Completion check 1 of stage 022, on the store: a Sand mounted on a wall's face, the wall
-/// turned, then the store reopened after a crash and again from a snapshot: the mount is the
-/// same local attachment and the Sand stands where the turned wall carries it. The wall removed
-/// (the mount detached first, keeping its last pose) and the store reopened: the Sand stands at
-/// that pose, its mount waiting for repair.
 #[test]
 fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable() {
     use lince_scene::doc::mount::{wall_and_sand, wall_surface};
@@ -1760,10 +1682,6 @@ fn a_mount_on_a_turned_wall_reopens_attached_and_its_removal_reopens_repairable(
     assert!(store.document().validate().is_ok());
 }
 
-/// Stage 028, completion check 1 on the store: a measured opening made in the room's wall is
-/// saved (one accepted edit), the store reopened after a crash and again from a snapshot holds
-/// the opening exactly, and undoing the edit (its inverse accepted as a new edit) leaves the
-/// plain wall, which a reopen keeps. A length change after the opening reopens as well.
 #[test]
 fn a_wall_opening_is_saved_reopened_and_undone() {
     use lince_scene::doc::wall::{Length, room_wall};
@@ -1870,9 +1788,6 @@ fn a_wall_opening_is_saved_reopened_and_undone() {
     );
 }
 
-/// Stage 02's placement key on the one store: given by one op (tag 47) to one placement, read
-/// back from the log after a crash and from a snapshot's chunks in its own leaf column (25), and
-/// refused for a second placement; taking it away gives the plain revision back.
 #[test]
 fn a_placement_key_survives_a_crash_and_a_snapshot() {
     let (plain, ids) = doc::bracket_assembly();

@@ -1,5 +1,3 @@
-//! Parameter domains, override checks, and resolution of typed bindings.
-
 use std::{collections::BTreeMap, num::NonZeroU32};
 
 use super::{

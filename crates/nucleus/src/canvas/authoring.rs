@@ -1,8 +1,3 @@
-//! Authored component edits, layout settings, and inspected parts.
-//!
-//! [Edits] describes a stored editing layer.
-//! [Change] describes one operation on that layer.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::ControlFlow,
@@ -137,11 +132,6 @@ pub struct Edits {
     pub groups: BTreeMap<String, Vec<String>>,
 }
 
-/// Checks the stable identifier of an authored component part.
-///
-/// # Errors
-///
-/// Returns an error for an empty, oversized, or control-character-containing identifier.
 pub fn part_id(id: &str) -> Result<(), String> {
     if id.is_empty() || id.len() > 512 || id.chars().any(char::is_control) {
         Err("Use a nonempty stable part identity of at most 512 bytes.".into())
@@ -236,7 +226,6 @@ pub struct Element {
     pub capabilities: Vec<String>,
 }
 
-/// Borrows the component without its editing layer.
 pub fn base(component: &Component) -> &Component {
     match component {
         Component::Authored { base, .. } => base,
@@ -244,12 +233,10 @@ pub fn base(component: &Component) -> &Component {
     }
 }
 
-/// Clones the stored editing layer, or creates an empty one.
 pub fn edits(component: &Component) -> Edits {
     edits_ref(component).cloned().unwrap_or_default()
 }
 
-/// Borrows the stored editing layer, when present.
 pub fn edits_ref(component: &Component) -> Option<&Edits> {
     match component {
         Component::Authored { edits, .. } => Some(edits),
@@ -257,11 +244,6 @@ pub fn edits_ref(component: &Component) -> Option<&Edits> {
     }
 }
 
-/// Returns a copy with matching declared Record bindings replaced.
-///
-/// # Errors
-///
-/// Returns an error for undeclared bindings or typed native settings that embed a binding.
 pub fn rebind(
     component: &Component,
     records: &BTreeMap<String, String>,
@@ -331,11 +313,6 @@ pub fn rebind(
     Ok(component)
 }
 
-/// Returns the lowercase SHA-256 digest of JSON with recursively sorted object keys.
-///
-/// # Errors
-///
-/// Returns an error if the value cannot be serialized.
 pub fn hash(value: &impl Serialize) -> Result<String, String> {
     let mut value = to_value(value).map_err(|error| error.to_string())?;
     value.sort_all_objects();

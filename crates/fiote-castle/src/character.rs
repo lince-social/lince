@@ -1,5 +1,3 @@
-//! All visible portraits share their palette's raster and animation. The Program owns the
-//! assets, preferences file and media producer. Content only declares demand for a portrait.
 pub mod behavior;
 pub mod palette;
 mod tail;
@@ -295,9 +293,6 @@ impl Character {
     }
 }
 
-/// The lynx alone, as the empty states show it (Fiote.md, Faces: "The lynx … appears in the
-/// empty state"): the shared palette, else the theme's, still or moving as the preferences say;
-/// false where no portrait is installed.
 pub fn portrait(w: &mut World, parent: NodeIdx) -> bool {
     let Some(character) = w.ext::<Character>() else {
         return false;
@@ -327,10 +322,6 @@ pub fn bubble(w: &mut World, parent: NodeIdx, contents: impl FnOnce(&mut World, 
     contents(w, panel);
 }
 
-/// The old Fiote balloon (`native::fiote::spawn`): the portrait and, 12 to its right, the bubble
-/// (padding 16, "Panel background", a 1 px accent line, 18 round), both on the row's bottom; the
-/// bubble's tail, a "Panel background" point 20 above the bubble's bottom, reaching back toward
-/// the portrait.
 pub fn balloon(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = w.node(
         parent,

@@ -1,15 +1,3 @@
-//! "Named selection" of the Scene document inspector (stage 013's laboratory showcase): two
-//! panels on the one store, each a placement whose source has faces with stable ids. A picked
-//! triangle of panel A is named and kept by the stable id of the face there, not by its index.
-//! Reordering panel A's source moves its faces in the buffers and shows the same selection;
-//! splitting the named face leaves a one-face selection unresolved, never remapped, with its
-//! last pose and the faces that might succeed it, nearest that pose first, to repair onto by an
-//! explicit choice. A line says what the incremental engine recomputed after each edit: only
-//! the edited source and the selections on it.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx, MAX_FIELD};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -29,7 +17,6 @@ pub const REORDER: &str = "Reorder the source of Panel A";
 pub const SPLIT: &str = "Split the selected face in its source";
 pub const UNDO: &str = "Undo selection edit";
 pub const REDO: &str = "Redo selection edit";
-/// The pick the fields start with: the second triangle of panel A's top row.
 pub const DEFAULT_TRIANGLE: &str = "7";
 pub const DEFAULT_NAME: &str = "Handle face";
 
@@ -52,96 +39,76 @@ pub const NO_NAME: &str = "Name the selection.";
 pub const REPAIR_FIRST: &str = "Repair the selection before splitting its face.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// "Named {name}: triangle {triangle} is face {face}, kept by its stable id."
 pub fn named(name: &str, triangle: usize, face: u32) -> String {
     format!("Named {name}: triangle {triangle} is face {face}, kept by its stable id.")
 }
 
-/// "Split face {face} in the source of {support}."
 pub fn split(face: u32, support: &str) -> String {
     format!("Split face {face} in the source of {support}.")
 }
 
-/// "Repaired {name} onto face {face}."
 pub fn repaired(name: &str, face: u32) -> String {
     format!("Repaired {name} onto face {face}.")
 }
 
-/// "Reopened the panels: {n} named selections read back from the store."
 pub fn reopened(n: usize) -> String {
     format!("Reopened the panels: {n} named selections read back from the store.")
 }
 
-/// The panels' store.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub supports: usize,
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
 }
 
-/// One support's source as it stands.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Source {
-    /// "Panel A".
     pub name: Arc<str>,
     pub revision: u32,
     pub faces: usize,
 }
 
-/// One named selection, as the list shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Row {
     pub key: Arc<str>,
     pub name: Arc<str>,
     pub support: Arc<str>,
     pub selected: bool,
-    /// What it resolves to: "face 7 · triangle 9", "needs repair: …".
     pub state: Arc<str>,
 }
 
-/// A face offered for repair.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Candidate {
     pub face: u32,
-    /// Nearest the last pose.
     pub nearest: bool,
 }
 
-/// The selected named selection.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Selected {
     pub name: Arc<str>,
     pub support: Arc<str>,
-    /// "face 7 · one face · resolved at revision 0".
     pub stored: Arc<str>,
-    /// "face 7: unchanged".
     pub correspondence: Arc<str>,
-    /// "same faces at revision 1: face 7 · triangle 9" or "needs repair: …".
     pub state: Arc<str>,
     pub resolved: bool,
-    /// "-0.467, 0.267, 0 in Panel A · -0.467, 1.267, -2 in the root frame".
     pub last: Arc<str>,
     pub candidates: Vec<Candidate>,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub sources: Vec<Source>,
     pub rows: Vec<Row>,
     pub selected: Option<Selected>,
-    /// What the incremental engine recomputed for the last edit.
     pub recomputed: Option<Arc<str>>,
     pub can_undo: bool,
     pub can_redo: bool,
-    /// Why the panels could not be opened.
     pub note: Option<Arc<str>>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -149,11 +116,11 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store holding the two panels, in place of the one there.
+    #[schemars(description = "A new store holding the two panels, in place of the one there.")]
     Open,
-    /// Opens the store again, reading nothing but it.
+    #[schemars(description = "Opens the store again, reading nothing but it.")]
     Reopen,
-    /// Names the face at the picked triangle of panel A, as typed.
+    #[schemars(description = "Names the face at the picked triangle of panel A, as typed.")]
     Name {
         triangle: String,
         name: String,
@@ -161,11 +128,11 @@ pub enum Action {
     Select {
         key: Arc<str>,
     },
-    /// A harmless reorder of panel A's source.
+    #[schemars(description = "A harmless reorder of panel A's source.")]
     Reorder,
-    /// Splits the selected named selection's face in its source.
+    #[schemars(description = "Splits the selected named selection's face in its source.")]
     Split,
-    /// Repairs the selected named selection onto `face`.
+    #[schemars(description = "Repairs the selected named selection onto `face`.")]
     Repair {
         face: u32,
     },
@@ -173,12 +140,10 @@ pub enum Action {
     Redo,
 }
 
-/// "Panels: {supports} supports · revision {r}".
 pub fn store_line(s: &Store) -> String {
     format!("Panels: {} supports · revision {}", s.supports, s.revision)
 }
 
-/// "{name} source: revision {r} · {faces} faces".
 pub fn source_line(s: &Source) -> String {
     format!(
         "{} source: revision {} · {} faces",
@@ -186,7 +151,6 @@ pub fn source_line(s: &Source) -> String {
     )
 }
 
-/// A named selection's button: "Selected named selection {name}" or "Named selection {name}".
 pub fn row_caption(r: &Row) -> String {
     format!(
         "{} {}",
@@ -199,12 +163,10 @@ pub fn row_caption(r: &Row) -> String {
     )
 }
 
-/// "{name} on {support}: {state}".
 pub fn row_line(r: &Row) -> String {
     format!("{} on {}: {}", r.name, r.support, r.state)
 }
 
-/// A repair's button: "Repair onto face {f} (nearest the last pose)" or "Repair onto face {f}".
 pub fn candidate_caption(c: &Candidate) -> String {
     if c.nearest {
         format!("Repair onto face {} (nearest the last pose)", c.face)
@@ -213,7 +175,6 @@ pub fn candidate_caption(c: &Candidate) -> String {
     }
 }
 
-/// The selected named selection's details.
 pub fn details(s: &Selected) -> String {
     format!(
         "Support {}\nStored {}\nCorrespondence {}",
@@ -221,17 +182,14 @@ pub fn details(s: &Selected) -> String {
     )
 }
 
-/// "State: {state}".
 pub fn state_line(s: &Selected) -> String {
     format!("State: {}", s.state)
 }
 
-/// "Last pose (m) {last}".
 pub fn last_line(s: &Selected) -> String {
     format!("Last pose (m) {}", s.last)
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

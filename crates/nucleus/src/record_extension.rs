@@ -1,5 +1,3 @@
-//! Record extension schemas, field choices, and column bindings.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     vec::IntoIter,
@@ -13,11 +11,8 @@ use crate::valid_uid;
 mod schema;
 mod selection;
 
-/// The namespace for Record extension schema definitions.
 pub const SCHEMA_NAMESPACE: &str = "lince.extension-schema";
-/// The namespace for Record extension values.
 pub const VALUES_NAMESPACE: &str = "lince.extension-values";
-/// The maximum serialized size of an extension schema.
 pub const MAX_BYTES: usize = 512 * 1024;
 
 const MAX_CHOICES: usize = 512;
@@ -35,7 +30,6 @@ pub enum FieldKind {
 }
 
 impl FieldKind {
-    /// Field kinds in their editor display order.
     pub const ALL: [Self; 5] = [
         Self::Text,
         Self::Number,
@@ -44,7 +38,6 @@ impl FieldKind {
         Self::MultiSelect,
     ];
 
-    /// Returns the display label for this field kind.
     pub fn name(self) -> &'static str {
         match self {
             Self::Text => "Text",
@@ -55,7 +48,6 @@ impl FieldKind {
         }
     }
 
-    /// Reports whether this kind can declare choices.
     pub fn choices(self) -> bool {
         matches!(self, Self::Select | Self::MultiSelect)
     }
@@ -108,13 +100,11 @@ fn valid_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
-/// A checked schema with borrowed indexes for comparing existing fields and choices.
 #[derive(Debug)]
 pub struct ValidatedSchema<'a> {
     fields: BTreeMap<&'a str, (&'a Field, BTreeSet<&'a str>)>,
 }
 
-/// Resolved choices in sorted selection order, with `None` for unknown choice IDs.
 #[derive(Debug)]
 pub struct SelectedChoices<'schema, 'value> {
     field: &'schema Field,
@@ -152,7 +142,6 @@ pub enum Request {
 }
 
 impl Request {
-    /// Reports whether this request can modify a Record or its schema.
     pub fn is_mutation(&self) -> bool {
         !matches!(self, Self::Inspect { .. })
     }
@@ -183,12 +172,10 @@ pub struct Inspection {
     pub more: bool,
 }
 
-/// Formats the column binding of an extension field.
 pub fn column(schema: &str, field: &str) -> String {
     format!("{COLUMN_PREFIX}{schema}:{field}")
 }
 
-/// Borrows the schema Record UID and field ID from a valid column binding.
 pub fn column_binding(value: &str) -> Option<(&str, &str)> {
     let (schema, field) = value.strip_prefix(COLUMN_PREFIX)?.split_once(':')?;
     (valid_uid(schema, "r") && valid_id(field)).then_some((schema, field))

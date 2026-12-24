@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
-    /// Explicit effective levels in owner order, after limits and arbitration.
     pub action: Vec<f64>,
     pub events: Vec<f64>,
     pub duration_ns: u64,
@@ -24,7 +23,6 @@ pub struct Candidate {
 pub struct Goal {
     pub port: usize,
     pub target: f64,
-    /// Hard limits for every state including calibration residuals.
     pub min: f64,
     pub max: f64,
     pub weight: f64,
@@ -38,14 +36,10 @@ pub struct Plan {
     pub generation: Digest,
     pub start_id: Digest,
     pub start: Vec<f64>,
-    /// Recurrent predictors need the actual history at this root. The host
-    /// supplies model memory for exactly this policy revision and observation.
     pub memory: Vec<f64>,
     pub goals: Vec<Goal>,
     pub effort: f64,
     pub minimum_validation_episodes: usize,
-    /// Candidate zero is ordinary behavior. All alternatives share forcing,
-    /// timing, start, objective and conditions.
     pub candidates: Vec<Candidate>,
 }
 
@@ -72,21 +66,14 @@ pub struct Ranking {
 pub struct Verified {
     pub scores: Vec<Score>,
     pub selected: Option<usize>,
-    /// None means leave the owner alone. Recheck all authority, time, state
-    /// and command limits even for this single selected first proposal.
     pub proposal: Option<Step>,
     pub false_safe: u32,
     pub missed_feasible: u32,
     pub exhaustive: bool,
-    /// Most confidently ranked candidate the owner refused.
     pub worst_false_safe: Option<usize>,
-    /// Measured cost of the predicted winner minus the owner's optimum.
-    /// This is only known after exhaustive search and a feasible winner.
     pub regret: Option<f64>,
 }
 
-/// Evaluate from the exact same private starting point every time. An owner
-/// may refuse any step. The result is never authority for a live write.
 pub trait Preview {
     fn root(&self) -> Result<(Digest, Digest), String>;
     fn trial(&mut self, steps: &[Step]) -> Result<Vec<Vec<f64>>, String>;
@@ -316,9 +303,6 @@ impl Plan {
         })
     }
 
-    /// A ranking can arrive from a saved or external forecast. Check its
-    /// internal consistency before consuming a single private owner trial.
-    /// Even a consistent prediction has no authority over the actual result.
     fn check_ranking(&self, data: &Dataset, ranking: &Ranking) -> Result<Option<usize>, String> {
         if ranking.task != fingerprint(self, 64 << 20)?.0
             || ranking.scores.len() != self.candidates.len()
@@ -356,8 +340,6 @@ impl Plan {
         Ok(best)
     }
 
-    /// Run without a learned predictor, or screen the highest-ranked plans
-    /// and the ordinary baseline. The budget is a hard cap on owner trials.
     pub fn verify(
         &self,
         data: &Dataset,

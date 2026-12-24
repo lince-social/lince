@@ -1,5 +1,3 @@
-//! SEMI P39 subset. Explicit cell names, all coordinates absolute, no
-//! repetitions or compression. Geometry is in integer nm throughout.
 use super::*;
 const START: &[u8] = b"%SEMI-OASIS\r\n\x01\x031.0";
 fn uint(out: &mut Vec<u8>, mut v: u32) {

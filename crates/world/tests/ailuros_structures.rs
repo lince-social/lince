@@ -1,19 +1,3 @@
-//! Ailuros 07 · `mount_study` and `thermal_detail`.
-//!
-//! The numerical controls are the Record's own, from
-//! `institute/trails/final/ailuros/07-structures.lingua`, with its 0.1% relative error budget:
-//!
-//! | Case | Input | Expected result |
-//! | --- | --- | --- |
-//! | Uniform elastic bar, free lateral contraction | length 100 mm, area 40 mm², Young's modulus 50,000 N/mm², axial tension 200 N | extension 200 × 100 / (40 × 50,000) = 0.010 mm, opposing reaction 200 N |
-//! | Insulated body, constant heat capacity | 100 J/K, uniform heating at 2 W for 60 s | stored energy rises by 120 J, mean temperature by 1.2 K |
-//!
-//! `thermal_detail` begins with that uniform slab: at a 1.2 K uniform rise and a declared Biot
-//! number of 0.05 it projects to one temperature, recovering the mean within 0.001 K and the 120 J
-//! within 0.1 J, with a 0.1 K maximum local deviation. A linear rise from 0.2 K to 2.2 K keeps the
-//! mean and the stored heat and is rejected for its local deviation; the uniform case is rejected
-//! at a Biot number of 0.1 under the strict limit.
-
 use std::collections::BTreeMap;
 
 use lince_specimen::properties::material::{MaterialRevision, Property, Source};
@@ -23,11 +7,8 @@ use lince_world::steady_heat::{self, Face, SlabGeometry};
 use lince_world::study::{self, Boundary, Region, StudySettings};
 use lince_world::transient_heat::{self, Projection, Slab};
 
-/// 07's relative error budget for every expected value.
 const BUDGET: f64 = 0.001;
 
-/// The uniform bar of the numerical controls: 100 mm along x with a 8 × 5 mm section, so the area
-/// is 40 mm². Its length is the named dimension `length_mm`.
 fn bar() -> cad::History {
     let mut history = cad::History::default();
     history.parameters.insert(
@@ -60,7 +41,6 @@ fn bar() -> cad::History {
     history
 }
 
-/// 50,000 N/mm² is 5 × 10¹⁰ Pa. Every value carries its unit, its valid range and its uncertainty.
 fn alloy() -> MaterialRevision {
     let mut material = MaterialRevision::new("mount-alloy", "1").expect("a material revision");
     material

@@ -72,9 +72,6 @@ pub(super) fn is_component(intent: &Intent) -> bool {
     matches!(intent,Intent::Check(call)|Intent::Apply{call,..} if call.member.starts_with("component/"))
 }
 
-/// Resolve the requesting row again before asking Canvas for its revision.
-/// The worker sends the actual native receipt, including failure, to the
-/// same request channel. Never wait for a worker from the Content thread.
 pub(super) fn dispatch_component(
     w: &mut World,
     intent: Intent,

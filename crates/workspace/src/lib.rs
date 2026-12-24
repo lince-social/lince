@@ -1,42 +1,3 @@
-//! Components that act on the workspace, as ordinary elements (`05u` #38): the edit panel, the
-//! operation palette, the deletion confirmation, tooltips, the shortcut editor, the tutorial's
-//! card, Overview, and the toolbar and corner mark a new workspace starts with. Each is a component like
-//! any other — rows, bindings, handlers and requests built by a Builder over `lince-content` — and
-//! each costs what any element costs. The defaults are ordinary saved placements pinned to the
-//! screen ([`Workspace::defaults`]), which the user can remove, move and restyle like any element.
-//!
-//! How each component works follows the design: the Stage does what must be instant (modes, placement, timers, dragging), Content builds what is
-//! shown (`05ac`). A component never runs every frame, never knows where it is on the canvas, never
-//! keeps its own copy of a Record and owns nothing that outlives its scope.
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`model`] | the workspace's state as the Program sets it, and the operations the components hand back |
-//! | [`toolbar`] | the toolbar (the Edit toggle, the camera controls) and its corner mark |
-//! | [`edit`] | the edit panel |
-//! | [`palette`] | the Operation palette |
-//! | [`confirm`] | the deletion confirmation |
-//! | [`tooltip`] | tooltips |
-//! | [`keys`] | key combinations and the rules for binding them |
-//! | [`layout_panel`] | an item's Layout panel: its size and its rule; what waits on a container Sand |
-//! | [`shortcuts`] | the shortcut editor |
-//! | [`overview`] | Overview |
-//! | [`tutorial`] | the tutorial's card |
-//! | [`picker`] | the interface's file picker (`05u` #40) |
-//! | [`responding`] | the notice of programs not responding |
-//! | [`refused`] | the notice of a refused command's reason |
-//! | [`tabs`] | the tabs of a compact group, in the band at the top of its tile |
-//! | [`switcher`] | the list of the most-recently-used switcher |
-//! | [`accordion`] | a page's collapsible section, the old edit panel's accordion |
-//! | [`item`] | the selected item's components: the action bar, Item controls, Record properties, the choosers |
-//! | [`scene`] | the Scene document inspector of the Workspaces page |
-//! | [`component`] | the "Native component" inspector |
-//!
-//! The Program installs the components once ([`Workspace::install`]), seeds a new workspace's saved
-//! scene with [`Workspace::defaults`], gives each item the builder of its kind
-//! ([`Workspace::builder`]), keeps the workspace's state in [`Workspace::model`] and carries out
-//! what [`model::Model::take_ops`] hands it.
-
 pub mod accordion;
 pub mod areas;
 pub mod component;
@@ -75,15 +36,10 @@ use std::cell::Cell;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// What the Program gives the components from outside Content.
 #[derive(Clone)]
 pub struct Env {
-    /// Civil time with a time-zone database, for the schedule editor (UTC only without it).
     pub zones: Option<Rc<dyn lince_controls::Zones>>,
-    /// The subscription ids of the palettes' catalogues, from this one up.
     pub catalogue_sub: SubId,
-    /// The Program's folder listing for the file picker (without it the picker says files are not
-    /// available and offers only Cancel).
     pub folders: Option<std::sync::Arc<dyn picker::Folders>>,
 }
 
@@ -107,69 +63,46 @@ impl std::fmt::Debug for Env {
     }
 }
 
-/// What a component of this crate is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
-    /// The toolbar at the bottom left: the Edit toggle, then the camera controls.
     Toolbar,
-    /// The corner mark that reveals the toolbar.
     CornerMark,
     EditPanel,
     Palette,
     DeleteDialog,
     Tooltip,
     Tutorial,
-    /// Overview; `monitor` names the output in its heading.
     Overview {
         monitor: Option<u32>,
     },
 }
 
-/// When a pinned element shows (the Stage's rule for its placement).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Show {
     Always,
-    /// Exactly while edit mode is on.
     EditMode,
-    /// Shown and hidden by request (a command, Escape).
     OnRequest,
-    /// Revealed while the pointer is over the element of this kind or over it, hidden this many
-    /// milliseconds after it leaves both; kept shown in edit mode and while the keyboard is inside.
     RevealedBy(Kind, u32),
 }
 
-/// The toolbar's and the corner mark's pin: the bottom-left corner of the usable rectangle, flush
-/// (the edit panel keeps `edit::RESERVE` above it, so the two move together).
 pub const BOTTOM_LEFT: ScreenPin = ScreenPin {
     anchor: [0.0, 1.0],
     offset: [0.0, 0.0],
     scale: 1.0,
 };
 
-/// Where a default element is pinned to the screen (the Stage's `ScreenPin` and `Fill`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Placement {
-    /// It covers the output's usable rectangle or the whole output (`Fill`), and lays its rows out
-    /// inside (the edit panel's requirement is its default geometry, laid out inside the usable
-    /// rectangle).
     Fill(CoverRect),
-    /// A box of natural `size` logical px pinned to the screen by `pin` (`ScreenPin::place`: the
-    /// point at fraction `anchor` of the box sits at fraction `anchor` of the usable rectangle,
-    /// plus `offset`; the box is `size` times `scale`). The Program seeds it as the scene's `Pin`.
     Pin { pin: ScreenPin, size: [f32; 2] },
-    /// Placed by the Stage next to a control each time it shows (`Popup`): the tooltip.
     Popup,
 }
 
-/// A default element: what a new workspace starts with, as an ordinary saved placement pinned to
-/// the screen. The user can remove, move, restyle or replace it; the change is saved and undoable.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DefaultElement {
     pub kind: Kind,
-    /// The item's stored title.
     pub title: &'static str,
     pub placement: Placement,
-    /// Its layer (`vocab::layer`).
     pub layer: u8,
     pub show: Show,
 }
@@ -183,27 +116,17 @@ struct Shared {
     tooltips: PerItem<tooltip::TooltipState>,
     overviews: PerItem<overview::OverviewState>,
     pickers: PerItem<picker::PickerState>,
-    /// The key Content gave the picker's opener (`World::set_file_picker`): only with it does a
-    /// picker hand over a choice.
     picker_key: picker::Key,
     tutorial: tutorial::TutorialState,
-    /// The notice of programs not responding (EL-46).
     responding: Rc<responding::RespondingState>,
-    /// The notices of windows shared with a call's guests (stage 026).
     shared_windows: Rc<shared_windows::SharedState>,
-    /// The notice of a refused command's reason (EL-50).
     refused: Rc<refused::RefusedState>,
-    /// The tab strips of compact groups (EL-55).
     tabs: Rc<tabs::TabsState>,
-    /// The switcher's list (EL-56).
     switcher: Rc<switcher::SwitcherState>,
     next_sub: Cell<SubId>,
-    /// The items declared through [`Workspace::declare`], by kind: where the Stage's commands and
-    /// events go.
     declared: RefCell<Vec<(Kind, ItemId, u8)>>,
 }
 
-/// The installed workspace components and the state they keep apart from their rows.
 #[derive(Clone)]
 pub struct Workspace {
     shared: Rc<Shared>,
@@ -218,7 +141,6 @@ impl std::fmt::Debug for Workspace {
 }
 
 impl Workspace {
-    /// Installs the components into Content's state.
     pub fn install(w: &mut World, env: Env) -> Workspace {
         if let Some(z) = &env.zones {
             lince_controls::set_zones(z.clone());
@@ -283,9 +205,6 @@ impl Workspace {
         ws
     }
 
-    /// Finds the ready step's target (`Lesson::target`): the card's status line follows, and the
-    /// Stage is asked for the cut-out over it only while it is found exactly once (TU13–TU15,
-    /// TU22–TU24). Costs one emptiness test while no step names a target.
     pub fn track_target(&self, w: &mut World) {
         let target = w.with(self.shared.model.lesson, |l| {
             l.as_ref()
@@ -351,14 +270,10 @@ impl Workspace {
         w.gate(allow);
     }
 
-    /// Asks the declared deletion dialog about `items` (the Stage's gathered selection, the store's
-    /// Remove: CF1, CF2).
     pub fn ask_delete(&self, w: &mut World, items: Vec<ItemId>) {
         self.ask_delete_all(w, items, Vec::new());
     }
 
-    /// As [`Workspace::ask_delete`], with program windows to close (the Stage's gathered
-    /// selection, stage DS-48).
     pub fn ask_delete_all(
         &self,
         w: &mut World,
@@ -383,10 +298,6 @@ impl Workspace {
         &self.shared.env
     }
 
-    /// Declares item `item` of `kind` in Stage workspace `workspace` (the Program, for each element
-    /// of a workspace's saved scene): its builder, where the Stage's commands and events for that
-    /// kind go, and that it is built as soon as it is shown (`World::set_immediate`: an element is
-    /// pressed the moment it appears, not 100 ms later).
     pub fn declare(&self, w: &mut World, item: ItemId, kind: Kind, title: &str, workspace: u8) {
         w.add_item(item, title, self.builder_in(kind, workspace));
         w.set_immediate(item, true);
@@ -404,8 +315,6 @@ impl Workspace {
             .map(|(_, i, _)| *i)
     }
 
-    /// Hears the Stage: edit mode, a selection to delete, a tooltip to show; and the commands that
-    /// open the palette and Overview (`World::on_shell`, `World::on_command`, in input order).
     fn listen(&self, w: &mut World) {
         let ws = self.clone();
         w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
@@ -550,41 +459,30 @@ impl Workspace {
         );
     }
 
-    /// The notices of programs not responding (EL-46, EL-52).
     pub fn responding_state(&self) -> Rc<responding::RespondingState> {
         self.shared.responding.clone()
     }
 
-    /// The notices of windows shared with a call's guests (stage 026).
     pub fn shared_windows_state(&self) -> Rc<shared_windows::SharedState> {
         self.shared.shared_windows.clone()
     }
 
-    /// The notice of a refused command's reason (EL-50).
     pub fn refused_state(&self) -> Rc<refused::RefusedState> {
         self.shared.refused.clone()
     }
 
-    /// The tab strips of compact groups (EL-55).
     pub fn tabs_state(&self) -> Rc<tabs::TabsState> {
         self.shared.tabs.clone()
     }
 
-    /// The switcher's list (EL-56).
     pub fn switcher_state(&self) -> Rc<switcher::SwitcherState> {
         self.shared.switcher.clone()
     }
 
-    /// The workspace's state the Program sets, and the operations it takes.
     pub fn model(&self) -> Rc<model::Model> {
         self.shared.model.clone()
     }
 
-    /// The elements a new workspace starts with, and their default pinned placements: the corner
-    /// mark and the toolbar it reveals, the edit panel shown in edit mode (420 px wide or the
-    /// usable width, flush left, down to 8 px above the toolbar's Edit toggle: `05am` §6), the
-    /// palette, the deletion dialog and Overview shown on request, the tooltip and the tutorial's
-    /// card. The Program seeds them into the saved scene as ordinary placements.
     pub fn defaults() -> Vec<DefaultElement> {
         vec![
             DefaultElement {
@@ -652,10 +550,6 @@ impl Workspace {
         ]
     }
 
-    /// Applies default element `d`'s placement, layer and visibility to `item` with the Stage's
-    /// element requests (`World::pin`, `fill`, `set_layer`, `set_visible`, `reveal`): applied, not
-    /// saved, for a Program that has not seeded the scene yet and for restoring a default. A
-    /// reveal names the declared element of its trigger's kind: declare that one first.
     pub fn apply(&self, w: &mut World, item: ItemId, d: &DefaultElement) {
         match d.placement {
             Placement::Pin { pin, .. } => w.pin(item, Some(pin)),
@@ -674,13 +568,10 @@ impl Workspace {
         }
     }
 
-    /// The builder of an item of `kind` in Stage workspace 0.
     pub fn builder(&self, kind: Kind) -> Builder {
         self.builder_in(kind, 0)
     }
 
-    /// The builder of an item of `kind` in Stage workspace `workspace` (the toolbar's percentage
-    /// follows that workspace's canvas).
     pub fn builder_in(&self, kind: Kind, workspace: u8) -> Builder {
         let s = self.shared.clone();
         let m = s.model.clone();
@@ -708,7 +599,6 @@ impl Workspace {
         }
     }
 
-    /// Edit mode changed on the Stage (what `ShellEvent::Mode` carries).
     pub fn set_edit_mode(&self, w: &mut World, on: bool) {
         if on && let Some(panel) = self.first(|k| k == Kind::EditPanel) {
             w.build_item(panel);
@@ -716,25 +606,19 @@ impl Workspace {
         w.set(self.shared.model.edit, on);
     }
 
-    /// Whether edit mode is on, as the components last heard.
     pub fn edit_mode(&self, w: &World) -> bool {
         w.peek(self.shared.model.edit).unwrap_or(false)
     }
 
-    /// Opens the palette `item` (the Stage's `OPEN_OPERATION` command): shown with the keyboard,
-    /// built now, so the keys typed next reach it in order (`05d` §7).
     pub fn open_palette(&self, w: &mut World, item: ItemId) {
         let st = self.shared.palette(w, item);
         palette::open(w, &st);
     }
 
-    /// The Stage gathered a selection to delete (`ShellEvent::DeleteRequest`): the dialog `item`
-    /// asks first, unless "Canvas items: do not ask" (CF1–CF5).
     pub fn request_delete(&self, w: &mut World, item: ItemId, items: Vec<ItemId>) {
         self.request_delete_all(w, item, items, Vec::new());
     }
 
-    /// As [`Workspace::request_delete`], with program windows the dialog's Delete closes.
     pub fn request_delete_all(
         &self,
         w: &mut World,
@@ -746,8 +630,6 @@ impl Workspace {
         confirm::request_all(w, &st, &self.shared.model, items, windows);
     }
 
-    /// Shows `text` as the tooltip `item` of control `n` (anchored: no time limit), as when the
-    /// pointer enters the control (`ShellEvent::Tooltip`); `None` hides it from here.
     pub fn tooltip(
         &self,
         w: &mut World,
@@ -761,7 +643,6 @@ impl Workspace {
         }
     }
 
-    /// The control the tooltip `item` names while it is shown.
     pub fn tooltip_shown(
         &self,
         w: &mut World,
@@ -770,10 +651,6 @@ impl Workspace {
         self.shared.tooltip(w, item).shown()
     }
 
-    /// Opens the file picker for `ask` (Content's `World::pick_file` calls this, as the opener the
-    /// components install): a picker element declared over the output (a closed picker's id serves
-    /// again), built now with the keyboard on its list, and its first listing started on a worker.
-    /// Content then opens the Stage's session for it.
     pub fn open_picker(&self, w: &mut World, ask: &PickerAsk) -> Option<ItemId> {
         let item = picker::take_id(w);
         let (folders, model, key) = (
@@ -815,13 +692,10 @@ impl Workspace {
         Some(item)
     }
 
-    /// The state of picker `item` while it is open.
     pub fn picker_state(&self, w: &World, item: ItemId) -> Option<Rc<picker::PickerState>> {
         self.shared.pickers.get(w, item)
     }
 
-    /// Opens Overview `item` (the Stage's `OPEN_OVERVIEW` command): its backdrop with the live
-    /// previews under it, made the first time in Overview's workspace (EL-51).
     pub fn open_overview(&self, w: &mut World, item: ItemId) {
         let st = self.shared.overview(w, item);
         let (monitor, workspace) = self
@@ -844,45 +718,33 @@ impl Workspace {
         overview::open(w, &st, &self.shared.model, monitor);
     }
 
-    /// The backdrop under Overview `item`, once it was opened (tests, measuring).
     pub fn overview_backdrop(&self, w: &mut World, item: ItemId) -> Option<ItemId> {
         self.shared.overview(w, item).backdrop.get()
     }
 
-    /// The pointer of a drag over Overview `item` is at height `y` in its list's viewport (`None`:
-    /// it left the list, or the drag ended): near the top or bottom the list scrolls by itself,
-    /// both elements as one (OV33–OV34; Content's `World::edge_scroll`). What drives it is the
-    /// drag the Stage carries out (OV26–OV32, the Stage's), not built yet.
     pub fn overview_edge(&self, w: &mut World, item: ItemId, y: Option<f32>) {
         let st = self.shared.overview(w, item);
         overview::edge(w, &st, y);
     }
 
-    /// Closes Overview `item` if it is open (the Stage's `CLOSE_OVERVIEW` command, stage DS-56).
     pub fn close_overview(&self, w: &mut World, item: ItemId) {
         let st = self.shared.overview(w, item);
         overview::close(w, &st);
     }
 
-    /// The tutorial's cut-out over control `n` (or none): the Stage dims the output that shows it
-    /// except over what shows of the control, following it every turn (`World::highlight`, stage
-    /// DS-41). A control with no region (gone, not laid out) takes the dim away.
     pub fn highlight(&self, w: &mut World, n: Option<lince_content::rows::NodeIdx>) {
         let target = n.and_then(|n| w.region_of(n));
         w.highlight(target);
     }
 
-    /// A key the Stage gave the capturing shortcut editor, with its modifiers.
     pub fn capture_key(&self, w: &mut World, chord: keys::Chord) {
         shortcuts::capture(w, &self.shared.panel.editor, &self.shared.model, chord);
     }
 
-    /// The edit panel's view state (the tab shown, the store's filter, the shortcut editor).
     pub fn panel_state(&self) -> Rc<edit::PanelState> {
         self.shared.panel.clone()
     }
 
-    /// Closes an item of these components: its rows go, and so does the state kept for it.
     pub fn close(&self, w: &mut World, item: ItemId) {
         if let Some(st) = self.shared.overviews.get(w, item) {
             overview::forget(w, &st);
@@ -932,7 +794,6 @@ impl Shared {
     }
 }
 
-/// Installs the components (the Program's entry point, as `lince_components::Components::install`).
 pub fn install(w: &mut World, env: Env) -> Workspace {
     Workspace::install(w, env)
 }

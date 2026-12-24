@@ -1,6 +1,3 @@
-//! Preview only. A signed, private peer lets the move owner resolve the
-//! intended recipient. Instinct's process-wide publication is opened by a
-//! fresh child, so no existing handbook or user setting participates.
 use super::*;
 use management::Receipts;
 

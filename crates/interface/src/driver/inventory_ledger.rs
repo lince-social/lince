@@ -1,28 +1,11 @@
-//! The Laboratory's inventory ledger (Workspace stage 104): a delivery tracked through the
-//! authoritative lot ledger of the store (`store::inventory`, `nucleus::inventory`), on a scratch
-//! SQLite file and two in-memory stores that go with the run.
-//!
-//! A supplier lot of 100 kg of grain is received with its price. Two reservations of 61 kg race
-//! on it: one is accepted, the other refused for want of balance. The accepted 61 kg are milled at
-//! a yield of 4/5: the batch gets 49 kg and the loss 12 kg, the indivisible kilogram awarded by
-//! largest remainder through a rounding posting of its own. 20 kg of the batch are reserved, 7 kg
-//! delivered and the delivery retried: the retry is the same revision and 13 kg stay reserved.
-//! Every revision's postings sum to zero, and the batch traces back to its supplier lot. Then a
-//! Cell offline: the host grants it 5 of 9 kg, it reserves 4 kg from its allotment while
-//! disconnected, a further 2 kg are refused there, and on reconnecting (twice) the host accepts
-//! the queued reservation once, leaving 1 kg of the Cell's share.
-
 pub(crate) mod live;
 
 use ::store::inventory::{self, offline};
 use ::store::{Store, sqlx};
 use nucleus::inventory::{Bucket, Lot, LotPrice, Movement, Operation};
 
-/// The panel's button.
 pub const TITLE: &str = "Inventory ledger";
-/// The status while the run is under way.
 pub const WORKING: &str = "Inventory ledger: posting the delivery's movements…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Inventory ledger: the run could not start.";
 
 const OWNER: &str = "co-op";
@@ -65,8 +48,6 @@ fn reserve(request: &str, stock: &Lot, quantity: u64, cell: Option<&str>) -> Ope
     )
 }
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()

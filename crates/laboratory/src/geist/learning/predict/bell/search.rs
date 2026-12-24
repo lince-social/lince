@@ -1,5 +1,3 @@
-//! Every live choice comes from the owner's legal plans. An optional
-//! prediction can select a subset for comparison, never for execution.
 use super::{Bell, BellPlan, BellScore, DEADLINE, PLAN_COUNT, simulate};
 use serde::Serialize;
 
@@ -10,8 +8,6 @@ pub(super) struct Search {
 }
 
 impl Search {
-    /// Simulate in canonical plan order. A restricted search is used only
-    /// by the performance harness to measure the actual verification cost.
     pub fn run(
         start: Bell,
         plans: &[BellPlan],
@@ -45,8 +41,6 @@ impl Search {
     }
 }
 
-/// A partial ranking cannot be allowed to hide the winner, even in a
-/// comparison. The passive plan counts once if already in the top three.
 pub(super) fn shortlist(
     start: Bell,
     plans: &[BellPlan],
@@ -97,8 +91,6 @@ pub(super) struct Comparison {
 }
 
 impl Comparison {
-    /// Compare the subset on the same snapshot, reusing the owner's
-    /// results. No learned score participates in either measured verdict.
     pub fn new(
         start: Bell,
         plans: &[BellPlan],
@@ -144,8 +136,6 @@ impl Comparison {
     }
 }
 
-/// Simulate the next committed interval in the reference branch. The ranker
-/// inspects a copy of the previous snapshot after the action has settled.
 pub(super) fn advance(
     live: &mut Bell,
     clearance: &mut f64,

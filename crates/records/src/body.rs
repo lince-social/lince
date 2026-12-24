@@ -1,27 +1,3 @@
-//! What a rendered body holds beyond its text (DE30–DE71): links that open, Records embedded in
-//! place, pictures by their kind of source, and the "Transclude…" panel. Content cuts the body
-//! into blocks and builds their text (`content::markdown`); this module is the host of its two
-//! hooks, installed once ([`install`]): [`markdown::OpenLink`] — a link was opened — and
-//! [`markdown::BlockHook`] — a transclusion, a picture or a diagram to build.
-//!
-//! - **Links** (DE30–DE38, DE33 changed: one Tab stop per link, under the block's text): a
-//!   target is cleaned (spaces, a leading "record:", a leading "@"); an address opens a Source
-//!   view ([`OPEN_SOURCE`], lince-insight's); anything else is a Record's identity or slug, found
-//!   by one query of the item and opened as its full view (`view::OPEN_RECORD`).
-//! - **Transclusion** (DE57–DE68): `![[target]]` shows the Record's title as a button that opens
-//!   it, then its body, read-only, by every rule of this module; live (one query for the
-//!   reference, one for the Record); limited to 32 per item, 6 levels and 16 KiB, cycles stopped.
-//!   An address is not embedded here: it shows "Open linked source".
-//! - **Pictures** (DE39–DE48): a stored asset (`asset:{Record id}/{hash}`), an embedded picture
-//!   (`data:` in base64), a web address or a local file; anything else shows nothing. Fetching and
-//!   decoding are Content's (`World::image_source`: one fetch per source, a placeholder meanwhile).
-//! - **Diagrams** (DE53–DE56): a `mermaid` block shows in a frame titled "Diagram", rendered on a
-//!   worker ([`crate::diagram`]) and shown as a picture across the description's width; a
-//!   failure shows its reason and the diagram's source. The last few renderings are kept, so a
-//!   block built again (scrolled back into view) does not render again.
-//! - **"Transclude…"** (DE69–DE71): a panel under the description with a field, "Insert
-//!   transclusion" and "Cancel"; inserting appends `![[target]]` to the body as one text operation.
-
 use crate::kit;
 use crate::queries::RecordQuery;
 use crate::view::OPEN_RECORD;
@@ -39,16 +15,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The Source view's event (lince-insight): the payload is the address (`Arc<str>`); the Program
-/// places a Source view that opens it.
 pub const OPEN_SOURCE: &str = "open-source";
 
-/// Transclusion's limits (DE58, DE64).
 pub const EMBEDS_PER_ITEM: u32 = 32;
 pub const EMBED_LEVELS: usize = 6;
 pub const EMBED_TARGET_BYTES: usize = 8_192;
 pub const EMBED_BODY_BYTES: usize = 16 * 1024;
-/// Pictures' limits (DE44, DE51).
 pub const PICTURE_BYTES: u64 = 8 << 20;
 pub const ASSET_BYTES: u64 = 4 << 20;
 
@@ -63,7 +35,6 @@ pub const BAD_ASSET: &str = "Invalid description asset reference.";
 pub const BAD_DATA: &str = "Image could not be loaded: Invalid embedded image";
 pub const UNSUPPORTED_DATA: &str =
     "Image could not be loaded: Unsupported or oversized embedded image.";
-/// How many rendered diagrams are kept for blocks built again.
 const DIAGRAMS_KEPT: usize = 8;
 pub const TRANSCLUDE_HINT: &str =
     "Transclude a Record by UID or slug. Its current description appears read only.";
@@ -71,17 +42,12 @@ pub const TRANSCLUDE_REFUSED: &str = "Enter a Record UID or slug.";
 pub const READ_ONLY: &str = "The description is read only or disconnected.";
 pub const TEXT_LIMIT: &str = "Description exceeds its text limit.";
 
-/// A link's or a transclusion's target as it is looked up (DE35): surrounding spaces, a leading
-/// "record:" and a leading "@" dropped.
 pub fn clean(target: &str) -> &str {
     let t = target.trim();
     let t = t.strip_prefix("record:").unwrap_or(t).trim_start();
     t.strip_prefix('@').unwrap_or(t).trim()
 }
 
-/// Whether a cleaned target is an address, for the Source view (DE35): an http, https or file
-/// URL; anything with "/" or "\\"; starting with "."; ending ".lingua" or holding ".lingua#";
-/// starting "#".
 pub fn is_address(t: &str) -> bool {
     t.contains('/')
         || t.contains('\\')
@@ -94,29 +60,21 @@ pub fn is_address(t: &str) -> bool {
             .any(|s| t.starts_with(s))
 }
 
-/// The one lookup an item has at a time: the reference asked for, and its answer's query.
 struct Lookup {
     sub: SubId,
     asked: Signal<Option<Arc<str>>>,
 }
 
-/// What the hooks keep, outside every item's rows.
 #[derive(Default)]
 pub struct Body {
     lookups: PerItem<Lookup>,
-    /// The Record whose description an item shows ([`Body::root`]): the top of its embedding
-    /// chain.
     roots: RefCell<FxHashMap<ItemId, RecordId>>,
-    /// The Records above the body being built now, outermost first.
     chain: RefCell<Vec<RecordId>>,
-    /// Live transclusions per item (DE58).
     embeds: RefCell<FxHashMap<ItemId, u32>>,
-    /// The newest rendered diagrams, by source.
     diagrams: RefCell<Vec<(Arc<str>, crate::diagram::Rendered)>>,
 }
 
 impl Body {
-    /// Item `item` shows the description of `record`.
     pub fn root(&self, item: ItemId, record: RecordId) {
         self.roots.borrow_mut().insert(item, record);
     }
@@ -128,7 +86,6 @@ impl Body {
     }
 }
 
-/// Installs the hooks of rendered bodies in Content's state; returns what they keep.
 pub fn install(w: &mut World) -> Rc<Body> {
     let body = Rc::new(Body::default());
     w.set_ext(body.clone());
@@ -163,9 +120,6 @@ fn demand(w: &World, names: &[&str]) -> SubDemand {
     }
 }
 
-/// A link was opened (DE32–DE38): an address goes to the Source view; a Record's identity or
-/// slug is found by the item's lookup and opened as its full view. A reference that names no
-/// Record opens nothing.
 pub fn open(w: &mut World, body: &Rc<Body>, node: NodeIdx, target: &str) {
     let t = clean(target);
     if t.is_empty() || t.len() > EMBED_TARGET_BYTES || t.contains('\0') || !w.rows.is_live(node) {
@@ -277,7 +231,6 @@ fn frame(w: &mut World, row: NodeIdx, look: &MdLook, title: &str) -> NodeIdx {
     f
 }
 
-/// The block hook: `true` when the block was built here.
 fn build(w: &mut World, body: &Rc<Body>, row: NodeIdx, block: &Block, look: &MdLook) -> bool {
     match &block.kind {
         BlockKind::Embed { target } => {
@@ -296,9 +249,6 @@ fn build(w: &mut World, body: &Rc<Body>, row: NodeIdx, block: &Block, look: &MdL
     }
 }
 
-/// A diagram (DE53–DE56): a frame titled "Diagram" (its source is its tooltip), "Rendering
-/// diagram…" until the worker answers, then the picture across the frame's width, or the failure
-/// with the source.
 fn diagram(w: &mut World, body: &Rc<Body>, row: NodeIdx, source: &Arc<str>, look: &MdLook) {
     use crate::diagram::{RENDERING, Rendered, failure, render};
     let f = frame(w, row, look, "Diagram");
@@ -372,8 +322,6 @@ fn diagram(w: &mut World, body: &Rc<Body>, row: NodeIdx, source: &Arc<str>, look
     });
 }
 
-/// A picture by its kind of source (DE40–DE48). `true`: built here, or shown as nothing at all
-/// (DE41); `false`: Content's own.
 fn picture(w: &mut World, row: NodeIdx, source: &str, alt: &str, look: &MdLook) -> bool {
     let source = source.trim();
     let fit = LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit);
@@ -457,8 +405,6 @@ fn picture(w: &mut World, row: NodeIdx, source: &str, alt: &str, look: &MdLook) 
     true
 }
 
-/// The bytes of a `data:` URL's picture (DE40, DE44): base64 of PNG, JPEG, GIF or WebP, at most
-/// 8 MiB.
 fn embedded(data: &str) -> Result<Arc<[u8]>, &'static str> {
     let (meta, payload) = data.split_once(',').ok_or(BAD_DATA)?;
     let mut parts = meta.split(';');
@@ -498,7 +444,6 @@ fn embedded(data: &str) -> Result<Arc<[u8]>, &'static str> {
     Ok(Arc::from(out))
 }
 
-/// A transclusion (DE57–DE68) under `row`.
 fn embed(w: &mut World, body: &Rc<Body>, row: NodeIdx, target: &str, look: &MdLook) {
     let item = w.rows.item[row as usize];
     let col = w.node(
@@ -670,7 +615,6 @@ fn embed(w: &mut World, body: &Rc<Body>, row: NodeIdx, target: &str, look: &MdLo
     });
 }
 
-/// The "Transclude…" panels of one description (DE69–DE71): each press of the button adds one.
 pub struct Panels {
     open: Signal<Vec<u32>>,
     next: Cell<u32>,
@@ -684,7 +628,6 @@ impl Panels {
         }
     }
 
-    /// "Transclude…": one more panel.
     pub fn add(&self, w: &mut World) {
         let mut open = w.peek(self.open).unwrap_or_default();
         open.push(self.next.replace(self.next.get() + 1));
@@ -692,16 +635,11 @@ impl Panels {
     }
 }
 
-/// The target a typed text inserts (DE70): trimmed, without leading "@" and "#"; none when empty
-/// or holding "[", "]", "|", ":", "/", "\\" or a line break.
 pub fn transclusion_target(text: &str) -> Option<&str> {
     let t = text.trim().trim_start_matches(['@', '#']).trim();
     (!t.is_empty() && !t.contains(['[', ']', '|', ':', '/', '\\', '\n', '\r'])).then_some(t)
 }
 
-/// The panels under a description of `record` (DE69): the sentence, a field of at most 256
-/// characters, "Insert transclusion" and "Cancel". Inserting appends a blank line, `![[target]]`
-/// and a line break to the body, as one operation of its text session, and closes the panel.
 pub fn panels(
     w: &mut World,
     parent: NodeIdx,

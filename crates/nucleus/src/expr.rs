@@ -17,100 +17,65 @@ use tokens::{assertion_references, joined_references};
 #[cfg(test)]
 mod tests;
 
-/// A parsed expression for numeric evaluation and Record reads.
 #[expect(
     clippy::exhaustive_enums,
     reason = "exhaustive matches are part of the public API"
 )]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
-    /// Number in its original source spelling.
     Num(String),
-    /// Duration in seconds.
     Dur(i64),
-    /// Text literal.
     Text(String),
-    /// Record reference.
     Ref(String),
-    /// A resolver call with its name and arguments.
     Fn(String, Vec<Expr>),
-    /// A unary operation and operand.
     Unary(UnOp, Box<Expr>),
-    /// A binary operation and its left and right operands.
     Bin(BinOp, Box<Expr>, Box<Expr>),
 }
 
-/// Arithmetic or logical operation on one operand.
 #[expect(
     clippy::exhaustive_enums,
     reason = "exhaustive matches are part of the public API"
 )]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum UnOp {
-    /// Arithmetic negation.
     Neg,
-    /// Logical negation, treating zero as false.
     Not,
 }
 
-/// Arithmetic, comparison, or short-circuit logical operation on two operands.
 #[expect(
     clippy::exhaustive_enums,
     reason = "exhaustive matches are part of the public API"
 )]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BinOp {
-    /// Addition.
     Add,
-    /// Subtraction.
     Sub,
-    /// Multiplication.
     Mul,
-    /// Division.
     Div,
-    /// Remainder.
     Rem,
-    /// Less than.
     Lt,
-    /// Less than or equal.
     Le,
-    /// Greater than.
     Gt,
-    /// Greater than or equal.
     Ge,
-    /// Equal.
     Eq,
-    /// Not equal.
     Ne,
-    /// Logical AND, evaluating the right operand only when the left is nonzero.
     And,
-    /// Logical OR, evaluating the right operand only when the left is zero.
     Or,
 }
 
-/// A value passed to or returned by a reading resolver.
 #[expect(
     clippy::exhaustive_enums,
     reason = "exhaustive matches are part of the public API"
 )]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
-    /// Floating-point number.
     Num(f64),
-    /// Duration in seconds.
     Dur(i64),
-    /// An unresolved Record reference.
     Ref(String),
-    /// Text value.
     Text(String),
 }
 
 impl Value {
-    /// Returns a number or rounds a duration in seconds to the nearest `f64`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an evaluation error for a Record reference or text.
     #[expect(
         clippy::as_conversions,
         clippy::cast_precision_loss,
@@ -130,33 +95,18 @@ impl Value {
     }
 }
 
-/// Supplies the value of a named reading during evaluation.
 pub trait Resolver {
-    /// Resolves a call with the provided argument values.
-    ///
-    /// # Errors
-    ///
-    /// Returns the resolver's error for an invalid or unavailable reading.
     fn call(&mut self, name: &str, args: &[Value]) -> Result<Value, NucleusError>;
 }
 
-/// Identifies a reading by function, reference arguments and optional duration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TokenKey {
-    /// Function name or encoded extension reading.
     pub func: String,
-    /// Reference arguments in call order, joined with `|`.
     pub slug: String,
-    /// Duration argument in seconds, when supplied.
     pub dur_secs: Option<i64>,
 }
 
 impl Expr {
-    /// Evaluates numerically against the given resolver.
-    ///
-    /// # Errors
-    ///
-    /// Returns a resolver error or an evaluation error for an incompatible value.
     pub fn eval(&self, r: &mut dyn Resolver) -> Result<f64, NucleusError> {
         self.eval_value(r)?.as_num()
     }
@@ -223,15 +173,12 @@ fn bool_num(b: bool) -> f64 {
     if b { 1.0 } else { 0.0 }
 }
 
-/// Resolves readings from an in-memory token map.
 #[derive(Debug, Default, Clone)]
 pub struct MapResolver {
-    /// Numbers keyed by reading token.
     pub values: HashMap<TokenKey, f64>,
 }
 
 impl MapResolver {
-    /// Inserts or replaces a reading value.
     pub fn set(&mut self, func: &str, slug: &str, dur_secs: Option<i64>, value: f64) {
         self.values.insert(
             TokenKey {

@@ -1,4 +1,3 @@
-//! Native commands restricted to the private, generated display cases.
 use super::*;
 use crate::driver::geist::display as timeline;
 use crate::geist::media::display as square;

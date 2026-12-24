@@ -1,5 +1,3 @@
-//! Private, durable binding heads. Decisions are separate from the head so
-//! reopening a binding does not load its entire observation history.
 use super::*;
 mod selection;
 mod intent;
@@ -34,8 +32,6 @@ pub(super) fn write<T: Serialize>(path: &Path, data: &T) -> Result<(), String> {
     write_file(path, data).map(drop)
 }
 
-/// Return the exact file we published only after both durability barriers.
-/// Reopening by name here could identify a concurrent writer's replacement.
 pub(super) fn write_file<T: Serialize>(path: &Path, data: &T) -> Result<fs::File, String> {
     let parent = path.parent().ok_or("Missing store root")?;
     private(parent)?;
@@ -117,8 +113,6 @@ pub(super) struct Destination {
     pub key: String,
     pub payload: String,
     pub attempts: Vec<String>,
-    /// Index in effects, whose storage order is acknowledgement order. A
-    /// missing receipt is never proof that an effect was not applied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receipt: Option<usize>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -203,8 +197,6 @@ impl Head {
         Ok(())
     }
 
-    /// Progress is derived from immutable stages of a single decision. Reopening
-    /// the journal or redelivering a suffix sets the same cursor again.
     pub(super) fn advance(&mut self, t:&Trace) {
         use nucleus::geist::graph::StateBoundary;
         let Runtime::Graph(graph) = &self.draft.runtime else { return };
@@ -233,8 +225,6 @@ impl Head {
         }
     }
 
-    /// The receipt is committed before the new head. Reconstruct precisely
-    /// the same generation when reopening after an interruption.
     pub(super) fn accept(&mut self, t: &Trace) -> Result<(), String> {
         use nucleus::karma::GeistOperation;
         if let Some(op) = t.control {
@@ -288,7 +278,6 @@ impl Private {
     pub fn get(&self, id: &Revision) -> Result<Head, String> {
         self.get_for_adoption(id).map(|(head, _)| head)
     }
-    /// Distinguish a saved head from decisions recovered through receipts.
     pub(super) fn get_for_adoption(&self, id: &Revision) -> Result<(Head, bool), String> {
         let head: Head = load(&self.head(&id.uid))?.ok_or("Unknown binding")?;
         if &head.binding != id || head.status == Status::Removed {
@@ -299,8 +288,6 @@ impl Private {
         let current = Some(head.sequence) == checkpoint;
         Ok((head, current))
     }
-    /// Under the binding lock, persist a recovered terminal predecessor
-    /// before reserving another ticket or reusing a dispatch slot.
     pub(super) fn before_reservation(&self, id: &Revision) -> Result<Head, String> {
         let (head, current) = self.get_for_adoption(id)?;
         if !current && head.pending.is_none() {
@@ -464,8 +451,6 @@ impl Private {
         redacted
     }
 
-    /// Retiring the grant must also retire outstanding proposals. An effect
-    /// whose acknowledgement is missing remains inspectable and reconcilable.
     pub fn withdraw(&self, h: &mut Head) -> Result<(), String> {
         let Some(ticket) = h.pending.as_deref() else {
             return Ok(());
@@ -506,8 +491,6 @@ impl Private {
 }
 
 impl Private {
-    /// Serializes adoption across the live Cell and one-shot command clients.
-    /// Model evaluation takes place without this lock.
     pub fn lock(&self, id: &str) -> Result<fs::File, String> {
         let dir = self.folder(id);
         private(&dir)?;

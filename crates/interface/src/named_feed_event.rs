@@ -54,8 +54,6 @@ fn predicate(s: &str) -> Result<Predicate, String> {
         _ => Err("Expected present, count, cross-x, zone or dwell".into()),
     }
 }
-/// A confidence as the recording or the detector gave it (0.9, not the f32's binary expansion
-/// 0.8999999761581421): its shortest decimal, as a number.
 fn decimal(confidence: f32) -> f64 {
     confidence
         .to_string()

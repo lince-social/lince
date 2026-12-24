@@ -1,5 +1,3 @@
-//! Validated occurrence envelopes and their durable identities.
-
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 use crate::{

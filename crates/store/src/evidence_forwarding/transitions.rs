@@ -8,9 +8,6 @@ use sqlx::{Sqlite, Transaction, query};
 use super::{get_on, invalid};
 use crate::StoreError;
 
-/// Returns interrupted deliveries to the queue when they have attempts left.
-/// # Errors
-/// Returns an error if the interrupted jobs cannot be updated.
 pub async fn interrupted_on(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<(), StoreError> {
     query("UPDATE record_evidence_forwarding SET state=CASE WHEN attempts>=3 THEN 'failed' ELSE 'pending' END,next_attempt=?,error='Interrupted delivery; no new retention acknowledgment is assumed' WHERE state='sending'")
         .bind(now)
@@ -19,9 +16,6 @@ pub async fn interrupted_on(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Resul
     Ok(())
 }
 
-/// Claims the ready delivery for the exact offer and advances its attempt count.
-/// # Errors
-/// Returns an error if the queue cannot be updated.
 pub async fn claim_on(
     tx: &mut Transaction<'_, Sqlite>,
     record: &str,
@@ -38,9 +32,6 @@ pub async fn claim_on(
     Ok(updated.rows_affected() == 1)
 }
 
-/// Records monotonic byte progress within the reviewed artifact size.
-/// # Errors
-/// Returns an error if the progress cannot be saved.
 pub async fn progress_on(
     tx: &mut Transaction<'_, Sqlite>,
     record: &str,
@@ -58,9 +49,6 @@ pub async fn progress_on(
     Ok(updated.rows_affected() == 1)
 }
 
-/// Saves the result for the exact delivery, including a valid receipt after cancellation.
-/// # Errors
-/// Returns an error if the job, result, or timestamp is invalid, or the update fails.
 pub async fn result_on(
     tx: &mut Transaction<'_, Sqlite>,
     record: &str,
@@ -114,9 +102,6 @@ pub async fn result_on(
     Ok(updated.rows_affected() == 1)
 }
 
-/// Holds a pending or sending delivery with a bounded diagnostic.
-/// # Errors
-/// Returns an error if the delivery cannot be updated.
 pub async fn hold_on(
     tx: &mut Transaction<'_, Sqlite>,
     record: &str,
@@ -130,9 +115,6 @@ pub async fn hold_on(
     Ok(())
 }
 
-/// Cancels an eligible reviewed delivery for the exact owner and offer.
-/// # Errors
-/// Returns an error if the owner or offer does not match, or the job cannot be read or updated.
 pub async fn cancel_on(
     tx: &mut Transaction<'_, Sqlite>,
     record: &str,

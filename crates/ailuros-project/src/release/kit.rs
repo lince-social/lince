@@ -1,6 +1,3 @@
-//! Variant-specific occurrence planning. A request for supplies can
-//! expand an occurrence but cannot replace its authoritative quantity.
-//! The same expansion drives the recipient list and work estimates.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,7 +39,6 @@ pub struct Position {
     pub part: String,
     pub class: String,
     pub fitted: bool,
-    /// The population choice shared by all instances of a single board layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub population: Option<String>,
 }
@@ -264,8 +260,6 @@ pub struct Bill {
     pub skipped: Vec<Position>,
 }
 impl Bill {
-    /// Count only decisions the workshop can use for this revision. Keep stale
-    /// offers visible for comparison, even when a different line is in focus.
     pub fn compare<'a>(
         &self,
         v: &'a Variant,

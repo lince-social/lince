@@ -1,4 +1,3 @@
-//! Bounded device backends for RV32I and optional ESP32-S3 Xtensa firmware.
 mod xtensa;
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{

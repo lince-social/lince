@@ -1,11 +1,3 @@
-//! The clipboard and drag-and-drop (`wl_data_device_manager` v3), served here rather than by
-//! Smithay so that a drag released over no program can land on the native canvas (`05d` §11,
-//! `02e` §10.2): the Stage accepts it, reads the data through a pipe, and finishes it.
-//!
-//! The compositor never reads selection or drag data itself. While a drag runs, the Stage's
-//! pointer target names the program surface under the pointer, or nothing for the canvas; the
-//! seat routes the pointer here instead of to programs, which see no pointer during a drag.
-
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Mutex;
 
@@ -29,18 +21,14 @@ use crate::selection::SelectionError;
 use crate::state::State;
 use crate::types::*;
 
-/// The role of a drag icon surface.
 pub(crate) const DND_ICON_ROLE: &str = "dnd_icon";
 
-/// Who holds the clipboard.
 #[derive(Default)]
 pub(crate) enum Clipboard {
     #[default]
     Empty,
     Program(WlDataSource),
-    /// The Stage (a copy from a native field): programs that paste ask it to write.
     Native(Vec<String>),
-    /// An X11 program, through Smithay's window manager.
     X11(Vec<String>),
 }
 
@@ -48,31 +36,22 @@ pub(crate) enum Clipboard {
 pub(crate) struct DataDevices {
     devices: Vec<WlDataDevice>,
     clipboard: Clipboard,
-    /// Bumped at every clipboard change: an offer made for an older one reads nothing.
     generation: u64,
-    /// The client whose devices were last given the clipboard.
     focus: Option<WlClientId>,
     drag: Option<Drag>,
-    /// What the canvas accepts during the current drag (the Stage's choice).
     canvas_accept: Option<(String, DropAction)>,
-    /// A drop on a program waiting for `finish`, or on the canvas waiting for the Stage.
     dropped: Option<Dropped>,
 }
 
 struct Drag {
     source: Option<WlDataSource>,
-    /// What the canvas offers when the drag is native content's (`start_canvas_drag`).
     canvas: Option<CanvasSource>,
-    /// The program surface the drag began on; none for native content.
     origin: Option<WlSurface>,
     target: DragTarget,
-    /// The touch point that drags, or `None` for the pointer.
     touch_slot: Option<u32>,
-    /// An X11 program's drag through XDND (`xdnd.rs`, X-10): its types are the source's.
     x11: bool,
 }
 
-/// Native content dragged into programs: what the Stage offers (`05d` §11).
 struct CanvasSource {
     mime_types: Vec<String>,
     actions: DndAction,
@@ -84,7 +63,6 @@ enum DragTarget {
         surface: WlSurface,
         offers: Vec<WlDataOffer>,
     },
-    /// An X11 window, through XDND (`xdnd.rs`, X-10).
     X11 {
         surface: WlSurface,
     },
@@ -98,19 +76,16 @@ enum Dropped {
     Canvas {
         source: WlDataSource,
     },
-    /// On an X11 window, until its `XdndFinished`: the program's source, or native content's.
     X11 {
         source: Option<WlDataSource>,
         canvas: bool,
     },
-    /// An X11 program's drag on the canvas, until the Stage has read it: the action it took.
     CanvasX11 {
         mime_types: Vec<String>,
         action: DropAction,
     },
 }
 
-/// `wl_data_source` user data.
 pub(crate) struct SourceData(Mutex<SourceInner>);
 
 struct SourceInner {
@@ -119,7 +94,6 @@ struct SourceInner {
     used: bool,
 }
 
-/// `wl_data_offer` user data.
 pub(crate) struct OfferData {
     kind: OfferKind,
     inner: Mutex<OfferInner>,
@@ -132,12 +106,9 @@ enum OfferKind {
     Drag {
         source: Option<WlDataSource>,
     },
-    /// An offer of native content: what the program chooses and asks for goes to the Stage.
     Canvas {
         surface: Option<SurfaceId>,
     },
-    /// An offer of an X11 program's drag: what the program chooses goes to the X11 source
-    /// (`XdndStatus`), what it reads is converted from `XdndSelection`.
     X11,
 }
 
@@ -179,8 +150,6 @@ fn source_info(source: &WlDataSource) -> (Vec<String>, DndAction) {
         .unwrap_or((Vec::new(), DndAction::empty()))
 }
 
-/// The action a drop performs: the target's preference when the source allows it, else copy,
-/// move, ask in that order.
 fn choose(available: DndAction, preferred: DndAction) -> DndAction {
     if !preferred.is_empty() && available.contains(preferred) {
         return preferred;
@@ -199,7 +168,6 @@ fn dnd_of(a: DropAction) -> DndAction {
     }
 }
 
-/// The single action a program chose, in the Stage's terms; none while it chose nothing.
 fn drop_action(a: DndAction) -> Option<DropAction> {
     if a == DndAction::Copy {
         Some(DropAction::Copy)
@@ -225,7 +193,6 @@ impl State {
         }
     }
 
-    /// Gives one device the current clipboard as a fresh offer (or none).
     fn offer_clipboard(&mut self, device: &WlDataDevice) {
         let Some(mime_types) = self.clipboard_types() else {
             device.selection(None);
@@ -263,7 +230,6 @@ impl State {
             .collect()
     }
 
-    /// The keyboard went to another client: its devices get the clipboard (`02e` §10.2).
     pub(crate) fn clipboard_focus_changed(&mut self, client: Option<WlClientId>) {
         if self.dd.focus == client {
             return;
@@ -276,9 +242,6 @@ impl State {
         }
     }
 
-    /// A new holder of the clipboard: the old program source is cancelled, the focused program
-    /// and X11 programs are told, and the caller hears of it when `report` (a program's or an
-    /// X11 program's change, not the caller's own).
     pub(crate) fn set_clipboard(&mut self, new: Clipboard, report: bool) {
         let old = std::mem::replace(&mut self.dd.clipboard, new);
         if let Clipboard::Program(o) = &old
@@ -310,7 +273,6 @@ impl State {
         matches!(self.dd.clipboard, Clipboard::X11(_))
     }
 
-    /// The caller reads the clipboard: a program's or an X11 program's.
     pub(crate) fn request_clipboard(
         &mut self,
         mime_type: String,
@@ -334,7 +296,6 @@ impl State {
         }
     }
 
-    /// An X11 program reads a Wayland or native clipboard.
     pub(crate) fn clipboard_to_x11(&mut self, mime_type: String, fd: OwnedFd) {
         match &self.dd.clipboard {
             Clipboard::Program(s) => s.send(mime_type, fd.as_fd()),
@@ -462,8 +423,6 @@ impl State {
         });
     }
 
-    /// Native content starts a drag that programs may take (`05d` §11); see
-    /// [`crate::Compositor::start_canvas_drag`].
     pub(crate) fn start_canvas_drag(
         &mut self,
         mime_types: Vec<String>,
@@ -509,7 +468,6 @@ impl State {
         true
     }
 
-    /// A drag runs and the pointer moves it.
     pub(crate) fn drag_by_pointer(&self) -> bool {
         self.dd
             .drag
@@ -517,12 +475,10 @@ impl State {
             .is_some_and(|d| d.touch_slot.is_none())
     }
 
-    /// The touch point that moves the drag, if a touch began it.
     pub(crate) fn drag_touch_slot(&self) -> Option<u32> {
         self.dd.drag.as_ref().and_then(|d| d.touch_slot)
     }
 
-    /// The Stage's pointer target during a drag: a program surface, or nothing (the canvas).
     pub(crate) fn drag_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
         let target = target.and_then(|(id, p)| self.wl(id).map(|s| (s, p)));
         let Some(drag) = self.dd.drag.as_ref() else {
@@ -661,9 +617,6 @@ impl State {
         }
     }
 
-    /// A drag over an X11 window: the compositor is the XDND source toward it (X-10). Its types
-    /// and actions are the program's source's or native content's; a drag without a source
-    /// offers nothing outside its own program.
     fn drag_enter_x11(&mut self, surface: WlSurface, p: [f64; 2]) {
         let Some(drag) = self.dd.drag.as_mut() else {
             return;
@@ -704,8 +657,6 @@ impl State {
         }
     }
 
-    /// What the X11 window under a drag said of it (its `XdndStatus`): the program that drags,
-    /// or the Stage for native content, hears it as from a Wayland target.
     pub(crate) fn drag_x11_status(
         &mut self,
         surface: SurfaceId,
@@ -738,8 +689,6 @@ impl State {
         }
     }
 
-    /// The X11 window a drag was dropped on has its data (its `XdndFinished`): the program that
-    /// dragged, or the Stage for native content (a move removes what moved), hears the end.
     pub(crate) fn drag_x11_finished(&mut self, performed: bool, action: Option<DropAction>) {
         let Some(Dropped::X11 { source, canvas }) = self
             .dd
@@ -766,9 +715,6 @@ impl State {
         }
     }
 
-    /// An X11 program reads the data of a drag over it or dropped on it: the program that drags
-    /// writes `mime_type` into `fd`, or the Stage's worker for native content. False when nothing
-    /// can.
     pub(crate) fn drag_data_to(&mut self, mime_type: String, fd: OwnedFd) -> bool {
         let (source, canvas) = match (&self.dd.drag, &self.dd.dropped) {
             (Some(d), _) => (d.source.clone(), d.canvas.is_some()),
@@ -789,8 +735,6 @@ impl State {
         }
     }
 
-    /// An X11 program's drag over a Wayland program: each of its data devices gets an offer of
-    /// the X11 source's types, to copy or move.
     fn x11_drag_enter(&mut self, surface: WlSurface, p: [f64; 2]) {
         let mime_types = self.xdnd_in_types().unwrap_or_default();
         let actions = DndAction::Copy | DndAction::Move;
@@ -823,9 +767,6 @@ impl State {
         }
     }
 
-    /// An X11 program began a drag (`xdnd.rs`): it becomes the Stage's like a Wayland program's
-    /// (`DragStarted`). Xwayland keeps the pointer on the source's window, which needs its
-    /// motion and its release.
     pub(crate) fn drag_start_x11(&mut self, origin: SurfaceId, mime_types: Vec<String>) {
         if self.dd.drag.is_some() {
             return;
@@ -846,7 +787,6 @@ impl State {
         });
     }
 
-    /// What the target under an X11 program's drag chose: an action when it takes the data.
     pub(crate) fn drag_x11_source_choice(&self) -> Option<DropAction> {
         let drag = self.dd.drag.as_ref().filter(|d| d.x11)?;
         match &drag.target {
@@ -873,8 +813,6 @@ impl State {
         }
     }
 
-    /// An X11 program's drag ended on the compositor's side (its time ran out): nothing waits for
-    /// it any more.
     pub(crate) fn drag_x11_source_gone(&mut self) {
         if self.dd.drag.as_ref().is_some_and(|d| d.x11) {
             self.drag_leave();
@@ -897,8 +835,6 @@ impl State {
         }
     }
 
-    /// Native content's drag over a program: each of its data devices gets an offer of the
-    /// canvas's types and actions.
     fn canvas_drag_enter(&mut self, surface: WlSurface, p: [f64; 2]) {
         let Some((mime_types, actions)) = self
             .dd
@@ -971,8 +907,6 @@ impl State {
         }
     }
 
-    /// What the canvas accepts during the current drag; `None` refuses. Feedback reaches the
-    /// program that drags when the pointer is over the canvas.
     pub(crate) fn set_canvas_accept(&mut self, accept: Option<(String, DropAction)>) {
         self.dd.canvas_accept = accept;
         if self
@@ -986,7 +920,6 @@ impl State {
         }
     }
 
-    /// The button that held the drag was released.
     pub(crate) fn drag_drop(&mut self) {
         let Some(drag) = self.dd.drag.take() else {
             return;
@@ -1145,8 +1078,6 @@ impl State {
         }
     }
 
-    /// The caller ends the drag (Escape, a lock), or gives up a drop on the canvas it has not
-    /// finished: the source is cancelled.
     pub(crate) fn drag_cancel(&mut self) {
         if matches!(self.dd.dropped, Some(Dropped::Canvas { .. }))
             && let Some(Dropped::Canvas { source }) = self.dd.dropped.take()
@@ -1172,7 +1103,6 @@ impl State {
         }
     }
 
-    /// The Stage reads the data of a drop on the canvas (more than one type may be read).
     pub(crate) fn canvas_drop_receive(
         &mut self,
         mime_type: String,
@@ -1194,7 +1124,6 @@ impl State {
         }
     }
 
-    /// The Stage has the data of a drop on the canvas: the program that dragged is told.
     pub(crate) fn canvas_drop_finish(&mut self) {
         if let Some(Dropped::CanvasX11 { action, .. }) = self
             .dd
@@ -1320,7 +1249,6 @@ impl Dispatch<WlDataSource, SourceData> for State {
     }
 }
 
-/// Marks a source used; false (and a protocol error) if it was already.
 fn take_source(device: &WlDataDevice, source: &WlDataSource) -> bool {
     let Some(d) = source.data::<SourceData>() else {
         return false;

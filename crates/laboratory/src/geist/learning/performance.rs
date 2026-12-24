@@ -1,6 +1,3 @@
-//! Headless measurements for the 50 Hz control loop. Timing evidence lives
-//! outside replay hashes. A missing allocation meter is reported as unknown.
-//! The native harness can supply its thread-local monotonic allocation count.
 use super::package::{Binding, Instance, Prepared};
 pub use super::predict::bell::timing::{BellTiming, Cost as BellCost, bell_planning};
 use super::predict::{Bell, plans, simulate};
@@ -21,8 +18,6 @@ pub struct Schedule {
     pub warmup: u32,
     pub samples: u32,
     pub repetitions: u8,
-    /// When false, measure compute cost back to back. Such runs give no
-    /// evidence about scheduler wake jitter or on-time presentation.
     pub wall_paced: bool,
 }
 
@@ -289,8 +284,6 @@ fn measure(
     })
 }
 
-/// Alternate order to avoid measuring one side only after warm-up. An
-/// optional monotonic counter may come from the measurement build.
 pub fn batches(
     model: &Prepared,
     schedule: Schedule,
@@ -346,8 +339,6 @@ fn rate(start: Instant, trials: u64, physics_steps: u64, feasible: u64) -> Rate 
     }
 }
 
-/// The first measurement covers all 19 bell candidates. The second
-/// covers all training, validation and final starts under frozen weights.
 pub fn throughput(model: &Prepared, stop: impl Fn() -> bool) -> Result<[Rate; 2], String> {
     let mut passed = 0;
     let start = Instant::now();
@@ -382,9 +373,6 @@ pub fn throughput(model: &Prepared, stop: impl Fn() -> bool) -> Result<[Rate; 2]
     Ok([bells, rate(start, trials, steps, feasible)])
 }
 
-/// One nominal teacher trajectory from rest at the middle swing target.
-/// Charge decisions, integration and scoring. A truncated learned rollout
-/// cannot stand in for the full twenty seconds of this reference task.
 pub fn reference_swing() -> Result<Rate, String> {
     let initial = swing::Start::rest(20);
     let start = Instant::now();
@@ -400,8 +388,6 @@ pub struct Cancellation {
     pub checkpoint_bytes: usize,
 }
 
-/// Measure from the requested deadline through actual return, including
-/// polling delay and checkpoint encoding. A completed job has no sample.
 pub fn stop_latency(study: Study, after: Duration) -> Result<Cancellation, String> {
     if !matches!(
         study,

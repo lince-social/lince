@@ -1,38 +1,8 @@
-//! An attached garment (stage 177; contract 21's 21.T09 and 21.W05 subset; D21.9 cloth and
-//! strands, D18.6 an interactive deformable tier).
-//!
-//! **The selected method** is [`METHOD`], `garment-warp-weft/1`: a woven panel as a lumped
-//! warp–weft–shear network with physical units. It has an areal density in kg/m², line
-//! stiffnesses in N/m, a flat rectangular rest shape, mass-proportional damping in 1/s, floor and
-//! sphere contacts, and an explicit map from its top nodes to links of stage 142's articulated
-//! chain ([`Attachment`]). There are two tiers over the same model:
-//!
-//! - [`Tier::Interactive`]: small-step XPBD, D18.6's position-based tier. Each substep runs one
-//!   Gauss–Seidel pass of compliant distance constraints (compliance 1/k) and contact projection,
-//!   on the CPU within a per-frame projection budget.
-//! - [`Tier::Validated`]: backward Euler on the same network's energy. Each step is minimised by
-//!   Newton's method with exact spring Hessians projected to positive semi-definite, a
-//!   Jacobi-preconditioned conjugate-gradient solve, a backtracking line search and penalty
-//!   contacts. Its static drape is the network's exact equilibrium, to its force tolerance.
-//!
-//! **The independent reference** is the closed-form drape of a uniform panel hung from a straight
-//! top edge without shear stiffness: the vertical displacement at depth `y` below the edge is
-//! `ρ·g·(H·y − y²/2) / Y_warp`, and the panel does not move sideways. With lumped node masses
-//! (half at the bottom row) the network's equilibrium equals it at every node. The derivation
-//! never calls either solver. Each tier is compared with the same reference, the time step is
-//! swept, and the two tiers are compared with each other where shear makes the closed form
-//! inapplicable.
-//!
-//! **Bending** is not modelled: a hanging panel's reference drape is flat, so bending carries no
-//! load there. Folds, wrinkles and self-contact are outside the method.
-
 use std::fmt;
 use std::time::Instant;
 
 use crate::articulation::GRAVITY;
 
-/// A method's published card: version, covered inputs and conditions, the independent
-/// reference, and the error and resource bounds it was validated within.
 #[derive(Clone, Copy, Debug)]
 pub struct Card {
     pub id: &'static str,
@@ -45,7 +15,6 @@ pub struct Card {
     pub unsupported: &'static [&'static str],
 }
 
-/// Stage 177's selected method.
 pub const METHOD: Card = Card {
     id: "garment-warp-weft",
     version: 1,
@@ -72,30 +41,19 @@ pub const METHOD: Card = Card {
     ],
 };
 
-/// The penalty stiffness of the validated tier's contacts, N/m per node.
 pub const PENALTY: f64 = 1e4;
-/// The most nodes a garment holds.
 pub const MAX_NODES: usize = 1024;
-/// The validated tier's force tolerance, N.
 const FORCE_TOLERANCE: f64 = 1e-10;
 
-/// Physical properties of the panel, SI.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
-    /// Areal density, kg/m².
     pub density: f64,
-    /// Line stiffness along the warp (down the panel), N/m.
     pub warp: f64,
-    /// Line stiffness along the weft (across the panel), N/m.
     pub weft: f64,
-    /// Line stiffness of the diagonals, N/m; zero leaves them out.
     pub shear: f64,
-    /// Mass-proportional damping, 1/s.
     pub damping: f64,
 }
 
-/// A top node held at a point of a chain link: `along` its length from its hinge, plus an
-/// offset given in the rig's space at rest, turned with the link.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Attachment {
     pub node: usize,
@@ -104,10 +62,8 @@ pub struct Attachment {
     pub offset: [f64; 3],
 }
 
-/// What the panel touches.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Collider {
-    /// The plane y = height, solid below.
     Floor {
         height: f64,
     },
@@ -117,9 +73,6 @@ pub enum Collider {
     },
 }
 
-/// The authored garment: a rectangular panel, its material, its map to the rig and its colliders.
-/// Node `(i, j)` (column `i`, row `j` from the top) is number `j·columns + i`; at rest it stands
-/// at `origin + (i·width/(columns−1), −j·height/(rows−1), 0)` in the rig's space.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Garment {
     pub name: String,
@@ -133,7 +86,6 @@ pub struct Garment {
     pub colliders: Vec<Collider>,
 }
 
-/// Why a garment, a pose or a run is refused.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Refusal {
     Grid(&'static str),
@@ -145,7 +97,6 @@ pub enum Refusal {
     Collider(&'static str),
     Rig(&'static str),
     Quota(&'static str),
-    /// The validated tier's Newton iteration did not reach its tolerance.
     NonConverged,
     Format {
         line: usize,
@@ -188,7 +139,6 @@ fn norm(a: V3) -> f64 {
     dot(a, a).sqrt()
 }
 
-/// One distance element of the network: its nodes, rest length and stiffness (N/m).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spring {
     pub a: usize,
@@ -207,7 +157,6 @@ impl Garment {
     fn dy(&self) -> f64 {
         self.height / self.rows.saturating_sub(1).max(1) as f64
     }
-    /// Node `n`'s rest position in the rig's space.
     pub fn rest(&self, n: usize) -> V3 {
         let (i, j) = (n % self.columns, n / self.columns);
         [
@@ -216,7 +165,6 @@ impl Garment {
             self.origin[2],
         ]
     }
-    /// Node `n`'s lumped mass: its share of the panel's area times the density.
     pub fn mass(&self, n: usize) -> f64 {
         let (i, j) = (n % self.columns, n / self.columns);
         let share = |k: usize, last: usize| if k == 0 || k == last { 0.5 } else { 1. };
@@ -226,8 +174,6 @@ impl Garment {
             * self.dy()
             * share(j, self.rows.saturating_sub(1))
     }
-    /// The network: warp elements row by row from the top, then weft, then (with shear) the
-    /// diagonals. Each warp or weft element carries the line stiffness of its strip of panel.
     pub fn springs(&self) -> Vec<Spring> {
         let (c, r) = (self.columns, self.rows);
         let (c1, r1) = (c.saturating_sub(1), r.saturating_sub(1));
@@ -275,9 +221,6 @@ impl Garment {
         out
     }
 
-    /// Checks the garment against the method's envelope and the chain at rest (`rest`: the
-    /// chain's hinges and tip, as [`crate::articulation::Chain::points`] gives them). Every
-    /// attachment's point at rest must be its node's rest position within 1 µm.
     pub fn validate(&self, rest: &[[f64; 2]]) -> Result<(), Refusal> {
         if !(2..=32).contains(&self.columns) || !(2..=32).contains(&self.rows) {
             return Err(Refusal::Grid("2 to 32 columns and rows"));
@@ -345,9 +288,6 @@ impl Garment {
         Ok(())
     }
 
-    /// The vertical displacement the closed form gives at depth `y` below the top edge, metres;
-    /// `None` where the closed form does not apply (shear, a partly attached or sloping top
-    /// edge, or contact).
     pub fn reference_drop(&self, y: f64) -> Option<f64> {
         let top_attached = (0..self.columns).all(|i| self.attachments.iter().any(|a| a.node == i));
         if self.material.shear != 0.
@@ -361,7 +301,6 @@ impl Garment {
         Some(m.density * GRAVITY * (self.height * y - 0.5 * y * y) / m.warp)
     }
 
-    /// The text form, one item a line; every real in Rust's shortest round-trip form.
     pub fn save(&self) -> String {
         let m = &self.material;
         let mut out = format!(
@@ -400,7 +339,6 @@ impl Garment {
         out
     }
 
-    /// Reads [`Garment::save`]'s form back; refuses a foreign or malformed line by its number.
     pub fn open(text: &str) -> Result<Garment, Refusal> {
         let mut lines = text.lines().enumerate();
         let (_, head) = lines.next().ok_or(Refusal::Format {
@@ -514,7 +452,6 @@ impl Garment {
     }
 }
 
-/// An attachment's point for the chain standing at `pose`, given its rest pose.
 fn target(a: &Attachment, rest: &[[f64; 2]], pose: &[[f64; 2]]) -> Result<V3, Refusal> {
     if a.link + 1 >= pose.len() || pose.len() != rest.len() {
         return Err(Refusal::Rig("the pose has another number of links"));
@@ -539,7 +476,6 @@ fn target(a: &Attachment, rest: &[[f64; 2]], pose: &[[f64; 2]]) -> Result<V3, Re
     }
 }
 
-/// Which solver advances the garment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
     Interactive,
@@ -555,13 +491,10 @@ impl Tier {
     }
 }
 
-/// A run's admitted resources.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quota {
     pub frames: u64,
-    /// Interactive tier: constraint projections a frame.
     pub projections: u64,
-    /// Validated tier: Newton iterations a step.
     pub newton: u32,
 }
 
@@ -575,13 +508,11 @@ impl Default for Quota {
     }
 }
 
-/// Why a run ended before it was asked to. The state reached is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
     Cancelled { frame: u64 },
 }
 
-/// The work a run did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Work {
     pub frames: u64,
@@ -591,7 +522,6 @@ pub struct Work {
     pub cg: u64,
 }
 
-/// A garment on a chain: its nodes, velocities and solver.
 #[derive(Clone, Debug)]
 pub struct Sim {
     garment: Garment,
@@ -601,7 +531,6 @@ pub struct Sim {
     substeps: u32,
     springs: Vec<Spring>,
     mass: Vec<f64>,
-    /// The attachment holding each node, if any.
     held: Vec<Option<usize>>,
     x: Vec<V3>,
     v: Vec<V3>,
@@ -610,8 +539,6 @@ pub struct Sim {
 }
 
 impl Sim {
-    /// The garment at rest on the chain standing at its rest pose `rest` (hinges and tip), on
-    /// `tier`, with `substeps` steps per frame.
     pub fn new(
         garment: &Garment,
         rest: &[[f64; 2]],
@@ -655,12 +582,10 @@ impl Sim {
     pub fn work(&self) -> Work {
         self.work
     }
-    /// Wall time spent advancing, ns.
     pub fn wall_ns(&self) -> u128 {
         self.wall_ns
     }
 
-    /// The mean vertical drop of the bottom row from its rest height, metres.
     pub fn bottom_drop(&self) -> f64 {
         let g = &self.garment;
         let first = (g.rows - 1) * g.columns;
@@ -670,8 +595,6 @@ impl Sim {
             / g.columns as f64
     }
 
-    /// The largest distance of any node from the closed form's position; `None` where it does
-    /// not apply.
     pub fn reference_error(&self) -> Option<f64> {
         let g = &self.garment;
         let mut worst = 0_f64;
@@ -684,7 +607,6 @@ impl Sim {
         Some(worst)
     }
 
-    /// The largest distance of a held node from its attachment's point (constraint error).
     pub fn attachment_error(&self) -> f64 {
         self.garment
             .attachments
@@ -694,7 +616,6 @@ impl Sim {
             .fold(0., f64::max)
     }
 
-    /// The deepest any node stands inside a collider, metres.
     pub fn penetration(&self) -> f64 {
         let mut worst = 0_f64;
         for p in &self.x {
@@ -705,7 +626,6 @@ impl Sim {
         worst
     }
 
-    /// The largest strain of any element of the network.
     pub fn max_strain(&self) -> f64 {
         self.springs
             .iter()
@@ -713,7 +633,6 @@ impl Sim {
             .fold(0., f64::max)
     }
 
-    /// A replay fingerprint of the positions and velocities (FNV-1a over their bits).
     pub fn fingerprint(&self) -> u64 {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         for value in self.x.iter().chain(&self.v).flatten() {
@@ -724,8 +643,6 @@ impl Sim {
         hash
     }
 
-    /// Advances one frame of `frame_s` seconds while the chain moves from its last pose to
-    /// `pose` (its hinges and tip), within `quota`.
     pub fn frame(&mut self, pose: &[[f64; 2]], frame_s: f64, quota: Quota) -> Result<(), Refusal> {
         if pose.len() != self.rest_pose.len() || !pose.iter().flatten().all(|v| v.is_finite()) {
             return Err(Refusal::Rig("the pose has another number of links"));
@@ -805,7 +722,6 @@ impl Sim {
         }
     }
 
-    /// One XPBD substep: one Gauss–Seidel pass with the multipliers reset (small steps).
     fn xpbd(&mut self, h: f64, held: &[V3]) {
         let mut p = self.gravity_step(h);
         for (k, a) in self.garment.attachments.iter().enumerate() {
@@ -850,7 +766,6 @@ impl Sim {
         self.finish(h, p, held);
     }
 
-    /// One backward-Euler step: minimise ½/h²·|y − x̂|²_M + E(y) by Newton's method.
     fn implicit(&mut self, h: f64, held: &[V3], quota: Quota) -> Result<(), Refusal> {
         let predicted = self.gravity_step(h);
         let mut y = predicted.clone();
@@ -1000,8 +915,6 @@ impl Sim {
         }
     }
 
-    /// Advances `frames` frames with the chain at rest, then reports. A cancellation keeps the
-    /// state reached.
     pub fn hang(
         &mut self,
         frames: u64,
@@ -1023,7 +936,6 @@ impl Sim {
     }
 }
 
-/// How deep `p` stands inside `c`, and the outward normal; `None` when outside.
 fn depth(c: &Collider, p: V3) -> Option<(f64, V3)> {
     match *c {
         Collider::Floor { height } => (p[1] < height).then_some((height - p[1], [0., 1., 0.])),
@@ -1041,7 +953,6 @@ fn depth(c: &Collider, p: V3) -> Option<(f64, V3)> {
     }
 }
 
-/// The validated tier's Hessian: per-node diagonal blocks and per-spring coupling blocks.
 struct Hessian {
     diagonal: Vec<[[f64; 3]; 3]>,
     springs: Vec<(usize, usize)>,
@@ -1075,7 +986,6 @@ impl Hessian {
         out
     }
 
-    /// Solves H·d = −g over the free nodes by Jacobi-preconditioned conjugate gradients.
     fn solve(&self, free: &[usize], gradient: &[V3]) -> (Vec<V3>, u64) {
         let n = gradient.len();
         let mut d = vec![[0_f64; 3]; n];
@@ -1131,9 +1041,6 @@ impl Hessian {
     }
 }
 
-/// The bench's garment: a 0.32 m × 0.4 m knit panel of 5 × 11 nodes hung from the whole length of
-/// the B41 mechanism's upper link (`crate::articulation::mechanism_chain`, along x at rest), 0.2
-/// kg/m², 10 N/m warp and weft, damping 10 1/s.
 pub fn panel(shear: f64) -> Garment {
     let columns = 5;
     Garment {

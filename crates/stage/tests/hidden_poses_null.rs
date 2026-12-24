@@ -1,7 +1,3 @@
-//! A workspace no view shows keeps up with Dynamics (render, for shell's workspace switching,
-//! DS-54): its bodies' poses follow the snapshots unblended and undamaged, so when it is shown
-//! again its cards are where Dynamics left them, not where they were when the view left.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::scene::types::premul_rgba8;
 use lince_stage::shell::DynState;
@@ -12,8 +8,6 @@ use lince_wire::{DynEvent, DynamicsEnds, Vel};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait: generous, because the machine is loaded; a passing run never waits
-/// for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 fn centre(stage: &mut StageHandle, item: ItemId) -> [f64; 2] {
@@ -25,7 +19,6 @@ fn centre(stage: &mut StageHandle, item: ItemId) -> [f64; 2] {
         .0
 }
 
-/// Shows workspace `ws` in view 0 and waits until the view has taken its camera.
 fn show(stage: &mut StageHandle, ws: u8, camera: [f64; 2]) {
     stage.send(StageCtl::Workspaces(WorkspacesCtl::Show {
         view: 0,
@@ -63,7 +56,6 @@ fn wait_for(stage: &mut StageHandle, item: ItemId, x: f64, what: &str) {
     }
 }
 
-/// Dynamics publishes a snapshot of the two bodies and says it is awake.
 fn publish(dynamics: &mut DynamicsEnds, tick: u64, settled: bool, bodies: &[(Row, f64)]) {
     let mut snap = dynamics.snapshots.buffer();
     snap.tick = tick;

@@ -1,6 +1,3 @@
-//! The elapsed time of a complete case can hide a slow operation. Preserve
-//! each edit and repair step separately, indexed by the actual
-//! snapshot, workload and occurrence count. This runs outside every clock.
 use super::median;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -129,8 +126,6 @@ pub(super) fn summary(runs: &[Value]) -> Value {
     json!({"inputs": read.inputs, "costs": costs, "missing":read.missing})
 }
 
-/// Keep individual increases beside the whole workload comparison. A
-/// second increase for the same operation and metric requires review.
 pub(super) fn compare(candidate: &Value, baseline: &Value, repeat: &mut Vec<String>) -> Value {
     if candidate.is_null() && baseline.is_null() {
         return Value::Null;

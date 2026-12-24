@@ -1,23 +1,3 @@
-//! Compact groups: several members share one tile, one shown, as tabs (design: `01` "Layouts",
-//! `02c` §6.1–6.2, `05m` §3; DECISIONS.md DS-87).
-//!
-//! A tile of a tiled workspace may hold several members (the scene's `Tile::members`). The one at
-//! `active` takes the slot; the others wait hidden — no frame callbacks, never hit — and stay
-//! members of the tile. Keyboard focus coming to a waiting member shows it instead. While the
-//! workspace is Free every member shows at its own place.
-//!
-//! - **The tabs are an ordinary element** (`05u` #38: no separate class of interface elements).
-//!   The Stage tells Content each group — its members in order and the one shown
-//!   (`UiEvent::TileGroup`) — and an element that asks (`ShellRequest::TabStrip`) is kept in a band
-//!   at the top of the group's tile, the shown member taking the rest. The band is a canvas row in
-//!   strip coordinates, placed when the tile is arranged: scrolling the strip moves it with the
-//!   camera, with nothing per frame. With no such element the tile is the member's whole, and the
-//!   group works by commands, by focus and by `ShellRequest::Activate`.
-//! - **Commands** on the tile of the element or window with the keyboard: the next or previous
-//!   member, joining the neighbouring tile, leaving the group, moving among the members, ending
-//!   the group. Which member shows is not saved by itself (it is the tile's focus, as the strip's
-//!   scroll is the workspace's); the other changes are one saved action each.
-
 use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
@@ -27,19 +7,15 @@ use lince_scene::{PlacementFlags, TileMode};
 use lince_wire::screen::{Visible, command};
 use lince_wire::{ItemId, Placed, UiEvent};
 
-/// The element in the band above a compact group's tile (`ShellRequest::TabStrip`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TabStripRec {
     pub item: ItemId,
     pub row: Row,
-    /// The band's height, logical px, as asked.
     pub height: f32,
-    /// The Stage hid it because its tile is not arranged now (the shown member fills the output).
     pub hid: bool,
 }
 
 impl<H: Host> Stage<H> {
-    /// What row `row` shows, as the wire names it.
     pub(crate) fn placed(&self, row: Row) -> Option<Placed> {
         match self.shell.placements.content.get(row as usize)? {
             ContentRef::Native(item) => Some(Placed::Item(*item)),
@@ -48,7 +24,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The row of an element or a program window.
     pub(crate) fn placed_row(&self, target: Placed) -> Option<Row> {
         match target {
             Placed::Item(item) => self.item_row(item),
@@ -56,7 +31,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The keyboard's target for row `row`.
     pub(crate) fn target_of(&self, row: Row) -> Option<Target> {
         match self.shell.placements.content.get(row as usize)? {
             ContentRef::Native(item) => Some(Target::Native(*item)),
@@ -65,7 +39,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The row with the keyboard.
     pub(crate) fn focus_row(&self) -> Option<Row> {
         match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
@@ -74,17 +47,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether the Stage keeps `row` hidden whatever its own visibility rule says: a member of a
-    /// compact group that is not the one shown, or a parked scratch item.
     pub(crate) fn held_hidden(&self, row: Row) -> bool {
         self.shell.tiling.tab_hidden.contains(&row) || self.scratch_parked(row)
     }
 
-    /// Workspace `ws`'s compact groups as its tiles are now: in a tiled workspace the members
-    /// that are not their tile's shown one hide and the shown ones show; in a free one every
-    /// member shows. Content hears each group that formed or changed and each that ended, and a
-    /// group that ended loses its tab strip. Called when the workspace is arranged; nothing is
-    /// sent when nothing changed.
     pub(crate) fn sync_tabs(&mut self, ws: u8) {
         let tiling = &mut self.shell.tiling;
         let Some(s) = tiling.strips.get_mut(&ws) else {
@@ -164,8 +130,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `row` waits hidden behind its tile's shown member. A row something else hid already is left
-    /// alone: it leaves the tile at the next look.
     fn tab_hide(&mut self, row: Row) {
         if self.shell.tiling.tab_hidden.contains(&row)
             || self
@@ -181,8 +145,6 @@ impl<H: Host> Stage<H> {
         self.set_hidden(row, true);
     }
 
-    /// `row` no longer waits hidden behind another member: it shows again, unless it is hidden for
-    /// a reason of its own (removed, minimised, a parked scratch item, its visibility rule).
     pub(crate) fn tab_show(&mut self, row: Row) {
         if !self.shell.tiling.tab_hidden.remove(&row) {
             return;
@@ -203,8 +165,6 @@ impl<H: Host> Stage<H> {
         self.show_row(row);
     }
 
-    /// Compact group `group` of `ws` ended: Content hears it, and the element in its band is hidden
-    /// and dismissed.
     fn tab_group_ended(&mut self, ws: u8, group: u32) {
         self.shell.tiling.groups_told.remove(&group);
         self.send_ui(UiEvent::TileGroup {
@@ -218,11 +178,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `ShellRequest::TabStrip`: element `item` is kept in a band `height` px tall at the top of
-    /// compact group `group`'s tile — as wide as the tile, in the group's workspace, the shown
-    /// member taking the rest — until the group ends. It replaces the group's earlier strip.
-    /// Ignored for a group the Stage does not have, a removed element or a height that is not
-    /// positive.
     pub fn set_tab_strip(&mut self, item: ItemId, group: u32, height: f32) {
         let ws = self.shell.tiling.groups_told.get(&group).map(|t| t.0);
         let row = self.item_row(item).filter(|&r| {
@@ -278,8 +233,6 @@ impl<H: Host> Stage<H> {
         self.arrange_ws(ws);
     }
 
-    /// A tab strip's element is let go: hidden, and Content hears it dismissed, as a popup the
-    /// Stage closed.
     fn drop_tab_strip(&mut self, rec: TabStripRec) {
         self.shell.tiling.strip_rows.remove(&rec.row);
         if self.item_row(rec.item) == Some(rec.row) {
@@ -288,9 +241,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The band above `member`'s tile in `ws`, when an element is kept there: the group, the
-    /// element's row and the height asked. None for an element removed or hidden by its own rule:
-    /// the member then has the whole tile.
     pub(crate) fn tab_band(&self, ws: u8, member: Row) -> Option<(u32, Row, f32)> {
         let s = self.shell.tiling.strips.get(&ws)?;
         let (c, t) = s.find(member)?;
@@ -309,7 +259,6 @@ impl<H: Host> Stage<H> {
         Some((group, rec.row, rec.height))
     }
 
-    /// Shows the element in `group`'s band, or hides it while its tile is not arranged.
     pub(crate) fn tab_strip_shown(&mut self, group: u32, shown: bool) {
         let Some(rec) = self.shell.tiling.tab_strips.get(&group).copied() else {
             return;
@@ -323,8 +272,6 @@ impl<H: Host> Stage<H> {
         self.set_hidden(rec.row, !shown);
     }
 
-    /// The compact-group commands (`command::TAB_*`) on the tile of the element or window with
-    /// the keyboard (else the strip's focus) in the workspace the pointer's output shows.
     pub(crate) fn tab_command(&mut self, cmd: u32) {
         let Some(view) = self.canvas_view(self.seat.output) else {
             return;
@@ -461,11 +408,6 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    /// `TAB_GROUP` and `TAB_ADD` (DS-115): the selected tiled members of the workspace the
-    /// pointer's output shows join the tile of the one with the keyboard — else of the first
-    /// selected — as its compact group's members (`join_tile`). `TAB_GROUP` starts a group from a
-    /// tile that has none; `TAB_ADD` adds to one that has. Whether `cmd` is one of the two; a
-    /// refusal says the rule that failed (the product's words where it had them).
     pub(crate) fn tab_gather_command(&mut self, cmd: u32) -> bool {
         if !matches!(cmd, command::TAB_GROUP | command::TAB_ADD) {
             return false;
@@ -535,10 +477,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// `ShellRequest::JoinTile` (DS-87): each of `members` that is a tiled member of `into`'s
-    /// workspace leaves its tile and joins `into`'s after the members it has, in the order given;
-    /// the tile keeps showing the member it shows, and a joined member that had the keyboard
-    /// gives it to that one as it hides. One saved action; nothing when nothing moves.
     pub fn join_tile(&mut self, members: &[Placed], into: Placed) {
         let Some(target) = self.placed_row(into) else {
             self.counters.requests_ignored += 1;

@@ -1,7 +1,5 @@
 // non-lean-yet
 
-//! Socket-level coverage of private Wire behavior.
-
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use iroh::{

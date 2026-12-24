@@ -1,5 +1,3 @@
-//! Project signed events and their evidence onto stable outcome identifiers.
-
 use std::{borrow::Cow, collections::BTreeMap};
 
 use serde::{Deserialize, Serialize};
@@ -16,7 +14,6 @@ pub(super) fn hash<T: Serialize>(domain: &str, value: &T) -> Result<CanonicalHas
     canonical_hash(domain, value).map_err(|error| error.to_string())
 }
 
-/// Hash the origin and occurrence that identify a receipt source.
 pub fn source_key(origin: &str, occurrence: &CanonicalHash) -> Result<CanonicalHash, String> {
     hash("lince.transfer.history.source.v1", &(origin, occurrence))
 }
@@ -48,11 +45,6 @@ fn outcome(scope: &Scope, event: &Event) -> Result<CanonicalHash, String> {
     )
 }
 
-/// Derive the ordered history projections of a complete publication.
-///
-/// # Errors
-///
-/// The publication is invalid, or its event evidence cannot be encoded or resolved.
 pub fn project(publication: &Publication) -> Result<Vec<Projection>, String> {
     publication.validate(publication.evidence_time())?;
     if publication.events.is_empty() {
@@ -152,11 +144,6 @@ pub struct Copy {
     pub agreed_quantity: Option<RecordedFloat>,
 }
 
-/// Retain an owned copy of a projected event and the evidence that disclosed it.
-///
-/// # Errors
-///
-/// The event or scope fails identity validation, or the proof does not match.
 pub fn project_copy(
     scope: &Scope,
     event: &Event,
@@ -175,7 +162,6 @@ pub fn project_copy(
 }
 
 impl Copy {
-    /// Retain a projection whose event and scope have already been checked.
     pub(crate) fn from_resolved(
         scope: &Scope,
         event: &Event,

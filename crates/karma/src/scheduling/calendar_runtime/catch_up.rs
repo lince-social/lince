@@ -1,5 +1,3 @@
-//! Ordered calendar catch-up and missed-boundary policy.
-
 use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
@@ -43,11 +41,6 @@ pub struct CalendarCatchUp {
     pub pause: Option<CalendarCatchUpPause>,
 }
 
-/// Collects due boundaries, their emission, and the next cursor or pause.
-///
-/// # Errors
-///
-/// Rejects an inconsistent cursor, a provider failure, or a catch-up beyond the budget.
 pub fn advance_calendar_cursor(
     schedule: &CalendarSchedule,
     provider: &dyn TimeZoneProvider,

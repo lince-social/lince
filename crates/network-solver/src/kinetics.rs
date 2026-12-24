@@ -1,4 +1,3 @@
-//! The Robertson well-mixed kinetics benchmark on the M6 implicit tableau and partial-pivot LU.
 use crate::{Error, linear::Plan, step::sdirk2};
 use std::collections::BTreeSet;
 fn rate(y: &[f64]) -> [f64; 3] {

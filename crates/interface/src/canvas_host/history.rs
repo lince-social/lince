@@ -1,35 +1,12 @@
-//! What the scene keeps of the canvas API's history (stage 005d): a canvas edit by a Fiote is
-//! recorded as operations with their inverses, not as whole canvas states.
-//!
-//! The edit itself is the scene ops it plans, committed as one undoable group of the journal,
-//! which keeps their guarded inverses with the native edits' (so native undo and the canvas API
-//! share one undo order). Beside them the scene keeps one small setting of the scene itself per
-//! retained receipt, keyed by its request: the request's digest, its receipt and the history's
-//! head after it (revision and next workspace identity), in a few dozen bytes ([`encode`]),
-//! written once when the receipt is new and cleared when it is no longer retained. Until stage
-//! 005d the whole history, with a canvas state before and after each of its sixteen receipts, was
-//! written again as one setting on every edit; that setting is read once for recovery and then
-//! cleared.
-//!
-//! After a restart the history comes back from these settings: the newest receipt's head is the
-//! history's, a retry of a recorded request returns its receipt, and an edit captured before the
-//! restart inspects again. The canvas states a receipt undoes are kept in memory only, as the
-//! journal's inverses are.
-
 use super::*;
 
-/// The prefix of a retained receipt's key; its request id follows.
 pub(super) const RECEIPT: &str = "canvas.receipt.";
-/// The layout of a receipt's setting.
 const LAYOUT: u8 = 1;
 
 fn receipt_key(request: &str) -> String {
     format!("{RECEIPT}{request}")
 }
 
-/// A receipt's setting: layout, digest, revision, next workspace identity, workspace, affected
-/// count and the affected placements' ids. The request id is the key's; a recorded receipt is
-/// read back as saved.
 fn encode(kept: &api::KeptReceipt, next_workspace_id: u64) -> Vec<u8> {
     let r = &kept.receipt;
     let mut out = Vec::with_capacity(64);
@@ -59,7 +36,6 @@ fn encode(kept: &api::KeptReceipt, next_workspace_id: u64) -> Vec<u8> {
     out
 }
 
-/// The next `n` bytes of `at`, which moves past them.
 fn take<'a>(at: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
     let slice: &'a [u8] = *at;
     if slice.len() < n {
@@ -74,8 +50,6 @@ fn u64_of(b: &[u8]) -> Option<u64> {
     Some(u64::from_le_bytes(b.try_into().ok()?))
 }
 
-/// Reads what [`encode`] wrote for the request `request`: the receipt and the next workspace
-/// identity after it.
 fn decode(request: &str, bytes: &[u8]) -> Option<(api::KeptReceipt, u64)> {
     let mut rest = bytes;
     let at = &mut rest;
@@ -116,8 +90,6 @@ fn decode(request: &str, bytes: &[u8]) -> Option<(api::KeptReceipt, u64)> {
     ))
 }
 
-/// The history the scene records, over the canvas as it is now (`current`): from the receipts
-/// of stage 005d, else from the whole-state setting written before it, else a new one.
 pub(super) fn recover(
     scene: &Scene,
     current: api::Snapshot,
@@ -159,9 +131,6 @@ pub(super) fn recover(
     api::State::new(current, registry)
 }
 
-/// The settings that record `next`'s history in a scene that recorded the history before it
-/// (`scene`): each receipt not recorded yet, with the head after it; the removal of each one no
-/// longer retained; and the removal of the whole-state setting of before stage 005d.
 pub(super) fn record(scene: &Scene, next: &api::State) -> Vec<SceneOp> {
     let mut ops = Vec::new();
     let kept = next.kept_receipts();
@@ -208,8 +177,6 @@ mod tests {
     use super::*;
     use lince_scene::{Content, NewPlacement, NewWorkspace, Placement, Workspace, WorldPos, ZAt};
 
-    /// What the journal adds to an entry around its op, at most: the frame's header, the
-    /// entry's position, time and group, and its end flag.
     const ENTRY: usize = 40;
 
     fn desk(items: usize) -> (Scene, Pid) {
@@ -241,9 +208,6 @@ mod tests {
         (s, ws)
     }
 
-    /// Completion check 3 of stage 005d, the canvas's part: ten canvas edits by a local Fiote,
-    /// planned and recorded as the canvas host does, add under 10 KiB to the journal; after a
-    /// restart the history recovers from the scene and a retry finds its receipt.
     #[test]
     fn ten_fiote_canvas_edits_add_under_ten_kib_to_the_journal() {
         let (mut scene, ws) = desk(12);

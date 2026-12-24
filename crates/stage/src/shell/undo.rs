@@ -1,26 +1,3 @@
-//! Undo and redo of the scene and its placements: the Stage's side (design: `02f` §15, `05h` §1;
-//! the Program's P-71; DECISIONS.md DS-84).
-//!
-//! The journal keeps a labelled receipt of every user action beside its copy of the saved scene,
-//! and applies an undo there (P-71). The Stage's part is at both ends:
-//!
-//! - **Asking.** `command::UNDO` and `command::REDO` (a binding — `Ctrl+Z`, `Ctrl+Shift+Z`,
-//!   `Ctrl+Y` by default —, `ShellRequest::Command`, or an unhandled `Ctrl+Z` Content forwards)
-//!   end a move or resize in progress where it is, which saves its batch, and only then queue an
-//!   [`UndoRequest`] for the Program ([`Stage::take_undo_requests`], taken every turn as the
-//!   workspace moves are). The Program asks the journal through the lane the Stage's batches use,
-//!   so the undo always follows the action it undoes.
-//! - **Replaying.** What the journal applied comes back as scene operations. [`Stage::replay`]
-//!   applies the Stage's share by persistent id — a placement's position, natural size, depth,
-//!   orientation, pin, fill, visibility, layer and group, its stacking and workspace, a derived
-//!   card made a member again — and saves nothing: the journal has the batch. The rest (a
-//!   placement added or removed, settings, workspaces, 3D records) is the Program's; a placement
-//!   whose addition was undone goes with [`Stage::remove_unsaved`], which saves nothing either.
-//!
-//! Undo is per feature (`01`): a focused element with an undo of its own (a text field, the code
-//! editor) keeps `Ctrl+Z`. Undo never destroys user data: a removal undone removes the placement,
-//! never a Record, and a program window keeps running.
-
 use crate::host::Host;
 use crate::shell::moves::{Moved, MovedPlacement, WorkspaceMove};
 use crate::shell::placements::{ContentRef, Row};
@@ -31,39 +8,23 @@ use lince_scene::{Content, NewPlacement, Pid, PlacementValue, SceneOp, Visibilit
 use lince_wire::ItemId;
 use lince_wire::screen::{ScreenPin, Visible};
 
-/// An undo (`redo`: a redo) the user asked for, waiting for the Program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UndoRequest {
     pub redo: bool,
 }
 
-/// Why [`Stage::replay`] left an operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplaySkip {
-    /// The Stage holds nothing with this persistent id: the placement, a revealed element's
-    /// trigger, or a stacking's workspace. Placed later (a removal undone in the same action),
-    /// replay the operation again.
     UnknownPid(Pid),
-    /// The Program's to apply: a placement added (but a member card the Stage holds) or removed,
-    /// a setting, a workspace's own values, the 3D records, rooms, a placement's summary, content
-    /// or room.
     NotOnStage,
-    /// The Stage cannot apply it as given (an invalid value, a placement it holds already).
     Refused(&'static str),
 }
 
-/// What [`Stage::replay`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Replayed {
-    /// The operations applied, by index.
     pub applied: Vec<usize>,
-    /// The operations left, by index, each with why.
     pub skipped: Vec<(usize, ReplaySkip)>,
-    /// Some change showed on an output: a visible placement on a workspace a view shows (a
-    /// preview does not count), before or after the change.
     pub shown: bool,
-    /// The canvas workspaces of what changed (an element pinned to the screen counts as its canvas
-    /// workspace; a move to another workspace as both), in the order first touched.
     pub workspaces: Vec<u8>,
 }
 
@@ -77,8 +38,6 @@ impl Replayed {
 }
 
 impl<H: Host> Stage<H> {
-    /// `command::UNDO` / `command::REDO`: a move or resize in progress ends where it is and saves
-    /// its batch, then the request waits for the Program.
     pub(crate) fn ask_undo(&mut self, redo: bool) {
         if matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
             let (o, pos) = (self.seat.output, self.seat.pos);
@@ -87,17 +46,10 @@ impl<H: Host> Stage<H> {
         self.shell.undo.push(UndoRequest { redo });
     }
 
-    /// The undos and redos the user asked for since the last call, oldest first, for the Program
-    /// to ask the journal (through the lane the Stage's batches use) and replay. Empty almost
-    /// always: call it once a turn.
     pub fn take_undo_requests(&mut self) -> Vec<UndoRequest> {
         std::mem::take(&mut self.shell.undo)
     }
 
-    /// Applies an undo's (or a redo's) operations onto the Stage, in order, by persistent id,
-    /// saving nothing. Call it over the whole list first; apply the operations it leaves as
-    /// [`ReplaySkip::NotOnStage`] (the Program's); then call it again with those it left as
-    /// [`ReplaySkip::UnknownPid`], which the Program's operations may have placed.
     pub fn replay(&mut self, ops: &[SceneOp]) -> Replayed {
         let mut out = Replayed::default();
         for (i, op) in ops.iter().enumerate() {
@@ -109,12 +61,6 @@ impl<H: Host> Stage<H> {
         out
     }
 
-    /// The placements `pids` go and nothing is saved — an addition undone, whose removal the
-    /// journal has (DS-84). Each goes as `ShellRequest::Remove` takes it (an owner with its cards),
-    /// and the items that went come back for Content (`World::remove`, whose request then finds
-    /// them gone and saves nothing). A member card's placement only takes the user's change away:
-    /// the card goes back to its owner's arrangement, and is not returned. A program window keeps
-    /// running, unsaved. An id the Stage does not hold is skipped.
     pub fn remove_unsaved(&mut self, pids: &[Pid]) -> Vec<ItemId> {
         let mut items = Vec::new();
         for &pid in pids {
@@ -187,8 +133,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Where a row's change shows: its canvas workspace, and whether it is visible on a workspace a
-    /// view shows.
     fn seen(&self, row: Row) -> (u8, bool) {
         let ws = self.shell.placements.workspace[row as usize];
         let canvas = self.screen_canvas(ws).unwrap_or(ws);
@@ -278,8 +222,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// A graph card's change: held in Dynamics while the Stage changes it, then let go where it is
-    /// (a member stays pinned there, R27). Any other row is changed as it is.
     fn replay_body(&mut self, row: Row, change: impl FnOnce(&mut Self)) {
         let body = self.is_graph_body(row);
         if body {
@@ -293,9 +235,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A placement's saved position (its box's centre, world units; its height in 3D). An element
-    /// pinned to the screen is placed by its pin: the scene keeps its position for when it is let
-    /// go, the Stage has nothing to show.
     fn replay_pos(&mut self, row: Row, p: [f64; 3]) {
         if self.is_screen_workspace(self.shell.placements.workspace[row as usize])
             || self.set_tile_authored(row, Some(p), None)
@@ -311,9 +250,6 @@ impl<H: Host> Stage<H> {
         self.owner_changed(row);
     }
 
-    /// A placement's natural size, about its box's centre (the scene's position is the centre, so
-    /// an undone resize — its position, then its size — lands where it was). An element pinned to
-    /// the screen takes the size and is placed again by its pin.
     fn replay_natural(&mut self, row: Row, n: [f32; 2]) {
         if self.set_tile_authored(row, None, Some(n)) {
             return;
@@ -330,7 +266,6 @@ impl<H: Host> Stage<H> {
         self.owner_changed(row);
     }
 
-    /// An owner's Areas and cards follow its box.
     fn owner_changed(&mut self, row: Row) {
         if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
             && self.is_owner(item)
@@ -339,8 +274,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Changes a row's pose or half extents in place, damaging its box where it was and where it
-    /// is.
     fn repose_row(
         &mut self,
         row: Row,
@@ -365,7 +298,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Applies a resolved box from an already authorized Stage placement operation.
     pub(crate) fn place_row_box(
         &mut self,
         row: Row,
@@ -381,8 +313,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A placement joins its saved group (made on the Stage when the first member comes back), or
-    /// leaves the group it is in.
     fn replay_group(&mut self, row: Row, group: Option<Pid>) {
         match group {
             Some(pid) => {
@@ -403,10 +333,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A placement's place in a stacking order: in workspace `to` (the Stage's; `to_pid` saved),
-    /// carried there as a move to another workspace is when it is elsewhere, then at `at` inside
-    /// its layer — above the named placement when it is in the same stacking order, else at the
-    /// top.
     fn replay_stack(
         &mut self,
         row: Row,
@@ -470,10 +396,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// A member card's placement added again (a redo of its first move, or an undo of its
-    /// removal): when its owner's card with that key is on the Stage, the card becomes a member
-    /// again with the placement's id, at its saved place and size. Otherwise the Program places it
-    /// as at load (its owner binds the card when it comes).
     fn replay_member(&mut self, np: &NewPlacement, out: &mut Replayed) -> Result<(), ReplaySkip> {
         let p = &np.placement;
         if self.saved.row_of(p.pid).is_some() {
@@ -510,8 +432,6 @@ impl<H: Host> Stage<H> {
 }
 
 impl<H: Host> Stage<H> {
-    /// Creates a runtime-only presentation row. Its identity lets the existing
-    /// World slab/material APIs refer to it, without a saved Scene placement.
     pub fn presentation_item(
         &mut self,
         workspace: u8,
@@ -541,8 +461,6 @@ impl<H: Host> Stage<H> {
         Some(item)
     }
 
-    /// Follows the owning Record without a journal write, layout request or
-    /// input gesture. Damages the old and new bounds only when the pose changes.
     pub fn place_presentation(&mut self, item: ItemId, pose: lince_wire::Pose, half: [f32; 3]) {
         let Some(row) = self.item_row(item) else {
             return;

@@ -1,6 +1,3 @@
-//! Private, boundary-indexed recording. Store an observation once, including
-//! the terminal sample. The training matrix is derived only after checking
-//! every cause, half-open interval and generation in the recording.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -22,8 +19,6 @@ pub struct Boundary {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Segment {
-    /// At the first stamp the owner observes first, then applies impulses.
-    /// A level remains effective until the next segment or interval end.
     pub start: Stamp,
     pub effective: Vec<f64>,
     #[serde(default)]
@@ -44,7 +39,6 @@ pub struct Interval {
     pub before: Digest,
     pub after: Digest,
     pub segments: Vec<Segment>,
-    /// Known external forcing. Future outcomes do not belong in this vector.
     pub events: Vec<f64>,
 }
 
@@ -70,12 +64,10 @@ pub struct Journal {
     pub impulse_channels: Vec<Channel>,
     pub ordinary: Vec<f64>,
     pub period_ns: Option<u64>,
-    /// A declared slot count keeps the encoding independent of held-out data.
     pub max_segments: usize,
     pub episodes: Vec<Episode>,
 }
 
-/// Untagged for compatibility with the original, flat archived dataset.
 #[derive(Serialize, Deserialize)]
 #[serde(untagged)]
 pub(crate) enum Recording {
@@ -96,8 +88,6 @@ impl Recording {
 }
 
 impl Episode {
-    /// Append at a settled decision boundary. Do not mutate on an invalid
-    /// join. A caller must start another episode after a reset or a gap.
     pub fn append(&mut self, interval: Interval, next: Boundary) -> Result<(), String> {
         let before = self.boundaries.last().ok_or("Record an initial observation")?;
         if self.intervals.len() >= 262_144 || self.boundaries.len() != self.intervals.len() + 1
@@ -116,8 +106,6 @@ impl Episode {
 }
 
 impl Journal {
-    /// Lossless for ordinary single-level captures. The first and last
-    /// timestamps are retained even if the two states have identical values.
     pub fn from_capture(data: Dataset) -> Result<Self, String> {
         data.validate()?;
         let mut episodes = Vec::<Episode>::new();
@@ -160,9 +148,6 @@ impl Journal {
         })
     }
 
-    /// Multi-segment recordings have their own action contract. Timing,
-    /// impulses and all level changes are explicit coordinates. A model for
-    /// that contract cannot silently replace a single-level simulator.
     fn layout(&self) -> Result<Dataset, String> {
         self.schema.validate()?;
         let mut schema = self.schema.clone();
@@ -289,11 +274,6 @@ impl Journal {
 }
 
 impl Journal {
-    /// Small human-entered logs use one line per settled boundary. Follow
-    /// state coordinates with "->" and the measured levels held from there.
-    /// Each episode ends with a separate observation and no outgoing level.
-    /// The receipt hashes the annotation, both endpoints and effective
-    /// levels. Its source is explicitly manual, never owner-confirmed.
     pub fn annotated(
         schema: Schema, ordinary: Vec<f64>, period_ns: Option<u64>,
         uncertainty_ns: u64, note:&str, table:&str,

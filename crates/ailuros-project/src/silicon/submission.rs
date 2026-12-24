@@ -1,7 +1,3 @@
-//! A local package study, a recorded review and an independently issued
-//! qualification are separate records. Only the last can admit a release
-//! member. A recorded external decision is evidence supplied by the
-//! operator, not authentication of a third party or an order to fabricate.
 use super::{
     jobs::{Record, Step},
     package::Assessment,
@@ -282,8 +278,6 @@ impl Candidate {
     }
 }
 
-/// No check is pre-accepted. Keep the independent report with its provider
-/// fingerprint. Nothing in the record is a request to run that provider.
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Finding {

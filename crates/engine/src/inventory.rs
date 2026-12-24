@@ -1,10 +1,8 @@
-//! Actor-scoped lot inventory entry points for accepted work and table refreshes.
 use crate::{Engine, EngineError};
 use nucleus::inventory::{Bucket, Lot, Operation};
 use store::inventory::{self, Receipt};
 
 impl Engine {
-    /// The session supplies the authenticated Actor and origin Cell independently of the body.
     pub async fn accept_inventory(
         &self,
         actor: &str,
@@ -59,8 +57,6 @@ impl Engine {
         Ok(receipt)
     }
 
-    /// The authenticated owner can share a single quantity with a reader.
-    /// Removing a grant never requires the viewer to remain active.
     pub async fn share_inventory_quantity(
         &self,
         actor: &str,
@@ -110,7 +106,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Owner-only lot lineage. No prices or receipt payloads leave the store.
     pub async fn inventory_lineage(
         &self,
         actor: &str,
@@ -140,8 +135,6 @@ impl Engine {
         Ok(lots)
     }
 
-    /// Minimal quantity projection for tables. Source receipts, prices and other owners' balances
-    /// stay private. Callers can use watch_general_query_changes to refresh.
     pub async fn inventory_quantity(
         &self,
         actor: &str,

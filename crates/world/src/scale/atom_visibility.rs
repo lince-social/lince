@@ -1,7 +1,3 @@
-//! Optional CPU depth/ID measurement of a submitted atom layer. Run this
-//! off the render thread. No per-atom GPU storage or readback is required.
-//! The count refers to the World image, before UI resampling and occlusion.
-
 use crate::{
     coords,
     math::{Vec3, mat4_mul_vec4},
@@ -13,21 +9,13 @@ pub struct Visibility {
     pub serial: u64,
     pub positioned: u32,
     pub missing: u32,
-    /// Quad rejected by the view volume.
     pub clipped: u32,
-    /// Intersects the view but the disc covers no pixel centre.
     pub unsampled: u32,
-    /// Covered a pixel but lost every final depth comparison.
     pub occluded: u32,
-    /// Distinct atom rows winning at least one pixel.
     pub visible: u32,
     pub pixels: u32,
 }
 
-/// Mirror vs_atom and fs_atom in world.wgsl. Centre depth determines
-/// clipping of the quad. Fragment depth includes the front hemisphere.
-/// D32 and GREATER keep the earlier row on a tie. As on other software
-/// rasterizers, subpixel rounding at the silhouette may differ by device.
 pub fn measure(view: &ScaleView) -> Result<Visibility, &'static str> {
     rasterize(view).map(|(stats, _)| stats)
 }

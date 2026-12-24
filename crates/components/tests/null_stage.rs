@@ -1,10 +1,3 @@
-//! The components through the real Stage on its null host: pointer input routed by the Stage's hit
-//! test against Content's hit maps, the wheel scrolling a Stage-owned scroller (`02c` §6.2,
-//! C12.3, C-41), and a Protein Area's cards placed by the Stage's Grid and Groups arrangements
-//! (`05y` §2–§4; Graph arrangements and Areas stay on the stage double until the Stage builds
-//! them). Content runs its real loop on its own thread; backend messages come through the live
-//! bus.
-
 use lince_components::protein::ProteinDef;
 use lince_components::todo::TodoDef;
 use lince_components::{Components, Kind};
@@ -23,7 +16,6 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// The Program's interim field numbering (`crates/interface/src/fields.rs`).
 fn catalogue() -> FieldCatalogue {
     FieldCatalogue::new(&[
         ("head", 1),
@@ -48,7 +40,6 @@ fn row(r: u64, head: &str, kind: &str) -> Row {
     }
 }
 
-/// Polls `pred` for up to five seconds.
 fn wait(mut pred: impl FnMut() -> bool) -> bool {
     for _ in 0..500 {
         if pred() {
@@ -59,14 +50,10 @@ fn wait(mut pred: impl FnMut() -> bool) -> bool {
     false
 }
 
-/// What Content's thread reports when it stops: its state stays on its thread.
 #[derive(Debug)]
 struct Facts {
-    /// Cards of the component's item that have rows: the ones the views asked for Live.
     built: usize,
-    /// Result rows the component's item has placements for.
     placed: usize,
-    /// Turns run, Content's time in them, items built and released over the run.
     #[cfg(feature = "measure")]
     turns: usize,
     #[cfg(feature = "measure")]
@@ -77,26 +64,19 @@ struct Facts {
     items_released: u64,
 }
 
-/// One component in one native item on the null host's 800 × 480 output, Content on its own thread,
-/// the backend's end of the bus here.
 struct Rig {
     stage: StageHandle,
     content: JoinHandle<Facts>,
     bus: lince_wire::Sender<Envelope>,
     requests: Arc<Mutex<Vec<Request>>>,
     item: ItemId,
-    /// The Dynamics thread's ends, or the thread itself running on them.
     _dynamics: Option<lince_wire::DynamicsEnds>,
 }
 
-/// Starts the Stage with one item (its centre and size in world units) under the camera
-/// (centre, zoom), and Content with the component `kind` declared for it.
 fn start(centre: [f64; 2], size: [f32; 2], camera: ([f64; 2], f64), kind: Kind) -> Rig {
     start_with(centre, size, camera, kind, false)
 }
 
-/// As [`start`]; with `dynamics`, the real Dynamics thread runs on the Stage's and Content's
-/// rings (a relation view's graph layout, an Area's rules).
 fn start_with(
     centre: [f64; 2],
     size: [f32; 2],
@@ -186,7 +166,6 @@ fn start_with(
 }
 
 impl Rig {
-    /// Waits until the component opened subscription `sub`.
     fn subscribed(&self, sub: u32) {
         let opened = || {
             self.requests
@@ -202,7 +181,6 @@ impl Rig {
         self.bus.send(Envelope { stamp, body });
     }
 
-    /// The backend's first answer to subscription `sub`.
     fn snapshot(&mut self, sub: u32, rows: Vec<Row>) {
         let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
         let n = keys.len() as u32;
@@ -238,7 +216,6 @@ impl Rig {
         assert!(ok, "the scene comes to rest");
     }
 
-    /// The Stage's box of an item: its centre (world) and its size.
     fn item_box(&mut self, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
         let (tx, rx) = mpsc::channel();
         self.stage.send(StageCtl::ItemBox { item, reply: tx });
@@ -246,9 +223,6 @@ impl Rig {
             .expect("the Stage answers")
     }
 
-    /// The items with a placement after the component's own, in the order the Stage made them (the
-    /// cards it spawned): ids are not contiguous, since the Stage grants Content blocks of ids in
-    /// between. Looks at most `span` ids past the component's.
     fn placed_after(&mut self, span: u32) -> Vec<ItemId> {
         let item = self.item;
         (item + 1..=item + span)
@@ -256,7 +230,6 @@ impl Rig {
             .collect()
     }
 
-    /// The native item with keyboard focus, as the Stage holds it.
     fn focus(&mut self) -> Option<ItemId> {
         let (tx, rx) = mpsc::channel();
         self.stage.send(StageCtl::HitProbe {
@@ -268,7 +241,6 @@ impl Rig {
             .focus_item
     }
 
-    /// A click at a device point: motion, press and release, routed by the Stage.
     fn click(&mut self, pos: [f64; 2]) {
         for kind in [
             PointerCtl::Motion,
@@ -528,8 +500,6 @@ fn a_protein_area_groups_its_cards_through_the_real_stage() {
     rig.stop();
 }
 
-/// A plain scroll node (a stack of notices, a card's scrolling property) comes to rest with
-/// short content and with long content: idle makes no frames (P1).
 #[test]
 fn a_plain_scroll_node_comes_to_rest() {
     use lince_content::rows::NodeKind;
@@ -629,10 +599,6 @@ fn a_plain_scroll_node_comes_to_rest() {
     }
 }
 
-/// A relation view through the real Stage and the real Dynamics thread (`05g` §5–6, C13): the
-/// cards are spawned after physics, settled by the graph layout while hidden, then shown where
-/// they came to rest. `n` linked Records (each to the one before); the camera at zoom 0.5, where
-/// the Area is drawn Live and opens its query.
 fn relation_view(n: u64) -> Rig {
     use lince_components::protein::View;
     let mut def = ProteinDef::new("Relations", "tasks", 9);
@@ -665,7 +631,6 @@ fn relation_view(n: u64) -> Rig {
     rig
 }
 
-/// Waits until the view shows more than the Area itself: the settled cards joined.
 fn cards_shown(rig: &mut Rig) -> bool {
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while std::time::Instant::now() < deadline {
@@ -710,7 +675,6 @@ fn a_relation_view_of_a_thousand_cards_is_placed_by_dynamics() {
     );
 }
 
-/// A smaller relation view comes to rest: once the layout cools, nothing is composed (P1).
 #[test]
 fn a_small_relation_view_comes_to_rest() {
     let mut rig = relation_view(60);
@@ -723,9 +687,6 @@ fn a_small_relation_view_comes_to_rest() {
     rig.stop();
 }
 
-/// Diagnostic, run by hand (`--features measure -- --ignored --nocapture`): the 1,000-card
-/// relation view's timeline, second by second: transactions Content sent, frames the Stage
-/// composed; then Content's turns, time and builds over the run.
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "a measurement; build with --features measure"]
@@ -762,17 +723,6 @@ fn relation_view_timeline() {
     );
 }
 
-/// Measurement, run by hand under the lock (`--features measure -- --ignored --nocapture
-/// --test-threads=1`): the latency
-/// from a key to its echo on screen, through the real Stage and Content's real loop. The key goes
-/// in at the Stage (`StageCtl::KeyEvent`, text composed there), Content's terminal sends it to the
-/// session's input; a thread in place of the program and its pseudo-terminal writes it straight
-/// back as output (the Backend measures that part: `adapter::terminal::key_to_echo_latency`); the
-/// emulator publishes, Content asks for a frame, takes and draws at the Stage's answer, and the
-/// Stage presents. Timed until the null host reports the frame on screen. Output rate from
-/// `LINCE_HZ` (60 by default). Paced: 33 ms (fast typing) plus a random part of a period, so keys
-/// come at every phase of the display's cycle; back to back: each key right after the frame that
-/// showed the last, so just after a vblank (the longest wait on an idle output).
 #[cfg(feature = "measure")]
 #[test]
 #[ignore = "a measurement; build with --features measure"]

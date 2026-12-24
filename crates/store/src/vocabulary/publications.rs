@@ -1,5 +1,3 @@
-//! Publication packages, ownership checks, and adoption records.
-
 use std::collections::{HashMap, HashSet};
 
 use nucleus::{
@@ -14,14 +12,9 @@ use sqlx::{Row, SqliteConnection, SqlitePool, query, query_as, query_scalar};
 use super::{apply_dictionary_on, dictionary_on, invalid, term_text, validate_dictionary};
 use crate::{StoreError, linguas::LOCAL_UID, organs::LOCAL_ORGAN_SLUG};
 
-/// Maximum size of a serialized vocabulary publication.
 pub const PACKAGE_LIMIT: usize = 4 * 1024 * 1024;
 const MAX_CONCEPTS: usize = 256;
 
-/// Checks whether any saved publication retains the concept, including withdrawn packages.
-///
-/// # Errors
-/// Returns an error if the publication index cannot be queried.
 pub async fn retained_by_publication_on(
     connection: &mut SqliteConnection,
     concept: &str,
@@ -30,10 +23,6 @@ pub async fn retained_by_publication_on(
         .bind(concept).fetch_one(connection).await
 }
 
-/// Reads a bounded and validated vocabulary publication package.
-///
-/// # Errors
-/// Returns an error for oversized, invalid, or unsupported packages.
 pub fn read_package(raw: &str) -> Result<Publication, StoreError> {
     if raw.len() > PACKAGE_LIMIT {
         return Err(invalid("A Vocabulary package can contain at most 4 MiB"));
@@ -44,10 +33,6 @@ pub fn read_package(raw: &str) -> Result<Publication, StoreError> {
     Ok(package)
 }
 
-/// Validates package identities, format, and distinct concept definition histories.
-///
-/// # Errors
-/// Returns an error if the package or any dictionary violates those requirements.
 pub fn validate_package(package: &Publication) -> Result<(), StoreError> {
     if package.format != 1
         || !valid_uid(&package.uid, "vp")
@@ -71,10 +56,6 @@ pub fn validate_package(package: &Publication) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Requires a vocabulary whose owner is managed by this Cell, or a local unowned vocabulary.
-///
-/// # Errors
-/// Returns an error for an unavailable or remotely owned vocabulary, or a failed read.
 pub async fn require_local_vocabulary_on(
     connection: &mut SqliteConnection,
     uid: &str,
@@ -94,10 +75,6 @@ pub async fn require_local_vocabulary_on(
     Ok(())
 }
 
-/// Requires a live Organ managed by this Cell.
-///
-/// # Errors
-/// Returns an error if the Organ is missing, remote, deleted, or unreadable.
 pub async fn require_local_organ_on(
     connection: &mut SqliteConnection,
     uid: &str,
@@ -110,10 +87,6 @@ pub async fn require_local_organ_on(
     Ok(())
 }
 
-/// Creates a private named vocabulary owned and adopted by a local Organ.
-///
-/// # Errors
-/// Returns an error for an invalid owner or name, or a failed write.
 pub async fn create_vocabulary_on(
     connection: &mut SqliteConnection,
     name: &str,
@@ -141,10 +114,6 @@ pub async fn create_vocabulary_on(
     Ok(uid)
 }
 
-/// Publishes the requested vocabulary revision and withdraws its preceding publication.
-///
-/// # Errors
-/// Returns an error for an invalid owner, stale revision, oversized package, or failed write.
 pub async fn publish_on(
     connection: &mut SqliteConnection,
     vocabulary: &str,
@@ -254,10 +223,6 @@ async fn replace_publication(
     Ok(())
 }
 
-/// Reads a saved package, requiring it to remain active when `active` is true.
-///
-/// # Errors
-/// Returns an error for an unavailable or invalid publication, or a failed read.
 pub async fn publication_on(
     connection: &mut SqliteConnection,
     uid: &str,
@@ -274,10 +239,6 @@ pub async fn publication_on(
     read_package(&raw)
 }
 
-/// Withdraws a locally owned publication while retaining its snapshot and prior adoptions.
-///
-/// # Errors
-/// Returns an error if the package is invalid, remotely owned, unavailable, or cannot be updated.
 pub async fn withdraw_on(connection: &mut SqliteConnection, uid: &str) -> Result<(), StoreError> {
     let package = publication_on(connection, uid, false).await?;
     require_local_vocabulary_on(connection, &package.vocabulary_uid).await?;
@@ -292,10 +253,6 @@ pub async fn withdraw_on(connection: &mut SqliteConnection, uid: &str) -> Result
     Ok(())
 }
 
-/// Adopts a validated publication and makes its retained meanings available to the local Organ.
-///
-/// # Errors
-/// Returns an error for invalid ownership, conflicting meanings, forbidden withdrawals, or failed storage.
 pub async fn adopt_on(
     connection: &mut SqliteConnection,
     package: &Publication,
@@ -385,10 +342,6 @@ pub async fn adopt_on(
     Ok(())
 }
 
-/// Requires a concept whose source vocabulary and originating Organ are managed by this Cell.
-///
-/// # Errors
-/// Returns an error if the concept source is absent, remote, or unreadable.
 pub async fn require_local_concept_on(
     connection: &mut SqliteConnection,
     uid: &str,
@@ -407,10 +360,6 @@ struct CollectionSummary {
     organs: Vec<Value>,
 }
 
-/// Lists the publication and Organ summaries for each vocabulary that has them.
-///
-/// # Errors
-/// Returns an error if a summary row cannot be read or decoded.
 pub async fn collection_details(pool: &SqlitePool) -> Result<HashMap<String, Value>, StoreError> {
     let mut details = HashMap::<String, CollectionSummary>::new();
     let publications: Vec<(String, String, i64, bool)> = query_as(

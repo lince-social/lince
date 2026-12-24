@@ -1,19 +1,3 @@
-//! The Laboratory's library part update (Workspace stage 114), over two revisions of one library
-//! a person opened in Ailuros Project.
-//!
-//! A supplier publishes a library again; the person opens the earlier release, then the newer one
-//! (Library → `Open parts library`, each a copy made through its grant, [`super::parts`]). The run
-//! takes the two newest copies of one catalogue, finds the first part whose revision differs
-//! between them, pins and forks it from the earlier copy, and places it twice (U1 and U2, both
-//! first terminals on GND). The newer revision is fetched and reviewed field by field against the
-//! pinned one and the local layer: taken from upstream, kept local, conflict. A conflict is kept
-//! local, as the safer side, and said so; the accept writes one revision both instances see, and
-//! its undo is a new revision that restores the pinned revision. Nothing is kept, and no revision
-//! is made up: with fewer than two revisions of one library opened, the run says what to open.
-//!
-//! The person's own decisions on a kept part are made in Ailuros Project (Library → `Review
-//! update`); this is the same review over a scratch circuit.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ecad::catalogue::{Choice, Fork, Outcome, PAGE_LIMIT, Package, Query, Review};
@@ -21,19 +5,14 @@ use lince_ecad::{Board, Design, Document, Instance, Module, Net, Pin};
 
 use super::parts::{LibraryCopy, NONE_OPENED, copies};
 
-/// The panel's button.
 pub const TITLE: &str = "Update a library part";
-/// The status while the run is under way.
 pub const WORKING: &str =
     "Update a library part: comparing the two newest revisions of the opened library…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Update a library part: the run could not start.";
 
 const PART: u64 = 1;
 const GND: u64 = 1;
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     let all = copies();
     let Some(newer) = all.last() else {
@@ -56,7 +35,6 @@ pub fn showcase() -> (String, Vec<String>) {
     }
 }
 
-/// The run from the part's revision in `older` to its revision in `newer`.
 pub(crate) fn showcase_on(older: &LibraryCopy, newer: &LibraryCopy) -> (String, Vec<String>) {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -76,7 +54,6 @@ fn short(hash: &str) -> &str {
     hash.get(..19).unwrap_or(hash)
 }
 
-/// One module with a GND net on a 30 × 14 mm board.
 fn circuit() -> Design {
     Design {
         parts: BTreeMap::new(),
@@ -108,7 +85,6 @@ fn instance(label: &str, x: i64) -> Instance {
     Instance::placed(PART, 1, label.into(), [x, 5_000_000], [x, 7_000_000])
 }
 
-/// Every row of `copy`'s catalogue: library, key and revision.
 async fn rows(copy: &LibraryCopy) -> Result<Vec<(String, String, Option<String>)>, String> {
     let mut cat = copy.open().await?;
     let mut out = Vec::new();
@@ -141,7 +117,6 @@ async fn package(copy: &LibraryCopy, library: &str, key: &str) -> Result<Package
     Ok(fetched.package())
 }
 
-/// "pin 1 (CATHODE) → model pin K, pin 2 (ANODE) → model pin A", as the document holds the part.
 fn mapping(doc: &Document) -> Result<String, String> {
     let part = doc
         .design()
@@ -163,7 +138,6 @@ fn mapping(doc: &Document) -> Result<String, String> {
         .join(", "))
 }
 
-/// Both instances resolve the same model pins (one definition).
 fn shared(doc: &Document) -> bool {
     [1, 2].into_iter().all(|terminal| {
         let of = |instance| {

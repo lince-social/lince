@@ -1,16 +1,3 @@
-//! Text in a turned owner node on the GPU: the node's turn reaches its glyphs.
-//!
-//! The real Stage on a headless output and Content's real loop. One item holds two owner nodes
-//! with the same line of "I"s: the first at rest, the second resting a quarter turn about its
-//! middle (`World::ease` from and to the same turned transform: written once, nothing runs
-//! afterwards). The first line's ink is wide and short; the second's must be tall and narrow — a
-//! turned node whose glyphs are drawn upright (its text taken for exact, on whole pixels and
-//! axis-aligned, because the Stage did not know the node was turned) shows a short wide line
-//! there instead.
-//!
-//! Needs a Vulkan device; without one the test reports that and passes. Run it on lavapipe with
-//! GPU-assisted validation first.
-
 use lince_content::content::Content;
 use lince_content::rows::NodeKind;
 use lince_content::style::Dir;
@@ -26,10 +13,8 @@ use std::time::{Duration, Instant};
 const W: u32 = 320;
 const H: u32 = 320;
 const PATIENCE: Duration = Duration::from_secs(60);
-/// Each line's node: 200 × 30, the turned one turned about its middle.
 const LINE: [f32; 2] = [200.0, 30.0];
 
-/// The bounding box (x0, y0, x1, y1) of the bright pixels in rows `y0..y1` of the image.
 fn ink(img: &[u8], rows: std::ops::Range<u32>) -> Option<[u32; 4]> {
     let mut b: Option<[u32; 4]> = None;
     for y in rows {

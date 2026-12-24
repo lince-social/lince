@@ -10,11 +10,8 @@ const TTL: Duration = Duration::from_secs(20);
 const RECORD_LIMIT: usize = 64;
 const CURSOR_LIMIT: usize = 256;
 
-/// The property of a presence entry that says someone is writing in a thread's message field.
-/// It carries no text: its anchor and focus stay empty.
 pub const WRITING: &str = "writing";
 
-/// Whether `property` may travel as presence, with the text it carries.
 pub fn valid_property(property: &str, anchor: &str, focus: &str) -> bool {
     match property {
         "head" | "body" => true,
@@ -23,8 +20,6 @@ pub fn valid_property(property: &str, anchor: &str, focus: &str) -> bool {
     }
 }
 
-/// The Record field a peer's sharing scope must include for `property` to reach it. Writing
-/// reveals no text, only that the thread is active, so it travels wherever the title does.
 fn shared_field(property: &str) -> &str {
     if property == WRITING {
         "head"
@@ -235,8 +230,6 @@ impl Presence {
         self.notify();
     }
 
-    /// Ends `session`'s writing signal in `record` at once. Its membership and any text cursor
-    /// stay as they were.
     pub fn stop_writing(&self, record: &str, session: &str) {
         let mut state = self.state.lock().expect("presence");
         let key = (record.to_string(), session.to_string());

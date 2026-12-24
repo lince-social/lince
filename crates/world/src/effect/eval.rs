@@ -1,33 +1,10 @@
-//! A user's WGSL function evaluated on the CPU (the Stage's DR-104): what the mesh mode's vertex
-//! stages run on, so that a mesh effect's geometry needs no shader, pipeline or compute job of
-//! its own.
-//!
-//! [`Machine::call`] walks naga's IR of one function: numbers, vectors and structs of `f32`,
-//! `i32`, `u32` and `bool`; local variables, branches, switches, loops and calls. Every evaluated
-//! expression and statement spends one unit of the call's fuel, and a call that runs out stops
-//! with [`Stop::Fuel`]: a function can never run longer than its fuel, whatever it loops over.
-//! What the stages have no use for stops the call with [`Stop::Unsupported`]: matrices, arrays,
-//! resources and global variables, derivatives, `discard`, the packing and bit-counting
-//! built-ins.
-//!
-//! The module handed in passed naga's validator, so an operand of the wrong kind cannot be
-//! reached; where the walk meets one all the same it stops with [`Stop::Shape`] instead of
-//! panicking. Integer division by zero gives the dividend and a remainder by zero gives zero, as
-//! WGSL says for run time.
-//!
-//! **Never compiled or run** (28 November, code only). No GPU code: this file runs on a worker
-//! of the Program's, behind the gate `mesh-effect` all the same.
-
 use naga::{
     Arena, BinaryOperator, Block, Expression, Function, Handle, Literal, MathFunction, Module,
     RelationalFunction, ScalarKind, Statement, SwitchValue, TypeInner, UnaryOperator,
 };
 
-/// Calls nested deeper than this stop the evaluation (WGSL has no recursion; a module holds at
-/// most 64 functions).
 pub const MAX_DEPTH: u32 = 64;
 
-/// One number.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum S {
     F(f32),
@@ -36,15 +13,11 @@ pub enum S {
     B(bool),
 }
 
-/// A value of the evaluation.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Scalar(S),
-    /// Two to four numbers of one kind: the count and the numbers (the rest unused).
     Vector(u8, [S; 4]),
-    /// A struct's members in their order.
     Struct(Vec<Value>),
-    /// A local variable (its index) and the path of member and component indices into it.
     Pointer(usize, Vec<u32>),
 }
 
@@ -57,7 +30,6 @@ impl Value {
         Value::Scalar(S::U(v))
     }
 
-    /// A vector of `v`'s floats (two to four).
     pub fn floats(v: &[f32]) -> Value {
         let mut c = [S::F(0.0); 4];
         for (o, x) in c.iter_mut().zip(v) {
@@ -66,7 +38,6 @@ impl Value {
         Value::Vector(v.len().clamp(2, 4) as u8, c)
     }
 
-    /// The floats of a vector of exactly `N` of them.
     pub fn as_floats<const N: usize>(&self) -> Option<[f32; N]> {
         match self {
             Value::Vector(n, c) if *n as usize == N => {
@@ -84,14 +55,10 @@ impl Value {
     }
 }
 
-/// Why an evaluation stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
-    /// The call's fuel ran out.
     Fuel,
-    /// Something the stages do not take.
     Unsupported(&'static str),
-    /// An operand of a kind the validator rules out.
     Shape(&'static str),
 }
 
@@ -107,7 +74,6 @@ impl std::fmt::Display for Stop {
 
 type R<T> = Result<T, Stop>;
 
-/// The zero value of type `ty`.
 pub fn zero(module: &Module, ty: Handle<naga::Type>) -> R<Value> {
     match &module.types[ty].inner {
         TypeInner::Scalar(s) => Ok(Value::Scalar(zero_scalar(s.kind))),
@@ -132,7 +98,6 @@ fn zero_scalar(kind: ScalarKind) -> S {
     }
 }
 
-/// One call's variables and the expressions evaluated so far.
 struct Frame<'m> {
     exprs: &'m Arena<Expression>,
     args: Vec<Value>,
@@ -147,12 +112,10 @@ enum Flow {
     Return(Option<Value>),
 }
 
-/// The evaluator of one module's functions.
 pub struct Machine<'m> {
     module: &'m Module,
     fuel: u32,
     depth: u32,
-    /// The module's constants, evaluated once.
     constants: Vec<Option<Value>>,
 }
 
@@ -166,12 +129,10 @@ impl<'m> Machine<'m> {
         }
     }
 
-    /// The fuel the last call left.
     pub fn fuel(&self) -> u32 {
         self.fuel
     }
 
-    /// Calls `function` with `args`, spending at most `fuel`; its result.
     pub fn call(&mut self, function: Handle<Function>, args: Vec<Value>, fuel: u32) -> R<Value> {
         self.fuel = fuel;
         self.depth = 0;
@@ -233,8 +194,6 @@ impl<'m> Machine<'m> {
         Ok(v)
     }
 
-    /// The value of expression `h`: as evaluated at its `Emit`, else evaluated now (constants,
-    /// arguments, variables' pointers: what no statement emits).
     fn value(&mut self, fr: &mut Frame<'m>, h: Handle<Expression>) -> R<Value> {
         if let Some(v) = &fr.seen[h.index()] {
             return Ok(v.clone());
@@ -501,8 +460,6 @@ fn literal(l: &Literal) -> R<Value> {
     }))
 }
 
-/// A scalar as `(0, [s; 4])`, a vector as its count and numbers: what the component-wise
-/// operations walk, a scalar standing for every component.
 fn comps(v: &Value) -> R<(u8, [S; 4])> {
     match v {
         Value::Scalar(s) => Ok((0, [*s; 4])),
@@ -519,7 +476,6 @@ fn rebuild(n: u8, c: [S; 4]) -> Value {
     }
 }
 
-/// The component count two or three operands share (a scalar fits any).
 fn common(counts: &[u8]) -> R<u8> {
     let n = counts.iter().copied().max().unwrap_or(0);
     if counts.iter().any(|c| *c != 0 && *c != n) {
@@ -588,7 +544,6 @@ fn compose(module: &Module, ty: Handle<naga::Type>, parts: Vec<Value>) -> R<Valu
     }
 }
 
-/// Member or component `i` of `base`; of a pointer, the pointer to it.
 fn element(base: Value, i: u32) -> R<Value> {
     match base {
         Value::Pointer(local, mut path) => {
@@ -718,7 +673,6 @@ fn binary(op: BinaryOperator, a: S, b: S) -> R<S> {
     })
 }
 
-/// A conversion to `kind`: of the value, or of its bits (`bits`).
 fn cast(s: S, kind: ScalarKind, bits: bool) -> S {
     match kind {
         ScalarKind::Float | ScalarKind::AbstractFloat => S::F(match s {
@@ -793,7 +747,6 @@ fn relational(fun: RelationalFunction, v: &Value) -> R<Value> {
     }
 }
 
-/// The floats of a number or a vector: how many, and the numbers.
 fn floats(v: &Value) -> R<(usize, [f32; 4])> {
     let (n, c) = comps(v)?;
     let mut out = [0.0f32; 4];
@@ -806,7 +759,6 @@ fn floats(v: &Value) -> R<(usize, [f32; 4])> {
     Ok(((n as usize).max(1), out))
 }
 
-/// `n` floats as a value: a number for one, a vector for more.
 fn from_floats(n: usize, v: [f32; 4]) -> Value {
     if n <= 1 {
         Value::f(v[0])

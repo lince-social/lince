@@ -1,30 +1,3 @@
-//! Communication-point transactions for coordinated domain inputs. Snapshots stay on
-//! the owner thread. Long captures keep domain bytes plus the external event log.
-//!
-//! # A model switch is one of them (Fidelity, "Switching a running object")
-//!
-//! [`Transaction`] makes replacing the model that owns a group of domains a transaction with four
-//! properties:
-//!
-//! 1. Due inputs settle in **one deterministic order** — by domain, then port, then the order
-//!    they were staged in — at an accepted time, **before** anything is swapped.
-//! 2. Ownership transfers **exactly once**. The previous owner's jobs and timers are retired
-//!    (it is paused, so nothing it had pending can still fire) and its generation is spent, so a
-//!    **late result** from it is refused with [`crate::Refusal::Retired`].
-//! 3. An event exactly at the switch is delivered **once**: it settles with the due inputs and is
-//!    not staged again.
-//! 4. A failure or a cancellation is an outcome, not a flag: [`Handover::KeptPrevious`] leaves
-//!    the last valid owner in place when there is one, and [`Handover::Paused`] stops the whole
-//!    affected group when there is not.
-//!
-//! # State maps stay beside their evaluators
-//!
-//! A switch carries a [`StateMap`]: bytes the evaluator supplies and the evaluator reads back.
-//! **The kernel deliberately cannot read it.** It has no schema for it, never inspects or
-//! rewrites it, and never decides from it — mapping phase, stored charge or energy is the
-//! evaluator's, beside the model that understands those words. The kernel only guarantees that
-//! the bytes reach the new owner with the switch they belong to, or do not reach it at all.
-
 use super::{DomainId, Master, Mode, Wire};
 use lince_wire::stepping::{
     Advanced, Causality, Clock, Port, PortId, Snapshot, Stamp, StepError, Time, Value,
@@ -42,7 +15,6 @@ pub struct Input {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettleError {
     Past,
-    /// The current point was rolled back before publication.
     Cancelled { at: Time },
     TooManyInputs,
     DuplicateWriter(DomainId, PortId),
@@ -55,8 +27,6 @@ pub enum SettleError {
         at: Time,
         last: Option<Wire>,
     },
-    /// A domain overran its own budget: when the rounds at the point ran out it still had work
-    /// due there. An overrun, not a failure to converge.
     Behind {
         domain: DomainId,
         at: Time,
@@ -69,26 +39,17 @@ pub enum SettleError {
     MissingOutput(DomainId, PortId),
     Incompatible,
     Restore(DomainId),
-    /// The domain stopped at `stop` (master time), before the point `at`, with an event of its
-    /// own ([`lince_wire::stepping::Stepping::early_return`]). The checked advance
-    /// ([`Master::try_advance_to`]) accepts it: the peers go back, everyone agrees on `stop`, and
-    /// the event is processed there once. Every other path refuses it with this error, having
-    /// rolled everyone back to the last complete point.
     Early {
         domain: DomainId,
         at: Time,
         stop: Time,
     },
-    /// An early return that cannot be accepted: no progress, a stop at or past the point asked
-    /// for, or a time the domain reports that is not where it says it stopped.
     EarlyRefused {
         domain: DomainId,
         at: Time,
         stop: Time,
         why: &'static str,
     },
-    /// The domain can no longer advance ([`lince_wire::stepping::Stepping::advance_failure`]):
-    /// an external worker was lost, or its model refused the step. Never a reached point.
     Failed {
         domain: DomainId,
         at: Time,
@@ -107,8 +68,6 @@ struct Frozen {
     state: Snapshot,
 }
 
-/// Synchronized fork point. Carries the actual last deliveries, including those
-/// whose source changed while a domain was paused.
 #[derive(Debug)]
 pub struct Checkpoint {
     now: Time,
@@ -126,8 +85,6 @@ impl Checkpoint {
     }
 }
 
-/// Restore each peer independently. Losing one process must not prevent
-/// later peers in the list from returning to the complete boundary.
 fn restore(entry: &mut super::Entry, saved: &Snapshot) -> bool {
     let domain = &mut entry.domain;
     let ok = if domain.advance_failure().is_some() {
@@ -144,7 +101,6 @@ fn restore(entry: &mut super::Entry, saved: &Snapshot) -> bool {
 }
 
 impl Master {
-    /// For a fresh master whose domains have already been decoded at this time.
     pub fn at(now: Time) -> Self {
         Self { now, ..Self::new() }
     }
@@ -183,8 +139,6 @@ impl Master {
         Ok(())
     }
 
-    /// The capture itself can lose a worker. Check the outcome before delivering
-    /// a single input or advancing the first domain.
     pub(super) fn rollback_point(&self, at: Time) -> Result<Checkpoint, SettleError> {
         self.require_rollback(at)?;
         let saved = self.checkpoint();
@@ -196,8 +150,6 @@ impl Master {
         self.load_point_except(checkpoint, None)
     }
 
-    /// [`Master::load_point`] for every domain but `keep`, which stays where it stands: the one
-    /// that returned early keeps the state it stopped in, so its event is not processed twice.
     fn load_point_except(
         &mut self,
         checkpoint: &Checkpoint,
@@ -220,8 +172,6 @@ impl Master {
         error.map_or(Ok(()), Err)
     }
 
-    /// Restore time as well as state. For cross-world forks, call this on a
-    /// scratch master rebuilt from the same source and swap it in only on success.
     pub fn rewind(&mut self, checkpoint: &Checkpoint) -> Result<(), SettleError> {
         if self.entries.len() != checkpoint.entries.len()
             || self.wires != checkpoint.wires
@@ -272,8 +222,6 @@ impl Master {
         Ok(())
     }
 
-    /// A single owner per receiver. Direct inputs are events, so even identical
-    /// values in consecutive batches reach the domain. A wire carries levels.
     pub fn batch(&mut self, inputs: &[Input]) -> Result<Advanced, SettleError> {
         if inputs.len() > 4096 {
             return Err(SettleError::TooManyInputs);
@@ -300,15 +248,10 @@ impl Master {
         Ok(())
     }
 
-    /// Resolve to the last complete communication point on failure. This path
-    /// pays for rollback support. A closed, infallible hot solver can still use
-    /// the allocation-free advance_to after validating a step.
     pub fn try_advance_to(&mut self, t: Time) -> Result<Advanced, SettleError> {
         self.try_advance_until(t, || false)
     }
 
-    /// Like try_advance_to, polling between domain calls, during a retry
-    /// and immediately before committing the new boundary.
     pub fn try_advance_until(
         &mut self,
         t: Time,
@@ -364,20 +307,6 @@ impl Master {
         })
     }
 
-    /// One communication point on the checked path, accepting a validated early return (FMI,
-    /// "Extend the checked path … before accepting early return").
-    ///
-    /// When a domain stops at `stop` before `point` with an event of its own, every other domain
-    /// — the peers that already advanced farther included — goes back to the last complete point,
-    /// the early domain keeps the state it stopped in, and everyone settles at `stop` instead.
-    /// The event is processed there **once**: the domain that raised it is never advanced over it
-    /// a second time. A second early return while agreeing on the boundary moves it earlier
-    /// again, the first early domain then going back with the peers; at most one per domain, since
-    /// each one is strictly earlier. The point reached is returned, which is `stop` after an early
-    /// return: an unmet point is never reported as reached.
-    ///
-    /// Any other failure — the settle at the earlier boundary included — puts every domain back at
-    /// the last complete point, which stays inspectable, and is returned.
     pub(super) fn checked_point(&mut self, point: Time) -> Result<Advanced, SettleError> {
         self.checked_point_until(point, &mut || false)
     }
@@ -432,8 +361,6 @@ impl Master {
         }
     }
 
-    /// Roll back the peers and recover the last complete observation of
-    /// a failed domain. A dead runtime stays failed after this operation.
     fn unwind(&mut self, before: &Checkpoint, error: SettleError) -> SettleError {
         self.load_point(before).err().unwrap_or(error)
     }
@@ -832,26 +759,16 @@ mod tests {
         assert_eq!(master.next_due(), Some(60 * SECOND));
     }
 
-    /// How a [`Stopper`] ends the advance that crosses `at`.
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Ends {
-        /// Stops at `at` with an event, once, and reports it as an early return.
         EarlyAt(Time),
-        /// Claims an early return where it already stood.
         Stuck(Time),
-        /// Claims an early return at the very point it was asked for.
         Overshoot(Time),
-        /// Its worker is lost on the advance that crosses `at`.
         LostAt(Time),
-        /// Ends short without setting earlyReturn or advertising pending work.
         SilentAt(Time),
-        /// Simulates a broken restore despite a successful initial capture.
         RefuseRestore,
     }
 
-    /// A co-simulated model in miniature: it integrates its input over time and ends one advance
-    /// the way [`Ends`] says. Its output is the integral; its second output counts the events it
-    /// processed.
     struct Stopper {
         ports: Vec<Port>,
         ends: Ends,
@@ -997,7 +914,6 @@ mod tests {
         }
     }
 
-    /// A peer on a fixed 100 ns clock that keeps every instant it reached.
     struct Ticker {
         ports: Vec<Port>,
         now: Time,
@@ -1236,8 +1152,6 @@ mod tests {
     }
 }
 
-/// A node represents one delivered wire. An edge says that delivery may
-/// change the downstream output at this same communication point.
 struct Feedthrough {
     downstream: Vec<Vec<usize>>,
     blocked: Vec<bool>,
@@ -1307,9 +1221,6 @@ struct Undo {
     graph: Feedthrough,
 }
 
-/// The exclusive borrow pins topology, modes and offsets. To edit any of
-/// them, drop the boundary and prepare a new one. A checked fallback is
-/// explicit and cannot be mistaken for admission to a bounded step.
 pub struct PreparedBoundary<'a> {
     master: &'a mut Master,
     inputs: Vec<(DomainId, PortId)>,
@@ -1448,41 +1359,23 @@ impl PreparedBoundary<'_> {
     }
 }
 
-/// What an evaluator's state map is to the kernel: bytes it supplies and reads back. The kernel
-/// deliberately cannot read it — it has no schema for these bytes, never inspects or rewrites
-/// them and never decides from them. Phase, stored charge and energy are words only the
-/// evaluator beside them knows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StateMap(pub Vec<u8>);
 
-/// How a model switch ended. An outcome, not a flag: a refusal names itself, and says whether the
-/// previous owner is still in place or the group had to stop.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Handover {
-    /// Ownership moved, once, at `at`. Every result from a generation before `generation` is a
-    /// late result from an owner that no longer owns the work.
     Transferred { at: Stamp, generation: u64 },
-    /// Nothing moved and the last valid owner is still running.
     KeptPrevious { reason: Refusal },
-    /// Nothing moved and no valid owner was left, so every domain of the affected group is
-    /// paused: its clock stands still and it is not due.
     Paused { reason: Refusal },
 }
 
-/// Inputs one switch may settle at its accepted time, and domains one group may hold.
 pub const MAX_TRANSACTION_INPUTS: usize = 4_096;
 
-/// One model switch over a group of domains, as a transaction (see the module's "A model switch
-/// is one of them"). Hold it for the length of the switch: the exclusive borrow is what keeps
-/// anything else from advancing the master between settling the due inputs and transferring
-/// ownership.
 pub struct Transaction<'a> {
     master: &'a mut Master,
-    /// Every domain the switch affects, in the order given. These pause together.
     group: Vec<DomainId>,
     owner: Option<DomainId>,
     generation: u64,
-    /// Due inputs staged for the accepted time, in the order they were staged.
     staged: Vec<Input>,
     state: Option<StateMap>,
     at: Option<Stamp>,
@@ -1504,9 +1397,6 @@ impl std::fmt::Debug for Transaction<'_> {
 }
 
 impl Master {
-    /// Begins a model switch over `group`, whose work `owner` holds now (`None`: nobody holds it
-    /// yet, so there is no previous owner to fall back on). Refused: a group that is too large,
-    /// a domain that is not the master's, and an owner outside its own group.
     pub fn begin_handover(
         &mut self,
         group: Vec<DomainId>,
@@ -1545,40 +1435,30 @@ impl Master {
 }
 
 impl Transaction<'_> {
-    /// The domain that holds the work now.
     pub fn owner(&self) -> Option<DomainId> {
         self.owner
     }
 
-    /// The owner's generation. It rises by one at every transfer, so a result carrying an older
-    /// one is late.
     pub fn generation(&self) -> u64 {
         self.generation
     }
 
-    /// The state map the last transfer carried, unread.
     pub fn state(&self) -> Option<&StateMap> {
         self.state.as_ref()
     }
 
-    /// Late results refused since the switch began.
     pub fn rejected(&self) -> u64 {
         self.rejected
     }
 
-    /// Events the last transfer settled at its accepted time. An event exactly at the switch is
-    /// among them, once.
     pub fn settled(&self) -> u32 {
         self.settled
     }
 
-    /// The due inputs staged for the accepted time, in the order they were staged.
     pub fn staged(&self) -> &[Input] {
         &self.staged
     }
 
-    /// Stages a due input to settle at the accepted time, before the swap. Refused: a full
-    /// stage, a second writer of one port, and an input the master would not take.
     pub fn stage(&mut self, input: Input) -> Result<(), Refusal> {
         if self.staged.len() >= MAX_TRANSACTION_INPUTS {
             return Err(Refusal::Full {
@@ -1606,14 +1486,6 @@ impl Transaction<'_> {
         Ok(())
     }
 
-    /// Transfers the group's work to domain `to` at `at`, carrying `state` for the new owner's
-    /// evaluator to read.
-    ///
-    /// Settles the staged inputs first, in one deterministic order (by domain, then port, then
-    /// the order they were staged), so an event exactly at the switch is delivered once and
-    /// before anything moves. Then ownership moves once: the previous owner is paused, which
-    /// retires the jobs and timers it had pending, and its generation is spent, so
-    /// [`Transaction::offer`] refuses anything it produces afterwards.
     pub fn handover(&mut self, at: Stamp, to: DomainId, state: Option<StateMap>) -> Handover {
         if !self.group.contains(&to) {
             return self.refuse(Refusal::UnknownName(format!("domain {to} of this group")));
@@ -1651,8 +1523,6 @@ impl Transaction<'_> {
         }
     }
 
-    /// Cancels a prepared switch. The last valid owner stays in place when there is one,
-    /// otherwise the affected group pauses. The staged inputs are dropped unsettled.
     pub fn cancel(&mut self) -> Handover {
         self.staged.clear();
         let at = self.master.now;
@@ -1662,9 +1532,6 @@ impl Transaction<'_> {
         })
     }
 
-    /// A result the owner of the work produces, delivered to the master. Accepted only from the
-    /// current owner at the current generation: a result from the model a switch replaced is
-    /// late, refused by generation and counted in [`Transaction::rejected`].
     pub fn offer(
         &mut self,
         from: DomainId,
@@ -1687,7 +1554,6 @@ impl Transaction<'_> {
             })
     }
 
-    /// Nothing moved: keep the last valid owner when it is still running, else stop the group.
     fn refuse(&mut self, reason: Refusal) -> Handover {
         if let Some(owner) = self.owner
             && self.master.mode(owner) == Some(Mode::Running)

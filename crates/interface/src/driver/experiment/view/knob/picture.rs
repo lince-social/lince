@@ -1,6 +1,3 @@
-//! Orthographic view of a knurled cylinder, its collar and fixed index ring.
-//! Project and pick against the same shaft at an elevation of asin(0.8).
-//! All stationary lighting and intersections are precomputed once.
 use std::f32::consts::{PI, TAU};
 use std::sync::LazyLock;
 pub(super) const W: u32 = 320;

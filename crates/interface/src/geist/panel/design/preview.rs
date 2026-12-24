@@ -1,5 +1,3 @@
-//! Local preview only. The Cell's design owner still performs Capture and
-//! the independent durable review. Neither uses this drawing as evidence.
 use super::*;
 use crate::geist::design::WorkspacePreview;
 

@@ -1,5 +1,3 @@
-//! Publication approvals and consent to disclose personal identities.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

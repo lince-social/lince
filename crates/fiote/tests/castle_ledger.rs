@@ -1,30 +1,13 @@
-//! Nothing left behind (institute/trails/final/design/30-Direction.md, F4 and "Where everything goes"):
-//! every Fiote request, connection request and voice or speech operation has a home in the new
-//! Castle, or the reason none sends it. A request added without a line here fails, and so does a
-//! line whose control no longer exists in the Castle's source.
-//!
-//! The requests are the keys of `fiote::communication::requests::arguments()`, read when the test
-//! runs, so the test lives where requests are added. The controls are looked for in the source of
-//! the Fiote Castle, Boards (the conversation and composer) and the media components (dictation),
-//! read when the test runs: moving a control to another file keeps the test passing and removing
-//! it does not.
 use std::{collections::BTreeSet, fs, path::Path};
 
-/// Where a request is sent from.
 enum Home {
-    /// A control sends it: its name as the source spells it, and where it is.
     Control(&'static str, &'static str),
-    /// A control whose name comes from data (an agent program's option or sign-in method): what
-    /// names it, and where. Its request must be named in the Castle's source.
     Named(&'static str, &'static str),
-    /// A run started by a control sends it while it lives: that control, and when.
     Run(&'static str, &'static str),
-    /// No control sends it: why.
     Nothing(&'static str),
 }
 use Home::*;
 
-/// One line per request, `family.Key`, in the order of `requests::arguments()`.
 const LEDGER: &[(&str, Home)] = &[
     (
         "fiote.Connections",
@@ -596,14 +579,12 @@ const LEDGER: &[(&str, Home)] = &[
     ),
 ];
 
-/// The repository's `crates` folder.
 fn crates() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("crates/fiote sits in crates")
 }
 
-/// Every `.rs` file under `dir`, read and joined.
 fn source(dir: &Path, out: &mut String) {
     let mut entries: Vec<_> = fs::read_dir(dir)
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
@@ -623,8 +604,6 @@ fn source(dir: &Path, out: &mut String) {
     }
 }
 
-/// The source of the controls: the Fiote Castle, Boards' conversation and composer, and the
-/// media components' dictation.
 fn controls() -> String {
     let mut all = String::new();
     for dir in ["fiote-castle/src", "boards/src", "media-components/src"] {
@@ -633,7 +612,6 @@ fn controls() -> String {
     all
 }
 
-/// Every request `arguments()` names, as `family.Key`.
 fn requests() -> BTreeSet<String> {
     let all = fiote::communication::requests::arguments();
     let families = all

@@ -1,8 +1,3 @@
-//! An authored study, its captured source, and its immutable last result are separate settings.
-//! Workers run only on user demand. Cancellation fences late answers, including after item removal.
-//! Every study of this kind shares one bounded worker: a run is admitted on it when asked for, or
-//! refused with the reason; waiting on it holds no Content job thread ([`crate::study_waiter`]).
-//! Asking again on the same placement supersedes the run going.
 use crate::study_waiter::controls::{StudyControls, read};
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -26,8 +21,6 @@ use std::{
     time::Duration,
 };
 const CAP: usize = 512 * 1024;
-/// One local CPU core, 128 MiB, four tasks and 40 s wall time: one job at a time for every study
-/// of this kind together.
 const LIMITS: Limits = Limits {
     memory: 128 * MIB,
     cores: 1,
@@ -38,18 +31,14 @@ fn capacity() -> &'static Budget {
     static CAPACITY: OnceLock<Budget> = OnceLock::new();
     CAPACITY.get_or_init(|| Budget::new(LIMITS.memory, LIMITS.cores))
 }
-/// This kind's worker allowance, taken for one run (or held by the Laboratory's allowance bench),
-/// or why not.
 pub(crate) fn hold() -> Result<Lease, String> {
     capacity().reserve(&LIMITS).map_err(|e| e.to_string())
 }
 struct State {
-    /// The conditions and file of a run superseding the one going.
     runs: crate::study_waiter::Runs<(String, String)>,
     input: String,
     file: String,
     result: String,
-    /// Only the input actually used by the last successful worker.
     accepted: Option<[String; 2]>,
 }
 
@@ -267,9 +256,6 @@ pub(crate) fn open(
         }),
     );
 }
-/// Admits a run on this kind's worker (or shows why not) and waits for it off the Content job
-/// threads; when it ends, its result is shown unless it was superseded or stopped, and a run that
-/// superseded it starts.
 fn start(
     w: &mut World,
     p: &'static Profile,

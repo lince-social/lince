@@ -1,23 +1,3 @@
-//! The Dimensioned solid Castle: a part editor whose saved state is a native part — an ordered
-//! feature history (`ailuros.features/1`, the setting `part.features`) — not one bracket sketch.
-//!
-//! **Existing brackets migrate.** A Dimensioned solid saved before parts existed holds only its
-//! accepted bracket (`bracket.solid`); opening it turns that bracket into an editable part
-//! ([`bracket_history::carrier`]), lofted, rounded and shelled ones included, and saves the part
-//! from then on. A new one starts as the default bracket's part.
-//!
-//! **The analytic bracket stays the independent reference.** The bracket fields and `Accept
-//! solid` write onto the part's own features without renumbering them ([`bracket_history::follow`])
-//! and run the analytic bracket worker; the change is kept only when the part's rebuilt volume is
-//! the analytic bracket's. `Apply feature edit` edits any parameter of any feature, or a named
-//! dimension (`2/depth_mm=48 mm`, `width_mm=100`), previewed first: while the part still reads as a
-//! bracket the analytic bracket is rebuilt and compared again; once the edit takes it out of the
-//! family, `Part features` says it has no analytic reference and the IFC bracket export, which
-//! writes brackets only, is cleared.
-//!
-//! **The part's own feature sequence.** `Approve part worker · its features` rebuilds the saved
-//! part feature by feature in confined workers ([`bracket_history::PartRebuild`]), from the
-//! latest checkpoint its previous run left.
 mod ifc;
 mod review;
 use crate::store::{ComponentKinds, Entry};
@@ -120,23 +100,15 @@ fn describe(s: &Solid) -> String {
         s.triangles.len()
     )
 }
-/// The setting holding the part's feature history.
 const PART: &str = "part.features";
-/// 04's absolute volume limit between the part and the analytic bracket.
 const VOLUME_MM3: f64 = 0.01;
 
-/// The part a Dimensioned solid opens with.
 struct Opened {
-    /// The part's file. A saved one is kept byte for byte, even unreadable, until an edit
-    /// replaces it; empty only when not even the default bracket became a part.
     file: Vec<u8>,
-    /// The analytic bracket accepted for this part, while the part still is that bracket.
     reference: Option<Solid>,
     note: String,
 }
 
-/// Reads a Dimensioned solid's settings: its saved part, or else its saved bracket migrated to an
-/// editable part, or else the default bracket's part.
 fn opened(settings: &[(Text, Value)]) -> Opened {
     let bytes = |key: &str| {
         settings.iter().find_map(|(k, v)| match v {
@@ -185,7 +157,6 @@ fn opened(settings: &[(Text, Value)]) -> Opened {
     }
 }
 
-/// The part as `Part features` reads it: its volume, its features and its analytic reference.
 fn part_text(history: &part::History) -> String {
     let built = match part::rebuild(history) {
         Ok(built) => built,
@@ -235,7 +206,6 @@ fn part_text(history: &part::History) -> String {
     )
 }
 
-/// The analytic bracket and the part agree, or why they do not.
 fn agree(history: &part::History, solid: &Solid) -> Result<(), String> {
     let built = part::rebuild(history).map_err(|f| part::describe(&f))?;
     if (built.solid.volume_mm3 - solid.exact_mm3).abs() > VOLUME_MM3 {
@@ -249,12 +219,10 @@ fn agree(history: &part::History, solid: &Solid) -> Result<(), String> {
     Ok(())
 }
 
-/// What the editor keeps of its part and its analytic reference, saved together.
 #[derive(Clone)]
 struct Held {
     file: Rc<RefCell<Vec<u8>>>,
     accepted: Rc<RefCell<Option<Solid>>>,
-    /// What `Part features` last said, so a redrawn panel says it again.
     note: Rc<RefCell<String>>,
 }
 
@@ -263,7 +231,6 @@ impl Held {
         part::from_json(&self.file.borrow())
             .map_err(|e| format!("the saved part cannot be read: {e}"))
     }
-    /// Keeps `history` as the part and `reference` as its analytic bracket.
     fn commit(&self, history: &part::History, reference: Option<Solid>) -> String {
         *self.file.borrow_mut() = history.to_json();
         *self.accepted.borrow_mut() = reference;
@@ -325,7 +292,6 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
     );
 }
 
-/// The bracket a saved part file still is.
 fn file_sketch(file: &[u8]) -> Option<Sketch> {
     part::from_json(file)
         .ok()
@@ -506,9 +472,6 @@ fn controls(
     look::status(w, body, "Part features", move |w| w.get(part_status));
 }
 
-/// `Feature edit` and `Apply feature edit`: one parameter of one feature, or one named dimension,
-/// previewed on a copy of the part and kept only when the preview is acceptable and, while the
-/// part is a bracket, the analytic bracket rebuilt for it agrees.
 #[allow(clippy::too_many_arguments)]
 fn feature_edit(
     w: &mut World,
@@ -653,8 +616,6 @@ fn step_reader(w: &mut World, body: lince_content::rows::NodeIdx) {
     look::status(w, body, "STEP healing", move |w| w.get(result));
 }
 
-/// Separate from the accepted editor solid. No external kernel is selected on
-/// opening the editor. Each comparison requires a deliberate owner action.
 fn kernel_controls(
     w: &mut World,
     body: lince_content::rows::NodeIdx,
@@ -942,10 +903,6 @@ mod tests {
             .collect()
     }
 
-    /// A Dimensioned solid saved before parts existed opens as an editable part that rebuilds to
-    /// its bracket's analytic volume; saved as a part, it reopens as that part byte for byte; an
-    /// unreadable saved part is kept, never replaced by the bracket; an edit that takes the part
-    /// out of the bracket family leaves it without an analytic reference.
     #[test]
     fn a_saved_bracket_opens_as_an_editable_part() {
         let sketch = Sketch {

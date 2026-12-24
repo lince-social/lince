@@ -1,13 +1,3 @@
-//! Scheduled changes (K70–K85): one change, or a start and an end, at dates — after a duration, at
-//! a date with its offset, or at a local date in a time zone. Each saved boundary is also an
-//! ordinary rule in the table (K85).
-//!
-//! The schedules are a live list ([`SCHEDULES`], K71 changed): read while the panel is open,
-//! following the Cell's data, never while it is closed. Saving, cancelling and retrying are
-//! changes answered by their own receipts (K80 changed): nothing blocks the panel meanwhile.
-//! Resolving a local date is a question (K77 changed): a newer one drops the older answer. The
-//! editor's draft is kept with the castle and saved with it (K135).
-
 use super::{Kept as Castle, Panels, plain, say};
 use crate::actions::LifeAction;
 use crate::form::{self, Asked, Latest, Texts};
@@ -23,28 +13,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The live list of scheduled changes: one row per schedule, whose `life_data` is `{"name",
-/// "revision", "cancelled": bool, "boundaries": [{"uid", "purpose" ("once" | "start" | "end"),
-/// "at" (the date in UTC, RFC 3339, or null), "status", "reason", "rule" (the boundary's rule as
-/// Content's Record id, text, or null), "retry": bool}], "edit": the draft that edits it, or
-/// "edit_error": why it cannot be edited}`. One more row, without a name, carries `{"new": a new
-/// schedule's draft, "templates": [{"label", "text"}]}`: the Transfer consequences the acting
-/// Person may schedule (K78).
-///
-/// A draft is `{"uid", "revision", "name", "range": bool, "dates": [{"kind": "After" | "Instant" |
-/// "Local", "value", "timezone", "tzdb", "gap", "fold"}; 2], "consequences": [text; 2]}`; `tzdb` is
-/// the Cell's and is passed back as given.
 pub const SCHEDULES: &str = "karma.schedules";
-/// Saves the draft sent as the form (K79–K81).
 pub const SAVE: &str = "karma.save-schedule";
-/// Cancels the future changes of the schedule it is sent on, at `{"revision"}` (K83).
 pub const CANCEL: &str = "karma.cancel-schedule";
-/// Retries a failed or blocked boundary of the schedule it is sent on: `{"revision", "boundary"}`
-/// (the boundary's uid, K84).
 pub const RETRY: &str = "karma.retry-schedule";
-/// Which installed time-zone rules resolve a local date (K77): the form is `{"date", "timezone",
-/// "gap", "fold"}`; the answer is `{"choices": [{"label": "Use {UTC date} · timezone rules
-/// {version}", "date": the date as a draft's}]}`.
 pub const RESOLVE: &str = "karma.resolve-date";
 
 const KINDS: [&str; 3] = ["After", "Instant", "Local"];
@@ -59,9 +31,7 @@ const GAP_VALUES: [&str; 2] = ["pause", "shift-forward"];
 const FOLDS: [&str; 2] = ["Repeated time: first", "Repeated time: second"];
 const FOLD_VALUES: [&str; 2] = ["first", "second"];
 const NOTE: &str = "Dates and outcomes stay saved when the forecast cache is rebuilt. Cancelling future work leaves the current quantity as it is.";
-/// The most Transfer templates offered per section (K78).
 const MAX_TEMPLATES: usize = 24;
-/// The form's texts: the name, then per section its date, its time zone and its consequence.
 const NAME: usize = 0;
 const fn date(i: usize) -> usize {
     1 + 3 * i
@@ -73,19 +43,13 @@ const fn consequence(i: usize) -> usize {
     3 + 3 * i
 }
 
-/// The choices of a resolved local date waiting to be picked: the section, what was asked (date,
-/// zone, gap, fold) and the Cell's answers.
 type Choices = (usize, [Arc<str>; 4], Rc<Vec<J>>);
 
 pub(super) struct Kept {
     pub(super) open: Signal<bool>,
     sub: SubId,
-    /// The editor is open.
     editing: Signal<bool>,
-    /// What the Cell gave of the draft being edited: its uid, revision, shape and each date's
-    /// time-zone rules.
     base: RefCell<J>,
-    /// Counts replacements of the draft, for what shows its shape.
     loaded: Signal<u32>,
     texts: Rc<Texts>,
     kinds: [Signal<usize>; 2],
@@ -131,14 +95,12 @@ impl Kept {
         k
     }
 
-    /// The open editor's draft, to save with the castle (K135).
     pub(super) fn saved(&self, w: &World) -> Option<Arc<str>> {
         w.peek(self.editing)
             .unwrap_or(false)
             .then(|| self.draft(w).to_string().into())
     }
 
-    /// Puts `draft` in the editor.
     fn load(&self, w: &mut World, draft: &J) {
         *self.base.borrow_mut() = draft.clone();
         self.texts.set(w, NAME, form::jstr(draft, "name"));
@@ -179,12 +141,10 @@ impl Kept {
         w.set(self.loaded, n.wrapping_add(1));
     }
 
-    /// Whether the draft is a start and an end.
     fn range(&self) -> bool {
         form::jbool(&self.base.borrow(), "range")
     }
 
-    /// The draft as the editor holds it now.
     fn draft(&self, w: &World) -> J {
         let base = self.base.borrow();
         let dates: Vec<J> = (0..2)
@@ -223,7 +183,6 @@ impl Kept {
     }
 }
 
-/// Whether a saved draft can be put back in the editor (K136): its texts within the editor's limits.
 fn valid(draft: &J) -> bool {
     let short = |v: Option<&J>, max: usize| v.and_then(J::as_str).is_some_and(|s| s.len() <= max);
     short(draft.get("name"), 256)
@@ -235,7 +194,6 @@ fn valid(draft: &J) -> bool {
         })
 }
 
-/// A schedule's line (K72): "{name} · revision {r}", " · cancelled" when it is.
 pub fn schedule_line(name: &str, revision: i64, cancelled: bool) -> String {
     format!(
         "{} · revision {revision}{}",
@@ -244,8 +202,6 @@ pub fn schedule_line(name: &str, revision: i64, cancelled: bool) -> String {
     )
 }
 
-/// A boundary's line (K73): "{once, start or end} · {date in UTC, or Unknown date} · {status}"
-/// with " · {reason}".
 pub fn boundary_line(b: &J) -> String {
     let purpose = b.get("purpose").and_then(J::as_str).unwrap_or("change");
     let at = b.get("at").and_then(J::as_str).unwrap_or("Unknown date");
@@ -266,7 +222,6 @@ fn frame(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// Sends a change of a schedule and says its refusal; `done` runs when it is accepted.
 fn send(
     w: &mut World,
     k: &Rc<Castle>,
@@ -287,7 +242,6 @@ fn send(
     });
 }
 
-/// The panel (K70), built while it is open.
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let k = cx.k.clone();
     let s = &k.schedules;
@@ -364,7 +318,6 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     });
 }
 
-/// One schedule with its boundaries.
 fn schedule(w: &mut World, list: NodeIdx, cx: &Rc<Panels>, r: &form::Row) {
     let k = &cx.k;
     let (id, revision, cancelled) = (r.id, r.revision, form::jbool(&r.data, "cancelled"));
@@ -452,7 +405,6 @@ fn schedule(w: &mut World, list: NodeIdx, cx: &Rc<Panels>, r: &form::Row) {
     }
 }
 
-/// The editor (K74): the name, a section per date, "Save schedule" and "Close editor".
 fn editor(
     w: &mut World,
     parent: NodeIdx,
@@ -510,8 +462,6 @@ fn editor(
     form::note(w, col, NOTE);
 }
 
-/// One date's section (K75–K78): how its date is given, the date, a local date's zone and
-/// choices, the consequence, and the Transfer templates.
 fn section(
     w: &mut World,
     parent: NodeIdx,
@@ -601,7 +551,6 @@ fn section(
     }
 }
 
-/// What a resolve asks: the section's date, zone, gap and fold as they are now.
 fn asked(w: &World, k: &Castle, i: usize) -> [Arc<str>; 4] {
     let s = &k.schedules;
     [
@@ -612,7 +561,6 @@ fn asked(w: &World, k: &Castle, i: usize) -> [Arc<str>; 4] {
     ]
 }
 
-/// "Resolve local date" (K77 changed): a question; one answer is applied, several are offered.
 fn resolve(w: &mut World, k: &Rc<Castle>, i: usize) {
     let what = asked(w, k, i);
     w.set(k.schedules.choices, None);
@@ -649,7 +597,6 @@ fn resolve(w: &mut World, k: &Rc<Castle>, i: usize) {
     });
 }
 
-/// Takes choice `n` of section `i`'s resolved dates (K77): refused when the date was edited since.
 fn pick(w: &mut World, k: &Rc<Castle>, i: usize, n: usize) {
     let s = &k.schedules;
     let Some((section, what, found)) = w.peek(s.choices).flatten() else {

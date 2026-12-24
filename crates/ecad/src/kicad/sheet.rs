@@ -1,12 +1,3 @@
-//! `.kicad_sch` schematics and the connected-terminal partition they define.
-//!
-//! The partition is built from pin anchors, junctions, labels and hierarchy, and
-//! is keyed by persistent pin identity — the symbol UUID plus the pin number —
-//! never by label text or by coordinates. A wire that touches a pin anchor
-//! connects; two wires that cross without a junction do not. Global labels with
-//! the same text join everywhere; local labels join only inside one sheet
-//! instance, so a module placed twice keeps distinct local nets while sharing a
-//! global supply.
 use crate::kicad::library_table::{LibraryTable, TableKind};
 use crate::kicad::project::{ProjectFile, SheetRef};
 use crate::kicad::sexpr::{Atom, Node, Rewrite, Source, Span};
@@ -23,28 +14,18 @@ use std::collections::{BTreeMap, BTreeSet};
 mod routes;
 pub use routes::WireRoutes;
 
-/// Maximum symbol instances on one sheet.
 pub const MAX_INSTANCES: usize = 8192;
-/// Maximum wire and bus segments on one sheet.
 pub const MAX_WIRES: usize = 65_536;
-/// Maximum labels on one sheet.
 pub const MAX_LABELS: usize = 16_384;
-/// Maximum depth of a sheet hierarchy.
 pub const MAX_SHEET_DEPTH: usize = 32;
 
-/// A terminal identity that survives renaming, moving and rerouting: the sheet
-/// instance path, the symbol UUID and the pin number.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PinId {
-    /// Sheet instance path. `/` is the root sheet.
     pub path: String,
-    /// UUID of the symbol instance, or of the sub-sheet for a sheet pin.
     pub symbol: String,
-    /// Pin number, or the port name for a sheet pin.
     pub number: String,
 }
 impl PinId {
-    /// A pin on the root sheet.
     pub fn root(symbol: &str, number: &str) -> Self {
         Self {
             path: "/".into(),
@@ -54,18 +35,13 @@ impl PinId {
     }
 }
 
-/// Which kind of label an item is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LabelKind {
-    /// `label`: joins only inside one sheet instance.
     Local,
-    /// `global_label`: joins across the whole design by text.
     Global,
-    /// `hierarchical_label`: joins to the matching pin of the parent's sheet symbol.
     Hierarchical,
 }
 impl LabelKind {
-    /// The KiCad head symbol for this kind of label.
     pub fn head(self) -> &'static str {
         match self {
             Self::Local => "label",
@@ -73,7 +49,6 @@ impl LabelKind {
             Self::Hierarchical => "hierarchical_label",
         }
     }
-    /// Read a KiCad head symbol.
     pub fn parse(head: &str) -> Option<Self> {
         match head {
             "label" => Some(Self::Local),
@@ -84,40 +59,24 @@ impl LabelKind {
     }
 }
 
-/// A placed symbol.
 #[derive(Clone, Debug)]
 pub struct SymbolInstance {
-    /// `lib_id`, for example `Ailuros:R_Test`.
     pub lib_id: String,
-    /// Stable identity.
     pub uuid: String,
-    /// `Reference` property, for example `R1`.
     pub reference: String,
-    /// `Value` property.
     pub value: String,
-    /// `Footprint` property, when assigned.
     pub footprint: Option<String>,
-    /// Which unit of a multi-unit symbol.
     pub unit: u32,
-    /// Placement anchor in sheet nanometres.
     pub at: Point,
-    /// Placement rotation in millidegrees. KiCad allows quarter turns only here.
     pub rotation_mdeg: i32,
-    /// `x` or `y` when the placement is mirrored.
     pub mirror: Option<String>,
-    /// Every property in file order.
     pub properties: Vec<Property>,
-    /// Per-pin UUIDs the sheet assigns, keyed by pin number.
     pub pin_uuids: BTreeMap<String, String>,
-    /// The `instances` block, which maps a sheet path to a reference and unit.
     pub instances: Vec<InstancePath>,
-    /// Pre-order index of the `(symbol ...)` node.
     pub node: usize,
 }
 
 impl SymbolInstance {
-    /// An order selected by a guarded substitution. A partial pair must
-    /// not silently revert the bill of materials to the footprint label.
     pub fn component_order(&self) -> Result<Option<(&str, &str)>> {
         let mut record = None;
         let mut code = None;
@@ -139,165 +98,102 @@ impl SymbolInstance {
     }
 }
 
-/// One entry of a symbol's `instances` block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InstancePath {
-    /// Project name.
     pub project: String,
-    /// Sheet instance path, for example `/<root-uuid>`.
     pub path: String,
-    /// Reference designator in that instance.
     pub reference: String,
-    /// Unit in that instance.
     pub unit: u32,
 }
 
-/// A wire or bus segment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WireSeg {
-    /// First endpoint.
     pub a: Point,
-    /// Second endpoint.
     pub b: Point,
-    /// Stable identity.
     pub uuid: String,
-    /// True for a `bus`, false for a `wire`.
     pub bus: bool,
-    /// Pre-order index of the node.
     pub node: usize,
 }
 
-/// A junction dot, which joins everything whose geometry passes through it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Junction {
-    /// Position.
     pub at: Point,
-    /// Stable identity.
     pub uuid: String,
-    /// Pre-order index of the node.
     pub node: usize,
 }
 
-/// A label of any kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LabelItem {
-    /// Label text, which names a net but never identifies a terminal.
     pub text: String,
-    /// Anchor point.
     pub at: Point,
-    /// Rotation in millidegrees.
     pub rotation_mdeg: i32,
-    /// Which kind of label.
     pub kind: LabelKind,
-    /// Stable identity.
     pub uuid: String,
-    /// Pre-order index of the node.
     pub node: usize,
 }
 
-/// A deliberately unconnected terminal marker.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoConnect {
-    /// Position.
     pub at: Point,
-    /// Stable identity.
     pub uuid: String,
-    /// Pre-order index of the node.
     pub node: usize,
 }
 
-/// A port on a sub-sheet symbol.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetPort {
-    /// Port name, which must match a hierarchical label in the child sheet.
     pub name: String,
-    /// Electrical role.
     pub electrical: ElectricalType,
-    /// Anchor in the parent sheet's nanometres.
     pub at: Point,
-    /// Rotation in millidegrees.
     pub rotation_mdeg: i32,
-    /// Stable identity.
     pub uuid: String,
-    /// Pre-order index of the node.
     pub node: usize,
 }
 
-/// A placed sub-sheet.
 #[derive(Clone, Debug)]
 pub struct SubSheet {
-    /// Stable identity. This is the component of the child's instance path.
     pub uuid: String,
-    /// Anchor in sheet nanometres.
     pub at: Point,
-    /// Width and height in nanometres.
     pub size: Point,
-    /// `Sheetname` property.
     pub name: String,
-    /// `Sheetfile` property: the child `.kicad_sch` by relative path.
     pub file: String,
-    /// Ports.
     pub ports: Vec<SheetPort>,
-    /// Pre-order index of the `(sheet ...)` node.
     pub node: usize,
 }
 
-/// One entry of the sheet's `sheet_instances` block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetInstance {
-    /// Sheet instance path.
     pub path: String,
-    /// Page number as written.
     pub page: String,
-    /// Pre-order index of the node.
     pub node: usize,
 }
 
-/// The connected-terminal partition of a design.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SheetGraph {
-    /// Connected terminals, one set per electrical group, ordered by their
-    /// smallest terminal identity.
     pub groups: Vec<BTreeSet<PinId>>,
-    /// Group index to net name, for groups a label names.
     pub names: BTreeMap<usize, String>,
-    /// Group index to every net name its labels give it, one entry per label text, never joined:
-    /// a global label by its own text, a local or hierarchical label qualified by its
-    /// sheet instance path (`/FB` on the root sheet or `/<sheet-uuid>/FB` below it).
-    /// A local `FB` and a global `FB` must stay distinct even on the root sheet.
     pub net_names: BTreeMap<usize, BTreeSet<String>>,
-    /// Terminals that touch no wire and carry no label.
     pub dangling: Vec<PinId>,
-    /// Visible terminals with only their own hidden pads at the same
-    /// anchor. Keep those pads joined for netlist and footprint parity.
     pub unwired_stacks: Vec<PinId>,
-    /// Terminals marked deliberately unconnected.
     pub open: Vec<PinId>,
 }
 impl SheetGraph {
-    /// The group holding a terminal.
     pub fn group_of(&self, pin: &PinId) -> Option<usize> {
         self.groups.iter().position(|g| g.contains(pin))
     }
-    /// The net name of a terminal.
     pub fn name_of(&self, pin: &PinId) -> Option<&str> {
         self.names.get(&self.group_of(pin)?).map(String::as_str)
     }
-    /// Logical terminals with no connection to another terminal. A stack
-    /// can have several physical pads and still be one unwired pin.
     pub fn not_connected(&self) -> impl Iterator<Item = &PinId> {
         self.dangling
             .iter()
             .chain(&self.unwired_stacks)
             .chain(self.groups.iter().filter(|net| net.len() == 1).flatten())
     }
-    /// Total connected terminals.
     pub fn terminals(&self) -> usize {
         self.groups.iter().map(BTreeSet::len).sum()
     }
 }
 
-/// A parsed `.kicad_sch`.
 #[derive(Clone, Debug)]
 pub struct SheetFile {
     source: Source,
@@ -317,7 +213,6 @@ pub struct SheetFile {
 }
 
 impl SheetFile {
-    /// Parse a schematic.
     pub fn parse(file: &str, bytes: &[u8]) -> Result<Self> {
         let source = Source::parse(file, bytes)?;
         if source.kind() != "kicad_sch" {
@@ -483,79 +378,60 @@ impl SheetFile {
         })
     }
 
-    /// The parsed source.
     pub fn source(&self) -> &Source {
         &self.source
     }
-    /// The bytes to save.
     pub fn bytes(&self) -> &[u8] {
         self.source.bytes()
     }
-    /// Declared format version.
     pub fn version(&self) -> u32 {
         self.version
     }
-    /// Declared generator.
     pub fn generator(&self) -> Option<&str> {
         self.generator.as_deref()
     }
-    /// False when the file is newer than this codec.
     pub fn writable(&self) -> bool {
         self.writable
     }
-    /// The sheet's own UUID.
     pub fn uuid(&self) -> &str {
         &self.uuid
     }
-    /// Paper size.
     pub fn paper(&self) -> Option<&str> {
         self.paper.as_deref()
     }
-    /// Embedded symbol definitions.
     pub fn lib_symbols(&self) -> &[Symbol] {
         &self.lib_symbols
     }
-    /// Placed symbols.
     pub fn symbols(&self) -> &[SymbolInstance] {
         &self.symbols
     }
-    /// Wire and bus segments.
     pub fn wires(&self) -> &[WireSeg] {
         &self.wires
     }
-    /// Junction dots.
     pub fn junctions(&self) -> &[Junction] {
         &self.junctions
     }
-    /// Labels of every kind.
     pub fn labels(&self) -> &[LabelItem] {
         &self.labels
     }
-    /// Deliberately unconnected markers.
     pub fn no_connects(&self) -> &[NoConnect] {
         &self.no_connects
     }
-    /// Placed sub-sheets.
     pub fn sheets(&self) -> &[SubSheet] {
         &self.sheets
     }
-    /// The `sheet_instances` block.
     pub fn sheet_instances(&self) -> &[SheetInstance] {
         &self.sheet_instances
     }
-    /// A placed symbol by UUID.
     pub fn symbol_by_uuid(&self, uuid: &str) -> Option<&SymbolInstance> {
         self.symbols.iter().find(|s| s.uuid == uuid)
     }
-    /// A placed symbol by reference designator.
     pub fn symbol_by_reference(&self, reference: &str) -> Option<&SymbolInstance> {
         self.symbols.iter().find(|s| s.reference == reference)
     }
-    /// The reference designator of a symbol UUID, for display only.
     pub fn reference_of(&self, uuid: &str) -> Option<&str> {
         self.symbol_by_uuid(uuid).map(|s| s.reference.as_str())
     }
-    /// `Reference.Pin` for a terminal, which is how a person reads it.
     pub fn display(&self, pin: &PinId) -> String {
         match self.reference_of(&pin.symbol) {
             Some(reference) => format!("{reference}.{}", pin.number),
@@ -563,9 +439,6 @@ impl SheetFile {
         }
     }
 
-    /// Where terminal `reference`.`number` connects on this sheet, in sheet nanometres: the pin
-    /// anchor a wire or a label must end on to join it. Every unit placed under `reference` is
-    /// searched, so a pin of a split symbol is found on the unit that draws it.
     pub fn terminal_at(&self, reference: &str, number: &str) -> Result<Point> {
         let mut placed = false;
         for symbol in self.symbols.iter().filter(|s| s.reference == reference) {
@@ -585,8 +458,6 @@ impl SheetFile {
         })
     }
 
-    /// The pin anchors of one placed symbol, in sheet nanometres, with the
-    /// electrical role each pin declares.
     pub fn pin_anchors(
         &self,
         instance: &SymbolInstance,
@@ -624,16 +495,12 @@ impl SheetFile {
         Ok(out)
     }
 
-    /// The connected-terminal partition of this sheet alone, treating it as the
-    /// root. Use [`flatten`] for a hierarchy.
     pub fn graph(&self) -> Result<SheetGraph> {
         let mut builder = GraphBuilder::default();
         self.contribute(&mut builder, "/")?;
         Ok(builder.finish())
     }
 
-    /// Add this sheet's terminals and connections to a design-wide builder at one
-    /// sheet instance path.
     fn contribute(&self, builder: &mut GraphBuilder, path: &str) -> Result<()> {
         for instance in &self.symbols {
             let definition = self.lib_symbols.iter().find(|s| s.name == instance.lib_id);
@@ -689,9 +556,6 @@ impl SheetFile {
         Ok(())
     }
 
-    /// Electrical membership of geometric sites, including wire ends,
-    /// labels and junctions. Extraction uses exactly the same crossing rule
-    /// as the flattened graph. No probe introduces a new site.
     pub(crate) fn site_pins(&self)->Result<BTreeMap<Point,std::sync::Arc<BTreeSet<PinId>>>>{
         let mut b=GraphBuilder::default();
         self.contribute(&mut b,"/")?;
@@ -708,7 +572,6 @@ impl SheetFile {
         Ok(out)
     }
 
-    /// Remove a wire by UUID. The partition changes; nothing else does.
     pub fn remove_wire(&mut self, uuid: &str) -> Result<()> {
         let wire = self
             .wires
@@ -720,7 +583,6 @@ impl SheetFile {
         self.reload()
     }
 
-    /// Add a wire between two points.
     pub fn add_wire(&mut self, a: Point, b: Point, uuid: &str) -> Result<()> {
         if !is_uuid(uuid) {
             return Err(format!(
@@ -749,7 +611,6 @@ impl SheetFile {
     }
 }
 
-/// The `(wire ...)` node for a segment.
 pub fn wire_node(a: Point, b: Point, uuid: &str) -> Node {
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
     Node::list(
@@ -774,7 +635,6 @@ pub fn wire_node(a: Point, b: Point, uuid: &str) -> Node {
     )
 }
 
-/// The `(junction ...)` node for a dot.
 pub fn junction_node(at: Point, uuid: &str) -> Node {
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
     Node::list(
@@ -796,41 +656,20 @@ pub fn junction_node(at: Point, uuid: &str) -> Node {
     )
 }
 
-/// A symbol instance to author onto a sheet. The fields are everything the
-/// `(symbol ...)` form needs that the sheet cannot supply on its own; `project`
-/// and `path` come from the sheet being written into, so the `(instances ...)`
-/// entry names the same sheet instance the existing placements do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlacedSymbol {
-    /// `lib_id`, which must name a definition in the sheet's `lib_symbols`.
     pub lib_id: String,
-    /// Reference designator.
     pub reference: String,
-    /// Value text.
     pub value: String,
-    /// Placement anchor in sheet nanometres.
     pub at: Point,
-    /// Placement rotation in millidegrees. Quarter turns only.
     pub rotation_mdeg: i32,
-    /// Which unit of a multi-unit symbol.
     pub unit: u8,
-    /// The footprint the library definition names (`Nickname:Name`), written as the instance's
-    /// hidden `Footprint` property as KiCad copies it on placement; `None` when it names none.
     pub footprint: Option<String>,
-    /// Fresh identity.
     pub uuid: String,
-    /// Project name for the `(instances ...)` entry.
     pub project: String,
-    /// Sheet instance path for the `(instances ...)` entry.
     pub path: String,
 }
 
-/// The `(symbol ...)` instance node, in the field order the reference sheet uses:
-/// `lib_id`, `at`, `unit`, `uuid`, the `Reference` and `Value` properties, the hidden
-/// `Footprint` property when the definition names one, then `instances`. Per-pin
-/// `(pin ...)` entries are deliberately omitted — the pin anchors come from
-/// `lib_symbols`, and KiCad assigns those identities itself on its next save rather
-/// than this codec inventing them.
 pub fn symbol_node(placed: &PlacedSymbol) -> Node {
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
     let angle = Node::Atom(Atom::number(mdeg_to_deg(placed.rotation_mdeg)));
@@ -922,9 +761,6 @@ pub fn symbol_node(placed: &PlacedSymbol) -> Node {
     )
 }
 
-/// The label node for any of the three kinds, in the field order the reference
-/// sheet uses. A label turned to face left is justified right, which is how the
-/// reference writes its two ends of the same net.
 pub fn label_node(kind: LabelKind, text: &str, at: Point, rotation_mdeg: i32, uuid: &str) -> Node {
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
     let justify = match rotation_mdeg.rem_euclid(360_000) {
@@ -959,8 +795,6 @@ pub fn label_node(kind: LabelKind, text: &str, at: Point, rotation_mdeg: i32, uu
     Node::list(kind.head(), fields)
 }
 
-/// Refuse a sheet placement angle that is not a quarter turn, naming the angle
-/// rather than rounding it. The schematic format admits no other orientation.
 pub fn quarter_turn(rotation_mdeg: i32, whence: &str, what: &str) -> Result<i32> {
     let normalised = rotation_mdeg.rem_euclid(360_000);
     match normalised {
@@ -972,22 +806,14 @@ pub fn quarter_turn(rotation_mdeg: i32, whence: &str, what: &str) -> Result<i32>
     }
 }
 
-/// The placement transform from symbol-local to sheet coordinates. KiCad's
-/// library frame has Y upwards and the sheet has Y downwards, which is why the
-/// identity placement already negates Y.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Transform {
-    /// Row one, column one.
     pub x1: i64,
-    /// Row one, column two.
     pub y1: i64,
-    /// Row two, column one.
     pub x2: i64,
-    /// Row two, column two.
     pub y2: i64,
 }
 impl Transform {
-    /// The transform for a quarter-turn rotation and an optional mirror.
     pub fn of(rotation_mdeg: i32, mirror: Option<&str>, whence: &str) -> Result<Self> {
         let base = match quarter_turn(rotation_mdeg, whence, "symbol placement")? {
             0 => Self {
@@ -1046,7 +872,6 @@ impl Transform {
             y2: flip.x2 * base.y1 + flip.y2 * base.y2,
         })
     }
-    /// Apply the transform to a symbol-local point.
     pub fn apply(&self, point: Point) -> Point {
         [
             self.x1 * point[0] + self.y1 * point[1],
@@ -1127,7 +952,6 @@ impl GraphBuilder {
         let site = self.site(scope, at);
         self.no_connect.insert(site);
     }
-    /// Join a parent sheet port to the hierarchical labels of its child instance.
     fn bind_port(&mut self, parent_scope: &str, port: Point, child_scope: &str, name: &str) {
         let site = self.site(parent_scope, port);
         let members = self
@@ -1268,8 +1092,6 @@ impl GraphBuilder {
     }
 }
 
-/// Whether `p` lies on the closed segment `a`-`b`. Integer arithmetic in `i128`,
-/// so no rounding decides a connection.
 pub(super) fn on_segment(a: Point, b: Point, p: Point) -> bool {
     let cross = (i128::from(b[0] - a[0])) * (i128::from(p[1] - a[1]))
         - (i128::from(b[1] - a[1])) * (i128::from(p[0] - a[0]));
@@ -1285,9 +1107,6 @@ pub(super) fn on_segment(a: Point, b: Point, p: Point) -> bool {
     dot <= length
 }
 
-/// Flatten a hierarchy into one partition. Local labels are namespaced by sheet
-/// instance path; global labels stay shared. `files` is keyed by the relative
-/// path each `Sheetfile` property names, and `root` is the entry sheet.
 pub fn flatten(files: &BTreeMap<String, SheetFile>, root: &str) -> Result<SheetGraph> {
     let mut builder = GraphBuilder::default();
     let mut stack = vec![(root.to_string(), "/".to_string(), 0usize)];
@@ -1334,15 +1153,11 @@ pub fn flatten(files: &BTreeMap<String, SheetFile>, root: &str) -> Result<SheetG
     Ok(builder.finish())
 }
 
-/// A blank but valid project: one root sheet, project-local library tables and no
-/// board. Identities are fresh, so two blank projects never collide.
 pub fn blank(project: &str) -> (ProjectFile, SheetFile) {
     let mut ids = Identities::fresh();
     blank_seeded(project, &mut ids)
 }
 
-/// A blank project from an explicit identity source, which makes the authored
-/// bytes reproducible.
 pub fn blank_seeded(project: &str, ids: &mut Identities) -> (ProjectFile, SheetFile) {
     blank_root(project, ids.next())
 }
@@ -1361,14 +1176,10 @@ fn blank_root(project: &str, root: String) -> (ProjectFile, SheetFile) {
     (file, sheet)
 }
 
-/// Every file a blank project needs, keyed by project-relative path: the project,
-/// the root sheet and both library tables. No board.
 pub fn blank_files(project: &str, ids: &mut Identities) -> Result<BTreeMap<String, Vec<u8>>> {
     blank_files_for_root(project, &ids.next())
 }
 
-/// Reconstruct the exact empty editor seed with a known sheet identity.
-/// Comparing all five members protects even changes outside the drawn circuit.
 pub fn blank_files_for_root(project: &str, root: &str) -> Result<BTreeMap<String, Vec<u8>>> {
     if !crate::kicad::is_uuid(root) {
         return Err("A blank sheet needs a valid root UUID".into());
@@ -1396,8 +1207,6 @@ pub fn blank_files_for_root(project: &str, root: &str) -> Result<BTreeMap<String
     ]))
 }
 
-/// Open a new project for editing. The project metadata uses JSON. Only
-/// the sheet, symbol library and library tables accept S-expression edits.
 pub fn blank_sources(
     project: &str,
     ids: &mut Identities,
@@ -1591,7 +1400,6 @@ fn read_subsheet(source: &Source, index: usize) -> Result<SubSheet> {
     })
 }
 
-/// The span of a construct, for a read-only boundary report.
 pub fn span_of(source: &Source, node: usize) -> Option<Span> {
     source.span(node)
 }

@@ -1,19 +1,3 @@
-//! `Place in Workspace` as scene edits (01): every copy the room places is a real placement of
-//! one shared design revision in the session's scene, published through one guarded edit and
-//! saved in `assembly/scene.json`.
-//!
-//! **One design, many placements, no stock.** The copies share one definition: the room's when
-//! the scene still holds it, else the selection's when it names a definition the scene holds,
-//! else a new part definition defined in the same edit. Each copy is a placement of its own slot
-//! with no physical unit: cloning a design creates no physical stock. A copy's reference resolves
-//! in every view and after a reopen, because the placement it names is in the design.
-//!
-//! **A design alternative is a design of its own** (`Place new design`): a new part definition
-//! and one placement of it, so a host and the parts tried on it can be told apart.
-//!
-//! [`place_in`] is the whole edit on a bare [`Session`]; [`place_copies`] adds what the Castle
-//! shares (the room's definition, the selection and the staged contents it lists).
-
 use std::rc::Rc;
 
 use lince_ailuros_project::ProjectId;
@@ -24,12 +8,8 @@ use lince_scene::ids::{ObjectId, RevisionId, SlotId};
 
 use super::{Shared, project, refusal};
 
-/// What `Place in Workspace` is called in what it says.
 const WHAT: &str = "Place in Workspace";
 
-/// Places `count` copies of the room's design, named `name` when it is defined here, as one
-/// guarded scene edit. Returns the shared definition and the new placements, in order, or the
-/// refusal in a builder's words, with nothing placed.
 pub(crate) fn place_copies(
     shared: &Rc<Shared>,
     name: &str,
@@ -55,9 +35,6 @@ pub(crate) fn place_copies(
     Ok(placed)
 }
 
-/// Places `count` placements of `design`, or of a new part design named `name` when `design` is
-/// `None` or not in the scene, as one guarded scene edit of `session`. Returns the definition and
-/// the placements, in order; refused whole, with nothing placed.
 pub(crate) fn place_in(
     session: &mut Session,
     project: &ProjectId,
@@ -91,8 +68,6 @@ pub(crate) fn place_in(
     Ok((reference(ObjectKey::Definition(design))?, placed))
 }
 
-/// `Place new design`: a new part design named `name` and one placement of it, as one guarded
-/// scene edit. A design alternative is a design of its own, never a copy's private state.
 pub(crate) fn place_design(shared: &Rc<Shared>, name: &str) -> Result<SlotId, String> {
     let (design, define) = new_design(name);
     let slot = SlotId::generate();
@@ -109,13 +84,10 @@ pub(crate) fn place_design(shared: &Rc<Shared>, name: &str) -> Result<SlotId, St
     Ok(slot)
 }
 
-/// Placement `n` of the design, counted from 1 in the order of their identities: the number the
-/// Castle's placement fields take.
 pub(crate) fn nth(doc: &Document, n: usize) -> Option<SlotId> {
     doc.placements.keys().nth(n.checked_sub(1)?).copied()
 }
 
-/// The placement `typed` names: a placement number, or the name of a design placed exactly once.
 pub(crate) fn find(doc: &Document, typed: &str) -> Result<SlotId, String> {
     let typed = typed.trim();
     if let Ok(n) = typed.parse::<usize>() {
@@ -146,7 +118,6 @@ pub(crate) fn find(doc: &Document, typed: &str) -> Result<SlotId, String> {
     }
 }
 
-/// A placement as the Castle names it: its number and its design's name.
 pub(crate) fn name_of(doc: &Document, slot: SlotId) -> String {
     let design = doc
         .placements
@@ -159,7 +130,6 @@ pub(crate) fn name_of(doc: &Document, slot: SlotId) -> String {
     }
 }
 
-/// A new part design named `name`, and the op that defines it.
 fn new_design(name: &str) -> (RevisionId, DocOp) {
     let key = RevisionId::generate();
     let define = DocOp::Define {
@@ -177,8 +147,6 @@ fn new_design(name: &str) -> (RevisionId, DocOp) {
     (key, define)
 }
 
-/// Previews and applies `ops` as one guarded scene edit of `session`, or says why nothing
-/// changed.
 fn publish(session: &mut Session, what: &str, ops: Vec<DocOp>) -> Result<(), String> {
     let preview = session
         .preview(&Edit::Scene(ops))
@@ -190,7 +158,6 @@ fn publish(session: &mut Session, what: &str, ops: Vec<DocOp>) -> Result<(), Str
     Ok(())
 }
 
-/// The staged contents every view of the session lists, read again after a scene edit.
 fn refresh(shared: &Shared) {
     *shared.work.contents.borrow_mut() = project::staged_contents(&shared.session.borrow());
 }
@@ -200,9 +167,6 @@ mod tests {
     use super::*;
     use lince_ailuros_project::session::Seed;
 
-    /// `place_in` on a bare session: a new design and two placements of it in one guarded edit;
-    /// two more of the same design in a second; a design the scene does not hold is replaced by a
-    /// new one named as asked; and nothing is placed when the edit is refused.
     #[test]
     fn place_in_places_real_placements_of_one_design() {
         let (mut session, opened) = Session::new_project("Room", Seed::Sheet).expect("a project");

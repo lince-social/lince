@@ -1,5 +1,3 @@
-//! Preview of settling one Transfer occurrence.
-
 use super::{
     application, status::effective_settlement_application, transfer_predicate_name,
     transfer_query_error, viewer::TransferViewer,

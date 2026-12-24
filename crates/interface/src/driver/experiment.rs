@@ -1,29 +1,3 @@
-//! Circuit experiments built from selected sources (Workspace stage 119; Ailuros 13, "Refactor
-//! `crates/interface/src/driver/experiment.rs` to build `lince-network-instruments` experiments
-//! from selected sources").
-//!
-//! | Module | Contents |
-//! | --- | --- |
-//! | [`circuit`] | [`compile`]: one selected implementation into one checked circuit, [`Mapping`] back to its terminals, and every [`Unsupported`] model at its own pins. Instruments bound to the chosen topology, and one authoritative solve |
-//! | [`recipe`] | [`Recipe`] (a source), [`Generated`] (a derived deck or graph) and [`Trace`] (a derived result bound to its read set), with [`Study::sources`] reporting each at the role it actually has |
-//! | [`reference`] | The independent ngspice comparison through `lince-worker`'s reviewed adapter, with its availability and its result as two separate pieces of state |
-//! | [`editable`] | [`Editable`]: the whole behaviour of the view with no `World` in it — the plan before anything starts, a loaded meter that changes the circuit once, a changed input that leaves the previous result stale and readable, and a cancelled run that adopts nothing |
-//! | [`view`] | Those controls mounted in the Ailuros Project Castle under the names of its contract |
-//! | [`checked`] | The session's own sheet as one [`checked::Checked`] circuit: the map between stable terminals and solver nodes both ways, every model with no equations reported at its pins, the design check on exactly what is solved, and the same parts fed to `lince-mixed-signal` and read back identical. [`circuit`] does the same for the `lince_ecad::Document` of the prepared bench |
-//! | [`worker`] | The isolated ngspice worker behind the reference run: the Tools view's selection resolved through its file grant, a reviewed version, `lince-worker`'s confined `ngspice.batch` on the deck the job froze, and the reply posted back to the experiment that asked |
-//! | [`selected`] | **New experiment** on a terminal of the session's own sheet: a chosen reference, a virtual source and a meter, native runs kept as traces and compared, parasitics only when selected from 12, and a separate reference run |
-//! | [`study`] | Operating point, transient, frequency response and noise studies of the compiled design at a stated temperature, with the characterized devices of [`model`], everything they assume and run under, each solved here as a session result with its evidence and compared with ngspice |
-//! | [`instruments`] | Probes, a triggered scope, its spectrum, sweeps, assertions and stimuli of `lince-network-instruments` on the compiled design, each meter compared with an ideal observer, and the experiment, its clock, tolerances, model choices and results kept with the circuit revision |
-//! | [`trial`] | An open, a short or a drift injected into a trial of those instruments with the working design untouched, incomplete captures, cancellation, missed convergence and unsupported models marked apart, and a drift accepted into the sheet only after its base revision is checked again |
-//!
-//! **The prepared RC case stays a regression.** [`bench`]'s status line is unchanged: revision 1
-//! of an RC low-pass (5 V supply, 2.2 kΩ, 1 µF) carries an experiment whose supply is held at 0 V,
-//! stepped to 5 V at 0.1 ms and recorded every 10 µs to 4.1 ms while the resistor is swept over
-//! 470 Ω, 1 kΩ, 2.2 kΩ and 4.7 kΩ; three assertions decide each run, every sample is compared with
-//! the analytic 5 V (1 − exp(−t/RC)), the passing value is adopted as revision 2, adopting a
-//! failing one is refused, the experiment is saved, reopened and run again to the same samples and
-//! verdicts, and a step limit stops the runs early and says what it left unchecked.
-
 pub mod checked;
 pub mod circuit;
 pub mod compiled;
@@ -56,7 +30,6 @@ use lince_network_instruments::experiment::{
 use lince_network_instruments::solver::{Element, Model};
 use lince_network_instruments::{Edge, Sample};
 
-/// The panel's button that runs the bench.
 pub const BENCH: &str = "Circuit experiment";
 
 const FARADS: f64 = 1e-6;
@@ -66,9 +39,7 @@ const STEP_NS: u64 = 100_000;
 const PERIOD: u64 = 10_000;
 const STOP: u64 = 4_100_000;
 const SWEEP: [f64; 4] = [470., 1000., 2200., 4700.];
-/// The step limit of the run that is stopped early.
 const SHORT_STEPS: u64 = 8;
-/// How far a sample may be from the analytic response.
 const ANALYTIC_VOLTS: f64 = 1e-3;
 
 fn rc(ohms: f64) -> Revision {
@@ -140,7 +111,6 @@ fn experiment(circuit: &Revision) -> Experiment {
     e
 }
 
-/// The analytic step response at `t_ns`.
 fn analytic(ohms: f64, t_ns: u64) -> f64 {
     if t_ns <= STEP_NS {
         return 0.;
@@ -175,8 +145,6 @@ fn verdict_text(a: &Assertion, v: Verdict) -> String {
     }
 }
 
-/// The largest difference of any sample from the analytic response, and how many are off by
-/// more than [`ANALYTIC_VOLTS`].
 fn analytic_error(results: &Results) -> (f64, usize) {
     let mut largest = 0f64;
     let mut off = 0;
@@ -404,14 +372,6 @@ fn experiment_lines() -> Result<(String, Vec<String>), String> {
     Ok((status, out))
 }
 
-/// A divider built from selected sources, as lines: what each implementation compiles to, the
-/// ideal and loaded readings, the three roles of its saved study and the independent
-/// comparison's availability — which, on an installation with no selected ngspice, is an
-/// unverified comparison and not a failure.
-///
-/// Its input is a test's: the fixture divider ([`Editable::divider`]). The Castle's experiment
-/// runs on the session's own circuit (`experiment::view`), so the panel's bench no longer
-/// reports a fixture under its own case.
 #[cfg(test)]
 fn divider_lines(editable: &mut Editable) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
@@ -517,7 +477,6 @@ fn divider_lines(editable: &mut Editable) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// "Circuit experiment": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     match experiment_lines() {
         Ok(said) => said,
@@ -540,7 +499,6 @@ mod tests {
     use super::*;
     use crate::driver::named_nets::fixture;
 
-    /// The three intended groups as pin sets.
     fn intended() -> Vec<BTreeSet<Pin>> {
         fixture::INTENDED
             .iter()
@@ -548,7 +506,6 @@ mod tests {
             .collect()
     }
 
-    /// Every compiled node's terminals, as pin sets, dropping nodes with no terminals.
     fn compiled_groups(mapping: &Mapping) -> Vec<BTreeSet<Pin>> {
         let mut by_node: std::collections::BTreeMap<u64, BTreeSet<Pin>> = Default::default();
         for (pin, node) in mapping.terminals() {
@@ -585,7 +542,6 @@ mod tests {
         assert!(begins("Step limit of 8 · every run stopped by "));
     }
 
-    /// The fixture divider built from its selected sources, reported line by line.
     #[test]
     fn the_selected_divider_is_reported_line_by_line() {
         let mut editable = Editable::divider().expect("the divider builds");
@@ -674,10 +630,6 @@ mod tests {
         assert_ne!(moved.node_of(fixture::R1_2), Some(0));
     }
 
-    /// The wrong row strands `VIN`'s side of the divider with no reference of its own. It still
-    /// compiles, because the experiment's supply at `J1.1` closes it, so the builder can probe the
-    /// fault: SENSE reads the zero of its short to RET. The floating side is named at its pins in
-    /// the findings rather than hidden.
     #[test]
     fn the_wrong_row_is_probed_and_its_floating_side_is_named_not_refused() {
         let mut e = Editable::divider().expect("the divider builds");
@@ -799,8 +751,6 @@ mod tests {
         );
     }
 
-    /// A part of three terminals has no two-terminal model: it is a gap at each of its pins,
-    /// and the rest of the circuit still compiles and solves.
     #[test]
     fn a_three_terminal_part_is_a_gap_and_the_rest_still_compiles() {
         let mut document = fixture::unsupported("Regulator_Linear:L7805").expect("the sheet");

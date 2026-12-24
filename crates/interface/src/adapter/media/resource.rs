@@ -1,5 +1,3 @@
-//! Resource locations are data, never file permissions. A retained entry or an explicitly
-//! downloaded HTTP representation supplies the bytes. The Cell's file grants cover local input.
 use lince_resources::{Library, Resource, fingerprint};
 use std::{
     io::{Cursor, Read},

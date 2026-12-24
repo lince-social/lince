@@ -1,4 +1,3 @@
-//! Corner order, grid and centre of a physical surface after projector calibration.
 use super::model::Quad;
 use image::{Rgb, RgbImage};
 use std::{io::Cursor, sync::Arc};
@@ -60,8 +59,6 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-/// Content owns the subscription. Releasing a panel invalidates its camera session
-/// even when the request queue is too busy to accept an explicit close.
 pub(super) struct Watch {
     pub alive: Arc<AtomicBool>,
     pub changed: Box<dyn Fn(Option<Arc<[u8]>>, String) + Send>,

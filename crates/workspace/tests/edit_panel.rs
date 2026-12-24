@@ -1,7 +1,3 @@
-//! The edit panel and the toolbar through the test protocol on the stage double (parity EM, CC).
-//! The Program's part (seeding the default elements) and the Stage's (covering the usable
-//! rectangle, showing the panel exactly while edit mode is on) are played by the rig (`common`).
-
 mod common;
 
 use common::Rig;
@@ -17,8 +13,6 @@ use lince_workspace::model::{
 use lince_workspace::{Env, Workspace, toolbar};
 use std::sync::Arc;
 
-/// A rig over an output of `size` with a 40 px bar at the top, the components installed and the default
-/// elements seeded.
 fn start(size: [f32; 2], scale: f32) -> (Rig, Workspace, common::Seeded) {
     let mut rig = Rig::new(size);
     rig.scale = scale;
@@ -30,7 +24,6 @@ fn start(size: [f32; 2], scale: f32) -> (Rig, Workspace, common::Seeded) {
     (rig, ws, items)
 }
 
-/// Applies the components' operations to the model, as the Program does.
 fn program(rig: &mut Rig, ws: &Workspace) -> Vec<Op> {
     let m = ws.model();
     let ops = m.take_ops();
@@ -609,9 +602,6 @@ fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
     let _ = Arc::<str>::from("");
 }
 
-/// Flat and 3D from the interface (the shape agreed with the Program): the toolbar's View control
-/// and the General page's entry both ask the Program to turn the workspace they belong to, show
-/// its mode as the Program sets it, and only navigate.
 #[test]
 fn cc_the_view_turns_the_workspace_flat_or_3d_from_the_toolbar_and_the_general_page() {
     let (mut rig, ws, _) = start([1280.0, 1600.0], 1.0);
@@ -803,9 +793,6 @@ fn cc_on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
     );
 }
 
-/// Program windows in the selection (stage DS-48), under main's one-off for Content: the panel
-/// lists them by title after the items, and deleting the selection asks about both, removing the
-/// items through the Program and closing the windows through the Stage.
 #[test]
 fn em_the_panel_lists_selected_windows_and_the_dialog_closes_them() {
     let (mut rig, ws, items) = start([1280.0, 1600.0], 1.0);
@@ -866,8 +853,6 @@ fn em_the_panel_lists_selected_windows_and_the_dialog_closes_them() {
     assert_eq!(rig.closed_windows, vec![11]);
 }
 
-/// Group, Ungroup and Detach run the Stage's commands (stage DS-50), under main's one-off for
-/// Content; a refusal's reason shows in the panel until the selection changes.
 #[test]
 fn em_the_information_tab_hosts_the_page_another_component_builds() {
     use std::cell::Cell;
@@ -1042,7 +1027,6 @@ fn em_group_buttons_run_the_stages_commands_and_say_why_one_was_refused() {
     );
 }
 
-/// Wrapped rows occupy their real height even when the pointer and focus leave.
 #[test]
 fn wrapped_tabs_stay_visible_and_stationary() {
     let (mut rig, _ws, _) = start([1280.0, 800.0], 1.0);
@@ -1097,8 +1081,6 @@ fn wrapped_tabs_stay_visible_and_stationary() {
     }
 }
 
-/// The toolbar's Focus control says "Unfocus" while anything holds the keyboard and "Focus"
-/// otherwise, as the old focus control did, following what the Stage says.
 #[test]
 fn cc_the_focus_control_says_unfocus_while_the_keyboard_is_held() {
     let (mut rig, _ws, _) = start([1280.0, 800.0], 1.0);

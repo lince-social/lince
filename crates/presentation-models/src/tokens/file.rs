@@ -1,10 +1,7 @@
-//! Watches a theme file for new content or a new read error.
-
 use std::{fs::read_to_string, path::PathBuf};
 
 use super::{ThemeSettings, document::ThemeDocument};
 
-/// Tracks the last revision read from a theme file.
 #[derive(Debug)]
 pub struct ThemeFile {
     path: PathBuf,
@@ -12,16 +9,10 @@ pub struct ThemeFile {
 }
 
 impl ThemeFile {
-    /// Watches a file starting with its first poll.
     pub fn new(path: PathBuf) -> Self {
         Self { path, last: None }
     }
 
-    /// Reads and parses the latest revision when it differs from the previous poll.
-    ///
-    /// # Errors
-    ///
-    /// Returns the read or parse error for a changed revision once.
     pub fn poll(&mut self) -> Result<Option<ThemeSettings>, String> {
         let source = read_to_string(&self.path).map_err(|error| error.to_string());
         if self.last.as_ref() == Some(&source) {

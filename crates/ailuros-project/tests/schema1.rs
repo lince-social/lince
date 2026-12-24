@@ -1,12 +1,3 @@
-//! 01-project: "Retain the schema 1 JSON reader in `crates/ecad/src/lib.rs`. For B43, preview a
-//! conversion and verify six placements, twelve terminals and five nets. Preserve each pin-to-pad
-//! mapping. Ask for review wherever the old source lacks information, including real part values.
-//! Keep the original available. Reject a conversion that silently fills gaps."
-//!
-//! The expected facts come from the fixture (`crates/ecad/tests/fixtures/b43.json`), read through
-//! the retained reader, and the written files are read again here through the KiCad readers. The
-//! conversion's own counts are never what is compared against.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::Error;
@@ -18,14 +9,12 @@ use lince_ecad::kicad::sheet::SheetFile;
 
 const B43: &[u8] = include_bytes!("../../ecad/tests/fixtures/b43.json");
 
-/// A project with no KiCad project yet.
 fn bench_only() -> Session {
     Session::new_project("Head", Seed::Protoboard)
         .expect("a project")
         .0
 }
 
-/// A real value for every placement of B43.
 fn values() -> BTreeMap<String, String> {
     [
         ("J1", "2-pin header"),
@@ -40,7 +29,6 @@ fn values() -> BTreeMap<String, String> {
     .collect()
 }
 
-/// The written KiCad files, by their name inside the KiCad project.
 fn kicad(files: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
     files
         .iter()

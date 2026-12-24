@@ -1,7 +1,3 @@
-//! The headless run: the saved scene from the journal, the backend in process, the adapter on
-//! the relation view's query, a stand-in for Content's store on its own thread; edits made
-//! through the backend while the query is live; the deltas checked against a fresh snapshot.
-
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -20,7 +16,6 @@ use crate::config::{Config, HeadlessOptions};
 use crate::fixtures;
 use crate::mirror::Mirror;
 
-/// What the stand-in Content thread applied.
 #[derive(Debug)]
 struct Applied {
     sub: SubId,
@@ -33,12 +28,10 @@ struct Applied {
     at: Instant,
 }
 
-/// The stand-in Content thread: applies every message to a [`Mirror`], acknowledges, reports.
 struct ContentStandIn {
     thread: Option<thread::JoinHandle<Mirror>>,
     stop: Arc<AtomicBool>,
     applied: mpsc::Receiver<Applied>,
-    /// Receipts of edits: saved locally, then applied.
     journaled: Arc<AtomicU64>,
     receipts: Arc<AtomicU64>,
 }
@@ -140,7 +133,6 @@ impl ContentStandIn {
     }
 }
 
-/// Percentiles of a sample, in milliseconds.
 #[cfg(feature = "measure")]
 fn summary(mut ms: Vec<f64>) -> serde_json::Value {
     if ms.is_empty() {
@@ -151,7 +143,6 @@ fn summary(mut ms: Vec<f64>) -> serde_json::Value {
     serde_json::json!({ "n": ms.len(), "p50": at(0.5), "p95": at(0.95), "max": at(1.0) })
 }
 
-/// The relation view's query in the saved scene, or the fixture query.
 fn relation_query(scene: &lince_scene::Scene) -> String {
     scene
         .placements
@@ -165,7 +156,6 @@ fn relation_query(scene: &lince_scene::Scene) -> String {
         .unwrap_or_else(fixtures::graph_query)
 }
 
-/// Runs the headless program and returns its record.
 pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Value> {
     #[cfg(feature = "measure")]
     let t0 = Instant::now();

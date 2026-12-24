@@ -1,5 +1,3 @@
-//! Read signed receipt versions and verify their original Facts.
-
 use nucleus::{
     Fact,
     execution::now,

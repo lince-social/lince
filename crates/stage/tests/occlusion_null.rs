@@ -1,10 +1,3 @@
-//! Program windows as occluders (DR-32; 02a §2.2): a window whose root surface is opaque, by its
-//! format or by its opaque region, hides the items wholly behind it; the moment it is not opaque
-//! any more (detached, or its region withdrawn) they show again. Observed through Content's frame
-//! requests, which are held while an item is occluded (DS-34).
-//!
-//! Runs the real Stage loop on the null harness (no GPU).
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
@@ -14,10 +7,8 @@ use std::os::fd::OwnedFd;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
-/// Generous: the machine is loaded; a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 const SURFACE: u64 = 7;
-/// The window: 600 × 400 in the middle of an 800 × 480 view, over the terminal.
 const W: u32 = 600;
 const H: u32 = 400;
 
@@ -109,7 +100,6 @@ fn commit(stage: &mut StageHandle, serial: u64, attach: Attach) {
     }));
 }
 
-/// Asks for a frame for `item` and waits until the Stage has applied the request.
 fn ask(stage: &StageHandle, content: &mut ContentEnds, turn: u64, item: ItemId) {
     let before = stage.status.txns.load(Relaxed);
     let mut txn = Box::new(Txn {
@@ -126,7 +116,6 @@ fn ask(stage: &StageHandle, content: &mut ContentEnds, turn: u64, item: ItemId) 
     }
 }
 
-/// Whether a frame answer for `item` arrives within `wait`.
 fn answered(content: &mut ContentEnds, item: ItemId, wait: Duration) -> bool {
     let deadline = Instant::now() + wait;
     while Instant::now() < deadline {

@@ -1,10 +1,3 @@
-//! What Life's panels share: a form's texts kept apart from its rows, choices that cycle, questions
-//! asked of the Cell (`runs::Ask`) and live lists' rows (`queries::LifeQuery::Rows`).
-//!
-//! A panel is built only while it is open, so what the user typed lives here, in the component's kept
-//! state: a field writes its text into [`Texts`] as it changes, and a field built again starts
-//! from it. Nothing here runs at rest.
-
 use crate::queries::LifeQuery;
 use crate::runs::{Answer, Ask, LifeRun};
 use lince_content::bus::{FieldId, MutationId, RecordId, SubDemand, SubId, Value};
@@ -20,12 +13,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// A form's texts, as typed: kept while its rows are not built.
 pub struct Texts {
     cells: RefCell<Vec<Arc<str>>>,
-    /// The field that shows each text, while one is built.
     nodes: RefCell<Vec<NodeIdx>>,
-    /// Counts the changes, for what follows the form.
     rev: Signal<u32>,
 }
 
@@ -43,12 +33,10 @@ impl Texts {
         })
     }
 
-    /// Text `i` as typed.
     pub fn get(&self, i: usize) -> Arc<str> {
         self.cells.borrow().get(i).cloned().unwrap_or_default()
     }
 
-    /// Text `i` without the spaces around it.
     pub fn trimmed(&self, i: usize) -> String {
         self.get(i).trim().to_string()
     }
@@ -57,12 +45,10 @@ impl Texts {
         self.cells.borrow().clone()
     }
 
-    /// Makes the computation that calls it follow every change of the form.
     pub fn track(&self, w: &mut World) {
         let _ = w.get(self.rev);
     }
 
-    /// Whether the signals behind the form still exist (its component was not closed).
     pub fn alive(&self, w: &World) -> bool {
         w.rt_ref().signal_alive(self.rev.id)
     }
@@ -72,7 +58,6 @@ impl Texts {
         w.untrack(|w| w.set(self.rev, rev.wrapping_add(1)));
     }
 
-    /// Sets text `i`: its field shows it at once when it is built.
     pub fn set(&self, w: &mut World, i: usize, text: &str) {
         if &*self.get(i) == text {
             return;
@@ -87,14 +72,12 @@ impl Texts {
         self.changed(w);
     }
 
-    /// Replaces every text.
     pub fn set_all(&self, w: &mut World, texts: &[&str]) {
         for (i, t) in texts.iter().enumerate() {
             self.set(w, i, t);
         }
     }
 
-    /// Makes field `f` the one that shows and edits text `i`.
     pub fn bind(self: &Rc<Self>, w: &mut World, f: NodeIdx, i: usize) {
         if let Some(n) = self.nodes.borrow_mut().get_mut(i) {
             *n = f;
@@ -121,7 +104,6 @@ impl Texts {
         });
     }
 
-    /// A one-line field of text `i`, named `name`.
     pub fn line(
         self: &Rc<Self>,
         w: &mut World,
@@ -136,7 +118,6 @@ impl Texts {
         f
     }
 
-    /// A caption above a one-line field of text `i`; the caption is the field's name.
     pub fn input(
         self: &Rc<Self>,
         w: &mut World,
@@ -163,7 +144,6 @@ impl Texts {
         f
     }
 
-    /// A caption above a field of several lines of text `i`, at most `tall` px before it scrolls.
     pub fn area(
         self: &Rc<Self>,
         w: &mut World,
@@ -212,8 +192,6 @@ impl Texts {
     }
 }
 
-/// A button that reads one of `captions` and moves to the next when pressed (a toggle of two, or
-/// a choice of more); `then` runs after each press. Its name is its caption.
 pub fn cycle(
     w: &mut World,
     parent: NodeIdx,
@@ -254,7 +232,6 @@ pub fn cycle(
     b
 }
 
-/// A button that is on or off: `label` names it, and it says its state (X3).
 pub fn switch(
     w: &mut World,
     parent: NodeIdx,
@@ -286,7 +263,6 @@ pub fn switch(
     b
 }
 
-/// A named group of a panel's rows: a column under a heading, announced as one section (X3).
 pub fn section(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
     let col = w.node(
         parent,
@@ -306,10 +282,6 @@ pub fn section(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
     col
 }
 
-/// An old castle's editor box: its minimum height held the inside, and the editor's line ("Control
-/// border thickness") came on top, at both edges (a 36 high editor took 38, as the old pictures
-/// show). `l` is the field's layout; its minimum height (and with `fixed` its maximum: an editor
-/// of so many visible lines) follows the theme's border.
 pub fn editor_height(w: &mut World, field: NodeIdx, l: LayoutStyle, inside: f32, fixed: bool) {
     w.effect(move |w| {
         let edge = lince_controls::theme::number(w, lince_controls::theme::Token::ControlBorder);
@@ -327,23 +299,18 @@ pub fn editor_height(w: &mut World, field: NodeIdx, l: LayoutStyle, inside: f32,
     });
 }
 
-/// A title inside a panel (the old castles' 16 px Ink label).
 pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::label(w, parent, look::LEAD, INK, s)
 }
 
-/// A wrapped line of plain text.
 pub fn text(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::paragraph(w, parent, look::SMALL, INK, s)
 }
 
-/// A wrapped note in the quiet colour.
 pub fn note(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::paragraph(w, parent, look::SMALL, MUTED, s)
 }
 
-/// A part of a panel that exists only while `shown` says so: `build` makes its rows, which go when
-/// `shown` changes (and are made again from the kept state when it comes back).
 pub fn part<T: PartialEq + Clone + 'static>(
     w: &mut World,
     parent: NodeIdx,
@@ -360,22 +327,16 @@ pub fn part<T: PartialEq + Clone + 'static>(
     slot
 }
 
-/// The latest question of one kind: asking again forgets the one before, so an older answer that
-/// comes later is dropped (`05ag` §E).
 #[derive(Clone, Copy)]
 pub struct Latest {
     run: Signal<Option<MutationId>>,
 }
 
-/// Where a question stands.
 #[derive(Debug, PartialEq)]
 pub enum Asked<'a> {
-    /// Nothing was asked (or it was forgotten).
     No,
-    /// Asked, no answer yet.
     Waiting,
     Answer(&'a J),
-    /// The Cell's refusal, as sent.
     Failed(&'a str),
     Stopped,
 }
@@ -387,7 +348,6 @@ impl Latest {
         }
     }
 
-    /// Asks `a` for `owner`, about `record`; the question asked before is forgotten.
     pub fn ask(
         &self,
         w: &mut World,
@@ -401,7 +361,6 @@ impl Latest {
         id
     }
 
-    /// Forgets the question: it is stopped if it is under way, and its answer goes.
     pub fn clear(&self, w: &mut World) {
         if let Some(old) = w.peek(self.run).flatten() {
             w.forget_run(old);
@@ -409,30 +368,24 @@ impl Latest {
         }
     }
 
-    /// The question's run, untracked.
     pub fn id(&self, w: &World) -> Option<MutationId> {
         w.peek(self.run).flatten()
     }
 
-    /// Whether the signals behind it still exist.
     pub fn alive(&self, w: &World) -> bool {
         w.rt_ref().signal_alive(self.run.id)
     }
 
-    /// Whether an answer is still to come, tracked.
     pub fn waiting(&self, w: &mut World) -> bool {
         self.read(w, |a| a == Asked::Waiting)
     }
 
-    /// Where the question stands, tracked: the computation that calls it runs again when the
-    /// answer arrives or changes.
     pub fn read<R>(&self, w: &mut World, f: impl FnOnce(Asked<'_>) -> R) -> R {
         let state = w.get(self.run).and_then(|id| w.run_state(id));
         with_asked(state.as_ref(), f)
     }
 }
 
-/// A run's state as a question's.
 pub fn with_asked<R>(state: Option<&RunState>, f: impl FnOnce(Asked<'_>) -> R) -> R {
     fn answer(r: Option<&lince_content::bus::Reply>) -> Option<&J> {
         r.and_then(|r| r.get::<Answer>()).map(|a| &a.0)
@@ -455,8 +408,6 @@ pub fn with_asked<R>(state: Option<&RunState>, f: impl FnOnce(Asked<'_>) -> R) -
     }
 }
 
-/// Asks `a` once and runs `then` with its answer or its refusal (the plain reason) when it ends;
-/// nothing runs when the question is forgotten first.
 pub fn ask_then(
     w: &mut World,
     owner: ItemId,
@@ -475,8 +426,6 @@ pub fn ask_then(
     id
 }
 
-/// A refusal's plain reason: without the backend's "conflict: ", "forbidden: ", "store: ",
-/// "consequence: " or "invalid-input: " in front, nor "encountered unexpected or invalid data: ".
 pub fn plain(reason: &str) -> &str {
     let mut r = reason;
     loop {
@@ -497,7 +446,6 @@ pub fn plain(reason: &str) -> &str {
     }
 }
 
-/// The fields a live list's rows carry.
 #[derive(Clone, Copy, Debug)]
 pub struct RowFields {
     pub name: Option<FieldId>,
@@ -535,21 +483,16 @@ impl RowFields {
     }
 }
 
-/// One row of a live list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub id: RecordId,
-    /// The row's name: its `life_data`'s, else its `name` cell.
     pub name: Arc<str>,
     pub slug: Arc<str>,
     pub head: Arc<str>,
     pub revision: i64,
-    /// The row's `life_data`, read.
     pub data: Rc<J>,
 }
 
-/// Opens the live list `what` (narrowed by `arg`) as `item`'s query `sub`: paused while the item
-/// has no rows, ended when it is closed.
 pub fn open_rows(w: &mut World, item: ItemId, sub: SubId, what: &str, arg: &str) {
     let fields = RowFields::of(w).ids();
     w.open_query(
@@ -569,7 +512,6 @@ pub fn open_rows(w: &mut World, item: ItemId, sub: SubId, what: &str, arg: &str)
     );
 }
 
-/// Lets a list opened with [`open_rows`] go (its panel closed).
 pub fn close_rows(w: &mut World, sub: SubId) {
     if w.store.subs.remove(&sub).is_some() {
         w.store
@@ -585,10 +527,6 @@ fn cell_text(w: &mut World, r: RecordId, f: Option<FieldId>) -> Arc<str> {
     }
 }
 
-/// One row of a live list, tracked: the computation that calls it follows that row's cells. Its
-/// name and revision are those its `life_data` gives (`"name"`, `"revision"`), else its cells': a
-/// list whose rows are Records other components show keeps what is the list's own out of the Record's
-/// cells, so two queries never write one cell differently.
 pub fn row(w: &mut World, f: &RowFields, id: RecordId) -> Row {
     let data: J = serde_json::from_str(&cell_text(w, id, f.data)).unwrap_or(J::Null);
     let revision = match data.get("revision").and_then(J::as_i64) {
@@ -613,7 +551,6 @@ pub fn row(w: &mut World, f: &RowFields, id: RecordId) -> Row {
     }
 }
 
-/// The Records of a live list, in its order, tracked on its membership only.
 pub fn row_ids(w: &mut World, sub: SubId) -> Vec<RecordId> {
     let keys = w.sub_keys(sub);
     let recs = w
@@ -627,7 +564,6 @@ pub fn row_ids(w: &mut World, sub: SubId) -> Vec<RecordId> {
         .collect()
 }
 
-/// Every row of a live list, tracked (a short list: its rows are read whole).
 pub fn rows(w: &mut World, sub: SubId) -> Vec<Row> {
     let f = RowFields::of(w);
     row_ids(w, sub)
@@ -636,27 +572,22 @@ pub fn rows(w: &mut World, sub: SubId) -> Vec<Row> {
         .collect()
 }
 
-/// Why a live list cannot be read, tracked on nothing: the Cell's reason when it closed the query.
 pub fn rows_refusal(w: &World, sub: SubId) -> Option<Arc<str>> {
     w.store.subs.get(&sub).and_then(|s| s.closed.clone())
 }
 
-/// A text of a JSON object, or "".
 pub fn jstr<'a>(v: &'a J, key: &str) -> &'a str {
     v.get(key).and_then(J::as_str).unwrap_or("")
 }
 
-/// A whole number of a JSON object.
 pub fn jint(v: &J, key: &str) -> Option<i64> {
     v.get(key).and_then(J::as_i64)
 }
 
-/// A yes or no of a JSON object; absent: no.
 pub fn jbool(v: &J, key: &str) -> bool {
     v.get(key).and_then(J::as_bool).unwrap_or(false)
 }
 
-/// The items of a JSON list in an object; absent: none.
 pub fn jlist<'a>(v: &'a J, key: &str) -> &'a [J] {
     v.get(key)
         .and_then(J::as_array)

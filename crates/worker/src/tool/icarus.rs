@@ -1,42 +1,3 @@
-//! The reviewed Icarus Verilog invocations (Ailuros 22 Logic): **simulation only**.
-//!
-//! The reviewed invocations use the selected installation's `<ivl>` directory.
-//!
-//! | Capability | Arguments |
-//! | --- | --- |
-//! | `icarus.elaborate` | `-B<ivl> -L<ivl> -g2012 -s lince_top -o <vvp> <design>` |
-//! | `icarus.compile` | `-B<ivl> -L<ivl> -g2012 -s tb -o <vvp> <source> <testbench>` |
-//! | `icarus.simulate` | `-M- -M<ivl> <vvp>` |
-//!
-//! **Simulation and synthesis stay separate capabilities.** This file provides simulation and
-//! nothing else. "Verify that a missing synthesis provider leaves the simulation evidence
-//! readable and the hardware claim open" only means anything if the two cannot be confused: an
-//! Icarus run says the design behaves as the reference says, and says nothing about gates, area,
-//! timing or an FPGA. A synthesis adapter is a separate reviewed invocation with its own
-//! provider, its own rights review and its own evidence, and it is deliberately absent here.
-//!
-//! The testbench is compiled with the design and simulated; only the design is ever synthesized,
-//! which is why `source` and `testbench` are separate declared handles rather than one list.
-//!
-//! **The trace is validated before adoption.** `icarus.simulate` declares `pixels.vcd`, checked
-//! as a VCD header with a timescale and an `$enddefinitions` marker. The testbench writes it
-//! through `$dumpfile` into its working directory, which is now the staging folder the launcher
-//! makes, confines the tool to and adopts from — so a relative `$dumpfile` name lands exactly
-//! where the declared output is collected, and nowhere else is writable.
-//!
-//! **Both programs start other programs.** `iverilog` runs its own preprocessor and code
-//! generator via system(3), and `vvp` loads VPI modules. Both get their own
-//! installation's helper directory from [`helpers`]. Only the compiler needs
-//! the system command interpreter and a private TMPDIR for intermediate files.
-//! Lince supplies fixed arguments, never program text as a command.
-//!
-//! **The helper directory comes from the selected installation.** Distributions put it in
-//! different places: `lib/ivl` on most, `lib/x86_64-linux-gnu/ivl` (multiarch) on Debian and
-//! Ubuntu, and inside its own store path for a Nix installation, which no fixed list can name.
-//! [`helpers`] finds it beside the selected program (`<prefix>/bin/iverilog` →
-//! `<prefix>/lib…/ivl`) and the run grants the required files. An installation whose helpers are
-//! in none of the known places is refused before anything starts, with the places it looked.
-
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -44,8 +5,6 @@ use std::path::{Path, PathBuf};
 use crate::limits::{Limits, Requirement};
 use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, elf, supported, text};
 
-/// Where an installation keeps its helper directory, relative to its prefix: the plain layout,
-/// the 64-bit library folder, and the Debian and Ubuntu multiarch folders.
 pub const HELPERS: &[&str] = &[
     "lib/ivl",
     "lib64/ivl",
@@ -53,10 +12,6 @@ pub const HELPERS: &[&str] = &[
     "lib/aarch64-linux-gnu/ivl",
 ];
 
-/// The helper directory of the Icarus installation `program` (`iverilog` or `vvp`) belongs to:
-/// the program is resolved through its links to `<prefix>/bin/<program>`, and the first of
-/// [`HELPERS`] under `<prefix>` that is a directory is the answer. Refused, naming every place
-/// looked at, when there is none: the tool would otherwise start and fail half-confined.
 pub fn helpers(program: &Path) -> Result<PathBuf, String> {
     let resolved = fs::canonicalize(program)
         .map_err(|e| format!("the Icarus program {} cannot be resolved: {e}", program.display()))?;
@@ -99,7 +54,6 @@ const MODULES: &[&str] = &[
 ];
 const COMPILER: &[&str] = &["ivlpp", "ivl", "vvp.conf", "vvp.tgt"];
 
-/// The file set used both for the installation fingerprint and at launch.
 pub(super) fn installation(program: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
     let dir = helpers(program)?;
     if !dir.as_os_str().as_encoded_bytes().iter()
@@ -122,9 +76,6 @@ pub(super) fn installation(program: &Path) -> Result<(PathBuf, Vec<PathBuf>), St
     Ok((dir, files))
 }
 
-/// The selected compiler can have a different prefix from the one built into
-/// its driver. Bind both its subprocesses (-B) and its module search (-L).
-/// The runtime also needs an empty default search path (-M-) before -M.
 pub(super) fn bind(
     adapter: &Adapter,
     program: &Path,
@@ -146,8 +97,6 @@ pub(super) fn bind(
     Ok(files)
 }
 
-/// Absolute module names in a compiled program bypass vvp's search path.
-/// Refuse a program compiled against another installation before starting it.
 fn check_modules(design: &Path, path: &str) -> Result<(), String> {
     let mut body = String::new();
     fs::File::open(design)
@@ -184,7 +133,6 @@ const RIGHTS: Rights = Rights {
             introduce a dependency this entry does not cover",
 };
 
-/// `iverilog -g2012 -s tb -o <vvp> <source> <testbench>`.
 pub const COMPILE: Adapter = Adapter {
     id: "icarus.compile",
     program: "iverilog",
@@ -216,8 +164,6 @@ pub const COMPILE: Adapter = Adapter {
     note: "it compiles only; a synthesis capability is a separate reviewed invocation",
 };
 
-/// Elaborate just the selected design. The intermediate never becomes
-/// an executable or a programming action.
 pub const ELABORATE: Adapter = Adapter {
     id: "icarus.elaborate",
     arguments: &[
@@ -229,7 +175,6 @@ pub const ELABORATE: Adapter = Adapter {
     ..COMPILE
 };
 
-/// `vvp <vvp>`.
 pub const SIMULATE: Adapter = Adapter {
     id: "icarus.simulate",
     program: "vvp",
@@ -254,7 +199,6 @@ pub const SIMULATE: Adapter = Adapter {
            which is the only writable directory it has",
 };
 
-/// A compiled `vvp` program begins with its own interpreter line and version record.
 fn validate_vvp(name: &str, bytes: &[u8]) -> Result<(), String> {
     let head = &bytes[..bytes.len().min(4096)];
     let head = std::str::from_utf8(head)
@@ -268,7 +212,6 @@ fn validate_vvp(name: &str, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// A VCD begins with its declaration commands and closes them with `$enddefinitions`.
 fn validate_vcd(name: &str, bytes: &[u8]) -> Result<(), String> {
     text(name, bytes)?;
     let body = std::str::from_utf8(bytes).map_err(|e| format!("{name} is not UTF-8: {e}"))?;
@@ -309,8 +252,6 @@ fn diagnose_vcd(name: &str, bytes: &[u8]) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// An installation laid out under `prefix` with `iverilog` in `bin` and the helper folders
-    /// `dirs` under it.
     fn installation(prefix: &Path, dirs: &[&str]) -> PathBuf {
         fs::create_dir_all(prefix.join("bin")).unwrap();
         let program = prefix.join("bin/iverilog");
@@ -321,9 +262,6 @@ mod tests {
         program
     }
 
-    /// Debian and Ubuntu's multiarch folder is found beside the program, a plain `lib/ivl` wins
-    /// over it, a link to the program resolves to the real installation (as a Nix profile's does),
-    /// and an installation with no helper folder is refused naming each place looked at.
     #[test]
     fn the_helper_directory_is_found_beside_the_selected_installation() {
         let root = tempfile::tempdir().unwrap();

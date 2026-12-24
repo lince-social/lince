@@ -1,37 +1,3 @@
-//! The Showoff workspace inside the running program, as the old interface made it
-//! (`native/laboratory/showoff.rs` at 51684cbe): a real, saved
-//! workspace named "showoff", opened from the Laboratory's "Showoff workspace" or the program's
-//! `--showoff`.
-//!
-//! - **Opened once**: a workspace named "showoff" that exists is shown as it is — what the visitor
-//!   moved, edited or removed stays so, its camera too. Otherwise it is created with its default
-//!   elements ([`crate::workspace::create`]), shown once the Stage placed it, filled in one user
-//!   action ([`items`]) around the origin of its canvas, and the camera frames what it holds (the
-//!   old framing: the content's box, 80 px in from each side of the view, at most 65 %).
-//! - **What it holds, where the old put it** (centres and sizes in workspace units): the note to
-//!   edit, the Time Castle, the Square of the WGSL mesh with its caption, the Map (looking at
-//!   Brazil), the physics playground — a circle Area of influence that attracts the three
-//!   "Physics" pebbles to its centre, where they collide and settle —, the model workbench's
-//!   note, the bracket, the gravity note and the 3D sculpture.
-//! - **The pebbles' physics** are the drawn Area's ([`crate::areas`]) on the Stage's bodies
-//!   (stage `area_bodies.rs`) in Dynamics: the old filter "Kind = showoff-physics" matched the
-//!   pebbles' own Record properties; here each pebble has a Record of its own attached
-//!   ([`crate::item_properties::KEY`]), made with the workspace and saying "kind: showoff-physics",
-//!   and the Area's filter takes the Records whose text contains "showoff-physics" (R44). The
-//!   workspace's physics is turned on, as the old workspaces ran (its settings' "Physics" toggle).
-//!
-//! - **The WGSL Square** shows the effect of a Record made with the workspace ("Showoff ·
-//!   animated WGSL mesh"), whose `lince.wgsl` extension is the old effect word for word (the
-//!   generated sphere, its deformation, the old colour program), named by the Square's appearance
-//!   (`shader.appearance`): on a flat canvas its mesh's picture in the Square
-//!   (`effects::mesh`), in 3D the Square's body. Drawn at time 0: the old bands moved with time.
-//! - **The sculpture** is the old model, placed as a dropped one is: from above on a flat canvas
-//!   (`model_picture`), the model itself in 3D.
-//! - **The workbench's Room**: the workbench note is the Room "Model workbench" (its home where
-//!   the note stands) and the bracket, with a Record identity attached as the old one, its member;
-//!   the gravity note stands 80 units above the canvas in a slab 10 deep. Both show in 3D and in
-//!   the Scene document's link, as the old; a flat canvas shows neither.
-
 use std::sync::Arc;
 
 use lince_content::reactive::RtExt;
@@ -49,48 +15,36 @@ use lince_workspace::areas::{Outline, Pull, Reach, Spec};
 
 use crate::adding::{NewItem, Request, new_placement};
 
-/// The workspace's name: the one looked for, and the one created.
 pub const NAME: &str = "showoff";
 
 const NOTE: &str = "showoff\nA real, saved workspace. Edit this note, move it, tile it alongside Firefox, or add any Sand from the editor.";
 const WORKBENCH: &str = "Model workbench\nEdit → Workspaces → Scene document\nTry the bracket example. Drag, undo and save. Open Accepted edits and measurements, or browse the example in Definition library.";
 const BRACKET: &str = "Bracket\nDrag in Edit mode.";
-/// The bracket's title, its note's first line: what the Scene document's bracket example finds.
 pub(crate) const BRACKET_TITLE: &str = "Bracket";
 const GRAVITY: &str = "Gravity\nRaise Y and release.";
 const MESH: &str = "WGSL · generated, animated 3D geometry";
 const PLAYGROUND: &str = "showoff · physics playground";
 const SCULPTURE: &str = "Showoff sculpture";
-/// The Record whose effect the Square shows (the old named the Square "Showoff · animated WGSL
-/// mesh"), and the old effect: a generated sphere of 32 × 20 quads, deformed by at most 0.24,
-/// coloured by the old program (`MESH_SHADER` at 51684cbe, word for word).
 const MESH_RECORD: &str = "Showoff · animated WGSL mesh";
 const MESH_VERTICES: u32 = 32 * 20 * 6;
 const MESH_DISPLACEMENT: f32 = 0.24;
 const MESH_PROGRAM: &str = "showoff";
 const MESH_SHADER: &str = "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { let bands = 0.5 + 0.5 * sin(point.local_position.y * 22.0 + inputs.time * f32(inputs.motion_allowed)); let color = mix(vec3<f32>(0.08, 0.55, 0.9), vec3<f32>(0.7, 0.25, 0.95), bands); let light = 0.35 + 0.65 * max(dot(normalize(point.normal), normalize(vec3<f32>(0.5, 0.8, 1.0))), 0.0); return vec4<f32>(color * light, 1.0); }";
-/// The workbench's Room (the old made the workbench note a Room of this name, the bracket its
-/// member), and the gravity note's height above the canvas and its slab's depth.
 pub(crate) const ROOM: &str = "Model workbench";
 const GRAVITY_ELEVATION: f64 = 80.0;
 const GRAVITY_DEPTH: f32 = 10.0;
-/// The old pebbles' property (`{"kind": "showoff-physics"}`), the word the playground looks for,
-/// and the description each pebble's Record holds.
 const KIND: &str = "showoff-physics";
 const KIND_TEXT: &str = "kind: showoff-physics";
 const NO_ROOM: &str = "The Showoff workspace could not be made: no more workspaces can be kept.";
 
-/// The old sculpture (`fixtures/showoff.glb` at 51684cbe), placed as a dropped model is.
 pub(crate) const MODEL: &[u8] = include_bytes!("../../fixtures/showoff.glb");
 
-/// The playground: its centre and side, its pull, its colour and opacity (the old Area's).
 const AREA_AT: [f64; 2] = [620.0, 350.0];
 const AREA_SIDE: f32 = 500.0;
 const STRENGTH: f32 = 180.0;
 const AREA_RGB: [u8; 3] = [80, 170, 210];
 const AREA_OPACITY: f32 = 0.22;
 
-/// The pebbles: where the old placed them, their size, and each one's own Sand background.
 const PEBBLES: [[f64; 2]; 3] = [[435.0, 270.0], [800.0, 300.0], [590.0, 475.0]];
 const PEBBLE: [f32; 2] = [144.0, 96.0];
 const PEBBLE_FILLS: [[u8; 4]; 3] = [
@@ -100,12 +54,9 @@ const PEBBLE_FILLS: [[u8; 4]; 3] = [
 ];
 const PEBBLE_ROUNDNESS: f32 = 12.0;
 
-/// The old framing of the opened workspace (`showoff/screenshot.rs::frame_workspace`).
 const FRAME_MARGIN: f64 = 80.0;
 const FRAME_MAX_ZOOM: f64 = 0.65;
 
-/// One of the store's kinds at `at` (the centre of its box, from the canvas's origin), `size`
-/// (`None`: the store's), with the settings a new one starts with.
 fn component(kind: &str, at: [f64; 2], size: Option<[f32; 2]>) -> Option<NewItem> {
     let entry = crate::store::KINDS.iter().find(|e| e.kind == kind)?;
     Some(NewItem {
@@ -122,7 +73,6 @@ fn component(kind: &str, at: [f64; 2], size: Option<[f32; 2]>) -> Option<NewItem
     })
 }
 
-/// A Sand of `kind` holding `text` in one area, titled by its first line.
 fn sand(kind: &str, text: &str, editable: bool, at: [f64; 2], size: [f32; 2]) -> NewItem {
     let def = SandDef {
         areas: vec![TextArea::new(editable, text)],
@@ -143,7 +93,6 @@ fn sand(kind: &str, text: &str, editable: bool, at: [f64; 2], size: [f32; 2]) ->
     }
 }
 
-/// A text Sand holding `text`.
 fn note(text: &str, editable: bool, at: [f64; 2], size: [f32; 2]) -> NewItem {
     sand(
         if editable {
@@ -158,8 +107,6 @@ fn note(text: &str, editable: bool, at: [f64; 2], size: [f32; 2]) -> NewItem {
     )
 }
 
-/// Pebble `i`: a plain text Sand in its own Sand background and roundness, with Record `uid`
-/// attached.
 fn pebble(i: usize, uid: &str) -> NewItem {
     let mut n = note(&format!("Physics {}", i + 1), false, PEBBLES[i], PEBBLE);
     let mut own = TokenOverrides::default();
@@ -178,16 +125,11 @@ fn pebble(i: usize, uid: &str) -> NewItem {
     n
 }
 
-/// The Protein filter of what the playground's force moves: the Records that say "showoff-physics"
-/// (the pebbles' Records hold [`KIND_TEXT`]), as the old rule "Kind = showoff-physics" took the
-/// Sands whose properties said so.
 fn filter() -> String {
     serde_json::json!({ "source": "record", "where": [{ "any": [{ "text_contains": KIND }] }] })
         .to_string()
 }
 
-/// The physics playground: a circle that attracts the pebbles' Records to its centre, its reach
-/// the circle itself.
 fn playground() -> NewItem {
     let mut spec = Spec::new(Outline::Circle);
     spec.name = Arc::from(PLAYGROUND);
@@ -211,7 +153,6 @@ fn playground() -> NewItem {
     }
 }
 
-/// The Map Castle looking where the old one did (latitude −15, longitude −47, zoom 1.8).
 fn map() -> Option<NewItem> {
     let mut n = component(crate::spaces::components::MAP, [-1_520.0, 100.0], None)?;
     let saved = serde_json::json!({ "camera": { "center": { "latitude": -15.0, "longitude": -47.0 }, "zoom": 1.8 } });
@@ -223,8 +164,6 @@ fn map() -> Option<NewItem> {
     Some(n)
 }
 
-/// The old Square's effect (`mesh_effect` at 51684cbe) as a Record's extension: one effect, a
-/// mesh of the generated sphere with its deformation, coloured by [`MESH_SHADER`].
 fn mesh_extension() -> nucleus::shader_effect::Extension {
     use nucleus::shader_effect::spatial::{
         DEFORM_SPHERE, Deformation, GENERATED_SPHERE, GeneratedGeometry, MeshSettings, Mode,
@@ -249,9 +188,6 @@ fn mesh_extension() -> nucleus::shader_effect::Extension {
     nucleus::shader_effect::Extension::single(1, effect)
 }
 
-/// The Square showing the effect of Record `mesh` (its appearance names the Record), with its
-/// caption: the old 14 px label at the Square's top left corner (`edit_mode::label(…, 14.0)`),
-/// the Square's one text area, a line high with room for a larger theme font.
 fn mesh_square(mesh: &str) -> NewItem {
     const SIZE: [f32; 2] = [400.0, 340.0];
     const CAPTION_SIZE: f32 = 14.0;
@@ -290,8 +226,6 @@ fn mesh_square(mesh: &str) -> NewItem {
     n
 }
 
-/// The gravity note, standing [`GRAVITY_ELEVATION`] above the canvas in a slab
-/// [`GRAVITY_DEPTH`] deep, as the old one (`Spatial { elevation 80, depth 10 }`).
 fn gravity() -> NewItem {
     let mut n = note(GRAVITY, false, [150.0, 220.0], [218.0, 120.0]);
     n.placement.pos.offset[2] = GRAVITY_ELEVATION;
@@ -299,7 +233,6 @@ fn gravity() -> NewItem {
     n
 }
 
-/// The bracket, with a Record identity attached as the old one had (`Attachment`, a new uid).
 fn bracket() -> NewItem {
     let mut n = note(BRACKET, false, [-240.0, 640.0], [238.0, 114.0]);
     n.settings.push((
@@ -309,8 +242,6 @@ fn bracket() -> NewItem {
     n
 }
 
-/// What a new Showoff workspace holds, bottom to top (the Area first, so the pebbles are above
-/// it), for the pebbles' Records `uids` and the Record `mesh` whose effect the Square shows.
 pub fn items(uids: &[Arc<str>; 3], mesh: &str) -> Vec<NewItem> {
     let mut out = vec![playground()];
     out.push(note(NOTE, true, [-650.0, -150.0], [340.0, 260.0]));
@@ -329,9 +260,6 @@ pub fn items(uids: &[Arc<str>; 3], mesh: &str) -> Vec<NewItem> {
     out
 }
 
-/// The workbench's Room as the old made it (`model_workbench`): the workbench note is the Room,
-/// its home where the note stands, and the bracket is a member of it. `workspace`: the new
-/// workspace; `items` as placed.
 fn workbench_room(workspace: Pid, items: &[NewItem]) -> Vec<SceneOp> {
     let find = |first: &str| {
         items
@@ -368,7 +296,6 @@ fn workbench_room(workspace: Pid, items: &[NewItem]) -> Vec<SceneOp> {
     ]
 }
 
-/// The box of `items`, workspace units: x, y, width, height.
 fn bounds(items: &[NewItem]) -> [f64; 4] {
     let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
     for n in items {
@@ -381,8 +308,6 @@ fn bounds(items: &[NewItem]) -> [f64; 4] {
     [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]]
 }
 
-/// "Showoff workspace": the workspace named "showoff" shown; made and filled first when there is
-/// none.
 pub fn open(w: &mut World) {
     open_to(w, false);
 }
@@ -412,7 +337,6 @@ fn open_to(w: &mut World, domains: bool) {
     }
 }
 
-/// Open the placed Domains Castle. An earlier saved Showoff can add it on demand.
 fn focus_domains(w: &mut World, workspace: Pid) {
     let Some(placing) = w.ext::<crate::store::Placing>() else {
         return;
@@ -476,8 +400,6 @@ fn focus_domains(w: &mut World, workspace: Pid) {
     }
 }
 
-/// The pebbles' Records, made in the user's Cell under identities chosen here, so the pebbles and
-/// the playground's filter name them before they exist.
 fn pebble_records(w: &mut World) -> [Arc<str>; 3] {
     let uids: [Arc<str>; 3] = std::array::from_fn(|_| lince_records::create::identity());
     for (i, uid) in uids.iter().enumerate() {
@@ -499,9 +421,6 @@ fn pebble_records(w: &mut World) -> [Arc<str>; 3] {
     uids
 }
 
-/// The Record whose effect the Square shows, made in the user's Cell under an identity chosen
-/// here, its effect ([`mesh_extension`]) stored on it once it exists (the Shader Castle's
-/// publication, checked by the backend as every effect is).
 fn mesh_record(w: &mut World) -> Arc<str> {
     let uid = lince_records::create::identity();
     let action = RecordAction::Create {
@@ -544,9 +463,6 @@ fn mesh_record(w: &mut World) -> Arc<str> {
     uid
 }
 
-/// The new workspace placed by the Stage (or not: `None`): shown, filled, and framed. The
-/// additions are carried out by the Stage thread after the show, into the workspace the canvas
-/// shows then, at the canvas's origin whatever the view's camera is.
 fn placed(w: &mut World, stage: Option<u8>, domains: bool) {
     let shown = stage.and_then(|_| {
         crate::workspace::named(w)
@@ -769,8 +685,6 @@ mod tests {
         }
     }
 
-    /// The Square names the mesh Record, and the Record's effect is the old one, which the
-    /// product's check takes.
     #[test]
     fn the_square_shows_the_old_mesh_effect_of_its_record() {
         let all = items(&uids(), "r_mesh");

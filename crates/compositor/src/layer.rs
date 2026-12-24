@@ -1,16 +1,3 @@
-//! Layer-shell: bars, backgrounds, launchers and notifications from other programs, and the
-//! usable area their exclusive zones leave on each output (`05m` §3, §10).
-//!
-//! Arrangement of one output, in logical coordinates of that output:
-//! 1. surfaces with an exclusive zone, by layer from overlay down and by creation, are placed in
-//!    the area still usable and shrink it on the edge they are anchored to;
-//! 2. surfaces with a zone of 0 are placed in what is left;
-//! 3. surfaces with a zone of −1 are placed in the whole output.
-//!
-//! A surface anchored to two opposite edges with a size of 0 on that axis is stretched to the
-//! area less its margins. A zone counts only for a surface anchored to one edge, or to one edge
-//! and both of its neighbours, and only while the surface is mapped.
-
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::wayland::compositor;
 use smithay::wayland::shell::wlr_layer::{
@@ -24,17 +11,14 @@ use crate::state::{LayerRec, State};
 use crate::surface::lock;
 use crate::types::*;
 
-/// The client's wishes for one layer surface, as committed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LayerWish {
     pub size: [i32; 2],
     pub anchor: (bool, bool, bool, bool),
-    /// > 0 exclusive, 0 neutral, < 0 ignores other zones.
     pub zone: i32,
     pub margin: [i32; 4],
 }
 
-/// Which edge an exclusive zone pushes from, if any.
 pub fn exclusive_edge(w: &LayerWish) -> Option<usize> {
     let (t, b, l, r) = w.anchor;
     match (t, b, l, r) {
@@ -46,7 +30,6 @@ pub fn exclusive_edge(w: &LayerWish) -> Option<usize> {
     }
 }
 
-/// Size and position of a layer surface inside `area`.
 pub fn place(w: &LayerWish, area: Rect) -> Rect {
     let (t, b, l, r) = w.anchor;
     let [mt, mr, mb, ml] = w.margin;
@@ -75,7 +58,6 @@ pub fn place(w: &LayerWish, area: Rect) -> Rect {
     Rect::new(x, y, width, height)
 }
 
-/// Shrinks `area` by an exclusive zone on `edge` (0 top, 1 right, 2 bottom, 3 left).
 pub fn shrink(area: Rect, edge: usize, w: &LayerWish) -> Rect {
     let [mt, mr, mb, ml] = w.margin;
     let mut a = area;
@@ -96,7 +78,6 @@ pub fn shrink(area: Rect, edge: usize, w: &LayerWish) -> Rect {
     a
 }
 
-/// One output's arrangement: where each surface goes, and the usable area.
 pub fn arrange(output: Rect, surfaces: &[(Layer, u64, bool, LayerWish)]) -> (Vec<Rect>, Rect) {
     let mut placed = vec![Rect::default(); surfaces.len()];
     let mut order: Vec<usize> = (0..surfaces.len()).collect();
@@ -160,8 +141,6 @@ fn keyboard_of(k: wlr_layer::KeyboardInteractivity) -> KeyboardInteractivity {
 }
 
 impl State {
-    /// Arranges one output's layer surfaces; configures the ones whose size changed, reports
-    /// placements and the usable area.
     pub(crate) fn arrange_output(&mut self, output: OutputId) {
         let Some(out) = self.outputs.get(&output) else {
             return;
@@ -235,7 +214,6 @@ impl State {
         }
     }
 
-    /// The initial configure of a layer surface: its size inside the current arrangement.
     pub(crate) fn layer_commit(&mut self, id: SurfaceId) {
         let Some(l) = self.layers.get(&id) else {
             return;

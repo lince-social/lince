@@ -1,25 +1,3 @@
-//! Feature products for the bounded bracket adapter. Record each patch at
-//! the instant its facets are generated. Neither facet labels nor proximity
-//! participate in reference resolution.
-//!
-//! The reusable parts are no longer here: the per-operation face correspondence is
-//! [`lince_world::cad_history::Correspondence`] (re-exported as [`History`], the same name, fields
-//! and encoding as before), the transactional feature chain with its bounded checkpoints is
-//! [`lince_world::cad_history::Rebuild`], the check that a worker's reply maps exactly the faces it
-//! was given onto the faces it returned is [`History::accounts_for`], and the ordered features with
-//! their united parameters and persistent references are [`lince_world::cad::history`]. This
-//! module is a client of all of them: it keeps only what is specific to the bounded bracket — its
-//! patches, their facet ranges, the fixture [`BRACKET`] and the worker that applies one bracket
-//! operation — and [`carrier`] expresses one bracket sketch as a native feature history.
-//!
-//! **Brackets become parts.** [`carrier`] migrates every bracket the analytic evaluator accepts
-//! (lofted, rounded and shelled ones included) to an editable part; [`bracket_of`] reads a part
-//! back as the bracket it still is, so the analytic [`super::Solid`] stays its independent
-//! reference; [`follow`] writes bracket fields onto a part without renumbering it.
-//!
-//! **Any part's feature sequence.** [`part_features`] is the bounded sequence of a part's own
-//! ordered features, and [`PartRebuild`] rebuilds it step by step in confined workers
-//! ([`PART_METHOD`]) with the same checkpoints, cancellation and reply checks as the bracket's.
 use super::{Sketch, Solid, TOL_MM};
 use lince_worker::{Cancel, Launcher};
 use lince_world::cad::history::{
@@ -32,7 +10,6 @@ use std::{
     ops::Range,
 };
 
-/// What one bracket operation did to the faces it was given (`lince-world`).
 pub use lince_world::cad_history::Correspondence as History;
 
 pub const METHOD: &str = "cad.bracket-feature/1";
@@ -68,8 +45,6 @@ impl Patch {
         }
     }
 
-    /// This patch as a persistent reference published by `feature`. A face is named by the feature
-    /// that made it and its role, never by a facet index.
     pub fn reference(self, feature: part::FeatureId) -> PartReference {
         let tag = match self {
             Self::Outer => "left",
@@ -230,12 +205,6 @@ impl Build {
     }
 }
 
-/// One bracket sketch as a native ordered feature history — how every saved bracket becomes an
-/// editable part: a plane, a rectangular sketch whose width is the named dimension `width_mm`, an
-/// extrusion (tapered by the sketch's `top_scale`), the top pocket, the central through bore and
-/// the four edge rounds, each where the sketch asks for it. The left face is the assembly datum,
-/// held at x = 0. Every bracket the analytic evaluator accepts has one; the analytic bracket in
-/// [`super::Sketch`] stays the independent reference its volume is checked against.
 pub fn carrier(sketch: Sketch) -> Result<part::History, String> {
     sketch.validate()?;
     let say = |e: part::Error| e.to_string();
@@ -312,10 +281,6 @@ pub fn carrier(sketch: Sketch) -> Result<part::History, String> {
     Ok(history)
 }
 
-/// The bracket a part still is, read back from its rebuilt features: the inverse of [`carrier`],
-/// so a migrated part keeps the analytic bracket as its reference for as long as its edits stay
-/// inside the bracket family. Refused, with the reason, once the part leaves it — another
-/// feature, a hole off the axis or blind, rounds of unequal radius — or fails to rebuild.
 pub fn bracket_of(history: &part::History) -> Result<Sketch, String> {
     let built = part::rebuild(history).map_err(|f| part::describe(&f))?;
     let live: Vec<&part::Feature> = history.features.iter().filter(|f| !f.suppressed).collect();
@@ -389,11 +354,6 @@ pub fn bracket_of(history: &part::History) -> Result<Sketch, String> {
     Ok(sketch)
 }
 
-/// A bracket part with the bracket fields of `sketch` written onto its own features, every feature
-/// identity kept: a dimension is set where it lives (on the named dimension that drives it, if one
-/// does), a pocket or rounds the part lacks are appended, and ones the sketch drops are suppressed
-/// rather than deleted, so they come back under the same identities. Refused once the part has
-/// left the bracket family ([`bracket_of`]); then only its features are edited.
 pub fn follow(current: &part::History, sketch: Sketch) -> Result<part::History, String> {
     bracket_of(current)?;
     sketch.validate()?;
@@ -479,7 +439,6 @@ pub fn follow(current: &part::History, sketch: Sketch) -> Result<part::History, 
     Ok(next)
 }
 
-/// Sets `name` of `feature` to `value`, or the named dimension that drives it.
 fn set(
     history: &mut part::History,
     feature: part::FeatureId,
@@ -512,29 +471,19 @@ fn suppress(history: &mut part::History, feature: part::FeatureId, suppressed: b
     }
 }
 
-/// The confined worker method of a general part's feature chain: one feature added to the part
-/// built so far.
 pub const PART_METHOD: &str = "cad.part-feature/1";
-/// The most bytes one step of a part's chain may hold: its part file so far.
 pub const PART_STEP_BYTES: usize = 256 * 1024;
 
-/// One product of a part's feature chain: the part as far as this step, the volume its features
-/// evaluate to and the persistent references they publish, each under a face handle that the same
-/// reference keeps at every step, with what this step did to the handles it was given.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Step {
-    /// The part file (`ailuros.features/1`) holding the features so far.
     pub file: String,
     pub features: usize,
-    /// 0 while the part has no body yet.
     pub volume_mm3: f64,
-    /// Each published reference as the editor writes it (`3/face:top`), with its handle.
     pub faces: BTreeMap<String, Face>,
     pub history: History,
 }
 
 impl Step {
-    /// The chain's base: the part's named dimensions and nothing built yet.
     pub fn base(full: &part::History) -> Result<Step, String> {
         let empty = prefix(full, 0);
         Ok(Step {
@@ -550,9 +499,6 @@ impl Step {
         part::from_json(self.file.as_bytes()).map_err(|e| e.to_string())
     }
 
-    /// The step adding the last feature of `file` to `self`. Refused unless `file` is this step's
-    /// part with exactly one more feature, every other field unchanged, and unless that part
-    /// evaluates.
     fn extend(&self, file: &[u8]) -> Result<Step, String> {
         if file.len() > PART_STEP_BYTES {
             return Err(format!("a step of the part holds at most {PART_STEP_BYTES} bytes"));
@@ -608,7 +554,6 @@ impl Step {
     }
 }
 
-/// A persistent reference's face handle: the same reference has the same handle at every step.
 fn handle(reference: &str) -> Face {
     let hash = blake3::Hasher::new_derive_key("Lince part reference handle v1")
         .update(reference.as_bytes())
@@ -618,8 +563,6 @@ fn handle(reference: &str) -> Face {
     Face::from_le_bytes(bytes)
 }
 
-/// `full` cut to its first `count` features. The assembly datum is held only once the feature
-/// publishing it is among them.
 fn prefix(full: &part::History, count: usize) -> part::History {
     let features = &full.features[..count.min(full.features.len())];
     let ids: std::collections::BTreeSet<_> = features.iter().map(|f| f.id).collect();
@@ -640,9 +583,6 @@ fn prefix(full: &part::History, count: usize) -> part::History {
     }
 }
 
-/// The bounded feature sequence of any part, read from its own ordered features: step i is the
-/// part's file through feature i. An edit to feature k changes steps k onward only, so a rebuild
-/// starts from the checkpoint before it; an edit to a named dimension changes them all.
 pub fn part_features(full: &part::History) -> Result<Vec<Vec<u8>>, String> {
     if full.features.len() > part::MAX_FEATURES {
         return Err(format!("a part holds at most {} features", part::MAX_FEATURES));
@@ -659,7 +599,6 @@ pub fn part_features(full: &part::History) -> Result<Vec<Vec<u8>>, String> {
     Ok(steps)
 }
 
-/// The worker entry of [`PART_METHOD`]: a serialized [`Step`] and the next step's part file.
 pub fn part_method(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
     if input.len() > 2 * PART_STEP_BYTES + 1024 * 1024 || parameters.len() > PART_STEP_BYTES {
         return Err("part step exceeds bound".into());
@@ -668,11 +607,6 @@ pub fn part_method(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
     serde_json::to_vec(&before.extend(parameters)?).map_err(|e| e.to_string())
 }
 
-/// A part's feature chain over [`lince_world::cad_history::Rebuild`]: each step evaluated in a
-/// confined worker, every reply checked against the step it extends, checkpoints kept within the
-/// worker memory budget. The chain is keyed by the part's base — its name and named dimensions —
-/// so one part's checkpoints serve its next feature edit and never another part; a part whose
-/// base changed starts a chain of its own.
 #[derive(Clone)]
 pub struct PartRebuild {
     chain: chain::Rebuild<Step>,
@@ -695,9 +629,6 @@ impl PartRebuild {
     pub fn stats(&self) -> (usize, usize, usize) {
         self.chain.stats()
     }
-    /// Rebuilds `full` from its latest matching checkpoint in confined workers. Returns how many
-    /// features had to be evaluated. A failure, a cancel or a reply for another step keeps the
-    /// accepted product.
     pub fn rebuild(
         &mut self,
         full: &part::History,
@@ -770,8 +701,6 @@ pub fn source_key(sketch: Sketch) -> Key {
     *h.finalize().as_bytes()
 }
 
-/// The ten bracket-field operations of the fixed bracket study (`cad.bracket-feature/1`). A part's
-/// own bounded sequence is [`part_features`], rebuilt by [`PartRebuild`].
 pub fn features() -> Vec<Vec<u8>> {
     [
         "width=90",
@@ -799,11 +728,6 @@ pub fn method(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
     serde_json::to_vec(&before.apply(parameters)?).map_err(|e| e.to_string())
 }
 
-/// Cache only complete feature products. A failed dispatch, corrupt response,
-/// cancelled solve or crashed process cannot replace the accepted geometry.
-///
-/// The bracket's chain is [`lince_world::cad_history::Rebuild`] over [`Build`] products: this
-/// wrapper only names the worker method and checks each reply against the bracket it came from.
 #[derive(Clone)]
 pub struct Rebuild {
     chain: chain::Rebuild<Build>,
@@ -874,10 +798,6 @@ mod tests {
     use super::*;
     use lince_world::cad_history::{Match, trace};
 
-    /// Every bracket the analytic evaluator accepts migrates to a native feature history that
-    /// rebuilds to the very volume the analytic bracket states, lofted, rounded and shelled ones
-    /// included, and reads back as the same bracket. The analytic evaluator stays the independent
-    /// reference: nothing here replaces it.
     #[test]
     fn every_bracket_migrates_to_a_part_with_the_analytic_volume() {
         let lofted = Sketch { top_scale: 1.1, ..BRACKET };
@@ -918,9 +838,6 @@ mod tests {
         assert!(built.bore(&Patch::Bore.reference(hole)).is_some());
     }
 
-    /// The bracket fields follow onto a migrated part without renumbering it: a pocket and rounds
-    /// are appended, dropped ones are suppressed and come back under the same identities. A part
-    /// that has left the bracket family is refused.
     #[test]
     fn bracket_fields_follow_onto_the_part_keeping_identities() {
         let start = carrier(BRACKET).unwrap();
@@ -951,10 +868,6 @@ mod tests {
         assert!(bracket_of(&chamfered).is_err());
     }
 
-    /// A part's own features are the bounded sequence: rebuilt step by step through the worker
-    /// entry, it reaches the volume of its direct rebuild and of the analytic bracket, an edit to
-    /// the last feature evaluates only that step, and a reply for another step is refused with the
-    /// accepted product kept.
     #[test]
     fn a_parts_own_features_rebuild_through_the_worker_chain() {
         let sketch = Sketch { fillet: 4., shell: 2., top_scale: 1.1, ..BRACKET };

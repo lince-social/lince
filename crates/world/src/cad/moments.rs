@@ -1,6 +1,3 @@
-//! Volume moments of the accepted extrusion program, independent of the
-//! render tessellation. Use the history's closed volume as a conservation
-//! check before subtracting a tool in full.
 use super::{
     history::Built,
     solid::{BooleanOp, Frame, Region, Segment, Step},
@@ -12,8 +9,6 @@ type V = [f64; 3];
 pub struct Properties {
     pub volume_mm3: f64,
     pub centre_mm: V,
-    /// Centre covariance, in part coordinates. Multiply tr(C)I-C by mass
-    /// and 10⁻⁶ to obtain the inertia in kg m².
     pub covariance_mm2: [[f64; 3]; 3],
     pub uniform_section: bool,
 }
@@ -45,8 +40,6 @@ impl Integral {
     }
 }
 
-/// By Green's theorem ∫ x^i y^j dA = ∮ x^(i+1) y^j dy / (i+1).
-/// Integrate lines exactly and split analytic arcs into at most 45° panels.
 fn section(region: &Region) -> Result<[f64; 6], String> {
     let mut acc = [0.; 6];
     for outline in std::iter::once(&region.outer).chain(&region.holes) {

@@ -1,6 +1,3 @@
-//! Linear optimization models and assignment verification.
-//!
-//! Enable `optimization-solver` to run the time-bounded solver.
 // non-lean-yet
 
 use std::collections::BTreeSet;

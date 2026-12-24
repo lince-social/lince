@@ -1,4 +1,3 @@
-//! Map sources belong to the Cell. New packs are selected with folder grants.
 use lince_content::{
     bus::MutationId,
     reactive::{RtExt, Signal},
@@ -17,7 +16,6 @@ use std::{
 };
 
 pub const PREFIX: &str = "spaces.map.settings ";
-/// The libraries and data the map is made with.
 pub const CREDITS: crate::parts::Credits = &[
     (
         "Galileo",

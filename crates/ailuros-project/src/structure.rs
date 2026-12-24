@@ -1,14 +1,3 @@
-//! What one revision's electronics are made of: its root sheets, its sub-sheets and its boards.
-//!
-//! Read from the staged bytes alone, the way KiCad itself would find them. A sheet is a sub-sheet
-//! when another staged sheet names it as a child; every other sheet is a root. A root sheet must
-//! be one its KiCad project lists, by the sheet's own UUID: a root the project does not list, a
-//! sheet that does not parse and sheets with no project at all are named as problems rather than
-//! counted quietly. A board is any `.kicad_pcb` the revision carries.
-//!
-//! This is the answer to "is this still a blank project": one root sheet, no sub-sheet and no
-//! board, with nothing wrong.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -17,24 +6,17 @@ use lince_ecad::kicad::sheet::SheetFile;
 
 use crate::session::Staged;
 
-/// The directory every KiCad source of a project lives under.
 const ELECTRONICS: &str = "electronics/";
 
-/// The sheets and boards of one revision, by package path.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Structure {
-    /// Sheets no other sheet names as its child.
     pub roots: Vec<String>,
-    /// Sheets another staged sheet names as its child.
     pub sub_sheets: Vec<String>,
-    /// Every `.kicad_pcb`.
     pub boards: Vec<String>,
-    /// What keeps the count from being trusted, each with its file.
     pub problems: Vec<String>,
 }
 
 impl Structure {
-    /// Whether this is exactly one root sheet, no sub-sheet and no board, with nothing wrong.
     pub fn is_blank_sheet(&self) -> bool {
         self.roots.len() == 1
             && self.sub_sheets.is_empty()
@@ -43,7 +25,6 @@ impl Structure {
     }
 }
 
-/// The structure of the staged `sources` of one revision.
 pub fn of(sources: &BTreeMap<String, Staged>) -> Structure {
     let mut out = Structure::default();
     let mut sheets: BTreeMap<&str, SheetFile> = BTreeMap::new();
@@ -99,8 +80,6 @@ pub fn of(sources: &BTreeMap<String, Staged>) -> Structure {
     out
 }
 
-/// `file` named from `folder`. The sheet reader already refuses a `Sheetfile` that is absolute,
-/// climbs with `..` or uses a backslash, so only empty and `.` components are left to drop.
 fn join(folder: &str, file: &str) -> String {
     folder
         .split('/')

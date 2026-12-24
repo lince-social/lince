@@ -1,7 +1,5 @@
 #![recursion_limit = "512"]
 
-//! Executes declarative Protein queries against Lince's readable data.
-
 mod assertion_order;
 pub mod calendar;
 mod conjunction;
@@ -50,10 +48,8 @@ pub use validation::validate;
 use sources::{execute_records, matching_records_for, record_availability, resolve_at};
 use store::{exact::zero, sqlx::Error::Protocol};
 
-/// Error returned by query validation or a source read.
 pub type ProteinError = store::StoreError;
 
-/// Extracts a Protein protocol code for callers that handle particular failures.
 pub fn error_code(error: &ProteinError) -> Option<String> {
     let Protocol(message) = error else {
         return None;
@@ -72,17 +68,14 @@ pub fn error_code(error: &ProteinError) -> Option<String> {
     }
 }
 
-/// Reports whether the query depends on live peers supplied by the caller.
 pub fn is_ephemeral(protein: &Protein) -> bool {
     protein.source == Source::Nearby
 }
 
-/// Reports whether the query projects future entries into a Calendar or Schedule.
 pub fn depends_on_forecast(protein: &Protein) -> bool {
     matches!(protein.source, Source::Calendar | Source::Schedule)
 }
 
-/// Reports whether the source can use an installed signer to compute its rows.
 pub fn uses_signer(protein: &Protein) -> bool {
     match protein.source {
         Source::KarmaRule
@@ -108,7 +101,6 @@ pub fn uses_signer(protein: &Protein) -> bool {
     }
 }
 
-/// Selects negative-quantity plain Records in link order for the focus queue.
 pub fn focus_queue(order_kind: &str) -> Protein {
     Protein {
         source: Source::Record,
@@ -130,7 +122,6 @@ pub fn focus_queue(order_kind: &str) -> Protein {
     }
 }
 
-/// Selects the Decisions that currently need attention.
 pub fn decision_queue() -> Protein {
     Protein {
         source: Source::Decision,

@@ -1,8 +1,3 @@
-//! Stage 039's completion checks on the fixture arm: the idle-to-walk transition played on two
-//! occurrences at different times, a joint curve inspected and incompatible retargets refused;
-//! the sampled clips inside their stated error against the authored curves, and a distant
-//! occurrence updating at the lower rate until it is approached.
-
 use lince_wire::stepping::{SECOND, Stepping, Time, Value};
 
 use super::clip::MILLISECOND;

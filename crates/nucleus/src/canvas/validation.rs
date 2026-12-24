@@ -10,11 +10,6 @@ mod snapshot;
 
 pub use component::validate_registry;
 
-/// Checks the serialized Canvas byte limit without retaining the encoded value.
-///
-/// # Errors
-///
-/// Returns an error for a serialization failure or data over the byte limit.
 pub fn bounded(value: &(impl Serialize + ?Sized)) -> Result<(), String> {
     if encoded_len(value).map_err(|error| error.to_string())? > MAX_BYTES {
         Err("Canvas data exceeds 256 KiB.".into())
@@ -23,11 +18,6 @@ pub fn bounded(value: &(impl Serialize + ?Sized)) -> Result<(), String> {
     }
 }
 
-/// Checks whether a Canvas request has a stable UID.
-///
-/// # Errors
-///
-/// Returns an error if the identifier is invalid.
 pub fn request_identifier(id: &str) -> Result<(), String> {
     if valid_uid(id, "request") {
         Ok(())
@@ -36,11 +26,6 @@ pub fn request_identifier(id: &str) -> Result<(), String> {
     }
 }
 
-/// Checks whether a Canvas placement has a stable UID.
-///
-/// # Errors
-///
-/// Returns an error if the identifier is invalid.
 pub fn placement_id(id: &str) -> Result<(), String> {
     if valid_uid(id, "placement") {
         Ok(())

@@ -1,64 +1,36 @@
-//! A native panel mounted on a surface (Workspace stage 025: Mounted apps 07.T03, D07.9, D04.4).
-//!
-//! A Sand or a Record view mounted on a face (stage 022's [`super::Mount`]) is used as a panel:
-//! a click on it, cast from the eye through the scene, lands at a point of the panel's plane and
-//! is mapped to the panel's own pixels; that click gives it the keyboard focus, keys then edit its
-//! content, and Escape (or a click elsewhere) gives the focus back to the canvas. The panel can be
-//! resized on its face, unmounted (it then stands where it was: no gravity takes unmounted
-//! content) and mounted again. Its content keeps one identity through all of it: the Record it
-//! shows and the instance that was started once ([`Content`]), with a lifecycle that counts what
-//! happened to it instead of starting it again.
-//!
-//! D07.9's rules for drawing it: the buffer scale follows the panel's projected pixel density
-//! ([`buffer_scale`]); a panel off screen, too far, facing away or occluded gets no frame
-//! callbacks, so its program stops drawing ([`callbacks`]); a popup that would leave the panel is
-//! moved inside it, or shown flat over the canvas when it is larger than the panel ([`popup`]).
-
 use super::mount::{Mount, mount_at, unapply};
 use super::pose::rotate;
 use super::surface::{FaceId, Surface};
 use super::{DocError, DocOp, Document, Pose};
 use crate::ids::{RecordId, SlotId};
 
-/// The smallest and the largest side of a panel, in metres.
 pub const MIN_SIDE: f64 = 0.1;
 pub const MAX_SIDE: f64 = 4.0;
-/// Logical pixels a metre of panel holds at buffer scale one.
 pub const PIXELS_PER_METRE: f64 = 1000.0;
-/// The buffer scales a client is asked for: quarter steps from a quarter to four.
 pub const MIN_BUFFER_SCALE: f64 = 0.25;
 pub const MAX_BUFFER_SCALE: f64 = 4.0;
-/// The most characters a panel's text holds.
 pub const MAX_TEXT: usize = 4096;
 
-/// Who has the keyboard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focus {
     Canvas,
     Panel(SlotId),
 }
 
-/// A key as a focused panel takes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
     Text(String),
     Backspace,
     Left,
     Right,
-    /// Gives the focus back to the canvas.
     Escape,
 }
 
-/// Why a panel action was refused.
 #[derive(Debug)]
 pub enum PanelError {
-    /// The placement is not mounted and attached.
     NotMounted,
-    /// Keys go to the canvas: the panel does not have the focus.
     NotFocused,
-    /// A size outside [`MIN_SIDE`]..=[`MAX_SIDE`], or not finite.
     Size,
-    /// The text would pass [`MAX_TEXT`] characters.
     Full,
     Doc(DocError),
     Mount(super::MountError),
@@ -77,10 +49,8 @@ impl std::fmt::Display for PanelError {
     }
 }
 
-/// What has happened to a panel's content: counted, never restarted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Lifecycle {
-    /// Times the content's instance was started: one for its whole life.
     pub started: u32,
     pub mounted: u32,
     pub unmounted: u32,
@@ -88,23 +58,18 @@ pub struct Lifecycle {
     pub resized: u32,
 }
 
-/// A panel's content: the Record it shows, the instance started once, its text and caret, and the
-/// panel's size on its face.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Content {
     pub record: RecordId,
     pub instance: u64,
     pub text: String,
-    /// In characters.
     pub caret: usize,
     pub edits: u64,
-    /// Width and height on the face, in metres.
     pub size: [f64; 2],
     pub lifecycle: Lifecycle,
 }
 
 impl Content {
-    /// The content of `record`, started as instance `instance`, on a panel of `size`.
     pub fn start(record: RecordId, instance: u64, size: [f64; 2]) -> Result<Content, PanelError> {
         check_size(size)?;
         Ok(Content {
@@ -121,12 +86,10 @@ impl Content {
         })
     }
 
-    /// The panel's logical pixels.
     pub fn pixels(&self) -> [u32; 2] {
         self.size.map(|m| (m * PIXELS_PER_METRE).round() as u32)
     }
 
-    /// A key for the panel of `slot`, which must have the focus. Returns the focus after it.
     pub fn key(&mut self, focus: Focus, slot: SlotId, key: Key) -> Result<Focus, PanelError> {
         if focus != Focus::Panel(slot) {
             return Err(PanelError::NotFocused);
@@ -157,7 +120,6 @@ impl Content {
         Ok(focus)
     }
 
-    /// A new size on the face; the content and its identity stay.
     pub fn resize(&mut self, size: [f64; 2]) -> Result<(), PanelError> {
         check_size(size)?;
         if size != self.size {
@@ -167,7 +129,6 @@ impl Content {
         Ok(())
     }
 
-    /// The content's byte form: what the Record's view keeps between sessions.
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         out.push(1u8);
@@ -187,7 +148,6 @@ impl Content {
         out
     }
 
-    /// Reads [`Content::encode`]'s form.
     pub fn decode(bytes: &[u8]) -> Option<Content> {
         let mut r = Bytes { bytes, at: 0 };
         if r.array::<1>()? != [1u8] {
@@ -227,7 +187,6 @@ impl Content {
     }
 }
 
-/// A cursor over a content's bytes.
 struct Bytes<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -276,7 +235,6 @@ fn length(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()
 }
 
-/// The pose of the panel of `slot` in the root frame: it must be mounted and attached.
 pub fn panel_pose(doc: &Document, slot: SlotId) -> Result<Pose, PanelError> {
     let placement = doc
         .placements
@@ -288,8 +246,6 @@ pub fn panel_pose(doc: &Document, slot: SlotId) -> Result<Pose, PanelError> {
     }
 }
 
-/// Where a ray from `origin` along `direction` (root frame) meets the panel of `slot` with
-/// `size`: the point in the panel's logical pixels, from its top left; `None` when it misses.
 pub fn hit(
     doc: &Document,
     slot: SlotId,
@@ -326,8 +282,6 @@ pub fn hit(
     ]))
 }
 
-/// A click: on the panel it takes the focus (counted in the content's lifecycle when it changes),
-/// elsewhere the canvas has it. Returns the focus and the point on the panel.
 pub fn click(
     doc: &Document,
     slot: SlotId,
@@ -347,12 +301,8 @@ pub fn click(
     }
 }
 
-/// What an unmounted panel's body does: it stands where it was. No gravity takes unmounted
-/// content (07.T03's explicit body policy).
 pub const UNMOUNTED_BODY: &str = "stays where it was, without gravity";
 
-/// The ops that unmount the panel of `slot` and leave it standing where it was: its pose set to
-/// where the mount held it, then the mount cleared. One edit.
 pub fn unmount(
     doc: &Document,
     slot: SlotId,
@@ -375,7 +325,6 @@ pub fn unmount(
     ])
 }
 
-/// The op that mounts the panel of `slot` again on face `face` of `support`, where it stands.
 pub fn remount(
     doc: &Document,
     slot: SlotId,
@@ -398,8 +347,6 @@ pub fn remount(
     })
 }
 
-/// The buffer scale to ask the panel's client for (D07.9): its projected pixel density seen from
-/// `eye` with a focal length of `focal_px` pixels, in quarter steps between a quarter and four.
 pub fn buffer_scale(panel: &Pose, eye: [f64; 3], focal_px: f64) -> f64 {
     let to_eye = sub(eye, panel.metres());
     let distance = length(to_eye).max(1e-6);
@@ -410,31 +357,23 @@ pub fn buffer_scale(panel: &Pose, eye: [f64; 3], focal_px: f64) -> f64 {
     scale.clamp(MIN_BUFFER_SCALE, MAX_BUFFER_SCALE)
 }
 
-/// Whether a panel gets frame callbacks (D07.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Callbacks {
     Run,
-    /// Withheld: its program stops drawing.
     OffScreen,
     Distant,
     FacingAway,
     Occluded,
 }
 
-/// The view a panel is judged from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Eye {
     pub at: [f64; 3],
-    /// Unit.
     pub forward: [f64; 3],
-    /// Half the field of view, in degrees.
     pub half_fov: f64,
-    /// Beyond this, in metres, panels are distant.
     pub far: f64,
 }
 
-/// Whether the panel at `panel` with `size` gets frame callbacks seen from `eye`; `occluded`
-/// is the scene's answer for its centre.
 pub fn callbacks(panel: &Pose, size: [f64; 2], eye: &Eye, occluded: bool) -> Callbacks {
     let to_panel = sub(panel.metres(), eye.at);
     let distance = length(to_panel);
@@ -458,19 +397,13 @@ pub fn callbacks(panel: &Pose, size: [f64; 2], eye: &Eye, occluded: bool) -> Cal
     Callbacks::Run
 }
 
-/// Where a popup goes (D07.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Popup {
-    /// Inside the panel where it asked.
     Inside { at: [i64; 2] },
-    /// It would leave the panel: moved inside it.
     Moved { at: [i64; 2] },
-    /// Larger than the panel: shown flat over the canvas, at the panel's projection of `at`.
     Overlay { at: [i64; 2] },
 }
 
-/// Where a popup of `size` asked at `at` (panel pixels, from the top left) goes on a panel of
-/// `panel` pixels.
 pub fn popup(panel: [u32; 2], at: [i64; 2], size: [u32; 2]) -> Popup {
     if size[0] > panel[0] || size[1] > panel[1] {
         return Popup::Overlay { at };

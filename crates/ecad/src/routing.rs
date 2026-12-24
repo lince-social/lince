@@ -1,32 +1,3 @@
-//! Board routing from the schematic (stage 067, Workspace 11a.T04, D11a.1, D11a.2, D11a.4).
-//!
-//! - **Footprints and placement**: an instance takes another part revision only when every one
-//!   of its terminals keeps its id and symbol pin, so net membership stands ([`assign`]); a
-//!   placement keeps every pad inside the board outline ([`place`], [`place_rotated`]) at an
-//!   arbitrary angle on either face.
-//! - **Routes keep net identity**: a route starts on a land of its net and goes on in straight
-//!   tracks on one copper face and through vias between faces; every copper item it makes
-//!   carries the net ([`route`]). A track changes face only at a via or a through-hole land.
-//! - **Physical islands**: [`islands`] joins every piece of touching copper — pads of any
-//!   [`crate::Land`], tracks, vias and copper regions — across an ordered [`Layers`] stack
-//!   **before** any net attribute is consulted, so a short across differently named nets shows
-//!   up as one island carrying two nets ([`crate::rules::cross_net_shorts`]).
-//! - **Connectivity**: a net's own pads and copper joined where they touch on a shared layer,
-//!   so removing one segment shows which terminals it disconnected ([`connectivity`]).
-//! - **Cross-selection**: a terminal picked in the schematic, on the board or in its package
-//!   resolves to one pin, and from it the identity chain and the copper on its island
-//!   ([`pick`], [`cross_select`]).
-//! - **Closed forms** for the inspector (D11a.4): trace resistance from the resistivity of copper,
-//!   current capacity from IPC-2221's external-layer fit, via barrel resistance and capacity, and
-//!   microstrip impedance from IPC-2141A where its fit holds ([`inspect`], [`inspect_selected`]).
-//!   No solve.
-//! - **Measured paths** (stage 12): a supply or return path is compiled from measured contacts
-//!   and cables first and from routed copper second, each segment carrying where it is, which
-//!   revision it came from and how its resistance was obtained ([`compile_paths`]). Replacing an
-//!   estimate reports its removal from the voltage and the heat calculation ([`replace_estimate`]).
-//! - **Path calculations** (stage 12): the closed forms of a net turned into a network, branches
-//!   split at every junction, each layer's copper thickness, the material's resistivity at a
-//!   temperature, and a path between two pads solved ([`extract`]).
 pub mod extract;
 pub(crate) mod physical;
 
@@ -42,15 +13,10 @@ use physical::{Form, Piece};
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 
-/// The most lands one net's connectivity takes.
 pub const MAX_NET_LANDS: usize = 4096;
-/// The most steps one route takes.
 pub const MAX_STEPS: usize = 256;
-/// The most pieces of copper one island reconstruction takes.
 pub const MAX_PIECES: usize = 8192;
 
-/// Gives instance `instance` the part `part`: refused unless every terminal of its part keeps
-/// its id and symbol pin in the new one.
 pub fn assign(design: &mut Design, instance: Id, part: Id) -> Result<()> {
     let inst = design.instances.get(&instance).ok_or("unknown instance")?;
     let old = design.parts.get(&inst.part).ok_or("missing pinned part")?;
@@ -68,8 +34,6 @@ pub fn assign(design: &mut Design, instance: Id, part: Id) -> Result<()> {
     Ok(())
 }
 
-/// Places instance `instance` at `at` turned `quarter_turns`: the quarter-turn case of
-/// [`place_rotated`], kept for callers that can only express quarter turns.
 pub fn place(design: &mut Design, instance: Id, at: Point, quarter_turns: u8) -> Result<()> {
     if quarter_turns > 3 {
         return Err("invalid placement".into());
@@ -77,9 +41,6 @@ pub fn place(design: &mut Design, instance: Id, at: Point, quarter_turns: u8) ->
     place_rotated(design, instance, at, i32::from(quarter_turns) * 90_000, false)
 }
 
-/// Places instance `instance` at `at`, turned `rotation_mdeg` thousandths of a degree
-/// counter-clockwise and reflected onto the other face when `mirrored`: refused unless the real
-/// outline of each pad lies wholly inside the board outline.
 pub fn place_rotated(
     design: &mut Design,
     instance: Id,
@@ -137,16 +98,12 @@ pub fn place_rotated(
     Ok(())
 }
 
-/// One step of a route.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Step {
-    /// A straight track on `side` (top or bottom) to `to`.
     Track { to: Point, side: Side, width: i64 },
-    /// A through via where the route stands.
     Via { diameter: i64, drill: i64 },
 }
 
-/// A route of `net` from `from`, a land of that net, through `steps`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Route {
     pub net: Id,
@@ -154,8 +111,6 @@ pub struct Route {
     pub steps: Vec<Step>,
 }
 
-/// The faces a land at `at` of `net` offers a route: `Some(Both)` on a through-hole land or a
-/// via, the track's or region's face where one stands there, `None` when no land of the net is.
 fn start_faces(design: &Design, net: Id, at: Point) -> Option<Side> {
     let n = design.nets.get(&net)?;
     for pin in &n.pins {
@@ -193,10 +148,6 @@ fn start_faces(design: &Design, net: Id, at: Point) -> Option<Side> {
     found
 }
 
-/// Adds the copper of `route` to the board, each item on the route's net, and returns the new
-/// ids in order. Refused, with nothing added, when the route does not start on a land of its
-/// net, a track has no length or changes face away from a via or a through-hole land, or the
-/// copper would not validate.
 pub fn route(design: &mut Design, route: &Route) -> Result<Vec<Id>> {
     if route.steps.is_empty() || route.steps.len() > MAX_STEPS {
         return Err("a route takes 1 to 256 steps".into());
@@ -269,9 +220,6 @@ pub fn route(design: &mut Design, route: &Route) -> Result<Vec<Id>> {
     Ok(added)
 }
 
-/// An ordered copper stack: the layer names from the top face down, and the explicit span of
-/// copper items that do not reach the whole board, by item id. Beyond two layers a span is the
-/// only way to tell an inner trace from an outer one.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Layers {
     pub names: Vec<String>,
@@ -279,14 +227,12 @@ pub struct Layers {
 }
 
 impl Layers {
-    /// The two-layer board the schema-1 export assumes.
     pub fn two_sided() -> Self {
         Self {
             names: vec!["F.Cu".into(), "B.Cu".into()],
             spans: BTreeMap::new(),
         }
     }
-    /// An ordered stack from the top face down; at least two layers, at most 64.
     pub fn stack(names: Vec<String>) -> Result<Self> {
         let unique: BTreeSet<&String> = names.iter().collect();
         if !(2..=64).contains(&names.len())
@@ -303,7 +249,6 @@ impl Layers {
     pub fn index(&self, name: &str) -> Option<usize> {
         self.names.iter().position(|n| n == name)
     }
-    /// The last copper index: the bottom face.
     pub fn bottom(&self) -> usize {
         self.names.len().saturating_sub(1)
     }
@@ -314,8 +259,6 @@ impl Layers {
             Side::Both => (0, self.bottom()),
         }
     }
-    /// The span a pad's layer set occupies. A wildcard set or a hole through the board reaches
-    /// every copper layer; otherwise the named layers bound it.
     pub fn span_of_set(&self, set: &LayerSet, through: bool) -> (usize, usize) {
         if through || set.copper.iter().any(|n| n == "*.Cu") {
             return (0, self.bottom());
@@ -326,8 +269,6 @@ impl Layers {
             _ => self.side_span(&set.side()),
         }
     }
-    /// The span a copper item occupies: its declared span when one is given, the face of a
-    /// track or region, the whole stack for a via.
     pub fn span_of(&self, id: Id, shape: &Shape) -> (usize, usize) {
         if let Some(span) = self.spans.get(&id) {
             let high = span.1.min(self.bottom());
@@ -340,15 +281,12 @@ impl Layers {
     }
 }
 
-/// One physical island: every piece of copper that touches, and the nets its pieces claim.
-/// More than one net on an island is a short, whatever the names are.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Island {
     pub objects: Vec<Object>,
     pub nets: BTreeSet<Id>,
 }
 
-/// The piece of copper a terminal's contact covers.
 fn contact_piece(
     design: &Design,
     layers: &Layers,
@@ -401,7 +339,6 @@ fn contact_piece(
     Some(pieces)
 }
 
-/// The piece of copper one board item covers.
 fn copper_piece(id: Id, c: &Copper, layers: &Layers) -> Piece {
     let form = match &c.shape {
         Shape::Track { end, width, .. } => Form::Capsule {
@@ -429,7 +366,6 @@ fn copper_piece(id: Id, c: &Copper, layers: &Layers) -> Piece {
     }
 }
 
-/// Every piece of copper on the board: pads first, in pin order, then board items by id.
 fn board_pieces(design: &Design, layers: &Layers) -> Result<Vec<Piece>> {
     let mut membership = BTreeMap::new();
     for (&id, net) in &design.nets {
@@ -457,7 +393,6 @@ fn board_pieces(design: &Design, layers: &Layers) -> Result<Vec<Piece>> {
     Ok(pieces)
 }
 
-/// Joins `pieces` where they touch and returns the islands in the order of their first piece.
 fn group(pieces: &[Piece]) -> Vec<Island> {
     let mut sets = Sets::new(pieces.len());
     for (i, a) in pieces.iter().enumerate() {
@@ -488,10 +423,6 @@ fn group(pieces: &[Piece]) -> Vec<Island> {
     islands
 }
 
-/// The physical islands of the whole board: every touching pad, track, via and copper region
-/// joined across `layers`, **before** any comparison against the intended nets. Two pieces
-/// touch only when they share a layer, so a crossing on two faces is not a connection and a via
-/// that spans both joins them.
 pub fn islands(design: &Design, layers: &Layers) -> Vec<Island> {
     match board_pieces(design, layers) {
         Ok(pieces) => group(&pieces),
@@ -499,13 +430,10 @@ pub fn islands(design: &Design, layers: &Layers) -> Vec<Island> {
     }
 }
 
-/// The physical islands of the whole board, with the reason when the board cannot be read.
 pub fn try_islands(design: &Design, layers: &Layers) -> Result<Vec<Island>> {
     Ok(group(&board_pieces(design, layers)?))
 }
 
-/// A net's lands: its pads (by pin) and its copper, as round-ended segments for the series
-/// path check. A copper region has no series path and is refused here.
 fn net_lands(design: &Design, net: Id) -> Result<Vec<crate::geometry::Land>> {
     let n = design.nets.get(&net).ok_or("unknown net")?;
     let mut lands = Vec::new();
@@ -560,8 +488,6 @@ fn net_lands(design: &Design, net: Id) -> Result<Vec<crate::geometry::Land>> {
     Ok(lands)
 }
 
-/// A net's connected copper: each island its pads and copper, the islands in the order of
-/// their first land (pins first, then copper by id).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Connectivity {
     pub net: Id,
@@ -569,12 +495,10 @@ pub struct Connectivity {
 }
 
 impl Connectivity {
-    /// Whether every pad of the net is joined by copper.
     pub fn connected(&self) -> bool {
         self.pins_by_island().len() <= 1
     }
 
-    /// The pins on each island that holds any.
     pub fn pins_by_island(&self) -> Vec<Vec<Pin>> {
         self.islands
             .iter()
@@ -591,12 +515,10 @@ impl Connectivity {
             .collect()
     }
 
-    /// The connections still to route: one fewer than the islands holding pins.
     pub fn unrouted(&self) -> usize {
         self.pins_by_island().len().saturating_sub(1)
     }
 
-    /// The island holding `object`.
     pub fn island_of(&self, object: Object) -> Option<&[Object]> {
         self.islands
             .iter()
@@ -605,12 +527,10 @@ impl Connectivity {
     }
 }
 
-/// The islands of `net` on a two-layer board: two lands join when they touch on a shared layer.
 pub fn connectivity(design: &Design, net: Id) -> Result<Connectivity> {
     connectivity_on(design, net, &Layers::two_sided())
 }
 
-/// The islands of `net` on an explicit copper stack.
 pub fn connectivity_on(design: &Design, net: Id, layers: &Layers) -> Result<Connectivity> {
     let n = design.nets.get(&net).ok_or("unknown net")?;
     let mut pieces = Vec::new();
@@ -629,10 +549,6 @@ pub fn connectivity_on(design: &Design, net: Id, layers: &Layers) -> Result<Conn
     })
 }
 
-/// Require a single series path from pad centre to pad centre. Summing
-/// the resistance of every segment would count floating copper and paths
-/// bypassed through same-face intersections. A track needs one neighbour
-/// at each end, a via one on each face, and a pad just one connection.
 pub fn validate_series_path(design: &Design, net: Id) -> Result<()> {
     design.validate()?;
     let lands = net_lands(design, net)?;
@@ -686,19 +602,13 @@ pub fn validate_series_path(design: &Design, net: Id) -> Result<()> {
     Ok(())
 }
 
-/// Where a terminal is picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum View {
-    /// A point of the schematic frame.
     Schematic(Point),
-    /// A point of the board frame, on a copper face.
     Board { at: Point, side: Side },
-    /// A pad of a package occurrence, by its instance and pad name.
     Package { instance: Id, pad: String },
 }
 
-/// The distance from `at` to the copper of one contact, negative inside it. The real land is
-/// used, so a rectangular pad is picked by its corner as well as its centre.
 fn land_gap(inst: &crate::Instance, c: &Contact, at: Point) -> Option<f64> {
     let centre = contact_at(inst, c.offset)?;
     if let Land::Circle { diameter } = c.land {
@@ -718,8 +628,6 @@ fn land_gap(inst: &crate::Instance, c: &Contact, at: Point) -> Option<f64> {
     })
 }
 
-/// The terminal picked in `view`: in the schematic the nearest symbol pin within `tolerance`, on
-/// the board the pad under the point on that face, in a package the pad named.
 pub fn pick(design: &Design, view: &View, tolerance: i64) -> Option<Pin> {
     let mut best: Option<(f64, Pin)> = None;
     for (&instance, inst) in &design.instances {
@@ -769,12 +677,9 @@ fn gap(a: Point, b: Point) -> f64 {
     (a[0] as f64 - b[0] as f64).hypot(a[1] as f64 - b[1] as f64)
 }
 
-/// A terminal seen in every view: the identity chain (symbol pin, logical terminal, footprint
-/// pad, package occurrence, model pin), its net, its places and the copper on its island.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CrossSelection {
     pub pin: Pin,
-    /// The package occurrence's label.
     pub package: String,
     pub symbol_pin: String,
     pub footprint_pad: String,
@@ -783,13 +688,10 @@ pub struct CrossSelection {
     pub net_name: Option<String>,
     pub schematic_at: Point,
     pub board_at: Point,
-    /// The face the pad's copper reaches, after a mirrored placement.
     pub side: Side,
-    /// The copper joined to its pad, by id.
     pub copper: Vec<Id>,
 }
 
-/// `pin` in every view.
 pub fn cross_select(design: &Design, pin: Pin) -> Result<CrossSelection> {
     let s = design.select(pin).ok_or("unknown pin")?;
     let inst = design
@@ -832,23 +734,16 @@ pub fn cross_select(design: &Design, pin: Pin) -> Result<CrossSelection> {
     })
 }
 
-/// The copper and board the closed forms assume.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Stackup {
-    /// Copper foil thickness, nanometres (35 µm: one ounce).
     pub copper_nm: i64,
-    /// Board thickness, nanometres: a via barrel's length and a microstrip's height.
     pub board_nm: i64,
-    /// Via barrel plating, nanometres.
     pub plating_nm: i64,
-    /// The temperature rise a capacity is taken at, kelvin.
     pub rise_k: f64,
-    /// The dielectric's relative permittivity.
     pub permittivity: f64,
 }
 
 impl Stackup {
-    /// One-ounce copper on a 1.6 mm FR-4 board, 25 µm via plating, a 10 K rise.
     pub const FR4: Stackup = Stackup {
         copper_nm: 35_000,
         board_nm: 1_600_000,
@@ -858,28 +753,18 @@ impl Stackup {
     };
 }
 
-/// The resistivity of annealed copper at 20 °C, ohm metres (IEC 60028).
 pub const COPPER_RESISTIVITY: f64 = 1.724e-8;
-/// IPC-2221's constant for an external layer (amperes, kelvin, square mils).
 pub const IPC2221_EXTERNAL: f64 = 0.048;
-/// Square metres in a square mil.
 const SQUARE_MIL: f64 = 25.4e-6 * 25.4e-6;
 const NM: f64 = 1e-9;
 
-/// A track's resistance, ohms: `ρ L / (w t)`.
 pub fn track_resistance(length_m: f64, width_m: f64, copper_m: f64) -> f64 {
     COPPER_RESISTIVITY * length_m / (width_m * copper_m)
 }
 
-/// A uniform conductor whose resistance comes from an accepted electrical property, its geometry
-/// and its temperature (06, "generalize the fixed copper calculation"): `R = ρ(T) L / (w t)`.
-/// [`track_resistance`] stays as the reference, which [`Conductor::copper`] reproduces at 20 °C.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Conductor {
-    /// The accepted property, as resistivity at its reference temperature with its coefficient.
     pub material: extract::Material,
-    /// The material revision that accepted the property, `sense-strip@B`; for the reference,
-    /// `annealed copper (IEC 60028)`.
     pub source: String,
     pub length_m: f64,
     pub width_m: f64,
@@ -887,20 +772,15 @@ pub struct Conductor {
     pub celsius: f64,
 }
 
-/// A conductor's resolved resistance, with what produced it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
     pub ohms: f64,
     pub resistivity_ohm_m: f64,
-    /// The material revision the property came from.
     pub source: String,
-    /// The dimensions and temperature it was resolved at, as a reader reads them.
     pub dimensions: String,
 }
 
 impl extract::Material {
-    /// An accepted electrical conductivity σ (S/m) at `reference_c`, with `alpha_per_k`: ρ = 1/σ.
-    /// Zero, negative or invalid conductivity is refused: it is no conductor at DC.
     pub fn from_conductivity(
         conductivity_s_per_m: f64,
         reference_c: f64,
@@ -920,7 +800,6 @@ impl extract::Material {
 }
 
 impl Conductor {
-    /// A copper track or strip: the reference calculation.
     pub fn copper(length_m: f64, width_m: f64, thickness_m: f64) -> Conductor {
         Conductor {
             material: extract::Material::ANNEALED_COPPER,
@@ -932,7 +811,6 @@ impl Conductor {
         }
     }
 
-    /// `ρ(T) L / (w t)`, refused for a dimension that is not positive.
     pub fn resolve(&self) -> Result<Resolved> {
         let dims = [self.length_m, self.width_m, self.thickness_m];
         if !dims.iter().all(|d| d.is_finite() && *d > 0.0) {
@@ -960,21 +838,14 @@ impl Conductor {
     }
 }
 
-/// The current a cross-section of `area_m2` carries at `rise_k` on an external layer, amperes:
-/// IPC-2221's `I = 0.048 ΔT^0.44 A^0.725`, `A` in square mils.
 pub fn current_capacity(area_m2: f64, rise_k: f64) -> f64 {
     IPC2221_EXTERNAL * rise_k.powf(0.44) * (area_m2 / SQUARE_MIL).powf(0.725)
 }
 
-/// A via barrel's copper cross-section, square metres: the plating grown inward from the drilled
-/// wall, `π t (d − t)`.
 pub fn barrel_area(drill_m: f64, plating_m: f64) -> f64 {
     PI * plating_m * (drill_m - plating_m)
 }
 
-/// A surface microstrip's impedance, ohms (IPC-2141A):
-/// `87 / √(εr + 1.41) · ln(5.98 h / (0.8 w + t))`; `None` outside its fit (0.1 ≤ w/h ≤ 2.0,
-/// εr ≤ 15).
 pub fn microstrip_impedance(width_m: f64, height_m: f64, copper_m: f64, er: f64) -> Option<f64> {
     let ratio = width_m / height_m;
     if !(0.1..=2.0).contains(&ratio) || !(1.0..=15.0).contains(&er) {
@@ -983,7 +854,6 @@ pub fn microstrip_impedance(width_m: f64, height_m: f64, copper_m: f64, er: f64)
     Some(87.0 / (er + 1.41).sqrt() * (5.98 * height_m / (0.8 * width_m + copper_m)).ln())
 }
 
-/// One track of a net, as the inspector shows it.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct TrackForm {
     pub id: Id,
@@ -995,7 +865,6 @@ pub struct TrackForm {
     pub impedance: Option<f64>,
 }
 
-/// One via of a net.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct ViaForm {
     pub id: Id,
@@ -1003,29 +872,20 @@ pub struct ViaForm {
     pub capacity: f64,
 }
 
-/// A routed net's closed forms: each track and via, the resistance of them all in series and
-/// the capacity of the weakest.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct NetForms {
     pub net: Id,
     pub tracks: Vec<TrackForm>,
     pub vias: Vec<ViaForm>,
     pub length_m: f64,
-    /// The sum of every track's and via's resistance: the end-to-end resistance of a net routed
-    /// as one chain.
     pub resistance: f64,
-    /// The least capacity of any track or via; `None` when the net has no copper.
     pub capacity: Option<f64>,
 }
 
-/// The closed forms of `net`'s copper on `stackup`.
 pub fn inspect(design: &Design, net: Id, stackup: &Stackup) -> Result<NetForms> {
     inspect_selected(design, net, stackup, &[])
 }
 
-/// The closed forms of the selected copper of `net`. An empty selection takes the whole net, so
-/// [`inspect`] is the unselected case; naming ids computes one path of a branched net alone.
-/// A copper region carries no series length and is not part of a path calculation.
 pub fn inspect_selected(
     design: &Design,
     net: Id,
@@ -1105,72 +965,40 @@ pub fn inspect_selected(
     Ok(forms)
 }
 
-/// How a segment's resistance was obtained. A measurement and an extraction are never mixed
-/// silently: the source stays beside the number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Estimate {
-    /// A measured contact or connector resistance.
     MeasuredContact,
-    /// A measured cable or harness conductor.
     MeasuredCable,
-    /// A protoboard jumper, from its authored length.
     Jumper,
-    /// A contact, jumper or cable resistance estimated from a datasheet or a typical value, not
-    /// measured on the built assembly.
     Stated,
-    /// Closed forms over the routed copper of a net (stage 11).
     Routed { net: Id },
-    /// Extracted elements that replaced an estimate.
     Extracted,
 }
 
-/// One modeled segment of a supply or return path, with where it is, which
-/// revision it came from and how its resistance was obtained.
-///
-/// Its units are fixed and named by [`SEGMENT_UNITS`]: `at` in nanometres, `ohms` in ohms,
-/// `length_m` in metres.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PathSegment {
     pub id: Id,
-    /// Where it is, nm.
     pub at: Point,
-    /// The revision of what it came from: the measurement's own for a measured segment, the
-    /// board's for routed copper.
     pub revision: u64,
-    /// Its resistance, Ω.
     pub ohms: f64,
     pub source: Estimate,
-    /// Its length, m; 0 for a contact.
     pub length_m: f64,
-    /// The stored identity of the routed copper item it is, so a caller can name it; `None` for
-    /// a measured segment and for copper not yet saved.
     pub uuid: Option<String>,
 }
 
-/// The unit of a [`PathSegment`]'s `at`, `ohms` and `length_m`.
 pub const SEGMENT_UNITS: [(&str, &str); 3] = [("at", "nm"), ("ohms", "Ω"), ("length_m", "m")];
 
-/// A resistance measured on the built assembly, at a board location.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Measured {
     pub at: Point,
     pub ohms: f64,
     pub what: Estimate,
-    /// The revision of the measurement record it was read from.
     pub revision: u64,
 }
 
-/// The first id a measured segment takes.
 pub const MEASURED_BASE: Id = 1;
-/// The id a routed segment takes, added to its copper id, so measured and routed segments
-/// never collide and a segment keeps its id across a recompilation.
 pub const ROUTED_BASE: Id = 1_000_000;
 
-/// The modeled path: the measured contacts, jumpers and cables first, in the order given, each
-/// at its own measurement's revision; then, when a board and net are given, the routed copper
-/// of the net from the layer and via data of stage 11. With no board (a protoboard bench) the
-/// measured path is the whole path. Every segment carries its location, its source revision (0
-/// for routed copper until a document stamps it) and ohms.
 pub fn compile_paths(
     board: Option<(&Design, Id)>,
     stackup: &Stackup,
@@ -1223,8 +1051,6 @@ pub fn compile_paths(
     Ok(segments)
 }
 
-/// [`compile_paths`] over a document's net, with the document's revision stamped on every routed
-/// segment, so a prediction names the source it came from. A measured segment keeps its own.
 pub fn compile_document_paths(
     doc: &Document,
     net: Id,
@@ -1240,17 +1066,12 @@ pub fn compile_document_paths(
     Ok(segments)
 }
 
-/// What replacing an estimate removed. Both numbers are the resistance that left the model; they
-/// are reported separately so a caller can prove it left the voltage drop **and** the loss.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Replaced {
     pub from_voltage: f64,
     pub from_heat: f64,
 }
 
-/// Replacing an estimate removes its old resistance from BOTH the voltage and
-/// the heat calculation. The two removals are returned so a caller can prove it.
-/// An unknown id changes nothing and removes nothing.
 pub fn replace_estimate(segments: &mut Vec<PathSegment>, id: Id, with: PathSegment) -> Replaced {
     let Some(at) = segments.iter().position(|s| s.id == id) else {
         return Replaced::default();
@@ -1262,7 +1083,6 @@ pub fn replace_estimate(segments: &mut Vec<PathSegment>, id: Id, with: PathSegme
     }
 }
 
-/// The loss of each segment at `amps`, by location, for the structural study of stage 07.
 pub fn losses(segments: &[PathSegment], amps: f64) -> Vec<(Point, f64)> {
     segments
         .iter()
@@ -1270,8 +1090,6 @@ pub fn losses(segments: &[PathSegment], amps: f64) -> Vec<(Point, f64)> {
         .collect()
 }
 
-/// The solver elements of a modeled path: one resistance per segment, so a branch is a separate
-/// element and no segment is counted twice. `nodes` gives each segment its two junctions.
 pub fn elements(segments: &[PathSegment], nodes: &dyn Fn(Id) -> (u64, u64)) -> Vec<Element> {
     segments
         .iter()
@@ -1293,10 +1111,6 @@ pub fn elements(segments: &[PathSegment], nodes: &dyn Fn(Id) -> (u64, u64)) -> V
         .collect()
 }
 
-/// The right-handed assembly frame of a board: a common origin at the upper
-/// left, x right, z outward from the top face. A PCB top view at (x, y) in mm
-/// maps to (x, −y, 0) mm on that face; the bottom face sits at negative stack
-/// thickness. Each footprint's side and rotation is applied exactly once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AssemblyFrame {
     pub stack_nm: i64,
@@ -1304,16 +1118,12 @@ pub struct AssemblyFrame {
 }
 
 impl AssemblyFrame {
-    /// A 1.6 mm board whose export origin is the board frame's own origin.
     pub const FR4: AssemblyFrame = AssemblyFrame {
         stack_nm: 1_600_000,
         origin_nm: [0, 0],
     };
 }
 
-/// The assembly coordinates of a board point on `side`. The argument is always a source-format
-/// board coordinate and the result is always an assembly coordinate, so there is no path that
-/// can consume its own output and turn a footprint twice.
 pub fn to_assembly(frame: &AssemblyFrame, at: Point, side: Side) -> [i64; 3] {
     let x = at[0].saturating_sub(frame.origin_nm[0]);
     let y = at[1].saturating_sub(frame.origin_nm[1]);
@@ -1324,8 +1134,6 @@ pub fn to_assembly(frame: &AssemblyFrame, at: Point, side: Side) -> [i64; 3] {
     [x, y.saturating_neg(), z]
 }
 
-/// Every pad centre in the assembly frame. Each footprint's side and rotation is applied once,
-/// by [`crate::pad_at`] and [`crate::pad_side`], and never again by this mapping.
 pub fn pad_frames(design: &Design, frame: &AssemblyFrame) -> Result<BTreeMap<Pin, [i64; 3]>> {
     let mut out = BTreeMap::new();
     for (&instance, inst) in &design.instances {
@@ -1343,7 +1151,6 @@ pub fn pad_frames(design: &Design, frame: &AssemblyFrame) -> Result<BTreeMap<Pin
     Ok(out)
 }
 
-/// Every copper item's position in the assembly frame, with the layer span it occupies.
 pub fn copper_frames(
     design: &Design,
     frame: &AssemblyFrame,
@@ -1366,16 +1173,12 @@ pub fn copper_frames(
         .collect()
 }
 
-/// Removes every copper item of `net`: the net left to route from its schematic.
 pub fn unroute(design: &mut Design, net: Id) {
     design.board.copper.retain(|_, c| c.net != net);
 }
 
-/// Fixture B43's output net, DRIVE: the driver's output, the indicator and the output connector.
 pub const B43_DRIVE: Id = 5;
 
-/// DRIVE routed from the driver's output in three segments: a top track to x = 17 mm, a through
-/// via, and a bottom track on through the indicator's pad to the output connector.
 pub fn b43_drive_segments() -> [Route; 3] {
     let width = 300_000;
     let turn = [17_000_000, 10_000_000];

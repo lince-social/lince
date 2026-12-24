@@ -1,5 +1,3 @@
-//! Assertions use independent ledger entries, assigned local ownership and
-//! explicit manual dates. A predicate must include and exclude real rows.
 use super::*;
 use engine::record_change::{Mutation,Request as Edit,WorkField};
 use management::Receipts;

@@ -1,37 +1,24 @@
-//! Fiotes answering each other in a thread. When a Fiote's finished reply mentions another Fiote,
-//! that Fiote answers it too, in the same thread, within a budget that a person's message renews:
-//! at most four such replies after each message of a person, never a Fiote answering itself, and
-//! the same two Fiotes at most twice in a row. Stop ends it until a person writes again.
-
 use super::*;
 
-/// The most Fiote-to-Fiote replies after one message of a person.
 pub(super) const TALK_LIMIT: u8 = 4;
 
-/// The most replies in a row between the same two Fiotes.
 const PAIR_LIMIT: u8 = 2;
 
-/// One thread's talk since a person last wrote there.
 #[derive(Default)]
 pub(super) struct Talk {
     used: u8,
-    /// The two Fiotes of the latest reply, in order.
     pair: Option<(String, String)>,
-    /// Replies in a row between them.
     streak: u8,
-    /// Stop ended it.
     ended: bool,
 }
 
 impl Talk {
-    /// Everything it holds, for a thread's digest.
     pub(super) fn digest(&self) -> (u8, Option<(String, String)>, u8, bool) {
         (self.used, self.pair.clone(), self.streak, self.ended)
     }
 }
 
 impl Talk {
-    /// Whether `to` may answer the mention of `from`, counting the reply if it may.
     fn admit(&mut self, from: &str, to: &str) -> bool {
         if self.ended || from == to || self.used >= TALK_LIMIT {
             return false;
@@ -57,12 +44,10 @@ impl Talk {
 }
 
 impl Host {
-    /// A person wrote in `thread`: its Fiotes may answer each other again.
     pub(super) async fn person_wrote(&self, thread: &str) {
         self.talks.lock().await.remove(thread);
     }
 
-    /// Stop ended the talk in `thread` until a person writes there again.
     pub(super) async fn end_talk(&self, thread: &str) {
         self.talks
             .lock()
@@ -72,15 +57,12 @@ impl Host {
             .ended = true;
     }
 
-    /// Stop ended every talk.
     pub(super) async fn end_all_talk(&self) {
         for talk in self.talks.lock().await.values_mut() {
             talk.ended = true;
         }
     }
 
-    /// The Fiote-to-Fiote replies `thread` used since a person last wrote, and the most it may
-    /// use, while that talk goes on.
     pub(super) async fn talk_budget(&self, thread: &str) -> Option<(u8, u8)> {
         self.talks
             .lock()
@@ -90,9 +72,6 @@ impl Host {
             .map(|talk| (talk.used, TALK_LIMIT))
     }
 
-    /// After Fiote `fiote`'s reply ended in `message` with the text `body`, each Fiote the text
-    /// mentions answers that message, within the thread's budget. Boxed: a run that ends calls
-    /// it, and it may start runs.
     pub(super) fn talk_after<'a>(
         &'a self,
         thread: &'a str,
@@ -189,8 +168,6 @@ impl Host {
         Ok(())
     }
 
-    /// The Fiote a mention in a Fiote's reply names, by Record, slug or exact title. A mention
-    /// of anything else, or of a title two Fiotes share, names none.
     async fn talk_reference(&self, reference: &str) -> Result<Option<String>, String> {
         let pool = &self.engine.store.pool;
         let uid = match store::records::resolve(pool, reference)

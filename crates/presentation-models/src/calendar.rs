@@ -112,7 +112,6 @@ pub fn span_in(row: &serde_json::Value, timezone: &str) -> Option<(NaiveDate, Na
     span_with_dates(row, &dates)
 }
 
-/// Projects a Record span with a timezone parser shared across rows.
 pub fn span_with_dates(
     row: &serde_json::Value,
     dates: &nucleus::projection::Dates,

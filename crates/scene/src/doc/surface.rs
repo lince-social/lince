@@ -1,32 +1,12 @@
-//! Supporting surfaces (stage 022, D04.4, R0145–R0149): triangles grouped into faces, the plane
-//! chart of a flat face, and how faces correspond across a remesh.
-//!
-//! A face group ([`FaceId`]) is a support's named selection: it keeps its identity when the
-//! surface is triangulated again, while a triangle's index does not. A flat face's chart
-//! ([`Chart`]) is computed from the face's plane alone (its normal, the foot of the support's
-//! origin on that plane and a fixed reference direction), never from which triangles cover it,
-//! so two triangulations of one face give the same chart. A curved face has no plane chart
-//! ([`Unresolved::NotFlat`]); a triangle with barycentric weights is the anchor there, and is
-//! not built here.
-//!
-//! A remesh states what became of each old face ([`Fate`]): unchanged, split, merged, removed
-//! or ambiguous (R0148). A mount follows only a verified successor: the face whose triangles
-//! hold the mount's point ([`Surface::contains`]); none or several leave it unresolved, for an
-//! explicit repair (R0147).
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::pose::{Rotation, normalized};
 
-/// How far a point may stand from a face's plane and still be on the face, in metres.
 pub const ON_PLANE: f64 = 1e-6;
-/// How far a corner of a flat face may turn from the face's normal (one minus the cosine).
 const FLAT: f64 = 1e-9;
-/// How far outside a triangle a point may stand and still be inside it, in barycentric weight.
 const INSIDE: f64 = 1e-9;
 
-/// A face group of a surface: a stable id within its support, kept across remeshing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FaceId(pub u32);
 
@@ -36,37 +16,26 @@ impl fmt::Display for FaceId {
     }
 }
 
-/// One triangle: three corners by vertex index, counter-clockwise about its outward normal,
-/// and the face group it belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Triangle {
     pub corners: [u32; 3],
     pub face: FaceId,
 }
 
-/// A support's surface in its own frame, in metres: one triangulation, named by `revision`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Surface {
-    /// Which triangulation this is: a remesh gives a new revision.
     pub revision: u64,
     pub vertices: Vec<[f64; 3]>,
     pub triangles: Vec<Triangle>,
-    /// What each face group is called.
     pub names: BTreeMap<FaceId, String>,
 }
 
-/// Why a mount has no place on a surface (it keeps its last pose and waits for repair).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unresolved {
-    /// The supporting placement is not in the document.
     SupportRemoved,
-    /// The face has no triangle, or no successor in the new surface.
     FaceRemoved,
-    /// Several successor faces hold the mount's point, or the remesh says it cannot tell.
     Ambiguous,
-    /// No successor face holds the mount's point, or the face's plane turned.
     NotOnFace,
-    /// The face is not flat (or has no area): a plane chart does not apply.
     NotFlat,
 }
 
@@ -112,14 +81,11 @@ fn length(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()
 }
 
-/// `a` at unit length; `None` for a vector too short to have a direction.
 fn unit(a: [f64; 3]) -> Option<[f64; 3]> {
     let n = length(a);
     (n.is_finite() && n > 1e-12).then(|| scaled(a, 1.0 / n))
 }
 
-/// The plane frame of a flat face, in its support's frame: an origin on the plane and two unit
-/// axes along it; the normal is `u × v`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chart {
     pub origin: [f64; 3],
@@ -128,12 +94,10 @@ pub struct Chart {
 }
 
 impl Chart {
-    /// The face's outward normal.
     pub fn normal(&self) -> [f64; 3] {
         cross(self.u, self.v)
     }
 
-    /// The point `at` along the plane's axes, `height` above it along the normal.
     pub fn point(&self, at: [f64; 2], height: f64) -> [f64; 3] {
         add(
             add(
@@ -144,13 +108,11 @@ impl Chart {
         )
     }
 
-    /// Where `point` stands in the chart: its two coordinates on the plane and its height above.
     pub fn coordinates(&self, point: [f64; 3]) -> ([f64; 2], f64) {
         let d = sub(point, self.origin);
         ([dot(d, self.u), dot(d, self.v)], dot(d, self.normal()))
     }
 
-    /// Finite, both axes of unit length and square to each other.
     pub fn valid(&self) -> bool {
         let finite = self
             .origin
@@ -164,14 +126,11 @@ impl Chart {
             && dot(self.u, self.v).abs() <= 1e-9
     }
 
-    /// The rotation that turns X, Y and Z onto `u`, `v` and the normal.
     pub fn rotation(&self) -> Rotation {
         from_axes(self.u, self.v, self.normal())
     }
 }
 
-/// The unit quaternion of the rotation whose matrix has columns `x`, `y` and `z` (a right-handed
-/// orthonormal frame).
 pub fn from_axes(x: [f64; 3], y: [f64; 3], z: [f64; 3]) -> Rotation {
     let (m00, m01, m02) = (x[0], y[0], z[0]);
     let (m10, m11, m12) = (x[1], y[1], z[1]);
@@ -193,8 +152,6 @@ pub fn from_axes(x: [f64; 3], y: [f64; 3], z: [f64; 3]) -> Rotation {
     normalized(q)
 }
 
-/// The weights of `p` in triangle `a b c` (by its projection on the triangle's plane), or
-/// `None` for a triangle with no area.
 fn weights(a: [f64; 3], b: [f64; 3], c: [f64; 3], p: [f64; 3]) -> Option<[f64; 3]> {
     let (v0, v1, v2) = (sub(b, a), sub(c, a), sub(p, a));
     let (d00, d01, d11) = (dot(v0, v0), dot(v0, v1), dot(v1, v1));
@@ -209,18 +166,15 @@ fn weights(a: [f64; 3], b: [f64; 3], c: [f64; 3], p: [f64; 3]) -> Option<[f64; 3
 }
 
 impl Surface {
-    /// The corners of triangle `t`, in metres.
     fn corners(&self, t: &Triangle) -> Option<[[f64; 3]; 3]> {
         let at = |i: u32| self.vertices.get(i as usize).copied();
         Some([at(t.corners[0])?, at(t.corners[1])?, at(t.corners[2])?])
     }
 
-    /// The face groups it has.
     pub fn faces(&self) -> BTreeSet<FaceId> {
         self.triangles.iter().map(|t| t.face).collect()
     }
 
-    /// What face `face` is called ("face N" without a name).
     pub fn name(&self, face: FaceId) -> String {
         self.names
             .get(&face)
@@ -228,10 +182,6 @@ impl Surface {
             .unwrap_or_else(|| face.to_string())
     }
 
-    /// The plane chart of face `face`: its normal is the area-weighted mean of its triangles'
-    /// normals; its origin is the foot of the support's origin on the plane; `v` is the support's
-    /// Y along the plane (its X for a face that looks up or down), `u = v × n`. Nothing in it
-    /// depends on how the face is triangulated.
     pub fn chart(&self, face: FaceId) -> Result<Chart, Unresolved> {
         let mut sum = [0.0; 3];
         let mut corners = Vec::new();
@@ -271,8 +221,6 @@ impl Surface {
         Ok(Chart { origin, u, v })
     }
 
-    /// Whether `point` (in the support's frame) is on face `face`: within [`ON_PLANE`] of one
-    /// of its triangles and inside it.
     pub fn contains(&self, face: FaceId, point: [f64; 3]) -> bool {
         self.triangles
             .iter()
@@ -291,8 +239,6 @@ impl Surface {
             && weights(a, b, c, point).is_some_and(|w| w.iter().all(|w| *w >= -INSIDE))
     }
 
-    /// The triangle that holds `point`, by index, and the point's barycentric weights in it:
-    /// an anchor good for this triangulation only (not durable across a remesh, R0149).
     pub fn barycentric(&self, point: [f64; 3]) -> Option<(usize, [f64; 3])> {
         let (index, t) = self
             .triangles
@@ -303,7 +249,6 @@ impl Surface {
         Some((index, weights(a, b, c, point)?))
     }
 
-    /// The point of triangle `index` at barycentric `weights`.
     pub fn at_barycentric(&self, index: usize, weights: [f64; 3]) -> Option<[f64; 3]> {
         let [a, b, c] = self.corners(self.triangles.get(index)?)?;
         Some(add(
@@ -313,27 +258,18 @@ impl Surface {
     }
 }
 
-/// What became of an old face in a remesh (R0148).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fate {
-    /// The same face group, its triangles possibly cut again.
     Unchanged,
-    /// The same face group with its extent changed.
     Modified,
-    /// Cut into these face groups.
     Split(Vec<FaceId>),
-    /// Joined into this face group.
     Merged(FaceId),
     Removed,
-    /// The remesh cannot tell.
     Ambiguous,
 }
 
-/// The fate of each old face in a remesh. A face it does not name is unchanged if the new
-/// surface still has it, and removed otherwise.
 pub type Correspondence = BTreeMap<FaceId, Fate>;
 
-/// The correspondence of a remesh that keeps every face group it can: a re-triangulation.
 pub fn same_faces(old: &Surface, new: &Surface) -> Correspondence {
     let kept = new.faces();
     old.faces()
@@ -349,7 +285,6 @@ pub fn same_faces(old: &Surface, new: &Surface) -> Correspondence {
         .collect()
 }
 
-/// The faces of `new` that may succeed `face`, by `correspondence`.
 pub fn successors(
     face: FaceId,
     new: &Surface,
@@ -371,7 +306,6 @@ pub fn successors(
     }
 }
 
-/// The face groups of a box wall, outward along +Z, −Z, +X, −X, +Y and −Y.
 pub const FRONT: FaceId = FaceId(1);
 pub const BACK: FaceId = FaceId(2);
 pub const RIGHT: FaceId = FaceId(3);
@@ -379,9 +313,6 @@ pub const LEFT: FaceId = FaceId(4);
 pub const TOP: FaceId = FaceId(5);
 pub const BOTTOM: FaceId = FaceId(6);
 
-/// A box wall `size` metres (width along X, height along Y, thickness along Z) centred on its
-/// origin, each face cut into `cuts × cuts` cells of two triangles. The faces are written in an
-/// order that turns with `revision`, so two triangulations do not even share triangle order.
 pub fn wall(size: [f64; 3], cuts: u32, revision: u64) -> Surface {
     let cuts = cuts.max(1);
     let [hx, hy, hz] = size.map(|s| s.abs() / 2.0);
@@ -436,9 +367,6 @@ pub fn wall(size: [f64; 3], cuts: u32, revision: u64) -> Surface {
     surface
 }
 
-/// `surface` with face `face` cut in two along its chart's `v` axis: the triangles whose centre
-/// lies at negative `u` go to `into[0]`, the others to `into[1]`; and the correspondence of that
-/// remesh, as revision `revision`.
 pub fn split_face(
     surface: &Surface,
     face: FaceId,

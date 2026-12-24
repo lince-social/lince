@@ -1,5 +1,3 @@
-//! Only the real panel and its Content handlers are mounted. No physical
-//! service, adapter token, media, clipboard or provider is installed.
 use super::*;
 use crate::adding::{NewItem, new_placement};
 use crate::canvas_host::physical;

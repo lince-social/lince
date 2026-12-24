@@ -1,6 +1,3 @@
-//! Shared physical input to assembly, electrical studies and release.
-//! Positions on the source board remain integer nm. Each derived frame is
-//! evaluated from the original geometry, including mirrored back-side pads.
 use super::{
     Side,
     board::{BoardFile, Placement},
@@ -15,10 +12,8 @@ use crate::{
     rules::stack::Stack,
 };
 
-/// The routing and refill policy shared by the physical readers (nm).
 pub const POUR_EDGE: i64 = 300_000;
 
-/// Refuse a stale fill even on an imported board that has never been edited here.
 pub fn current(board: &BoardFile) -> Result<()> {
     let changed = pour::refill_all(board, POUR_EDGE)
         .map_err(|why| {
@@ -41,35 +36,21 @@ pub fn current(board: &BoardFile) -> Result<()> {
         ))
     }
 }
-/// One read of an editable board. The file is retained for exact arcs, fills,
-/// pad outlines, drill offsets, through and blind spans and stack sublayers.
 pub struct Finished<'a> {
-    /// Original native geometry, before any change of coordinates.
     pub board: &'a BoardFile,
-    /// Closed edge, cutouts, drills, via spans and seating frames.
     pub frame: Frame,
-    /// Ordered physical cross-section.
     pub stack: Stack,
-    /// Individual dielectric sublayers, without series reduction.
     pub construction: Vec<crate::rules::stack::Ply>,
-    /// Whether the board includes its own layer construction.
     pub specified: bool,
-    /// Assembly/export origin in source coordinates.
     pub axes: AssemblyFrame,
 }
-/// A right-handed mating frame. Its z axis points out of the occupied face.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Attachment {
-    /// Nominal footprint origin in assembly nanometres.
     pub at: [i64; 3],
-    /// Basis vectors in the assembly frame.
     pub axes: [[f64; 3]; 3],
-    /// KiCad positive turns in the y-up frame, millidegrees.
     pub angle: i32,
-    /// Occupied face.
     pub side: Side,
 }
-/// The source position occupied by a land (as distinct from its drilled hole).
 pub fn land(placement: &Placement, pad: &Pad) -> Point {
     let [x, y] = placement.pad_at(pad);
     let [dx, dy] = pad
@@ -78,7 +59,6 @@ pub fn land(placement: &Placement, pad: &Pad) -> Point {
         .unwrap_or_default();
     [x + dx, y + dy]
 }
-/// Project a point to the occupied face exactly once.
 pub fn position(frame: &AssemblyFrame, p: Point, side: Side) -> [i64; 3] {
     to_assembly(
         frame,
@@ -89,7 +69,6 @@ pub fn position(frame: &AssemblyFrame, p: Point, side: Side) -> [i64; 3] {
         },
     )
 }
-/// The attachment frame belongs to the footprint, independent of any individual pad.
 pub fn attachment(frame: &AssemblyFrame, p: &Placement) -> Attachment {
     let (s, c) = (f64::from(p.rotation_mdeg) / 1000.).to_radians().sin_cos();
     let up = if p.side == Side::Front { 1. } else { -1. };
@@ -101,8 +80,6 @@ pub fn attachment(frame: &AssemblyFrame, p: &Placement) -> Attachment {
     }
 }
 impl<'a> Finished<'a> {
-    /// Resolve a finished board in the requested frame. A stale pour never
-    /// yields an accepted power or manufacturing input.
     pub fn read(board: &'a BoardFile, origin_nm: Point) -> Result<Self> {
         current(board)?;
         let frame = frame::frame(board)?;
@@ -126,27 +103,21 @@ impl<'a> Finished<'a> {
             axes,
         })
     }
-    /// A new frame with the same geometry and stack.
     pub fn shifted(&self, origin_nm: Point) -> AssemblyFrame {
         AssemblyFrame {
             origin_nm,
             ..self.axes
         }
     }
-    /// The copper used for electrical calculations, with all mechanical
-    /// omissions in the layout projection retained in this board's frame.
     pub fn electrical(&self) -> Result<Layout> {
         layout::copper(self.board)
     }
-    /// Manufacturing accepts only geometry the selected writer can preserve.
     pub fn fabrication(&self) -> Result<Layout> {
         layout::design(self.board)
     }
-    /// Capture a pad centre in the same frame used for its attachment.
     pub fn pad(&self, p: &Placement, pad: &Pad) -> [i64; 3] {
         position(&self.axes, land(p, pad), p.side)
     }
-    /// Named source and assembly coordinates for an inspector.
     pub fn summary(&self) -> String {
         format!(
             "{} · {} nm · {} · {} contours · {} holes · {} tracks · {} arcs · {} vias · {} fills · {} poses",

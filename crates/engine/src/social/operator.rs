@@ -73,16 +73,6 @@ impl Engine {
         }
     }
 
-    /// Whether this Cell has any social or peer state its workers could act on: contacts,
-    /// conversations with peers, mailboxes and their work,
-    /// queued deliveries and publications, saved searches, contact queries, received reports,
-    /// gossip, or cached public documents. A
-    /// Cell with none has nothing for those workers until something creates such state, and
-    /// whatever does announces a change (an action, a received message): they wait for it instead
-    /// of looking on a timer.
-    ///
-    /// # Errors
-    /// The database could not be read.
     pub async fn social_has_work(&self) -> Result<bool, EngineError> {
         const QUERY: &str = concat!(
             "SELECT EXISTS(SELECT 1 FROM record_extension WHERE namespace=?)",
@@ -121,8 +111,6 @@ impl Engine {
         Ok(found)
     }
 
-    /// Device delivery history can outlive a pairing. Only the current roster
-    /// authorizes sibling replication or names a pickup point for this Cell.
     pub async fn replication_has_work(&self) -> Result<bool, EngineError> {
         if self.social_has_work().await? {
             return Ok(true);

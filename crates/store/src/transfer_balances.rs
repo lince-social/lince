@@ -1,5 +1,3 @@
-//! Projects actual stock, private Transfer commitments, and stock available to offer.
-
 use std::{
     collections::{BTreeMap, HashMap},
     fmt::Display,
@@ -22,71 +20,38 @@ fn invalid(error: impl Display) -> StoreError {
     StoreError::Protocol(error.to_string())
 }
 
-/// One Person's outstanding private application of a Promise to a Record.
 #[derive(Clone, Debug, Serialize)]
 pub struct Commitment {
-    /// Transfer that supplied the terms.
     pub transfer: String,
-    /// Display title from the Promise or its Transfer.
     pub title: String,
-    /// Revision from which these terms were read.
     pub revision: u64,
-    /// Promise selected for this exchange and Person.
     pub promise: String,
-    /// Exchange within the Transfer.
     pub exchange: String,
-    /// Activated occurrence, or no occurrence for unactivated terms.
     pub occurrence: Option<String>,
-    /// Person responsible for the private application.
     pub person: String,
-    /// Record whose balance includes this commitment.
     pub record: String,
-    /// Record receiving the primary private effect.
     pub application_record: String,
-    /// Canonical unit used by the Transfer.
     pub unit: Option<String>,
-    /// Canonical quantity still to apply.
     pub canonical_remaining: DecimalValue,
-    /// Signed quantity change still to apply to this Record.
     pub private_remaining: DecimalValue,
-    /// Whether the Person gives the canonical quantity.
     pub outgoing: bool,
-    /// Quantity held back by the terms' reservation rule.
     pub reserved: DecimalValue,
-    /// State of the selected Promise.
     pub state: String,
-    /// End of the applicable delivery window.
     pub due: Option<String>,
-    /// Group whose unstarted alternatives share reservations.
     pub alternative_group: Option<String>,
 }
 
-/// A Record's exact stock and outstanding Transfer commitments.
 #[derive(Clone, Debug, Serialize)]
 pub struct Balance {
-    /// Quantity recorded in the ledger.
     pub actual: DecimalValue,
-    /// Ledger quantity adjusted for current loans.
     pub available: DecimalValue,
-    /// Quantity held back by commitments.
     pub reserved: DecimalValue,
-    /// Available quantity after reservations, possibly negative.
     pub surplus: DecimalValue,
-    /// Nonnegative stock available to offer under the current unit.
     pub can_offer: DecimalValue,
-    /// Outstanding commitments in Transfer, exchange, Person, and path order.
     pub commitments: Vec<Commitment>,
-    /// Diagnostics for stock or commitments that could not be fully projected.
     pub incomplete: Vec<String>,
 }
 
-/// Sum reservations, using the largest unstarted alternative per group and Person.
-///
-/// When a group has started, sum its active and kept alternatives instead.
-///
-/// # Errors
-///
-/// Returns an error if a reservation total exceeds the supported decimal range.
 pub fn reserved_for<'a>(
     commitments: impl IntoIterator<Item = &'a Commitment>,
 ) -> Result<DecimalValue, StoreError> {
@@ -126,11 +91,6 @@ pub fn reserved_for<'a>(
     exact::sum_exact(reservations)
 }
 
-/// Read one Record's balance in a consistent transaction.
-///
-/// # Errors
-///
-/// Returns an error if the Record is unavailable or a read or stock calculation fails.
 pub async fn read(pool: &SqlitePool, record: &str) -> Result<Balance, StoreError> {
     let mut tx = pool.begin().await?;
     let balance = read_on(&mut tx, record).await?;
@@ -138,11 +98,6 @@ pub async fn read(pool: &SqlitePool, record: &str) -> Result<Balance, StoreError
     Ok(balance)
 }
 
-/// Read one Record's balance on the caller's connection.
-///
-/// # Errors
-///
-/// Returns an error if the Record is unavailable or a read or stock calculation fails.
 pub async fn read_on(
     connection: &mut SqliteConnection,
     record: &str,
@@ -162,11 +117,6 @@ pub async fn read_on(
         .await
 }
 
-/// Read several Record balances from the same snapshot and shared inputs.
-///
-/// # Errors
-///
-/// Returns an error if any Record is unavailable or a read or stock calculation fails.
 pub async fn read_many(
     pool: &SqlitePool,
     records: &[&str],

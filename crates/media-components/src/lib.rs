@@ -1,4 +1,3 @@
-//! The recorder, players and shared controls of the media components.
 pub mod area;
 pub mod calls;
 pub mod credits;
@@ -54,7 +53,6 @@ pub struct Library {
     pub message: String,
 }
 
-/// Delivered as recording progress. Finishing saves the take, cancelling the run discards it.
 pub struct Finish(pub Arc<dyn Fn() + Send + Sync>);
 
 pub fn request(w: &mut World, item: ItemId, op: Request) -> MutationId {

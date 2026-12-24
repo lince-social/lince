@@ -1,6 +1,3 @@
-//! The two original policy families keep distinct decoders. A discrete Pass
-//! from a swing policy must never turn into an applied zero torque.
-
 use super::Requirements;
 use crate::geist::learning::{karma, package, swing};
 use crate::geist::runtime::Motion;

@@ -1,8 +1,3 @@
-//! Plane geometry of Areas and cards: frames, drawn shapes, distances.
-//!
-//! Everything here is in the plane of the canvas (x, y). Shapes live in their Area's frame:
-//! origin at the Area's centre, axes turned by the Area's angle.
-
 use lince_wire::Shape;
 use std::sync::Arc;
 
@@ -33,7 +28,6 @@ pub fn len(a: V2) -> f64 {
     dot(a, a).sqrt()
 }
 
-/// An Area's frame: where its centre is and how it is turned.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     pub centre: V2,
@@ -47,7 +41,6 @@ impl Frame {
         Frame { centre, cos, sin }
     }
 
-    /// World point → frame coordinates.
     #[inline]
     pub fn to_local(&self, p: V2) -> V2 {
         let d = sub(p, self.centre);
@@ -57,13 +50,11 @@ impl Frame {
         ]
     }
 
-    /// Frame coordinates → world point.
     #[inline]
     pub fn to_world(&self, l: V2) -> V2 {
         add(self.centre, self.dir_to_world(l))
     }
 
-    /// Frame direction → world direction.
     #[inline]
     pub fn dir_to_world(&self, l: V2) -> V2 {
         [
@@ -73,7 +64,6 @@ impl Frame {
     }
 }
 
-/// Axis-aligned box.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Aabb {
     pub min: V2,
@@ -116,7 +106,6 @@ impl Aabb {
         sub(self.max, self.min)
     }
 
-    /// The box of this box's corners after a frame takes them to the world.
     pub fn through(&self, f: &Frame) -> Aabb {
         Aabb::from_points([
             f.to_world(self.min),
@@ -127,9 +116,6 @@ impl Aabb {
     }
 }
 
-/// Distance from the centre of an axis-aligned box to its boundary along the unit direction
-/// `dir`: where the line between two card centres leaves the card (R25; the `Edge` primitive
-/// draws a link from the same construction).
 #[inline]
 pub fn box_edge_distance(half: V2, dir: V2) -> f64 {
     let ax = dir[0].abs();
@@ -148,7 +134,6 @@ pub fn box_edge_distance(half: V2, dir: V2) -> f64 {
     if t.is_finite() { t } else { 0.0 }
 }
 
-/// Closest point of the segment `a`–`b` to `p`.
 #[inline]
 fn closest_on_segment(p: V2, a: V2, b: V2) -> V2 {
     let ab = sub(b, a);
@@ -160,7 +145,6 @@ fn closest_on_segment(p: V2, a: V2, b: V2) -> V2 {
     add(a, scale(ab, t))
 }
 
-/// A drawn shape, prepared for repeated tests.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShapeGeom {
     Rect { half: V2 },
@@ -189,7 +173,6 @@ impl ShapeGeom {
         }
     }
 
-    /// Bounds in the Area's frame.
     pub fn bounds(&self) -> Aabb {
         match self {
             ShapeGeom::Rect { half } | ShapeGeom::Ellipse { half } => Aabb {
@@ -200,20 +183,16 @@ impl ShapeGeom {
         }
     }
 
-    /// R: half the smaller side of the shape's bounds (R45).
     pub fn half_smaller_side(&self) -> f64 {
         let s = self.bounds().size();
         (s[0].min(s[1]) * 0.5).max(0.5)
     }
 
-    /// Half the larger side of the shape's bounds.
     pub fn half_larger_side(&self) -> f64 {
         let s = self.bounds().size();
         (s[0].max(s[1]) * 0.5).max(0.5)
     }
 
-    /// Is the frame point `l` inside? With `exclude_right`, points on the right edge are outside
-    /// (two columns side by side never both contain a card on their shared edge, `05z` §2).
     pub fn inside(&self, l: V2, exclude_right: bool) -> bool {
         match self {
             ShapeGeom::Rect { half } => {
@@ -257,7 +236,6 @@ impl ShapeGeom {
         }
     }
 
-    /// Distance from the frame point `l` to the closed shape: 0 inside.
     pub fn distance(&self, l: V2) -> f64 {
         match self {
             ShapeGeom::Rect { half } => {
@@ -291,7 +269,6 @@ impl ShapeGeom {
         len(sub(l, self.nearest_boundary_point(l)))
     }
 
-    /// The point of the shape's boundary nearest to `l`.
     pub fn nearest_boundary_point(&self, l: V2) -> V2 {
         match self {
             ShapeGeom::Rect { half } => {
@@ -334,8 +311,6 @@ impl ShapeGeom {
         }
     }
 
-    /// The default target of an Area's forces in its frame: its centre, or — for a concave
-    /// shape whose centre lies outside it — the nearest point inside (R45).
     pub fn default_target(&self) -> V2 {
         if self.inside([0.0, 0.0], false) {
             [0.0, 0.0]

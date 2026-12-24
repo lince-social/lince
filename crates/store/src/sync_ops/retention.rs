@@ -2,7 +2,6 @@ use sqlx::{AssertSqlSafe, Executor, Sqlite, SqlitePool, query, query_scalar};
 
 use crate::StoreError;
 
-/// The retention floor and counts of prunable and protected operations below it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PruneReport {
     pub floor: i64,
@@ -10,8 +9,6 @@ pub struct PruneReport {
     pub retained: i64,
 }
 
-/// Finds the lowest acknowledgement among nonblocked contacts eligible for
-/// general sync or holding a replica grant.
 pub async fn retention_floor(pool: &SqlitePool) -> Result<Option<i64>, StoreError> {
     retention_floor_on(pool).await
 }
@@ -31,17 +28,10 @@ async fn retention_floor_on<'e>(
     .await
 }
 
-/// Reports prunable rows under the retention floor. Executes the deletion
-/// when dry-run is false.
-///
-/// # Errors
-/// Propagates database errors from checking acknowledgements, counting, or deleting.
 pub async fn prune(pool: &SqlitePool, dry_run: bool) -> Result<PruneReport, StoreError> {
     Ok(prune_range(pool, dry_run, 0, false).await?.0)
 }
 
-/// Advances background retention by at most 256 existing operations per call.
-/// At the end of the current floor the next pass revisits older protected rows.
 pub async fn prune_batch(pool: &SqlitePool, after: i64) -> Result<(PruneReport, i64), StoreError> {
     prune_range(pool, false, after, true).await
 }

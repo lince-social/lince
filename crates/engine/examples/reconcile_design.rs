@@ -1,4 +1,3 @@
-//! Read the reviewed takeoff and source occurrence pegs from JSON on standard input.
 use engine::design_reconciliation::Requirement;
 use std::io::{self, Read};
 fn main() -> Result<(), Box<dyn std::error::Error>> {

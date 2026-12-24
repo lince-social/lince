@@ -1,5 +1,3 @@
-//! Placement proposals work on a private site, including a site with no
-//! document or generator. Only a guarded recipe can change that projection.
 use super::{Digest, Geometry, Origin, Part, World, digest, label};
 use lince_journal::model::{delegation::{Room, room::MAX_ASSETS}, generation as recipe};
 use lince_scene::{ids::{RevisionId, SlotId}, model::Text, pid::Pid};
@@ -11,12 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Generation {
     pub prompt: String,
     pub seed: u64,
-    /// Local east, north, elevation. The lower elevation is the intended floor.
     pub bounds_m: [[f64; 3]; 2],
     pub assets: BTreeSet<String>,
-    /// Supply the original text to recover the pre-edit geometry by key.
     pub previous_recipe: Option<String>,
-    /// Omit both fields to obtain a fresh offer without running a generator.
     pub recipe: Option<String>,
     pub guard: Option<Digest>,
 }
@@ -27,13 +22,9 @@ pub struct GenerationPreview {
     pub guard: Digest,
     pub frame: String,
     pub seed: u64,
-    /// Southwest floor corner in the site frame, retained for reopening.
     pub lower_m: [f64; 3],
-    /// Recipe coordinates use east, up, north. Only region-local aliases and
-    /// footprints are needed to suggest relations to existing objects.
     pub size_m: [f64; 3],
     pub landmarks_m: BTreeMap<String, [[f64; 3]; 2]>,
-    /// An occluded subject's last recorded footprint remains unavailable.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub occluded: BTreeSet<String>,
     pub recipe: Option<Digest>,
@@ -194,8 +185,6 @@ fn preserve_edits(base: &Part, current: &Part, next: &mut Part) -> bool {
     changed
 }
 
-/// Journal settles in local coordinates. Check again after conversion,
-/// preserving manual work and any revision-specific stock constraints.
 fn check_placement(
     parts: &[Part], [lo, hi]: [[f64; 3]; 2], retained: &[[[f64; 3]; 2]],
 ) -> Result<(), String> {

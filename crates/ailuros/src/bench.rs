@@ -1,90 +1,17 @@
-//! Which enrolled device stands in which placement of a project (Ailuros 03 "A working computer on
-//! the bench", **Bind device**: `institute/trails/final/ailuros/03-bench.lingua`).
-//!
-//! The project keeps one record per bound placement in `bench/devices.json`, beside the virtual
-//! build of `bench/layout.json` and `bench/contacts.csv`: this file is the *observed* prototype,
-//! which unit was fitted where. It names the unit and the Karma device it was enrolled as, never
-//! a key, token or grant, so a project can travel and be reopened anywhere. Whether the device is
-//! reachable, and whether its access is enabled, is decided locally each time; a reopened binding
-//! is present and inactive.
-//!
-//! ```json
-//! {
-//!   "schema": "lince.bench-devices/2",
-//!   "bindings": [
-//!     { "placement": "…", "profile": "usb-camera", "camera": "USB Camera", "unit": "A",
-//!       "kind": "camera", "session": 1, "retention": "nothing" },
-//!     { "placement": "…", "profile": "esp32c3", "device": "e_…", "signal": "r_…",
-//!       "unit": "T", "kind": "scalar", "session": 1, "retention": "nothing" }
-//!   ]
-//! }
-//! ```
-//!
-//! **A binding has a session.** The first binding of a placement is session 1 and every rebinding
-//! starts the next, whichever unit it fits, so a delayed message from an earlier session can be
-//! refused rather than accepted late. A new session retains nothing until the operator chooses: a
-//! unit never inherits its predecessor's retention, access or calibration.
-//!
-//! **A binding names its profile** ([`Profile`]): a purchased USB camera, the separate RISC-V
-//! scalar head of stage 14 (`esp32c3`), or one of the two ESP32-S3 boards kept as migration cases
-//! (`esp32s3`, `goouuu-esp32s3-cam-v1.5`). The profile decides what the unit observes and which
-//! source it may be ([`Profile::admit`]).
-//!
-//! **The computer running the Workspace is kept apart from the microcontroller** ([`Host`]). A USB
-//! camera is attached to that computer: its binding names the camera as the computer lists it,
-//! and never a Karma device or Signal. A microcontroller produces its own readings: its binding
-//! names the Karma device and Signal it publishes to, and never a camera of the computer.
-//!
-//! **A migration case transfers nothing.** An S3 board keeps its pins, its firmware images and its
-//! Karma access: the new controller standing where it stood is enrolled as its own device, and
-//! the S3's device is refused under the new controller's profile ([`Bindings::bind`]).
-//!
-//! A record of schema 1, written before profiles, bound only memory-only JPEG Signal cameras,
-//! which only the ESP32-S3 camera board produced: it reads as that migration case.
-//!
-//! **The expected interface is design data.** Beside the bindings the file keeps, per placement,
-//! the [`Interface`] whatever unit stands there must offer: what it observes, the content type,
-//! the oldest observation a consumer takes and the largest frame. It stays when the unit changes.
-//!
-//! **A live binding resolves locally** ([`Binding::resolve`]): against the enrolment this Cell
-//! holds now, never against anything the file says about access. A frame is admitted to the
-//! session only from the bound device under the key epoch it resolved to ([`Binding::source`]).
-//!
-//! **A consented sample is evidence** ([`Bindings::evidence`]): the observation's bytes and a
-//! timing record under `evidence/bench/`, written only while the session's retention is
-//! [`Retention::Consented`] and only for a sample of the bound unit.
-//!
-//! **A placement states what it measures** (Ailuros 16, [`Bindings::measure`]): a camera's frames,
-//! or a sensor head's counts, temperature, airflow or inertial readings, in a stated unit. That
-//! is design data on the [`Interface`]. The unit standing there may send its decimal in another
-//! unit, with the [`Correction`] curve that turns it into the placement's: that curve belongs to
-//! the unit, so a rebinding starts without one. [`measured`] reads a head's decimal into the
-//! placement's quantity, converted to the unit the observation is kept in (kelvin, cubic metres
-//! a second, m/s² and rad/s), and refuses one of the wrong quantity by name. Where retention is
-//! authorized a kept reading carries its [`Raw`] block: the decimals as sent, the correction
-//! curve applied, the unit they came in and their standard uncertainty.
-
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::Result;
 use crate::sensing::{KeptLens, Lens, SelectedPose, Verified};
 
-/// Where a project keeps its bound devices.
 pub const PATH: &str = "bench/devices.json";
-/// The schema this build writes, and reads with [`SCHEMA_V1`].
 pub const SCHEMA: &str = "lince.bench-devices/2";
-/// The schema written before bindings named a profile: every binding a memory-only JPEG Signal
-/// camera, read as the [`Profile::GoouuuEsp32S3Cam`] migration case.
 pub const SCHEMA_V1: &str = "lince.bench-devices/1";
 
-/// What a bound device observes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
-    /// A camera: frames.
     Camera,
-    /// A sensor head: one decimal reading per observation.
     Scalar,
 }
 
@@ -97,17 +24,13 @@ impl Kind {
     }
 }
 
-/// Where a bound unit's observations are produced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Host {
-    /// The computer running the Workspace, which a purchased USB camera is attached to.
     Workspace,
-    /// A microcontroller of its own, publishing to the Karma Signal it is enrolled for.
     Controller,
 }
 
 impl Host {
-    /// The host in a builder's words.
     pub fn describe(self) -> &'static str {
         match self {
             Host::Workspace => "attached to the computer running the Workspace",
@@ -116,27 +39,19 @@ impl Host {
     }
 }
 
-/// The device profile a person selects when binding a unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Profile {
-    /// A purchased USB camera attached to the computer running the Workspace.
     #[serde(rename = "usb-camera")]
     UsbCamera,
-    /// The separate RISC-V scalar head of stage 14: the purchased ESP32-C3 board.
     #[serde(rename = "esp32c3")]
     Esp32C3,
-    /// The ESP32-S3 of the existing ESP-IDF project, publishing scalar readings. A migration case.
     #[serde(rename = "esp32s3")]
     Esp32S3,
-    /// The ESP32-S3 camera board of the existing iroh project, streaming JPEG frames. A migration
-    /// case.
     #[serde(rename = "goouuu-esp32s3-cam-v1.5")]
     GoouuuEsp32S3Cam,
 }
 
 impl Profile {
-    /// Every profile, in the order a choice offers them: the two to begin with, then the two
-    /// migration cases.
     pub const ALL: [Profile; 4] = [
         Profile::UsbCamera,
         Profile::Esp32C3,
@@ -144,7 +59,6 @@ impl Profile {
         Profile::GoouuuEsp32S3Cam,
     ];
 
-    /// The stored identifier: a controller's is its board profile's id ([`crate::profile`]).
     pub fn id(self) -> &'static str {
         match self {
             Profile::UsbCamera => "usb-camera",
@@ -154,7 +68,6 @@ impl Profile {
         }
     }
 
-    /// The profile `id` names.
     pub fn parse(id: &str) -> Result<Profile> {
         Profile::ALL
             .into_iter()
@@ -167,7 +80,6 @@ impl Profile {
             })
     }
 
-    /// The profile in a builder's words.
     pub fn name(self) -> &'static str {
         match self {
             Profile::UsbCamera => "purchased USB camera",
@@ -177,7 +89,6 @@ impl Profile {
         }
     }
 
-    /// What a unit of this profile observes.
     pub fn kind(self) -> Kind {
         match self {
             Profile::UsbCamera | Profile::GoouuuEsp32S3Cam => Kind::Camera,
@@ -185,7 +96,6 @@ impl Profile {
         }
     }
 
-    /// Where a unit of this profile produces its observations.
     pub fn host(self) -> Host {
         match self {
             Profile::UsbCamera => Host::Workspace,
@@ -193,12 +103,10 @@ impl Profile {
         }
     }
 
-    /// Whether this is an existing ESP32-S3 profile, kept so its units still bind.
     pub fn migration(self) -> bool {
         matches!(self, Profile::Esp32S3 | Profile::GoouuuEsp32S3Cam)
     }
 
-    /// What a scalar head's decimal reading counts, as its firmware sends it; `None` for a camera.
     pub fn reading_unit(self) -> Option<&'static str> {
         match self {
             Profile::Esp32C3 => Some("ADC counts (12-bit, 0–4095, uncalibrated)"),
@@ -207,7 +115,6 @@ impl Profile {
         }
     }
 
-    /// The board profile of a controller ([`crate::profile::builtin`]); `None` for a USB camera.
     pub fn board(self) -> Option<&'static str> {
         match self.host() {
             Host::Workspace => None,
@@ -215,7 +122,6 @@ impl Profile {
         }
     }
 
-    /// The line a profile choice shows.
     pub fn line(self) -> String {
         let observes = match self.kind() {
             Kind::Camera => "frames",
@@ -224,8 +130,6 @@ impl Profile {
         format!("{} · {observes} · {}", self.name(), self.host().describe())
     }
 
-    /// What stays with a unit of profile `from` when a unit of profile `to` takes its placement:
-    /// `Some` when `from` is a migration case and `to` is not.
     pub fn left_behind(from: Profile, to: Profile) -> Option<String> {
         (from.migration() && !to.migration()).then(|| {
             format!(
@@ -238,8 +142,6 @@ impl Profile {
         })
     }
 
-    /// What a unit of this profile can be bound as when `candidate` is the source chosen for it,
-    /// or why it cannot.
     pub fn admit(self, candidate: &Candidate) -> Result<Kind> {
         match (self.host(), candidate) {
             (Host::Workspace, Candidate::Workspace(camera)) => {
@@ -269,28 +171,20 @@ impl Profile {
     }
 }
 
-/// What a placement expects of the unit standing in it: design data, kept when the unit changes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Interface {
     pub placement: String,
     pub kind: Kind,
-    /// The content type its observations arrive as.
     pub content_type: String,
-    /// The oldest an observation may be, on the receiver's clock and with its whole bound, when
-    /// a consumer of this placement takes it. Milliseconds.
     pub max_age_ms: u64,
-    /// The largest frame a camera may deliver, width and height in pixels; `None` for a scalar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_frame: Option<[u32; 2]>,
-    /// What the placement's observations measure (Ailuros 16); `None` until a builder states it,
-    /// read as [`Interface::measure`]: a camera's frames, or a head's plain counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measure: Option<Measure>,
 }
 
 impl Interface {
-    /// What the placement measures: the stated measure, or what its kind measures unstated.
     pub fn measure(&self) -> Measure {
         self.measure.clone().unwrap_or(Measure {
             quantity: match self.kind {
@@ -301,15 +195,10 @@ impl Interface {
         })
     }
 
-    /// 03's bench consumer: "samples at most 100 ms old".
     pub const CAMERA_MAX_AGE_MS: u64 = 100;
-    /// The largest frame the Cell's receiver decodes.
     pub const CAMERA_MAX_FRAME: [u32; 2] = [1920, 1080];
-    /// A scalar head publishes at most one reading a second (Karma's shortest cooldown), so a
-    /// reading is fresh for two of those periods.
     pub const SCALAR_MAX_AGE_MS: u64 = 2_000;
 
-    /// The interface a placement first bound to a unit of `kind` expects.
     pub fn expected(placement: &str, kind: Kind) -> Interface {
         match kind {
             Kind::Camera => Interface {
@@ -332,7 +221,6 @@ impl Interface {
     }
 }
 
-/// An enrolled device as the Cell holding the project knows it now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Enrolled {
     pub device: String,
@@ -342,53 +230,30 @@ pub struct Enrolled {
     pub expired: bool,
 }
 
-/// The receiver's placement of one observation's capture on its own monotonic clock.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Timing {
-    /// The device's own stamp, nanoseconds.
     pub device_ns: u64,
-    /// The same instant on the receiver's monotonic clock.
     pub monotonic_ns: u64,
     pub offset_ns: i64,
     pub drift_ppm: f64,
-    /// The bound on the whole timestamp.
     pub error_ns: u64,
 }
 
-/// One observation of a bound unit that the operator chooses to keep: a camera board's frame, a
-/// scalar head's reading or a frame of a USB camera of the computer running the Workspace.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample<'a> {
-    /// The enrolled device that signed it and the key epoch it signed under, as the receiver
-    /// states them; `None` for a frame of a camera of the computer running the Workspace.
     pub signer: Option<(&'a str, i64)>,
     pub sequence: u64,
-    /// Its capture stamp, Unix milliseconds: the device's own, or this computer's for a USB
-    /// camera.
     pub captured_at_ms: i64,
     pub content_type: &'a str,
     pub bytes: &'a [u8],
-    /// The receiver's clock mapping or a local camera's bounded driver
-    /// timestamp. A missing timestamp supplies no window for control.
     pub timing: Option<Timing>,
-    /// Its age when it was observed: on the receiver's clock, or this computer's for a USB camera.
     pub age_ns: u64,
-    /// Whether a consumer of the placement's interface would have taken it, in words.
     pub verdict: &'a str,
-    /// The calibration revision the unit was observed under (Ailuros 16): its installation and
-    /// the pose calibration recorded for it then, as [`crate::sensing::revision`] names them.
     pub calibration: Option<&'a str>,
-    /// A head's reading as it was sent, with its correction, unit and uncertainty (Ailuros 16),
-    /// where retention authorized keeping it; `None` for a frame.
     pub raw: Option<&'a Raw>,
 }
 
-/// The window, on the receiver's monotonic clock, in which an observation captured as `timing`
-/// says is admissible to a consumer taking observations at most `max_age_ms` old: from the
-/// earliest the capture can have happened, for the whole bound on either side and the limit
-/// after it (`lince_av::feed::observation::Validity::for_capture`). A sample with no receiver
-/// timing has no bound, so it states no window at all.
 pub fn validity(timing: &Timing, max_age_ms: u64) -> [u64; 2] {
     let from = timing.monotonic_ns.saturating_sub(timing.error_ns);
     let span = timing
@@ -398,7 +263,6 @@ pub fn validity(timing: &Timing, max_age_ms: u64) -> [u64; 2] {
     [from, from.saturating_add(span)]
 }
 
-/// The timing record kept beside a sample.
 #[derive(Serialize)]
 struct Record<'a> {
     schema: &'static str,
@@ -433,27 +297,21 @@ struct Record<'a> {
     raw: Option<&'a Raw>,
 }
 
-/// The schema of a sample's timing record this build writes.
 pub const SAMPLE_SCHEMA: &str = "lince.bench-sample/2";
-/// The schema written while only a camera board's signed frames were kept: it reads as one.
 pub const SAMPLE_SCHEMA_V1: &str = "lince.bench-sample/1";
 
-/// A sample kept as evidence, read back from its timing record: a recorded sample of a live
-/// session, never live itself.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptSample {
     pub schema: String,
     pub placement: String,
     pub unit: String,
-    /// The signing device, its key epoch and Signal; `None` for a USB camera's frame.
     #[serde(default)]
     pub device: Option<String>,
     #[serde(default)]
     pub key_epoch: Option<i64>,
     #[serde(default)]
     pub signal: Option<String>,
-    /// The USB camera of the computer running the Workspace that took it.
     #[serde(default)]
     pub camera: Option<String>,
     pub session: u32,
@@ -469,22 +327,15 @@ pub struct KeptSample {
     pub max_age_ms: u64,
     pub verdict: String,
     pub retention: Retention,
-    /// The calibration revision the unit was observed under; absent from records kept before
-    /// Ailuros 16 named one.
     #[serde(default)]
     pub calibration: Option<String>,
-    /// The window on the receiver's monotonic clock in which it was admissible ([`validity`]);
-    /// absent when the receiver placed no capture time.
     #[serde(default)]
     pub validity_ns: Option<[u64; 2]>,
-    /// A head's reading as it was sent, its correction curve, unit and uncertainty; absent for a
-    /// frame and from records kept before Ailuros 16 preserved them.
     #[serde(default)]
     pub raw: Option<Raw>,
 }
 
 impl KeptSample {
-    /// Reads a timing record written by [`Bindings::evidence`].
     pub fn read(bytes: &[u8]) -> Result<KeptSample> {
         let kept: KeptSample = serde_json::from_slice(bytes)
             .map_err(|e| format!("A kept sample's timing record does not read: {e}"))?;
@@ -510,8 +361,6 @@ impl KeptSample {
         Ok(kept)
     }
 
-    /// Whether `body` is the kept sample this record names: as many bytes, and the same SHA-256.
-    /// A body that is missing, cut short or changed is refused, never rehearsed as recorded.
     pub fn check(&self, body: &[u8]) -> Result<()> {
         let digest: String = Sha256::digest(body).iter().map(|b| format!("{b:02x}")).collect();
         if body.len() != self.bytes || digest != self.sha256 {
@@ -527,26 +376,20 @@ impl KeptSample {
         Ok(())
     }
 
-    /// The folder [`Bindings::evidence`] keeps the samples of `placement`'s `session` in.
     pub fn folder(placement: &str, session: u32) -> String {
         format!("evidence/bench/{}/session-{session}", placement.replace('/', "."))
     }
 }
 
-/// Which observations of a session may be kept. Retention is a choice the operator makes for a
-/// session, never implied by having the data.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Retention {
-    /// Keep nothing: observations are shown and discarded.
     #[default]
     Nothing,
-    /// Keep the samples the operator consents to, with their timing, as evidence.
     Consented,
 }
 
 impl Retention {
-    /// The choice in a builder's words.
     pub fn describe(self) -> &'static str {
         match self {
             Retention::Nothing => {
@@ -561,9 +404,6 @@ impl Retention {
 }
 
 impl Binding {
-    /// Resolves this binding against `found`, the local enrolment of its device, and answers the
-    /// key epoch a live frame must be signed under. Access, Signal and enrolment are decided
-    /// here, on this Cell, every time; nothing in the project grants them.
     pub fn resolve(&self, found: Option<&Enrolled>) -> Result<i64> {
         let (Some(device), Some(signal)) = (self.device.as_deref(), self.signal.as_deref()) else {
             return Err(format!(
@@ -598,8 +438,6 @@ impl Binding {
         Ok(found.key_epoch)
     }
 
-    /// Whether a frame signed by `device` under `key_epoch` belongs to this binding's session,
-    /// whose device resolved to `resolved_epoch`. A frame with no stated source is refused.
     pub fn source(&self, device: Option<&str>, key_epoch: i64, resolved_epoch: i64) -> Result<()> {
         let Some(bound) = self.device.as_deref() else {
             return Err(format!(
@@ -626,8 +464,6 @@ impl Binding {
         }
     }
 
-    /// Where the bound unit's observations come from, in a builder's words: the camera of the
-    /// computer running the Workspace, or the microcontroller's Karma device and Signal.
     pub fn source_line(&self) -> String {
         match (&self.camera, &self.device, &self.signal) {
             (Some(camera), _, _) => format!(
@@ -644,53 +480,33 @@ impl Binding {
         }
     }
 
-    /// Where its observations are produced.
     pub fn host(&self) -> Host {
         self.profile.host()
     }
 }
 
-/// One placement and the unit standing in it.
-///
-/// A microcontroller names its Karma `device` and `signal` and no `camera`; a camera of the
-/// computer running the Workspace names its `camera` and neither of the others.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
-    /// The placement, as the project's scene names its slot.
     pub placement: String,
-    /// The device profile selected for the unit.
     pub profile: Profile,
-    /// The Karma device a microcontroller was enrolled as.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
-    /// The Signal the microcontroller publishes to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signal: Option<String>,
-    /// A USB camera's name, as the computer running the Workspace lists it. Never an index or a
-    /// device path, which are local to one computer: the camera is found by name where the
-    /// project is open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<String>,
-    /// The serial of the physical unit installed at the placement when it was bound: the same
-    /// serial Physical units records for that installation (`lince_ailuros_project::units`).
-    /// Observations name it; a recording row of another unit is the wrong unit.
     pub unit: String,
-    /// Installation start and preceding interval count at this placement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<(u64, usize)>,
     pub kind: Kind,
-    /// Counted from 1 per placement; every rebinding starts the next.
     pub session: u32,
     #[serde(default)]
     pub retention: Retention,
-    /// The curve that turns this unit's decimal into the placement's unit (Ailuros 16); `None`
-    /// when the unit sends in that unit already. It is the unit's, so a rebinding has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub correction: Option<Correction>,
 }
 
-/// A binding as either schema stores it: schema 1 names no profile.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Stored {
@@ -715,8 +531,6 @@ struct Stored {
 }
 
 impl Stored {
-    /// The binding, checked against its profile: a profile is required from schema 2, and a
-    /// schema 1 binding is the camera board's migration case.
     fn binding(self, schema: &str) -> Result<Binding> {
         let profile = match (self.profile, schema == SCHEMA_V1) {
             (Some(_), true) => {
@@ -750,9 +564,6 @@ impl Stored {
 }
 
 impl Binding {
-    /// Whether this binding is whole for its profile: a camera of the Workspace computer names
-    /// only its camera, a microcontroller only its device and Signal, and the kind is the
-    /// profile's.
     fn check(&self) -> Result<()> {
         named("placement", &self.placement)?;
         named("unit", &self.unit)?;
@@ -803,33 +614,25 @@ impl Binding {
     }
 }
 
-/// The stream Karma lists for a device's Signal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stream {
-    /// `jpeg` or `scalar`, as the Signal stream is configured.
     pub value_type: String,
-    /// Whether the stream reads from an upstream URL rather than from the device.
     pub upstream: bool,
 }
 
-/// An enrolled device, as the device choice offers it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     pub uid: String,
     pub name: String,
     pub signal: String,
-    /// `None` when Karma lists no stream for its Signal.
     pub stream: Option<Stream>,
 }
 
-/// A purchased camera attached to the computer running the Workspace, as that computer lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalCamera {
     pub name: String,
 }
 
-/// The source chosen for a placement's unit: an enrolled Karma device, or a camera of the
-/// computer running the Workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Candidate {
     Karma(Device),
@@ -837,7 +640,6 @@ pub enum Candidate {
 }
 
 impl Candidate {
-    /// Its name, as Karma or the computer gives it.
     pub fn name(&self) -> &str {
         match self {
             Candidate::Karma(device) => &device.name,
@@ -847,8 +649,6 @@ impl Candidate {
 }
 
 impl Device {
-    /// Whether this device can be bound as a scalar head of `profile`: its Signal takes its
-    /// readings from the device itself, configured as no stream or as a scalar stream.
     fn scalar(&self, profile: Profile) -> Result<Kind> {
         match &self.stream {
             None => Ok(Kind::Scalar),
@@ -869,8 +669,6 @@ impl Device {
         }
     }
 
-    /// Whether this device can be bound as a camera board: its Signal streams JPEG frames from
-    /// the device itself.
     fn camera(&self) -> Result<Kind> {
         let Some(stream) = &self.stream else {
             return Err(format!(
@@ -902,7 +700,6 @@ impl Device {
     }
 }
 
-/// The file as either schema stores it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -918,7 +715,6 @@ struct File {
     poses: Vec<SelectedPose>,
 }
 
-/// The file as this build writes it.
 #[derive(Serialize)]
 struct Written<'a> {
     schema: &'static str,
@@ -932,22 +728,16 @@ struct Written<'a> {
     poses: &'a [SelectedPose],
 }
 
-/// Whether a written list is empty, so an older record's bytes stay as they were.
 fn nothing<T>(list: &&[T]) -> bool {
     list.is_empty()
 }
 
-/// Every bound placement of one project, in placement order, and the interface each placement
-/// expects; with the lens kept with each camera unit and the camera-to-base pose selected for
-/// each camera's installation (Ailuros 16, [`crate::sensing`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Bindings {
     list: Vec<Binding>,
     retired: std::collections::BTreeMap<String, u32>,
     interfaces: Vec<Interface>,
-    /// In unit order.
     lenses: Vec<KeptLens>,
-    /// In placement order.
     poses: Vec<SelectedPose>,
 }
 
@@ -959,7 +749,6 @@ fn named(what: &str, value: &str) -> Result<()> {
 }
 
 impl Bindings {
-    /// Reads `bench/devices.json`; a project without one has no bound placement.
     pub fn read(bytes: Option<&[u8]>) -> Result<Bindings> {
         let Some(bytes) = bytes else {
             return Ok(Bindings::default());
@@ -1097,7 +886,6 @@ impl Bindings {
         })
     }
 
-    /// The bytes of `bench/devices.json`: the same bindings always give the same bytes.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         let mut bytes = serde_json::to_vec_pretty(&Written {
             schema: SCHEMA,
@@ -1112,8 +900,6 @@ impl Bindings {
         Ok(bytes)
     }
 
-    /// An assigned module leaves no active device, retention, correction
-    /// or calibration here. Keep a high-water mark to prevent session reuse.
     pub fn retire(&mut self, serial: &str) {
         for b in self.list.iter().filter(|b| b.unit == serial) {
             self.retired.insert(b.placement.clone(), b.session);
@@ -1123,28 +909,18 @@ impl Bindings {
         self.poses.retain(|r| r.unit != serial);
     }
 
-    /// Every binding, in placement order.
     pub fn all(&self) -> &[Binding] {
         &self.list
     }
 
-    /// The binding of `placement`.
     pub fn of(&self, placement: &str) -> Option<&Binding> {
         self.list.iter().find(|b| b.placement == placement)
     }
 
-    /// The interface `placement` expects, whether or not a unit stands in it now.
     pub fn interface(&self, placement: &str) -> Option<&Interface> {
         self.interfaces.iter().find(|i| i.placement == placement)
     }
 
-    /// The two evidence members that keep `sample` of `placement`: the observation's bytes and
-    /// its timing record, at paths named by placement, session and sequence.
-    ///
-    /// Refused unless a unit is bound there, its session retains consented samples, the sample
-    /// arrives as the placement's interface expects, and it was signed by that unit when the unit
-    /// is a microcontroller, or signed by nobody when it is a camera of the computer running the
-    /// Workspace, whose record names the camera instead.
     pub fn evidence(&self, placement: &str, sample: &Sample) -> Result<[(String, Vec<u8>); 2]> {
         let binding = self.of(placement).ok_or_else(|| {
             "Bind a device to this placement before keeping one of its samples".to_owned()
@@ -1236,14 +1012,6 @@ impl Bindings {
         ])
     }
 
-    /// Binds `candidate`, selected as a unit of `profile` and standing as the physical unit `unit`
-    /// (its serial), to `placement` under a new session.
-    ///
-    /// The session is the placement's next one: 1 the first time, one more than its current
-    /// session on every rebinding, even of the same unit. The new session retains nothing. A
-    /// device already standing in another placement is refused rather than moved silently. The
-    /// device of an ESP32-S3 migration case is refused under a profile that is not one: its Karma
-    /// access belongs to the S3 and is never transferred to the new controller.
     pub fn bind(
         &mut self,
         placement: &str,
@@ -1254,7 +1022,6 @@ impl Bindings {
         self.bind_at(placement, profile, candidate, unit, None)
     }
 
-    /// Associate observations with this particular fit, even when a serial is reused.
     pub fn bind_at(
         &mut self,
         placement: &str,
@@ -1349,7 +1116,6 @@ impl Bindings {
         Ok(&self.list[at])
     }
 
-    /// Records the operator's retention choice for the current session of `placement`.
     pub fn retain(&mut self, placement: &str, retention: Retention) -> Result<&Binding> {
         let binding = self
             .list
@@ -1362,14 +1128,6 @@ impl Bindings {
         Ok(binding)
     }
 
-    /// States what `placement` measures, from the builder's `line` ([`Measure::parse`]): the
-    /// quantity and unit go to the placement's interface, as design data, and a correction curve
-    /// to the unit bound there now.
-    ///
-    /// Refused, by the quantity's name, when the placement observes another kind: a camera
-    /// placement measures frames and a sensor head's measures counts, temperature, airflow or
-    /// inertial readings. Refused, too, before a unit is bound, since the interface and the
-    /// correction are stated for the unit standing there.
     pub fn measure(
         &mut self,
         placement: &str,
@@ -1408,15 +1166,10 @@ impl Bindings {
 }
 
 impl Bindings {
-    /// The lens kept with camera `unit`, wherever it stands.
     pub fn lens_of(&self, unit: &str) -> Option<&KeptLens> {
         self.lenses.iter().find(|l| l.unit == unit)
     }
 
-    /// `Keep lens` (Ailuros 16): keeps `lens` with camera `unit`. The same lens again changes
-    /// nothing; another lens is the unit's next revision, and every pose selected with an
-    /// earlier one stops holding. Refused unless `unit` is bound as a camera now: a lens belongs
-    /// to a camera. Answers the kept lens and whether it changed.
     pub fn keep_lens(&mut self, unit: &str, lens: Lens) -> Result<(KeptLens, bool)> {
         if !self
             .list
@@ -1445,14 +1198,10 @@ impl Bindings {
         Ok((kept, true))
     }
 
-    /// The camera-to-base pose selected at `placement`, whichever installation it was for.
     pub fn pose_of(&self, placement: &str) -> Option<&SelectedPose> {
         self.poses.iter().find(|p| p.placement == placement)
     }
 
-    /// `Select fitted transform` (Ailuros 16): records `pose`, unverified, as the pose selected
-    /// at its placement, in place of any earlier one. Refused unless that placement's camera is
-    /// the pose's unit and the pose was fitted with the lens kept with it now.
     pub fn select_pose(&mut self, pose: SelectedPose) -> Result<()> {
         let bound = self.of(&pose.placement).ok_or_else(|| {
             "Bind a camera to this placement before selecting its pose".to_owned()
@@ -1484,8 +1233,6 @@ impl Bindings {
         Ok(())
     }
 
-    /// `Verify pose` (Ailuros 16): records how the pose selected at `placement` was verified at
-    /// independent reference points. The caller has checked that the pose still holds.
     pub fn verify_pose(&mut self, placement: &str, verified: Verified) -> Result<&SelectedPose> {
         let at = self
             .poses
@@ -1500,29 +1247,19 @@ impl Bindings {
     }
 }
 
-/// The content type an inertial head's samples arrive as: six comma-separated decimals, three
-/// accelerations then three angular rates (the Cell's stream ingress checks the same).
 pub const INERTIAL: &str = "text/inertial";
 
-/// What a placement's observations measure (Ailuros 16): a camera alongside temperature, airflow
-/// and inertial readings, or a head's plain counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Quantity {
-    /// A camera's frames.
     Frames,
-    /// A decimal with no physical unit, such as the ESP32-C3 head's raw ADC counts.
     Counts,
-    /// A temperature, kept in kelvin.
     Temperature,
-    /// A volume flow of air, kept in cubic metres a second.
     Airflow,
-    /// Three accelerations then three angular rates, in the sensor's frame.
     Inertial,
 }
 
 impl Quantity {
-    /// Every quantity, in the order a choice offers them.
     pub const ALL: [Quantity; 5] = [
         Quantity::Frames,
         Quantity::Counts,
@@ -1531,7 +1268,6 @@ impl Quantity {
         Quantity::Inertial,
     ];
 
-    /// The quantity's name, as a builder types it.
     pub fn name(self) -> &'static str {
         match self {
             Quantity::Frames => "frames",
@@ -1542,7 +1278,6 @@ impl Quantity {
         }
     }
 
-    /// The kind of unit that observes it.
     pub fn kind(self) -> Kind {
         match self {
             Quantity::Frames => Kind::Camera,
@@ -1550,7 +1285,6 @@ impl Quantity {
         }
     }
 
-    /// How many decimals one reading of it carries; none for frames.
     pub fn values(self) -> usize {
         match self {
             Quantity::Frames => 0,
@@ -1559,8 +1293,6 @@ impl Quantity {
         }
     }
 
-    /// The unit an observation of it is kept in, as `lince_av::feed::observation::Reading`
-    /// states it.
     pub fn kept_unit(self) -> &'static str {
         match self {
             Quantity::Frames => "frame",
@@ -1571,9 +1303,6 @@ impl Quantity {
         }
     }
 
-    /// The units a reading of it may be stated in, each with the scale and the offset that carry
-    /// a value in it to [`Quantity::kept_unit`]: kept = value × scale + offset. Counts take any
-    /// unit and keep the value as it is; frames take none.
     pub fn units(self) -> &'static [(&'static str, f64, f64)] {
         match self {
             Quantity::Temperature => &[("K", 1.0, 0.0), ("°C", 1.0, 273.15)],
@@ -1583,13 +1312,10 @@ impl Quantity {
         }
     }
 
-    /// Whether a unit's correction curve may turn its decimal into this quantity: one curve maps
-    /// one decimal, so neither frames nor six inertial axes take one.
     pub fn corrected(self) -> bool {
         matches!(self, Quantity::Counts | Quantity::Temperature | Quantity::Airflow)
     }
 
-    /// The quantity `name` names.
     pub fn parse(name: &str) -> Result<Quantity> {
         Quantity::ALL
             .into_iter()
@@ -1603,8 +1329,6 @@ impl Quantity {
     }
 }
 
-/// The unit a builder typed, in the spelling a [`Quantity::units`] entry uses: `C` and `degC` are
-/// °C, `m3/s` is m³/s and `l/min` is L/min.
 fn spelled(unit: &str) -> &str {
     match unit {
         "C" | "degC" | "°C" => "°C",
@@ -1614,23 +1338,15 @@ fn spelled(unit: &str) -> &str {
     }
 }
 
-/// What a placement measures: the quantity and the unit its readings are stated in once any
-/// correction is applied. Design data on the [`Interface`], kept when the unit changes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Measure {
     pub quantity: Quantity,
-    /// One of [`Quantity::units`]; for counts any plain unit, or none; for frames none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
 }
 
 impl Measure {
-    /// Reads a builder's line: the quantity, its unit, and optionally `from` the unit the head
-    /// sends with at least two `sent=value` pairs of its correction curve.
-    ///
-    /// `frames` · `counts` · `temperature °C` · `airflow L/min` · `inertial` ·
-    /// `temperature °C from counts 0=-40 4095=125`
     pub fn parse(line: &str) -> Result<(Measure, Option<Correction>)> {
         let mut words = line.split_whitespace();
         let quantity = Quantity::parse(words.next().ok_or("State what the placement measures")?)?;
@@ -1691,7 +1407,6 @@ impl Measure {
         Ok((measure, correction))
     }
 
-    /// Whether a placement of `kind` can measure this, in a stated unit of its quantity.
     pub fn check(&self, kind: Kind) -> Result<()> {
         let quantity = self.quantity;
         if quantity.kind() != kind {
@@ -1733,7 +1448,6 @@ impl Measure {
         }
     }
 
-    /// The measure in a builder's words.
     pub fn line(&self) -> String {
         match (&self.unit, self.quantity) {
             (Some(unit), q) => format!("{} in {unit}, kept in {}", q.name(), q.kept_unit()),
@@ -1743,9 +1457,6 @@ impl Measure {
     }
 }
 
-/// The curve that turns a unit's decimal, sent in `sent`, into the placement's unit: straight
-/// lines between `(sent, corrected)` points, the sent values strictly increasing. A value outside
-/// the curve is refused rather than extrapolated.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Correction {
@@ -1756,8 +1467,6 @@ pub struct Correction {
 impl Eq for Correction {}
 
 impl Correction {
-    /// Whether the curve can correct anything: a plain unit, at least two finite points, the
-    /// sent values strictly increasing.
     pub fn check(&self) -> Result<()> {
         named("sent unit", &self.sent)?;
         if self.curve.len() < 2 {
@@ -1775,7 +1484,6 @@ impl Correction {
         Ok(())
     }
 
-    /// The corrected value of `sent`, on the straight line between the two points around it.
     pub fn apply(&self, sent: f64) -> Result<f64> {
         let (Some(first), Some(last)) = (self.curve.first(), self.curve.last()) else {
             return Err("The correction curve is empty".to_owned());
@@ -1797,9 +1505,6 @@ impl Correction {
     }
 }
 
-/// What is kept beside a reading where retention is authorized (Ailuros 16): the decimals as the
-/// head sent them, the correction curve applied, the unit they came in and one standard
-/// uncertainty in that unit. The shape of `lince_av::feed::observation::Raw`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Raw {
@@ -1809,23 +1514,17 @@ pub struct Raw {
     pub uncertainty: f64,
 }
 
-/// A head's decimal read as the placement's quantity ([`measured`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Measured {
     pub quantity: Quantity,
-    /// The decimals as sent, in [`Measured::sent`].
     pub raw: Vec<f64>,
     pub sent: String,
-    /// The correction applied; empty when the head sends in the placement's unit.
     pub correction: Vec<[f64; 2]>,
-    /// One standard uncertainty of each sent decimal from its own resolution, in `sent`.
     pub uncertainty: f64,
-    /// The values in [`Quantity::kept_unit`].
     pub values: Vec<f64>,
 }
 
 impl Measured {
-    /// The raw block a kept reading carries.
     pub fn raw(&self) -> Raw {
         Raw {
             samples: self.raw.clone(),
@@ -1836,8 +1535,6 @@ impl Measured {
     }
 }
 
-/// One decimal as sent, and the step of its last digit: `21.50` is 21.5 to 0.01, `2048` is
-/// 2048 to 1 and `1.5e2` is 150 to 10.
 fn decimal(text: &str) -> Result<(f64, f64)> {
     let value = text
         .parse::<f64>()
@@ -1855,14 +1552,6 @@ fn decimal(text: &str) -> Result<(f64, f64)> {
     Ok((value, 10f64.powi(exponent.saturating_sub(places))))
 }
 
-/// Reads `decimal`, as `binding`'s unit sent it, as the quantity `interface` measures.
-///
-/// The decimal holds as many comma-separated values as the quantity has ([`Quantity::values`]);
-/// each is corrected by the unit's curve when it has one, then carried from the placement's unit
-/// to the kept unit. Its uncertainty is the resolution the head sent it at: a value known to its
-/// last digit `q` is uniform within ± q/2, so one standard uncertainty is q/√12. A reading of the
-/// wrong count, of a placement that measures frames, or outside the correction curve is refused
-/// by name.
 pub fn measured(interface: &Interface, binding: &Binding, decimal_text: &str) -> Result<Measured> {
     let measure = interface.measure();
     let quantity = measure.quantity;
@@ -1993,9 +1682,6 @@ mod tests {
         assert!(Bindings::read(Some(&newer)).unwrap_err().contains("this build reads"));
     }
 
-    /// 03, the second checkbox: the binding resolves only against this Cell's enrolment, a frame
-    /// is admitted only from the resolved device and epoch, a sample is kept as evidence only
-    /// under consent, and the expected interface stays when the unit changes.
     #[test]
     fn a_binding_resolves_locally_and_only_a_consented_sample_of_its_unit_is_evidence() {
         let mut bindings = Bindings::default();
@@ -2087,10 +1773,6 @@ mod tests {
         assert!(Bindings::read(Some(&bare)).unwrap_err().contains("states no interface"));
     }
 
-    /// 03, the shortest usable path: each profile names a board this crate builds or a USB
-    /// camera; the camera of the computer running the Workspace and a microcontroller are bound
-    /// as different sources; the S3 device is refused under the C3's profile; and a record of
-    /// schema 1 reads as the camera board's migration case.
     #[test]
     fn profiles_keep_the_workspace_computer_apart_and_transfer_nothing_from_an_s3() {
         for profile in Profile::ALL {
@@ -2185,11 +1867,6 @@ mod tests {
         assert!(String::from_utf8(read.bytes().unwrap()).unwrap().contains(SCHEMA));
     }
 
-    /// 03, choosing which observations to retain: a scalar head's reading and a USB camera's
-    /// frame are kept like a camera board's frame, under the session's consent. The reading is
-    /// kept as its decimal text with its signer; the USB frame names its camera and no device,
-    /// and a USB frame claiming a signer is refused. Both read back, and a record of schema 1
-    /// still reads.
     #[test]
     fn scalar_readings_and_usb_frames_are_kept_under_consent() {
         let mut bindings = Bindings::default();

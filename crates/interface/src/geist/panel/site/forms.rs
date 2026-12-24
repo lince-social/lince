@@ -1,5 +1,3 @@
-//! Structured editing of opening inventory, observation models, placement
-//! and cuts. These buttons prepare ordinary draft data for a private trial.
 use super::*;
 use lince_laboratory::geist::site::stock::{Boundary,Change,Component,Lot,Product};
 

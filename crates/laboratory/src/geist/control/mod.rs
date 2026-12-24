@@ -1,38 +1,3 @@
-//! A feature offers observations and commands. A policy only sees numbers in
-//! an explicit order. The feature retains the last word on every transaction.
-//! Deployments are portable data, never authority to edit the source document.
-//!
-//! A Workspace owner publishes a snapshot on an explicit selection. After
-//! the user maps the channels and keeps a controller in Geist, the owner
-//! can review the response on its current observations. Run this on an owner
-//! job thread. An empty socket selects the saved local model.
-//!
-//! ```rust
-//! use lince_laboratory::geist::control::{Command, Feature, Mode, Policy, store};
-//! use std::path::Path;
-//!
-//! fn offer(dir: &Path, owner: &dyn Feature) -> Result<(), String> {
-//!     store::offer(dir, &store::Snapshot::capture(owner)?)
-//! }
-//!
-//! fn review(dir: &Path, owner: &mut dyn Feature, socket: &str)
-//!     -> Result<Vec<Command>, String>
-//! {
-//!     let mut policy = Policy::installed(dir, owner, Mode::Shadow, socket)?;
-//!     policy.tick(owner, 0, || false)?;
-//!     let proposed = policy.commands().to_vec();
-//!     policy.release(owner)?;
-//!     Ok(proposed)
-//! }
-//! ```
-//!
-//! On approval, recheck the feature revision and the identity returned by
-//! [`store::Installed::identity`]. Retain one [`Policy`] in [`Mode::Live`]
-//! for the activation. Tick at settled boundaries including lease deadlines,
-//! and call [`Policy::release`] on cancellation or a manual takeover.
-//! [`ports::Ports::drive_policy`] handles this scheduling for a kernel master.
-//! [`project::Project::begin_measurements`] accepts measured transitions
-//! before a feature has a simulator or a trained policy.
 mod binding;
 pub mod forecast;
 pub mod jobs;
@@ -108,13 +73,9 @@ impl Channel {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Schema {
-    /// Exact occurrence, assembly, world, service, or group selected by the host.
     pub identity: String,
-    /// Changes on topology, grant, units, ordering, or semantic changes.
     pub revision: u64,
-    /// Feature observations in owner order.
     pub inputs: Vec<Channel>,
-    /// Commands offered by the owner in owner order.
     pub outputs: Vec<Channel>,
 }
 
@@ -163,20 +124,11 @@ pub struct Command {
     pub value: f64,
 }
 
-/// The caller owns the simulation clock and supplies the same feature for
-/// the duration of an activation. Reads belong to one settled boundary.
-/// apply() replaces this activation's effect in one transaction, checks
-/// current authority and leaves the feature unchanged on any error. release()
-/// withdraws the effect without undoing an adopted design or elapsed physics.
 pub trait Feature {
     fn schema(&self) -> Result<Schema, String>;
-    /// Optional fast path. The identity names the owner across revisions.
     fn identity(&self) -> Option<&str> {
         None
     }
-    /// Return the schema revision. Advance it on every change to the
-    /// interface, including revoked capabilities. Leave both shortcuts
-    /// absent to recheck the entire schema at every boundary.
     fn stamp(&self) -> Option<u64> {
         None
     }

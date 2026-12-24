@@ -1,6 +1,3 @@
-//! Continuous braking is a different task from the three-choice swing policy.
-//! The exported model accepts physical readings in SI units. Preprocessing,
-//! normalization and the signed torque decoder travel with its weights.
 use super::{
     Config, Digest, Layout, Model, Scaling, Stream,
     dense::{Adam, Buffers},
@@ -28,8 +25,6 @@ const DECISIONS: usize = 500;
 const BATCH: usize = 128;
 const ROWS: usize = 64 * DECISIONS;
 
-/// A source stamp belongs to the host. Text messages supply only the payload.
-/// The positive axis is the normal of the planar fixture at its bound origin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stamp {
@@ -52,8 +47,6 @@ struct Degrees {
     speed_deg_s: f64,
 }
 
-/// Reject a stale sample before parsing. A rejected or missing sample grants
-/// no new interval. Applying a numerical zero is a separate valid request.
 pub fn decode(expected: Stamp, observed: Stamp, sample: Sample<'_>) -> Result<[f64; 2], String> {
     if observed != expected
         || observed.generation == 0 || observed.hinge == 0 || observed.origin == 0
@@ -136,7 +129,6 @@ fn export(params: &[f64]) -> Result<Model, String> {
     ])
 }
 
-/// Compare the deployment pipeline to the training kernel on fixed rows.
 fn golden(model: &Model, params: &[f64]) -> Result<(), String> {
     let layout = Layout::new(3, 1, &[16])?;
     let mut buffers = Buffers::new(&layout);
@@ -233,8 +225,6 @@ pub struct Report {
     pub mean_squared_error: f64,
 }
 
-/// One dispatch is one bounded epoch. Interrupted work replays from the last
-/// completed epoch, including its Adam moments and deterministic shuffle.
 impl Request {
     pub fn run(self, stop: impl Fn() -> bool) -> Result<Report, String> {
         let Self { seed, epochs, resume } = self;

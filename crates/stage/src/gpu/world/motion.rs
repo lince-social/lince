@@ -1,23 +1,3 @@
-//! A mesh effect's body drawn again by the GPU (render's DR-117; gated: `mesh-motion`): the
-//! program `lince_world::effect::mesh::gpu` makes of a body's recipe, as a compute pipeline that
-//! writes the mesh's every vertex at the time into a buffer of its own, and what a frame records
-//! to bring them into the World's vertex arena before its passes read it.
-//!
-//! ```text
-//! before the shadow and opaque passes of a frame that shows the body:
-//!   the body's buffer: after the copies of earlier frames read it → the compute writes it
-//!     (one invocation a vertex, groups of 64; its one immediate the time)
-//!   the arena's range: after the passes of earlier frames read it, and after the compute →
-//!     one copy of the buffer into the mesh's vertices
-//!   → the vertex stages of this frame's passes read it
-//! ```
-//!
-//! The buffer is the body's own, so the pipeline's one descriptor set names it once and never
-//! changes, whatever the arena does (it grows into a new buffer; the copy names the arena of
-//! the frame that records it). The mesh's indices and its object stay the World's.
-//!
-//! Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use.
-
 use super::super::device::DeviceShared;
 use super::super::frame::WorldRecorder;
 use super::super::memory::{Buffer, MemoryKind};
@@ -26,7 +6,6 @@ use ash::vk;
 use lince_world::effect::mesh::gpu::{BODY_COMPUTE, BODY_GROUP, Program, Target};
 use std::sync::Arc;
 
-/// The body's immediates: the time, then padding (`LinceMesh`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 struct BodyTimeGpu {
@@ -34,8 +13,6 @@ struct BodyTimeGpu {
     pad: [f32; 3],
 }
 
-/// A body's compute pipeline, its buffer of arena vertices and the set that names it. Made off
-/// the Stage thread; dropped past the last frame that recorded it.
 pub struct BodyGpu {
     shared: Arc<DeviceShared>,
     set_layout: vk::DescriptorSetLayout,
@@ -44,7 +21,6 @@ pub struct BodyGpu {
     pool: vk::DescriptorPool,
     set: vk::DescriptorSet,
     buffer: Buffer,
-    /// The mesh's vertices: invocations, and arena vertices written.
     pub vertices: u32,
 }
 
@@ -57,7 +33,6 @@ impl std::fmt::Debug for BodyGpu {
 }
 
 impl BodyGpu {
-    /// The pipeline of a body's `program` (`Target::Body`) and a buffer for its vertices.
     pub fn new(gpu: &Gpu, program: &Program) -> GpuResult<BodyGpu> {
         use crate::gpu::shaders::{check, to_spirv};
         if program.target != Target::Body || program.vertices == 0 {
@@ -162,7 +137,6 @@ impl BodyGpu {
         Ok(this)
     }
 
-    /// Bytes of its buffer (measurements).
     pub fn bytes(&self) -> u64 {
         self.buffer.size()
     }
@@ -190,9 +164,6 @@ impl Drop for BodyGpu {
     }
 }
 
-/// Records `body` at time `t` into its buffer and copies it into `arena` from vertex `first`:
-/// outside any pass, before the passes that read the arena. Nothing for a range past the arena's
-/// end. Whether it was recorded.
 pub(crate) fn record_body(
     rec: &WorldRecorder<'_>,
     body: &BodyGpu,
@@ -291,12 +262,10 @@ mod tests {
             "struct MeshPoint { local_position: vec3<f32>, world_position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };",
         ),
     ];
-    /// The Showoff's Square: the product's generated sphere and its deformation, the Showoff's colour.
     const GENERATE: &str = "fn generate_vertex(index: u32, vertex_count: u32, inputs: ShaderInputs) -> MeshVertex { let cell = index / 6u; let corner = index % 6u; let u = f32(cell % 32u + u32(corner == 1u || corner == 2u || corner == 4u)) / 32.0; let v = f32(cell / 32u + u32(corner == 2u || corner == 4u || corner == 5u)) / 20.0; let longitude = u * 6.2831853; let latitude = v * 3.1415927; let normal = vec3<f32>(sin(latitude) * cos(longitude), cos(latitude), sin(latitude) * sin(longitude)); return MeshVertex(normal * 0.5, normal, vec2<f32>(u, v)); }";
     const DEFORM: &str = "fn deform_vertex(vertex: MeshVertex, inputs: ShaderInputs) -> MeshVertex { let amount = clamp(inputs.quantity * f32(inputs.quantity_present) * 0.02, -0.2, 0.2); let wave = 0.04 * sin(vertex.position.y * 12.0 + inputs.time * 2.0) * f32(inputs.motion_allowed); return MeshVertex(vertex.position + vertex.normal * (amount + wave), vertex.normal, vertex.uv); }";
     const SHADE: &str = "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> { let bands = 0.5 + 0.5 * sin(point.local_position.y * 22.0 + inputs.time * f32(inputs.motion_allowed)); let color = mix(vec3<f32>(0.08, 0.55, 0.9), vec3<f32>(0.7, 0.25, 0.95), bands); let light = 0.35 + 0.65 * max(dot(normalize(point.normal), normalize(vec3<f32>(0.5, 0.8, 1.0))), 0.0); return vec4<f32>(color * light, 1.0); }";
 
-    /// `body` at time `t` copied into an arena of its own from vertex 3, read back: its vertices.
     fn run(gpu: &Gpu, body: &BodyGpu, t: f32) -> Vec<lince_world::gpu::Vertex> {
         let shared = &gpu.shared;
         let dev = &shared.device;
@@ -404,10 +373,6 @@ mod tests {
         all[first as usize..first as usize + body.vertices as usize].to_vec()
     }
 
-    /// The Square's body at three times, and a sphere of the built-in shape at one: each vertex
-    /// the GPU writes is the CPU's (`Prepared::at`, then `mesh_data`) within the GPU's own
-    /// rounding — position, normal, texture coordinates and colour. Lavapipe with validation and
-    /// GPU-assisted validation first, then the GPU under the hang watcher (`--ignored a_body`).
     #[test]
     #[ignore = "needs a Vulkan device"]
     fn a_bodys_vertices_are_the_cpus_at_each_time() {

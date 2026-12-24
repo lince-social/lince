@@ -1,23 +1,3 @@
-//! A multi-line field's text as paragraphs (C-131; `02c` §7.2 "Caret, selection, IME", `05b` §5).
-//!
-//! Parley's `PlainEditor` lays out its whole buffer again at every edit, so a key in a long text
-//! cost the whole text (Records measured 0.3 µs a byte: 17 ms a key at 58 KB). A multi-line field
-//! keeps its text as paragraphs instead — one per hard line — each laid out on its own:
-//!
-//! - an edit lays out the paragraph it is in and no other; the paragraphs after it only move;
-//! - only the paragraphs something asks for hold a layout (those a view shows, those the caret
-//!   and the selection stand in); the others hold a height, estimated from their length until
-//!   they are laid out once;
-//! - the committed text is one string, changed in place by each edit (never copied whole), with
-//!   the paragraphs as byte ranges of it; the input method's preedit is never part of it.
-//!
-//! The caret and the selection are places (paragraph, byte). Inside a paragraph they move by
-//! Parley's own cursor rules — clusters, words, visual lines, bidirectional text — on that
-//! paragraph's layout. A paragraph is laid out *with the line break that ends it*, so a caret
-//! before the break, a selection through it and the word rules at a paragraph's two ends are
-//! what Parley gives in one layout of the whole text; the empty line Parley adds after that
-//! break is left out of the paragraph's height, and a caret there is the next paragraph's start.
-
 use super::field::{Edit, Splice};
 use super::{FaceId, TextSys};
 use crate::list::SumTree;
@@ -28,8 +8,6 @@ use parley::{
 };
 use smallvec::SmallVec;
 
-/// A place in the text: a paragraph and a byte of the text it lays out — its own, and while the
-/// input method composes in it, the preedit too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Pos {
     para: u32,
@@ -49,7 +27,6 @@ impl Pos {
     }
 }
 
-/// What a selection grows by: clusters, or the word or line a double or triple press took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Base {
     Cluster,
@@ -58,29 +35,20 @@ enum Base {
 }
 
 struct Para {
-    /// Bytes of its committed text, without the line break.
     len: u32,
-    /// Moves when what it shows may have changed (its text, its layout, its preedit).
     stamp: u32,
-    /// Its height comes from its layout at this width, not from an estimate.
     measured: bool,
-    /// Its layout is of an older text or width: made again before it is used.
     stale: bool,
     lay: Option<Box<Layout<u32>>>,
-    /// Its width with no soft break taken; `NAN` until asked.
     max_w: f32,
-    /// What assistive technology was last given of it (C-110).
     access: Option<Box<ParaAccess>>,
 }
 
-/// A paragraph's text runs as assistive technology has them: Parley's id maps, the ids in order,
-/// and where and when they were built.
 struct ParaAccess {
     maps: parley::LayoutAccessibility,
     ids: Vec<accesskit::NodeId>,
     stamp: u32,
     origin: [f32; 2],
-    /// The run of the empty line after its break was kept (the last, empty paragraph's line).
     phantom: bool,
 }
 
@@ -98,33 +66,23 @@ impl Para {
     }
 }
 
-/// The input method's preedit: its text, and where it stands in the committed text.
 struct Compose {
     byte: usize,
     text: String,
 }
 
-/// What changed since a view last looked ([`Area::take_changes`]).
 #[derive(Debug, Default)]
 pub struct Changes {
-    /// The whole text was replaced: every paragraph is another.
     pub reset: bool,
-    /// Paragraphs `at..at + removed` became `inserted` paragraphs, in the order it happened.
     pub splices: SmallVec<[(u32, u32, u32); 2]>,
-    /// The text below content y `at` moved by `delta` (a paragraph's height changed, paragraphs
-    /// came or went): what a scroll container above the field is told when it looks below.
     pub moved: SmallVec<[(f32, f32); 4]>,
-    /// The caret, the selection or the preedit changed.
     pub marks: bool,
 }
 
-/// A multi-line field's text, caret and selection.
 pub struct Area {
     text: String,
-    /// Characters in `text` (the length limit counts them).
     chars: usize,
     paras: Vec<Para>,
-    /// Where each paragraph begins in `text`.
     starts: Vec<u32>,
     heights: SumTree,
     style: TextStyle,
@@ -134,13 +92,10 @@ pub struct Area {
     anchor: Pos,
     focus: Pos,
     base: Base,
-    /// The x a run of line moves keeps (Up, Down).
     h_pos: Option<f32>,
     compose: Option<Compose>,
-    /// The input method may hide the caret while it composes.
     show_cursor: bool,
     changes: Changes,
-    /// Layouts given back, their allocations kept for the next paragraph laid out.
     #[expect(
         clippy::vec_box,
         reason = "a paragraph holds its layout boxed: the box moves here and back, never the layout"
@@ -148,7 +103,6 @@ pub struct Area {
     spare: Vec<Box<Layout<u32>>>,
     scratch: String,
     stamp: u32,
-    /// The newest selection change asks for no scrolling ([`Area::take_quiet`]).
     quiet: bool,
 }
 
@@ -161,11 +115,8 @@ impl std::fmt::Debug for Area {
     }
 }
 
-/// How many layouts are kept for reuse.
 const SPARE: usize = 64;
 
-/// The bytes two texts share at their start and, after it, at their end: the one splice between
-/// them, on character boundaries of both.
 pub(crate) fn diff_bytes<'a>(old: &str, new: &'a str) -> (usize, usize, &'a str) {
     let (a, b) = (old.as_bytes(), new.as_bytes());
     let n = a.len().min(b.len());
@@ -222,12 +173,10 @@ impl Area {
         a
     }
 
-    /// The committed text.
     pub fn text(&self) -> &str {
         &self.text
     }
 
-    /// Characters of the committed text.
     pub fn chars(&self) -> usize {
         self.chars
     }
@@ -244,7 +193,6 @@ impl Area {
         self.paras.len() as u32
     }
 
-    /// Replaces the whole text; the caret goes to its start.
     pub fn set_text(&mut self, text: &str) {
         self.text.clear();
         self.text.push_str(text);
@@ -286,31 +234,25 @@ impl Area {
         s..s + self.paras[k].len as usize
     }
 
-    /// Whether paragraph `k` ends with a line break (every one but the last).
     fn breaks(&self, k: usize) -> bool {
         k + 1 < self.paras.len()
     }
 
-    /// The paragraph holding committed byte `b` (a byte at a line break is its paragraph's end).
     fn para_of(&self, b: usize) -> usize {
         self.starts
             .partition_point(|s| (*s as usize) <= b)
             .saturating_sub(1)
     }
 
-    /// The preedit in paragraph `k`: where it starts in the paragraph, and its length.
     fn preedit_in(&self, k: usize) -> Option<(usize, usize)> {
         let c = self.compose.as_ref()?;
         (self.para_of(c.byte) == k).then(|| (c.byte - self.starts[k] as usize, c.text.len()))
     }
 
-    /// The length of what paragraph `k` lays out, without its line break.
     fn lay_len(&self, k: usize) -> usize {
         self.paras[k].len as usize + self.preedit_in(k).map_or(0, |p| p.1)
     }
 
-    /// The committed byte, inside its paragraph, of place `p` (a place in the preedit is where
-    /// the preedit stands).
     fn committed_index(&self, p: Pos) -> usize {
         let i = p.index as usize;
         match self.preedit_in(p.para as usize) {
@@ -320,12 +262,10 @@ impl Area {
         }
     }
 
-    /// The committed byte of place `p`.
     fn global(&self, p: Pos) -> usize {
         self.starts[p.para as usize] as usize + self.committed_index(p)
     }
 
-    /// The place of committed byte `b` (after the preedit when the preedit stands there).
     fn place(&self, b: usize, aff: Affinity) -> Pos {
         let b = b.min(self.text.len());
         let k = self.para_of(b);
@@ -342,7 +282,6 @@ impl Area {
         }
     }
 
-    /// The end of the text.
     fn end(&self) -> Pos {
         let k = self.paras.len() - 1;
         let i = self.lay_len(k);
@@ -362,8 +301,6 @@ impl Area {
         self.paras[k].stamp = self.stamp;
     }
 
-    /// The height paragraph `k` is taken to have before it is laid out: its lines at half an em a
-    /// Latin character (about an em for the others).
     fn estimate(&self, k: usize) -> f32 {
         let Some(w) = self.width else {
             return self.line_h;
@@ -384,8 +321,6 @@ impl Area {
         (est / w.max(1.0)).ceil().max(1.0) * self.line_h
     }
 
-    /// The wrap width (`None`: no wrapping). Every layout is of the old width: the measured
-    /// heights become estimates again.
     pub fn set_width(&mut self, w: Option<f32>) {
         let w = w.map(|v| v.max(1.0));
         if w == self.width {
@@ -415,9 +350,6 @@ impl Area {
         self.width
     }
 
-    /// A new text style (a change of theme). A new colour alone keeps every layout (the encoder
-    /// reads the colour from the style); a new face, size or line height makes every layout one
-    /// of the old style: the measured heights become estimates again, as after a new width.
     pub fn set_style(&mut self, sys: &TextSys, style: TextStyle) {
         let shape = (style.face, style.size, style.line_height)
             != (self.style.face, self.style.size, self.style.line_height);
@@ -450,8 +382,6 @@ impl Area {
         self.changes.marks = true;
     }
 
-    /// The fonts changed under the text (the late face came: `TextSys::take_late_face`): every
-    /// layout is one of the old fonts, as after a new width or a new face.
     pub fn fonts_changed(&mut self) {
         let total = self.heights.total();
         for k in 0..self.paras.len() {
@@ -472,18 +402,14 @@ impl Area {
         self.changes.marks = true;
     }
 
-    /// The height of the whole text: laid-out paragraphs at their height, the others estimated.
     pub fn height(&mut self) -> f32 {
         self.heights.total().round().max(self.line_h)
     }
 
-    /// The top of paragraph `i`, on a whole pixel (`i` may be the count: the text's bottom).
     pub fn top(&mut self, i: u32) -> f32 {
         self.heights.offset_of(i as usize).round()
     }
 
-    /// The tops and heights of paragraphs `first..first + n`, each on whole pixels: `f(k, top,
-    /// height)` for the `k`-th of them.
     pub fn tops(&mut self, first: u32, n: u32, mut f: impl FnMut(u32, f32, f32)) {
         let mut at = self.heights.offset_of(first as usize);
         for k in 0..n {
@@ -493,7 +419,6 @@ impl Area {
         }
     }
 
-    /// The paragraph at content y `y`.
     pub fn para_at(&mut self, y: f32) -> u32 {
         let n = self.paras.len();
         let mut i = self.heights.index_at(y.max(0.0)).min(n - 1);
@@ -506,19 +431,16 @@ impl Area {
         i as u32
     }
 
-    /// Whether paragraph `i` holds a layout that is current.
     pub fn laid(&self, i: u32) -> bool {
         self.paras
             .get(i as usize)
             .is_some_and(|p| p.lay.is_some() && !p.stale)
     }
 
-    /// What paragraph `i` last changed at: a view draws it again when this moved.
     pub fn para_stamp(&self, i: u32) -> u32 {
         self.paras.get(i as usize).map_or(0, |p| p.stamp)
     }
 
-    /// Lays paragraph `i` out, unless it is: its height is then measured.
     pub fn ensure(&mut self, sys: &mut TextSys, i: u32) {
         let k = i as usize;
         if k >= self.paras.len() || (self.paras[k].lay.is_some() && !self.paras[k].stale) {
@@ -572,8 +494,6 @@ impl Area {
         sys.stats.paragraphs += 1;
     }
 
-    /// Gives up paragraph `i`'s layout (it left every view); its height stays. The paragraphs the
-    /// caret and the selection's other end stand in keep theirs.
     pub fn release(&mut self, i: u32) {
         if i == self.focus.para || i == self.anchor.para {
             return;
@@ -597,14 +517,11 @@ impl Area {
         }
     }
 
-    /// Lines of paragraph `k`'s layout without the empty one after its break.
     fn real_lines(&self, k: usize) -> usize {
         let n = self.lay(k).len();
         if self.breaks(k) && n >= 2 { n - 1 } else { n }
     }
 
-    /// The widest paragraph with no soft break taken: the text's natural width. Paragraphs not
-    /// asked before are shaped once for it.
     pub fn natural_width(&mut self, sys: &mut TextSys) -> f32 {
         let mut max = 0.0f32;
         for k in 0..self.paras.len() {
@@ -649,8 +566,6 @@ impl Area {
         Cursor::from_byte_index(self.lay(p.para as usize), p.index as usize, p.aff)
     }
 
-    /// A cursor of paragraph `k`'s layout as a place: one past the line break is the next
-    /// paragraph's start.
     fn pos(&self, k: usize, c: Cursor) -> Pos {
         if c.index() > self.lay_len(k) && self.breaks(k) {
             return Pos {
@@ -670,7 +585,6 @@ impl Area {
         self.anchor.key() == self.focus.key()
     }
 
-    /// The selection's two ends in text order.
     fn ordered(&self) -> (Pos, Pos) {
         if self.anchor.key() <= self.focus.key() {
             (self.anchor, self.focus)
@@ -693,13 +607,10 @@ impl Area {
         self.set_focus(p, false);
     }
 
-    /// Caret (the focus) and anchor as bytes of the committed text.
     pub fn selection_bytes(&self) -> (usize, usize) {
         (self.global(self.focus), self.global(self.anchor))
     }
 
-    /// A password and its mask have the same number of characters but their
-    /// UTF-8 byte offsets differ. Transfer only the selection, in either direction.
     pub(super) fn mirror_selection(&mut self, source: &Self) {
         let position = |p: Pos| {
             let index = source.text[..source.global(p)].chars().count();
@@ -716,7 +627,6 @@ impl Area {
         self.changes.marks = true;
     }
 
-    /// The selected text; none while composing or when nothing is selected.
     pub fn selected_text(&self) -> Option<&str> {
         if self.is_composing() || self.collapsed() {
             return None;
@@ -727,13 +637,11 @@ impl Area {
             .filter(|t| !t.is_empty())
     }
 
-    /// The paragraphs the selection's ends stand in.
     pub fn selection_paras(&self) -> (u32, u32) {
         let (a, b) = self.ordered();
         (a.para, b.para)
     }
 
-    /// The caret's paragraph.
     pub fn focus_para(&self) -> u32 {
         self.focus.para
     }
@@ -747,19 +655,15 @@ impl Area {
         self.quiet = true;
     }
 
-    /// Whether the newest change of the selection asks for nothing to be brought into view
-    /// (select all: the caret goes to the text's end, the view stays); asked once.
     pub fn take_quiet(&mut self) -> bool {
         std::mem::take(&mut self.quiet)
     }
 
-    /// Places the caret after the text.
     pub fn caret_to_end(&mut self) {
         let e = self.end();
         self.caret_at(e);
     }
 
-    /// Places the caret at committed byte `b`.
     pub fn caret_to_byte(&mut self, b: usize) {
         let b = (0..=b.min(self.text.len()))
             .rev()
@@ -776,7 +680,6 @@ impl Area {
         self.caret_at(p);
     }
 
-    /// A step left (`right`: right) in visual order, by a cluster.
     pub fn move_visual(&mut self, sys: &mut TextSys, right: bool, extend: bool) {
         self.h_pos = None;
         if !self.collapsed() && !extend {
@@ -808,9 +711,6 @@ impl Area {
         self.set_focus(to, extend);
     }
 
-    /// A step that found nothing further in its paragraph, to the right (`right`) or the left:
-    /// in text order — the way the paragraph reads — the place before the break above its first
-    /// byte, or the start of the paragraph below its last.
     fn cross(&mut self, sys: &mut TextSys, f: Pos, right: bool) -> Pos {
         let k = f.para as usize;
         let forward = right != self.lay(k).is_rtl();
@@ -832,7 +732,6 @@ impl Area {
         f
     }
 
-    /// A step left or right by a word.
     pub fn move_word(&mut self, sys: &mut TextSys, right: bool, extend: bool) {
         self.h_pos = None;
         let f = self.focus;
@@ -861,8 +760,6 @@ impl Area {
         self.set_focus(to, extend);
     }
 
-    /// The line of paragraph `k` that holds content y `y` of its layout (the empty line after its
-    /// break excepted).
     fn line_at(&self, k: usize, y: f32) -> usize {
         let lay = self.lay(k);
         let n = self.real_lines(k);
@@ -871,7 +768,6 @@ impl Area {
             .unwrap_or(n.saturating_sub(1))
     }
 
-    /// The place on line `line` of paragraph `k` nearest x `x`.
     fn on_line(&self, k: usize, line: usize, x: f32) -> Pos {
         let lay = self.lay(k);
         match lay.get(line) {
@@ -890,8 +786,6 @@ impl Area {
         }
     }
 
-    /// A line up (`delta` −1) or down (+1), keeping the x the run of moves began at; past the
-    /// first line the text's start, past the last its end.
     pub fn move_line(&mut self, sys: &mut TextSys, delta: i32, extend: bool) {
         let f = self.focus;
         let k = f.para as usize;
@@ -925,7 +819,6 @@ impl Area {
         self.h_pos = keep.then_some(x);
     }
 
-    /// The start (`end`: the end) of the caret's visual line.
     pub fn move_line_edge(&mut self, sys: &mut TextSys, end: bool, extend: bool) {
         self.h_pos = None;
         let f = self.focus;
@@ -943,16 +836,12 @@ impl Area {
         self.set_focus(to, extend);
     }
 
-    /// The start (`end`: the end) of the text.
     pub fn move_text_edge(&mut self, end: bool, extend: bool) {
         self.h_pos = None;
         let to = if end { self.end() } else { Pos::START };
         self.set_focus(to, extend);
     }
 
-    /// Replaces `delete` committed bytes at `at` with `insert`: the one way the committed text
-    /// changes. The caret goes after what was inserted. Only the paragraphs the change reaches
-    /// are touched; the others move.
     pub fn edit(&mut self, at: usize, delete: usize, insert: &str) -> Splice {
         let at = at.min(self.text.len());
         let delete = delete.min(self.text.len() - at);
@@ -1049,7 +938,6 @@ impl Area {
         }
     }
 
-    /// Replaces the selection with `t` (nothing selected: inserts at the caret).
     pub fn insert(&mut self, t: &str) -> Edit {
         let (a, b) = self.ordered();
         let (lo, hi) = (self.global(a), self.global(b));
@@ -1059,7 +947,6 @@ impl Area {
         text_edit(self.edit(lo, hi - lo, t))
     }
 
-    /// Characters selected (the length limit leaves them out of the count).
     pub fn selected_chars(&self) -> usize {
         let (a, b) = self.ordered();
         self.text
@@ -1067,7 +954,6 @@ impl Area {
             .map_or(0, |s| s.chars().count())
     }
 
-    /// Removes the selection.
     pub fn delete_selection(&mut self) -> Edit {
         if self.collapsed() {
             return Edit::View;
@@ -1075,8 +961,6 @@ impl Area {
         self.insert("")
     }
 
-    /// Backspace: the selection, else the cluster's last character before the caret — the whole
-    /// cluster of an emoji or of a line break (Parley's rule).
     pub fn backdelete(&mut self, sys: &mut TextSys) -> Edit {
         if !self.collapsed() {
             return self.delete_selection();
@@ -1118,8 +1002,6 @@ impl Area {
         Edit::Text(sp)
     }
 
-    /// The caret (nothing selected) leans towards the text before it or after it: where it
-    /// stands when a soft line break falls at its place.
     fn caret_affinity(&mut self, aff: Affinity) {
         let aff = if self.focus.index == 0 {
             Affinity::Downstream
@@ -1130,7 +1012,6 @@ impl Area {
         self.anchor.aff = aff;
     }
 
-    /// Delete: the selection, else the cluster after the caret (a line break included).
     pub fn delete(&mut self, sys: &mut TextSys) -> Edit {
         if !self.collapsed() {
             return self.delete_selection();
@@ -1150,7 +1031,6 @@ impl Area {
         Edit::Text(sp)
     }
 
-    /// Ctrl+Backspace: the selection, else back to the previous word's start.
     pub fn backdelete_word(&mut self, sys: &mut TextSys) -> Edit {
         if !self.collapsed() {
             return self.delete_selection();
@@ -1167,10 +1047,6 @@ impl Area {
         Edit::Text(sp)
     }
 
-    /// Where Parley's walk back to a word's start ends from place `f`, as it would in one layout
-    /// of the whole text: from the cluster before the caret — the break above, at a paragraph's
-    /// start — to the nearest cluster before it that starts a word, through the breaks above;
-    /// that cluster itself when none does. A paragraph and a byte in it.
     fn word_back(&mut self, sys: &mut TextSys, f: Pos) -> (usize, usize) {
         let k = f.para as usize;
         let (mut j, at) = if f.index > 0 {
@@ -1207,7 +1083,6 @@ impl Area {
         }
     }
 
-    /// Ctrl+Delete: the selection, else up to the next word's start.
     pub fn delete_word(&mut self, sys: &mut TextSys) -> Edit {
         if !self.collapsed() {
             return self.delete_selection();
@@ -1240,8 +1115,6 @@ impl Area {
         Edit::Text(sp)
     }
 
-    /// An edit from outside (an undo step, a drop taken away): `delete` bytes at `at` become
-    /// `insert`, the caret after them.
     pub fn apply_splice(&mut self, at: usize, delete: usize, insert: &str) -> Edit {
         self.clear_compose();
         if !self.text.is_char_boundary(at)
@@ -1258,8 +1131,6 @@ impl Area {
         text_edit(self.edit(at, delete, insert))
     }
 
-    /// The text changed elsewhere (another replica, a receipt that reverted a value): the one
-    /// splice between the two texts is applied, and the caret keeps its place relative to it.
     pub fn replace_text(&mut self, text: &str) {
         if text == self.text {
             return;
@@ -1283,8 +1154,6 @@ impl Area {
         self.caret_to_byte(to);
     }
 
-    /// The preedit: `text` stands where the selection was (which it replaces when it begins), the
-    /// caret at `cursor` inside it, hidden when there is none.
     pub fn set_compose(&mut self, text: &str, cursor: Option<(usize, usize)>) -> Edit {
         let mut out = Edit::View;
         let byte = match &self.compose {
@@ -1329,7 +1198,6 @@ impl Area {
         out
     }
 
-    /// Ends composing: the preedit goes, the caret stands where it was.
     pub fn clear_compose(&mut self) {
         let Some(c) = self.compose.take() else {
             return;
@@ -1350,7 +1218,6 @@ impl Area {
         self.caret_at(to);
     }
 
-    /// The input method removes `before` bytes before the selection and `after` after it.
     pub fn delete_surrounding(&mut self, before: usize, after: usize) -> Edit {
         let (a, b) = self.ordered();
         let (lo, hi) = (self.global(a), self.global(b));
@@ -1388,14 +1255,12 @@ impl Area {
         Edit::Text(sp)
     }
 
-    /// How far into the preedit place `p` stands, when it stands in it.
     fn in_preedit(&self, p: Pos) -> Option<usize> {
         let (at, len) = self.preedit_in(p.para as usize)?;
         let i = p.index as usize;
         (i >= at && i <= at + len).then(|| i - at)
     }
 
-    /// The place of committed byte `b`, or of `pre` bytes into the preedit, leaning `aff`.
     fn place_in(&self, b: usize, pre: Option<usize>, aff: Affinity) -> Pos {
         match (pre, &self.compose) {
             (Some(off), Some(c)) => {
@@ -1411,7 +1276,6 @@ impl Area {
         }
     }
 
-    /// The paragraph under content point (x, y) and the point in its layout.
     fn point(&mut self, sys: &mut TextSys, y: f32) -> (usize, f32) {
         let i = self.para_at(y);
         self.ensure(sys, i);
@@ -1424,8 +1288,6 @@ impl Area {
         (k, (y - top).clamp(0.0, (h - 0.01).max(0.0)))
     }
 
-    /// A press at content point (x, y): one press places the caret, two take the word there,
-    /// three the line; with Shift the selection reaches the point from its anchor.
     pub fn press(&mut self, sys: &mut TextSys, x: f32, y: f32, clicks: u8, shift: bool) {
         self.h_pos = None;
         let (k, ly) = self.point(sys, y);
@@ -1467,7 +1329,6 @@ impl Area {
         self.changes.marks = true;
     }
 
-    /// The caret's rectangle (x0, y0, x1, y1) in content coordinates, when it is shown.
     pub fn caret(&mut self, sys: &mut TextSys) -> Option<[f32; 4]> {
         if !self.show_cursor {
             return None;
@@ -1485,10 +1346,6 @@ impl Area {
         Some([b.x0 as f32, top + y0, b.x1 as f32, top + y1])
     }
 
-    /// The rectangles of a mark another editor holds between committed bytes `anchor` and `focus`
-    /// (`remote_cursors`), in content coordinates, over the paragraphs of `first..=last` that are
-    /// laid out: its caret at `focus`, and the range between the two when they differ. Nothing of
-    /// the area's own caret or selection changes, and nothing is laid out for it.
     pub fn mark_rects(
         &mut self,
         anchor: usize,
@@ -1559,8 +1416,6 @@ impl Area {
         (caret, range)
     }
 
-    /// The selection's rectangles inside paragraph `i`, in the paragraph's own coordinates
-    /// (its top is y 0); a selection that goes on past the paragraph covers its line break.
     pub fn selection_in(&self, i: u32, out: &mut Vec<[f32; 4]>) {
         if self.collapsed() || self.is_composing() || !self.laid(i) {
             return;
@@ -1586,8 +1441,6 @@ impl Area {
         });
     }
 
-    /// The selection's rectangles in content coordinates, over paragraphs `first..=last`, each
-    /// laid out for it.
     pub fn selection(&mut self, sys: &mut TextSys, first: u32, last: u32) -> Vec<[f32; 4]> {
         if self.collapsed() || self.is_composing() {
             return Vec::new();
@@ -1599,8 +1452,6 @@ impl Area {
         self.selection_drawn(first, last)
     }
 
-    /// The selection's rectangles in content coordinates over the paragraphs of `first..=last`
-    /// that are laid out: what a view draws under the rows it shows.
     pub fn selection_drawn(&mut self, first: u32, last: u32) -> Vec<[f32; 4]> {
         let mut out = Vec::new();
         if self.collapsed() || self.is_composing() {
@@ -1621,8 +1472,6 @@ impl Area {
         out
     }
 
-    /// The preedit's rectangles, in paragraph `i`'s coordinates, to underline (the paragraph laid
-    /// out).
     pub fn preedit_in_para(&self, i: u32, out: &mut Vec<[f32; 4]>) {
         let Some((at, len)) = self.preedit_in(i as usize) else {
             return;
@@ -1642,13 +1491,10 @@ impl Area {
             });
     }
 
-    /// The preedit's paragraph.
     pub fn preedit_para(&self) -> Option<u32> {
         self.compose.as_ref().map(|c| self.para_of(c.byte) as u32)
     }
 
-    /// The rectangle the input method's popup avoids, in content coordinates: the preedit, or
-    /// the caret's line of the selection, with room for a few characters around it.
     pub fn ime_area(&mut self, sys: &mut TextSys) -> [f32; 4] {
         let f = self.focus;
         self.ensure(sys, f.para);
@@ -1701,8 +1547,6 @@ impl Area {
         ]
     }
 
-    /// Paragraph `i`'s glyphs — face, glyph, x and baseline y in the paragraph's coordinates —
-    /// in drawing order. It must be laid out ([`Area::ensure`]).
     pub fn glyphs(&self, sys: &TextSys, i: u32, mut f: impl FnMut(FaceId, u16, f32, f32)) {
         let k = i as usize;
         if k >= self.paras.len() {
@@ -1727,8 +1571,6 @@ impl Area {
         }
     }
 
-    /// The whole text's layout as one, every paragraph laid out for it (tests, and whatever needs
-    /// all of it at once; a view draws paragraph by paragraph).
     pub fn whole_layout(&mut self, sys: &mut TextSys) -> super::TextLayout {
         let mut out = super::TextLayout {
             wrap: self.width.unwrap_or(f32::INFINITY),
@@ -1782,22 +1624,15 @@ impl Area {
         out
     }
 
-    /// What changed since the last call.
     pub fn take_changes(&mut self) -> Changes {
         std::mem::take(&mut self.changes)
     }
 
-    /// Whether something changed since the last [`Area::take_changes`].
     pub fn changed(&self) -> bool {
         let c = &self.changes;
         c.reset || c.marks || !c.splices.is_empty() || !c.moved.is_empty()
     }
 
-    /// The text runs of paragraphs `first..=last` as children of `node`, placed from `origin` (the
-    /// content's top-left in the item's space), and the caret and selection on `node`. A
-    /// paragraph that did not change since it was last given keeps its runs: only its ids are
-    /// named again. The runs of the empty line Parley lays after a paragraph's break are left
-    /// out, except the one that is the text's last, empty line.
     #[allow(
         clippy::too_many_arguments,
         reason = "the paragraphs given, and where their runs go"
@@ -1903,7 +1738,6 @@ impl Area {
         node.add_action(accesskit::Action::SetTextSelection);
     }
 
-    /// Place `p` as assistive technology names it: a run and a character in it.
     fn access_pos(&self, p: Pos) -> Option<accesskit::TextPosition> {
         let n = self.paras.len();
         let k = p.para as usize;
@@ -1918,7 +1752,6 @@ impl Area {
         self.cursor(p).to_access_position(lay, &acc.maps)
     }
 
-    /// Assistive technology set the caret or the selection, by the runs it was last given.
     pub fn select_from_access(&mut self, sel: &accesskit::TextSelection) -> bool {
         let find = |a: &Area, pos: &accesskit::TextPosition| -> Option<Pos> {
             (0..a.paras.len()).find_map(|k| {
@@ -1939,8 +1772,6 @@ impl Area {
     }
 }
 
-/// What a splice did, for the caller: a change of text, unless it put back what it took (the
-/// caret moved, the text did not: no step of anyone's history).
 fn text_edit(sp: Splice) -> Edit {
     if sp.removed == sp.insert {
         Edit::View
@@ -1949,7 +1780,6 @@ fn text_edit(sp: Splice) -> Edit {
     }
 }
 
-/// The height of a paragraph's own lines: its layout's, less the empty line after its break.
 fn real_height(lay: &Layout<u32>, brk: bool, line_h: f32) -> f32 {
     let n = lay.len();
     if n == 0 {
@@ -1971,8 +1801,6 @@ mod tests {
     use crate::text::whole::Whole;
     use lince_wire::{ImeEvent, Mods};
 
-    /// What the comparison drives: a field, and the reference it is compared with — Parley's
-    /// editor over one layout of the whole text ([`Whole`], the field as it was before C-131).
     trait Engine {
         fn key(&mut self, sys: &mut TextSys, ks: u32, mods: Mods, text: Option<&str>) -> Edit;
         fn ime(&mut self, sys: &mut TextSys, ev: &ImeEvent) -> Edit;
@@ -2065,8 +1893,6 @@ mod tests {
         }
     }
 
-    /// The same text twice: in one layout of the whole (the reference), and in a field. Every
-    /// input goes to both; they must agree.
     struct Pair {
         whole: Whole,
         paras: Field,
@@ -2125,9 +1951,6 @@ mod tests {
             self.agree(sys, what);
         }
 
-        /// The two agree: the text, the caret and the anchor, the caret's rectangle, the
-        /// selection's rectangles and every glyph. A paragraph's lines stand on whole pixels from
-        /// its own top, so a line may sit a pixel from where one layout of the whole puts it.
         fn agree(&mut self, sys: &mut TextSys, what: &str) {
             assert_eq!(self.whole.text(), self.paras.text(), "{what}: the text");
             assert_eq!(
@@ -2219,9 +2042,6 @@ mod tests {
         }
     }
 
-    /// Word moves at paragraphs' ends go where one layout of the whole text takes them: to the
-    /// left past leading spaces to the break above, to the right to the start of the paragraph
-    /// below, from every byte.
     #[test]
     fn word_moves_cross_paragraphs_as_one_layout_does() {
         let mut sys = text_sys();
@@ -2256,7 +2076,6 @@ mod tests {
 
     const BODY: &str = "# Title\n\nA first paragraph, long enough to wrap over a few lines of a narrow field, with words.\n\nShort.\n\n\nTwo lines\nin a row, the second one also long enough that it wraps at this width.\n- item one\n- item two é ü ñ\n";
 
-    /// Paragraphs as the text has them, estimates before layout, measured heights after.
     #[test]
     fn a_text_is_its_paragraphs() {
         let mut sys = text_sys();
@@ -2309,7 +2128,6 @@ mod tests {
         assert!(a.caret(&mut sys).is_some());
     }
 
-    /// An edit touches the paragraphs it reaches and no other: their layouts stay, they move.
     #[test]
     fn an_edit_lays_out_its_paragraph_only() {
         let mut sys = text_sys();
@@ -2363,9 +2181,6 @@ mod tests {
         assert_eq!(a.chars(), 8);
     }
 
-    /// A paragraph that reads right to left: alone it is the whole text, so the two agree on every
-    /// move and edit; among paragraphs that read left to right each keeps its own direction, and
-    /// the caret always stands on a character boundary of the text.
     #[test]
     fn right_to_left_paragraphs_move_and_edit() {
         let mut sys = text_sys();
@@ -2448,8 +2263,6 @@ mod tests {
         }
     }
 
-    /// The paragraphs agree with one layout of the whole text over the keys, presses, input-method
-    /// events and outside edits a field gets: the text, the caret, the selection and every glyph.
     #[test]
     fn paragraphs_agree_with_one_layout_of_the_whole_text() {
         let mut sys = text_sys();

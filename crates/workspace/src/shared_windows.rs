@@ -1,12 +1,3 @@
-//! Program windows shared with a call's guests (stage 026; R0284): an ordinary element per window
-//! whose pictures are published to the call, made when its guest media grant is given and gone
-//! when it ends, placed on the window itself — centred on its bottom edge (a not-responding
-//! notice takes the top), following it as it moves and as the canvas pans and zooms
-//! (`World::pin_to_window`) — and removable and restylable like any element. It says
-//! "“{title}” is shared with the call.", and while guests may operate the window, by how many;
-//! the grants are changed in Edit → Park → External capture. When the window unmaps the Stage
-//! hides it and says so (`ShellEvent::PopupDismissed`), and it goes.
-
 use crate::model::Model;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
@@ -17,18 +8,13 @@ use lince_controls::look::{self, INK, SMALL};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The element's stored title and its accessible name.
 pub const TITLE: &str = "Shared with the call";
-/// Its box.
 pub const WIDTH: f32 = 420.0;
 pub const HEIGHT: f32 = 52.0;
-/// Where it sits on its window: its centre on the window's bottom edge, horizontally centred.
 pub const ANCHOR: [f32; 2] = [0.5, 1.0];
 pub const OFFSET: [f32; 2] = [0.0, HEIGHT * 0.5];
-/// The longest title a line names before it is cut.
 const TITLE_CHARS: usize = 40;
 
-/// The words of a shared window's notice: its title, and how many guests may operate it.
 pub fn line(title: &str, operators: u8) -> String {
     let title = if title.chars().count() <= TITLE_CHARS {
         title.to_string()
@@ -44,9 +30,6 @@ pub fn line(title: &str, operators: u8) -> String {
     }
 }
 
-/// What the notices keep apart from their rows: each shown notice (its window, how many guests
-/// operate it, its item, its workspace), and closed notices' ids (the turn each closed in and its
-/// workspace) for the next notice in the same workspace.
 #[derive(Default)]
 pub struct SharedState {
     notices: RefCell<Vec<(WindowId, u8, ItemId, u8)>>,
@@ -54,7 +37,6 @@ pub struct SharedState {
 }
 
 impl SharedState {
-    /// The notice of window `window`, while it shows.
     pub fn notice_of(&self, window: WindowId) -> Option<ItemId> {
         self.notices
             .borrow()
@@ -64,8 +46,6 @@ impl SharedState {
     }
 }
 
-/// Keeps one notice per shared window in step with the model's set; a notice whose number of
-/// operating guests changed is made again. One computation, run only when the set changes.
 pub fn follow(w: &mut World, m: Rc<Model>, st: Rc<SharedState>) {
     w.effect(move |w| {
         let set = w.get(m.shared_windows);
@@ -89,7 +69,6 @@ pub fn follow(w: &mut World, m: Rc<Model>, st: Rc<SharedState>) {
     });
 }
 
-/// The Stage hid element `popup` because its window unmapped: a notice goes.
 pub fn dismissed(w: &mut World, st: &SharedState, popup: ItemId) {
     let window = st
         .notices

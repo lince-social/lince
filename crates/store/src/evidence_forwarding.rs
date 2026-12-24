@@ -1,5 +1,3 @@
-//! The Store queue for reviewed public-evidence forwarding.
-
 mod jobs;
 mod queue;
 mod transitions;

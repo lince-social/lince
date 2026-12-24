@@ -1,5 +1,3 @@
-//! The portable composition model is shared by stored components, the Organ and
-//! the Fiote balloon. Stable part identities survive export and receipt undo.
 use super::*;
 use nucleus::component::{ComponentState, Composition, EventBinding, Part};
 use std::collections::BTreeMap;

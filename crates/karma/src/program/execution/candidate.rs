@@ -1,5 +1,3 @@
-//! Inert candidate proposals and their review records.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

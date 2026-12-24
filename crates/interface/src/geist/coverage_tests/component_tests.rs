@@ -1,6 +1,3 @@
-//! Follow a real Content part through the desktop owner, the registered
-//! Canvas action endpoint and its native snapshots. A check is read-only.
-//! A retry with the superseded revision must leave the snapshot unchanged.
 use super::*;
 use crate::canvas_host::{inspector, mounted_tests};
 use lince_content::{

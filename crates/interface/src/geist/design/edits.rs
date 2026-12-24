@@ -1,5 +1,3 @@
-//! Edit the native desk under its own grant. Imported layers are reviewed
-//! and undone as part of the design branch, with their source kept by digest.
 use super::*;
 use crate::driver::furnish_room::live;
 use lince_journal::model::{

@@ -1,5 +1,3 @@
-//! Separate mail from the normal replication queue. A radio peer can exchange
-//! these short notes only. It gains no right to read or edit ordinary Records.
 use super::{
     Result, invalid,
     seal::{Identity, Incoming, LIFETIME},

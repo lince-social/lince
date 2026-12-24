@@ -1,5 +1,3 @@
-//! One permission-scoped feed per mounted map. Dropping its run drops pending
-//! requests, including observers of references that have just been replaced.
 use super::{Outcome, Progress, Reply, RunCtx};
 use engine::actions::Action;
 use futures::{StreamExt, stream};

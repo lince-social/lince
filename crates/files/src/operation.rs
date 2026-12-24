@@ -1,14 +1,3 @@
-//! The Operation Sand: the Operation field as an element on the canvas —
-//! `@slug` sets a Record's quantity to zero, `/command` runs a command — with up to six
-//! suggestions from a catalogue of every Record's slug and title.
-//!
-//! The same field opens over the screen with Ctrl+K (the workspace components' palette); this is the
-//! one the store places on the canvas. It is as tall as what it shows: 40 px at rest, growing
-//! under its field while it has the keyboard and something to say (the Stage follows its natural
-//! height). The catalogue is one subscription of two fields, paused with the element; each key
-//! filters it locally, with no query per key. The commands after `/` are the Program's
-//! ([`Commands`]): listed and run by their paths.
-
 use lince_content::bus::{RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{Live, NIL, NodeIdx, NodeKind, Role, Semantics};
@@ -19,61 +8,44 @@ use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::look::{self, BODY, INK};
 
-/// The old text editor's text size.
 const EDITOR: f32 = 22.0;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The field's size (OS1).
 pub const SIZE: [f32; 2] = [520.0, 40.0];
-/// The field's accessible name (OS2).
 pub const FIELD_NAME: &str = "Operation: enter @slug or /command";
-/// The catalogue's query: every Record's slug and head (the Program's adapter answers it; the
-/// palette asks with the same text).
 pub const CATALOGUE: &str = "catalogue: every Record's slug and head";
-/// `@` suggestions shown (OS5).
 pub const MAX_RECORDS: usize = 6;
-/// The suggestions' greatest height (OS8).
 pub const PANEL_MAX_H: f32 = 280.0;
 pub const LOADING: &str = "Loading Records…";
 pub const NO_MATCHES: &str = "No matches. Enter an exact @slug or /command.";
 pub const EXACT: &str = "Enter an exact @slug or /command. Tab completes a suggestion.";
 pub const SETTING: &str = "Setting quantity to zero…";
-/// The field's help (OS3).
 pub const HELP: &str = "Operation reference\n@slug: set a Record’s quantity to zero.\n/: find commands.\nUp / Down: choose a suggestion.\nTab or click: complete the input.\nEnter: send the operation.\nEscape: leave Operation.\n/help: open keyboard shortcuts and the interaction reference.";
 
-/// A command the Operation offers after `/`: its path and what its row reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
-    /// "/launch/terminal".
     pub path: Arc<str>,
-    /// "/launch/terminal — Open a terminal · Mod+Return".
     pub row: Arc<str>,
 }
 
-/// Lists the commands now; a tracked read, so the suggestions follow a change of bindings.
 pub type ListCommands = dyn Fn(&mut World) -> Vec<Command>;
-/// Runs the command at a path as its shortcut would, or says why it cannot run now.
 pub type RunCommand = dyn Fn(&mut World, &str) -> Result<(), Arc<str>>;
 
-/// The Program's commands (OS6, OS12).
 #[derive(Clone)]
 pub struct Commands {
     pub list: Rc<ListCommands>,
     pub run: Rc<RunCommand>,
 }
 
-/// An Operation Sand's settings: only its subscription (nothing typed is kept, OS15).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OperationDef {
     pub sub: SubId,
 }
 
-/// Every Record with a slug, by slug: (slug without a leading "@", title, Record).
 pub type Catalogue = Vec<(Arc<str>, Arc<str>, RecordId)>;
 
-/// One suggestion: what Tab puts in the field, and what its row reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Suggestion {
     pub text: Arc<str>,
@@ -82,14 +54,11 @@ pub struct Suggestion {
 
 struct Kept {
     sub: SubId,
-    /// The status line's message, until the text changes (OS13).
     status: Signal<Arc<str>>,
-    /// The highlighted suggestion.
     highlight: Signal<usize>,
     field: Cell<NodeIdx>,
 }
 
-/// The Operation Sands' kept state, by item.
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
@@ -113,8 +82,6 @@ impl Store {
     }
 }
 
-/// The catalogue from the subscription's rows: Records without a slug are left out, a leading "@"
-/// of a stored slug is ignored, a Record without a head is titled by its slug; by slug.
 pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
     let (Some(slug), head) = (w.schema.id("slug"), w.schema.id("head")) else {
         return Vec::new();
@@ -149,9 +116,6 @@ pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
     out
 }
 
-/// The suggestions for `text` (OS5–OS6): up to six Records whose slug starts with the prefix
-/// after `@` (case-sensitive, in slug order), or the commands whose path starts with the text
-/// after `/`; nothing for other text.
 pub fn suggest(text: &str, cat: &Catalogue, commands: &[Command]) -> Vec<Suggestion> {
     let t = text.trim();
     if let Some(prefix) = t.strip_prefix('@') {
@@ -183,7 +147,6 @@ fn loaded(w: &World, sub: SubId) -> bool {
     w.store.subs.get(&sub).is_some_and(|s| s.rev > 0)
 }
 
-/// Enter acts on the text as typed (OS10–OS12).
 fn enter(
     w: &mut World,
     item: ItemId,
@@ -229,7 +192,6 @@ fn enter(
     });
 }
 
-/// Escape, or a command that ran (OS14–OS15): the field is emptied and gives the keyboard up.
 fn leave(w: &mut World, k: &Kept) {
     let field = k.field.get();
     if field != NIL {
@@ -240,7 +202,6 @@ fn leave(w: &mut World, k: &Kept) {
     w.set_focus(None);
 }
 
-/// The builder of an Operation Sand.
 pub fn operation(
     store: Rc<Store>,
     commands: Rc<RefCell<Option<Commands>>>,

@@ -1,5 +1,3 @@
-//! Agreed lending intervals and readiness-based acceptance.
-
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
@@ -12,37 +10,20 @@ use crate::StoreError;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-/// A signed accepted lending interval.
 pub struct Accepted {
-    /// Organ that originated the loan.
     pub origin: String,
-    /// Exchange covered by this acceptance.
     pub exchange: String,
-    /// Accepted Transfer revision.
     pub revision: u64,
-    /// Inclusive start in Unix milliseconds.
     pub from_ms: i64,
-    /// Exclusive end in Unix milliseconds.
     pub until_ms: i64,
-    /// Fact recording the accepted interval.
     pub agreement_fact: String,
 }
 
-/// Read the most recent acceptance for each exchange.
-///
-/// # Errors
-///
-/// Returns an error when the saved loan agreements cannot be read.
 pub async fn accepted(pool: &SqlitePool, transfer: &str) -> Result<Vec<Accepted>, StoreError> {
     let mut connection = pool.acquire().await?;
     accepted_on(&mut connection, transfer).await
 }
 
-/// Read the most recent acceptance for each exchange on the caller's connection.
-///
-/// # Errors
-///
-/// Returns an error when the saved loan agreements cannot be read.
 pub async fn accepted_on(
     connection: &mut SqliteConnection,
     transfer: &str,

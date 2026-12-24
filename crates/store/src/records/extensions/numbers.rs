@@ -55,11 +55,6 @@ fn extension_raw_fields(raw: &str) -> Result<BTreeMap<String, &RawValue>, StoreE
     Ok(fields)
 }
 
-/// Reads an exact decimal from a top-level extension property.
-///
-/// # Errors
-/// Rejects invalid or missing namespace and property names, unsupported
-/// numbers, and failed database reads.
 pub async fn extension_number(
     pool: &SqlitePool,
     record_uid: &str,
@@ -87,7 +82,6 @@ pub async fn extension_number(
         .map_err(|error| protocol(format!("Cannot read {namespace}.{property}: {error}")))
 }
 
-/// Lists exact numeric properties of a Record's extensions.
 pub async fn numeric_extensions(
     pool: &SqlitePool,
     record_uid: &str,
@@ -98,11 +92,6 @@ pub async fn numeric_extensions(
         .unwrap_or_default())
 }
 
-/// Lists exact numeric properties grouped by Record, ordered by namespace and key.
-///
-/// # Errors
-/// Returns an error for an oversized or malformed extension object or a failed
-/// database read. Properties that cannot be read as exact decimals are skipped.
 pub async fn numeric_extensions_for_records(
     pool: &SqlitePool,
     records: &[&str],
@@ -132,27 +121,20 @@ pub async fn numeric_extensions_for_records(
     Ok(output)
 }
 
-/// Reads one exact decimal from a bounded JSON extension path.
 pub fn extension_numeric_at(raw: &str, path: &[String]) -> Result<DecimalValue, StoreError> {
     ExtensionNumbers::new(raw).get(path)
 }
 
-/// Borrows extension JSON and caches parsed objects across numeric lookups.
 pub struct ExtensionNumbers<'a> {
     raw: &'a str,
     fields: Option<BTreeMap<String, ExtensionNumbers<'a>>>,
 }
 
 impl<'a> ExtensionNumbers<'a> {
-    /// Creates a lookup without parsing the document.
     pub fn new(raw: &'a str) -> Self {
         Self { raw, fields: None }
     }
 
-    /// Reads the exact decimal at the path, parsing and caching objects as needed.
-    ///
-    /// # Errors
-    /// Rejects out-of-bounds paths, missing fields, and unsupported objects or numbers.
     pub fn get(&mut self, path: &[String]) -> Result<DecimalValue, StoreError> {
         if path.is_empty()
             || path.len() > 8

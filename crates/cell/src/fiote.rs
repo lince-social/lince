@@ -70,14 +70,11 @@ struct Running {
     stop: watch::Sender<bool>,
 }
 
-/// What a configuration stored: the settings as validated, and what the person should know about
-/// them, in words.
 struct Stored {
     settings: Settings,
     notes: Vec<String>,
 }
 
-/// The settings `stored` and `expected` disagree on, in words. `switch` compares On or Off too.
 fn differences(stored: &Settings, expected: &Settings, switch: bool) -> Vec<&'static str> {
     [
         (switch && stored.enabled != expected.enabled, "On or Off"),
@@ -125,33 +122,22 @@ pub struct Host {
     handoff_dispatch: Arc<Mutex<()>>,
     engine: Arc<Engine>,
     directory: PathBuf,
-    /// The replies being written, by thread and Fiote.
     running: Arc<Mutex<Runs>>,
-    /// Messages waiting for a busy Fiote or for a free run, oldest first.
     waiting: Arc<Mutex<Vec<Waiting>>>,
-    /// Each thread's Fiote-to-Fiote replies since a person last wrote there.
     talks: Arc<Mutex<HashMap<String, talk::Talk>>>,
     provider: Option<Arc<dyn Provider>>,
     credentials: Arc<credentials::Store>,
     login: Arc<Mutex<Option<Login>>>,
     refresh_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     catalog: Arc<fiote::adapters::Catalog>,
-    /// Open tool connections, by thread and Fiote: one Fiote never uses another's.
     connections: Arc<Mutex<HashMap<(String, String), connections::Opened>>>,
     #[cfg(unix)]
     pairings: Arc<Mutex<pairings::Pairings>>,
-    /// Wakes the assignment and activation worker for work that announces no change in the data
-    /// (an assignment retried or stopped, a connection configured).
     assignment_wake: Arc<tokio::sync::Notify>,
-    /// The requests that changed something, counted as each one ends: part of
-    /// [`Host::live_digest`], so a view at rest sees what another surface changed.
     revision: Arc<AtomicU64>,
-    /// Bumped with [`Host::revision`] and whenever a reply starts or ends or a message starts or
-    /// stops waiting: what a view at rest waits on instead of asking again ([`Host::changes`]).
     changes: Changes,
 }
 
-/// A counter the views that follow Fiote's live state wait on.
 #[derive(Clone, Default)]
 struct Changes(Arc<watch::Sender<u64>>);
 
@@ -161,8 +147,6 @@ impl Changes {
     }
 }
 
-/// Counts a change in [`Host::revision`] when dropped: at the end of the request that made it,
-/// whichever way it returns.
 struct Changed<'a>(&'a AtomicU64, &'a Changes);
 
 impl Drop for Changed<'_> {
@@ -172,8 +156,6 @@ impl Drop for Changed<'_> {
     }
 }
 
-/// The requests that only read: a view asks them again and again, so they count no change.
-/// Writing counts none either: it changes presence only, which the views follow themselves.
 fn reads(request: &Request) -> bool {
     matches!(
         request,
@@ -200,17 +182,10 @@ impl Host {
         self.credentials.clone()
     }
 
-    /// Changes whenever [`Host::live_digest`] may have: a request changed something, a reply
-    /// started or ended, a message started or stopped waiting. A view at rest waits on this
-    /// (and on the data) instead of asking again.
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.changes.0.subscribe()
     }
 
-    /// A digest of what changes in Fiote `record`'s status with no change in the data: its runs,
-    /// its sign-in, its agent's connection, activity and questions, its tool connections, its task
-    /// sessions and the requests that changed something. Read from memory, with no query: a view
-    /// at rest compares it instead of reading the whole status again.
     pub async fn live_digest(&self, record: &str) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -256,9 +231,6 @@ impl Host {
         hasher.finish()
     }
 
-    /// What changes when anything in `thread` moves: the revision, every Fiote's reply there,
-    /// the messages that wait there and its Fiotes' talk. A thread's watch compares it, so one
-    /// Fiote's reply ending wakes it even when the status names another Fiote.
     pub async fn thread_digest(&self, thread: &str) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -567,10 +539,6 @@ impl Host {
             .map_err(words)
     }
 
-    /// Validates and stores every field of `record`'s settings, whether it is on or off. Off only
-    /// stops it from answering. A reply being written keeps the settings it started with, so
-    /// saving is never refused because something runs: these apply from the next reply. An empty
-    /// key keeps the credential saved for the account; enabling without one saves and says so.
     async fn configure_inner(
         &self,
         record: &str,
@@ -648,9 +616,6 @@ impl Host {
         Ok(Stored { settings, notes })
     }
 
-    /// Reads `record`'s configuration back from storage and says, in words, whether it holds what
-    /// a save stored: "Saved", followed by anything the person should know, or "Not saved" with
-    /// the reason.
     fn read_back(&self, record: &str, stored: &Stored) -> String {
         match self.stored_matches(record, &stored.settings) {
             Err(reason) => format!("Not saved: {reason}"),
@@ -659,8 +624,6 @@ impl Host {
         }
     }
 
-    /// The words of a save of Fiote `record`, saying when it applies while the Fiote writes a
-    /// reply: that reply finishes as it started, and the change applies from the next one.
     async fn applies(&self, record: &str, words: String) -> String {
         let busy = self
             .running
@@ -677,8 +640,6 @@ impl Host {
         }
     }
 
-    /// Whether `record`'s stored configuration, and the connection selected for it, hold
-    /// `expected`.
     fn stored_matches(&self, record: &str, expected: &Settings) -> Result<(), String> {
         let config = self
             .load(record)?
@@ -746,10 +707,6 @@ impl Host {
         }
     }
 
-    /// Stop everything: every reply, waiting activation and queued assignment, every agent
-    /// session and its pending questions, every outside access (tool connections, whose tokens
-    /// end with them) and a browser sign-in still waiting. Accounts stay signed in: no credential
-    /// is touched.
     async fn stop_all_inner(&self, shutdown: bool) {
         self.call_epoch.fetch_add(1, Ordering::AcqRel);
         if let Err(error) = store::sqlx::query("UPDATE fiote_activation SET state = 'cancelled', detail = 'Stopped by the person' WHERE state IN ('queued','waiting')").execute(&self.engine.store.pool).await {
@@ -780,9 +737,6 @@ impl Host {
         self.history_excluding(thread, author, &[]).await
     }
 
-    /// The conversation as `author` reads it, without the messages in `exclude` (those its
-    /// next reply answers together) and without another participant's reply still being
-    /// written.
     async fn history_excluding(
         &self,
         thread: &str,
@@ -892,9 +846,6 @@ fn save(path: &Path, value: &impl Serialize) -> Result<(), String> {
     Ok(())
 }
 
-/// An engine error in the words a person reads. What the Fiote refused, or the engine forbade or
-/// found in conflict, is already a sentence; its kind ("consequence: …") is for logs, which keep
-/// the whole error. Any other error keeps its kind.
 fn words(error: engine::EngineError) -> String {
     match error {
         engine::EngineError::Consequence(message)
@@ -1118,7 +1069,6 @@ impl Service for Host {
 }
 
 impl Host {
-    /// A thread's status with its recipients, choices and participants.
     async fn thread_status(&self, thread: &str) -> Result<Status, String> {
         Box::pin(self.handle_record(Request::InspectThread {
             thread: thread.into(),
@@ -1132,8 +1082,6 @@ impl Host {
         status.questions = self.agents.questions(scope).await;
     }
 
-    /// Store the registration even when listing models fails. Discovery after
-    /// sign-in follows the same persisted path as an explicit refresh.
     async fn complete_native_login(
         &self,
         record: &str,
@@ -1959,8 +1907,6 @@ impl Host {
         Ok(Some(outcome))
     }
 
-    /// Starts Fiote `target`'s reply in `thread` with its thread's choices, its own files and its
-    /// own entry in `running`. Fails before saving anything it was asked to save.
     async fn start_run(
         &self,
         running: &mut Runs,

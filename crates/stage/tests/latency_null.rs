@@ -1,10 +1,3 @@
-//! Input-to-frame latency on the null host, split by stage (`input::latency`): a camera pan (the
-//! Stage's alone), a press on a native control and a key into a field (both answered by Content —
-//! here the stand-in, which answers a press with a pressed look and a key by typing). The plain
-//! test checks every scenario is traced and split; the ignored one measures. Built with the
-//! `measure` feature only: `cargo test -p lince-stage --features measure --test latency_null --
-//! --ignored --nocapture`.
-
 #![cfg(feature = "measure")]
 
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
@@ -25,12 +18,8 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Six 280 × 112 cards at zoom 0.4 on a 60 Hz output of 800 × 480 (camera at (750, 0)): card k
-/// is centred at device (400 + (300k − 750) · 0.4, 240), Summary with a region over its box.
 fn start() -> (
     StageHandle,
     std::thread::JoinHandle<Result<content::ContentReport, String>>,
@@ -110,8 +99,6 @@ fn pointer(stage: &mut StageHandle, pos: [f64; 2], kind: PointerCtl) {
     }));
 }
 
-/// A pan: a press on the background, `n` moves of 2 px a millisecond apart there and `n` back, the
-/// release: the camera ends where it began.
 fn pan(stage: &mut StageHandle, n: usize) {
     let mut p = [400.0, 420.0];
     pointer(
@@ -135,7 +122,6 @@ fn pan(stage: &mut StageHandle, n: usize) {
     );
 }
 
-/// `n` presses on card 2 (device (400 − 60, 240)), each answered with a pressed look.
 fn presses(stage: &mut StageHandle, n: usize, gap: Duration) {
     for _ in 0..n {
         pointer(
@@ -156,7 +142,6 @@ fn presses(stage: &mut StageHandle, n: usize, gap: Duration) {
     }
 }
 
-/// `n` keys typed into card 2, each re-encoding its label.
 fn keys(stage: &mut StageHandle, item: lince_wire::ItemId, n: usize, gap: Duration) {
     stage.send(StageCtl::Focus { item });
     for k in 0..n {
@@ -222,10 +207,8 @@ fn a_pan_a_press_and_a_key_are_traced_to_the_frame_that_shows_them() {
     content.join().expect("content").expect("content ran");
 }
 
-/// One column of the table: its name and how it reads a split.
 type Column<'a> = (&'a str, &'a dyn Fn(&LatencySplit) -> u64);
 
-/// Median and 95th percentile of each stage, µs.
 fn table(name: &str, v: &[LatencySplit]) {
     let pick = |f: &dyn Fn(&LatencySplit) -> u64| {
         let mut x: Vec<u64> = v.iter().map(f).collect();

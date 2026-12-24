@@ -1,5 +1,3 @@
-//! Resolves occurrence roles against the current promises, parties, and coalition.
-
 use nucleus::performance::{Span, add};
 use std::{
     cell::OnceCell,

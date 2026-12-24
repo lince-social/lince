@@ -16,8 +16,6 @@ use std::{env, io::Error, net::SocketAddr, path::PathBuf};
 use utils::desktop_setup::{read_staged_setup, remove_staged_setup};
 use utils::logging::{init, set_quiet};
 
-/// The Laboratory's driver: the interface's cases, each in a process of its own on a temporary
-/// data directory and Cell, never this program's. `arguments` are the driver's own.
 #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
 fn drive(arguments: Vec<String>) -> Result<(), Error> {
     if lince_interface::product::drive(arguments) == std::process::ExitCode::SUCCESS {
@@ -34,7 +32,6 @@ fn drive(_: Vec<String>) -> Result<(), Error> {
     ))
 }
 
-/// A bounded worker (Workspace M8): the interface's launcher starts this program again as one.
 #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
 fn bounded_worker() -> Result<(), Error> {
     let status = lince_interface::product::bounded_worker();
@@ -59,9 +56,6 @@ fn bounded_worker() -> Result<(), Error> {
     Err(Error::other("Bounded workers require a Linux host."))
 }
 
-/// A reviewed tool's confining shim (`bounded-tool`, Ailuros 13 and 14): a tool job — the
-/// reference ngspice run, the firmware chain's steps — starts this program again as one, and the
-/// tool replaces it. Returns only when the tool did not start.
 #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
 fn bounded_tool() -> Result<(), Error> {
     let status = lince_interface::product::bounded_tool();

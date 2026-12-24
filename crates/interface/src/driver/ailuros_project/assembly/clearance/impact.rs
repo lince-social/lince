@@ -1,6 +1,3 @@
-//! Follow the last guard-accepted board change by footprint UUID. Preserve
-//! the old landing readings. No cable edit, firmware action or rerun is
-//! implied by asking for the comparison.
 use super::super::routing;
 use super::*;
 use crate::driver::ailuros_project::{firmware, studies::records};

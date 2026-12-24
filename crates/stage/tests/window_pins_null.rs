@@ -1,10 +1,3 @@
-//! Elements pinned to program windows (`ShellRequest::PinToWindow`, DS-74) on a Stage with no GPU.
-//! The test plays Content (the requests) and the Program (an extension that runs Stage calls on the
-//! Stage thread): an element placed against a window as the window shows — following it as the
-//! canvas pans and zooms, as it resizes, as the user moves it and as it is pinned to the screen,
-//! kept inside the output, hidden with it — and dropped when it unmaps, Content told as for a
-//! closed popup; no pass runs for a pin while frames come that move no window.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
 use lince_stage::shell::placements::{Authority, Pose};
@@ -19,19 +12,14 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The notice's row, the other card's and the window's: made in that order.
 const NOTICE_ROW: u32 = 0;
 const WINDOW_ROW: u32 = 2;
-/// The screen layer the first pin makes on the output (the canvas is view 0).
 const SCREEN_VIEW: u32 = 1;
 
 type Call = Box<dyn FnOnce(&mut Stage<NullHost>) + Send>;
 
-/// The Program's calls, run on the Stage thread in its dispatch step.
 struct CallExt {
     fd: OwnedFd,
     calls: Arc<Mutex<VecDeque<Call>>>,
@@ -65,9 +53,6 @@ struct Rig {
     events: Vec<UiEvent>,
 }
 
-/// One canvas workspace on the 800 × 480 output, its camera at the origin at zoom 1; a notice of
-/// 200 × 40 and another card of 100 × 50 on the canvas; a program window of 300 × 200 centred at
-/// (100, 50) — on screen at (350, 190) to (650, 390).
 fn start() -> Rig {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -136,7 +121,6 @@ fn start() -> Rig {
 }
 
 impl Rig {
-    /// A transaction of Content's.
     fn send(&mut self, f: impl FnOnce(&mut Txn)) {
         self.turn += 1;
         let mut txn = Box::new(Txn {
@@ -148,7 +132,6 @@ impl Rig {
         self.content.txn_tx.flush();
     }
 
-    /// Pins the notice to the window, its top edge's centre 20 px above the window's.
     fn pin(&mut self) {
         let (item, window) = (self.notice, self.window);
         self.send(|t| {
@@ -161,7 +144,6 @@ impl Rig {
         });
     }
 
-    /// Runs `f` on the Stage thread, as the Program's calls run, and returns what it gives.
     fn call<R: Send + 'static>(
         &mut self,
         f: impl FnOnce(&mut Stage<NullHost>) -> R + Send + 'static,
@@ -183,7 +165,6 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("reply")
     }
 
-    /// Waits until the notice's centre is `centre` (screen logical px) at its own size.
     fn wait_notice(&mut self, centre: [f64; 2], what: &str) {
         let deadline = Instant::now() + PATIENCE;
         let mut last = None;
@@ -197,7 +178,6 @@ impl Rig {
         panic!("timed out: {what}: the notice is at {last:?}, not {centre:?}");
     }
 
-    /// The rows the screen layer draws, bottom to top, after a frame composed for this call.
     fn screen_rows(&mut self) -> Vec<u32> {
         let frames = self.frames();
         self.stage.send(StageCtl::Redraw { output: 0 });
@@ -220,8 +200,6 @@ impl Rig {
         );
     }
 
-    /// Waits until the Stage handled everything sent before (its control ring is handled in
-    /// order, and a turn applies the transactions it has).
     fn barrier(&mut self) {
         let applied = |s: &mut Stage<NullHost>| s.counters().txns_applied;
         let want = self.turn;
@@ -235,12 +213,10 @@ impl Rig {
         rx.recv_timeout(PATIENCE).expect("the Stage answers");
     }
 
-    /// Passes the Stage made placing the elements pinned to windows.
     fn passes(&mut self) -> u64 {
         self.call(|s| s.counters().window_pin_passes)
     }
 
-    /// Everything Content heard so far, kept.
     fn heard(&mut self) -> &[UiEvent] {
         while let Some(e) = self.content.ui_rx.recv() {
             self.events.push(e);

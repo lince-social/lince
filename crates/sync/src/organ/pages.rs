@@ -1,12 +1,6 @@
-//! The old Organ Castle's pages (`native/organ_castle.rs`, `organ_castle/ui.rs`, `qr.rs`): the
-//! Organs list and the chosen Organ's detail (its identity line, "Compare or recover Organ owner
-//! identity", its pairing code with "Copy code" and the QR, its contact controls or the local
-//! note, File Sync), Nearby, Add contact, My devices and Mail. The rows are the old Castle's
-//! subscriptions ("organs", "pairing", "roster", "nearby"), from the Organs page's data.
 use super::forms::{F, Kind, boolean, form, line, request, text};
 use super::*;
 
-/// What a press on a Record opens in the Program (Insight's `OPEN_RECORD_UID`).
 const OPEN_RECORD_UID: &str = "open-record-uid";
 
 fn fingerprint(key: &str) -> String {
@@ -27,8 +21,6 @@ fn choices(values: &[&'static str]) -> Kind {
     Kind::Choice(values.iter().map(|s| (*s, json!(s))).collect())
 }
 
-/// The Organs page: the list (the local Organ "— this Cell", a contact with its trust and
-/// fingerprint), "Reload selected Organ", the chosen one's detail.
 pub(super) fn organs(
     p: &Rc<Panel>,
     w: &mut W,
@@ -142,8 +134,6 @@ pub(super) fn organs(
     });
 }
 
-/// The old `qr::code`: the code (wrapping), the copy's answer, "Copy code", the QR black on white
-/// at its own size up to 400 px.
 pub(super) fn qr_code(w: &mut W, parent: Node, code: &str) {
     let mut shown = String::with_capacity(code.len() + 4);
     let mut chars = code.chars().peekable();
@@ -186,7 +176,6 @@ pub(super) fn qr_code(w: &mut W, parent: Node, code: &str) {
     }
 }
 
-/// The QR of `code` as a PNG, with its side in pixels.
 fn qr_png(code: &str) -> Result<(u32, Vec<u8>), String> {
     let (side, pixels) = lince_presentation_models::qr::pixels(code)?;
     let image =
@@ -198,8 +187,6 @@ fn qr_png(code: &str) -> Result<(u32, Vec<u8>), String> {
     Ok((side, out.into_inner()))
 }
 
-/// The old `contact`: a contact Organ's login, fingerprint, local name, trust, proximity, feed
-/// direction, delivery route, sharing limits, hidden and refused Records, conversations and login.
 fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     let uid = string(row, "uid").to_owned();
     let c = &row["contact"];
@@ -553,8 +540,6 @@ fn contact(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     );
 }
 
-/// The old File Sync form of an Organ. Its directory is a folder chosen with the picker (grants
-/// only: no element names a path); the Program keeps the saved one when none is chosen.
 fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     let uid = string(row, "uid").to_owned();
     let ext = &row["extension"];
@@ -663,8 +648,6 @@ fn file_sync(p: &Rc<Panel>, w: &mut W, parent: Node, row: &Value) {
     );
 }
 
-/// The Nearby page: "N nearby Cells…", then each Cell's name, fingerprint and standing, its saved
-/// contact and conversation or "Chat", and "Add known" for a Cell not known yet.
 pub(super) fn nearby(
     p: &Rc<Panel>,
     w: &mut W,
@@ -707,8 +690,6 @@ pub(super) fn nearby(
     });
 }
 
-/// "Chat" or "Add known" with a nearby Cell (the Program's nearby pairing or conversation); "Add
-/// known" asks its question first.
 #[allow(clippy::too_many_arguments)]
 fn nearby_form(
     p: &Rc<Panel>,
@@ -773,8 +754,6 @@ fn nearby_form(
     });
 }
 
-/// The Add contact page: the old note, "Add known contact" (Pairing code, Local contact name), and
-/// the QR readers filling the code.
 pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node) {
     line(
         w,
@@ -799,7 +778,6 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node) {
     }
 }
 
-/// The old `qr::scanner`: a QR image (a file chosen with the picker) or a camera fills `target`.
 fn scanner(p: &Rc<Panel>, w: &mut W, root: Node, target: Node) {
     let panel = p.clone();
     picker(
@@ -839,8 +817,6 @@ fn scanner(p: &Rc<Panel>, w: &mut W, root: Node, target: Node) {
     });
 }
 
-/// The My devices page: the personal roster and each device (its name, permissions, Karma, mail
-/// key, removal), then the device controls (Karma on this Cell, enrolment, joining, the root key).
 pub(super) fn devices(p: &Rc<Panel>, w: &mut W, root: Node, snap: Signal<Value>) {
     let roster = w.signal(Value::Null);
     w.effect(move |w| {
@@ -1148,7 +1124,6 @@ fn roster_part(p: &Rc<Panel>, w: &mut W, parent: Node, roster: &Value) {
     }
 }
 
-/// The Mail page: the copy policy, then carrying, pickup points and requests.
 pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
     line(
         w,

@@ -1,6 +1,3 @@
-//! A native source opens a pre-authorized private connection. Only the negotiated
-//! frames cross it. The protocol never names a device, socket or arbitrary file.
-//! Headers are length-prefixed UTF-8. Image and audio follow as exact byte spans.
 use super::{Activation, Grant, Inputs, Photo, Pipeline, Processor, Reply, Session, Spec, WINDOW};
 use lince_wire::now_ns;
 use serde_json::{Value, json};
@@ -8,8 +5,6 @@ use std::{io::{self, Read, Write}, time::Duration};
 
 const HEADER: usize = 64 << 10;
 
-/// The native provider supplies an authenticated, already-connected endpoint.
-/// Implementations must apply each deadline to both directions of the stream.
 pub trait Channel: Read + Write + Send {
     fn timeout(&self, left: Duration) -> io::Result<()>;
 }
@@ -85,8 +80,6 @@ impl Port {
     }
 }
 
-/// One independent stream per activation. The processor is usable off-screen
-/// through Pipeline::submit with leased video, recorded clips or generated data.
 pub struct MediaWorker {
     port: Option<Port>,
     session: String,
@@ -99,8 +92,6 @@ pub struct MediaWorker {
 }
 
 impl MediaWorker {
-    /// Negotiate before transferring any pixels, sound or instructions.
-    /// Recheck the source, worker and recipient grant before every transfer.
     pub fn open(stream: impl Channel + 'static, revision: &str, spec: &Spec,
         activation: Activation, photo: &Photo, expires_ns: u64,
         allowed: impl Fn() -> bool + Send + 'static) -> Result<Self,String> {
@@ -173,9 +164,6 @@ impl Processor for MediaWorker {
 }
 
 impl Grant {
-    /// Explicitly allow the named worker to receive this photo, instruction and
-    /// generated fixture. Live camera owners use MediaWorker::open on their own
-    /// acquisition route, with its separate capture and disclosure checks.
     pub fn generated_worker(spec: Spec, expires_ns:u64, public_scores:bool,
         stream:impl Channel + 'static, revision:String, photo:Photo,
         allowed:impl Fn() -> bool + Send + 'static) -> Result<Self,String> {

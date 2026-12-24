@@ -1,23 +1,9 @@
-//! The Laboratory's sun and water bench (Workspace stage 091a): the plot operators of
-//! `lince_world::site` (fixture B55) on one-metre cells in a local east/north frame.
-//!
-//! A 20 m wall on a plane rising 10% to the north at noon UTC of 20 March 2024 (45° N, 1.8° E):
-//! the shaded strip against the analytic intersection of the sun's ray with the plane. A day of
-//! 48 samples on 512 × 512 cells, a building placed and moved: only the receivers whose shadow
-//! changes are recomputed, the result equals a fresh computation, and moving it to the same
-//! bounds changes nothing. A synthetic valley drains along its line to one outlet; a depression
-//! fills to its spill; the poles' month of day and night; a request past the worker's budget is
-//! refused before any raster work.
-
 use std::sync::Arc;
 
 use lince_world::site::{HeightGrid, Proxy, SunHours, Water, sun_direction};
 
-/// The panel's button.
 pub const BENCH: &str = "Sun and water";
-/// The status while the run is under way.
 pub const WORKING: &str = "Sun and water: computing the plot's sun hours and water…";
-/// The status when the run's thread could not start.
 pub const NO_THREAD: &str = "Sun and water: the run could not start.";
 
 const SIDE: usize = 512;
@@ -30,8 +16,6 @@ fn grid(height: impl Fn(usize, usize) -> f64) -> Result<Arc<HeightGrid>, String>
     Ok(Arc::new(HeightGrid::new(SIDE, SIDE, 1.0, ground)?))
 }
 
-/// The run: the status line and the lines under it. Blocks its thread (call it off the Content
-/// thread).
 pub fn showcase() -> (String, Vec<String>) {
     let mut lines = Vec::new();
     match run(&mut lines) {

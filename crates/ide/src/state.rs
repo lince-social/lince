@@ -1,11 +1,3 @@
-//! What an IDE keeps apart from its rows, and what its controls do: the tabs and the documents
-//! they show, saving, closing, what changed on disk, autosave.
-//!
-//! A tab is a file's source (a grant's `file:<token>`, or a place inside a granted folder) and
-//! its name. Its text is the code editor's document of that source
-//! (`lince_components::editor::DocStore`), shared with every other editor that shows the file:
-//! the IDE never holds text of its own.
-
 use crate::runs::{Draft, Drafts, IdeRun, MAX_DRAFT_BYTES, Mailbox, place};
 use crate::{IdeDef, LangTools, MAX_ROOTS, MAX_TABS, OP_SAVE, Root, Tab, lang, project};
 use lince_components::editor::{self, Disk, Doc, DocStore, EditorDef, Syntax};
@@ -20,18 +12,13 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The size of the editor's text.
 pub(crate) const TEXT_SIZE: f32 = 14.0;
-/// A file's unsaved text is kept beside the workspace this long after its last edit.
 const DRAFT_AFTER_NS: u64 = 2_000_000_000;
-/// A reload of a file larger than this is not shown line by line in the review.
 pub(crate) const REVIEW_LINES: usize = 200;
-/// The old Explorer's width beside the text, and how far its divider resizes it.
 pub(crate) const SIDEBAR: f32 = 270.0;
 pub(crate) const SIDEBAR_MIN: f32 = 180.0;
 pub(crate) const SIDEBAR_MAX: f32 = 600.0;
 
-/// Which panel shows under the toolbar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Panel {
     None,
@@ -41,7 +28,6 @@ pub(crate) enum Panel {
     Info,
 }
 
-/// One IDE's kept state.
 pub(crate) struct Kept {
     pub firmware: RefCell<crate::firmware::State>,
     pub item: ItemId,
@@ -51,46 +37,31 @@ pub(crate) struct Kept {
     pub active: Signal<Option<Arc<str>>>,
     pub roots: Signal<Rc<Vec<Root>>>,
     pub ignored: Signal<bool>,
-    /// Seconds after the last edit a file is saved by itself; 0: never.
     pub autosave: Signal<u16>,
     pub tools: Signal<Rc<BTreeMap<Arc<str>, LangTools>>>,
     pub status: Signal<Arc<str>>,
     pub panel: Signal<Panel>,
-    /// The tab asked to close while it holds unsaved edits, and the one whose save is awaited.
     pub closing: Signal<Option<Arc<str>>>,
     pub close_wait: Signal<Option<Arc<str>>>,
-    /// "Discard…" was pressed once for this tab.
     pub discard: RefCell<Option<Arc<str>>>,
-    /// The disk version under review.
     pub review: Signal<Option<Rc<Disk>>>,
-    /// The tab "Save as…" asked a new file for.
     pub save_as: RefCell<Option<Arc<str>>>,
-    /// Where to put the caret once this file's text is there (a project search's match).
     pub target: RefCell<Option<(Arc<str>, u32, u32)>>,
-    /// The user chose a tab: the editor takes the keyboard when it is built.
     pub want_focus: Cell<bool>,
-    /// Autosave's timers, by file, with the revision each waits for.
     pub timers: RefCell<FxHashMap<Arc<str>, (u64, TimerId)>>,
-    /// Recovery drafts: the timer of each file whose newest edits are not kept yet (with the
-    /// revision it waits for), and the revision each kept draft holds.
     pub draft_timers: RefCell<FxHashMap<Arc<str>, (u64, TimerId)>>,
     pub drafted: RefCell<FxHashMap<Arc<str>, u64>>,
-    /// The drafts found when the IDE started, until "Recover drafts" takes them.
     pub found: Signal<Rc<Vec<Draft>>>,
-    /// The drafts being recovered: each waits for its file's first read to end.
     pub restoring: RefCell<FxHashMap<Arc<str>, Arc<str>>>,
     pub restore_rev: Signal<u64>,
     pub watch: Signal<Option<MutationId>>,
-    /// Bumped when what the IDE saves with the workspace changes.
     pub revision: Cell<u64>,
     pub project: project::State,
     pub lang: lang::State,
-    /// The old find row shows, and the field it focused; what its fields hold while hidden.
     pub finding: Signal<Option<editor::FindFocus>>,
     pub find_text: RefCell<Arc<str>>,
     pub replace_text: RefCell<Arc<str>>,
     pub line_text: RefCell<Arc<str>>,
-    /// The embedded Explorer's width (its divider dragged), saved with the IDE.
     pub sidebar: Cell<f32>,
 }
 
@@ -176,8 +147,6 @@ impl Kept {
         k
     }
 
-    /// The document of tab `t`, opened through its grant the first time; a project member's from
-    /// its project's session, with no grant ([`editor::DocStore::open_own`]).
     fn document(&self, w: &mut World, t: &Tab) -> Rc<RefCell<Doc>> {
         let def = EditorDef {
             doc: t.source.clone(),
@@ -193,7 +162,6 @@ impl Kept {
         self.docs.open_file(w, &def, t.source.clone())
     }
 
-    /// What the IDE saves with the workspace.
     pub(crate) fn def(&self, w: &World) -> IdeDef {
         IdeDef {
             roots: w.peek(self.roots).map(|r| (*r).clone()).unwrap_or_default(),
@@ -210,7 +178,6 @@ impl Kept {
         }
     }
 
-    /// The active tab and its document.
     pub(crate) fn current(&self, w: &World) -> Option<(Tab, Rc<RefCell<Doc>>)> {
         let source = w.peek(self.active).flatten()?;
         let tab = w
@@ -222,7 +189,6 @@ impl Kept {
         Some((tab, doc))
     }
 
-    /// The item is closed: its tabs leave their documents, and a document nothing else shows goes.
     pub(crate) fn release(&self, w: &mut World) {
         for t in w.peek(self.tabs).map(|t| (*t).clone()).unwrap_or_default() {
             self.leave(&t.source);
@@ -236,7 +202,6 @@ impl Kept {
         self.lang.release(w);
     }
 
-    /// This IDE no longer shows `source`: the document goes when no other editor shows it.
     fn leave(&self, source: &str) {
         let Some(doc) = self.docs.doc(source) else {
             return;
@@ -256,7 +221,6 @@ pub(crate) fn say(w: &mut World, k: &Kept, msg: &str) {
     w.set(k.status, Arc::from(msg));
 }
 
-/// Opens `source` (named `name`) in a tab and shows it; a file already in a tab is shown.
 pub(crate) fn open(w: &mut World, k: &Rc<Kept>, source: Arc<str>, name: Arc<str>) {
     let tabs = w.peek(k.tabs).unwrap_or_default();
     if !tabs.iter().any(|t| t.source == source) {
@@ -276,7 +240,6 @@ pub(crate) fn open(w: &mut World, k: &Rc<Kept>, source: Arc<str>, name: Arc<str>
     w.report_operation(k.item, "open a file");
 }
 
-/// Shows the tab of `source`.
 pub(crate) fn activate(w: &mut World, k: &Rc<Kept>, source: Arc<str>) {
     k.want_focus.set(true);
     k.discard.borrow_mut().take();
@@ -289,7 +252,6 @@ pub(crate) fn activate(w: &mut World, k: &Rc<Kept>, source: Arc<str>) {
     }
 }
 
-/// Shows the tab of `source` without taking the keyboard: another view's selection followed.
 pub(crate) fn show(w: &mut World, k: &Rc<Kept>, source: &str) {
     let tabs = w.peek(k.tabs).unwrap_or_default();
     let Some(tab) = tabs.iter().find(|t| &*t.source == source) else {
@@ -300,7 +262,6 @@ pub(crate) fn show(w: &mut World, k: &Rc<Kept>, source: &str) {
     }
 }
 
-/// The next tab (or the one before).
 pub(crate) fn cycle(w: &mut World, k: &Rc<Kept>, back: bool) {
     let tabs = w.peek(k.tabs).unwrap_or_default();
     if tabs.is_empty() {
@@ -315,14 +276,12 @@ pub(crate) fn cycle(w: &mut World, k: &Rc<Kept>, back: bool) {
     activate(w, k, tabs[next].source.clone());
 }
 
-/// The keyboard goes to the text.
 pub(crate) fn focus_editor(w: &mut World, k: &Kept) {
     if let Some(node) = k.current(w).and_then(|(_, d)| d.borrow().view_node(k.item)) {
         w.set_focus(Some(node));
     }
 }
 
-/// Removes the tab of `source` and shows the one that takes its place.
 fn close_now(w: &mut World, k: &Rc<Kept>, source: &str) {
     let tabs = w.peek(k.tabs).unwrap_or_default();
     let Some(at) = tabs.iter().position(|t| &*t.source == source) else {
@@ -359,9 +318,6 @@ fn close_now(w: &mut World, k: &Rc<Kept>, source: &str) {
     say(w, k, "");
 }
 
-/// A file or a folder was moved or renamed (the file explorer did it): the tabs at or under
-/// `from` follow to `to` with their documents, so unsaved edits and the history stay; the
-/// folders' tree is read again.
 pub(crate) fn moved(w: &mut World, k: &Rc<Kept>, from: &str, to: &str) {
     let relocate = |source: &str| -> Option<Arc<str>> {
         if source == from {
@@ -402,7 +358,6 @@ pub(crate) fn moved(w: &mut World, k: &Rc<Kept>, from: &str, to: &str) {
     }
 }
 
-/// Asks the Program to drop the draft kept for `source`.
 fn send_drop(w: &mut World, k: &Kept, source: &str) {
     let id = w.run(
         Some(k.item),
@@ -415,7 +370,6 @@ fn send_drop(w: &mut World, k: &Kept, source: &str) {
     w.on_run_end(id, move |w, _| w.forget_run(id));
 }
 
-/// The draft this IDE kept for `source` is no longer needed.
 fn drop_draft(w: &mut World, k: &Kept, source: &str) {
     if let Some((_, id)) = k.draft_timers.borrow_mut().remove(source) {
         w.cancel_timer(id);
@@ -425,7 +379,6 @@ fn drop_draft(w: &mut World, k: &Kept, source: &str) {
     }
 }
 
-/// A save of `source` landed: a draft found at start for it is older than the file now.
 fn forget_found(w: &mut World, k: &Kept, source: &str) {
     let found = w.peek(k.found).unwrap_or_default();
     if found.iter().any(|d| &*d.file == source) {
@@ -443,8 +396,6 @@ fn forget_found(w: &mut World, k: &Kept, source: &str) {
     }
 }
 
-/// Keeps the text of `source` at `revision` beside the workspace, if it is still what the
-/// document holds unsaved. The text is copied and encoded off the thread.
 fn write_draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, revision: u64) {
     let Some(doc) = k.docs.doc(source) else {
         return;
@@ -483,8 +434,6 @@ fn write_draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, revision: u64) {
     );
 }
 
-/// Follows one file for its recovery draft: unsaved edits are kept a moment after the last one;
-/// a file that holds its edits has its draft dropped.
 fn draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, unsaved: bool, revision: u64) {
     if !unsaved {
         return drop_draft(w, k, source);
@@ -506,10 +455,6 @@ fn draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, unsaved: bool, revision
         .insert(source.clone(), (revision, id));
 }
 
-/// "Recover drafts": each draft found at start opens in a tab (its file's own, when it is open),
-/// and its text replaces the tab's once the file was read — one undo step, so what the file holds
-/// is one undo away. A file whose grant is gone shows the draft alone: "Save as…" gives it a new
-/// file.
 pub(crate) fn recover(w: &mut World, k: &Rc<Kept>) {
     let found = w.peek(k.found).unwrap_or_default();
     if found.is_empty() {
@@ -547,7 +492,6 @@ pub(crate) fn recover(w: &mut World, k: &Rc<Kept>) {
     );
 }
 
-/// "Close tab": a file with unsaved edits that nothing else shows asks first.
 pub(crate) fn close(w: &mut World, k: &Rc<Kept>) {
     let Some((tab, doc)) = k.current(w) else {
         return;
@@ -566,7 +510,6 @@ pub(crate) fn close(w: &mut World, k: &Rc<Kept>) {
     close_now(w, k, &tab.source);
 }
 
-/// The answer to "Save changes before closing?".
 pub(crate) fn close_answer(w: &mut World, k: &Rc<Kept>, save: Option<bool>) {
     let Some(source) = w.peek(k.closing).flatten() else {
         return;
@@ -586,7 +529,6 @@ pub(crate) fn close_answer(w: &mut World, k: &Rc<Kept>, save: Option<bool>) {
     }
 }
 
-/// The file's unsaved edits go (the document takes what is on disk again) and its tab closes.
 fn revert_and_close(w: &mut World, k: &Rc<Kept>, source: Arc<str>) {
     let Some(doc) = k.docs.doc(&source) else {
         return close_now(w, k, &source);
@@ -602,7 +544,6 @@ fn revert_and_close(w: &mut World, k: &Rc<Kept>, source: Arc<str>) {
     });
 }
 
-/// "Discard…": the first press says what a second one does.
 pub(crate) fn discard(w: &mut World, k: &Rc<Kept>) {
     let Some((tab, doc)) = k.current(w) else {
         return;
@@ -625,7 +566,6 @@ pub(crate) fn discard(w: &mut World, k: &Rc<Kept>) {
     revert_and_close(w, k, tab.source);
 }
 
-/// "Save": the active file is written back, guarded by what was read.
 pub(crate) fn save(w: &mut World, k: &Rc<Kept>) {
     let Some((_, doc)) = k.current(w) else {
         return;
@@ -639,7 +579,6 @@ pub(crate) fn save(w: &mut World, k: &Rc<Kept>) {
     editor::save(w, &doc);
 }
 
-/// "Save as…": the interface's picker gives a new file, and the document becomes that file's.
 pub(crate) fn ask_save_as(w: &mut World, k: &Rc<Kept>) {
     let Some((tab, doc)) = k.current(w) else {
         return;
@@ -651,14 +590,10 @@ pub(crate) fn ask_save_as(w: &mut World, k: &Rc<Kept>) {
     w.pick_file(k.item, FileMode::Create, FileScope::File, true);
 }
 
-/// "Open…": the interface's picker gives a file.
 pub(crate) fn ask_open(w: &mut World, k: &Rc<Kept>) {
     w.pick_file(k.item, FileMode::ReadWrite, FileScope::File, true);
 }
 
-/// "Add folder": the interface's picker gives a project folder.
-/// What the picker granted: a folder joins the project, a new file takes the document "Save
-/// as…" asked for, any other file opens in a tab.
 fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
     for g in grants {
         let (source, name): (Arc<str>, Arc<str>) = (Arc::from(&*g.source), Arc::from(&*g.name));
@@ -724,8 +659,6 @@ fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
     }
 }
 
-/// Refresh from the same owner that opened the tab. Only a file on disk has a disk stamp
-/// and a conflict review. Never replace unsaved changes to a project member.
 pub(crate) fn refresh(w: &mut World, k: &Rc<Kept>) {
     let Some((tab, doc)) = k.current(w) else {
         return;
@@ -775,8 +708,6 @@ pub(crate) fn refresh(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
-/// A watched file changed on disk: a document without unsaved edits follows it; one with them is
-/// in conflict.
 fn disk_changed(w: &mut World, k: &Rc<Kept>, file: &str) {
     let Some(doc) = k.docs.doc(file) else {
         return;
@@ -804,7 +735,6 @@ fn disk_changed(w: &mut World, k: &Rc<Kept>, file: &str) {
     });
 }
 
-/// "Review disk": shows (or hides) what the file holds now.
 pub(crate) fn review(w: &mut World, k: &Rc<Kept>) {
     if w.peek(k.review).flatten().is_some() {
         return w.set(k.review, None);
@@ -819,8 +749,6 @@ pub(crate) fn review(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
-/// "Keep local version" or "Use disk version": the conflict is settled against what the file
-/// holds now.
 pub(crate) fn resolve(w: &mut World, k: &Rc<Kept>, disk: bool) {
     let Some((_, doc)) = k.current(w) else {
         return;
@@ -840,7 +768,6 @@ pub(crate) fn resolve(w: &mut World, k: &Rc<Kept>, disk: bool) {
     });
 }
 
-/// Puts the caret where a project search's match is, once its file shows and its text is there.
 pub(crate) fn seek(w: &mut World, k: &Kept) {
     let Some((source, line, col)) = k.target.borrow().clone() else {
         return;
@@ -870,8 +797,6 @@ pub(crate) fn seek(w: &mut World, k: &Kept) {
     }
 }
 
-/// "Find", "Replace" and "Go to line" (Ctrl+F, Ctrl+H, Ctrl+G): the old find row over the
-/// text, the field asked for focused.
 pub(crate) fn find(w: &mut World, k: &Kept, focus: editor::FindFocus) {
     if w.peek(k.finding).flatten() == Some(focus) {
         w.set(k.finding, None);
@@ -885,7 +810,6 @@ pub(crate) fn undo(w: &mut World, k: &Rc<Kept>, redo: bool) {
     }
 }
 
-/// Arms (or drops) the autosave timer of `source` for revision `revision`.
 fn arm(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, want: bool, revision: u64, seconds: u16) {
     let waiting = k.timers.borrow().get(source).map(|t| t.0);
     if want && waiting == Some(revision) {
@@ -934,9 +858,6 @@ fn project_tabs_leave_the_watch_for_granted_files_intact() {
     assert_eq!(watched_files(&[member, tab(file)]), [Arc::<str>::from(file)]);
 }
 
-/// What an IDE does whether or not it has rows, made once in its kept scope: it hears the
-/// picker's answers, closes a tab when its save lands, saves by itself, and follows its files on
-/// disk.
 pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
     let k1 = k.clone();
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {

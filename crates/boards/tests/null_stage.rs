@@ -1,8 +1,3 @@
-//! The boards through the real Stage on its null host: pointer input routed by the Stage's own
-//! hit test against Content's hit maps, frames composed only when something changed (`04`
-//! principle 6). Content runs its real loop on its own thread; backend messages come through the
-//! live bus.
-
 mod common;
 
 use lince_boards::notifications::NoticesDef;
@@ -21,7 +16,6 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// Polls `pred` for up to five seconds.
 fn wait(mut pred: impl FnMut() -> bool) -> bool {
     for _ in 0..500 {
         if pred() {
@@ -32,8 +26,6 @@ fn wait(mut pred: impl FnMut() -> bool) -> bool {
     false
 }
 
-/// The glyphs drawn on the output: its canvas view's and its screen layer's (the panel covers the
-/// output as a screen element, as the product's panel ran from the top to above the bell).
 fn glyphs(stage: &mut StageHandle) -> usize {
     (0..4)
         .map(|v| {
@@ -48,15 +40,12 @@ fn glyphs(stage: &mut StageHandle) -> usize {
         .sum()
 }
 
-/// What Content's thread reports when it stops.
 #[derive(Debug)]
 struct Facts {
     panel_open: bool,
     toasts: usize,
 }
 
-/// The bell, the panel and the toasts on the null host's 800 × 480 output (world = device: the
-/// camera at the output's centre), Content on its own thread, the backend's end of the bus here.
 struct Rig {
     stage: StageHandle,
     content: JoinHandle<Facts>,
@@ -163,7 +152,6 @@ impl Rig {
         self.stage.status.frames[0].load(Ordering::Relaxed)
     }
 
-    /// A click at a device point: motion, press and release, routed by the Stage.
     fn click(&mut self, pos: [f64; 2]) {
         for kind in [
             PointerCtl::Motion,

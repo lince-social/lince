@@ -1,6 +1,3 @@
-//! A grant is installed by a native owner for a single presentation and
-//! consumed by one start. Saved behavior data carries only a role and
-//! settings, never a device, capture destination or callback.
 use super::{Activation, FeedRoute, ItemId, Pipeline, Registry, ResultFrame, Spec, World};
 use lince_av::feed::Feeds;
 use lince_wire::now_ns;
@@ -9,8 +6,6 @@ use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 
 pub trait Session: Send {
     fn pipeline(&mut self) -> &mut Pipeline;
-    /// Return exactly this window. Misses are explicit gaps, never a replay
-    /// of the previous sample. Implementations must not wait on acquisition.
     fn next(&mut self, index: u32) -> Result<ResultFrame, String>;
 }
 
@@ -34,9 +29,6 @@ pub struct Grant {
 }
 
 impl Grant {
-    /// A granted view may be shown on its target. Exposing derived scores
-    /// to Rules and the ordinary media read requires a separate permission.
-    /// A new grant is required after a settings, layout or calibration change.
     pub fn new(
         expected: Spec,
         expires_ns: u64,
@@ -55,8 +47,6 @@ impl Grant {
         })
     }
 
-    /// Transfer a separately admitted, device-bound output. An ordinary
-    /// voice that could migrate to another device cannot be used here.
     pub fn with_output(mut self, voice:lince_av::audio::VoiceWriter)->Result<Self,String> {
         if voice.output_ready()!=Ok(true) || voice.playing() || voice.buffered()!=0
             || voice.restrict_output(self.expires_ns).is_none() {
@@ -101,9 +91,6 @@ impl Grant {
     }
 }
 
-/// Offer a native source on a particular live Square. The role cannot be
-/// transferred to a different placement, including another copy of the same
-/// saved Square. Reject a direct or transitive instantaneous capture loop.
 pub fn authorize(w: &mut World, item: ItemId, grant: Grant) -> Result<(), String> {
     let square = w.ext::<Registry>().and_then(|r| r.squares.borrow().get(&item).cloned())
         .ok_or("No such Square")?;
@@ -125,8 +112,6 @@ pub fn withdraw(w: &mut World, item: ItemId) {
     }
 }
 
-/// A viewer with a separately authorized stereo source. The acquisition
-/// owner pumps the feeds. A busy or missing source skips this window.
 pub struct LiveFeed {
     feeds: Arc<Mutex<Feeds>>,
     route: FeedRoute,

@@ -1,6 +1,3 @@
-//! End-to-end fixtures for the two Karma dispatch paths. The host is a
-//! deterministic inference boundary, all queueing and Record writes are real.
-
 mod support;
 
 use std::{

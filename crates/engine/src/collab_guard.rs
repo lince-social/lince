@@ -87,16 +87,10 @@ pub struct AcceptedDoc {
     version: VersionVector,
     validated_limits: Limits,
     history_text_json_bytes: usize,
-    /// The exact length of the whole history as JSON, the measure the history
-    /// byte limit applies to, kept up to date by in-place applies. Exporting a
-    /// snapshot flushes Loro's change store, which can merge adjacent changes
-    /// and so shorten this JSON: every real export measures it again.
     history_bytes: AtomicUsize,
-    /// The number of changes in that JSON history.
     history_changes: AtomicUsize,
     head: Arc<String>,
     body: Arc<String>,
-    /// Exported when first needed: at compaction or for a joining client.
     snapshot: OnceLock<Vec<u8>>,
 }
 
@@ -146,12 +140,6 @@ impl AcceptedDoc {
         Self::from_trusted_parts(bytes, &[], limits)
     }
 
-    /// A trusted snapshot and the trusted updates logged after it (this
-    /// Cell's own accepted operations), imported together, then validated
-    /// and measured once: the document [`AcceptedDoc::from_trusted_snapshot`]
-    /// followed by [`AcceptedDoc::prepare_replica`] of each update makes,
-    /// without a candidate per update (each of which validated, imported
-    /// again and measured the whole history).
     pub fn from_trusted_parts(
         snapshot: &[u8],
         updates: &[Vec<u8>],
@@ -255,8 +243,6 @@ impl AcceptedDoc {
         &self.body
     }
 
-    /// The document as a snapshot, exported on first use after an in-place
-    /// change.
     pub fn snapshot(&self) -> &[u8] {
         self.snapshot.get_or_init(|| {
             let _exporting = crate::performance::Span::new("record-canonical-snapshot-export");
@@ -464,8 +450,6 @@ impl AcceptedDoc {
     }
 }
 
-/// The last stored change of one peer before an in-place apply, as the
-/// whole-history JSON shows it: where it starts, and its encoded length.
 struct Boundary {
     peer: u64,
     start: i32,
@@ -474,13 +458,6 @@ struct Boundary {
 }
 
 impl AcceptedDoc {
-    /// Applies a client's delta to this document in place: the same checks
-    /// as [`AcceptedDoc::prepare_delta`], without copying the document,
-    /// re-validating its whole history or exporting a snapshot. The history
-    /// byte limit stays exact: the length of the history as JSON is kept, and
-    /// only the changes the delta touched are measured again.
-    ///
-    /// On an error the document may already hold the delta: discard it.
     pub fn apply_delta(
         mut self,
         raw_json: &[u8],
@@ -545,11 +522,6 @@ impl AcceptedDoc {
         )
     }
 
-    /// Authors a text change of this document in place, as the given peer:
-    /// the Cell's own edit of a Record's title or body. The same limits as
-    /// [`AcceptedDoc::prepare_text`], without copying the document.
-    ///
-    /// On an error the document may already hold the change: discard it.
     pub fn author_text(
         mut self,
         peer: u64,
@@ -596,8 +568,6 @@ impl AcceptedDoc {
         )
     }
 
-    /// Runs the full validation again when the document was validated under
-    /// other limits or is in a state the cached sizes do not describe.
     fn revalidate_if_needed(&mut self, limits: &Limits) -> Result<(), GuardError> {
         if self.validated_limits != *limits
             || self.doc.oplog_vv() != self.version
@@ -616,9 +586,6 @@ impl AcceptedDoc {
         Ok(())
     }
 
-    /// Finishes an in-place change: checks the new operations as the delta
-    /// path does, brings the exact history sizes up to date from the touched
-    /// changes alone, enforces every history limit, and refreshes the texts.
     fn settle(
         mut self,
         base_version: VersionVector,
@@ -714,8 +681,6 @@ impl AcceptedDoc {
     }
 }
 
-/// The exact length of a document's whole history as JSON, and its number
-/// of changes.
 fn history_sizes(doc: &LoroDoc) -> Result<(usize, usize), GuardError> {
     let history = doc
         .export_json_updates_without_peer_compression(&VersionVector::default(), &doc.oplog_vv())
@@ -726,14 +691,10 @@ fn history_sizes(doc: &LoroDoc) -> Result<(usize, usize), GuardError> {
     Ok((bytes, history.changes.len()))
 }
 
-/// The JSON separators between `changes` entries of a history.
 fn separators(changes: usize) -> usize {
     changes.saturating_sub(1)
 }
 
-/// For each peer about to receive changes, its last stored change as the
-/// whole-history JSON encodes it, so that after the apply only that change
-/// and the new ones are measured.
 fn boundaries(
     doc: &LoroDoc,
     version: &VersionVector,
@@ -767,8 +728,6 @@ fn boundaries(
     Ok(boundaries)
 }
 
-/// The encoded length and number of the changes of one peer from `start`
-/// to `version`, exactly as they appear in the whole-history JSON.
 fn measure_changes(
     doc: &LoroDoc,
     version: &VersionVector,
@@ -930,7 +889,6 @@ fn import_complete(doc: LoroDoc, schema: JsonSchema) -> Result<LoroDoc, GuardErr
     })
 }
 
-/// What a full validation measured of a document's history.
 struct Measured {
     text_bytes: usize,
     encoded_bytes: usize,

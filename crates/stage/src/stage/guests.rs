@@ -1,31 +1,3 @@
-//! Remote call guests' grants on program windows (stage 026; R0284, `Durable-model-contracts` H9).
-//!
-//! Sharing a room or a window's place with others grants nothing here. Two grants, each for one
-//! program window and nothing else (never an output, the desktop, a file, a microphone or a
-//! camera), are given and taken back separately:
-//!
-//! - **Media** ([`Stage::grant_guest_media`]): the window's pictures are published to a
-//!   [`GuestFeed`] at an admitted rate (at most [`MAX_RATE_HZ`]) for an admitted lifetime (at most
-//!   [`MAX_LIFETIME`]). They come from the Stage's own capture of the window alone (`capture.rs`,
-//!   a session of the Stage's own, [`GUEST_SESSION`]), not from an operating system's screen
-//!   capture, and they do not depend on the local capture grant (`CAPTURE_OK`, Edit → Park →
-//!   External capture), which stays the grant of capture clients on this machine. A picture is
-//!   asked for when the window changes, and again every [`REFRESH`] so a new viewer gets one.
-//! - **Input** ([`Stage::grant_guest_input`]), for one guest of the call (its participant key) on
-//!   a window whose media is granted: the guest's pointer and keys ([`GuestEvent`]) reach that
-//!   window through the same queue the Stage's own input reaches programs by (`ProgramInput`).
-//!
-//! **Focus ownership.** The host keeps the seat. A guest's event is applied only while the window
-//! holds the host's keyboard focus and the host has not used a pointer, key or touch for
-//! [`HOST_WINS`]; it never moves the focus, raises or moves a window, and never reaches the
-//! canvas, an element or another window. Everything else is refused and counted
-//! ([`GuestCounts`]), never applied.
-//!
-//! **Withdrawal.** Revoking media ends the window's input grants with it; the feed stops at once
-//! ([`GuestFeed::live`] goes false before the call returns), queued pictures are dropped and keys
-//! or buttons a guest held are released. [`Stage::withdraw_guest_grants`] ends every grant: the
-//! glue calls it when the session locks or the call ends. Nothing is granted again by itself.
-
 use super::Stage;
 use super::input::{AxisFrame, ProgramEv, ProgramInput};
 use crate::host::Host;
@@ -36,37 +8,21 @@ use lince_wire::{Keysym, Mods, WindowId, button};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// The bit that marks the Stage's own capture sessions for guests; the Compositor's sessions are
-/// small counters and never carry it.
 pub const GUEST_SESSION: u64 = 1 << 62;
-/// The bit that marks the Stage's own capture frames for guests (kept from the glue's events).
 pub const GUEST_FRAME: u64 = 1 << 62;
-/// The highest picture rate a media grant admits.
 pub const MAX_RATE_HZ: u32 = 10;
-/// The longest a media grant lives before it ends by itself.
 pub const MAX_LIFETIME: Ns = 2 * 3600 * NS_PER_SEC;
-/// The shortest media grant.
 pub const MIN_LIFETIME: Ns = NS_PER_SEC;
-/// How long after the host's own pointer, key or touch a guest's event is refused.
 pub const HOST_WINS: Ns = 500_000_000;
-/// A window that does not change is captured again this often.
 pub const REFRESH: Ns = 2 * NS_PER_SEC;
-/// Guests that may hold input on one window.
 pub const MAX_GUESTS: usize = 5;
-/// The longest guest key (a call participant's `organ:person:device`).
 pub const MAX_GUEST_KEY: usize = 512;
-/// The largest picture published: wider or taller windows are scaled down.
 pub const MAX_PICTURE: [u32; 2] = [1280, 1080];
-/// Keys and buttons one guest may hold down at once.
 const MAX_HELD_KEYS: usize = 16;
 const MAX_HELD_BUTTONS: usize = 8;
-/// The highest pointer button a guest may press (`BTN_TASK`).
 const LAST_BUTTON: u32 = 0x117;
-/// The highest keysym (`xkb` keysyms are 29 bits).
 const LAST_KEYSYM: Keysym = 0x1fff_ffff;
 
-/// Where a window's published pictures go: the Stage writes them, the call's media worker takes
-/// the newest one. Cheap to clone; every clone is the same feed.
 #[derive(Clone, Default)]
 pub struct GuestFeed(Arc<Feed>);
 
@@ -78,7 +34,6 @@ struct Feed {
     bytes: AtomicU64,
 }
 
-/// The newest picture, `R G B X` bytes, and how many were completed and taken.
 #[derive(Default)]
 struct Picture {
     size: [u32; 2],
@@ -87,7 +42,6 @@ struct Picture {
     taken: u64,
 }
 
-/// One published picture: RGBA, opaque.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuestPicture {
     pub width: u32,
@@ -109,23 +63,18 @@ impl GuestFeed {
         GuestFeed::default()
     }
 
-    /// Whether the window's media grant holds: false from the moment it is revoked, withdrawn
-    /// or expired, before any later picture could be taken.
     pub fn live(&self) -> bool {
         self.0.live.load(Ordering::Acquire)
     }
 
-    /// Whether `other` is this same feed (a clone of it).
     pub fn same(&self, other: &GuestFeed) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
 
-    /// The flag [`GuestFeed::live`] reads, for a worker that checks it on its own thread.
     pub fn live_flag(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.0.live)
     }
 
-    /// Pictures published so far, and their bytes.
     pub fn frames(&self) -> u64 {
         self.0.frames.load(Ordering::Relaxed)
     }
@@ -134,7 +83,6 @@ impl GuestFeed {
         self.0.bytes.load(Ordering::Relaxed)
     }
 
-    /// The newest picture, once, while the grant holds; `None` when there is no newer one.
     pub fn take(&self) -> Option<GuestPicture> {
         if !self.live() {
             return None;
@@ -180,7 +128,6 @@ impl GuestFeed {
         *p = Picture::default();
     }
 
-    /// A picture of `size` from now on (a new capture session: its first frame is whole).
     fn resize(&self, size: [u32; 2]) {
         let mut p = self
             .0
@@ -204,8 +151,6 @@ impl GuestFeed {
         self.0.bytes.fetch_add(bytes, Ordering::Relaxed);
     }
 
-    /// What the capture worker writes a picture's rectangles with (`ShmWrite`): into the feed's
-    /// picture, while the grant holds.
     fn writer(&self) -> ShmWrite {
         let feed = Arc::clone(&self.0);
         Arc::new(move |r: [i32; 4], src: &[u8], stride: usize| {
@@ -231,9 +176,6 @@ impl GuestFeed {
     }
 }
 
-/// A guest's pointer or key on a shared window. Points are fractions of the published picture
-/// (0 to 1 across and down), so a guest needs no size of the host's; keys are keysyms with the
-/// guest's Shift, Ctrl, Alt and logo modifiers, resolved by the host's keymap.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum GuestEvent {
     Motion {
@@ -244,7 +186,6 @@ pub enum GuestEvent {
         button: u32,
         pressed: bool,
     },
-    /// Wheel steps, across and down.
     Axis {
         at: [f32; 2],
         steps: [f32; 2],
@@ -257,8 +198,6 @@ pub enum GuestEvent {
 }
 
 impl GuestEvent {
-    /// Whether the event is within its bounds: points inside the picture, a pointer button,
-    /// at most ten wheel steps, a keysym with only Shift, Ctrl, Alt and logo.
     pub fn valid(&self) -> bool {
         let unit = |at: &[f32; 2]| at.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v));
         match self {
@@ -279,35 +218,23 @@ impl GuestEvent {
     }
 }
 
-/// Why a guest's event was not applied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuestRefusal {
-    /// The window's media is not granted (never, revoked, withdrawn, expired, unmapped).
     NotShared,
-    /// This guest holds no input grant on the window.
     NotGranted,
-    /// The window does not hold the host's keyboard focus.
     NotFocused,
-    /// The host used its own pointer, keys or touch within [`HOST_WINS`].
     HostActive,
-    /// Out of bounds, a key the keymap cannot type, or a release of what the guest does not hold.
     Invalid,
 }
 
-/// Why a grant was not given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuestError {
-    /// No mapped program window has this id.
     NoWindow,
-    /// Input asked for a window whose media is not granted.
     NotShared,
-    /// [`MAX_GUESTS`] guests hold input on the window already.
     TooManyGuests,
-    /// The guest's key is empty, too long or has control characters.
     InvalidGuest,
 }
 
-/// Why grants ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Withdrawal {
     Revoked,
@@ -317,7 +244,6 @@ pub enum Withdrawal {
     Expired,
 }
 
-/// What became of guests' events and pictures, for the resource view and the tests.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuestCounts {
     pub applied: u64,
@@ -326,42 +252,33 @@ pub struct GuestCounts {
     pub not_focused: u64,
     pub host_active: u64,
     pub invalid: u64,
-    /// Pictures published.
     pub frames: u64,
-    /// Media grants that ended (each takes the window's input grants with it), and why the
-    /// newest ended.
     pub withdrawn: u64,
     pub last_withdrawal: Option<Withdrawal>,
 }
 
 impl GuestCounts {
-    /// Every refused event.
     pub fn refused(&self) -> u64 {
         self.not_shared + self.not_granted + self.not_focused + self.host_active + self.invalid
     }
 }
 
-/// A window's media grant as the Stage holds it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GuestShare {
     pub window: WindowId,
     pub rate_hz: u32,
     pub since: Ns,
     pub until: Ns,
-    /// The published picture's size, px (zero before the first).
     pub size: [u32; 2],
     pub frames: u64,
     pub bytes: u64,
-    /// The guests that hold input on it.
     pub guests: Vec<Arc<str>>,
 }
 
-/// The Stage's guest grants.
 #[derive(Default)]
 pub(crate) struct Guests {
     shares: Vec<Share>,
     counts: GuestCounts,
-    /// The host's newest pointer, key or touch event.
     host_input_at: Option<Ns>,
     next_frame: u64,
     next_session: u64,
@@ -375,7 +292,6 @@ struct Share {
     until: Ns,
     session: u64,
     size: [u32; 2],
-    /// The frame asked for and not answered yet, and whether it waits for a change.
     frame: Option<(u64, bool)>,
     asked_at: Ns,
     shown_at: Option<Ns>,
@@ -388,8 +304,6 @@ struct Guest {
     buttons: Vec<u32>,
 }
 
-/// The picture size for a window's root rectangle `[x, y, w, h]`: its logical size, scaled down
-/// to [`MAX_PICTURE`]. `None` for an empty window.
 fn picture_size(rect: [f32; 4]) -> Option<[u32; 2]> {
     let (w, h) = (rect[2], rect[3]);
     if !(w.is_finite() && h.is_finite()) || w < 1.0 || h < 1.0 {
@@ -408,8 +322,6 @@ fn valid_guest(key: &str) -> bool {
 }
 
 impl<H: Host> Stage<H> {
-    /// The root surface of mapped program window `window` and its rectangle in the window's box
-    /// (logical px), what is captured and what guests' points are fractions of.
     fn guest_root(&self, window: WindowId) -> Option<(u64, [f32; 4])> {
         let win = self
             .surfaces
@@ -420,9 +332,6 @@ impl<H: Host> Stage<H> {
         Some((t.surface, [t.offset[0], t.offset[1], t.size[0], t.size[1]]))
     }
 
-    /// Grants window `window`'s pictures to the call's guests through `feed`, at most `rate_hz`
-    /// per second for `lifetime`: answers the admitted rate. A window shared already is shared
-    /// afresh (its input grants end with the old grant).
     pub fn grant_guest_media(
         &mut self,
         window: WindowId,
@@ -457,8 +366,6 @@ impl<H: Host> Stage<H> {
         Ok(rate_hz)
     }
 
-    /// Takes window `window`'s media grant back, and its input grants with it. `false` if it had
-    /// none.
     pub fn revoke_guest_media(&mut self, window: WindowId) -> bool {
         match self.guests.shares.iter().position(|s| s.window == window) {
             Some(k) => {
@@ -469,8 +376,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Lets guest `guest` (a call participant's key) operate window `window`, whose media must be
-    /// granted.
     pub fn grant_guest_input(&mut self, window: WindowId, guest: &str) -> Result<(), GuestError> {
         if !valid_guest(guest) {
             return Err(GuestError::InvalidGuest);
@@ -495,8 +400,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// Takes guest `guest`'s input grant on window `window` back: what it held down is released.
-    /// `false` if it had none.
     pub fn revoke_guest_input(&mut self, window: WindowId, guest: &str) -> bool {
         let Some(share) = self.guests.shares.iter_mut().find(|s| s.window == window) else {
             return false;
@@ -509,8 +412,6 @@ impl<H: Host> Stage<H> {
         true
     }
 
-    /// Ends every guest grant (the session locked, the call ended): answers how many windows were
-    /// shared. Nothing is granted again until the host grants it.
     pub fn withdraw_guest_grants(&mut self, why: Withdrawal) -> usize {
         let n = self.guests.shares.len();
         while !self.guests.shares.is_empty() {
@@ -519,7 +420,6 @@ impl<H: Host> Stage<H> {
         n
     }
 
-    /// The windows shared with guests now.
     pub fn guest_shares(&self) -> Vec<GuestShare> {
         self.guests
             .shares
@@ -541,8 +441,6 @@ impl<H: Host> Stage<H> {
         self.guests.counts
     }
 
-    /// Guest `guest`'s event for window `window`: applied to that window only, as the Stage's own
-    /// input is, while the grants hold and the host's focus and input allow it (see the module).
     pub fn guest_input(
         &mut self,
         window: WindowId,
@@ -647,7 +545,6 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
-    /// The control ring's `StageCtl::Guest`.
     pub(crate) fn on_guest_ctl(&mut self, op: super::proto::GuestCtl) {
         use super::proto::GuestCtl;
         match op {
@@ -705,14 +602,12 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The host used its own pointer, keys or touch: guests wait [`HOST_WINS`].
     pub(crate) fn guest_host_input(&mut self, now: Ns) {
         if !self.guests.shares.is_empty() {
             self.guests.host_input_at = Some(now);
         }
     }
 
-    /// Window `window` unmapped: its grants end.
     pub(crate) fn guest_window_gone(&mut self, window: WindowId) {
         if let Some(k) = self.guests.shares.iter().position(|s| s.window == window) {
             self.end_share(k, Withdrawal::WindowGone);
@@ -733,7 +628,6 @@ impl<H: Host> Stage<H> {
         self.guests.counts.last_withdrawal = Some(why);
     }
 
-    /// Releases what guest `g` held down on window `window`.
     fn release_guest(&mut self, window: WindowId, g: &Guest) {
         let now = now_ns();
         let masks = self.seat.keyboard.masks();
@@ -769,8 +663,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// When the guests' grants next need the Stage: a picture to ask for, a waiting one to ask
-    /// again at once, a lifetime that ends.
     pub(crate) fn guests_deadline(&self) -> Option<Ns> {
         self.guests
             .shares
@@ -786,8 +678,6 @@ impl<H: Host> Stage<H> {
             .min()
     }
 
-    /// Each turn: grants whose window went or whose lifetime ended end; each shared window gets
-    /// its next picture asked for, at its rate.
     pub(crate) fn guests_tick(&mut self, now: Ns) {
         if self.guests.shares.is_empty() {
             return;
@@ -857,8 +747,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether capture session `session` of window `window` is a guest grant's: the capture of a
-    /// window without the local capture grant is admitted for it.
     pub(crate) fn guest_capture_admitted(&self, session: u64, window: WindowId) -> bool {
         session & GUEST_SESSION != 0
             && self
@@ -868,8 +756,6 @@ impl<H: Host> Stage<H> {
                 .any(|s| s.session == session && s.window == window)
     }
 
-    /// Takes the answers to guests' frames out of the turn's capture events (the glue never
-    /// sees them): a done frame publishes its picture.
     pub(crate) fn guest_capture_events(&mut self) {
         let frame_of = |e: &CaptureEvent| match e {
             CaptureEvent::Done { frame, .. } | CaptureEvent::Failed { frame, .. } => *frame,
@@ -918,8 +804,6 @@ impl<H: Host> Stage<H> {
     }
 }
 
-/// Keeps what a guest holds down: a press adds (at most `max`), a release takes away what it
-/// holds and is refused otherwise.
 fn hold(held: &mut Vec<u32>, code: u32, pressed: bool, max: usize) -> Result<(), GuestRefusal> {
     match (pressed, held.iter().position(|&c| c == code)) {
         (true, Some(_)) => Ok(()),

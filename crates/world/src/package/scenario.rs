@@ -1,9 +1,3 @@
-//! The laboratory's steps (the "Offline package" section of the edit panel's Workspaces tab):
-//! export the supplied scene's profile to both forms, inspect the package, open it with the
-//! network off, take a required payload out and see what is missing, locate one payload with one
-//! range read, and interrupt and resume a transfer. Each step returns its report; its first words
-//! are the step's constant, which the driver case waits for.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -25,17 +19,11 @@ pub const LOCATED: &str = "Located one payload with one range read";
 pub const TRANSFERRED: &str = "Interrupted and resumed a transfer";
 pub const NOT_EXPORTED: &str = "Export the package first.";
 
-/// The packed form's file in the showcase's folder.
 pub const PACKED: &str = "bracket-scene.lince-workspace";
-/// The directory form's folder.
 pub const DIRECTORY: &str = "bracket-scene";
-/// The copy with a required payload taken out.
 pub const WITHOUT: &str = "without-ground.lince-workspace";
-/// A transfer's staging folder.
 pub const STAGING: &str = "staging";
-/// The payload located by one range read.
 pub const LOCATE_PAYLOAD: &str = "Bracket surface";
-/// The share of the pack delivered before the transfer's connection drops.
 pub const CUT_SHARE: f64 = 0.4;
 
 struct Exported {
@@ -43,12 +31,10 @@ struct Exported {
     manifest: Manifest,
     report: ExportReport,
     pack_len: u64,
-    /// Digests of what the grant did not admit: none may be in either form.
     withheld: Vec<Hash>,
     ground_root: String,
 }
 
-/// The showcase: its folder, the one store's document form, the last export.
 pub struct Showcase {
     dir: PathBuf,
     form: Box<dyn DocumentForm + Send>,
@@ -66,7 +52,6 @@ fn list(items: &[String], most: usize) -> String {
     out
 }
 
-/// The items an export left out for one kind of reason.
 fn left(r: &ExportReport, kind: fn(&Reason) -> bool) -> Vec<String> {
     r.left_out
         .iter()
@@ -99,7 +84,6 @@ impl Showcase {
         self.dir.join(DIRECTORY)
     }
 
-    /// Exports the supplied scene's profile to both forms.
     pub fn export(&mut self) -> String {
         let start = Instant::now();
         let fixture = supplied();
@@ -194,8 +178,6 @@ impl Showcase {
         text
     }
 
-    /// Inspects both forms: the mapped table, every blob verified, the manifest, equivalence,
-    /// nothing withheld disclosed.
     pub fn inspect(&self) -> String {
         let Some(ex) = &self.exported else {
             return NOT_EXPORTED.into();
@@ -298,8 +280,6 @@ impl Showcase {
         )
     }
 
-    /// Opens both forms with the network off; a peer stands behind the gate to count what
-    /// would reach it.
     pub fn open_offline(&self) -> String {
         if self.exported.is_none() {
             return NOT_EXPORTED.into();
@@ -353,8 +333,6 @@ impl Showcase {
         )
     }
 
-    /// Takes the ground's coarsest tile out of a copy and opens it offline, then with the
-    /// network on.
     pub fn remove_required(&self) -> String {
         let Some(ex) = &self.exported else {
             return NOT_EXPORTED.into();
@@ -431,7 +409,6 @@ impl Showcase {
         )
     }
 
-    /// Reads the packed form's index by ranges, then locates one payload with one range read.
     pub fn locate(&self) -> String {
         let Some(ex) = &self.exported else {
             return NOT_EXPORTED.into();
@@ -488,8 +465,6 @@ impl Showcase {
         )
     }
 
-    /// Fetches the packed form into a staging folder over a connection that drops, then
-    /// resumes.
     pub fn transfer(&self) -> String {
         let Some(ex) = &self.exported else {
             return NOT_EXPORTED.into();
@@ -563,7 +538,6 @@ impl Showcase {
         )
     }
 
-    /// The export report of the last export, for tests.
     pub fn report(&self) -> Option<&ExportReport> {
         self.exported.as_ref().map(|e| &e.report)
     }

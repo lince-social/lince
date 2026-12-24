@@ -1,6 +1,3 @@
-//! A room and its imported stock are one application of the chosen plan.
-//! The scene journal decides adoption. A private household replay is pinned
-//! to that very decision and cannot be exchanged between similar plans.
 use super::{Branch, Chunks, Digest, DocOp, Manifest, ModelStore, NativeReview, Product,
             Reply, Request, Storage, Verified, digest, encode};
 use super::super::{Geometry, Operation, Part, StockRef, World};
@@ -34,9 +31,6 @@ fn evidence(capture:&Capture) -> Result<(&Study,&Household),String> {
 }
 
 impl Request {
-    /// Reuse the specialized solver's actual stock import, including its
-    /// expiry, custody and mass evidence. Bounds are explicit author-side
-    /// display proxies. They are never used as observations of the furniture.
     pub fn occupied(owner: impl Into<String>, room: &Capture,
                     extents_m:&BTreeMap<u64,[f64;3]>) -> Result<Self,String> {
         let (study,house) = evidence(room)?;
@@ -90,14 +84,10 @@ impl OccupiedReview {
         self.review.operations_digest()
     }
 
-    /// The guard covers the exact replay bytes independently of the future
-    /// journal ticket. A changed visit must invalidate even identical poses.
     pub fn replay_digest(&self) -> Digest {
         *blake3::hash(&self.review.proposal.products[&Product::Binding]).as_bytes()
     }
 
-    /// The current source and publication grant are independent inputs.
-    /// A successful private preview confers neither.
     pub fn keep<S:Storage,C:Chunks>(
         &self, branch:&mut Branch<'_>, store:&mut ModelStore<S,C>, live:&Study,
         validate:impl FnOnce(&Manifest,&[DocOp])->Result<(),String>,
@@ -130,8 +120,6 @@ fn match_site(reply:&Reply, room:&Capture, bounds:&BTreeMap<u64,[f64;3]>)
 }
 
 impl Verified {
-    /// Seal the occupied replay into the same immutable manifest as the
-    /// generated placements, project receipts, ledger and inverse source.
     pub fn review_occupied<S:Storage,C:Chunks>(
         &self, branch:&Branch<'_>, store:&ModelStore<S,C>, actor:Digest, transaction:Digest,
         room:&Capture, extents_m:&BTreeMap<u64,[f64;3]>,
@@ -155,8 +143,6 @@ impl Verified {
 }
 
 impl Reply {
-    /// Reopen a single journal decision. A caller chooses between this
-    /// owner-only replay and the separately constructed limited public view.
     pub fn load_occupied(branch:&Branch<'_>,head:Digest) -> Result<(Self,Capture),String> {
         let reply=Self::load(branch,head)?;
         let bytes=branch.product(head,Product::Binding)?;

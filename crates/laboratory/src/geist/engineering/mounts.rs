@@ -1,6 +1,3 @@
-//! Private stock plan for several occurrences of a single shank definition.
-//! Cutting is prospective. No stock reservation or adopted chair is changed.
-
 use super::{Bolt, cantilever_deflection, joint::{Fit, Joint}};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -32,7 +29,6 @@ pub struct Placement {
     pub timber: Timber,
 }
 
-/// A single cantilever under an end load and the attached fastener's weight.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Timber {
@@ -169,8 +165,6 @@ impl Mounts {
         })
     }
 
-    /// The caller resolves the CAD history and split choice before this transaction.
-    /// Resolve the named occurrence against the original document before any edit.
     pub(super) fn replace(
         mut self, original: &Bolt, updated: &Bolt, grip_mm: f64, pocket_mm: f64, joint: &Joint,
     ) -> Result<Rebuild, String> {

@@ -1,5 +1,3 @@
-//! The index points to project sources and reviewed dependency records.
-//! A user may inspect the index even with no permission to open a payload.
 use super::*;
 use chip::{
     library::{Technology, template},

@@ -1,6 +1,3 @@
-//! Resolve native registry IDs from constants without linking desktop-only
-//! packages into the Cell. An unsupported expression keeps its source symbol
-//! and is marked as needing a live, independently enumerated native value.
 use super::*;
 
 fn module(root: &str, here: &str, path: &syn::Path) -> Option<(String,String)> {

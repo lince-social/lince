@@ -1,39 +1,14 @@
-//! The independent electrical check of [13 Circuits](../../../institute/trails/final/ailuros/13-circuits.lingua):
-//! the native solver against ngspice, run as a separate process on decks generated here.
-//!
-//! Every test is ignored by default because it needs ngspice, which only
-//! `nix develop .#ailuros-tools` provides. Run them nested:
-//!
-//! ```text
-//! nix develop .#ailuros-tools -c nix develop .#interface -c \
-//!     cargo test -p lince-mixed-signal --test ngspice_reference -- --ignored
-//! ```
-//!
-//! A missing ngspice fails the test loudly; nothing passes without the reference having run.
-//!
-//! **Control commands are generated locally.** The operating-point deck is built by the worker's
-//! reviewed generator ([`ngspice::deck`]) from element cards only, and the Record's own
-//! `divider.cir`, which carries a control section, is refused as imported before anything runs.
-//! The transient, AC and noise decks are written here from fixed cards and fixed commands; no
-//! imported control text reaches any of them.
-//!
-//! The expected values come from the Record's table and from closed-form circuit analysis, never
-//! from either solver: each solver is compared with them and with the other.
-
 use lince_mixed_signal::dialect::{EVALUATOR, PassiveModel, Profile, Provenance, SPICE_DIALECT};
 use lince_network_solver::{Crossing, Element, Group, Model, Monitor, devices, groups};
 use lince_worker::tool::ngspice::{self, Command};
 use std::f64::consts::TAU;
 use std::path::Path;
 
-/// The Record's `divider.sub`.
 const DIVIDER_SUB: &str = ".SUBCKT DIVIDER VIN SENSE RET\n\
                            R1 VIN SENSE 1k\n\
                            R2 SENSE RET 1k\n\
                            .ENDS DIVIDER\n";
 
-/// The Record's `divider.cir`, verbatim: a source, two resistors, a commented meter and its own
-/// control section.
 const DIVIDER_CIR: &str = "Divider operating point\n\
                            Vtest VIN 0 DC 5\n\
                            R1 VIN SENSE 1k\n\
@@ -46,7 +21,6 @@ const DIVIDER_CIR: &str = "Divider operating point\n\
                            .endc\n\
                            .end\n";
 
-/// ngspice's default temperature, 27 °C.
 const SPICE_KELVIN: f64 = 300.15;
 
 fn close(what: &str, actual: f64, expected: f64, tolerance: f64) {
@@ -56,8 +30,6 @@ fn close(what: &str, actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-/// The version line `ngspice -v` prints, recorded with every comparison. Fails loudly when the
-/// tool is missing: an absent reference is never a pass.
 fn version() -> String {
     let out = std::process::Command::new("ngspice")
         .arg("-v")
@@ -74,7 +46,6 @@ fn version() -> String {
     line
 }
 
-/// Run `ngspice -b` on `deck` in a scratch folder and return its standard output.
 fn batch(deck: &str) -> String {
     let scratch = tempfile::tempdir().expect("a scratch folder");
     let path = scratch.path().join("deck.cir");
@@ -99,8 +70,6 @@ fn run(deck: &Path, folder: &Path) -> String {
     stdout
 }
 
-/// The native divider from `divider.sub`: J1 on nodes 1, 2 and 0, the host's 5 V source between
-/// 1 and 0 and, when metered, a 1 kΩ meter between 2 and 0.
 fn native_divider(metered: bool) -> Group {
     let model = PassiveModel::parse(
         Profile::admit(EVALUATOR, SPICE_DIALECT).unwrap(),
@@ -184,7 +153,6 @@ fn loaded_probe_agrees_with_ngspice_for_the_ideal_and_the_metered_divider() {
     close("recovered SENSE", unmetered.volts(2).unwrap(), 2.5, 1e-3);
 }
 
-/// `.meas` results print as `name = value`; the rest of the line, if any, is ignored.
 fn measured(stdout: &str, name: &str) -> f64 {
     stdout
         .lines()
@@ -390,7 +358,6 @@ fn rc_frequency_response_and_thermal_noise_agree_with_ngspice() {
     }
 }
 
-/// The transistor the device tests use: IS = 10 fA, BF = 100, BR = 1, at 27 °C.
 const TRANSISTOR: devices::Bipolar = devices::Bipolar {
     saturation_amps: 1e-14,
     forward_beta: 100.,
@@ -400,8 +367,6 @@ const SPICE_ROOM: devices::Conditions = devices::Conditions {
     kelvin: SPICE_KELVIN,
 };
 
-/// Relative agreement, with 0.1 nA allowed for ngspice's GMIN: 1 pS across each junction, which
-/// carries picoamps in the cut-off and reverse cases and nothing the transport model has.
 fn relative(what: &str, actual: f64, expected: f64, tolerance: f64) {
     assert!(
         (actual - expected).abs() <= tolerance * expected.abs() + 1e-10,
@@ -490,9 +455,6 @@ fn transistor_operating_points_agree_with_ngspice_gummel_poon() {
     }
 }
 
-/// The series regulator of the device tests: VIN through 1 kΩ to a 5.1 V zener at the base of
-/// the NPN follower, the load from the emitter. The zener is the same two junctions and source
-/// in both solvers; the transistor is ngspice's own.
 fn native_regulator(vin: f64, load_ohms: f64) -> Group {
     let mut parts = TRANSISTOR
         .elements(

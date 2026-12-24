@@ -1,5 +1,3 @@
-//! Query entry points and dispatch to each read source.
-
 mod access;
 
 use self::access::{can_read_source, readable_records};
@@ -20,25 +18,15 @@ use store::{
     sqlx::Error::Protocol,
 };
 
-/// Live data supplied by the caller in addition to the stored records.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Context<'a> {
-    /// Current peers available to a Nearby query.
     pub nearby: Option<&'a [NearbyPeer]>,
 }
 
-/// Runs a query in the local, unscoped read context.
-///
-/// # Errors
-/// Returns an error when validation or a source read fails.
 pub async fn execute(store: &Store, protein: &Protein) -> Result<Vec<Value>, ProteinError> {
     execute_for(store, protein, None).await
 }
 
-/// Runs a query within the given subject's read scope when supplied.
-///
-/// # Errors
-/// Returns an error when validation, permission lookup, or a source read fails.
 pub async fn execute_for(
     store: &Store,
     protein: &Protein,
@@ -47,10 +35,6 @@ pub async fn execute_for(
     execute_for_with_signer(store, protein, subject, None).await
 }
 
-/// Runs a query with the installed signer available to signer-dependent sources.
-///
-/// # Errors
-/// Returns an error when validation, permission lookup, or a source read fails.
 pub async fn execute_for_with_signer(
     store: &Store,
     protein: &Protein,
@@ -67,10 +51,6 @@ pub async fn execute_for_with_signer(
     .await
 }
 
-/// Runs a query with the caller's read scope, signer, and live data.
-///
-/// # Errors
-/// Returns an error when validation, permission lookup, or a source read fails.
 pub async fn execute_for_with_context(
     store: &Store,
     protein: &Protein,
@@ -132,10 +112,6 @@ pub async fn execute_for_with_context(
     }
 }
 
-/// Loads a saved query by Record slug or UID and runs it within the read scope.
-///
-/// # Errors
-/// Returns an error if the query cannot be loaded, decoded, or executed.
 pub async fn execute_saved(
     store: &Store,
     slug_or_uid: &str,
@@ -144,10 +120,6 @@ pub async fn execute_saved(
     execute_saved_with_signer(store, slug_or_uid, subject, None).await
 }
 
-/// Runs a saved query with the installed signer available to its source.
-///
-/// # Errors
-/// Returns an error if the query cannot be loaded, decoded, or executed.
 pub async fn execute_saved_with_signer(
     store: &Store,
     slug_or_uid: &str,

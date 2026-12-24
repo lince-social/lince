@@ -1,5 +1,3 @@
-//! Read canonical allocations and calculate exact local quantity deltas.
-
 use nucleus::{DecimalValue, transfer::application};
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
@@ -9,20 +7,12 @@ use crate::{
     exact::{difference, read_decimal, sum_exact},
 };
 
-/// Quantities already applied from one occurrence for one Person.
 #[derive(Clone, Debug)]
 pub struct Applied {
-    /// Total received in the Transfer's canonical unit.
     pub canonical: DecimalValue,
-    /// Sum of the signed application Fact deltas in the local unit.
     pub local: DecimalValue,
 }
 
-/// Read the already-applied canonical and local quantities.
-///
-/// # Errors
-///
-/// Returns an error if a read fails or the quantities cannot be summed exactly.
 pub async fn applied(
     pool: &SqlitePool,
     occurrence: &str,
@@ -65,14 +55,6 @@ pub(crate) async fn applied_on(
     })
 }
 
-/// Return the signed delta and the new local cumulative quantity.
-///
-/// The formula receives the canonical cumulative quantity. The previously
-/// applied local quantity is subtracted from its result.
-///
-/// # Errors
-///
-/// Returns an error if formula evaluation or exact subtraction fails.
 pub fn calculate(
     formula: &str,
     canonical: DecimalValue,
@@ -82,22 +64,10 @@ pub fn calculate(
     Ok((difference(after, applied)?, after))
 }
 
-/// Convert a stored Transfer quantity to the canonical decimal representation.
-///
-/// # Errors
-///
-/// Returns an error for non-finite or unrepresentable quantities.
 pub fn amount(value: f64) -> Result<DecimalValue, StoreError> {
     application::amount(value).map_err(invalid)
 }
 
-/// Sum settled and accepted allocations in the occurrence's canonical unit.
-///
-/// Set `include_pending` to also count reservations awaiting acceptance.
-///
-/// # Errors
-///
-/// Returns an error if a read fails or the quantities cannot be summed exactly.
 pub async fn allocated(
     pool: &SqlitePool,
     occurrence: &str,

@@ -1,6 +1,3 @@
-//! A saved group contains a Protein expression, never an actor or a result
-//! cache. Resolve the complete permitted set at observation, reservation
-//! and dispatch, without letting the caller supply the membership payload.
 use super::*;
 use serde::Deserialize;
 use std::collections::BTreeSet;

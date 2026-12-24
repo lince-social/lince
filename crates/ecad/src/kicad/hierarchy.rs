@@ -1,5 +1,3 @@
-//! Native reusable sheets. A preview is sealed to the complete original sheet set.
-//! No per-page operation can be removed from the batch or replayed on another design.
 mod ports;
 
 use super::{
@@ -17,40 +15,24 @@ use std::{
 };
 
 type Files = BTreeMap<String, Vec<u8>>;
-/// Placement on the root sheet. Coordinates are in sheet nm.
 pub struct Mount {
-    /// Relative child file.
     pub file: String,
-    /// Unique name of the occurrence.
     pub name: String,
-    /// Top left of the sheet symbol.
     pub at: Point,
-    /// Name → REF.PIN inside a new child. A placement may connect to REF.PIN or instance.port on the parent.
     pub ports: BTreeMap<String, String>,
 }
-/// Intent from the Sheet tools, before any file is touched.
 pub enum Action {
-    /// Move root references and their internal wiring.
     Extract(Mount, BTreeSet<String>, BTreeMap<String, String>),
-    /// Another instance, with a fresh reference prefix.
     Place(Mount, String),
-    /// Copy a single placement to a new file.
     Fork(String, String),
-    /// Change a single parent placement name, preserving its UUID and paths.
     Rename(String, String),
-    /// Rename the port of an independent leaf on both sides of its sheet boundary.
     Port { instance: String, from: String, to: String },
-    /// Set the value of one symbol in every instance of its source sheet.
     Value(String, String),
 }
-/// The checks and all the changes of one reviewed operation.
 #[derive(Clone, Debug)]
 pub struct Preview {
-    /// Complete impact, including every affected occurrence.
     pub impact: String,
-    /// Apply together via the KiCad editor.
     pub changes: Vec<Edit>,
-    /// Changes of pathname caused by moving a root component into a new sheet.
     pub moved: BTreeMap<PinId, PinId>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,7 +40,6 @@ struct Batch {
     before: Files,
     after: Files,
 }
-/// A sheet change issued only by [preview].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     name: String,
@@ -741,7 +722,6 @@ fn occurrences<'a>(p: &'a ProjectSheet) -> Result<Vec<(String, String, &'a Sheet
     }
     Ok(all)
 }
-/// Display all sheet occurrences, including port names and instance-specific references.
 pub fn inventory(p: &ProjectSheet) -> Result<String> {
     let mut lines = vec![];
     for (path, name, s) in occurrences(p)?.into_iter().skip(1) {
@@ -812,7 +792,6 @@ fn value(p: &ProjectSheet, r: &str, new: &str, after: &mut Files) -> Result<Stri
     ))
 }
 
-/// Trace both component pins and intervening sheet ports through native file paths.
 pub fn trace(p: &ProjectSheet, label: &str) -> Result<String> {
     let target = p.terminal(label)?;
     let graph = p.graph();
@@ -900,7 +879,6 @@ fn partition(
     }
     Ok((all, open))
 }
-/// Stage, re-read and compare before offering the user an atomic edit.
 pub fn preview(files: &Files, action: Action, ids: &mut Identities) -> Result<Preview> {
     let p = ProjectSheet::read(files)?;
     let root = p.at("/").ok_or("Missing root")?;

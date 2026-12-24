@@ -89,9 +89,6 @@ impl Wire {
         Ok(())
     }
 
-    /// Exchanges with this Organ's other Cells now, outside the catch-up pass: what a local
-    /// change wrote reaches them without waiting for the pass's interval. It holds the pass's
-    /// lock, so the two never exchange at once.
     pub async fn sync_siblings(&self) -> Result<usize, EngineError> {
         let _pass = self.sync_lock.lock().await;
         self.pull_siblings().await

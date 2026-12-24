@@ -1,6 +1,3 @@
-//! Commit the exact reviewed state. The document journal alone decides
-//! publication. Content-addressed inverse chunks can be orphaned by a crash
-//! before acceptance, but an unreferenced chunk never authorizes an undo.
 use super::{ModelStore, Revision, Scene, doc};
 use crate::geist::{Digest, digest};
 use doc::DocOp;
@@ -48,8 +45,6 @@ fn save(dir: &Path, ops: &[DocOp], controller: Digest, step: u64) -> Result<Stri
     ))
 }
 
-/// Revert the latest native scene acceptance at the current revision, after
-/// re-authenticating the exact forward edit against the journal receipt.
 pub fn undo(
     store: &mut ModelStore,
     dir: &Path,
@@ -112,9 +107,6 @@ pub fn undo(
 }
 
 impl Scene {
-    /// Collapse repeated ticks to at most one final operation per changed
-    /// field. This also avoids keeping intermediate states or editing a
-    /// sibling occurrence of a shared definition.
     fn changes(&self, store: &ModelStore) -> Result<Vec<DocOp>, String> {
         if !self.current(store) {
             return Err("The scene changed. Start a fresh preview.".into());
@@ -204,9 +196,6 @@ impl Scene {
         Ok(ops)
     }
 
-    /// Plain drives and pose changes travel through the same local Desk as
-    /// ordinary placement control. Exact features, coupled relations and
-    /// nested overrides require the richer typed document operations.
     fn design(&self, ops: &[DocOp]) -> Option<Vec<Change>> {
         let mut changes = Vec::new();
         for op in ops {
@@ -233,9 +222,6 @@ impl Scene {
         (!changes.is_empty()).then_some(changes)
     }
 
-    /// Only the native owner calls this after review. Its directory is the
-    /// placed item's store, never a model-provided path. A stale grant or
-    /// changed selection must fail at the last possible publication boundary.
     pub fn keep(
         &self,
         store: &mut ModelStore,

@@ -1,5 +1,3 @@
-//! Run outcomes and validation of their recorded replay seal.
-
 use serde::{Deserialize, Serialize};
 
 use super::validate_program_uid;

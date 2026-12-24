@@ -74,8 +74,6 @@ impl Drop for Running {
 }
 
 impl Host {
-    /// Share the selected recognizer when possible. A call may also select a
-    /// different installed model without changing dictation preferences.
     pub fn call_recognizer(
         &self,
         id: Option<ModelId>,

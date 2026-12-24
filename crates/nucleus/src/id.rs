@@ -1,12 +1,9 @@
-//! Lince slug validation and prefixed, sortable identifiers.
-
 pub use lince_karma::reference::valid_slug;
 
 use crate::execution::{now, uuid};
 
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-/// Encodes the low 48 timestamp bits and low 80 entropy bits as a Crockford ULID.
 pub fn ulid_from(millis: u64, entropy: u128) -> String {
     let value = (u128::from(millis) << 80) | (entropy & ((1 << 80) - 1));
     let mut encoded = String::with_capacity(26);
@@ -17,13 +14,11 @@ pub fn ulid_from(millis: u64, entropy: u128) -> String {
     encoded
 }
 
-/// Creates a prefixed ULID using the current execution context's clock and entropy.
 pub fn new_uid(prefix: &str) -> String {
     let millis = u64::try_from(now().timestamp_millis()).unwrap_or_default();
     format!("{prefix}_{}", ulid_from(millis, uuid().as_u128()))
 }
 
-/// Checks a prefix, underscore, and 26 Crockford digits.
 pub fn valid_uid(uid: &str, prefix: &str) -> bool {
     let Some(body) = uid
         .strip_prefix(prefix)
@@ -34,9 +29,6 @@ pub fn valid_uid(uid: &str, prefix: &str) -> bool {
     body.len() == 26 && body.bytes().all(|byte| ALPHABET.contains(&byte))
 }
 
-/// Checks a Rule uid. The Rule editor and Lingua mint `rec_` uids, the habit import mints
-/// `rule_` ones, and Lingua reads both; every check of a Rule's identity goes through here so
-/// none of them refuses the other prefix again.
 pub fn valid_rule_uid(uid: &str) -> bool {
     valid_uid(uid, "rec") || valid_uid(uid, "rule")
 }

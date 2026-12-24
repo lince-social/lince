@@ -1,5 +1,3 @@
-//! World-scale studies live in a private branch. Observations and stock carry their
-//! own provenance. Keeping a result publishes one immutable product including both.
 pub mod context;
 mod design;
 pub mod earth;

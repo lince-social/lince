@@ -1,34 +1,16 @@
-//! Analytic stock timelines (D13.5): each stock is a sorted list of breakpoints with its stock
-//! linear between them, so a stock-out is found in closed form on its segment.
-//!
-//! A drawn stock (a line's input, or a stock with its own consumption) falls at its draw while
-//! it holds anything and steps up at each receipt; where it reaches zero before the next
-//! receipt, a stock-out breakpoint is put at the exact time and the stock waits at zero. A line's
-//! output rises at the line's rate while the line runs (its input holds stock) and steps down at
-//! each order, picked when its day has come and enough is on hand.
-//!
-//! A sweep can **resume**: it keeps the breakpoints of an earlier timeline of the same stock
-//! before a time and sweeps only the events from there. A delay moves one receipt, so its stock
-//! is swept again from the earlier of its old and new times, and a line's output only from the
-//! first time the line's idle periods differ; every other stock keeps its timeline.
-
 use super::plan::EventId;
 use super::quantity::Q;
 
-/// Why a breakpoint is where it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {
     Opening,
     Receipt(EventId),
-    /// The stock reached zero.
     Out,
     Pick(EventId),
-    /// The line feeding this stock stopped or started again.
     Stops,
     Starts,
 }
 
-/// A breakpoint: the stock at working time `t` and its slope after it, per working day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Point {
     pub t: Q,
@@ -37,7 +19,6 @@ pub struct Point {
     pub cause: Cause,
 }
 
-/// A stock's breakpoints and how many of its events this sweep went through.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Timeline {
     pub points: Vec<Point>,
@@ -45,13 +26,11 @@ pub struct Timeline {
 }
 
 impl Timeline {
-    /// The stock at working time `t`.
     pub fn at(&self, t: Q) -> Option<Q> {
         let p = self.points.iter().rev().find(|p| p.t <= t)?;
         p.stock.plus(p.rate.times(t.minus(p.t)?)?)
     }
 
-    /// The first stock-out before working time `before`.
     pub fn first_out(&self, before: Q) -> Option<Q> {
         self.points
             .iter()
@@ -59,7 +38,6 @@ impl Timeline {
             .map(|p| p.t)
     }
 
-    /// When the order `event` was picked, if it was.
     pub fn picked(&self, event: EventId) -> Option<Q> {
         self.points
             .iter()
@@ -68,14 +46,12 @@ impl Timeline {
     }
 }
 
-/// Where a sweep starts: the breakpoints of `base` before `at` are kept.
 #[derive(Clone, Copy, Debug)]
 pub struct Resume<'a> {
     pub base: &'a Timeline,
     pub at: Q,
 }
 
-/// The kept breakpoints and the state after them: the opening when nothing is kept.
 fn start(opening: Q, rate: Q, resume: Option<Resume<'_>>) -> (Vec<Point>, Q, Q, Option<Q>) {
     let mut points = Vec::new();
     if let Some(r) = resume {
@@ -98,7 +74,6 @@ fn start(opening: Q, rate: Q, resume: Option<Resume<'_>>) -> (Vec<Point>, Q, Q, 
     }
 }
 
-/// The slope of a drawn stock holding `s`.
 fn falling(s: Q, draw: Q) -> Option<Q> {
     if s.is_positive() {
         Q::ZERO.minus(draw)
@@ -107,8 +82,6 @@ fn falling(s: Q, draw: Q) -> Option<Q> {
     }
 }
 
-/// A drawn stock: `opening`, falling at `draw` per working day while it holds anything, and
-/// `receipts` as (working time, quantity, event), sorted by time then event.
 pub fn drawn(
     opening: Q,
     draw: Q,
@@ -155,8 +128,6 @@ pub fn drawn(
     Some(Timeline { points, swept })
 }
 
-/// A line's idle periods, from its input's timeline: from each stock-out to the receipt that
-/// brings stock again (`None`: not within the timeline).
 pub fn idle(input: &Timeline) -> Vec<(Q, Option<Q>)> {
     let mut out = Vec::new();
     let mut since = input
@@ -185,8 +156,6 @@ pub fn idle(input: &Timeline) -> Vec<(Q, Option<Q>)> {
     out
 }
 
-/// The earliest time two lists of idle periods differ: where a line's output must be swept
-/// again from. `None`: they are the same.
 pub fn first_difference(a: &[(Q, Option<Q>)], b: &[(Q, Option<Q>)]) -> Option<Q> {
     for i in 0..a.len().max(b.len()) {
         match (a.get(i), b.get(i)) {
@@ -206,23 +175,17 @@ pub fn first_difference(a: &[(Q, Option<Q>)], b: &[(Q, Option<Q>)]) -> Option<Q>
     None
 }
 
-/// An order picked from a line's output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pick {
     pub event: EventId,
-    /// The working time it may leave from.
     pub ships: Q,
     pub quantity: Q,
 }
 
-/// Whether the line runs at working time `t`.
 fn running(idle: &[(Q, Option<Q>)], t: Q) -> bool {
     !idle.iter().any(|(a, b)| *a <= t && b.is_none_or(|b| t < b))
 }
 
-/// A line's output: `opening`, rising at `rate` while the line runs (outside `idle`), and
-/// `picks`, sorted by the time they may leave then event. An order is picked once its time has
-/// come and enough is on hand; one that the line can no longer fill is left unpicked.
 pub fn made(
     opening: Q,
     rate: Q,

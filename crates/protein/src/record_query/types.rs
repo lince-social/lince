@@ -3,7 +3,6 @@ use std::{collections::BTreeSet, error::Error, fmt};
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use nucleus::{DecimalValue, RecordKind};
 
-/// Identity sets that the caller has authorized for this query.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReadableIdentities {
     pub records: BTreeSet<String>,
@@ -12,7 +11,6 @@ pub struct ReadableIdentities {
     pub assertions: BTreeSet<String>,
 }
 
-/// Scalar data for one readable Record, consistent with the authority snapshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordScalarRow {
     pub uid: String,
@@ -27,7 +25,6 @@ pub struct RecordScalarRow {
     pub updated_at: DateTime<FixedOffset>,
 }
 
-/// Per-query ceilings. Each field must be positive and at most its default.
 #[derive(Debug, Clone)]
 pub struct QueryLimits {
     pub records: usize,
@@ -91,7 +88,6 @@ impl QueryLimits {
     }
 }
 
-/// A query refusal that can be reported without disclosing input data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QueryError {
     InvalidLimits,
@@ -117,7 +113,6 @@ impl fmt::Display for QueryError {
 
 impl Error for QueryError {}
 
-/// A scalar field or assertion set the caller may project from a selected Record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RecordField {
     Uid,
@@ -138,14 +133,12 @@ pub enum RecordField {
     Assertions,
 }
 
-/// Validated output fields, including the mandatory UID and kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordProjection {
     pub fields: BTreeSet<RecordField>,
     pub extension_namespace: Option<String>,
 }
 
-/// The total, a Record kind, or a visible identity concept used for counting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CountGroup {
     Total,
@@ -153,21 +146,18 @@ pub enum CountGroup {
     Concept(Option<String>),
 }
 
-/// The number of selected Records in one group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CountRow {
     pub group: CountGroup,
     pub count: usize,
 }
 
-/// Ordered Record UIDs or grouped counts produced by a query.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QueryRows {
     Records(Vec<String>),
     Counts(Vec<CountRow>),
 }
 
-/// The selected rows and the validated shape of any subsequent projection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryResult {
     pub rows: QueryRows,

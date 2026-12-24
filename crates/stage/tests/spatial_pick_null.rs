@@ -1,8 +1,3 @@
-//! Picking in 3D (the 3D workstream's DW-19) on a Stage with no GPU: a press on a card's face
-//! along the camera's ray focuses the card; a wall in front of it hides it (the press is the
-//! background's: a look); a press on a model focuses its placement's item. Also measures a pick's
-//! cost in H2 and through a dense room (`--ignored`, release, built with `--features measure`).
-
 use lince_scene::{Content, InstanceSpec, Lighting, Pid, Spatial};
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -23,15 +18,11 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_secs(30);
 const ASSET: &str = "0123456789abcdef0123456789abcdef";
 
-/// A card standing upright facing south (towards +y), as `[x, y, z, w]`.
 fn south() -> [f32; 4] {
     let r = yaw_pitch_orient(0.0, 0.0);
     [r.x, r.y, r.z, r.w]
 }
 
-/// One output of 800 × 480; view 0 shows workspace C in 3D over a World of no objects whose
-/// colliders are `colliders`, the camera at (0, 0, 150) looking north at a card standing at
-/// (0, −600, 150) facing it.
 fn start(colliders: Colliders) -> (StageHandle, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
@@ -114,7 +105,6 @@ fn press(stage: &mut StageHandle, pos: [f64; 2]) {
     });
 }
 
-/// Waits until the view lists its faces (its first spatial frame).
 fn first_frame(stage: &StageHandle) {
     assert!(
         stage.wait_until(PATIENCE, |s| s.frames[0]
@@ -156,7 +146,6 @@ fn a_press_on_a_face_focuses_its_card_and_a_wall_in_front_hides_it() {
     stage.stop().expect("clean stop");
 }
 
-/// A one-triangle glTF (double-sided), its buffer in a data URI.
 fn triangle_gltf() -> Vec<u8> {
     let mut bin = Vec::new();
     for v in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
@@ -269,11 +258,6 @@ fn a_press_on_a_model_focuses_its_placement() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// What a pick costs: in H2 (its 30 faces, 36 boxes, 3 models and terrain), along the fly path, and
-/// through a dense room of 1,000 cards with slabs, all in view: each pointer motion is a hover pick,
-/// paced 3 ms apart (motions queued together make one hit test). Release, with `measure`:
-/// `cargo test --release -p lince-stage --features measure --test spatial_pick_null -- --ignored
-/// --nocapture`.
 #[test]
 #[cfg(feature = "measure")]
 #[ignore = "a measurement: build with --features measure"]

@@ -1,87 +1,28 @@
-//! How a builder obtains one capability's provider on their own system, shown **on demand** in
-//! the Tools view and nowhere else.
-//!
-//! Lince ships none of these programs. Commodity runs on the bundled native evaluators, so a
-//! builder who never leaves it is never told to install anything; an absent provider is an
-//! **unverified comparison**, never a failure. This module is the answer to one question a
-//! builder asks only when they ask it — "what would I install to get the outside opinion?" — and
-//! it is data, not an action: nothing here runs a package manager, a shell or the recipe it
-//! prints. [`Recipe::command`] is a line for a person to read, select and run themselves.
-//!
-//! # The honesty rules this module keeps
-//!
-//! 1. **No recipe makes a capability required.** No [`Install::gains`] or [`Install::without`]
-//!    says a tool is needed, mandatory or necessary; a test asserts the words are absent.
-//! 2. **Every entry says what still works without it** ([`Install::without`]), so the guidance
-//!    reads as an offer and never as a demand.
-//! 3. **A capability the bundled code already answers says so.** When
-//!    [`profile::native_for`](super::profile::native_for) names a native counterpart, this
-//!    entry's `without` names it too: the bundled path answers the question already and the
-//!    external tool is only a second opinion. A test asserts that as well.
-//! 4. **No invented package name.** Where a distribution has no package — OpenROAD and OpenSTA
-//!    on Arch — [`Recipe::packages`] is empty and [`Recipe::note`] says so plainly, pointing at
-//!    the AUR or an upstream build instead of a name this repository has not checked.
-//!
-//! # The one exception, stated plainly
-//!
-//! Firmware is where the honest answer is not "optional". A board is written with an **image**,
-//! and the steps that produce one have no bundled substitute: a real toolchain compiles the
-//! program (`cargo.build`, with `cargo.vendor` fetching its locked dependencies once), and then
-//! one of two image steps turns the ELF that compilation leaves into something an ESP32 boot ROM
-//! loads. `espflash.save-image` is the preferred one, because `--merge` also supplies the second
-//! stage boot loader and the partition table from espflash's own bundled per-chip copies;
-//! `esptool.elf2image` is the alternative, for a build that already writes those two itself. A
-//! builder who wants a flashable image installs the toolchain and one image tool; the download is
-//! expected and is named here so it is not a surprise. Everything else in this module stays an
-//! offer: Commodity needs nothing installed, and for every other capability an absent provider is
-//! an unverified comparison.
-//!
-//! Licence and redistribution are a separate matter: each tool's terms are reviewed on their own
-//! before anything it produces is adopted (`institute/trails/final/ailuros/Openness.lingua`), and the
-//! facts live in the adapter's [`Rights`](super::Rights), not here.
-
-/// How a builder obtains one capability's provider on their own system. Lince ships none of
-/// these: Commodity runs on the bundled native evaluators, and an absent provider is an
-/// unverified comparison, never a failure. This is the answer to "what would I install to get
-/// the outside opinion", and nothing here ever runs a package manager.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Install {
-    /// The capability id, as [`Adapter::id`](super::Adapter::id) declares it.
     pub capability: &'static str,
-    /// The program that serves it, as [`Adapter::program`](super::Adapter::program) expects it.
     pub program: &'static str,
-    /// What the builder gains by installing it, in one sentence.
     pub gains: &'static str,
-    /// What still works without it.
     pub without: &'static str,
     pub arch: Recipe,
     pub nixos: Recipe,
 }
 
-/// One system's answer: the packages, the literal line to copy, and what a builder should know
-/// before running it. The line is never executed by Lince.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Recipe {
-    /// The package names, empty only where the distribution has none and `note` says so.
     pub packages: &'static [&'static str],
-    /// The literal line a builder can copy. Never executed here.
     pub command: &'static str,
-    /// What else to know: a separate package, an alternative form, a missing one.
     pub note: &'static str,
 }
 
-/// The system the guidance is written for, as [`detect`] read it from `/etc/os-release`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum System {
     Arch,
     NixOs,
-    /// Not one of the two this build writes recipes for. The view then shows both rather than
-    /// guessing, and says the system was not recognised.
     Other,
 }
 
 impl System {
-    /// How a view names the detected system.
     pub fn label(self) -> &'static str {
         match self {
             System::Arch => "Arch Linux",
@@ -92,8 +33,6 @@ impl System {
 }
 
 impl Install {
-    /// The recipe for `system`, or `None` when the system was not recognised: a view then shows
-    /// both recipes rather than guessing one.
     pub fn recipe(&self, system: System) -> Option<&Recipe> {
         match system {
             System::Arch => Some(&self.arch),
@@ -103,12 +42,6 @@ impl Install {
     }
 }
 
-/// Reads `ID` and `ID_LIKE` out of an `/etc/os-release` text. Takes the text, not a path, so the
-/// decision is testable without a filesystem and a view can read the file once.
-///
-/// `ID=nixos` is NixOS; `ID=arch`, or an `ID_LIKE` word of `arch` (the Arch derivatives), is
-/// Arch. Anything else is [`System::Other`]: an unknown system is said to be unknown, never
-/// guessed into one of the two.
 pub fn detect(os_release: &str) -> System {
     let mut id = None;
     let mut like = None;
@@ -137,18 +70,14 @@ pub fn detect(os_release: &str) -> System {
     System::Other
 }
 
-/// The guidance for every capability an adapter declares. One entry per registered capability; a
-/// test asserts the two lists agree, so a new adapter cannot arrive without its answer.
 pub fn installs() -> &'static [Install] {
     &INSTALLS
 }
 
-/// The guidance for one capability, or `None` when there is no adapter for it.
 pub fn install(capability: &str) -> Option<&'static Install> {
     INSTALLS.iter().find(|entry| entry.capability == capability)
 }
 
-/// Arch's KiCad, shared by the four `kicad-cli` capabilities.
 const KICAD_ARCH: Recipe = Recipe {
     packages: &["kicad"],
     command: "sudo pacman -S --needed kicad",
@@ -158,7 +87,6 @@ const KICAD_ARCH: Recipe = Recipe {
            library (`Ailuros.kicad_sym`, `Ailuros.pretty`) instead of reading them",
 };
 
-/// NixOS's KiCad: the shell this repository already provides is the first answer.
 const KICAD_NIXOS: Recipe = Recipe {
     packages: &["kicad"],
     command: "nix develop .#ailuros-tools",
@@ -532,8 +460,6 @@ mod tests {
     use crate::tool::adapters;
     use crate::tool::profile::native_for;
 
-    /// Words that would turn guidance into a demand. Commodity needs no external tool, so no
-    /// entry may read as though one were owed.
     const DEMANDING: [&str; 6] = [
         "requir",
         "mandator",
@@ -591,8 +517,6 @@ mod tests {
         }
     }
 
-    /// An empty package list is allowed only where the distribution has none, and the note must
-    /// then say so rather than leaving the builder with a blank.
     #[test]
     fn an_empty_package_list_is_explained() {
         for entry in installs() {
@@ -642,8 +566,6 @@ mod tests {
         }
     }
 
-    /// Honesty rule 3: a capability the bundled native code already answers names that
-    /// counterpart, so the view can never read as though the question were unanswerable.
     #[test]
     fn a_natively_answered_capability_names_its_bundled_path() {
         for entry in installs() {

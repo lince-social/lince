@@ -1,5 +1,3 @@
-//! Camera and inference are opt-in for this placement and end with its view. The classifier
-//! sees only its newest frame. Each output gesture is tied to the live placement and its run.
 use lince_av::camera::{Camera, CameraState};
 use lince_content::{
     image::ImageFit,
@@ -34,8 +32,6 @@ pub const ENTRY: crate::store::Entry = crate::store::Entry {
     size: [640., 470.],
     group: lince_workspace::model::StoreGroup::Sands,
 };
-/// Authority is checked again after both the inference queue and the
-/// display queue. A queued pinch cannot survive a new grant.
 #[derive(Clone)]
 pub(crate) struct Authority {
     pub(crate) lease: std::sync::Weak<lince_av::feed::observation::Lease>,

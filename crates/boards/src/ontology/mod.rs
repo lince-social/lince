@@ -1,16 +1,3 @@
-//! The ontology (O1–O83): Vocabularies (Linguas), concepts and their hierarchy, Record assertions,
-//! terms and definitions, and Record history. Knowledge sources (O66–O71) are not built in this
-//! round (DECISIONS B-31).
-//!
-//! **Data.** Each list is a live query ([`BoardQuery`]): Linguas, concepts (with `parents` and
-//! `linguas` as Record ids), a subject's assertions (every assertion while none is chosen), a
-//! concept's terms and definitions, a Record's history; Records are found by a search of at most
-//! 12 rows. **Writes are shown at once:** renames, inclusions, parent links and term edits are field
-//! writes (an overlay at once, reverted with its reason on refusal, `05f` §8); creations and
-//! deletions are actions and Record deletions whose rows appear or leave at once. Nothing waits for
-//! another change (O72 changed); every list is one continuous list (O78 changed) with a filter
-//! (O79 changed); concepts show as a tree indented by depth (O45 changed).
-
 use crate::kit;
 use crate::outbox::{Action, Outbox, Outcome};
 use crate::queries::BoardQuery;
@@ -29,7 +16,6 @@ mod more;
 pub use knowledge::{EXAMPLE, KnowledgeChange, KnowledgeRead, MAX_SOURCES, STORAGE_LIMIT};
 pub use more::{FEATURES, PACKAGE_TYPED, RESERVED};
 
-/// The refusal for publishing Local or Lince (O29).
 pub fn more_reserved() -> &'static str {
     RESERVED
 }
@@ -48,21 +34,17 @@ pub const ACYCLIC: &str = "concept hierarchy must remain acyclic";
 pub const CHOOSE_LINGUA: &str = "Choose a Vocabulary first";
 pub const CHOOSE_CONCEPT: &str = "Choose an existing entry first";
 pub const DEFINITION_RULE: &str = "Describe the meaning in 1–16384 bytes";
-/// The ontology's named operations the tutorial sees (O81): checked before, reported after.
 pub const OP_CREATE_LINGUA: &str = "create a vocabulary";
 pub const OP_CREATE_CONCEPT: &str = "create a concept";
 pub const OP_CONNECT_PARENT: &str = "connect a parent concept";
 pub const OP_ASSERT: &str = "assert on a Record";
 pub const OP_IDENTITY: &str = "set an identity";
 
-/// The settings of an ontology item: eight consecutive subscriptions from `sub` (Linguas,
-/// concepts, assertions, terms, definitions, history, and two Record searches).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OntologyDef {
     pub sub: SubId,
 }
 
-/// The view state kept apart from the rows; a selection is shared by every tab using it (O17).
 pub struct State {
     pub tab: Signal<usize>,
     pub lingua: Signal<Option<RecordId>>,
@@ -72,16 +54,12 @@ pub struct State {
     pub object: Signal<Option<RecordId>>,
     pub term: Signal<Option<RecordId>>,
     pub history: Signal<Option<RecordId>>,
-    /// The Organ a new Vocabulary or an adoption goes into (this Cell's at first).
     pub organ: Signal<Option<RecordId>>,
     pub status: Signal<Arc<str>>,
     pub preferred: Signal<bool>,
     pub personal: Signal<bool>,
-    /// The page of the tab's list, 30 entries a page (O14, O22: "Previous", "Next").
     pub page: Signal<usize>,
-    /// Linguas and concepts created here, shown until their rows arrive: (action, name).
     creating: Signal<Vec<(u64, Arc<str>)>>,
-    /// Rows deleted here, hidden until the rows drop them.
     hidden: Signal<Vec<RecordId>>,
 }
 
@@ -107,7 +85,6 @@ impl State {
     }
 }
 
-/// How a chooser row describes its entry.
 type Describe = Rc<dyn Fn(&mut World, &O, RecordId) -> Arc<str>>;
 
 struct O {
@@ -169,7 +146,6 @@ impl O {
         self.f[k].is_some_and(|f| w.cell(r, f) == Value::Bool(true))
     }
 
-    /// The rows of subscription `sub + off`, without the ones deleted here.
     fn rows(&self, w: &mut World, off: u32) -> Vec<RecordId> {
         let sub = self.sub + off;
         let keys = w.sub_keys(sub);
@@ -216,8 +192,6 @@ impl O {
     }
 }
 
-/// The concept tree (O45 changed): roots by name, each child under every parent, indented by
-/// depth; a concept under a second parent is marked "also under …".
 fn tree(o: &O, w: &mut World, concepts: &[RecordId]) -> Vec<(RecordId, u32, Option<RecordId>)> {
     let set: FxHashSet<RecordId> = concepts.iter().copied().collect();
     let mut named: Vec<(Arc<str>, RecordId, Vec<RecordId>)> = concepts
@@ -271,7 +245,6 @@ fn tree(o: &O, w: &mut World, concepts: &[RecordId]) -> Vec<(RecordId, u32, Opti
     out
 }
 
-/// Whether connecting `concept` under `parent` would make a cycle (O43).
 fn makes_cycle(o: &O, w: &mut World, concept: RecordId, parent: RecordId) -> bool {
     let mut stack = vec![parent];
     let mut seen = FxHashSet::default();
@@ -286,7 +259,6 @@ fn makes_cycle(o: &O, w: &mut World, concept: RecordId, parent: RecordId) -> boo
     false
 }
 
-/// The ontology's rows under the item's root.
 pub fn ontology(
     w: &mut World,
     item: lince_content::vocab::ItemId,
@@ -452,8 +424,6 @@ pub fn ontology(
     });
 }
 
-/// A row of the product's Sand panels: wrapping, 8 px between controls and 6 px between lines,
-/// centred on each line.
 pub(crate) fn panel_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
@@ -466,7 +436,6 @@ pub(crate) fn panel_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// The product's field: its 13 px caption above its one-line editor; the editor is returned.
 pub(crate) fn field(w: &mut World, parent: NodeIdx, caption: &str, max_chars: usize) -> NodeIdx {
     let col = w.node(
         parent,
@@ -478,10 +447,8 @@ pub(crate) fn field(w: &mut World, parent: NodeIdx, caption: &str, max_chars: us
     kit::input(w, col, caption, max_chars)
 }
 
-/// Entries per page of a list (O22).
 const PAGE: usize = 30;
 
-/// A panel button named by its own (changing) text.
 fn panel_text_button(
     w: &mut World,
     parent: NodeIdx,
@@ -506,11 +473,8 @@ fn panel_text_button(
     b
 }
 
-/// The status while "Refresh" waits for the catalogs (O10).
 const REFRESHING: &str = "Refreshing…";
 
-/// A button of the product's Sand panels: bordered, 8 × 5 px padding, at least 30 px tall, a 14 px
-/// label.
 pub(crate) fn panel_button(
     w: &mut World,
     parent: NodeIdx,
@@ -539,8 +503,6 @@ fn say(w: &mut World, o: &O, m: &str) {
     w.set(o.st.status, Arc::from(m));
 }
 
-/// A list of rows that choose `target` when pressed, in pages of thirty, as the product's (no
-/// filter: the rebuild's filter field is gone again).
 fn chooser_list(
     w: &mut World,
     parent: NodeIdx,
@@ -626,7 +588,6 @@ fn chooser_list(
     });
 }
 
-/// The page of `rows` shown: the tab's page, at most the last one.
 fn paged(w: &mut World, o: &Rc<O>, rows: Memo<Vec<RecordId>>) -> Memo<usize> {
     let page = o.st.page;
     w.memo(move |w| {
@@ -635,28 +596,19 @@ fn paged(w: &mut World, o: &Rc<O>, rows: Memo<Vec<RecordId>>) -> Memo<usize> {
     })
 }
 
-/// What a chooser offers, as the product's choosers: a catalog's entries by name.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
-    /// The Vocabularies (Linguas).
     Linguas,
-    /// The concepts.
     Concepts,
-    /// Every Record, by title.
     Records,
-    /// The Records that are Organs.
     Organs,
-    /// "No object — tag", then every Record.
     Objects,
 }
 
-/// The subscription of the Record catalog (the ontology's sixth; the seventh is unused).
 const CATALOG: u32 = 6;
-/// The first choice of the object chooser: no object, a tag.
 const NO_OBJECT: &str = "No object — tag";
 
 impl O {
-    /// A Record's title, else its slug, else its id.
     fn record_name(&self, w: &mut World, r: RecordId) -> Arc<str> {
         let field = |w: &mut World, n: &str| {
             w.schema
@@ -676,7 +628,6 @@ impl O {
         }
     }
 
-    /// The entries a chooser offers, in order (`None`: "No object — tag").
     fn choices(&self, w: &mut World, source: Source) -> Vec<Option<RecordId>> {
         match source {
             Source::Linguas => self.rows(w, 0).into_iter().map(Some).collect(),
@@ -705,10 +656,6 @@ impl O {
     }
 }
 
-/// The product's chooser: its 13 px caption above a dropdown of `source`'s entries by name, thirty
-/// a page, showing and setting `target` ("Choose…" while none is; the object chooser shows "No
-/// object — tag" then). Past thirty entries, "Previous choices", "a–b of N" and "Next choices"
-/// under it.
 fn chooser(
     w: &mut World,
     body: NodeIdx,
@@ -807,7 +754,6 @@ fn chooser(
     });
 }
 
-/// The name field shared by create and rename.
 fn name_field(w: &mut World, parent: NodeIdx) -> NodeIdx {
     crate::ontology::field(w, parent, "Name (for create or rename)", 256)
 }
@@ -817,7 +763,6 @@ fn valid_name(s: &str) -> bool {
     (1..=256).contains(&n) && !s.chars().any(char::is_control)
 }
 
-/// Vocabularies (O21–O26).
 fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     chooser(w, body, o, "Vocabulary", Source::Linguas, o.st.lingua);
     let name = name_field(w, body);
@@ -909,7 +854,6 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     chooser_list(w, body, o, "vocabularies", rows, o.st.lingua, describe);
 }
 
-/// Concepts and the hierarchy (O37–O45).
 fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     chooser(w, body, o, "Vocabulary", Source::Linguas, o.st.lingua);
     chooser(w, body, o, "Concept", Source::Concepts, o.st.concept);
@@ -1056,7 +1000,6 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     chooser_list(w, body, o, "concepts", rows, o.st.concept, describe);
 }
 
-/// Record assertions (O46–O50): the subject's assertions, or every one while none is chosen.
 fn assertions(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     chooser(w, body, o, "Subject Record", Source::Records, o.st.subject);
     chooser(
@@ -1223,8 +1166,6 @@ fn assertions(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
 }
 
-/// Asks for every Record (the Record and Organ choosers' catalog), as the product's fourth
-/// catalog.
 fn catalog(w: &mut World, o: &O) {
     let sub = o.sub + CATALOG;
     if w.store.subs.remove(&sub).is_some() {
@@ -1246,7 +1187,6 @@ fn catalog(w: &mut World, o: &O) {
     );
 }
 
-/// Terms and definitions of the chosen concept (O51–O61).
 fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let o2 = o.clone();
     w.effect(move |w| {
@@ -1465,7 +1405,6 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     );
 }
 
-/// Record history (O65).
 fn history(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     chooser(w, body, o, "Record", Source::Records, o.st.history);
     let inspected: Signal<Option<RecordId>> = w.signal(None);
@@ -1534,7 +1473,6 @@ fn history(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     );
 }
 
-/// Linguas and concepts created here, shown at once until their rows arrive.
 fn pending(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let slot = w.node(
         body,
@@ -1558,7 +1496,6 @@ fn hide(w: &mut World, o: &O, r: RecordId) {
     say(w, o, "Saved");
 }
 
-/// Created entries leave the pending list when their row arrives or their refusal does.
 fn receipts(w: &mut World, o: &Rc<O>) {
     let o2 = o.clone();
     w.effect(move |w| {

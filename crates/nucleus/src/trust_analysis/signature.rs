@@ -1,5 +1,3 @@
-//! Canonical encodings for Ed25519 public keys and signatures.
-
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 pub(super) fn canonical_base64<const N: usize>(value: &str) -> bool {

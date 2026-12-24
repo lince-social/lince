@@ -1,16 +1,3 @@
-//! Ideal electrical contact topology for the bounded stage-115 bench, generalised to
-//! project-defined layouts.
-//!
-//! A builder supplies the hole pattern, the pitch and the conductive groups
-//! ([`Layout::from_groups`]); [`Layout::bench`] stays as the regression fixture. What touches is
-//! derived from the authored groups, rails, jumpers and solder bridges alone — **an electrical
-//! connection is never inferred from a rail's printed colour**, and every gap between adjacent
-//! holes of different conductors is a labelled [`Break`].
-//!
-//! A placement can be staged before it is accepted: [`Command::Provisional`] stages a pose that
-//! [`Prototype::topology`] does not see, [`Command::Seat`] accepts it and [`Command::Cancel`]
-//! removes it entirely. Prototype edits reference a pinned schematic document and never rewrite
-//! its intended nets.
 mod fixture;
 pub use fixture::{
     DIVIDER, J1_TEST, PITCH, R_LEADED, R_TEST, demo_document, divider_bench, divider_board,
@@ -34,19 +21,15 @@ pub struct Hole {
     pub at: Point,
     pub surface: Surface,
 }
-/// A labelled gap between two adjacent holes that are **not** one conductor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Break {
     pub between: [String; 2],
     pub label: String,
 }
-/// A compatible, blocked or incompatible seat for one occurrence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Suggestion {
     pub anchor_hole: String,
-    /// The occupied hole that blocks this seat.
     pub blocked: Option<String>,
-    /// Why the package cannot seat here at all.
     pub incompatible: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,8 +38,6 @@ pub struct Layout {
     pitch: i64,
 }
 impl Layout {
-    /// A project-defined board: an arbitrary hole pattern on `pitch`, each hole naming the
-    /// conductive group it belongs to. Holes of one group are one conductor; nothing else is.
     pub fn from_groups(holes: BTreeMap<String, Hole>, pitch: i64) -> Result<Layout> {
         if holes.is_empty() || holes.len() > 4096 || !(1..=crate::MAX_COORD).contains(&pitch) {
             return Err("a protoboard has 1 to 4096 holes on a positive pitch".into());
@@ -79,7 +60,6 @@ impl Layout {
     pub fn pitch(&self) -> i64 {
         self.pitch
     }
-    /// The holes joined to `group`, in name order: what is revealed under the pointer.
     pub fn group_members(&self, group: &str) -> Vec<&str> {
         self.holes
             .iter()
@@ -87,8 +67,6 @@ impl Layout {
             .map(|(name, _)| name.as_str())
             .collect()
     }
-    /// Every gap between two holes one pitch apart that belong to different conductors, each
-    /// labelled with the two groups it separates. A printed colour says nothing; this does.
     pub fn breaks(&self) -> Vec<Break> {
         let mut out = Vec::new();
         let names: Vec<&String> = self.holes.keys().collect();
@@ -111,7 +89,6 @@ impl Layout {
             .get(name)
             .ok_or_else(|| format!("unknown contact {name}"))
     }
-    /// A numeric pointer snap only proposes an endpoint. Equidistant holes need an explicit choice.
     pub fn snap(&self, point: Point, radius_nm: i64) -> Result<&str> {
         if !valid_point(point) || !(0..=crate::MAX_COORD).contains(&radius_nm) {
             return Err("invalid snap coordinates".into());
@@ -143,8 +120,6 @@ impl Layout {
     }
 }
 
-/// One conductor of an authored cable: which cavity it leaves, which it reaches, the splice it
-/// passes through and the supply whose return it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conductor {
     pub from: String,
@@ -152,8 +127,6 @@ pub struct Conductor {
     pub splice: Option<String>,
     pub return_of: Option<String>,
 }
-/// An authored cable: its mating face, its numbered cavities, its length and whether it is
-/// shielded. Observations stay with the physical cable, not with the design.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cable {
     pub face: String,
@@ -162,8 +135,6 @@ pub struct Cable {
     pub shield: bool,
 }
 impl Cable {
-    /// Every continuity measurement this cable asks for, in cavity order: one leg per
-    /// conductor, split in two at a splice, plus the shield's own run when it is shielded.
     pub fn continuity_checklist(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for c in self.cavities.values() {
@@ -211,7 +182,6 @@ pub struct Seat {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Jumper {
     pub ends: [String; 2],
-    /// Interior control points in board nanometres; ends always follow their explicit holes.
     pub bends: Vec<Point>,
     pub rgb: [u8; 3],
 }
@@ -230,12 +200,10 @@ pub enum Command {
     Unseat {
         instance: Id,
     },
-    /// A staged placement: previewed, not accepted, and absent from [`Prototype::topology`].
     Provisional {
         instance: Id,
         pose: Seat,
     },
-    /// Escape: the staged placement goes entirely.
     Cancel {
         instance: Id,
     },
@@ -260,8 +228,6 @@ pub enum Command {
         ends: [String; 2],
         connected: bool,
     },
-    /// A project-defined rail: one conductor across the whole group, or two conductors split at
-    /// the named hole, which becomes the first hole of the second conductor.
     Rail {
         group: String,
         split_at: Option<String>,
@@ -343,13 +309,11 @@ pub struct Topology {
     pub source_revision: u64,
     pub prototype: Id,
     pub revision: u64,
-    /// A realized net's ID is its least hole ordinal in this version of the fixture.
     pub nets: BTreeMap<Id, Net>,
     pub hole_net: BTreeMap<String, Id>,
     pub pin_hole: BTreeMap<Pin, String>,
 }
 
-/// Where every lead of a seated or staged package lands, by hole name.
 fn seated_holes(
     source: &Document,
     layout: &Layout,
@@ -524,17 +488,14 @@ pub struct Undo {
     before: Assembly,
 }
 pub struct Preview {
-    /// Maps every previously realized net to its successors by common physical holes.
     pub successors: BTreeMap<Id, BTreeSet<Id>>,
     pub topology: Topology,
-    /// Changed physical terminal bindings, including unseated or newly inserted leads.
     pub changes: Vec<(Pin, Option<String>, Option<String>)>,
 }
 impl Prototype {
     pub fn new(id: Id, source: &Document) -> Self {
         Self::on(id, source, Layout::bench())
     }
-    /// A prototype on a project-defined layout.
     pub fn on(id: Id, source: &Document, layout: Layout) -> Self {
         Self {
             schema: 1,
@@ -558,12 +519,9 @@ impl Prototype {
     pub fn seats(&self) -> &BTreeMap<Id, Seat> {
         &self.state.seats
     }
-    /// The staged placements. They are previewed and inspected, and stay out of
-    /// [`Prototype::topology`] until an explicit [`Command::Seat`] accepts one.
     pub fn provisional(&self) -> &BTreeMap<Id, Seat> {
         &self.state.provisional
     }
-    /// The project-defined rails and where each is split.
     pub fn rails(&self) -> &BTreeMap<String, Option<String>> {
         &self.state.rails
     }
@@ -583,8 +541,6 @@ impl Prototype {
         self.check(source, self.revision)?;
         extract(source, &self.layout, self.id, self.revision, &self.state)
     }
-    /// Every seat this occurrence could take, with the hole that blocks it or the reason it is
-    /// incompatible. A blocked or incompatible seat is shown before anything is committed.
     pub fn seats_for(&self, source: &Document, instance: Id) -> Vec<Suggestion> {
         let design = source.design();
         let Some(inst) = design.instances.get(&instance) else {

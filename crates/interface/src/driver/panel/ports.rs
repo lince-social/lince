@@ -1,17 +1,3 @@
-//! The Laboratory's typed ports page (Workspace stage 014): the native connection editor over
-//! fixture B42's bench (`lince_kernel::ports`). Pick a device, then a port, then the port to
-//! connect it to: the kernel's check runs before anything is accepted. An allowed connection
-//! shows what it joins and its sign convention, with "Accept connection"; a refused one names its
-//! offending endpoints and offers nothing to accept. Every port line comes from the shared query
-//! path (`Bench::query`), as any other client reads it.
-//!
-//! **Fixture B42 or a project's occurrences (02).** The page starts on fixture B42. "Project
-//! occurrences" puts an open Ailuros project's keyed device placements on the bench instead
-//! (`Session::port_bench`): one device per placement key, its typed ports as the kernel reads
-//! them, and each mated connector already joined contact by contact where the kernel allows it.
-//! The page names each device placement left off for want of a key, and each contact that does
-//! not join, with the kernel's reason.
-
 use std::{cell::RefCell, rc::Rc};
 
 use lince_content::{
@@ -23,26 +9,20 @@ use lince_controls::look;
 use lince_ailuros_project::port_bench::{Check, ProjectBench};
 use lince_kernel::ports::{self, Bench, ConnectionId, DeviceId, End, Proposal, Select};
 
-/// The page's button and title.
 pub(super) const TITLE: &str = "Typed ports";
-/// The delay the "Delay" control offers besides none: 1 ms.
 const DELAY_NS: u64 = 1_000_000;
 const FIRST: &str = "Select a device, then the port to connect from.";
 
 pub(super) struct Editor {
     bench: Bench,
-    /// The device whose ports show.
     device: Option<DeviceId>,
-    /// The first port picked.
     from: Option<End>,
     pending: Option<Proposal>,
     delay: u64,
     status: String,
-    /// The last picked port, as the query path describes it.
     selected: Option<String>,
     offending: Vec<String>,
     convention: Option<String>,
-    /// What the source left off or refused: unkeyed devices and contacts that do not join.
     notes: Vec<String>,
 }
 
@@ -52,7 +32,6 @@ impl Editor {
         Ok(Self::over(bench, FIRST.into(), Vec::new()))
     }
 
-    /// The editor over `bench`, saying `status`, with `notes` shown under it.
     pub(crate) fn over(bench: Bench, status: String, notes: Vec<String>) -> Self {
         Self {
             bench,
@@ -68,7 +47,6 @@ impl Editor {
         }
     }
 
-    /// The editor over the keyed occurrences of `project` and their mated contacts.
     pub(crate) fn of_project(project: &str, built: ProjectBench) -> Self {
         let keys: Vec<&str> = built.devices.keys().map(String::as_str).collect();
         let status = if keys.is_empty() {
@@ -192,14 +170,12 @@ fn action(
     });
 }
 
-/// Put `next` in place of the page's editor and redraw.
 fn replace(w: &mut World, state: &State, tick: Signal<u64>, next: Editor) {
     *state.borrow_mut() = next;
     let after = w.peek(tick).unwrap_or_default().wrapping_add(1);
     w.set(tick, after);
 }
 
-/// The bench's source: fixture B42, or the occurrences of each open Ailuros project.
 fn sources(w: &mut World, body: NodeIdx, state: &State, tick: Signal<u64>) {
     let row = look::wrap_row(w, body);
     let fixture = state.clone();
@@ -367,9 +343,6 @@ mod tests {
         assert_eq!(editor.bench.connections().count(), 1);
     }
 
-    /// 02: "Project occurrences" puts a project's keyed device placements on the bench in place
-    /// of B42, with the head's plug mated into the host's socket contact by contact. Contact 4
-    /// joins two inputs, which the kernel refuses by name; contact 5 has no partner.
     #[test]
     fn project_occurrences_replace_b42_and_name_the_contact_that_does_not_join() {
         use lince_ailuros_project::connectors::{

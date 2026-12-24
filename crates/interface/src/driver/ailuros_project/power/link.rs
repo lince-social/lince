@@ -1,4 +1,3 @@
-//! One experiment and its real electrical endpoints. Ideal lines are explicit.
 use super::super::studies::{
     Field, Key,
     forms::{self, Study},

@@ -7,16 +7,11 @@ use nucleus::{
 use serde_json::from_str;
 use sqlx::{Row, SqliteConnection, query, query_as, sqlite::SqliteRow};
 
-/// Cached forecast data for an exact context and execution identity.
 #[derive(Debug)]
 pub struct Cached {
-    /// Whether this result covers the complete calculation.
     pub status: Status,
-    /// Calendar spans clipped to the requested window.
     pub spans: Vec<Span>,
-    /// Scheduled events overlapping the requested window.
     pub schedule: Vec<Scheduled>,
-    /// Exclusive expiry timestamp in milliseconds.
     pub expires_ms: i64,
 }
 
@@ -31,11 +26,6 @@ async fn current_window(
         .fetch_optional(connection).await
 }
 
-/// Returns the expiry of a matching cache window, if present.
-///
-/// # Errors
-///
-/// Returns an error if the context or cache metadata cannot be read.
 pub async fn cached_until(
     store: &Store,
     context: &Context,
@@ -52,11 +42,6 @@ pub async fn cached_until(
         .transpose()
 }
 
-/// Reads current calendar and schedule forecasts for the context.
-///
-/// # Errors
-///
-/// Returns an error if the context or cache rows cannot be decoded.
 pub async fn read(
     store: &Store,
     context: &Context,
@@ -65,11 +50,6 @@ pub async fn read(
     read_content(store, context, now_ms, Content::All).await
 }
 
-/// Reads the calendar without fetching scheduled event rows.
-///
-/// # Errors
-///
-/// Returns an error if the context or cache rows cannot be decoded.
 pub async fn read_calendar(
     store: &Store,
     context: &Context,
@@ -80,11 +60,6 @@ pub async fn read_calendar(
         .map(|cached| (cached.status, cached.spans)))
 }
 
-/// Reads scheduled events without fetching calendar span rows.
-///
-/// # Errors
-///
-/// Returns an error if the context or cache rows cannot be decoded.
 pub async fn read_schedule(
     store: &Store,
     context: &Context,
@@ -169,11 +144,6 @@ async fn read_content(
     }))
 }
 
-/// Returns the stored bounds of a matching, current cache window.
-///
-/// # Errors
-///
-/// Returns an error if the context or cache bounds cannot be read.
 pub async fn covered_window(
     store: &Store,
     context: &Context,
@@ -188,11 +158,6 @@ pub async fn covered_window(
         .bind(key.as_str()).bind(now_ms).bind(now_ms).fetch_optional(pool).await
 }
 
-/// Reads the recent schedule for the same execution context, including stale revisions.
-///
-/// # Errors
-///
-/// Returns an error if the context or stored events cannot be decoded.
 pub async fn previous_schedule(
     store: &Store,
     context: &Context,

@@ -1,53 +1,31 @@
-//! Cell and Interface preferences stored in the singleton configuration row.
-
 use nucleus::execution::now;
 use sqlx::{Row, SqlitePool, query, query_as, query_scalar, sqlite::SqliteRow};
 
 use crate::StoreError;
 
-/// The persisted preferences exposed to callers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Configuration {
-    /// Cell name.
     pub name: String,
-    /// Preferred language tag.
     pub language: String,
-    /// Stored timezone selection.
     pub timezone: i64,
-    /// Interface style name.
     pub style: String,
-    /// Whether command notifications have a positive duration.
     pub show_command_notifications: bool,
-    /// Command notification duration in seconds.
     pub command_notification_seconds: f64,
-    /// Whether deleting a Record requires confirmation.
     pub delete_confirmation: bool,
-    /// Whether deleting a Sand requires confirmation.
     pub sand_delete_confirmation: bool,
-    /// Error toast duration in seconds.
     pub error_toast_seconds: f64,
-    /// Stored keybinding mode.
     pub keybinding_mode: i64,
-    /// Default Transfer phase at which stock is reserved.
     pub transfer_reservation_default: String,
-    /// Default Transfer application formula.
     pub transfer_application_formula: String,
-    /// Default policy for remainders after applying a Transfer.
     pub transfer_remainder_policy: String,
-    /// Whether closing the Interface suspends it.
     pub interface_close_suspends: bool,
-    /// Interface snapshot and history preferences.
     pub interface_storage: InterfaceStorage,
 }
 
-/// Intervals and retention count for Interface snapshots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InterfaceStorage {
-    /// Interval between snapshots in seconds.
     pub snapshot_seconds: u64,
-    /// Interval between archived snapshots in seconds.
     pub history_seconds: u64,
-    /// Number of archived snapshots to retain.
     pub history_count: usize,
 }
 
@@ -62,10 +40,6 @@ impl Default for InterfaceStorage {
 }
 
 impl InterfaceStorage {
-    /// Checks the supported intervals and retention count.
-    /// # Errors
-    /// Returns an error for an unsupported interval, history shorter than the snapshot interval,
-    /// or a retention count outside the supported range.
     pub fn validate(self) -> Result<Self, StoreError> {
         if !(1..=86400).contains(&self.snapshot_seconds)
             || !(self.snapshot_seconds..=604800).contains(&self.history_seconds)
@@ -93,9 +67,6 @@ fn invalid_storage() -> StoreError {
     StoreError::Protocol("invalid interface snapshot or history settings".into())
 }
 
-/// Reads and validates the Interface storage settings, creating defaults if needed.
-/// # Errors
-/// Returns an error if the settings cannot be initialized, read, or validated.
 pub async fn interface_storage(pool: &SqlitePool) -> Result<InterfaceStorage, StoreError> {
     ensure_default(pool).await?;
     let row = query("SELECT interface_snapshot_seconds, interface_history_seconds, interface_history_count FROM configuration WHERE id = 1")
@@ -103,9 +74,6 @@ pub async fn interface_storage(pool: &SqlitePool) -> Result<InterfaceStorage, St
     InterfaceStorage::read(&row)?.validate()
 }
 
-/// Stores validated Interface storage settings together.
-/// # Errors
-/// Returns an error if the settings are outside supported ranges or cannot be saved.
 pub async fn set_interface_storage(
     pool: &SqlitePool,
     settings: InterfaceStorage,
@@ -121,9 +89,6 @@ pub async fn set_interface_storage(
     Ok(())
 }
 
-/// Creates the default configuration row if it is absent.
-/// # Errors
-/// Returns an error if the configuration cannot be initialized.
 pub async fn ensure_default(pool: &SqlitePool) -> Result<(), StoreError> {
     query("INSERT OR IGNORE INTO configuration (id, created_at, updated_at) VALUES (1, ?, ?)")
         .bind(now().to_rfc3339())
@@ -133,9 +98,6 @@ pub async fn ensure_default(pool: &SqlitePool) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Reads the daily attention budget, creating defaults if needed.
-/// # Errors
-/// Returns an error if the budget cannot be initialized or read.
 pub async fn attention_budget(pool: &SqlitePool) -> Result<i64, StoreError> {
     ensure_default(pool).await?;
     query_scalar("SELECT attention_budget_per_day FROM configuration WHERE id = 1")
@@ -143,9 +105,6 @@ pub async fn attention_budget(pool: &SqlitePool) -> Result<i64, StoreError> {
         .await
 }
 
-/// Updates the daily attention budget.
-/// # Errors
-/// Returns an error if the budget cannot be saved.
 pub async fn set_attention_budget(pool: &SqlitePool, per_day: i64) -> Result<(), StoreError> {
     ensure_default(pool).await?;
     query("UPDATE configuration SET attention_budget_per_day = ? WHERE id = 1")
@@ -155,9 +114,6 @@ pub async fn set_attention_budget(pool: &SqlitePool, per_day: i64) -> Result<(),
     Ok(())
 }
 
-/// Updates the preferred language.
-/// # Errors
-/// Returns an error if the language cannot be saved.
 pub async fn set_language(pool: &SqlitePool, language: &str) -> Result<(), StoreError> {
     ensure_default(pool).await?;
     query("UPDATE configuration SET language = ? WHERE id = 1")
@@ -167,9 +123,6 @@ pub async fn set_language(pool: &SqlitePool, language: &str) -> Result<(), Store
     Ok(())
 }
 
-/// Reads the stored preferences when the configuration row exists.
-/// # Errors
-/// Returns an error if a stored preference cannot be read or decoded.
 pub async fn get(pool: &SqlitePool) -> Result<Option<Configuration>, StoreError> {
     query("SELECT * FROM configuration WHERE id = 1")
         .try_map(|row: SqliteRow| {
@@ -196,18 +149,12 @@ pub async fn get(pool: &SqlitePool) -> Result<Option<Configuration>, StoreError>
         .await
 }
 
-/// Reads the language preference if the configuration row exists.
-/// # Errors
-/// Returns an error if the language cannot be read.
 pub async fn language(pool: &SqlitePool) -> Result<Option<String>, StoreError> {
     query_scalar("SELECT language FROM configuration WHERE id = 1")
         .fetch_optional(pool)
         .await
 }
 
-/// Reads whether closing the Interface suspends it.
-/// # Errors
-/// Returns an error if the configuration cannot be initialized or read.
 pub async fn interface_close_suspends(pool: &SqlitePool) -> Result<bool, StoreError> {
     ensure_default(pool).await?;
     query_scalar("SELECT interface_close_suspends FROM configuration WHERE id = 1")
@@ -215,9 +162,6 @@ pub async fn interface_close_suspends(pool: &SqlitePool) -> Result<bool, StoreEr
         .await
 }
 
-/// Sets whether closing the Interface suspends it.
-/// # Errors
-/// Returns an error if the preference cannot be saved.
 pub async fn set_interface_close_suspends(
     pool: &SqlitePool,
     enabled: bool,
@@ -231,9 +175,6 @@ pub async fn set_interface_close_suspends(
     Ok(())
 }
 
-/// Reads the default reservation phase, creating defaults if needed.
-/// # Errors
-/// Returns an error if the default cannot be initialized or read.
 pub async fn transfer_reservation_default(pool: &SqlitePool) -> Result<String, StoreError> {
     ensure_default(pool).await?;
     query_scalar("SELECT transfer_reservation_default FROM configuration WHERE id = 1")
@@ -241,9 +182,6 @@ pub async fn transfer_reservation_default(pool: &SqlitePool) -> Result<String, S
         .await
 }
 
-/// Sets the default Transfer reservation phase.
-/// # Errors
-/// Returns an error if the phase is unknown or cannot be saved.
 pub async fn set_transfer_reservation_default(
     pool: &SqlitePool,
     reserve_from: &str,
@@ -265,9 +203,6 @@ pub async fn set_transfer_reservation_default(
     Ok(())
 }
 
-/// Reads the default Transfer application formula, falling back to `incoming()`.
-/// # Errors
-/// Returns an error if the formula cannot be read.
 pub async fn transfer_application_formula(pool: &SqlitePool) -> Result<String, StoreError> {
     Ok(
         query_scalar("SELECT transfer_application_formula FROM configuration WHERE id = 1")
@@ -277,9 +212,6 @@ pub async fn transfer_application_formula(pool: &SqlitePool) -> Result<String, S
     )
 }
 
-/// Stores a trimmed default Transfer application formula.
-/// # Errors
-/// Returns an error if the trimmed formula is empty, too long, or cannot be saved.
 pub async fn set_transfer_application_formula(
     pool: &SqlitePool,
     formula: &str,
@@ -302,9 +234,6 @@ pub async fn set_transfer_application_formula(
     Ok(())
 }
 
-/// Reads the default Transfer remainder policy, falling back to `visible`.
-/// # Errors
-/// Returns an error if the policy cannot be read.
 pub async fn transfer_remainder_policy(pool: &SqlitePool) -> Result<String, StoreError> {
     Ok(
         query_scalar("SELECT transfer_remainder_policy FROM configuration WHERE id = 1")
@@ -314,9 +243,6 @@ pub async fn transfer_remainder_policy(pool: &SqlitePool) -> Result<String, Stor
     )
 }
 
-/// Sets the default Transfer remainder policy.
-/// # Errors
-/// Returns an error if the policy is unknown or cannot be saved.
 pub async fn set_transfer_remainder_policy(
     pool: &SqlitePool,
     policy: &str,
@@ -338,9 +264,6 @@ pub async fn set_transfer_remainder_policy(
     Ok(())
 }
 
-/// Returns the confirmation preferences for Sands and Records in that order.
-/// # Errors
-/// Returns an error if the preferences cannot be initialized or read.
 pub async fn deletion_confirmations(pool: &SqlitePool) -> Result<(bool, bool), StoreError> {
     ensure_default(pool).await?;
     query_as("SELECT sand_delete_confirmation, delete_confirmation FROM configuration WHERE id = 1")
@@ -348,9 +271,6 @@ pub async fn deletion_confirmations(pool: &SqlitePool) -> Result<(bool, bool), S
         .await
 }
 
-/// Updates Record confirmation when `records` is true, or Sand confirmation otherwise.
-/// # Errors
-/// Returns an error if the preference cannot be saved or the resulting pair cannot be read.
 pub async fn set_deletion_confirmation(
     pool: &SqlitePool,
     records: bool,

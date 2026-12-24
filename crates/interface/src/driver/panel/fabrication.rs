@@ -1,5 +1,3 @@
-//! Export one accepted B43 revision and review its delivered copper, solder masks, drills,
-//! assembly and IPC records.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

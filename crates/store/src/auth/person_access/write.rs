@@ -42,7 +42,6 @@ fn revision_conflict(expected_revision: i64) -> StoreError {
     ))
 }
 
-/// Replaces a Person's assigned Role at the expected access revision.
 pub async fn compare_and_set_role(
     pool: &SqlitePool,
     person_uid: &str,
@@ -55,10 +54,6 @@ pub async fn compare_and_set_role(
     Ok(access)
 }
 
-/// Changes a Role on the supplied connection. A zero revision expects no access row.
-///
-/// # Errors
-/// Rejects missing People or Roles, a stale revision, and failed database writes.
 pub async fn compare_and_set_role_on(
     connection: &mut SqliteConnection,
     person_uid: &str,
@@ -102,7 +97,6 @@ pub async fn compare_and_set_role_on(
         .ok_or(StoreError::RowNotFound)
 }
 
-/// Replaces a Person's read filter at the expected access revision.
 pub async fn compare_and_set_read_filter(
     pool: &SqlitePool,
     person_uid: &str,
@@ -116,10 +110,6 @@ pub async fn compare_and_set_read_filter(
     Ok(access)
 }
 
-/// Changes the read filter on the supplied connection. A zero revision expects no row.
-///
-/// # Errors
-/// Rejects oversized filters, invalid People, stale revisions, and failed writes.
 pub async fn compare_and_set_read_filter_on(
     connection: &mut SqliteConnection,
     person_uid: &str,
@@ -163,7 +153,6 @@ pub async fn compare_and_set_read_filter_on(
         .ok_or(StoreError::RowNotFound)
 }
 
-/// Updates a Person's Role using its current access revision.
 pub async fn set_user_role(
     pool: &SqlitePool,
     person_uid: &str,

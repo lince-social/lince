@@ -1,6 +1,3 @@
-//! BinaryCIF 0.3 weak-view export. The source file remains the authority for
-//! exchange. The atom-site table carries caller-supplied IDs across row reorder.
-//! Format: <https://github.com/molstar/BinaryCIF/blob/master/encoding.md>.
 use crate::{Atoms, MAX_SITES, element_symbol};
 use std::collections::HashMap;
 
@@ -149,9 +146,6 @@ impl Pack {
     }
 }
 
-/// Export the current atom columns in ångströms. `ids` identifies each atom in
-/// the supplied block. Flags are a parallel application category for consumers
-/// that use them. Imports and archival exchange continue to use the source file.
 pub fn write_atoms(block: &str, atoms: &Atoms, ids: &[&str]) -> Result<Vec<u8>, &'static str> {
     let rows = ids.len();
     if block.is_empty() || block.len() > 1024 || rows > MAX_SITES {

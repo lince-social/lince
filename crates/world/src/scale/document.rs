@@ -1,34 +1,17 @@
-//! A model document's frames as the one frame forest (stage 007; M3.R1, M3.R4, D03.1, D03.2).
-//!
-//! Every placement of a `lince_scene::doc::Document` is a frame: its pose to its frame parent
-//! (or to the document's root) is the placement's pose, a cell and an offset as in `WorldPos`,
-//! an `f64` quaternion and a uniform scale, written in the parent's unit; its own unit is the one
-//! it declares, else one metre. The document's root is a frame of one metre. Nothing here is a
-//! second frame model: the forest is [`Frames`], relative poses go through the nearest common
-//! ancestor ([`Frames::rel`]) and their error is stated per level ([`Frames::budget`]).
-//!
-//! A measurement between two placements is taken in a chosen frame — the local frame of the
-//! feature, normally — and never passes through one absolute origin (M3.R6).
-
 use super::frame::{DQuat, Decimal, FrameId, FrameKey, FramePose, Frames, PathError, Point, Unit};
 use crate::math::DVec3;
 use lince_scene::doc::{self, Document, FrameUnit};
 use lince_scene::ids::SlotId;
 use std::collections::HashMap;
 
-/// The key of a document's root frame.
 pub const ROOT_KEY: FrameKey = FrameKey(0);
-/// How much room a frame's reach leaves around what it holds.
 const REACH_MARGIN: f64 = 1.25;
 
-/// A placement's frame key: its slot's 16 bytes folded to 8.
 pub fn key(slot: SlotId) -> FrameKey {
     let bits = slot.0.0;
     FrameKey((bits as u64) ^ ((bits >> 64) as u64))
 }
 
-/// The world's form of a declared unit: the same exact decimal and the same binary value, so a
-/// unit is rounded once, in the document.
 pub fn unit(declared: FrameUnit) -> Unit {
     let d: doc::Decimal = declared.metres;
     Unit {
@@ -40,19 +23,14 @@ pub fn unit(declared: FrameUnit) -> Unit {
     }
 }
 
-/// A distance between two points, measured in one frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Measured {
-    /// In the measuring frame's units.
     pub units: f64,
     pub metres: f64,
-    /// The stated error of the distance, measuring frame's units: both points' budgets.
     pub budget: f64,
-    /// The longer of the two points' paths into the measuring frame.
     pub levels: usize,
 }
 
-/// A document's frames: the forest, its root, and each placement's frame.
 #[derive(Clone, Debug)]
 pub struct DocFrames {
     pub frames: Frames,
@@ -61,7 +39,6 @@ pub struct DocFrames {
 }
 
 impl DocFrames {
-    /// The frames of `doc`. A placement whose frame parent is not placed is left out.
     pub fn of(doc: &Document) -> DocFrames {
         let mut frames = Frames::new();
         let root = frames.add(
@@ -136,12 +113,10 @@ impl DocFrames {
         }
     }
 
-    /// The frame of placement `slot`.
     pub fn frame(&self, slot: SlotId) -> Option<FrameId> {
         self.slots.get(&slot).copied()
     }
 
-    /// The frame of `slot`, or the root for `None`.
     pub fn frame_or_root(&self, slot: Option<SlotId>) -> Option<FrameId> {
         match slot {
             None => Some(self.root),
@@ -149,8 +124,6 @@ impl DocFrames {
         }
     }
 
-    /// The distance between the origins of frames `a` and `b`, measured in frame `within`, with
-    /// its stated error. Past [`super::frame::MAX_LEVELS`] levels it reports the limit.
     pub fn measure(&self, a: FrameId, b: FrameId, within: FrameId) -> Result<Measured, PathError> {
         let at = |frame| Point {
             frame,

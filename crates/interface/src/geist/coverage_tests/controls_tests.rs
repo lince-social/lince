@@ -1,5 +1,3 @@
-//! Drive the Content handler selected by a discovered part. Only events
-//! received by the mounted callbacks or actual field state count here.
 use super::*;
 use lince_content::{drag::{DragEnd,DragOffer},held::Held,rows::Action,vocab::Lod};
 use lince_controls::look;

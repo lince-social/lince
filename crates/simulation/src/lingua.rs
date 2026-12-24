@@ -117,11 +117,6 @@ pub(crate) async fn import(
     })
 }
 
-/// Removes this run's directory from the source addresses the engine remembered for the
-/// imported Records. The engine keeps the absolute address of each working copy, which lies
-/// inside the run's directory, so a replay importing from another directory reached another
-/// state. The address keeps the copy's place in the run:
-/// `file:///working/<cell>.lingua/0000.lingua#<uid>`.
 async fn run_independent_sources(engine: &engine::Engine, working: &Path) -> Result<()> {
     let folder = working
         .file_name()

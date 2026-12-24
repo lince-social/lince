@@ -1,5 +1,3 @@
-//! Karma occurrences, program runs, and control state.
-
 use serde_json::{Value, json};
 use store::{
     karma::{occurrences, runs, states},

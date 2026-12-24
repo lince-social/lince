@@ -1,4 +1,3 @@
-//! Spatial shader stage settings and wire types.
 // non-lean-yet
 
 use serde::{Deserialize, Serialize};

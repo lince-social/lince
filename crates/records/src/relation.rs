@@ -1,34 +1,17 @@
-//! The relation Castle's colour rules (RL35–RL54): rules that recolour a relation view's cards and
-//! link arrows from Record data. Plain data and pure functions: the rule model as an Area saves it
-//! (JSON), its checks before "Apply color rules" (RL63), what a new rule and a new condition start
-//! with (RL58, RL60), and the evaluation — top to bottom, the first matching rule per colour wins
-//! (RL47–RL48) — over the backend's rows as JSON, so quantities compare exactly as decimals
-//! (RL40) and never through a float.
-//!
-//! The relation view itself (members, the graph layout, an arrow per link between two members) is
-//! `lince_components::protein`'s; the store's "Relation Castle" is the Program's
-//! (`records::relation_area`). The rules' editor, the run that reads their inputs and the colours
-//! they give the cards and arrows are [`crate::rules`]'s.
-
 use serde_json::{Value, json};
 use std::cmp::Ordering;
 
-/// Rules per Area, conditions per rule (RL35, RL36).
 pub const RULES_MAX: usize = 128;
 pub const CONDITIONS_MAX: usize = 32;
-/// A name, a concept or a unit holds at most this many bytes (RL35, RL46); a number this many
-/// characters (RL40).
 pub const TEXT_MAX: usize = 128;
 pub const NUMBER_MAX: usize = 64;
 
-/// The editor's sentences (RL48, RL63).
 pub const ORDER_NOTE: &str = "Rules run top to bottom. The first match for each color wins; unmatched colors use the underlying style.";
 pub const READY: &str = "Ready to apply. Matching colors update with Record data and theme tokens.";
 pub const INCOMPLETE: &str = "Some rules are incomplete or have invalid quantities or ranges.";
 pub const REFUSED: &str =
     "Check quantities, range endpoints, units and color choices before applying.";
 
-/// The theme colours a rule may name, in the dropdown's order (RL38).
 pub const TOKENS: [&str; 19] = [
     "Panel background",
     "Interface text and icons",
@@ -51,8 +34,6 @@ pub const TOKENS: [&str; 19] = [
     "Controls corner color",
 ];
 
-/// A decimal number compared exactly, digit by digit (RL40: 9007199254740993.125 is told apart
-/// from 9007199254740993.126).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decimal {
     negative: bool,
@@ -61,8 +42,6 @@ pub struct Decimal {
 }
 
 impl Decimal {
-    /// A number of at most [`NUMBER_MAX`] characters, spaces around it ignored: an optional sign,
-    /// digits, an optional fraction.
     pub fn parse(text: &str) -> Option<Decimal> {
         if text.len() > NUMBER_MAX {
             return None;
@@ -90,8 +69,6 @@ impl Decimal {
     }
 }
 
-/// Parsed numbers are in one form (no leading or trailing zeros, no negative zero), so equal
-/// values are equal structures and the order is the numbers' own.
 impl Ord for Decimal {
     fn cmp(&self, other: &Decimal) -> Ordering {
         let size = self
@@ -115,7 +92,6 @@ impl PartialOrd for Decimal {
     }
 }
 
-/// What a rule colours (RL35).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Target {
     #[default]
@@ -123,7 +99,6 @@ pub enum Target {
     Link,
 }
 
-/// Whose data a condition reads: the card's Record, or an end of the link (RL39).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Side {
     #[default]
@@ -132,7 +107,6 @@ pub enum Side {
     Destination,
 }
 
-/// "Outgoing", "Incoming", "Either direction" (RL41).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Direction {
     Outgoing,
@@ -141,7 +115,6 @@ pub enum Direction {
     Either,
 }
 
-/// "Any unit", "Unitless only", "Specific unit" (RL45).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Unit {
     #[default]
@@ -150,7 +123,6 @@ pub enum Unit {
     Exact(String),
 }
 
-/// The comparisons, in the dropdown's order (RL40).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Operator {
     Equal,
@@ -199,8 +171,6 @@ impl Operator {
     }
 }
 
-/// A quantity comparison (RL40): a new one is "At least" 0, with To 10 and both ends included
-/// (RL60).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Comparison {
     pub operator: Operator,
@@ -233,7 +203,6 @@ impl Comparison {
         (lower, upper)
     }
 
-    /// A number; for "Between", "From" below "To", or equal with both ends included (RL40).
     pub fn valid(&self) -> bool {
         let (lower, upper) = self.bounds();
         lower.is_some_and(|lower| {
@@ -245,8 +214,6 @@ impl Comparison {
         })
     }
 
-    /// Whether `value` — a decimal as text — matches; anything else never does, not even "Does
-    /// not equal" (RL39).
     pub fn matches(&self, value: &Value) -> bool {
         let Some(value) = value.as_str().and_then(Decimal::parse) else {
             return false;
@@ -271,16 +238,13 @@ impl Comparison {
     }
 }
 
-/// A condition of a rule (RL39–RL45).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Condition {
-    /// "Record quantity".
     Quantity {
         record: Side,
         comparison: Comparison,
         unit: Unit,
     },
-    /// "Record assertion or link".
     Assertion {
         record: Side,
         predicate: String,
@@ -290,7 +254,6 @@ pub enum Condition {
         quantity: Option<Comparison>,
         unit: Unit,
     },
-    /// "This link's assertion" (link rules only).
     Link {
         predicate: String,
         family: bool,
@@ -299,18 +262,14 @@ pub enum Condition {
     },
 }
 
-/// A colour a rule sets (RL37): a theme colour by its place in [`TOKENS`], or a specific one
-/// (red, green, blue, opacity).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Colour {
     Token(u8),
     Specific([u8; 4]),
 }
 
-/// "Specific color" starts here (RL61).
 pub const SPECIFIC_START: Colour = Colour::Specific([0x63, 0x66, 0xF1, 0xFF]);
 
-/// The colours a rule sets, or those that won for a card or a link (RL37, RL48).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Colours {
     pub background: Option<Colour>,
@@ -320,7 +279,6 @@ pub struct Colours {
 }
 
 impl Colours {
-    /// Takes each colour `other` sets that is still unset: the first match wins (RL48).
     fn fill(&mut self, other: &Colours) {
         self.background = self.background.or(other.background);
         self.text = self.text.or(other.text);
@@ -329,7 +287,6 @@ impl Colours {
     }
 }
 
-/// "Match all conditions" or "Match any condition" (RL35).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
@@ -337,7 +294,6 @@ pub enum Mode {
     Any,
 }
 
-/// A colour rule (RL35).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rule {
     pub name: String,
@@ -360,7 +316,6 @@ impl Unit {
         }
     }
 
-    /// No conversion: "kg" never matches "g" (RL45).
     fn matches(&self, entry: &Value) -> bool {
         match self {
             Unit::Any => true,
@@ -375,7 +330,6 @@ impl Unit {
     }
 }
 
-/// Whether `assertion` is of the concept named, with the quantity and unit asked (RL42, RL44).
 fn assertion_matches(
     assertion: &Value,
     predicate: &str,
@@ -402,8 +356,6 @@ fn assertion_matches(
 }
 
 impl Condition {
-    /// A new condition (RL60): "Record quantity", "At least" 0, of the card's Record or, in a link
-    /// rule, the source Record.
     pub fn new(target: Target) -> Condition {
         Condition::Quantity {
             record: if target == Target::Card {
@@ -416,7 +368,6 @@ impl Condition {
         }
     }
 
-    /// Whether it may be applied in a rule of `target` (RL39–RL46).
     pub fn valid(&self, target: Target) -> bool {
         let side = |s: Side| (target == Target::Card) == (s == Side::Record);
         match self {
@@ -493,8 +444,6 @@ impl Condition {
 }
 
 impl Rule {
-    /// A new card rule (RL58): "Card color", on, one "Record quantity" condition, background
-    /// "Warning".
     pub fn card() -> Rule {
         Rule {
             name: "Card color".into(),
@@ -509,8 +458,6 @@ impl Rule {
         }
     }
 
-    /// A new link rule (RL58): "Link color", on, one "This link's assertion" condition for "*",
-    /// colour "Accent and focus".
     pub fn link() -> Rule {
         let any = Condition::Link {
             predicate: "*".into(),
@@ -531,8 +478,6 @@ impl Rule {
         }
     }
 
-    /// Whether it may be applied (RL35, RL37): a name, at most 32 valid conditions, and at least
-    /// one colour of its target.
     pub fn valid(&self) -> bool {
         let coloured = match self.target {
             Target::Card => {
@@ -560,15 +505,10 @@ impl Rule {
     }
 }
 
-/// Whether a set of rules may be applied (RL36, RL64); the status line says which (RL63).
 pub fn valid(rules: &[Rule]) -> bool {
     rules.len() <= RULES_MAX && rules.iter().all(Rule::valid)
 }
 
-/// The colours the rules give a card (`link` none: the card's Record in `record`) or a link (its
-/// assertion in `link`, its ends' Records in `source` and `destination`): only rules that are on
-/// and aimed at the target count, top to bottom; a rule without conditions always matches; for
-/// each colour the first matching rule that sets it wins (RL47–RL48).
 pub fn evaluate(
     rules: &[Rule],
     target: Target,
@@ -596,8 +536,6 @@ pub fn evaluate(
     colours
 }
 
-/// The concept families the rules name (RL12): the texts of family conditions, trimmed, each
-/// once, "*" left out; at most 128.
 pub fn families(rules: &[Rule]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for c in rules.iter().flat_map(|r| r.conditions.iter()) {
@@ -771,7 +709,6 @@ fn condition_of(v: &Value) -> Option<Condition> {
     })
 }
 
-/// The rules as an Area's settings keep them (RL70): JSON text.
 pub fn to_json(rules: &[Rule]) -> String {
     let rules: Vec<Value> = rules
         .iter()
@@ -786,8 +723,6 @@ pub fn to_json(rules: &[Rule]) -> String {
     Value::Array(rules).to_string()
 }
 
-/// The rules of saved settings; `None` when they cannot be read or may not be applied (RL71: such
-/// an Area's rules are left out).
 pub fn from_json(text: &str) -> Option<Vec<Rule>> {
     let v: Value = serde_json::from_str(text).ok()?;
     let mut rules = Vec::new();

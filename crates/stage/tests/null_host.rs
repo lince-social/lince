@@ -1,10 +1,3 @@
-//! The Stage and a Content thread together with no GPU (DECISIONS.md D-60): the null host.
-//!
-//! Runs everywhere, device or not. What it shows: transactions are applied, demand reaches
-//! Content, labels are drawn (as prims read back from the plain arena), frames are composed at
-//! virtual vblanks and complete, a key re-encodes one label through a partial frame, the free ring
-//! returns what the replaced chunk used, and an idle scene composes nothing.
-
 use lince_stage::harness::{NullStageConfig, spawn_null};
 use lince_stage::proof::{HostChoice, Rig, RigConfig};
 use lince_stage::scene::types::{Kind, premul_rgba8};

@@ -1,4 +1,3 @@
-//! Read KiCad's versioned JSON ERC report. Missing lists must never look like zero findings.
 use std::{collections::BTreeSet, path::Path};
 
 use serde::Deserialize;
@@ -52,8 +51,6 @@ fn field(value: &str, max: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// Each line identifies the sheet and all the objects KiCad named in one finding.
-/// Retain the original JSON as evidence alongside these bounded messages.
 pub fn read_erc(bytes: &[u8], limits: ReadLimits) -> Result<Vec<String>, String> {
     if bytes.len() > limits.max_bytes {
         return Err("Electrical report exceeds the byte limit".into());

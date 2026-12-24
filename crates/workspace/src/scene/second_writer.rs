@@ -1,15 +1,3 @@
-//! "Second writer", under "Accepted edits and measurements" of the Scene document inspector
-//! (stage 005d's laboratory showcase): two writers start from the same revision of the bracket
-//! assembly on the one store, each with a draft of moves no one else sees yet. Published, a move
-//! is accepted when what it read is unchanged: moves of different Brackets both land, and moves
-//! of the same Bracket give one accepted move and one conflict, kept in its draft and shown in
-//! the conflict view beside the move that changed what it read. The second writer can lose its
-//! authority: its moves wait in its saved draft and apply on reconnecting when nothing they read
-//! changed. Every accepted move reaches a subscriber as one change set that updates one row.
-//!
-//! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
-//! the Program's ([`View`]); the buttons send an [`Action`].
-
 use super::{Command, Cx};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -25,7 +13,6 @@ pub const DISCONNECT: &str = "Disconnect the second writer";
 pub const RECONNECT: &str = "Reconnect the second writer";
 pub const DISCARD: &str = "Discard kept drafts";
 pub const CONFLICTS: &str = "Conflict view";
-/// The placements each side moves, as the bracket assembly names them.
 pub const BRACKETS: [&str; 2] = ["Bracket assembly 1", "Bracket assembly 2"];
 
 pub const OPENED: &str = "Two writers start from one revision; edits that do not touch both land.";
@@ -38,15 +25,15 @@ pub const ALREADY_CONNECTED: &str = "The second writer is connected.";
 pub const DISCARDED: &str = "Discarded the kept drafts.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
-/// One of the two writers.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
+#[schemars(description = "One of the two writers.")]
 #[serde(rename_all = "kebab-case")]
 pub enum Writer {
-    /// The local operator.
+    #[schemars(description = "The local operator.")]
     This,
-    /// Another writer of the same document.
+    #[schemars(description = "Another writer of the same document.")]
     Second,
 }
 
@@ -59,7 +46,6 @@ impl Writer {
     }
 }
 
-/// A move button: "{side}: move Bracket assembly {n}".
 pub fn move_caption(writer: Writer, placement: usize) -> String {
     format!(
         "{}: move {}",
@@ -71,7 +57,6 @@ pub fn move_caption(writer: Writer, placement: usize) -> String {
     )
 }
 
-/// "{side} queued a move of Bracket assembly {n}. Nothing is published yet."
 pub fn queued(writer: Writer, placement: usize) -> String {
     format!(
         "{} queued a move of {}. Nothing is published yet.",
@@ -87,8 +72,6 @@ fn moves(n: usize) -> String {
     format!("{n} {}", if n == 1 { "move" } else { "moves" })
 }
 
-/// "Published: {n} moves accepted, {k} conflicts kept." with "no conflict" when none, and the
-/// note that the second writer's draft waits when it does.
 pub fn published(accepted: usize, kept: usize, waiting: bool) -> String {
     let kept = match kept {
         0 => "no conflict".to_string(),
@@ -102,7 +85,6 @@ pub fn published(accepted: usize, kept: usize, waiting: bool) -> String {
     out
 }
 
-/// "Reconnected the second writer's saved draft: {n} moves accepted, {k} conflicts kept."
 pub fn reconnected(accepted: usize, kept: usize) -> String {
     let kept = match kept {
         0 => "no conflict".to_string(),
@@ -115,45 +97,32 @@ pub fn reconnected(accepted: usize, kept: usize) -> String {
     )
 }
 
-/// The store both writers publish to.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
-    /// Twelve digits of its revision.
     pub revision: Arc<str>,
-    /// Edits in its log.
     pub entries: u64,
-    /// Each Bracket's X in metres, as the store holds it.
     pub xs: [Arc<str>; 2],
-    /// Change sets a subscriber received, and the rows it updated with them.
     pub change_sets: usize,
     pub rows_updated: usize,
 }
 
-/// One writer's draft.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Side {
     pub writer: Writer,
-    /// Unpublished moves.
     pub queued: usize,
-    /// The log position its held root is at.
     pub base: u64,
-    /// It cannot reach the authority.
     pub offline: bool,
 }
 
-/// A kept conflict, as the conflict view shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Kept {
     pub writer: Writer,
-    /// What the kept move does: "move of Bracket assembly 1 to 0.2 m".
     pub what: Arc<str>,
-    /// Where it read what changed, and the entry that changed it, by whom.
     pub read: u64,
     pub by: u64,
     pub by_writer: Writer,
 }
 
-/// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
@@ -161,8 +130,8 @@ pub struct View {
     pub kept: Vec<Kept>,
 }
 
-/// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(description = "What the user asked of the section.")]
 #[serde(
     tag = "op",
     content = "args",
@@ -170,21 +139,26 @@ pub struct View {
     deny_unknown_fields
 )]
 pub enum Action {
-    /// A new store of the bracket assembly, both writers holding its revision.
+    #[schemars(
+        description = "A new store of the bracket assembly, both writers holding its revision."
+    )]
     Open,
-    /// Queues a move of a Bracket (0 or 1) in a writer's draft.
+    #[schemars(description = "Queues a move of a Bracket (0 or 1) in a writer's draft.")]
     Move { writer: Writer, placement: usize },
-    /// Publishes both drafts; the second writer's waits while it is disconnected.
+    #[schemars(
+        description = "Publishes both drafts; the second writer's waits while it is disconnected."
+    )]
     Publish,
-    /// The second writer loses its authority: its draft is saved and waits.
+    #[schemars(
+        description = "The second writer loses its authority: its draft is saved and waits."
+    )]
     Disconnect,
-    /// The second writer reads its saved draft back and publishes it.
+    #[schemars(description = "The second writer reads its saved draft back and publishes it.")]
     Reconnect,
-    /// Drops the kept conflicts of both drafts.
+    #[schemars(description = "Drops the kept conflicts of both drafts.")]
     DiscardKept,
 }
 
-/// "Second writer store: revision {r} · {n} entries · X {a} m and {b} m".
 pub fn store_line(s: &Store) -> String {
     format!(
         "Second writer store: revision {} · {} {} · X {} m and {} m",
@@ -196,7 +170,6 @@ pub fn store_line(s: &Store) -> String {
     )
 }
 
-/// "Change sets received: {n} · rows updated: {m}".
 pub fn subscriber_line(s: &Store) -> String {
     format!(
         "Change sets received: {} · rows updated: {}",
@@ -204,7 +177,6 @@ pub fn subscriber_line(s: &Store) -> String {
     )
 }
 
-/// "{side}: {n} unpublished moves from entry {base}" and ", offline" when it is.
 pub fn side_line(s: &Side) -> String {
     format!(
         "{}: {} unpublished from entry {}{}",
@@ -215,7 +187,6 @@ pub fn side_line(s: &Side) -> String {
     )
 }
 
-/// "Kept draft · {side} · {what} · read at entry {read}, changed by entry {by} ({side})".
 pub fn kept_line(k: &Kept) -> String {
     format!(
         "Kept draft · {} · {} · read at entry {}, changed by entry {} ({})",
@@ -227,7 +198,6 @@ pub fn kept_line(k: &Kept) -> String {
     )
 }
 
-/// Builds the section under `page`: one button while closed.
 pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     let st = cx.st;
     let said = cx.clone();

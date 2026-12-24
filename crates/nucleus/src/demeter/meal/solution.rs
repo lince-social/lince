@@ -1,4 +1,3 @@
-//! Solves a meal plan and prepares its daily and shopping summaries.
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};
 
 use chrono::Days;
@@ -7,12 +6,6 @@ use super::{DaySummary, Input, Outcome, Shopping, SourceKind, date, fingerprint}
 use crate::optimization::{self, Options, Status};
 
 impl Input {
-    /// Solves this meal plan and totals its daily nutrients and shopping requirements.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid plan inputs or when a solved plan cannot
-    /// be summarized within the supported date and package limits.
     pub fn solve(&self, options: Options, cancelled: &AtomicBool) -> Result<Outcome, String> {
         let compiled = self.compile()?;
         let solution = optimization::solve(&compiled.model, options, cancelled);

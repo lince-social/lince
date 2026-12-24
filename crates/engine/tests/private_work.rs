@@ -289,8 +289,6 @@ fn materialized_occurrence_links_are_typed_and_validated() {
     );
 }
 
-/// The habit import mints `rule_` Rule uids (`file_sync/lingua/habits.rs`); a link to one of
-/// its occurrences is as valid as a link to an editor's `rec_` Rule. A Record uid is not a Rule.
 #[test]
 fn occurrence_links_accept_a_habit_rule_uid() {
     let record = nucleus::karma::TypedUid::new(

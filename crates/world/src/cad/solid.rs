@@ -1,28 +1,3 @@
-//! The solid geometry of a part, independent of any kernel (Ailuros 04, "Build solids by
-//! extrusion, revolution, Boolean operations, drilling, rounding, shelling and patterns. Support
-//! several bodies, named datums and sections.").
-//!
-//! [`super::history`] stays the design authority: its ordered features, named dimensions and
-//! persistent references decide *what* the part is. A rebuild lowers every live feature into one
-//! [`Program`] ([`super::history::Built::program`]): plain geometry with every parameter resolved,
-//! every profile closed and every face chosen by a point and a normal, never by a kernel's own
-//! face index. A kernel evaluates the program in a confined worker under the one method
-//! [`METHOD`] and answers an [`Evaluation`]; whichever kernel stands behind that method, the
-//! program and the answer are these types, so the kernel can change without the part changing.
-//!
-//! - **Profiles** ([`region_of`]) are the closed outlines of a drawing ([`super::sketch`]): its
-//!   lines, arcs and circles joined end to end into loops, the largest the outline and the others
-//!   holes in it. An open end, a branch, a crossing or a hole outside the outline is refused by
-//!   name.
-//! - **Bodies** are keyed by the feature that made them. A Boolean consumes its two bodies and
-//!   makes one; every other body stays, so a part may hold several.
-//! - **Sections** cut every live body at the end of the program, each by a plane.
-//! - **Exact plane measures** ([`Loop::moments`], [`Region::area`], [`Region::centroid`]) are the
-//!   area and first moments of a profile by Green's theorem over its exact lines and arcs, with no
-//!   tessellation.
-//!
-//! Lengths are millimetres, angles in a [`Step`] degrees, angles in a [`Segment`] radians.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::TAU;
 
@@ -30,27 +5,14 @@ use serde::{Deserialize, Serialize};
 
 use super::sketch::{Analysis, Curve, Drawing, SNAP_MM};
 
-/// The one worker method that evaluates a [`Program`]: input the program's JSON, answer an
-/// [`Evaluation`]'s JSON.
 pub const METHOD: &str = "cad.solids/1";
-/// The encoding of a [`Program`] and of its [`Evaluation`].
 pub const SCHEMA: &str = "ailuros.solids/1";
-/// The most steps one program may hold: a history holds at most this many features, and a
-/// pattern places at most 64 copies.
 pub const MAX_STEPS: usize = 8192;
-/// The most segments one region may hold.
 pub const MAX_SEGMENTS: usize = 1024;
-/// The most sections one program may cut.
 pub const MAX_SECTIONS: usize = 64;
-/// The model precision a kernel is asked to keep, mm: 04's absolute coordinate limit. It is not
-/// a manufacturing tolerance.
 pub const TOLERANCE_MM: f64 = 0.001;
-/// The largest coordinate a program may name, mm (100 m).
 pub const MAX_MM: f64 = 1e5;
 
-/// A plane with its own axes: points of a drawing are `origin + u x + v y`. `normal` is the
-/// plane's normal for a datum or a drawing (`x × y`), and the outward normal for the cap of a
-/// body, which may be `−(x × y)`: a cap keeps the axes of the drawing it was extruded from.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
@@ -61,7 +23,6 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// The part's base plane, z = 0.
     pub const BASE: Frame = Frame {
         origin: [0., 0., 0.],
         x: [1., 0., 0.],
@@ -69,7 +30,6 @@ impl Frame {
         normal: [0., 0., 1.],
     };
 
-    /// The base plane raised to `z`.
     pub fn at_height(z: f64) -> Frame {
         Frame {
             origin: [0., 0., z],
@@ -77,9 +37,6 @@ impl Frame {
         }
     }
 
-    /// A datum plane through `origin`, tilted `tilt_deg` about the part's x axis and then turned
-    /// `turn_deg` about its z axis: `R = Rz(turn) · Rx(tilt)` applied to the base plane's axes.
-    /// A tilt of 90° stands the plane upright, its y axis along the part's z axis.
     pub fn rotated(origin: [f64; 3], tilt_deg: f64, turn_deg: f64) -> Frame {
         let (sa, ca) = tilt_deg.to_radians().sin_cos();
         let (st, ct) = turn_deg.to_radians().sin_cos();
@@ -91,23 +48,19 @@ impl Frame {
         }
     }
 
-    /// The point `local` of the plane, in the part's frame.
     pub fn point(&self, local: [f64; 2]) -> [f64; 3] {
         std::array::from_fn(|i| self.origin[i] + local[0] * self.x[i] + local[1] * self.y[i])
     }
 
-    /// `p` in this frame's coordinates: along `x`, along `y`, and along `normal`.
     pub fn local(&self, p: [f64; 3]) -> [f64; 3] {
         let d = sub3(p, self.origin);
         [dot3(d, self.x), dot3(d, self.y), dot3(d, self.normal)]
     }
 
-    /// A direction of the part in this frame's coordinates.
     pub fn local_direction(&self, d: [f64; 3]) -> [f64; 3] {
         [dot3(d, self.x), dot3(d, self.y), dot3(d, self.normal)]
     }
 
-    /// This plane moved `distance` along its normal.
     pub fn offset(&self, distance: f64) -> Frame {
         Frame {
             origin: std::array::from_fn(|i| self.origin[i] + distance * self.normal[i]),
@@ -115,7 +68,6 @@ impl Frame {
         }
     }
 
-    /// Whether this is a plane parallel to the base with the base's own axes.
     pub fn horizontal(&self) -> bool {
         let near =
             |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(p, q)| (p - q).abs() <= 1e-12);
@@ -124,8 +76,6 @@ impl Frame {
             && near(self.normal, [0., 0., 1.])
     }
 
-    /// Refuses a frame that is not finite, whose axes are not unit and square, or whose normal is
-    /// not across both axes.
     pub fn check(&self) -> Result<(), String> {
         let all = [self.origin, self.x, self.y, self.normal];
         if all.iter().flatten().any(|v| !v.is_finite())
@@ -146,7 +96,6 @@ impl Frame {
     }
 }
 
-/// A datum axis: a point on it and its unit direction, in the part's frame.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Axis {
@@ -154,7 +103,6 @@ pub struct Axis {
     pub direction: [f64; 3],
 }
 
-/// One piece of a profile's outline, in its plane's coordinates.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Segment {
@@ -162,8 +110,6 @@ pub enum Segment {
         from: [f64; 2],
         to: [f64; 2],
     },
-    /// The round piece about `centre` from the angle `start_rad`, sweeping `sweep_rad`
-    /// (counter-clockwise when positive). A whole circle sweeps ±2π.
     Arc {
         centre: [f64; 2],
         radius: f64,
@@ -197,7 +143,6 @@ impl Segment {
         }
     }
 
-    /// The same piece run the other way.
     pub fn reversed(&self) -> Segment {
         match *self {
             Segment::Line { from, to } => Segment::Line { from: to, to: from },
@@ -215,7 +160,6 @@ impl Segment {
         }
     }
 
-    /// The point halfway along it.
     pub fn midpoint(&self) -> [f64; 2] {
         match *self {
             Segment::Line { from, to } => [(from[0] + to[0]) / 2., (from[1] + to[1]) / 2.],
@@ -228,7 +172,6 @@ impl Segment {
         }
     }
 
-    /// The same piece scaled `f` times about the plane's origin.
     pub fn scaled(&self, f: f64) -> Segment {
         match *self {
             Segment::Line { from, to } => Segment::Line {
@@ -249,7 +192,6 @@ impl Segment {
         }
     }
 
-    /// Its length, mm.
     pub fn length(&self) -> f64 {
         match *self {
             Segment::Line { from, to } => (to[0] - from[0]).hypot(to[1] - from[1]),
@@ -259,8 +201,6 @@ impl Segment {
         }
     }
 
-    /// This piece's share of the enclosed area and of its first moments `∫∫x dA`, `∫∫y dA`, by
-    /// Green's theorem along the direction it runs: exact for lines and arcs.
     pub fn moments(&self) -> [f64; 3] {
         match *self {
             Segment::Line { from: a, to: b } => [
@@ -295,8 +235,6 @@ impl Segment {
         }
     }
 
-    /// The least and greatest signed distance of this piece from the line through `origin`
-    /// along the unit `direction` (positive on its left), exact for arcs.
     fn distance_range(&self, origin: [f64; 2], direction: [f64; 2]) -> [f64; 2] {
         let d = |q: [f64; 2]| direction[0] * (q[1] - origin[1]) - direction[1] * (q[0] - origin[0]);
         let (a, b) = (d(self.start()), d(self.end()));
@@ -320,8 +258,6 @@ impl Segment {
         range
     }
 
-    /// Points along the piece, ends included: a line's two ends, an arc every `TAU / 64` at
-    /// least four times.
     fn samples(&self) -> Vec<[f64; 2]> {
         match *self {
             Segment::Line { from, to } => vec![from, to],
@@ -361,8 +297,6 @@ impl Segment {
     }
 }
 
-/// A closed outline: each segment starts where the one before it ends, and the last ends where
-/// the first starts.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Loop {
@@ -370,8 +304,6 @@ pub struct Loop {
 }
 
 impl Loop {
-    /// The enclosed area and the first moments `[A, ∫∫x dA, ∫∫y dA]`, positive for a
-    /// counter-clockwise loop.
     pub fn moments(&self) -> [f64; 3] {
         self.segments.iter().fold([0.; 3], |acc, s| {
             let m = s.moments();
@@ -379,19 +311,16 @@ impl Loop {
         })
     }
 
-    /// The signed enclosed area, mm²: positive counter-clockwise.
     pub fn area(&self) -> f64 {
         self.moments()[0]
     }
 
-    /// The same outline run the other way.
     pub fn reversed(&self) -> Loop {
         Loop {
             segments: self.segments.iter().rev().map(Segment::reversed).collect(),
         }
     }
 
-    /// Whether each segment starts where the one before it ends, within [`SNAP_MM`].
     pub fn closed(&self) -> bool {
         let n = self.segments.len();
         n > 0
@@ -401,7 +330,6 @@ impl Loop {
             })
     }
 
-    /// Sample the loop in order for a drawing. Dimensions still use the analytic segments.
     pub fn polyline(&self) -> Vec<[f64; 2]> {
         let mut out = Vec::new();
         for s in &self.segments {
@@ -413,7 +341,6 @@ impl Loop {
     }
 }
 
-/// A profile: one counter-clockwise outline and the clockwise holes inside it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Region {
@@ -422,18 +349,14 @@ pub struct Region {
 }
 
 impl Region {
-    /// Whether `p` lies inside the outline and in none of its holes, the arcs taken as their
-    /// sampled polylines.
     pub fn contains(&self, p: [f64; 2]) -> bool {
         inside(&self.outer.polyline(), p) && !self.holes.iter().any(|h| inside(&h.polyline(), p))
     }
 
-    /// A `width × depth` rectangle centred on the plane's origin.
     pub fn rectangle(width: f64, depth: f64) -> Region {
         Region::rectangle_at([0., 0.], width, depth)
     }
 
-    /// A `width × depth` rectangle centred on `centre`.
     pub fn rectangle_at(centre: [f64; 2], width: f64, depth: f64) -> Region {
         let (hx, hy) = (width / 2., depth / 2.);
         let corners = [
@@ -455,7 +378,6 @@ impl Region {
         }
     }
 
-    /// The same region scaled `f` times about the plane's origin.
     pub fn scaled(&self, f: f64) -> Region {
         let scale = |l: &Loop| Loop {
             segments: l.segments.iter().map(|s| s.scaled(f)).collect(),
@@ -466,7 +388,6 @@ impl Region {
         }
     }
 
-    /// `[A, ∫∫x dA, ∫∫y dA]` of the outline less its holes.
     pub fn moments(&self) -> [f64; 3] {
         self.holes.iter().fold(self.outer.moments(), |acc, h| {
             let m = h.moments();
@@ -474,19 +395,15 @@ impl Region {
         })
     }
 
-    /// The area, mm².
     pub fn area(&self) -> f64 {
         self.moments()[0]
     }
 
-    /// The centroid in the plane's coordinates.
     pub fn centroid(&self) -> [f64; 2] {
         let [a, mx, my] = self.moments();
         [mx / a, my / a]
     }
 
-    /// The least and greatest signed distance of the region from the line through `origin`
-    /// along the unit `direction`, positive on its left.
     pub fn distance_range(&self, origin: [f64; 2], direction: [f64; 2]) -> [f64; 2] {
         self.outer
             .segments
@@ -497,8 +414,6 @@ impl Region {
             })
     }
 
-    /// Refuses a region whose loops are not closed, run the wrong way, cross one another or
-    /// leave the outline, or that encloses no area.
     pub fn check(&self) -> Result<(), String> {
         let count = self.outer.segments.len()
             + self.holes.iter().map(|h| h.segments.len()).sum::<usize>();
@@ -541,10 +456,6 @@ impl Region {
     }
 }
 
-/// The closed profile of `drawing` at the solution `analysis`: every curve but `leave_out`
-/// joined end to end into loops. The loop of largest area is the outline, run counter-clockwise;
-/// every other loop is a hole in it, run clockwise. Refused by name when an outline is open,
-/// branches, crosses itself or another loop, or when a loop lies outside the outline.
 pub fn region_of(
     drawing: &Drawing,
     analysis: &Analysis,
@@ -676,7 +587,6 @@ pub fn region_of(
     Ok(region)
 }
 
-/// How a Boolean combines its two bodies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BooleanOp {
@@ -685,13 +595,9 @@ pub enum BooleanOp {
     Intersect,
 }
 
-/// One step of a [`Program`], every value resolved. A body is named by its key; a face or an
-/// edge by a point on it (and a face also by its outward normal), never by a kernel's index.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum Step {
-    /// A new body: `region` on `frame` swept `height_mm` along the frame's normal, its section
-    /// scaled about the frame's origin linearly from 1 at the frame to `top_scale` at the top.
     Extrude {
         body: String,
         frame: Frame,
@@ -699,10 +605,6 @@ pub enum Step {
         height_mm: f64,
         top_scale: f64,
     },
-    /// A new body: `region` on `frame` turned `angle_deg` by the right-hand rule about the axis
-    /// through `axis_origin` along `axis_direction`, both in the frame's coordinates: a region on
-    /// the axis' left (towards the frame's `x × y` side of it) starts moving along `x × y`. The
-    /// region lies wholly on one side of the axis.
     Revolve {
         body: String,
         frame: Frame,
@@ -711,16 +613,12 @@ pub enum Step {
         axis_direction: [f64; 2],
         angle_deg: f64,
     },
-    /// `target` combined with `tool`; both are consumed and `body` holds the result. `body` may
-    /// be `target`'s own key: the body keeps its name.
     Boolean {
         body: String,
         operation: BooleanOp,
         target: String,
         tool: String,
     },
-    /// A round hole into `body` from `origin` along the unit `direction`, `depth_mm` deep or
-    /// through every material it meets when `None`.
     Hole {
         body: String,
         origin: [f64; 3],
@@ -728,30 +626,22 @@ pub enum Step {
         diameter_mm: f64,
         depth_mm: Option<f64>,
     },
-    /// The edge of `body` through `edge_point` rounded to `radius_mm`.
     Fillet {
         body: String,
         edge_point: [f64; 3],
         radius_mm: f64,
     },
-    /// The edge of `body` through `edge_point` broken by a 45° chamfer of `distance_mm`.
     Chamfer {
         body: String,
         edge_point: [f64; 3],
         distance_mm: f64,
     },
-    /// `body` hollowed to walls of `thickness_mm`, open at its face through `face_point` whose
-    /// outward normal is `face_normal`.
     Shell {
         body: String,
         face_point: [f64; 3],
         face_normal: [f64; 3],
         thickness_mm: f64,
     },
-    /// A new body: the one solid of the STEP file `file` (`mechanical/imports/<name>.step`)
-    /// whose SHA-256 is `sha256`, read in the part's frame. The history keeps only the file's
-    /// name and version; the text travels in `step`, attached from the project just before a
-    /// kernel runs ([`Program::attach`]) and never saved in the part.
     Import {
         body: String,
         file: String,
@@ -762,7 +652,6 @@ pub enum Step {
 }
 
 impl Step {
-    /// The body this step makes or changes.
     pub fn body(&self) -> &str {
         match self {
             Step::Extrude { body, .. }
@@ -776,7 +665,6 @@ impl Step {
         }
     }
 
-    /// What the step does, as a builder reads it.
     pub fn word(&self) -> &'static str {
         match self {
             Step::Extrude { .. } => "extrusion",
@@ -802,7 +690,6 @@ impl Step {
     }
 }
 
-/// A plane cutting every live body at the end of a program.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SectionPlane {
@@ -811,7 +698,6 @@ pub struct SectionPlane {
     pub normal: [f64; 3],
 }
 
-/// A part's solid geometry, in the order its features made it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Program {
@@ -819,58 +705,41 @@ pub struct Program {
     pub tolerance_mm: f64,
     pub steps: Vec<Step>,
     pub sections: Vec<SectionPlane>,
-    /// The planar faces whose descendants the kernel reports ([`Evaluation::faces`]); absent
-    /// when none is watched.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<FaceWatch>,
 }
 
-/// The most faces one program may watch.
 pub const MAX_FACES: usize = 256;
 
-/// A planar face a feature or the assembly datum refers to, watched through the whole program:
-/// the kernel answers what it became in `body` at the end ([`FaceMatch`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FaceWatch {
-    /// The reference as the part names it: `3/face:top`.
     pub reference: String,
-    /// The live body that holds the face at the end of the program.
     pub body: String,
-    /// The face's plane as made, its normal pointing out of the body.
     pub frame: Frame,
-    /// Its outline as made, in `frame`'s coordinates: a final face is a descendant when it lies
-    /// on the plane, faces the same way, and a point inside it falls inside this outline.
     pub region: Region,
-    /// The journaled choice: a point on the descendant the builder chose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<[f64; 3]>,
 }
 
-/// One face of a final body descended from a watched face.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Descendant {
-    /// A point inside it, in the part's frame.
     pub point_mm: [f64; 3],
     pub area_mm2: f64,
-    /// Its outer boundary in the watch's frame coordinates, for drawing it.
     pub outline: Vec<[f64; 2]>,
 }
 
-/// What a watched face became: no descendant (removed), one (the same face) or several (split).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FaceMatch {
     pub reference: String,
     pub descendants: Vec<Descendant>,
-    /// The descendant that holds the watch's chosen point, when one was chosen and one does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<usize>,
 }
 
 impl FaceMatch {
-    /// The match in [`crate::cad_history`]'s terms, each descendant by its index.
     pub fn matched(&self) -> crate::cad_history::Match {
         use crate::cad_history::Match;
         match self.descendants.len() {
@@ -898,7 +767,6 @@ impl Program {
         serde_json::to_vec(self).unwrap_or_default()
     }
 
-    /// A program read and checked ([`Program::check`]).
     pub fn from_json(bytes: &[u8]) -> Result<Program, String> {
         let program: Program =
             serde_json::from_slice(bytes).map_err(|e| format!("unreadable solid program: {e}"))?;
@@ -906,7 +774,6 @@ impl Program {
         Ok(program)
     }
 
-    /// The bodies the program leaves, by key: every body made and not consumed by a Boolean.
     pub fn live_bodies(&self) -> Result<BTreeSet<String>, String> {
         let mut live = BTreeSet::new();
         for (i, step) in self.steps.iter().enumerate() {
@@ -947,9 +814,6 @@ impl Program {
         Ok(live)
     }
 
-    /// Refuses a program a kernel must not be asked to run: another schema, too many steps or
-    /// sections, a value that is not finite or not positive where it must be, a direction that
-    /// is not a unit vector, a region that is not closed, or a body used before it exists.
     pub fn check(&self) -> Result<(), String> {
         if self.schema != SCHEMA {
             return Err(format!("expected solid program {SCHEMA}, found {}", self.schema));
@@ -1110,9 +974,6 @@ impl Program {
         Ok(())
     }
 
-    /// Attaches the text of every imported file: `read(file)` gives the bytes the project holds
-    /// for it now and their SHA-256. A file that is gone, or whose bytes are no longer the version
-    /// the part was built on, is refused by name: the builder imports it again to accept it.
     pub fn attach(
         &mut self,
         read: &dyn Fn(&str) -> Option<(Vec<u8>, String)>,
@@ -1140,8 +1001,6 @@ impl Program {
         Ok(())
     }
 
-    /// Refuses a program with an import whose text is not attached: what a kernel checks before
-    /// running it.
     pub fn attached(&self) -> Result<(), String> {
         for step in &self.steps {
             if let Step::Import {
@@ -1154,27 +1013,22 @@ impl Program {
         Ok(())
     }
 
-    /// Whether the program builds on an imported solid.
     pub fn imports(&self) -> bool {
         self.steps.iter().any(|s| matches!(s, Step::Import { .. }))
     }
 }
 
-/// What a kernel measured of one body.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BodyMeasure {
     pub body: String,
     pub volume_mm3: f64,
-    /// The kernel's own bound on its volume error, mm³.
     pub volume_error_mm3: f64,
     pub area_mm2: f64,
     pub centroid_mm: [f64; 3],
-    /// `[[x0, x1], [y0, y1], [z0, z1]]`.
     pub extent_mm: [[f64; 2]; 3],
 }
 
-/// The area of one body cut by one section plane, 0 when the plane misses it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SectionMeasure {
@@ -1183,17 +1037,14 @@ pub struct SectionMeasure {
     pub area_mm2: f64,
 }
 
-/// A kernel's answer to a [`Program`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Evaluation {
     pub schema: String,
-    /// The kernel and its version, as the worker states them.
     pub kernel: String,
     pub version: String,
     pub bodies: Vec<BodyMeasure>,
     pub sections: Vec<SectionMeasure>,
-    /// One answer for each watched face of the program, in its order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<FaceMatch>,
 }
@@ -1203,7 +1054,6 @@ impl Evaluation {
         serde_json::to_vec(self).unwrap_or_default()
     }
 
-    /// An answer read and checked against the program it answers ([`Evaluation::check`]).
     pub fn from_json(bytes: &[u8], program: &Program) -> Result<Evaluation, String> {
         let e: Evaluation =
             serde_json::from_slice(bytes).map_err(|e| format!("unreadable solid evaluation: {e}"))?;
@@ -1211,8 +1061,6 @@ impl Evaluation {
         Ok(e)
     }
 
-    /// Refuses an answer that does not measure every live body of `program` exactly once, with a
-    /// positive finite volume and area, or that leaves out a section of a live body.
     pub fn check(&self, program: &Program) -> Result<(), String> {
         if self.schema != SCHEMA || self.kernel.trim().is_empty() || self.version.trim().is_empty() {
             return Err("the evaluation names no schema, kernel or version".into());
@@ -1300,17 +1148,14 @@ impl Evaluation {
         Ok(())
     }
 
-    /// The answer for the watched face `reference`.
     pub fn face(&self, reference: &str) -> Option<&FaceMatch> {
         self.faces.iter().find(|m| m.reference == reference)
     }
 
-    /// The measure of `body`.
     pub fn body(&self, body: &str) -> Option<&BodyMeasure> {
         self.bodies.iter().find(|b| b.body == body)
     }
 
-    /// The area of `body` cut by `section`.
     pub fn section(&self, section: &str, body: &str) -> Option<f64> {
         self.sections
             .iter()
@@ -1323,7 +1168,6 @@ fn on_circle(c: [f64; 2], r: f64, t: f64) -> [f64; 2] {
     [c[0] + r * t.cos(), c[1] + r * t.sin()]
 }
 
-/// Whether the angle `t` lies on the arc from `start` sweeping `sweep` (either sign).
 fn within(t: f64, start: f64, sweep: f64) -> bool {
     let (from, span) = if sweep >= 0. {
         (start, sweep)
@@ -1333,7 +1177,6 @@ fn within(t: f64, start: f64, sweep: f64) -> bool {
     (t - from).rem_euclid(TAU) <= span + 1e-12
 }
 
-/// Whether `p` lies inside the closed polyline `ring` (even–odd rule).
 fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
     let mut odd = false;
     let n = ring.len();
@@ -1349,8 +1192,6 @@ fn inside(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
     odd
 }
 
-/// Refuses loops that cross themselves or one another: two pieces of different segments meeting
-/// anywhere but at a shared end.
 fn crossings(loops: &[&Loop]) -> Result<(), String> {
     let mut pieces: Vec<(usize, usize, [f64; 2], [f64; 2])> = Vec::new();
     for (l, lp) in loops.iter().enumerate() {
@@ -1380,7 +1221,6 @@ fn crossings(loops: &[&Loop]) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the segments `ab` and `cd` meet at a point inside both, away from their ends.
 fn cross_strictly(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
     let r = [b[0] - a[0], b[1] - a[1]];
     let s = [d[0] - c[0], d[1] - c[1]];
@@ -1395,7 +1235,6 @@ fn cross_strictly(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
     t > margin && t < 1. - margin && u > margin && u < 1. - margin
 }
 
-/// Rounds away the float noise of a rotation, so a quarter turn gives exact axes.
 fn clean(v: [f64; 3]) -> [f64; 3] {
     v.map(|x| if x.abs() < 1e-15 { 0. } else { x })
 }
@@ -1421,9 +1260,6 @@ mod tests {
     use super::*;
     use std::f64::consts::PI;
 
-    /// Green's theorem over exact lines and arcs, against hand areas: a 30 × 10 rectangle, a
-    /// circle of radius 5 at (12, 3), and a half disc of radius 4 whose centroid lies 4r/3π above
-    /// its diameter.
     #[test]
     fn exact_areas_and_centroids_of_lines_and_arcs() {
         let rect = Region::rectangle_at([15., 5.], 30., 10.);
@@ -1469,7 +1305,6 @@ mod tests {
         assert!(low.abs() < 1e-12 && (high - 4.).abs() < 1e-12);
     }
 
-    /// A hole outside the outline, a clockwise outline and crossing loops are refused.
     #[test]
     fn a_region_is_closed_counter_clockwise_and_uncrossed() {
         let mut region = Region::rectangle(20., 10.);
@@ -1486,7 +1321,6 @@ mod tests {
         assert!(backwards.check().unwrap_err().contains("counter-clockwise"));
     }
 
-    /// A 90° tilt stands the plane upright: its y axis is the part's z axis.
     #[test]
     fn a_tilted_datum_plane_has_square_axes() {
         let upright = Frame::rotated([0., 0., 0.], 90., 0.);

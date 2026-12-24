@@ -1,7 +1,3 @@
-//! The session's host events on a Stage with no GPU (the KMS host's P-1 … P-10, DS-20): outputs
-//! that cannot present or change their mode, the session going inactive, tablet tools, and the
-//! cursor the Stage drives. The test plays the host through `StageCtl::Host`.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::{CursorImage, CursorUpdate, HostEvent};
 use lince_stage::shell::placements::{Authority, Pose};
@@ -15,13 +11,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// A card of 200 × 100 at the world origin (device (300, 190)–(500, 290) on the 800 × 480
-/// output): a button over its left half (node 7, pointer cursor) and a drawing surface over its
-/// right half (node 8, samples batched).
 fn start(
     setup: impl FnOnce(&mut lince_stage::stage::Stage<lince_stage::host::null::NullHost>)
     + Send

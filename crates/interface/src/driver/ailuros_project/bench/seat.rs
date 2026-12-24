@@ -1,41 +1,3 @@
-//! One library part staged on the bench, previewed lead by lead, then inserted (Workbench, the
-//! third "Start with a blank bench" checkbox).
-//!
-//! **A stage is a part, its first hole, a turn and a flip.** The first hole takes the part's first
-//! lead: the terminal with the lowest pin number. Every other lead goes where the footprint puts
-//! it relative to that lead, turned and flipped with the convention `lince_ecad` seats a package
-//! by (a reflection across the local x axis, then a quarter turn counter-clockwise). The bench
-//! derives its rigid seat the same way (`circuit::derive_prototype`), so what the preview shows is
-//! the seat the prototype reads back.
-//!
-//! **A flip is valid only where a through-hole part can be turned over.** Turned over on a board,
-//! a package keeps its leads in their holes only when its lead pattern is its own mirror image,
-//! which is the case for leads in one horizontal, vertical or diagonal line. Any other flip would
-//! point the leads away from the board, so it is refused, and a valid flip says which turn it
-//! equals.
-//!
-//! **Each lead is checked before anything is written:**
-//! - *incompatible*: a surface land (no hole goes through it), no hole at the lead's position, a
-//!   socket breakout post (jumper ends only), or a hole on another surface than the first lead's;
-//! - *blocked*: a hole another lead already occupies;
-//! - a warning, not a refusal: two leads in one conductive group, which shorts them.
-//!
-//! **Inserting stages a symbol and a physical placement together**, as one guarded change set: a
-//! new symbol instance of each unit on the root sheet, a guarded Seat of it ([`seat_command`],
-//! naming the symbol by the UUID just minted for it) that writes one contact row per lead, the
-//! occurrence's port records (02: a placement key of its own, one port per symbol pin, each
-//! bound to its sheet instance, symbol and pin), and, when the symbol links a behavior model, the
-//! model selection of the new occurrence, its model ports keyed by occurrence port and resolved
-//! through those records. The sheet and the bench stay independent: where the symbol sits on the
-//! sheet says nothing about the board.
-//!
-//! **Seating a part the sheet already draws writes no symbol** ([`seating`]): a reference drawn
-//! with the sheet tools (J1, R1, …) is posed and previewed the same way, then seated as a guarded
-//! Seat ([`seat_command`]) that the bench's prototype accepts and writes as one contact row per
-//! lead, with its port records bound to the symbol pins the sheet already holds,
-//! with the model selection insertion writes when the symbol links a behavior model.
-//! A reference the sheet does not hold, or one already seated, is refused whole.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::bench::{
@@ -56,17 +18,11 @@ use super::libraries::{Candidate, role_name};
 use super::protoboard::mm;
 use crate::driver::ailuros_project::circuit::kicad_files;
 
-/// Where a new symbol's first unit sits on the sheet, nm: one row of 50.8 mm (2 in).
 const SHEET_ROW_NM: i64 = 50_800_000;
-/// The sheet grid, nm: 2.54 mm (0.1 in).
 const SHEET_GRID_NM: i64 = 2_540_000;
-/// Clear sheet between a new symbol and anything already drawn, nm.
 const SHEET_GAP_NM: i64 = 10_160_000;
-/// The root sheet's instance path, as the flattened sheet names it.
 const ROOT_PATH: &str = "/";
 
-/// How the staged part is posed: its first lead's hole, its quarter turns and whether it is
-/// turned over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pose {
     pub(crate) first: String,
@@ -74,51 +30,37 @@ pub(crate) struct Pose {
     pub(crate) flipped: bool,
 }
 
-/// What one lead finds where it would go.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Seat {
     Free,
-    /// Another lead holds the hole: its `part.pin`.
     Blocked(String),
-    /// The lead cannot go there at all, and why.
     Incompatible(String),
 }
 
-/// One lead of the staged part.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Lead {
-    /// The symbol pin number the contact table records.
     pub(crate) pin: String,
     pub(crate) pad: String,
-    /// The pin's function.
     pub(crate) label: String,
     pub(crate) role: Role,
-    /// Whether it is the part's first lead: pin 1, the polarity mark.
     pub(crate) first: bool,
-    /// Its position on the board, nm.
     pub(crate) at: Point,
-    /// The hole there, if the board has one.
     pub(crate) hole: Option<String>,
     pub(crate) seat: Seat,
 }
 
-/// Every lead of a pose, and what would stop it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Preview {
     pub(crate) leads: Vec<Lead>,
-    /// Pose-wide refusals: no such first hole, an invalid flip.
     pub(crate) refusals: Vec<String>,
-    /// Conductors two or more leads would share: shorted, allowed, said.
     pub(crate) shorted: Vec<String>,
 }
 
 impl Preview {
-    /// Whether every lead has a free, compatible hole and nothing refuses the pose.
     pub(crate) fn ready(&self) -> bool {
         self.refusals.is_empty() && self.leads.iter().all(|l| l.seat == Seat::Free)
     }
 
-    /// What stops the insertion, lead by lead, in words.
     pub(crate) fn problems(&self) -> Vec<String> {
         let mut out = self.refusals.clone();
         for lead in &self.leads {
@@ -138,7 +80,6 @@ impl Preview {
     }
 }
 
-/// A pin number in natural order: `2` before `10`, a number before a name.
 fn natural(pin: &str) -> (u8, u64, String) {
     match pin.parse::<u64>() {
         Ok(n) => (0, n, String::new()),
@@ -146,9 +87,6 @@ fn natural(pin: &str) -> (u8, u64, String) {
     }
 }
 
-/// The leads of `part` in pin order, the first one first. A lead the contact table cannot record
-/// is refused by name: an unused contact (it has no pin to record) and a terminal with more than
-/// one package contact (the table records one hole per pin).
 pub(crate) fn leads_of(part: &Part) -> Result<Vec<(Id, &Terminal)>, String> {
     let mut leads: Vec<(Id, &Terminal)> = part.terminals.iter().map(|(&id, t)| (id, t)).collect();
     if leads.is_empty() {
@@ -174,8 +112,6 @@ pub(crate) fn leads_of(part: &Part) -> Result<Vec<(Id, &Terminal)>, String> {
     Ok(leads)
 }
 
-/// `p` reflected across the local x axis when `mirrored`, then turned `quarter_turns` quarter
-/// turns counter-clockwise: `lince_ecad`'s own placement transform, exact in integers.
 pub(crate) fn turn(p: Point, quarter_turns: u8, mirrored: bool) -> Point {
     let [x, y] = if mirrored { [p[0], -p[1]] } else { p };
     match quarter_turns % 4 {
@@ -186,7 +122,6 @@ pub(crate) fn turn(p: Point, quarter_turns: u8, mirrored: bool) -> Point {
     }
 }
 
-/// Each lead's offset from the first lead, in the footprint frame.
 fn relative(leads: &[(Id, &Terminal)]) -> Vec<Point> {
     let anchor = leads[0].1.offset;
     leads
@@ -195,8 +130,6 @@ fn relative(leads: &[(Id, &Terminal)]) -> Vec<Point> {
         .collect()
 }
 
-/// The quarter turn a flip of `part` equals, when turning it over keeps every lead in a hole a
-/// turn would also reach: `None` when the flip is not valid for this package.
 pub(crate) fn flip_equals(part: &Part) -> Option<u8> {
     let leads = leads_of(part).ok()?;
     let offsets = relative(&leads);
@@ -216,7 +149,6 @@ fn surface_name(surface: Surface) -> &'static str {
     }
 }
 
-/// Every lead of `part` posed by `pose` on `layout`, checked against the contact table.
 pub(crate) fn preview(
     layout: &LayoutDoc,
     contacts: &Contacts,
@@ -319,7 +251,6 @@ pub(crate) fn preview(
     })
 }
 
-/// Which way the part goes in: its first lead, and its pin roles when they differ.
 pub(crate) fn polarity(preview: &Preview) -> String {
     let Some(first) = preview.leads.first() else {
         return "no lead to orient".to_owned();
@@ -355,7 +286,6 @@ pub(crate) fn polarity(preview: &Preview) -> String {
     )
 }
 
-/// The lowest free reference with `prefix`: `J2` when `J1` is taken.
 pub(crate) fn next_reference<'a>(prefix: &str, taken: impl Iterator<Item = &'a str>) -> String {
     let used: BTreeSet<u64> = taken
         .filter_map(|r| r.strip_prefix(prefix))
@@ -365,7 +295,6 @@ pub(crate) fn next_reference<'a>(prefix: &str, taken: impl Iterator<Item = &'a s
     format!("{prefix}{n}")
 }
 
-/// `v` rounded up to the sheet grid.
 fn on_grid(v: i64) -> i64 {
     v.div_euclid(SHEET_GRID_NM) * SHEET_GRID_NM
         + if v.rem_euclid(SHEET_GRID_NM) == 0 {
@@ -375,10 +304,6 @@ fn on_grid(v: i64) -> i64 {
         }
 }
 
-/// Where each unit of a symbol whose pins reach `reach_nm` from its anchor goes on `sheet`: right
-/// of everything already drawn, so no new pin can land on an existing pin, wire, label or junction
-/// and join it by accident. The sheet need not carry the definition yet: the codec copies it into
-/// `lib_symbols` from the project's library when it places the symbol.
 pub(crate) fn sheet_spots(
     sheet: &SheetFile,
     reach_nm: i64,
@@ -416,21 +341,14 @@ pub(crate) fn sheet_spots(
         .collect()
 }
 
-/// What one insertion writes, and what it reports.
 #[derive(Clone, Debug)]
 pub(crate) struct Insertion {
     pub(crate) edit: Edit,
     pub(crate) reference: String,
-    /// Every lead with its hole, in pin order.
     pub(crate) seated: Vec<(String, String)>,
-    /// The right edge of the symbol units it draws on the sheet, nm: where the next placement of
-    /// the same change set starts. `0` when it draws none.
     pub(crate) right_nm: i64,
 }
 
-/// Build the insertion of `candidate` posed by `pose`: every unit of its symbol on the root
-/// sheet, one contact row per lead, one bound port per pin, and its model selection when it links
-/// a behavior model. One guarded change set; `Err` says why nothing can be written.
 pub(crate) fn insertion(
     session: &Session,
     layout: &LayoutDoc,
@@ -442,9 +360,6 @@ pub(crate) fn insertion(
     insertion_beyond(session, layout, contacts, candidate, pose, identities, 0)
 }
 
-/// [`insertion`] for one of several placements in one change set: its symbol units are drawn
-/// right of `beyond`, the right edge of the placements before it, and `contacts` already holds
-/// their leads, so references and seats follow on.
 pub(crate) fn insertion_beyond(
     session: &Session,
     layout: &LayoutDoc,
@@ -559,10 +474,6 @@ pub(crate) fn insertion_beyond(
     })
 }
 
-/// The model selection of `occurrence` when `candidate`'s symbol links a behavior model: the
-/// selection insertion and seating both write, so a part solves the same however it reached the
-/// bench. Each model port is associated with the occurrence port of the pin the link maps onto it;
-/// the occurrence's binding records resolve that port to its symbol pin.
 fn linked_selection(
     candidate: &Candidate,
     occurrence: &str,
@@ -590,10 +501,6 @@ fn linked_selection(
     })
 }
 
-/// The part the sheet draws as `reference`, and what its symbol and footprint import as from
-/// the project's own library: what [`seating`] seats. Refused by name when the sheet holds no such
-/// reference, holds it at more than one sheet instance (a contact row names a reference alone), or
-/// its package does not import.
 pub(crate) fn drawn_part(session: &Session, reference: &str) -> Result<(SheetPart, Part), String> {
     let reference = reference.trim();
     if reference.is_empty() {
@@ -625,12 +532,6 @@ pub(crate) fn drawn_part(session: &Session, reference: &str) -> Result<(SheetPar
     Ok((one, part))
 }
 
-/// Build the seating of `reference`, a part the sheet already draws, posed by `pose`: one contact
-/// row per lead, one bound port per pin on the occurrence its sheet pins are already bound to, or
-/// on a new one, and, when its symbol links a behavior model, the same model selection insertion
-/// writes. No symbol is placed. One guarded change set; `Err` says why nothing can be
-/// written: no such part on the sheet, a part already seated, a blocked or incompatible lead, or a
-/// sheet pin bound elsewhere.
 pub(crate) fn seating(
     session: &Session,
     layout: &LayoutDoc,
@@ -755,11 +656,6 @@ pub(super) fn sheet_instance(drawn: &SheetPart) -> Result<Occurrence, String> {
     Ok(Occurrence::At { sheet_path: first.path.clone(), symbol: first.symbol.clone() })
 }
 
-/// The guarded Seat of the occurrence (any of its units' UUIDs on its sheet path), posed
-/// by `pose`: its first lead anchored in the pose's first hole, and the pose's turn. It names the
-/// occurrence by symbol UUID, which a new symbol drawn in the same change set does not shift, and
-/// the anchor by pin number. A valid flip is the turn it equals ([`flip_equals`]), since a lead
-/// pattern that can be turned over is its own mirror image.
 pub(crate) fn seat_command(occurrence: Occurrence, part: &Part, pose: &Pose) -> Result<Command, String> {
     let (anchor_pin, anchor_hole, quarter_turns) = posed(part, pose)?;
     Ok(Command::Seat {
@@ -770,8 +666,6 @@ pub(crate) fn seat_command(occurrence: Occurrence, part: &Part, pose: &Pose) -> 
     })
 }
 
-/// The staging of the same placement ([`seat_command`]): held on the prototype, previewed, not
-/// written.
 pub(crate) fn staging_command(occurrence: Occurrence, part: &Part, pose: &Pose) -> Result<Command, String> {
     let (anchor_pin, anchor_hole, quarter_turns) = posed(part, pose)?;
     Ok(Command::Provisional {
@@ -782,7 +676,6 @@ pub(crate) fn staging_command(occurrence: Occurrence, part: &Part, pose: &Pose) 
     })
 }
 
-/// `pose` as the prototype states a seat: the first lead's pin, its hole and the quarter turn.
 fn posed(part: &Part, pose: &Pose) -> Result<(String, String, u8), String> {
     let anchor_pin = leads_of(part)?[0].1.pin.clone();
     let flip = if pose.flipped {
@@ -797,8 +690,6 @@ fn posed(part: &Part, pose: &Pose) -> Result<(String, String, u8), String> {
     ))
 }
 
-/// The bench holes of the terminal the selection names, a sheet pin, an occurrence port (the
-/// sheet pin its binding names) or a board pad, with the line that names the terminal. `Ok(None)` when the selection names no terminal.
 pub(crate) fn terminal_holes(
     session: &Session,
     selected: &ObjectKey,
@@ -903,7 +794,6 @@ pub(crate) mod tests {
     use lince_ailuros_project::bindings::{self, Binding, Bindings};
     use lince_ailuros_project::objects::Discipline;
 
-    /// The divider the plan publishes, opened as a builder opens it.
     const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
@@ -915,8 +805,6 @@ pub(crate) mod tests {
         session.apply(preview).expect("it applies");
     }
 
-    /// The published divider with the offered board laid under its contact table, as `Use offered
-    /// board` lays it, and the bench writer this Castle installs on every session it opens.
     pub(crate) fn divider() -> Session {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
         let mut session = Session::open(&mut archive, Limits::DEFAULT)
@@ -935,7 +823,6 @@ pub(crate) mod tests {
         session
     }
 
-    /// Every binding record the session holds: the single file, then `assembly/bindings/`.
     fn bindings(session: &Session) -> Vec<Binding> {
         let mut out: Vec<Binding> = Bindings::read_one(
             session
@@ -981,9 +868,6 @@ pub(crate) mod tests {
         p.leads.iter().map(|l| l.hole.as_deref()).collect()
     }
 
-    /// J1_Test's pads sit at (0, 0), (0, 2.54) and (0, 5.08) mm. On the offered board the numbers
-    /// run along x and the letters along y, each number's A–E one strip, with A at y = 7.62 mm
-    /// (two rails, one empty line) and number n at x = (n − 1) · 2.54 mm.
     #[test]
     fn every_lead_is_previewed_where_the_footprint_puts_it() {
         let session = divider();
@@ -1096,9 +980,6 @@ pub(crate) mod tests {
         assert_eq!(next_reference("U", std::iter::empty()), "U1");
     }
 
-    /// The example sheet's rightmost item is at x = 101.6 mm (R1, R2 and their wires). J1_Test's
-    /// pins reach 7.62 mm from its origin, and the gap is 10.16 mm: 119.38 mm, which is 47 grid
-    /// steps of 2.54 mm exactly.
     #[test]
     fn an_insertion_stages_the_symbol_and_the_leads_together() {
         let mut session = divider();
@@ -1238,8 +1119,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// The bench derives a rigid seat from the contact rows over the sheet's projection, so an
-    /// inserted part must project: its symbol has to carry its footprint.
     #[test]
     fn an_inserted_part_seats_rigidly_on_the_bench() {
         let mut session = divider();
@@ -1276,9 +1155,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// A through-hole part authored in New component: `pins` are (number, y of its pad in mm),
-    /// in one column at 2.54 mm, pad 1 square; `outline` is its measured body (width, height,
-    /// centre x, centre y).
     pub(crate) fn authored(
         name: &str,
         prefix: &str,
@@ -1303,21 +1179,14 @@ pub(crate) mod tests {
         draft
     }
 
-    /// The behavior model both resistors of [`blank_divider`] link: 1 kΩ.
     pub(crate) const MODEL: &str = "experiments/resistor-1000-ohm.json";
 
-    /// The divider's three nets, by terminal.
     pub(crate) const NETS: [(&str, &[&str]); 3] = [
         ("VIN", &["J1.1", "R1.1"]),
         ("SENSE", &["J1.2", "R1.2", "R2.1"]),
         ("RET", &["J1.3", "R2.2"]),
     ];
 
-    /// Commodity's blank-sheet start, nothing seated yet: a blank project publishes a 1 kΩ
-    /// resistor model of the shape New component → Behavior writes; New component authors a
-    /// three-lead header and a two-lead resistor linked to that model, every lead 7.62 mm (three
-    /// pitches) from the next; Place symbol draws J1, R1 and R2; Label net names the three nets;
-    /// and the offered board is laid. The identities it used go on minting.
     pub(crate) fn blank_divider() -> (Session, Identities) {
         divider_with_labels(lince_ecad::kicad::sheet::LabelKind::Global)
     }
@@ -1432,8 +1301,6 @@ pub(crate) mod tests {
         (session, ids)
     }
 
-    /// Seat sheet part: `reference` posed three quarter turns from `first`, so its leads go along
-    /// the letters' line, one numbered strip per lead. What it seated, or why nothing was written.
     pub(crate) fn seat_at(
         session: &mut Session,
         ids: &mut Identities,
@@ -1488,12 +1355,6 @@ pub(crate) mod tests {
         assert_eq!(selected[0].ports["B"], port);
     }
 
-    /// Commodity's blank-sheet start ([`blank_divider`]): Seat sheet part seats each drawn part
-    /// with no second symbol, and the bench's groups are the sheet's nets, both compared with the
-    /// netlist written here by hand. Each resistor gets the model selection insertion writes,
-    /// written out here by hand; the header links none and gets none. A blocked lead, a part
-    /// already seated and one the sheet does not hold are refused; a part taken off and seated
-    /// again keeps its occurrence and its selection.
     #[test]
     fn a_part_drawn_on_the_sheet_is_seated_without_a_second_symbol() {
         use lince_ecad::kicad::sheet::PinId;
@@ -1710,10 +1571,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// Behavior: "No footprint is required to test a leaded part on a breadboard." A resistor
-    /// drawn in New component with two leads measured 10.16 mm apart and no pads is accepted with
-    /// no footprint file, drawn on the sheet as R3 beside R2, and seated by Seat sheet part: its
-    /// leads land four holes apart, as measured, and the bench's prototype derives with it.
     #[test]
     fn a_leaded_part_with_no_footprint_is_seated_on_the_breadboard() {
         use crate::driver::ailuros_project::sheet;

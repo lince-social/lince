@@ -164,9 +164,6 @@ pub async fn list_runs(pool: &SqlitePool) -> Result<Vec<KarmaRunRow>, StoreError
         .collect()
 }
 
-/// Compare a routed run's sampled operands against the present authorized
-/// values. This checks expiry and revocation without evaluating the Program a
-/// second time or advancing state.
 pub async fn current_inputs(
     pool: &SqlitePool,
     occurrence: &KarmaOccurrenceRow,

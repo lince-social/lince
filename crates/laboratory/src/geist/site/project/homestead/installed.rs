@@ -1,6 +1,3 @@
-//! Preserve source identity across later edits and branch forks. A planner's
-//! support and drainage estimates apply only to the geometry it evaluated.
-//! Changing a display name does not invalidate a material calculation.
 use super::*;
 use crate::geist::site::survey::Capture;
 use std::collections::BTreeSet;

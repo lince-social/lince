@@ -5,7 +5,6 @@ use serde::Serialize;
 use serde_json::to_string;
 use sqlx::{query, query_scalar};
 
-/// The calendar and schedule that share a single cache slot.
 pub struct SchedulePublication<'a> {
     pub context: &'a Context,
     pub source: i64,
@@ -16,7 +15,6 @@ pub struct SchedulePublication<'a> {
     pub schedule: &'a [Scheduled],
 }
 
-/// Whether a live forecast could replace the cached window.
 #[derive(Debug, PartialEq, Eq)]
 pub enum PublishOutcome {
     Published,
@@ -25,12 +23,6 @@ pub enum PublishOutcome {
 }
 
 impl SchedulePublication<'_> {
-    /// Checks the source revision and the execution clock inside the write transaction.
-    /// A stale result leaves the previous window and its rows intact.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid identity, forecast data, or a failed transaction.
     pub async fn publish_current(self, store: &Store) -> Result<PublishOutcome, StoreError> {
         let expires_ms = self.expires_ms;
         write_schedule(store, self, || {
@@ -40,12 +32,6 @@ impl SchedulePublication<'_> {
     }
 }
 
-/// Publishes a calendar for the given source revision.
-/// Returns `false` if the source changed before the transaction acquired its lock.
-///
-/// # Errors
-///
-/// Returns an error for invalid identity, forecast data, or a failed transaction.
 pub async fn publish(
     store: &Store,
     context: &Context,
@@ -68,12 +54,6 @@ pub async fn publish(
     .await
 }
 
-/// Atomically publishes a calendar and schedule if the source revision still matches.
-/// The caller supplies the entire time window, including for historical replay.
-///
-/// # Errors
-///
-/// Returns an error for invalid identity, forecast data, or a failed transaction.
 #[expect(
     clippy::too_many_arguments,
     reason = "preserves the public Store projection API"

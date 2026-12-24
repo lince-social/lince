@@ -1,6 +1,3 @@
-//! Two-terminal sheet extraction in die grid cells. Metal end bars are ideal,
-//! each attached to a series contact. No board coordinates, AC or foundry signoff.
-//! Interior voids remove sheet cells, so a split changes actual connectivity.
 use super::Strip;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -12,7 +9,6 @@ const MAX_ITERATIONS: usize = 1024;
 #[serde(deny_unknown_fields)]
 pub struct Layout {
     pub resistor: Strip,
-    /// Opposite corners in the same half-open die grid as the sheet.
     pub cuts: Vec<[u32; 4]>,
 }
 

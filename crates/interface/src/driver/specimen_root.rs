@@ -201,8 +201,6 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
  }));
 }
 
-/// Deterministic geometry workload. The ordinary mmCIF reader supplies the
-/// same sorted identities, coordinates, and source spans as an opened file.
 fn synthetic_grid() -> Text {
     use std::fmt::Write;
     let mut source = String::with_capacity(40_000_000);

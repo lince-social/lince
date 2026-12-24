@@ -1,4 +1,3 @@
-//! Immutable mesh, skeleton and clips shared by every animated portrait.
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use gltf::animation::{Interpolation, util::ReadOutputs};
 use std::collections::HashMap;

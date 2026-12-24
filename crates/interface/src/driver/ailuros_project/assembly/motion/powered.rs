@@ -1,7 +1,3 @@
-//! The powered base starts from the same solved mass table and floor
-//! contacts as Motion. The two wheel commands are deliberately discarded.
-//! Each wheel assembly owns its spin about the axle. The chassis retains
-//! translation and yaw of every occurrence, including the two wheels.
 use super::*;
 use lince_dynamics::jointed::ground::{Chassis, Powered, Prediction, Surface};
 

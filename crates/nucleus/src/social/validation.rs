@@ -3,11 +3,6 @@ use crate::DecimalValue;
 use super::{AuthorMode, PostDraft};
 
 impl PostDraft {
-    /// Validates limits, public labels, destinations, and the announcement quantity.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first invalid field or transport configuration as an editor message.
     pub fn validate(&self) -> Result<(), String> {
         if let Some(transport) = &self.transport {
             transport.validate()?;
@@ -60,13 +55,6 @@ impl PostDraft {
     }
 }
 
-/// Checks a Unicode character limit and permits tabs and newlines.
-///
-/// An input that trims to empty is accepted when `empty` is true.
-///
-/// # Errors
-///
-/// Returns an editor message for invalid characters, excessive length, or missing required text.
 pub fn text(value: &str, max: usize, empty: bool) -> Result<(), String> {
     if (!empty && value.trim().is_empty())
         || value.chars().enumerate().any(|(index, character)| {

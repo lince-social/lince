@@ -580,9 +580,6 @@ async fn a_known_person_key_cannot_attest_a_package_as_an_organ() {
     assert!(!engine.package_origin_verified(&package).await.unwrap());
 }
 
-/// Reading the catalogue or the hosted workspaces changes nothing, so it invalidates no query: a
-/// view that reads them again whenever the data changes (the Organ's catalogue, the Sync Castle's
-/// workspaces) otherwise read them in a loop.
 #[tokio::test]
 async fn reading_the_catalogue_or_the_workspaces_invalidates_no_query() {
     let (engine, _signer, _record) = owner().await;

@@ -1,22 +1,3 @@
-//! Where a new component starts (Behavior, "In **New component**, start from an empty
-//! definition, a family, a local copy or a permitted import.").
-//!
-//! - **An empty definition** is `New component` itself ([`super::super`]).
-//! - **A family** is `Start from family`: the family typed in `Component family` gives the new
-//!   variant its interface, parameter definitions, controls and model. A family the editor writes
-//!   (Resistor, Linear potentiometer, …) is authored for the typed `Model value` on the typed
-//!   `Evaluator`; a family the project already publishes is named by its model, `experiments/<id>.json`
-//!   or `<id>`, and selected as it is, exact revision and all. Either way one pin is drawn per
-//!   model port, numbered in the model's port order, and linked through that terminal map: only
-//!   the package, the ratings and the pin order are left to the variant.
-//! - **A local copy** is `Copy library part`: a part of the project's own library (one accepted
-//!   from New component, a starting example among them) reopened under a new name as a draft.
-//!   The copy is read back from the library files and checked against them before it is kept:
-//!   the copy, given its original name, must write the very footprint text and the same symbol
-//!   pins and properties the library holds ([`local_copy`]). A part drawn elsewhere, or edited
-//!   since, is refused by its first difference, never copied in part.
-//! - **A permitted import** is [`super::import`].
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -40,10 +21,8 @@ use super::super::super::{Castle, Shared};
 use super::super::{body_extent, field, kicad_files, library_files};
 use super::{Authored, Family, author, describe, link};
 
-/// The grid a courtyard is rounded outwards to: the component editor's own 0.01 mm.
 const COURTYARD_GRID: i64 = lince_ecad::kicad::component::COURTYARD_GRID;
 
-/// The model a family names: one this editor writes, or one the project already publishes.
 fn family_model(
     shared: &Shared,
     family: &str,
@@ -73,9 +52,6 @@ fn family_model(
     }
 }
 
-/// A new variant `name` (`prefix`) of the family `authored` models: one pin per model port,
-/// numbered in port order and named by its port, on the left of a body tall enough for them,
-/// linked through that terminal map. No contact is drawn: the package is the variant's own.
 pub(crate) fn from_family(
     authored: &Authored,
     name: &str,
@@ -100,19 +76,12 @@ pub(crate) fn from_family(
     Ok(draft)
 }
 
-/// The side a library pin leaves the body from, by the angle it points into the body.
 fn side_of(orientation_mdeg: i32) -> Option<PinSide> {
     PinSide::ALL
         .into_iter()
         .find(|s| s.orientation_mdeg() == orientation_mdeg.rem_euclid(360_000))
 }
 
-/// The library part `name` reopened as the draft `copy_as`: its symbol pins, units, alternates
-/// and stacked pins, its leads, its pads and the pads left unused, its measured outline, limits,
-/// linked solid and that solid's pose, its reserved space and its model link. `extent_of` measures
-/// a linked 04 part as the project holds it now. The copy is kept only when, under the original
-/// name, it writes exactly the footprint text and the symbol pins and properties the library
-/// holds; otherwise the first difference is the refusal.
 pub(crate) fn local_copy(
     files: &BTreeMap<String, Vec<u8>>,
     library: &LibraryFiles,
@@ -377,7 +346,6 @@ pub(crate) fn local_copy(
     Ok(draft)
 }
 
-/// The first difference between a library symbol and the same part written again, if any.
 fn symbol_difference(held: &Symbol, written: &Symbol) -> Option<String> {
     let pins = |s: &Symbol| {
         s.pins
@@ -413,22 +381,17 @@ fn symbol_difference(held: &Symbol, written: &Symbol) -> Option<String> {
         .map(|(key, value)| format!("property {key} {value:?}"))
 }
 
-/// The STEP file a footprint names as its 3D model, as a project path.
 fn model_path(text: &str) -> Option<String> {
     let rest = &text[text.find("(model \"${KIPRJMOD}/../")? + "(model \"${KIPRJMOD}/../".len()..];
     let path = &rest[..rest.find('"')?];
     (solid_kind(path) == Some(SolidKind::Step)).then(|| path.to_owned())
 }
 
-/// The numbers after `head` in `text`, up to the closing parenthesis: `(offset (xyz 1 2 3))`.
 fn numbers_after<'a>(text: &'a str, head: &str) -> Option<Vec<&'a str>> {
     let rest = &text[text.find(head)? + head.len()..];
     Some(rest[..rest.find(')')?].split_whitespace().collect())
 }
 
-/// Align the linked solid again exactly as the footprint records it: a 04 part's pose from
-/// [`BODY_POSE_PROPERTY`], measured as the project holds it now; a STEP model's from KiCad's own
-/// `model` offset (y up) and turn.
 fn pose(
     draft: &mut ComponentDraft,
     solid: &str,
@@ -473,8 +436,6 @@ fn pose(
     Ok(())
 }
 
-/// Reserve the space the footprint records: the removal height as written and the clearance that
-/// grows the lands, outline and body to the drawn courtyard `court`, rounded as the editor rounds.
 fn reserve(draft: &mut ComponentDraft, removal: &str, court: [[i64; 2]; 2]) -> Result<(), String> {
     let removal = removal.trim().trim_end_matches("mm").trim().to_owned();
     let mut boxes: Vec<[[i64; 2]; 2]> = draft.pads.iter().map(SketchedPad::extent).collect();
@@ -511,7 +472,6 @@ fn reserve(draft: &mut ComponentDraft, removal: &str, court: [[i64; 2]; 2]) -> R
     ))
 }
 
-/// Open `draft` (with `model`, when it has one) in the editor, as the component being drawn.
 fn open(shared: &Shared, draft: ComponentDraft, model: Option<Authored>) {
     let library = &shared.work.library;
     *library.component.borrow_mut() = Some(draft);
@@ -522,7 +482,6 @@ fn open(shared: &Shared, draft: ComponentDraft, model: Option<Authored>) {
     library.terminal.borrow_mut().take();
 }
 
-/// `Start from family` and `Copy library part`.
 pub(crate) fn controls(
     w: &mut World,
     section: NodeIdx,
@@ -627,7 +586,6 @@ mod tests {
         "/../../institute/trails/final/ailuros/examples/Divider.ailuros"
     );
 
-    /// The Divider package's KiCad files, by their name inside its KiCad project.
     fn divider_files() -> BTreeMap<String, Vec<u8>> {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
         let session = Session::open(&mut archive, PackageLimits::DEFAULT)
@@ -643,9 +601,6 @@ mod tests {
             .collect()
     }
 
-    /// Starting from a family: the potentiometer family draws VIN, SENSE and RET as pins 1 to 3
-    /// in the model's own order and links them, so only the package is left; a family the editor
-    /// has no model for is refused by name.
     #[test]
     fn a_family_gives_the_variant_its_interface_and_model() {
         let authored =
@@ -668,12 +623,6 @@ mod tests {
         assert!(Family::parse("Transistor").is_err());
     }
 
-    /// The Divider package's J1_Test was not drawn in New component, and is refused, not copied
-    /// in part. Its footprint is the very text New component writes (the footprint writer follows
-    /// that Record's layout), so the footprint check passes; its symbol is not: its pins are
-    /// 5.08 mm long with their ends at x = 7.62 mm, where New component draws 2.54 mm pins ending
-    /// at 5.08 mm on that body, and it names no footprint. The refusal names pin 1, the first
-    /// difference. A copy under the original name, and of a part the library lacks, are refused.
     #[test]
     fn a_local_copy_of_a_library_part_writes_back_the_original() {
         let files = divider_files();
@@ -700,10 +649,6 @@ mod tests {
         assert!(absent.contains("has no part \"J9_Test\""), "{absent}");
     }
 
-    /// The round trip that must hold for any part New component accepts: a leaded part with two
-    /// leads, a limit and a model link, and a land-pattern part with a joined pad, an unused pad,
-    /// an outline and reserved space, each accepted into a blank library and copied back field
-    /// for field under a new name.
     #[test]
     fn a_part_accepted_from_new_component_copies_back_field_for_field() {
         let mut leaded = ComponentDraft::new("R_Leaded", "R").expect("a draft");

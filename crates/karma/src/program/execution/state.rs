@@ -1,5 +1,3 @@
-//! Persisted node state and its revision chain.
-
 use serde::{Deserialize, Serialize};
 
 use super::validate_program_uid;

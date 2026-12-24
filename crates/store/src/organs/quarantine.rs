@@ -10,13 +10,8 @@ use crate::{
     write_tx,
 };
 
-/// Maximum number of retained quarantine rows per contact.
 pub const QUARANTINE_PER_CONTACT: i64 = 200;
 
-/// Stores a refusal, then applies the row cap, refusal rate, and quarantine budget.
-///
-/// # Errors
-/// Propagates errors saving, accounting for, or trimming the refused payload.
 pub async fn quarantine(
     pool: &SqlitePool,
     from_organ: &str,
@@ -77,7 +72,6 @@ async fn trim_quarantine_to_budget(pool: &SqlitePool, from_organ: &str) -> Resul
     tx.commit().await
 }
 
-/// Lists a contact's quarantined rows newest first.
 pub async fn quarantined_for(
     pool: &SqlitePool,
     from_organ: &str,
@@ -93,7 +87,6 @@ pub async fn quarantined_for(
     .await
 }
 
-/// Lists the newest quarantined rows per selected contact, bounded per contact.
 pub async fn quarantined_for_many(
     pool: &SqlitePool,
     contacts: &[&str],
@@ -123,7 +116,6 @@ pub async fn quarantined_for_many(
     Ok(output)
 }
 
-/// Counts quarantined rows per contact, largest counts first.
 pub async fn quarantine_by_contact(pool: &SqlitePool) -> Result<Vec<(String, i64)>, StoreError> {
     query_as(
         "SELECT from_organ, COUNT(1) AS n FROM sync_quarantine
@@ -133,7 +125,6 @@ pub async fn quarantine_by_contact(pool: &SqlitePool) -> Result<Vec<(String, i64
     .await
 }
 
-/// Removes a contact's quarantined rows and returns the deletion count.
 pub async fn clear_quarantine(pool: &SqlitePool, from_organ: &str) -> Result<u64, StoreError> {
     Ok(query("DELETE FROM sync_quarantine WHERE from_organ = ?")
         .bind(from_organ)
@@ -142,7 +133,6 @@ pub async fn clear_quarantine(pool: &SqlitePool, from_organ: &str) -> Result<u64
         .rows_affected())
 }
 
-/// Counts all retained quarantine rows.
 pub async fn quarantine_count(pool: &SqlitePool) -> Result<i64, StoreError> {
     query_scalar("SELECT COUNT(1) FROM sync_quarantine")
         .fetch_one(pool)

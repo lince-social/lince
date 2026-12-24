@@ -1,6 +1,3 @@
-//! Read the active electrical model once. The light is a Boolean signal.
-//! It introduces no additional electrical demand. No optical efficiency
-//! has been supplied, so the diode's electrical loss stays explicit.
 use super::*;
 
 pub(super) struct Flow {
@@ -91,8 +88,6 @@ impl Lamps {
         )
     }
 
-    /// Explicitly start a fresh detailed circuit when a study forbids a
-    /// timed restart. Prepare its complete state before restoring power.
     pub(crate) fn start_detailed(&mut self, index: usize, at: u64) -> Result<(), String> {
         self.refuse_without_solver()?;
         let lamp = self.lamps.get(index).ok_or("Select a copy first")?;

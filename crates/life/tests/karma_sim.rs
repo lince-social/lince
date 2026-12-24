@@ -1,8 +1,3 @@
-//! The Karma Castle's Simulation panel on the stage double (parity K86–K97): the unsaved rules run
-//! as one run the user can Stop (Content's C-122) — Stop shown in the same turn, progress costing
-//! its own text and bar, the report as typed data, a changed draft ending the run in flight, and a
-//! finished result marked "Earlier draft or data" when what it ran on changed.
-
 mod common;
 
 use common::{patch, row, setup, snapshot};
@@ -64,15 +59,12 @@ fn castle_with(sim: SimForm) -> (StageDouble, Life) {
     (d, life)
 }
 
-/// A castle with its Simulation panel open.
 fn castle() -> (StageDouble, Life) {
     let (mut d, life) = castle_with(SimForm::default());
     press(&mut d, "Simulation");
     (d, life)
 }
 
-/// Presses a button; one in the panels' area, which scrolls (K4), is brought into view with the
-/// wheel first (the panel's buttons sit under its form, as the old panel's).
 fn press(d: &mut StageDouble, name: &str) {
     let below = [490.0, karma::SIZE[1] * 0.5];
     let mut last = String::new();
@@ -97,13 +89,11 @@ fn press(d: &mut StageDouble, name: &str) {
     panic!("{name}: {last}");
 }
 
-/// Opens the editor over a rule's cell and types `text` in it.
 fn edit(d: &mut StageDouble, cell: &str, text: &str) {
     press(d, cell);
     retype(d, text);
 }
 
-/// Types `text` in the open editor.
 fn retype(d: &mut StageDouble, text: &str) {
     d.attach();
     let ed = d
@@ -113,7 +103,6 @@ fn retype(d: &mut StageDouble, text: &str) {
     d.pump();
 }
 
-/// The text of the label named `name` ("" when it is not shown).
 fn label(d: &mut StageDouble, name: &str) -> String {
     d.attach();
     d.find(Role::Label, name)
@@ -127,7 +116,6 @@ fn has(d: &mut StageDouble, role: Role, name: &str) -> bool {
     d.find(role, name).is_some()
 }
 
-/// The Simulations asked for so far.
 fn runs(d: &StageDouble) -> Vec<(u64, SimRequest)> {
     d.c.w
         .store
@@ -147,8 +135,6 @@ fn runs(d: &StageDouble) -> Vec<(u64, SimRequest)> {
         .collect()
 }
 
-/// The Simulations stopped so far (an editor's suggestions are questions of their own, stopped
-/// when a newer text asks again: they are not counted here).
 fn stops(d: &StageDouble) -> Vec<u64> {
     let simulations: Vec<u64> = runs(d).into_iter().map(|r| r.0).collect();
     d.c.w
@@ -558,7 +544,6 @@ fn limits_come_from_a_simulation_castle_by_named_events() {
     assert_eq!(text(&mut d, 0), Some("3d".into()));
 }
 
-/// The name of the control that has the keyboard.
 fn focused(d: &StageDouble) -> String {
     let w = &d.c.w;
     let Some((_, n)) = w.focus else {

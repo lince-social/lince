@@ -1,7 +1,3 @@
-//! Content's one-shot frame callbacks (`ShellRequest::FrameRequest` → `UiEvent::Frame`, DS-34) on
-//! a Stage with no GPU. The test plays Content as a terminal: it asks for a frame when its
-//! emulator wrote, and takes what changed when the answer comes.
-
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
@@ -10,14 +6,10 @@ use lince_wire::{ContentEnds, ItemId, ItemUpdate, Ns, Rect, ShellRequest, Txn, U
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
-/// The ceiling of every wait on a condition: generous, because the machine is loaded (agents and
-/// the owner's desktop); a passing run never waits for it.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The refresh period of the null harness's output (240 Hz).
 const PERIOD: Ns = 4_166_667;
 
-/// Canvas view 0 on the origin at zoom 1, and a terminal of 200 × 100 in its middle: Live.
 fn start() -> (StageHandle, ContentEnds, u32, ItemId) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
@@ -64,8 +56,6 @@ fn ask(content: &mut ContentEnds, turn: u64, item: ItemId) {
     });
 }
 
-/// Waits until the Stage has applied `n` transactions (each test numbers its turns from 1, one
-/// transaction each).
 fn applied(stage: &StageHandle, n: u64) {
     let deadline = Instant::now() + PATIENCE;
     while stage.status.txns.load(Relaxed) < n {
@@ -74,17 +64,11 @@ fn applied(stage: &StageHandle, n: u64) {
     }
 }
 
-/// Asks in turn `turn`, then waits until the Stage has applied it, however slow the machine: an
-/// answer it gave at once is in the ring by then.
 fn ask_applied(stage: &StageHandle, content: &mut ContentEnds, turn: u64, item: ItemId) {
     ask(content, turn, item);
     applied(stage, turn);
 }
 
-/// Waits until everything sent before — the control messages and the first `txns` transactions —
-/// is applied and a frame was composed after it, so the views' classification (what shows at
-/// Live, what is occluded) is current; then for rest. `settle` alone is no barrier: a Stage
-/// starved of a CPU looks idle before it has even read what was sent.
 fn current(stage: &mut StageHandle, txns: u64) {
     applied(stage, txns);
     stage.probe(0).expect("the Stage answers");
@@ -98,7 +82,6 @@ fn current(stage: &mut StageHandle, txns: u64) {
     settle(stage);
 }
 
-/// The answers for `item` that arrive within `wait`: (output, time, interval).
 fn answers(content: &mut ContentEnds, item: ItemId, wait: Duration) -> Vec<(u8, Ns, Ns)> {
     let deadline = Instant::now() + wait;
     let mut out = Vec::new();
@@ -120,7 +103,6 @@ fn answers(content: &mut ContentEnds, item: ItemId, wait: Duration) -> Vec<(u8, 
     out
 }
 
-/// The first answer for `item` within `wait`.
 fn answer(content: &mut ContentEnds, item: ItemId, wait: Duration) -> Option<(u8, Ns, Ns)> {
     let deadline = Instant::now() + wait;
     while Instant::now() < deadline {

@@ -1,6 +1,3 @@
-//! Operator-entered physical traces are immutable evidence. A simulated
-//! trajectory, an HIL capture or a saved request can never be promoted to
-//! a measured stop. Keep failures and automatic restarts visible.
 use super::*;
 use crate::driver::ailuros_project::{caption, project, studies};
 use lince_ailuros_package::Role;

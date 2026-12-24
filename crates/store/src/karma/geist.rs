@@ -1,5 +1,3 @@
-//! Durable commands shared by ordinary Rules and typed Program routes.
-
 use std::collections::BTreeMap;
 
 use nucleus::karma::{GeistBinding, LiteralValue};
@@ -29,7 +27,6 @@ use sqlx::{Row, Sqlite, Transaction};
 
 use crate::StoreError;
 
-/// A local binding has to remain attached to its original owner until commit.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Origin {
@@ -115,8 +112,6 @@ impl Invocation {
     }
 }
 
-/// Write the intent on the same transaction as the cursor. The ordinary
-/// request ID is retained for Rule history and ordering within one firing.
 pub async fn enqueue(
     tx: &mut Transaction<'_, Sqlite>,
     dispatch: Dispatch,

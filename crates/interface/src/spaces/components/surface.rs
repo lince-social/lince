@@ -1,5 +1,3 @@
-//! Scene-backed presentation settings. A generated Record card's override belongs
-//! to its Castle placement and Record UID, never to the generated item number.
 use super::*;
 use lince_content::reactive::Signal;
 use lince_spaces::shader::surface::{self as ui, Appearance};
@@ -78,7 +76,6 @@ pub(crate) fn register(
     );
     w.notify(bank.changed.id);
 }
-/// Undo, redo and canvas edits may change a saved setting beneath an open editor.
 pub(crate) fn replay(poster: Option<&lince_content::jobs::Poster>, ops: &[SceneOp]) {
     let Some(poster) = poster else { return };
     let changes: Vec<_> = ops

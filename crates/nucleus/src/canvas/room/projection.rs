@@ -5,7 +5,6 @@ use glam::{DQuat, DVec3};
 use super::{MAX_DEPTH, valid_pose};
 use crate::canvas::{Placement, Pose};
 
-/// Applies a parent's translation and rotation to a room-local pose.
 pub fn compose(parent: &Pose, local: &Pose) -> Pose {
     let rotation = DQuat::from_array(parent.rotation);
     Pose {
@@ -18,7 +17,6 @@ pub fn compose(parent: &Pose, local: &Pose) -> Pose {
     }
 }
 
-/// Expresses a pose relative to its parent, using the inverse parent rotation.
 pub fn relative(parent: &Pose, point: &Pose) -> Pose {
     let inverse = DQuat::from_array(parent.rotation).inverse();
     Pose {

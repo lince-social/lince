@@ -1,26 +1,3 @@
-//! An Area's Record changes (parity AR88, AR90–AR99; `01b` R40–R43): what a Record's quantity,
-//! Assertions and people become when one of its Sands crosses the Area's outline, on entry and
-//! on exit.
-//!
-//! - **The model** ([`Changes`], [`Crossing`]) is part of the Area's [`Spec`], as the user typed
-//!   it: a quantity operation ("5", "+=1", "-=1", "*=2", "/=2"; blank keeps the quantity) and up
-//!   to 16 names of Assertions and people, never one both added and removed on one crossing.
-//! - **Deciding a crossing is the physics thread's** (`lince-dynamics`' triggers: overlapping
-//!   Areas combined, conflicts, the cycle limit, a change waiting for the Cell). [`follow`] gives
-//!   it the rules ([`rules`], through `World::set_area_rules`) while the Area is configured, and
-//!   keeps [`Entry::standing`]: whether the changes are enabled, or the reason they are not
-//!   ([`Standing`]).
-//! - **The Cell's part** — its preview of each change against the Record as it stands, then that
-//!   preview applied — is the Program's adapter's (`Request::Change`); a refusal comes back as
-//!   [`Standing::Refused`], which stops the Area until the user resumes it.
-//! - **The panel's section** ([`section`]): "Record changes" with its status line, the switch,
-//!   "Resume Record changes", and the five fields of each crossing. A field is applied on Enter;
-//!   a text that is not accepted stays, marked, changes nothing and keeps the changes inactive
-//!   until it is fixed or put back with Escape.
-//!
-//! The Records the changes apply to are the ones the Area's filter matches: without a filter
-//! there is nothing to enable.
-
 use super::{Areas, Entry, Spec};
 use lince_content::content::AreaStatus;
 use lince_content::reactive::{RtExt, Signal};
@@ -35,21 +12,15 @@ use lince_controls::look::{self, BODY, DANGER, INK, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Names one crossing may hold, Assertions and people together (R40).
 pub const MAX_NAMES: usize = 16;
-/// The longest name, and the longest quantity operation, in bytes.
 pub const MAX_NAME: usize = 128;
-/// The section's heading.
 pub const HEADING: &str = "Record changes";
 pub const ON_ENTRY: &str = "On entry";
 pub const ON_EXIT: &str = "On exit";
 pub const RESUME: &str = "Resume Record changes";
-/// What a field says of a text it did not take.
 pub const NOT_SAVED: &str = "Not saved. Use a decimal quantity and up to 16 Assertion names or people. Do not add and remove the same name on one crossing.";
-/// The section's first lines.
 pub const ABOUT: &str = "Changes apply to the Records the Area's filter matches when their Sands cross the outline, with or without physics. Copies of one Record count together. Configured changes work automatically while the Area and its Record changes are on.";
 
-/// The quantity operations: the button's symbol, the prefix the field holds, the name.
 pub const OPERATIONS: [(&str, &str, &str); 5] = [
     ("=", "", "Set"),
     ("+", "+=", "Add"),
@@ -58,7 +29,6 @@ pub const OPERATIONS: [(&str, &str, &str); 5] = [
     ("÷", "/=", "Divide"),
 ];
 
-/// A quantity operation's index in [`OPERATIONS`] and its operand, as typed.
 pub fn split_quantity(text: &str) -> (usize, &str) {
     let text = text.trim();
     for (i, (_, prefix, _)) in OPERATIONS.iter().enumerate().skip(1) {
@@ -69,8 +39,6 @@ pub fn split_quantity(text: &str) -> (usize, &str) {
     (0, text.strip_prefix('=').unwrap_or(text).trim())
 }
 
-/// The quantity operation a field's text names. `None`: blank, or not one (a number that does
-/// not read, a division by zero, a text too long).
 pub fn quantity(text: &str) -> Option<QuantityOp> {
     if text.len() > MAX_NAME {
         return None;
@@ -86,7 +54,6 @@ pub fn quantity(text: &str) -> Option<QuantityOp> {
     }
 }
 
-/// Names typed in a field, separated by commas: trimmed, sorted, each once.
 pub fn names(text: &str) -> Vec<String> {
     let mut out: Vec<String> = text
         .split(',')
@@ -99,15 +66,11 @@ pub fn names(text: &str) -> Vec<String> {
     out
 }
 
-/// What one crossing does to a Record (R40), as the user typed it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Crossing {
-    /// The quantity operation; blank keeps the quantity.
     pub quantity: String,
-    /// Assertions added and removed, by name.
     pub assert: Vec<String>,
     pub retract: Vec<String>,
-    /// People assigned and unassigned, by Record slug or identity.
     pub assign: Vec<String>,
     pub unassign: Vec<String>,
 }
@@ -129,9 +92,6 @@ impl Crossing {
             .chain(&self.unassign)
     }
 
-    /// Whether the crossing is one the rules accept (R40): a quantity that reads, at most
-    /// [`MAX_NAMES`] names, each of 1 to [`MAX_NAME`] bytes without a comma, none both added and
-    /// removed.
     pub fn valid(&self) -> bool {
         (self.quantity.trim().is_empty() || quantity(&self.quantity).is_some())
             && self.all_names().count() <= MAX_NAMES
@@ -142,7 +102,6 @@ impl Crossing {
             && !self.assign.iter().any(|n| self.unassign.contains(n))
     }
 
-    /// The rule the physics thread decides with; `None` for a crossing that changes nothing.
     pub fn rule(&self) -> Option<Rule> {
         if self.is_empty() {
             return None;
@@ -156,8 +115,6 @@ impl Crossing {
         })
     }
 
-    /// The crossing in one line, as the Area's behaviour summary says it: "quantity -1, +#next,
-    /// -#todo, assign ana, unassign bob".
     pub fn describe(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         if !self.quantity.trim().is_empty() {
@@ -171,7 +128,6 @@ impl Crossing {
     }
 }
 
-/// An Area's Record changes: on entry and on exit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Changes {
     pub enter: Crossing,
@@ -200,7 +156,6 @@ impl Changes {
     }
 }
 
-/// One field of a crossing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Quantity,
@@ -245,7 +200,6 @@ impl Part {
         }
     }
 
-    /// The field's text for a crossing.
     pub fn text(self, c: &Crossing) -> String {
         match self {
             Part::Quantity => c.quantity.clone(),
@@ -256,7 +210,6 @@ impl Part {
         }
     }
 
-    /// Puts a field's text into a crossing.
     pub fn set(self, c: &mut Crossing, text: &str) {
         match self {
             Part::Quantity => c.quantity = text.trim().to_string(),
@@ -267,47 +220,30 @@ impl Part {
         }
     }
 
-    /// The field's bit in [`Entry::bad_drafts`].
     fn bit(self, enter: bool) -> u16 {
         let i = Part::ALL.iter().position(|p| *p == self).unwrap_or(0) as u16;
         1 << (i + if enter { 0 } else { 5 })
     }
 }
 
-/// Where an Area's Record changes stand: enabled, or the reason they are inactive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
-    /// Nothing to enable: no filter, or no entry or exit change.
     #[default]
     Unconfigured,
-    /// The user switched the Area's Record changes off.
     SwitchedOff,
-    /// The Area itself is off.
     AreaOff,
-    /// The authored Kanban Area is outside the frame its crossing solver can use.
     UnsupportedPlane,
-    /// A field of the section holds a text that was not accepted.
     Draft,
-    /// The Program has no Cell to save a change to.
     NoCell,
-    /// Configured and checked; the Stage has not named the Area to the physics thread yet.
     Preview,
-    /// Crossings from now on change matching Records.
     Enabled,
-    /// Overlapping Areas asked for contradicting changes (R41).
     Conflict,
-    /// The Cell refused a change (R22).
     Refused,
-    /// Paused: a Record crossed back and forth too often (R42).
     Cycle,
-    /// Paused: too many crossings are remembered.
     Memory,
 }
 
 impl Standing {
-    /// Where the changes of `spec` stand. `drafts`: a field holds a text that was not accepted;
-    /// `cell`: there is a Cell to save to; `named`: the physics thread knows the Area; `status`:
-    /// what it says of the Area.
     pub fn of(spec: &Spec, drafts: bool, cell: bool, named: bool, status: &AreaStatus) -> Standing {
         if !spec.changes_on {
             return Standing::SwitchedOff;
@@ -336,7 +272,6 @@ impl Standing {
         }
     }
 
-    /// Whether the physics thread holds the Area's rules in this state.
     pub fn configured(self) -> bool {
         !matches!(
             self,
@@ -349,7 +284,6 @@ impl Standing {
         )
     }
 
-    /// Whether "Resume Record changes" applies.
     pub fn resumable(self) -> bool {
         matches!(
             self,
@@ -357,7 +291,6 @@ impl Standing {
         )
     }
 
-    /// The status line.
     pub fn title(self) -> &'static str {
         match self {
             Standing::Enabled => "Property changes enabled",
@@ -367,7 +300,6 @@ impl Standing {
         }
     }
 
-    /// The reason under the status line.
     pub fn reason(self) -> &'static str {
         match self {
             Standing::Unconfigured => {
@@ -406,8 +338,6 @@ impl Standing {
     }
 }
 
-/// The rules the physics thread decides the Area's crossings with: its entry and leaving
-/// rules, for the Records of `filter`. `None` when neither crossing changes anything.
 pub fn rules(spec: &Spec, filter: Option<Arc<RecordSet>>) -> Option<AreaRules> {
     let (entry, leaving) = (spec.changes.enter.rule(), spec.changes.leave.rule());
     if entry.is_none() && leaving.is_none() {
@@ -421,8 +351,6 @@ pub fn rules(spec: &Spec, filter: Option<Arc<RecordSet>>) -> Option<AreaRules> {
     })
 }
 
-/// The lines the Area's behaviour summary says of its Record changes: one per crossing that
-/// changes something, while the changes are switched on.
 pub fn summary(spec: &Spec) -> Vec<String> {
     let mut lines = Vec::new();
     if !spec.changes_on {
@@ -436,7 +364,6 @@ pub fn summary(spec: &Spec) -> Vec<String> {
     lines
 }
 
-/// The summary line of the Record changes on entry (`enter`) or on exit, `None` without any.
 pub fn crossing_summary(spec: &Spec, enter: bool) -> Option<String> {
     let c = spec.changes.crossing(enter);
     (!c.is_empty()).then(|| {
@@ -448,11 +375,6 @@ pub fn crossing_summary(spec: &Spec, enter: bool) -> Option<String> {
     })
 }
 
-/// Follows the Record changes of the Area of `e`, in the current scope (the Program calls it
-/// once per Area, under the scope the Area keeps): its rules go to the physics thread while the
-/// changes are configured and are taken back when they are not, and [`Entry::standing`] says
-/// where they stand. `matches` gives the Records the Area's filter matches (tracked), `None`
-/// for every Record.
 pub fn follow(
     w: &mut World,
     e: &Entry,
@@ -488,7 +410,6 @@ pub fn follow(
     });
 }
 
-/// Sets or clears a field's bit in the Area's unaccepted drafts.
 fn mark(w: &mut World, bad: Signal<u16>, bit: u16, on: bool) {
     let now = w.peek(bad).unwrap_or(0);
     let next = if on { now | bit } else { now & !bit };
@@ -497,10 +418,6 @@ fn mark(w: &mut World, bad: Signal<u16>, bit: u16, on: bool) {
     }
 }
 
-/// One field of a crossing: applied on Enter; a text that is not accepted stays with
-/// [`NOT_SAVED`] under it and keeps the changes inactive; Escape puts the Area's value back;
-/// the field follows the value when it changes elsewhere. Returns the field and what applies
-/// its text.
 #[allow(
     clippy::type_complexity,
     reason = "the field and what applies its text"
@@ -585,8 +502,6 @@ fn field(
     (f, apply)
 }
 
-/// The body of the "Record changes" section of the Area of `e`, under `parent` (the Areas tab's
-/// collapsible section, titled [`HEADING`]).
 pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     look::paragraph(w, parent, SMALL, MUTED, ABOUT);
     let (item, spec, standing) = (e.item, e.spec, e.standing);

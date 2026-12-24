@@ -1,15 +1,3 @@
-//! Custom Castles (`05e` §9): a selected group of up to 256
-//! items saved under a name, added again later at the camera's centre with new ids.
-//!
-//! The Program owns the scene and the files: it captures the selection (the items, the Areas they
-//! link, their layout children and group members, positions relative to the group's centre),
-//! writes the file into the Custom Castles directory (at most 4 MiB a file, 256 files, 32 MiB in
-//! all) and adds a Castle's items back. This module is the model the Program and the library
-//! component share — a list and a status the Program sets, an outbox of operations it carries out — and
-//! the component: a name field, "Save the selection", and the saved Castles with Add and Delete. The
-//! Program drains [`Castles::take_ops`] in its turn-end hook, does the work off the Content thread
-//! and answers through `World::poster` with [`Castles::set_list`] and [`Castles::done`].
-
 pub mod selection;
 
 use lince_content::jobs::Poster;
@@ -23,43 +11,34 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The most items a Castle holds.
 pub const MAX_ITEMS: usize = 256;
-/// The longest name, in characters.
 pub const MAX_NAME: usize = 80;
 
 use crate::look::INK;
 
-/// A saved Castle, as the Program lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CastleEntry {
-    /// The file, as the Program names it back in [`CastleOp::Add`] and [`CastleOp::Delete`].
     pub file: Arc<str>,
     pub name: Arc<str>,
     pub items: u32,
     pub bytes: u64,
 }
 
-/// What the user asked of the Castles, for the Program to carry out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CastleOp {
-    /// Save these items (the selection, at most [`MAX_ITEMS`]) under this name.
     Save {
         name: Arc<str>,
         items: Vec<ItemId>,
     },
-    /// Add a saved Castle's items at the camera's centre, with new ids.
     Add {
         file: Arc<str>,
     },
     Delete {
         file: Arc<str>,
     },
-    /// Read the list again.
     Refresh,
 }
 
-/// A name a Castle can have: 1–80 characters once trimmed, no control characters.
 pub fn check_name(name: &str) -> Result<Arc<str>, &'static str> {
     let t = name.trim();
     if t.is_empty() {
@@ -74,18 +53,12 @@ pub fn check_name(name: &str) -> Result<Arc<str>, &'static str> {
     Ok(Arc::from(t))
 }
 
-/// The Castles' model, shared by the library components and the Program.
 pub struct Castles {
-    /// The saved Castles (the Program's).
     pub list: Signal<Vec<CastleEntry>>,
-    /// What happened last ("Saved “Room”", or why it failed).
     pub status: Signal<Option<Arc<str>>>,
-    /// An operation is being carried out.
     pub busy: Signal<bool>,
-    /// The selection, as the Stage last said (`ShellEvent::Selection`).
     pub selection: Signal<Vec<ItemId>>,
     draft: Signal<Arc<str>>,
-    /// Where the Program keeps the files (the info of the old Custom heading and each entry).
     pub directory: Signal<Option<Arc<str>>>,
     ops: RefCell<Vec<CastleOp>>,
 }
@@ -99,8 +72,6 @@ impl std::fmt::Debug for Castles {
 }
 
 impl Castles {
-    /// The model, in Content's root scope (it lives as long as Content), listening for the
-    /// selection; it asks the Program for the list once.
     pub fn new(w: &mut World) -> Rc<Castles> {
         let root = w.rt().root();
         let c = w.within(root, |w| Castles {
@@ -125,13 +96,10 @@ impl Castles {
         c
     }
 
-    /// What the user asked since the Program last looked (its turn-end hook).
     pub fn take_ops(&self) -> Vec<CastleOp> {
         std::mem::take(&mut *self.ops.borrow_mut())
     }
 
-    /// Asks to save `items` as a Castle named `name`: refused here when the name or the count is
-    /// not one a Castle can have.
     pub fn save(&self, w: &mut World, name: &str, items: Vec<ItemId>) -> Result<(), &'static str> {
         let name = check_name(name)?;
         if items.is_empty() {
@@ -161,13 +129,11 @@ impl Castles {
         w.set(self.busy, true);
     }
 
-    /// The Program's answer: the saved Castles.
     pub fn set_list(&self, w: &mut World, mut entries: Vec<CastleEntry>) {
         entries.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.file.cmp(&b.file)));
         w.set(self.list, entries);
     }
 
-    /// The Program's answer to an operation: what to tell the user, or why it failed.
     pub fn done(&self, w: &mut World, result: Result<Arc<str>, Arc<str>>) {
         w.set(self.busy, false);
         w.set(
@@ -178,8 +144,6 @@ impl Castles {
         );
     }
 
-    /// [`Castles::set_list`] from another thread (the Program's file work): it runs on the Content
-    /// thread in its next turn.
     pub fn post_list(poster: &Poster, entries: Vec<CastleEntry>) {
         poster.post(move |w: &mut World| {
             if let Some(c) = w.ext::<Castles>() {
@@ -188,7 +152,6 @@ impl Castles {
         });
     }
 
-    /// [`Castles::done`] from another thread.
     pub fn post_done(poster: &Poster, result: Result<Arc<str>, Arc<str>>) {
         poster.post(move |w: &mut World| {
             if let Some(c) = w.ext::<Castles>() {
@@ -198,8 +161,6 @@ impl Castles {
     }
 }
 
-/// Text on the old line height: the old custom Castles' heading was 18 px and their lines 14
-/// (`custom_castle/ui.rs` at `51684cbe`).
 fn text(size: f32, colour: u32) -> TextStyle {
     let size = if size >= 15.0 { 18.0 } else { 14.0 };
     TextStyle {
@@ -210,7 +171,6 @@ fn text(size: f32, colour: u32) -> TextStyle {
     }
 }
 
-/// The old panel button (14 px in the accent border, padded 8 × 5, 30 high).
 fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -220,12 +180,6 @@ fn button(
     crate::parts::button(w, parent, label, f)
 }
 
-/// The old Custom section (`custom_castle/ui.rs` at `51684cbe`): the heading "Custom" with its
-/// info (where the files are) and "Refresh custom Castles from disk"; the 14 px instruction; the
-/// name's one-line editor (36 high, the accent border) with the save icon button; what happened
-/// last, while there is something; "No custom Castles saved yet." or each saved Castle as the old
-/// store entry (its name 16 px over "A saved composition of N parts." 13 px, padded 10 in the
-/// accent border; a press adds it at the camera's centre).
 pub fn castles_component(castles: Rc<Castles>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let col = w.node(
@@ -464,7 +418,6 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
     })
 }
 
-/// The old name editor's height and a store entry's padding and gap.
 const NAME_H: f32 = 36.0;
 const ENTRY_PAD: f32 = 10.0;
 

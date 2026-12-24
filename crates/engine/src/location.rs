@@ -32,10 +32,7 @@ pub(crate) struct Runtime {
     state: tokio::sync::Mutex<State>,
     mutation: tokio::sync::Mutex<()>,
     observers: Mutex<HashMap<(String, String), String>>,
-    /// Signalled when a session, source request or invitation is added: the Cell's location
-    /// worker waits for it while there is none, instead of ticking.
     activity: tokio::sync::Notify,
-    /// Independent of the Cell worker's single activity permit.
     device_ready: tokio::sync::Notify,
 }
 
@@ -1513,8 +1510,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Wait for an approved device source. Recheck live leases before capture,
-    /// since a stop or handover may follow the wake.
     pub async fn wait_for_device_location(&self) {
         loop {
             let ready = self.location.device_ready.notified();
@@ -1638,14 +1633,11 @@ impl Engine {
         self.location_device_unavailable_for(&sources).await;
     }
 
-    /// Whether location has nothing to keep up: no session, source request or invitation.
     pub async fn location_idle(&self) -> bool {
         let state = self.location.state.lock().await;
         state.sessions.is_empty() && state.sources.is_empty() && state.invitations.is_empty()
     }
 
-    /// Waits until a session, source request or invitation is added; at once when one was added
-    /// since the last wait.
     pub async fn location_activity(&self) {
         self.location.activity.notified().await;
     }

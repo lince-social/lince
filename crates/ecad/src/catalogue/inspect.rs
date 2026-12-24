@@ -1,8 +1,3 @@
-//! The inert inspection of one catalogue row: its symbol, footprint, 3D model and simulation model
-//! files read bounded from their library roots and hashed, never executed; its pins with their
-//! pads, logical roles and model pins; the rights of each artifact; and everything missing or
-//! unsupported said explicitly. A part whose pins or lands the importer cannot take stays
-//! inspectable.
 use super::{Capability, Context, Entry, hex, plain_relative, read_bounded};
 use crate::library::{self, BYTE_LIMIT, Manifest, Mapping};
 use crate::{Id, Part, Result, Role};
@@ -11,11 +6,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// One 3D model file's size limit.
 const MODEL_LIMIT: u64 = 8 << 20;
-/// 3D models one footprint may name.
 const MODELS: usize = 8;
-/// Pins one symbol may have.
 const PINS: usize = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,8 +18,6 @@ pub enum Permission {
 }
 
 impl Permission {
-    /// "yes", "true", "allowed" or "1"; "no", "false", "denied" or "0"; anything else is not
-    /// stated. Downloadable is not redistributable.
     pub(crate) fn read(value: Option<&str>) -> Self {
         match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
             Some("yes" | "true" | "allowed" | "1") => Self::Allowed,
@@ -44,7 +34,6 @@ impl Permission {
     }
 }
 
-/// One artifact's rights, separately for keeping it locally and passing it on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rights {
     pub license: Option<String>,
@@ -89,20 +78,16 @@ pub enum Presence {
     Refused(String),
 }
 
-/// One file a part depends on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Artifact {
     pub kind: ArtifactKind,
-    /// As the catalogue or the file names it (`Library:Name`, a model path).
     pub reference: String,
-    /// Below its library root; empty when the reference could not be resolved.
     pub path: String,
     pub presence: Presence,
     pub rights: Rights,
 }
 
 impl Artifact {
-    /// The artifact's kind and path (or reference).
     pub fn label(&self) -> String {
         let name = if self.path.is_empty() {
             &self.reference
@@ -116,59 +101,40 @@ impl Artifact {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModelPin {
     Mapped(String),
-    /// The part declares a model but not this pin's terminal in it.
     Missing,
-    /// The part declares no model, or the terminal is a contact left unused by design.
     NoModel,
 }
 
-/// One logical terminal: its symbol pins, pads, role and model pin, each from its own source.
-/// `symbol_pin` and `pad` are the first of `pins` and `pads`, kept for one-to-one readers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PinRow {
     pub terminal: Id,
-    /// The first symbol pin; empty for an unused contact.
     pub symbol_pin: String,
     pub name: String,
-    /// KiCad's electrical type; `unused` for a contact with no symbol pin.
     pub kind: String,
-    /// The first of `pads` the footprint has.
     pub pad: Option<String>,
-    /// `None` for an electrical type the importer does not take.
     pub role: Option<Role>,
     pub model_pin: ModelPin,
-    /// Every symbol pin of the terminal: several for one function drawn on repeated pins (a
-    /// split symbol's grounds), none for an unused contact.
     #[serde(default)]
     pub pins: Vec<String>,
-    /// Every package contact the terminal takes, as the pin map states them (or the
-    /// same-numbered pad): several for a ground on pins and an exposed pad.
     #[serde(default)]
     pub pads: Vec<String>,
-    /// The symbol unit the terminal is drawn in (its first pin not common to every unit), when
-    /// the symbol has more than one unit.
     #[serde(default)]
     pub unit: Option<u8>,
-    /// A package contact left open by design: no symbol pin, no model pin, nothing asks for it.
     #[serde(default)]
     pub unused: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MappingSource {
-    /// The catalogue's pin map field.
     Field,
-    /// KiCad's convention: a pin goes to the pad with its number.
     SameNumber,
 }
 
-/// A simulation model as the symbol declares it (`Sim.Device`, `Sim.Name`, `Sim.Library`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SimModel {
     pub device: String,
     pub name: Option<String>,
     pub library: Option<String>,
-    /// The terminals the device or subcircuit declares; `None` when they could not be read.
     pub declared_pins: Option<Vec<String>>,
 }
 
@@ -179,9 +145,7 @@ pub struct Inspection {
     pub mapping: MappingSource,
     pub unmapped_pads: Vec<String>,
     pub simulation: Option<SimModel>,
-    /// Whether [`crate::library::import`] accepts the part, and why not.
     pub import: std::result::Result<(), String>,
-    /// Everything missing, unstated or unsupported, in words.
     pub notices: Vec<String>,
 }
 
@@ -214,7 +178,6 @@ impl Inspection {
     }
 }
 
-/// A file read for the closure.
 #[derive(Debug)]
 pub(crate) struct Loaded {
     pub kind: ArtifactKind,
@@ -222,7 +185,6 @@ pub(crate) struct Loaded {
     pub bytes: Vec<u8>,
 }
 
-/// Reads one artifact below `root`.
 fn load(
     kind: ArtifactKind,
     reference: &str,
@@ -263,7 +225,6 @@ fn load(
     }
 }
 
-/// `Library:Name`, both plain file names.
 fn split_ref(reference: &str) -> Result<(&str, &str)> {
     let refuse = || format!("{reference:?} is not a Library:Name reference");
     let (lib, name) = reference.split_once(':').ok_or_else(refuse)?;
@@ -280,7 +241,6 @@ struct SymbolPin {
     number: String,
     name: String,
     kind: String,
-    /// The unit the pin is drawn in; 0 for a pin common to every unit.
     unit: u8,
 }
 struct SymbolInfo {
@@ -351,8 +311,6 @@ fn read_symbol(text: &str, wanted: &str) -> Result<SymbolInfo> {
     })
 }
 
-/// The unit a sub-symbol `<Name>_<unit>_<style>` draws; 0 (common to every unit) for the symbol
-/// itself or a name not in that form.
 fn unit_of(node: &library::S, symbol: &str) -> u8 {
     node.get(1)
         .ok()
@@ -390,8 +348,6 @@ fn read_footprint(text: &str, wanted: &str) -> Result<FootprintInfo> {
     Ok(FootprintInfo { pads, models })
 }
 
-/// A footprint's model path below the 3D model root: after one of KiCad's 3D model variables, or
-/// plain relative. Absolute paths and other variables are refused.
 pub(super) fn model_path(path: &str) -> Option<String> {
     let rest = match path.strip_prefix("${") {
         Some(after) => {
@@ -408,7 +364,6 @@ pub(super) fn model_path(path: &str) -> Option<String> {
     plain_relative(rest).then(|| rest.to_string())
 }
 
-/// `a=b c=d` pairs (KiCad's `Sim.Pins`).
 fn pairs(text: &str, what: &str) -> Result<BTreeMap<String, String>> {
     let mut map = BTreeMap::new();
     for pair in text.split_whitespace() {
@@ -426,19 +381,12 @@ fn pairs(text: &str, what: &str) -> Result<BTreeMap<String, String>> {
     Ok(map)
 }
 
-/// One terminal the pin map states: the symbol pins it joins (none for a package contact left
-/// unused by design) and the package contacts it takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Association {
     pins: Vec<String>,
     pads: Vec<String>,
 }
 
-/// The catalogue's pin map: whitespace-separated `PINS=PADS` terminals. PINS is one or more
-/// symbol pin numbers joined by `+` (one function on repeated pins), or empty for a contact left
-/// unused by design (`=4`); PADS is one or more package contacts joined by `,`. `1=1 2=2` is the
-/// one-to-one map; `3+5=3,5,EP` is a ground on two pins, two pads and an exposed pad. A pin or a
-/// pad named twice anywhere, an empty name, an empty pad list or a token with no `=` is refused.
 fn associations(text: &str) -> Result<Vec<Association>> {
     let mut out = Vec::new();
     let mut pins = BTreeSet::new();
@@ -483,7 +431,6 @@ fn associations(text: &str) -> Result<Vec<Association>> {
     Ok(out)
 }
 
-/// The terminals of `.subckt name ...` in a SPICE library, continuation lines joined.
 fn subckt_pins(text: &str, name: &str) -> Option<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
     for line in text.lines() {
@@ -513,7 +460,6 @@ fn subckt_pins(text: &str, name: &str) -> Option<Vec<String>> {
     })
 }
 
-/// The logical role of a KiCad electrical type; power pins named as references are references.
 fn role(kind: &str, name: &str, references: &[String]) -> Option<Role> {
     let reference = references.iter().any(|r| r.eq_ignore_ascii_case(name));
     Some(match kind {
@@ -539,20 +485,16 @@ fn license(rights: &Rights) -> &str {
     rights.license.as_deref().unwrap_or("license not stated")
 }
 
-/// A symbol or footprint read as text: its name in the file and its text.
 type Source = Option<(String, String)>;
 
-/// What the inspection has read so far.
 #[derive(Default)]
 struct Found {
     artifacts: Vec<Artifact>,
     loaded: Vec<Loaded>,
-    /// Reasons the importer cannot take the part.
     problems: Vec<String>,
 }
 
 impl Found {
-    /// Reads a `Library:Name` artifact of `kind` at `rel(lib, name)` below `root`, as text.
     fn source(
         &mut self,
         kind: ArtifactKind,
@@ -648,7 +590,6 @@ fn import_part(
     Ok((manifest, part))
 }
 
-/// Inspects a row's files; the import result is 066's importer over them.
 pub(crate) fn inspect(
     entry: &Entry,
     cx: &Context<'_>,

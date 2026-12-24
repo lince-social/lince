@@ -1,21 +1,3 @@
-//! Ailuros's own workloads in the test report (`Performance.lingua`, "Give Ailuros its own
-//! workload identifiers and counts in the test report").
-//!
-//! - **Its own identifiers.** [`WORKLOADS`] names each Ailuros workload of the Performance table;
-//!   none is one of the ten Workspace workflows (`15.W01`–`15.W10`) or their scales, which stay as
-//!   `super::super::workflow_record` keeps them.
-//! - **The same interval and deadline accounting.** A case's `workload begin "id"` and `workload
-//!   end "id"` bound a half-open interval with [`Accounting`], exactly as a recorded workflow is.
-//! - **Counted at the owner.** The Castle counts its own published changes ([`event`], from
-//!   `Shared::changed` or the direct session in `edits`) and its own jobs ([`job`], every
-//!   dispatch of the composed runner and every local run). Each is one relaxed atomic add at
-//!   the owner. Nothing scans the document or runs on a frame.
-//! - **Aggregated at the boundaries, reported outside the timed path.** The counters are read once
-//!   when an interval begins and once after it has ended, and the record is composed after its end
-//!   was taken.
-//! - **Instrumentation off as a cross-check.** `drive --instrumentation off` stops the counting:
-//!   the same intervals are timed with no counter touched, and their counts say `null`.
-
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde_json::{Value, json};
@@ -28,7 +10,6 @@ pub(crate) mod frames;
 pub(crate) mod edits;
 pub(crate) mod meter;
 
-/// The Ailuros workloads of `Performance.lingua`'s table, plus the room on a budget.
 pub(crate) const WORKLOADS: [&str; 7] = [
     "ailuros.workspace-interaction",
     "ailuros.meter-response",
@@ -43,33 +24,28 @@ static EVENTS: AtomicU64 = AtomicU64::new(0);
 static JOBS: AtomicU64 = AtomicU64::new(0);
 static INSTRUMENTED: AtomicBool = AtomicBool::new(true);
 
-/// One published change of a Castle's session, counted at its owner.
 pub(crate) fn event() {
     if INSTRUMENTED.load(Ordering::Relaxed) {
         EVENTS.fetch_add(1, Ordering::Relaxed);
     }
 }
 
-/// One job a Castle ran: a dispatch of its runner or a local run.
 pub(crate) fn job() {
     if INSTRUMENTED.load(Ordering::Relaxed) {
         JOBS.fetch_add(1, Ordering::Relaxed);
     }
 }
 
-/// Turns the counting on or off for this process (`drive --instrumentation`).
 pub(crate) fn instrument(on: bool) {
     INSTRUMENTED.store(on, Ordering::Relaxed);
 }
 
-/// The counters now: `None` with instrumentation off.
 fn counts() -> Option<(u64, u64)> {
     INSTRUMENTED
         .load(Ordering::Relaxed)
         .then(|| (EVENTS.load(Ordering::Relaxed), JOBS.load(Ordering::Relaxed)))
 }
 
-/// An interval that has begun, with the counters as they stood.
 #[derive(Clone, Copy)]
 pub(crate) struct Begun {
     interval: Accounting,
@@ -81,8 +57,6 @@ pub(crate) struct Begun {
     presses: u64,
 }
 
-/// Snapshot at an interval boundary, read directly from the project the
-/// background Castle owns. The observer must stay attached on both sides.
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 pub(crate) struct Background {
     copies: usize,
@@ -171,8 +145,6 @@ pub(crate) fn counting() -> bool {
 }
 
 impl Begun {
-    /// An independent count of scripted presses. A missing Stage trace for
-    /// a press must fail the comparison even if other traces were complete.
     pub(crate) fn pressed(&mut self) {
         if self.counts.is_some() {
             self.presses += 1;
@@ -180,7 +152,6 @@ impl Begun {
     }
 }
 
-/// `workload begin "id"`: refuses an identifier that is not Ailuros's.
 pub(crate) fn begin(id: &str) -> Result<Begun, String> {
     if !WORKLOADS.contains(&id) {
         return Err(format!(
@@ -203,7 +174,6 @@ pub(crate) fn begin(id: &str) -> Result<Begun, String> {
     })
 }
 
-/// `workload end "id"`: the clock first, then the counters, then the record.
 pub(crate) fn end(id: &str, begun: Begun) -> Value {
     let accounted = begun.interval.end();
     let now = counts();
@@ -217,7 +187,6 @@ pub(crate) fn end(id: &str, begun: Begun) -> Value {
     row
 }
 
-/// The record of one workload interval, composed after its end.
 fn record(
     id: &str,
     a: &Accounted,
@@ -243,8 +212,6 @@ fn record(
     })
 }
 
-/// Every workload record of a run's cases, with its case and temperature: the report's
-/// `workloads`, gathered after the cases ran.
 pub(crate) fn gathered(results: &[Value]) -> Vec<Value> {
     let mut out = Vec::new();
     for result in results {
@@ -262,10 +229,6 @@ pub(crate) fn gathered(results: &[Value]) -> Vec<Value> {
     out
 }
 
-/// Check the interval ledger even when all the control assertions passed.
-/// The null host exercises the script, but cannot qualify visible feedback.
-/// With instrumentation disabled, use the ordinary callback counters and
-/// the bench display. Neither requires the separate tracing hooks.
 pub(crate) fn check(
     case: &crate::driver::case::Case,
     result: &mut Value,
@@ -275,8 +238,6 @@ pub(crate) fn check(
     check_version(case, result, instrumented, painted, Version::Candidate);
 }
 
-/// The parent selects the executable. A child with missing counters cannot
-/// declare itself the baseline to bypass the current audit.
 pub(crate) fn check_version(
     case: &crate::driver::case::Case,
     result: &mut Value,
@@ -618,8 +579,6 @@ mod tests {
         assert_eq!(run["passed"], false, "a cross-check cannot silently leave counters on");
     }
 
-    /// Only Ailuros's identifiers begin; counts are the owner's increments between the boundaries;
-    /// with instrumentation off the interval is still timed and its counts are `null`.
     #[test]
     fn a_workload_counts_its_owners_events_and_jobs_between_its_boundaries() {
         assert!(begin("15.W01").is_err(), "a Workspace workflow is not an Ailuros workload");

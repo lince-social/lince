@@ -1,17 +1,3 @@
-//! The list of the most-recently-used switcher (stage DS-89; parity RS): while a session is open —
-//! the chord's modifiers held — a card over the output names what the user can switch to, the one
-//! used last first, with the one chosen so far marked.
-//!
-//! It is an ordinary element made on demand (`05u` #38). The Stage runs the session whether or not
-//! anything shows it and takes every key while it lasts, so this element never has the keyboard:
-//! it hears the session (`ShellEvent::Switcher`), shows it, and a press on a row asks the Stage to
-//! show that entry (`World::activate`), which ends the session. The entries are a virtual list:
-//! only the rows in view exist, and another entry chosen restyles two of them.
-//!
-//! Cost: nothing at rest and nothing while no session is open; the element is hidden between
-//! sessions and its rows are kept for Content's grace, so the next session opens with what is
-//! there.
-
 use crate::model::Model;
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{RtExt, Signal};
@@ -24,53 +10,32 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The element's stored title, its card's accessible name and its heading (RS1, RS3).
 pub const TITLE: &str = "Recent windows";
-/// The line under the heading (RS4).
 pub const HELP: &str = "Release the held modifier to switch. Escape cancels; a click selects.";
-/// The entries' list, and the line that says the one chosen.
 pub const ENTRIES: &str = "Recent windows list";
 pub const CHOSEN: &str = "Chosen window";
-/// The card: this wide at most (RS2), its list at most this share of the output's height.
 pub const WIDTH: f32 = 520.0;
 pub const SHARE: f32 = 0.7;
-/// One entry's row: its name, and under it where it is.
 pub const ROW_H: f32 = 48.0;
-/// The card's padding and the gap between its parts.
 pub const PAD: f32 = 16.0;
 pub const GAP: f32 = 10.0;
-/// What the card holds beside its list: the padding, the heading, the help and the chosen line
-/// with the gaps between them.
 pub const CHROME: f32 = 2.0 * PAD + 3.0 * GAP + 21.0 + 16.0 + 16.0;
-/// The box the element is declared with; it then fills the output.
 pub const NATURAL: [f32; 2] = [WIDTH, 320.0];
-/// A row names its entry up to this many characters.
 pub const NAME_CHARS: usize = 64;
 
-/// How tall the list is for `n` entries on an output `height` tall: its rows, at most what
-/// [`SHARE`] of the output leaves beside the card's other parts, in whole rows, one at least.
 pub fn list_height(n: u32, height: f32) -> f32 {
     let room = ((height * SHARE - CHROME) / ROW_H).floor().max(1.0);
     (n.max(1) as f32).min(room) * ROW_H
 }
 
-/// What the list keeps apart from its rows.
 pub struct SwitcherState {
-    /// The element, once the first session made it.
     pub item: Cell<Option<ItemId>>,
-    /// The workspace it was last declared in.
     workspace: Cell<u8>,
-    /// Whether a session is open.
     open: Cell<bool>,
-    /// The open session's entries, the one used last first.
     entries: RefCell<Vec<SwitchEntry>>,
-    /// Moved when the entries are replaced: every row in view reads its entry again.
     generation: Signal<u32>,
-    /// How many entries.
     pub count: Signal<u32>,
-    /// The entry chosen so far.
     pub selected: Signal<u32>,
-    /// The list while the element has rows.
     list: Cell<NodeIdx>,
 }
 
@@ -88,18 +53,15 @@ impl SwitcherState {
         }
     }
 
-    /// Whether a session is open, as the list last heard.
     pub fn is_open(&self) -> bool {
         self.open.get()
     }
 
-    /// Entry `i` of the open session.
     pub fn entry(&self, i: u32) -> Option<SwitchEntry> {
         self.entries.borrow().get(i as usize).copied()
     }
 }
 
-/// The Stage told the switcher's session (`ShellEvent::Switcher`).
 pub fn event(w: &mut World, st: &Rc<SwitcherState>, m: &Rc<Model>, ev: &SwitcherEvent) {
     match ev {
         SwitcherEvent::Opened {
@@ -162,7 +124,6 @@ fn opened(
     }
 }
 
-/// The session ended, with a choice or without: the list hides. The keyboard was never in it.
 fn close(w: &mut World, st: &SwitcherState) {
     if !st.open.replace(false) {
         return;
@@ -182,13 +143,11 @@ fn row_visual(on: bool) -> Visual {
     }
 }
 
-/// The names of entry `i`: what it is called, and where it is (RS6).
 fn names(w: &mut World, m: &Model, st: &SwitcherState, i: u32) -> Option<(Arc<str>, String)> {
     let e = st.entry(i)?;
     Some((m.placed_name(w, e.target), m.place_text(w, e.workspace)))
 }
 
-/// Marks entry row `row` as the chosen one, or not (RS7).
 fn paint(w: &mut World, row: NodeIdx, on: bool) {
     w.set_visual(row, row_visual(on));
     if let Some(sem) = w.rows.semantics.get_mut(&row) {
@@ -200,8 +159,6 @@ fn paint(w: &mut World, row: NodeIdx, on: bool) {
     }
 }
 
-/// The list's builder: a card in the middle of the output with the heading, the help, the entries
-/// and the line that says the chosen one.
 fn list(m: Rc<Model>, st: Rc<SwitcherState>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
@@ -335,8 +292,6 @@ fn list(m: Rc<Model>, st: Rc<SwitcherState>) -> Builder {
     })
 }
 
-/// One entry's row: a mark while it is the chosen one, its name, and under it where it is. A
-/// press shows the entry (RS10).
 fn entry_row(
     w: &mut World,
     list: NodeIdx,

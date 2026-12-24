@@ -1,5 +1,3 @@
-//! Durable records for Karma Program execution.
-
 use crate::{KarmaBoundaryError, ReferenceKind, TypedUid};
 
 mod candidate;

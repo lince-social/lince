@@ -1,4 +1,3 @@
-//! Horn quaternion fit on odd-numbered C-alpha sites, checked on disjoint even-numbered sites.
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;

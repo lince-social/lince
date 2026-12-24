@@ -1,5 +1,3 @@
-//! Literal substitutions the person actually asked for. Never take a
-//! replacement instruction from a provider, tool result or canvas label.
 use crate::provider::Message;
 use serde_json::Value;
 
@@ -201,9 +199,6 @@ impl Request {
             })
     }
 
-    /// Bind literals to placements only after a current, consented read.
-    /// Duplicate names or multiple buttons are ambiguous, even if the model
-    /// happened to choose one of the matching IDs.
     pub(super) fn resolve(&self, view: &Value) -> Option<Vec<Goal>> {
         let pieces = view["pieces"].as_array()?;
         let mut goals = Vec::<Goal>::new();

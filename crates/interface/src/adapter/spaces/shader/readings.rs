@@ -1,5 +1,3 @@
-//! Narrow numeric projections, grouped by authenticated source. Dropping a run
-//! drops every remote subscription. A missing row withdraws its previous value.
 use crate::adapter::{Adapter, lock, runs::RunCtx, sync::Sessions};
 use crate::bus::{MutationId, Progress, RecordId, Reply};
 use futures::{

@@ -1,5 +1,3 @@
-//! Dependency candidates are evidence for a human inventory decision.
-//! Scanning is deterministic over the opened project and never invokes a tool.
 mod orders;
 mod reports;
 mod sources;
@@ -13,9 +11,7 @@ const MAX: usize = 16384;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
-    /// A proposed declaration. Terms always start unknown.
     pub item: Item,
-    /// Local context for review. Never reused as free text in a declaration.
     pub label: String,
     pub paths: BTreeSet<String>,
     pub requires: BTreeSet<String>,
@@ -82,7 +78,6 @@ pub struct Catalog {
     pub candidates: BTreeMap<String, Candidate>,
     pub gaps: BTreeSet<String>,
     pub uncovered: BTreeSet<String>,
-    /// Missing, unreviewed or changed declarations and their transitive consumers.
     pub unresolved: BTreeSet<String>,
     pub changed: BTreeSet<String>,
     pub inventory: BTreeMap<String, Item>,

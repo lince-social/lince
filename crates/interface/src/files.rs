@@ -1,22 +1,3 @@
-//! The file components (`lince-files`) in the program, on the component seam (P-69, `store::COMPONENTS`):
-//! installed once in Content; the file explorer added from the store and saved with its roots and
-//! its view (FE60); a file the explorer opens placed at the centre of the view in the code editor
-//! (FE13), through the grant it lies in; the Operation Sand from the store, with the commands the
-//! palette lists and runs (OS6, OS12); the Command Castle from the store, saved with its Command,
-//! its working directory and whether a run's output opens (CC40); the document viewer from the
-//! store, or placed for a PDF or an EPUB the explorer opens, saved with its document, each
-//! document's reading place and its zoom (DV20).
-//!
-//! **A Command is saved by its uid** beside its id, as the Record components save a Record (`records`):
-//! declaring interns the saved uid, so the adapter can name the Record from the first request.
-//!
-//! **A root is saved as its grant's source and its name** (`file:<token>`, which says nothing of
-//! the path, as the code editor saves a picked file). The grant itself lives in the backend: after
-//! a restart it is there again only for a pinned explorer (`grants`, P-39); any other explorer
-//! shows the root, says its grant is gone, and the user removes it and adds the folder again.
-//!
-//! The file components have no default elements.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -42,45 +23,28 @@ use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
 use crate::saving::Settings;
 
-/// The saved scene's kind of a file explorer (`Content::Native`).
 pub const EXPLORER: &str = "files.explorer";
-/// The saved scene's kind of an Operation Sand.
 pub const OPERATION: &str = "files.operation";
-/// The saved scene's kind of a Command Castle.
 pub const COMMAND: &str = "files.command";
-/// The saved scene's kind of a document viewer.
 pub const DOCUMENT: &str = "files.document";
-/// The workspace setting that says the file components have seen it (they have no default elements).
 pub const SEEDED: &str = "files.seeded";
 
-/// The settings of the file components' items.
 pub mod key {
-    /// An explorer's roots, as JSON (`[{"source","name"}]`, at most 16).
     pub const ROOTS: &str = "explorer.roots";
     pub const GRID: &str = "explorer.grid";
     pub const IGNORED: &str = "explorer.ignored";
-    /// A Command Castle's Command (its id, and its uid when known), its working directory and
-    /// whether a run's output opens by itself.
     pub const RECORD: &str = "record.id";
     pub const UID: &str = "record.uid";
     pub const CWD: &str = "command.cwd";
     pub const SHOW_OUTPUT: &str = "command.show-output";
-    /// The Area of influence placed around a Command Castle (its placement's id, 32 hex digits):
-    /// "Cancel" on a castle that never showed a Command removes it too.
     pub const AREA: &str = "command.area";
-    /// A document viewer's document, the reading place of each document opened in it, as JSON
-    /// (`[{"source","section","strip","pages"}]`, at most 128, oldest first), and its zoom.
     pub const DOC_SOURCE: &str = "document.source";
     pub const DOC_PLACES: &str = "document.places";
     pub const DOC_ZOOM: &str = "document.zoom";
 }
 
-/// The requester of files dropped on the bare canvas from another program (ED1): no element has
-/// this id; the Program's Stage side asks the grants for it, and the answer is heard here.
 pub const DROP_REQUESTER: ItemId = 0xFFFF_FF00;
-/// The size a file opens at in the code editor.
 const EDITOR_SIZE: [f32; 2] = [760.0, 560.0];
-/// The longest root name kept.
 const MAX_NAME_BYTES: usize = 255;
 
 pub fn is_kind(kind: &str) -> bool {
@@ -95,19 +59,14 @@ pub fn seed_ops(_workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
     Vec::new()
 }
 
-/// A new explorer starts with no roots (FE2).
 pub fn starting_settings(_kind: &str) -> Settings {
     Vec::new()
 }
 
-/// What the program keeps of the file components in Content (`World::ext`).
 pub struct Installed {
     pub files: Files,
-    /// The adapter's uid ↔ id map, shared with the program.
     uids: Arc<Mutex<Interner>>,
-    /// The Command and its uid of each castle, read when its settings are saved.
     saved: RefCell<HashMap<ItemId, (u64, Text)>>,
-    /// The Area of influence around each Command Castle placed with one (`key::AREA`).
     areas: RefCell<HashMap<ItemId, Pid>>,
 }
 
@@ -117,8 +76,6 @@ impl std::fmt::Debug for Installed {
     }
 }
 
-/// Installs the file components in Content and hears the events that place what they open; `uids` is
-/// the adapter's map.
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let files = Files::install(w);
     files.set_commands(operation::Commands {
@@ -214,8 +171,6 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     installed
 }
 
-/// Something was dropped on the canvas shown (ED1–ED3), at `at` of its world when that is known:
-/// the chooser opens, or says why not. What is placed of it goes there.
 fn dropped(w: &mut World, what: Dropped, at: Option<[f64; 2]>) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -228,9 +183,6 @@ fn dropped(w: &mut World, what: Dropped, at: Option<[f64; 2]>) {
     }
 }
 
-/// Another program's drag that the canvas can take started (`on`) or ended: the chooser says
-/// "Release to choose a Sand" meanwhile, as the old one did while a file hovered over its window.
-/// Posted by the Program's Stage side.
 pub fn drag_over(w: &mut World, on: bool) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -241,9 +193,6 @@ pub fn drag_over(w: &mut World, on: bool) {
     i.files.drag_over(w, workspace, on);
 }
 
-/// Data another program dropped on the bare canvas, not files (ED10–ED11): a text is placed as an
-/// editable text Sand; an address opens the chooser; a picture or a document that came as data
-/// opens the chooser, which says what it needs. Posted by the Program's Stage side.
 pub fn canvas_drop(w: &mut World, mime: &str, bytes: &[u8]) {
     let at = crate::sands::take_outside_drop(w);
     let textual = mime.starts_with("text/") || matches!(mime, "UTF8_STRING" | "STRING" | "TEXT");
@@ -288,9 +237,6 @@ pub fn canvas_drop(w: &mut World, mime: &str, bytes: &[u8]) {
     dropped(w, what, at);
 }
 
-/// The user's choice for what was dropped (ED6–ED9): the element is placed where it was dropped
-/// (the centre of the view when that is not known), as one user action. A picture, a Link Sand
-/// and a 3D model are placed by the Sands' side, which hears the same event (`sands`).
 fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     match (&choice.what, choice.choice) {
         (Dropped::File { place, name }, Choice::Project) if !place.is_empty() => {
@@ -377,20 +323,8 @@ fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     }
 }
 
-/// The settings a Castle placed for a granted `.ailuros` starts with, from its place and name.
 type ProjectSettings = fn(&str, &str) -> Vec<(Text, Value)>;
 
-/// A `.ailuros` the explorer opened or the user dropped: the Ailuros Project Castle is placed with
-/// the file's **granted place** in its settings. From the explorer, where nothing was chosen yet,
-/// the place is offered and the Castle asks whether to open it as a project or as text
-/// ([`crate::driver::ailuros_project::offered`]). From the drop chooser, where "Open as Ailuros
-/// project" was already chosen, the place is the grant the Castle opens through on mount
-/// ([`crate::driver::ailuros_project::opening::chosen`]), so the choice is never asked twice.
-///
-/// The suffix only offers the opener. Nothing is read or decided here: the Castle's bounded reader
-/// validates the bytes when "Open as project" is pressed, so a misleading extension fails
-/// validation there with a readable reason and the same grant still opens as text. Saving a
-/// revision needs a separate write grant, which the Castle asks for when it is asked to save.
 fn open_ailuros(
     w: &mut World,
     place: &str,
@@ -403,9 +337,6 @@ fn open_ailuros(
     }
 }
 
-/// Whether a file granted to a code editor or an IDE goes to the project opener first: one file,
-/// granted to be read (not a new file a save asks for), at a granted place, named as a project
-/// ([`drop::is_project`]).
 fn offers_project(grant: &FileGrant) -> bool {
     grant.scope == FileScope::File
         && grant.mode != FileMode::Create
@@ -413,11 +344,6 @@ fn offers_project(grant: &FileGrant) -> bool {
         && drop::is_project(&grant.name)
 }
 
-/// The workspace's [`lince_components::editor::GrantedFile`]: a `.ailuros` dropped onto (or
-/// picked in) a code editor or an IDE is not read as text there. The Ailuros Project Castle is
-/// placed with the place offered, as the explorer's Open does, so the builder chooses "Open as
-/// project" (the bounded reader, [`crate::driver::ailuros_project::open_granted`]) or "Open as
-/// text", which then opens it in that editor through `as_text`. Anything else stays the editor's.
 fn project_first(
     w: &mut World,
     grant: &FileGrant,
@@ -437,9 +363,6 @@ fn project_first(
     true
 }
 
-/// The Castle a granted `.ailuros` places: the Ailuros Project with the place in its `settings`
-/// and nothing read yet. `None` for something that is not a granted place, which no Castle may be
-/// handed.
 fn ailuros_item(place: &str, name: &str, settings: ProjectSettings) -> Option<NewItem> {
     if !place::is_place(place) {
         return None;
@@ -459,9 +382,6 @@ fn ailuros_item(place: &str, name: &str, settings: ProjectSettings) -> Option<Ne
     })
 }
 
-/// A file the user opened (FE13), at the centre of the view, as one user action: a PDF or an
-/// EPUB in the document viewer (DV4), anything else in the code editor, which reads it through
-/// its grant and saves it back with Ctrl+S (C-92).
 fn open_file(w: &mut World, file: &OpenFile) {
     if !place::is_place(&file.place) {
         return;
@@ -522,9 +442,6 @@ fn open_file(w: &mut World, file: &OpenFile) {
     );
 }
 
-/// The commands an Operation Sand offers after `/` (OS6): what the palette lists — its own, the
-/// Stage's, the desktop commands with their bindings, the lessons' practice rows. A tracked read:
-/// the list follows the bindings.
 fn list_commands(w: &mut World) -> Vec<operation::Command> {
     let Some(p) = w.ext::<crate::store::Placing>() else {
         return Vec::new();
@@ -540,9 +457,6 @@ fn list_commands(w: &mut World) -> Vec<operation::Command> {
         .collect()
 }
 
-/// Runs the command at `path` as the palette does (OS12): one of its own opens the edit panel on
-/// its page; the Stage's run as their keys would; a practice row starts its lesson; a desktop
-/// command runs as its shortcut would, or says why it cannot now.
 fn run_command(w: &mut World, path: &str) -> Result<(), Arc<str>> {
     let p = w
         .ext::<crate::store::Placing>()
@@ -594,7 +508,6 @@ fn int(settings: &[(Text, Value)], key: &str) -> Option<i64> {
         })
 }
 
-/// The Command of saved `settings`, as this run's id: its uid interned when saved, else its id.
 fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(u64, Option<Text>)> {
     match settings
         .iter()
@@ -616,7 +529,6 @@ fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(u64,
     }
 }
 
-/// The uid of `record`, shown by `item`: the one kept for it, else looked up once and kept.
 fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
     if let Some((r, uid)) = i.saved.borrow().get(&item)
         && *r == record
@@ -633,8 +545,6 @@ fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
     Some(uid)
 }
 
-/// A Command Castle from its saved settings (CC40): a working directory over its limit comes
-/// back as a new castle's.
 pub fn command_def(
     settings: &[(Text, Value)],
     record: Option<u64>,
@@ -650,7 +560,6 @@ pub fn command_def(
     d
 }
 
-/// The settings that save a Command Castle whose Command has uid `uid` (CC40).
 pub fn command_settings(d: &CommandDef, uid: Option<&Text>) -> Settings {
     let mut s = Vec::new();
     if let Some(r) = d.record {
@@ -664,12 +573,9 @@ pub fn command_settings(d: &CommandDef, uid: Option<&Text>) -> Settings {
     s
 }
 
-/// The longest document source kept, and the largest saved list of places.
 const MAX_SOURCE_BYTES: usize = 8192;
 const MAX_PLACES_BYTES: usize = 1 << 20;
 
-/// A document viewer from its saved settings (DV20): what does not read comes back as a new
-/// viewer's.
 pub fn document_def(settings: &[(Text, Value)]) -> DocumentDef {
     let source = text(settings, key::DOC_SOURCE)
         .filter(|s| s.len() <= MAX_SOURCE_BYTES && !s.contains('\0'))
@@ -720,7 +626,6 @@ pub fn document_def(settings: &[(Text, Value)]) -> DocumentDef {
     }
 }
 
-/// The settings that save a document viewer (DV20).
 pub fn document_settings(d: &DocumentDef) -> Settings {
     let places: Vec<serde_json::Value> = d.places.iter().map(|(s, p)| serde_json::json!({ "source": &**s, "section": p.section, "strip": p.strip, "pages": p.pages })).collect();
     vec![
@@ -757,8 +662,6 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
         .any(|(k, v)| &**k == key && matches!(v, Value::Bool(true)))
 }
 
-/// An explorer from its saved settings (FE60): a root that does not read as a grant's source
-/// with a name is left out, and at most 16 come back.
 pub fn explorer_def(settings: &[(Text, Value)]) -> ExplorerDef {
     let roots = text(settings, key::ROOTS)
         .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
@@ -788,7 +691,6 @@ pub fn explorer_def(settings: &[(Text, Value)]) -> ExplorerDef {
     }
 }
 
-/// The settings that save an explorer (FE60).
 pub fn explorer_settings(d: &ExplorerDef) -> Settings {
     let roots: Vec<serde_json::Value> = d
         .roots
@@ -807,7 +709,6 @@ pub fn explorer_settings(d: &ExplorerDef) -> Settings {
     ]
 }
 
-/// The settings that save an item of the file components; `uid`: its Command's, for a castle.
 fn settings_of(kind: &Kind, uid: Option<&Text>) -> Settings {
     match kind {
         Kind::Explorer(d) => explorer_settings(d),
@@ -817,9 +718,6 @@ fn settings_of(kind: &Kind, uid: Option<&Text>) -> Settings {
     }
 }
 
-/// Declares item `item` of a file component's kind, the placement `pid` with `settings`: its builder
-/// from its kind and settings, its settings watched for saving; false for another kind (or before
-/// the components are installed).
 pub fn declare(
     w: &mut World,
     item: ItemId,
@@ -878,7 +776,6 @@ pub fn declare(
     true
 }
 
-/// Items removed: what the file components kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(i) = w.ext::<Installed>() else {
         return;
@@ -890,17 +787,12 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     }
 }
 
-/// The name of a Command Castle's Area of influence and of its group, as the old one's.
 const COMMAND_NAME: &str = "Command Castle";
 
 fn area_text(pid: Pid) -> Value {
     Value::Text(Text::from(format!("{:032x}", pid.0).as_str()))
 }
 
-/// What placing a Command Castle adds (the old `open_command`, whose form was placed in a Protein
-/// Area of influence named "Command Castle"): the Area, the castle's size, and the castle titled
-/// `title` with `settings` covering it, one group. The Area does nothing to what is near it; in
-/// edit mode its outline and name show around the castle.
 pub(crate) fn placed(title: &str, mut settings: Settings) -> (Vec<NewItem>, lince_scene::Group) {
     use lince_workspace::areas::{Outline, Spec};
     let group = lince_scene::Group {
@@ -942,15 +834,11 @@ pub(crate) fn placed(title: &str, mut settings: Settings) -> (Vec<NewItem>, linc
     (items, group)
 }
 
-/// Places a Command Castle in its Area of influence at the centre of the view (`placed`).
 pub fn add_command(w: &mut World, title: &str, settings: Settings) -> bool {
     let (items, group) = placed(title, settings);
     crate::store::add_grouped(w, items, vec![group], None)
 }
 
-/// "Cancel" on a Command Castle that never showed a Command (the old form's Cancel): the castle
-/// goes, and the Area of influence placed around it, found among the Areas by its placement on
-/// the Stage's thread.
 fn close_command(w: &mut World, item: ItemId) {
     let area = w
         .ext::<Installed>()
@@ -983,9 +871,6 @@ fn close_command(w: &mut World, item: ItemId) {
     );
 }
 
-/// A Command Castle's box changed: the Area of influence placed around it takes the castle's box,
-/// as the old one followed its card. Found among the Areas by its placement on the Stage's thread
-/// (as [`close_command`] finds it); a castle saved before it had an Area has none.
 fn follow_command(w: &mut World, item: ItemId) {
     let Some(area) = w
         .ext::<Installed>()
@@ -1067,11 +952,6 @@ mod tests {
         );
     }
 
-    /// The explorer's Open and the drop chooser's project choice reach one opener: the Ailuros
-    /// Project Castle, placed with the granted place and nothing read, so the Castle's bounded
-    /// reader decides what the bytes are. From the explorer the place is offered and the Castle
-    /// asks; from the drop, where the project was already chosen, it is the grant the Castle opens
-    /// through, so nothing asks twice. A path that is not a granted place places nothing.
     #[test]
     fn an_opened_or_dropped_project_places_the_castle_with_its_place_offered() {
         let place = format!("{ROOT}/Head.ailuros");
@@ -1117,10 +997,6 @@ mod tests {
         assert!(drop::is_project("HEAD.AILUROS"));
     }
 
-    /// Ordinary drops keep their own elements: text, a PDF, a picture and a model are offered
-    /// what they always were and never the project opener, which only `Choice::Project` reaches
-    /// (`place_dropped`). The explorer's Open follows the same rule ([`drop::is_project`]); a name
-    /// that only mentions the suffix, or carries it under another one, is not a project.
     #[test]
     fn ordinary_text_pdf_image_and_model_drops_never_reach_the_project_opener() {
         for (name, first) in [
@@ -1151,9 +1027,6 @@ mod tests {
         assert!(!drop::is_project("ailuros"));
     }
 
-    /// A file dropped directly onto (or picked in) a code editor or an IDE: a `.ailuros` is offered
-    /// the project opener first ([`project_first`]); ordinary text, a folder, a new file a save
-    /// asked for and anything outside a granted place stay the editor's.
     #[test]
     fn a_project_granted_to_an_editor_is_offered_the_project_first_and_text_is_not() {
         let grant = |source: &str, name: &str, mode, scope| FileGrant {

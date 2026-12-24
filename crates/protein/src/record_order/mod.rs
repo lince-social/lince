@@ -1,5 +1,3 @@
-//! Record ordering by stored fields, assertion priorities, and links.
-
 use std::{collections::HashMap, mem::swap};
 
 use nucleus::{
